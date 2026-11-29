@@ -40,7 +40,7 @@ function runJob({ doc }) {
   const mesh = G.buildMesh(p, segs, { lean: true });
   let lane = null;
   if (doc.pitLane) {
-    const pit = laneForExport(p, segs, mesh, doc.pitLane, { selfCheck: false });
+    const pit = laneForExport(p, segs, mesh, doc.pitLane);   // the lane's self-check runs as the export's does (the librarian's ruling, 2026-11-29 14:38Z: no file of the app turns it off)
     lane = { side: doc.pitLane.side, s0: pit.lane.joins.leave.s, s1: pit.lane.joins.rejoin.s, mesh: pit.mesh };
   }
   const scene = edgeScene(mesh, segs, edgeOptsOf(doc), lane);
