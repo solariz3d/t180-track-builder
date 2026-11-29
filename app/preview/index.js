@@ -41,6 +41,7 @@
 
 const { createPreview } = require('./preview.js');
 const { createGuidesLayer } = require('./guideslayer.js');
+const { createEdgeRunner } = require('./edgerunner.js');
 const { MODES } = require('../camera/cameras.js');
 const { probe } = require('../testhook/probe.js');
 const { candidateFor } = require('../testhook/ghostword.js');
@@ -64,13 +65,18 @@ function mount(root, shell) {
   // the Sculpt hover, asked of the panel (its answer to 't180:sculpt-hover', { reply }), for the wash of what a route tool moves
   const hoverAsk = () => { let got = null; doc.dispatchEvent(new win.CustomEvent('t180:sculpt-hover', { detail: { reply: (h) => { got = h; } } })); return got; };
   const publishGuides = (s) => doc.dispatchEvent(new win.CustomEvent('t180:guides-state', { detail: s }));
+  // (D680) the export's apron and underside, built off the page (app/preview/edgerunner.js); a page with no worker shows none, and the preview's HUD says why
+  let edgeRunner = null, edgeRun;
+  try { edgeRunner = createEdgeRunner({ win }); edgeRun = (d) => edgeRunner.run(d); }
+  catch (e) { const why = String((e && e.message) || e); edgeRun = () => ({ promise: Promise.reject(new Error(why)), cancel() {} }); }
   try {
     // gridMode 'auto': the ground grid while the track is flat, the 3D lattice once it has height; the buttons in the camera panel turn it off
     // each late key event (preview.js checkLate) is raised as 't180:input-late', which the page appends to input-late.log (app/core/inputlog.js)
-    p = createPreview({ canvas, shell, win, hud, onMode: announce, onTrack: publish, gridMode: 'auto', layer, onGuides: publishGuides, onInputLate: (r) => doc.dispatchEvent(new win.CustomEvent('t180:input-late', { detail: r })), hover: hoverAsk });
+    p = createPreview({ canvas, shell, win, hud, onMode: announce, onTrack: publish, gridMode: 'auto', layer, onGuides: publishGuides, onInputLate: (r) => doc.dispatchEvent(new win.CustomEvent('t180:input-late', { detail: r })), hover: hoverAsk, edgeRun });
     real = createGuidesLayer({ root, win, onCentre: (c) => { p.setGuides({ centre: c }); } });
   } catch (e) {
     if (p) p.dispose();   // the preview came up and the layer did not: do not leave its frame loop running under the message
+    if (edgeRunner) edgeRunner.dispose();
     const msg = `The preview could not start: ${e.message}`, note = doc.createElement('p');
     note.textContent = msg; note.setAttribute && note.setAttribute('role', 'alert');
     root.replaceChildren(note);
@@ -117,7 +123,7 @@ function mount(root, shell) {
   const referenceNow = (e) => { if (e.detail && typeof e.detail.reply === 'function') e.detail.reply(p.reference()); };
   doc.addEventListener('t180:reference', referenceSet);
   doc.addEventListener('t180:reference-request', referenceNow);
-  return { preview: p, unmount() { doc.removeEventListener('t180:reference', referenceSet); doc.removeEventListener('t180:reference-request', referenceNow); doc.removeEventListener('t180-camera-focus', focusNow); doc.removeEventListener('t180:validation', redsNow); doc.removeEventListener('t180:guides', setGuides); doc.removeEventListener('t180:guides-request', guidesNow); doc.removeEventListener('t180:textures', textures); doc.removeEventListener('t180:track-request', trackNow); doc.removeEventListener('t180:ghost-request', ghostNow); doc.removeEventListener('t180:ghost-building', buildingNow); doc.removeEventListener('t180-camera', ask); doc.removeEventListener('t180-probe', answer); doc.removeEventListener('t180-ghost', showGhost); doc.removeEventListener('t180-ghost-clear', hideGhost); doc.removeEventListener('t180-pick', pickNow); doc.removeEventListener('t180-grab-ray', rayNow); doc.removeEventListener('t180:view', viewNow); p.dispose(); root.replaceChildren(); } };
+  return { preview: p, unmount() { doc.removeEventListener('t180:reference', referenceSet); doc.removeEventListener('t180:reference-request', referenceNow); doc.removeEventListener('t180-camera-focus', focusNow); doc.removeEventListener('t180:validation', redsNow); doc.removeEventListener('t180:guides', setGuides); doc.removeEventListener('t180:guides-request', guidesNow); doc.removeEventListener('t180:textures', textures); doc.removeEventListener('t180:track-request', trackNow); doc.removeEventListener('t180:ghost-request', ghostNow); doc.removeEventListener('t180:ghost-building', buildingNow); doc.removeEventListener('t180-camera', ask); doc.removeEventListener('t180-probe', answer); doc.removeEventListener('t180-ghost', showGhost); doc.removeEventListener('t180-ghost-clear', hideGhost); doc.removeEventListener('t180-pick', pickNow); doc.removeEventListener('t180-grab-ray', rayNow); doc.removeEventListener('t180:view', viewNow); p.dispose(); if (edgeRunner) edgeRunner.dispose(); root.replaceChildren(); } };
 }
 
 module.exports = { mount, PreviewMountError };

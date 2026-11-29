@@ -5,6 +5,14 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 ### Added
+- **The preview shows the apron and the underside as the export writes them (D680).** The exported track had the edge apron and the hull
+  under the road, and the preview showed neither ("the miss match between the in game export having the apron, and then it doesnt show in the preview
+  in track builder", 2026-11-29). Now the preview draws the apron's top, its join and the underside skin from the export's own functions
+  (`src/export/edgelay.js`, one composition for both), built in a background worker so the page never waits for it, and in the export's own shades
+  (the apron the road's material a little darker, the skin as the export shades it). A test compares the preview's edge with the export's, vertex for
+  vertex, to a millionth of a metre. The edge is drawn within 800 m of the camera (the far LOD distance). While a change is being built, the last
+  edge stays drawn except near the road that changed, and the new one replaces it whole when it lands; a change to the apron's width hides it
+  until then. A page with no worker shows no edge, and the preview's status line says why.
 - **Sculpt has an Even tool: a selected run's width brought to one value, from the run's first metre to its last (D678).** Grabs and width strokes
   leave a run's edge scalloped (four grabs of one edge out to 16 m left a turn's width 4 m uneven, eight left 2 m, and no snap evens it), and no tool
   brought a run to one width. Pick Even under "other sculpt tool", select a run (or one piece) and drag one edge's width handle: the run goes to that

@@ -22,10 +22,13 @@
 //                   uniformsFor gives, under aclook.js's ONE reference light. look 'words', or no materialOf, draws the
 //                   per-word colours instead. A sampler whose texture is not in extras.textures gets one white texel.
 //   r.setTheme({ sky, fog, edge, tie, grid, skyStyle, skyA, skyB, skyC, vignette })   a skin's 3D colours, its sky and its vignette (themeFrom(tokens) reads them)
+//   extras.edge = { batches, materialOf, far }   (D680) THE EDGE: the export's apron, join and underside skin as app/preview/edgelayer.js hands them (world space, merged
+//                   as the kn5 holds them), drawn after the placed road, each batch its own chunk, whole and without road lines, where its box is nearer than `far`
+//                   to the eye (none beyond; no `far`, all). In the 'ac' look edge.materialOf(batch) gives its exported material; in 'words', the batch's colour
 //   extras.time = seconds, for the sky's drift (the preview hands 0 under prefers-reduced-motion)
 //   r.stats()  -> { uploads, buffers, draws, lines, acDraws, textures, chunks, coarse, triangles }      uploads = bufferData + texImage2D calls;
 //                 chunks = the placed track's merged chunks drawn last frame (CHUNKS below); coarse = how many of the draws were thinned (LOD_NEAR below);
-//                 triangles = the surface triangles drawn last frame
+//                 triangles = the surface triangles drawn last frame (the edge's included); edge = the edge's chunks drawn last frame (extras.edge below)
 //   createRenderer(gl, { chunkVertices })   the most vertices in one chunk (default and maximum 65,535: Uint16 indices)
 //   r.dispose()
 //
@@ -358,7 +361,7 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
   const surf = program(VS, FS), line = program(LVS, LFS);
   line.fade = gl.getUniformLocation(line.p, 'uFade');
   const buffers = new Map();   // typed array → { buf, gen }
-  let gen = 0, uploads = 0, draws = 0, lines = 0, chunkCount = 0, coarse = 0, tris = 0;
+  let gen = 0, uploads = 0, draws = 0, lines = 0, chunkCount = 0, coarse = 0, tris = 0, edgeCount = 0;
   function bufferFor(arr, target) {
     let e = buffers.get(arr);
     if (!e) { const buf = gl.createBuffer(); gl.bindBuffer(target, buf); gl.bufferData(target, arr, gl.STATIC_DRAW); uploads++; e = { buf, gen }; buffers.set(arr, e); }
@@ -433,6 +436,23 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
       gl.disableVertexAttribArray(pr.nrm); gl.disableVertexAttribArray(pr.uv); gl.disableVertexAttribArray(pr.tan);
     }
     gl.activeTexture(gl.TEXTURE0);
+  }
+  // THE EDGE (D680): the export's own apron, join and underside skin (app/preview/edgelayer.js), already merged as the kn5 holds them, so each batch is drawn as its
+  // own chunk (never re-grouped: its box is what the distance cut reads), whole, with no road lines; only those whose box is nearer than `far` to the eye
+  const edgeChunk = new WeakMap();
+  function drawEdge(edge, acLook, vp, pose, images) {
+    const far = edge.far === undefined ? Infinity : edge.far;
+    if (!(far > 0)) throw new Error(`renderer: the edge's far cut is a distance in metres, got ${String(edge.far)}`);
+    const near = [];
+    for (const b of edge.batches) {
+      let c = edgeChunk.get(b);
+      if (!c) { c = { key: b.key, positions: b.positions, normals: b.normals, uvs: b.uvs, indices: b.indices, colour: b.colour, model: b.model || IDENTITY, list: [b], box: b.box || null }; edgeChunk.set(b, c); }
+      if (boxDistance(c, pose.eye) >= far) continue;
+      if (acLook) { const m = edge.materialOf(b); if (!m) throw new Error(`renderer: no material for the edge's ${b.key}`); c.group = m; }
+      near.push(c);
+    }
+    if (acLook) drawAc(near, vp, pose, images, false); else drawSurfaces(near, vp, 1, null, null);
+    edgeCount = near.length;
   }
   const use = (pr, vp) => { gl.useProgram(pr.p); gl.uniformMatrix4fv(pr.vp, false, vp); gl.uniform3f(pr.fog, fog[0], fog[1], fog[2]); gl.uniform1f(pr.fogD, fogDensity); };
   function drawSurfaces(chunks, vp, alpha, tint, eye = null) {
@@ -553,7 +573,7 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
     },
     draw(batches, pose, { width, height }, extras = {}) {
       if (!(width > 0 && height > 0)) throw new Error('renderer: the canvas has no size');
-      gen++; draws = 0; lines = 0; acDraws = 0; chunkCount = 0; coarse = 0; tris = 0;
+      gen++; draws = 0; lines = 0; acDraws = 0; chunkCount = 0; coarse = 0; tris = 0; edgeCount = 0;
       const lodEye = extras.lod ? pose.eye : null;   // the coarse road far away, for the placed track only (LOD_NEAR above)
       const look = extras.look || 'ac';
       if (look !== 'ac' && look !== 'words') throw new Error(`renderer: unknown look ${look}`);
@@ -575,6 +595,7 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
       } else { chunks = chunksOf(batches, colourKey, 'colour'); drawSurfaces(chunks, vp, 1, null, lodEye); }
       chunkCount = chunks.length;
       if (extras.lines !== false) drawRoadLines(chunks, vp, 1, false, lodEye);
+      if (extras.edge && extras.edge.batches && extras.edge.batches.length) drawEdge(extras.edge, look === 'ac' && typeof extras.materialOf === 'function', vp, pose, extras.textures);
       if (extras.ghost && extras.ghost.length) {       // see-through, over the placed track, without writing depth
         const ghost = chunksOf(extras.ghost, () => 'ghost', 'ghost');
         gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
@@ -603,7 +624,7 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
       for (const [arr, e] of buffers) if (e.gen !== gen) { gl.deleteBuffer(e.buf); buffers.delete(arr); }   // no longer drawn
       for (const [arr, e] of texes) if (e.gen !== gen) { gl.deleteTexture(e.t); texes.delete(arr); }
     },
-    stats: () => ({ uploads, buffers: buffers.size, draws, lines, acDraws, textures: texes.size, chunks: chunkCount, coarse, triangles: tris }),
+    stats: () => ({ uploads, buffers: buffers.size, draws, lines, acDraws, textures: texes.size, chunks: chunkCount, coarse, triangles: tris, edge: edgeCount }),
     dispose() {
       for (const e of buffers.values()) gl.deleteBuffer(e.buf); buffers.clear();
       for (const e of texes.values()) gl.deleteTexture(e.t); texes.clear(); if (white) gl.deleteTexture(white);
