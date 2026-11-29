@@ -43,7 +43,7 @@ const MUTANTS = [
   { id: 'E17 the runner takes another job\'s answer', pattern: 'warm worker', file: 'app/preview/edgerunner.js', from: 'if (settled || m.id !== id) return;', to: 'if (settled) return;' },
   { id: 'E18 cancel() keeps the busy worker', pattern: 'warm worker', file: 'app/preview/edgerunner.js', from: "job.cancel = () => fail(Object.assign(new Error('cancelled'), { cancelled: true }), true);", to: "job.cancel = () => fail(Object.assign(new Error('cancelled'), { cancelled: true }), false);" },
   // the edge options by the agreed keys (A's apronSettingsOf), and the stale reach that grows with the underside's depth
-  { id: 'E20 the stale reach ignores the underside\'s depth', pattern: 'edge options', file: 'src/export/edgelay.js', from: '(o.undersideDepthM === undefined ? UNDERSKIN_OFFSET_M : o.undersideDepthM)', to: 'UNDERSKIN_OFFSET_M' },
+  { id: 'E20 the stale reach ignores the underside\'s depth', pattern: 'edge options', file: 'src/export/edgelay.js', from: 'return a.widthM + a.depthM;', to: 'return a.widthM + apronSettingsOf({}).depthM;' },   // RE-ANCHORED (the D680 merge, pane C): edgeReachM reads apronSettingsOf since the merge; the same fault
   { id: 'E21 the document\'s edge options drop the slope and the depth', pattern: 'edge options', file: 'src/export/edgelay.js', from: "['edgeApronM', 'edgeApronSlopeDeg', 'undersideDepthM']", to: "['edgeApronM']" },
   { id: 'E19 a failed document is asked for again', pattern: 'is not asked for again', file: 'app/preview/edgelayer.js', from: ' || failed === doc;', to: ';' },
 ];

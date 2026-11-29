@@ -767,3 +767,38 @@ test('row 29: the run under every plank bends evenly into the skin: no more than
     assert.ok(worstSpan <= 5 && worstJoin <= 3, `${JSON.stringify(first)}: the run turns up to ${worstSpan.toFixed(2)}° in 0.3 m and ${worstJoin.toFixed(2)}° where it meets the skin`);
   }
 });
+
+// D680 merge (pane C): the export lays the edge through src/export/edgelay.js layEdge since the merge, and the rows above build it by hand (`build`: withUnderskin at its
+// default, then withApron), so a composition that hands the depth to one of the skin and the apron and not the other passed them all (mutants M1 and M3 of
+// core_apron_tunable_mutation.test.js survived A's export row). Here the composition itself lays it, at the corners of A's measured ranges (src/core/document.js): on a
+// flat road the skin's deepest point is the set depth under the road, and the run under every plank meets row 29's bar into that skin
+test('row 30: the export\'s own composition at a set slope and depth: on a flat road the skin is that depth under the road, and every run bends into it within row 29\'s bar', () => {
+  const { layEdge } = require('../src/export/edgelay.js');
+  const ang = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot3(unit3(a), unit3(b))))) / DEG;
+  for (const [slope, depth] of [[D.APRON_SLOPE_MIN_DEG, D.UNDERSIDE_MIN_M], [D.APRON_SLOPE_MAX_DEG, D.UNDERSIDE_MIN_M], [D.APRON_SLOPE_MIN_DEG, D.UNDERSIDE_MAX_M], [D.APRON_SLOPE_MAX_DEG, D.UNDERSIDE_MAX_M]]) {
+    for (const first of [{ w: 20, c: 0 }, { w: 25, c: 15.5 }]) {
+      let d = extend(D.createDoc('apron composed'), { length: 100, family: 'bowl', first }); d = extend(d, { length: 100, targets: {} });
+      const { segs, mesh } = meshOf(d), out = layEdge(mesh.scene, mesh, segs, { edgeApronSlopeDeg: slope, undersideDepthM: depth, lightHull: false }), at = `${slope}° ${depth} m c ${first.c}`;
+      if (first.c === 0) {
+        for (const sk of out.root.children.filter((c) => /^SKIN_/.test(c.name)).map((c) => c.children[0])) {
+          const road = out.root.children.find((c) => /^CELL_/.test(c.name) && c.name.replace(/^CELL_/, '') === sk.name.replace(/^UNDERSKIN_/, '')).children[0];
+          const y0 = road.positions[1], n = road.positions.length / 3; let lo = Infinity;
+          for (let i = 0; i < n; i++) lo = Math.min(lo, sk.positions[i * 3 + 1]);
+          assert.ok(Math.abs(lo - (y0 - depth)) <= 1e-4, `${at}: ${sk.name}'s deepest point is ${(y0 - lo).toFixed(4)} m under the road, not ${depth}`);
+        }
+      }
+      let rows = 0, worstSpan = 0, worstJoin = 0;
+      for (const tp of tops(out)) {
+        const ro = runOf(out, tp), P = ro.sk.positions, pt = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], right = tp.name.startsWith('APRONR'), w = pairs(tp);
+        for (let i = 0; i < ro.R; i++) {
+          if (Math.hypot(...sub(w[i][1], w[i][0])) < 1.9) continue;   // a tapered plank's row near its ends, as row 29
+          const run = Array.from({ length: ro.J + 1 }, (_, j) => pt(ro.at(i, j))), next = pt(i * ro.C + (right ? 1 : ro.C - 2)); rows++;
+          for (let j = 1; j < ro.J; j++) { const a = sub(run[j], run[j - 1]), b = sub(run[j + 1], run[j]), t = (ang(a, b) * 0.3) / ((Math.hypot(...a) + Math.hypot(...b)) / 2); worstSpan = Math.max(worstSpan, t); }
+          worstJoin = Math.max(worstJoin, ang(sub(run[ro.J], run[ro.J - 1]), sub(next, run[ro.J])));
+        }
+      }
+      assert.ok(rows > 100, `control: ${rows} plank rows read (${at})`);
+      assert.ok(worstSpan <= 5 && worstJoin <= 3, `${at}: the run turns up to ${worstSpan.toFixed(2)}° in 0.3 m and ${worstJoin.toFixed(2)}° where it meets the skin`);
+    }
+  }
+});
