@@ -2,7 +2,7 @@
 // their wiring and are moved in as they are ({ node }); the parts' entries (the Edit selection, File ▸ Developer) are passed in and placed under a heading.
 //
 //   fileItems(ctx, { developer })        the slot under File's own controls: Developer ▸ (trackmenu.developerItems: Open example…) when there is any
-//   apronField(doc, shell)               Track ▸ Edge apron, the track's apron width in metres, set through the shell (one undo step), with its help line
+//   apronField(doc, shell)               Track ▸ Edge apron, the track's apron width in metres, its slope and the underside's depth (D680), each set through the shell (one undo step), with help lines
 //   editItems(ctx, { selection })        Undo, Redo, then the selection's entries (piecesui.items, which bring their own Selection heading), when there are any
 //   viewItems(ctx)                       Drag handles and Colour by grip (saved settings), Show the guide, Reference track… (L243: the page's panel, app/reference/panel.js)
 //   settingsItems(ctx, { soundRow, acFolder, acAllow, blenderItem })   sound, the theme, how the turn and climb are read, the grid step, mirror on insert, the checker's wall
@@ -39,9 +39,33 @@ function apronField(doc, shell) {
     if (t !== '' && Number.isFinite(w)) shell.setEdgeApron(w);
     input.value = String(shell.edgeApron());
   };
-  label.append(span, input, help);
+  // D680 (the user, 2026-11-29 01:10: "it comes normal how it is, but then can be tweaked in different ways from there ... to even how thick the bottom underside is"):
+  // the apron's Slope and the underside's depth beside the width, each one undo step through the shell, each ranged by measurement (src/core/document.js). A second
+  // help line gives the ranges in plain words; a third appears when the track's apron no longer catches the D563 wheel the default catches (the shell's edgeApronLimits).
+  const knobs = typeof shell.edgeApronLimits === 'function', fields = [input], warn = doc.createElement('span');
+  const refresh = () => { if (knobs) warn.textContent = shell.edgeApronLimits().caught ? '' : apronWheelHelp(shell.edgeApronLimits()); };
+  const knob = (text, aria, [lo, hi], step, get, setTo) => {
+    const s = doc.createElement('span'), i = doc.createElement('input');
+    s.textContent = text; i.type = 'number'; i.min = String(lo); i.max = String(hi); i.step = step; i.value = String(get());
+    i.setAttribute('aria-label', aria);
+    i.onchange = () => { const t = String(i.value || '').trim(), v = Number(t); if (t !== '' && Number.isFinite(v)) setTo(v); i.value = String(get()); refresh(); };
+    fields.push(s, i);
+  };
+  const width = input.onchange; input.onchange = () => { width(); refresh(); };
+  if (knobs) {
+    const L = shell.edgeApronLimits();
+    knob('Slope (°)', 'edge apron slope in degrees', L.slopeDeg, '1', () => shell.edgeApronSlope(), (v) => shell.setEdgeApronSlope(v));
+    knob('Underside depth (m)', 'underside depth in metres', L.depthM, '0.1', () => shell.undersideDepth(), (v) => shell.setUndersideDepth(v));
+    const range = doc.createElement('span'); range.className = 'apron-help'; range.textContent = apronRangeHelp(L);
+    warn.className = 'apron-help'; refresh();
+    label.append(span, ...fields, help, range, warn);
+  } else label.append(span, input, help);
   return label;
 }
+/** D680: the second help line: what Slope and Underside depth do, and their ranges, in plain words */
+const apronRangeHelp = (L) => `Slope: how steeply the apron falls away from the edge, ${L.slopeDeg[0]} to ${L.slopeDeg[1]}° (25 unless set); it can only be made steeper: shallower or steeper than this range, the underside under the apron bends too sharply or folds up under its outer edge. Underside depth: how far under the road its underside lies, ${L.depthM[0]} to ${L.depthM[1]} m (1.5 unless set); it can only be made thinner, for the same reason. With either set, keep the apron near its 2 m width: wider, its outer edge can sink below the underside and fold it (a wider apron than 3 m already does at 25°).`;
+/** D680: the third, shown only when the track's apron no longer catches the D563 wheel: the widths and slopes that do, rounded inward */
+const apronWheelHelp = (L) => `This apron no longer catches a wheel that drops off the edge the way the default does: that needs a width of at least ${L.wheel.widthM} m and a slope from ${Math.max(L.slopeDeg[0], Math.ceil(L.wheel.slopeDeg[0] * 10) / 10)} to ${Math.floor(L.wheel.slopeDeg[1] * 10) / 10}°, so any slope above that gives it up.`;
 
 function editItems(ctx, { selection = [] } = {}) {
   return [
@@ -112,4 +136,4 @@ function acNodes(container) {
   };
 }
 
-module.exports = { fileItems, editItems, viewItems, settingsItems, acNodes, authorName, authorField, apronField, APRON_HELP, DEFAULTS };
+module.exports = { fileItems, editItems, viewItems, settingsItems, acNodes, authorName, authorField, apronField, APRON_HELP, apronRangeHelp, apronWheelHelp, DEFAULTS };

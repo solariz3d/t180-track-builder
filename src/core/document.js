@@ -342,6 +342,36 @@ function setEdgeApron(doc, w) {
   const { edgeApronM, ...rest } = doc;
   return deepFreeze(checkDoc(w == null ? rest : { ...rest, edgeApronM: q(checkEdgeApron(w), DEC.m) }));
 }
+// D680 (the user, 2026-11-29 01:10: "it comes normal how it is, but then can be tweaked in different ways from there"): the apron's SLOPE down from the road's lateral
+// (edgeApronSlopeDeg, degrees; absent: the exporter's APRON_SLOPE_DEG, 25) and the underside's DEPTH under the road (undersideDepthM, metres; absent: underskin.js
+// UNDERSKIN_OFFSET_M, 1.5), each saved only when set, as the width is (src/export/apron.js apronSettingsOf reads all three). Each is quantised as a length is.
+// The ranges are measured over the export's own rows (exo_memory/handback/p-d680-apron-tunable-A_2026-11-29.md §2.4), and both run one way from today's: today's
+// 25° and 1.5 m sit near test/export_apron.test.js row 29's bar (the run under a plank turns at most 5° in 0.3 m), which a flat road's run crosses at a slope of 23°
+// (24° with a 1.2 m underside) and an underside of 1.6 m, and a cupped one's at an underside of 1.15 m. Steeper than 36° the run under the plank stops going down
+// and in (row 23) and the plank's top no longer faces up (row 2, from 37°): the plank's tip must stay above the underside, width × tan(slope) under the depth, so at
+// 1.2 m the slope stops at 30.96° (35° with 1.2 m breaks row 23). So: the slope from 25 to 30°, the depth from 1.2 to 1.5 m; every pair inside passes row 29 (worst
+// 4.75° at 25° and 1.2 m), and the four corners and the middle pass every row. The ranges hold at today's 2 m width: a wider apron with a slope or depth set can put
+// its tip under the underside (2.08 m at 30° and 1.2 m), as widths over 3 m already do at today's values. Widening either range needs the hull's run under the
+// plank to follow the setting (underskin.js hullRun, HULL_PLANK_W/_DROP).
+const APRON_SLOPE_MIN_DEG = 25, APRON_SLOPE_MAX_DEG = 30, UNDERSIDE_MIN_M = 1.2, UNDERSIDE_MAX_M = 1.5;
+function checkEdgeApronSlope(s, at = 'edgeApronSlopeDeg') {
+  if (typeof s !== 'number' || !Number.isFinite(s) || s < APRON_SLOPE_MIN_DEG || s > APRON_SLOPE_MAX_DEG) throw new CoreError('BAD_APRON_SLOPE', `${at}: the edge apron's slope must be from ${APRON_SLOPE_MIN_DEG} to ${APRON_SLOPE_MAX_DEG} degrees, got ${JSON.stringify(s)}`);
+  return s;
+}
+function checkUndersideDepth(m, at = 'undersideDepthM') {
+  if (typeof m !== 'number' || !Number.isFinite(m) || m < UNDERSIDE_MIN_M || m > UNDERSIDE_MAX_M) throw new CoreError('BAD_UNDERSIDE', `${at}: the underside's depth must be from ${UNDERSIDE_MIN_M} to ${UNDERSIDE_MAX_M} m, got ${JSON.stringify(m)}`);
+  return m;
+}
+/** D680: the document with edge apron slope `s` (degrees down from the road's lateral), or with NO edgeApronSlopeDeg field when s is null (the export's default). */
+function setEdgeApronSlope(doc, s) {
+  const { edgeApronSlopeDeg, ...rest } = doc;
+  return deepFreeze(checkDoc(s == null ? rest : { ...rest, edgeApronSlopeDeg: q(checkEdgeApronSlope(s), DEC.m) }));
+}
+/** D680: the document with underside depth `m` (metres under the road), or with NO undersideDepthM field when m is null (the export's default). */
+function setUndersideDepth(doc, m) {
+  const { undersideDepthM, ...rest } = doc;
+  return deepFreeze(checkDoc(m == null ? rest : { ...rest, undersideDepthM: q(checkUndersideDepth(m), DEC.m) }));
+}
 
 function roadPiece({ id, length, family = 'bowl', from = null, channels, knotM = KNOT_M, knots, cup = false, edge = false, tube = false, split = false, grip = GRIP_DEFAULT }) {
   checkGrip(grip);
@@ -484,6 +514,8 @@ function checkDoc(doc) {
   if (doc.spawns !== undefined) checkSpawns(doc.spawns);
   if (doc.pitLane !== undefined) checkPitLane(doc.pitLane);
   if (doc.edgeApronM !== undefined) checkEdgeApron(doc.edgeApronM);
+  if (doc.edgeApronSlopeDeg !== undefined) checkEdgeApronSlope(doc.edgeApronSlopeDeg);
+  if (doc.undersideDepthM !== undefined) checkUndersideDepth(doc.undersideDepthM);
   const ids = new Set(); let prev = null, flight = null;
   doc.pieces.forEach((P, i) => {
     const at = `piece ${i} (${P && P.id})`;
@@ -546,7 +578,9 @@ function serialize(doc) {
     `  "start": ${JSON.stringify({ pos: doc.start.pos, heading: doc.start.heading, pitch: doc.start.pitch })}`, `  "nextId": ${doc.nextId}`,
     ...(doc.spawns !== undefined ? [`  "spawns": ${JSON.stringify(normSpawns(doc.spawns))}`] : []),
     ...(doc.pitLane !== undefined ? [`  "pitLane": ${JSON.stringify(normPitLane(doc.pitLane))}`] : []),
-    ...(doc.edgeApronM !== undefined ? [`  "edgeApronM": ${JSON.stringify(q(doc.edgeApronM, DEC.m))}`] : [])];
+    ...(doc.edgeApronM !== undefined ? [`  "edgeApronM": ${JSON.stringify(q(doc.edgeApronM, DEC.m))}`] : []),
+    ...(doc.edgeApronSlopeDeg !== undefined ? [`  "edgeApronSlopeDeg": ${JSON.stringify(q(doc.edgeApronSlopeDeg, DEC.m))}`] : []),
+    ...(doc.undersideDepthM !== undefined ? [`  "undersideDepthM": ${JSON.stringify(q(doc.undersideDepthM, DEC.m))}`] : [])];
   const body = doc.pieces.length ? `  "pieces": [\n${doc.pieces.map((P) => `    ${pieceText(P)}`).join(',\n')}\n  ]` : '  "pieces": []';
   return `{\n${[...head, body].join(',\n')}\n}\n`;
 }
@@ -575,7 +609,9 @@ function parse(text) {
   const s = o.start || {}, start = { pos: (s.pos || []).map((x) => q(x, DEC.m)), heading: q(s.heading, DEC.rad), pitch: q(s.pitch, DEC.rad) };
   return deepFreeze(checkDoc({ schema: SCHEMA, generator: GENERATOR, name: o.name, closed: o.closed, start, nextId: o.nextId, pieces: convertOldFlights(read, start),
     ...(o.spawns !== undefined ? { spawns: normSpawns(o.spawns) } : {}), ...(o.pitLane !== undefined ? { pitLane: normPitLane(o.pitLane) } : {}),
-    ...(o.edgeApronM !== undefined ? { edgeApronM: q(checkEdgeApron(o.edgeApronM), DEC.m) } : {}) }));
+    ...(o.edgeApronM !== undefined ? { edgeApronM: q(checkEdgeApron(o.edgeApronM), DEC.m) } : {}),
+    ...(o.edgeApronSlopeDeg !== undefined ? { edgeApronSlopeDeg: q(checkEdgeApronSlope(o.edgeApronSlopeDeg), DEC.m) } : {}),
+    ...(o.undersideDepthM !== undefined ? { undersideDepthM: q(checkUndersideDepth(o.undersideDepthM), DEC.m) } : {}) }));
 }
 
 /**
@@ -785,7 +821,7 @@ module.exports = {
   fromPositionFit,
   SCHEMA, SCHEMA_SPLIT, isSplit, SCHEMA_NEG, isNegEdge, SCHEMA_WIDTH, isWidthSplit, EDGE_FLOOR, OLD_SCHEMAS, CHANNELS, OFFSETS, FAMILIES, DEC, KNOT_M, CUP_MAX, CUP_JOINT_DEG, legacyEdgeDeg, endIsCup, fillCup, CoreError,
   OPTIONAL, OPT_DEFAULT, EDGE_EPS, S_MIN, S_MAX, S_DEFAULT, TUBE_MAX, TUBE_EDGE_MAX, kindOf, endKind, tubeSlotMinDeg,
-  checkSpawns, normSpawns, setSpawns, SPAWN_COUNT_MAX, SPAWN_GAP_MAX, checkPitLane, normPitLane, setPitLane, PIT_DEFAULT, PIT_BOXES_MAX, checkEdgeApron, setEdgeApron, APRON_MAX_M,
+  checkSpawns, normSpawns, setSpawns, SPAWN_COUNT_MAX, SPAWN_GAP_MAX, checkPitLane, normPitLane, setPitLane, PIT_DEFAULT, PIT_BOXES_MAX, checkEdgeApron, setEdgeApron, APRON_MAX_M, checkEdgeApronSlope, setEdgeApronSlope, APRON_SLOPE_MIN_DEG, APRON_SLOPE_MAX_DEG, checkUndersideDepth, setUndersideDepth, UNDERSIDE_MIN_M, UNDERSIDE_MAX_M,
   channelValue, createDoc, roadPiece, flightPiece, GRIP_MIN, GRIP_MAX, GRIP_DEFAULT, gripOf, checkGrip, withGrip, setGrip, FLIGHT_POSE, FLIGHT_MIN_M, LANDING_DEFAULT, afterFlight, appendPiece, jointProblem, endState, pieceEnd, channelAt, valuesAt, knotVector, evenKnots, fitChannel, checkDoc,
   serialize, parse, createHistory, commit, beginDrag, dragTo, endDrag, undo, redo,
 };

@@ -448,11 +448,11 @@ function core(path, segments, opts, from, carried, upto) {
   for (const p of raw.pts) if (p.kind === 'red') red.push(p);
   for (const r of raw.segReds) red.push(r);
   // THE PASS CLEARANCE (D623, src/validate/passclear.js): a road over another closer than its underside's depth plus CAR_MARGIN_M is RED, worst the metres short. On request
-  // (opts.passClearance: the live checker and the builder ask; the export does not, it warns on its own), with the track's apron width (opts.apronM, doc.edgeApronM).
+  // (opts.passClearance: the live checker and the builder ask; the export does not, it warns on its own), with the track's apron width (opts.apronM, doc.edgeApronM), its slope (opts.apronSlopeDeg, D680) and the underside's depth (opts.undersideDepthM).
   // A whole-track read like the roll rate, so revalidate equals validate; during a drag's window only the settled stations keep theirs (as the folds above): a settled
   // station under road the drag moved is red at once, never a stale clean (app/test/validate-ui-incval.test.js)
   if (opts.passClearance) {
-    for (const f of passClearance(path, segments, { apronM: opts.apronM })) if (end === n || f.s < S[end].s) red.push({ s: f.s, u: f.u, reason: 'pass-clearance', worst: f.shortM });
+    for (const f of passClearance(path, segments, { apronM: opts.apronM, slopeDeg: opts.apronSlopeDeg, depthM: opts.undersideDepthM })) if (end === n || f.s < S[end].s) red.push({ s: f.s, u: f.u, reason: 'pass-clearance', worst: f.shortM });
   }   // (not asked, it is not listed as unchecked: the export does not ask, and its warnings are the user's words; it warns on the rule itself)
   // the roll rate: a whole-track check read from the path (a station's chord reaches 10 m each side, so it is recomputed every call and revalidate equals validate)
   const rollAmber = [];

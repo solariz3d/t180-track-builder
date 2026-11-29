@@ -82,7 +82,7 @@ const PitLane = require('./pitlane.js');
 const PitBoxes = require('./pitboxes.js');
 const { withTextureSet } = require('../texture/set.js');
 const { withUnderskin } = require('./underskin.js');
-const { withApron, APRON_WIDTH_M } = require('./apron.js');
+const { withApron, apronSettingsOf } = require('./apron.js');
 const { passClearance } = require('../validate/passclear.js');   // the pass-clearance rule the builder refuses by (src/validate/passclear.js); here, a warning   // the edge apron (src/export/apron.js)
 const { withLightHull } = require('./lighthull.js');   // the hull's bottom with as few triangles as its shape needs
 const { withCatch, catchCells, rangesOfAmber, CATCH_OFFSET_M } = require('./catch.js');   // a physical catch under the road (src/export/catch.js)
@@ -314,7 +314,9 @@ function buildFromSegments(segs, meta = {}, opts = {}) {
   // side over the lane's span, where the lane and its infill join the road
   const laneSpan = pit && doc.pitLane ? { side: doc.pitLane.side, s0: pit.lane.joins.leave.s, s1: pit.lane.joins.rejoin.s, mesh: pit.mesh } : null;   // mesh: the lane's own, so the apron runs round it as one outline (apron.js outlineRows, D593)
   let aproned;
-  try { aproned = withApron(withUnderskin(boxed, mesh, segs), mesh, segs, { widthM: o.edgeApronM === undefined ? APRON_WIDTH_M : o.edgeApronM, lane: laneSpan }); } catch (e) { throw new ExportError('BAD_OPTION', e.message); }
+  // D680: its slope (`edgeApronSlopeDeg`) and the underside's depth (`undersideDepthM`) too, each the default when the track never set it (apron.js apronSettingsOf)
+  const apr = apronSettingsOf(o);
+  try { aproned = withApron(withUnderskin(boxed, mesh, segs, { depthM: apr.depthM }), mesh, segs, { widthM: apr.widthM, slopeDeg: apr.slopeDeg, depthM: apr.depthM, lane: laneSpan }); } catch (e) { throw new ExportError('BAD_OPTION', e.message); }
   // the hull's bottom redrawn light (src/export/lighthull.js): drawn only, every physics node as it was; `lightHull: false` keeps the full skin, for a before/after comparison only
   if (o.lightHull !== false) aproned = withLightHull(aproned, mesh, segs);
   const scene = withGripKeys(withCatch(aproned, mesh, segs, catchMode), mesh, segs);
@@ -355,7 +357,7 @@ function buildFromSegments(segs, meta = {}, opts = {}) {
   // comes within the car's room over this road (CAR_MARGIN_M), a warning a stretch: the stations in a row (DS_CLEAR_M apart at most) that meet the same other
   // pass (its stations OTHER_CLEAR_M apart at most), at its worst. A warning, not a refusal: the builder refuses the edit that makes it; a track already this
   // close still exports, and says where
-  const apronM = o.edgeApronM === undefined ? APRON_WIDTH_M : o.edgeApronM, clearance = clearanceRuns(passClearance(p, segs, { apronM }));
+  const clearance = clearanceRuns(passClearance(p, segs, { apronM: apr.widthM, slopeDeg: apr.slopeDeg, depthM: apr.depthM }));
   for (const c of clearance) warnings.push(`clearance: ${c.message}`);
   // acScene: the very scene the kn5 is written from (flat, welded, merged, with diffuse textures), returned too so the export for Blender (src/export/gltf.js) serialises the same meshes
   const acScene = ensureDiffuse(o.mergeMeshes === false ? welded : mergeForAc(welded)), kn5 = Buffer.from(writeKn5(acScene));
