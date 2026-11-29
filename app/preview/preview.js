@@ -45,7 +45,9 @@
 
 const { createRig, KEYS, sampleAt } = require('../camera/cameras.js');
 const { createTrackModel, washOf } = require('./trackmodel.js');
-const { createRenderer, themeFrom } = require('./renderer.js');
+const { createRenderer, themeFrom, LOD_FAR } = require('./renderer.js');
+const { createEdgeLayer } = require('./edgelayer.js');
+const { apronMaterial, shadeOf } = require('../../src/export/apron.js');
 const { tokensOf } = require('../lib/tokens.js');
 const { gridLines, headMarker, linesFor, tangentsFor } = require('./look.js');
 const { guidePlan, MODES: GRID_MODES, MIRRORS } = require('./guides.js');
@@ -101,7 +103,7 @@ function swallowsKeys(t) { return !!t && typeof t.matches === 'function' && t.ma
 // how long a held key may go with no keydown at all, while one should be repeating, before it is let go. Windows' slowest key-repeat waits 1 s before the
 // first repeat and then repeats every 400 ms, so 1.5 s never drops a key really held there; a lost key-up then stops within 1.5 s instead of never.
 const HELD_NET_MS = 1500;
-function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack = null, flySpeed = 30, turnSpeed = 1.6, ground = false, gridMode = null, layer = null, onGuides = null, heldNetMs = HELD_NET_MS, onInputLate = null, hover = null }) {
+function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack = null, flySpeed = 30, turnSpeed = 1.6, ground = false, gridMode = null, layer = null, onGuides = null, heldNetMs = HELD_NET_MS, onInputLate = null, hover = null, edgeRun = null }) {
   if (!canvas || !shell || !win) throw new Error('preview: needs { canvas, shell, win }');
   const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
   if (!gl) throw new Error('preview: WebGL is not available in this window');
@@ -137,6 +139,23 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
   const refAnchor = () => { const p = track && track.path; if (!p || !p.samples || !p.samples.length) return { pos: [0, 0, 0], T: [0, 0, 1] }; const m = sampleAt(p, 0); return { pos: m.pos.slice(), T: m.T.slice() }; };
   const referenceNow = () => (refShown ? { batches: refShown.ribbon.batches, edges: refShown.ribbon.edges, model: placeAt(refShown.ribbon, refAnchor(), refShown.nudge) } : null);
   const referenceInfo = () => { if (!refShown) return null; const r = refShown.ribbon, M = placeAt(r, refAnchor(), refShown.nudge), at = moveOf(r, M); return { lengthM: r.lengthM, width: { ...r.width }, closed: r.closed, points: r.points, nudge: { ...refShown.nudge }, start: at.pos, forward: at.T, anchor: refAnchor() }; };
+  // THE EDGE (D680; the user, 2026-11-29 01:10: "the miss match between the in game export having the apron, and then it doesnt show in the preview"): the export's own
+  // apron, join and underside skin (src/export/edgelay.js), built off the page by edgeRun(doc) (app/preview/edgerunner.js; edgejob.runJob in place), kept and judged by
+  // app/preview/edgelayer.js, drawn by the renderer within LOD_FAR of the eye. No edgeRun, no edge (the page says why). Its materials are the export's: where the export
+  // shaded the apron and the skin from the road (apron.js apronMaterial, shadeOf), they are shaded here from the road material THIS look draws, as the export does from its own
+  const edgeLayer = edgeRun ? createEdgeLayer({ run: edgeRun }) : null;
+  let edgeMatFor = null, edgeMatMemo = null;
+  const plainApron = JSON.stringify(apronMaterial(null).props);
+  const edgeMaterialOf = (L) => {
+    const mats = edgeLayer.materials();
+    if (edgeMatFor && edgeMatFor.L === L && edgeMatFor.mats === mats) return edgeMatMemo;
+    const roadBatch = (track && track.batches || []).find((b) => /^1ROAD/.test(b.key || '')) || (track && track.batches && track.batches[0]);
+    const road = roadBatch ? L.materialOf(roadBatch) : null, apron = mats.find((m) => m && m.name === 't180b_apron');
+    const fromRoad = !!(road && apron && JSON.stringify(apron.props) !== plainApron);
+    const out = mats.map((m) => (!fromRoad || !m ? m : m.name === 't180b_apron' ? apronMaterial(road) : m.name === 't180b_underskin' && JSON.stringify(m.props) === JSON.stringify(apron.props) ? { ...shadeOf(road), name: 't180b_underskin' } : m));
+    edgeMatFor = { L, mats }; edgeMatMemo = (b) => out[b.materialIndex];
+    return edgeMatMemo;
+  };
   const lookFor = (scene) => { if (resolvedFor !== scene.materials) { resolved = sigil ? SIGIL_LOOK : resolveLook(scene, set, images); resolvedFor = scene.materials; } return resolved; };
   // a textured EQUATION-CORE cell's coordinates run on the path's own arc length (src/texture/flow.js), the same coordinates the export writes.
   // Batches whose uvs are unchanged keep the very same array (the renderer keeps a GPU buffer per array), so an edit re-uploads only the new pieces.
@@ -211,7 +230,7 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
   const refreshNow = (st, built = null) => {
     start = st.resolved && st.resolved.start ? st.resolved.start : null;   // where the first piece starts (the equation core's doc.start)
     if (!st.brush && model.detail > 1) scheduleFull();   // still coarse (a detail set by a caller): full detail soon
-    try { track = built || model.update(st.resolved, st.brush ? { drag: st.brush } : undefined); err = track.stale ? st.resolveError : null; if (track.how !== 'same' && track.how !== 'kept') ghost = null; if (track.how !== 'same' && track.how !== 'kept') ghostJob = null; } catch (e) { err = e.message; return; }   // and the exact ghost being built for the old head goes with it
+    try { track = built || model.update(st.resolved, st.brush ? { drag: st.brush } : undefined); err = track.stale ? st.resolveError : null; if (edgeLayer) edgeLayer.update(st.history && st.history.present, track); if (track.how !== 'same' && track.how !== 'kept') ghost = null; if (track.how !== 'same' && track.how !== 'kept') ghostJob = null; } catch (e) { err = e.message; return; }   // and the exact ghost being built for the old head goes with it
     if (track.how === 'drag') return;   // a drag's frame moves nothing the shared track's readers keep: they hear the exact road when the drag ends
     // a close PROPOSAL (the core shell's closeProposal, for the document on screen) is the ghost: the pieces it moves, see-through over the placed ones
     // a middle DELETE's preview (the core shell's deleteProposal) is shown the same way: the track as it would be, see-through over the placed one
@@ -422,17 +441,18 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
       const L = look === 'ac' && track && track.mesh ? lookFor(track.mesh.scene) : null;
       renderer.draw(batchesFor(track), shownPose, { width: w, height: h }, { grid, marker: headMarker(c.head, markerSize(shownPose, c.head), clearanceAtHead(track && track.path ? track.segments : ghost && ghost.segments)), ghost: ghost ? ghost.batches : null, overlay: overlayOf(plan, track, withReds(sculptCues(track, hoverNow(), startMovedOf(shell.getState())), redMarks(track, reds))), depthLines: plan ? plan.depth : null,
         reference: referenceNow(),   // (L243) another track's road, see-through under the user's (renderer.js drawReference)
-        look, materialOf: L ? L.materialOf : null, textures: L ? L.textures : null, lod: true, time: skyTime(t) });   // lod: the placed road is drawn coarser far from the eye (renderer.js LOD_NEAR); the export, the checker and the readouts never see it
+        look, materialOf: L ? L.materialOf : null, textures: L ? L.textures : null, lod: true,
+        edge: edgeLayer ? { batches: edgeLayer.batches(), materialOf: L ? edgeMaterialOf(L) : null, far: LOD_FAR } : null, time: skyTime(t) });   // lod: the placed road is drawn coarser far from the eye (renderer.js LOD_NEAR); the export, the checker and the readouts never see it
       if (layer) layer.update({ plan, pose: shownPose, aspect: w / h, cssWidth: canvas.clientWidth, cssHeight: canvas.clientHeight });
     }
-    if (hud) hud.textContent = `${rig.mode.charAt(0).toUpperCase()}${rig.mode.slice(1)} view · ${look === 'ac' ? (sigil ? 'plain road' : 'AC look') : 'word colours'} (L)${rig.fov !== rig.fovDefault ? ` · fov ${Math.round(rig.fov * 180 / Math.PI)}°` : ''}${err ? ` · ${err}` : ''}${exactJob && exactJob.building ? ' · building the road…' : ''}${lateShown && t < lateShown.until ? ` · ${lateShown.rec.type === 'keyup' ? 'key-up' : 'key-down'} ${lateShown.rec.code} came ${(lateShown.rec.lateMs / 1000).toFixed(1)} s late (${lateShown.rec.cause})` : ''}`;
+    if (hud) hud.textContent = `${rig.mode.charAt(0).toUpperCase()}${rig.mode.slice(1)} view · ${look === 'ac' ? (sigil ? 'plain road' : 'AC look') : 'word colours'} (L)${rig.fov !== rig.fovDefault ? ` · fov ${Math.round(rig.fov * 180 / Math.PI)}°` : ''}${err ? ` · ${err}` : ''}${edgeLayer && edgeLayer.state().error ? ` · apron not shown: ${edgeLayer.state().error}` : ''}${exactJob && exactJob.building ? ' · building the road…' : ''}${lateShown && t < lateShown.until ? ` · ${lateShown.rec.type === 'keyup' ? 'key-up' : 'key-down'} ${lateShown.rec.code} came ${(lateShown.rec.lateMs / 1000).toFixed(1)} s late (${lateShown.rec.cause})` : ''}`;
   }
   raf = win.requestAnimationFrame(frame);
   said();
   return {
     rig, model, renderer,
     /** What is on screen now, for the window proof (app/testhook/probe.js): read-only. */
-    view: () => ({ track, detail: model.detail, pose: shownPose, mode: rig.mode, error: err, ghost: ghost ? ghost.batches.length : 0, grid: grid ? grid.positions.length / 6 : 0, guides: guidesState(), look, textures: images.length, inputLate: inputLate.map((r) => ({ ...r })) }),
+    view: () => ({ track, detail: model.detail, pose: shownPose, mode: rig.mode, error: err, ghost: ghost ? ghost.batches.length : 0, grid: grid ? grid.positions.length / 6 : 0, guides: guidesState(), look, textures: images.length, edge: edgeLayer ? edgeLayer.state() : null, inputLate: inputLate.map((r) => ({ ...r })) }),
     track: () => shared(),
     /** What each placed batch is drawn with, in the 'ac' look: { materialOf, textures } (aclook.js resolveLook). */
     lookNow: () => (track && track.mesh ? lookFor(track.mesh.scene) : null),
@@ -499,7 +519,7 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
     grabRay() { if (!shownPose) return null; const pose = shownPose, w = canvas.clientWidth, h = canvas.clientHeight; return (x, y) => rayAt(pose, x, y, w, h); },
     setMode(m) { const c = ctx(); if (m === 'free' && !c) return rig.mode; rig.setMode(m, c); said(); return rig.mode; },
     dispose() {
-      win.cancelAnimationFrame(raf); clearFull(); exactJob = null; exactDue = null; unsub(); unskin(); if (layer) layer.dispose();
+      win.cancelAnimationFrame(raf); clearFull(); exactJob = null; exactDue = null; unsub(); unskin(); if (layer) layer.dispose(); if (edgeLayer) edgeLayer.dispose();
       win.removeEventListener('keydown', onKey); win.removeEventListener('keyup', onUp); win.removeEventListener('blur', letGo);
       unlockLook();   // a look still locked when the preview goes away is let go
       if (win.document) { win.document.removeEventListener('visibilitychange', onVis); win.document.removeEventListener('pointerlockchange', onLockChange); }
