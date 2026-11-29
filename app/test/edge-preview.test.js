@@ -10,6 +10,7 @@
 //   3  stale: while the edge of the document on screen is being built, the last one is drawn only away from the road that changed (every chunk drawn is clear of every
 //      changed batch, every chunk hidden touches one); a document with other edge options hides it all; the new edge, when it lands, is drawn whole
 //   4  the preview hands the renderer the edge of the document on screen, the apron in the export's own shade of the road material the preview draws
+//   lane check (D680, the ruling of 2026-11-29 15:55Z): the lane's check runs ON and is kept while every input it reads is equal; its reds are on the HUD
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -283,4 +284,86 @@ test('row 5: a document whose edge failed is not asked for again on the next ref
   L.update(a, { batches: [] }); L.update(a, { batches: [] });
   assert.equal(asked.length, 1); assert.equal(L.state().error, 'refused');
   L.update(b, { batches: [] }); assert.equal(asked.length, 2);
+});
+// THE LANE CHECK, KEPT WHILE ITS INPUTS ARE THE SAME (D680, the librarian's ruling of 2026-11-29 15:55Z; registered before the code in
+// exo_memory/handback/p-d680-apron-lanecheck-O_2026-11-29.md §1). The export's lane check (src/export/pitlane.js laneForExport) runs ON in the edge job, as everywhere in the
+// app; the job keeps its whole result while every input it reads is equal (edgejob.js laneOf), and reports the lane's reds on the HUD without hiding the apron.
+const G = require('../../src/geom/index.js');
+const PL = require('../../src/export/pitlane.js');
+const GF = require('../../test/geom_fixtures.js');
+const { DEFAULTS: PIT } = require('../../src/doc/pitlane.js');
+const banked = (doc, s) => SC.sculpt(doc, { channel: 'phi', s0: s, r: 40, delta: 0.15 }).doc;
+/** two job results' edges are the same: the same chunks, every array equal */
+function sameEdge(a, b) {
+  assert.equal(a.chunks.length, b.chunks.length, 'the same chunk count');
+  a.chunks.forEach((c, i) => { const d = b.chunks[i]; assert.equal(c.cls, d.cls); assert.deepEqual(c.indices, d.indices, `chunk ${i}: the same indices`); assert.deepEqual(c.positions, d.positions, `chunk ${i}: the same positions`); });
+}
+const onRoad = (d) => D.setPitLane(d, { ...d.pitLane, offsetM: 0 });   // the lane laid on the road: its check finds reds
+for (const [name, edit, kept, reds] of [
+  ['an edit away from the lane (level-end banked at s 2000, its lane 100-900 m) keeps the lane', (d) => banked(d, 2000), true],
+  ['an edit at the lane (banked at s 500) runs the check again', (d) => banked(d, 500), false],
+  ['a lane field changed (offsetM 12 to 0, onto the road) runs the check again, and counts its reds', onRoad, false, true],
+]) {
+  test(`lane check: ${name}; the edge is a fresh job's, exactly`, () => {
+    const doc = fixture('level-end-2026-11-09.t180track'), cache = J.createLaneCache();
+    const first = J.runJob({ doc }, { laneCache: cache });
+    assert.deepEqual(first.lane, { red: 0, kept: false }, 'the first job runs the check');
+    const next = edit(doc), got = J.runJob({ doc: next }, { laneCache: cache });
+    assert.equal(got.lane.kept, kept, kept ? 'kept: no input the check reads changed' : 'run again: an input the check reads changed');
+    const fresh = J.runJob({ doc: next });
+    sameEdge(got, fresh);
+    assert.equal(got.lane.red, fresh.lane.red, 'the reds a fresh job counts');
+    if (reds) assert.ok(got.lane.red > 0, `the lane on the road has reds: ${got.lane.red}`);
+  });
+}
+/** the crossing of test/stacked_not_red.test.js with a 400 m lead and a lane beside it from 150 to 380 m; `roll` rolls only the far pass (s 517.8 m on), which crosses over the lane */
+function crossingLane(roll) {
+  const segs = GF.crossing(1.5, { lead: 400, tailRoll: roll }), p = G.buildPath(segs, { step: 2 }), m = G.buildMesh(p, segs, { lean: true });
+  return { p, segs, m, lane: { ...PIT, side: 'R', leave: { word: 'lead', along: 150 }, rejoin: { word: 'lead', along: 380 } } };
+}
+test('lane check: the road\'s far pass rolled down onto the lane (outside the lane\'s window by s, over it by place) runs the check again, and finds its reds', () => {
+  const cache = J.createLaneCache(), a = crossingLane(0), b = crossingLane(0.15);
+  const ka = J.laneOf(cache, a.p, a.segs, a.m, a.lane);
+  assert.equal(ka.kept, false); assert.equal(ka.pit.red.filter((x) => x.reason === 'self-intersection').length, 0, 'the lane clear of the pass above it');
+  const again = J.laneOf(cache, a.p, a.segs, a.m, a.lane);
+  assert.equal(again.kept, true, 'the same inputs keep the lane');
+  const kb = J.laneOf(cache, b.p, b.segs, b.m, b.lane), fresh = PL.laneForExport(b.p, b.segs, b.m, b.lane);
+  assert.equal(kb.kept, false, 'the pass over the lane changed: run again');
+  assert.ok(kb.pit.red.some((x) => x.reason === 'self-intersection'), 'the pass meets the lane: red');
+  assert.equal(kb.pit.red.length, fresh.red.length, 'the reds a fresh check finds');
+});
+test('lane check: a piece far before the lane renamed to the lane\'s word moves the lane to it (src/geom/pitlane.js anchorS takes the word\'s first piece): run again', () => {
+  const two = (first) => { const segs = [{ id: first, kind: 'road', length: 400, profile: GF.FLAT }, { id: 'b', kind: 'road', length: 400, profile: GF.FLAT }], p = G.buildPath(segs, { step: 2 }); return { p, segs, m: G.buildMesh(p, segs, { lean: true }) }; };
+  const lane = { ...PIT, side: 'R', leave: { word: 'b', along: 50 }, rejoin: { word: 'b', along: 350 } }, cache = J.createLaneCache(), a = two('a'), b = two('b');
+  assert.equal(J.laneOf(cache, a.p, a.segs, a.m, lane).pit.lane.joins.leave.s, 450, 'the lane leaves on the second piece');
+  const got = J.laneOf(cache, b.p, b.segs, b.m, lane), fresh = PL.laneForExport(b.p, b.segs, b.m, lane);
+  assert.equal(got.kept, false, 'the word now names the first piece: run again');
+  assert.equal(got.pit.lane.joins.leave.s, fresh.lane.joins.leave.s); assert.equal(got.pit.lane.joins.leave.s, 50, 'the lane moved to the first piece');
+});
+test('lane check: over a run of edits, every lane the job uses is the one a fresh check gives (the reds and the lane\'s mesh)', () => {
+  const doc = fixture('level-end-2026-11-09.t180track'), cache = J.createLaneCache();
+  const seq = [doc, banked(doc, 2000), banked(banked(doc, 2000), 500), D.setPitLane(doc, { ...doc.pitLane, width: doc.pitLane.width + 1 }), onRoad(doc), onRoad(doc), doc, banked(doc, 2600)];
+  const keptAt = [];
+  for (const d of seq) {
+    const r = resolveDoc(d), p0 = G.buildPath(r.segments, { step: 2, closed: r.closed, start: r.start }), p = typeof r.lift === 'function' ? r.lift(p0) : p0, m = G.buildMesh(p, r.segments, { lean: true });
+    const got = J.laneOf(cache, p, r.segments, m, d.pitLane), fresh = PL.laneForExport(p, r.segments, m, d.pitLane);
+    keptAt.push(got.kept);
+    assert.deepEqual(got.pit.red.map((x) => x.reason + x.detail), fresh.red.map((x) => x.reason + x.detail), 'the same reds');
+    const pos = (x) => x.mesh.scene.root.children.map((n) => Array.from(n.children[0].positions));
+    assert.deepEqual(pos(got.pit), pos(fresh), 'the same lane mesh');
+  }
+  assert.deepEqual(keptAt, [false, true, false, false, false, true, false, true], 'kept exactly where no input changed');
+});
+test('lane check: the HUD says how many problems the export would refuse in the lane, and the apron is still drawn; with none, it says nothing', async () => {
+  const base = fixture('level-end-2026-11-09.t180track');
+  for (const doc of [onRoad(base), base]) {
+    const shell = { getState: () => ({ resolved: resolveDoc(doc), history: { present: doc } }), subscribe: () => () => {} };
+    const f = liveFake(), hud = { textContent: '' }, red = J.runJob({ doc }).lane.red;
+    const p = P.createPreview({ canvas: f.canvas, shell, win: f.win, hud, edgeRun: (d) => ({ promise: Promise.resolve(J.runJob({ doc: d })), cancel() {} }) });
+    f.win.step(16); await new Promise((r) => setImmediate(r)); f.win.step(16);
+    assert.equal(p.view().edge.shown, 'current', 'the apron is drawn');
+    assert.equal(p.view().edge.laneRed, red);
+    if (doc !== base) { assert.ok(red > 0, 'the lane on the road has reds'); assert.ok(hud.textContent.includes(` · pit lane: ${red} problems the export would refuse`), hud.textContent); } else { assert.equal(red, 0); assert.doesNotMatch(hud.textContent, /pit lane/); }
+    p.dispose && p.dispose();
+  }
 });

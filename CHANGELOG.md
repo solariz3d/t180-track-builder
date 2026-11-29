@@ -5,6 +5,12 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 ### Added
+- **The preview's status line says how many problems the export would refuse in the pit lane, and the lane's check runs only when its inputs change
+  (D680).** The edge job ran the export's pit-lane check on every edit, about 4 s a job on the largest laps, and showed nothing of what it found. Now its
+  reds reach the status line ("pit lane: N problems the export would refuse"; the apron is still drawn, as a test export lays it), and the job keeps the
+  whole checked lane while every input the check reads is equal: the lane's fields, every piece's id and length, the road along the lane and 10 m
+  beyond, and any road near the lane by place (a pass over it). The check itself is never turned off. Work in progress: not yet timed on the
+  largest laps.
 - **The preview shows the apron and the underside as the export writes them (D680).** The exported track had the edge apron and the hull
   under the road, and the preview showed neither ("the miss match between the in game export having the apron, and then it doesnt show in the preview
   in track builder", 2026-11-29). Now the preview draws the apron's top, its join and the underside skin from the export's own functions

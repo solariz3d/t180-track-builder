@@ -7,7 +7,8 @@
 //                                          one and then goes, so a long track's edge still lands while the user keeps editing). Then the stale test below, ONCE, not per frame.
 //   L.batches()                            the chunks to draw, as renderer batches (world space, the identity model): the SAME array until something changes
 //   L.materials()                          the shown edge's materials (the export's names and shades), or []
-//   L.state()                              { building, shown: 'none' | 'current' | 'stale', chunks, hidden, ms, error }: hidden counts the chunks not drawn whole
+//   L.state()                              { building, shown: 'none' | 'current' | 'stale', chunks, hidden, ms, error, laneRed }: hidden counts the chunks not drawn whole;
+//                                          laneRed the shown edge's pit-lane reds (edgejob.js: the lane's check, which a closed lap's export refuses on), null with no lane
 //
 // STALE (registered before the code, U2 and U3 of exo_memory/handback/p-d680-apron-preview-O_2026-11-29.md): while the edge for the document on screen is still being built,
 // the last one built is drawn only where the road beside it has not moved. Each job keeps the road batches the preview drew when it was asked for (its base); a base batch
@@ -76,7 +77,7 @@ function createEdgeLayer({ run }) {
     handle.promise.then((res) => {
       if (job !== mine) return;
       job = null;
-      shown = { doc, inputs: inputsOf(doc), base, materials: res.materials, ms: res.ms, batches: res.chunks.map((c, i) => {
+      shown = { doc, inputs: inputsOf(doc), base, materials: res.materials, ms: res.ms, laneRed: res.lane ? res.lane.red : null, batches: res.chunks.map((c, i) => {
         const m = res.materials[c.material], skin = c.cls === 'UNDERSKIN_';
         return { key: `EDGE_${i}`, edge: true, cls: c.cls, materialIndex: c.material, material: m, positions: c.positions, normals: c.normals, uvs: c.uvs, indices: c.indices,
           model: IDENTITY, segId: null, colour: skin ? WORD_COLOUR.skin : WORD_COLOUR.apron, box: { lo: c.lo, hi: c.hi }, runs: c.runs || null };
@@ -121,7 +122,7 @@ function createEdgeLayer({ run }) {
     },
     batches: () => out,
     materials: () => (shown ? shown.materials : []),
-    state: () => ({ building: !!job, shown: state, chunks: out.length, hidden, ms: shown ? shown.ms : null, error }),
+    state: () => ({ building: !!job, shown: state, chunks: out.length, hidden, ms: shown ? shown.ms : null, error, laneRed: shown ? shown.laneRed : null }),
     dispose() { if (job) { try { job.handle.cancel(); } catch (e) { /* gone already */ } } job = null; want = null; },
   };
 }

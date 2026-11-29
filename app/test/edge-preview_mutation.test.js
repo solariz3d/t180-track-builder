@@ -46,6 +46,21 @@ const MUTANTS = [
   { id: 'E20 the stale reach ignores the underside\'s depth', pattern: 'edge options', file: 'src/export/edgelay.js', from: 'return a.widthM + a.depthM;', to: 'return a.widthM + apronSettingsOf({}).depthM;' },   // RE-ANCHORED (the D680 merge, pane C): edgeReachM reads apronSettingsOf since the merge; the same fault
   { id: 'E21 the document\'s edge options drop the slope and the depth', pattern: 'edge options', file: 'src/export/edgelay.js', from: "['edgeApronM', 'edgeApronSlopeDeg', 'undersideDepthM']", to: "['edgeApronM']" },
   { id: 'E19 a failed document is asked for again', pattern: 'is not asked for again', file: 'app/preview/edgelayer.js', from: ' || failed === doc;', to: ';' },
+  // the lane's check, kept while its inputs are the same (the ruling of 2026-11-29 15:55Z): a stale key, a useless one, and the reds on the HUD
+  { id: 'L1 the key leaves out the road near the lane by place (a pass over it)', pattern: 'far pass rolled', file: 'app/preview/edgejob.js', from: 'if (!inWindow) { const x = nodeBox(kids[k]); if ([0, 1, 2].some((d) => x.hi[d] < lb.lo[d] || x.lo[d] > lb.hi[d])) continue; }', to: 'if (!inWindow) continue;' },
+  { id: 'L2 the key leaves out the lane\'s fields', pattern: 'offsetM 12 to 0', file: 'app/preview/edgejob.js', from: 'const out = [`lane ${JSON.stringify(pitLane)}`, ', to: 'const out = [' },
+  { id: 'L3 the key compares the road\'s arrays by length only', pattern: 'far pass rolled', file: 'app/preview/edgejob.js', from: '    for (let j = 0; j < u.length; j++) if (u[j] !== v[j]) return false;\n', to: '' },
+  { id: 'L4 any inputs keep the lane', pattern: 'banked at s 500', file: 'app/preview/edgejob.js', from: '  if (!x || !y || x.length !== y.length) return false;', to: '  return true;' },
+  { id: 'L5 the lane is never kept', pattern: 'keeps the lane', file: 'app/preview/edgejob.js', from: 'if (cache && cache.pit && sameInputs(', to: 'if (cache && cache.pit && false && sameInputs(' },
+  { id: 'L6 the job does not count the lane\'s reds', pattern: 'offsetM 12 to 0', file: 'app/preview/edgejob.js', from: 'laneState = { red: pit.red.length, kept };', to: 'laneState = { red: 0, kept };' },
+  { id: 'L7 the layer drops the lane\'s reds', pattern: 'the HUD says', file: 'app/preview/edgelayer.js', from: 'laneRed: res.lane ? res.lane.red : null,', to: 'laneRed: null,' },
+  { id: 'L8 the HUD does not say the lane\'s reds', pattern: 'the HUD says', file: 'app/preview/preview.js', from: "${edgeLayer && edgeLayer.state().laneRed ? ` · pit lane: ${edgeLayer.state().laneRed} problems the export would refuse` : ''}", to: '' },
+  // L9, registered as run-to-see (hand-back §1.3), was NOT CAUGHT by the first rows and found a stale lane: a piece renamed to the lane's word moves the lane with nothing
+  // else changed (src/geom/pitlane.js anchorS); the row 'renamed to the lane' was written for it. L10 (the window's cells by s left out) and L11 (a 4 m window) were
+  // NOT CAUGHT and are EQUIVALENT by reading: the window's cells are built from its samples and segments, which the key compares, and the lane's reds are kept to 2 m
+  // of it with the ray reaching 1 m (src/export/pitlane.js spanGaps, src/validate/raygap.js), so road read 4-10 m out cannot change a kept result; the soundness row
+  // stayed exact under both. They were run once (2026-11-29) and removed, as E1 was.
+  { id: 'L9 the key leaves out the piece ids, their lengths and the first s', pattern: 'renamed to the lane', file: 'app/preview/edgejob.js', from: '`starts ${JSON.stringify([p.samples[0].s, segs.map((g) => [g.id, g.length])])}`', to: '`starts`' },
 ];
 
 function tree() {
@@ -53,6 +68,7 @@ function tree() {
   for (const d of ['src', 'tools', 'app']) fs.cpSync(path.join(ROOT, d), path.join(dir, d), { recursive: true, filter: (p) => !/[\\/]app[\\/]test([\\/]|$)/.test(p) });
   fs.mkdirSync(path.join(dir, 'app', 'test')); fs.copyFileSync(path.join(__dirname, FILE), path.join(dir, 'app', 'test', FILE));
   fs.mkdirSync(path.join(dir, 'test', 'fixtures'), { recursive: true }); for (const f of FIXTURES) fs.copyFileSync(path.join(ROOT, 'test', 'fixtures', f), path.join(dir, 'test', 'fixtures', f));
+  fs.copyFileSync(path.join(ROOT, 'test', 'geom_fixtures.js'), path.join(dir, 'test', 'geom_fixtures.js'));   // the lane-check rows' crossing (self-contained)
   return dir;
 }
 function runTests(dir, pattern) {
