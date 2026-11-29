@@ -21,6 +21,7 @@ All notable changes to this project are recorded here. The format follows
   25.4°; `apron.js` `wheelCaught`): every slope above that gives it up. Found while measuring, and not changed: today's widths above about 3 m, at
   25°, already lift the underside's run under the apron (a 10 m apron puts it 0.62 m through the
   plank), and pass clearance lays its plank's width along the slope where the export lays it across.
+  The apron's help lines now wrap inside the Track menu; the width's own line ran out past the menu's edge before, unreadable on Skyline's sky.
 - **Sculpt has an Even tool: a selected run's width brought to one value, from the run's first metre to its last (D678).** Grabs and width strokes
   leave a run's edge scalloped (four grabs of one edge out to 16 m left a turn's width 4 m uneven, eight left 2 m, and no snap evens it), and no tool
   brought a run to one width. Pick Even under "other sculpt tool", select a run (or one piece) and drag one edge's width handle: the run goes to that

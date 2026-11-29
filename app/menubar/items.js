@@ -63,7 +63,7 @@ function apronField(doc, shell) {
   return label;
 }
 /** D680: the second help line: what Slope and Underside depth do, and their ranges, in plain words */
-const apronRangeHelp = (L) => `Slope: how steeply the apron falls away from the edge, ${L.slopeDeg[0]} to ${L.slopeDeg[1]}° (25 unless set); it can only be made steeper: shallower or steeper than this range, the underside under the apron bends too sharply or folds up under its outer edge. Underside depth: how far under the road its underside lies, ${L.depthM[0]} to ${L.depthM[1]} m (1.5 unless set); it can only be made thinner, for the same reason. With either set, keep the apron near its 2 m width: wider, its outer edge can sink below the underside and fold it (a wider apron than 3 m already does at 25°).`;
+const apronRangeHelp = (L) => `Slope ${L.slopeDeg[0]} to ${L.slopeDeg[1]}° and underside depth ${L.depthM[0]} to ${L.depthM[1]} m (25° and 1.5 m unless set): only steeper or thinner, as past these the underside under the apron bends or folds. With either set, keep the width near 2 m.`;
 /** D680: the third, shown only when the track's apron no longer catches the D563 wheel: the widths and slopes that do, rounded inward */
 const apronWheelHelp = (L) => `This apron no longer catches a wheel that drops off the edge the way the default does: that needs a width of at least ${L.wheel.widthM} m and a slope from ${Math.max(L.slopeDeg[0], Math.ceil(L.wheel.slopeDeg[0] * 10) / 10)} to ${Math.floor(L.wheel.slopeDeg[1] * 10) / 10}°, so any slope above that gives it up.`;
 
