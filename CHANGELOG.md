@@ -82,8 +82,8 @@ All notable changes to this project are recorded here. The format follows
   frozen all the way down (every document the core makes) and hands the same plan out again. It keeps the 8 documents asked most recently, and
   a document that can still change is planned afresh at every ask, as before. On one machine the step now takes 14.2 to 17.2 ms (flat road
   11.0 to 13.5 ms, unchanged). The plan is the same, number for number: `test/core_plancache.test.js` checks every plan it hands out against
-  the plan of the same document copied unfrozen. Nothing a track looks like, saves or exports changes. The plan is now frozen, so code that
-  wrote into one would throw (none does).
+  the plan of the same document copied unfrozen. Nothing a track looks like, saves or exports changes. The plan is now frozen: a write into one is refused,
+  silently in these files (they are not in strict mode). No code writes into one: every reader of bankPlan only reads `fn` and `key`.
 - **After a width brush, Extend with the width left as shown holds the width.** A brush near the open end leaves the end on the brush's falloff, the
   width still changing there, and Extend carried that on: after a +1.37 m brush the road narrowed about 10 cm every 100 m, although the width field
   says that left as shown it keeps the width. (So could a width ramp given to the core as one number transition for every channel, which the fit can
