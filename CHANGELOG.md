@@ -13,6 +13,23 @@ All notable changes to this project are recorded here. The format follows
   vertex, to a millionth of a metre. The edge is drawn within 800 m of the camera (the far LOD distance). While a change is being built, the last
   edge stays drawn except near the road that changed, and the new one replaces it whole when it lands; a change to the apron's width hides it
   until then. A page with no worker shows no edge, and the preview's status line says why.
+- **Track ▸ Edge apron has a Slope and an Underside depth beside its Width (D680).** The user, 2026-11-29: "I almost want to be able to let the user
+  tweak the apron, so it comes normal how it is, but then can be tweaked in different ways from there, from how much room is on the edge for it to catch a
+  tire like how it does now, to even how thick the bottom underside is". Slope is how steeply the apron falls from the road's edge, 25 to 30° (25° unless
+  set); Underside depth is how far under the road the underside lies, 1.2 to 1.5 m (1.5 m unless set). Each is saved with the track only when set
+  (`edgeApronSlopeDeg`, `undersideDepthM`, beside `edgeApronM`), is one undo step, and is read by every export (on the page and in the export's own
+  process), by the pass-clearance guard and by the checker. A track that never sets them exports byte for byte as before, node by node, over the
+  fixtures and the user's saved tracks. The ranges are measured over the export's own rows, and both run one way only from today's: today's 25° and
+  1.5 m sit near the bar the underside's run under the apron is held to (at most 5° of bend in 0.3 m), which a flat road crosses at a slope of 23° and
+  an underside of 1.6 m, and a cupped one at an underside of 1.15 m; and the apron's outer edge must stay above the underside (its width times the
+  slope's tangent under the depth), which a 1.2 m underside crosses past 30.96°. Every pair inside the ranges passes (worst 4.75° at 25° and 1.2 m), at
+  today's 2 m width; a wider apron with either set can sink its edge below the underside, and the help line says to keep it near 2 m. Widening either
+  range needs the hull's run under the apron to follow the setting.
+  The help line says so, and says when a setting no longer catches the wheel the default catches (a width of at least 0.86 m and a slope up to about
+  25.4°; `apron.js` `wheelCaught`): every slope above that gives it up. Found while measuring, and not changed: today's widths above about 3 m, at
+  25°, already lift the underside's run under the apron (a 10 m apron puts it 0.62 m through the
+  plank), and pass clearance lays its plank's width along the slope where the export lays it across.
+  The apron's help lines now wrap inside the Track menu; the width's own line ran out past the menu's edge before, unreadable on Skyline's sky.
 - **Sculpt has an Even tool: a selected run's width brought to one value, from the run's first metre to its last (D678).** Grabs and width strokes
   leave a run's edge scalloped (four grabs of one edge out to 16 m left a turn's width 4 m uneven, eight left 2 m, and no snap evens it), and no tool
   brought a run to one width. Pick Even under "other sculpt tool", select a run (or one piece) and drag one edge's width handle: the run goes to that

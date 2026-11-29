@@ -66,7 +66,9 @@ function createValidationController(shell, { csp = true, designSpeedKmh, validat
   let design = designSpeedKmh;
   // D623: the pass clearance, at the track's own apron width (the core shell's edgeApron(); a shell without one, the default)
   const apronOf = () => { try { return typeof shell.edgeApron === 'function' ? shell.edgeApron() : undefined; } catch (e) { return undefined; } };
-  const vo = () => ({ passClearance: true, apronM: apronOf(), ...extra, csp, ...(design === undefined ? { fullSpeed: true } : design == null ? {} : { designSpeed: design / 3.6 }) });
+  // D680: and its slope and the underside's depth (the core shell's edgeApronSlope() and undersideDepth(); a shell without them, the defaults)
+  const knob = (f) => { try { return typeof shell[f] === 'function' ? shell[f]() : undefined; } catch (e) { return undefined; } };
+  const vo = () => ({ passClearance: true, apronM: apronOf(), apronSlopeDeg: knob('edgeApronSlope'), undersideDepthM: knob('undersideDepth'), ...extra, csp, ...(design === undefined ? { fullSpeed: true } : design == null ? {} : { designSpeed: design / 3.6 }) });
   let live = createLive({ validate: vo(), colours });
   let segs = null, path = null, resolvedSeen = null, source = null, lastClosed = null;   // source: 'shared' (a view of the preview's path) | 'own'
   const out = { state: { path: null, result: null, map: null, arcs: [], changed: null, full: true, how: null, error: null, pathFrom: null } };

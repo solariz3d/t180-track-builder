@@ -492,12 +492,14 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
   function passClearanceGuard(before, after, res, win = null, beforeRes = st.resolved) {
     if (!res.segments.length) return;
     const PCL = require('../../src/validate/passclear.js'), A = require('../../src/export/apron.js');
-    const apronOf = (x) => (x.edgeApronM === undefined ? A.APRON_WIDTH_M : x.edgeApronM);
+    // D680: the apron the track exports with, its width, slope and underside depth (apron.js apronSettingsOf), each the default when the track never set it
+    const apronOpts = (x) => { const a = A.apronSettingsOf(x); return { apronM: a.widthM, slopeDeg: a.slopeDeg, depthM: a.depthM }; };
+    const sameApron = (a, b) => { const x = apronOpts(a), y = apronOpts(b); return x.apronM === y.apronM && x.slopeDeg === y.slopeDeg && x.depthM === y.depthM; };
     const pa = clearancePath(res, !!after.closed), segsB = beforeRes && beforeRes.segments;
     const pb = before && before.pieces.length && segsB && segsB.length ? clearancePath(beforeRes, !!before.closed) : null;
     // the first station the edit moved: the two paths share their stations, to the bit, up to it
     let from = 0;
-    if (pb && apronOf(before) === apronOf(after)) {
+    if (pb && sameApron(before, after)) {
       const A0 = pb.samples, B0 = pa.samples, m = Math.min(A0.length, B0.length);
       while (from < m && A0[from].s === B0[from].s && A0[from].pos[0] === B0[from].pos[0] && A0[from].pos[1] === B0[from].pos[1] && A0[from].pos[2] === B0[from].pos[2]) from++;
       if (from >= B0.length) return;   // no station of the new track moved: nothing to read
@@ -508,9 +510,9 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       while (to >= 0 && S[to].s > win.w1 + 1e-9) to--;
       if (from > to) return;   // no station of the window: nothing to read
     }
-    const now2 = PCL.passClearance(pa, res.segments, { apronM: apronOf(after), from, ...(win ? { to } : {}) });
+    const now2 = PCL.passClearance(pa, res.segments, { ...apronOpts(after), from, ...(win ? { to } : {}) });
     if (!now2.length) return;
-    const was = pb ? PCL.passClearance(pb, segsB, { apronM: apronOf(before), from: Math.min(from, pb.samples.length), ...(win ? { to: Math.min(to, pb.samples.length - 1) } : {}) }) : [];
+    const was = pb ? PCL.passClearance(pb, segsB, { ...apronOpts(before), from: Math.min(from, pb.samples.length), ...(win ? { to: Math.min(to, pb.samples.length - 1) } : {}) }) : [];
     const same = (f, b) => f.shortM <= b.shortM + CLEAR_WORSE_M && ((Math.abs(f.s - b.s) <= CLEAR_SAME_M && Math.abs(f.otherS - b.otherS) <= CLEAR_SAME_M) || Math.hypot(f.at[0] - b.at[0], f.at[1] - b.at[1], f.at[2] - b.at[2]) <= CLEAR_NEAR_M);
     const fresh = now2.filter((f) => !was.some((b) => same(f, b)));
     if (!fresh.length) return;
@@ -1267,6 +1269,30 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       if (nd.edgeApronM === d.edgeApronM) return st;
       return commit('edgeApron', () => nd, { lastEdited: null, ...ok(`edge apron ${nd.edgeApronM} m`) });
     },
+    /** D680: the edge apron's slope in degrees down from the road's lateral, as every export of this track lays it: the track's own (Track ▸ Edge apron), else the exporter's default. */
+    edgeApronSlope() { return require('../../src/export/apron.js').apronSettingsOf(doc()).slopeDeg; },
+    /** D680: set the edge apron's slope (D.APRON_SLOPE_MIN_DEG to D.APRON_SLOPE_MAX_DEG), saved with the track. One undo step; a bad value, or one whose apron would break the pass clearance, is refused in plain words. */
+    setEdgeApronSlope(s) {
+      const d = doc();
+      let nd; try { nd = D.setEdgeApronSlope(d, s); } catch (e) { if (e && e.name === 'CoreError') return set({ message: e.message }); throw e; }
+      if (nd.edgeApronSlopeDeg === d.edgeApronSlopeDeg) return st;
+      return commit('edgeApronSlope', () => nd, { lastEdited: null, ...ok(`edge apron slope ${nd.edgeApronSlopeDeg}°`) });
+    },
+    /** D680: the underside's depth in metres under the road, as every export of this track lays it: the track's own (Track ▸ Edge apron), else the exporter's default. */
+    undersideDepth() { return require('../../src/export/apron.js').apronSettingsOf(doc()).depthM; },
+    /** D680: set the underside's depth (D.UNDERSIDE_MIN_M to D.UNDERSIDE_MAX_M), saved with the track. One undo step; a bad value, or one that would break the pass clearance, is refused in plain words. */
+    setUndersideDepth(m) {
+      const d = doc();
+      let nd; try { nd = D.setUndersideDepth(d, m); } catch (e) { if (e && e.name === 'CoreError') return set({ message: e.message }); throw e; }
+      if (nd.undersideDepthM === d.undersideDepthM) return st;
+      return commit('undersideDepth', () => nd, { lastEdited: null, ...ok(`underside depth ${nd.undersideDepthM} m`) });
+    },
+    /** D680: what Track ▸ Edge apron shows beside its fields: each knob's measured range (src/core/document.js), the slopes and the width that still catch the D563 wheel,
+     *  and whether this track's apron does (src/export/apron.js wheelCaught). */
+    edgeApronLimits() {
+      const A = require('../../src/export/apron.js');
+      return { slopeDeg: [D.APRON_SLOPE_MIN_DEG, D.APRON_SLOPE_MAX_DEG], depthM: [D.UNDERSIDE_MIN_M, D.UNDERSIDE_MAX_M], wheel: { slopeDeg: [A.WHEEL_SLOPE_MIN_DEG, A.WHEEL_SLOPE_MAX_DEG], widthM: A.WHEEL_REACH_M }, caught: A.wheelCaught(A.apronSettingsOf(doc())) };
+    },
     /**
      * FLATTEN FOR THE PIT (the user's idea, 2026-10-09): lower the cup, tube sweep and edge to the plain road beside the whole pit lane, easing back over
      * 60 m either side (src/core/pitflat.js), so the lane can leave and rejoin and runs level beside the road. Shape only: the route does not move. One undo step.
@@ -1690,6 +1716,9 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       if (!doc().closed && !opts.test) throw exportError('OPEN_LOOP', 'the loop is not closed: close it first (one click), then export');
       // D572: the track's edge apron width (Track ▸ Edge apron) when it set one; a track that never did leaves it out, so the exporter's default holds
       if (doc().edgeApronM !== undefined) opts = { edgeApronM: doc().edgeApronM, ...opts };
+      // D680: its slope and the underside's depth the same way
+      if (doc().edgeApronSlopeDeg !== undefined) opts = { edgeApronSlopeDeg: doc().edgeApronSlopeDeg, ...opts };
+      if (doc().undersideDepthM !== undefined) opts = { undersideDepthM: doc().undersideDepthM, ...opts };
       let markers;
       // SPAWNS (2026-10-09): a track whose start was placed by hand exports exactly that; one that never was keeps the automatic placement
       if (doc().spawns) markers = spawnsLayout(doc(), st.resolved.segments, st.resolved.lift, st.resolved.start, { open: !!opts.test }).layout;
