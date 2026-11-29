@@ -421,16 +421,34 @@ const JOINT_NEAR = 25;   // m: a corner this close to a joint is rounded up to t
 // 20,000 m turn drag went from 8 to 100 ms p95, drag-frame row 4). A bank whose control points are all one value is that value everywhere: no reading at all
 const BANK_DOC = new WeakMap();
 const constantPhi = (P) => { const c = P.channels.phi; for (let k = 1; k < c.length; k++) if (c[k] !== c[0]) return false; return true; };
+// (D679, X4 of test/core_plancache.test.js) only a FROZEN bank channel and knot vector are kept: one that can be written in place was answered with the samples it had
+// before the write (an unfrozen document, its bank written in place after a plan, was built with the old bank's corners)
 function docSamples(P) {
-  const c = P.channels.phi, hit = BANK_DOC.get(c);
+  const c = P.channels.phi, keep = Object.isFrozen(c) && Object.isFrozen(P.knots), hit = keep && BANK_DOC.get(c);
   if (hit && hit.knots === P.knots && hit.length === P.length) return hit.r;
   const n = Math.max(1, Math.round(P.length / BANK_DS)), v = new Float64Array(n + 1);
   // L141 (pane B): the value alone, by document.js channelValue ("exactly channelAt(P, ch, s).v", the same basis values summed in the same order, its knot vector kept)
   if (constantPhi(P)) v.fill(c[0]); else for (let k = 0; k <= n; k++) v[k] = D.channelValue(P, 'phi', (P.length * k) / n);
-  const r = { n, v }; BANK_DOC.set(c, { knots: P.knots, length: P.length, r });
+  const r = { n, v }; if (keep) BANK_DOC.set(c, { knots: P.knots, length: P.length, r });
   return r;
 }
+// THE PLAN, ONCE PER DOCUMENT (D679; lighthouse exo_memory/handback/p-d679-bankplan-cache-A_2026-11-28.md 1.1): one Even drag step on a banked road asked for the
+// plan 9 times of 4 documents (every toSegments and pieceOffsets plans again), 11.4 to 13.1 ms of a 22 ms step. A document frozen all the way down cannot change
+// anything the plan reads (its pieces' type, tube, length, knots, bank and turn, and so every carry between them), so its plan is kept by the document's identity
+// and handed out again; any other document is planned afresh at every ask, as before. The plan is frozen either way, so no reader can change another reader's.
+// Only the PLAN_MAX documents asked most recently are kept (a drag step asks of 4): a plan holds its runs' bank samples, and the undo history keeps every
+// committed document alive, so a memo of every document would grow with the session. Exact: test/core_plancache.test.js (every plan against the plan of its
+// document's unfrozen copy).
+const PLAN_MEMO = new Map(), PLAN_MAX = 8, DOWN = new WeakSet();
+const frozenDown = (o) => { if (!o || typeof o !== 'object' || DOWN.has(o)) return true; if (!Object.isFrozen(o)) return false; for (const k of Object.keys(o)) if (!frozenDown(o[k])) return false; DOWN.add(o); return true; };
 function bankPlan(doc) {
+  const keep = frozenDown(doc), hit = keep ? PLAN_MEMO.get(doc) : undefined;
+  if (hit) { PLAN_MEMO.delete(doc); PLAN_MEMO.set(doc, hit); return hit; }   // the most recent last
+  const plan = Object.freeze(planOf(doc).map((e) => Object.freeze(e)));
+  if (keep) { PLAN_MEMO.set(doc, plan); if (PLAN_MEMO.size > PLAN_MAX) PLAN_MEMO.delete(PLAN_MEMO.keys().next().value); }
+  return plan;
+}
+function planOf(doc) {
   const out = doc.pieces.map(() => ({ fn: null, key: '' }));
   const carryFn = doc.pieces.map((P, i) => (P.type === 'road' ? carriedPhiOf(P, carryOf(doc, i - 1), carryOf(doc, i)) : null));
   const phi1 = (i) => { const P = doc.pieces[i], c = carryFn[i]; return (s) => { const x = c ? c(s) : null; return x === null ? D.channelValue(P, 'phi', s) : x; }; };   // L141: the value alone (channelValue, exactly channelAt's .v)

@@ -76,6 +76,14 @@ All notable changes to this project are recorded here. The format follows
 - **A saved piece keeps the numbers that made it, in a `.t180recipe` file beside it.** Written by Save as piece when one Extend laid exactly the selected pieces; the piece file itself is unchanged, so older builds open the piece as before and ignore the recipe. Rename carries it, Delete removes it, and a recipe left beside a different file of the same name is not used (it names the piece file by a hash).
 
 ### Changed
+- **Even's drag on a banked road is faster: the built bank is planned once per document (D679).** One step of Even's drag on the banked fixture
+  planned the bank 9 times, on 4 documents: every time the track was cut into segments, and every reading of where its pieces start, planned it
+  again. A step took 21.6 to 23.1 ms, over the 20.7 ms a drag step is held to. `src/core/adapter.js` `bankPlan` now keeps the plan of a document
+  frozen all the way down (every document the core makes) and hands the same plan out again. It keeps the 8 documents asked most recently, and
+  a document that can still change is planned afresh at every ask, as before. On one machine the step now takes 14.2 to 17.2 ms (flat road
+  11.0 to 13.5 ms, unchanged). The plan is the same, number for number: `test/core_plancache.test.js` checks every plan it hands out against
+  the plan of the same document copied unfrozen. Nothing a track looks like, saves or exports changes. The plan is now frozen, so code that
+  wrote into one would throw (none does).
 - **After a width brush, Extend with the width left as shown holds the width.** A brush near the open end leaves the end on the brush's falloff, the
   width still changing there, and Extend carried that on: after a +1.37 m brush the road narrowed about 10 cm every 100 m, although the width field
   says that left as shown it keeps the width. (So could a width ramp given to the core as one number transition for every channel, which the fit can
@@ -146,6 +154,9 @@ All notable changes to this project are recorded here. The format follows
   back, revert the commits.
 
 ### Fixed
+- **A bank channel written in place is read again** (D679). bankPlan's memo of a piece's bank samples, keyed by the bank's control points, also
+  kept a bank array that could still be written in place, and answered with the samples it had before the write. Only frozen ones are kept now.
+  No document the builder makes was affected: they are all frozen.
 - **The next piece's ghost lies where Extend places the piece after a grab or an Even (D678 N5).** The ghost was drawn without the road's sideways
   and height offsets, so with Sculpt switched off it lay beside the placed road: on a banked road, as a see-through lavender copy of the
   road from the first grab to the head (the next piece re-lays the last piece's bank there); and on any road whose head a grab or an Even had moved
