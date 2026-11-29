@@ -5,10 +5,11 @@
 // (app/test/edge-preview.test.js row 1: the preview's edge against fromwords.js buildFromSegments' acScene, to 1e-6 m).
 //
 //   edgeOptsOf(doc)                       the export options a track document sets for its edge, set fields only ({} for a track that set none): `edgeApronM`, `edgeApronSlopeDeg`,
-//                                         `undersideDepthM` (the last two from A's D680 role 2; until that merge the export reads only the first)
+//                                         `undersideDepthM` (the last two from A's D680 role 2; the export and the preview read all three since the merge)
 //                                         (Track ▸ Edge apron, coreshell.js exportArgs). A field a document adds for its edge is read HERE, so the export and the preview get it at once.
 //   layEdge(scene, mesh, segs, o, lane)   the scene with the edge laid, exactly the export's step (fromwords.js, after the pit boxes and before the catch): the underside skin
-//                                         (underskin.js withUnderskin), the apron at `o.edgeApronM` (default APRON_WIDTH_M) with the pit lane's span `lane` (apron.js withApron),
+//                                         (underskin.js withUnderskin) at the track's depth, the apron at its width and slope (apron.js apronSettingsOf: `edgeApronM`,
+//                                         `edgeApronSlopeDeg`, `undersideDepthM`, each the default when unset) with the pit lane's span `lane` (apron.js withApron),
 //                                         and the hull's bottom redrawn light (lighthull.js withLightHull) unless `o.lightHull === false`. `o` is the export's own options object.
 //   edgeScene(mesh, segs, o, lane)        the edge alone, as the kn5 holds it: layEdge over the road's own scene, then the export's flattenForAc, weldSeams and weldApronJoints over
 //                                         the whole scene (the welds read the road beside the edge), then only the EDGE classes, merged by the export's mergeForAc.
@@ -18,8 +19,8 @@
 //                                         APRONLIP_ (the older lip's name), UNDERSKIN_ (the skin, which holds the join under the apron: apron.js withRuns).
 'use strict';
 
-const { withUnderskin, UNDERSKIN_OFFSET_M } = require('./underskin.js');
-const { withApron, APRON_WIDTH_M } = require('./apron.js');
+const { withUnderskin } = require('./underskin.js');
+const { withApron, apronSettingsOf } = require('./apron.js');
 const { withLightHull } = require('./lighthull.js');
 const { flattenForAc, weldSeams, weldApronJoints, mergeForAc } = require('./acready.js');
 
@@ -38,10 +39,12 @@ function edgeOptsOf(doc) {
 /** How far from the road the edge laid with options `o` reaches: the apron's width out plus the skin's depth under (metres). A change to the road moves the edge only
  *  within this of it (measured on F1 banked: the farthest vertex moved more than 0.04 m lay 1.996 m from the changed road, the apron's 2 m); further off, the light hull
  *  re-picks its rows (lighthull.js, stretches of up to LIGHT_CHUNK_CELLS) on the same surface. app/preview/edgelayer.js hides a stale edge this close to changed road. */
-function edgeReachM(o = {}) { return (o.edgeApronM === undefined ? APRON_WIDTH_M : o.edgeApronM) + (o.undersideDepthM === undefined ? UNDERSKIN_OFFSET_M : o.undersideDepthM); }
+function edgeReachM(o = {}) { const a = apronSettingsOf(o); return a.widthM + a.depthM; }
 
 function layEdge(scene, mesh, segs, o = {}, lane = null) {
-  const aproned = withApron(withUnderskin(scene, mesh, segs), mesh, segs, { widthM: o.edgeApronM === undefined ? APRON_WIDTH_M : o.edgeApronM, lane });
+  // the merge of A's D680 role 2 (pane C): the width, the slope and the underside's depth, each the default when unset, read in the one place the export reads them
+  const a = apronSettingsOf(o);
+  const aproned = withApron(withUnderskin(scene, mesh, segs, { depthM: a.depthM }), mesh, segs, { widthM: a.widthM, slopeDeg: a.slopeDeg, depthM: a.depthM, lane });
   return o.lightHull !== false ? withLightHull(aproned, mesh, segs) : aproned;
 }
 

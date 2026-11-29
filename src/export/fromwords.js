@@ -81,10 +81,9 @@ const ailine = require('./ailine.js');
 const PitLane = require('./pitlane.js');
 const PitBoxes = require('./pitboxes.js');
 const { withTextureSet } = require('../texture/set.js');
-const { withUnderskin } = require('./underskin.js');
-const { withApron, apronSettingsOf } = require('./apron.js');
+const { apronSettingsOf } = require('./apron.js');   // the apron's settings, for the pass-clearance warning (the lay itself is edgelay.js layEdge)
+const { layEdge } = require('./edgelay.js');   // THE EDGE: the underside skin, the apron and the light hull, one composition the export and the preview share (D680)
 const { passClearance } = require('../validate/passclear.js');   // the pass-clearance rule the builder refuses by (src/validate/passclear.js); here, a warning   // the edge apron (src/export/apron.js)
-const { withLightHull } = require('./lighthull.js');   // the hull's bottom with as few triangles as its shape needs
 const { withCatch, catchCells, rangesOfAmber, CATCH_OFFSET_M } = require('./catch.js');   // a physical catch under the road (src/export/catch.js)
 const { withGripKeys } = require('./gripkeys.js');
 const { readKn5 } = require('../../tools/kn5.cjs');
@@ -316,9 +315,10 @@ function buildFromSegments(segs, meta = {}, opts = {}) {
   let aproned;
   // D680: its slope (`edgeApronSlopeDeg`) and the underside's depth (`undersideDepthM`) too, each the default when the track never set it (apron.js apronSettingsOf)
   const apr = apronSettingsOf(o);
-  try { aproned = withApron(withUnderskin(boxed, mesh, segs, { depthM: apr.depthM }), mesh, segs, { widthM: apr.widthM, slopeDeg: apr.slopeDeg, depthM: apr.depthM, lane: laneSpan }); } catch (e) { throw new ExportError('BAD_OPTION', e.message); }
-  // the hull's bottom redrawn light (src/export/lighthull.js): drawn only, every physics node as it was; `lightHull: false` keeps the full skin, for a before/after comparison only
-  if (o.lightHull !== false) aproned = withLightHull(aproned, mesh, segs);
+  // the skin, the apron and the hull's bottom redrawn light (src/export/lighthull.js: drawn only, every physics node as it was; `lightHull: false` keeps the full skin,
+  // for a before/after comparison only), as ONE call the preview makes too (src/export/edgelay.js layEdge; the D680 merge, pane C). A refusal from any of the three is
+  // the option's (before the merge the light hull was outside this catch; it throws nothing of its own)
+  try { aproned = layEdge(boxed, mesh, segs, o, laneSpan); } catch (e) { throw new ExportError('BAD_OPTION', e.message); }
   const scene = withGripKeys(withCatch(aproned, mesh, segs, catchMode), mesh, segs);
   const names = new Map();
   (function walk(n) { names.set(n.name, (names.get(n.name) || 0) + 1); for (const c of n.children || []) walk(c); })(scene.root);

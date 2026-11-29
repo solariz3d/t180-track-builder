@@ -46,6 +46,10 @@ async function exported(doc) {
 const CASES = [
   ['a closed lap (F1)', () => fixture('F1-bowl-default-lap-closed.core2.json')],
   ['the same lap with a 3.5 m apron', () => D.setEdgeApron(fixture('F1-bowl-default-lap-closed.core2.json'), 3.5)],
+  // D680 merge (pane C): A's two knobs at non-default values inside their ranges (src/core/document.js APRON_SLOPE_MIN/MAX_DEG, UNDERSIDE_MIN/MAX_M), so the slope
+  // and the depth are proven to reach the preview by the same call that lays them in the export (src/export/edgelay.js layEdge)
+  ['the same lap with a 28° apron slope', () => D.setEdgeApronSlope(fixture('F1-bowl-default-lap-closed.core2.json'), 28)],
+  ['the same lap with a 1.3 m underside', () => D.setUndersideDepth(fixture('F1-bowl-default-lap-closed.core2.json'), 1.3)],
   ['an open track, the TEST export (light-hull)', () => fixture('light-hull-2026-11-02.t180track')],
   ['an open track with a pit lane (level-end)', () => fixture('level-end-2026-11-09.t180track')],
 ];

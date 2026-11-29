@@ -1714,11 +1714,9 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       // the open path, its reds listed as warnings. A CLOSED track is refused it by name: the lap would be built open, with the end wall at its seam
       if (opts.test && doc().closed) throw exportError('TEST_CLOSED', 'this track is closed: use Export (the test export is for an unfinished, open track)');
       if (!doc().closed && !opts.test) throw exportError('OPEN_LOOP', 'the loop is not closed: close it first (one click), then export');
-      // D572: the track's edge apron width (Track ▸ Edge apron) when it set one; a track that never did leaves it out, so the exporter's default holds
-      if (doc().edgeApronM !== undefined) opts = { edgeApronM: doc().edgeApronM, ...opts };
-      // D680: its slope and the underside's depth the same way
-      if (doc().edgeApronSlopeDeg !== undefined) opts = { edgeApronSlopeDeg: doc().edgeApronSlopeDeg, ...opts };
-      if (doc().undersideDepthM !== undefined) opts = { undersideDepthM: doc().undersideDepthM, ...opts };
+      // D572 / D680: the track's edge fields (Track ▸ Edge apron: its width, slope and underside depth) when it set them; a track that never did leaves them out, so
+      // the exporter's defaults hold. Read by src/export/edgelay.js edgeOptsOf, the preview's own reading, so the two cannot disagree on which fields count (the merge, pane C)
+      opts = { ...require('../../src/export/edgelay.js').edgeOptsOf(doc()), ...opts };
       let markers;
       // SPAWNS (2026-10-09): a track whose start was placed by hand exports exactly that; one that never was keeps the automatic placement
       if (doc().spawns) markers = spawnsLayout(doc(), st.resolved.segments, st.resolved.lift, st.resolved.start, { open: !!opts.test }).layout;
