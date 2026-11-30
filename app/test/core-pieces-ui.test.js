@@ -992,7 +992,9 @@ test('row 18c: a ghost whose sliced build needs more frames than the retry is st
 // announces ('t180:textures', the set its Export passes), and the page's own wiring (app/preview/index.js mount) must hand that set to the edge's worker: the rows of
 // app/test/edge-preview.test.js give the preview their own edgeRun, so only the mounted page can show the set reaching the worker (it did not, at first: index.js
 // passed the document alone).
-test('row 18d: the page\'s preview sends its edge\'s worker the texture set the page announces (D680)', async () => {
+// AMENDED BY NAME (D680, the chair 11:15Z on B's re-read §4.5): this row pinned the old order, an undressed job at the mount and a second with the set once the page
+// announced it, two jobs at every open. Now the mount asks for nothing until the page announces its set, and the FIRST job carries it: one job at the open.
+test('row 18d: the page\'s preview sends its edge\'s worker the texture set the page announces, in the first job (D680)', async () => {
   const P1 = await mountPanel(), { doc, shell } = P1;
   const make = doc.createElement;
   const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, createShader: () => ({}), createProgram: () => ({}), createBuffer: () => ({}), getUniformLocation: (p, n) => n, getAttribLocation: () => 0 }, { get: (t, k) => (k in t ? t[k] : () => null) });
@@ -1006,20 +1008,20 @@ test('row 18d: the page\'s preview sends its edge\'s worker the texture set the 
   const r = shell.getState().resolved, set = require('../core/textures.js').createCoreTextures({ segments: () => r.segments, closed: () => !!r.closed }).current();
   assert.ok(set, 'control: the page has a texture set (asphalt, the default)');
   const sent = () => made.flatMap((w) => w.sent);
-  for (let i = 0; i < 1500 && !sent().length; i++) P1.frame();
+  for (let i = 0; i < 200 && !sent().length; i++) P1.frame();
   assert.equal(made.length, 1, 'one warm edge worker');
-  assert.equal(sent().length, 1, 'the mount asked for the edge once, before the page announced a set (as on the page: the textures panel announces after the preview mounts)');
+  assert.equal(sent().length, 0, 'the mount asks for no edge before the page announces its set (the textures panel announces after the preview mounts)');
   doc.dispatchEvent(new P1.win.CustomEvent('t180:textures', { detail: { set, kind: 'asphalt' } }));
-  assert.equal(sent().length, 1, 'one job at a time: the ask with the set waits for the running one');
-  const first = sent()[0], J = require('../preview/edgejob.js');
-  made[0].onmessage({ data: { id: first.id, ok: true, result: J.runJob({ doc: first.doc, textures: first.textures }) } });
-  for (let i = 0; i < 50 && sent().length < 2; i++) { await new Promise((q) => setImmediate(q)); P1.frame(); }
-  assert.equal(sent().length, 2, 'the set announced: the edge is asked for again');
-  const m = sent()[1];
+  for (let i = 0; i < 50 && !sent().length; i++) P1.frame();
+  assert.equal(sent().length, 1, 'the set announced: the edge is asked for once');
+  const m = sent()[0], J = require('../preview/edgejob.js');
   assert.equal(m.doc, shell.getState().history.present, 'the document on screen');
   assert.ok(m.textures, 'the set reaches the edge\'s worker');   // (asserted first: a diff of the 5.6 MB pack against null fails to allocate)
   const want = require('../preview/edgerunner.js').packTextures(set, m.doc), small = (p) => [p.materials, p.slotsById, p.textures.map((t) => [t.name, t.dds.byteLength])];
   assert.deepEqual(small(m.textures), small(want), 'the page\'s set, packed as the export\'s own process gets it');
+  made[0].onmessage({ data: { id: m.id, ok: true, result: J.runJob({ doc: m.doc, textures: m.textures }) } });
+  for (let i = 0; i < 50; i++) { await new Promise((q) => setImmediate(q)); P1.frame(); }
+  assert.equal(sent().length, 1, 'its answer drawn, nothing more is asked: one job at the open, not two');
   mounted.unmount(); P1.panel.unmount();
 });
 

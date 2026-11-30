@@ -423,6 +423,35 @@ test('row 3: the layer asks for the edge with the page\'s texture set; another s
   assert.equal(L.state().shown, 'current');
   assert.deepEqual(L.batches().map((b) => b.positions.length), J.runJob({ doc }).chunks.map((c) => c.positions.length), 'the edge drawn is the undressed one');
 });
+// (D680, the chair 11:15Z on B's re-read §4.5: every open ran TWO edge jobs, the first posted with no set and about 19.5 s fresh on t02, so the underside the Export writes
+// landed about 39.6 s after opening.) On the page the layer is given waitForSet: it asks for nothing until the page first announces its set, and a timer it is given lets the
+// ask go undressed when no announcement comes, so the edge can never hang on a road surface that failed to start.
+const waitClock = () => { const c = { fns: [], ms: [], setTimeout: (f, ms) => { c.fns.push(f); c.ms.push(ms); return c.fns.length; }, clearTimeout: (id) => { c.fns[id - 1] = null; }, fire: () => c.fns.splice(0).forEach((f) => f && f()) }; return c; };
+const never = () => ({ promise: new Promise(() => {}), cancel() {} });
+test('set wait: the first edge job carries the texture set the page announces after the preview\'s first update; one job at the open, not two', () => {
+  const doc = fixture('F1-bowl-default-lap-closed.core2.json'), runs = [], clock = waitClock();
+  const L = EL.createEdgeLayer({ run: (d, s) => { runs.push([d, s]); return never(); }, waitForSet: { ms: 10000, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout } });
+  L.update(doc, null);
+  assert.equal(runs.length, 0, 'nothing is asked before the page announces its set');
+  assert.equal(L.state().building, true, 'while it waits the HUD says the apron is building');
+  const set = pageSet(doc); L.setTextures(set);
+  assert.deepEqual(runs.map(([d, x]) => [d === doc, named(x, set)]), [[true, 'the page\'s set']], 'the first job carries the set');
+  clock.fire();
+  assert.equal(runs.length, 1, 'the fallback was cleared: nothing more is asked');
+});
+test('set wait: with no announcement the fallback asks undressed after its time, so the edge never hangs; an announced null (a solid colour) counts as an announcement', () => {
+  const doc = fixture('F1-bowl-default-lap-closed.core2.json'), runs = [], clock = waitClock();
+  const L = EL.createEdgeLayer({ run: (d, s) => { runs.push(s); return never(); }, waitForSet: { ms: 10000, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout } });
+  L.update(doc, null); L.update(doc, null);
+  assert.deepEqual([runs.length, clock.ms], [0, [10000]], 'waiting, with one fallback set for 10 s however often the layer is updated');
+  clock.fire();
+  assert.deepEqual(runs, [null], 'the fallback fired: asked once, undressed');
+  const runs2 = [], clock2 = waitClock();
+  const L2 = EL.createEdgeLayer({ run: (d, s) => { runs2.push(s); return never(); }, waitForSet: { ms: 10000, setTimeout: clock2.setTimeout, clearTimeout: clock2.clearTimeout } });
+  L2.update(doc, null); L2.setTextures(null);
+  assert.deepEqual(runs2, [null], 'a solid colour announces no set: asked at once, undressed');
+  assert.throws(() => EL.createEdgeLayer({ run: never, waitForSet: { ms: 10000 } }), /waitForSet/, 'a wait with no timer is refused, loudly');
+});
 test('lane check: B\'s replay, a Climb on a closed lap: the drag\'s open lap starts no edge job, and the HUD never counts a lane that is not the shown lap\'s', async () => {
   const doc0 = f1Lane(), runs = [], seen = [];
   const L = EL.createEdgeLayer({ run: (d) => { runs.push(d); return { promise: new Promise((res) => setTimeout(() => res(J.runJob({ doc: d })), 5)), cancel() {} }; } });

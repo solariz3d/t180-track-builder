@@ -103,7 +103,7 @@ function swallowsKeys(t) { return !!t && typeof t.matches === 'function' && t.ma
 // how long a held key may go with no keydown at all, while one should be repeating, before it is let go. Windows' slowest key-repeat waits 1 s before the
 // first repeat and then repeats every 400 ms, so 1.5 s never drops a key really held there; a lost key-up then stops within 1.5 s instead of never.
 const HELD_NET_MS = 1500;
-function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack = null, flySpeed = 30, turnSpeed = 1.6, ground = false, gridMode = null, layer = null, onGuides = null, heldNetMs = HELD_NET_MS, onInputLate = null, hover = null, edgeRun = null }) {
+function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack = null, flySpeed = 30, turnSpeed = 1.6, ground = false, gridMode = null, layer = null, onGuides = null, heldNetMs = HELD_NET_MS, onInputLate = null, hover = null, edgeRun = null, edgeSetWaitMs = 0 }) {
   if (!canvas || !shell || !win) throw new Error('preview: needs { canvas, shell, win }');
   const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
   if (!gl) throw new Error('preview: WebGL is not available in this window');
@@ -143,7 +143,9 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
   // apron, join and underside skin (src/export/edgelay.js), built off the page by edgeRun(doc) (app/preview/edgerunner.js; edgejob.runJob in place), kept and judged by
   // app/preview/edgelayer.js, drawn by the renderer within LOD_FAR of the eye. No edgeRun, no edge (the page says why). Its materials are the export's: where the export
   // shaded the apron and the skin from the road (apron.js apronMaterial, shadeOf), they are shaded here from the road material THIS look draws, as the export does from its own
-  const edgeLayer = edgeRun ? createEdgeLayer({ run: edgeRun }) : null;
+  // edgeSetWaitMs (the page's): the first edge job waits for the page's texture set, at most that long (edgelayer.js waitForSet)
+  const edgeWait = edgeSetWaitMs > 0 ? { ms: edgeSetWaitMs, setTimeout: (f, ms) => (win.setTimeout || setTimeout)(f, ms), clearTimeout: (id) => (win.clearTimeout || clearTimeout)(id) } : null;
+  const edgeLayer = edgeRun ? createEdgeLayer({ run: edgeRun, waitForSet: edgeWait }) : null;
   let edgeMatFor = null, edgeMatMemo = null;
   const plainApron = JSON.stringify(apronMaterial(null).props);
   const edgeMaterialOf = (L) => {

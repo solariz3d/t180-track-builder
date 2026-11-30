@@ -3,6 +3,10 @@
 //
 //   const L = createEdgeLayer({ run })     run(doc, set) -> { promise, cancel() }: the job for a document laid with the texture set `set` (app/preview/edgerunner.js on the page;
 //                                          edgejob.runJob in place for tests)
+//   createEdgeLayer({ run, waitForSet: { ms, setTimeout, clearTimeout } })   the page's form: nothing is asked until setTextures is first called (null counts), so the first
+//                                          job carries the set the page announces after the preview mounts; if none comes within `ms` of the first update, the ask goes
+//                                          undressed, so the edge never hangs on a road surface that failed to start. While it waits, state().building is true (the chair
+//                                          11:15Z on B's re-read §4.5: every open ran two jobs, the first with no set, and the underside the Export writes landed about 39.6 s in)
 //   L.setTextures(set)                     the page's texture set (the one its Export passes; null for none): an edge is the document's laid with it (D680 role 4), so another
 //                                          set (other slots for the document's pieces) asks again, and the edge shown meanwhile is stale
 //   L.update(doc, track, { brush })        on every change the preview shows: doc the document on screen, track the preview's track (trackmodel.js update) as drawn now.
@@ -72,14 +76,19 @@ const inputsOf = (doc) => JSON.stringify([edgeOptsOf(doc), doc.pitLane || null])
 // the same edge; another key re-picks the light hull's rows, on the same surface to within its LIGHT_TOL_M, so the shown edge stays drawn (stale) while the new one builds
 const dressOf = (set, doc) => (set ? JSON.stringify([set.materials, doc.pieces.map((p) => set.bySegment(p.id))]) : 'no set');
 
-function createEdgeLayer({ run }) {
+function createEdgeLayer({ run, waitForSet = null }) {
   if (typeof run !== 'function') throw new TypeError('edgelayer: needs run(doc) -> { promise, cancel }');
+  if (waitForSet && !(waitForSet.ms > 0 && typeof waitForSet.setTimeout === 'function' && typeof waitForSet.clearTimeout === 'function')) {
+    throw new TypeError('edgelayer: waitForSet needs { ms > 0, setTimeout, clearTimeout }: a wait with no timer could hang the edge');
+  }
   let shown = null;     // { doc, dress, inputs, base, batches, materials, ms }
   let job = null;       // { doc, dress, base, handle }
   let want = null;      // { doc, base }: the document asked for while a job ran
   let last = null;      // { doc, track, brush }: the latest update
   let textures = null;  // the page's texture set (setTextures)
   let out = [], hidden = 0, state = 'none', error = null, memo = null, failed = null;   // failed: { doc, dress } whose job failed (not asked for again)
+  let waiting = !!waitForSet, waitTimer = null;   // waiting for the page's first set announcement; waitTimer the fallback that ends the wait
+  const endWait = () => { if (waitTimer !== null) { waitForSet.clearTimeout(waitTimer); waitTimer = null; } waiting = false; };
   function start(doc, base) {
     let handle;
     const set = textures, dress = dressOf(set, doc);
@@ -127,6 +136,10 @@ function createEdgeLayer({ run }) {
       last = { doc, track, brush };
       const sm = track && track.path && !track.path.closed && track.path.samples && track.path.samples.length ? track.path.samples : null;
       const base = { batches: (track && track.batches ? track.batches : []).filter((b) => !b.xform), ends: sm ? [sm[0].pos.slice(), sm[sm.length - 1].pos.slice()] : [] };
+      if (waiting) {
+        if (waitTimer === null) waitTimer = waitForSet.setTimeout(() => { waitTimer = null; endWait(); if (last) update(last.doc, last.track, { brush: last.brush }); }, waitForSet.ms);
+        decide(); return;
+      }
       const dress = dressOf(textures, doc), is = (x) => !!x && x.doc === doc && x.dress === dress;
       const has = is(shown) || is(job) || is(failed);
       if (!has && !brush) { if (job) want = { doc, base }; else start(doc, base); }
@@ -134,11 +147,11 @@ function createEdgeLayer({ run }) {
   }
   return {
     update,
-    setTextures(set) { textures = set || null; if (last) update(last.doc, last.track, { brush: last.brush }); },
+    setTextures(set) { textures = set || null; endWait(); if (last) update(last.doc, last.track, { brush: last.brush }); },
     batches: () => out,
     materials: () => (shown ? shown.materials : []),
-    state: () => ({ building: !!job, shown: state, chunks: out.length, hidden, ms: shown ? shown.ms : null, error, laneRed: shown && state === 'current' ? shown.laneRed : null }),
-    dispose() { if (job) { try { job.handle.cancel(); } catch (e) { /* gone already */ } } job = null; want = null; },
+    state: () => ({ building: !!job || (waiting && !!last), shown: state, chunks: out.length, hidden, ms: shown ? shown.ms : null, error, laneRed: shown && state === 'current' ? shown.laneRed : null }),
+    dispose() { endWait(); if (job) { try { job.handle.cancel(); } catch (e) { /* gone already */ } } job = null; want = null; },
   };
 }
 

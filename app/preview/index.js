@@ -67,13 +67,16 @@ function mount(root, shell) {
   const publishGuides = (s) => doc.dispatchEvent(new win.CustomEvent('t180:guides-state', { detail: s }));
   // (D680) the export's apron and underside, built off the page (app/preview/edgerunner.js); a page with no worker shows none, and the preview's HUD says why
   let edgeRunner = null, edgeRun;
+  // the page announces its texture set after the preview mounts (app/index.html mounts the road surface last), so the first edge job waits for it, and goes undressed if it
+  // has not come in this long (a road surface that failed to start); without the wait every open ran two jobs, the first with no set (the chair 11:15Z, B's re-read §4.5)
+  const EDGE_SET_WAIT_MS = 10000;
   // the document and the page's texture set: the edge is laid as the page's Export lays it (D680 role 4)
   try { edgeRunner = createEdgeRunner({ win }); edgeRun = (d, set) => edgeRunner.run(d, set); }
   catch (e) { const why = String((e && e.message) || e); edgeRun = () => ({ promise: Promise.reject(new Error(why)), cancel() {} }); }
   try {
     // gridMode 'auto': the ground grid while the track is flat, the 3D lattice once it has height; the buttons in the camera panel turn it off
     // each late key event (preview.js checkLate) is raised as 't180:input-late', which the page appends to input-late.log (app/core/inputlog.js)
-    p = createPreview({ canvas, shell, win, hud, onMode: announce, onTrack: publish, gridMode: 'auto', layer, onGuides: publishGuides, onInputLate: (r) => doc.dispatchEvent(new win.CustomEvent('t180:input-late', { detail: r })), hover: hoverAsk, edgeRun });
+    p = createPreview({ canvas, shell, win, hud, onMode: announce, onTrack: publish, gridMode: 'auto', layer, onGuides: publishGuides, onInputLate: (r) => doc.dispatchEvent(new win.CustomEvent('t180:input-late', { detail: r })), hover: hoverAsk, edgeRun, edgeSetWaitMs: EDGE_SET_WAIT_MS });
     real = createGuidesLayer({ root, win, onCentre: (c) => { p.setGuides({ centre: c }); } });
   } catch (e) {
     if (p) p.dispose();   // the preview came up and the layer did not: do not leave its frame loop running under the message
