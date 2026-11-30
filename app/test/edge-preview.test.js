@@ -48,6 +48,15 @@ function pageSet(doc, kind = 'asphalt') {
   if (kind === 'solid') assert.equal(set, null, 'a solid colour is no set: the export lays the road undressed'); else assert.ok(set, 'the page has a texture set for this track');
   return set;
 }
+// A set, and its pack, hold a 5.6 MB image: an assertion that compares one WHOLE and fails renders its diff element by element and took every gigabyte the machine had
+// (D680 role 4: the edge harness's mutants T2, T4 and T7, each run alone, took the free memory under 8 GB in about 25 s before any row failed; T6 to 9.2 GB). So a set is
+// compared by identity, and a pack by its small fields with its images' bytes compared apart; a failure is then a short message.
+const named = (x, set) => (x === null || x === undefined ? x : x === set ? 'the page\'s set' : 'another value');
+const smallPack = (p) => (p ? { ...p, textures: p.textures.map((t) => ({ ...t, dds: `${t.dds.byteLength} bytes` })) } : p);
+function assertSamePack(got, want, what) {
+  assert.deepEqual(smallPack(got), smallPack(want), what);
+  if (want) want.textures.forEach((t, i) => assert.ok(Buffer.from(got.textures[i].dds).equals(Buffer.from(t.dds)), `${what}: the image ${t.name} byte for byte`));
+}
 async function exported(doc, textures = null) {
   const sh = await createCoreShell({ autosaveMs: 0 }); sh.adopt(doc);
   const ex = FW.buildFromSegments(...sh.exportArgs(doc.closed ? { textures } : { textures, test: true })), sc = ex.acScene;
@@ -394,7 +403,8 @@ const f1Lane = () => D.setPitLane(fixture('F1-bowl-default-lap-closed.core2.json
 test('row 5: the runner sends the page\'s texture set with the document, packed as the export\'s own process gets it', () => {
   const { W, made } = fakeWorkers(), r = createEdgeRunner({ WorkerCtor: W }), doc = fixture('F1-bowl-default-lap-closed.core2.json'), set = pageSet(doc);
   r.run(doc, set);
-  assert.deepEqual(made[0].sent, [{ id: 1, doc, textures: packTextures(set, doc) }]);
+  assert.equal(made[0].sent.length, 1); assert.equal(made[0].sent[0].id, 1); assert.equal(made[0].sent[0].doc, doc);
+  assertSamePack(made[0].sent[0].textures, packTextures(set, doc), 'the page\'s set, packed');
   assert.ok(made[0].sent[0].textures.slotsById.length === doc.pieces.length, 'the slots of every piece');
 });
 test('row 3: the layer asks for the edge with the page\'s texture set; another set for the same document asks again, the same set does not', async () => {
@@ -402,14 +412,14 @@ test('row 3: the layer asks for the edge with the page\'s texture set; another s
   const L = EL.createEdgeLayer({ run: (d, s) => { runs.push([d, s]); return { promise: Promise.resolve(J.runJob({ doc: d, textures: packTextures(s, d) })), cancel() {} }; } });
   const set = pageSet(doc);
   L.setTextures(set); L.update(doc, t); await tick();
-  assert.deepEqual(runs, [[doc, set]], 'the first job carries the set');
+  assert.deepEqual(runs.map(([d, x]) => [d === doc, named(x, set)]), [[true, 'the page\'s set']], 'the first job carries the set');
   assert.equal(L.state().shown, 'current');
   L.setTextures(pageSet(doc)); await tick();
   assert.equal(runs.length, 1, 'a set made again with the same slots: the edge is the same, nothing asked');
   L.setTextures(null);
   assert.notEqual(L.state().shown, 'current', 'the edge laid with the set is not the one for no set');
   await tick();
-  assert.deepEqual(runs.map((r) => r[1]), [set, null], 'no set: asked again, undressed');
+  assert.deepEqual(runs.map((r) => named(r[1], set)), ['the page\'s set', null], 'no set: asked again, undressed');
   assert.equal(L.state().shown, 'current');
   assert.deepEqual(L.batches().map((b) => b.positions.length), J.runJob({ doc }).chunks.map((c) => c.positions.length), 'the edge drawn is the undressed one');
 });
@@ -466,7 +476,7 @@ test('row 4: the preview lays its edge with the texture set the page announces, 
   f.win.step(16); await tick(); f.win.step(16);
   assert.deepEqual(asked, [null], 'no set announced yet: the edge laid undressed');
   p.setTextureSet(set, 'asphalt'); f.win.step(16); await tick(); f.win.step(16);
-  assert.deepEqual(asked, [null, set], 'the set announced (the asphalt the preview draws as its plain road): asked again with it');
+  assert.deepEqual(asked.map((x) => named(x, set)), [null, 'the page\'s set'], 'the set announced (the asphalt the preview draws as its plain road): asked again with it');
   assert.equal(p.view().edge.shown, 'current');
   p.dispose && p.dispose();
 });
