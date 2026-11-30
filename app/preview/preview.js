@@ -46,7 +46,7 @@
 const { createRig, KEYS, sampleAt } = require('../camera/cameras.js');
 const { createTrackModel, washOf } = require('./trackmodel.js');
 const { createRenderer, themeFrom, LOD_FAR } = require('./renderer.js');
-const { createEdgeLayer } = require('./edgelayer.js');
+const { createEdgeLayer, laneText } = require('./edgelayer.js');
 const { apronMaterial, shadeOf } = require('../../src/export/apron.js');
 const { tokensOf } = require('../lib/tokens.js');
 const { gridLines, headMarker, linesFor, tangentsFor } = require('./look.js');
@@ -103,7 +103,7 @@ function swallowsKeys(t) { return !!t && typeof t.matches === 'function' && t.ma
 // how long a held key may go with no keydown at all, while one should be repeating, before it is let go. Windows' slowest key-repeat waits 1 s before the
 // first repeat and then repeats every 400 ms, so 1.5 s never drops a key really held there; a lost key-up then stops within 1.5 s instead of never.
 const HELD_NET_MS = 1500;
-function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack = null, flySpeed = 30, turnSpeed = 1.6, ground = false, gridMode = null, layer = null, onGuides = null, heldNetMs = HELD_NET_MS, onInputLate = null, hover = null, edgeRun = null, edgeSetWaitMs = 0 }) {
+function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack = null, flySpeed = 30, turnSpeed = 1.6, ground = false, gridMode = null, layer = null, onGuides = null, heldNetMs = HELD_NET_MS, onInputLate = null, hover = null, edgeRun = null, edgeSetWaitMs = 0, onLane = null }) {
   if (!canvas || !shell || !win) throw new Error('preview: needs { canvas, shell, win }');
   const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
   if (!gl) throw new Error('preview: WebGL is not available in this window');
@@ -146,6 +146,19 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
   // edgeSetWaitMs (the page's): the first edge job waits for the page's texture set, at most that long (edgelayer.js waitForSet)
   const edgeWait = edgeSetWaitMs > 0 ? { ms: edgeSetWaitMs, setTimeout: (f, ms) => (win.setTimeout || setTimeout)(f, ms), clearTimeout: (id) => (win.clearTimeout || clearTimeout)(id) } : null;
   const edgeLayer = edgeRun ? createEdgeLayer({ run: edgeRun, waitForSet: edgeWait }) : null;
+  // (D682) THE PIT LANE as the HUD shows it, for the checker panel (onLane, on change; app/preview/index.js sends it as 't180:lane'): 'none' with no lane (or no edge, or a lane
+  // the job could not lay), 'checking' while the edge on screen is not the shown lap's or is still building (D680: never another lap's count), 'current' with the shown
+  // lap's reds and the HUD's own words (text null when it has none)
+  let laneKey = null;
+  const laneNow = () => {
+    const st = shell.getState(), d = st && st.history ? st.history.present : null, closed = !!(track && track.path && track.path.closed);
+    const none = { state: 'none', red: null, closed, text: null };
+    if (!edgeLayer || !d || !d.pitLane) return none;
+    const s = edgeLayer.state();
+    if (s.shown === 'current' && !(s.building && s.laneRed === null)) return s.laneRed === null ? none : { state: 'current', red: s.laneRed, closed, text: s.laneRed ? laneText(s.laneRed, closed) : null };
+    if (s.error && !s.building) return none;   // no edge to check it with (the HUD says why)
+    return { state: 'checking', red: null, closed, text: null };
+  };
   let edgeMatFor = null, edgeMatMemo = null;
   const plainApron = JSON.stringify(apronMaterial(null).props);
   const edgeMaterialOf = (L) => {
@@ -402,6 +415,8 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
   const hoverNow = () => { if (!hover) return null; const st = shell.getState(); if (!st.sculpt || st.brush) return null; try { return hover(); } catch (x) { console.warn(`preview: the sculpt hover failed: ${x && x.message || x}`); return null; } };   // a failing answer costs the cue, never the frame
   function frame(t) {
     raf = win.requestAnimationFrame(frame);
+    const lane = laneNow(), laneK = JSON.stringify(lane);
+    if (laneK !== laneKey) { laneKey = laneK; if (onLane) onLane(lane); }
     const dt = prev ? Math.min(0.1, (t - prev) / 1000) : 0, elapsed = prev ? t - prev : 0; prev = t;
     frameTimes.push(t); while (frameTimes.length && frameTimes[0] < t - 10000) frameDropped = frameTimes.shift();   // the last 10 s of frame times, for checkLate
     if (heldNetMs > 0 && expectRepeat && held.size) { quietMs += elapsed; if (quietMs > heldNetMs) { held.clear(); down.clear(); shortcutDown.clear(); expectRepeat = false; boost = false; ctrlFly = null; } }   // the net (above onKey)
@@ -447,7 +462,7 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
         edge: edgeLayer ? { batches: edgeLayer.batches(), materialOf: L ? edgeMaterialOf(L) : null, far: LOD_FAR } : null, time: skyTime(t) });   // lod: the placed road is drawn coarser far from the eye (renderer.js LOD_NEAR); the export, the checker and the readouts never see it
       if (layer) layer.update({ plan, pose: shownPose, aspect: w / h, cssWidth: canvas.clientWidth, cssHeight: canvas.clientHeight });
     }
-    if (hud) hud.textContent = `${rig.mode.charAt(0).toUpperCase()}${rig.mode.slice(1)} view · ${look === 'ac' ? (sigil ? 'plain road' : 'AC look') : 'word colours'} (L)${rig.fov !== rig.fovDefault ? ` · fov ${Math.round(rig.fov * 180 / Math.PI)}°` : ''}${err ? ` · ${err}` : ''}${edgeLayer && edgeLayer.state().error ? ` · apron not shown: ${edgeLayer.state().error}` : ''}${edgeLayer && edgeLayer.state().laneRed ? ` · pit lane: ${edgeLayer.state().laneRed} problems ${track && track.path && track.path.closed ? 'the export would refuse' : 'a Test export would list as warnings'}` : ''}${exactJob && exactJob.building ? ' · building the road…' : ''}${edgeLayer && edgeLayer.state().building ? ' · building the apron…' : ''}${lateShown && t < lateShown.until ? ` · ${lateShown.rec.type === 'keyup' ? 'key-up' : 'key-down'} ${lateShown.rec.code} came ${(lateShown.rec.lateMs / 1000).toFixed(1)} s late (${lateShown.rec.cause})` : ''}`;
+    if (hud) hud.textContent = `${rig.mode.charAt(0).toUpperCase()}${rig.mode.slice(1)} view · ${look === 'ac' ? (sigil ? 'plain road' : 'AC look') : 'word colours'} (L)${rig.fov !== rig.fovDefault ? ` · fov ${Math.round(rig.fov * 180 / Math.PI)}°` : ''}${err ? ` · ${err}` : ''}${edgeLayer && edgeLayer.state().error ? ` · apron not shown: ${edgeLayer.state().error}` : ''}${lane.text ? ` · ${lane.text}` : ''}${exactJob && exactJob.building ? ' · building the road…' : ''}${edgeLayer && edgeLayer.state().building ? ' · building the apron…' : ''}${lateShown && t < lateShown.until ? ` · ${lateShown.rec.type === 'keyup' ? 'key-up' : 'key-down'} ${lateShown.rec.code} came ${(lateShown.rec.lateMs / 1000).toFixed(1)} s late (${lateShown.rec.cause})` : ''}`;
   }
   raf = win.requestAnimationFrame(frame);
   said();
@@ -456,6 +471,8 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
     /** What is on screen now, for the window proof (app/testhook/probe.js): read-only. */
     view: () => ({ track, detail: model.detail, pose: shownPose, mode: rig.mode, error: err, ghost: ghost ? ghost.batches.length : 0, grid: grid ? grid.positions.length / 6 : 0, guides: guidesState(), look, textures: images.length, edge: edgeLayer ? edgeLayer.state() : null, inputLate: inputLate.map((r) => ({ ...r })) }),
     track: () => shared(),
+    /** The pit lane as the HUD shows it (laneNow above): { state, red, closed, text }; the checker panel asks for it when it mounts. */
+    lane: () => laneNow(),
     /** What each placed batch is drawn with, in the 'ac' look: { materialOf, textures } (aclook.js resolveLook). */
     lookNow: () => (track && track.mesh ? lookFor(track.mesh.scene) : null),
     // the edge is laid with the set whatever surface is drawn (the export always writes the set: D680 role 4, the underside the page's Export writes)

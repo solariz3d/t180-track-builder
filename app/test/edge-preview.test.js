@@ -395,6 +395,77 @@ test('lane check: the HUD says how many problems the lane has, which a closed la
   }
 });
 
+// D682 ROLE 1 (his word, 2026-11-30 08:55, "4. yes?": the checker counts the lane too; B's role-3 read §2.6 item 3: the HUD's "pit lane: 1611 problems" stood beside the
+// checker panel's "0 red"). The preview announces its lane as 't180:lane' { state, red, closed, text }, text the HUD's own words; the checker panel (app/validate-ui/index.js)
+// lists that line and counts it, red on a closed lap (the export refuses), amber on an open track (a Test export warns); while the edge is building or stale it says the
+// lane is being checked and counts none of it. These rows mount the real panel on a fake page beside the real preview, and compare what each shows.
+const fakeDom = require('./palette-fakedom.js');
+/** the checker panel mounted on a fake page whose document carries events (add, remove, dispatch); the shell shows `doc`. Returns { head(), laneLine(), bus, done() } */
+function checkerOn(doc, { before = null } = {}) {
+  const restore = fakeDom.install(), had = { CustomEvent: global.CustomEvent, raf: global.requestAnimationFrame }, L = {};
+  const make = global.document.createElement;
+  global.document.createElement = (t) => { const e = make(t); let st = {}; Object.defineProperty(e, 'style', { get: () => st, set: (v) => { st = typeof v === 'string' ? { cssText: v } : v; } });
+    if (t === 'canvas') e.getContext = () => new Proxy({}, { get: (o, k) => (k in o ? o[k] : () => {}) }); return e; };
+  global.document.addEventListener = (k, f) => { (L[k] = L[k] || []).push(f); };
+  global.document.removeEventListener = (k, f) => { L[k] = (L[k] || []).filter((g) => g !== f); };
+  global.document.dispatchEvent = (e) => { for (const f of (L[e.type] || []).slice()) f(e); return true; };
+  global.CustomEvent = class { constructor(type, o = {}) { this.type = type; this.detail = o.detail; } }; global.requestAnimationFrame = (f) => f();
+  if (before) global.document.addEventListener('t180:lane-request', before);
+  const shell = { getState: () => ({ resolved: resolveDoc(doc), history: { present: doc } }), subscribe: () => () => {} };
+  const root = new fakeDom.Element('div'); root.dispatchEvent = () => true;
+  const m = require('../validate-ui/index.js').mount(root, shell);
+  const lane = () => root.querySelector('.v-lane');
+  return { head: () => root.querySelector('.v-summary').textContent, laneLine: () => (lane() ? { text: lane().textContent, style: String(lane().style.cssText || '') } : null),
+    send: (detail) => global.document.dispatchEvent(new global.CustomEvent('t180:lane', { detail })),
+    done: () => { m.dispose(); restore(); global.CustomEvent = had.CustomEvent; global.requestAnimationFrame = had.raf; } };
+}
+const counts = (head) => { const m = /^(\d+) red · (\d+) amber/.exec(head); assert.ok(m, `the head counts: ${head}`); return [Number(m[1]), Number(m[2])]; };
+const HUD_LANE = /pit lane: (\d+) problems (the export would refuse|a Test export would list as warnings)/;
+test('checker lane: the checker panel counts the pit lane\'s problems with the HUD\'s count and words: 1611 on level-end\'s lane laid on the road (open: what a Test export warns about), 3 on F1 with its lane (closed: red)', async () => {
+  const want = [];
+  for (const doc of [onRoad(fixture('level-end-2026-11-09.t180track')), f1Lane()]) {
+    const C = checkerOn(doc), head0 = C.head(), [red0, amber0] = counts(head0);
+    assert.equal(C.laneLine(), null, 'control: no lane line before the preview has checked the lane');
+    const f = liveFake(), hud = { textContent: '' };
+    const p = P.createPreview({ canvas: f.canvas, shell: { getState: () => ({ resolved: resolveDoc(doc), history: { present: doc } }), subscribe: () => () => {} }, win: f.win, hud,
+      edgeRun: (d) => ({ promise: Promise.resolve(J.runJob({ doc: d })), cancel() {} }), onLane: (l) => C.send(l) });
+    f.win.step(16); await new Promise((r) => setImmediate(r)); f.win.step(16);
+    const h = HUD_LANE.exec(hud.textContent);
+    assert.ok(h, `the HUD counts the lane: ${hud.textContent}`);
+    const n = Number(h[1]), closed = !!resolveDoc(doc).closed, line = C.laneLine();
+    want.push([n, closed]);
+    assert.ok(line, 'the checker panel lists the lane');
+    assert.equal(line.text, h[0], 'the checker panel\'s line is the HUD\'s, word for word');
+    assert.deepEqual(counts(C.head()), closed ? [red0 + n, amber0] : [red0, amber0 + n], closed ? 'a closed lap: the lane\'s problems are counted red' : 'an open track: counted amber, as warnings');
+    assert.match(line.style, closed ? /--bad-text/ : /--warn-text/, 'the line in the colour of what it counts as');
+    p.dispose && p.dispose(); C.done();
+  }
+  assert.deepEqual(want, [[1611, false], [3, true]], 'the two lanes: 1611 problems on the open track, 3 on the closed lap');
+});
+test('checker lane: while the edge is being built the checker panel says the pit lane is being checked and counts none of it; a track with no pit lane shows nothing new', async () => {
+  const plain = fixture('F1-bowl-default-lap-closed.core2.json'), seen = [];
+  // the preview's side: a lane whose job has not landed is 'checking'; a track with no lane is 'none'
+  for (const doc of [f1Lane(), plain]) {
+    const f = liveFake(), got = [];
+    const p = P.createPreview({ canvas: f.canvas, shell: { getState: () => ({ resolved: resolveDoc(doc), history: { present: doc } }), subscribe: () => () => {} }, win: f.win, hud: { textContent: '' },
+      edgeRun: () => ({ promise: new Promise(() => {}), cancel() {} }), onLane: (l) => got.push(l.state) });
+    f.win.step(16); f.win.step(16);
+    seen.push(got[got.length - 1]); p.dispose && p.dispose();
+  }
+  assert.deepEqual(seen, ['checking', 'none'], 'the preview announces a lane being checked, and no lane');
+  // the panel's side, mounted after the preview: it asks for the lane at once ('t180:lane-request') and shows the answer
+  const C = checkerOn(f1Lane(), { before: (e) => e.detail.reply({ state: 'checking', red: null, closed: true, text: null }) }), [red0, amber0] = counts(C.head());
+  assert.deepEqual(C.laneLine() && C.laneLine().text, 'pit lane: being checked…', 'asked at mount: being checked');
+  C.send({ state: 'current', red: 3, closed: true, text: 'pit lane: 3 problems the export would refuse' });
+  assert.deepEqual(counts(C.head()), [red0 + 3, amber0], 'the shown lap\'s count, once it is the shown lap\'s');
+  C.send({ state: 'checking', red: null, closed: true, text: null });
+  assert.deepEqual([C.laneLine().text, counts(C.head())], ['pit lane: being checked…', [red0, amber0]], 'stale again: no count, being checked');
+  C.done();
+  const N = checkerOn(plain), head = N.head();
+  N.send({ state: 'none', red: null, closed: true, text: null });
+  assert.deepEqual([N.laneLine(), N.head()], [null, head], 'no pit lane: nothing new');
+  N.done();
+});
 // D680 ROLE 4 (the librarian's ruling on B's role-3 read, exo_memory/loop/packet_t180_apron_in_preview_and_tunable_2026-11-29.md "Ruling on role 3"): the preview's edge is
 // laid with the page's texture set (row 1 above), and the HUD never counts a lane that is not the shown lap's. Written before the code, each red on 1520a7d.
 const tick = () => new Promise((r) => setImmediate(r));

@@ -74,6 +74,9 @@ function clearPart(c, gone, m) {
 const inputsOf = (doc) => JSON.stringify([edgeOptsOf(doc), doc.pitLane || null]);
 // what of the texture set the edge of `doc` reads: the set's materials and each piece's slots (src/texture/set.js withTextureSet, flow.js). Two sets with the same key lay
 // the same edge; another key re-picks the light hull's rows, on the same surface to within its LIGHT_TOL_M, so the shown edge stays drawn (stale) while the new one builds
+// the pit lane's line, in the words the HUD shows and the checker panel lists (D682): a closed lap's export refuses on the lane's reds; an open track's Test export lays the lane
+// and lists them as warnings
+const laneText = (red, closed) => `pit lane: ${red} problems ${closed ? 'the export would refuse' : 'a Test export would list as warnings'}`;
 const dressOf = (set, doc) => (set ? JSON.stringify([set.materials, doc.pieces.map((p) => set.bySegment(p.id))]) : 'no set');
 
 function createEdgeLayer({ run, waitForSet = null }) {
@@ -155,4 +158,4 @@ function createEdgeLayer({ run, waitForSet = null }) {
   };
 }
 
-module.exports = { createEdgeLayer, worldBox, clearPart, TOUCH_M, RUN_V, WORD_COLOUR };
+module.exports = { createEdgeLayer, laneText, worldBox, clearPart, TOUCH_M, RUN_V, WORD_COLOUR };

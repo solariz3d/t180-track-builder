@@ -54,7 +54,8 @@ const MUTANTS = [
   { id: 'L5 the lane is never kept', pattern: 'keeps the lane', file: 'app/preview/edgejob.js', from: 'if (cache && cache.pit && sameInputs(', to: 'if (cache && cache.pit && false && sameInputs(' },
   { id: 'L6 the job does not count the lane\'s reds', pattern: 'offsetM 12 to 0', file: 'app/preview/edgejob.js', from: 'laneState = { red: pit.red.length, kept };', to: 'laneState = { red: 0, kept };' },
   { id: 'L7 the layer drops the lane\'s reds', pattern: 'the HUD says', file: 'app/preview/edgelayer.js', from: 'laneRed: res.lane ? res.lane.red : null,', to: 'laneRed: null,' },
-  { id: 'L8 the HUD does not say the lane\'s reds', pattern: 'the HUD says', file: 'app/preview/preview.js', from: "${edgeLayer && edgeLayer.state().laneRed ? ` · pit lane: ${edgeLayer.state().laneRed} problems ${track && track.path && track.path.closed ? 'the export would refuse' : 'a Test export would list as warnings'}` : ''}", to: '' },
+  // L8 and H4 RE-ANCHORED BY NAME (D682 role 1): the HUD's lane words moved into edgelayer.js laneText, which the checker panel's line shares (preview.js laneNow)
+  { id: 'L8 the HUD does not say the lane\'s reds', pattern: 'the HUD says', file: 'app/preview/preview.js', from: "${lane.text ? ` · ${lane.text}` : ''}", to: '' },
   // D680 ROLE 4 (the librarian's ruling on B's role-3 read). E4, E12, E16, E19 and L8 above were RE-ANCHORED BY NAME with it: the same edits, on the lines as they now read
   // (edgeScene takes the dressed road; the layer holds the set beside the document and the brush; the HUD's words for an open track). The edge laid with the page's set:
   { id: 'T1 the job lays the edge on the undressed road', pattern: ROW1_F1, file: 'app/preview/edgejob.js', from: 'const road = textures ? withTextureSet(mesh.scene, mesh, segs, unpackSet(textures)) : mesh.scene;', to: 'const road = mesh.scene;' },
@@ -70,7 +71,7 @@ const MUTANTS = [
   { id: 'H1 the drag\'s open lap is asked for', pattern: 'B\'s replay', file: 'app/preview/edgelayer.js', from: 'if (!has && !brush) {', to: 'if (!has) {' },
   { id: 'H2 a stale edge\'s lane count is shown', pattern: 'while the edge is stale', file: 'app/preview/edgelayer.js', from: "laneRed: shown && state === 'current' ? shown.laneRed : null", to: 'laneRed: shown ? shown.laneRed : null' },
   { id: 'H3 the preview does not say the brush is open', pattern: 'brush drag is open', file: 'app/preview/preview.js', from: '{ brush: !!st.brush }', to: '{ brush: false }' },
-  { id: 'H4 an open track\'s line says the export would refuse', pattern: 'the HUD says', file: 'app/preview/preview.js', from: "track && track.path && track.path.closed ? 'the export would refuse' : 'a Test export would list as warnings'", to: "'the export would refuse'" },
+  { id: 'H4 an open track\'s line says the export would refuse', pattern: 'the HUD says', file: 'app/preview/edgelayer.js', from: "closed ? 'the export would refuse' : 'a Test export would list as warnings'", to: "'the export would refuse'" },
   // L9, registered as run-to-see (hand-back §1.3), was NOT CAUGHT by the first rows and found a stale lane: a piece renamed to the lane's word moves the lane with nothing
   // else changed (src/geom/pitlane.js anchorS); the row 'renamed to the lane' was written for it. L10 (the window's cells by s left out) and L11 (a 4 m window) were
   // NOT CAUGHT and are EQUIVALENT by reading: the window's cells are built from its samples and segments, which the key compares, and the lane's reds are kept to 2 m

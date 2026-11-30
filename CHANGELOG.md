@@ -189,6 +189,10 @@ All notable changes to this project are recorded here. The format follows
   again on release; the preview asked for that open lap's edge, which ran the whole lane check (the status line could count the open lap's reds) and could
   cost the re-closed lap its kept lane. The preview now asks for nothing while the drag is open, and shows no
   lane count while the edge on screen is an older one. On the 25 km lap, the re-closed lap's job kept the lane (16.2 s, against 20.5 s for the first).
+- **The checker panel counts the pit lane's problems, with the status line's count and words (D682).** The status line could say "pit lane: 1611
+  problems" while the checker panel beside it said "0 red". Now the panel lists the same line and adds it to its counts: as red on a closed lap,
+  whose export refuses on them, and as amber on an open track, where a Test export lists them as warnings. While the apron is being built, or the one
+  on screen is from before the last edit, the panel says the pit lane is being checked and counts none of it. A track with no pit lane shows nothing new.
 - **Opening a track builds its apron and underside once, not twice (D680).** The page announces its road surface after the preview starts, so the
   preview's first edge job ran with no texture set; the set then asked for a second job, which waited for the first. Measured in a page run on a 25 km lap,
   the first job ran 19.5 s and the underside the Export writes appeared about 39.6 s after opening. The preview now waits for the page's surface before its
