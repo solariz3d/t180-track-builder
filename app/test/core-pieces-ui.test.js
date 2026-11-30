@@ -988,6 +988,41 @@ test('row 18c: a ghost whose sliced build needs more frames than the retry is st
   mounted.unmount(); P1.panel.unmount();
 });
 
+// (D680 role 4, the librarian's ruling on B's role-3 read: the preview's underside is the one the page's Export writes.) The edge is laid with the texture set the page
+// announces ('t180:textures', the set its Export passes), and the page's own wiring (app/preview/index.js mount) must hand that set to the edge's worker: the rows of
+// app/test/edge-preview.test.js give the preview their own edgeRun, so only the mounted page can show the set reaching the worker (it did not, at first: index.js
+// passed the document alone).
+test('row 18d: the page\'s preview sends its edge\'s worker the texture set the page announces (D680)', async () => {
+  const P1 = await mountPanel(), { doc, shell } = P1;
+  const make = doc.createElement;
+  const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, createShader: () => ({}), createProgram: () => ({}), createBuffer: () => ({}), getUniformLocation: (p, n) => n, getAttribLocation: () => 0 }, { get: (t, k) => (k in t ? t[k] : () => null) });
+  doc.createElement = (t) => { const e = make(t); if (t === 'canvas') Object.assign(e, { clientWidth: 800, clientHeight: 500, width: 0, height: 0, getContext: () => gl }); return e; };
+  P1.win.devicePixelRatio = 1; P1.win.addEventListener = () => {}; P1.win.removeEventListener = () => {}; doc.hidden = false;
+  const made = [];
+  P1.win.Worker = function (url) { this.url = url; this.sent = []; made.push(this); };
+  P1.win.Worker.prototype.postMessage = function (m) { this.sent.push(m); };
+  P1.win.Worker.prototype.terminate = function () {};
+  const mounted = require('../preview/index.js').mount(P1.stage, shell);
+  const r = shell.getState().resolved, set = require('../core/textures.js').createCoreTextures({ segments: () => r.segments, closed: () => !!r.closed }).current();
+  assert.ok(set, 'control: the page has a texture set (asphalt, the default)');
+  const sent = () => made.flatMap((w) => w.sent);
+  for (let i = 0; i < 1500 && !sent().length; i++) P1.frame();
+  assert.equal(made.length, 1, 'one warm edge worker');
+  assert.equal(sent().length, 1, 'the mount asked for the edge once, before the page announced a set (as on the page: the textures panel announces after the preview mounts)');
+  doc.dispatchEvent(new P1.win.CustomEvent('t180:textures', { detail: { set, kind: 'asphalt' } }));
+  assert.equal(sent().length, 1, 'one job at a time: the ask with the set waits for the running one');
+  const first = sent()[0], J = require('../preview/edgejob.js');
+  made[0].onmessage({ data: { id: first.id, ok: true, result: J.runJob({ doc: first.doc, textures: first.textures }) } });
+  for (let i = 0; i < 50 && sent().length < 2; i++) { await new Promise((q) => setImmediate(q)); P1.frame(); }
+  assert.equal(sent().length, 2, 'the set announced: the edge is asked for again');
+  const m = sent()[1];
+  assert.equal(m.doc, shell.getState().history.present, 'the document on screen');
+  assert.ok(m.textures, 'the set reaches the edge\'s worker');   // (asserted first: a diff of the 5.6 MB pack against null fails to allocate)
+  const want = require('../preview/edgerunner.js').packTextures(set, m.doc), small = (p) => [p.materials, p.slotsById, p.textures.map((t) => [t.name, t.dds.byteLength])];
+  assert.deepEqual(small(m.textures), small(want), 'the page\'s set, packed as the export\'s own process gets it');
+  mounted.unmount(); P1.panel.unmount();
+});
+
 // (the user, 2026-10-22: "if a part of the equation is blank, it doesnt count as 0. if one is blank auto set it to 0"). Each field shows the head's value; a field
 // the user EMPTIES counts as 0 (and the box shows 0 once the change is committed), for every field where 0 is a value. A field left as shown still continues
 const headOf = (shell) => { const h = shell.headState(); return { turn: h.kh * 100 / DEG, climb: h.kv * 100 / DEG, bank: h.phi / DEG, cup: h.c }; };

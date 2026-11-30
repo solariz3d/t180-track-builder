@@ -11,8 +11,11 @@
 //                                         (underskin.js withUnderskin) at the track's depth, the apron at its width and slope (apron.js apronSettingsOf: `edgeApronM`,
 //                                         `edgeApronSlopeDeg`, `undersideDepthM`, each the default when unset) with the pit lane's span `lane` (apron.js withApron),
 //                                         and the hull's bottom redrawn light (lighthull.js withLightHull) unless `o.lightHull === false`. `o` is the export's own options object.
-//   edgeScene(mesh, segs, o, lane)        the edge alone, as the kn5 holds it: layEdge over the road's own scene, then the export's flattenForAc, weldSeams and weldApronJoints over
-//                                         the whole scene (the welds read the road beside the edge), then only the EDGE classes, merged by the export's mergeForAc.
+//   edgeScene(mesh, segs, o, lane, road)  the edge alone, as the kn5 holds it: layEdge over `road` (the road's scene; mesh.scene when not given), then the export's flattenForAc,
+//                                         weldSeams and weldApronJoints over the whole scene (the welds read the road beside the edge), then only the EDGE classes, merged by the
+//                                         export's mergeForAc. The export lays the edge on the road as the texture set dresses it (fromwords.js: withTextureSet first), and the
+//                                         light hull keeps every row where the texture coordinates jump, which an undressed road's do every 2 m; so a caller drawing what the
+//                                         export writes passes the dressed road (app/preview/edgejob.js, D680 role 4: B's read found the preview's underside 0.0194 m off the page's).
 //                                         -> { materials, root: { children: [mesh nodes] } } in world space.
 //   edgeReachM(o)                         how far from the road the edge reaches: the apron's width plus the skin's depth (`undersideDepthM`, default UNDERSKIN_OFFSET_M)
 //   EDGE                                  the node names that are the edge: 1ROAD_APRON_ / 1GRIPnnn_APRON_ (the apron's top, physics), APRONSIDE_ (the side face, width 0),
@@ -48,9 +51,9 @@ function layEdge(scene, mesh, segs, o = {}, lane = null) {
   return o.lightHull !== false ? withLightHull(aproned, mesh, segs) : aproned;
 }
 
-function edgeScene(mesh, segs, o = {}, lane = null) {
+function edgeScene(mesh, segs, o = {}, lane = null, road = null) {
   if (!mesh || !mesh.scene) throw new TypeError('edgeScene: needs a mesh from src/geom buildMesh');
-  const welded = weldApronJoints(weldSeams(flattenForAc(layEdge(mesh.scene, mesh, segs, o, lane))));
+  const welded = weldApronJoints(weldSeams(flattenForAc(layEdge(road || mesh.scene, mesh, segs, o, lane))));
   const edge = welded.root.children.filter((n) => n.type === 'mesh' && EDGE.test(n.name));
   return mergeForAc({ ...welded, root: { ...welded.root, children: edge } });
 }

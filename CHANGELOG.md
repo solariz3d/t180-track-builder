@@ -180,6 +180,18 @@ All notable changes to this project are recorded here. The format follows
   back, revert the commits.
 
 ### Fixed
+- **The preview's underside is the one the page's Export writes (D680).** The export lays the edge on the road as its texture set dresses it, and the
+  light hull then keeps only the underside rows it needs; the preview laid it on the undressed road, where the hull keeps every row, so it drew the
+  whole skin: about 411,500 more underside triangles on a 25 km lap than the kn5 holds (558,324 against 969,830), off the exported surface by up to
+  0.0194 m. The preview now lays its edge with the set the page passes to Export and Test export, so the two match vertex for vertex again. Timed on
+  two laps of 25.0 and 27.6 km, the job takes about 2-3% longer with the set (22.7 s against 22.2 s, 27.1 s against 26.2 s).
+- **The pit lane's count on the status line is always the shown lap's (D680).** A Bend or Climb on a closed lap is dragged on the open lap and closed
+  again on release; the preview asked for that open lap's edge, which ran the whole lane check (the status line could count the open lap's reds) and could
+  cost the re-closed lap its kept lane. The preview now asks for nothing while the drag is open, and shows no
+  lane count while the edge on screen is an older one. On the 25 km lap, the re-closed lap's job kept the lane (16.2 s, against 20.5 s for the first).
+- **The status line says "building the apron…" while the edge is being built, as it does for the road (D680).**
+- **On an open track, the pit lane's line says the problems a Test export would list as warnings (D680),** not "the export would refuse": a Test
+  export lays the lane with its reds as warnings. A closed lap's line still says the export would refuse.
 - **The next piece's ghost lies where Extend places the piece after a grab or an Even (D678 N5).** The ghost was drawn without the road's sideways
   and height offsets, so with Sculpt switched off it lay beside the placed road: on a banked road, as a see-through lavender copy of the
   road from the first grab to the head (the next piece re-lays the last piece's bank there); and on any road whose head a grab or an Even had moved

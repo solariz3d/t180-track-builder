@@ -22,7 +22,7 @@ const MUTANTS = [
   { id: 'E1 the job builds a closed lap\'s path open', pattern: ROW1_F1, file: 'app/preview/edgejob.js', from: 'G.buildPath(segs, { step: 2, closed: r.closed,', to: 'G.buildPath(segs, { step: 2, closed: false,' },
   { id: 'E2 the preview\'s composition skips the apron\'s joint weld', pattern: ROW1_F1, file: 'src/export/edgelay.js', from: 'weldApronJoints(weldSeams(flattenForAc(', to: '((weldSeams(flattenForAc(' },
   { id: 'E3 the job ignores the pit lane', pattern: ROW1_PIT, file: 'app/preview/edgejob.js', from: '  if (doc.pitLane) {', to: '  if (false) {' },
-  { id: 'E4 the job ignores the document\'s apron width', pattern: ROW1_W, file: 'app/preview/edgejob.js', from: 'edgeScene(mesh, segs, edgeOptsOf(doc), lane)', to: 'edgeScene(mesh, segs, {}, lane)' },
+  { id: 'E4 the job ignores the document\'s apron width', pattern: ROW1_W, file: 'app/preview/edgejob.js', from: 'edgeScene(mesh, segs, edgeOptsOf(doc), lane, road)', to: 'edgeScene(mesh, segs, {}, lane, road)' },
   { id: 'E5 the job\'s positions are off by a tenth of a millimetre', pattern: ROW1_F1, file: 'app/preview/edgejob.js', from: 'const positions = Float32Array.from(n.positions),', to: 'const positions = Float32Array.from(n.positions, (v) => v + 1e-4),' },
   // row 2: the renderer's cut
   { id: 'E6 the renderer draws the edge at any distance', pattern: 'row 2', file: 'app/preview/renderer.js', from: '      if (boxDistance(c, pose.eye) >= far) continue;\n', to: '' },
@@ -33,19 +33,19 @@ const MUTANTS = [
   { id: 'E9 an open track\'s old ends do not count as changed', pattern: 'grows by a piece', file: 'app/preview/edgelayer.js', from: 'if (doc !== shown.doc) for (const b of shown.base.batches)', to: 'if (false) for (const b of shown.base.batches)' },
   { id: 'E10 other edge options keep the last edge drawn', pattern: 'other edge options', file: 'app/preview/edgelayer.js', from: 'if (inputsOf(doc) !== shown.inputs) { out = []; hidden = shown.batches.length; return; }', to: '' },
   { id: 'E11 a stale chunk is hidden whole wherever a run of it touches changed road', pattern: 'banked in its middle \\(F1\\)', file: 'app/preview/edgelayer.js', from: '  if (any === nRuns) return null;', to: '  return null;' },
-  { id: 'E12 a drag frame is drawn as the document\'s current edge', pattern: 'sculpt drag', file: 'app/preview/edgelayer.js', from: 'if (doc === shown.doc && !drag) {', to: 'if (doc === shown.doc) {' },
+  { id: 'E12 a drag frame is drawn as the document\'s current edge', pattern: 'sculpt drag', file: 'app/preview/edgelayer.js', from: 'if (same && !drag) {', to: 'if (same) {' },
   { id: 'E13 a drag frame is judged again on every update', pattern: 'sculpt drag', file: 'app/preview/edgelayer.js', from: 'memo = drag ? { shown, base: drag.base, key: dragKey, out } : null;', to: 'memo = null;' },
   // row 4: the preview
   { id: 'E14 the preview draws the apron in the export\'s own material, not shaded from the road it draws', pattern: 'row 4', file: 'app/preview/preview.js', from: "m.name === 't180b_apron' ? apronMaterial(road) :", to: "m.name === 't180b_apron' ? m :" },
   { id: 'E15 the preview cuts the edge at another distance', pattern: 'row 4', file: 'app/preview/preview.js', from: 'materialOf: L ? edgeMaterialOf(L) : null, far: LOD_FAR }', to: 'materialOf: L ? edgeMaterialOf(L) : null, far: 1e9 }' },
-  { id: 'E16 the preview never tells the layer the document', pattern: 'row 4', file: 'app/preview/preview.js', from: 'if (edgeLayer) edgeLayer.update(st.history && st.history.present, track); ', to: '' },
+  { id: 'E16 the preview never tells the layer the document', pattern: 'row 4', file: 'app/preview/preview.js', from: 'if (edgeLayer) edgeLayer.update(st.history && st.history.present, track, { brush: !!st.brush }); ', to: '' },
   // row 5: the runner and the failed document
   { id: 'E17 the runner takes another job\'s answer', pattern: 'warm worker', file: 'app/preview/edgerunner.js', from: 'if (settled || m.id !== id) return;', to: 'if (settled) return;' },
   { id: 'E18 cancel() keeps the busy worker', pattern: 'warm worker', file: 'app/preview/edgerunner.js', from: "job.cancel = () => fail(Object.assign(new Error('cancelled'), { cancelled: true }), true);", to: "job.cancel = () => fail(Object.assign(new Error('cancelled'), { cancelled: true }), false);" },
   // the edge options by the agreed keys (A's apronSettingsOf), and the stale reach that grows with the underside's depth
   { id: 'E20 the stale reach ignores the underside\'s depth', pattern: 'edge options', file: 'src/export/edgelay.js', from: 'return a.widthM + a.depthM;', to: 'return a.widthM + apronSettingsOf({}).depthM;' },   // RE-ANCHORED (the D680 merge, pane C): edgeReachM reads apronSettingsOf since the merge; the same fault
   { id: 'E21 the document\'s edge options drop the slope and the depth', pattern: 'edge options', file: 'src/export/edgelay.js', from: "['edgeApronM', 'edgeApronSlopeDeg', 'undersideDepthM']", to: "['edgeApronM']" },
-  { id: 'E19 a failed document is asked for again', pattern: 'is not asked for again', file: 'app/preview/edgelayer.js', from: ' || failed === doc;', to: ';' },
+  { id: 'E19 a failed document is asked for again', pattern: 'is not asked for again', file: 'app/preview/edgelayer.js', from: 'const has = is(shown) || is(job) || is(failed);', to: 'const has = is(shown) || is(job);' },
   // the lane's check, kept while its inputs are the same (the ruling of 2026-11-29 15:55Z): a stale key, a useless one, and the reds on the HUD
   { id: 'L1 the key leaves out the road near the lane by place (a pass over it)', pattern: 'far pass rolled', file: 'app/preview/edgejob.js', from: 'if (!inWindow) { const x = nodeBox(kids[k]); if ([0, 1, 2].some((d) => x.hi[d] < lb.lo[d] || x.lo[d] > lb.hi[d])) continue; }', to: 'if (!inWindow) continue;' },
   { id: 'L2 the key leaves out the lane\'s fields', pattern: 'offsetM 12 to 0', file: 'app/preview/edgejob.js', from: 'const out = [`lane ${JSON.stringify(pitLane)}`, ', to: 'const out = [' },
@@ -54,7 +54,22 @@ const MUTANTS = [
   { id: 'L5 the lane is never kept', pattern: 'keeps the lane', file: 'app/preview/edgejob.js', from: 'if (cache && cache.pit && sameInputs(', to: 'if (cache && cache.pit && false && sameInputs(' },
   { id: 'L6 the job does not count the lane\'s reds', pattern: 'offsetM 12 to 0', file: 'app/preview/edgejob.js', from: 'laneState = { red: pit.red.length, kept };', to: 'laneState = { red: 0, kept };' },
   { id: 'L7 the layer drops the lane\'s reds', pattern: 'the HUD says', file: 'app/preview/edgelayer.js', from: 'laneRed: res.lane ? res.lane.red : null,', to: 'laneRed: null,' },
-  { id: 'L8 the HUD does not say the lane\'s reds', pattern: 'the HUD says', file: 'app/preview/preview.js', from: "${edgeLayer && edgeLayer.state().laneRed ? ` · pit lane: ${edgeLayer.state().laneRed} problems the export would refuse` : ''}", to: '' },
+  { id: 'L8 the HUD does not say the lane\'s reds', pattern: 'the HUD says', file: 'app/preview/preview.js', from: "${edgeLayer && edgeLayer.state().laneRed ? ` · pit lane: ${edgeLayer.state().laneRed} problems ${track && track.path && track.path.closed ? 'the export would refuse' : 'a Test export would list as warnings'}` : ''}", to: '' },
+  // D680 ROLE 4 (the librarian's ruling on B's role-3 read). E4, E12, E16, E19 and L8 above were RE-ANCHORED BY NAME with it: the same edits, on the lines as they now read
+  // (edgeScene takes the dressed road; the layer holds the set beside the document and the brush; the HUD's words for an open track). The edge laid with the page's set:
+  { id: 'T1 the job lays the edge on the undressed road', pattern: ROW1_F1, file: 'app/preview/edgejob.js', from: 'const road = textures ? withTextureSet(mesh.scene, mesh, segs, unpackSet(textures)) : mesh.scene;', to: 'const road = mesh.scene;' },
+  { id: 'T2 the runner sends no set', pattern: 'sends the page', file: 'app/preview/edgerunner.js', from: 'mine.postMessage({ id, doc, textures: packTextures(set, doc) });', to: 'mine.postMessage({ id, doc, textures: null });' },
+  { id: 'T3 the pack carries no piece\'s slots', pattern: ROW1_F1, file: 'app/preview/edgerunner.js', from: 'packSet(set, (doc && doc.pieces) || [])', to: 'packSet(set, [])' },
+  { id: 'T4 the layer asks for every edge without the set', pattern: 'another set for the same document', file: 'app/preview/edgelayer.js', from: 'try { handle = run(doc, set); }', to: 'try { handle = run(doc, null); }' },
+  { id: 'T5 the layer holds an edge by its document alone', pattern: 'another set for the same document', file: 'app/preview/edgelayer.js', from: 'is = (x) => !!x && x.doc === doc && x.dress === dress;', to: 'is = (x) => !!x && x.doc === doc;' },
+  { id: 'T6 a new set asks for nothing until the next edit', pattern: 'another set for the same document', file: 'app/preview/edgelayer.js', from: 'setTextures(set) { textures = set || null; if (last) update(last.doc, last.track, { brush: last.brush }); },', to: 'setTextures(set) { textures = set || null; },' },
+  { id: 'T7 the preview never gives the layer the set', pattern: 'lays its edge with the texture set', file: 'app/preview/preview.js', from: 'if (edgeLayer) edgeLayer.setTextures(set); ', to: '' },
+  { id: 'T8 an edge laid with another set is drawn as current', pattern: 'another set for the same document', file: 'app/preview/edgelayer.js', from: 'const same = doc === shown.doc && dressOf(textures, doc) === shown.dress;', to: 'const same = doc === shown.doc;' },
+  // the HUD's lane count and the drag's open lap
+  { id: 'H1 the drag\'s open lap is asked for', pattern: 'B\'s replay', file: 'app/preview/edgelayer.js', from: 'if (!has && !brush) {', to: 'if (!has) {' },
+  { id: 'H2 a stale edge\'s lane count is shown', pattern: 'while the edge is stale', file: 'app/preview/edgelayer.js', from: "laneRed: shown && state === 'current' ? shown.laneRed : null", to: 'laneRed: shown ? shown.laneRed : null' },
+  { id: 'H3 the preview does not say the brush is open', pattern: 'brush drag is open', file: 'app/preview/preview.js', from: '{ brush: !!st.brush }', to: '{ brush: false }' },
+  { id: 'H4 an open track\'s line says the export would refuse', pattern: 'the HUD says', file: 'app/preview/preview.js', from: "track && track.path && track.path.closed ? 'the export would refuse' : 'a Test export would list as warnings'", to: "'the export would refuse'" },
   // L9, registered as run-to-see (hand-back §1.3), was NOT CAUGHT by the first rows and found a stale lane: a piece renamed to the lane's word moves the lane with nothing
   // else changed (src/geom/pitlane.js anchorS); the row 'renamed to the lane' was written for it. L10 (the window's cells by s left out) and L11 (a 4 m window) were
   // NOT CAUGHT and are EQUIVALENT by reading: the window's cells are built from its samples and segments, which the key compares, and the lane's reds are kept to 2 m

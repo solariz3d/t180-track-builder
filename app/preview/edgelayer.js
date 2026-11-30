@@ -1,14 +1,20 @@
 // edgelayer.js: what the preview draws of THE EDGE (the apron's top, its join and the underside skin), with no DOM and no GL (D680). The edge itself is the export's
 // (app/preview/edgejob.js runs src/export/edgelay.js edgeScene off the page); this keeps the latest one built, asks for the next, and says which of its chunks may be drawn.
 //
-//   const L = createEdgeLayer({ run })     run(doc) -> { promise, cancel() }: the job for a document (app/preview/edgerunner.js on the page; edgejob.runJob in place for tests)
-//   L.update(doc, track)                   on every change the preview shows: doc the document on screen, track the preview's track (trackmodel.js update) as drawn now.
+//   const L = createEdgeLayer({ run })     run(doc, set) -> { promise, cancel() }: the job for a document laid with the texture set `set` (app/preview/edgerunner.js on the page;
+//                                          edgejob.runJob in place for tests)
+//   L.setTextures(set)                     the page's texture set (the one its Export passes; null for none): an edge is the document's laid with it (D680 role 4), so another
+//                                          set (other slots for the document's pieces) asks again, and the edge shown meanwhile is stale
+//   L.update(doc, track, { brush })        on every change the preview shows: doc the document on screen, track the preview's track (trackmodel.js update) as drawn now.
 //                                          A document whose edge is neither shown nor building is asked for; one job at a time (a newer document waits for the running
 //                                          one and then goes, so a long track's edge still lands while the user keeps editing). Then the stale test below, ONCE, not per frame.
+//                                          `brush`: the shell's brush drag is open (state.brush): nothing is asked for its document, which the release replaces (a route tool on
+//                                          a closed lap drags it OPEN and closes it again; its job cost a whole lane check and showed the open lap's lane reds: B's role-3 read)
 //   L.batches()                            the chunks to draw, as renderer batches (world space, the identity model): the SAME array until something changes
 //   L.materials()                          the shown edge's materials (the export's names and shades), or []
 //   L.state()                              { building, shown: 'none' | 'current' | 'stale', chunks, hidden, ms, error, laneRed }: hidden counts the chunks not drawn whole;
-//                                          laneRed the shown edge's pit-lane reds (edgejob.js: the lane's check, which a closed lap's export refuses on), null with no lane
+//                                          laneRed the shown edge's pit-lane reds (edgejob.js: the lane's check, which a closed lap's export refuses on) while that edge is the
+//                                          CURRENT one; null with no lane, and null while stale (its count is another document's)
 //
 // STALE (registered before the code, U2 and U3 of exo_memory/handback/p-d680-apron-preview-O_2026-11-29.md): while the edge for the document on screen is still being built,
 // the last one built is drawn only where the road beside it has not moved. Each job keeps the road batches the preview drew when it was asked for (its base); a base batch
@@ -62,22 +68,27 @@ function clearPart(c, gone, m) {
   return n ? { ...c, key: `${c.key}_part`, indices: keep.slice(0, n), part: true } : null;
 }
 const inputsOf = (doc) => JSON.stringify([edgeOptsOf(doc), doc.pitLane || null]);
+// what of the texture set the edge of `doc` reads: the set's materials and each piece's slots (src/texture/set.js withTextureSet, flow.js). Two sets with the same key lay
+// the same edge; another key re-picks the light hull's rows, on the same surface to within its LIGHT_TOL_M, so the shown edge stays drawn (stale) while the new one builds
+const dressOf = (set, doc) => (set ? JSON.stringify([set.materials, doc.pieces.map((p) => set.bySegment(p.id))]) : 'no set');
 
 function createEdgeLayer({ run }) {
   if (typeof run !== 'function') throw new TypeError('edgelayer: needs run(doc) -> { promise, cancel }');
-  let shown = null;     // { doc, inputs, base, batches, materials, ms }
-  let job = null;       // { doc, base, handle }
+  let shown = null;     // { doc, dress, inputs, base, batches, materials, ms }
+  let job = null;       // { doc, dress, base, handle }
   let want = null;      // { doc, base }: the document asked for while a job ran
-  let last = null;      // { doc, track }: the latest update
-  let out = [], hidden = 0, state = 'none', error = null, memo = null, failed = null;   // failed: the document whose job failed (not asked for again)
+  let last = null;      // { doc, track, brush }: the latest update
+  let textures = null;  // the page's texture set (setTextures)
+  let out = [], hidden = 0, state = 'none', error = null, memo = null, failed = null;   // failed: { doc, dress } whose job failed (not asked for again)
   function start(doc, base) {
     let handle;
-    try { handle = run(doc); } catch (e) { error = String((e && e.message) || e); failed = doc; return; }
-    const mine = { doc, base, handle }; job = mine; error = null;
+    const set = textures, dress = dressOf(set, doc);
+    try { handle = run(doc, set); } catch (e) { error = String((e && e.message) || e); failed = { doc, dress }; return; }
+    const mine = { doc, dress, base, handle }; job = mine; error = null;
     handle.promise.then((res) => {
       if (job !== mine) return;
       job = null;
-      shown = { doc, inputs: inputsOf(doc), base, materials: res.materials, ms: res.ms, laneRed: res.lane ? res.lane.red : null, batches: res.chunks.map((c, i) => {
+      shown = { doc, dress, inputs: inputsOf(doc), base, materials: res.materials, ms: res.ms, laneRed: res.lane ? res.lane.red : null, batches: res.chunks.map((c, i) => {
         const m = res.materials[c.material], skin = c.cls === 'UNDERSKIN_';
         return { key: `EDGE_${i}`, edge: true, cls: c.cls, materialIndex: c.material, material: m, positions: c.positions, normals: c.normals, uvs: c.uvs, indices: c.indices,
           model: IDENTITY, segId: null, colour: skin ? WORD_COLOUR.skin : WORD_COLOUR.apron, box: { lo: c.lo, hi: c.hi }, runs: c.runs || null };
@@ -85,7 +96,7 @@ function createEdgeLayer({ run }) {
       next(); decide();
     }, (e) => {
       if (job !== mine) return;
-      job = null; error = String((e && e.message) || e); if (!(e && e.cancelled)) failed = doc; next(); decide();
+      job = null; error = String((e && e.message) || e); if (!(e && e.cancelled)) failed = { doc, dress }; next(); decide();
     });
   }
   function next() { if (!job && want) { const w = want; want = null; start(w.doc, w.base); } }
@@ -93,8 +104,9 @@ function createEdgeLayer({ run }) {
     if (!shown || !last) { out = []; hidden = 0; state = 'none'; return; }
     const { doc, track } = last, drag = track && track.drag ? track.drag : null;
     // a sculpt drag moves the drawn road before the document changes (trackmodel.js dragFrame): its frames are tested like a new document's, once per drag window
-    if (doc === shown.doc && !drag) { out = shown.batches; hidden = 0; state = 'current'; return; }
-    state = doc === shown.doc ? 'current' : 'stale';
+    const same = doc === shown.doc && dressOf(textures, doc) === shown.dress;
+    if (same && !drag) { out = shown.batches; hidden = 0; state = 'current'; return; }
+    state = same ? 'current' : 'stale';
     if (inputsOf(doc) !== shown.inputs) { out = []; hidden = shown.batches.length; return; }
     const dragKey = drag ? [drag.window && drag.window.from, drag.window && drag.window.to, drag.moved] : null;
     if (drag && memo && memo.shown === shown && memo.base === drag.base && memo.key.every((v, i) => v === dragKey[i])) { out = memo.out; hidden = shown.batches.length - out.length; return; }
@@ -110,19 +122,22 @@ function createEdgeLayer({ run }) {
     hidden = shown.batches.length - out.filter((c) => !c.part).length;   // chunks not drawn whole
     memo = drag ? { shown, base: drag.base, key: dragKey, out } : null;
   }
-  return {
-    update(doc, track) {
+  function update(doc, track, { brush = false } = {}) {
       if (!doc) return;
-      last = { doc, track };
+      last = { doc, track, brush };
       const sm = track && track.path && !track.path.closed && track.path.samples && track.path.samples.length ? track.path.samples : null;
       const base = { batches: (track && track.batches ? track.batches : []).filter((b) => !b.xform), ends: sm ? [sm[0].pos.slice(), sm[sm.length - 1].pos.slice()] : [] };
-      const has = (shown && shown.doc === doc) || (job && job.doc === doc) || failed === doc;
-      if (!has) { if (job) want = { doc, base }; else start(doc, base); }
+      const dress = dressOf(textures, doc), is = (x) => !!x && x.doc === doc && x.dress === dress;
+      const has = is(shown) || is(job) || is(failed);
+      if (!has && !brush) { if (job) want = { doc, base }; else start(doc, base); }
       decide();
-    },
+  }
+  return {
+    update,
+    setTextures(set) { textures = set || null; if (last) update(last.doc, last.track, { brush: last.brush }); },
     batches: () => out,
     materials: () => (shown ? shown.materials : []),
-    state: () => ({ building: !!job, shown: state, chunks: out.length, hidden, ms: shown ? shown.ms : null, error, laneRed: shown ? shown.laneRed : null }),
+    state: () => ({ building: !!job, shown: state, chunks: out.length, hidden, ms: shown ? shown.ms : null, error, laneRed: shown && state === 'current' ? shown.laneRed : null }),
     dispose() { if (job) { try { job.handle.cancel(); } catch (e) { /* gone already */ } } job = null; want = null; },
   };
 }

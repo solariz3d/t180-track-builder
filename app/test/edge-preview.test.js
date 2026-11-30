@@ -5,7 +5,9 @@
 // exo_memory/handback/p-d680-apron-preview-O_2026-11-29.md §1. Rows:
 //   1  the preview's edge IS the export's: edgejob.runJob({ doc }) against fromwords.js buildFromSegments(...shell.exportArgs)'s acScene, node by node in the kn5's order within
 //      each class and material: the same chunks, the same indices, every position within 1e-6 m. A closed lap, the same lap with a 3.5 m apron, an open track (the TEST
-//      export) and an open track with a pit lane
+//      export) and an open track with a pit lane. The export is the PAGE's: the set its Export and Test export pass (app/index.html `{ textures: textureSet }`, the textures
+//      panel's, asphalt by default: app/core/textures.js), so the light hull thins the underside as the kn5 holds it (B's role-3 read, §2.8: untextured, row 1 compared the
+//      preview with an export the page never writes); the job gets the same set (edgerunner.js packTextures)
 //   2  the renderer draws the edge's chunks within `far` of the eye and none beyond, in both looks; without `far`, all of them
 //   3  stale: while the edge of the document on screen is being built, the last one is drawn only away from the road that changed (every chunk drawn is clear of every
 //      changed batch, every chunk hidden touches one); a document with other edge options hides it all; the new edge, when it lands, is drawn whole
@@ -28,6 +30,8 @@ const EL = require('../preview/edgelayer.js');
 const R = require('../preview/renderer.js');
 const TM = require('../preview/trackmodel.js');
 const P = require('../preview/preview.js');
+const CT = require('../core/textures.js');
+const { packTextures } = require('../preview/edgerunner.js');
 
 const FIX = path.join(__dirname, '..', '..', 'test', 'fixtures');
 const fixture = (f) => D.parse(fs.readFileSync(path.join(FIX, f), 'utf8'));
@@ -38,9 +42,15 @@ function grouped(nodes, materials, clsOf, matOf) {
   for (const n of nodes) { const k = `${clsOf(n)}|${materials[matOf(n)].name}`; if (!g.has(k)) g.set(k, []); g.get(k).push(n); }
   return g;
 }
-async function exported(doc) {
+/** the set the page's textures panel announces for this track (app/core/textures.js createCoreTextures, asphalt: its default), which the page's Export passes */
+function pageSet(doc, kind = 'asphalt') {
+  const r = resolveDoc(doc), set = CT.createCoreTextures({ segments: () => r.segments, closed: () => !!r.closed, kind }).current();
+  if (kind === 'solid') assert.equal(set, null, 'a solid colour is no set: the export lays the road undressed'); else assert.ok(set, 'the page has a texture set for this track');
+  return set;
+}
+async function exported(doc, textures = null) {
   const sh = await createCoreShell({ autosaveMs: 0 }); sh.adopt(doc);
-  const ex = FW.buildFromSegments(...sh.exportArgs(doc.closed ? {} : { test: true })), sc = ex.acScene;
+  const ex = FW.buildFromSegments(...sh.exportArgs(doc.closed ? { textures } : { textures, test: true })), sc = ex.acScene;
   return grouped(sc.root.children.filter((n) => n.type === 'mesh' && EDGE.test(n.name)), sc.materials, (n) => EDGE.exec(n.name)[1], (n) => n.material);
 }
 
@@ -53,10 +63,11 @@ const CASES = [
   ['the same lap with a 1.3 m underside', () => D.setUndersideDepth(fixture('F1-bowl-default-lap-closed.core2.json'), 1.3)],
   ['an open track, the TEST export (light-hull)', () => fixture('light-hull-2026-11-02.t180track')],
   ['an open track with a pit lane (level-end)', () => fixture('level-end-2026-11-09.t180track')],
+  ['a closed lap (F1) with the road surface a solid colour (no set)', () => fixture('F1-bowl-default-lap-closed.core2.json'), 'solid'],
 ];
-for (const [name, make] of CASES) {
+for (const [name, make, kind] of CASES) {
   test(`row 1: the preview's edge is the export's, to 1e-6 m: ${name}`, async () => {
-    const doc = make(), want = await exported(doc), res = J.runJob({ doc });
+    const doc = make(), set = pageSet(doc, kind), want = await exported(doc, set), res = J.runJob({ doc, textures: packTextures(set, doc) });
     const got = grouped(res.chunks, res.materials, (c) => c.cls, (c) => c.material);
     assert.ok(want.size > 0 && [...want.keys()].some((k) => k.startsWith('UNDERSKIN_')) && [...want.keys()].some((k) => /APRON_/.test(k)), `the export lays a skin and an apron here (${[...want.keys()].join(', ')})`);
     assert.deepEqual([...got.keys()].sort(), [...want.keys()].sort(), 'the same classes and materials');
@@ -250,7 +261,8 @@ test('row 5: the runner answers a job from its one warm worker, ignores an answe
   const { W, made } = fakeWorkers(), r = createEdgeRunner({ WorkerCtor: W });
   assert.equal(made.length, 1, 'the worker is made with the runner'); assert.equal(made[0].url, 'preview/edgeworker.js');
   const doc = { pieces: [] }, a = r.run(doc), w = made[0];
-  assert.deepEqual(w.sent, [{ id: 1, doc }]);
+  // AMENDED BY NAME (D680 role 4, the librarian's ruling on B's role-3 read): the message carries the page's texture set beside the document, null with none
+  assert.deepEqual(w.sent, [{ id: 1, doc, textures: null }]);
   w.onmessage({ data: { id: 99, ok: true, result: 'not mine' } });   // a stale answer
   w.onmessage({ data: { id: 1, ok: true, result: { chunks: [], materials: [], ms: 3 } } });
   assert.deepEqual(await a.promise, { chunks: [], materials: [], ms: 3 });
@@ -354,16 +366,107 @@ test('lane check: over a run of edits, every lane the job uses is the one a fres
   }
   assert.deepEqual(keptAt, [false, true, false, false, false, true, false, true], 'kept exactly where no input changed');
 });
-test('lane check: the HUD says how many problems the export would refuse in the lane, and the apron is still drawn; with none, it says nothing', async () => {
+// AMENDED BY NAME (D680 role 4, item 4 of the librarian's ruling on B's role-3 read): level-end is an OPEN track, where a Test export lays the lane with its reds as
+// warnings, so its line no longer says the export would refuse; a CLOSED lap's does (F1 with its lane on p5, 3 reds)
+test('lane check: the HUD says how many problems the lane has, which a closed lap\'s export would refuse and an open track\'s Test export lists as warnings; the apron is still drawn; with none, it says nothing', async () => {
   const base = fixture('level-end-2026-11-09.t180track');
-  for (const doc of [onRoad(base), base]) {
+  for (const doc of [onRoad(base), base, f1Lane()]) {
     const shell = { getState: () => ({ resolved: resolveDoc(doc), history: { present: doc } }), subscribe: () => () => {} };
     const f = liveFake(), hud = { textContent: '' }, red = J.runJob({ doc }).lane.red;
     const p = P.createPreview({ canvas: f.canvas, shell, win: f.win, hud, edgeRun: (d) => ({ promise: Promise.resolve(J.runJob({ doc: d })), cancel() {} }) });
     f.win.step(16); await new Promise((r) => setImmediate(r)); f.win.step(16);
     assert.equal(p.view().edge.shown, 'current', 'the apron is drawn');
     assert.equal(p.view().edge.laneRed, red);
-    if (doc !== base) { assert.ok(red > 0, 'the lane on the road has reds'); assert.ok(hud.textContent.includes(` · pit lane: ${red} problems the export would refuse`), hud.textContent); } else { assert.equal(red, 0); assert.doesNotMatch(hud.textContent, /pit lane/); }
+    if (doc === base) { assert.equal(red, 0); assert.doesNotMatch(hud.textContent, /pit lane/); } else {
+      assert.ok(red > 0, 'the lane has reds');
+      const words = doc.closed ? 'the export would refuse' : 'a Test export would list as warnings';
+      assert.ok(hud.textContent.includes(` · pit lane: ${red} problems ${words}`), hud.textContent);
+    }
     p.dispose && p.dispose();
   }
+});
+
+// D680 ROLE 4 (the librarian's ruling on B's role-3 read, exo_memory/loop/packet_t180_apron_in_preview_and_tunable_2026-11-29.md "Ruling on role 3"): the preview's edge is
+// laid with the page's texture set (row 1 above), and the HUD never counts a lane that is not the shown lap's. Written before the code, each red on 1520a7d.
+const tick = () => new Promise((r) => setImmediate(r));
+/** F1's closed bowl lap with a pit lane on its last bowl (p5, 30 to 270 m): the lane's own check finds 3 reds; a Climb's OPEN lap (s0 745 m, r 80 m, 8e-3) finds 4 */
+const f1Lane = () => D.setPitLane(fixture('F1-bowl-default-lap-closed.core2.json'), { ...D.PIT_DEFAULT, side: 'R', leave: { word: 'p5', along: 30 }, rejoin: { word: 'p5', along: 270 } });
+test('row 5: the runner sends the page\'s texture set with the document, packed as the export\'s own process gets it', () => {
+  const { W, made } = fakeWorkers(), r = createEdgeRunner({ WorkerCtor: W }), doc = fixture('F1-bowl-default-lap-closed.core2.json'), set = pageSet(doc);
+  r.run(doc, set);
+  assert.deepEqual(made[0].sent, [{ id: 1, doc, textures: packTextures(set, doc) }]);
+  assert.ok(made[0].sent[0].textures.slotsById.length === doc.pieces.length, 'the slots of every piece');
+});
+test('row 3: the layer asks for the edge with the page\'s texture set; another set for the same document asks again, the same set does not', async () => {
+  const doc = fixture('F1-bowl-default-lap-closed.core2.json'), t = TM.createTrackModel().update(resolveDoc(doc)), runs = [];
+  const L = EL.createEdgeLayer({ run: (d, s) => { runs.push([d, s]); return { promise: Promise.resolve(J.runJob({ doc: d, textures: packTextures(s, d) })), cancel() {} }; } });
+  const set = pageSet(doc);
+  L.setTextures(set); L.update(doc, t); await tick();
+  assert.deepEqual(runs, [[doc, set]], 'the first job carries the set');
+  assert.equal(L.state().shown, 'current');
+  L.setTextures(pageSet(doc)); await tick();
+  assert.equal(runs.length, 1, 'a set made again with the same slots: the edge is the same, nothing asked');
+  L.setTextures(null);
+  assert.notEqual(L.state().shown, 'current', 'the edge laid with the set is not the one for no set');
+  await tick();
+  assert.deepEqual(runs.map((r) => r[1]), [set, null], 'no set: asked again, undressed');
+  assert.equal(L.state().shown, 'current');
+  assert.deepEqual(L.batches().map((b) => b.positions.length), J.runJob({ doc }).chunks.map((c) => c.positions.length), 'the edge drawn is the undressed one');
+});
+test('lane check: B\'s replay, a Climb on a closed lap: the drag\'s open lap starts no edge job, and the HUD never counts a lane that is not the shown lap\'s', async () => {
+  const doc0 = f1Lane(), runs = [], seen = [];
+  const L = EL.createEdgeLayer({ run: (d) => { runs.push(d); return { promise: new Promise((res) => setTimeout(() => res(J.runJob({ doc: d })), 5)), cancel() {} }; } });
+  const settle = async () => { while (L.state().building) { seen.push(L.state().laneRed); await new Promise((r) => setTimeout(r, 10)); } };
+  L.update(doc0, null); await settle();
+  assert.equal(L.state().laneRed, 3, 'the closed lap\'s lane: 3 reds');
+  const sh = await createCoreShell({ autosaveMs: 0 }); sh.adopt(doc0);
+  sh.beginBrush({ tool: 'climb', s0: 745, r: 80 }); sh.brushTo(8e-3);
+  const open = sh.getState().history.present;
+  assert.equal(open.closed, false, 'the drag runs on the lap opened');
+  assert.equal(J.runJob({ doc: open }).lane.red, 4, 'the open lap\'s lane has 4 reds, not the closed lap\'s 3');
+  L.update(open, null, { brush: true });   // preview.js: the refresh during the drag (the shell's brush open)
+  sh.endBrush(); await sh.brushRelease();
+  const closed = sh.getState().history.present;
+  assert.equal(closed.closed, true, 'released: closed again');
+  L.update(closed, null);
+  await settle();
+  assert.deepEqual(runs, [doc0, closed], 'no job for the open lap: the unedited lap, then the re-closed one');
+  assert.ok(!seen.includes(4), `the open lap's count never shown (counts while building: ${JSON.stringify(seen)})`);
+  assert.equal(L.state().shown, 'current'); assert.equal(L.state().laneRed, J.runJob({ doc: closed }).lane.red);
+});
+test('lane check: while the edge is stale, no lane count; once the new edge is shown, its own', async () => {
+  const doc0 = f1Lane(), next = banked(doc0, 300); let release = null;
+  const L = EL.createEdgeLayer({ run: (d) => { const res = J.runJob({ doc: d }); return { promise: d === doc0 ? Promise.resolve(res) : new Promise((r) => { release = () => r(res); }), cancel() {} }; } });
+  L.update(doc0, null); await tick();
+  assert.equal(L.state().laneRed, 3);
+  L.update(next, null);
+  assert.equal(L.state().shown, 'stale'); assert.equal(L.state().laneRed, null, 'the shown edge is the last document\'s: its count is not this one\'s');
+  release(); await tick(); await tick();
+  assert.equal(L.state().shown, 'current'); assert.equal(L.state().laneRed, J.runJob({ doc: next }).lane.red);
+});
+test('lane check: the preview asks for no edge while the shell\'s brush drag is open, and asks for the document the release leaves', async () => {
+  const doc = fixture('light-hull-2026-11-02.t180track'), lap = TM.createTrackModel().update(resolveDoc(doc)).path.lengthM, brush = { mode: 'rate', channel: 'kh', s0: lap / 2, r: 30 };
+  const dragged = SC.sculpt(doc, { channel: 'kh', s0: brush.s0, r: brush.r, delta: 0.002 }).doc, subs = [], asked = [];
+  let st = { resolved: resolveDoc(doc), history: { present: doc } };
+  const shell = { getState: () => st, subscribe: (f) => { subs.push(f); return () => {}; } };
+  const f = liveFake(), p = P.createPreview({ canvas: f.canvas, shell, win: f.win, edgeRun: (d) => { asked.push(d); return { promise: Promise.resolve(J.runJob({ doc: d })), cancel() {} }; } });
+  const emit = async (s) => { st = s; for (const g of subs) g(s); for (let i = 0; i < 4; i++) { f.win.step(16); await tick(); } };
+  await emit(st);
+  assert.deepEqual(asked, [doc]);
+  await emit({ resolved: resolveDoc(dragged), history: { present: dragged }, brush });
+  assert.deepEqual(asked, [doc], 'the drag\'s document is not asked for');
+  await emit({ resolved: resolveDoc(dragged), history: { present: dragged } });
+  assert.deepEqual(asked, [doc, dragged], 'released: its document is');
+  p.dispose && p.dispose();
+});
+test('row 4: the preview lays its edge with the texture set the page announces, and asks again when the set changes', async () => {
+  const doc = fixture('F1-bowl-default-lap-closed.core2.json'), set = pageSet(doc), asked = [];
+  const shell = { getState: () => ({ resolved: resolveDoc(doc), history: { present: doc } }), subscribe: () => () => {} };
+  const f = liveFake(), p = P.createPreview({ canvas: f.canvas, shell, win: f.win, edgeRun: (d, s) => { asked.push(s); return { promise: Promise.resolve(J.runJob({ doc: d, textures: packTextures(s, d) })), cancel() {} }; } });
+  f.win.step(16); await tick(); f.win.step(16);
+  assert.deepEqual(asked, [null], 'no set announced yet: the edge laid undressed');
+  p.setTextureSet(set, 'asphalt'); f.win.step(16); await tick(); f.win.step(16);
+  assert.deepEqual(asked, [null, set], 'the set announced (the asphalt the preview draws as its plain road): asked again with it');
+  assert.equal(p.view().edge.shown, 'current');
+  p.dispose && p.dispose();
 });

@@ -2,7 +2,9 @@
 // (src/export/edgelay.js edgeScene), off the page in app/preview/edgeworker.js (D680; the user, 2026-11-29 01:10: "the miss match between the in game export having
 // the apron, and then it doesnt show in the preview"). Plain data in, transferable arrays out; no DOM, so it runs in node for the tests and in place where a page has no worker.
 //
-//   runJob({ doc }, { laneCache }) -> { chunks, materials, lane, ms }
+//   runJob({ doc, textures }, { laneCache }) -> { chunks, materials, lane, ms }
+//     textures: the page's texture set as plain data (app/preview/edgerunner.js packTextures, the export's own packing), or null: the road is dressed with it
+//     (src/texture/set.js withTextureSet) before the edge is laid, as the export does, so the light hull thins the underside as the kn5 holds it (D680 role 4)
 //     the document resolved as the overlap check resolves it (app/core/overlapjob.js resolveDoc: the shell's own segments, start and offset lift), its path built as the
 //     export builds it (src/export/fromwords.js buildFromSegments: step 2, closed as the track is), its mesh LEAN (the edge reads only the road's own vertices: equal
 //     to the full mesh's, measured on 0ba1da9), the pit lane as the export builds it for its apron (src/export/pitlane.js laneForExport, the lane's own mesh), then edgeScene
@@ -21,6 +23,8 @@ const G = require('../../src/geom/index.js');
 const { resolveDoc } = require('../core/overlapjob.js');
 const { laneForExport } = require('../../src/export/pitlane.js');
 const { EDGE, edgeOptsOf, edgeScene } = require('../../src/export/edgelay.js');
+const { withTextureSet } = require('../../src/texture/set.js');
+const { unpackSet } = require('../export/exportjob.js');
 const { RUN_V } = require('./edgelayer.js');
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -97,7 +101,7 @@ function laneOf(cache, p, segs, mesh, pitLane) {
   return { pit, kept: false };
 }
 
-function runJob({ doc }, { laneCache = null } = {}) {
+function runJob({ doc, textures = null }, { laneCache = null } = {}) {
   if (!doc || !Array.isArray(doc.pieces)) throw new TypeError('edgejob: needs a track document');
   const t0 = now(), r = resolveDoc(doc), segs = r.segments;
   if (!segs.some((g) => g.kind === 'road')) return { chunks: [], materials: [], ms: Math.round(now() - t0) };
@@ -109,7 +113,9 @@ function runJob({ doc }, { laneCache = null } = {}) {
     lane = { side: doc.pitLane.side, s0: pit.lane.joins.leave.s, s1: pit.lane.joins.rejoin.s, mesh: pit.mesh };
     laneState = { red: pit.red.length, kept };   // the lane's reds, which a closed lap's export refuses on: reported on the HUD, the apron still drawn (a TEST export lays it)
   }
-  const scene = edgeScene(mesh, segs, edgeOptsOf(doc), lane);
+  // the road as the export dresses it before it lays the edge (fromwords.js buildFromSegments: withTextureSet, then layEdge); the lane check above reads the undressed mesh, as the export's does
+  const road = textures ? withTextureSet(mesh.scene, mesh, segs, unpackSet(textures)) : mesh.scene;
+  const scene = edgeScene(mesh, segs, edgeOptsOf(doc), lane, road);
   const chunks = scene.root.children.map((n) => {
     const positions = Float32Array.from(n.positions), { lo, hi, runs } = boxOf(positions);
     if (positions.length / 3 > 65535) throw new Error(`edgejob: ${n.name} holds ${positions.length / 3} vertices, more than a 16-bit index reaches`);

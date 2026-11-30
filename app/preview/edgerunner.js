@@ -2,7 +2,8 @@
 // (app/preview/edgelayer.js) a run(doc) from here:
 //
 //   const r = createEdgeRunner({ win })     THROWS when the page has no Web Worker (the preview then shows no edge, and its HUD says why: app/preview/index.js)
-//   r.run(doc) -> { promise, cancel() }     promise resolves with edgejob.runJob's result ({ chunks, materials, ms }), or rejects with the worker's reason, or with
+//   r.run(doc, set) -> { promise, cancel() }   set: the page's texture set (src/texture/set.js) or null, sent packed (packTextures below). promise resolves with
+//                                           edgejob.runJob's result ({ chunks, materials, lane, ms }), or rejects with the worker's reason, or with
 //                                           { cancelled: true } after cancel(). cancel() terminates the worker at once and makes a fresh warm one in its place
 //   r.worker()                              the worker now in use (for the tests)
 //   r.dispose()                             terminates it
@@ -10,13 +11,19 @@
 // current job's is ignored. The layer asks for one job at a time; a second run() while one is running cancels the first (a guard, as app/core/overlaprunner.js).
 'use strict';
 
+const { packSet } = require('../export/exportjob.js');
+
+/** The page's texture set (src/texture/set.js) as plain data for the edge's job, as the export's own process gets it (app/export/exportjob.js packSet), with the slots of
+ *  every piece of `doc` (a core track's road segments carry their piece's id); null for no set. app/preview/edgejob.js runJob takes it as `textures`. */
+const packTextures = (set, doc) => (set ? packSet(set, (doc && doc.pieces) || []) : null);
+
 function createEdgeRunner({ win, url = 'preview/edgeworker.js', WorkerCtor = win && win.Worker } = {}) {
   if (typeof WorkerCtor !== 'function') throw new Error('this page has no Web Worker');
   let worker = new WorkerCtor(url), running = null, serial = 0;
   const replace = () => { try { worker.terminate(); } catch (e) { /* gone already */ } worker = new WorkerCtor(url); };
   return {
     worker: () => worker,
-    run(doc) {
+    run(doc, set = null) {
       if (running) running.cancel();
       const mine = worker, id = ++serial, job = { promise: null, cancel: null };
       let settled = false, reject;
@@ -31,7 +38,7 @@ function createEdgeRunner({ win, url = 'preview/edgeworker.js', WorkerCtor = win
           done(); res(m.result);
         };
         mine.onerror = (e) => fail(new Error((e && e.message) || 'the edge worker failed'), true);
-        mine.postMessage({ id, doc });
+        mine.postMessage({ id, doc, textures: packTextures(set, doc) });
       });
       job.cancel = () => fail(Object.assign(new Error('cancelled'), { cancelled: true }), true);
       running = job;
@@ -41,4 +48,4 @@ function createEdgeRunner({ win, url = 'preview/edgeworker.js', WorkerCtor = win
   };
 }
 
-module.exports = { createEdgeRunner };
+module.exports = { createEdgeRunner, packTextures };

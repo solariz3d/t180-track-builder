@@ -67,7 +67,8 @@ function mount(root, shell) {
   const publishGuides = (s) => doc.dispatchEvent(new win.CustomEvent('t180:guides-state', { detail: s }));
   // (D680) the export's apron and underside, built off the page (app/preview/edgerunner.js); a page with no worker shows none, and the preview's HUD says why
   let edgeRunner = null, edgeRun;
-  try { edgeRunner = createEdgeRunner({ win }); edgeRun = (d) => edgeRunner.run(d); }
+  // the document and the page's texture set: the edge is laid as the page's Export lays it (D680 role 4)
+  try { edgeRunner = createEdgeRunner({ win }); edgeRun = (d, set) => edgeRunner.run(d, set); }
   catch (e) { const why = String((e && e.message) || e); edgeRun = () => ({ promise: Promise.reject(new Error(why)), cancel() {} }); }
   try {
     // gridMode 'auto': the ground grid while the track is flat, the 3D lattice once it has height; the buttons in the camera panel turn it off

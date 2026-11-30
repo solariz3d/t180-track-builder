@@ -230,7 +230,7 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
   const refreshNow = (st, built = null) => {
     start = st.resolved && st.resolved.start ? st.resolved.start : null;   // where the first piece starts (the equation core's doc.start)
     if (!st.brush && model.detail > 1) scheduleFull();   // still coarse (a detail set by a caller): full detail soon
-    try { track = built || model.update(st.resolved, st.brush ? { drag: st.brush } : undefined); err = track.stale ? st.resolveError : null; if (edgeLayer) edgeLayer.update(st.history && st.history.present, track); if (track.how !== 'same' && track.how !== 'kept') ghost = null; if (track.how !== 'same' && track.how !== 'kept') ghostJob = null; } catch (e) { err = e.message; return; }   // and the exact ghost being built for the old head goes with it
+    try { track = built || model.update(st.resolved, st.brush ? { drag: st.brush } : undefined); err = track.stale ? st.resolveError : null; if (edgeLayer) edgeLayer.update(st.history && st.history.present, track, { brush: !!st.brush }); if (track.how !== 'same' && track.how !== 'kept') ghost = null; if (track.how !== 'same' && track.how !== 'kept') ghostJob = null; } catch (e) { err = e.message; return; }   // and the exact ghost being built for the old head goes with it
     if (track.how === 'drag') return;   // a drag's frame moves nothing the shared track's readers keep: they hear the exact road when the drag ends
     // a close PROPOSAL (the core shell's closeProposal, for the document on screen) is the ghost: the pieces it moves, see-through over the placed ones
     // a middle DELETE's preview (the core shell's deleteProposal) is shown the same way: the track as it would be, see-through over the placed one
@@ -445,7 +445,7 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
         edge: edgeLayer ? { batches: edgeLayer.batches(), materialOf: L ? edgeMaterialOf(L) : null, far: LOD_FAR } : null, time: skyTime(t) });   // lod: the placed road is drawn coarser far from the eye (renderer.js LOD_NEAR); the export, the checker and the readouts never see it
       if (layer) layer.update({ plan, pose: shownPose, aspect: w / h, cssWidth: canvas.clientWidth, cssHeight: canvas.clientHeight });
     }
-    if (hud) hud.textContent = `${rig.mode.charAt(0).toUpperCase()}${rig.mode.slice(1)} view · ${look === 'ac' ? (sigil ? 'plain road' : 'AC look') : 'word colours'} (L)${rig.fov !== rig.fovDefault ? ` · fov ${Math.round(rig.fov * 180 / Math.PI)}°` : ''}${err ? ` · ${err}` : ''}${edgeLayer && edgeLayer.state().error ? ` · apron not shown: ${edgeLayer.state().error}` : ''}${edgeLayer && edgeLayer.state().laneRed ? ` · pit lane: ${edgeLayer.state().laneRed} problems the export would refuse` : ''}${exactJob && exactJob.building ? ' · building the road…' : ''}${lateShown && t < lateShown.until ? ` · ${lateShown.rec.type === 'keyup' ? 'key-up' : 'key-down'} ${lateShown.rec.code} came ${(lateShown.rec.lateMs / 1000).toFixed(1)} s late (${lateShown.rec.cause})` : ''}`;
+    if (hud) hud.textContent = `${rig.mode.charAt(0).toUpperCase()}${rig.mode.slice(1)} view · ${look === 'ac' ? (sigil ? 'plain road' : 'AC look') : 'word colours'} (L)${rig.fov !== rig.fovDefault ? ` · fov ${Math.round(rig.fov * 180 / Math.PI)}°` : ''}${err ? ` · ${err}` : ''}${edgeLayer && edgeLayer.state().error ? ` · apron not shown: ${edgeLayer.state().error}` : ''}${edgeLayer && edgeLayer.state().laneRed ? ` · pit lane: ${edgeLayer.state().laneRed} problems ${track && track.path && track.path.closed ? 'the export would refuse' : 'a Test export would list as warnings'}` : ''}${exactJob && exactJob.building ? ' · building the road…' : ''}${edgeLayer && edgeLayer.state().building ? ' · building the apron…' : ''}${lateShown && t < lateShown.until ? ` · ${lateShown.rec.type === 'keyup' ? 'key-up' : 'key-down'} ${lateShown.rec.code} came ${(lateShown.rec.lateMs / 1000).toFixed(1)} s late (${lateShown.rec.cause})` : ''}`;
   }
   raf = win.requestAnimationFrame(frame);
   said();
@@ -456,7 +456,8 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
     track: () => shared(),
     /** What each placed batch is drawn with, in the 'ac' look: { materialOf, textures } (aclook.js resolveLook). */
     lookNow: () => (track && track.mesh ? lookFor(track.mesh.scene) : null),
-    setTextureSet(s, kind) { set = s || null; sigil = kind === 'asphalt' || kind === 'solid'; images = set && !sigil ? previewTextures(set) : []; resolvedFor = null; return images.length; },
+    // the edge is laid with the set whatever surface is drawn (the export always writes the set: D680 role 4, the underside the page's Export writes)
+    setTextureSet(s, kind) { set = s || null; sigil = kind === 'asphalt' || kind === 'solid'; images = set && !sigil ? previewTextures(set) : []; resolvedFor = null; if (edgeLayer) edgeLayer.setTextures(set); return images.length; },
     get surface() { return sigil ? 'sigil' : 'textures'; },
     setLook(l) { if (l !== 'ac' && l !== 'words') throw new Error(`preview: unknown look ${l}`); look = l; return look; },
     /** The grid mode, the mirror and the centre of the symmetry guides (each optional): grid auto | ground | 3d | off, mirror off | x | z | both, centre { x, z } or null for the box's middle. */

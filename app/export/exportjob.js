@@ -71,4 +71,5 @@ function transferOf(out) {
   return [...seen];
 }
 
-module.exports = { packJob, loadEnv, runJob, errorOf, transferOf, STARTING, _internal: { packSet, unpackSet } };
+// packSet and unpackSet are the preview's too (D680 role 4: app/preview/edgerunner.js packTextures sends the page's set to the edge's worker as the export sends it to its own)
+module.exports = { packJob, loadEnv, runJob, errorOf, transferOf, STARTING, packSet, unpackSet, _internal: { packSet, unpackSet } };
