@@ -71,6 +71,9 @@ function copyTree() {
   fs.mkdirSync(path.join(dir, 'test', 'fixtures'), { recursive: true }); fs.mkdirSync(path.join(dir, 'app', 'test'));
   for (const f of [CORE, EXP, EDGE, XAP]) fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
   for (const f of FIXTURES) fs.copyFileSync(path.join(ROOT, 'test', 'fixtures', f), path.join(dir, 'test', 'fixtures', f));
+  // AMENDED BY NAME (D680 role 4, pane O): EDGE's lane-check rows require test/geom_fixtures.js (added at 398f130, self-contained); without it the copy of EDGE did not
+  // load and this harness's control was red from 398f130 on (found by the role-4 run; edge-preview_mutation.test.js tree() already copies it)
+  fs.copyFileSync(path.join(ROOT, 'test', 'geom_fixtures.js'), path.join(dir, 'test', 'geom_fixtures.js'));
   return dir;
 }
 function runOnce(dir, file, pattern) {
