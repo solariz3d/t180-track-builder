@@ -86,6 +86,9 @@ function tree() {
   fs.mkdirSync(path.join(dir, 'app', 'test')); fs.copyFileSync(path.join(__dirname, FILE), path.join(dir, 'app', 'test', FILE));
   fs.mkdirSync(path.join(dir, 'test', 'fixtures'), { recursive: true }); for (const f of FIXTURES) fs.copyFileSync(path.join(ROOT, 'test', 'fixtures', f), path.join(dir, 'test', 'fixtures', f));
   fs.copyFileSync(path.join(ROOT, 'test', 'geom_fixtures.js'), path.join(dir, 'test', 'geom_fixtures.js'));   // the lane-check rows' crossing (self-contained)
+  // AMENDED BY NAME (D682 role 1b, pane O): the checker-lane rows (ec5864a) require ./palette-fakedom.js (it requires nothing); without it the copy of
+  // edge-preview.test.js did not load and this harness's control was red from ec5864a on (P's landing suite found it)
+  fs.copyFileSync(path.join(__dirname, 'palette-fakedom.js'), path.join(dir, 'app', 'test', 'palette-fakedom.js'));
   return dir;
 }
 function runTests(dir, pattern) {

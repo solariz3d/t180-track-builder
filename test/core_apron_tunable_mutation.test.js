@@ -74,6 +74,9 @@ function copyTree() {
   // AMENDED BY NAME (D680 role 4, pane O): EDGE's lane-check rows require test/geom_fixtures.js (added at 398f130, self-contained); without it the copy of EDGE did not
   // load and this harness's control was red from 398f130 on (found by the role-4 run; edge-preview_mutation.test.js tree() already copies it)
   fs.copyFileSync(path.join(ROOT, 'test', 'geom_fixtures.js'), path.join(dir, 'test', 'geom_fixtures.js'));
+  // AMENDED BY NAME (D682 role 1b, pane O): the checker-lane rows (ec5864a) require ./palette-fakedom.js (it requires nothing); without it the copy of
+  // edge-preview.test.js did not load and this harness's control was red from ec5864a on (P's landing suite found it)
+  fs.copyFileSync(path.join(ROOT, 'app', 'test', 'palette-fakedom.js'), path.join(dir, 'app', 'test', 'palette-fakedom.js'));
   return dir;
 }
 function runOnce(dir, file, pattern) {
