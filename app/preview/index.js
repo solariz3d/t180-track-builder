@@ -29,6 +29,9 @@
 //   't180:view'           { detail: { reply(v) } }        { pose, mode, head } (head: the placed track's build head, or null)
 //   't180:ghost-request'  { detail: { reply(g) } }        for the drag handles (and the flights): the ghost of the next piece as { samples, segments, jump, s0 } (jump: it is an Add-jump candidate), or null when none shows (preview.ghostInfo)
 //   't180:ghost-building' { detail: { reply(b) } }        true while an exact ghost is still being built a slice a frame (preview.ghostBuilding), so the handles do not ask for it again meanwhile
+// And (L243) a REFERENCE TRACK, another track's road drawn see-through under the user's (app/reference/panel.js sends it; nothing of it enters the document):
+//   't180:reference'          { detail: { ribbon, nudge?, reply? } | { ribbon: null } }   show it (src/reference/ribbon.js ribbonOf), or hide it with ribbon null
+//   't180:reference-request'  { detail: { reply(info) } }   what is shown (preview.reference()), or null
 // And ASKED of the panel (the Sculpt cues), once a frame in Sculpt with no drag open:
 //   't180:sculpt-hover'   { detail: { reply(h) } }        h = { s0, r, tool, channel? } (the brush under the pointer: its station, radius and tool) or null
 //
@@ -38,6 +41,7 @@
 
 const { createPreview } = require('./preview.js');
 const { createGuidesLayer } = require('./guideslayer.js');
+const { createEdgeRunner } = require('./edgerunner.js');
 const { MODES } = require('../camera/cameras.js');
 const { probe } = require('../testhook/probe.js');
 const { candidateFor } = require('../testhook/ghostword.js');
@@ -61,13 +65,23 @@ function mount(root, shell) {
   // the Sculpt hover, asked of the panel (its answer to 't180:sculpt-hover', { reply }), for the wash of what a route tool moves
   const hoverAsk = () => { let got = null; doc.dispatchEvent(new win.CustomEvent('t180:sculpt-hover', { detail: { reply: (h) => { got = h; } } })); return got; };
   const publishGuides = (s) => doc.dispatchEvent(new win.CustomEvent('t180:guides-state', { detail: s }));
+  // (D680) the export's apron and underside, built off the page (app/preview/edgerunner.js); a page with no worker shows none, and the preview's HUD says why
+  let edgeRunner = null, edgeRun;
+  // the page announces its texture set after the preview mounts (app/index.html mounts the road surface last), so the first edge job waits for it, and goes undressed if it
+  // has not come in this long (a road surface that failed to start); without the wait every open ran two jobs, the first with no set (the chair 11:15Z, B's re-read §4.5)
+  const EDGE_SET_WAIT_MS = 10000;
+  // the document and the page's texture set: the edge is laid as the page's Export lays it (D680 role 4)
+  try { edgeRunner = createEdgeRunner({ win }); edgeRun = (d, set) => edgeRunner.run(d, set); }
+  catch (e) { const why = String((e && e.message) || e); edgeRun = () => ({ promise: Promise.reject(new Error(why)), cancel() {} }); }
   try {
     // gridMode 'auto': the ground grid while the track is flat, the 3D lattice once it has height; the buttons in the camera panel turn it off
     // each late key event (preview.js checkLate) is raised as 't180:input-late', which the page appends to input-late.log (app/core/inputlog.js)
-    p = createPreview({ canvas, shell, win, hud, onMode: announce, onTrack: publish, gridMode: 'auto', layer, onGuides: publishGuides, onInputLate: (r) => doc.dispatchEvent(new win.CustomEvent('t180:input-late', { detail: r })), hover: hoverAsk });
+    p = createPreview({ canvas, shell, win, hud, onMode: announce, onTrack: publish, gridMode: 'auto', layer, onGuides: publishGuides, onInputLate: (r) => doc.dispatchEvent(new win.CustomEvent('t180:input-late', { detail: r })), hover: hoverAsk, edgeRun, edgeSetWaitMs: EDGE_SET_WAIT_MS,
+      onLane: (l) => doc.dispatchEvent(new win.CustomEvent('t180:lane', { detail: l })) });   // (D682) the pit lane as the HUD shows it, for the checker panel
     real = createGuidesLayer({ root, win, onCentre: (c) => { p.setGuides({ centre: c }); } });
   } catch (e) {
     if (p) p.dispose();   // the preview came up and the layer did not: do not leave its frame loop running under the message
+    if (edgeRunner) edgeRunner.dispose();
     const msg = `The preview could not start: ${e.message}`, note = doc.createElement('p');
     note.textContent = msg; note.setAttribute && note.setAttribute('role', 'alert');
     root.replaceChildren(note);
@@ -109,7 +123,15 @@ function mount(root, shell) {
   // the track checker's reds, drawn on the road (preview.js redMarks); the checker says them on 't180:validation' (app/validate-ui/index.js)
   const redsNow = (e) => { const r = e.detail && e.detail.result; p.setReds(r ? r.red : null); };
   doc.addEventListener('t180:validation', redsNow);
-  return { preview: p, unmount() { doc.removeEventListener('t180-camera-focus', focusNow); doc.removeEventListener('t180:validation', redsNow); doc.removeEventListener('t180:guides', setGuides); doc.removeEventListener('t180:guides-request', guidesNow); doc.removeEventListener('t180:textures', textures); doc.removeEventListener('t180:track-request', trackNow); doc.removeEventListener('t180:ghost-request', ghostNow); doc.removeEventListener('t180:ghost-building', buildingNow); doc.removeEventListener('t180-camera', ask); doc.removeEventListener('t180-probe', answer); doc.removeEventListener('t180-ghost', showGhost); doc.removeEventListener('t180-ghost-clear', hideGhost); doc.removeEventListener('t180-pick', pickNow); doc.removeEventListener('t180-grab-ray', rayNow); doc.removeEventListener('t180:view', viewNow); p.dispose(); root.replaceChildren(); } };
+  // (D682) the checker panel asks for the pit lane when it mounts ('t180:lane-request', { reply }); after that it follows 't180:lane'
+  const laneNowEv = (e) => { if (e.detail && typeof e.detail.reply === 'function') e.detail.reply(p.lane()); };
+  doc.addEventListener('t180:lane-request', laneNowEv);
+  // (L243) the reference track
+  const referenceSet = (e) => { const d = e.detail || {}; let info = null; try { info = p.setReference(d.ribbon ? { ribbon: d.ribbon, nudge: d.nudge } : null); } catch (err) { if (typeof d.reply === 'function') d.reply({ error: err.message }); return; } if (typeof d.reply === 'function') d.reply(info); };
+  const referenceNow = (e) => { if (e.detail && typeof e.detail.reply === 'function') e.detail.reply(p.reference()); };
+  doc.addEventListener('t180:reference', referenceSet);
+  doc.addEventListener('t180:reference-request', referenceNow);
+  return { preview: p, unmount() { doc.removeEventListener('t180:lane-request', laneNowEv); doc.removeEventListener('t180:reference', referenceSet); doc.removeEventListener('t180:reference-request', referenceNow); doc.removeEventListener('t180-camera-focus', focusNow); doc.removeEventListener('t180:validation', redsNow); doc.removeEventListener('t180:guides', setGuides); doc.removeEventListener('t180:guides-request', guidesNow); doc.removeEventListener('t180:textures', textures); doc.removeEventListener('t180:track-request', trackNow); doc.removeEventListener('t180:ghost-request', ghostNow); doc.removeEventListener('t180:ghost-building', buildingNow); doc.removeEventListener('t180-camera', ask); doc.removeEventListener('t180-probe', answer); doc.removeEventListener('t180-ghost', showGhost); doc.removeEventListener('t180-ghost-clear', hideGhost); doc.removeEventListener('t180-pick', pickNow); doc.removeEventListener('t180-grab-ray', rayNow); doc.removeEventListener('t180:view', viewNow); p.dispose(); if (edgeRunner) edgeRunner.dispose(); root.replaceChildren(); } };
 }
 
 module.exports = { mount, PreviewMountError };

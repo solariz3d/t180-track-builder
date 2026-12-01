@@ -28,9 +28,16 @@ const { basis, basisN, bandChol } = require('../../tools/piecewise.cjs');
 const SCHEMA = 't180b.core/4', OLD_SCHEMAS = Object.freeze(['t180b.core/1', 't180b.core/2', 't180b.core/3']), GENERATOR = 't180-track-builder/core 0.3.0';
 // kh, kv, phi, w, r shape the base geometry; h (height, m, along WORLD up) and l (lateral, m, along the gravity frame's
 // horizontal left) are VALUE channels the adapter applies AFTER it (src/core/README.md "the offset channels")
-const CHANNELS = Object.freeze(['kh', 'kv', 'phi', 'w', 'r', 'h', 'l', 'c', 'e', 's', 't', 'er']);
-// the channels a piece carries only when its flag is set (cup: c; edge: e and s; tube: t), and what an unflagged piece reads for each
-const OPTIONAL = Object.freeze({ c: 'cup', e: 'edge', s: 'edge', t: 'tube', er: 'edge' });
+const CHANNELS = Object.freeze(['kh', 'kv', 'phi', 'w', 'r', 'h', 'l', 'c', 'e', 's', 't', 'er', 'wd']);
+// the channels a piece carries only when its flag is set (cup: c; edge: e and s; tube: t; split: wd), and what an unflagged piece reads for each
+const OPTIONAL = Object.freeze({ c: 'cup', e: 'edge', s: 'edge', t: 'tube', er: 'edge', wd: 'split' });
+// wd (D677 (b); the user, 2026-11-26 23:00: "yes, old tracks stay the same, it allows for new tracks to have the individual sides of width"): the RIGHT side's
+// width less the width, metres. The left half of the road is w/2 and the right half (w + wd)/2, so w is then the left side's width, as e became the left edge
+// when er came in. Stored as the DIFFERENCE, not the right side's own width, so every edit of w (Extend, the brushes, Sculpt's grab, a close) moves both
+// sides as it always did, and a piece without the channel reads 0: no edit made before this channel can split a road by leaving a right width behind. A piece
+// carries it when P.split is true; its text carries wd only where some control point is not 0, and a document with such a piece is written as core/7, so a
+// builder that predates it refuses the file by name instead of drawing both sides at w (seal V3's reason). The adapter widens the right side and nothing
+// else: the line, the bank and the left side are as they are without it (adapter.js baseProfileOf). A tube takes no split (BAD_TUBE): its section is one circle.
 // e: the extra edge angle ψ added over the outer zone, degrees; below 0 the zone turns DOWN against the profile, to flat and past it (a lip), as far as
 // EDGE_FLOOR below. s: where the outer zone starts, a share of the half-width.
 // t: the tube's sweep, degrees; 360 closes the section into a cylinder. The tube's edge angle is t/2.
@@ -49,13 +56,13 @@ const OPTIONAL = Object.freeze({ c: 'cup', e: 'edge', s: 'edge', t: 'tube', er: 
 // section does not cross itself there, far from the 90° where the step reverses, so this is named here and not checked.
 const EDGE_FLOOR = -30;
 const EDGE_EPS = 1e-9, S_MIN = 0.5, S_MAX = 0.95, S_DEFAULT = 0.64, TUBE_MAX = 360, TUBE_EDGE_MAX = 180;
-const OPT_DEFAULT = Object.freeze({ c: 0, e: 0, s: S_DEFAULT, t: 0, er: 0 });
+const OPT_DEFAULT = Object.freeze({ c: 0, e: 0, s: S_DEFAULT, t: 0, er: 0, wd: 0 });
 // c is the cross-section's edge angle ψ at u = ±w/2, in DEGREES, in [0, CUP_MAX]. 150: the bowl's two walls touch at 159.681°
 const CUP_MAX = 150, CUP_JOINT_DEG = 0.05, CUP_EPS = 1e-9;   // CUP_EPS: the float noise a solver leaves on a control point at a limit (close.js)
 const OFFSETS = Object.freeze(['h', 'l']);
 const FAMILIES = Object.freeze(['bowl', 'half-pipe', 'flat']);
 // decimals each number is quantised to when it enters (src/core/README.md "numbers are quantised")
-const DEC = Object.freeze({ m: 4, kh: 9, kv: 9, phi: 9, w: 4, r: 6, h: 4, l: 4, c: 6, e: 6, s: 6, t: 6, er: 6, rad: 9 });
+const DEC = Object.freeze({ m: 4, kh: 9, kv: 9, phi: 9, w: 4, r: 6, h: 4, l: 4, c: 6, e: 6, s: 6, t: 6, er: 6, wd: 4, rad: 9 });
 const { FLOORS } = require('../geom/fonts.js');
 const { MACH6 } = require('../validate/limits.js');
 const KNOT_M = 20;   // default interior knot spacing, m
@@ -133,6 +140,7 @@ function pieceEnd(P) {
   out.tNext = P.tube ? { v: out.t.v, m: out.t.m } : { v: 2 * out.c.v, m: 0 };
   if (!P.tube) out.t = { v: 0, m: 0 };
   if (!P.edge) { out.e = { v: 0, m: 0 }; out.s = { v: S_DEFAULT, m: 0 }; out.er = { v: 0, m: 0 }; }
+  if (!P.split) out.wd = { v: 0, m: 0 };   // a piece with no split: its two sides are one width
   return out;
 }
 /** 'tube', 'cup' or 'legacy': the cross-section family a road piece is drawn as (a tube wins over nothing: a piece is never both a cup and a tube). */
@@ -334,18 +342,52 @@ function setEdgeApron(doc, w) {
   const { edgeApronM, ...rest } = doc;
   return deepFreeze(checkDoc(w == null ? rest : { ...rest, edgeApronM: q(checkEdgeApron(w), DEC.m) }));
 }
+// D680 (the user, 2026-11-29 01:10: "it comes normal how it is, but then can be tweaked in different ways from there"): the apron's SLOPE down from the road's lateral
+// (edgeApronSlopeDeg, degrees; absent: the exporter's APRON_SLOPE_DEG, 25) and the underside's DEPTH under the road (undersideDepthM, metres; absent: underskin.js
+// UNDERSKIN_OFFSET_M, 1.5), each saved only when set, as the width is (src/export/apron.js apronSettingsOf reads all three). Each is quantised as a length is.
+// D683 (the user, 2026-11-30 23:51: "I want the slope angle change to be able to go down to 0 which would be flat right? ... then make a little deeper underside
+// depth M"): the ranges are measured over the export's own rows (exo_memory/handback/p-d683-apron-ranges-A_2026-11-30.md §2) with the hull shaped round the track's
+// own plank (underskin.js hullPlank, liftDepth); D680's 25 to 30° and 1.2 to 1.5 m were narrow because the hull assumed the default plank. At today's 2 m width
+// every slope from 0 to 30° over every depth from 1.2 to 3 m keeps test/export_apron.test.js rows 2, 23 and 29 on a flat road, a banked turn, a 15.5° cup and two
+// cups with an edge zone, and row 25 on the banked turn, the cups and a 57° cup. The depth stops at 3 m (underskin.js HULL_EDGE_MAX_M, the deepest today's hull
+// reaches) and starts at 1.2 m: under it the run fails rows 23 and 29 (25° over 1 m, on the flat road and the 15.5° cup). 0° is road-relative, as every slope is
+// (apron.js APRON_SLOPE_DEG): flat to the road's own lateral at its edge. The ranges hold at today's width: an apron 1 m wide or under, at 25° or more over 1.2 m, bends
+// 5.1 to 5.9° in 0.3 m into a cup's edge zone (3e4c4e4: 16 to 22°); one 3 m wide at 25° or more must keep its tip above the underside (width × tan(slope) under the
+// depth: at 25° over 1.2 m and 30° over 1.5 m rows 23 and 25 are red, as on 3e4c4e4), and its run steepens going into a cup (row 25, bar 1°) by 1.1 to 2.2° at 15 to 20° over 1.5 m, as on
+// 3e4c4e4, and by 1.2 to 3.3° at 25 to 30° over 2 or 3 m.
+// Under 13.7° the apron no longer catches the D563 wheel (apron.js WHEEL_SLOPE_MIN_DEG): a flat apron is runoff, not a catch, and Track ▸ Edge apron says so.
+const APRON_SLOPE_MIN_DEG = 0, APRON_SLOPE_MAX_DEG = 30, UNDERSIDE_MIN_M = 1.2, UNDERSIDE_MAX_M = 3;
+function checkEdgeApronSlope(s, at = 'edgeApronSlopeDeg') {
+  if (typeof s !== 'number' || !Number.isFinite(s) || s < APRON_SLOPE_MIN_DEG || s > APRON_SLOPE_MAX_DEG) throw new CoreError('BAD_APRON_SLOPE', `${at}: the edge apron's slope must be from ${APRON_SLOPE_MIN_DEG} to ${APRON_SLOPE_MAX_DEG} degrees, got ${JSON.stringify(s)}`);
+  return s;
+}
+function checkUndersideDepth(m, at = 'undersideDepthM') {
+  if (typeof m !== 'number' || !Number.isFinite(m) || m < UNDERSIDE_MIN_M || m > UNDERSIDE_MAX_M) throw new CoreError('BAD_UNDERSIDE', `${at}: the underside's depth must be from ${UNDERSIDE_MIN_M} to ${UNDERSIDE_MAX_M} m, got ${JSON.stringify(m)}`);
+  return m;
+}
+/** D680: the document with edge apron slope `s` (degrees down from the road's lateral), or with NO edgeApronSlopeDeg field when s is null (the export's default). */
+function setEdgeApronSlope(doc, s) {
+  const { edgeApronSlopeDeg, ...rest } = doc;
+  return deepFreeze(checkDoc(s == null ? rest : { ...rest, edgeApronSlopeDeg: q(checkEdgeApronSlope(s), DEC.m) }));
+}
+/** D680: the document with underside depth `m` (metres under the road), or with NO undersideDepthM field when m is null (the export's default). */
+function setUndersideDepth(doc, m) {
+  const { undersideDepthM, ...rest } = doc;
+  return deepFreeze(checkDoc(m == null ? rest : { ...rest, undersideDepthM: q(checkUndersideDepth(m), DEC.m) }));
+}
 
-function roadPiece({ id, length, family = 'bowl', from = null, channels, knotM = KNOT_M, knots, cup = false, edge = false, tube = false, grip = GRIP_DEFAULT }) {
+function roadPiece({ id, length, family = 'bowl', from = null, channels, knotM = KNOT_M, knots, cup = false, edge = false, tube = false, split = false, grip = GRIP_DEFAULT }) {
   checkGrip(grip);
   if (!(length > 0)) throw new CoreError('BAD_LENGTH', `a piece's length must be positive, got ${length}`);
   if (!FAMILIES.includes(family)) throw new CoreError('BAD_FAMILY', `family "${family}" (known: ${FAMILIES.join(', ')})`);
   if (cup && tube) throw new CoreError('BAD_TUBE', 'a piece is a cup or a tube, not both');
-  const flags = { cup, edge, tube };
+  const flags = { cup, edge, tube, split };
   const L = q(length, DEC.m), K = (knots || evenKnots(L, knotM)).map((t) => q(t, DEC.m)), out = {};
   for (const ch of CHANNELS) {
     const src = channels[ch];
     if (OPTIONAL[ch] && !flags[OPTIONAL[ch]]) { out[ch] = new Array(K.length + 4).fill(OPT_DEFAULT[ch]); continue; }   // a piece without the channel: its default, never rendered
-    if (src === undefined && OFFSETS.includes(ch)) { const e = from ? from[ch] : { v: 0, m: 0 }; out[ch] = qChannel(ch, fitChannel((s) => e.v + e.m * s, L, K, from ? e : null)); continue; }
+    // an offset, or a split piece's wd, left out carries on from the end before it (value and slope), from 0 on an empty track
+    if (src === undefined && (OFFSETS.includes(ch) || ch === 'wd')) { const e = from ? from[ch] : { v: 0, m: 0 }; out[ch] = qChannel(ch, fitChannel((s) => e.v + e.m * s, L, K, from ? e : null)); continue; }
     if (src === undefined) throw new CoreError('NO_CHANNEL', `channel ${ch} is missing`);
     if (Array.isArray(src)) {
       if (src.length !== K.length + 4) throw new CoreError('BAD_CHANNEL', `${ch} has ${src.length} control points, the knots need ${K.length + 4}`);
@@ -353,7 +395,7 @@ function roadPiece({ id, length, family = 'bowl', from = null, channels, knotM =
     } else out[ch] = qChannel(ch, fitChannel(src, L, K, from ? from[ch] : null));
   }
   const P = { id: id || null, type: 'road', length: L, family, knots: K, channels: out };
-  return { ...P, ...(grip !== GRIP_DEFAULT ? { grip } : {}), ...(cup ? { cup: true } : {}), ...(edge ? { edge: true } : {}), ...(tube ? { tube: true } : {}) };
+  return { ...P, ...(grip !== GRIP_DEFAULT ? { grip } : {}), ...(cup ? { cup: true } : {}), ...(edge ? { edge: true } : {}), ...(tube ? { tube: true } : {}), ...(split ? { split: true } : {}) };
 }
 // ── THE FREE FLIGHT ────────────────────────────────────────────────────────────────────────────────────────────────────
 // The landing's start POSE relative to the take-off end: forward, left and up (m) in the take-off's HEADING frame (forward along its heading on the
@@ -426,6 +468,13 @@ function checkTube(P, at) {
   if (t.some((v) => v < -EDGE_EPS || v > TUBE_MAX + EDGE_EPS)) throw new CoreError('BAD_TUBE', `${at}: the tube sweep must stay within 0 to ${TUBE_MAX}°, but a control point is ${Math.min(...t)} to ${Math.max(...t)}°`);
   if (t.every((v, i) => v > tubeSlotMinDeg(w[i]) + 1e-6 && v < TUBE_MAX - 1e-6)) throw new CoreError('BAD_TUBE', `${at}: a tube held at ${Math.min(...t).toFixed(2)}° to ${Math.max(...t).toFixed(2)}° leaves a slot under ${MACH6.downforceRay.aheadM} m between its tips, which the car's downforce ray falls through (a sweep below ${tubeSlotMinDeg(Math.max(...w)).toFixed(1)}° is open, 360° is closed; pass through the band, do not stay in it)`);
 }
+/** A split piece's own domain: the right side's width w + wd above 0 at every control point (so on the whole curve, its basis being the convex hull, ref 03 §1b), and no
+ *  tube: a tube's section is one circle about the road's centre, which a wider right side would break (the plan's "a split tube is a question to refuse"). */
+function checkSplit(P, at) {
+  const w = P.channels.w, wd = P.channels.wd, worst = Math.min(...w.map((v, i) => v + wd[i]));
+  if (!(worst > 0)) throw new CoreError('BAD_WIDTH', `${at}: the road's right side must be wider than 0 m, but its width plus wd is ${+worst.toFixed(4)} m at a control point (the right side is w + wd)`);
+  if (P.tube && wd.some((v) => v !== 0)) throw new CoreError('BAD_TUBE', `${at}: a tube's sides are one width (its section is one circle); a right side of its own is for a road that is not a tube`);
+}
 /**
  * The edge's own domain: s in [0.5, 0.95], and each side's total edge angle (the middle profile's edge angle plus e or er) within the cap: CUP_MAX = 150 on a legacy
  * or cup piece, 180 on an open tube (t/2 + e), and at or above EDGE_FLOOR, each bound on the CONTROL POINTS by the convex hull (ref 03 §1b). A closed tube takes
@@ -468,6 +517,8 @@ function checkDoc(doc) {
   if (doc.spawns !== undefined) checkSpawns(doc.spawns);
   if (doc.pitLane !== undefined) checkPitLane(doc.pitLane);
   if (doc.edgeApronM !== undefined) checkEdgeApron(doc.edgeApronM);
+  if (doc.edgeApronSlopeDeg !== undefined) checkEdgeApronSlope(doc.edgeApronSlopeDeg);
+  if (doc.undersideDepthM !== undefined) checkUndersideDepth(doc.undersideDepthM);
   const ids = new Set(); let prev = null, flight = null;
   doc.pieces.forEach((P, i) => {
     const at = `piece ${i} (${P && P.id})`;
@@ -491,7 +542,9 @@ function checkDoc(doc) {
     if (P.cup !== undefined && P.cup !== true) bad(`${at}: cup is true on a cup piece and absent on a legacy piece, got ${P.cup}`);
     if (P.edge !== undefined && P.edge !== true) bad(`${at}: edge is true on an edge piece and absent otherwise, got ${P.edge}`);
     if (P.tube !== undefined && P.tube !== true) bad(`${at}: tube is true on a tube piece and absent otherwise, got ${P.tube}`);
+    if (P.split !== undefined && P.split !== true) bad(`${at}: split is true on a piece whose right side has its own width and absent otherwise, got ${P.split}`);
     if (P.tube && P.cup) throw new CoreError('BAD_TUBE', `${at}: a piece is a cup or a tube, not both`);
+    if (P.split) checkSplit(P, at);
     if (P.tube) checkTube(P, at);
     if (P.edge) checkEdge(P, at);
     // a cup piece's c stays in [0, CUP_MAX]: every control point is, so the curve is (its basis is non-negative and sums to 1: the convex hull, ref 03 §1b)
@@ -511,7 +564,11 @@ function checkDoc(doc) {
 // ── canonical text ─────────────────────────────────────────────────────────────────────────────────────────────────
 const pieceText = (P) => (P.type === 'flight'
   ? JSON.stringify({ id: P.id, type: 'flight', forward: P.forward, left: P.left, up: P.up, heading: P.heading, pitch: P.pitch, bank: P.bank })
-  : JSON.stringify({ id: P.id, type: 'road', length: P.length, family: P.family, ...(P.grip !== undefined && P.grip !== GRIP_DEFAULT ? { grip: P.grip } : {}), knots: P.knots, channels: Object.fromEntries(CHANNELS.filter((ch) => (!OPTIONAL[ch] || P[OPTIONAL[ch]]) && (ch !== 'er' || isSplit(P))).map((ch) => [ch, P.channels[ch]])) }));
+  : JSON.stringify({ id: P.id, type: 'road', length: P.length, family: P.family, ...(P.grip !== undefined && P.grip !== GRIP_DEFAULT ? { grip: P.grip } : {}), knots: P.knots, channels: Object.fromEntries(CHANNELS.filter((ch) => (!OPTIONAL[ch] || P[OPTIONAL[ch]]) && (ch !== 'er' || isSplit(P)) && (ch !== 'wd' || isWidthSplit(P))).map((ch) => [ch, P.channels[ch]])) }));
+/** A piece whose right side has its own width (wd not 0 at some control point): only such a piece writes wd, and a document with one is written as core/7, which also carries
+ *  everything core/5 and core/6 do. A piece flagged split with wd 0 everywhere is drawn exactly as one without the flag, and writes no wd. */
+const isWidthSplit = (P) => !!(P.type === 'road' && P.split && P.channels.wd && P.channels.wd.some((v) => v !== 0));
+const SCHEMA_WIDTH = 't180b.core/7';
 /** An edge piece whose two sides differ (er is not e): only such a piece writes er, and a document with one is written as core/5. */
 const isSplit = (P) => !!(P.type === 'road' && P.edge && P.channels.er && P.channels.er.some((v, i) => v !== P.channels.e[i]));
 const SCHEMA_SPLIT = 't180b.core/5';
@@ -520,18 +577,20 @@ const isNegEdge = (P) => !!(P.type === 'road' && P.edge && (P.channels.e.some((v
 const SCHEMA_NEG = 't180b.core/6';
 function serialize(doc) {
   checkDoc(doc);
-  const head = [`  "schema": ${JSON.stringify(doc.pieces.some(isNegEdge) ? SCHEMA_NEG : doc.pieces.some(isSplit) ? SCHEMA_SPLIT : doc.schema)}`, `  "generator": ${JSON.stringify(GENERATOR)}`, `  "name": ${JSON.stringify(doc.name)}`, `  "closed": ${doc.closed}`,
+  const head = [`  "schema": ${JSON.stringify(doc.pieces.some(isWidthSplit) ? SCHEMA_WIDTH : doc.pieces.some(isNegEdge) ? SCHEMA_NEG : doc.pieces.some(isSplit) ? SCHEMA_SPLIT : doc.schema)}`, `  "generator": ${JSON.stringify(GENERATOR)}`, `  "name": ${JSON.stringify(doc.name)}`, `  "closed": ${doc.closed}`,
     `  "start": ${JSON.stringify({ pos: doc.start.pos, heading: doc.start.heading, pitch: doc.start.pitch })}`, `  "nextId": ${doc.nextId}`,
     ...(doc.spawns !== undefined ? [`  "spawns": ${JSON.stringify(normSpawns(doc.spawns))}`] : []),
     ...(doc.pitLane !== undefined ? [`  "pitLane": ${JSON.stringify(normPitLane(doc.pitLane))}`] : []),
-    ...(doc.edgeApronM !== undefined ? [`  "edgeApronM": ${JSON.stringify(q(doc.edgeApronM, DEC.m))}`] : [])];
+    ...(doc.edgeApronM !== undefined ? [`  "edgeApronM": ${JSON.stringify(q(doc.edgeApronM, DEC.m))}`] : []),
+    ...(doc.edgeApronSlopeDeg !== undefined ? [`  "edgeApronSlopeDeg": ${JSON.stringify(q(doc.edgeApronSlopeDeg, DEC.m))}`] : []),
+    ...(doc.undersideDepthM !== undefined ? [`  "undersideDepthM": ${JSON.stringify(q(doc.undersideDepthM, DEC.m))}`] : [])];
   const body = doc.pieces.length ? `  "pieces": [\n${doc.pieces.map((P) => `    ${pieceText(P)}`).join(',\n')}\n  ]` : '  "pieces": []';
   return `{\n${[...head, body].join(',\n')}\n}\n`;
 }
 /** A road piece read from text is a cup / edge / tube piece exactly when its text carries a `c` / `e` or `s` / `t` array (the only way the canonical text says so). */
 function cupOf(P, out) {
   const has = (...ks) => !!(P && P.channels && ks.some((k) => Array.isArray(P.channels[k])));
-  return { ...out, ...(has('c') ? { cup: true } : {}), ...(has('e', 's', 'er') ? { edge: true } : {}), ...(has('t') ? { tube: true } : {}) };
+  return { ...out, ...(has('c') ? { cup: true } : {}), ...(has('e', 's', 'er') ? { edge: true } : {}), ...(has('t') ? { tube: true } : {}), ...(has('wd') ? { split: true } : {}) };
 }
 /** One channel of a parsed road piece: the text's array, quantised; an optional channel the text lacks takes its default (an edge piece may carry e without s or s without e); a /1 file's offsets are zeros. */
 function parseChannel(P, ch, upgrade) {
@@ -544,7 +603,7 @@ function parseChannel(P, ch, upgrade) {
 /** Parse a document; every number is quantised as it enters, so a hand-edited value finer than its quantum is snapped. */
 function parse(text) {
   let o; try { o = JSON.parse(text); } catch (e) { throw new CoreError('BAD_JSON', e.message); }
-  if (!o || (o.schema !== SCHEMA && o.schema !== SCHEMA_SPLIT && o.schema !== SCHEMA_NEG && !OLD_SCHEMAS.includes(o.schema))) throw new CoreError('BAD_DOC', `schema must be ${SCHEMA} (or an older ${OLD_SCHEMAS.join(', ')}), got ${o && o.schema} (a newer file needs a newer builder)`);
+  if (!o || (o.schema !== SCHEMA && o.schema !== SCHEMA_SPLIT && o.schema !== SCHEMA_NEG && o.schema !== SCHEMA_WIDTH && !OLD_SCHEMAS.includes(o.schema))) throw new CoreError('BAD_DOC', `schema must be ${SCHEMA} (or an older ${OLD_SCHEMAS.join(', ')}), got ${o && o.schema} (a newer file needs a newer builder)`);
   const upgrade = o.schema === 't180b.core/1';   // a core/1 file has no offsets: they are zero, one per control point; core/1 and /2 have no cup: legacy pieces
   const read = (o.pieces || []).map((P) => (P && P.type === 'flight'
     ? (P.gap !== undefined || P.drop !== undefined || P.land !== undefined ? { id: P.id, type: 'flight', old: { gap: q(P.gap, DEC.m), drop: q(P.drop, DEC.m), land: q(P.land, DEC.rad) } } : { ...flightPiece(P), id: P.id })
@@ -553,7 +612,9 @@ function parse(text) {
   const s = o.start || {}, start = { pos: (s.pos || []).map((x) => q(x, DEC.m)), heading: q(s.heading, DEC.rad), pitch: q(s.pitch, DEC.rad) };
   return deepFreeze(checkDoc({ schema: SCHEMA, generator: GENERATOR, name: o.name, closed: o.closed, start, nextId: o.nextId, pieces: convertOldFlights(read, start),
     ...(o.spawns !== undefined ? { spawns: normSpawns(o.spawns) } : {}), ...(o.pitLane !== undefined ? { pitLane: normPitLane(o.pitLane) } : {}),
-    ...(o.edgeApronM !== undefined ? { edgeApronM: q(checkEdgeApron(o.edgeApronM), DEC.m) } : {}) }));
+    ...(o.edgeApronM !== undefined ? { edgeApronM: q(checkEdgeApron(o.edgeApronM), DEC.m) } : {}),
+    ...(o.edgeApronSlopeDeg !== undefined ? { edgeApronSlopeDeg: q(checkEdgeApronSlope(o.edgeApronSlopeDeg), DEC.m) } : {}),
+    ...(o.undersideDepthM !== undefined ? { undersideDepthM: q(checkUndersideDepth(o.undersideDepthM), DEC.m) } : {}) }));
 }
 
 /**
@@ -703,14 +764,42 @@ function insertKnot(P, t) {
 }
 /** Several knots, in any order (each by insertKnot). */
 function insertKnots(P, ts) { return ts.reduce((acc, t) => insertKnot(acc, t), P); }
+/**
+ * The same knots, ROUNDED ONCE (D678, Even's window ends). insertKnots rounds the three new points after each knot, so a span cut into several pieces carries up to
+ * half a step per knot; Even's banked fixture measured 1.075 steps of the bank. Here every channel's points are carried through all the insertions at full precision,
+ * and only the new points are rounded, once, at the end, so every sample is within half a stored step of the road before. Points no insertion replaced are the same
+ * numbers. The knots are checked as insertKnot checks them.
+ */
+function insertKnotsRoundOnce(P, ts) {
+  if (!P || P.type !== 'road') throw new CoreError('NOT_ROAD', 'knots are inserted into road pieces only');
+  const add = ts.map((t) => q(t, DEC.m)).sort((x, y) => x - y);
+  add.forEach((tq, j) => {
+    if (!(tq > 0 && tq < P.length)) throw new CoreError('BAD_KNOT', `a knot must lie strictly inside (0, ${P.length}), got ${tq}`);
+    if (P.knots.includes(tq) || add[j - 1] === tq) throw new CoreError('BAD_KNOT', `${tq} is a knot already`);
+  });
+  const U0 = knotVector(P), channels = {};
+  for (const ch of CHANNELS) {
+    if (OPTIONAL[ch] && P.channels[ch] === undefined && !P[OPTIONAL[ch]]) continue;
+    let U = U0, C = P.channels[ch], kept = C.map(() => true);
+    for (const t of add) {
+      // boehm's k for t: the points k-2 and k-1 give way to three new ones, the rest are carried
+      let k = 3; while (k + 1 < U.length - 4 && U[k + 1] <= t) k++;
+      C = boehm(U, C, t); kept = [...kept.slice(0, k - 2), false, false, false, ...kept.slice(k)];
+      U = [...U.slice(0, k + 1), t, ...U.slice(k + 1)];
+    }
+    channels[ch] = C.map((x, i) => (kept[i] ? x : q(x, DEC[ch])));
+  }
+  return { ...P, knots: [...P.knots, ...add].sort((x, y) => x - y), channels };
+}
 
 /**
  * THE API FOR A NARROW BRUSH (src/core/README.md "knot insertion"). Every span of road piece `pieceId` that overlaps [a, b]
  * (the piece's own s) and is longer than maxSpan is cut into equal spans no longer than maxSpan, by exact insertion. Spans
  * outside [a, b] keep their knots and control points. Returns { doc: a new checked document, inserted: [t …] } (doc is the
- * same object when nothing was needed). Undo removes the knots like any other edit.
+ * same object when nothing was needed). Undo removes the knots like any other edit. opts.roundOnce: the new points are rounded once, at the end
+ * (insertKnotsRoundOnce), not after each knot. Sculpt's sharp brush does not ask for it, so the road it makes is as it was.
  */
-function refineKnots(doc, pieceId, a, b, maxSpan) {
+function refineKnots(doc, pieceId, a, b, maxSpan, { roundOnce = false } = {}) {
   const i = doc.pieces.findIndex((P) => P.id === pieceId);
   if (i < 0) throw new CoreError('NO_PIECE', `no piece ${pieceId}`);
   const P = doc.pieces[i];
@@ -726,16 +815,16 @@ function refineKnots(doc, pieceId, a, b, maxSpan) {
   }
   if (add.length > 20000) throw new CoreError('TOO_MANY', `refining would add ${add.length} knots; use a larger maxSpan`);
   if (!add.length) return { doc, inserted: [] };
-  const pieces = doc.pieces.slice(); pieces[i] = insertKnots(P, add);
+  const pieces = doc.pieces.slice(); pieces[i] = roundOnce ? insertKnotsRoundOnce(P, add) : insertKnots(P, add);
   return { doc: deepFreeze(checkDoc({ ...doc, pieces })), inserted: add.sort((u, v) => u - v) };
 }
 
 module.exports = {
-  boehm, insertKnot, insertKnots, refineKnots,
+  boehm, insertKnot, insertKnots, insertKnotsRoundOnce, refineKnots,
   fromPositionFit,
-  SCHEMA, SCHEMA_SPLIT, isSplit, SCHEMA_NEG, isNegEdge, EDGE_FLOOR, OLD_SCHEMAS, CHANNELS, OFFSETS, FAMILIES, DEC, KNOT_M, CUP_MAX, CUP_JOINT_DEG, legacyEdgeDeg, endIsCup, fillCup, CoreError,
+  SCHEMA, SCHEMA_SPLIT, isSplit, SCHEMA_NEG, isNegEdge, SCHEMA_WIDTH, isWidthSplit, EDGE_FLOOR, OLD_SCHEMAS, CHANNELS, OFFSETS, FAMILIES, DEC, KNOT_M, CUP_MAX, CUP_JOINT_DEG, legacyEdgeDeg, endIsCup, fillCup, CoreError,
   OPTIONAL, OPT_DEFAULT, EDGE_EPS, S_MIN, S_MAX, S_DEFAULT, TUBE_MAX, TUBE_EDGE_MAX, kindOf, endKind, tubeSlotMinDeg,
-  checkSpawns, normSpawns, setSpawns, SPAWN_COUNT_MAX, SPAWN_GAP_MAX, checkPitLane, normPitLane, setPitLane, PIT_DEFAULT, PIT_BOXES_MAX, checkEdgeApron, setEdgeApron, APRON_MAX_M,
-  channelValue, createDoc, roadPiece, flightPiece, GRIP_MIN, GRIP_MAX, GRIP_DEFAULT, gripOf, checkGrip, withGrip, setGrip, FLIGHT_POSE, FLIGHT_MIN_M, LANDING_DEFAULT, afterFlight, appendPiece, endState, pieceEnd, channelAt, valuesAt, knotVector, evenKnots, fitChannel, checkDoc,
+  checkSpawns, normSpawns, setSpawns, SPAWN_COUNT_MAX, SPAWN_GAP_MAX, checkPitLane, normPitLane, setPitLane, PIT_DEFAULT, PIT_BOXES_MAX, checkEdgeApron, setEdgeApron, APRON_MAX_M, checkEdgeApronSlope, setEdgeApronSlope, APRON_SLOPE_MIN_DEG, APRON_SLOPE_MAX_DEG, checkUndersideDepth, setUndersideDepth, UNDERSIDE_MIN_M, UNDERSIDE_MAX_M,
+  channelValue, createDoc, roadPiece, flightPiece, GRIP_MIN, GRIP_MAX, GRIP_DEFAULT, gripOf, checkGrip, withGrip, setGrip, FLIGHT_POSE, FLIGHT_MIN_M, LANDING_DEFAULT, afterFlight, appendPiece, jointProblem, endState, pieceEnd, channelAt, valuesAt, knotVector, evenKnots, fitChannel, checkDoc,
   serialize, parse, createHistory, commit, beginDrag, dragTo, endDrag, undo, redo,
 };

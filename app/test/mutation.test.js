@@ -181,6 +181,10 @@ function runMutant(m, extra = []) {
     for (const d of ['camera', 'preview', 'testhook', 'texmaker', 'lib']) fs.cpSync(path.join(ROOT, 'app', d), path.join(app, d), { recursive: true });   // preview.js requires app/lib/tokens.js; the whole of app/lib, so a later require of theme.js or cjs.js finds it too
     fs.mkdirSync(path.join(app, 'core')); fs.copyFileSync(path.join(ROOT, 'app', 'core', 'keys.js'), path.join(app, 'core', 'keys.js'));   // preview.js asks app/core/keys.js which Ctrl+keys are shortcuts (keys.js requires nothing)
     fs.copyFileSync(path.join(ROOT, 'app', 'core', 'zonegrab.js'), path.join(app, 'core', 'zonegrab.js'));   // 0.4.29: preview.js requires app/core/zonegrab.js since the zone grab (it requires only src/, copied below); without it the control failed
+    // AMENDED BY NAME (D682 role 1b, pane O): app/preview/edgerunner.js and edgejob.js require app/export/exportjob.js (packSet, unpackSet) since D680 role 4 (f1f4936),
+    // and preview/index.js requires edgerunner.js, so render_proof.test.js did not load in this copy and the control was red from f1f4936 on (P's landing suite found it;
+    // exportjob.js requires nothing at load: its exporter modules come through loadCjs at run time)
+    fs.mkdirSync(path.join(app, 'export')); fs.copyFileSync(path.join(ROOT, 'app', 'export', 'exportjob.js'), path.join(app, 'export', 'exportjob.js'));
     fs.mkdirSync(path.join(app, 'validate-ui')); fs.copyFileSync(path.join(ROOT, 'app', 'validate-ui', 'colour.js'), path.join(app, 'validate-ui', 'colour.js'));   // the pass clearance: preview.js draws the checker's reds in its red (app/validate-ui/colour.js, which requires only src/); without it the control failed
     fs.mkdirSync(path.join(dir, 'scripts')); fs.copyFileSync(path.join(ROOT, 'scripts', 'prove_render.js'), path.join(dir, 'scripts', 'prove_render.js'));
     fs.cpSync(path.join(ROOT, 'src'), path.join(dir, 'src'), { recursive: true });   // all of src/: the modules reach across it (src/doc now requires src/validate)

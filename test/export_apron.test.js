@@ -767,3 +767,131 @@ test('row 29: the run under every plank bends evenly into the skin: no more than
     assert.ok(worstSpan <= 5 && worstJoin <= 3, `${JSON.stringify(first)}: the run turns up to ${worstSpan.toFixed(2)}° in 0.3 m and ${worstJoin.toFixed(2)}° where it meets the skin`);
   }
 });
+
+// D680 merge (pane C): the export lays the edge through src/export/edgelay.js layEdge since the merge, and the rows above build it by hand (`build`: withUnderskin at its
+// default, then withApron), so a composition that hands the depth to one of the skin and the apron and not the other passed them all (mutants M1 and M3 of
+// core_apron_tunable_mutation.test.js survived A's export row). Here the composition itself lays it, at the corners of A's measured ranges (src/core/document.js): on a
+// flat road the skin's deepest point is the set depth under the road, and the run under every plank meets row 29's bar into that skin
+test('row 30: the export\'s own composition at a set slope and depth: on a flat road the skin is that depth under the road, and every run bends into it within row 29\'s bar', () => {
+  const { layEdge } = require('../src/export/edgelay.js');
+  const ang = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot3(unit3(a), unit3(b))))) / DEG;
+  for (const [slope, depth] of [[D.APRON_SLOPE_MIN_DEG, D.UNDERSIDE_MIN_M], [D.APRON_SLOPE_MAX_DEG, D.UNDERSIDE_MIN_M], [D.APRON_SLOPE_MIN_DEG, D.UNDERSIDE_MAX_M], [D.APRON_SLOPE_MAX_DEG, D.UNDERSIDE_MAX_M]]) {
+    for (const first of [{ w: 20, c: 0 }, { w: 25, c: 15.5 }]) {
+      let d = extend(D.createDoc('apron composed'), { length: 100, family: 'bowl', first }); d = extend(d, { length: 100, targets: {} });
+      const { segs, mesh } = meshOf(d), out = layEdge(mesh.scene, mesh, segs, { edgeApronSlopeDeg: slope, undersideDepthM: depth, lightHull: false }), at = `${slope}° ${depth} m c ${first.c}`;
+      if (first.c === 0) {
+        for (const sk of out.root.children.filter((c) => /^SKIN_/.test(c.name)).map((c) => c.children[0])) {
+          const road = out.root.children.find((c) => /^CELL_/.test(c.name) && c.name.replace(/^CELL_/, '') === sk.name.replace(/^UNDERSKIN_/, '')).children[0];
+          const y0 = road.positions[1], n = road.positions.length / 3; let lo = Infinity;
+          for (let i = 0; i < n; i++) lo = Math.min(lo, sk.positions[i * 3 + 1]);
+          assert.ok(Math.abs(lo - (y0 - depth)) <= 1e-4, `${at}: ${sk.name}'s deepest point is ${(y0 - lo).toFixed(4)} m under the road, not ${depth}`);
+        }
+      }
+      let rows = 0, worstSpan = 0, worstJoin = 0;
+      for (const tp of tops(out)) {
+        const ro = runOf(out, tp), P = ro.sk.positions, pt = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], right = tp.name.startsWith('APRONR'), w = pairs(tp);
+        for (let i = 0; i < ro.R; i++) {
+          if (Math.hypot(...sub(w[i][1], w[i][0])) < 1.9) continue;   // a tapered plank's row near its ends, as row 29
+          const run = Array.from({ length: ro.J + 1 }, (_, j) => pt(ro.at(i, j))), next = pt(i * ro.C + (right ? 1 : ro.C - 2)); rows++;
+          for (let j = 1; j < ro.J; j++) { const a = sub(run[j], run[j - 1]), b = sub(run[j + 1], run[j]), t = (ang(a, b) * 0.3) / ((Math.hypot(...a) + Math.hypot(...b)) / 2); worstSpan = Math.max(worstSpan, t); }
+          worstJoin = Math.max(worstJoin, ang(sub(run[ro.J], run[ro.J - 1]), sub(next, run[ro.J])));
+        }
+      }
+      assert.ok(rows > 100, `control: ${rows} plank rows read (${at})`);
+      assert.ok(worstSpan <= 5 && worstJoin <= 3, `${at}: the run turns up to ${worstSpan.toFixed(2)}° in 0.3 m and ${worstJoin.toFixed(2)}° where it meets the skin`);
+    }
+  }
+});
+
+// D683 (the user, 2026-11-30 23:51: "I want the slope angle change to be able to go down to 0 which would be flat right? People could make a flat apron on the top of
+// the crest of the banking if they want, then make a little deeper underside depth M"): the hull is shaped round the track's own plank (underskin.js hullPlank), its
+// edge raised under a plank that sits high over the underside (liftDepth), so a flat apron and a deeper underside keep what rows 2, 23, 25 and 29 hold at today's
+// default. On 3e4c4e4 the hull assumed the default plank: a flat apron's run fell 1.5 m from a level tip and turned 9.3° in 0.3 m (p-d683-apron-ranges-A §2)
+test('row 31: a flat apron and a deeper underside: at slopes 0, 10 and 20° over 2 and 3 m, on a flat road, a banked turn and a cup, the hull keeps rows 2, 23, 25 and 29', () => {
+  const { layEdge } = require('../src/export/edgelay.js');
+  const ang = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot3(unit3(a), unit3(b))))) / DEG;
+  const ROADS = [['flat', { w: 20, c: 0 }], ['banked 30°', { w: 20, c: 0, phi: 30 * DEG }], ['cupped 15.5°', { w: 25, c: 15.5 }]];
+  for (const [slope, depth] of [[0, 2], [0, 3], [10, 2], [10, 3], [20, 2], [20, 3]]) {
+    for (const [label, first] of ROADS) {
+      const doc = extend(D.createDoc('apron flat deep'), { length: 60, family: 'bowl', first }), { segs, mesh } = meshOf(doc), at = `${slope}° over ${depth} m, ${label}`;
+      const out = layEdge(mesh.scene, mesh, segs, { edgeApronSlopeDeg: slope, undersideDepthM: depth, lightHull: false });
+      if (first.c === 0 && !first.phi) {
+        // row 30's: on a flat road the skin's deepest point is the set depth under the road
+        for (const sk of out.root.children.filter((c) => /^SKIN_/.test(c.name)).map((c) => c.children[0])) {
+          const road = out.root.children.find((c) => /^CELL_/.test(c.name) && c.name.replace(/^CELL_/, '') === sk.name.replace(/^UNDERSKIN_/, '')).children[0];
+          let lo = Infinity; for (let i = 0; i < sk.positions.length / 3; i++) lo = Math.min(lo, sk.positions[i * 3 + 1]);
+          assert.ok(Math.abs(lo - (road.positions[1] - depth)) <= 1e-4, `${at}: ${sk.name}'s deepest point is ${(road.positions[1] - lo).toFixed(4)} m under the road, not ${depth}`);
+        }
+      }
+      const bad = []; let rows = 0, span = 0, join = 0, steepens = 0, closest = Infinity;
+      for (const tp of tops(out)) {
+        const cellNode = out.root.children.find((c) => /^CELL_/.test(c.name) && c.matrix === tp.matrix), road = cellNode.children[0], right = tp.name.startsWith('APRONR');
+        const ro = runOf(out, tp), P = ro.sk.positions, Nn = ro.sk.normals, pt = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], w = pairs(tp), K = road.positions.length / 3 / ro.R;
+        const sec = AP.sideRows(road, K, right ? 0 : K - 1);
+        for (let i = 0; i < ro.R; i++) {
+          const q = sec[i], tn = tp.children[0].normals;
+          // row 2: the top faces up, the run down (in the section: the road's own up at its edge)
+          if (tn[i * 6] * q.N[0] + tn[i * 6 + 1] * q.N[1] + tn[i * 6 + 2] * q.N[2] <= 0.8) bad.push(`${tp.name} row ${i}: the top does not face up`);
+          for (let j = 0; j < ro.J; j++) { const x = ro.at(i, j); if (!(Nn[x * 3] * q.N[0] + Nn[x * 3 + 1] * q.N[1] + Nn[x * 3 + 2] * q.N[2] < 0)) bad.push(`${tp.name} row ${i} point ${j}: the run's normal is not down`); }
+          if (Math.hypot(...sub(w[i][1], w[i][0])) < 1.9) continue;   // a tapered plank's row near its ends, as row 29
+          const run = Array.from({ length: ro.J + 1 }, (_, j) => pt(ro.at(i, j))), next = pt(i * ro.C + (right ? 1 : ro.C - 2)); rows++;
+          // row 23: from the tip only down and in, in the section
+          for (let j = 1; j <= ro.J; j++) { const d = sub(run[j], run[j - 1]); if (!(dot3(d, q.N) < 1e-6 && dot3(d, q.X) < 0)) bad.push(`${tp.name} row ${i} point ${j}: not down and in from the last`); }
+          // row 29: no more than 5° in any 0.3 m, and 3° where it meets the skin's first span
+          for (let j = 1; j < ro.J; j++) { const a = sub(run[j], run[j - 1]), b = sub(run[j + 1], run[j]); span = Math.max(span, (ang(a, b) * 0.3) / ((Math.hypot(...a) + Math.hypot(...b)) / 2)); }
+          join = Math.max(join, ang(sub(run[ro.J], run[ro.J - 1]), sub(next, run[ro.J])));
+          // row 25: its fall going in only flattens from the tip
+          const fall = (a, b) => { const d = sub(b, a); return Math.atan2(-dot3(d, q.N), -dot3(d, q.X)); };
+          let last = Infinity; for (let j = 0; j < ro.J; j++) { const f = fall(run[j], run[j + 1]); steepens = Math.max(steepens, f - last); last = f; }
+        }
+        // row 25: the bottom keeps 0.15 m off its own cell's road
+        const RP = road.positions, I = road.indices, tri = (t) => [0, 1, 2].map((k) => [RP[I[t + k] * 3], RP[I[t + k] * 3 + 1], RP[I[t + k] * 3 + 2]]);
+        for (let v = 0; v < P.length / 3; v += 3) for (let t = 0; t < I.length; t += 3) closest = Math.min(closest, pointTri(pt(v), ...tri(t)));
+      }
+      assert.ok(rows > 20, `control: ${rows} plank rows read (${at})`);
+      assert.deepEqual(bad.slice(0, 3), [], `${at}: ${bad.length} faults`);
+      assert.ok(span <= 5 && join <= 3, `${at}: the run turns up to ${span.toFixed(2)}° in 0.3 m and ${join.toFixed(2)}° where it meets the skin`);
+      assert.ok(steepens < 1 * DEG, `${at}: a run steepens by ${(steepens / DEG).toFixed(2)}° going in (it should only flatten)`);
+      assert.ok(closest >= 0.15, `${at}: the bottom comes ${closest.toFixed(3)} m from the road (the floor is 0.15 m)`);
+    }
+  }
+});
+
+// D683: a plank whose tip sits deeper than the default's (wider, or steeper) keeps today's hull: the hull deepens under a rising edge for the track's own plank, but
+// never more than for the default's (underskin.js hullDepth). Deepened for the plank alone, even a flat edge went deeper than the underside, the skin rose from its
+// edge inward and the run arrived going up. A GUARD, green on 3e4c4e4: it was red on this change's first build (p-d683-apron-ranges-A §2), and is what catches it
+test('row 32: a deeper plank keeps today\'s hull: on a flat road a 3 m apron at today\'s slope and depth, and a 2 m one at 30° over 1.2 m, run only down and in to a skin at the set depth', () => {
+  const { layEdge } = require('../src/export/edgelay.js');
+  for (const o of [{ edgeApronM: 3 }, { edgeApronSlopeDeg: 30, undersideDepthM: 1.2 }]) {
+    const depth = o.undersideDepthM || S.UNDERSKIN_OFFSET_M, { segs, mesh } = meshOf(flat()), out = layEdge(mesh.scene, mesh, segs, { ...o, lightHull: false }), bad = [];
+    assert.ok(tops(out).length > 0, 'control: the planks');
+    for (const tp of tops(out)) {
+      const { sk, R, J, at } = runOf(out, tp), y = (i, j) => sk.positions[at(i, j) * 3 + 1], x = (i, j) => Math.abs(sk.positions[at(i, j) * 3]);
+      for (let i = 0; i < R; i++) for (let j = 1; j <= J; j++) if (!(y(i, j) < y(i, j - 1) + 1e-6 && x(i, j) < x(i, j - 1))) bad.push(`${tp.name} row ${i} point ${j}: not down and in from the last`);
+      for (let i = 0; i < R; i++) if (Math.abs(y(i, J) - (tp.children[0].positions[i * 6 + 1] - depth)) > 1e-4) bad.push(`${tp.name} row ${i}: the skin edge is not ${depth} m under the road edge`);
+    }
+    assert.deepEqual(bad.slice(0, 4), [], `${JSON.stringify(o)}: ${bad.length} faults`);
+  }
+});
+
+// D683: under a deeper underside the hull still deepens under a steep cup's edge. The deepest it hung was HULL_EDGE_MAX_M, 3 m, whatever the underside, so over 3 m
+// a 57° cup's edge had no room left to deepen and the run made an S (row 25's own cup); the cap is now as far under the set depth as it is under today's
+// (underskin.js edgeMaxM), the same 3 m at today's 1.5 m
+test('row 33: under a 2 or 3 m underside the hull\'s bottom on a 57° cup is still one curve: each run only flattens from the tip in, at 10, 20 and 30°', () => {
+  const { layEdge } = require('../src/export/edgelay.js');
+  for (const [slope, depth] of [[10, 3], [20, 3], [30, 3], [30, 2]]) {
+    const doc = extend(D.createDoc('cup57 deep'), { length: 60, family: 'bowl', first: { w: 20, c: 57 } }), { segs, mesh } = meshOf(doc), K = mesh._state.pieces[0].K;
+    const out = layEdge(mesh.scene, mesh, segs, { edgeApronSlopeDeg: slope, undersideDepthM: depth, lightHull: false }), at_ = `${slope}° over ${depth} m`;
+    assert.ok(tops(out).length > 0, `${at_}: control: planks`);
+    let steepens = 0;
+    for (const tp of tops(out)) {
+      const road = out.root.children.find((c) => /^CELL_/.test(c.name) && c.matrix === tp.matrix).children[0], left = /^APRONL_/.test(tp.name);
+      const rows = AP.sideRows(road, K, left ? K - 1 : 0), { sk, R, J, at } = runOf(out, tp), p = (x) => [0, 1, 2].map((a) => sk.positions[x * 3 + a]);
+      for (let i = 0; i < R; i++) {
+        const q = rows[i], fall = (a, b) => { const d = sub(p(b), p(a)); return Math.atan2(-dot3(d, q.N), -dot3(d, q.X)); };
+        let last = Infinity; for (let j = 0; j < J; j++) { const f = fall(at(i, j), at(i, j + 1)); steepens = Math.max(steepens, f - last); last = f; }
+      }
+    }
+    assert.ok(steepens < 1 * DEG, `${at_}: a run steepens by ${(steepens / DEG).toFixed(2)}° going in (it should only flatten)`);
+  }
+});

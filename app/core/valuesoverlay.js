@@ -31,7 +31,7 @@ function mount(stage, win) {
   // the user, 2026-10-12: the numbers "look goofy". A dashboard read: Bahnschrift (Windows' DIN face, on every Windows
   // 10 and 11) with fixed-width digits, so a number does not jitter as a handle drags it; each label small and grey above
   // its value, and a thin rule between the values. The number is the biggest thing in the strip (24 px, bold); its unit and its label beside it are small and light (11 px)
-  layer.style.cssText = `position:absolute;${SPOT_CSS};z-index:4;pointer-events:none;display:none;flex-direction:column;align-items:center;padding:4px 6px;border-radius:8px;background:color-mix(in srgb, var(--veil, #0b0d11) 86%, transparent);color:var(--on-ink-strong, #ffffff);font:700 24px/1.1 Bahnschrift,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap`;
+  layer.style.cssText = `position:absolute;${SPOT_CSS};z-index:4;pointer-events:none;display:none;flex-direction:column;align-items:center;padding:4px 6px;border-radius:var(--r3);background:color-mix(in srgb, var(--veil, #0b0d11) 86%, transparent);color:var(--on-ink-strong, #ffffff);font:700 24px/1.1 Bahnschrift,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap`;
   row.style.cssText = 'display:flex';
   layer.append(row);
   stage.append(layer);
@@ -65,8 +65,10 @@ function mount(stage, win) {
   // THE VIEW TAG'S HEIGHT (D581; the user, 2026-10-31: it "sits too low"): its top level with the column card's (#left) wherever it clears this strip by
   // HUD_CLEAR_PX, otherwise HUD_UNDER_PX under the strip. The strip is centred and its width follows its values, so the test is made here, after layout, whenever
   // the strip or the tag changes size (the tag's words change with the view) and when the window is resized (the strip moves without changing size).
-  // It sets --hud-top on the stage; the tag's rule (app/index.html .preview-hud) falls back to D409's placement under the strip where it is not set
-  const HUD_CLEAR_PX = 12, HUD_UNDER_PX = 6;
+  // It sets --hud-top on the stage; the tag's rule (app/index.html .preview-hud) falls back to D409's placement under the strip where it is not set.
+  // L254: the column is docked now, its top on the bar's bottom, so "level with the card" is HUD_TOP_PX under its top, where the floating card's top was:
+  // level with it, the tag sat on the bar
+  const HUD_CLEAR_PX = 12, HUD_UNDER_PX = 6, HUD_TOP_PX = 12;
   let hudSeen = null, hudTries = 0;
   const placeHud = () => {
     if (!stage.style || typeof stage.style.setProperty !== 'function' || !stage.querySelector) return;
@@ -77,7 +79,7 @@ function mount(stage, win) {
     hudTries = 0;
     if (RO && hud !== hudSeen) { if (hudSeen) RO.unobserve(hudSeen); RO.observe(hud); hudSeen = hud; }
     const box = hud.offsetParent.getBoundingClientRect(), t = hud.getBoundingClientRect(), b = shown ? layer.getBoundingClientRect() : null, c = col ? col.getBoundingClientRect() : null;
-    const top = !b || t.right + HUD_CLEAR_PX <= b.left ? (c ? c.top - box.top : null) : b.bottom - box.top + HUD_UNDER_PX;
+    const top = !b || t.right + HUD_CLEAR_PX <= b.left ? (c ? c.top - box.top + HUD_TOP_PX : null) : b.bottom - box.top + HUD_UNDER_PX;
     if (top === null) stage.style.removeProperty('--hud-top'); else stage.style.setProperty('--hud-top', `${Math.round(top)}px`);
   };
   const RO = win && typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(() => { put(shown ? `${layer.offsetTop + layer.offsetHeight}px` : '0px'); placeHud(); }) : null;

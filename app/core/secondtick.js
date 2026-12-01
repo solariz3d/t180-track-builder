@@ -6,7 +6,8 @@
 //   OFFERS: (the user, 06:53Z: "more and more room keeps getting made inbetween, giving room for the next drag icon to show itself") one fainter handle per field,
 //          where the panel says the next change has room (panel.js offersAt). Dragged like that field's handle (handles.js screenAxis, dragPixels, targetFor, the same
 //          maths), it makes that field's next change; a press with no movement makes nothing.
-// A canvas over the preview (#preview), redrawn every animation frame like the flights (app/core/flightlayer.js). The preview is not changed: the pose comes from
+// A canvas over the preview (#preview), redrawn every animation frame like the flights (app/core/flightlayer.js); (L251) a label's window is an element over it
+// (app/core/markwindow.js layer), so the look's blur is real. The preview is not changed: the pose comes from
 // 't180:view' and the ghost from 't180:ghost-request' ({ samples, segments, jump, s0 }). A press on a mark or an offer is taken in the capture phase, so the handles
 // and picking beneath never see it; any other press goes on to them.
 //
@@ -27,9 +28,14 @@
 const M = require('../camera/math.js');
 const HD = require('./handles.js');
 const { tokensOf } = require('../lib/tokens.js');
+const MW = require('./markwindow.js');   // L242: the label's window and the marks' colours, each theme's own
 
 const EDGE_COLOUR = '#3fd0c9';   // the left and right edge have no handle kind in handles.js, so no colour of their own there: this one is the panel's (L139)
 const STROKE_PX = 7, NUDGE_PX = 10, HIT_PX = 10;
+// L241 (the user, 2026-11-26, his screenshot "it is way too cluttered the UI representing the turns"): AT REST a mark is one small dot on the road in its colour, at its first
+// stroke's centre (inside the grab it always had); its stroke, arrows, tinted stretch and label are drawn only while it is SHOWN: hovered, lit (its extra handle hovered or
+// dragged), dragged by its tick, or for FLASH_MS after it was added. Grabbing and dragging are unchanged (the strokes are still computed and hit as before)
+const DOT_PX = 4.5, FLASH_MS = 2000;
 const STYLE = Object.freeze({
   turn: { kind: 'turn', lat: HD.KINDS.turn.lat, sides: [1, -1], nudgePx: NUDGE_PX },
   bank: { kind: 'bank', lat: HD.KINDS.bank.lat, sides: [1, -1], nudgePx: 0 },
@@ -38,6 +44,7 @@ const STYLE = Object.freeze({
   cup: { kind: 'cup', lat: HD.KINDS.cup.lat, sides: [1, -1], nudgePx: 0 },
   edge: { kind: 'cup', lat: 0.65, sides: [1], nudgePx: 0, colour: EDGE_COLOUR },   // dragged with the cup's maths: degrees across, as the cup's handle
   edgeR: { kind: 'cup', lat: 0.65, sides: [-1], nudgePx: 0, colour: EDGE_COLOUR },
+  widthR: { kind: 'width', lat: HD.KINDS.width.lat, sides: [-1], nudgePx: -NUDGE_PX },   // D677 (b): the right side's width, on the right side only
 });
 function styleOf(field) {
   const s = STYLE[field]; if (!s) throw new Error(`secondtick: no field "${field}"`);
@@ -116,8 +123,9 @@ function mount(stage, win, itemsNow, hooks = {}) {
   canvas.setAttribute('aria-label', 'later changes');
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4';
   stage.append(canvas);
+  const wins = MW.layer(stage, win, T, { z: 4, name: 'later changes' });   // L251: the labels' windows, elements over this canvas
   const ask = (name) => { let got = null; doc.dispatchEvent(new win.CustomEvent(name, { detail: { reply: (x) => { got = x; } } })); return got; };
-  let raf = 0, sized = '', drawnMarks = [], drawnOffers = [], last = { ghost: null, pose: null, W: 0, H: 0 }, drag = null, placed = [];
+  let raf = 0, sized = '', drawnMarks = [], drawnOffers = [], last = { ghost: null, pose: null, W: 0, H: 0 }, drag = null, placed = [], hover = null, flashes = [], prevByField = null;   // L241: the mark under the pointer, the marks just added, the froms the last draw had per field
   // The HUD's bottom edge in css px of the stage (the top readout, app/core/valuesoverlay.js, the same element labels.js keeps clear of), read at most every
   // 200 ms as labels.js reads its panels (reading a box forces a layout); 0 on a page without it
   let hudAt = -Infinity, hudNow = 0;
@@ -135,18 +143,29 @@ function mount(stage, win, itemsNow, hooks = {}) {
     const ghost = any ? ask('t180:ghost-request') : null, view = ghost ? ask('t180:view') : null, pose = view && view.pose;
     last = { ghost, pose, W, H };
     drawnMarks = pose ? (items.marks || []).map((mk) => { const d = markStroke(ghost, mk, pose, W, H); return d ? { ...d, item: mk } : null; }).filter(Boolean) : [];
+    // a mark ADDED since the last draw (one more of its field, at a from none had before) is shown for FLASH_MS; marks appearing in bulk (a piece opened, the ghost shown) are not
+    const nowMs = Date.now(), byField = {};
+    for (const d of drawnMarks) (byField[d.item.field] = byField[d.item.field] || []).push(d.item.from);
+    if (prevByField) for (const f of Object.keys(byField)) {
+      const was = prevByField[f] || [], now = byField[f];
+      if (now.length === was.length + 1) { const fresh = now.filter((x) => !was.some((y) => Math.abs(x - y) < 1e-6)); if (fresh.length === 1) flashes.push({ field: f, from: fresh[0], until: nowMs + FLASH_MS }); }
+    }
+    flashes = flashes.filter((x) => x.until > nowMs);
+    prevByField = pose ? byField : null;   // a draw with no ghost (the panel cleared it) saw no marks, which is not "none": the ghost's return is a first draw and flashes nothing (pane C, L241 read, V4)
     drawnOffers = pose ? (items.offers || []).map((of) => { const d = markStroke(ghost, { ...of, nudgePx: of.nudgePx, sides: [of.sides[0]] }, pose, W, H); return d ? { ...d, item: of, at: { x: (d.strokes[0].a.x + d.strokes[0].b.x) / 2, y: (d.strokes[0].a.y + d.strokes[0].b.y) / 2 } } : null; }).filter(Boolean) : [];
     const ctx = canvas.getContext ? canvas.getContext('2d') : null;
     if (ctx) {
       const dpr = win.devicePixelRatio || 1, key = `${W}x${H}@${dpr}`;
       if (key !== sized) { canvas.width = Math.max(1, Math.round(W * dpr)); canvas.height = Math.max(1, Math.round(H * dpr)); sized = key; }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); ctx.lineCap = 'round';
-      for (const d of drawnMarks) if (d.item.label) drawStretch(ctx, d, last);
-      for (const d of drawnMarks) for (const [w, colour] of [[6, T.css('--ink', '#0b0d11')], [3, d.item.colour]]) { ctx.lineWidth = w; ctx.strokeStyle = colour; for (const st of d.strokes) { ctx.beginPath(); ctx.moveTo(st.a.x, st.a.y); ctx.lineTo(st.b.x, st.b.y); ctx.stroke(); } }
-      placed = []; for (const d of drawnMarks) if (d.item.label) drawExplained(ctx, d, last, W, H);
+      const on = drawnMarks.filter((d) => shownNow(d, nowMs)), rest = drawnMarks.filter((d) => !on.includes(d));
+      for (const d of on) if (d.item.label) drawStretch(ctx, d, last);
+      for (const d of on) for (const [w, colour] of [[6, rim()], [3, paint(d.item)]]) { ctx.lineWidth = w; ctx.strokeStyle = colour; for (const st of d.strokes) { ctx.beginPath(); ctx.moveTo(st.a.x, st.a.y); ctx.lineTo(st.b.x, st.b.y); ctx.stroke(); } }
+      for (const d of rest) { const c = dotOf(d); ctx.beginPath(); ctx.arc(c.x, c.y, DOT_PX, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = rim(); ctx.fillStyle = paint(d.item); ctx.fill(); ctx.stroke(); }
+      placed = []; wins.begin(); for (const d of on) if (d.item.label) drawExplained(ctx, d, last, W, H); wins.end();
       // an offer: a faint ring in the field's colour, the same size as a handle's mark (it is a handle not yet used)
       ctx.globalAlpha = 0.45;
-      for (const d of drawnOffers) { ctx.lineWidth = 2.5; ctx.strokeStyle = d.item.colour; ctx.beginPath(); ctx.arc(d.at.x, d.at.y, 7, 0, Math.PI * 2); ctx.stroke(); }
+      for (const d of drawnOffers) { ctx.lineWidth = 2.5; ctx.strokeStyle = paint(d.item); ctx.beginPath(); ctx.arc(d.at.x, d.at.y, 7, 0, Math.PI * 2); ctx.stroke(); }
       ctx.globalAlpha = 1;
     }
     return { marks: drawnMarks, offers: drawnOffers };
@@ -155,10 +174,10 @@ function mount(stage, win, itemsNow, hooks = {}) {
   const drawStretch = (ctx, d, at) => {
     const strip = stretchStrip(at.ghost, d.item); if (!strip) return;
     const scr = toScreenOf(at.pose, at.W, at.H), P = strip.map((q) => [scr(q.a), scr(q.b)]);
-    ctx.save(); ctx.globalAlpha = d.item.lit ? 0.38 : 0.16; ctx.fillStyle = d.item.colour; ctx.beginPath();
+    ctx.save(); ctx.globalAlpha = d.item.lit ? 0.38 : 0.16; ctx.fillStyle = paint(d.item); ctx.beginPath();
     for (let i = 1; i < P.length; i++) { const [a0, b0] = P[i - 1], [a1, b1] = P[i]; if (!a0 || !b0 || !a1 || !b1) continue; ctx.moveTo(a0.x, a0.y); ctx.lineTo(a1.x, a1.y); ctx.lineTo(b1.x, b1.y); ctx.lineTo(b0.x, b0.y); ctx.closePath(); }
     ctx.fill();
-    if (d.item.lit) { ctx.globalAlpha = 0.9; ctx.lineWidth = 2; ctx.strokeStyle = d.item.colour; for (const k of [0, 1]) { ctx.beginPath(); let on = false; for (const pr of P) { const q = pr[k]; if (!q) { on = false; continue; } if (on) ctx.lineTo(q.x, q.y); else { ctx.moveTo(q.x, q.y); on = true; } } ctx.stroke(); } }
+    if (d.item.lit) { ctx.globalAlpha = 0.9; ctx.lineWidth = 2; ctx.strokeStyle = paint(d.item); for (const k of [0, 1]) { ctx.beginPath(); let on = false; for (const pr of P) { const q = pr[k]; if (!q) { on = false; continue; } if (on) ctx.lineTo(q.x, q.y); else { ctx.moveTo(q.x, q.y); on = true; } } ctx.stroke(); } }
     ctx.restore();
   };
   // On the tick, small arrows along the road both ways (it is dragged along the road), and its label beside it, in the handles' tip style
@@ -166,27 +185,33 @@ function mount(stage, win, itemsNow, hooks = {}) {
     const m = stationAt(at.ghost, d.item.from); if (!m || !m.T) return;
     const scr = toScreenOf(at.pose, W, H), c = scr(m.pos), ahead = scr([m.pos[0] + m.T[0], m.pos[1] + m.T[1], m.pos[2] + m.T[2]]); if (!c) return;
     let ux = 1, uy = 0; if (ahead) { const l = Math.hypot(ahead.x - c.x, ahead.y - c.y); if (l > 1e-6) { ux = (ahead.x - c.x) / l; uy = (ahead.y - c.y) / l; } }
-    const ink = T.css('--ink', '#0b0d11'), reach = d.item.lit ? 26 : 20, gap = 9;
+    const ink = rim(), reach = d.item.lit ? 26 : 20, gap = 9;
     // the arrows stand at 0.6 of the half width either side: off the centre (the climb's handle at mid-piece) and off the edges (the bank's strokes, the turn's handle)
     const h = d.item.half > 0 ? d.item.half : 4, spots = [-0.6 * h, 0.6 * h].map((u) => scr(across(m, u))).filter(Boolean);
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    for (const [w, colour] of [[5, ink], [2.2, d.item.colour]]) {
+    for (const [w, colour] of [[5, ink], [2.2, paint(d.item)]]) {
       ctx.lineWidth = w; ctx.strokeStyle = colour; ctx.beginPath();
       for (const o of spots) for (const sg of [-1, 1]) { const sx = o.x + ux * gap * sg, sy = o.y + uy * gap * sg, ex = o.x + ux * reach * sg, ey = o.y + uy * reach * sg; ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.moveTo(ex, ey); ctx.lineTo(ex - (ux * 5 + -uy * 4) * sg, ey - (uy * 5 + ux * 4) * sg); ctx.moveTo(ex, ey); ctx.lineTo(ex - (ux * 5 - -uy * 4) * sg, ey - (uy * 5 - ux * 4) * sg); }
       ctx.stroke();
     }
     const cut = d.item.label.indexOf(' · drag'), lines = cut > 0 ? [d.item.label.slice(0, cut), d.item.label.slice(cut + 3)] : [d.item.label];
-    ctx.font = 'bold 12px system-ui, "Segoe UI", sans-serif';
+    ctx.font = MW.font(T);
     const w = Math.max(...lines.map((t) => ctx.measureText(t).width)) + 12, hgt = 6 + 18 * lines.length;
     // beside the tick, off the road: along the screen normal to the road, on the upper side (above it when the road runs across the screen)
     const nx = -uy, ny = ux, sgn = ny > 0 ? -1 : 1, ox = c.x + nx * 44 * sgn, oy = c.y + ny * 44 * sgn;   // 44 px: past the tick's arrows (reach 26)
     const avoid = (typeof hooks.avoid === 'function' ? hooks.avoid() || [] : []).concat(placed);   // the handles' boxes, and the labels already placed this draw
     const r = placeLabel({ x: ox - w / 2, y: oy - hgt, w, h: hgt }, { W, H, top: hudBottom(), avoid }), bx = r.x, by = r.y; placed.push(r);
-    ctx.globalAlpha = 1; ctx.fillStyle = T.alpha('--veil', 0.92, '#0b0d11'); ctx.fillRect(bx, by, w, hgt);
-    ctx.strokeStyle = d.item.colour; ctx.lineWidth = d.item.lit ? 2.5 : 1.5; ctx.strokeRect(bx, by, w, hgt);
-    ctx.fillStyle = T.css('--on-ink', '#eef1f6'); ctx.textBaseline = 'middle'; lines.forEach((t, i) => ctx.fillText(t, bx + 6, by + 12 + 18 * i));
+    wins.put({ x: bx, y: by, w, h: hgt }, lines, paint(d.item), { edge: 1.5, lit: !!d.item.lit, firstY: 12 });   // L242: the theme's window; L251: an element (markwindow.js layer)
     ctx.restore();
   };
+  // L242: a mark's colour as the theme draws it (handles.js paintOf: --mark-<field> over today's); the edge's own colour is --mark-edge; the rim under it all --mark-rim
+  const paint = (it) => (it.field === 'edge' || it.field === 'edgeR' ? MW.colourOf(T, 'edge', it.colour) : HD.paintOf(T, it.kind));
+  const rim = () => T.css('--mark-rim', T.css('--ink', '#0b0d11'));
+  const keyOf = (it) => `${it.field}:${it.index}`;
+  const dotOf = (d) => { const st = d.strokes[0]; return { x: (st.a.x + st.b.x) / 2, y: (st.a.y + st.b.y) / 2 }; };
+  const shownNow = (d, nowMs) => !!(d.item.lit || (drag && drag.kind === 'mark' && keyOf(drag.d.item) === keyOf(d.item)) || hover === keyOf(d.item)
+    || flashes.some((x) => x.field === d.item.field && Math.abs(x.from - d.item.from) < 1e-6 && x.until > nowMs));
+  const hitMark = (p) => drawnMarks.find((d) => Math.hypot(dotOf(d).x - p.x, dotOf(d).y - p.y) <= HIT_PX || d.strokes.some((st) => segDist(p, st.a, st.b) <= HIT_PX));
   const frame = () => { raf = win.requestAnimationFrame(frame); if (!drag) drawNow(); };
   raf = win.requestAnimationFrame(frame);
   const local = (e) => { const r = stage.getBoundingClientRect ? stage.getBoundingClientRect() : { left: 0, top: 0 }; return { x: e.clientX - r.left, y: e.clientY - r.top }; };
@@ -196,7 +221,7 @@ function mount(stage, win, itemsNow, hooks = {}) {
     const p = local(e);
     if (hooks.yields && hooks.yields(p)) return;   // L140 (B's G4, G10): the press is a handle's
     const offer = drawnOffers.find((d) => Math.hypot(d.at.x - p.x, d.at.y - p.y) <= HIT_PX);
-    const mark = offer ? null : drawnMarks.find((d) => d.strokes.some((st) => segDist(p, st.a, st.b) <= HIT_PX));
+    const mark = offer ? null : hitMark(p);
     if (!offer && !mark) return;
     take(e);
     drag = { kind: offer ? 'offer' : 'mark', d: offer || mark, start: p, moved: false, ghost: last.ghost, pose: last.pose, W: last.W, H: last.H };
@@ -204,7 +229,7 @@ function mount(stage, win, itemsNow, hooks = {}) {
     if (hooks.onDragStart) hooks.onDragStart(drag.d.item);
   };
   const move = (e) => {
-    if (!drag) return;
+    if (!drag) { const h = hitMark(local(e)); hover = h ? keyOf(h.item) : null; return; }   // hover only: the event is not taken, so the handles and the camera still get it
     take(e);
     const p = local(e), { ghost, pose, W, H } = drag;
     if (!ghost || !pose) return;
@@ -234,7 +259,7 @@ function mount(stage, win, itemsNow, hooks = {}) {
   stage.addEventListener('pointerdown', down, { capture: true }); stage.addEventListener('pointermove', move, { capture: true });
   stage.addEventListener('pointerup', up, { capture: true }); stage.addEventListener('pointercancel', up, { capture: true });
   return { drawNow, marks: () => drawnMarks.slice(), offers: () => drawnOffers.slice(), tick: () => (drawnMarks[0] ? { s: drawnMarks[0].s } : null),
-    unmount() { win.cancelAnimationFrame(raf); canvas.remove(); stage.removeEventListener('pointerdown', down, { capture: true }); stage.removeEventListener('pointermove', move, { capture: true }); stage.removeEventListener('pointerup', up, { capture: true }); stage.removeEventListener('pointercancel', up, { capture: true }); } };
+    unmount() { win.cancelAnimationFrame(raf); canvas.remove(); wins.remove(); stage.removeEventListener('pointerdown', down, { capture: true }); stage.removeEventListener('pointermove', move, { capture: true }); stage.removeEventListener('pointerup', up, { capture: true }); stage.removeEventListener('pointercancel', up, { capture: true }); } };
 }
 
 module.exports = { styleOf, stationAt, markStroke, tickAt, markText, stretchStrip, mount, EDGE_COLOUR };

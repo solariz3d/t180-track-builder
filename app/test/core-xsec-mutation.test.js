@@ -22,7 +22,7 @@ const MUTATIONS = [
   { id: 'X8 (KE7-2) the edge cell wired to the cup values', file: 'core/panel.js', from: 'edge: pairOf(r, XS.READOUT.edge, fmtCup)', to: "edge: pairOf(r, ['cupFromDeg', 'cupToDeg'], fmtCup)", caughtBy: 'xsec panel (A' },
   { id: 'X9 the edge start shown to one decimal', file: 'core/panel.js', from: 'Math.round(Math.abs(x) * 100 + 1e-7) / 100', to: 'Math.round(Math.abs(x) * 10 + 1e-7) / 10', caughtBy: 'xsec panel: a changed field is a target' },
   { id: 'X10 the edge field is not on the panel', file: 'core/panel.js', from: "fieldAt('left edge °', edge, 'edge'), ", to: '', caughtBy: 'xsec panel: the three fields are on the panel' },   // AMENDED: the anchor follows the field's new label, "left edge °"; same mutant
-  { id: 'X11 the new fields do not redraw the readout', file: 'core/panel.js', from: 'for (const f of [edge, edgeR, start, tube]) f.oninput', to: 'for (const f of []) f.oninput', caughtBy: 'xsec panel: the edge angle and the edge start each redraw' },   // found 2026-10-05: survived since the undo guard (8926789); its own row now
+  { id: 'X11 the new fields do not redraw the readout', file: 'core/panel.js', from: 'for (const f of [edge, edgeR, widthR, start, tube]) f.oninput', to: 'for (const f of [widthR]) f.oninput', caughtBy: 'xsec panel: the edge angle and the edge start each redraw' },   // AMENDED (L258, pane B): the right width (D677 b) changed this string; the mutant is the same. Found 2026-10-05: survived since the undo guard (8926789); its own row now
   { id: 'X12 an untouched edge field is sent as a target', file: 'core/panel.js', from: "edge: asTyped('edge')", to: 'edge: HEAD.edge[0].value', caughtBy: 'xsec panel: the three fields are on the panel' },
   { id: 'X13 the edge has no "at start"', file: 'core/panel.js', from: "cup: 'c', edge: XS.CHANNEL.edge, ", to: "cup: 'c', ", caughtBy: 'xsec extendOptions: the new fields take the "at start" box' },
   { id: 'X14 the head state drops the cross-section channels', file: 'core/coreshell.js', from: 'c: e.c.v, ...XS.headOf(e, headIsTube) }', to: 'c: e.c.v }', caughtBy: 'xsec headState' },
@@ -45,7 +45,9 @@ const MUTATIONS = [
   { id: 'X27 a new document leaves a field disabled', file: 'core/panel.js', from: "for (const [k, f] of [['cup', cup], ['tube', tube]]) { f.disabled = false;", to: "for (const [k, f] of [['cup', cup], ['tube', tube]]) {", caughtBy: 'xsec panel: a piece is a cup OR a tube' },
   { id: 'X28 the cup-or-tube rule is never wired', file: 'core/panel.js', from: 'f.oninput = f.onchange = () => { exclusive(f); ghost(); };', to: 'f.oninput = f.onchange = ghost;', caughtBy: 'xsec panel: a piece is a cup OR a tube' },
   // a typed full turn (the spiral on RIBBON CORKSCREW TEST, 2026-11-02): kept a full turn, not read as none
-  { id: 'X32 a typed full turn is wrapped to none again', file: 'core/panel.js', from: 'Math.abs(T) === 360 ? String(T) :', to: 'false ? String(T) :', caughtBy: 'xsec panel: a spiral of -90° pieces typed on to -360' },
+  // AMENDED BY NAME (D677): its anchor was 'Math.abs(T) === 360 ? String(T) :', the full turn's exception to the typed wrap. D677 lays a typed bank as typed, in the
+  // head's own turn (panel.js bankTarget), so there is no wrap and no exception; the same failure is now the typed value wrapped before it is laid
+  { id: 'X32 a typed full turn is wrapped to none again', file: 'core/panel.js', from: '!Number.isFinite(T) ? t : inHeadTurn(T); };', to: '!Number.isFinite(T) ? t : inHeadTurn(HD.wrapTurn(T)); };', caughtBy: 'xsec panel: a spiral of -90° pieces typed on to -360' },
 ];
 
 function runMutant(m) {

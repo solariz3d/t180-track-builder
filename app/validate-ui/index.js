@@ -9,7 +9,12 @@
 //   · the load graph (graph.js): the hardest line's load along the track, the 20 g and 90 g limits, red and amber
 //     stretches shaded. HIDDEN while there is no load (no speed model). It replaced a colour ribbon that
 //     painted an all-grey bar while there were no loads (a reported issue);
-//   · every red and amber range with its reason and FINDINGS/ARCHITECTURE source; every jump with both landings.
+//   · every red and amber range with its reason and FINDINGS/ARCHITECTURE source; every jump with both landings;
+//   · (D682, his word 2026-11-30 08:55: the checker counts the lane too) THE PIT LANE's problems, as the preview's HUD says them: the preview checks the lane with the
+//     edge (app/preview/edgejob.js) and announces 't180:lane' { state: 'none' | 'checking' | 'current', red, closed, text }, text the HUD's own words; this panel asks
+//     for it once at mount ('t180:lane-request') and follows the event. A 'current' lane's line is listed and counted: RED on a closed lap (its export refuses),
+//     AMBER on an open track (a Test export lists them as warnings). While 'checking' it says the lane is being checked and counts none of it (it would be another
+//     lap's count, D680). 'none': nothing.
 //
 // WHAT IT GIVES THE PREVIEW (a seam proposed here, not yet agreed): after every update, root dispatches a
 // bubbling CustomEvent 't180:validation' with detail { path, result, map, levelAt(s, u), rgbaAt(s, u), arcs }. The
@@ -50,14 +55,38 @@ function mount(root, shell) {
   const csp = el('input', { type: 'checkbox', checked: S.get('csp', true) !== false });   // the saved setting (on when nothing is saved, as before)
   const graph = el('canvas', { width: 480, height: 96, className: 'v-graph', style: 'width: 100%; height: 96px;' });
   const list = el('ul', { className: 'v-list' });
-  root.append(el('label', {}, [csp, ' CSP (wall raycasting)']), head, graph, list);
+  const laneList = el('ul', { className: 'v-list' }), laneItem = el('li', { className: 'v-lane' });   // the pit lane's line (D682), apart from the checker's own list
+  root.append(el('label', {}, [csp, ' CSP (wall raycasting)']), head, laneList, graph, list);
+  let lane = null, shownState = null;   // lane: the preview's 't180:lane' detail; shownState: the state last rendered
+  // the lane's [red, amber] to add to the checker's counts: only the shown lap's ('current'), red where the export refuses (closed), amber where a Test export warns (open)
+  const laneCounts = () => (lane && lane.state === 'current' && lane.red > 0 ? (lane.closed ? [lane.red, 0] : [0, lane.red]) : [0, 0]);
+  function paintLane() {
+    const on = lane && (lane.state === 'checking' || (lane.state === 'current' && lane.text));
+    if (on) {
+      laneItem.textContent = lane.state === 'checking' ? 'pit lane: being checked…' : lane.text;
+      laneItem.style.cssText = lane.state === 'checking' ? '' : `color: ${textCss(lane.closed ? LEVEL.RED : LEVEL.AMBER)}`;
+    }
+    laneList.replaceChildren(...(on ? [laneItem] : []));
+  }
+  const onLaneEv = (e) => { lane = e.detail || null; paintLane(); if (shownState) head.textContent = headText(shownState); };
+  const listens = typeof document.addEventListener === 'function' && typeof document.dispatchEvent === 'function';
+  if (listens) {
+    document.addEventListener('t180:lane', onLaneEv);
+    document.dispatchEvent(new CustomEvent('t180:lane-request', { detail: { reply: (l) => { lane = l || null; } } }));
+    paintLane();
+  }
+  const offLane = () => { if (listens && typeof document.removeEventListener === 'function') document.removeEventListener('t180:lane', onLaneEv); };
 
   const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (f) => setTimeout(f, 16);
-  function render(state) {
-    const s = summary(state);
-    head.textContent = state.error ? `not validated: ${state.error}`
+  function headText(state) {
+    const s = summary(state), [lr, la] = laneCounts();
+    return state.error ? `not validated: ${state.error}`
       : state.checking && !state.result ? 'checking…'
-      : `${s.red} red · ${s.amber} amber${s.lap && s.lap.reason === 'open' && s.lap.ok !== true && s.lap.ok !== false ? '' : ` · ${lapText(s.lap)}`} · ${s.jumps} jump${s.jumps === 1 ? '' : 's'}${s.jumpsPending ? ` (${s.jumpsPending} waiting for ${s.jumpsPending === 1 ? 'its landing' : 'their landings'})` : ''}${s.pendingFrom != null ? ` · checked to ${Math.round(s.pendingFrom)} m, the rest when the drag ends` : ''}${state.checking ? ' · checking…' : ''}`;
+      : `${s.red + lr} red · ${s.amber + la} amber${s.lap && s.lap.reason === 'open' && s.lap.ok !== true && s.lap.ok !== false ? '' : ` · ${lapText(s.lap)}`} · ${s.jumps} jump${s.jumps === 1 ? '' : 's'}${s.jumpsPending ? ` (${s.jumpsPending} waiting for ${s.jumpsPending === 1 ? 'its landing' : 'their landings'})` : ''}${s.pendingFrom != null ? ` · checked to ${Math.round(s.pendingFrom)} m, the rest when the drag ends` : ''}${state.checking ? ' · checking…' : ''}`;
+  }
+  function render(state) {
+    shownState = state;
+    head.textContent = headText(state);
     head.style.color = state.error ? textCss(LEVEL.RED) : '';
     const gm = 'graph' in state ? state.graph : graphModel(state);   // the worker sends its graph ready-made
     graph.style.display = gm ? '' : 'none';   // hidden while there is no load to draw
@@ -94,7 +123,7 @@ function mount(root, shell) {
   }
   const trackPath = () => { let got = null; document.dispatchEvent(new CustomEvent('t180:track-request', { detail: { reply: (x) => { got = x; } } })); return got && got.path ? got.path : null; };
   const worker = mountWorker();
-  if (worker) return worker;
+  if (worker) return { dispose: () => { offLane(); worker.dispose(); } };
   let ctl = null;
   // there is no design-speed slider any more; the controller checks at full speed (panel.js). The slider it replaced never sized the
   // equation core's jump ramps either, whatever an older note here said: src/core/adapter.js toSegments sizes them at MACH6.designSpeedKmh, 460 km/h
@@ -105,7 +134,7 @@ function mount(root, shell) {
   ctl = createValidationController(shell, { csp: csp.checked, onUpdate: render, schedule: raf, sharedPath });   // from the saved setting
   csp.onchange = () => ctl.setCsp(csp.checked);
   const offCsp = followCsp();
-  return { dispose: () => { offCsp(); ctl.dispose(); } };
+  return { dispose: () => { offLane(); offCsp(); ctl.dispose(); } };
 
   /** the box and the saved setting follow each other: a click saves it; a change in Settings ticks the box and runs its own handler (a re-check), as a click would. */
   function followCsp() {

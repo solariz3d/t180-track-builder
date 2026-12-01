@@ -68,13 +68,18 @@ const SECOND_FROM_SHARE = 0.85;
 // as degrees, the panel's default and his S) leads the bank; a turn read as a rate keeps the marks it had
 // DEFAULT_FLOOR_M: extend.js SECOND_FLOOR_M, used only when no shell passes the floor in (extendOptions called on its own)
 const EXTRA_BANK_LEAD_SHARE = 0.12, DEFAULT_FLOOR_M = 20;
-const SECOND_FIELDS = Object.freeze(['turn', 'climb', 'bank', 'width', 'cup', 'edge', 'edgeR']);
-const SECOND_NAME = Object.freeze({ turn: 'turn', climb: 'climb', bank: 'bank', width: 'width', cup: 'cup', edge: 'left edge', edgeR: 'right edge' });
+// widthR (D677 (b), the right side's own width) is last: its changes are typed as the right side's width and sent as its difference from the width in force at each mark, so the width's list is laid first
+const SECOND_FIELDS = Object.freeze(['turn', 'climb', 'bank', 'width', 'cup', 'edge', 'edgeR', 'widthR']);
+const SECOND_NAME = Object.freeze({ turn: 'turn', climb: 'climb', bank: 'bank', width: 'width', cup: 'cup', edge: 'left edge', edgeR: 'right edge', widthR: 'right width' });
 /** the core's shortest segment for a change of channel ch from a to b, in metres, by the function given (the shell's secondMinM); 0 where none is given or it says nothing */
 // D642 (pane B's additive model, its hand-back §3): a field's first ramp still moving under its later changes, as extend.js secondMinM takes it: { step, length } in the
 // core's units when the ramp runs the whole piece (no early transition); null otherwise (a ramp done early has stopped before any change), and null with no step. `from` is
 // where the ramp starts, read as the core reads it (extend.js changeLists startV): on an empty track the first piece starts AT its typed values (out.first), so it has no
 // ramp; else the head's value, 0 when no head is given (as extendOptions' fromDeg reads it)
+// D677 C1, THE LANDING'S CROSS-SECTION: after a bare flight (`afterFlight`) the typed width, cup, edges and edge start are the landing's START, as every typed value is on
+// an empty track; the turn, climb and bank are not (the landing starts level at its flight's bank, src/core/extend.js landingStart, which reads only these channels)
+const LANDING_FIRST = Object.freeze(['w', 'c', 'e', 'er', 's', 'wd']);
+const landingFirst = (targets) => Object.fromEntries(LANDING_FIRST.filter((ch) => targets[ch] !== undefined).map((ch) => [ch, targets[ch]]));
 const rampStart = (first, head, ch) => (first && Number.isFinite(first[ch]) ? first[ch] : head && Number.isFinite(head[ch]) ? head[ch] : 0);
 const baseOfRamp = (tr, target, from, L) => { if (tr !== undefined || !Number.isFinite(target) || !Number.isFinite(from) || !(L > 0) || target === from) return null; return { step: target - from, length: L }; };
 const secondMinOf = (minM, ch, a, b) => { if (typeof minM !== 'function' || !Number.isFinite(a) || !Number.isFinite(b)) return 0; const m = minM(ch, a, b); return Number.isFinite(m) && m > 0 ? m : 0; };
@@ -89,6 +94,21 @@ const up2 = (x) => Math.ceil(x * 100 - 1e-9) / 100, down2 = (x) => Math.floor(x 
  * the piece (his S: +90 then −90 turns at the middle), but within the same bounds as above: after the previous mark plus that corner's minimum, and before the room the
  * later corners need. Without cornerMin (a shell before R1) the split is plain. The FIRST corner's own shortest (the head's shortestTurnBy) is not passed to the panel.
  */
+/**
+ * THE FLOWING BANK's blank marks (LAP 3): `ats` is the first target's at, then each row's, null where left blank. A run of blanks is spread evenly between the typed
+ * marks either side of it (the piece's start before the first; after the last, the piece's end, which the last blank takes), to 0.01 m. Typed ones are sent as typed.
+ */
+function flowAts(length, ats) {
+  const L = Number(length), out = ats.slice(), n = out.length;
+  for (let k = 0; k < n;) {
+    if (out[k] !== null) { k++; continue; }
+    let j = k; while (j < n && out[j] === null) j++;
+    const a = k === 0 ? 0 : out[k - 1], tail = j === n, b = tail ? L : out[j], m = j - k + (tail ? 0 : 1);
+    for (let i = k; i < j; i++) out[i] = near2(a + ((b - a) * (i - k + 1)) / m);
+    k = j;
+  }
+  return out;
+}
 function changeFroms(length, list, first, ch, { lo = 0, corner = false, minM = null, cornerMin = null, firstAt = null, floor = 0 } = {}) {
   const L = Number(length), n = list.length, out = [];
   if (!(L > 0)) return list.map((x) => x.from);
@@ -155,7 +175,7 @@ function routeStartM(from, to, length) {
   const want = Math.max(AT_START_M, (ROUTE_SPREAD * Math.abs(to - from)) / ROUTE_BAR), cap = Math.max(Math.min(AT_START_M, length), length / 2);
   return Math.min(Math.ceil(want * 10 - 1e-9) / 10, cap);
 }
-const FIELD_CHANNEL = Object.freeze({ turn: 'kh', climb: 'kv', bank: 'phi', width: 'w', cup: 'c', edge: XS.CHANNEL.edge, edgeR: 'er', start: XS.CHANNEL.start, tube: XS.CHANNEL.tube });
+const FIELD_CHANNEL = Object.freeze({ turn: 'kh', climb: 'kv', bank: 'phi', width: 'w', cup: 'c', edge: XS.CHANNEL.edge, edgeR: 'er', widthR: 'wd', start: XS.CHANNEL.start, tube: XS.CHANNEL.tube });
 // THE "EARLY" BOX'S WORDS, ONE PER ROW, each what extendOptions does with that field ticked:
 //   bank, cup, left and right edge: F (crossStartM): F_RAMP_M laid in three quarters, 225 m, done by 234.5 m on the user's piece (the comment above), so "about 235 m";
 //     longer for a big change (the roll bar), within half the piece, which the bank's alone may pass;
@@ -172,6 +192,7 @@ const EARLY_TITLE = Object.freeze({
   edge: `Reach this left edge early: ${EARLY_F}. A big change takes longer, so it never changes faster than the checker's roll limit. Unticked, the change spreads over the whole piece.`,
   edgeR: `Reach this right edge early: ${EARLY_F}. A big change takes longer, so it never changes faster than the checker's roll limit. Unticked, the change spreads over the whole piece.`,
   width: `Reach this width early: ${EARLY_F}. Unticked, the change spreads over the whole piece.`,
+  widthR: `Reach this right width early: ${EARLY_F}. Unticked, the change spreads over the whole piece.`,
   start: `Reach this edge start early: the edge moves to where you typed ${EARLY_SHORT}, then stays there. Unticked, it moves there over the whole piece.`,
   tube: `Reach this tube sweep early: the sweep you typed is reached ${EARLY_SHORT}, then held. Unticked, it changes over the whole piece.`,
 });
@@ -183,9 +204,15 @@ const EARLY_TITLE = Object.freeze({
 // change, ending at a climb rate of 0 (a steady pitch, level only when it ends at pitch 0).
 // `head`: the head's end values as coreshell headState gives them (phi in rad; c, e, er in degrees), which a cross-section ramp at the start is measured from;
 // without one (an empty track, or a caller that has none) the change is measured from 0
-function extendOptions({ length, turn, climb, bank, width, cup, edge, edgeR, start, tube, grip, empty = false, atStart = {}, turnAs = 'rate', head = null, changes = null, secondMinM = null, cornerChangeMinM = null, secondFloorM = null, bankFloorM = null, bankRefusal = null }) {
+// `bankFlow` (the "flow" box on the bank field) and `bankAt` (its "at m"): THE FLOWING BANK (smooth banked turns, LAP 3, the plan's Part 5; driven side by side
+// with today's bank on one layout, 2026-11-24, it was the better). Ticked, with a bank target, the bank PASSES THROUGH its marks as one curve (src/core/extend.js
+// bankShape 'flow'): the bank field's target at `bankAt` (transition.phi; blank: the early ramp's end when "early" is ticked, else laid by flowAts), then each
+// extra bank row's then at its from (through.phi). Left out or false, nothing here changes, to the byte
+function extendOptions({ length, turn, climb, bank, width, cup, edge, edgeR, widthR = null, start, tube, grip, empty = false, afterFlight = false, atStart = {}, turnAs = 'rate', head = null, changes = null, secondMinM = null, cornerChangeMinM = null, secondFloorM = null, bankFloorM = null, bankRefusal = null, bankFlow = false, bankAt = null, dragging = false }) {
   const targets = {}, num = (v) => (v === '' || v === null || v === undefined ? null : Number(v));
-  const t = num(turn), c = num(climb), b = num(bank), w = num(width), k = num(cup), corner = turnAs === 'corner' && t !== null && t !== 0, climbCorner = turnAs === 'corner' && c !== null && c !== 0;
+  // a corner of 0 with extra turn rows is still a first corner (the S he drove: turn 0, then +92 from 80 and -91 from 200; pane O, 2026-11-24): it sends turnDeg 0 so the rows have one to follow
+  const turnRows = turnAs === 'corner' && ((changes && changes.turn) || []).some((x) => num(x.then) !== null && Number.isFinite(num(x.then)));
+  const t = num(turn), c = num(climb), b = num(bank), w = num(width), k = num(cup), corner = turnAs === 'corner' && t !== null && (t !== 0 || turnRows), climbCorner = turnAs === 'corner' && c !== null && c !== 0;
   if (turnAs !== 'rate' && turnAs !== 'corner') throw new Error(`BAD_TURN_AS: the turn is read as 'rate' or 'corner', got ${turnAs}`);
   if (t !== null && !corner) targets.kh = t * DEG / 100;          // degrees of heading per 100 m
   if (c !== null && !climbCorner) targets.kv = c * DEG / 100;          // degrees of pitch per 100 m
@@ -193,6 +220,16 @@ function extendOptions({ length, turn, climb, bank, width, cup, edge, edgeR, sta
   // the core's φ channel winds continuously, and a wrap here would turn a 360° spiral into no roll at all)
   if (b !== null) targets.phi = b * DEG;
   if (w !== null) targets.w = w;                        // m
+  // THE RIGHT WIDTH (D677 (b); the user, 2026-11-26 23:00: "it allows for new tracks to have the individual sides of width"): typed as the right side's own width in m, sent as
+  // wd, its difference from the width (src/core/document.js), so blank follows the width and the width typed alone moves both sides. The width it is measured from is
+  // the typed one, else the head's: an empty track's head is its start (the shell's headState)
+  const wR = num(widthR);
+  // L258 F2 (pane O's delta read): the fields SHOW a width to two decimals (show, near2), while the head's width may carry more (typed so, or left by the width brush).
+  // With the width left as shown (no width target), a right width typed AS THE WIDTH IS SHOWN means back to the width: wd 0, which Extend ends at exactly 0
+  // (src/core/extend.js endAsked), so SPLIT_HEAD's advice and the CHANGELOG's way back hold. Any other number is measured as before, from the width in force to the
+  // millimetre (19.133 beside a width shown 19.13 that is 19.1346 is wd -0.0016); with the width typed too, wd is the difference of the two typed numbers
+  const backToWidth = (typed, ref) => targets.w === undefined && typed === near2(ref);
+  if (wR !== null) { const ref = w !== null ? w : head && Number.isFinite(head.w) ? head.w : null; if (ref === null) throw new Error('BAD_RIGHT_WIDTH: the right width is measured from the width: type the width too, or give the head'); targets.wd = wR - ref; if (backToWidth(wR, ref)) targets.wd = 0; }
   // the CUP: the channel c holds DEGREES, so the typed value goes in as it is. It is NOT clamped here: the core's guard
   // binds the DOCUMENT to [0, 150] and refuses by name, and a clamp here would hide that guard
   if (k !== null) targets.c = k;
@@ -215,13 +252,14 @@ function extendOptions({ length, turn, climb, bank, width, cup, edge, edgeR, sta
   const fromDeg = (ch) => { const v = head && Number.isFinite(head[ch]) ? head[ch] : 0; return ch === 'phi' ? v / DEG : v; };
   for (const [f, ch] of Object.entries(FIELD_CHANNEL)) if (atStart[f] && targets[ch] !== undefined) {
     transition[ch] = XS_START.has(ch) ? crossStartM(fromDeg(ch), ch === 'phi' ? targets.phi / DEG : targets[ch], out.length, SWELL_SPREAD, ch === 'phi')
-      : ch === 'w' ? Math.min(F_RAMP_M, Math.max(Math.min(AT_START_M, out.length), out.length / 2))
+      : ch === 'w' || ch === 'wd' ? Math.min(F_RAMP_M, Math.max(Math.min(AT_START_M, out.length), out.length / 2))
       : ch === 'kh' || ch === 'kv' ? routeStartM(fromDeg(ch), targets[ch], out.length) : Math.min(AT_START_M, out.length);
-    if (!XS_START.has(ch) && ch !== 'w') continue;
+    if (!XS_START.has(ch) && ch !== 'w' && ch !== 'wd') continue;
     if (ch === 'phi') out.bankShape = startShapeOf(transition.phi);
     else (out.startShapes = out.startShapes || {})[ch] = startShapeOf(transition[ch]);
   }
-  let bankComfort = null; const items0 = { bank: ((changes && changes.bank) || []).map((x) => ({ from: num(x.from) })) };   // (2026-11-10) the bank's comfort-clamped marks, asked for only when the floor's are refused
+  const flow = !!bankFlow && b !== null;   // the flowing bank: its marks are sent as through.phi below, never as the bank's changes (the core refuses both together)
+  let bankComfort = null; const items0 ={ bank: ((changes && changes.bank) || []).map((x) => ({ from: num(x.from) })) };   // (2026-11-10) the bank's comfort-clamped marks, asked for only when the floor's are refused
   // THE LATER CHANGES (L139; L135 the bank's): each field's list in the core's units, each change with its own from (B's names, 2026-11-05):
   // changes: { kh|kv|phi|w|c|e|er: [{ from, target }, …] }, and as corners changes.turnDeg / climbDeg: [{ from, deg }, …] after the first corner. Only for a field with a
   // target of its own; a then left blank is no change. NOT clamped: the core refuses a mark out of range, or a segment under its minimum, by name (BAD_SECOND, naming the
@@ -238,10 +276,13 @@ function extendOptions({ length, turn, climb, bank, width, cup, edge, edgeR, sta
       later[key] = items.map((x, k) => ({ from: froms[k], deg: x.then }));
       continue;
     }
-    const ch = FIELD_CHANNEL[f]; if (targets[ch] === undefined) continue;
-    const per = f === 'turn' || f === 'climb' ? DEG / 100 : f === 'bank' ? DEG : 1, list = items.map((x) => ({ from: x.from, target: x.then * per }));
+    const ch = FIELD_CHANNEL[f]; if (targets[ch] === undefined || (flow && ch === 'phi')) continue;
+    // the right width's changes are typed as the right side's width: each is sent as its difference from the width in force at its mark (the width's own list, laid above, else its target or the head's)
+    const wAt = (s) => { const L = (later.w || []).filter((x) => x.from <= s); return L.length ? L[L.length - 1].target : targets.w !== undefined ? targets.w : head && Number.isFinite(head.w) ? head.w : 0; };
+    const wdAt = (then, s) => { const ref = wAt(s); return backToWidth(then, ref) ? 0 : then - ref; };   // L258 F2: a change typed as the width is shown is back to the width there
+    const per = f === 'turn' || f === 'climb' ? DEG / 100 : f === 'bank' ? DEG : 1, list = items.map((x) => ({ from: x.from, target: f === 'widthR' ? wdAt(x.then, x.from === null ? 0 : x.from) : x.then * per }));
     // D642 (pane B's additive model): a first ramp over the whole piece (no early transition) is still moving under the change, so the change's shortest is asked with it
-    const base = baseOfRamp(transition[ch], targets[ch], rampStart(empty ? targets : null, head, ch), out.length), minM = base && typeof secondMinM === 'function' ? (c, a, b) => secondMinM(c, a, b, base) : secondMinM;
+    const base = baseOfRamp(transition[ch], targets[ch], rampStart(empty ? targets : afterFlight ? landingFirst(targets) : null, head, ch), out.length), minM = base && typeof secondMinM === 'function' ? (c, a, b) => secondMinM(c, a, b, base) : secondMinM;
     // Way 1: the extra bank behind the piece's first extra turn (its list was laid above: turn comes before bank in SECOND_FIELDS)
     const turnList = f === 'bank' ? later.turnDeg : null, lead = turnList && turnList.length ? { firstAt: turnList[0].from - EXTRA_BANK_LEAD_SHARE * out.length, floor: Number.isFinite(secondFloorM) && secondFloorM > 0 ? secondFloorM : DEFAULT_FLOOR_M } : {};
     // (2026-11-10) A BANK CHANGE IS LAID WHERE THE ROAD AS BUILT CARRIES IT (src/core/extend.js bankAsBuilt): its default mark is first clamped only by the bank's fit floor
@@ -249,12 +290,29 @@ function extendOptions({ length, turn, climb, bank, width, cup, edge, edgeR, sta
     // below, once the options are whole), the default marks fall back to the comfort length's clamp, which always lays (a straight road's end, as before)
     const floored = ch === 'phi' && Number.isFinite(bankFloorM) && typeof minM === 'function' ? (c, a, b) => Math.min(bankFloorM, minM(c, a, b)) : minM;
     const froms = changeFroms(out.length, list, targets[ch], ch, { lo: transition[ch] || 0, minM: floored, ...lead });
-    later[ch] = list.map((x, k) => ({ from: froms[k], target: x.target }));
+    later[ch] = list.map((x, k) => ({ from: froms[k], target: f === 'widthR' ? wdAt(items[k].then, froms[k]) : x.target }));   // the right width: against the width at the mark as laid
     if (floored !== minM) bankComfort = () => changeFroms(out.length, list, targets[ch], ch, { lo: transition[ch] || 0, minM, ...lead });
+  }
+  // THE FLOWING BANK's marks (the contract, plan Part 2): the first target at transition.phi, then each extra bank row as { at, target } in through.phi. A blank at is
+  // laid by flowAts; nothing is clamped: the core refuses marks out of order, under its gap, past the piece, or a list it cannot lay inside, by name (BAD_SECOND,
+  // the mark and the room it needs), and the ghost says so in its words. No at and no row: the first target is at the piece's end (the core's own rule), no transition
+  if (flow) {
+    out.bankShape = 'flow';
+    // while a drag runs (`dragging`, the panel's scrubbing) the core is asked only whether the list lays: a refused list's room search cost 30-61 ms, up to 549, a
+    // frame (the second reader's finding 5); the release asks whole, and its refusal names the room
+    if (dragging) out.roomSearch = false;
+    const items = ((changes && changes.bank) || []).map((x) => ({ then: num(x.then), at: num(x.from) })).filter((x) => x.then !== null && Number.isFinite(x.then));
+    const at0 = num(bankAt) !== null ? num(bankAt) : Number.isFinite(transition.phi) ? transition.phi : null;
+    if (at0 !== null || items.length) {
+      const ats = flowAts(out.length, [at0, ...items.map((x) => x.at)]);
+      transition.phi = ats[0];
+      if (items.length) out.through = { phi: items.map((x, k) => ({ at: ats[k + 1], target: x.then * DEG })) };
+    }
   }
   if (Object.keys(later).length) out.changes = later;
   if (Object.keys(transition).length) out.transition = transition;
   if (empty && Object.keys(targets).length) out.first = { ...targets };   // on an empty track the typed values are the first piece's start
+  else if (afterFlight && Object.keys(landingFirst(targets)).length) out.first = landingFirst(targets);   // D677 C1: after a bare flight, the typed cross-section is the landing's start
   if (bankComfort && typeof bankRefusal === 'function' && items0.bank.some((x) => x.from === null) && bankRefusal(out)) {
     const froms = bankComfort(); out.changes = { ...out.changes, phi: out.changes.phi.map((x, k) => ({ ...x, from: froms[k] })) };
   }
@@ -337,11 +395,12 @@ function mount(root, shell, mountOpts = {}) {
   // so the core refuses a value past it by name
   const edge = el('input', { type: 'number', value: '', step: '1', title: 'left edge: how many degrees MORE the LEFT side\'s very edge tilts than the plain profile would, rising smoothly from the edge start out; 0 = off; below 0 it turns DOWN, toward flat and up to 30° past it. Bank still rolls the whole section. Shows the left edge at the head; left as shown, it keeps it; typed, only the left side changes' }),
     // the user, 2026-10-12: bank the outside of a turn harder and turn the inside down, so the inside line is not banked
+    widthR = el('input', { type: 'number', value: '', step: '0.1', min: '0', title: 'right width: the RIGHT side\'s own width in m, measured as the width is (the road\'s right half is half of it). Blank, or left as shown, it follows the width; typed, the right side takes its own width and the left side and the line stay as they are. Shows the right width at the head' }),
     edgeR = el('input', { type: 'number', value: '', step: '1', title: 'right edge: how many degrees MORE the RIGHT side\'s very edge tilts than the plain profile would, like the left edge (below 0 it turns down). Shows the right edge at the head; left as shown, it keeps it; typed, only the right side changes. For a right turn: a big left edge (the outside) and a small right edge (the inside), so the inside line is not banked' }),
     start = el('input', { type: 'number', value: '', step: '0.01', min: '0.5', max: '0.95', title: 'edge start: where the edge curve begins, as a share of the half-width from the centre (0.64 = the outer 36% each side curves more; 0.5 to 0.95). Shows it at the head; left as shown, it keeps it' }),
     tube = el('input', { type: 'number', value: '', step: '1', min: '0', max: '360', title: 'tube sweep: the cross-section as an arc of this many degrees, 0 (none) to 360 (a closed pipe). Shows the sweep at the head; left as shown, it keeps it' });
   // (the right edge is the shell's er; a shell without it, the right follows the left, as the core makes it)
-  const HEAD = { turn: [turn, (h) => h.kh * 100 / DEG], climb: [climb, (h) => h.kv * 100 / DEG], bank: [bank, (h) => HD.wrapTurn(h.phi / DEG)], width: [width, (h) => h.w], cup: [cup, (h) => h.c],
+  const HEAD = { turn: [turn, (h) => h.kh * 100 / DEG], climb: [climb, (h) => h.kv * 100 / DEG], bank: [bank, (h) => HD.wrapTurn(h.phi / DEG)], width: [width, (h) => h.w], widthR: [widthR, (h) => h.w + (Number.isFinite(h.wd) ? h.wd : 0)], cup: [cup, (h) => h.c],
     edge: [edge, (h) => h[XS.CHANNEL.edge]], edgeR: [edgeR, (h) => (Number.isFinite(h.er) ? h.er : h[XS.CHANNEL.edge])], start: [start, (h) => h[XS.CHANNEL.start]], tube: [tube, (h) => h[XS.CHANNEL.tube]] };
   // THE WIDTH REFERENCE (the user: "a drop down that tells you the width of different known t-180 tracks, such as track H, track N, track G"):
   // picking a known track puts its measured median into the width field, like typing it (so on an empty track it is the first piece's start, which is the
@@ -371,7 +430,7 @@ function mount(root, shell, mountOpts = {}) {
       shown[k] = cornerMode() ? '' : show(HEAD[k][1](h)); f.value = shown[k]; lab.textContent = cornerMode() ? `${unit} °` : `${unit} °/100m`; f.setAttribute('title', title[turnAs.value]);
     }
   };
-  const showHead = () => { const h = shell.headState(); for (const [k, [input, of]] of Object.entries(HEAD)) { shown[k] = show(of(h)); input.value = shown[k]; } showTurnHead(h); for (const [k, f] of [['cup', cup], ['tube', tube]]) { f.disabled = false; f.setAttribute('title', baseTitle[k]); } fillWidthLike(); clearSecond(); };   // (baseTitle and clearSecond are set below, before the first draw; the head has no second bank)
+  const showHead = () => { const h = shell.headState(); for (const [k, [input, of]] of Object.entries(HEAD)) { shown[k] = show(of(h)); input.value = shown[k]; } showTurnHead(h); for (const [k, f] of [['cup', cup], ['tube', tube]]) { f.disabled = false; f.setAttribute('title', baseTitle[k]); } fillWidthLike(); clearSecond(); bankAtF.value = ''; };   // (LAP 3: the flowing bank's first at goes with its rows; its box is kept, as "early" is)   // (baseTitle and clearSecond are set below, before the first draw; the head has no second bank)
   // A PIECE IS A CUP OR A TUBE, never both (contract: `c` and `t` targets together are refused BAD_TARGET). CHOSEN: the field changed
   // LAST wins. Changing one puts the other back to what it shows (so it sends no target) and DISABLES it, with a tooltip saying why; putting
   // the changed one back to its shown value enables the other again, and so does every new document (showHead).
@@ -388,12 +447,16 @@ function mount(root, shell, mountOpts = {}) {
   const ZERO_WHEN_EMPTIED = new Set(['turn', 'climb', 'bank', 'cup', 'edge', 'tube']);
   const emptied = (k) => ZERO_WHEN_EMPTIED.has(k) && HEAD[k][0].value === '' && shown[k] !== '';
   const asTyped = (k) => (emptied(k) ? '0' : HEAD[k][0].value === shown[k] ? '' : HEAD[k][0].value);   // untouched = blank = continue
-  // (the user, 18:21-18:24: the bank "continues after 360 forever instead of resetting back to 0 ... same for -360 if it banks the other way"). The bank keeps
-  // within ONE turn and keeps its sign, shown AND applied (HD.wrapTurn: 370 -> 10, -370 -> -10, 300 stays 300, 400 -> 40): the field shows it (HEAD above), a drag
-  // writes it, and a typed value is sent wrapped and otherwise as typed (absolute, as the core keeps its winding; extendOptions unchanged). No nearest-equivalent rewrite.
-  // (the user, 2026-11-02: "when you make the track go all the way around say -360 degrees, it only hits 359.99 and then glitches out"): exactly one turn is
-  // a full turn of roll, sent as typed; wrapTurn read it as 0, so after -270 the piece rolled 270° back to upright. Past one turn it wraps as above.
-  const bankTarget = () => { const t = asTyped('bank'); if (t === '') return t; const T = Number(t); return !Number.isFinite(T) ? t : Math.abs(T) === 360 ? String(T) : String(HD.wrapTurn(T)); };
+  // (the user, 18:21-18:24: the bank "continues after 360 forever instead of resetting back to 0 ... same for -360 if it banks the other way"). The bank SHOWN keeps
+  // within ONE turn and keeps its sign (HD.wrapTurn: 370 -> 10, -370 -> -10, 300 stays 300): the field shows the head so (HEAD above), and a drag writes it so.
+  // (the user, 2026-11-02: "when you make the track go all the way around say -360 degrees, it only hits 359.99 and then glitches out"): exactly one turn is a full turn.
+  // (the user, 2026-11-26 23:00, lighthouse exo_memory/briefs/t180_unmakeable_shapes.md:49-50: past a full turn the bank shown resets to 0 while the road carries the extra degrees into the next turn; D677): a TYPED bank
+  // (the field, an extra row, a flowing bank's mark) is laid as typed IN THE HEAD'S OWN TURN: the head's whole turns (headTurns: 0 within one turn) plus the value, never
+  // wrapped. From -340 a typed -392 rolls on to -392, and the field then shows -32; from there a typed -60 lays -420. Before D677 the typed value was wrapped, and the
+  // road unwound a turn (-340 -> -32). No nearest-equivalent rewrite: from upright a typed 300 is 300, and from -340 a typed -32 is -32 (extendOptions unchanged).
+  const headTurns = () => { const h = shell.headState().phi / DEG; return 360 * Math.round((h - HD.wrapTurn(h)) / 360); };
+  const inHeadTurn = (T) => String(T + headTurns());
+  const bankTarget = () => { const t = asTyped('bank'); if (t === '') return t; const T = Number(t); return !Number.isFinite(T) ? t : inHeadTurn(T); };
   // THE LATER CHANGES IN THE PANEL (L139; plan_l139…, amended a third time: changes are made in the 3D view by dragging an OFFER, and these rows mirror them). Under each
   // field, one row per change: "then" (the field's value from the mark on, in the field's own unit), "from m" (the mark, metres from the piece's start) and a remove. A change
   // made by a drag keeps its mark's SHARE of the piece, so lengthening the piece spreads the marks apart (the user, 06:53Z: "they get like inflated in between each
@@ -413,20 +476,38 @@ function mount(root, shell, mountOpts = {}) {
   // D642: `baseDeg`, the first corner still turning under it (its degrees), as extendOptions asks
   const cornerMin = (o, deg, baseDeg) => { const doc = shell.getState().history.present, v = typeof shell.cornerChangeMinM === 'function' && Number.isFinite(deg) ? shell.cornerChangeMinM(doc, o, deg, baseDeg) : typeof shell.cornerMinM === 'function' ? shell.cornerMinM(doc, o) : null; return Number.isFinite(v) && v > 0 ? v : 0; };
   const secondFloor = () => { const v = typeof shell.secondFloorM === 'function' ? shell.secondFloorM() : null; return Number.isFinite(v) && v > 0 ? v : null; };
+  // THE FLOWING BANK'S BOX (LAP 3, the plan's Part 5): "flow" on the bank field. Ticked, the bank passes through its marks (extendOptions bankFlow): the field's own
+  // target at "at m" (a second line of the field's row, shown only while ticked; blank, laid as extendOptions says, its place shown greyed), each extra bank row a mark "bank 2 ° at m". Kept from piece
+  // to piece, as the "early" boxes are; Undo gives it back with the rows (fieldsNow, putBack)
+  const bankFlow = el('input', { type: 'checkbox', 'aria-label': 'bank flows through its marks', title: 'flow: the bank passes through each mark as one smooth curve, carrying its roll between them (no stop at a mark). The bank °, at the metres in "at", is the first mark; each extra bank is the next, at its own metres' });
+  const bankAtF = el('input', { type: 'number', step: '1', 'aria-label': 'bank at', title: 'where the bank reaches the bank ° above, in metres from the start of the piece (its first mark). Blank: laid evenly with the other marks, or at the piece\'s end with none' });
+  // "at m" is the bank row's LAST child, laid on a second line of that row (app/index.html, .flow-at), as each extra row's "at m" is under its amount: beside "flow"
+  // and "early" on one line, the 260 px column held no room for it (the headless render, LAP 3: the at widened the row and pushed the bank's value and the rows'
+  // remove off the column). Inside the row, so a field's list of changes still sits right after its row (L135 C1, L139 S1)
+  // it reads "bank 1 at m", so the first mark reads as bank 1's, as the rows under it read "bank 2" and "bank 3" (the librarian's look at the LAP 3 render)
+  const bankAtBox = el('span', { class: 'flow-at' }, el('span', { text: 'bank 1 at m' }), bankAtF);
+  const flowBox = el('span', { class: 'at-start', title: bankFlow.getAttribute('title') }, bankFlow, el('span', { text: 'flow' }));
+  const flowOn = () => !!bankFlow.checked;
+  const showFlow = () => { bankAtBox.style.display = flowOn() ? '' : 'none'; };
+  showFlow();
+  bankFlow.onchange = () => { showFlow(); secRelabel('bank'); ghost(); };
+  bankAtF.oninput = bankAtF.onchange = () => { lastTouched = bankAtF; ghost(); };
+  // the bank's marks as the options carry them: the changes, or ticked, the flowing bank's through marks read as changes ({ from: at, target }); null: none
+  const secArr = (o, f) => { const key = secKey(f); if (key === 'phi' && o.bankShape === 'flow') return o.through && o.through.phi ? o.through.phi.map((m) => ({ from: m.at, target: m.target })) : null; return (o.changes && o.changes[key]) || null; };
   const SEC = Object.fromEntries(SECOND_FIELDS.map((f) => [f, { list: [], box: el('div', { class: 'then-list', 'aria-label': `${SECOND_NAME[f]} changes` }) }]));
-  const secUnit = (f) => (f === 'turn' || f === 'climb' ? (cornerMode() ? '°' : '°/100m') : f === 'width' ? 'm' : '°');
+  const secUnit = (f) => (f === 'turn' || f === 'climb' ? (cornerMode() ? '°' : '°/100m') : f === 'width' || f === 'widthR' ? 'm' : '°');
   const secHasTarget = (f) => (f === 'bank' ? bankTarget() !== '' : f === 'edgeR' ? rightTarget() !== '' : asTyped(f) !== '');
-  const secThen = (f, x) => { const v = x.then.value, T = Number(v); return f !== 'bank' || v === '' || !Number.isFinite(T) || Math.abs(T) === 360 ? v : String(HD.wrapTurn(T)); };   // the bank within one turn
+  const secThen = (f, x) => { const v = x.then.value, T = Number(v); return f !== 'bank' || v === '' || !Number.isFinite(T) ? v : inHeadTurn(T); };   // a bank row in the head's own turn (D677)
   const secLive = (f) => SEC[f].list.filter((x) => x.then.value !== '' && Number.isFinite(Number(x.then.value)));   // the changes the options carry, in order
   // (L140, the user: "it adds something called extra turn"): a row reads "extra turn °" ("extra turn 2 °" for the second), as its handle is labelled, and is named so
   const secName = (f, k) => `extra ${SECOND_NAME[f]}${k ? ` ${k + 1}` : ''}`;
-  const secRelabel = (f) => SEC[f].list.forEach((x, k) => { x.then.setAttribute('aria-label', secName(f, k)); x.from.setAttribute('aria-label', `${secName(f, k)} from`); x.rm.setAttribute('aria-label', `remove ${secName(f, k)}`); x.unit.textContent = `${secName(f, k)} ${secUnit(f)}`; });
+  const secRelabel = (f) => SEC[f].list.forEach((x, k) => { x.then.setAttribute('aria-label', secName(f, k)); x.from.setAttribute('aria-label', `${secName(f, k)} from`); x.rm.setAttribute('aria-label', `remove ${secName(f, k)}`); x.unit.textContent = f === 'bank' && flowOn() ? `bank ${k + 2} °` : `${secName(f, k)} ${secUnit(f)}`; if (x.word) x.word.textContent = f === 'bank' && flowOn() ? 'at m' : 'from m'; });   // LAP 3: a flowing bank's row is a mark it passes through
   const secAdd = (f, { then = '', from = '', share = null } = {}) => {
     const x = { then: el('input', { type: 'number', step: '1', title: `the ${SECOND_NAME[f]} from this change's mark on: drag its offer on the next piece to make one, then type here to change it` }),
       from: el('input', { type: 'number', step: '1', title: 'where this change starts, in metres from the start of the piece (its mark on the next piece, dragged along it). Typed, it stays at those metres; cleared, it is laid again' }),
       unit: el('span', { text: '' }), share, auto: share === null && String(from) === '' };   // no from given: laid by the rule, and shown
     x.rm = el('button', { text: '−', title: 'remove this change', onclick: () => secRemove(f, x) });
-    x.row = el('label', { class: 'picker inline then-row' }, x.unit, x.then, el('span', { text: 'from m' }), x.from, x.rm);   // a label row, as every field's own
+    x.row = el('label', { class: 'picker inline then-row' }, x.unit, x.then, (x.word = el('span', { text: 'from m' })), x.from, x.rm);   // a label row, as every field's own
     x.then.value = String(then); x.from.value = String(from);
     x.then.oninput = x.then.onchange = () => { lastTouched = x.then; ghost(); };
     x.from.oninput = x.from.onchange = () => { x.share = null; x.auto = x.from.value === ''; x.dflt = false; lastTouched = x.from; ghost(); };   // typed: metres; cleared: laid by the rule (and no longer the handle's default)
@@ -437,7 +518,7 @@ function mount(root, shell, mountOpts = {}) {
   // THE ORDER FOLD-IN: the FIRST extra bank, while its mark is still where its handle stood when it was made (x.dflt: never slid, typed or dragged),
   // is laid at way 1's lead whenever the piece has an extra corner, whichever was made first: it sends a blank from, and extendOptions' changeFroms lays the lead (firstAt) with its
   // clamps. Without an extra corner it keeps the mark it was made at (its share)
-  const secLead = (f, k, x) => f === 'bank' && k === 0 && !!x.dflt && cornerMode() && secLive('turn').length > 0 && secHasTarget('turn');
+  const secLead = (f, k, x) => f === 'bank' && !flowOn() && k === 0 && !!x.dflt && cornerMode() && secLive('turn').length > 0 && secHasTarget('turn');
   const secChanges = () => Object.fromEntries(SECOND_FIELDS.filter((f) => SEC[f].list.length && secHasTarget(f)).map((f) => [f, SEC[f].list.map((x, k) => ({ then: secThen(f, x), from: secLead(f, k, x) ? '' : x.from.value }))]));
   const secKey = (f) => (f === 'turn' || f === 'climb') && cornerMode() ? (f === 'turn' ? 'turnDeg' : 'climbDeg') : FIELD_CHANNEL[f];
   /** the rows follow their field (off without a target) and the length: a dragged change keeps its share of the piece; a cleared from shows where the rule lays it */
@@ -456,9 +537,11 @@ function mount(root, shell, mountOpts = {}) {
       // (D642, the librarian's ruling on B's §9: the place it moves to is walked, like a dragged mark, to the nearest that holds on the built road; none: the latest, as before)
       for (let k = live.length - 1; k >= 0; k--) { if (live[k].auto || live[k].share === null || secLead(f, k, live[k])) continue; const S = secSegs(f); if (!S.arr[k] || S.holds(k)) continue; const r = secRange(S, k); if (S.arr[k].from > r.hi + 1e-9 && r.hi >= r.lo - 1e-9) { const w = walkToHold(f, k, live[k], down2(r.hi), up2(r.lo), down2(r.hi)); live[k].from.value = show(w === null ? down2(r.hi) : w); } }
     }
+    // LAP 3: a flowing bank's first at left blank shows, greyed, where it is laid (the piece's end with no mark after it)
+    if (flowOn() && bankAtF.value === '') { const o = opts(), a = o.transition && o.transition.phi; bankAtF.setAttribute('placeholder', Number.isFinite(a) ? show(a) : 'end'); }
     if (!SECOND_FIELDS.some((f) => SEC[f].list.some((x, k) => x.auto || secLead(f, k, x)))) return;
     const o = opts();
-    for (const f of SECOND_FIELDS) { const arr = o.changes && o.changes[secKey(f)]; if (!arr) continue; secLive(f).forEach((x, k) => { if ((x.auto || secLead(f, k, x)) && arr[k]) x.from.value = show(arr[k].from); }); }
+    for (const f of SECOND_FIELDS) { const arr = secArr(o, f); if (!arr) continue; secLive(f).forEach((x, k) => { if ((x.auto || secLead(f, k, x)) && arr[k]) x.from.value = show(arr[k].from); }); }
   };
   // "at start": one small box per field, off by default (off = ease to the value over the whole piece, as always). It is kept from
   // piece to piece, like a preference; it does nothing for a field left as shown, which has no target
@@ -482,17 +565,20 @@ function mount(root, shell, mountOpts = {}) {
   const colourOn = el('input', { type: 'checkbox', 'aria-label': 'colour by grip', title: 'colour the track by grip: blue below 100%, white at 100%, orange above; the hover label says each piece\'s grip' });
   // typing ONE side changes only that side: the left typed alone sends the right as the head has it (the core would otherwise set both from e)
   const rightTarget = () => { const r = asTyped('edgeR'); return r !== '' || asTyped('edge') === '' ? r : String(HEAD.edgeR[1](shell.headState())); };
-  const opts = () => extendOptions({ grip: gripOpt(), length: len.value, turn: asTyped('turn'), climb: asTyped('climb'), bank: bankTarget(), width: asTyped('width'), cup: asTyped('cup'), edge: asTyped('edge'), edgeR: rightTarget(), start: asTyped('start'), tube: asTyped('tube'),
+  const endsInFlight = (ps) => ps.length > 0 && ps[ps.length - 1].type === 'flight';   // D677 C1: Extend lays the landing
+  const opts = () => extendOptions({ grip: gripOpt(), length: len.value, turn: asTyped('turn'), climb: asTyped('climb'), bank: bankTarget(), width: asTyped('width'), cup: asTyped('cup'), edge: asTyped('edge'), edgeR: rightTarget(), widthR: asTyped('widthR'), start: asTyped('start'), tube: asTyped('tube'),
     atStart: Object.fromEntries(Object.entries(atStart).map(([k, box]) => [k, box.checked])),
-    empty: !shell.getState().history.present.pieces.length, turnAs: turnAs.value, head: shell.headState(),
+    empty: !shell.getState().history.present.pieces.length, afterFlight: endsInFlight(shell.getState().history.present.pieces), turnAs: turnAs.value, head: shell.headState(),
     changes: secChanges(), secondMinM: shellMinM, cornerChangeMinM: shellCornerMin, secondFloorM: secondFloor(),
-    bankFloorM: typeof shell.bankFitFloorM === 'function' ? shell.bankFitFloorM() : null, bankRefusal: (o) => (typeof shell.changeRefusal === 'function' ? !!shell.changeRefusal(o, 'phi', null) : false) });
+    bankFloorM: typeof shell.bankFitFloorM === 'function' ? shell.bankFitFloorM() : null, bankRefusal: (o) => (typeof shell.changeRefusal === 'function' ? !!shell.changeRefusal(o, 'phi', null) : false),
+    bankFlow: flowOn(), bankAt: bankAtF.value, dragging: scrubbing });   // a drag asks a flowing bank only whether it lays (extendOptions dragging)
   // (the user, 09:03): UNDO GIVES BACK THE UNDONE PIECE'S VALUES. Each Extend from this panel remembers the fields it was made with, keyed by the
   // document it made; when Undo steps from that document back to the one it was made from, the fields are put back (the length, every field as typed or left as
   // shown, the at-start ticks), so Extend again rebuilds the same piece. Redo, a brush and open show the head, as before
-  const madeWith = new WeakMap();
+  const madeWith = typeof shell.noteMade === 'function' ? { set: (d, r) => shell.noteMade(d, r), get: (d) => shell.madeFor(d) } : new WeakMap();   // kept by the shell, so the undo file carries them (coreshell.js madeOf)
   const fieldsNow = () => ({ len: len.value, values: Object.fromEntries(Object.keys(HEAD).map((k) => [k, HEAD[k][0].value])), ticks: Object.fromEntries(Object.entries(atStart).map(([k, b]) => [k, b.checked])), turnAs: turnAs.value,
-    second: Object.fromEntries(SECOND_FIELDS.map((f) => [f, SEC[f].list.map((x) => ({ then: x.then.value, from: x.from.value, share: x.share, auto: x.auto, dflt: !!x.dflt }))])) });
+    second: Object.fromEntries(SECOND_FIELDS.map((f) => [f, SEC[f].list.map((x) => ({ then: x.then.value, from: x.from.value, share: x.share, auto: x.auto, dflt: !!x.dflt }))])),
+    flow: flowOn(), bankAt: bankAtF.value });   // LAP 3: the flowing bank's box and its first mark's at, given back with the rows
   // (the user, 2026-10-18: a piece after a turn goes straight "because the pieces dont retain the same values"): AS CORNERS, after an Extend the turn and climb fields
   // KEEP the degrees typed for the piece just placed (the new document's draw has just shown the head, blank), so Extend again places the same corner, each ending straight.
   // A blank or a typed 0 is not carried (the field stays blank, as before). Only Extend carries (and Straight, whose 0 never is): Jump, Level, To floor, Turn by, Turn to grid
@@ -503,10 +589,16 @@ function mount(root, shell, mountOpts = {}) {
     for (const [k, f] of [['turn', turn], ['climb', climb]]) { const v = made.values[k]; if (v === '' || !Number.isFinite(Number(v)) || Number(v) === 0) continue; f.value = applied[k] = v; any = true; }
     if (any) { readout(); hintNow(); }
   };
-  const extendHere = () => { const before = shell.getState().history.present, made = fieldsNow(); shell.extend(opts()); appliedLen = len.value; const after = shell.getState().history.present; if (after !== before) { madeWith.set(after, { before, made }); carryCorner(made); } };
+  // op rides INSIDE made (packHistory writes made, not the record): only an Extend's undo shows the panel's own next-piece ghost
+  // the command's OWN fields ride in made beside the Extend fields (op names the command), so Undo gives back Turn by's angle, Sharp's three, the grid step too (L229 addendum 3)
+  const cmdMade = (op, cmd) => ({ ...fieldsNow(), op, ...(cmd ? { cmd } : {}) });
+  const extendHere = () => { const before = shell.getState().history.present, made = { ...fieldsNow(), op: 'extend' }; shell.extend(opts()); appliedLen = len.value; const after = shell.getState().history.present; if (after !== before) { madeWith.set(after, { before, made }); carryCorner(made); } };
   //: the mode Undo gives back is saved through S too, or the hidden box and the Settings menu would read two different modes
   const putBack = (m) => { if (m.turnAs && m.turnAs !== turnAs.value) { turnAs.value = m.turnAs; showTurnHead(shell.headState()); S.set('turnClimbAs', m.turnAs); } len.value = appliedLen = m.len; for (const k of Object.keys(HEAD)) HEAD[k][0].value = m.values[k]; for (const [k, b] of Object.entries(atStart)) b.checked = !!m.ticks[k]; if (cup.value !== shown.cup) exclusive(cup); else if (tube.value !== shown.tube) exclusive(tube);
-    clearSecond(); if (m.second) for (const f of SECOND_FIELDS) for (const y of m.second[f] || []) { const x = secAdd(f, y); x.auto = !!y.auto; x.dflt = !!y.dflt; } showSecond(); };
+    if (m.flow !== undefined) { bankFlow.checked = !!m.flow; bankAtF.value = m.bankAt; showFlow(); }
+    clearSecond(); if (m.second) for (const f of SECOND_FIELDS) for (const y of m.second[f] || []) { const x = secAdd(f, y); x.auto = !!y.auto; x.dflt = !!y.dflt; } showSecond();
+    // the grid step goes through the setting (its follower sets the box and the heading line), as the turn mode above
+    if (m.cmd) { const c = m.cmd; if (c.turnBy !== undefined) turnBy.value = c.turnBy; if (c.gridStep !== undefined) S.set('gridStep', Number(c.gridStep) || 90); if (c.sharpDeg !== undefined) { sharpDeg.value = c.sharpDeg; sharpR.value = c.sharpR; sharpRamp.value = c.sharpRamp; } } };   // a made without cmd (a file from before) gives the Extend fields only
   // the ghost: a candidate the shell cannot build, or the preview cannot draw, says why (it used to vanish without a word)
   // THE READOUT of the piece the fields describe: 16 px bold rows, so its ink is at least 11 device px tall
   // cup reads from → to: the DOCUMENT's values (cupFromDeg / cupToDeg, which for a legacy piece are its rendered edge), never
@@ -522,6 +614,7 @@ function mount(root, shell, mountOpts = {}) {
   // in the column). A chip whose value does not change on this piece is dimmed, so the eye lands on what Extend will do; the length chip is the values' own, so it is not repeated
   const chipName = (k) => (k === 'start' ? 'edge start' : k === 'climbCorner' ? 'climb corner' : k === 'gravity' ? 'bank to gravity' : k);
   const roChips = Object.fromEntries(RO.map((k) => [k, el('span', { class: 'chip', 'data-chip': k, ...(k === 'length' ? { hidden: '' } : {}) }, el('span', { class: 'chip-name', text: chipName(k) }), roCells[k], el('span', { class: 'chip-short' }))]));
+  const roRead = el('div', { class: 'readout-read', 'aria-label': 'what the undone piece does, read from its shape', style: 'display:none' });   // only while an undo ghost with no kept values is up
   const roBox = el('div', { class: 'readout', 'aria-label': 'the piece Extend would add' }, el('span', { class: 'chip-head', text: 'next' }), ...RO.map((k) => roChips[k]));
   // unchanged on this piece: a "from → to" with both ends the same, a change of 0, or no corner
   // a dim chip's short text, shown in place of its cell under the preview's values (the cell keeps the readout's whole words): "edge 0", "climb 0°", "climb corner none"
@@ -537,10 +630,10 @@ function mount(root, shell, mountOpts = {}) {
     try {
       if (shell.getState().sculpt) why = 'in Sculpt';
       else if (shell.getState().history.present.closed) why = 'the loop is closed';
-      else { const r = shell.candidateReadout(opts()); f = { ...LB.formatReadout(r), cup: `${fmtCup(r.cupFromDeg)} → ${fmtCup(r.cupToDeg)}`,
+      else { const r = undoShown ? undoShown.readout : shell.candidateReadout(opts()); f = { ...LB.formatReadout(r), cup: `${fmtCup(r.cupFromDeg)} → ${fmtCup(r.cupToDeg)}`,
         // the cross-section cells read the DOCUMENT (the core's readout), never the typed field
         edge: pairOf(r, XS.READOUT.edge, fmtCup), start: pairOf(r, XS.READOUT.start, fmtShare), tube: pairOf(r, XS.READOUT.tube, fmtCup),
-        climbCorner: fmtClimbCorner(r), corner: fmtCorner(r, 'corner' in r && r.corner && r.corner.endsTurningDegPer100m !== null ? shell.candidateCorner(opts()) : null), gravity: pairOf(r, ['gravityBankFromDeg', 'gravityBankToDeg'], LB.fmtDeg) }; }
+        climbCorner: fmtClimbCorner(r), corner: fmtCorner(r, !undoShown && 'corner' in r && r.corner && r.corner.endsTurningDegPer100m !== null ? shell.candidateCorner(opts()) : null), gravity: pairOf(r, ['gravityBankFromDeg', 'gravityBankToDeg'], LB.fmtDeg) }; }
     } catch (e) { why = e.message; }
     // each cell and chip is written only when its text changes: a drag sets the same words on most frames, and every write was style and layout work in that frame
     for (const k of RO) { const v = f ? f[k] : '—'; if (roShown[k] === v) continue; roShown[k] = v; roCells[k].textContent = v; const same = !!f && sameOf(k, f[k]); roChips[k].setAttribute('class', same ? 'chip same' : 'chip'); roChips[k].children[2].textContent = same ? shortOf(k, f[k]) : ''; roChips[k].title = f ? `${chipName(k)}: ${f[k]}` : ''; }
@@ -557,7 +650,11 @@ function mount(root, shell, mountOpts = {}) {
   let releasing = false;   // true while a drag's LAST position is typed in, just before end(): its ghost(RELEASE) builds the exact ghost, so the cheap one between is not built
   let ghostN = 0, exCache = null;   // L140: the extra handles' cache (extraHandles), declared before ghost() can first run
   let ghostSaid = null;   // the refusal the ghost last wrote into the message line, so the next ghost that is built takes it away
+  let pgSeen = null, pieceShown = null;   // the saved piece's ghost on screen now (the shell's st.pieceGhost, L238): pieceShown is it while untouched; a typed or dragged field hands the picture to the next piece's ghost, and Place then lays THAT
+  let ugSeen = null, undoShown = null;   // the undo ghost on screen now (the shell's st.undoGhost): typing, dragging or hovering hands the picture back to the next piece's ghost
   const ghost = () => {
+    if (undoShown || pieceShown) { roBox.children[0].textContent = 'next'; roRead.style.display = 'none'; }
+    undoShown = null; pieceShown = null;
     ghostN++;   // L140: what the extra handles were worked out from may have changed (extraHandles' cache)
     if (releasing) return;
     showSecond();   // the later changes' rows follow their fields (on with a target) and the length (a dragged mark keeps its share)
@@ -574,7 +671,7 @@ function mount(root, shell, mountOpts = {}) {
   // so the ghost showed the piece before the last edit, or none: found in the window proof)
   // (the cup's handler is the cup-or-tube one below, the cup is not in this list, where its handler would only be replaced)
   for (const f of [len, turn, climb, bank, width, ...Object.values(atStart)]) f.oninput = f.onchange = ghost;
-  for (const f of [edge, edgeR, start, tube]) f.oninput = f.onchange = ghost;   // the cross-section fields follow the same way
+  for (const f of [edge, edgeR, widthR, start, tube]) f.oninput = f.onchange = ghost;   // the cross-section fields follow the same way
   for (const f of [cup, tube]) f.oninput = f.onchange = () => { exclusive(f); ghost(); };   // cup OR tube: the rule first, then the ghost
   tube.oninput = tube.onchange = () => { exclusive(tube); ghost(); fillWidthLike(); };   // a tube's entries read round and across
   width.oninput = width.onchange = () => { ghost(); showTubeNote(); };
@@ -592,9 +689,8 @@ function mount(root, shell, mountOpts = {}) {
   for (const f of FIELDS) { const prev = f.oninput; f.oninput = f.onchange = (e) => { lastTouched = f; return prev ? prev(e) : undefined; }; }
   // an emptied field shows the 0 it sends once the change is committed (on change, not while typing, so clearing a box to type a new number is not interrupted)
   for (const k of ZERO_WHEN_EMPTIED) { const f = HEAD[k][0], prev = f.onchange; f.onchange = (e) => { if (emptied(k)) f.value = '0'; return prev(e); }; }
-  // D641 (f), E's N2: a bank typed past one turn is laid within it (bankTarget), so once committed the field shows that value, the same way (−654.70 reads −294.70; exactly
-  // ±360 stays, a full turn of roll); never while typing
-  { const prev = bank.onchange; bank.onchange = (e) => { const T = Number(bank.value); if (bank.value !== '' && Number.isFinite(T) && Math.abs(T) > 360) bank.value = show(HD.wrapTurn(T)); return prev(e); }; }
+  // D641 (f), E's N2, wrote a bank typed past one turn back into the field wrapped (−654.70 read −294.70), because it was laid wrapped. D677 lays it as typed
+  // (bankTarget), so the field keeps what was typed until Extend, and then shows the head within one turn
   const onUndoGuard = (e) => {
     if (lastTouched && typeof lastTouched.secUndo === 'function') {   // the last thing done was a drag on the ghost (L139): one Ctrl+Z undoes that whole drag
       const u = lastTouched; lastTouched = null; u.secUndo();
@@ -608,6 +704,17 @@ function mount(root, shell, mountOpts = {}) {
     if (e && e.detail && typeof e.detail.handled === 'function') e.detail.handled();
   };
   doc.addEventListener('t180-undo-guard', onUndoGuard);
+  // A SAVED PIECE'S GHOST (L238, the user 2026-11-25 07:02: "click a saved piece, it doesnt auto place it, it places the ghost that you then have to press place, it allows you to tweak the piece"). Place
+  // lays the piece as shown (the library's own step, the saved bytes); with a field typed since, the ghost is this panel's own next piece, and Place lays THAT as an Extend. Cancel, Esc, a new document or a pick on the
+  // track drops it
+  const pieceNote = el('p', { class: 'head', 'aria-label': 'saved piece shown', style: 'display:none;font-size:12px;margin:2px 0' });
+  const placeBtn = el('button', { text: 'Place piece', title: 'lay the piece shown as a ghost at the open end (one undo step); change a number first to place your own version', style: 'display:none',
+    onclick: () => { if (!pgSeen) return; if (pieceShown) { void shell.placePiece(); } else { send('t180-ghost-clear'); shell.dropPieceGhost(); extendHere(); } } });
+  const dropPieceBtn = el('button', { text: 'Cancel piece', title: 'drop the ghost of the saved piece: nothing is placed (Esc does the same)', style: 'display:none', onclick: () => shell.dropPieceGhost() });
+  // L253: their row is hidden with them, so with no ghost the panel is spaced as before L238 (an empty .actions row still took its 10 px margin)
+  const placeRow = el('div', { class: 'actions', style: 'display:none' }, placeBtn, dropPieceBtn);
+  const onPieceKey = (e) => { if (e && e.key === 'Escape' && shell.getState().pieceGhost) shell.dropPieceGhost(); };
+  doc.addEventListener('keydown', onPieceKey);
   const extendBtn = el('button', { text: 'Extend', title: 'add a piece at the open end; fields left as shown keep going the way the track goes',
     onclick: () => { send('t180-ghost-clear'); extendHere(); }, onmouseenter: () => { if (!shell.getState().sculpt) ghost(); }, onmouseleave: () => { if (!handlesOn.checked || shell.getState().sculpt) send('t180-ghost-clear'); } });   // with the drag handles on, the ghost stays up: its handles are what you drag
   // STRAIGHT IN ONE CLICK (the user: "impossible to create a perfect straight"): Extend at turn 0 eases to it over the WHOLE piece unless the turn's
@@ -622,7 +729,7 @@ function mount(root, shell, mountOpts = {}) {
   // LEVEL and TO FLOOR (the user: "a way to snap the track to the floor to be true flat … its hard to calculate by hand"): the climb is a RATE, so climb 0 keeps
   // the slope the road has. These extend with the fields' piece and let the core solve its climb (src/core/level.js): Level ends it straight and level, To floor
   // also at height 0; a piece too short for that is refused by name with the length that works (the message line says it)
-  const levelHere = (fn) => { const before = shell.getState().history.present, made = fieldsNow(); send('t180-ghost-clear'); shell[fn](opts()); appliedLen = len.value; const after = shell.getState().history.present; if (after !== before) madeWith.set(after, { before, made }); };
+  const levelHere = (fn) => { const before = shell.getState().history.present, made = cmdMade(fn); send('t180-ghost-clear'); shell[fn](opts()); appliedLen = len.value; const after = shell.getState().history.present; if (after !== before) madeWith.set(after, { before, made }); };
   const levelBtn = el('button', { text: 'Level', title: 'a piece of the length above that ends straight and LEVEL (pitch 0): its climb is solved for you, and a turn typed as a corner is placed exactly', onclick: () => levelHere('extendLevel') });
   const floorBtn = el('button', { text: 'To floor', title: 'a piece of the length above that ends straight, level and ON THE FLOOR (height 0), a turn typed as a corner placed exactly: too short a piece is refused with the length that works', onclick: () => levelHere('extendToFloor') });
   // TURN BY (the user: "90 degree turns not coming out straight"): the turn field is a RATE, and a piece eased to a rate ENDS at it, so the next piece
@@ -630,7 +737,7 @@ function mount(root, shell, mountOpts = {}) {
   // with turn rate 0; too short a piece is refused by name with the length that works
   const turnBy = num(90, 1, 'the angle the piece turns, degrees (+ = left, − = right)'); turnBy.oninput = turnBy.onchange = () => {};
   const turnByBtn = el('button', { text: 'Turn by', title: 'a piece of the length above that turns EXACTLY the angle beside it and ends straight (turn rate 0): too short a piece is refused with the length that works', onclick: () => {
-    const before = shell.getState().history.present, made = fieldsNow(); send('t180-ghost-clear'); shell.extendTurnBy(opts(), turnBy.value); appliedLen = len.value; const after = shell.getState().history.present; if (after !== before) madeWith.set(after, { before, made });
+    const before = shell.getState().history.present, made = cmdMade('turnBy', { turnBy: turnBy.value }); send('t180-ghost-clear'); shell.extendTurnBy(opts(), turnBy.value); appliedLen = len.value; const after = shell.getState().history.present; if (after !== before) madeWith.set(after, { before, made });
   } });
   // TURN TO GRID (2026-10-12, the user: "it should also connect to the 90 degree angle of the grid like snap to grid … Its hard to get a straight aligned to the grid
   // from a free flowing spiral turn"): Turn by, with the angle that brings the end onto the nearest grid direction (src/core/gridturn.js). The line under it says
@@ -646,7 +753,7 @@ function mount(root, shell, mountOpts = {}) {
   //: the step is picked in Build ▸ Turn to grid…, a visible control, so picking it is the setting (as a number, the Settings menu's own form)
   gridStep.onchange = () => { S.set('gridStep', Number(gridStep.value) || 90); showHeading(); };
   const gridBtn = el('button', { text: 'Turn to grid', title: 'a piece of the length above that turns onto the nearest grid direction (the step beside it) and ends straight, so the straight after it runs along the grid: too short a piece is refused with the length that works', onclick: () => {
-    const before = shell.getState().history.present, made = fieldsNow(); send('t180-ghost-clear'); shell.extendTurnToGrid(opts(), Number(gridStep.value) || 90); appliedLen = len.value; const after = shell.getState().history.present; if (after !== before) madeWith.set(after, { before, made });
+    const before = shell.getState().history.present, made = cmdMade('turnToGrid', { gridStep: gridStep.value }); send('t180-ghost-clear'); shell.extendTurnToGrid(opts(), Number(gridStep.value) || 90); appliedLen = len.value; const after = shell.getState().history.present; if (after !== before) madeWith.set(after, { before, made });
   } });
   // SHARP (the user: "i also want to be able to make track H 90 degrees too"): a SECOND turn type beside the broad curve, which it leaves as it is. A
   // corner of the angle typed, held at the radius typed, ramped in and out over a few metres (track H's are 0–8 m) and exiting dead straight
@@ -654,7 +761,7 @@ function mount(root, shell, mountOpts = {}) {
   const sharpDeg = num(90, 1, 'the angle of the sharp corner, degrees (+ = left, − = right)'), sharpR = num(22, 0.5, 'the radius the sharp corner holds, m'), sharpRamp = num(4, 1, 'how many metres the sharp corner takes to tighten, and to straighten after it');
   for (const f of [sharpDeg, sharpR, sharpRamp]) f.oninput = f.onchange = () => {};
   const sharpBtn = el('button', { text: 'Sharp', title: 'a SHARP corner: the angle beside it at the radius beside it, tightening and straightening over the ramp, then dead straight. Too tight a radius for the width is refused with the tightest that works', onclick: () => {
-    const before = shell.getState().history.present, made = fieldsNow(); send('t180-ghost-clear'); shell.extendSharp(opts(), { deg: sharpDeg.value, R: sharpR.value, ramp: sharpRamp.value }); const after = shell.getState().history.present; if (after !== before) madeWith.set(after, { before, made });
+    const before = shell.getState().history.present, made = cmdMade('sharp', { sharpDeg: sharpDeg.value, sharpR: sharpR.value, sharpRamp: sharpRamp.value }); send('t180-ghost-clear'); shell.extendSharp(opts(), { deg: sharpDeg.value, R: sharpR.value, ramp: sharpRamp.value }); const after = shell.getState().history.present; if (after !== before) madeWith.set(after, { before, made });
   } });
   // and the hint when the turn field asks for 0 after a turn without "at start": that eases over the whole piece, so it is not straight until its end
   // no paragraph under the buttons; the sense is the "at start" box's tooltip
@@ -684,6 +791,8 @@ function mount(root, shell, mountOpts = {}) {
   const MORE_TOOLS = Object.freeze({
     wall: Object.freeze({ key: 'wall', label: 'Wall rise', tool: 'wall', channel: 'r', axis: 'y', hint: 'drag up or down to raise or lower the wall here; the road itself does not move' }),
     sweep: Object.freeze({ key: 'sweep', label: 'Tube sweep', tool: 'sweep', channel: 't', axis: 'y', hint: 'drag up or down to close the tube more or open it here; the road itself does not move' }),
+    // EVEN (D678): the selected run to one width, from its width handle (the far edge put back where the road had it, read from the stretch's ends where they support it; the message says how far it moved) or typed under "Even ▾"; a drag on the road is refused by name (app/core/coreshell.js)
+    even: Object.freeze({ key: 'even', label: 'Even', tool: 'even', channel: 'w', axis: 'y', hint: 'select a run (Shift-click), then drag one edge\'s width handle: the whole run comes to one width in 0.5 m steps, and the other edge is put back where the road had it, read from the stretch\'s ends (where Even cannot read them, that edge is kept where it is), and the message says which, and how far it moved; or type the width under Even ▾' }),
   });
   const EDGE_SIDE = Object.freeze({ edge: 'e', 'edge-right': 'er', 'edge-start': 's' });
   const SMOOTH_CH = Object.freeze(['kh', 'kv', 'height', 'lateral', 'phi', 'w', 'c', 'e', 'er', 's', 'r', 't']);
@@ -854,7 +963,7 @@ function mount(root, shell, mountOpts = {}) {
   const fieldNum = (f) => { const v = Number(f.value); return f.value !== '' && Number.isFinite(v) ? v : null; };
   const ghostModel = () => {
     const st = shell.getState(), d = st.history.present;
-    if (!handlesOn.checked || st.sculpt || d.closed) return null;
+    if (!handlesOn.checked || st.sculpt || d.closed || undoShown) return null;   // (no handles on an undo ghost: it is the road just taken away, not the next piece)
     let info = askOf('t180:ghost-request');
     if (info && info.jump) return null;   // the ghost on screen is a JUMP's (the Add-jump control): not Extend's, so no Extend handles on it
     // no ghost: ask for it once per document, and again about every half second (the preview mounts AFTER this panel, so the first ask can go to nobody; a ghost that cannot be built is not rebuilt every frame)
@@ -906,7 +1015,7 @@ function mount(root, shell, mountOpts = {}) {
       // D641 (E's item 2: his S as one piece landed 0.97° off straight, only to the pixel): a corner's extra also lands on the corner that undoes the first, so the field ends
       // where the piece started (an S dead straight, a climb back to its pitch)
       if (CORNER_KIND[f] === kind) { const first = Number(asTyped(f)); if (Number.isFinite(first) && first !== 0) snapTo.push(-first); }
-      const arr = (o.changes && o.changes[secKey(f)]) || [], live = secLive(f);
+      const arr = secArr(o, f) || [], live = secLive(f);
       // ONE extra handle per field (the user on c42f985, brief :29: "every subsequent click adds another one, perhaps we should only do two per action on the piece … until we figure
       // out how to make it work right"): its first change once there is one, else the change it can make. Later changes made another way keep their rows and marks
       const at = Math.min(1, Math.max(0, EXTRA_AT[f]));
@@ -924,7 +1033,7 @@ function mount(root, shell, mountOpts = {}) {
     const list = sculptSamples.list; if (list.length < 2) return null;
     const kinds = ['bank', 'width'].concat(si.hasCup ? ['cup'] : []), valueOf = { bank: si.values.phi, width: si.values.w, cup: si.values.c };
     const dots = st.brush || !zoneGrabOn() ? null : dotsOf(tr, si, list);
-    return { mode: 'sculpt', info: si, samples: list, s0: list[0].s, s1: list[list.length - 1].s, half: (f) => si.halfAt(f), at: { width: 1 }, kinds, base: (k) => valueOf[k], ctx: (k) => ({ half: si.halfAt(HD.KINDS[k].at) }), ...(dots ? { dots } : {}) };
+    return { mode: 'sculpt', info: si, samples: list, s0: list[0].s, s1: list[list.length - 1].s, half: (f) => si.halfAt(f), at: { width: 1 }, kinds, base: (k) => valueOf[k], ctx: (k) => ({ half: si.halfAt(HD.KINDS[k].at), ...(k === 'bank' ? { range: false } : {}) }), ...(dots ? { dots } : {}) };   // the bank mark has no range (handles.js rangeOf): it rolls on past ±720 as the brush does (D677 (2))
   };
   //: THE DOT ROWS on the selected run, for handles.js placeDots: the centre, the two rims and, on a cup piece, halfway out; at the run's stations
   // a knot span apart (src/core/document.js KNOT_M, the control points' spacing), which placeDots thins on screen. Kept while the track, the run and the radius are the same, so the
@@ -989,7 +1098,7 @@ function mount(root, shell, mountOpts = {}) {
       return { ...G, mode: 'extend+landing', kinds: [...L.kinds, ...G.kinds], free: L.free, base: (k) => (LAND_FIELD[k] ? L.base(k) : G.base(k)), ctx: (k) => (LAND_FIELD[k] ? L.ctx(k) : G.ctx(k)) };
     },
     pose: () => { const v = askOf('t180:view'); return v ? v.pose : null; },
-    begin: (h) => { if (LAND_FIELD[h.kind]) { shell.beginLanding(); landDrag = !!shell.getState().landingDrag; return; } const m = sculptModel(); if (!m) { scrubbing = true; scrubKind = h.kind; } if (m) { shell.beginSculpt({ channel: SCULPT_CH[h.kind], piece: m.info.index, ...(Number.isInteger(m.info.from) && Number.isInteger(m.info.to) ? { from: m.info.from, to: m.info.to } : {}) }); sculptDrag = shell.getState().brush ? { kind: h.kind, base: m.base(h.kind) } : null; } },
+    begin: (h) => { if (LAND_FIELD[h.kind]) { shell.beginLanding(); landDrag = !!shell.getState().landingDrag; return; } const m = sculptModel(); if (!m) { scrubbing = true; scrubKind = h.kind; } if (m) { const run = Number.isInteger(m.info.from) && Number.isInteger(m.info.to) ? { from: m.info.from, to: m.info.to } : {}; if (h.kind === 'width' && toolNow().key === 'even') shell.beginSculpt({ tool: 'even', hold: h.side > 0 ? 'right' : 'left', piece: m.info.index, ...run }); else shell.beginSculpt({ channel: SCULPT_CH[h.kind], piece: m.info.index, ...run }); sculptDrag = shell.getState().brush ? { kind: h.kind, base: m.base(h.kind) } : null; } },
     apply: (h, value, mods, final) => {
       if (HD.KINDS[h.kind] && HD.KINDS[h.kind].extra) { secondExtra(h.kind, value); return; }   // L140: an extra handle's amount
       if (LAND_FIELD[h.kind]) { if (landDrag) shell.landingTo({ [LAND_FIELD[h.kind]]: value }); return; }
@@ -1030,7 +1139,7 @@ function mount(root, shell, mountOpts = {}) {
     try { send('t180-ghost', { candidate: shell.candidateJump(opts()), reply: (r) => { if (r && r.error) why = r.error; } }); } catch (e) { why = e && e.name === 'CoreError' ? JW.jumpWords(e) : String(e && e.message || e); }
     if (why) { send('t180-ghost-clear'); sayJump(`No preview of this jump: ${why}`); }
   };
-  const jumpHere = () => { send('t180-ghost-clear'); const before = shell.getState().history.present, made = fieldsNow(); shell.jump(opts()); appliedLen = len.value; const after = shell.getState().history.present; if (after !== before) madeWith.set(after, { before, made }); };   // as Extend: Undo gives the fields back
+  const jumpHere = () => { send('t180-ghost-clear'); const before = shell.getState().history.present, made = cmdMade('jump'); shell.jump(opts()); appliedLen = len.value; const after = shell.getState().history.present; if (after !== before) madeWith.set(after, { before, made }); };   // as Extend: Undo gives the fields back
   const jumpBtn = el('button', { text: 'Jump', title: 'place the piece above, then a free landing you move by hand: this is a jump, drive it in AC and move the landing until it works', onclick: jumpHere,
     onmouseenter: jumpGhost, onmouseleave: () => send('t180-ghost-clear') });   // (not Extend's: the jump's ghost has no handles to keep up, so it always goes)
   // the landing's number boxes: shown only while a landing is the head; a typed value (change) is one undo step; a box being typed in is not rewritten from the track
@@ -1112,7 +1221,19 @@ function mount(root, shell, mountOpts = {}) {
   const bankBend = el('details', { class: 'sculpt-more', 'aria-label': 'bank the bend' }, el('summary', { text: 'Bank the bend ▾', style: 'cursor:pointer', title: 'lay the bank over a whole bend as one smooth swing, across every joint: select the bend (shift-click for a run), type the peak bank, Preview, Apply' }),
     el('div', { class: 'pickers' }, field('peak bank °', swingPeak), field('peak at', swingAt), field('lead-in m', swingIn), field('run-out m', swingOut), field('exit bank °', swingExit)),
     el('div', { class: 'actions' }, swingPreview, swingApply, swingCancel));
-  const sculptStrip = el('div', { 'aria-label': 'sculpt strip', class: 'brush-strip' }, el('div', { class: 'pickers' }, field('tool', toolSel), field('radius m', radius), moreTools, bankBend), sculptHint, valueLine);
+  // EVEN (D678), beside Bank the bend: the selected run brought to one width, typed (exact) with which edge Even lays, or picked from the road just before or just after the run;
+  // one undo step. The drag is the run's width handle with the Even tool (under "other tool"), on a 0.5 m step, the far edge staying
+  const evenW = num('', 0.5, 'even to, m: the width the selected run is brought to, from its first metre to its last');
+  const evenKeep = el('select', { 'aria-label': 'even keeps', title: 'which edge Even puts back where the road had it, read from the stretch\'s ends, while the width changes (where it cannot read them, that edge is kept where it is; the message says which, and how far that edge moved); the middle: the middle is laid smooth between the stretch\'s ends, and both edges move' });
+  evenKeep.replaceChildren(new win.Option('the middle', 'centre'), new win.Option('left edge', 'left'), new win.Option('right edge', 'right')); evenKeep.value = 'centre';
+  const evenPick = (which) => () => { const p = shell.evenPicks(); if (!p) return shell.evenRun({});   /* no run selected: the shell says so */ const v = p[which]; if (Number.isFinite(v)) evenW.value = String(+v.toFixed(2)); };
+  const evenBefore = el('button', { text: '◀ before', title: 'the width of the road just before the selected run', onclick: evenPick('before') });
+  const evenAfter = el('button', { text: 'after ▶', title: 'the width of the road just after the selected run', onclick: evenPick('after') });
+  const evenGo = el('button', { text: 'Even', title: 'bring the selected run to this width, back to the road within 50 m beyond each end (more before it after a piece with coarse knots): one undo step', onclick: () => shell.evenRun({ value: evenW.value, hold: evenKeep.value }) });
+  const evenBox = el('details', { class: 'sculpt-more', 'aria-label': 'even the width' }, el('summary', { text: 'Even ▾', style: 'cursor:pointer', title: 'bring a run to one width: select it (Shift-click for a run), type the width or pick the road\'s before or after it, Even' }),
+    el('div', { class: 'pickers' }, field('even to m', evenW), field('keeps', evenKeep)),
+    el('div', { class: 'actions' }, evenBefore, evenAfter, evenGo));
+  const sculptStrip = el('div', { 'aria-label': 'sculpt strip', class: 'brush-strip' }, el('div', { class: 'pickers' }, field('tool', toolSel), field('radius m', radius), moreTools, bankBend, evenBox), sculptHint, valueLine);
   // SMOOTH'S RADIUS (measured: at a bump's own radius Smooth moves ONE control point, nothing to see; 10 at r 160, 29 at r 300):
   // picking Smooth puts 3x the last tool's radius in the field, so the smooth reaches past the bump it is taking out and scales with it (a fixed 300 m would swallow a
   // 60 m bump's neighbours and fall short of a 500 m bend); leaving Smooth puts the other tools' radius back. The field only: an open drag keeps its r
@@ -1136,12 +1257,13 @@ function mount(root, shell, mountOpts = {}) {
   // (part 4: the units are handles.js BRUSH_CHANNELS', read by the glyph too; roadWords is what the glyph says, valueWords the strip's "at the centre")
   const FOLLOW_CH = Object.freeze({ h: 'height', l: 'lateral', w: 'w', phi: 'phi', c: 'c' });
   const roadWords = (b, T) => {
+    if (b && b.mode === 'even') return b.evenRes ? `width ${b.evenRes.value} m along the run` : '';   // Even: the value the run is at, on its 0.5 m step
     if (b && b.mode === 'follow') return b.delta ? Object.keys(FOLLOW_CH).filter((k) => Number.isFinite(b.delta[k]) && Math.abs(b.delta[k]) > 1e-9).map((k) => HD.brushFormat(FOLLOW_CH[k], b.delta[k])).join(' · ') : '';   // what the point's drag changed there
     if (!b || !T || !Number.isFinite(b.delta)) return '';
     if (T.key === 'smooth') return `smoothing the ${CHANNEL_NAMES[T.channel]}, strength ${b.delta.toFixed(2)}`;
     return HD.brushFormat(T.channel, b.delta);
   };
-  const valueWords = (b, T) => { const v = roadWords(b, T); return v && T.key !== 'smooth' ? `${v} ${b.mode === 'follow' ? 'at the point' : 'at the centre'}` : v; };
+  const valueWords = (b, T) => { const v = roadWords(b, T); return v && T.key !== 'smooth' && b.mode !== 'even' ? `${v} ${b.mode === 'follow' ? 'at the point' : 'at the centre'}` : v; };
   // THE VALUE LINE, in this order: the tool's word for the way the drag goes, the value at the centre, the widened note, the pieces in the window and, on a
   // closed lap under a route tool, the two the release may also move (the lap's last road piece and its first: the seam tries, app/core/coreshell.js)
   const valueLineOf = (st, T) => {
@@ -1172,17 +1294,20 @@ function mount(root, shell, mountOpts = {}) {
   const plainMessage = (m) => (m && /BAD_TUBE/.test(m) && /must stay within 0 to 360/.test(m) ? TUBE_SHUT : m);
   // the rest of the shape, always shown: each channel with its "at start" box on its row, width like… and grip like… beside their fields, each note under its field
   wlike.setAttribute('class', 'like-pick'); gripLike.setAttribute('class', 'like-pick');
-  const shapeFields = [fieldAt('cup °', cup, 'cup'), SEC.cup.box, fieldAt('width m', width, 'width', wlike), SEC.width.box, el('label', { class: 'picker inline' }, el('span', { text: 'grip %' }), gripF, gripLike), gripNote,
+  const shapeFields = [fieldAt('cup °', cup, 'cup'), SEC.cup.box, fieldAt('width m', width, 'width', wlike), SEC.width.box, fieldAt('right width m', widthR, 'widthR'), SEC.widthR.box, el('label', { class: 'picker inline' }, el('span', { text: 'grip %' }), gripF, gripLike), gripNote,
     fieldAt('left edge °', edge, 'edge'), SEC.edge.box, fieldAt('right edge °', edgeR, 'edgeR'), SEC.edgeR.box, fieldAt('edge start', start, 'start'), fieldAt('tube sweep °', tube, 'tube'), wnote];
   // the selection box, shown only with a selection (and while a delete it started is previewed: its Apply and Cancel are in it)
   const selBox = el('div', { 'aria-label': 'selected pieces' }, ...pieces.nodes.selection);
   const showSel = (st) => { const d = st.history.present; selBox.style.display = shell.selectionInfo() || (st.deleteProposal && st.deleteProposal.base === d) ? '' : 'none'; };
   root.replaceChildren(
     info,   // the track line first, directly under the bar (no heading above it)
+    // the FIRST actions row is Extend, Straight, Undo, Redo in every state (D417, the user's screenshot of 16:02: Extend is reachable without scrolling). L253: a saved piece's
+    // note and its Place piece / Cancel piece row come UNDER it, not above, so a ghost going up or down never moves the row he presses, and Place still sits above "Extend at the head"
     el('div', { class: 'actions' }, extendBtn, straightBtn, el('button', { text: 'Undo', title: 'Undo (Ctrl+Z), also from a number field', onclick: () => shell.undo() }), el('button', { text: 'Redo', title: 'Redo (Ctrl+Y or Ctrl+Shift+Z)', onclick: () => shell.redo() })),
+    pieceNote, placeRow,
     sculptStrip,
-    el('h3', { text: 'Extend at the head' }), el('div', { class: 'pickers' }, field('length m', len), turnField, SEC.turn.box, climbField, SEC.climb.box, fieldAt('bank °', bank, 'bank'), SEC.bank.box, ...shapeFields),
-    roBox,
+    el('h3', { text: 'Extend at the head' }), el('div', { class: 'pickers' }, field('length m', len), turnField, SEC.turn.box, climbField, SEC.climb.box, (() => { const r = fieldAt('bank °', bank, 'bank', flowBox); r.append(bankAtBox); return r; })(), SEC.bank.box, ...shapeFields),
+    roBox, roRead,
     jumpNote, landingBox,
     el('div', { class: 'actions' }, cancelBtn), proposalBox,
     selBox, ...(bin ? [] : pieces.nodes.library),
@@ -1205,6 +1330,7 @@ function mount(root, shell, mountOpts = {}) {
   let wasSculpt = false;
   let shownFor = null, lentFrom = null, shownMsg = null;   // lentFrom: the selected piece whose values the fields hold (2026-10-15); shownMsg: the message last drawn
   const draw = (st) => {
+    let undoneNow = false;   // this draw is an Undo of a step whose typed values were kept: the boxes were given them back (putBack) and the ghost is the next piece's own, laid from them
     swingApply.disabled = swingCancel.disabled = !(st.bankProposal && st.bankProposal.base === st.history.present);
     // the exit bank: off on a closed lap with no jump (the core refuses it there: the shift after the stretch would come round to its start)
     { const off = !!st.history.present.closed && st.history.present.pieces.every((P) => P.type === 'road'); if (swingExit.disabled !== off) { swingExit.disabled = off; swingExit.setAttribute('title', off ? EXIT_OFF : EXIT_TITLE); } }
@@ -1217,7 +1343,7 @@ function mount(root, shell, mountOpts = {}) {
       const keep = st.lastStep && st.lastStep.op === 'landing' && !undone ? FIELDS.filter(unapplied).map((fl) => [fl, fl.value]) : [];
       showGrip(); showHead(); if (undone) putBack(m.made); for (const k of Object.keys(HEAD)) applied[k] = HEAD[k][0].value;
       if (keep.length) { for (const [fl, v] of keep) fl.value = v; if (cup.value !== shown.cup) exclusive(cup); else if (tube.value !== shown.tube) exclusive(tube); }
-      shownFor = d; lentFrom = null;
+      shownFor = d; lentFrom = null; undoneNow = undone && m.made.op === 'extend';   // Level, Turn by, Turn to grid, Sharp and Jump give the boxes back too, but their ghost is the road removed (pane C, L230)
     }
     // A SELECTED PIECE LENDS ITS VALUES (2026-10-15, the user: "when clicking a previous placed part of the track, while its highlighted, make the values
     // change to it, so you can mimic certain values within a new piece"): one selected road piece puts its end values and its length in the Extend fields.
@@ -1244,6 +1370,23 @@ function mount(root, shell, mountOpts = {}) {
     // command looked like nothing happened (the user, 2026-11-09: "throw a turn or climb into it, and it just disappears")
     if (st.message && st.message !== shownMsg && st.messageKind !== 'ok' && typeof msg.scrollIntoView === 'function') msg.scrollIntoView({ block: 'nearest' });
     shownMsg = st.message;
+    // THE UNDO GHOST: the road an undo took off the end stays up, see-through, with its own readout, until a redo, an edit, or the fields are touched (ghost() above)
+    { const ug = st.undoGhost && st.undoGhost.base === d && !st.sculpt ? st.undoGhost : null; if (ug !== ugSeen) { ugSeen = ug; undoShown = undoneNow ? null : ug; if (ug && undoneNow) ghost(); else if (ug) {
+        roBox.children[0].textContent = 'undone'; roRead.textContent = ug.shapeWords(); roRead.style.display = ''; let why = null; try { send('t180-ghost', { candidate: ug.candidate, reply: (r) => { if (r && r.error) why = r.error; } }); } catch (e) { why = e.message; } if (why) { undoShown = null; send('t180-ghost-clear'); } } else { send('t180-ghost-clear'); roBox.children[0].textContent = 'next'; roRead.style.display = 'none'; } } }
+    // THE SAVED PIECE'S GHOST (L238): shown over the document it would be added to, with the numbers that made it put in the boxes (the recipe beside the piece), or its shape read off and said so
+    { const pg = st.pieceGhost && st.pieceGhost.base === d && !st.sculpt ? st.pieceGhost : null;
+      if (pg !== pgSeen) {
+        pgSeen = pg; pieceShown = pg;
+        const on = pg ? '' : 'none'; placeBtn.style.display = dropPieceBtn.style.display = pieceNote.style.display = placeRow.style.display = on;
+        if (pg) {
+          if (pg.numbers) { putBack(pg.numbers); for (const k of Object.keys(HEAD)) applied[k] = HEAD[k][0].value; ghostN++; }   // the boxes now are what the panel put there, so Ctrl+Z does not read them as typed
+          const what = `${pg.name}${pg.mirror ? ' (mirrored)' : ''}: ${pg.count} piece${pg.count === 1 ? '' : 's'}`;
+          pieceNote.textContent = pg.numbers ? `Ghost of the saved piece ${what}. The boxes hold the numbers that made it: change any to make your own, then Place piece.`
+            : `Ghost of the saved piece ${what}. ${pg.mirror ? 'It is mirrored, so its saved numbers do not apply.' : 'No numbers were kept for it; what its shape does is read off below.'}${pg.note ? ` (${pg.note})` : ''} Place piece lays it as saved.`;
+          roBox.children[0].textContent = 'piece'; roRead.textContent = pg.numbers ? '' : (() => { try { return pg.words(); } catch (e) { return ''; } })(); roRead.style.display = pg.numbers ? 'none' : '';
+          let why = null; try { send('t180-ghost', { candidate: pg.candidate, reply: (r) => { if (r && r.error) why = r.error; } }); } catch (e) { why = e.message; } if (why) { pieceNote.textContent = `No preview of this piece: ${why}`; send('t180-ghost-clear'); }
+        } else { send('t180-ghost-clear'); roBox.children[0].textContent = 'next'; roRead.style.display = 'none'; pieceNote.textContent = ''; }
+      } }
     readout();   // the track changed, so the piece the fields would add changed
     hintNow(); fillLanding();
     if (d !== jumpNoteFor) { jumpNoteFor = d; sayJump(); }   // a new document: the note is empty again (it shows only a refusal's words; the standing hint is the button's tooltip)
@@ -1289,8 +1432,15 @@ function mount(root, shell, mountOpts = {}) {
   // target k-1 to target k; it must be at least that change's minimum (the core's, through the shell, as offersAt reads it). lo0: the first change starts after the early
   // first ramp's end. secRange(S, k): where change k's mark may stand, its neighbours and the minimums held
   const secSegs = (f, o = opts()) => {
-    const key = secKey(f), corner = key === 'turnDeg' || key === 'climbDeg', arr = (o.changes && o.changes[key]) || [];
+    const key = secKey(f), corner = key === 'turnDeg' || key === 'climbDeg', arr = secArr(o, f) || [];
     const first = corner ? Number(f === 'turn' ? asTyped('turn') : asTyped('climb')) : o.targets[key];
+    // LAP 3: a flowing bank's marks are only kept in order, each after the one before it (the first after the bank's own at); the core refuses a mark under its gap,
+    // or a list it cannot lay, by name with the room it needs, so no minimum of the core's is copied here
+    if (key === 'phi' && o.bankShape === 'flow') {
+      const L = Number(len.value), lo0 = o.transition && Number.isFinite(o.transition.phi) ? o.transition.phi : 0;
+      const holds = (k) => (k + 1 < arr.length ? arr[k + 1].from > arr[k].from : arr[k].from <= L + 1e-9) && arr[k].from > (k ? arr[k - 1].from : lo0);
+      return { key, corner: false, arr, first, lo0, min: () => 0, holds, L };
+    }
     const mm = corner ? null : minOf(o, key), L = Number(len.value);   // D642: with the first ramp under it (corners: the first corner's degrees)
     // D642 (E's review of d87ba99: 106 ms a move dragging the extra bank back toward level): each segment's shortest, asked only when a range needs its number (min); and
     // whether a segment holds at the span it has (holds), which is all the fit check needs: at most ONE probe of the built road (shell.spanHolds, extend.js spanHolds),
@@ -1321,7 +1471,16 @@ function mount(root, shell, mountOpts = {}) {
     const o = opts(), out = [], L = Number(len.value), act = handles && typeof handles.active === 'function' ? handles.active() : null, actK = act ? HD.KINDS[act.kind] : null;
     const litF = actK && actK.extra ? exFieldOf(act.kind) : null;
     for (const f of SECOND_FIELDS) {
-      const arr = o.changes && o.changes[secKey(f)]; if (!arr) continue;
+      const arr = secArr(o, f);
+      // LAP 3: a FLOWING bank shows every mark it passes through, the field's own first (index -1, at its at, or the piece's end) and then each row's, each a tick
+      // with no stretch (the bank is one curve, no ramp starts there), labelled with the bank it passes and where
+      if (f === 'bank' && o.bankShape === 'flow') {
+        const f2 = (x) => Number(x).toFixed(2), all = [{ from: o.transition && Number.isFinite(o.transition.phi) ? o.transition.phi : L, target: o.targets.phi }, ...(arr || [])];
+        all.forEach((ch, j) => { const k = j - 1; out.push({ field: f, index: k, from: ch.from, half: halfAt(ch.from), ...ST.styleOf(f), to: ch.from, halfTo: halfAt(ch.from), lit: k >= 0 && litF === f && actK.index === k,
+          label: `Bank${k >= 0 ? ` ${k + 2}` : ''} · passes ${f2(ch.target / DEG)}° at ${f2(ch.from)} m · drag to move it` }); });
+        continue;
+      }
+      if (!arr) continue;
       arr.forEach((ch, k) => {
         const base = { field: f, index: k, from: ch.from, half: halfAt(ch.from), ...ST.styleOf(f) };
         if (!EX_KIND[f] || !(L > 0)) { out.push(base); return; }
@@ -1335,7 +1494,7 @@ function mount(root, shell, mountOpts = {}) {
   // just ahead of its own handle, as a share of the piece from its start (0) to its front (1). Read off the drawing: bank 0.60 (bank's own at 0.50), climb 0.74 (0.50), turn 0.89 (the
   // front), width 0.11 (the start). Cup is not in the drawing: it takes width's 0.11, as its own handle shares width's place at the start
   // (round 2: this is where the HANDLE stands; where its change starts is EXTRA_FROM_SHARE, below, and the handle steps back on screen to clear the others, handles.js CLEAR_PX)
-  const EXTRA_AT = Object.freeze({ bank: 0.60, climb: 0.74, turn: 0.89, width: 0.11, cup: 0.11 });
+  const EXTRA_AT = Object.freeze({ bank: 0.60, climb: 0.74, turn: 0.89, width: 0.11, cup: 0.11, widthR: 0.11 });
   const EXTRA_FROM_SHARE = 0.5;
   // `unused` (D642, E's review of d87ba99): only the fields with no change yet, all the extra handles read (one per field: a field with its change has its handle on it). The
   // offer after a field's last change asks that change's shortest, a search of a dozen probe roads under a moving first ramp, and while the extra bank is dragged its target
@@ -1345,10 +1504,19 @@ function mount(root, shell, mountOpts = {}) {
     const o = opts(), out = [];
     for (const f of SECOND_FIELDS) {
       if (!secHasTarget(f)) continue;
-      const key = secKey(f), corner = key === 'turnDeg' || key === 'climbDeg', arr = (o.changes && o.changes[key]) || [];
+      const key = secKey(f), corner = key === 'turnDeg' || key === 'climbDeg', arr = secArr(o, f) || [];
       if (unused && arr.length) continue;
       const first = corner ? Number(f === 'turn' ? asTyped('turn') : asTyped('climb')) : o.targets[key];
       if (!Number.isFinite(first)) continue;
+      // LAP 3: a flowing bank's next mark is offered in the middle of the room after its last mark (the bank's own at; none typed: the piece's start), while that
+      // room is at least two floors; the core says by name if the mark made there cannot be laid
+      if (key === 'phi' && o.bankShape === 'flow') {
+        const end = arr.length ? arr[arr.length - 1].from : o.transition && Number.isFinite(o.transition.phi) ? o.transition.phi : 0, R = L - end;
+        if (!(R >= 2 * floor - 1e-9)) continue;
+        const from = Number.isFinite(secPending[f]) && secPending[f] > end ? secPending[f] : near2(end + R / 2), last = arr.length ? arr[arr.length - 1] : null;
+        out.push({ field: f, index: arr.length, from, slid: Number.isFinite(secPending[f]) && secPending[f] > end, half: halfAt(from), offer: true, base: Number(last ? last.target / DEG : bankTarget()) - headTurns(), ...ST.styleOf(f) });
+        continue;
+      }
       // D641 (E's item 3; the user on c42f985: "perhaps we should only do two per action on the piece"): a field with no extra handle (the left and right edge) is offered
       // ONE later change, as the extra handles give the others; more made another way (a typed row) keep their rows and marks
       if (!Number.isFinite(EXTRA_AT[f]) && arr.length >= 1) continue;
@@ -1365,7 +1533,7 @@ function mount(root, shell, mountOpts = {}) {
       const turnArr = f === 'bank' && !arr.length && o.changes && o.changes.turnDeg ? o.changes.turnDeg : [];
       const drawn = turnArr.length ? Math.min(L - need, Math.max(end, floor, turnArr[0].from - EXTRA_BANK_LEAD_SHARE * L)) : Number.isFinite(EXTRA_AT[f]) ? Math.min(L - need, Math.max(end, EXTRA_FROM_SHARE * L)) : end + R / 2;
       const from = Number.isFinite(secPending[f]) && secPending[f] > end ? secPending[f] : near2(drawn), st = ST.styleOf(f), last = arr.length ? arr[arr.length - 1] : null;
-      const base = corner ? 0 : f === 'bank' ? Number(last ? last.target / DEG : bankTarget()) : last ? (f === 'turn' || f === 'climb' ? last.target * 100 / DEG : last.target) : Number(f === 'edgeR' ? rightTarget() : asTyped(f));
+      const base = corner ? 0 : f === 'bank' ? Number(last ? last.target / DEG : bankTarget()) - headTurns() : last ? (f === 'turn' || f === 'climb' ? last.target * 100 / DEG : last.target) : Number(f === 'edgeR' ? rightTarget() : asTyped(f));
       out.push({ field: f, index: arr.length, from, slid: Number.isFinite(secPending[f]) && secPending[f] > end, half: halfAt(from), offer: true, base, ...st, kind: corner ? key : st.kind });
     }
     return out;
@@ -1449,6 +1617,11 @@ function mount(root, shell, mountOpts = {}) {
     } finally { x.from.value = was; }
   };
   const secondDrag = (mark, from) => {
+    // LAP 3: a flowing bank's first mark (index -1) is the bank field's own: dragged, it moves its at, kept before the first row's mark and inside the piece
+    if (mark.field === 'bank' && mark.index === -1 && flowOn()) {
+      const next = secArr(opts(), 'bank'), hi = next && next.length ? next[0].from : Number(len.value); if (!(hi > 0)) return;
+      bankAtF.value = show(Math.min(down2(hi), Math.max(0, near2(from)))); lastTouched = bankAtF; ghost(); return;
+    }
     const x = secLive(mark.field)[mark.index]; if (!x) return;
     if (!secDragFrom || secDragFrom.x !== x) secDragFrom = { x, value: x.from.value, share: x.share, auto: x.auto, dflt: x.dflt };
     // B's G9: never past its neighbour (plus the minimum between them), never so late its segment is short; no room at all: it stays
@@ -1484,7 +1657,7 @@ function mount(root, shell, mountOpts = {}) {
   const offSettings = Object.entries(SETTINGS).map(([k, apply]) => { apply(S.get(k, undefined)); return S.on(k, apply); });
   const unsub = shell.subscribe(draw); draw(shell.getState());
   // options(): the options Extend, the ghost and the readout use right now (fields left as shown send no target)
-  return { labels, handles, flights, secondTick, marksAt, offersAt, secondDrag, secondOffer, secondExtra, secondSlide, heldWhy, extraHandles, secondAdd: (f, y) => { const x = secAdd(f, y); ghost(); return x; }, pieces, gripLayer, spawnsLayer, spawnDrag, levelTail, values, sculptStrip, lend, options: opts, unmount() { unsub(); if (secondTick) secondTick.unmount(); doc.removeEventListener('t180:build-request', onBuildRequest); doc.removeEventListener('t180-sculpt-key', onSculptKey); doc.removeEventListener('t180:sculpt-hover', onSculptHover); doc.removeEventListener('keydown', onAltKey); doc.removeEventListener('keyup', onAltKey); if (winEvents) win.removeEventListener('blur', onBlur); for (const off of offSettings) if (typeof off === 'function') off(); if (spawnDrag) spawnDrag.unmount(); if (levelTail) levelTail.unmount(); if (spawnsLayer) spawnsLayer.unmount(); if (values) values.unmount(); if (gripLayer) gripLayer.unmount(); if (flights) flights.unmount(); doc.removeEventListener('t180:handles-request', onHandlesRequest); if (handles) handles.unmount(); doc.removeEventListener('t180-undo-guard', onUndoGuard); pieces.unmount(); if (frame) win.cancelAnimationFrame(frame); if (labels) labels.unmount(); if (stage) { stage.removeEventListener('pointerdown', down); stage.removeEventListener('pointermove', move); stage.removeEventListener('pointerup', up); stage.removeEventListener('pointercancel', up); stage.removeEventListener('pointerleave', leave); stage.removeEventListener('wheel', wheel, { capture: true }); } root.replaceChildren(); } };
+  return { labels, handles, flights, secondTick, marksAt, offersAt, secondDrag, secondOffer, secondExtra, secondSlide, heldWhy, extraHandles, secondAdd: (f, y) => { const x = secAdd(f, y); ghost(); return x; }, pieces, gripLayer, spawnsLayer, spawnDrag, levelTail, values, sculptStrip, lend, options: opts, unmount() { unsub(); doc.removeEventListener('keydown', onPieceKey); if (secondTick) secondTick.unmount(); doc.removeEventListener('t180:build-request', onBuildRequest); doc.removeEventListener('t180-sculpt-key', onSculptKey); doc.removeEventListener('t180:sculpt-hover', onSculptHover); doc.removeEventListener('keydown', onAltKey); doc.removeEventListener('keyup', onAltKey); if (winEvents) win.removeEventListener('blur', onBlur); for (const off of offSettings) if (typeof off === 'function') off(); if (spawnDrag) spawnDrag.unmount(); if (levelTail) levelTail.unmount(); if (spawnsLayer) spawnsLayer.unmount(); if (values) values.unmount(); if (gripLayer) gripLayer.unmount(); if (flights) flights.unmount(); doc.removeEventListener('t180:handles-request', onHandlesRequest); if (handles) handles.unmount(); doc.removeEventListener('t180-undo-guard', onUndoGuard); pieces.unmount(); if (frame) win.cancelAnimationFrame(frame); if (labels) labels.unmount(); if (stage) { stage.removeEventListener('pointerdown', down); stage.removeEventListener('pointermove', move); stage.removeEventListener('pointerup', up); stage.removeEventListener('pointercancel', up); stage.removeEventListener('pointerleave', leave); stage.removeEventListener('wheel', wheel, { capture: true }); } root.replaceChildren(); } };
 }
 
 module.exports = { mount, extendOptions, PER_PX };

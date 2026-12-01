@@ -63,13 +63,36 @@ function skinDir(nv, nc) {
 // plain one by HULL_EASE_DEG past it. A closed ring (it has no edge) keeps the plain depth.
 const HULL_EDGE_SPAN_M = 4, HULL_EDGE_LEAD_DEG = 5, HULL_EDGE_MAX_M = 3, HULL_WALL_DEG = 60, HULL_EASE_DEG = 10;
 const HULL_PLANK_W = 2.0, HULL_PLANK_DROP = 2.0 * Math.tan((25 * Math.PI) / 180);   // the default edge apron (apron.js APRON_WIDTH_M, APRON_SLOPE_DEG)
-/** The skin's depth under a road edge whose last segment rises rimDeg above the section's lateral. */
-function hullDepth(rimDeg) {
-  if (!(rimDeg < HULL_WALL_DEG + HULL_EASE_DEG)) return UNDERSKIN_OFFSET_M;
-  const deep = Math.min(HULL_EDGE_MAX_M, Math.max(UNDERSKIN_OFFSET_M, HULL_PLANK_DROP + HULL_PLANK_W * Math.tan(((rimDeg + HULL_EDGE_LEAD_DEG) * Math.PI) / 180)));
+// D683 (the user, 2026-11-30 23:51: "I want the slope angle change to be able to go down to 0 ... then make a little deeper underside depth M"): the hull is shaped round
+// the track's OWN plank, its width and slope (apron.js apronSettingsOf), not the default's. hullDepth, edgeDepth, rowDepths, skinOf and hullScaleAt take it as `plank`
+// ({ W: out across, drop: down from the edge, both in metres }), DEFAULT_PLANK when left out; the default's width and slope give the default's numbers to the bit
+// (2 · tan 25° is one expression either way), so a track that sets none hangs its hull as before. A plank of no width (width 0: a side face, no run) keeps the
+// default's hull, as it always had, and never lifts (NO_PLANK).
+const DEFAULT_PLANK = Object.freeze({ W: HULL_PLANK_W, drop: HULL_PLANK_DROP }), NO_PLANK = Object.freeze({ ...DEFAULT_PLANK, lifts: false });   // NO_PLANK: width 0, the default's hull and no lift (no run to lift for)
+/** D683: the plank the hull is shaped round, from the apron's width (m) and slope (degrees down from the road's lateral); either left out is the default's. */
+function hullPlank(widthM = HULL_PLANK_W, slopeDeg = 25) {
+  if (!(Number.isFinite(widthM) && widthM >= 0)) throw new Error(`hullPlank: the apron's width must be a number from 0 m, not ${widthM}`);
+  if (!(Number.isFinite(slopeDeg) && slopeDeg >= 0 && slopeDeg < 90)) throw new Error(`hullPlank: the apron's slope must be from 0 to under 90 degrees, not ${slopeDeg}`);
+  return widthM > 0 ? { W: widthM, drop: widthM * Math.tan((slopeDeg * Math.PI) / 180) } : NO_PLANK;
+}
+/**
+ * D683: the deepest the skin hangs under a rising edge, under an underside D deep: HULL_EDGE_MAX_M, or as far under a deeper underside as that is under today's
+ * UNDERSKIN_OFFSET_M (1.5 m more). At an underside of 3 m an edge that rises steeply (a 57° cup) had no room left to deepen at the absolute cap, and its run made an S
+ * (export_apron row 25: it steepened 4.2° going in at 30° over 3 m, measured on p-d683-apron-ranges-A §2); at today's depth and under it, it is HULL_EDGE_MAX_M.
+ */
+const edgeMaxM = (D) => Math.max(HULL_EDGE_MAX_M, D + HULL_EDGE_MAX_M - UNDERSKIN_OFFSET_M);
+/** The skin's depth under a road edge whose last segment rises rimDeg above the section's lateral, under the plank `plank` (D683; the default's when left out). */
+function hullDepth(rimDeg, D = UNDERSKIN_OFFSET_M, plank = DEFAULT_PLANK) {
+  if (!(rimDeg < HULL_WALL_DEG + HULL_EASE_DEG)) return D;
+  // D683: deepened for the track's own plank, but never more than for the default's. Under a plank whose tip sits deeper than the default's (wider, or steeper) the
+  // plank's own lead deepened even a flat edge, so the skin rose from its edge inward and the run arrived going up (export_apron row 23 on a flat road, measured red
+  // where 3e4c4e4 was green: a 3 m apron at today's 25° and 1.5 m, a 2 m one at 30° over 1.2 m); under a shallower one it deepens less, so a flat apron's skin is not pulled down
+  // and the cap is as far under a deeper underside as HULL_EDGE_MAX_M is under today's (edgeMaxM)
+  const lead = (p) => p.drop + p.W * Math.tan(((rimDeg + HULL_EDGE_LEAD_DEG) * Math.PI) / 180);
+  const deep = Math.min(edgeMaxM(D), Math.max(D, Math.min(lead(DEFAULT_PLANK), lead(plank))));
   // past the wall (no apron there) eased back to the plain depth over HULL_EASE_DEG, so an edge that steepens into a wall along the road does not step the skin by metres
   const w = Math.min(1, (HULL_WALL_DEG + HULL_EASE_DEG - rimDeg) / HULL_EASE_DEG), e = w * w * (3 - 2 * w);
-  return UNDERSKIN_OFFSET_M + (deep - UNDERSKIN_OFFSET_M) * e;
+  return D + (deep - D) * e;
 }
 /**
  * The section's up a skin vertex hangs by (skinDir's centre): the normal at the middle of a road row of K vertices from `base` in N. With K odd that is the middle
@@ -161,18 +184,24 @@ function hullEase(mesh, segments) {
 }
 /** The skin's depth at each vertex of one road row (K vertices from `base` in P, N): UNDERSKIN_OFFSET_M, deepened toward each edge that rises (hullDepth) when `hull`,
  *  by each side's share `keep` ([side 0, side 1], hullEase). */
-function rowDepths(P, N, base, K, hull = true, keep = [1, 1], scale = 1, mid = Math.floor(K / 2)) {
-  const out = new Float64Array(K).fill(UNDERSKIN_OFFSET_M);
-  if (scale !== 1) { const d = rowDepths(P, N, base, K, hull, keep, 1, mid); for (let k = 0; k < K; k++) out[k] = d[k] * scale; return out; }   // the twisted zone's thinner hull (twistZone)
+function rowDepths(P, N, base, K, hull = true, keep = [1, 1], scale = 1, mid = Math.floor(K / 2), D = UNDERSKIN_OFFSET_M, plank = DEFAULT_PLANK) {
+  const out = new Float64Array(K).fill(D);
+  if (scale !== 1) { const d = rowDepths(P, N, base, K, hull, keep, 1, mid, D, plank); for (let k = 0; k < K; k++) out[k] = d[k] * scale; return out; }   // the twisted zone's thinner hull (twistZone)
   if (!hull || K < 3) return out;
-  const p = (k) => [P[(base + k) * 3], P[(base + k) * 3 + 1], P[(base + k) * 3 + 2]], dot = dot3, sub = sub3;
+  const p = (k) => [P[(base + k) * 3], P[(base + k) * 3 + 1], P[(base + k) * 3 + 2]], dot = dot3, sub = sub3, lifts = liftsHull(plank, D);
   for (const [j, { E, X, rim }] of rowEdges(P, N, base, K, mid).entries()) {
-    const dMax = keep[j] === 1 ? hullDepth(rim) : UNDERSKIN_OFFSET_M + (hullDepth(rim) - UNDERSKIN_OFFSET_M) * keep[j];   // the rim, as apron.js sideRows reads it
-    if (!(dMax > UNDERSKIN_OFFSET_M)) continue;
-    // read from the plank's tip only where the section's middle is not the middle by count (an edge zone on one side): there the re-lean moved the plank, and only
-    // there hullDepth's depth no longer meets it (a symmetric section, a tube's opening, keeps hullDepth's to the bit)
-    const dE = rim < HULL_WALL_DEG && Math.abs(mid - (K - 1) / 2) > 0.5 ? edgeDepth(P, N, base, K, j, E, X, mid, dMax) : dMax;
-    for (let k = 0; k < K; k++) { const t = dot(sub(E, p(k)), X); if (t < HULL_EDGE_SPAN_M) { const x = 1 - Math.max(0, t) / HULL_EDGE_SPAN_M; out[k] += (dE - UNDERSKIN_OFFSET_M) * x * x; } }
+    const dMax = keep[j] === 1 ? hullDepth(rim, D, plank) : D + (hullDepth(rim, D, plank) - D) * keep[j];   // the rim, as apron.js sideRows reads it
+    let dE;
+    if (dMax > D) {
+      // read from the plank's tip only where the section's middle is not the middle by count (an edge zone on one side): there the re-lean moved the plank, and only
+      // there hullDepth's depth no longer meets it (a symmetric section, a tube's opening, keeps hullDepth's to the bit)
+      dE = rim < HULL_WALL_DEG && Math.abs(mid - (K - 1) / 2) > 0.5 ? edgeDepth(P, N, base, K, j, E, X, mid, dMax, D, plank) : dMax;
+    } else if (lifts && rim < HULL_WALL_DEG) {
+      // D683: under a plank that sits high over the underside, the skin's edge raised until the run bends as the default's does (liftDepth), by this side's share
+      dE = D + (liftDepth(P, N, base, K, j, E, mid, D, plank) - D) * keep[j];
+      if (!(dE < D)) continue;
+    } else continue;
+    for (let k = 0; k < K; k++) { const t = dot(sub(E, p(k)), X); if (t < HULL_EDGE_SPAN_M) { const x = 1 - Math.max(0, t) / HULL_EDGE_SPAN_M; out[k] += (dE - D) * x * x; } }
   }
   return out;
 }
@@ -204,18 +233,18 @@ function rowPointIn(P, N, base, K, j, dist = RUN_ARRIVE_M) {
  * no plank and keeps hullDepth's. `j`: 0 the edge at column 0, 1 the one at column K âˆ’ 1. Scanned in EDGE_DEPTH_STEPS from dMax down, so a depth that is already best stays.
  */
 const EDGE_DEPTH_STEPS = 48, EDGE_TURN_MAX_DEG = 30;   // 30Â°: an arc that turns that much bends about 2.5Â° where it meets the skin and 3.5Â° in 0.3 m
-function edgeDepth(P, N, base, K, j, E, X, mid, dMax) {
+function edgeDepth(P, N, base, K, j, E, X, mid, dMax, D = UNDERSKIN_OFFSET_M, plank = DEFAULT_PLANK) {
   const ke = j === 0 ? 0 : K - 1, rp = rowPointIn(P, N, base, K, j);
   if (!rp) return dMax;
   const nc = sectionUp(N, base, K, mid), at = (A, k) => [A[(base + k) * 3], A[(base + k) * 3 + 1], A[(base + k) * 3 + 2]];
-  const to2 = (v) => [dot3(v, X), dot3(v, nc)], O = [HULL_PLANK_W, -HULL_PLANK_DROP], sE = to2(skinDir(at(N, ke), nc));
+  const to2 = (v) => [dot3(v, X), dot3(v, nc)], O = [plank.W, -plank.drop], sE = to2(skinDir(at(N, ke), nc));
   const pk = to2(sub3(rp.p, E)), sk = to2(skinDir(rp.n, nc)), tk = -pk[0], x = Math.max(0, 1 - Math.max(0, tk) / HULL_EDGE_SPAN_M);
   const dir = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
   const turn = (d) => {
-    const S = [-d * sE[0], -d * sE[1]], dk = UNDERSKIN_OFFSET_M + (d - UNDERSKIN_OFFSET_M) * x * x, Nx = [pk[0] - dk * sk[0], pk[1] - dk * sk[1]];
+    const S = [-d * sE[0], -d * sE[1]], dk = D + (d - D) * x * x, Nx = [pk[0] - dk * sk[0], pk[1] - dk * sk[1]];
     let t = dir(O, S) - dir(S, Nx); while (t > Math.PI) t -= 2 * Math.PI; while (t < -Math.PI) t += 2 * Math.PI; return 2 * Math.abs(t);
   };
-  const bar = (EDGE_TURN_MAX_DEG * Math.PI) / 180, step = (dMax - UNDERSKIN_OFFSET_M) / EDGE_DEPTH_STEPS;
+  const bar = (EDGE_TURN_MAX_DEG * Math.PI) / 180, step = (dMax - D) / EDGE_DEPTH_STEPS;
   if (turn(dMax) <= bar) return dMax;   // hullDepth's itself, when its run turns within the bar
   let best = dMax, bestTurn = Infinity;
   for (let s = 1; s <= EDGE_DEPTH_STEPS; s++) {
@@ -228,12 +257,55 @@ function edgeDepth(P, N, base, K, j, E, X, mid, dMax) {
   }
   return best;
 }
-/** The road columns a grid cell's skin keeps: every `step`-th and the last, about SKIN_COLUMNS across. */
-function skinColumns(K) {
+/**
+ * THE SKIN'S EDGE RAISED UNDER A SHALLOW PLANK (D683). The run under a plank arrives along the skin's own first span as an arc (apron.js hullRun), so it turns twice
+ * the angle between its chord (the plank's tip to the skin's edge) and that span. Under a plank whose tip sits high over the underside for its width (a flat apron
+ * over a deep hull) that angle is large: at 0° over 1.5 m the run turned 74° in about 2.7 m, 9.3° in 0.3 m against export_apron row 29's 5°. Where the track's plank
+ * sits higher over the underside, for its width, than the default's does over UNDERSKIN_OFFSET_M (liftsHull), the skin's edge is raised (liftDepth) just until the
+ * run bends no more than the default's does on a flat road, in all (HULL_LIFT_TURN, its turn from tip to skin) and for its length (HULL_LIFT_BEND, its turn per metre
+ * of arc: a narrow plank's run is short); the skin then eases back down to its depth over
+ * HULL_EDGE_SPAN_M, as it eases back up from a deepened edge (rowDepths). The default's own plank and depth never lift (the test is its own number against itself),
+ * so a track that sets none keeps its skin to the bit. `liftDepth` is the deepest depth, from the plank's tip down to D, at which the run bends within both
+ * (the run's turn from edgeDepth's section model, and per metre of an arc on its chord), or D when the run there already does.
+ */
+const HULL_RUN_TAN = (UNDERSKIN_OFFSET_M - HULL_PLANK_DROP) / HULL_PLANK_W;   // the default run's chord, down per metre in, on a flat road
+const arcBend = (half, chord) => (half > 0 ? (2 * half) / ((chord * half) / Math.sin(half)) : 2 * half);   // an arc turning 2·half over a chord: its turn per metre of arc
+const HULL_LIFT_TURN = 2 * Math.atan(HULL_RUN_TAN), HULL_LIFT_BEND = arcBend(Math.atan(HULL_RUN_TAN), Math.hypot(HULL_PLANK_W, UNDERSKIN_OFFSET_M - HULL_PLANK_DROP));
+const LIFT_STEPS = 40;
+/** D683: does the hull lift its edge under `plank` at depth D: the plank's tip higher over D, for its width, than the default's over UNDERSKIN_OFFSET_M. */
+const liftsHull = (plank, D) => plank.lifts !== false && plank.W > 0 && (D - plank.drop) / plank.W > HULL_RUN_TAN;
+function liftDepth(P, N, base, K, j, E, mid, D, plank) {
+  const ke = j === 0 ? 0 : K - 1, rp = rowPointIn(P, N, base, K, j);
+  if (!rp) return D;
+  const nc = sectionUp(N, base, K, mid), at = (A, k) => [A[(base + k) * 3], A[(base + k) * 3 + 1], A[(base + k) * 3 + 2]];
+  const lat = sub3(at(P, ke), colAt(P, base, mid)), l = dot3(lat, nc), X = unit3([lat[0] - nc[0] * l, lat[1] - nc[1] * l, lat[2] - nc[2] * l]);
+  const to2 = (v) => [dot3(v, X), dot3(v, nc)], O = [plank.W, -plank.drop], sE = to2(skinDir(at(N, ke), nc));
+  const pk = to2(sub3(rp.p, E)), sk = to2(skinDir(rp.n, nc)), tk = -pk[0], x = Math.max(0, 1 - Math.max(0, tk) / HULL_EDGE_SPAN_M);
+  const dir = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const bend = (d) => {
+    const S = [-d * sE[0], -d * sE[1]], dk = D + (d - D) * x * x, Nx = [pk[0] - dk * sk[0], pk[1] - dk * sk[1]];
+    let t = dir(O, S) - dir(S, Nx); while (t > Math.PI) t -= 2 * Math.PI; while (t < -Math.PI) t += 2 * Math.PI;
+    return 2 * t <= HULL_LIFT_TURN && arcBend(t, Math.hypot(S[0] - O[0], S[1] - O[1])) <= HULL_LIFT_BEND;
+  };
+  if (bend(D)) return D;
+  let lo = plank.drop, hi = D;
+  if (!bend(lo)) return D;
+  for (let i = 0; i < LIFT_STEPS; i++) { const m = (lo + hi) / 2; if (bend(m)) lo = m; else hi = m; }
+  return lo;
+}
+/**
+ * The road columns a grid cell's skin keeps: every `step`-th and the last, about SKIN_COLUMNS across. With `edges` (D683: a skin whose edges are lifted, liftsHull),
+ * also every column inside its first and last step: the run under a plank arrives along the skin's span from its edge to RUN_ARRIVE_M in (apron.js hullRun), and
+ * under a lifted edge the skin bends there (it eases down from the raised edge), so a first span of several columns (2.8 m on a 25 m road cupped 10°) met the run
+ * 4° off its arrival (export_apron row 29's bar is 3°); kept whole, the first span is one road column, as long as that arrival.
+ */
+function skinColumns(K, edges = false) {
   const step = Math.max(1, Math.ceil((K - 1) / (SKIN_COLUMNS - 1))), cols = [];
   for (let k = 0; k < K; k += step) cols.push(k);
   if (cols[cols.length - 1] !== K - 1) cols.push(K - 1);
-  return cols;
+  if (!edges || step === 1) return cols;
+  const keep = new Set(cols); for (let k = 1; k < step && k < K - 1; k++) { keep.add(k); keep.add(K - 1 - k); }
+  return [...keep].sort((a, b) => a - b);
 }
 const TUBE_RING_AMBIENT = 0.02;    // ksAmbient of a closed ring's interior (an open road's is 0.45, src/geom/mesh.js)
 const SKIN_AMBIENT = 0.05, SKIN_DIFFUSE = 0.1;   // the skin's own plain dark material: seen only from outside the pipe or below the road
@@ -283,14 +355,14 @@ function ringCells(mesh, segments) {
  * `step`-th column and the last, so about SKIN_COLUMNS across; without K (a seam row) it keeps every vertex and the road's own triangles, reversed. A seam row is two
  * road rows, `seamKa` vertices of the piece before and then the piece's own (src/geom/mesh.js meshSeam); each row's centre is its own section's up.
  */
-function skinOf(m, name, K = null, seamKa = null, hull = true, keep = null, full = false, mids = {}) {
+function skinOf(m, name, K = null, seamKa = null, hull = true, keep = null, full = false, mids = {}, D = UNDERSKIN_OFFSET_M, plank = DEFAULT_PLANK) {
   const P = m.positions, N = m.normals, base = { type: 'mesh', name, material: -1, castShadows: true, visible: true, transparent: false, renderable: true };
   const at = (i) => [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]];
   if (!K) {
     const n = P.length / 3, Ka = seamKa, Kb = n - Ka;
     if (!(Ka >= 1 && Kb >= 1)) throw new Error(`skinOf: the seam ${name} has ${n} vertices, not two rows (${Ka} of the piece before)`);
     const positions = new Float32Array(P.length), normals = new Float32Array(N.length), indices = new Uint16Array(m.indices.length);
-    const ncA = sectionUp(N, 0, Ka, mids.a), ncB = sectionUp(N, Ka, Kb, mids.b), depA = rowDepths(P, N, 0, Ka, hull, keep ? keep(0) : undefined, keep ? keep(0)[2] : 1, mids.a), depB = rowDepths(P, N, Ka, Kb, hull, keep ? keep(1) : undefined, keep ? keep(1)[2] : 1, mids.b);
+    const ncA = sectionUp(N, 0, Ka, mids.a), ncB = sectionUp(N, Ka, Kb, mids.b), depA = rowDepths(P, N, 0, Ka, hull, keep ? keep(0) : undefined, keep ? keep(0)[2] : 1, mids.a, D, plank), depB = rowDepths(P, N, Ka, Kb, hull, keep ? keep(1) : undefined, keep ? keep(1)[2] : 1, mids.b, D, plank);
     for (let i = 0; i < n; i++) { const d = skinDir(at(i), i < Ka ? ncA : ncB), dep = i < Ka ? depA[i] : depB[i - Ka]; for (let a = 0; a < 3; a++) { positions[i * 3 + a] = P[i * 3 + a] - dep * d[a]; normals[i * 3 + a] = -d[a]; } }
     for (let t = 0; t < m.indices.length; t += 3) { indices[t] = m.indices[t]; indices[t + 1] = m.indices[t + 2]; indices[t + 2] = m.indices[t + 1]; }
     // THE SEAM'S ZIPPER IS DROPPED WHERE IT IS A SLIVER (D604 follow-up, the tube test: 441 to 561 slivers at every piece joint). A seam's two rows lie at one station,
@@ -315,7 +387,8 @@ function skinOf(m, name, K = null, seamKa = null, hull = true, keep = null, full
   // pitSkins (`gridColumns`, `fullRows`) and no vertex goes unused (a vertex no triangle uses is dropped by an importer: Blender's count of the skin then differs); and the strip beside it is a zipper from it to the decimated row 2 m on
   // (its triangles a column wide and a row long): so the row is the seam's own, vertex for vertex. Decimated there, its chords stood up to 3 cm off a tube's ring
   // against the seam's every-vertex row: a crack of sky at every joint (the tube test, 301 open edges each)
-  const R = P.length / 3 / K, cols = skinColumns(K), fr = [...new Set((full || []).filter((r) => r >= 0 && r < R))].sort((a, b) => a - b);
+  const lifted = hull && liftsHull(plank, D), R = P.length / 3 / K, cols = skinColumns(K, lifted), fr =   // D683: a lifted skin keeps its edges' first spans whole (skinColumns)
+    [...new Set((full || []).filter((r) => r >= 0 && r < R))].sort((a, b) => a - b);
   const C = cols.length, nV = R * C + fr.length * (K - C), positions = new Float32Array(nV * 3), normals = new Float32Array(nV * 3), uvs = new Float32Array(nV * 2), idx = [];
   const hang = (r, k, d) => {   // road vertex (r, k) hung into skin vertex d, by its row's depths and section's up (sectionUp, as apron.js sideRows reads it)
     const s = (r * K + k) * 3, dir = skinDir(at(r * K + k), rowUp[r]);
@@ -323,7 +396,7 @@ function skinOf(m, name, K = null, seamKa = null, hull = true, keep = null, full
     uvs[d * 2] = m.uvs[(r * K + k) * 2]; uvs[d * 2 + 1] = m.uvs[(r * K + k) * 2 + 1];
   };
   const rowDep = [], rowUp = [];
-  for (let r = 0; r < R; r++) { rowDep.push(rowDepths(P, N, r * K, K, hull, keep ? keep(r) : undefined, keep ? keep(r)[2] : 1, mids.grid)); rowUp.push(sectionUp(N, r * K, K, mids.grid)); }
+  for (let r = 0; r < R; r++) { rowDep.push(rowDepths(P, N, r * K, K, hull, keep ? keep(r) : undefined, keep ? keep(r)[2] : 1, mids.grid, D, plank)); rowUp.push(sectionUp(N, r * K, K, mids.grid)); }
   for (let r = 0; r < R; r++) cols.forEach((k, c) => hang(r, k, r * C + c));
   const extra = []; for (let k = 0, c = 0; k < K; k++) { if (c < C && cols[c] === k) { c++; continue; } extra.push(k); }   // the columns a full row adds
   const colOf = new Map(cols.map((k, c) => [k, c])), extraOf = new Map(extra.map((k, x) => [k, x]));
@@ -341,7 +414,7 @@ function skinOf(m, name, K = null, seamKa = null, hull = true, keep = null, full
     }
   }
   if (nV > 65535) throw new Error(`skinOf: ${name} has ${nV} vertices, past a kn5 mesh's 16-bit indices`);
-  return { ...base, positions, normals, uvs, indices: Uint16Array.from(idx), gridColumns: C, fullRows: fr };
+  return { ...base, positions, normals, uvs, indices: Uint16Array.from(idx), gridColumns: C, fullRows: fr, ...(lifted ? { skinCols: cols } : {}) };
 }
 
 /**
@@ -384,13 +457,16 @@ function twistZone(kids, mesh, segments) {
  * zone's full thinning holds. Outside the zone, exactly 1. Shared by the skin (withUnderskin) and every edge piece that meets it (apron.js).
  */
 const HULL_TWIST_CLEAR_M = 0.4;
-function hullScaleAt(he, tz, s) {
+function hullScaleAt(he, tz, s, D = UNDERSKIN_OFFSET_M, plank = DEFAULT_PLANK) {
   const t = tz.at(s); if (t === 1) return 1;
-  const drop = HULL_PLANK_DROP * Math.max(he.at(0, s), he.at(1, s));
-  return Math.max(t, Math.min(1, (drop + HULL_TWIST_CLEAR_M) / UNDERSKIN_OFFSET_M));
+  const drop = plank.drop * Math.max(he.at(0, s), he.at(1, s));
+  return Math.max(t, Math.min(1, (drop + HULL_TWIST_CLEAR_M) / D));
 }
 
-function withUnderskin(scene, mesh, segments) {
+function withUnderskin(scene, mesh, segments, opts = {}) {
+  const D = opts.depthM === undefined ? UNDERSKIN_OFFSET_M : opts.depthM;
+  if (!(Number.isFinite(D) && D > 0)) throw new Error(`the underside's depth must be a number above 0 m, not ${D}`);
+  const plank = hullPlank(opts.widthM, opts.slopeDeg);   // D683: the hull shaped round the track's own plank (edgelay.js layEdge hands both)
   if (!mesh || !mesh.cells || !mesh.scene) return scene;
   const skinned = skinCells(mesh, segments);
   if (!skinned.size) return scene;
@@ -420,16 +496,16 @@ function withUnderskin(scene, mesh, segments) {
       seamKa = before.K; mids = { a: centreColumn(before), b: centreColumn(own) };
     }
     // each row's share of the hull's deepening on either side (hullEase), by its main s: a grid cell's rows evenly from s0 to s1, a seam's two rows at its ends
-    const Rr = cell.seam ? 2 : m.positions.length / 3 / pcs[cell.piece].K, keep = (r) => { const sr = cell.s0 + (Rr > 1 ? (cell.s1 - cell.s0) * r / (Rr - 1) : 0); return [he.at(0, sr), he.at(1, sr), hullScaleAt(he, tz, sr)]; };   // and the hull's depth scale (twistZone, hullScaleAt)
+    const Rr = cell.seam ? 2 : m.positions.length / 3 / pcs[cell.piece].K, keep = (r) => { const sr = cell.s0 + (Rr > 1 ? (cell.s1 - cell.s0) * r / (Rr - 1) : 0); return [he.at(0, sr), he.at(1, sr), hullScaleAt(he, tz, sr, D, plank)]; };   // and the hull's depth scale (twistZone, hullScaleAt)
     // a grid cell beside a seam keeps every column, so its row there is the seam's row vertex for vertex (decimated, its chords stood up to 3 cm off a tube's ring, a
     // crack of sky at every joint: the tube test, 301 open edges each); a seam whose zipper was all sliver has no skin of its own
     const full = cell.seam || !seamRows.has(k) ? null : seamRows.get(k).flatMap((w) => (w === 'all' ? Array.from({ length: Rr }, (_, r) => r) : [w === 'first' ? 0 : Rr - 1]));
     if (!cell.seam) mids = { grid: centreColumn(pcs[cell.piece]) };
-    const sk = skinOf(m, name, cell.seam ? null : pcs[cell.piece].K, seamKa, !rings.has(k), keep, full, mids); sk.material = skinIndex;
+    const sk = skinOf(m, name, cell.seam ? null : pcs[cell.piece].K, seamKa, !rings.has(k), keep, full, mids, D, plank); sk.material = skinIndex;
     if (sk.indices.length) skins.push({ type: 'dummy', name: c.name.replace(/^CELL_/, 'SKIN_').replace(/^SEAM_/, 'JOIN_'), matrix: c.matrix, children: [sk] });
     return rings.has(k) ? { ...c, children: [{ ...m, material: darkIndex(m.material) }, ...c.children.slice(1)] } : c;
   });
   return { ...scene, materials, root: { ...scene.root, children: [...children, ...skins] } };
 }
 
-module.exports = { withUnderskin, skinCells, ringCells, skinOf, skinDir, sectionUp, centreColumn, colAt, rowPointIn, RUN_ARRIVE_M, twistZone, hullScaleAt, HULL_TWIST_DEPTH, hullDepth, hullEase, HULL_ALONG_M, rowDepths, skinColumns, HULL_EDGE_SPAN_M, darkOf, UNDERSKIN_OFFSET_M, TUBE_RING_AMBIENT, SKIN_AMBIENT, SKIN_DIFFUSE, SKIN_COLUMNS };
+module.exports = { withUnderskin, skinCells, ringCells, skinOf, skinDir, sectionUp, centreColumn, colAt, rowPointIn, RUN_ARRIVE_M, twistZone, hullScaleAt, HULL_TWIST_DEPTH, hullDepth, hullPlank, DEFAULT_PLANK, liftsHull, HULL_LIFT_TURN, HULL_LIFT_BEND, hullEase, HULL_ALONG_M, rowDepths, skinColumns, HULL_EDGE_SPAN_M, darkOf, UNDERSKIN_OFFSET_M, TUBE_RING_AMBIENT, SKIN_AMBIENT, SKIN_DIFFUSE, SKIN_COLUMNS };

@@ -23,8 +23,11 @@ const MUTATIONS = [
   // D604 redo: the skin hung along each vertex's OWN normal again (the second, inverted apron under a curved edge)
   { id: 'U10 the skin hung along its own normal, not its section\'s up (the run under a plank folds back up to it)', from: 'if (a <= SECTION_UP_DEG) return c;', to: 'if (a <= SECTION_UP_DEG) return v;', file: 'export_apron.test.js', caughtBy: 'row 25:' },
   // D604 hull: the edge never deepened (a run from the tip must make an S under a rising edge: the shoulder of the first hull), and the ease made linear (a crease 4 m in)
-  { id: 'U11 the hull not deepened under a rising edge (the run from the tip makes an S)', from: '    if (!(dMax > UNDERSKIN_OFFSET_M)) continue;', to: '    continue;', file: 'export_apron.test.js', caughtBy: 'row 25:' },
-  { id: 'U12 the hull\'s depth eased back linearly (a crease where it reaches 1.5 m)', from: 'out[k] += (dE - UNDERSKIN_OFFSET_M) * x * x;', to: 'out[k] += (dE - UNDERSKIN_OFFSET_M) * x;', file: 'underskin.test.js', caughtBy: 'row 9:' },
+  // RE-ANCHORED BY NAME (D680): the underside's depth is the track's own now (undersideDepthM, default UNDERSKIN_OFFSET_M), passed in as D; the fault is the same
+  // RE-ANCHORED BY NAME (D683): the deepening is the first branch of three now (deepened, lifted under a high plank, left alone); never taking it is the same fault
+  { id: 'U11 the hull not deepened under a rising edge (the run from the tip makes an S)', from: '    if (dMax > D) {', to: '    if (false) {', file: 'export_apron.test.js', caughtBy: 'row 25:' },
+  // RE-ANCHORED BY NAME (D680): the underside's depth is the track's own now (undersideDepthM, default UNDERSKIN_OFFSET_M), passed in as D; the fault is the same
+  { id: 'U12 the hull\'s depth eased back linearly (a crease where it reaches 1.5 m)', from: 'out[k] += (dE - D) * x * x;', to: 'out[k] += (dE - D) * x;', file: 'underskin.test.js', caughtBy: 'row 9:' },
   { id: 'U5 a closed ring\'s interior left light', from: 'return rings.has(k) ?', to: 'return false ?', file: 'underskin.test.js', caughtBy: 'row 3:' },
   { id: 'U6 a cell left without a skin (a hole in the slab\'s underside)', from: 'if (!skinned.has(k)) return c;', to: 'if (!skinned.has(k) || (!mesh.cells[k].seam && (globalThis.__U6 = (globalThis.__U6 || 0) + 1) === 1)) return c;', file: 'underskin.test.js', caughtBy: 'row 1:' },   // RE-AIMED BY NAME (2026-11-02): the first GRID cell (a seam may now have no skin: underskin.js skinOf)
   { id: 'U7 the skin named as road (a physics surface under the road)', from: "replace(/^1ROAD/, 'UNDERSKIN')", to: "replace(/^1ROAD/, '1ROAD_UNDERSKIN')", file: 'underskin.test.js', caughtBy: 'row 5:' },
@@ -41,13 +44,22 @@ const MUTATIONS = [
   { id: 'U15 the rows on a seam decimated (its chords off the seam\'s every-vertex row)', from: "if (lastOf.has(ia)) mark(lastOf.get(ia), 'last'); if (firstOf.has(c.piece)) mark(firstOf.get(c.piece), 'first');", to: '', file: 'tube_cases.test.js', caughtBy: 'the drawn hull has no open edge' },
   { id: 'U16 no twisted zone (the skin decimated under an abrupt opening)', from: 'const zone = twisted.slice();', to: 'twisted.fill(false); const zone = twisted.slice();', file: 'tube_cases.test.js', caughtBy: 'THE JAG' },   // the twisted cells cleared before the zone is widened from them (clearing the zone alone left the widening to mark it again)
   { id: 'U17 the hull not thinned in the twisted zone', from: 'const HULL_TWIST_DEPTH = 1 / 3,', to: 'const HULL_TWIST_DEPTH = 1,', file: 'tube_cases.test.js', caughtBy: 'THE JAG' },
-  { id: 'U18 no floor under a plank (its tip below a thinned hull: the run folds back)', from: 'return Math.max(t, Math.min(1, (drop + HULL_TWIST_CLEAR_M) / UNDERSKIN_OFFSET_M));', to: 'return t;', file: 'tube_cases.test.js', caughtBy: 'THE JAG' },
+  // RE-ANCHORED BY NAME (D680): the underside's depth is the track's own now (undersideDepthM, default UNDERSKIN_OFFSET_M), passed in as D; the fault is the same
+  { id: 'U18 no floor under a plank (its tip below a thinned hull: the run folds back)', from: 'return Math.max(t, Math.min(1, (drop + HULL_TWIST_CLEAR_M) / D));', to: 'return t;', file: 'tube_cases.test.js', caughtBy: 'THE JAG' },
   // the centre line column (centreColumn): where the section's u is 0, between two columns when none is (an even K)
   { id: 'U19 the centre line taken by count again', from: 'if (!U || U.length !== K) return Math.floor(K / 2);', to: 'return Math.floor(K / 2);', file: 'export_apron.test.js', caughtBy: 'row 28:' },
   { id: 'U20 between two columns the nearer taken (half a column off with an even K)', from: 'return i + (U[i] === -U[i + 1] ? 0.5 : -U[i] / (U[i + 1] - U[i]));', to: 'return i + (-U[i] < U[i + 1] ? 0 : 1);', file: 'export_apron.test.js', caughtBy: 'row 28:' },
   // the skin's edge read from the plank's tip where the re-lean moved the plank (edgeDepth), and only there
   { id: 'U21 the edge of the skin never read from the tip of the plank', from: 'Math.abs(mid - (K - 1) / 2) > 0.5 ? edgeDepth(', to: 'Math.abs(mid - (K - 1) / 2) > 1e9 ? edgeDepth(', file: 'export_apron.test.js', caughtBy: 'row 29:' },
   { id: 'U22 the edge of the skin read from the tip on a symmetric section too', from: 'Math.abs(mid - (K - 1) / 2) > 0.5 ? edgeDepth(', to: 'Math.abs(mid - (K - 1) / 2) >= 0 ? edgeDepth(', file: 'tube_cases.test.js', caughtBy: 'THE JAG' },
+  // D683: the hull shaped round the track's own plank (hullPlank), its skin's edge raised under a high tip (liftDepth), its edge columns kept whole (skinColumns),
+  // its depth under a rising edge never past the default's lead, and its cap as far under a deeper underside as under today's (edgeMaxM)
+  { id: 'U23 the hull shaped round the default plank whatever the track sets', from: 'const plank = hullPlank(opts.widthM, opts.slopeDeg);', to: 'const plank = DEFAULT_PLANK;', file: 'export_apron.test.js', caughtBy: 'row 31:' },
+  { id: 'U24 the skin\'s edge never raised under a high plank (a flat apron\'s run falls 1.5 m in 2.7 m)', from: '} else if (lifts && rim < HULL_WALL_DEG) {', to: '} else if (false) {', file: 'export_apron.test.js', caughtBy: 'row 31:' },
+  { id: 'U25 the raise stops on the turn alone (the bend per length unchecked)', from: 'return 2 * t <= HULL_LIFT_TURN && arcBend(', to: 'return 2 * t <= HULL_LIFT_TURN || arcBend(', file: 'export_apron.test.js', caughtBy: 'row 31:' },
+  { id: 'U26 the hull deepened for the track\'s plank alone (a deeper tip deepens a flat edge, the skin rises inward)', from: 'Math.min(lead(DEFAULT_PLANK), lead(plank))', to: 'lead(plank)', file: 'export_apron.test.js', caughtBy: 'row 32:' },
+  { id: 'U27 the deepest the hull hangs is 3 m whatever the underside (no room to deepen under a 3 m one)', from: 'const deep = Math.min(edgeMaxM(D),', to: 'const deep = Math.min(HULL_EDGE_MAX_M,', file: 'export_apron.test.js', caughtBy: 'row 33:' },
+  { id: 'U28 a lifted skin decimated at its edges (its first span meets the run off its arrival)', from: 'if (!edges || step === 1) return cols;', to: 'return cols;', file: 'export_apron.test.js', caughtBy: 'row 31:' },
 ];
 
 const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

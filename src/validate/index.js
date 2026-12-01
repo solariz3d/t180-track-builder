@@ -448,11 +448,11 @@ function core(path, segments, opts, from, carried, upto) {
   for (const p of raw.pts) if (p.kind === 'red') red.push(p);
   for (const r of raw.segReds) red.push(r);
   // THE PASS CLEARANCE (D623, src/validate/passclear.js): a road over another closer than its underside's depth plus CAR_MARGIN_M is RED, worst the metres short. On request
-  // (opts.passClearance: the live checker and the builder ask; the export does not, it warns on its own), with the track's apron width (opts.apronM, doc.edgeApronM).
+  // (opts.passClearance: the live checker and the builder ask; the export does not, it warns on its own), with the track's apron width (opts.apronM, doc.edgeApronM), its slope (opts.apronSlopeDeg, D680) and the underside's depth (opts.undersideDepthM).
   // A whole-track read like the roll rate, so revalidate equals validate; during a drag's window only the settled stations keep theirs (as the folds above): a settled
   // station under road the drag moved is red at once, never a stale clean (app/test/validate-ui-incval.test.js)
   if (opts.passClearance) {
-    for (const f of passClearance(path, segments, { apronM: opts.apronM })) if (end === n || f.s < S[end].s) red.push({ s: f.s, u: f.u, reason: 'pass-clearance', worst: f.shortM });
+    for (const f of passClearance(path, segments, { apronM: opts.apronM, slopeDeg: opts.apronSlopeDeg, depthM: opts.undersideDepthM })) if (end === n || f.s < S[end].s) red.push({ s: f.s, u: f.u, reason: 'pass-clearance', worst: f.shortM });
   }   // (not asked, it is not listed as unchecked: the export does not ask, and its warnings are the user's words; it warns on the rule itself)
   // the roll rate: a whole-track check read from the path (a station's chord reaches 10 m each side, so it is recomputed every call and revalidate equals validate)
   const rollAmber = [];
@@ -613,6 +613,20 @@ const uptoOf = (S, opts) => { if (opts.uptoS == null) return undefined; const k 
  * check (app/core/overlapjob.js) and the track checker's worker (app/validate-ui/checkjob.js), which read nothing else of them.
  */
 function validate(path, segments, opts = {}) { return core(path, segments, opts, 0, null, uptoOf(path.samples, opts)); }
+
+/**
+ * linesBetween(path, segments, fromS, toS, opts): the load lines (result.lines) at the stations from lap distance fromS to toS, both included, as validate gives
+ * them there: the speed profile is the whole track's and each station's loads are its own, so every line is the one a whole validate makes at that station.
+ * Lines only: a red or a lap read from part of a track is not the track's. For Even's sentence (app/core/evenwords.js), which reads the centre line's load
+ * inside the level's window and nowhere else (D678 repair: three whole validates took 33 s on a 27.6 km lap).
+ */
+function linesBetween(path, segments, fromS, toS, opts = {}) {
+  if (!path || !Array.isArray(path.samples)) throw new Error('validate: needs a path with samples and the segments');
+  if (!Number.isFinite(fromS) || !Number.isFinite(toS) || toS < fromS) throw new Error(`validate: linesBetween needs fromS <= toS, got ${fromS} and ${toS}`);
+  const S = path.samples, a = S.findIndex((p) => p.s >= fromS - 1e-9), b = S.findIndex((p) => p.s > toS + 1e-9);
+  if (a < 0) return [];
+  return core(path, segments, { ...opts, lap: false }, a, null, b < 0 ? S.length : b).lines;
+}
 
 /**
  * Re-check after the path changed from `fromS` on (an append at the head, or an edit of the word starting there):
@@ -816,4 +830,4 @@ function stacked(S, isRoad, profiles, path, car, opts, from, out, rederive = new
   }
 }
 
-module.exports = { validate, revalidate, lapOf, speedProfile, SRC, ROLL_RED_DEG_M, ROLL_AMBER_DEG_M, ROLL_CHORD_M, TUBE_MIN_W, STACK_CURL_DEG, STACK_CAR_W_M, _internal: { ranges, rollRates, sustainedLoad, stackCurl } };
+module.exports = { validate, revalidate, linesBetween, lapOf, speedProfile, SRC, ROLL_RED_DEG_M, ROLL_AMBER_DEG_M, ROLL_CHORD_M, TUBE_MIN_W, STACK_CURL_DEG, STACK_CAR_W_M, _internal: { ranges, rollRates, sustainedLoad, stackCurl } };

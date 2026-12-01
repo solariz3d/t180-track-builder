@@ -1,6 +1,7 @@
 // extend.js: grow the track from its open end (the spec's GO §2). The new piece's channels START at the previous piece's
 // end value and slope and CONTINUE it (ref 09 §2: v + m·s), so with no handle touched a circle stays a circle and a
-// clothoid stays a clothoid. A handle sets a TARGET for one channel, reached over a transition by a blend
+// clothoid stays a clothoid (L264: one exception, the WIDTH: with no target, at a head where it is still changing, it is brought to rest at the head's width, holdW
+// below). A handle sets a TARGET for one channel, reached over a transition by a blend
 // (1 − S(u))·cont(s) + S(u)·T. For the ROUTE channels (kh, kv, w, r, …) S is the Bloss cubic 3u² − 2u³ (ref 02 §4, ref 09 §2): zero slope change at
 // both ends. For the CROSS-SECTION channels the car's wheels ride on (the bank phi, the cup c, the edges e and er) S is the C2 quintic 6u⁵ − 15u⁴ + 10u³
 // (since 2026-10-25): zero slope AND zero curvature at both ends. The cubic's curvature is 6·Δ/L² at its ends, so under a wheel 8.4 m out a bank of 30° over
@@ -9,6 +10,7 @@
 // a roll sized for the roll-rate amber is longer (finish.js ROLL_PEAK_OVER_MEAN).
 //
 //   extend(doc, { length, transition, targets: { kh, kv, phi, w, r, c, e, s, t }, family, knotM, grip })  -> a new document, one piece longer
+// roomSearch: false asks a flowing bank (bankShape 'flow') only whether it lays: a refusal names its mark and searches no room (the panel while a drag runs); left out, as before.
 // grip: the new piece's grip, a whole percent 50..150; left out, it is the last road piece's (the road keeps its surface until it is changed), 100 on an empty track.
 // second: { phi: { from, target } } (L135, the keeper 2026-11-04: "there is another mark towards the end you can bank again ... instead of having to place it, then flatten it
 // with the next piece"): the bank banks AGAIN inside the piece. Over [from, length] it goes from the first target to `target` (rad, absolute) with the bank's own shape (the
@@ -32,10 +34,12 @@
 // edge that piece renders (D.pieceEnd), held. The fit of a short transition can ring past its target (measured: 174.65° for a 150° target
 // over 10 m), so the cup's control points are clamped to [0, 150] after the fit: the document never holds a cup outside that range. `transition` (m, default the piece's length) is where each target is
 // reached; past it the channel holds the target. On an EMPTY track the first piece starts from `first` (default: level,
-// straight, the family's measured width and rate, src/geom/fonts.js), since there is nothing to continue.
+// straight, the family's measured width and rate, src/geom/fonts.js), since there is nothing to continue. AFTER A BARE FLIGHT (D677 C1) the landing's
+// cross-section starts from `first` the same way (w, c, e, er and s only: landingStart); it still starts level at the flight's bank, and a blank carries the take-off's.
 'use strict';
 
 const D = require('./document.js');
+const { basis, denseSolve } = require('../../tools/piecewise.cjs');
 const { WIDTHS, RATES } = require('../geom/fonts.js');
 
 const bloss = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));   // ref 02 §4, IFC-BLOSS: the route channels' blend (C1 at its ends: S″(0) = 6, S″(1) = −6)
@@ -112,7 +116,7 @@ function channelFn({ v, m }, target, Lt, ch, shape = null) {
   if (!Number.isFinite(target)) throw new D.CoreError('BAD_TARGET', `a target must be a finite number, got ${target}`);
   const a = ch === 'phi' && (shape === 'rounded' || shape === 'swell') ? roundingOf(shape, Lt) / Lt : null;   // the bank's rounded-linear ramp, asked for; the swell's
   const blend = C2_CHANNELS.has(ch) ? smoother : bloss;
-  const S0 = (C2_CHANNELS.has(ch) || ch === 'w') && isShares(shape) ? (u) => rampShape(u, shape.rise, shape.fall) : a !== null ? (u) => roundedLinear(u, a) : blend;   // the two-share ramp, asked for by its shares
+  const S0 = (C2_CHANNELS.has(ch) || ch === 'w' || ch === 'wd') && isShares(shape) ? (u) => rampShape(u, shape.rise, shape.fall) : a !== null ? (u) => roundedLinear(u, a) : blend;   // the two-share ramp, asked for by its shares
   return (s) => { const u = s / Lt, S = S0(u); return u >= 1 ? target : (1 - S) * cont(s) + S * target; };
 }
 
@@ -156,6 +160,25 @@ function rampControl(piece, ch, from, target, R, held, sub = RAMP_KNOTS, shape =
     const xi = (U[i + 1] + U[i + 2] + U[i + 3]) / 3, v = Math.min(hi, Math.max(lo, f(xi)));
     P[i] = Number(v.toFixed(dec)) + 0;
   }
+}
+/**
+ * D678, THE WIDTH HOLD LAID LAST (E's read of L268, §5 F4; the librarian's ruling: the path a Turn or a Sharp lays must not depend on whether the width was still
+ * changing at the head). `piece` is laid on its own knots, every channel as from a level head; the hold's RAMP_KNOTS (or 8) subdivisions of its ramp `h.R` are
+ * INSERTED (document.js insertKnots, Boehm: every other channel keeps its curve, the three points around each new knot re-rounded to their step), and then the width
+ * alone is laid on them as L268 laid it: the head's value and slope as the placeholder holds them (kept by the insertion), the rest by rampControl. On a plain piece the ramp's last
+ * subdivision is the piece's first knot, so the knots, and the width, are L268's exactly. extend lays it last; turnby.js lays it after its solve (h from
+ * extend's widthHold 'plan', the piece from widthHold 'later'), since its ease and the corner list read the knots. Returns a new piece; `piece` is not changed.
+ */
+function layHold(piece, h) {
+  const ts = [];
+  for (let j = 1; j <= h.sub; j++) { const k = (h.R * j) / h.sub; if (!(k > 0.5 && k < piece.length - 0.5)) continue; const t = +k.toFixed(4); if (!ts.includes(t) && piece.knots.every((x) => Math.abs(x - t) > 1e-6)) ts.push(t); }
+  // the held pair set again on the new first knot, as roadPiece's fitChannel sets it (c2591bf laid it so): the insertion carries the placeholder's pair onto that
+  // knot by P0 + (t/K)(P1 − P0) and rounds it a second time, which changed the width in 64 of E's 610 d678 rows (none of ripple268's 110; one step of w at the
+  // second point where sampled) and left Sharp ramp 1 off the head's slope by more than the stored width allows (core-width-hold.test.js), D678 pane B
+  const P = ts.length ? D.insertKnots(piece, ts) : piece, Q = { ...P, channels: { ...P.channels, w: P.channels.w.slice() } }, w = Q.channels.w, K0 = Q.knots.length ? Q.knots[0] : Q.length;
+  w[0] = Number(h.from.v.toFixed(D.DEC.w)) + 0; w[1] = Number((h.from.v + (h.from.m * K0) / 3).toFixed(D.DEC.w)) + 0;
+  rampControl(Q, 'w', h.from, h.w, h.R, true, h.sub);
+  return Q;
 }
 
 /**
@@ -334,8 +357,9 @@ function secondRamp(piece, plan) {
  * the climb to change more than once per piece, the same with turns?"). The fields a change may move, in the ONE order they are laid (so the same `changes` with its keys in
  * any order is the same document: pane E's registration, addendum A1).
  */
-const CHANGE_CHANNELS = ['kh', 'kv', 'phi', 'w', 'c', 'e', 'er'];
-const FIELD_NAMES = { kh: 'turn', kv: 'climb', phi: 'bank', w: 'width', c: 'cup', e: 'edge', er: 'right edge' };
+// wd (the right side's width less the width, D677 (b)) is last, so a document with no right width lays its changes in the order and bytes it always did
+const CHANGE_CHANNELS = ['kh', 'kv', 'phi', 'w', 'c', 'e', 'er', 'wd'];
+const FIELD_NAMES = { kh: 'turn', kv: 'climb', phi: 'bank', w: 'width', c: 'cup', e: 'edge', er: 'right edge', wd: 'right width' };
 const NTH = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
 /** "change 1 (its second bank)": which change, by its number and by the field's own count (the first is the target). */
 const changeName = (ch, k) => `change ${k + 1} (its ${NTH[k + 1] || `${k + 2}th`} ${FIELD_NAMES[ch]})`;
@@ -351,11 +375,11 @@ const SECOND_FLOOR_M = 20;
  * the width 40 m for every change measured (1 to 25 m; shorter, the fit overshoots the target by up to 0.2 m at 37 to 39 m), the cup and the edges 26 m (20 m for a 1° change;
  * shorter, the fit moves the road before the mark, 0.15° a degree of change at 25 m). Neither grows with the change. test/core_extra_change.test.js row 6 re-reads them.
  */
-const CHANGE_FLOOR_M = Object.freeze({ w: 40, c: 26, e: 26, er: 26 });
+const CHANGE_FLOOR_M = Object.freeze({ w: 40, c: 26, e: 26, er: 26, wd: 40 });   // wd: the right side's edge line moves as the width's does (half its change), so the width's floor, not measured apart
 /** The width's, cup's and edges' comfort length before 2026-11-10 (the change's own peak under the route's bar, a cube: the smooth-all-around law), at least
  *  SECOND_FLOOR_M. A change it passes is never refused: the floor is the shorter of the two, so a tiny change keeps today's 20 m. */
 const WHEEL_M = 8.4;
-const comfortOf = (ch, d) => Math.max(SECOND_FLOOR_M, ch === 'w' ? Math.cbrt((30 * d) / (0.9 * ROUTE_BAR)) : Math.cbrt((60 * WHEEL_M * d * (Math.PI / 180)) / ROUTE_BAR));
+const comfortOf = (ch, d) => Math.max(SECOND_FLOOR_M, ch === 'w' || ch === 'wd' ? Math.cbrt((30 * d) / (0.9 * ROUTE_BAR)) : Math.cbrt((60 * WHEEL_M * d * (Math.PI / 180)) / ROUTE_BAR));
 const floorOf = (ch, a, b) => Math.min(CHANGE_FLOOR_M[ch], comfortOf(ch, Math.abs(b - a)));
 /** The bank's fit has the same floor as the cup's, read on the document (it is a C2 channel too): 26 m (20 m for 1°, 23 m for 2°; shorter, the fit moves the bank before the
  *  mark, 0.15° a degree of change at 25 m). Its built road is read apart (bankAsBuilt). */
@@ -584,11 +608,356 @@ function changeLists(changes, second, targets, typed, length, Lof0, startV = () 
   return out;
 }
 
+/**
+ * THE FLOWING BANK (bankShape 'flow', with through: { phi: [{ at, target }, …] }; the keeper, 2026-11-24 02:46: "lets try improve the track builder so it can do those type
+ * of smooth banked turns"; plan: lighthouse exo_memory/loop/plan_t180_smooth_banked_turns_2026-11-24.md, Part 2). Every other bank this file lays starts and ends each ramp
+ * at REST (S′ = S″ = 0 at both ends: the first ramp, each change, each second bank), so a roll laid as a chain of changes halts at every mark, and a car feels each halt as
+ * a step in the roll (measured on the flow lap: nine halts on one piece the checker passed clean, since it reads the roll over a 20 m chord). A flowing bank is one curve
+ * over the piece: it starts at the piece before it (value, slope, and curvature 0), passes the first target at its transition (or at the piece's end) and each `through`
+ * mark exactly, and arrives at the last of them at REST, holding it to the piece's end. Between the marks it is the curve of least bending, ∫ (φ″² + FLOW_TENSION·φ′²) ds,
+ * which carries the roll across a mark instead of stopping it there: the least-bending curve through given points is the cubic spline with its knots at those points, so a
+ * knot is inserted at each mark that has none within FLOW_SNAP_M (document.js insertKnots, Boehm: every other channel keeps its curve). Solved once, as a KKT system
+ * (piecewise.cjs denseSolve: the bending's Gram matrix, read by 3-point Gauss per span, exact for these polynomials, with the marks and the start's curvature as constraints).
+ * C2 at both of the piece's ends, so the next piece, which continues value and slope by a line, meets it C2 (test/core_bank_flow.test.js).
+ * A mark where the bank turns back (the marks go one way into it and the other way out) is the bank's PEAK, and its roll is held at 0 there. Without that, the least bending
+ * rounded the turn past the mark: on the banked S the bank went to -29.1° around a -27° mark (2.10° over). Tension (λ > 0, the plan's first answer) brought it under 0.5°
+ * only at λ = 0.03, with the roll acceleration tripled (0.015 to 0.046 °/m²); the peak held at rest brought it to 0.14° with λ = 0 (2026-11-24, the sweep in the hand-back).
+ */
+const FLOW_SNAP_M = 1;   // a mark with a knot nearer than this is not given its own (marks are KNOT_GAP_M apart, so the knot of the last mark always lies after the mark before it)
+const FLOW_TENSION = 0;   // λ in ∫ (φ″² + λ·φ′²), 1/m²: 0 is the least bending alone (see FLOW_PEAK_REST for why no tension)
+const FLOW_PEAK_REST = true;   // a turning mark is a peak at rest (flowBank); false is the least bending alone
+const GAUSS3 = [[-Math.sqrt(0.6), 5 / 9], [0, 8 / 9], [Math.sqrt(0.6), 5 / 9]];
+/** The flowing bank's marks, checked (BAD_SECOND, by name): the first target at its transition, then each through mark, strictly after it by KNOT_GAP_M, inside the piece. */
+function flowMarks(list, first, length) {
+  if (list === undefined || list === null) return [first];
+  if (!Array.isArray(list)) throw new D.CoreError('BAD_SECOND', `through.phi is a list of { at, target }, got ${typeof list}`);
+  const out = [first];
+  list.forEach((it, k) => {
+    const { at, target } = it || {}, prev = out[out.length - 1];
+    if (!Number.isFinite(at) || !Number.isFinite(target)) throw new D.CoreError('BAD_SECOND', `the bank's mark ${k + 1}: its at (m) and its target (rad) must each be a finite number, got ${at} and ${target}`);
+    if (!(at > prev.at)) throw new D.CoreError('BAD_SECOND', `the bank's mark ${k + 1} at ${at} m must come after the one before it (${prev.at} m)`);
+    if (at - prev.at < KNOT_GAP_M - 1e-9) throw new D.CoreError('BAD_SECOND', `the bank's mark ${k + 1} at ${at} m is under ${KNOT_GAP_M} m after the one before it (${prev.at} m)`);
+    if (at > length + 1e-9) throw new D.CoreError('BAD_SECOND', `the bank's mark ${k + 1} at ${at} m is past the piece's length (${length} m)`);
+    out.push({ at, target });
+  });
+  return out;
+}
+/**
+ * WHAT A FLOWING BANK MAY DO (LAP 2, the librarian's ruling on a second reader's findings, lighthouse exo_memory/handback/p-smooth-bank-read-C_2026-11-24.md):
+ * every list flowMarks accepts lays a bank inside its marks' range plus FLOW_ROOM (the bank it starts from counts as a mark), on the document and on the built
+ * road, and never banks the wrong way between two marks of the same sign; a list that cannot is refused by name (BAD_SECOND), naming the mark and the room it
+ * needs. The reader drew lists as a hand would and found the least bending alone laid one to −93.8° with every mark under 30°; and a fast rise into a slow one
+ * overshoots MORE as the room grows (0 → 20° at 50 m → 21°: 5.3° past at 100 m of room, 13.9° at 200, measured 2026-11-24), so no room cures it and the solve
+ * itself must stay inside. It does by rows read on the curve every FLOW_EVERY_M (inside the range, on the marks' side between two of one sign), and the least
+ * bending inside them is the curve laid, found by Goldfarb and Idnani's dual method (flowInside). Bounding the control points instead (the convex hull) was
+ * tried first and refused 112 of 160 drawn lists at the 5 m floor, most of them lists a curve can meet: near a mark of the other sign the hull asks a point to
+ * be on both sides. A list whose least bending is already inside (the banked S) is never touched: it lays the same bytes as before.
+ */
+const FLOW_ROOM = 0.5 * Math.PI / 180;   // rad: how far past its marks' range a flowing bank may go (the ruling's 0.5°)
+const FLOW_BUILT = 0.05 * Math.PI / 180;   // rad: of FLOW_ROOM, what is left to the road as built (the adapter's rounding moved a bank held at the bar 0.0025° past it, measured 2026-11-24)
+const FLOW_HOLD = FLOW_ROOM - FLOW_BUILT;   // rad: where the curve is held on the document
+const FLOW_EVERY_M = 0.25;   // m: how often the curve is held to the marks (every check reads it every 0.5 m from the piece's start, so each of those points is held)
+const FLOW_SIDE = 1e-8;   // rad: how far on its side the curve is held between two marks of one sign (past the bank's 9-place rounding)
+const FLOW_GI_MAX = 4000;   // flowInside's rows taken, at most (each step takes one; a few dozen are usual)
+const FLOW_SEARCH_M = 5;   // m: the room search's steps past FLOW_NEAR_M, as probePeak's PROBE_STEP_M (then back down by the metre while it lays: flowRoom)
+// m: the room search first tries every whole metre up to this, from the smallest (flowRoom). The second reader's finding 2: laying is not monotone in the move, and the
+// search stepping back from its first 5 m step told +58 m where +0.5 lays. Measured on the reader's drawn refusals (pane O, LAP 4): every over-ask past 5 m had a whole
+// metre within 10 that lays; trying every whole metre below the first step that lays (the least exactly) took 1.2 s a whole ask where a list needs 170 m, against 0.24
+const FLOW_NEAR_M = 10;
+// m: the knot spans tried, coarse to fine, between the marks either side of a mark the solve refuses, before it is refused (flowBank, flowRefined). The second reader's
+// finding 3 (lighthouse exo_memory/handback/p-smooth-bank-read2-C_2026-11-24.md): its refusals were short of free control points, not of metres; knotM 5 laid 43 of 72
+// at the 5 m floor. Measured on those 72 (pane O, LAP 4): knots added only there lay 48, a median of 5 knots and 177 saved bytes (max 15 and 527); added over every
+// stretch up to the last mark, 49, at 11 and 390 (max 49 and 1775)
+const FLOW_REFINE_M = [10, 5, 2.5];
+let flowInner = false;   // set while the room search lays a trial (flowRoom): a refusal then is the trial's answer, not a search of its own
+/** A flowing bank that is not what the marks ask, read every 0.5 m by v(s) (rad) over [0, L]: past the range of `all` ({ at, target }, the start included) by more
+ *  than FLOW_ROOM, or the wrong way between two of them of the same sign. Returns { s, v, why } or null. */
+function flowWrong(v, all, L) {
+  const hi = Math.max(...all.map((m) => m.target)), lo = Math.min(...all.map((m) => m.target));
+  for (let s = 0; s <= L + 1e-9; s += 0.5) {
+    const x = v(Math.min(s, L));
+    if (x > hi + FLOW_ROOM || x < lo - FLOW_ROOM) return { s, v: x, why: `leaves its marks' range (${+(lo / DEG_).toFixed(2)}° to ${+(hi / DEG_).toFixed(2)}°) by more than ${FLOW_ROOM / DEG_}°` };
+    const j = all.findIndex((m) => m.at > s);
+    if (j > 0 && all[j - 1].target * all[j].target > 0 && x * all[j - 1].target < -1e-9) return { s, v: x, why: `banks the wrong way between two marks of the same sign` };
+  }
+  return null;
+}
+const DEG_ = Math.PI / 180;
+/** The flowing bank laid on `piece` (the piece as laid, every other channel final): knots at the marks, then the bank's control points solved. Returns
+ *  { piece } or { fail: { kind, k } }: kind 'joint' (the joint's roll acceleration has no free point to carry it), 'mark' (mark k's conditions outnumber the free
+ *  points that reach it), 'range' (no curve through the marks stays inside them); k indexes `marks` (0 is the first target). Never throws for what the marks ask. */
+function flowSolve(piece, marks, v0, m0, a0 = 0) {   // v0, m0, a0: the bank, its rate and its roll acceleration at the joint (C2)
+  const near = (P, s) => P.knots.some((h) => Math.abs(h - s) < FLOW_SNAP_M);
+  const ins = [...new Set(marks.map((m) => +m.at.toFixed(4)).filter((s) => s > 0.5 && s < piece.length - 0.5 && !near(piece, s)))].sort((a, b) => a - b);
+  const P = D.insertKnots(piece, ins), U = D.knotVector(P), L = P.length, n = P.channels.phi.length, dec = D.DEC.phi;
+  const last = marks[marks.length - 1], anchor = last.at >= L - 0.5 ? L : P.knots.reduce((a, h) => (Math.abs(h - last.at) < Math.abs(a - last.at) ? h : a), L);
+  // fixed: the joint's two (the head's value and slope continued) and every point whose support reaches past the anchor (the hold), with the last three always
+  const fixed = new Map([[0, v0], [1, v0 + (m0 * U[4]) / 3]]);
+  for (let i = 2; i < n; i++) if (U[i + 4] > anchor + 1e-9 || i >= n - 3) fixed.set(i, last.target);
+  // the bending's Gram matrix over [0, anchor] (the hold adds nothing), 3-point Gauss per span: φ″ is linear and φ′ quadratic on a span, so both squares are read exactly
+  const Q = Array.from({ length: n }, () => new Float64Array(n));
+  for (let k = 3; k < n; k++) {
+    const a = U[k], b = Math.min(U[k + 1], anchor); if (!(b > a)) continue;
+    for (const [x, w] of GAUSS3) {
+      const s = (a + b) / 2 + ((b - a) / 2) * x, B = basis(U, s), W = (w * (b - a)) / 2;
+      for (let p = 0; p < 4; p++) for (let q = 0; q < 4; q++) Q[B.first + p][B.first + q] += W * (B.D2[p] * B.D2[q] + FLOW_TENSION * B.D1[p] * B.D1[q]);
+    }
+  }
+  // the constraints, each a row over all n points: curvature 0 at the start, and each mark before the last passed exactly; k names whose it is (−1 the joint)
+  const rows = [];
+  { const B = basis(U, 0), r = new Float64Array(n); for (let p = 0; p < 4; p++) r[B.first + p] = B.D2[p]; rows.push({ r, d: a0, k: -1 }); }
+  marks.slice(0, -1).forEach((m, k) => { const B = basis(U, Math.min(m.at, L)), r = new Float64Array(n); for (let p = 0; p < 4; p++) r[B.first + p] = B.N[p]; rows.push({ r, d: m.target, k }); });
+  // a mark where the bank turns back (the marks go one way into it and the other way out) is the bank's peak there: its roll is 0 at the mark, so the curve does not
+  // round the turn past it (row 5: with the least bending alone the bank went 2.1° past a -27° peak, measured 2026-11-24)
+  if (FLOW_PEAK_REST) marks.slice(0, -1).forEach((m, k) => { const before = k ? marks[k - 1].target : v0, after = marks[k + 1].target;
+    if ((m.target - before) * (after - m.target) < 0) { const B = basis(U, Math.min(m.at, L)), r = new Float64Array(n); for (let p = 0; p < 4; p++) r[B.first + p] = B.D1[p]; rows.push({ r, d: 0, k }); } });
+  // the free points and the rows they carry: a row with no free point is CHECKED against the fixed ones, never dropped (the reader's finding 3: with the transition one
+  // number, the joint's row lost its last free point and the joint went C1 without a word); a row whose free part depends on the rows before it is a mark with too
+  // little room (finding 2: two conditions on one free point)
+  const free = []; for (let i = 0; i < n; i++) if (!fixed.has(i)) free.push(i);
+  const pos = new Map(free.map((i, k) => [i, k])), nf = free.length, live = [];
+  for (const row of rows) {
+    if (free.some((i) => Math.abs(row.r[i]) > 0)) { live.push(row); continue; }
+    let res = row.d, size = Math.abs(row.d); for (const [j, x] of fixed) { res -= row.r[j] * x; size += Math.abs(row.r[j] * x); }
+    if (Math.abs(res) > 1e-9 * size + 1e-15) return { fail: { kind: row.k < 0 ? 'joint' : 'mark', k: Math.max(0, row.k) } };
+  }
+  const dep = flowDependent(live, free);
+  if (dep) return { fail: { kind: dep.k < 0 ? 'joint' : 'mark', k: Math.max(0, dep.k) } };
+  // the least bending through the marks (the KKT system, solved once): the curve laid whenever it already stays inside what the marks ask
+  const nc = live.length, A = Array.from({ length: nf + nc }, () => new Array(nf + nc).fill(0)), rhs = new Array(nf + nc).fill(0);
+  for (const i of free) {
+    const a = pos.get(i); for (const j of free) A[a][pos.get(j)] = Q[i][j];
+    for (const [j, c] of fixed) rhs[a] -= Q[i][j] * c;
+  }
+  live.forEach(({ r, d }, c) => {
+    let v = d; for (const [j, x] of fixed) v -= r[j] * x;
+    for (const i of free) { A[nf + c][pos.get(i)] = r[i]; A[pos.get(i)][nf + c] = r[i]; }
+    rhs[nf + c] = v;
+  });
+  const x = nf + nc ? denseSolve(A, rhs) : [];
+  let y = x.slice(0, nf);
+  // what the marks ask of the curve, read every FLOW_EVERY_M: inside their range (the start included) by FLOW_HOLD, and on their side between two of the same sign.
+  // Each is a row c·y ≥ b on the free points (the fixed ones moved to b); one with no free point is checked as it stands (the joint or the hold decides it)
+  const all = [{ at: 0, target: v0 }, ...marks], top = Math.max(...all.map((m) => m.target)) + FLOW_HOLD, bot = Math.min(...all.map((m) => m.target)) - FLOW_HOLD, ineq = [];
+  for (let s = 0; s <= anchor + 1e-9; s += FLOW_EVERY_M) {
+    const B = basis(U, Math.min(s, anchor)), j = all.findIndex((m) => m.at > s), same = j > 0 && all[j - 1].target * all[j].target > 0 ? Math.sign(all[j].target) : 0;
+    const lo = same > 0 ? Math.max(bot, FLOW_SIDE) : bot, hi = same < 0 ? Math.min(top, -FLOW_SIDE) : top;
+    for (const [sg, b] of [[1, lo], [-1, -hi]]) {   // N·P ≥ lo, and −N·P ≥ −hi
+      const c = new Float64Array(nf); let bb = b, any = false;
+      for (let p = 0; p < 4; p++) { const i = B.first + p, v = sg * B.N[p]; if (pos.has(i)) { c[pos.get(i)] = v; any = any || v !== 0; } else bb -= v * fixed.get(i); }
+      if (any) ineq.push({ c, b: bb });
+      else if (bb > 1e-12) return { fail: { kind: s <= U[4] + 1e-9 ? 'joint' : 'range', k: flowSteepest(all) } };
+    }
+  }
+  const slack = (q, v) => { let t = -q.b; for (let a = 0; a < nf; a++) t += q.c[a] * v[a]; return t; };
+  if (ineq.some((q) => slack(q, y) < -1e-12)) {
+    y = flowInside(free.map((i) => Float64Array.from(free, (j) => Q[i][j])), y, live.map(({ r }) => Float64Array.from(free, (i) => r[i])), ineq);
+    if (!y) return { fail: { kind: 'range', k: flowSteepest(all) } };
+  }
+  const C = new Array(n);
+  for (let i = 0; i < n; i++) C[i] = Number((fixed.has(i) ? fixed.get(i) : y[pos.get(i)]).toFixed(dec)) + 0;
+  const out = { ...P, channels: { ...P.channels, phi: C } };
+  // read once more as laid (rounded to the bank's places), every 0.5 m as every check reads it
+  const w = flowWrong((s) => D.channelValue(out, 'phi', s), all, L);
+  return w ? { fail: { kind: w.s <= U[4] + 1e-9 ? 'joint' : 'range', k: flowSteepest(all) } } : { piece: out };
+}
+/**
+ * The least bending ½yᵀGy (+ the fixed points' part, already in y0's optimum) on the free points y, through the marks (E·y fixed, as y0 meets them) and inside
+ * what they ask (each q.c·y ≥ q.b): Goldfarb and Idnani's dual method (Math. Programming 27, 1983, "A numerically stable dual method for solving strictly convex
+ * quadratic programs"), dense, for a few dozen points. It starts from y0, the least bending through the marks alone, adds the row most violated, and keeps every
+ * multiplier of an inequality ≥ 0 on the way (dropping a row whose multiplier reaches 0), so it ends at the constrained optimum in finitely many steps, or finds
+ * that no curve meets every row (null). G is positive definite on the free points (the joint's two are fixed, and so is every point past the anchor).
+ */
+function flowInside(G, y0, E, ineq) {
+  const nf = y0.length, dot = (a, b) => { let s = 0; for (let k = 0; k < nf; k++) s += a[k] * b[k]; return s; };
+  const Gi = flowInverse(G), mul = (v) => Gi.map((row) => dot(row, v));   // G⁻¹ is symmetric, as G is
+  const slack = (q, v) => dot(q.c, v) - q.b;
+  const GE = E.map(mul), act = [], GA = [], u = [], on = new Uint8Array(ineq.length);
+  let y = Float64Array.from(y0);
+  for (let it = 0; it < FLOW_GI_MAX; it++) {
+    let p = -1, worst = -1e-12; ineq.forEach((q, k) => { if (!on[k]) { const s = slack(q, y); if (s < worst) { worst = s; p = k; } } });
+    if (p < 0) return y;
+    const np = ineq[p].c, Gn = mul(np); let up = 0;
+    for (let inner = 0; ; inner++) {
+      if (inner > ineq.length + nf) return null;   // a guard against a cycle the theory rules out (rounding)
+      const N = [...E, ...act.map((k) => ineq[k].c)], GN = [...GE, ...GA], ne = E.length;
+      let r = [], z = Gn;
+      if (N.length) {
+        const M = N.map((ci) => GN.map((g) => dot(ci, g)));
+        r = denseSolve(M, N.map((ci) => dot(ci, Gn)));
+        z = Gn.map((v, a) => { let s = v; for (let j = 0; j < GN.length; j++) s -= GN[j][a] * r[j]; return s; });
+      }
+      let t1 = Infinity, l = -1;
+      for (let j = 0; j < act.length; j++) { const rj = r[ne + j]; if (rj > 1e-14) { const t = u[j] / rj; if (t < t1) { t1 = t; l = j; } } }
+      const zn = dot(z, np), t2 = zn > 1e-10 * dot(np, Gn) ? -slack(ineq[p], y) / zn : Infinity;
+      if (t1 === Infinity && t2 === Infinity) return null;   // no curve meets the rows taken so far and this one
+      const t = Math.min(t1, t2);
+      if (t2 !== Infinity) for (let a = 0; a < nf; a++) y[a] += t * z[a];
+      for (let j = 0; j < act.length; j++) u[j] -= t * r[ne + j];
+      up += t;
+      if (t === t2) { act.push(p); GA.push(Gn); u.push(up); on[p] = 1; break; }
+      on[act[l]] = 0; act.splice(l, 1); GA.splice(l, 1); u.splice(l, 1);
+    }
+  }
+  return null;
+}
+/** The inverse of a symmetric positive definite matrix (rows of Float64Array), Gauss–Jordan with partial pivoting. */
+function flowInverse(G) {
+  const n = G.length, M = G.map((row, i) => { const r = new Float64Array(2 * n); r.set(row); r[n + i] = 1; return r; });
+  for (let c = 0; c < n; c++) {
+    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    [M[c], M[p]] = [M[p], M[c]];
+    const d = M[c][c]; if (!(Math.abs(d) > 1e-300)) throw new D.CoreError('BAD_SECOND', 'a flowing bank: the bending is singular on its free points');
+    for (let j = 0; j < 2 * n; j++) M[c][j] /= d;
+    for (let r = 0; r < n; r++) if (r !== c) { const k = M[r][c]; if (k) for (let j = 0; j < 2 * n; j++) M[r][j] -= k * M[c][j]; }
+  }
+  return M.map((r) => r.slice(n));
+}
+/** The first of `rows` (in their order: the joint, then each mark and its peak) whose free part depends on the rows before it (Gaussian elimination, partial
+ *  pivoting, relative to the row's own size); null when every row has a free point of its own. */
+function flowDependent(rows, free) {
+  const basisRows = [];
+  for (const row of [...rows].sort((a, b) => a.k - b.k)) {
+    const v = free.map((i) => row.r[i]), size = Math.max(...v.map(Math.abs));
+    for (const { v: b, p } of basisRows) { const f = v[p] / b[p]; if (f) for (let j = 0; j < v.length; j++) v[j] -= f * b[j]; }
+    let p = 0; for (let j = 1; j < v.length; j++) if (Math.abs(v[j]) > Math.abs(v[p])) p = j;
+    if (!(Math.abs(v[p]) > 1e-9 * size)) return row;
+    basisRows.push({ v, p });
+  }
+  return null;
+}
+/** The mark ending the steepest stretch of the list (the change per metre from the mark before), where a refusal for range looks first: index into the list without the start. */
+function flowSteepest(all) {
+  let k = 0, top = -1;
+  for (let j = 1; j < all.length; j++) { const r = Math.abs(all[j].target - all[j - 1].target) / (all[j].at - all[j - 1].at); if (r > top) { top = r; k = j - 1; } }
+  return k;
+}
+/** The flowing bank on `piece`, or its refusal by name: flowSolve, and when it fails, the room it needs (flowRoom with `trial`, which lays the list with the marks
+ *  moved and says whether it lays). Returns the piece. */
+function flowBank(piece, marks, v0, m0, a0, trial) {
+  const r = flowSolve(piece, marks, v0, m0, a0);
+  if (r.piece) return r.piece;
+  // refused: tried again with knots added around the mark it refused, coarse to fine (FLOW_REFINE_M); a list that lays as it is never gets them, so its bytes are
+  // today's. A refusal that stands is the last try's (what is still wrong once the knots are there)
+  let fail = r.fail;
+  for (const h of FLOW_REFINE_M) {
+    const P = flowRefined(piece, marks, h, r.fail.k); if (!P) continue;   // around the mark first refused at every span (measured: 48 of the reader's 72 lay so, 46 following each try's own)
+    const r2 = flowSolve(P, marks, v0, m0, a0);
+    if (r2.piece) return r2.piece;
+    fail = r2.fail;
+  }
+  throw flowRefusal(fail, marks, piece.length, trial);
+}
+/** `piece` with knots added between the marks either side of mark k (0 the first target; from the joint for the first), so no span there is longer than h m: each span
+ *  between the piece's knots and the marks split evenly (insertKnots, Boehm: every other channel keeps its curve). null when no span there is longer than h. */
+function flowRefined(piece, marks, h, k) {
+  const last = marks[marks.length - 1].at, lo = k ? marks[k - 1].at : 0, hi = k + 1 < marks.length ? marks[k + 1].at : last;
+  const B = [...new Set([0, ...piece.knots.filter((x) => x > 0 && x < last), ...marks.map((m) => m.at), last].map((x) => +x.toFixed(4)))].sort((x, y) => x - y), add = [];
+  for (let i = 1; i < B.length; i++) {
+    const x0 = B[i - 1], x1 = B[i]; if (x1 <= lo + 1e-9 || x0 >= hi - 1e-9) continue;
+    const n = Math.ceil((x1 - x0) / h - 1e-9); for (let j = 1; j < n; j++) add.push(+(x0 + ((x1 - x0) * j) / n).toFixed(4));
+  }
+  const ins = add.filter((x) => x > 0.5 && x < piece.length - 0.5);
+  return ins.length ? D.insertKnots(piece, ins) : null;
+}
+const FLOW_WHY = {
+  joint: 'the joint has no free control point to carry the roll the road before it ends with',
+  mark: 'it has fewer free control points to meet it than it has conditions there',
+  range: `no curve through the marks stays inside their range (plus ${FLOW_ROOM / DEG_}°) and on their side between marks of one sign`,
+  built: `the road as built leaves the marks' range (plus ${FLOW_ROOM / DEG_}°) or banks the wrong way there`,
+};
+/** The refusal for `fail` ({ kind, k }), by name, with the room it needs: the first stretch, from the mark before, that lays the list when it is that long. */
+function flowRefusal(fail, marks, L, trial) {
+  if (flowInner || !trial) return new D.CoreError('BAD_SECOND', `a flowing bank ${FLOW_WHY[fail.kind]} (mark ${fail.k})`);   // a trial's answer: the search reads only that it failed
+  if (fail.kind === 'joint') return new D.CoreError('BAD_SECOND', `a flowing bank: ${FLOW_WHY.joint}: the joint needs a knot of the bank's own inside its first target's ${+marks[0].at.toFixed(1)} m (give the transition for the bank alone, transition: { phi: … }, which lays one)`);
+  const room = flowRoom(marks, L, trial, fail.k);
+  const name = (k) => (k ? `the bank's mark ${k} at ${+marks[k].at.toFixed(1)} m` : `the first target at ${+marks[0].at.toFixed(1)} m`);
+  if (!room) return new D.CoreError('BAD_SECOND', `${name(fail.k)}: ${FLOW_WHY[fail.kind]}; it needs more room than the piece's ${L} m leaves after the mark before it`);
+  const gap = +(marks[room.k].at - (room.k ? marks[room.k - 1].at : 0)).toFixed(1);
+  // not "at least": laying is not monotone in the move, so a smaller move than the one found can lay (the second reader's finding 2; flowRoom)
+  return new D.CoreError('BAD_SECOND', `${name(room.k)} needs ${room.need} m after ${room.k ? 'the mark before it' : 'the joint'} (it has ${gap} m): ${FLOW_WHY[fail.kind]}`);
+}
+/** The room a refusal names: for the stretch ending at mark k (and, failing that, every other stretch, the steepest first), a stretch that lays the list with that
+ *  mark and every mark after it moved on by the same metres: the least whole metre up to FLOW_NEAR_M that lays, else up in FLOW_SEARCH_M steps to the first that lays
+ *  and back down by the metre while it lays (as probePeak searches). Laying is not monotone in the move (the second reader's finding 2: a list laid at +27, +65..+67
+ *  and +72 on), so past FLOW_NEAR_M a smaller move than the one named can lay, and the refusal does not say "at least". The first target moves only when `trial`
+ *  can move it (trial.first). null when no stretch inside the piece lays it at a step tried. */
+function flowRoom(marks, L, trial, k0) {
+  const order = [k0, ...marks.map((_, k) => k).filter((k) => k !== k0).sort((a, b) => Math.abs(marks[b].target - (b ? marks[b - 1].target : 0)) / (marks[b].at - (b ? marks[b - 1].at : 0)) - Math.abs(marks[a].target - (a ? marks[a - 1].target : 0)) / (marks[a].at - (a ? marks[a - 1].at : 0)))];
+  for (const k of order) {
+    if (k === 0 && !trial.first) continue;
+    const top = L - marks[marks.length - 1].at, ok = (dm) => { flowInner = true; try { return trial.lays(marks.map((m, j) => (j >= k ? { at: +(m.at + dm).toFixed(4), target: m.target } : m))); } finally { flowInner = false; } };
+    const near = Math.min(FLOW_NEAR_M, Math.floor(top));
+    let dm = null;
+    for (let d = 1; d <= near && dm === null; d++) if (ok(d)) dm = d;
+    if (dm === null) {
+      let d = near, lays = false;
+      while (d < top) { d = Math.min(top, d + FLOW_SEARCH_M); if (ok(d)) { lays = true; break; } }
+      if (!lays) continue;
+      while (d - 1 > near && ok(d - 1)) d -= 1;
+      dm = d;
+    }
+    return { k, need: +(marks[k].at + dm - (k ? marks[k - 1].at : 0)).toFixed(1) };
+  }
+  return null;
+}
+/** `opts` with the flowing bank's marks replaced by `m` (m[0] the first target, at its transition; the rest the through list). */
+function flowMoved(opts, m) {
+  const t = opts.transition && typeof opts.transition === 'object' ? { ...opts.transition, phi: m[0].at } : opts.transition;
+  return { ...opts, transition: t, through: { ...(opts.through || {}), phi: m.slice(1) } };
+}
+/** Whether `lay` lays: true, or false for the core's own refusal; anything else is thrown on (a trial never hides a fault). */
+function flowLays(lay) {
+  try { lay(); return true; } catch (e) { if (e instanceof D.CoreError) return false; throw e; }
+}
+/** A flowing piece on the road as built: the adapter's bank of `piece` after the piece before it (as bankAsBuilt reads it), held to the marks as the document is.
+ *  Returns the refusal's fail ({ kind: 'built', k }) or null. */
+function flowBuiltWrong(doc, piece, marks, v0) {
+  const A = require('./adapter.js');   // at call time, as bankAsBuilt
+  const before = doc.pieces.length ? doc.pieces[doc.pieces.length - 1] : null, mini = { ...doc, closed: false, pieces: before && before.type === 'road' ? [before, { ...piece, id: before.id + '+' }] : [{ ...piece, id: 'flow' }] };   // its id is appendPiece's to give; the path checks the document, so it is given one no other piece has
+  if (!A.bankPlan(mini)[mini.pieces.length - 1].fn) return null;   // built as the document lays it, and the document is held FLOW_BUILT inside (flowSolve)
+  // re-rounded: read on the road the adapter builds (its path, every 0.5 m), the piece's own metres measured from its start
+  const off = mini.pieces.length - 1 ? before.length : 0, S = A.toPath(mini, { step: 0.5 }).path.samples;
+  const at = (s) => { let lo = 0, hi = S.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m].s <= off + s) lo = m; else hi = m; } return (Math.abs(S[hi].s - off - s) < Math.abs(S[lo].s - off - s) ? S[hi] : S[lo]).roll; };
+  const all = [{ at: 0, target: v0 }, ...marks];
+  return flowWrong(at, all, piece.length) ? { kind: 'built', k: flowSteepest(all) } : null;
+}
+
+// D677 C1, THE LANDING'S CROSS-SECTION (the plan: lighthouse exo_memory/loop/plan_t180_cross_section_2026-11-26.md (c)): when the track ends in a flight, the
+// cross-section typed in `first` is the landing's START, as on an empty track; nothing morphs across the air (src/core/adapter.js) and the document asks the landing
+// only to start level at the flight's bank (document.js landingProblem), so the format already holds it. Only these channels: a turn, climb, offset or bank in
+// `first` would break that level start, so they are not read here (the start is endState's, document.js afterFlight). A blank channel carries the take-off's, as before.
+const LANDING_FIRST = Object.freeze(['w', 'c', 'e', 'er', 's', 'wd']);
+const endsInFlight = (doc) => doc.pieces.length > 0 && doc.pieces[doc.pieces.length - 1].type === 'flight';
+/** The state a new piece starts from (D.endState), with the typed cross-section as the start of a landing after a bare flight (null on an empty track, as endState). */
+function landingStart(doc, first) {
+  const e = D.endState(doc);
+  if (!e || !first || !endsInFlight(doc)) return e;
+  const typed = LANDING_FIRST.filter((ch) => first[ch] !== undefined && first[ch] !== null);
+  return typed.length ? { ...e, ...Object.fromEntries(typed.map((ch) => [ch, { v: first[ch], m: 0 }])) } : e;
+}
+/** The KIND a new piece with no cup or tube target starts as on a track that is not empty: a cup when a cup is typed as a landing's start after a bare flight,
+ *  else the head's (D.endKind). It is extend's own rule below (`kind`, startTyped && given(f0.c)), for a reader that builds the same start elsewhere (sharp.js probe; A's read, F1). */
+function landingKind(doc, first) {
+  return endsInFlight(doc) && first && first.c !== undefined && first.c !== null ? 'cup' : D.endKind(doc);
+}
+
 function extend(doc, opts = {}) {
   let { length, transition, targets = {}, family, knotM, first, grip, bankShape, startShapes, second, changes } = opts;
-  if (bankShape !== undefined && bankShape !== null && bankShape !== 'rounded' && bankShape !== 'swell' && !isShares(bankShape)) throw new D.CoreError('BAD_SHAPE', `bankShape is 'rounded', 'swell', { rise, fall } or left out, got ${bankShape}`);
+  if (bankShape !== undefined && bankShape !== null && bankShape !== 'rounded' && bankShape !== 'swell' && bankShape !== 'flow' && !isShares(bankShape)) throw new D.CoreError('BAD_SHAPE', `bankShape is 'rounded', 'swell', 'flow', { rise, fall } or left out, got ${bankShape}`);
+  // THE FLOWING BANK (flowBank, above): through marks only on the bank, only with bankShape 'flow', never with the bank's changes, and after a first target
+  const through = opts.through === undefined || opts.through === null ? null : opts.through, flow = bankShape === 'flow';
+  if (through !== null) {
+    if (typeof through !== 'object' || Array.isArray(through)) throw new D.CoreError('BAD_TARGET', `through maps the bank (phi) to its marks, got ${through}`);
+    const other = Object.keys(through).find((k) => k !== 'phi'); if (other) throw new D.CoreError('BAD_TARGET', `through is for the bank only (phi), got "${other}"`);
+    if (through.phi !== undefined && !flow) throw new D.CoreError('BAD_TARGET', `through marks the bank's flowing curve: it needs bankShape 'flow', got ${bankShape}`);
+  }
+  if (flow) {
+    if (!(targets && Number.isFinite(targets.phi))) throw new D.CoreError('BAD_TARGET', "bankShape 'flow' passes the bank through its marks from a first target: give targets.phi (and its transition)");
+    if ((changes && changes.phi !== undefined && changes.phi !== null) || (second && second.phi !== undefined && second.phi !== null)) throw new D.CoreError('BAD_TARGET', "a flowing bank's marks are its through list: give through or the bank's changes, one or the other");
+  }
   if (isShares(bankShape)) rampShape(0.5, bankShape.rise, bankShape.fall);   // the shares are checked before anything is laid
-  const shape = bankShape === 'rounded' || bankShape === 'swell' || isShares(bankShape) ? bankShape : null;
+  const shape = bankShape === 'rounded' || bankShape === 'swell' || isShares(bankShape) ? bankShape : null;   // 'flow' is laid as a plain bank first, then solved (flowBank)
   // THE CUP AND EDGE AT START TAKE A SHAPE TOO (the user, 2026-10-30, choosing candidate F: "F looks good we can try it"), AND THE WIDTH (22:23: "the start should work
   // the same for the width as well, so it gradually comes in"): opts.startShapes { c, e, er, w }, each
   // { rise, fall }, is laid as a shaped bank at start is (rampShape, knots across its rise and fall), but ONLY where that channel's ramp is short; a whole-piece
@@ -596,11 +965,12 @@ function extend(doc, opts = {}) {
   if (startShapes !== undefined && startShapes !== null) {
     if (typeof startShapes !== 'object' || Array.isArray(startShapes)) throw new D.CoreError('BAD_SHAPE', `startShapes maps c, e, er and w to { rise, fall }, got ${startShapes}`);
     for (const [ch, sh] of Object.entries(startShapes)) {
-      if (!['c', 'e', 'er', 'w'].includes(ch)) throw new D.CoreError('BAD_SHAPE', `startShapes takes c, e, er and w (the bank's is bankShape), got "${ch}"`);
+      if (!['c', 'e', 'er', 'w', 'wd'].includes(ch)) throw new D.CoreError('BAD_SHAPE', `startShapes takes c, e, er, w and wd (the bank's is bankShape), got "${ch}"`);
       if (!isShares(sh)) throw new D.CoreError('BAD_SHAPE', `the start shape of ${ch} is { rise, fall }, got ${sh}`);
       rampShape(0.5, sh.rise, sh.fall);   // the shares are checked before anything is laid
     }
     if (startShapes.e && !startShapes.er) startShapes = { ...startShapes, er: startShapes.e };
+    if (startShapes.w && !startShapes.wd) startShapes = { ...startShapes, wd: startShapes.w };   // a right width with no shape of its own follows the width's
   }
   if (!(length > 0)) throw new D.CoreError('BAD_LENGTH', `extend needs a positive length, got ${length}`);
   // er, the RIGHT edge angle (document.js): an edge angle typed without a right one sets both sides, as before er existed; a right one typed alone
@@ -637,36 +1007,60 @@ function extend(doc, opts = {}) {
   const Lof0 = (ch) => (perChannel ? (ramp[ch] === undefined ? length : ramp[ch]) : transition === undefined ? length : transition);
   // L135 THE SECOND BANK, L139 ANY NUMBER OF CHANGES ON EVERY FIELD: checked here, where each first ramp's end is known. D642: every first ramp keeps its own length (a
   // whole-piece one is no longer squeezed into [0, its first mark]: the keeper, 19:54Z, "it makes it more sharp and takes the original shape away"). See changeLists.
-  const deferred = [], head0 = D.endState(doc), lists = changeLists(changes, second, targets, opts.targets, length, Lof0, (ch) => (head0 && head0[ch] ? head0[ch].v : first && Number.isFinite(first[ch]) ? first[ch] : null), (ch) => (ch === 'phi' ? shape : null), deferred);   // the bank's own shape, named (null: the quintic)
+  const deferred = [], head0 = landingStart(doc, first), lists = changeLists(changes, second, targets, opts.targets, length, Lof0, (ch) => (head0 && head0[ch] ? head0[ch].v : first && Number.isFinite(first[ch]) ? first[ch] : null), (ch) => (ch === 'phi' ? shape : null), deferred);   // the bank's own shape, named (null: the quintic)
   if (opts.bankCheck === 'list') return deferred;   // checkBankAsBuilt's question: which bank changes the built road must decide
   const Lof = Lof0;
   const shortRamps = Object.keys(ramp).filter((ch) => ramp[ch] < length - 1e-9 && targets[ch] !== undefined && targets[ch] !== null);
   const shapeOf = (ch) => (ch === 'phi' ? shape : (startShapes && shortRamps.includes(ch) && startShapes[ch]) || null);   // the bank's shape, or a cup's or edge's at start
   const last = [...doc.pieces].reverse().find((P) => P.type === 'road');
   const fam = family || (last ? last.family : 'bowl');
-  let from = D.endState(doc), held = true; const from0 = from;   // from0: null on an empty track (the at-start `first` applies)
-  const f0 = first || {}, kind = given(targets.c) ? 'cup' : given(targets.t) ? 'tube' : !from && given(f0.c) ? 'cup' : !from && given(f0.t) ? 'tube' : D.endKind(doc), cup = kind === 'cup', tube = kind === 'tube';
+  let from = landingStart(doc, first), held = true; const from0 = from;   // from0: null on an empty track (the at-start `first` applies)
+  const startTyped = !from0 || endsInFlight(doc);   // `first` starts the piece: on an empty track, and (its cross-section) after a bare flight (D677 C1)
+  const f0 = first || {}, kind = given(targets.c) ? 'cup' : given(targets.t) ? 'tube' : startTyped && given(f0.c) ? 'cup' : !from && given(f0.t) ? 'tube' : D.endKind(doc), cup = kind === 'cup', tube = kind === 'tube';
   if (cup && from && from.c.v > D.CUP_MAX + 1e-6) throw new D.CoreError('BAD_CUP', `a cup cannot start where the tube before it ends: its edge is ${from.c.v.toFixed(2)}° (t/2), past the cup's ${D.CUP_MAX}°; open the tube to a sweep of ${2 * D.CUP_MAX}° or less first (t <= ${2 * D.CUP_MAX}), then switch to a cup`);
   const lastEnd = last && last.edge ? D.pieceEnd(last) : null, lastE = lastEnd && lastEnd.e, lastER = lastEnd && lastEnd.er;
   const live = (x) => !!(x && (Math.abs(x.v) > 1e-9 || Math.abs(x.m) > 1e-9));   // a side still turning its edge
-  const edge = given(targets.e) || given(targets.er) || given(targets.s) || (!from && (given(f0.e) || given(f0.er) || given(f0.s))) || live(lastE) || live(lastER);
+  const edge = given(targets.e) || given(targets.er) || given(targets.s) || (startTyped && (given(f0.e) || given(f0.er) || given(f0.s))) || live(lastE) || live(lastER);
+  // D677 (b): the right side has its own width on this piece when one is typed (the target, the at-start first, a change) or the road before still has one; a track
+  // that never had one lays a piece with none, so its bytes do not move
+  const lastWd = last && last.split ? D.pieceEnd(last).wd : null;
+  const split = given(targets.wd) || (startTyped && given(f0.wd)) || !!(changes && changes.wd) || live(lastWd);
+  if (split && tube) throw new D.CoreError('BAD_TUBE', "a tube's sides are one width (its section is one circle): the right side's own width is for a road that is not a tube");
   if (!from) {   // an empty track: the start state, and nothing held
     const f = { kh: 0, kv: 0, phi: 0, w: WIDTHS[fam], r: RATES[fam], h: 0, l: 0, ...(first || {}) };
     if (f.c === undefined) f.c = D.legacyEdgeDeg(fam, f.w, f.r);   // a cup asked for on an empty track starts at the edge the family renders
     if (f.e === undefined) f.e = 0;
     if (f.er === undefined) f.er = f.e;
     if (f.s === undefined) f.s = D.S_DEFAULT;
+    if (f.wd === undefined) f.wd = 0;
     if (f.t === undefined) f.t = 2 * f.c;   // a tube asked for on an empty track starts at twice that edge (its own edge is t/2)
     from = Object.fromEntries(D.CHANNELS.map((ch) => [ch, { v: f[ch], m: 0 }])); held = false;
   }
   if (from.tNext) from = { ...from, t: from.tNext };   // the tube this piece may start continues from tNext (endState reports t only at a tube head)
-  const channels = Object.fromEntries(D.CHANNELS.map((ch) => [ch, channelFn(from[ch], targets[ch], Lof(ch), ch, shapeOf(ch))]));
+  // L264, THE WIDTH HOLDS (his choice, 2026-11-27: after Sculpt's width brush, Extend with the width left as shown holds the width, as the width field says): a
+  // width with no target, at a head where the width is still changing (a brush ends the open end on its falloff; a piece Extend lays ends level), is brought to
+  // rest at the head's own width (laid as a typed width's short ramp is, since L268, below: the head's value and slope at the joint, so it is C1; level at its end), and the pieces
+  // after it keep it. The width only: the turn and climb keep going as they go (ref 09 §2), and the bank, cup, edges and right width are as before (L264 measured
+  // them, and changed none). A level head is not touched, so every Extend from one lays as before, to the byte.
+  // L268 (E's read of L264, §2): FITTED by least squares the hold rang, as rampControl's comment says a short ramp does: the width swung about 3.7 × the head's
+  // slope past the head's and stayed over 1 mm off until 88 to 96 m of a 100 m piece after a steep head. So the hold is LAID as a typed width's short ramp is: by
+  // rampControl on RAMP_KNOTS extra knots in its ramp (holdR, the first knot span), at rest at the head's width by the ramp's end and exactly there after it. Its
+  // first two control points are the head's value and slope (rampControl leaves them), so the joint stays C1 and the width still goes past the head's before it
+  // comes back (the overshoot a smooth joint from a head still changing needs), at most the second control point's way.
+  // D678 (E's read of L268, §5 F4): the extra knots were the whole piece's, and the turn of Turn by, the corner list and Sharp was laid on them, so after a width
+  // brush the road ended up to 31.7 cm from where it ends from a level head. So every channel is laid on the piece's own knots, as from a level head (the width there
+  // is a placeholder, L264's fitted hold), and the hold's knots are inserted and the width alone laid on them LAST (layHold, below the flowing bank): the path no
+  // longer depends on whether the width was still changing. A level head adds none.
+  const holdW = held && !given(targets.w) && from.w.m !== 0 ? from.w.v : undefined, holdR = holdW === undefined ? undefined : startRampM(length, knotM);
+  const channels = Object.fromEntries(D.CHANNELS.map((ch) => [ch, ch === 'w' && holdW !== undefined ? channelFn(from.w, holdW, holdR, 'w') : channelFn(from[ch], targets[ch], Lof(ch), ch, shapeOf(ch))]));
   const c2Targets = [...C2_CHANNELS].filter((ch) => given(targets[ch]));
   // a shaped width at start is laid as the cross-section's are, in three quarters of its ramp (8 subdivisions), so F's 20 m rise is 20 m as laid
-  const sub = shortRamps.some((ch) => C2_CHANNELS.has(ch) || (ch === 'w' && shapeOf(ch))) ? RAMP_KNOTS_C2 : RAMP_KNOTS;   // the short-ramp subdivisions, 8 when a cross-section channel ramps short
+  const sub = shortRamps.some((ch) => C2_CHANNELS.has(ch) || ((ch === 'w' || ch === 'wd') && shapeOf(ch))) ? RAMP_KNOTS_C2 : RAMP_KNOTS;   // the short-ramp subdivisions, 8 when a cross-section channel ramps short
+  const hold = holdR === undefined ? null : { from: from.w, w: holdW, R: holdR, sub };
+  if (opts.widthHold === 'plan') return hold;   // turnby.js's question: the hold it lays after its solve (layHold), or null
   // extra knots only where a ramp is short; a piece with a bank, cup or edge target has at least three interior knots, so c2Ends has a free point at each end and one is left for the shape
   const knots = shortRamps.length ? rampKnots(length, shortRamps.map((ch) => ramp[ch]), knotM, sub) : c2Targets.length && D.evenKnots(length, knotM === undefined ? D.KNOT_M : knotM).length < 3 ? D.evenKnots(length, length / 4) : undefined;
-  const piece = D.roadPiece({ length, family: fam, from: held ? from : null, channels, knotM, knots, cup, edge, tube, grip: grip === undefined ? D.gripOf(last) : grip });
+  const piece = D.roadPiece({ length, family: fam, from: held ? from : null, channels, knotM, knots, cup, edge, tube, split, grip: grip === undefined ? D.gripOf(last) : grip });
   for (const ch of shortRamps) rampControl(piece, ch, from[ch], targets[ch], ramp[ch], held, sub, shapeOf(ch));   // not fitted: see rampControl
   for (const ch of c2Targets) if (!shortRamps.includes(ch)) fitWithHold(piece, ch, channels[ch], Lof(ch), targets[ch]);   // the fitted quintic, its hold and end pinned (fitWithHold)
   // the clamps below may move a channel's last two points ("an edge that ends at 0 ends flat"), so the ends are pinned to zero curvature AFTER them (c2Ends moves
@@ -691,12 +1085,12 @@ function extend(doc, opts = {}) {
     // a TARGET the cap cannot hold is refused by name (only the fit's ringing is clamped, below): the typed e, or the at-start first.e, against what the total cap leaves there
     const what = tube ? 'tube (180°, t/2 + e)' : 'cup/bowl (150°, c + e)';
     if (given(targets.e) && targets.e > cap(C.e.length - 1) + 1e-6) throw new D.CoreError('BAD_EDGE', `the edge target ${targets.e}° is past what the ${what} cap leaves at the end of this piece (${Math.max(0, cap(C.e.length - 1)).toFixed(3)}°)`);
-    if (!from0 && given(f0.e) && f0.e > cap(0) + 1e-6) throw new D.CoreError('BAD_EDGE', `the first piece's edge ${f0.e}° is past what the ${what} cap leaves at its start (${Math.max(0, cap(0)).toFixed(3)}°)`);
+    if (startTyped && given(f0.e) && f0.e > cap(0) + 1e-6) throw new D.CoreError('BAD_EDGE', `the first piece's edge ${f0.e}° is past what the ${what} cap leaves at its start (${Math.max(0, cap(0)).toFixed(3)}°)`);
     if (given(targets.er) && targets.er > cap(C.er.length - 1) + 1e-6) throw new D.CoreError('BAD_EDGE', `the right edge target ${targets.er}° is past what the ${what} cap leaves at the end of this piece (${Math.max(0, cap(C.er.length - 1)).toFixed(3)}°)`);
-    if (!from0 && given(f0.er) && f0.er > cap(0) + 1e-6) throw new D.CoreError('BAD_EDGE', `the first piece's right edge ${f0.er}° is past what the ${what} cap leaves at its start (${Math.max(0, cap(0)).toFixed(3)}°)`);
+    if (startTyped && given(f0.er) && f0.er > cap(0) + 1e-6) throw new D.CoreError('BAD_EDGE', `the first piece's right edge ${f0.er}° is past what the ${what} cap leaves at its start (${Math.max(0, cap(0)).toFixed(3)}°)`);
     const under = (side, v, i, where) => { if (given(v) && v < floor(i) - 1e-6) throw new D.CoreError('BAD_EDGE', `the ${side} ${v}° ${where} takes the rim to ${+(v - floor(i) + D.EDGE_FLOOR).toFixed(6)}°, under the floor of ${D.EDGE_FLOOR}° (30° past flat, a lip): the least it may be there is ${+floor(i).toFixed(6)}°`); };
     under('edge target', targets.e, C.e.length - 1, 'at the end of this piece'); under('right edge target', targets.er, C.er.length - 1, 'at the end of this piece');
-    if (!from0) { under("first piece's edge", f0.e, 0, 'at its start'); under("first piece's right edge", f0.er, 0, 'at its start'); }
+    if (startTyped) { under("first piece's edge", f0.e, 0, 'at its start'); under("first piece's right edge", f0.er, 0, 'at its start'); }
     for (const ch of ['e', 'er']) {
       // the fit's ringing never leaves [0, cap], as before, unless the side is asked below 0: then it may ring down to the lower of the value it starts at and its target,
       // never under the floor. The asked values, not the fitted end: a fit to a target of 0 can end a hair under it (-0.0069 measured), which must still clamp to 0
@@ -725,7 +1119,7 @@ function extend(doc, opts = {}) {
   // a box-off ramp, a whole-piece one (below) and a bank at start with no shape never come here, so their bytes do not move
   // and a SHAPED cup or edge at start the same way (startShapes): the knots of every shaped short ramp in one insertion, then each of those channels read again
   let laid = piece;
-  const shapedShort = shortRamps.filter((ch) => (C2_CHANNELS.has(ch) || ch === 'w') && shapeOf(ch));
+  const shapedShort = shortRamps.filter((ch) => (C2_CHANNELS.has(ch) || ch === 'w' || ch === 'wd') && shapeOf(ch));
   if (shapedShort.length) {
     const ts = shapedShort.flatMap((ch) => shapeKnots(shapeOf(ch), Math.max(ramp[ch] - (2 * ramp[ch]) / sub, ramp[ch] / sub))).map((k) => +k.toFixed(4))
       .filter((k) => k > 0.5 && k < length - 0.5 && piece.knots.every((h) => Math.abs(h - k) > 1e-3));
@@ -757,6 +1151,32 @@ function extend(doc, opts = {}) {
     }
     laid = secondRamp(laid, plan);
   }
+  if (flow) {   // the first target's mark is its transition (the piece's end when it has none); the marks are checked before anything is solved
+    const marks = flowMarks(through && through.phi, { at: Lof('phi'), target: targets.phi }, length);
+    // the joint's roll acceleration is carried too, so the joint is C2 whatever the road before ends with (every route ends a bank at rest; a sculpted or older one may not):
+    // read on the last piece when it is road; a flight lands at its bank with no roll, as endState says
+    const last = held ? doc.pieces[doc.pieces.length - 1] : null, a0 = last && last.type !== 'flight' ? D.channelAt(last, 'phi', last.length).d2 : 0;
+    if (opts.bankCheck === 'flow') return { marks, v0: from.phi.v };   // checkBankAsBuilt's question for a corner: what the built road is held to
+    // a list the solve refuses names the room it needs: the search lays the list again with marks moved (flowRoom), through extend itself, so the built road is read too
+    // roomSearch: false (the panel while a drag runs; the second reader's finding 5: the search costs 30-61 ms a refused list, up to 549) asks only whether the list lays:
+    // no trial, so a refusal names its mark and no room (flowRefusal), and a list that lays is the same piece
+    const trial = opts.roomSearch === false ? null : { first: !!(transition && typeof transition === 'object' && Number.isFinite(transition.phi)), lays: (m) => flowLays(() => extend(doc, flowMoved(opts, m))) };
+    laid = flowBank(laid, marks, from.phi.v, held ? from.phi.m : 0, a0, trial);
+    // and on the road as built: the adapter re-rounds what rolls faster than its bar, so the built bank is held to the marks as the document is (a caller that reshapes the
+    // piece after, turnby.js, checks the piece it returns instead: checkBankAsBuilt)
+    const w = opts.bankCheck !== false && flowBuiltWrong(doc, laid, marks, from.phi.v);
+    if (w) throw flowRefusal(w, marks, length, trial);
+  }
+  // D677 (b): a right width brought back to the width ENDS there, flat (its last two control points 0), as an edge that ends at 0 does: the width's fit ends a hair off
+  // its target (-0.0109 m measured on a 40 m ramp), and a right width left that far off would split every piece after it, and write wd and core/7, for good
+  if (split) {
+    const li = lists.wd, endAsked = li && li.items.length ? li.items[li.items.length - 1].target : targets.wd, wd = laid.channels.wd, n = wd.length;
+    if (endAsked === 0 && (wd[n - 1] !== 0 || wd[n - 2] !== 0)) { const z = wd.slice(); z[n - 1] = 0; z[n - 2] = 0; laid = { ...laid, channels: { ...laid.channels, wd: z } }; }
+  }
+  // (L264 pinned a held width's last two control points here: the FITTED hold could not end level on a piece with no inner knot. Laid by rampControl since L268,
+  // every control point from half its ramp on is the head's width, the last two included: the pin is gone.)
+  // D678: the held width, laid last on its own inserted knots (layHold), so nothing above was laid on them; widthHold 'later' (turnby.js) leaves it to the caller
+  if (hold && opts.widthHold !== 'later') laid = layHold(laid, hold);
   if (opts.bankCheck !== false) bankAsBuilt(doc, laid, deferred);   // a caller that reshapes the piece after (turnby.js) checks the piece it returns instead
   return D.appendPiece(doc, laid);
 }
@@ -800,9 +1220,17 @@ function bankAsBuilt(doc, piece, deferred) {
 }
 /** For a caller that lays the piece through extend with { bankCheck: false } and reshapes it after (turnby.js, the corners): the bank changes of `opts` the comfort length
  *  does not pass, checked on the piece `out` ends with, as extend checks its own. */
-function checkBankAsBuilt(doc, opts, out) {
+function checkBankAsBuilt(doc, opts, out, relay) {
+  // a flowing bank (it lays no bank changes, so nothing below applies): its built road held to its marks as extend holds a plain piece's, and a refusal names the room it
+  // needs, found by laying the corner again through `relay` (turnby.js: extendCorner with the marks moved) when the caller gives one
+  if (opts && opts.bankShape === 'flow') {
+    const f = extend(doc, { ...opts, bankCheck: 'flow' }), w = flowBuiltWrong(doc, out.pieces[out.pieces.length - 1], f.marks, f.v0);
+    const t = opts.transition, trial = opts.roomSearch !== false && relay && { first: !!(t && typeof t === 'object' && Number.isFinite(t.phi)), lays: (m) => flowLays(() => relay(flowMoved(opts, m))) };
+    if (w) throw flowRefusal(w, f.marks, opts.length, trial);
+    return;
+  }
   if (!opts || !opts.changes || !opts.changes.phi) { if (!opts || !opts.second || !opts.second.phi) return; }
   bankAsBuilt(doc, out.pieces[out.pieces.length - 1], extend(doc, { ...opts, bankCheck: 'list' }));
 }
 
-module.exports = { extend, checkBankAsBuilt, secondMinM, spanHolds, CHANGE_FLOOR_M, BANK_FIT_FLOOR_M, SECOND_MIN_K, SECOND_FLOOR_M, CHANGE_CHANNELS, roundedLinear, rampShape, BANK_ROUND_M, channelFn, bloss, smoother, C2_CHANNELS, c2Ends, fitWithHold, sampleBasis, startRampM, rampKnots, RAMP_KNOTS, RAMP_KNOTS_C2 };
+module.exports = { extend, landingStart, landingKind, checkBankAsBuilt, flowInside, secondMinM, spanHolds, CHANGE_FLOOR_M, BANK_FIT_FLOOR_M, SECOND_MIN_K, SECOND_FLOOR_M, CHANGE_CHANNELS, roundedLinear, rampShape, BANK_ROUND_M, channelFn, bloss, smoother, C2_CHANNELS, c2Ends, fitWithHold, sampleBasis, startRampM, rampKnots, layHold, RAMP_KNOTS, RAMP_KNOTS_C2 };

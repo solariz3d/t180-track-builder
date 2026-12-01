@@ -25,14 +25,15 @@
 // and the camera behind the car has its eye 3 m up the road (the closed-tube rule in validate/index.js reads the same eye, with the same 0.1 m to spare: TUBE_MIN_W). So a
 // pass over a road keeps its hull 0.1 m over the eye, which is 0.68 m over the highest box top measured. The lowest it can be is CAR_MARGIN_M plus the
 // hull's depth: 4.6 m over a flat road (UNDERSKIN_OFFSET_M 1.5, and hullDepth(0) is 1.5 too), 5.43 m under an edge that rises 30° (hullDepth(30) = 2.33 m),
-// the most 6.1 m under an edge that rises steeply (HULL_EDGE_MAX_M 3).
+// the most 6.1 m under an edge that rises steeply (HULL_EDGE_MAX_M 3). Those are today's depth's; under a track's deeper underside (to 3 m since D683) the hull
+// sits that much deeper, its deepest as far under it as 3 m is under 1.5 (underskin.js edgeMaxM: 4.5 m under a 3 m underside, so up to 7.6 m).
 //
 // Not modelled (said, not hidden): the pit lane (src/geom/pitlane.js is not on the path); the hull's ease where its apron stops (underskin.js hullEase) and
 // in a twist (hullScaleAt), which make it SHALLOWER, so the rule is stricter there than the export; a cross-section blended along a piece (cup, chord) is read
 // at its segment's profile, as the stack reads it.
 'use strict';
 const P = require('../geom/profile.js');
-const { hullDepth, skinDir, UNDERSKIN_OFFSET_M, HULL_EDGE_SPAN_M } = require('../export/underskin.js');
+const { hullDepth, hullPlank, skinDir, UNDERSKIN_OFFSET_M, HULL_EDGE_SPAN_M } = require('../export/underskin.js');
 const { APRON_WIDTH_M, APRON_SLOPE_DEG, WALL_DEG } = require('../export/apron.js');
 const { closedRing } = require('../texture/flow.js');
 
@@ -53,9 +54,9 @@ const len = (a) => Math.hypot(a[0], a[1], a[2]);
  * The hull's depth at lateral X of a cross-section whose edges stand at X0 (side 0) and X1 (side 1) with the given depths there: UNDERSKIN_OFFSET_M,
  * deepened by each edge's extra depth times x², x = 1 − (distance in from that edge) / HULL_EDGE_SPAN_M (underskin.js rowDepths).
  */
-function depthAcross(X, X0, X1, d0, d1) {
-  let d = UNDERSKIN_OFFSET_M;
-  for (const [E, dE] of [[X0, d0], [X1, d1]]) { const t = Math.abs(X - E); if (dE > UNDERSKIN_OFFSET_M && t < HULL_EDGE_SPAN_M) { const x = 1 - t / HULL_EDGE_SPAN_M; d += (dE - UNDERSKIN_OFFSET_M) * x * x; } }
+function depthAcross(X, X0, X1, d0, d1, D = UNDERSKIN_OFFSET_M) {
+  let d = D;
+  for (const [E, dE] of [[X0, d0], [X1, d1]]) { const t = Math.abs(X - E); if (dE > D && t < HULL_EDGE_SPAN_M) { const x = 1 - t / HULL_EDGE_SPAN_M; d += (dE - D) * x * x; } }
   return d;
 }
 
@@ -64,7 +65,7 @@ function depthAcross(X, X0, X1, d0, d1) {
  * each { u, X, Y, nX, nY (the surface's unit normal, toward the car), dX, dY (the unit direction its hull hangs, away from the car), depth, apron }.
  * Read once per segment. `ring`: the section is a closed ring (texture/flow.js closedRing, as the export reads it: no apron, the plain depth).
  */
-function sectionOf(prof, apronM, ring = false) {
+function sectionOf(prof, apronM, ring = false, slopeDeg = APRON_SLOPE_DEG, D = UNDERSKIN_OFFSET_M) {
   // evenly across, at most ACROSS_M apart, both edges and the centre line exactly: a profile's own knots can be 0.1 m apart in an edge zone (137 on his
   // ELYSIUM), and every point is read against every point of the other pass
   const u0 = prof.u[0], u1 = prof.u[prof.u.length - 1], us = [];
@@ -74,16 +75,17 @@ function sectionOf(prof, apronM, ring = false) {
   const [XA] = P.offsetAt(prof, uA), [XB] = P.offsetAt(prof, uB);
   // an edge's rim: the surface's angle there above the section's lateral (psiAt, + rising), as apron.js sideRows and underskin.js rowEdges read it
   const rimOf = (u) => P.psiAt(prof, u) / DEG;
-  const edges = [uA, uB].map((u) => { const rim = rimOf(u); return { u, rim, depth: ring ? UNDERSKIN_OFFSET_M : hullDepth(rim), apron: !ring && apronM > 0 && rim < WALL_DEG }; });
+  const plank = hullPlank(apronM, slopeDeg);   // D683: the export shapes the hull round the track's own plank, so the deepest it may go is read under that plank too
+  const edges = [uA, uB].map((u) => { const rim = rimOf(u); return { u, rim, depth: ring ? D : hullDepth(rim, D, plank), apron: !ring && apronM > 0 && rim < WALL_DEG }; });
   const nc = P.normalAt(prof, 0), pts = [];
   for (const u of us) {
     const [X, Y] = P.offsetAt(prof, u), n = P.normalAt(prof, u);
     // the hull hangs along the section's up (the centre's normal), blending to the point's own normal on a wall (underskin.js skinDir): away from the car
     const h = skinDir([n[0], n[1], 0], [nc[0], nc[1], 0]);
-    pts.push({ u, X, Y, nX: n[0], nY: n[1], dX: -h[0], dY: -h[1], depth: depthAcross(X, XA, XB, edges[0].depth, edges[1].depth), apron: false });
+    pts.push({ u, X, Y, nX: n[0], nY: n[1], dX: -h[0], dY: -h[1], depth: depthAcross(X, XA, XB, edges[0].depth, edges[1].depth, D), apron: false });
   }
   // each apron: points out to the plank's tip, at APRON_SLOPE_DEG down from the section's lateral, with the hull under them to the edge's own depth (a box)
-  const sl = APRON_SLOPE_DEG * DEG;
+  const sl = slopeDeg * DEG;
   for (const [i, e] of edges.entries()) {
     if (!e.apron) continue;
     const [EX, EY] = P.offsetAt(prof, e.u), out = i === 0 ? Math.sign(XA - XB) || -1 : Math.sign(XB - XA) || 1;
@@ -99,8 +101,10 @@ function sectionOf(prof, apronM, ring = false) {
 
 /**
  * THE RULE, over a path (src/geom/path.js buildPath's samples: s, seg, pos, T, L, U) and its segments (kind, profile).
- * opts: apronM (the track's edge apron width, doc.edgeApronM; default apron.js APRON_WIDTH_M), marginM (CAR_MARGIN_M), minSeparationM (SEPARATION_M),
- * from (only stations from this index are QUERIED, each against every other: an edit's new road against the whole track; default 0).
+ * opts: apronM (the track's edge apron width, doc.edgeApronM; default apron.js APRON_WIDTH_M), slopeDeg (its slope, doc.edgeApronSlopeDeg; default APRON_SLOPE_DEG) and
+ * depthM (the underside's depth, doc.undersideDepthM; default underskin.js UNDERSKIN_OFFSET_M) (D680: apron.js apronSettingsOf reads all three off a document), marginM (CAR_MARGIN_M), minSeparationM (SEPARATION_M),
+ * from (only stations from this index are QUERIED, each against every other: an edit's new road against the whole track; default 0), to (the last station
+ * queried, default the path's last: D678, Even's step reads only its window's stations; a pair with neither end queried is not read).
  * Each finding is the station of the road whose car room is reached: s, u (where across it), otherS and otherU (the other pass's point that reaches it), gapM (how far
  * over this road's surface, along its normal, the other's solid comes: negative when it is through), needM (marginM), shortM (needM − gapM, > 0), surfaceGapM (the
  * other's own SURFACE there over this one: its road, or its plank when `apron`), apron (the other's point is on its apron), onApron (this road's point is on ITS apron: the car room a wheel off the road reaches), hullM (the other's hull depth there), clip
@@ -108,11 +112,15 @@ function sectionOf(prof, apronM, ring = false) {
  */
 function passClearance(path, segments, opts = {}) {
   const S = path.samples, n = S.length, apronM = opts.apronM === undefined ? APRON_WIDTH_M : opts.apronM, margin = opts.marginM === undefined ? CAR_MARGIN_M : opts.marginM;
-  const sep = opts.minSeparationM === undefined ? SEPARATION_M : opts.minSeparationM, from = Math.max(0, opts.from || 0), L = path.lengthM || (n ? S[n - 1].s - S[0].s : 0);
+  const sep = opts.minSeparationM === undefined ? SEPARATION_M : opts.minSeparationM, from = Math.max(0, opts.from || 0), to = opts.to === undefined ? n - 1 : Math.min(n - 1, opts.to), L = path.lengthM || (n ? S[n - 1].s - S[0].s : 0);
   if (!(margin > 0)) throw new Error('passClearance: marginM must be above 0');
   if (!(apronM >= 0)) throw new Error('passClearance: apronM must be 0 or more');
+  const slopeDeg = opts.slopeDeg === undefined ? APRON_SLOPE_DEG : opts.slopeDeg, depthM = opts.depthM === undefined ? UNDERSKIN_OFFSET_M : opts.depthM;
+  if (!(Number.isFinite(slopeDeg) && slopeDeg >= 0 && slopeDeg < 90)) throw new Error('passClearance: slopeDeg must be from 0 to under 90');
+  if (!(Number.isFinite(depthM) && depthM > 0)) throw new Error('passClearance: depthM must be above 0');
+  if (opts.to !== undefined && !Number.isInteger(opts.to)) throw new Error(`passClearance: to must be a station index, got ${opts.to}`);
   const isRoad = (i) => { const g = segments[S[i].seg]; return !!g && g.kind !== 'gap' && !!g.profile; };
-  const secMemo = new Map(), secOf = (j) => { let e = secMemo.get(j); if (!e) { e = sectionOf(P.normalize(segments[j].profile), apronM, closedRing(segments[j])); secMemo.set(j, e); } return e; };
+  const secMemo = new Map(), secOf = (j) => { let e = secMemo.get(j); if (!e) { e = sectionOf(P.normalize(segments[j].profile), apronM, closedRing(segments[j]), slopeDeg, depthM); secMemo.set(j, e); } return e; };
   // each station's points in world space, built when a pair needs them
   const world = new Map();
   const ptsOf = (i) => {
@@ -160,13 +168,13 @@ function passClearance(path, segments, opts = {}) {
     // the other's surface on both sides of this one, or on it: the two meet (their surfaces cross between the points read)
     if ((above && below) || on) { const e = best.get(i); if (e && !e.clip) best.set(i, { ...e, clip: true }); }
   };
-  for (let i = from; i < n; i++) {   // only the queried stations lead; each meets every other station, before `from` too
+  for (let i = from; i <= to; i++) {   // only the queried stations lead; each meets every other station, before `from` and after `to` too
     if (!isRoad(i)) continue;
     const pi = S[i].pos, [cx, cy, cz] = [Math.floor(pi[0] / reach), Math.floor(pi[1] / reach), Math.floor(pi[2] / reach)];
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
       const list = grid.get(`${cx + a},${cy + b},${cz + c}`); if (!list) continue;
       for (const j of list) {
-        if (j >= from && j <= i) continue;   // a pair of two queried stations is measured once; a station before `from` is met by each queried one
+        if (j >= from && j <= i) continue;   // a pair of two queried stations is measured once; a station before `from` or after `to` is met by each queried one
         let ds = Math.abs(S[j].s - S[i].s); if (path.closed) ds = Math.min(ds, L - ds);
         // THE SAME PASS: closer along the lap than opts.minSeparationM, or than the two sections' lateral reach (road and apron) added: a wide cupped road's rim, across a
         // joint into a turn, reads as over its own road a few stations on (the panel's default road, 300 m then a 750 m turn: two stations 28 m apart, one road)
