@@ -46,7 +46,7 @@
 //   zone turns down (e < 0) is open and its apron starts at the zone's outer row, which is the mesh's last column. Flights (jump segments) have no cells and no apron.
 //   The mesh's column 0 is the road's right (−u) and column K − 1 its left (+u, the frame's L).
 'use strict';
-const { UNDERSKIN_OFFSET_M, ringCells, skinDir, sectionUp, centreColumn, colAt, rowDepths, rowPointIn, hullDepth, hullEase, twistZone, hullScaleAt, skinColumns, HULL_EDGE_SPAN_M } = require('./underskin.js');
+const { UNDERSKIN_OFFSET_M, ringCells, skinDir, sectionUp, centreColumn, colAt, rowDepths, rowPointIn, hullDepth, hullPlank, hullEase, twistZone, hullScaleAt, skinColumns, HULL_EDGE_SPAN_M } = require('./underskin.js');
 const { gripKey } = require('./gripkeys.js');
 
 // D680 (the user, 2026-11-29 01:10: "it comes normal how it is, but then can be tweaked in different ways from there"): the width, the slope and the underside's depth
@@ -155,8 +155,8 @@ function apronOf(m, K, side, { widthM = APRON_WIDTH_M, slopeDeg = APRON_SLOPE_DE
   // skin's own edge vertex to the bit; the other side's share is left whole, as it does not reach this edge (HULL_EDGE_SPAN_M)
   // (`ease` is the taper times the lane's padEase: the skin is hung by the taper alone and pitSkins eases it beside the lane after, so the same order here)
   const tap = (r) => (taper ? taper[r] : 1), pad = (r) => (!ease ? 1 : tap(r) > 0 ? ease[r] / tap(r) : 1), eased = (d, r) => depthM + (d - depthM) * pad(r);
-  const keepOf = (r) => (side === 0 ? [tap(r), 1] : [1, tap(r)]), edgeCol = side === 0 ? 0 : K - 1;
-  const depth = rows.map((q, r) => eased(rowDepths(m.positions, m.normals, r * K, K, true, keepOf(r), scale ? scale[r] : 1, mid, depthM)[edgeCol], r));
+  const keepOf = (r) => (side === 0 ? [tap(r), 1] : [1, tap(r)]), edgeCol = side === 0 ? 0 : K - 1, plank = hullPlank(widthM, slopeDeg);   // D683: the skin's own plank
+  const depth = rows.map((q, r) => eased(rowDepths(m.positions, m.normals, r * K, K, true, keepOf(r), scale ? scale[r] : 1, mid, depthM, plank)[edgeCol], r));
   const drop = widthM * Math.tan((slopeDeg * Math.PI) / 180), S = rows.map((q, r) => sub(q.E, mul(skinDir(q.NE, q.Nc), depth[r]))), vAt = [];
   let along = 0; rows.forEach((q, r) => { if (r > 0) along += len(sub(q.E, rows[r - 1].E)); vAt.push(along / APRON_TILE_M); });
   const T = rows.map((q, r) => unit(sub((rows[r + 1] || q).E, (rows[r - 1] || q).E)));
@@ -195,7 +195,7 @@ function apronOf(m, K, side, { widthM = APRON_WIDTH_M, slopeDeg = APRON_SLOPE_DE
   const P = m.positions, Nn = m.normals, jSide = side === 0 ? 0 : 1;
   const inward = rows.map((q, r) => {
     const rp = rowPointIn(P, Nn, r * K, K, jSide); if (!rp) return null;
-    const dd = rowDepths(P, Nn, r * K, K, true, keepOf(r), scale ? scale[r] : 1, mid, depthM), dep = eased(dd[rp.k0] + (dd[rp.k1] - dd[rp.k0]) * rp.w, r);
+    const dd = rowDepths(P, Nn, r * K, K, true, keepOf(r), scale ? scale[r] : 1, mid, depthM, plank), dep = eased(dd[rp.k0] + (dd[rp.k1] - dd[rp.k0]) * rp.w, r);
     return sub(rp.p, mul(skinDir(rp.n, q.Nc), dep));
   });
   const run = [], nRun = [], uvRun = [];
@@ -350,7 +350,7 @@ function withTris(m, tris) {
  * across runs below).
  */
 function outlineMeshes(rows, widthM, slopeDeg, names, D = UNDERSKIN_OFFSET_M) {
-  const tan = Math.tan((slopeDeg * Math.PI) / 180), V = [], Nv = [], UV = [], J = [], Nj = [], UVj = [];
+  const tan = Math.tan((slopeDeg * Math.PI) / 180), V = [], Nv = [], UV = [], J = [], Nj = [], UVj = [], plank = hullPlank(widthM, slopeDeg);   // D683: the hull's own plank
   // ACROSS RUNS: at the leave and the rejoin the outline walks the lane's end row, TAPER_MIN_W across in K − 1 steps along the rows' own X, all at one s, so those
   // cells would lie in one plane with the section. Each with its own outer point, the plank there was a run of slivers (2 m long, 1.25 cm apart: 64 on the pit test
   // lap); fanned from the lane row's outer point, it was a cap across the lane's end, a square step in the plank's edge (the notch, below). So neither the plank nor
@@ -390,10 +390,10 @@ function outlineMeshes(rows, widthM, slopeDeg, names, D = UNDERSKIN_OFFSET_M) {
     }
     // the skin's edge vertex as its own skin hangs it: the road's by skinDir (its row's section up); the lane's, its end rows' and a road row at an infill join along
     // the normal pitSkins hung them by (their own; the join's)
-    const S = q.lane || q.end || q.atJoin ? sub(q.E, mul(q.NE, D)) : sub(q.E, mul(skinDir(q.NE, q.Nc), q.hull === undefined ? hullDepth(q.rim, D) : q.hull)), G = mul(add(add(q.E, O), S), 1 / 3), mid = mul(add(O, S), 0.5);
+    const S = q.lane || q.end || q.atJoin ? sub(q.E, mul(q.NE, D)) : sub(q.E, mul(skinDir(q.NE, q.Nc), q.hull === undefined ? hullDepth(q.rim, D, plank) : q.hull)), G = mul(add(add(q.E, O), S), 1 / 3), mid = mul(add(O, S), 0.5);
     let nj = len(T) > 1e-9 ? unit(cross(unit(T), unit(sub(S, O)))) : mul(q.N, -1); if (dot(nj, sub(mid, G)) < 0) nj = mul(nj, -1);
     Ss.push(S); NJ.push(nj);
-    if (!notJoin[r]) { const h = hullRun(q, O, S, T, G, q.lane || q.end || q.atJoin ? D : q.hull === undefined ? hullDepth(q.rim, D) : q.hull, along / APRON_TILE_M, 1, q.lane || q.end || q.atJoin ? null : q.inward || null, D); J.push(h.pts); Nj.push(h.ns); UVj.push(h.uvs); }
+    if (!notJoin[r]) { const h = hullRun(q, O, S, T, G, q.lane || q.end || q.atJoin ? D : q.hull === undefined ? hullDepth(q.rim, D, plank) : q.hull, along / APRON_TILE_M, 1, q.lane || q.end || q.atJoin ? null : q.inward || null, D); J.push(h.pts); Nj.push(h.ns); UVj.push(h.uvs); }
   });
   // each lane end's fan: from the outside road row's skin point across the run's skin points, the road's first and the lane's last
   const fans = [], tops = [];
@@ -467,7 +467,7 @@ function pitSkins(scene, mesh, laneMesh, lane, skinMat, D = UNDERSKIN_OFFSET_M) 
     const cellNode = scene.root.children[k], si = skins.get(cellNode.matrix); if (si === undefined) continue;
     const sn = scene.root.children[si], sm = sn.children[0], M = sn.matrix, rp = cellNode.children[0].positions, cell = mesh.cells[k]; let P = null, N = null;
     // its vertices: the grid's (R road rows by the decimated columns), then each full row's other columns, K − C a row (underskin.js skinOf, `fullRows`)
-    const K = cell.seam ? null : mesh._state.pieces[cell.piece].K, cols = K ? skinColumns(K) : null, C = cols ? cols.length : 0, fr = sm.fullRows || [];
+    const K = cell.seam ? null : mesh._state.pieces[cell.piece].K, cols = K ? sm.skinCols || skinColumns(K) : null, C = cols ? cols.length : 0, fr = sm.fullRows || [];   // (D683: a lifted skin carries its own columns, skinCols)
     const extra = cols ? Array.from({ length: K }, (_, x) => x).filter((x) => !cols.includes(x)) : [];   // a full row's appended columns, in order (underskin.js skinOf)
     const Kr = K || rp.length / 3 / 2, R = cols ? rp.length / 3 / K : 2;
     for (let i = 0; i < sm.positions.length / 3; i++) {
@@ -527,7 +527,7 @@ function withApron(scene, mesh, segments, opts = {}) {
   if (!(Number.isFinite(depthM) && depthM > 0)) throw new Error(`the underside's depth must be a number above 0 m, not ${depthM}`);
   if (lane && !(lane.side === 'L' || lane.side === 'R') ) throw new Error(`the pit lane's side must be 'L' or 'R', not ${lane.side}`);
   if (!mesh || !mesh.cells || !mesh.scene) return scene;
-  const chosen = apronCells(mesh, segments), he = hullEase(mesh, segments), tz = twistZone(kids0(scene), mesh, segments);
+  const chosen = apronCells(mesh, segments), he = hullEase(mesh, segments), tz = twistZone(kids0(scene), mesh, segments), plank = hullPlank(widthM, slopeDeg);   // D683: the hull's own plank
   if (!chosen.size) return scene;
   const kids = scene.root.children, orig = mesh.scene.root.children, materials = scene.materials.slice(), matIndex = materials.length, add = [];
   let roadMat = null;   // the road material the first apron sits on: the apron's material is its darker shade (apronMaterial)
@@ -550,7 +550,7 @@ function withApron(scene, mesh, segments, opts = {}) {
             // each road row's skin depth under its edge and the skin's vertex one column in, as apronOf reads them for a main plank (the outline's run arrives along it)
             const P0 = m.positions, N0 = m.normals, ec = side === 0 ? 0 : K - 1;
             rowsWorld(rows, c.matrix).forEach((q, r) => {
-              const s = cell.s0 + (R > 1 ? (cell.s1 - cell.s0) * r / (R - 1) : 0), e = padEase(s, lane), dd = rowDepths(P0, N0, r * K, K, true, [he.at(0, s), he.at(1, s)], hullScaleAt(he, tz, s, depthM), mid, depthM), ez = (d) => depthM + (d - depthM) * e;
+              const s = cell.s0 + (R > 1 ? (cell.s1 - cell.s0) * r / (R - 1) : 0), e = padEase(s, lane), dd = rowDepths(P0, N0, r * K, K, true, [he.at(0, s), he.at(1, s)], hullScaleAt(he, tz, s, depthM, plank), mid, depthM, plank), ez = (d) => depthM + (d - depthM) * e;
               const rp = rowPointIn(P0, N0, r * K, K, side === 0 ? 0 : 1), inward = rp ? toWorld(c.matrix, sub(rp.p, mul(skinDir(rp.n, rows[r].Nc), ez(dd[rp.k0] + (dd[rp.k1] - dd[rp.k0]) * rp.w)))) : null;
               if (!toOutline.length || len(sub(q.E, toOutline[toOutline.length - 1].E)) > 1e-6) toOutline.push({ ...q, s, hullSkin: ez(dd[ec]), inward });
             });
@@ -561,7 +561,7 @@ function withApron(scene, mesh, segments, opts = {}) {
       }
       // each row's share of the hull's deepening: where the apron stops (underskin.js hullEase) and, on the lane's side, beside the pit lane (padEase); the skin's the same
       const R0 = m.positions.length / 3 / K, cl = mesh.cells[k], sAt = (r) => cl.s0 + (R0 > 1 ? (cl.s1 - cl.s0) * r / (R0 - 1) : 0);
-      const taper = Array.from({ length: R0 }, (_, r) => he.at(side === 0 ? 0 : 1, sAt(r))), ease = taper.map((h, r) => h * (lane && lane.side === tag ? padEase(sAt(r), lane) : 1)), scale = taper.map((_, r) => hullScaleAt(he, tz, sAt(r), depthM));
+      const taper = Array.from({ length: R0 }, (_, r) => he.at(side === 0 ? 0 : 1, sAt(r))), ease = taper.map((h, r) => h * (lane && lane.side === tag ? padEase(sAt(r), lane) : 1)), scale = taper.map((_, r) => hullScaleAt(he, tz, sAt(r), depthM, plank));
       const ap = apronOf(m, K, side, { widthM, slopeDeg, depthM, ease: ease.some((x) => x < 1) ? ease : null, taper: taper.some((x) => x < 1) ? taper : null, closeWall: widthM > 0, scale: scale.some((x) => x !== 1) ? scale : null, mid }, { top: `${prefix}${APRON_TAG}_${rest}_${tag}`, side: `${SIDE_PREFIX}_${rest}_${tag}` });
       if (!ap) continue;
       if (roadMat === null) roadMat = m.material;
@@ -583,7 +583,7 @@ function withApron(scene, mesh, segments, opts = {}) {
     const ps = pitSkins(scene, mesh, lane.mesh, lane, skinMat, depthM);
     add.push(...ps.add); replaced = ps.replace;
     // the outline's rows at a join take the join's normal too, so its join ends where every other skin there does
-    const ol0 = outlineRows(toOutline, lane.mesh, lane), ol = ol0 && ol0.map((q) => { const nj = ps.joinNormal(q.E); return nj ? { ...q, NE: nj, atJoin: true } : q.lane || q.end ? q : { ...q, hull: q.hullSkin !== undefined ? q.hullSkin : (depthM + (hullDepth(q.rim, depthM) - depthM) * he.at(lane.side === 'R' ? 0 : 1, q.s) * padEase(q.s, lane)) * hullScaleAt(he, tz, q.s, depthM) }; });
+    const ol0 = outlineRows(toOutline, lane.mesh, lane), ol = ol0 && ol0.map((q) => { const nj = ps.joinNormal(q.E); return nj ? { ...q, NE: nj, atJoin: true } : q.lane || q.end ? q : { ...q, hull: q.hullSkin !== undefined ? q.hullSkin : (depthM + (hullDepth(q.rim, depthM, plank) - depthM) * he.at(lane.side === 'R' ? 0 : 1, q.s) * padEase(q.s, lane)) * hullScaleAt(he, tz, q.s, depthM, plank) }; });
     if (ol) {
       const tag = `PIT_${lane.side}`, name = (p) => `${p}_${tag}`;
       const out = outlineMeshes(ol, widthM, slopeDeg, { physics: `1ROAD_${APRON_TAG}_${tag}`, side: name(SIDE_PREFIX) }, depthM);

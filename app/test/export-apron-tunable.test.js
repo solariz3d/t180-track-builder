@@ -79,7 +79,8 @@ test('the export\'s own process gets them too: the job carries the slope and the
 });
 
 test('the pass-clearance guard measures with the track\'s depth: a crossing that fits only under a thinner underside is placed, and the default depth set back is refused by name, nothing changing', async () => {
-  // REBUILT (D680): the depth's measured range only goes thinner (1.2-1.5 m), so no setting can be refused for being deeper; the second pass of
+  // REBUILT (D680): the depth's measured range only went thinner (1.2-1.5 m), so no setting could be refused for being deeper (D683: it goes to 3 m now, and the
+  // deepest, D.UNDERSIDE_MAX_M, is refused here as 1.5 m is); the second pass of
   // app/test/core-pass-clearance.test.js row 2's crossing, climbing at 1.6° and back, does not fit under today's 1.5 m and does under 1.2 m (measured, 2026-11-29)
   const cross = (doc) => { let d = extendTurnBy(doc, { length: 240, climbDeg: 1.6 }, 135 * DEG); d = extendTurnBy(d, { length: 240, climbDeg: -1.6 }, 135 * DEG); return d; };
   const start = extend(D.createDoc('crossing'), { length: 200, family: 'bowl' });
@@ -118,6 +119,11 @@ test('the help line says in plain words what each knob does and its range, and s
   assert.match(await at(D.setEdgeApronSlope(LAP, Math.min(D.APRON_SLOPE_MAX_DEG, 30))), warn, 'a steeper apron gives it up, and says so');
   assert.match(await at(D.setEdgeApron(LAP, 0.5)), warn, 'an apron narrower than the wheel went gives it up, and says so');
   assert.doesNotMatch(await at(D.setUndersideDepth(LAP, 1.3)), warn, 'the depth does not move what a wheel rides');
+  // D683 (the user, 2026-11-30 23:51: "People could make a flat apron on the top of the crest of the banking"): the range line says, always, in plain words, that a
+  // flat apron catches no dropping wheel, from the export's own bound (apron.js WHEEL_SLOPE_MIN_DEG, 13.72°, rounded down); and a flat or shallow one says so on its own
+  assert.match(t0, /Under 13\.7° the apron does not catch a wheel that drops off the edge: a flat apron is runoff, not a catch\./, 'a flat apron is runoff, in plain words');
+  for (const sl of [0, 10, 13.7]) assert.match(await at(D.setEdgeApronSlope(LAP, sl)), /no longer catches[^|]*a flatter one is runoff/, `a ${sl}° apron gives it up, and says so`);
+  assert.doesNotMatch(await at(D.setEdgeApronSlope(LAP, 13.8)), warn, 'from 13.8° it catches it');
   // it follows the field: typed in, the line changes at once
   const sh = await shellWith(LAP), h = help(sh), s = h.made.filter((e) => e.tag === 'input')[1];
   s.value = String(Math.min(D.APRON_SLOPE_MAX_DEG, 30)); s.onchange();
@@ -125,7 +131,7 @@ test('the help line says in plain words what each knob does and its range, and s
 });
 
 test('the wheel the help line speaks of is the export\'s own: 0.86 m out the exported plank lies at most 0.1 m under where the D563 wheel fell exactly when wheelCaught says so', async () => {
-  for (const [w, s] of [[2, 25], [2, 25.4], [2, 25.6], [2, 28], [2, 30], [0.8, 25], [1, 25], [10, 25]]) {
+  for (const [w, s] of [[2, 25], [2, 25.4], [2, 25.6], [2, 28], [2, 30], [0.8, 25], [1, 25], [10, 25], [2, 0], [2, 13.6], [2, 13.8]]) {   // D683: 0 to 13.8° (13.6, not 13.7: 13.7 lies 0.1004 m off, inside this row's 1 mm tolerance of the bound)
     if (s < D.APRON_SLOPE_MIN_DEG || s > D.APRON_SLOPE_MAX_DEG) continue;
     const sh = await shellWith(D.setEdgeApronSlope(D.setEdgeApron(LAP, w), s)), [segs, meta, o] = sh.exportArgs({}), r = FW.buildFromSegments(segs, meta, o);
     let worst = -Infinity, rows = 0;
@@ -135,13 +141,15 @@ test('the wheel the help line speaks of is the export\'s own: 0.86 m out the exp
         for (let i = 0; i + 1 < P.length / 3; i += 2) {
           const E = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], O = [P[i * 3 + 3], P[i * 3 + 4], P[i * 3 + 5]], across = Math.hypot(O[0] - E[0], O[2] - E[2]);
           if (!(across > 1e-6)) continue;
-          rows++; worst = Math.max(worst, across < 0.86 ? Infinity : (E[1] - O[1]) * 0.86 / across - 0.31);
+          // AMENDED BY NAME (D683): how far off where the wheel fell, above or below (wheelCaught reads both sides); while the slope stayed 25° or more the
+          // plank could only lie under it, so the one-sided measure was the same; a flat one lies 0.31 m over it
+          rows++; worst = Math.max(worst, across < 0.86 ? Infinity : Math.abs((E[1] - O[1]) * 0.86 / across - 0.31));
         }
       }
       for (const c of n.children || []) walk(c);
     };
     walk(r.acScene.root);
     assert.ok(rows > 0, `control: planks at ${w} m, ${s}°`);
-    assert.equal(worst <= 0.1 + 1e-3, AP.wheelCaught({ widthM: w, slopeDeg: s }), `${w} m at ${s}°: the plank lies ${worst.toFixed(3)} m under where the wheel fell, against wheelCaught`);
+    assert.equal(worst <= 0.1 + 1e-3, AP.wheelCaught({ widthM: w, slopeDeg: s }), `${w} m at ${s}°: the plank lies ${worst.toFixed(3)} m off where the wheel fell, against wheelCaught`);
   }
 });

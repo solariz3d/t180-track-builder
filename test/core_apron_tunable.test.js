@@ -57,11 +57,14 @@ test('a slope or a depth outside its measured range is refused by name, and a fi
 // the D680 merge (pane C): the rows above read the bounds from the constants, so moving a constant moved its test with it (the four mutants R9-R12 of
 // core_apron_tunable_mutation.test.js survived them). The numbers are a measurement (p-d680-apron-tunable-A_2026-11-29.md §2.4: 24° at 1.2 m and 1.6 m are red on
 // export_apron row 29, past 30.96° at 1.2 m the plank's tip goes under the underside), so they are pinned here by value
-test('the measured ranges are the ones the sweep measured: a slope from 25 to 30°, a depth from 1.2 to 1.5 m, and nothing past them', () => {
-  for (const s of [25, 30]) assert.equal(D.setEdgeApronSlope(doc(), s).edgeApronSlopeDeg, s, `slope ${s} is inside`);
-  for (const s of [24.99, 30.01]) assert.throws(() => D.setEdgeApronSlope(doc(), s), (e) => e.code === 'BAD_APRON_SLOPE', `slope ${s} is outside`);
-  for (const m of [1.2, 1.5]) assert.equal(D.setUndersideDepth(doc(), m).undersideDepthM, m, `depth ${m} is inside`);
-  for (const m of [1.19, 1.51]) assert.throws(() => D.setUndersideDepth(doc(), m), (e) => e.code === 'BAD_UNDERSIDE', `depth ${m} is outside`);
+// AMENDED BY NAME (D683, the user 2026-11-30 23:51: "I want the slope angle change to be able to go down to 0 ... then make a little deeper underside depth M"): the
+// ranges were re-measured with the hull shaped round the track's own plank (p-d683-apron-ranges-A_2026-11-30.md §2): a slope from 0 to 30°, a depth from 1.2 to 3 m;
+// every value D680's ranges allowed is inside them, so a track saved with one still opens
+test('the measured ranges are the ones the sweep measured: a slope from 0 to 30°, a depth from 1.2 to 3 m, and nothing past them', () => {
+  for (const s of [0, 10, 13.7, 25, 30]) assert.equal(D.setEdgeApronSlope(doc(), s).edgeApronSlopeDeg, s, `slope ${s} is inside`);
+  for (const s of [-0.01, 30.01]) assert.throws(() => D.setEdgeApronSlope(doc(), s), (e) => e.code === 'BAD_APRON_SLOPE', `slope ${s} is outside`);
+  for (const m of [1.2, 1.5, 2, 3]) assert.equal(D.setUndersideDepth(doc(), m).undersideDepthM, m, `depth ${m} is inside`);
+  for (const m of [1.19, 3.01]) assert.throws(() => D.setUndersideDepth(doc(), m), (e) => e.code === 'BAD_UNDERSIDE', `depth ${m} is outside`);
 });
 
 test('the defaults a track without the fields exports at are today\'s, and the measured ranges hold them', () => {

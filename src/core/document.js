@@ -345,15 +345,18 @@ function setEdgeApron(doc, w) {
 // D680 (the user, 2026-11-29 01:10: "it comes normal how it is, but then can be tweaked in different ways from there"): the apron's SLOPE down from the road's lateral
 // (edgeApronSlopeDeg, degrees; absent: the exporter's APRON_SLOPE_DEG, 25) and the underside's DEPTH under the road (undersideDepthM, metres; absent: underskin.js
 // UNDERSKIN_OFFSET_M, 1.5), each saved only when set, as the width is (src/export/apron.js apronSettingsOf reads all three). Each is quantised as a length is.
-// The ranges are measured over the export's own rows (exo_memory/handback/p-d680-apron-tunable-A_2026-11-29.md §2.4), and both run one way from today's: today's
-// 25° and 1.5 m sit near test/export_apron.test.js row 29's bar (the run under a plank turns at most 5° in 0.3 m), which a flat road's run crosses at a slope of 23°
-// (24° with a 1.2 m underside) and an underside of 1.6 m, and a cupped one's at an underside of 1.15 m. Steeper than 36° the run under the plank stops going down
-// and in (row 23) and the plank's top no longer faces up (row 2, from 37°): the plank's tip must stay above the underside, width × tan(slope) under the depth, so at
-// 1.2 m the slope stops at 30.96° (35° with 1.2 m breaks row 23). So: the slope from 25 to 30°, the depth from 1.2 to 1.5 m; every pair inside passes row 29 (worst
-// 4.75° at 25° and 1.2 m), and the four corners and the middle pass every row. The ranges hold at today's 2 m width: a wider apron with a slope or depth set can put
-// its tip under the underside (2.08 m at 30° and 1.2 m), as widths over 3 m already do at today's values. Widening either range needs the hull's run under the
-// plank to follow the setting (underskin.js hullRun, HULL_PLANK_W/_DROP).
-const APRON_SLOPE_MIN_DEG = 25, APRON_SLOPE_MAX_DEG = 30, UNDERSIDE_MIN_M = 1.2, UNDERSIDE_MAX_M = 1.5;
+// D683 (the user, 2026-11-30 23:51: "I want the slope angle change to be able to go down to 0 which would be flat right? ... then make a little deeper underside
+// depth M"): the ranges are measured over the export's own rows (exo_memory/handback/p-d683-apron-ranges-A_2026-11-30.md §2) with the hull shaped round the track's
+// own plank (underskin.js hullPlank, liftDepth); D680's 25 to 30° and 1.2 to 1.5 m were narrow because the hull assumed the default plank. At today's 2 m width
+// every slope from 0 to 30° over every depth from 1.2 to 3 m keeps test/export_apron.test.js rows 2, 23 and 29 on a flat road, a banked turn, a 15.5° cup and two
+// cups with an edge zone, and row 25 on the banked turn, the cups and a 57° cup. The depth stops at 3 m (underskin.js HULL_EDGE_MAX_M, the deepest today's hull
+// reaches) and starts at 1.2 m: under it the run fails rows 23 and 29 (25° over 1 m, on the flat road and the 15.5° cup). 0° is road-relative, as every slope is
+// (apron.js APRON_SLOPE_DEG): flat to the road's own lateral at its edge. The ranges hold at today's width: an apron 1 m wide or under, at 25° or more over 1.2 m, bends
+// 5.1 to 5.9° in 0.3 m into a cup's edge zone (3e4c4e4: 16 to 22°); one 3 m wide at 25° or more must keep its tip above the underside (width × tan(slope) under the
+// depth: at 25° over 1.2 m and 30° over 1.5 m rows 23 and 25 are red, as on 3e4c4e4), and its run steepens going into a cup (row 25, bar 1°) by 1.1 to 2.2° at 15 to 20° over 1.5 m, as on
+// 3e4c4e4, and by 1.2 to 3.3° at 25 to 30° over 2 or 3 m.
+// Under 13.7° the apron no longer catches the D563 wheel (apron.js WHEEL_SLOPE_MIN_DEG): a flat apron is runoff, not a catch, and Track ▸ Edge apron says so.
+const APRON_SLOPE_MIN_DEG = 0, APRON_SLOPE_MAX_DEG = 30, UNDERSIDE_MIN_M = 1.2, UNDERSIDE_MAX_M = 3;
 function checkEdgeApronSlope(s, at = 'edgeApronSlopeDeg') {
   if (typeof s !== 'number' || !Number.isFinite(s) || s < APRON_SLOPE_MIN_DEG || s > APRON_SLOPE_MAX_DEG) throw new CoreError('BAD_APRON_SLOPE', `${at}: the edge apron's slope must be from ${APRON_SLOPE_MIN_DEG} to ${APRON_SLOPE_MAX_DEG} degrees, got ${JSON.stringify(s)}`);
   return s;

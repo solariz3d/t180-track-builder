@@ -47,7 +47,8 @@ function edgeReachM(o = {}) { const a = apronSettingsOf(o); return a.widthM + a.
 function layEdge(scene, mesh, segs, o = {}, lane = null) {
   // the merge of A's D680 role 2 (pane C): the width, the slope and the underside's depth, each the default when unset, read in the one place the export reads them
   const a = apronSettingsOf(o);
-  const aproned = withApron(withUnderskin(scene, mesh, segs, { depthM: a.depthM }), mesh, segs, { widthM: a.widthM, slopeDeg: a.slopeDeg, depthM: a.depthM, lane });
+  // D683: the skin is shaped round the track's own plank (underskin.js hullPlank), so it is handed the width and the slope as well as the depth
+  const aproned = withApron(withUnderskin(scene, mesh, segs, { depthM: a.depthM, widthM: a.widthM, slopeDeg: a.slopeDeg }), mesh, segs, { widthM: a.widthM, slopeDeg: a.slopeDeg, depthM: a.depthM, lane });
   return o.lightHull !== false ? withLightHull(aproned, mesh, segs) : aproned;
 }
 

@@ -110,6 +110,20 @@ All notable changes to this project are recorded here. The format follows
 - **A saved piece keeps the numbers that made it, in a `.t180recipe` file beside it.** Written by Save as piece when one Extend laid exactly the selected pieces; the piece file itself is unchanged, so older builds open the piece as before and ignore the recipe. Rename carries it, Delete removes it, and a recipe left beside a different file of the same name is not used (it names the piece file by a hash).
 
 ### Changed
+- **The apron's Slope goes down to 0° and the Underside depth to 3 m (D683).** The user, 2026-11-30: "I want the slope angle change to be able to go
+  down to 0 which would be flat right? People could make a flat apron on the top of the crest of the banking if they want, then make a little deeper
+  underside depth M". D680's ranges (25 to 30°, 1.2 to 1.5 m) were narrow because the hull under the apron assumed the default plank: under a flat
+  apron the run fell 1.5 m from the tip in about 2.7 m (9.3° in 0.3 m on a flat road, against a bar of 5°). The hull is now shaped round the track's
+  own width and slope (`src/export/underskin.js` `hullPlank`): under a tip that sits high over the underside the skin's edge is raised until the run
+  bends no more than the default's does, and that skin keeps its edge columns whole so the run meets it along its arrival; under a rising edge it
+  deepens no more than for the default plank, and as far under a deeper underside as it does under today's. At the default 2 m width every slope from
+  0 to 30° over every depth from 1.2 to 3 m keeps the export's rows 2, 23, 25 and 29 on a flat road, a banked turn and three cups. The edges, measured:
+  under 1.2 m the run fails on a flat road and a 15.5° cup; a 3 m wide apron must keep its tip above the underside (3 m at 25° over 1.2 m, or at 30°
+  over 1.5 m, fails as before, and at 25 or 30° over 2 or 3 m its run steepens going into a cup by 1.2 to 3.3°, against a bar of 1°); an apron 1 m wide or under at 25° or more over 1.2 m bends 5.1 to 5.9° in 0.3 m into a cup's edge zone (16 to 22°
+  before). 0° is flat to the road's own lateral at its edge, as every slope is measured. Under 13.7° the apron does not catch a wheel that drops off
+  the edge, and Track ▸ Edge apron says so in plain words: a flat apron is runoff, not a catch. A track that sets none of the three, or today's
+  values, exports byte for byte as before. To roll back: a track saved with a slope under 25° or a depth over 1.5 m will not open in an older
+  build (its range check refuses it); set them back inside the old ranges first.
 - **After a width brush, Extend with the width left as shown holds the width.** A brush near the open end leaves the end on the brush's falloff, the
   width still changing there, and Extend carried that on: after a +1.37 m brush the road narrowed about 10 cm every 100 m, although the width field
   says that left as shown it keeps the width. (So could a width ramp given to the core as one number transition for every channel, which the fit can

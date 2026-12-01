@@ -70,6 +70,8 @@ const CASES = [
   // and the depth are proven to reach the preview by the same call that lays them in the export (src/export/edgelay.js layEdge)
   ['the same lap with a 28° apron slope', () => D.setEdgeApronSlope(fixture('F1-bowl-default-lap-closed.core2.json'), 28)],
   ['the same lap with a 1.3 m underside', () => D.setUndersideDepth(fixture('F1-bowl-default-lap-closed.core2.json'), 1.3)],
+  // D683: a flat apron over a 3 m underside, the hull shaped round the track's own plank (underskin.js hullPlank: the skin's edge raised, its edge columns kept)
+  ['the same lap with a flat apron over a 3 m underside', () => D.setUndersideDepth(D.setEdgeApronSlope(fixture('F1-bowl-default-lap-closed.core2.json'), 0), 3)],
   ['an open track, the TEST export (light-hull)', () => fixture('light-hull-2026-11-02.t180track')],
   ['an open track with a pit lane (level-end)', () => fixture('level-end-2026-11-09.t180track')],
   ['a closed lap (F1) with the road surface a solid colour (no set)', () => fixture('F1-bowl-default-lap-closed.core2.json'), 'solid'],

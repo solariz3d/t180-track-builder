@@ -25,14 +25,15 @@
 // and the camera behind the car has its eye 3 m up the road (the closed-tube rule in validate/index.js reads the same eye, with the same 0.1 m to spare: TUBE_MIN_W). So a
 // pass over a road keeps its hull 0.1 m over the eye, which is 0.68 m over the highest box top measured. The lowest it can be is CAR_MARGIN_M plus the
 // hull's depth: 4.6 m over a flat road (UNDERSKIN_OFFSET_M 1.5, and hullDepth(0) is 1.5 too), 5.43 m under an edge that rises 30° (hullDepth(30) = 2.33 m),
-// the most 6.1 m under an edge that rises steeply (HULL_EDGE_MAX_M 3).
+// the most 6.1 m under an edge that rises steeply (HULL_EDGE_MAX_M 3). Those are today's depth's; under a track's deeper underside (to 3 m since D683) the hull
+// sits that much deeper, its deepest as far under it as 3 m is under 1.5 (underskin.js edgeMaxM: 4.5 m under a 3 m underside, so up to 7.6 m).
 //
 // Not modelled (said, not hidden): the pit lane (src/geom/pitlane.js is not on the path); the hull's ease where its apron stops (underskin.js hullEase) and
 // in a twist (hullScaleAt), which make it SHALLOWER, so the rule is stricter there than the export; a cross-section blended along a piece (cup, chord) is read
 // at its segment's profile, as the stack reads it.
 'use strict';
 const P = require('../geom/profile.js');
-const { hullDepth, skinDir, UNDERSKIN_OFFSET_M, HULL_EDGE_SPAN_M } = require('../export/underskin.js');
+const { hullDepth, hullPlank, skinDir, UNDERSKIN_OFFSET_M, HULL_EDGE_SPAN_M } = require('../export/underskin.js');
 const { APRON_WIDTH_M, APRON_SLOPE_DEG, WALL_DEG } = require('../export/apron.js');
 const { closedRing } = require('../texture/flow.js');
 
@@ -74,7 +75,8 @@ function sectionOf(prof, apronM, ring = false, slopeDeg = APRON_SLOPE_DEG, D = U
   const [XA] = P.offsetAt(prof, uA), [XB] = P.offsetAt(prof, uB);
   // an edge's rim: the surface's angle there above the section's lateral (psiAt, + rising), as apron.js sideRows and underskin.js rowEdges read it
   const rimOf = (u) => P.psiAt(prof, u) / DEG;
-  const edges = [uA, uB].map((u) => { const rim = rimOf(u); return { u, rim, depth: ring ? D : hullDepth(rim, D), apron: !ring && apronM > 0 && rim < WALL_DEG }; });
+  const plank = hullPlank(apronM, slopeDeg);   // D683: the export shapes the hull round the track's own plank, so the deepest it may go is read under that plank too
+  const edges = [uA, uB].map((u) => { const rim = rimOf(u); return { u, rim, depth: ring ? D : hullDepth(rim, D, plank), apron: !ring && apronM > 0 && rim < WALL_DEG }; });
   const nc = P.normalAt(prof, 0), pts = [];
   for (const u of us) {
     const [X, Y] = P.offsetAt(prof, u), n = P.normalAt(prof, u);

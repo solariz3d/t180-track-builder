@@ -62,10 +62,11 @@ function apronField(doc, shell) {
   } else label.append(span, input, help);
   return label;
 }
-/** D680: the second help line: what Slope and Underside depth do, and their ranges, in plain words */
-const apronRangeHelp = (L) => `Slope ${L.slopeDeg[0]} to ${L.slopeDeg[1]}° and underside depth ${L.depthM[0]} to ${L.depthM[1]} m (25° and 1.5 m unless set): only steeper or thinner, as past these the underside under the apron bends or folds. With either set, keep the width near 2 m.`;
+/** D680: the second help line: what Slope and Underside depth do, and their ranges, in plain words. D683: and that a flat apron catches no dropping wheel (the user,
+ *  2026-11-30 23:51: "People could make a flat apron on the top of the crest of the banking"), the slope under which it gives the wheel up rounded down */
+const apronRangeHelp = (L) => `Slope ${L.slopeDeg[0]} to ${L.slopeDeg[1]}° and underside depth ${L.depthM[0]} to ${L.depthM[1]} m (25° and 1.5 m unless set). Under ${Math.floor(L.wheel.slopeDeg[0] * 10) / 10}° the apron does not catch a wheel that drops off the edge: a flat apron is runoff, not a catch. With either set, keep the width near 2 m.`;
 /** D680: the third, shown only when the track's apron no longer catches the D563 wheel: the widths and slopes that do, rounded inward */
-const apronWheelHelp = (L) => `This apron no longer catches a wheel that drops off the edge the way the default does: that needs a width of at least ${L.wheel.widthM} m and a slope from ${Math.max(L.slopeDeg[0], Math.ceil(L.wheel.slopeDeg[0] * 10) / 10)} to ${Math.floor(L.wheel.slopeDeg[1] * 10) / 10}°, so any slope above that gives it up.`;
+const apronWheelHelp = (L) => `This apron no longer catches a wheel that drops off the edge the way the default does: that needs a width of at least ${L.wheel.widthM} m and a slope from ${Math.max(L.slopeDeg[0], Math.ceil(L.wheel.slopeDeg[0] * 10) / 10)} to ${Math.floor(L.wheel.slopeDeg[1] * 10) / 10}°; a flatter one is runoff and a steeper one gives it up.`;
 
 function editItems(ctx, { selection = [] } = {}) {
   return [

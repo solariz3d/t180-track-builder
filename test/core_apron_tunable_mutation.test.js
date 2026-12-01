@@ -6,7 +6,7 @@
 // never a verdict. The CONTROL runs the named rows on an unmutated copy, so a copy missing a file cannot make every mutant look caught. The original tree is never touched.
 //
 //   A  apron.js apronSettingsOf: the three defaults, and a set field read
-//   R  document.js the ranges (slope 25 to 30°, depth 1.2 to 1.5 m): each bound, its edge, its number, and the open file's check
+//   R  document.js the ranges (slope 0 to 30°, depth 1.2 to 3 m since D683): each bound, its edge, its number, and the open file's check
 //   W  saved only when set: document.js serialize and the setters' null, edgelay.js edgeOptsOf
 //   M  the merge's steps: edgelay.js layEdge passes the slope and the depth (M1 and M3 survived A's export row and are caught by export_apron row 30, written for
 //      them); coreshell.js exportArgs passes the track's fields
@@ -22,10 +22,11 @@ const CORE = 'test/core_apron_tunable.test.js', EXP = 'app/test/export-apron-tun
 const FIXTURES = ['F1-bowl-default-lap-closed.core2.json', 'light-hull-2026-11-02.t180track', 'level-end-2026-11-09.t180track'];
 const C1 = "a track that never set the slope or the depth has neither field", C2 = 'a set slope and a set depth are kept through Save and Open',
   C3 = 'setting null takes each field off again', C4 = 'a slope or a depth outside its measured range is refused by name',
-  C6 = 'the measured ranges are the ones the sweep measured', X2 = 'the export reads them:', EO = 'edge options:', R30 = 'row 30:';
+  C6 = 'the measured ranges are the ones the sweep measured', X2 = 'the export reads them:', EO = 'edge options:', R30 = 'row 30:', R31 = 'row 31:';
 const DOC = 'src/core/document.js', AP = 'src/export/apron.js', EL = 'src/export/edgelay.js', SH = 'app/core/coreshell.js';
 const SLOPE = 's < APRON_SLOPE_MIN_DEG || s > APRON_SLOPE_MAX_DEG)', DEPTH = 'm < UNDERSIDE_MIN_M || m > UNDERSIDE_MAX_M)';
-const RANGES = 'const APRON_SLOPE_MIN_DEG = 25, APRON_SLOPE_MAX_DEG = 30, UNDERSIDE_MIN_M = 1.2, UNDERSIDE_MAX_M = 1.5;';
+// RE-ANCHORED BY NAME (D683): the ranges re-measured (slope 0 to 30°, depth 1.2 to 3 m); R9 and R12 test the new edges, the faults the same
+const RANGES = 'const APRON_SLOPE_MIN_DEG = 0, APRON_SLOPE_MAX_DEG = 30, UNDERSIDE_MIN_M = 1.2, UNDERSIDE_MAX_M = 3;';
 
 const MUTATIONS = [
   // A: apronSettingsOf, the one place the export, the shell's guard, the checker and the preview read the settings
@@ -44,10 +45,10 @@ const MUTATIONS = [
   { id: 'R6 the slope\'s highest value refused', file: DOC, from: SLOPE, to: 's < APRON_SLOPE_MIN_DEG || s >= APRON_SLOPE_MAX_DEG)', test: CORE, caughtBy: C2 },
   { id: 'R7 the depth\'s lowest value refused', file: DOC, from: DEPTH, to: 'm <= UNDERSIDE_MIN_M || m > UNDERSIDE_MAX_M)', test: CORE, caughtBy: C2 },
   { id: 'R8 the depth\'s highest value refused', file: DOC, from: DEPTH, to: 'm < UNDERSIDE_MIN_M || m >= UNDERSIDE_MAX_M)', test: CORE, caughtBy: C2 },
-  { id: 'R9 the slope may go down to 24°', file: DOC, from: RANGES, to: RANGES.replace('APRON_SLOPE_MIN_DEG = 25', 'APRON_SLOPE_MIN_DEG = 24'), test: CORE, caughtBy: C6 },
+  { id: 'R9 the slope may go under 0°', file: DOC, from: RANGES, to: RANGES.replace('APRON_SLOPE_MIN_DEG = 0', 'APRON_SLOPE_MIN_DEG = -1'), test: CORE, caughtBy: C6 },
   { id: 'R10 the slope may go up to 31°', file: DOC, from: RANGES, to: RANGES.replace('APRON_SLOPE_MAX_DEG = 30', 'APRON_SLOPE_MAX_DEG = 31'), test: CORE, caughtBy: C6 },
   { id: 'R11 the depth may go up from 1.1 m', file: DOC, from: RANGES, to: RANGES.replace('UNDERSIDE_MIN_M = 1.2', 'UNDERSIDE_MIN_M = 1.1'), test: CORE, caughtBy: C6 },
-  { id: 'R12 the depth may go down to 1.6 m', file: DOC, from: RANGES, to: RANGES.replace('UNDERSIDE_MAX_M = 1.5', 'UNDERSIDE_MAX_M = 1.6'), test: CORE, caughtBy: C6 },
+  { id: 'R12 the depth may go down to 3.1 m', file: DOC, from: RANGES, to: RANGES.replace('UNDERSIDE_MAX_M = 3', 'UNDERSIDE_MAX_M = 3.1'), test: CORE, caughtBy: C6 },
   { id: 'R13 an opened document\'s slope is not checked', file: DOC, from: '  if (doc.edgeApronSlopeDeg !== undefined) checkEdgeApronSlope(doc.edgeApronSlopeDeg);\n', to: '', test: CORE, caughtBy: C4 },
   { id: 'R14 an opened document\'s depth is not checked', file: DOC, from: '  if (doc.undersideDepthM !== undefined) checkUndersideDepth(doc.undersideDepthM);\n', to: '', test: CORE, caughtBy: C4 },
   // W: saved only when set
@@ -57,7 +58,9 @@ const MUTATIONS = [
   { id: 'W4 setting the depth to null keeps it', file: DOC, from: 'checkDoc(m == null ? rest : { ...rest, undersideDepthM:', to: 'checkDoc(m == null ? doc : { ...rest, undersideDepthM:', test: CORE, caughtBy: C3 },
   { id: 'W5 the edge options carry fields the track never set', file: EL, from: 'for (const k of EDGE_FIELDS) if (doc[k] !== undefined) o[k] = doc[k];', to: 'for (const k of EDGE_FIELDS) o[k] = doc[k];', test: EDGE, caughtBy: EO },
   // M: the merge's steps (the export lays the edge by edgelay.js layEdge since the merge; the preview's equality row cannot see an edit to it, A's export row can)
-  { id: 'M1 layEdge lays the skin at the default depth', file: EL, from: 'withUnderskin(scene, mesh, segs, { depthM: a.depthM })', to: 'withUnderskin(scene, mesh, segs, {})', test: XAP, caughtBy: R30 },
+  // RE-ANCHORED BY NAME (D683): layEdge hands the skin the plank too (the hull is shaped round it); M1's fault is the same, M5 is the plank's
+  { id: 'M1 layEdge lays the skin at the default depth', file: EL, from: 'withUnderskin(scene, mesh, segs, { depthM: a.depthM, widthM: a.widthM, slopeDeg: a.slopeDeg })', to: 'withUnderskin(scene, mesh, segs, { widthM: a.widthM, slopeDeg: a.slopeDeg })', test: XAP, caughtBy: R30 },
+  { id: 'M5 layEdge shapes the hull round the default plank (D683)', file: EL, from: 'withUnderskin(scene, mesh, segs, { depthM: a.depthM, widthM: a.widthM, slopeDeg: a.slopeDeg })', to: 'withUnderskin(scene, mesh, segs, { depthM: a.depthM })', test: XAP, caughtBy: R31 },
   { id: 'M2 layEdge lays the apron at the default slope', file: EL, from: '{ widthM: a.widthM, slopeDeg: a.slopeDeg, depthM: a.depthM, lane }', to: '{ widthM: a.widthM, depthM: a.depthM, lane }', test: EXP, caughtBy: X2 },
   { id: 'M3 layEdge lays the apron at the default depth', file: EL, from: '{ widthM: a.widthM, slopeDeg: a.slopeDeg, depthM: a.depthM, lane }', to: '{ widthM: a.widthM, slopeDeg: a.slopeDeg, lane }', test: XAP, caughtBy: R30 },
   { id: 'M4 the export is not given the track\'s edge fields', file: SH, from: "opts = { ...require('../../src/export/edgelay.js').edgeOptsOf(doc()), ...opts };", to: 'opts = { ...opts };', test: EXP, caughtBy: X2 },
