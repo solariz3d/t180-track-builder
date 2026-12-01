@@ -4,294 +4,54 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
-### Added
-- **The preview's status line says how many problems the export would refuse in the pit lane, and the lane's check runs only when its inputs change
-  (D680).** The edge job ran the export's pit-lane check on every edit, about 4 s a job on the largest laps, and showed nothing of what it found. Now its
-  reds reach the status line ("pit lane: N problems the export would refuse"; the apron is still drawn, as a test export lays it), and the job keeps the
-  whole checked lane while every input the check reads is equal: the lane's fields, every piece's id and length, the road along the lane and 10 m
-  beyond, and any road near the lane by place (a pass over it). The check itself is never turned off. Timed once on two closed laps of 25.0 and 27.6 km: an
-  edit away from the lane keeps it, and the job took 16.1 s against 20.8 s for a fresh one, and 19.1 s against 25.9 s, its edge equal to the
-  fresh one; an edit at the lane checks it again (22.7 s against 23.5 s, 25.5 s against 24.5 s). The key costs about 40 ms a job.
-- **The preview shows the apron and the underside as the export writes them (D680).** The exported track had the edge apron and the hull
-  under the road, and the preview showed neither ("the miss match between the in game export having the apron, and then it doesnt show in the preview
-  in track builder", 2026-11-29). Now the preview draws the apron's top, its join and the underside skin from the export's own functions
-  (`src/export/edgelay.js`, one composition for both), built in a background worker so the page never waits for it, and in the export's own shades
-  (the apron the road's material a little darker, the skin as the export shades it). A test compares the preview's edge with the export's, vertex for
-  vertex, to a millionth of a metre. The edge is drawn within 800 m of the camera (the far LOD distance). While a change is being built, the last
-  edge stays drawn except near the road that changed, and the new one replaces it whole when it lands; a change to the apron's width hides it
-  until then. A page with no worker shows no edge, and the preview's status line says why.
-- **Track ▸ Edge apron has a Slope and an Underside depth beside its Width (D680).** The user, 2026-11-29: "I almost want to be able to let the user
-  tweak the apron, so it comes normal how it is, but then can be tweaked in different ways from there, from how much room is on the edge for it to catch a
-  tire like how it does now, to even how thick the bottom underside is". Slope is how steeply the apron falls from the road's edge, 25 to 30° (25° unless
-  set); Underside depth is how far under the road the underside lies, 1.2 to 1.5 m (1.5 m unless set). Each is saved with the track only when set
-  (`edgeApronSlopeDeg`, `undersideDepthM`, beside `edgeApronM`), is one undo step, and is read by every export (on the page and in the export's own
-  process), by the pass-clearance guard and by the checker. A track that never sets them exports byte for byte as before, node by node, over the
-  fixtures and the user's saved tracks. The ranges are measured over the export's own rows, and both run one way only from today's: today's 25° and
-  1.5 m sit near the bar the underside's run under the apron is held to (at most 5° of bend in 0.3 m), which a flat road crosses at a slope of 23° and
-  an underside of 1.6 m, and a cupped one at an underside of 1.15 m; and the apron's outer edge must stay above the underside (its width times the
-  slope's tangent under the depth), which a 1.2 m underside crosses past 30.96°. Every pair inside the ranges passes (worst 4.75° at 25° and 1.2 m), at
-  today's 2 m width; a wider apron with either set can sink its edge below the underside, and the help line says to keep it near 2 m. Widening either
-  range needs the hull's run under the apron to follow the setting.
-  The help line says so, and says when a setting no longer catches the wheel the default catches (a width of at least 0.86 m and a slope up to about
-  25.4°; `apron.js` `wheelCaught`): every slope above that gives it up. Found while measuring, and not changed: today's widths above about 3 m, at
-  25°, already lift the underside's run under the apron (a 10 m apron puts it 0.62 m through the
-  plank), and pass clearance lays its plank's width along the slope where the export lays it across.
-  The apron's help lines now wrap inside the Track menu; the width's own line ran out past the menu's edge before, unreadable on Skyline's sky.
-  The preview draws the slope and the underside depth as set too: the export and the preview lay the edge by the one call (`src/export/edgelay.js`
-  `layEdge`), so a 28° apron or a 1.3 m underside in the preview is the one the export writes, vertex for vertex (the merge of the two D680 halves).
-- **Sculpt has an Even tool: a selected run's width brought to one value, from the run's first metre to its last (D678).** Grabs and width strokes
-  leave a run's edge scalloped (four grabs of one edge out to 16 m left a turn's width 4 m uneven, eight left 2 m, and no snap evens it), and no tool
-  brought a run to one width. Pick Even under "other sculpt tool", select a run (or one piece) and drag one edge's width handle: the run goes to that
-  width in 0.5 m steps and the other edge is laid where Even reads the road's own edge (below); or type the width in "even to m" (taken as typed)
-  and pick the edge Even lays (or the middle); "◀ before" and "after ▶" fill in the road's width either side of the run. It is one undo step. Beyond
-  each end of the run the width stays at the value for 20 m and eases back to the road over the next 30 m; beyond that stretch the road's width,
-  line and height are as they were to a tenth of a millimetre, and the bank is kept as found. To hold those 20 m, Even first cuts the knots over the stretch's two ends to
-  3.75 m spans (with coarse knots a control point reaching past the stretch's end was left as it was, and the width started to ease inside the
-  20 m: 13.28 m at the 20 m mark on a 150 m exit piece, for a value of 16). The cut spans' new control points are stored at each channel's step,
-  so outside the stretch the road is no longer the same bit for bit, but nothing moves by more than one stored step (on a 27.6 km closed lap the
-  built road moved 0.0123 mm at most). One exception in how the road is drawn: a 2 m stretch whose two ends had the same cross-section with a
-  bump between them (a grab's peak) can be redrawn as a chord, 1.03 cm narrower at the peak (measured once, 5 m outside the stretch). The 20 m are at the value to within 0.01 m, except where the road beyond is far from the value: a 31 m
-  lead levelled to 16 m is 0.03 m off over the outer metre. The middle moves sideways to put the kept edge where Even lays it, and on a banked road it rises or
-  falls in the plane of the road as built, so the edge stays on the surface. **The kept edge is put back where the road had it, and the message says how far it moved.** Even
-  reads the road's own width and offset at the stretch's two ends and lays the kept edge on the road between them, bumps taken out, only where those
-  ends support a reading: an end is at rest when the road holds within 1 mm at 10, 20 and 30 m beyond it, and either both ends are at rest and agree
-  within 1 cm, or one is at rest and the other heads toward it (L271; the first reading tested 10 m only, and put the edge 9.31 m off on a run from the
-  track's start, 3.94 m after a row of grabs, and 2.92 m where the road's width steps inside the run, saying nothing). Where the ends do not support a
-  reading (a run from the track's start, a stretch end on a grab, a width changing away from the other end's), the kept edge is kept where it is now,
-  one least-squares fit over the stretch (within 0.01 m on every case measured but one, 0.0138 m), and the message says so and why. On a banked
-  stretch the road is read under the bank as Even finds it (the kept edge within 0.008 m of that road). Every message with an edge kept says which it
-  did and how far the edge moved, and, where the road is read, where. A road whose own width changes inside the run with no bump is still read from its ends, and wrongly (1.5 m
-  and 2.9 m on two roads made to show it), so on such a road that figure is the warning. With the middle kept, the middle is laid smooth between the
-  stretch's ends and both edges move. The height on the run is eased between the stretch's ends too, so a hill or dip there goes. Where the new
-  middle's line leaves the road where the old one held, the message says where, how far the middle moved, and the load before and after, in the
-  same words as before; it says so after the release, because that check now runs off the page in the checker's worker and reads the loads only
-  over the stretch (on a 27.6 km closed lap the release had waited 33 s for it; now it returns in milliseconds and the words follow about 23 s
-  later). A step of Even's drag on that lap took 8.2 s; the check that the road does not come too close under another pass now reads only the
-  stations inside the stretch (each still against every station of the lap; `src/validate/passclear.js` `passClearance` takes `to` beside `from`),
-  and Even's documents are frozen all the way down as the rest of the core's are, so the segment caches hold and Even no longer converts the whole
-  lap at every offset it reads. The check that the road does not come too close under another pass now runs once, when the drag is
-  released (a break refuses the whole drag by name and puts the track back as it was), not at every step, and the stretch's cut track and the road
-  read from its ends are kept for the whole drag (L271): on a 13,233 m closed lap, measured in two sessions on one machine, a step went from 1.09 s to between 0.19 and
-  0.31 s (the grab's step there 0.10 to 0.13 s, so Even's is about twice it), and the release now pauses 0.74 to 1.25 s for that check. Refused by name, nothing changed: no run selected, a jump within reach, a tube, a
-  right side with its own width, a closed lap's start line within reach, a width under 0.5 m or over 400 m. The grab is unchanged. In the core: `src/core/even.js` (`even`,
-  `evenWindow`, `shiftOf`); `src/core/document.js` `refineKnots` takes `{ roundOnce }`, which inserts a span's knots exactly and rounds the new
-  control points once at the end (`insertKnotsRoundOnce`; rounding after each knot carried a banked road's bank past one stored step, and
-  Sculpt's sharp brush still rounds after each knot, as before); `src/core/sculpt.js` now exports `settle` and `isLinked`; `src/validate/index.js` exports `linesBetween` (the load lines
-  between two lap distances, each the one a whole check makes there).
-- **A road's right side can have its own width (D677 (b)).** Type "right width m" in the panel (beside "width m"): the right side takes that width and
-  the left side and the driven line stay exactly where they were, so a road can widen on one side only, as some real tracks do (one widens 3.5 m on
-  its right within about 5 m). Blank, the right side follows the width, and the width typed alone still moves both sides. Typed as the width is
-  shown (two decimals), the right width is the width exactly, also where the width carries more decimals than it shows (typed so, or left by the
-  width brush); any other number is measured from the width in force, to the millimetre. It is a new optional
-  channel, `wd` (the right side's width less the width), written only by a piece that uses it; a track with one is saved as `t180b.core/7`.
-  **Every track made before opens and saves byte for byte** (his answer, 2026-11-26: "old tracks stay the same, it allows for new tracks to have
-  the individual sides of width"). An older builder refuses a core/7 file by name rather than open it wrong; to go back, set the right width back to
-  the width (the piece then writes no `wd`, and the file is core/4, /5 or /6 again). Not yet: a saved piece cannot carry a right width (a run with one
-  is refused, `SPLIT_RUN`), and a tube cannot have one (BAD_TUBE). For the same reason a saved piece is not added where the road's right side has
-  its own width (`SPLIT_HEAD`, which names the right width and the width there): Extend with right width m set to the width first, then add the
-  piece. A saved piece that starts with a jump is still added there, its landing one width, as the landing after a Jump is.
-- **The mesh reader (`tools/piecewise.cjs`) re-reads a station by rays straight down where its cross-section walk reads under half the read's
-  own width, and ends the line at a jump that lands on road the read already took.** On a real lap the read's station sat 1.5 m under the top of
-  cupped, banked road, on a narrow strip of road mesh, and the walk measured the strip (1.7 m where the road is about 17 m); the new `downBand` follows
-  the topmost layer across from ray to ray by height, so a road above is not taken. A ramp's read had "landed" 1 m off its own earlier line, heading
-  the other way, and re-walked it; `meshCentreline` now stops at that take-off and lists it in `falseLandings` (the command line prints it, and
-  `rereadByDownRays`). A read without a width of its own is walked as before.
-  On banked road the band's height window now moves with it, and its step across is refined at steep sides and edges: a window fixed at
-  the station had cut a banked road short (13.4 m of 49 at a 52° bank) and moved its centre 2–3 m uphill (pane C's read). A surface past vertical
-  (an overhang) cannot be read from above and still ends the band.
-- **The left column clears away when the pointer leaves it, to give the preview more room.** He asked for it, so the preview has more room; it was
-  read as see-through from that purpose, and he was told. About 0.4 s after the pointer leaves the column it fades out over 0.2 s (no fade, only the switch, under reduced motion), and clicks there reach the preview.
-  It comes back when the pointer reaches the strip along the window's left edge (24 px wide), or when Tab moves into it. It stays shown while a field in it is
-  being edited, while a press that began in it is held, while one of its selects is open, while a saved piece's Place piece row is up, and while the guide
-  points into it. Its opacity once cleared is one value, `--left-cleared` in `app/index.html`. No setting turns it off.
 
-- **Another track as a shadow layer (L243, finished in L250).** View ▸ Reference track… lists the tracks and layouts installed in Assetto Corsa and draws the picked one's road under yours, see-through and at true scale (1 m is 1 m: it is never scaled), with its start on your start at your start's height and a nudge to move and turn it; Show hides it and keeps it, Clear takes it away. Line draws its AI line; Road draws its road from the track's kn5 files (every surface the track counts as track, so its pit lane and run-off too), placed by the same AI line so the two lie on each other across, and set down on its own road so it sits flush with yours (an AI line rides 0.28 to 0.57 m above its road, so Road had sat that far below yours; Line and Road now differ in height by that much, and are never drawn at once). Your road is always drawn over it where the two overlap, so it is never mistaken for yours. It is read from the track's AI line (`ai/fast_lane.ai`: the width the AI may use, along a racing line, so no pit lane), read only: none of it enters the track, a save, an undo step or an export. A layout with no AI line is listed, saying so, and can be shown as Road, placed by the start its kn5 names (its first grid slot) and set down on its road (15 of the 61 layouts on L have no AI line, the largest of them among them); one whose kn5 names no start is refused in words; picked in Road and changed to Line, it stays your pick (Line says it has nothing to draw, asks for nothing, and Road draws it again), where Line asked for an AI line it does not have, showed the refusal and dropped your pick; a line that does not read whole is refused in words and never drawn in part (2 of 46 on L); a layout that carries another layout's line, or whose line is far off its stated length, is said so. The shadow's colour is the skin's `--reference` token (teal by default). Changing Line or Road while a pick is still being read draws that pick in the mode you changed to (a pane's read found it could drop the pick, or draw it in the mode you left); a nudge box given something that is not a number keeps the value it had, where it went to 0; and the panel wears each look's menus: their ground, texture, edge, corner and blur (it was a dark slab in Skyline), and a handle's readout passes under it, never over it. Asked for to study other designs by eye and to get a sense of scale (2026-11-26); "Yes finish the rest" (04:49).
-- **A click on a saved piece shows it as a ghost; Place piece lays it.** A saved piece used to go down the moment it was clicked. Now the click shows it as the see-through ghost at the open end and puts the numbers that made it in the panel's boxes; change any box to make your own version (the ghost becomes the panel's own next piece), then Place piece lays it as one undo step. Cancel piece or Esc drops it. The library buttons are now "Preview at head" and "Preview mirrored". A piece saved without kept numbers shows its shape read off, and says so, and Place lays it exactly as saved.
-- **A saved piece keeps the numbers that made it, in a `.t180recipe` file beside it.** Written by Save as piece when one Extend laid exactly the selected pieces; the piece file itself is unchanged, so older builds open the piece as before and ignore the recipe. Rename carries it, Delete removes it, and a recipe left beside a different file of the same name is not used (it names the piece file by a hash).
-
-### Changed
-- **The apron's Slope goes down to 0° and the Underside depth to 3 m (D683).** The user, 2026-11-30: "I want the slope angle change to be able to go
-  down to 0 which would be flat right? People could make a flat apron on the top of the crest of the banking if they want, then make a little deeper
-  underside depth M". D680's ranges (25 to 30°, 1.2 to 1.5 m) were narrow because the hull under the apron assumed the default plank: under a flat
-  apron the run fell 1.5 m from the tip in about 2.7 m (9.3° in 0.3 m on a flat road, against a bar of 5°). The hull is now shaped round the track's
-  own width and slope (`src/export/underskin.js` `hullPlank`): under a tip that sits high over the underside the skin's edge is raised until the run
-  bends no more than the default's does, and that skin keeps its edge columns whole so the run meets it along its arrival; under a rising edge it
-  deepens no more than for the default plank, and as far under a deeper underside as it does under today's. At the default 2 m width every slope from
-  0 to 30° over every depth from 1.2 to 3 m keeps the export's rows 2, 23, 25 and 29 on a flat road, a banked turn and three cups. The edges, measured:
-  under 1.2 m the run fails on a flat road and a 15.5° cup; a 3 m wide apron must keep its tip above the underside (3 m at 25° over 1.2 m, or at 30°
-  over 1.5 m, fails as before, and at 25 or 30° over 2 or 3 m its run steepens going into a cup by 1.2 to 3.3°, against a bar of 1°); an apron 1 m wide or under at 25° or more over 1.2 m bends 5.1 to 5.9° in 0.3 m into a cup's edge zone (16 to 22°
-  before). 0° is flat to the road's own lateral at its edge, as every slope is measured. Under 13.7° the apron does not catch a wheel that drops off
-  the edge, and Track ▸ Edge apron says so in plain words: a flat apron is runoff, not a catch. A track that sets none of the three, or today's
-  values, exports byte for byte as before. To roll back: a track saved with a slope under 25° or a depth over 1.5 m will not open in an older
-  build (its range check refuses it); set them back inside the old ranges first.
-- **After a width brush, Extend with the width left as shown holds the width.** A brush near the open end leaves the end on the brush's falloff, the
-  width still changing there, and Extend carried that on: after a +1.37 m brush the road narrowed about 10 cm every 100 m, although the width field
-  says that left as shown it keeps the width. (So could a width ramp given to the core as one number transition for every channel, which the fit can
-  end off level: 25 typed over 30 m of a 75 m piece ended widening 8.4 cm per metre, and three corners laid after it ran the road out to 59 to 210 m
-  wide. The panel's own width ramps end level.) Now a width with no target, at a head where it is still changing, is laid as a typed width's short ramp
-  at the start is: it leaves the head with the head's own width and slope, so the joint stays smooth, goes on past the head's width the way it was
-  heading, and comes back to it within the new piece's first knot span (at most 20 m; the whole piece when it is 20 m or shorter). How far
-  it goes past is about 1.5 times the head's change per metre, in metres, at about 3.6 m into the piece (on a 10 m piece about 0.75 times, at 1.8 m):
-  1.6 mm after a +1.37 m brush centred 5 m before the end, 30 cm after Sculpt's grab of +2 m centred 10 m before the end (0.19 m per m), and 2.55 m after
-  a grab of +4 m centred 3 m before the end, radius 5 (1.67 m per m): there is no ceiling but the head's own slope. The width is within 1 mm of the
-  head's by 7 to 14 m into a 100 m piece, and on it from three quarters of that span on (15 m), with nothing past it after. The price is a sharper bend
-  in the edge over those metres: after the +2 m grab the width's second derivative reaches 0.076 per metre, and after a wide brush (+5 m centred 30 m
-  before the end, radius 40) the edge bends there about five times as hard as the brush itself bent it. These figures are Extend's (and Turn by's, a
-  corner list's, Jump's and Level's) on a 100 m piece; a shorter piece has a shorter hold and bends harder (after the wide brush, 6.55 times on 15 m and
-  9.71 times on 10 m). Sharp holds the width over its own first span, which is far shorter (about 1.9 m), so it goes past by less (about 0.1 to 0.2 times the
-  head's change per metre: 18 to 33 cm after the +4 m grab) and bends much harder: after that grab the width's second derivative reaches 5.0 to 9.0 per
-  metre at the joint (8.95 with a ramp of 1). When a bank, cup or edge is typed with its "early" box ticked in the same Extend, at a head where the
-  width is still changing, the width goes past the head's the way it was heading by about a third of the head's change per metre times the early
-  ramp's first step (0.94 m on a 30 m piece, 2.3 m on 100 m), stays there for about 10 m and comes back, within 1 mm by about 16 m: on a 30 m piece
-  47 mm after the wide brush and 0.52 m after the +4 m grab, on a 100 m piece 0.12 m and 1.30 m. A level head lays exactly as before, and a typed
-  width still goes where it is typed.
-  Only the width: the turn and climb keep going as they go, as their fields say, and the bank, cup and edges still carry a brush's slope on as before
-  (measured after the same kind of brush: 0.42° of bank and 0.73° of cup or edge every 100 m). The hold does not move the road: after a brush, Extend,
-  Turn by, a corner list, Sharp, Jump and Level lay the same turn and climb as from the same head with its width level (to within a step of their
-  stored decimals) and end in the same place (within 0.003 mm). Finish is the exception: its first new piece plans its bank with the hold's knots in it, so
-  after a brush that piece's bank can differ from a level head's by up to about 1° (0.97° measured, on a piece banked to 64°), its turn by under
-  2e-7 rad per metre, and its first two new pieces end about 1.4 and 1.0 mm from where a level head's do (the lap's own end within 0.1 mm). One try
-  at laying that hold only once the lap is closed (D678) was measured against the bar set for it beforehand and missed it (after a grab with Sculpt,
-  by more than a step of bank, as Finish from the same head with its width level also does), so it was not kept and Finish stays as described here.
-  The app has no right-width brush (Sculpt's brushes refuse the right width), so nothing there is left changing by a brush.
-- **Sculpt's Grab: a pull out or in at the edge of a banked road follows the road's own slope, so it no longer flattens the bank (on a side
-  branch, for his eye; in no build yet).** He answered "2. yes? I think?" (01:35, 2026-11-28) to trying it. Today a straight pull of a banked
-  road's edge turns the edge toward the pointer, and the road loses bank: one 4 m pull out on a 20° turn left it 5.0° flatter. Now the sideways
-  part of the drag moves the edge along the slope from the far edge (by its share along that slope), so the road widens and keeps its bank
-  (0.0000° after one pull or eight, on three banked turns). Lifting or sinking the edge banks the road exactly as before. What he will notice:
-  - on a bank the grabbed edge no longer lands under the pointer. After a 4 m pull up a 20° bank it ends about 0.57 m short of the pointer and
-    1.45 m above it; pulled down the bank, about 0.44 m short and 1.09 m below it. Today's grab ends it 0.20 m off;
-  - the middle of the road follows the slope: up 0.43 m when the pull goes up the bank, down 0.86 m when it goes down (today it drops 0.24 m);
-    the road widens 3.80 m for the 4 m pull, against 3.86 m today;
-  - on a flat road nothing changes, with or without a cup, for a press on the edge, except on an edge piece whose two rims sit at different
-    heights: the line between them slopes, so a pull at its rim follows that slope too (a non-author read measured the bank kept at 0 where
-    today it tips up to 0.41°, and the middle dropping 0.39 m at the low rim where today it drops 0.28 m); a press inside the edge of a cupped road (partway up the
-    cup) pulled out no longer tips the road (today it banks it 0.08° at 95 % of the way out, about 1.1° halfway).
-  A grab is a gesture, not something saved, so no saved track or undo step changes. To go back, it is one line in `app/core/zonegrab.js`
-  (`follow`). Four tests that held the grabbed point under the pointer (zonegrab rows 14h, 14j and 14l on banked roads, and the panel's row 25,
-  a press just inside the edge of a cupped road, and now also the edge of a banked road, where the pull's share along the slope shows) now hold it where the slope puts it, amended by name; rows 14o and 14p are new (a pull keeps the bank; a lift still banks the road).
-- **A typed bank past a full turn rolls on into the next turn instead of unwinding.** He asked for it on 2026-11-26: past a full turn the bank
-  shown resets to 0, and the road carries the extra degrees into the next turn. The bank field still shows the bank within one turn, its sign kept, but a
-  typed bank (the field, an extra bank row, a flowing bank's mark) is now laid as typed, in the head's own turn. From a head at −340, a typed −392 rolls
-  on to −392 and the field then shows −32; before, the panel wrapped the −392 to −32 and the road rolled 308° back the other way, at up to 2.2 °/m on a
-  150 m piece where the core's own is 0.37 °/m. From there a typed −60 lays −420. A 400 typed from upright now rolls 400, not 40, and a −654.70 typed and
-  committed stays −654.70 in the field. An extra bank row of −392 after −360 is laid; it was refused for room (`BAD_SECOND`) because it was sent as −32.
-  Within one turn nothing changes: from −340 a typed −32 still means −32. The ghost's bank handle and the extra bank handle write the field and its rows,
-  so they carry the same way: from a head at −392, the ghost handle's −42 lays −402, where it unwound to −42. (This entry first said those drags kept his
-  2026-10-06 rule; a read of the change measured them carrying, and the sentence is corrected here.) Stored tracks are untouched: of his 26 saved tracks, every one opens byte-identical and only the one wound past
-  a turn types differently, rolling on where it used to unwind. To go back, revert the commit; the core and the file format are not changed.
-- **A Sculpt bank drag and the bank brush carry past a full turn too.** He answered on 2026-11-27 that they should, as typing does. Sculpt's bank
-  handle and the bank brush sent on the change that lands back within one turn (his 2026-10-06 rule), so a piece rolling −340 → −392 dragged by −10
-  unwound to −16 at the drag's first step, and a drag from 350 jumped to 0 as it crossed 360. They now send the change as given: −366 by −10 is −376,
-  350 by +20 rolls on to 370, and a brush by +370 rolls on to about 370. The handle's label still shows the bank within one turn (−376 shows −16). So
-  from a head past a turn every bank drag now lays in the head's turn: the ghost and extra handles since the change above, Sculpt's handle and the brush
-  since this one. Sculpt's bank handle also stopped at ±720, the bank handle's range, until a read of this change measured it: a piece held at 710
-  dragged up stopped at 720, and on a piece past 720 (its middle at 730) the first step of a drag either way, an arrow key or a wheel notch moved the road
-  to 720 at once, against an outward drag. It now has no range, as the brush has none, so its drag, arrow keys and wheel roll on past ±720 as they do
-  past ±360 (730 by a wheel notch up is 730.01). Three holds are unchanged, for his ruling: the ghost handle, crossing a full turn from inside one, still writes the field
-  within one turn (350 + 20 lays 10); the extra bank handle holds at one turn of its field; and the ghost's bank handle keeps the range of ±720 (from a
-  typed 710 a drag up stops at 720). His saved tracks open, save and take the same Sculpt drags and brushes as before (none is wound past a turn). To go
-  back, revert the commits.
-
-### Fixed
-- **The preview's underside is the one the page's Export writes (D680).** The export lays the edge on the road as its texture set dresses it, and the
-  light hull then keeps only the underside rows it needs; the preview laid it on the undressed road, where the hull keeps every row, so it drew the
-  whole skin: about 411,500 more underside triangles on a 25 km lap than the kn5 holds (558,324 against 969,830), off the exported surface by up to
-  0.0194 m. The preview now lays its edge with the set the page passes to Export and Test export, so the two match vertex for vertex again. Timed on
-  two laps of 25.0 and 27.6 km, the job takes about 2-3% longer with the set (22.7 s against 22.2 s, 27.1 s against 26.2 s).
-- **The pit lane's count on the status line is always the shown lap's (D680).** A Bend or Climb on a closed lap is dragged on the open lap and closed
-  again on release; the preview asked for that open lap's edge, which ran the whole lane check (the status line could count the open lap's reds) and could
-  cost the re-closed lap its kept lane. The preview now asks for nothing while the drag is open, and shows no
-  lane count while the edge on screen is an older one. On the 25 km lap, the re-closed lap's job kept the lane (16.2 s, against 20.5 s for the first).
-- **The checker panel counts the pit lane's problems, with the status line's count and words (D682).** The status line could say "pit lane: 1611
-  problems" while the checker panel beside it said "0 red". Now the panel lists the same line and adds it to its counts: as red on a closed lap,
-  whose export refuses on them, and as amber on an open track, where a Test export lists them as warnings. While the apron is being built, or the one
-  on screen is from before the last edit, the panel says the pit lane is being checked and counts none of it. A track with no pit lane shows nothing new.
-- **Opening a track builds its apron and underside once, not twice (D680).** The page announces its road surface after the preview starts, so the
-  preview's first edge job ran with no texture set; the set then asked for a second job, which waited for the first. Measured in a page run on a 25 km lap,
-  the first job ran 19.5 s and the underside the Export writes appeared about 39.6 s after opening. The preview now waits for the page's surface before its
-  first job, so that job is laid with it. If no surface is announced within 10 s (one that failed to start), the job goes ahead without one.
-- **The status line says "building the apron…" while the edge is being built, as it does for the road (D680).**
-- **On an open track, the pit lane's line says the problems a Test export would list as warnings (D680),** not "the export would refuse": a Test
-  export lays the lane with its reds as warnings. A closed lap's line still says the export would refuse.
-- **The next piece's ghost lies where Extend places the piece after a grab or an Even (D678 N5).** The ghost was drawn without the road's sideways
-  and height offsets, so with Sculpt switched off it lay beside the placed road: on a banked road, as a see-through lavender copy of the
-  road from the first grab to the head (the next piece re-lays the last piece's bank there); and on any road whose head a grab or an Even had moved
-  sideways, as a next piece starting beside the head (1.94 m in the read that found it). How far beside grew with the next piece's length, so there was
-  no bound: 6.80 m after one grab of width and sideways offset together before a 100 m piece, 7.62 m on a banked road, and 40.50 m after a plain
-  sideways brush before a 1,000 m piece (a second seat's read). The ghost now carries the same offsets placing does. Older than Even: the builder
-  before it showed the same. Nothing saved changes; it is the preview only. The same holds now for the Jump's ghost, the ghost an Undo leaves of the
-  removed piece, and a saved piece's ghost before Place, which lay beside where they belong on such a road too (up to 3.24, 6.80 and 1.67 m in that
-  read). What this shows that it hid: after a grab or a hill whose stretch reaches the road's end, Extend with the fields as shown carries that
-  offset's slope on along the whole new piece (40.5 m sideways at the end of a 1,000 m piece after one sideways brush), and the ghost now swings or
-  sinks away with it. That is where the piece was always laid; whether it should be is a question still open.
-- The File and Edit menus now open rightwards from their titles at every window width, as the leftmost menus of a bar usually do. They opened leftwards above
-  1000 px, so a long saved track name in File ▸ Open… (the longest the app takes, 61 characters) pushed File up to 72 px off the window's left edge between
-  1000 and 1130 px, its words cut. Every other menu still opens leftwards.
-- **The pit lane's gap from the road can no longer be set below 0.1 m.** A gap of 0 was accepted, and the export then refused the lane on any road: its run
-  lay on the road's own edge, meeting the road and leaving a gap the downforce ray fell through (332 red on a plain flat straight). Measured on synthetic
-  roads, the export refused some gaps of 0.01 m and less (not in order: 0.002 and 0.008 passed where 0.005 and 0.01 failed) and passed every gap
-  measured from 0.012 m; 0.1 m is a margin above that, not the least gap that exports. What is refused, exactly: the shell setting a pit lane whose gap is
-  under 0.1 m AND differs from the stored lane's gap (in the panel, typing such a gap). The panel says why (`PIT_GAP_TOO_SMALL`), the lane stays as it was, and the gap box shows
-  the stored gap again. A saved track whose lane already has a smaller gap opens and exports as before, and every other field of that lane (side,
-  joins, width, peel-off, merge, boxes, spacing) can still be edited; only its gap, when changed, must go to 0.1 m or more. To go back, remove the
-  check in `setPitLane` (`app/core/coreshell.js`).
-- Extend, Straight, Undo, Redo are the panel's first row again, with or without a saved piece's ghost up. Place piece and Cancel piece (and the note about the ghost) now sit directly under that row instead of above it, so a ghost going up or away no longer moves the buttons you press, and all of them stay in view without scrolling at 1400 x 860. With no ghost, their empty row no longer adds a gap at the top of the panel.
-- Renaming a saved piece now keeps its numbers: the recipe is rewritten for the renamed piece text (it is hashed, and the rename changes the name field), and a case-only rename (Run to run, one file on Windows) rewrites it in place instead of saving then deleting it. Found by pane C reading L238.
-
-- **The exporter no longer writes an AI line that AC cannot load for a near-vertical wall.** AC crashed in `AISpline::calculateNormals` loading the AI line of a track whose wall climbed to within 0.0009 m of vertical over a 6 m step. The bar that keeps a line off vertical (`CLEAR_UP`, `src/export/ailine.js`) is a dimensionless number, the sine of a tangent's angle from vertical, and it was 1e-4; that line's least was 1.424e-4, so it cleared the bar and still crashed. The bar is now 1.93e-4, the least of a line AC is known to load (ELYSIUM's, which does not move), so every line written is at least as clear as one AC loads. A track whose vertical stretch is closer than that to vertical is exported without an AI line, as a track that stays vertical already was, and the banner says why. Only ELYSIUM's own line sits in the band between the old and new bar among the repo's tracks.
-
+## [0.4.41] - 2026-12-01
 
 ### Added
 
-- **The panel offers the flowing bank: a "flow" box on the bank field.** Laid with today's bank changes, a banked S stops rolling at every mark, and that stop in the middle of the crossing is felt as a bump; driven side by side on the same layout, the flowing bank was the better of the two. Ticked, the box turns the bank's extra rows into marks the bank passes through: the bank field gains an "at m" for its first mark, each extra row reads "bank 2 ° … at … m" instead of "then … from … m", and Extend asks the core for `bankShape: 'flow'` with the first mark as the bank's transition and the rows as `through.phi`. An at left blank is spread evenly between the marks either side of it (the last blank takes the piece's end). The ghost shows each mark on the road, and a mark list the core cannot lay is refused in the core's own words, naming the mark and the room it needs; nothing is placed. The box and its marks come back with Undo, a flowing piece saved and reopened is the same bytes, and inserted mirrored it banks the exact negative. Unticked, every call lays today's document to the byte, pinned over 52 combinations of length, bank, early ramp, extra rows and a corner (`app/test/core-bank-flow-panel.pins.json`, recorded before the box existed). The tick is kept from piece to piece like "early", and is not a saved setting. Known: on a straight piece the road as built still re-rounds a flowing bank (the entry below).
-
-- **A bank can flow through its marks instead of stopping at each one (core only; the panel does not offer it yet).** Every bank ramp and bank change starts and ends at rest, so a bank laid through several marks (an S: -20°, -27°, back through 0, to 25°) halts at every mark, and the halt in the middle of the crossing is felt as a bump. `extend` now takes `bankShape: 'flow'` with `through: { phi: [{ at, target }, …] }`: the bank is solved as the least-bending curve that passes every mark, carries the road's bank, roll rate and roll acceleration in at the joint (C2 as `extend` lays it; a saved flowing run inserted after a road that ends rolling meets it C1, as every inserted run does: insert's contract, src/core/piece.js:21), and holds still only where it turns back (its peak). Every mark list it accepts lays a bank inside the marks' range plus 0.5°, on the document and on the road as built, and never banks the wrong way between two marks of the same sign; a list it cannot lay so is refused by name (BAD_SECOND), naming the mark and the room it needs, and so is a joint whose roll has no free control point to carry it (a transition given as one number after a road that ends rolling). A second reader found the first version laying a drawn list to -93.8° with every mark under 30°, throwing a plain error on 84 of 400 drawn lists, and dropping the joint's C2 without a word; of 160 lists drawn as a hand would with marks 5 m apart, 88 now lay and 72 are refused by name, and of 80 with marks 20 m apart, 73 lay. On the banked S it reads no halt on the built road, against two for today's bank (at the crossing's zero and at the 25° to 26° mark), and its roll rate peaks at 0.68 °/m over 30 m against today's 0.75. Nothing laid without `'flow'` moves: every saved track, fixture and the Close, Finish, ramp-smoothing and corner documents serialize to the same bytes as before. Known: on a straight piece the road as built still re-rounds a flowing bank (up to 3.8° on the run-in and 9.6° on the ease-out of the S), so the flowing bank is exact only where the road turns; that is the next step.
+- **The preview shows the edge apron and the underside, exactly as the export writes them.** The exported track had them and the preview did not ("the miss match between the in game export having the apron, and then it doesnt show in the preview in track builder"). They are built in the background, so the page never waits, and drawn within 800 m of the camera; the status line says "building the apron…" meanwhile.
+- **Track ▸ Edge apron has a Slope (0 to 30°) and an Underside depth (1.2 to 3 m) beside its Width.** Asked for as "it works tho just needs more room to tweak". The hull under the apron follows what you set. Each is one undo step and is saved with the track only when set, so a track that never sets them exports exactly as before. The slope is measured from the road's bank, not from the curve of a cupped road at its edge, so on a banked road 0° tilts with the bank and a level apron at the crest needs a slope about equal to the bank. The menu says when a setting no longer catches a wheel that drops off the edge: a flat apron is runoff, not a catch.
+- **The pit lane is checked as you build.** The status line and the checker panel count its problems: on a closed lap as problems the export would refuse, on an open track as the warnings a Test export would list. The check runs again only when something it reads changes.
+- **Sculpt ▸ Even brings a selected run to one width, from its first metre to its last.** Grabs and width strokes leave an edge scalloped, and no tool evened it. Drag a width handle or type "even to m"; beyond the run the width holds for 20 m and eases back over 30 m, and the message says which edge was kept and how far it moved. One undo step.
+- **A road's right side can have its own width.** "right width m", beside "width m", moves only the right side, so a road can widen on one side. Tracks made before open and save byte for byte ("old tracks stay the same, it allows for new tracks to have the individual sides of width").
+- **The flowing bank: a "flow" box on the bank field.** A bank laid through several marks stopped rolling at each one, felt as a bump in the middle of an S. Ticked, the bank flows through its marks ("bank 1 at m", "bank 2 … at … m"). A list it cannot lay is refused, naming the mark and the room it needs, and dragging its handle stays smooth.
+- **View ▸ Reference track… draws a track installed in Assetto Corsa under yours, as a see-through shadow,** at true scale with its start on yours, to compare designs by eye and get a sense of scale. Line draws its AI line and Road its road. It never enters your track, a save or an export.
+- **A click on a saved piece shows it as a ghost; Place piece lays it.** The panel shows the numbers that made it, so you can change them first; Cancel piece or Esc drops it. A saved piece keeps those numbers in a `.t180recipe` file beside it, which Rename carries and Delete removes.
+- **The left column fades out when the pointer leaves it,** to give the preview more room, and comes back at the window's left edge or with Tab.
+- The mesh reader tool reads cupped, banked and ramped roads more truly.
 
 ### Changed
-- **Sharp refuses only on a red now; an amber no longer stops the corner (D677).** Sharp judged its corner at the checker's full speed (970 km/h, never
-  braking) and refused it for any amber, most often a load past the proven 90 g on a banked corner. That speed is an upper bound, and the checker shows such a
-  load rather than forbidding it, so Sharp refused corners that a reference lap drives clean and that Extend lays. Now the corner is laid and the checker
-  shows its amber, as it does for Extend. A red ON THE CORNER itself (a fold at its inner edge, the corner's road running into itself, the car leaving the
-  surface there) still refuses by name, and "tightest at this width" now names the tightest radius with no red on the corner. Sharp judges the corner only:
-  what the corner does to the rest of the track (road it reaches elsewhere, a crossing off the corner) is the checker's to show, as before. The checker's
-  970 km/h display is unchanged. To go back, restore the amber test in
-  `src/core/sharp.js` (`extendSharp` and `clear`).
-- **After a jump, the width, cup and edges typed for the landing are where it starts.** Extend on a track that ends in a jump used to start the
-  landing at the take-off's width, cup and edges and ramp to what was typed, so a landing narrower or wider than its take-off began with the take-off's
-  cross-section and grew into its own. Now the landing starts at what is typed, as the first piece of an empty track does (D677 C1, the plan's section (c)).
-  A field left blank still carries the take-off's, and the landing still starts level at the jump's bank. The saved file format is unchanged: a landing
-  could always hold its own cross-section. Sharp's radius check after a jump now starts where the corner it lays does: at the typed width, and as a cup when a
-  cup is typed after a plain or tube take-off (it read a cup of 70 typed after a plain take-off as 68.1 m where a cup of 70 needs 117.8 m). Jump pressed again
-  right after a jump lays its road piece at the typed start too, since it lays Extend's piece first. The Jump button's own 60 m landing is unchanged (the plan's
-  C2, not built). No saved track changes, so rolling back is reverting this entry's commit.
-- The left column is docked at the window's left edge, as he asked. It used to float 12 px in from the edge, the top and the bottom; it now runs
-  from the bar to the bottom of the window, square, with one line on the side that faces the preview. It keeps its 248 px width. The view's label moved 12 px
-  left with it, and keeps its 12 px under the bar.
-- **The chrome is redrawn on one radius scale, with no coloured glow (L249; his word on the draft: "the refactor looks good enough").** Every corner in every look is one of four steps (r1 to r4: 2, 4, 8 and 12 px) times the look's own factor, and what sits inside something is concentric with it, so a look no longer mixes square buttons with round menus. Hover, an open menu and a pressed key are a fill or a border change instead of a glow; the glowing headings, the name's dot and the halos behind dialogs are gone; shadows are small and neutral; focus is one 2 px ring in the look's accent, on every control (fields had none). Each look gains a hover step and a solid-fill hover step (`--hover`, `--accent-hover`). Export to Assetto Corsa is the one capsule, in the looks at factor 1 only, by a formula on the factor (L255 removed the two rules that also set it by look name in Skyline and Skyline Night, so a look moved under factor 1 loses it, as the spec says); the values strip over the 3D view takes its corner from the scale too (it was a literal 8 px). Backdrops, colours, fonts and layout are unchanged. Why: the sources the refactor was built from draw no coloured glow anywhere and keep one corner scale (the spec, `exo_memory/briefs/t180_ui_refactor_spec.md` in the room). To roll back, revert the L249 merge and L255.
-- The marks and handles now wear each theme's own colours (he asked: "yes handle colors per theme"). Every place a field's colour is drawn follows the theme: Build's handles and their extra handles, the landing's, the Sculpt brush glyph, Smooth and the dots. Bank, turn, climb, width, cup, length and the edge each keep one colour throughout a theme. In every theme bank and turn stay clearly apart, and every colour stands off that theme's road edges, grid, fog and sky (rows W5 and W6). Length is no longer white: white sat on the white road edges. Skyline's marks are deep inks with a white rim, because a light sky needs them. The landing's sideways orange and the brush's sideways amber have no field and are unchanged.
-- The small windows on the view (a mark's label, a handle's readout) now wear each theme: SIGIL's hairline and Bahnschrift, Aqua's rounded gel with a wet highlight and glow, Glass's square frosted shard, Aurora's glowing night glass, Skyline's white frosted pane with a soft shadow, Skyline Night's navy glass. He asked for it ("we should also incorporate the themes for those windows for each theme"). Each theme may also set its own mark and handle colours (`--mark-bank`, `--mark-turn` and the rest); a theme that sets none keeps today's. Set from theme tokens (app/core/markwindow.js), so where the windows go and what hover and drag do are unchanged. They were drawn on the canvas, which cannot blur what is behind it; since L251 (below) they are page elements and blur it.
-- The marks of a piece's later changes (extra turn, extra bank and the rest) are quieter: at rest each is one small dot in its colour on the road; its arrows, tinted stretch and label show only while the pointer is over it, its handle is hovered or dragged, it is dragged, or for 2 s after it is added. His screenshot said the turns were "way too cluttered" (six label boxes and about 25 arrows over one S). Dragging a mark works as before, from the dot.
-- **The small windows on the view now blur what is behind them** (a mark's label, a handle's readout, the Sculpt brush's box). He liked the blur in the mock ("I like the blur i think..."). A canvas cannot blur what is behind it, so the windows are now page elements laid over the view, where the canvas drew them before: the same places, the same no-overlap rule, the same words, each theme's corner, fill, sheen and glow, plus that theme's own panel blur (the left column's, `--mark-win-blur`: SIGIL 10 px, Aqua 14, Aurora 16, Glass, Skyline and Skyline Night 18). They take no pointer events, so hovering, pressing, dragging a handle or the camera through one works as before, and the same few elements are reused while they move. Where the system asks for less transparency (the `prefers-reduced-transparency` media setting), or in a theme that sets no blur, the fill is solid and nothing is blurred. (`app/core/markwindow.js` `layer`, `lookOf`; rows W8, W9 in `app/test/markwindow.test.js`, E1, E2 in `app/test/core-mark-labels.test.js`, and `app/test/markwindow-page.test.js` on the real page.)
 
-- **A flowing bank with marks close together now lays where it was refused.** The bank's curve had one free control point between two marks, so a list with marks a few metres apart could ask more of a stretch than the curve could give, and it was refused ("fewer free control points to meet it than it has conditions there"). Now a list the solve refuses is tried again with knots added between the marks on either side of the mark it refused: every span there is split to 10 m, then 5 m, then 2.5 m. Only then is it refused. A second reader drew 160 lists with marks at least 5 m apart. 72 were refused; 48 of those now lay, each through its marks. A list that laid before gets no knots and saves to the same bytes, and the joint stays C2. After a road that ends rolling, a flowing bank whose transition is given as one number was refused ("the joint has no free control point"; give the transition for the bank alone). It now lays, C2 at the joint, because the knots give the joint its point. A list laid with knots added saves a few hundred bytes more (at most 600 in the rows). Its bank can roll faster than any list that laid before: up to about 15°/m, against about 5°/m. The flowing bank's own checks are the marks, the range and the side, with no roll-rate limit. (`src/core/extend.js` `flowBank`, `flowRefined`, `FLOW_REFINE_M`; rows in `test/core_bank_flow_lap4.test.js`.)
-- **A flowing bank's refusal no longer says "at least".** The room it names is the shortest stretch that lays the list once the refused mark and every mark after it move on. Laying is not monotone in that move: one list laid at +27 m, at +65 to +67 m and from +72 m on, and it was told "at least +65 m". The search now tries every whole metre up to 10 m first, and where one of those lays it names the least. Further out it steps up by 5 m and back by the metre, as before. The room it names always lays, but a smaller move can lay too, so the message reads "needs N m after … (it has M m)" with no "at least". Trying every metre all the way out found the exact least but cost up to 1.2 s a refusal, against 0.24 s. (`flowRoom`, `FLOW_NEAR_M`, `flowRefusal`.)
-- **Dragging a flowing bank's handle no longer stalls on a refused list.** Each frame of a drag asked the whole question, so a refused list ran the room search on every frame: about 1.1 s a frame across one refused region. While a drag runs, the panel now asks only whether the list lays (`extendOptions` `dragging`, the core's `roomSearch: false`), which takes about 5 ms a frame. The release asks the whole question, and its refusal names the room as before. (`app/core/panel.js` `opts`; `src/core/extend.js` `roomSearch`; rows in `test/core_bank_flow_room_search.test.js` and row 6 of `app/test/core-bank-flow-panel.test.js`.)
-- **The flow box's first "at m" now reads "bank 1 at m"**, to match the rows under it ("bank 2", "bank 3").
-- **An extra bank, width, cup or edge change can now be as short as the road as built can carry it.** On a 125 m piece turning −90° and back +90°, an extra bank from 47.5 m stopped at about −5.5°: an extra change had to be as long as its comfort length (31.5 m × √degrees for the bank, so 141.9 m for −20°), where a first bank over the whole piece is laid at −90°. An extra change is now refused only where the built road would not reach its value and hold the one before its mark, measured on the built road: the width below 40 m, the cup and both edges below 26 m (a change those lengths could not reach before keeps its old shorter minimum), and the bank below 26 m or where this piece's road, as the builder rounds it, would start the roll before the mark. Where the road turns, or where the change turns the bank back the other way, the builder keeps the bank as laid, so on that piece −20°, −45° and −90° are laid; at the end of a straight road a short change that carries on the same way as the bank before it is still rounded back, and still refused, naming the length that holds. A change the comfort length passed is laid as before. The quintic shape of a change, the first ramp ticked "early" and its roll limit, and the checker are unchanged. The trade: a change can now roll, widen or cup faster than the car rides smoothly; that is the builder's own to judge, as a first change always was.
-- **A held drag of the extra bank names the real limit.** The handle's box says where the drag is held and, for the bank, that the road as built rounds the asked bank back over the one it held, with the length that holds.
-
-- **An extra turn or extra climb can now bend as far as the first one, even on a short piece.** On a 125 m piece turning −90°, an extra turn from halfway could not go past about 2°: an extra corner had to be long enough to ride smoothly by the route's comfort bar (31.5 m × √degrees, more with the first corner under it), so an extra 45° asked for 298.8 m. The first corner never had that bar; how sharp a turn may be is the builder's own to judge by driving it. An extra corner is now refused only for what the same corner laid first over its span would be refused for: having no room to ease in and out, the knot floor (21 m on the bowl). So −90° in 125 m with an extra −45° or +45° from 62.5 m is laid, exact, and ends straight. The panel's offers, default marks and the drag's hold follow the same floor. Bank, width, cup and edge changes keep their bars. To have the old behaviour back, the change is `cornerChangeMinM` in `src/core/turnby.js`.
+- **A bank carries past a full turn into the next one instead of unwinding:** typed, dragged in Sculpt or brushed. The field still shows the bank within one turn. Saved tracks are unchanged.
+- **Sculpt's Grab keeps the bank when you pull a banked road's edge out or in.** The edge moves along the road's slope, so the road widens without flattening (a 4 m pull on a 20° bank used to leave it 5° flatter). On a bank the grabbed edge no longer lands exactly under the pointer.
+- **After a width brush, Extend with the width left as shown holds the width,** instead of carrying the brush's narrowing on (about 10 cm every 100 m).
+- **An extra turn or climb can bend as far as the first one, even on a short piece,** and an extra bank, width, cup or edge change can be as short as the road as built can carry. A held drag says where it is held and why.
+- **Sharp refuses a corner only on a red;** an amber no longer stops it, and the checker shows it as it does for Extend.
+- **After a jump, the landing starts at the width, cup and edges typed for it.**
+- **The look is redrawn on one corner scale, with no coloured glow** ("the refactor looks good enough"). Focus is one ring, on every control.
+- **Marks, handles and the small windows on the view wear each theme's colours** ("yes handle colors per theme"), and the windows blur what is behind them ("I like the blur i think..."). A piece's later changes are quieter: one dot at rest, the whole mark on hover (the turns were "way too cluttered").
+- The left column is docked at the window's left edge.
+- Extend, Straight, Undo and Redo are the panel's first row again, with or without a ghost up.
 
 ### Fixed
-- **Sharp's radius check reads the right edge as its own.** It used to probe the corner with the left edge on both sides, so a road whose right edge is
-  raised was checked as if it were not: on a 5° / 30° edge turning left, Sharp read 45.2 m and laid a corner at 90 m that the checker then flagged
-  (load-sustained); it now reads 114.5 m and refuses 90 m by name. Any track, with or without a jump. Found by pane A reading D677 C1. No saved track changes.
 
-- **Hovering Export to Assetto Corsa now shows in Aurora, Skyline and Skyline Night** (L255). It changed no pixel: each of those looks styles Export by name, and that rule outranked every hover. It now fills with the look's hover step for a solid fill. **SIGIL's menu titles hover** as every other look's do. **The File menu stays inside a narrow window:** from 900 to 950 px wide it ran up to 55 px off the window's left edge, its words cut (Edit 2 px at 900); under 1000 px File and Edit now open rightwards from their titles, and from 1000 up every menu opens as before. **A field clicked into wears one frame**, the focus ring, instead of an accent border and the ring together (a heavy double frame); its border keeps its resting colour. Found by pane P's read of L249.
-- **Hovering a box inside a row that has its own explanation now shows one explanation, not two.** Over the "early" box of a field, the builder's own hover card showed the box's explanation and Windows drew its own tooltip beside it, with the explanation of the row around the box. The card moved aside only the hovered element's title, so the row's title was still there for Windows to draw. It now moves aside the title of every element around the hovered one as well, and puts them all back when the pointer leaves; the card still says the hovered element's words. The same applied to the landing fields and to the chips of the piece readout box.
-- **A held drag now says why.** When an extra handle's drag stops at the edge of what fits (an extra bank too big for the road left after its mark, say), the handle's box says where it is held, what the drag asks, the length that needs and the length there is, and why. Before, the drag simply stopped.
-- **A refused preview no longer stays on screen after the fields are fixed.** The message line kept the last refusal of the preview ("no preview of this piece: BAD_LENGTH: extend needs a positive length, got 0", from a length field emptied while typing) even after the next preview was built, so it showed under a length that read 125. The next preview that is built now takes it away.
+- **The preview's underside is the one the page's Export writes,** vertex for vertex.
+- **Opening a track builds its apron and underside once, not twice.**
+- **The pit lane's count is always the shown lap's,** also while a Bend or Climb is dragged.
+- **The next piece's ghost lies where Extend places it after a grab or an Even.** It could sit metres beside the road; the Jump's ghost, an Undo's ghost and a saved piece's ghost are fixed the same way.
+- **Sharp's radius check reads a raised right edge as its own.**
+- **The exporter no longer writes an AI line that Assetto Corsa cannot load for a near-vertical wall.** Such a track is exported without an AI line, and the banner says why.
+- **The pit lane's gap from the road can no longer be set below 0.1 m.** A gap of 0 made the export refuse the lane; a saved track with a smaller gap opens and exports as before.
+- **Menus:** File and Edit open rightwards, so a long track name is not cut; Export to Assetto Corsa shows its hover in Aurora, Skyline and Skyline Night; SIGIL's menu titles hover; a field clicked into wears one frame.
+- **Hovering a box inside a row shows one explanation, not two.**
+- **A refused preview no longer stays on screen after the fields are fixed.**
+- Renaming a saved piece keeps its numbers.
+
+### Known issues
+
+- **On a straight piece the road as built still re-rounds a flowing bank;** it is exact where the road turns.
+- **After a grab or a hill that reaches the road's end, Extend with the fields as shown carries that slope on along the new piece.** The ghost now shows it.
+- A track saved with a right width does not open in 0.4.40 or older; set the right width back to the width first. 0.4.40 opens a track saved with an apron slope or underside depth but ignores both, drawing and exporting 25° and 1.5 m, and drops them if it saves the track.
 
 ## [0.4.40] - 2026-11-09
 
