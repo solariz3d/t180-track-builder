@@ -7,6 +7,7 @@ const path = require('path');
 const zlib = require('zlib');
 const { walkScene, isDrivable, countPits } = require('./markers.js');
 const { gripsOf, gripSurface } = require('./gripkeys.js');
+const { lightRgba } = require('./lightthumb.js');
 
 // ── data/surfaces.ini ──────────────────────────────────────────────────────────────────────────────────────────────
 // THE T-180 SOFT-COLLISION BLOCK. Its numbers are docs/FINDINGS.md §4c, lines 80-81: `MESHES = 1ROAD?`, `SOFT_ERP=0.8`,
@@ -186,7 +187,13 @@ function fittedPng(scene, w, h, { margin = 8, rgba = [255, 255, 255, 255], backg
   return encodePng(w, h, img);
 }
 // Sizes: the CM-generated UI of a local track (ui/outline.png 365×192, ui/preview.png 355×200). inferred: CM's defaults.
-const outlinePng = (scene) => fittedPng(scene, 365, 192);
+// THE LIGHT THUMBNAIL (2026-12-02, D687): given the build's road (its path: the exact centreline and heights), outline.png is the track drawn in
+// the Light look (src/export/lightthumb.js, on transparent) at 730×384, twice CM's 365×192, so CM's shrink to its largest view is a clean 1:2.
+// It goes in outline.png and not preview.png because CM lays the outline over the preview with different margins and crops in each view, so a
+// road drawn in both never lines up (the 2026-10-12 note below), and many CM views show the outline alone. With no road (a scene made by hand,
+// as some tests do) it is the white silhouette as before.
+const OUTLINE_W = 730, OUTLINE_H = 384;
+const outlinePng = (scene, road) => (road ? encodePng(OUTLINE_W, OUTLINE_H, lightRgba(road, OUTLINE_W, OUTLINE_H)) : fittedPng(scene, 365, 192));
 // preview.png is the BACKDROP alone (2026-10-12, ELYSIUM in Content Manager: several outlines overlaid on each other):
 // CM lays outline.png over preview.png, and the road drawn into both at different sizes (365×192, 355×200) showed two outlines, offset, a pile of them on a
 // track that passes over itself. A track's preview is its picture; the outline is CM's to draw. `scene` is kept for the signature (layouts.js, writeTrackFiles)
@@ -214,15 +221,15 @@ function encodePng(width, height, rgba) {
 // ── the whole folder ───────────────────────────────────────────────────────────────────────────────────────────────
 /**
  * Write every non-kn5 file of one track folder. Returns the list of relative paths written (for the install marker).
- * opts: { softCollision, extendedPhysics, kn5Files: ['x.kn5'], desc }.
+ * opts: { softCollision, extendedPhysics, kn5Files: ['x.kn5'], desc, road (the build's path, for the Light outline.png; outlinePng) }.
  */
-function writeTrackFiles(dir, scene, { softCollision = true, extendedPhysics = true, kn5Files, desc } = {}) {
+function writeTrackFiles(dir, scene, { softCollision = true, extendedPhysics = true, kn5Files, desc, road } = {}) {
   const files = {
     'data/surfaces.ini': surfacesIni({ softCollision, extendedPhysics, grips: gripsOf(scene) }),
     [modelsIniName(null)]: modelsIni(kn5Files),
     'ui/ui_track.json': JSON.stringify(uiTrack(scene, desc), null, 2) + '\n',
     'ui/preview.png': previewPng(scene),
-    'ui/outline.png': outlinePng(scene),
+    'ui/outline.png': outlinePng(scene, road),
   };
   const mp = mapParams(scene);
   files['map.png'] = mapPng(scene, mp);

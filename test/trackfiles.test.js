@@ -116,6 +116,25 @@ test('outline.png and preview.png parse at the UI sizes; the road is drawn in ou
   assert.deepStrictEqual(o.px(182, 96), [255, 255, 255, 255], 'outline centre shows the road');
 });
 
+// ADDED 2026-12-02 (D687): with the build's road, outline.png is the Light drawing at 730×384 on transparent (trackfiles.js outlinePng).
+test('with the road, outline.png is a Light drawing at 730×384 on transparent, and the same track writes the same bytes twice', () => {
+  const { buildPath } = require('../src/geom/path.js');
+  const seg = (length, k = 0, kp = 0) => ({ length, k0: k, k1: k, kp0: kp, kp1: kp, roll0: 0, roll1: 0 });
+  const road = () => buildPath([seg(120), seg(160, 0.02, 0.002), seg(80), seg(120, -0.025)], { step: 2 });
+  const tmpd = fs.mkdtempSync(path.join(os.tmpdir(), 't180b-outline-'));
+  try {
+    const [a, b] = ['a', 'b'].map((n) => { const d = path.join(tmpd, n); T.writeTrackFiles(d, scene(), { kn5Files: ['t.kn5'], desc: { name: 't' }, road: road() }); return fs.readFileSync(path.join(d, 'ui/outline.png')); });
+    assert.ok(a.equals(b), 'two exports of one track write the same outline.png');
+    const o = parsePng(a);
+    assert.deepStrictEqual([o.width, o.height], [730, 384]);
+    let drawn = 0, part = 0; const colours = new Set();
+    for (let y = 0; y < 384; y++) for (let x = 0; x < 730; x++) { const p = o.px(x, y); if (p[3]) { drawn++; colours.add(p.join()); } if (p[3] && p[3] < 255) part++; }
+    assert.deepStrictEqual([o.px(0, 0)[3], o.px(729, 383)[3]], [0, 0], 'the corners are transparent');
+    assert.ok(drawn > 2000, `the road is drawn (${drawn} pixels)`);
+    assert.ok(part > 0 && colours.size > 50, `drawn in shades with soft edges, not one flat colour (${colours.size} colours, ${part} part-transparent)`);
+  } finally { fs.rmSync(tmpd, { recursive: true, force: true }); }
+});
+
 test('encodePng refuses a buffer of the wrong size', () => {
   assert.throws(() => T.encodePng(2, 2, Buffer.alloc(15)), /needs 16 bytes/);
 });

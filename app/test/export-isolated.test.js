@@ -122,7 +122,10 @@ function digestOf(out) {
 // outline are the same bytes and every material record is; only drawn skins moved (the lap: UNDERSKIN_p1_chunk_0, _p1_chunk_1, _p3_chunk_2, and the chunk
 // that started at p5 now starts at p4, UNDERSKIN_p4_chunk_3 for UNDERSKIN_p5_chunk_3; the open: UNDERSKIN_p1_chunk_0, _p2_chunk_1, _p3_chunk_2); of each export's
 // files only the kn5 changed, and the counts are the same.
-const PIN = { lap: 'sha256 a5eef6d390282bc0 files 10', open: 'sha256 8c49973d829104e6 files 11' };
+// AMENDED BY NAME (2026-12-02, D687, the Light thumbnail): both pins moved, the lap from a5eef6d390282bc0 and the open TEST export from 8c49973d829104e6
+// (2406936), because ui/outline.png is now the track drawn in the Light look at 730×384 (src/export/lightthumb.js). Compared with 2406936 file by file, in
+// both exports: every other file is the same bytes (lap 9 of 10, open 10 of 11); ui/outline.png went from 280,600 to 1,121,817 bytes in each; the counts are the same.
+const PIN = { lap: 'sha256 851bc1bd9cfe247e files 10', open: 'sha256 6faf0d606aa4a324 files 11' };
 
 test('row 1: the export\'s bytes are b6969da\'s, a textured lap with a pit lane and an open TEST export', async () => {
   const ex = await makeExporter(fromDisk, { author: AUTHOR });

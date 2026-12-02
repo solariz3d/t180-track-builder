@@ -5,6 +5,18 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Content Manager's picture of an exported track is the Light drawing.** `ui/outline.png` (and each layout's
+  `ui/<layout>/outline.png`) is now the road drawn in the Light look, the stream overlay's: shaded by height, glowing, with
+  the start marked, on transparent, at 730 × 384 (twice CM's 365 × 192). It is drawn from the builder's exact road (its
+  centreline and heights), seen from straight above unless the track has real height and a tilted view clears enough of
+  the road lying over itself, the overlay's own rule. Why: the white silhouette said little about a track. `ui/preview.png`
+  stays the plain backdrop, the same bytes, so CM never draws the road twice. The file is about 1.1 MB (1,121,817 bytes),
+  was 280,600, because the export's PNG writer stores pixels without compression. Every other exported file is the same
+  bytes. A scene with no road (some tests) still gets the white silhouette. To roll back, pass no `road` to
+  `writeTrackFiles` and `outlinePng`.
+
 ## [0.4.42] - 2026-12-02
 
 ### Changed
