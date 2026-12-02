@@ -78,6 +78,7 @@ const { checkMarkers, walkScene, isDrivable } = require('./markers.js');
 const Markers = require('../markers/index.js');
 const trackfiles = require('./trackfiles.js');
 const ailine = require('./ailine.js');
+const speedprofile = require('./speedprofile.js');
 const PitLane = require('./pitlane.js');
 const PitBoxes = require('./pitboxes.js');
 const { withTextureSet } = require('../texture/set.js');
@@ -376,10 +377,14 @@ function buildFromSegments(segs, meta = {}, opts = {}) {
   let line = null, ai = null;
   try { line = ailine.generateAiLine(dsn, secs, { mode: 'floor', speedKmh, DS: o.step, open: test }); } catch (e) { if (e.code !== 'VERTICAL_TANGENT') throw e; warnings.push(`${NO_AI_LINE} (${e.message})`); }
   if (line) { ai = ailine.encodeAiLine(line); ailine.readAiLine(ai); }
+  // the speed profile beside it (speedprofile.js, D691): per metre, the speed for an AI, the floor and the ceiling; the stretches no speed can drive are said
+  stage('making the speed profile');
+  const sp = speedprofile.speedProfile(p, segs), profile = speedprofile.encodeProfile(sp);
+  for (const x of sp.infeasible) warnings.push(`speed profile: ${x.reason} at s ${x.s0.toFixed(0)}–${x.s1.toFixed(0)} m; an AI cannot drive this stretch`);
 
   const turn = segs.reduce((a, g) => a + ((g.k0 + g.k1) / 2) * g.length, 0);
   return {
-    folder: o.folder || folderName(doc) + (test ? '_test' : ''), scene, acScene, kn5, ai, test: test ? { reds: testReds, runoffM: TEST_RUNOFF_M, wall: TEST_WALL_NAME } : null, path: p, segments: segs, geometry: geometryOf(p, segs), resolvedVia: via, validation: v, markers: mk, markerChecks: mc, pitLane: pit ? pit.lane : null, sceneCheck,
+    folder: o.folder || folderName(doc) + (test ? '_test' : ''), scene, acScene, kn5, ai, profile, speedProfile: { rows: sp.rows.length, infeasible: sp.infeasible, jumps: sp.jumps }, test: test ? { reds: testReds, runoffM: TEST_RUNOFF_M, wall: TEST_WALL_NAME } : null, path: p, segments: segs, geometry: geometryOf(p, segs), resolvedVia: via, validation: v, markers: mk, markerChecks: mc, pitLane: pit ? pit.lane : null, sceneCheck,
     clearance, readback: { version: back.version, meshes: back.meshes.length, dummies: back.dummies.map((d) => d.name) },
     aiLine: line ? { points: line.points.length, lengthM: line.points[line.points.length - 1].length + line.extra[line.extra.length - 1].length, speedKmh: line.speedKmh } : null,
     desc: { name: (doc.name || 'Untitled') + (test ? ' (test, unfinished)' : ''), description: meta.description || 'Built by t180-track-builder.', length: p.lengthM, width: roadWidthM(segs), run: turn >= 0 ? 'counterclockwise' : 'clockwise', tags: ['t180', 'original', BUILDER], author, version: '0.1' },
@@ -440,6 +445,11 @@ function writeFolder(b, outDir, v) {
     fs.mkdirSync(path.join(dir, 'ai'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'ai', 'fast_lane.ai'), b.ai);
     files.push('ai/fast_lane.ai');
+  }
+  if (b.profile) {   // the speed profile beside the line (speedprofile.js); AC does not read it
+    fs.mkdirSync(path.join(dir, 'ai'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'ai', speedprofile.FILE), b.profile);
+    files.push(`ai/${speedprofile.FILE}`);
   }
   // a TEST export says so in the folder, with every red it did not block on
   if (b.test) { fs.writeFileSync(path.join(dir, TEST_FILE), ['TEST EXPORT OF AN UNFINISHED TRACK (t180-track-builder). Not a finished track: the loop is open, the AI line is open, and the reds below did NOT block it.', `Point-to-point gates AC_AB_START/FINISH; the finish is ${b.test.runoffM} m before the road's end (a run-off), and the road ends in a wall (${b.test.wall}).`, '', `${b.test.reds.length} red finding(s):`, ...b.test.reds.map((r) => `- ${r}`), ''].join(String.fromCharCode(13, 10))); files.push(TEST_FILE); }

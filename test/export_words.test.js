@@ -62,7 +62,8 @@ test('ui_track.json pitboxes equals the AC_PIT_n count in the written kn5', () =
 
 test('the folder holds every file of a track, and nothing it did not list', () => {
   const f = sample.r.folders[0];
-  const want = ['t180b_sample_loop.kn5', 'data/surfaces.ini', 'models.ini', 'ui/ui_track.json', 'ui/preview.png', 'ui/outline.png', 'map.png', 'data/map.ini', 'ai/fast_lane.ai'];
+  // AMENDED BY NAME (D691 P1, 2026-12-02): the folder gains ai/t180_profile.csv, the speed profile beside the AI line (src/export/speedprofile.js)
+  const want = ['t180b_sample_loop.kn5', 'data/surfaces.ini', 'models.ini', 'ui/ui_track.json', 'ui/preview.png', 'ui/outline.png', 'map.png', 'data/map.ini', 'ai/fast_lane.ai', 'ai/t180_profile.csv'];
   assert.deepStrictEqual(f.files.slice().sort(), want.slice().sort());
   const onDisk = [];
   (function walk(d, rel) { for (const e of fs.readdirSync(d, { withFileTypes: true })) e.isDirectory() ? walk(path.join(d, e.name), rel + e.name + '/') : onDisk.push(rel + e.name); })(f.dir, '');

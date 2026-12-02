@@ -5,6 +5,17 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Every export writes a speed profile beside the AI line, `ai/t180_profile.csv`,** for an AI driver to read: one row per metre
+  with the road's position, a speed to drive, the floor (the least speed that keeps the car on, which matters upside down and on
+  steep banks) and the ceiling (the most the tyres and the downforce hold), whether the metre is in the air, and whether it can be
+  driven. It is worked out from the road as exported: its turn, its bank and slope, its curve over crests and through loops, the
+  jumps' take-off windows, then braking into what comes next and thrust out of what came before. Where no speed holds the car, or
+  the car cannot reach the floor in time, the export says so in its message with the stretch. The car's grip, thrust and braking are
+  fitted to one clean lap of a fast driver, so the profile is a starting point, not the car's limit. The AI line itself is
+  unchanged, byte for byte, and so is every other file.
+
 ### Fixed
 
 - **A test export's AI line no longer starts on the very edge of the road.** As Assetto Corsa loads a track it looks down at the road
