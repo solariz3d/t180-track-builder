@@ -51,7 +51,12 @@ async function load(look) {
   await ev(`localStorage.clear(); localStorage.setItem('t180.settings.theme', ${JSON.stringify(JSON.stringify(look))}); localStorage.setItem('t180.guide.done', '1'); return true;`);
   const id = (await send('Page.addScriptToEvaluateOnNewDocument', { source: PRE })).result.identifier;
   await send('Page.navigate', { url: `${base}/app/index.html` });
-  for (let i = 0; i < 200; i++) { await sleep(200); try { if (await ev("await new Promise((r) => setTimeout(r, 800)); return !!document.querySelector('#palette input') && document.querySelectorAll('#stage canvas').length >= 2;")) break; } catch (e) { /* loading */ } }
+  // AMENDED (the wait was on the wrong mark): #palette and #stage are in index.html itself, and a palette input and two canvases are there well before
+  // the page has mounted. On a fast machine the sleeps hid it; with Chrome drawing in software on a slow CPU the rows went on before the page was ready and
+  // found no handle. So the wait is for the page's own mounted mark (data-menubar 'ready', as the left column's and the menu bar's tests wait), and says so if
+  // it never comes.
+  for (let i = 0; i < 200; i++) { await sleep(200); try { if (await ev("await new Promise((r) => setTimeout(r, 800)); return document.documentElement.dataset.menubar === 'ready' && !!document.querySelector('#palette input') && document.querySelectorAll('#stage canvas').length >= 2;")) break; } catch (e) { /* loading */ } }
+  assert.equal(await ev("return document.documentElement.dataset.menubar || 'not mounted';"), 'ready', `${look}: the page mounted (page errors: ${errors.join(' | ') || 'none'})`);
   await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: id });
   await ev("const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Skip'); if (b && b.offsetParent) b.click(); return true;");
   const on = await ev("return document.documentElement.getAttribute('data-theme') || 'sigil';");
@@ -64,12 +69,24 @@ const handle = (kind) => ev(`let l = null; document.dispatchEvent(new CustomEven
 const shown = () => ev("return [...document.querySelectorAll('[data-mark-window]')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => { const b = e.getBoundingClientRect(), s = getComputedStyle(e); return { layer: e.getAttribute('data-mark-window'), words: e.textContent, x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, bf: s.backdropFilter, r: s.borderTopLeftRadius, bg: s.backgroundColor, pe: s.pointerEvents }; });");
 const mouse = (type, x, y, extra = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: extra.button || 'none', buttons: extra.buttons || 0, clickCount: extra.clickCount || 0 });
 const alphaOf = (c) => { const m = /rgba?\(([^)]*)\)/.exec(c); if (!m) return NaN; const p = m[1].split(/[\s,/]+/).filter(Boolean); return p.length > 3 ? Number(p[3]) : 1; };
+/** a handle of that kind once the page has it (it lays the ghost's handles after the piece is typed, later on a slow machine), or null after ms */
+async function handleWhen(kind, ms = 60000) { const t0 = Date.now(); let h = await handle(kind); while (!h && Date.now() - t0 < ms) { await sleep(250); h = await handle(kind); } return h; }
+/** the windows shown, once at least one is, or after ms */
+async function shownWhen(ms = 10000) { const t0 = Date.now(); let w = await shown(); while (!w.length && Date.now() - t0 < ms) { await sleep(100); w = await shown(); } return w; }
 /** the page loaded in the look, a 1,000 m piece typed, the length handle hovered: its readout's window */
 async function hovered(look) {
   await load(look); await setLength(1000);
-  const h = await handle('length'); assert.ok(h, `${look}: the length handle is on the page`);
-  await mouse('mouseMoved', h.x, h.y); await sleep(400);
-  const w = await shown(); assert.equal(w.length, 1, `${look}: hovering the length handle shows one window, its readout (${JSON.stringify(w)})`);
+  // AMENDED (fixed sleeps replaced by waits for what they waited on): the handle and its window are waited for, not assumed after 1.2 s and 0.4 s. Until the
+  // page has laid the 1,000 m piece the handle can still be the old piece's, so it is hovered again until its readout reads 1,000 m (at most 60 s). The checks
+  // after are the same: one window, its readout's words.
+  const t0 = Date.now(); let h, w;
+  do {
+    h = await handleWhen('length'); assert.ok(h, `${look}: the length handle is on the page`);
+    await mouse('mouseMoved', h.x, h.y); w = await shownWhen();
+    if (w.length === 1 && /^length 1000\.00 m/.test(w[0].words)) break;
+    await mouse('mouseMoved', 700, 800); await sleep(300);
+  } while (Date.now() - t0 < 60000);
+  assert.equal(w.length, 1, `${look}: hovering the length handle shows one window, its readout (${JSON.stringify(w)})`);
   assert.match(w[0].words, /^length 1000\.00 m/, `${look}: the readout's words`);
   return { h, w: w[0] };
 }
@@ -139,9 +156,9 @@ test('row 4: the reference panel, opened before any readout was shown, is drawn 
   const p = await ev("const e = document.querySelector('.reference-panel'); if (!e || getComputedStyle(e).display === 'none') return null; const b = e.getBoundingClientRect(); return [Math.round(b.left + b.width / 2), Math.round(b.top + 30)];");
   assert.ok(p, 'the reference panel is open');
   assert.equal(await ev('return document.querySelectorAll(\'[data-mark-windows="drag handles"]\').length;'), 0, 'the handles\' windows are not made yet: the panel came first');
-  const h = await handle('length'); assert.ok(h, 'the length handle is on the page');
-  await mouse('mouseMoved', h.x, h.y); await sleep(400);
-  assert.equal((await shown()).length, 1, 'hovering the length handle shows its readout, so the handles\' windows are made now, after the panel');
+  const h = await handleWhen('length'); assert.ok(h, 'the length handle is on the page');   // AMENDED: waited for, as in hovered()
+  await mouse('mouseMoved', h.x, h.y);
+  assert.equal((await shownWhen()).length, 1, 'hovering the length handle shows its readout, so the handles\' windows are made now, after the panel');
   await mouse('mouseMoved', 700, 800); await sleep(300);
   await ev(`const box = document.querySelector('[data-mark-windows="drag handles"]'), s = box.getBoundingClientRect(), b = document.createElement('div'); b.id = 'l256probe';
     b.style.cssText = 'position:absolute;pointer-events:none;background:#ff00ff;width:40px;height:20px;left:' + (${p[0]} - s.left - 20) + 'px;top:' + (${p[1]} - s.top - 10) + 'px'; box.append(b); return true;`);

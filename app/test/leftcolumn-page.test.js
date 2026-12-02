@@ -26,6 +26,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromePath, launchChrome } = require('./soundrender.js');
+const { ON_GITHUB } = require('../../test/on_github.js');
+// tries of 200 ms for the page to mount: 30 s here, 120 s on GitHub's runner, as menubar-page waits. There Chrome draws in software with four test files at
+// once, and the page mounted in about 70 s in the rows that passed (run 46859582260: rows 1 to 4, 9 and 10 waited out 30 s, "the menus mounted: not mounted").
+const LOAD_TRIES = ON_GITHUB ? 600 : 150;
 
 const REPO = path.join(__dirname, '..', '..');
 const CHROME = chromePath();
@@ -67,7 +71,7 @@ async function load(look = 'sigil', w = W, h = H, { guide = false } = {}) {
   await send('Page.navigate', { url: base.replace('index.html', 'lib/cjs.js') }); await sleep(300);
   await ev(`document.title = 'zz-headless-test'; localStorage.clear(); localStorage.setItem('t180.settings.theme', ${JSON.stringify(JSON.stringify(look))}); return true;`);
   await send('Page.navigate', { url: base });
-  for (let i = 0; i < 150; i++) { await sleep(200); try { if (await ev("return document.documentElement.dataset.menubar === 'ready';")) break; } catch (e) { /* loading */ } }
+  for (let i = 0; i < LOAD_TRIES; i++) { await sleep(200); try { if (await ev("return document.documentElement.dataset.menubar === 'ready';")) break; } catch (e) { /* loading */ } }
   await ev("document.title = 'zz-headless-test'; return true;");   // a headless page is always titled so; the page's own <title> replaced any set before
   assert.equal(await ev("return document.documentElement.dataset.menubar || 'not mounted';"), 'ready', `${look}: the menus mounted (page errors: ${errors.join(' | ') || 'none'})`);
   if (!guide) { await ev("const b = [...document.querySelectorAll('#guide button')].find((x) => x.textContent.trim() === '✕'); if (b) b.click(); return true;"); await sleep(300); }
@@ -163,8 +167,14 @@ test('row 5: a press as the column comes back presses nothing; after its fade th
   await load('sigil');
   const at = await extendAt(), before = await pieces();
   assert.equal(await outAndSettle(), '0', 'the column cleared');
+  // AMENDED (the press could land after the fade): the press has to come within the fade back in, and three DevTools round trips (into the strip, onto
+  // Extend, the press) do not always fit in 0.2 s; on a slow machine the press came after the fade and laid a piece. The column's fade is made 2 s on this
+  // page only, once it has cleared. The page reads the fade's length from the column's own transition (app/leftcolumn.js fadeMs), so the rule tested is the
+  // same, a press inside the fade is swallowed, with time to make the press inside it. The second click waits for that fade to end.
+  await ev("const s = document.createElement('style'); s.id = 'wide-fade'; s.textContent = '#left { transition-duration: 2s !important; }'; document.head.append(s); return true;");
   await move(5, at[1]); await move(at[0], at[1]); await press(at[0], at[1]); await release(at[0], at[1]); await sleep(400);
   assert.equal(await pieces(), before, 'a press inside the fade laid no piece');
+  await sleep(2000 + 300);
   await click(at[0], at[1]); await sleep(900);
   assert.equal(await pieces(), before + 1, 'after the fade Extend lays one piece');
 });

@@ -5,6 +5,10 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Two page tests wait for the page as it runs on GitHub's shared runner.** There Chrome draws in software and the page can take over a minute to mount. The left column's tests wait up to 120 s for it there (30 s elsewhere), as the menu bar's tests do. The small windows' tests wait for the page's own mounted mark, then for the length handle and its readout, instead of fixed pauses. The row for a press while the left column fades back in now gives that fade time enough to press inside it. Nothing in the app changed.
+
 ## [0.4.42] - 2026-12-02
 
 ### Changed
