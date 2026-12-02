@@ -12,8 +12,9 @@ All notable changes to this project are recorded here. The format follows
   the start marked, on transparent, at 730 × 384 (twice CM's 365 × 192). It is drawn from the builder's exact road (its
   centreline and heights), seen from straight above unless the track has real height and a tilted view clears enough of
   the road lying over itself, the overlay's own rule. Why: the white silhouette said little about a track. `ui/preview.png`
-  stays the plain backdrop, the same bytes, so CM never draws the road twice. The file is about 1.1 MB (1,121,817 bytes),
-  was 280,600, because the export's PNG writer stores pixels without compression. Every other exported file is the same
+  stays the plain backdrop, the same bytes, so CM never draws the road twice. From the app the file is about 1.1 MB
+  (1,121,817 bytes, was 280,600), because the app's PNG writer stores pixels without compression; an export run in node
+  compresses it (tens of kilobytes). Every other exported file is the same
   bytes. A scene with no road (some tests) still gets the white silhouette. To roll back, pass no `road` to
   `writeTrackFiles` and `outlinePng`.
 
