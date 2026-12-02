@@ -73,12 +73,16 @@ if (${JSON.stringify(way)} === 'old') {
   });
 }
 if (out !== undefined) console.log('DONE ' + out);`;
-const run = (way) => spawnSync(process.execPath, ['--max-old-space-size=160', '-e', CHILD(way)], { encoding: 'utf8', timeout: 120000 });
+// The old way's child runs out of heap in about a second on a desktop, but on GitHub's runner this row took 3.4 s to 152 s over 19 runs (2026-11-28 to
+// 12-02), and a 120 s limit cut one of them off before the heap ran out (run 46859582260), which read as the control failing. A child cut off by the limit
+// ends with a signal and no heap message; the control's message names both, so the two are never confused.
+const CHILD_MS = require('../../test/on_github.js').ON_GITHUB ? 600000 : 120000;
+const run = (way) => spawnSync(process.execPath, ['--max-old-space-size=160', '-e', CHILD(way)], { encoding: 'utf8', timeout: CHILD_MS });
 
 test('row 3: under a 160 MB heap, 150 MB of files: the old base64-in-JSON hand-over runs out of heap, sendFiles hands over the same bytes', () => {
   const old = run('old');
   assert.notEqual(old.status, 0, `control: the old way must not finish under the budget (it printed ${String(old.stdout).trim()})`);
-  assert.match(String(old.stderr), /heap out of memory|Invalid string length|Allocation failed/i, 'control: it ran out of heap');
+  assert.match(String(old.stderr), /heap out of memory|Invalid string length|Allocation failed/i, `control: it ran out of heap (exit ${old.status}, signal ${old.signal}; a signal is the ${CHILD_MS / 1000} s limit, not the heap)`);
   const now = run('new');
   assert.equal(now.status, 0, `sendFiles finished under the budget (stderr: ${String(now.stderr).slice(0, 300)})`);
   assert.match(String(now.stdout).trim(), /^DONE SAME biggest \d+$/, 'every byte handed over, in order, then the command');
