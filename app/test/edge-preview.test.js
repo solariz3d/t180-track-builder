@@ -72,6 +72,8 @@ const CASES = [
   ['the same lap with a 1.3 m underside', () => D.setUndersideDepth(fixture('F1-bowl-default-lap-closed.core2.json'), 1.3)],
   // D683: a flat apron over a 3 m underside, the hull shaped round the track's own plank (underskin.js hullPlank: the skin's edge raised, its edge columns kept)
   ['the same lap with a flat apron over a 3 m underside', () => D.setUndersideDepth(D.setEdgeApronSlope(fixture('F1-bowl-default-lap-closed.core2.json'), 0), 3)],
+  // a slope set on a banked road is measured from level, the plank and the hull turned row by row by the roll (src/export/underskin.js plankAt)
+  ['a road banked 30° with the slope set to 0°, from level (an open track, the TEST export)', () => D.setEdgeApronSlope(((X) => X.extend(X.extend(D.createDoc('bank'), { length: 100, family: 'bowl', first: { w: 20, c: 0 } }), { length: 200, transition: 120, targets: { phi: (30 * Math.PI) / 180 } }))(require('../../src/core/extend.js')), 0)],
   ['an open track, the TEST export (light-hull)', () => fixture('light-hull-2026-11-02.t180track')],
   ['an open track with a pit lane (level-end)', () => fixture('level-end-2026-11-09.t180track')],
   ['a closed lap (F1) with the road surface a solid colour (no set)', () => fixture('F1-bowl-default-lap-closed.core2.json'), 'solid'],

@@ -59,10 +59,11 @@ const MUTATIONS = [
   { id: 'W5 the edge options carry fields the track never set', file: EL, from: 'for (const k of EDGE_FIELDS) if (doc[k] !== undefined) o[k] = doc[k];', to: 'for (const k of EDGE_FIELDS) o[k] = doc[k];', test: EDGE, caughtBy: EO },
   // M: the merge's steps (the export lays the edge by edgelay.js layEdge since the merge; the preview's equality row cannot see an edit to it, A's export row can)
   // RE-ANCHORED BY NAME (D683): layEdge hands the skin the plank too (the hull is shaped round it); M1's fault is the same, M5 is the plank's
-  { id: 'M1 layEdge lays the skin at the default depth', file: EL, from: 'withUnderskin(scene, mesh, segs, { depthM: a.depthM, widthM: a.widthM, slopeDeg: a.slopeDeg })', to: 'withUnderskin(scene, mesh, segs, { widthM: a.widthM, slopeDeg: a.slopeDeg })', test: XAP, caughtBy: R30 },
-  { id: 'M5 layEdge shapes the hull round the default plank (D683)', file: EL, from: 'withUnderskin(scene, mesh, segs, { depthM: a.depthM, widthM: a.widthM, slopeDeg: a.slopeDeg })', to: 'withUnderskin(scene, mesh, segs, { depthM: a.depthM })', test: XAP, caughtBy: R31 },
-  { id: 'M2 layEdge lays the apron at the default slope', file: EL, from: '{ widthM: a.widthM, slopeDeg: a.slopeDeg, depthM: a.depthM, lane }', to: '{ widthM: a.widthM, depthM: a.depthM, lane }', test: EXP, caughtBy: X2 },
-  { id: 'M3 layEdge lays the apron at the default depth', file: EL, from: '{ widthM: a.widthM, slopeDeg: a.slopeDeg, depthM: a.depthM, lane }', to: '{ widthM: a.widthM, slopeDeg: a.slopeDeg, lane }', test: XAP, caughtBy: R30 },
+  // M1, M5, M2 and M3's anchors gained the level flag layEdge now hands on (src/export/edgelay.js); each mutation is the one it was
+  { id: 'M1 layEdge lays the skin at the default depth', file: EL, from: 'withUnderskin(scene, mesh, segs, { depthM: a.depthM, widthM: a.widthM, slopeDeg: a.slopeDeg, level: a.level })', to: 'withUnderskin(scene, mesh, segs, { widthM: a.widthM, slopeDeg: a.slopeDeg, level: a.level })', test: XAP, caughtBy: R30 },
+  { id: 'M5 layEdge shapes the hull round the default plank', file: EL, from: 'withUnderskin(scene, mesh, segs, { depthM: a.depthM, widthM: a.widthM, slopeDeg: a.slopeDeg, level: a.level })', to: 'withUnderskin(scene, mesh, segs, { depthM: a.depthM })', test: XAP, caughtBy: R31 },
+  { id: 'M2 layEdge lays the apron at the default slope', file: EL, from: '{ widthM: a.widthM, slopeDeg: a.slopeDeg, depthM: a.depthM, level: a.level, lane }', to: '{ widthM: a.widthM, depthM: a.depthM, level: a.level, lane }', test: EXP, caughtBy: X2 },
+  { id: 'M3 layEdge lays the apron at the default depth', file: EL, from: '{ widthM: a.widthM, slopeDeg: a.slopeDeg, depthM: a.depthM, level: a.level, lane }', to: '{ widthM: a.widthM, slopeDeg: a.slopeDeg, level: a.level, lane }', test: XAP, caughtBy: R30 },
   { id: 'M4 the export is not given the track\'s edge fields', file: SH, from: "opts = { ...require('../../src/export/edgelay.js').edgeOptsOf(doc()), ...opts };", to: 'opts = { ...opts };', test: EXP, caughtBy: X2 },
 ];
 

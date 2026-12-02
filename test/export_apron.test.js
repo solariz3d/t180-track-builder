@@ -830,8 +830,10 @@ test('row 31: a flat apron and a deeper underside: at slopes 0, 10 and 20° over
         const sec = AP.sideRows(road, K, right ? 0 : K - 1);
         for (let i = 0; i < ro.R; i++) {
           const q = sec[i], tn = tp.children[0].normals;
-          // row 2: the top faces up, the run down (in the section: the road's own up at its edge)
-          if (tn[i * 6] * q.N[0] + tn[i * 6 + 1] * q.N[1] + tn[i * 6 + 2] * q.N[2] <= 0.8) bad.push(`${tp.name} row ${i}: the top does not face up`);
+          // row 2: the top faces up, the run down (in the section: the road's own up at its edge). A slope this row sets is measured from level, so the top
+          // faces the WORLD's up (turned into the node's frame: M[1], M[5], M[9]); on a flat road that is the road's own up, as it was, and on the bank it is level
+          const M = tp.matrix, wu = [M[1], M[5], M[9]], wl = Math.hypot(...wu), up = wu.map((x) => x / wl);
+          if (tn[i * 6] * up[0] + tn[i * 6 + 1] * up[1] + tn[i * 6 + 2] * up[2] <= 0.8) bad.push(`${tp.name} row ${i}: the top does not face up`);
           for (let j = 0; j < ro.J; j++) { const x = ro.at(i, j); if (!(Nn[x * 3] * q.N[0] + Nn[x * 3 + 1] * q.N[1] + Nn[x * 3 + 2] * q.N[2] < 0)) bad.push(`${tp.name} row ${i} point ${j}: the run's normal is not down`); }
           if (Math.hypot(...sub(w[i][1], w[i][0])) < 1.9) continue;   // a tapered plank's row near its ends, as row 29
           const run = Array.from({ length: ro.J + 1 }, (_, j) => pt(ro.at(i, j))), next = pt(i * ro.C + (right ? 1 : ro.C - 2)); rows++;

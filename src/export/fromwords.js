@@ -357,7 +357,7 @@ function buildFromSegments(segs, meta = {}, opts = {}) {
   // comes within the car's room over this road (CAR_MARGIN_M), a warning a stretch: the stations in a row (DS_CLEAR_M apart at most) that meet the same other
   // pass (its stations OTHER_CLEAR_M apart at most), at its worst. A warning, not a refusal: the builder refuses the edit that makes it; a track already this
   // close still exports, and says where
-  const clearance = clearanceRuns(passClearance(p, segs, { apronM: apr.widthM, slopeDeg: apr.slopeDeg, depthM: apr.depthM }));
+  const clearance = clearanceRuns(passClearance(p, segs, { apronM: apr.widthM, slopeDeg: apr.slopeDeg, depthM: apr.depthM, level: apr.level }));
   for (const c of clearance) warnings.push(`clearance: ${c.message}`);
   // acScene: the very scene the kn5 is written from (flat, welded, merged, with diffuse textures), returned too so the export for Blender (src/export/gltf.js) serialises the same meshes
   const acScene = ensureDiffuse(o.mergeMeshes === false ? welded : mergeForAc(welded)), kn5 = Buffer.from(writeKn5(acScene));

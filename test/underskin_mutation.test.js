@@ -54,11 +54,12 @@ const MUTATIONS = [
   { id: 'U22 the edge of the skin read from the tip on a symmetric section too', from: 'Math.abs(mid - (K - 1) / 2) > 0.5 ? edgeDepth(', to: 'Math.abs(mid - (K - 1) / 2) >= 0 ? edgeDepth(', file: 'tube_cases.test.js', caughtBy: 'THE JAG' },
   // D683: the hull shaped round the track's own plank (hullPlank), its skin's edge raised under a high tip (liftDepth), its edge columns kept whole (skinColumns),
   // its depth under a rising edge never past the default's lead, and its cap as far under a deeper underside as under today's (edgeMaxM)
-  { id: 'U23 the hull shaped round the default plank whatever the track sets', from: 'const plank = hullPlank(opts.widthM, opts.slopeDeg);', to: 'const plank = DEFAULT_PLANK;', file: 'export_apron.test.js', caughtBy: 'row 31:' },
+  // U23, U26 and U27's anchors moved with the level plank (src/export/underskin.js withUnderskin, hullDepth); each mutation is the one it was
+  { id: 'U23 the hull shaped round the default plank whatever the track sets', from: 'let plank = hullPlank(opts.widthM, opts.slopeDeg, !!opts.level, D);', to: 'let plank = DEFAULT_PLANK;', file: 'export_apron.test.js', caughtBy: 'row 31:' },
   { id: 'U24 the skin\'s edge never raised under a high plank (a flat apron\'s run falls 1.5 m in 2.7 m)', from: '} else if (lifts && rim < HULL_WALL_DEG) {', to: '} else if (false) {', file: 'export_apron.test.js', caughtBy: 'row 31:' },
   { id: 'U25 the raise stops on the turn alone (the bend per length unchecked)', from: 'return 2 * t <= HULL_LIFT_TURN && arcBend(', to: 'return 2 * t <= HULL_LIFT_TURN || arcBend(', file: 'export_apron.test.js', caughtBy: 'row 31:' },
-  { id: 'U26 the hull deepened for the track\'s plank alone (a deeper tip deepens a flat edge, the skin rises inward)', from: 'Math.min(lead(DEFAULT_PLANK), lead(plank))', to: 'lead(plank)', file: 'export_apron.test.js', caughtBy: 'row 32:' },
-  { id: 'U27 the deepest the hull hangs is 3 m whatever the underside (no room to deepen under a 3 m one)', from: 'const deep = Math.min(edgeMaxM(D),', to: 'const deep = Math.min(HULL_EDGE_MAX_M,', file: 'export_apron.test.js', caughtBy: 'row 33:' },
+  { id: 'U26 the hull deepened for the track\'s plank alone (a deeper tip deepens a flat edge, the skin rises inward)', from: 'Math.min(lead(DEFAULT_PLANK), lead(base))', to: 'lead(base)', file: 'export_apron.test.js', caughtBy: 'row 32:' },
+  { id: 'U27 the deepest the hull hangs is 3 m whatever the underside (no room to deepen under a 3 m one)', from: 'const deep = Math.min(edgeMaxM(D) + ex,', to: 'const deep = Math.min(HULL_EDGE_MAX_M + ex,', file: 'export_apron.test.js', caughtBy: 'row 33:' },
   { id: 'U28 a lifted skin decimated at its edges (its first span meets the run off its arrival)', from: 'if (!edges || step === 1) return cols;', to: 'return cols;', file: 'export_apron.test.js', caughtBy: 'row 31:' },
 ];
 

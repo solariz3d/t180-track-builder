@@ -43,7 +43,8 @@ function apronField(doc, shell) {
   // the apron's Slope and the underside's depth beside the width, each one undo step through the shell, each ranged by measurement (src/core/document.js). A second
   // help line gives the ranges in plain words; a third appears when the track's apron no longer catches the D563 wheel the default catches (the shell's edgeApronLimits).
   const knobs = typeof shell.edgeApronLimits === 'function', fields = [input], warn = doc.createElement('span');
-  const refresh = () => { if (knobs) warn.textContent = shell.edgeApronLimits().caught ? '' : apronWheelHelp(shell.edgeApronLimits()); };
+  // and, first, where the cap lays the set slope shallower than set on this road's banking (the shell's edgeApronLimits capText, empty when it does not)
+  const refresh = () => { if (knobs) { const L = shell.edgeApronLimits(); warn.textContent = [L.capText || '', L.caught ? '' : apronWheelHelp(L)].filter(Boolean).join(' '); } };
   const knob = (text, aria, [lo, hi], step, get, setTo) => {
     const s = doc.createElement('span'), i = doc.createElement('input');
     s.textContent = text; i.type = 'number'; i.min = String(lo); i.max = String(hi); i.step = step; i.value = String(get());
@@ -54,7 +55,7 @@ function apronField(doc, shell) {
   const width = input.onchange; input.onchange = () => { width(); refresh(); };
   if (knobs) {
     const L = shell.edgeApronLimits();
-    knob('Slope (°)', 'edge apron slope in degrees', L.slopeDeg, '1', () => shell.edgeApronSlope(), (v) => shell.setEdgeApronSlope(v));
+    knob('Slope from level (°)', 'edge apron slope from level in degrees', L.slopeDeg, '1', () => shell.edgeApronSlope(), (v) => shell.setEdgeApronSlope(v));
     knob('Underside depth (m)', 'underside depth in metres', L.depthM, '0.1', () => shell.undersideDepth(), (v) => shell.setUndersideDepth(v));
     const range = doc.createElement('span'); range.className = 'apron-help'; range.textContent = apronRangeHelp(L);
     warn.className = 'apron-help'; refresh();
@@ -64,7 +65,7 @@ function apronField(doc, shell) {
 }
 /** D680: the second help line: what Slope and Underside depth do, and their ranges, in plain words. D683: and that a flat apron catches no dropping wheel (the user,
  *  2026-11-30 23:51: "People could make a flat apron on the top of the crest of the banking"), the slope under which it gives the wheel up rounded down */
-const apronRangeHelp = (L) => `Slope ${L.slopeDeg[0]} to ${L.slopeDeg[1]}° and underside depth ${L.depthM[0]} to ${L.depthM[1]} m (25° and 1.5 m unless set). Under ${Math.floor(L.wheel.slopeDeg[0] * 10) / 10}° the apron does not catch a wheel that drops off the edge: a flat apron is runoff, not a catch. With either set, keep the width near 2 m.`;
+const apronRangeHelp = (L) => `Slope ${L.slopeDeg[0]} to ${L.slopeDeg[1]}° below level and underside depth ${L.depthM[0]} to ${L.depthM[1]} m. Unset, the apron follows the road's tilt at 25° and the underside is 1.5 m deep. On a banked road a set slope is from level on both sides: 0° is a level shelf. Under ${Math.floor(L.wheel.slopeDeg[0] * 10) / 10}° the apron does not catch a wheel that drops off the edge: a flat apron is runoff, not a catch. On a bank the high side falls further from the road than the slope and the low side less. On a steep bank the high side is held to the fall from the road the underside can be built under (more with a deeper underside), and a line below says where and at what angle. With either set, keep the width near 2 m.`;
 /** D680: the third, shown only when the track's apron no longer catches the D563 wheel: the widths and slopes that do, rounded inward */
 const apronWheelHelp = (L) => `This apron no longer catches a wheel that drops off the edge the way the default does: that needs a width of at least ${L.wheel.widthM} m and a slope from ${Math.max(L.slopeDeg[0], Math.ceil(L.wheel.slopeDeg[0] * 10) / 10)} to ${Math.floor(L.wheel.slopeDeg[1] * 10) / 10}°; a flatter one is runoff and a steeper one gives it up.`;
 

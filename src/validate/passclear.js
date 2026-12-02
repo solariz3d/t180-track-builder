@@ -33,7 +33,7 @@
 // at its segment's profile, as the stack reads it.
 'use strict';
 const P = require('../geom/profile.js');
-const { hullDepth, hullPlank, skinDir, UNDERSKIN_OFFSET_M, HULL_EDGE_SPAN_M } = require('../export/underskin.js');
+const { hullDepth, hullPlank, skinDir, levelRoll, levelFall, levelFallMax, LEVEL_ROLL_MAX_DEG, UNDERSKIN_OFFSET_M, HULL_EDGE_SPAN_M } = require('../export/underskin.js');
 const { APRON_WIDTH_M, APRON_SLOPE_DEG, WALL_DEG } = require('../export/apron.js');
 const { closedRing } = require('../texture/flow.js');
 
@@ -65,7 +65,8 @@ function depthAcross(X, X0, X1, d0, d1, D = UNDERSKIN_OFFSET_M) {
  * each { u, X, Y, nX, nY (the surface's unit normal, toward the car), dX, dY (the unit direction its hull hangs, away from the car), depth, apron }.
  * Read once per segment. `ring`: the section is a closed ring (texture/flow.js closedRing, as the export reads it: no apron, the plain depth).
  */
-function sectionOf(prof, apronM, ring = false, slopeDeg = APRON_SLOPE_DEG, D = UNDERSKIN_OFFSET_M) {
+// `rolls` ([edge A, edge B] in degrees, or null): a slope set from level is laid at slopeDeg plus that edge's roll (underskin.js levelRoll), as the export lays it
+function sectionOf(prof, apronM, ring = false, slopeDeg = APRON_SLOPE_DEG, D = UNDERSKIN_OFFSET_M, rolls = null) {
   // evenly across, at most ACROSS_M apart, both edges and the centre line exactly: a profile's own knots can be 0.1 m apart in an edge zone (137 on his
   // ELYSIUM), and every point is read against every point of the other pass
   const u0 = prof.u[0], u1 = prof.u[prof.u.length - 1], us = [];
@@ -76,7 +77,9 @@ function sectionOf(prof, apronM, ring = false, slopeDeg = APRON_SLOPE_DEG, D = U
   // an edge's rim: the surface's angle there above the section's lateral (psiAt, + rising), as apron.js sideRows and underskin.js rowEdges read it
   const rimOf = (u) => P.psiAt(prof, u) / DEG;
   const plank = hullPlank(apronM, slopeDeg);   // D683: the export shapes the hull round the track's own plank, so the deepest it may go is read under that plank too
-  const edges = [uA, uB].map((u) => { const rim = rimOf(u); return { u, rim, depth: ring ? D : hullDepth(rim, D, plank), apron: !ring && apronM > 0 && rim < WALL_DEG }; });
+  const slopeOf = (i) => (rolls && rolls[i] ? levelFall(slopeDeg, rolls[i], levelFallMax(D)).fallDeg : slopeDeg),   // capped as the export caps it (underskin.js levelFall)
+    plankOf = (i) => (rolls && rolls[i] && apronM > 0 ? { W: apronM, drop: apronM * Math.tan(slopeOf(i) * DEG) } : plank);
+  const edges = [uA, uB].map((u, i) => { const rim = rimOf(u); return { u, rim, depth: ring ? D : hullDepth(rim, D, plankOf(i)), apron: !ring && apronM > 0 && rim < WALL_DEG }; });
   const nc = P.normalAt(prof, 0), pts = [];
   for (const u of us) {
     const [X, Y] = P.offsetAt(prof, u), n = P.normalAt(prof, u);
@@ -85,9 +88,9 @@ function sectionOf(prof, apronM, ring = false, slopeDeg = APRON_SLOPE_DEG, D = U
     pts.push({ u, X, Y, nX: n[0], nY: n[1], dX: -h[0], dY: -h[1], depth: depthAcross(X, XA, XB, edges[0].depth, edges[1].depth, D), apron: false });
   }
   // each apron: points out to the plank's tip, at APRON_SLOPE_DEG down from the section's lateral, with the hull under them to the edge's own depth (a box)
-  const sl = slopeDeg * DEG;
   for (const [i, e] of edges.entries()) {
     if (!e.apron) continue;
+    const sl = slopeOf(i) * DEG;
     const [EX, EY] = P.offsetAt(prof, e.u), out = i === 0 ? Math.sign(XA - XB) || -1 : Math.sign(XB - XA) || 1;
     const bottomY = EY - e.depth * nc[1], m = Math.max(1, Math.ceil(apronM / ACROSS_M));
     for (let j = 1; j <= m; j++) {
@@ -96,7 +99,7 @@ function sectionOf(prof, apronM, ring = false, slopeDeg = APRON_SLOPE_DEG, D = U
       pts.push({ u: e.u, X, Y, nX: out * Math.sin(sl), nY: Math.cos(sl), dX: 0, dY: -1, depth: Math.max(0, Y - bottomY), apron: true, w });
     }
   }
-  return { pts, r: Math.max(...pts.map((p) => Math.hypot(p.X, p.Y) + p.depth)), w: Math.max(...pts.map((p) => Math.abs(p.X))) };
+  return { pts, r: Math.max(...pts.map((p) => Math.hypot(p.X, p.Y) + p.depth)), w: Math.max(...pts.map((p) => Math.abs(p.X))), outs: [Math.sign(XA - XB) || -1, Math.sign(XB - XA) || 1] };
 }
 
 /**
@@ -121,18 +124,35 @@ function passClearance(path, segments, opts = {}) {
   if (opts.to !== undefined && !Number.isInteger(opts.to)) throw new Error(`passClearance: to must be a station index, got ${opts.to}`);
   const isRoad = (i) => { const g = segments[S[i].seg]; return !!g && g.kind !== 'gap' && !!g.profile; };
   const secMemo = new Map(), secOf = (j) => { let e = secMemo.get(j); if (!e) { e = sectionOf(P.normalize(segments[j].profile), apronM, closedRing(segments[j]), slopeDeg, depthM); secMemo.set(j, e); } return e; };
+  // a slope set from level (opts.level) is laid at each station by that station's roll on each side (its lateral L against the world's up), so a station's
+  // section is its segment's with those rolls (to a thousandth of a degree, memoised); with no roll it is the segment's own. Its reach for the pair test is bounded by
+  // the section at the most roll either way (LEVEL_ROLL_MAX_DEG), so no pair the station's own section could reach is skipped
+  const level = !!opts.level, rollsOf = (i) => { const sec = secOf(S[i].seg), l = S[i].L, up = S[i].U; return sec.outs.map((o) => { const r = levelRoll([l[0] * o, l[1] * o, l[2] * o], up); return Math.abs(r) < 1e-6 ? 0 : Math.round(r * 1000) / 1000; }); };
+  const rolledMemo = new Map(), secAt = (i) => {
+    if (!level) return secOf(S[i].seg);
+    const r = rollsOf(i); if (!r[0] && !r[1]) return secOf(S[i].seg);
+    const k = `${S[i].seg}|${r[0]}|${r[1]}`; let e = rolledMemo.get(k);
+    if (!e) { const j = S[i].seg; e = sectionOf(P.normalize(segments[j].profile), apronM, closedRing(segments[j]), slopeDeg, depthM, r); rolledMemo.set(k, e); }
+    return e;
+  };
+  const rolled = level && S.some((_, i) => isRoad(i) && rollsOf(i).some((x) => x !== 0)), boundMemo = new Map(), reachOf = (j) => {
+    if (!rolled) return secOf(j).r;
+    let r = boundMemo.get(j);
+    if (r === undefined) { const prof = P.normalize(segments[j].profile), m = LEVEL_ROLL_MAX_DEG; r = Math.max(secOf(j).r, ...[[m, m], [-m, -m], [m, -m], [-m, m]].map((x) => sectionOf(prof, apronM, closedRing(segments[j]), slopeDeg, depthM, x).r)); boundMemo.set(j, r); }
+    return r;
+  };
   // each station's points in world space, built when a pair needs them
   const world = new Map();
   const ptsOf = (i) => {
     let w = world.get(i); if (w) return w;
-    const { pos, L: l, U: up, T } = S[i], sec = secOf(S[i].seg);
+    const { pos, L: l, U: up, T } = S[i], sec = secAt(i);
     const at = (X, Y) => add(add(pos, l, X), up, Y), dir = (x, y) => add([l[0] * x, l[1] * x, l[2] * x], up, y);
     const hs = 0.5 * Math.max(i + 1 < n ? S[i + 1].s - S[i].s : 0, i > 0 ? S[i].s - S[i - 1].s : 0) + EPS;
     w = { T, hs, pts: sec.pts.map((p) => { const q = at(p.X, p.Y), nn = dir(p.nX, p.nY), d = dir(p.dX, p.dY); return { q, n: nn, b: add(q, d, p.depth), u: p.u, apron: p.apron, depth: p.depth }; }) };
     world.set(i, w); return w;
   };
   // pairs: a spatial grid of stations, cell B, the farthest two stations' solids can reach each other's car room
-  let rMax = 0; for (let i = 0; i < n; i++) if (isRoad(i)) rMax = Math.max(rMax, secOf(S[i].seg).r);
+  let rMax = 0; for (let i = 0; i < n; i++) if (isRoad(i)) rMax = Math.max(rMax, reachOf(S[i].seg));
   const reach = 2 * rMax + margin, grid = new Map(), key = (p) => `${Math.floor(p[0] / reach)},${Math.floor(p[1] / reach)},${Math.floor(p[2] / reach)}`;
   for (let i = 0; i < n; i++) if (isRoad(i)) { const k = key(S[i].pos), l = grid.get(k); if (l) l.push(i); else grid.set(k, [i]); }
   const ptsHalf = (i) => 0.5 * Math.max(i + 1 < n ? S[i + 1].s - S[i].s : 0, i > 0 ? S[i].s - S[i - 1].s : 0) + EPS;
@@ -183,7 +203,7 @@ function passClearance(path, segments, opts = {}) {
         // within opts.minSeparationM of either end (a bend that opened a closed lap brings its two ends together across the seam), or the LAST PIECE on the FIRST along
         // it (a lap is built by laying its last piece onto its start, then Close)
         if (!path.closed && ((Math.min(S[i].s, S[j].s) - S[0].s < sep && S[n - 1].s - Math.max(S[i].s, S[j].s) < sep) || seamPair(i, j))) continue;
-        const ri = secOf(S[i].seg).r, rj = secOf(S[j].seg).r, d = sub(S[j].pos, pi);
+        const ri = reachOf(S[i].seg), rj = reachOf(S[j].seg), d = sub(S[j].pos, pi);
         if (len(d) - ri - rj >= margin) continue;
         // each cross-section reaches along the other's road by at most its own size times the sine between the two roads (validate stacked()'s bound), so
         // a pair whose sections cannot come within a station step of each other along either road is not measured

@@ -483,6 +483,16 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
   // sits at the same place (its s and its other pass's s within CLEAR_SAME_M, or its point within CLEAR_NEAR_M) at least as short.
   const CLEAR_SAME_M = 4, CLEAR_NEAR_M = 2, CLEAR_WORSE_M = 0.01;
   const clearancePath = (res, closed) => { const p0 = spawnPath(res.segments, closed, res.start); return res.lift ? res.lift(p0) : p0; };
+  // where the cap lays a slope set from level shallower than set (src/export/apron.js levelCapOf), read on the path the pass-clearance guard reads, once a road
+  const capPaths = new WeakMap();
+  function apronCapOf(d, res = st.resolved) {
+    const A = require('../../src/export/apron.js'), a = A.apronSettingsOf(d);
+    if (!a.level || !res || !res.segments || !res.segments.length) return null;
+    let p = capPaths.get(res); if (!p) { p = clearancePath(res, !!d.closed); capPaths.set(res, p); }
+    return A.levelCapOf(p.samples, a.slopeDeg, a.depthM);
+  }
+  // the status line's words for a slope or a depth set: the cap's sentence after them when it binds
+  const withCap = (msg, d) => { const t = require('../../src/export/apron.js').levelCapText(apronCapOf(d)); return t ? `${msg}. ${t}` : msg; };
   const kmAt = (s) => `${(s / 1000).toFixed(2)} km`;
   // WIN (D678, Even's step only; lighthouse exo_memory/handback/p-d678-even-build-A_2026-11-27.md, 5.2b): the level's window { w0, w1 } (lap distance). Only the stations
   // inside it are read, each against every station of the lap: outside it Even moves nothing past one stored step (0.0123 mm on a 27.6 km lap), and reading from the
@@ -493,8 +503,8 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     if (!res.segments.length) return;
     const PCL = require('../../src/validate/passclear.js'), A = require('../../src/export/apron.js');
     // D680: the apron the track exports with, its width, slope and underside depth (apron.js apronSettingsOf), each the default when the track never set it
-    const apronOpts = (x) => { const a = A.apronSettingsOf(x); return { apronM: a.widthM, slopeDeg: a.slopeDeg, depthM: a.depthM }; };
-    const sameApron = (a, b) => { const x = apronOpts(a), y = apronOpts(b); return x.apronM === y.apronM && x.slopeDeg === y.slopeDeg && x.depthM === y.depthM; };
+    const apronOpts = (x) => { const a = A.apronSettingsOf(x); return { apronM: a.widthM, slopeDeg: a.slopeDeg, depthM: a.depthM, level: a.level }; };
+    const sameApron = (a, b) => { const x = apronOpts(a), y = apronOpts(b); return x.apronM === y.apronM && x.slopeDeg === y.slopeDeg && x.depthM === y.depthM && x.level === y.level; };
     const pa = clearancePath(res, !!after.closed), segsB = beforeRes && beforeRes.segments;
     const pb = before && before.pieces.length && segsB && segsB.length ? clearancePath(beforeRes, !!before.closed) : null;
     // the first station the edit moved: the two paths share their stations, to the bit, up to it
@@ -1271,12 +1281,14 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     },
     /** D680: the edge apron's slope in degrees down from the road's lateral, as every export of this track lays it: the track's own (Track ▸ Edge apron), else the exporter's default. */
     edgeApronSlope() { return require('../../src/export/apron.js').apronSettingsOf(doc()).slopeDeg; },
+    /** is this track's apron slope measured from level (it set one), or does it follow the road's tilt (the default, unset) */
+    edgeApronSlopeFromLevel() { return require('../../src/export/apron.js').apronSettingsOf(doc()).level; },
     /** D680: set the edge apron's slope (D.APRON_SLOPE_MIN_DEG to D.APRON_SLOPE_MAX_DEG), saved with the track. One undo step; a bad value, or one whose apron would break the pass clearance, is refused in plain words. */
     setEdgeApronSlope(s) {
       const d = doc();
       let nd; try { nd = D.setEdgeApronSlope(d, s); } catch (e) { if (e && e.name === 'CoreError') return set({ message: e.message }); throw e; }
       if (nd.edgeApronSlopeDeg === d.edgeApronSlopeDeg) return st;
-      return commit('edgeApronSlope', () => nd, { lastEdited: null, ...ok(`edge apron slope ${nd.edgeApronSlopeDeg}°`) });
+      return commit('edgeApronSlope', () => nd, { lastEdited: null, ...ok(withCap(`edge apron slope ${nd.edgeApronSlopeDeg}°`, nd)) });
     },
     /** D680: the underside's depth in metres under the road, as every export of this track lays it: the track's own (Track ▸ Edge apron), else the exporter's default. */
     undersideDepth() { return require('../../src/export/apron.js').apronSettingsOf(doc()).depthM; },
@@ -1285,13 +1297,13 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       const d = doc();
       let nd; try { nd = D.setUndersideDepth(d, m); } catch (e) { if (e && e.name === 'CoreError') return set({ message: e.message }); throw e; }
       if (nd.undersideDepthM === d.undersideDepthM) return st;
-      return commit('undersideDepth', () => nd, { lastEdited: null, ...ok(`underside depth ${nd.undersideDepthM} m`) });
+      return commit('undersideDepth', () => nd, { lastEdited: null, ...ok(withCap(`underside depth ${nd.undersideDepthM} m`, nd)) });
     },
     /** D680: what Track ▸ Edge apron shows beside its fields: each knob's measured range (src/core/document.js), the slopes and the width that still catch the D563 wheel,
-     *  and whether this track's apron does (src/export/apron.js wheelCaught). */
+     *  and whether this track's apron does (src/export/apron.js wheelCaught). And where the cap lays a set slope shallower than set (`cap`, null when it does not; `capText`). */
     edgeApronLimits() {
       const A = require('../../src/export/apron.js');
-      return { slopeDeg: [D.APRON_SLOPE_MIN_DEG, D.APRON_SLOPE_MAX_DEG], depthM: [D.UNDERSIDE_MIN_M, D.UNDERSIDE_MAX_M], wheel: { slopeDeg: [A.WHEEL_SLOPE_MIN_DEG, A.WHEEL_SLOPE_MAX_DEG], widthM: A.WHEEL_REACH_M }, caught: A.wheelCaught(A.apronSettingsOf(doc())) };
+      return { slopeDeg: [D.APRON_SLOPE_MIN_DEG, D.APRON_SLOPE_MAX_DEG], depthM: [D.UNDERSIDE_MIN_M, D.UNDERSIDE_MAX_M], wheel: { slopeDeg: [A.WHEEL_SLOPE_MIN_DEG, A.WHEEL_SLOPE_MAX_DEG], widthM: A.WHEEL_REACH_M }, caught: A.wheelCaught(A.apronSettingsOf(doc())), ...(() => { const cap = apronCapOf(doc()); return { cap, capText: A.levelCapText(cap) }; })() };
     },
     /**
      * FLATTEN FOR THE PIT (the user's idea, 2026-10-09): lower the cup, tube sweep and edge to the plain road beside the whole pit lane, easing back over

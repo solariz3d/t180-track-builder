@@ -102,7 +102,8 @@ test('Track ▸ Edge apron: Slope and Underside depth beside the width, each sho
   assert.ok(inputs.every((i) => node.children.includes(i)), 'each a field of the one node');
   assert.equal(w.value, '2'); assert.equal(s.value, '25'); assert.equal(m.value, '1.5');
   assert.equal(s.min, String(D.APRON_SLOPE_MIN_DEG)); assert.equal(s.max, String(D.APRON_SLOPE_MAX_DEG)); assert.equal(m.min, String(D.UNDERSIDE_MIN_M)); assert.equal(m.max, String(D.UNDERSIDE_MAX_M));
-  assert.equal(s.attrs['aria-label'], 'edge apron slope in degrees'); assert.equal(m.attrs['aria-label'], 'underside depth in metres');
+  assert.equal(s.attrs['aria-label'], 'edge apron slope from level in degrees');   // the slope is measured from level
+  assert.equal(m.attrs['aria-label'], 'underside depth in metres');
   s.value = '30'; s.onchange(); assert.equal(sh.edgeApronSlope(), 30);
   m.value = '1.3'; m.onchange(); assert.equal(sh.undersideDepth(), 1.3);
   s.value = String(D.APRON_SLOPE_MAX_DEG + 5); s.onchange(); assert.equal(sh.edgeApronSlope(), 30, 'refused'); assert.equal(s.value, '30', 'the field shows the slope kept');

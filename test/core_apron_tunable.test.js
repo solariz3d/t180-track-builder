@@ -19,7 +19,8 @@ test('a track that never set the slope or the depth has neither field, in memory
   const back = D.parse(text);
   assert.ok(!('edgeApronSlopeDeg' in back) && !('undersideDepthM' in back), 'and none after Open');
   assert.equal(D.serialize(back), text);
-  assert.deepEqual(AP.apronSettingsOf(d), { widthM: 2, slopeDeg: 25, depthM: 1.5 });
+  // the settings say whether the slope is from level (set) or follows the road's tilt (unset, the default)
+  assert.deepEqual(AP.apronSettingsOf(d), { widthM: 2, slopeDeg: 25, depthM: 1.5, level: false });
 });
 
 test('a set slope and a set depth are kept through Save and Open, each quantised as a length is, and written after the width', () => {
@@ -30,7 +31,7 @@ test('a set slope and a set depth are kept through Save and Open, each quantised
   assert.equal(D.setUndersideDepth(doc(), 1.23456).undersideDepthM, 1.2346);
   const all = D.setUndersideDepth(D.setEdgeApronSlope(D.setEdgeApron(doc(), 3), 30), 1.3), text = D.serialize(all);
   assert.ok(text.indexOf('"edgeApronM"') < text.indexOf('"edgeApronSlopeDeg"') && text.indexOf('"edgeApronSlopeDeg"') < text.indexOf('"undersideDepthM"') && text.indexOf('"undersideDepthM"') < text.indexOf('"pieces"'), 'width, slope, depth, then the pieces');
-  assert.deepEqual(AP.apronSettingsOf(D.parse(text)), { widthM: 3, slopeDeg: 30, depthM: 1.3 });
+  assert.deepEqual(AP.apronSettingsOf(D.parse(text)), { widthM: 3, slopeDeg: 30, depthM: 1.3, level: true });   // a set slope is from level
 });
 
 test('setting null takes each field off again, so the track saves and exports as one that never set it', () => {
