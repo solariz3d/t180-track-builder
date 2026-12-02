@@ -1,7 +1,7 @@
 // extend.js: grow the track from its open end (the spec's GO §2). The new piece's channels START at the previous piece's
 // end value and slope and CONTINUE it (ref 09 §2: v + m·s), so with no handle touched a circle stays a circle and a
 // clothoid stays a clothoid (L264: one exception, the WIDTH: with no target, at a head where it is still changing, it is brought to rest at the head's width, holdW
-// below). A handle sets a TARGET for one channel, reached over a transition by a blend
+// below; and the height and sideways offsets h and l, which only Sculpt gives a slope, the same way: holdO below). A handle sets a TARGET for one channel, reached over a transition by a blend
 // (1 − S(u))·cont(s) + S(u)·T. For the ROUTE channels (kh, kv, w, r, …) S is the Bloss cubic 3u² − 2u³ (ref 02 §4, ref 09 §2): zero slope change at
 // both ends. For the CROSS-SECTION channels the car's wheels ride on (the bank phi, the cup c, the edges e and er) S is the C2 quintic 6u⁵ − 15u⁴ + 10u³
 // (since 2026-10-25): zero slope AND zero curvature at both ends. The cubic's curvature is 6·Δ/L² at its ends, so under a wheel 8.4 m out a bank of 30° over
@@ -176,8 +176,16 @@ function layHold(piece, h) {
   // knot by P0 + (t/K)(P1 − P0) and rounds it a second time, which changed the width in 64 of E's 610 d678 rows (none of ripple268's 110; one step of w at the
   // second point where sampled) and left Sharp ramp 1 off the head's slope by more than the stored width allows (core-width-hold.test.js), D678 pane B
   const P = ts.length ? D.insertKnots(piece, ts) : piece, Q = { ...P, channels: { ...P.channels, w: P.channels.w.slice() } }, w = Q.channels.w, K0 = Q.knots.length ? Q.knots[0] : Q.length;
+  if (h.from) {   // the width is held (a hold may carry only the offsets: h.from is then absent)
   w[0] = Number(h.from.v.toFixed(D.DEC.w)) + 0; w[1] = Number((h.from.v + (h.from.m * K0) / 3).toFixed(D.DEC.w)) + 0;
   rampControl(Q, 'w', h.from, h.w, h.R, true, h.sub);
+  }
+  // each held offset the same way: the head's value and slope set again on the new first knot, then at rest at the head's value by the ramp's end
+  for (const o of h.offsets || []) {
+    const c = Q.channels[o.ch] = Q.channels[o.ch].slice(), dec = D.DEC[o.ch];
+    c[0] = Number(o.from.v.toFixed(dec)) + 0; c[1] = Number((o.from.v + (o.from.m * K0) / 3).toFixed(dec)) + 0;
+    rampControl(Q, o.ch, o.from, o.from.v, h.R, true, h.sub);
+  }
   return Q;
 }
 
@@ -1056,7 +1064,14 @@ function extend(doc, opts = {}) {
   const c2Targets = [...C2_CHANNELS].filter((ch) => given(targets[ch]));
   // a shaped width at start is laid as the cross-section's are, in three quarters of its ramp (8 subdivisions), so F's 20 m rise is 20 m as laid
   const sub = shortRamps.some((ch) => C2_CHANNELS.has(ch) || ((ch === 'w' || ch === 'wd') && shapeOf(ch))) ? RAMP_KNOTS_C2 : RAMP_KNOTS;   // the short-ramp subdivisions, 8 when a cross-section channel ramps short
-  const hold = holdR === undefined ? null : { from: from.w, w: holdW, R: holdR, sub };
+  const holdWidth = holdR === undefined ? null : { from: from.w, w: holdW, R: holdR, sub };
+  // THE OFFSETS HOLD TOO: the height and sideways offsets (h, l) are what Sculpt lays on top of the road's own line (src/core/README.md, the offset channels; no
+  // panel field and no other core module gives them a slope), so an offset still changing at the head is what a grab, a nudge or Even left there. With no target
+  // it is brought to rest at the head's own value, as the width is: over the same ramp, on the same inserted knots, laid last by layHold. Before, it went on as
+  // v + m*s, so one sideways grab at the head carried the new piece 42 m sideways over 1,000 m. The turn and climb (kh, kv) are the road's own line and go on as
+  // ever (a circle stays a circle), and a level head adds nothing, so every Extend from one lays as before, to the byte.
+  const holdO = held ? D.OFFSETS.filter((ch) => !given(targets[ch]) && from[ch].m !== 0) : [];
+  const hold = holdO.length ? { ...(holdWidth || { R: startRampM(length, knotM), sub }), offsets: holdO.map((ch) => ({ ch, from: from[ch] })) } : holdWidth;
   if (opts.widthHold === 'plan') return hold;   // turnby.js's question: the hold it lays after its solve (layHold), or null
   // extra knots only where a ramp is short; a piece with a bank, cup or edge target has at least three interior knots, so c2Ends has a free point at each end and one is left for the shape
   const knots = shortRamps.length ? rampKnots(length, shortRamps.map((ch) => ramp[ch]), knotM, sub) : c2Targets.length && D.evenKnots(length, knotM === undefined ? D.KNOT_M : knotM).length < 3 ? D.evenKnots(length, length / 4) : undefined;
