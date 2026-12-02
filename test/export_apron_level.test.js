@@ -1,10 +1,11 @@
 // export_apron_level.test.js: node --test test/export_apron_level.test.js
 // THE APRON'S SLOPE FROM LEVEL (src/export/underskin.js plankAt, levelRoll, plankIn; apron.js apronSettingsOf `level`). A slope the track sets is measured
-// from level in the section: on each row each side's plank is laid at the slope plus that side's roll, so on a bank 0° is a level shelf on both sides. A slope left
+// from level in the section: on each row the high side's plank is laid at the slope plus its roll, and the low side's mirrors it (the same fall from the road), so on
+// a bank 0° is a level shelf on the high side and the low side drops away from the road as steeply (export_apron_low_side.test.js). A slope left
 // unset keeps the road's own lateral, as before. Rows:
 //   row 1  with no roll the level plank is the road-relative one, to the byte: on a flat road, a cup and a climbing turn, the edge laid from level equals the edge laid
 //         road-relative, node for node, every position, normal and index; and a track that sets no slope is laid road-relative on a bank too
-//   row 2  on a road banked 30° the plank at a set 0, 15 and 30° lies that far below level on BOTH sides within 0.1°, on world axes
+//   row 2  on a road banked 30° the plank at a set 0, 15 and 30° lies that far below level on the high side, and on the low side its mirror (twice the bank further), within 0.1°, on world axes
 //   row 4  Undo and Redo of a set slope on a banked track: the document's text and its edge come back bit for bit
 //   row 6  on that bank at 0, 15 and 30° the hull holds: the skin's edge vertex is the apron's join to the bit (no crack), and every run goes down and in from the tip
 //   row 7  where level means nothing the roll used fades: rolled past 90° or with the section vertical, none; between 60° and 90°, part; never more than 30°
@@ -12,7 +13,7 @@
 //   row 9  THE CAP (underskin.js levelFall, LEVEL_FALL_TABLE): the roll never takes a plank further from the road than the underside's depth allows. On
 //         banks of 10, 20, 30 and 55° at the table's ends and the default depth, at 0, 15 and 30°, the hull keeps row 31's checks (down and in from the tip, only
 //         flattening, no corner, 0.15 m off the road); apron.js levelCapOf finds exactly where it binds, and the page says it in words (Track ▸ Edge apron, the status line)
-//   (rows 2 and 8 read the cap: on the 30° bank the high side lies at the cap, the low side at the slope)
+//   (rows 2 and 8 read the cap: on the 30° bank the high side lies at the cap, the low side mirrors it)
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -62,15 +63,15 @@ test('row 1: with no roll the level plank is the road-relative one, to the byte 
   assert.notDeepEqual(flat(lay(bank, { edgeApronSlopeDeg: 25 }, true)), flat(lay(bank, { edgeApronSlopeDeg: 25 }, false)), 'control: on a bank a set 25° is not the default');
 });
 
-test('row 2: on a road banked 30° the plank at a set 0, 15 and 30° lies that far below level on both sides, within 0.1°, on world axes (the high side held at the cap)', () => {
-  const doc = BANK30(), high = (slope) => Math.min(slope, S.levelFallMax(1.5) - 30);   // the cap over the default 1.5 m: 31° from the road, 1° below level here
+test('row 2: on a road banked 30° the plank at a set 0, 15 and 30° lies that far below level on the high side (held at the cap) and mirrored on the low, within 0.1°, on world axes', () => {
+  const doc = BANK30(), high = (slope) => Math.min(slope, S.levelFallMax(1.5) - 30), low = (slope) => high(slope) + 60;   // the cap over the default 1.5 m: 31° from the road, 1° below level here; the low side the same fall from the road, 30° + 30° further below level
   for (const slope of [0, 15, 30]) {
     const { segs, mesh } = meshOf(doc), pl = planks(layEdge(mesh.scene, mesh, segs, { edgeApronSlopeDeg: slope, lightHull: false }));
-    // one side at the slope, the other (the high side) at the slope or, where the cap binds, at the cap
+    // the high side at the slope or, where the cap binds, at the cap; the low side its mirror, the same fall from the road
     const off = (side, want) => Math.max(...pl[side].map((a) => Math.abs(a - want)));
     for (const side of ['L', 'R']) assert.ok(pl[side].length >= 50, `control: ${pl[side].length} ${side} rows read`);
-    const best = Math.min(Math.max(off('L', slope), off('R', high(slope))), Math.max(off('R', slope), off('L', high(slope))));
-    assert.ok(best <= 0.1, `${slope}°: the planks lie ${best.toFixed(3)}° off ${slope}° (low side) and ${high(slope)}° (high side) below level`);
+    const best = Math.min(Math.max(off('L', low(slope)), off('R', high(slope))), Math.max(off('R', low(slope)), off('L', high(slope))));
+    assert.ok(best <= 0.1, `${slope}°: the planks lie ${best.toFixed(3)}° off ${low(slope)}° (low side) and ${high(slope)}° (high side) below level`);
   }
   // control: the default (unset) still tilts with the road: 25° from the lateral is 55° below level on the high side and 5° above on the low
   const { segs, mesh } = meshOf(doc), pl = planks(layEdge(mesh.scene, mesh, segs, { lightHull: false })), all = [...pl.L, ...pl.R];
@@ -136,7 +137,7 @@ test('row 8: the pass-clearance rule reads the same plank: on the bank a set slo
       const pts = sec.pts.filter((p) => p.apron), tip = pts.filter((p) => p.u === (i === 0 ? sec.pts[0].u : pts[pts.length - 1].u)).pop();
       const e = sec.pts.find((p) => !p.apron && p.u === tip.u), dX = tip.X - e.X, dY = tip.Y - e.Y;
       const w = [s.L[0] * dX + s.U[0] * dY, s.L[1] * dX + s.U[1] * dY, s.L[2] * dX + s.U[2] * dY], below = Math.asin(-w[1] / Math.hypot(...w)) / DEG;
-      const want = s.L[1] * sec.outs[i] > 0 ? Math.min(slope, S.levelFallMax(1.5) - 30) : slope;   // the high side held at the cap (row 9)
+      const want = s.L[1] * sec.outs[i] > 0 ? Math.min(slope, S.levelFallMax(1.5) - 30) : Math.min(slope, S.levelFallMax(1.5) - 30) + 60;   // the high side held at the cap (row 9); the low side its mirror
       assert.ok(Math.abs(below - want) <= 0.1, `${slope}°, edge ${side}: the rule's plank lies ${below.toFixed(3)}° below level, not ${want}°`);
     }
   }

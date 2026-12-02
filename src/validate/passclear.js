@@ -64,7 +64,7 @@ function depthAcross(X, X0, X1, d0, d1, D = UNDERSKIN_OFFSET_M) {
  * each { u, X, Y, nX, nY (the surface's unit normal, toward the car), dX, dY (the unit direction its hull hangs, away from the car), depth, apron }.
  * Read once per segment. `ring`: the section is a closed ring (texture/flow.js closedRing, as the export reads it: no apron, the plain depth).
  */
-// `rolls` ([edge A, edge B] in degrees, or null): a slope set from level is laid at slopeDeg plus that edge's roll (underskin.js levelRoll), as the export lays it
+// `rolls` ([edge A, edge B] in degrees, or null): a slope set from level is laid at slopeDeg plus the size of that edge's roll (underskin.js levelRoll, levelFall), as the export lays it
 function sectionOf(prof, apronM, ring = false, slopeDeg = APRON_SLOPE_DEG, D = UNDERSKIN_OFFSET_M, rolls = null) {
   // evenly across, at most ACROSS_M apart, both edges and the centre line exactly: a profile's own knots can be 0.1 m apart in an edge zone (137 on
   // ELYSIUM), and every point is read against every point of the other pass

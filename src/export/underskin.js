@@ -78,7 +78,9 @@ function hullPlank(widthM = HULL_PLANK_W, slopeDeg = 25, level = false, depthM =
  * A SLOPE THE TRACK SETS IS MEASURED FROM LEVEL. The plank above (`level`) is laid, row by row and side by side, at its slope plus that side's roll: the angle the
  * side's outward lateral X rises above level in the section, atan2(X·up, N·up) with N the section's up and up the world's +Y in the mesh's own frame (a road cell's
  * mesh lies in its node's frame, which carries the bank: plankIn turns the world's up into it; with none given, the mesh is in the world's frame). So on a bank the high side's plank drops
- * the slope below level and the low side's too, and on a road with no roll it is the plank itself, to the bit. Where level means nothing the roll used is bounded:
+ * the slope below level. The low side's plank mirrors it: it falls as far from the road as the high side's does (levelFall takes the roll's size, not its sign), so it
+ * drops away from the road's edge as steeply as the high side's and never lies nearer level than the slope. On a road with no roll it is the plank itself, to the bit.
+ * Where level means nothing the roll used is bounded:
  * at most LEVEL_ROLL_MAX_DEG either way (the slope range's own end), faded to none as the road rolls from LEVEL_FADE_ROLL[0] to [1] degrees (on its side or upside
  * down) and as the section turns vertical (|(X·up, N·up)| from LEVEL_FADE_UP[1] down to [0]: a loop's vertical), so the plank never steps along the road.
  * A slope the track does not set (the default) keeps the road's own lateral (apron.js apronSettingsOf).
@@ -96,8 +98,11 @@ const LEVEL_ROLL_MAX_DEG = 30, LEVEL_FADE_ROLL = [60, 90], LEVEL_FADE_UP = [0.2,
 const LEVEL_FALL_TABLE = Object.freeze([[1.2, 27.75], [1.3, 30], [1.4, 32], [1.5, 34], [1.6, 36], [1.7, 37.75], [1.8, 39.5], [1.9, 41.25], [2, 42.75], [2.1, 44.25], [2.2, 45.75], [2.3, 47], [2.4, 48.25], [2.5, 49.5], [2.6, 50.75], [2.7, 51.75], [2.8, 53], [2.9, 54], [3, 55.25]].map(Object.freeze)), LEVEL_FALL_MARGIN_DEG = 3;
 /** the most a level plank may fall from the road, in degrees, over an underside depthM deep (LEVEL_FALL_TABLE) */
 function levelFallMax(depthM = UNDERSKIN_OFFSET_M) { let f = LEVEL_FALL_TABLE[0][1]; for (const [d, x] of LEVEL_FALL_TABLE) if (d <= depthM + 1e-9) f = x; return f - LEVEL_FALL_MARGIN_DEG; }
-/** a level plank's fall from the road, in degrees, on a side its roll turns by rc: slopeDeg + rc, never past maxDeg (or the slope itself, if that is further) */
-function levelFall(slopeDeg, rc, maxDeg = levelFallMax()) { const f = slopeDeg + rc, top = Math.max(slopeDeg, maxDeg); return f > top ? { fallDeg: top, capped: true } : { fallDeg: f, capped: false }; }
+/**
+ * a level plank's fall from the road, in degrees, on a side its roll turns by rc: slopeDeg + |rc|, never past maxDeg (or the slope itself, if that is further). The roll's
+ * size, not its sign: the high side (rc above 0) falls to the slope below level, and the low side mirrors it, the same fall from the road the other way.
+ */
+function levelFall(slopeDeg, rc, maxDeg = levelFallMax()) { const f = slopeDeg + Math.abs(rc), top = Math.max(slopeDeg, maxDeg); return f > top ? { fallDeg: top, capped: true } : { fallDeg: f, capped: false }; }
 /** the roll, in degrees, a level plank is turned by on the side whose outward lateral is X, under the section's up Nc (bounded and faded, as above) */
 function levelRoll(X, Nc, up = null) {
   const xu = up ? dot3(X, up) : X[1], nu = up ? dot3(Nc, up) : Nc[1], r = Math.hypot(xu, nu);
@@ -108,7 +113,7 @@ function levelRoll(X, Nc, up = null) {
   const fUp = r >= LEVEL_FADE_UP[1] ? 1 : (r - LEVEL_FADE_UP[0]) / (LEVEL_FADE_UP[1] - LEVEL_FADE_UP[0]);
   return Math.max(-LEVEL_ROLL_MAX_DEG, Math.min(LEVEL_ROLL_MAX_DEG, rho)) * fRoll * fUp;
 }
-/** the plank as laid on one side of one row: `plank` itself unless it is a level plank turned by a roll (levelRoll); then { W, drop } at its slope plus that roll */
+/** the plank as laid on one side of one row: `plank` itself unless it is a level plank turned by a roll (levelRoll); then { W, drop } at its slope plus that roll's size (levelFall) */
 function plankAt(plank, X, Nc) {
   if (plank.levelDeg === undefined) return plank;
   const rc = levelRoll(X, Nc, plank.up || null);

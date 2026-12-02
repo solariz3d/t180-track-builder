@@ -5,6 +5,14 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Track ▸ Edge apron's Slope: on a bank the low side drops away from the road as steeply as the high side.** Measured from level on both sides, the low side of a bank turned up toward the road: on a cupped road banked past the cup's rim it lay level with the road's surface or above it, and caught nothing that dropped off that edge. The high side is still laid from level, held back on a steep bank as before; the low side now mirrors it, falling the same angle below the road's edge. A road with no bank is laid exactly as before, and saved tracks need nothing done; a banked track that sets a slope gets the new low side when it is exported again.
+
+### Known issues
+
+- **On a road banked more than 30°, the high side's apron rises above level.** The turn toward level is at most 30°, so past that the high side lies above level by the rest of the bank: at a 56° bank with the slope at 0°, 26° above level, its outer edge about 1 m above the road's edge for a 2 m apron.
+
 ## [0.4.42] - 2026-12-02
 
 ### Changed
