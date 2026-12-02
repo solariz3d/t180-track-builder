@@ -6,7 +6,7 @@
 //   dotStations(stations, run, project, o) -> [s, ...]                    the stations of the dot rows on the selected run, thinned in metres and on screen
 //   glyphOf(zone, u, alt)                  -> { kind, place }              the glyph a zone shows on hover (app/core/handles.js's brush kinds) and where it stands across
 //   acrossAt(path, segments, m, u)         -> { pos, U, L } | null         a point on the road's own surface at share u across it, with its normal and outward direction
-// (the user, 15:12: "the mouse click gives a singular point you then drag to sculpt the track simple as that"): Grab no longer
+// The click gives a single point that is dragged to sculpt the track: Grab no longer
 // locks an axis. The pressed point follows the pointer on the grab plane, and the road around it follows with the radius as the softness:
 //   planePoint(ray, at, forward)           -> [x, y, z] | null             where the pointer's ray meets the plane through the hit facing the camera
 //   frameAt(path, segments, s, u)          -> frame | null                 the road's frame and section at the press, what follow reads
@@ -150,7 +150,7 @@ function frameAt(path, segments, s, u) {
  * section's plane (R, U0), and:
  *   - within the centre band (|u| < HINGE_U: there is no side at the centreline) the section slides whole, l by the across and h by the up (h is along WORLD up, so
  *     h = the up / (U0 · world up));
- *   - (the user, 15:39: "it should only affect one side of the track, which would be where the mouse is being clicked, not both sides"):
+ *   - only the side of the track where the mouse is clicked is affected, not both sides:
  *     anywhere else, the FAR rim stays where it is and the pressed point follows: the chord from the far rim to the point turns (phi) and stretches (w, the section
  *     scaled about the far rim), and the centre moves with it (l, h). So the side pressed moves most and the far half tilts less and less toward the far rim, which
  *     does not move. The section is the same shape at any width (its knots are shares of it), so this holds at any bank: l is
@@ -170,7 +170,7 @@ function follow(delta, frame, piece = {}) {
   if (!(Math.abs(frame.u) >= HINGE_U)) return slide(e, v);
   const v0 = rot(oP[0] - oF[0], oP[1] - oF[1]), n0 = Math.hypot(v0[0], v0[1]);
   if (!(n0 > 1e-9)) return slide(e, v);
-  // L271 (D678 probe 2, candidate 3; his word, 01:35: "2. yes? I think?"): THE GRAB ALONG THE SLOPE. The drag's HORIZONTAL part (e) moves the point along the chord's
+  // THE GRAB ALONG THE SLOPE. The drag's HORIZONTAL part (e) moves the point along the chord's
   // own slope, by its share along the chord (e·cx along the chord's unit direction), so a pull out or in stretches the road and does not turn it: a banked road keeps its
   // bank, and its middle follows the slope (up on a bank toward the pull, down on one away). The vertical part (v) is added as before, so a lift still turns the chord: that
   // is how a lift banks the road (row 14f). On a level chord (cx ±1, cy 0) this is the drag as it was, to the bit

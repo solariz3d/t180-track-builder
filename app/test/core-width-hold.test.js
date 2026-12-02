@@ -1,8 +1,8 @@
 // core-width-hold.test.js: node --test app/test/core-width-hold.test.js
-// L264, THE WIDTH HOLDS AFTER A BRUSH (his choice, 2026-11-27, the first of two options: Extend holds the width, as the width field says, "left as shown, it keeps
-// it"). A width brush at the head leaves the open end on the brush's falloff, still narrowing: 19.1 m brushed +1.37 at the head (s0 = end - 5, r 20) ends 20.463 m,
+// THE WIDTH HOLDS AFTER A BRUSH (2026-11-27: Extend holds the width, as the width field says: a width left as
+// shown is kept). A width brush at the head leaves the open end on the brush's falloff, still narrowing: 19.1 m brushed +1.37 at the head (s0 = end - 5, r 20) ends 20.463 m,
 // -0.001005 m per m. Extend with the width left as shown CONTINUED that slope (src/core/extend.js: a channel with no target goes on as v + m*s, ref 09 §2), about
-// 10 cm every 100 m, before L264. Now a width with no target, at a head where the width is still changing, is brought to rest at the head's own width within the
+// 10 cm every 100 m, before this. Now a width with no target, at a head where the width is still changing, is brought to rest at the head's own width within the
 // piece's first knot span (at most 20 m), by the blend a typed width takes, and ends there level. The width only: the turn and climb keep going, and the bank, cup,
 // edges and right width are as they were (measured, not changed).
 'use strict';
@@ -20,7 +20,7 @@ const ROADS = {
   edge: () => extend(extend(D.createDoc('hold'), { length: 120, first: { w: 19.1, e: 10 }, targets: { kh: 0 } }), { length: 300, transition: 60, targets: { kh: 1 / 400 } }),
   split: () => extend(extend(extend(D.createDoc('hold'), { length: 120, first: { w: 19.1 }, targets: { kh: 0 } }), { length: 300, transition: 60, targets: { kh: 1 / 400 } }), { length: 100, targets: { wd: 3.5 } }),
 };
-/** A shell on `road`, brushed at the head as B's F3 case is: the rate brush, centred 5 m before the end, radius 20 m, so the open end sits on its falloff. */
+/** A shell on `road`, brushed at the head as the F3 case is: the rate brush, centred 5 m before the end, radius 20 m, so the open end sits on its falloff. */
 async function brushedAtHead(channel = 'w', delta = 1.37, road = 'plain') {
   const s = await createCoreShell({ brushFn: null, autosaveMs: 0 }); s.commitDoc(ROADS[road]());
   const L = s.getState().history.present.pieces.reduce((a, P) => a + P.length, 0);
@@ -51,8 +51,8 @@ test('L264: the held width joins the brushed road with no kink (value and slope 
     assert.equal(D.jointProblem(D.pieceEnd(prev), P, D.kindOf(prev)), null, `${length} m: the document's own joint check`);
     const c = P.channels.w, h = P.knots.length ? P.knots[0] : P.length, startSlope = (3 * (c[1] - c[0])) / h;
     assert.equal(c[0], a.v, `${length} m: the width at the joint`);
-    // AMENDED, L268, pane B: the slope at the joint is stored in the second control point, rounded to the width's 4 decimals (D.DEC.w), so it is the head's to within
-    // half that quantum over a third of the first span: 1.5e-4 / h. The fixed 2e-5 held for the old first spans (20 m and 10 m) only. Laid as a short ramp (L268)
+    // AMENDED: the slope at the joint is stored in the second control point, rounded to the width's 4 decimals (D.DEC.w), so it is the head's to within
+    // half that quantum over a third of the first span: 1.5e-4 / h. The fixed 2e-5 held for the old first spans (20 m and 10 m) only. Laid as a short ramp
     // the hold's first span is a quarter of its ramp, 2.5 m on a 10 m piece, where the two nearest storable slopes are -0.00096 and -0.00108 against -0.001005: no
     // stored piece meets 2e-5 there. The bound below is that rounding exactly: tighter than 2e-5 on a 20 m span (7.5e-6), and the document's own joint check allows 6e-4
     assert.ok(Math.abs(startSlope - a.m) <= (1.5 * 10 ** -D.DEC.w) / h + 1e-12, `${length} m: the width's slope at the joint, ${startSlope} against the brushed road's ${a.m}, more than its storage rounding (${((1.5 * 10 ** -D.DEC.w) / h).toExponential(2)}) apart`);
@@ -91,9 +91,9 @@ test('L264: only the width is held: the turn and the climb, and the bank, cup, e
   }
 });
 
-// L268 (E's read of L264, handback/p-l264-read-E_2026-11-27.md §2 and §3): FITTED by least squares the hold rang. After a steep head the width swung about 3.7 × the
+// FITTED by least squares the hold rang. After a steep head the width swung about 3.7 × the
 // head's slope past the head's and was over 1 mm off until 88 to 96 m of a 100 m piece. The hold is now laid as a typed width's short ramp is (extend.js rampControl).
-// The heads of E's table, built as E built them: the app's brush (createCoreShell's default brushFn), Sculpt's grab (beginFollow), and a width ramp given to the core
+// The heads, built as they were measured: the app's brush (createCoreShell's default brushFn), Sculpt's grab (beginFollow), and a width ramp given to the core
 // as one number transition, which the fit ends off level (drag-ghost row 5's head).
 const sumOf = (s) => s.getState().history.present.pieces.reduce((a, P) => a + P.length, 0);
 async function appShell() { const s = await createCoreShell({ autosaveMs: 0 }); s.commitDoc(ROADS.plain()); return s; }
@@ -110,7 +110,7 @@ const E_HEADS = [
   ['grab, w +1.37 at end-5, r 20', grabAt(5, 20, 1.37)], ['grab, w +2 at end-10, r 20', grabAt(10, 20, 2)], ['grab, w -2 at end-20, r 30', grabAt(20, 30, -2)],
   ['a width ramp ended off level by a number transition', numberTransition],
 ];
-/** One Extend of 100 m as shown from the head `make` leaves: the head, the new piece, and E's measure (the largest w − head, and the last station, every 0.1 m,
+/** One Extend of 100 m as shown from the head `make` leaves: the head, the new piece, and the measure (the largest w − head, and the last station, every 0.1 m,
  *  where |w − head| is over 1 mm). */
 async function heldAfter(make) {
   const s = await make(), prev = lastOf(s), head = D.pieceEnd(prev).w;
@@ -146,11 +146,11 @@ test('L268: a held width beside a typed bank, cup or edge on a short piece keeps
   }
 });
 
-// D678 (E's read of L268, handback/p-d678-ripple-read-E_2026-11-27.md §5 F4; the librarian's ruling: the path a Turn or a Sharp lays must not depend on whether the
-// width was still changing at the head). The hold's extra knots were the whole piece's, and Turn by's ease, the corner list's and Sharp's turn ramp were laid on them:
+// The path a Turn or a Sharp lays must not depend on whether the
+// width was still changing at the head. The hold's extra knots were the whole piece's, and Turn by's ease, the corner list's and Sharp's turn ramp were laid on them:
 // after a width brush, Turn by -90 over 200 ended 31.7 cm from where it ends from a level head, a corner of 30 with an extra 20 from 50 1.9 cm, Sharp -60 R40 ramp 8
 // 13.9 cm. The path's measure: the new pieces' count and lengths, the turn and climb every 0.05 m to one step of their stored decimals (1e-9 rad per m), and the
-// end point (the adapter's path, its last sample) to one step of a length (1e-4 m). The head is E's E4, the app's brush +5 at 30 m before the end, r 40.
+// end point (the adapter's path, its last sample) to one step of a length (1e-4 m). The head is the app's brush +5 at 30 m before the end, r 40.
 const A = require('../../src/core/adapter.js');
 const endPoint = (d) => A.toPath(d, { step: 0.25 }).path.samples.at(-1).pos;
 async function pathFrom(call) {
@@ -178,8 +178,8 @@ test('D678: after a width brush, Turn by -90 over 200 lays the same path as from
   samePath(await pathFrom((s) => s.extendTurnBy(asShownOpts(s, 200), -90)), 'Turn by -90 over 200');
 });
 
-// the extra from 10 m starts inside the hold's first 20 m: laying the hold before the corner list's knots went in moved that path 6.7 cm (pane B's scratch
-// d9check678.js, the width-hold harness's D9); an extra from 50 m does not reach the hold and could not see it
+// the extra from 10 m starts inside the hold's first 20 m: laying the hold before the corner list's knots went in moved that path 6.7 cm (a scratch
+// measure); an extra from 50 m does not reach the hold and could not see it
 test('D678: after a width brush, a corner of 30 with an extra 20 from 50, or from 10 (inside the hold), lays the same path as from a level head', async () => {
   for (const from of [50, 10]) samePath(await pathFrom((s) => s.extend({ ...asShownOpts(s), turnDeg: 30, changes: { turnDeg: [{ from, deg: 20 }] } })), `the corner list, its extra from ${from} m`);
 });
@@ -199,10 +199,10 @@ test('D678: after a width brush, Turn by and the corner list still hold the widt
   }
 });
 
-// D678 (pane B), the held pair: the hold leaves the head at the head's own width slope, as near as a stored width allows. A width is stored to one step (1e-4 m), so
+// The held pair: the hold leaves the head at the head's own width slope, as near as a stored width allows. A width is stored to one step (1e-4 m), so
 // its second control point can be half a step off, and the slope it leaves with half a step over a third of the first knot span (1.5e-4 / the first knot, per m).
 // Set from the head on the piece's first knot it is within that; carried there by the knot insertion it is rounded twice and was not: after the grab below, Sharp
-// ramp 1 (its first knot 0.74 m) left 3.2e-4 per m off the head's slope, where the bound is 2.0e-4 (pane B's scratch resetstep678.js).
+// ramp 1 (its first knot 0.74 m) left 3.2e-4 per m off the head's slope, where the bound is 2.0e-4 (a scratch measure).
 test('D678: after a steep grab or a brush, Sharp ramp 1 leaves the head at the head\'s width slope, within half a stored step of width over a third of its first knot span', async () => {
   for (const [what, make] of [['the grab, w +4 at the end, r 5', grabAt(0, 5, 4)], ['the brush, +1.37 at end-5, r 20', brushAt(5, 20, 1.37)]]) {
     const s = await make(), prev = lastOf(s), n = piecesOf(s), head = D.pieceEnd(prev).w; s.extendSharp(asShownOpts(s), { deg: -60, R: 40, ramp: 1 });

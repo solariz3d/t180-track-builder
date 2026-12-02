@@ -1,5 +1,5 @@
 // core_piece.test.js: node --test test/core_piece.test.js   (under the heavy-run lock, --max-old-space-size=4096, --test-concurrency=1)
-// D240, the CORE half of SAVED PIECES (src/core/piece.js; the user: "can we keep only the equation mode? And then we can save pieces from that we make"). EXPORT tier: it adds a
+// The CORE half of SAVED PIECES (src/core/piece.js: pieces made in the equation mode are saved and reused). EXPORT tier: it adds a
 // document schema (t180b.piece/1), so the rows that matter most are the ones that hold the export still. Stated before the tests were written:
 //   1  the relative form: a state channel is stored as its change from the run's start (its first point 0) plus the start, a rate as the document holds it, and putting them back
 //      gives the saved numbers EXACTLY (on real, closed-and-adjusted laps of all three kinds); the text is canonical and round-trips
@@ -210,7 +210,7 @@ test('row 5: the mirror: a mirrored run\'s path is the mirror image of the origi
 
 test('row 6: jumps in a run: a run with a flight in the middle and one that starts with a flight are saved with their flights as they were, and go in at another head', () => {
   let d = extend(D.createDoc('j'), { length: 250, family: 'bowl' }); d = D.appendPiece(d, D.flightPiece({ forward: 28, up: -1.5, pitch: -2 * DEG })); d = extend(d, { length: 200, transition: 80, targets: { kh: 1 / 300 } });
-  // CHANGED D258 (the free jump): a flight is saved as its landing's pose (forward, up, pitch here); its landing is NOT C1 with the take-off, so it goes in as saved
+  // CHANGED (the free jump): a flight is saved as its landing's pose (forward, up, pitch here); its landing is NOT C1 with the take-off, so it goes in as saved
   const mid = PC.saveRun(d, 0, 2, { name: 'road jump road' }); assert.deepEqual(mid.pieces.map((P) => P.type), ['road', 'flight', 'road']); assert.deepEqual([mid.pieces[1].forward, mid.pieces[1].up, mid.pieces[1].pitch], [28, -1.5, q9(-2 * DEG)]);
   const head = extend(D.createDoc('h'), { length: 180, family: 'bowl', first: { w: 26 } }), put = PC.insert(head, mid); assert.deepEqual(put.pieces.slice(1).map((P) => P.type), ['road', 'flight', 'road']); D.checkDoc(put);
   assert.equal(put.pieces[2].forward, 28); assert.deepEqual(A.toPath(put).path.samples.every((s) => s.pos.every(Number.isFinite)), true);
@@ -221,7 +221,7 @@ test('row 6: jumps in a run: a run with a flight in the middle and one that star
 const q9 = (x) => Number(x.toFixed(9));
 
 // row 6c (the P49/P51 ruling): a run that STARTS with a jump, put in after a head that is CURVING AND CLIMBING (and banked): it goes in exactly as saved
-// (D258: the landing is not joined to the take-off), so nothing of the head's turn, climb or offsets reaches the landing; a landing damaged to start turning is refused by name
+// (the free jump: the landing is not joined to the take-off), so nothing of the head's turn, climb or offsets reaches the landing; a landing damaged to start turning is refused by name
 test('row 6c: a run that starts with a jump goes in exactly as saved after a curving, climbing, banked head (mirrored too); a landing that does not start level is refused by name (LANDING)', () => {
   let d = extend(D.createDoc('j'), { length: 250, family: 'bowl' }); d = D.appendPiece(d, D.flightPiece({ forward: 28, up: -1.5, pitch: -2 * DEG }));
   d = extend(d, { length: 200, transition: 80, targets: { kh: 1 / 300, w: 30 } }); d = extend(d, { length: 150 });
@@ -288,7 +288,7 @@ test('row 8: a malformed file is refused BY NAME, case by case (the good one sti
   { const o = goodCup(); delete o.pieces[0].channels.c; refuses(o, 'MIXED_RUN'); }   // one piece loses its cup: the run is mixed
   { const o = good(); o.pieces[1].channels.w = o.pieces[1].channels.w.map((v) => v + 3); refuses(o, 'JOINT', /joint must meet smoothly/); }   // amended: the text is in plain words now, so no doc or decision reference reaches the screen
   { const o = goodCup(); o.pieces[1].channels.c = o.pieces[1].channels.c.map((v, i) => (i < 3 ? v : v + 200)); refuses(o, 'BAD_CUP'); }
-  // CHANGED D258 (the free jump): a flight in a piece file is its landing's pose (forward, left, up, heading, pitch, bank); the old gap/drop/land shape is OLD_FLIGHT
+  // CHANGED (the free jump): a flight in a piece file is its landing's pose (forward, left, up, heading, pitch, bank); the old gap/drop/land shape is OLD_FLIGHT
   const fl = (o = {}) => ({ type: 'flight', forward: 20, left: 0, up: 0, heading: 0, pitch: 0, bank: 0, ...o });
   { const o = good(); o.pieces.splice(1, 0, fl({ forward: 0 })); refuses(o, 'FLIGHT_TOO_SHORT'); } { const o = good(); o.pieces.splice(1, 0, fl({ up: 'x' })); refuses(o, 'BAD_PIECE_NUMBER'); } { const o = good(); o.pieces.splice(1, 0, fl({ id: 'p9' })); refuses(o, 'BAD_PIECE_FIELD'); }
   { const o = good(); o.pieces.splice(1, 0, { type: 'flight', gap: 20, drop: 0, land: 0 }); refuses(o, 'OLD_FLIGHT'); }
@@ -309,7 +309,7 @@ test('row 8b: a mixed run is refused at SAVE too (MIXED_RUN), and a run of one k
 test('row 9: ranges, names, limits and the summary a library list shows', () => {
   const H = legacyLap(), n = H.pieces.length;
   for (const [a, b] of [[-1, 2], [0, n], [1.5, 2], [0, NaN], [undefined, 1]]) assert.throws(() => PC.saveRun(H, a, b, { name: 'x' }), (e) => e.code === 'BAD_RANGE', `${a}..${b}`);
-  // 3..2 left this list with D250 item 4: on a CLOSED lap it is the run across the start line (row 11a); on an OPEN track it is still BAD_RANGE (row 11d)
+  // 3..2 left this list when the run across the start came in: on a CLOSED lap it is the run across the start line (row 11a); on an OPEN track it is still BAD_RANGE (row 11d)
   assert.throws(() => PC.saveRun({ ...H, closed: false }, 3, 2, { name: 'x' }), (e) => e.code === 'BAD_RANGE', '3..2 on the open track');
   assert.throws(() => PC.saveRun(H, 0, 1, { name: '../x' }), (e) => e.code === 'BAD_PIECE_NAME'); assert.throws(() => PC.saveRun(H, 0, 1, {}), (e) => e.code === 'BAD_PIECE_NAME'); assert.throws(() => PC.saveRun(null, 0, 1, { name: 'x' }), (e) => e.code === 'BAD_DOC');
   for (const name of ['a', 'A b_c-d', 'x'.repeat(60), '9 lives']) assert.equal(PC.saveRun(H, 0, 0, { name }).name, name);
@@ -378,7 +378,7 @@ test('row 5b: a mirror flips the bank EXACTLY, the start bank included (a run th
   a.forEach((P, i) => { for (const ch of D.CHANNELS) { const neg = ['kh', 'phi', 'l'].includes(ch); assert.deepEqual(b[i].channels[ch], neg ? P.channels[ch].map((x) => (x === 0 ? 0 : -x)) : P.channels[ch], `piece ${i}: ${ch} ${neg ? 'is negated' : 'is the same'}`); } });
 });
 
-// CHANGED D258 (the free jump): the landing after a run's leading jump is the user's own piece, NOT C1 with the take-off, so it goes in AS SAVED: level (turn and
+// CHANGED (the free jump): the landing after a run's leading jump is the user's own piece, NOT C1 with the take-off, so it goes in AS SAVED: level (turn and
 // climb 0, the document's landing rule), its own width (was: the head's width carried through the jump)
 test('row 6b: a run that starts with a jump, put at a head that is TURNING and CLIMBING, has its road after the jump start level (turn and climb 0) with its own saved width', () => {
   let j = extend(D.createDoc('j'), { length: 200, family: 'bowl', first: { w: 24 } }); j = D.appendPiece(j, D.flightPiece({ forward: 25, up: -1, pitch: -2 * DEG })); j = extend(j, { length: 100 });
@@ -394,7 +394,7 @@ test('row 4c: a closed track says CLOSED whatever the run is: a legacy run into 
   assert.throws(() => PC.insert(closedCup, legacyRun), (e) => e.code === 'CLOSED');
 });
 
-// ── DELETE (the user's amendment of 08:55): pieces at the open end simply go; in the middle the two sides are re-joined C1; if that cannot be done without moving the far side, REFUSED BY NAME ──
+// ── DELETE (as amended): pieces at the open end simply go; in the middle the two sides are re-joined C1; if that cannot be done without moving the far side, REFUSED BY NAME ──
 const TURN = 1 / 180;
 /** An open track of four pieces of each kind: a straight, two turns, a straight again. */
 const openDocs = {
@@ -450,7 +450,7 @@ for (const kind of ['legacy', 'cup', 'tube']) {
 test('row 10h: a tube after a CUP head starts at twice the edge of the cup (tNext), so the rendered edge is continuous across the re-join', () => {
   const d = openDocs.kinds(); assert.deepEqual(d.pieces.map((P) => D.kindOf(P)), ['legacy', 'cup', 'cup', 'tube', 'tube']);
   const o = PC.deleteRun(d, 2); D.checkDoc(o); assert.equal(o.pieces[2].tube, true); assert.ok(Math.abs(o.pieces[2].channels.t[0] - 2 * D.pieceEnd(d.pieces[1]).c.v) < 1e-5 && o.pieces[2].channels.t[0] > 70, 'a tube starts at twice the edge the cup before it ends at');
-  // D466 (P): since D459 a ramp holds its target EXACTLY (extend.js fitWithHold), so kinds()'s two cups both end at 40.000° and the delete above re-joins the sides AS THEY ARE: the
+  // Since a ramp holds its target EXACTLY (extend.js fitWithHold), so kinds()'s two cups both end at 40.000° and the delete above re-joins the sides AS THEY ARE: the
   // tNext line of deleteRun is never reached by it (on 0.4.19 the first cup's fitted end rang to 39.72°, which is why it was). The rule needs a track whose sides do NOT join: a
   // second cup that ramps on to 60 and a tube that starts from it at 120; deleting that cup must bring the tube to 2 × 40 = 80 (tNext), never to the head's own sweep (a cup has none: 0)
   let k = extend(D.createDoc('del kinds 2'), { length: 100, family: 'bowl' }); k = extend(k, { length: 80, transition: 40, targets: { c: 40 } }); k = extend(k, { length: 80, transition: 40, targets: { c: 60 } }); k = extend(k, { length: 80, transition: 40, targets: { t: 300, w: 30 } });
@@ -471,7 +471,7 @@ test('row 10d: jumps: deleting the road before a jump, a jump itself, and the ro
   const c = PC.deleteRun(d, 3); assert.deepEqual(c.pieces, d.pieces.slice(0, 3), 'the last road: the track now ends at the jump');
 });
 
-// D243 follow-up (C's look at 47820c4): LAND ON ROAD FIRST through the saved pieces. Before 47820c4, deleting the road between two jumps and adding a run that
+// A follow-up of 47820c4: LAND ON ROAD FIRST through the saved pieces. Before 47820c4, deleting the road between two jumps and adding a run that
 // starts with a jump at a head that is a jump both BUILT a track with two jumps in a row; a hand-made file that starts with two jumps was listed as good.
 const twoJumps = () => { let d = openDocs.jump(); d = D.appendPiece(d, D.flightPiece({ forward: 20, up: -0.5, pitch: 0 })); return extend(d, { length: 120 }); };   // road, road, flight, road, flight, road
 test('row 10i: deleting the road between two jumps is REFUSED BY NAME (DELETE_REJOIN, naming land on road first), and nothing is touched', () => {
@@ -485,7 +485,7 @@ test('row 10j: a run that starts with a jump, added at a head that IS a jump, is
   assert.throws(() => PC.insert({ ...d, pieces: atJump }, lead), (e) => e instanceof D.CoreError && e.code === 'JUMP_AFTER_JUMP');
   assert.deepEqual(PC.insert({ ...d, pieces: d.pieces.slice(0, 2) }, lead).pieces.map((P) => P.type), ['road', 'road', 'flight', 'road'], 'control: at a road head');
 });
-// D250 item 4 (the user: "Short way across start"): on a CLOSED lap, saveRun(d, from, to) with from > to is the run ACROSS THE START LINE (from..last, then 0..to)
+// The short way across the start: on a CLOSED lap, saveRun(d, from, to) with from > to is the run ACROSS THE START LINE (from..last, then 0..to)
 test('row 11a: across a closed lap\'s start line the run is the pieces either side of it, in lap order, and putting it back gives those very pieces (legacy, cup, tube)', () => {
   for (const [kind, mk] of Object.entries(LAPS)) {
     const H = mk(), n = H.pieces.length;
@@ -563,7 +563,7 @@ test('row 10g: EVERY range of every kind of track either goes through as a valid
   assert.ok(ok > 30 && refused >= 1 && rejoined >= 6, `ok ${ok}, refused ${refused}, rejoined ${rejoined}`);
 });
 
-// D240 F1 (C's non-author look): a run is checked by ONE checkDoc of the assembled run, not piece by piece through appendPiece, which re-checked the
+// A run is checked by ONE checkDoc of the assembled run, not piece by piece through appendPiece, which re-checked the
 // whole growing document each time (measured on the same machine: 2,000 pieces 5.9 s before, 20 ms after). The bound below is generous (100x the new
 // time) so it does not flake; the old code fails it. And a fault at the LAST piece of the longest run is still refused by name, naming that piece.
 test('row 9b: a run at the limit (2,000 pieces) parses in well under 2 s, and a broken joint at its last piece is still refused BY NAME', () => {

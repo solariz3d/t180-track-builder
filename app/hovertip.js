@@ -1,19 +1,17 @@
-// app/hovertip.js: the HOVER CARD, the page's own tooltip in the look's colours (D581; the user, 2026-10-31: "can u do a custom window for the hover prompts
-// that goes with the theme?"). node --test app/test/hovertip.test.js
+// app/hovertip.js: the HOVER CARD, the page's own tooltip in the look's colours. node --test app/test/hovertip.test.js
 //
 // EVERY element with a `title`, wherever it comes from (index.html, or any module that sets one, now or later), gets the card instead of Windows' own tooltip:
 // one listener on the document, so nothing has to be wired per element.
 //   · THE TITLE STAYS THE SOURCE. While the pointer is over an element its `title` is moved into `data-tip` (so Windows has none to draw), and put back when the
 //     pointer leaves. Code that reads or sets a title keeps working; a title set while the element is hovered is moved again and the card shows the new words.
 //   · AND EVERY TITLED ELEMENT AROUND IT. Windows draws the tooltip of the nearest element that still has one, so a titled box inside a titled row (the "early" box
-//     in its span, a readout chip in its box) would get both the card and Windows' tooltip (the user, 2026-11-10: "it shows both the designed explanation window,
-//     and the auto windows hove window explanation"). Every titled element from the hovered one up to the document is moved aside and put back; the card says the
+//     in its span, a readout chip in its box) would get both the card and Windows' tooltip. Every titled element from the hovered one up to the document is moved aside and put back; the card says the
 //     nearest one's words, and a title set on any of them while hovered is moved aside again.
 //   · SHOWN after DELAY_MS of hover, beside the pointer (below and right; above or left where the window ends), always wholly inside the window.
 //   · HIDDEN on leaving the element, a scroll or wheel anywhere, any key, a press (a drag starts with one) and the window losing focus. It never takes focus and
 //     never catches the pointer (pointer-events: none; no tabindex).
 //   · ITS LOOK is the menus': the card carries the `more-menu` class, so each look's own menu panel (surface, border, radius and the blur that look allows its
-//     menus, D547 Part 2) draws it, and index.html's #hovertip rule gives it the look's --accent as its top edge. Nothing here names a look.
+//     menus) draws it, and index.html's #hovertip rule gives it the look's --accent as its top edge. Nothing here names a look.
 'use strict';
 
 const DELAY_MS = 400, GAP_X = 14, GAP_Y = 18, EDGE = 8;

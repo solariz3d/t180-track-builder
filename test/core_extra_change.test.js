@@ -1,6 +1,6 @@
 // core_extra_change.test.js: node --test test/core_extra_change.test.js
-// AN EXTRA BANK, WIDTH, CUP OR EDGE CHANGE IS REFUSED ONLY WHERE THE BUILT ROAD CANNOT CARRY IT (the user, 2026-11-10, after the extra turn was freed: "now the same thing
-// happens when I want to bank the turn that u fixed, it jumps to -5 degrees and then stops"; "its the extra banking btw"). An extra change was held to the route's comfort
+// AN EXTRA BANK, WIDTH, CUP OR EDGE CHANGE IS REFUSED ONLY WHERE THE BUILT ROAD CANNOT CARRY IT (a reported case of 2026-11-10, after the extra turn was freed: an
+// extra bank on such a turn stopped at −5 degrees). An extra change was held to the route's comfort
 // length (the bank 31.5·√degrees), where a first one over the whole piece is not. Now each is refused only below the span at which the BUILT road still reaches its value
 // and holds the value before its mark (src/core/extend.js), measured on the built road:
 //   the width: 40 m, whatever the change (shorter, the fit overshoots its target by up to 0.2 m at 37 to 39 m)
@@ -9,10 +9,10 @@
 //   the hold, except where the road turns, and where the change turns the bank back the other way (the adapter pins the bank's turning point); so a span the comfort
 //   length passes is laid as before, and a shorter one is laid when the built road of THIS piece holds
 //   (within 0.5° of the document before the mark, and of the target at the change's end, never outside the two).
-// His track (test/fixtures/extra-bank-short-2026-11-10.t180track): a 1,000 m straight, then 125 m: turn −90°, an extra turn of +90° from 62.5 m, bank 0.13°, an extra bank
+// The reported track (test/fixtures/extra-bank-short-2026-11-10.t180track): a 1,000 m straight, then 125 m: turn −90°, an extra turn of +90° from 62.5 m, bank 0.13°, an extra bank
 // to −5.49° from 47.5 m (77.5 m of room).
-//   1  his 125 m piece is what his fields lay (the fixture is what the rows below lay on)
-//   2  on his piece the extra bank to −20° from 47.5 m is laid: the built bank reaches −20° at the end, and before the mark the road is his piece's (the document's control
+//   1  its 125 m piece is what its fields lay (the fixture is what the rows below lay on)
+//   2  on that piece the extra bank to −20° from 47.5 m is laid: the built bank reaches −20° at the end, and before the mark the road is that piece's (the document's control
 //      points and knots byte for byte, the built positions and tangents byte for byte, the built roll within 1e-6 rad)
 //   3  the same to −45°
 //   4  on a straight road's end, a bank change the built road rounds back over its hold is still refused by name, in the words of the real limit; at the comfort length it is laid
@@ -23,8 +23,8 @@
 //      does not hold it, naming a span that holds (and, past a single-span spike, the longest shorter one)
 //   9  the built bank of the piece being laid is read with the piece before it alone, and that is the whole track's (to 1e-12 rad)
 //  10  the bank under its fit floor, 26 m, is refused by name, naming it (0.5 m and 25.9 m), as the width, cup and edges are under theirs
-//  11  what frees his piece, read apart: on his piece an extra bank the SAME way as his first (+20°) is laid too, because the road turns there; on a straight 125 m piece
-//      his −20° is laid because it turns the bank back from his +0.13°, and +20° the same way is refused
+//  11  what frees that piece, read apart: on it an extra bank the SAME way as its first (+20°) is laid too, because the road turns there; on a straight 125 m piece
+//      its −20° is laid because it turns the bank back from its +0.13°, and +20° the same way is refused
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -36,7 +36,7 @@ const TB = require('../src/core/turnby.js');
 
 const DEG = Math.PI / 180;
 const HIS = D.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'extra-bank-short-2026-11-10.t180track'), 'utf8'));
-const straight = Object.freeze(D.checkDoc({ ...HIS, pieces: HIS.pieces.slice(0, 1) }));   // his track up to the 125 m piece
+const straight = Object.freeze(D.checkDoc({ ...HIS, pieces: HIS.pieces.slice(0, 1) }));   // the reported track up to the 125 m piece
 const his = (bank) => ({ length: 125, turnDeg: -90, targets: { phi: 0.13 * DEG }, bankShape: 'rounded', changes: { turnDeg: [{ from: 62.5, deg: 90 }], phi: [{ from: 47.5, target: bank * DEG }] } });
 /** The built bank of piece i (the adapter's: bankPlan where it re-lays the bank, else the document's). */
 const builtBank = (d, i) => { const plan = A.bankPlan(d), P = d.pieces[i]; return (t) => (plan[i].fn ? plan[i].fn(t) : D.channelValue(P, 'phi', t)); };
@@ -117,7 +117,7 @@ test('row 9: the built bank of the piece being laid is read with the piece befor
   const A2 = require('../src/core/adapter.js');
   let d = X.extend(flat(), { length: 300, targets: { phi: 20 * DEG } });
   d = TB.extendCorner(d, { length: 400, turnDeg: 60, targets: { phi: -10 * DEG } });
-  d = TB.extendCorner(d, his(-45));   // his piece, after two more
+  d = TB.extendCorner(d, his(-45));   // the reported piece, after two more
   const n = d.pieces.length, whole = A2.bankPlan(d)[n - 1], mini = A2.bankPlan({ closed: false, start: d.start, pieces: d.pieces.slice(-2) })[1], P = d.pieces[n - 1];
   const b = (pl) => (t) => (pl.fn ? pl.fn(t) : D.channelValue(P, 'phi', t));
   // the same within 1e-12 rad: the run's stations are summed from a different start (4e-13° measured), against the 0.5° the check reads to

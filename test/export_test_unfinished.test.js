@@ -1,8 +1,8 @@
 // export_test_unfinished.test.js: node --test test/export_test_unfinished.test.js
-// D243a, the TEST export of an UNFINISHED track (the user: "it should allow to export even without it being completed"), src/export/fromwords.js opts.test:
+// The TEST export of an UNFINISHED track (a track exports before it is complete), src/export/fromwords.js opts.test:
 // an OPEN track exports into a t180b_*_test folder named "(test, unfinished)", its reds are listed and do not block, the AI line is open, point-to-point
 // gates AC_AB_START/FINISH are placed, and the road ends in a named wall (1WALL_T180_END). A NORMAL export of an open track still refuses, unchanged.
-// The track used is fixture F7 (a hill, a core jump, the landing road; OPEN). Since D243 its jump is not red (a core flight's gap is intended), so
+// The track used is fixture F7 (a hill, a core jump, the landing road; OPEN). Since a core flight's gap became intended its jump is not red (a core flight's gap is intended), so
 // the row that needs a red plants a real hole in its landing road.
 // Every folder is written under the OS temp directory and removed.
 const test = require('node:test');
@@ -49,7 +49,7 @@ test('the TEST export of the same open track writes a folder marked unfinished, 
   assert.ok(b.f.files.includes('t180b_TEST_UNFINISHED.txt'), b.f.files.join(', '));
 });
 
-// D243 changed this row's red: F7's jump was red gap-in-road until D243 made a core flight's gap intended, so the red is now a real HOLE planted in
+// This row's red changed: F7's jump was red gap-in-road until a core flight's gap was made intended, so the red is now a real HOLE planted in
 // F7's landing road (a road segment made a gap), which must stay red; the rule the row tests, a red listed and not blocking, is unchanged
 test('D256: the TEST export checks the open track at FULL speed, so where F7\'s hill lets the car leave the road is LISTED (and does not block)', () => {
   const { f, r } = testExport();
@@ -58,7 +58,7 @@ test('D256: the TEST export checks the open track at FULL speed, so where F7\'s 
 });
 
 test('in TEST mode a red is LISTED and does not block: a hole\'s gap-in-road red is in the TEST file and the warnings', () => {
-  // CHANGED D258: the free jump has no generated ramp; the hole goes in the LANDING road, its second segment (the first one after the flight's gap is the landing's start)
+  // CHANGED: the free jump has no generated ramp; the hole goes in the LANDING road, its second segment (the first one after the flight's gap is the landing's start)
   const holed = segs.map((g) => ({ ...g })), i = holed.findIndex((g, k) => k > 1 && holed[k - 2].part === 'gap' && holed[k - 1].part === 'body' && g.part === 'body');
   assert.ok(i > 0, 'control: F7 has road in its landing to hole'); holed.splice(i, 1, { ...holed[i], kind: 'gap', part: 'gap', profile: null });
   const dir = tmp();

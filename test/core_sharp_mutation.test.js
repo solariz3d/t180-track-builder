@@ -1,19 +1,19 @@
 // core_sharp_mutation.test.js: node --test test/core_sharp_mutation.test.js   (under the heavy-run lock, --max-old-space-size=4096)
-// D677: each mutant changes src/core/sharp.js in ONE way (one exact string replacement, in a temporary copy of src/ and tools/ and the app folders the panel
+// Each mutant changes src/core/sharp.js in ONE way (one exact string replacement, in a temporary copy of src/ and tools/ and the app folders the panel
 // loads), and test/core_sharp.test.js runs against the copy. "Applied" means the replaced string occurs EXACTLY once; "caught" means at least one test FAILED
 // on the mutant. The CONTROL runs the whole file on an unmutated copy, so a copy that is missing a file cannot make every mutant look caught. Built as
-// core_ramp_mutation.test.js is (D194b, D352).
+// core_ramp_mutation.test.js is.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path');
-const IR = require('./inner_run.js');   // D352: a crashed inner run reads NOT TESTED
+const IR = require('./inner_run.js');   // a crashed inner run reads NOT TESTED
 const { spawnSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const S = 'core/sharp.js';
 
 const MUTANTS = [
-  // D677, the rule itself: only a red refuses, and tightestSharp is set by reds alone
+  // the rule itself: only a red refuses, and tightestSharp is set by reds alone
   { id: 'S1 an amber refuses again (the rule before D677)', pattern: 'D677 row 1', edits: [[S, 'if (f.red.length) {', 'if (f.red.length || f.amber.length) {']] },
   { id: 'S2 a red no longer refuses', pattern: 'D677 row 2', edits: [[S, 'if (f.red.length) {', 'if (false) {']] },
   { id: 'S3 tightestSharp counts the ambers again', pattern: 'D677 row 3', edits: [[S, 'const clear = (doc, opts, sharp) => !faults(doc, opts, sharp).red.length;', 'const clear = (doc, opts, sharp) => { const f = faults(doc, opts, sharp); return !f.red.length && !f.amber.length; };']] },
@@ -28,11 +28,11 @@ const MUTANTS = [
   { id: "S10 the probe is not banked as the head is", pattern: 'D677 row', edits: [[S, 'phi: from.phi.v, w: from.w.v,', 'phi: 0, w: from.w.v,']] },
   { id: 'S11 the probe is judged at design speed, not full speed', pattern: 'D677 row|the minimum radius', edits: [[S, '{ csp: true, fullSpeed: true });\n  const on', '{ csp: true });\n  const on']] },
   // the corner: exact angle, the refusals by name
-  // S15 and S16 were left out as EQUIVALENT in the first build; pane A's read of d80c96a (F2) showed neither is: a negative radius LAYS a corner turned the
+  // S15 and S16 were left out as EQUIVALENT in the first build; a read of d80c96a showed neither is: a negative radius LAYS a corner turned the
   // other way, and a closed track at a radius too tight is refused SHARP_TOO_TIGHT, not CLOSED. Each now has its own row, seen red against it first
   { id: 'S15 a closed loop is not refused by Sharp (the fold is named first)', pattern: 'closed track is refused CLOSED', edits: [[S, "if (doc.closed) throw new D.CoreError('CLOSED',", "if (false) throw new D.CoreError('CLOSED',"]] },
   { id: 'S16 a radius at or under 0 is not refused by Sharp (a negative one lays)', pattern: 'negative radius', edits: [[S, 'if (!(Number.isFinite(R) && R > 0))', 'if (!(Number.isFinite(R)))']] },
-  // LEFT OUT, found in the first run (2026-11-26) and named in pane B's D677 hand-back. NOT CAUGHT, and NOT shown equivalent (untested here, outside D677's
+  // LEFT OUT, found in the first run (2026-11-26). NOT CAUGHT, and NOT shown equivalent (untested here, outside that
   // change, left for a row that measures them):
   // S12 the exit's last rate and slope not set to 0 (build), S13 the least-norm correction of the hold skipped (its comment measures 0.02° short at R 12,
   // width 24; the rows turn at R 22 and up, where the bisection alone is within TURN_TOL), S17 the knots 4 m apart on a 4 m ramp, not 2
@@ -48,9 +48,9 @@ function tree() {
 function runTests(dir, pattern) {
   const args = ['--max-old-space-size=4096', '--test', ...(pattern ? ['--test-name-pattern', pattern] : []), ...FILES.map((f) => path.join(dir, 'test', f))];
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'NODE_TEST_CONTEXT'));
-  const tap = path.join(dir, '.inner-run.tap');   // D352: a TAP copy, the only place a dead file's exit code shows
+  const tap = path.join(dir, '.inner-run.tap');   // a TAP copy, the only place a dead file's exit code shows
   const r = spawnSync(process.execPath, [...IR.reporterArgs(tap), ...args], { cwd: dir, env, encoding: 'utf8', timeout: 20 * 60 * 1000 });
-  const crashed = IR.crashesIn(tap);   // D352: a file that died natively counts 1 failure and ran none of its tests: NOT TESTED, never caught
+  const crashed = IR.crashesIn(tap);   // a file that died natively counts 1 failure and ran none of its tests: NOT TESTED, never caught
   if (crashed.length) throw new Error(IR.notTested(crashed));
   const out = (r.stdout + r.stderr).replace(/\x1b\[[0-9;]*m/g, ''), n = (k) => Number((out.match(new RegExp(`ℹ ${k} (\\d+)`)) || [])[1]);
   return { tests: n('tests'), pass: n('pass'), fail: n('fail'), skipped: n('skipped'), out };
@@ -59,7 +59,7 @@ test('CONTROL: the whole of core_sharp.test.js passes on an unmutated copy of sr
   const dir = tree();
   try { const r = runTests(dir); assert.ok(r.tests >= 10 && r.fail === 0, `tests ${r.tests}, fail ${r.fail}\n${r.out.slice(-1500)}`); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
-// D352: a crashed inner run is no verdict. The stand-in puts the machine's crash (test/inner_run.js STANDIN) at the top of the first mutant's file
+// A crashed inner run is no verdict. The stand-in puts the machine's crash (test/inner_run.js STANDIN) at the top of the first mutant's file
 test('a crashed inner run reads NOT TESTED, never a verdict (the crash stand-in, D352)', () => {
   const m0 = MUTANTS[0], dir = tree();
   try {

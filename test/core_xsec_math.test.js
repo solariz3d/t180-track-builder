@@ -1,5 +1,5 @@
-// core_xsec_math.test.js (D225): the formulas ref 09 §10 puts on the shelf, each with a known-answer or a derived-property test (the seal's §4: "a formula is on the shelf only with
-// its source and a test"). node --test, no dependencies. Every number named here is the seal's (exo_memory/loop/cross_section_seal_registration_2026-10-03.md), re-derived by code.
+// core_xsec_math.test.js: the cross-section formulas, each with a known-answer or a derived-property test (a formula is kept only with
+// its source and a test). node --test, no dependencies. Every number named here is re-derived by code.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
@@ -52,7 +52,7 @@ test('LINEAR in e at a fixed s: the fraction-matched blend of two edge profiles 
     let worst = 0; for (let i = -400; i <= 400; i++) { const u = (w / 2) * (i / 400); worst = Math.max(worst, Math.abs(P.psiAt(mixed, u) - P.psiAt(want, u))); }
     assert.ok(worst < 1e-12, `blend at ${x} is off by ${worst} rad`);
   }
-  // not linear in s: the blend of the profiles at s 0.5 and 0.9 against the exact profile at the middle slice is off by degrees at e 15 (the seal: 5.06°)
+  // not linear in s: the blend of the profiles at s 0.5 and 0.9 against the exact profile at the middle slice is off by degrees at e 15 (5.06°)
   const sa = A.edgeProfile(base, 15, 0.5, nE), sb = A.edgeProfile(base, 15, 0.9, nE), mix = P.blend(sa, sb, 0.5), exact = A.edgeProfile(base, 15, 0.7, nE);
   let off = 0; for (let i = -400; i <= 400; i++) { const u = (w / 2) * (i / 400); off = Math.max(off, Math.abs(P.psiAt(mix, u) - P.psiAt(exact, u)) / DEG); }
   assert.ok(off > 1, `a blend across Δs 0.4 must NOT equal the exact profile (it is off by ${off.toFixed(2)}°, the seal measured 5.06° at the quarter points)`);

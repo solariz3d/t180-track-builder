@@ -2,9 +2,9 @@
 // their wiring and are moved in as they are ({ node }); the parts' entries (the Edit selection, File ▸ Developer) are passed in and placed under a heading.
 //
 //   fileItems(ctx, { developer })        the slot under File's own controls: Developer ▸ (trackmenu.developerItems: Open example…) when there is any
-//   apronField(doc, shell)               Track ▸ Edge apron, the track's apron width in metres, its slope and the underside's depth (D680), each set through the shell (one undo step), with help lines
+//   apronField(doc, shell)               Track ▸ Edge apron, the track's apron width in metres, its slope and the underside's depth, each set through the shell (one undo step), with help lines
 //   editItems(ctx, { selection })        Undo, Redo, then the selection's entries (piecesui.items, which bring their own Selection heading), when there are any
-//   viewItems(ctx)                       Drag handles and Colour by grip (saved settings), Show the guide, Reference track… (L243: the page's panel, app/reference/panel.js)
+//   viewItems(ctx)                       Drag handles and Colour by grip (saved settings), Show the guide, Reference track… (the page's panel, app/reference/panel.js)
 //   settingsItems(ctx, { soundRow, acFolder, acAllow, blenderItem })   sound, the theme, how the turn and climb are read, the grid step, mirror on insert, the checker's wall
 //                                        raycasting, the Assetto Corsa folder and launch permission, Reset the guide
 //   authorName(settings)                 the saved author name, trimmed, at most 64 characters; '' for none (then the export writes t180-track-builder)
@@ -23,9 +23,9 @@ function fileItems(ctx, { developer = [] } = {}) {
   return developer.length ? [{ separator: true }, { section: 'Developer' }, ...developer] : [];
 }
 
-// D572: Track ▸ Edge apron (app/core/trackmenu.js), the width of the apron every export of this track lays outside the road's open edges (src/export/apron.js), saved with the track
+// Track ▸ Edge apron (app/core/trackmenu.js), the width of the apron every export of this track lays outside the road's open edges (src/export/apron.js), saved with the track
 // (app/core/coreshell.js setEdgeApron). Built each time Track opens, so it shows the open track's width; a width the shell refuses puts back the width kept.
-// The help line is the librarian's ruling (2026-10-30): at 0 the side face is scenery, not physics
+// The help line: at 0 the side face is scenery, not physics
 const APRON_HELP = '0 closes the gap visually only; a wheel can still drop under.';
 function apronField(doc, shell) {
   const label = doc.createElement('label'), span = doc.createElement('span'), input = doc.createElement('input'), help = doc.createElement('span');
@@ -39,9 +39,8 @@ function apronField(doc, shell) {
     if (t !== '' && Number.isFinite(w)) shell.setEdgeApron(w);
     input.value = String(shell.edgeApron());
   };
-  // D680 (the user, 2026-11-29 01:10: "it comes normal how it is, but then can be tweaked in different ways from there ... to even how thick the bottom underside is"):
-  // the apron's Slope and the underside's depth beside the width, each one undo step through the shell, each ranged by measurement (src/core/document.js). A second
-  // help line gives the ranges in plain words; a third appears when the track's apron no longer catches the D563 wheel the default catches (the shell's edgeApronLimits).
+  // The apron's Slope and the underside's depth beside the width, each one undo step through the shell, each ranged by measurement (src/core/document.js). A second
+  // help line gives the ranges in plain words; a third appears when the track's apron no longer catches the wheel the default catches (the shell's edgeApronLimits).
   const knobs = typeof shell.edgeApronLimits === 'function', fields = [input], warn = doc.createElement('span');
   // and, first, where the cap lays the set slope shallower than set on this road's banking (the shell's edgeApronLimits capText, empty when it does not)
   const refresh = () => { if (knobs) { const L = shell.edgeApronLimits(); warn.textContent = [L.capText || '', L.caught ? '' : apronWheelHelp(L)].filter(Boolean).join(' '); } };
@@ -63,10 +62,10 @@ function apronField(doc, shell) {
   } else label.append(span, input, help);
   return label;
 }
-/** D680: the second help line: what Slope and Underside depth do, and their ranges, in plain words. D683: and that a flat apron catches no dropping wheel (the user,
- *  2026-11-30 23:51: "People could make a flat apron on the top of the crest of the banking"), the slope under which it gives the wheel up rounded down */
+/** The second help line: what Slope and Underside depth do, and their ranges, in plain words; and that a flat apron (say on the crest of a
+ *  banking) catches no dropping wheel, the slope under which it gives the wheel up rounded down */
 const apronRangeHelp = (L) => `Slope ${L.slopeDeg[0]} to ${L.slopeDeg[1]}° below level and underside depth ${L.depthM[0]} to ${L.depthM[1]} m. Unset, the apron follows the road's tilt at 25° and the underside is 1.5 m deep. On a banked road a set slope is from level on both sides: 0° is a level shelf. Under ${Math.floor(L.wheel.slopeDeg[0] * 10) / 10}° the apron does not catch a wheel that drops off the edge: a flat apron is runoff, not a catch. On a bank the high side falls further from the road than the slope and the low side less. On a steep bank the high side is held to the fall from the road the underside can be built under (more with a deeper underside), and a line below says where and at what angle. With either set, keep the width near 2 m.`;
-/** D680: the third, shown only when the track's apron no longer catches the D563 wheel: the widths and slopes that do, rounded inward */
+/** The third, shown only when the track's apron no longer catches the default's wheel: the widths and slopes that do, rounded inward */
 const apronWheelHelp = (L) => `This apron no longer catches a wheel that drops off the edge the way the default does: that needs a width of at least ${L.wheel.widthM} m and a slope from ${Math.max(L.slopeDeg[0], Math.ceil(L.wheel.slopeDeg[0] * 10) / 10)} to ${Math.floor(L.wheel.slopeDeg[1] * 10) / 10}°; a flatter one is runoff and a steeper one gives it up.`;
 
 function editItems(ctx, { selection = [] } = {}) {

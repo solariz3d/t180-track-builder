@@ -8,7 +8,7 @@
 //      4.5:1 (WCAG) with the texture switched off (--tex: none) reads under it with the texture on. The probe is the contrast probe: each visible text's glyph
 //      boxes and colour, then the glyphs hidden and the surfaces shot again, the text against the 2nd and 98th percentile background pixel in its boxes
 //   3  the empty builder shows no picture over the 3D view: with no pieces, in every look, there is no #empty-art and no <pre> in #stage.
-//      The earlier track in characters stood still on the screen while the camera moved, which read as a fault (the user, 0.4.8); it is taken out, not moved
+//      The earlier track in characters stood still on the screen while the camera moved, which read as a fault (0.4.8); it is taken out, not moved
 //   5  (a review, item 12) at display scales 1.25 and 1.5 each fine tile (SIGIL, Skyline, Glass, Aurora) is drawn one tile pixel per device pixel, so it lands
 //      unresampled (resampled, Aurora's dots smeared into uneven two-pixel smudges)
 //   6  (from a shot check) no label in the 3D view sits under a panel: with six pieces placed and the chase camera, the camera label (.preview-hud)
@@ -16,13 +16,13 @@
 //      bars (#camera's toolbars) by a pixel, in all five looks, at windows 1400 x 860 and 2560 x 1440 (measured before the fix: 2,058 and 10,944 px² at 1400)
 //   7  Extend is reachable without scrolling: the panel's first actions row is Extend, Straight, Undo, Redo, Extend sits above "Extend at the head",
 //      and each of the four is on the panel once, in every look
-//  7b  (L253) the same with a saved piece's ghost up: the first actions row is still Extend, Straight, Undo, Redo, and Extend, Place piece and Cancel
+//  7b  the same with a saved piece's ghost up: the first actions row is still Extend, Straight, Undo, Redo, and Extend, Place piece and Cancel
 //      piece are each reachable without scrolling at 1400 x 860 (the element at its own centre, inside the unscrolled left column), and the ghost going
 //      up does not move Extend, in every look
 //   8  Skyline Night: every enabled text reads 4.5:1 or more against its own pixels, in the builder and with the File menu open (a text outside the
 //      menu that the menu partly covers is left out, by name). It was titled row 6 beside the other row 6 until renumbered
 //  10  every dialog the page draws (save before closing, Export layouts, Export for Blender) reads 4.5:1 or more on its own pixels in every look, each
-//      enabled button among them: Aqua's pale gel pills carried the dialogs' light --accent and --dim words at 1.06 and 1.20 : 1 (the user, 0.4.31)
+//      enabled button among them: Aqua's pale gel pills carried the dialogs' light --accent and --dim words at 1.06 and 1.20 : 1 (0.4.31)
 //   9  the warning texts read 4.5:1 or more on their own pixels in EVERY look: the checker's red, amber and lap lines (a 30 m piece turning 120°, too tight
 //      for the road's width, which folds and lays its folded road low over itself, gives both), and every text in Track ▸ Pit lane… with the lane on (its status note and fields). Each look's own
 //      --bad-text and --warn-text are what these read in; before them the lines wore the 3D road's paint colours (skyline's amber read 1.1:1)
@@ -243,7 +243,7 @@ test('row 6 (D409): no label in the 3D view sits under the top readout or the ca
   } finally { await send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 860, deviceScaleFactor: 1, mobile: false }); t.diagnostic(got.join('; ')); }
 });
 
-// The user's screenshot, 16:02: Extend is reachable without scrolling. The panel's FIRST actions row reads Extend, Straight, Undo, Redo, in that
+// Extend is reachable without scrolling. The panel's FIRST actions row reads Extend, Straight, Undo, Redo, in that
 // order, and Extend sits above the "Extend at the head" heading; each button is on the panel once
 const ACTIONS = `const pal = document.getElementById('palette'), first = pal.querySelector('.actions');
   const head = [...pal.querySelectorAll('h3')].find((h) => h.textContent.trim() === 'Extend at the head');
@@ -263,7 +263,7 @@ test('row 7 (D417): the first actions row is Extend, Straight, Undo, Redo, and E
   }
 });
 
-// L253: row 7 with a saved piece's ghost up (L238), where Place piece and Cancel piece show. The ghost goes up the way a person puts it up, Pieces ▾ and a
+// Row 7 with a saved piece's ghost up, where Place piece and Cancel piece show. The ghost goes up the way a person puts it up, Pieces ▾ and a
 // click on the saved piece, whose file a stand-in native side serves with no recipe beside it (so the panel shows the longer "read off" note, the tallest it
 // gets). Each of Extend, Place piece and Cancel piece is the element at its own centre, inside #left's box with #left unscrolled, at 1400 x 860
 const REACH = `const left = document.getElementById('left'), L = left.getBoundingClientRect(), bottom = Math.min(L.bottom, window.innerHeight);
@@ -309,7 +309,7 @@ test('row 9: the warning texts (the checker\'s red, amber and lap lines, and Tra
   for (const look of LOOKS) {
     await load(look);
     // AMENDED BY NAME (2026-11-03, the pass clearance): this row laid a 150 m piece turning 720°, which crosses itself, and the builder now refuses to
-    // lay it (the user: "forbid building the track a little closer because of the bulk of the underside"), so the checker listed nothing. A 30 m piece
+    // lay it (a road may not pass closer than the bulk of the underside allows), so the checker listed nothing. A 30 m piece
     // turning 120° (the turn field reads a corner's degrees) never comes back over its start and is laid: too tight for the road's width, it folds (red)
     // and lays its folded road low over itself (amber)
     await ev(`const f = (lab) => [...document.querySelectorAll('#palette label')].find((l) => l.firstChild && l.firstChild.textContent.trim().startsWith(lab));
@@ -381,7 +381,7 @@ test('row 10 (D575): every dialog the page draws reads 4.5:1 or more on its own 
   assert.deepEqual(under, [], 'dialog texts under 4.5:1 on their own pixels');
 });
 
-// (the user, 2026-10-31: "can u do a custom window for the hover prompts that goes with the theme?"): the card is the look's own menu panel, so its words
+// The hover prompts have a window of their own that follows the theme: the card is the look's own menu panel, so its words
 // must read on it as the menus' do
 test('row 11 (D581): the hover card reads 4.5:1 or more on its own pixels in every look', { skip }, async (t) => {
   const report = [], under = [];
@@ -436,10 +436,10 @@ test('row 12: the export banner reads 4.5:1 or more on its own pixels in every l
   assert.deepEqual(under, [], 'export banner text under 4.5:1 on its own pixels');
 });
 
-// L249, THE CHROME REFACTOR (the user, 2026-11-26 04:49: "the refactor looks good enough"; spec: the lighthouse repo's briefs/t180_ui_refactor_spec.md). Row 13: one radius
-// scale, one factor per look, read as the page computes it: a panel button (r2), a menu (r3), the left column (square: the spec's table, which he saw, has it 0 in every
-// look), Export to Assetto Corsa (the one capsule in the looks at factor 1, else r2) and a dialog (r4) equal the table under "checked" in the L248 hand-back
-// (p-l248-refactor-plan-C_2026-11-26.md), the dialog added at r4 (spec §1); and focus is a 2 px solid ring in the look's accent, 1 px off the box (spec §5)
+// THE CHROME REFACTOR. Row 13: one radius
+// scale, one factor per look, read as the page computes it: a panel button (r2), a menu (r3), the left column (square: 0 in every
+// look), Export to Assetto Corsa (the one capsule in the looks at factor 1, else r2) and a dialog (r4) equal the table below,
+// the dialog added at r4; and focus is a 2 px solid ring in the look's accent, 1 px off the box
 const L249_RADII = { sigil: [2, 4, 0, 2, 6], glass: [0, 0, 0, 0, 0], aqua: [4, 8, 0, 999, 12], aurora: [3, 6, 0, 3, 9], skyline: [4, 8, 0, 999, 12], 'skyline-night': [4, 8, 0, 999, 12] };
 test('row 13 (L249): the corners are the spec\'s scale times each look\'s factor (a panel button, a menu, the left column, Export, a dialog), and focus is a 2 px ring in the accent', { skip }, async () => {
   const got = {}, want = {}, ring = [];
@@ -451,8 +451,8 @@ test('row 13 (L249): the corners are the spec\'s scale times each look\'s factor
       const extend = [...document.querySelectorAll('#palette button')].find((x) => x.textContent.trim() === 'Extend');
       return [r(extend), r(document.querySelector('#m-file .more-menu')), r(document.getElementById('left')), r(document.querySelector('header #install > button')), r(document.querySelector('.ask-card'))];`);
     want[look] = L249_RADII[look].map((v) => `${v}px`);
-    // AMENDED BY NAME (L249 merge, pane A): a headless page never holds the window's focus (document.hasFocus() is false), so a focused button never matched
-    // :focus and the row read `none 3px` in every look, whatever the page said (exo_memory/handback/p-l249-chrome-A_2026-11-26.md, Merge). The read now runs
+    // AMENDED BY NAME (at the merge): a headless page never holds the window's focus (document.hasFocus() is false), so a focused button never matched
+    // :focus and the row read `none 3px` in every look, whatever the page said. The read now runs
     // with focus emulation on, as a person's window has it, the dialog closed as row 10 closes it, and it first asserts the button IS focused and matches :focus-visible
     await ev("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 150)); for (const v of document.querySelectorAll('.ask-veil')) v.remove(); document.getElementById('m-file').open = false; return true;");
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
@@ -468,7 +468,7 @@ test('row 13 (L249): the corners are the spec\'s scale times each look\'s factor
   assert.deepEqual(ring, [], 'a focused button (focused, and :focus-visible) wears a 2 px solid ring in the accent, offset 1 px');
 });
 
-// Row 14 (L249): the two new colour steps read. Every hover was a glow or a value picked per rule; spec §6 gives each look step 4 (--hover, a hovered row) and step 10
+// Row 14: the two new colour steps read. Every hover was a glow or a value picked per rule; each look now has step 4 (--hover, a hovered row) and step 10
 // (--accent-hover, a solid fill hovered). With the pointer on a menu row (a row of the page's own .menu-row, added to the open File menu, as menupick.js draws its rows),
 // on Export to Assetto Corsa and on a panel button, each one's words read 4.5:1 or more on its own pixels in every look (the probe of rows 2 to 12; the hover card is held
 // off while it reads, so it covers nothing)
@@ -505,14 +505,13 @@ test('row 14 (L249): a hovered menu row, a hovered Export and a hovered panel bu
   assert.deepEqual(under, [], 'hovered texts under 4.5:1 on their own pixels');
 });
 
-// Rows 15 to 18 (L255): what pane P's read of L249 found older than its range (exo_memory/handback/p-l249-read-P_2026-11-26.md, rows 12 and 13, "Two of A's
-// lines" and "Older than the range"), each measured as a person meets it: a real pointer, a real click, the window's own width, in every look.
+// Rows 15 to 18: faults found older than the chrome refactor, each measured as a person meets it: a real pointer, a real click, the window's own width, in every look.
 //  15  a real pointer over Export to Assetto Corsa changes 1% or more of its pixels (aurora, skyline and skyline-night changed 0: the look's own Export rule
 //      outranked every hover, and step 10, --accent-hover, was drawn nowhere)
 //  16  a real pointer over the File menu's title changes 1% or more of its pixels (SIGIL's changed 0)
 //  17  every menu on the bar, opened, lies wholly inside the window at every width from 900 px (tauri.conf.json's minWidth): each 10 px to 1000, both sides
 //      of each wider fold, and 1400 (File ran up to 55 px off the left edge from 900 to 950, its words cut, and Edit 2 px at 900)
-// 17b  (E's read of L255) the same for File when a saved track has a 61-character name, the longest the native side allows (64 stored, eq- and the name), in
+// 17b  the same for File when a saved track has a 61-character name, the longest the native side allows (64 stored, eq- and the name), in
 //      ordinary words, and File ▸ Open… unfolded: at every 10 px from 900 to 1400 it lies wholly inside the window (with the fold for under 1000 px only, it ran
 //      up to 72 px off the left edge from 1000 to 1130)
 //  18  a field clicked into wears one frame: the 2 px ring in the accent, its border keeping its resting colour (it wore the accent border and the ring together)
@@ -564,7 +563,7 @@ test('row 16 (L255): a real pointer over the File menu\'s title changes its pixe
 });
 
 test('row 17 (L255): every menu on the bar, opened, lies wholly inside the window at every width from 900 px, in every look', { skip }, async (t) => {
-  // tauri.conf.json's minWidth, then every 10 px to the 1000 px fold (File was off the window from 900 to 950), both sides of each wider fold (index.html's D396
+  // tauri.conf.json's minWidth, then every 10 px to the 1000 px fold (File was off the window from 900 to 950), both sides of each wider fold (index.html's
   // queries), the default
   const WIDTHS = [900, 910, 920, 930, 940, 950, 960, 970, 980, 990, 999, 1000, 1099, 1100, 1319, 1320, 1400];
   const out = [], seen = [];

@@ -5,9 +5,9 @@
 //   exportTrack(doc, { outDir, variant = 'block', t180 = true, ...opts }) -> { folders: [{ variant, folder, dir, files }], kn5Sha, warnings, ... }
 //
 // THE PIPELINE, each part called and none edited:
-//   A's src/doc resolve → C's src/geom buildPath + buildMesh (with its self-intersection check) → the markers, generated
-//   here from the words → T1's validateScene → E's src/validate → the §5c marker checks (src/export/markers.js) → T1's
-//   writeKn5, read back by tools/kn5.cjs → A's src/export/ailine.js → src/export/trackfiles.js for every other file.
+//   src/doc resolve → src/geom buildPath + buildMesh (with its self-intersection check) → the markers, generated
+//   here from the words → validateScene → src/validate → the §5c marker checks (src/export/markers.js) →
+//   writeKn5, read back by tools/kn5.cjs → src/export/ailine.js → src/export/trackfiles.js for every other file.
 //
 // REFUSED (ExportError, err.code), before ANYTHING is written:
 //   EMPTY_DOC          no words, or no road
@@ -18,7 +18,7 @@
 //                      A lap proof that FAILS (lap.ok === false) is red too, reason 'lap-proof' (ARCHITECTURE.md:88-89).
 //   NO_START_STRAIGHT  no straight long enough, and flat enough across, for the grid, the pits and the hotlap start
 //   PIT_LANE           the document's pit lane cannot be built (src/geom/pitlane.js names why); its crossings are RED
-//   BAD_SCENE          T1's validateScene refused the scene
+//   BAD_SCENE          validateScene refused the scene
 //   MARKERS            a §5c marker check is red (every problem is listed)
 //   FINS               the fin guard (acready.js findFins) found road standing up out of the surface, or off it, where two pieces meet, in the
 //                      scene about to be written. A fault in the builder, never in the track: the zipper and the weld should make none (err.fins lists them)
@@ -29,7 +29,7 @@
 // AMBER EXPORTS, WITH A WARNING: every amber range, a lap that could not run (no speed model), each check validation
 // lists as not done, duplicate mesh-node names (see below), and each drawn-only fault the final-scene check finds ("scene: ").
 //
-// SELF-INTERSECTION is C's BVH (buildMesh selfCheck), ON by default: its findings are red. `selfCheck: false` turns it
+// SELF-INTERSECTION is the geometry's BVH (buildMesh selfCheck), ON by default: its findings are red. `selfCheck: false` turns it
 // off, and the result then says so in its warnings. On 2026-09-27 it reports crossings that its own rules exclude, on
 // a 7.4 km sample loop: cell 1ROAD_w1_0 "meets" 1ROAD_w1_0 at s 70 and 90 m, 20 m apart, inside the 25 m same-pass
 // window bvh.js never tests, and one hit carries sOther null. The parts of a word share one cell name (the DEFECT
@@ -51,11 +51,11 @@
 // default layout drops the grid on the longest straight exactly where the first layout did (line 15 m before its end, slots 8 m
 // apart, 2 pit boxes behind), and the hotlap now starts the run-up that reaches the design speed at the line (§5c:
 // "so the car arrives at speed"; 352 m at 460 km/h). opts.grid, opts.pits and opts.height still set its count, pits
-// and height. T1's scene checks (./markers.js) still run on the built scene as a second, geometric check.
+// and height. The scene checks (./markers.js) still run on the built scene as a second, geometric check.
 //
-// THE AI LINE is A's generator in its 'floor' mode: the centre of the floor, at one speed. Its 'wall' mode reads the
+// THE AI LINE is the AI generator in its 'floor' mode: the centre of the floor, at one speed. Its 'wall' mode reads the
 // platform test's own wall constants (ailine.js wallTarget: WF 5, LW 8), which an arbitrary profile does not have, so it
-// is not used here. The speed is the slowest design speed when every road word has one, else A's default (300 km/h).
+// is not used here. The speed is the slowest design speed when every road word has one, else the generator's default (300 km/h).
 // AC accepting generated speed fields is UNVERIFIED (ARCHITECTURE §6).
 //
 // DUPLICATE NODE NAMES. buildMesh names a word's three parts' cells alike (INTERFACES §2, the DEFECT, fixed in C's
@@ -82,13 +82,13 @@ const PitLane = require('./pitlane.js');
 const PitBoxes = require('./pitboxes.js');
 const { withTextureSet } = require('../texture/set.js');
 const { apronSettingsOf } = require('./apron.js');   // the apron's settings, for the pass-clearance warning (the lay itself is edgelay.js layEdge)
-const { layEdge } = require('./edgelay.js');   // THE EDGE: the underside skin, the apron and the light hull, one composition the export and the preview share (D680)
+const { layEdge } = require('./edgelay.js');   // THE EDGE: the underside skin, the apron and the light hull, one composition the export and the preview share
 const { passClearance } = require('../validate/passclear.js');   // the pass-clearance rule the builder refuses by (src/validate/passclear.js); here, a warning   // the edge apron (src/export/apron.js)
 const { withCatch, catchCells, rangesOfAmber, CATCH_OFFSET_M } = require('./catch.js');   // a physical catch under the road (src/export/catch.js)
 const { withGripKeys } = require('./gripkeys.js');
 const { readKn5 } = require('../../tools/kn5.cjs');
 const { placeMarker, surfaceAt } = require('../markers/place.js');
-// THE TEST EXPORT OF AN UNFINISHED TRACK (the user: "it should allow to export even without it being completed"). opts.test, never the default:
+// THE TEST EXPORT OF AN UNFINISHED TRACK (an export is allowed even before the track is completed). opts.test, never the default:
 // the path is OPEN, every red is a WARNING (listed in the folder's TEST_FILE and the message), the AI line is open, the ui name and folder say "test, unfinished",
 // point-to-point gates AC_AB_START/FINISH are added, and the road ends in a NAMED end block: TEST_RUNOFF_M of road after the finish gate, then a wall
 // (1WALL_T180_END, both faces). Why a run-off then a wall: every point-to-point layout in the local AC install runs its AI line 58–226 m past its finish
@@ -144,7 +144,7 @@ function folderName(doc) {
 }
 
 /** Resolve a closed document. Until resolve takes a closed document itself (it throws CLOSE_NOT_BUILT), resolve it open
- *  and let the geometry close it: the same route A's src/doc/connector.js marginOf uses. */
+ *  and let the geometry close it: the same route src/doc/connector.js marginOf uses. */
 function resolveClosed(doc) {
   try { return { r: D.resolve(doc), via: 'resolve' }; } catch (e) {
     if (e.code !== 'CLOSE_NOT_BUILT') throw e;
@@ -159,7 +159,7 @@ function stations(p) {
   return out;
 }
 
-/** A's AI generator reads a design { stations } and one right → left cross-section per station, centre vertex in the middle. */
+/** The AI generator reads a design { stations } and one right → left cross-section per station, centre vertex in the middle. */
 function aiInput(segs, p, K = 16) {
   const all = stations(p), dsn = { stations: [], length: p.lengthM }, secs = [];
   const segS0 = []; { let a = p.samples[0].s; for (const g of segs) { segS0.push(a); a += g.length; } }   // where each segment starts, for a blend's distance
@@ -307,16 +307,16 @@ function buildFromSegments(segs, meta = {}, opts = {}) {
     const sA = Math.min(...catchChosen.map((k) => mesh.cells[k].s0)), sB = Math.max(...catchChosen.map((k) => mesh.cells[k].s1));
     warnings.push(`catch: a second road surface ${CATCH_OFFSET_M} m under the road on ${catchChosen.length} cells, s ${sA.toFixed(0)}–${sB.toFixed(0)} m (${o.underCatch === 'all' ? 'all road' : Array.isArray(catchMode) && o.underCatch !== undefined && o.underCatch !== 'loaded' ? 'the ranges given' : 'where the load stays over 55 g for more than 0.5 s'}); it is a second chance for a body that gets through the road, untested in AC`);
   }
-  // D572: the edge apron outside every open road edge, joined to the skin's edge so the side gap is closed (src/export/apron.js): `edgeApronM` its width across, default
+  // The edge apron outside every open road edge, joined to the skin's edge so the side gap is closed (src/export/apron.js): `edgeApronM` its width across, default
   // APRON_WIDTH_M; 0 closes the gap with a side face only. After the skins and BEFORE the catch, so the catch stays the last thing appended (its material last: turning
   // it on changes nothing else); each apron takes its cell's surface (1ROAD_ or 1GRIPnnn_) itself, and the grip keys rename only the road cells. Not on the pit lane's
   // side over the lane's span, where the lane and its infill join the road
-  const laneSpan = pit && doc.pitLane ? { side: doc.pitLane.side, s0: pit.lane.joins.leave.s, s1: pit.lane.joins.rejoin.s, mesh: pit.mesh } : null;   // mesh: the lane's own, so the apron runs round it as one outline (apron.js outlineRows, D593)
+  const laneSpan = pit && doc.pitLane ? { side: doc.pitLane.side, s0: pit.lane.joins.leave.s, s1: pit.lane.joins.rejoin.s, mesh: pit.mesh } : null;   // mesh: the lane's own, so the apron runs round it as one outline (apron.js outlineRows)
   let aproned;
-  // D680: its slope (`edgeApronSlopeDeg`) and the underside's depth (`undersideDepthM`) too, each the default when the track never set it (apron.js apronSettingsOf)
+  // its slope (`edgeApronSlopeDeg`) and the underside's depth (`undersideDepthM`) too, each the default when the track never set it (apron.js apronSettingsOf)
   const apr = apronSettingsOf(o);
   // the skin, the apron and the hull's bottom redrawn light (src/export/lighthull.js: drawn only, every physics node as it was; `lightHull: false` keeps the full skin,
-  // for a before/after comparison only), as ONE call the preview makes too (src/export/edgelay.js layEdge; the D680 merge, pane C). A refusal from any of the three is
+  // for a before/after comparison only), as ONE call the preview makes too (src/export/edgelay.js layEdge). A refusal from any of the three is
   // the option's (before the merge the light hull was outside this catch; it throws nothing of its own)
   try { aproned = layEdge(boxed, mesh, segs, o, laneSpan); } catch (e) { throw new ExportError('BAD_OPTION', e.message); }
   const scene = withGripKeys(withCatch(aproned, mesh, segs, catchMode), mesh, segs);

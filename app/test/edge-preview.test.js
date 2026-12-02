@@ -1,18 +1,16 @@
 // edge-preview.test.js: node --test app/test/edge-preview.test.js
-// D680. The user, 2026-11-29 01:10: "one thing that sticks in my head, is the miss match between the in game export having the apron, and then it doesnt show in the
-// preview in track builder". The preview draws the apron's top, its join and the underside skin from the EXPORT's own functions (src/export/edgelay.js), built off the
-// page (app/preview/edgejob.js), kept and drawn by app/preview/edgelayer.js, the renderer and the preview. Registered before the code:
-// exo_memory/handback/p-d680-apron-preview-O_2026-11-29.md §1. Rows:
+// The in-game export has the apron, so the preview shows it too. The preview draws the apron's top, its join and the underside skin from the EXPORT's own functions (src/export/edgelay.js), built off the
+// page (app/preview/edgejob.js), kept and drawn by app/preview/edgelayer.js, the renderer and the preview. Registered before the code. Rows:
 //   1  the preview's edge IS the export's: edgejob.runJob({ doc }) against fromwords.js buildFromSegments(...shell.exportArgs)'s acScene, node by node in the kn5's order within
 //      each class and material: the same chunks, the same indices, every position within 1e-6 m. A closed lap, the same lap with a 3.5 m apron, an open track (the TEST
 //      export) and an open track with a pit lane. The export is the PAGE's: the set its Export and Test export pass (app/index.html `{ textures: textureSet }`, the textures
-//      panel's, asphalt by default: app/core/textures.js), so the light hull thins the underside as the kn5 holds it (B's role-3 read, §2.8: untextured, row 1 compared the
+//      panel's, asphalt by default: app/core/textures.js), so the light hull thins the underside as the kn5 holds it (a review found that, untextured, row 1 compared the
 //      preview with an export the page never writes); the job gets the same set (edgerunner.js packTextures)
 //   2  the renderer draws the edge's chunks within `far` of the eye and none beyond, in both looks; without `far`, all of them
 //   3  stale: while the edge of the document on screen is being built, the last one is drawn only away from the road that changed (every chunk drawn is clear of every
 //      changed batch, every chunk hidden touches one); a document with other edge options hides it all; the new edge, when it lands, is drawn whole
 //   4  the preview hands the renderer the edge of the document on screen, the apron in the export's own shade of the road material the preview draws
-//   lane check (D680, the ruling of 2026-11-29 15:55Z): the lane's check runs ON and is kept while every input it reads is equal; its reds are on the HUD
+//   lane check: the lane's check runs ON and is kept while every input it reads is equal; its reds are on the HUD
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -49,7 +47,7 @@ function pageSet(doc, kind = 'asphalt') {
   return set;
 }
 // A set, and its pack, hold a 5.6 MB image: an assertion that compares one WHOLE and fails renders its diff element by element and took every gigabyte the machine had
-// (D680 role 4: the edge harness's mutants T2, T4 and T7, each run alone, took the free memory under 8 GB in about 25 s before any row failed; T6 to 9.2 GB). So a set is
+// (the edge harness's mutants T2, T4 and T7, each run alone, took the free memory under 8 GB in about 25 s before any row failed; T6 to 9.2 GB). So a set is
 // compared by identity, and a pack by its small fields with its images' bytes compared apart; a failure is then a short message.
 const named = (x, set) => (x === null || x === undefined ? x : x === set ? 'the page\'s set' : 'another value');
 const smallPack = (p) => (p ? { ...p, textures: p.textures.map((t) => ({ ...t, dds: `${t.dds.byteLength} bytes` })) } : p);
@@ -66,11 +64,11 @@ async function exported(doc, textures = null) {
 const CASES = [
   ['a closed lap (F1)', () => fixture('F1-bowl-default-lap-closed.core2.json')],
   ['the same lap with a 3.5 m apron', () => D.setEdgeApron(fixture('F1-bowl-default-lap-closed.core2.json'), 3.5)],
-  // D680 merge (pane C): A's two knobs at non-default values inside their ranges (src/core/document.js APRON_SLOPE_MIN/MAX_DEG, UNDERSIDE_MIN/MAX_M), so the slope
+  // the two knobs at non-default values inside their ranges (src/core/document.js APRON_SLOPE_MIN/MAX_DEG, UNDERSIDE_MIN/MAX_M), so the slope
   // and the depth are proven to reach the preview by the same call that lays them in the export (src/export/edgelay.js layEdge)
   ['the same lap with a 28° apron slope', () => D.setEdgeApronSlope(fixture('F1-bowl-default-lap-closed.core2.json'), 28)],
   ['the same lap with a 1.3 m underside', () => D.setUndersideDepth(fixture('F1-bowl-default-lap-closed.core2.json'), 1.3)],
-  // D683: a flat apron over a 3 m underside, the hull shaped round the track's own plank (underskin.js hullPlank: the skin's edge raised, its edge columns kept)
+  // a flat apron over a 3 m underside, the hull shaped round the track's own plank (underskin.js hullPlank: the skin's edge raised, its edge columns kept)
   ['the same lap with a flat apron over a 3 m underside', () => D.setUndersideDepth(D.setEdgeApronSlope(fixture('F1-bowl-default-lap-closed.core2.json'), 0), 3)],
   // a slope set on a banked road is measured from level, the plank and the hull turned row by row by the roll (src/export/underskin.js plankAt)
   ['a road banked 30° with the slope set to 0°, from level (an open track, the TEST export)', () => D.setEdgeApronSlope(((X) => X.extend(X.extend(D.createDoc('bank'), { length: 100, family: 'bowl', first: { w: 20, c: 0 } }), { length: 200, transition: 120, targets: { phi: (30 * Math.PI) / 180 } }))(require('../../src/core/extend.js')), 0)],
@@ -118,8 +116,8 @@ function fakeGL() {
   };
   return { gl, drawn };
 }
-// the document's edge options, by the keys the export reads (A's apronSettingsOf: "an object carrying any of edgeApronM / edgeApronSlopeDeg / undersideDepthM (a document, or the
-// export's options)", agreed through the librarian 2026-11-29); and how far a change of road can move the edge, which grows with the underside's depth
+// the document's edge options, by the keys the export reads (apronSettingsOf: "an object carrying any of edgeApronM / edgeApronSlopeDeg / undersideDepthM (a document, or the
+// export's options)"); and how far a change of road can move the edge, which grows with the underside's depth
 test("edge options: the document's set edge fields by the export's keys, no others; the stale reach is the apron's width plus the underside's depth", () => {
   const { edgeOptsOf, edgeReachM } = require('../../src/export/edgelay.js'), { APRON_WIDTH_M } = require('../../src/export/apron.js'), { UNDERSKIN_OFFSET_M } = require('../../src/export/underskin.js');
   assert.deepEqual(edgeOptsOf({ pieces: [] }), {}, 'nothing set, nothing passed');
@@ -274,7 +272,7 @@ test('row 5: the runner answers a job from its one warm worker, ignores an answe
   const { W, made } = fakeWorkers(), r = createEdgeRunner({ WorkerCtor: W });
   assert.equal(made.length, 1, 'the worker is made with the runner'); assert.equal(made[0].url, 'preview/edgeworker.js');
   const doc = { pieces: [] }, a = r.run(doc), w = made[0];
-  // AMENDED BY NAME (D680 role 4, the librarian's ruling on B's role-3 read): the message carries the page's texture set beside the document, null with none
+  // AMENDED BY NAME (after a review): the message carries the page's texture set beside the document, null with none
   assert.deepEqual(w.sent, [{ id: 1, doc, textures: null }]);
   w.onmessage({ data: { id: 99, ok: true, result: 'not mine' } });   // a stale answer
   w.onmessage({ data: { id: 1, ok: true, result: { chunks: [], materials: [], ms: 3 } } });
@@ -310,8 +308,7 @@ test('row 5: a document whose edge failed is not asked for again on the next ref
   assert.equal(asked.length, 1); assert.equal(L.state().error, 'refused');
   L.update(b, { batches: [] }); assert.equal(asked.length, 2);
 });
-// THE LANE CHECK, KEPT WHILE ITS INPUTS ARE THE SAME (D680, the librarian's ruling of 2026-11-29 15:55Z; registered before the code in
-// exo_memory/handback/p-d680-apron-lanecheck-O_2026-11-29.md §1). The export's lane check (src/export/pitlane.js laneForExport) runs ON in the edge job, as everywhere in the
+// THE LANE CHECK, KEPT WHILE ITS INPUTS ARE THE SAME (registered before the code). The export's lane check (src/export/pitlane.js laneForExport) runs ON in the edge job, as everywhere in the
 // app; the job keeps its whole result while every input it reads is equal (edgejob.js laneOf), and reports the lane's reds on the HUD without hiding the apron.
 const G = require('../../src/geom/index.js');
 const PL = require('../../src/export/pitlane.js');
@@ -379,7 +376,7 @@ test('lane check: over a run of edits, every lane the job uses is the one a fres
   }
   assert.deepEqual(keptAt, [false, true, false, false, false, true, false, true], 'kept exactly where no input changed');
 });
-// AMENDED BY NAME (D680 role 4, item 4 of the librarian's ruling on B's role-3 read): level-end is an OPEN track, where a Test export lays the lane with its reds as
+// AMENDED BY NAME (after a review): level-end is an OPEN track, where a Test export lays the lane with its reds as
 // warnings, so its line no longer says the export would refuse; a CLOSED lap's does (F1 with its lane on p5, 3 reds)
 test('lane check: the HUD says how many problems the lane has, which a closed lap\'s export would refuse and an open track\'s Test export lists as warnings; the apron is still drawn; with none, it says nothing', async () => {
   const base = fixture('level-end-2026-11-09.t180track');
@@ -399,7 +396,7 @@ test('lane check: the HUD says how many problems the lane has, which a closed la
   }
 });
 
-// D682 ROLE 1 (his word, 2026-11-30 08:55, "4. yes?": the checker counts the lane too; B's role-3 read §2.6 item 3: the HUD's "pit lane: 1611 problems" stood beside the
+// The checker counts the lane too (a review found the HUD's "pit lane: 1611 problems" beside the
 // checker panel's "0 red"). The preview announces its lane as 't180:lane' { state, red, closed, text }, text the HUD's own words; the checker panel (app/validate-ui/index.js)
 // lists that line and counts it, red on a closed lap (the export refuses), amber on an open track (a Test export warns); while the edge is building or stale it says the
 // lane is being checked and counts none of it. These rows mount the real panel on a fake page beside the real preview, and compare what each shows.
@@ -470,7 +467,7 @@ test('checker lane: while the edge is being built the checker panel says the pit
   assert.deepEqual([N.laneLine(), N.head()], [null, head], 'no pit lane: nothing new');
   N.done();
 });
-// D680 ROLE 4 (the librarian's ruling on B's role-3 read, exo_memory/loop/packet_t180_apron_in_preview_and_tunable_2026-11-29.md "Ruling on role 3"): the preview's edge is
+// After a review: the preview's edge is
 // laid with the page's texture set (row 1 above), and the HUD never counts a lane that is not the shown lap's. Written before the code, each red on 1520a7d.
 const tick = () => new Promise((r) => setImmediate(r));
 /** F1's closed bowl lap with a pit lane on its last bowl (p5, 30 to 270 m): the lane's own check finds 3 reds; a Climb's OPEN lap (s0 745 m, r 80 m, 8e-3) finds 4 */
@@ -498,7 +495,7 @@ test('row 3: the layer asks for the edge with the page\'s texture set; another s
   assert.equal(L.state().shown, 'current');
   assert.deepEqual(L.batches().map((b) => b.positions.length), J.runJob({ doc }).chunks.map((c) => c.positions.length), 'the edge drawn is the undressed one');
 });
-// (D680, the chair 11:15Z on B's re-read §4.5: every open ran TWO edge jobs, the first posted with no set and about 19.5 s fresh on t02, so the underside the Export writes
+// (a review found every open ran TWO edge jobs, the first posted with no set and about 19.5 s fresh on t02, so the underside the Export writes
 // landed about 39.6 s after opening.) On the page the layer is given waitForSet: it asks for nothing until the page first announces its set, and a timer it is given lets the
 // ask go undressed when no announcement comes, so the edge can never hang on a road surface that failed to start.
 const waitClock = () => { const c = { fns: [], ms: [], setTimeout: (f, ms) => { c.fns.push(f); c.ms.push(ms); return c.fns.length; }, clearTimeout: (id) => { c.fns[id - 1] = null; }, fire: () => c.fns.splice(0).forEach((f) => f && f()) }; return c; };

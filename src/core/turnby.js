@@ -1,6 +1,6 @@
-// turnby.js: TURN BY (the user, 2026-10-09 18:52: "have a subtle problem with 90 degree turns not coming out straight, it should be but isnt"). The turn
-// channel kh is a RATE (rad per metre of road), and Extend eases a piece to the rate it is given, so a piece that turns 90° that way ENDS still turning: on the
-// user's TEST TRACK 3 (a copy) a 750 m piece turns −90.0° and ends at −24°/100 m, and the next piece's "turn 0, at start" spends −1.35° ramping that rate to 0.
+// turnby.js: TURN BY (2026-10-09: 90 degree turns did not come out straight). The turn
+// channel kh is a RATE (rad per metre of road), and Extend eases a piece to the rate it is given, so a piece that turns 90° that way ENDS still turning: on
+// TEST TRACK 3 (a copy) a 750 m piece turns −90.0° and ends at −24°/100 m, and the next piece's "turn 0, at start" spends −1.35° ramping that rate to 0.
 //
 //   extendTurnBy(doc, opts, theta)    Extend (opts as extend's: length, width, climb…) with a piece that turns EXACTLY theta (rad, + = left) and ENDS STRAIGHT:
 //                                     turn rate 0 and its slope 0, so the next piece starts dead straight. Refused by name (TURN_TOO_SHORT) when the piece is
@@ -9,11 +9,10 @@
 //   extendCorner(doc, opts)           Extend with the panel's turn field read as a CORNER (the panel's default): opts.turnDeg (degrees, + = left) is the
 //                                     exact map heading change of the piece, which ends straight (extendTurnBy, so the same refusals); without turnDeg, Extend.
 //
-// HOW. (The user, 2026-10-15: "the turn angle should take into account the banking to make the turns more intuitive ... but then turns that
-// have less banking or no banking also just work how it should to convey the proper degrees to line up with the grid"). The turn rate is a SYMMETRIC EASE: it
+// HOW. (The turn angle takes the banking into account, and a turn with little or no banking still turns its stated degrees, to line up
+// with the grid.) The turn rate is a SYMMETRIC EASE: it
 // rises over the first half of the piece and falls over the second by the same Bloss blend (extend.js bloss), so it peaks at the middle and lets go exactly as
-// gently as it built up. Before this the piece started as Extend's, eased to an end rate (the user's 18:55 "THERE is nothign wrong with the 90 degree curves
-// that can be made now"), and was ended in its last two knot spans, so a 90° Turn by over 105 m peaked at 74% of the piece and let go about four times as fast as it
+// gently as it built up. Before this the piece started as Extend's, eased to an end rate, and was ended in its last two knot spans, so a 90° Turn by over 105 m peaked at 74% of the piece and let go about four times as fast as it
 // came in; on a steep bank, where most of a turn bends through the road's up (on 53.5°, cos = 0.59 of it lies in the road's plane), a quick let-go is a sudden
 // twist-and-dip. The ease is read at the knot averages (extend.js rampControl's variation-diminishing way: no ringing, and symmetric knots give symmetric
 // control points); a head still turning fades out over the first half; the joint's first two control points stay (the piece continues C1 from the head,
@@ -56,8 +55,8 @@ function withChannels(doc, cs) {
 const freeOf = (m) => { const f = []; for (let i = 2; i <= m - 3; i++) f.push(i); return f; };
 
 /** Extend's piece with each channel aimed at (kh, kv) eased over it to a rate of 0 (its own at-start ramp dropped): its knots and its joint are the corner's.
- *  D678: laid WITHOUT the width hold (extend's widthHold 'later'), with the hold to lay once the turn is solved (`hold`, null when the head's width is level or a
- *  width is typed): the ease is read at the piece's knot averages and the corner list inserts its own, so the hold's knots would move the turn (E's read of L268, F4). */
+ *  Laid WITHOUT the width hold (extend's widthHold 'later'), with the hold to lay once the turn is solved (`hold`, null when the head's width is level or a
+ *  width is typed): the ease is read at the piece's knot averages and the corner list inserts its own, so the hold's knots would move the turn. */
 function easedPiece(doc, opts, chs) {
   if (doc.closed) throw new D.CoreError('CLOSED', 'the loop is closed: there is no open end to turn from');
   const targets = { ...(opts.targets || {}) }, o = { ...opts, targets };
@@ -66,7 +65,7 @@ function easedPiece(doc, opts, chs) {
   // the bank changes are checked on the piece as it is returned, once its turn and climb are solved (checked, below)
   return { doc: extend(doc, { ...o, bankCheck: false, widthHold: 'later' }), hold: extend(doc, { ...o, bankCheck: false, widthHold: 'plan' }) };
 }
-/** D678: the document with the width hold laid on its head piece (extend.js layHold), after the turn is solved; the document itself when there is none. */
+/** The document with the width hold laid on its head piece (extend.js layHold), after the turn is solved; the document itself when there is none. */
 const withHold = (d, hold) => (hold ? freeze(D.checkDoc({ ...d, pieces: [...d.pieces.slice(0, -1), layHold(d.pieces[d.pieces.length - 1], hold)] })) : d);
 const headOf = (d) => d.pieces[d.pieces.length - 1];
 const turnOf = (w, c) => w.reduce((a, wi, i) => a + wi * c[i], 0);
@@ -184,11 +183,9 @@ function extendCorner(doc, opts = {}) {
   return out;
 }
 const MEMO = new WeakMap(), MEMO_MAX = 6;
-// ── L139, A LIST OF CORNERS IN ONE PIECE (the keeper, 2026-11-05 06:49Z: "With turns you can create multiple snaking curves with one piece, the same with the climb if you
-// are inverted or upside down"). extendCorner(doc, { turnDeg, changes: { turnDeg: [{ from, deg }, ...] } }) (and climbDeg the same).
-// D642, THE EXTRA ADDS (the keeper, 2026-11-05 19:54Z, on d641-c: "now look what happens to it when I try the second turn even a little bit, even turnin it to 0"; his picture:
-// "it makes it more sharp and takes the original shape away"). Until D642 corner 0 was squeezed into [0, the first mark] and each corner was exact and straight at its mark. His
-// ruling: the extra ADDS on top of the piece's own change and never squeezes it. So the piece is first laid exactly as turnDeg alone lays it (the corner over the WHOLE piece,
+// ── A LIST OF CORNERS IN ONE PIECE (several snaking curves in one piece, and the same with the climb, inverted or upside down). extendCorner(doc, { turnDeg, changes: { turnDeg: [{ from, deg }, ...] } }) (and climbDeg the same).
+// THE EXTRA ADDS (2026-11-05: touching the second turn, even setting it to 0, made the corner sharper and took the original shape away). Until then corner 0
+// was squeezed into [0, the first mark] and each corner was exact and straight at its mark. Now the extra ADDS on top of the piece's own change and never squeezes it. So the piece is first laid exactly as turnDeg alone lays it (the corner over the WHOLE piece,
 // solve), and each extra corner k is the symmetric ease of its own span [its mark, the next mark or the end], ADDED on top, its height turning exactly its deg. The piece turns
 // turnDeg plus every deg in all and ends straight; a mark is no longer a straight point. An extra of 0 at the end of a list is no extra at all (cornerLists drops it), so the
 // bytes are turnDeg's alone. Each extra is refused by name when its span is shorter than cornerChangeMinM (the knot floor); the base corner is refused as turnDeg alone is (extendBy).
@@ -230,8 +227,8 @@ function cornerMinM(doc, opts = {}) {
 /**
  * THE SHORTEST LATER CORNER: the knot floor, cornerMinM, whatever its degrees. A corner after the first (the symmetric ease of its own span, added on top of the first) is
  * refused only for what the same corner laid FIRST over that span would be: having no room for its ease. The first corner has no bar on how fast it turns (extendBy:
- * the user's own to judge by driving it), and an extra corner has none either (the user, 2026-11-10, on a 125 m −90° corner whose extra was held under 2.64°: "it should
- * be free to continue bending even on a shorter section"). Until then an extra was held to the route's comfort bar, max(cornerMinM, 31.5·√(|Δθ°| / (1 − the first
+ * the user's own to judge by driving it), and an extra corner has none either, so it can go on bending on a shorter section (2026-11-10: a 125 m −90° corner
+ * whose extra was held under 2.64°). Until then an extra was held to the route's comfort bar, max(cornerMinM, 31.5·√(|Δθ°| / (1 − the first
  * corner's share))), which asked 298.8 m for an extra 45° on that piece. deg and baseDeg are still read (a corner with no number of degrees is refused by name), so the
  * panel's call is unchanged. Exported for the panel (its offers, default marks and the hold of an extra handle's drag).
  */
@@ -259,17 +256,17 @@ function cornerLists(opts) {
       if (!(Number.isFinite(F) && F > lo && F < L)) throw new D.CoreError('BAD_SECOND', `the ${word} change ${j + 1} starts after ${j ? `change ${j} (${lo} m)` : 'the piece\'s start'} and before its end (${L} m), got ${F}`);
       marks.push(F); angles.push((deg * Math.PI) / 180);
     });
-    while (marks.length && angles[angles.length - 1] === 0) { marks.pop(); angles.pop(); }   // D642: an extra of 0 at the end adds nothing, so it is not laid (the bytes are the corner's)
+    while (marks.length && angles[angles.length - 1] === 0) { marks.pop(); angles.pop(); }   // an extra of 0 at the end adds nothing, so it is not laid (the bytes are the corner's)
     if (!marks.length) continue;
     out[c] = { marks, angles, k, code, word };
   }
   return Object.keys(out).length ? out : null;
 }
-/** D642: the piece turnDeg (and climbDeg) alone lays (extendBy, so its refusals), with each extra corner in `lists` ADDED over its own span: the symmetric ease of
+/** The piece turnDeg (and climbDeg) alone lays (extendBy, so its refusals), with each extra corner in `lists` ADDED over its own span: the symmetric ease of
  *  [its mark, the next mark or the end] at the height that turns (or pitches) exactly its deg. Knots go only across the extras' spans, so the piece before the first mark is
  *  the corner's own. The whole change is then exact (the base's angle plus every extra's) by the least-norm step on the columns of the last extra's span. */
 function solveList(doc, opts, lists, aims) {
-  const { doc: d0, hold } = extendBy(doc, opts, aims, true), P0 = headOf(d0), L = P0.length, ts = [];   // D678: the hold is laid after the corners (extendList)
+  const { doc: d0, hold } = extendBy(doc, opts, aims, true), P0 = headOf(d0), L = P0.length, ts = [];   // the hold is laid after the corners (extendList)
   for (const ch of Object.keys(lists)) { const b = [...lists[ch].marks, L]; for (let j = 0; j + 1 < b.length; j++) for (let i = 0; i < CORNER_SUB; i++) ts.push(+(b[j] + ((b[j + 1] - b[j]) * i) / CORNER_SUB).toFixed(4)); }
   const add = [...new Set(ts)].filter((k) => k > 0.5 && k < L - 0.5 && P0.knots.every((h) => Math.abs(h - k) > 1e-3)).sort((x, y) => x - y);
   const P = add.length ? D.insertKnots(P0, add) : P0, d1 = freeze(D.checkDoc({ ...d0, pieces: [...d0.pieces.slice(0, -1), P] }));
@@ -312,7 +309,7 @@ function extendList(doc, opts, rest, lists, aims) {
   for (const ch of Object.keys(lists)) {
     const { marks, angles, k, code, word } = lists[ch];
     marks.forEach((F, j) => {
-      const end = j + 1 < marks.length ? marks[j + 1] : o.length, min = cornerChangeMinM(doc, o, (angles[j + 1] * 180) / Math.PI, (angles[0] * 180) / Math.PI);   // D642: on top of the base corner
+      const end = j + 1 < marks.length ? marks[j + 1] : o.length, min = cornerChangeMinM(doc, o, (angles[j + 1] * 180) / Math.PI, (angles[0] * 180) / Math.PI);   // on top of the base corner
       if (end - F < min - 1e-9) throw Object.assign(new D.CoreError(code, `the ${word} change ${j + 1} (a corner of ${DEGS(angles[j + 1])}) needs at least ${min.toFixed(1)} m before ${j + 1 < marks.length ? `change ${j + 2}'s mark` : "the piece's end"} (shorter, it has no room to ease in and out): from at most ${(end - min).toFixed(1)}, got ${F}`), { needM: min });
     });
   }
@@ -323,7 +320,7 @@ function extendList(doc, opts, rest, lists, aims) {
 }
 
 function cornerOf(doc, opts) {
-  const lists = cornerLists(opts);   // L139: checked first, so a corner list with no first corner is refused by name
+  const lists = cornerLists(opts);   // checked first, so a corner list with no first corner is refused by name
   if (!('turnDeg' in opts) && !('climbDeg' in opts)) return extend(doc, opts);
   const { turnDeg, climbDeg, ...rest } = opts, aims = {};
   for (const [ch, k, v] of [['kh', 'turnDeg', turnDeg], ['kv', 'climbDeg', climbDeg]]) {

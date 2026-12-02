@@ -1,4 +1,4 @@
-// exportjob.js: THE EXPORT AS ONE JOB THAT CROSSES A postMessage (the user's white window was the page dying of a V8 heap out-of-memory inside
+// exportjob.js: THE EXPORT AS ONE JOB THAT CROSSES A postMessage (a reported white window was the page dying of a V8 heap out-of-memory inside
 // the export, which ran on the page's own thread). The page packs the export's arguments as plain data,
 // the export's own process (app/export/exportrunner.js, app/export/exportworker.js) unpacks them and runs src/export/fromwords.js exportSegments
 // UNCHANGED, the same call app/export/export.js runSegments makes, so the files are the same bytes either way (app/test/export-isolated.test.js).
@@ -71,5 +71,5 @@ function transferOf(out) {
   return [...seen];
 }
 
-// packSet and unpackSet are the preview's too (D680 role 4: app/preview/edgerunner.js packTextures sends the page's set to the edge's worker as the export sends it to its own)
+// packSet and unpackSet are the preview's too (app/preview/edgerunner.js packTextures sends the page's set to the edge's worker as the export sends it to its own)
 module.exports = { packJob, loadEnv, runJob, errorOf, transferOf, STARTING, packSet, unpackSet, _internal: { packSet, unpackSet } };

@@ -49,14 +49,14 @@ function reuseCase() {
   const segs = A.toSegments(d1), path = A.toPath(d1).path, key = (x) => JSON.stringify(x);
   return M.reuseMesh(a.mesh, path, segs, segs.map((x, j) => j < a.segs.length && key(x) === key(a.segs[j])));
 }
-// CHANGED D460 (the seam zipper pairs by lateral position, not index fraction: src/geom/mesh.js meshSeam): open, lap, reuse and lean have seams between
-// rows of different counts, so their seams' index arrays change; tube has no seam and keeps its pin. Measured with both trees in one process (cmpmesh.js in
-// exo_memory/handback/p-d459-fins-C_2026-10-25_evidence): every position, normal, uv, matrix, name, cell and fold is byte-identical, and only seam index
+// CHANGED (the seam zipper pairs by lateral position, not index fraction: src/geom/mesh.js meshSeam): open, lap, reuse and lean have seams between
+// rows of different counts, so their seams' index arrays change; tube has no seam and keeps its pin. Measured with both trees in one process (a scratch
+// comparison): every position, normal, uv, matrix, name, cell and fold is byte-identical, and only seam index
 // arrays differ, each the same length. Before (v0.4.19): open b154a8e1…, lap and lean 52f5fbf0…, reuse 654e6578…
-// RE-PINNED D466 (landing 0.4.20: D460 3a and D459 3b+3c merged): open, lap, reuse and lean carry both changes, the C2 quintic ramps (src/core/extend.js) and
-// the zipper by lateral position (src/geom/mesh.js meshSeam). Measured with the merged tree and 3b+3c alone (56a0129) in one process: every position, normal,
-// uv, matrix, name, cell and fold is byte-identical, and only seam index arrays differ, each the same length; tube is unchanged. Before: 3a alone open 0933a33c…,
-// lap and lean f1f8c5f2…, reuse 737f87b7…; 3b+3c alone open 9509ce2a…, lap and lean a860e9f6…, reuse 3b016002…
+// RE-PINNED (0.4.20, the zipper and the quintic ramps merged): open, lap, reuse and lean carry both changes, the C2 quintic ramps (src/core/extend.js) and
+// the zipper by lateral position (src/geom/mesh.js meshSeam). Measured with the merged tree and the ramps alone (56a0129) in one process: every position, normal,
+// uv, matrix, name, cell and fold is byte-identical, and only seam index arrays differ, each the same length; tube is unchanged. Before: the zipper alone open 0933a33c…,
+// lap and lean f1f8c5f2…, reuse 737f87b7…; the ramps alone open 9509ce2a…, lap and lean a860e9f6…, reuse 3b016002…
 const PINNED = {
   open: '69207aa88bbedf41100c87b4997a51a045a01286f4453b5c4c6b63b9a9ad7450',
   lap: '9503be30980f02aabc203faa8b5b0dec03b6d51af8ae1bd11dbab3adc1348395',

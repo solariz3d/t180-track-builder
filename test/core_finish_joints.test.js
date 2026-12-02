@@ -1,9 +1,9 @@
 // core_finish_joints.test.js: node --test test/core_finish_joints.test.js
-// D438 (the user, 2026-10-22 21:33, TEST TRACK 10: "where the pieces connect there is too big of a bump, then how the banking and cupping connects to the end
-// of the track doesnt work right"). Measured (exo_memory/handback/p-d438-O_2026-10-22.md, P's kstep436.js at 300 km/h): D434's bank stepped under the outer wheels
-// at the closer's joints, 95.9 °/100 m at p41|p42 against 24.3 at the worst of his own 39 joints; and every closer pulled his 37.3° cup to p1's 10° in the last
-// 30–40 m before the start line, where his own road never changes its cup faster than 0.021 °/m. The ruling (plan_d438 "Part 2 ruled"): every closer joint and the
-// seam within his own joints' 90th percentile, 21.7 °/100 m at u ±8.4; the cup eased home over the closer's whole length at no more than 0.021 °/m. GEOMETRY tier.
+// A reported case (2026-10-22, TEST TRACK 10): a bump where the closer's pieces connect, and the bank and cup joining the end of the track badly.
+// Measured (kstep436.js at 300 km/h): the earlier closer's bank stepped under the outer wheels
+// at the closer's joints, 95.9 °/100 m at p41|p42 against 24.3 at the worst of the track's own 39 joints; and every closer pulled its 37.3° cup to p1's 10° in the last
+// 30–40 m before the start line, where the track's own road never changes its cup faster than 0.021 °/m. The rule: every closer joint and the
+// seam within the track's own joints' 90th percentile, 21.7 °/100 m at u ±8.4; the cup eased home over the closer's whole length at no more than 0.021 °/m. GEOMETRY tier.
 //
 // THE STEP (kstep436.js's measure, its code ported here and run only near each joint): the road surface line at lateral u (0, +8.4, −8.4) from the core's path at
 // 0.5 m and the profile there; its vertical curvature by second differences over 2 m along the sample's up vector; and the change of that curvature over 2 m. At a
@@ -14,14 +14,14 @@
 //   4  TEST 10: the same
 //   5  a track built here (public, so the rows run without the private fixtures, and the mutation harnesses can name them): a cup laid at 10°, a half turn, then
 //      300 m rolling 40° and cupping to 35°; its closer rolls upright first, banks its turns, and brings the cup home: rows 1 and 3's bars on it
-//   6  a SHORT closer built here, P's lap (exo_memory/handback/p-d438-review-P_2026-10-22.md §2 (a)): cup 10°, a 150° turn over 1,500 m, then 300 m rolling 54° and
+//   6  a SHORT closer built here, a review's lap: cup 10°, a 150° turn over 1,500 m, then 300 m rolling 54° and
 //      cupping to 35°: its cup comes home no faster than 0.021 °/m (smootherstep's peak, 1.875·Δ/length, read 0.0217 there)
 //   7  the FALLBACK: a closer too short for 0.021 (the tail cups to 120°, Δ = 110°): the cup still comes home, at no more than 1.05·Δ/length (the slowest the
-//      closer allows: linear from the first piece's second Greville abscissa, D439 (d); it read 1.28 × with σ measured from the window's start), and the report
+//      closer allows: linear from the first piece's second Greville abscissa; it read 1.28 × with σ measured from the window's start), and the report
 //      and the plan state the rate, as read on the closed lap
-//   8  no false fallback: on P's three laps whose Δ/length is under 0.021 (turn 180, tail 700, roll 54 / 90 / 150; Δ/L 0.0187–0.0201 at D438 (a)), the cup comes
-//      home under 0.021 and the report carries no cup note (they printed "too short" at 1.28 × Δ/L, P §5)
-// "Every closer joint" includes its first, where the closer meets the user's own last piece (TEST TRACK 10's p40|p41: Finish's roll straight starting).
+//   8  no false fallback: on the review's three laps whose Δ/length is under 0.021 (turn 180, tail 700, roll 54 / 90 / 150; Δ/L 0.0187–0.0201 before), the cup comes
+//      home under 0.021 and the report carries no cup note (they printed "too short" at 1.28 × Δ/L)
+// "Every closer joint" includes its first, where the closer meets the track's own last piece (TEST TRACK 10's p40|p41: Finish's roll straight starting).
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -96,8 +96,8 @@ function builtHere({ turnDeg = 180, tailM = 300, rollDeg = 40, cupTo = 35 } = {}
 test('row 5: a track built here: its closer rolls upright, steps no more than the bar at every joint and the seam, and brings the cup home slowly', () => {
   const open = builtHere(), { r, doc, n0 } = closer(open, 'the rolled cup');
   assert.ok(doc.pieces.slice(n0).some((P) => P.channels.kh.some((k) => Math.abs(k) > 1e-6) && P.channels.phi.some((x) => Math.abs(x - P.channels.phi[0]) > 0.1)), `control: the closer banks a turn (${r.plan.report})`);
-  // D434's upright rule: a turn laid on the end's own 40° keeps it, so the closer that banks its turns is the one that rolls upright FIRST (finish.js bankPlan); a
-  // closer that banked a turn laid rolled (roll last) would carry it on top, 9.99 g of side load on this track against 4.38 (survivor-figures.out, mutant B4)
+  // the upright rule: a turn laid on the end's own 40° keeps it, so the closer that banks its turns is the one that rolls upright FIRST (finish.js bankPlan); a
+  // closer that banked a turn laid rolled (roll last) would carry it on top, 9.99 g of side load on this track against 4.38 (measured on mutant B4)
   assert.equal(r.plan.rollFirst, true, `the closer rolls upright first (${r.plan.report})`);
   stepsUnderBar(open, 'the rolled cup');
   cupHome(open, 'the rolled cup');

@@ -1,10 +1,8 @@
 // core-extra-handles.test.js: node --test app/test/core-extra-handles.test.js
-// L140 Part 2, the UI (pane C). The user, 2026-11-05 10:15Z: "the UI design isnt there and is confusing, that is what is the worst part. when you drag turn, it is in the front of the
-// piece, so after the first turn, it adds something called extra turn, and its like the same ui as the first grab turn, just added below it or around it in a way to be intuitive";
-// 11:10Z: "the road I drove is better ... but how it got there was lucky from how unfunctional the UI is". Plan: exo_memory/loop/plan_l140_second_change_feels_right_2026-11-05.md,
-// its Part 2 reading and "REVISED 2026-11-05 05:2x" (option (a): the extra handle slides along the road, defaulting to where L139 put it).
+// The extra handles, the UI half: after the first turn's handle at the front of the piece comes an "extra turn" handle, the same UI as the first, placed
+// beside it. The extra handle slides along the road, defaulting to where the core puts the change.
 //   - each field with a value gets an EXTRA handle: its own handle's look, arrows and colour, labelled "extra turn" (handles.js extraKind), where its next change has room;
-//   - drag ACROSS the road sets the amount and lands on level (or the field's start value) on approach (handles.js SNAP_PX; B's "THE 4.6°": his second bank ended 4.58° short);
+//   - drag ACROSS the road sets the amount and lands on level (or the field's start value) on approach (handles.js SNAP_PX; a second bank once ended 4.58° short);
 //   - drag ALONG the road slides where the change starts; a press with no movement makes nothing; one Ctrl+Z undoes a drag;
 //   - the panel's rows read "extra bank °" in the field rows' style; the faint offer rings are gone, the marks stay.
 // The REAL core and panel (fake DOM); the handles' own mount driven with a fake stage and a recording host where a row names it.
@@ -191,10 +189,10 @@ test('L140 X8: his TEST BANKING bank, by the extra handle: 80° then dragged tow
   p.panel.unmount();
 });
 
-// ── WAY 1 (the user, 2026-11-07 08:34Z: "from the artifact we could try 1 first").
-// Measured on his S (an extra turn and an extra bank, both marked at 500 m): the extra bank's ramp made half its change 125 m after the extra turn's curvature did
-// (on the S he drew). Way 1: when the piece ALREADY has an extra turn, the extra bank's default from is that turn's mark less 0.12 of the piece
-// (380 m on his 1,000 m piece), clamped as before (no earlier than the first ramp's end, no later than the room it needs); a mark he slid wins; no extra turn, nothing moves.
+// ── WAY 1.
+// Measured on a drawn S (an extra turn and an extra bank, both marked at 500 m): the extra bank's ramp made half its change 125 m after the extra turn's curvature did
+// (on that S). Way 1: when the piece ALREADY has an extra turn, the extra bank's default from is that turn's mark less 0.12 of the piece
+// (380 m on a 1,000 m piece), clamped as before (no earlier than the first ramp's end, no later than the room it needs); a mark slid by hand wins; no extra turn, nothing moves.
 const hisS = async (bank = 17.39) => {
   const p = await mountPanel();
   p.type('length m', 1000); p.type('turn °', -90); p.type('bank °', bank);
@@ -315,9 +313,9 @@ test('F5: a default extra bank\'s mark dragged along the road (to 700 m) is his:
   p.panel.unmount();
 });
 
-// AN EXTRA CORNER IS AS FREE AS THE FIRST (the user, 2026-11-10, on 0.4.40: "making a short turn, say a 90 degree, you cannot then add the extra turn to bend it 45 degrees
-// ahead to then make a straight, it doesnt let you go past 2.64ish degrees"). His track (test/fixtures/extra-turn-short-2026-11-10.t180track) up to his 125 m piece, the
-// piece typed as he had it (length 125, turn −90 as a corner); the core's rule is test/core_extra_corner.test.js
+// AN EXTRA CORNER IS AS FREE AS THE FIRST (a reported case, 2026-11-10, on 0.4.40: on a short 90° turn the extra turn would not go past about 2.64°, so it could
+// not bend 45° ahead to make a straight). A saved track (test/fixtures/extra-turn-short-2026-11-10.t180track) up to its 125 m piece, the
+// piece typed as it was (length 125, turn −90 as a corner); the core's rule is test/core_extra_corner.test.js
 const HIS_STRAIGHT = (() => { const D = require('../../src/core/document.js'), d = D.parse(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'test', 'fixtures', 'extra-turn-short-2026-11-10.t180track'), 'utf8')); return Object.freeze(D.checkDoc({ ...d, pieces: d.pieces.slice(0, 1) })); })();
 const hisPiece = async () => { const p = await mountPanel(); p.shell.adopt(HIS_STRAIGHT); p.type('length m', 125); p.type('turn °', -90); return p; };
 test('his extra turn 1: on his 125 m −90° piece the extra turn\'s handle drags to −45° and to +45° from 62.5 m, and the core lays both', async () => {
@@ -331,7 +329,7 @@ test('his extra turn 1: on his 125 m −90° piece the extra turn\'s handle drag
   p.panel.unmount();
 });
 test('his extra turn 2: an extra handle held at the edge of what fits says so, why, and the length it needs; back inside, it says nothing', async () => {
-  // 300 m and a bank of 30°: on his 125 m piece no extra bank fits at all, and a bank field with nothing typed has no extra, so neither has the handle
+  // 300 m and a bank of 30°: on the 125 m piece no extra bank fits at all, and a bank field with nothing typed has no extra, so neither has the handle
   const p = await hisPiece(); p.type('length m', 300); p.type('bank °', 30);
   const b = p.extras().find((e) => e.field === 'bank'), from = b.from;
   assert.equal(p.panel.heldWhy(b.id), '', 'not dragged: nothing');
@@ -340,7 +338,7 @@ test('his extra turn 2: an extra handle held at the edge of what fits says so, w
   const held = p.opts().changes.phi[0].target / DEG, why = p.panel.heldWhy(b.id);
   assert.ok(held > 35 && held < 90, `held between: ${held}°`);
   // AMENDED 2026-11-10 (rule changed: a bank change is held only where the road as built rounds it back over the bank it held, not where it rolls faster than the bar; the
-  // user, 2026-11-10, on the extra bank: "now the same thing happens when I want to bank the turn that u fixed"). Was: "90° needs N m from its mark, it has M m (shorter, it
+  // extra bank had been held as the extra turn once was). Was: "90° needs N m from its mark, it has M m (shorter, it
   // rolls faster than it can be ridden smoothly)". Here the road straightens where the change is, so it is still held, and the words are the built road's
   const m = why.match(/^held at (-?[\d.]+)°: the road as built rounds 90° back over the bank it held in the ([\d.]+) m from its mark; ([\d.]+) m holds$/);
   assert.ok(m, `the reason: "${why}"`);
@@ -351,7 +349,7 @@ test('his extra turn 2: an extra handle held at the edge of what fits says so, w
   p.panel.unmount();
 });
 
-// (his screenshot, 2026-11-10: "no preview of this piece: BAD_LENGTH: extend needs a positive length, got 0" under a length field reading 125): the ghost writes its
+// (a reported case, 2026-11-10: "no preview of this piece: BAD_LENGTH: extend needs a positive length, got 0" under a length field reading 125): the ghost writes its
 // refusal into the message line, and the next ghost that is built did not take it away, so an emptied length field's refusal stayed under the 125 typed after it
 const previewMsg = (p) => p.root.all().filter((e) => e.attrs && e.attrs.class === 'message' && /no preview/.test(e.textContent)).map((e) => e.textContent).join(' | ');
 test('his extra turn 3: a ghost refusal is taken away by the next ghost that is built: the length field emptied, then 125 typed', async () => {
@@ -363,8 +361,8 @@ test('his extra turn 3: a ghost refusal is taken away by the next ghost that is 
   p.panel.unmount();
 });
 
-// THE EXTRA BANK, AS FREE AS THE ROAD AS BUILT ALLOWS (the user, 2026-11-10: "now the same thing happens when I want to bank the turn that u fixed, it jumps to -5 degrees and
-// then stops"; "its the extra banking btw"). His track (test/fixtures/extra-bank-short-2026-11-10.t180track) up to his 125 m piece, typed as he had it: turn −90, its extra
+// THE EXTRA BANK, AS FREE AS THE ROAD AS BUILT ALLOWS (a reported case, 2026-11-10: banking that turn, the extra bank jumped to -5° and stopped).
+// A saved track (test/fixtures/extra-bank-short-2026-11-10.t180track) up to its 125 m piece, typed as it was: turn −90, its extra
 // turn +90 from 62.5 m, bank 0.13 and the extra bank's handle, which stands at 47.5 m (the extra turn's mark less 0.12 of the piece). The core's rule is
 // test/core_extra_change.test.js
 const BANK_STRAIGHT = (() => { const D = require('../../src/core/document.js'), d = D.parse(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'test', 'fixtures', 'extra-bank-short-2026-11-10.t180track'), 'utf8')); return Object.freeze(D.checkDoc({ ...d, pieces: d.pieces.slice(0, 1) })); })();

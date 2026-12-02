@@ -1,4 +1,4 @@
-// edgerunner.js: builds the preview's EDGE (D680) OFF the page's thread, on ONE WARM WORKER (app/preview/edgeworker.js). The preview hands its edge layer
+// edgerunner.js: builds the preview's EDGE OFF the page's thread, on ONE WARM WORKER (app/preview/edgeworker.js). The preview hands its edge layer
 // (app/preview/edgelayer.js) a run(doc) from here:
 //
 //   const r = createEdgeRunner({ win })     THROWS when the page has no Web Worker (the preview then shows no edge, and its HUD says why: app/preview/index.js)

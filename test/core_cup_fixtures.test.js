@@ -1,62 +1,62 @@
 // core_cup_fixtures.test.js: node --test test/core_cup_fixtures.test.js   (under the heavy-run lock, --max-old-space-size=4096)
-// D190 seal, row 5: the nine /2 documents in test/fixtures/ (F1-F9, made at t180 c964c2d, the last code that wrote /2) render BYTE-IDENTICALLY
-// through the /3 code. test/fixtures/fixtures.js is the seal's Appendix A verbatim (sha256 d24dcf49...), manifest.json its Appendix B
+// The cup seal, row 5: the nine /2 documents in test/fixtures/ (F1-F9, made at t180 c964c2d, the last code that wrote /2) render BYTE-IDENTICALLY
+// through the /3 code. test/fixtures/fixtures.js is the seal's first file verbatim (sha256 d24dcf49...), manifest.json its second
 // (sha256 05be6acc...). "Identically" means the digests it computes: every segment the adapter emits, every path sample, every mesh, the kn5.
-// AMENDED BY NAME (D196, the librarian's ruling (b)): a legacy segment whose width or r changes is now drawn as a CHORD instead of one profile at its
+// AMENDED BY NAME (the chord): a legacy segment whose width or r changes is now drawn as a CHORD instead of one profile at its
 // middle width, so the staircase of width steps is gone. That changes three fixtures, F4 F6 F8 (segs and mesh digests; the PATH, the geometry, is
 // byte-identical in all nine), and NOTHING ELSE: F1 F2 F3 F5 F7 F9 stay byte-identical to c964c2d in every digest. The seal's two files are untouched
 // (fixtures.js and manifest.json keep the sha256 above); test/fixtures/manifest.d196.json records the three fixtures' digests before (c964c2d) and
-// after (D196) with the measure.
-// AMENDED BY NAME AGAIN (D222, the Third Place's AC export merged with D195+D196): the export now writes the kn5 the way Assetto Corsa loads it
+// after (the chord) with the measure.
+// AMENDED BY NAME AGAIN (the Assetto Corsa export merged): the export now writes the kn5 the way Assetto Corsa loads it
 // (world-space meshes with unique names, a txDiffuse on every material) and welds piece joins. That changes the kn5 digest of the two CLOSED
-// fixtures, F1 F2, and NOTHING ELSE: their segs, path and mesh are identical to the D196 baseline, and the open fixtures have no kn5.
-// test/fixtures/manifest.d222.json records F1 F2's digests before (the seal) and after (D222) with the measured kn5 change. The seal's two
-// files and the D196 record stay untouched.
-// AMENDED BY NAME A THIRD TIME (D230, at the user's word, 2026-10-04 02:22 and 02:25): every core export now carries an UNDERSIDE SKIN under every road cell
+// fixtures, F1 F2, and NOTHING ELSE: their segs, path and mesh are identical to the manifest.d196.json baseline, and the open fixtures have no kn5.
+// test/fixtures/manifest.d222.json records F1 F2's digests before (the seal) and after (the AC export) with the measured kn5 change. The seal's two
+// files and the manifest.d196.json record stay untouched.
+// AMENDED BY NAME A THIRD TIME (2026-10-04): every core export now carries an UNDERSIDE SKIN under every road cell
 // (src/export/underskin.js) so the closed tube is enclosed and the track's underside casts shadows. That changes the kn5 digest of the two CLOSED fixtures,
-// F1 F2, and NOTHING ELSE: their segs, path and mesh digests are identical to the D222 baseline, and the ROAD nodes of the exported scene are byte-identical
-// (roadNodesSha256 before = after, measured by one script in both trees). test/fixtures/manifest.d230.json records F1 F2's kn5 digests before (D222) and after,
-// the road-node digests, the skin count and the measured kn5 growth. The seal's two files and the D196 and D222 records stay untouched.
-// AMENDED BY NAME FOR D260 (the user, 2026-10-06 18:31: "is the track geometry like too complex"): the export joins the road cells and the skins into chunks
+// F1 F2, and NOTHING ELSE: their segs, path and mesh digests are identical to the manifest.d222.json baseline, and the ROAD nodes of the exported scene are byte-identical
+// (roadNodesSha256 before = after, measured by one script in both trees). test/fixtures/manifest.d230.json records F1 F2's kn5 digests before (manifest.d222.json) and after,
+// the road-node digests, the skin count and the measured kn5 growth. The seal's two files and the manifest.d196.json and manifest.d222.json records stay untouched.
+// AMENDED BY NAME FOR THE CHUNKED EXPORT (2026-10-06): the export joins the road cells and the skins into chunks
 // (src/export/acready.js mergeForAc), so the kn5 holds a few dozen meshes instead of one per 2 m. That changes the kn5 digest of the two CLOSED fixtures, F1 F2,
-// and NOTHING ELSE: their segs, path and mesh digests are the D230 record's, and the kn5's TRIANGLE SET (every triangle's world-space vertices as float32 bits,
-// winding kept, with its material) is equal before and after. test/fixtures/manifest.d260.json records F1 F2's kn5 digests before (D230) and after with the measure.
-// AMENDED BY NAME FOR D460 (the user, 2026-10-25: a bump driven into on TEST 10, and the preview's centre line broken at the same joint): the seam between two
+// and NOTHING ELSE: their segs, path and mesh digests are the manifest.d230.json record's, and the kn5's TRIANGLE SET (every triangle's world-space vertices as float32 bits,
+// winding kept, with its material) is equal before and after. test/fixtures/manifest.d260.json records F1 F2's kn5 digests before (manifest.d230.json) and after with the measure.
+// AMENDED BY NAME FOR THE SEAM ZIPPER (2026-10-25: a reported bump on TEST 10, and the preview's centre line broken at the same joint): the seam between two
 // pieces whose boundary rows differ is zipped by each vertex's lateral parameter u, not its index fraction (src/geom/mesh.js meshSeam), so the zipper lies in
 // the road instead of standing up as a fin. That changes the mesh digest of F1 F4 F6 F8 (and F1's kn5) and NOTHING ELSE: their segs and path are the last
 // records', and the measure (buildMesh's scene node by node, and F1's written scene) says only seam index arrays changed, each the same length.
 // test/fixtures/manifest.d460.json records the four fixtures' digests before (the last record each was amended by) and after, with the measure.
-// AMENDED BY NAME FOR D572 (the user, 2026-10-30 17:50 and 18:43: a wheel off the edge clips under the road, and the gap between road and underside shows from the side):
+// AMENDED BY NAME FOR THE EDGE APRON (2026-10-30: a wheel off the edge clipped under the road, and the gap between road and underside showed from the side):
 // every core export lays an edge apron outside the road's open edges (src/export/apron.js), appended after every node the scene holds, with one material of its own. That
 // changes the kn5 digest of the two CLOSED fixtures, F1 F2, and NOTHING ELSE: segs, path and mesh are unchanged in all nine, and the measure (the written kn5 read back mesh
 // by mesh, on this branch with the apron switched off and on) keeps every mesh of before byte for byte and adds only apron meshes and the t180b_apron material.
 // test/fixtures/manifest.d572.json records F1 F2's digests before (the last record each was amended by) and after, with the measure.
-// AMENDED BY NAME FOR D593 (the user, 2026-10-30 23:12Z and 2026-10-31: the apron must read as part of the road; the chair's rulings of 2026-11-01 01:32Z, 03:58Z and
-// 05:23Z): the apron is drawn as the physics it is (0.4.34's plank and its join, vertex for vertex) and its material t180b_apron is now the road's own asphalt a little
+// AMENDED BY NAME FOR THE APRON AS ROAD (2026-11-01: the apron reads as part of the road):
+// the apron is drawn as the physics it is (0.4.34's plank and its join, vertex for vertex) and its material t180b_apron is now the road's own asphalt a little
 // darker (a copy of the road material under the apron's name, ambient, diffuse and specular at 0.88). That changes the kn5 of F1 F2 and nothing else: every mesh node
-// is the same bytes, and of the materials only t180b_apron's own record changed. (A drawn lip over a hidden plank, and a filled side face, were tried and removed:
-// the user, 21:54-21:58 on 0.4.35.) test/fixtures/manifest.d593.json records it against a93ae51 (whose kn5 is the D572 record's after), and its row builds F1 F2
+// is the same bytes, and of the materials only t180b_apron's own record changed. (A drawn lip over a hidden plank, and a filled side face, were tried and removed
+// on 0.4.35.) test/fixtures/manifest.d593.json records it against a93ae51 (whose kn5 is the manifest.d572.json record's after), and its row builds F1 F2
 // NOW and holds every mesh node to a93ae51's bytes and every material but t180b_apron to its own.
-// AMENDED BY NAME FOR D604 (the user, 2026-11-01 08:49: "the track gets 3D depth instead of a slice of a mesh"): the road is a
+// AMENDED BY NAME FOR THE SLAB (2026-11-01): the road is a
 // solid slab. The underside skin follows the road's cross-section at the apron plank's drop (0.93 m, was 0.5 m), so each apron's join runs from the plank's outer row to
 // the skin's edge as the slab's bottom, and the skin wears the road's asphalt at 0.88. That changes the kn5 of F1 F2 and nothing else: the road, the paint and the
 // physics planks are the same bytes, the skin (UNDERSKIN_) and the joins (APRONSIDE_) moved, and of the materials only t180b_underskin's own record changed.
-// AMENDED (D604 redo, the user 10:32: "the apron itself connects right to the other one without having an extra thicker bottom than we need"): the skin hangs along
+// AMENDED (the slab, redone: the apron joins the skin with no thicker bottom than it needs): the skin hangs along
 // each row's section up (the plank's own drop) and each plank's run under it is IN the skin's mesh, so the join nodes are GONE into the skins: the record says which
 // skins moved (moved_skin) and which joins went into them (joins_into_skin); every other node is the base's byte for byte.
-// test/fixtures/manifest.d604.json records it against 8b573dd (whose kn5 is the D593 record's after); its row builds F1 F2 NOW and holds the rest to their bytes.
-// AMENDED BY NAME FOR D609 (2026-11-02): the edge apron and the underside skin take their section from the column on the road's own centre line, not the middle
+// test/fixtures/manifest.d604.json records it against 8b573dd (whose kn5 is the manifest.d593.json record's after); its row builds F1 F2 NOW and holds the rest to their bytes.
+// AMENDED BY NAME FOR THE CENTRE-LINE SECTION (2026-11-02): the edge apron and the underside skin take their section from the column on the road's own centre line, not the middle
 // column by count, and each plank's run into the skin is an even arc from its tip. That changes the kn5 of F1 F2 and nothing else: both skins moved, F2's physics
 // planks moved (its sections have an even number of columns), no node or material is added, removed or changed. test/fixtures/manifest.d609.json records it
-// against f1f3416 (whose kn5 is the D604 record's after); its row builds F1 F2 NOW, and the D593 and D604 rows hold what D609 moved to that record.
-// AMENDED BY NAME FOR THE LIGHT HULL (the user, 2026-11-02 07:01: "does the new apron and undertrack make more geometry to lag assetto?"; 07:05: "if people make cool underneath
-// textures, the simplification must not mess with the image beyond the curve distortion"): the hull's bottom is drawn lighter (src/export/lighthull.js), each kept
+// against f1f3416 (whose kn5 is the manifest.d604.json record's after); its row builds F1 F2 NOW, and the manifest.d593.json and manifest.d604.json rows hold
+// what it moved to that record.
+// AMENDED BY NAME FOR THE LIGHT HULL (2026-11-02: less geometry for the game, and an underside texture changed by no more than the curve's own distortion): the hull's bottom is drawn lighter (src/export/lighthull.js), each kept
 // vertex the full skin's own. That changes the kn5 of F1 F2 and nothing else: every node but the drawn skins is the same bytes in the same order, the skins are
 // fewer triangles (and, as the export's chunks start where they now start, their chunk names moved), and no material record changed.
-// test/fixtures/manifest.lighthull.json records it against 6f0969e (whose kn5 is the D609 record's after); its row builds F1 F2 NOW, and the D593, D604 and D609
-// rows leave the skins to it.
-// AMENDED BY NAME (2026-11-03, the user, 2026-11-03: "EVERYTIME there is a banked piece that tries to bank back towards center or another banking there are rank
-// bumps"): wherever a piece's bank changes faster than 3 g at a wheel 10 m out at 170 m/s, the built bank rounds that corner within its piece (src/core/adapter.js
+// test/fixtures/manifest.lighthull.json records it against 6f0969e (whose kn5 is the manifest.d609.json record's after); its row builds F1 F2 NOW, and the manifest.d593.json,
+// manifest.d604.json and manifest.d609.json rows leave the skins to it.
+// AMENDED BY NAME (2026-11-03, bumps reported wherever a banked piece banks back towards centre or into another banking):
+// wherever a piece's bank changes faster than 3 g at a wheel 10 m out at 170 m/s, the built bank rounds that corner within its piece (src/core/adapter.js
 // bankPlan), and a segment whose roll moves carries its roll rate. F3 and F5 bank faster than that, so their segs, path and mesh change and NOTHING ELSE: no
 // centre-line position moves, no segment changes in anything but its roll, and the other seven are unchanged in every digest (they do not bank fast enough).
 // test/fixtures/manifest.bankcorners.json records F3 F5's digests before (the seal's: neither was in an earlier record) and after, with the measure.
@@ -76,31 +76,31 @@ const CHANGED = ['F4-halfpipe-width-31.5-to-12-along-s', 'F6-bowl-r-brushed', 'F
 const AMEND2 = JSON.parse(fs.readFileSync(path.join(FX, 'manifest.d222.json'), 'utf8'));
 const KN5_CHANGED = ['F1-bowl-default-lap-closed', 'F2-halfpipe-default-lap-closed'];
 const AMEND3 = JSON.parse(fs.readFileSync(path.join(FX, 'manifest.d230.json'), 'utf8'));
-// D258 (the free jump): F7's old jump opens as a free flight to the end of its old ramp (the ramp becomes air), so F7 renders differently; manifest.d258.json records it
+// THE FREE JUMP: F7's old jump opens as a free flight to the end of its old ramp (the ramp becomes air), so F7 renders differently; manifest.d258.json records it
 const AMEND4 = JSON.parse(fs.readFileSync(path.join(FX, 'manifest.d258.json'), 'utf8'));
 const JUMP_CHANGED = ['F7-hill-then-jump'];
-// D260 (the draw calls): the road cells and the skins are exported in chunks, so F1 F2's kn5 changes and nothing else; manifest.d260.json records it
+// THE DRAW CALLS: the road cells and the skins are exported in chunks, so F1 F2's kn5 changes and nothing else; manifest.d260.json records it
 const AMEND5 = JSON.parse(fs.readFileSync(path.join(FX, 'manifest.d260.json'), 'utf8'));
-// D279 (the painted pit boxes wear the road): each closed fixture's two PAINT_PIT_n move from t180b_paint to the road's t180b_road with the road's coordinates, so F1 F2's kn5 changes and nothing else; manifest.d279.json records it
+// THE PAINTED PIT BOXES WEAR THE ROAD: each closed fixture's two PAINT_PIT_n move from t180b_paint to the road's t180b_road with the road's coordinates, so F1 F2's kn5 changes and nothing else; manifest.d279.json records it
 const AMEND6 = JSON.parse(fs.readFileSync(path.join(FX, 'manifest.d279.json'), 'utf8'));
 // THE MESH CAP (2026-10-12): the export's chunks are capped at 32,768 vertices, so F2's one chunk over it is split in two and its kn5 changes; F1 and nothing else stay; manifest.meshcap.json records it
 const AMEND7 = JSON.parse(fs.readFileSync(path.join(FX, 'manifest.meshcap.json'), 'utf8'));
 // THE SECTOR GATES (2026-10-14): a closed lap's default layout gets AC_TIME_1 and AC_TIME_2 at a third and two thirds of the lap, so F1 F2's kn5 gain four markers and
 // nothing else changes; manifest.sectors.json records it
 const AMEND8 = JSON.parse(fs.readFileSync(path.join(FX, 'manifest.sectors.json'), 'utf8'));
-// D460 (the seam zipper pairs by lateral position): F1 F4 F6 F8's mesh, and F1's kn5, change; manifest.d460.json records it
+// THE SEAM ZIPPER pairs by lateral position: F1 F4 F6 F8's mesh, and F1's kn5, change; manifest.d460.json records it
 const AMEND9 = JSON.parse(fs.readFileSync(path.join(FX, 'manifest.d460.json'), 'utf8'));
 const SEAM_CHANGED = ['F1-bowl-default-lap-closed', 'F4-halfpipe-width-31.5-to-12-along-s', 'F6-bowl-r-brushed', 'F8-mixed-families'];
-// D572 (the edge apron): F1 F2's kn5, and nothing else, change; manifest.d572.json records it
+// THE EDGE APRON: F1 F2's kn5, and nothing else, change; manifest.d572.json records it
 const AMEND10 = JSON.parse(fs.readFileSync(path.join(FX, 'manifest.d572.json'), 'utf8'));
 const APRON_CHANGED = ['F1-bowl-default-lap-closed', 'F2-halfpipe-default-lap-closed'];
-// D593 (the apron reads as part of the road): F1 F2's kn5, and nothing else, change; manifest.d593.json records it, mesh by mesh (test/fixtures/kn5nodes.js)
+// THE APRON READS AS PART OF THE ROAD: F1 F2's kn5, and nothing else, change; manifest.d593.json records it, mesh by mesh (test/fixtures/kn5nodes.js)
 const AMEND11 = JSON.parse(fs.readFileSync(path.join(FX, 'manifest.d593.json'), 'utf8'));
 const LIP_CHANGED = ['F1-bowl-default-lap-closed', 'F2-halfpipe-default-lap-closed'];
-// D604 (the road a solid slab): F1 F2's kn5, and nothing else, change; manifest.d604.json records it, mesh by mesh
+// THE ROAD A SOLID SLAB: F1 F2's kn5, and nothing else, change; manifest.d604.json records it, mesh by mesh
 const AMEND12 = JSON.parse(fs.readFileSync(path.join(FX, 'manifest.d604.json'), 'utf8'));
 const SLAB_CHANGED = ['F1-bowl-default-lap-closed', 'F2-halfpipe-default-lap-closed'];
-// D609 (the apron hangs from the road's own centre line, the underside sweeps evenly from each plank's tip): F1 F2's kn5, and nothing else, change; manifest.d609.json records it, mesh by mesh
+// THE CENTRE-LINE SECTION (the apron hangs from the road's own centre line, the underside sweeps evenly from each plank's tip): F1 F2's kn5, and nothing else, change; manifest.d609.json records it, mesh by mesh
 const AMEND13 = JSON.parse(fs.readFileSync(path.join(FX, 'manifest.d609.json'), 'utf8'));
 const LEAN_CHANGED = ['F1-bowl-default-lap-closed', 'F2-halfpipe-default-lap-closed'];
 // the light hull: F1 F2's kn5, and nothing else, change; manifest.lighthull.json records it, mesh by mesh
@@ -110,22 +110,22 @@ const LIGHT_CHANGED = ['F1-bowl-default-lap-closed', 'F2-halfpipe-default-lap-cl
 const AMEND15 = JSON.parse(fs.readFileSync(path.join(FX, 'manifest.bankcorners.json'), 'utf8'));
 const BANK_CHANGED = ['F3-bowl-narrow-12m-cap-binds', 'F5-flat-20m-bank-30'];
 const { kn5Nodes } = require('./fixtures/kn5nodes.js');
-/** The seal's manifest with the D196 digests put in for the three amended fixtures, and the D222 digests for the two closed ones (a deep copy). */
+/** The seal's manifest with the chord's digests put in for the three amended fixtures, and the AC export's digests for the two closed ones (a deep copy). */
 function amendedManifest() {
   const man = JSON.parse(JSON.stringify(MANIFEST));
   for (const [k, v] of Object.entries(AMEND.fixtures)) man.fixtures[k].render = JSON.parse(JSON.stringify(v.after_d196));
   for (const [k, v] of Object.entries(AMEND2.fixtures)) man.fixtures[k].render = JSON.parse(JSON.stringify(v.after_d222));
   for (const [k, v] of Object.entries(AMEND3.fixtures)) { const { kn5Bytes, ...digests } = v.after_d230; man.fixtures[k].render = JSON.parse(JSON.stringify(digests)); }   // kn5Bytes is the record's measure, not a digest the check computes
-  for (const [k, v] of Object.entries(AMEND4.fixtures)) man.fixtures[k].render = JSON.parse(JSON.stringify(v.after_d258));   // D258
-  for (const [k, v] of Object.entries(AMEND5.fixtures)) { const { kn5Bytes, ...digests } = v.after_d260; man.fixtures[k].render = JSON.parse(JSON.stringify(digests)); }   // D260
-  for (const [k, v] of Object.entries(AMEND6.fixtures)) { const { kn5Bytes, ...digests } = v.after_d279; man.fixtures[k].render = JSON.parse(JSON.stringify(digests)); }   // D279
+  for (const [k, v] of Object.entries(AMEND4.fixtures)) man.fixtures[k].render = JSON.parse(JSON.stringify(v.after_d258));   // the free jump
+  for (const [k, v] of Object.entries(AMEND5.fixtures)) { const { kn5Bytes, ...digests } = v.after_d260; man.fixtures[k].render = JSON.parse(JSON.stringify(digests)); }   // the draw calls
+  for (const [k, v] of Object.entries(AMEND6.fixtures)) { const { kn5Bytes, ...digests } = v.after_d279; man.fixtures[k].render = JSON.parse(JSON.stringify(digests)); }   // the painted pit boxes
   for (const [k, v] of Object.entries(AMEND7.fixtures)) { const { kn5Bytes, ...digests } = v.after_meshcap; man.fixtures[k].render = JSON.parse(JSON.stringify(digests)); }   // the mesh cap
   for (const [k, v] of Object.entries(AMEND8.fixtures)) { const { kn5Bytes, ...digests } = v.after_sectors; man.fixtures[k].render = JSON.parse(JSON.stringify(digests)); }   // the sector gates
-  for (const [k, v] of Object.entries(AMEND9.fixtures)) { const { kn5Bytes, ...digests } = v.after_d460; man.fixtures[k].render = JSON.parse(JSON.stringify(digests)); }   // D460
-  for (const [k, v] of Object.entries(AMEND10.fixtures)) { const { kn5Bytes, ...digests } = v.after_d572; man.fixtures[k].render = JSON.parse(JSON.stringify(digests)); }   // D572
-  for (const [k, v] of Object.entries(AMEND11.fixtures)) { const { kn5Bytes, ...digests } = v.after_d593; man.fixtures[k].render = JSON.parse(JSON.stringify(digests)); }   // D593
-  for (const [k, v] of Object.entries(AMEND12.fixtures)) { const { kn5Bytes, ...digests } = v.after_d604; man.fixtures[k].render = JSON.parse(JSON.stringify(digests)); }   // D604
-  for (const [k, v] of Object.entries(AMEND13.fixtures)) { const { kn5Bytes, ...digests } = v.after_d609; man.fixtures[k].render = JSON.parse(JSON.stringify(digests)); }   // D609
+  for (const [k, v] of Object.entries(AMEND9.fixtures)) { const { kn5Bytes, ...digests } = v.after_d460; man.fixtures[k].render = JSON.parse(JSON.stringify(digests)); }   // the seam zipper
+  for (const [k, v] of Object.entries(AMEND10.fixtures)) { const { kn5Bytes, ...digests } = v.after_d572; man.fixtures[k].render = JSON.parse(JSON.stringify(digests)); }   // the edge apron
+  for (const [k, v] of Object.entries(AMEND11.fixtures)) { const { kn5Bytes, ...digests } = v.after_d593; man.fixtures[k].render = JSON.parse(JSON.stringify(digests)); }   // the apron as road
+  for (const [k, v] of Object.entries(AMEND12.fixtures)) { const { kn5Bytes, ...digests } = v.after_d604; man.fixtures[k].render = JSON.parse(JSON.stringify(digests)); }   // the slab
+  for (const [k, v] of Object.entries(AMEND13.fixtures)) { const { kn5Bytes, ...digests } = v.after_d609; man.fixtures[k].render = JSON.parse(JSON.stringify(digests)); }   // the centre-line section
   for (const [k, v] of Object.entries(AMEND14.fixtures)) { const { kn5Bytes, ...digests } = v.after_light; man.fixtures[k].render = JSON.parse(JSON.stringify(digests)); }   // the light hull
   for (const [k, v] of Object.entries(AMEND15.fixtures)) man.fixtures[k].render = JSON.parse(JSON.stringify(v.after_bank));   // the bank's corners
   return man;
@@ -144,30 +144,30 @@ test('the fixture kit is the seal\'s: fixtures.js and manifest.json carry the sh
   assert.equal(sha(fs.readFileSync(path.join(FX, 'manifest.d230.json'))), '8feef64205e1255eaa4ae4581a4c6392bb131e9a8f5568cd85d6ce03314cf16c');
   assert.deepEqual(Object.keys(AMEND3.fixtures), KN5_CHANGED);
   assert.deepEqual([...AMEND3.unchanged].sort(), Object.keys(MANIFEST.fixtures).filter((k) => !KN5_CHANGED.includes(k)).sort());
-  assert.equal(sha(fs.readFileSync(path.join(FX, 'manifest.d258.json'))), '5b5b38e619117ab414b7cdeb196cf44a4cce873336e38c9886d69f36ddb07ae6');   // D258
+  assert.equal(sha(fs.readFileSync(path.join(FX, 'manifest.d258.json'))), '5b5b38e619117ab414b7cdeb196cf44a4cce873336e38c9886d69f36ddb07ae6');   // the free jump
   assert.deepEqual(Object.keys(AMEND4.fixtures), JUMP_CHANGED);
   assert.deepEqual([...AMEND4.unchanged].sort(), Object.keys(MANIFEST.fixtures).filter((k) => !JUMP_CHANGED.includes(k)).sort());
   assert.deepEqual(AMEND4.fixtures['F7-hill-then-jump'].before, MANIFEST.fixtures['F7-hill-then-jump'].render, 'D258: "before" is the seal\'s F7 (F7 was in no earlier amendment)');
-  assert.equal(sha(fs.readFileSync(path.join(FX, 'manifest.d260.json'))), '58ce2577d0fcf5c30e7094e5e1238b2219f0108035a666fabbf0511b1715ae1f');   // D260
+  assert.equal(sha(fs.readFileSync(path.join(FX, 'manifest.d260.json'))), '58ce2577d0fcf5c30e7094e5e1238b2219f0108035a666fabbf0511b1715ae1f');   // the draw calls
   assert.deepEqual(Object.keys(AMEND5.fixtures), KN5_CHANGED);
   assert.deepEqual([...AMEND5.unchanged].sort(), Object.keys(MANIFEST.fixtures).filter((k) => !KN5_CHANGED.includes(k)).sort());
-  assert.equal(sha(fs.readFileSync(path.join(FX, 'manifest.d279.json'))), '544395e3d53eb61ee042d98a11e6c83134a67376dc2a9bd565393696149e131c');   // D279
+  assert.equal(sha(fs.readFileSync(path.join(FX, 'manifest.d279.json'))), '544395e3d53eb61ee042d98a11e6c83134a67376dc2a9bd565393696149e131c');   // the painted pit boxes
   assert.deepEqual(Object.keys(AMEND6.fixtures), KN5_CHANGED);
   assert.deepEqual([...AMEND6.unchanged].sort(), Object.keys(MANIFEST.fixtures).filter((k) => !KN5_CHANGED.includes(k)).sort());
-  assert.equal(sha(fs.readFileSync(path.join(FX, 'manifest.d460.json'))), '32edb216ae7bf2c642fd2eed02305e96c4da2b4da54f0ba482d8d6a47fe0cee0');   // D460
+  assert.equal(sha(fs.readFileSync(path.join(FX, 'manifest.d460.json'))), '32edb216ae7bf2c642fd2eed02305e96c4da2b4da54f0ba482d8d6a47fe0cee0');   // the seam zipper
   assert.deepEqual(Object.keys(AMEND9.fixtures), SEAM_CHANGED);
   assert.deepEqual([...AMEND9.unchanged].sort(), Object.keys(MANIFEST.fixtures).filter((k) => !SEAM_CHANGED.includes(k)).sort());
-  assert.equal(sha(fs.readFileSync(path.join(FX, 'manifest.d572.json'))), '35412488b9aa9ce5f37de2c4b63bcb32880db3821f5b5512dfb802bed1ec1eb0');   // D572
+  assert.equal(sha(fs.readFileSync(path.join(FX, 'manifest.d572.json'))), '35412488b9aa9ce5f37de2c4b63bcb32880db3821f5b5512dfb802bed1ec1eb0');   // the edge apron
   assert.deepEqual(Object.keys(AMEND10.fixtures), APRON_CHANGED);
   assert.deepEqual([...AMEND10.unchanged].sort(), Object.keys(MANIFEST.fixtures).filter((k) => !APRON_CHANGED.includes(k)).sort());
-  assert.equal(sha(fs.readFileSync(path.join(FX, 'manifest.d593.json'))), 'defe016e74e8d7aea13253320999cd9ccb50fb8d0e155544de9c1b76ecb4b627');   // D593
-  assert.equal(sha(fs.readFileSync(path.join(FX, 'kn5nodes.js'))), '6a332f0c710768b04e1e05c592456073234d0d15fddf9188020ecfb721fec879');   // D593: the reader its row uses
+  assert.equal(sha(fs.readFileSync(path.join(FX, 'manifest.d593.json'))), 'defe016e74e8d7aea13253320999cd9ccb50fb8d0e155544de9c1b76ecb4b627');   // the apron as road
+  assert.equal(sha(fs.readFileSync(path.join(FX, 'kn5nodes.js'))), '6a332f0c710768b04e1e05c592456073234d0d15fddf9188020ecfb721fec879');   // the apron as road: the reader its row uses
   assert.deepEqual(Object.keys(AMEND11.fixtures), LIP_CHANGED);
   assert.deepEqual([...AMEND11.unchanged].sort(), Object.keys(MANIFEST.fixtures).filter((k) => !LIP_CHANGED.includes(k)).sort());
-  assert.equal(sha(fs.readFileSync(path.join(FX, 'manifest.d604.json'))), '4278e68f88316573141c21ad222fe290c47615133a8b3cc4eb078e79fc8041b6');   // D604 (the hull); AMENDED BY NAME 2026-11-02 for its follow-up (the tube's joints and openings moved F1 F2's skins again, nothing else: the record's own reason), was 1979e9089a53ea4a
+  assert.equal(sha(fs.readFileSync(path.join(FX, 'manifest.d604.json'))), '4278e68f88316573141c21ad222fe290c47615133a8b3cc4eb078e79fc8041b6');   // the slab (the hull); AMENDED BY NAME 2026-11-02 for its follow-up (the tube's joints and openings moved F1 F2's skins again, nothing else: the record's own reason), was 1979e9089a53ea4a
   assert.deepEqual(Object.keys(AMEND12.fixtures), SLAB_CHANGED);
   assert.deepEqual([...AMEND12.unchanged].sort(), Object.keys(MANIFEST.fixtures).filter((k) => !SLAB_CHANGED.includes(k)).sort());
-  assert.equal(sha(fs.readFileSync(path.join(FX, 'manifest.d609.json'))), 'c6e784971a5350db056c9cd24e8e05c5a350edad5d7554dedae7576a983e6695');   // D609
+  assert.equal(sha(fs.readFileSync(path.join(FX, 'manifest.d609.json'))), 'c6e784971a5350db056c9cd24e8e05c5a350edad5d7554dedae7576a983e6695');   // the centre-line section
   assert.deepEqual(Object.keys(AMEND13.fixtures), LEAN_CHANGED);
   assert.deepEqual([...AMEND13.unchanged].sort(), Object.keys(MANIFEST.fixtures).filter((k) => !LEAN_CHANGED.includes(k)).sort());
   assert.equal(sha(fs.readFileSync(path.join(FX, 'manifest.lighthull.json'))), 'b5b7a6babf7ba70c5b30f3ec6cb2926dd3f60325b27cbf02f93bd26eac52f460');   // the light hull
@@ -177,7 +177,7 @@ test('the fixture kit is the seal\'s: fixtures.js and manifest.json carry the sh
   assert.deepEqual(Object.keys(AMEND15.fixtures), BANK_CHANGED);
   assert.deepEqual([...AMEND15.unchanged].sort(), Object.keys(MANIFEST.fixtures).filter((k) => !BANK_CHANGED.includes(k)).sort());
 });
-// CHANGED D258: F7 (the old jump, now a free flight to the end of its old ramp) differs in segs, path and mesh; the path is byte-identical in every OTHER fixture
+// CHANGED (the free jump): F7 (the old jump, now a free flight to the end of its old ramp) differs in segs, path and mesh; the path is byte-identical in every OTHER fixture
 test('row 5a (amended D196, D222, D258): against the SEAL\'s manifest (c964c2d) F4, F6, F8 differ in segs and mesh only, F1, F2 in kn5 only, F7 in segs, path and mesh, and the three others are identical', () => {
   // AMENDED BY NAME (2026-11-03): F3 F5's bank is rounded now, so they differ from the seal in segs, path and mesh (meshParts the same): 8 of 9 differ, F9 alone is
   // identical, and the path differs in F3 F5 F7 (was 6 of 9, three identical, the path in F7 alone)
@@ -186,7 +186,7 @@ test('row 5a (amended D196, D222, D258): against the SEAL\'s manifest (c964c2d) 
   for (const k of BANK_CHANGED) assert.ok(r.stdout.includes(`${k}: DIFFERS in segs, path, mesh\n`), `${k} should differ in segs, path, mesh only:\n${r.stdout}`);
   for (const k of JUMP_CHANGED) assert.ok(r.stdout.includes(`${k}: DIFFERS in segs, path, mesh, meshParts\n`), `${k} should differ in segs, path, mesh, meshParts:\n${r.stdout}`);
   for (const k of CHANGED) assert.ok(r.stdout.includes(`${k}: DIFFERS in segs, mesh, meshParts\n`), `${k} should differ in segs, mesh, meshParts only:\n${r.stdout}`);
-  // CHANGED D460: F1's lap seam is zipped by lateral position now, so F1 differs from the seal in its mesh as well as its kn5; F2 (whose seam rows are equal) in its kn5 only
+  // CHANGED (the seam zipper): F1's lap seam is zipped by lateral position now, so F1 differs from the seal in its mesh as well as its kn5; F2 (whose seam rows are equal) in its kn5 only
   for (const k of KN5_CHANGED) { const want = SEAM_CHANGED.includes(k) ? 'mesh, kn5' : 'kn5'; assert.ok(r.stdout.includes(`${k}: DIFFERS in ${want}\n`), `${k} should differ in ${want} only:\n${r.stdout}`); }
   for (const k of Object.keys(MANIFEST.fixtures).filter((n) => !CHANGED.includes(n) && !KN5_CHANGED.includes(n) && !JUMP_CHANGED.includes(n) && !BANK_CHANGED.includes(n))) assert.ok(r.stdout.includes(`${k}: identical`), `${k} should be byte-identical to c964c2d`);
   assert.equal((r.stdout.match(/: identical/g) || []).length, 1, r.stdout);
@@ -370,9 +370,9 @@ test('D593 amendment record: only F1 F2 changed, only their kn5; built now, ever
     const kinds = (re) => m.meshes_kept_byte_for_byte.filter((x) => re.test(x.name)).length;
     assert.ok(kinds(/^1ROAD_p/) >= 4 && kinds(/^UNDERSKIN_p/) >= 4 && kinds(/^PAINT_/) >= 7 && kinds(/^1ROAD_APRON_/) >= 4 && kinds(/^APRONSIDE_/) >= 4, `${k}: control: the road, skins, paint, aprons and joins are all among the kept`);   // F2's road is 5 chunks (the mesh cap)
     // built NOW, read back node by node (test/fixtures/kn5nodes.js): every node is a93ae51's, and every material record but the apron's
-    // AMENDED (D604): but the skin and the joins the slab moved, and the skin's material, which manifest.d604.json names and its own row holds
-    // AMENDED (D604 redo): the joins are gone into the skins (joins_into_skin); the rest are a93ae51's by name and in order
-    // AMENDED (D609): and the nodes the centre-line lean moved (F2's planks), which manifest.d609.json names and its own row holds
+    // AMENDED (the slab): but the skin and the joins the slab moved, and the skin's material, which manifest.d604.json names and its own row holds
+    // AMENDED (the slab, redone): the joins are gone into the skins (joins_into_skin); the rest are a93ae51's by name and in order
+    // AMENDED (the centre-line section): and the nodes the centre-line lean moved (F2's planks), which manifest.d609.json names and its own row holds
     const now = kn5Nodes(fixtureKn5(k)), m12 = AMEND12.fixtures[k].measure, gone = new Set(m12.joins_into_skin), slab = new Set([...m12.moved_skin.map((x) => x.name), ...gone, ...AMEND13.fixtures[k].measure.moved.map((x) => x.name)]);
     // AMENDED (the light hull): the skins are its record's (manifest.lighthull.json, its own row): here they are held by place, not by name (the light hull moved where chunks start)
     const place = (n) => (/^UNDERSKIN_/.test(n) ? 'UNDERSKIN_' : n);
@@ -384,7 +384,7 @@ test('D593 amendment record: only F1 F2 changed, only their kn5; built now, ever
     for (const x of now.meshes.filter((y) => /^1ROAD_APRON_|^APRONSIDE_/.test(y.name))) assert.ok(x.flags.visible && x.flags.renderable, `${k}: ${x.name} is not drawn`);
   }
 });
-// AMENDED (D604 redo): the joins are gone into the skins, so the record names the skins moved and the joins taken in, and the row holds both
+// AMENDED (the slab, redone): the joins are gone into the skins, so the record names the skins moved and the joins taken in, and the row holds both
 test('D604 amendment record: only F1 F2 changed, only their kn5; built now, the road, paint and physics planks are the base\'s byte for byte, only the skins moved (drawn), the joins gone into them, and the only material record changed is t180b_underskin\'s', () => {
   assert.deepEqual(Object.keys(AMEND12.fixtures), SLAB_CHANGED);
   for (const [k, v] of Object.entries(AMEND12.fixtures)) {
@@ -399,7 +399,7 @@ test('D604 amendment record: only F1 F2 changed, only their kn5; built now, the 
     const kinds = (re) => m.kept_byte_for_byte.filter((x) => re.test(x.name)).length;
     assert.ok(kinds(/^1ROAD_p/) >= 4 && kinds(/^PAINT_/) >= 7 && kinds(/^1ROAD_APRON_/) >= 4 && !m.kept_byte_for_byte.some((x) => /^(UNDERSKIN|APRONSIDE)_/.test(x.name)), `${k}: control: the road, paint and planks are among the kept, the skin and joins are not`);
     // built NOW: every node and material as the record says, and no join node left
-    // AMENDED (D609): a node D609 moved is held to manifest.d609.json's bytes, and its "before" there to this record's
+    // AMENDED (the centre-line section): a node it moved is held to manifest.d609.json's bytes, and its "before" there to this record's
     const now = kn5Nodes(fixtureKn5(k)), want = new Map([...m.kept_byte_for_byte, ...m.moved_skin].map((x) => [x.name, x.full]));
     for (const x of AMEND13.fixtures[k].measure.moved) { assert.equal(x.before, want.get(x.name), `${k}: D609's before of ${x.name} is not this record's`); want.set(x.name, x.full); }
     // AMENDED (the light hull): the skins built now are its record's (manifest.lighthull.json, its own row), every other node as above
@@ -446,7 +446,7 @@ test('the light hull\'s amendment record: only F1 F2 changed, only their kn5, an
     assert.ok(v.after_light.kn5Bytes < v.before_light.kn5Bytes, `${k}: the kn5 is not smaller (${v.after_light.kn5Bytes} against ${v.before_light.kn5Bytes})`);
     const m = v.measure, m13 = AMEND13.fixtures[k].measure;
     assert.deepEqual(m.changed, ['kn5']); assert.deepEqual(m.materials_changed, []);
-    // the nodes kept are the ones D609's record holds (kept or moved), byte for byte: every one but the skins
+    // the nodes kept are the ones manifest.d609.json holds (kept or moved), byte for byte: every one but the skins
     const was = new Map([...m13.kept_byte_for_byte, ...m13.moved].filter((x) => !/^UNDERSKIN_/.test(x.name)).map((x) => [x.name, x.full]));
     assert.deepEqual(m.kept_byte_for_byte.map((x) => x.name).sort(), [...was.keys()].sort(), `${k}: the nodes kept are not the ones D609's record holds`);
     for (const x of m.kept_byte_for_byte) assert.equal(x.full, was.get(x.name), `${k}: ${x.name} is named kept but is not D609's`);

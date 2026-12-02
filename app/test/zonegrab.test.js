@@ -153,7 +153,7 @@ async function grabbed(doc, u, delta) {
   const want = surface(doc, u).map((x, k) => x + delta[k] - dotv(delta, F.T) * F.T[k]);
   return { d, F, out, sh, miss: gap(surface(out, u), want), slopeMiss: gap(surface(out, u), slopeWant(doc, u, delta, F)), far: gap(surface(out, u < 0 ? 1 : -1), surface(doc, u < 0 ? 1 : -1)) };
 }
-// L271 (his word, 01:35: "2. yes? I think?"): THE GRAB ALONG THE SLOPE. Where the pressed point goes, read from the road and not from follow: the drag's along-the-road part
+// THE GRAB ALONG THE SLOPE. Where the pressed point goes, read from the road and not from follow: the drag's along-the-road part
 // dropped, its horizontal part (along R) carried along the chord from the far rim to the point by its share along the chord, its part along the unrolled up (U0) as before.
 // On a level chord (a flat road, the point at the far rim's height) that is the pointer itself
 function slopeWant(doc, u, delta, F) {
@@ -173,7 +173,7 @@ test('row 14a (D520): the pointer\'s ray passes through the world point drawn un
   assert.equal(rayAt(pose, 1, 1, 0, H), null); assert.equal(ZG.planePoint({ origin: [0, 0, 0], dir: [1, 0, 0] }, [0, 0, 5], [0, 0, 1]), null, 'a ray along the plane meets it nowhere');
 });
 
-// AMENDED (the user, 15:39: "it should only affect one side of the track ... not both sides"): the grab first slid the whole
+// AMENDED (a grab should move one side of the track, not both): the grab first slid the whole
 // section for any press off the rims; now only a press in the centre band (|u| < ZG.HINGE_U) does, and every other hinges about the far rim. So this row keeps its centre-band
 // press (u 0.05: l only) and its u 0.5 press now pins the hinge: the far rim stays and the near side follows.
 test('row 14b (D520, amended D522): a sideways drag in the centre band slides the road under the point, l only; at u 0.5 it hinges about the far rim; the point follows both', async () => {
@@ -205,7 +205,7 @@ test('row 14l (D522, the plan\'s far-rim rows): a press at u 0.25, 0.5 and 0.75,
   for (const phi of [0, 60]) for (const u of [0.25, 0.5, 0.75, -0.25, -0.5, -0.75]) for (const delta of [[0, 1.5, 0], [2, 0, 0], [-1, 1, 0.5]]) {
     const r = await grabbed(road(phi), u, delta); worstFar = Math.max(worstFar, r.far); worstMiss = Math.max(worstMiss, r.slopeMiss);
   }
-  // AMENDED BY NAME (L271, the grab along the slope; his word, 01:35: "2. yes? I think?"): at 60° a pull out no longer brings the point to the pointer; it goes along the chord's
+  // AMENDED BY NAME (the grab along the slope): at 60° a pull out no longer brings the point to the pointer; it goes along the chord's
   // slope by the pull's share along it, and a lift as before (slopeWant). It was: the point within 1 cm of the pointer. Measured when amended: up to 1.73 m from the pointer
   assert.ok(worstFar < 0.01, `the far rim moves up to ${worstFar} m`); assert.ok(worstMiss < 0.01, `the point misses the slope grab's place by up to ${worstMiss} m`);
 });
@@ -219,8 +219,8 @@ test('row 14m (D522, decision 2): a 30 m grab on 20 m knots is sharp: the road c
   const moved = after.map((x, i) => ({ s: x.s, m: Math.max(...x.p.map((p, k) => gap(p, before[i].p[k]))) }));
   const reach = (tol) => Math.max(0, ...moved.filter((x) => x.m > tol).map((x) => Math.abs(x.s - S0)));
   assert.equal(rUsed, 30, 'the band shows 30 m: the radius used is the radius asked');
-  // AMENDED BY NAME (2026-11-03, the bank's corners rounded within each piece, src/core/adapter.js bankPlan; the ruling of 2026-11-02 on the carried roll, "his ride wins over the sealed
-  // locality"; for his look): on this 60°-banked road the grab changes the bank too, faster than the 3 g bar at its edges, and that corner is rounded inside the
+  // AMENDED BY NAME (2026-11-03, the bank's corners rounded within each piece, src/core/adapter.js bankPlan; the ruling of 2026-11-02 on the carried roll: the ride wins over the sealed
+  // locality): on this 60°-banked road the grab changes the bank too, faster than the 3 g bar at its edges, and that corner is rounded inside the
   // piece. So the CENTRE LINE keeps Sharp's declared spill (measured when amended: 29 m), and past 30 m the rims move only by that roll (it was: every point under
   // 0.1 mm past 30 m; measured: the roll at most 0.45°, a rim at most 126 mm, out to 53.5 m from the press)
   const centre = (tol) => Math.max(0, ...after.map((x, i) => ({ s: x.s, m: gap(x.p[1], before[i].p[1]) })).filter((x) => x.m > tol).map((x) => Math.abs(x.s - S0)));
@@ -258,7 +258,7 @@ test('row 14h (D520, O\'s catch, D519 §6): on a road banked 60° and 85°, eith
   for (const phi of [60, -60, 85, -85]) for (const u of [1, -1, 0.95, -0.95]) for (const delta of [[0, 2, 0], [2, 0, 0], [1.5, -1, 0.7], [0, -3, 0]]) {
     const r = await grabbed(road(phi), u, delta); worstFar = Math.max(worstFar, r.far); worstMiss = Math.max(worstMiss, r.slopeMiss);
   }
-  // AMENDED BY NAME (L271, the grab along the slope, as row 14l): the point lands where the slope grab puts it, not on the pointer; it was within 0.5 mm of the pointer.
+  // AMENDED BY NAME (the grab along the slope, as row 14l): the point lands where the slope grab puts it, not on the pointer; it was within 0.5 mm of the pointer.
   // Measured when amended: up to 1.99 m from the pointer. The far rim's half of the row is unchanged
   assert.ok(worstFar < MM, `the far rim moves up to ${worstFar} m`); assert.ok(worstMiss < MM, `the point misses the slope grab's place by up to ${worstMiss} m`);
 });
@@ -278,7 +278,7 @@ test('row 14j (D520): on a road pitched up to 23°, where a lift along world up 
   };
   let worst = 0;
   for (const o of [{ kv: 0.002 }, { kv: 0.004 }, { kh: 0.004, kv: -0.002 }]) for (const phi of [-85, 60]) for (const u of [1, -0.95, 0, 0.5]) {
-    // AMENDED BY NAME (L271, the grab along the slope, as row 14l): off the centre band the point's place is the slope grab's (slopeWant), not the pointer's; it was the
+    // AMENDED BY NAME (the grab along the slope, as row 14l): off the centre band the point's place is the slope grab's (slopeWant), not the pointer's; it was the
     // pointer's for every u. Measured when amended: 1.41 m off. The centre band (u 0) slides whole as before, so its place is still the pointer's
     const doc = road(phi, o), r = await grabbed(doc, u, [1.2, 1.5, -0.8]), want = Math.abs(u) >= ZG.HINGE_U ? slopeWant(doc, u, [1.2, 1.5, -0.8], r.F) : surface(doc, u).map((x, k) => x + [1.2, 1.5, -0.8][k] - dotv([1.2, 1.5, -0.8], r.F.T) * r.F.T[k]);
     worst = Math.max(worst, toLine(r.out, u, want));
@@ -294,8 +294,8 @@ test('row 14k (D520): follow\'s boundaries: no frame, a delta that is not three 
   assert.equal(ZG.frameAt(path, segments, NaN, 0), null); assert.equal(ZG.frameAt({ samples: [] }, segments, S0, 0), null);
 });
 
-// L271 (D678 probe 2, candidate 3; his word, 01:35: "2. yes? I think?"): THE GRAB ALONG THE SLOPE. A straight pull out or in at a rim stretches the road along its own
-// slope and does not turn it, so a banked road keeps its bank (it was flattened by a pull out: 4.998° off a 20° turn after one 4 m pull, D's probe); a straight lift turns
+// THE GRAB ALONG THE SLOPE. A straight pull out or in at a rim stretches the road along its own
+// slope and does not turn it, so a banked road keeps its bank (it was flattened by a pull out: 4.998° off a 20° turn after one 4 m pull, as probed); a straight lift turns
 // it as before, so a lift still banks a road and the point stays under the pointer. What would show it failing: a bank change from a pull, or a lift that no longer banks
 test('row 14o (L271): on a road banked 20° and 60°, either way, a straight pull out or in at a rim or partway out keeps the bank, and the far rim stays', async () => {
   let worstPhi = 0, worstFar = 0;

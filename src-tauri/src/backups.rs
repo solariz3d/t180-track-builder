@@ -1,4 +1,4 @@
-// backups.rs: SAVE KEEPS THE PREVIOUS VERSION (the user lost TEST 1 to one Close, with no copy from before it).
+// backups.rs: SAVE KEEPS THE PREVIOUS VERSION (TEST 1 was once lost to one Close, with no copy from before it).
 //   move_aside(file, backups, name, stamp)   the file a Save is about to overwrite is MOVED (renamed, never copied and deleted) to
 //                                            <backups>/<name>.<yyyy-mm-dd_hhmmss>.t180track before the new text is written
 //   write_copy(backups, name, stamp, text)   a copy of the document as it is now (the shell's backupNow, before a Close)

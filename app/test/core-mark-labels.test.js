@@ -1,7 +1,5 @@
 // core-mark-labels.test.js: node --test app/test/core-mark-labels.test.js
-// The user, 2026-11-07 11:35Z, driving a test build: "it works, and is good, the
-// only problem is UI"; his file name: "THE extra banking length drag needs to be more understood wtf it is doing i figured it out but i bet new users will hate it"; 11:37Z: "when you
-// move the mouse right and left when clicking the point i marked, it drags the other point up and down the track, defintelly needs labels".
+// An extra change's sideways drag moves where it starts along the track, and is labelled so that it can be understood:
 //   - an extra change's tick carries a LABEL: "Extra bank · <from> m → end · rolls over <L − from> m · drag to start earlier or later" (turn: turns, climb: climbs);
 //   - the STRETCH from the tick to where that change ends (the next mark, or the piece's end) is tinted in the field's colour;
 //   - the extra handle's hover names its sideways drag ("drag ← → along the road: move where the extra bank starts · now <from> m");
@@ -55,7 +53,7 @@ async function mountPanel({ withStage = false } = {}) {
   type('length m', 100);
   return { doc, win, root, shell, panel, type, extras: () => panel.extraHandles(), mark: (f) => panel.marksAt().find((m) => m.field === f) };
 }
-// his good piece (the confirmed inputs): 1,000 m, corner −90, bank +50, the extra bank to 0 (at 500 m: no extra turn)
+// a good piece (the confirmed inputs): 1,000 m, corner −90, bank +50, the extra bank to 0 (at 500 m: no extra turn)
 const good = async (o) => { const p = await mountPanel(o); p.type('length m', 1000); p.type('turn °', -90); p.type('bank °', 50); p.panel.secondExtra(p.extras().find((e) => e.field === 'bank').id, 0); return p; };
 
 test('C1: the extra bank\'s tick is labelled with where it starts, where it ends and how long it rolls: "Extra bank · 500.00 m → end · rolls over 500.00 m · drag to start earlier or later"', async () => {
@@ -154,7 +152,7 @@ test('C8: in the panel, the extra bank\'s tick is lit while its handle is hovere
 
 // ── R1/R2 (found in review). The marks' layer's own mount, a fake stage and a
 // stub 2D context that records what one draw puts on the canvas: the label's box (its veil, a fillRect 42 px high: two lines) and its text.
-// AMENDED BY NAME (L251, the rule changed: a label's window is an element over the stage, app/core/markwindow.js layer, so its box and its words are read off the
+// AMENDED BY NAME (the rule changed: a label's window is an element over the stage, app/core/markwindow.js layer, so its box and its words are read off the
 // shown window elements, not the canvas; every promise below is kept as it was: the words, the boxes, no overlap, what shows when)
 //   R1: while the tick itself is dragged, the label, tint and arrows follow the drag (they stayed at the old mark until release, and the label read the old number).
 //   R2: a label is nudged off any handle's screen box, and kept below the HUD's bottom edge (the top readout, [aria-label="piece values"]).
@@ -172,7 +170,7 @@ function stubCtx() {
   return ctx;
 }
 // a straight 1,000 m ghost along +z (L = +x), seen from straight above, the road running up the screen; the stage 900 × 600
-// AMENDED BY NAME (L241, the rule changed: a label shows only while its mark is hovered, lit or dragged, or just added; at rest a mark is one dot). `lit` lets the
+// AMENDED BY NAME (the rule changed: a label shows only while its mark is hovered, lit or dragged, or just added; at rest a mark is one dot). `lit` lets the
 // placement rows (R2a, R2b) draw the label as they did; `marks` gives the layer more than one mark
 function marksLayer({ from = 380, avoid = null, hudBottom = null, lit = false, marks = null } = {}) {
   const { doc, win } = fakeWindow(); const stage = doc.createElement('div'); stage.clientWidth = 900; stage.clientHeight = 600; stage.style = {};
@@ -197,7 +195,7 @@ const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h
 
 test('R1: dragging the tick itself, the label\'s number and the stretch\'s start follow the drag before release', () => {
   const A = marksLayer({ from: 380 });
-  // AMENDED BY NAME (L241): at rest no label; the pointer over the mark's dot shows it at 380, and the drag from that dot does what it did
+  // AMENDED BY NAME: at rest no label; the pointer over the mark's dot shows it at 380, and the drag from that dot does what it did
   assert.equal(A.text(), '', 'no label at rest');
   const st = A.layer.marks()[0].strokes[0], p0 = { x: (st.a.x + st.b.x) / 2, y: (st.a.y + st.b.y) / 2 }, to = A.scr([15 * HD.KINDS.bank.lat, 0, 478]);
   A.stage.fire('pointermove', { clientX: p0.x, clientY: p0.y, pointerId: 1 }); A.layer.drawNow();
@@ -240,7 +238,7 @@ test('R2c: the panel hands the marks\' layer each handle\'s screen box (and its 
   p.panel.unmount();
 });
 
-// ── L241 (the user, 2026-11-26, his screenshot "it is way too cluttered the UI representing the turns"): at rest one dot per mark and no label; hover, lit, drag or a mark just
+// ── At rest one dot per mark and no label; hover, lit, drag or a mark just
 // added show its arrows and label
 const twoMarks = (st) => [st.from, 700].map((f, k) => ({ field: 'bank', index: k, from: f, to: k ? 1000 : 700, half: 15, halfTo: 15, label: ST.markText('bank', k, f, k ? 1000 : 700, 1000), lit: false, ...ST.styleOf('bank') }));
 const labels = (A) => A.windows().filter((e) => e.textContent.startsWith('Extra bank')).map((e) => e.textContent.slice(0, 13));
@@ -284,7 +282,7 @@ test('D5: the dot is grabbed as the tick was: a press on it and a drag move the 
 });
 test('D6 (pane C\'s V4, L241 read): the ghost goes for a draw and comes back with the same marks: nothing was added, so no label shows', () => {
   // a field with ONE mark read as "0 before, 1 now" after a draw with no ghost, and flashed for 2 s every time the panel cleared the ghost (Extend's hover with handles
-  // off, an Extend press, a refused value): C's read of 77ffe18
+  // off, an Extend press, a refused value), read at 77ffe18
   const marks = (st) => [twoMarks(st)[0], { ...twoMarks(st)[0], field: 'turn', index: 0, from: 300, to: 600, label: ST.markText('turn', 0, 300, 600, 1000), ...ST.styleOf('turn') }, { ...twoMarks(st)[0], field: 'turn', index: 1, from: 600, to: 1000, label: ST.markText('turn', 1, 600, 1000, 1000), ...ST.styleOf('turn') }];
   const A = marksLayer({ marks });
   assert.equal(A.windows().length, 0, 'at rest');
@@ -294,7 +292,7 @@ test('D6 (pane C\'s V4, L241 read): the ghost goes for a draw and comes back wit
   A.layer.unmount();
 });
 
-// ── L251 (the user, 2026-11-26 04:49, on the blur mock: "I like the blur i think..."): a label's window is an element over the stage, so the look's blur is real
+// ── A label's window is an element over the stage, so the look's blur is real
 // (app/core/markwindow.js layer; the blur itself, per look, is markwindow.test.js W8 and the real page's app/test/markwindow-page.test.js)
 test('E1 (L251): a shown label is a window element over the stage, after the marks\' canvas (so over it), taking no pointer events: its words are the label\'s two lines, its box the one placed, and no word is written on the canvas', () => {
   const A = marksLayer({ from: 380, lit: true }), shown = A.windows();

@@ -1,13 +1,13 @@
-// perf.test.js: node --test --test-concurrency=4 test/perf.test.js. Hardening (D175), the fast part of the default suite.
+// perf.test.js: node --test --test-concurrency=4 test/perf.test.js. Hardening, the fast part of the default suite.
 // Stated before the first run:
-//   · PER-CELL REBUILD (ARCHITECTURE §3: "Cells are the unit of export, culling and incremental rebuild; editing a word
-//     rebuilds only its cells"). Through A's real shell and C's preview track model: after a LENGTH sculpt of one word
+//   · PER-CELL REBUILD (cells are the unit of export, culling and incremental rebuild; editing a word
+//     rebuilds only its cells). Through the real shell and the preview track model: after a LENGTH sculpt of one word
 //     in the middle of a track, the cells rebuilt (new vertex arrays) are exactly that word's cells and the seams on
 //     its two sides; every other cell keeps its arrays (the same objects). A FONT edit also rebuilds the next word's
 //     entry ramp (its first part blends from this word's font), and nothing else. The counts are printed and asserted.
-//   · NO MESH OVER IPC DURING A DRAG (§9: "Mesh data must never cross Tauri IPC during a drag"). Every call to the
+//   · NO MESH OVER IPC DURING A DRAG (mesh data never crosses Tauri IPC during a drag). Every call to the
 //     native side goes through the shell's storage (app/index.html wires it to Tauri invoke). During a whole drag, with
-//     the preview model and E's validation subscribed as in the window and autosave forced to fire at once, every call
+//     the preview model and the validation subscribed as in the window and autosave forced to fire at once, every call
 //     is recorded: none carries a typed array or a buffer, only text, and no export is written. And app/preview and
 //     app/camera contain no native call at all (no __TAURI__, invoke, storage or writeExport).
 'use strict';

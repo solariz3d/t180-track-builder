@@ -1,7 +1,6 @@
-// apron.js: an EDGE APRON outside every open edge of an equation-core road, so a wheel that drops off the edge has a surface under it and rides back up (D572).
-// The user, 2026-10-30 17:50: "sometimes when drivers get close to the edge of the track and a wheel goes off, it clips into the track when the car drives further into it";
-// 17:59: "IT STARTS on the edge, but then can clip further into the road"; 18:43: "the underside geometry of the track leaves a little gap in between itself and the top of
-// the track when viewed from the side".
+// apron.js: an EDGE APRON outside every open edge of an equation-core road, so a wheel that drops off the edge has a surface under it and rides back up.
+// Reported 2026-10-30: a wheel that went off the edge clipped into the track as the car drove further in, starting at the edge; and seen from the side,
+// the underside geometry left a little gap between itself and the top of the track.
 //
 //   withApron(scene, mesh, segments, { widthM, slopeDeg, lane }) -> scene    the export's scene with, on each open side of every core road cell,
 //     widthM > 0: the APRON, a physics strip from the road's own edge row OUTWARD widthM (measured across, in the road's cross-section) and DOWN widthM·tan(slopeDeg), and
@@ -10,9 +9,9 @@
 //     widthM = 0: no apron, and a SIDE FACE from the road's edge row straight to the skin's edge row, so the gap seen from the side is closed at every setting.
 //   the scene itself (the same object) when nothing gets one.
 //
-// WHY. The road is one single-sided physics shell; the skin under it is scenery (underskin.js; 0.5 m deep when this was written, the plank's drop since D604). Between the road's edge row and the skin's edge row the section is
-// open to the side, and a wheel that drops past the edge and is steered back comes in UNDER the road and hangs there with nothing to lead it up (measured in the room's
-// record: the Demo's rear right went 0.86 m past the edge at 655 km/h and came back 0.31 m under the surface, exo_memory/handback/p-d563-wheel-under-O_2026-10-30.md). The
+// WHY. The road is one single-sided physics shell; the skin under it is scenery (underskin.js; 0.5 m deep when this was written, the plank's drop since the hull was reshaped). Between the road's edge row and the skin's edge row the section is
+// open to the side, and a wheel that drops past the edge and is steered back comes in UNDER the road and hangs there with nothing to lead it up (measured:
+// the Demo's rear right went 0.86 m past the edge at 655 km/h and came back 0.31 m under the surface). The
 // apron gives that wheel a surface while it is out, at the height it falls to: at 25°, 0.86 m out the apron is 0.40 m below the edge row. Steered back, it rides up onto the
 // road, because the apron starts on the road's own edge vertices.
 //
@@ -21,18 +20,17 @@
 // `MESHES=1ROAD?` (and `1GRIP?`) covers it (`?` is any symbols, gripkeys.js:7; catch.js's 1ROAD_CATCH_ relies on the same reading). The piece's name comes first so a merged
 // chunk is named for its piece. The JOIN and the SIDE FACE are SCENERY (`APRONSIDE_…`, no leading digit): as road surfaces their lower edges, just under the road, would be
 // open edges with road 0.1 m beyond them (the road's underside), which src/validate/raygap.js reads as a downforce-ray gap on every station; and a wall surface is not
-// among AC's standard keys (ROAD, GRASS, KERB, SAND on the user's install) nor defined in this export's surfaces.ini. So at width 0 the gap is closed to the eye only.
+// among AC's standard keys (ROAD, GRASS, KERB, SAND on a standard install) nor defined in this export's surfaces.ini. So at width 0 the gap is closed to the eye only.
 // Nothing here moves a road vertex: the road's nodes are the same objects; the aprons are appended after everything the scene holds, with one material, darker than the road,
 // and plain uvs (a tile of APRON_TILE_M).
 //
-// WHAT IS SEEN (D593). The user, 2026-10-31, on the first export with it: "at a first glance, the sides of the track look decent, but when you look at it closer, the texture
-// and geometry look bad"; and 17:17, of the same export: "the sides work very well compared to hand made tracks for stopping wheel dropping off and clipping into the
-// track". What is drawn is THE PHYSICS ITSELF: the plank a wheel rides and the join under it are drawn as they are, vertex for vertex, so nothing a driver sees lies
-// anywhere a wheel does not. Two drawn forms over a hidden plank were tried and removed: a lip rolling 2 m out (the user, 21:54 on 0.4.35: "the edges are this thin
-// blade"), and the wheels sank through what was drawn, the gap between drawn and physics ("look how the car falls through visible geometry"; 21:58: "we need to
-// somehow revert back to what we had originally with the apron"). What stays of D593 here is the look he asked for: the apron's material (`t180b_apron`, the
-// one every apron node has always had) is now THE ROAD'S OWN ASPHALT A LITTLE DARKER (the user, 18:0x, the road's own asphalt darker; 18:17, "not so dark...
-// slightly darker"): a copy of the road material the first apron sits on, its samplers (so its texture) the same and its ambient, diffuse and specular LIP_SHADE of
+// WHAT IS SEEN. On the first export with it (2026-10-31) the sides looked decent at a glance but the texture and geometry looked bad up close, while
+// the physics worked well at stopping a wheel that dropped off from clipping into the track. What is drawn is THE PHYSICS ITSELF: the plank a wheel rides and the join under it are drawn as they are, vertex for vertex, so nothing a driver sees lies
+// anywhere a wheel does not. Two drawn forms over a hidden plank were tried and removed: a lip rolling 2 m out (on 0.4.35 the edges read as a thin
+// blade), and the wheels sank through what was drawn, the gap between drawn and physics (the car fell through visible geometry; the apron went back to its
+// first form). What stays of that work here is the look: the apron's material (`t180b_apron`, the
+// one every apron node has always had) is now THE ROAD'S OWN ASPHALT A LITTLE DARKER (only slightly darker):
+// a copy of the road material the first apron sits on, its samplers (so its texture) the same and its ambient, diffuse and specular LIP_SHADE of
 // the road's, under the apron's own name, so every apron node keeps its material index and name byte for byte. Its uvs are the plank's own, as they were (a tile
 // of APRON_TILE_M). With no road material, it is the plain dark one it was.
 //
@@ -41,7 +39,7 @@
 //   edge rows being the piece ends'); a WALL side (its last segment rises WALL_DEG or more above the road's lateral in any row of the cell: a cup or edge standing up as a
 //   wall the car rides, not an edge it drops off); and the PIT LANE's side over the lane's span (`lane`: { side 'L' or 'R', s0, s1, mesh? }, the leave and the rejoin in the
 //   main road's s, widened PIT_PAD_M each way), where the lane and its infill join the road and the edge is not open. Given the lane's own mesh (`lane.mesh`, laneForExport's),
-//   that stretch is ONE OUTLINE instead (outlineRows, D593): the road's edge to the leave, round the lane's first row, along its outer edge, round its last row and back
+//   that stretch is ONE OUTLINE instead (outlineRows): the road's edge to the leave, round the lane's first row, along its outer edge, round its last row and back
 //   to the road's edge, with an apron (the drawn physics plank and its join) all the way, so it neither stops square at the span nor leaves the lane's own edges bare. A side whose edge
 //   zone turns down (e < 0) is open and its apron starts at the zone's outer row, which is the mesh's last column. Flights (jump segments) have no cells and no apron.
 //   The mesh's column 0 is the road's right (−u) and column K − 1 its left (+u, the frame's L).
@@ -49,22 +47,22 @@
 const { plankAt, plankIn, levelRoll, levelFall, levelFallMax, UNDERSKIN_OFFSET_M, ringCells, skinDir, sectionUp, centreColumn, colAt, rowDepths, rowPointIn, hullDepth, hullPlank, hullEase, twistZone, hullScaleAt, skinColumns, HULL_EDGE_SPAN_M } = require('./underskin.js');
 const { gripKey } = require('./gripkeys.js');
 
-// D680 (the user, 2026-11-29 01:10: "it comes normal how it is, but then can be tweaked in different ways from there"): the width, the slope and the underside's depth
+// The defaults stand until tweaked: the width, the slope and the underside's depth
 // are the track's own when it set them (src/core/document.js edgeApronM, edgeApronSlopeDeg, undersideDepthM), these defaults when it did not (apronSettingsOf)
-const APRON_WIDTH_M = 2.0;     // the default: one measured excursion reached 0.86 m past the edge (p-d563), and 2 m covers it with room
+const APRON_WIDTH_M = 2.0;     // the default: one measured excursion reached 0.86 m past the edge, and 2 m covers it with room
 const APRON_SLOPE_DEG = 25;    // down from the road's lateral: 20° sits above a dropping wheel only for the first half metre, 30° starts to read as a wall
 const WALL_DEG = 60;           // a side rising this steeply or more is a wall, and gets no apron
 const APRON_TILE_M = 4;        // the uv tile, in metres
 const RUN_COLUMNS = 8;
-const TIP_LEAD_DEG = 15;      // the hull's run leaves a plank's tip this much steeper than its chord to the skin's edge (D604)         // the hull's run under a plank, tip to the skin's edge, in points across (D604): 7 spans of a 2 m plank's curve
+const TIP_LEAD_DEG = 15;      // the hull's run leaves a plank's tip this much steeper than its chord to the skin's edge         // the hull's run under a plank, tip to the skin's edge, in points across: 7 spans of a 2 m plank's curve
 const PLANK_MIN_M = 0.05;     // a tapered plank's row narrower than this is no plank at all (its strip there would be a sliver: the tube test, 2 at each opening)
 const PIT_PAD_M = 5;           // each way past the pit lane's leave and rejoin
 const PIT_HULL_EASE_M = 30;    // the hull's deepening under the road's edge eases out over this much road before the lane's leave and after its rejoin (padEase)
 const APRON_TAG = 'APRON', SIDE_PREFIX = 'APRONSIDE';
 const LIP_SHADE = 0.88;         // the apron's share of its road material's light (ambient, diffuse, specular): the road's own texture a little darker, lit and shadowed by
-                               // the game as the road is (the user, 18:17: "perhaps slightly darker, not like crazy dark"; it was 0.45, "not so dark")
+                               // the game as the road is (slightly darker, not very dark; it was 0.45, too dark)
 /**
- * D680: the apron's settings for a track, { widthM, slopeDeg, depthM }, from an object carrying any of edgeApronM, edgeApronSlopeDeg and undersideDepthM (a document,
+ * The apron's settings for a track, { widthM, slopeDeg, depthM }, from an object carrying any of edgeApronM, edgeApronSlopeDeg and undersideDepthM (a document,
  * or the export's options), each one absent read as today's default (APRON_WIDTH_M, APRON_SLOPE_DEG, underskin.js UNDERSKIN_OFFSET_M). The export, the pass-clearance
  * guard and the preview all read the settings through this, so none carries a default of its own.
  */
@@ -95,13 +93,13 @@ function levelCapText(c) {
   const r1 = (x) => String(Math.round(x * 10) / 10), at = c.laidDeg < -0.05 ? `${r1(-c.laidDeg)}° above level` : `${r1(Math.max(0, c.laidDeg))}° below level`;
   return `Held back on the banking: where the road banks ${r1(c.bankDeg)}° (at ${(c.s / 1000).toFixed(2)} km) the outer apron lies ${at}, not ${c.slopeDeg}° below. Over this underside depth an apron may fall at most ${r1(c.capDeg)}° from the road, or the underside cannot be built under it; a deeper underside allows more.`;
 }
-// D680: the D563 wheel (exo_memory/handback/p-d563-wheel-under-O_2026-10-30.md): a rear wheel went 0.86 m past the edge and came back 0.31 m under the surface; the
+// The measured wheel: a rear wheel went 0.86 m past the edge and came back 0.31 m under the surface; the
 // apron catches it when it reaches that far and lies within 0.1 m of where the wheel fell (test/export_apron.test.js row 12). Today's 2 m at 25° holds with 0.09 m
 // to spare. The underside's depth does not enter: no wheel rides the skin.
 const WHEEL_REACH_M = 0.86, WHEEL_FALL_M = 0.31, WHEEL_TOL_M = 0.1;
 const WHEEL_SLOPE_MIN_DEG = Math.atan((WHEEL_FALL_M - WHEEL_TOL_M) / WHEEL_REACH_M) * 180 / Math.PI;   // 13.72°
 const WHEEL_SLOPE_MAX_DEG = Math.atan((WHEEL_FALL_M + WHEEL_TOL_M) / WHEEL_REACH_M) * 180 / Math.PI;   // 25.49°
-/** D680: does an apron of width `widthM` at `slopeDeg` still catch the D563 wheel, as the default does? */
+/** Does an apron of width `widthM` at `slopeDeg` still catch the measured wheel, as the default does? */
 const wheelCaught = ({ widthM, slopeDeg }) => widthM >= WHEEL_REACH_M && Math.abs(WHEEL_REACH_M * Math.tan(slopeDeg * Math.PI / 180) - WHEEL_FALL_M) <= WHEEL_TOL_M;
 /** The road material `m` in the apron's darker shade (the name kept from the lip it was first made for): its name with _lipshade, its samplers as they are, ksAmbient, ksDiffuse and ksSpecular times LIP_SHADE. */
 const shadeOf = (m) => ({ ...m, name: `${m.name}_lipshade`, props: m.props.map((p) => (/^ks(Ambient|Diffuse|Specular)$/.test(p.name) ? { ...p, value: p.value.map((v) => v * LIP_SHADE) } : p)) });
@@ -121,7 +119,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 /**
  * One side of one grid cell, row by row: { E, X, N, NE, rim }. E the edge vertex; X the outward lateral (the edge minus the centre vertex, its component along the centre's
  * normal removed); N the centre vertex's normal (the section's up); NE the edge vertex's normal and Nc the centre vertex's AS STORED (so E − UNDERSKIN_OFFSET_M·skinDir(NE, Nc)
- * is the very vertex underskin.js skinOf writes there); rim the side's last segment's angle above X, in degrees. Kept from the lip (D593, gone; nothing reads them now): D that segment's direction in the section (cos rim·X + sin rim·N)
+ * is the very vertex underskin.js skinOf writes there); rim the side's last segment's angle above X, in degrees. Kept from the lip (gone; nothing reads them now): D that segment's direction in the section (cos rim·X + sin rim·N)
  * and Dn the direction under it (sin rim·X − cos rim·N: −N on a flat edge); uv the edge vertex's own uv and du the road's u per metre outward across that last segment (no
  * `m.uvs`: uv null). The physics apron reads only E, X, N, NE and rim, computed as before.
  * `mid`: the section's own middle, the column on the centre line (centreColumn, from the piece's columns). Column Math.floor(K / 2) is the middle only when the
@@ -182,7 +180,7 @@ function apronOf(m, K, side, { widthM = APRON_WIDTH_M, slopeDeg = APRON_SLOPE_DE
   const drop = widthM * Math.tan((slopeDeg * Math.PI) / 180), S = rows.map((q, r) => sub(q.E, mul(skinDir(q.NE, q.Nc), depth[r]))), vAt = [];
   let along = 0; rows.forEach((q, r) => { if (r > 0) along += len(sub(q.E, rows[r - 1].E)); vAt.push(along / APRON_TILE_M); });
   const T = rows.map((q, r) => unit(sub((rows[r + 1] || q).E, (rows[r - 1] || q).E)));
-  // A WALL SIDE has no plank. With `closeWall` it gets the hull's side face alone, its own APRONSIDE node as at width 0 (D604 follow-up, the jag at a tube's
+  // A WALL SIDE has no plank. With `closeWall` it gets the hull's side face alone, its own APRONSIDE node as at width 0 (a hull follow-up, the jag at a tube's
   // opening: the skin's edge hung 1.5 m off the road's free edge with nothing between, a fin): straight from the road's edge to the skin's edge vertex, facing out of
   // the hull (away from a point halfway down it and half a metre back along the road's last segment, inside however the edge turns). A side face meets the road and
   // the skin at a corner, as the width-0 face does; in the skin's own mesh it read as the skin folding 95° (the tube test, row 2)
@@ -208,7 +206,7 @@ function apronOf(m, K, side, { widthM = APRON_WIDTH_M, slopeDeg = APRON_SLOPE_DE
   const G = rows.map((q, r) => (wr[r] > 0 ? mul(add(add(q.E, O[r]), S[r]), 1 / 3) : sub(mul(add(q.E, S[r]), 0.5), mul(q.D, 0.5))));
   const nTop = rows.map((q, r) => { if (!(wr[r] > 0)) return q.N; const n = unit(cross(T[r], unit(sub(O[r], q.E)))); return dot(n, q.N) >= 0 ? n : mul(n, -1); });
   const top = strip(names.top, rows.map((q) => q.E), O, nTop, nTop, vAt.map((v) => [0, v]), vAt.map((v, r) => [wr[r] / APRON_TILE_M, v]), G, true);
-  // THE HULL'S RUN under the plank (D604, the user's red line, 2026-11-01 10:44: the bottom one smooth curve from tip to tip): a cubic Hermite in the section from the
+  // THE HULL'S RUN under the plank (the bottom one smooth curve from tip to tip, 2026-11-01): a cubic Hermite in the section from the
   // plank's tip O to the skin's edge S, RUN_COLUMNS points. It leaves the tip heading in and down, TIP_LEAD_DEG steeper than the chord from O to S (between 30° and
   // 85° in the section; the plank rises in from the tip, so the two part there and the hull is closed), and meets the skin's edge along the skin's own slope there
   // (in along the last segment, −D, rising as the skin's depth eases back from hullDepth: underskin.js rowDepths), so the bottom runs on into the skin with no corner (C1). With the skin deeper under a rising edge (underskin.js hullDepth)
@@ -308,12 +306,12 @@ const toWorld = (M, p) => [0, 1, 2].map((j) => p[0] * M[j] + p[1] * M[4 + j] + p
 const turnWorld = (M, v) => [0, 1, 2].map((j) => v[0] * M[j] + v[1] * M[4 + j] + v[2] * M[8 + j]);
 const rowsWorld = (rows, M) => rows.map((q) => ({ ...q, E: toWorld(M, q.E), X: turnWorld(M, q.X), N: turnWorld(M, q.N), NE: turnWorld(M, q.NE), Nc: turnWorld(M, q.Nc), D: turnWorld(M, q.D), Dn: turnWorld(M, q.Dn) }));
 /**
- * THE PIT LANE'S OUTLINE (the user, 2026-10-31 17:18: "what about the pit lane included into the apron generation and track all at once"; 18:11: "I want it to look
- * exactly how it does on the rest of the track like the pit IS the track"). The lane grows out of the road (src/geom/pitlane.js: its width eases from TAPER_MIN_W at
+ * THE PIT LANE'S OUTLINE (2026-10-31: the pit lane is included in the apron and built with the track at once, looking exactly as the rest of the
+ * track does, as if the pit IS the track). The lane grows out of the road (src/geom/pitlane.js: its width eases from TAPER_MIN_W at
  * the leave to full over the diverge, and back over the merge), so its outer edge leaves the road's edge tangentially and the open edge over the lane's span is ONE
  * line: the road's edge up to the leave, the lane's outer edge, and the road's edge from the rejoin. The apron runs along it like any other edge, one row per edge
- * vertex, every row widthM: there are no corners to turn. (A first form went round a lane that began square at full width, with fans at its corners: the user,
- * 18:02, "the pit implementation looks like garbage straight up".)
+ * vertex, every row widthM: there are no corners to turn. (A first form went round a lane that began square at full width, with fans at its corners; it looked
+ * bad.)
  *   - the road's rows are those of the cells withApron leaves to it (the ones the padded span touches) up to the leave and from the rejoin, so the outline starts on
  *     the last row of the main apron before it and ends on the first after it;
  *   - the lane's rows are its own grid cells' OUTER side (`laneMesh`: laneForExport's mesh, its cells, _state and cell matrices): of its first row's two end columns,
@@ -392,7 +390,7 @@ function outlineMeshes(rows, widthM, slopeDeg, names, D = UNDERSKIN_OFFSET_M, le
     const run = []; for (let i = r; i <= j + 1; i++) run.push(i);
     const k = run.find((i) => rows[i].lane);
     if (k !== undefined) {
-      // THE JOIN AT THE LANE'S END (D604): at the slab's depth (UNDERSKIN_OFFSET_M, the plank's drop) the lane's skin row, its outer point and the road row's skin point
+      // THE JOIN AT THE LANE'S END: at the slab's depth (UNDERSKIN_OFFSET_M, the plank's drop) the lane's skin row, its outer point and the road row's skin point
       // lie on one line, the lane being flat, so the run's own join cells have no area (slivers) and the lane skin's end edge would meet the road join's edge in a T
       const oi = k === run[0] ? run[run.length - 1] + 1 : run[0] - 1;
       if (rows[oi]) { for (const i of run) if (i !== k) notJoin[i] = notPlank[i] = true; ends.push({ out: oi, list: k === run[0] ? run.slice().reverse() : run.slice() }); }
@@ -400,7 +398,7 @@ function outlineMeshes(rows, widthM, slopeDeg, names, D = UNDERSKIN_OFFSET_M, le
     r = j;
   }
   // THE PLANK AT THE LANE'S END: walked across the end row, the plank turned a square corner there, out along the end row and back along the lane, a step in its edge
-  // as wide as the lane's end (the notch the user marked at the rejoin, 2026-11-02, "looks small but is fatal"; the seam across the plank at the leave). So the plank
+  // as wide as the lane's end (a notch reported at the rejoin, 2026-11-02, small but fatal; the seam across the plank at the leave). So the plank
   // leaves out the run's rows but the lane row and goes straight from the outside road row to it, and the end row is covered by a fan from that road row's edge point,
   // flat in the road's plane: every end-row vertex shared, the plank's edge one line from the road's edge to the lane's
   const kept = rows.map((_, r) => r).filter((r) => !notPlank[r]), nb = new Map(kept.map((r, i) => [r, [kept[i - 1], kept[i + 1]]]));
@@ -431,12 +429,12 @@ function outlineMeshes(rows, widthM, slopeDeg, names, D = UNDERSKIN_OFFSET_M, le
 }
 
 /**
- * THE UNDERSIDE UNDER THE LANE (the user, 18:13, on the pit leave from below: "smooth in red before but then in after orange there is a big gap"): the lane's cells
+ * THE UNDERSIDE UNDER THE LANE (seen from below at the pit leave, a big gap after a smooth stretch): the lane's cells
  * and the infill get a skin as the road's cells have (UNDERSKIN_OFFSET_M along the surface's normal, away from the driver, wound the other way), so from below road,
  * infill and lane are one surface.
  * ONE NORMAL AT EVERY JOIN. Where road, infill and lane meet (the road's edge beside the lane, the lane's inner edge, every infill vertex: each IS a road or a lane
  * vertex, src/export/pitlane.js infill), each surface's own normal differs (the road's edge is cupped, the lane level), and skins hung along different normals from one
- * crease CROSS below it: a first form did, 49 times on his ELYSIUM, the road's skin (hung along the cupped edge's own normal, 13 cm outward) through the lane's. The
+ * crease CROSS below it: a first form did, 49 times on ELYSIUM, the road's skin (hung along the cupped edge's own normal, 13 cm outward) through the lane's. The
  * lane lies level in the road's own frame (src/geom/pitlane.js), so its normal is the road frame's UP; every skin at a join vertex (every infill vertex: on the road's
  * side, the road cell's frame up; on the lane's side, the lane's own normal) hangs along that (`joinNormal`), the road's skin edge inside the lane's span is hung
  * again along it (its own `SKIN_` node replaced, its other vertices as they were), and the apron outline's join ends there too. (A second form took the mean
@@ -487,20 +485,20 @@ function pitSkins(scene, mesh, laneMesh, lane, skinMat, D = UNDERSKIN_OFFSET_M) 
     add_.push({ type: 'dummy', name: 'SKIN_PIT_fill_0', matrix: IDENTITY.slice(), children: [{ type: 'mesh', name: 'UNDERSKIN_PIT_fill_0', material: skinMat, castShadows: true, visible: true, transparent: false, renderable: true, positions: P, normals: N, uvs: f.uvs, indices: I }] });
   }
   // the road's own skin beside the lane: a vertex whose road vertex is a join vertex is hung again along the join's normal. Its road vertex is read from the road cell
-  // itself by the skin's own column map (underskin.js skinColumns; a seam's skin keeps every vertex), since the hull's skin is deeper under a rising edge (D604)
+  // itself by the skin's own column map (underskin.js skinColumns; a seam's skin keeps every vertex), since the hull's skin is deeper under a rising edge
   const skins = new Map(); scene.root.children.forEach((c, i) => { if (/^SKIN_/.test(c.name)) skins.set(c.matrix, i); });
   for (const k of near) {
     const cellNode = scene.root.children[k], si = skins.get(cellNode.matrix); if (si === undefined) continue;
     const sn = scene.root.children[si], sm = sn.children[0], M = sn.matrix, rp = cellNode.children[0].positions, cell = mesh.cells[k]; let P = null, N = null;
     // its vertices: the grid's (R road rows by the decimated columns), then each full row's other columns, K − C a row (underskin.js skinOf, `fullRows`)
-    const K = cell.seam ? null : mesh._state.pieces[cell.piece].K, cols = K ? sm.skinCols || skinColumns(K) : null, C = cols ? cols.length : 0, fr = sm.fullRows || [];   // (D683: a lifted skin carries its own columns, skinCols)
+    const K = cell.seam ? null : mesh._state.pieces[cell.piece].K, cols = K ? sm.skinCols || skinColumns(K) : null, C = cols ? cols.length : 0, fr = sm.fullRows || [];   // (a lifted skin carries its own columns, skinCols)
     const extra = cols ? Array.from({ length: K }, (_, x) => x).filter((x) => !cols.includes(x)) : [];   // a full row's appended columns, in order (underskin.js skinOf)
     const Kr = K || rp.length / 3 / 2, R = cols ? rp.length / 3 / K : 2;
     for (let i = 0; i < sm.positions.length / 3; i++) {
       const ri = !cols ? (sm.roadIndex ? sm.roadIndex[i] : i) : i < R * C ? Math.floor(i / C) * K + cols[i % C] : fr[Math.floor((i - R * C) / (K - C))] * K + extra[(i - R * C) % (K - C)];
       const E = toWorld(M, [rp[ri * 3], rp[ri * 3 + 1], rp[ri * 3 + 2]]), nj = joinNormal(E);
       if (!nj) {
-        // THE HULL EASED OUT BESIDE THE LANE (D604 follow-up): the skin deepened under a rising edge (underskin.js rowDepths) on the lane's side comes back to the plain
+        // THE HULL EASED OUT BESIDE THE LANE (a hull follow-up): the skin deepened under a rising edge (underskin.js rowDepths) on the lane's side comes back to the plain
         // depth the lane's and the infill's skins hang at, over PIT_HULL_EASE_M of road before the leave and after the rejoin, along the direction it hangs, so the bottom does
         // not step where the road's edge meets the lane's (the seam under the leave); the outline's road rows take the same depth (withApron)
         const c = ri % Kr, e = padEase(cell.seam ? cell.s0 : cell.s0 + (cell.s1 - cell.s0) * Math.floor(ri / Kr) / Math.max(1, R - 1), lane);
@@ -520,8 +518,8 @@ function pitSkins(scene, mesh, laneMesh, lane, skinMat, D = UNDERSKIN_OFFSET_M) 
 }
 
 /**
- * THE SLAB'S BOTTOM IS ONE SURFACE (D604 redo, the user 10:32: "the apron itself connects right to the other one without having an extra thicker bottom than we
- * need"; 10:44, his red line): a cell's skin node with each side's run under the plank (apronOf's hull run, RUN_COLUMNS a row from the tip O to the skin's edge S)
+ * THE SLAB'S BOTTOM IS ONE SURFACE (the hull redo: the apron joins the skin with no extra thickness at the bottom, one smooth curve from tip
+ * to tip): a cell's skin node with each side's run under the plank (apronOf's hull run, RUN_COLUMNS a row from the tip O to the skin's edge S)
  * appended INTO its own mesh, so tip, underside and tip are one mesh. `list`: [{ side (0 or K − 1), join (that run), rows (sideRows) }]. The run's S column is not
  * copied: each is the skin's own edge vertex of that row (the same point, skinDir), so the two share it; its other columns are appended with the run's normals, and
  * uvs the skin's own edge uv run on out by the road's u per metre (du) over each point's arc from S. The run's winding (grid's, by its normals) is kept.
@@ -591,8 +589,8 @@ function withApron(scene, mesh, segments, opts = {}) {
       const ap = apronOf(m, K, side, { widthM, slopeDeg, depthM, level, M: c.matrix, ease: ease.some((x) => x < 1) ? ease : null, taper: taper.some((x) => x < 1) ? taper : null, closeWall: widthM > 0, scale: scale.some((x) => x !== 1) ? scale : null, mid }, { top: `${prefix}${APRON_TAG}_${rest}_${tag}`, side: `${SIDE_PREFIX}_${rest}_${tag}` });
       if (!ap) continue;
       if (roadMat === null) roadMat = m.material;
-      // the plank DRAWN as it is (0.4.34's apron, the physics the user drove), on the apron's material; its run under the plank is the slab's bottom and goes INTO
-      // the cell's own skin (withRuns, D604 redo); at width 0 the side face alone, its own node
+      // the plank DRAWN as it is (0.4.34's apron, the physics as driven), on the apron's material; its run under the plank is the slab's bottom and goes INTO
+      // the cell's own skin (withRuns, the hull redo); at width 0 the side face alone, its own node
       for (const [mm, dn] of [[ap.top, `APRON${tag}_`], [ap.top ? null : ap.side, `APRONSIDE${tag}_`]]) {
         if (!mm) continue;
         const { physics, ...node } = mm; void physics; node.material = matIndex;
@@ -629,7 +627,7 @@ function withApron(scene, mesh, segments, opts = {}) {
   }
   if (!add.length) return scene;
   materials.push(apronMaterial(roadMat === null ? null : materials[roadMat]));
-  // THE SLAB'S UNDERSIDE wears the same asphalt (D604): the skin's material, under its own name and at its own index, becomes the road's in its shade too
+  // THE SLAB'S UNDERSIDE wears the same asphalt: the skin's material, under its own name and at its own index, becomes the road's in its shade too
   const skinAt = materials.findIndex((x) => x && x.name === 't180b_underskin');
   if (roadMat !== null && skinAt >= 0) materials[skinAt] = { ...shadeOf(materials[roadMat]), name: 't180b_underskin' };
   return { ...scene, materials, root: { ...scene.root, children: [...(replaced && replaced.size ? kids.map((c, i) => replaced.get(i) || c) : kids), ...add] } };

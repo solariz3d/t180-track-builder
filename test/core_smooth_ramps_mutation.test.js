@@ -1,13 +1,13 @@
 // core_smooth_ramps_mutation.test.js: node --test test/core_smooth_ramps_mutation.test.js   (under the heavy-run lock)
-// D465: the mutation harness for src/core/smoothramps.js (Track ▸ Smooth ramps), the whole file. Each mutation copies src/ and tools/ to a temp folder, applies
+// The mutation harness for src/core/smoothramps.js (Track ▸ Smooth ramps), the whole file. Each mutation copies src/ and tools/ to a temp folder, applies
 // ONE source patch to the copy's smoothramps.js, and runs the named row of test/core_smooth_ramps.test.js (copied beside it) against the mutant. "Applied" means
 // the patch text was found and changed. "Caught" means the named test FAILED on the mutant, judged by its own line, run alone (geom_mutation.test.js's judge,
-// D181; acready_mutation.test.js's shape). The original src is never touched.
+// acready_mutation.test.js's shape). The original src is never touched.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
-const IR = require('./inner_run.js');   // D352: a crashed inner run reads NOT TESTED
+const IR = require('./inner_run.js');   // A crashed inner run reads NOT TESTED
 const ROOT = path.join(__dirname, '..');
 
 const MUTATIONS = [
@@ -27,7 +27,7 @@ const MUTATIONS = [
   { id: 'S8 a bump counts as a ramp', from: "  if (Math.abs(v1 - v0) < q / 2) return { why: 'it comes back", to: "  if (false) return { why: 'it comes back", caughtBy: 'row 8: a channel that changes' },
   { id: 'S9 a piece too short is re-laid anyway', from: '  if (n < MIN_POINTS) return', to: '  if (false) return', caughtBy: 'row 8: a channel that changes' },
   { id: 'S10 the route channels re-laid too', from: 'for (const ch of X.C2_CHANNELS) {', to: 'for (const ch of D.CHANNELS) {', caughtBy: 'row 2: the route is the same bytes' },
-  // the cap the edge shares with the cup (row 10, the librarian's ruling): the planted control, an edge laid over half the span while the cup takes all of it
+  // the cap the edge shares with the cup (row 10): the planted control, an edge laid over half the span while the cup takes all of it
   { id: 'S17 the edge ramp laid over half its span (it arrives while the cup is still high)', from: 'const f = X.channelFn({ v: v0, m: 0 }, v1, Lt, ch), withCh', to: "const f = X.channelFn({ v: v0, m: 0 }, v1, ch === 'e' ? Lt / 2 : Lt, ch), withCh", caughtBy: 'row 10: a piece that ramps cup and edge together' },
   { id: 'S18 moved read exactly (an unrounded clamp point counts as a change)', from: 'Math.abs(x - P.channels[ch][i]) > q / 2', to: 'x !== P.channels[ch][i]', caughtBy: 'row 10: a piece that ramps cup and edge together' },
   // what comes back
@@ -46,7 +46,7 @@ function copyTree() {
   return { dir, file: path.join(dir, 'src', 'core', 'smoothramps.js') };
 }
 function runOnce(dir, pattern) {
-  const tap = path.join(dir, '.inner-run.tap');   // D352: a TAP copy, the only place a dead file's exit code shows
+  const tap = path.join(dir, '.inner-run.tap');   // A TAP copy, the only place a dead file's exit code shows
   const r = spawnSync(process.execPath, ['--test', ...IR.reporterArgs(tap), ...(pattern ? [`--test-name-pattern=${pattern}`] : []), path.join(dir, 'test', TEST_NAME)],
     { cwd: dir, env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'NODE_TEST_CONTEXT')), encoding: 'utf8', timeout: 300000, maxBuffer: 1 << 26 });
   if (r.error) throw r.error;

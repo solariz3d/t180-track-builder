@@ -4,12 +4,12 @@
 //   1  a closed lap with a flat closer is banked as ONE undo step, and the route does not move: kh and kv byte-equal on every piece
 //   2  a loop held back by the level rule is named in the status line, and a level curve on the same lap is banked
 // After a review: a second press changes nothing, the level words by the plan-bank test, a copy of the track first. Rows:
-//   3  on a lap shaped like TEST 10 (his own bank into a corner he banked himself, a loop that turns beside the curves the press banks), a second press changes
+//   3  on a lap shaped like TEST 10 (a typed bank into a corner banked by hand, a loop that turns beside the curves the press banks), a second press changes
 //      nothing: no undo step, every bank channel as the first press left it, and the status line says so (the first press left two pieces banked under 5°)
 //   4  a loop whose stored turn is under 1/600 is named in the status line when the level rule holds it back (the plan would have banked it about 48°)
 //   5  the press copies the track to its backups first, as it was; a second press, which changes nothing, writes no second copy
 //   6  a copy that cannot be written refuses by name, and nothing changes: no undo step, the lap as it was
-//   7  a bank he laid on purpose under 5° is kept: a straight at 3° is unchanged but for the roll-off tail of the curve after it (that curve's tail, one point, raised
+//   7  a bank laid on purpose under 5° is kept: a straight at 3° is unchanged but for the roll-off tail of the curve after it (that curve's tail, one point, raised
 //      and never lowered; a4bfe52 raises it too), and a gentle curve at 3° is never taken below 3° (a row added on review)
 // The second press's row on core-bank-lap.test.js row 2's looped lap is a separate row written red first, app/test/core-bank-lap-twice.test.js, kept as written.
 'use strict';
@@ -38,7 +38,7 @@ function loopLap() {
   const c = close(d, { edited: [d.pieces.length - 1] }); assert.equal(c.converged, true, c.report);
   return c.doc;
 }
-/** TEST 10's shape in public words: his own 30° bank over 100 m into a corner he banked himself and a roll back, a loop that turns (loopDeg over loopM, climbing
+/** TEST 10's shape in public words: a typed 30° bank over 100 m into a corner banked by hand and a roll back, a loop that turns (loopDeg over loopM, climbing
  *  360°), then upright corners. `loopDeg` 40 over 600 m: the loop's stored turn is over 1/600 and two pieces beside it (p6, p10) are banked under 5° by the first
  *  press (the second re-banked them, +3.8° each, before the second press was fixed); 25 over 700 m: the loop's stored turn peaks at 1.23e-3, under 1/600. */
 function t10Lap(loopM, loopDeg) {

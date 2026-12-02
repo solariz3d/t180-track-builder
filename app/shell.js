@@ -1,7 +1,7 @@
 // shell.js: the app's state and actions, with no DOM and no Tauri in it, so it runs headless under node --test and
 // unchanged in the webview (loaded there by app/lib/cjs.js).
 //
-// The user, 2026-09-27: "youre not the one who builds the track, the user does". So the shell holds what the user
+// The user builds the track, not the app. So the shell holds what the user
 // is doing: the document and its undo history, the piece library, the pickers at the open end (font, tempo,
 // direction), and a selection of placed words. Every action goes through the document model (src/doc); the shell
 // never edits a document itself.
@@ -25,7 +25,7 @@
 
 const D = require('../src/doc/index.js');
 const L = require('../src/doc/library.js');
-const EW = require('./core/exportwords.js');   // D464: the export's warnings in the user's words
+const EW = require('./core/exportwords.js');   // the export's warnings in the user's words
 
 const PICKERS = { font: ['auto', ...Object.keys(D.FONTS)], tempo: Object.keys(D.TEMPOS), dir: ['L', 'R'] };
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,63}$/;
@@ -50,7 +50,7 @@ async function createShell({ storage, exporter = null, autosaveMs = 1500, timers
   let st = {
     history: D.createHistory(D.createDoc('untitled')), lib, resolved: null, resolveError: null,
     pickers: { font: 'auto', tempo: 'standard', dir: 'L' }, selection: null, name: null, dirty: false, message: startMessage, recovery,
-    // the design speed a jump with no speed of its own sizes its landing ramp for, while the track is OPEN (D179); the
+    // the design speed a jump with no speed of its own sizes its landing ramp for, while the track is OPEN; the
     // validation panel's speed slider sets it (setDesignSpeed). Not part of the document, so not an undo step
     designSpeedKmh: null,
     exportReds: null,
@@ -98,7 +98,7 @@ async function createShell({ storage, exporter = null, autosaveMs = 1500, timers
   function resolved(doc) {
     try {
       const open = doc.closed ? { ...doc, closed: false } : doc;
-      // D179: an OPEN track's jumps size their ramps for the slider's design speed. A CLOSED track keeps the default:
+      // An OPEN track's jumps size their ramps for the slider's design speed. A CLOSED track keeps the default:
       // a ramp's length moves everything after it, so resizing would open the loop, and the connector closed it with
       // the default (connector.js resolves without a speed). On a closed loop the words after a jump carry its landing.
       const ro = doc.closed || st.designSpeedKmh == null ? undefined : { designSpeedKmh: st.designSpeedKmh };
@@ -138,7 +138,7 @@ async function createShell({ storage, exporter = null, autosaveMs = 1500, timers
     place(name) { return attempt(() => commit(placed(name), { selection: null })); },
 
     /**
-     * The GHOST of a palette piece (the D170 review: "pick the word, see it ghosted, click to place"): the resolved
+     * The GHOST of a palette piece (pick the word, see it ghosted, click to place): the resolved
      * track as it would be with `name` placed at the head. It is built by the same code as place(), so the ghost is
      * exactly what a click builds, and nothing is committed. Throws the model's error when the piece cannot be placed.
      * The page hands it to the preview as the 't180-ghost' event's `candidate` (app/preview/index.js).
@@ -157,7 +157,7 @@ async function createShell({ storage, exporter = null, autosaveMs = 1500, timers
     dragTo: (id, patch) => attempt(() => { const d = D.editWord(doc(), id, patch), r = resolved(d); if (r.resolveError) { set({ message: `not applied: ${r.resolveError}` }); return null; } return set({ history: D.dragTo(st.history, d), ...r, dirty: true, message: null }); }),
     endDrag: () => attempt(() => set({ history: D.endDrag(st.history) })),
     /**
-     * The design speed an open track's jumps size their landing ramps for (D179), from the validation panel's slider;
+     * The design speed an open track's jumps size their landing ramps for, from the validation panel's slider;
      * null for the default (vocab.js LANDING). DERIVED, so no undo step: the document does not change, and moving the
      * slider back gives the same ramps again.
      */
@@ -247,10 +247,10 @@ async function createShell({ storage, exporter = null, autosaveMs = 1500, timers
      */
     async exportTo(dir, opts = {}) {
       if (!exporter) return set({ message: 'export is not available here' });
-      const t = await exporter.resolveTarget(dir, storage);   // D226: an EMPTY folder directly in content\tracks exports to content\tracks and is then removed
+      const t = await exporter.resolveTarget(dir, storage);   // an EMPTY folder directly in content\tracks exports to content\tracks and is then removed
       if (t.refused) return set({ message: t.refused.reason, exportReds: null, exportRefusal: t.refused.reason });
       dir = t.dir;
-      // D234: the EMPTY folder the user made in the picker goes WHATEVER the outcome (refused, red, failed or written); see app/core/coreshell.js exportTo
+      // the EMPTY folder the user made in the picker goes WHATEVER the outcome (refused, red, failed or written); see app/core/coreshell.js exportTo
       let tidied = null; const tidy = async () => (tidied === null ? (tidied = await exporter.removeEmptyNote(storage, t)) : tidied);
       try {
       let out;
@@ -260,7 +260,7 @@ async function createShell({ storage, exporter = null, autosaveMs = 1500, timers
         return set({ message, exportReds: e.code === 'RED' ? e.red : null, exportRefusal: message });
       }
       for (const f of out.folders) await storage.writeExport(dir, f.folder, f.files);
-      const shown = EW.exportWarningsWords(out.result.warnings);   // D464: the builders' notes off the screen, the rest in words
+      const shown = EW.exportWarningsWords(out.result.warnings);   // the builders' notes off the screen, the rest in words
       const warn = (shown.length ? ` (${shown.length} warning${shown.length > 1 ? 's' : ''}: ${shown.join(' · ')})` : '') + await tidy();
       return set({ message: `exported ${out.folders.map((f) => f.folder).join(', ')} to ${dir}${warn}`, messageKind: 'ok', exportReds: null, exportRefusal: null, lastExport: { dir, folders: out.folders.map((f) => f.folder) } });
       } catch (e) { await tidy(); throw e; }
@@ -274,7 +274,7 @@ async function createShell({ storage, exporter = null, autosaveMs = 1500, timers
   return api;
 }
 
-// The app's keys moved to app/core/keys.js (D239 note); re-exported here, unchanged, for this file's tests and drivers.
+// The app's keys moved to app/core/keys.js; re-exported here, unchanged, for this file's tests and drivers.
 const { keyAction } = require('./core/keys.js');
 
 module.exports = { createShell, PICKERS, NAME_RE, keyAction };

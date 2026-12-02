@@ -157,7 +157,7 @@ function settle(doc, channel, res) {
 // over the hill is longer in arc length, so the track past it moves back by ∫(1 − cos h′) ds (measured on 17c2301: 22 cm for a
 // 5 m hill over r = 100 m). So a hill and a swerve are brushes on the document's OFFSET channels, height
 // `h` and lateral `l`: value channels like phi, w and r, which the adapter adds to the position. Zero outside the window, so the
-// track past it is untouched by construction. Whether the document carries them is A's (src/core/README.md); until it does, a
+// track past it is untouched by construction. Whether the document carries them is the document's (src/core/README.md); until it does, a
 // hill or a swerve is refused by name, and nothing is faked through the rate.
 /**
  * THE SHARP BRUSH'S DECLARED SPILL (opt-in, and its cost stated in the UI and the docs). Measured on the
@@ -197,7 +197,7 @@ function brush(doc, { mode = 'hill', channel, channels, s0, r, delta, sharp = fa
   if (!D.CHANNELS.includes(ch)) throw new D.CoreError('NOT_YET', `brush: the document has no "${ch}" channel yet (${M.what}); a ${mode} brush needs it (src/core/README.md, A)`);
   // A hill or a swerve asks for its PEAK: "raise the road by Δ". The bump on the control points peaks lower than Δ when few control
   // points carry it (a narrow brush), and off s₀ when the knots are uneven under it, so the brush is run once at unit Δ, its own
-  // largest change over the window used is read (every 0.25 m), and Δ is scaled by that (a ratio, E's rule; ref 10 §4).
+  // largest change over the window used is read (every 0.25 m), and Δ is scaled by that (a ratio; ref 10 §4).
   let d = delta;
   if (mode === 'hill' || mode === 'swerve') {
     const kept = Object.isFrozen(doc) && doc.pieces.every(Object.isFrozen) ? (RATIO_CACHE.get(doc) || RATIO_CACHE.set(doc, new Map()).get(doc)) : null;

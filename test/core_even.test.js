@@ -1,6 +1,6 @@
 // core_even.test.js: node --test test/core_even.test.js
-// Sculpt's EVEN in the core (src/core/even.js, D678): a run's width brought to one value, the held rim, the centre in the plane of the road as built, the bank as
-// found. The rows of the registration (lighthouse exo_memory/handback/p-d678-even-build-A_2026-11-27.md, section 1.3) that need no shell and no checker: the tool's
+// Sculpt's EVEN in the core (src/core/even.js): a run's width brought to one value, the held rim, the centre in the plane of the road as built, the bank as
+// found. The rows, registered before the code, that need no shell and no checker: the tool's
 // own rows (one piece, a window across a joint, the open end), the refusals by name, nothing outside the window, and the bank (K5). The rows through the shell,
 // the checker and the panel are app/test/sculpt-even.test.js and app/test/core-pieces-ui.test.js.
 'use strict';
@@ -37,7 +37,7 @@ test('Even on a run of one piece levels that piece, eases into its neighbours an
   assert.ok(r.changed.includes(1) && r.changed.includes(3), `changed ${r.changed}`);
   const breaks = require('../src/core/continuity.js').jointSteps(r.doc, { channels: ['w', 'l', 'h'] }).filter((j) => Math.abs(j.dv) > 1e-4 || Math.abs(j.dm) > 1e-3);
   assert.deepEqual(breaks, [], 'no step at any joint');
-  // AMENDED (D678, the packet's "Amended 17:4x" item 1): outside the window every channel within one stored step, no longer bit for bit; Even cuts the knots over
+  // AMENDED: outside the window every channel within one stored step, no longer bit for bit; Even cuts the knots over
   // the window's reaches and the cut spans' new points are stored at each channel's step (it read w, l, h and the bank, Object.is, before the ruling)
   assert.deepEqual(F.outsideChanges(r.doc, base, r.window.w0, r.window.w1).slice(0, 5), [], 'outside the window');
   base.pieces.forEach((P, i) => { if (off[i] + P.length < r.window.w0 || off[i] > r.window.w1) assert.equal(r.doc.pieces[i], P, `piece ${i} the same object`); });
@@ -86,7 +86,7 @@ test('the held rim on the other side: with the right rim held it stays and the l
 
 test('after a piece with coarse knots (a plain Extend\'s 20 m spans), the run is still one width with the held rim in place from its first metre: the window reaches back to that piece\'s last span', () => {
   // the panel rows' track (app/test/core-pieces-ui.test.js track()): a 300 m straight, two turns, a straight; 31 m wide. The run p2..p3 brought to 9.25 m. Before the
-  // carry side was handled (D678, found by the panel rows) the held rim stood 0.80 m off at 9 m into the run
+  // carry side was handled (found by the panel rows) the held rim stood 0.80 m off at 9 m into the run
   let d = extend(D.createDoc('coarse'), { length: 300, family: 'bowl' });
   d = extend(d, { length: 150, transition: 60, targets: { kh: 1 / 180 } }); d = extend(d, { length: 150, transition: 60, targets: { kh: 1 / 180 } });
   d = extend(d, { length: 100, transition: 60, targets: { kh: 0 } }); d = extend(d, { length: 80 });
@@ -95,7 +95,7 @@ test('after a piece with coarse knots (a plain Extend\'s 20 m spans), the run is
   assert.ok(widthSpread(r.doc, 300, 600) <= 1e-4 && Math.abs(F.at(r.doc, 'w', 450) - 9.25) <= 1e-4);
   const held = Math.max(...S.map((s) => Math.abs(F.rimAcross(r.doc, s, 'left') - F.rimAcross(d, s, 'left'))));
   assert.ok(held <= 0.01, `the held rim moved ${held} m`);
-  // AMENDED (D678, the packet's "Amended 17:4x" item 1). Even now cuts the straight's last spans to 3.75 m before it levels, so they carry no slope into the run and
+  // AMENDED. Even now cuts the straight's last spans to 3.75 m before it levels, so they carry no slope into the run and
   // the level's own window is the 20 m margin and the 30 m ramp: 250, where it was 220. The reach back is still the window's on the track as given, where the shell
   // reads Even's refusals when a drag opens (a jump in it is refused). And outside the window: within one stored step, no longer bit for bit
   assert.equal(EV.evenWindow(d, { from: 1, to: 2 }).win.w0, 220, 'on the uncut track the window reaches back to the support of the straight\'s last span\'s first control point (260 at the value)');
@@ -104,11 +104,11 @@ test('after a piece with coarse knots (a plain Extend\'s 20 m spans), the run is
   assert.deepEqual(F.outsideChanges(r.doc, d, r.window.w0, r.window.w1).slice(0, 5), [], 'outside the window');
 });
 
-// AMENDED BY NAME (L271; the hand-back p-l271-even-a0-A_2026-11-28.md 1.3, its WC1, and the keeper's call, L271): with A1 this road's ends do not support a
-// reading, so the rim is held where it is now, B's line (measured 0.0043 m, so the bar is 0.01 m, was 0.1 m for A0's 0.077), and Even says it kept it.
+// AMENDED BY NAME (the rule changed): with A1 this road's ends do not support a
+// reading, so the rim is held where it is now, on a fitted line (measured 0.0043 m, so the bar is 0.01 m, was 0.1 m for A0's 0.077), and Even says it kept it.
 test('where the road\'s own width changes across the window (a 31 m straight into a 12 m turn), the held rim is held where it is now (A1B), not read back from the window\'s ends', () => {
   // a plain Extend's 200 m straight keeps the empty track's 31 m; the turn's four pieces are laid at 12 m and the road narrows over the turn's first 60 m. Reading the
-  // road back from the window's ends (31 m and 12 m) would put the held rim 6.7 m off (D678, found after the registration). Measured 0.077 m: the sideways offset is set
+  // road back from the window's ends (31 m and 12 m) would put the held rim 6.7 m off (found after the rows were registered). Measured 0.077 m: the sideways offset is set
   // at its control points from the rim read on the road, and a 19 m narrowing in 60 m bends between them (a fit of the offset, as the height has, is not built)
   let d = extend(D.createDoc('narrows'), { length: 200 });
   for (const p of [...[1, 2, 3, 4].map(() => ({ length: 60, turn: 30 })), { length: 150, turn: 0 }]) d = require('../src/core/turnby.js').extendCorner(d, require('../app/core/panel.js').extendOptions({ length: p.length, turn: p.turn, climb: 0, bank: 0, width: 12, turnAs: 'corner' }));
@@ -131,7 +131,7 @@ for (const fx of ['Bhold', 'B-', 'B-0']) {
   });
 }
 
-// AMENDED (D678, the packet's "Amended 17:4x" item 1): the bank within one stored step (1e-9 rad) every metre, the channel and as built, no longer the same values and
+// AMENDED: the bank within one stored step (1e-9 rad) every metre, the channel and as built, no longer the same values and
 // bits. Even cuts the knots over the window's reaches, so the bank channel has new control points there, stored at its step (measured on B-: the channel 4.5e-10, the
 // bank as built 6.3e-10)
 test('K5: Even keeps the bank as found: the bank channel and the bank as built within one stored step every metre', () => {
@@ -142,7 +142,7 @@ test('K5: Even keeps the bank as found: the bank channel and the bank as built w
   }
 });
 
-// ── THE WINDOW'S ENDS (D678, the packet's "Amended 17:4x" item 1; the rows X1 to X8 of lighthouse exo_memory/handback/p-d678-even-build-A_2026-11-27.md, section 5.1).
+// ── THE WINDOW'S ENDS (rows X1 to X8).
 // Even cuts the knots over the window's two reaches to spans of at most 3.75 m before it levels (even.js EVEN_END_SPAN_M), so no control point a margin or the
 // height's fit needs is left as it was because its support reached past the window. Before it, the flat turn's exit margin read 13.28 m for a value of 16 (R1) and
 // the centre's height stood 0.05 m off its target after a grab near the window's end (R2).
@@ -166,8 +166,8 @@ for (const hold of ['left', 'right']) {
     assert.ok(worst <= 0.01, `the kept edge moved ${worst} m in the margins`);
   });
 }
-// L271: these rows measure the height, the outside and the joints, not the reading. After a grab at 470 the window's far end (490) sits on the grab, so A1 does
-// not read the road there and keeps the edge where it is (A1B); after 485, and 175 with 465, it reads the road.
+// These rows measure the height, the outside and the joints, not the reading. After a grab at 470 the window's far end (490) sits on the grab, so A1 does
+// not read the road there and keeps the edge where it is; after 485, and 175 with 465, it reads the road.
 for (const grabs of [[470], [485], [175, 465]]) {
   test(`X3, X4, X8: on B- after a grab at ${grabs.join(' and ')}, K3: the centre's height is within 0.01 m of its target over the window, nothing outside moves past one stored step and no joint steps`, async () => {
     const sh = await F.shellOn(F.fixture('B-')); for (const s of grabs) F.grab(sh, s, 16);
@@ -220,7 +220,7 @@ test('Even refuses by name on a closed lap when the run or its ramps reach the s
   assert.equal(r.doc.pieces[0], lap.pieces[0], 'the lap\'s first piece is the same object');
 });
 
-// B4 (D678, the 23:26Z order's item 2; lighthouse exo_memory/handback/p-d678-even-build-A_2026-11-27.md, 5.4): Even's result is frozen all the way down, as every
+// B4: Even's result is frozen all the way down, as every
 // document the core returns is. The segment caches (sculpt.js pieceOffsets, Even's rim reader) are used only on a document whose pieces are all frozen; with its
 // changed pieces left unfrozen, every offset read on a 27.6 km lap converted the whole lap again (an Even drag step 5.2 s there, 5.4)
 const frozenDown = (o, at = 'doc') => { if (!o || typeof o !== 'object') return null; if (!Object.isFrozen(o)) return at; for (const k of Object.keys(o)) { const w = frozenDown(o[k], `${at}.${k}`); if (w) return w; } return null; };
@@ -232,7 +232,7 @@ for (const hold of ['left', 'right', 'centre']) {
   });
 }
 
-// C1 (L271 item 2 (b); lighthouse exo_memory/loop/packet_t180_even_a0_and_slope_grab_on_L_2026-11-28.md, its "item 5"): a drag re-runs Even on the SAME base at every
+// C1: a drag re-runs Even on the SAME base at every
 // step; the window's reaches are cut once per drag, not once per step, so the cut pieces (and the road read from the window's ends, and its bank plan) stay one
 // set of objects and the segment caches hold them. Two calls on one base with different values reuse the same cut track and the same reference road; the results
 // are the same bytes as with nothing memoised (C2, the fixture rows).
@@ -255,13 +255,12 @@ test('C2: Even with its cut and reference memoised gives the same bytes as Even 
   }
 });
 
-// ── L271 (lighthouse exo_memory/loop/packet_t180_even_a0_and_slope_grab_on_L_2026-11-28.md, "Amended 02:5x"; the hand-back p-l271-even-a0-A_2026-11-28.md 1.1 to
-// 1.3): A1, the road under the stretch read from the window's ends ONLY where they support it; where they do not, the edge kept where it is now, B's line
-// (A1B, the keeper's call, L271; A1R, a refusal, is not built); how far the kept edge moved (keptMove); the banked claim ("under the bank as Even finds it"). The figures are the hand-back's table (a1_271.out, a1_built.out).
+// ── A1, the road under the stretch read from the window's ends ONLY where they support it; where they do not, the edge kept where it is now, on a fitted line
+// (A1R, a refusal, is not built); how far the kept edge moved (keptMove); the banked claim ("under the bank as Even finds it"). The figures are scratch measures, not kept here.
 const edgeMove = (after, before, hold, a, b) => Math.max(...F.stations(Math.ceil(a), Math.floor(b)).map((s) => Math.abs(F.rimAcross(after, s, hold) - F.rimAcross(before, s, hold))));
 const runEnd = (doc, p) => SC.pieceOffsets(doc)[p] + doc.pieces[p].length;
 // WC3 of the table: a road whose own width steps 12 -> 18 m inside the turn, with no grab; its window's near end is still in the lead's taper from the empty
-// track's 31 m head (14.97 m at s 150, the hand-back's why271.out), its far end at rest at 18 m, and the near end does not head toward it
+// track's 31 m head (14.97 m at s 150, measured), its far end at rest at 18 m, and the near end does not head toward it
 const wc3 = () => { let d = D.createDoc('wc3'); for (const p of [[200, 0, 12], [60, 30, 12], [60, 30, 12], [60, 30, 18], [60, 30, 18], [150, 0, 18]]) d = require('../src/core/turnby.js').extendCorner(d, require('../app/core/panel.js').extendOptions({ length: p[0], turn: p[1], climb: 0, bank: 0, width: p[2], turnAs: 'corner' })); return Object.freeze(d); };
 
 test('A1-1: no stretch is refused for the road under it (A1R is not built): from the track\'s start, a width stepping inside the run, and a window end on a grab, the edge is kept and Even says so', async () => {
@@ -334,7 +333,7 @@ test("A1-8: the middle kept ('centre') reads nothing: a run from the track's sta
   assert.equal(r.reading, 'centre'); assert.equal(r.keptMove, null);
 });
 
-// L271, the second seat's read (lighthouse exo_memory/handback/p-l271-read-even-E_2026-11-28.md, section 3): where Even keeps the edge it says why, and the reason
+// A second read: where Even keeps the edge it says why, and the reason
 // must be true of the road. Three roads where it was not: the width was said to be "still changing" where it is level (the two strings in readSupported for an end
 // with no road beyond it). The edge itself was right on all three (kept, 0.00 m).
 const levelRoad = (list) => { let d = D.createDoc('reason'); for (const [length, width] of list) d = require('../src/core/turnby.js').extendCorner(d, require('../app/core/panel.js').extendOptions({ length, turn: 0, climb: 0, bank: 0, width, turnAs: 'corner' })); return Object.freeze(d); };

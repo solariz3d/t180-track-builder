@@ -1,14 +1,13 @@
 // core_close_banks_lap.test.js: node --test test/core_close_banks_lap.test.js
-// D447 (the user, 2026-10-23 11:59: "closing a loop should bank"; 09:48: "all closed loops after if the turns and curves need to be banked, so its not just
-// fixing the one section of the track itself, it is the closed loop generator gaining the nuance and understanding"; plan_d447). Close (the page's one press,
+// Closing a loop banks the whole closed lap's turns and curves, not just the section the close adds. Close (the page's one press,
 // app/core/closejob.js runCloseBest) banks EVERY upright curve of the closed lap by finish.js bankLap, not only the road Finish adds. GEOMETRY tier.
 // The lap (no private file): four corners of a 100 m straight and a 90° left turn at R 300 m, so it nearly meets its start; corner 2 laid as two pieces that turn through their joint (the first eases INTO the curve and ends still turning at R 300 m, the second turns the rest);
 // corner 3 banked by hand into its turn (a straight rolling to −20°, the turn held there, a straight rolling back). The lean is core_finish_bank's, against the
-// horizontal turn (D443), at every curved station (|κh| > 1/600 m). Rows:
+// horizontal turn, at every curved station (|κh| > 1/600 m). Rows:
 //   1  every curved station of every upright curve leans INTO its turn, by more than MIN_LEAN, and each curve's mean lean is at least MEAN_LEAN (red before:
 //      only Finish's road was banked, so these read 0.0°)
-//   2  the corner banked by hand comes out with its bank channel byte for byte, and the joints into and out of it meet his bank
-//   3  a curve laid as two pieces banks as one: across their joint the lean stays at the curve's (D447 (d): the joint is not pinned)
+//   2  the corner banked by hand comes out with its bank channel byte for byte, and the joints into and out of it meet that bank
+//   3  a curve laid as two pieces banks as one: across their joint the lean stays at the curve's (the joint is not pinned)
 //   4  the NEAR path (an end already at the start, which today banked nothing): the same lap reopened at its seam closes banked
 //   5  the road a pit lane runs beside is not banked
 //   6  the bank lands in Close's ONE undo step: one undo gives back the open lap
@@ -17,15 +16,15 @@
 //      turning at a pitch of −90° to −15°: before the level rule it was banked by 54°)
 //   8  a TUBE is not banked (bankLap on a lap closed by close(): a lap through a tube corner the press does not prove at speed): every tube piece keeps its
 //      bank channel byte for byte; a level curve before it is banked
-//   9  a straight next to a curve keeps the bank it was laid with (its joints stay pinned, D447 (d)): on the lap of row 1, its two straights byte for byte
-//  10  P's review of D447, finding 1 (lighthouse 5596ecd0; plan_d447 "P's D447 review ruled"): a turn that FLIPS faster than the bank can roll. P's lap
-//      (probe447c.js): a left turn that ends still turning (extend to kh +1/300), then a Sharp corner turning right (sharp.js, ramps of 4 m): the turn rate goes
+//   9  a straight next to a curve keeps the bank it was laid with (its joints stay pinned): on the lap of row 1, its two straights byte for byte
+//  10  (from a review) a turn that FLIPS faster than the bank can roll. The lap:
+//      a left turn that ends still turning (extend to kh +1/300), then a Sharp corner turning right (sharp.js, ramps of 4 m): the turn rate goes
 //      +1/300 → −1/150 in 4 m. Before, the bank lagged the flip, 43 stations leaned out to −58°, and the backstop landed the WHOLE lap flat with no word. Now:
-//      the press proves; no curved station leans out by more than 5°; every curve of HIS (Finish's own closer has its own rows) leans in by at least MEAN_LEAN
+//      the press proves; no curved station leans out by more than 5°; every curve of the lap's own pieces (Finish's own closer has its own rows) leans in by at least MEAN_LEAN
 //      on average outside FLIP_ZONE of the flip (2 × the distance the bank needs to roll the share at R 300 at BANK_ROLL × the amber; a flip is a change of
 //      direction within one turning stretch, not across a straight); and the press's report says where the bank was eased for the flip
-//  11  the same on P's s5 (probe447b.js): extend's 20 m transition from kh +1/300 to −1/300 inside one piece
-//  12  P's re-read (lighthouse 75fa8491, §6.3; plan_d447 "P's re-read ruled" (a)): the flip as a SWEEP, through the press (probe447f.js's laps): transitions of
+//  11  the same on s5: extend's 20 m transition from kh +1/300 to −1/300 inside one piece
+//  12  (from a re-read) the flip as a SWEEP, through the press: transitions of
 //      40, 50, 60, 70, 80 and 100 m, Sharp ramps of 40 and 100 m, and e60 / e80 (Extend's default blend: a short piece turning the other way is a flip over its
 //      whole length). On every one, rows 10–11's bars and NO PIECE WITHHELD (before, a flip with one dead-band point between its signs was not seen, and the
 //      whole 300 m turn after it was withheld flat)
@@ -134,10 +133,10 @@ test('row 8: a tube is not banked; a level curve on the same lap is', () => {
   assert.ok(b.pieces[1].channels.phi.some((x, j) => Math.abs(x - c.doc.pieces[1].channels.phi[j]) > 30 * DEG), 'control: the level curve before it is banked');
 });
 
-// AMENDED by D468 (P; the bank plan is C2, finish.js bankPlan's curvature rows): a straight next to a curve keeps the bank it was laid with but for the TAIL of the
+// AMENDED (the bank plan is C2, finish.js bankPlan's curvature rows): a straight next to a curve keeps the bank it was laid with but for the TAIL of the
 // curve's roll-off on its third control point from the joint (about 1.5°, the bank's smooth end over the straight's first span: a turn's bank ramps from its third
 // point, and the joint is C2 only if the straight's third point carries that curvature or the turn's is 0 too, which reached every corner's exit a knot later,
-// 24.4° against D447 §10's 32.5°). The joint itself (the first two points) and every other point are byte for byte as laid.
+// 24.4° against the exit table's 32.5°). The joint itself (the first two points) and every other point are byte for byte as laid.
 const TAIL_DEG = 2;
 test('row 9: a straight next to a curve keeps the bank it was laid with, but for the tail of the roll-off on its third point from the joint (D468)', () => {
   const r = closed(), open = lap(); assert.equal(r.converged, true, r.report);
@@ -149,7 +148,7 @@ test('row 9: a straight next to a curve keeps the bank it was laid with, but for
 
 const ROLL_DEG_M = 0.9 * require('../src/validate/index.js').ROLL_AMBER_DEG_M, SHARE_R300 = 0.75 * Math.atan(((460 / 3.6) ** 2 / 300) / 9.80665) / DEG;
 const FLIP_ZONE = 2 * (SHARE_R300 / ROLL_DEG_M);
-/** The lap's flips, as stretches [s0, s1] (m): finish.js flipsOf, the same function bankPlan pins by, so the rows and the plan cannot disagree (P's re-read). */
+/** The lap's flips, as stretches [s0, s1] (m): finish.js flipsOf, the same function bankPlan pins by, so the rows and the plan cannot disagree. */
 const flips = (doc) => require('../src/core/finish.js').flipsOf(doc);
 const nearFlip = (s, fl) => fl.some(([a, b]) => s > a - FLIP_ZONE && s < b + FLIP_ZONE);
 function flipLap(open, what, { flip = true } = {}) {
@@ -161,14 +160,14 @@ function flipLap(open, what, { flip = true } = {}) {
     const g = segments[q.seg], k = q.kvec, kh = Math.hypot(k[0], k[2]);
     if (g.kind === 'gap' || kh < 1 / 600) { run = null; continue; }
     const l = Math.asin(Math.max(-1, Math.min(1, (q.U[0] * k[0] + q.U[2] * k[2]) / kh))) / DEG; if (l < -5) out++; worst = Math.min(worst, l);
-    // THE CURVED RUN (P's second re-read, ruled item 4): consecutive curved stations turning one way, whatever pieces they are laid in; the bar is on the run
+    // THE CURVED RUN: consecutive curved stations turning one way, whatever pieces they are laid in; the bar is on the run
     const side = Math.sign(q.T[2] * k[0] - q.T[0] * k[2]);
     if (!run || run.side !== side || q.s - run.last > 4) { run = { side, first: q.s, last: q.s, xs: [], all: [] }; runs.push(run); }
     run.last = q.s; run.lastId = g.id; run.all.push(l);
-    // on HIS pieces: Finish's own closer is banked by D434's rule (core_finish_bank), pinned at its joints and the seam
+    // on the lap's own pieces: Finish's own closer is banked by its own rule (core_finish_bank), pinned at its joints and the seam
     if (his.has(g.id) && !nearFlip(q.s, fl)) run.xs.push(l);
   }
-  // D447 §10 (P's third re-read, ruled item 3): A MISSING BANK. Each curved run's EXIT, its last curved station, no more than 5° under the table taken at
+  // A MISSING BANK. Each curved run's EXIT, its last curved station, no more than 5° under the table taken at
   // 2c13316, where the exits were right ("none leans out" and the mean bar away from a flip cannot see a corner rolled to none at its exit: 05cdb9d read −0.4° on
   // every short transition's exit, where 2c13316 read 50–54°). Two kinds of entry are not 2c13316's: null, a run 2c13316 withheld flat (x58, x60, the R 1,200 and
   // 3,000 links), held to EXIT_BANKED; 'eased', the first corner of x58–x72, whose flip the ruled bound (about 67 m) now pins where 2c13316's 60 m did not (its
@@ -180,14 +179,14 @@ function flipLap(open, what, { flip = true } = {}) {
       else assert.ok(e >= want[i] - 5, `${what}: run ${i} (${runs[i].first.toFixed(0)}–${runs[i].last.toFixed(0)} m) exits at ${e.toFixed(1)}°, 2c13316 ${want[i]}°`); }); }
   assert.equal(out, 0, `${what}: no curved station leans out (worst ${worst.toFixed(1)}°)`);
   // the mean bar is on curved runs with at least FLIP_ZONE of curve OUTSIDE the flip zones: the bank needs about half of it to roll up and half to roll down
-  // (to a straight's pin, which D447 (d) keeps), so a shorter stretch (a Sharp's arc and 40 m exit ramp, 30 m outside its flip zone) is held to "none leans out"
+  // (to a straight's pin, which is kept), so a shorter stretch (a Sharp's arc and 40 m exit ramp, 30 m outside its flip zone) is held to "none leans out"
   // like every station; a curve withheld flat reads 0° on any run long enough to be judged
   for (const x of runs) if (2 * x.xs.length >= FLIP_ZONE) { const m = x.xs.reduce((a, b) => a + b, 0) / x.xs.length; assert.ok(m >= MEAN_LEAN, `${what}: the curve from ${x.first.toFixed(0)} to ${x.last.toFixed(0)} m leans in by ${m.toFixed(1)}° on average away from a flip`); }
   if (flip) assert.match(r.report, /bank/i, `${what}: the report says where the bank was eased or withheld: ${r.report}`);
   assert.doesNotMatch(r.report, /no bank on|no curve on the lap was banked/, `${what}: no piece is withheld: ${r.report}`);
   return { ...r, runs };
 }
-/** Each curved run's exit lean (°) on the press's lap of rows 10–14 at 2c13316, by the label each row passes (exits.js, D447 §10). */
+/** Each curved run's exit lean (°) on the press's lap of rows 10–14 at 2c13316, by the label each row passes. */
 const EXITS = {
   'the sharp after a turn': [32.5, 32.5, 0, 0.1, 32.5, 32.5, 1, 10.7],
   'the 20 m flip': [32.5, 32.5, -0.6, 50.9, 29.5, 36.9],
@@ -260,14 +259,14 @@ test('row 11: a turn that flips over extend\'s 20 m transition: the same', () =>
   let d = D.createDoc('probe'); d = extend(d, { length: 100, family: 'bowl' }); d = T90(d); d = S(d, a); d = T90(d); d = S(d, b);
   d = extend(d, { length: 300, targets: { kh: 1 / 300 }, transition: 20 }); d = extend(d, { length: 300, targets: { kh: -1 / 300 }, transition: 20 }); d = extend(d, { length: 150, targets: { kh: 0 }, transition: 20 });
   d = S(d, c); d = T90(d); d = S(d, e); d = T90(d); d = S(d, f);
-  // D447 §10 (P's third re-read, item 3; P's s5): the second corner LEAVES its turn banked: its run's last curved station, on the exit piece, ≥ EXIT_BANKED
+  // (on s5) the second corner LEAVES its turn banked: its run's last curved station, on the exit piece, ≥ EXIT_BANKED
   // (2c13316 53.3° on the exit piece's mean; 05cdb9d −0.4°: the exit's ringing read as flips and pinned to none)
   const exit = d.pieces[7].id, run = flipLap(d, 'the 20 m flip').runs.find((x) => x.lastId === exit);
   assert.ok(run, `control: a curved run ends on the exit piece ${exit}`);
   assert.ok(run.all[run.all.length - 1] >= EXIT_BANKED, `the second corner leaves its turn at ${run.all[run.all.length - 1].toFixed(1)}°, want ≥ ${EXIT_BANKED}°`);
 });
 
-// lat: the 50 m transition's lap is laid 20 m wider (260): at P's 240 its Finish route crosses itself and the press proves no route, on e8e34d0 (no bankLap) too
+// lat: the 50 m transition's lap is laid 20 m wider (260): at 240 its Finish route crosses itself and the press proves no route, on e8e34d0 (no bankLap) too
 const sweepRect = (mid, lat = 240) => { const adv = 560, b = 100, c = 100, e = 100, a = e + lat, f = b + c + adv - 100;
   let d = D.createDoc('probe'); d = extend(d, { length: 100, family: 'bowl' }); d = T90(d); d = S(d, a); d = T90(d); d = S(d, b); d = mid(d); d = S(d, c); d = T90(d); d = S(d, e); d = T90(d); return S(d, f); };
 const sweepFlip = (tr) => (d) => { d = extend(d, { length: 300, targets: { kh: 1 / 300 }, transition: 20 }); d = extend(d, { length: 300, targets: { kh: -1 / 300 }, transition: tr }); return extend(d, { length: 150, targets: { kh: 0 }, transition: 20 }); };
@@ -283,11 +282,11 @@ for (const [what, mk] of SWEEP) test(`row 12: a flip swept: ${what}: the curves 
   assert.doesNotMatch(r.report, /no bank on/, `${what}: no piece is withheld: ${r.report}`);
 });
 
-// P's second re-read (lighthouse 8a06de5c §7.5; plan_d447 "P's second re-read ruled"): a TRUE STRAIGHT between two opposite R 300 corners, swept 40–120 m every
+// A TRUE STRAIGHT between two opposite R 300 corners, swept 40–120 m every
 // 2 m (at 2c13316, 58 and 60 m left the second corner withheld flat: the finder's fixed 60 m was not the bank's own roll-off distance); and a GENTLE LINK of
-// 100 m at R 1,200, 3,000 and 10,000 between them (the finder called a link under 1/600 straight while the plan banked it, R 1,200 by 40°). Laps of P's probe447g.js.
+// 100 m at R 1,200, 3,000 and 10,000 between them (the finder called a link under 1/600 straight while the plan banked it, R 1,200 by 40°).
 // W1 (bankLap's per-piece withhold) is NOT reached by rows 13–15 at a838803: with the finder reading the bank's own roll-off distance, no lap of them leans out
-// without it (d447-mutants.js W1 survives every row; at 2c13316 it rescued the 58 and 60 m straights and the R 1,200 and 3,000 links by withholding a corner)
+// without it (a W1 mutant survives every row; at 2c13316 it rescued the 58 and 60 m straights and the R 1,200 and 3,000 links by withholding a corner)
 const between = (mid) => (d) => { d = extend(d, { length: 300, targets: { kh: 1 / 300 }, transition: 20 }); d = mid(d); d = extend(d, { length: 300, targets: { kh: -1 / 300 }, transition: 20 }); return extend(d, { length: 150, targets: { kh: 0 }, transition: 20 }); };
 for (let Sm = 40; Sm <= 120; Sm += 2) test(`row 13: a straight of ${Sm} m between opposite corners: none leans out, no corner withheld`, () => {
   flipLap(sweepRect(between((d) => extend(d, { length: Sm, targets: { kh: 0 }, transition: 20 }))), `a ${Sm} m straight`, { flip: false });
@@ -295,7 +294,7 @@ for (let Sm = 40; Sm <= 120; Sm += 2) test(`row 13: a straight of ${Sm} m betwee
 for (const R of [1200, 3000, 10000]) test(`row 14: a 100 m link at R ${R} between opposite corners: none leans out, no corner withheld`, () => {
   flipLap(sweepRect(between((d) => extend(d, { length: 100, targets: { kh: 1 / R }, transition: 20 })), 300), `a link at R ${R}`, { flip: false });
 });
-// ruled item 4: a long curve laid as SHORT pieces is held to the mean bar as one curve (the bar is on the run): corner 2 of row 1's lap as four pieces of 118 m
+// A long curve laid as SHORT pieces is held to the mean bar as one curve (the bar is on the run): corner 2 of row 1's lap as four pieces of 118 m
 test('row 15: a 90° curve laid as four short pieces is banked as one curve, by the run', () => {
   let d = D.createDoc('lap'); d = extend(d, { length: 100, family: 'bowl' }); d = extendTurnBy(d, { length: Q }, 90 * DEG); d = extend(d, { length: 100 });
   for (let i = 0; i < 3; i++) d = extend(d, { length: Q / 4, targets: { kh: 1 / 300 }, transition: 20 });
@@ -303,14 +302,14 @@ test('row 15: a 90° curve laid as four short pieces is banked as one curve, by 
   assert.ok(d.pieces.slice(3, 7).every((P) => P.length < FLIP_ZONE), 'control: every piece of the curve is shorter than FLIP_ZONE');
   flipLap(d, 'the curve in four pieces', { flip: false });
 });
-// D447 §9 (O): HIS TEST 10's p21|p22 (his saved lap reopened): a curve that unwinds over a long run-out into a gentle opposite curve. The bank follows the share
-// down the run-out, so it is not pinned to none there (at f2459fe the finder bounded the gap by the stretch's PEAK share and pinned it, changing his lap by 23°)
+// TEST 10's p21|p22 (the saved lap reopened): a curve that unwinds over a long run-out into a gentle opposite curve. The bank follows the share
+// down the run-out, so it is not pinned to none there (at f2459fe the finder bounded the gap by the stretch's PEAK share and pinned it, changing the lap by 23°)
 test('row 16: a curve unwinding over 250 m into a gentle opposite curve keeps its bank: no flip pin, none leans out', () => {
   const open = sweepRect((d) => { d = extend(d, { length: 200, targets: { kh: 1 / 1000 }, transition: 20 }); d = extend(d, { length: 300, targets: { kh: -1 / 5000 }, transition: 250 }); return extend(d, { length: 150, targets: { kh: 0 }, transition: 20 }); }, 300);
   const runOut = open.pieces[6].id, r = flipLap(open, 'a long run-out', { flip: false });
   assert.doesNotMatch(r.report, new RegExp(`eases to none[^;]*\\b${runOut}\\b`), `the run-out ${runOut} is not eased to none: ${r.report}`);
 });
-// D447 §10 (P's third re-read, item 3; P's short140): ONE R 300 curve of 140 m laid with a 20 m transition between two straights, no opposite corner anywhere.
+// (short140) ONE R 300 curve of 140 m laid with a 20 m transition between two straights, no opposite corner anywhere.
 // Its run banks ≥ 25° on average and leaves its turn ≥ EXIT_BANKED (2c13316 29.0° on the curve piece, 52.2° at its exit; 05cdb9d 8.4° and −0.4°)
 test('row 17: a short curve between two straights is banked, and leaves its turn banked', () => {
   const open = sweepRect((d) => { d = extend(d, { length: 200, targets: { kh: 0 } }); d = extend(d, { length: 140, targets: { kh: 1 / 300 }, transition: 20 }); return extend(d, { length: 510, targets: { kh: 0 }, transition: 20 }); });
@@ -320,9 +319,9 @@ test('row 17: a short curve between two straights is banked, and leaves its turn
   assert.ok(mean >= 25, `the curve leans in by ${mean.toFixed(1)}° on average, want ≥ 25°`);
   assert.ok(last >= EXIT_BANKED, `the curve leaves its turn at ${last.toFixed(1)}°, want ≥ ${EXIT_BANKED}°`);
 });
-// D447 §10 (P's third re-read, item 2): THE BOUND'S EDGE, on close()'s lap (close() on the last piece, then bankLapWith, as P's probe): an 80 m straight and a
+// THE BOUND'S EDGE, on close()'s lap (close() on the last piece, then bankLapWith): an 80 m straight and a
 // 100 m link at R 10,000 between opposite R 300 corners, gaps just past the fall model's bound. Across a straight whose control points ring, the plan descends
-// at about 0.5 °/m, not the cap's 0.84, so with the withhold removed the second corner leaned out 5.1° and 6.1° (P §8.7). bankLap reads its own descent there
+// at about 0.5 °/m, not the cap's 0.84, so with the withhold removed the second corner leaned out 5.1° and 6.1°. bankLap reads its own descent there
 // and pins the gap: nothing withheld, nothing leans out
 for (const [what, mid, lat] of [['an 80 m straight', (d) => extend(d, { length: 80, targets: { kh: 0 }, transition: 20 }), 240], ['a link at R 10000', (d) => extend(d, { length: 100, targets: { kh: 1 / 10000 }, transition: 20 }), 300]])
   test(`row 18: ${what} between opposite corners, closed by close() and banked: nothing withheld, nothing leans out`, () => {
@@ -333,8 +332,8 @@ for (const [what, mid, lat] of [['an 80 m straight', (d) => extend(d, { length: 
     for (const q of path.samples) { const k = q.kvec, kh = Math.hypot(k[0], k[2]); if (segments[q.seg].kind === 'gap' || kh < 1 / 600) continue; worst = Math.min(worst, Math.asin(Math.max(-1, Math.min(1, (q.U[0] * k[0] + q.U[2] * k[2]) / kh))) / DEG); }
     assert.ok(worst >= -5, `${what}: no curved station leans out (worst ${worst.toFixed(1)}°)`);
   });
-// D451 (P's pre-landing review §9.4, Q8): THE ROLL AMBER on a banked lap. Sharp ramp 40's first try rolls past the amber (0.966 °/m against 0.934) and the
-// press keeps the second; no row read the roll, so a press that kept the first try (Q8) went unseen. The press's lap rolls, over his pieces, no faster than
+// THE ROLL AMBER on a banked lap. Sharp ramp 40's first try rolls past the amber (0.966 °/m against 0.934) and the
+// press keeps the second; no row read the roll, so a press that kept the first try went unseen. The press's lap rolls, over the lap's own pieces, no faster than
 // the amber or the open lap's own roll there, whichever is more (bankLap's `allowed`)
 test('row 19: a banked lap rolls no faster than the amber over his pieces (Sharp ramp 40, whose first try does)', () => {
   const V = require('../src/validate/index.js'), open = sweepSharp(40), ids = new Set(open.pieces.map((P) => P.id));
@@ -356,7 +355,7 @@ test('row 6: the bank lands in Close\'s one undo step', async () => {
   s.undo(); assert.equal(s.getState().history.present, base, 'one undo gives back the open lap');
 });
 
-// D468 follow-up (A's review §2b; the chair, 2026-10-26T05:02Z): WHEN THE PLAN REACHES ITS SWEEP BUDGET IT SAYS SO. On this lap at R 200 (tighter than any row above)
+// WHEN THE PLAN REACHES ITS SWEEP BUDGET IT SAYS SO. On this lap at R 200 (tighter than any row above)
 // the alternating projections stop at BANK_SWEEPS with the acceleration about 5% past BANK_ACCEL at one triple; at R 300 every plan converges. Reaching the budget
 // used to be silent: the plan now carries it (plan.budget), bankLapWith hands it on, and the press's report (and Finish's) names it in user words.
 function lapAt(R) {

@@ -1,9 +1,9 @@
 // core_cut.test.js: node --test test/core_cut.test.js   (under the heavy-run lock, --max-old-space-size=4096)
-// D361 part 1 (pane C): CUT (src/core/piece.js cutRun; the user, 2026-10-17: "step 1 select and cut, two open ends, and then the user chooses how to connect them").
+// CUT (src/core/piece.js cutRun, 2026-10-17: select and cut leaves two open ends, and the user then chooses how to connect them).
 // A cut takes the selected pieces out and leaves the track OPEN at the gap, moving nothing that is kept: a closed lap is ROTATED so the piece after the cut comes first
-// (its start is where that piece began) and the piece before the cut is the open end (D360 §2). Rows, stated before the code:
+// (its start is where that piece began) and the piece before the cut is the open end. Rows, stated before the code:
 //   1  a closed lap's middle run cut: open, the kept pieces' ids rotated (the piece after the cut first), nextId kept, frozen; every kept piece's path samples where they were
-//   2  checkDoc passes on the rotated lap, whose old lap seam is now an ordinary joint, for a legacy, a cup and a tube lap (D360's open question)
+//   2  checkDoc passes on the rotated lap, whose old lap seam is now an ordinary joint, for a legacy, a cup and a tube lap (a question left open before)
 //   3  the start piece cut: the next piece starts the track where it began; the end of a closed lap cut: the same start, exactly; a cut across the start line
 //   4  an open track: a cut at its end or its start leaves one piece of road, unmoved; in its middle it would leave two, refused by name (CUT_OPEN_MIDDLE)
 //   5  flights: a jump cut out leaves its landing starting the track where it lands; a cut that would start the track in the air is refused by name (CUT_STARTS_IN_AIR);

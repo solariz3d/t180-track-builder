@@ -15,7 +15,7 @@
 //   9  Settings ▸ Wall raycasting and the checker's own CSP box follow each other both ways, and the choice survives a reload
 //  10  (with the Track part) the road surface has one controller: no #textures section in the left column, one road-surface picker on the page, and the
 //      asphalt announced before the Track menu is ever opened
-//  11  (AMENDED: was "Build ▸ Brush shows the brush strip ..."; the plan removes Build ▸ Brush) Build ▸ Sculpt mode shows the Sculpt strip under the
+//  11  (AMENDED: was "Build ▸ Brush shows the brush strip ..."; Build ▸ Brush was removed) Build ▸ Sculpt mode shows the Sculpt strip under the
 //      bar, not in the left column; it stays there across an edit; Sculpt mode again hides it
 //  12  (with the Track part) a menu panel gives its controls back when the menu closes: Start & grid… open, the menu closed, and its controls are gone
 //  13  a part that fails to load says why in its menu: "This menu could not be built: <reason>", never a silent placeholder (app/core/buildmenu.js answered with a
@@ -289,7 +289,7 @@ test('row 16 (D394): Settings ▸ Theme: a fixed theme sets the look at once and
     await load();
     await open('m-settings');
     const shownS = await shown('m-settings');
-    // AMENDED: the rule changed by name, the user's copy pick of 2026-10-27: Settings ▸ Theme shows SIGIL as "Sigil", in the others' case
+    // AMENDED: the rule changed by name, the copy of 2026-10-27: Settings ▸ Theme shows SIGIL as "Sigil", in the others' case
     for (const t of ['Random', 'Aqua', 'Skyline', 'Skyline Night', 'Glass', 'Aurora', 'Sigil']) assert.ok(shownS.includes(t), `Settings ▸ Theme holds ${t}: ${shownS.join(' | ')}`);
     assert.equal(await ticked('m-settings', 'Sigil'), true, 'nothing saved: Sigil, a new install\'s look');   // AMENDED: a new install opens in Sigil (it was Random; Music is now called Random)
     const now = await ev("return document.documentElement.getAttribute('data-theme');");
@@ -376,7 +376,7 @@ test('row 17 (D396): the bar fits at 900, 1100, 1280 and 1400 px and on both sid
         const m = await sc.run(BAR("document.getElementById('f').contentDocument"));
         assert.ok(m.width > w && m.width < w + 1, `a ${w} px frame at 125% is a fraction of a pixel wider (${m.width})`);
         fits(m, m.width.toFixed(2));
-        // AMENDED (D573): within one fold the title is up to 0.4 px narrower at 125% (its glyphs land on whole device pixels: 59.125 against 59.53 at 1099, 15.6 against
+        // AMENDED: within one fold the title is up to 0.4 px narrower at 125% (its glyphs land on whole device pixels: 59.125 against 59.53 at 1099, 15.6 against
         // 16 at 979), so comparing ROUNDED widths failed whenever the width sat near a half pixel (it did once the title went to 12 px type); a fold shows or hides a
         // whole span, tens of pixels, so under 1 px apart is the same fold
         assert.ok(Math.abs(m.h1 - at[w].h1) < 1, `at ${m.width.toFixed(2)} px the title folds as at ${w} px (h1 ${m.h1.toFixed(2)} px, not ${at[w].h1.toFixed(2)})`);

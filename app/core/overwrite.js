@@ -1,6 +1,6 @@
 // overwrite.js: THE OVERWRITE QUESTION, with no DOM (tested headless: app/test/overwrite.test.js).
 //
-// (the user, 2026-10-31 16:55: "if saving a second track with the same name, there should be a warning saying you will overwrite it"; his ELYSIUM save
+// (Saving a second track under the same name warns that it will overwrite the first; a saved ELYSIUM
 // was replaced on 10-22, and an edge-test export came from the wrong version.) Save asks before it writes over a saved track that is not the open one
 // (the shell decides that: app/core/coreshell.js save), and Export to Assetto Corsa asks before it replaces a t180b folder holding a different road
 // (app/install/install.js). Both questions are asked in the themed dialog (app/askdialog.js askChoice), and Cancel is the default, so Enter never replaces.

@@ -2,7 +2,7 @@
 // THE TWO-SHARE BANK RAMP (src/core/extend.js rampShape, asked for by opts.bankShape { rise, fall }): the bank's roll rate rises over the first `rise` share of the
 // ramp (a Bloss rise), holds when rise + fall < 1, and falls over the last `fall` share (a Bloss fall). The rounded-linear ramp and the swell are the case of equal
 // shares, so they are exactly that and their exports do not move. An asymmetric ramp (a quick rise, a long fade) is C2 at both ends of the ramp, reaches the bank
-// at the ramp's end, and turns one way only. The user's piece: 1,000 m flat, then 1,000 m with bank -41.38 at start, cup 15.5, width 31.
+// at the ramp's end, and turns one way only. The reported piece: 1,000 m flat, then 1,000 m with bank -41.38 at start, cup 15.5, width 31.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -82,10 +82,10 @@ const base = () => extend(D.createDoc('id'), { length: 1000, family: 'bowl' });
 const UNMOVED = [
   ['bank box-off (rounded, whole piece)', () => panel({ bank: '-41.38', cup: '15.5', width: '31' }, {}), '4baca63faf7640e94ef7839d71c3c2b628af9a8ef917a3b2e3d25b373fe07823'],
   ['bank box-off, 100 m', () => panel({ bank: '54' }, {}, 100), 'e22a3fb5423cd583442f9f8703fd7da5061d9b35ba4bd0b83d7feaa501e5961c'],
-  // AMENDED (the rule changed, 2026-10-30, the user's "F looks good we can try it": a bank, cup or edge at start is candidate F, a 20 m rise as laid then a fade over a 300 m ramp, or the roll bar's length where that is longer, app/core/panel.js crossStartM / startShapeOf): the cup and the edge at start move (they were the quintic over 2.2 × |change| / the amber); every case laid by extend alone is as before
+  // AMENDED (the rule changed, 2026-10-30: a bank, cup or edge at start is candidate F, a 20 m rise as laid then a fade over a 300 m ramp, or the roll bar's length where that is longer, app/core/panel.js crossStartM / startShapeOf): the cup and the edge at start move (they were the quintic over 2.2 × |change| / the amber); every case laid by extend alone is as before
   ['cup at start, bank box-off', () => panel({ bank: '-20', cup: '15.5' }, { cup: true }), 'b5aa4467014c819f0047e2e0a843f3b3f4ede50cdc55f4bcddd581c51e34b5f3'],
   ['edge at start', () => panel({ edge: '30' }, { edge: true }), '364c924828beebeb08e37066a701185eb97c9878263abbca20f5c62fdb7c0cfc'],
-  // AMENDED (the rule changed, 2026-10-30 22:23, the user: "the start should work the same for the width as well": a width at start is candidate F, a 20 m rise as laid then a fade over a 300 m ramp, capped at half the piece, app/core/panel.js): the width and turn at start move; the turn keeps its 20 m
+  // AMENDED (the rule changed, 2026-10-30, the start works the same for the width: a width at start is candidate F, a 20 m rise as laid then a fade over a 300 m ramp, capped at half the piece, app/core/panel.js): the width and turn at start move; the turn keeps its 20 m
   // AMENDED BY NAME (2026-11-03, a turn or climb reached early is sized to its change, app/core/panel.js routeStartM; checked when re-pinned: with every early turn held to 20 m again (ROUTE_SPREAD 0) this row's old pin holds, so the turn's ramp is the only change): the turn of 20°/100m from straight now eases in over 103 m, not 20 (it was 86306014…)
   ['width and turn at start', () => panel({ width: '20', turn: '20' }, { width: true, turn: true }), '22477ab5834b51d545e33b2a280ec2e40cb1f6a883a212ec625df8b6e5e3fb58'],
   ['a bank at start with no shape', () => extend(base(), { length: 1000, targets: { phi: -0.5 }, transition: { phi: 150 } }), '4e1eb450b81b66f9383a79baa34810b73dcd7ed2648c42087e65b35b94959076'],
@@ -96,9 +96,8 @@ test('the shaped fit moves nothing else: box-off, whole-piece, cup, edge, width 
   for (const [what, make, want] of UNMOVED) assert.equal(crypto.createHash('sha256').update(D.serialize(make())).digest('hex'), want, what);
 });
 
-// ── L135, THE SECOND BANK (src/core/extend.js `second: { phi: { from, target } }`; plan exo_memory/loop/plan_l135_second_bank_2026-11-04.md, in the lighthouse repo).
-// The keeper, 11-04 04:0x: "once you do banking once, there is another mark towards the end you can bank again that can let the end of the piece bank more in one
-// direction or back to level in one piece". Over [from, length] the bank goes from the first target to `target` with the bank's own shape; written RED first.
+// ── THE SECOND BANK (src/core/extend.js `second: { phi: { from, target } }`).
+// After a first bank, a second mark toward the end banks the end of the piece further one way or back to level, in one piece. Over [from, length] the bank goes from the first target to `target` with the bank's own shape; written RED first.
 // A cubic B-spline is C2 at every simple knot, so "C2 at from" alone could not fail: the rows read the bank's CURVATURE either side of `from`, which the ideal
 // ramps make 0 there (a hold on the left, a ramp that starts with S′ = S″ = 0 on the right), against core_joint_c2's TOL_D2 (a Bloss second ramp reads 6·Δ/L² ≈ 0.014).
 const C2_TOL = 1e-3, Hh = 0.5;   // deg/m², core_joint_c2.test.js TOL_D2; the one-sided four-point step it reads with
@@ -106,14 +105,14 @@ const bankOf = (P, s) => D.valuesAt(P, Math.max(0, Math.min(P.length, s))).phi /
 /** the bank's second derivative at s, one-sided over Hh (dir −1 reads the span before s, +1 the span after), exact for the cubic each span is */
 const curvAt = (P, s, dir) => { const g = (k) => bankOf(P, s + dir * k * Hh); return (2 * g(0) - 5 * g(1) + 4 * g(2) - g(3)) / (Hh * Hh); };
 const monotone = (P, a, b, sign) => { let prev = bankOf(P, a); for (let s = a + 0.5; s <= b + 1e-9; s += 0.5) { const v = bankOf(P, s); if (sign * (v - prev) < -1e-3) return `turns back at ${s} m (${prev.toFixed(4)} -> ${v.toFixed(4)})`; prev = v; } return null; };
-// AMENDED L139 (rule changed: K 15 -> 31.5, the keeper 2026-11-05 07:00Z "we dont want the bumps"; pane E 711d7d10): his from 637.5 leaves 112.5 m, under the new
-// minimum (172.5 m for 30°, 140.9 m for 20°), and is now refused by name (test/core_changes.test.js L139 7). The row's rule is unchanged; its from is the latest the rule allows.
-// AMENDED D642 (rule changed, the keeper's ruling of 2026-11-05 19:54Z: the extra ADDS on top of the piece's own change and never squeezes it): the 30° first ramp now eases over the
+// AMENDED (rule changed: K 15 -> 31.5, 2026-11-05, against bumps): its from 637.5 leaves 112.5 m, under the new
+// minimum (172.5 m for 30°, 140.9 m for 20°), and is now refused by name (test/core_changes.test.js row 7). The row's rule is unchanged; its from is the latest the rule allows.
+// AMENDED (rule changed, 2026-11-05: the extra ADDS on top of the piece's own change and never squeezes it): the 30° first ramp now eases over the
 // whole piece under the second, so the second needs 177.3 m (its own 172.5 m, with the first ramp's share taken out: extend.js secondMinM `base`), and 577 is refused; 572 is
 // the latest whole metre the rule allows. The row's measures are unchanged.
 const twice = (extra = {}) => extend(flat(), { length: 750, targets: { phi: 30 * DEG }, second: { phi: { from: 572, target: 0 } }, ...extra });
 
-// AMENDED D642 (rule changed, as twice above): at the mark the bank is the whole-piece ramp's own (27.3°), not 30°; that ramp still rises a little under the second, so after the
+// AMENDED (rule changed, as twice above): at the mark the bank is the whole-piece ramp's own (27.3°), not 30°; that ramp still rises a little under the second, so after the
 // mark the bank tops out once (27.7° at 588.5 m) and then falls one way: one turn, no ripple
 test('L135 1 (AMENDED D642): his 750 m piece, bank 30° (default ease) then back to level from 572 m: at 572 the bank of the whole-piece ramp alone, 0 at 750 with slope 0, one way up to the mark, one top after it, no curvature either side of 572', () => {
   const P = twice().pieces[1], F = 572, base = extend(flat(), { length: 750, targets: { phi: 30 * DEG } }).pieces[1];
@@ -129,8 +128,8 @@ test('L135 1 (AMENDED D642): his 750 m piece, bank 30° (default ease) then back
   assert.ok(Math.abs(left) <= C2_TOL && Math.abs(right) <= C2_TOL && Math.abs(right - left) <= C2_TOL, `curvature at 572: ${left.toFixed(5)} before, ${right.toFixed(5)} after (°/m²)`);
 });
 
-// AMENDED L139 (rule changed: K 15 -> 31.5, the keeper 2026-11-05 07:00Z "we dont want the bumps"; pane E 711d7d10): his from 637.5 leaves 112.5 m, under the new
-// minimum (172.5 m for 30°, 140.9 m for 20°), and is now refused by name (test/core_changes.test.js L139 7). The row's rule is unchanged; its from is the latest the rule allows.
+// AMENDED (rule changed: K 15 -> 31.5, 2026-11-05, against bumps): its from 637.5 leaves 112.5 m, under the new
+// minimum (172.5 m for 30°, 140.9 m for 20°), and is now refused by name (test/core_changes.test.js row 7). The row's rule is unchanged; its from is the latest the rule allows.
 test('L135 2: the steeper case, 30° then 50° from 609 m: holds 30° from the first ramp\'s end to 609 m, reaches 50° at the end with slope 0, rises one way, no curvature either side of from', () => {
   const P = extend(flat(), { length: 750, targets: { phi: 30 * DEG }, transition: 300, second: { phi: { from: 609, target: 50 * DEG } } }).pieces[1], F = 609;
   for (let s = 300; s <= F; s += 0.5) assert.ok(Math.abs(bankOf(P, s) - 30) <= 0.1, `the hold at ${s} m: ${bankOf(P, s)}`);
@@ -144,11 +143,11 @@ test('L135 2: the steeper case, 30° then 50° from 609 m: holds 30° from the f
 test('L135 5: the roll rate, read by the checker (src/validate rollRates over its 20 m chord): his 750 m case stays under the 0.9338 °/m amber on both ramps; a second bank squeezed into 20 m goes over it, so the checker\'s warning fires', () => {
   const A = require('../src/core/adapter.js'), V = require('../src/validate/index.js');
   const worst = (doc) => { const { segments, path } = A.toPath(doc), S = path.samples; let m = 0; for (const q of V._internal.rollRates(S, (i) => segments[S[i].seg].kind !== 'gap', false, path.lengthM)) if (q.s >= 1000 && q.s <= 1750) m = Math.max(m, q.rate); return m; };
-  // AMENDED L139 (rule changed: K 15 -> 31.5, the keeper's 07:00Z "smooth all around"): a bank change at its minimum now peaks at 1.875·Δ/(31.5·√Δ) = 0.0595·√Δ °/m, over the
+  // AMENDED (rule changed: K 15 -> 31.5, for a smoother roll): a bank change at its minimum now peaks at 1.875·Δ/(31.5·√Δ) = 0.0595·√Δ °/m, over the
   // 0.9338 amber only past Δ ≈ 246°. The fast case is now a 270° change (30° to -240°) over its 518 m minimum (1.875·270/518 = 0.98 °/m), read over its own ramp.
-  // AMENDED (L135 row-6 fix): the fast case was 30° undone in 20 m, which the shortest-second-ramp rule now refuses (BAD_SECOND, 82.2 m for 30°: core_extend 'L135 6b/6c').
+  // AMENDED: the fast case was 30° undone in 20 m, which the shortest-second-ramp rule now refuses (BAD_SECOND, 82.2 m for 30°: core_extend rows 6b/6c).
   // The fastest roll the rule still allows is a large change at its minimum, 15·√90 = 142.3 m for 90°, whose quintic peaks at 1.875·90/145 ≈ 1.16 °/m: the checker must warn on it
-  // AMENDED D642 (rule changed: the extra adds on top of the 30° whole-piece ramp, whose share comes out of its budget, so a change at its minimum is a little longer and
+  // AMENDED (rule changed: the extra adds on top of the 30° whole-piece ramp, whose share comes out of its budget, so a change at its minimum is a little longer and
   // slower): 30° to -240° needs 531.9 m and rolls 0.888 °/m, under the amber; the fast case is now 30° to -300° over its 588.0 m minimum (587.996), 0.984 °/m
   const his = worst(twice()), fast = worst(twice({ second: { phi: { from: 750 - 588, target: -300 * DEG } } }));
   assert.ok(his > 0.2 && his < V.ROLL_AMBER_DEG_M, `his piece rolls at most ${his.toFixed(4)} °/m (amber ${V.ROLL_AMBER_DEG_M}; over 0.2 means the second ramp is there)`);

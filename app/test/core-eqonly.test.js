@@ -1,4 +1,4 @@
-// core-eqonly.test.js: (the user: "can we keep only the equation mode?"): the Pieces page's four features, carried onto the
+// core-eqonly.test.js: (only the equation mode is kept): the Pieces page's four features, carried onto the
 // EQUATION track and tested against the real core shell (app/core/coreshell.js): autosave with crash restore, share codes (an old Pieces
 // code refused by name), Install to AC (the Export button's own build), and the getting-started guide; and the page holds one builder.
 // Run: node --test --test-concurrency=1 app/test/core-eqonly.test.js
@@ -31,8 +31,8 @@ function storage({ autosave = null, failSave = false } = {}) {
 }
 /** Timers the test runs by hand. */
 function handTimers() { const t = { due: [] }; t.setTimeout = (fn) => { t.due.push(fn); return t.due.length; }; t.clearTimeout = () => { t.due = []; }; t.run = async () => { const d = t.due; t.due = []; for (const f of d) await f(); }; return t; }
-// AMENDED BY NAME (2026-11-02, the pass clearance): the lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid
-// building the track a little closer because of the bulk of the underside"); the same pieces are made with the core's own extendCorner (what the shell's extend runs)
+// AMENDED BY NAME (2026-11-02, the pass clearance): the lap's circle comes back onto its own first straight, which the builder now refuses to lay (a track may not
+// pass that close to itself, because of the bulk of the underside); the same pieces are made with the core's own extendCorner (what the shell's extend runs)
 // and committed as one edit (commitDoc), so the track is the same and still unsaved
 const extendLap = (s) => {
   const TB = require('../../src/core/turnby.js');
@@ -186,7 +186,7 @@ test('Install to AC writes exactly the files Export writes, byte for byte, under
   for (const [i, [p, b]] of strip(installs[0].files).entries()) assert.ok(b.equals(strip(st.writes[0].files)[i][1]), `${p} differs`);
 });
 
-// ── amendment: SAVE KEEPS THE PREVIOUS VERSION (the user lost TEST 1 to one Close). The move on Save, the 20 kept and the prune
+// ── amendment: SAVE KEEPS THE PREVIOUS VERSION (TEST 1 was once lost to one Close). The move on Save, the 20 kept and the prune
 // are native and tested there (src-tauri/src/backups.rs, cargo test); these are the shell's and the page's halves. ──
 /** The native backups in memory: backup_track's copies, list_track_backups, open_track_backup. */
 function backupStore({ fail = false } = {}) {
@@ -259,7 +259,7 @@ test('the page: Save sends the local time for the backup\'s name, the three back
   for (const c of ['backup_track', 'list_track_backups', 'open_track_backup']) assert.match(rs, new RegExp(`generate_handler!\\[[^\\]]*\\b${c}\\b`), `${c} is registered`);
 });
 
-// ── note (the user's undo request): the keys MOVED from app/shell.js to the equation page, Ctrl+Backspace included ──
+// ── note (undo): the keys MOVED from app/shell.js to the equation page, Ctrl+Backspace included ──
 /** A page document for bindKeys: keydown listeners, and key events that record preventDefault. */
 function keyPage() {
   const ls = new Set(), doc = { addEventListener: (t, f) => { if (t === 'keydown') ls.add(f); }, removeEventListener: (t, f) => { if (t === 'keydown') ls.delete(f); } };
@@ -326,7 +326,7 @@ test(`extending ${EXTEND_AT_LEAST} pieces, a brush stroke and Close the loop com
   s.extend({ length: 300, family: 'bowl' }); s.extend({ length: Q, transition: 40, targets: { kh: 1 / R } });
   assert.equal(g.state.step.id, 'extend', 'two is not yet a few');
   s.extend({ length: Q, transition: 40, targets: { kh: 1 / R } });
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the third piece above is the guide's "a few", and the rest of the same pieces are made with the core (turnby.js extendCorner) and committed as one edit (commitDoc)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (a track may not pass that close to itself, because of the bulk of the underside); the third piece above is the guide's "a few", and the rest of the same pieces are made with the core (turnby.js extendCorner) and committed as one edit (commitDoc)
   { const TB = require('../../src/core/turnby.js'); let d = s.getState().history.present;
   for (let i = 0; i < 2; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } });
   s.commitDoc(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); }

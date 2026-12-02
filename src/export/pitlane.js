@@ -26,8 +26,8 @@ function laneForExport(mainPath, mainSegments, mainMesh, pitLane, { selfCheck = 
     for (const x of mesh.selfCheck.intersections) red.push({ reason: 'self-intersection', s0: x.s, s1: x.sOther, detail: `the pit lane meets itself (${x.cell} and ${x.other}, lane s)`, source: 'a road surface that passes through another' });
     const c = laneCheck(mainMesh, mesh, lane, { main: mainMesh.selfCheck && mainMesh.selfCheck.main });   // the main mesh's soup and BVH, built once, by its own self-check
     for (const x of c.intersections) red.push({ reason: 'self-intersection', s0: x.sMain, s1: x.sMain, detail: `the pit lane (${x.cell}, lane s ${x.sLane.toFixed(1)}) meets the road (${x.other})`, source: 'a road surface that passes through another' });
-    // the lane closer than 2 m to the road, without meeting it, is INFORMATION, not red ("the tracks can be under 2m apart as long as the geometry isnt
-    // clipping into eachother", the user, 2026-10-22); the lane meeting the road is red above, as self-intersection
+    // the lane closer than 2 m to the road, without meeting it, is INFORMATION, not red (tracks may be under 2 m apart as long as the geometry does not
+    // clip into each other, 2026-10-22); the lane meeting the road is red above, as self-intersection
     const stacked = new Map(); for (const x of c.stacked) if (!stacked.has(x.other)) stacked.set(x.other, x);
     for (const x of stacked.values()) info.push({ reason: 'stacked', s0: x.sMain, s1: x.sMain, detail: `the pit lane (${x.cell}) is stacked ${x.gap.toFixed(2)} m from the road (${x.other})`, source: 'roads stacked closer than 2 m' });
   }
@@ -40,7 +40,7 @@ function laneForExport(mainPath, mainSegments, mainMesh, pitLane, { selfCheck = 
 }
 
 /**
- * THE LANE'S TEXTURE WHERE IT NARROWS (D593, the user 18:54, on the pit's rejoin from above: "z-fighting stripes"). mesh.js lays a piece's u across from the piece's own
+ * THE LANE'S TEXTURE WHERE IT NARROWS (stripes on the pit's rejoin, seen from above). mesh.js lays a piece's u across from the piece's own
  * profile (u = metres across / 10), one set for every row; the lane's diverge and merge are profile blends between TAPER_MIN_W and the full width, so the diverge
  * kept the full width's u over the 10 cm where it leaves (80 times squeezed) and the merge the narrow end's over the full 8 m (80 times stretched, which read as
  * stripes). On a blended piece every row's u is scaled to the row's own width (its end columns' distance: the lane lies flat across), so u is metres across / 10
@@ -62,8 +62,7 @@ function blendUvs(mesh, segments) {
   return { ...mesh, scene: { ...mesh.scene, root: { ...mesh.scene.root, children } } };
 }
 
-/* INFILL (the user, 2026-10-09 16:27: "the pit lane arc that is made, i wonder if the inside could just be filled in so there is no gap between the
- * track and pit"). ONE drivable surface, 1ROAD_PIT_fill_0, from the road's edge to the lane's inner edge over the lane's whole span: the entry arc (where
+/* INFILL (2026-10-09: the inside of the pit lane's arc is filled in, so there is no gap between the track and the pit). ONE drivable surface, 1ROAD_PIT_fill_0, from the road's edge to the lane's inner edge over the lane's whole span: the entry arc (where
  * the gap opens from 0), the body (offsetM wide) and the exit arc.
  * ITS TWO EDGES ARE THE MESHES' OWN, NOT A FORMULA. Measured on a core lap: the road mesh's edge vertices sit 2–9 cm from buildPitLane's analytic edge
  * (the road's offsets and profile blend), and the lane mesh does not keep a row at every lane station (321 stations, 294 rows), so a strip built from
@@ -79,7 +78,7 @@ const WELD = 1e-4, NEAR_EDGE = 0.3;   // m: the same vertex in two cells; how fa
 /**
  * The boundary polyline of `meshes` (world space) near `target(s)` over [sA, sB]: [{ p, s }] sorted by s, each a vertex of those meshes. `alongOnly`: only edges that
  * run ALONG the road count (their two ends more than 1 mm apart in s), not the ones ACROSS it; `away(s)` (optional): each end must be nearer `target` than `away`.
- * Both for the lane (D593): it tapers to 5 cm at its ends, so its whole first and last rows, and its OUTER edge for a stretch, lie within NEAR_EDGE of its inner edge;
+ * Both for the lane: it tapers to 5 cm at its ends, so its whole first and last rows, and its OUTER edge for a stretch, lie within NEAR_EDGE of its inner edge;
  * a zipper that took any of them left the inner edge open beside it, which the downforce-ray check read as a gap.
  */
 function boundaryNear(meshes, sOf, target, sA, sB, alongOnly = false, away = null) {
@@ -109,7 +108,7 @@ function infill(mainPath, mainSegments, mainMesh, laneMesh, lane, pitLane, mater
   const sOf = (p) => { let best = null, bd = Infinity; for (const x of span) { const d = (p[0] - x.pos[0]) ** 2 + (p[1] - x.pos[1]) ** 2 + (p[2] - x.pos[2]) ** 2; if (d < bd) { bd = d; best = x; } } return best.s + (p[0] - best.pos[0]) * best.T[0] + (p[1] - best.pos[1]) * best.T[1] + (p[2] - best.pos[2]) * best.T[2]; };
   const cells = mainMesh.cells, roadW = walkScene(mainMesh.scene).meshes.filter((m, k) => cells[k] && cells[k].s1 >= s0 - 4 && cells[k].s0 <= s1 + 4 && m.indices && m.indices.length);
   const R = boundaryNear(roadW, sOf, (s) => lane.at(Math.min(s1, Math.max(s0, s))).edge, s0, s1);
-  const L = boundaryNear(walkScene(laneMesh.scene).meshes.filter((m) => m.indices && m.indices.length), sOf, (s) => lane.at(Math.min(s1, Math.max(s0, s))).inner, s0, s1, true,   // along the road only (not the lane's end rows), and nearer its inner edge than its outer (D593)
+  const L = boundaryNear(walkScene(laneMesh.scene).meshes.filter((m) => m.indices && m.indices.length), sOf, (s) => lane.at(Math.min(s1, Math.max(s0, s))).inner, s0, s1, true,   // along the road only (not the lane's end rows), and nearer its inner edge than its outer
     (s) => { const c = Math.min(s1, Math.max(s0, s)), x = lane.at(c, lane.widthAt(c)); return [0, 1, 2].map((d) => 2 * x.centre[d] - x.inner[d]); });
   if (R.length < 2 || L.length < 2) throw new Error(`PIT_INFILL: found ${R.length} road-edge and ${L.length} lane-edge vertices beside the lane; the infill needs both edges`);
   const edgeU = (s) => { let k = 0; for (let i = 0; i < st.length; i++) if (st[i] <= s + 1e-9) k = i; const P = profileAt(mainSegments[k], Math.max(0, s - st[k])); return sg > 0 ? P.u[P.u.length - 1] : P.u[0]; };
@@ -154,7 +153,7 @@ function withLane(scene, laneMesh) {
 }
 
 /**
- * (the user, 2026-10-09: "ALSO MAKE the pits the same texture as the track"): the lane wears the road's FLOOR. withTextureSet
+ * (2026-10-09: the pits take the track's texture): the lane wears the road's FLOOR. withTextureSet
  * (src/texture/set.js) gives a textured floor material to the road's own cells only, so the lane kept the plain road material while the
  * road around it wore the texture. Here every lane cell (1ROAD_PIT_…) takes the floor material of the road segment the lane LEAVES from:
  * the same material, so the same diffuse texture, under every setting (a made texture, the user's picture). An untextured floor changes

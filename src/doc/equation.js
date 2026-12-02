@@ -1,4 +1,4 @@
-// equation.js: a track as ONE equation (the user's design notes §12, M4), and the LOADER that opens one as an example
+// equation.js: a track as ONE equation (the design notes §12, M4), and the LOADER that opens one as an example
 // document.
 //
 // THE EQUATION ('t180b.equation/1'). Every function of the lap is a Fourier series in the arc length s over one lap L:

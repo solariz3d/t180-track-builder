@@ -1,5 +1,5 @@
 // core-pitlane.test.js: node --test app/test/core-pitlane.test.js
-// THE PIT LANE ON A CORE TRACK (the user, 2026-10-09): the shell (app/core/coreshell.js setPitLane, spawnsInfo), the export (its road built beside the
+// THE PIT LANE ON A CORE TRACK (2026-10-09): the shell (app/core/coreshell.js setPitLane, spawnsInfo), the export (its road built beside the
 // track and its pit boxes ON it), the panel section (app/core/pitui.js) and the preview's lane outline (app/core/spawnslayer.js), on a closed bowl lap
 // whose first piece is a 600 m straight. The lane geometry itself is the word builder's, tested in test/pitlane*.
 'use strict';
@@ -17,8 +17,8 @@ const exporter = { checkTarget: () => ({ ok: true }), runSegments: (segs, meta, 
 async function lap(cup = false) {
   const s = await createCoreShell({ brushFn: null, exporter });
   // a CUP lap is cupped all the way round, the start straight too (core_cup_export's cupStart lap, at 90°)
-  // AMENDED BY NAME (2026-11-02, the pass clearance): the lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid
-  // building the track a little closer because of the bulk of the underside"); made with the core's own pieces (turnby.js extendCorner) and opened (adopt), then closed
+  // AMENDED BY NAME (2026-11-02, the pass clearance): the lap's circle comes back onto its own first straight, which the builder now refuses to lay (the bulk of the
+  // underside needs room); made with the core's own pieces (turnby.js extendCorner) and opened (adopt), then closed
   const TB = require('../../src/core/turnby.js');
   let d = TB.extendCorner(s.getState().history.present, { length: 600, family: 'bowl', ...(cup ? { first: { c: 90 } } : {}) });
   for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R, ...(cup ? { c: 90 } : {}) } });
@@ -112,7 +112,7 @@ test('"Flatten road for pit" on a cup lap: the refused lane builds, one undo ste
 test('flattening a TUBE says up front that opening a tube under the racing line usually fails the export', async () => {
   const s = await createCoreShell({ brushFn: null, exporter });
   // AMENDED BY NAME (2026-11-02, the pass clearance): as lap() above, the tube lap's circle comes back onto its first straight, which the builder now refuses to lay
-  // (the user: "forbid building the track a little closer because of the bulk of the underside"); made with the core's own pieces and opened (adopt)
+  // (the bulk of the underside needs room); made with the core's own pieces and opened (adopt)
   const TB = require('../../src/core/turnby.js');
   let d = TB.extendCorner(s.getState().history.present, { length: 600, family: 'bowl', first: { t: 360 } });
   for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R, t: 360 } });

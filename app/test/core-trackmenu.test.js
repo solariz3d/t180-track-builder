@@ -43,7 +43,7 @@ async function menu() {
   const prevDoc = global.document, prevCE = global.CustomEvent;
   global.document = doc; global.CustomEvent = win.CustomEvent;   // textures.js builds its own elements and events from the page globals
   const shell = await createCoreShell({ brushFn: null });
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the underside's bulk needs the clearance); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   { const TB = require('../../src/core/turnby.js'); let d = TB.extendCorner(shell.getState().history.present, { length: 300, family: 'bowl' });
   for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } });
   shell.adopt(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); }
@@ -61,7 +61,7 @@ async function menu() {
 test('the Track menu lists Start & grid…, Pit lane… and Road surface ▸ as panels, in that order, then a separator and its two commands, Smooth ramps and Bank the lap', async () => {
   const M = await menu();
   try {
-    // AMENDED (D572): the Edge apron field follows Road surface, a node (the field and its help line, app/menubar/items.js apronField), the librarian's ruling 2026-10-30
+    // AMENDED (2026-10-30): the Edge apron field follows Road surface, a node (the field and its help line, app/menubar/items.js apronField)
     assert.deepEqual(M.track.map((i) => i.label || (i.separator ? '—' : i.node ? 'node' : '?')), ['Start & grid…', 'Pit lane…', 'Road surface ▸', 'node', '—', 'Smooth ramps', 'Bank the lap']);
     assert.ok([...M.track[3].node.children].some((e) => e.type === 'number'), 'the node is the Edge apron field');
     for (const i of M.track.slice(0, 3)) assert.equal(typeof i.panel, 'function', `${i.label} opens a panel`);

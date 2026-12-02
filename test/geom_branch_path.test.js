@@ -1,5 +1,5 @@
 // geom_branch_path.test.js: node --test test/geom_branch_path.test.js
-// D642 (pane E's review b8872153 §3): the preview's ghost of a candidate that re-lays the last placed piece's built tail rebuilt the WHOLE path (123 ms against 30 on a 22 km
+// The preview's ghost of a candidate that re-lays the last placed piece's built tail rebuilt the WHOLE path (123 ms against 30 on a 22 km
 // track). src/geom/path.js branchPathFrom(path, segments, g) makes a NEW open path: `path` up to segment g, its blocks shared and never written, then segments[g..] grown from
 // block g's own start (rebuildPathFrom's chain, which is a full build to the bit). Rows:
 //   1  the branch is buildPath(segments) to the bit (every station's s, pos, T, L, U, the segment ends and the head), for a change at the last segment, in the middle and at 0

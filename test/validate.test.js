@@ -1,6 +1,6 @@
 // Tests for src/validate/index.js (ARCHITECTURE.md §4): loads per lateral line, the red and amber lists, and the lap.
 // Every red rule fires on a crafted bad path and stays quiet on a good one, with a case at each limit.
-// Paths are hand-made (test/validate_paths.js) in C's buildPath shape, so these do not depend on the geometry core.
+// Paths are hand-made (test/validate_paths.js) in the geometry's buildPath shape, so these do not depend on the geometry core.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
@@ -87,7 +87,7 @@ test('the withdrawn 60 g red line does not come back: 70 g is neither red nor am
   assert.ok(r.info.some((x) => x.reason === 'on-the-stops'), '70 g is past the 25 g suspension stop: informational only');
 });
 
-// AMENDED (D517): the stop moved 20 → 25 g, the plateau D515 measured (bands.txt; src/validate/limits.js suspensionStopG); FINDINGS.md:103 stays in its source
+// AMENDED: the stop moved 20 → 25 g, the measured plateau (bands.txt; src/validate/limits.js suspensionStopG); FINDINGS.md:103 stays in its source
 test('the 25 g suspension stop is INFORMATION, from 25 g on, never red or amber (D515; FINDINGS.md:103-104)', () => {
   const { R, prof, vFor } = turnAtLoad();
   const at = validate(X.pathOf(X.leftTurn(R, Math.PI / 2)), [X.seg({ speed: vFor(25.01), profile: prof })]);
@@ -155,7 +155,7 @@ test('steep-without-raycast: above 50° is red only for a non-CSP export; 49° i
   assert.ok(!validate(p, [X.seg({ speed: 30, profile: prof(89) })]).red.some((x) => x.reason === 'steep-without-raycast'));
 });
 
-// AMENDED (D432): this row pinned the 2 m stack as RED. The rule changed (two passes may be closer than 2 m as long as they do not clip): the stack is now
+// AMENDED: this row pinned the 2 m stack as RED. The rule changed (two passes may be closer than 2 m as long as they do not clip): the stack is now
 // information (info), and a pass that lies ON the other is red, as self-intersection (the clip test in stacked()). The measure itself is unchanged.
 test('stacked-within-2m: a second pass 1.5 m above the first is information, not red; 2.5 m above is neither; one pass is never stacked; a pass ON the first clips (red)', () => {
   const two = (h) => { const a = X.straight(40, { seg: 0 }), b = X.straight(40, { seg: 1, start: [0, h, 0], s0: 100 }); return X.pathOf([...a, ...b]); };
@@ -183,7 +183,7 @@ test('every red and amber carries a source (INTERFACES §3: "A red or amber with
 });
 
 // ── the lap ──
-// CHANGED 2026-09-27 (D169): the second assertion used the DEFAULT car, which then had no acceleration. The car now has
+// CHANGED 2026-09-27: the second assertion used the DEFAULT car, which then had no acceleration. The car now has
 // the measured one (FINDINGS.md:494), and a closed loop's lap proof runs with it (tested below); "no speed model" is
 // still said, for a car that truly has none.
 test('lap: an open path has no lap proof yet; a closed one without a speed model says so instead of inventing one', () => {
@@ -191,7 +191,7 @@ test('lap: an open path has no lap proof yet; a closed one without a speed model
   assert.deepStrictEqual(validate(X.pathOf(X.loop(20), true), [X.seg()], { car: { accel: null } }).lap, { ok: null, reason: 'no-speed-model' });
 });
 
-// CHANGED 2026-09-27 (D169): the cap was 745 km/h, read off FINDINGS.md:37, which is the speed at track B's hardest
+// CHANGED 2026-09-27: the cap was 745 km/h, read off FINDINGS.md:37, which is the speed at track B's hardest
 // moment, not a top speed (FINDINGS.md:478-481). The cap was the measured 764 km/h of FINDINGS.md:484, and is now the 970 km/h of FINDINGS.md §3e.
 test('lap sim: full throttle at car.accel, gravity along T, capped at the 970 km/h of FINDINGS.md §3e', () => {
   const flatRun = validate(X.pathOf(X.straight(5000, { step: 10 })), [X.seg()], { car: { accel: 20 } });
@@ -210,9 +210,9 @@ test('lap: a closed loop driven fast enough proves out, with a lap time', () => 
   close(r.lap.minV, v, 1e-12);
 });
 
-// AMENDED (D517), as this test exists to make happen: the suspension stop 20 → 25 g (D515 bands.txt, the height's plateau from 25 g).
+// AMENDED, as this test exists to make happen: the suspension stop 20 → 25 g (bands.txt, the height's plateau from 25 g).
 // CHANGED 2026-10-03, as this test exists to make happen: vmax 764 → 970 (FINDINGS.md §3e, the first lap whose straights
-// let the car reach top speed). CHANGED 2026-09-27 (D169): vmax 745 → 764 (FINDINGS.md:484), accel null → the
+// let the car reach top speed). CHANGED 2026-09-27: vmax 745 → 764 (FINDINGS.md:484), accel null → the
 // measured table (FINDINGS.md:494), and the new design-speed default 460 km/h (FINDINGS.md:476).
 test('MACH6 defaults are the FINDINGS numbers (a changed number must fail here, beside its citation)', () => {
   assert.deepStrictEqual([MACH6.suspensionStopG, MACH6.provenG, [...MACH6.jumpG], MACH6.reach.downDeg, MACH6.reach.fallG, MACH6.reach.minTakeoffKmh, MACH6.seamP90Deg, MACH6.stackedM, MACH6.steepDeg, MACH6.vmaxKmh, MACH6.designSpeedKmh],

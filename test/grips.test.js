@@ -1,5 +1,5 @@
 // grips.test.js: node --test test/grips.test.js
-// D261: src/doc/grips.json, the grip reference behind the "Grip like…" drop-down. Rows:
+// src/doc/grips.json, the grip reference behind the "Grip like…" drop-down. Rows:
 //   1  well-formed, in its order (the T-180 surfaces first, then the game's own tracks), every value a whole percent the Grip field takes (50 to 150)
 //   2  numbers only: a name made from its figure, a key, the friction, its percent and value, and the basis; no path of any kind
 'use strict';

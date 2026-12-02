@@ -1,13 +1,13 @@
 // core_xsec_shared.test.js: node --test test/core_xsec_shared.test.js      (T180_TREE=<worktree> runs it from outside the tree)
-// D484 (C's D483 profile of the empty-track edge drag: each new length built every chord end's edge cross-section from nothing, and commonFractions, missing
+// (A profile of the empty-track edge drag: each new length built every chord end's edge cross-section from nothing, and commonFractions, missing
 // its cache, read psiAt twice per profile at each of 4,001 fractions). Now an edge piece builds what does not depend on e once per base and start (adapter.js
 // edgeFrame), and fractionsOf finds each fraction's span and weight once per group of profiles on the same knots and keeps each value for the next step.
 // Prove-it tier: the cross-sections and the fraction grid are in every mesh and export. Both must give what they gave before, byte for byte. Rows:
-//   1  commonFractions equals D483's (d1e93dd:src/geom/profile.js:203-225, kept below verbatim but for its cache) on every list xsecSegments hands it: each edge
+//   1  commonFractions equals the earlier code's (d1e93dd:src/geom/profile.js:203-225, kept below verbatim but for its cache) on every list xsecSegments hands it: each edge
 //      or tube piece of the public fixtures and of pieces laid here (an edge, two sides with a start, an edge on a cup, a tube with an edge, at three lengths),
 //      and each segment carries those fractions
 //   2  the same on lists whose profiles sit on DIFFERENT knots, in groups and interleaved, repeated, and where the largest step is in a later group
-//   3  every chord end of an edge piece carries the profile edgeProfile makes alone there (D483's, kept below verbatim): with e, er and the start s moving
+//   3  every chord end of an edge piece carries the profile edgeProfile makes alone there (the earlier code's, kept below verbatim): with e, er and the start s moving
 //      along the piece, so a frame made for one start is never read at another, and on a cup and a tube base as well as a legacy one
 //   4  the same with the start FIXED and the base moving under it (a width, a cup and a tube coming in), so a frame made for one base is never read on another
 'use strict';
@@ -19,7 +19,7 @@ const D = require(path.join(T, 'src/core/document.js')), X = require(path.join(T
 const P = require(path.join(T, 'src/geom/profile.js')), { normalize, psiAt } = P;
 const DEG = Math.PI / 180;
 
-// ── D483's code, the reference (d1e93dd) ──
+// ── The earlier code, the reference (d1e93dd) ──
 const edgesOf = (Q) => [Q.u[0], Q.u[Q.u.length - 1]];   // profile.js:155
 const uAt = (E, f) => (f < 0 ? -f * E[0] : f * E[1]);   // profile.js:156
 function refCommonFractions(list, { maxAcross = 1, maxSeam = Math.PI / 180, cap = 40 } = {}) {   // profile.js:203, without its cache

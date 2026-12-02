@@ -1,7 +1,7 @@
 // panel.js: the validation panel's logic, with no DOM (tested headless against the real shell). index.js mounts it.
 //
 //   const ctl = createValidationController(shell, { csp: true, designSpeedKmh, validate, onUpdate, schedule })
-//     designSpeedKmh: left out (the app; the user: "it should always be maxed out"), FULL SPEED: an open track at the lap sim's cap,
+//     designSpeedKmh: left out (the app: always the most), FULL SPEED: an open track at the lap sim's cap,
 //     970 km/h, a closed one on its ghost lap, as the export judges it. A number pins a speed for words without their own,
 //     null gives none (tests and other hosts). ctl.setDesignSpeed(kmh | null) re-validates the whole track at it.
 //     validate: further src/validate options (e.g. a `car` with an acceleration, so the lap sim gives loads).
@@ -64,9 +64,9 @@ function windowEnd(path, segments, g) {
 
 function createValidationController(shell, { csp = true, designSpeedKmh, validate: extra = {}, onUpdate = () => {}, schedule = (fn) => fn(), sharedPath = null, colours = true } = {}) {   // colours: false makes no colour map (live.js; the checker worker sends none back)
   let design = designSpeedKmh;
-  // D623: the pass clearance, at the track's own apron width (the core shell's edgeApron(); a shell without one, the default)
+  // The pass clearance, at the track's own apron width (the core shell's edgeApron(); a shell without one, the default)
   const apronOf = () => { try { return typeof shell.edgeApron === 'function' ? shell.edgeApron() : undefined; } catch (e) { return undefined; } };
-  // D680: and its slope and the underside's depth (the core shell's edgeApronSlope() and undersideDepth(); a shell without them, the defaults)
+  // And its slope and the underside's depth (the core shell's edgeApronSlope() and undersideDepth(); a shell without them, the defaults)
   const knob = (f) => { try { return typeof shell[f] === 'function' ? shell[f]() : undefined; } catch (e) { return undefined; } };
   const vo = () => ({ passClearance: true, apronM: apronOf(), apronSlopeDeg: knob('edgeApronSlope'), apronSlopeLevel: knob('edgeApronSlopeFromLevel'), undersideDepthM: knob('undersideDepth'), ...extra, csp, ...(design === undefined ? { fullSpeed: true } : design == null ? {} : { designSpeed: design / 3.6 }) });
   let live = createLive({ validate: vo(), colours });

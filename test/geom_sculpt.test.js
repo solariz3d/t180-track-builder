@@ -1,5 +1,5 @@
-// geom_sculpt.test.js: node --test test/geom_sculpt.test.js. Sculpting pieces and saving the user's own (the user,
-// 12:22: "you can also sculp pieces, and then even create and save your own unqiue pieces"). Stated before these tests
+// geom_sculpt.test.js: node --test test/geom_sculpt.test.js. Sculpting pieces and saving the user's own unique pieces.
+// Stated before these tests
 // were written:
 //   · A piece regenerates from its handle values alone. The same handles at two placements give the same vertex
 //     arrays in the piece's own frame, within 1e-5 m (float32 of coordinates re-derived from different world placements;
@@ -75,7 +75,7 @@ function sameAsFull(sm, full) {
 }
 const touches = (name, ids) => ids.some((id) => name.includes(`_${id}_`) || name.endsWith(`_${id}`));
 
-// D167: fonts ramp (the librarian's ruling on D166 §5), and the ramp belongs to the ENTERING piece. So a font edit on
+// Fonts ramp, and the ramp belongs to the ENTERING piece. So a font edit on
 // piece g also changes piece g + 1, whose entry ramp starts from g's font. Stated before the change: exactly pieces g
 // and g + 1 and the seams on their sides change; piece g + 2 on is byte-identical and does not move.
 test('sculpt: editing one piece\'s wall angle changes that piece, the next piece\'s entry ramp, and their seams; nothing moves', () => {
@@ -138,7 +138,7 @@ test('sculpt: a start-pitch change with NO bank change still remeshes the curve 
   sameAsFull(sm, full);
 });
 
-// ── D177: RIGID DOWNSTREAM EDITS (the librarian's ruling: an upstream edit moves everything downstream rigidly, a
+// ── RIGID DOWNSTREAM EDITS (an upstream edit moves everything downstream rigidly, a
 // transform of the existing cells, never a regrow or a re-mesh). Stated before these tests were run:
 //   · an edit that leaves the next piece's start pitch and frame the same up to a turn about world up re-places the
 //     rest of the path, one motion per segment: path.replaced counts them, and no downstream sample is regrown;
@@ -147,7 +147,7 @@ test('sculpt: a start-pitch change with NO bank change still remeshes the curve 
 //     and grows by exactly one per extra downstream segment (its re-placement);
 //   · on a pitched stretch the bank against gravity (bankG) of every re-placed sample is BIT-IDENTICAL to before (a turn
 //     about world up leaves every y component alone), and equals a full rebuild's to 1e-12;
-//   · a re-placed path equals a full rebuild EXACTLY (amended 18:5x, the chair: the user's rule, exact where it is
+//   · a re-placed path equals a full rebuild EXACTLY (amended: exact where it is
 //     achievable; a first version agreed only to 2.2e-12, and was rebuilt as one placement chain for both).
 const PITCHED = 1 * D;
 /** A track on a steady 1° climb (a pitched start, no pitch curvature): straights and turns, then `after` downstream. */
@@ -221,7 +221,7 @@ test('rigid: a pitch edit upstream is NOT rigid under the world-up model: the ta
   assert.deepStrictEqual([p.replaced, pathDiff(p, full) <= 1e-9], [0, true]);
 });
 test('rigid: a TURN edit on a pitched stretch moves downstream rigidly (Δbank 0)', () => {
-  // D177 option 2 (the gravity frame): the edit that measured Δbank 8.7e-6 under the rotation-minimising frame. Every
+  // Option 2 (the gravity frame): the edit that measured Δbank 8.7e-6 under the rotation-minimising frame. Every
   // later segment is re-placed, and every re-placed sample's bank against gravity is bit-identical to before
   const segs = pitched(6), p0 = G.buildPath(segs, START), bank0 = p0.samples.map((x) => x.bankG), n0 = p0.samples.length;
   const e = segs.slice(); e[2] = { ...segs[2], length: 50.5 }; PATH.rebuildPathFrom(p0, e, 2);

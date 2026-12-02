@@ -1,6 +1,5 @@
 // guides.test.js: node --test app/test/guides.test.js   (under the heavy-run lock, --max-old-space-size=4096)
-// (the user: "a 3D grid to some how see the track and make it all symmetrical ... a 2D grid if the track has no height, but as soon as the track turns up or downward the
-// grid becomes 3D"). The preview path ONLY: nothing here reaches src/ or the export (core_cup_fixtures, run beside it, is the proof, and the last test reads the diff of what
+// (a grid to see the track by and keep it symmetrical: 2D while the track has no height, 3D as soon as it turns up or down). The preview path ONLY: nothing here reaches src/ or the export (core_cup_fixtures, run beside it, is the proof, and the last test reads the diff of what
 // was touched). Stated before the tests were written, and each is a test of an outcome:
 //   rows 1-4   the grid: a flat track draws the ground grid only; a track with height draws the lattice, which spans its lowest to its highest point; the line count stays bounded
 //              on a 14 km track; the modes force what they say, and off draws nothing
@@ -106,7 +105,7 @@ test('row 7: an oval\'s mirror gap is about 0 about its own centre, for left/rig
   const off = G.guidePlan({ bounds: t.bounds, path: t.path, mode: 'auto', mirror: 'x', centre: { x: (t.bounds.min[0] + t.bounds.max[0]) / 2 + 12, z: (t.bounds.min[2] + t.bounds.max[2]) / 2 } });
   assert.ok(off.gap.max > 20 && off.gap.max <= 24.5, `the same stadium about a centre 12 m off: its mirror is 24 m away at most: ${off.gap.max.toFixed(2)}`);
   const sh = await stadium(), st = createTrackModel().update(sh.getState().resolved), sg = G.guidePlan({ bounds: st.bounds, path: st.path, mode: 'auto', mirror: 'both' }).gap; assert.ok(sg.max > 0.5, `the shell's own oval is not exactly symmetric, and the gap says so: ${sg.max.toFixed(2)} m`);
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (a track may not pass that close to itself, because of the bulk of the underside); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   const lap = await createCoreShell({ brushFn: null }); { const TB = require('../../src/core/turnby.js'); let d = TB.extendCorner(lap.getState().history.present, { length: 300, family: 'bowl' }); for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Math.PI * 90, transition: 40, targets: { kh: 1 / 180 } }); lap.adopt(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); } lap.close();
   const lt = createTrackModel().update(lap.getState().resolved), asym = G.guidePlan({ bounds: lt.bounds, path: lt.path, mode: 'auto', mirror: 'both' }); assert.ok(asym.gap.max > 5, `an asymmetric lap reads a real gap: ${asym.gap.max.toFixed(1)} m`);
   assert.ok(res.x && res.z && res.both);
@@ -150,7 +149,7 @@ function fake() {
 }
 async function trackShell(hilly) {
   const s = await createCoreShell({ brushFn: null }); s.extend({ length: 300, family: 'bowl' });
-  // AMENDED BY NAME (2026-11-03, the pass clearance): the hilly track's pitch turns it over into a loop that passes over its own road, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): the hilly track's pitch turns it over into a loop that passes over its own road, which the builder now refuses to lay (a track may not pass that close to itself, because of the bulk of the underside); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   if (hilly) { const TB = require('../../src/core/turnby.js'); let d = TB.extendCorner(s.getState().history.present, { length: 250, transition: 120, targets: { kv: 0.05 } }); d = TB.extendCorner(d, { length: 250, transition: 120, targets: { kv: -0.05 } }); s.adopt(TB.extendCorner(d, { length: 200, transition: 120, targets: { kv: 0 } })); }
   assert.equal(s.getState().message, null, s.getState().message); return s;
 }

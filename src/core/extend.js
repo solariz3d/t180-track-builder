@@ -1,21 +1,21 @@
-// extend.js: grow the track from its open end (the spec's GO §2). The new piece's channels START at the previous piece's
+// extend.js: grow the track from its open end. The new piece's channels START at the previous piece's
 // end value and slope and CONTINUE it (ref 09 §2: v + m·s), so with no handle touched a circle stays a circle and a
-// clothoid stays a clothoid (L264: one exception, the WIDTH: with no target, at a head where it is still changing, it is brought to rest at the head's width, holdW
+// clothoid stays a clothoid (one exception, the WIDTH: with no target, at a head where it is still changing, it is brought to rest at the head's width, holdW
 // below; and the height and sideways offsets h and l, which only Sculpt gives a slope, the same way: holdO below). A handle sets a TARGET for one channel, reached over a transition by a blend
 // (1 − S(u))·cont(s) + S(u)·T. For the ROUTE channels (kh, kv, w, r, …) S is the Bloss cubic 3u² − 2u³ (ref 02 §4, ref 09 §2): zero slope change at
 // both ends. For the CROSS-SECTION channels the car's wheels ride on (the bank phi, the cup c, the edges e and er) S is the C2 quintic 6u⁵ − 15u⁴ + 10u³
 // (since 2026-10-25): zero slope AND zero curvature at both ends. The cubic's curvature is 6·Δ/L² at its ends, so under a wheel 8.4 m out a bank of 30° over
-// 100 m arrived with a vertical-curvature step of 15 °/100 m (1.8 g at 300 km/h) at both of its joints, the bump the user felt on TEST 10 at every bank, cup and
+// 100 m arrived with a vertical-curvature step of 15 °/100 m (1.8 g at 300 km/h) at both of its joints, the bump felt on TEST 10 at every bank, cup and
 // edge joint; the quintic arrives with none (test/core_joint_c2.test.js). Its price: the quintic peaks at 1.875·Δ/L against the cubic's 1.5·Δ/L mid-ramp, so
 // a roll sized for the roll-rate amber is longer (finish.js ROLL_PEAK_OVER_MEAN).
 //
 //   extend(doc, { length, transition, targets: { kh, kv, phi, w, r, c, e, s, t }, family, knotM, grip })  -> a new document, one piece longer
 // roomSearch: false asks a flowing bank (bankShape 'flow') only whether it lays: a refusal names its mark and searches no room (the panel while a drag runs); left out, as before.
 // grip: the new piece's grip, a whole percent 50..150; left out, it is the last road piece's (the road keeps its surface until it is changed), 100 on an empty track.
-// second: { phi: { from, target } } (L135, the keeper 2026-11-04: "there is another mark towards the end you can bank again ... instead of having to place it, then flatten it
-// with the next piece"): the bank banks AGAIN inside the piece. Over [from, length] it goes from the first target to `target` (rad, absolute) with the bank's own shape (the
+// second: { phi: { from, target } } (a second mark towards the end, so a piece can bank again without placing it and then flattening it
+// with the next piece): the bank banks AGAIN inside the piece. Over [from, length] it goes from the first target to `target` (rad, absolute) with the bank's own shape (the
 // same bankShape the first ramp uses), C2 at `from` and ending with slope 0, so the next piece continues as today. `from` is at or after the first ramp's end and before the
-// piece's end; when the first bank eases over the whole piece it keeps that ramp and the second is ADDED on top from `from` (D642; until then it was laid over [0, from]). Bank only for now: any other channel is refused (BAD_TARGET); a `from`
+// piece's end; when the first bank eases over the whole piece it keeps that ramp and the second is ADDED on top from `from` (until 2026-11-05 it was laid over [0, from]). Bank only for now: any other channel is refused (BAD_TARGET); a `from`
 // out of range, or a second bank with no first bank target, is refused (BAD_SECOND). Left out, nothing moves (the bytes are today's). See secondRamp.
 //
 // (ref 09 §10): e (the EDGE angle, degrees >= 0) and s (where the outer zone starts, 0.5 to 0.95 of the half-width) give a piece an edge; t (the TUBE sweep, degrees 0 to 360)
@@ -34,7 +34,7 @@
 // edge that piece renders (D.pieceEnd), held. The fit of a short transition can ring past its target (measured: 174.65° for a 150° target
 // over 10 m), so the cup's control points are clamped to [0, 150] after the fit: the document never holds a cup outside that range. `transition` (m, default the piece's length) is where each target is
 // reached; past it the channel holds the target. On an EMPTY track the first piece starts from `first` (default: level,
-// straight, the family's measured width and rate, src/geom/fonts.js), since there is nothing to continue. AFTER A BARE FLIGHT (D677 C1) the landing's
+// straight, the family's measured width and rate, src/geom/fonts.js), since there is nothing to continue. AFTER A BARE FLIGHT the landing's
 // cross-section starts from `first` the same way (w, c, e, er and s only: landingStart); it still starts level at the flight's bank, and a blank carries the take-off's.
 'use strict';
 
@@ -45,11 +45,11 @@ const { WIDTHS, RATES } = require('../geom/fonts.js');
 const bloss = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));   // ref 02 §4, IFC-BLOSS: the route channels' blend (C1 at its ends: S″(0) = 6, S″(1) = −6)
 const smoother = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * u * (u * (6 * u - 15) + 10));   // 6u⁵ − 15u⁴ + 10u³ (Perlin's smootherstep): S′ = S″ = 0 at both ends, C2
 /**
- * THE BANK'S ROUNDED-LINEAR RAMP (the user, 2026-10-28 15:18 and 15:31, a 100 m piece banking 54° after a straight: "start banking where the red circle is at the start of the
- * next piece vs where it does further down"; "i just want the banking to be more smooth without that bump for shorter turns"). The quintic's S′(0) = S″(0) = 0 makes a ramp's first
- * fifth nearly flat and its middle steep: on his piece 0.46° at 10 m, 2.9° at 20 m, then 1.01 °/m at 50 m. Rounded-linear: the bank's RATE rises from 0 to a plateau over
+ * THE BANK'S ROUNDED-LINEAR RAMP (2026-10-28, a 100 m piece banking 54° after a straight: the bank should start at the start of the
+ * piece rather than further down, and be smooth without a bump on shorter turns). The quintic's S′(0) = S″(0) = 0 makes a ramp's first
+ * fifth nearly flat and its middle steep: on that piece 0.46° at 10 m, 2.9° at 20 m, then 1.01 °/m at 50 m. Rounded-linear: the bank's RATE rises from 0 to a plateau over
  * BANK_ROUND_M (or a quarter of the ramp, if that is shorter, so the plateau always exists), holds, and falls the same way at the end; the rate's rise is the Bloss cubic,
- * so the rate is C1 and the bank itself is C2 at both joints, as every cross-section channel must be (test/core_joint_c2.test.js). On his piece: 3.0° at 10 m, 9.0° at 20 m,
+ * so the rate is C1 and the bank itself is C2 at both joints, as every cross-section channel must be (test/core_joint_c2.test.js). On that piece: 3.0° at 10 m, 9.0° at 20 m,
  * a plateau of Δ/(L − ℓ) = 0.60 °/m. Only the bank, only when opts.bankShape is 'rounded' (the panel's Extend, app/core/panel.js extendOptions): Close, Finish and every other
  * caller of extend keep the quintic, so their bytes do not move.
  *   roundedLinear(u, a): u the share of the ramp, a = ℓ / ramp; S(0) = 0, S(1) = 1, S′ = S″ = 0 at both ends
@@ -65,7 +65,7 @@ function roundedLinear(u, a) {
 }
 const roundOf = (Lt) => Math.min(BANK_ROUND_M, Lt / 4);
 /**
- * THE SWELL (the user, 2026-10-29, a 41° bank at start still showing a shoulder where its ramp ended: "it should start where it does but not as sharp gradient"): a bank
+ * THE SWELL (2026-10-29, a 41° bank at start still showing a shoulder where its ramp ended: it starts where it did, with a gentler gradient): a bank
  * ramp whose rounding is HALF the ramp, roundedLinear(u, ½). The rate rises from 0 at the joint to one peak at the ramp's middle and falls to 0 at its end, a Bloss bump with
  * no plateau, and the bank is C2 at both ends. Its peak rate is 2·Δ/L. Asked for by opts.bankShape 'swell' (the panel's Extend for a bank ticked "at start").
  */
@@ -73,8 +73,8 @@ const SWELL_A = 0.5;
 /** The bank's rounding (m) for a shape on a ramp Lt long: the swell's is half the ramp, the rounded-linear's roundOf. */
 const roundingOf = (shape, Lt) => (shape === 'swell' ? Lt * SWELL_A : roundOf(Lt));
 /**
- * THE TWO-SHARE RAMP (the user, 2026-10-29 22:01, on the swell: "without the start its smooth but doesnt bank soon enough, but the other one ramps and just needs more smooth
- * gradient"): the bank's RATE rises from 0 over the first `rise` share of the ramp (the Bloss cubic, as roundedLinear's), holds when rise + fall < 1, and falls to 0 over the
+ * THE TWO-SHARE RAMP (2026-10-29, after the swell, which is smooth but banks late, while the rounded ramp banks early
+ * but less smoothly): the bank's RATE rises from 0 over the first `rise` share of the ramp (the Bloss cubic, as roundedLinear's), holds when rise + fall < 1, and falls to 0 over the
  * last `fall` share. Equal shares are roundedLinear exactly (the same arithmetic), so the rounded ramp and the swell are its special cases; unequal ones lean in quickly and
  * fade slowly (rise 0.1, fall 0.9) or the other way. S(0) = 0, S(1) = 1, S′ = S″ = 0 at both ends: the bank is C2 at the joint and where the ramp ends.
  *   rampShape(u, rise, fall): u the share of the ramp; rise, fall above 0 and at most 1 together
@@ -95,7 +95,7 @@ const turnsOf = (shape, Lt) => {
   const r = roundingOf(shape, Lt); return [r / 2, r, Lt - r, Lt - r / 2];
 };
 /**
- * THE KNOTS A SHAPED BANK RAMP AT START IS LAID ON (the user's at-start ramps, 2026-10-30): a short ramp is not fitted but read at its knot averages (rampControl), so
+ * THE KNOTS A SHAPED BANK RAMP AT START IS LAID ON (the at-start ramps, 2026-10-30): a short ramp is not fitted but read at its knot averages (rampControl), so
  * it follows the asked curve only as closely as its knots are dense, and with knots every ramp/8 a quick rise was smoothed away (a 20 m rise over a 375 m ramp laid
  * 2.4° off its curve, an 11 m one 6.0° off). These are SHAPE_SUB knots across the rise and as many across the fall, each measured on the length the ramp is laid
  * over (Lc, its compressed length); the hold between, a straight line, needs none. Inserted into the piece as laid (document.js insertKnots), so every other channel keeps its curve.
@@ -162,19 +162,19 @@ function rampControl(piece, ch, from, target, R, held, sub = RAMP_KNOTS, shape =
   }
 }
 /**
- * D678, THE WIDTH HOLD LAID LAST (E's read of L268, §5 F4; the librarian's ruling: the path a Turn or a Sharp lays must not depend on whether the width was still
+ * THE WIDTH HOLD LAID LAST (the path a Turn or a Sharp lays must not depend on whether the width was still
  * changing at the head). `piece` is laid on its own knots, every channel as from a level head; the hold's RAMP_KNOTS (or 8) subdivisions of its ramp `h.R` are
  * INSERTED (document.js insertKnots, Boehm: every other channel keeps its curve, the three points around each new knot re-rounded to their step), and then the width
- * alone is laid on them as L268 laid it: the head's value and slope as the placeholder holds them (kept by the insertion), the rest by rampControl. On a plain piece the ramp's last
- * subdivision is the piece's first knot, so the knots, and the width, are L268's exactly. extend lays it last; turnby.js lays it after its solve (h from
+ * alone is laid on them as before: the head's value and slope as the placeholder holds them (kept by the insertion), the rest by rampControl. On a plain piece the ramp's last
+ * subdivision is the piece's first knot, so the knots, and the width, are as before exactly. extend lays it last; turnby.js lays it after its solve (h from
  * extend's widthHold 'plan', the piece from widthHold 'later'), since its ease and the corner list read the knots. Returns a new piece; `piece` is not changed.
  */
 function layHold(piece, h) {
   const ts = [];
   for (let j = 1; j <= h.sub; j++) { const k = (h.R * j) / h.sub; if (!(k > 0.5 && k < piece.length - 0.5)) continue; const t = +k.toFixed(4); if (!ts.includes(t) && piece.knots.every((x) => Math.abs(x - t) > 1e-6)) ts.push(t); }
   // the held pair set again on the new first knot, as roadPiece's fitChannel sets it (c2591bf laid it so): the insertion carries the placeholder's pair onto that
-  // knot by P0 + (t/K)(P1 − P0) and rounds it a second time, which changed the width in 64 of E's 610 d678 rows (none of ripple268's 110; one step of w at the
-  // second point where sampled) and left Sharp ramp 1 off the head's slope by more than the stored width allows (core-width-hold.test.js), D678 pane B
+  // knot by P0 + (t/K)(P1 − P0) and rounds it a second time, which changed the width in 64 of 610 measured rows (none of another 110; one step of w at the
+  // second point where sampled) and left Sharp ramp 1 off the head's slope by more than the stored width allows (core-width-hold.test.js)
   const P = ts.length ? D.insertKnots(piece, ts) : piece, Q = { ...P, channels: { ...P.channels, w: P.channels.w.slice() } }, w = Q.channels.w, K0 = Q.knots.length ? Q.knots[0] : Q.length;
   if (h.from) {   // the width is held (a hold may carry only the offsets: h.from is then absent)
   w[0] = Number(h.from.v.toFixed(D.DEC.w)) + 0; w[1] = Number((h.from.v + (h.from.m * K0) / 3).toFixed(D.DEC.w)) + 0;
@@ -266,7 +266,7 @@ function sampleBasis(U, S, L) {
 function fitWithHold(piece, ch, f, Lt, target, keep = null) {
   const C = piece.channels[ch], n = C.length, U = D.knotVector(piece), L = piece.length, dec = D.DEC[ch], t = Number(target.toFixed(dec)) + 0;
   const pinned = new Set([0, 1, n - 2, n - 1]); for (let i = 2; i < n; i++) if ((U[i + 1] + U[i + 2] + U[i + 3]) / 3 >= Lt - 1e-9) pinned.add(i);
-  if (keep) for (const i of keep) pinned.add(i);   // L135 secondRamp: points held AS THEY ARE (the first ramp and its hold), not set to the target
+  if (keep) for (const i of keep) pinned.add(i);   // secondRamp: points held AS THEY ARE (the first ramp and its hold), not set to the target
   for (const i of pinned) if (i >= 2 && !(keep && keep.has(i))) C[i] = t;
   const free = []; for (let i = 0; i < n; i++) if (!pinned.has(i)) free.push(i);
   if (!free.length) return;
@@ -303,26 +303,25 @@ function fitWithHold(piece, ch, f, Lt, target, keep = null) {
 }
 
 /**
- * THE SECOND BANK (L135): lay the second ramp over [F, L] onto a piece whose bank was already laid with its first ramp and a hold to the end (every path above, unchanged).
+ * THE SECOND BANK: lay the second ramp over [F, L] onto a piece whose bank was already laid with its first ramp and a hold to the end (every path above, unchanged).
  * SECOND_SUB knots are inserted across [F, L] (document.js insertKnots, so every other channel keeps its curve), then the bank alone is refitted to `f` (the first ramp, the
  * hold, then the second ramp) by fitWithHold, with every control point whose support ends at or before F held as laid (so the piece up to F is the first lay's) and the last
  * two set to the target. A cubic B-spline is C2 at its knots, and the ideal is flat at F (a hold, then a ramp starting with S′ = S″ = 0), so the curvature there is ~0
- * (test/core_bank_ramp.test.js 'L135'). Then endC2 makes the end's curvature exactly 0, so the next piece, which continues value and slope by a line, meets it C2.
+ * (test/core_bank_ramp.test.js, the second bank's row). Then endC2 makes the end's curvature exactly 0, so the next piece, which continues value and slope by a line, meets it C2.
  */
 const SECOND_SUB = 8;
 const KNOT_GAP_M = 5;   // a quarter of KNOT_M: the shortest span a change's inserted knot may make (secondRamp)
 /**
- * THE SHORTEST SECOND RAMP (L135 row-6 fix; E's review §2c and §2d): K metres × √(the change in degrees). The adapter re-rounds every roll corner past its acceleration bar
+ * THE SHORTEST SECOND RAMP: K metres × √(the change in degrees). The adapter re-rounds every roll corner past its acceleration bar
  * (src/core/adapter.js bankPlan, BANK_BAR), so a short second ramp is spread back over the hold in the road AS BUILT (the preview, the checker, the export), though the
  * document holds to `from`. Measured on a 1,000 m piece, the built path against the same piece built with no second bank, over the 250 m before `from`: the shortest ramp
  * that keeps it within 0.5° of the hold is about 30 m for a 5° change, 50 m for 15°, 80 m for 30°, 100–130 m for 60–90° (a square root, as an acceleration bound is), and
  * K = 15 kept every one of 2,440 checked cases (Δ 0.5° to 135°, every whole metre to 60 m past the minimum, both shapes, an open head and a following straight) within it,
  * except at a few isolated lengths where bankPlan's own rounding spikes (147 m: about 0.019° per degree of change, while 146.5 m and 147.5 m are clean), which no minimum
- * removes. It also keeps the knot filter of secondRamp (k < L − 0.5) from ever meeting a ramp it would leave without knots (§2c), except for a change under ~0.0015°.
+ * removes. It also keeps the knot filter of secondRamp (k < L − 0.5) from ever meeting a ramp it would leave without knots, except for a change under ~0.0015°.
  *
- * RAISED TO 31.5 (L139, the keeper 2026-11-05 07:00Z: "we dont want the bumps, we want the transmutations to be smooth all around the board"; pane E's Amendment B and its
- * smooth-all-around addendum, 711d7d10): the bank's quintic peaks at (10/√3)·Δ/L² in roll acceleration, which is under BANK_BAR (3 g at a wheel 10 m out at 170 m/s) from
- * L = √(5.774·Δ/BANK_BAR) = 31.46·√(Δ in degrees). K = 15 kept the hold but let the change itself roll at up to 4.4 × the bar. ONE constant: the keeper's to move.
+ * RAISED TO 31.5 (2026-11-05, no bumps: every change smooth from end to end): the bank's quintic peaks at (10/√3)·Δ/L² in roll acceleration, which is under BANK_BAR (3 g at a wheel 10 m out at 170 m/s) from
+ * L = √(5.774·Δ/BANK_BAR) = 31.46·√(Δ in degrees). K = 15 kept the hold but let the change itself roll at up to 4.4 × the bar. ONE constant, to move if the bar changes.
  */
 const SECOND_MIN_K = 31.5;
 function endC2(piece, ch) {   // the end curvature 2(qₑ − q_d)/(L − U[n−1]) set to 0 by P[n−3] alone (continuity.js endDerivatives' closed form): q_d = qₑ
@@ -331,22 +330,22 @@ function endC2(piece, ch) {   // the end curvature 2(qₑ − q_d)/(L − U[n−
   const qe = (3 * (P[n - 1] - P[n - 2])) / (L - U[n - 1]);
   P[n - 3] = Number((P[n - 2] - (qe * (L - U[n - 2])) / 3).toFixed(dec)) + 0;
 }
-/** A change's shape: EVERY change blends by the C2 quintic, whatever shape the first ramp has (L139 R2, the chair's ruling of 02:30 on pane E's review §2). L135 gave a
+/** A change's shape: EVERY change blends by the C2 quintic, whatever shape the first ramp has. Before, a
  *  second bank the first's shape (rounded for rounded, the swell for "at start"), and the rounded ramp's 10 m corners (BANK_ROUND_M) put the document's roll acceleration
- *  at 6.8 × BANK_BAR whatever K is; on a straight road the adapter re-rounds them (1.03 ×), on a turning one it cannot (BANK_TURN_KEEP): his 11-05 picture read 4.28 × built.
+ *  at 6.8 × BANK_BAR whatever K is; on a straight road the adapter re-rounds them (1.03 ×), on a turning one it cannot (BANK_TURN_KEEP): a reported case on 11-05 read 4.28 × built.
  *  The quintic is what SECOND_MIN_K is sized for. */
 const secondShape = () => null;
 function secondRamp(piece, plan) {
   const L = piece.length, ts = [];
   for (const ch of CHANGE_CHANNELS) if (plan[ch]) ts.push(...plan[ch].turns.map((k) => +k.toFixed(4)));   // every field's knots in ONE insertion, in one fixed order of the fields
-  // L139: a knot is inserted only KNOT_GAP_M or more from the piece's own and from the one before it. A span of millimetres beside a 20 m knot made the cubic's third
-  // derivative jump there: a width change at its minimum read 1.22 × ROUTE_BAR on the built edge at one length and 0.84 at the next (scratch wscan.js); with the gap, ≤ 0.90
+  // A knot is inserted only KNOT_GAP_M or more from the piece's own and from the one before it. A span of millimetres beside a 20 m knot made the cubic's third
+  // derivative jump there: a width change at its minimum read 1.22 × ROUTE_BAR on the built edge at one length and 0.84 at the next (a scratch measure); with the gap, ≤ 0.90
   const add = [...new Set(ts)].filter((k) => k > 0.5 && k < L - 0.5 && piece.knots.every((h) => Math.abs(h - k) > KNOT_GAP_M)).sort((x, y) => x - y).filter((k, i, a) => i === 0 || k - a[i - 1] > KNOT_GAP_M);
   const out = add.length ? D.insertKnots(piece, add) : piece;
   const U = D.knotVector(out), n = out.channels.kh.length;
   for (const ch of CHANGE_CHANNELS) {
     const p = plan[ch]; if (!p) continue;
-    // D642, THE EXTRA ADDS (the keeper, 2026-11-05 19:54Z: "it makes it more sharp and takes the original shape away"): the steps alone are fitted, from 0, with every control
+    // THE EXTRA ADDS (squeezing the first ramp made it sharper and took its shape away): the steps alone are fitted, from 0, with every control
     // point whose basis starts before the first mark held at 0 (basis i lives on [U[i], U[i + 4]]; one that starts at or after the mark starts there as s³, so the joint is C2),
     // and ADDED to the field as laid. The piece before the mark is the first lay's to the last bit, and the first ramp keeps its own shape under the change.
     const keep = new Set(), dec = D.DEC[ch], base = out.channels[ch];
@@ -361,11 +360,11 @@ function secondRamp(piece, plan) {
 }
 
 /**
- * L139, ANY NUMBER OF CHANGES ON EVERY FIELD (the keeper, 2026-11-05 00:34: "Remember its more than just the banking, its the turns, climb, etc."; 06:49Z: "what if i want
- * the climb to change more than once per piece, the same with turns?"). The fields a change may move, in the ONE order they are laid (so the same `changes` with its keys in
- * any order is the same document: pane E's registration, addendum A1).
+ * ANY NUMBER OF CHANGES ON EVERY FIELD (not only the bank: the turn, the climb and the rest may each change more than
+ * once per piece). The fields a change may move, in the ONE order they are laid (so the same `changes` with its keys in
+ * any order is the same document).
  */
-// wd (the right side's width less the width, D677 (b)) is last, so a document with no right width lays its changes in the order and bytes it always did
+// wd (the right side's width less the width) is last, so a document with no right width lays its changes in the order and bytes it always did
 const CHANGE_CHANNELS = ['kh', 'kv', 'phi', 'w', 'c', 'e', 'er', 'wd'];
 const FIELD_NAMES = { kh: 'turn', kv: 'climb', phi: 'bank', w: 'width', c: 'cup', e: 'edge', er: 'right edge', wd: 'right width' };
 const NTH = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
@@ -376,8 +375,8 @@ const ROUTE_BAR = 29.4 / (10 * 170 * 170);
 /** The floor every change is held to, one knot span (document.js KNOT_M; the panel's AT_START_M): the width, cup and edges' minimum, the turn's and climb's least, and the panel's reveal floor. */
 const SECOND_FLOOR_M = 20;
 /**
- * THE FLOOR OF AN EXTRA WIDTH, CUP OR EDGE CHANGE, measured on the BUILT road (the user, 2026-11-10, after the extra turn was freed: "now the same thing happens when I want
- * to bank the turn that u fixed"; the extra changes had been held to the route's comfort length, smooth all around, where a first change over the whole piece is not). The
+ * THE FLOOR OF AN EXTRA WIDTH, CUP OR EDGE CHANGE, measured on the BUILT road (2026-11-10, after the extra turn was freed, the extra bank on that turn was refused the
+ * same way; the extra changes had been held to the route's comfort length, smooth from end to end, where a first change over the whole piece is not). The
  * adapter builds these as the document lays them, so the floor is the fit's: the shortest span from which every span up to 60 m longer reaches the change's value at its end,
  * holds the value before its mark, and never leaves the two, within 0.05 m (the width) and 0.5° (the cup, the edges), on a 300 m and a 1,000 m piece, straight or turning:
  * the width 40 m for every change measured (1 to 25 m; shorter, the fit overshoots the target by up to 0.2 m at 37 to 39 m), the cup and the edges 26 m (20 m for a 1° change;
@@ -395,35 +394,35 @@ const BANK_FIT_FLOOR_M = 26;
 /** How far the built bank may leave the document and still be the change asked for (the floors' measure, and the old K = 15 one's): 0.5°. */
 const BUILT_TOL = (0.5 * Math.PI) / 180;
 /**
- * The shortest a change of `ch` from `a` to `b` may be laid over, in metres (pane E's registration, Amendment A, fc21dcdd; the panel reads it and copies no number):
- * the bank K·√(the change in degrees), K = SECOND_MIN_K (measured, L135 row 6); the turn and the climb max(20, 3·|Δ| / ROUTE_BAR), the panel's own at-start rule
- * (routeStartM with ROUTE_SPREAD 3): every change blends by the quintic, whose rate of change peaks at 1.875·|Δ|/L, 0.625 of ROUTE_BAR there. SMOOTH ALL AROUND (the keeper's
- * 07:00Z ruling, E's 711d7d10): the width's edge line, at w/2, changes its lateral curvature at up to 30·|Δw|/L³ (the quintic's third derivative peaks at 60/L³), under
+ * The shortest a change of `ch` from `a` to `b` may be laid over, in metres (the panel reads it and copies no number):
+ * the bank K·√(the change in degrees), K = SECOND_MIN_K (measured); the turn and the climb max(20, 3·|Δ| / ROUTE_BAR), the panel's own at-start rule
+ * (routeStartM with ROUTE_SPREAD 3): every change blends by the quintic, whose rate of change peaks at 1.875·|Δ|/L, 0.625 of ROUTE_BAR there. SMOOTH ALL AROUND: the width's
+ * edge line, at w/2, changes its lateral curvature at up to 30·|Δw|/L³ (the quintic's third derivative peaks at 60/L³), under
  * ROUTE_BAR from L = (30·|Δw|/ROUTE_BAR)^⅓ (143 m for a 10 m change); the cup and the edges move the wheel line 8.4 m out at most 8.4 m·sin per radian of their angle (ψ
  * there is at most the angle, ∂z/∂angle ≤ 8.4 m), so its vertical curvature changes at up to 60·8.4·|Δ rad|/L³, under ROUTE_BAR from L = (60·8.4·|Δ rad|/ROUTE_BAR)^⅓
- * (44.2 m × ∛(Δ in degrees): 138 m for 30°). Never under SECOND_FLOOR_M. Measured on the built road (scratch smooth.js, the hand-back).
+ * (44.2 m × ∛(Δ in degrees): 138 m for 30°). Never under SECOND_FLOOR_M. Measured on the built road (a scratch measure).
  */
 function secondMinM(ch, a, b, base = null) {
   if (!CHANGE_CHANNELS.includes(ch)) throw new D.CoreError('BAD_TARGET', `a change moves ${CHANGE_CHANNELS.join(', ')}, got "${ch}"`);
   if (!Number.isFinite(a) || !Number.isFinite(b)) throw new D.CoreError('BAD_TARGET', `a change's minimum needs two finite values, got ${a} and ${b}`);
   if (CHANGE_FLOOR_M[ch] !== undefined) return floorOf(ch, a, b);   // the width, cup and edges: their measured floor (or the comfort length, where shorter), whatever the first ramp under it
   const { own, share, m } = ceilOf(ch, a, b, base);
-  // TIGHT, FOR THE BANK (pane E's tip review 9a1a566f §5): the share below, sized on the worst picture, is a ceiling, not the minimum: it refused his own p2 bank-back (88.45° to
+  // TIGHT, FOR THE BANK: the share below, sized on the worst picture, is a ceiling, not the minimum: it refused a reported p2 bank-back (88.45° to
   // −88.45° from 500 on 1,000 m: 592.5 m asked, 500 there) though the built road carried it at 0.955 × the bar. So the bank's shortest under a moving first ramp is read off
   // the BUILT road (builtMin: the shortest span from its own minimum up to this ceiling whose built roll stays under the bar).
   if (ch === 'phi' && share > 0) return builtMin(a, b, base, own, m);
-  return ch === 'phi' ? m : Math.max(SECOND_FLOOR_M, m);   // the bank has no floor (L135), the rest SECOND_FLOOR_M
+  return ch === 'phi' ? m : Math.max(SECOND_FLOOR_M, m);   // the bank has no floor, the rest SECOND_FLOOR_M
 }
 /** The change's own shortest, the first ramp's share and the CEILING they make (secondMinM's closed form; for the bank, the most builtMin may ask). */
 function ceilOf(ch, a, b, base) {
   const d = Math.abs(b - a), [own, p] = minLaw(ch, d);
-  // D642, ON TOP OF A FIRST RAMP STILL MOVING: the change ADDS to it, so the first ramp's own peak (its own shortest over its length, to the field's power p) comes out of the
-  // change's budget, at most BASE_SHARE_MAX of it. Measured on the built road (test/core_additive.test.js D642 3d): his bank 88.45° over 1,000 m with a change back to −30°
+  // ON TOP OF A FIRST RAMP STILL MOVING: the change ADDS to it, so the first ramp's own peak (its own shortest over its length, to the field's power p) comes out of the
+  // change's budget, at most BASE_SHARE_MAX of it. Measured on the built road (test/core_additive.test.js row 3d): a bank of 88.45° over 1,000 m with a change back to −30°
   // read 1.060 × the bar at the change's own minimum. Without base: as before.
-  // THE BANK'S OWN SHAPE (C's 35ef2eb6, after the panel passed the base: R2 read 1.174 × the bar at 272.6 m). The panel lays a typed bank as the ROUNDED ramp (roundedLinear),
+  // THE BANK'S OWN SHAPE (after the panel passed the base: one row read 1.174 × the bar at 272.6 m). The panel lays a typed bank as the ROUNDED ramp (roundedLinear),
   // whose rate holds and drops over its last BANK_ROUND_M: its roll acceleration there is 1.5·plateau/ℓ, many times the quintic's whole-piece peak, and it sits inside the
   // change's span. So the bank's share is ITS SHAPE's peak roll acceleration over the bar (baseShare). `base.shape` names it as extend's bankShape does (null: the quintic);
-  // left out, it is the rounded ramp, the panel's own bank, so the panel's call (C's 923e0a3, { step, length }) asks for what the core lays.
+  // left out, it is the rounded ramp, the panel's own bank, so the panel's call (923e0a3, { step, length }) asks for what the core lays.
   let share = 0;
   if (base && Number.isFinite(base.step) && base.length > 0) share = Math.min(BASE_SHARE_MAX, baseShare(ch, base, p));
   return { own, share, m: own / Math.pow(1 - share, 1 / p) };
@@ -433,27 +432,27 @@ function ceilOf(ch, a, b, base) {
 function spanHolds(ch, a, b, base, span) {
   if (CHANGE_FLOOR_M[ch] !== undefined) return span >= floorOf(ch, a, b) - 1e-9;
   const { own, share, m } = ceilOf(ch, a, b, base), ceil = ch === 'phi' ? m : Math.max(SECOND_FLOOR_M, m);
-  // the bank under a moving first ramp is probed at EVERY span past its own minimum, the ceiling's and past it included (pane E's review 72b9faf4 §2: on the rounded ramp
-  // single-metre spikes sit past the closed-form ceiling, and taking those spans unprobed laid his picture's 66.14° back to 0 at a span of 373 m at 1.059 x the bar)
+  // the bank under a moving first ramp is probed at EVERY span past its own minimum, the ceiling's and past it included (on the rounded ramp
+  // single-metre spikes sit past the closed-form ceiling, and taking those spans unprobed laid a reported 66.14° back to 0 at a span of 373 m at 1.059 x the bar)
   if (ch === 'phi' && share > 0) return span >= own - 1e-9 && probePeak(0, gridded(a, b), base, span) <= PROBE_BAR;
   return span >= ceil - 1e-9;
 }
 /**
- * THE PROBES ARE KEPT BY A GRID OF THE CHANGE (D642, pane E's review 48b2ccf3: dragging his bank back built 12-18 probe roads a move, 13 asks a move, 106 ms, because each
+ * THE PROBES ARE KEPT BY A GRID OF THE CHANGE (dragging a bank back built 12-18 probe roads a move, 13 asks a move, 106 ms, because each
  * target was a new key). A change is probed at its size rounded UP to PROBE_GRID_DEG, in its own direction: a bigger change needs as long or longer, so what holds the
  * rounded change holds the asked one (conservative by at most that step), and the targets of a drag that fall in one step share their probe roads and their answer.
  */
 const PROBE_GRID_DEG = 1;
 const gridded = (a, b) => { const d = (b - a) / (Math.PI / 180); return (Math.sign(d) * Math.ceil(Math.abs(d) / PROBE_GRID_DEG - 1e-9) * PROBE_GRID_DEG * Math.PI) / 180; };
 /**
- * THE BANK'S SHORTEST, READ OFF THE BUILT ROAD (D642, E's 9a1a566f §5). A probe track is laid: a held straight, then the piece's bank as asked (the first ramp `base.step`
+ * THE BANK'S SHORTEST, READ OFF THE BUILT ROAD. A probe track is laid: a held straight, then the piece's bank as asked (the first ramp `base.step`
  * over `base.length` in its own shape, the change by b − a from length − L2), then a straight after it; the adapter builds its bank (src/core/adapter.js bankPlan, the
  * carry and the corners rounded as the road is built), and its roll acceleration is read every 0.5 m over 2 m second differences (as the rows' builtRollPeak reads the
  * path) from 20 m before the change to 20 m into the next piece. The shortest L2 from `own` (the change alone at the bar) up to `cap` (the share's ceiling) whose peak is
  * at most PROBE_BAR of the bar, searched up in PROBE_STEP_M and back down by the metre; `cap` when none is. The probe's own extends skip this check (`probing`). The
  * answers are kept by their inputs (the panel asks during a drag).
- * PROBE_BAR IS THE ADAPTER'S OWN BAR, 1.0 (the librarian's ruling on pane B's §9): bankPlan brings every corner it rounds under that bar (BANK_BAR), and a rounded first ramp
- * keeps a plateau of about 0.97 whatever the span, so a 0.97 margin refused spans for a peak the road has anyway (14 of E's 15 refused marks of his p2, a99775ef §1). The
+ * PROBE_BAR IS THE ADAPTER'S OWN BAR, 1.0: bankPlan brings every corner it rounds under that bar (BANK_BAR), and a rounded first ramp
+ * keeps a plateau of about 0.97 whatever the span, so a 0.97 margin refused spans for a peak the road has anyway (14 of 15 refused marks on a reported p2). The
  * rows read the built path to 1.05.
  */
 const PROBE_BAR = 1.0, PROBE_STEP_M = 5, PROBE_MEMO = new Map(), PROBE_MEMO_MAX = 4096;   // each entry a number: a drag across the whole bank keeps its neighbours (gridMin)
@@ -461,8 +460,8 @@ let probing = false;
 function builtMin(a, b, base, own, cap) {
   return Math.min(cap, gridMin(gridded(a, b), base));   // the asked change's own ceiling stays the most it is asked
 }
-/** The shortest for the change dG (on the grid, from 0), searched as builtMin's header says and kept. A NEIGHBOUR on the grid already known bounds the search (E's
- *  48b2ccf3, the drag): the step a degree smaller needs no more, so the search starts at its answer, and the step a degree bigger needs no less, so it ends at its. */
+/** The shortest for the change dG (on the grid, from 0), searched as builtMin's header says and kept. A NEIGHBOUR on the grid already known bounds the search (the
+ *  drag): the step a degree smaller needs no more, so the search starts at its answer, and the step a degree bigger needs no less, so it ends at its. */
 function gridMin(dG, base) {
   const key = memoKey(0, dG, base, [-2]);
   if (PROBE_MEMO.has(key)) return PROBE_MEMO.get(key);
@@ -493,17 +492,17 @@ function probePeak(a, b, base, L2) {
   try {
     // the held straight and the piece with its first ramp alone are laid once for this first ramp (probeBase); the change is laid on a copy of the piece as extend lays it
     // (one plan for secondRamp: the step from 0 by the C2 quintic over [L − L2, L], its SECOND_SUB knots in extend's order), so the road is extend's to the bit, and a probe
-    // costs the change and the bank's build, not the piece's whole lay again (pane E's 72b9faf4 §2: probing past the ceiling too, one probe a new 1° step of a drag)
+    // costs the change and the bank's build, not the piece's whole lay again (probing past the ceiling too, one probe a new 1° step of a drag)
     const pb = probeBase(base, shape, HOLD), F = L - L2, f = channelFn({ v: 0, m: 0 }, b - a, L2, 'phi', null), turns = [];
     for (let j = 0; j < SECOND_SUB; j++) turns.push(F + (L2 * j) / SECOND_SUB);
     const P0 = pb.piece, copy = { ...P0, knots: P0.knots.slice(), channels: Object.fromEntries(Object.entries(P0.channels).map(([k, v]) => [k, v.slice()])) };
     let d = D.appendPiece(pb.hold, secondRamp(copy, { phi: { g: (x) => (x > F ? f(x - F) : 0), from: F, step: b - a, turns } }));
     d = extend(d, { length: AFTER });
     const plan = A.bankPlan(d), ends = [0, HOLD, HOLD + L, HOLD + L + AFTER];
-    const r = (s) => { const i = s < ends[1] ? 0 : s < ends[2] ? 1 : 2, t = Math.min(d.pieces[i].length, Math.max(0, s - ends[i])); return plan[i].fn ? plan[i].fn(t) : D.channelValue(d.pieces[i], 'phi', t); };   // L141: the value alone (channelValue, exactly channelAt's .v)
-    // L141 (pane B; E's review p-l141-E bar 2, the first drag toward level 2.67-3.45 × the early one): r(s + 2) and r(s − 2) are the samples four steps on and back, so each
+    const r = (s) => { const i = s < ends[1] ? 0 : s < ends[2] ? 1 : 2, t = Math.min(d.pieces[i].length, Math.max(0, s - ends[i])); return plan[i].fn ? plan[i].fn(t) : D.channelValue(d.pieces[i], 'phi', t); };   // the value alone (channelValue, exactly channelAt's .v)
+    // (the first drag toward level was 2.67-3.45 × the early one): r(s + 2) and r(s − 2) are the samples four steps on and back, so each
     // built roll is read ONCE and reused (kept by the very double s it was asked at, so a step that does not land bit for bit is read afresh: the peak is the same number).
-    // The reader was 38 % of a probe (scratch profile of the first rolling drag: 21.9 of 58.1 ms)
+    // The reader was 38 % of a probe (a profile of the first rolling drag: 21.9 of 58.1 ms)
     const seen = new Map(), rs = (s) => { let v = seen.get(s); if (v === undefined) { v = r(s); seen.set(s, v); } return v; };
     let m = 0; for (let s = HOLD + L - L2 - 20; s <= HOLD + L + 20; s += 0.5) m = Math.max(m, Math.abs(rs(s + 2) - 2 * rs(s) + rs(s - 2)) / 4);
     return remember(key, m / ROUTE_BAR);
@@ -529,7 +528,7 @@ function minLaw(ch, d) {
 const BASE_SHARE_MAX = 0.5;
 /** A first ramp's peak, as a share of the change's bar: the quintic's (its own shortest over its length, to the field's power p); for the bank, its shape's, its rate's rise
  *  over its rounding ℓ (the Bloss cubic, 1.5·plateau/ℓ) over the bar (ROUTE_BAR, the same 3 g at a wheel 10 m out at 170 m/s as the adapter's BANK_BAR). Uncapped. */
-/** The bank's shape a base names (extend's bankShape; null the quintic), or, named none, the rounded ramp: the panel's own bank (C's 923e0a3 call). */
+/** The bank's shape a base names (extend's bankShape; null the quintic), or, named none, the rounded ramp: the panel's own bank (923e0a3's call). */
 const shapeOfBase = (base) => ('shape' in base ? base.shape : 'rounded');
 function baseShare(ch, base, p) {
   const step = Math.abs(base.step), L = base.length, shape = ch === 'phi' ? shapeOfBase(base) : null;
@@ -538,11 +537,11 @@ function baseShare(ch, base, p) {
   return Math.pow(minLaw(ch, step)[0] / L, p);
 }
 /**
- * The changes asked for, checked: { ch: { items: [{ from, target }], whole } } for each field with at least one. `changes` is { ch: [{ from, target }, ...] }; the L135
+ * The changes asked for, checked: { ch: { items: [{ from, target }], whole } } for each field with at least one. `changes` is { ch: [{ from, target }, ...] }; the older
  * form `second: { ch: { from, target } }` is a one-item list. Change k runs from its mark to the next (or the piece's end) and ADDS the step from the target before it (the
- * first target, for change 1) to its own on top of the field as already laid (D642, see secondRamp); it is refused by name (BAD_SECOND: the field, which change, the
+ * first target, for change 1) to its own on top of the field as already laid (see secondRamp); it is refused by name (BAD_SECOND: the field, which change, the
  * minimum) when shorter than secondMinM. The first mark is at or after the field's first ramp's end, or anywhere inside the piece when that ramp is the whole piece (which
- * keeps its whole-piece shape: until D642 it was squeezed into [0, the first mark]). Changes at the end of the list that add nothing are dropped.
+ * keeps its whole-piece shape: until 2026-11-05 it was squeezed into [0, the first mark]). Changes at the end of the list that add nothing are dropped.
  */
 function changeLists(changes, second, targets, typed, length, Lof0, startV = () => null, shapeOf0 = () => null, deferred = []) {
   const given = (v) => v !== undefined && v !== null, raw = {};
@@ -576,15 +575,15 @@ function changeLists(changes, second, targets, typed, length, Lof0, startV = () 
       if (k === 0 && !(Number.isFinite(F) && F > 0 && F >= lo && F < length)) throw new D.CoreError('BAD_SECOND', `${name} ${changeName(ch, 0)} starts ${whole ? 'inside the piece' : `at or after its first ramp's end (${lo} m)`} and before the piece's end (${length} m): from in ${whole ? `(0, ${length})` : `[${lo}, ${length})`}, got ${F}`);
       if (k > 0 && !(Number.isFinite(F) && F > items[k - 1].from && F < length)) throw new D.CoreError('BAD_SECOND', `${name} ${changeName(ch, k)} starts after change ${k} (${items[k - 1].from} m) and before the piece's end (${length} m), got ${F}`);
     });
-    // D642: a change that ends where the value before it already is adds nothing; at the end of the list it is not laid at all, so the bytes are the piece's without it
+    // A change that ends where the value before it already is adds nothing; at the end of the list it is not laid at all, so the bytes are the piece's without it
     let n = items.length; for (let p = n ? (n > 1 ? items[n - 2].target : targets[ch]) : 0; n && items[n - 1].target === p; p = n > 1 ? items[n - 2].target : targets[ch]) n--;
     items = items.slice(0, n); if (!items.length) continue;
-    // each change, from its mark to the next (or the end), at least the field's minimum (L135 row 6 for the bank; pane E's Amendment A for the rest)
+    // each change, from its mark to the next (or the end), at least the field's minimum (secondMinM)
     let prev = targets[ch];
     if (!probing) items.forEach(({ from: F, target: T }, k) => {   // a probe of builtMin is laid at the very length it tests, so it is not held to it
-      const v0 = startV(ch), base = Lof0(ch) > F + 1e-9 && Number.isFinite(v0) ? { step: targets[ch] - v0, length: Lof0(ch), shape: shapeOf0(ch) } : null;   // D642: the first ramp still moving under it
+      const v0 = startV(ch), base = Lof0(ch) > F + 1e-9 && Number.isFinite(v0) ? { step: targets[ch] - v0, length: Lof0(ch), shape: shapeOf0(ch) } : null;   // the first ramp still moving under it
       const end = k + 1 < items.length ? items[k + 1].from : length, what = k + 1 < items.length ? `change ${k + 2}'s mark` : "the piece's end";
-      // the span is checked, not the shortest searched (E's 9a1a566f §5: one probe at most, so a drag stays quick); the shortest is searched only to name it when refused,
+      // the span is checked, not the shortest searched (one probe at most, so a drag stays quick); the shortest is searched only to name it when refused,
       // and where the built road is not monotone in the span (the search found a shorter one that holds), the refusal names the ceiling, which always does
       let minM = 0;
       // THE BANK IS READ ON THE BUILT ROAD (2026-11-10): a span the comfort length passes is laid as before; a shorter one is not refused here but checked once the piece
@@ -617,8 +616,7 @@ function changeLists(changes, second, targets, typed, length, Lof0, startV = () 
 }
 
 /**
- * THE FLOWING BANK (bankShape 'flow', with through: { phi: [{ at, target }, …] }; the keeper, 2026-11-24 02:46: "lets try improve the track builder so it can do those type
- * of smooth banked turns"; plan: lighthouse exo_memory/loop/plan_t180_smooth_banked_turns_2026-11-24.md, Part 2). Every other bank this file lays starts and ends each ramp
+ * THE FLOWING BANK (bankShape 'flow', with through: { phi: [{ at, target }, …] }: smooth banked turns). Every other bank this file lays starts and ends each ramp
  * at REST (S′ = S″ = 0 at both ends: the first ramp, each change, each second bank), so a roll laid as a chain of changes halts at every mark, and a car feels each halt as
  * a step in the roll (measured on the flow lap: nine halts on one piece the checker passed clean, since it reads the roll over a 20 m chord). A flowing bank is one curve
  * over the piece: it starts at the piece before it (value, slope, and curvature 0), passes the first target at its transition (or at the piece's end) and each `through`
@@ -628,8 +626,8 @@ function changeLists(changes, second, targets, typed, length, Lof0, startV = () 
  * (piecewise.cjs denseSolve: the bending's Gram matrix, read by 3-point Gauss per span, exact for these polynomials, with the marks and the start's curvature as constraints).
  * C2 at both of the piece's ends, so the next piece, which continues value and slope by a line, meets it C2 (test/core_bank_flow.test.js).
  * A mark where the bank turns back (the marks go one way into it and the other way out) is the bank's PEAK, and its roll is held at 0 there. Without that, the least bending
- * rounded the turn past the mark: on the banked S the bank went to -29.1° around a -27° mark (2.10° over). Tension (λ > 0, the plan's first answer) brought it under 0.5°
- * only at λ = 0.03, with the roll acceleration tripled (0.015 to 0.046 °/m²); the peak held at rest brought it to 0.14° with λ = 0 (2026-11-24, the sweep in the hand-back).
+ * rounded the turn past the mark: on the banked S the bank went to -29.1° around a -27° mark (2.10° over). Tension (λ > 0, the first answer tried) brought it under 0.5°
+ * only at λ = 0.03, with the roll acceleration tripled (0.015 to 0.046 °/m²); the peak held at rest brought it to 0.14° with λ = 0 (a sweep, 2026-11-24).
  */
 const FLOW_SNAP_M = 1;   // a mark with a knot nearer than this is not given its own (marks are KNOT_GAP_M apart, so the knot of the last mark always lies after the mark before it)
 const FLOW_TENSION = 0;   // λ in ∫ (φ″² + λ·φ′²), 1/m²: 0 is the least bending alone (see FLOW_PEAK_REST for why no tension)
@@ -651,30 +649,30 @@ function flowMarks(list, first, length) {
   return out;
 }
 /**
- * WHAT A FLOWING BANK MAY DO (LAP 2, the librarian's ruling on a second reader's findings, lighthouse exo_memory/handback/p-smooth-bank-read-C_2026-11-24.md):
+ * WHAT A FLOWING BANK MAY DO:
  * every list flowMarks accepts lays a bank inside its marks' range plus FLOW_ROOM (the bank it starts from counts as a mark), on the document and on the built
  * road, and never banks the wrong way between two marks of the same sign; a list that cannot is refused by name (BAD_SECOND), naming the mark and the room it
- * needs. The reader drew lists as a hand would and found the least bending alone laid one to −93.8° with every mark under 30°; and a fast rise into a slow one
+ * needs. Lists drawn as a hand would draw them showed the least bending alone laid one to −93.8° with every mark under 30°; and a fast rise into a slow one
  * overshoots MORE as the room grows (0 → 20° at 50 m → 21°: 5.3° past at 100 m of room, 13.9° at 200, measured 2026-11-24), so no room cures it and the solve
  * itself must stay inside. It does by rows read on the curve every FLOW_EVERY_M (inside the range, on the marks' side between two of one sign), and the least
  * bending inside them is the curve laid, found by Goldfarb and Idnani's dual method (flowInside). Bounding the control points instead (the convex hull) was
  * tried first and refused 112 of 160 drawn lists at the 5 m floor, most of them lists a curve can meet: near a mark of the other sign the hull asks a point to
  * be on both sides. A list whose least bending is already inside (the banked S) is never touched: it lays the same bytes as before.
  */
-const FLOW_ROOM = 0.5 * Math.PI / 180;   // rad: how far past its marks' range a flowing bank may go (the ruling's 0.5°)
+const FLOW_ROOM = 0.5 * Math.PI / 180;   // rad: how far past its marks' range a flowing bank may go (0.5°)
 const FLOW_BUILT = 0.05 * Math.PI / 180;   // rad: of FLOW_ROOM, what is left to the road as built (the adapter's rounding moved a bank held at the bar 0.0025° past it, measured 2026-11-24)
 const FLOW_HOLD = FLOW_ROOM - FLOW_BUILT;   // rad: where the curve is held on the document
 const FLOW_EVERY_M = 0.25;   // m: how often the curve is held to the marks (every check reads it every 0.5 m from the piece's start, so each of those points is held)
 const FLOW_SIDE = 1e-8;   // rad: how far on its side the curve is held between two marks of one sign (past the bank's 9-place rounding)
 const FLOW_GI_MAX = 4000;   // flowInside's rows taken, at most (each step takes one; a few dozen are usual)
 const FLOW_SEARCH_M = 5;   // m: the room search's steps past FLOW_NEAR_M, as probePeak's PROBE_STEP_M (then back down by the metre while it lays: flowRoom)
-// m: the room search first tries every whole metre up to this, from the smallest (flowRoom). The second reader's finding 2: laying is not monotone in the move, and the
-// search stepping back from its first 5 m step told +58 m where +0.5 lays. Measured on the reader's drawn refusals (pane O, LAP 4): every over-ask past 5 m had a whole
+// m: the room search first tries every whole metre up to this, from the smallest (flowRoom). Laying is not monotone in the move, and the
+// search stepping back from its first 5 m step told +58 m where +0.5 lays. Measured on drawn refusals: every over-ask past 5 m had a whole
 // metre within 10 that lays; trying every whole metre below the first step that lays (the least exactly) took 1.2 s a whole ask where a list needs 170 m, against 0.24
 const FLOW_NEAR_M = 10;
-// m: the knot spans tried, coarse to fine, between the marks either side of a mark the solve refuses, before it is refused (flowBank, flowRefined). The second reader's
-// finding 3 (lighthouse exo_memory/handback/p-smooth-bank-read2-C_2026-11-24.md): its refusals were short of free control points, not of metres; knotM 5 laid 43 of 72
-// at the 5 m floor. Measured on those 72 (pane O, LAP 4): knots added only there lay 48, a median of 5 knots and 177 saved bytes (max 15 and 527); added over every
+// m: the knot spans tried, coarse to fine, between the marks either side of a mark the solve refuses, before it is refused (flowBank, flowRefined). Drawn
+// refusals were short of free control points, not of metres; knotM 5 laid 43 of 72
+// at the 5 m floor. Measured on those 72: knots added only there lay 48, a median of 5 knots and 177 saved bytes (max 15 and 527); added over every
 // stretch up to the last mark, 49, at 11 and 390 (max 49 and 1775)
 const FLOW_REFINE_M = [10, 5, 2.5];
 let flowInner = false;   // set while the room search lays a trial (flowRoom): a refusal then is the trial's answer, not a search of its own
@@ -719,9 +717,9 @@ function flowSolve(piece, marks, v0, m0, a0 = 0) {   // v0, m0, a0: the bank, it
   // round the turn past it (row 5: with the least bending alone the bank went 2.1° past a -27° peak, measured 2026-11-24)
   if (FLOW_PEAK_REST) marks.slice(0, -1).forEach((m, k) => { const before = k ? marks[k - 1].target : v0, after = marks[k + 1].target;
     if ((m.target - before) * (after - m.target) < 0) { const B = basis(U, Math.min(m.at, L)), r = new Float64Array(n); for (let p = 0; p < 4; p++) r[B.first + p] = B.D1[p]; rows.push({ r, d: 0, k }); } });
-  // the free points and the rows they carry: a row with no free point is CHECKED against the fixed ones, never dropped (the reader's finding 3: with the transition one
+  // the free points and the rows they carry: a row with no free point is CHECKED against the fixed ones, never dropped (with the transition one
   // number, the joint's row lost its last free point and the joint went C1 without a word); a row whose free part depends on the rows before it is a mark with too
-  // little room (finding 2: two conditions on one free point)
+  // little room (two conditions on one free point)
   const free = []; for (let i = 0; i < n; i++) if (!fixed.has(i)) free.push(i);
   const pos = new Map(free.map((i, k) => [i, k])), nf = free.length, live = [];
   for (const row of rows) {
@@ -849,7 +847,7 @@ function flowBank(piece, marks, v0, m0, a0, trial) {
   // today's. A refusal that stands is the last try's (what is still wrong once the knots are there)
   let fail = r.fail;
   for (const h of FLOW_REFINE_M) {
-    const P = flowRefined(piece, marks, h, r.fail.k); if (!P) continue;   // around the mark first refused at every span (measured: 48 of the reader's 72 lay so, 46 following each try's own)
+    const P = flowRefined(piece, marks, h, r.fail.k); if (!P) continue;   // around the mark first refused at every span (measured: 48 of 72 drawn lists lay so, 46 following each try's own)
     const r2 = flowSolve(P, marks, v0, m0, a0);
     if (r2.piece) return r2.piece;
     fail = r2.fail;
@@ -882,12 +880,12 @@ function flowRefusal(fail, marks, L, trial) {
   const name = (k) => (k ? `the bank's mark ${k} at ${+marks[k].at.toFixed(1)} m` : `the first target at ${+marks[0].at.toFixed(1)} m`);
   if (!room) return new D.CoreError('BAD_SECOND', `${name(fail.k)}: ${FLOW_WHY[fail.kind]}; it needs more room than the piece's ${L} m leaves after the mark before it`);
   const gap = +(marks[room.k].at - (room.k ? marks[room.k - 1].at : 0)).toFixed(1);
-  // not "at least": laying is not monotone in the move, so a smaller move than the one found can lay (the second reader's finding 2; flowRoom)
+  // not "at least": laying is not monotone in the move, so a smaller move than the one found can lay (flowRoom)
   return new D.CoreError('BAD_SECOND', `${name(room.k)} needs ${room.need} m after ${room.k ? 'the mark before it' : 'the joint'} (it has ${gap} m): ${FLOW_WHY[fail.kind]}`);
 }
 /** The room a refusal names: for the stretch ending at mark k (and, failing that, every other stretch, the steepest first), a stretch that lays the list with that
  *  mark and every mark after it moved on by the same metres: the least whole metre up to FLOW_NEAR_M that lays, else up in FLOW_SEARCH_M steps to the first that lays
- *  and back down by the metre while it lays (as probePeak searches). Laying is not monotone in the move (the second reader's finding 2: a list laid at +27, +65..+67
+ *  and back down by the metre while it lays (as probePeak searches). Laying is not monotone in the move (a list laid at +27, +65..+67
  *  and +72 on), so past FLOW_NEAR_M a smaller move than the one named can lay, and the refusal does not say "at least". The first target moves only when `trial`
  *  can move it (trial.first). null when no stretch inside the piece lays it at a step tried. */
 function flowRoom(marks, L, trial, k0) {
@@ -931,7 +929,7 @@ function flowBuiltWrong(doc, piece, marks, v0) {
   return flowWrong(at, all, piece.length) ? { kind: 'built', k: flowSteepest(all) } : null;
 }
 
-// D677 C1, THE LANDING'S CROSS-SECTION (the plan: lighthouse exo_memory/loop/plan_t180_cross_section_2026-11-26.md (c)): when the track ends in a flight, the
+// THE LANDING'S CROSS-SECTION: when the track ends in a flight, the
 // cross-section typed in `first` is the landing's START, as on an empty track; nothing morphs across the air (src/core/adapter.js) and the document asks the landing
 // only to start level at the flight's bank (document.js landingProblem), so the format already holds it. Only these channels: a turn, climb, offset or bank in
 // `first` would break that level start, so they are not read here (the start is endState's, document.js afterFlight). A blank channel carries the take-off's, as before.
@@ -945,7 +943,7 @@ function landingStart(doc, first) {
   return typed.length ? { ...e, ...Object.fromEntries(typed.map((ch) => [ch, { v: first[ch], m: 0 }])) } : e;
 }
 /** The KIND a new piece with no cup or tube target starts as on a track that is not empty: a cup when a cup is typed as a landing's start after a bare flight,
- *  else the head's (D.endKind). It is extend's own rule below (`kind`, startTyped && given(f0.c)), for a reader that builds the same start elsewhere (sharp.js probe; A's read, F1). */
+ *  else the head's (D.endKind). It is extend's own rule below (`kind`, startTyped && given(f0.c)), for a reader that builds the same start elsewhere (sharp.js probe). */
 function landingKind(doc, first) {
   return endsInFlight(doc) && first && first.c !== undefined && first.c !== null ? 'cup' : D.endKind(doc);
 }
@@ -966,8 +964,8 @@ function extend(doc, opts = {}) {
   }
   if (isShares(bankShape)) rampShape(0.5, bankShape.rise, bankShape.fall);   // the shares are checked before anything is laid
   const shape = bankShape === 'rounded' || bankShape === 'swell' || isShares(bankShape) ? bankShape : null;   // 'flow' is laid as a plain bank first, then solved (flowBank)
-  // THE CUP AND EDGE AT START TAKE A SHAPE TOO (the user, 2026-10-30, choosing candidate F: "F looks good we can try it"), AND THE WIDTH (22:23: "the start should work
-  // the same for the width as well, so it gradually comes in"): opts.startShapes { c, e, er, w }, each
+  // THE CUP AND EDGE AT START TAKE A SHAPE TOO (2026-10-30, candidate F), AND THE WIDTH, so it too comes in
+  // gradually: opts.startShapes { c, e, er, w }, each
   // { rise, fall }, is laid as a shaped bank at start is (rampShape, knots across its rise and fall), but ONLY where that channel's ramp is short; a whole-piece
   // ramp keeps the quintic. Left out, nothing moves. A right edge with no shape of its own follows the edge's, as its ramp does.
   if (startShapes !== undefined && startShapes !== null) {
@@ -1013,8 +1011,8 @@ function extend(doc, opts = {}) {
     if (!(Lt > 0 && Lt <= length)) throw new D.CoreError('BAD_TRANSITION', `the transition must be in (0, length], got ${Lt}`);
   }
   const Lof0 = (ch) => (perChannel ? (ramp[ch] === undefined ? length : ramp[ch]) : transition === undefined ? length : transition);
-  // L135 THE SECOND BANK, L139 ANY NUMBER OF CHANGES ON EVERY FIELD: checked here, where each first ramp's end is known. D642: every first ramp keeps its own length (a
-  // whole-piece one is no longer squeezed into [0, its first mark]: the keeper, 19:54Z, "it makes it more sharp and takes the original shape away"). See changeLists.
+  // THE SECOND BANK, ANY NUMBER OF CHANGES ON EVERY FIELD: checked here, where each first ramp's end is known. Every first ramp keeps its own length (a
+  // whole-piece one is no longer squeezed into [0, its first mark], which made it sharper and took its shape away). See changeLists.
   const deferred = [], head0 = landingStart(doc, first), lists = changeLists(changes, second, targets, opts.targets, length, Lof0, (ch) => (head0 && head0[ch] ? head0[ch].v : first && Number.isFinite(first[ch]) ? first[ch] : null), (ch) => (ch === 'phi' ? shape : null), deferred);   // the bank's own shape, named (null: the quintic)
   if (opts.bankCheck === 'list') return deferred;   // checkBankAsBuilt's question: which bank changes the built road must decide
   const Lof = Lof0;
@@ -1023,13 +1021,13 @@ function extend(doc, opts = {}) {
   const last = [...doc.pieces].reverse().find((P) => P.type === 'road');
   const fam = family || (last ? last.family : 'bowl');
   let from = landingStart(doc, first), held = true; const from0 = from;   // from0: null on an empty track (the at-start `first` applies)
-  const startTyped = !from0 || endsInFlight(doc);   // `first` starts the piece: on an empty track, and (its cross-section) after a bare flight (D677 C1)
+  const startTyped = !from0 || endsInFlight(doc);   // `first` starts the piece: on an empty track, and (its cross-section) after a bare flight
   const f0 = first || {}, kind = given(targets.c) ? 'cup' : given(targets.t) ? 'tube' : startTyped && given(f0.c) ? 'cup' : !from && given(f0.t) ? 'tube' : D.endKind(doc), cup = kind === 'cup', tube = kind === 'tube';
   if (cup && from && from.c.v > D.CUP_MAX + 1e-6) throw new D.CoreError('BAD_CUP', `a cup cannot start where the tube before it ends: its edge is ${from.c.v.toFixed(2)}° (t/2), past the cup's ${D.CUP_MAX}°; open the tube to a sweep of ${2 * D.CUP_MAX}° or less first (t <= ${2 * D.CUP_MAX}), then switch to a cup`);
   const lastEnd = last && last.edge ? D.pieceEnd(last) : null, lastE = lastEnd && lastEnd.e, lastER = lastEnd && lastEnd.er;
   const live = (x) => !!(x && (Math.abs(x.v) > 1e-9 || Math.abs(x.m) > 1e-9));   // a side still turning its edge
   const edge = given(targets.e) || given(targets.er) || given(targets.s) || (startTyped && (given(f0.e) || given(f0.er) || given(f0.s))) || live(lastE) || live(lastER);
-  // D677 (b): the right side has its own width on this piece when one is typed (the target, the at-start first, a change) or the road before still has one; a track
+  // The right side has its own width on this piece when one is typed (the target, the at-start first, a change) or the road before still has one; a track
   // that never had one lays a piece with none, so its bytes do not move
   const lastWd = last && last.split ? D.pieceEnd(last).wd : null;
   const split = given(targets.wd) || (startTyped && given(f0.wd)) || !!(changes && changes.wd) || live(lastWd);
@@ -1045,19 +1043,19 @@ function extend(doc, opts = {}) {
     from = Object.fromEntries(D.CHANNELS.map((ch) => [ch, { v: f[ch], m: 0 }])); held = false;
   }
   if (from.tNext) from = { ...from, t: from.tNext };   // the tube this piece may start continues from tNext (endState reports t only at a tube head)
-  // L264, THE WIDTH HOLDS (his choice, 2026-11-27: after Sculpt's width brush, Extend with the width left as shown holds the width, as the width field says): a
+  // THE WIDTH HOLDS (2026-11-27: after Sculpt's width brush, Extend with the width left as shown holds the width, as the width field says): a
   // width with no target, at a head where the width is still changing (a brush ends the open end on its falloff; a piece Extend lays ends level), is brought to
-  // rest at the head's own width (laid as a typed width's short ramp is, since L268, below: the head's value and slope at the joint, so it is C1; level at its end), and the pieces
-  // after it keep it. The width only: the turn and climb keep going as they go (ref 09 §2), and the bank, cup, edges and right width are as before (L264 measured
-  // them, and changed none). A level head is not touched, so every Extend from one lays as before, to the byte.
-  // L268 (E's read of L264, §2): FITTED by least squares the hold rang, as rampControl's comment says a short ramp does: the width swung about 3.7 × the head's
+  // rest at the head's own width (laid as a typed width's short ramp is, below: the head's value and slope at the joint, so it is C1; level at its end), and the pieces
+  // after it keep it. The width only: the turn and climb keep going as they go (ref 09 §2), and the bank, cup, edges and right width are as before (measured:
+  // none of them changed). A level head is not touched, so every Extend from one lays as before, to the byte.
+  // FITTED by least squares the hold rang, as rampControl's comment says a short ramp does: the width swung about 3.7 × the head's
   // slope past the head's and stayed over 1 mm off until 88 to 96 m of a 100 m piece after a steep head. So the hold is LAID as a typed width's short ramp is: by
   // rampControl on RAMP_KNOTS extra knots in its ramp (holdR, the first knot span), at rest at the head's width by the ramp's end and exactly there after it. Its
   // first two control points are the head's value and slope (rampControl leaves them), so the joint stays C1 and the width still goes past the head's before it
   // comes back (the overshoot a smooth joint from a head still changing needs), at most the second control point's way.
-  // D678 (E's read of L268, §5 F4): the extra knots were the whole piece's, and the turn of Turn by, the corner list and Sharp was laid on them, so after a width
+  // The extra knots were the whole piece's, and the turn of Turn by, the corner list and Sharp was laid on them, so after a width
   // brush the road ended up to 31.7 cm from where it ends from a level head. So every channel is laid on the piece's own knots, as from a level head (the width there
-  // is a placeholder, L264's fitted hold), and the hold's knots are inserted and the width alone laid on them LAST (layHold, below the flowing bank): the path no
+  // is a placeholder, the fitted hold), and the hold's knots are inserted and the width alone laid on them LAST (layHold, below the flowing bank): the path no
   // longer depends on whether the width was still changing. A level head adds none.
   const holdW = held && !given(targets.w) && from.w.m !== 0 ? from.w.v : undefined, holdR = holdW === undefined ? undefined : startRampM(length, knotM);
   const channels = Object.fromEntries(D.CHANNELS.map((ch) => [ch, ch === 'w' && holdW !== undefined ? channelFn(from.w, holdW, holdR, 'w') : channelFn(from[ch], targets[ch], Lof(ch), ch, shapeOf(ch))]));
@@ -1128,7 +1126,7 @@ function extend(doc, opts = {}) {
   for (const ch of c2Targets) c2Ends(piece, ch);   // zero curvature at both ends of a bank, cup or edge ramp
   if (c2Targets.length) clamps();
   // a rounded bank over the fitted path needs knots where its rate turns (ℓ/2 and ℓ in from each end of the ramp): with knots every 20 m its first span is one cubic, which
-  // a C2 joint makes a·s³ whatever the ramp asks (1.41° at 10 m on his piece against 3.00). They are INSERTED (document.js insertKnots, Boehm) into the piece laid as today, so every
+  // a C2 joint makes a·s³ whatever the ramp asks (1.41° at 10 m on a reported piece against 3.00). They are INSERTED (document.js insertKnots, Boehm) into the piece laid as today, so every
   // other channel keeps its curve (the turn, the width, a cup: the same curve, three points around each new knot re-quantised to their step); then the bank alone is refitted on them
   // a SHAPED bank at start (a short ramp): knots across its rise and its fall (shapeKnots), inserted into the piece as laid, then the bank alone read again on them;
   // a box-off ramp, a whole-piece one (below) and a bank at start with no shape never come here, so their bytes do not move
@@ -1147,7 +1145,7 @@ function extend(doc, opts = {}) {
     fitWithHold(refined, 'phi', channels.phi, Lt, targets.phi); c2Ends(refined, 'phi');
     laid = refined;
   }
-  if (Object.keys(lists).length) {   // L135 / L139: each field's changes, over [its marks, length], on the piece as laid above (secondRamp)
+  if (Object.keys(lists).length) {   // each field's changes, over [its marks, length], on the piece as laid above (secondRamp)
     const plan = {};
     for (const ch of CHANGE_CHANNELS) {
       const li = lists[ch]; if (!li) continue;
@@ -1156,10 +1154,10 @@ function extend(doc, opts = {}) {
         const end = k + 1 < li.items.length ? li.items[k + 1].from : length, prev = k ? li.items[k - 1].target : targets[ch], L2 = end - F;
         // every change blends by the C2 quintic, the route's too (read as the cup's: no shape), so the rate meets each mark with no curvature step: measured on five lists
         // (scratch slopes.js), the cubic left the turn 1.2e-6 /m off its first value and sloping 1.2e-6 /m² at a mark, the quintic 2e-8 and 1e-10; its peak, 1.875·Δ/L, is 0.625 of the
-        // route's bar at the turn's and climb's minimum (secondMinM). D642: each is the STEP T − prev, from 0, added on top of the field as laid
+        // route's bar at the turn's and climb's minimum (secondMinM). Each is the STEP T − prev, from 0, added on top of the field as laid
         segs.push({ F, f: channelFn({ v: 0, m: 0 }, T - prev, L2, C2_CHANNELS.has(ch) ? ch : 'c', shape2) });
         if (shape2) turns.push(...turnsOf(shape2, L2).map((x) => F + x));   // a rounded or swell bank ramp gets knots where its rate turns, as the first does
-        for (let j = 0; j < SECOND_SUB; j++) turns.push(F + (L2 * j) / SECOND_SUB);   // in L135's order, the turns then the even knots: the insertion order is in the bytes
+        for (let j = 0; j < SECOND_SUB; j++) turns.push(F + (L2 * j) / SECOND_SUB);   // in the first order laid, the turns then the even knots: the insertion order is in the bytes
       });
       const g = (s) => segs.reduce((a, x) => (s > x.F ? a + x.f(s - x.F) : a), 0);   // the steps added: 0 before the first mark, each one held once it is made
       plan[ch] = { g, from: segs[0].F, step: li.items[li.items.length - 1].target - targets[ch], turns };
@@ -1173,7 +1171,7 @@ function extend(doc, opts = {}) {
     const last = held ? doc.pieces[doc.pieces.length - 1] : null, a0 = last && last.type !== 'flight' ? D.channelAt(last, 'phi', last.length).d2 : 0;
     if (opts.bankCheck === 'flow') return { marks, v0: from.phi.v };   // checkBankAsBuilt's question for a corner: what the built road is held to
     // a list the solve refuses names the room it needs: the search lays the list again with marks moved (flowRoom), through extend itself, so the built road is read too
-    // roomSearch: false (the panel while a drag runs; the second reader's finding 5: the search costs 30-61 ms a refused list, up to 549) asks only whether the list lays:
+    // roomSearch: false (the panel while a drag runs; the search costs 30-61 ms a refused list, up to 549) asks only whether the list lays:
     // no trial, so a refusal names its mark and no room (flowRefusal), and a list that lays is the same piece
     const trial = opts.roomSearch === false ? null : { first: !!(transition && typeof transition === 'object' && Number.isFinite(transition.phi)), lays: (m) => flowLays(() => extend(doc, flowMoved(opts, m))) };
     laid = flowBank(laid, marks, from.phi.v, held ? from.phi.m : 0, a0, trial);
@@ -1182,15 +1180,15 @@ function extend(doc, opts = {}) {
     const w = opts.bankCheck !== false && flowBuiltWrong(doc, laid, marks, from.phi.v);
     if (w) throw flowRefusal(w, marks, length, trial);
   }
-  // D677 (b): a right width brought back to the width ENDS there, flat (its last two control points 0), as an edge that ends at 0 does: the width's fit ends a hair off
+  // A right width brought back to the width ENDS there, flat (its last two control points 0), as an edge that ends at 0 does: the width's fit ends a hair off
   // its target (-0.0109 m measured on a 40 m ramp), and a right width left that far off would split every piece after it, and write wd and core/7, for good
   if (split) {
     const li = lists.wd, endAsked = li && li.items.length ? li.items[li.items.length - 1].target : targets.wd, wd = laid.channels.wd, n = wd.length;
     if (endAsked === 0 && (wd[n - 1] !== 0 || wd[n - 2] !== 0)) { const z = wd.slice(); z[n - 1] = 0; z[n - 2] = 0; laid = { ...laid, channels: { ...laid.channels, wd: z } }; }
   }
-  // (L264 pinned a held width's last two control points here: the FITTED hold could not end level on a piece with no inner knot. Laid by rampControl since L268,
+  // (A held width's last two control points were once pinned here: the FITTED hold could not end level on a piece with no inner knot. Laid by rampControl now,
   // every control point from half its ramp on is the head's width, the last two included: the pin is gone.)
-  // D678: the held width, laid last on its own inserted knots (layHold), so nothing above was laid on them; widthHold 'later' (turnby.js) leaves it to the caller
+  // The held width, laid last on its own inserted knots (layHold), so nothing above was laid on them; widthHold 'later' (turnby.js) leaves it to the caller
   if (hold && opts.widthHold !== 'later') laid = layHold(laid, hold);
   if (opts.bankCheck !== false) bankAsBuilt(doc, laid, deferred);   // a caller that reshapes the piece after (turnby.js) checks the piece it returns instead
   return D.appendPiece(doc, laid);
@@ -1201,7 +1199,7 @@ function extend(doc, opts = {}) {
  * shorter than the comfort length (SECOND_MIN_K·√degrees, where the change's own quintic reaches that bar) is spread back over the value it held before its mark, EXCEPT
  * where the road turns (bankPlan moves a turning road's bank by at most 4°) and where the change turns the bank back the other way (bankPlan pins a bank's turning point, so
  * its rounding stays after the mark). Measured: on a straight road's end, a change carrying on from a bank held still holds from 58 m for 5° and from 136 m for 20° (the
- * comfort length 70 and 141); on the user's 125 m piece it holds and reaches every change tried, to −90° over 77.5 m, both because the piece turns (−90° and back) and,
+ * comfort length 70 and 141); on a reported 125 m piece it holds and reaches every change tried, to −90° over 77.5 m, both because the piece turns (−90° and back) and,
  * on a straight piece too, because its extra bank goes back the other way from its first 0.13°; the same way as the first bank, a straight piece rounds it back. So a change the
  * comfort length does not pass is laid when, on THIS piece as built (with the piece before it, whose bank the joint carries), the built bank stays within BUILT_TOL of the
  * document from 250 m before its mark to its end and never leaves the document's range there, and refused otherwise, by name, with the length the comfort length finds that

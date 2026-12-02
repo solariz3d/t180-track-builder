@@ -42,7 +42,7 @@ const MACH6 = Object.freeze({
   downforceRay: Object.freeze({ upM: 0.4, aheadM: 1.0, lengthM: 1.0, fullWithinM: 0.5, noneAtM: 0.9 }),
   // THE DOWNFORCE ITSELF: `-200 × horizontal speed × suction`, along the
   // car's own up axis, so it presses the car onto the road whichever way the road faces; TOTALMASS 850 (§5). 2.4 g at 100 m/s, 6.46 g at 970 km/h.
-  // The research marks the m/s reading UNVERIFIED; the user's full-speed laps of ELYSIUM (2026-10-15: crests and an inverted stretch this check
+  // The research marks the m/s reading UNVERIFIED; full-speed laps driven on ELYSIUM (2026-10-15: crests and an inverted stretch this check
   // called red, driven clean) are the evidence for it. Counted where the road holds the car (leaves-surface, holds-above, no-speed-holds), with
   // the suction full: a road under the ray. Where the ray loses the road (a gap, a jump lip) the downforce-ray-gap check is the one that speaks.
   // NOT counted in the load (fN_g) the 90 g and 20 g lines judge: those were measured on real laps, downforce already in them.
@@ -54,11 +54,11 @@ const MACH6 = Object.freeze({
   // sharper than any proven track's p90: AMBER (FINDINGS.md:110-111 calls such seams red but "inferred, not yet observed
   // failing"; ARCHITECTURE.md:81-87, the master, leaves them off the red list).
   seamP90Deg: 5.9,
-  // ARCHITECTURE.md:85 "drivable surfaces stacked within about 2 m": INFORMATION, not red. The user, 2026-10-22: "the reds are bullshit, the
-  // tracks can be under 2m apart as long as the geometry isnt clipping into eachother". Geometry that clips is red as self-intersection; a stack that
+  // ARCHITECTURE.md:85 "drivable surfaces stacked within about 2 m": INFORMATION, not red (2026-10-22): roads may
+  // be under 2 m apart as long as the geometry does not clip. Geometry that clips is red as self-intersection; a stack that
   // does not clip is still measured (src/validate/index.js stacked) and reported in the result's info, with this distance.
   stackedM: 2,
-  // The user (2026-10-22 15:34, asked how little room under another road should warn): "i think 1m is good". A road with another passing over it, without
+  // The room under another road that warns, 1 m (2026-10-22). A road with another passing over it, without
   // clipping, closer than this along its normal is AMBER ('low-overhead'): a car on it would hit the road above. It does not block an export.
   overheadM: 1,
   // Two passes of the road whose edges come within this distance, side by side, are INFORMATION

@@ -123,7 +123,7 @@ function flowCell(mesh, segments, set, cell, node) {
  */
 const RUNS = new WeakMap();
 // the across arc a section must move by, from one segment to the next, before a row's start arc is taken from the segment before (0.1 mm: a section that eases
-// moves by millimetres to centimetres a 2 m segment, his tube narrowing 60 -> 32 m by about 3 cm at the roof)
+// moves by millimetres to centimetres a 2 m segment, a tube narrowing 60 -> 32 m by about 3 cm at the roof)
 const SAME_ARC_M = 1e-4;
 function ringRunN(st, segments, i, tileWidth) {
   if (!closedRing(segments[i]) || !(tileWidth > 0)) return null;

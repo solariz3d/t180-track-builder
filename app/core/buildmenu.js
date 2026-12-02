@@ -20,7 +20,7 @@ function ask(ctx = {}) {
   return got;
 }
 
-// (the user's call): SCULPT MODE is the first item, a tick, since a Build | Sculpt switch in the top bar does not fit (app/test/menubar-page.test.js
+// SCULPT MODE is the first item, a tick, since a Build | Sculpt switch in the top bar does not fit (app/test/menubar-page.test.js
 // rows 8 and 17 measured it: 87 px over at 900 px, 16 px at 1400; hence the menu). It sets the shell's st.sculpt and nothing else (mid-drag the shell refuses: "finish
 // the brush drag first"); Tab does the same. It replaced the "Brush" toggle that stood before Close the loop. IN SCULPT every command that places or closes is disabled,
 // its reason "in Sculpt" in the tooltip.
@@ -35,7 +35,7 @@ function items(ctx) {
     { label: 'Straight', run: b.straight, ...off },
     { label: 'Level', run: b.level, ...off },
     { label: 'To floor', run: b.toFloor, ...off },
-    // Level end of <piece> (the user, 2026-11-09, his pick: "i like keeping the level where it is in B"): the SELECTED piece ends level over its last stretch, whose start
+    // Level end of <piece>: the SELECTED piece ends level over its last stretch, whose start
     // is then dragged on the track (app/core/leveltail.js); with none selected it is not disabled: pressing it says why
     { label: b.levelEndLabel || 'Level end of a selected piece', run: b.levelEnd || (() => {}), title: 'the selected piece ends straight and level over its last stretch, its turn kept; then drag the start of its span on the track to begin earlier or later', ...off },
     { separator: true },

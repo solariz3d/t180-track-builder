@@ -1,7 +1,7 @@
 // release-frame.test.js: node --test app/test/release-frame.test.js   (under the heavy-run lock; about two minutes)
-// The user: "even turning a 1000m straight isnt smooth and laggy as hell". Measured 2026-10-19: LETTING GO of a handle
+// Even turning a 1,000 m straight was not smooth. Measured 2026-10-19: LETTING GO of a handle
 // built the exact ghost of the piece at once, inside the pointer-up: 60 ms at 1,000 m, 280 at 5,000, a second at 20 km, the page frozen meanwhile; and a number typed into a field of the
-// panel cost 13 ms. On the real page (app/index.html) in HEADLESS Chrome (never a window, muted), served from this checkout, frames uncapped as in drag-frame.test.js. The bar is the user's
+// panel cost 13 ms. On the real page (app/index.html) in HEADLESS Chrome (never a window, muted), served from this checkout, frames uncapped as in drag-frame.test.js. The bar is a
 // 165 Hz display, 6.0 ms. The cost of an action is the LONGEST piece of main-thread work it causes: the pointer-up handler itself (taken between a capture
 // listener and a bubble listener on the window) and each animation frame's callbacks after it. Each case is run again once if it misses, so another process running beside it does
 // not fail the row (a case passes when either run does; every run's figures are in the message). Skipped, with the reason, where there is no Chrome. Rows:
@@ -25,7 +25,7 @@ const skip = CHROME ? false : 'no Chrome here (set CHROME_PATH): the release is 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.cjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.css': 'text/css' };
 const LOOKS = ['aqua', 'skyline', 'glass', 'aurora', 'sigil'];
-const BUDGET = 6.0;          // ms: the user's display is 165 Hz (6.06 ms a frame), the ruled bar
+const BUDGET = 6.0;          // ms: a 165 Hz display (6.06 ms a frame), the bar
 const RUNS = 2;
 
 let srv, ch, ws, dir, base, send, ev, errors = [];
@@ -90,7 +90,7 @@ async function release(look, length, kind, settleMs) {
   // the view frames the new piece after it is typed (it eases there): the handle is pressed once it has held still for three looks, 100 ms apart
   let list = await handlesNow(), h = null;
   for (let i = 0, still = 0, was = null; i < 60 && still < 3; i++) {
-    await sleep(100); list = await handlesNow(); h = list.find((c) => !/^extra:/.test(c.kind) && (kind === 'turn' ? /turn/i.test(c.kind) : c.kind === 'length'));   // AMENDED (L140, pane C): the field's OWN turn handle; a turn now also has an "extra turn" handle (extra:turnDeg:0), which /turn/ matched   // of the matching handles, the one nearest the stage's middle
+    await sleep(100); list = await handlesNow(); h = list.find((c) => !/^extra:/.test(c.kind) && (kind === 'turn' ? /turn/i.test(c.kind) : c.kind === 'length'));   // AMENDED: the field's OWN turn handle; a turn now also has an "extra turn" handle (extra:turnDeg:0), which /turn/ matched   // of the matching handles, the one nearest the stage's middle
     still = h && was && Math.hypot(h.x - was.x, h.y - was.y) < 0.5 ? still + 1 : 0; was = h;
   }
   assert.ok(h, `${look}: the ${kind} handle is on the stage (handles: ${JSON.stringify(list.map((c) => c.kind))})`);

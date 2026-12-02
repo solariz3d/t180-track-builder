@@ -1,4 +1,4 @@
-// keys.js: the app's keys, MOVED here from app/shell.js as they were (the user's undo request: removing the Pieces mode
+// keys.js: the app's keys, MOVED here from app/shell.js as they were (removing the Pieces mode
 // must not remove its keys). The equation page binds them to the core shell (app/index.html); app/shell.js re-exports keyAction so its
 // own tests and drivers are unchanged. Undo and redo work inside a field too (below).
 'use strict';
@@ -8,8 +8,7 @@
  * REMOVING THE HEAD TAKES Ctrl+Backspace (or Cmd+Backspace). A bare Backspace does nothing: it is the key most often hit
  * by accident, and a confirm step would interrupt every deliberate removal, which is one undo step anyway. So the guard
  * is a modifier, not a dialog. Letters without Ctrl belong to the panels (the cameras use them).
- * UNDO AND REDO WORK FROM ANYWHERE (the user: "make it like photoshop or video editing programs, cntrl z and what ever
- * to go forward and back"): Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z act on the TRACK with the focus in a number field, a checkbox or a select
+ * UNDO AND REDO WORK FROM ANYWHERE, as in an image or video editor: Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z act on the TRACK with the focus in a number field, a checkbox or a select
  * too. Only a TEXT-ENTRY field (`inText`: the track's name, the share code box) keeps them for its own text, as an editor's text box
  * does. Ctrl+S and Ctrl+Backspace are unchanged: in ANY field (`inField`) they stay the field's, so Ctrl+Backspace there deletes a
  * word, never the track's head. A caller that passes no `inText` (app/shell.js's own tests) gets the old rule: any field keeps all.
@@ -27,7 +26,7 @@ function keyAction({ key, ctrlKey, metaKey, shiftKey, inField, inText }) {
 }
 
 /**
- * SCULPT'S KEYS (the user's go of 2026-10-20 14:53): Tab toggles Sculpt mode (Blender's Tab; Build ▸ Sculpt mode is the same switch), Esc drops an open brush drag, [ and ] narrow
+ * SCULPT'S KEYS: Tab toggles Sculpt mode (Blender's Tab; Build ▸ Sculpt mode is the same switch), Esc drops an open brush drag, [ and ] narrow
  * and widen the radius, and 1-9 pick the tool (1 Grab, 2 Stretch, 3 Bend, 4 Climb, 5 Twist, 6 Width, 7 Cup, 8 Edge, 9 Smooth). No letters (above: the cameras use them),
  * and never with Ctrl, Alt or Shift held (Shift+Tab moves the focus back). IN A FIELD every one of them is the field's: a digit or a bracket is typed, Tab moves to the
  * next field, Esc is the field's own. (inField, not inText, decides Tab here, the stricter reading: a number field's Tab is how the Extend fields are walked.)

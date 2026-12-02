@@ -1,5 +1,5 @@
 // preview-lod-frame.test.js: node --test app/test/preview-lod-frame.test.js   (under the heavy-run lock; about two minutes)
-// The user, 2026-10-31, on long tracks: "in the previewer, the track doesnt have to be full fidelity topography until it is exported to ease strain on preview", and the
+// On long tracks (2026-10-31) the preview need not be full-fidelity topography until export, and the
 // preview is to hold the display's refresh rate (one frame at 144 Hz is 6.9 ms). A 100 km track (200 pieces: 800 m straights and quarter turns of 400 m radius, bowl
 // font) is opened through File ▸ Open in the real page (app/index.html) in HEADLESS Chrome (never a window), served from this checkout, the native side stood in for by
 // a page script that answers the open. Then, with nothing moving, every animation frame is timed WITH gl.finish() after it, so the GPU's work is in the figure (Chrome
@@ -30,7 +30,7 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
 /** the 100 km track's saved text, built by the shell as a user would extend it */
 async function longTrack() {
   // AMENDED BY NAME (2026-11-02, the pass clearance): each 800 m piece keeps the turn before it, so this 100 km track circles back over itself again and again, which
-  // the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces from the core's own
+  // the builder now refuses to lay (the underside's bulk needs the clearance); the same pieces from the core's own
   // extendCorner (what the shell's extend runs), committed as one edit (commitDoc)
   const s = await createCoreShell({ autosaveMs: 0 }), R = 400, Q = (Math.PI * R) / 2, TB = require('../../src/core/turnby.js'); let m = 0, i = 0, d = s.getState().history.present;
   while (m < 100000) {

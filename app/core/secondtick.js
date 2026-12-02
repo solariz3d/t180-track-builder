@@ -1,12 +1,12 @@
-// secondtick.js: THE LATER CHANGES ON THE GHOST (L135 the bank's tick; L139 every field, any number). Two things are drawn on the next-piece ghost and dragged there:
+// secondtick.js: THE LATER CHANGES ON THE GHOST (the bank's tick first; now every field, any number). Two things are drawn on the next-piece ghost and dragged there:
 //   MARKS: one per change a field already has (the panel's rows), where that change starts: short strokes across the road in the field's handle colour
-//          (app/core/handles.js KINDS), at the field's own place across it, read the way the user's red marks read (2026-11-05: "look where red marks are"): bank on
+//          (app/core/handles.js KINDS), at the field's own place across it, placed as red marks on a reported drawing were (2026-11-05): bank on
 //          both edges, climb at the centre, cup at ±0.3 of the half width, turn just outside the edge and width just inside it (the three share the edge, lat 1, so
 //          they are nudged apart in screen pixels), the left and right edge at ±0.65 on their own side. A mark is dragged ALONG the piece: it moves that change's from.
-//   OFFERS: (the user, 06:53Z: "more and more room keeps getting made inbetween, giving room for the next drag icon to show itself") one fainter handle per field,
+//   OFFERS: as room opens between changes, the next drag handle shows itself: one fainter handle per field,
 //          where the panel says the next change has room (panel.js offersAt). Dragged like that field's handle (handles.js screenAxis, dragPixels, targetFor, the same
 //          maths), it makes that field's next change; a press with no movement makes nothing.
-// A canvas over the preview (#preview), redrawn every animation frame like the flights (app/core/flightlayer.js); (L251) a label's window is an element over it
+// A canvas over the preview (#preview), redrawn every animation frame like the flights (app/core/flightlayer.js); a label's window is an element over it
 // (app/core/markwindow.js layer), so the look's blur is real. The preview is not changed: the pose comes from
 // 't180:view' and the ghost from 't180:ghost-request' ({ samples, segments, jump, s0 }). A press on a mark or an offer is taken in the capture phase, so the handles
 // and picking beneath never see it; any other press goes on to them.
@@ -14,11 +14,10 @@
 //   styleOf(field)                          -> { colour, lat, sides, nudgePx, kind }   the field's look: its handle kind's colour and place
 //   stationAt(ghost, from)                  -> sample | null                           the ghost's station nearest s0 + from (null off the piece or on a jump's ghost)
 //   markStroke(ghost, mark, pose, W, H)     -> { field, index, s, strokes: [{ a, b }] } | null   pure: the mark's strokes in css px
-//   tickAt(ghost, at)                       -> { s, a, b } | null                      (L135) the station and the points ±at.half across it
+//   tickAt(ghost, at)                       -> { s, a, b } | null                      the station and the points ±at.half across it
 //   markText(field, index, from, to, L)     -> 'Extra bank · 500.00 m → end · rolls over 500.00 m · drag to start earlier or later' | ''
 //   stretchStrip(ghost, mark)               -> [{ s, a, b }] | null                     the road across, from the mark's from to its to (half → halfTo)
-// (the user, 2026-11-07 11:37Z: "when you move the mouse right and left when clicking the point i marked, it drags the other point up and down the track,
-// defintelly needs labels"): a mark whose item carries a label (the panel's
+// (2026-11-07: a mark dragged without a label read as moving another point up and down the track): a mark whose item carries a label (the panel's
 // marksAt gives one to every extra change, the fields with an extra handle) is drawn with the stretch it changes tinted in its colour, small arrows along the road on the tick,
 // and its label beside it. item.lit (its extra handle hovered or dragged) draws all three brighter, so the handle and the tick it moves are seen as one.
 //   mount(stage, win, itemsNow, hooks)      -> { drawNow(), marks(), offers(), unmount() }
@@ -28,11 +27,11 @@
 const M = require('../camera/math.js');
 const HD = require('./handles.js');
 const { tokensOf } = require('../lib/tokens.js');
-const MW = require('./markwindow.js');   // L242: the label's window and the marks' colours, each theme's own
+const MW = require('./markwindow.js');   // the label's window and the marks' colours, each theme's own
 
-const EDGE_COLOUR = '#3fd0c9';   // the left and right edge have no handle kind in handles.js, so no colour of their own there: this one is the panel's (L139)
+const EDGE_COLOUR = '#3fd0c9';   // the left and right edge have no handle kind in handles.js, so no colour of their own there: this one is the panel's
 const STROKE_PX = 7, NUDGE_PX = 10, HIT_PX = 10;
-// L241 (the user, 2026-11-26, his screenshot "it is way too cluttered the UI representing the turns"): AT REST a mark is one small dot on the road in its colour, at its first
+// (2026-11-26, to unclutter the view): AT REST a mark is one small dot on the road in its colour, at its first
 // stroke's centre (inside the grab it always had); its stroke, arrows, tinted stretch and label are drawn only while it is SHOWN: hovered, lit (its extra handle hovered or
 // dragged), dragged by its tick, or for FLASH_MS after it was added. Grabbing and dragging are unchanged (the strokes are still computed and hit as before)
 const DOT_PX = 4.5, FLASH_MS = 2000;
@@ -44,7 +43,7 @@ const STYLE = Object.freeze({
   cup: { kind: 'cup', lat: HD.KINDS.cup.lat, sides: [1, -1], nudgePx: 0 },
   edge: { kind: 'cup', lat: 0.65, sides: [1], nudgePx: 0, colour: EDGE_COLOUR },   // dragged with the cup's maths: degrees across, as the cup's handle
   edgeR: { kind: 'cup', lat: 0.65, sides: [-1], nudgePx: 0, colour: EDGE_COLOUR },
-  widthR: { kind: 'width', lat: HD.KINDS.width.lat, sides: [-1], nudgePx: -NUDGE_PX },   // D677 (b): the right side's width, on the right side only
+  widthR: { kind: 'width', lat: HD.KINDS.width.lat, sides: [-1], nudgePx: -NUDGE_PX },   // the right side's width, on the right side only
 });
 function styleOf(field) {
   const s = STYLE[field]; if (!s) throw new Error(`secondtick: no field "${field}"`);
@@ -76,7 +75,7 @@ function markStroke(ghost, mark, pose, W, H) {
   }
   return strokes.length ? { field: mark.field, index: mark.index, s: m.s, strokes } : null;
 }
-/** (L135) the station nearest s0 + at.from, and the points at.half to its right (a) and left (b) */
+/** the station nearest s0 + at.from, and the points at.half to its right (a) and left (b) */
 function tickAt(ghost, at) {
   if (!at) return null;
   const m = stationAt(ghost, at.from); if (!m) return null;
@@ -123,9 +122,9 @@ function mount(stage, win, itemsNow, hooks = {}) {
   canvas.setAttribute('aria-label', 'later changes');
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4';
   stage.append(canvas);
-  const wins = MW.layer(stage, win, T, { z: 4, name: 'later changes' });   // L251: the labels' windows, elements over this canvas
+  const wins = MW.layer(stage, win, T, { z: 4, name: 'later changes' });   // the labels' windows, elements over this canvas
   const ask = (name) => { let got = null; doc.dispatchEvent(new win.CustomEvent(name, { detail: { reply: (x) => { got = x; } } })); return got; };
-  let raf = 0, sized = '', drawnMarks = [], drawnOffers = [], last = { ghost: null, pose: null, W: 0, H: 0 }, drag = null, placed = [], hover = null, flashes = [], prevByField = null;   // L241: the mark under the pointer, the marks just added, the froms the last draw had per field
+  let raf = 0, sized = '', drawnMarks = [], drawnOffers = [], last = { ghost: null, pose: null, W: 0, H: 0 }, drag = null, placed = [], hover = null, flashes = [], prevByField = null;   // the mark under the pointer, the marks just added, the froms the last draw had per field
   // The HUD's bottom edge in css px of the stage (the top readout, app/core/valuesoverlay.js, the same element labels.js keeps clear of), read at most every
   // 200 ms as labels.js reads its panels (reading a box forces a layout); 0 on a page without it
   let hudAt = -Infinity, hudNow = 0;
@@ -151,7 +150,7 @@ function mount(stage, win, itemsNow, hooks = {}) {
       if (now.length === was.length + 1) { const fresh = now.filter((x) => !was.some((y) => Math.abs(x - y) < 1e-6)); if (fresh.length === 1) flashes.push({ field: f, from: fresh[0], until: nowMs + FLASH_MS }); }
     }
     flashes = flashes.filter((x) => x.until > nowMs);
-    prevByField = pose ? byField : null;   // a draw with no ghost (the panel cleared it) saw no marks, which is not "none": the ghost's return is a first draw and flashes nothing (pane C, L241 read, V4)
+    prevByField = pose ? byField : null;   // a draw with no ghost (the panel cleared it) saw no marks, which is not "none": the ghost's return is a first draw and flashes nothing
     drawnOffers = pose ? (items.offers || []).map((of) => { const d = markStroke(ghost, { ...of, nudgePx: of.nudgePx, sides: [of.sides[0]] }, pose, W, H); return d ? { ...d, item: of, at: { x: (d.strokes[0].a.x + d.strokes[0].b.x) / 2, y: (d.strokes[0].a.y + d.strokes[0].b.y) / 2 } } : null; }).filter(Boolean) : [];
     const ctx = canvas.getContext ? canvas.getContext('2d') : null;
     if (ctx) {
@@ -201,10 +200,10 @@ function mount(stage, win, itemsNow, hooks = {}) {
     const nx = -uy, ny = ux, sgn = ny > 0 ? -1 : 1, ox = c.x + nx * 44 * sgn, oy = c.y + ny * 44 * sgn;   // 44 px: past the tick's arrows (reach 26)
     const avoid = (typeof hooks.avoid === 'function' ? hooks.avoid() || [] : []).concat(placed);   // the handles' boxes, and the labels already placed this draw
     const r = placeLabel({ x: ox - w / 2, y: oy - hgt, w, h: hgt }, { W, H, top: hudBottom(), avoid }), bx = r.x, by = r.y; placed.push(r);
-    wins.put({ x: bx, y: by, w, h: hgt }, lines, paint(d.item), { edge: 1.5, lit: !!d.item.lit, firstY: 12 });   // L242: the theme's window; L251: an element (markwindow.js layer)
+    wins.put({ x: bx, y: by, w, h: hgt }, lines, paint(d.item), { edge: 1.5, lit: !!d.item.lit, firstY: 12 });   // the theme's window, an element (markwindow.js layer)
     ctx.restore();
   };
-  // L242: a mark's colour as the theme draws it (handles.js paintOf: --mark-<field> over today's); the edge's own colour is --mark-edge; the rim under it all --mark-rim
+  // a mark's colour as the theme draws it (handles.js paintOf: --mark-<field> over today's); the edge's own colour is --mark-edge; the rim under it all --mark-rim
   const paint = (it) => (it.field === 'edge' || it.field === 'edgeR' ? MW.colourOf(T, 'edge', it.colour) : HD.paintOf(T, it.kind));
   const rim = () => T.css('--mark-rim', T.css('--ink', '#0b0d11'));
   const keyOf = (it) => `${it.field}:${it.index}`;
@@ -219,7 +218,7 @@ function mount(stage, win, itemsNow, hooks = {}) {
   const down = (e) => {
     if (e.button !== undefined && e.button !== 0) return;
     const p = local(e);
-    if (hooks.yields && hooks.yields(p)) return;   // L140 (B's G4, G10): the press is a handle's
+    if (hooks.yields && hooks.yields(p)) return;   // the press is a handle's
     const offer = drawnOffers.find((d) => Math.hypot(d.at.x - p.x, d.at.y - p.y) <= HIT_PX);
     const mark = offer ? null : hitMark(p);
     if (!offer && !mark) return;

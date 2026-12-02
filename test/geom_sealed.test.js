@@ -1,5 +1,5 @@
 // geom_sealed.test.js: node --test test/geom_sealed.test.js
-// D343: src/geom/profile.js sealed(P), a FROZEN copy of a profile, so offsetAt takes its running sums for a profile a caller builds and then reads at many u (the
+// src/geom/profile.js sealed(P), a FROZEN copy of a profile, so offsetAt takes its running sums for a profile a caller builds and then reads at many u (the
 // checker's cup blend at a station, a joint's two cross-sections). The numbers must not change: the running sums add the same pieces in the same order. Rows:
 //   1  the copy is frozen (and its u and psi), the original is untouched, and a frozen profile is handed back as it is
 //   2  offsetAt on the copy is the original's, bit for bit, at every u, on a bowl's edge profile and on a blend between two

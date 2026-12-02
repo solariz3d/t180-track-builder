@@ -1,12 +1,12 @@
-// validate_bank_cup_edge.test.js: the stacked bank + cup + edge warning (D463; the user, 2026-10-25, on TEST 10: the car "clips and becomes unstable at higher speeds
-// and Gs into the curve, without the side flip ups it didnt happen", so warn where "banking, plus cupping, plus extra banking with the side values" stack). AMBER
+// validate_bank_cup_edge.test.js: the stacked bank + cup + edge warning (a reported case, 2026-10-25, on TEST 10: the car clipped and went unstable at speed into the curve, and
+// not without the raised edges, so warn where bank, cup and edge stack). AMBER
 // 'bank-cup-edge': the cross-slope change over the car's 2 m on the side the bank raises passes 8°, where all three are there. Rows:
 //   1  a right turn banked 30°, cupped 15°, its left (raised) edge at 30°: amber over the piece, never red, its source beside it, u at the raised rim
 //   2  the same turn with any one of the three removed (bank 0, cup 0, edge 0) is silent
 //   3  a flat level road is silent, and an empty track is refused before any check, as before
 //   4  an edge on one side only: on the side the bank raises it warns (left or right, mirrored); on the side the bank lowers it is silent
 //   5  the bar: a 10° edge on the same turn changes the slope under the car by less than 8° and is silent; 20° is past it and warns
-//   6  the panel's words are the user's terms, the rule id and source in the hover title; revalidate gives the same warning as validate
+//   6  the panel's words are plain terms, the rule id and source in the hover title; revalidate gives the same warning as validate
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');

@@ -1,6 +1,5 @@
 // preview-stuck.test.js: node --test app/test/preview-stuck.test.js
-// The camera kept flying in one direction after every key was let go (the user: "sometimes movement will become stuck in one direction and i button mash to make it
-// stop"), while pressing the movement keys, Shift, and the right button to look. preview.js already lets go of every held key on blur and when the
+// The camera kept flying in one direction after every key was let go, while pressing the movement keys, Shift, and the right button to look. preview.js already lets go of every held key on blur and when the
 // page is hidden (the 2026-09-29 runaway camera), and reads a key-up by its physical key, so ANOTHER path loses a key-up.
 //
 // THE HARNESS drives the REAL preview mount (app/preview/preview.js createPreview) with a fake window and document, under a model of what the host (WebView2 and

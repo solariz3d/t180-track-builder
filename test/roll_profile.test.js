@@ -1,7 +1,6 @@
 // roll_profile.test.js: node --test test/roll_profile.test.js
 // The instrument the smooth-bank rows read with (test/roll_profile.js), held to known answers. The builder's own checker reads the roll over a 20 m chord and
-// so averages a stop away (a roll that halts at a mark and starts again); this instrument reads it over 4 m and names each stop. Plan: lighthouse
-// exo_memory/loop/plan_t180_smooth_banked_turns_2026-11-24.md, Part 0.
+// so averages a stop away (a roll that halts at a mark and starts again); this instrument reads it over 4 m and names each stop.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');

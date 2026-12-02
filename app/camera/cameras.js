@@ -1,7 +1,5 @@
 // cameras.js: the preview's cameras, with no DOM and no GL, so they run headless under node --test and unchanged in the
-// webview. The user, 2026-09-27 12:20: "the perspective can be like looking forward where you are placing the track
-// as it grows, maybe even different camera angles too or free came mode with the mode that looks in the direction the
-// track is being built".
+// webview. The views look forward along where the track is being placed as it grows, with other angles and a free camera.
 //
 //   MODES, in the order the switch key walks them:
 //     build     THE DEFAULT. Behind and above the build head, looking along the growth direction T, following the head.
@@ -98,7 +96,7 @@ function fitOverhead(bounds, aspect, f, fov, zoom = 1, head = null) {
     hf = Math.max(hf, Math.abs(dot(d, f))); hr = Math.max(hr, Math.abs(dot(d, r)));
   }
   const t = Math.tan(fov / 2), dist = Math.max(hf / t, hr / (t * aspect), 10) * 1.08 * zoom;
-  // ZOOMED IN, THE VIEW SLIDES FROM THE BOX CENTRE TO THE HEAD (L130-R, measured): the box centre of a curved or closed track is off the
+  // ZOOMED IN, THE VIEW SLIDES FROM THE BOX CENTRE TO THE HEAD (measured): the box centre of a curved or closed track is off the
   // road, and a view shrunk around it holds no road (a black preview). With w = min(1, zoom) the centre lies w of the way from the head to
   // the box centre: at zoom ≥ 1 it is the box centre (the whole track, unchanged), and the head's offset from the view's centre is
   // ≤ w·(its offset in the box) ≤ zoom·hf, inside the view's half-extent 1.08·zoom·hf, so the head is in view at every zoom.

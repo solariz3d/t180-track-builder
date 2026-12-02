@@ -1,6 +1,6 @@
 // core-widthlike.test.js: node --test app/test/core-widthlike.test.js
-// The "width like…" drop-down beside Extend's width field (app/core/widthlike.js, mounted by app/core/panel.js). The user: "a drop down that tells you
-// the width of different known t-180 tracks, such as track H, track N, track G". The entries, the tube's round-and-across wording, and the PANEL mounted on a
+// The "width like…" drop-down beside Extend's width field (app/core/widthlike.js, mounted by app/core/panel.js): the width
+// of known T-180 tracks (track H, track N, track G and others). The entries, the tube's round-and-across wording, and the PANEL mounted on a
 // small fake DOM (the readout tests' own), read back as the text and the options it shows.
 'use strict';
 const test = require('node:test');

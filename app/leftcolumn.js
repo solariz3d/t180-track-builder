@@ -1,6 +1,6 @@
-// app/leftcolumn.js: THE LEFT COLUMN CLEARS AWAY (L254). node --test app/test/leftcolumn-page.test.js (the real page in headless Chrome)
-// The user's ask, 2026-11-26: the column with the Extend fields at the window's edge, out of the way when the pointer leaves it and back when the pointer returns,
-// to give the preview more room. Read as SEE-THROUGH, from that purpose, and he has been told the reading. The cleared opacity is one value, index.html's
+// app/leftcolumn.js: THE LEFT COLUMN CLEARS AWAY. node --test app/test/leftcolumn-page.test.js (the real page in headless Chrome)
+// The column with the Extend fields at the window's edge, out of the way when the pointer leaves it and back when the pointer returns,
+// to give the preview more room. Read as SEE-THROUGH, from that purpose. The cleared opacity is one value, index.html's
 // --left-cleared; another reading is a change to that one line.
 //   · IT CLEARS when the pointer has been off the column for CLEAR_DELAY_MS (so crossing it does not flicker), once the pointer has been on it at least once (a fresh
 //     start shows it until then), and only while nothing holds it (below). Cleared is index.html's #left.cleared: faded to --left-cleared over its .2 s

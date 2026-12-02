@@ -1,8 +1,8 @@
 // core_jump.test.js: node --test test/core_jump.test.js   (under the heavy-run lock, --max-old-space-size=4096; about a minute)
-// D258, A JUMP THE USER'S WAY (pane E; the plan: exo_memory/loop/plan_t180_free_jump_2026-10-06.md). It REPLACES D243's jump (a solved gap and a
+// A FREE JUMP. It REPLACES the earlier jump (a solved gap and a
 // generated landing ramp): a FREE flight (src/core/document.js flightPiece) carries the landing's start pose relative to the take-off end, and the
-// landing is ordinary road that starts there; the user places it by hand and tunes it by driving. CHANGED D258: every row below is restated for the
-// free jump; the D243 rows about the ramp's landing zone (row 3, row 5b) are REMOVED with it (nothing is computed about where the car lands). Rows:
+// landing is ordinary road that starts there; the user places it by hand and tunes it by driving. CHANGED: every row below is restated for the
+// free jump; the old rows about the ramp's landing zone (row 3, row 5b) are REMOVED with it (nothing is computed about where the car lands). Rows:
 //   1  the ops: Jump (jumpHere), the exact pose, the landing's own start (not C1), moving it while it is the head, refusals by name, LAND ON ROAD FIRST, round trip
 //   2  validation: the free jump's gap is intended; no arcs, zone or reach; a landing behind the take-off WARNS; a planted hole and a flight with no landing are red
 //   4  close(): a lap with a free jump closes, whole and local; the flight and the landing's start are the user's; the model predicts across the jump; FLIGHT_AT_END
@@ -28,7 +28,7 @@ const { createCoreShell, startLayout } = require('../app/core/coreshell.js');
 
 const R = 180, Q = (Math.PI * R) / 2, DEG = Math.PI / 180;
 const near = (a, b, eps, msg) => assert.ok(Math.abs(a - b) <= eps, `${msg || ''} ${a} vs ${b}`);
-/** A take-off: 300 m of bowl, the last 80 m climbing (the user gave it climb), the open end where the jump starts. */
+/** A take-off: 300 m of bowl, the last 80 m climbing (given climb), the open end where the jump starts. */
 const takeoff = () => extend(extend(D.createDoc('j'), { length: 220, family: 'bowl' }), { length: 80, targets: { kv: 0.002 } });
 /** A lap with a free jump: a 300 m take-off straight, the jump to a 300 m landing, four quarter turns at R 180, a 60 m straightening. Open. */
 function jumpLap(pose = {}) {
@@ -228,7 +228,7 @@ test('row 7: the readout of a flight gives its pose for the number boxes, its tu
   near(o.landing.headingDeg, 2, 1e-6); near(o.landing.pitchDeg, -2, 1e-6); near(o.landing.bankDeg, 0.05 / DEG, 1e-6);
   near(o.turnDeg, 2, 1e-6); near(o.bankToDeg, 0.05 / DEG, 1e-6);
 });
-// ── row 8: a jump takes off from a lip the brush raised or shifted (the user: "you should be able to add the climb to create the jump, then place the jump from it") ──
+// ── row 8: a jump takes off from a lip the brush raised or shifted (climb added to make the jump, then the jump placed from it) ──
 // The take-off is the road's end AS BUILT: the route's end moved by h along world up and l along the heading's left, leaving along the lifted road's own tangent (its pitch
 // tilted by the h slope, its heading by the l slope); the landing is that pose plus the flight's own. Before, the document refused a jump after an offset (FLIGHT_OFFSET).
 const SC = require('../src/core/sculpt.js');

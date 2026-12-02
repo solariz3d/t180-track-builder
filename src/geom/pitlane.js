@@ -16,13 +16,13 @@
 //           across-plane (it follows the road's bank and grade) at the height of the edge it leaves from
 //   A(s)  = the edge's outward across-direction tilted by φ: σ·L·cos φ + U·sin φ (= σ·L at φ = 0)
 //   w(s)  = the lane's WIDTH: TAPER_MIN_W at the leave, easing to the full width over divergeM (the same smoothstep as g), full along the run,
-//           easing back over mergeM (D593, the user 18:11: "like the pit IS the track"). It was the full width from the leave, so the lane began as a
+//           easing back over mergeM, so the lane reads as part of the track. It was the full width from the leave, so the lane began as a
 //           square slab beside the road with a corner at each end; now its OUTER edge leaves the road's edge tangentially too (w' = 0 there) and the
 //           lane grows out of the road. The mesh carries it as a profile BLEND on the diverge and merge parts (from TAPER_MIN_W to full and back)
 //   inner = e + A·g,  centre = e + A·(g + w/2)      σ = +1 on the left (+u), −1 on the right
 // JOINS WITH NO STEP. At the leave and the rejoin g = 0 and g' = 0, so the lane's inner edge IS the road's edge (same
 // point) and runs along it (same tangent: inner' = e' + A'g + Ag' = e').
-// The lane once tilted (on a test track it "flips up towards the beginning and end, it should be smooth even"): this
+// The lane once tilted (on a test track it flipped up toward its beginning and end, where it should have stayed even): this
 // was G1 across that edge, φ = ψe·(1 − g/offsetM), the lane leaving in the edge's own plane. Off a 30° edge (a cup 10°,
 // edge 20°) that lifted the lane's outer edge 4.2 m at both joins and laid it back level over the diverge and merge. Now
 // the lane is even; across the shared edge line the cross-slope steps from the edge's ψe to 0, the road's own lip.
@@ -56,7 +56,7 @@ const TAPER_MIN_W = 0.1;               // m: the lane's width where it leaves an
                                        // plank's, the join inside the 12° wedge between the skin's end edge and the plank's outer point. A triangle on two of them is at most
                                        // their spacing · sin(wedge) thick, so for the 1 cm sliver floor (held by test/export_apron.test.js row 18; the export itself warns
                                        // under acready.js SLIVER, 4 mm, in src/export/finalscene.js) they must be 1 / sin 12° = 4.8 cm apart
-                                       // (D593: at 10 cm they were 1.25 cm apart and the plank 0.5 cm thick; at 25 cm the join needed one triangle, whose long edge met the
+                                       // (at 10 cm they were 1.25 cm apart and the plank 0.5 cm thick; at 25 cm the join needed one triangle, whose long edge met the
                                        // skin's end row in a T and cracked; at 50 cm 6.25 cm, the plank 2.6 cm and the join 1.3 cm, every vertex shared)
 
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];

@@ -1,9 +1,9 @@
 // core_cup_export.test.js: node --test test/core_cup_export.test.js   (under the heavy-run lock, --max-old-space-size=4096; about a minute)
-// D190 seal, row 4: a closed lap whose turns carry a cup of 90° and of 150° (the start straight left uncupped, the last turn's first 40 m
+// Row 4: a closed lap whose turns carry a cup of 90° and of 150° (the start straight left uncupped, the last turn's first 40 m
 // returning the cup to the edge the start renders) goes through the app's export route (src/export/fromwords.js buildFromSegments, csp on, the
 // default) with no red for every family at w = 31 m; with csp off validation reds steep-without-raycast, which is the right refusal; and a
-// start straight that is itself cupped to 150° exports with a single-column grid (D226; it was refused at the grid before). A cup of 150° on a bowl narrower than the
-// downforce ray's 1 m gap is refused at the DOCUMENT (BAD_CUP), never reaching the export's incidental red (D190 seal, row 2).
+// start straight that is itself cupped to 150° exports with a single-column grid (it was refused at the grid before). A cup of 150° on a bowl narrower than the
+// downforce ray's 1 m gap is refused at the DOCUMENT (BAD_CUP), never reaching the export's incidental red (row 2).
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -39,7 +39,7 @@ for (const family of FAMILIES) {
     assert.throws(() => exportDoc(cupLap(family, 90), { csp: false }), (e) => e.name === 'ExportError' && e.code === 'RED' && /steep/i.test(e.message + JSON.stringify(e.red)), `${family}: csp false`);
   });
 }
-// D226 (ruling b): this row used to expect a REFUSAL here. The 150° cup's floor is 4.45 m wide: too narrow for two columns, wide enough for one
+// This row used to expect a REFUSAL here. The 150° cup's floor is 4.45 m wide: too narrow for two columns, wide enough for one
 // slot, so the grid now falls back to a single column on the centreline (src/markers/layout.js) and says so; the refusal by name is kept for a
 // floor that fits no slot (test/export_tube_grid.test.js row 2, a tube 20 m wide at 1.67 m), and it is still never a crash.
 test('row 4 (iii): a start straight cupped to 150° (a 4.45 m floor: not two columns, one slot) exports with a single-column grid and says so, not a crash', () => {

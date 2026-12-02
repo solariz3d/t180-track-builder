@@ -33,7 +33,7 @@ function reasonText(reason, car = MACH6) {
     'load-on-the-chassis': `the load is ${(car.chassisG || MACH6.chassisG)} g or more: the car rides on its chassis here, not its tyres. It has held up to 63 g for about 7 s on a continuous soft road with no step and no gap, and 62 g went through the road once: keep the surface continuous here (a warning)`,
     'wall-swerve': ((ws) => `on this wall (steeper than ${ws.tiltDeg}°) a climb change asks a sideways swerve here as hard as the hardest one driven (3.2 g, which recovered), while less than ${ws.holdG} g presses the car into the road: an estimate, not a known failure (a warning)`)(car.wallSwerve || MACH6.wallSwerve),
     'head-in-the-air': 'the open end is in the air: place the landing',
-    'landing-misses-zone': 'this jump may fly past its landing at the lap\'s speed (a warning: tune it by driving it in AC)',   // amber since the user's ruling
+    'landing-misses-zone': 'this jump may fly past its landing at the lap\'s speed (a warning: tune it by driving it in AC)',   // amber: a warning
     'jump-gap-not-forward': 'a jump lands behind its own take-off',
     'joint-step': 'the road steps between two pieces here (the cup and the piece next to it do not meet)',
     // THE CROSS-SECTION reds: the ids are the design's (`tube-too-narrow`, `roll-rate`; the
@@ -43,7 +43,7 @@ function reasonText(reason, car = MACH6) {
     'roll-rate': 'the road rolls about its own direction faster than any measured track (red over 1.21°/m, amber over 0.93°/m, read over 20 m): lengthen the roll',
     // the core's third red (checked against src/validate/index.js SRC): the ids above are the core's too, unchanged
     'edge-past-cap': 'the edge curves up past the most a road can hold (150° in all, 180° on an open tube): the walls would touch',
-    // (the user chose all three proposals): the centreline lift-off on an open track, and the road facing the ground
+    // the centreline lift-off on an open track, and the road facing the ground
     'leaves-surface': 'the car leaves the road surface here at full speed',
     'no-speed-holds': 'the road faces the ground here and nothing curves it toward the car: no speed holds the car on it',
     'holds-above': 'the road faces the ground here and holds the car only above a speed',

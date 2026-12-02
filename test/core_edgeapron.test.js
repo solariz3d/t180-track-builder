@@ -1,4 +1,4 @@
-// core_edgeapron.test.js: node --test test/core_edgeapron.test.js. D572 Part B: the edge apron's width is saved WITH THE TRACK (src/core/document.js edgeApronM), the
+// core_edgeapron.test.js: node --test test/core_edgeapron.test.js. The edge apron's width is saved WITH THE TRACK (src/core/document.js edgeApronM), the
 // width the export lays outside every open road edge (src/export/apron.js). A track that never set one carries no field, in memory and in the file, and exports at the
 // exporter's own default (2.0 m); a set width, 0 included, survives Save and Open; a width the exporter would refuse is refused here first.
 'use strict';

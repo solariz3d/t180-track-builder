@@ -1,9 +1,9 @@
-// core_helpers.js: shared by E's core tests (test/core_sculpt*.test.js, test/core_close*.test.js). Not a test file.
-// - gen(): the D185 registration's SEEDED generator of 20 nearly-closed tracks (seed 185, mulberry32), reproduced exactly from
-//   the sealed exo_memory/loop/d185/gen_tracks.js (pane B), so the tests run on the same 20 tracks the read checks.
+// core_helpers.js: shared by the core tests (test/core_sculpt*.test.js, test/core_close*.test.js). Not a test file.
+// - gen(): a SEEDED generator of 20 nearly-closed tracks (seed 185, mulberry32), reproduced exactly from
+//   a sealed generator, so the tests run on the same 20 tracks it made.
 // - piecesFrom(): a generated piece list as the core's channels (clamped cubic B-splines in each piece's local s, a knot every
 //   `h` m), each channel the Bloss ramp from the previous end value to the piece's target (02 §4, S(u) = 3u² − 2u³), fitted by
-//   least squares (03 §2) with D184's solver. A cubic lies in the spline space, so the fit reproduces the ramp to rounding.
+//   least squares (03 §2) with the core's solver. A cubic lies in the spline space, so the fit reproduces the ramp to rounding.
 'use strict';
 const PW = require('../tools/piecewise.cjs');
 
@@ -53,7 +53,7 @@ function val(ch, s) { const b = PW.basis(ch.knots, s); let v = 0; for (let a = 0
 function slope(ch, s) { const b = PW.basis(ch.knots, s); let v = 0; for (let a = 0; a < 4; a++) v += ch.ctrl[b.first + a] * b.D1[a]; return v; }
 
 /**
- * A generated track as a CORE document (src/core), built the way the D185 registration says: piece by piece with the core's
+ * A generated track as a CORE document (src/core), built piece by piece with the core's
  * extend, each piece's channels blended from the previous end to its targets over its whole length. The first piece starts
  * from the generated start values.
  */

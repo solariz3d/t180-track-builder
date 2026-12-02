@@ -1,6 +1,6 @@
 // vignette-page.test.js: node --test app/test/vignette-page.test.js   (under the heavy-run lock; about a minute)
-// The rings under the view's vignette, judged on the REAL PAGE as the user saw them (the user, 2026-11-02: "a persistant render artifact below the red
-// line i drew that traces it it follows me where eveer i go"; his shots were the space and underwater skins). The page (app/index.html), served from
+// The rings under the view's vignette, judged on the REAL PAGE as they were seen (a reported case, 2026-11-02: a render artifact that followed the view
+// everywhere; it was seen on the space and underwater skins). The page (app/index.html), served from
 // this checkout, in HEADLESS Chrome (never a window, muted), at 1920 x 1080, each skin chosen through Settings ▸ Theme's saved value; an empty track,
 // the Free view, the camera flown back and up (S, Space and Shift held, as a person would) so the lower view is open sky under the vignette; then
 // the page's own screenshot. Down columns of that lower view clear of the panels (x 300, 1500, 1700; rows 760 to 1030):

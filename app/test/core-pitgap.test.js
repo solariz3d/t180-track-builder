@@ -1,5 +1,5 @@
 // core-pitgap.test.js: node --test app/test/core-pitgap.test.js
-// THE PIT LANE'S SMALLEST GAP FROM THE ROAD (D677, pane A's A0 hand-back): the shell took a gap of 0, and the export then refused the lane on any road
+// THE PIT LANE'S SMALLEST GAP FROM THE ROAD: the shell took a gap of 0, and the export then refused the lane on any road
 // (on a flat 300 m straight: the lane's run meets the road along the shared edge line, and the downforce ray falls between them). Measured on synthetic
 // roads (flat, a 15° cup, the default font, turning 90°, a 30° cup, a 25° edge; both sides): red at 0, 0.005 and 0.01 m, clean from 0.02 m. The panel
 // now refuses a gap under PIT_GAP_MIN_M (src/doc/pitlane.js), by name, and every gap it accepts exports. Stored documents are untouched (a file with a gap
@@ -81,7 +81,7 @@ test('a stored document whose lane has a gap of 0 still loads, gap and all (stor
   assert.equal(s.getState().history.present.pitLane.offsetM, 0);
 });
 
-// ── the pit lane section mounted on a small fake DOM, as app/test/core-spawns-ui.test.js mounts it (pane O's read: pitui.js put sends the WHOLE stored lane) ──
+// ── the pit lane section mounted on a small fake DOM, as app/test/core-spawns-ui.test.js mounts it (pitui.js put sends the WHOLE stored lane) ──
 class El {
   constructor(tag, doc) { this.tagName = tag.toUpperCase(); this.ownerDocument = doc; this.children = []; this.attrs = {}; this.style = {}; this._text = ''; this.listeners = {}; this.value = ''; this.checked = false; this.parent = null; }
   append(...k) { for (const c of k) { if (c == null) continue; const n = typeof c === 'string' ? Object.assign(new El('#text', this.ownerDocument), { _text: c }) : c; n.parent = this; this.children.push(n); } }

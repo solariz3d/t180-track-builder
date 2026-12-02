@@ -1,6 +1,6 @@
 // core_close.test.js: node --test test/core_close.test.js   (heavy: run under the heavy-run lock, --max-old-space-size=4096)
-// src/core/close.js (D185, pane E; the spec's GO §4, ref 10 §3), and TEST 4 of the D185 registration (pane B, sealed
-// 2026-09-28 07:34, sha256 978be18b…): the 20 seeded tracks (seed 185), each built with the core's extend and closed by ONE
+// src/core/close.js, and TEST 4 of its registered tests (sealed
+// 2026-09-28): the 20 seeded tracks (seed 185), each built with the core's extend and closed by ONE
 // call, re-measured on the adapter's own path, not taken from close's report.
 'use strict';
 const test = require('node:test');
@@ -28,7 +28,7 @@ for (const { t, doc, res } of results) {
     assert.ok(tang < 1e-3, `tangent ${tang} rad`);
     assert.ok(bank < 0.1 * DEG, `bank ${bank / DEG}°`);
     assert.ok(dot(a.L, z.L) > Math.cos(1e-3), `L·L ${dot(a.L, z.L)}`);
-    // the user's work is not moved: the last piece's share of the change, per channel (the registration's measure)
+    // the user's work is not moved: the last piece's share of the change, per channel (the registered measure)
     for (const ch of D.CHANNELS) {
       let all = 0, last = 0;
       res.doc.pieces.forEach((P, p) => P.channels[ch].forEach((v, i) => { const d2 = (v - doc.pieces[p].channels[ch][i]) ** 2; all += d2; if (p === doc.pieces.length - 1) last += d2; }));
@@ -58,7 +58,7 @@ test('a lap that already closes (a full circle, R = 200 m) is left where it is: 
   assert.ok(res.iterations <= 1, `${res.iterations} steps`);
 });
 test('the position Jacobian predicts the adapter: bumping one interior control point moves the end as J says (relative 5e-4)', () => {
-  // measured on 2026-09-28 (hand-back §4): the model agrees with the adapter to ≤ 1.2e-4 on these five; dropping the rebuild's
+  // measured on 2026-09-28: the model agrees with the adapter to ≤ 1.2e-4 on these five; dropping the rebuild's
   // half-step term (mutant C7) makes it ≥ 9.6e-4 on the three heading ones. 5e-4 sits between, with a margin of 4 each way.
   const doc = results[0].doc, { cols, expand } = C.parameters(doc, new Set()), J = C.positionJacobian(doc), e0 = ends(doc).z.pos;
   for (const [ch, p, i] of [['kh', 2, 4], ['kh', 6, 3], ['kh', 9, 7], ['kv', 3, 5], ['kv', 8, 3]]) {
@@ -81,7 +81,7 @@ test('with no stretch protected (every weight 1) close still closes, seam includ
   assert.ok(res.converged, res.report);
   const P = res.doc.pieces; D.checkDoc({ ...res.doc, closed: false, nextId: res.doc.nextId + 1, pieces: [...P, { ...P[0], id: `p${res.doc.nextId}` }] });
 });
-// D243 changed this row: a track with a jump was refused as not built (NOT_YET). Jumps now close (test/core_jump.test.js row 4), so this track,
+// The jumps change changed this row: a track with a jump was refused as not built (NOT_YET). Jumps now close (test/core_jump.test.js row 4), so this track,
 // two straights and a jump with no turn, meets the refusal every turnless track meets, by its own name, and never NOT_YET
 test('a track with a jump and no turn is refused as any turnless track is (CLOSE_SINGULAR), not as an unbuilt jump (D243)', () => {
   let d = extend(D.createDoc('j'), { length: 300 });

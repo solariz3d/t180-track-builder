@@ -1,5 +1,5 @@
-// geom_ramp.test.js: node --test test/geom_ramp.test.js. Font ramps (the librarian's ruling on D166 §5: "Fonts RAMP;
-// they never jump ... smoothstep in s"). Stated before these tests were written:
+// geom_ramp.test.js: node --test test/geom_ramp.test.js. Font ramps (fonts RAMP;
+// they never jump: smoothstep in s). Stated before these tests were written:
 //   · NO STEP AT THE SEAM: every vertex of the entering piece's first row lies within 2.2e-3 m of the previous piece's
 //     last row (as a polyline across the road), plus 1e-5 m of float slack. Why 2.2e-3: both rows lie on the SAME
 //     cross-section curve (the ramp starts at w = 0, the previous font exactly); they differ only in where the vertices
@@ -88,7 +88,7 @@ test('edges: same font twice has no ramp; a ramp longer than its piece still end
   assert.ok(Bp.ends.last.P.u.every((u, i) => u === P.u[i]) && Bp.ends.last.P.psi.every((x, i) => x === P.psi[i]), 'the last row is the entering font');
 });
 
-// ── the document's `blend` field (A's resolve, p-d167-ramp-connector-A §4): { from, s0, length } | null. Stated before
+// ── the document's `blend` field (resolve's): { from, s0, length } | null. Stated before
 // these tests: the field WINS over the geometry's own inheritance; a transition split across segments continues where
 // it left off (no restart, no seam where the two segments share a profile); `blend: null` means no ramp at all. ──
 const HP = F.HALFPIPE, FL = F.FLAT, bl = (s0) => ({ from: FL, s0, length: 20 });

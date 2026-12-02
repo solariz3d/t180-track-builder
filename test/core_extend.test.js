@@ -75,14 +75,14 @@ test('extend refuses a closed track, a bad length and an unknown channel, by nam
   assert.throws(() => extend(D.checkDoc({ ...d, closed: true }), { length: 10 }), (e) => e.code === 'CLOSED');
 });
 
-// D521 (the user, 2026-10-28 15:18-15:31, his piece: a 100 m straight, then 100 m turning +11.70° as a corner with the bank at −54.05°, width 31 m, no ticks: "start banking where
-// the red circle is at the start of the next piece vs where it does further down"; "i just want the banking to be more smooth without that bump"). Today's quintic banked 0.33° by
-// 10 m and 2.68° by 20 m, then rolled at 1.02 °/m mid-piece (the hand-back, his.js). bankShape 'rounded' (the panel's Extend) lays the bank's RATE rounded over ℓ = min(10 m,
-// a quarter of the ramp) at each end and steady between: C2 at both joints, as D459 asks of the bank.
+// A reported piece (2026-10-28): a 100 m straight, then 100 m turning +11.70° as a corner with the bank at −54.05°, width 31 m, no ticks; the bank should start
+// at the start of the next piece, not further down, and be smooth without a bump. Today's quintic banked 0.33° by
+// 10 m and 2.68° by 20 m, then rolled at 1.02 °/m mid-piece (a scratch measure). bankShape 'rounded' (the panel's Extend) lays the bank's RATE rounded over ℓ = min(10 m,
+// a quarter of the ramp) at each end and steady between: C2 at both joints, as the bank's rule asks.
 const { extendCorner } = require('../src/core/turnby.js');
 const { roundedLinear } = require('../src/core/extend.js');
 const DEGR = Math.PI / 180, H5 = 0.5;
-const PIN_HIS = '9f28319aad54a0a3', PIN_PLAIN = '983fb7ff292d7f93';   // sha256 (first 16) of D.serialize at 9069bd4, before D521 (his.js / the hand-back)
+const PIN_HIS = '9f28319aad54a0a3', PIN_PLAIN = '983fb7ff292d7f93';   // sha256 (first 16) of D.serialize at 9069bd4, before the rounded bank
 const his = (shape) => extendCorner(extend(D.createDoc('d521'), { length: 100 }), { length: 100, turnDeg: 11.70, targets: { phi: -54.05 * DEGR, w: 31 }, ...(shape ? { bankShape: shape } : {}) });
 const phiAt = (P, s) => D.valuesAt(P, Math.max(0, Math.min(P.length, s))).phi / DEGR;
 const peakRate = (P) => { let b = 0; for (let s = 0.1; s <= P.length + 1e-9; s += 0.1) b = Math.max(b, Math.abs(phiAt(P, s) - phiAt(P, s - 0.1)) / 0.1); return b; };
@@ -130,14 +130,14 @@ test('D521 row 5: the rounding is a quarter of a short ramp, so a 24 m bank stil
   for (const a of [0.1, 0.25]) { const h = 1e-4, d2 = (u) => (roundedLinear(u + h, a) - 2 * roundedLinear(u, a) + roundedLinear(u - h, a)) / (h * h); assert.ok(Math.abs(d2(h)) < 1 && Math.abs(d2(1 - h)) < 1, `S'' at the ends: ${d2(h)}, ${d2(1 - h)}`); assert.ok(Math.abs(d2(0.5) ) < 1e-6, 'none on the plateau'); }
 });
 
-// ── L135, THE SECOND BANK (src/core/extend.js `second`; plan exo_memory/loop/plan_l135_second_bank_2026-11-04.md, in the lighthouse repo): the contract's edges.
+// ── THE SECOND BANK (src/core/extend.js `second`): the contract's edges.
 const DEG = Math.PI / 180;
 const flat135 = () => extend(D.createDoc('g'), { length: 1000, family: 'bowl' });
 
 test('L135 6: a second bank is refused by name where the contract says: from at or before 0, before the first ramp ends, at or past the end; a second change on any channel but the bank; a second bank with no first', () => {
   const ask = (second, extra = {}) => () => extend(flat135(), { length: 750, targets: { phi: 30 * DEG }, transition: 300, second, ...extra });
   for (const from of [0, -10, 299, 750, 800, NaN]) assert.throws(ask({ phi: { from, target: 0 } }), (e) => e.code === 'BAD_SECOND' && /300/.test(e.message) && /750/.test(e.message), `from ${from} is refused, naming the range 300..750`);
-  // AMENDED L139 (rule changed, the keeper 2026-11-05 00:34: "its more than just the banking, its the turns, climb, etc."): a second turn is now laid (test/core_changes.test.js);
+  // AMENDED (rule changed, 2026-11-05: a later change applies to the turns and the climb too, not just the bank): a second turn is now laid (test/core_changes.test.js);
   // what is refused by name is a change on a channel no change moves (the rise rate r here)
   assert.throws(ask({ r: { from: 600, target: 0 } }), (e) => e.code === 'BAD_TARGET' && /a change moves/.test(e.message), 'a change of the rise rate is refused');
   assert.throws(ask({ phi: { from: 600, target: NaN } }), (e) => e.code === 'BAD_TARGET', 'a target that is not a number is refused');
@@ -158,9 +158,9 @@ const GOLDEN_135 = [
   ['cup and edge', () => extend(flat135(), { length: 300, targets: { c: 40, e: 20 } }), 'de2401817557d141029cd6b182c2d68a3faa87edae204471addde9f7562f1c9c'],
   ['turn only', () => extend(flat135(), { length: 500, targets: { kh: 1 / 300 } }), 'c144288b9917fc979abaf4f0a71826bdb911c18b8994a8226f70dfbbb1e00f20'],
 ];
-// AMENDED, D677 (b), pane B (L258): every road piece now carries the right width's channel wd in memory, all 0 where it is not used (as it carries c, e, s, t and er),
+// AMENDED: every road piece now carries the right width's channel wd in memory, all 0 where it is not used (as it carries c, e, s, t and er),
 // so the hash of the document as an object moved. The rule kept is the same: with wd taken out, each document is d10eacf's to the byte, and every wd here is 0
-// (checked first by scratch golden135.js: all eight SAME with wd stripped, none with a non-zero wd)
+// (checked first by a scratch script: all eight SAME with wd stripped, none with a non-zero wd)
 test('L135 7: no second bank, the same bytes as before: eight extend calls equal their base documents, and `second: undefined` / `second: null` change nothing', () => {
   const crypto = require('crypto');
   const noWd = (d) => ({ ...d, pieces: d.pieces.map((P) => { if (!P.channels || !('wd' in P.channels)) return P; const { wd, ...channels } = P.channels; return { ...P, channels }; }) });
@@ -171,8 +171,8 @@ test('L135 7: no second bank, the same bytes as before: eight extend calls equal
   for (const second of [undefined, null]) assert.equal(sha(extend(flat135(), { ...base, second })), GOLDEN_135[0][2], `second: ${second}`);
 });
 
-// AMENDED L139 (rule changed: K 15 -> 31.5, the keeper 2026-11-05 07:00Z "we dont want the bumps"; pane E 711d7d10): his from 637.5 leaves 112.5 m, under the new
-// minimum (172.5 m for 30°, 140.9 m for 20°), and is now refused by name (test/core_changes.test.js L139 7). The row's rule is unchanged; its from is the latest the rule allows.
+// AMENDED (rule changed, 2026-11-05: K 15 -> 31.5, no bumps; 711d7d10): the row's from 637.5 leaves 112.5 m, under the new
+// minimum (172.5 m for 30°, 140.9 m for 20°), and is now refused by name (test/core_changes.test.js, row 7). The row's rule is unchanged; its from is the latest the rule allows.
 test('L135 8: mirror on insert negates both banks: a saved piece that banks +30° and then +10° from 609 m goes in mirrored at −30° and −10°', () => {
   const PC = require('../src/core/piece.js');
   const src = extend(flat135(), { length: 750, targets: { phi: 30 * DEG }, transition: 300, second: { phi: { from: 609, target: 10 * DEG } } });
@@ -185,16 +185,16 @@ test('L135 8: mirror on insert negates both banks: a saved piece that banks +30�
   assert.equal(PC.serialize(PC.parse(PC.serialize(run))), PC.serialize(run), 'and so does the saved piece');
 });
 
-// ── L135 ROW-6 FIX (E's review §2c and §2d, exo_memory/handback/p-l135-E_2026-11-04.md in the lighthouse repo): a second ramp too short for the road AS BUILT is refused.
+// ── ROW 6, FIXED: a second ramp too short for the road AS BUILT is refused.
 // The adapter re-rounds every roll corner past its acceleration bar (src/core/adapter.js bankPlan), so a short second ramp is spread back over the hold: the document holds
-// to `from` but the road the preview, the checker and the export use does not. Measured (B's scratch minscan2.js / kcheck.js, 1,000 m piece, hold before from, built path
+// to `from` but the road the preview, the checker and the export use does not. Measured (scratch scripts, 1,000 m piece, hold before from, built path
 // against the same piece built with no second bank): the shortest second ramp that keeps the built path within 0.5° of the hold grows as the square root of the change,
-// 15 m × √(change in degrees) (30 m for 5°, 82 m for 30°, 142 m for 90°). Under ~0.57 m the document itself drops early too (§2c: no knot of its own survives the filter).
-// AMENDED L139 (rule changed: K 15 -> 31.5, the keeper 2026-11-05 07:00Z "we dont want the bumps, we want the transmutations to be smooth all around the board";
-// pane E 711d7d10): the bank's quintic is under BANK_BAR from 31.46·√Δ°. The rows below keep their rules; their numbers are the new minimum's (172.5 m for 30°).
+// 15 m × √(change in degrees) (30 m for 5°, 82 m for 30°, 142 m for 90°). Under ~0.57 m the document itself drops early too (no knot of its own survives the filter).
+// AMENDED (rule changed, 2026-11-05: K 15 -> 31.5, every change smooth, no bumps;
+// 711d7d10): the bank's quintic is under BANK_BAR from 31.46·√Δ°. The rows below keep their rules; their numbers are the new minimum's (172.5 m for 30°).
 const minSecondM = (deg) => 31.5 * Math.sqrt(Math.abs(deg));
 // AMENDED 2026-11-10 (rule changed: a bank change the comfort length does not pass is refused only where the road as built rounds it back over its hold, and under the bank's
-// fit floor, 26 m, where the document itself cannot reach and hold it; the user, 2026-11-10, on the extra bank: "now the same thing happens when I want to bank the turn that u fixed"). 6b was: the message names the comfort length, 172.5 m. It now names the
+// fit floor, 26 m, where the document itself cannot reach and hold it; a reported case, 2026-11-10, on the extra bank). 6b was: the message names the comfort length, 172.5 m. It now names the
 // fit floor, the real limit for 0.5 m. 6c was: refused at 172.4 m (0.1 m under the comfort length). It is now laid there (this straight road's built bank holds and
 // reaches), refused 0.1 m under the fit floor, and still laid at the comfort length.
 test('L135 6b: a second ramp of 0.5 m (from 749.5 on a 750 m piece) is refused by name, and the message names the shortest it may be', () => {

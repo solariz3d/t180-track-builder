@@ -1,5 +1,5 @@
 // core_gridturn.test.js: node --test test/core_gridturn.test.js
-// TURN TO GRID (the user, 2026-10-12: "Its hard to get a straight aligned to the grid from a free flowing spiral turn"). Rows:
+// TURN TO GRID (a straight is hard to align to the grid after a free-flowing spiral turn). Rows:
 //   1  offGridDeg / gridTurnDeg: the nearest grid direction, either way; a tie goes the preferred way; on the grid is 0; a step that is not 90, 45 or 15 is refused
 //   2  endHeadingDeg is the direction the path really ends in (its last sample's tangent), through turns and a free jump
 //   3  after a free-flowing spiral, Turn to grid ends the track on a grid direction (within 0.01°), dead straight, in ONE undo step, at 90, 45 and 15
@@ -16,7 +16,7 @@ const wrap = (x) => ((((x + 180) % 360) + 360) % 360) - 180;
 const pathEndDeg = (doc) => { const S = AD.toPath(doc).path.samples, T = S[S.length - 1].T; return (Math.atan2(T[0], T[2]) * 180) / Math.PI; };
 async function spiral() {
   const s = await createCoreShell({});
-  // AMENDED BY NAME (2026-11-03, the pass clearance): the spiral's reverse turn crosses its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): the spiral's reverse turn crosses its own first straight, which the builder now refuses to lay (the underside's bulk needs the clearance); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   const TB = require('../src/core/turnby.js');
   let d = TB.extendCorner(s.getState().history.present, { length: 200, family: 'bowl' });
   for (const [length, kh] of [[300, 1 / 150], [250, 1 / 90], [400, -1 / 200], [180, 1 / 60]]) d = TB.extendCorner(d, { length, transition: 60, targets: { kh } });

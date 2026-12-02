@@ -1,6 +1,5 @@
 // doc-library.test.js: node --test test/*.test.js
-// Sculpting and the piece library (the user, 12:22: "but you can also sculp pieces, and then even create and save
-// your own unqiue pieces"; ARCHITECTURE §2 handles and phrases). Dependency-free.
+// Sculpting and the piece library (pieces can be sculpted, and new pieces made and saved; ARCHITECTURE §2 handles and phrases). Dependency-free.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -13,8 +12,8 @@ const geometry = (segs) => segs.map(({ id, ...g }) => g);   // a placed piece ha
 /** A track with a sculpted two-word run (w2, w3) in the middle. */
 function sculpted() {
   let d = D.appendWord(D.appendWord(D.appendWord(D.appendWord(D.createDoc('s'), 'straight'), 'turn'), 'tight', { dir: 'R' }), 'straight');
-  // roll1 named: from D182 a default turn banks into itself, and w3 below starts level
-  // the font NAMED, a walled one (tube): from D182 the three measured fonts build a floor across the width and no wall
+  // roll1 named: with the measured vocabulary a default turn banks into itself, and w3 below starts level
+  // the font NAMED, a walled one (tube): the three measured fonts build a floor across the width and no wall
   d = D.editWord(d, 'w2', { font: 'tube', handles: { length: 222.5, turn: 50 * DEG, easeIn: 0.2, climb: 2 * DEG, width: 24, wall: 10, psiR: 70 * DEG, roll1: 0 } });
   d = D.editWord(d, 'w3', { handles: { easeOut: 0.1, roll0: 0, roll1: 5 * DEG } });
   return D.editWord(d, 'w4', { handles: { roll0: 5 * DEG, roll1: 0 } });   // the next word carries the bank, then levels

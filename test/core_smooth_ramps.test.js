@@ -1,9 +1,9 @@
 // core_smooth_ramps.test.js: node --test test/core_smooth_ramps.test.js
-// D465 (pane C): Track ▸ Smooth ramps, the core (src/core/smoothramps.js). A track laid before 0.4.20 keeps the ramps it was laid with (a saved document stores
+// Track ▸ Smooth ramps, the core (src/core/smoothramps.js). A track laid before 0.4.20 keeps the ramps it was laid with (a saved document stores
 // control points, not words), so its bank, cup and edge ramps arrive with the Bloss cubic's curvature step at every joint; this re-lays them with the C2 quintic
 // extend.js lays now. The ramps here are laid from public words, the shapes TEST 10 is made of (a 30° bank over 100 m with a 30° edge, a 1,000 m bank with a 15°
 // cup, a 30° edge to 0 over 50 m, a 10° bank with a 35° right edge over 50 m), and then given the ramps 0.4.19 laid (the Bloss cubic fitted on the piece's knots,
-// document.js fitChannel, as 0.4.19's extend did). The joints are read by src/core/continuity.js (P's instrument, D459 3b).
+// document.js fitChannel, as 0.4.19's extend did). The joints are read by src/core/continuity.js (endDerivatives, c2Breaks).
 //   1  the ramps go from C1 to C2: c2Breaks lists every ramp joint before (the control), none after; every joint keeps its value and slope (C1, as it was)
 //   2  the route is the same bytes: kh, kv, w, r, h, l, s, t, every length, every knot, every id and every non-road piece; and the laid path's stations
 //   3  each re-laid ramp goes from its start value to its end value and stays between them (a cup stays in [0, 150]); it reaches its end where it reached it before
@@ -13,7 +13,7 @@
 //   7  a track with no ramps (turns and climbs only): nothing to do, the same document
 //   8  what is not a rest-to-rest ramp is left as it is, and listed with the reason (a continued slope at either end, a bump, a piece too short)
 //   9  the shape is the quintic's, 6u⁵ − 15u⁴ + 10u³: a 30° bank over 100 m within 1.5% of the change, a 35° right edge over 50 m (three knots) within 3%
-//      (P's two bars, D459 core_joint_c2 row 8; the cubic is 5.2% off it)
+//      (core_joint_c2 row 8's two bars; the cubic is 5.2% off it)
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -208,7 +208,7 @@ test('row 9: the shape is the quintic\'s: a 30° bank over 100 m within 1.5% of 
   }
 });
 
-// D465 (the librarian's ruling, plan § "D465 in"): a piece that ramps its cup AND its edges. The edge's cap is 150° less the cup there (document.js CUP_MAX, extend.js's
+// A piece that ramps its cup AND its edges. The edge's cap is 150° less the cup there (document.js CUP_MAX, extend.js's
 // clamps), and that cap moves along the piece with the cup, so each channel staying between its own two values does not by itself keep their sum under it. The track is
 // laid at the cap: a cup falling 140 → 100 while the edge rises 10 → 50 (150 all the way), then a cup 100 → 20 while the edge rises 50 → 120 over 200 m.
 test('row 10: a piece that ramps cup and edge together keeps edge ≤ 150 − cup at every sample, before (the control) and after', () => {

@@ -1,6 +1,6 @@
 // core_edgesplit.test.js: node --test test/core_edgesplit.test.js
-// The right edge er (the user, 2026-10-12: "lower the angle on one side and increase the banking of the edge on the other, say for a right turn,
-// the left of the track will be more banked, but the inside of the right turn will be turned down so the inside isnt banked"). Rows:
+// The right edge er (2026-10-12): one side's edge angle lowered and the other's raised, so in a right turn the left of the track is more banked
+// and the inside of the turn is turned down, not banked. Rows:
 //   1  an edge angle typed alone sets both sides, and the file is exactly what it was before er existed (core/4, no er)
 //   2  e 30 and er 0: the left rim tilts the cup plus 30°, the right rim only the cup; the file is core/5 and reads back to the same text
 //   3  the piece after a split piece continues each side on its own, with no step at the joint
@@ -51,7 +51,7 @@ test('row 3: the piece after a split piece continues each side on its own, with 
 
 test('row 4: a right edge past the cap is refused by name, as the edge angle is', () => {
   assert.throws(() => extend(cupTrack(), { length: 200, targets: { e: 0, er: 145 } }), (e) => e.code === 'BAD_EDGE' && /right edge/.test(e.message));
-  assert.throws(() => extend(cupTrack(), { length: 200, targets: { er: -200 } }), (e) => e.code === 'BAD_EDGE' && /floor/.test(e.message));   // D406: -1 is allowed now
+  assert.throws(() => extend(cupTrack(), { length: 200, targets: { er: -200 } }), (e) => e.code === 'BAD_EDGE' && /floor/.test(e.message));   // -1 is allowed now
 });
 
 test('row 5: a core/4 edge file reads with its right side equal to its left', () => {

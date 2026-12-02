@@ -1,11 +1,11 @@
 // core-extra-bank-wind.test.js: node --test app/test/core-extra-bank-wind.test.js
-// D641 (pane C): the user's home test of round 2 (d91227f), exo_memory/briefs/t180_second_bank.md 15:09Z: "the extra turn works, but the extra banking breaks". His HUD
+// A reported case on d91227f: the extra turn worked, but the extra bank broke. The HUD
 // (the piece being laid): length 2040.48 m, turn +90.00° as a corner, bank −294.70°, cup 15.5, width 31, bank to gravity 0.00° → +65.30°; the road rolled past a full turn.
-// Each row drives the REAL core shell, panel and handles on a fake #preview stage (B's drive.js harness, as core-extra-handles-glitches.test.js), with ONE change: the ghost
+// Each row drives the REAL core shell, panel and handles on a fake #preview stage (the drive.js harness, as core-extra-handles-glitches.test.js), with ONE change: the ghost
 // is the real core's piece (TB.extendCorner of the panel's own options, through src/core/adapter.js toPath), so the road rolls under a bank handle as it does in the app.
 // Measured on d91227f: a long drag on the base bank handle stops by itself (the road rolls under the handle and turns its axis away: from +65.3 it settled at −124.3 and
 // +235.1), while the same drag on the extra bank handle wound on through −300, jumped back to −4.9 in one step, and wound round again: the extra handle stands at 0.60,
-// where its own change (from 0.50) has hardly rolled the road, so its axis never turns. His −294.70 is one point on that wind.
+// where its own change (from 0.50) has hardly rolled the road, so its axis never turns. The reported −294.70 is one point on that wind.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -54,7 +54,7 @@ function realGhost(shell, panel) {
   const samples = A.toPath(dc, { step: 2 }).path.samples.filter((m) => m.s >= 1000 - 1e-9).map((m) => ({ s: m.s, pos: [...m.pos], T: [...m.T], L: [...m.L], U: [...m.U] }));
   ghostMemo = { key, d, g: { s0: 1000, samples, segments: [], jump: false } }; return ghostMemo.g;
 }
-// a camera that stays put once the piece is first seen (his Free view): above and behind the piece's middle, the whole piece in view
+// a camera that stays put once the piece is first seen (the Free view): above and behind the piece's middle, the whole piece in view
 function stillPose() {
   let pose = null;
   return (shell, panel) => {
@@ -71,7 +71,7 @@ async function mount() {
   const { doc, win, tick } = fakeWindow();
   const stage = doc.createElement('div'); stage.setAttribute('id', 'preview'); stage.clientWidth = 1200; stage.clientHeight = 800;
   const root = doc.createElement('div'), shell = await createCoreShell({ brushFn: null });
-  shell.extend({ length: 1000, family: 'bowl' });   // his save: the placed 1,000 m straight
+  shell.extend({ length: 1000, family: 'bowl' });   // the saved case: the placed 1,000 m straight
   const view = stillPose(); let panel = null;
   doc.addEventListener('t180:ghost-request', (e) => e.detail.reply(panel ? realGhost(shell, panel) : null)); doc.addEventListener('t180:view', (e) => e.detail.reply({ pose: panel ? view(shell, panel) : null }));
   panel = require('../core/panel.js').mount(root, shell);
@@ -89,7 +89,7 @@ async function mount() {
     stage.fire('pointerup', { clientX: s.x, clientY: s.y + dir * steps * 8, pointerId: 1, timeStamp: t + 4 }); tick();
     return seen;
   };
-  // his HUD's piece: 2040.48 m, a +90° corner, cup 15.5, width 31; the bank +65.30, his bank to gravity at the piece's end (the HUD does not say what the first bank was)
+  // the reported HUD's piece: 2040.48 m, a +90° corner, cup 15.5, width 31; the bank +65.30, the bank to gravity at the piece's end (the HUD does not say what the first bank was)
   const hisPiece = () => { type('length m', 2040.48); type('turn °', 90); type('cup °', 15.5); type('width m', 31); type('bank °', 65.3); };
   return { shell, panel, field, type, handle, hudBank, longDrag, hisPiece, tick };
 }
@@ -108,10 +108,10 @@ for (const [dir, way] of [[1, 'down'], [-1, 'up']]) {
   });
 }
 
-// D641 (f), E's N2 (lighthouse exo_memory/handback/p-d641-l140r2-review-E_2026-11-05.md): "typed −654.70 ... laid as −294.70 while the field still says −654.70": the field
-// and the road disagree. A bank typed past one turn is laid within it (HD.wrapTurn, panel.js bankTarget); once the value is committed (Enter, or leaving the field: its change
+// A bank typed as −654.70 was laid as −294.70 while the field still said −654.70: the field
+// and the road disagreed. A bank typed past one turn is laid within it (HD.wrapTurn, panel.js bankTarget); once the value is committed (Enter, or leaving the field: its change
 // event), the field shows what is laid
-// AMENDED BY NAME (D677; the user, 2026-11-26 23:00, lighthouse exo_memory/briefs/t180_unmakeable_shapes.md:49-50: past a full turn the bank shown resets to 0 while the road carries the extra degrees into the next turn): it was "a bank typed as −654.70 and committed reads −294.70 in the field, the value the road is laid with". A typed bank is
+// AMENDED BY NAME (2026-11-26, the rule changed: a bank past a full turn is laid as typed, the road carrying the extra degrees into the next turn): it was "a bank typed as −654.70 and committed reads −294.70 in the field, the value the road is laid with". A typed bank is
 // now laid as typed, in the head's own turn, so the road is laid at −654.70 and the field keeps it. What the row guards stays: the field and the road agree
 test('D641 (f): a bank typed as −654.70 and committed keeps −654.70 in the field, the value the road is laid with (D677)', async () => {
   const p = await mount(); p.type('length m', 2040.48);

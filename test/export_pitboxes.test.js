@@ -1,10 +1,10 @@
-// export_pitboxes.test.js: node --test test/export_pitboxes.test.js (under the heavy-run lock). D279 follow-up: the PAINTED PIT BOXES wear the
-// track's road surface (the user, 2026-10-09, asked which pits: "The painted pit boxes"). An equation-core track has no pit lane; its pits
+// export_pitboxes.test.js: node --test test/export_pitboxes.test.js (under the heavy-run lock). The PAINTED PIT BOXES wear the
+// track's road surface (2026-10-09). An equation-core track has no pit lane; its pits
 // sit on the main road, marked only by the pit-box outlines, which were near-white paint (src/markers/paint.js, t180b_paint). Now each
 // PAINT_PIT_n wears the floor material of the road under it, with the road's own texture coordinates at each vertex, so it blends in.
 // Rows, on a core lap exported the way the app exports it (texture_flow.test.js's route), under the three road settings:
 //   1  asphalt: every PAINT_PIT_n wears the road's floor material and the same diffuse texture, in the scene and in the kn5
-//   2  the user's picture: the same
+//   2  a picture: the same
 //   3  solid colour: every PAINT_PIT_n wears the road's own t180b_road, the same flat colour, so the boxes no longer show (named, as asked)
 //   4  the start line and the grid paint are unchanged (material, positions, coordinates), the AC_PIT_n spawn markers are the same, and the
 //      export's own kn5 read-back passes
@@ -53,7 +53,7 @@ function exported(kind) {
   const mat = (n) => b.scene.materials[n.material], diffuse = (m) => { const x = (m.samplers || []).find((q) => q.name === 'txDiffuse'); return x ? x.texture : null; };
   return { b, set, kn5: readKn5(f), nodes, mat, diffuse,
     pits: nodes.filter((n) => /^PAINT_PIT_/.test(n.name)), other: nodes.filter((n) => /^PAINT_/.test(n.name) && !/^PAINT_PIT_/.test(n.name)),
-    // AMENDED D572 by name: the edge apron (src/export/apron.js, 1ROAD_APRON_…, its own darker material) is a physics strip OUTSIDE the road, not the road's floor these rows compare
+    // AMENDED by name: the edge apron (src/export/apron.js, 1ROAD_APRON_…, its own darker material) is a physics strip OUTSIDE the road, not the road's floor these rows compare
     road: nodes.filter((n) => /^1ROAD_/.test(n.name) && !/^1ROAD_APRON_/.test(n.name)) };
 }
 const one = (a) => [...new Set(a)];

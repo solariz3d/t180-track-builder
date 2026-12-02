@@ -1,5 +1,5 @@
 // validate_raygap_lean.test.js: node --test test/validate_raygap_lean.test.js   (under the heavy-run lock, --max-old-space-size=4096)
-// D266 (the user, 01:48: "this page is having a problem and crashed … wouldnt close loop", on a 6 × 1000 m tube): the overlap check's memory.
+// The page crashed and would not close the loop on a 6 × 1000 m tube: the overlap check's memory.
 // src/validate/raygap.js now keeps its vertices, triangles, normals, edges and grids in typed arrays, and app/core/overlapjob.js builds its own mesh
 // lean (each piece's boundary rows and handles deleted before the self-check). The ANSWER must not change. Rows:
 //   1  rayGaps gives exactly the first form's answer (REFERENCE below, verbatim from t180 2b929c2), gap for gap, on slits, holes, welds across bucket
@@ -139,7 +139,7 @@ function coil(turns = 8) {
   return extend(d, { length: 60, transition: 40, targets: { kh: 0 } });
 }
 
-// AMENDED (D446): road beyond an edge now counts only on the SAME PASS (src/validate/raygap.js SAME_PASS_M), so on the coil, whose two circles lie on one another,
+// AMENDED: road beyond an edge now counts only on the SAME PASS (src/validate/raygap.js SAME_PASS_M), so on the coil, whose two circles lie on one another,
 // the first form's gaps whose probe met only the OTHER circle (4 of 97, about 1,130 m on along the road) are no longer gaps: each is reported in opts.near instead.
 // The closed lap and the tube, which have no second pass within reach, are still the first form gap for gap; on the coil no gap is new, and a gap whose nearest
 // probe met the other circle is now found at the next probe out, so its widthM may be larger.
@@ -173,7 +173,7 @@ test('row 2: the check\'s lean mesh gives the check on buildMesh\'s own self-che
 });
 
 // ── row 3: memory ──
-/** The user's 6 × 1000 m tube oval, rebuilt from its shape (not his file): 1000 m straights and half turns of 2 × 1000 m, kh = −(π/1000)·(1 − cos(πs/1000))/2 rising then
+/** The 6 × 1000 m tube oval, rebuilt from its shape (not the saved file): 1000 m straights and half turns of 2 × 1000 m, kh = −(π/1000)·(1 − cos(πs/1000))/2 rising then
  * falling, every piece a full tube (t 360, r 2.993, w 45). */
 function bigTubeOval() {
   // a cubic spline on the knots 20, 40, … 980: 53 control points, each at its Greville abscissa, the first two and the last two equal (zero slope at the joints)

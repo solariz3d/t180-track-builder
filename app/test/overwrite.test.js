@@ -1,6 +1,5 @@
 // overwrite.test.js: node --test app/test/overwrite.test.js
-// THE OVERWRITE QUESTION (the user, 2026-10-31 16:55: "if saving a second track with the same name, there should be a warning saying you will overwrite
-// it"; his ELYSIUM save was replaced on 10-22, and an edge-test export came from the wrong version). Save asks before it writes over a saved track that is
+// THE OVERWRITE QUESTION (a saved ELYSIUM was once replaced by a second save of the same name, and an edge-test export came from the wrong version). Save asks before it writes over a saved track that is
 // NOT the open one, and Export to Assetto Corsa asks before it replaces a t180b folder holding a different road. Cancel writes nothing. Rows:
 //   1  a save under the name of another saved track asks, naming it and its last-saved date; Replace writes it, as one save
 //   2  Cancel writes NOTHING: the files on disk are byte for byte as they were, their times unchanged, no backup and no undo sidecar written

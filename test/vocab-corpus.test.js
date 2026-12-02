@@ -1,5 +1,5 @@
 // vocab-corpus.test.js: node --test test/vocab-corpus.test.js. The built-in words against the MEASURED library
-// (src/doc/corpus.json, E's reads, FINDINGS §7f). The D182 plan's acceptance line: "a built-in piece at default handles
+// (src/doc/corpus.json, FINDINGS §7f). The acceptance line: "a built-in piece at default handles
 // falls outside the library's 10th–90th percentile for its class" is a FAIL. Measured on the geometry the word builds
 // (src/geom/path.js), not only on its handles.
 //
@@ -64,7 +64,7 @@ test('the default jump is the p10 gap because the median one misses: at 460 km/h
   assert.deepEqual(def.red, [], 'the default jump is clean at the default design speed');
   assert.deepEqual(def.jumps[0].landings.map((l) => [l.g, l.caught]), [[3.2, true], [6.3, true]]);
   const median = firstJump({ gap: C.jump.gap_m.p50 });
-  // CHANGED D250: the median jump's miss is a WARNING (amber), not a red: the user tunes jumps by driving them. The row's claim (the median one misses) stands
+  // CHANGED: the median jump's miss is a WARNING (amber), not a red: the user tunes jumps by driving them. The row's claim (the median one misses) stands
   assert.ok(median.amber.some((r) => r.reason === 'landing-misses-zone'), `the median ${C.jump.gap_m.p50} m jump: ${JSON.stringify(median.amber.map((r) => r.reason))}`);
   assert.ok(!median.red.some((r) => r.reason === 'landing-misses-zone'), 'and it is not a red');
 });

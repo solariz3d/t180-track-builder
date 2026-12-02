@@ -1,6 +1,5 @@
 // drag-frame.test.js: node --test app/test/drag-frame.test.js   (under the heavy-run lock; about two minutes)
-// The user: "even turning a 1000m straight isnt smooth and laggy as hell", then: "I want it as optimized as we can get it. If anything I always want it as smooth as
-// the users refresh rate"): THE FRAME COST OF A HANDLE DRAG, on the real page (app/index.html) in HEADLESS Chrome (never a window), served from this checkout, in each of the
+// THE FRAME COST OF A HANDLE DRAG (a drag should keep up with the display's refresh rate), on the real page (app/index.html) in HEADLESS Chrome (never a window), served from this checkout, in each of the
 // five looks. A real pointer press on the turn handle of the Extend ghost, then the pointer is moved back and forth for 3 s, every animation frame timed (Chrome run without
 // its frame-rate limit and vsync, so a page that is fast runs far faster than a display). A WORK frame is one in which the page's own animation-frame callbacks ran more than
 // 1 ms: the frames a pointer move made the page rebuild the ghost in. The bar is the display's refresh rate: 144 Hz is 6.9 ms (165 Hz, this machine's display, is 6.06 ms).
@@ -15,7 +14,7 @@
 //   7  a 1,000 m piece with a left edge typed, turned after a placed piece: p95 <= 6.9 ms, one frame at 144 Hz (before: 8.6 / 8.9 ms)
 //   8  the same piece stretched on an empty track: at most 120 work frames a second (before: 356 / 362, every frame) and p95 <= 10.0 ms, a PROPOSED bar (the 6.9 ms
 //      standard is not reached there; before: 9.7 / 10.6 ms)
-//   9  after 21 km whose last piece still rolls at its end, the next piece stretched: p95 at most 2 x the same drag with that piece flat (a PROPOSED relative bar, D642)
+//   9  after 21 km whose last piece still rolls at its end, the next piece stretched: p95 at most 2 x the same drag with that piece flat (a PROPOSED relative bar)
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -28,7 +27,7 @@ const skip = CHROME ? false : 'no Chrome here (set CHROME_PATH): the drag is tim
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.cjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.css': 'text/css' };
 const LOOKS = ['aqua', 'skyline', 'glass', 'aurora', 'sigil'];
-const BUDGET = 6.0;          // ms: the user's display is 165 Hz (6.06 ms a frame); 6.9 ms is one frame at 144 Hz, the floor for a machine of that kind (ruled 2026-10-19)
+const BUDGET = 6.0;          // ms: this machine's display is 165 Hz (6.06 ms a frame); 6.9 ms is one frame at 144 Hz, the floor for a machine of that kind (ruled 2026-10-19)
 const RUNS = 2;              // a case is run again once if it misses
 const DRAG_MS = 3000;
 
@@ -65,8 +64,8 @@ async function load(look) {
   await ev("const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Skip'); if (b && b.offsetParent) b.click(); return true;");
 }
 const setLength = (m) => ev(`const f = [...document.querySelectorAll('#palette input')].find((e) => /metres added/.test(e.getAttribute('aria-label') || e.title || '')); f.value = '${m}'; f.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 1200)); return true;`);
-// AMENDED (pane P, D677, 2026-11-26, the librarian's ruling): findHandle, which found a handle by a fixed pixel colour ([185, 104, 255] the turn, white the
-// length), is gone. L244 (c9fe4f1, his word: "yes handle colors per theme") gave each look its own --mark-turn and --mark-length, so no look drew those colours
+// AMENDED (2026-11-26): findHandle, which found a handle by a fixed pixel colour ([185, 104, 255] the turn, white the
+// length), is gone. c9fe4f1 gave each look its own --mark-turn and --mark-length, so no look drew those colours
 // and rows 1-6 and 8 failed "the handle is on the overlay" in every look. Every drag now takes the handle from the page's own t180:handles-request list, as
 // the placed rows already did: it survives any future colour. The drag still has to move the field ("the handle was not held" below), so a handle not held fails.
 const mouse = (type, x, y, extra = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: extra.button || 'none', buttons: extra.buttons || 0, clickCount: extra.clickCount || 0 });
@@ -150,9 +149,9 @@ test('row 5: the release is the exact road: a few hundred stations while the han
   assert.ok(r.afterStations > 900, `after the release: ${r.afterStations} stations (a station every 2 m is about 1,000 on a 2,000 m piece: the full ghost is back)`);
 });
 
-// The user: "as soon as I drag the straight more than 400m it lags very bad". With bank, cup and edge typed, the stretch costs what it cost in 0.4.19. Measured on 0.4.19,
+// A straight dragged past 400 m lagged badly. With bank, cup and edge typed, the stretch costs what it cost in 0.4.19. Measured on 0.4.19,
 // headless, BelowNormal, the machine quiet, by this file's own drag: p95 7.7, 7.7, 7.9, 8.9, 8.2, 8.2 ms; the bar is the worst of them with half again for margin. On 0.4.21: p95 557 and 536 ms, about 5
-// rebuilds a second. (0.4.19 itself is over one frame at 144 Hz here, so this row guards the regression, not the user's 6.9 ms standard; that is a separate finding.)
+// rebuilds a second. (0.4.19 itself is over one frame at 144 Hz here, so this row guards the regression, not the 6.9 ms standard; that is a separate finding.)
 const TYPED = { '/^degrees of bank/': 20, '/^cup:/': 30, '/^left edge/': 20 };
 const BUDGET_TYPED = 13.4;   // ms: 1.5 x 8.9, 0.4.19's worst measured p95
 test('row 6: a 1,000 m piece with bank, cup and edge typed, stretched by its length handle: p95 within 0.4.19\'s cost with margin (13.4 ms)', { skip }, async (t) => {
@@ -163,12 +162,12 @@ test('row 6: a 1,000 m piece with bank, cup and edge typed, stretched by its len
   assert.ok(v.ok, `${said('aqua', 1000, 'stretch with bank, cup and edge typed', BUDGET_TYPED, v)}, ${runs.map((r) => r.rate.toFixed(1)).join(' / ')} rebuilds a second`);
 });
 
-// The user's 6.9 ms standard, which row 6 does not reach: a left edge alone made every frame read the head's span afresh (preview.js widthAtHead: the dragged ghost's
+// The 6.9 ms standard, which row 6 does not reach: a left edge alone made every frame read the head's span afresh (preview.js widthAtHead: the dragged ghost's
 // head is not frozen, so it was not remembered, and spanOf on its 137 knots summed each one from the centre out) and every move write its 48 chords out as text and hash them
 // again (mesh.js handleKey, trackmodel.js: about 10 kB a chord). Measured before the fix, headless, BelowNormal, the machine quiet, by this file's own drag: p95 8.6 / 8.9 ms
 // after a placed piece, 9.7 / 10.6 ms on an empty track. After a placed piece the length handle barely moves on screen, so that case drags the turn handle along its own axis.
 const EDGE = { '/^left edge/': 20 };
-const BUDGET_EDGE = 6.9;     // ms: one frame at 144 Hz, the user's standard
+const BUDGET_EDGE = 6.9;     // ms: one frame at 144 Hz, the standard
 async function edgeRow(t, kind, placed, bar, rateMax = Infinity) {
   const runs = [], ok = (r) => r.p95 <= bar && r.rate <= rateMax;
   for (let i = 0; i < RUNS; i++) { const r = await drag('aqua', 1000, kind, DRAG_MS, EDGE, { placed }); runs.push(r); if (ok(r)) break; }
@@ -189,10 +188,10 @@ test('row 8: a 1,000 m piece with a left edge typed, stretched on an empty track
   await edgeRow(t, 'stretch', false, BUDGET_EDGE, 120);
 });
 
-// ROW 9 (D642, pane E's review b8872153 §3): after a piece whose bank still rolls at its end, laying a next piece re-lays that piece's built tail (src/core/adapter.js bankPlan),
-// and the ghost of such a candidate grew the WHOLE path afresh: about 123 ms against 30 on a 22 km track (E, in Node). The track here is built through the page's own fields:
+// ROW 9: after a piece whose bank still rolls at its end, laying a next piece re-lays that piece's built tail (src/core/adapter.js bankPlan),
+// and the ghost of such a candidate grew the WHOLE path afresh: about 123 ms against 30 on a 22 km track (in Node). The track here is built through the page's own fields:
 // a 20,000 m straight, then a 1,000 m piece, and the next 100 m piece is stretched by its length handle; once with that piece FLAT (the copy-and-extend ghost), once banking
-// 88.45° over its whole length (his piece, still rolling at its end: the re-laid ghost). THE BAR IS RELATIVE, a PROPOSED one: a 21 km track misses the 6.9 ms standard with the
+// 88.45° over its whole length (a reported piece, still rolling at its end: the re-laid ghost). THE BAR IS RELATIVE, a PROPOSED one: a 21 km track misses the 6.9 ms standard with the
 // last piece flat too (measured headless, BelowNormal, the machine quiet: p95 30.2 / 28.8 ms), which is the long track's own cost and not this row's. What this row guards is the
 // re-laid ghost's extra cost: its p95 at most RELAID_OVER_FLAT x the flat one's. Measured the same way, the trees alternately: e48a310 (the whole path) 105.8 / 117.5 and 109.0 /
 // 103.6 ms, 3.6 x; 3196884 (branchPathFrom) 47.2 / 52.7 and 56.6 / 50.0 ms, 1.7 x. What is left is the shell's candidate laying the rolling piece's bank corners again on every

@@ -1,8 +1,8 @@
 // core_cup.test.js: node --test test/core_cup.test.js   (under the heavy-run lock, --max-old-space-size=4096)
-// THE CUP (D190): the channel c, the cross-section's edge angle in degrees, in [0, 150]. Stated before the code (the D190 seal, rows 1-3, 5-7):
+// THE CUP: the channel c, the cross-section's edge angle in degrees, in [0, 150]. Stated before the code (the cup seal, rows 1-3, 5-7):
 //   1a  the edge ψ of a cup profile equals c on BOTH sides (0.05°), the r cap never applies, degrees are degrees
 //   1b  along a ramp the wall follows c on the ROAD (the mesh's own rows): the rows land on c(s) (0.05°) and never change faster than c itself, no seam zip inside a piece
-//       (D190 round 3, N1: the seal's literal "≤ 1° between rows" is RETIRED: on a steep ramp it is c's own change over one 0.5 m path sample, 1.0087° on half-pipe 15.5 → 150 over 100 m)
+//       (round 3: the seal's literal "≤ 1° between rows" is RETIRED: on a steep ramp it is c's own change over one 0.5 m path sample, 1.0087° on half-pipe 15.5 → 150 over 100 m)
 //   2   ψ is non-decreasing outward, the walls never meet, and a cup outside [0, 150] is refused by name, whatever produced it
 //   3   c joins C1 between cup pieces, is carried through a flight, closes round a lap; legacy ↔ cup joins at the RENDERED edge (0.05°)
 //   5   a legacy piece renders as it did (profileAt), and a cup is set only on purpose (5c, 5d, 5e)
@@ -129,12 +129,12 @@ for (const family of ['bowl', 'half-pipe']) {
 for (const [family, target, trans] of [['bowl', 90, 40], ['bowl', 150, 40], ['half-pipe', 150, 40], ['bowl', 90, 100], ['half-pipe', 150, 100]]) for (const tail of [0, 160]) {
   test(`R1 (B score): a ${family} cup ramp to ${target} deg over ${trans} m${tail ? ' with a held tail' : ''} lands on c(s) at EVERY row: the edge is within ${tail ? 0.3 : 0.15} deg of c (0.1 / 0.05 under the cubic ramp; it was off by up to 0.95 deg on the local scheme)`, () => {
     let d = extend(D.createDoc('r'), { length: 60, family }); d = extend(d, { length: trans + tail, transition: trans, targets: { c: target } });
-    // D459 (2026-10-25): the bars were 0.05° and 0.1° while the cup's ramp was the Bloss cubic, which the mesher's smoothstep blend between a segment's two ends
+    // 2026-10-25: the bars were 0.05° and 0.1° while the cup's ramp was the Bloss cubic, which the mesher's smoothstep blend between a segment's two ends
     // reproduces EXACTLY (a cubic in s). The ramp is the C2 quintic now (src/core/extend.js), which the smoothstep between stations only approximates: at the
     // steepest ramps here (150° over 40 m, 3.75 °/m) the rows between stations sit up to 0.106° off c(s) (28.6 mm at the tip), 0.249° with a held tail (the
     // short-ramp path's compressed read, 67 mm); 90° over 40 m reads 0.058° / 0.138°. A ramp a user lays is far gentler (TEST 10's cup: 15° over 1,000 m).
-    // Re-pinned at 0.15° / 0.3°, said here and in exo_memory/handback/p-d459-c2-P_2026-10-25.md; the fix that brings it back to 0 is per-row weights read from
-    // the channel instead of the smoothstep (src/geom/mesh.js, the blend's consumer), for the ruling
+    // Re-pinned at 0.15° / 0.3°; the fix that brings it back to 0 is per-row weights read from
+    // the channel instead of the smoothstep (src/geom/mesh.js, the blend's consumer), left open
     const got = rampCheck(d, A.toSegments(d), 1), tol = tail ? 0.3 : 0.15;
     assert.ok(got.worstOff <= tol, `the edge is off c(s) by ${got.worstOff} deg at its worst row (the tip by about ${(got.worstOff * Math.PI / 180 * 15.5 * 1000).toFixed(1)} mm)`);
     assert.equal(got.seams, 0, `${got.seams} seam zips inside the cup piece`);
@@ -262,7 +262,7 @@ test('row 3 (iv): legacy → cup: a cup that follows a legacy piece starts at th
   assert.ok(Math.abs(edges(g[i - 1].profile)[0] - edges(g[i].blend ? g[i].blend.from : g[i].profile)[0]) < 0.05, 'the rendered edge is continuous at the joint');
 });
 
-// ── R2 (B's score): the legacy → cup joint, the WHOLE curve ─────────────────────────────────────────────────────────────────────────
+// ── R2 (the score): the legacy → cup joint, the WHOLE curve ─────────────────────────────────────────────────────────────────────────
 /** The largest distance from a vertex of one row to the polyline of the other (both ways): the gap the zip between them spans. */
 function rowGap(a, b) {
   const P = (r) => r.map((v) => v.p), sub = (x, y) => [x[0] - y[0], x[1] - y[1], x[2] - y[2]], dot = (x, y) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
@@ -290,14 +290,14 @@ test('R2: past the joint\'s morph the road is the pure cup shape (ψ at every qu
 });
 
 // ── 5 · legacy stays legacy ─────────────────────────────────────────────────────────────────────────────────────────────
-// AMENDED BY NAME (D196, the librarian's ruling (b)): "no blend and no new key" held for EVERY legacy segment; a legacy segment whose width or r changes is now a
+// AMENDED BY NAME (the chord): "no blend and no new key" held for EVERY legacy segment; a legacy segment whose width or r changes is now a
 // CHORD (blend from the profile at its start to the one at its end, marked `chord: true`), so the assertion is split: a segment whose ends draw the same
 // cross-section (constant width and r) has no blend and no new key, byte for byte as before; a changing one is a chord.
 test('row 5 (amended D196): a /2 file loads as LEGACY pieces (no cup flag, no c in the canonical text), a constant segment renders through profileAt with no blend and no new key, a changing one is a chord, and it saves as /3', () => {
   const d = extend(extend(D.createDoc('old'), { length: 120, family: 'half-pipe', first: { w: 24 } }), { length: 80, transition: 40, targets: { w: 12, phi: 0.3 } });
   const text = D.serialize(d), old = text.replace('"t180b.core/4"', '"t180b.core/2"');
   assert.ok(!/"c"/.test(text), 'a legacy piece has no c in its text');
-  const back = D.parse(old); assert.equal(back.schema, 't180b.core/4');   // D225: the schema is /4 (the edge and tube channels); a /2 file still loads as legacy pieces assert.ok(back.pieces.every((P) => P.cup === undefined));
+  const back = D.parse(old); assert.equal(back.schema, 't180b.core/4');   // the schema is /4 (the edge and tube channels); a /2 file still loads as legacy pieces assert.ok(back.pieces.every((P) => P.cup === undefined));
   assert.equal(D.serialize(back), text, 'a /2 file saves as the same /3 text');
   const KEYS = ['blend', 'heartline', 'id', 'k0', 'k1', 'kind', 'kp0', 'kp1', 'length', 'part', 'profile', 'roll0', 'roll1', 'speed', 'word'];
   // AMENDED BY NAME (2026-11-03): a segment whose roll MOVES also carries its roll rate (rollRate0, rollRate1: src/core/adapter.js, so path.js rolls through it, not to

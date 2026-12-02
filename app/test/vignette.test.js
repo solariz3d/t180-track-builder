@@ -1,11 +1,11 @@
 // vignette.test.js: node --test app/test/vignette.test.js
 // The view's vignette (the soft darkening toward its edges) is the renderer's own last pass, and it breaks its own 8-bit banding with the sky pass's
 // ordered dither. It used to be a CSS radial-gradient on #preview::after, which the page composites in 8 bits with no dither: over the dark skies it showed
-// as concentric steps that followed the camera (the user, 2026-11-02: "a persistant render artifact below the red line i drew that traces it it follows me
-// where eveer i go", in the space and underwater skins). Rows 1 and 2 draw with the renderer itself (app/preview/renderer.js and what it requires, run
+// as concentric steps that followed the camera (a reported case, 2026-11-02: a render artifact low in the view that
+// followed the camera everywhere, in the space and underwater skins). Rows 1 and 2 draw with the renderer itself (app/preview/renderer.js and what it requires, run
 // in HEADLESS Chrome, never a window) and read the pixels back; skipped, with the reason, where there is no Chrome. Rows:
 //   1  banding: over each dark skin's own sky, down each column of the darkened lower view, the longest run of one identical 8-bit colour is at most 12 px
-//      (the CSS vignette over the same frame: see the hand-back's before figures)
+//      (measured against the CSS vignette over the same frame)
 //   2  the look is kept: over a flat field of each skin's --sky, the darkening at sample points is the old gradient's (radial-gradient(120% 90% at 55% 38%,
 //      transparent 55%, rgba(0, 0, 0, .55) 100%)) within one 8-bit step on average, and where the gradient is transparent the field is untouched
 //   3  the frame: with the vignette named, its pass is the frame's last draw, over everything, keeping the canvas opaque; with it left out the frame has no

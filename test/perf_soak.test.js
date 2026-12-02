@@ -29,7 +29,7 @@ test('soak: a failure names the seed and the op index, and gives the command tha
 });
 // FOUND BY THE SOAK, routed to A (src/doc, app/shell.js): a sculpt of a word's END ROLL to a value inside its own range
 // is committed, and leaves the document unable to resolve ("ROLL_STEP … the surface would tear"). The shell's contract is
-// "A FAILED ACTION changes nothing and says why". Either the edit is refused, or the next word follows; A's call.
+// "A FAILED ACTION changes nothing and says why". Either the edit is refused, or the next word follows.
 test('A: a sculpt that would tear the surface is refused, or the document still resolves', async () => {
   const { createShell } = require(path.join(R, 'app/shell.js'));
   const st = { saveDoc: async () => {}, openDoc: async () => null, listDocs: async () => [], saveLibrary: async () => {}, openLibrary: async () => null, saveAutosave: async () => {}, openAutosave: async () => null };
@@ -41,8 +41,8 @@ test('A: a sculpt that would tear the surface is refused, or the document still 
   assert.ok(refused || !s.getState().resolveError, `committed and unresolvable: ${s.getState().resolveError}`);
 });
 
-// D179 (routed by A, p-d179-soakfix-A §1): since the phrasebook a top-level entry can be a PHRASE, which the soak must not
-// sculpt as a word (the shell and the handles panel do not edit a phrase's words). The shortest of A's three reproducers.
+// Since the phrasebook a top-level entry can be a PHRASE, which the soak must not
+// sculpt as a word (the shell and the handles panel do not edit a phrase's words). The shortest of three reproducers.
 test('soak: a phrase in the track is not sculpted as a word (seed 17, 29 ops: NO_SUCH_WORD before D179)', async () => {
   const r = await runSoak({ seed: 17, ops: 29, maxWords: 6, fullEvery: 10 });
   assert.equal(r.ops, 29);
@@ -50,7 +50,7 @@ test('soak: a phrase in the track is not sculpted as a word (seed 17, 29 ops: NO
 
 test('soak: --progress holds the LAST op begun, with its index, its name and the memory (D181: a native crash prints nothing)', async () => {
   const fs = require('fs'), os = require('os');
-  // the folder is removed whatever happens, a failed assertion included: every run used to leave one (1,260 by 2026-10-11, D300)
+  // the folder is removed whatever happens, a failed assertion included: every run used to leave one (1,260 by 2026-10-11)
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't180-soak-')), f = path.join(dir, 'progress.txt');
   try {
     await runSoak({ seed: 7, ops: 12, maxWords: 6, fullEvery: 10, progress: f });

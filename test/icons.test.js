@@ -1,4 +1,4 @@
-// icons.test.js (D395): the app icon (src-tauri/icons/make-icons.js) and the title bar's wordmark (app/index.html's h1).
+// icons.test.js: the app icon (src-tauri/icons/make-icons.js) and the title bar's wordmark (app/index.html's h1).
 // The icon is the Crossover loop in Skyline's colours, in every theme; the wordmark is live text in the current theme's tokens.
 'use strict';
 const { test } = require('node:test');
@@ -92,7 +92,7 @@ test('on a light taskbar (#f3f3f3) the tile\'s edge reads at 24 and 32 px: at le
   }
 });
 
-// AMENDED (D502 part 2, then D512): the rule changed by name, the user's copy pick of 2026-10-27, then his ask of 2026-10-28: the rest reads "Track Builder", a capital B, no all-caps label
+// AMENDED (2026-10-27, then 2026-10-28): the rule changed by name: the rest reads "Track Builder", a capital B, no all-caps label
 test('the title bar still reads "T-180 Track Builder", now as the wordmark: the name, a hairline rule, the dimmed rest', () => {
   const html = fs.readFileSync(path.join(ROOT, 'app', 'index.html'), 'utf8');
   assert.match(html, /<title>T-180 Track Builder<\/title>/, 'the window title is unchanged');

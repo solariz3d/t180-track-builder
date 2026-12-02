@@ -22,7 +22,7 @@
 const M = require('../camera/math.js');
 const { tokensOf } = require('../lib/tokens.js');   // the skin's colours (app/lib/tokens.js)
 const ZG = require('./zonegrab.js');   // the dot rows' stations
-const MW = require('./markwindow.js');   // L242: the windows' look and the marks' colours, each theme's own
+const MW = require('./markwindow.js');   // the windows' look and the marks' colours, each theme's own
 
 const DEG = Math.PI / 180;
 /**
@@ -40,7 +40,7 @@ const EXTEND_KINDS = Object.freeze({
   // 2026-10-14: LENGTH and WIDTH moved to the FRONT of the piece (its far end, where the piece grows to), a suggestion from a track maker who tried the
   // builder: the white length mark at the centreline there, dragged FORWARD to lengthen (`sign: 'forward'`, it follows the front end as it moves), and the red
   // width marks at that end's edges.
-  // (2026-10-28, the user, with a screenshot: "I want the width and cupping at the back so the controls are at the front and back of the piece"): the piece's
+  // (2026-10-28) The width and cup at the back, so the controls are at the front and back of the piece: the piece's
   // controls at its two ends and its middle. FRONT (at 1): length at the centre, turn at the edges. MIDDLE (at 0.5): bank at the edges, climb at the centre.
   // BACK (at BACK_AT): width at the edges, cup just inside. BACK_AT is a hair in from 0, so the marks stand on the new piece and not on its join with the head:
   // 0.02 is 2 m of the default 100 m piece, about 24 px at the default camera (11.78 px a metre), twice a mark's 12 px hit radius clear of the seam.
@@ -114,26 +114,25 @@ const BRUSH_KINDS = Object.freeze({
 });
 const ORDER = Object.freeze(['length', 'width', 'bank', 'cup', 'turn', 'climb']);
 const BASE_KINDS = Object.freeze({ ...EXTEND_KINDS, ...LANDING, ...BRUSH_KINDS });
-// THE EXTRA HANDLES (L140; the user, 2026-11-05 10:15Z: "when you drag turn ... after the first turn, it adds something called extra turn, and its like the same ui as the first grab
-// turn, just added below it or around it in a way to be intuitive"). A kind 'extra:<base>:<i>' is the i-th later change of a field: its base kind's look, arrows, colour, axis
+// THE EXTRA HANDLES (2026-11-05): a later change of a field (an extra turn after the first turn) gets the same handle as the first, placed near it. A kind 'extra:<base>:<i>' is the i-th later change of a field: its base kind's look, arrows, colour, axis
 // and speed, labelled "extra <label>" ("extra <label> 2" for the second), with `extra` set so its drag may slide along the road instead (mount, below). Derived once and frozen;
 // KINDS answers for them, so every lookup in this file and the panel's sees the same object. The table itself is unchanged
 const EXTRA_RE = /^extra:([A-Za-z]+):(\d+)$/, EXTRA_KINDS = new Map();
 function extraKind(k) {
   if (EXTRA_KINDS.has(k)) return EXTRA_KINDS.get(k);
   const m = EXTRA_RE.exec(k), B = m && Object.prototype.hasOwnProperty.call(BASE_KINDS, m[1]) && !BASE_KINDS[m[1]].brush && !BASE_KINDS[m[1]].free ? BASE_KINDS[m[1]] : null, i = m ? Number(m[2]) : 0;
-  // D641 (the user on d91227f: "the extra turn works, but the extra banking breaks"; his HUD read bank −294.70 and the road rolled past a full turn): the extra bank HOLDS at
+  // (a reported case on d91227f: the extra bank broke; the HUD read bank −294.70 and the road rolled past a full turn): the extra bank HOLDS at
   // one turn (±360, the base bank's range: within one turn, a full turn allowed) instead of the base kind's ±720, which the field then wrapped back round. The base handle stops
   // by itself (the road rolls under it and turns its axis away); the extra handle stands where its own change has hardly rolled the road, so its drag wound on with no stop.
-  // The base bank's own winding is not bounded here (held for his ruling: his corkscrew needs full rolls)
+  // The base bank's own winding is not bounded here (left open: a corkscrew needs full rolls)
   const held = m && m[1] === 'bank' ? { min: -360, max: 360 } : {};
   const K = B ? Object.freeze({ ...B, ...held, label: `extra ${B.label}${i ? ` ${i + 1}` : ''}`, extra: true, base: m[1], index: i }) : undefined;
   EXTRA_KINDS.set(k, K); return K;
 }
 const extraId = (base, i) => `extra:${base}:${i}`;
-// L242: a kind's colour as the theme draws it: --mark-<field> (bank, turn, climb, width, cup, length) over today's literal (K.colour). An extra kind wears its field's;
+// A kind's colour as the theme draws it: --mark-<field> (bank, turn, climb, width, cup, length) over today's literal (K.colour). An extra kind wears its field's;
 // the corner kinds (turnDeg, climbDeg) are turn and climb
-// L244 (the user, 2026-11-26 02:23: "yes handle colors per theme"): every mark drawn in one of the field hues wears that field's theme colour, wherever the hue comes from: Build's
+// Handle colours per theme (2026-11-26): every mark drawn in one of the field hues wears that field's theme colour, wherever the hue comes from: Build's
 // kinds and their extras, the landing's (forward, height, heading), the Sculpt brush's glyph, Smooth's channel and the dots' rows (app/core/panel.js). The hues below are the
 // meaning (a field has one hue everywhere, as the comments above say), so the field is read off the hue, in this one place. A hue with no field (the landing's sideways orange,
 // the brush's sideways amber) stays as it is; so does every hue on a page that sets no --mark-<field>.
@@ -156,11 +155,11 @@ const SPEED_WINDOW_MS = 60;  // the speed is the pointer's path over this long, 
 const DETENT_PX = 6;         // the pointer travel a drag holds at 0 (bank, turn, climb) and at the value it started from
 const EDGE_ON_PX_PER_M = 0.05;   // an axis shorter than this on screen (a view straight along it) is edge-on: the pointer's own motion is used instead. A FAR handle's axis is short too (the far end of a ghost seen from behind: 0.3 px/m, found in the window) but has a direction, so it is not edge-on
 const HIT_PX = 12;
-// L140 round 2 (the user on c42f985, his 1,000 m piece in Free view: the extra turn handle sat on the turn handle at the front): an extra handle closer than this to any
+// (a reported case on c42f985, a 1,000 m piece in Free view: the extra turn handle sat on the turn handle at the front): an extra handle closer than this to any
 // other handle on screen steps back along the road until it clears it. Three hit radii: the two hit circles (12 px each) apart, and a little of the arrows between
 const CLEAR_PX = 3 * HIT_PX, CLEAR_STEP = 0.01;
-const SNAP_PX = 12;          // L140: an extra handle's drag lands on level, or on the field's start value, from this far away (his 4.58° was about 10 px short at the bank's 0.45° a pixel)
-const LOCK_PX = 6;           // L140: an extra handle's first this-many px decide its drag: ACROSS the road sets the amount, ALONG it slides where the change starts
+const SNAP_PX = 12;          // an extra handle's drag lands on level, or on the field's start value, from this far away (a reported 4.58° was about 10 px short at the bank's 0.45° a pixel)
+const LOCK_PX = 6;           // an extra handle's first this-many px decide its drag: ACROSS the road sets the amount, ALONG it slides where the change starts
 //: THE DOTS, visible handles onto the zone grab on the selected run: rows across the road (the centre, the rims, and on a cup piece
 // halfway out), at stations thinned to DOT_MIN_M (or the radius) and DOT_MIN_PX apart, at most DOT_CAP a row. Hollow, HIT_PX to press; a press on one is the zone
 // grab opened at that dot (the panel's, through dotAt), never a handle's drag. The colours are the brush's: the centre white (height), a rim red (width) and green on its
@@ -185,7 +184,7 @@ function sampleNear(samples, s) {
  * piece, and `kinds` which kinds to place. `halfTarget`, when given, is the half-width a `target` kind (width) sits at (the field's value); `at` overrides a kind's place along the piece (Sculpt keeps the
  * width mark where it was). Each handle: { id: 'width:1', kind, side, pos: [x, y, z], axis: [x, y, z] (the unit vector a POSITIVE drag moves along) }.
  */
-/** L140 round 2: each extra kind steps back along the piece (CLEAR_STEP of it at a time, toward its start) until every one of its sides is more than CLEAR_PX on screen from
+/** Each extra kind steps back along the piece (CLEAR_STEP of it at a time, toward its start) until every one of its sides is more than CLEAR_PX on screen from
  *  every other handle; it keeps its own place when it already clears, and the place it began at when no step back clears. `place(h)` puts one handle on screen.
  *  A kind in `model.pinned` (the extra turn on its from mark) never steps, and the kinds in `model.yields` (the bank and climb it lands on) step as the extras do. */
 function clearExtras(model, list, place) {
@@ -203,7 +202,7 @@ function clearExtras(model, list, place) {
       if (g > best.g) best = { g, list: moved };
       if (g > CLEAR_PX) break;
     }
-    // D641 (E's item 1: the extra width and cup stand at 0.11, so zoomed out there is almost no road behind them to step back onto; 16.99 px from the width handle at 2.4×):
+    // (the extra width and cup stand at 0.11, so zoomed out there is almost no road behind them to step back onto; 16.99 px from the width handle at 2.4×):
     // when no step back clears, steps FORWARD from where it began, the same way; the ones that clear going back (turn, bank, climb) keep the place they had
     if (best.g <= CLEAR_PX) for (let a = at0 + CLEAR_STEP; a <= 1 + 1e-9; a += CLEAR_STEP) {
       const moved = placeHandles({ ...model, kinds: [kind], at: { ...(model.at || {}), [kind]: Math.min(1, a) } }).map(place), g = gap(moved);
@@ -318,17 +317,16 @@ function targetFor(kind, base, px, ctx = {}, mods = {}) {
     }
     v = round(v, K.step);
   }
-  // THE APPROACH SNAP (L140; B, exo_memory/handback/p-l140-B_2026-11-05.md "THE 4.6°": his second bank ended at 4.58°, a drag let go about 10 px short of level, and the hold at 0 above
+  // THE APPROACH SNAP (a second bank ended at 4.58°, a drag let go about 10 px short of level, and the hold at 0 above
   // catches only a drag that CROSSES it). ctx.snapTo lists values a drag lands on once it comes within SNAP_PX of one (the extra handles give level and the field's start value).
   // Not with the precise modifier (one pixel, one step) or Ctrl (round numbers)
   if (!precise && !mods.ctrl && Array.isArray(ctx.snapTo)) for (const t of ctx.snapTo) if (Number.isFinite(t) && Math.abs(v - t) <= SNAP_PX * K.perPx + 1e-9) { v = t; break; }
   return clamp(v, ...rangeOf(K, ctx));
 }
-// THE RANGE a handle's value is held in (D677 (2), completed after E's read of 7b3926e: lighthouse exo_memory/loop/packet_t180_overlay_and_sculpt_carry_2026-11-27.md,
-// Amendment 02:38): the kind's, unless the model lifts it for that handle with ctx.range === false. Sculpt's bank handle does (app/core/panel.js sculptModel): it is
+// THE RANGE a handle's value is held in: the kind's, unless the model lifts it for that handle with ctx.range === false. Sculpt's bank handle does (app/core/panel.js sculptModel): it is
 // measured from the piece's unwrapped middle and the core lays any bank, as the brush has no range, so its mark rolls on past ±720 as it does past ±360 (held at
 // ±720 it stopped there, and on a piece past ±720 its first step moved the road against the drag). Every other handle keeps its kind's range, the ghost's bank
-// handle with it (his to rule on). The drag (targetFor, the arrows through it) and the wheel read it here
+// handle with it (left open). The drag (targetFor, the arrows through it) and the wheel read it here
 function rangeOf(K, ctx) { return ctx && ctx.range === false ? [-Infinity, Infinity] : [K.min, K.max]; }
 
 /** What a double-click on a handle sets: 0 for bank, turn and climb, else `pre` (the value before the drag), or null when there is none. */
@@ -362,8 +360,7 @@ function brushWords(kind) {
   const adds = K.screen === 'x' ? '←' : '↑', takes = K.screen === 'x' ? '→' : '↓';
   return `${K.words[0]} ${adds}${K.words[1] ? ` / ${takes} ${K.words[1]}` : ''}${K.tag ? ` · ${K.tag}` : ''}`;
 }
-/** (the user, 2026-11-07 11:37Z, on the extra bank's handle: "when you move the mouse right and left when clicking the point i marked, it drags the other point up and down the
- * track, defintelly needs labels"): an EXTRA handle's hover names its drag along the road and where its change starts now, the arrows the way the road runs on screen there
+/** (2026-11-07, on the extra bank's handle: a sideways drag slides the change along the track, which needs a label): an EXTRA handle's hover names its drag along the road and where its change starts now, the arrows the way the road runs on screen there
  * (`axis`, the handle's slideAxis): "drag ← → along the road: move where the extra bank starts · now 500.00 m". '' for a handle with no slide. */
 function slideWords(kind, from, axis) {
   const K = KINDS[kind]; if (!K || !K.extra || !Number.isFinite(Number(from))) return '';
@@ -384,12 +381,12 @@ function cursorFor(axis) { return !axis || axis.len < EDGE_ON_PX_PER_M ? 'move' 
  */
 function mount(stage, win, host) {
   const T = tokensOf(win);
-  const rim = () => T.css('--mark-rim', T.css('--ink', '#0b0d11'));   // L242: the dark rim under every arrow, bar and dot
+  const rim = () => T.css('--mark-rim', T.css('--ink', '#0b0d11'));   // the dark rim under every arrow, bar and dot
   const doc = stage.ownerDocument, canvas = doc.createElement('canvas');
   canvas.setAttribute('aria-label', 'drag handles');
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6';
   stage.append(canvas);
-  const wins = MW.layer(stage, win, T, { z: 6, name: 'drag handles' });   // L251: the readout's and the brush box's windows, elements over this canvas
+  const wins = MW.layer(stage, win, T, { z: 6, name: 'drag handles' });   // the readout's and the brush box's windows, elements over this canvas
   let tipBoxes = [];   // the words boxes the last draw put up ({ x, y, w, h }, css px of the stage), for the road labels to keep clear of
   let raf = 0, sized = '', drawn = [], model = null, hover = null, drag = null, waiting = null, frameReq = 0, pre = null, onKeyDown = null, lastClick = null;   // lastClick: { id, t } the last press-and-release on a handle that changed nothing (the first half of a double-click)   // pre: { kind, from, to } the last drag that moved a value (the double-click's "before the drag")
   const rel = (e) => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -432,7 +429,7 @@ function mount(stage, win, host) {
         const lines = [text].concat(K.extra && !drag ? [slideWords(h.kind, from, h.slideAxis)].filter(Boolean) : why ? [why] : []), hgt = 4 + 18 * lines.length;
         const w = Math.max(...lines.map((t) => ctx.measureText(t).width)) + 12, bx = clamp(s.x + 14, 4, W - w - 4), by = clamp(s.y - 12 - hgt, 4, H - hgt - 2);
         if (lines.length > 1) tipBoxes.push({ x: bx, y: by, w, h: hgt });
-        wins.put({ x: bx, y: by, w, h: hgt }, lines, paint, { edge: 1.5, firstY: 11 });   // L242: the theme's window; L251: an element (markwindow.js layer)
+        wins.put({ x: bx, y: by, w, h: hgt }, lines, paint, { edge: 1.5, firstY: 11 });   // the theme's window, an element (markwindow.js layer)
       }
     }
     wins.end();
@@ -464,7 +461,7 @@ function mount(stage, win, host) {
     const shown = lines.filter(Boolean); if (!shown.length) return;
     ctx.font = MW.font(T);
     const w = Math.max(...shown.map((t) => ctx.measureText(t).width)) + 12, hgt = 6 + 18 * shown.length, bx = clamp(s.x + 30, 4, W - w - 4), by = clamp(s.y - 12 - hgt, 4, H - hgt - 4);
-    tipBoxes.push({ x: bx, y: by, w, h: hgt }); wins.put({ x: bx, y: by, w, h: hgt }, shown, colour, { edge: 1.5, firstY: 12 });   // L242: the theme's window; L251: an element
+    tipBoxes.push({ x: bx, y: by, w, h: hgt }); wins.put({ x: bx, y: by, w, h: hgt }, shown, colour, { edge: 1.5, firstY: 12 });   // the theme's window, an element
   };
   // THE LAYOUT IS DONE WHEN SOMETHING IT READS CHANGED, not every frame (it ran on every frame, the model, every handle placed and drawn: about a third of an idle frame's script, the measurement of
   // 2026-10-19). What a frame draws follows from the model's numbers (the ghost's stations, the fields' values and widths, the mode), the camera, the stage's size, and the hover and drag; when all of
@@ -489,7 +486,7 @@ function mount(stage, win, host) {
   const track = (x, y, t, ctrl) => {
     const d = drag, cur = drawn.find((c) => c.id === d.h.id), ax = cur && cur.screen ? cur.screen : d.axis;
     const mx = x - d.last.x, my = y - d.last.y, raw = dragPixels(ax, mx, my, d.h.kind); d.last = { x, y };
-    if (d.mode !== 'value') {   // an extra handle (L140) before and after its lock: the road's along-motion in metres, and the lock on the first LOCK_PX of travel
+    if (d.mode !== 'value') {   // an extra handle before and after its lock: the road's along-motion in metres, and the lock on the first LOCK_PX of travel
       const sa = d.slideAxis; if (sa && sa.len > 0) d.slideM += (mx * sa.dx + my * sa.dy) / (sa.len * sa.len);
       if (d.mode === null && Math.hypot(x - d.x0, y - d.y0) >= LOCK_PX) {
         const ox = x - d.x0, oy = y - d.y0, across = Math.abs(dragPixels(ax, ox, oy, d.h.kind)), along = sa && sa.len > 0 ? Math.abs((ox * sa.dx + oy * sa.dy) / sa.len) : 0;
@@ -532,7 +529,7 @@ function mount(stage, win, host) {
     const m = model; if (!m) return;
     const now = typeof e.timeStamp === 'number' ? e.timeStamp : Date.now();
     if (lastClick && lastClick.id === h.id && now - lastClick.t < DOUBLE_MS) { lastClick = null; resetHandle(h); return; }
-    const KX = KINDS[h.kind], lockable = !!(KX && KX.extra);   // L140: an extra handle locks its direction first (mode null), every other drag is a value drag from the start
+    const KX = KINDS[h.kind], lockable = !!(KX && KX.extra);   // an extra handle locks its direction first (mode null), every other drag is a value drag from the start
     drag = { mode: lockable ? null : 'value', slideM: 0, slideAxis: h.slideAxis || null, from0: lockable && typeof m.slideBase === 'function' ? m.slideBase(h.kind) : 0, h, x0: x, y0: y, cx: e.clientX, cy: e.clientY, moved: false, v: { x, y }, acc: { x: 0, y: 0 }, warp: null, noWarp: false, misses: 0, axis: h.screen, px: 0, pxFine: 0, last: { x, y }, trail: [{ x, y, t: now }], base: m.base(h.kind), base0: m.base(h.kind), mods: {}, ctx: m.ctx(h.kind), value: m.base(h.kind) };
     host.begin(h); stage.style.cursor = 'none';
     if (stage.setPointerCapture && e.pointerId !== undefined) { try { stage.setPointerCapture(e.pointerId); } catch (err) { /* the pointer is gone */ } }
@@ -561,7 +558,7 @@ function mount(stage, win, host) {
   // A DRAG NEVER RUNS OUT OF SCREEN (2026-10-14, reported: zoomed out, a length drag stopped at about 400 to 600 m and would go no further in one go). The hidden
   // cursor ran into the edge of the screen unseen (0.42 m a pixel over 1,000 to 1,400 px). Whenever it has gone WARP_PX from where it was grabbed, it is put back
   // there through the native window (as on release) and the travel so far is kept in `acc`, so the value is the whole travel.
-  // (2026-10-15, reported: "sometimes my mouse move gets interrupted ... i have to let go of click, and click the drag again"). The first rule waited for an event showing the cursor within 2 px of the
+  // (2026-10-15, reported: a drag was sometimes interrupted and had to be let go and grabbed again). The first rule waited for an event showing the cursor within 2 px of the
   // grab and ignored every move until then; if none came in WARP_WAIT_MS it gave the travel back and stopped putting the cursor back for the rest of the grab, so the drag then stalled at the screen
   // edge. Simulated (headless, no browser) both a busy window thread (the warp applied late) and plain hand motion (the first event after the warp is already more than 2 px away: any drag
   // faster than 2 px an event) switched it off for good on the second warp. Now:

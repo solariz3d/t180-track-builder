@@ -6,7 +6,7 @@
 //   DELETE: at the open end the pieces simply go (one undo step). In the MIDDLE it is PREVIEWED first (the two sides are joined again by moving everything
 //          after the gap along, C measured it 357 of 357 times): the track as it would be is the see-through ghost, the list says how far each piece moves, an overlap check
 //          of the result is shown, and Apply (which writes the track to its backups first) or Cancel decides.
-//   THE LIBRARY: every saved piece with its name, length, turn, climb and a plan thumbnail; Preview at head (optionally mirrored left/right; L238: a ghost, the panel's Place piece lays it), Rename, Delete. A file that cannot
+//   THE LIBRARY: every saved piece with its name, length, turn, climb and a plan thumbnail; Preview at head (optionally mirrored left/right; a ghost, the panel's Place piece lays it), Rename, Delete. A file that cannot
 //          be read is listed with the reason.
 'use strict';
 
@@ -63,7 +63,7 @@ function mount({ root, stage, shell, win, el, armed = () => false, send = null, 
   const saveBtn = el('button', { text: 'Save as piece', title: 'keep the selected pieces in the library, relative to where they start', onclick: () => { void shell.savePiece(nameIn.value.trim()); } });
   const delBtn = el('button', { text: 'Delete selected', title: 'at the end of the track the pieces simply go; in the middle you see what it does first', onclick: () => shell.deleteSelection() });
   const clearBtn = el('button', { text: 'Clear selection', onclick: () => shell.clearSelection() });
-  // (the user: "change which piece has different grip") the selected pieces' grip, a whole percent 50 to 150 (100 is AC's own road); "grip like…" fills the field from a known track
+  // the selected pieces' grip, a whole percent 50 to 150 (100 is AC's own road); "grip like…" fills the field from a known track
   const gripIn = el('input', { type: 'number', step: '1', min: String(GL.GRIP_MIN), max: String(GL.GRIP_MAX), 'aria-label': 'selection grip', title: 'grip of the selected road pieces, a whole percent from 50 to 150; 100 is AC\'s own road. Blank: the pieces differ' });
   const gripLike = el('select', { 'aria-label': 'selection grip like', title: 'grip like a known track: the measured road friction of installed tracks; picking one fills the grip box' });
   gripLike.replaceChildren(...GL.entries().map((e) => new win.Option(e.label, e.value)));
@@ -128,7 +128,7 @@ function mount({ root, stage, shell, win, el, armed = () => false, send = null, 
     }
     return c;
   };
-  // L238 (the user, 2026-11-25 07:02): a click on a saved piece SHOWS it as a ghost at the head (the panel's Place piece lays it); it no longer lays it. The bin closes so the ghost is in view.
+  // (2026-11-25) a click on a saved piece SHOWS it as a ghost at the head (the panel's Place piece lays it); it no longer lays it. The bin closes so the ghost is in view.
   const addAtHead = (name, mirrored) => { void shell.showPiece(name, { mirror: !!mirrored }); if (menu) menu.open = false; };
   const row = (it) => {
     const body = [el('div', { style: 'font-weight:700', text: it.name }), el('div', { style: 'font-size:12px;color:var(--dim)', 'aria-label': `${it.name} details`, text: describe(it) })];
@@ -220,7 +220,7 @@ function mount({ root, stage, shell, win, el, armed = () => false, send = null, 
   const nodes = {
     selection: [el('h3', { text: 'Selected pieces' }), selInfo, slots.grip, slots.save, el('div', { class: 'actions' }, delBtn, clearBtn), el('div', { class: 'actions' }, applyBtn, cancelBtn), proposalBox, el('div', { class: 'actions' }, applyCutBtn, cancelCutBtn), cutBox],
     // mirror on insert is a tick like every other in the menus (a box, then its words, the menu's own .menu-check): in a .picker it took the slider's column and
-    // was drawn as a long track with the box out in the middle of it (the user, 2026-11-02)
+    // was drawn as a long track with the box out in the middle of it (2026-11-02)
     library: [el('h3', { text: 'Pieces library' }), el('label', { class: 'menu-check' }, mirror, el('span', { text: 'mirror on insert' })), listBox, listNote],
   };
   return { nodes, layer, menu, refresh: refreshList, items: () => items.slice(), unmount() { unsub(); doc.removeEventListener('t180:selection-request', onSelRequest); if (typeof offMirror === 'function') offMirror(); if (menu) { doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onOutside, true); menu.removeEventListener('toggle', onToggle); } if (tick) win.clearTimeout(tick); if (stage) { stage.removeEventListener('pointerdown', onDown); stage.removeEventListener('pointerup', onUp); } if (layer) layer.unmount(); } };

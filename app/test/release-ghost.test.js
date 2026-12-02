@@ -1,5 +1,5 @@
 // release-ghost.test.js: node --test app/test/release-ghost.test.js   (under the heavy-run lock)
-// The user: "even turning a 1000m straight isnt smooth and laggy as hell". Measured 2026-10-19: the full ghost of the
+// Turning even a 1,000 m straight was reported as laggy and not smooth. Measured 2026-10-19: the full ghost of the
 // next piece (built when a handle is let go, on every field change and on a hover over Extend) cost about 0.06 ms a metre (60 ms at 1,000 m), and 45% of that was one function:
 // samplesAcross, 4,000 fine samples of the cross-section, run again for every 2 m chord of the piece (500 walks, 5 different cross-sections). The walk is a function of the numbers alone, so it
 // is now kept under them (profile.js samplesAcrossFor). The work here is counted and compared, not timed (the frame times are app/test/release-frame.test.js). Rows:
@@ -140,7 +140,7 @@ test('row 6a: the batches of a piece split into parts each read their own cell\'
   assert.equal(own, m.cells.length, 'every cell batch checked');
 });
 
-// AMENDED: the edge and tie hashes are re-derived. batches.js took each cell record BY NAME, and every cell of a piece is named alike (1ROAD_p1_body_0), so every batch had the LAST cell's rowS (a tie on every 2 m cell, not one every 10 m as look.js says) and, where a piece's parts differ in width, its cols (edges joined at the wrong vertices: the user's ladder over a bump). v0.4.8 had the same lookup, so its bytes held that bug; the records are now taken by position. The centre line moves too where a part's own us place u = 0 (3 of the 4; the tube placed is unchanged).
+// AMENDED: the edge and tie hashes are re-derived. batches.js took each cell record BY NAME, and every cell of a piece is named alike (1ROAD_p1_body_0), so every batch had the LAST cell's rowS (a tie on every 2 m cell, not one every 10 m as look.js says) and, where a piece's parts differ in width, its cols (edges joined at the wrong vertices: a reported ladder over a bump). v0.4.8 had the same lookup, so its bytes held that bug; the records are now taken by position. The centre line moves too where a part's own us place u = 0 (3 of the 4; the tube placed is unchanged).
 // CHANGED (local-0.4.14): the centre line moved to u = 0 on purpose, so this row now holds the two EDGE lines and the TIES to v0.4.8's bytes (the hashes re-derived from 6261a22's
 // look.js, whose lines were v0.4.8's: this row passed there) and pins the CENTRE line to that change's own bytes, each part on its own. It was one hash of all three lines and the centre's index.
 // RETITLED (0.4.29, the before-release review): its hashes are no longer v0.4.8's or local-0.4.14's, so its name says what it now pins; row 6a is what shows the records under them are right.

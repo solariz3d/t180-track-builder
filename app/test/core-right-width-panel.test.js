@@ -1,7 +1,7 @@
 // core-right-width-panel.test.js: node --test app/test/core-right-width-panel.test.js
-// D677 (b), THE RIGHT WIDTH, the panel's half (the core's rows: test/core_right_width.test.js). "right width m" is typed as the right side's own width; the panel
+// THE RIGHT WIDTH, the panel's half (the core's rows: test/core_right_width.test.js). "right width m" is typed as the right side's own width; the panel
 // sends it as wd, its difference from the width in force (the typed width, else the head's; at a change's mark, the width's own change there), so blank follows the
-// width and the width typed alone moves both sides. The plan: lighthouse exo_memory/loop/plan_t180_cross_section_2026-11-26.md (b), consumers panel.js :71-72, :173, :205, :366.
+// width and the width typed alone moves both sides. Consumers: panel.js :71-72, :173, :205, :366.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -84,7 +84,7 @@ test('the mounted panel: "right width m" shows the head\'s right width, and type
   near(D.pieceEnd(L).w.v, 25, 'the width'); near(D.pieceEnd(L).wd.v, 3.5, 'the step kept: the right side follows the width');
 });
 
-// ── L258 F2 (pane O's delta read, handback/p-l258-read-right-width-O_2026-11-27.md:182): the panel SHOWS a width to two decimals, but measured a typed right width
+// ── The panel SHOWS a width to two decimals, but measured a typed right width
 // from the head's width with all its decimals, so on a width of 19.1346 (typed so) or one the width brush left (20.463) a right width typed as the width is shown
 // left 3 to 5 mm of wd: the road stayed split, SPLIT_HEAD's own advice led back to SPLIT_HEAD, and the CHANGELOG's way back left the file at core/7 ──
 const PC = require('../../src/core/piece.js');
@@ -96,7 +96,7 @@ function memStorage(seed) {
     saveAutosave: async () => {}, openAutosave: async () => null, clearAutosave: async () => {} });
 }
 const roadAt = (w) => extend(extend(D.createDoc('f2'), { length: 120, first: { w }, targets: { kh: 0 } }), { length: 300, transition: 60, targets: { kh: 1 / 400, phi: 8 * Math.PI / 180 } });
-/** The two heads O's read names: a width typed with four decimals, and one the width brush left (19.1 brushed +1.37 at the head); `split` adds the right side's 3.5 m step first. */
+/** The two heads: a width typed with four decimals, and one the width brush left (19.1 brushed +1.37 at the head); `split` adds the right side's 3.5 m step first. */
 async function headOn(kind, { split }) {
   let d = roadAt(kind === 'typed' ? 19.1346 : 19.1);
   if (split) d = extend(d, { length: 100, transition: { wd: 5 }, targets: { wd: 3.5 } });

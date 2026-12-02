@@ -1,5 +1,5 @@
 // readout_corner.test.js: node --test test/readout_corner.test.js
-// D331 (ledger D332), readouts A and D (src/core/readout.js). A turn's degrees are a piece's, and a piece eased to a turn RATE ends still turning, so a
+// Readouts A and D (src/core/readout.js). A turn's degrees are a piece's, and a piece eased to a turn RATE ends still turning, so a
 // hand-made "90°" corner on ELYSIUM turned 99.6° (p41 90.00° + p42's ease-out 9.64°) with nothing on screen summing it; and a steep banked corner past an
 // inversion read its bank in the flipped form (−234°) where the road is banked 53.5° against gravity. Rows:
 //   1  A: a corner made the save's way (a 100 m straight, a piece eased to the rate that reads 90°, then turn 0 at start): the turning piece's corner reads
@@ -10,7 +10,7 @@
 //   3  A: with no next piece, what "turn 0 at start" (the panel's 20 m ramp) would add is predicted, and is what placing that piece then turns
 //   4  D: the gravity bank is path.js's bankG at the piece's ends (asin of the road's left, vertical): flat 0, a 30° bank 30°, and past an inversion
 //      (pitch 186°, bank −234°) 53.5°, equal to the built path's bankG
-//   5  the user's save (fixtures-d332, uncommitted: his track, not for a public repository; skipped with the reason when absent): p41's corner 90.00°,
+//   5  a private save (fixtures-d332, uncommitted: not for a public repository; skipped with the reason when absent): p41's corner 90.00°,
 //      171°/100 m at its end, +9.64° from p42; p42's corner 99.64°; the gravity bank −53.5°
 'use strict';
 const test = require('node:test');

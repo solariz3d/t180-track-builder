@@ -1,5 +1,5 @@
 // handle-step.test.js: node --test app/test/handle-step.test.js
-// The user: "the scroll sounds are broken". The drag tick (app/sound.js) is driven by 't180:handle-step', which app/core/handles.js dispatched from ONE place, the drag
+// The scroll sounds were broken. The drag tick (app/sound.js) is driven by 't180:handle-step', which app/core/handles.js dispatched from ONE place, the drag
 // path's apply. The wheel over a handle (onWheel) changed the value without it, so a wheel notch was silent and sound.js's last value for that handle went stale: the
 // next drag's first step was measured from where the value was BEFORE the scroll, and could tick where no whole number was crossed. The arrow nudge (onKeyDown) goes
 // through apply, so it already sent the step (measured here, row 2). Now one helper, stepped(), sends it for all three. Rows:
@@ -69,7 +69,7 @@ test('row 2: an arrow nudge on a held handle dispatches exactly one step with th
   Wd.fire('pointerup', { clientX: a.x, clientY: a.y });
 });
 // AMENDED (a deliberate single step always ticks): this row first held that a notch onto 100.01 gave no tick and a 60-notch scroll one.
-// Under the ruling each notch ticks, so those counts are now one a notch; what the row is for is unchanged: after a scroll, a drag ticks only where IT crosses a whole number
+// Now each notch ticks, so those counts are now one a notch; what the row is for is unchanged: after a scroll, a drag ticks only where IT crosses a whole number
 test('row 3: through sound.js, every notch ticks (onto a whole number and off it); a drag after a scroll ticks only where it crosses one itself', () => {
   const Wd = world({ length: 99.99 }), S = withSound(Wd);
   Wd.wheel('length', true); assert.equal(Wd.cur.length, 100); assert.equal(S.ticks.length, 1, 'onto 100: one tick');
@@ -81,7 +81,7 @@ test('row 3: through sound.js, every notch ticks (onto a whole number and off it
   D.doc.dispatchEvent({ type: 't180:handle-step', detail: { kind: 'length', value: 100.4 } });   // the next drag's first step, as handles.js sends it
   assert.equal(T.ticks.length, 60, 'the drag from 100.1 to 100.4 crosses nothing: no tick (with a stale 99.5 it ticked here)');
 });
-// A default the user can veto: a DELIBERATE single step always ticks and steps the melody one place, whatever its size: the wheel, an
+// A DELIBERATE single step always ticks and steps the melody one place, whatever its size: the wheel, an
 // arrow nudge and a reset send the step with `single: true`; a drag does not, and keeps the whole-number rule (a slow 0.01 scrub does not machine-gun)
 test('row 4: the wheel, an arrow nudge and a reset send their step with single: true; the steps of a drag carry no flag', () => {
   const Wd = world({ length: 160, turn: 2 }); Wd.wheel('length', true); assert.deepEqual(Wd.steps.pop(), { kind: 'length', value: 160.01, single: true });

@@ -1,4 +1,4 @@
-// D171: the markers layout through the export (src/export/fromwords.js opts.markers): a custom layout lands in the kn5,
+// The markers layout through the export (src/export/fromwords.js opts.markers): a custom layout lands in the kn5,
 // the paint is written as visual meshes, pitboxes follows the real count, and a red layout refuses with its check named.
 'use strict';
 const test = require('node:test');

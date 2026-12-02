@@ -1,5 +1,5 @@
 // export-isolated.test.js: node --test app/test/export-isolated.test.js
-// THE EXPORT OFF THE PAGE. The user's white window (2026-10-22 19:38) was the page's renderer dying of a V8 heap out-of-memory inside the
+// THE EXPORT OFF THE PAGE. A white window (a reported case, 2026-10-22) was the page's renderer dying of a V8 heap out-of-memory inside the
 // export: the export ran synchronously on the page's main thread (coreshell.js buildExport into
 // export.js runSegments), so when it ran out of memory the page went with it. The export now runs in its own process when the page has one to
 // give (app/export/exportrunner.js: a sandboxed iframe, which Chromium puts in a process of its own, with the export in a worker inside it; a
@@ -38,8 +38,8 @@ const AUTHOR = () => 'D437b test';
 /** The test lap (core-pitlane.test.js's): a 600 m start straight, four quarter turns, 60 m, closed; with a pit lane on the right. */
 async function pitLap(opts) {
   const s = await createCoreShell({ brushFn: null, autosaveMs: 0, ...opts });
-  // AMENDED BY NAME (2026-11-03, the pass clearance): the lap's fourth turn comes back onto its own first straight, which the builder now refuses to lay (the user:
-  // "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened
+  // AMENDED BY NAME (2026-11-03, the pass clearance): the lap's fourth turn comes back onto its own first straight, which the builder now refuses to lay (the underside's bulk needs the
+  // clearance); the same pieces made with the core (turnby.js extendCorner) and opened
   // (adopt), then closed, as core-pitlane.test.js's lap(). The document and so the pins below are unchanged.
   const TB = require('../../src/core/turnby.js');
   let d = TB.extendCorner(s.getState().history.present, { length: 600, family: 'bowl' });
@@ -82,28 +82,27 @@ function digestOf(out) {
 // road alone) and from ace32da6e9890964 / bfb1bda31e289ce1 (the apron alone) to the values below, because the merged exporter writes both: data/surfaces.ini's
 // soft block with SOFT_CFM=0.00005 (src/export/trackfiles.js) and an edge apron outside the road's open edges (src/export/apron.js). Each alone was proven the
 // only cause of its own move against 9f3a7040bf4356e9 / a257c20e84e68897; the pair below was read with PRINT_D437B=1 on the merged tree.
-// AMENDED BY NAME (2026-11-01, D593, the apron reads as part of the road): both pins moved from 257d550e6870bdf1 / 2b6ad34e0f135050 (a93ae51, read there with
+// AMENDED BY NAME (2026-11-01, the apron reads as part of the road): both pins moved from 257d550e6870bdf1 / 2b6ad34e0f135050 (a93ae51, read there with
 // PRINT_D437B=1) to the values below. Compared with a93ae51 node by node and material by material (test/fixtures/kn5nodes.js), in both exports: every road
 // physics, paint and edge-apron node (the plank and its join) is the same bytes, and the materials are the same names in the same order, of which only t180b_apron's
 // own record changed: it is now the road's own asphalt a little darker (the road material's texture, its ambient, diffuse and specular at 0.88). On the lap only: the
 // pit lane's in, out and fill surfaces (its taper starts 0.5 m wide, src/geom/pitlane.js TAPER_MIN_W, and its uvs follow its width), its new skins and its
 // outline's drawn plank and join (1ROAD_APRON_PIT_R, APRONSIDE_PIT_R), the road skin's vertices within 0.5 m of the lane hung again, and the map (data/map.ini,
 // map.png, ui/outline.png) 2 m wider on the lane's side, where that plank lies. The file counts are the same. (Two pairs between, 60e346e18df0144b / 7b587edcbcefc314
-// and 0e8de6cd745039cb / 4dba6b610fc6010e, carried a drawn lip over a hidden plank and then a filled side face; both were removed at the user's word, 2026-10-31
-// 21:54-21:58.)
-// AMENDED BY NAME (2026-11-01, D604, the road a solid slab): both pins moved from 74130c5b646222a5 / e15aed9879bf1ca0 (8b573dd, read there with PRINT_D437B=1) to the
+// and 0e8de6cd745039cb / 4dba6b610fc6010e, carried a drawn lip over a hidden plank and then a filled side face; both were removed, 2026-10-31.)
+// AMENDED BY NAME (2026-11-01, the road a solid slab): both pins moved from 74130c5b646222a5 / e15aed9879bf1ca0 (8b573dd, read there with PRINT_D437B=1) to the
 // values below, because the underside skin now follows the road at the apron plank's drop (0.93 m, was 0.5 m) and wears the road's asphalt at 0.88, so each apron's
 // join is the slab's bottom. Compared with 8b573dd node by node and material by material (test/fixtures/kn5nodes.js), in both exports: the road physics, the paint,
 // every physics plank and the lane's own surfaces are the same bytes; the skins (UNDERSKIN_*, the lane's too) and the joins (APRONSIDE_*, the outline's too) moved;
 // of the materials only t180b_underskin's own record changed. Only the kn5 files changed; the file counts are the same.
-// AMENDED BY NAME (2026-11-01, D604 redo, the user 10:32: "the apron itself connects right to the other one without having an extra thicker bottom than we need"):
+// AMENDED BY NAME (2026-11-01, the slab redone: the apron joins the road with no bottom thicker than it needs):
 // both pins moved again, from 099861d8a5eac6ec / caa673fa562c20af to the values below: the skin hangs along each row's section up (the plank's own drop) and each
 // plank's run under it is in the skin's mesh, so the core join nodes are gone into the skins. Compared with 8b573dd node by node (test/fixtures/kn5nodes.js), in both
 // exports: the road physics, the paint, every physics plank and the lane's own surfaces are the same bytes; the skins and the pit outline's join moved; the core
 // joins (APRONSIDE_p*) are gone. Only the kn5 files changed; the file counts are the same.
-// And again for the hull (the user's red line, 10:44: the bottom one smooth curve from tip to tip, 1.5 m under the road, deeper under an edge that rises): the
+// And again for the hull (the bottom one smooth curve from tip to tip, 1.5 m under the road, deeper under an edge that rises): the
 // same comparison holds, with the skins and the pit outline's run as the hull's.
-// AMENDED BY NAME (2026-11-02, the notch the user marked at the pit's rejoin, "looks small but is fatal", and the seam under its leave): the lap pin moved from
+// AMENDED BY NAME (2026-11-02, a notch reported at the pit's rejoin, and the seam under its leave): the lap pin moved from
 // 7048f2db72b8191c (e911792) to the value below; the open pin is unchanged. The lane's ends are 0.1 m wide again (src/geom/pitlane.js TAPER_MIN_W; 0.5 m since
 // 8fb6ecc made the step), the outline's plank no longer walks across the lane's end (a fan in the road's plane covers it), and the hull eases out to the plain
 // depth beside the lane (apron.js padEase). Compared with e911792 node by node (test/fixtures/kn5nodes.js): the road physics, the paint and every other physics plank
@@ -117,7 +116,7 @@ function digestOf(out) {
 // column by count, each plank's run into the skin is an even arc from its tip, and the pit outline's plank and run follow the same arc. Compared with f1f3416 node by
 // node: the road physics, the paint and every road plank are the same bytes; the lap's four road skins and the outline's plank and run (1ROAD_APRON_PIT_R,
 // APRONSIDE_PIT_R) moved, and the open run's three skins; of each export's files only the kn5 changed; no node or material was added, removed or changed.
-// AMENDED BY NAME (2026-11-02, the light hull: the user, 07:01, "does the new apron and undertrack make more geometry to lag assetto?"): both pins moved, the lap
+// AMENDED BY NAME (2026-11-02, the light hull, so the apron and underside add less geometry for AC to draw): both pins moved, the lap
 // from d89c835f5f103a8c and the open TEST export from 4e1404430764e540 (6f0969e). The hull's bottom is redrawn with fewer triangles (src/export/lighthull.js),
 // each kept vertex the full skin's own. Compared with 6f0969e node by node (test/fixtures/kn5nodes.js): every physics node, the paint, the planks, the lane and the
 // outline are the same bytes and every material record is; only drawn skins moved (the lap: UNDERSKIN_p1_chunk_0, _p1_chunk_1, _p3_chunk_2, and the chunk
@@ -199,7 +198,7 @@ test('row 2: through the runner (every message structured-cloned) the textured l
 test('row 2b: a LIFTED lap (a 1 m hill, the offset lift of the core not the identity) gives the same bytes through the runner as on the page', { timeout: 120000 }, async () => {
   const SC = require('../../src/core/sculpt.js'), { ex } = await isolatedExporter();
   const s = await createCoreShell({ brushFn: SC.brush, autosaveMs: 0, exporter: ex });
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the underside's bulk needs the clearance); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   { const TB = require('../../src/core/turnby.js'); let d = TB.extendCorner(s.getState().history.present, { length: 300, family: 'bowl' }); for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } }); s.adopt(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); } s.close();
   const flat = digestOf(s.buildExport());
   // 1 m over r 140 inside the 300 m straight: a crest the car holds (core-shell.test.js's landed-core hill)
@@ -246,7 +245,7 @@ for (const how of ['throw', 'die']) {
     await s.exportTo(ac.tracks, { textures: asphaltOf(s) });
     assert.match(s.getState().message, want, s.getState().message);
     assert.match(s.getState().message, /nothing was written/i);
-    // Export to Assetto Corsa (the user's press: app/install/index.js builds through the shell)
+    // Export to Assetto Corsa (a press of the button: app/install/index.js builds through the shell)
     const inst = createInstaller({ build: (o) => s.buildExportAsync(o), native: W.native, getDoc: () => ({ ...s.exportDoc(), name: 'untitled lap' }), getTextures: () => asphaltOf(s) });
     const r = await inst.install();
     assert.equal(r.ok, false); assert.match(r.message, want, r.message);

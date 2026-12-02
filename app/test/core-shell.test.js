@@ -35,7 +35,7 @@ const R = 180, Q = Math.PI * R / 2;
 /** A lap one click from closed: a 300 m straight, four quarter turns (each reaching 1/R over 40 m), and a straightening. */
 async function lap(opts = {}) {
   const s = await createCoreShell({ brushFn: null, ...opts });
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the bulk of the underside needs room); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   { const TB = require('../../src/core/turnby.js'); let d = TB.extendCorner(s.getState().history.present, { length: 300, family: 'bowl' });
   for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } });
   s.adopt(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); }
@@ -143,7 +143,7 @@ test('close: one click closes the lap; extending a closed loop is refused; the r
   s.close();
   assert.equal(s.getState().messageKind, 'ok', s.getState().message); assert.equal(s.getState().history.present.closed, true);
   assert.equal(s.getState().resolved.closed, true);
-  // the close goes round the user's straight: it stays nearly straight (radius ≥ 5 km), where unguarded it bent to ~370 m
+  // the close goes round the straight laid: it stays nearly straight (radius ≥ 5 km), where unguarded it bent to ~370 m
   const straightKh = Math.max(...s.getState().history.present.pieces[0].channels.kh.map(Math.abs));
   assert.ok(straightKh <= STRAIGHT_K, `the straight bent to |κh| ${straightKh}`);
   const closedText = text(s);
@@ -250,7 +250,7 @@ test('a lap that starts pitched, turned and off the origin: the preview starts a
   const { createTrackModel } = require('../preview/trackmodel.js'), st = memStorage(), ex = await makeExporter(fromDisk);
   const s = await createCoreShell({ storage: st, exporter: ex, brushFn: null });
   s.adopt(D.createDoc('pitched', { start: { pos: [40, 12, -25], heading: 0.9, pitch: 0.06 } }));
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the bulk of the underside needs room); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   { const TB = require('../../src/core/turnby.js'); let d = TB.extendCorner(s.getState().history.present, { length: 300, family: 'bowl', targets: { kv: 0 } });
   for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } });
   s.adopt(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); }
@@ -292,12 +292,12 @@ test('D226 export (core): an EMPTY folder made directly in content\\tracks expor
   assert.match(s.getState().message, /removed the empty folder "T-180 TUBE OVAL"/);
 });
 
-// ── The EMPTY folder the user made in the picker goes whatever the outcome (the user: "when ever I export by myself, the track is errored in content manager") ──
+// ── The EMPTY folder the user made in the picker goes whatever the outcome (left behind, it shows as an errored track in Content Manager) ──
 const acTreeCore = (...inside) => { const root = fs.mkdtempSync(path.join(os.tmpdir(), 't180b-core-refused-')); made.push(root); const tracks = path.join(root, 'content', 'tracks'); fs.mkdirSync(tracks, { recursive: true }); for (const n of inside) fs.mkdirSync(path.join(tracks, n), { recursive: true }); return tracks; };
 /** A closed lap (the plain bowl lap) whose first piece may carry options, with the real exporter; `exporter` is swappable to stand in for a red. */
 async function closedLap(st, ex, first = undefined) {
   const s = await createCoreShell({ brushFn: null, storage: st, exporter: ex });
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the bulk of the underside needs room); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   { const TB = require('../../src/core/turnby.js'); let d = TB.extendCorner(s.getState().history.present, { length: 300, family: 'bowl', ...(first ? { first } : {}) });
   for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } });
   s.adopt(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); } assert.equal(s.getState().message, null); s.close(); assert.equal(s.getState().history.present.closed, true, s.getState().message); return s;

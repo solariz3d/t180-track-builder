@@ -70,7 +70,7 @@ test('the sky pass runs before the track, over the whole view, without writing d
   assert.match(R.SKY_VS, /uFwd \+ aPos\.x \* uRight \+ aPos\.y \* uUp/, 'the vertex shader builds each ray from the basis');
 });
 
-// AMENDED (0.4.29): a fix (0eb6f25, the user's road lines breaking into dashes far off) pulls each line vertex toward the camera (renderer.js LINE_BIAS), so the line vertex
+// AMENDED (0.4.29): a fix (0eb6f25, road lines breaking into dashes far off) pulls each line vertex toward the camera (renderer.js LINE_BIAS), so the line vertex
 // shader is no longer cbd7a40's. The rule this row pins is that 'none' draws no sky and changes nothing else, so it now expects cbd7a40's calls with that one shader source
 // swapped for today's, and checks the swap happens exactly once; every other call is cbd7a40's as before. The fixture file is unchanged.
 const LINE_VS_CBD = 'void main(){ gl_Position = uVP * uModel * vec4(aPos, 1.0); vDepth = gl_Position.w; }';

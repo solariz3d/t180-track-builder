@@ -1,5 +1,5 @@
 // export_grip.test.js: node --test test/export_grip.test.js   (under the heavy-run lock, --max-old-space-size=4096)
-// D261, the export half: a road piece's grip (src/core/document.js, 50 to 150, 100 when absent) reaches AC as its own surface. Rows:
+// The export half: a road piece's grip (src/core/document.js, 50 to 150, 100 when absent) reaches AC as its own surface. Rows:
 //   1  the keys: GRIPnnn in three digits, none the start of another key, none at 100
 //   2  surfaces.ini: no grip, the file as it was; with grips, one GRIPnnn surface each (AC's ROAD line for line but KEY and FRICTION) and `MESHES=1ROAD?, 1GRIP?`
 //   3  the merge: a chunk is one surface, so a 1GRIPnnn_ run is its own chunk and never joins 1ROAD_ or another grip
@@ -67,7 +67,7 @@ test('row 3: the merge splits at grip boundaries: a chunk is one surface, never 
   assert.deepEqual(out.slice(1).map((n) => n.positions.length / 3), [24, 24]);
 });
 
-/** A closed lap (C's merge row 4): a 300 m straight, four 90 m-radius quarter turns, 60 m, closed. */
+/** A closed lap (as the merge's row 4): a 300 m straight, four 90 m-radius quarter turns, 60 m, closed. */
 function lap() {
   let d = extend(D.createDoc('grip lap'), { length: 300, family: 'bowl' });
   for (let i = 0; i < 4; i++) d = extend(d, { length: Math.PI * 90, transition: 40, targets: { kh: 1 / 180 } });

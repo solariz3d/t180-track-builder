@@ -1,6 +1,6 @@
 // leftcolumn-page.test.js: node --test app/test/leftcolumn-page.test.js
-// THE LEFT COLUMN AT THE WINDOW'S EDGE, AND CLEARING AWAY (L254; the user's ask, 2026-11-26: the column at the window's edge, out of the way when the pointer
-// leaves it, to give the preview more room; read as see-through, from that purpose, and he has been told). Tested on the real page (app/index.html) in HEADLESS Chrome (never a window; --mute-audio through
+// THE LEFT COLUMN AT THE WINDOW'S EDGE, AND CLEARING AWAY (the column at the window's edge, out of the way when the pointer
+// leaves it, to give the preview more room; read as see-through, from that purpose). Tested on the real page (app/index.html) in HEADLESS Chrome (never a window; --mute-audio through
 // the shared launcher; the page titled zz-headless-test), served from this checkout. Skipped, with the reason, where there is no Chrome. The pointer is moved by
 // real mouse events (CDP), as a person moves it. Rows:
 //   1  in every look the column (#left) is flush: its box starts at x 0, its top meets the header's bottom, its bottom meets the window's bottom, its four corners are 0

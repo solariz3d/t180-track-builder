@@ -1,6 +1,6 @@
 // doc-jump.test.js: node --test test/*.test.js
-// A jump carries its LANDING RAMP (the D170 design review, item 3: "After a jump the head floats over nothing … A
-// jump word should carry its landing ramp, so the head sits on road and the next piece starts on the landing").
+// A jump carries its LANDING RAMP (otherwise after a jump the head floats over nothing: a
+// jump word carries its landing ramp, so the head sits on road and the next piece starts on the landing).
 // resolve() emits the flight (kind 'gap') and then a road segment (part 'land') straight at the landing pitch, long
 // enough that the flight comes down on it at BOTH measured falls, 3.2 g and 6.3 g (FINDINGS.md:336-337), as
 // src/validate/jumps.js checkJump finds them, plus a run-out.
@@ -18,7 +18,7 @@ function jumpDoc(speedKmh = 300) {
   let d = D.createDoc('j');
   d = D.appendWord(d, 'straight', { handles: { length: 80 }, speed: kmh(speedKmh) });
   d = D.appendWord(d, 'straight', { handles: { length: 40, climb: 4 * DEG }, speed: kmh(speedKmh) });
-  // the jump NAMED: from D182 the default jump is the library's p10 gap (81 m, 14 m down), not this one
+  // the jump NAMED: the default jump is the library's p10 gap (81 m, 14 m down), not this one
   d = D.appendWord(d, 'jump', { speed: kmh(speedKmh), handles: { gap: 12, drop: 0.7, land: -2 * DEG } });
   return D.appendWord(d, 'straight', { handles: { length: 60 }, speed: kmh(speedKmh) });
 }
@@ -79,7 +79,7 @@ test('with no speed on the jump the ramp is sized for the stated default, the de
   d = D.appendWord(d, 'straight', { handles: { climb: 4 * DEG } }); d = D.appendWord(d, 'jump');
   const L = jumpSegs(d)[1].landing;
   assert.equal(L.speedFrom, 'default');
-  assert.ok(Math.abs(L.speed - kmh(460)) < 1e-9);   // D179: MACH6.designSpeedKmh (FINDINGS.md:476), was 300
+  assert.ok(Math.abs(L.speed - kmh(460)) < 1e-9);   // MACH6.designSpeedKmh (FINDINGS.md:476), was 300
 });
 
 test('a jump no fall clears at its speed still gets a ramp, the margin alone, and says why it was not sized', () => {
@@ -103,7 +103,7 @@ test('fonts never jump across a landing: a flat road after a half-pipe take-off 
   let d = D.createDoc('f');
   d = D.appendWord(d, 'straight', { font: 'half-pipe', handles: { climb: 4 * DEG } });
   d = D.appendWord(d, 'jump');
-  d = D.appendWord(d, 'straight', { font: 'flat' });   // flat, NAMED: from D182 an unchosen font continues the half-pipe
+  d = D.appendWord(d, 'straight', { font: 'flat' });   // flat, NAMED: an unchosen font continues the half-pipe
   const segs = D.resolve(d).segments, ramp = segs.find((g) => g.part === 'land'), after = segs.filter((g) => g.id === 'w3');
   assert.equal(ramp.profile.font, 'half-pipe', 'the ramp continues the take-off road');
   assert.ok(after[0].blend && after[0].blend.from.font === 'half-pipe', 'the road after the ramp must ramp from it, or the surface steps');

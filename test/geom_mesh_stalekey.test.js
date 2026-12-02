@@ -1,5 +1,5 @@
 // geom_mesh_stalekey.test.js: node --test test/geom_mesh_stalekey.test.js
-// D483 part 2: a sculpt keeps a later piece's mesh only when that piece's handles are the same (mesh.js handleKey). The key is now made faster by keeping the text of
+// A sculpt keeps a later piece's mesh only when that piece's handles are the same (mesh.js handleKey). The key is now made faster by keeping the text of
 // a DEEPLY FROZEN part of a segment (a profile the core froze) by identity, so these rows state what must never happen: a segment that changed reusing the mesh made
 // from what it was. Each row changes one later piece in a different way, sculpts an earlier piece, and asks that the result is the full rebuild of the changed track
 // and that the changed piece really changed shape (so a stale reuse could not pass). The last row is the control: with nothing else changed, every later piece is kept.

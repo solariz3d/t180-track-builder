@@ -1,6 +1,6 @@
 // Tests for src/export/fromwords.js and scripts/export_words.js: a document of words becomes an AC track folder,
-// through A's resolve and closeLoop, C's geometry, E's validation, T1's kn5 writer and the export files. No game.
-// node --test, no dependencies. The sample loop is closed once by A's connector (about 20 s), then reused.
+// through resolve and closeLoop, the geometry, the validation, the kn5 writer and the export files. No game.
+// node --test, no dependencies. The sample loop is closed once by the connector (about 20 s), then reused.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
@@ -15,20 +15,20 @@ const { readAiLine } = require('../src/export/ailine.js');
 const { readKn5 } = require('../tools/kn5.cjs');
 
 const REPO = path.resolve(__dirname, '..');
-// CHANGED 2026-09-27 (D170 follow-up): every test here runs with the self-check ON (the default). The OPTS workaround
-// (selfCheck: false) is gone: C fixed the BVH's false crossings at source (src/geom/bvh.js, p-d170-look-ghost-C §0).
+// CHANGED 2026-09-27: every test here runs with the self-check ON (the default). The OPTS workaround
+// (selfCheck: false) is gone: the BVH's false crossings are fixed at source (src/geom/bvh.js).
 const made = [];
 const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 't180b-export-test-')); made.push(d); return d; };
 test.after(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true }); });
 
 // A document's speed is m/s (its text form is speedKmh, src/doc/serial.js).
-// The ripple (p-d182-ripple-E): the sample's words are named explicitly (the pre-D182 words), because this file tests
+// The ripple: the sample's words are named explicitly (the words before the measured vocabulary), because this file tests
 // that a closed loop EXPORTS, not what the defaults are. Under the measured vocabulary a 50 m tight on a 31 m road folds.
 const { appendOld } = require('./pre_d182_words.js');
 const kmh = (v) => v / 3.6;
 const withSpeed = (doc, speed) => doc.words.reduce((d, w) => D.editWord(d, w.id, { speed }), doc);
 /** The sample: two straights, a tight word shortened to 50 m, a straight, a tight word, closed by the shortest
- *  candidate A's connector offers, every word at 200 km/h. The tight words are bowls with a 60° wall (named, pre-D182). */
+ *  candidate A's connector offers, every word at 200 km/h. The tight words are bowls with a 60° wall (named, as before the measured vocabulary). */
 function sampleDoc() {
   let d = D.createDoc('Sample Loop');
   for (const w of ['straight', 'straight', 'tight', 'straight', 'tight']) d = appendOld(D, d, w, { speed: kmh(200) });
@@ -80,7 +80,7 @@ test('the AI line runs at the design speed when every word has one (200 km/h her
   assert.ok(line.extra.every((e) => Math.abs(e.speed - 200 / 3.6) < 1e-3), line.extra[0].speed);
 });
 
-// CHANGED 2026-09-27 (D171): the hotlap start was 12 m behind the pits on the start straight. §5c places it "a run-up
+// CHANGED 2026-09-27: the hotlap start was 12 m behind the pits on the start straight. §5c places it "a run-up
 // before the start line, with its distance chosen so the car arrives at speed": src/markers/layout.js runUpM, 352 m to
 // the 460 km/h design speed, which on this closed loop wraps back round the loop.
 test('the markers stand on the start straight, pole nearest the line; the hotlap starts the run-up to the design speed', () => {
@@ -103,10 +103,10 @@ test('a red document is refused, the reason named, and nothing written (the 60°
   assert.deepStrictEqual(fs.readdirSync(out), []);
 });
 
-// CHANGED 2026-09-27 (D170): was 300 km/h. Validation then measured a jump one station long (a 12 m gap as 13 m), and
-// the 6.3 g landing needed about 311 km/h. Measured from the lip, it needs 287 km/h (D170 hand-back §2), so 300 now
+// CHANGED 2026-09-27: was 300 km/h. Validation then measured a jump one station long (a 12 m gap as 13 m), and
+// the 6.3 g landing needed about 311 km/h. Measured from the lip, it needs 287 km/h, so 300 now
 // lands it, and the jump is taken at 250 km/h instead: still below what the 6.3 g landing needs.
-// CHANGED D250 (the user: "the jumps are going to have to be tested by the user through trial and error driving it in assetto themselves"): a jump the
+// CHANGED (jumps are tested by driving them in Assetto Corsa, by trial and error): a jump the
 // car is not caught on no longer fails the lap proof or refuses the export. This row was "a lap the proof fails is refused"; the same lap now EXPORTS, and
 // the jump is named in a plain warning. A lap that fails for any other reason is still refused (the steep-without-raycast row above, and the lap proof's
 // own stall / leaves-surface reasons, which are unchanged).
@@ -178,7 +178,7 @@ test('the CLI writes the folder from a document file, and refuses an empty one w
   assert.strictEqual(bad.status, 1); assert.match(bad.stderr, /EMPTY_DOC/);
 });
 
-// Was todo until D167's landing: C's BVH reported crossings its own rules exclude while a word's parts shared one cell
+// Was todo until the BVH fix landed: the BVH reported crossings its own rules exclude while a word's parts shared one cell
 // name (INTERFACES §2 DEFECT). Pieces are now named by (id, part) in src/geom/mesh.js safeId, so it runs for real. It
 // also asserts the defect's two symptoms are gone: no repeated node names, and the self-check was actually run.
 test('with the self-check on (the default), the sample exports', () => {
@@ -195,7 +195,7 @@ test('the §5c marker checks guard the output: markers 3 m above the road (band 
   assert.deepStrictEqual(fs.readdirSync(out), []);
 });
 
-// CHANGED 2026-09-27 (D171): 20 slots no longer overrun the sample's 200 m straight (they need 195 m, now the hotlap
+// CHANGED 2026-09-27: 20 slots no longer overrun the sample's 200 m straight (they need 195 m, now the hotlap
 // start is not on the straight), so the grid is 30 (275 m).
 test('a grid longer than the longest straight is refused with the lengths named', () => {
   const out = tmp();

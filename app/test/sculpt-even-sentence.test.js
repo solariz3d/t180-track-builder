@@ -1,6 +1,5 @@
 // sculpt-even-sentence.test.js: node --test app/test/sculpt-even-sentence.test.js
-// Even's sentence AFTER the release, off the page (D678 repair, item 1; lighthouse exo_memory/handback/p-d678-even-build-A_2026-11-27.md, section 3.2, rows E1, E2,
-// E4 and E5). On a 27.6 km closed lap the release waited 33 s for the check of the new middle's line; now the release (and a typed width) says the first sentence
+// Even's sentence AFTER the release, off the page. On a 27.6 km closed lap the release waited 33 s for the check of the new middle's line; now the release (and a typed width) says the first sentence
 // at once and the check runs as a job (here, with no runner, on the page in a timer after the release). Its words must be the on-page check's, character for
 // character (evenwords.js evenWords on the same two documents, the whole track read), and they are said only on the document they were asked about.
 'use strict';
@@ -119,12 +118,12 @@ test('E5: B+: a typed width says the first sentence at once, and the check\'s wo
   assert.deepEqual(sh.getState().evenLeaves, words.leaves);
 });
 
-// W1 and W2 (D678 repair, the librarian's 15:4x ruling item 3; B's read, lighthouse exo_memory/handback/p-d678-even-read-B_2026-11-27.md, 2.5): the words are
+// W1 and W2: the words are
 // made true to the code. The kept edge is laid where Even reads the road's own edge from the stretch's ends, and can move by metres (3.96 m on the flat turn after
 // one grab), so no sentence says it "stays where it is" or "was"; and the stretch is 20 m at the width beyond each end, then a 30 m ease, not a "50 m" ease.
 // the first sentence, said at once after a typed width (the check is left to land on its own)
 const said = async (base, run, hold) => { const sh = await F.shellOn(base); sh.selectPiece(run.from); if (run.to !== run.from) sh.selectPiece(run.to, { extend: true }); sh.evenRun({ value: '16', hold }); return msg(sh); };
-// AMENDED BY NAME (L271, "Amended 02:5x" point 3): the kept edge's words say which reading Even used and how far that edge moved
+// AMENDED BY NAME: the kept edge's words say which reading Even used and how far that edge moved
 test('W1: the message says the kept edge is put back where the road had it, read from the stretch\'s ends, and how far it moved; the middle is laid smooth; never that an edge stays', async () => {
   const base = F.fixture('flat'), run = F.runPieces(base);
   for (const hold of ['left', 'right']) {
@@ -137,18 +136,18 @@ test('W1: the message says the kept edge is put back where the road had it, read
   assert.doesNotMatch(m, /stays where it/, 'centre: nothing "stays"');
 });
 // W2: not "20 m at the width, then a 30 m ease" either: where a piece's knots are coarse the width starts to ease inside the margin (13.28 m at 460 on the flat
-// turn for a value of 16; the hand-back's 4.4), so the message promises only that the road is back WITHIN the window's reach, which the outside rows hold.
+// turn for a value of 16), so the message promises only that the road is back WITHIN the window's reach, which the outside rows hold.
 test('W2: the message says the road is back within the window\'s reach beyond each end (not "over" it), and where a window end is cut short by the track\'s start or the open end, that', async () => {
   const base = F.fixture('flat'), n = base.pieces.length;
   assert.match(await said(base, F.runPieces(base), 'left'), /m wide from 0\.20 km to 0\.44 km, back to the road within 50 m either side;/);
   assert.match(await said(base, { from: n - 1, to: n - 1 }, 'left'), /, back to the road within 50 m before it, and to the open end;/);
-  // AMENDED BY NAME (L271): read with the middle kept, so the window's words are tested apart from the kept edge's (from the track's start that edge is kept, U1)
+  // AMENDED BY NAME: read with the middle kept, so the window's words are tested apart from the kept edge's (from the track's start that edge is kept, U1)
   assert.match(await said(base, { from: 0, to: 1 }, 'centre'), /, from the track's start, and back to the road within 50 m after it;/);
   assert.doesNotMatch(await said(base, F.runPieces(base), 'right'), /over the 50 m|for 20 m/);
 });
-// W3 (D678, the packet's "Amended 17:4x" item 1, row X10 of the hand-back's 5.1): the words say what holds outside the stretch, and it holds there: beyond the
+// W3: the words say what holds outside the stretch, and it holds there: beyond the
 // window every channel within one stored step (a tenth of a millimetre in width, offset and height; measured on a 27.6 km closed lap, the built road 0.0123 mm).
-// Not "20 m at the width": a road far from the value beyond the margin leaks into its outer metre (0.0288 m for a 31 m lead to 16; the hand-back's 5.3).
+// Not "20 m at the width": a road far from the value beyond the margin leaks into its outer metre (0.0288 m for a 31 m lead to 16).
 test('W3: the message says the road\'s width, line and height beyond the stretch are as they were to a tenth of a millimetre, and outside the window nothing moves past one stored step', async () => {
   const base = F.fixture('flat'), run = F.runPieces(base);
   for (const hold of ['left', 'centre']) {
@@ -159,7 +158,7 @@ test('W3: the message says the road\'s width, line and height beyond the stretch
   }
 });
 
-// W4 to W7 (L271, "Amended 02:5x" points 3 and 4): every Even with an edge kept says which reading it used and how far that edge moved, with the figure true to
+// W4 to W7: every Even with an edge kept says which reading it used and how far that edge moved, with the figure true to
 // the road; on a banked stretch the road is read "under the bank as Even finds it"; where there is no reading (A1B) the words say it kept the edge and why; and a result with no
 // reading cannot be said at all
 const moveOf = (after, before, hold, a, b) => Math.max(...F.stations(Math.ceil(a), Math.floor(b)).map((s) => Math.abs(F.rimAcross(after, s, hold) - F.rimAcross(before, s, hold))));

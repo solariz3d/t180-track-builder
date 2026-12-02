@@ -1,21 +1,20 @@
 // core_level.test.js: node --test test/core_level.test.js   (under the heavy-run lock)
-// D271 (the user, 2026-10-08: "there needs to be a way to snap the track to the floor to be true flat … i wanted the downhill to straighten out but its hard
-// to calculate by hand"): src/core/level.js. The climb is a RATE, so "climb 0" keeps the slope; Level solves the climb so the piece ends straight and level,
+// Snapping the track to the floor, true flat, and straightening a downhill without working it out by hand: src/core/level.js. The climb is a RATE, so "climb 0" keeps the slope; Level solves the climb so the piece ends straight and level,
 // To floor also at height 0, or refuses by name with the length that works. The track: a straight, a climb, then a piece easing the climb to 0, so the
-// head is straight but tilted (as the user's track was, +3.2°). Rows:
+// head is straight but tilted (as a reported track was, +3.2°). Rows:
 //   1  Level on a 500 m piece: |end pitch| ≤ 0.01°, and it ENDS STRAIGHT (climb rate and its slope 0); the piece joins C1 and every other channel is Extend's own
 //   2  To floor on a long enough piece: |end pitch| ≤ 0.01° and |height| ≤ 1 cm at its end, on the adapter's path, and the export's validator finds no red in it
 //   3  too short a piece is REFUSED by name (FLOOR_TOO_SHORT) with a length that then works, and a length 2 m shorter does not
 //   4  what is placed is what is stored: the saved text reads back to the same piece, still level (quantised as stored)
 //   5  a closed loop has no open end: refused by name
-// D516 (the user, 2026-10-28, on CRAZY TEST's end: a 200 m piece with turn 90, bank −85 and cup 20, then Level, "currently it does nothing if there is a turn
-// value added"): with "turn & climb as" set to corner the turn arrives as turnDeg, and Level and To floor refused it. From a head pitched −14.63° (his):
+// (A reported case, 2026-10-28, on CRAZY TEST's end: a 200 m piece with turn 90, bank −85 and cup 20, then Level, which did nothing with a turn
+// set): with "turn & climb as" set to corner the turn arrives as turnDeg, and Level and To floor refused it. From a head pitched −14.63° (that track's):
 //   6  Level with turnDeg 90 turns exactly 90.00° (the readout's turn, to its 0.01°, and equal to Extend's corner alone, whose turn control points it keeps),
 //      ends level (pitch within level.js's PITCH_TOL on the adapter's path) and at the bank and cup typed
 //   7  To floor the same, and at height 0 (≤ 1 cm)
 //   8  the shell: Level and To floor place a turn corner; a climb corner is DROPPED (the same piece as with none), in the shell and in the core
-//      (amended 2026-11-09: it was refused by name, and the fields carry the last piece's climb on, so Level refused on any track that had climbed;
-//      the user: "when you press level with turns added it breaks". The climb is what Level and To floor solve, so nothing typed is lost)
+//      (amended 2026-11-09: it was refused by name, and the fields carry the last piece's climb on, so Level refused on any track that had climbed,
+//      with turns added. The climb is what Level and To floor solve, so nothing typed is lost)
 //   9  a turn read as a RATE is placed as before: the piece's turn control points are Extend's own
 //  10  To floor's search with a corner, from a head already on the floor and level, tries lengths too short for the corner: they are too short, not an error,
 //      and the length it names is the corner's own shortest (3 m), which then works
@@ -81,13 +80,13 @@ test('row 5: a closed loop has no open end: Level and To floor refuse by name', 
   assert.throws(() => L.extendLevel(closed, { length: 500 }), { code: 'CLOSED' });
   assert.throws(() => L.extendToFloor(closed, { length: 500 }), { code: 'CLOSED' });
 });
-// ── D516: a turn read as a corner (turnDeg), placed exactly by Level and To floor ──
+// ── A turn read as a corner (turnDeg), placed exactly by Level and To floor ──
 const TB = require('../src/core/turnby.js');
 const RD = require('../src/core/readout.js');
 const PITCH_TOL = 1e-6;   // rad: level.js's own (its solve stops there; the bar is 0.01°)
-/** His head, in the part that matters: straight, pitched −14.63° (CRAZY TEST's last piece ends there), 600 m above the floor. */
+/** The reported head, in the part that matters: straight, pitched −14.63° (CRAZY TEST's last piece ends there), 600 m above the floor. */
 const DOWN = extend(D.createDoc('down', { start: { pos: [0, 600, 0], pitch: -14.63 * DEG } }), { length: 300 }), HD = endOf(DOWN);
-const HIS = { length: 200, turnDeg: 90, targets: { phi: -85 * DEG, c: 20 } };   // his piece: turn 90 (a corner), bank −85, cup 20
+const HIS = { length: 200, turnDeg: 90, targets: { phi: -85 * DEG, c: 20 } };   // the reported piece: turn 90 (a corner), bank −85, cup 20
 const turnOf = (d) => RD.pieceReadout(d, d.pieces.length - 1).turnDeg;   // the readout's turn (what the panel shows)
 
 test('row 6: Level with a corner turn of 90° from a head pitched −14.63° turns exactly 90.00° (as Extend\'s corner), ends level, at the bank and cup typed', () => {
@@ -135,7 +134,7 @@ test('row 9: a turn read as a rate is placed as before: Level keeps Extend\'s ow
 });
 
 test('row 10: from a head on the floor and level, To floor\'s search treats a length too short for the corner as too short (not an error) and names one that works', () => {
-  const flat = extend(D.createDoc('flat'), { length: 300 }), o = HIS;   // his piece's fields (with them the corner's shortest is 3 m; with none it is 21 m)
+  const flat = extend(D.createDoc('flat'), { length: 300 }), o = HIS;   // the reported piece's fields (with them the corner's shortest is 3 m; with none it is 21 m)
   assert.equal(TB.shortestTurnBy(flat, { ...o, length: 1 }, 90 * DEG), 3, 'control: the corner needs 3 m, so the search tries lengths below it');
   const need = L.shortestToFloor(flat, o); assert.equal(need, 3, `the length named: ${need}`);
   const d = L.extendToFloor(flat, { ...o, length: need }), e = endOf(d);

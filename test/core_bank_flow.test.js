@@ -2,9 +2,9 @@
 // THE FLOWING BANK (src/core/extend.js, bankShape 'flow' with through: { phi: [{ at, target }, …] }). Every bank change the core lays otherwise starts and ends at
 // rest (S′ = S″ = 0 at both ends of every ramp), so a long, varying roll laid as a chain of changes halts at every mark. A flowing bank PASSES THROUGH its marks as
 // one curve over the piece: it starts as the piece before it ends, passes each target at its mark, arrives at the last one at rest, and carries its roll across
-// every mark between. Plan: lighthouse exo_memory/loop/plan_t180_smooth_banked_turns_2026-11-24.md, Parts 2 and 3. The road read here is the BANKED S, two turns
+// every mark between. The road read here is the BANKED S, two turns
 // of about 90° in round numbers (turn A left over 120 m, turn B right over 100 m, after an 80 m run-in, all in ONE piece, so no joint falls inside the crossing).
-// Its bars: each turn's size (Part 1 of the plan), the roll rate (a 30 m mean of at most 0.70 °/m, a 20 m peak of at most 0.89, an 8 m peak of at most 1.08)
+// Its bars: each turn's size, the roll rate (a 30 m mean of at most 0.70 °/m, a 20 m peak of at most 0.89, an 8 m peak of at most 1.08)
 // and no halt inside a roll (test/roll_profile.js).
 'use strict';
 const test = require('node:test');
@@ -102,7 +102,7 @@ test('flow 4c: straight after a flight (F5, then a jump at 5°), the flowing pie
 });
 
 test('flow 12: the least bending: on the banked S the bank\'s roll acceleration peaks under 0.026 °/m² (1 m second difference)', () => {
-  // measured 0.0234 (2026-11-24); a knot left out at the marks reads 0.0304, tension at λ = 0.03 reads 0.061, the least SLOPE reads 0.088 (mutprobe.js in the hand-back)
+  // measured 0.0234 (2026-11-24); a knot left out at the marks reads 0.0304, tension at λ = 0.03 reads 0.061, the least SLOPE reads 0.088
   const p = RP.docBank(bankedS().pieces[1], 0.5);
   let worst = 0, at = 0;
   for (let i = 2; i < p.length - 2; i++) { const a = Math.abs(p[i + 2].v - 2 * p[i].v + p[i - 2].v); if (a > worst) { worst = a; at = p[i].s; } }
@@ -142,7 +142,7 @@ test('flow 8: the refusals, each by its code', () => {
   r({ ...base, bankShape: 'rounded', through: through() }, 'BAD_TARGET', "bankShape 'flow'");
   r({ length: 300, bankShape: 'flow', through: through() }, 'BAD_TARGET', 'first target');
   r({ ...base, through: { phi: [{ at: 200, target: 0 }, { at: 150, target: 0.1 }] } }, 'BAD_SECOND', 'must come after');   // not the 5 m refusal, which a backward step also trips
-  r({ ...base, through: { phi: [{ at: 83, target: 0 }] } }, 'BAD_SECOND', 'under 5 m');   // the floor's own words: the room search's "needs 5 m after" also holds "5 m" (LAP 4, mutant R9)
+  r({ ...base, through: { phi: [{ at: 83, target: 0 }] } }, 'BAD_SECOND', 'under 5 m');   // the floor's own words: the room search's "needs 5 m after" also holds "5 m" (mutant R9)
   r({ ...base, through: { phi: [{ at: 301, target: 0 }] } }, 'BAD_SECOND', 'length');
   r({ ...base, through: { phi: [{ at: 200, target: NaN }] } }, 'BAD_SECOND', 'number');
   r({ ...base, through: { phi: { at: 200, target: 0 } } }, 'BAD_SECOND', 'list');
@@ -190,7 +190,7 @@ test('built 1: through the crossing (turn A\'s peak to the end of turn B) the ad
   assert.ok(w.g <= 0.1, `the built bank leaves the document by ${w.g.toFixed(3)}° at ${w.s}`);
 });
 
-// THE STRAIGHT ROAD, A FINDING AND NOT A PASS (plan Part 3: "If row 1 fails, the adapter is NOT changed in this lap"). On the run-in and the ease-out the road is straight,
+// THE STRAIGHT ROAD, A FINDING AND NOT A PASS (if row 1 fails, the adapter is NOT changed here). On the run-in and the ease-out the road is straight,
 // and bankPlan re-rounds any roll faster than its bar there (BANK_BAR, about 0.0058 °/m²), so the built bank lags the document: measured 2026-11-24, by 3.82° at 360 m
 // (the run-in, 0 to -20° over 80 m) and by 9.58° at 673 m (the ease-out, 26° to 0 over 100 m; built, it takes about 140 m). The fix owed is in the solve (lay on a straight
 // what the adapter builds there), not in the adapter, whose change would move every saved track's export. Kept as a todo so the gap stays in sight.

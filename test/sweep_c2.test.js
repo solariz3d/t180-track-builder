@@ -1,5 +1,5 @@
 // sweep_c2.test.js: node --test test/sweep_c2.test.js          (SWEEP_SEEDS=60 for the landing's larger run; SWEEP_SEED=17 runs one seed)
-// D459 3b/3c (2026-10-25, the user: "remember it isnt just about fixing the track, but understanding it so the generation system never does it again"). The C2
+// (2026-10-25: not only fixing a track, but making sure the generation never does it again.) The C2
 // part of the seeded sweep: every seed lays a track from public words (turns, climbs, banks, cups, edges, tubes, piece lengths from a seeded generator; closed
 // by Close on even seeds), and on every one the cross-section channels the wheels ride on (the bank, the cup, the edges: src/core/continuity.js C2_CHANNELS)
 // step their CURVATURE at no joint: not where the words laid a ramp, not at the seam, not where the close moved a joint. The generator is C's
@@ -23,7 +23,7 @@ const DEG = Math.PI / 180;
 
 /** mulberry32: a small seeded generator, the same numbers on every machine (C's) */
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-/** one track from a seed (C's trackOf, verbatim, plus `open`): { doc, open (the document before the close), closed, words } */
+/** one track from a seed (trackOf, verbatim, plus `open`): { doc, open (the document before the close), closed, words } */
 function trackOf(seed) {
   const r = rng(seed), pick = (a) => a[Math.floor(r() * a.length)], between = (a, b) => a + (b - a) * r();
   const firstKind = pick(['plain', 'cup', 'edge', 'tube']);

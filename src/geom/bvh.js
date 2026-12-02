@@ -35,7 +35,7 @@ const EPS_BARY = 1e-9;
 
 // ── the triangle soup ──
 // COUNTED, THEN FILLED. The soup was built in plain JS arrays by push and copied into typed arrays at the end, holding every vertex twice inside V8's heap
-// (378 B a vertex, measured on a 20 km straight; on the user's 27.6 km lap with a pit lane, built twice, the export ran out of heap here). One pass now counts the
+// (378 B a vertex, measured on a 20 km straight; on a 27.6 km lap with a pit lane, built twice, the export ran out of heap here). One pass now counts the
 // vertices and indices, and the arrays are typed from the start, filled by index (their ArrayBuffers live outside the heap). Same values, same shape; vCell and
 // triCell are typed too (Int32Array), and every reader only indexes them.
 function soup(mesh) {
@@ -90,7 +90,7 @@ function build(S) {
     for (let d = 0; d < 3; d++) cen[t * 3 + d] = (box[o6 + d] + box[o6 + 3 + d]) / 2;
     s0[t] = a; s1[t] = b;
   }
-  // THE NODES IN TYPED ARRAYS (they were JS objects: 114 B a triangle kept in the heap, 2 million of them on the user's 27.6 km lap, and the page's export, building them,
+  // THE NODES IN TYPED ARRAYS (they were JS objects: 114 B a triangle kept in the heap, 2 million of them on a 27.6 km lap, and the page's export, building them,
   // ran out of memory). A leaf holds 2 to 4 triangles (a node splits above 4, into halves of at least 2), so there are fewer nodes than
   // triangles; the split sorts the order array in place (sortBy below, stable, as the copy sorted before was), by the same rule, so the tree is the same tree
   const order = new Uint32Array(T), cap = Math.max(1, T), scratch = new Uint32Array(T); for (let i = 0; i < T; i++) order[i] = i;

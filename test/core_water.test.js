@@ -1,8 +1,8 @@
 // core_water.test.js: node --test --test-concurrency=4 test/core_water.test.js
-// The water (src/core/water.js; the core spec §5, D185, pane C), held to known answers. Every surface is built by the
+// The water (src/core/water.js), held to known answers. Every surface is built by the
 // builder's own geometry (src/geom/path.js buildPath), so the water rides the SAME sample shape the adapter emits
-// ({ s, pos, T, L, U, kvec, ... } plus the cross-section), until A's src/core/adapter.js exists.
-// TEST 5 is B's registration, verbatim in its numbers: exo_memory/loop/d185_registration_2026-09-28.md (sha256
+// ({ s, pos, T, L, U, kvec, ... } plus the cross-section), until src/core/adapter.js exists.
+// TEST 5 is a prior registration, verbatim in its numbers (sha256
 // 978be18b57033d6d), its theory water_theory.json (sha256 0ce5dcec01f7d39d), computed from references/06 §7 in the graph form.
 // The other checks hold the formulas the water uses to references/06 §7–§8.
 // The checks are a list (exported for core_water_mutation.test.js): each takes the water module and throws on a failure.
@@ -23,7 +23,7 @@ function ring(W, R, theta, profile, pieces = 1) {
 const open = (W, segs, start) => { const path = buildPath(segs, { start }); return W.surfaceFrom({ samples: path.samples, profileAt: (m) => segs[m.seg].profile }); };
 const close = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg || ''} got ${a}, expected ${b} (±${tol})`);
 
-// B's sealed theory (water_theory.json), d outward +; on a LEFT ring the outside is −u, so d = −u
+// The sealed theory (water_theory.json), d outward +; on a LEFT ring the outside is −u, so d = −u
 const T5A = [[-14, -14, -4.6874], [-7, -7, -2.3385], [0, 0, 0], [7, 2.3282, 7], [14, 4.6463, 14]];
 const T5B = [[-14, 187.24], [-7, 163.02], [0, 134.56], [7, 98.23], [14, 34.72]];
 const V5 = 70.0357, R5 = 500, W5 = 30;
@@ -82,7 +82,7 @@ const CHECKS = [
     assert.ok(r.reds.some((x) => x.type === 'liftoff'));
   } },
   { name: 'the normal force matches the cone\'s closed form N = g·cos β + (v_φ²/r)·sin β at EVERY step of a 45° lap, across the closing seam\'s short span too', run(W) {
-    // found by pane C on 2026-09-28: the builder's last span before a closed seam is 0.093 m, not 0.5, and an equal-spacing
+    // found on 2026-09-28: the builder's last span before a closed seam is 0.093 m, not 0.5, and an equal-spacing
     // central difference for the frame's slope put N 0.215 m/s² low there, at an off-centre stream only
     const th = Math.PI / 4, r = W.pour(ring(W, R5, th, flat(W5)), { speed: V5, streams: [{ u: -14 }, { u: 7 }], laps: 1 });
     for (const st of r.streams) {
@@ -114,10 +114,10 @@ const CHECKS = [
     const r = W.pour(ring(W, 300, 0.2, [dishA, dishB], 2), { speed: 30, streams: [{ u: -2 }], laps: 1 });
     assert.equal(r.streams[0].outcome, 'liftoff'); close(r.streams[0].at.s, Math.PI * 300, 1, 'at the half-lap step');
   } },
-  // The next two hold the integrator's CONSISTENCY to a bar far below the spec's 0.5%: a wrong term in the normal force or the
+  // The next two hold the integrator's CONSISTENCY to a bar far below the 0.5% tolerance: a wrong term in the normal force or the
   // surface's derivatives leaves the particle off the surface each step, and the projection then bleeds energy. The bars are
-  // pane C's own, set from the correct code's measured drift (twist 9.6e-8; ramp 1.5e-6, against 7.2e-4 with the blend's
-  // s-derivative removed; scratchpad d185/gaps.log, gaps2.log) with margin, and they are what makes the cross term S_su and
+  // set from the correct code's measured drift (twist 9.6e-8; ramp 1.5e-6, against 7.2e-4 with the blend's
+  // s-derivative removed) with margin, and they are what makes the cross term S_su and
   // the blend's s-derivative visible (mutants W2, W12).
   { name: 'ENERGY on a TWISTING straight (roll 0 → 0.6 over 120 m), streams crossing it: drift ≤ 1e-5 (the cross term S_su at work)', run(W) {
     const tw = [{ length: 120, roll0: 0, roll1: 0.6, profile: flat(30) }], r = W.pour(open(W, tw), { speed: 25, streams: [{ u: -8, angle: 0.08 }, { u: 5, angle: -0.05 }] });

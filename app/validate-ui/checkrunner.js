@@ -29,7 +29,7 @@ function createCheckRunner({ WorkerCtor, url = 'validate-ui/checkworker.js', onA
 }
 
 /**
- * EVEN'S SENTENCE through the check job, off the page (D678 repair, U6: on a 27.6 km closed lap the release waited 33 s for it). The core shell is given this runner
+ * EVEN'S SENTENCE through the check job, off the page (on a 27.6 km closed lap the release waited 33 s for it). The core shell is given this runner
  * (app/index.html) and asks it as it asks the overlap runner:
  *   runner.start(req) -> { promise, cancel() }   req: app/core/evenwords.js evenCheck's request (plain data); the promise resolves with its { message, leaves },
  *                                                 or rejects (the worker failed or the check threw; { cancelled: true } after cancel)

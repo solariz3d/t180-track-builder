@@ -1,7 +1,7 @@
 // core_cup_seam.test.js: node --test test/core_cup_seam.test.js   (under the heavy-run lock, --max-old-space-size=4096)
-// D190 round 3, R3 (B's score, X1-X3 and bprobe4): the cup -> legacy LAP SEAM. Stated before the code (the chair's ruling, all three parts):
+// R3: the cup -> legacy LAP SEAM. Stated before the code, all three parts:
 //   (a) a reverse morph at a lap seam (mirror of morphZone): the cup fades into the legacy start's rendered profile over its last 10 m, so the
-//       zip at s = 0 meets within 1 mm on the WHOLE curve (B measured 23.2 mm on a 16 m bowl, 148.2 mm on a 24 m half-pipe, 9,488 mm when the cup is
+//       zip at s = 0 meets within 1 mm on the WHOLE curve (measured: 23.2 mm on a 16 m bowl, 148.2 mm on a 24 m half-pipe, 9,488 mm when the cup is
 //       not returned, 2.3-5.3 mm of fit ringing on a 20 m closing straight)
 //   (b) close() holds c at the seam to the legacy start's rendered edge; if it cannot (no room) it REFUSES by name, never converged over a step
 //   (c) validation reds any lap seam or joint whose curve steps more than 1 mm, so the panel never says "lap proved" over a cliff
@@ -29,7 +29,7 @@ function seamMm(doc) {
   let last = pcs.length - 1; while (last > 0 && !(pcs[last] && pcs[last].last)) last--;
   return rowGap(pcs[last].last, pcs[0].first) * 1000;
 }
-/** B's laps: a legacy start straight (width w), four turns at cup c, a closing straight of `tail` m; `ret` = the last turn returns the cup to the start's edge. */
+/** The laps: a legacy start straight (width w), four turns at cup c, a closing straight of `tail` m; `ret` = the last turn returns the cup to the start's edge. */
 function lap(family, w, c, { ret = true, tail = 60, tailC = null } = {}) {
   let d = extend(D.createDoc('seam'), { length: 300, family, ...(w ? { first: { w } } : {}) });
   const edge = D.legacyEdgeDeg(family, D.channelAt(d.pieces[0], 'w', 300).v, D.channelAt(d.pieces[0], 'r', 300).v);

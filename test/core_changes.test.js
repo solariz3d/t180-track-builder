@@ -1,9 +1,8 @@
-// core_changes.test.js: node --test test/core_changes.test.js. L139, MORE THAN ONE CHANGE PER FIELD (the keeper, 2026-11-05 00:34: "We could just build the second move
-// feature before. Remember its more than just the banking, its the turns, climb, etc."; 06:49Z: "what if i want the climb to change more than once per piece, the same with
-// turns? With turns you can create multiple snaking curves with one piece"). extend(..., { changes: { kh|kv|phi|w|c|e|er: [{ from, target }, ...] } }) and, read as
-// corners, extendCorner(..., { turnDeg, changes: { turnDeg: [{ from, deg }, ...] } }). The bar is pane E's registration (lighthouse exo_memory/loop/
-// l139_registration_2026-11-05.md, fc21dcdd, and the plan's "AMENDED AGAIN"): each change holds the value before it to its own mark within 1% of its change (docLeak),
-// the minimums are E's (A) and refused by name, the S and the snake end straight on their heading, no change leaves the bytes as they were.
+// core_changes.test.js: node --test test/core_changes.test.js. MORE THAN ONE CHANGE PER FIELD (the bank, the turn, the climb and
+// the rest may each change more than once in a piece; with turns, one piece makes a snake). extend(..., { changes: { kh|kv|phi|w|c|e|er: [{ from, target }, ...] } }) and, read as
+// corners, extendCorner(..., { turnDeg, changes: { turnDeg: [{ from, deg }, ...] } }). The bar, registered before the code:
+// each change holds the value before it to its own mark within 1% of its change (docLeak),
+// the minimums are refused by name, the S and the snake end straight on their heading, no change leaves the bytes as they were.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -19,12 +18,12 @@ const flat = () => extend(D.createDoc('g'), { length: 1000, family: 'bowl' });
 const head = (d) => d.pieces[d.pieces.length - 1];
 const at = (d, ch, s) => D.channelAt(head(d), ch, s).v;
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-/** docLeak (E's M1): the most a channel moves before `upTo` against the same piece without that change, every 0.5 m. */
+/** docLeak: the most a channel moves before `upTo` against the same piece without that change, every 0.5 m. */
 function leak(withIt, without, ch, upTo) { let m = 0; for (let s = 0; s < upTo; s += 0.5) m = Math.max(m, Math.abs(at(withIt, ch, s) - at(without, ch, s))); return m; }
 /** The angle ∫ch ds over [0, s] on the adapter's rule (the trapezoid on 2 m segments, src/core/adapter.js toSegments), rad. */
 function integral(d, ch, s1) { const P = head(d), n = Math.max(1, Math.ceil(s1 / 2 - 1e-9)); let a = 0, prev = at(d, ch, 0); for (let j = 1; j <= n; j++) { const s = (s1 * j) / n, v = at(d, ch, s); a += ((prev + v) / 2) * (s1 / n); prev = v; } return a; }
 /** At a later change's mark: the value before it reached, within 1% of that change, and its slope at most 1% of that ramp's peak slope (the blend's 1.5·|Δ|/segment).
- *  (E's addendum wrote the slope bar as 1e-6·|Δ| per m; E's own emulator measured 1.8e-7 on X2 (bar 1e-8) and ≤ 1e-8 on X3 (bar 6.7e-9), so it is set here against the ramp it ends.) */
+ *  (The slope bar was first written as 1e-6·|Δ| per m; an emulator measured 1.8e-7 on X2 (bar 1e-8) and ≤ 1e-8 on X3 (bar 6.7e-9), so it is set here against the ramp it ends.) */
 function reachedAt(d, ch, s, want, dl, seg) { const x = D.channelAt(head(d), ch, s); assert.ok(Math.abs(x.v - want) <= 0.01 * dl, `${ch} at ${s} m is ${x.v}, not ${want}`); assert.ok(Math.abs(x.d1) <= 0.01 * (1.5 * dl) / seg, `${ch}'s slope at ${s} m is ${x.d1}`); }
 /** The end: value, slope and curvature of the head piece's channel (document.js channelAt at L). */
 const endOf = (d, ch) => D.channelAt(head(d), ch, head(d).length);
@@ -72,7 +71,7 @@ test('L139 3: the L135 form `second: { phi: { from, target } }` is a one-item li
   assert.equal(D.serialize(extend(flat(), { ...base, second: { phi: { from: 609, target: 10 * DEG } } })), D.serialize(extend(flat(), { ...base, changes: { phi: [{ from: 609, target: 10 * DEG }] } })));
 });
 
-// E's §M3: bank 30° → 0 from 700, turn 1/300 → −1/300 from 550, climb 4°/100 m → 0 from 800, first ramps over 120 m, on 1,000 m, in all six orders
+// M3: bank 30° → 0 from 700, turn 1/300 → −1/300 from 550, climb 4°/100 m → 0 from 800, first ramps over 120 m, on 1,000 m, in all six orders
 const M3 = { phi: [{ from: 700, target: 0 }], kh: [{ from: 550, target: -1 / 300 }], kv: [{ from: 800, target: 0 }] };
 const M3_FIRST = { phi: 30 * DEG, kh: 1 / 300, kv: 4 * DEG / 100 };
 const perms = (a) => (a.length <= 1 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map((p) => [x, ...p])));
@@ -95,10 +94,10 @@ test('L139 4b (the amendment): M3 with two changes on the turn (→ −1/300 fro
   assert.ok(Math.abs(endOf(d, 'kh').v) <= 1e-9, 'the turn ends at 0');
 });
 
-// ── the minimums (E's (A)): exported, refused by name at min − 0.1 m, laid at the minimum
-// The minimums are the keeper's ruling of 07:00Z ("smooth all around", pane E 711d7d10): every change's own peak under its bar on the built road (scratch smooth.js, the hand-back).
+// ── the minimums: exported, refused by name at min − 0.1 m, laid at the minimum
+// The minimums keep every change smooth: every change's own peak under its bar on the built road.
 // AMENDED 2026-11-10 (rule changed: the width, cup and edges are refused only below the floor measured on the built road, 40 m and 26 m, or their old comfort length where that is
-// shorter, so a tiny change keeps 20 m; the user, 2026-11-10, on the extra bank: "now the same thing happens when I want to bank the turn that u fixed"). Was: the width ∛(30·Δw/(0.9·BAR)) (148.5 m for 10 m) and the cup and edges
+// shorter, so a tiny change keeps 20 m; the extra bank was refused as the extra turn had been). Was: the width ∛(30·Δw/(0.9·BAR)) (148.5 m for 10 m) and the cup and edges
 // ∛(60·8.4·Δ/BAR) (137.4 m for 30°). The bank, the turn and the climb are as they were here (the bank's comfort length is what always holds; the core reads its built road under it)
 test('L139 5a: secondMinM is the core\'s, one function: bank 31.5·√Δ°, turn and climb max(20, 3·|Δ|/ROUTE_BAR), width 40 m, cup and edges 26 m (or less for a tiny change), never under 20 m', () => {
   assert.equal(X.SECOND_MIN_K, 31.5);
@@ -106,7 +105,7 @@ test('L139 5a: secondMinM is the core\'s, one function: bank 31.5·√Δ°, turn
   const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 0.05, `${what}: ${a}, not ${b}`);
   near(X.secondMinM('phi', 30 * DEG, 0), 31.5 * Math.sqrt(30), 'bank 30° → 0');
   near(X.secondMinM('kh', 1 / 300, 0), 98.3, 'turn 1/300 → 0');
-  near(X.secondMinM('kh', 1 / 300, -1 / 300), 196.6, 'the S rate');   // 3·(2/300)/ROUTE_BAR = 196.598 (E's fc21dcdd wrote 196.7; 2 × 98.299)
+  near(X.secondMinM('kh', 1 / 300, -1 / 300), 196.6, 'the S rate');   // 3·(2/300)/ROUTE_BAR = 196.598 (196.7 when first registered; 2 × 98.299)
   near(X.secondMinM('kv', 4 * DEG / 100, 0), 20.6, 'climb 4°/100 m → 0');
   near(X.secondMinM('kv', 1e-4, 0), 20, 'a small climb change: the 20 m floor');
   near(X.secondMinM('w', 30, 40), 40, 'width 30 → 40 (40 m, the measured floor)');
@@ -116,7 +115,7 @@ test('L139 5a: secondMinM is the core\'s, one function: bank 31.5·√Δ°, turn
   assert.throws(() => X.secondMinM('s', 0, 1), (e) => e.code === 'BAD_TARGET');
 });
 for (const [ch, T1, T2, extra] of [['kh', 1 / 300, -1 / 300, {}], ['kv', 4 * DEG / 100, 0, {}], ['phi', 30 * DEG, 0, {}], ['w', 30, 40, {}], ['c', 40, 10, {}]]) {
-  // AMENDED 2026-11-10 (rule changed, the user, 2026-11-10, on the extra bank: "now the same thing happens when I want to bank the turn that u fixed"): for the bank, the minimum refused by name is its fit floor, 26 m; its comfort length (secondMinM) is
+  // AMENDED 2026-11-10 (rule changed: the extra bank was refused as the extra turn had been): for the bank, the minimum refused by name is its fit floor, 26 m; its comfort length (secondMinM) is
   // where it is always laid, and between the two the road as built decides (test/core_extra_change.test.js). On this straight road's end the built road rounds a 26 m change
   // back over its hold, so at the floor it is refused too, by the built road, naming the comfort length
   test(`L139 5b ${ch}: a change shorter than its minimum by 0.1 m is refused by name (BAD_SECOND, the field, the change and the minimum); at the minimum it is laid`, () => {
@@ -156,13 +155,13 @@ function builtBankOf(d, i, F, E) {
 test('L139 7: no change asked, the same bytes: `changes` undefined, null, {} and empty lists leave a piece as it was; his sketch with its typed from 637.5 is refused by name (E 711d7d10 item 6)', () => {
   const base = { length: 750, targets: { phi: 30 * DEG, w: 25 }, transition: { phi: 300 } }, want = D.serialize(extend(flat(), base));
   for (const changes of [undefined, null, {}, { phi: [] }]) assert.equal(D.serialize(extend(flat(), { ...base, changes })), want, `changes: ${JSON.stringify(changes)}`);
-  // his sketch (L136), the options app/core/panel.js extendOptions made at 0df08db; E's registration pins its document, sha256 a33c039f…
+  // a sketched piece, the options app/core/panel.js extendOptions made at 0df08db; the registration pins its document, sha256 a33c039f…
   const sketch = { length: 750, targets: { phi: -0.4968952380427856, w: 30, c: 15 }, bankShape: { rise: 0.08888888888888889, fall: 0.9111111111111111 }, second: { phi: { from: 637.5, target: 0 } },
     turnDeg: 270, climbDeg: -6, startShapes: { c: { rise: 0.08888888888888889, fall: 0.9111111111111111 } }, transition: { phi: 300, c: 300 } };
-  // E's registration pinned its 0df08db document (sha256 a33c039f…); under K = 31.5 its 28.47° second bank needs 168.1 m against the 112.5 m it was typed with, and E's
-  // item 6, restated (711d7d10), was that the typed from is refused by name.
-  // AMENDED 2026-11-10 (rule changed: under the comfort length a bank change is read on the road as built, the user, 2026-11-10, on the extra bank: "now the same thing happens when I want to bank the turn that u fixed"): his sketch turns 270°, and its built
-  // bank holds and reaches over the 112.5 m it was typed with, so it is laid as he typed it
+  // The registration pinned its 0df08db document (sha256 a33c039f…); under K = 31.5 its 28.47° second bank needs 168.1 m against the 112.5 m it was typed with, and
+  // the rule was that the typed from is refused by name.
+  // AMENDED 2026-11-10 (rule changed: under the comfort length a bank change is read on the road as built): the sketch turns 270°, and its built
+  // bank holds and reaches over the 112.5 m it was typed with, so it is laid as typed
   const laid = TB.extendCorner(extend(D.createDoc('e'), { length: 1000, family: 'bowl' }), sketch), bb = builtBankOf(laid, 1, 637.5, 750);
   assert.ok(bb.hold <= 0.5 && bb.reach <= 0.5, `his sketch, from 637.5, is laid: its built bank leaves the document by ${bb.hold.toFixed(3)}° before the mark and ${bb.reach.toFixed(3)}° at the end`);
   assert.doesNotThrow(() => TB.extendCorner(extend(D.createDoc('e'), { length: 1000, family: 'bowl' }), { ...sketch, second: { phi: { from: 750 - 168.1, target: 0 } } }), 'at the new default it lays');
@@ -182,7 +181,7 @@ test('L139 8: mirror negates the turn and the bank changes and not the width or 
 });
 
 // ── corners: a list of corners, each exact, the piece straight after the last
-// AMENDED D642 (rule changed, the keeper's ruling of 2026-11-05 19:54Z: the extra ADDS on top of the piece's own change and never squeezes it). Rows 9-11 asserted each corner
+// AMENDED (rule changed, 2026-11-05: the extra ADDS on top of the piece's own change and never squeezes it). Rows 9-11 asserted each corner
 // exact and straight at its mark (the first corner squeezed into [0, mark]); now the first corner keeps its whole-piece shape and each extra adds its own angle over its span,
 // so a mark is no longer straight. What they still pin: the whole change, the end straight, and each extra's own angle over its own span (test/core_additive.test.js is the rest).
 const cornerAlone = (o) => { const { changes: _c, ...a } = o; return TB.extendCorner(flat(), a); };
@@ -207,13 +206,13 @@ test('L139 11 (the amendment; AMENDED D642): a climb list over an inversion (+12
   const e = endOf(d, 'kv'); assert.ok(Math.abs(e.v) <= 1e-9 && Math.abs(e.d1) <= 1e-9, `ends at ${e.v}, slope ${e.d1}`);
 });
 test('L139 12 (E §M2): a corner after a corner needs the shortest corner from the straight it starts on: 0.1 m under it is refused by name, at it it is laid', () => {
-  // AMENDED L139 R1 (rule changed, pane E's review §3: a later corner at cornerMinM read 194 × the bar): the minimum is max(cornerMinM, 31.5·√|Δθ°|), 172.5 m for 30°;
+  // AMENDED (rule changed: a later corner at cornerMinM read 194 × the bar): the minimum is max(cornerMinM, 31.5·√|Δθ°|), 172.5 m for 30°;
   // cornerMinM, the shortest corner from a straight, is still its floor
   assert.ok(TB.cornerMinM(flat(), { length: 1000 }) >= 20 && TB.cornerMinM(flat(), { length: 1000 }) <= 25, 'the shortest corner from a straight, the floor');
-  // AMENDED D642 (rule changed: the extra adds on top of the base corner, so the base's own rate under it comes out of its budget, cornerChangeMinM's baseDeg; and the base
+  // AMENDED (rule changed: the extra adds on top of the base corner, so the base's own rate under it comes out of its budget, cornerChangeMinM's baseDeg; and the base
   // corner spans the whole piece, so it no longer has to fit before the first mark: it is refused as turnDeg alone is)
   // AMENDED 2026-11-10 (rule changed: an extra corner is refused only below the knot floor, as the first corner laid over its span would be; the comfort bar and the base's share
-  // in it no longer refuse it, the user, 2026-11-10: "it should be free to continue bending even on a shorter section"): the minimum is cornerMinM, with or without the base
+  // in it no longer refuse it, so a short section is free to keep bending): the minimum is cornerMinM, with or without the base
   const min = TB.cornerChangeMinM(flat(), { length: 1000 }, 30, 90), make = (L2) => () => TB.extendCorner(flat(), { length: 1000, turnDeg: 90, changes: { turnDeg: [{ from: 1000 - L2, deg: 30 }] } });
   assert.equal(min, TB.cornerMinM(flat(), { length: 1000 }), 'the knot floor'); assert.equal(TB.cornerChangeMinM(flat(), { length: 1000 }, 30), min, 'with no base the same');
   assert.throws(make(min - 0.1), (e) => e.code === 'TURN_TOO_SHORT' && e.message.includes('change 1') && e.message.includes(min.toFixed(1)), `refused at ${min - 0.1}`);
@@ -239,8 +238,8 @@ test('L139 15 (E addendum X2): a climb RATE list through an inversion (0 → 0.0
   const e = endOf(three, 'kv'); assert.ok(Math.abs(e.v) <= 1e-9 && Math.abs(e.d1) <= 1e-9, `ends at ${e.v}, slope ${e.d1}`);
 });
 
-// ── L139 R1/R2 (pane E's review of d750353, exo_memory/handback/p-l139-E_2026-11-05.md §2, §3; the chair's 02:30 packet): 9′ read on the BUILT road, on the path the
-// keeper uses (app/core/panel.js extendOptions, then extendCorner), and the corner lists' own smooth length
+// ── R1/R2 (a review of d750353): 9′ read on the BUILT road, on the path the
+// panel uses (app/core/panel.js extendOptions, then extendCorner), and the corner lists' own smooth length
 const BANK_BAR = 29.4 / (10 * 170 * 170);
 const { extendOptions } = require('../app/core/panel.js');
 /** The built road's roll acceleration (the adapter's roll, 2 m second differences, as joints() b reads it), peak over [a, b] in track metres, ÷ the bar. */
@@ -248,7 +247,7 @@ function builtRollPeak(d, a, b) {
   const S = A.toPath(d).path.samples, r = (s) => { let lo = 0, hi = S.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m].s <= s) lo = m; else hi = m; } return S[lo].roll; };
   let m = 0; for (let s = a; s <= b; s += 0.5) m = Math.max(m, Math.abs(r(s + 2) - 2 * r(s) + r(s - 2)) / 4); return m / BANK_BAR;
 }
-/** The built heading's (or pitch's) second difference over 1 m, peak over [a, b], ÷ the bar (pane E's l139slope.js reader). */
+/** The built heading's (or pitch's) second difference over 1 m, peak over [a, b], ÷ the bar. */
 function builtTurnPeak(d, a, b, pitch = false) {
   const S = A.toPath(d).path.samples; let prev = null, off = 0;
   const H = S.map((x) => { let v = pitch ? Math.asin(Math.max(-1, Math.min(1, x.T[1]))) : Math.atan2(x.T[2], x.T[0]); if (prev !== null) { while (v + off - prev > Math.PI) off -= 2 * Math.PI; while (v + off - prev < -Math.PI) off += 2 * Math.PI; } v += off; prev = v; return { s: x.s, v }; });
@@ -269,7 +268,7 @@ for (const [what, f] of [
   });
 }
 // R1: a corner after the first is a symmetric ease over its own segment. AMENDED 2026-11-10 (rule changed: its shortest is the knot floor, cornerMinM, as the first corner laid over
-// its span; the comfort bar max(cornerMinM, SECOND_MIN_K·√|Δθ in degrees|), with the base's share, no longer refuses it, the user, 2026-11-10: "it should be free to continue bending even on a shorter section").
+// its span; the comfort bar max(cornerMinM, SECOND_MIN_K·√|Δθ in degrees|), with the base's share, no longer refuses it, so a short section is free to keep bending).
 // Was: refused 0.2 m under the comfort length, and the built rate under the bar at it. Now: refused 0.2 m under the floor by name, laid at it, exact in all, ending at rate 0
 for (const [k, deg] of [['turnDeg', 90], ['turnDeg', 30], ['climbDeg', 40]]) {
   test(`L139 R1 ${k} ${deg}°: a corner change shorter than the knot floor by 0.2 m is refused by name; at it, the corners are laid exact and end at a rate of 0`, () => {

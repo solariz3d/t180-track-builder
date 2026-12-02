@@ -1,19 +1,19 @@
 // core_joint_c2.test.js: node --test test/core_joint_c2.test.js      (T180_TREE=<worktree> runs it from outside the tree)
-// D459 (the user, 2026-10-25 15:47 on TEST 10 at local-0.4.19: "there is still a bump its not smooth"; plan_test10_bump_d459). GEOMETRY tier, written RED first.
+// A bump still felt on TEST 10 at local-0.4.19 (2026-10-25). GEOMETRY tier, written RED first.
 // The joint between a piece that HOLDS a cross-section channel and a piece that RAMPS it is C1 today and not C2: extend.js blends a target in with the Bloss
 // cubic S(u) = 3u² − 2u³ (extend.js `bloss`), whose slope is 0 at both ends but whose second derivative is 6·Δ/L² there. So the roll (bank), the cup and the
 // edge angles all arrive with a STEP in their curvature along s at the ramp's start and at its end. Under a wheel 8.4 m from the centre a roll-curvature step
 // of Δφ'' is a vertical-curvature step of 8.4·Δφ'': on TEST 10 that is 15 °/100 m at every 30° bank onset (1.8 g at 300 km/h), 20 °/100 m where the 35° right
-// edge begins (2.5 g), and 10 °/100 m at the lap seam where the closer's 15° cup comes home over 40 m (1.2 g) — the figures of D436 §7 and D459 (jnt459c2.out,
-// kstep419.out), measured again here on public words laid the way his were. Rows:
+// edge begins (2.5 g), and 10 °/100 m at the lap seam where the closer's 15° cup comes home over 40 m (1.2 g) — figures first measured on
+// TEST 10 itself, measured again here on public words laid the way TEST 10's were. Rows:
 //   0  the instrument (src/core/continuity.js endDerivatives): its closed forms for a channel's value, slope and curvature at a piece's ends agree with
 //      document.js pieceEnd (value, slope) and with the four-point reading of valuesAt below (curvature) on every channel of a document laid from mixed words,
 //      and c2Breaks lists exactly the joints the four-point reading finds
-//   1  a 30° bank reached over 100 m (his p2): the roll's second derivative is continuous at the ramp's start and at its end. RED before: 0 -> 0.0178 deg/m²
+//   1  a 30° bank reached over 100 m (TEST 10's p2): the roll's second derivative is continuous at the ramp's start and at its end. RED before: 0 -> 0.0178 deg/m²
 //      at the start and 0.0178 -> 0 at the end (6·30°/100² exactly); 15 °/100 m at the wheel line
-//   2  a 15° cup brought home to 0 over 40 m (the closer's fade at his seam): the cup's second derivative is continuous at both ends. RED before: 0.056 deg/m²
-//   3  a 30° edge brought to 0 over 50 m (his p10): the edge angle's second derivative is continuous at both ends. RED before: 0.072 deg/m²
-//   4  a 35° right edge reached over 50 m (his p11): the right edge's second derivative is continuous at both ends. RED before: 0.084 deg/m²
+//   2  a 15° cup brought home to 0 over 40 m (the closer's fade at TEST 10's seam): the cup's second derivative is continuous at both ends. RED before: 0.056 deg/m²
+//   3  a 30° edge brought to 0 over 50 m (TEST 10's p10): the edge angle's second derivative is continuous at both ends. RED before: 0.072 deg/m²
+//   4  a 35° right edge reached over 50 m (TEST 10's p11): the right edge's second derivative is continuous at both ends. RED before: 0.084 deg/m²
 //   5  (control, green today and must stay green) at the same joints every channel's VALUE and SLOPE are continuous: the fix is a C2 ease, not a looser C1
 //   6  through Close (finish.js finishToStart on a lap built here, core_finish_joints' "rolled cup"): the closer brings the cup home C2, at its first joint
 //      (where it meets the user's last piece), at every joint of its own and at the seam, to TOL_CLOSE. RED before: cupHome's LINEAR fade is C1 at both ends by
@@ -23,11 +23,11 @@
 //   8  the ramp's SHAPE is the quintic's: a 30° bank over 100 m follows 6u⁵ − 15u⁴ + 10u³ within 1.5% of the change at every half metre, and a 35° right edge
 //      over 50 m (three interior knots: a coarser fit) within 3%. The Bloss cubic is 5.2% off the quintic at u = ¼, and a ramp blended by the cubic and merely
 //      pinned C2 at its ends by c2Ends reads 2.2% off on the 100 m bank: caught here, not by rows 1–4 (the ends read C2 either way)
-//   9  the closure itself (D459 3c, src/core/close.js): a WHOLE-LAP close (the seeded sweep's seeds 10 and 16, whose words are copied here) and a LOCAL close of
-//      the last piece on a lap with a bank ramp leave no curvature step at the seam nor at any joint the close moved. RED before 3c: the closure met value and
+//   9  the closure itself (src/core/close.js): a WHOLE-LAP close (the seeded sweep's seeds 10 and 16, whose words are copied here) and a LOCAL close of
+//      the last piece on a lap with a bank ramp leave no curvature step at the seam nor at any joint the close moved. RED before: the closure met value and
 //      slope only (seed 10's lap stepped at the seam by 0.34 °/m² and at a moved joint; seed 16's at the seam and at p7|p8), GREEN with the curvature rows
 //   7  through Close: the roll straight Finish lays is C2 where it meets the user's last piece (it is laid by extend, so it follows row 1). Its exit joint is
-//      bankLap's (finish.js bankPlan): the plan's own acceleration bound, BANK_ACCEL 2e-4 rad/m² = 0.0115 °/m², is what steps there, by the D447 ruling, not this lap's
+//      bankLap's (finish.js bankPlan): the plan's own acceleration bound, BANK_ACCEL 2e-4 rad/m² = 0.0115 °/m², is what steps there, not this lap's
 // The second derivative AT the end is read from document.js valuesAt by the one-sided four-point formula (2f₀ − 5f₁ + 4f₂ − f₃)/H², H = 0.5 m, which is exact for
 // the cubic each end span of the stored spline is (a plain second difference reads f″ half a metre in, where a short quintic ramp is already curving); a Bloss ramp
 // reads its 6·Δ/L² that way and a C2 ease reads 0.000 to the tolerance below.
@@ -44,7 +44,7 @@ const Cn = require(path.join(T, 'src/core/continuity.js'));
 const { close } = require(path.join(T, 'src/core/close.js'));
 
 const DEG = Math.PI / 180, H = 0.5;
-const TOL_D2 = 1e-3;     // deg/m² (phi read in degrees): a Bloss ramp reads 18 to 84 times this on his words; a C2 ease reads 0 to rounding
+const TOL_D2 = 1e-3;     // deg/m² (phi read in degrees): a Bloss ramp reads 18 to 84 times this on TEST 10's words; a C2 ease reads 0 to rounding
 const TOL_CLOSE = 2e-4;  // deg/m², the Close rows: the linear fade read 0.00075–0.00092 on row 6's lap, the quintic 0.00001–0.00002 (10× under)
 const TOL_V = 1e-6, TOL_M = 1e-4, H1 = 1e-3;   // the C1 that holds today: value (deg) exact to 1e-6; the slope over H1 = 1 mm (a Bloss end slope reads f''·H1/2 ~ 1e-5 deg/m that way, under the 1e-4 bar)
 
@@ -185,8 +185,8 @@ test('row 9: the closure is C2: a whole-lap close and a local close leave no cur
   assert.deepEqual(moved(d, c.doc).map((e) => `${e.joint} ${e.ch} ${e.dkDeg.toFixed(4)} °/m²`), [], "closed locally: the seam and the window's joints are C2");
 });
 
-// D468 (P): THE BANK PLAN IS C2. 3c accepted Finish's edges-only exemption for 0.4.20, so Finish's added bank still stepped in curvature at its joints: by exactly
-// BANK_ACCEL (0.0115 °/m²) at the closer's first joint and the seam of every Finish measured (seven laps, his two among them) and at every relaxed joint of a lap
+// THE BANK PLAN IS C2. Row 9 accepted Finish's edges-only exemption for 0.4.20, so Finish's added bank still stepped in curvature at its joints: by exactly
+// BANK_ACCEL (0.0115 °/m²) at the closer's first joint and the seam of every Finish measured (seven laps, two of TEST 10's among them) and at every relaxed joint of a lap
 // bankLap banks. finish.js bankPlan now projects onto a curvature-equality row per joint in its own sweeps (0 curvature where the plan meets road outside it).
 /** core_finish_bank.test.js's pLap: a cup laid at 10°, a turn of turnDeg over 1,500 m, then a tail rolling rollDeg and cupping to 35° */
 function pLap(turnDeg, tailM, rollDeg) {
@@ -214,16 +214,16 @@ test("row 10: through Finish and through bankLap, the added bank is C2: the bank
   assert.deepEqual(bad, [], `the added bank is C2 at every joint (bar ${Cn.TOL_K} °/m²)`);
 });
 
-// ── L135 4a: THE SECOND BANK ends C2. A piece that banks twice ends at its second target with slope 0 and curvature 0, so the piece after it continues with no
+// ── 4a: THE SECOND BANK ends C2. A piece that banks twice ends at its second target with slope 0 and curvature 0, so the piece after it continues with no
 // curvature step (continuity.js c2Breaks reads every joint's step from the control points, closed form) and no value or slope step.
 // Both the core's default ease and the panel's rounded bank (app/core/panel.js extendOptions sends bankShape 'rounded'): unpinned, the fitted second ramp ended at 0.00093 °/m²
-// on the first (under the bar) and 0.0058 on the second (5.8 times over it), measured with endC2 removed (L135 mutant SB2's first run)
-// AMENDED D642, C's 35ef2eb6 (by name: the bank's shortest takes its own shape; the panel's rounded ramp rolls near the bar at its end, so 30° back to 0 over a rounded
+// on the first (under the bar) and 0.0058 on the second (5.8 times over it), measured with endC2 removed (mutant SB2's first run)
+// AMENDED (by name: the bank's shortest takes its own shape; the panel's rounded ramp rolls near the bar at its end, so 30° back to 0 over a rounded
 // 750 m piece needs 244.0 m: that case's mark moves to 505; the default ease keeps 572)
 for (const [how, extra, F] of [['default ease', {}, 572], ['the panel\'s rounded bank', { bankShape: 'rounded' }, 505]]) {
-// AMENDED L139 (rule changed: K 15 -> 31.5, the keeper 2026-11-05 07:00Z "we dont want the bumps"; pane E 711d7d10): his from 637.5 leaves 112.5 m, under the new
-// minimum (172.5 m for 30°, 140.9 m for 20°), and is now refused by name (test/core_changes.test.js L139 7). The row's rule is unchanged; its from is the latest the rule allows.
-  // AMENDED D642 (rule changed, the keeper's ruling of 2026-11-05 19:54Z: the extra ADDS on top of the piece's own change and never squeezes it): the 30° first ramp now eases over the
+// AMENDED (rule changed, 2026-11-05: K 15 -> 31.5, so a change rolls with no bump): the old from 637.5 leaves 112.5 m, under the new
+// minimum (172.5 m for 30°, 140.9 m for 20°), and is now refused by name (test/core_changes.test.js row 7). The row's rule is unchanged; its from is the latest the rule allows.
+  // AMENDED (rule changed, 2026-11-05: the extra ADDS on top of the piece's own change and never squeezes it): the 30° first ramp now eases over the
   // whole piece under the second, so the second needs 177.3 m (its own 172.5 m, with the first ramp's share taken out: extend.js secondMinM `base`), and 577 is refused; 572 is
   // the latest whole metre the rule allows. The row's measures are unchanged.
   test(`L135 4a: after a piece that banks 30° and back to level from ${F} m (${how}), the next piece continues with no bank step: value, slope and curvature continuous at both joints`, () => {

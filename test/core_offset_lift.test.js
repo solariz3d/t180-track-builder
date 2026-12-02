@@ -1,5 +1,5 @@
 // core_offset_lift.test.js: node --test test/core_offset_lift.test.js
-// D421 (A's Part 5 Step 2 profile, p-d421-subscribers-A_2026-10-20.md §3: the height offset's lift, src/core/adapter.js offsetPath, 383 ms of every drag step on 50 x 200 m): offsetPath
+// (a profile of the height offset's lift, src/core/adapter.js offsetPath, 383 ms of every drag step on 50 x 200 m): offsetPath
 // now skips, piece by piece, a road piece whose h and l control points are all zero. On such a piece the value and both derivatives are zero at every s, so the old code returned the very
 // same sample there; skipping it cannot change a bit. GEOMETRY tier: every lifted sample is compared with a frozen copy of the old offsetPath, field by field, with Object.is. Rows:
 //   1  a hill on ONE piece of a long track: the lifted path is the old one, bit for bit; every sample outside the hill is the very same object as the base path's

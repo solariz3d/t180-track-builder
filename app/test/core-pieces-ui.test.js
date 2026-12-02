@@ -1,6 +1,6 @@
 // core-pieces-ui.test.js: node --test app/test/core-pieces-ui.test.js   (under the heavy-run lock, --max-old-space-size=4096)
 // THE UI HALF OF SAVED PIECES (the core is src/core/piece.js, tested by test/core_piece.test.js; this is the app: app/core/coreshell.js, piecesui.js, selectionlayer.js, the
-// preview's proposal ghost, and the native side's file commands through a storage in memory). FEEL tier: targeted rows, no mutation harness (the user's 09-29 rule). Rows:
+// preview's proposal ghost, and the native side's file commands through a storage in memory). FEEL tier: targeted rows, no mutation harness. Rows:
 //   1   select: a piece, a shift-click run (the first piece selected stays the anchor), out of range refused, any change of the document drops the selection
 //   2   Save as piece: what is stored is exactly the core's text; a name already used is refused and the stored one is untouched; a bad name and a mixed run are refused by name
 //   3   the library: name, length, turn, climb, thumbnail; an unreadable file and a whole track are LISTED with the reason, not hidden
@@ -61,7 +61,7 @@ function lap() {
 }
 const tick = () => new Promise((r) => setImmediate(r));
 
-// (the user: "Short way across start"; a review on 62f5d39 found the last piece then p1 selected the whole lap)
+// (the short way across the start; a review on 62f5d39 found the last piece then p1 selected the whole lap)
 test('row 1c: on a CLOSED lap a shift-click across the start line takes the SHORT way: the pieces either side of the line; Save keeps them, Delete says CLOSED', async () => {
   const st = store(), s = await createCoreShell({ brushFn: null, storage: st, autosaveMs: 0 }); s.adopt(lap());
   const d = s.getState().history.present, n = d.pieces.length; assert.equal(d.closed, true);
@@ -74,8 +74,8 @@ test('row 1c: on a CLOSED lap a shift-click across the start line takes the SHOR
   s.selectPiece(1); s.selectPiece(3, { extend: true }); i = s.selectionInfo(); assert.deepEqual([i.from, i.to], [1, 3], 'a run shorter inside the lap stays inside it');
   const o = await track(); o.selectPiece(4); o.selectPiece(0, { extend: true }); i = o.selectionInfo(); assert.deepEqual([i.from, i.to, i.count], [0, 4, 5], 'control: an OPEN track never wraps');
 });
-// A review at f13cded found: on TEST 1 (a cup at the end of the lap, a plain piece at its start) EVERY run across the line is MIXED_RUN, so the short way cost him
-// 191 shift-click pairs he could save before. The short way is taken only where it can be kept; otherwise the inside run, and the line says why
+// A review at f13cded found: on TEST 1 (a cup at the end of the lap, a plain piece at its start) EVERY run across the line is MIXED_RUN, so the short way cost
+// 191 shift-click pairs that could be saved before. The short way is taken only where it can be kept; otherwise the inside run, and the line says why
 test('row 1d: where the run across the start line CANNOT be saved (a cup at one side of it, a plain piece at the other) and the inside run can, the inside run is selected and the line says why', async () => {
   const H = lap(), o = JSON.parse(D.serialize(H)), n = o.pieces.length, last = o.pieces[n - 1], prevEnd = D.pieceEnd(H.pieces[n - 2]).c.v;
   o.pieces[n - 1] = { ...last, cup: true, channels: { ...last.channels, c: last.channels.w.map(() => prevEnd) } };   // the lap's last piece a cup, as TEST 1's p46
@@ -259,8 +259,8 @@ test('row 8: delete in the MIDDLE is previewed (displacement, overlap check); Ap
 
 test('row 8b: the delete preview\'s overlap check finds a road running into itself (a two-circle coil, as TEST 1 stacked) and reports where', async () => {
   const s = await createCoreShell({ brushFn: null, autosaveMs: 0 });
-  // AMENDED BY NAME (2026-11-02, the pass clearance): the builder now refuses to lay the second circle on the first (the user: "forbid building the track a little
-  // closer because of the bulk of the underside"), so the coil is made with the core's own pieces (turnby.js extendCorner) and opened as a saved track is (adopt)
+  // AMENDED BY NAME (2026-11-02, the pass clearance): the builder now refuses to lay the second circle on the first (a track may not pass
+  // that close to itself, because of the bulk of the underside), so the coil is made with the core's own pieces (turnby.js extendCorner) and opened as a saved track is (adopt)
   { const TB = require('../../src/core/turnby.js'); let d = TB.extendCorner(s.getState().history.present, { length: 300, family: 'bowl' }); for (let i = 0; i < 8; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: TURN } }); s.adopt(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); }
   s.selectPiece(1); s.deleteSelection();   // one quarter of the coil goes: three of the eight remain, so it does not overlap...
   const a = s.getState().deleteProposal; assert.ok(a, s.getState().message);
@@ -335,8 +335,8 @@ async function mountPanel(st = store(), { bin = false, turnAsRate = true, shellO
   doc.addEventListener('t180-pick', (ev) => ev.detail.reply(T.s === null ? null : { s: T.s, pos: [0, 0, 0], px: 1, ...(T.extra || {}) }));
   doc.addEventListener('t180:track-request', (ev) => ev.detail.reply({ segments: shell.getState().resolved.segments, path: { samples: [] } }));
   const panel = require('../core/panel.js').mount(root, shell);
-  // AMENDED (2026-10-15): the turn field is read as a CORNER by default now (the user's word). Every row in
-  // this file types the turn as a RATE (°/100 m), the field's meaning when it was written, so the helper puts "turn as" on rate, the switch the ruling keeps one
+  // AMENDED (2026-10-15): the turn field is read as a CORNER by default now. Every row in
+  // this file types the turn as a RATE (°/100 m), the field's meaning when it was written, so the helper puts "turn as" on rate, the switch kept one
   // step away; the rows' rules are unchanged under it. The corner default has its own rows in app/test/core-readout-display.test.js.
   if (turnAsRate !== false) { const ta = root.all().find((e) => e.tagName === 'SELECT' && e.attrs['aria-label'] === 'turn and climb as'); ta.value = 'rate'; ta.onchange(); }
   const all = () => root.all(), button = (text) => all().find((e) => e.tagName === 'BUTTON' && e.textContent === text);
@@ -372,7 +372,7 @@ test('row 10: the panel: a click selects the piece under it and a shift-click th
   assert.match(P1.rows()[0].textContent, /two turns/); assert.match(P1.text('two turns details'), /^2 pieces · 300 m · turn \+\d+\.\d\d° · climb 0\.00° · plain$/);
   // Add at head, plain then mirrored
   const n0 = shell.getState().history.present.pieces.length;
-  P1.buttons('Preview at head')[0].onclick(); await tick(); await tick(); assert.equal(shell.getState().history.present.pieces.length, n0, 'a click shows the ghost and lays nothing'); assert.ok(shell.getState().pieceGhost); await shell.placePiece(); assert.equal(shell.getState().history.present.pieces.length, n0 + 2);   // AMENDED BY NAME (L238): a click shows the ghost, Place lays it
+  P1.buttons('Preview at head')[0].onclick(); await tick(); await tick(); assert.equal(shell.getState().history.present.pieces.length, n0, 'a click shows the ghost and lays nothing'); assert.ok(shell.getState().pieceGhost); await shell.placePiece(); assert.equal(shell.getState().history.present.pieces.length, n0 + 2);   // AMENDED BY NAME: a click shows the ghost, Place lays it
   P1.input('mirror on insert').checked = true; P1.buttons('Preview at head')[0].onclick(); await tick(); await tick(); await shell.placePiece(); assert.equal(shell.getState().history.present.pieces.length, n0 + 4); assert.match(shell.getState().message, /mirrored/);
   // Rename, with its own box; Delete, with its confirm
   P1.button('Rename').onclick(); assert.ok(P1.input('new name')); P1.input('new name').value = 'bends'; P1.button('OK').onclick(); await tick(); await tick(); await tick();
@@ -448,8 +448,8 @@ function dragBy(P1, id, px, extra = {}) {
   fire(P1, 'pointerup', a.x + a.dx * k, a.y + a.dy * k, { timeStamp: t + 2, ...extra });
 }
 
-// AMENDED (2026-10-16): this row first held that the turn and climb handles are NOT offered as corners, because they drag a rate. The user
-// scrubs turns with them, so the ruling gives them back: as corners they are their own kinds, turnDeg and climbDeg (app/core/handles.js), dragging the corner's
+// AMENDED (2026-10-16): this row first held that the turn and climb handles are NOT offered as corners, because they drag a rate. Turns are
+// scrubbed with them, so they are given back: as corners they are their own kinds, turnDeg and climbDeg (app/core/handles.js), dragging the corner's
 // DEGREES and labelled in degrees; on rate they are the old turn and climb. Row 11e holds the drag itself.
 test('row 11d (D331 B, amended): as corners the ghost has the corner handles, turnDeg and climbDeg, labelled in degrees, even with the fields blank; "turn & climb as" rate gives the rate handles back', async () => {
   const P1 = await handlePanel({ turnAsRate: false }), turnAs = P1.all().find((e) => e.tagName === 'SELECT' && e.attrs['aria-label'] === 'turn and climb as');
@@ -501,8 +501,8 @@ test('row 11: Extend\'s handles: on the ghost and only while there is one; a dra
   const lat = (h, st) => (h.pos[0] - st.pos[0]) * st.L[0] + (h.pos[1] - st.pos[1]) * st.L[1] + (h.pos[2] - st.pos[2]) * st.L[2];
   const along = (h, st) => (h.pos[0] - st.pos[0]) * st.T[0] + (h.pos[1] - st.pos[1]) * st.T[1] + (h.pos[2] - st.pos[2]) * st.T[2];
   width.value = String(w0); width.oninput(); P1.frame(); let now = Object.fromEntries(P1.panel.handles.handles().map((h) => [h.id, h]));
-  // AMENDED: the width marks moved to the piece's BACK (4f5a4c1, the user: "the width and cupping at the back so the controls are at the
-  // front and back of the piece"), at share 0.02 as handles.js places them; this row checked them at the middle
+  // AMENDED: the width marks moved to the piece's BACK (4f5a4c1: the width and cup at the back, so the controls are at the
+  // front and back of the piece), at share 0.02 as handles.js places them; this row checked them at the middle
   const front = stationAt(1), back = stationAt(0.02);
   assert.ok(Math.hypot(now['length:0'].pos[0] - front.pos[0], now['length:0'].pos[2] - front.pos[2]) < 1e-6, 'length:0 is on the front station, the centreline');
   // the panel interpolates between the 2 m stations, so a mark is within half a station of the nearest one
@@ -612,7 +612,7 @@ test('row 14: the Jump button (D258, the free jump): beside Extend; the old Add-
   len.value = '77'; shell.undo(); assert.equal(shell.getState().history.present, d0); assert.equal(len.value, '120', 'the length the jump was made with');
   // after a flight the Jump button's own Extend lays the landing road, so Jump again is allowed; a closed loop has no open end: the button is off (the core's words for it are in jump-ui row 1b)
   shell.extend({ length: 100 }); shell.commitDoc(D.appendPiece(shell.getState().history.present, D.flightPiece({ forward: 30, left: 0, up: 0, heading: 0, pitch: 0, bank: 0 }))); jmp.onclick(); assert.deepEqual(shell.getState().history.present.pieces.slice(-4).map((p) => p.type), ['flight', 'road', 'flight', 'road'], 'the old landing road, then a new flight and landing');
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (a track may not pass that close to itself, because of the bulk of the underside); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   const lap = await handlePanel(); { const TB = require('../../src/core/turnby.js'); let d = TB.extendCorner(lap.shell.getState().history.present, { length: 300, family: 'bowl' }); for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } }); lap.shell.adopt(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); } lap.shell.close(); assert.ok(lap.shell.getState().history.present.closed, 'a closed lap'); assert.equal(lap.button('Jump').disabled, true, 'a closed loop has no open end to jump from'); lap.panel.unmount();
   P1.panel.unmount();
 });
@@ -658,10 +658,10 @@ test('row 14c: the landing\'s four handles (D278: BESIDE the Extend ghost\'s, wh
   P1.panel.unmount();
 });
 
-test('row 14d (D278, the user: "after placing jump piece, it doesnt go back to regular track manipulation with the base equation, it stays the heading, sideways, and height"): right after Jump the Extend ghost\'s handles are up BESIDE the landing\'s four; an Extend handle types into its field and edits no document; a landing handle still moves the landing in ONE undo step; Extend fixes the landing, and its handles go', async () => {
+test('row 14d (D278): after a jump piece the base equation\'s handles come back beside the landing\'s: right after Jump the Extend ghost\'s handles are up BESIDE the landing\'s four; an Extend handle types into its field and edits no document; a landing handle still moves the landing in ONE undo step; Extend fixes the landing, and its handles go', async () => {
   const P1 = await handlePanel(), { shell } = P1, box = landingBoxOf(P1);
   const EXT = ['length:0', 'width:1', 'width:-1', 'bank:1', 'bank:-1', 'cup:1', 'cup:-1', 'turn:1', 'turn:-1', 'climb:0'], LAND = ['landfwd:0', 'landleft:0', 'landup:0', 'landturn:0'];
-  // AMENDED (L140, pane C): a field with a value now has its EXTRA handle too (the user, 10:15Z: "it adds something called extra turn"); this row counts the Extend ghost's own ten and the landing's four
+  // AMENDED: a field with a value now has its EXTRA handle too; this row counts the Extend ghost's own ten and the landing's four
   const settle = () => { for (let i = 0; i < 40; i++) P1.frame(); }, idsOf = () => P1.panel.handles.handles().map((h) => h.id).filter((i) => !i.startsWith('extra:'));
   P1.button('Jump').onclick(); settle();
   // 1  both sets: the landing's four (the landing is the head, still tunable) AND the Extend ghost's ten (the base equation's controls for the piece that comes next)
@@ -811,7 +811,7 @@ test('row 18: the CHEAP ghost while a handle is dragged (D266 item 2): every ste
   P1.panel.unmount();
 });
 
-// (the user, relaying a tester: "too much damn text on the left side that overwhelmed chase ... what tf is the copy code paste code t180 code here??? the values or degrees for the track needs to be in a better spot to be seen")
+// (a tester's report: too much text in the left column, and the track's values need a more visible place)
 const leafText = (P1) => P1.all().filter((e) => !(e.children && e.children.length) && e.textContent).map((e) => e.textContent).join('\n');
 test('row 19: no help paragraph stays in the left column (D267): the tube width, the grip, the turn-0 hint, the jump and the landing show only a few words or nothing, and the words are tooltips', async () => {
   const P1 = await handlePanel(), { shell } = P1, field = (t) => fieldOf(P1, t), tube = field('tube sweep °'), width = field('width m'), grip = P1.input('grip');
@@ -824,7 +824,7 @@ test('row 19: no help paragraph stays in the left column (D267): the tube width,
   // grip: just the grip; the tooltip has what 100% is
   grip.value = '130'; grip.oninput(); assert.equal(P1.text('what the grip means'), 'Grip 130% · untested'); check('grip 130'); assert.match(grip.attrs.title, /100% is AC's own road.*untested: drive it/);
   // the turn-0 hint: the "at start" box's tooltip, no paragraph
-  // AMENDED (D581, the rule changed: the box reads "early", so the hint says to tick "early")
+  // AMENDED (the rule changed: the box reads "early", so the hint says to tick "early")
   P1.shell.extend({ length: 100, targets: { kh: 30 * Math.PI / 180 / 100 } }); P1.frame(); field('turn °/100m').value = '0'; field('turn °/100m').oninput(); check('turn 0'); assert.match(P1.all().find((e) => e.attrs['aria-label'] === 'turn at the start').attrs.title, /turn 0 eases over the whole piece: tick "early"/);
   // the jump and the landing: no text; their words are the button's and the block's tooltips
   P1.button('Jump').onclick(); P1.frame(); check('a landing'); assert.equal(P1.text('jump note'), ''); assert.match(P1.button('Jump').attrs.title, /drive it in AC/);
@@ -846,7 +846,7 @@ test('row 19b: the values of the piece being edited are drawn LARGE over the 3D 
   assert.match(layer.layer.style.cssText, /font:700 24px/, 'one slim line, its numbers 24 px bold (AMENDED: it was 26 px type, then about 15 px for one slim line; now 24 px with the unit and label at 11 px)'); assert.ok(layer.layer.style.cssText.includes(VO.SPOT_CSS), 'at the spot the constant names'); assert.match(layer.layer.style.cssText, /pointer-events:none/);
   // the pure part, and nothing to show: hidden
   assert.deepEqual(VO.entries({ length: '10.0 m', turn: '0.0°', climb: '0.0°', bank: '0.0°' }, '31.00 m').map((e) => e.key), ['length', 'turn', 'climb', 'bank', 'width']); assert.equal(VO.entries(null, '31.00 m'), null); assert.deepEqual(VO.entries({ length: '10.0 m' }, '').map((e) => e.key), ['length']);
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (a track may not pass that close to itself, because of the bulk of the underside); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   const lap = await handlePanel(); { const TB = require('../../src/core/turnby.js'); let d = TB.extendCorner(lap.shell.getState().history.present, { length: 300, family: 'bowl' }); for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } }); lap.shell.adopt(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); } lap.shell.close(); assert.ok(lap.shell.getState().history.present.closed); lap.frame();
   assert.equal(lap.panel.values.visible(), false, 'a closed loop has no piece being edited: hidden'); lap.panel.unmount(); P1.panel.unmount();
 });
@@ -861,7 +861,7 @@ test('row 19c: the share codes are in the File menu as "Copy track code" and "Pa
   const r = await createShare(b).paste(code); assert.equal(r.kind, 'e', r.message); assert.equal(D.serialize(b.getState().history.present), D.serialize(a.getState().history.present));
 });
 
-// (the user, 10:26: "take the saved pieces off the side, and add it somewhere to the top bar, and it will have like a drop down menu where all the saved pieces will be, think of like a sony vegas or something")
+// (the saved pieces move off the side into a drop-down menu in the top bar that holds them all)
 test('row 20: the saved pieces are a drop-down bin in the top bar, not a section of the left column (D269): a row per piece with its thumbnail, name and summary; Add at head, Add mirrored, Rename and Delete; a click on the row adds it; the empty words are in the menu; Save as piece stays with the selection', async () => {
   const st = store(), P1 = await mountPanel(st, { bin: true }), { shell } = P1, tick = () => new Promise((r) => setImmediate(r));
   // the library is not in the left column
@@ -874,7 +874,7 @@ test('row 20: the saved pieces are a drop-down bin in the top bar, not a section
   assert.ok(row().all().some((e) => e.tagName === 'CANVAS' && e.attrs['aria-label'] === 'plan view of two turns'), 'its thumbnail'); assert.match(P1.binAll().find((e) => e.attrs['aria-label'] === 'two turns details').textContent, /^2 pieces · 300 m · turn \+\d+\.\d\d° · climb 0\.00° · plain$/, 'its one-line summary'); assert.ok(row().textContent.includes('two turns'), 'its name');
   // Add at head: one undo step
   const n0 = shell.getState().history.present.pieces.length, past0 = shell.getState().history.past.length;
-  P1.binButton('Preview at head').onclick(); await tick(); await tick(); assert.equal(shell.getState().history.present.pieces.length, n0, 'a click shows the ghost and lays nothing'); await shell.placePiece(); assert.equal(shell.getState().history.present.pieces.length, n0 + 2); assert.equal(shell.getState().history.past.length, past0 + 1, 'ONE undo step');   // AMENDED BY NAME (L238): a click shows, Place lays; the comment had swallowed the one-undo assert (pane C's read)
+  P1.binButton('Preview at head').onclick(); await tick(); await tick(); assert.equal(shell.getState().history.present.pieces.length, n0, 'a click shows the ghost and lays nothing'); await shell.placePiece(); assert.equal(shell.getState().history.present.pieces.length, n0 + 2); assert.equal(shell.getState().history.past.length, past0 + 1, 'ONE undo step');   // AMENDED BY NAME: a click shows, Place lays; the comment had swallowed the one-undo assert
   // Add mirrored: its own button on the row, the mirror image
   const n1 = shell.getState().history.present.pieces.length; P1.binButton('Preview mirrored').onclick(); await tick(); await tick(); await shell.placePiece(); assert.equal(shell.getState().history.present.pieces.length, n1 + 2); assert.match(shell.getState().message, /mirrored/);
   // a click on the row (not on a button) adds it at the head; a click on one of its buttons is that button's only
@@ -910,12 +910,12 @@ test('row 15: the preview\'s ghostInfo says whether the ghost is a jump\'s and c
   pv.clearGhost(); assert.equal(pv.ghostInfo(), null); pv.dispose();
 });
 
-// The user (18:21-18:24): the bank "continues after 360 forever instead of resetting back to 0 ... same for -360 if it banks the other way". The bank keeps within
+// The bank went on past 360 (and past -360 the other way) instead of resetting to 0. The bank keeps within
 // ONE turn and keeps its SIGN, shown and applied (370 -> 10, -370 -> -10, 300 stays 300, 400 -> 40), in the Extend field and ghost handle, Sculpt's bank handle and the bank
 // brush; no nearest-equivalent rewrite; the stored winding of existing tracks and the core are untouched.
 const headBank = (shell) => shell.headState().phi * 180 / Math.PI;
 const extendWithBank = (P1, v) => { const b = fieldOf(P1, 'bank °'); b.value = String(v); b.oninput(); P1.frame(); P1.button('Extend').onclick(); P1.frame(); };
-// AMENDED BY NAME (D677; the user, 2026-11-26 23:00, lighthouse exo_memory/briefs/t180_unmakeable_shapes.md:49-50: past a full turn the bank shown resets to 0 while the road carries the extra degrees into the next turn): it was "a typed 300 stays 300 (one full turn either way is allowed), and a typed 400 becomes 40; the field shows them so".
+// AMENDED BY NAME (2026-11-26, past a full turn the bank shown resets to 0 while the road carries the extra degrees into the next turn): it was "a typed 300 stays 300 (one full turn either way is allowed), and a typed 400 becomes 40; the field shows them so".
 // The field still SHOWS the bank within one turn (40); the road now rolls on to 400 instead of back to 40. The drag row below is unchanged
 test('D259 (amended D677): a typed 300 stays 300, and a typed 400 rolls on to 400 while the field shows 40', async () => {
   const P1 = await handlePanel(), { shell } = P1, bank = fieldOf(P1, 'bank °'); assert.ok(Math.abs(headBank(shell)) < 1e-6, 'control: the track starts upright');
@@ -932,7 +932,7 @@ test('D259: dragging the bank handle from 350 by about +20 gives about 10 (not 3
   }
 });
 
-// D677 (2) (E's read of 2067c88, his E1): the ghost's bank handle writes the field within one turn (panel.js, the handles host's apply: show(HD.wrapTurn(value))),
+// (a read of 2067c88): the ghost's bank handle writes the field within one turn (panel.js, the handles host's apply: show(HD.wrapTurn(value))),
 // and since 2067c88 the field is laid in the head's own turn (inHeadTurn), so from a head past a turn the handle's drag rolls on. Through the handle's own path
 // (a pointer drag on the fake stage). Red on f3cd425 (the road unwinds to the field's value), green since 2067c88; the head is laid by the core so both can run it
 test('D677 (ghost handle): from a head past one turn (−392, shown −32), a drag on the ghost\'s bank handle writes the field within one turn and Extend lays the road in the head\'s turn, one way, never back round', async () => {
@@ -964,9 +964,9 @@ test('row 18b: a length drag previews whole 2 m, and the release previews the ex
   P1.panel.unmount();
 });
 
-// (the user, 2026-10-21 20:41, in 0.4.12-dev, on TEST 10: "within the preview, the ghost of the next piece disapears ... when i saved it, the ghost came back"). With no ghost on
+// (a reported case, 2026-10-21, in 0.4.12-dev, on TEST 10: in the preview the ghost of the next piece disappeared, and came back once the track was saved). With no ghost on
 // show, the drag handles ask the preview for one again every RETRY_FRAMES (panel.js ghostModel), and each ask began the sliced exact build over from its first step. A ghost whose build
-// needs more than those frames (his 1,500 m, 100 m wide bowl: 3,002 steps, about 82 ms at 2.5 ms a frame) was begun again before it was whole, for ever. The real panel and the real preview
+// needs more than those frames (a 1,500 m, 100 m wide bowl: 3,002 steps, about 82 ms at 2.5 ms a frame) was begun again before it was whole, for ever. The real panel and the real preview
 // (app/preview/index.js) on the fake page: with no clock the preview builds one step a frame, so a 100 m ghost needs about 200 frames.
 test('row 18c: a ghost whose sliced build needs more frames than the retry is still shown: the handles do not ask again while the preview is building one (D426)', async () => {
   const P1 = await mountPanel(), { doc, shell } = P1;
@@ -981,18 +981,18 @@ test('row 18c: a ghost whose sliced build needs more frames than the retry is st
   const at = until(1500);
   assert.notEqual(at, null, 'the ghost of the next piece arrives (it was begun again every 30 frames and never did)');
   assert.ok(at > 60, `control: the build took more frames than the retry (${at})`);
-  // the user's way: Extend, and the ghost of the piece after it comes back too
+  // as in the reported case: Extend, and the ghost of the piece after it comes back too
   P1.button('Extend').onclick(); P1.frame();
   assert.equal(shell.getState().history.present.pieces.length, 6);
   assert.notEqual(until(1500), null, 'after Extend the next ghost arrives');
   mounted.unmount(); P1.panel.unmount();
 });
 
-// (D680 role 4, the librarian's ruling on B's role-3 read: the preview's underside is the one the page's Export writes.) The edge is laid with the texture set the page
+// (The preview's underside is the one the page's Export writes.) The edge is laid with the texture set the page
 // announces ('t180:textures', the set its Export passes), and the page's own wiring (app/preview/index.js mount) must hand that set to the edge's worker: the rows of
 // app/test/edge-preview.test.js give the preview their own edgeRun, so only the mounted page can show the set reaching the worker (it did not, at first: index.js
 // passed the document alone).
-// AMENDED BY NAME (D680, the chair 11:15Z on B's re-read §4.5): this row pinned the old order, an undressed job at the mount and a second with the set once the page
+// AMENDED BY NAME: this row pinned the old order, an undressed job at the mount and a second with the set once the page
 // announced it, two jobs at every open. Now the mount asks for nothing until the page announces its set, and the FIRST job carries it: one job at the open.
 test('row 18d: the page\'s preview sends its edge\'s worker the texture set the page announces, in the first job (D680)', async () => {
   const P1 = await mountPanel(), { doc, shell } = P1;
@@ -1025,7 +1025,7 @@ test('row 18d: the page\'s preview sends its edge\'s worker the texture set the 
   mounted.unmount(); P1.panel.unmount();
 });
 
-// (the user, 2026-10-22: "if a part of the equation is blank, it doesnt count as 0. if one is blank auto set it to 0"). Each field shows the head's value; a field
+// (2026-10-22: a blank part of the equation counts as 0). Each field shows the head's value; a field
 // the user EMPTIES counts as 0 (and the box shows 0 once the change is committed), for every field where 0 is a value. A field left as shown still continues
 const headOf = (shell) => { const h = shell.headState(); return { turn: h.kh * 100 / DEG, climb: h.kv * 100 / DEG, bank: h.phi / DEG, cup: h.c }; };
 const typeInto = (P1, label, v) => { const f = fieldOf(P1, label); f.value = String(v); f.oninput(); return f; };
@@ -1066,8 +1066,7 @@ test('row 22c (D430): as a corner the turn and climb fields rest blank, so a bla
   P1.panel.unmount();
 });
 
-// 2026-10-15, the user: "when clicking a previous placed part of the track, while its highlighted, make the values change to it, so you can mimic certain
-// values within a new piece you place down". A SINGLE selected road piece lends its end values (and its length) to the Extend fields; Extend then places a
+// 2026-10-15: a highlighted piece already on the track shows its values, so a new piece can copy them. A SINGLE selected road piece lends its end values (and its length) to the Extend fields; Extend then places a
 // piece like it. A run of several pieces lends nothing (which one would it be). Clearing the selection, or any new document, shows the head again.
 test('a selected piece lends its values to the Extend fields: Extend places a piece like it; a run lends nothing; clearing shows the head', async () => {
   const P1 = await mountPanel(), { shell } = P1, r2 = (x) => Math.round(x * 100) / 100;
@@ -1135,8 +1134,8 @@ test('row 16b (D335): a slow bank drag on a sculpt mark is 0.01 degree a pixel w
   P1.panel.unmount();
 });
 
-// D677 (2) (his answer 6 of 2026-11-27 01:11, lighthouse exo_memory/briefs/t180_unmakeable_shapes.md:68): the Sculpt mark's drag through the panel's own handle host
-// (panel.js: delta = value - the unwrapped middle, then sculptTo), on a piece the core wound past a turn. Before D677 (2) the drag's first step from 366 came out
+// (2026-11-27) The Sculpt mark's drag through the panel's own handle host
+// (panel.js: delta = value - the unwrapped middle, then sculptTo), on a piece the core wound past a turn. Before this the drag's first step from 366 came out
 // near 6 (the shell sent on the delta landing within one turn); app/test/core-bank-carry.test.js S1 to S3 hold the same rule through the shell's API
 test('D677 (2): a steady bank drag on the Sculpt mark of a piece wound past a turn (340 → 392, its middle at 366) rises from 366 and never goes back round a turn', async () => {
   const P1 = await handlePanel(), { shell } = P1, R = Math.PI / 180;
@@ -1151,8 +1150,7 @@ test('D677 (2): a steady bank drag on the Sculpt mark of a piece wound past a tu
   P1.panel.unmount();
 });
 
-// D677 (2), completed after E's read of 7b3926e (lighthouse exo_memory/handback/p-l260-read-sculpt-carry-E_2026-11-27.md; packet
-// exo_memory/loop/packet_t180_overlay_and_sculpt_carry_2026-11-27.md, Amendment 02:38): Sculpt's bank mark stopped at ±720, the bank kind's range
+// (found on a read of 7b3926e) Sculpt's bank mark stopped at ±720, the bank kind's range
 // (app/core/handles.js KINDS.bank), while the panel measures its drag from the piece's unwrapped middle; so on a piece past ±720 the first step moved the
 // road AGAINST the drag by the overshoot (730 → 720), and a drag out across ±720 stopped there. Rows 720a to 720e drive the mark through the panel's own
 // handle host, as a hand does. A drag row fails if the first step moves the road against the drag, or if any step is not one pixel's share of the drag
@@ -1230,8 +1228,7 @@ test('row D464: Sculpt\'s how-to line and value line read as instructions, not e
   P1.panel.unmount();
 });
 
-// THE ZONE GRAB in the panel. AMENDED (2026-10-28; the user, 15:12:
-// "the mouse click gives a singular point you then drag to sculpt the track simple as that"): the rule this row pinned, the first move past the click picking ONE channel read along
+// THE ZONE GRAB in the panel. AMENDED (2026-10-28: a click gives one point, which is dragged to sculpt the track): the rule this row pinned, the first move past the click picking ONE channel read along
 // one screen axis, is gone (axisOf is no longer used by Grab), so the row pins its replacement. A press on the road opens the follow (shell.beginFollow) at the press's
 // station; the drag is a SET of channels; and, built again from the document the drag made, the pressed point is under the pointer on the grab plane (the test that could fail) and a
 // rim press keeps the far rim. A press on a dot opens at the dot's station; off the road, or with no u, the press is Grab's one channel as before; never a re-route. The view is a
@@ -1243,7 +1240,7 @@ test('row 25 (D519, amended D520, L271): Grab on the road: the pressed point fol
   shell.setSculpt(true); P.all().find((e) => e.tagName === 'SELECT' && e.attrs['aria-label'] === 'sculpt tool').value = 'grab';
   const built = () => AD.toPath(shell.getState().history.present);
   doc.addEventListener('t180:track-request', (ev) => { const t = built(); ev.detail.reply({ segments: t.segments, path: t.path }); });   // after the panel's own (empty) one: the last reply wins
-  const aim = (q) => ({ eye: [q.pos[0] - q.T[0] * 60, q.pos[1] + 50, q.pos[2] - q.T[2] * 60], target: q.pos.slice(), up: [0, 1, 0], fov: Math.PI / 3 });   // L271: re-aimed once, for the banked press
+  const aim = (q) => ({ eye: [q.pos[0] - q.T[0] * 60, q.pos[1] + 50, q.pos[2] - q.T[2] * 60], target: q.pos.slice(), up: [0, 1, 0], fov: Math.PI / 3 });   // re-aimed once, for the banked press
   const m0 = built().path.samples.find((x) => x.s === 100);
   let pose = aim(m0), VP = M.viewProj(pose, 900 / 600);
   const scr = (p) => { const c = M.apply(VP, p); return [(c[0] / c[3] * 0.5 + 0.5) * 900, (1 - (c[1] / c[3] * 0.5 + 0.5)) * 600]; };
@@ -1256,7 +1253,7 @@ test('row 25 (D519, amended D520, L271): Grab on the road: the pressed point fol
     const b = shell.getState().brush, d = b ? b.delta : null, after = shell.getState().history.present; P.pointer('pointerup', x + dx, y + dy);
     const r0 = PV.rayAt(pose, x, y, 900, 600), r1 = PV.rayAt(pose, x + dx, y + dy, 900, 600), D3 = ZG.planePoint(r1, A.pos, r0.forward).map((v, k) => v - A.pos[k]);
     const fu = u < 0 ? 1 : -1, want = A.pos.map((v, k) => v + D3[k] - dot(D3, m.T) * m.T[k]), t2 = AD.toPath(after), m2 = t2.path.samples.find((q) => q.s === s);
-    // L271 (the grab along the slope; his word, 01:35: "2. yes? I think?"): off the centre band the drag's horizontal part goes along the chord from the far rim to the point
+    // (the grab along the slope): off the centre band the drag's horizontal part goes along the chord from the far rim to the point
     // (its share along it) and its part along the unrolled up as before; read from the road (acrossAt), as zonegrab.test.js slopeWant
     const F = ZG.frameAt(t.path, t.segments, s, u), Af = ZG.acrossAt(t.path, t.segments, m, fu), ch = A.pos.map((v, k) => v - Af.pos[k]), cR = dot(ch, F.R), cU = dot(ch, F.U0), cn = Math.hypot(cR, cU);
     const pl = D3.map((v, k) => v - dot(D3, m.T) * m.T[k]), e = dot(pl, F.R), v = dot(pl, F.U0), cx = cR / cn, cy = cU / cn, slopeWant = A.pos.map((q, k) => q + F.R[k] * e * cx * cx + F.U0[k] * (e * cx * cy + v));
@@ -1270,7 +1267,7 @@ test('row 25 (D519, amended D520, L271): Grab on the road: the pressed point fol
   assert.ok(r.moved > 1, `the pointer moved ${r.moved} m on the plane`); assert.ok(r.miss < 0.01, `the pressed point is ${r.miss} m from the pointer`);
   r = press(-0.95, -30, -25);
   assert.deepEqual(Object.keys(r.d).sort(), ['h', 'l', 'phi', 'w'], `the rim turns and stretches the road: ${JSON.stringify(r.d)}`);
-  // AMENDED BY NAME (L271, the grab along the slope): this road is cupped, and a press at 0.95 sits inside the rim, so the chord from the far rim slopes with the cup and the drag's
+  // AMENDED BY NAME (the grab along the slope): this road is cupped, and a press at 0.95 sits inside the rim, so the chord from the far rim slopes with the cup and the drag's
   // horizontal part now goes along it. It was: the rim point within 1 cm of the pointer; measured when amended, 0.031 m from it. The far rim's half is unchanged
   assert.ok(r.slopeMiss < 0.01, `the rim point is ${r.slopeMiss} m from the slope grab's place (${r.miss} m from the pointer)`); assert.ok(r.far < 0.01, `the far rim moved ${r.far} m`);
   const at400 = (() => { const t = built(), m = t.path.samples.find((x) => x.s === 400); return ZG.acrossAt(t.path, t.segments, m, 0).pos; })();
@@ -1281,7 +1278,7 @@ test('row 25 (D519, amended D520, L271): Grab on the road: the pressed point fol
   press(0.05, 0, -30, { extra: null }); assert.deepEqual([opened[opened.length - 1].tool, opened[opened.length - 1].channel], ['grab-up', 'height'], 'a pick with no u: Grab as before');
   assert.equal(follows.length, n, 'neither opened the follow');
   for (const o of opened) assert.ok(!['kh', 'kv', 'length'].includes(o.channel) && !['bend', 'climb', 'stretch'].includes(o.tool), `never a re-route: ${o.tool}`);
-  // L271, AMENDED (C's read, C6): on the cupped road above the pull's share across (e·cx²) is within 1 cm of the whole pull, so that press pins the rise along the slope
+  // AMENDED: on the cupped road above the pull's share across (e·cx²) is within 1 cm of the whole pull, so that press pins the rise along the slope
   // but cannot tell the share from the whole. The rim half is pressed again on a BANKED road, where the chord slopes with the bank: two pieces laid at the head
   // (200 m banking to 20°, 150 m held), the view moved there, the rim at u -1 pulled level (no screen-vertical part) 40 px outward
   shell.commitDoc(extend(extend(shell.getState().history.present, { length: 200, targets: { phi: 20 * DEG } }), { length: 150 }));
@@ -1304,7 +1301,7 @@ test('row 25b (D519): with another key the press keeps that key\'s one channel w
   assert.equal(shell.zoneRefusal('e', 100, 60), 'no edge on piece p1: extend with an edge target first');
   assert.deepEqual(shell.zoneInfo(100), { id: 'p1', cup: false, edge: false, tube: false, family: 'bowl', s: null, walls: false }); assert.equal(shell.zoneInfo(-5), null);
 });
-// D678: Sculpt's EVEN through the panel's own path (app/core/panel.js: the tool under "other sculpt tool", the width handles' host, the "Even ▾" fields). The
+// Sculpt's EVEN through the panel's own path (app/core/panel.js: the tool under "other sculpt tool", the width handles' host, the "Even ▾" fields). The
 // core's rows are test/core_even.test.js, the shell's app/test/sculpt-even.test.js. A drag of one edge's width handle under Even holds the OTHER edge; the
 // typed width is taken as typed, with the edge picked under "keeps"; ◀ before and after ▶ write the road's width either side of the run into the field
 const EVF = require('../../test/even_fixtures.js');
@@ -1329,9 +1326,8 @@ for (const [id, held] of [['width:1', 'right'], ['width:-1', 'left']]) {
     assert.ok(EVF.spread(EVF.stations(300, 600).map((s) => EVF.at(d1, 'w', s))) <= 1e-4, 'one width from the run\'s first metre to its last');
     const S = EVF.stations(300, 600), moved = Math.max(...S.map((s) => Math.abs(EVF.rimAcross(d1, s, held) - EVF.rimAcross(d0, s, held))));
     assert.ok(moved <= 0.01, `the ${held} edge stays: it moved ${moved} m`);
-    // AMENDED BY NAME (D678 repair, the librarian's 15:4x ruling item 3): the done sentence no longer says the kept edge "stays where it was" (it can move: B's
-    // read, 2.5); it says where Even lays it. This road has no grab, so the edge's own measure above (moved <= 0.01) still holds here.
-    // AMENDED BY NAME again (L271, "Amended 02:5x" point 3): the words say the reading and how far the kept edge moved
+    // AMENDED BY NAME: the done sentence no longer says the kept edge "stays where it was" (it can move); it says where Even lays it. This road has no grab, so the edge's own measure above (moved <= 0.01) still holds here.
+    // AMENDED BY NAME again: the words say the reading and how far the kept edge moved
     assert.match(shell.getState().message, new RegExp(`^Even: ${w} m wide from 0\\.30 km to 0\\.60 km.*the ${held} edge is put back where the road had it, read from the stretch's ends: it moved \\d+\\.\\d\\d m across at most, at \\d+\\.\\d\\d km`));
     assert.deepEqual([shell.selectionInfo().from, shell.selectionInfo().to], [1, 2], 'the run stays selected');
     shell.undo(); assert.equal(shell.getState().history.present, d0, 'Undo gives back the very same document');

@@ -1,5 +1,5 @@
 // widths.test.js: node --test test/widths.test.js
-// D232: src/doc/widths.json, the width reference behind Extend's "width like…" drop-down. Rows:
+// src/doc/widths.json, the width reference behind Extend's "width like…" drop-down. Rows:
 //   1  well-formed: its schema, every figure a finite number, every band ordered (p10 ≤ median ≤ p90), narrowest first
 //   2  NUMBERS ONLY: a name and three figures (and a count and a flag) per entry, no path, no station, no shape, nothing else
 //   3  pinned: the measured table, median and the 10th to 90th percentile in whole metres, entry by entry

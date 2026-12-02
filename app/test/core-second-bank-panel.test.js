@@ -1,14 +1,14 @@
 // core-second-bank-panel.test.js: node --test app/test/core-second-bank-panel.test.js
-// L135 (the user, 2026-11-04: "once you do banking once, there is another mark towards the end you can bank again that can let the end of the piece bank more in
-// one direction or back to level in one piece, instead of having to place it, then flatten it with the next piece"). THE PANEL HALF (pane C; the core is B's).
-// AMENDED (L139, pane C, 2026-11-05; the rule changed, by the plan's amendments at the user's words, exo_memory/loop/plan_l139_second_change_every_field_2026-11-05.md):
+// A SECOND BANK in one piece: a later mark where the end of the piece banks again, more one way or back to level, without placing and flattening a
+// next piece. THE PANEL HALF (the core is tested on its own).
+// AMENDED (2026-11-05; the rule changed):
 //   - the two fixed fields "then bank °" and "from (m)" became the bank's LIST of later changes, one row per change (then, from, remove) right after the bank row,
 //     made by dragging an offer on the ghost (the panel's secondAdd is what that drag calls), as every other field now has;
-//   - the options carry `changes: { phi: [{ from, target }] }` (B's L139 name) in place of `second: { phi: { from, target } }` (B's core reads both);
-//   - the default from's minimum is the CORE's secondMinM, read through the shell (shell.secondMinM), not L135's copy of the 15 (the L139 packet: "Do NOT copy the numbers");
+//   - the options carry `changes: { phi: [{ from, target }] }` in place of `second: { phi: { from, target } }` (the core reads both);
+//   - the default from's minimum is the CORE's secondMinM, read through the shell (shell.secondMinM), not a copy of the 15;
 //   - the tick became the marks (app/core/secondtick.js markStroke, one per change in its field's colour); tickLine is gone.
-// Each row keeps its L135 number and what it checked; the L139 rows are app/test/core-second-change-panel.test.js. C11–C13 run B's REAL core and are red until
-// the branch carries B's L139 commits (they send `changes` and read secondMinM).
+// Each row keeps its number and what it checked; the rows for the list are app/test/core-second-change-panel.test.js. C11–C13 run the REAL core and are red until
+// the branch carries the core's commits for the list (they send `changes` and read secondMinM).
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -55,7 +55,7 @@ async function mountPanel() {
   const has = (a) => !!root.all().find((e) => e.attrs && e.attrs['aria-label'] === a);
   const type = (text, v) => { const f = field(text); f.value = String(v); f.oninput(); };
   const set = (f, v) => { f.value = String(v); f.oninput(); };
-  // AMENDED (L140, pane C): the bank's row is named as its handle is labelled, "extra bank" (the user's word, 10:15Z)
+  // AMENDED: the bank's row is named as its handle is labelled, "extra bank"
   const thenBank = () => byAria('extra bank'), fromBank = () => byAria('extra bank from');
   const addBank = (then, from = '') => panel.secondAdd('bank', { then: String(then), from: String(from) });   // what an offer's drag does on its first movement
   const button = (text) => root.all().find((e) => e.tagName === 'BUTTON' && e.textContent === text);
@@ -64,7 +64,7 @@ async function mountPanel() {
   return current;
 }
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a}, not ${b} (±${tol})`);
-// a shell with no secondMinM (a core before L139): the panel's default is 85%, as L135's was before its clamp
+// a shell with no secondMinM (an older core): the panel's default is 85%, as it was before its clamp
 let current = null;
 function withoutMin(body) { const sh = current && current.shell, had = !!sh && Object.prototype.hasOwnProperty.call(sh, 'secondMinM'), was = sh && sh.secondMinM; if (sh) delete sh.secondMinM; try { return body(); } finally { if (had) sh.secondMinM = was; } }
 
@@ -119,13 +119,13 @@ test('L135 C4: the Extend options carry the bank\'s change only with a bank targ
   p.panel.unmount();
 });
 
-// AMENDED (L139, after eed9269: the bank's minimum is 31.5·√Δ°): the second piece's from is 200 (its 200 m ramp clears −20 → −45's 157.5 m; 300 left 100 m and is now
+// AMENDED (after eed9269: the bank's minimum is 31.5·√Δ°): the second piece's from is 200 (its 200 m ramp clears −20 → −45's 157.5 m; 300 left 100 m and is now
 // refused), and the first piece's laid from is the core-clamped default (750 − 172.53, as the field shows it), read from the shell's own minimum
 test('L135 C5: Undo gives back the bank\'s change as it was for the undone piece (and whether from was typed); a new document clears it (AMENDED L139: a list)', async () => {
   const p = await mountPanel();
   const laid = (L) => String(Math.min(Math.round(L * 0.85 * 100) / 100, Math.floor((L - p.shell.secondMinM('phi', 30 * DEG, 0)) * 100 + 1e-9) / 100));
   p.type('length m', 750); p.type('bank °', 30); p.addBank(0); p.extend();
-  p.type('length m', 400); p.type('bank °', -20); p.addBank(-45, 170); p.extend();   // AMENDED D642, C's 35ef2eb6 (by name): the rounded bank's own share (extend.js baseShare) needs 222.7 m here, so the typed from moves 200 -> 170
+  p.type('length m', 400); p.type('bank °', -20); p.addBank(-45, 170); p.extend();   // AMENDED at 35ef2eb6 (by name): the rounded bank's own share (extend.js baseShare) needs 222.7 m here, so the typed from moves 200 -> 170
   assert.equal(p.shell.getState().history.past.length >= 2, true, `both pieces placed (${msgText(p)})`);
   p.shell.undo();
   assert.equal(p.thenBank().value, '-45', 'Undo: the undone piece\'s then bank'); assert.equal(p.fromBank().value, '170', 'and its typed from');
@@ -191,12 +191,12 @@ test('L135 C10: the layer draws the marks from the preview\'s own answers (ghost
   layer.unmount();
 });
 
-// AFTER THE REBASE ONTO B's CORE: the panel's options drive the real later change, end to end (red until the branch carries B's L139 commits)
+// AFTER THE REBASE ONTO THE CORE: the panel's options drive the real later change, end to end (red until the branch carries the core's commits for the list)
 const D = require('../../src/core/document.js');
 const msgText = (p) => p.root.all().filter((e) => e.attrs && e.attrs.class === 'message').map((e) => e.textContent).join(' | ');
 
-// AMENDED (L139, after eed9269): 637.5 leaves a 112.5 m ramp, under the core's 172.53 m for 30° → 0, so it is refused by name; his case is laid at the panel's
-// default from instead (750 − 172.53), which is what an untyped from gives him now
+// AMENDED (after eed9269): 637.5 leaves a 112.5 m ramp, under the core's 172.53 m for 30° → 0, so it is refused by name; the case is laid at the panel's
+// default from instead (750 − 172.53), which is what an untyped from gives now
 test('L135 C11: with B\'s core, his case is built: 750 m, bank 30 then 0 from the panel\'s default, the piece holds about 30° at from and ends level; 637.5 is refused by name', async () => {
   const p = await mountPanel();
   p.type('length m', 750); p.type('bank °', 30); p.addBank(0, 637.5);
@@ -220,9 +220,9 @@ test('L135 C12: with B\'s core, a from past the piece is the core\'s refusal by 
   p.panel.unmount();
 });
 
-// THE DEFAULT-FROM CLAMP (B's row-6 fix: a second ramp shorter than 15·√Δ° is BAD_SECOND). AMENDED L139: the panel reads the minimum from the core's secondMinM
+// THE DEFAULT-FROM CLAMP (a second ramp shorter than 15·√Δ° is BAD_SECOND). AMENDED: the panel reads the minimum from the core's secondMinM
 // (no copy of the 15), and the row pins the panel to the core: the laid default is laid, and 1 cm past it the core refuses, naming its minimum
-// AMENDED (L139, after eed9269: K 15 → 31.5): the clamp is READ from the core's minimum at run time (it was 217.84 = 300 − 15·√30 written in; with K = 31.5 it is
+// AMENDED (after eed9269: K 15 → 31.5): the clamp is READ from the core's minimum at run time (it was 217.84 = 300 − 15·√30 written in; with K = 31.5 it is
 // 300 − 172.53 = 127.46), so the next change of K moves this row with it; where 85% is allowed the piece is now 1,500 m (750 m is clamped too)
 test('L135 C13: on a 300 m piece, 30° then 0, the default from is clamped to 300 less the core\'s own minimum; 1 cm past it is refused, naming it; typed, it stays', async () => {
   const p = await mountPanel();
@@ -231,7 +231,7 @@ test('L135 C13: on a 300 m piece, 30° then 0, the default from is clamped to 30
   p.type('length m', 300); p.type('bank °', 30); p.addBank(0);
   assert.equal(p.fromBank().value, String(clamp), `the default, clamped (85% = 255 leaves 45 m, under the ${min.toFixed(2)} m minimum)`);
   assert.deepEqual(p.opts().changes, { phi: [{ from: clamp, target: 0 }] }, 'and sent as shown');
-  // AMENDED D642 (the rule changed: pane B's additive model asks a change's minimum with the first ramp still moving under it, and on an EMPTY track the first piece starts
+  // AMENDED (the rule changed: the additive model asks a change's minimum with the first ramp still moving under it, and on an EMPTY track the first piece starts
   // at its typed values, so it has none; the panel above is on an empty track and sends empty: true, so the pure options say so too to be "the same")
   assert.equal(extendOptions({ length: 300, turn: '', climb: '', width: '', cup: '', bank: '30', empty: true, changes: { bank: [{ then: '0', from: '' }] }, secondMinM: p.shell.secondMinM }).changes.phi[0].from, clamp, 'a blank from in the pure options, with the shell\'s minimum: the same clamp');
   assert.equal(extendOptions({ length: 1500, turn: '', climb: '', width: '', cup: '', bank: '30', empty: true, changes: { bank: [{ then: '0', from: '' }] }, secondMinM: p.shell.secondMinM }).changes.phi[0].from, 1275, 'where 85% is allowed it is still 85%');
@@ -239,7 +239,7 @@ test('L135 C13: on a 300 m piece, 30° then 0, the default from is clamped to 30
   assert.equal(p.shell.getState().history.present.pieces.length, n + 1, `the clamped default is laid by the core (${msgText(p)})`);
   p.shell.undo();
   // AMENDED 2026-11-10 (rule changed: a bank change under its comfort length is refused only where the road as built rounds it back over its hold, or under the bank's fit
-  // floor, 26 m; the user, 2026-11-10, on the extra bank: "now the same thing happens when I want to bank the turn that u fixed"). Was: 1 cm past the clamp the core refuses,
+  // floor, 26 m). Was: 1 cm past the clamp the core refuses,
   // naming the comfort length. Now this piece's built bank holds there, so its preview is built; a from that leaves under 26 m is refused, naming the floor
   p.set(p.fromBank(), Math.round((clamp + 0.01) * 100) / 100);
   assert.doesNotMatch(msgText(p), /no preview of this piece/, `1 cm past the clamp the road as built holds it: the preview is built (${msgText(p)})`);

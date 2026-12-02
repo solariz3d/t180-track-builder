@@ -1,6 +1,5 @@
-// pitui.js: THE "PIT LANE" SECTION of the core panel (the user, 2026-10-09: "a pit road that is off to the side of the track, and can connect to the track
-// … the pit lane and pit spawns wont be literally used in races … it allows for a secondary spawn point for practice and so cars dont spawn right on the
-// track when other racers are driving"). Off by default (no pitLane in the document). Ticked, the track gets the word builder's side road
+// pitui.js: THE "PIT LANE" SECTION of the core panel (a pit road off to the side of the track that can connect to it; it is not used in races, it gives a
+// secondary spawn point for practice, so cars do not spawn on the track while others are driving). Off by default (no pitLane in the document). Ticked, the track gets the word builder's side road
 // (src/doc/pitlane.js, built by src/geom/pitlane.js): it peels off the road's edge on the chosen side, runs beside it, and comes back; the pit boxes
 // (the practice spawns) stand on it. Where it cannot be built (a join on a cup wall or inside a tube) the lane is KEPT and the panel says why in plain
 // words, so moving a join needs no retyping.
@@ -36,7 +35,7 @@ function mount({ shell, el, win }) {
   const merge = num('pit lane merge length', '1', '5', 'metres of road over which the lane comes back');
   const boxes = num('pit boxes', '1', '1'), spacing = num('pit box spacing', '0.5', '4', 'metres between pit boxes along the lane');
   const status = el('p', { class: 'message', 'aria-label': 'pit lane status', style: 'font-size:12px;margin:2px 0' });
-  // the user's idea: where the lane meets a cup wall or a tube, lower the road's shape beside the lane (src/core/pitflat.js; the route does not move)
+  // where the lane meets a cup wall or a tube, lower the road's shape beside the lane (src/core/pitflat.js; the route does not move)
   const flatten = el('button', { text: 'Flatten road for pit', title: 'lower the cup, tube or edge to the plain road beside the whole pit lane, easing back over 60 m either side; the route does not move; Ctrl+Z puts the walls back' });
   flatten.onclick = () => shell.flattenForPit();
   const field = (label, ...kids) => el('label', { style: 'display:block;margin:2px 0' }, el('span', { text: label }), ' ', ...kids);
@@ -46,7 +45,7 @@ function mount({ shell, el, win }) {
   const doc = () => shell.getState().history.present;
   const segs = () => (shell.getState().resolved || {}).segments || [];
   const cur = () => doc().pitLane;
-  // a refused edit leaves the document as it was, so update() would keep the refused value in its box: draw the stored lane again (pane O's read, D677)
+  // a refused edit leaves the document as it was, so update() would keep the refused value in its box: draw the stored lane again
   const put = (patch) => { const c = cur(); if (!c) return; shell.setPitLane({ ...c, ...patch }); if (cur() === c) { shownFor = null; update(shell.getState()); } };
   const val = (inp) => { const v = Number(inp.value); return inp.value === '' || !Number.isFinite(v) ? null : v; };
 

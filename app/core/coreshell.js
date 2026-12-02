@@ -1,6 +1,6 @@
 // coreshell.js: the app's state and actions for the EQUATION CORE (the core spec's build step (d)). No DOM and no
-// Tauri, so it runs headless under node --test and unchanged in the webview (app/lib/cjs.js). it is the app's ONLY builder
-// (the user: "can we keep only the equation mode?"): app/shell.js, the old piece builder's shell, is kept only as a test driver for
+// Tauri, so it runs headless under node --test and unchanged in the webview (app/lib/cjs.js). it is the app's ONLY builder:
+// app/shell.js, the old piece builder's shell, is kept only as a test driver for
 // the shared preview and validation (its keys moved to app/core/keys.js; app/README.md says why).
 //
 //   const shell = await createCoreShell({ storage, exporter })
@@ -42,7 +42,7 @@
 'use strict';
 
 const D = require('../../src/core/document.js');
-const PL = require('../../src/doc/pitlane.js');   // D677: the pit lane's smallest gap from the road (PIT_GAP_MIN_M)
+const PL = require('../../src/doc/pitlane.js');   // the pit lane's smallest gap from the road (PIT_GAP_MIN_M)
 const EXT = require('../../src/core/extend.js'), { extend } = EXT;
 const LV = require('../../src/core/level.js');
 const TB = require('../../src/core/turnby.js');
@@ -50,13 +50,13 @@ const GT = require('../../src/core/gridturn.js');   // 2026-10-12: Turn to grid
 const SH = require('../../src/core/sharp.js');
 const SC = require('../../src/core/sculpt.js');
 const { sculpt, pieceOffsets } = SC;
-// A BANK DRAG IS APPLIED AS GIVEN, past a full turn too (D677 (2), his answer 6 of 2026-11-27 01:11: lighthouse exo_memory/briefs/t180_unmakeable_shapes.md:68).
-// Sculpt's bank handle and the bank brush both reach brushTo below. From his 2026-10-06 rule (entered by 89b1859) until D677 (2), a drag that would take the bank at
+// A BANK DRAG IS APPLIED AS GIVEN, past a full turn too (2026-11-27).
+// Sculpt's bank handle and the bank brush both reach brushTo below. From a 2026-10-06 rule (entered by 89b1859) until 2026-11-27, a drag that would take the bank at
 // its centre past one turn was sent on as the delta landing back within it (bankWithinTurn), so a piece rolling -340 -> -392 dragged by -10 unwound to -16 at the
-// drag's first step. Now the road rolls on, as a typed bank does (panel.js inHeadTurn); the handle's label still shows the bank within one turn (handles.js format, D259).
+// drag's first step. Now the road rolls on, as a typed bank does (panel.js inHeadTurn); the handle's label still shows the bank within one turn (handles.js format).
 // The ghost's bank handle and the extra bank handle do not come through here: they write the bank field or its rows, which lay in the head's turn since 2067c88
-// (panel.js inHeadTurn). Two holds at one turn stay there, his to rule on: the ghost handle crossing a full turn from inside one writes the field within one
-// turn, and the extra bank handle holds at one turn of its field (D641 R1, handles.js).
+// (panel.js inHeadTurn). Two holds at one turn stay there, left open: the ghost handle crossing a full turn from inside one writes the field within one
+// turn, and the extra bank handle holds at one turn of its field (handles.js).
 const { close } = require('../../src/core/close.js');
 // a preview's overlap check (the middle delete's; Close's preview went in the one-press Close) builds the track's mesh and validates it as the export does (src/export/fromwords.js). It lives in
 // app/core/overlapjob.js, ONE pure function that the shell runs on the page (no runner given: tests) or that a Web Worker runs (app/core/overlapworker.js), so a preview never freezes the page
@@ -65,7 +65,7 @@ const { overlapCheck } = require('./overlapjob.js');
 // (no closeRunner given: tests) or that a Web Worker runs (app/core/closeworker.js), so working out a preview never holds the window (4.1 s on a 24 km track)
 const CJ = require('./closejob.js');
 const RG = require('../validate-ui/redgroups.js');   // every red in plain words, grouped, with where
-const EW = require('./exportwords.js');   // the export's warnings in the user's words
+const EW = require('./exportwords.js');   // the export's warnings in plain words
 const overlapPlacesText = (ck, segs, o) => RG.placesText({ places: RG.groupReds(ck.overlaps, segs, o).flatMap((g) => g.places) });   // "N places", merged as the red list shows them
 const AD = require('../../src/core/adapter.js');
 const { toSegments } = AD;
@@ -73,7 +73,7 @@ const GHOST_CHORDS = 48, GHOST_TURN = 0.03, GHOST_PROBES = 16;   // the drag's g
 const PC = require('../../src/core/piece.js');   // saved pieces (save a run, put one at the head, mirror it, delete pieces)
 const BS = require('../../src/core/bankswing.js');   // Bank the bend: one bank swing laid across a stretch of road
 const SR = require('../../src/core/smoothramps.js');   // Track ▸ Smooth ramps
-const EV = require('../../src/core/even.js');   // Sculpt's Even: a run's width brought to one value (D678)
+const EV = require('../../src/core/even.js');   // Sculpt's Even: a run's width brought to one value
 const EVW = require('./evenwords.js');   // what Even says when it lands
 const { bankLapWith, budgetNote } = require('../../src/core/finish.js');   // Track ▸ Bank the lap
 const RAMP_WORD = Object.freeze({ phi: 'bank', c: 'cup', e: 'edge', er: 'right edge' });
@@ -98,7 +98,7 @@ const GL = require('./griplike.js');   // the grip field's checks and words   //
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,59}$/;
 const PREFIX = 'eq-';                 // core documents are stored under this prefix; the old piece builder's word tracks (no prefix) stay on disk, unlisted
 const BRUSH_MODES = Object.freeze(['local', 'rate']);
-// (the user, 11:55: "when you save a track, but then close program, reopen and go back to it, you cannot undo pieces of the track ... not cool"): THE UNDO HISTORY SURVIVES SAVE AND RESTART.
+// THE UNDO HISTORY SURVIVES SAVE AND RESTART.
 // Save writes a SIDECAR, storage.saveUndo(PREFIX + name, text), beside the track (natively eq-<name>.t180undo; the track file is unchanged, so share codes, exports and older builds read it as ever):
 // { schema: 1, kind: 'core-undo', present, past: [...], future: [...] }, every document D.serialize'd, the last UNDO_CAP steps (the past's newest, the future's nearest). Open restores it ONLY when its
 // `present` is the opened file byte for byte; a mismatch (the file was replaced, pasted, edited elsewhere, or saved by an older build) drops it silently, never mixed; a sidecar that is damaged opens
@@ -108,7 +108,7 @@ const UNDO_KIND = 'core-undo';
 const serialText = new WeakMap();   // a document is immutable: its text is computed once, so a save or an autosave only serializes the steps made since the last
 const textOf = (d) => { let t = serialText.get(d); if (t === undefined) { t = D.serialize(d); serialText.set(d, t); } return t; };
 /** The sidecar text for a history whose present is `presentText`: the last UNDO_CAP past steps and the UNDO_CAP nearest future ones. */
-// THE VALUES THAT MADE A STEP (2026-11-25, the user: "it shows you the values of the shape ... helps users remember how they got the shape they did"): the panel notes, for the document an
+// THE VALUES THAT MADE A STEP (2026-11-25): the panel notes, for the document an
 // Extend (or a Level, a Jump, ...) made, what was typed to make it ({ before, made }); the shell keeps them beside the history and the undo file carries them in an OPTIONAL `made` list
 // (one entry per step of past, present, future in order, null where none were kept). The track file is untouched, and a reader that does not know `made` ignores it (it reads kind, schema,
 // present, past and future only: checked against 3b33b38, app/test/undo-values.test.js row R8).
@@ -118,7 +118,7 @@ function packHistory(h, presentText) {
   const made = chain.map((x, k) => { const r = k > 0 ? madeOf.get(x) : null; return r && r.before === chain[k - 1] ? r.made : null; });
   return JSON.stringify({ schema: 1, kind: UNDO_KIND, present: presentText, past: past.map(textOf), future: future.map(textOf), ...(made.some((m) => m) ? { made } : {}) });
 }
-// A SAVED PIECE'S RECIPE (L238; the user, 2026-11-25 07:02: "i need to know how to make it by hand with the program, as well, in saved pieces ... it allows you to tweak the piece"): the numbers an
+// A SAVED PIECE'S RECIPE (2026-11-25): the numbers an
 // Extend was typed with, kept beside the saved piece (<name>.t180recipe, the pieces folder; the piece file is unchanged, piece.js refuses unknown fields). Only for a piece the panel laid in ONE step
 // that is still exactly what that step laid (the same piece objects): a run of several steps has no single set of numbers, a piece changed since (a grip, a sculpt) is not what the numbers made, and a
 // step that was not an Extend has its own command to lay it again. The recipe names the piece file's text by a hash (FNV-1a with its length) so a sidecar left beside another file of the same name is
@@ -145,7 +145,7 @@ function unpackHistory(sideText, presentText, d) {
   if (o.kind !== UNDO_KIND || o.schema !== 1) return { bad: 'it is not an undo history this build reads' };
   if (typeof o.present !== 'string' || !Array.isArray(o.past) || !Array.isArray(o.future)) return { bad: 'it is missing its present, past or future' };
   if (o.present !== presentText) return { mismatch: true };
-  // SHARED PIECES (2026-10-13, the user on ELYSIUM: after reopening, each undo froze the window): every step was parsed on its own, so a piece unchanged between
+  // SHARED PIECES (2026-10-13, a reported case on ELYSIUM: after reopening, each undo froze the window): every step was parsed on its own, so a piece unchanged between
   // two steps was two different objects, and everything that reuses work for an unchanged piece by its OBJECT (the segment cache, adapter.js toSegments `cache`; the
   // preview's keys; the checker) saw 24 km of new road on every undo: 54 to 102 s an undo, measured. Now a piece whose text is the same as one already read IS that
   // object (the opened track's own pieces first), as it would have been had the history been made in this session.
@@ -161,7 +161,7 @@ function unpackHistory(sideText, presentText, d) {
 // SCULPT: the channels that shape a placed piece without steering the track (bank, width, wall rise, cup, edge angle, edge start, tube sweep). Turn (kh), climb (kv) and the height and sideways offsets
 // are NOT in it: they carry everything after them. In Sculpt the brush takes these only, and every step is checked against the centreline (app/core/centreline.js)
 const SCULPT_CHANNELS = Object.freeze(['phi', 'c', 'w', 'e', 's', 'r', 't', 'er']);
-// SCULPT AS ITS OWN MODE (the user's go, 2026-10-20 14:53, on the design's §3): the tools, named by what the hand does, each
+// SCULPT AS ITS OWN MODE (2026-10-20): the tools, named by what the hand does, each
 // resolved to the brush's (mode, channel) and its FAMILY, which sets the guard. SHAPE: the centreline does not move, and the shape guard stays on. LOCAL: the road inside the window moves and the
 // road after it does not (the offset channels are zero outside it). ROUTE: the road after the window moves (a rate or a length changed); on a closed lap it is re-closed on RELEASE, never per step.
 // Smooth takes the channel of the tool used last, and its family follows that channel.
@@ -180,7 +180,7 @@ const SCULPT_TOOLS = Object.freeze({
   wall: Object.freeze({ mode: 'rate', channel: 'r', family: 'shape' }),
   sweep: Object.freeze({ mode: 'rate', channel: 't', family: 'shape' }),
   smooth: Object.freeze({ mode: 'smooth', channel: null, family: null }),
-  // EVEN (D678): the selected run's width to one value, the far rim held when the drag starts from a rim (src/core/even.js); it moves l and h with w, so it is local
+  // EVEN: the selected run's width to one value, the far rim held when the drag starts from a rim (src/core/even.js); it moves l and h with w, so it is local
   even: Object.freeze({ mode: 'even', channel: 'w', family: 'local' }),
 });
 /** The family a channel's edit belongs to: the rates steer the road after them, the offsets move only the road under the window, the rest shape it. */
@@ -271,7 +271,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     sculpt: false,   // the Sculpt switch: the brush and the handles on a placed piece change its shape only, never the route
     lastToolChannel: null,   // the channel of the Sculpt tool used last, which Smooth works on
     closePending: null,   // 2026-10-15: a close the worker is working out, { base, finish, startedAt }: no preview yet (closeRunner)
-    evenCheck: null,   // D678 repair: Even's sentence being checked after the level, { after, status 'checking', startedAt, via }: its words not said yet (evenRunner)
+    evenCheck: null,   // Even's sentence being checked after the level, { after, status 'checking', startedAt, via }: its words not said yet (evenRunner)
   };
   // a Pieces autosave that could not be kept aside is never overwritten: this session simply does not autosave
   const mayAutosave = canAutosave && !(recovery && recovery.blocked);
@@ -325,7 +325,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     if (patch.history && st.selection && !('selection' in patch) && patch.history.present !== st.selection.base) patch = { ...patch, selection: null };
     // THE UNDO GHOST (2026-11-25) likewise: the road an undo took off the end, shown over the document the undo left; any other change of document (a redo, an edit, an open) drops it
     if (patch.history && st.undoGhost && !('undoGhost' in patch) && patch.history.present !== st.undoGhost.base) patch = { ...patch, undoGhost: null };
-    // THE PIECE GHOST (L238) is a saved piece shown over the document it would be added to: any change of document, or picking a piece on the track, drops it
+    // THE PIECE GHOST is a saved piece shown over the document it would be added to: any change of document, or picking a piece on the track, drops it
     if (patch.history && st.pieceGhost && !('pieceGhost' in patch) && patch.history.present !== st.pieceGhost.base) patch = { ...patch, pieceGhost: null };
     if (patch.selection && st.pieceGhost && !('pieceGhost' in patch)) patch = { ...patch, pieceGhost: null };
     if (patch.history && st.deleteProposal && !('deleteProposal' in patch) && patch.history.present !== st.deleteProposal.base) patch = { ...patch, deleteProposal: null };
@@ -361,7 +361,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     if (autoTimer) { timers.clearTimeout(autoTimer); autoTimer = null; }
     if (mayAutosave && typeof storage.clearAutosave === 'function') await storage.clearAutosave();
   }
-  // ── THE OVERLAP CHECK OFF THE UI THREAD (the user reads a 10 s freeze as broken: Close's preview took 13.4 s on TEST 1, a middle delete's 8.5 to 10.3 s on 13 km) ──
+  // ── THE OVERLAP CHECK OFF THE UI THREAD (a 10 s freeze reads as broken: Close's preview took 13.4 s on TEST 1, a middle delete's 8.5 to 10.3 s on 13 km) ──
   // With an overlapRunner (the page's: a Web Worker) a preview is shown AT ONCE (the ghost and the per-piece displacement) and its overlap check runs off the thread: state.proposalCheck is
   // { proposal, status 'checking' | 'done' | 'failed', result, error, startedAt, ms, via }, Apply is refused until it is 'done', and Cancel (or any change that drops the preview) terminates the worker.
   // With no runner (the tests, and a page that cannot make a worker is handled below) the check is run on the spot, exactly as it always was, and the proposal carries it as .check.
@@ -393,7 +393,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
   // the open track again (64 s of a 25 km press). Only a check with CSP on counts, as the press checks with it on
   const checked = new WeakMap();
   function abortClose() { const j = closeJob; closeJob = null; if (j) { try { j.job.cancel(); } catch (e) { /* already finished */ } } }
-  // ── EVEN'S SENTENCE AFTER THE LEVEL, OFF THE PAGE (D678 repair, U6: on a 27.6 km closed lap the release waited 33 s for it) ──
+  // ── EVEN'S SENTENCE AFTER THE LEVEL, OFF THE PAGE (on a 27.6 km closed lap the release waited 33 s for it) ──
   // The release (and a typed width) says the first sentence at once (evenwords.js evenDone) and checks the new middle's line as a JOB (evenwords.js evenCheck):
   // through the page's evenRunner (app/validate-ui/checkrunner.js createEvenRunner: the check job in a Web Worker), or, with none (the tests, a page with no
   // Worker), on the page in a timer after the release. state.evenCheck says it is pending; its words are said only if the track is still the document the check
@@ -402,7 +402,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
   function abortEven() { const j = evenJob; evenJob = null; if (j && j.job) { try { j.job.cancel(); } catch (e) { /* already finished */ } } }
   function beginEvenCheck(before, after, res) {
     abortEven();
-    const req = Object.freeze({ before, after, window: res.window, value: res.value, hold: res.hold, reading: res.reading, why: res.why, banked: res.banked, kept: res.keptMove ? res.keptMove() : null });   // plain data for the job (L271: the words carry the reading and the kept edge's move)
+    const req = Object.freeze({ before, after, window: res.window, value: res.value, hold: res.hold, reading: res.reading, why: res.why, banked: res.banked, kept: res.keptMove ? res.keptMove() : null });   // plain data for the job (the words carry the reading and the kept edge's move)
     let job = null;
     if (evenRunner) { try { job = evenRunner.start(req); } catch (e) { job = null; } }
     const entry = Object.freeze({ after, status: 'checking', startedAt: now(), via: job ? 'worker' : 'page' });
@@ -437,12 +437,12 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
   };
   const jumpFor = (extendOpts) => { noCorner(extendOpts, 'Jump'); return JU.jumpHere(doc(), extendOpts || null); };
   let reads = null;   // the last pieceReadouts answer, { doc, reads, poses } (src/core/readout.js pieceReadouts)
-  // the user, 2026-10-12: "a solid lag when putting the pieces down". Every commit converted EVERY piece again (about 90 ms on a 9-piece
+  // 2026-10-12: placing pieces lagged. Every commit converted EVERY piece again (about 90 ms on a 9-piece
   // track); the cache returns an unchanged piece's last segments, so a placement converts only what changed (adapter.js toSegments `cache`)
   const segCache = new WeakMap();
   const tailPaths = new WeakMap();   // Level end's span: the path a resolved track builds, once (levelTailInfo)
   const segmentsOf = (d, more) => (d.pieces.length ? toSegments(d, { cache: segCache, ...more }) : []);
-  // (the user: "even turning a 1000m straight isnt smooth and laggy as hell"): while a handle is DRAGGED the ghost of the next piece is rebuilt on every move, and a
+  // While a handle is DRAGGED the ghost of the next piece is rebuilt on every move, and a
   // piece is cut into chords of 2 m, so its cost grew with its length (1,000 m: 20 ms a move; 5,000 m: 100 ms). The ghost's piece is now cut into at most GHOST_CHORDS chords
   // (never shorter than the 2 m it always was, and never so long that the heading turns more than GHOST_TURN radians in one), so a drag costs about the same at 1,000 m as
   // at 20,000 m; the piece that is placed, the export and the full ghost built when the drag stops are cut as before. A drag is a preview, and the release is exact.
@@ -452,7 +452,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
   };
   // THE START POSE travels with the segments (found by test 1): the geometry's shape depends on the start PITCH, so a path
   // grown from the origin at pitch 0 is not the document's lap. A real track opened as an example starts where its first station is.
-  // THE UNDO GHOST (the user, 2026-11-25 01:33: "you should see the ghost of the piece you undo every time you undo"): an undo that took pieces off the END leaves the road it took as the
+  // THE UNDO GHOST (2026-11-25): an undo that took pieces off the END leaves the road it took as the
   // see-through ghost over the document it left, from the redo state the shell already holds (its pieces are the very objects the placed ones are, so the segment cache answers every
   // one but the removed: nothing is rebuilt). The preview draws a ghost only as an EXTENSION of the placed road, so an undo that changed a piece and removed none has none.
   const undoGhostOf = (was, now) => {
@@ -461,10 +461,10 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
   };
   const startOf = (d) => ({ pos: d.start.pos.slice(), theta: d.start.heading, p: d.start.pitch });
   const resolvedOf = (d) => { const segments = segmentsOf(d); return { resolved: Object.freeze({ segments, closed: !!d.closed, start: startOf(d), lift: offsetPath && segments.length ? (p) => offsetPath(d, segments, p) : undefined }), resolveError: null }; };
-  // THE GHOST'S LIFT (D678 N5, pane B's read of Even 2.1, "the lavender wash"): a candidate hands on its own document's offsets h and l, as resolvedOf hands on the placed track's.
-  // Without it, on a banked road (where the next piece re-lays the last placed piece's bank, D642) the preview's re-laid ghost (app/preview/trackmodel.js ghostSteps) ran from the
-  // first grab on and drew the road there with NO offset, up to 2 m beside the placed one, as soon as Sculpt was off; and on any road (B's read 2.4, a flat one) whose head's middle a
-  // grab or an Even moved, the copy-and-extend ghost began the next piece at the unoffset head, beside where placing lays it (1.94 m in B's read). Both now lift with it. The lift
+  // THE GHOST'S LIFT: a candidate hands on its own document's offsets h and l, as resolvedOf hands on the placed track's.
+  // Without it, on a banked road (where the next piece re-lays the last placed piece's bank) the preview's re-laid ghost (app/preview/trackmodel.js ghostSteps) ran from the
+  // first grab on and drew the road there with NO offset, up to 2 m beside the placed one, as soon as Sculpt was off; and on any road (a flat one too) whose head's middle a
+  // grab or an Even moved, the copy-and-extend ghost began the next piece at the unoffset head, beside where placing lays it (1.94 m in one measured case). Both now lift with it. The lift
   // reads the segments the ghost is built from (a drag's coarse ones when given); otherwise the document's own (the shell's segment cache), found the first time the preview lifts.
   // Every ghost hands it on: the next piece's (candidate), the Jump's (candidateJump), the undone piece's (undoGhostOf) and a saved piece's (showPiece); ghost-offset.test.js rows 1-7.
   const liftFor = (d, segments) => (offsetPath ? (p) => offsetPath(d, segments || (segments = segmentsOf(d)), p) : undefined);
@@ -476,7 +476,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     return V._internal.rollRates(S, (i) => segments[S[i].seg].kind !== 'gap', !!d.closed, L).filter((q) => inside(q.s)).reduce((m, q) => Math.max(m, q.rate), 0);
   };
   const attempt = (fn) => { try { return fn(); } catch (e) { if (e.name === 'CoreError') { set({ message: e.message }); return null; } throw e; } };
-  // THE PASS CLEARANCE (D623, src/validate/passclear.js; the user, 2026-11-02: "forbid building the track a little bit closer because of the bulk of the underside").
+  // THE PASS CLEARANCE (src/validate/passclear.js; 2026-11-02).
   // An edit that puts the road closer over another pass than its underside's depth plus a car's room is REFUSED by name, and nothing changes. Only a break the edit
   // MAKES is refused: a track that already has one (opened that way) is still edited freely elsewhere, and the checker shows the old one red. The rule reads the
   // track from the first station the edit moved (or, when the apron's width changed, the whole of it), before and after; an after finding is new when no before one
@@ -494,15 +494,15 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
   // the status line's words for a slope or a depth set: the cap's sentence after them when it binds
   const withCap = (msg, d) => { const t = require('../../src/export/apron.js').levelCapText(apronCapOf(d)); return t ? `${msg}. ${t}` : msg; };
   const kmAt = (s) => `${(s / 1000).toFixed(2)} km`;
-  // WIN (D678, Even's step only; lighthouse exo_memory/handback/p-d678-even-build-A_2026-11-27.md, 5.2b): the level's window { w0, w1 } (lap distance). Only the stations
+  // WIN (Even's step only): the level's window { w0, w1 } (lap distance). Only the stations
   // inside it are read, each against every station of the lap: outside it Even moves nothing past one stored step (0.0123 mm on a 27.6 km lap), and reading from the
   // window to the lap's end cost 4 s a step there. commit and the level-end drag pass none, and read as before.
-  // BEFORE_RES (L271 item 2 (a)): the resolved road the edit is measured against, st.resolved unless given; Even's release passes the road before its drag, since by
+  // BEFORE_RES: the resolved road the edit is measured against, st.resolved unless given; Even's release passes the road before its drag, since by
   // then st.resolved is the dragged road.
   function passClearanceGuard(before, after, res, win = null, beforeRes = st.resolved) {
     if (!res.segments.length) return;
     const PCL = require('../../src/validate/passclear.js'), A = require('../../src/export/apron.js');
-    // D680: the apron the track exports with, its width, slope and underside depth (apron.js apronSettingsOf), each the default when the track never set it
+    // the apron the track exports with, its width, slope and underside depth (apron.js apronSettingsOf), each the default when the track never set it
     const apronOpts = (x) => { const a = A.apronSettingsOf(x); return { apronM: a.widthM, slopeDeg: a.slopeDeg, depthM: a.depthM, level: a.level }; };
     const sameApron = (a, b) => { const x = apronOpts(a), y = apronOpts(b); return x.apronM === y.apronM && x.slopeDeg === y.slopeDeg && x.depthM === y.depthM && x.level === y.level; };
     const pa = clearancePath(res, !!after.closed), segsB = beforeRes && beforeRes.segments;
@@ -537,7 +537,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
   /** Commit a new document as one undo step, timing the operation plus the adapter. */
   const commit = (op, make, extra = {}, guardWin = null) => attempt(() => {
     const t0 = now(), d = make(), r = resolvedOf(d), ms = now() - t0;
-    passClearanceGuard(doc(), d, r.resolved, typeof guardWin === 'function' ? guardWin() : guardWin);   // D623: a new break of the pass clearance is refused by name (CoreError: the message, nothing changes)
+    passClearanceGuard(doc(), d, r.resolved, typeof guardWin === 'function' ? guardWin() : guardWin);   // a new break of the pass clearance is refused by name (CoreError: the message, nothing changes)
     return set({ history: D.commit(st.history, d), ...r, dirty: true, message: null, lastStep: { op, ms }, ...extra });
   });
   const lastRoad = (d) => { for (let i = d.pieces.length - 1; i >= 0; i--) if (d.pieces[i].type === 'road') return i; return -1; };
@@ -591,7 +591,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     const note = res && res.note ? res.note.split(' · ').filter((x) => x !== SC.SHARP_NOTE).join(' · ') || null : null;
     return res ? { ...res, note } : res;
   };
-  // EVEN, the drag of a selected run's width handle (D678): the run brought to the width at its centre plus the drag, on a 0.5 m snap (the call: snap while
+  // EVEN, the drag of a selected run's width handle: the run brought to the width at its centre plus the drag, on a 0.5 m snap (the call: snap while
   // dragging), within the width handle's range; the far rim held as the drag began (b.hold). The core's result rides along for the release's words
   const evenValue = (b, delta) => Math.min(EV.EVEN_MAX_M, Math.max(EV.EVEN_MIN_M, Math.round((b.value0 + delta) / EV.EVEN_SNAP_M) * EV.EVEN_SNAP_M));
   const evened = (b, delta) => { const res = EV.even(b.base, { from: b.span.from, to: b.span.to, value: evenValue(b, delta), hold: b.hold }); return { doc: res.doc, changed: res.changed.map((piece) => ({ piece })), even: res }; };
@@ -612,7 +612,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
   };
   // THE RELEASE OF A ROUTE TOOL ON A CLOSED LAP. The drag ran on the lap OPEN (no close() per step); endBrush only starts this job and returns. The window's own
   // close first (only the window's pieces move, every other piece bit-identical), in the close worker when there is one; refused, the whole-lap close once with the window protected
-  // (the rate brush's old rule); refused again, the drag is DROPPED whole and the message says so (the user's call). The re-closed lap lands as the drag's present: ONE undo step.
+  // (the rate brush's old rule); refused again, the drag is DROPPED whole and the message says so. The re-closed lap lands as the drag's present: ONE undo step.
   let releaseJob = null;
   const runCloseJob = (args) => {
     const onPage = () => { try { return { out: CJ.runClose(args) }; } catch (e) { if (e && e.name === 'CoreError') return { refused: e.message }; throw e; } };
@@ -730,7 +730,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       message: null,
     }));
   };
-  // and the right side's width less the width, wd (D677 (b)): 0 where the document has none, so the panel's "right width m" shows the width there
+  // and the right side's width less the width, wd: 0 where the document has none, so the panel's "right width m" shows the width there
   const withRight = (h, end) => ({ ...h, er: end && end.er && Number.isFinite(end.er.v) ? end.er.v : h[XS.CHANNEL.edge], wd: end && end.wd && Number.isFinite(end.wd.v) ? end.wd.v : 0 });
   const api = {
     getState: () => st,
@@ -740,8 +740,8 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     subscribe(f) { subs.add(f); return () => subs.delete(f); },
     brushModes: () => BRUSH_MODES.filter((m) => m !== 'local' || !!brushFn),
     /**
-     * SCULPT (the user, 09:17: "a separate mode to sculpt pieces once they are already put down, so they don't change the structure of the rest of the track, it's mostly
-     * just banking and cupping tweaks"). On: the brush offers only sculptChannels() and every step is checked against the centreline; beginSculpt reshapes the ONE selected road piece
+     * SCULPT: a mode that reshapes placed pieces (bank, cup and the like) and leaves the rest of the track's route as it is.
+     * On: the brush offers only sculptChannels() and every step is checked against the centreline; beginSculpt reshapes the ONE selected road piece
      * (or `piece`) in place, with the brush centred on it and as wide as it is, so the joints are untouched and stay C1; one drag is one undo step.
      */
     sculptChannels: () => SCULPT_CHANNELS.slice(),
@@ -786,7 +786,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     sculptTo: (delta) => api.brushTo(delta),
     endSculpt: () => api.endBrush(),
     /**
-     * EVEN, TYPED (D678): the selected piece or run (or from..to) brought to width `value` (m, exact: no snap), `hold` 'left' | 'right' | 'centre' (src/core/even.js);
+     * EVEN, TYPED: the selected piece or run (or from..to) brought to width `value` (m, exact: no snap), `hold` 'left' | 'right' | 'centre' (src/core/even.js);
      * one undo step, and the words of app/core/evenwords.js. Refused by name with nothing changed: no run, a drag open, or the core's refusals.
      */
     evenRun({ value, hold = 'centre', from, to } = {}) {
@@ -796,7 +796,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       if (value == null || (typeof value === 'string' && value.trim() === '')) return set({ message: 'EVEN_VALUE: type the width to bring the run to, in metres, or pick the width of the road before or after the run' });
       const v = typeof value === 'string' ? Number(value) : value;
       let res = null;
-      const done = commit('even', () => { res = EV.even(d, { ...span, value: v, hold }); return res.doc; }, {}, () => res && res.window);   // the guard over Even's window only, as at the release (L271 item 2 (a))
+      const done = commit('even', () => { res = EV.even(d, { ...span, value: v, hold }); return res.doc; }, {}, () => res && res.window);   // the guard over Even's window only, as at the release
       if (!res || doc() !== res.doc) return done;   // refused: the message says why, and nothing changed
       return set({ ...ok(EVW.evenDone(res)), evenLeaves: null, evenCheck: beginEvenCheck(d, doc(), res), lastEdited: res.changed, ...(s && s.base === d ? { selection: Object.freeze({ ...s, base: res.doc }) } : {}) });
     },
@@ -808,8 +808,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       return { before: prev ? D.channelAt(prev, 'w', prev.length).v : null, after: next ? D.channelAt(next, 'w', 0).v : null };
     },
     /**
-     * THE FREE JUMP (the user: "instead of clicking extend, it says jump ... it then lets the user move around a blank straight piece ... through testing in the game trial and error driving it
-     * themselves"; the core is src/core/jump.js). jump(extendOpts) is the Jump button: the current piece placed as Extend would place it (extendOpts: what Extend takes, or null to take off from the
+     * THE FREE JUMP (the core is src/core/jump.js). jump(extendOpts) is the Jump button: the current piece placed as Extend would place it (extendOpts: what Extend takes, or null to take off from the
      * track's end as it is), then a free flight to a default landing (40 m ahead, the same height, lined up) and a 60 m straight landing: ONE undo step. The core refuses by name (NO_TAKEOFF, CLOSED,
      * JUMP_AFTER_JUMP, BAD_FLIGHT, ...) and the message is that refusal in plain words (app/core/jumpwords.js). candidateJump is the ghost of it for the preview (flagged `jump`, so the
      * Extend handles stay off it); it throws the core's CoreError, which the panel puts through the same words.
@@ -860,7 +859,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     /** TURN BY: extend with the fields' piece, its turn solved so it turns EXACTLY `deg` degrees (+ = left) and ends straight (turn rate 0); src/core/turnby.js.
      *  One undo step, like extend; too short a piece is refused by name with the length that works (TURN_TOO_SHORT), as the message. */
     extendTurnBy: (opts, deg) => commit('turnBy', () => TB.extendTurnBy(doc(), opts, (Number(deg) * Math.PI) / 180), { lastEdited: [doc().pieces.length] }),
-    /** TURN TO GRID (2026-10-12, the user: "its hard to get a straight aligned to the grid from a free flowing spiral turn"): the heading at the end of the track,
+    /** TURN TO GRID (2026-10-12): the heading at the end of the track,
      *  degrees (+ = left; 0 = along the grid's +Z), from the segments the preview draws (src/core/gridturn.js). */
     endHeadingDeg: () => (doc().pieces.length && st.resolved ? GT.endHeadingDeg(st.resolved.segments, doc().start.heading) : (doc().start.heading * 180) / Math.PI),
     /** Extend with the fields' piece turned by Turn by onto the nearest `stepDeg` grid direction (90, 45 or 15), ending straight. A tie goes the way the turn field
@@ -885,11 +884,11 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       const r = commit('removeHead', () => Object.freeze(D.checkDoc({ ...d, closed: false, pieces: Object.freeze(d.pieces.slice(0, -1)) })), { lastEdited: null });
       return wasClosed && st.history.present !== d ? set(ok('removed the last piece: the loop is open again (Ctrl+Z puts the closed lap back)')) : r;
     },
-    // THE LATER CHANGES' NUMBERS FOR THE PANEL (L139, pane C, at B's word): the core's own, passed through, because the panel may not require src/core/extend.js
+    // THE LATER CHANGES' NUMBERS FOR THE PANEL: the core's own, passed through, because the panel may not require src/core/extend.js
     // (it pulls node's fs, which the app's loader refuses). null where this core does not export them: the panel then lays 85% and offers nothing
-    // D642 (pane B's additive model): a fourth argument, the field's own first ramp still moving under the change ({ step, length }, extend.js secondMinM), passed through
+    // the additive model: a fourth argument, the field's own first ramp still moving under the change ({ step, length }, extend.js secondMinM), passed through
     secondMinM: (ch, a, b, base) => (typeof EXT.secondMinM === 'function' ? EXT.secondMinM(ch, a, b, base) : null),
-    // D642 (E's review of d87ba99: the panel's fit check ran secondMinM's full search, a dozen probe roads, on every drag move): whether a change of `span` metres holds, as
+    // (a review of d87ba99: the panel's fit check ran secondMinM's full search, a dozen probe roads, on every drag move): whether a change of `span` metres holds, as
     // secondMinM would say, at most ONE probe (extend.js spanHolds, what changeLists asks). null where this core does not export it: the panel then compares with secondMinM
     spanHolds: (ch, a, b, base, span) => (typeof EXT.spanHolds === 'function' ? EXT.spanHolds(ch, a, b, base, span) : null),
     // (2026-11-10) a bank change its comfort length does not pass is decided on the road as built, which only laying it can tell (extend.js bankAsBuilt): the refusal
@@ -909,7 +908,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     bankFitFloorM: () => (Number.isFinite(EXT.BANK_FIT_FLOOR_M) ? EXT.BANK_FIT_FLOOR_M : null),
     secondFloorM: () => (Number.isFinite(EXT.SECOND_FLOOR_M) ? EXT.SECOND_FLOOR_M : null),
     cornerMinM: (d, o) => (typeof TB.cornerMinM === 'function' ? TB.cornerMinM(d, o) : null),
-    cornerChangeMinM: (d, o, deg, baseDeg) => (typeof TB.cornerChangeMinM === 'function' ? TB.cornerChangeMinM(d, o, deg, baseDeg) : null),   // L139 R1 (pane B): a later corner's shortest, by its angle; D642: and the first corner's degrees under it
+    cornerChangeMinM: (d, o, deg, baseDeg) => (typeof TB.cornerChangeMinM === 'function' ? TB.cornerChangeMinM(d, o, deg, baseDeg) : null),   // a later corner's shortest, by its angle; and the first corner's degrees under it
     /** The GHOST of an extension: the track as it would be, not committed (the preview's 't180-ghost' candidate), with its offsets' lift (liftFor). */
     candidate: (opts, { coarse = false } = {}) => {
       if (coarse) { const n0 = doc().pieces.length, dc = TB.extendCorner(doc(), opts), sc = segmentsOf(dc, { segMFor: (P, pi) => (pi >= n0 && P.type === 'road' ? ghostSegM(P) : undefined) }); return { segments: sc, closed: false, start: startOf(dc), lift: liftFor(dc, sc) }; }   // the drag's ghost
@@ -987,11 +986,11 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       return attempt(() => set({ history: D.beginDrag(st.history), brush: { mode, channel, s0, r, sharp: !!(sharp && brushFn), base: doc(), delta: 0, ...sculpting }, message: null }));
     },
     /**
-     * THE GRAB THAT FOLLOWS (the user, 15:12: "the mouse click gives a singular point you then drag to sculpt the track simple as that"): a Sculpt drag whose delta is a SET of
+     * THE GRAB THAT FOLLOWS: a Sculpt drag whose delta is a SET of
      * value channels { h, l, w, phi, c } (the panel's follow, app/core/zonegrab.js), brushed in one step on the press's window [s0 − r, s0 + r]; brushTo takes the set, endBrush is one
      * undo step, Esc drops it. Moves only the road under the window, as Grab always did (no centreline guard: h and l are the offsets). Refused by name with Sculpt off, without the
-     * core's brush, with a drag open, or off the road. (The user, 15:39: "i noticed the rest of the track behind it
-     * changed, can we somehow isolate the change"): the grab is SHARP by itself (src/core/sculpt.js: the knots under the window refined first, so the brush acts at the radius
+     * core's brush, with a drag open, or off the road. So that the rest of the track
+     * behind it does not change, the grab is SHARP by itself (src/core/sculpt.js: the knots under the window refined first, so the brush acts at the radius
      * asked instead of widening it to 3 knot spans); `sharp` is read no more, so the strip's Sharp tick keeps governing the other tools only.
      */
     beginFollow({ s0, r } = {}) {
@@ -1005,11 +1004,11 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     brushTo(delta0) {
       const b = st.brush; if (!b) return set({ message: 'no brush drag is open' });
       if (b.closing) return set({ message: 'the lap is being closed again after this drag: a moment' });
-      const delta = b.sculpt && (Number.isInteger(b.sculptPiece) || b.ratioAt) ? delta0 / sculptRatio(b) : delta0;   // so the middle of a Sculpt piece reads the value asked for; a bank as given, past a turn too (D677 (2))
+      const delta = b.sculpt && (Number.isInteger(b.sculptPiece) || b.ratioAt) ? delta0 / sculptRatio(b) : delta0;   // so the middle of a Sculpt piece reads the value asked for; a bank as given, past a turn too
       return attempt(() => {
         const t0 = now(), res = brushed(b, delta), d = res.doc, r = resolvedOf(d), ms = now() - t0;
         // the exact, cheap guard at every step: nothing the path is made of may have moved (the drag stays at its last good step)
-        // Even's pass clearance (D623) is read once, at the release (endBrush), not on each step: on his 27.6 km lap it was 1.8 s of a 2.5 s step (L271 item 2 (a))
+        // Even's pass clearance (D623) is read once, at the release (endBrush), not on each step: on a 27.6 km lap it was 1.8 s of a 2.5 s step
         if (b.sculpt) { const moved = CL.routeMovedDetail(b.base, b.baseResolved.segments, d, r.resolved.segments, b.baseResolved.start, r.resolved.start); if (moved) throw new D.CoreError('SCULPT_MOVES_CENTRELINE', `Sculpt can't do that: ${CL.plainWhy(moved)}. The drag stays at its last good step.`); }   // (F3: the reason in plain words, not the internal field)
         // the radius the brush really used (the core's brush widens a narrow one; always shown), and any note of its
         // the radius really used: the core's brush reports it as radiusUsed (sculpt.js), shown whenever it widened
@@ -1035,8 +1034,8 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       // the direct check when a Sculpt drag ends: both centrelines built and compared bit for bit; a drag that moved it is dropped whole
       if (b.sculpt) { const moved = CL.pathMoved(CL.snapshot(b.baseResolved), st.resolved); if (moved) return set({ history: b.baseHistory, ...resolvedOf(b.baseHistory.present), brush: null, message: 'SCULPT_MOVES_CENTRELINE: Sculpt dropped this drag: when it ended, the track\'s centreline had moved (checked point by point), so the track is as it was.' }); }
       // EVEN's release: one undo step, and what it did said in plain words at once (app/core/evenwords.js evenDone); where the car now leaves the road on the new
-      // middle is said when the check after the release lands (beginEvenCheck, D678 repair)
-      // L271 item 2 (a): the pass clearance read ONCE, here, on the released road against the road before the drag; a new break refuses the whole drag by the guard's
+      // middle is said when the check after the release lands (beginEvenCheck)
+      // the pass clearance read ONCE, here, on the released road against the road before the drag; a new break refuses the whole drag by the guard's
       // own name and puts the track back as it was before it (as the centreline check's drop above does), so nothing changes
       if (b.mode === 'even' && b.evenRes && doc() !== b.base) {
         try { passClearanceGuard(b.base, doc(), st.resolved, b.evenRes.window, b.evenBaseResolved); } catch (e) { if (e.name !== 'CoreError') throw e; return set({ history: b.baseHistory, ...resolvedOf(b.baseHistory.present), brush: null, message: e.message }); }
@@ -1083,7 +1082,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     },
 
     /**
-     * CLOSE IS ONE PRESS ("one single press and the algo runs it"; the choice of how and the preview step are gone). The core runs every way of
+     * CLOSE IS ONE PRESS (the choice of how and the preview step are gone). The core runs every way of
      * closing the loop it has and picks one (app/core/closejob.js runCloseBest): the closed lap must PROVE and add no new red; then no new road; then the least
      * movement. It is applied AT ONCE as one undo step, and the message says what it did ("closed: bent the last 2 pieces (508 m) by up to 4.0 m"); the lap proof
      * is the guard the preview's Apply used to be. When none proves, nothing changes and the message says why, with the closest way's reason.
@@ -1142,8 +1141,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     },
 
     /**
-     * SAVED PIECES, THE UI HALF (the core is src/core/piece.js; the user: "can we keep only the equation mode? And then we can save pieces from that we make", and
-     * 10:xx: "highlight/select pieces on the track; the selection offers Save as piece or Delete").
+     * SAVED PIECES, THE UI HALF (the core is src/core/piece.js): pieces are selected on the track, and the selection offers Save as piece or Delete.
      *
      * SELECT: piece i (a click on the track), or with `extend` the run from the piece selected first to i (a shift-click). A selection belongs to the document it was made on:
      * any change of the document drops it. SAVE AS PIECE: the selected run is kept relative to its own start (src/core/piece.js saveRun) in the pieces folder, under a name;
@@ -1153,7 +1151,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       const d = doc();
       if (!Number.isInteger(i) || i < 0 || i >= d.pieces.length) return set({ message: `there is no piece ${i}: the track has pieces 0 to ${d.pieces.length - 1}` });
       const anchor = extend && st.selection && st.selection.base === d ? st.selection.anchor : i;
-      // (the user: "Short way across start"): on a CLOSED lap a shift-click takes the SHORTER way round, by road length; across the start line it is from > to
+      // SHORT WAY ACROSS START: on a CLOSED lap a shift-click takes the SHORTER way round, by road length; across the start line it is from > to
       // (from..last, then 0..to), which src/core/piece.js saveRun keeps; a tie (within 1e-6 m: the lengths are decimal sums) stays the run that does not cross the line.
       // the short way only where it CAN be kept. When the run across the line is refused (MIXED_RUN: a cup at one side and a plain piece at the other, as on
       // TEST 1; SEAM_RUN) and the run inside the lap can be saved, the inside run is selected, and the line says why (longWay)
@@ -1176,7 +1174,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     },
     clearSelection: () => set({ selection: null, deleteProposal: null, cutProposal: null, bankProposal: null, message: null }),
     /**
-     * LEVEL END OF THE SELECTED PIECE (Build ▸ Level end of <piece>; the user, 2026-11-09: "the level shouldnt level the whole turn, just the ending of the piece"):
+     * LEVEL END OF THE SELECTED PIECE (Build ▸ Level end of <piece>; 2026-11-09: it levels the piece's ending, not the whole turn):
      * src/core/level.js levelEnd over its default tail (the shortest that keeps the car on the road), ONE undo step, the piece kept selected. The tail then shows on the
      * track as a span (levelTailInfo) whose start is dragged earlier or later (app/core/leveltail.js): beginLevelTailDrag / levelTailDragTo(tailM) / endLevelTailDrag, each
      * step solved from the track as it was BEFORE the level, the whole drag one undo step. Every refusal (none or several pieces selected, a flight, a tail too short, no
@@ -1228,7 +1226,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       });
     },
     /**
-     * GRIP of the selected pieces (the user: "change which piece has different grip"; the core is src/core/document.js setGrip): `g` a whole percent 50 to 150 (a number or the field's
+     * GRIP of the selected pieces (the core is src/core/document.js setGrip): `g` a whole percent 50 to 150 (a number or the field's
      * text; anything else is refused in plain words, nothing changes). Only ROAD has grip, so a flight in the selection is left as it is. ONE undo step; the selection stays on the pieces.
      * 100 is AC's own road and writes no grip at all.
      */
@@ -1261,8 +1259,8 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     setPitLane(lane) {
       const d = doc();
       if (lane && (!d.pieces[0] || d.pieces[0].type !== 'road')) return set({ message: 'put the first piece down first: the pit lane leaves the road beside it' });
-      // D677: under PIT_GAP_MIN_M the lane's run lies on the road's own edge and the export refuses it; refused here by name, the document unchanged.
-      // Only a gap that CHANGES is judged (pane O's read): the panel sends the whole stored lane on every edit (pitui.js put), so a saved lane under the floor
+      // under PIT_GAP_MIN_M the lane's run lies on the road's own edge and the export refuses it; refused here by name, the document unchanged.
+      // Only a gap that CHANGES is judged: the panel sends the whole stored lane on every edit (pitui.js put), so a saved lane under the floor
       // still takes its width, boxes and joins, and keeps its gap
       const gapNow = d.pitLane ? d.pitLane.offsetM : undefined;
       if (lane && typeof lane.offsetM === 'number' && lane.offsetM !== gapNow && lane.offsetM < PL.PIT_GAP_MIN_M) return set({ message: `PIT_GAP_TOO_SMALL: the pit lane's gap from the road must be at least ${PL.PIT_GAP_MIN_M} m; with less, the lane lies on the road's own edge and the export refuses it` });
@@ -1270,43 +1268,43 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       if (JSON.stringify(nd.pitLane) === JSON.stringify(d.pitLane)) return st;
       return commit('pitLane', () => nd, { lastEdited: null, ...ok(lane ? 'pit lane set' : 'pit lane removed') });
     },
-    /** D572: the edge apron's width in metres, as every export of this track lays it: the track's own (Track ▸ Edge apron), else the exporter's default. */
+    /** The edge apron's width in metres, as every export of this track lays it: the track's own (Track ▸ Edge apron), else the exporter's default. */
     edgeApron() { const w = doc().edgeApronM; return w === undefined ? require('../../src/export/apron.js').APRON_WIDTH_M : w; },
-    /** D572: set the edge apron's width (0 to 10 m; 0 = no apron, the side face only), saved with the track. One undo step; a bad value is refused in plain words. */
+    /** Set the edge apron's width (0 to 10 m; 0 = no apron, the side face only), saved with the track. One undo step; a bad value is refused in plain words. */
     setEdgeApron(w) {
       const d = doc();
       let nd; try { nd = D.setEdgeApron(d, w); } catch (e) { if (e && e.name === 'CoreError') return set({ message: e.message }); throw e; }
       if (nd.edgeApronM === d.edgeApronM) return st;
       return commit('edgeApron', () => nd, { lastEdited: null, ...ok(`edge apron ${nd.edgeApronM} m`) });
     },
-    /** D680: the edge apron's slope in degrees down from the road's lateral, as every export of this track lays it: the track's own (Track ▸ Edge apron), else the exporter's default. */
+    /** The edge apron's slope in degrees down from the road's lateral, as every export of this track lays it: the track's own (Track ▸ Edge apron), else the exporter's default. */
     edgeApronSlope() { return require('../../src/export/apron.js').apronSettingsOf(doc()).slopeDeg; },
     /** is this track's apron slope measured from level (it set one), or does it follow the road's tilt (the default, unset) */
     edgeApronSlopeFromLevel() { return require('../../src/export/apron.js').apronSettingsOf(doc()).level; },
-    /** D680: set the edge apron's slope (D.APRON_SLOPE_MIN_DEG to D.APRON_SLOPE_MAX_DEG), saved with the track. One undo step; a bad value, or one whose apron would break the pass clearance, is refused in plain words. */
+    /** Set the edge apron's slope (D.APRON_SLOPE_MIN_DEG to D.APRON_SLOPE_MAX_DEG), saved with the track. One undo step; a bad value, or one whose apron would break the pass clearance, is refused in plain words. */
     setEdgeApronSlope(s) {
       const d = doc();
       let nd; try { nd = D.setEdgeApronSlope(d, s); } catch (e) { if (e && e.name === 'CoreError') return set({ message: e.message }); throw e; }
       if (nd.edgeApronSlopeDeg === d.edgeApronSlopeDeg) return st;
       return commit('edgeApronSlope', () => nd, { lastEdited: null, ...ok(withCap(`edge apron slope ${nd.edgeApronSlopeDeg}°`, nd)) });
     },
-    /** D680: the underside's depth in metres under the road, as every export of this track lays it: the track's own (Track ▸ Edge apron), else the exporter's default. */
+    /** The underside's depth in metres under the road, as every export of this track lays it: the track's own (Track ▸ Edge apron), else the exporter's default. */
     undersideDepth() { return require('../../src/export/apron.js').apronSettingsOf(doc()).depthM; },
-    /** D680: set the underside's depth (D.UNDERSIDE_MIN_M to D.UNDERSIDE_MAX_M), saved with the track. One undo step; a bad value, or one that would break the pass clearance, is refused in plain words. */
+    /** Set the underside's depth (D.UNDERSIDE_MIN_M to D.UNDERSIDE_MAX_M), saved with the track. One undo step; a bad value, or one that would break the pass clearance, is refused in plain words. */
     setUndersideDepth(m) {
       const d = doc();
       let nd; try { nd = D.setUndersideDepth(d, m); } catch (e) { if (e && e.name === 'CoreError') return set({ message: e.message }); throw e; }
       if (nd.undersideDepthM === d.undersideDepthM) return st;
       return commit('undersideDepth', () => nd, { lastEdited: null, ...ok(withCap(`underside depth ${nd.undersideDepthM} m`, nd)) });
     },
-    /** D680: what Track ▸ Edge apron shows beside its fields: each knob's measured range (src/core/document.js), the slopes and the width that still catch the D563 wheel,
+    /** What Track ▸ Edge apron shows beside its fields: each knob's measured range (src/core/document.js), the slopes and the width that still catch the wheel,
      *  and whether this track's apron does (src/export/apron.js wheelCaught). And where the cap lays a set slope shallower than set (`cap`, null when it does not; `capText`). */
     edgeApronLimits() {
       const A = require('../../src/export/apron.js');
       return { slopeDeg: [D.APRON_SLOPE_MIN_DEG, D.APRON_SLOPE_MAX_DEG], depthM: [D.UNDERSIDE_MIN_M, D.UNDERSIDE_MAX_M], wheel: { slopeDeg: [A.WHEEL_SLOPE_MIN_DEG, A.WHEEL_SLOPE_MAX_DEG], widthM: A.WHEEL_REACH_M }, caught: A.wheelCaught(A.apronSettingsOf(doc())), ...(() => { const cap = apronCapOf(doc()); return { cap, capText: A.levelCapText(cap) }; })() };
     },
     /**
-     * FLATTEN FOR THE PIT (the user's idea, 2026-10-09): lower the cup, tube sweep and edge to the plain road beside the whole pit lane, easing back over
+     * FLATTEN FOR THE PIT (2026-10-09): lower the cup, tube sweep and edge to the plain road beside the whole pit lane, easing back over
      * 60 m either side (src/core/pitflat.js), so the lane can leave and rejoin and runs level beside the road. Shape only: the route does not move. One undo step.
      */
     flattenForPit() {
@@ -1316,7 +1314,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       const s0 = at(lane.leave), s1 = at(lane.rejoin);
       if (s0 === null || s1 === null) return set({ message: 'a pit lane join is on a piece that is not on the track any more: pick its piece again' });
       let nd; try { nd = require('../../src/core/pitflat.js').flattenUnder(d, { s0, s1, ramp: 60 }); } catch (e) { if (e && e.name === 'CoreError') return set({ message: e.message }); throw e; }
-      // a TUBE opened under the racing line leaves the line without road where it opens (measured on the user's T-180 TUBE OVAL: downforce-ray gaps at every
+      // a TUBE opened under the racing line leaves the line without road where it opens (measured on the T-180 TUBE OVAL track: downforce-ray gaps at every
       // ramp tried, 60 to 300 m), so the export will refuse it: say so now, not at export time
       const tubeOpened = nd.pieces.some((P, i) => P.tube && P.channels.t !== d.pieces[i].channels.t);
       return commit('flattenForPit', () => nd, { lastEdited: null, ...ok(tubeOpened
@@ -1341,7 +1339,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       return info;
     },
     /**
-     * THE START, FOR DRAGGING (the user: "click the hotlap spawn and move it by mouse … click dragging the start line and then the pack of cars"): the road the
+     * THE START, FOR DRAGGING (the hotlap spawn, the start line and the pack of cars are each moved by mouse): the road the
      * start sits on, in the path's own metres, so the preview can turn a pointer position into a place on the road. { path, starts, first: { id, s0, len }, roads:
      * [{ id, s0, s1 }] (every road piece, in lap order), spawns } or null when nothing resolves; `spawns` is the doc's block, or, on an automatic track, the block the
      * automatic layout comes to (what the first drag writes), or `error` says why it cannot (the automatic line is not on the first piece, where a hand-placed one must be).
@@ -1405,7 +1403,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       let text;
       try { const piece = PC.saveRun(d, s.from, s.to, { name }); text = PC.serialize(piece); } catch (e) { if (e.name !== 'CoreError') throw e; return set({ message: e.message }); }
       try { await storage.savePiece(name, text); } catch (e) { return set({ message: `the piece was not saved: ${e && e.message || e}` }); }   // a name already used is refused by the native side, and says so
-      // THE RECIPE (L238): the numbers that made it, beside the piece, when one Extend laid exactly these pieces; the piece is saved either way, and a recipe that could not be written is said
+      // THE RECIPE: the numbers that made it, beside the piece, when one Extend laid exactly these pieces; the piece is saved either way, and a recipe that could not be written is said
       let note = '';
       const made = typeof storage.saveRecipe === 'function' ? recipeMade(st.history, s, d) : null;
       if (made) { try { await storage.saveRecipe(name, JSON.stringify({ schema: 1, kind: RECIPE_KIND, piece: textHash(text), made })); } catch (e) { note = `; its numbers were not kept: ${e && e.message || e}`; } }
@@ -1434,7 +1432,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       return set(ok(`added the piece "${name}"${mirror ? ' mirrored' : ''} at the head: ${st.history.present.pieces.length - before.pieces.length} piece${st.history.present.pieces.length - before.pieces.length === 1 ? '' : 's'} (Ctrl+Z takes it back)`));
     },
     /**
-     * A CLICK ON A SAVED PIECE SHOWS IT, it does not lay it (L238; the user, 07:02: "click a saved piece, it doesnt auto place it, it places the ghost that you then have to press place"). The piece
+     * A CLICK ON A SAVED PIECE SHOWS IT, it does not lay it: it places the ghost, and Place lays it. The piece
      * is the see-through ghost at the head, over the document it would be added to, with the numbers that made it when a recipe beside it belongs to this very file (not when it is mirrored: those are
      * the unmirrored numbers) and its shape read off otherwise (words say so). Nothing changes in the document. placePiece lays it (insertPiece's one undo step); dropPieceGhost, a change of
      * document or picking a piece on the track drops it. A refusal (CLOSED, a missing or damaged file...) is said by name and shows nothing.
@@ -1472,11 +1470,11 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     dropPieceGhost() { if (st.pieceGhost) set({ pieceGhost: null }); },
     /** Rename a saved piece: the new name must be free (a piece is never overwritten); the file's own name field changes with it. */
     async renamePiece(from, to) {
-      // the recipe goes with the piece: called once the new file is in place (both paths below). The renamed piece's text differs (its name field), so the recipe is rewritten with the hash of THAT text (L238, pane C's read:
+      // the recipe goes with the piece: called once the new file is in place (both paths below). The renamed piece's text differs (its name field), so the recipe is rewritten with the hash of THAT text (a reported case:
       // a recipe moved as it was no longer matched its piece, and the click showed no numbers). A case-only rename is one file on a case-blind store: the recipe is rewritten IN PLACE, no save-then-delete (that deleted it)
       const moveRecipe = async (inPlace) => {
         if (typeof storage.openRecipe !== 'function' || typeof storage.saveRecipe !== 'function' || typeof storage.deleteRecipe !== 'function') return '';
-        try { const r = await storage.openRecipe(from); if (r === null || r === undefined) return ''; const rec = JSON.parse(r); if (rec.piece !== textHash(orig)) return '';   // a recipe that was not this piece's own (another file of the name) is not carried: re-stamping it would make it pass (pane C's C6)
+        try { const r = await storage.openRecipe(from); if (r === null || r === undefined) return ''; const rec = JSON.parse(r); if (rec.piece !== textHash(orig)) return '';   // a recipe that was not this piece's own (another file of the name) is not carried: re-stamping it would make it pass
           rec.piece = textHash(text); await storage.saveRecipe(to, JSON.stringify(rec)); if (!inPlace) await storage.deleteRecipe(from); return ''; }
         catch (e) { return `; its saved numbers were not moved: ${e && e.message || e}`; }
       };
@@ -1554,7 +1552,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     cancelDelete: () => set({ deleteProposal: null, message: null }),
 
     /**
-     * CUT THE SELECTED PIECES OUT (the user, 2026-10-17: "step 1 select and cut, two open ends, and then the user chooses how to connect them"). src/core/piece.js
+     * CUT THE SELECTED PIECES OUT (2026-10-17): select and cut leaves two open ends, and the user chooses how to connect them. src/core/piece.js
      * cutRun takes them out and leaves the track OPEN at the gap, moving nothing kept (a closed lap is turned so the piece after the cut comes first). As the middle delete:
      * cutSelection PREVIEWS it (state.cutProposal; the track unchanged), applyCut copies the track to its backups first ('pre-cut'), refuses by name if that copy fails, and
      * commits ONE undo step; cancelCut drops it, and so does any change of the track or of the selection. No overlap check: nothing kept moves, so the cut adds no overlap.
@@ -1709,7 +1707,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       return exporter.runSegments(...api.exportArgs(opts));
     },
     /**
-     * (the user's white window, 2026-10-22: the export ran out of memory on the page's own thread and took the page with it): buildExport's export, run by
+     * (a reported white window, 2026-10-22: the export ran out of memory on the page's own thread and took the page with it): buildExport's export, run by
      * exporter.runSegmentsAsync in a process of its own when the page can give it one (app/export/exportrunner.js), so a failure there ends with a message and the page
      * stays drawn; on the page where it cannot. The track is read NOW, when it is asked for: an edit made while it runs is not in it. The core's offset lift goes as
      * the document it lifts by (meta.liftDoc), because a function cannot cross into another process. Rejects with an ExportError, as buildExport throws one
@@ -1726,8 +1724,8 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       // the open path, its reds listed as warnings. A CLOSED track is refused it by name: the lap would be built open, with the end wall at its seam
       if (opts.test && doc().closed) throw exportError('TEST_CLOSED', 'this track is closed: use Export (the test export is for an unfinished, open track)');
       if (!doc().closed && !opts.test) throw exportError('OPEN_LOOP', 'the loop is not closed: close it first (one click), then export');
-      // D572 / D680: the track's edge fields (Track ▸ Edge apron: its width, slope and underside depth) when it set them; a track that never did leaves them out, so
-      // the exporter's defaults hold. Read by src/export/edgelay.js edgeOptsOf, the preview's own reading, so the two cannot disagree on which fields count (the merge, pane C)
+      // the track's edge fields (Track ▸ Edge apron: its width, slope and underside depth) when it set them; a track that never did leaves them out, so
+      // the exporter's defaults hold. Read by src/export/edgelay.js edgeOptsOf, the preview's own reading, so the two cannot disagree on which fields count
       opts = { ...require('../../src/export/edgelay.js').edgeOptsOf(doc()), ...opts };
       let markers;
       // SPAWNS (2026-10-09): a track whose start was placed by hand exports exactly that; one that never was keeps the automatic placement
@@ -1740,7 +1738,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     /** EXPORT through the existing exporter (src/export/fromwords.js exportSegments, app/export/export.js), into `dir`. */
     async exportTo(dir, opts = {}) {
       if (!exporter) return set({ message: 'export is not available here' });
-      // (the user: "when ever I export by myself, the track is errored in content manager before starting"): the target is resolved FIRST, then the track is refused or
+      // (a reported case: an exported track showed as errored in content manager before starting): the target is resolved FIRST, then the track is refused or
       // exported, and the EMPTY folder the user made in the picker is removed WHATEVER the outcome (an open loop, a red, a narrow grid, a failure, a success): it was made for an
       // export, and Content Manager lists an empty track folder as damaged. A folder with anything in it is refused by resolveTarget and never touched. `stop` is every way out
       // that is not a success: it removes the folder, says so in the message, and keeps the message as exportRefusal so the page can show it where it cannot be missed.
@@ -1754,7 +1752,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       set({ message: 'exporting…' });   // the export runs on its own now, and the page stays usable while it does
       try { out = await api.buildExportAsync(opts); } catch (e) {
         if (e.name !== 'ExportError') throw e;
-        // a red refusal names EVERY red in plain words, grouped, with where (the message was the export's own, every reason by its id: the user read
+        // a red refusal names EVERY red in plain words, grouped, with where (the message was the export's own, every reason by its id: it read
         // "downforce-ray-gap" first and nothing about 28 more that all said the road runs into itself)
         return stop({ message: e.code === 'RED' && Array.isArray(e.red) ? `not exported: ${RG.groupsText(RG.groupReds(e.red, st.resolved.segments, { closed: st.resolved.closed }))}` : e.message, exportReds: e.code === 'RED' ? e.red : null });
       }
@@ -1812,7 +1810,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     /** The window is closing on purpose: nothing is left to recover. */
     async cleanExit() { await clearAutosave(); },
     /**
-     * BACKUP NOW (amendment: the user lost TEST 1 to one Close, with no copy from before it). Writes the document AS IT IS NOW
+     * BACKUP NOW (amendment: TEST 1 was once lost to one Close, with no copy from before it). Writes the document AS IT IS NOW
      * to the track's backups (native backup_track: track-backups/<eq-name>.<local time>.t180track, newest 20 kept), under the saved
      * name or, unsaved, under "unsaved". `reason` is said in the result. Resolves { file, reason }, or null where there is no native
      * side to write to (headless, a browser); a write that FAILS rejects, so the caller can refuse the operation it was guarding.
@@ -1932,8 +1930,8 @@ function straightPieces(doc) { return doc.pieces.map((P, i) => (P.type === 'road
 const { STRAIGHT_K, startLayout } = require('./startlayout.js');
 
 /**
- * THE HAND-PLACED START (the user, 2026-10-09: "move the start line around the first piece … a numbered grid that fits the track … a hotlap spawn I
- * plop down"): the layout the doc's `spawns` says, in src/markers/layout.js's shape, on the same path startLayout builds. The line is `along` metres into
+ * THE HAND-PLACED START (2026-10-09: the start line moved along the first piece, a numbered grid that fits the track, a hotlap spawn placed by hand):
+ * the layout the doc's `spawns` says, in src/markers/layout.js's shape, on the same path startLayout builds. The line is `along` metres into
  * the FIRST piece (clamped to it: a piece shortened after the line was placed keeps the line on it); the grid is two staggered columns of `count` slots
  * with the doc's spacing, pole 10 m behind the line (src/markers/layout.js PACK); the pit boxes stay automatic until the pit module exists (two boxes
  * on the centreline, 16 m behind the last grid slot); the hotlap is the doc's piece and distance, or the automatic design-speed run-up when not placed.

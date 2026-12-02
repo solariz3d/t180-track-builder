@@ -1,5 +1,5 @@
 // core-pitgap-mutation.test.js: node --test app/test/core-pitgap-mutation.test.js
-// The pit lane's smallest gap from the road (D677: src/doc/pitlane.js PIT_GAP_MIN_M, app/core/coreshell.js setPitLane, app/core/pitui.js put), mutated, as
+// The pit lane's smallest gap from the road (src/doc/pitlane.js PIT_GAP_MIN_M, app/core/coreshell.js setPitLane, app/core/pitui.js put), mutated, as
 // export-isolated-mutation.test.js does it. Each mutation copies app/ (core, preview, camera, export, install, lib, testhook, validate-ui, and
 // core-pitgap.test.js), src/ and tools/ to a temp folder, applies ONE source patch, and runs the COPIED core-pitgap.test.js there. "Applied" means the
 // patch text was found exactly once; "caught" means the named row FAILED on the mutant. A CONTROL runs the unmutated copy first. A run whose file died
@@ -15,7 +15,7 @@ const TEST = 'core-pitgap.test.js';
 const MUTATIONS = [
   // the shell's refusal (app/core/coreshell.js setPitLane)
   { id: 'P1 the shell lays any gap', file: 'core/coreshell.js', from: "if (lane && typeof lane.offsetM === 'number' && lane.offsetM !== gapNow && lane.offsetM < PL.PIT_GAP_MIN_M) return set(", to: 'if (false) return set(', caughtBy: 'every pit-lane gap the panel accepts' },
-  // the repair round (pane O's read): only a gap that CHANGES is judged, and the panel draws the stored lane again after a refusal (app/core/pitui.js put)
+  // the repair round: only a gap that CHANGES is judged, and the panel draws the stored lane again after a refusal (app/core/pitui.js put)
   { id: 'P9 an unchanged gap under the smallest is judged too (every edit of a saved lane under it refused)', file: 'core/coreshell.js', from: 'lane.offsetM !== gapNow && ', to: '', caughtBy: 'still takes a width edit in the panel' },
   { id: 'P10 the gap is compared with the NEW lane\'s own (an existing lane\'s gap never judged)', file: 'core/coreshell.js', from: 'const gapNow = d.pitLane ? d.pitLane.offsetM : undefined;', to: 'const gapNow = d.pitLane ? lane.offsetM : undefined;', caughtBy: 'a gap changed to another value under it is refused' },
   { id: 'P11 the panel does not draw the stored lane after a refusal', file: 'core/pitui.js', from: 'if (cur() === c) { shownFor = null; update(shell.getState()); }', to: '', caughtBy: 'a refused gap puts the gap box back' },

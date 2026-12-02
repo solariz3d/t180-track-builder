@@ -34,7 +34,7 @@ test('row 1: every kind is placed where it was marked, and every kind with a sid
   // CHANGED 2026-10-14: length and width moved from the near end to the FRONT of the piece (its far end, where it grows to)
   assert.deepEqual(h['length:0'].pos, [0, 0, 200], 'length: the centreline at the front (far) end');
   // CHANGED 2026-10-14 (the second move): width to the middle of the piece, bank three quarters along, turn at the front edges
-  // AMENDED: the rule changed by name, the user's layout of 2026-10-28: width and cup at the BACK (share 0.02, a hair in from the join: s 40 + 3.2),
+  // AMENDED: the rule changed by name, the layout of 2026-10-28: width and cup at the BACK (share 0.02, a hair in from the join: s 40 + 3.2),
   // bank and climb in the middle, length and turn at the front
   assert.deepEqual([h['width:1'].pos, h['width:-1'].pos], [[10, 0, 43.2], [-10, 0, 43.2]], 'width: both edges, at the back');
   assert.deepEqual([h['bank:1'].pos, h['bank:-1'].pos], [[10, 0, 120], [-10, 0, 120]], 'bank: both edges, mid piece');
@@ -45,7 +45,7 @@ test('row 1: every kind is placed where it was marked, and every kind with a sid
 });
 test('row 1b: the road\'s width at the handle sets how far out an edge handle sits, and an unknown or absent kind places nothing', () => {
   const narrow = byId(HD.placeHandles({ ...MODEL, half: (f) => 4 + 8 * f, kinds: ['width'] }));
-  // AMENDED: the rule changed by name, the user's layout of 2026-10-28: the width marks are at the back (share 0.02), where the road is 4 + 8 x 0.02 = 4.16 m out
+  // AMENDED: the rule changed by name, the layout of 2026-10-28: the width marks are at the back (share 0.02), where the road is 4 + 8 x 0.02 = 4.16 m out
   assert.deepEqual(narrow['width:1'].pos, [4.16, 0, 43.2], 'with no target given, at the back (share 0.02) is where the road is: 4.16 m from the centre');
   // the width mark sits at the TARGET half-width (the field's value) when one is given, so it follows the drag (it sets the width the piece ENDS at)
   const target = byId(HD.placeHandles({ ...MODEL, half: (f) => 4 + 8 * f, halfTarget: 9, kinds: ['width', 'bank'] }));
@@ -127,7 +127,7 @@ test('row 6: the hit test takes the nearest handle inside the radius, none outsi
 function fakeStage(ctx = null) {
   const listeners = {}, frames = [];
   const canvas = { style: {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, getContext: () => ctx, remove() { this.gone = true; }, isConnected: true };
-  // (L251) a readout's window is an element (app/core/markwindow.js layer): the document gives one for any tag but the canvas, kept in `els`; words() is what the shown
+  // A readout's window is an element (app/core/markwindow.js layer): the document gives one for any tag but the canvas, kept in `els`; words() is what the shown
   // windows say, line by line, in the order they were put
   const els = [], el = (t) => { const e = { tagName: t.toUpperCase(), style: {}, attrs: {}, children: [], setAttribute(k, v) { this.attrs[k] = v; }, append(...k) { this.children.push(...k); }, remove() { this.gone = true; }, isConnected: true, textContent: '' }; els.push(e); return e; };
   const words = () => els.filter((e) => e.attrs['data-mark-window'] !== undefined && e.style.display === 'block').flatMap((e) => e.textContent.split('\n'));
@@ -241,7 +241,7 @@ test('row 11: a double-click on a handle resets it: 0 for bank, turn, climb; the
   const away = R.S.fire('dblclick', { clientX: 5, clientY: 5 }); assert.equal(away.stopped, false); assert.equal(away.prevented, false);
 });
 
-// rows 12 and 12b AMENDED BY NAME (L251, the rule changed: the readout is a window element over the canvas, app/core/markwindow.js layer, so its words are read off the
+// rows 12 and 12b AMENDED BY NAME (the rule changed: the readout is a window element over the canvas, app/core/markwindow.js layer, so its words are read off the
 // shown window, words(), where the canvas's fillText was read; every promise is kept, and each row now also checks that no word is written on the canvas)
 test('row 12: the label shows the exact value the drag sets, and what a double-click would set', () => {
   const texts = [], ctx = new Proxy({}, { get: (t, k) => (k === 'measureText' ? (x) => ({ width: x.length * 7 }) : k === 'fillText' ? (x) => { texts.push(x); } : (t[k] === undefined ? () => {} : t[k])), set: (t, k, v) => { t[k] = v; return true; } });
@@ -385,7 +385,7 @@ test('leaving a hold walks on a pixel at a time: no jump off the hold, for every
   }
 });
 
-// 2026-10-14, reported: zoomed out, a long length drag stopped at about 400 to 600 m, "it just doesnt let you make it bigger in one go". The cursor is hidden while a
+// 2026-10-14, reported: zoomed out, a long length drag stopped at about 400 to 600 m and could not be made longer in one go. The cursor is hidden while a
 // handle is dragged, and it ran into the edge of the SCREEN unseen: 0.42 m a pixel over a screen's 1,000 to 1,400 px. The drag now puts the hidden cursor back where it
 // was grabbed whenever it has gone WARP_PX from it (the native window's setCursorPosition, as on release) and keeps the travel, so a drag never runs out of screen.
 test('a long drag never runs out of screen: the hidden cursor is put back at the grab and the travel adds up', () => {
@@ -422,7 +422,7 @@ test('if the window refuses to move the cursor, the drag gives the travel back a
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
-// (2026-10-15, reported: "when scrubbing a turn from say a 1000m straight, it jumps to 0.08 instead of 0.01, and isnt a completely precise scrub or scroll. I need every one to be").
+// (2026-10-15, a reported case: a turn scrubbed from a 1,000 m straight moved 0.08 at a time, not 0.01, by drag or by wheel).
 // Every handle's step is 0.01 but a pixel of drag moved perPx (turn 0.083, climb 0.082, bank 0.45, length 0.42 ...): about 8 steps a pixel, so no drag could land on every 0.01, and Shift
 // (a tenth, 0.0083 a pixel for turn) did not either. PRECISE (one constant, the gesture): while it is held one pixel is exactly one step, with no hold, for every kind; the wheel over a
 // handle and the arrow keys while one is held move exactly one step.
@@ -504,7 +504,7 @@ test('D330 arrows: while a handle is held each arrow press is exactly one step o
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
-// (2026-10-15, reported: "sometimes my mouse move gets interrupted by something and ruins the smooth flow making the track longer, i have to let go of click, and click the drag again").
+// (2026-10-15, a reported case: a long drag lengthening the track sometimes stopped following the mouse until it was let go and grabbed again).
 // A long drag puts the hidden cursor back at the grab every WARP_PX and keeps the travel in acc. The old rule: moves were ignored until an event showed the cursor within 2 px of the grab; if
 // none did within WARP_WAIT_MS the travel was given back and the drag stopped warping for good (then it stalls at the screen edge). Two ways to lose it, tested here with a hand and an OS:
 //   late: the window thread is busy, the warp is applied late and the events before it arrive late (the hypothesis)   fast: the hand is already 4 px away when the first event after the warp is seen

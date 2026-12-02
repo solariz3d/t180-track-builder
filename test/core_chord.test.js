@@ -1,10 +1,10 @@
 // core_chord.test.js: node --test test/core_chord.test.js   (under the heavy-run lock, --max-old-space-size=4096)
-// D196 (the librarian's ruling (b) on D195's NOT MET): a LEGACY segment whose width or r changes is drawn as a CHORD, like the cup's chord segments: the
+// A LEGACY segment whose width or r changes is drawn as a CHORD, like the cup's chord segments: the
 // profile at its END, blended from the profile at its START (src/core/adapter.js legacySeg), marked `chord: true` so the readers evaluate the blend
 // (src/geom/profile.js readsBlend/readAt). Stated before the code:
 //   1  a segment whose two ends draw the same cross-section (constant width and r, or an r that does not bind the cap) is EXACTLY today's: byte for byte
 //   2  a width or binding-r change has no staircase: neighbouring segments share their row (the widths agree, the mesh rows meet within 1 mm), inside a piece and at a joint
-//   3  D195's short ramp into a later piece: the joint into it was 262 mm, now within 1 mm; the whole-piece ramp likewise
+//   3  a short ramp into a later piece: the joint into it was 262 mm, now within 1 mm; the whole-piece ramp likewise
 //   4  the readers evaluate a chord's blend as they do a cup's, and never a word document's font transition
 //   5  a cup after a legacy chord piece, and a legacy chord piece at a lap's seam, meet within 1 mm (the morphs read the chord's own rows)
 'use strict';
@@ -46,7 +46,7 @@ const GOLDEN_CASES = [
   [{ length: 80, family: 'flat', first: { w: 20 } }, { length: 60, transition: 20, targets: { kh: 0.01, phi: 0.2 } }],
   [{ length: 100, family: 'bowl', first: { w: 31 } }, { length: 100, transition: 40, targets: { r: 60 } }],
 ];
-// sha256 (first 16) of JSON.stringify(toSegments) at b7c7676; cases 1 and 2 (a bank target in their words) RE-PINNED at D459 (2026-10-25): the bank is laid by the C2
+// sha256 (first 16) of JSON.stringify(toSegments) at b7c7676; cases 1 and 2 (a bank target in their words) RE-PINNED on 2026-10-25: the bank is laid by the C2
 // quintic now (src/core/extend.js), so those two documents and their segments changed by design; cases 0 and 3 are b7c7676's bytes still
 // AMENDED BY NAME (2026-11-03, the bank's corners rounded within each piece, src/core/adapter.js bankPlan, and a rolling segment carrying its roll rate): cases 1 and 2 RE-PINNED
 // (they were 0efd64f163e97415 and 428cefd0ab5166b2). They bank 0.3 and 0.2 rad over 60 m, faster than the 3 g bar, so the plan rounds their corner and their rolling
@@ -69,7 +69,7 @@ test('2 · a binding r changing (a narrow half-pipe whose rise rate is brushed):
   const m = measure(d); assert.ok(m.chords > 0, `chords ${m.chords}`); assert.ok(m.step < 1e-9 && m.inside <= 1 && m.joint <= 1, JSON.stringify(m));
 });
 
-// ── 3 · D195's short ramp into a later piece ──
+// ── 3 · a short ramp into a later piece ──
 for (const [w0, w1, L] of [[31, 12, 100], [12, 31, 100], [31, 12, 45], [31, 20, 100]]) {
   test(`3 · w ${w0} → ${w1} with the ramp 'start' on a ${L} m piece after a straight: the joint into it is within 1 mm (was 262 mm for 31 → 12 on 100 m) and the steps between segments are gone (was 4.8 m)`, () => {
     const m = measure(run([{ length: 100, family: 'bowl', first: { w: w0 } }, { length: L, transition: { w: 'start' }, targets: { w: w1 } }]));

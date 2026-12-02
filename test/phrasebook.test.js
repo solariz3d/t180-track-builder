@@ -1,4 +1,4 @@
-// Tests for src/doc/phrasebook.js (D175): the starter phrasebook. Each phrase resolves, builds (with the self-check on)
+// Tests for src/doc/phrasebook.js: the starter phrasebook. Each phrase resolves, builds (with the self-check on)
 // and validates with no red at its default tempo; placing it is one undo step; its words are the grammar its sources
 // state; and a saved document keeps the name it stored, whatever the phrasebook now calls it.
 'use strict';
@@ -23,7 +23,7 @@ function run(name, { designSpeed = MACH6.designSpeedKmh / 3.6, words } = {}) {
 }
 
 test('the phrasebook holds the four starter phrases ARCHITECTURE §2 and FINDINGS name', () => {
-  assert.deepStrictEqual(PHRASES.map((p) => p.name), ['step flow', 'S', 'bowl hairpin', 'spiral climb']);   // D180: the order whose chain is clean
+  assert.deepStrictEqual(PHRASES.map((p) => p.name), ['step flow', 'S', 'bowl hairpin', 'spiral climb']);   // the order whose chain is clean
 });
 
 for (const { name } of PHRASES) {
@@ -70,7 +70,7 @@ test('the grammar holds in every phrase: never straight into tight, in or out', 
 });
 
 test('the spiral\'s climb is what keeps it clear: without it the lap stacks on its own start (red)', () => {
-  // only the climb taken away: the phrase's named angles stay (D182: they are no longer the defaults)
+  // only the climb taken away: the phrase's named angles stay (they are no longer the defaults)
   const flat = phrase('spiral climb').words.map((w) => ({ word: w.word, opts: { dir: w.dir, tempo: w.tempo, font: w.font, handles: { ...w.handles, climb: 0 } } }));
   const red = run('spiral climb', { words: flat }).r.red.map((x) => x.reason);
   assert.ok(red.includes('stacked-within-2m') || red.includes('self-intersection'), JSON.stringify(red));
@@ -119,7 +119,7 @@ test('the spiral climbs 6° and comes back to level, so the next word starts fla
   assert.ok(Math.abs(phrase('spiral climb').words[0].handles.climb - 6 * DEG) < 1e-12);
 });
 
-// ── D180: chained, the starter phrases come out clean (A's check of the installed app found the old order red) ──
+// ── Chained, the starter phrases come out clean (a check of the installed app found the old order red) ──
 const chainRed = (names) => {
   let d = D.createDoc('chain'); for (const n of names) d = placePhrase(d, n);
   const segs = D.resolve(d).segments;

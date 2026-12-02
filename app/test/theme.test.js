@@ -283,8 +283,7 @@ test('the canvas layers and overlays name no chrome colour of their own: they re
   assert.match(read('core/selectionlayer.js'), /'#ffb020'/); assert.match(read('core/flightlayer.js'), /'#7fd8ff'/);
 });
 
-// L249, THE CHROME REFACTOR (the user, 2026-11-26 04:49: "the refactor looks good enough"; the spec is the lighthouse repo's briefs/t180_ui_refactor_spec.md, the packet
-// loop/packet_t180_chrome_refactor_ACE_2026-11-26.md). These rows read the CSS as written: index.html's <style> block (SIGIL and every look's shared rules) and the five
+// THE CHROME REFACTOR: these rows read the CSS as written: index.html's <style> block (SIGIL and every look's shared rules) and the five
 // skins. The computed values in the page are texture-page.test.js rows 13 and 14; the label windows' radius is markwindow.test.js W7.
 const L249_FACTOR = { sigil: 0.5, glass: 0, aurora: 0.75, aqua: 1, skyline: 1, 'skyline-night': 1 };
 /** the CSS sources of the chrome: index.html's style block, then each skin, comments blanked (line numbers kept) */
@@ -348,7 +347,7 @@ test('L249 one radius scale: SIGIL sets the factor .5 and r1..r4 (2, 4, 8, 12 px
   assert.deepEqual(missing, [], 'each look\'s factor (spec §1) and hover steps (§6)');
   const over = [];
   for (const d of declarations(/^border(-(top|bottom)-(left|right))?-radius$/)) {
-    if (/#install > button/.test(d.sel)) continue;   // Export to Assetto Corsa, the one capsule (spec §3), in the looks at factor 1
+    if (/#install > button/.test(d.sel)) continue;   // Export to Assetto Corsa, the one capsule, in the looks at factor 1
     const lits = [...d.value.replace(/var\([^)]*\)/g, '').matchAll(/(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
     if (lits.some((v) => v > 12)) over.push(`${d.at} ${d.sel}: ${d.value}`);
   }

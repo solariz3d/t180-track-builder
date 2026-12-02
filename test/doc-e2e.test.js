@@ -75,7 +75,7 @@ test('words → closed loop → exported with every default → the kn5 reads ba
 });
 
 test('the same with a jump in the loop: the jump carries its landing ramp, and the whole lap exports and reads back', (t) => {
-  // the jump NAMED (12 m across, 0.7 m down): from D182 the default jump is the library's p10 gap, 81 m, sized to be caught
+  // the jump NAMED (12 m across, 0.7 m down): the default jump is the library's p10 gap, 81 m, sized to be caught
   // at the 460 km/h design speed; this loop flies it at 300 km/h off a 4° climb, where 81 m is not caught at 6.3 g (red)
   // and the straights NAMED at 100 m: the default straight is now the library's median run, 48 m, shorter than a grid
   // of 4 and 2 pit boxes need (67.4 m, NO_START_STRAIGHT)
@@ -84,7 +84,7 @@ test('the same with a jump in the loop: the jump carries its landing ramp, and t
   const e = exportOrTodo(t, doc); if (!e) return;
   const k = checkEveryMarker(e.out, e.r);
   assert.ok(D.resolve({ ...doc, closed: false }).segments.some((g) => g.part === 'land'), 'the jump has its ramp');
-  // CHANGED D260: the export joins the road cells into chunks (src/export/acready.js mergeForAc), so the ramp's cells are no longer under w3's NAME in
+  // CHANGED: the export joins the road cells into chunks (src/export/acready.js mergeForAc), so the ramp's cells are no longer under w3's NAME in
   // the kn5. They are found by name in the same export written unmerged, and every one of their triangles must be in the kn5, with its material.
   const ramp = cellTris(readBack(buildExport(doc, { mergeMeshes: false }).kn5).meshes.filter((m) => /w3/.test(m.name))), shipped = cellTris(k.meshes);
   assert.ok(ramp.size > 0, 'the jump word\'s road has cells in the unmerged export');

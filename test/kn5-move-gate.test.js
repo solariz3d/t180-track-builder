@@ -1,6 +1,6 @@
 // kn5-move-gate.test.js: node --test test/kn5-move-gate.test.js
 // tools/kn5-move-gate.cjs moves a sector gate (AC_TIME_n_L/_R) in an existing kn5 to the nearest flat station, by rewriting
-// the two dummies' matrices in place (D567). The scene here: a road 32.87 m wide along +z, banked 85° (a wall) for its
+// the two dummies' matrices in place. The scene here: a road 32.87 m wide along +z, banked 85° (a wall) for its
 // first 100 m and flat for the next 100 m, with the gate standing on the wall at s 50.
 const test = require('node:test');
 const assert = require('node:assert/strict');

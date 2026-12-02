@@ -1,5 +1,5 @@
 // undo-ghost.test.js: node --test app/test/undo-ghost.test.js
-// The user, 2026-11-25 01:33: "you should see the ghost of the piece you undo every time you undo, right now it just goes away and resets".
+// Every undo shows the ghost of the piece it takes back; before, the piece just went away.
 // After an undo that took a piece off the end, the shell holds the removed road as a GHOST (st.undoGhost), taken from the redo state it already has.
 //   R1  after extend then undo the ghost's road is the removed piece's (the very segments it had), and redo drops it with the document back to the same bytes
 //   R2  a new extend, candidate or brush stroke after an undo begins with no undo ghost; several undos show the LAST undo's piece only

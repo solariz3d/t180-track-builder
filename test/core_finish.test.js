@@ -1,12 +1,12 @@
 // core_finish.test.js: node --test test/core_finish.test.js
-// FINISH TO START (src/core/finish.js; the user, 2026-10-12: aligning the last turn onto the start straight by hand is the main problem; "Yes" to a tool
-// that ADDS road from the end to the start). Rows:
+// FINISH TO START (src/core/finish.js; 2026-10-12: aligning the last turn onto the start straight by hand is hard, so a tool
+// ADDS road from the end to the start). Rows:
 //   1  the plan-view routes: each turn-straight-turn the solver gives, laid out arc by arc, ends exactly on the start pose (position and heading)
 //   2  straight ahead: an end behind the start, pointing at it, is one straight of the gap, no turns
 //   3  a track is finished: new pieces only (every piece the user built is the very same object), the loop is closed, and the new road reaches the start
 //   4  refusals by name: a closed loop, an empty track
 //   5  an end upside down rolls upright on a straight of its own onto the start
-//  17  (D357) an end straight behind the start, on its line and pointing the same way (8, 20 and 40 m), is finished with that straight, not a loop
+//  17  an end straight behind the start, on its line and pointing the same way (8, 20 and 40 m), is finished with that straight, not a loop
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -61,7 +61,7 @@ test('row 4: refusals by name: a closed loop, an empty track', () => {
   assert.throws(() => F.finishToStart(D.createDoc('empty')), (e) => e.name === 'CoreError' && e.code === 'EMPTY');
 });
 
-// D331: the rule changed. The roll was always the LAST piece onto the start; that road left the surface on this very fixture (the checker's lap proof: the car leaves the road at 3.59 km, the
+// The rule changed. The roll was always the LAST piece onto the start; that road left the surface on this very fixture (the checker's lap proof: the car leaves the road at 3.59 km, the
 // old order's result), so the roll is laid first, on its own straight at the end, when rolling last would leave the road (row 10). Still never in a turn, still on a straight of its own.
 test('row 5: an end upside down rolls back upright on a straight of its own (last onto the start, or first when that keeps the car on the road), never in a turn, and the lap closes with the bank of the start', () => {
   let d = openTrack(); d = extend(d, { length: 400, transition: 390, targets: { phi: Math.PI } });   // the end rolled over gently (under the bar): bank 180°
@@ -146,14 +146,14 @@ test('row 11: F.roadHold is the own test of the lap proof: the same place on the
 // when no road the car can stay on exists from where the track ends (here it has dropped 148 m and points down 18 degrees), Finish says so by name, with where and how hard, and what to
 // do, instead of closing the loop into a lap the checker fails (the old answer on this track: a closed loop the car leaves at 2.2 km)
 test('row 13: an end Finish cannot close onto a road the car stays on is refused by name, with where the car leaves the road and what to change', () => {
-  // AMENDED (D434, seat O; the librarian's ruling (b), librarian/2026-10-18.md 20:44): the drop is kv −0.0015, was −0.001. Since D434 Finish banks the curves it lays, and
-  // at −0.001 its new road now holds the car (finish.js roadHold 2.31 g), so it closes. Finish gates only the road it lays (ruled: a whole-lap gate would stop it closing
-  // any lap with a red in the user's own road), so that lap closes although the checker fails it on the user's own drop; the assertion after this one holds that.
-  // −0.0015 is refused before and after D434 (exo_memory/handback/p-d434-O_2026-10-22_evidence/row13.js)
+  // AMENDED: the drop is kv −0.0015, was −0.001. Finish now banks the curves it lays, and
+  // at −0.001 its new road now holds the car (finish.js roadHold 2.31 g), so it closes. Finish gates only the road it lays (a whole-lap gate would stop it closing
+  // any lap with a red in the user's own road), so that lap closes although the checker fails it on the track's own drop; the assertion after this one holds that.
+  // −0.0015 is refused before and after that change
   const dropped = (kv) => { let d = D.createDoc('dropped'); d = extend(d, { length: 300 }); d = extendTurnBy(d, { length: 400 }, 90 * DEG); d = extend(d, { length: 600, transition: 300, targets: { kv } }); return extend(d, { length: 100, targets: { kv: 0 } }); };
   const d = dropped(-0.0015);
   assert.throws(() => F.finishToStart(d), (e) => e.name === 'CoreError' && e.code === 'FINISH_LEAVES_ROAD' && /the car would leave the road at [0-9]+[.][0-9][0-9] km [(]a load of -?[0-9]+ g/.test(e.message) && /[0-9.]+ m below it/.test(e.message) && /level and straighten the last pieces/.test(e.message), 'refused by name');
-  // D434: at −0.001 Finish closes (the road it lays holds the car), and the checker names where the car leaves: about 1,206 m, on the user's own 600 m drop
+  // At −0.001 Finish closes (the road it lays holds the car), and the checker names where the car leaves: about 1,206 m, on the track's own 600 m drop
   // (700–1,300 m), not on the new road (from 1,400 m)
   const shallow = dropped(-0.001), r = F.finishToStart(shallow), lap = lapOf(r.doc), first = (lap.where || [])[0];
   assert.equal(r.doc.closed, true, r.plan.report);
@@ -201,7 +201,7 @@ test('row 7: the one-turn routes, laid out, end on the start pose; none tighter 
   assert.deepEqual(F.oneTurnRoutes([0, 0], 0, [5, 3], Math.PI / 2), [], 'a turn tighter than the floor is no route');
 });
 
-// D337 (2026-10-16, reported on ELYSIUM: the end was hand-built to within a hair of the start, and Close laid 2.2 km of new road in a loop). The routes join two
+// (2026-10-16, reported on ELYSIUM: the end was hand-built to within a hair of the start, and Close laid 2.2 km of new road in a loop). The routes join two
 // poses with turns of a fixed radius, and between two poses that almost coincide every such route is a full circle. An end already at the start is closed by
 // the SMALLEST change: the shortest stretch of the last pieces that Close can bend onto the start, with no new road.
 function quarterTrack() {
@@ -243,7 +243,7 @@ test('row 15: the reported near-closed save closes by bending its last pieces: n
   assert.equal(v.lap.ok, true, `the lap proves: ${JSON.stringify(v.lap).slice(0, 300)}`);
 });
 
-// D342 (the FINISH_NEAR refusal, which no row reached): an end ON the start whose last piece is a crest the car leaves at full speed. Every bend window
+// The FINISH_NEAR refusal, which no row reached: an end ON the start whose last piece is a crest the car leaves at full speed. Every bend window
 // Finish tries holds that piece, so each fails the road test, and Finish refuses by name instead of laying a loop
 test('row 16: an end at the start whose every bend leaves the road is refused by name (FINISH_NEAR), never given new road', () => {
   let d = D.createDoc('crest'); d = extend(d, { length: 400 }); d = extendTurnBy(d, { length: 300 }, 90 * DEG); d = extend(d, { length: 600 }); d = extendTurnBy(d, { length: 300 }, 90 * DEG); d = extend(d, { length: 400 }); d = extendTurnBy(d, { length: 300 }, 90 * DEG); d = extend(d, { length: 600 }); d = extendTurnBy(d, { length: 300 }, 90 * DEG);
@@ -252,7 +252,7 @@ test('row 16: an end at the start whose every bend leaves the road is refused by
   assert.throws(() => F.finishToStart(open), (e) => e.name === 'CoreError' && e.code === 'FINISH_NEAR' && /too close for new road/.test(e.message), 'refused by name');
 });
 
-// D357 (B's find at D339): an end straight behind the start, on the start's own line and pointing the same way, was finished with a 360° loop (1885, 1905 and
+// An end straight behind the start, on the start's own line and pointing the same way, was finished with a 360° loop (1885, 1905 and
 // 1925 m at R 300). routes() offers the plain straight first (row 2), but Close cannot bend a lone straight (nothing in it changes the length along the road), so
 // it refused, and at 8 m the straight was under the floor and never laid. The bound: under 3x the gap plus the turn-in, and the turn-in here is 0 (no heading to turn)
 const stadiumBehind = (g) => { let d = D.createDoc('stadium'); d = extend(d, { length: 400 }); d = extendTurnBy(d, { length: 1000 }, 180 * DEG); d = extend(d, { length: 400 + g }); return extendTurnBy(d, { length: 1000 }, 180 * DEG); };

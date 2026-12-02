@@ -1,14 +1,14 @@
 // core_extra_corner.test.js: node --test test/core_extra_corner.test.js
-// AN EXTRA CORNER IS AS FREE AS THE FIRST (the user, 2026-11-10, on 0.4.40: "making a short turn, say a 90 degree, you cannot then add the extra turn to bend it 45
-// degrees ahead to then make a straight, it doesnt let you go past 2.64ish degrees"; his picture: "it should be free to continue bending even on a shorter section").
+// AN EXTRA CORNER IS AS FREE AS THE FIRST (a reported case of 2026-11-10, on 0.4.40: on a short 90 degree turn, an
+// extra turn of 45 degrees could not be added; it stopped near 2.64 degrees. A short section is free to keep bending).
 // The first corner of a piece is laid at any angle over any span that has a free control point; an extra corner (the turn and the climb lists, src/core/turnby.js) was
-// also held to the route's comfort bar, 31.5·√(degrees), so on his 125 m piece an extra past about 2 degrees was refused. Now an extra corner is refused only for what
-// the same corner laid first over its span would be: having no room for its ease (the knot floor, cornerMinM). His track (test/fixtures/extra-turn-short-2026-11-10.t180track):
+// also held to the route's comfort bar, 31.5·√(degrees), so on a 125 m piece an extra past about 2 degrees was refused. Now an extra corner is refused only for what
+// the same corner laid first over its span would be: having no room for its ease (the knot floor, cornerMinM). The reported track (test/fixtures/extra-turn-short-2026-11-10.t180track):
 // a 1,000 m straight, then a 125 m piece turning −90°.
-//   1  his 125 m piece is the −90° corner laid on his straight (the fixture is what the rows below lay on)
+//   1  its 125 m piece is the −90° corner laid on its straight (the fixture is what the rows below lay on)
 //   2  −90° in 125 m with an extra −45° from 62.5 m is laid: the built road turns −135° exactly, the piece ends straight, and before the mark it is the −90° corner's own
 //   3  the same with an extra +45°: −45° in all, ending straight
-//   4  every extra his drag passed through is laid exact: 1.96° (where it held), 2.64° (what he could not pass), 5°, 20°, 90°
+//   4  every extra the reported drag passed through is laid exact: 1.96° (where it held), 2.64° (where it stopped), 5°, 20°, 90°
 //   5  the climb list the same: +30° in 125 m with an extra −20° from 62.5 m is laid, pitching +10° in all and ending at a steady pitch
 //   6  a span under the knot floor is still refused by name, turn and climb, with the length it needs; at the floor it is laid
 //   7  the shortest the panel reads for an extra corner (cornerChangeMinM: its offers, default marks and drag hold) is the knot floor, whatever the degrees
@@ -28,7 +28,7 @@ const TB = require('../src/core/turnby.js');
 
 const DEG = Math.PI / 180;
 const HIS = D.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'extra-turn-short-2026-11-10.t180track'), 'utf8'));
-const straight = Object.freeze(D.checkDoc({ ...HIS, pieces: HIS.pieces.slice(0, 1) }));   // his track up to the 125 m piece
+const straight = Object.freeze(D.checkDoc({ ...HIS, pieces: HIS.pieces.slice(0, 1) }));   // the reported track up to the 125 m piece
 const head = (d) => d.pieces[d.pieces.length - 1];
 const corner = (k, deg, extra, from = 62.5, L = 125) => TB.extendCorner(straight, { length: L, [k]: deg, changes: { [k]: [{ from, deg: extra }] } });
 /** The heading (or pitch) change over the head piece on the adapter's built path, degrees (core_additive.test.js pathTurn). */

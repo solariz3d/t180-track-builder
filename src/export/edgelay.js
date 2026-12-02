@@ -1,11 +1,10 @@
-// edgelay.js: THE EDGE the export lays beside and under an equation-core road, as ONE composition the export and the preview share (D680).
-// The user, 2026-11-29 01:10: "one thing that sticks in my head, is the miss match between the in game export having the apron, and then it doesnt show in the preview
-// in track builder". So the preview draws the apron's top, its join and the underside skin from THESE functions, never from a second drawing of them; where they cannot
+// edgelay.js: THE EDGE the export lays beside and under an equation-core road, as ONE composition the export and the preview share.
+// The in-game export has the apron, so the preview shows it too: the preview draws the apron's top, its join and the underside skin from THESE functions, never from a second drawing of them; where they cannot
 // run per frame the preview keeps their output (app/preview/edgejob.js builds it off the page), and a row compares the two vertex for vertex
 // (app/test/edge-preview.test.js row 1: the preview's edge against fromwords.js buildFromSegments' acScene, to 1e-6 m).
 //
 //   edgeOptsOf(doc)                       the export options a track document sets for its edge, set fields only ({} for a track that set none): `edgeApronM`, `edgeApronSlopeDeg`,
-//                                         `undersideDepthM` (the last two from A's D680 role 2; the export and the preview read all three since the merge)
+//                                         `undersideDepthM` (the export and the preview read all three)
 //                                         (Track ▸ Edge apron, coreshell.js exportArgs). A field a document adds for its edge is read HERE, so the export and the preview get it at once.
 //   layEdge(scene, mesh, segs, o, lane)   the scene with the edge laid, exactly the export's step (fromwords.js, after the pit boxes and before the catch): the underside skin
 //                                         (underskin.js withUnderskin) at the track's depth, the apron at its width and slope (apron.js apronSettingsOf: `edgeApronM`,
@@ -15,7 +14,7 @@
 //                                         weldSeams and weldApronJoints over the whole scene (the welds read the road beside the edge), then only the EDGE classes, merged by the
 //                                         export's mergeForAc. The export lays the edge on the road as the texture set dresses it (fromwords.js: withTextureSet first), and the
 //                                         light hull keeps every row where the texture coordinates jump, which an undressed road's do every 2 m; so a caller drawing what the
-//                                         export writes passes the dressed road (app/preview/edgejob.js, D680 role 4: B's read found the preview's underside 0.0194 m off the page's).
+//                                         export writes passes the dressed road (app/preview/edgejob.js: an undressed road put the preview's underside 0.0194 m off the page's).
 //                                         -> { materials, root: { children: [mesh nodes] } } in world space.
 //   edgeReachM(o)                         how far from the road the edge reaches: the apron's width plus the skin's depth (`undersideDepthM`, default UNDERSKIN_OFFSET_M)
 //   EDGE                                  the node names that are the edge: 1ROAD_APRON_ / 1GRIPnnn_APRON_ (the apron's top, physics), APRONSIDE_ (the side face, width 0),
@@ -29,8 +28,8 @@ const { flattenForAc, weldSeams, weldApronJoints, mergeForAc } = require('./acre
 
 const EDGE = /^(1(?:ROAD|GRIP\d{3})_APRON_|APRONSIDE_|APRONLIP_|UNDERSKIN_)/;
 
-// the document's edge fields, by the keys the export reads them by (the same names in the document and the export's options; apron.js apronSettingsOf from the merge
-// with A's D680 role 2, agreed through the librarian 2026-11-29: "an object carrying any of edgeApronM / edgeApronSlopeDeg / undersideDepthM")
+// the document's edge fields, by the keys the export reads them by (the same names in the document and the export's options; apron.js apronSettingsOf:
+// an object carrying any of edgeApronM / edgeApronSlopeDeg / undersideDepthM)
 const EDGE_FIELDS = Object.freeze(['edgeApronM', 'edgeApronSlopeDeg', 'undersideDepthM']);
 function edgeOptsOf(doc) {
   if (!doc || typeof doc !== 'object') throw new TypeError('edgeOptsOf: needs a track document');
@@ -45,9 +44,9 @@ function edgeOptsOf(doc) {
 function edgeReachM(o = {}) { const a = apronSettingsOf(o); return a.widthM + a.depthM; }
 
 function layEdge(scene, mesh, segs, o = {}, lane = null) {
-  // the merge of A's D680 role 2 (pane C): the width, the slope and the underside's depth, each the default when unset, read in the one place the export reads them
+  // the width, the slope and the underside's depth, each the default when unset, read in the one place the export reads them
   const a = apronSettingsOf(o);
-  // D683: the skin is shaped round the track's own plank (underskin.js hullPlank), so it is handed the width and the slope as well as the depth
+  // the skin is shaped round the track's own plank (underskin.js hullPlank), so it is handed the width and the slope as well as the depth
   // and whether the slope is measured from level (a slope the track sets), so the skin and the plank are laid round the same plank, row by row
   const aproned = withApron(withUnderskin(scene, mesh, segs, { depthM: a.depthM, widthM: a.widthM, slopeDeg: a.slopeDeg, level: a.level }), mesh, segs, { widthM: a.widthM, slopeDeg: a.slopeDeg, depthM: a.depthM, level: a.level, lane });
   return o.lightHull !== false ? withLightHull(aproned, mesh, segs) : aproned;

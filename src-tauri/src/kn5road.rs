@@ -1,4 +1,4 @@
-// kn5road.rs (L250, pane O): a reference track's ROAD from its kn5 files, for the shadow layer's "Road" mode (reference.rs gives the "Line").
+// kn5road.rs: a reference track's ROAD from its kn5 files, for the shadow layer's "Road" mode (reference.rs gives the "Line").
 // READ ONLY: nothing here writes, moves or creates anything in Assetto Corsa's folder.
 //
 //   read_road(tracks, track, layout) -> Road: every mesh of the layout's kn5 files that AC counts as valid track, in world space, merged into
@@ -13,9 +13,9 @@
 // WHICH MESHES. AC's own defaults (system/data/surfaces.ini) mark ROAD and KERB valid track; the layout's surfaces.ini (<layout>/data/, else data/)
 // adds every KEY with IS_VALID_TRACK=1. A mesh is that surface when its name is digits, then the key, then an end, a digit or a separator (anything
 // but a letter): "1ROAD", "01ROAD_SUB", "1KERB2", "21TARMAC-X011", but not "1KERBGRASS" for KERB. Not "the run of letters equals": on L, 30 of 61
-// layouts have a valid key with a '-' or '_' in it, and the letter-run rule loses 11.7 million triangles of their road. The end after the key (pane E's
-// read, L250) keeps exactly the same 30,781,955 triangles on L as a bare "starts with" and does not take a longer name for a shorter key (tools/kn5.cjs
-// over every installed kn5; pane O's L250 hand-back). Inferred, not read from AC's code: the tightest rule every installed layout agrees with.
+// layouts have a valid key with a '-' or '_' in it, and the letter-run rule loses 11.7 million triangles of their road. The end after the key
+// keeps exactly the same 30,781,955 triangles on L as a bare "starts with" and does not take a longer name for a shorter key (tools/kn5.cjs
+// over every installed kn5). Inferred, not read from AC's code: the tightest rule every installed layout agrees with.
 //
 // THE START, for placing the road where a layout has no AI line (15 of 61 on L): the AC_START_0 dummy, its position and its forward axis (the third
 // row of its world matrix, as tools/kn5.cjs's `fwd`; within 6.3 degrees of the AI line's way on all but one layout on L). Else the time line: the
@@ -452,7 +452,7 @@ mod tests {
 
     #[test]
     fn a_longer_name_is_not_taken_for_a_shorter_key() {
-        // KERB is valid and KERBGRASS is a surface that is not: after the key comes an end, a digit or a separator, never a letter (pane E's read, L250)
+        // KERB is valid and KERBGRASS is a surface that is not: after the key comes an end, a digit or a separator, never a letter
         let keys = valid_keys(Some("[SURFACE_0]\nKEY=KERBGRASS\nIS_VALID_TRACK=0\n"));
         let kept: Vec<&str> = ["1KERBGRASS", "1ROADSIDE", "1KERB", "1KERB2", "1KERB_A", "1ROAD-SUB", "1ROAD.001"].into_iter().filter(|n| is_valid_track(n, &keys)).collect();
         assert_eq!(kept, vec!["1KERB", "1KERB2", "1KERB_A", "1ROAD-SUB", "1ROAD.001"]);
@@ -700,8 +700,8 @@ mod tests {
         fs::remove_dir_all(&t).ok();
     }
 
-    // ---- on the installed tracks: ignored, because they need L's AC folder and pane B's LOCAL key (gitignored: it holds the names) ----
-    // T180_AC_TRACKS = AC's content\tracks; T180_REFERENCE_KEY = pane B's out\reference-key.json. Names are never printed: "reference track 1".., "layout 7"..
+    // ---- on the installed tracks: ignored, because they need L's AC folder and a LOCAL key (gitignored: it holds the names) ----
+    // T180_AC_TRACKS = AC's content\tracks; T180_REFERENCE_KEY = a local out\reference-key.json. Names are never printed: "reference track 1".., "layout 7"..
     //   cargo test --lib kn5road -- --ignored --nocapture --test-threads=1
 
     fn installed() -> PathBuf { PathBuf::from(std::env::var("T180_AC_TRACKS").expect("T180_AC_TRACKS names AC's content\\tracks")) }
@@ -718,7 +718,7 @@ mod tests {
     fn ms(t: std::time::Instant) -> f64 { t.elapsed().as_secs_f64() * 1e3 }
 
     /// tools/kn5.cjs readKn5 over the same layout, choosing files and meshes by the same rules, in node. Prints
-    /// { files, missing, meshes, triangles, vertices, hash (FNV-1a over each kept mesh's f32 positions then u16 indices), runRuleTriangles (pane B's L243 rule),
+    /// { files, missing, meshes, triangles, vertices, hash (FNV-1a over each kept mesh's f32 positions then u16 indices), runRuleTriangles (the letter-run rule),
     ///   startsWithTriangles (cac348e's rule), dummies: [[name, pos, fwd]] (kn5.cjs:30, every file in order), start: { pos, T, from } | null (the same choice) }.
     const KN5_CJS: &str = r#"
 const fs = require('fs'), path = require('path');

@@ -1,4 +1,4 @@
-// reference.rs (L243, a first look): the installed tracks the user may show as a REFERENCE, a shadow layer under their own road
+// reference.rs (a first look):the installed tracks the user may show as a REFERENCE, a shadow layer under their own road
 // (src/reference/ribbon.js draws it). READ ONLY: nothing here writes, moves or creates anything in Assetto Corsa's folder.
 //
 //   list_layouts(tracks) -> every track folder under content/tracks and each of its layouts, with whether it has ai/fast_lane.ai and the

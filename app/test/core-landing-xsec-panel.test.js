@@ -1,7 +1,7 @@
 // core-landing-xsec-panel.test.js: node --test app/test/core-landing-xsec-panel.test.js
-// D677 C1, THE LANDING'S CROSS-SECTION, the panel's half (the core's rows: test/core_landing_xsec.test.js, C-1 to C-6). After a bare flight the panel sends the
+// THE LANDING'S CROSS-SECTION, the panel's half (the core's rows: test/core_landing_xsec.test.js, C-1 to C-6). After a bare flight the panel sends the
 // typed width, cup, edges and edge start as `first` (as it does on an empty track, out.first), so Extend lays the landing AT them; the turn, climb and bank are not
-// sent there (the landing starts level at its flight's bank). The plan: lighthouse exo_memory/loop/plan_t180_cross_section_2026-11-26.md (c), consumers panel.js :266, :295, :545.
+// sent there (the landing starts level at its flight's bank). Consumers: panel.js :266, :295, :545.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');

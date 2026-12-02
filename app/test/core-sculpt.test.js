@@ -1,6 +1,5 @@
 // core-sculpt.test.js: node --test app/test/core-sculpt.test.js   (under the heavy-run lock)
-// SCULPT (the user, 09:17: "a separate mode to sculpt pieces once they are already put down, so they don't change the structure of the rest of the track, it's mostly just banking and
-// cupping tweaks"). The shell's Sculpt mode (app/core/coreshell.js setSculpt, beginSculpt, sculptTo, endSculpt) and its guard (app/core/centreline.js). GEOMETRY tier for the guard: the claim
+// SCULPT (a separate mode that reshapes pieces already put down, mostly bank and cup tweaks, without changing the structure of the rest of the track). The shell's Sculpt mode (app/core/coreshell.js setSculpt, beginSculpt, sculptTo, endSculpt) and its guard (app/core/centreline.js). GEOMETRY tier for the guard: the claim
 // is that the CENTRELINE is bit-identical, so the rows compare every sample's position and tangent with Object.is, at the preview's step (2 m) and a finer one (1 m). Rows:
 //   1  every shape channel, on every kind of piece it applies to, leaves every centreline sample bit-identical (and the document did change)
 //   2  one drag is ONE undo step, and Undo gives back the very same document
@@ -181,20 +180,20 @@ test('row 9 (D243 F3): the refusal says the REAL reason in plain words, never an
 
 function close(a, b, eps) { assert.ok(Math.abs(a - b) <= eps, `${a} is not within ${eps} of ${b}`); return true; }
 
-// The user (18:21-18:24): the bank "continues after 360 forever instead of resetting back to 0 ... same for -360 if it banks the other way". The bank keeps within
+// A bank does not run on past 360 (or -360) forever. The bank keeps within
 // ONE turn and keeps its SIGN, shown and applied (370 -> 10, -370 -> -10, 300 stays 300, 400 -> 40), in the Extend field and ghost handle, Sculpt's bank handle and the bank
 // brush; no nearest-equivalent rewrite; the stored winding of existing tracks and the core are untouched.
-// AMENDED BY NAME (D677 (2), his answer 6 of 2026-11-27 01:11, lighthouse exo_memory/briefs/t180_unmakeable_shapes.md:68; the rule changed): Sculpt's bank handle and
-// the bank brush carry past a turn, applied as given (350 + 20 -> 370), as a typed bank does since D677; what is SHOWN still keeps within one turn (the handle's
-// label, 370 shows 10). The ghost's bank handle lays in the head's turn from a head past a turn (since 2067c88, core-pieces-ui's D677 ghost row) and, crossing a
-// full turn from inside one, still writes the field within one turn (core-pieces-ui D259). The two D259 rows below are amended; app/test/core-bank-carry.test.js S1 to
+// AMENDED BY NAME (2026-11-27, the rule changed): Sculpt's bank handle and
+// the bank brush carry past a turn, applied as given (350 + 20 -> 370), as a typed bank now does; what is SHOWN still keeps within one turn (the handle's
+// label, 370 shows 10). The ghost's bank handle lays in the head's turn from a head past a turn (since 2067c88, core-pieces-ui's ghost row) and, crossing a
+// full turn from inside one, still writes the field within one turn (core-pieces-ui). The two wrap rows below are amended; app/test/core-bank-carry.test.js S1 to
 // S3 are the new rule's rows.
 const DEGR = Math.PI / 180;
 const midBank = (s) => s.sculptInfo().values.phi;
 const sculptBank = (s, deg) => { s.beginSculpt({ channel: 'phi' }); s.sculptTo(deg * DEGR); s.endSculpt(); };
 // the brush fits its change into the piece's control points, so its centre does not land EXACTLY on the asked value: its gain there is measured 0.985 (brush,
 // piece 0) to 0.995 (Sculpt, piece 2), with or without the wrap. So each check is the RULE, within 3% of the change sent: at b0 + delta, as given, past a turn too
-// (D677 (2); it was within one turn, at wrapTurn(b0 + delta)), where b0 is the bank as it really is under the drag
+// (it was within one turn, at wrapTurn(b0 + delta)), where b0 is the bank as it really is under the drag
 const near = (got, want, b0, what) => assert.ok(Math.abs(got - want) <= 0.03 * Math.abs(want - b0) + 1e-6, `${what}: got ${got}, want ${want} (from ${b0})`);
 test('D259 (amended D677 (2)): a Sculpt bank drag from 350 by +20 rolls on to about 370, from -350 by -20 to about -370, and 300 stays about 300; the handle\'s label shows them within one turn', async () => {
   const HD = require('../core/handles.js');

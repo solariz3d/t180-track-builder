@@ -1,6 +1,6 @@
 // undo-reopen.test.js: node --test app/test/undo-reopen.test.js
-// The user, 2026-10-13, ELYSIUM reopened: "when I do undo and control z, it freezes like its trying to do something, but then when it releases its the same".
-// Measured on his 24 km track: each undo took 54 to 102 s, the last steps were start-line moves (nothing visible), and one step changed nothing at all. Rows:
+// A reported case, 2026-10-13, ELYSIUM reopened: undo (Ctrl+Z) froze the window for a long time and then left the track the same.
+// Measured on a 24 km track: each undo took 54 to 102 s, the last steps were start-line moves (nothing visible), and one step changed nothing at all. Rows:
 //   1  the history never keeps a step whose document has the same content as the one before (a commit, or a drag moved and put back)
 //   2  a reopened history shares every unchanged piece between its steps (the same object), as one made in this session does
 //   3  undo and redo say what they changed; with nothing to undo or redo they say so
@@ -25,7 +25,7 @@ async function built(storage = null) {
   const s = await createCoreShell(storage ? { storage, autosaveMs: 0 } : {});
   s.extend({ length: 300, family: 'bowl' });
   for (let i = 0; i < 3; i++) s.extend({ length: Q, transition: 40, targets: { kh: 1 / R } });
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this track's last straight runs back across its own first, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same piece made with the core (turnby.js extendCorner) and committed as its own undo step (commitDoc), as these rows read the history
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this track's last straight runs back across its own first, which the builder now refuses to lay (a track may not pass that close to itself, because of the bulk of the underside); the same piece made with the core (turnby.js extendCorner) and committed as its own undo step (commitDoc), as these rows read the history
   s.commitDoc(require('../../src/core/turnby.js').extendCorner(s.getState().history.present, { length: 200, targets: { e: 20 } }));
   assert.equal(s.getState().message, null, s.getState().message);
   return s;
@@ -63,7 +63,7 @@ test('row 4: the checker keeps its result when only the start moved, and re-chec
   s.commitDoc({ ...s.getState().history.present, name: 'renamed' });
   assert.equal(hows.slice(before).pop(), 'same', 'nothing in the road changed: the result stands');
   // AMENDED BY NAME (2026-11-03, the pass clearance): built()'s last straight crosses its first, and 100 m more lengthens that crossing, which the builder now refuses
-  // (the user: "forbid building the track a little closer because of the bulk of the underside"); the same piece made with the core and committed (commitDoc)
+  // (a track may not pass that close to itself, because of the bulk of the underside); the same piece made with the core and committed (commitDoc)
   s.commitDoc(require('../../src/core/turnby.js').extendCorner(s.getState().history.present, { length: 100 }));
   assert.notEqual(hows.slice(before).pop(), 'same', 'a new piece is checked');
   ctl.dispose();

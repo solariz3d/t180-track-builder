@@ -196,8 +196,8 @@ test('the ghost (the first word before anything is placed) carries its segments,
   assert.equal(g.segments.length, 1);
 });
 
-// ── 2026-09-29, the user: "the mouse look to be inverted from what is now left and right", "zoom in and out from all camera
-//    views with scroll wheel". Stated before these were written: a + yaw turns the view RIGHT on screen (what was ahead
+// ── 2026-09-29: the mouse look's left and right are inverted from before, and every camera view zooms with the scroll
+//    wheel. Stated before these were written: a + yaw turns the view RIGHT on screen (what was ahead
 //    slides left); every follow view comes nearer on a + wheel step and backs off on a −, keeps its own zoom per view, and
 //    stays inside [ZOOM.min, ZOOM.max]; in free mode the wheel flies along the view. ──
 const M = require(path.join(ADIR, 'camera', 'math.js'));
@@ -229,7 +229,7 @@ test('zoom in free mode flies along the view instead', () => {
   assert.ok(Math.abs(dot(sub(e1, e0), d) - 2 * C.ZOOM.freeStep) < 1e-9);
 });
 
-// ── L130-R: the overhead view, zoomed IN, was BLACK. Measured (scratchpad l130r/black2.js): the fit centres the view on the
+// ── The overhead view, zoomed IN, was BLACK. Measured: the fit centres the view on the
 //    track's box, and zooming in shrinks the view around that centre; on a curved or closed track the centre lies OFF the road,
 //    and with no ground drawn the view is empty: on a 400 m arc 0 of 201 centreline samples were in view from zoom 0.25 down, and
 //    on the stadium 0 of 217 from 0.12. Stated: the view slides from the box centre (zoom 1 and out: the whole track, unchanged)
@@ -257,7 +257,7 @@ test('zoom in free mode flies along the view instead', () => {
   });
 }
 
-// ── L132: the LENS (Ctrl + wheel in the preview): rig.lens(steps) moves the field of view, nothing else. Stated: a notch in is ×1/1.15
+// ── The LENS (Ctrl + wheel in the preview): rig.lens(steps) moves the field of view, nothing else. Stated: a notch in is ×1/1.15
 //    (a narrower view), a notch out the reverse, stepwise within 10°–100°; the reset returns the default; the eye, target and up of
 //    every view are the same at any lens (the framing is computed at the default lens, so the lens really zooms); the pose carries it. ──
 test('the lens: a notch in narrows the field of view by 1.15, out widens it, clamped to 10°–100°, and the reset returns the default', () => {
@@ -275,7 +275,7 @@ test('the lens changes the pose\'s fov and nothing else, in every view (the eye,
   }
 });
 
-// ── the user's feel: flying was slower the more the view looked down when W or S was held with Q or E ("0.0123× at −89°",
+// ── Flying was slower the more the view looked down when W or S was held with Q or E ("0.0123× at −89°",
 //    measured). Forward follows the view's pitch, up is the WORLD's up, so the two are not perpendicular and their sum is
 //    shorter than either. Stated: free.move(fwd, right, up) moves the eye by exactly hypot(fwd, right, up) METRES, in the direction
 //    of  d·fwd + r·right + U·up  (d the view direction, r = d × up normalised, U world up), at every pitch and yaw and for every

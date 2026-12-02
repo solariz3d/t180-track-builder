@@ -1,6 +1,6 @@
 // pick-cull.test.js: node --test app/test/pick-cull.test.js   (about two minutes: the reference pick reads every station)
 // The hover pick (app/preview/preview.js pickAcross) projected every station of the track on every pointer move and worked out the half-width of each one's segment:
-// the first hover over the user's 24 km ELYSIUM took about 20 s, and every move over a 100 km track 23 to 50 ms. It now skips the stations that cannot be within reach
+// the first hover over the 24 km ELYSIUM track took about 20 s, and every move over a 100 km track 23 to 50 ms. It now skips the stations that cannot be within reach
 // (boxes of stations, then a lower bound per station) and reads the half-width from a sealed copy of the cross-section. The answer must not change. Rows:
 //   1  the half-width read from the sealed copy is the plain one to the bit, for every segment of the fixtures, the ELYSIUM fixture and a 100 km track
 //   2  the pick with the cull is the pick without it (cull: false, which reads every station as before), field for field, at a fixed set of pointer positions in
@@ -24,7 +24,7 @@ async function resolvedOf(text) {
 }
 async function long100() {
   // AMENDED BY NAME (2026-11-02, the pass clearance): each 800 m piece keeps the turn before it, so this 100 km track circles back over itself again and again, which
-  // the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces from the core's own
+  // the builder now refuses to lay (the underside's bulk needs the clearance); the same pieces from the core's own
   // extendCorner (what the shell's extend runs), opened as a saved track is (adopt)
   const s = await createCoreShell({ autosaveMs: 0 }), R = 400, Q = (Math.PI * R) / 2, TB = require('../../src/core/turnby.js'); let m = 0, i = 0, d = s.getState().history.present;
   while (m < 100000) { if (i % 4 === 3) { d = TB.extendCorner(d, { length: Q, transition: 60, targets: { kh: (i % 8 === 3 ? 1 : -1) / R } }); m += Q; } else { d = TB.extendCorner(d, { length: 800, ...(i === 0 ? { family: 'bowl' } : {}) }); m += 800; } i++; }

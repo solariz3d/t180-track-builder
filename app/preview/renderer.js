@@ -12,8 +12,8 @@
 //                                                         see-through, with their own lines, after the placed track;
 //                                                         overlay = [{ positions (world line pairs), colour, alpha? }] drawn last,
 //                                                         over everything (the mirror ghost)
-//       extras.reference = { batches: [{ positions, normals, indices }], edges, model, colour?, alpha? }   (L243) ANOTHER TRACK'S ROAD
-//                   (src/reference/ribbon.js), drawn see-through BEFORE the placed road (L250), depth-tested and writing no depth, so the
+//       extras.reference = { batches: [{ positions, normals, indices }], edges, model, colour?, alpha? }   ANOTHER TRACK'S ROAD
+//                   (src/reference/ribbon.js), drawn see-through BEFORE the placed road, depth-tested and writing no depth, so the
 //                   user's road is drawn over it wherever the two overlap on screen and the reference never hides or tints it; `model` places
 //                   it (row-vector, no scale); its colour is the skin's --reference token (themeFrom), else REFERENCE.colour
 //       extras.look = 'ac' (the default) with extras.materialOf(batch) -> the EXPORTED material ({ name, shader, props,
@@ -22,7 +22,7 @@
 //                   uniformsFor gives, under aclook.js's ONE reference light. look 'words', or no materialOf, draws the
 //                   per-word colours instead. A sampler whose texture is not in extras.textures gets one white texel.
 //   r.setTheme({ sky, fog, edge, tie, grid, skyStyle, skyA, skyB, skyC, vignette })   a skin's 3D colours, its sky and its vignette (themeFrom(tokens) reads them)
-//   extras.edge = { batches, materialOf, far }   (D680) THE EDGE: the export's apron, join and underside skin as app/preview/edgelayer.js hands them (world space, merged
+//   extras.edge = { batches, materialOf, far }   THE EDGE: the export's apron, join and underside skin as app/preview/edgelayer.js hands them (world space, merged
 //                   as the kn5 holds them), drawn after the placed road, each batch its own chunk, whole and without road lines, where its box is nearer than `far`
 //                   to the eye (none beyond; no `far`, all). In the 'ac' look edge.materialOf(batch) gives its exported material; in 'words', the batch's colour
 //   extras.time = seconds, for the sky's drift (the preview hands 0 under prefers-reduced-motion)
@@ -74,7 +74,7 @@ void main(){
   float fog = clamp(exp(-uFogDensity * vDepth), 0.0, 1.0);
   gl_FragColor = vec4(mix(uFog, uColour * lit, fog), uAlpha);
 }`;
-// (the user, "test bump": "in the previewer it looks glitchy from the white lines"): a line is lifted 3 cm along the road's normal (look.js LIFT), and seen
+// (a reported case: the white lines looked glitchy in the previewer): a line is lifted 3 cm along the road's normal (look.js LIFT), and seen
 // nearly edge-on (a camera low over a long road, or a bump's tilted rows) those 3 cm part line and road by under a millimetre along the view ray, below what the
 // depth buffer tells apart at 150 m, so the lines came out dashed. Each line vertex is pulled toward the camera by LINE_BIAS in normalised depth (z -= LINE_BIAS w):
 // with the near plane at 0.5 m (app/camera/math.js) that is LINE_BIAS d² metres at distance d (2 mm at 10 m, 7 cm at 60 m, 45 cm at 150 m, 20 m at 1 km), growing
@@ -93,7 +93,7 @@ uniform vec3 uColour; uniform float uAlpha; uniform vec3 uFog; uniform float uFo
 /* uFade = (near, far): the line fades out between them (D179: ties at a distance); far <= near: no fade */
 void main(){ float fog = clamp(exp(-uFogDensity * vDepth), 0.0, 1.0); float f = uFade.y > uFade.x ? clamp((uFade.y - vDepth) / (uFade.y - uFade.x), 0.0, 1.0) : 1.0; gl_FragColor = vec4(mix(uFog, uColour, fog), uAlpha * f); }`;
 
-// THE SKY (the user, 2026-10-18: the skin's sky should stay put in the world as you move around, not follow the camera). A full-screen pass
+// THE SKY: the skin's sky stays put in the world as you move around, and does not follow the camera. A full-screen pass
 // drawn after the clear and before everything else, without depth: each pixel's ray is the camera's ROTATION only (skyBasis, from the inverse of the
 // view-projection with the eye at the origin), so turning moves the sky across the screen and moving or zooming does not. The pattern is the skin's style
 // (app/preview/sky/<style>.js: vec3 skyPattern(vec3 dir, float t)); 'none' draws no pass, which is today's frame call for call.
@@ -131,7 +131,7 @@ ${PASS_BAYER}${VIGNETTE_K}void main(){ float k = uVig * vig_k(gl_FragCoord.xy, u
   if (k > 0.0) c += (pass_bayer4(gl_FragCoord.xy) - 0.5) / 255.0;   // under the vignette the offset is doubled, one step either way (THE VIGNETTE)
   gl_FragColor = vec4(clamp(c + (pass_bayer4(gl_FragCoord.xy) - 0.5) / 255.0, 0.0, 1.0), 1.0); }`;
 const SKY_STRIP = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
-// THE VIGNETTE (the user, 2026-11-02: "a persistant render artifact below the red line i drew that traces it it follows me where eveer i go"). The soft
+// THE VIGNETTE (a reported case, 2026-11-02: a render artifact that stayed on the screen wherever the camera went). The soft
 // darkening toward the view's edges was a CSS radial-gradient on #preview::after, which the page composites in 8 bits with no dither, so over a dark sky
 // it showed as concentric steps pinned to the screen. Its shape is kept (vig_k: the old gradient's centre 55% across and 38% down, radii 120% of the
 // width and 90% of the height, clear to 55% of the way, then darkening linearly to 0.55 at 100%), and it is now applied where the final colour is
@@ -196,9 +196,9 @@ function skyBasis(pose, aspect) {
 
 const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
-// CHUNKS (the user, 2026-10-13: "the preview is so damn laggy" on ELYSIUM, 24 km). A batch is one ~2 m cell, so a long
+// CHUNKS (the preview was laggy on ELYSIUM, 24 km). A batch is one ~2 m cell, so a long
 // track was 12,069 surface draws and 24,233 line draws a frame: 11 fps on an RTX 5080, ~87 ms of JS per frame issuing
-// them (scratchpad perf/drive.js). Consecutive batches drawn alike (one material, or one colour) are now MERGED into a
+// them. Consecutive batches drawn alike (one material, or one colour) are now MERGED into a
 // chunk of at most CHUNK_V vertices, baked to world space with each batch's own model matrix (the same arithmetic the
 // shaders did with uModel), and the chunk is drawn once with the identity. ELYSIUM: 42 chunks, merged in ~80 ms.
 // A chunk is kept while its batches are the same arrays under the same matrices, so an extend re-merges only the chunk at
@@ -256,8 +256,8 @@ function chunkLines(c) {
 // the window (row-vector, world = local · model · xform). Its chunk is baked with the batch's own placed matrix as always, so it is reused from one step to the next, and only
 // the matrix it is drawn under changes: re-baking every chunk of a 10 km lap's moved road on every step was most of a drag frame (2026-10-20, a page profile of a sculpt drag on a 10 km lap)
 const chunkModel = (c) => (c.list && c.list[0] && c.list[0].xform) || c.model;
-// THE COARSE ROAD FAR AWAY (the user, 2026-10-31: "in the previewer, the track doesnt have to be full fidelity topography until it is exported to ease strain on
-// preview"). With `lod` asked for (the preview's placed track), a chunk whose nearest point is LOD_NEAR m or more from the eye is drawn from a THINNED index list over
+// THE COARSE ROAD FAR AWAY (the preview need not draw the track at full fidelity until it is exported, which eases the strain on the
+// preview). With `lod` asked for (the preview's placed track), a chunk whose nearest point is LOD_NEAR m or more from the eye is drawn from a THINNED index list over
 // its own vertices: in each cell every LOD_STEP[level]-th row and column, and always the first and last of each (the cell's ends and the road's two rims), so the road keeps
 // its outline and meets the next cell where it did. A chunk nearer than LOD_NEAR, a moved chunk (a drag's window) and the ghost are drawn whole: the triangles the
 // export meshes. Only what is drawn changes: the vertices, the mesh, the path, the checker and the readouts are the same objects as before. The ties fade out by
@@ -303,7 +303,7 @@ function coarseIndices(c, level) {
 const levelOf = (c, eye) => { if (!eye || chunkModel(c) !== c.model) return 0; const d = boxDistance(c, eye); return d < LOD_NEAR ? 0 : d < LOD_FAR ? 1 : 2; };
 const COLOURS = Object.freeze({ edge: [0.93, 0.93, 0.88], tie: [0.06, 0.07, 0.09], grid: [0.2, 0.23, 0.28], marker: [1.0, 0.62, 0.15], ghost: [0.73, 0.66, 1.0] });   // 2026-10-14, Sigil: the accent violet (#b9a8ff); was sky blue, which tinted the whole view
 const GHOST_ALPHA = 0.42;
-// (L243) the reference track's shadow: a cool teal, apart from the ghost's violet and the road's grey, faint, with brighter edges so its outline reads from overhead
+// the reference track's shadow: a cool teal, apart from the ghost's violet and the road's grey, faint, with brighter edges so its outline reads from overhead
 const REFERENCE = Object.freeze({ colour: [0.42, 0.98, 0.90], alpha: 0.45, edgeAlpha: 1 });
 // From a usability pass: the ties are one near-black line per station; from overhead or far
 // away they outnumber the pixels and hatch the lit road dark (measured: 42–51% of the overhead's drawn pixels near-black),
@@ -316,7 +316,7 @@ const CLEAR = Object.freeze([0.024, 0.023, 0.021]);   // 2026-10-14, Sigil: a wa
 const FOG = Object.freeze([0.07, 0.08, 0.1]);
 // a skin's 3D colours, read from the page's tokens (app/lib/tokens.js); each falls back to the literal here, which is SIGIL's token value too
 // and its sky, --sky-style (none when the page has none) with --sky-a, --sky-b and --sky-c, each falling back to the skin's --sky
-// (L250) and the reference track's shadow, --reference, so each skin can set it (none does yet: the default is REFERENCE.colour)
+// and the reference track's shadow, --reference, so each skin can set it (none does yet: the default is REFERENCE.colour)
 const themeFrom = (T) => { const sky = T.floats('--sky', CLEAR); return { sky, fog: T.floats('--fog', FOG), edge: T.floats('--road-edge', COLOURS.edge), tie: T.floats('--road-tie', COLOURS.tie), grid: T.floats('--ground-grid', COLOURS.grid), reference: T.floats('--reference', REFERENCE.colour),
   skyStyle: T.word('--sky-style', 'none'), skyA: T.floats('--sky-a', sky), skyB: T.floats('--sky-b', sky), skyC: T.floats('--sky-c', sky), vignette: T.word('--vignette', 'on') }; };
 
@@ -437,7 +437,7 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
     }
     gl.activeTexture(gl.TEXTURE0);
   }
-  // THE EDGE (D680): the export's own apron, join and underside skin (app/preview/edgelayer.js), already merged as the kn5 holds them, so each batch is drawn as its
+  // THE EDGE: the export's own apron, join and underside skin (app/preview/edgelayer.js), already merged as the kn5 holds them, so each batch is drawn as its
   // own chunk (never re-grouped: its box is what the distance cut reads), whole, with no road lines; only those whose box is nearer than `far` to the eye
   const edgeChunk = new WeakMap();
   function drawEdge(edge, acLook, vp, pose, images) {
@@ -479,7 +479,7 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
   function drawReference(ref, vp) {
     const model = new Float32Array(ref.model || IDENTITY), c = ref.colour || referenceColour;
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-    // no fog on the shadow: it is a guide, like the grid, and from an overhead 2-3 km up the fog left about 5 % of its colour (seen in the first pictures, L243)
+    // no fog on the shadow: it is a guide, like the grid, and from an overhead 2-3 km up the fog left about 5 % of its colour (seen in the first pictures)
     use(surf, vp); gl.uniform1f(surf.fogD, 0); gl.uniform1f(surf.alpha, ref.alpha === undefined ? REFERENCE.alpha : ref.alpha);
     gl.enableVertexAttribArray(surf.pos); gl.enableVertexAttribArray(surf.nrm);
     gl.uniformMatrix4fv(surf.model, false, model); gl.uniform3f(surf.colour, c[0], c[1], c[2]);
@@ -499,7 +499,7 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
     if (!blending) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
     for (const c of chunks) {
       const L = chunkLines(c); if (!L) continue;
-      const IDENTITY = chunkModel(c);   // the chunk's own matrix (the identity, or a moved road's xform); named so, the line below keeps the words a mutation harness anchors on (L17)
+      const IDENTITY = chunkModel(c);   // the chunk's own matrix (the identity, or a moved road's xform); named so, the line below keeps the words a mutation harness anchors on
       // THE WASH of what a sculpt drag moves: a chunk whose batches carry `tint` (trackmodel.js dragFrame) has its edge lines drawn in that colour, the uniform each chunk sets
       // already: no draw, no geometry and no upload added (a second blended pass of the moved road's surfaces cost row 3 about 0.5-0.8 ms a frame in headless Chrome, 2026-10-22)
       const tint = c.list && c.list[0] && c.list[0].tint;
@@ -585,7 +585,7 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
       if (skyProg) drawSky(skyBasis(pose, width / height), time, width, height); else if (vigProg) drawBackdrop(width, height);
       const vp = new Float32Array(M.viewProj(pose, width / height));
       if (extras.grid) { use(line, vp); gl.enableVertexAttribArray(line.pos); drawLines(extras.grid.positions, IDENTITY, gridColour, 1); }
-      // (L250) another track's road goes down BEFORE the user's: it writes no depth, so the user's road is drawn over it wherever they overlap (his road in front)
+      // another track's road goes down BEFORE the user's: it writes no depth, so the user's road is drawn over it wherever they overlap (the user's road in front)
       if (extras.reference && extras.reference.batches && extras.reference.batches.length) drawReference(extras.reference, vp);
       let chunks;
       if (look === 'ac' && typeof extras.materialOf === 'function') {

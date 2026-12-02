@@ -1,4 +1,4 @@
-// pitboxes.js (export): the PAINTED PIT BOXES wear the road (the user, 2026-10-09, asked which pits: "The painted pit boxes").
+// pitboxes.js (export): the PAINTED PIT BOXES wear the road (2026-10-09).
 //
 //   withPitBoxFloor(scene, paint, { path, segments, lane, set }) -> scene
 //     paint: placeAll's paint (src/markers/paint.js paintFor), whose `su` holds each pit box's vertices' (s, u) and whether it is on the lane
@@ -7,8 +7,8 @@
 // An equation-core track has no pit lane: its pits sit on the main road, marked by the pit-box outlines, which were near-white paint
 // (t180b_paint). Each PAINT_PIT_n now wears what the road under it wears:
 //   - the material: the floor material of the road segment it lies on (a made texture or the user's picture), or the road's own t180b_road
-//     when the floor is not textured. On a solid-colour road the boxes are then the road's own flat colour and NO LONGER SHOW: that is what
-//     was asked ("blend into the road"), and it is said here so nobody has to find it out.
+//     when the floor is not textured. On a solid-colour road the boxes are then the road's own flat colour and NO LONGER SHOW: that is
+//     intended (they blend into the road), and it is said here so nobody has to find it out.
 //     A box on a word document's pit lane wears the lane's floor, which is the floor of the segment the lane leaves (pitlane.js withLaneFloor).
 //   - the texture coordinates: the road's own at each vertex. On an equation-core road with a textured floor, the path's arc length
 //     (src/texture/flow.js): u / tileWidth across, (s + offset) / tileLength along (swapped for a texture laid 'across'). Everywhere else,

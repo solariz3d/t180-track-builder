@@ -1,7 +1,7 @@
 // core_at_start_f.test.js: node --test test/core_at_start_f.test.js
-// CANDIDATE F IS THE AT-START DEFAULT (the user, 2026-10-30 20:31: "F looks good we can try it"). A bank, cup or edge ticked "at start" in the panel
+// CANDIDATE F IS THE AT-START DEFAULT. A bank, cup or edge ticked "at start" in the panel
 // (app/core/panel.js extendOptions) leans in over a 20 m rise as laid, then fades over the rest of a 300 m ramp (src/core/extend.js rampShape; the cup's and
-// edge's through opts.startShapes). The user's piece: 1,000 m flat, then 1,000 m with bank -41.38 at start, cup 15.5, width 31. Its figures are the ones he saw for F
+// edge's through opts.startShapes). The piece: 1,000 m flat, then 1,000 m with bank -41.38 at start, cup 15.5, width 31. Its figures are the ones shown for F
 // on the page of six candidates (the bank at 10 / 20 / 50 / 100 / 200 m, where it is done, the peak roll and where, the kink), read the way the candidates tool reads them.
 'use strict';
 const test = require('node:test');

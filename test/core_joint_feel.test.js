@@ -1,7 +1,6 @@
 // core_joint_feel.test.js: node --test test/core_joint_feel.test.js
-// JOINT BY JOINT, what a car feels as built (the user, 2026-11-03: "i wonder if we could eliminate the joint bump altogether … i want it to be as perfect as we
-// can! I notice it with my perception"). Two tracks: his RIBBON CORKSCREW TEST's bank, laid as the panel lays it (the same lay as core_bank_corners.test.js,
-// his values and "early" ticks), and the ELYSIUM fixture (test/fixtures/elysium-2026-10-22.t180track). At every joint between two road pieces:
+// JOINT BY JOINT, what a car feels as built (2026-11-03: no joint bump at all). Two tracks: the RIBBON CORKSCREW TEST's bank, laid as the panel lays it (the same lay as core_bank_corners.test.js,
+// its values and "early" ticks), and the ELYSIUM fixture (test/fixtures/elysium-2026-10-22.t180track). At every joint between two road pieces:
 //   a  NO STEP in what the centre feels: its acceleration per v² along the road's U and L (the path's curvature vector) changes across the joint, over 2 m, by no
 //      more than it does anywhere inside the two pieces (× 1.05)
 //   b  the ROLL accelerates no faster than the 3 g bar at a wheel 10 m out at 170 m/s within 20 m of the joint
@@ -31,7 +30,7 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 // rest-to-rest quintic across all of it, whose roll acceleration peaks at 10/√3 · Δ/L² (a 100 m piece banking 30° cannot meet the bar: 0.0173 °/m²). The
 // bar a point is held to is the larger of the 3 g bar and that floor, for its own piece and, within 4 m of a joint, the piece across it
 const floorOf = (P) => (P.type === 'road' ? (10 / Math.sqrt(3)) * Math.abs(D.channelAt(P, 'phi', P.length).v - D.channelAt(P, 'phi', 0).v) / (P.length * P.length) : 0);
-// L135: `ramps` adds the floor of a ramp INSIDE a piece ([a, b] in track metres, its own Δ over its own length): a piece that banks 0 → 30° → 0 has no net change, so floorOf
+// `ramps` adds the floor of a ramp INSIDE a piece ([a, b] in track metres, its own Δ over its own length): a piece that banks 0 → 30° → 0 has no net change, so floorOf
 // reads 0 for it, but its second ramp is a rest-to-rest roll like any piece's and can roll no more gently than its own quintic. Left out, nothing moves.
 const allowedAt = (doc, s, ramps = []) => { let o = 0, m = BAR; for (const P of doc.pieces) { if (s >= o - 4 && s <= o + P.length + 4) m = Math.max(m, floorOf(P)); o += P.length; } for (const x of ramps) if (s >= x.a - 4 && s <= x.b + 4) m = Math.max(m, (10 / Math.sqrt(3)) * Math.abs(x.delta) / ((x.b - x.a) * (x.b - x.a))); return m; };
 
@@ -73,14 +72,14 @@ for (const [name, make] of [['his ribbon', ribbon], ['ELYSIUM (the fixture)', el
   });
 }
 
-// ── L135 4b: THE SECOND BANK, felt. The piece that banks twice and the straight after it, read by the same four measures: the second ramp's end is a joint like
+// ── THE SECOND BANK, felt. The piece that banks twice and the straight after it, read by the same four measures: the second ramp's end is a joint like
 // any other, and a car crossing it must feel nothing the pieces do not already have inside them.
-// AMENDED L139 (rule changed: K 15 -> 31.5, the keeper 2026-11-05 07:00Z "we dont want the bumps"; pane E 711d7d10): his from 637.5 leaves 112.5 m, under the new
-// minimum (172.5 m for 30°, 140.9 m for 20°), and is now refused by name (test/core_changes.test.js L139 7). The row's rule is unchanged; its from is the latest the rule allows.
-// AMENDED D642 (rule changed, the keeper's ruling of 2026-11-05 19:54Z: the extra ADDS on top of the piece's own change and never squeezes it): the 30° first ramp now eases over the
+// AMENDED (rule changed: K 15 -> 31.5, 2026-11-05, to take out the bumps; 711d7d10): the old from 637.5 leaves 112.5 m, under the new
+// minimum (172.5 m for 30°, 140.9 m for 20°), and is now refused by name (test/core_changes.test.js). The row's rule is unchanged; its from is the latest the rule allows.
+// AMENDED (rule changed, 2026-11-05: the extra ADDS on top of the piece's own change and never squeezes it): the 30° first ramp now eases over the
 // whole piece under the second, so the second needs 177.3 m (its own 172.5 m, with the first ramp's share taken out: extend.js secondMinM `base`), and 577 is refused; 572 is
 // the latest whole metre the rule allows. The row's measures are unchanged.
-// AMENDED D642, C's 35ef2eb6 (by name: the bank's shortest takes its own shape; opts lays the panel's rounded ramp, which rolls near the bar at its end, so the second
+// AMENDED, 35ef2eb6 (by name: the bank's shortest takes its own shape; opts lays the panel's rounded ramp, which rolls near the bar at its end, so the second
 // needs 244.0 m on this piece: the mark moves to 505)
 test('L135 4b: a straight, his 750 m piece banking 30° and back to level from 505 m, a straight: no step, the roll under the bar, no dip, no ripple at either joint', () => {
   let doc = extend(D.createDoc('twice'), { length: 1000, family: 'bowl' });

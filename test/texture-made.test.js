@@ -1,6 +1,6 @@
 // texture-made.test.js: node --test test/texture-made.test.js. A slot holding a MADE texture (the procedural maker,
-// src/texmaker, ARCHITECTURE §5b "Make your own"), stored as its parameter text, rendered to DDS with mips at export and
-// in the preview, one list for both (the D172 seam, extended); and the live texture-memory budget (§5b "Budget").
+// src/texmaker, "Make your own"), stored as its parameter text, rendered to DDS with mips at export and
+// in the preview, one list for both (the texture seam, extended); and the live texture-memory budget.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -67,7 +67,7 @@ test('the same text regenerates the same bytes, cache or no cache: a fresh proce
   assert.deepEqual(JSON.parse(execFileSync(process.execPath, ['-e', code], { cwd: require('path').join(__dirname, '..'), maxBuffer: 1 << 26 }).toString()), a);
 });
 
-// ── the budget (§5b "Budget: a live count of texture memory and resolution per track", docs/ARCHITECTURE.md:125) ──
+// ── the budget (a live count of texture memory and resolution per track) ──
 test('the budget counts a 1024² texture as the hand-computed DDS size: 128 + 4·(1024² + 512² + … + 1) = 5,592,532 B', () => {
   // Σ over 11 levels of 4^k texels = (4^11 − 1)/3 = 1,398,101; × 4 bytes + the 128-byte header
   assert.equal(T.ddsBytes(1024, 1024), 5592532);

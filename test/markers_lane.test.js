@@ -1,5 +1,5 @@
-// D171: the pit boxes on a PIT LANE (§5c: "a side road leaving and rejoining the loop"). The lane's geometry is not built
-// yet (the D171 hand-back proposes the interface to C and A), so the lane here is a hand-built path beside the road.
+// The pit boxes on a PIT LANE (a side road leaving and rejoining the loop). The lane's geometry is not built
+// yet, so the lane here is a hand-built path beside the road.
 // This is the marker half: given the lane's path and segments, the boxes are placed, checked and painted on it.
 'use strict';
 const test = require('node:test');

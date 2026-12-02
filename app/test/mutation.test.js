@@ -78,10 +78,10 @@ const MUTATIONS = [
     from: 'for (let c = 0; c < 8; c++) {', to: 'for (let c = 0; c < 1; c++) {', caughtBy: 'overhead fit' },
   { id: 'B10 the ghost is built on the live path (no copy)', file: 'preview/trackmodel.js',
     from: 'const p = { ...path, samples: path.samples.slice(), starts: path.starts.slice(), segFirst: path.segFirst.slice(), segEnd: path.segEnd.slice(), blocks };', to: 'const p = path;', caughtBy: 'ghost: the ghost of a segment tail' },
-  // D642: the ghost of a candidate that re-lays the last placed piece's tail (app/test/ghost-relaid-tail.test.js)
-  { id: 'GR1 a candidate that differs anywhere in the placed track is taken as re-laying its tail', file: 'preview/trackmodel.js', from: 'a.id === lastId && b.id === lastId && ', to: '', caughtBy: 'D642 4' },   // re-anchored (D642 E's review): the id check moved into rollOnly
+  // the ghost of a candidate that re-lays the last placed piece's tail (app/test/ghost-relaid-tail.test.js)
+  { id: 'GR1 a candidate that differs anywhere in the placed track is taken as re-laying its tail', file: 'preview/trackmodel.js', from: 'a.id === lastId && b.id === lastId && ', to: '', caughtBy: 'D642 4' },   // re-anchored (on review): the id check moved into rollOnly
   { id: 'GR2 a candidate that re-lays the placed tail is refused again (no next ghost after a rolling bank end)', file: 'preview/trackmodel.js', from: '(relaid < keys.length && !(placedSegs.length === keys.length && segs.slice(relaid, keys.length).every((_, i) => rollOnly(relaid + i))))', to: 'relaid < keys.length', caughtBy: 'D642 1' },
-  // D642, pane E's review (b8872153): only the roll may differ in the re-laid stretch, and the ghost grows only from it
+  // a review of b8872153: only the roll may differ in the re-laid stretch, and the ghost grows only from it
   { id: 'GR3 the re-laid stretch is taken whatever its fields (a true move of the last placed piece is drawn as re-laid)', file: 'preview/trackmodel.js', from: ' && sameContent(unrolled(a), unrolled(b))', to: '', caughtBy: 'D642 6' },
   { id: 'GR4 the re-laid ghost builds the whole path afresh again', file: 'preview/trackmodel.js', from: "typeof geom.branchPathFromSteps === 'function' ? yield*", to: 'false ? yield*', caughtBy: 'D642 7' },
   { id: 'GP1 the branch grows from the block before g (the chain one block off)', file: '../src/geom/path.js', from: 'const a = path.segFirst[g], b0 = path.blocks[g], work = { n: 0 };', to: 'const a = path.segFirst[g], b0 = path.blocks[Math.max(0, g - 1)], work = { n: 0 };', caughtBy: 'D642 1' },
@@ -124,7 +124,7 @@ const MUTATIONS = [
   { id: 'L16 L does not change the look (the colour per word is unreachable)', file: 'preview/preview.js', from: "if (a.look) { look = look === 'ac' ? 'words' : 'ac';", to: 'if (a.look) {', caughtBy: 'preview: L toggles the look' },
   // the usability pass
   { id: 'L17 the ties never fade (they hatch the road dark at a distance)', file: 'preview/renderer.js', from: 'drawLines(L.ties, IDENTITY, tie, alpha, TIE_FADE);', to: 'drawLines(L.ties, IDENTITY, tie, alpha);', caughtBy: 'renderer: the ties fade out' },   // re-pointed 2026-10-13: the lines are drawn per merged chunk; AMENDED: anchor follows the token-read colour; same mutant
-  // 2026-10-13, the merged CHUNKS (app/preview/renderer.js; the user: ELYSIUM at 11 fps)
+  // 2026-10-13, the merged CHUNKS (app/preview/renderer.js; a reported case: ELYSIUM at 11 fps)
   { id: 'K1 a kept chunk ignores the matrices of its cells (a moved piece is drawn where it was)', file: 'preview/renderer.js', from: ' && sameModel(m.m, b.model)', to: '', caughtBy: 'renderer: after a sculpt that moves later pieces, the drawn road equals' },
   { id: 'K2 the cells are never merged (one draw per cell again)', file: 'preview/renderer.js', from: 'cur.nv + nv > maxV', to: 'true', caughtBy: 'renderer: merged chunks draw the triangles' },
   { id: 'K3 the indices of a merged cell are not moved past the cells before it', file: 'preview/renderer.js', from: 'I[i + k] = ix[k] + v;', to: 'I[i + k] = ix[k];', caughtBy: 'renderer: merged chunks draw the triangles' },
@@ -181,8 +181,8 @@ function runMutant(m, extra = []) {
     for (const d of ['camera', 'preview', 'testhook', 'texmaker', 'lib']) fs.cpSync(path.join(ROOT, 'app', d), path.join(app, d), { recursive: true });   // preview.js requires app/lib/tokens.js; the whole of app/lib, so a later require of theme.js or cjs.js finds it too
     fs.mkdirSync(path.join(app, 'core')); fs.copyFileSync(path.join(ROOT, 'app', 'core', 'keys.js'), path.join(app, 'core', 'keys.js'));   // preview.js asks app/core/keys.js which Ctrl+keys are shortcuts (keys.js requires nothing)
     fs.copyFileSync(path.join(ROOT, 'app', 'core', 'zonegrab.js'), path.join(app, 'core', 'zonegrab.js'));   // 0.4.29: preview.js requires app/core/zonegrab.js since the zone grab (it requires only src/, copied below); without it the control failed
-    // AMENDED BY NAME (D682 role 1b, pane O): app/preview/edgerunner.js and edgejob.js require app/export/exportjob.js (packSet, unpackSet) since D680 role 4 (f1f4936),
-    // and preview/index.js requires edgerunner.js, so render_proof.test.js did not load in this copy and the control was red from f1f4936 on (P's landing suite found it;
+    // AMENDED BY NAME: app/preview/edgerunner.js and edgejob.js require app/export/exportjob.js (packSet, unpackSet) since f1f4936,
+    // and preview/index.js requires edgerunner.js, so render_proof.test.js did not load in this copy and the control was red from f1f4936 on (the full suite found it;
     // exportjob.js requires nothing at load: its exporter modules come through loadCjs at run time)
     fs.mkdirSync(path.join(app, 'export')); fs.copyFileSync(path.join(ROOT, 'app', 'export', 'exportjob.js'), path.join(app, 'export', 'exportjob.js'));
     fs.mkdirSync(path.join(app, 'validate-ui')); fs.copyFileSync(path.join(ROOT, 'app', 'validate-ui', 'colour.js'), path.join(app, 'validate-ui', 'colour.js'));   // the pass clearance: preview.js draws the checker's reds in its red (app/validate-ui/colour.js, which requires only src/); without it the control failed

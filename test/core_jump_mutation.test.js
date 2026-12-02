@@ -1,5 +1,5 @@
 // core_jump_mutation.test.js: node --test test/core_jump_mutation.test.js   (under the heavy-run lock, --max-old-space-size=4096; a few minutes)
-// D243, re-anchored for D258 (pane E): each mutant changes the jump code in ONE way (an exact string replacement, in a temporary copy of src/, tools/ and app/), and the
+// Re-anchored for the free jump: each mutant changes the jump code in ONE way (an exact string replacement, in a temporary copy of src/, tools/ and app/), and the
 // rows of test/core_jump.test.js that should notice run against the copy. "Applied" means the replaced string occurs EXACTLY once; "caught" means
 // at least one of those tests FAILED on the mutant. The CONTROL runs the whole file on an unmutated copy first, so a copy missing a file cannot make
 // every mutant look caught. The originals are never touched.
@@ -7,13 +7,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path');
-const IR = require('./inner_run.js');   // D352: a crashed inner run reads NOT TESTED
+const IR = require('./inner_run.js');   // a crashed inner run reads NOT TESTED
 const { spawnSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const TEST = 'core_jump.test.js';
 
 const MUTANTS = [
-  // D258: RE-ANCHORED for the free jump (the D243 ramp mutants J8b, J8c, J12 and J13's old anchors went with the ramp and the solved gap; each line says what it guards now)
+  // RE-ANCHORED for the free jump (the old ramp mutants J8b, J8c, J12 and J13's old anchors went with the ramp and the solved gap; each line says what it guards now)
   // src/validate/index.js: the free jump's gap is intended, a hole is not; a landing behind its take-off warns
   { id: 'J1 a core flight\'s gap is a hole again (gap-in-road)', pattern: 'row 2', file: 'src/validate/index.js', from: "g.word !== 'jump' && !isCoreFlight(segments, j) &&", to: "g.word !== 'jump' &&" },
   { id: 'J2 any core gap followed by road counts as a flight, with no pose on it (a planted hole is exempt)', pattern: 'row 2', file: 'src/validate/index.js', from: "g.part === 'gap' && !!g.to && !!n", to: "g.part === 'gap' && !!n" },
@@ -69,7 +69,7 @@ function runMutant(m) {
     const args = ['--max-old-space-size=4096', '--test', '--test-concurrency=1', '--test-reporter=tap', ...(m.pattern ? [`--test-name-pattern=${m.pattern}`] : []), path.join(dir, 'test', TEST)];
     const r = spawnSync(process.execPath, args, { cwd: dir, encoding: 'utf8', timeout: 600000, env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'NODE_TEST_CONTEXT')) });
     if (r.error) throw r.error;
-    const crashed = IR.crashes(r.stdout);   // D352: a file that died natively counts 1 failure and ran none of its tests: NOT TESTED, never caught
+    const crashed = IR.crashes(r.stdout);   // a file that died natively counts 1 failure and ran none of its tests: NOT TESTED, never caught
     if (crashed.length) throw new Error(IR.notTested(crashed));
     const L = r.stdout.split(/\r?\n/), get = (k) => Number((L.find((l) => l.startsWith(`# ${k} `)) || '').split(' ')[2]);
     if (!Number.isFinite(get('tests'))) throw new Error('the mutant run printed no summary:\n' + (r.stdout + r.stderr).slice(0, 2000));
@@ -81,7 +81,7 @@ test('control: the unmutated copy passes every row of core_jump.test.js', () => 
   const r = runMutant({ id: 'control', file: null });
   assert.ok(r.tests >= 12, `only ${r.tests} tests ran`); assert.equal(r.fail, 0, r.failed.join(' | '));
 });
-// D352: a crashed inner run is no verdict. The stand-in puts the machine's crash (test/inner_run.js STANDIN) at the top of the first mutant's file
+// A crashed inner run is no verdict. The stand-in puts the machine's crash (test/inner_run.js STANDIN) at the top of the first mutant's file
 test('a crashed inner run reads NOT TESTED, never a verdict (the crash stand-in, D352)', () => {
   const m0 = MUTANTS[0], first = fs.readFileSync(path.join(ROOT, m0.file), 'utf8').split(/\r?\n/)[0];
   const said = IR.reading(() => { const r = runMutant({ ...m0, id: 'crash stand-in', from: first, to: IR.STANDIN + first }); return r.fail > 0 ? `caught: ${r.fail} of ${r.tests} failed` : `NOT CAUGHT: ${r.tests} test(s) all pass`; });

@@ -1,6 +1,5 @@
 // core_sculpt_stretch.test.js: node --test test/core_sculpt_stretch.test.js
-// src/core/sculpt.js `stretch` and `smooth` (D421 Part 1 of the Sculpt build, pane C; the design is P's, exo_memory/loop/design_d421_sculpt_P_2026-10-20.md
-// §3.2 and §3.7, its rows §4.4 5 (the core half) and 6), and the sharp brush's zero-width refinement range (C's D421 freeze hand-back §5).
+// src/core/sculpt.js `stretch` and `smooth` (part 1 of the Sculpt build), and the sharp brush's zero-width refinement range.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -13,7 +12,7 @@ const S = require('../src/core/sculpt.js');
 const C = require('../src/core/close.js');
 
 const extend0 = () => EXT(D.createDoc('d421'), { length: 200, family: 'bowl' });
-// n corners of 200 m after a 200 m straight, turning left and right in turn (D421a's track)
+// n corners of 200 m after a 200 m straight, turning left and right in turn
 const longTrack = (n) => { let d = extend0(); for (let i = 0; i < n; i++) d = EXT(d, { length: 200, transition: 40, targets: { kh: (i % 2 ? -1 : 1) / 400 } }); return d; };
 const lapLength = (doc) => { const off = S.pieceOffsets(doc), p = doc.pieces.length - 1; return off[p] + doc.pieces[p].length; };
 // ∫ channel ds over a road piece (the turn of kh, the climb of kv): a piecewise cubic, read at 4,000 stations by Simpson's rule

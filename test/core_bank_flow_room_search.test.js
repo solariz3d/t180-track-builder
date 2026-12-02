@@ -1,6 +1,5 @@
 // core_bank_flow_room_search.test.js: node --test test/core_bank_flow_room_search.test.js
-// A FLOWING BANK ASKED WITHOUT ITS ROOM SEARCH (smooth banked turns, the panel's drag; the second reader's finding 5, lighthouse
-// exo_memory/handback/p-smooth-bank-read2-C_2026-11-24.md): a refused list pays for the room search (flowRoom lays the list again at every trial), a median of 30-61 ms
+// A FLOWING BANK ASKED WITHOUT ITS ROOM SEARCH (smooth banked turns, the panel's drag): a refused list pays for the room search (flowRoom lays the list again at every trial), a median of 30-61 ms
 // and up to 549 ms against 5-6 ms for one that lays, so a drag across a refused region stalls every frame. `roomSearch: false` asks only whether the list lays:
 //   a list that lays is the same bytes; a refused one is refused by name (BAD_SECOND, its mark) with no room searched, through extend and through a corner's relay
 //   (turnby.js checked → extend.js checkBankAsBuilt); left out or true, and on any call without a flowing bank, nothing changes.
@@ -18,17 +17,17 @@ const bytes = (lay) => D.serialize(lay());
 const refusal = (lay) => { try { lay(); } catch (e) { return e; } return null; };
 const CORNER = { turnDeg: 90 };
 
-// lists that lay (the flow layout's S, rounded; two the second reader drew), straight and as a 90° corner
+// lists that lay (the flow layout's S, rounded; two drawn in a review), straight and as a 90° corner
 const LAYS = [[[80, -20], [150, 27], [230, -28]], [[72.2, 18.5], [110.5, -10.8], [131, 10.9]], [[40, 30], [120, -30], [200, 30]]];
-// refused lists, each with the mark its refusal names: on a straight, the second reader's drawn lists 4, 64 and 49 (seed 11, 5 m floor; 49 is one it found over-asked;
-// LAP 4: the lists here before, READER_2, a row's mark and the reader's q2 list, lay since knots are added before refusing),
+// refused lists, each with the mark its refusal names: on a straight, the review's drawn lists 4, 64 and 49 (seed 11, 5 m floor; 49 is one it found over-asked;
+// the lists here before, a row's mark and the review's q2 list, lay since knots are added before refusing),
 // and on the road as built through a corner's relay (found by a drawn search on this lead) and through extend's own read on a straight (mutant R7 survived without it)
 const REFUSED = [
   { list: [[69.8, -2.6], [95.9, -12.3], [109.1, 15.2]], more: {}, mark: 2 },
   { list: [[74.4, 4.1], [83.1, 23.7]], more: {}, mark: 1 },
   { list: [[90.6, 19.1], [126.2, -19.6], [148.7, 8.5], [193.5, 19.2]], more: {}, mark: 2 },
   { list: [[44, -0.1], [104.3, -27.3]], more: CORNER, mark: 1, built: true },
-  { list: [[48, 8], [58.1, 28.8], [72.7, -6.3], [83.6, -12.3]], more: {}, mark: 2, built: true },   // the reader's drawn lists (seed 11, 5 m floor): refused by extend's own built read, on a straight
+  { list: [[48, 8], [58.1, 28.8], [72.7, -6.3], [83.6, -12.3]], more: {}, mark: 2, built: true },   // the review's drawn lists (seed 11, 5 m floor): refused by extend's own built read, on a straight
 ];
 const markOf = (msg) => { const m = /the bank's mark (\d+) at|the first target at/.exec(msg); return m ? (m[1] ? Number(m[1]) : 0) : null; };
 

@@ -12,7 +12,7 @@
 // (it leaves at rest) and its last two level (it arrives at rest), the two values different. That is what Extend lays for a target (measured:
 // 13 channels of 9 pieces on TEST 10). It is laid FROM THE PIECE'S START, as Extend lays every ramp, TO WHERE THE PIECE REACHES ITS END VALUE: the knot
 // past which every control point holds it (a ramp typed with a transition keeps it; a ramp over the whole piece stays over the whole piece). A piece that held
-// its value first and dropped late (the cup home of a lap closed before 0.4.20) is laid over the whole piece, as P's tool did.
+// its value first and dropped late (the cup home of a lap closed before 0.4.20) is laid over the whole piece, as the earlier tool did.
 //
 // HOW: on the piece's OWN knots (the knots are shared with kh and kv, so keeping them keeps the route), with extend.js's own steps: the quintic blend
 // (channelFn), the fit with the start pair kept and the hold and end pinned (fitWithHold), and the ends pinned to zero curvature (c2Ends); where that fit would

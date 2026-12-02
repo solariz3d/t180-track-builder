@@ -1,7 +1,7 @@
-// core_right_width.test.js: node --test test/core_right_width.test.js. D677 (b), THE RIGHT SIDE'S OWN WIDTH (the user, 2026-11-26 23:00: "yes, old tracks stay the
-// same, it allows for new tracks to have the individual sides of width"). The plan: lighthouse exo_memory/loop/plan_t180_cross_section_2026-11-26.md (b), route B2.
-// The read it answers: a road that widens 3 to 3.5 m on ONE side within about 5 m, its driven line unmoved (another author's track, kept local; made synthetic here
-// from its shape alone: a width near 19.1 m stepping to 22.6 m on one side). The rule his answer sets: a track made before opens and saves byte for byte, and the new
+// core_right_width.test.js: node --test test/core_right_width.test.js. THE RIGHT SIDE'S OWN WIDTH (2026-11-26): old tracks stay the
+// same, and new tracks may give each side its own width.
+// The case it answers: a road that widens 3 to 3.5 m on ONE side within about 5 m, its driven line unmoved (another author's track, kept local; made synthetic here
+// from its shape alone: a width near 19.1 m stepping to 22.6 m on one side). The rule: a track made before opens and saves byte for byte, and the new
 // field is written only by a piece that uses it.
 // Stored as wd, the right side's width less the width (document.js): the left half is w/2 and the right (w + wd)/2, so every edit of the width moves both sides
 // as before, and a piece with no wd reads 0.
@@ -176,8 +176,8 @@ test('a saved piece: a run with a right width is refused by name (SPLIT_RUN), ne
   assert.ok(!/"wd"/.test(PC.serialize(ok)), 'no wd in a plain saved piece');
 });
 
-// L258 F1 (pane O's read, handback/p-l258-read-right-width-O_2026-11-27.md:102): a saved piece added where the right side has its own width was refused in the
-// stored channel's name ("JOINT: piece 3 (p4): wd starts at 0, the previous piece ends at 3.5 ..."), where his field is "right width m". Nothing was laid wrong.
+// A saved piece added where the right side has its own width was refused in the
+// stored channel's name ("JOINT: piece 3 (p4): wd starts at 0, the previous piece ends at 3.5 ..."), where the field the user sees is "right width m". Nothing was laid wrong.
 test('a saved piece added at a head whose right side has its own width is refused in his words (SPLIT_HEAD), and is laid once the right width is back at the width', () => {
   const plain = PC.saveRun(road(), 1, 1, { name: 'plain' });
   const head = extend(road(), { length: 100, transition: { wd: 5 }, targets: { wd: STEP } });
@@ -214,7 +214,7 @@ test('Extend: a right width brought back to the width over a numeric transition 
   assert.equal(JSON.parse(D.serialize(next)).pieces[4].channels.wd, undefined, 'and writes no wd');
 });
 
-// ── L258 (pane B, continuing D's build on L): rows for the six mutants the harness's first run left alive (R6, R18 to R22), each seen red against its mutant
+// ── Rows for the six mutants the harness's first run left alive (R6, R18 to R22), each seen red against its mutant
 // (test/core_right_width_mutation.test.js). R7 is left out there as equivalent, and the harness says why ──
 
 test('the document: a split piece made with its wd left out carries the right width on from the end before it, value and slope, as an offset does', () => {

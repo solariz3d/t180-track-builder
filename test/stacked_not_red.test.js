@@ -1,6 +1,6 @@
 // stacked_not_red.test.js: node --test test/stacked_not_red.test.js
-// D432: two passes of the road closer than 2 m are red ONLY when their geometry meets ("the tracks can be under 2m apart as long as the geometry isnt
-// clipping into eachother"). Each row runs a fixture through the three checks a track meets: the validator (src/validate validate, with the mesh's folds, at
+// Two passes of the road closer than 2 m are red ONLY when their geometry meets (tracks may be under 2 m apart as long as the geometry does not
+// clip into each other). Each row runs a fixture through the three checks a track meets: the validator (src/validate validate, with the mesh's folds, at
 // full speed, as the export runs it), the preview's overlap check (app/core/overlapjob.js overlapCheck, an open track) and the export's own check
 // (src/export/fromwords.js buildFromSegments as a TEST export, which lists every red and writes nothing). Rows:
 //   1  side by side: a lead straight, a 180 deg turn and a straight back whose road edge runs 1.5 m from the lead's: no overlap red anywhere, and the
@@ -11,8 +11,8 @@
 //   5  a pit lane 1.5 m under the road's other pass, not touching (the export's lane check): no stacked red; the stack is information
 //   6  the same lane with the other pass at its height: red, as self-intersection
 //   7  without a mesh (the live checker's way): the clip test separates near (1.5 and 0.3 m) from touching, lying on, and pitching through
-//   8  (AMENDED D432d) Close, with no mesh of its own, refuses a road lying on itself through the checker's clip test, and changes nothing
-//   9  D432c/d: a road grazing the other's edge strip clips in the mesh (red with folds), and the mesh-free clip test sees it too (D432d)
+//   8  (AMENDED) Close, with no mesh of its own, refuses a road lying on itself through the checker's clip test, and changes nothing
+//   9  a road grazing the other's edge strip clips in the mesh (red with folds), and the mesh-free clip test sees it too
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
@@ -85,7 +85,7 @@ test('row 6: the same pit lane with the road\'s other pass at its height (they m
   assert.ok(r.red.some((x) => x.reason === 'self-intersection'), JSON.stringify([...new Set(r.red.map((x) => x.reason))]));
 });
 
-// THE CHECKS WITHOUT A MESH (D432 build, option A): the live checker, Close's checks, the radius limit and the phrases run validate with no mesh, so no folds;
+// THE CHECKS WITHOUT A MESH: the live checker, Close's checks, the radius limit and the phrases run validate with no mesh, so no folds;
 // for them the stack's own station pairs carry a clip test (src/validate/index.js stacked()), red where the gap along the normal changes sign or is zero
 const meshFree = (segs) => validate(G.buildPath(segs, { step: 2 }), segs, { csp: true, fullSpeed: true }).red.map((x) => x.reason).filter((r) => OVERLAP.test(r));
 const pierce = (kp) => F.crossing(1.5).map((g) => (g.id === 'over' ? { ...g, kp0: kp, kp1: kp } : g));   // the upper pass pitches down THROUGH the lead straight
@@ -99,7 +99,7 @@ test('row 7: without a mesh, the clip test: 1.5 and 0.3 m apart (side by side, o
   }
 });
 
-// AMENDED (D432d, the librarian's ruling 2026-10-22 12:5x): this row tested Close's own mesh self-check (closejob.js clipsOf), which is removed: the clip test sees
+// AMENDED (2026-10-22): this row tested Close's own mesh self-check (closejob.js clipsOf), which is removed: the clip test sees
 // the edge graze it was kept for (row 9), and the export and the overlap check keep the mesh as the final authority (rows 3, 4 and 9). It now holds that Close,
 // with no mesh of its own, refuses a road that lies on itself through the checker's clip test, and changes nothing
 test('row 8: Close refuses a road that lies on itself through the checker\'s clip test alone (no mesh of its own), and changes nothing', () => {
@@ -110,13 +110,13 @@ test('row 8: Close refuses a road that lies on itself through the checker\'s cli
   const r = runCloseBest({ doc: coil });
   assert.equal(r.converged, false, r.report); assert.equal(r.doc, null);
   // AMENDED BY NAME (2026-11-02, the pass clearance): Close counts the pass clearance as a red it may not add, and on the coil it names that first (the two circles
-  // meet: a clip); the user: "forbid building the track a little closer because of the bulk of the underside". The road meeting itself, by either name
+  // meet: a clip); a track may not pass that close to itself, because of the bulk of the underside. The road meeting itself, by either name
   assert.ok(r.tried.some((t) => /self-intersection|pass-clearance/.test(t.miss || '')), `a way of closing it was refused for the road meeting itself: ${JSON.stringify(r.tried.map((t) => t.miss))}`);
 });
 
-// D432c: A CLIP ONLY THE MESH SAW. Two roads whose edge strips cross each other BETWEEN stations: every sampled point of one lies on one side of the other, or beyond
-// its edge, so no sign change was seen at 2 m stations (at 0.25 m it was); the mesh's triangles do meet there. Found by E's sagscan.js: the crossing fixture with the
-// lead bending down then up over 10 m each (pitch rate 0.01 /m) under a tail bending up, the upper pass at h = -1.5. D432d: the clip test now also signs the rows
+// A CLIP ONLY THE MESH SAW. Two roads whose edge strips cross each other BETWEEN stations: every sampled point of one lies on one side of the other, or beyond
+// its edge, so no sign change was seen at 2 m stations (at 0.25 m it was); the mesh's triangles do meet there. Found by a scan (sagscan.js): the crossing fixture with the
+// lead bending down then up over 10 m each (pitch rate 0.01 /m) under a tail bending up, the upper pass at h = -1.5. The clip test now also signs the rows
 // linearly between a station and its neighbours, as the mesh's triangles run between its rows, so it sees it.
 const graze = () => { const s = F.crossing(-1.5, { lead: 80 }), lead = s[0], tail = s[s.length - 1];
   return [{ ...lead, length: 60 }, { ...lead, id: 'crest', length: 10, kp0: 0.01, kp1: 0.01 }, { ...lead, id: 'dip', length: 10, kp0: -0.01, kp1: -0.01 }, ...s.slice(1, -1), { ...tail, kp0: 0.01, kp1: 0.01 }]; };
@@ -126,13 +126,13 @@ test('row 9: a road grazing the other\'s edge strip clips in the mesh (red with 
   const x = m.selfCheck.intersections;
   assert.ok(x.length > 0 && x.every((y) => Math.abs(Math.abs(y.u) - HALF) < 1e-6), `the mesh meets itself at the lead's edge (u = ±${HALF}): ${JSON.stringify(x.map((y) => [y.s, y.u]))}`);
   assert.ok(validate(p, segs, { csp: true, fullSpeed: true, folds: m.folds }).red.some((r) => r.reason === 'self-intersection'), 'with the mesh\'s folds (export, overlap check), it is red');
-  // AMENDED (D432d, the librarian's ruling 2026-10-22 12:5x): this line pinned the clip test's blind spot (it did not see the graze); the clip test now signs the
+  // AMENDED (2026-10-22): this line pinned the clip test's blind spot (it did not see the graze); the clip test now signs the
   // rows between stations too, so the graze is red without a mesh
   assert.ok(meshFree(segs).includes('self-intersection'), `the mesh-free clip test sees it: ${JSON.stringify(meshFree(segs))}`);
 });
 
-// D435: LESS THAN 1 M OF ROOM OVERHEAD is amber, 'low-overhead' ("i think 1m is good": the answer to how little room over a road should warn). A road that passes over
-// another without clipping is information (D432), but a car on the lower road would hit the upper one when the room between them is less than a car's height. The
+// LESS THAN 1 M OF ROOM OVERHEAD is amber, 'low-overhead' (1 m is the least room over a road that does not warn). A road that passes over
+// another without clipping is information, but a car on the lower road would hit the upper one when the room between them is less than a car's height. The
 // room is the gap along the lower road's normal to the other road's surface over it, as the clip test measures it. Clipping stays red. Checked with the mesh's
 // folds (the export's way) and without (the checker's way).
 const overheadOf = (segs) => {

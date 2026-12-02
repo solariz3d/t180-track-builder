@@ -56,7 +56,7 @@ function twistLoop({ R = 30, straight = 100, c = 0.0008 } = {}) {
   ];
 }
 /**
- * A figure-8 style CROSSING (D167): a straight, a 270° left turn that climbs by about `h` metres (pitch ramps up over
+ * A figure-8 style CROSSING: a straight, a 270° left turn that climbs by about `h` metres (pitch ramps up over
  * 20 m, holds, ramps down over 20 m), then a level straight that crosses over the first straight at right angles.
  * With R = 25 the crossing is about 55 m along the first straight and ~225 m along the path, far beyond one pass.
  * Height by the small-angle sum: h ≈ a·(20²/2 + 20·Lh + 20²/2), Lh = 270°·R − 40 (the tests read the real height).

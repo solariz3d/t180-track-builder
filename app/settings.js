@@ -1,4 +1,4 @@
-// settings.js: THE BUILDER'S SAVED SETTINGS (D355, contract S). Six choices that used to reset at every start are kept across starts here, each in the
+// settings.js: THE BUILDER'S SAVED SETTINGS. Six choices that used to reset at every start are kept across starts here, each in the
 // webview's localStorage as `t180.settings.<key>` (JSON). Tauri gives WebView2 a user-data folder of its own, so they survive a restart of the app
 // (app/onboarding/firstrun.js says where). The sound's mute and volume (app/sound.js, t180.sound.*) and the road surface (app/core/textures.js,
 // t180.coreLook) keep their own keys, as they were, so nothing already saved is lost.
@@ -7,7 +7,7 @@
 //   set(key, value)      saves it (a boolean, a finite number or a string) and tells every on(key) listener when it changed
 //   on(key, fn)          fn(value, key) after each change of `key`; returns the function that stops it
 //   createSettings(store) a settings object over `store` ({ getItem, setItem }, or null): the tests' way in; the exports above are one shared instance
-//   KEYS, PREFIX, CHOICES  CHOICES (D394): the keys that take one of a fixed set of names (theme: app/lib/theme.js CHOICES, held equal by app/test/theme.test.js)
+//   KEYS, PREFIX, CHOICES  CHOICES: the keys that take one of a fixed set of names (theme: app/lib/theme.js CHOICES, held equal by app/test/theme.test.js)
 //
 // A STORE THAT FAILS (a private window, a blocked or full storage): every read and write is caught, the value is kept for the session in memory, and
 // nothing throws. AN UNKNOWN KEY OR VALUE throws at once, by name: a misspelt key would otherwise save a value nothing reads. A key in CHOICES takes only its
@@ -16,8 +16,8 @@
 // copy of this file. The shared instance therefore lives on globalThis, and every copy's get/set/on reach the same values and the same listeners.
 'use strict';
 
-const KEYS = Object.freeze(['turnClimbAs', 'dragHandles', 'colourByGrip', 'gridStep', 'mirrorOnInsert', 'csp', 'author', 'theme']);   // D365: author, the name an export writes (app/menubar/items.js authorName); D394: theme, Settings ▸ Theme
-const CHOICES = Object.freeze({ theme: Object.freeze(['music', 'aqua', 'skyline', 'skyline-night', 'glass', 'aurora', 'sigil']) });   // D405: skyline-night, Skyline Night
+const KEYS = Object.freeze(['turnClimbAs', 'dragHandles', 'colourByGrip', 'gridStep', 'mirrorOnInsert', 'csp', 'author', 'theme']);   // author, the name an export writes (app/menubar/items.js authorName); theme, Settings ▸ Theme
+const CHOICES = Object.freeze({ theme: Object.freeze(['music', 'aqua', 'skyline', 'skyline-night', 'glass', 'aurora', 'sigil']) });   // skyline-night, Skyline Night
 const PREFIX = 't180.settings.';
 const SHARED = '__t180Settings';
 

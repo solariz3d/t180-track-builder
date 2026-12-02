@@ -11,7 +11,7 @@
 //          in turn, climb and bank (src/core/readout.js, candidateReadout), redrawn inside every field's input handler; and on
 //          the track, a label at every placed piece with the same numbers (app/core/labels.js). The strings are the same function's
 //          (labels.js formatReadout), so what the ghost promised is what the placed piece's label says.
-//   OPEN A LOCAL EXAMPLE: a real track's fit and its read, picked from the user's own reads/ folder (never in the program).
+//   OPEN A LOCAL EXAMPLE: a real track's fit and its read, picked from a local reads/ folder (never in the program).
 'use strict';
 
 const LB = require('./labels.js');
@@ -30,7 +30,7 @@ const LT = require('./leveltail.js');   // Level end's span: drawn on the previe
 const GT = require('../../src/core/gridturn.js');   // 2026-10-12: Turn to grid, and the end heading line    // and dragged there
 const VO = require('./valuesoverlay.js');   // the values of the piece being edited, large over the 3D view   // the free jump's landing: where its handles are, and its number boxes
 const FL = require('./flightlayer.js');   // the flights drawn as a dashed line across the air
-const ST = require('./secondtick.js');   // the second bank's tick on the ghost (L135)
+const ST = require('./secondtick.js');   // the second bank's tick on the ghost
 const ZG = require('./zonegrab.js');   // Sculpt grabs the road itself (the zone at the press, the drag's axis, the dot rows)
 const SL = require('./selectionlayer.js');   // pieceSpan, the piece under a station (Stretch's glyph stands at its far joint)
 
@@ -45,38 +45,37 @@ const DEG = Math.PI / 180;
 /**
  * The extend options the controls describe (pure: tested headless). Empty fields continue the channel. On an EMPTY track (`empty`) the
  * typed values are also the first piece's START (`first`, src/core/extend.js), so the whole first piece is what was typed from s = 0; without
- * it every channel started at its default and ramped (the user: "would alway make a bottle neck of width at the start of the track").
+ * it every channel started at its default and ramped (a bottleneck of width at the start of the track).
  * An untyped field is in neither, so that channel keeps its default start.
  */
 // AT THE START: a ticked field's target is reached within AT_START_M, one knot span (src/core/document.js KNOT_M; the piece's length
 // if that is shorter: the core needs a transition no longer than the piece), then held for the rest of the piece. Unticked, it blends over
 // the whole piece as before. The core takes `transition` as a number OR a per-channel map in metres.
 const AT_START_M = 20;
-// THE LATER CHANGES (L135 the bank's second; L139 every field, any number: the user, 2026-11-05 06:49Z, "what if i want the climb to change more than once per piece,
-// the same with turns?"). A field's list of later changes, each { then, from }: from its mark on, the field changes again, to its then. The CORE holds every rule and
+// THE LATER CHANGES (first the bank's second; then every field, any number: a climb or a turn may change more than once per piece). A field's list of later changes, each { then, from }: from its mark on, the field changes again, to its then. The CORE holds every rule and
 // every number: src/core/extend.js secondMinM(channel, from, to), a segment's shortest length, and SECOND_FLOOR_M, the room a new change is offered in. The panel
-// copies none (L135 held a copy of the bank's 15; L139's packet: "Do NOT copy the numbers") and reads them THROUGH THE SHELL (shell.secondMinM, shell.secondFloorM):
+// copies none (an earlier version held a copy of the bank's 15) and reads them THROUGH THE SHELL (shell.secondMinM, shell.secondFloorM):
 // it may not require src/core/extend.js itself, which pulls tools/piecewise.cjs and node's fs, and the app's loader refuses that (app/test/core-spawns-ui.test.js
 // "the panel still loads through the webview's loader"). A shell without them: a first change lays at 85% and no offer is drawn.
-// SECOND_FROM_SHARE: the L135 default for a first change with no from (the user's drawing marks about the last 15% of a 750 m turn)
+// SECOND_FROM_SHARE: the default for a first change with no from (about the last 15% of a 750 m turn, as first drawn)
 const SECOND_FROM_SHARE = 0.85;
-// Way 1 (the user, 2026-11-07 08:34Z: "from the artifact we could try 1 first"): when the piece ALREADY has an extra turn, the extra bank's default
-// from is that turn's mark less EXTRA_BANK_LEAD_SHARE of the piece (380 m on his 1,000 m S, marks at 500). Measured there, the bank's half-way point was 125 m behind the extra
+// Way 1: when the piece ALREADY has an extra turn, the extra bank's default
+// from is that turn's mark less EXTRA_BANK_LEAD_SHARE of the piece (380 m on a 1,000 m S, marks at 500). Measured there, the bank's half-way point was 125 m behind the extra
 // turn's curvature with both marks at 500; the lead is 0.12 of the piece.
 // Clamped as every default mark is (no earlier than the first ramp's end, no later than the room it needs), and never before the change floor: a lead behind an extra turn slid
-// near the start would otherwise fall at or before 0, a mark the core refuses. A mark he slid or typed wins. No extra turn: nothing moves. Only an extra CORNER (the turn read
-// as degrees, the panel's default and his S) leads the bank; a turn read as a rate keeps the marks it had
+// near the start would otherwise fall at or before 0, a mark the core refuses. A mark slid or typed wins. No extra turn: nothing moves. Only an extra CORNER (the turn read
+// as degrees, the panel's default and that S) leads the bank; a turn read as a rate keeps the marks it had
 // DEFAULT_FLOOR_M: extend.js SECOND_FLOOR_M, used only when no shell passes the floor in (extendOptions called on its own)
 const EXTRA_BANK_LEAD_SHARE = 0.12, DEFAULT_FLOOR_M = 20;
-// widthR (D677 (b), the right side's own width) is last: its changes are typed as the right side's width and sent as its difference from the width in force at each mark, so the width's list is laid first
+// widthR (the right side's own width) is last: its changes are typed as the right side's width and sent as its difference from the width in force at each mark, so the width's list is laid first
 const SECOND_FIELDS = Object.freeze(['turn', 'climb', 'bank', 'width', 'cup', 'edge', 'edgeR', 'widthR']);
 const SECOND_NAME = Object.freeze({ turn: 'turn', climb: 'climb', bank: 'bank', width: 'width', cup: 'cup', edge: 'left edge', edgeR: 'right edge', widthR: 'right width' });
 /** the core's shortest segment for a change of channel ch from a to b, in metres, by the function given (the shell's secondMinM); 0 where none is given or it says nothing */
-// D642 (pane B's additive model, its hand-back §3): a field's first ramp still moving under its later changes, as extend.js secondMinM takes it: { step, length } in the
+// The additive model: a field's first ramp still moving under its later changes, as extend.js secondMinM takes it: { step, length } in the
 // core's units when the ramp runs the whole piece (no early transition); null otherwise (a ramp done early has stopped before any change), and null with no step. `from` is
 // where the ramp starts, read as the core reads it (extend.js changeLists startV): on an empty track the first piece starts AT its typed values (out.first), so it has no
 // ramp; else the head's value, 0 when no head is given (as extendOptions' fromDeg reads it)
-// D677 C1, THE LANDING'S CROSS-SECTION: after a bare flight (`afterFlight`) the typed width, cup, edges and edge start are the landing's START, as every typed value is on
+// THE LANDING'S CROSS-SECTION: after a bare flight (`afterFlight`) the typed width, cup, edges and edge start are the landing's START, as every typed value is on
 // an empty track; the turn, climb and bank are not (the landing starts level at its flight's bank, src/core/extend.js landingStart, which reads only these channels)
 const LANDING_FIRST = Object.freeze(['w', 'c', 'e', 'er', 's', 'wd']);
 const landingFirst = (targets) => Object.fromEntries(LANDING_FIRST.filter((ch) => targets[ch] !== undefined).map((ch) => [ch, targets[ch]]));
@@ -86,16 +85,16 @@ const secondMinOf = (minM, ch, a, b) => { if (typeof minM !== 'function' || !Num
 const up2 = (x) => Math.ceil(x * 100 - 1e-9) / 100, down2 = (x) => Math.floor(x * 100 + 1e-9) / 100, near2 = (x) => Math.round(x * 100) / 100;
 /**
  * Each change's from (m) for one field's list [{ from: number | null, target }]: a from given stays; a missing one is laid: the first at SECOND_FROM_SHARE of the piece,
- * a later one right after the previous mark plus that segment's minimum (segment k runs from mark k to the next and changes target k−1 to target k; B's core measures
- * the same), never before `lo` (an early first ramp's end) nor past the room the later segments need (L − the sum of their minimums). With one change this is L135's
- * clamp, min(85%, L − its minimum).
- * A CORNER list (L139 corner default, after B's R1 fix): change k is a corner of list[k].target degrees over [mark k, the next mark or L], and the core refuses it below
+ * a later one right after the previous mark plus that segment's minimum (segment k runs from mark k to the next and changes target k−1 to target k; the core measures
+ * the same), never before `lo` (an early first ramp's end) nor past the room the later segments need (L − the sum of their minimums). With one change this is the
+ * single change's clamp, min(85%, L − its minimum).
+ * A CORNER list (the corner default): change k is a corner of list[k].target degrees over [mark k, the next mark or L], and the core refuses it below
  * cornerChangeMinM(doc, opts, deg) (src/core/turnby.js: the knot floor, cornerMinM, whatever the degrees, as the first corner laid over that span), passed in as cornerMin(deg). A missing mark still prefers the even split of
- * the piece (his S: +90 then −90 turns at the middle), but within the same bounds as above: after the previous mark plus that corner's minimum, and before the room the
- * later corners need. Without cornerMin (a shell before R1) the split is plain. The FIRST corner's own shortest (the head's shortestTurnBy) is not passed to the panel.
+ * the piece (an S: +90 then −90 turns at the middle), but within the same bounds as above: after the previous mark plus that corner's minimum, and before the room the
+ * later corners need. Without cornerMin (an older shell) the split is plain. The FIRST corner's own shortest (the head's shortestTurnBy) is not passed to the panel.
  */
 /**
- * THE FLOWING BANK's blank marks (LAP 3): `ats` is the first target's at, then each row's, null where left blank. A run of blanks is spread evenly between the typed
+ * THE FLOWING BANK's blank marks: `ats` is the first target's at, then each row's, null where left blank. A run of blanks is spread evenly between the typed
  * marks either side of it (the piece's start before the first; after the last, the piece's end, which the last blank takes), to 0.01 m. Typed ones are sent as typed.
  */
 function flowAts(length, ats) {
@@ -113,7 +112,7 @@ function changeFroms(length, list, first, ch, { lo = 0, corner = false, minM = n
   const L = Number(length), n = list.length, out = [];
   if (!(L > 0)) return list.map((x) => x.from);
   const cm = (deg) => { if (typeof cornerMin !== 'function' || !Number.isFinite(deg)) return 0; const v = cornerMin(deg); return Number.isFinite(v) && v > 0 ? v : 0; };
-  // each change's minimum, asked only when a mark is laid here (D642, E's review of d87ba99: asked for every change on every options build, a drag's included, it was 9 of the
+  // each change's minimum, asked only when a mark is laid here (as of d87ba99, asked for every change on every options build, a drag's included, it was 9 of the
   // 13 searches a move, each a dozen probe roads, though a dragged change always has its mark). Laid marks need m[j] for j from that change on, and m[k - 1] before it
   const t = [first, ...list.map((x) => x.target)], mm = new Array(n), m = (k) => (mm[k] === undefined ? (mm[k] = corner ? cm(t[k + 1]) : secondMinOf(minM, ch, t[k], t[k + 1])) : mm[k]);
   for (let k = 0; k < n; k++) {
@@ -125,7 +124,7 @@ function changeFroms(length, list, first, ch, { lo = 0, corner = false, minM = n
   }
   return out;
 }
-// The CROSS-SECTION at the start (the user, 2026-10-29, a 20° bank at start over 20 m: "keep what it does, but make the transition a lot more smoother gradient"): a
+// The CROSS-SECTION at the start (a reported case, 2026-10-29, a 20° bank at start over 20 m whose transition was too abrupt): a
 // ticked bank, cup or edge comes in no faster than the checker's own roll amber (src/validate/index.js ROLL_AMBER_DEG_M, read at a 20 m chord), so its ramp is
 // START_SPREAD × |change| / that rate, at least AT_START_M. START_SPREAD is measured, not derived: Extend lays a short ramp's change inside about three quarters of it,
 // rounded, so the road rolls at up to about twice |change| / ramp. The checker's roll over a 1,000 m piece after a straight, bank to 8, 12, 20, 30, 54, 90 and
@@ -134,9 +133,9 @@ function changeFroms(length, list, first, ch, { lo = 0, corner = false, minM = n
 // shorter): a piece under 40 m keeps its old ramp rather than a faster one. Turn, climb and width keep AT_START_M.
 const START_RATE = require('../../src/validate/index.js').ROLL_AMBER_DEG_M, START_SPREAD = 2.2;
 // A BANK at start is laid as one swell (bankShape 'swell', below): its rate has no plateau, so it peaks higher for the same length and needs a longer ramp. Measured the
-// same way, over banks of 8 to 180° at start: with 2.2 the swell's worst roll is 1.024 °/m (180°), over the amber; with 2.6, 0.867, and on the user's 41.38° piece the
+// same way, over banks of 8 to 180° at start: with 2.2 the swell's worst roll is 1.024 °/m (180°), over the amber; with 2.6, 0.867, and on a 41.38° piece the
 // rate's largest change over 2 m falls from 0.163 °/m (rounded-linear, 2.2) to 0.077. Cup and edge at start keep START_SPREAD and the quintic.
-// Raised to 3.4 (the user, on 2.6: "it needs to go a little into it more and by less steep transition gradient"): his piece's ramp is 150.7 m against 115.3, the
+// Raised to 3.4 (2.6 still read as too steep): that piece's ramp is 150.7 m against 115.3, the
 // change over 2 m 0.045 against 0.077, and the worst roll over 8 to 180° 0.664 °/m.
 const SWELL_SPREAD = 3.4;
 const XS_START = new Set(['phi', 'c', 'e', 'er']);
@@ -144,13 +143,13 @@ const XS_START = new Set(['phi', 'c', 'e', 'er']);
 // (src/core/extend.js rampControl), so where half the piece is too short for that to stay under the checker's amber (a 180° bank at start on 1,000 m: 0.944
 // against 0.934), the ramp takes the roll bar's length instead, up to the whole piece. The amber outranks "held for half the piece". Cup and edge keep the cap.
 const swellPeak = (change, R) => (2 * Math.abs(change)) / laidOf(R);
-// CANDIDATE F, THE AT-START DEFAULT (the user, 2026-10-30 20:31, on the six ramps laid on his piece side by side: "F looks good we can try it"): a ticked bank, cup
-// or edge leans in over a RISE of F_RISE_M as laid, then fades over the rest of an F_RAMP_M ramp. On his piece (1,000 m, bank 41.38° at start) that is
+// CANDIDATE F, THE AT-START DEFAULT (2026-10-30, picked from six ramps laid on one piece side by side): a ticked bank, cup
+// or edge leans in over a RISE of F_RISE_M as laid, then fades over the rest of an F_RAMP_M ramp. On that piece (1,000 m, bank 41.38° at start) that is
 // 0.72 / 3.69 / 14.44 / 29.38 / 41.19° at 10 / 20 / 50 / 100 / 200 m, done by 234.5 m, the rate peaking at 0.366 °/m at 20 m. The ramp is F_RAMP_M at least;
 // a change the fade would carry past the amber takes the roll bar's length instead (SWELL_SPREAD: F, like the swell, peaks at 2·|change| over its laid
 // length), and the caps are as before: half the piece, which the bank's alone bends. A ramp laid in 40 m or less cannot hold a 20 m rise and is the swell.
-// Cup and edge take F as the bank does (src/core/extend.js startShapes); the quintic and START_SPREAD they had are what F replaces. The WIDTH takes F too (the
-// user, 22:23: a 32 → 55 m width at start flared in a 20 m wedge): F_RAMP_M within the same half-piece cap; no roll bar applies to a width.
+// Cup and edge take F as the bank does (src/core/extend.js startShapes); the quintic and START_SPREAD they had are what F replaces. The WIDTH takes F too (a
+// reported case: a 32 → 55 m width at start flared in a 20 m wedge): F_RAMP_M within the same half-piece cap; no roll bar applies to a width.
 const F_RAMP_M = 300, F_RISE_M = 20;
 /** The length a ramp asked for R m is laid in: src/core/extend.js rampControl's compression with RAMP_KNOTS_C2 = 8 subdivisions. */
 function laidOf(R) { return Math.max(R - (2 * R) / 8, R / 8); }
@@ -163,12 +162,12 @@ function crossStartM(from, to, length, spread = SWELL_SPREAD, bends = false) {
   const cap = bends && swellPeak(to - from, half) > START_RATE ? length : half;
   return Math.min(Math.ceil(want * 10 - 1e-9) / 10, cap);
 }
-// A TURN OR CLIMB AT THE START, SIZED TO ITS CHANGE (the user, 2026-11-03, on ELYSIUM NEW's mega drop: "the bump with the climb that is where the new piece then starts
-// climbing back up with banking"; and "almost wish we could just make the generation system one shot this problem on its own"). Reached within AT_START_M whatever its
+// A TURN OR CLIMB AT THE START, SIZED TO ITS CHANGE (a reported case, 2026-11-03, ELYSIUM NEW's mega drop: a bump where the new piece starts climbing back
+// up with banking). Reached within AT_START_M whatever its
 // size, a pull-out of a −87° dive (0 → −2.513e-3 /m) changed the curvature 3.18 times faster than ROUTE_BAR, its turn 5.49 times: the bump at the joint. ROUTE_BAR is
 // the load at 170 m/s changing by 3 g over 10 m of road, κ′ ≤ 29.4 / (10 · 170²) /m². Extend lays a ramp in about half its length (src/core/extend.js rampControl), so
 // the ramp is ROUTE_SPREAD × |change| / ROUTE_BAR, at least AT_START_M, at most half the piece (never below AT_START_M or a shorter piece's own length), as the cross
-// section and the width already are. ROUTE_SPREAD is measured, as START_SPREAD was: 2.35 laid his p33 at 1.25 times the bar, 3 under it
+// section and the width already are. ROUTE_SPREAD is measured, as START_SPREAD was: 2.35 laid that track's p33 at 1.25 times the bar, 3 under it
 // (test/core_early_turn_climb.test.js). The change is measured from the head's own value (`head`, coreshell headState: kh and kv in rad/m).
 const ROUTE_BAR = 29.4 / (10 * 170 * 170), ROUTE_SPREAD = 3;
 function routeStartM(from, to, length) {
@@ -177,7 +176,7 @@ function routeStartM(from, to, length) {
 }
 const FIELD_CHANNEL = Object.freeze({ turn: 'kh', climb: 'kv', bank: 'phi', width: 'w', cup: 'c', edge: XS.CHANNEL.edge, edgeR: 'er', widthR: 'wd', start: XS.CHANNEL.start, tube: XS.CHANNEL.tube });
 // THE "EARLY" BOX'S WORDS, ONE PER ROW, each what extendOptions does with that field ticked:
-//   bank, cup, left and right edge: F (crossStartM): F_RAMP_M laid in three quarters, 225 m, done by 234.5 m on the user's piece (the comment above), so "about 235 m";
+//   bank, cup, left and right edge: F (crossStartM): F_RAMP_M laid in three quarters, 225 m, done by 234.5 m on the piece in the comment above, so "about 235 m";
 //     longer for a big change (the roll bar), within half the piece, which the bank's alone may pass;
 //   width: F with F_RAMP_M and the half-piece cap, no roll bar;
 //   turn and climb read as a rate, edge start, tube sweep: AT_START_M, or the whole piece if shorter. A turn or climb read as a corner (not 0) has no rate
@@ -196,21 +195,21 @@ const EARLY_TITLE = Object.freeze({
   start: `Reach this edge start early: the edge moves to where you typed ${EARLY_SHORT}, then stays there. Unticked, it moves there over the whole piece.`,
   tube: `Reach this tube sweep early: the sweep you typed is reached ${EARLY_SHORT}, then held. Unticked, it changes over the whole piece.`,
 });
-// THE TURN AS A CORNER (the user, 2026-10-15: turns should "convey the proper degrees to line up with the grid", banked or not). turnAs 'corner' (the
+// THE TURN AS A CORNER (2026-10-15: a turn gives its exact degrees, so it lines up with the grid, banked or not). turnAs 'corner' (the
 // panel's default) reads the turn field as the piece's exact heading change in degrees, ending straight: `turnDeg`, which src/core/turnby.js extendCorner places
 // with Turn by's symmetric ease (so it has no "at start" ramp of its own). A typed 0 still eases to a rate of 0, because a "corner of 0°" after a road still
 // turning would bend back the other way. turnAs 'rate' (and this function's default, for its other callers) is the old meaning: degrees per 100 m, a target rate.
-// The CLIMB the same way, on the same switch (the user: "the climb might need to do the same?"; plan :387-399): as a corner it is `climbDeg`, the exact pitch
+// The CLIMB the same way, on the same switch: as a corner it is `climbDeg`, the exact pitch
 // change, ending at a climb rate of 0 (a steady pitch, level only when it ends at pitch 0).
 // `head`: the head's end values as coreshell headState gives them (phi in rad; c, e, er in degrees), which a cross-section ramp at the start is measured from;
 // without one (an empty track, or a caller that has none) the change is measured from 0
-// `bankFlow` (the "flow" box on the bank field) and `bankAt` (its "at m"): THE FLOWING BANK (smooth banked turns, LAP 3, the plan's Part 5; driven side by side
+// `bankFlow` (the "flow" box on the bank field) and `bankAt` (its "at m"): THE FLOWING BANK (smooth banked turns; driven side by side
 // with today's bank on one layout, 2026-11-24, it was the better). Ticked, with a bank target, the bank PASSES THROUGH its marks as one curve (src/core/extend.js
 // bankShape 'flow'): the bank field's target at `bankAt` (transition.phi; blank: the early ramp's end when "early" is ticked, else laid by flowAts), then each
 // extra bank row's then at its from (through.phi). Left out or false, nothing here changes, to the byte
 function extendOptions({ length, turn, climb, bank, width, cup, edge, edgeR, widthR = null, start, tube, grip, empty = false, afterFlight = false, atStart = {}, turnAs = 'rate', head = null, changes = null, secondMinM = null, cornerChangeMinM = null, secondFloorM = null, bankFloorM = null, bankRefusal = null, bankFlow = false, bankAt = null, dragging = false }) {
   const targets = {}, num = (v) => (v === '' || v === null || v === undefined ? null : Number(v));
-  // a corner of 0 with extra turn rows is still a first corner (the S he drove: turn 0, then +92 from 80 and -91 from 200; pane O, 2026-11-24): it sends turnDeg 0 so the rows have one to follow
+  // a corner of 0 with extra turn rows is still a first corner (an S driven 2026-11-24: turn 0, then +92 from 80 and -91 from 200): it sends turnDeg 0 so the rows have one to follow
   const turnRows = turnAs === 'corner' && ((changes && changes.turn) || []).some((x) => num(x.then) !== null && Number.isFinite(num(x.then)));
   const t = num(turn), c = num(climb), b = num(bank), w = num(width), k = num(cup), corner = turnAs === 'corner' && t !== null && (t !== 0 || turnRows), climbCorner = turnAs === 'corner' && c !== null && c !== 0;
   if (turnAs !== 'rate' && turnAs !== 'corner') throw new Error(`BAD_TURN_AS: the turn is read as 'rate' or 'corner', got ${turnAs}`);
@@ -220,11 +219,11 @@ function extendOptions({ length, turn, climb, bank, width, cup, edge, edgeR, wid
   // the core's φ channel winds continuously, and a wrap here would turn a 360° spiral into no roll at all)
   if (b !== null) targets.phi = b * DEG;
   if (w !== null) targets.w = w;                        // m
-  // THE RIGHT WIDTH (D677 (b); the user, 2026-11-26 23:00: "it allows for new tracks to have the individual sides of width"): typed as the right side's own width in m, sent as
+  // THE RIGHT WIDTH (each side of a new track may have its own width): typed as the right side's own width in m, sent as
   // wd, its difference from the width (src/core/document.js), so blank follows the width and the width typed alone moves both sides. The width it is measured from is
   // the typed one, else the head's: an empty track's head is its start (the shell's headState)
   const wR = num(widthR);
-  // L258 F2 (pane O's delta read): the fields SHOW a width to two decimals (show, near2), while the head's width may carry more (typed so, or left by the width brush).
+  // The fields SHOW a width to two decimals (show, near2), while the head's width may carry more (typed so, or left by the width brush).
   // With the width left as shown (no width target), a right width typed AS THE WIDTH IS SHOWN means back to the width: wd 0, which Extend ends at exactly 0
   // (src/core/extend.js endAsked), so SPLIT_HEAD's advice and the CHANGELOG's way back hold. Any other number is measured as before, from the width in force to the
   // millimetre (19.133 beside a width shown 19.13 that is 19.1346 is wd -0.0016); with the width typed too, wd is the difference of the two typed numbers
@@ -245,7 +244,7 @@ function extendOptions({ length, turn, climb, bank, width, cup, edge, edgeR, wid
   if (b !== null) out.bankShape = 'rounded';   // the bank Extend lays starts banking at the joint (src/core/extend.js roundedLinear); Close and Finish keep theirs
   // a bank, cup or edge at start is candidate F (crossStartM, startShapeOf): set below, with its ramp
   if (corner) out.turnDeg = t;
-  if (climbCorner) out.climbDeg = c;   // the climb too (plan :387-399): the exact pitch change, ending at a climb rate of 0
+  if (climbCorner) out.climbDeg = c;   // the climb too: the exact pitch change, ending at a climb rate of 0
   if (num(grip) !== null) out.grip = num(grip);   // a grip typed in the field (blank: the new piece keeps the last road's); the core refuses a value that is not a whole percent 50 to 150
   // only a field WITH a target can be "at the start" (an untouched field has none); none ticked: no `transition`, exactly as before
   const transition = {};
@@ -260,7 +259,7 @@ function extendOptions({ length, turn, climb, bank, width, cup, edge, edgeR, wid
   }
   const flow = !!bankFlow && b !== null;   // the flowing bank: its marks are sent as through.phi below, never as the bank's changes (the core refuses both together)
   let bankComfort = null; const items0 ={ bank: ((changes && changes.bank) || []).map((x) => ({ from: num(x.from) })) };   // (2026-11-10) the bank's comfort-clamped marks, asked for only when the floor's are refused
-  // THE LATER CHANGES (L139; L135 the bank's): each field's list in the core's units, each change with its own from (B's names, 2026-11-05):
+  // THE LATER CHANGES: each field's list in the core's units, each change with its own from (the core's names, 2026-11-05):
   // changes: { kh|kv|phi|w|c|e|er: [{ from, target }, …] }, and as corners changes.turnDeg / climbDeg: [{ from, deg }, …] after the first corner. Only for a field with a
   // target of its own; a then left blank is no change. NOT clamped: the core refuses a mark out of range, or a segment under its minimum, by name (BAD_SECOND, naming the
   // field, which change and the minimum), and a clamp here would hide it. No change typed: no `changes`, so the options are as before, byte for byte
@@ -270,7 +269,7 @@ function extendOptions({ length, turn, climb, bank, width, cup, edge, edgeR, wid
     if (!items.length) continue;
     if ((f === 'turn' || f === 'climb') && turnAs === 'corner') {
       const first = f === 'turn' ? t : c; if (first === null) continue;
-      // D642 (pane B's additive model): the first corner still turns under every later one, so each later corner's shortest is asked with the first corner's degrees
+      // The additive model: the first corner still turns under every later one, so each later corner's shortest is asked with the first corner's degrees
       const cornerMin = typeof cornerChangeMinM === 'function' ? (deg) => cornerChangeMinM(deg, first, out.length) : null;
       const key = f === 'turn' ? 'turnDeg' : 'climbDeg', froms = changeFroms(out.length, items.map((x) => ({ from: x.from, target: x.then })), first, key, { corner: true, cornerMin });
       later[key] = items.map((x, k) => ({ from: froms[k], deg: x.then }));
@@ -279,27 +278,27 @@ function extendOptions({ length, turn, climb, bank, width, cup, edge, edgeR, wid
     const ch = FIELD_CHANNEL[f]; if (targets[ch] === undefined || (flow && ch === 'phi')) continue;
     // the right width's changes are typed as the right side's width: each is sent as its difference from the width in force at its mark (the width's own list, laid above, else its target or the head's)
     const wAt = (s) => { const L = (later.w || []).filter((x) => x.from <= s); return L.length ? L[L.length - 1].target : targets.w !== undefined ? targets.w : head && Number.isFinite(head.w) ? head.w : 0; };
-    const wdAt = (then, s) => { const ref = wAt(s); return backToWidth(then, ref) ? 0 : then - ref; };   // L258 F2: a change typed as the width is shown is back to the width there
+    const wdAt = (then, s) => { const ref = wAt(s); return backToWidth(then, ref) ? 0 : then - ref; };   // a change typed as the width is shown is back to the width there
     const per = f === 'turn' || f === 'climb' ? DEG / 100 : f === 'bank' ? DEG : 1, list = items.map((x) => ({ from: x.from, target: f === 'widthR' ? wdAt(x.then, x.from === null ? 0 : x.from) : x.then * per }));
-    // D642 (pane B's additive model): a first ramp over the whole piece (no early transition) is still moving under the change, so the change's shortest is asked with it
+    // The additive model: a first ramp over the whole piece (no early transition) is still moving under the change, so the change's shortest is asked with it
     const base = baseOfRamp(transition[ch], targets[ch], rampStart(empty ? targets : afterFlight ? landingFirst(targets) : null, head, ch), out.length), minM = base && typeof secondMinM === 'function' ? (c, a, b) => secondMinM(c, a, b, base) : secondMinM;
     // Way 1: the extra bank behind the piece's first extra turn (its list was laid above: turn comes before bank in SECOND_FIELDS)
     const turnList = f === 'bank' ? later.turnDeg : null, lead = turnList && turnList.length ? { firstAt: turnList[0].from - EXTRA_BANK_LEAD_SHARE * out.length, floor: Number.isFinite(secondFloorM) && secondFloorM > 0 ? secondFloorM : DEFAULT_FLOOR_M } : {};
     // (2026-11-10) A BANK CHANGE IS LAID WHERE THE ROAD AS BUILT CARRIES IT (src/core/extend.js bankAsBuilt): its default mark is first clamped only by the bank's fit floor
-    // (bankFloorM, 26 m), so a mark at his 47.5 m on a 125 m piece stays there while the extra bank is dragged; when the core then refuses it on the road as built (bankRefusal,
+    // (bankFloorM, 26 m), so a mark at 47.5 m on a 125 m piece stays there while the extra bank is dragged; when the core then refuses it on the road as built (bankRefusal,
     // below, once the options are whole), the default marks fall back to the comfort length's clamp, which always lays (a straight road's end, as before)
     const floored = ch === 'phi' && Number.isFinite(bankFloorM) && typeof minM === 'function' ? (c, a, b) => Math.min(bankFloorM, minM(c, a, b)) : minM;
     const froms = changeFroms(out.length, list, targets[ch], ch, { lo: transition[ch] || 0, minM: floored, ...lead });
     later[ch] = list.map((x, k) => ({ from: froms[k], target: f === 'widthR' ? wdAt(items[k].then, froms[k]) : x.target }));   // the right width: against the width at the mark as laid
     if (floored !== minM) bankComfort = () => changeFroms(out.length, list, targets[ch], ch, { lo: transition[ch] || 0, minM, ...lead });
   }
-  // THE FLOWING BANK's marks (the contract, plan Part 2): the first target at transition.phi, then each extra bank row as { at, target } in through.phi. A blank at is
+  // THE FLOWING BANK's marks: the first target at transition.phi, then each extra bank row as { at, target } in through.phi. A blank at is
   // laid by flowAts; nothing is clamped: the core refuses marks out of order, under its gap, past the piece, or a list it cannot lay inside, by name (BAD_SECOND,
   // the mark and the room it needs), and the ghost says so in its words. No at and no row: the first target is at the piece's end (the core's own rule), no transition
   if (flow) {
     out.bankShape = 'flow';
     // while a drag runs (`dragging`, the panel's scrubbing) the core is asked only whether the list lays: a refused list's room search cost 30-61 ms, up to 549, a
-    // frame (the second reader's finding 5); the release asks whole, and its refusal names the room
+    // frame; the release asks whole, and its refusal names the room
     if (dragging) out.roomSearch = false;
     const items = ((changes && changes.bank) || []).map((x) => ({ then: num(x.then), at: num(x.from) })).filter((x) => x.then !== null && Number.isFinite(x.then));
     const at0 = num(bankAt) !== null ? num(bankAt) : Number.isFinite(transition.phi) ? transition.phi : null;
@@ -312,7 +311,7 @@ function extendOptions({ length, turn, climb, bank, width, cup, edge, edgeR, wid
   if (Object.keys(later).length) out.changes = later;
   if (Object.keys(transition).length) out.transition = transition;
   if (empty && Object.keys(targets).length) out.first = { ...targets };   // on an empty track the typed values are the first piece's start
-  else if (afterFlight && Object.keys(landingFirst(targets)).length) out.first = landingFirst(targets);   // D677 C1: after a bare flight, the typed cross-section is the landing's start
+  else if (afterFlight && Object.keys(landingFirst(targets)).length) out.first = landingFirst(targets);   // after a bare flight, the typed cross-section is the landing's start
   if (bankComfort && typeof bankRefusal === 'function' && items0.bank.some((x) => x.from === null) && bankRefusal(out)) {
     const froms = bankComfort(); out.changes = { ...out.changes, phi: out.changes.phi.map((x, k) => ({ ...x, from: froms[k] })) };
   }
@@ -382,19 +381,19 @@ function mount(root, shell, mountOpts = {}) {
   // the CUP: how deep the road's cross-section is, as its edge angle — 0 flat, ~15 today's bowl, ~31 today's half-pipe,
   // 90 vertical walls, 150 a partial tube. Independent of bank: bank still rolls the whole section
   const cup = el('input', { type: 'number', value: '', step: '1', min: '0', max: '150', title: 'cup: the edge angle of the cross-section in degrees, 0 (flat) to 150; 90 = vertical walls. Bank still rolls the whole section. Shows the cup at the head; left as shown, it keeps it' });
-  // THE FIELDS SHOW THE HEAD (the user: "show the original value the first piece starts as instead of it being blank"). Each
+  // THE FIELDS SHOW THE HEAD (the value the first piece starts at, never a blank). Each
   // channel field shows the head's END state in its own units (the first piece's start on an empty track), refreshed whenever the
   // document changes (Extend, Undo, Redo, open, a brush). A field whose text is exactly what was shown sends NO target, the same as a
   // blank did: the core CONTINUES a channel (value + slope, src/core/extend.js), and a target equal to the value is not that — it
   // bends a channel that was still changing, and any cup target turns a legacy piece into a cup piece. Only a changed value is a target.
   // THE CROSS-SECTION: the edge curve (an extra angle on the outer band, from the edge start out; 0 = off) and the tube (the sweep of
   // a circular section, 360 = a closed pipe). The bank field above takes any number of degrees, 360 included (the spiral): it has no min or max
-  // (the user, 2026-10-18: "there is the right edge but not the left edge tweak"): the LEFT and the RIGHT edge, each its own side. Each shows its side at the
+  // (2026-10-18): the LEFT and the RIGHT edge, each its own side. Each shows its side at the
   // head; typing one changes only that side (opts below sends the other side's head value with it, since the core sets both from e alone: src/core/extend.js :83-86)
   // no min on the two edges, since an edge may be below 0 (it turns down); the floor depends on the profile under it (src/core/document.js EDGE_FLOOR),
   // so the core refuses a value past it by name
   const edge = el('input', { type: 'number', value: '', step: '1', title: 'left edge: how many degrees MORE the LEFT side\'s very edge tilts than the plain profile would, rising smoothly from the edge start out; 0 = off; below 0 it turns DOWN, toward flat and up to 30° past it. Bank still rolls the whole section. Shows the left edge at the head; left as shown, it keeps it; typed, only the left side changes' }),
-    // the user, 2026-10-12: bank the outside of a turn harder and turn the inside down, so the inside line is not banked
+    // 2026-10-12: bank the outside of a turn harder and turn the inside down, so the inside line is not banked
     widthR = el('input', { type: 'number', value: '', step: '0.1', min: '0', title: 'right width: the RIGHT side\'s own width in m, measured as the width is (the road\'s right half is half of it). Blank, or left as shown, it follows the width; typed, the right side takes its own width and the left side and the line stay as they are. Shows the right width at the head' }),
     edgeR = el('input', { type: 'number', value: '', step: '1', title: 'right edge: how many degrees MORE the RIGHT side\'s very edge tilts than the plain profile would, like the left edge (below 0 it turns down). Shows the right edge at the head; left as shown, it keeps it; typed, only the right side changes. For a right turn: a big left edge (the outside) and a small right edge (the inside), so the inside line is not banked' }),
     start = el('input', { type: 'number', value: '', step: '0.01', min: '0.5', max: '0.95', title: 'edge start: where the edge curve begins, as a share of the half-width from the centre (0.64 = the outer 36% each side curves more; 0.5 to 0.95). Shows it at the head; left as shown, it keeps it' }),
@@ -402,7 +401,7 @@ function mount(root, shell, mountOpts = {}) {
   // (the right edge is the shell's er; a shell without it, the right follows the left, as the core makes it)
   const HEAD = { turn: [turn, (h) => h.kh * 100 / DEG], climb: [climb, (h) => h.kv * 100 / DEG], bank: [bank, (h) => HD.wrapTurn(h.phi / DEG)], width: [width, (h) => h.w], widthR: [widthR, (h) => h.w + (Number.isFinite(h.wd) ? h.wd : 0)], cup: [cup, (h) => h.c],
     edge: [edge, (h) => h[XS.CHANNEL.edge]], edgeR: [edgeR, (h) => (Number.isFinite(h.er) ? h.er : h[XS.CHANNEL.edge])], start: [start, (h) => h[XS.CHANNEL.start]], tube: [tube, (h) => h[XS.CHANNEL.tube]] };
-  // THE WIDTH REFERENCE (the user: "a drop down that tells you the width of different known t-180 tracks, such as track H, track N, track G"):
+  // THE WIDTH REFERENCE (a drop-down of the widths of known T-180 tracks, such as track H, track N, track G):
   // picking a known track puts its measured median into the width field, like typing it (so on an empty track it is the first piece's start, which is the
   // new-track default). For a TUBE (the sweep field at 360) the figures are the distance round and the entry says how wide that is across.
   const WL = require('./widthlike.js');
@@ -417,9 +416,9 @@ function mount(root, shell, mountOpts = {}) {
   };
   const shown = {};
   const show = (x) => { const v = Math.round(x * 100) / 100; return String(Object.is(v, -0) ? 0 : v); };   // two decimals, no trailing zeros, no "-0"
-  // THE TURN AS A CORNER (B, the default; extendOptions above). As a corner the turn field holds the degrees the new piece turns and shows nothing at the
+  // THE TURN AS A CORNER (the default; extendOptions above). As a corner the turn field holds the degrees the new piece turns and shows nothing at the
   // head (a corner has no "value at the head": left blank, the track keeps turning as now); as a rate it is the old field, the head's turn in °/100 m. The switch
-  // is kept from piece to piece, like the "at start" boxes. The CLIMB field follows the same switch (plan :387-399): as a corner, the degrees the pitch changes
+  // is kept from piece to piece, like the "at start" boxes. The CLIMB field follows the same switch: as a corner, the degrees the pitch changes
   const turnAs = el('select', { 'aria-label': 'turn and climb as', title: 'how the turn and climb fields are read: as a CORNER, the exact degrees the piece turns on the map (90 lines up with the grid, banked or flat) and the exact degrees its pitch changes, easing in and out and ending at a rate of 0; as a RATE, degrees per 100 m the piece eases to (it ends still turning, or still climbing, at that rate)' });
   turnAs.replaceChildren(new win.Option('corner °, ends straight', 'corner'), new win.Option('rate °/100 m', 'rate')); turnAs.value = 'corner';
   const cornerMode = () => turnAs.value === 'corner';
@@ -430,7 +429,7 @@ function mount(root, shell, mountOpts = {}) {
       shown[k] = cornerMode() ? '' : show(HEAD[k][1](h)); f.value = shown[k]; lab.textContent = cornerMode() ? `${unit} °` : `${unit} °/100m`; f.setAttribute('title', title[turnAs.value]);
     }
   };
-  const showHead = () => { const h = shell.headState(); for (const [k, [input, of]] of Object.entries(HEAD)) { shown[k] = show(of(h)); input.value = shown[k]; } showTurnHead(h); for (const [k, f] of [['cup', cup], ['tube', tube]]) { f.disabled = false; f.setAttribute('title', baseTitle[k]); } fillWidthLike(); clearSecond(); bankAtF.value = ''; };   // (LAP 3: the flowing bank's first at goes with its rows; its box is kept, as "early" is)   // (baseTitle and clearSecond are set below, before the first draw; the head has no second bank)
+  const showHead = () => { const h = shell.headState(); for (const [k, [input, of]] of Object.entries(HEAD)) { shown[k] = show(of(h)); input.value = shown[k]; } showTurnHead(h); for (const [k, f] of [['cup', cup], ['tube', tube]]) { f.disabled = false; f.setAttribute('title', baseTitle[k]); } fillWidthLike(); clearSecond(); bankAtF.value = ''; };   // (the flowing bank's first at goes with its rows; its box is kept, as "early" is)   // (baseTitle and clearSecond are set below, before the first draw; the head has no second bank)
   // A PIECE IS A CUP OR A TUBE, never both (contract: `c` and `t` targets together are refused BAD_TARGET). CHOSEN: the field changed
   // LAST wins. Changing one puts the other back to what it shows (so it sends no target) and DISABLES it, with a tooltip saying why; putting
   // the changed one back to its shown value enables the other again, and so does every new document (showHead).
@@ -441,50 +440,49 @@ function mount(root, shell, mountOpts = {}) {
     if (HEAD[mine][0].value !== shown[mine]) { other.value = shown[ko]; other.disabled = true; other.setAttribute('title', ONE_OF); }
     else { other.disabled = false; other.setAttribute('title', baseTitle[ko]); }
   };
-  // (the user, 2026-10-22: "if one is blank auto set it to 0"): a field the user EMPTIED (blank where it showed a value) is 0, for the fields where 0 is a value.
+  // A field the user EMPTIED (blank where it showed a value) is 0, for the fields where 0 is a value.
   // Not the length and width (0 is refused by the core), the right edge (blank follows the left edge, rightTarget below) or the grip (blank: the head's, gripOpt);
   // as corners the turn and climb show blank at rest (showTurnHead), so a blank there is untouched and still continues
   const ZERO_WHEN_EMPTIED = new Set(['turn', 'climb', 'bank', 'cup', 'edge', 'tube']);
   const emptied = (k) => ZERO_WHEN_EMPTIED.has(k) && HEAD[k][0].value === '' && shown[k] !== '';
   const asTyped = (k) => (emptied(k) ? '0' : HEAD[k][0].value === shown[k] ? '' : HEAD[k][0].value);   // untouched = blank = continue
-  // (the user, 18:21-18:24: the bank "continues after 360 forever instead of resetting back to 0 ... same for -360 if it banks the other way"). The bank SHOWN keeps
+  // The bank SHOWN keeps
   // within ONE turn and keeps its sign (HD.wrapTurn: 370 -> 10, -370 -> -10, 300 stays 300): the field shows the head so (HEAD above), and a drag writes it so.
-  // (the user, 2026-11-02: "when you make the track go all the way around say -360 degrees, it only hits 359.99 and then glitches out"): exactly one turn is a full turn.
-  // (the user, 2026-11-26 23:00, lighthouse exo_memory/briefs/t180_unmakeable_shapes.md:49-50: past a full turn the bank shown resets to 0 while the road carries the extra degrees into the next turn; D677): a TYPED bank
+  // (2026-11-02: a bank of -360 stopped at 359.99): exactly one turn is a full turn.
+  // (past a full turn the bank shown resets to 0 while the road carries the extra degrees into the next turn): a TYPED bank
   // (the field, an extra row, a flowing bank's mark) is laid as typed IN THE HEAD'S OWN TURN: the head's whole turns (headTurns: 0 within one turn) plus the value, never
-  // wrapped. From -340 a typed -392 rolls on to -392, and the field then shows -32; from there a typed -60 lays -420. Before D677 the typed value was wrapped, and the
+  // wrapped. From -340 a typed -392 rolls on to -392, and the field then shows -32; from there a typed -60 lays -420. Before this the typed value was wrapped, and the
   // road unwound a turn (-340 -> -32). No nearest-equivalent rewrite: from upright a typed 300 is 300, and from -340 a typed -32 is -32 (extendOptions unchanged).
   const headTurns = () => { const h = shell.headState().phi / DEG; return 360 * Math.round((h - HD.wrapTurn(h)) / 360); };
   const inHeadTurn = (T) => String(T + headTurns());
   const bankTarget = () => { const t = asTyped('bank'); if (t === '') return t; const T = Number(t); return !Number.isFinite(T) ? t : inHeadTurn(T); };
-  // THE LATER CHANGES IN THE PANEL (L139; plan_l139…, amended a third time: changes are made in the 3D view by dragging an OFFER, and these rows mirror them). Under each
+  // THE LATER CHANGES IN THE PANEL (changes are made in the 3D view by dragging an OFFER, and these rows mirror them). Under each
   // field, one row per change: "then" (the field's value from the mark on, in the field's own unit), "from m" (the mark, metres from the piece's start) and a remove. A change
-  // made by a drag keeps its mark's SHARE of the piece, so lengthening the piece spreads the marks apart (the user, 06:53Z: "they get like inflated in between each
-  // other"); a from typed here is metres, as L135's was, and a cleared one is laid again by the rule (changeFroms) and follows the piece. A field's rows are off while it
+  // made by a drag keeps its mark's SHARE of the piece, so lengthening the piece spreads the marks apart; a from typed here is metres, and a cleared one is laid again by the rule (changeFroms) and follows the piece. A field's rows are off while it
   // has no target (the first change is its target). A new document clears them all (showHead); Undo gives back the undone piece's own (fieldsNow, putBack)
   // the core's minimum and floor, through the shell (a shell without them: null)
   const shellMinM = (ch, a, b, base) => (typeof shell.secondMinM === 'function' ? shell.secondMinM(ch, a, b, base) : null);
-  // D642: the minimum for one field of the options `o`, its first ramp passed when that ramp still moves under the change (baseOfRamp); a corner's first is its degrees
+  // the minimum for one field of the options `o`, its first ramp passed when that ramp still moves under the change (baseOfRamp); a corner's first is its degrees
   const baseFor = (o, key) => baseOfRamp(o.transition && o.transition[key], o.targets && o.targets[key], rampStart(o.first, shell.headState(), key), Number(o.length));
   const minOf = (o, key) => { const base = baseFor(o, key); return base ? (c, a, b) => shellMinM(c, a, b, base) : shellMinM; };
-  // a later corner's shortest, by its degrees (B's R1: src/core/turnby.js cornerChangeMinM, through the shell); cornerMinM reads only the family and the knot spacing, so the
+  // a later corner's shortest, by its degrees (src/core/turnby.js cornerChangeMinM, through the shell); cornerMinM reads only the family and the knot spacing, so the
   // document's own (the last road piece's family) is what it is asked with, as extend() would lay it
-  // D642: and the first corner's degrees, and the piece's length, which the share of the first corner still turning under it is read from (turnby.js cornerChangeMinM)
+  // and the first corner's degrees, and the piece's length, which the share of the first corner still turning under it is read from (turnby.js cornerChangeMinM)
   const shellCornerMin = (deg, baseDeg, L) => (typeof shell.cornerChangeMinM === 'function' ? shell.cornerChangeMinM(shell.getState().history.present, { length: L }, deg, baseDeg) : null);
   // a corner's segment: the core's shortest corner of that angle (src/core/turnby.js cornerChangeMinM, through the shell: the knot floor, as the first corner laid over
   // that span; until 2026-11-10 the route's comfort bar, max(cornerMinM, 31.5·√|Δθ°|)), else the shortest after a straight (cornerMinM), else 0
-  // D642: `baseDeg`, the first corner still turning under it (its degrees), as extendOptions asks
+  // `baseDeg`, the first corner still turning under it (its degrees), as extendOptions asks
   const cornerMin = (o, deg, baseDeg) => { const doc = shell.getState().history.present, v = typeof shell.cornerChangeMinM === 'function' && Number.isFinite(deg) ? shell.cornerChangeMinM(doc, o, deg, baseDeg) : typeof shell.cornerMinM === 'function' ? shell.cornerMinM(doc, o) : null; return Number.isFinite(v) && v > 0 ? v : 0; };
   const secondFloor = () => { const v = typeof shell.secondFloorM === 'function' ? shell.secondFloorM() : null; return Number.isFinite(v) && v > 0 ? v : null; };
-  // THE FLOWING BANK'S BOX (LAP 3, the plan's Part 5): "flow" on the bank field. Ticked, the bank passes through its marks (extendOptions bankFlow): the field's own
+  // THE FLOWING BANK'S BOX: "flow" on the bank field. Ticked, the bank passes through its marks (extendOptions bankFlow): the field's own
   // target at "at m" (a second line of the field's row, shown only while ticked; blank, laid as extendOptions says, its place shown greyed), each extra bank row a mark "bank 2 ° at m". Kept from piece
   // to piece, as the "early" boxes are; Undo gives it back with the rows (fieldsNow, putBack)
   const bankFlow = el('input', { type: 'checkbox', 'aria-label': 'bank flows through its marks', title: 'flow: the bank passes through each mark as one smooth curve, carrying its roll between them (no stop at a mark). The bank °, at the metres in "at", is the first mark; each extra bank is the next, at its own metres' });
   const bankAtF = el('input', { type: 'number', step: '1', 'aria-label': 'bank at', title: 'where the bank reaches the bank ° above, in metres from the start of the piece (its first mark). Blank: laid evenly with the other marks, or at the piece\'s end with none' });
   // "at m" is the bank row's LAST child, laid on a second line of that row (app/index.html, .flow-at), as each extra row's "at m" is under its amount: beside "flow"
-  // and "early" on one line, the 260 px column held no room for it (the headless render, LAP 3: the at widened the row and pushed the bank's value and the rows'
-  // remove off the column). Inside the row, so a field's list of changes still sits right after its row (L135 C1, L139 S1)
-  // it reads "bank 1 at m", so the first mark reads as bank 1's, as the rows under it read "bank 2" and "bank 3" (the librarian's look at the LAP 3 render)
+  // and "early" on one line, the 260 px column held no room for it (the headless render: the at widened the row and pushed the bank's value and the rows'
+  // remove off the column). Inside the row, so a field's list of changes still sits right after its row
+  // it reads "bank 1 at m", so the first mark reads as bank 1's, as the rows under it read "bank 2" and "bank 3"
   const bankAtBox = el('span', { class: 'flow-at' }, el('span', { text: 'bank 1 at m' }), bankAtF);
   const flowBox = el('span', { class: 'at-start', title: bankFlow.getAttribute('title') }, bankFlow, el('span', { text: 'flow' }));
   const flowOn = () => !!bankFlow.checked;
@@ -497,11 +495,11 @@ function mount(root, shell, mountOpts = {}) {
   const SEC = Object.fromEntries(SECOND_FIELDS.map((f) => [f, { list: [], box: el('div', { class: 'then-list', 'aria-label': `${SECOND_NAME[f]} changes` }) }]));
   const secUnit = (f) => (f === 'turn' || f === 'climb' ? (cornerMode() ? '°' : '°/100m') : f === 'width' || f === 'widthR' ? 'm' : '°');
   const secHasTarget = (f) => (f === 'bank' ? bankTarget() !== '' : f === 'edgeR' ? rightTarget() !== '' : asTyped(f) !== '');
-  const secThen = (f, x) => { const v = x.then.value, T = Number(v); return f !== 'bank' || v === '' || !Number.isFinite(T) ? v : inHeadTurn(T); };   // a bank row in the head's own turn (D677)
+  const secThen = (f, x) => { const v = x.then.value, T = Number(v); return f !== 'bank' || v === '' || !Number.isFinite(T) ? v : inHeadTurn(T); };   // a bank row in the head's own turn
   const secLive = (f) => SEC[f].list.filter((x) => x.then.value !== '' && Number.isFinite(Number(x.then.value)));   // the changes the options carry, in order
-  // (L140, the user: "it adds something called extra turn"): a row reads "extra turn °" ("extra turn 2 °" for the second), as its handle is labelled, and is named so
+  // A row reads "extra turn °" ("extra turn 2 °" for the second), as its handle is labelled, and is named so
   const secName = (f, k) => `extra ${SECOND_NAME[f]}${k ? ` ${k + 1}` : ''}`;
-  const secRelabel = (f) => SEC[f].list.forEach((x, k) => { x.then.setAttribute('aria-label', secName(f, k)); x.from.setAttribute('aria-label', `${secName(f, k)} from`); x.rm.setAttribute('aria-label', `remove ${secName(f, k)}`); x.unit.textContent = f === 'bank' && flowOn() ? `bank ${k + 2} °` : `${secName(f, k)} ${secUnit(f)}`; if (x.word) x.word.textContent = f === 'bank' && flowOn() ? 'at m' : 'from m'; });   // LAP 3: a flowing bank's row is a mark it passes through
+  const secRelabel = (f) => SEC[f].list.forEach((x, k) => { x.then.setAttribute('aria-label', secName(f, k)); x.from.setAttribute('aria-label', `${secName(f, k)} from`); x.rm.setAttribute('aria-label', `remove ${secName(f, k)}`); x.unit.textContent = f === 'bank' && flowOn() ? `bank ${k + 2} °` : `${secName(f, k)} ${secUnit(f)}`; if (x.word) x.word.textContent = f === 'bank' && flowOn() ? 'at m' : 'from m'; });   // a flowing bank's row is a mark it passes through
   const secAdd = (f, { then = '', from = '', share = null } = {}) => {
     const x = { then: el('input', { type: 'number', step: '1', title: `the ${SECOND_NAME[f]} from this change's mark on: drag its offer on the next piece to make one, then type here to change it` }),
       from: el('input', { type: 'number', step: '1', title: 'where this change starts, in metres from the start of the piece (its mark on the next piece, dragged along it). Typed, it stays at those metres; cleared, it is laid again' }),
@@ -529,15 +527,15 @@ function mount(root, shell, mountOpts = {}) {
       for (const x of SEC[f].list) { x.then.disabled = x.from.disabled = x.rm.disabled = !on; if (x.share !== null && L > 0) x.from.value = show(x.share * L); if (x.auto) x.from.value = ''; }
       secRelabel(f);
     }
-    // B's G8: a change the length leaves short of its minimum is moved earlier (its share kept), last first, so the piece is not refused for it
+    // A change the length leaves short of its minimum is moved earlier (its share kept), last first, so the piece is not refused for it
     for (const f of SECOND_FIELDS) {
       const live = secLive(f); if (!live.length || !secHasTarget(f)) continue;
-      // only a DRAGGED change (kept as its share) moves: a typed from is the user's, refused by name (L135 C11-C13)
-      // (D642: a segment that holds where it is is past nothing, so the one-probe question is asked first and the shortest's search only when it does not)
-      // (D642, the librarian's ruling on B's §9: the place it moves to is walked, like a dragged mark, to the nearest that holds on the built road; none: the latest, as before)
+      // only a DRAGGED change (kept as its share) moves: a typed from stays as typed, refused by name
+      // (a segment that holds where it is is past nothing, so the one-probe question is asked first and the shortest's search only when it does not)
+      // (the place it moves to is walked, like a dragged mark, to the nearest that holds on the built road; none: the latest, as before)
       for (let k = live.length - 1; k >= 0; k--) { if (live[k].auto || live[k].share === null || secLead(f, k, live[k])) continue; const S = secSegs(f); if (!S.arr[k] || S.holds(k)) continue; const r = secRange(S, k); if (S.arr[k].from > r.hi + 1e-9 && r.hi >= r.lo - 1e-9) { const w = walkToHold(f, k, live[k], down2(r.hi), up2(r.lo), down2(r.hi)); live[k].from.value = show(w === null ? down2(r.hi) : w); } }
     }
-    // LAP 3: a flowing bank's first at left blank shows, greyed, where it is laid (the piece's end with no mark after it)
+    // a flowing bank's first at left blank shows, greyed, where it is laid (the piece's end with no mark after it)
     if (flowOn() && bankAtF.value === '') { const o = opts(), a = o.transition && o.transition.phi; bankAtF.setAttribute('placeholder', Number.isFinite(a) ? show(a) : 'end'); }
     if (!SECOND_FIELDS.some((f) => SEC[f].list.some((x, k) => x.auto || secLead(f, k, x)))) return;
     const o = opts();
@@ -545,13 +543,13 @@ function mount(root, shell, mountOpts = {}) {
   };
   // "at start": one small box per field, off by default (off = ease to the value over the whole piece, as always). It is kept from
   // piece to piece, like a preference; it does nothing for a field left as shown, which has no target
-  // (the user, 2026-10-31: the boxes "need a more informative name and a hover that explains them"): the box reads "early", and its tooltip is EARLY_TITLE's
+  // (2026-10-31): the box reads "early", and its tooltip is EARLY_TITLE's
   // words for THAT row; the aria-label keeps "<field> at the start"
   const atStart = Object.fromEntries(Object.keys(HEAD).map((k) => [k, el('input', { type: 'checkbox', 'aria-label': `${k} at the start`, title: EARLY_TITLE[k] })]));
   // the turn field's label says which way it is read; switching puts the field back to what it shows, so nothing typed in the other unit is applied
   const turnLabel = el('span', { text: 'turn °' }), turnField = fieldAt(turnLabel, turn, 'turn'), climbLabel = el('span', { text: 'climb °' }), climbField = fieldAt(climbLabel, climb, 'climb');
   turnAs.onchange = () => { showTurnHead(shell.headState()); applied.turn = turn.value; applied.climb = climb.value; ghost(); };
-  // GRIP (the user: a different grip per piece; the core is src/core/document.js). A whole percent 50 to 150 (100 is AC's own road), shown as the head's; left as shown the new piece keeps it, a changed
+  // GRIP (a different grip per piece; the core is src/core/document.js). A whole percent 50 to 150 (100 is AC's own road), shown as the head's; left as shown the new piece keeps it, a changed
   // value is the new piece's grip. "grip like…" fills it from a known track (src/doc/grips.json). The words say what the number is, "untested: drive it" outside 60 to 110, and that the checker does not model grip.
   const gripF = el('input', { type: 'number', value: '100', step: '1', min: String(GL.GRIP_MIN), max: String(GL.GRIP_MAX), 'aria-label': 'grip', title: GL.tip() });
   const gripLike = el('select', { 'aria-label': 'grip like a measured road', title: 'grip like a measured road: these are road grips read from Assetto Corsa tracks, nothing more. Picking one fills the grip box' });
@@ -565,21 +563,21 @@ function mount(root, shell, mountOpts = {}) {
   const colourOn = el('input', { type: 'checkbox', 'aria-label': 'colour by grip', title: 'colour the track by grip: blue below 100%, white at 100%, orange above; the hover label says each piece\'s grip' });
   // typing ONE side changes only that side: the left typed alone sends the right as the head has it (the core would otherwise set both from e)
   const rightTarget = () => { const r = asTyped('edgeR'); return r !== '' || asTyped('edge') === '' ? r : String(HEAD.edgeR[1](shell.headState())); };
-  const endsInFlight = (ps) => ps.length > 0 && ps[ps.length - 1].type === 'flight';   // D677 C1: Extend lays the landing
+  const endsInFlight = (ps) => ps.length > 0 && ps[ps.length - 1].type === 'flight';   // Extend lays the landing
   const opts = () => extendOptions({ grip: gripOpt(), length: len.value, turn: asTyped('turn'), climb: asTyped('climb'), bank: bankTarget(), width: asTyped('width'), cup: asTyped('cup'), edge: asTyped('edge'), edgeR: rightTarget(), widthR: asTyped('widthR'), start: asTyped('start'), tube: asTyped('tube'),
     atStart: Object.fromEntries(Object.entries(atStart).map(([k, box]) => [k, box.checked])),
     empty: !shell.getState().history.present.pieces.length, afterFlight: endsInFlight(shell.getState().history.present.pieces), turnAs: turnAs.value, head: shell.headState(),
     changes: secChanges(), secondMinM: shellMinM, cornerChangeMinM: shellCornerMin, secondFloorM: secondFloor(),
     bankFloorM: typeof shell.bankFitFloorM === 'function' ? shell.bankFitFloorM() : null, bankRefusal: (o) => (typeof shell.changeRefusal === 'function' ? !!shell.changeRefusal(o, 'phi', null) : false),
     bankFlow: flowOn(), bankAt: bankAtF.value, dragging: scrubbing });   // a drag asks a flowing bank only whether it lays (extendOptions dragging)
-  // (the user, 09:03): UNDO GIVES BACK THE UNDONE PIECE'S VALUES. Each Extend from this panel remembers the fields it was made with, keyed by the
+  // UNDO GIVES BACK THE UNDONE PIECE'S VALUES. Each Extend from this panel remembers the fields it was made with, keyed by the
   // document it made; when Undo steps from that document back to the one it was made from, the fields are put back (the length, every field as typed or left as
   // shown, the at-start ticks), so Extend again rebuilds the same piece. Redo, a brush and open show the head, as before
   const madeWith = typeof shell.noteMade === 'function' ? { set: (d, r) => shell.noteMade(d, r), get: (d) => shell.madeFor(d) } : new WeakMap();   // kept by the shell, so the undo file carries them (coreshell.js madeOf)
   const fieldsNow = () => ({ len: len.value, values: Object.fromEntries(Object.keys(HEAD).map((k) => [k, HEAD[k][0].value])), ticks: Object.fromEntries(Object.entries(atStart).map(([k, b]) => [k, b.checked])), turnAs: turnAs.value,
     second: Object.fromEntries(SECOND_FIELDS.map((f) => [f, SEC[f].list.map((x) => ({ then: x.then.value, from: x.from.value, share: x.share, auto: x.auto, dflt: !!x.dflt }))])),
-    flow: flowOn(), bankAt: bankAtF.value });   // LAP 3: the flowing bank's box and its first mark's at, given back with the rows
-  // (the user, 2026-10-18: a piece after a turn goes straight "because the pieces dont retain the same values"): AS CORNERS, after an Extend the turn and climb fields
+    flow: flowOn(), bankAt: bankAtF.value });   // the flowing bank's box and its first mark's at, given back with the rows
+  // (2026-10-18: a piece after a turn went straight, because the fields did not keep their values): AS CORNERS, after an Extend the turn and climb fields
   // KEEP the degrees typed for the piece just placed (the new document's draw has just shown the head, blank), so Extend again places the same corner, each ending straight.
   // A blank or a typed 0 is not carried (the field stays blank, as before). Only Extend carries (and Straight, whose 0 never is): Jump, Level, To floor, Turn by, Turn to grid
   // and Sharp show the head as before
@@ -590,7 +588,7 @@ function mount(root, shell, mountOpts = {}) {
     if (any) { readout(); hintNow(); }
   };
   // op rides INSIDE made (packHistory writes made, not the record): only an Extend's undo shows the panel's own next-piece ghost
-  // the command's OWN fields ride in made beside the Extend fields (op names the command), so Undo gives back Turn by's angle, Sharp's three, the grid step too (L229 addendum 3)
+  // the command's OWN fields ride in made beside the Extend fields (op names the command), so Undo gives back Turn by's angle, Sharp's three, the grid step too
   const cmdMade = (op, cmd) => ({ ...fieldsNow(), op, ...(cmd ? { cmd } : {}) });
   const extendHere = () => { const before = shell.getState().history.present, made = { ...fieldsNow(), op: 'extend' }; shell.extend(opts()); appliedLen = len.value; const after = shell.getState().history.present; if (after !== before) { madeWith.set(after, { before, made }); carryCorner(made); } };
   //: the mode Undo gives back is saved through S too, or the hidden box and the Settings menu would read two different modes
@@ -648,14 +646,14 @@ function mount(root, shell, mountOpts = {}) {
   // so the chords stay 2 m and only the end is new. The field, the readout and the piece placed keep the exact value; the release builds the exact ghost.
   const previewLength = (o) => (scrubbing && scrubKind === 'length' && o.length > 2 ? { ...o, length: Math.round(o.length / 2) * 2 } : o);
   let releasing = false;   // true while a drag's LAST position is typed in, just before end(): its ghost(RELEASE) builds the exact ghost, so the cheap one between is not built
-  let ghostN = 0, exCache = null;   // L140: the extra handles' cache (extraHandles), declared before ghost() can first run
+  let ghostN = 0, exCache = null;   // the extra handles' cache (extraHandles), declared before ghost() can first run
   let ghostSaid = null;   // the refusal the ghost last wrote into the message line, so the next ghost that is built takes it away
-  let pgSeen = null, pieceShown = null;   // the saved piece's ghost on screen now (the shell's st.pieceGhost, L238): pieceShown is it while untouched; a typed or dragged field hands the picture to the next piece's ghost, and Place then lays THAT
+  let pgSeen = null, pieceShown = null;   // the saved piece's ghost on screen now (the shell's st.pieceGhost): pieceShown is it while untouched; a typed or dragged field hands the picture to the next piece's ghost, and Place then lays THAT
   let ugSeen = null, undoShown = null;   // the undo ghost on screen now (the shell's st.undoGhost): typing, dragging or hovering hands the picture back to the next piece's ghost
   const ghost = () => {
     if (undoShown || pieceShown) { roBox.children[0].textContent = 'next'; roRead.style.display = 'none'; }
     undoShown = null; pieceShown = null;
-    ghostN++;   // L140: what the extra handles were worked out from may have changed (extraHandles' cache)
+    ghostN++;   // what the extra handles were worked out from may have changed (extraHandles' cache)
     if (releasing) return;
     showSecond();   // the later changes' rows follow their fields (on with a target) and the length (a dragged mark keeps its share)
     hintNow();   // the straight hint follows the turn field and its box
@@ -664,7 +662,7 @@ function mount(root, shell, mountOpts = {}) {
     try { send('t180-ghost', { candidate: shell.candidate(previewLength(opts()), { coarse: scrubbing }), cheap: scrubbing, sliced: !scrubbing, reply: (r) => { if (r && r.error) why = r.error; } }); } catch (e) { why = e.message; }   // every ghost but a drag's (a field typed, a hover, the release) is built a slice a frame by the preview (sliced)
     if (why) { send('t180-ghost-clear'); msg.textContent = ghostSaid = `no preview of this piece: ${why}`; msg.className = 'message'; }
     // a ghost built: its last refusal is no longer true, so the line shows the shell's own message again (an emptied length field said BAD_LENGTH under the 125 typed
-    // after it, his screenshot of 2026-11-10); a line something else wrote since is left as it is
+    // after it, a reported case of 2026-11-10); a line something else wrote since is left as it is
     else if (ghostSaid !== null) { if (msg.textContent === ghostSaid) { const st = shell.getState(); msg.textContent = plainMessage(st.message) || ''; msg.className = st.messageKind === 'ok' ? 'message ok' : 'message'; } ghostSaid = null; }
   };
   // the ghost follows the fields as they change, not only a fresh hover (a pointer resting on the button fires no new mouseenter,
@@ -689,10 +687,10 @@ function mount(root, shell, mountOpts = {}) {
   for (const f of FIELDS) { const prev = f.oninput; f.oninput = f.onchange = (e) => { lastTouched = f; return prev ? prev(e) : undefined; }; }
   // an emptied field shows the 0 it sends once the change is committed (on change, not while typing, so clearing a box to type a new number is not interrupted)
   for (const k of ZERO_WHEN_EMPTIED) { const f = HEAD[k][0], prev = f.onchange; f.onchange = (e) => { if (emptied(k)) f.value = '0'; return prev(e); }; }
-  // D641 (f), E's N2, wrote a bank typed past one turn back into the field wrapped (−654.70 read −294.70), because it was laid wrapped. D677 lays it as typed
+  // A bank typed past one turn was once written back into the field wrapped (−654.70 read −294.70), because it was laid wrapped. Now it is laid as typed
   // (bankTarget), so the field keeps what was typed until Extend, and then shows the head within one turn
   const onUndoGuard = (e) => {
-    if (lastTouched && typeof lastTouched.secUndo === 'function') {   // the last thing done was a drag on the ghost (L139): one Ctrl+Z undoes that whole drag
+    if (lastTouched && typeof lastTouched.secUndo === 'function') {   // the last thing done was a drag on the ghost: one Ctrl+Z undoes that whole drag
       const u = lastTouched; lastTouched = null; u.secUndo();
       if (e && e.detail && typeof e.detail.handled === 'function') e.detail.handled();
       return;
@@ -704,20 +702,20 @@ function mount(root, shell, mountOpts = {}) {
     if (e && e.detail && typeof e.detail.handled === 'function') e.detail.handled();
   };
   doc.addEventListener('t180-undo-guard', onUndoGuard);
-  // A SAVED PIECE'S GHOST (L238, the user 2026-11-25 07:02: "click a saved piece, it doesnt auto place it, it places the ghost that you then have to press place, it allows you to tweak the piece"). Place
+  // A SAVED PIECE'S GHOST (a click on a saved piece shows its ghost, to tweak before Place; it is not placed at once). Place
   // lays the piece as shown (the library's own step, the saved bytes); with a field typed since, the ghost is this panel's own next piece, and Place lays THAT as an Extend. Cancel, Esc, a new document or a pick on the
   // track drops it
   const pieceNote = el('p', { class: 'head', 'aria-label': 'saved piece shown', style: 'display:none;font-size:12px;margin:2px 0' });
   const placeBtn = el('button', { text: 'Place piece', title: 'lay the piece shown as a ghost at the open end (one undo step); change a number first to place your own version', style: 'display:none',
     onclick: () => { if (!pgSeen) return; if (pieceShown) { void shell.placePiece(); } else { send('t180-ghost-clear'); shell.dropPieceGhost(); extendHere(); } } });
   const dropPieceBtn = el('button', { text: 'Cancel piece', title: 'drop the ghost of the saved piece: nothing is placed (Esc does the same)', style: 'display:none', onclick: () => shell.dropPieceGhost() });
-  // L253: their row is hidden with them, so with no ghost the panel is spaced as before L238 (an empty .actions row still took its 10 px margin)
+  // their row is hidden with them, so with no ghost the panel is spaced as before saved-piece ghosts (an empty .actions row still took its 10 px margin)
   const placeRow = el('div', { class: 'actions', style: 'display:none' }, placeBtn, dropPieceBtn);
   const onPieceKey = (e) => { if (e && e.key === 'Escape' && shell.getState().pieceGhost) shell.dropPieceGhost(); };
   doc.addEventListener('keydown', onPieceKey);
   const extendBtn = el('button', { text: 'Extend', title: 'add a piece at the open end; fields left as shown keep going the way the track goes',
     onclick: () => { send('t180-ghost-clear'); extendHere(); }, onmouseenter: () => { if (!shell.getState().sculpt) ghost(); }, onmouseleave: () => { if (!handlesOn.checked || shell.getState().sculpt) send('t180-ghost-clear'); } });   // with the drag handles on, the ghost stays up: its handles are what you drag
-  // STRAIGHT IN ONE CLICK (the user: "impossible to create a perfect straight"): Extend at turn 0 eases to it over the WHOLE piece unless the turn's
+  // STRAIGHT IN ONE CLICK (a perfect straight was otherwise impossible): Extend at turn 0 eases to it over the WHOLE piece unless the turn's
   // "at start" box is ticked. This button extends with turn 0 and climb 0, both reached within the first AT_START_M metres and held there, then puts the boxes back
   // as they were (they are a kept preference, not this button's to change)
   const straightBtn = el('button', { text: 'Straight', title: `a straight piece of the length above: turn 0 and climb 0, reached early (over ${AT_START_M} m, or longer for a sharp turn or climb, up to half the piece) and held exactly`, onclick: () => {
@@ -726,21 +724,20 @@ function mount(root, shell, mountOpts = {}) {
     send('t180-ghost-clear'); extendHere();
     atStart.turn.checked = was.turn; atStart.climb.checked = was.climb;
   } });
-  // LEVEL and TO FLOOR (the user: "a way to snap the track to the floor to be true flat … its hard to calculate by hand"): the climb is a RATE, so climb 0 keeps
+  // LEVEL and TO FLOOR (snap the track to the floor, truly flat, with no sum by hand): the climb is a RATE, so climb 0 keeps
   // the slope the road has. These extend with the fields' piece and let the core solve its climb (src/core/level.js): Level ends it straight and level, To floor
   // also at height 0; a piece too short for that is refused by name with the length that works (the message line says it)
   const levelHere = (fn) => { const before = shell.getState().history.present, made = cmdMade(fn); send('t180-ghost-clear'); shell[fn](opts()); appliedLen = len.value; const after = shell.getState().history.present; if (after !== before) madeWith.set(after, { before, made }); };
   const levelBtn = el('button', { text: 'Level', title: 'a piece of the length above that ends straight and LEVEL (pitch 0): its climb is solved for you, and a turn typed as a corner is placed exactly', onclick: () => levelHere('extendLevel') });
   const floorBtn = el('button', { text: 'To floor', title: 'a piece of the length above that ends straight, level and ON THE FLOOR (height 0), a turn typed as a corner placed exactly: too short a piece is refused with the length that works', onclick: () => levelHere('extendToFloor') });
-  // TURN BY (the user: "90 degree turns not coming out straight"): the turn field is a RATE, and a piece eased to a rate ENDS at it, so the next piece
+  // TURN BY (90 degree turns did not come out straight): the turn field is a RATE, and a piece eased to a rate ENDS at it, so the next piece
   // starts still turning. This extends with the fields' piece and lets the core solve its turn (src/core/turnby.js): exactly the angle typed beside it, ending
   // with turn rate 0; too short a piece is refused by name with the length that works
   const turnBy = num(90, 1, 'the angle the piece turns, degrees (+ = left, − = right)'); turnBy.oninput = turnBy.onchange = () => {};
   const turnByBtn = el('button', { text: 'Turn by', title: 'a piece of the length above that turns EXACTLY the angle beside it and ends straight (turn rate 0): too short a piece is refused with the length that works', onclick: () => {
     const before = shell.getState().history.present, made = cmdMade('turnBy', { turnBy: turnBy.value }); send('t180-ghost-clear'); shell.extendTurnBy(opts(), turnBy.value); appliedLen = len.value; const after = shell.getState().history.present; if (after !== before) madeWith.set(after, { before, made });
   } });
-  // TURN TO GRID (2026-10-12, the user: "it should also connect to the 90 degree angle of the grid like snap to grid … Its hard to get a straight aligned to the grid
-  // from a free flowing spiral turn"): Turn by, with the angle that brings the end onto the nearest grid direction (src/core/gridturn.js). The line under it says
+  // TURN TO GRID (2026-10-12: a straight aligned to the grid is hard to reach from a free-flowing spiral turn): Turn by, with the angle that brings the end onto the nearest grid direction (src/core/gridturn.js). The line under it says
   // where the end points now and how far it is off the grid, so the user can see the alignment before and after
   const gridStep = menuPick(doc, { 'aria-label': 'grid step', title: 'the grid directions Turn to grid snaps to: every 90° (the grid lines), 45° or 15°' });
   gridStep.replaceChildren(...[90, 45, 15].map((d) => new win.Option(`${d}°`, String(d))));
@@ -755,7 +752,7 @@ function mount(root, shell, mountOpts = {}) {
   const gridBtn = el('button', { text: 'Turn to grid', title: 'a piece of the length above that turns onto the nearest grid direction (the step beside it) and ends straight, so the straight after it runs along the grid: too short a piece is refused with the length that works', onclick: () => {
     const before = shell.getState().history.present, made = cmdMade('turnToGrid', { gridStep: gridStep.value }); send('t180-ghost-clear'); shell.extendTurnToGrid(opts(), Number(gridStep.value) || 90); appliedLen = len.value; const after = shell.getState().history.present; if (after !== before) madeWith.set(after, { before, made });
   } });
-  // SHARP (the user: "i also want to be able to make track H 90 degrees too"): a SECOND turn type beside the broad curve, which it leaves as it is. A
+  // SHARP (track H's 90 degree corners): a SECOND turn type beside the broad curve, which it leaves as it is. A
   // corner of the angle typed, held at the radius typed, ramped in and out over a few metres (track H's are 0–8 m) and exiting dead straight
   // (src/core/sharp.js). The length field does not apply: the corner's length is its angle times its radius. Too tight a radius for the width is refused by name
   const sharpDeg = num(90, 1, 'the angle of the sharp corner, degrees (+ = left, − = right)'), sharpR = num(22, 0.5, 'the radius the sharp corner holds, m'), sharpRamp = num(4, 1, 'how many metres the sharp corner takes to tighten, and to straighten after it');
@@ -768,7 +765,7 @@ function mount(root, shell, mountOpts = {}) {
   const turnStartTitle = atStart.turn.getAttribute('title');
   const hintNow = () => { const typed = asTyped('turn'); const hint = typed !== '' && Number(typed) === 0 && Number(cornerMode() ? show(shell.headState().kh * 100 / DEG) : shown.turn) !== 0 && !atStart.turn.checked ? `turn 0 eases over the whole piece: tick "early" (or press Straight) to be straight from ${AT_START_M} m on` : ''; atStart.turn.setAttribute('title', hint ? `${turnStartTitle} ${hint}` : turnStartTitle); };
 
-  // SCULPT (the user's GO 2026-10-20 14:53). Sculpt is a MODE (st.sculpt), set by Build ▸ Sculpt mode (app/core/buildmenu.js) or by Tab; it replaced
+  // SCULPT (2026-10-20). Sculpt is a MODE (st.sculpt), set by Build ▸ Sculpt mode (app/core/buildmenu.js) or by Tab; it replaced
   // the brush's "on" box, its mode and channel selects and its "sculpt (shape only)" box. In Sculpt a press on the road and a drag is the chosen TOOL, named by what the hand does.
   // The shell resolves a tool to its mode, channel and family (beginBrush's `tool`); `mode` and `channel` go beside it as today's brush names them.
   // A press that moves no more than CLICK_PX is a click, not a drag: no brush opens, so it leaves no step and says nothing, and it selects (app/core/piecesui.js asks
@@ -791,7 +788,7 @@ function mount(root, shell, mountOpts = {}) {
   const MORE_TOOLS = Object.freeze({
     wall: Object.freeze({ key: 'wall', label: 'Wall rise', tool: 'wall', channel: 'r', axis: 'y', hint: 'drag up or down to raise or lower the wall here; the road itself does not move' }),
     sweep: Object.freeze({ key: 'sweep', label: 'Tube sweep', tool: 'sweep', channel: 't', axis: 'y', hint: 'drag up or down to close the tube more or open it here; the road itself does not move' }),
-    // EVEN (D678): the selected run to one width, from its width handle (the far edge put back where the road had it, read from the stretch's ends where they support it; the message says how far it moved) or typed under "Even ▾"; a drag on the road is refused by name (app/core/coreshell.js)
+    // EVEN: the selected run to one width, from its width handle (the far edge put back where the road had it, read from the stretch's ends where they support it; the message says how far it moved) or typed under "Even ▾"; a drag on the road is refused by name (app/core/coreshell.js)
     even: Object.freeze({ key: 'even', label: 'Even', tool: 'even', channel: 'w', axis: 'y', hint: 'select a run (Shift-click), then drag one edge\'s width handle: the whole run comes to one width in 0.5 m steps, and the other edge is put back where the road had it, read from the stretch\'s ends (where Even cannot read them, that edge is kept where it is), and the message says which, and how far it moved; or type the width under Even ▾' }),
   });
   const EDGE_SIDE = Object.freeze({ edge: 'e', 'edge-right': 'er', 'edge-start': 's' });
@@ -956,7 +953,7 @@ function mount(root, shell, mountOpts = {}) {
   // the ONE selected placed piece, and a drag is the shell's sculpt (one undo step, the shape channels only, the centreline guarded).
   const askOf = (name) => { let got = null; doc.dispatchEvent(new win.CustomEvent(name, { detail: { reply: (x) => { got = x; } } })); return got; };
   const HANDLE_FIELD = { length: len, width, bank, cup, turn, climb }, SCULPT_CH = { cup: 'c', width: 'w', bank: 'phi' };   // (not in the order of the Extend options: a mutation harness anchors on that line)
-  // (plan :417-426): with the turn and climb read as corners, their handles are the corner kinds, which drag the corner's degrees into the same fields; a blank
+  // With the turn and climb read as corners, their handles are the corner kinds, which drag the corner's degrees into the same fields; a blank
   // field (the head, as a corner) starts the drag from 0
   const CORNER_KIND = { turn: 'turnDeg', climb: 'climbDeg' }; Object.assign(HANDLE_FIELD, { turnDeg: turn, climbDeg: climb });
   let triedDoc = null, sinceTry = 0; const RETRY_FRAMES = 30;   // the document the ghost was last asked for on behalf of the handles, and the frames since
@@ -968,7 +965,7 @@ function mount(root, shell, mountOpts = {}) {
     if (info && info.jump) return null;   // the ghost on screen is a JUMP's (the Add-jump control): not Extend's, so no Extend handles on it
     // no ghost: ask for it once per document, and again about every half second (the preview mounts AFTER this panel, so the first ask can go to nobody; a ghost that cannot be built is not rebuilt every frame)
     // but not again while the preview is still BUILDING the one asked for (a sliced exact ghost): each ask began it over, so a ghost needing more than RETRY_FRAMES of slices (the
-    // user's TEST 10: 1,500 m of 100 m wide bowl, 3,002 steps) never arrived. A preview that does not answer is not building
+    // TEST 10 track: 1,500 m of 100 m wide bowl, 3,002 steps) never arrived. A preview that does not answer is not building
     if (!info) { sinceTry++; if (triedDoc !== d || (sinceTry >= RETRY_FRAMES && askOf('t180:ghost-building') !== true)) { triedDoc = d; sinceTry = 0; ghost(); info = askOf('t180:ghost-request'); } }
     if (!info || !info.samples.length) return null;
     const s1 = info.samples[info.samples.length - 1].s; if (!(s1 - info.s0 > 0.5)) return null;
@@ -978,23 +975,21 @@ function mount(root, shell, mountOpts = {}) {
     const corner = (k) => cornerMode() && HD.KINDS[k].unit === '°' && Object.values(CORNER_KIND).includes(k);
     const kinds = HD.ORDER.map((k) => (cornerMode() && CORNER_KIND[k] ? CORNER_KIND[k] : k)).filter((k) => !HANDLE_FIELD[k].disabled && (corner(k) || fieldNum(HANDLE_FIELD[k]) !== null));
     const wt = fieldNum(width);   // the width mark sits at the TARGET width (the field), so it follows the drag from the near end
-    // THE EXTRA HANDLES (L140): beside the field's own kinds, one per change each field already has and, where the piece has room for the next, one more (extraHandles below)
+    // THE EXTRA HANDLES: beside the field's own kinds, one per change each field already has and, where the piece has room for the next, one more (extraHandles below)
     const ex = extraHandles(), exOf = new Map(ex.map((x) => [x.id, x])), L = s1 - info.s0;
-    // (the user, 2026-11-06: "the turn from needs to be placed on the actual purple line and not on the turn part for the extra turn. i mean where you click to drag the length of
-    // the extra turn or where it kicks in"): the extra turn's handle stands ON its change's purple from mark (its from as a share of the piece), and is never stepped off it
+    // (2026-11-06): the extra turn's handle stands ON its change's purple from mark (its from as a share of the piece), and is never stepped off it
     // (handles.js clearExtras, model.pinned); the mid-piece handles it lands on (the bank and climb, at 0.5 where a new change starts) step back by clearExtras' own rule instead
     const onMark = ex.filter((x) => x.field === 'turn' && Number.isFinite(Number(x.from)) && L > 0), pinAt = new Map(onMark.map((x) => [x.id, Math.min(1, Math.max(0, Number(x.from) / L))]));
     return { mode: 'extend', samples: info.samples, s0: info.s0, s1, half, halfTarget: wt === null ? undefined : wt / 2, kinds: kinds.concat(ex.map((x) => x.id)),
-      at: Object.fromEntries(ex.map((x) => [x.id, pinAt.has(x.id) ? pinAt.get(x.id) : x.at])),   // the handle stands where he drew it; its change's mark, where the change starts
+      at: Object.fromEntries(ex.map((x) => [x.id, pinAt.has(x.id) ? pinAt.get(x.id) : x.at])),   // the handle stands where it was drawn; its change's mark, where the change starts
       ...(pinAt.size ? { pinned: [...pinAt.keys()], yields: kinds.filter((k) => ['bank', 'climb', 'climbDeg'].includes(k)) } : {}),
       base: (k) => (exOf.has(k) ? exOf.get(k).value : fieldNum(HANDLE_FIELD[k]) ?? (corner(k) ? 0 : null)),
       ctx: (k) => (exOf.has(k) ? { half: halfAt(exOf.get(k).from), snapTo: exOf.get(k).snapTo } : { half: half(HD.KINDS[k].at) }),
       slideBase: (k) => (exOf.has(k) ? exOf.get(k).from : 0), held: (k) => heldWhy(k) };
   };
-  // THE EXTRA HANDLES (L140; the user, 10:15Z: "after the first turn, it adds something called extra turn, and its like the same ui as the first grab turn, just added below it or
-  // around it in a way to be intuitive"; the plan's REVISED reading, option (a)). For each field with a value whose own handle the ghost carries (turn, climb, bank, width, cup;
+  // THE EXTRA HANDLES (after the first turn, an "extra turn" with the same handle as the first, beside it). For each field with a value whose own handle the ghost carries (turn, climb, bank, width, cup;
   // the left and right edge have no handle of their own, so no extra one): one handle per change the field has, at that change's mark, holding its value; and one more, unused,
-  // where the next change has room (offersAt, form (ii); a slide moves it, secPending). Each is its field's handle in look, arrows and colour (handles.js extraKind), labelled
+  // where the next change has room (offersAt; a slide moves it, secPending). Each is its field's handle in look, arrows and colour (handles.js extraKind), labelled
   // "extra turn". Its drag ACROSS the road sets the amount and lands on level or on the field's start value on approach (snapTo, handles.js SNAP_PX); ALONG the road it moves
   // where its change starts. An unused one changes nothing until it is dragged
   const EX_KIND = { turn: 'turn', climb: 'climb', bank: 'bank', width: 'width', cup: 'cup' };
@@ -1012,12 +1007,11 @@ function mount(root, shell, mountOpts = {}) {
       if (!secHasTarget(f)) continue;
       const kind = exKindOf(f), K = HD.KINDS[kind]; if (!K || (HANDLE_FIELD[kind] && HANDLE_FIELD[kind].disabled)) continue;
       const start = Number(shown[f]), snapTo = K.zero ? [0].concat(Number.isFinite(start) && start !== 0 && !(K.unit === '°' && CORNER_KIND[f] === kind) ? [start] : []) : (Number.isFinite(start) ? [start] : []);
-      // D641 (E's item 2: his S as one piece landed 0.97° off straight, only to the pixel): a corner's extra also lands on the corner that undoes the first, so the field ends
+      // (an S as one piece once landed 0.97° off straight, only to the pixel): a corner's extra also lands on the corner that undoes the first, so the field ends
       // where the piece started (an S dead straight, a climb back to its pitch)
       if (CORNER_KIND[f] === kind) { const first = Number(asTyped(f)); if (Number.isFinite(first) && first !== 0) snapTo.push(-first); }
       const arr = secArr(o, f) || [], live = secLive(f);
-      // ONE extra handle per field (the user on c42f985, brief :29: "every subsequent click adds another one, perhaps we should only do two per action on the piece … until we figure
-      // out how to make it work right"): its first change once there is one, else the change it can make. Later changes made another way keep their rows and marks
+      // ONE extra handle per field (as of c42f985 every click added another one): its first change once there is one, else the change it can make. Later changes made another way keep their rows and marks
       const at = Math.min(1, Math.max(0, EXTRA_AT[f]));
       if (arr.length) { const v = Number(live[0] && live[0].then.value); out.push({ id: HD.extraId(kind, 0), field: f, index: 0, from: arr[0].from, value: Number.isFinite(v) ? v : 0, snapTo, at }); continue; }
       const of = offers.find((x) => x.field === f);
@@ -1033,7 +1027,7 @@ function mount(root, shell, mountOpts = {}) {
     const list = sculptSamples.list; if (list.length < 2) return null;
     const kinds = ['bank', 'width'].concat(si.hasCup ? ['cup'] : []), valueOf = { bank: si.values.phi, width: si.values.w, cup: si.values.c };
     const dots = st.brush || !zoneGrabOn() ? null : dotsOf(tr, si, list);
-    return { mode: 'sculpt', info: si, samples: list, s0: list[0].s, s1: list[list.length - 1].s, half: (f) => si.halfAt(f), at: { width: 1 }, kinds, base: (k) => valueOf[k], ctx: (k) => ({ half: si.halfAt(HD.KINDS[k].at), ...(k === 'bank' ? { range: false } : {}) }), ...(dots ? { dots } : {}) };   // the bank mark has no range (handles.js rangeOf): it rolls on past ±720 as the brush does (D677 (2))
+    return { mode: 'sculpt', info: si, samples: list, s0: list[0].s, s1: list[list.length - 1].s, half: (f) => si.halfAt(f), at: { width: 1 }, kinds, base: (k) => valueOf[k], ctx: (k) => ({ half: si.halfAt(HD.KINDS[k].at), ...(k === 'bank' ? { range: false } : {}) }), ...(dots ? { dots } : {}) };   // the bank mark has no range (handles.js rangeOf): it rolls on past ±720 as the brush does
   };
   //: THE DOT ROWS on the selected run, for handles.js placeDots: the centre, the two rims and, on a cup piece, halfway out; at the run's stations
   // a knot span apart (src/core/document.js KNOT_M, the control points' spacing), which placeDots thins on screen. Kept while the track, the run and the radius are the same, so the
@@ -1055,8 +1049,7 @@ function mount(root, shell, mountOpts = {}) {
   };
   let sculptDrag = null;
   // THE LANDING (the free jump): while it is the head, its four handles (forward, sideways, height, heading) are on the track, and a drag is the shell's landing drag (one undo step; the same
-  // numbers as the boxes below the Jump button). (The user: "after placing jump piece, it doesnt go back to regular track manipulation with the base equation, it stays the heading, sideways, and
-  // height"): they used to TAKE THE PLACE of the Extend ghost's handles, and the landing stays the head until a piece is extended from it, so right after a Jump the only handles were the landing's and the
+  // numbers as the boxes below the Jump button). They used to TAKE THE PLACE of the Extend ghost's handles, and the landing stays the head until a piece is extended from it, so right after a Jump the only handles were the landing's and the
   // only way back to the Extend ghost's was to commit an Extend. They now stand BESIDE them (the landing's at the landing's start, the Extend ghost's on the piece that would follow the landing road): the
   // base equation's controls are there at once, and the landing stays tunable until an Extend fixes it, as before.
   const LAND_FIELD = { landfwd: 'forward', landleft: 'left', landup: 'up', landturn: 'heading' };
@@ -1100,13 +1093,13 @@ function mount(root, shell, mountOpts = {}) {
     pose: () => { const v = askOf('t180:view'); return v ? v.pose : null; },
     begin: (h) => { if (LAND_FIELD[h.kind]) { shell.beginLanding(); landDrag = !!shell.getState().landingDrag; return; } const m = sculptModel(); if (!m) { scrubbing = true; scrubKind = h.kind; } if (m) { const run = Number.isInteger(m.info.from) && Number.isInteger(m.info.to) ? { from: m.info.from, to: m.info.to } : {}; if (h.kind === 'width' && toolNow().key === 'even') shell.beginSculpt({ tool: 'even', hold: h.side > 0 ? 'right' : 'left', piece: m.info.index, ...run }); else shell.beginSculpt({ channel: SCULPT_CH[h.kind], piece: m.info.index, ...run }); sculptDrag = shell.getState().brush ? { kind: h.kind, base: m.base(h.kind) } : null; } },
     apply: (h, value, mods, final) => {
-      if (HD.KINDS[h.kind] && HD.KINDS[h.kind].extra) { secondExtra(h.kind, value); return; }   // L140: an extra handle's amount
+      if (HD.KINDS[h.kind] && HD.KINDS[h.kind].extra) { secondExtra(h.kind, value); return; }   // an extra handle's amount
       if (LAND_FIELD[h.kind]) { if (landDrag) shell.landingTo({ [LAND_FIELD[h.kind]]: value }); return; }
       if (sculptDrag) { const delta = value - sculptDrag.base; shell.sculptTo(h.kind === 'bank' ? delta * HD.DEG : delta); return; }
       if (shell.getState().sculpt) return;
       const f = HANDLE_FIELD[h.kind]; f.value = h.kind === 'bank' ? show(HD.wrapTurn(value)) : String(value); if (f.oninput) { releasing = !!final && scrubbing; try { f.oninput(); } finally { releasing = false; } }   // typed: the field's own handler follows it (the bank within one turn)
     },
-    slide: (h, from) => secondSlide(h.kind, from),   // L140: an extra handle dragged along the road
+    slide: (h, from) => secondSlide(h.kind, from),   // an extra handle dragged along the road
     end: () => { exDrag = null; secDragFrom = null; if (landDrag) { landDrag = false; shell.endLanding(); } if (sculptDrag) { sculptDrag = null; shell.endSculpt(); } if (scrubbing) { scrubbing = false; scrubKind = null; ghost(); } },   // the release: the full ghost (built a slice a frame by the preview)
   };
   handlesOn.onchange = () => { triedDoc = null; if (!handlesOn.checked && !shell.getState().sculpt) send('t180-ghost-clear'); };
@@ -1127,7 +1120,7 @@ function mount(root, shell, mountOpts = {}) {
   };
   doc.addEventListener('t180-sculpt-key', onSculptKey);
 
-  // JUMP, THE USER'S WAY (the core is src/core/jump.js). The Jump button sits beside Extend: it places the piece the fields describe exactly as Extend would (the take-off: the climb is the
+  // JUMP (the core is src/core/jump.js). The Jump button sits beside Extend: it places the piece the fields describe exactly as Extend would (the take-off: the climb is the
   // fields' own), then a free flight to a default landing (a 60 m straight, 40 m ahead, the same height, lined up). While the landing is the head it is moved by the four handles on it (forward, sideways,
   // height, heading) and by these boxes: forward, sideways (+ left), height (+ up) in m, heading, pitch, bank in degrees (shell.moveLanding: one undo step each). Extend from the landing fixes it; deleting
   // back to it makes it the head again. A move the core refuses (LANDING_NOT_HEAD, a landing under 1 m from the take-off) says why in plain words. Nothing is solved or drawn for the air: drive it in AC.
@@ -1186,7 +1179,7 @@ function mount(root, shell, mountOpts = {}) {
   const pieces = PU.mount({ root, stage, shell, win, el, armed: () => brushedPress, send, settings: S });
   // the saved pieces are a drop-down bin in the top bar (app/index.html #pieces-bin), not a section of this column; without that element they stay here
   const bin = doc.getElementById ? doc.getElementById('pieces-bin') : null; if (bin) bin.replaceChildren(...pieces.nodes.library.slice(1));
-  // THE SLIM LEFT SIDE (the user: "we can try it, but keep it the same aesthetic as we have it now"). The commands moved to
+  // THE SLIM LEFT SIDE (the same look as before). The commands moved to
   // the top-right menus: Build (app/core/buildmenu.js), Settings and View, and Track and File ▸ Developer (which make their own controls). Each moved control is still THIS panel's, the same
   // node with the same handlers, HELD out of sight below; a menu's popover borrows it while open (lend) and gives it back, so what it does is unchanged.
   const held = el('div', { 'aria-label': 'held for the menus', hidden: '', style: 'display:none' });
@@ -1221,7 +1214,7 @@ function mount(root, shell, mountOpts = {}) {
   const bankBend = el('details', { class: 'sculpt-more', 'aria-label': 'bank the bend' }, el('summary', { text: 'Bank the bend ▾', style: 'cursor:pointer', title: 'lay the bank over a whole bend as one smooth swing, across every joint: select the bend (shift-click for a run), type the peak bank, Preview, Apply' }),
     el('div', { class: 'pickers' }, field('peak bank °', swingPeak), field('peak at', swingAt), field('lead-in m', swingIn), field('run-out m', swingOut), field('exit bank °', swingExit)),
     el('div', { class: 'actions' }, swingPreview, swingApply, swingCancel));
-  // EVEN (D678), beside Bank the bend: the selected run brought to one width, typed (exact) with which edge Even lays, or picked from the road just before or just after the run;
+  // EVEN, beside Bank the bend: the selected run brought to one width, typed (exact) with which edge Even lays, or picked from the road just before or just after the run;
   // one undo step. The drag is the run's width handle with the Even tool (under "other tool"), on a 0.5 m step, the far edge staying
   const evenW = num('', 0.5, 'even to, m: the width the selected run is brought to, from its first metre to its last');
   const evenKeep = el('select', { 'aria-label': 'even keeps', title: 'which edge Even puts back where the road had it, read from the stretch\'s ends, while the width changes (where it cannot read them, that edge is kept where it is; the message says which, and how far that edge moved); the middle: the middle is laid smooth between the stretch\'s ends, and both edges move' });
@@ -1301,8 +1294,8 @@ function mount(root, shell, mountOpts = {}) {
   const showSel = (st) => { const d = st.history.present; selBox.style.display = shell.selectionInfo() || (st.deleteProposal && st.deleteProposal.base === d) ? '' : 'none'; };
   root.replaceChildren(
     info,   // the track line first, directly under the bar (no heading above it)
-    // the FIRST actions row is Extend, Straight, Undo, Redo in every state (D417, the user's screenshot of 16:02: Extend is reachable without scrolling). L253: a saved piece's
-    // note and its Place piece / Cancel piece row come UNDER it, not above, so a ghost going up or down never moves the row he presses, and Place still sits above "Extend at the head"
+    // the FIRST actions row is Extend, Straight, Undo, Redo in every state (Extend is reachable without scrolling). A saved piece's
+    // note and its Place piece / Cancel piece row come UNDER it, not above, so a ghost going up or down never moves the row being pressed, and Place still sits above "Extend at the head"
     el('div', { class: 'actions' }, extendBtn, straightBtn, el('button', { text: 'Undo', title: 'Undo (Ctrl+Z), also from a number field', onclick: () => shell.undo() }), el('button', { text: 'Redo', title: 'Redo (Ctrl+Y or Ctrl+Shift+Z)', onclick: () => shell.redo() })),
     pieceNote, placeRow,
     sculptStrip,
@@ -1323,7 +1316,7 @@ function mount(root, shell, mountOpts = {}) {
     e.detail.reply({ straight: () => straightBtn.onclick(), level: () => levelBtn.onclick(), toFloor: () => floorBtn.onclick(), jump: () => { if (!jumpBtn.disabled) jumpHere(); },
       close: () => { if (!closeBtn.disabled) closeBtn.onclick(); }, canClose: !closeBtn.disabled, closed: !!d.closed,
       sculpt: !!shell.getState().sculpt, setSculpt: (on) => shell.setSculpt(!!on), lend,
-      // Level end of <piece> (the user's pick: the Build menu, under Level and To floor): the selected piece's id in the label; with none or several, the shell says why
+      // Level end of <piece> (in the Build menu, under Level and To floor): the selected piece's id in the label; with none or several, the shell says why
       levelEnd: () => { shell.levelEndSelected(); const t = shell.levelTailInfo(); if (t) send('t180-camera-focus', { s: t.from }); }, levelEndLabel: levelEndLabel(d) });   // the camera to the span's start, where its mark is dragged
   };
   doc.addEventListener('t180:build-request', onBuildRequest);
@@ -1343,10 +1336,9 @@ function mount(root, shell, mountOpts = {}) {
       const keep = st.lastStep && st.lastStep.op === 'landing' && !undone ? FIELDS.filter(unapplied).map((fl) => [fl, fl.value]) : [];
       showGrip(); showHead(); if (undone) putBack(m.made); for (const k of Object.keys(HEAD)) applied[k] = HEAD[k][0].value;
       if (keep.length) { for (const [fl, v] of keep) fl.value = v; if (cup.value !== shown.cup) exclusive(cup); else if (tube.value !== shown.tube) exclusive(tube); }
-      shownFor = d; lentFrom = null; undoneNow = undone && m.made.op === 'extend';   // Level, Turn by, Turn to grid, Sharp and Jump give the boxes back too, but their ghost is the road removed (pane C, L230)
+      shownFor = d; lentFrom = null; undoneNow = undone && m.made.op === 'extend';   // Level, Turn by, Turn to grid, Sharp and Jump give the boxes back too, but their ghost is the road removed
     }
-    // A SELECTED PIECE LENDS ITS VALUES (2026-10-15, the user: "when clicking a previous placed part of the track, while its highlighted, make the values
-    // change to it, so you can mimic certain values within a new piece"): one selected road piece puts its end values and its length in the Extend fields.
+    // A SELECTED PIECE LENDS ITS VALUES (2026-10-15, so a new piece can copy a placed one's values): one selected road piece puts its end values and its length in the Extend fields.
     // They differ from what the fields SHOW (the head), so Extend takes them as targets and places a piece like it. A run of several lends nothing (the fields
     // stay); clearing the selection shows the head again. A cup and a tube are one-of (exclusive): the lent kind wins
     const sel = st.selection && st.selection.base === d ? st.selection : null, one = sel && sel.ids.length === 1 ? sel.ids[0] : null;
@@ -1367,13 +1359,13 @@ function mount(root, shell, mountOpts = {}) {
     drawProposal();
     msg.textContent = plainMessage(st.message) || ''; msg.className = st.messageKind === 'ok' ? 'message ok' : 'message';
     // a NEW refusal is brought into view: with a piece selected the panel is long, and its words were written below the window's edge, so pressing a
-    // command looked like nothing happened (the user, 2026-11-09: "throw a turn or climb into it, and it just disappears")
+    // command looked like nothing happened (a reported case, 2026-11-09: a turn or climb added to a selected piece seemed to disappear)
     if (st.message && st.message !== shownMsg && st.messageKind !== 'ok' && typeof msg.scrollIntoView === 'function') msg.scrollIntoView({ block: 'nearest' });
     shownMsg = st.message;
     // THE UNDO GHOST: the road an undo took off the end stays up, see-through, with its own readout, until a redo, an edit, or the fields are touched (ghost() above)
     { const ug = st.undoGhost && st.undoGhost.base === d && !st.sculpt ? st.undoGhost : null; if (ug !== ugSeen) { ugSeen = ug; undoShown = undoneNow ? null : ug; if (ug && undoneNow) ghost(); else if (ug) {
         roBox.children[0].textContent = 'undone'; roRead.textContent = ug.shapeWords(); roRead.style.display = ''; let why = null; try { send('t180-ghost', { candidate: ug.candidate, reply: (r) => { if (r && r.error) why = r.error; } }); } catch (e) { why = e.message; } if (why) { undoShown = null; send('t180-ghost-clear'); } } else { send('t180-ghost-clear'); roBox.children[0].textContent = 'next'; roRead.style.display = 'none'; } } }
-    // THE SAVED PIECE'S GHOST (L238): shown over the document it would be added to, with the numbers that made it put in the boxes (the recipe beside the piece), or its shape read off and said so
+    // THE SAVED PIECE'S GHOST: shown over the document it would be added to, with the numbers that made it put in the boxes (the recipe beside the piece), or its shape read off and said so
     { const pg = st.pieceGhost && st.pieceGhost.base === d && !st.sculpt ? st.pieceGhost : null;
       if (pg !== pgSeen) {
         pgSeen = pg; pieceShown = pg;
@@ -1404,14 +1396,14 @@ function mount(root, shell, mountOpts = {}) {
   colourOn.onchange = () => { if (gripLayer) gripLayer.setVisible(colourOn.checked); if (labels) labels.setGripView(colourOn.checked); };
   const spawnDrag = stage ? SPD.mount(stage, win, shell, { pose: () => { const v = askOf('t180:view'); return v ? v.pose : null; }, yieldTo: (x, y) => !!(handles && HD.hitTest(handles.handles(), x, y)) }) : null;   // the start line, the pack and the hotlap grabbed with the mouse. Mounted BEFORE the handles (the handles' press listener stays the last registered, as the tests' capture emulation assumes) and it steps aside for a handle under the pointer, whatever the order
   const levelTail = stage ? LT.mount(stage, win, shell, { pose: () => { const v = askOf('t180:view'); return v ? v.pose : null; }, yieldTo: (x, y) => !!(handles && HD.hitTest(handles.handles(), x, y)) }) : null;   // Level end's span and its start mark, before the handles (a press on the mark is the mark's)
-  // THE MARKS AND OFFERS' LAYER (L139) is mounted BEFORE the handles: both take the press in the capture phase, and the first registered runs first, so a press on a
+  // THE MARKS AND OFFERS' LAYER is mounted BEFORE the handles: both take the press in the capture phase, and the first registered runs first, so a press on a
   // mark or an offer is theirs and any other goes on to the handles (core-pieces-ui.test.js also reads the handles' listener as the stage's last pointerdown).
   // The hooks are wrappers: marksAt, offersAt, secondDrag and secondOffer are declared further down and read only when a frame or a drag runs
-  // (L140: the faint offer rings go; the extra handles, drawn by handles.js, take their place. The marks stay, to show where each change starts)
+  // (the faint offer rings go; the extra handles, drawn by handles.js, take their place. The marks stay, to show where each change starts)
   const secondTick = stage ? ST.mount(stage, win, () => ({ marks: marksAt(), offers: [] }), {
     onMarkDrag: (m, from) => secondDrag(m, from), onOfferDrag: (o, v) => secondOffer(o, v),
     onDragStart: () => { secDragFrom = null; secOffer = null; scrubbing = true; },
-    // B's G4 and G10: a press within a handle's reach goes to the handle (an extra handle stands on its own change's mark; a mark sat on the bank handle's station)
+    // A press within a handle's reach goes to the handle (an extra handle stands on its own change's mark; a mark sat on the bank handle's station)
     yields: (p) => !!handles && handles.handles().some((h) => h.screen && Math.hypot(h.screen.x - p.x, h.screen.y - p.y) <= HD.HIT_PX),
     // The boxes a tick's label keeps off: each handle drawn (its mark and double arrow, 24 px every way, the arrows' reach 22) and its hover tip
     avoid: () => (handles ? handles.handles().filter((h) => h.screen).map((h) => ({ x: h.screen.x - 24, y: h.screen.y - 24, w: 48, h: 48 })).concat(handles.tips ? handles.tips() : []) : []),
@@ -1422,27 +1414,27 @@ function mount(root, shell, mountOpts = {}) {
   if (levelTail) levelTail.late();   // (Level end's span: the same)
   if (labels && handles) labels.setAvoid(() => handles.handles().concat(handles.dots()).filter((h) => h.screen).map((h) => h.screen).concat(handles.tips ? handles.tips() : []));   // the road labels keep clear of the handles drawn over them
   const flights = stage ? FL.mount(stage, win) : null;   // the flights as dashed arcs
-  // THE MARKS AND THE OFFERS ON THE GHOST (L139; app/core/secondtick.js draws and drags them). halfAt: the road's half width at a mark (the head's width to the field's, as
+  // THE MARKS AND THE OFFERS ON THE GHOST (app/core/secondtick.js draws and drags them). halfAt: the road's half width at a mark (the head's width to the field's, as
   // the handles read it). marksAt: one mark per change the options carry, where it starts. offersAt: for each field with a target, ONE fainter handle where its next change
-  // has room. The rule (the plan's third amendment; E's addendum, form (ii) of its Amendment D, chosen here): the free stretch after the field's last change is
+  // has room. The rule: the free stretch after the field's last change is
   // R = L − (the last mark + that segment's minimum), or L − the early first ramp's end while there is no change; the offer shows once R ≥ 2·SECOND_FLOOR_M and stands
   // at the middle of R, so a change dragged where it appears has R/2 ≥ the floor to the piece's end and is not refused for want of room. A corner's segment is the
   // core's shortest corner (cornerMin); the core refuses a corner too short by name. An offer changes nothing until it is dragged.
-  // ONE FIELD'S SEGMENTS (L140, B's G7-G9: a change laid where it cannot fit made the piece vanish). Segment k runs from mark k to the next (or the piece's end) and changes
+  // ONE FIELD'S SEGMENTS (a change laid where it cannot fit made the piece vanish). Segment k runs from mark k to the next (or the piece's end) and changes
   // target k-1 to target k; it must be at least that change's minimum (the core's, through the shell, as offersAt reads it). lo0: the first change starts after the early
   // first ramp's end. secRange(S, k): where change k's mark may stand, its neighbours and the minimums held
   const secSegs = (f, o = opts()) => {
     const key = secKey(f), corner = key === 'turnDeg' || key === 'climbDeg', arr = secArr(o, f) || [];
     const first = corner ? Number(f === 'turn' ? asTyped('turn') : asTyped('climb')) : o.targets[key];
-    // LAP 3: a flowing bank's marks are only kept in order, each after the one before it (the first after the bank's own at); the core refuses a mark under its gap,
+    // a flowing bank's marks are only kept in order, each after the one before it (the first after the bank's own at); the core refuses a mark under its gap,
     // or a list it cannot lay, by name with the room it needs, so no minimum of the core's is copied here
     if (key === 'phi' && o.bankShape === 'flow') {
       const L = Number(len.value), lo0 = o.transition && Number.isFinite(o.transition.phi) ? o.transition.phi : 0;
       const holds = (k) => (k + 1 < arr.length ? arr[k + 1].from > arr[k].from : arr[k].from <= L + 1e-9) && arr[k].from > (k ? arr[k - 1].from : lo0);
       return { key, corner: false, arr, first, lo0, min: () => 0, holds, L };
     }
-    const mm = corner ? null : minOf(o, key), L = Number(len.value);   // D642: with the first ramp under it (corners: the first corner's degrees)
-    // D642 (E's review of d87ba99: 106 ms a move dragging the extra bank back toward level): each segment's shortest, asked only when a range needs its number (min); and
+    const mm = corner ? null : minOf(o, key), L = Number(len.value);   // with the first ramp under it (corners: the first corner's degrees)
+    // (as of d87ba99: 106 ms a move dragging the extra bank back toward level): each segment's shortest, asked only when a range needs its number (min); and
     // whether a segment holds at the span it has (holds), which is all the fit check needs: at most ONE probe of the built road (shell.spanHolds, extend.js spanHolds),
     // where its shortest is a search of a dozen. A core without spanHolds: the span against the shortest, as before
     const prevOf = (k) => (k === 0 ? first : arr[k - 1].target), spanOf = (k) => (k + 1 < arr.length ? arr[k + 1].from : L) - arr[k].from;
@@ -1463,8 +1455,7 @@ function mount(root, shell, mountOpts = {}) {
   // end exactly when the segment before it does not hold, so the spans alone say it
   const secFits = (S) => (!S.arr.length || S.arr[0].from >= S.lo0 - 1e-6) && S.arr.every((c, k) => S.holds(k));
   const halfAt = (from) => { const L = Number(len.value), f = L > 0 ? Math.min(1, Math.max(0, from / L)) : 1, w1 = fieldNum(width), w0 = fieldNum({ value: shown.width }) ?? w1; return ((w0 ?? 0) + ((w1 ?? w0 ?? 0) - (w0 ?? 0)) * f) / 2; };
-  // (the user, 2026-11-07 11:37Z: "when you move the mouse right and left when clicking the point i marked, it drags the other point up and down the track, defintelly needs
-  // labels"): a change of a field with an extra handle (EX_KIND: turn, climb, bank, width,
+  // (2026-11-07: dragging one mark sideways moved another along the track, unlabelled): a change of a field with an extra handle (EX_KIND: turn, climb, bank, width,
   // cup; they share one slide path, handles.js slide -> secondSlide -> secondDrag) also carries where its stretch ENDS (`to`: the next change's mark, or the piece's end), the half
   // width there, its LABEL (secondtick.js markText) and `lit`: its extra handle (only the first change has one) is hovered or dragged now (handles.js active)
   const marksAt = () => {
@@ -1472,7 +1463,7 @@ function mount(root, shell, mountOpts = {}) {
     const litF = actK && actK.extra ? exFieldOf(act.kind) : null;
     for (const f of SECOND_FIELDS) {
       const arr = secArr(o, f);
-      // LAP 3: a FLOWING bank shows every mark it passes through, the field's own first (index -1, at its at, or the piece's end) and then each row's, each a tick
+      // a FLOWING bank shows every mark it passes through, the field's own first (index -1, at its at, or the piece's end) and then each row's, each a tick
       // with no stretch (the bank is one curve, no ramp starts there), labelled with the bank it passes and where
       if (f === 'bank' && o.bankShape === 'flow') {
         const f2 = (x) => Number(x).toFixed(2), all = [{ from: o.transition && Number.isFinite(o.transition.phi) ? o.transition.phi : L, target: o.targets.phi }, ...(arr || [])];
@@ -1490,13 +1481,13 @@ function mount(root, shell, mountOpts = {}) {
     }
     return out;
   };
-  // WHERE AN EXTRA HANDLE STANDS before it is used (L140; the keeper's drawing, 11:43Z, exo_memory/briefs/t180_extra_handles_where_2026-11-05.png): on the road, on its own field's line,
+  // WHERE AN EXTRA HANDLE STANDS before it is used (from a drawing of 2026-11-05): on the road, on its own field's line,
   // just ahead of its own handle, as a share of the piece from its start (0) to its front (1). Read off the drawing: bank 0.60 (bank's own at 0.50), climb 0.74 (0.50), turn 0.89 (the
   // front), width 0.11 (the start). Cup is not in the drawing: it takes width's 0.11, as its own handle shares width's place at the start
   // (round 2: this is where the HANDLE stands; where its change starts is EXTRA_FROM_SHARE, below, and the handle steps back on screen to clear the others, handles.js CLEAR_PX)
   const EXTRA_AT = Object.freeze({ bank: 0.60, climb: 0.74, turn: 0.89, width: 0.11, cup: 0.11, widthR: 0.11 });
   const EXTRA_FROM_SHARE = 0.5;
-  // `unused` (D642, E's review of d87ba99): only the fields with no change yet, all the extra handles read (one per field: a field with its change has its handle on it). The
+  // `unused`: only the fields with no change yet, all the extra handles read (one per field: a field with its change has its handle on it). The
   // offer after a field's last change asks that change's shortest, a search of a dozen probe roads under a moving first ramp, and while the extra bank is dragged its target
   // is new every move; nothing on screen reads that offer, so the extra handles do not ask for it
   const offersAt = ({ unused = false } = {}) => {
@@ -1508,7 +1499,7 @@ function mount(root, shell, mountOpts = {}) {
       if (unused && arr.length) continue;
       const first = corner ? Number(f === 'turn' ? asTyped('turn') : asTyped('climb')) : o.targets[key];
       if (!Number.isFinite(first)) continue;
-      // LAP 3: a flowing bank's next mark is offered in the middle of the room after its last mark (the bank's own at; none typed: the piece's start), while that
+      // a flowing bank's next mark is offered in the middle of the room after its last mark (the bank's own at; none typed: the piece's start), while that
       // room is at least two floors; the core says by name if the mark made there cannot be laid
       if (key === 'phi' && o.bankShape === 'flow') {
         const end = arr.length ? arr[arr.length - 1].from : o.transition && Number.isFinite(o.transition.phi) ? o.transition.phi : 0, R = L - end;
@@ -1517,18 +1508,18 @@ function mount(root, shell, mountOpts = {}) {
         out.push({ field: f, index: arr.length, from, slid: Number.isFinite(secPending[f]) && secPending[f] > end, half: halfAt(from), offer: true, base: Number(last ? last.target / DEG : bankTarget()) - headTurns(), ...ST.styleOf(f) });
         continue;
       }
-      // D641 (E's item 3; the user on c42f985: "perhaps we should only do two per action on the piece"): a field with no extra handle (the left and right edge) is offered
+      // A field with no extra handle (the left and right edge) is offered
       // ONE later change, as the extra handles give the others; more made another way (a typed row) keep their rows and marks
       if (!Number.isFinite(EXTRA_AT[f]) && arr.length >= 1) continue;
       let end = (o.transition && o.transition[key]) || 0;
-      const mm = corner ? null : minOf(o, key);   // D642: with the first ramp under it (corners: the first corner's degrees)
+      const mm = corner ? null : minOf(o, key);   // with the first ramp under it (corners: the first corner's degrees)
       if (arr.length) { const k = arr.length - 1, prev = k === 0 ? first : (corner ? arr[k - 1].deg : arr[k - 1].target); end = arr[k].from + (corner ? cornerMin(o, Number(arr[k].deg), first) : secondMinOf(mm, key, prev, arr[k].target)); }
       const R = L - end;
-      // L140, B's G7: the next change's own shortest segment, for the smallest change it can make (to the value it starts from); at least the floor. No room for that: no handle
+      // the next change's own shortest segment, for the smallest change it can make (to the value it starts from); at least the floor. No room for that: no handle
       const prevT = arr.length ? (corner ? 0 : arr[arr.length - 1].target) : (corner ? 0 : first), need = Math.max(floor, corner ? cornerMin(o, 0, first) : secondMinOf(mm, key, prevT, prevT));
       if (Number.isFinite(EXTRA_AT[f]) ? !(R >= need - 1e-9) : !(R >= 2 * floor - 1e-9)) continue;
-      // L140 round 2 (the user, brief :29: the second turn "should ease half way through"; at 0.89 it ran only over his red marks): a change made from an extra handle starts HALFWAY
-      // along the piece (EXTRA_FROM_SHARE), kept inside the room it has; slid, where it was slid. A field with no extra handle (the edges): the room's middle, as L139
+      // (the second turn eases from half way through; at 0.89 it ran only over the marked end): a change made from an extra handle starts HALFWAY
+      // along the piece (EXTRA_FROM_SHARE), kept inside the room it has; slid, where it was slid. A field with no extra handle (the edges): the room's middle, as before
       // Way 1: the first extra bank on a piece that already has an extra turn stands EXTRA_BANK_LEAD_SHARE of the piece before that turn's mark, no earlier than the floor
       const turnArr = f === 'bank' && !arr.length && o.changes && o.changes.turnDeg ? o.changes.turnDeg : [];
       const drawn = turnArr.length ? Math.min(L - need, Math.max(end, floor, turnArr[0].from - EXTRA_BANK_LEAD_SHARE * L)) : Number.isFinite(EXTRA_AT[f]) ? Math.min(L - need, Math.max(end, EXTRA_FROM_SHARE * L)) : end + R / 2;
@@ -1538,7 +1529,7 @@ function mount(root, shell, mountOpts = {}) {
     }
     return out;
   };
-  // AN EXTRA HANDLE'S DRAG (L140): one drag is one thing, keyed by the drag from host.begin to host.end (exDrag): on an UNUSED extra handle the first value makes exactly one
+  // AN EXTRA HANDLE'S DRAG: one drag is one thing, keyed by the drag from host.begin to host.end (exDrag): on an UNUSED extra handle the first value makes exactly one
   // change at its place (secPending, or offersAt's), and later moves set that change's value; on a used one each move sets its value. One Ctrl+Z (the undo guard) undoes the drag
   let exDrag = null; const secPending = {};
   const secondExtra = (kind, value) => {
@@ -1552,11 +1543,11 @@ function mount(root, shell, mountOpts = {}) {
         exDrag = { kind, x, made: true, start: Number(of.base) };
       }
     }
-    // D641 (E's N1: a fast flick's FIRST value that could not fit was taken as the value that fits, nothing was held, and B's G8 rule then moved the change to 4.16 m): the
+    // (a fast flick's FIRST value that could not fit was once taken as the value that fits, nothing was held, and the short-change rule then moved the change to 4.16 m): the
     // fallback of a change this drag made is the value it starts from (the offer's base: no change, which always has its room), so the hold below searches from there
     const d = exDrag; if (d.ok === undefined) d.ok = d.made ? d.start : Number(d.before);
-    // B's G7: the amount is held at the furthest it can go toward the drag's and still fit (its segment and the next one keep their minimums), never refused for room
-    // D642 (E's reviews of d87ba99 and 212e78d: a fit check under a moving first ramp is a probe of the built road; the search below asked 40 a move that did not fit, then a
+    // The amount is held at the furthest it can go toward the drag's and still fit (its segment and the next one keep their minimums), never refused for room
+    // (as of d87ba99 and 212e78d: a fit check under a moving first ramp is a probe of the built road; the search below asked 40 a move that did not fit, then a
     // step of it every move a drag was carried on into the hold, 2.5-3 × the early drag). The search runs ONCE, on the first move that does not fit, and finds the EDGE; for
     // the rest of the drag a target past that edge (the side that did not fit) is held there and asks nothing, and the ghost is not rebuilt when nothing moved. A target that
     // comes back inside the edge is asked again, as any other
@@ -1572,7 +1563,7 @@ function mount(root, shell, mountOpts = {}) {
     lastTouched = { secUndo: () => { if (d.made) { if (SEC[f].list.includes(d.x)) secRemove(f, d.x); } else { d.x.then.value = d.before; ghost(); } } };
     if (!pastEdge || d.x.then.value !== was) ghost();
   };
-  // WHY AN EXTRA HANDLE'S DRAG IS HELD (the user, 2026-11-10: the extra turn stopped at 1.96° and said nothing; "it doesnt let you go past 2.64ish degrees"): while the
+  // WHY AN EXTRA HANDLE'S DRAG IS HELD (a reported case, 2026-11-10: the extra turn stopped at 1.96° and said nothing): while the
   // amount is held at its edge, the handle's box says where it is held, what the drag asks, the stretch that asks needs and has, and why. '' when the handle is not
   // the one dragged, or its drag is not held. The stretch is the first one that does not hold with the asked amount (its own, or the next change's); its shortest is a
   // search of the built road (a few ms), asked once for each amount shown
@@ -1604,7 +1595,7 @@ function mount(root, shell, mountOpts = {}) {
   };
   // a mark dragged along the piece: that change's from, kept as its share of the piece; one Ctrl+Z puts it back (the undo guard)
   let secDragFrom = null;
-  // WHERE A MARK MAY STAND (D642): change k of field f with its mark at F holds when its own segment and the one before it both hold on the built road (secSegs holds: the
+  // WHERE A MARK MAY STAND: change k of field f with its mark at F holds when its own segment and the one before it both hold on the built road (secSegs holds: the
   // core's spanHolds, one probe each). From `from`, the nearest such F within [lo, hi], stepping out WALK_STEP_M at a time both ways, up to WALK_M; null when none does.
   // The row is put back as it was: this only asks
   const WALK_M = 60, WALK_STEP_M = 1;
@@ -1617,17 +1608,17 @@ function mount(root, shell, mountOpts = {}) {
     } finally { x.from.value = was; }
   };
   const secondDrag = (mark, from) => {
-    // LAP 3: a flowing bank's first mark (index -1) is the bank field's own: dragged, it moves its at, kept before the first row's mark and inside the piece
+    // a flowing bank's first mark (index -1) is the bank field's own: dragged, it moves its at, kept before the first row's mark and inside the piece
     if (mark.field === 'bank' && mark.index === -1 && flowOn()) {
       const next = secArr(opts(), 'bank'), hi = next && next.length ? next[0].from : Number(len.value); if (!(hi > 0)) return;
       bankAtF.value = show(Math.min(down2(hi), Math.max(0, near2(from)))); lastTouched = bankAtF; ghost(); return;
     }
     const x = secLive(mark.field)[mark.index]; if (!x) return;
     if (!secDragFrom || secDragFrom.x !== x) secDragFrom = { x, value: x.from.value, share: x.share, auto: x.auto, dflt: x.dflt };
-    // B's G9: never past its neighbour (plus the minimum between them), never so late its segment is short; no room at all: it stays
+    // Never past its neighbour (plus the minimum between them), never so late its segment is short; no room at all: it stays
     const r = secRange(secSegs(mark.field), mark.index); if (!(r.lo <= r.hi + 1e-9)) return; from = Math.min(down2(r.hi), Math.max(up2(r.lo), from));
-    // D642 (pane E's review a99775ef §1; the librarian's ruling on B's §9): past the shortest the built roll is not monotone in the span, so a mark the clamp keeps can still
-    // be refused and the piece vanish (15 of 121 on his p2). The mark walks to the nearest place both its segments hold (walkToHold); none within reach: it stays
+    // (as of a99775ef): past the shortest the built roll is not monotone in the span, so a mark the clamp keeps can still
+    // be refused and the piece vanish (15 of 121 on one track's p2). The mark walks to the nearest place both its segments hold (walkToHold); none within reach: it stays
     const w = walkToHold(mark.field, mark.index, x, from, up2(r.lo), down2(r.hi)); if (w === null) return; from = w;
     const L = Number(len.value); x.share = L > 0 ? from / L : null; x.auto = false; x.dflt = false; x.from.value = show(from);
     const before = secDragFrom; lastTouched = { secUndo: () => { x.from.value = before.value; x.share = before.share; x.auto = before.auto; x.dflt = before.dflt; secDragFrom = null; ghost(); } };

@@ -1,6 +1,6 @@
-// level.js: LEVEL and TO FLOOR (the user, 2026-10-08: "there needs to be a way to snap the track to the floor to be true flat … i wanted the
-// downhill to straighten out but its hard to calculate by hand"). The climb channel kv is a RATE (rad per metre of road), so "climb 0" keeps whatever
-// slope the road already has: on the user's track the last piece eases its climb to 0 and ends straight, but tilted +3.2° and 187 m below the start.
+// level.js: LEVEL and TO FLOOR (2026-10-08: snap the track to the floor, truly flat, and straighten a
+// downhill without working it out by hand). The climb channel kv is a RATE (rad per metre of road), so "climb 0" keeps whatever
+// slope the road already has: on a reported track the last piece eases its climb to 0 and ends straight, but tilted +3.2° and 187 m below the start.
 //
 //   extendLevel(doc, opts)     Extend (opts as extend's: length, turn, width…) with a piece that ENDS STRAIGHT AND LEVEL: climb rate 0 and pitch 0.
 //   extendToFloor(doc, opts)   …that ends straight, level AND on the floor: pitch 0 and the road centre at height 0 (the start's ground, the grid the view
@@ -16,14 +16,14 @@
 // THE LIMIT (To floor's refusal, and nothing else): the road's centre must keep the car on it at the open track's speed, the validator's own
 // check (src/validate/index.js 'leaves-surface' on the centreline: g·cos p + v²·κ_climb + the downforce ≥ 0 at vmax 970 km/h, src/validate/limits.js). A
 // shape that would lift the car off is never placed, and never clamped: the user is told the length that does it.
-// A TURN READ AS A CORNER (the user, 2026-10-28, on CRAZY TEST's end: "currently it does nothing if there is a turn value added"): with opts.turnDeg the
+// A TURN READ AS A CORNER (2026-10-28, on CRAZY TEST's end: a turn value added did nothing): with opts.turnDeg the
 // piece is Turn by's (src/core/turnby.js extendCorner: its symmetric ease, the exact heading change, ending straight) instead of Extend's, and then its climb
 // is corrected as above. The two are independent: the heading is ∫kh and the pitch ∫kv on the same 2 m segments (adapter.js toSegments), the correction
-// changes only kv, so the piece turns exactly turnDeg AND ends level (and, for To floor, at height 0). A climb read as a corner (climbDeg) is DROPPED (the user,
-// 2026-11-09: "when you press level with turns added it breaks"): the fields carry the last piece's climb on, so refusing it made Level fail on any track that had
+// changes only kv, so the piece turns exactly turnDeg AND ends level (and, for To floor, at height 0). A climb read as a corner (climbDeg) is DROPPED (2026-11-09:
+// Level with a turn added failed): the fields carry the last piece's climb on, so refusing it made Level fail on any track that had
 // climbed, and the climb is what is solved here, so nothing typed is lost.
-//   levelEnd(doc, i)           LEVEL THE END of piece i, already placed (the user, 2026-11-09: "the level feature should work at the end of any piece to flatten it
-//                              to level"): only its climb is re-solved, the rest of it kept exactly, and the pieces after it follow (see the function).
+//   levelEnd(doc, i)           LEVEL THE END of piece i, already placed (2026-11-09: Level works at the end of any piece to flatten
+//                              it): only its climb is re-solved, the rest of it kept exactly, and the pieces after it follow (see the function).
 'use strict';
 const D = require('./document.js');
 const { extend } = require('./extend.js');
@@ -154,8 +154,8 @@ function extendToFloor(doc, opts) {
 }
 
 /**
- * LEVEL THE END of piece i, already placed, over a TAIL at its end (the user, 2026-11-09: "the level shouldnt level the whole turn, just the ending of the
- * piece, even if it has the turns like shown"). Only the climb control points whose support lies inside the tail are re-solved (the least-norm step above),
+ * LEVEL THE END of piece i, already placed, over a TAIL at its end (2026-11-09: not the whole turn, just the end of the
+ * piece, even one that turns). Only the climb control points whose support lies inside the tail are re-solved (the least-norm step above),
  * so the piece ends at pitch 0 with climb rate 0 and slope 0, and BEFORE the tail its climb is bit for bit what it was. Its turn, bank, width, cup, knots and
  * length are kept exactly; the joint's first two control points are never free (it still continues C1 from the piece before); the pitch is read from that
  * piece's end in its own frame (flipOf: past the top of a loop more climb pitches the road down). The pieces after it follow: when the next is road its

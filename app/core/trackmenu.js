@@ -1,5 +1,5 @@
-// trackmenu.js: THE TRACK MENU's items (the user: the controls that were on the left move into drop-down menus along the top right, "the same
-// aesthetic as we have it now"). The menu bar (app/menubar/) renders what a menu module's items(ctx) returns (contract M: { label, run }, { label, checked,
+// trackmenu.js: THE TRACK MENU's items (the controls that were on the left move into drop-down menus along the top right, in the same
+// look as before). The menu bar (app/menubar/) renders what a menu module's items(ctx) returns (contract M: { label, run }, { label, checked,
 // toggle }, { label, panel: mountFn }, { section }, { separator }); this module is the Track side of it.
 //
 //   items(ctx)           the Track menu: Start & grid…, Pit lane…, Road surface ▸ (each a panel holding the same controls the left column held), Edge apron
@@ -19,7 +19,7 @@
 const SU = require('./spawnsui.js');
 const PIT = require('./pitui.js');
 const TX = require('./textures.js');
-const MI = require('../menubar/items.js');   // D572: the edge apron's field
+const MI = require('../menubar/items.js');   // the edge apron's field
 
 /** What every entry needs from the context, or a loud refusal that says what is missing. */
 function page(ctx, who) {
@@ -64,7 +64,7 @@ function items(ctx) {
     { label: 'Start & grid…', panel: sectionPanel(SU, c) },
     { label: 'Pit lane…', panel: sectionPanel(PIT, c) },
     { label: 'Road surface ▸', panel: surfacePanel(c) },
-    { node: MI.apronField(c.doc, c.shell) },   // D572: Edge apron, the road's width outside its open edges, saved with the track like the two above
+    { node: MI.apronField(c.doc, c.shell) },   // Edge apron, the road's width outside its open edges, saved with the track like the two above
     { separator: true },
     { label: 'Smooth ramps', title: 'make every bank, cup and edge change on this track start and end without a jolt, as new pieces do; the route stays where it is (the track is copied to its backups first; one undo step)', run: () => { void c.shell.smoothRamps(); } },
     { label: 'Bank the lap', title: closed ? 'bank every upright curve of this closed lap into its turn, as closing a loop does; the route stays where it is (one undo step)' : 'close the loop first: only a closed lap can be banked', disabled: !closed, run: () => { void c.shell.bankLap(); } },

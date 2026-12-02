@@ -1,12 +1,12 @@
-// markwindow.js (L242; the user, 2026-11-26 00:58: "we should also incorporate the themes for those windows for each theme u know? More work, but it is fun work imo"):
+// markwindow.js (every theme styles these windows too):
 // THE LOOK OF THE SMALL WINDOWS ON THE VIEW: a mark's label (secondtick.js), a handle's readout and the brush box (handles.js). Each theme sets these tokens in its own file
 // (app/themes/<name>.css, SIGIL's in app/index.html :root) and this file reads them through app/lib/tokens.js. Where and how big a box is stays the caller's (placeLabel,
 // the avoid boxes, the clamps): only the look, and the element that shows it, are here.
-// L251 (the user, 2026-11-26 04:49, on the blur mock: "I like the blur i think..."): THE WINDOWS ARE ELEMENTS over the stage, no longer drawn on a canvas, so a look's
+// THE WINDOWS ARE ELEMENTS over the stage, no longer drawn on a canvas, so a look's
 // blur is real (a canvas cannot blur what is behind it). One element a box, the same nodes reused from draw to draw (none is made or removed while the windows only move
 // or change their words; a draw needing more windows than any before adds one, and an unused one is hidden), and none takes a pointer event: a press, a hover or a drag
 // on a window reaches the stage and what is under it, as on the canvas. A page that sets no tokens (a test's window, the preview's smoke page) shows the box of before
-// L242 (square, the veil, a 1.5 px edge in the mark's colour, bold 12px system-ui), its fill now solid, since it sets no blur (below).
+// (square, the veil, a 1.5 px edge in the mark's colour, bold 12px system-ui), its fill now solid, since it sets no blur (below).
 //
 //   --mark-win-font     the font family (a theme's --display or --body)            fallback system-ui, "Segoe UI", sans-serif
 //   --mark-win-weight   the weight                                                 fallback bold
@@ -17,7 +17,7 @@
 //   --mark-win-glow     a glow in the mark's colour around the edge, px of blur    fallback 0
 //   --mark-win-sheen    a 1 px highlight just inside the top edge (glass, gel)     fallback none
 //   --mark-win-shade    a soft drop shadow under the box (a light theme's lift)     fallback none
-//   --mark-win-blur     (L251) what is behind the window, blurred: the look's own panel blur, its #left's backdrop-filter written whole (markwindow.test.js W8)   fallback none
+//   --mark-win-blur     what is behind the window, blurred: the look's own panel blur, its #left's backdrop-filter written whole (markwindow.test.js W8)   fallback none
 //                       With none, or under prefers-reduced-transparency, the fill is solid (--mark-win-bg's alpha dropped) and nothing is blurred.
 // And the marks' and handles' COLOURS: --mark-<field> (bank, turn, climb, width, cup, length, edge) over today's literals, and --mark-rim, the dark rim every arrow,
 // bar and dot is drawn on (fallback --ink). A theme that sets none draws today's colours.
@@ -39,7 +39,7 @@ function font(T) { return `${T.word('--mark-win-weight', 'bold')} 12px ${T.word(
 function colourOf(T, base, fallback) { return T.css(`--mark-${base}`, fallback); }
 
 // One window's CSS from the look's tokens, as the canvas drew it: the fill, the edge in the mark's colour (inside the box, so the box the caller placed is the whole
-// window), the sheen 1 px inside the top edge, the glow and the shade; and (L251) the look's blur, or the solid fill where it has none or the person asked for less
+// window), the sheen 1 px inside the top edge, the glow and the shade; and the look's blur, or the solid fill where it has none or the person asked for less
 // transparency
 function lookOf(T, colour, { edge = 1.5, lit = false, reduce = false } = {}) {
   const r = num(T, '--mark-win-radius', 0), glow = num(T, '--mark-win-glow', 0), ew = num(T, '--mark-win-edge', edge) + (lit ? 1 : 0);

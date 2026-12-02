@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>T-180 Track Builder</title>
-<script>/* D381, A SKIN PER MELODY: the launch's melody pick is drawn here, before the first paint, and names the skin (<html data-theme>, app/themes/<name>.css).
+<script>/* A SKIN PER MELODY: the launch's melody pick is drawn here, before the first paint, and names the skin (<html data-theme>, app/themes/<name>.css).
    The player takes the same number (createSound's pick, below), so the skin and the melody agree; the boot then sets the skin from sound.melody
    (app/lib/theme.js). The names are app/sound.js MELODY_NAMES in their order (app/test/theme.test.js holds the two equal).
-   D394, SETTINGS ▸ THEME: the saved choice (t180.settings.theme, app/settings.js) is read here, before settings.js loads. A fixed theme sets the pick inside its
+   SETTINGS ▸ THEME: the saved choice (t180.settings.theme, app/settings.js) is read here, before settings.js loads. A fixed theme sets the pick inside its
    own quarter, so its skin and its own melody agree; sigil keeps the random pick (SIGIL has no melody of its own) and removes the skin; music, nothing saved,
    or saved text that cannot be read is today's random pick. Nothing here may throw before the first paint.
-   D405, SKYLINE NIGHT: a look on Skyline's melody. Saved, it takes the pick into the lower half of Skyline's quarter; with music the lower half of that quarter
+   SKYLINE NIGHT: a look on Skyline's melody. Saved, it takes the pick into the lower half of Skyline's quarter; with music the lower half of that quarter
    is the night too, so Random can land on it; window.__t180Look names the look for the boot.
-   D402, SIGIL'S OWN MELODY: sigil is the fifth name (Obsidian). Saved, it sets the pick inside its own fifth, as a fixed theme does, and removes the skin; a
+   SIGIL'S OWN MELODY: sigil is the fifth name (Obsidian). Saved, it sets the pick inside its own fifth, as a fixed theme does, and removes the skin; a
    random pick that lands in that fifth is SIGIL's look too. So Random picks among five looks (Skyline's fifth half night) and five melodies. */
 (function () {
   // a NEW install (nothing saved) opens in SIGIL, the one look the app is designed around; Random is still a choice, and a saved choice (Random included) is kept
@@ -36,7 +36,7 @@
     /* the warning colours as TEXT: the same red and amber hues, lighter or darker so a warning line reads at 4.5:1 or better on its own panel (each look sets its own;
        the 3D road keeps app/validate-ui/colour.js PALETTE). The checker's lines, the red list and the error messages use these */
     --bad-text: #f18680; --warn-text: #ffad1a;
-    /* D381: the colours the canvas layers, the overlays and the 3D view draw with (app/lib/tokens.js reads them); SIGIL's are exactly the literals
+    /* The colours the canvas layers, the overlays and the 3D view draw with (app/lib/tokens.js reads them); SIGIL's are exactly the literals
        those files held, so SIGIL draws as before. A skin (app/themes/<name>.css) sets them under [data-theme="<name>"]. */
     --ink: #0b0d11; --on-ink: #eef1f6; --on-ink-strong: #ffffff; --veil: #0b0d11; --veil-rule: rgba(255, 255, 255, .14);
     --guide-bg: rgba(20, 22, 28, .94); --guide-text: #e8eaee; --guide-label: #9fb4d0;
@@ -44,36 +44,36 @@
     --display: Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif;
     --body: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
     --mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
-    /* L242: the small windows on the view (a mark's label, a handle's readout; page elements over the view since L251, drawn on a canvas before) read these (app/core/markwindow.js): SIGIL's own, a hairline edge,
-       2 px corners and its display type; the veil and the words stay today's (the marks' colours: L244, below). A skin sets its own under [data-theme] */
-    --mark-win-font: var(--display); --mark-win-weight: 600; --mark-win-radius: 1; --mark-win-edge: 1;   /* L249: the corner is the chrome scale's r1 times SIGIL's factor (.5), a plain number markwindow.js reads (parseFloat) */
-    --mark-win-blur: blur(10px);   /* L251: behind the window, SIGIL's own panel blur (#left's backdrop-filter, below; markwindow.test.js W8) */
-    /* L244 (the user, 2026-11-26 02:23: "yes handle colors per theme"): the marks' and handles' colours, SIGIL's: its violet and paper, the hues a little softer and warmer than the old saturated ones; length a pale coral, not white (white sat on the road's white edges). Each field keeps one colour everywhere in this
+    /* The small windows on the view (a mark's label, a handle's readout; page elements over the view now, drawn on a canvas before) read these (app/core/markwindow.js): SIGIL's own, a hairline edge,
+       2 px corners and its display type; the veil and the words stay today's (the marks' colours: below). A skin sets its own under [data-theme] */
+    --mark-win-font: var(--display); --mark-win-weight: 600; --mark-win-radius: 1; --mark-win-edge: 1;   /* the corner is the chrome scale's r1 times SIGIL's factor (.5), a plain number markwindow.js reads (parseFloat) */
+    --mark-win-blur: blur(10px);   /* behind the window, SIGIL's own panel blur (#left's backdrop-filter, below; markwindow.test.js W8) */
+    /* The marks' and handles' colours, per theme; SIGIL's: its violet and paper, the hues a little softer and warmer than the old saturated ones; length a pale coral, not white (white sat on the road's white edges). Each field keeps one colour everywhere in this
        look; bank and turn at least 60 apart, every pair of fields and each against the road's edge, the grid, the fog and the sky (app/test/markwindow.test.js W5) */
     --mark-bank: #6b95ff; --mark-turn: #c58cff; --mark-climb: #f2c14e; --mark-width: #f0644a; --mark-cup: #52d68a; --mark-length: #ffb3a7; --mark-edge: #47c4d6;
-    /* L249, THE CHROME REFACTOR (the user, 2026-11-26 04:49: "the refactor looks good enough"; the spec is the lighthouse repo's briefs/t180_ui_refactor_spec.md):
+    /* THE CHROME REFACTOR:
        ONE radius scale, four steps picked by an element's size, times ONE factor per look (Radix's model). r1 under 32 px tall (fields, small selects, list rows,
        the camera hint, a label window); r2 controls (buttons, menu names), the HUD tag and the camera dock; r3 menus, popovers and the guide card; r4 dialogs,
        the ceiling. SIGIL's factor is .5; a skin sets only its own --radius-factor (glass 0, aurora .75, aqua, skyline and skyline-night 1), never the steps.
        The circles (the sigil dot, the dialog's dot, the camera keys) stay 50%, and what reaches the window's edge (the bar, its window buttons) stays square */
     --radius-factor: .5;
     --r1: calc(2px * var(--radius-factor)); --r2: calc(4px * var(--radius-factor)); --r3: calc(8px * var(--radius-factor)); --r4: calc(12px * var(--radius-factor));
-    /* the paddings a corner inside is measured against (concentric, spec §2: inner = outer - padding, never below 0): a menu's (.more-menu) and a dialog's top (.ask-card) */
+    /* the paddings a corner inside is measured against (concentric: inner = outer - padding, never below 0): a menu's (.more-menu) and a dialog's top (.ask-card) */
     --menu-pad: 8px; --dialog-pad: 22px;
-    /* L249, spec §6: Radix's step 4 (a hovered row) and step 10 (a solid accent fill, hovered), the two steps no look had. By default step 3 (--raise) 6% toward
+    /* Radix's step 4 (a hovered row) and step 10 (a solid accent fill, hovered), the two steps no look had. By default step 3 (--raise) 6% toward
        the text and the accent 12% toward the text (SIGIL: about #1f1f1d and #bfaffb); a skin sets its own */
     --hover: color-mix(in srgb, var(--raise) 94%, var(--text)); --accent-hover: color-mix(in srgb, var(--accent) 88%, var(--text));
-    /* L254: the left column's opacity once cleared (app/leftcolumn.js), the one place it is set. 0 is fully see-through: his ask was read so, from its purpose
-       (more room for the preview), and he was told. A cleared column lets every click through, whatever this value is */
+    /* The left column's opacity once cleared (app/leftcolumn.js), the one place it is set. 0 is fully see-through, for its purpose
+       (more room for the preview). A cleared column lets every click through, whatever this value is */
     --left-cleared: 0;
-    /* D399: each look's own texture, the top background layer of the header, the left panel and the menus (never the 3D view): one tile, drawn by
+    /* Each look's own texture, the top background layer of the header, the left panel and the menus (never the 3D view): one tile, drawn by
        scripts/texture_tiles.js. SIGIL's is a fine film grain; a skin sets its own --tex under [data-theme]. Its strengths keep every text where it reads
        today: none goes under 4.5:1 (app/test/texture-page.test.js). A fine tile is sized in DEVICE pixels (--dpx), so at Windows' fractional display
-       scales it lands one tile pixel per device pixel; sized in CSS px it was resampled, and Aurora's dots smeared into uneven smudges (A's review 12) */
+       scales it lands one tile pixel per device pixel; sized in CSS px it was resampled, and Aurora's dots smeared into uneven smudges */
     --dpx: 1px;
     --tex: url(themes/tex/sigil.png) 0 0 / calc(128 * var(--dpx)) calc(128 * var(--dpx)) repeat;
   }
-  /* D399: --dpx is one device pixel, in CSS px, at each of Windows' display scales (each range is centred on one scale) */
+  /* --dpx is one device pixel, in CSS px, at each of Windows' display scales (each range is centred on one scale) */
   @media (min-resolution: 1.125dppx) { :root { --dpx: calc(1px / 1.25); } }
   @media (min-resolution: 1.375dppx) { :root { --dpx: calc(1px / 1.5); } }
   @media (min-resolution: 1.625dppx) { :root { --dpx: calc(1px / 1.75); } }
@@ -88,25 +88,25 @@
   /* the type scale: body 12, heading 16, display 24 (the values strip's numbers) and 18 (a road label's length); the 11 px small-caps labels beside the numbers are the one exception */
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 300 12px/1.45 var(--body); letter-spacing: .01em; }
   ::selection { background: var(--accent-dim); color: var(--text); }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }   /* L249 (spec §5): focus is a ring, never a glow: 2 px solid in the look's accent, 1 px off the box */
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }   /* focus is a ring, never a glow: 2 px solid in the look's accent, 1 px off the box */
   ::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-thumb { background: var(--line); } ::-webkit-scrollbar-track { background: transparent; }
   /* Two columns: the controls on the left, the preview takes the rest. The validation panel (design speed, CSP wall
      raycasting, the load graph) and the other side sections sit under the builder's controls in the left column (#left);
-     a third column for them took 300 px from the preview to hold one short panel (the user, 2026-10-03). L254: the column is 248 px, the box it had when it
+     a third column for them took 300 px from the preview to hold one short panel (2026-10-03). The column is 248 px, the box it had when it
      floated 12 px in (260 less its 12 px margin), now at the window's edge. */
   body { display: grid; grid-template-columns: 248px minmax(0, 1fr); grid-template-rows: 44px auto minmax(0, 1fr); height: 100vh; }
   header { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--tex), var(--panel); min-width: 0; }
   header h1 { font: 300 12px var(--display); margin: 0 14px 0 2px; letter-spacing: .08em; white-space: nowrap; display: flex; align-items: center; gap: 10px; }
   header h1::before { content: ""; width: 14px; height: 14px; border: 1px solid var(--text); border-radius: 50%; background: radial-gradient(circle, var(--accent) 0 16%, transparent 18%); flex: none; }
-  /* D395, THE WORDMARK: the sigil dot leads (each skin draws its own), "T-180" in the text colour, a hairline rule, then the rest dimmed; tokens only, so it follows the theme.
-     The rule sits in the old word space: the -8px takes back most of the h1's gap between the two spans, so the header is no wider than with one text (A's review 8) */
+  /* THE WORDMARK: the sigil dot leads (each skin draws its own), "T-180" in the text colour, a hairline rule, then the rest dimmed; tokens only, so it follows the theme.
+     The rule sits in the old word space: the -8px takes back most of the h1's gap between the two spans, so the header is no wider than with one text */
   header h1 .wm-rest { color: var(--dim); margin-left: -8px; padding-left: 5px; border-left: 1px solid var(--hair); }
   header input, header select { background: transparent; color: var(--text); border: 1px solid var(--hair); border-radius: var(--r1); padding: 5px 8px; font: inherit; }
   header label { color: var(--dim); white-space: nowrap; }
   /* THE TITLE BAR (2026-10-14): the Windows frame is off, so the header is the bar (app/titlebar.js). Hairline glyphs, no fills. */
   header { padding-right: 0; user-select: none; }
   header .drag { flex: 1 1 0; align-self: stretch; min-width: 24px; }
-  #winctl { display: flex; align-self: stretch; margin-left: 8px; }   /* D355: at least 8 px clear of Export to Assetto Corsa */
+  #winctl { display: flex; align-self: stretch; margin-left: 8px; }   /* at least 8 px clear of Export to Assetto Corsa */
   #winctl button { width: 46px; height: 100%; border: 0; border-radius: 0; background: transparent; padding: 0; position: relative; cursor: default; }
   #winctl button::before, #winctl button::after { content: ""; position: absolute; left: 50%; top: 50%; box-sizing: border-box; }
   #win-min::before { width: 10px; height: 0; border-top: 1px solid var(--text); transform: translate(-50%, -50%); }
@@ -119,9 +119,9 @@
   #win-min:hover, #win-max:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
   #win-close:hover { background: #b0303a; }
   #win-close:hover::before, #win-close:hover::after { border-color: #fff; }
-  /* THE HOVER CARD (app/hovertip.js, D581): every title's words in the look's own menu panel (.more-menu: each look's surface, border, radius and blur), placed
+  /* THE HOVER CARD (app/hovertip.js): every title's words in the look's own menu panel (.more-menu: each look's surface, border, radius and blur), placed
      by the script, never in the pointer's way; this rule only undoes the menu's layout and gives it the look's accent as its top edge */
-  /* its face is --tip-font (the user, 01:26: "different font perhaps?"): the display face of the road numbers and the values band; var(--mono) is the one-word swap */
+  /* its face is --tip-font: the display face of the road numbers and the values band; var(--mono) is the one-word swap */
   #hovertip { --tip-font: var(--display); position: fixed; top: 0; left: 0; right: auto; z-index: 2000; display: block; min-width: 0; max-width: 360px; padding: 7px 10px; gap: 0;
     font: 400 13px/1.4 var(--tip-font); color: var(--text); white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; border-top-color: var(--accent); }
   #hovertip[hidden] { display: none; }
@@ -140,19 +140,19 @@
   /* A QUESTION IN THE PAGE (app/askdialog.js): the save-on-close prompt, in the same black, bone and violet. */
   .ask-veil { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: rgba(6, 6, 6, .62); backdrop-filter: blur(3px); }
   .ask-card { width: min(380px, calc(100vw - 48px)); background: var(--bg); border: 1px solid var(--hair); border-top: 1px solid var(--accent); padding: var(--dialog-pad) 24px 18px; border-radius: var(--r4);
-    box-shadow: inset 0 1px 0 var(--hair), 0 2px 3px rgba(0, 0, 0, .12), 0 8px 12px rgba(0, 0, 0, .12); }   /* L249: r4, and a shadow that says "this floats", small and neutral (it was 0 18px 60px at .6) */
-  .ask-card button { border-radius: max(0px, calc(var(--r4) - var(--dialog-pad))); }   /* L249, concentric: r4 less the dialog's padding is under 0 at every factor, so its buttons are square */
+    box-shadow: inset 0 1px 0 var(--hair), 0 2px 3px rgba(0, 0, 0, .12), 0 8px 12px rgba(0, 0, 0, .12); }   /* r4, and a shadow that says "this floats", small and neutral (it was 0 18px 60px at .6) */
+  .ask-card button { border-radius: max(0px, calc(var(--r4) - var(--dialog-pad))); }   /* concentric: r4 less the dialog's padding is under 0 at every factor, so its buttons are square */
   .ask-card h2 { margin: 0 0 10px; font: 300 12px var(--display); display: flex; align-items: center; gap: 10px; }
   .ask-card h2::before { content: ""; width: 10px; height: 10px; border: 1px solid var(--text); border-radius: 50%; background: radial-gradient(circle, var(--accent) 0 18%, transparent 20%); flex: none; }
   .ask-card p { margin: 0 0 20px; color: var(--dim); }
   .ask-row { display: flex; gap: 8px; justify-content: flex-end; }
   .ask-row .ask-quiet { margin-right: auto; color: var(--dim); }
   .ask-row .ask-main { border-color: var(--accent); color: var(--accent); }
-  .ask-row button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }   /* L249: the page's own ring (spec §5) */
-  /* D361: File ▸ Export layouts… (app/menubar/layoutsdialog.js) */
+  .ask-row button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }   /* the page's own ring */
+  /* File ▸ Export layouts… (app/menubar/layoutsdialog.js) */
   .author-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 4px 10px; }
   .author-row input { min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--hair); border-radius: var(--r1); padding: 3px 5px; }
-  .apron-row .apron-help { grid-column: 1 / -1; font-size: 11px; color: var(--text); max-width: 260px; white-space: normal; }   /* D572: Track ▸ Edge apron's help line, under the field (D680: wrapped, not run out past the menu's edge) */
+  .apron-row .apron-help { grid-column: 1 / -1; font-size: 11px; color: var(--text); max-width: 260px; white-space: normal; }   /* Track ▸ Edge apron's help line, under the field (wrapped, not run out past the menu's edge) */
   .ask-card.ask-layouts { width: min(680px, calc(100vw - 48px)); }
   .ask-layouts .lx-row { display: grid; grid-template-columns: 40px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr) 40px; align-items: center; gap: 8px; margin: 0 0 6px; }
   .ask-layouts label.lx-row { grid-template-columns: 110px minmax(0, 1fr); margin-bottom: 14px; }
@@ -162,20 +162,20 @@
   .ask-layouts .lx-problem { min-height: 1.2em; color: var(--accent); margin: 10px 0 14px; }
   #banner { grid-column: 1 / -1; }
   #banner:empty { display: none; }
-  /* D252: the drop-down menu (it was the ⋯ menu; D355: every menu on the top bar is one): it drops down over the page */
+  /* The drop-down menu (it was the ⋯ menu; every menu on the top bar is one): it drops down over the page */
   .more { position: relative; }
   .more > summary { list-style: none; cursor: pointer; background: transparent; border: 1px solid var(--hair); border-radius: var(--r2); padding: 5px 10px; }
   .more > summary::-webkit-details-marker { display: none; }
   .more[open] > summary { border-color: var(--accent); }
-  :root:not([data-theme]) .more > summary:hover { background: var(--hover); }   /* L255: SIGIL's menu titles hover on step 4 (spec §6), as every skin's titles hover on their own rule */
+  :root:not([data-theme]) .more > summary:hover { background: var(--hover); }   /* SIGIL's menu titles hover on step 4, as every skin's titles hover on their own rule */
   .more-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: var(--menu-pad); min-width: 260px; background: var(--tex), var(--panel); border: 1px solid var(--line); border-radius: var(--r3);
-    box-shadow: inset 0 1px 0 var(--hair), 0 2px 3px rgba(0, 0, 0, .12), 0 6px 12px rgba(0, 0, 0, .10); }   /* L249: r3, and a small neutral shadow (spec §5) */
+    box-shadow: inset 0 1px 0 var(--hair), 0 2px 3px rgba(0, 0, 0, .12), 0 6px 12px rgba(0, 0, 0, .10); }   /* r3, and a small neutral shadow */
   .more-menu > span { display: flex; flex-direction: column; gap: 6px; }
-  .pieces-menu .more-menu { width: 420px; max-height: 70vh; overflow-y: auto; }   /* D269: the saved pieces, a bin under the top bar (D355: it opens leftwards, as every menu at the top right does) */
-  /* D355: THE MENUS (app/menubar/menubar.js), each the same <details class="more"> + .more-menu as Pieces ▾. Inside one: a heading is the page's h3, a hairline
+  .pieces-menu .more-menu { width: 420px; max-height: 70vh; overflow-y: auto; }   /* the saved pieces, a bin under the top bar (it opens leftwards, as every menu at the top right does) */
+  /* THE MENUS (app/menubar/menubar.js), each the same <details class="more"> + .more-menu as Pieces ▾. Inside one: a heading is the page's h3, a hairline
      is the panel's line colour, and a tick is laid out as the sound row's mute */
   header .more > summary { white-space: nowrap; }   /* a menu's name and its ▾ stay on one line in the 44 px bar */
-  /* D355: THE BAR FITS at the default 1400 px: the menus and Export to Assetto Corsa never wrap; the status line and the install note beside Export give way first
+  /* THE BAR FITS at the default 1400 px: the menus and Export to Assetto Corsa never wrap; the status line and the install note beside Export give way first
      (cut to their box, the whole text in the tooltip), and the gap between the two halves shrinks to nothing before anything wraps */
   header > * { flex: none; }
   header #status { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -184,24 +184,24 @@
      the window buttons (as a flex row, the note's whole one-line text counted toward the box's minimum width and pushed the bar 108 px past 1400) */
   header #install { flex: 0 1 auto; display: grid; grid-template-columns: auto minmax(0, max-content); align-items: center; column-gap: 8px; }
   header #install > button { white-space: nowrap; flex: none; border-radius: max(var(--r2), calc((var(--radius-factor) * 100 - 99) * 999px)); }
-  /* L249 (spec §3): the one capsule in the UI is the standout action, and only in the looks at factor 1 (aqua, skyline, skyline-night): there the second term is
+  /* The one capsule in the UI is the standout action, and only in the looks at factor 1 (aqua, skyline, skyline-night): there the second term is
      999 px; at any factor under 1 it is under 0, so the button takes r2 as every control does */
-  /* D396: THE BAR FITS DOWN TO tauri.conf.json's minWidth (900). At 1400 it needs 1303 px with its grab strip, so below that the title gives way, never a menu, Export
+  /* THE BAR FITS DOWN TO tauri.conf.json's minWidth (900). At 1400 it needs 1303 px with its grab strip, so below that the title gives way, never a menu, Export
      or the window's own buttons (#winctl, which an overflowing bar pushed out of the window first): under 1320 "TRACK BUILDER" folds away and the track name may
      narrow to 64 px; under 1100 the gaps and the menu names' padding tighten; under 1000 "T-180" folds too, the sigil dot stays and the name may narrow to 48 px.
-     The full name is the window's title. The empty grab strip (.drag) keeps 24 px at every width, since the frameless window is dragged by it (A's review 10); the
+     The full name is the window's title. The empty grab strip (.drag) keeps 24 px at every width, since the frameless window is dragged by it; the
      name yields first. With the strip at 24 px the bar has 17 px to spare just above the 1320 fold, 28 above 1100, 26 above 1000 and 10 at 900; and the
      queries are ranges, since at 125% a window can be 1279.2 px wide, which (max-width: 1279px) and (min-width: 1280px) both miss */
   header .drag { min-width: 24px; }
   @media (width < 1320px) { header h1 .wm-rest { display: none; } header #name { flex: 0 1 121px; min-width: 64px; } }
   @media (width < 1100px) { header { gap: 4px; } header h1 { margin-right: 6px; } header .more > summary { padding: 5px 7px; } }
   @media (width < 1000px) { header h1 .wm-name { display: none; } header #name { min-width: 48px; } }
-  /* L255: THE FIRST TWO MENUS OPEN RIGHTWARDS, AT EVERY WIDTH, as the leftmost menus of a bar do. Every other menu opens leftwards from its title (.more-menu,
-     right: 0). File's title ends 205 to 255 px in under 1000 px, so its 260 px menu ran up to 55 px off the window's left edge (P's read of L249), and Edit's 2 px
+  /* THE FIRST TWO MENUS OPEN RIGHTWARDS, AT EVERY WIDTH, as the leftmost menus of a bar do. Every other menu opens leftwards from its title (.more-menu,
+     right: 0). File's title ends 205 to 255 px in under 1000 px, so its 260 px menu ran up to 55 px off the window's left edge, and Edit's 2 px
      at 900. A fold for under 1000 px only fixed that for a menu of its minimum width: a long saved name in File ▸ Open… widens the menu, and it still ran off
-     the left at 1000 to 1130 px, by up to 72 px (E's read of L255). Hung from their titles' left edges they lie inside at every width (texture-page row 17) */
+     the left at 1000 to 1130 px, by up to 72 px. Hung from their titles' left edges they lie inside at every width (texture-page row 17) */
   header :is(#m-file, #m-edit) > .more-menu { right: auto; left: 0; }
-  /* D355: THE BRUSH STRIP under the bar (C's panel builds it as .brush-strip; D421 part 3: it is the Sculpt strip now, shown only in Sculpt; the page moves it into the banner row): its
+  /* THE BRUSH STRIP under the bar (the core panel builds it as .brush-strip; it is the Sculpt strip now, shown only in Sculpt; the page moves it into the banner row): its
      fields run along one row, in the page's raised panel colour with a hairline under it, as the recovery bar is laid out */
   #banner .brush-strip { padding: 6px 12px; background: var(--raise); border-bottom: 1px solid var(--line); }
   #banner .brush-strip .pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
@@ -211,21 +211,21 @@
   .more-menu .menu-check { display: flex; align-items: center; gap: 6px; padding: 2px 2px; color: var(--text); white-space: nowrap; cursor: pointer; }
   .more-menu .menu-slot, .more-menu .menu-panel-wrap, .more-menu .menu-panel { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
   .more-menu .menu-slot:empty { display: none; }
-  .pieces-menu .piece-row:hover { background: var(--hover); }   /* L249: step 4, each look's own (white at 5% was invisible on Skyline's white) */
+  .pieces-menu .piece-row:hover { background: var(--hover); }   /* step 4, each look's own (white at 5% was invisible on Skyline's white) */
   /* Open… and Previous versions…: lists the page draws (a native select's pop-up showed the menu behind it through its rows in this frameless window) */
   .more-menu .menu-list { display: flex; flex-direction: column; gap: 2px; }
   .more-menu .menu-rows { display: flex; flex-direction: column; max-height: 50vh; overflow-y: auto; margin-left: 6px; padding-left: 6px; border-left: 1px solid var(--line); }
   .more-menu .menu-rows[hidden] { display: none; }
   .more-menu .menu-row { padding: 4px 8px; color: var(--text); white-space: nowrap; cursor: pointer; outline: none; }
-  .more-menu .menu-row:hover, .more-menu .menu-row:focus { background: var(--hover); }   /* L249: step 4 */
+  .more-menu .menu-row:hover, .more-menu .menu-row:focus { background: var(--hover); }   /* step 4 */
   .more-menu .menu-row-none { padding: 4px 8px; color: var(--dim); white-space: nowrap; }
   /* a choice inside a menu (app/core/menupick.js): its head shows the chosen value, its rows unfold under it as Open…'s do */
   .more-menu .menu-pick { display: inline-flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 8ch; }
   .more-menu .menu-pick-head { text-align: left; white-space: nowrap; }
-  .more-menu #share { display: flex; flex-direction: column; gap: 6px; }   /* D267: the share codes live in the menu (they were a section of the left column) */
+  .more-menu #share { display: flex; flex-direction: column; gap: 6px; }   /* the share codes live in the menu (they were a section of the left column) */
   .more-menu #share textarea { width: 100%; box-sizing: border-box; }
-  /* D252 follow-up (C's finding 2): a long install note (the full Assetto Corsa path) pushed ⋯ right and its menu off the window; it is cut to a box, the whole text in its tooltip */
-  .t-install-note { display: inline-block; vertical-align: middle; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }   /* D355: in the bar it gives way before anything wraps */
+  /* A long install note (the full Assetto Corsa path) pushed ⋯ right and its menu off the window; it is cut to a box, the whole text in its tooltip */
+  .t-install-note { display: inline-block; vertical-align: middle; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }   /* in the bar it gives way before anything wraps */
   .bar { display: flex; gap: 10px; align-items: center; padding: 8px 12px; background: var(--raise); border-bottom: 1px solid var(--mine); }
   button { background: transparent; color: var(--text); border: 1px solid var(--hair); border-radius: var(--r2); padding: 5px 11px; cursor: pointer; font: 400 12px var(--body); letter-spacing: .06em; transition: border-color .12s, color .12s; }
   button:hover:not([disabled]) { border-color: var(--accent); color: var(--accent); }
@@ -233,16 +233,16 @@
   input, select, textarea { font: inherit; }
   input[type="number"], input[type="text"], input:not([type]), textarea { background: transparent; color: var(--text); border: 1px solid var(--hair); border-radius: var(--r1); padding: 4px 7px; }
   input[type="number"] { font-family: var(--mono); font-size: 12px; }
-  /* D513: the spin arrows are two chevrons in the look's colours, not the white native box; the browser still steps on click and press-and-hold.
+  /* The spin arrows are two chevrons in the look's colours, not the white native box; the browser still steps on click and press-and-hold.
      They stand inside the field's own content box, so the field keeps its size; each skin recolours them in app/themes/<look>.css. */
   input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; appearance: none; width: 10px; align-self: stretch; margin: 0 0 0 4px; cursor: pointer; opacity: .55; background-color: var(--dim); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 14'%3E%3Cpath d='M1.5 5.5 4 3l2.5 2.5M1.5 8.5 4 11l2.5-2.5' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 8px 14px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 14'%3E%3Cpath d='M1.5 5.5 4 3l2.5 2.5M1.5 8.5 4 11l2.5-2.5' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 8px 14px no-repeat; }
   input[type="number"]:hover::-webkit-inner-spin-button, input[type="number"]:focus::-webkit-inner-spin-button { opacity: 1; }
   input[type="number"]::-webkit-inner-spin-button:hover { background-color: var(--accent); }
   input[type="number"]::-webkit-inner-spin-button:active { background-color: var(--text); }
-  /* L255: a focused field keeps its resting border; the ring below is its one focus mark (P's read of L249: the accent border and the ring together read as a
+  /* A focused field keeps its resting border; the ring below is its one focus mark (the accent border and the ring together read as a
      heavy double frame, and Chrome matches :focus-visible on every focus of a text field, a click included) */
-  :is(button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }   /* L249: the ring on every control, fields included (they had none) */
-  /* L249, concentric (spec §2): what sits inside a menu takes the menu's corner less its padding, never under 0; r3 - 8 px is 0 at every factor up to 1, so square rows */
+  :is(button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }   /* the ring on every control, fields included (they had none) */
+  /* Concentric: what sits inside a menu takes the menu's corner less its padding, never under 0; r3 - 8 px is 0 at every factor up to 1, so square rows */
   .more-menu :is(button, .menu-row, .menu-list-head, input, select) { border-radius: max(0px, calc(var(--r3) - var(--menu-pad))); }
   input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--accent); }
   select { background: var(--bg); color: var(--text); }
@@ -277,8 +277,8 @@
   #stage { grid-column: 1 / -1; }
   #left #palette, #left #side { background: transparent; }
   #left { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; background: var(--tex), rgba(8, 8, 7, .84); border: 1px solid var(--hair); border-width: 0 1px 0 0;
-    grid-column: 1; position: relative; z-index: 10; margin: 0; align-self: stretch; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }   /* SIGIL: over the preview; L254: docked, below */
-  /* L254 (the user's ask, 2026-11-26: the column to the window's edge, and out of the way when the pointer leaves it, to give the preview more room). DOCKED: flush to the window's left edge, from the header's bottom to the window's bottom, square, its one line on
+    grid-column: 1; position: relative; z-index: 10; margin: 0; align-self: stretch; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }   /* SIGIL: over the preview; docked, below */
+  /* (2026-11-26: the column to the window's edge, and out of the way when the pointer leaves it, to give the preview more room). DOCKED: flush to the window's left edge, from the header's bottom to the window's bottom, square, its one line on
      the side that faces the preview (the bar draws the line above it). CLEARED (app/leftcolumn.js says when, and what holds it): it fades to --left-cleared and
      every pointer event goes through it to the preview; the RETURN STRIP (#left-return, made by app/leftcolumn.js) is live only then. Its width is 24 px, WCAG 2.2's
      minimum pointer target (2.5.8, AA): enough to land on in a window that is not maximized, while in a maximized one the screen's edge stops the pointer on it.
@@ -295,7 +295,7 @@
   /* the track line is the column's first line now, on the top of the panel, where Aqua's gloss is lightest: a shade over --dim keeps it at 4.5:1 there */
   #palette > .head:first-child { color: color-mix(in srgb, var(--dim) 55%, var(--text)); }
   /* the guide's card and its Show the guide button sit under the values band, which runs to the right at 1400 px */
-  #guide .guide-card { top: 64px; border-radius: var(--r3); }   /* L249: r3, a popover (the onboarding's own block says 8 px, a class rule this outranks) */   /* the tour card is wide and would meet the band's end; the Show the guide button keeps its own 12px: the band stops short of it (below) */
+  #guide .guide-card { top: 64px; border-radius: var(--r3); }   /* r3, a popover (the onboarding's own block says 8 px, a class rule this outranks) */   /* the tour card is wide and would meet the band's end; the Show the guide button keeps its own 12px: the band stops short of it (below) */
   #preview { --preview-shift: 0px; }   /* the values strip centres on the window, the 3D picture's own centre (the camera is drawn across the whole window) */
   #stage { position: relative; display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; }
   #preview { position: relative; min-height: 0; overflow: hidden; }
@@ -306,10 +306,10 @@
   #camera [role="toolbar"] button[aria-pressed="true"], #camera [role="toolbar"] button.on { color: var(--accent); box-shadow: 0 -1px 0 var(--accent) inset; }
   /* the depth behind the track, a soft vignette over the view, is the renderer's own last pass now (app/preview/renderer.js THE VIGNETTE): drawn here in CSS it
      banded in 8 bits over the dark skies; a skin turns it off with --vignette: none */
-  /* D409: the camera label sits below the top readout (valuesoverlay.js: top 10px, about 56px tall), not under it; at 1400 px the readout reached over it */
-  /* D581: its top is --hud-top (app/core/valuesoverlay.js): level with the column card where it clears the strip, else just under it */
+  /* The camera label sits below the top readout (valuesoverlay.js: top 10px, about 56px tall), not under it; at 1400 px the readout reached over it */
+  /* Its top is --hud-top (app/core/valuesoverlay.js): level with the column card where it clears the strip, else just under it */
   /* the view tag has a backing like the values strip's, so it never sits on the scene (a grid line at the horizon took it to 3.7 : 1) */
-  /* L254: 14 px right of the column (248 px, at the window's edge), as it was 14 px right of the floating one (its edge at 260): 262, was 274 */
+  /* 14 px right of the column (248 px, at the window's edge), as it was 14 px right of the floating one (its edge at 260): 262, was 274 */
   .preview-hud { z-index: 2; left: 262px !important; top: var(--hud-top, calc(var(--values-bottom, 66px) + 14px)); bottom: auto !important; background: color-mix(in srgb, var(--veil, #0b0d11) 86%, transparent) !important; color: var(--on-ink-strong, #ffffff) !important; padding: 2px 6px !important; border-radius: var(--r2) !important; font-family: var(--mono) !important; font-size: 12px !important; }
   #camera p { margin: 0; color: var(--dim); font-size: 12px; letter-spacing: .04em; background: color-mix(in srgb, var(--veil, #0b0d11) 86%, transparent); padding: 1px 6px; border-radius: var(--r1); }   /* a backing, not a glow, behind the words over the scene; padded, so the letters' own box stays on it (skyline's read 1.2 : 1 where they ran past its edge onto the ground) */
   /* the camera keys: a small "?" at the foot; the line shows while it is hovered or focused, or after a press (app/camera/index.js) */
@@ -328,7 +328,7 @@
   h3 { font: 400 12px var(--display); color: var(--dim); margin: 18px 0 8px; display: flex; align-items: center; gap: 10px; }
   h3::after { content: ""; flex: 1; height: 1px; background: var(--hair); }
   .pickers { display: grid; gap: 6px; }
-  /* D235 (the user's screenshot: the Extend fields ran under the scroll bar, and the "width like…" select was cut off): the field column is minmax(0, 1fr), not 1fr,
+  /* (A reported screenshot: the Extend fields ran under the scroll bar, and the "width like…" select was cut off): the field column is minmax(0, 1fr), not 1fr,
      so it can shrink below what an input or a select would like (a 1fr track will not go under its items' min-content, which is how the Extend rows grew to 65 px past the
      column's content box at 1818 px); and every field in a row is held to its track, whatever its own intrinsic width. */
   .picker { display: grid; grid-template-columns: 60px minmax(0, 1fr); align-items: center; gap: 6px; }
@@ -340,7 +340,7 @@
   /* 66 px holds the longest name on one line at 12 px ("tube sweep °", 66 px; "right edge °", 60): the inputs are then about 110 px in the 260 px column */
   .picker.inline { grid-template-columns: 66px minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; gap: 4px; }
   #palette .picker { grid-template-columns: 66px minmax(0, 1fr); gap: 4px; }
-  /* L140: an "extra …" row on two lines, so each box is as wide as a field's own: its name, its amount and its remove; then "from m" and where it starts (on one line the
+  /* An "extra …" row on two lines, so each box is as wide as a field's own: its name, its amount and its remove; then "from m" and where it starts (on one line the
      two boxes, a label and the remove shared 230 px and each box showed one digit, seen in the installed build's render) */
   #palette .picker.then-row { grid-template-columns: 66px minmax(0, 1fr) auto; grid-auto-flow: row; }
   #palette .picker.then-row > :nth-child(1) { grid-area: 1 / 1; } #palette .picker.then-row > :nth-child(2) { grid-area: 1 / 2; } #palette .picker.then-row > :nth-child(5) { grid-area: 1 / 3; }
@@ -386,14 +386,14 @@
   .head { color: var(--dim); margin-bottom: 8px; }
   .message, .panel-error { color: var(--bad-text, var(--bad)); white-space: pre-wrap; }
   .message.ok { color: var(--text); }
-  .message.hint { color: var(--text); }   /* D464: Sculpt's how-to and value lines are instructions, not errors (they were --bad) */
+  .message.hint { color: var(--text); }   /* Sculpt's how-to and value lines are instructions, not errors (they were --bad) */
   .panel-error { margin: 12px; }
   .empty { color: var(--dim); margin: 0; }
   .placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); text-align: center; padding: 20px; }
   .reds li { margin: 3px 0; }
   .reds .src { color: var(--dim); }
 </style>
-<!-- D381: the skins, one per melody; each is scoped to its own [data-theme] and does nothing until the head script above names it -->
+<!-- The skins, one per melody; each is scoped to its own [data-theme] and does nothing until the head script above names it -->
 <link rel="stylesheet" href="themes/skyline.css">
 <link rel="stylesheet" href="themes/skyline-night.css">
 <link rel="stylesheet" href="themes/aurora.css">
@@ -406,7 +406,7 @@
   <input id="name" placeholder="track name" aria-label="track name" size="16">
   <span id="status" style="color: var(--dim)" data-tauri-drag-region></span>
   <span class="drag" data-tauri-drag-region></span>
-  <!-- D355: THE MENUS, each the page's <details class="more"> drop-down (app/menubar/menubar.js fills the .menu-slot ones as they open) -->
+  <!-- THE MENUS, each the page's <details class="more"> drop-down (app/menubar/menubar.js fills the .menu-slot ones as they open) -->
   <details id="m-file" class="more"><summary title="new, open, save, previous versions, export, See it in Assetto, the track codes">File ▾</summary><div class="more-menu">
     <button id="new" title="New track">New</button>
     <div id="open" class="menu-list" aria-label="open a saved track"><button class="menu-list-head" aria-expanded="false" title="the saved tracks: pick one to open it">Open…</button><div class="menu-rows" role="listbox" aria-label="saved tracks" hidden></div></div>
@@ -451,8 +451,8 @@
 <script>
 'use strict';
 // The page's glue: storage and export through the native side, the equation builder (app/core), the keys, the recovery offer, and
-// the panels (app/README.md, "The seam"). Nothing here edits a document: every action is the shell's. D239 (the user: "can we keep
-// only the equation mode?"): the Pieces builder and its switch are gone; its share codes, Install to AC / See it in Assetto, autosave
+// the panels (app/README.md, "The seam"). Nothing here edits a document: every action is the shell's. Only the equation mode
+// is kept: the Pieces builder and its switch are gone; its share codes, Install to AC / See it in Assetto, autosave
 // with crash restore and the getting-started guide are carried onto this page, each working on the equation track.
 (async () => {
   const $ = (id) => document.getElementById(id), status = $('status');
@@ -460,7 +460,7 @@
   const get = (p) => fetch(`../${p}`).then((r) => { if (!r.ok) throw new Error(`${r.status} ${p}`); return r.text(); });
   const tauri = window.__TAURI__ && window.__TAURI__.core;
   const call = (cmd, args) => (tauri ? tauri.invoke(cmd, args) : Promise.reject(new Error('not running inside the app: no native side')));
-  // (L243) View ▸ Reference track…: another installed track's road under the user's, see-through (app/reference/panel.js); made on first use, read only
+  // View ▸ Reference track…: another installed track's road under the user's, see-through (app/reference/panel.js); made on first use, read only
   let refPanel = null;
   document.addEventListener('t180:reference-panel', async () => {
     try { refPanel = refPanel || (await loadCjs('app/reference/panel.js', get)).createReferencePanel({ doc: document, root: $('preview'), call }); await refPanel.toggle(); }
@@ -477,21 +477,21 @@
   // the page's LOCAL time as yyyy-mm-dd_hhmmss: a backup's name (src-tauri/src/backups.rs checks the form; the user reads it)
   const localStamp = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
   const storage = {
-    saveDoc: (name, text) => call('save_track', { name, text, stamp: localStamp() }),   // D239 amendment: the file it overwrites is moved to track-backups first
+    saveDoc: (name, text) => call('save_track', { name, text, stamp: localStamp() }),   // the file it overwrites is moved to track-backups first
     backupDoc: (name, text) => call('backup_track', { name, text, stamp: localStamp() }),
     listBackups: (name) => (tauri ? call('list_track_backups', { name }) : Promise.resolve([])),
     openBackup: (file) => call('open_track_backup', { file }),
     openDoc: (name) => call('open_track', { name }),
-    saveUndo: (name, text) => (tauri ? call('save_undo', { name, text }) : Promise.resolve()),   // D272: the track's undo history, beside it (eq-<name>.t180undo; src-tauri/src/lib.rs)
+    saveUndo: (name, text) => (tauri ? call('save_undo', { name, text }) : Promise.resolve()),   // the track's undo history, beside it (eq-<name>.t180undo; src-tauri/src/lib.rs)
     openUndo: (name) => (tauri ? call('open_undo', { name }) : Promise.resolve(null)),
     listDocs: () => call('list_tracks'),
     docSavedAt: (name) => (tauri ? call('track_saved_at', { name }) : Promise.resolve(null)),   // the saved track's own time, for the overwrite question
-    // D240, saved pieces: one <name>.t180piece each in the app's pieces folder (src-tauri/src/lib.rs); a name already used is refused natively, never overwritten
+    // Saved pieces: one <name>.t180piece each in the app's pieces folder (src-tauri/src/lib.rs); a name already used is refused natively, never overwritten
     listPieces: () => (tauri ? call('list_pieces') : Promise.resolve([])),
     openPiece: (name) => call('open_piece', { name }),
     savePiece: (name, text) => call('save_piece', { name, text }),
     deletePiece: (name) => call('delete_piece', { name }),
-    // L238: a saved piece's recipe, the numbers that made it, beside it (<name>.t180recipe; src-tauri/src/lib.rs). Absent is null.
+    // A saved piece's recipe, the numbers that made it, beside it (<name>.t180recipe; src-tauri/src/lib.rs). Absent is null.
     saveRecipe: (name, text) => (tauri ? call('save_recipe', { name, text }) : Promise.resolve()),
     openRecipe: (name) => (tauri ? call('open_recipe', { name }) : Promise.resolve(null)),
     deleteRecipe: (name) => (tauri ? call('delete_recipe', { name }) : Promise.resolve()),
@@ -501,18 +501,18 @@
     openAutosave: () => (tauri ? call('open_autosave') : Promise.resolve(null)),
     clearAutosave: () => (tauri ? call('clear_autosave') : Promise.resolve()),
     writeExport: (dir, folder, files) => sendFiles('write_export', { dir, folder }, files),
-    // D361: File ▸ Export layouts…, the same write, then what the folder's previous marker listed and this export does not write is removed (src-tauri/src/lib.rs)
+    // File ▸ Export layouts…, the same write, then what the folder's previous marker listed and this export does not write is removed (src-tauri/src/lib.rs)
     writeLayouts: (dir, folder, files) => sendFiles('write_layouts_export', { dir, folder }, files),
-    folderIsEmpty: (dir) => call('folder_is_empty', { dir }),   // D226: only an EMPTY folder directly in content\tracks, not t180b_*, reads true
+    folderIsEmpty: (dir) => call('folder_is_empty', { dir }),   // only an EMPTY folder directly in content\tracks, not t180b_*, reads true
     removeEmptyFolder: (dir) => call('remove_empty_folder', { dir }),   // and only that one can be removed (rmdir: never its contents)
   };
 
-  // THE WINDOW'S X (D192). ONE close handler, registered here before the builder starts (app/closer.js says why: a script close listener
+  // THE WINDOW'S X. ONE close handler, registered here before the builder starts (app/closer.js says why: a script close listener
   // makes Tauri wait for destroy(), and the listener registry outlives a page reload, so a handler whose callback is gone would trap the
   // window). The handler cleans up through closeCleanup (the builder sets it), never lets an error or a hang stand in its way, and ends in
   // destroy(). If the module cannot load, a bare handler that only destroys is registered, so a stale listener can still not trap the window.
   let closeCleanup = null;
-  // UNSAVED WORK (the user, 2026-10-03): the builder sets closeDirty to "is there unsaved work?"; the X then asks Save / Don't
+  // UNSAVED WORK (2026-10-03): the builder sets closeDirty to "is there unsaved work?"; the X then asks Save / Don't
   // save / Cancel. Save is the Save button's own path; if the work is still unsaved after it (no name yet), the window stays
   // open with the name field focused. No dialog API (off Tauri) or a failing one: close as before (app/closer.js).
   let closeDirty = null;
@@ -525,7 +525,7 @@
     return askChoice(document, { title: 'Save before closing?', message: 'This track has changes that are not saved.', cancelValue: 'cancel',
       buttons: [{ label: "Don't save", value: 'discard', kind: 'quiet' }, { label: 'Cancel', value: 'cancel' }, { label: 'Save', value: 'save', kind: 'main', default: true }] });
   };
-  // D234 (the user read the outcome of a refused export from Content Manager, not from the app): a refused or failed export is also an ALERT, a native error dialog,
+  // (The outcome of a refused export was otherwise read from Content Manager, not from the app.) A refused or failed export is also an ALERT, a native error dialog,
   // besides the red box and the status line. Not when the page's test seam answered the folder (an automated drive must not wait on a dialog).
   const notExportedAlert = async (st, seam) => {
     if (seam || !tauri || !st.exportRefusal || st.exportRefusal !== st.message) return;
@@ -554,17 +554,17 @@
   // the title bar AFTER the close handler, so its X always has a handler to reach (app/titlebar.js)
   let TB = null;
   try { TB = await loadCjs("app/titlebar.js", get); await TB.wireTitlebar(document, win); } catch (e) { console.error(`title bar not wired: ${e && e.message}`); }
-  // D581: every title's words in the look's own hover card, not Windows' tooltip (app/hovertip.js)
+  // every title's words in the look's own hover card, not Windows' tooltip (app/hovertip.js)
   try { (await loadCjs('app/hovertip.js', get)).wireHovertip(document); } catch (e) { console.error(`hover card not wired: ${e && e.message}`); }
   // the export banner, one for every export route (app/core/exportbanner.js); without it each route still says its result in the status line
   let banner = { run() {}, done() {}, fail() {}, follow() {}, clear() {} };
   try { const box = document.createElement('div'); box.id = 'exportbanner'; document.body.append(box); banner = (await loadCjs('app/core/exportbanner.js', get)).createExportBanner(box); } catch (e) { console.error(`export banner not wired: ${e && e.message}`); }
-  // D508: the window is created hidden (no white window before the maximize); it is shown, maximized, once this page has painted its look (the head
+  // The window is created hidden (no white window before the maximize); it is shown, maximized, once this page has painted its look (the head
   // script set it before the first paint). Not awaited: the builder starts meanwhile. Without titlebar.js the window is shown at once, and if this
   // page never runs at all, lib.rs shows it natively
   try { if (TB) TB.revealWindow(win); else if (win && win.show) win.show().catch(() => {}); } catch (e) { console.error(`window not revealed by the page: ${e && e.message}`); if (win && win.show) win.show().catch(() => {}); }
 
-  // ONE BUILDER (D239): the EQUATION TRACK (app/core, src/core). The Pieces builder (D186's second mode, ?mode=pieces, the t180.mode
+  // ONE BUILDER: the EQUATION TRACK (app/core, src/core). The Pieces builder (the second mode, ?mode=pieces, the t180.mode
   // setting) is removed; the word tracks it saved stay on disk in the app's tracks folder (app/README.md says where), never deleted.
   await startCore();
 
@@ -574,48 +574,48 @@
       // the core's modules reach tools/piecewise.cjs (its solver), whose command-line half requires fs and path: they are given
       // the exporter's in-memory node shim, so they load and nothing touches the disk (the core calls only the solver)
       const shim = (await loadCjs('app/export/node-shim.js', get)).createShim();
-      coreOpts = { builtins: shim.builtins, globals: { Buffer: shim.Buffer } };   // also the share panel's: a pasted code is parsed by the core (D239)
+      coreOpts = { builtins: shim.builtins, globals: { Buffer: shim.Buffer } };   // also the share panel's: a pasted code is parsed by the core
       C = await loadCjs('app/core/coreshell.js', get, coreOpts);
       panels = await loadCjs('app/palette/panels.js', get);
-      RG = await loadCjs('app/validate-ui/redgroups.js', get);   // D242: every red in plain words, grouped, with where
-      // D365: every export (Export, Test export, Install) writes Settings ▸ Author name as the author, read at the moment of the export; if the
+      RG = await loadCjs('app/validate-ui/redgroups.js', get);   // every red in plain words, grouped, with where
+      // Every export (Export, Test export, Install) writes Settings ▸ Author name as the author, read at the moment of the export; if the
       // settings cannot load, there is no name and the export writes today's author (src/export/fromwords.js authorOf)
       try { const S0 = await loadCjs('app/settings.js', get), MI0 = await loadCjs('app/menubar/items.js', get); authorNow = () => MI0.authorName(S0); } catch (e) { console.error(`the author name could not start: ${e && e.message}`); }
       exporter = await (await loadCjs('app/export/export.js', get)).makeExporter(get, { author: () => authorNow() });
-      // D240 follow-up: a preview's overlap check runs in a Web Worker (app/core/overlapworker.js), so the page never freezes for it; a page with no worker checks on the spot, as before
+      // A preview's overlap check runs in a Web Worker (app/core/overlapworker.js), so the page never freezes for it; a page with no worker checks on the spot, as before
       let overlapRunner = null;
       try { overlapRunner = (await loadCjs('app/core/overlaprunner.js', get)).createWorkerRunner({ win: window }); } catch (e) { overlapRunner = null; }
       // 2026-10-15: Close works out its preview in a Web Worker too (app/core/closeworker.js), so the window never waits for it; a page with no worker closes on the spot, as before
       let closeRunner = null;
       try { closeRunner = (await loadCjs('app/core/closerunner.js', get)).createCloseRunner({ win: window }); } catch (e) { closeRunner = null; }
-      // D678 repair: Even's sentence (where the car now leaves the road on the new middle) is checked after the level, in a Web Worker through the check job; a page with no worker checks it on the page after the release
+      // Even's sentence (where the car now leaves the road on the new middle) is checked after the level, in a Web Worker through the check job; a page with no worker checks it on the page after the release
       let evenRunner = null;
       try { evenRunner = (await loadCjs('app/validate-ui/checkrunner.js', get)).createEvenRunner({ WorkerCtor: window.Worker }); } catch (e) { evenRunner = null; }
       shell = await C.createCoreShell({ storage, exporter, now: () => performance.now(), overlapRunner, closeRunner, evenRunner });
       closeDirty = () => !!shell.getState().dirty;   // the X asks to save unsaved work (closeAsk above)
     } catch (e) { $('palette').textContent = `The equation builder could not start: ${e.message}`; return; }
     const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
-    // D228: the road surface of the core's track (app/core/textures.js announces the set; the preview draws it, the Export below writes it)
+    // The road surface of the core's track (app/core/textures.js announces the set; the preview draws it, the Export below writes it)
     let textureSet = null;
     document.addEventListener('t180:textures', (e) => { textureSet = e.detail ? e.detail.set : null; });
     const drawReds = (st) => {
       const r = $('reds'), refusal = st.exportRefusal && st.exportRefusal === st.message ? st.exportRefusal : null;   // only while it is still THE message: any later action clears it
       if (!st.exportReds && !refusal) { r.replaceChildren(); return; }
       if (!st.exportReds) { r.replaceChildren(el('h3', 'Not exported'), el('p', refusal, 'message')); return; }
-      // D242: EVERY red, in plain words, grouped (the overlap first), with where: s in km and the piece; a click on a place moves the camera there
+      // EVERY red, in plain words, grouped (the overlap first), with where: s in km and the piece; a click on a place moves the camera there
       const kids = [el('h3', 'Not exported: red on the track')];
       for (const g of RG.groupReds(st.exportReds, st.resolved.segments, { closed: st.resolved.closed })) {
-        kids.push(el('p', `${g.title} (${RG.placesText(g)})`, 'message'));   // D248: one line per PLACE (overlapping or touching reds on one piece merged)
+        kids.push(el('p', `${g.title} (${RG.placesText(g)})`, 'message'));   // one line per PLACE (overlapping or touching reds on one piece merged)
         const list = el('ul', null, 'reds');
         for (const it of g.places) { const li = el('li'), b = el('button', RG.placeText(it)); b.title = `${it.what}: show it`; b.onclick = () => document.dispatchEvent(new CustomEvent('t180-camera-focus', { detail: { s: it.s } })); li.append(b, ` ${it.what}${it.detail ? ` (${it.detail})` : ''}`); list.append(li); }
         kids.push(list);
       }
       r.replaceChildren(...kids);
     };
-    // THE RECOVERY OFFER (D239, carried from the piece builder): a track the last session left unsaved is offered, never applied
-    // D252: the banner row also carries the Assetto Corsa setup card's slot (app/install/index.js), kept across every redraw; empty, it takes no height
+    // THE RECOVERY OFFER (carried from the piece builder): a track the last session left unsaved is offered, never applied
+    // The banner row also carries the Assetto Corsa setup card's slot (app/install/index.js), kept across every redraw; empty, it takes no height
     const setupSlot = document.createElement('div'); setupSlot.id = 'setup';
-    const brushSlot = document.createElement('div'); brushSlot.id = 'brush-slot';   // D355: the brush strip, under the bar (moved in after the core panel mounts)
+    const brushSlot = document.createElement('div'); brushSlot.id = 'brush-slot';   // the brush strip, under the bar (moved in after the core panel mounts)
     const drawBanner = (st) => {
       const b = $('banner');
       if (!st.recovery) { b.replaceChildren(setupSlot, brushSlot); return; }
@@ -628,18 +628,18 @@
     };
     const draw = (st) => { drawBanner(st); drawReds(st); status.textContent = `${st.name || 'Untitled'}${st.dirty ? ' •' : ''}${st.history.present.closed ? ' · closed loop' : ''}`; };
     shell.subscribe(draw); draw(shell.getState());
-    // D340, THE LATE-INPUT LOG: each key event the preview handled late ('t180:input-late', app/preview/preview.js checkLate) is appended to input-late.log in
+    // THE LATE-INPUT LOG: each key event the preview handled late ('t180:input-late', app/preview/preview.js checkLate) is appended to input-late.log in
     // the app's data folder (src-tauri/src/lib.rs append_input_log, off the main thread, size-capped), buffered and written later, never on the key's path
     try {
       const inputLog = (await loadCjs('app/core/inputlog.js', get)).createInputLog({ write: (text) => (tauri ? call('append_input_log', { text }) : Promise.resolve()) });
       document.addEventListener('t180:input-late', (e) => { if (e.detail) inputLog.add(e.detail); });
     } catch (e) { console.error(`late-input log not wired: ${e && e.message}`); }
     // THE SOUNDS (app/sound.js): place, undo and loop closed are read off the shell's state; the drag tick comes from the handles. Mute and volume in the ⋯ menu
-    let soundNow = null;   // D394: the player, for Settings ▸ Theme below (null when the sound could not start)
+    let soundNow = null;   // the player, for Settings ▸ Theme below (null when the sound could not start)
     try {
-      // D381: the player draws its melody from the number the head drew, and the skin follows the melody it picked (app/lib/theme.js)
+      // The player draws its melody from the number the head drew, and the skin follows the melody it picked (app/lib/theme.js)
       const sound = (await loadCjs('app/sound.js', get)).createSound(window, { base: 'sounds/', pick: () => (typeof window.__t180MelodyPick === 'number' ? window.__t180MelodyPick : Math.random()) });
-      // D394: a saved Settings ▸ Theme of sigil shows SIGIL over the melody; music shows the melody's skin, a fixed theme its own (the head set both)
+      // A saved Settings ▸ Theme of sigil shows SIGIL over the melody; music shows the melody's skin, a fixed theme its own (the head set both)
       const TH0 = await loadCjs('app/lib/theme.js', get); TH0.applyTheme(document, TH0.skinFor(window.__t180Theme, sound.melody, window.__t180Look)); soundNow = sound;
       let before = shell.getState(); shell.subscribe((st) => { const p = before; before = st; sound.handle(p, st); });
       const mute = $('sound-mute'), vol = $('sound-volume');
@@ -687,13 +687,13 @@
         if (!dir) return;
         status.textContent = 'exporting…'; banner.run(`into ${dir}`);
         const before = shell.getState().lastExport;
-        await shell.exportTo(dir, { textures: textureSet });   // the self-intersection check is always on (app/export/export.js); the set is the road surface the preview draws (D228)
+        await shell.exportTo(dir, { textures: textureSet });   // the self-intersection check is always on (app/export/export.js); the set is the road surface the preview draws
         const st = shell.getState();
         if (st.lastExport && st.lastExport !== before && !st.exportRefusal) banner.done(st.message); else banner.fail(st.exportRefusal || st.message);
         await notExportedAlert(st, seam);
       } catch (e) { status.textContent = `export failed: ${e.message || e}`; banner.fail(status.textContent); }
     };
-    // D361: File ▸ Export layouts… (app/menubar/layoutsexport.js): two or more saved tracks as one AC track folder, a layout each. Its own copy of the exporter,
+    // File ▸ Export layouts… (app/menubar/layoutsexport.js): two or more saved tracks as one AC track folder, a layout each. Its own copy of the exporter,
     // loaded with its own node shim, so it never touches the Export button's. If it cannot load, the button says why instead of doing nothing
     try {
       const lxShim = (await loadCjs('app/export/node-shim.js', get)).createShim();
@@ -719,21 +719,21 @@
         catch (e) { status.textContent = `export for Blender failed: ${e.message || e}`; banner.fail(status.textContent); }
       };
     } catch (e) { const why = (e && e.message) || String(e); $('exportblender').onclick = () => { status.textContent = `Export for Blender could not start: ${why}`; }; }
-    // D243a: the TEST export of an unfinished track, its own button (never the default Export). D264: it goes into Assetto Corsa by the install's path
+    // The TEST export of an unfinished track, its own button (never the default Export). It goes into Assetto Corsa by the install's path
     // (app/install/index.js, mounted below with testButton), asking for the AC folder only when it is not known; Export… (any folder) is unchanged
     refreshList();
-    // THE KEYS (D239 note: moved from app/shell.js, as they were): Ctrl+Z undo, Ctrl+Shift+Z or Ctrl+Y redo, Ctrl+S save, Ctrl+Backspace
+    // THE KEYS (moved from app/shell.js, as they were): Ctrl+Z undo, Ctrl+Shift+Z or Ctrl+Y redo, Ctrl+S save, Ctrl+Backspace
     // removes the head (shell.removeHead, one undo step). If the module cannot load, the page says so instead of silently having no keys.
     try { (await loadCjs('app/core/keys.js', get)).bindKeys(document, shell, { save: () => $('save').click() }); }
     catch (e) { status.textContent = `the keyboard shortcuts could not start: ${e.message}`; }
     // A clean exit clears the autosave; a crash leaves it for the next start to offer back. The one close handler (above) runs this
-    // inside its try: if it fails or hangs the window still closes, and the autosave is simply left for the next start (D239).
+    // inside its try: if it fails or hangs the window still closes, and the autosave is simply left for the next start.
     closeCleanup = async () => { if (!shell.getState().dirty) await shell.cleanExit(); else await shell.flushAutosave(); };
     // the panels that read only the shared path (preview, camera, validation) are reused unchanged; the core's own controls take the
-    // left column. Share codes, Install to AC / See it in Assetto and the guide are carried from the piece builder (D239).
+    // left column. Share codes, Install to AC / See it in Assetto and the guide are carried from the piece builder.
     await panels.mountPanel($('palette'), 'equation track', () => loadCjs('app/core/index.js', get), shell);
-    { const strip = document.querySelector('#palette .brush-strip'); if (strip) brushSlot.append(strip); }   // D355: C's brush strip (D421: the Sculpt strip) goes under the bar; a panel without one leaves the slot empty
-    // L254: the left column clears away when the pointer has left it, and the strip at the window's edge brings it back (app/leftcolumn.js). It is held while a saved
+    { const strip = document.querySelector('#palette .brush-strip'); if (strip) brushSlot.append(strip); }   // the core panel's brush strip (the Sculpt strip) goes under the bar; a panel without one leaves the slot empty
+    // The left column clears away when the pointer has left it, and the strip at the window's edge brings it back (app/leftcolumn.js). It is held while a saved
     // piece's ghost has its Place piece / Cancel piece row up, read from the state the panel draws that row from (app/core/panel.js THE SAVED PIECE'S GHOST). If the
     // module cannot load, the column simply stays shown
     try {
@@ -743,10 +743,10 @@
     for (const [dir, id] of [['preview', 'preview'], ['camera', 'camera'], ['validate-ui', 'validation']]) {
       await panels.mountPanel($(id), dir, () => loadCjs(`app/${dir}/index.js`, get), shell);
     }
-    // last, so the preview is already listening when the road surface announces the asphalt default. D355: the road surface is the Track menu's (A's
-    // app/core/trackmenu.js makes its one controller on its first items(ctx), called here, and its Road surface ▸ panel shows it); the old #textures mount is
+    // last, so the preview is already listening when the road surface announces the asphalt default. The road surface is the Track menu's
+    // (app/core/trackmenu.js makes its one controller on its first items(ctx), called here, and its Road surface ▸ panel shows it); the old #textures mount is
     // only the fallback for a tree without that module, so there is never a second controller whose choice the other does not see
-    let TM = null, tmError = null; try { TM = await loadCjs('app/core/trackmenu.js', get); } catch (e) { TM = null; tmError = (e && e.message) || String(e); }   // D356: the reason is kept for the Track menu
+    let TM = null, tmError = null; try { TM = await loadCjs('app/core/trackmenu.js', get); } catch (e) { TM = null; tmError = (e && e.message) || String(e); }   // the reason is kept for the Track menu
     if (TM && typeof TM.items === 'function') { $('textures').remove(); try { TM.items({ shell, document, window }); } catch (e) { console.error(`the road surface could not start: ${e && e.message}`); } }
     else await panels.mountPanel($('textures'), 'texture', () => loadCjs('app/core/textures.js', get), shell);
     // Share codes (an equation track's code; an old Pieces code is refused by name), and Install to AC / See it in Assetto: the install
@@ -762,12 +762,12 @@
     await panels.mountPanel($('share'), 'share', () => loadCjs('app/share/index.js', get, coreOpts), shell);
     await panels.mountPanel($('install'), 'install', () => loadCjs('app/install/index.js', get).then((m) => ({ mount: (root, sh) => m.mount(root, sh, { native, pickFolder, getTextures: () => textureSet, more: $('more-install'), card: setupSlot, testButton: $('testexport'), banner, confirmReplace: confirmInstall }) })), shell);
     await panels.mountPanel($('guide'), 'onboarding', () => loadCjs('app/onboarding/index.js', get), shell);
-    // D355: THE MENUS (app/menubar/). File, Edit, View and Settings are this page's; Build, Track, File ▸ Developer and Edit's selection entries are the parts'
+    // THE MENUS (app/menubar/). File, Edit, View and Settings are this page's; Build, Track, File ▸ Developer and Edit's selection entries are the parts'
     // modules (contract M: items(ctx)), each loaded on its own: one that is not there yet, or fails, gives its menu a placeholder and the rest still work
     try {
       const MB = await loadCjs('app/menubar/menubar.js', get), MI = await loadCjs('app/menubar/items.js', get), settings = await loadCjs('app/settings.js', get);
       const FR = await loadCjs('app/onboarding/firstrun.js', get);
-      // D356: a part that fails to load KEEPS ITS REASON: Build and Track then say "This menu could not be built: <reason>" (menubar.js), and Edit's selection and
+      // A part that fails to load KEEPS ITS REASON: Build and Track then say "This menu could not be built: <reason>" (menubar.js), and Edit's selection and
       // File ▸ Developer each say what could not be built under the page's own entries, which still work. Never a silent menu, never a placeholder
       const part = async (file, name) => { try { const m = await loadCjs(file, get); if (typeof m[name] !== 'function') throw new Error(`${file} exports no ${name}(ctx)`); return { fn: m[name] }; } catch (e) { return { error: (e && e.message) || String(e) }; } };
       const whole = (p) => (c) => { if (p.error) throw new Error(p.error); return p.fn(c); };
@@ -776,16 +776,16 @@
       const build = await part('app/core/buildmenu.js', 'items'), selection = await part('app/core/piecesui.js', 'items');
       const fromTM = (name) => (TM && typeof TM[name] === 'function' ? { fn: TM[name] } : { error: tmError || `app/core/trackmenu.js exports no ${name}(ctx)` });
       const track = fromTM('items'), developer = fromTM('developerItems');
-      const ctx = { doc: document, win: window, document, window, shell, settings, say: (t) => { status.textContent = t; },   // (A's trackmenu reads document and window)
+      const ctx = { doc: document, win: window, document, window, shell, settings, say: (t) => { status.textContent = t; },   // (trackmenu.js reads document and window)
         resetGuide: () => { FR.firstRun(FR.webStore(window)).forget(); status.textContent = 'The guide will open by itself at the next start.'; } };
-      const { acFolder, acAllow } = MI.acNodes($('more-install')), soundRow = $('sound-row'), authorRow = MI.authorField(document, settings);   // D365
+      const { acFolder, acAllow } = MI.acNodes($('more-install')), soundRow = $('sound-row'), authorRow = MI.authorField(document, settings);   // the author name field
       $('m-settings-slot').append(...[acFolder, acAllow].filter(Boolean));   // in Settings from the start, not only once Settings has been opened
-      // D394: Settings ▸ Theme, live. The look changes at once (app/lib/tokens.js redraws on data-theme); a fixed theme's own melody follows as soon as its two
-      // files are in, the old one playing until then (app/sound.js setMelody); sigil plays its own, Obsidian, the same way (D402).
-      // D401: Random (saved as music) picks one of the other looks at once, and its melody follows as a fixed theme's does, so the choice visibly does something
+      // Settings ▸ Theme, live. The look changes at once (app/lib/tokens.js redraws on data-theme); a fixed theme's own melody follows as soon as its two
+      // files are in, the old one playing until then (app/sound.js setMelody); sigil plays its own, Obsidian, the same way.
+      // Random (saved as music) picks one of the other looks at once, and its melody follows as a fixed theme's does, so the choice visibly does something
       const THm = await loadCjs('app/lib/theme.js', get);
       const onTheme = (v) => {
-        // D405: Random picks among the looks (Skyline Night among them), and a look's melody is melodyOf (Skyline Night plays Skyline's); D402: SIGIL is among
+        // Random picks among the looks (Skyline Night among them), and a look's melody is melodyOf (Skyline Night plays Skyline's); SIGIL is among
         // them (THm.PICKS), and its melody is its own
         const now = document.documentElement.getAttribute('data-theme') || 'sigil', others = THm.PICKS.filter((t) => t !== now), pick = v === 'music' ? others[Math.floor(Math.random() * others.length)] : null;
         if (soundNow) { try { soundNow.setMelody(THm.melodyOf(pick || v) || soundNow.melody); } catch (e) { console.error(`the theme's melody could not start: ${e && e.message}`); } }
@@ -793,7 +793,7 @@
       };
       settings.on('theme', onTheme);
       // and a click on Random while it is already the choice (every fresh start: it is the default) picks again, though the saved value does not change
-      // (settings.set tells its listeners only on a change; A's read of D401, §8). app/menubar/items.js calls this from the Random item
+      // (settings.set tells its listeners only on a change). app/menubar/items.js calls this from the Random item
       ctx.repickTheme = () => onTheme('music');
       // Settings ▸ Blender…: the blender.exe File ▸ Export for Blender runs for the .fbx (src-tauri/src/blender.rs remember_blender); with none set, Steam's is found by itself
       const blenderItem = { label: 'Blender…', title: 'pick the blender.exe that File ▸ Export for Blender runs to make the .fbx (the Blender in Steam is found by itself)', run: async () => {

@@ -198,7 +198,7 @@ test('row 9: the cap holds the hull: on banks of 10, 20, 30 and 55° over 1.2, 1
   const T = S.LEVEL_FALL_TABLE; assert.equal(T[0][0], D.UNDERSIDE_MIN_M); assert.equal(T[T.length - 1][0], D.UNDERSIDE_MAX_M);
   for (let k = 1; k < T.length; k++) assert.ok(T[k][1] > T[k - 1][1], `the table rises with depth (${T[k - 1]} then ${T[k]})`);
   assert.equal(S.levelFallMax(1.5), 31); assert.equal(S.levelFallMax(1.25), S.levelFallMax(1.2), 'between rows, the shallower row\'s (the smaller) cap');
-  // row 31's red case before the cap (20° over 2 m on the 30° bank: the plank fell 50° from the road) holds, its plank at the cap (seen red with the cap taken out: the hand-back §7)
+  // row 31's red case before the cap (20° over 2 m on the 30° bank: the plank fell 50° from the road) holds, its plank at the cap (seen red with the cap taken out)
   const { segs, mesh } = meshOf(BANK30()), un = layEdge(mesh.scene, mesh, segs, { edgeApronSlopeDeg: 20, undersideDepthM: 2, lightHull: false });
   assert.deepEqual(hullFaults(un), [], 'with the cap, 20° over 2 m holds');
   const p = S.hullPlank(2, 20, true, 2), lp = S.plankAt({ ...p, fallMaxDeg: 90 }, [Math.cos(30 * DEG), Math.sin(30 * DEG), 0], [-Math.sin(30 * DEG), Math.cos(30 * DEG), 0]);

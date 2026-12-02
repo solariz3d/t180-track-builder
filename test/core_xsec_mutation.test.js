@@ -1,5 +1,5 @@
 // core_xsec_mutation.test.js: node --test test/core_xsec_mutation.test.js   (under the heavy-run lock, --max-old-space-size=4096, --test-concurrency=1; about twenty minutes)
-// D225 (the cross-section lap): each mutant changes the core in ONE way (one or two exact string replacements, in a temporary copy of src/, tools/ and app/), and the rows of
+// The cross-section harness: each mutant changes the core in ONE way (one or two exact string replacements, in a temporary copy of src/, tools/ and app/), and the rows of
 // test/core_xsec.test.js, core_xsec_math.test.js or validate_xsec.test.js that should notice run against the copy. "Applied" means every replaced string occurs EXACTLY once
 // (else NOT APPLIED, counted as such and never as a catch); "caught" means at least one of the tests selected by the pattern FAILED on the mutant. The CONTROL runs the three files
 // whole on an unmutated copy, so a copy missing a file cannot make every mutant look caught. The mutants are the seal's planted controls (KE*, KT*, KS*, KX*) where the core has a
@@ -8,40 +8,40 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path');
-const IR = require('./inner_run.js');   // D352: a crashed inner run reads NOT TESTED
+const IR = require('./inner_run.js');   // A crashed inner run reads NOT TESTED
 const { spawnSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const C = 'core/', G = 'geom/', V = 'validate/';
-const FILES = { core: 'core_xsec.test.js', math: 'core_xsec_math.test.js', val: 'validate_xsec.test.js', shared: 'core_xsec_shared.test.js' };   // shared: D484
-const MIN_TESTS = { shared: 4 };   // D484: CONTROL's floor is more than 5 tests a file, so a file that loaded nothing cannot pass; core_xsec_shared has 4 rows, so its floor is all 4
+const FILES = { core: 'core_xsec.test.js', math: 'core_xsec_math.test.js', val: 'validate_xsec.test.js', shared: 'core_xsec_shared.test.js' };   // shared: what an edge piece and its fraction grid share
+const MIN_TESTS = { shared: 4 };   // CONTROL's floor is more than 5 tests a file, so a file that loaded nothing cannot pass; core_xsec_shared has 4 rows, so its floor is all 4
 
 const MUTANTS = [
   // ── E1: the edge profile (KE1-*) ──
   { id: 'KE1-1 G = t (the slice is a kink)', file: 'math', pattern: 'slice is no kink|analytic', edits: [[C + 'adapter.js', '(x < 0 ? er : e) * DEG * smooth((r - s) / (1 - s))', '(x < 0 ? er : e) * DEG * Math.max(0, Math.min(1, (r - s) / (1 - s)))']] },
   { id: 'KE1-2 the edge term is signed by the side (right side −e)', file: 'core', pattern: 'E1 \\(i\\)', edits: [[C + 'adapter.js', '(x < 0 ? er : e) * DEG * smooth((r - s) / (1 - s))', '(x < 0 ? -er : e) * DEG * smooth((r - s) / (1 - s))']] },
   { id: 'KE1-3 e is taken as radians', file: 'core', pattern: 'E1 \\(i\\)', edits: [[C + 'adapter.js', '(x < 0 ? er : e) * DEG * smooth((r - s) / (1 - s))', '(x < 0 ? er : e) * smooth((r - s) / (1 - s))']] },
-  // CHANGED D406 (negative edges): the sampling line now sizes each side by its magnitude; the anchor follows the line, the mutant is the same
+  // CHANGED (negative edges): the sampling line now sizes each side by its magnitude; the anchor follows the line, the mutant is the same
   { id: 'KE1-4 four intervals for the outer zone', file: 'core', pattern: 'E4 \\(v\\)', edits: [[C + 'adapter.js', 'const nE = edge ? Math.max(EDGE_MIN_N, Math.ceil(1.5 * Math.max(...E.map((x) => Math.max(Math.abs(x.e), Math.abs(x.er)))))) : 0;', 'const nE = edge ? 4 : 0;']] },
   { id: 'KE1-5 the slice is placed at the full width, not the half-width (the edge is never reached)', file: 'core', pattern: 'E1 \\(i\\)', edits: [[C + 'adapter.js', 'r = h > 0 ? Math.abs(x) / h : 0;', 'r = h > 0 ? Math.abs(x) / (2 * h) : 0;']] },
   // ── E2: the domain (KE2-*) ──
   { id: 'KE2-1 the cap is applied to e alone, not the total', file: 'core', pattern: 'DOMAIN', edits: [[C + 'document.js', 'if (v + e[i] > CUP_MAX + EDGE_EPS) throw', 'if (e[i] > CUP_MAX + EDGE_EPS) throw']] },
   { id: 'KE2-2 no guard on the edge in the document', file: 'core', pattern: 'DOMAIN', edits: [[C + 'document.js', 'if (P.edge) checkEdge(P, at);', 'if (false) checkEdge(P, at);']] },
   { id: 'KE2-3 s has no lower bound', file: 'core', pattern: 'DOMAIN', edits: [[C + 'document.js', 'if (s.some((v) => v < S_MIN - EDGE_EPS || v > S_MAX + EDGE_EPS))', 'if (s.some((v) => v > S_MAX + EDGE_EPS))']] },
-  // CHANGED D406: e and er may now go below 0 down to the floor (document.js EDGE_FLOOR); the guard this mutant removes is the floor, which DOMAIN probes at -200
+  // CHANGED (negative edges): e and er may now go below 0 down to the floor (document.js EDGE_FLOOR); the guard this mutant removes is the floor, which DOMAIN probes at -200
   { id: 'KE2-4 the floor is not checked (a side may turn down past -30°, a lip)', file: 'core', pattern: 'DOMAIN', edits: [[C + 'document.js', 'if (rim[i] + v < EDGE_FLOOR - EDGE_EPS) throw', 'if (false) throw']] },
   { id: 'KE2-5 extend does not refuse a target the cap cannot hold', file: 'core', pattern: 'EXTEND: e, s and t targets', edits: [[C + 'extend.js', 'if (given(targets.e) && targets.e > cap(C.e.length - 1) + 1e-6) throw', 'if (false) throw'], [C + 'extend.js', 'if (given(targets.er) && targets.er > cap(C.er.length - 1) + 1e-6) throw', 'if (false) throw']] },
-  // CHANGED D406: the clamp's low end is the least asked value bounded by the floor (0 for a positive edge, as before), and its high end the cap or, for a side asked only at or below 0, the higher asked value, never under the floor (E's review §4, E's short read §3); the anchor follows the line
-  { id: 'KE2-6 the fit\'s ringing is not clamped (e)', file: 'core', pattern: 'ringing', edits: [[C + 'extend.js', 'C[ch] = C[ch].map((x, i) => (held && i < 2 ? x : Math.min(hi(i), Math.max(Math.max(lo, floor(i)), x))));', 'C[ch] = C[ch];']] },   // D468: the line gained the joint's exemption; the mutant still removes the whole clamp
+  // CHANGED (negative edges): the clamp's low end is the least asked value bounded by the floor (0 for a positive edge, as before), and its high end the cap or, for a side asked only at or below 0, the higher asked value, never under the floor; the anchor follows the line
+  { id: 'KE2-6 the fit\'s ringing is not clamped (e)', file: 'core', pattern: 'ringing', edits: [[C + 'extend.js', 'C[ch] = C[ch].map((x, i) => (held && i < 2 ? x : Math.min(hi(i), Math.max(Math.max(lo, floor(i)), x))));', 'C[ch] = C[ch];']] },   // The line gained the joint's exemption; the mutant still removes the whole clamp
   { id: 'KE2-8 the clamp moves the joint\'s own two points too (the D406 form)', file: 'core', pattern: 'ringing', edits: [[C + 'extend.js', 'C[ch] = C[ch].map((x, i) => (held && i < 2 ? x : Math.min(hi(i), Math.max(Math.max(lo, floor(i)), x))));', 'C[ch] = C[ch].map((x, i) => Math.min(hi(i), Math.max(Math.max(lo, floor(i)), x)));']] },
   { id: 'KE2-7 a legacy piece\'s total cap ignores its own edge angle (e alone against 150)', file: 'core', pattern: 'DOMAIN', edits: [[C + 'document.js', 'const mid = legacyEdgeDeg(P.family, Math.max(...P.channels.w), Math.max(...P.channels.r)) + Math.max(...e);', 'const mid = Math.max(...e);']] },
   // ── E3: the schema and the identity ──
   { id: 'KE3-3 the schema is still /3', file: 'core', pattern: 'SCHEMA', edits: [[C + 'document.js', "const SCHEMA = 't180b.core/4',", "const SCHEMA = 't180b.core/3',"]] },
-  { id: 'KE3-4 every piece\'s text carries e, s and t', file: 'core', pattern: 'SCHEMA: new documents', edits: [[C + 'document.js', "CHANNELS.filter((ch) => (!OPTIONAL[ch] || P[OPTIONAL[ch]]) && (ch !== 'er' || isSplit(P)) && (ch !== 'wd' || isWidthSplit(P))).map(", 'CHANNELS.map(']] },   // AMENDED (L258, pane B): the right width (D677 b) changed this string; the mutant is the same
+  { id: 'KE3-4 every piece\'s text carries e, s and t', file: 'core', pattern: 'SCHEMA: new documents', edits: [[C + 'document.js', "CHANNELS.filter((ch) => (!OPTIONAL[ch] || P[OPTIONAL[ch]]) && (ch !== 'er' || isSplit(P)) && (ch !== 'wd' || isWidthSplit(P))).map(", 'CHANNELS.map(']] },   // AMENDED: the right width changed this string; the mutant is the same
   { id: 'KE3-5 a /3 file is not read', file: 'core', pattern: 'SCHEMA: new documents', edits: [[C + 'document.js', "OLD_SCHEMAS = Object.freeze(['t180b.core/1', 't180b.core/2', 't180b.core/3'])", "OLD_SCHEMAS = Object.freeze(['t180b.core/1', 't180b.core/2'])"]] },
   { id: 'KE3-6 a text with an edge array is not read as an edge piece', file: 'core', pattern: 'SCHEMA: an edge piece', edits: [[C + 'document.js', "...(has('e', 's', 'er') ? { edge: true } : {})", '']] },
   // ── E4: along the road (KE4-*) ──
   { id: 'KE4-1 e is left out of the joint test', file: 'core', pattern: 'JOINT \\(E4 i', edits: [[C + 'document.js', 'const c = P.channels[ch] || [OPT_DEFAULT[ch], OPT_DEFAULT[ch]], v = c[0],', "if (ch === 'e') continue; const c = P.channels[ch] || [OPT_DEFAULT[ch], OPT_DEFAULT[ch]], v = c[0],"]] },
-  // re-anchored (D268 landing hold): its old anchor left document.js with D258's free jump (1e76d35); the state after a flight is now afterFlight, which resets the
+  // re-anchored (the landing hold): its old anchor left document.js with the free jump (1e76d35); the state after a flight is now afterFlight, which resets the
   // heading and climb rates and the offsets and carries the rest, e included. The mutant is the same: e reset after a flight, like the heading rate
   { id: 'KE4-2 e is reset after a flight, like the heading rate', file: 'core', pattern: 'E4 \\(ii\\)', edits: [[C + 'document.js', "h: { v: 0, m: 0 }, l: { v: 0, m: 0 }, phi: { v: F.bank, m: 0 } });", "h: { v: 0, m: 0 }, l: { v: 0, m: 0 }, e: { v: 0, m: 0 }, phi: { v: F.bank, m: 0 } });"]] },
   { id: 'KE4-3 one blend start for the whole piece (the cup\'s run trick on a moving slice)', file: 'core', pattern: 'E4 \\(v\\)|E4 \\(vi', edits: [[C + 'adapter.js', 'blend: { from: prof[j], s0: 0, length: s(j + 1) - s(j) }, start: prof[j]', 'blend: { from: prof[0], s0: 0, length: s(j + 1) - s(j) }, start: prof[j]']] },
@@ -62,7 +62,7 @@ const MUTANTS = [
   { id: 'KT1-5 a sweep past 360 is accepted', file: 'core', pattern: 'DOMAIN', edits: [[C + 'document.js', 'if (t.some((v) => v < -EDGE_EPS || v > TUBE_MAX + EDGE_EPS)) throw', 'if (false) throw']] },
   { id: 'KT2-1 no morph into a tube from another kind (a zip with no fade)', file: 'core', pattern: 'T1 \\(ii', edits: [[C + 'adapter.js', 'return J && s(j) < Lm - 1e-9 ? blend(', 'return false ? blend(']] },
   { id: 'KT3-1 CUP_MAX is applied to an open tube\'s t/2 + e', file: 'core', pattern: 'DOMAIN', edits: [[C + 'document.js', 'if (v / 2 + e[i] > TUBE_EDGE_MAX + EDGE_EPS) throw', 'if (v / 2 + e[i] > CUP_MAX + EDGE_EPS) throw']] },
-  // CHANGED D406: a closed tube refuses an edge of either sign on either side; the anchor follows the line
+  // CHANGED (negative edges): a closed tube refuses an edge of either sign on either side; the anchor follows the line
   { id: 'KT3-2 a closed tube takes an edge', file: 'core', pattern: 'DOMAIN', edits: [[C + 'document.js', 'if (t.some((v) => v >= TUBE_MAX - 1e-9) && P.channels.e.concat(er).some((v) => Math.abs(v) > EDGE_EPS)) throw', 'if (false) throw']] },
   { id: 'KT4-1 a cup and a tube are allowed together (extend)', file: 'core', pattern: 'CUP OR A TUBE', edits: [[C + 'extend.js', 'if (given(o.c) && given(o.t)) throw', 'if (false) throw']] },
   { id: 'KT4-2 a tube starts at the wrong edge after another kind (t = edge, not 2·edge)', file: 'core', pattern: 'A TUBE JOINT', edits: [[C + 'document.js', 'out.tNext = P.tube ? { v: out.t.v, m: out.t.m } : { v: 2 * out.c.v, m: 0 };', 'out.tNext = P.tube ? { v: out.t.v, m: out.t.m } : { v: out.c.v, m: 0 };']] },
@@ -71,7 +71,7 @@ const MUTANTS = [
   { id: 'KT4-3 a cup after a closed tube is not refused by name', file: 'val', pattern: 'X1 and T2', edits: [[C + 'extend.js', 'if (cup && from && from.c.v > D.CUP_MAX + 1e-6) throw', 'if (false) throw']] },
   // ── the spiral (KS*) ──
   { id: 'KS2-1 the roll stays the per-segment smoothstep under a heartline', file: 'val', pattern: 'S2 \\(iii\\)', edits: [[G + 'path.js', 'if (g.rollRate0 === undefined || g.rollRate1 === undefined) phi =', 'if (true) phi =']] },
-  // D268 (the landing hold): an unrolled tube's centre no longer depends on the heartline (path.js x + hl·(U0 − U)), so KS2-2 and KS2-4 show only on a ROLLED tube: S2 (vi), S2 (vii)
+  // The landing hold: an unrolled tube's centre no longer depends on the heartline (path.js x + hl·(U0 − U)), so KS2-2 and KS2-4 show only on a ROLLED tube: S2 (vi), S2 (vii)
   { id: 'KS2-2 the heartline is a constant per segment (a step between segments)', file: 'val', pattern: 'S2 \\(i, ii\\)|S2 \\(vi\\)', edits: [[G + 'path.js', 'const hl = g.heartline1 === undefined ? num(g.heartline) : num(g.heartline) + (g.heartline1 - num(g.heartline)) * u / L;', 'const hl = num(g.heartline1 === undefined ? g.heartline : g.heartline1);']] },
   { id: 'KS2-3 a closed tube carries heartline 0', file: 'val', pattern: 'S2 \\(i, ii\\)', edits: [[C + 'adapter.js', 'const heartlineOf = (P, x) => (P.tube ? (x.w / (2 * Math.PI)) *', 'const heartlineOf = (P, x) => (P.tube ? 0 * (x.w / (2 * Math.PI)) *']] },
   { id: 'KS2-4 the heartline ramp starts at 180 (a step where a tube hands over to a cup)', file: 'val', pattern: 'X1 and T2|S2 \\(vii\\)', edits: [[C + 'adapter.js', 'const HEARTLINE_FROM = 300;', 'const HEARTLINE_FROM = 180;']] },
@@ -93,7 +93,7 @@ const MUTANTS = [
   { id: 'KC2 close does not refuse an edge active at one end only', file: 'core', pattern: 'CLOSE \\(E4 iii', edits: [[C + 'close.js', 'if (Math.abs(E[0]) > EDGE_SEAM_TOL || Math.abs(E[1]) > EDGE_SEAM_TOL) throw', 'if (false) throw']] },
   { id: 'KC3 close moves e (it joins e at a seam where only one end has it)', file: 'core', pattern: 'CLOSE: a lap whose edge ends', edits: [[C + 'close.js', "const valueChannels = (sm) => ['kh', 'kv', 'w', 'r', ...(sm.cupBoth ? ['c'] : []), ...(sm.edgeBoth ? ['e', 's', 'er'] : []),", "const valueChannels = (sm) => ['kh', 'kv', 'w', 'r', ...(sm.cupBoth ? ['c'] : []), ...(true ? ['e', 's', 'er'] : []),"]] },
   // ── the brush ──
-  // ── D484: what an edge piece and its fraction grid share (test/core_xsec_shared.test.js) ──
+  // ── What an edge piece and its fraction grid share (test/core_xsec_shared.test.js) ──
   { id: 'XS1 one edge frame serves every start along the piece', file: 'shared', pattern: 'row 3', edits: [[C + 'adapter.js', 'let f = byS.get(s); if (!f) byS.set(s, (f = edgeFrame(b, s, nE))); return f;', "let f = byS.get('any'); if (!f) byS.set('any', (f = edgeFrame(b, s, nE))); return f;"]] },
   { id: 'XS2 one edge frame serves every base along the piece', file: 'shared', pattern: 'row 4', edits: [[C + 'adapter.js', 'let byS = frames.get(b); if (!byS) frames.set(b, (byS = new Map()));', "let byS = frames.get('any'); if (!byS) frames.set('any', (byS = new Map()));"]] },
   { id: 'XS3 the frame leaves out the base\'s own knots', file: 'shared', pattern: 'row 3', edits: [[C + 'adapter.js', 'us = [...P.u];', 'us = [0];']] },
@@ -108,15 +108,15 @@ function tree() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't180-xsec-mut-'));
   for (const d of ['src', 'tools', 'app']) fs.cpSync(path.join(ROOT, d), path.join(dir, d), { recursive: true, filter: (p) => !/[\\/]app[\\/]test([\\/]|$)/.test(p) });
   fs.mkdirSync(path.join(dir, 'test')); for (const t of Object.values(FILES)) fs.copyFileSync(path.join(__dirname, t), path.join(dir, 'test', t));
-  fs.mkdirSync(path.join(dir, 'test', 'fixtures')); for (const f of fs.readdirSync(path.join(__dirname, 'fixtures')).filter((f) => f.endsWith('.core2.json'))) fs.copyFileSync(path.join(__dirname, 'fixtures', f), path.join(dir, 'test', 'fixtures', f));   // D484: core_xsec_shared row 1 reads the public fixtures
+  fs.mkdirSync(path.join(dir, 'test', 'fixtures')); for (const f of fs.readdirSync(path.join(__dirname, 'fixtures')).filter((f) => f.endsWith('.core2.json'))) fs.copyFileSync(path.join(__dirname, 'fixtures', f), path.join(dir, 'test', 'fixtures', f));   // core_xsec_shared row 1 reads the public fixtures
   return dir;
 }
 function runTests(dir, pattern, file) {
   const args = ['--max-old-space-size=4096', '--test', '--test-concurrency=1', ...(pattern ? ['--test-name-pattern', pattern] : []), path.join(dir, 'test', file)];
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'NODE_TEST_CONTEXT'));
-  const tap = path.join(dir, '.inner-run.tap');   // D352: a TAP copy, the only place a dead file's exit code shows
+  const tap = path.join(dir, '.inner-run.tap');   // A TAP copy, the only place a dead file's exit code shows
   const r = spawnSync(process.execPath, [...IR.reporterArgs(tap), ...args], { cwd: dir, env, encoding: 'utf8', timeout: 20 * 60 * 1000 });
-  const crashed = IR.crashesIn(tap);   // D352: a file that died natively counts 1 failure and ran none of its tests: NOT TESTED, never caught
+  const crashed = IR.crashesIn(tap);   // A file that died natively counts 1 failure and ran none of its tests: NOT TESTED, never caught
   if (crashed.length) throw new Error(IR.notTested(crashed));
   const out = (r.stdout + r.stderr).replace(/\x1b\[[0-9;]*m/g, ''), n = (k) => Number((out.match(new RegExp(`ℹ ${k} (\\d+)`)) || [])[1]);
   return { tests: n('tests'), pass: n('pass'), fail: n('fail'), skipped: n('skipped'), out };
@@ -125,7 +125,7 @@ test('CONTROL: core_xsec, core_xsec_math and validate_xsec pass whole on an unmu
   const dir = tree();
   try { for (const [k, f] of Object.entries(FILES)) { const r = runTests(dir, undefined, f); assert.ok((MIN_TESTS[k] ? r.tests >= MIN_TESTS[k] : r.tests > 5) && r.fail === 0, `${f}: tests ${r.tests}, fail ${r.fail}\n${r.out.slice(-1500)}`); } } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
-// D352: a crashed inner run is no verdict. The stand-in puts the machine's crash (test/inner_run.js STANDIN) at the top of the first mutant's file
+// A crashed inner run is no verdict. The stand-in puts the machine's crash (test/inner_run.js STANDIN) at the top of the first mutant's file
 test('a crashed inner run reads NOT TESTED, never a verdict (the crash stand-in, D352)', () => {
   const m0 = MUTANTS[0], dir = tree();
   try {

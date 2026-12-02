@@ -35,7 +35,7 @@ function wireTitlebar(doc, win, { log = (m) => { try { console.error(m); } catch
   return showMax();
 }
 
-// D508, NO WHITE WINDOW AT STARTUP. The window is created hidden (tauri.conf.json "visible": false; WebView2 painted a white 1400 x 860 window before
+// NO WHITE WINDOW AT STARTUP. The window is created hidden (tauri.conf.json "visible": false; WebView2 painted a white 1400 x 860 window before
 // "maximized" took over) and the page shows it here, once it has painted: two animation frames after the call (the first may run before anything is on
 // screen; each is an animation frame or 100 ms, whichever is first, since a hidden page may get none), maximize, then show, then focus. Maximize comes first so the window appears at its full size; on a hidden window it only marks the state
 // (tao applies it at show, without a flash). A fallback timer, set at once, shows the window even if no frame ever comes, and only one of the two shows

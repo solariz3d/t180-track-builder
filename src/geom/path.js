@@ -31,7 +31,7 @@
 // HEARTLINE. The curve integrated is the heartline. The road's centre is the heartline minus heartline·U (+ = the
 // heartline above the road), as INTERFACES §1 "heartline … + = up" reads.
 //
-// GROWING FROM THE OPEN END (the user, 12:20: the user builds the track, coaster-builder style). Everything a segment
+// GROWING FROM THE OPEN END (the user builds the track, coaster-builder style). Everything a segment
 // needs from the past is its START STATE: position, heading, pitch, tangent and the unrolled RMF left, all carried in
 // `path._end`. So extendPath integrates only the new segments. Its stations are the same set a full rebuild would pick
 // (every multiple of `step`, plus every segment boundary), so an extended path equals a full rebuild, and its cost
@@ -122,7 +122,7 @@ function sampleAt(g, gi, s, u, th0, p0, A, B) {
   const hl = g.heartline1 === undefined ? num(g.heartline) : num(g.heartline) + (g.heartline1 - num(g.heartline)) * u / L;
   // a core segment (heartline1 given: adapter.js xsecSegments, a closed tube's roll axis) keeps the road's centre ON THE CURVE the user drew while it is not rolled:
   // the axis is hl ABOVE the curve (along the unrolled up U0) and a roll turns the road about it, so the centre is x + hl·(U0 − U). Before, it was x − hl·U, which put the
-  // floor of every closed tube hl = w/2π below the curve, so opening a tube back to a road lifted the floor that far inside the piece (the user's "hump", 7 m at 44 m wide).
+  // floor of every closed tube hl = w/2π below the curve, so opening a tube back to a road lifted the floor that far inside the piece (a hump, 7 m at 44 m wide).
   // A word's heartline (constant, no heartline1: INTERFACES §1, the rider's heart above the track) is as before.
   const pos = g.heartline1 === undefined ? sub(x, mul(Ur, hl)) : add(x, mul(sub(U0, Ur), hl));
   const run = Math.hypot(T[0], T[2]);
@@ -431,7 +431,7 @@ function rebuildPathFrom(path, segments, g) {
 /**
  * branchPathFrom(path, segments, g, { step, substep }): a NEW open path that is `path` up to segment g, then segments[g..] grown from block g's own start (its placement and
  * local start, as rebuildPathFrom regrows: the same chain, so the result is a full build of `segments` to the bit). `path` is not changed: its blocks before g are SHARED
- * (never written; a block's views read its placement, which is not touched), and every array is a copy. D642 (pane E's review b8872153 §3): the preview's ghost of a
+ * (never written; a block's views read its placement, which is not touched), and every array is a copy. The preview's ghost of a
  * candidate that re-lays the last placed piece's built tail grew the WHOLE path (123 ms against 30 ms on a 22 km track); this grows only from the re-laid segment.
  * `step` and `substep`, given, are the regrown blocks' own (the preview's cheap ghost); left out, the path's.
  */

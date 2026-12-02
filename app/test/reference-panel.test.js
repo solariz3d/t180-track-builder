@@ -1,26 +1,26 @@
-// reference-panel.test.js (L250): node --test app/test/reference-panel.test.js
+// reference-panel.test.js: node --test app/test/reference-panel.test.js
 // The shadow tracks, finished: View ▸ Reference track…'s panel (app/reference/panel.js) over the real core shell and the headless preview.
 // The installed tracks are stood in for by lines built here with the builder's own encodeAiLine (no other author's track is in the repository);
 // the native side is a stand-in that only answers list_reference_tracks, read_reference_line and read_reference_road, as src-tauri/src/reference.rs and
 // kn5road.rs do (the road's bytes in src/reference/road.js's layout, written by its encodeRoad).
 //   P1  every layout is listed; one with no AI line says so and cannot be picked
-//   P2  pick draws it with its start on his start; Show off hides it and keeps the pick and the nudge; Show on draws it again; Clear drops both
+//   P2  pick draws it with its start on the track's start; Show off hides it and keeps the pick and the nudge; Show on draws it again; Clear drops both
 //   P3  the two kinds of line that do not read on L (a 12-byte stub, a file 8 bytes short) are refused in words, the one shown before is taken
 //       down, and the entry is marked "(cannot be read)"; the native side's own refusal too
 //   P4  a layout carrying another layout's line is said so (the same line; the same points with widths of its own), and so is a line far off
 //       its stated length; a layout with a line of its own says nothing
 //   P5  a later pick wins over an earlier one still being read
 //   RD1 Road: the kn5's road, placed by the layout's AI line, so Line and Road lie on each other under one nudge; RD2 a road that does not read is
-//       refused in words, and the same layout's Line still draws; RD3 (the repair, with pane O's start) a layout with no AI line is drawn as Road, placed by
+//       refused in words, and the same layout's Line still draws; RD3 (the repair) a layout with no AI line is drawn as Road, placed by
 //       the start its kn5 names, or refused in words when it names none; in Line it stays greyed
 //   READ ONLY, each through the real core shell and preview, for Line and for Road: R1 the document, R2 a save (the track and its undo file),
 //   R3 an undo step, R4 an export
-//   D1  the draw: the reference goes down before his road and writes no depth, so his road is drawn over it; D2 its colour is the --reference token
-//   THE REPAIR (pane E's read of L250, p-l250-read-E_2026-11-26.md :71-86): P6 (E's V3e) and P7 (E's V3f) a mode change while a road is still reading
-//   draws his newest pick, in the mode the panel names; N1 a nudge value that is not a number keeps the nudge it had; L1 the panel's look is a class on
+//   D1  the draw: the reference goes down before the track's road and writes no depth, so that road is drawn over it; D2 its colour is the --reference token
+//   THE REPAIR: P6 and P7 a mode change while a road is still reading
+//   draws the newest pick, in the mode the panel names; N1 a nudge value that is not a number keeps the nudge it had; L1 the panel's look is a class on
 //   the page's own pane tokens, nothing inline, so a look can style it
-//   THE SECOND REPAIR (pane E's re-read, :226-263): P9 (E's V3i) and P10 (E's V3j) a layout with no AI line, reading or shown as Road, changed to Line:
-//   nothing is asked, Line says it has nothing to draw, and the pick is kept for Road; P11 Clear or another pick lets it go; RD4 (E's V1n) the contract
+//   THE SECOND REPAIR: P9 and P10 a layout with no AI line, reading or shown as Road, changed to Line:
+//   nothing is asked, Line says it has nothing to draw, and the pick is kept for Road; P11 Clear or another pick lets it go; RD4 the contract
 //   for such a layout; RD1 amended: Line and Road lie on each other across, and Road is set down on its own road; RD3's words amended
 'use strict';
 const test = require('node:test');
@@ -214,9 +214,9 @@ test('P5: a later pick wins over an earlier one still being read', async () => {
   assert.equal(panel.state().picked, 'reference track 2\u0000'); assert.ok(Math.abs(p.reference().lengthM - 300 * 2 * 150 * Math.sin(Math.PI / 300)) < 0.01, 'reference track 2 is the one drawn');
 });
 
-// RD1, amended by name in the second repair (the librarian's call, on pane E's weighing): Line and Road lie on each other ACROSS, not in height. Road is
-// set down on its own road under the line's first point, so it is flush with his road, as a layout with no AI line is. Was: "Line and Road lie on each
-// other under one nudge", one placement for both, which left Road as far below his road as the line rides above its own (0.276 to 0.573 m on L).
+// RD1, amended by name in the second repair: Line and Road lie on each other ACROSS, not in height. Road is
+// set down on its own road under the line's first point, so it is flush with the track's road, as a layout with no AI line is. Was: "Line and Road lie on each
+// other under one nudge", one placement for both, which left Road as far below the track's road as the line rides above its own (0.276 to 0.573 m on L).
 test('RD1: Road draws the kn5\'s road placed by the layout\'s AI line: Line and Road lie on each other across under one nudge; Road is set down on its road, flush with his', async () => {
   const { placeAt } = require('../../src/reference/ribbon.js');
   // as on L, the AI line rides above its road: here 0.3 m (and the road's quads are turned half a quad, so the line's first point is inside one)
@@ -282,7 +282,7 @@ test('RD3: a layout with no AI line is drawn as Road, placed by the start its kn
   assert.deepEqual([opt('reference track 8').text, opt('reference track 8').disabled], ['reference track 8 (no AI line)', true], 'Line: no AI line, as ever');
 });
 
-// ── the repair (pane E's read): a mode change while a road is still reading; a nudge that is not a number; the look ──
+// ── the repair: a mode change while a road is still reading; a nudge that is not a number; the look ──
 
 test('P6 (E\'s V3e): Road shows one layout; he picks another, its road still reading, and changes to Line: his newest pick is drawn, as Line', async () => {
   const { p, panel, native, root } = await setup();
@@ -326,9 +326,9 @@ test('P8: a pick that ended, cleared while it read or refused, is not drawn by a
   assert.equal(p.reference(), null, 'refused: nothing drawn until he picks it again'); assert.equal(panel.state().picked, null);
 });
 
-// ── the second repair (pane E's re-read, p-l250-read-E_2026-11-26.md :226-263): a layout with no AI line, drawn as Road, when the mode goes to Line ──
+// ── the second repair: a layout with no AI line, drawn as Road, when the mode goes to Line ──
 
-/** A layout with no AI line whose kn5 names a start (as kn5road.rs sends it): AC_START_0 0.8 m above a ring of road (pane E's NOAI, e_vary2.test.js). */
+/** A layout with no AI line whose kn5 names a start (as kn5road.rs sends it): AC_START_0 0.8 m above a ring of road. */
 const NOAI = { track: 'reference track 7', layout: '', bytes: null, road: ringRoad(200, 12, 300, { start: { pos: [200, 0.8, 1], T: [0, 0, 1], from: 'AC_START_0' } }) };
 const K7 = 'reference track 7\u0000', LINE_NONE = 'reference track 7: it has no AI line, so Line has nothing to draw. Road draws it, placed by the start its kn5 names.';
 const lineReads = (native) => native.calls.filter((c) => c === 'read_reference_line').length;
@@ -435,7 +435,7 @@ test('L1: the panel\'s look is one class on the page\'s own pane tokens, with no
   assert.deepEqual(Object.keys(box.style).filter((k) => box.style[k] !== undefined && k !== 'display'), [], 'the panel itself only says whether it is open');
   assert.ok(style, 'the panel brings its class rule');
   const rule = (style.textContent.match(/\.reference-panel\s*\{([^}]*)\}/) || [])[1] || '';
-  // L256, amended by name (the landing meets L249): its ground is the menus', the page's texture over its panel; was `background: var(--panel`
+  // Amended by name (meeting the chrome refactor): its ground is the menus', the page's texture over its panel; was `background: var(--panel`
   assert.match(rule, /background:\s*var\(--tex\b[^;]*,\s*var\(--panel\b/, 'its ground is the page\'s texture over its panel, as the menus\'');
   assert.match(rule, /(^|;)\s*color:\s*var\(--text\b/, 'its words the page\'s text on that panel');
   assert.match(rule, /border:\s*1px solid var\(--line\b/, 'its edge the page\'s line');

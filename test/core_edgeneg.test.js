@@ -1,18 +1,17 @@
 // core_edgeneg.test.js: node --test test/core_edgeneg.test.js
-// D406, negative edge angles (the user, 2026-10-18: "the left and right edge value, it should be able to go into the negatives, meaning the track curves
-// down tweaking the banking on one side to be closer to flat or even past it"). e and er may go below 0: the outer zone turns DOWN by that angle against the
+// Negative edge angles (2026-10-18: an edge may curve the track down, toward flat or past it, on one side). e and er may go below 0: the outer zone turns DOWN by that angle against the
 // profile. Each side's TOTAL edge angle (the profile's own at the rim plus e or er) has a floor of -30° (src/core/document.js EDGE_FLOOR). Rows:
 //   1  a negative left edge on a banked turn turns the left rim down by that angle, and the right rim stays the profile's
 //   2  the floor: a total of -30° is accepted and -30.01° refused by name, on a flat cup (c 0) and on a cup of 10° (e -40 and -40.01); a hand-built
 //      document past it is refused by checkDoc too
 //   3  a symmetric negative edge: both rims turn down alike, the text carries no er, and it round-trips
 //   4  core/6 is written exactly when a negative edge appears (a positive split stays core/5, a plain edge core/4); the builder of 0.4.7 refuses a core/6
-//      file by name, and this one refuses the next (core/8 since D677 b made core/7 the right width)
+//      file by name, and this one refuses the next (core/8 since core/7 became the right width)
 //   5  every file made before reads and saves byte for byte: the fixtures and core/4 and core/5 documents (edge, split, cup, tube) written by this builder
 //      equal what the 0.4.7 builder writes; a fit between two positive edges never rings below 0 (so it stays core/4)
 //   5b a fit down to an edge of 0 never rings below 0, though the raw fit ends a hair under it (the shape of core_piece.test.js row 8b)
-//   5c a side brought back from below 0 to 0 by a numeric transition lands at 0 with slope 0 (E's review §4)
-//   5d a negative side that only carries on while the floor rises under it is lifted to the floor, not refused (E's short read §3)
+//   5c a side brought back from below 0 to 0 by a numeric transition lands at 0 with slope 0
+//   5d a negative side that only carries on while the floor rises under it is lifted to the floor, not refused
 //   6  the edge is sampled by the steeper side counted by its size: an edge of -60° gets as many samples as one of +60° (on a cup of 60°)
 //   7  the piece after a negative edge continues each side from it with no step at the joint, and stays an edge piece
 //   8  the panel: a typed negative edge reaches the core as that target, on its side only
@@ -82,7 +81,7 @@ test('row 4: core/6 exactly when a negative edge appears; the 0.4.7 builder refu
   const neg = extend(extend(cup(10), { length: 200, targets: { e: 0, er: -5 } }), { length: 200, targets: { e: 0, er: 0 } }), text = D.serialize(neg);
   assert.equal(JSON.parse(text).schema, 't180b.core/6', 'one negative piece anywhere makes the file core/6');
   assert.throws(() => OLD.parse(text), (e) => e.code === 'BAD_DOC' && /a newer file needs a newer builder/.test(e.message) && /core\/6/.test(e.message), 'the 0.4.7 builder refuses it by name');
-  // AMENDED, D677 (b), pane B (L258): core/7 is the right side's own width now, so "the next" one, the unknown newer file this builder refuses, is core/8
+  // AMENDED: core/7 is the right side's own width now, so "the next" one, the unknown newer file this builder refuses, is core/8
   assert.throws(() => D.parse(text.replace('t180b.core/6', 't180b.core/8')), (e) => e.code === 'BAD_DOC' && /a newer file needs a newer builder/.test(e.message));
   assert.equal(D.serialize(D.parse(text)), text, 'and it round-trips');
 });
@@ -112,7 +111,7 @@ test('row 5b: a fit down to an edge of 0 never rings below it, though the fit it
 });
 
 test('row 5c: a side brought back from below 0 to 0 by a numeric transition shorter than the piece lands at 0 with slope 0, never ringing above it', () => {
-  // E's D406 review §4 (exo_memory/handback/p-d406-review-E_2026-10-19.md, probe5): -45.5 -> 0 over a 40 m transition on a 60 m piece rang to +8.277 and ended at +0.670
+  // A review's probe: -45.5 -> 0 over a 40 m transition on a 60 m piece rang to +8.277 and ended at +0.670
   let d = extend(D.createDoc('t'), { length: 200, family: 'bowl', first: { c: 15.5 } });
   d = extend(d, { length: 100, transition: { e: 40, er: 40 }, targets: { e: -45.5, er: -45.5 } });
   d = extend(d, { length: 60, transition: 40, targets: { e: 0, er: 0 } });
@@ -125,7 +124,7 @@ test('row 5c: a side brought back from below 0 to 0 by a numeric transition shor
 });
 
 test('row 5d: a negative side that only carries on while the floor rises under it (a cup narrowing to 0) is lifted to the floor, not refused', () => {
-  // E's D406 short read §3 (exo_memory/handback/p-d406-shortread-E_2026-10-19.md, probe6): c1ddce4's ceiling (the higher asked value) sat under the rising floor
+  // A review's probe: c1ddce4's ceiling (the higher asked value) sat under the rising floor
   let d = extend(D.createDoc('t'), { length: 200, family: 'bowl', first: { c: 15.5 } });
   d = extend(d, { length: 100, transition: { e: 40, er: 40 }, targets: { e: -45, er: -45 } });
   d = extend(d, { length: 100, transition: { c: 60 }, targets: { c: 0 } });

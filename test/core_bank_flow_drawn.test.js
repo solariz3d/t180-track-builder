@@ -1,8 +1,8 @@
 // core_bank_flow_drawn.test.js: node --test test/core_bank_flow_drawn.test.js
 // THE FLOWING BANK OVER DRAWN MARK LISTS (src/core/extend.js, bankShape 'flow'). The rows in core_bank_flow.test.js lay one list, the banked S. A second reader
-// (pane C, lighthouse exo_memory/handback/p-smooth-bank-read-C_2026-11-24.md, its probe5.js) drew lists the way a hand would and found three defects there:
+// drew lists the way a hand would and found three defects there:
 // a list flowMarks accepts laid far past its marks (to −93.8°, past vertical), a valid list crashing the solve with an untyped Error, and a joint losing C2
-// without a word when the transition is one number. The librarian's ruling: every list flowMarks accepts lays a bank inside its marks' range plus 0.5°, on the
+// without a word when the transition is one number. The rule: every list flowMarks accepts lays a bank inside its marks' range plus 0.5°, on the
 // document AND on the built road, never banking the wrong way between two marks of the same sign; a list that cannot is refused by name before laying,
 // naming the mark and the room it needs. No untyped throw, and a constraint the solve cannot carry is a refusal, never a skip.
 'use strict';

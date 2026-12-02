@@ -1,5 +1,5 @@
-// undo-commands.test.js (pane A, L229 addendum 2): pane C's rows C1-C4 from its read of 2e70b9f (handback/p-l230-C_2026-11-25_evidence/c-l230-read.test.js, C5 left out: it is a 200-piece size measure), plus T1, the row C could not set up.
-// C's finding: after an undo of Level, Turn by, Turn to grid, Sharp or Jump the preview must show the road the undo REMOVED, not the plain Extend of the boxes (panel.js: only an undone Extend gives the panel's own next-piece ghost).
+// undo-commands.test.js: rows C1-C4 from a read of 2e70b9f (C5 left out: it is a 200-piece size measure), plus T1, the row that read could not set up.
+// The finding: after an undo of Level, Turn by, Turn to grid, Sharp or Jump the preview must show the road the undo REMOVED, not the plain Extend of the boxes (panel.js: only an undone Extend gives the panel's own next-piece ghost).
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -55,7 +55,7 @@ function wire(p) {
     button: (t) => root.all().find((e) => e.tagName === 'BUTTON' && e.textContent === t) });
   return p;
 }
-// one piece typed as he would (pane O's route.js `piece`, without removing the rows afterwards: Undo must give them back)
+// one piece typed by hand (route.js `piece`, without removing the rows afterwards: Undo must give them back)
 function typePiece(p, s) {
   p.set(p.byAria('turn and climb as'), s.as || 'corner');
   p.type('length m', s.L); p.type((s.as || 'corner') === 'rate' ? 'turn °/100m' : 'turn °', s.turn === undefined ? '' : s.turn); p.type('bank °', s.bank === undefined ? '' : s.bank);
@@ -72,7 +72,7 @@ function memStorage() {
   return { files, saveDoc: async (n, t) => files.set(n, t), openDoc: async (n) => files.get(n), listDocs: async () => [...files.keys()], saveUndo: async (n, t) => files.set(n + '.undo', t), openUndo: async (n) => files.get(n + '.undo') ?? null,
     savePiece: async () => {}, openPiece: async () => '', listPieces: async () => [], deletePiece: async () => {}, saveAutosave: async () => {}, clearAutosave: async () => {}, openAutosave: async () => null, backupDoc: async () => {}, listBackups: async () => [], docSavedAt: async () => null };
 }
-// ---- pane C, L230: the second read's own rows (not committed; the harness above is undo-values.test.js lines 7-68)
+// ---- the second read's own rows (not committed; the harness above is undo-values.test.js lines 7-68)
 const { bindKeys } = require('../core/keys.js');
 async function mountC() {
   const { doc, tick } = fakeWindow(); doc.activeElement = null;
@@ -148,7 +148,7 @@ for (const [name, btn, extra] of [['Level', 'Level', null], ['Turn to grid', 'Tu
     p.button('Extend').onclick();
     const viaExtend = JSON.stringify(p.shell.getState().history.present.pieces.at(-1));
     say(name, '| the ghost sent is the shell undo ghost:', ghostSegs === ugSegs, '| Extend from the given-back boxes lays the removed piece:', viaExtend === removed, '| ghost m', ghostLen(ev).toFixed(1), 'removed doc m', placedM.toFixed(1));
-    // AMENDED BY NAME (A, L229 addendum 2): C3 asserted that Extend on the given-back boxes lays the removed piece. With the fix the ghost shown is the road removed (asserted here and in C4), so that identity is a different question: do the boxes hold the COMMAND's own numbers? They do not (fieldsNow holds the Extend boxes only, not Turn by's angle, Sharp's three, or the grid step), so it is kept below as C3b, a todo that still runs and prints.
+    // AMENDED BY NAME: C3 asserted that Extend on the given-back boxes lays the removed piece. With the fix the ghost shown is the road removed (asserted here and in C4), so that identity is a different question: do the boxes hold the COMMAND's own numbers? They do not (fieldsNow holds the Extend boxes only, not Turn by's angle, Sharp's three, or the grid step), so it is kept below as C3b, a todo that still runs and prints.
     assert.equal(ghostSegs, ugSegs, `${name}: the ghost sent is the road the undo removed`);
   });
   test(`C3b: an undone ${name}: the SAME command pressed on the given-back boxes lays the removed piece (amended by name, L229 addendum 3: was Extend on the boxes)`, async () => {
@@ -230,7 +230,7 @@ for (const [name, act] of [
 }
 
 
-// T1 (added by A): Turn to grid, from a heading that is off the grid (C's set-up was refused: 'already on the 90 grid')
+// T1 (added): Turn to grid, from a heading that is off the grid (the read's set-up was refused: 'already on the 90 grid')
 test('T1: undo of Turn to grid: the preview shows the road Turn to grid laid, and the boxes are given back', async () => {
   const p = await mountC();
   typePiece(p, { L: 200, turn: 25, as: 'corner' }); p.button('Extend').onclick();
@@ -247,7 +247,7 @@ test('T1: undo of Turn to grid: the preview shows the road Turn to grid laid, an
   assert.ok(ug && ev.detail.candidate === ug.candidate, 'and it is the shell undo ghost');
 });
 
-// T2 (added by A, L229 addendum 3): Turn to grid's own step comes back. C3b's set-up for it is refused (its heading is already on the grid), so here from a 25 degree heading with step 45.
+// T2 (added): Turn to grid's own step comes back. C3b's set-up for it is refused (its heading is already on the grid), so here from a 25 degree heading with step 45.
 test('T2: undo of Turn to grid gives the grid step back: the same command on the given-back boxes lays the removed piece', async () => {
   const p = await mountC();
   typePiece(p, { L: 200, turn: 25, as: 'corner' }); p.button('Extend').onclick();
@@ -262,7 +262,7 @@ test('T2: undo of Turn to grid gives the grid step back: the same command on the
   assert.equal(JSON.stringify(p.shell.getState().history.present.pieces.at(-1)), removed, 'the same command lays the removed piece');
 });
 
-// V4 (pane C's, L230 re-read of b921ab1; rows taken from handback/p-l230-C-reread_2026-11-25_evidence/c-l230r-read.test.js): the grid step comes back to the SETTING as well as the box
+// V4 (from a re-read of b921ab1): the grid step comes back to the SETTING as well as the box
 let SETTINGS_NOW = null;
 { const PNL = require('../core/panel.js'), real = PNL.mount; PNL.mount = (r, s, o) => real(r, s, { ...(o || {}), ...(SETTINGS_NOW ? { settings: SETTINGS_NOW } : {}) }); }
 function stubSettings() {

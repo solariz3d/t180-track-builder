@@ -1,10 +1,10 @@
-// checkworker.js: the WEB WORKER the track checker runs in (the user, 2026-10-14: the window must not wait for the check). It loads
+// checkworker.js: the WEB WORKER the track checker runs in (the window must not wait for the check). It loads
 // app/validate-ui/checkjob.js through the app's own CommonJS loader (app/lib/cjs.js, with the exporter's in-memory node shim the core's modules
 // need, as app/core/overlapworker.js does) and answers TWO kinds of message:
 //   in:  { serial, doc, dragging, csp }                   the document as the shell holds it, and how to check it (checkjob.js)
 //   out: { serial, ok: true, out, ms }                    checkjob.js run's answer (plain data) and how long the check took
 //        { serial, ok: false, error }                     the reason, when it could not run
-//   in:  { serial, even }                                 D678 repair: Even's sentence after a level (checkjob.js evenCheck; checkrunner.js createEvenRunner
+//   in:  { serial, even }                                 Even's sentence after a level (checkjob.js evenCheck; checkrunner.js createEvenRunner
 //                                                         makes a worker for each one and ends it on the answer)
 //   out: { serial, ok: true, even, ms }                   its { message, leaves }; or { serial, ok: false, error }
 // ONLY THE NEWEST document is checked: messages that arrive while a check runs replace each other, and the next check takes the last one

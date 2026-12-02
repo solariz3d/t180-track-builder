@@ -1,4 +1,4 @@
-// cm_layouts.js: Content Manager's layout discovery, ported for the tests that read an exported folder back as CM would (D361).
+// cm_layouts.js: Content Manager's layout discovery, ported for the tests that read an exported folder back as CM would.
 // Source: gro-ove/actools master e5e5c94b, AcManager.Tools/Objects/TrackObject.cs. Not a test file: required by test/export-layouts-set.test.js
 // and app/test/layoutsexport.test.js.
 'use strict';

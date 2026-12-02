@@ -1,5 +1,5 @@
 // export_tube_grid.test.js: node --test test/export_tube_grid.test.js   (under the heavy-run lock, --max-old-space-size=4096; about a minute)
-// D226: a closed tube's start straight has a floor of only a few metres (the surface angle grows from 0 at the bottom, whatever the width),
+// A closed tube's start straight has a floor of only a few metres (the surface angle grows from 0 at the bottom, whatever the width),
 // so the grid was refused as "too narrow for a two-column grid" and a tube oval never reached Assetto Corsa. When the floor fits ONE slot but
 // not two columns, src/markers/layout.js defaultLayout now puts the cars nose to tail on the centreline ('1-column') and the export says so;
 // it still refuses, by name, when not even one slot fits. The two-column layouts are untouched (the other marker and export tests, and row 5

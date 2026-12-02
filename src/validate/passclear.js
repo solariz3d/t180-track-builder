@@ -1,5 +1,4 @@
-// passclear.js: THE PASS CLEARANCE (the user, 2026-11-02: "all you had to do was forbid building the track a little bit closer because of the bulk of the
-// underside"). A road may not pass over another road closer than its own underside's depth there, plus the edge apron's reach where its aprons are over the
+// passclear.js: THE PASS CLEARANCE (2026-11-02). A road may not pass over another road closer than its own underside's depth there, plus the edge apron's reach where its aprons are over the
 // other road, plus the room a car needs. Red, reason 'pass-clearance': the builder refuses an edit that makes a new one, and a track that already has one
 // opens with each place shown red.
 //
@@ -14,18 +13,18 @@
 //     out at APRON_SLOPE_DEG down from the section's lateral, with the hull under it to the edge's own depth: a box from the plank down to the skin's edge
 //     (the run under a plank is a curve from the tip to that edge, apron.js hullRun, so the box holds it);
 //   · its CAR ROOM: the space a car on it can be in, CAR_MARGIN_M along the surface's normal over the road and over its aprons (a wheel that leaves the road
-//     runs onto the apron, D616 §3).
+//     runs onto the apron).
 // Two stations of different passes (at least opts.minSeparationM apart along the lap, measured round a closed lap: the same rule as the stack, validate
 // stacked()) break the rule where the solid of one reaches into the car room of the other: a line from a lateral point's surface to its hull's bottom (or a
 // plank's) has a point between 0 and CAR_MARGIN_M over the other's road or apron, measured along that surface's normal, within half a station step along it.
 // So a road that passes OVER another must keep its hull's bottom CAR_MARGIN_M over the lower road; a road that passes over upside down (its road facing the
 // lower) keeps its ROAD that far, its hull being on its far side; and two roads that touch or pass through each other are the case with no room at all (clip).
 //
-// CAR_MARGIN_M = 3.1 m. The Mach 6's collision box rode at most 2.42 m over its road on the user's ELYSIUM lap (D616 §9: 955 km/h at a crest; its median 1.33 m),
+// CAR_MARGIN_M = 3.1 m. The Mach 6's collision box rode at most 2.42 m over its road on an ELYSIUM lap (955 km/h at a crest; its median 1.33 m),
 // and the camera behind the car has its eye 3 m up the road (the closed-tube rule in validate/index.js reads the same eye, with the same 0.1 m to spare: TUBE_MIN_W). So a
 // pass over a road keeps its hull 0.1 m over the eye, which is 0.68 m over the highest box top measured. The lowest it can be is CAR_MARGIN_M plus the
 // hull's depth: 4.6 m over a flat road (UNDERSKIN_OFFSET_M 1.5, and hullDepth(0) is 1.5 too), 5.43 m under an edge that rises 30° (hullDepth(30) = 2.33 m),
-// the most 6.1 m under an edge that rises steeply (HULL_EDGE_MAX_M 3). Those are today's depth's; under a track's deeper underside (to 3 m since D683) the hull
+// the most 6.1 m under an edge that rises steeply (HULL_EDGE_MAX_M 3). Those are today's depth's; under a track's deeper underside (now up to 3 m) the hull
 // sits that much deeper, its deepest as far under it as 3 m is under 1.5 (underskin.js edgeMaxM: 4.5 m under a 3 m underside, so up to 7.6 m).
 //
 // Not modelled (said, not hidden): the pit lane (src/geom/pitlane.js is not on the path); the hull's ease where its apron stops (underskin.js hullEase) and
@@ -67,7 +66,7 @@ function depthAcross(X, X0, X1, d0, d1, D = UNDERSKIN_OFFSET_M) {
  */
 // `rolls` ([edge A, edge B] in degrees, or null): a slope set from level is laid at slopeDeg plus that edge's roll (underskin.js levelRoll), as the export lays it
 function sectionOf(prof, apronM, ring = false, slopeDeg = APRON_SLOPE_DEG, D = UNDERSKIN_OFFSET_M, rolls = null) {
-  // evenly across, at most ACROSS_M apart, both edges and the centre line exactly: a profile's own knots can be 0.1 m apart in an edge zone (137 on his
+  // evenly across, at most ACROSS_M apart, both edges and the centre line exactly: a profile's own knots can be 0.1 m apart in an edge zone (137 on
   // ELYSIUM), and every point is read against every point of the other pass
   const u0 = prof.u[0], u1 = prof.u[prof.u.length - 1], us = [];
   for (const [a, b] of [[u0, Math.min(0, u1)], [Math.max(0, u0), u1]]) { if (!(b > a)) continue; const m = Math.ceil((b - a) / ACROSS_M); for (let j = 0; j <= m; j++) { const u = a + ((b - a) * j) / m; if (!us.length || u > us[us.length - 1] + 1e-12) us.push(u); } }
@@ -76,7 +75,7 @@ function sectionOf(prof, apronM, ring = false, slopeDeg = APRON_SLOPE_DEG, D = U
   const [XA] = P.offsetAt(prof, uA), [XB] = P.offsetAt(prof, uB);
   // an edge's rim: the surface's angle there above the section's lateral (psiAt, + rising), as apron.js sideRows and underskin.js rowEdges read it
   const rimOf = (u) => P.psiAt(prof, u) / DEG;
-  const plank = hullPlank(apronM, slopeDeg);   // D683: the export shapes the hull round the track's own plank, so the deepest it may go is read under that plank too
+  const plank = hullPlank(apronM, slopeDeg);   // the export shapes the hull round the track's own plank, so the deepest it may go is read under that plank too
   const slopeOf = (i) => (rolls && rolls[i] ? levelFall(slopeDeg, rolls[i], levelFallMax(D)).fallDeg : slopeDeg),   // capped as the export caps it (underskin.js levelFall)
     plankOf = (i) => (rolls && rolls[i] && apronM > 0 ? { W: apronM, drop: apronM * Math.tan(slopeOf(i) * DEG) } : plank);
   const edges = [uA, uB].map((u, i) => { const rim = rimOf(u); return { u, rim, depth: ring ? D : hullDepth(rim, D, plankOf(i)), apron: !ring && apronM > 0 && rim < WALL_DEG }; });
@@ -105,9 +104,9 @@ function sectionOf(prof, apronM, ring = false, slopeDeg = APRON_SLOPE_DEG, D = U
 /**
  * THE RULE, over a path (src/geom/path.js buildPath's samples: s, seg, pos, T, L, U) and its segments (kind, profile).
  * opts: apronM (the track's edge apron width, doc.edgeApronM; default apron.js APRON_WIDTH_M), slopeDeg (its slope, doc.edgeApronSlopeDeg; default APRON_SLOPE_DEG) and
- * depthM (the underside's depth, doc.undersideDepthM; default underskin.js UNDERSKIN_OFFSET_M) (D680: apron.js apronSettingsOf reads all three off a document), marginM (CAR_MARGIN_M), minSeparationM (SEPARATION_M),
+ * depthM (the underside's depth, doc.undersideDepthM; default underskin.js UNDERSKIN_OFFSET_M) (apron.js apronSettingsOf reads all three off a document), marginM (CAR_MARGIN_M), minSeparationM (SEPARATION_M),
  * from (only stations from this index are QUERIED, each against every other: an edit's new road against the whole track; default 0), to (the last station
- * queried, default the path's last: D678, Even's step reads only its window's stations; a pair with neither end queried is not read).
+ * queried, default the path's last: Even's step reads only its window's stations; a pair with neither end queried is not read).
  * Each finding is the station of the road whose car room is reached: s, u (where across it), otherS and otherU (the other pass's point that reaches it), gapM (how far
  * over this road's surface, along its normal, the other's solid comes: negative when it is through), needM (marginM), shortM (needM − gapM, > 0), surfaceGapM (the
  * other's own SURFACE there over this one: its road, or its plank when `apron`), apron (the other's point is on its apron), onApron (this road's point is on ITS apron: the car room a wheel off the road reaches), hullM (the other's hull depth there), clip

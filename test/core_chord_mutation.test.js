@@ -1,12 +1,12 @@
 // core_chord_mutation.test.js: node --test test/core_chord_mutation.test.js   (under the heavy-run lock, --max-old-space-size=4096; a few minutes)
-// D196: each mutant changes the legacy-chord code in ONE way (one exact string replacement, in a temporary copy of src/, tools/ and app/), and
+// Each mutant changes the legacy-chord code in ONE way (one exact string replacement, in a temporary copy of src/, tools/ and app/), and
 // test/core_chord.test.js runs against the copy. "Applied" means the replaced string occurs EXACTLY once; "caught" means at least one test FAILED on the mutant.
 // The CONTROL runs the whole file on an unmutated copy, so a copy that is missing a file cannot make every mutant look caught.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path');
-const IR = require('./inner_run.js');   // D352: a crashed inner run reads NOT TESTED
+const IR = require('./inner_run.js');   // a crashed inner run reads NOT TESTED
 const { spawnSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const AD = 'core/adapter.js';
@@ -38,9 +38,9 @@ function tree() {
 function runTests(dir, pattern) {
   const args = ['--max-old-space-size=4096', '--test', ...(pattern ? ['--test-name-pattern', pattern] : []), path.join(dir, 'test', 'core_chord.test.js')];
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'NODE_TEST_CONTEXT'));
-  const tap = path.join(dir, '.inner-run.tap');   // D352: a TAP copy, the only place a dead file's exit code shows
+  const tap = path.join(dir, '.inner-run.tap');   // a TAP copy, the only place a dead file's exit code shows
   const r = spawnSync(process.execPath, [...IR.reporterArgs(tap), ...args], { cwd: dir, env, encoding: 'utf8', timeout: 20 * 60 * 1000 });
-  const crashed = IR.crashesIn(tap);   // D352: a file that died natively counts 1 failure and ran none of its tests: NOT TESTED, never caught
+  const crashed = IR.crashesIn(tap);   // a file that died natively counts 1 failure and ran none of its tests: NOT TESTED, never caught
   if (crashed.length) throw new Error(IR.notTested(crashed));
   const out = (r.stdout + r.stderr).replace(/\x1b\[[0-9;]*m/g, ''), n = (k) => Number((out.match(new RegExp(`ℹ ${k} (\\d+)`)) || [])[1]);
   return { tests: n('tests'), pass: n('pass'), fail: n('fail'), skipped: n('skipped'), out };
@@ -49,7 +49,7 @@ test('CONTROL: the whole of core_chord.test.js passes on an unmutated copy of sr
   const dir = tree();
   try { const r = runTests(dir); assert.ok(r.tests > 10 && r.fail === 0, `tests ${r.tests}, fail ${r.fail}\n${r.out.slice(-1500)}`); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
-// D352: a crashed inner run is no verdict. The stand-in puts the machine's crash (test/inner_run.js STANDIN) at the top of the first mutant's file
+// A crashed inner run is no verdict. The stand-in puts the machine's crash (test/inner_run.js STANDIN) at the top of the first mutant's file
 test('a crashed inner run reads NOT TESTED, never a verdict (the crash stand-in, D352)', () => {
   const m0 = MUTANTS[0], dir = tree();
   try {

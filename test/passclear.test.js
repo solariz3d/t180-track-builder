@@ -8,7 +8,7 @@
 //      the road gap less its lateral offset times the sine of the bank (the road itself, before any underside)
 //   5  an INVERTED road over another keeps only the car's room: its underside hangs on its far side, so a gap a flat crossing breaks is clear upside down, and
 //      under the car's room it is found at the road's own surface
-//   6  two roads side by side, their edges 1.5 m apart, at one height: their aprons reach under each other's (an apron over an apron, the class of his ELYSIUM's
+//   6  two roads side by side, their edges 1.5 m apart, at one height: their aprons reach under each other's (an apron over an apron, the class of ELYSIUM's
 //      older 0.88 m overlap); with no apron (width 0) there is nothing over anything
 //   7  one pass of a road is never measured against itself: a wide road round a tight hairpin and a closed stadium find nothing; left open, its end on its start,
 //      and a last piece laid along the first (how a lap is built before Close), are the seam; run on past the first piece, the last piece is found
@@ -126,7 +126,7 @@ test('row 8: from: only stations from that index lead, each against every other'
   assert.deepEqual(passClearance(p, segs, { from: S.length }), [], 'from past every station: nothing');
 });
 
-// row 11 (D678, Even's step bounded to its window: lighthouse exo_memory/handback/p-d678-even-build-A_2026-11-27.md, 5.2b row B1)
+// row 11 (Even's step bounded to its window)
 test('row 11: to: only stations from `from` to `to` lead, each against every other', () => {
   const segs = F.crossing(0), p = pathOf(segs), all = passClearance(p, segs), S = p.samples;
   const firstOver = S.findIndex((q) => segs[q.seg].id === 'over'), lastOver = S.length - 1 - [...S].reverse().findIndex((q) => segs[q.seg].id === 'over');

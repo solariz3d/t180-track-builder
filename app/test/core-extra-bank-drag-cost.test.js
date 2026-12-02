@@ -1,10 +1,10 @@
 // core-extra-bank-drag-cost.test.js: node --test app/test/core-extra-bank-drag-cost.test.js
-// D642 (pane C), the panel half of the drag-cost fix. E's review of d87ba99 (lighthouse exo_memory/handback/p-d642-b3-review-E_2026-11-05.md §2): dragging his EXTRA BANK back
+// The panel half of the drag-cost fix. A review of d87ba99 found that dragging an EXTRA BANK back
 // toward level on a whole-piece bank cost the panel p95 106 ms a move, 17 × the same drag with no moving first ramp ("early"), because the panel asked the core's full shortest
-// (a search of 12-18 probe roads) on every move. His interim bar: that drag within 2 × the flat drag's p95. The drag is E's bench (dragbench-full.js): his p2's piece (1,000 m,
+// (a search of 12-18 probe roads) on every move. The interim bar: that drag within 2 × the flat drag's p95. The drag is a bench's: a reported piece, p2 (1,000 m,
 // −90 corner, bank 88.45, cup 15.5, width 31), a real pointer drag on the unused extra bank, 60 moves of 8 px at 16 ms, a frame after each, every move timed; "early" is the
 // same piece with the bank's "early" box ticked. The ROLLING drag is the FIRST one over these values in the process: the core keeps its probes (9050da5: a 1° grid), so a
-// second drag over the same bank reads them back, and that is not the drag he feels (measured on 9050da5 with d87ba99's panel: 118 ms then 9.9 ms). An early drag runs
+// second drag over the same bank reads them back, and that is not the drag a person feels (measured on 9050da5 with d87ba99's panel: 118 ms then 9.9 ms). An early drag runs
 // first, unmeasured, so the panel's code is warm and the probe memo is not; the early drag's p95 is the better of two (noise). The bar is a ratio of two read in one process.
 // The fold needs the core's one-probe answer (extend.js spanHolds, through shell.spanHolds); a core without it is a todo here, not a pass.
 'use strict';
@@ -52,7 +52,7 @@ async function mount({ pose = POSE } = {}) {
   const { doc, win, tick } = fakeWindow();
   const stage = doc.createElement('div'); stage.setAttribute('id', 'preview'); stage.clientWidth = 1200; stage.clientHeight = 800;
   const root = doc.createElement('div'), shell = await createCoreShell({ brushFn: null });
-  shell.extend({ length: 1000, family: 'bowl' });   // his first piece: a 1,000 m straight
+  shell.extend({ length: 1000, family: 'bowl' });   // the first piece: a 1,000 m straight
   let L = 1000; doc.addEventListener('t180:ghost-request', (e) => e.detail.reply(ghostOf(L))); doc.addEventListener('t180:view', (e) => e.detail.reply({ pose: pose(L) }));
   const panel = require('../core/panel.js').mount(root, shell);
   const label = (text) => root.all().find((e) => e.tagName === 'LABEL' && e.children[0] && e.children[0].textContent === text);
@@ -63,7 +63,7 @@ async function mount({ pose = POSE } = {}) {
   const changes = () => panel.options().changes || {};
   // a press at a handle and a drag of dy px (screen), released there
   const drag = (h, dx, dy) => { const s = h.screen; stage.fire('pointerdown', { clientX: s.x, clientY: s.y, pointerId: 1, button: 0 }); for (let i = 1; i <= 4; i++) stage.fire('pointermove', { clientX: s.x + dx * i / 4, clientY: s.y + dy * i / 4, pointerId: 1 }); stage.fire('pointerup', { clientX: s.x + dx, clientY: s.y + dy, pointerId: 1 }); tick(); };
-  // a change made from its handle, the user's way in: the extra handle (L140) or the offer (L139)
+  // a change made from its handle, the user's way in: the extra handle or the offer
   const make = (f, v) => {
     if (typeof panel.extraHandles === 'function') { const x = panel.extraHandles().find((e) => e.field === f && e.unused); assert.ok(x, `an extra ${f} handle`); panel.secondExtra(x.id, v); return x.from; }
     const o = panel.offersAt().find((e) => e.field === f); assert.ok(o, `an offer for ${f}`); panel.secondOffer(o, v); return o.from;
@@ -101,10 +101,10 @@ test('D642: dragging the extra bank back toward level on his p2 (a moving first 
   assert.ok(rolling.p95 <= 2 * e, `the rolling drag's p95 is ${rolling.p95.toFixed(1)} ms a move, the early drag's ${e.toFixed(1)} ms: ${(rolling.p95 / e).toFixed(2)} ×, over 2 ×`);
 });
 
-// D642, E's review of 212e78d §2 (lighthouse exo_memory/handback/p-d642-c4-review-E_2026-11-05.md): the row above stops at −12.63°, before the hold, so it never reads the
-// probe. A drag carried on PAST what fits (60 moves of 24 px: E held it at −129.55) ran a step of the hold's search every move, 2.5-3 × the early drag. The same bar, the
+// A review of 212e78d: the row above stops at −12.63°, before the hold, so it never reads the
+// probe. A drag carried on PAST what fits (60 moves of 24 px: held at −129.55) ran a step of the hold's search every move, 2.5-3 × the early drag. The same bar, the
 // same order (the code warm, the memo cold). The early piece has no moving first ramp, so its drag ends elsewhere: no like-for-like end, but the rolling one must be HELD.
-// MEASURED (pane C, per move, scratch permove.js): the hold itself is cheap since the edge is kept (moves after it 0.3 ms median, 3.8 ms on 212e78d), and its p95 is set by
+// MEASURED (per move, a scratch script): the hold itself is cheap since the edge is kept (moves after it 0.3 ms median, 3.8 ms on 212e78d), and its p95 is set by
 // the APPROACH: each of the ~9 moves from about −41° to −127° lands in a new 1° cell between the ceiling and the edge and builds ONE probe road (about 11 ms a move), the
 // panel's floor (one question a move; the ghost's own extend reads the same cell from the memo). Holding it to 2 × needs a cheaper probe in the core, not the panel
 const INTO_HOLD = HAS || 'the approach to the hold builds one probe road a move (the core\'s probe cost, pane B): 2.8-3.1 × measured, the panel already at one question a move';
@@ -126,7 +126,7 @@ test('D642: his p2\'s extra bank still reaches −88.45° from 500 (the bank-bac
   p.panel.unmount();
 });
 
-// D642 3j THROUGH THE PANEL (pane E's review a99775ef §1; the librarian's ruling on B's §9: a monotone shortest cannot work, the built roll spikes at single spans). His p2's
+// 3j THROUGH THE PANEL (a monotone shortest cannot work, the built roll spikes at single spans). The p2 piece's
 // extra bank made at −88.45 from 500, then its MARK dragged (panel.secondDrag, the mark-drag path) to every from 420…540: wherever the panel keeps it, the core lays it. On
 // 31bbc64 15 of 121 kept positions are refused (441, 442, 445, 462, 482-485, 501, 503, 504, 521-523, 525): the clamp kept any span at or past the shortest, and some of those
 // fail on the built road; the piece vanished on screen a metre off 500

@@ -1,5 +1,5 @@
 // preview-lod.test.js: node --test app/test/preview-lod.test.js
-// The user, 2026-10-31: "in the previewer, the track doesnt have to be full fidelity topography until it is exported to ease strain on preview". The preview draws the
+// The preview need not draw full-fidelity geometry everywhere; the export does. The preview draws the
 // placed road's far chunks from a thinned index list (app/preview/renderer.js LOD_NEAR, coarseIndices); near the eye it draws the triangles the export meshes. Rows:
 //   1  a chunk near the eye is drawn from its own index list, the same triangles; one past LOD_NEAR and one past LOD_FAR from thinner lists over the SAME vertices
 //   2  a thinned cell keeps its outline: its first and last rows, and both rims at every row it keeps; no triangle uses a vertex outside the cell or a row it dropped

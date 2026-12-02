@@ -1,4 +1,4 @@
-// lookmatch.test.js: node --test test/lookmatch.test.js. The look-match reference views (ARCHITECTURE §5.3, D179):
+// lookmatch.test.js: node --test test/lookmatch.test.js. The look-match reference views (ARCHITECTURE §5.3):
 // the metric (src/lookmatch/metric.js), the cameras (cameras.js, views.json), the kn5 reader (kn5scene.js), the DDS reader
 // (dds.js), the CPU render in the preview's look (raster.js), and the CLI's guard (scripts/lookmatch.js). Synthetic data
 // only: no AC track, no AC screenshot, nothing written into the repository.

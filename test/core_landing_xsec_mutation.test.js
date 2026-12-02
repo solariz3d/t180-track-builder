@@ -1,5 +1,5 @@
 // core_landing_xsec_mutation.test.js: node --test test/core_landing_xsec_mutation.test.js   (under the heavy-run lock, --max-old-space-size=4096; a few minutes)
-// D677 C1, THE LANDING'S CROSS-SECTION (pane O): each mutant changes the code C1 added in ONE way (an exact string replacement, in a temporary copy of src/, tools/
+// THE LANDING'S CROSS-SECTION: each mutant changes the code it added in ONE way (an exact string replacement, in a temporary copy of src/, tools/
 // and app/), and the rows of test/core_landing_xsec.test.js or app/test/core-landing-xsec-panel.test.js that should notice run against the copy. "Applied" means the
 // replaced string occurs EXACTLY once; "caught" means at least one of the tests the pattern selects FAILED on the mutant. The CONTROL runs both files whole on an
 // unmutated copy first, so a copy missing a file cannot make every mutant look caught. The originals are never touched. (The machinery is core_jump_mutation.test.js's.)
@@ -11,7 +11,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path');
-const IR = require('./inner_run.js');   // D352: a crashed inner run reads NOT TESTED
+const IR = require('./inner_run.js');   // a crashed inner run reads NOT TESTED
 const { spawnSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const FILES = { core: ['test', 'core_landing_xsec.test.js'], panel: ['app/test', 'core-landing-xsec-panel.test.js'] };
@@ -42,7 +42,7 @@ const MUTANTS = [
   // Sharp's probe (the plan's site to check, sharp.js:95)
   { id: 'S1 Sharp\'s radius probe starts at the take-off\'s cross-section after a flight', file: S, test: 'core', pattern: 'Sharp',
     from: 'from = landingStart(doc, opts.first);', to: 'from = D.endState(doc);' },
-  // the repair round (pane A's read of 9e79648, F1 and F2): the probe's KIND and its right edge
+  // the repair round (a read of 9e79648): the probe's KIND and its right edge
   { id: "S2 Sharp's probe takes the take-off's kind (a cup typed after a flight is probed as the take-off was)", file: S, test: 'core', pattern: "A's F1",
     from: 'const kind = landingKind(doc, opts.first), first =', to: 'const kind = D.endKind(doc), first =' },
   { id: "S3 Sharp's probe drops the right edge (its right edge is its left)", file: S, test: 'core', pattern: "A's F2",
@@ -78,7 +78,7 @@ function runMutant(m) {
     const args = ['--max-old-space-size=4096', '--test', '--test-concurrency=1', '--test-reporter=tap', ...(m.pattern ? [`--test-name-pattern=${m.pattern}`] : []), ...which.map(([d, f]) => path.join(dir, d, f))];
     const r = spawnSync(process.execPath, args, { cwd: dir, encoding: 'utf8', timeout: 600000, env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'NODE_TEST_CONTEXT')) });
     if (r.error) throw r.error;
-    const crashed = IR.crashes(r.stdout);   // D352: a file that died natively counts 1 failure and ran none of its tests: NOT TESTED, never caught
+    const crashed = IR.crashes(r.stdout);   // a file that died natively counts 1 failure and ran none of its tests: NOT TESTED, never caught
     if (crashed.length) throw new Error(IR.notTested(crashed));
     const L = r.stdout.split(/\r?\n/), get = (k) => Number((L.find((l) => l.startsWith(`# ${k} `)) || '').split(' ')[2]);
     if (!Number.isFinite(get('tests'))) throw new Error('the mutant run printed no summary:\n' + (r.stdout + r.stderr).slice(0, 2000));
@@ -90,7 +90,7 @@ test('control: the unmutated copy passes every row of both files', () => {
   const r = runMutant({ id: 'control', file: null });
   assert.ok(r.tests >= 20, `only ${r.tests} tests ran`); assert.equal(r.fail, 0, r.failed.join(' | '));
 });
-// D352: a crashed inner run is no verdict. The stand-in puts the machine's crash (test/inner_run.js STANDIN) at the top of the first mutant's file
+// A crashed inner run is no verdict. The stand-in puts the machine's crash (test/inner_run.js STANDIN) at the top of the first mutant's file
 test('a crashed inner run reads NOT TESTED, never a verdict (the crash stand-in, D352)', () => {
   const m0 = MUTANTS[0], first = fs.readFileSync(path.join(ROOT, m0.file), 'utf8').split(/\r?\n/)[0];
   const said = IR.reading(() => { const r = runMutant({ ...m0, id: 'crash stand-in', from: first, to: IR.STANDIN + first }); return r.fail > 0 ? `caught: ${r.fail} of ${r.tests} failed` : `NOT CAUGHT: ${r.tests} test(s) all pass`; });

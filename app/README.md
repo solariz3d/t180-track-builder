@@ -84,8 +84,8 @@ panel that wants a key asks for it in this file first, so two panels never bind 
 
 ## One builder (D239; until then two, D186)
 
-The page is the **equation builder** (the core: `src/core`, `app/core`) and nothing else. The user: "can we keep only the equation
-mode?" The Pieces mode is removed: the header's switch, `?mode=pieces`, the remembered `t180.mode` setting and the pieces branch of
+The page is the **equation builder** (the core: `src/core`, `app/core`) and nothing else. Only the equation
+mode is kept. The Pieces mode is removed: the header's switch, `?mode=pieces`, the remembered `t180.mode` setting and the pieces branch of
 `app/index.html`. Four of its features were **carried onto the equation page**, each working on the equation track:
 
 - **Export to Assetto Corsa (was Install to AC) / See it in Assetto** (`app/install`): with no AC folder remembered, the native side finds

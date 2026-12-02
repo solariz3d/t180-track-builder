@@ -1,5 +1,5 @@
 // core_valuesat.test.js: node --test test/core_valuesat.test.js
-// D236: D.valuesAt(P, s) is every channel's value from ONE basis evaluation; the adapter reads all eleven at every segment end of every piece, on every brush step, and channelAt
+// D.valuesAt(P, s) is every channel's value from ONE basis evaluation; the adapter reads all eleven at every segment end of every piece, on every brush step, and channelAt
 // rebuilt the same basis for each of them (1.0 s of a 2.7 s edit on the closed tube, 66 ms of the cup oval's step). It must give EXACTLY channelAt's value, bit for bit, or the
 // export's segments change (core_cup_fixtures row 5a is the other guard: the nine fixtures' roads stay byte for byte).
 'use strict';

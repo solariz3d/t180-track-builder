@@ -1,11 +1,11 @@
-// app/closer.js: the window's ONE close handler (D192). node --test app/test/closer.test.js
+// app/closer.js: the window's ONE close handler. node --test app/test/closer.test.js
 //
 // WHY THERE IS EXACTLY ONE, AND IT NEVER LETS GO. Tauri prevents a window's close whenever ANY script listener is registered for it, and
 // waits for that listener to call destroy() (tauri-2.12.0 src/manager/window.rs: `if window.has_js_listener(WINDOW_CLOSE_REQUESTED_EVENT)
 // { api.prevent_close(); }`); the script wrapper `onCloseRequested` awaits the handler and calls destroy() only if it returned, so a handler
 // that THROWS leaves the window open. And the listener registry belongs to the webview, not the page: it is cleared only when the webview
 // is destroyed (src/event/listener.rs remove_webview_listeners), so a page reload (the builder-mode switch reloads the page) leaves the
-// previous page's registration behind with its callback gone. Before D192 only the pieces builder registered a handler (async, awaiting
+// previous page's registration behind with its callback gone. Before this handler only the pieces builder registered a handler (async, awaiting
 // the autosave); after pieces -> core the stale registration made every X do nothing, and a failing autosave did the same in pieces.
 //
 // So the page registers this handler BEFORE the mode branch, in both modes; each mode says what to clean up (or nothing); the cleanup
@@ -21,7 +21,7 @@ const CLOSE_TIMEOUT_MS = 3000;   // a cleanup that hangs (a native call that nev
  * returns nothing or a promise. `win.destroy()` is the last thing the handler does, whatever happened before it.
  */
 /*
- * UNSAVED WORK (2026-10-03, the user: "if you press X it should ask you to save it first"). Before the cleanup, `ask()` is
+ * UNSAVED WORK (2026-10-03: pressing X asks to save first). Before the cleanup, `ask()` is
  * awaited: it returns null when there is nothing unsaved (close as before), or the user's choice, 'save' | 'discard' | 'cancel'.
  * 'cancel' leaves the window open: the one case the handler does not destroy, because the user chose it. 'save' awaits `save()`,
  * which returns true once the work is saved; false (no name yet, a refused save) leaves the window open too, so the work is not

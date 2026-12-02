@@ -1,5 +1,5 @@
-// coarse.js: a COARSER PREVIEW of the equation core's track, for the moments the track is being dragged (the user: "make the changes render
-// faster while you change it from one to the next? Sometimes it lags and is so slow").
+// coarse.js: a COARSER PREVIEW of the equation core's track, for the moments the track is being dragged, so the
+// changes render fast while it moves.
 //
 //   coarsen(segments, factor = FACTOR) -> segments      the same segments with their ROW GRID thinned: every `factor`-th fraction across the width, and always the first
 //                                                        and last (the road's two edges). `factor` < 2 returns the very same array.

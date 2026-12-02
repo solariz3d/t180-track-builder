@@ -1,7 +1,7 @@
 // document.js: the equation core's document (src/core/README.md is the shape). A track is a list of PIECES; a road piece
 // holds one clamped cubic B-spline per CHANNEL in its own arc length (ref 03 §1): heading rate κh, pitch rate κv, bank φ,
 // width w, the cross-section's rise rate r and the CUP c, the cross-section's edge angle. Every road joint is C1 in every channel (ref 09 §1), so the line is G2 by
-// construction. A flight piece is a jump (the user's way): it carries the LANDING's start pose relative to the take-off end, and the road
+// construction. A flight piece is a jump: it carries the LANDING's start pose relative to the take-off end, and the road
 // after it starts at that pose; the user places it by hand and tunes it by driving. Nothing is solved or generated between (no ramp, no arc).
 //
 //   createDoc(name, { start })                 an empty open track
@@ -31,23 +31,22 @@ const SCHEMA = 't180b.core/4', OLD_SCHEMAS = Object.freeze(['t180b.core/1', 't18
 const CHANNELS = Object.freeze(['kh', 'kv', 'phi', 'w', 'r', 'h', 'l', 'c', 'e', 's', 't', 'er', 'wd']);
 // the channels a piece carries only when its flag is set (cup: c; edge: e and s; tube: t; split: wd), and what an unflagged piece reads for each
 const OPTIONAL = Object.freeze({ c: 'cup', e: 'edge', s: 'edge', t: 'tube', er: 'edge', wd: 'split' });
-// wd (D677 (b); the user, 2026-11-26 23:00: "yes, old tracks stay the same, it allows for new tracks to have the individual sides of width"): the RIGHT side's
+// wd (old tracks stay the same; new tracks may give each side its own width): the RIGHT side's
 // width less the width, metres. The left half of the road is w/2 and the right half (w + wd)/2, so w is then the left side's width, as e became the left edge
 // when er came in. Stored as the DIFFERENCE, not the right side's own width, so every edit of w (Extend, the brushes, Sculpt's grab, a close) moves both
 // sides as it always did, and a piece without the channel reads 0: no edit made before this channel can split a road by leaving a right width behind. A piece
 // carries it when P.split is true; its text carries wd only where some control point is not 0, and a document with such a piece is written as core/7, so a
-// builder that predates it refuses the file by name instead of drawing both sides at w (seal V3's reason). The adapter widens the right side and nothing
+// builder that predates it refuses the file by name instead of drawing both sides at w. The adapter widens the right side and nothing
 // else: the line, the bank and the left side are as they are without it (adapter.js baseProfileOf). A tube takes no split (BAD_TUBE): its section is one circle.
 // e: the extra edge angle ψ added over the outer zone, degrees; below 0 the zone turns DOWN against the profile, to flat and past it (a lip), as far as
 // EDGE_FLOOR below. s: where the outer zone starts, a share of the half-width.
 // t: the tube's sweep, degrees; 360 closes the section into a cylinder. The tube's edge angle is t/2.
-// er (the user, 2026-10-12: "lower the angle on one side and increase the banking of the edge on the other … the inside of the right turn will be turned
-// down so the inside isnt banked in a way that would mess up an inside line"): the RIGHT side's edge angle, degrees, as e is; e is then the LEFT side's. Every
+// er (2026-10-12: one side's edge angle lowered and the other's raised, so the inside of a turn can be turned down and not spoil an
+// inside line): the RIGHT side's edge angle, degrees, as e is; e is then the LEFT side's. Every
 // edge piece carries it; a piece whose er equals its e is symmetric, exactly as before, and its text carries no er (so every file made before reads and
 // saves byte for byte as it did). A file with a piece whose sides differ is written as core/5, so a builder that predates er refuses it by name instead of
-// silently making it symmetric (seal V3's reason). The edge START s stays one value for both sides.
-// (The user, 2026-10-18: "it should be able to go into the negatives, meaning the track curves down tweaking the banking on one side to be closer to
-// flat or even past it"): EDGE_FLOOR is the least TOTAL edge angle a side may reach, the profile's own angle at the rim (c on a cup, t/2 on a tube, the
+// silently making it symmetric. The edge START s stays one value for both sides.
+// (2026-10-18: an edge may go negative, curving one side down toward flat or past it): EDGE_FLOOR is the least TOTAL edge angle a side may reach, the profile's own angle at the rim (c on a cup, t/2 on a tube, the
 // family's on a legacy road) plus e or er: 30° past flat, a lip. The geometry itself would allow 90°: past that the outer zone runs back under the road
 // (its lateral step is the cosine of its angle), so -30 is a chosen limit on how far a rim may drop, not where the section breaks, and it may move.
 // A file with a negative edge on any piece is written as core/6, so a builder that predates negative edges refuses it by name instead of meeting values it never allowed.
@@ -235,7 +234,7 @@ function qChannel(ch, arr) { return arr.map((x) => q(x, DEC[ch])); }
 // ── GRIP PER PIECE ───────────────────────────────────────────────────────────────────────────────────────────────────────
 // A road piece's grip: an integer percent of AC's road friction (ROAD, FRICTION 1: AC's system/data/surfaces.ini), from GRIP_MIN to GRIP_MAX, default 100.
 // It lives ON THE PIECE, not in a channel: grip changes at piece boundaries, never smoothly. A piece at 100 carries NO grip field, in memory and in the file,
-// so every track made before it, and every all-100 track, is the same document and the same text as before (the user's range, 2026-10-06: 50–150%).
+// so every track made before it, and every all-100 track, is the same document and the same text as before (the range, 2026-10-06: 50–150%).
 const GRIP_MIN = 50, GRIP_MAX = 150, GRIP_DEFAULT = 100;
 /** A road piece's grip, percent (100 when it carries none). */
 const gripOf = (P) => (P && P.grip !== undefined ? P.grip : GRIP_DEFAULT);
@@ -259,7 +258,7 @@ function setGrip(doc, indices, g) {
   return deepFreeze(checkDoc({ ...doc, pieces }));
 }
 
-// ── SPAWNS (the user, 2026-10-09: "move the start line around the first piece … a numbered grid … a hotlap spawn I plop down") ───────────────────────
+// ── SPAWNS (2026-10-09: the start line moved around the first piece, a numbered grid, a hotlap spawn placed by hand) ───────────────────────
 // Where the cars start, chosen by hand. It lives ON THE DOCUMENT, and a track that never had one carries NO spawns field, in memory and in the file, so
 // every track made before it is the same document and the same text (the rule grip follows too). Without it the export places the start itself
 // (app/core/coreshell.js startLayout, the longest straight); with it the export uses exactly this.
@@ -295,8 +294,8 @@ function normSpawns(sp) {
   if (sp.hotlap !== undefined) out.hotlap = { piece: sp.hotlap.piece, along: q(sp.hotlap.along, DEC.m) };
   return checkSpawns(out);
 }
-// ── THE PIT LANE on a core track (the user, 2026-10-09: "a pit road that is off to the side of the track, and can connect to the track … a secondary spawn
-// point for practice, so cars don't spawn right on the track"). The lane itself is the word builder's (src/doc/pitlane.js, built by src/geom/pitlane.js:
+// ── THE PIT LANE on a core track (2026-10-09: a pit road off to the side of the track that can connect to it, a secondary spawn
+// point for practice, so cars do not spawn on the track). The lane itself is the word builder's (src/doc/pitlane.js, built by src/geom/pitlane.js:
 // it leaves the road's edge tangentially, runs beside it, and rejoins), anchored here to PIECE ids and metres into them; plus the pit boxes on it:
 //   { side, leave: { word, along }, rejoin: { word, along }, offsetM, width, divergeM, mergeM, speedKmh, boxes, boxSpacingM }
 // Absent on a track that never had one (byte for byte as before). Anchors are not required to exist here, as with the spawns: the export says so.
@@ -329,7 +328,7 @@ function setSpawns(doc, sp) {
   return deepFreeze(checkDoc(sp == null ? rest : { ...rest, spawns: normSpawns(sp) }));
 }
 
-// ── THE EDGE APRON (D572: a wheel that drops off the edge came back in under the road). The width, across, of the apron the export lays outside every open road
+// ── THE EDGE APRON (a wheel that drops off the edge came back in under the road). The width, across, of the apron the export lays outside every open road
 // edge (src/export/apron.js). Absent on a track that never set one (byte for byte as before), and absent means the exporter's own default (APRON_WIDTH_M, 2.0 m);
 // 0 is kept as 0: no apron, the side face only. The limits are the exporter's, so a width it would refuse is refused here first.
 const APRON_MAX_M = 10;
@@ -342,12 +341,11 @@ function setEdgeApron(doc, w) {
   const { edgeApronM, ...rest } = doc;
   return deepFreeze(checkDoc(w == null ? rest : { ...rest, edgeApronM: q(checkEdgeApron(w), DEC.m) }));
 }
-// D680 (the user, 2026-11-29 01:10: "it comes normal how it is, but then can be tweaked in different ways from there"): the apron's SLOPE down from the road's lateral
+// The apron's default is as it was, and it can be tweaked from there: the apron's SLOPE down from the road's lateral
 // (edgeApronSlopeDeg, degrees; absent: the exporter's APRON_SLOPE_DEG, 25) and the underside's DEPTH under the road (undersideDepthM, metres; absent: underskin.js
 // UNDERSKIN_OFFSET_M, 1.5), each saved only when set, as the width is (src/export/apron.js apronSettingsOf reads all three). Each is quantised as a length is.
-// D683 (the user, 2026-11-30 23:51: "I want the slope angle change to be able to go down to 0 which would be flat right? ... then make a little deeper underside
-// depth M"): the ranges are measured over the export's own rows (exo_memory/handback/p-d683-apron-ranges-A_2026-11-30.md §2) with the hull shaped round the track's
-// own plank (underskin.js hullPlank, liftDepth); D680's 25 to 30° and 1.2 to 1.5 m were narrow because the hull assumed the default plank. At today's 2 m width
+// The ranges (a slope down to 0, flat; a deeper underside) are measured over the export's own rows with the hull shaped round the track's
+// own plank (underskin.js hullPlank, liftDepth); the first ranges, 25 to 30° and 1.2 to 1.5 m, were narrow because the hull assumed the default plank. At today's 2 m width
 // every slope from 0 to 30° over every depth from 1.2 to 3 m keeps test/export_apron.test.js rows 2, 23 and 29 on a flat road, a banked turn, a 15.5° cup and two
 // cups with an edge zone, and row 25 on the banked turn, the cups and a 57° cup. The depth stops at 3 m (underskin.js HULL_EDGE_MAX_M, the deepest today's hull
 // reaches) and starts at 1.2 m: under it the run fails rows 23 and 29 (25° over 1 m, on the flat road and the 15.5° cup). 0° is road-relative, as every slope is
@@ -355,7 +353,7 @@ function setEdgeApron(doc, w) {
 // 5.1 to 5.9° in 0.3 m into a cup's edge zone (3e4c4e4: 16 to 22°); one 3 m wide at 25° or more must keep its tip above the underside (width × tan(slope) under the
 // depth: at 25° over 1.2 m and 30° over 1.5 m rows 23 and 25 are red, as on 3e4c4e4), and its run steepens going into a cup (row 25, bar 1°) by 1.1 to 2.2° at 15 to 20° over 1.5 m, as on
 // 3e4c4e4, and by 1.2 to 3.3° at 25 to 30° over 2 or 3 m.
-// Under 13.7° the apron no longer catches the D563 wheel (apron.js WHEEL_SLOPE_MIN_DEG): a flat apron is runoff, not a catch, and Track ▸ Edge apron says so.
+// Under 13.7° the apron no longer catches the measured wheel (apron.js WHEEL_SLOPE_MIN_DEG): a flat apron is runoff, not a catch, and Track ▸ Edge apron says so.
 const APRON_SLOPE_MIN_DEG = 0, APRON_SLOPE_MAX_DEG = 30, UNDERSIDE_MIN_M = 1.2, UNDERSIDE_MAX_M = 3;
 function checkEdgeApronSlope(s, at = 'edgeApronSlopeDeg') {
   if (typeof s !== 'number' || !Number.isFinite(s) || s < APRON_SLOPE_MIN_DEG || s > APRON_SLOPE_MAX_DEG) throw new CoreError('BAD_APRON_SLOPE', `${at}: the edge apron's slope must be from ${APRON_SLOPE_MIN_DEG} to ${APRON_SLOPE_MAX_DEG} degrees, got ${JSON.stringify(s)}`);
@@ -365,12 +363,12 @@ function checkUndersideDepth(m, at = 'undersideDepthM') {
   if (typeof m !== 'number' || !Number.isFinite(m) || m < UNDERSIDE_MIN_M || m > UNDERSIDE_MAX_M) throw new CoreError('BAD_UNDERSIDE', `${at}: the underside's depth must be from ${UNDERSIDE_MIN_M} to ${UNDERSIDE_MAX_M} m, got ${JSON.stringify(m)}`);
   return m;
 }
-/** D680: the document with edge apron slope `s` (degrees down from the road's lateral), or with NO edgeApronSlopeDeg field when s is null (the export's default). */
+/** The document with edge apron slope `s` (degrees down from the road's lateral), or with NO edgeApronSlopeDeg field when s is null (the export's default). */
 function setEdgeApronSlope(doc, s) {
   const { edgeApronSlopeDeg, ...rest } = doc;
   return deepFreeze(checkDoc(s == null ? rest : { ...rest, edgeApronSlopeDeg: q(checkEdgeApronSlope(s), DEC.m) }));
 }
-/** D680: the document with underside depth `m` (metres under the road), or with NO undersideDepthM field when m is null (the export's default). */
+/** The document with underside depth `m` (metres under the road), or with NO undersideDepthM field when m is null (the export's default). */
 function setUndersideDepth(doc, m) {
   const { undersideDepthM, ...rest } = doc;
   return deepFreeze(checkDoc(m == null ? rest : { ...rest, undersideDepthM: q(checkUndersideDepth(m), DEC.m) }));
@@ -404,7 +402,7 @@ function roadPiece({ id, length, family = 'bowl', from = null, channels, knotM =
 const FLIGHT_POSE = Object.freeze(['forward', 'left', 'up', 'heading', 'pitch', 'bank']);
 const FLIGHT_MIN_M = 1;   // a landing at least a metre from its take-off (a curve across the air needs a direction)
 const FLIGHT_PITCH_MAX = Math.PI / 2 - 1e-3;   // a landing pitched short of vertical: the heading frame needs a horizontal direction
-// the Jump button's landing (the user: "a blank straight piece just like the first piece"): lined up with the take-off, 40 m ahead, at the same height, level
+// the Jump button's landing (a blank straight piece, like the first piece): lined up with the take-off, 40 m ahead, at the same height, level
 const LANDING_DEFAULT = Object.freeze({ forward: 40, left: 0, up: 0, heading: 0, pitch: 0, bank: 0 });
 function flightPiece({ id, forward, left = 0, up = 0, heading = 0, pitch = 0, bank = 0 } = {}) {
   return { id: id || null, type: 'flight', forward: q(forward, DEC.m), left: q(left, DEC.m), up: q(up, DEC.m), heading: q(heading, DEC.rad), pitch: q(pitch, DEC.rad), bank: q(bank, DEC.phi) };
@@ -469,7 +467,7 @@ function checkTube(P, at) {
   if (t.every((v, i) => v > tubeSlotMinDeg(w[i]) + 1e-6 && v < TUBE_MAX - 1e-6)) throw new CoreError('BAD_TUBE', `${at}: a tube held at ${Math.min(...t).toFixed(2)}° to ${Math.max(...t).toFixed(2)}° leaves a slot under ${MACH6.downforceRay.aheadM} m between its tips, which the car's downforce ray falls through (a sweep below ${tubeSlotMinDeg(Math.max(...w)).toFixed(1)}° is open, 360° is closed; pass through the band, do not stay in it)`);
 }
 /** A split piece's own domain: the right side's width w + wd above 0 at every control point (so on the whole curve, its basis being the convex hull, ref 03 §1b), and no
- *  tube: a tube's section is one circle about the road's centre, which a wider right side would break (the plan's "a split tube is a question to refuse"). */
+ *  tube: a tube's section is one circle about the road's centre, which a wider right side would break, so a split tube is refused. */
 function checkSplit(P, at) {
   const w = P.channels.w, wd = P.channels.wd, worst = Math.min(...w.map((v, i) => v + wd[i]));
   if (!(worst > 0)) throw new CoreError('BAD_WIDTH', `${at}: the road's right side must be wider than 0 m, but its width plus wd is ${+worst.toFixed(4)} m at a control point (the right side is w + wd)`);
@@ -649,7 +647,7 @@ function convertOldFlights(pieces, start) {
 // ── undo as history (the same contract as src/doc/history.js, for this document) ────────────────────────────────────
 const freezeH = (h) => Object.freeze(h);
 function createHistory(doc) { return freezeH({ past: Object.freeze([]), present: checkDoc(doc), future: Object.freeze([]), dragBase: null }); }
-// 2026-10-13 (the user, ELYSIUM: undo "freezes like its trying to do something, but then when it releases its the same"): a step whose document has the
+// 2026-10-13 (ELYSIUM: an undo seemed to freeze, then left the track the same): a step whose document has the
 // same CONTENT as the one before (a new object, the same text) is no step: it was kept as one (ELYSIUM's history held one), and undoing it changed nothing.
 const sameContent = (a, b) => a === b || serialize(a) === serialize(b);
 function commit(h, doc) { if (h.dragBase) throw new CoreError('IN_DRAG', 'commit during a drag; end the drag first'); if (doc === h.present || sameContent(doc, h.present)) return h; return freezeH({ past: Object.freeze([...h.past, h.present]), present: checkDoc(doc), future: Object.freeze([]), dragBase: null }); }
@@ -765,7 +763,7 @@ function insertKnot(P, t) {
 /** Several knots, in any order (each by insertKnot). */
 function insertKnots(P, ts) { return ts.reduce((acc, t) => insertKnot(acc, t), P); }
 /**
- * The same knots, ROUNDED ONCE (D678, Even's window ends). insertKnots rounds the three new points after each knot, so a span cut into several pieces carries up to
+ * The same knots, ROUNDED ONCE (Even's window ends). insertKnots rounds the three new points after each knot, so a span cut into several pieces carries up to
  * half a step per knot; Even's banked fixture measured 1.075 steps of the bank. Here every channel's points are carried through all the insertions at full precision,
  * and only the new points are rounded, once, at the end, so every sample is within half a stored step of the road before. Points no insertion replaced are the same
  * numbers. The knots are checked as insertKnot checks them.

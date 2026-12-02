@@ -1,4 +1,4 @@
-// redgroups.js: EVERY red, in plain words, grouped, with where (the user, TEST 1: his refusal showed only the
+// redgroups.js: EVERY red, in plain words, grouped, with where (TEST 1: a refusal showed only the
 // first red, under the name "downforce-ray-gap", when 29 reds said one thing: the road runs into itself).
 //
 //   groupReds(reds, segments, { closed })  -> [{ key, title, count, items: [{ s, s0, s1, piece, km, what, reason, detail }], places: [...] }]

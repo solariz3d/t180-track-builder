@@ -1,4 +1,4 @@
-// look.test.js: node --test app/test/look.test.js. "Feels like a coaster builder" (the review of the
+// look.test.js: node --test app/test/look.test.js. The look (the review of the
 // earlier captures, items 1, 2, 6 and 7). Stated before these tests were written:
 //   · LIGHT: shade(n) = ambient + key·max(n·key, 0) + fill·max(n·fill, 0), two-sided. On known normals: the floor gets
 //     exactly that sum; a floor and a vertical wall differ by at least 0.15, and so do a bank facing the key light and one
@@ -183,7 +183,7 @@ test('preview: showGhost draws the ghost, clearGhost removes it, and placing the
   p.showGhost({ segments: all.slice(0, 4) }); resolved = { segments: all.slice(0, 4), closed: false }; sub(shell.getState());
   assert.equal(p.view().ghost, 0, 'placing the word retires its ghost');
 });
-// The user, 2026-09-29: "there shouldnt be a ground net its just the track for now". The grid is opt-in ({ ground: true }).
+// No ground net by default, just the track (2026-09-29). The grid is opt-in ({ ground: true }).
 test('preview: a frame draws the grid and the head marker as lines (the grid only with ground: true)', () => {
   const shell = { getState: () => ({ resolved: { segments: words(3), closed: false } }), subscribe: () => () => {} };
   const { calls, win, canvas } = fake(), p = P.createPreview({ canvas, shell, win, ground: true }); win.step();

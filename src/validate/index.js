@@ -30,7 +30,7 @@ const { rayGaps } = require('./raygap.js');
 const { passClearance, CAR_MARGIN_M } = require('./passclear.js');
 
 // THE ROLL RATE: the angle between the surface normal U at s − 10 m and at s + 10 m, both projected onto the plane normal to T(s), over the 20 m chord (°/m).
-// The bar is MEASURED, not derived: RED above 1.2144°/m (the maximum over the whole track B lap, 8,585 windows, a lap the user says "flows so smooth … at max speed"),
+// The bar is MEASURED, not derived: RED above 1.2144°/m (the maximum over the whole track B lap, 8,585 windows, a lap that flows smoothly at full speed),
 // AMBER above 0.9338°/m (the maximum over its inverted words alone, 175 windows). It is read at a 20 m chord because the 4 m chord of that read is facet noise (4.26°/m on plain road).
 // A full 360° of bank passes the bar only over about 450 m (amber until 600 m); over 300 m it is red (1.8°/m).
 const ROLL_RED_DEG_M = 1.2144, ROLL_AMBER_DEG_M = 0.9338, ROLL_CHORD_M = 20;
@@ -38,12 +38,12 @@ const ROLL_RED_DEG_M = 1.2144, ROLL_AMBER_DEG_M = 0.9338, ROLL_CHORD_M = 20;
 const TUBE_MIN_W = 9.74;
 // the cap on the total edge angle of a non-tube edge piece (CUP_MAX, document.js), and of an open tube with an edge (t/2 + e)
 const EDGE_CAP_DEG = 150, TUBE_EDGE_CAP_DEG = 180;
-// BANK, CUP AND EDGE STACKED (the user, 2026-10-25, on TEST 10: the car "clips and becomes unstable at higher speeds and Gs into the curve, without the side flip
-// ups it didnt happen", so warn where "banking, plus cupping, plus extra banking with the side values" stack). AMBER, never red: nothing is refused or changed.
+// BANK, CUP AND EDGE STACKED (2026-10-25, on TEST 10: the car clipped and went unstable at higher speeds and Gs into the curve, and not without the
+// edges, so warn where bank, cup and the edges' extra banking stack). AMBER, never red: nothing is refused or changed.
 // THE MEASURE is the cross-slope change under the car: the most the road's angle across it changes over STACK_CAR_W_M (the Mach 6's collider box is 2.0 m
 // wide), read on the side the bank raises, over that side's outer half, where the car is carried at speed and load. On TEST 10
-// it reads 13.9-19.0° on his stacked turns and at most 4.3° on the same turns with the edges at 0 (which rode fine); STACK_CURL_DEG sits between, a judgment, not a measurement.
-// The roll the car sits in was not chosen: his bank of 60° alone with the edges at 0 (s 2200-2300) reads the same 60° as his stacked turn at s 3850-4600.
+// it reads 13.9-19.0° on its stacked turns and at most 4.3° on the same turns with the edges at 0 (which rode fine); STACK_CURL_DEG sits between, a judgment, not a measurement.
+// The roll the car sits in was not chosen: its bank of 60° alone with the edges at 0 (s 2200-2300) reads the same 60° as its stacked turn at s 3850-4600.
 // IT IS A STACK only where all three are there at the station: the bank raises that side by STACK_MIN_DEG or more; the road's own cup rises there (its angle at half the
 // half-width, inside every edge zone since an edge starts at 0.5 of the half-width or further out, document.js S_MIN, is STACK_MIN_DEG or more); and the edge lifts that
 // rim: no cross-section without an edge has a rim angle more than 2.83 times its angle at half the half-width (the half-pipe cup's shape, the steepest; checked over every
@@ -150,8 +150,8 @@ const DOWNFORCE_STEP = (car) => ({ aheadM: car.downforceRay.aheadM, note: `the d
 /** segment j is the equation core's FLIGHT (src/core/adapter.js): word 'core', part 'gap', carrying its pose (to), followed by road (the landing the user placed). */
 const isCoreFlight = (segments, j) => { const g = segments[j], n = segments[j + 1]; return g.word === 'core' && g.part === 'gap' && !!g.to && !!n && n.kind === 'road'; };   // g.to: the adapter writes a flight's pose on its gap (a planted hole has none)
 
-// WHAT DEPENDS ON A FROZEN SEGMENT ALONE IS COMPUTED ONCE (2026-10-12, the user: "a solid lag when putting the pieces down"). The window's shell
-// reuses an unchanged piece's segments FROZEN (src/core/adapter.js toSegments `cache`), and on his 6 km track the checker spent about 4 of every
+// WHAT DEPENDS ON A FROZEN SEGMENT ALONE IS COMPUTED ONCE (2026-10-12: placing a piece lagged). The window's shell
+// reuses an unchanged piece's segments FROZEN (src/core/adapter.js toSegments `cache`), and on a 6 km track the checker spent about 4 of every
 // placement's seconds recomputing, for every segment, what only its cross-section decides: its normalized profile, the per-u constants (constOf),
 // the lateral points of the stacked check (latOf), and a cup blend's profile at a station. Each is now remembered per frozen segment (or per the
 // frozen profile made from one), and frozen itself, so a reader that writes to a shared one throws (except the packed figures, a Float64Array JavaScript cannot freeze; the object holding it is). A segment that is not frozen (every other
@@ -178,7 +178,7 @@ function segProfiles(segments) {
 function speedProfile(path, segments, car, opts) {
   const S = path.samples, n = S.length;
   const road = segments.filter((g) => g.kind !== 'gap');
-  // the user: "it should always be maxed out": opts.fullSpeed fills an OPEN track at the lap sim's cap; a closed one falls through
+  // the speed is always the maximum: opts.fullSpeed fills an OPEN track at the lap sim's cap; a closed one falls through
   // to its ghost lap below, the speed the export judges it at. An explicit opts.designSpeed still wins
   const fill = Number.isFinite(opts.designSpeed) && opts.designSpeed > 0 ? opts.designSpeed : opts.fullSpeed === true && !path.closed ? kmh(car.vmaxKmh) : null;
   const own = (g) => (Number.isFinite(g.speed) && g.speed > 0 ? g.speed : fill);
@@ -332,7 +332,7 @@ function core(path, segments, opts, from, carried, upto) {
   for (let i = from; i < end; i++) {
     if (!isRoad(i)) continue;
     const p = S[i], cs = constAt(p), Lv = p.L, Uv = p.U, K = p.kvec, Tv = p.T;
-    // the two checks the user's decision added judge the EQUATION CORE's own roads only (word 'core', src/core/adapter.js), as the
+    // the two checks added here judge the EQUATION CORE's own roads only (word 'core', src/core/adapter.js), as the
     // roll-rate bar does below: the paused piece builder's word documents are not newly judged by them (its S phrase and its starter chain lift off at their
     // own tempo on the centreline, measured and flagged, never judged before)
     const coreRoad = segments[p.seg].word === 'core';
@@ -447,8 +447,8 @@ function core(path, segments, opts, from, carried, upto) {
   } else notChecked.push('downforce-ray-gap: needs the built physics road (src/validate/raygap.js); pass opts.roadMesh');
   for (const p of raw.pts) if (p.kind === 'red') red.push(p);
   for (const r of raw.segReds) red.push(r);
-  // THE PASS CLEARANCE (D623, src/validate/passclear.js): a road over another closer than its underside's depth plus CAR_MARGIN_M is RED, worst the metres short. On request
-  // (opts.passClearance: the live checker and the builder ask; the export does not, it warns on its own), with the track's apron width (opts.apronM, doc.edgeApronM), its slope (opts.apronSlopeDeg, D680) and the underside's depth (opts.undersideDepthM).
+  // THE PASS CLEARANCE (src/validate/passclear.js): a road over another closer than its underside's depth plus CAR_MARGIN_M is RED, worst the metres short. On request
+  // (opts.passClearance: the live checker and the builder ask; the export does not, it warns on its own), with the track's apron width (opts.apronM, doc.edgeApronM), its slope (opts.apronSlopeDeg) and the underside's depth (opts.undersideDepthM).
   // A whole-track read like the roll rate, so revalidate equals validate; during a drag's window only the settled stations keep theirs (as the folds above): a settled
   // station under road the drag moved is red at once, never a stale clean (app/test/validate-ui-incval.test.js)
   if (opts.passClearance) {
@@ -463,8 +463,8 @@ function core(path, segments, opts, from, carried, upto) {
     if (q.rate > ROLL_RED_DEG_M) red.push({ s: q.s, u: null, reason: 'roll-rate', worst: q.rate });
     else if (q.rate > ROLL_AMBER_DEG_M) rollAmber.push({ s: q.s, u: null, reason: 'roll-rate', worst: q.rate });
   }
-  // two passes closer than car.stackedM are INFORMATION, not red. The user, 2026-10-22: "the tracks can be under 2m apart as long as the geometry
-  // isnt clipping into eachother". Geometry that clips is red as self-intersection (the mesh's folds, above); the stack is still found and reported in info
+  // two passes closer than car.stackedM are INFORMATION, not red (2026-10-22): two roads may be under 2 m apart as long as
+  // their geometry does not clip. Geometry that clips is red as self-intersection (the mesh's folds, above); the stack is still found and reported in info
   const stackedInfo = [...raw.stacked.values()].map((e) => ({ s: e.s, u: e.u, reason: 'stacked-within-2m', worst: e.worst }));
   // where the stack CLIPS (stacked() below, the gap along the normal changes sign or is zero), it is red as self-intersection, but only where no mesh's folds were
   // given: with them, the mesh's own self-check (bvh.js) is the authority and has already said where the road meets itself
@@ -516,9 +516,9 @@ function core(path, segments, opts, from, carried, upto) {
     // A landing lip NOT AHEAD of the take-off lip (a measured gap ≤ 0: the flight would go straight up or backwards) has
     // no flight to check. It is RED, with that reason, and never a throw: validation runs under the user's hand, and a
     // throw there is a crash path (checkJump threw on it once, and buildExport passed the throw straight through)
-    // THE FREE JUMP (the equation core's flight): the user placed the landing and tunes it by driving (the user: "through testing in the game trial
-    // and error driving it themselves"), so nothing is computed about where the car lands: no arcs, no landing zone, no reach. Its gap is intended (above).
-    // A landing placed BEHIND its take-off is a WARNING, never a red: he put it there
+    // THE FREE JUMP (the equation core's flight): the user places the landing and tunes it by driving it in the game,
+    // by trial and error, so nothing is computed about where the car lands: no arcs, no landing zone, no reach. Its gap is intended (above).
+    // A landing placed BEHIND its take-off is a WARNING, never a red: the user put it there
     if (isCoreFlight(segments, j)) {
       jumps.push({ s: A.s, id: g.id, free: true, speed: v, gap: D, climb: dh, rampDeg: Math.asin(Math.max(-1, Math.min(1, A.T[1]))) * 180 / Math.PI, minSpeed: null, landings: [], reachable: true, badGap: !(D > 0) });
       if (!(D > 0)) amber.push({ s: A.s, s1: S[last].s, u: null, reason: 'jump-gap-not-forward', worst: Number.isFinite(D) ? -D : null });
@@ -542,7 +542,7 @@ function core(path, segments, opts, from, carried, upto) {
     red.push({ s: S[first].s, s1: S[n - 1].s, u: null, reason: 'head-in-the-air' });
   }
   // With a known take-off speed, the landing road should catch BOTH landings (ARCHITECTURE.md:75-78; jumps.js). A missed one is AMBER, a WARNING
-  // (the user: "the jumps are going to have to be tested by the user through trial and error driving it in assetto themselves"): it never
+  // (jumps are tested by driving them in Assetto Corsa, by trial and error): it never
   // blocks an export or an install. `worst` is the heaviest fall that misses. A gap with NO landing ramp is still red above (gap-in-road, a hole).
   for (const jp of jumps) {
     if (jp.pending || !Number.isFinite(jp.speed)) continue;
@@ -618,7 +618,7 @@ function validate(path, segments, opts = {}) { return core(path, segments, opts,
  * linesBetween(path, segments, fromS, toS, opts): the load lines (result.lines) at the stations from lap distance fromS to toS, both included, as validate gives
  * them there: the speed profile is the whole track's and each station's loads are its own, so every line is the one a whole validate makes at that station.
  * Lines only: a red or a lap read from part of a track is not the track's. For Even's sentence (app/core/evenwords.js), which reads the centre line's load
- * inside the level's window and nowhere else (D678 repair: three whole validates took 33 s on a 27.6 km lap).
+ * inside the level's window and nowhere else (three whole validates took 33 s on a 27.6 km lap).
  */
 function linesBetween(path, segments, fromS, toS, opts = {}) {
   if (!path || !Array.isArray(path.samples)) throw new Error('validate: needs a path with samples and the segments');

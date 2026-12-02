@@ -1,9 +1,9 @@
 // core_roll_carry.test.js: node --test test/core_roll_carry.test.js
-// THE ROLL CARRIED THROUGH A JOINT, as built (the user, 2026-11-02, on RIBBON CORKSCREW TEST: "on some turns there are bumps from connecting different banking, it is
-// shown completely with the telemetry going through the last straight ribbon section that goes banked 90 degrees all the way around 360 degrees"). Each piece's bank
-// ramp starts and ends at rest (src/core/extend.js), so where the next piece rolls on the same way the road's roll stopped at the joint and started again: on his
+// THE ROLL CARRIED THROUGH A JOINT, as built (a reported case, 2026-11-02, on RIBBON CORKSCREW TEST: bumps where pieces of different bank join, plain in the telemetry through the last
+// straight ribbon section, which banks 90 degrees a piece all the way round 360). Each piece's bank
+// ramp starts and ends at rest (src/core/extend.js), so where the next piece rolls on the same way the road's roll stopped at the joint and started again: on that
 // ribbon (250 m pieces banking -90° each) the built roll rate fell from 0.516 °/m mid-piece to 0.006 °/m at every joint. The ribbon here is laid as the panel lays
-// it (app/core/panel.js extendOptions, his values); its last three pieces' bank channels are his save's exactly. Rows:
+// it (app/core/panel.js extendOptions, the saved track's values); its last three pieces' bank channels are that save's exactly. Rows:
 //   1  through each of the ribbon's rolling joints, the built roll rate stays at least half its mid-piece rate (before: about 1%)
 //   2  the carry moves nothing it should not: the bank at every joint it carries is the document's (amended: the run's two ends are rounded corners now)
 //      (the run's outer halves are no longer checked here)

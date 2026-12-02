@@ -19,12 +19,12 @@ test('soundFor: a placed piece, an undo and a closed loop each name their sound;
   assert.equal(soundFor(placed, placed), null); assert.equal(soundFor(null, placed), null); assert.equal(soundFor(placed, S(null)), null);
 });
 
-// AMENDED: the 16 steps became four melodies of 64 (the user's pick of batch 9), so the step wraps at 64; the rule (one step per piece) is unchanged
+// AMENDED: the 16 steps became four melodies of 64 (batch 9), so the step wraps at 64; the rule (one step per piece) is unchanged
 test('stepOf: the melody step follows the piece count, one step per piece at any pace, round the 64', () => {
   assert.deepEqual([1, 2, 64, 65, 129].map(stepOf), [0, 1, 63, 0, 0]);
 });
 
-// The place swell (the user can veto it): a place's level rises gently through the 64 steps to its peak over steps 45 to 52
+// The place swell (left open): a place's level rises gently through the 64 steps to its peak over steps 45 to 52
 // (indices 44..51, the lift and the register's top) and eases home by step 64, so the next round starts where this one did
 test('swellDb: a place rises from its floor at step 1 to its peak over steps 45 to 52 and eases back to the floor by step 64, gently, round the 64', () => {
   const db = [...Array(64)].map((_, i) => swellDb(i)), peak = Math.max(...db), floor = Math.min(...db);
@@ -38,8 +38,8 @@ test('swellDb: a place rises from its floor at step 1 to its peak over steps 45 
   for (const bad of [0.5, NaN, '3', null]) assert.throws(() => swellDb(bad), /sound: a melody step is a whole number/);
 });
 
-// Four melodies of 64 steps (G:\Consonance-tools\b9\mel9.js, batch 9: Yearning, Shoegaze, Light occult, Afterglow), each step today's shape
-// AMENDED: the user's four for 0.4.2: Aqua, Skyline and Glass of batch 11 (G:\Consonance-tools\b9\mel11.js) and Aurora of batch 12 (mel12.js). The
+// Four melodies of 64 steps (batch 9: Yearning, Shoegaze, Light occult, Afterglow), each step today's shape
+// AMENDED: the four for 0.4.2: Aqua, Skyline and Glass of batch 11 and Aurora of batch 12. The
 // names change; the rule (four melodies of 64 steps of this shape) does not
 // AMENDED: the rule changed by name: SIGIL's own melody, Obsidian, is the fifth
 test('the five melodies: 64 steps each of a bass, a chord of four and a melody note on top, each melody its own', () => {
@@ -110,7 +110,7 @@ test('tickPlan: climb rises in pitch with its value, bank arpeggiates and wraps,
   assert.ok(b[0] < b[1] && b[1] < b[2], 'banking further climbs the arpeggio'); assert.equal(b[3], b[0], 'after 15 steps it starts over');
 });
 
-// (the user: "it doesnt do the climb effect"): with the fields read as corners (the panel's default) the climb and turn handles are climbDeg and
+// (the climb made no sound): with the fields read as corners (the panel's default) the climb and turn handles are climbDeg and
 // turnDeg (app/core/handles.js KINDS), and those ticks walked the length melody; every handle kind labelled climb or turn makes that handle's sound
 test('tickPlan: every handle labelled climb pitches by its value, and every one labelled turn pans, the corner kinds as the rate ones', () => {
   const HD = require('../core/handles.js');
@@ -162,7 +162,7 @@ test('the player: nothing before the first press; after it, place, undo and the 
 
 test('the player: handle steps tick on whole numbers with the handle\'s own plan, and each handle keeps its own place in the melody', () => {
   const F = fakeWindow(), s = createSound(F.win, { engineFor: F.engineFor, log: () => {} }); F.fire('pointerdown');
-  // AMENDED (D581, the rule changed: TICK_MS 4 → 35, the user 2026-10-31, "the drag tick sounds glitchy when he drags fast"): steps 16 ms apart would now drop
+  // AMENDED (2026-10-31, the rule changed: TICK_MS 4 → 35, the drag tick sounded glitchy on a fast drag): steps 16 ms apart would now drop
   // ticks by design; they are 40 ms apart here so this row still tests the plans and the melody, and the cap has its own row below
   const step = (kind, value) => { F.ctx().currentTime += 0.040; F.fire('t180:handle-step', { kind, value }); };
   step('length', 100.4); step('length', 100.8); step('length', 101.2); step('length', 102.1);
@@ -177,8 +177,8 @@ test('the player: handle steps tick on whole numbers with the handle\'s own plan
   s.unmount(); step('length', 104); assert.equal(F.calls.filter((c) => c[0] === 'tick').length, 4, 'unmounted: no more ticks');
 });
 
-// D581 (the user, 2026-10-31: "the drag tick sounds glitchy when he drags fast", and he wants a cap): ticks closer than 35 ms apart are DROPPED, not queued, so
-// a fast drag is at most about 28 ticks a second, a steady ratchet rather than a buzz; his ear decides the final number at install
+// The drag tick is capped: ticks closer than 35 ms apart are DROPPED, not queued, so
+// a fast drag is at most about 28 ticks a second, a steady ratchet rather than a buzz; the final number is left open
 test('a fast drag: ticks come at least 35 ms apart, about 28 a second at most; the ones in between are dropped, never played late', () => {
   const F = fakeWindow(), times = [];
   const s = createSound(F.win, { engineFor: (c) => { const e = F.engineFor(c); return { ...e, tick: (p) => { times.push(c.currentTime * 1000); e.tick(p); } }; }, log: () => {} }); F.fire('pointerdown');
@@ -202,8 +202,8 @@ test('mute and volume: remembered, clamped, reach the engine, and a bad volume i
   assert.equal(createSound(fakeWindow({ stored: { [KEYS.volume]: 'abc' } }).win, { log: () => {} }).volume, 0.45, 'an unreadable stored volume: the default (D382: 0.45, was 0.6)');
 });
 
-// (the user: "the volume should be lowered a bit standard, not to where its quiet"): the default is 25% lower, 0.6 to 0.45. Only the default moves:
-// a saved volume is kept as it is, 0.6 included (moving saved levels is the user's call)
+// (the default volume is a little lower, not quiet): the default is 25% lower, 0.6 to 0.45. Only the default moves:
+// a saved volume is kept as it is, 0.6 included (moving saved levels is left open)
 test('the default volume: nothing saved plays at 0.45; a saved volume, 0.6 included, is kept as saved; a saved value that is not a number falls back to 0.45', () => {
   const F = fakeWindow(), s = createSound(F.win, { engineFor: F.engineFor, log: () => {} });
   assert.equal(s.volume, 0.45, 'nothing saved: 0.45'); F.fire('pointerdown'); assert.deepEqual(F.calls[0], ['level', 0.45], 'and the engine starts at it');

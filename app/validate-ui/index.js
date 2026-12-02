@@ -2,7 +2,7 @@
 //
 // What it shows, in #validation:
 //   · a summary: red and amber counts, the lap (open while building), the jumps;
-//   · NO speed control (the user: "it should always be maxed out"): an open track's loads at the lap sim's cap, 970 km/h
+//   · NO speed control (it is always at the maximum): an open track's loads at the lap sim's cap, 970 km/h
 //     (MACH6.vmaxKmh), a closed one on its ghost lap, the speed the export judges it at, so the two never disagree;
 //   · a CSP toggle: off validates for vanilla AC, where surfaces above 50° are red. It is the saved setting `csp` (app/settings.js),
 //     shared with Settings ▸ Checker ▸ Wall raycasting: it starts from what is saved, a click on it saves it, and a change made in the menu ticks it here and re-checks;
@@ -10,11 +10,11 @@
 //     stretches shaded. HIDDEN while there is no load (no speed model). It replaced a colour ribbon that
 //     painted an all-grey bar while there were no loads (a reported issue);
 //   · every red and amber range with its reason and FINDINGS/ARCHITECTURE source; every jump with both landings;
-//   · (D682, his word 2026-11-30 08:55: the checker counts the lane too) THE PIT LANE's problems, as the preview's HUD says them: the preview checks the lane with the
+//   · (2026-11-30: the checker counts the lane too) THE PIT LANE's problems, as the preview's HUD says them: the preview checks the lane with the
 //     edge (app/preview/edgejob.js) and announces 't180:lane' { state: 'none' | 'checking' | 'current', red, closed, text }, text the HUD's own words; this panel asks
 //     for it once at mount ('t180:lane-request') and follows the event. A 'current' lane's line is listed and counted: RED on a closed lap (its export refuses),
 //     AMBER on an open track (a Test export lists them as warnings). While 'checking' it says the lane is being checked and counts none of it (it would be another
-//     lap's count, D680). 'none': nothing.
+//     lap's count). 'none': nothing.
 //
 // WHAT IT GIVES THE PREVIEW (a seam proposed here, not yet agreed): after every update, root dispatches a
 // bubbling CustomEvent 't180:validation' with detail { path, result, map, levelAt(s, u), rgbaAt(s, u), arcs }. The
@@ -29,7 +29,7 @@
 // the very array of the document being validated, and otherwise grows its own path, so an unanswered event costs
 // speed, never correctness.
 //
-// OFF THE WINDOW'S THREAD (the user, 2026-10-14: on ELYSIUM, 24 km, the check froze the window ~0.7 s per placed piece and ~30 s on opening it).
+// OFF THE WINDOW'S THREAD (a reported case, 2026-10-14: on ELYSIUM, 24 km, the check froze the window ~0.7 s per placed piece and ~30 s on opening it).
 // Where the page can make a Web Worker, the check runs there (checkrunner.js -> checkworker.js -> checkjob.js, the same resolve, the same
 // preview path, the same controller): the panel sends the document on every change, at most once a frame, and shows the answer when it comes,
 // with "checking…" while a newer document is still being checked. The worker sends back what this panel shows (findings, lap, jumps, arcs, the
@@ -55,7 +55,7 @@ function mount(root, shell) {
   const csp = el('input', { type: 'checkbox', checked: S.get('csp', true) !== false });   // the saved setting (on when nothing is saved, as before)
   const graph = el('canvas', { width: 480, height: 96, className: 'v-graph', style: 'width: 100%; height: 96px;' });
   const list = el('ul', { className: 'v-list' });
-  const laneList = el('ul', { className: 'v-list' }), laneItem = el('li', { className: 'v-lane' });   // the pit lane's line (D682), apart from the checker's own list
+  const laneList = el('ul', { className: 'v-list' }), laneItem = el('li', { className: 'v-lane' });   // the pit lane's line, apart from the checker's own list
   root.append(el('label', {}, [csp, ' CSP (wall raycasting)']), head, laneList, graph, list);
   let lane = null, shownState = null;   // lane: the preview's 't180:lane' detail; shownState: the state last rendered
   // the lane's [red, amber] to add to the checker's counts: only the shown lap's ('current'), red where the export refuses (closed), amber where a Test export warns (open)

@@ -2,10 +2,10 @@
    One file, scoped to <html data-theme="glass">, over app/index.html at be4a527. It changes how things are drawn and never where they are:
    colour, gradients, translucency and blur, corner radius, shadows, inset gloss, clip-path facets and the overlay pseudo-elements. It never
    touches a size, a margin, a padding, a border WIDTH, a font, a letter-spacing or a weight, so every box keeps its place to the pixel
-   (layout_check.js). The meaning colours (--mine --bad --warn --ok, and every canvas hue but the marks', which are this skin's own since L244, each field still one colour) are not redefined. Fonts: the page's own (Windows). */
+   (layout_check.js). The meaning colours (--mine --bad --warn --ok, and every canvas hue but the marks', which are this skin's own, each field still one colour) are not redefined. Fonts: the page's own (Windows). */
 
 [data-theme="glass"] {
-  /* L249 (spec §1, §6): the chrome's radius factor is 0, so every step of the scale is square (as this skin was everywhere); hover, step 4: --raise 6% toward
+  /* The chrome's radius factor is 0, so every step of the scale is square (as this skin was everywhere); hover, step 4: --raise 6% toward
      --text; solid hover, step 10: the accent 12% toward --text */
   --radius-factor: 0; --hover: #1d2f3e; --accent-hover: #9be8ff;
   /* the warning colours as text, measured on this look's panels (5.6:1 or better behind the checker's lines) */
@@ -29,21 +29,21 @@
 [data-theme="glass"] body { background: radial-gradient(140% 120% at 20% 0%, #0f2a3e 0%, #071420 45%, #030a12 100%); }
 
 /* THE BAR: a frosted ice slab, lit from above, its bottom edge a bright cut */
-/* the glow budget (L249, spec §5): none. Hover, open and pressed are a border and the resting sheen; focus is the page's 2 px ring; static chrome has hard edges */
+/* the glow budget: none. Hover, open and pressed are a border and the resting sheen; focus is the page's 2 px ring; static chrome has hard edges */
 /* and no backdrop blur on menus or the camera bars: the column keeps its frost */
 [data-theme="glass"] header {
   background: var(--tex), linear-gradient(180deg, rgba(225, 246, 255, .14) 0%, rgba(150, 205, 235, .05) 40%, rgba(6, 20, 32, .96) 100%), var(--panel);
   border-bottom-color: var(--frost-edge);
   box-shadow: inset 0 1px 0 var(--sheen), inset 0 -1px 0 rgba(0, 0, 0, .35);
 }
-/* the sigil becomes a cut crystal: a diamond with a bright facet (no glow round it, L249) */
+/* the sigil becomes a cut crystal: a diamond with a bright facet (no glow round it) */
 [data-theme="glass"] header h1::before {
   border-color: var(--frost-edge); border-radius: 0; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
   background: linear-gradient(135deg, #ffffff 0%, #bfefff 30%, #3f8fbf 52%, #0b2a40 53%, #6fd2ff 100%);
 }
 [data-theme="glass"] header h1 { color: #ffffff; }
 
-/* BUTTONS AND MENU NAMES: faceted glass chips: a cold gradient split by a hard diagonal (the facet), a bright top edge; hovered or open, the accent edge (L249: no glow) */
+/* BUTTONS AND MENU NAMES: faceted glass chips: a cold gradient split by a hard diagonal (the facet), a bright top edge; hovered or open, the accent edge (no glow) */
 [data-theme="glass"] button, [data-theme="glass"] .more > summary {
   background: linear-gradient(160deg, rgba(255, 255, 255, .11) 0%, rgba(210, 240, 255, .05) 46%, rgba(120, 190, 230, .02) 46.5%, rgba(160, 220, 255, .07) 100%), rgba(4, 16, 28, .55);
   border-color: rgba(190, 235, 255, .48); color: var(--text);
@@ -59,7 +59,7 @@
 [data-theme="glass"] #win-min:hover, [data-theme="glass"] #win-max:hover { background: rgba(143, 230, 255, .22); box-shadow: none; }
 [data-theme="glass"] #win-close:hover { background: #b0303a; box-shadow: none; }
 
-/* FIELDS: clear ice, a frost line under the top edge; focused, the accent edge and the page's ring (L249: no glow) */
+/* FIELDS: clear ice, a frost line under the top edge; focused, the accent edge and the page's ring (no glow) */
 [data-theme="glass"] input[type="number"], [data-theme="glass"] input[type="text"], [data-theme="glass"] input:not([type]), [data-theme="glass"] textarea,
 [data-theme="glass"] select, [data-theme="glass"] .picker select, [data-theme="glass"] header input, [data-theme="glass"] header select, [data-theme="glass"] .save-piece input {
   background: linear-gradient(180deg, rgba(4, 16, 28, .92), rgba(10, 30, 46, .88)); border-color: rgba(190, 235, 255, .40); color: var(--text);
@@ -116,7 +116,7 @@
 [data-theme="glass"] .ask-veil { background: rgba(3, 14, 26, .58); backdrop-filter: blur(6px) saturate(140%); }
 [data-theme="glass"] .ask-card {
   background: linear-gradient(165deg, rgba(220, 244, 255, .20) 0%, rgba(10, 30, 46, .96) 40%); border-color: var(--frost-edge); border-top-color: var(--accent);
-  box-shadow: inset 0 1px 0 var(--sheen), 0 2px 3px rgba(0, 0, 0, .12), 0 8px 12px rgba(0, 0, 0, .12);   /* L249: no halo; small and neutral */
+  box-shadow: inset 0 1px 0 var(--sheen), 0 2px 3px rgba(0, 0, 0, .12), 0 8px 12px rgba(0, 0, 0, .12);   /* no halo; small and neutral */
   clip-path: polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 0 100%);
 }
 
@@ -138,14 +138,14 @@
 /* "look here": the guide's outline follows the accent (a review's ruling) */
 [data-theme="glass"] .guide-target { outline-color: var(--accent) !important; }
 
-/* L242 (the user, 2026-11-26 00:58: "we should also incorporate the themes for those windows for each theme"): the small windows on the view, a mark's label and a
-   handle's readout (page elements over the view since L251, drawn on a canvas before), set here as tokens that app/core/markwindow.js reads. A frosted shard: square corners, a thin bright edge, the cold sheen across its top and a faint glow. The font is one of the page's own (its --display or --body); these are
+/* Each theme styles the small windows on the view, a mark's label and a
+   handle's readout (page elements over the view, drawn on a canvas before), set here as tokens that app/core/markwindow.js reads. A frosted shard: square corners, a thin bright edge, the cold sheen across its top and a faint glow. The font is one of the page's own (its --display or --body); these are
    the windows' look only and move no box. --mark-<field> sets a mark's and handle's colour (bank, turn, climb, width, cup, length, edge), --mark-rim the dark rim under them. */
 [data-theme="glass"] {
   --mark-win-font: var(--body); --mark-win-weight: 600; --mark-win-radius: 0; --mark-win-edge: 1; --mark-win-glow: 6;
   --mark-win-bg: rgba(10, 28, 44, .80); --mark-win-text: #f0f9ff; --mark-win-sheen: rgba(255, 255, 255, .55);
-  --mark-win-blur: blur(18px) saturate(160%) brightness(1.08);   /* L251: behind the window, the look's own panel blur (its #left's backdrop-filter, written whole; markwindow.test.js W8) */
-  /* L244 (the user, 2026-11-26 02:23: "yes handle colors per theme"): the marks' and handles' colours, cold glass: clear blue, violet, pale gold, a cold red, mint, a warm frost for length (the road's edges are ice-white), ice cyan for the edges. Each field keeps one colour everywhere in this
+  --mark-win-blur: blur(18px) saturate(160%) brightness(1.08);   /* behind the window, the look's own panel blur (its #left's backdrop-filter, written whole; markwindow.test.js W8) */
+  /* the marks' and handles' colours, cold glass: clear blue, violet, pale gold, a cold red, mint, a warm frost for length (the road's edges are ice-white), ice cyan for the edges. Each field keeps one colour everywhere in this
      look; bank and turn at least 60 apart, every pair of fields and each against the road's edge, the grid, the fog and the sky (app/test/markwindow.test.js W5) */
   --mark-bank: #5fa8ff; --mark-turn: #c77dff; --mark-climb: #ffd75e; --mark-width: #ff6470; --mark-cup: #4ee39a; --mark-length: #ffe2c4; --mark-edge: #7af0ff;
 }

@@ -1,7 +1,7 @@
 // core_bank_flow_unmoved.test.js: node --test test/core_bank_flow_unmoved.test.js
-// THE OTHER CALLERS OF extend DO NOT MOVE with the flowing bank (plan: lighthouse exo_memory/loop/plan_t180_smooth_banked_turns_2026-11-24.md, "What must not move",
-// item 4). Each row lays a document through one caller (Close, Finish, smoothRamps, and extendCorner with no flowing bank), and its serialized sha256 is the one the
-// SAME code gave on t180 main 3b33b38, before the flowing bank (read there on 2026-11-24 by pane O, from this very file run in a worktree of that commit).
+// THE OTHER CALLERS OF extend DO NOT MOVE with the flowing bank.
+// Each row lays a document through one caller (Close, Finish, smoothRamps, and extendCorner with no flowing bank), and its serialized sha256 is the one the
+// SAME code gave on t180 main 3b33b38, before the flowing bank (read there on 2026-11-24, from this very file run in a worktree of that commit).
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');

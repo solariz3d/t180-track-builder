@@ -175,7 +175,7 @@ test('row 5: a failed fetch, a refused file or a failed decode is logged and the
 const placed = () => { const d = (n) => ({ pieces: Array.from({ length: n }, (_, i) => ({ id: i })), closed: false }); return [{ history: { past: [], present: d(1), future: [] } }, { history: { past: [d(1)], present: d(2), future: [] } }]; };
 
 test('row 6: the four files are the batch-8 WAVs byte for byte, and useSamples refuses a set with one missing', () => {
-  // AMENDED: the drag tick is the user's pick of batch 9, Eiano tik (G:\Consonance-tools\b9\page\batch9\tick_eiano_tik.wav, copied byte for byte)
+  // AMENDED: the drag tick is Eiano tik, copied byte for byte
   // AMENDED: batch 8's place.wav and undo.wav and all of batch 10's eight are removed from app/sounds (none was played), so their hashes go
   const SHA = { drag_tick: '0c63854e26167115886d2d0fc947362cdc72c82271b12e2bcb5a2cf8fe6cbfa8', loop_closed: '34fd8b2193a46a20add00efff7379c836b03795fb5bbd9e0531906e273852308',
     // batch 11's Aqua, Skyline and Glass and batch 12's Aurora, hashed when they were rendered
@@ -183,7 +183,7 @@ test('row 6: the four files are the batch-8 WAVs byte for byte, and useSamples r
     place_skyline: '33f7aac3cbabf4b86a400b6087b39f3ec3546fafe2b931b47b8b09a2e013be93', undo_skyline: 'bbb4608845e8a373ff578b63090e2fcb861c7183276864ab7efd93db3caf9bec',
     place_glass: '96b5268d2ce972d05d9d625b52c86523500306f60411a64d6567d8bf26504b61', undo_glass: '1a1971604311bdad48f02a33104cf7c8b7f075c940a94a2e1c8206a9708d93c5',
     place_aurora: '929e061648f00a5360db018742f35e0b33da43c506a579e2d6d4251d81e29cd7', undo_aurora: 'c91f9db343bfe20ed6ee453598fdf3637990b1ac4f918996cab7532797c3ff7b',
-    // AMENDED: Obsidian's two, PL Phantoms [SD] (G:\Consonance-tools\b9\inst13_pick)
+    // AMENDED: Obsidian's two, PL Phantoms [SD]
     place_sigil: '35fe0fe5196be0a77a8114e86b60a58b2634ec45ed9acebfeb6d1b7ce3361843', undo_sigil: '8070c7e698b1a08bcabbc72d7ede78da10f14de68ff713bfdb5266c65ee77ddd' };
   // AMENDED (the drop-in): every WAV shipped in app/sounds, loaded or not, is checked, not only the loaded ones
   const shipped = fs.readdirSync(path.join(__dirname, '..', 'sounds')).filter((x) => x.endsWith('.wav')).map((x) => x.replace(/.wav$/, '')).sort();
@@ -244,7 +244,7 @@ test('row 10: each melody plays its own place and undo files, place_<name>.wav a
   assert.ok(!SAMPLES.slots.includes('place') && !SAMPLES.slots.includes('undo'), 'the batch 8 place and undo files are no longer loaded');
 });
 
-// The place swell (the user can veto it). A place's six notes play at their levels times the step's swell (swellDb); an undo
+// The place swell (left open). A place's six notes play at their levels times the step's swell (swellDb); an undo
 // is not swelled: it takes a step back at the level it always had
 test('row 11: a place plays every note at its level lifted by the step\'s swell, the same lift for all six; an undo plays at its own level at every step', () => {
   const { swellDb } = SND, base = { place: [0.85, 0.85, 0.85, 0.85, 0.7 / 0.55, 0.7], undo: [0.32 * 0.85 / 0.55, 0.32 * 0.85 / 0.55, 0.32 * 0.85 / 0.55, 0.32 * 0.85 / 0.55, 0.38 / 0.55, 0.16 / 0.24 * 0.7] };

@@ -2,7 +2,7 @@
    at night: deep navy glass, a lit sky-blue accent, a warm city glow along the horizon and a few stars (app/preview/sky/city.js). Styling only: no box
    property (width, height, margin, padding, border width, font, letter-spacing, position) is set here, so every element keeps its place (app/test/theme.test.js
    reads this file for them). The warning hues keep their hue: they are SIGIL's own, which already read on a dark surface.
-   L249 (the chrome refactor, briefs/t180_ui_refactor_spec.md): corners come from the page's one scale (--r1..--r4 in index.html) times this look's
+   The chrome refactor: corners come from the page's one scale (--r1..--r4 in index.html) times this look's
    --radius-factor, so this file sets no corner of its own except Export's capsule; no coloured glow and no halo (hover, open and pressed are a fill or
    border change on the look's resting shadow; focus is the page's solid ring; floating surfaces take the page's small neutral shadow). */
 
@@ -20,7 +20,7 @@
   /* the sky at infinity behind the track (app/preview/sky/city.js): a deep zenith, the city's warm glow on the horizon, the stars' white */
   --sky-style: city; --sky-a: color(srgb 0.02 0.035 0.1); --sky-b: color(srgb 0.42 0.27 0.2); --sky-c: color(srgb 0.92 0.95 1);
   --glass: rgba(14, 30, 62, .82);
-  /* L249: the shape and the two hover steps (spec §1, §6). Factor 1: r1..r4 = 2 / 4 / 8 / 12 px. --hover is step 4, --raise mixed 6% toward --text
+  /* the shape and the two hover steps. Factor 1: r1..r4 = 2 / 4 / 8 / 12 px. --hover is step 4, --raise mixed 6% toward --text
      (#15294d -> #223558); --accent-hover is step 10, the solid accent's hover, 12% toward --text (#7cc8ff -> #89cdff, lighter on a dark look) */
   --radius-factor: 1; --hover: #223558; --accent-hover: #89cdff;
   --pill: linear-gradient(180deg, #2a4a7e 0%, #1c3766 49%, #142b55 51%, #1a3460 100%);
@@ -43,8 +43,8 @@
 [data-theme="skyline-night"] button:active:not([disabled]) { background: linear-gradient(180deg, #0f2245, #1a3462); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .5); }
 [data-theme="skyline-night"] .more[open] > summary, [data-theme="skyline-night"] header #install > button { color: #04203f; border-color: #7cc8ff; text-shadow: 0 1px 0 rgba(255, 255, 255, .35); background: var(--pill-on); box-shadow: 0 1px 0 rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .55); }
 [data-theme="skyline-night"] .more[open] > summary { text-shadow: none; }
-/* Export to Assetto Corsa: the one capsule in the UI, the standout action (spec §3), by index.html's formula on the factor alone (L255: no corner of its own here) */
-[data-theme="skyline-night"] header #install > button:hover:not([disabled]) { background: var(--accent-hover); }   /* L255: step 10, the solid fill hovered (spec §6); the rule above outranked every hover */
+/* Export to Assetto Corsa: the one capsule in the UI, the standout action, by index.html's formula on the factor alone (no corner of its own here) */
+[data-theme="skyline-night"] header #install > button:hover:not([disabled]) { background: var(--accent-hover); }   /* step 10, the solid fill hovered; the rule above outranked every hover */
 [data-theme="skyline-night"] #winctl button { border-radius: 0; background: transparent; box-shadow: none; border-color: transparent; }
 [data-theme="skyline-night"] #win-min:hover, [data-theme="skyline-night"] #win-max:hover { background: rgba(124, 200, 255, .14); box-shadow: none; }
 [data-theme="skyline-night"] #win-close:hover { background: #c42b3a; box-shadow: none; }
@@ -97,16 +97,16 @@
 [data-theme="skyline-night"] .ask-veil { background: rgba(4, 12, 32, .55); }
 [data-theme="skyline-night"] .ask-card { background: linear-gradient(180deg, #16305b, #0e1d3b); }   /* its corner (r4) and small neutral shadow are the page's: no deep halo */
 
-/* L242 (the user, 2026-11-26 00:58: "we should also incorporate the themes for those windows for each theme"): the small windows on the view, a mark's label and a
-   handle's readout (page elements over the view since L251, drawn on a canvas before), set here as tokens that app/core/markwindow.js reads. Navy glass at night: cornered on the page's scale like its panes, a glossy top edge and the city's glow in the mark's colour. The font is one of the page's own (its --display or --body); these are
+/* Each theme styles the small windows on the view, a mark's label and a
+   handle's readout (page elements over the view, drawn on a canvas before), set here as tokens that app/core/markwindow.js reads. Navy glass at night: cornered on the page's scale like its panes, a glossy top edge and the city's glow in the mark's colour. The font is one of the page's own (its --display or --body); these are
    the windows' look only and move no box. --mark-<field> sets a mark's and handle's colour (bank, turn, climb, width, cup, length, edge), --mark-rim the dark rim under them. */
 [data-theme="skyline-night"] {
-  /* L249: the window's corner is on the scale, r1 at this look's factor 1 = 2 px (a 22 px window took 12, a capsule); its fill, sheen and glow stay as he liked them.
+  /* the window's corner is on the scale, r1 at this look's factor 1 = 2 px (a 22 px window took 12, a capsule); its fill, sheen and glow stay as they were.
      markwindow.js reads a plain number here (parseFloat), so this is the value, not a calc() */
   --mark-win-font: var(--body); --mark-win-weight: 600; --mark-win-radius: 2; --mark-win-edge: 1.5; --mark-win-glow: 8;
   --mark-win-bg: rgba(14, 30, 62, .88); --mark-win-text: #e8f2ff; --mark-win-sheen: rgba(255, 255, 255, .35);
-  --mark-win-blur: blur(18px) saturate(1.2);   /* L251: behind the window, the look's own panel blur (its #left's backdrop-filter, written whole; markwindow.test.js W8) */
-  /* L244 (the user, 2026-11-26 02:23: "yes handle colors per theme"): the marks' and handles' colours, the city at night: neon blue and violet, sodium amber, a red, green, lamp-warm length, cyan for the edges. Each field keeps one colour everywhere in this
+  --mark-win-blur: blur(18px) saturate(1.2);   /* behind the window, the look's own panel blur (its #left's backdrop-filter, written whole; markwindow.test.js W8) */
+  /* the marks' and handles' colours, the city at night: neon blue and violet, sodium amber, a red, green, lamp-warm length, cyan for the edges. Each field keeps one colour everywhere in this
      look; bank and turn at least 60 apart, every pair of fields and each against the road's edge, the grid, the fog and the sky (app/test/markwindow.test.js W5) */
   --mark-bank: #4f9dff; --mark-turn: #d77bff; --mark-climb: #ffc44d; --mark-width: #ff5f6d; --mark-cup: #3ee08f; --mark-length: #ffd9a0; --mark-edge: #4fe0e0;
 }

@@ -1,4 +1,4 @@
-// piece.js: SAVED PIECES for the equation core (the user: "can we keep only the equation mode? And then we can save pieces from that we make").
+// piece.js: SAVED PIECES for the equation core.
 // A saved piece is one road piece, or a RUN of consecutive pieces (roads, and the flights between them), taken out of a core document and kept in a file that can be put back at
 // the head of any open track. This file is the CORE only: no UI, no files on disk (the library list, "Save as piece...", rename and delete are the app's).
 //
@@ -24,7 +24,7 @@
 //     recomputed: a track built from a saved and re-inserted run is then the same document as the one built by hand, and exports the same bytes (test/core_piece.test.js).
 //   · MIRROR (left/right): kh, phi and l are negated (their raw arrays, or their change and start); everything else is symmetric. Mirror of mirror is the original, exactly.
 // A RUN IS ONE CROSS-SECTION KIND (legacy, cup or tube, with or without an edge): a state shifted to meet a head cannot keep a legacy piece's drawn edge (a function of w and r)
-// equal to a neighbouring cup's c at their joint, so a mixed run is refused at save (MIXED_RUN); save each kind's run on its own. The user's tracks are single-kind.
+// equal to a neighbouring cup's c at their joint, so a mixed run is refused at save (MIXED_RUN); save each kind's run on its own. The saved tracks measured are single-kind.
 // Nothing here writes a document the document would refuse: every piece goes through D.appendPiece, whose checkDoc (joints, cup, tube and edge limits, flights) has the last word.
 'use strict';
 
@@ -53,7 +53,7 @@ const checkName = (name) => { if (typeof name !== 'string' || !NAME_RE.test(name
 
 // ── save ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 /**
- * The pieces of a run in lap order. ACROSS THE START LINE of a CLOSED lap (the user: "Short way across start"; from > to) it is pieces from..last, then
+ * The pieces of a run in lap order. ACROSS THE START LINE of a CLOSED lap (from > to: the run crosses the start line) it is pieces from..last, then
  * 0..to. The bank may have turned whole times round the lap (TEST 1 ends at -4π: two rolls), so the pieces after the line get the lap's bank winding added, the same
  * whole turns close.js forgives at the seam (`bank - TAU * m`, close.js residual): the road leans the same way either side, and the joint is C1 as written.
  */
@@ -75,7 +75,7 @@ function saveRun(doc, from, to = from, { name } = {}) {
   if (!roads.length) throw err('NO_ROAD', 'a run of flights alone has no road to save: a jump is saved with the road around it');
   const sig = signature(roads[0]);
   if (roads.some((P) => signature(P) !== sig)) throw err('MIXED_RUN', `the run mixes cross-sections (${[...new Set(roads.map(signature))].join(', ')}): a saved run is one kind, legacy, cup or tube (with or without an edge); save each kind's run on its own`);
-  // D677 (b): a saved piece has no right width yet (its format, t180b.piece/1, predates wd), so a run with one is refused by name rather than saved with both sides at the width
+  // A saved piece has no right width yet (its format, t180b.piece/1, predates wd), so a run with one is refused by name rather than saved with both sides at the width
   if (roads.some(D.isWidthSplit)) throw err('SPLIT_RUN', 'this run has a road whose right side has its own width, which a saved piece cannot keep yet; save a run whose sides are one width');
   const first = roads[0], start = {};
   for (const ch of STATE) if (hasChannel(first, ch)) start[ch] = q(first.channels[ch][0], D.DEC[ch]);
@@ -248,13 +248,13 @@ function insert(doc, piece, { mirror = false, keepStart = false } = {}) {
   }
 }
 /**
- * D677 (b), L258 F1 (pane O's read): a saved piece has no right width (its format, t180b.piece/1, predates wd), so a road run added straight onto a head whose right side has
- * its own width starts at wd 0 against the head's, and the document's joint check names the stored channel ("wd starts at 0 ..."), where his field is "right width m". True when
+ * A saved piece has no right width (its format, t180b.piece/1, predates wd), so a road run added straight onto a head whose right side has
+ * its own width starts at wd 0 against the head's, and the document's joint check names the stored channel ("wd starts at 0 ..."), where the panel's field is "right width m". True when
  * that is the joint's ONLY fault: the run's first piece meets the head (the track's last piece, a road) in every channel once the head's wd is the run's 0. A run that starts with
- * a jump lands as a landing does, with no wd carried, and is laid. Carrying wd through the added piece, as Extend does, would change what is laid: not done (he has not been asked).
+ * a jump lands as a landing does, with no wd carried, and is laid. Carrying wd through the added piece, as Extend does, would change what is laid: not done (left open).
  */
-/** A width as the panel's fields show it (app/core/panel.js show and near2, the same arithmetic): the number SPLIT_HEAD gives is the one he sees, and typed as the
- *  right width it is the panel's "back to the width" (L258 F2). */
+/** A width as the panel's fields show it (app/core/panel.js show and near2, the same arithmetic): the number SPLIT_HEAD gives is the one the user sees, and typed as the
+ *  right width it is the panel's "back to the width". */
 const shown2 = (x) => Math.round(x * 100) / 100;
 function onlyRightWidth(doc, head, run) {
   const last = doc.pieces[doc.pieces.length - 1], P = run[0];
@@ -296,7 +296,7 @@ function deleteRun(doc, from, to = from) {
 
 // ── cut ──────────────────────────────────────────────────────────────────────────────
 /**
- * (The user, 2026-10-17: "step 1 select and cut, two open ends, and then the user chooses how to connect them"): `doc.pieces[from..to]` (inclusive; on a closed lap
+ * Select and cut, leaving two open ends for the user to connect: `doc.pieces[from..to]` (inclusive; on a closed lap
  * from > to is the run across the start line, as a selection gives it) TAKEN OUT, and the track left OPEN at the gap, with NOTHING that is kept moved or edited. Returns
  * { doc, kept, removed, notes }. A document is one chain from its start, so the two ends of the gap are made its two ends by ROTATION: the piece after the cut comes
  * first and starts where it began (its block's world start on the path: position, heading and pitch, to the document's quanta; nothing else carries across a block, src/geom/path.js

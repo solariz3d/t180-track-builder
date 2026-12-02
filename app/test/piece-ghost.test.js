@@ -1,6 +1,5 @@
-// piece-ghost.test.js (pane A, L238): a click on a saved piece shows it as a ghost and lays nothing; Place lays it; a saved piece keeps the numbers that made it in a sidecar.
-// The user, 2026-11-25 07:02: "in saved pieces, it should add the ghost of the piece before placing it ... So click a saved piece, it doesnt auto place it, it places the ghost that you
-// then have to press place, it allows you to tweak the piece if you want before placing it." Rows P1-P11 are the shell (no DOM); Q1-Q4 the panel on a fake DOM (the harness is
+// piece-ghost.test.js: a click on a saved piece shows it as a ghost and lays nothing; Place lays it; a saved piece keeps the numbers that made it in a sidecar.
+// So the piece can be tweaked before it is placed. Rows P1-P11 are the shell (no DOM); Q1-Q4 the panel on a fake DOM (the harness is
 // undo-commands.test.js lines 9-57, copied: that file is a test file and exports nothing).
 'use strict';
 const test = require('node:test');
@@ -188,7 +187,7 @@ test('Q4: Esc drops the ghost and the boxes stay as they are', async () => {
   assert.equal(p.shell.getState().pieceGhost, null); assert.equal(shown(p.button('Place piece')), false);
 });
 
-// L238, pane C's read: Rename moved the recipe as it was, but the renamed piece's text differs (its name field), so its hash no longer matched and the click showed no numbers; a case-only rename
+// Rename moved the recipe as it was, but the renamed piece's text differs (its name field), so its hash no longer matched and the click showed no numbers; a case-only rename
 // (one file on Windows) saved then deleted the same recipe.
 test('R1: Rename rewrites the recipe for the renamed text: a click on the new name still shows the numbers', async () => {
   const st = await saved(), s = await emptyTrack(st);
@@ -209,7 +208,7 @@ test('R2: a case-only Rename on a case-blind store keeps the recipe, rewritten, 
   await s.showPiece('Bend'); const g = s.getState().pieceGhost; assert.ok(g && g.numbers, `no numbers after the case-only rename: ${g && g.note}`);
 });
 
-// L238, pane C's re-read (C6): a recipe that did not belong to the file under its name is refused before a rename and must still be refused after it, not re-stamped to match
+// A recipe that did not belong to the file under its name is refused before a rename and must still be refused after it, not re-stamped to match
 test('R3: Rename does not carry a recipe that was not the piece\'s own', async () => {
   const st = await saved(), s = await emptyTrack(st);
   st.pieces.set('bend', st.pieces.get('bend').replace('"bend"', '"bend2"'));   // another file now sits under the name: its recipe is not its own

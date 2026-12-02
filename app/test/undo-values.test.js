@@ -1,9 +1,9 @@
 // undo-values.test.js: node --test app/test/undo-values.test.js
-// The user, 2026-11-25 01:37: "why cant it show the numbers that made it? ... this helps users remember how they got the shape they did".
+// Undo shows the numbers that made the piece, so a shape's values can be recalled.
 //   R6  Extend then Undo gives the typed values back (extra rows included), and Extend again lays the very piece that was removed: a plain piece, a piece with extra turn rows, the S as driven
 //   R7  the values are kept in the undo file: save, open, undo gives them back; an undo file without them (today's format) opens as before
 //   R8  an undo file WITH values is read by the released reader (builder main 3b33b38, the 0.4.40 line) without complaint
-//   P7  pane O's change, panel.js extendOptions: in corner mode a turn of 0 with extra turn rows sends turnDeg 0 (the S can be typed)
+//   P7  the change in panel.js extendOptions: in corner mode a turn of 0 with extra turn rows sends turnDeg 0 (the S can be typed)
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -59,7 +59,7 @@ function wire(p) {
     button: (t) => root.all().find((e) => e.tagName === 'BUTTON' && e.textContent === t) });
   return p;
 }
-// one piece typed as he would (pane O's route.js `piece`, without removing the rows afterwards: Undo must give them back)
+// one piece typed as a user would (route.js `piece`, without removing the rows afterwards: Undo must give them back)
 function typePiece(p, s) {
   p.set(p.byAria('turn and climb as'), s.as || 'corner');
   p.type('length m', s.L); p.type((s.as || 'corner') === 'rate' ? 'turn °/100m' : 'turn °', s.turn === undefined ? '' : s.turn); p.type('bank °', s.bank === undefined ? '' : s.bank);

@@ -1,7 +1,7 @@
 // prove_render.test.js: node --test test/prove_render.test.js. The window proof's pure parts (scripts/prove_render.js):
 // its arguments, its plan, the camera keys that reach each view, and the judge of each capture. The run itself starts the
-// real app and is not a unit test (its result is reported in the D169 hand-back). Stated before the code:
-//   · --exe and --out are required; the timeout is capped at 600 s (the night's hard cap); the port is 1025..65535.
+// real app and is not a unit test (its result is reported where it is run). Stated before the code:
+//   · --exe and --out are required; the timeout is capped at 600 s (a hard cap); the port is 1025..65535.
 //   · The plan places straight, sweep, a half-pipe turn, wall-ride and jump, in that order, through the palette.
 //   · Pressing each view's keys in turn, on a fresh camera rig, lands on exactly that view.
 //   · The judge fails a view for: no capture, under 1% of the preview drawn, the head out of frame or behind the camera,
@@ -15,7 +15,7 @@ const R = require(path.join(SDIR, 'prove_render.js'));
 const { createRig } = require('../app/camera/cameras.js');
 
 test('arguments: exe and out are required, the timeout is capped at 600 s, the port is checked', () => {
-  // D179 (the chair: pick a free port, so no other seat's script can attach): the default port is null, taken free at run time
+  // A free port, so no other script can attach: the default port is null, taken free at run time
   assert.deepEqual(R.parseArgs(['--exe', 'a.exe', '--out', 'o']), { exe: 'a.exe', out: 'o', port: null, timeout: 600, shimTimers: false });
   assert.equal(R.parseArgs(['--exe', 'a.exe', '--out', 'o', '--shim-timers']).shimTimers, true, 'the D170 shim is opt-in only');
   assert.throws(() => R.parseArgs(['--exe', 'a.exe']), /needs --exe/);
@@ -54,7 +54,7 @@ test('judge: only the build view is held to looking along the growth direction',
   assert.ok(!('looks along growth' in names(R.judge('overhead', { ...good, lookAlongT: 0 }, cap))));
 });
 
-// D179: --plan, the usability pass's own track and views
+// --plan, the usability pass's own track and views
 test('plan: a plan file gives its steps, and its views in the proof\'s order of keys', () => {
   const p = R.loadPlan(JSON.stringify({ steps: [{ word: 'straight', font: 'tube', capture: 'tube-straight' }, { word: 'jump', font: 'auto', ghost: { word: 'straight', capture: 'tube-ghost' } }], views: ['chase', 'overhead'] }));
   assert.deepEqual([p.steps.length, p.views], [2, ['chase', 'overhead']]);

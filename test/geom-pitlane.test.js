@@ -5,7 +5,7 @@
 //     on a straight, and where the lane leaves or rejoins in a TURN;
 //   · no step: the lane mesh's join row (float32, world) lies on the road's surface plane within 1e-4 m, its inner vertex
 //     on the road's edge within 1e-4 m, and its normal is the road's within 1e-5 rad;
-//   · E's pit boxes (src/markers placeAll { lane }) stand on the lane's surface (≤ 1e-9 m) and beyond the road's edge;
+//   · the pit boxes (src/markers placeAll { lane }) stand on the lane's surface (≤ 1e-9 m) and beyond the road's edge;
 //   · the self-check stays ON: with the lane only 0.3 m from the road's edge, through a turn, lane-against-road tests run
 //     (> 0) and find nothing, the road's own selfCheck finds nothing, and switching the join exemption off finds the
 //     designed contact AT the joins and nowhere else (so the check can fail).
@@ -23,7 +23,7 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const len = (a) => Math.hypot(a[0], a[1], a[2]);
 const ang = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot(a, b) / (len(a) * len(b)))));
 
-// D182 (the ripple): the words below NAME the inputs these tests relied on as defaults before the measured vocabulary (a flat
+// The ripple: the words below NAME the inputs these tests relied on as defaults before the measured vocabulary (a flat
 // straight, a 90° tight at 120 m: (π/2)·120/(1 − 0.3) m long), so they test the same behaviour whatever the defaults are.
 const TIGHT90 = { turn: Math.PI / 2, length: (Math.PI / 2) * 120 / 0.7 };
 /** Straight 600, two flat tights (a 180° left turn), straight 600: open, so the geometry needs no closing. */
@@ -56,7 +56,7 @@ for (const [name, spec] of [['on a straight', ON_STRAIGHT], ['leaving on a strai
       const nrm = (k) => { const i = (r * K + k) * 3, x = [cell.normals[i], cell.normals[i + 1], cell.normals[i + 2]]; return [0, 1, 2].map((d) => M.L[d] * x[0] + M.U[d] * x[1] + M.T[d] * x[2]); };
       const j = lane.at(s), innerK = spec.side === 'L' ? 0 : K - 1;     // u ascends right → left: the inner edge is on the road's side
       assert.ok(len(sub(world(innerK), j.edge)) <= 1e-4, `inner vertex off the road's edge by ${len(sub(world(innerK), j.edge))} m at s ${s}`);
-      // the road's plane AT THE SHARED EDGE: its surface normal there, j.Ul (src/geom/pitlane.js). D182: that is the centre's
+      // the road's plane AT THE SHARED EDGE: its surface normal there, j.Ul (src/geom/pitlane.js). Since the measured vocabulary, that is the centre's
       // U only on a dead-level edge; the measured flat font rises 3° at its edge, and the check is about the edge's plane.
       for (let k = 0; k < K; k++) {
         assert.ok(Math.abs(dot(sub(world(k), j.edge), j.Ul)) <= 1e-4, `vertex ${k} ${dot(sub(world(k), j.edge), j.Ul)} m off the road's plane at s ${s}`);
@@ -111,15 +111,15 @@ test('a lane is refused by name: a missing anchor, backwards, too short for its 
   code({ ...ON_STRAIGHT, rejoin: { word: 'w9', along: 0 } }, 'PIT_ANCHOR_MISSING');
   code({ ...ON_STRAIGHT, leave: { word: 'w1', along: 500 }, rejoin: { word: 'w1', along: 100 } }, 'PIT_BACKWARDS');
   code({ ...ON_STRAIGHT, divergeM: 300, mergeM: 300 }, 'PIT_TOO_SHORT');
-  // a walled edge, NAMED (D182: the default bowl is measured and has no wall): an 8 m wall to 60° on both sides
+  // a walled edge, NAMED (the default bowl is measured and has no wall): an 8 m wall to 60° on both sides
   let d = D.appendWord(D.appendWord(D.createDoc(), 'straight', { font: 'flat', handles: { length: 300 } }), 'tight', { font: 'bowl', handles: { ...TIGHT90, wall: 8, psiL: Math.PI / 3, psiR: Math.PI / 3 } });
   d = D.setPitLane(d, { side: 'R', leave: { word: 'w1', along: 50 }, rejoin: { word: 'w2', along: 100 }, divergeM: 40, mergeM: 40 });
   const r = D.resolve(d), p = G.buildPath(r.segments, { step: 0.5 });
   assert.throws(() => buildPitLane(p, r.segments, d.pitLane), (e) => e.code === 'PIT_JOIN_NOT_FLAT');
 });
 
-// D437a: the main mesh's soup and BVH are built ONCE per export (the self-check's, src/geom/bvh.js selfCheck `main`) and handed to laneCheck, which built them a second
-// time (10 s and about 1 GB of heap on the user's 27.6 km lap, P's D437 hand-back). Given them, it finds exactly what it finds building its own.
+// The main mesh's soup and BVH are built ONCE per export (the self-check's, src/geom/bvh.js selfCheck `main`) and handed to laneCheck, which built them a second
+// time (10 s and about 1 GB of heap on a 27.6 km lap, measured). Given them, it finds exactly what it finds building its own.
 test('laneCheck given the main mesh\'s soup and BVH (the self-check\'s, built once) finds exactly what it finds building its own, with and without the join exemption', () => {
   const { path, segs, lane } = track(THROUGH_TURN);
   const main = G.buildMesh(path, segs, { selfCheck: true }), lm = G.buildMesh(lane.path, lane.segments);

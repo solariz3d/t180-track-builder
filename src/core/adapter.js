@@ -90,7 +90,7 @@ const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));   // the 
 // ── THE CROSS-SECTION LAP: the tube, the edge curve, and the pieces that carry them (ref 09 §10) ──────────────────────────────
 const EDGE_MIN_N = 64;      // outer-zone intervals of an edge profile: at least this, and ceil(1.5·e_max) above 43° (the polyline's own sag is e·G″max/(8n²) ≤ 0.05° at n ≥ 47 for e = 150)
 const TUBE_N = 12;          // knots per side of a tube profile: ψ is linear in u, so the polyline is exact at any count; the validator and the stack check read these lines
-const HEARTLINE_FROM = 300; // a tube's roll axis leaves the road centre at this sweep and reaches the tube's own axis at 360 (smoothstep): the heartline is continuous, never a step (seal S2 ii). 300 = 2·CUP_MAX: the last sweep a cup can take over from (its edge is t/2 <= 150), so a tube handing over to a cup or a plain piece has heartline 0 at the joint
+const HEARTLINE_FROM = 300; // a tube's roll axis leaves the road centre at this sweep and reaches the tube's own axis at 360 (smoothstep): the heartline is continuous, never a step. 300 = 2·CUP_MAX: the last sweep a cup can take over from (its edge is t/2 <= 150), so a tube handing over to a cup or a plain piece has heartline 0 at the joint
 
 /** The TUBE cross-section at width w (m) and sweep t (degrees): ψ = (t/2)·|u|/h on each side, a circular arc of radius w/t_rad (ref 09 §10). */
 function tubeProfile(w, t) {
@@ -102,7 +102,7 @@ function tubeProfile(w, t) {
 /**
  * The EDGE profile (ref 09 §10): the middle profile `base` plus e degrees of extra turning over the outer zone, ψ = ψ_mid + e·G(t), t = (|u|/h − s)/(1 − s), G = 3t² − 2t³, on both
  * sides. Its knots are the base's plus nE + 1 equal steps of the outer zone each side (the slice itself and the edge included); ψ_mid at a new knot is the base's own linear
- * interpolation, as the mesh reads it. A piece with no edge never calls this: its profile object is the base, untouched (e = 0 is the identity, seal E3).
+ * interpolation, as the mesh reads it. A piece with no edge never calls this: its profile object is the base, untouched (e = 0 is the identity).
  */
 function edgeProfile(base, e, s, nE, er = e, frame = edgeFrame(base, s, nE)) {   // er: the RIGHT side (u < 0), e the left; equal, it is the symmetric edge exactly as before
   const { P, u, R, mid } = frame;
@@ -119,7 +119,7 @@ function edgeFrame(base, s, nE) {
   u.forEach((x, i) => { const h = x < 0 ? hr : hl, r = h > 0 ? Math.abs(x) / h : 0; R[i] = r; mid[i] = psiAt(P, x); });
   return { P, u, R, mid };
 }
-/** The middle cross-section of piece P at the channel values x: the legacy profileAt, the cup, or the tube; on a split piece (D677 (b), document.js wd) with its right side
+/** The middle cross-section of piece P at the channel values x: the legacy profileAt, the cup, or the tube; on a split piece (document.js wd) with its right side
  *  widened to (w + wd)/2, each right-side knot moved out by (w + wd)/w and its angle kept, so the rim reaches the same angle further out and the left side is untouched. */
 function baseProfileOf(P, x) {
   const b = P.tube ? tubeProfile(x.w, x.t) : P.cup ? cupProfile(P.family, x.w, x.c) : profileAt(P.family, x.w, x.r);
@@ -215,7 +215,7 @@ function cupSegmentsRuns(P, n, at, join = null, tail = null) {
 /**
  * THE MORPH OUT OF A LEGACY CROSS-SECTION. Where the r cap binds, the legacy piece's last profile is the CAPPED shape and the cup's
  * first is the proportional one at the same edge: they agree at the edge and differ inside the road (36.0 mm on a 12 m bowl, 148.2 mm on a 24 m
- * half-pipe, B's score). So the first metres of the cup carry the legacy profile's difference from the cup shape at c(0), fading by smoothstep
+ * half-pipe). So the first metres of the cup carry the legacy profile's difference from the cup shape at c(0), fading by smoothstep
  * over MORPH_M metres: the first row IS the legacy piece's last row (no step), the edge stays c throughout, and past MORPH_M the road is the pure
  * cup shape. Each morph segment is a chord (from the morph profile at its start to the one at its end). Returns the index of the first segment
  * after the zone. `join.profile` is the profile of the segment before the cup (the legacy piece's last).
@@ -347,16 +347,16 @@ function lipOf(R, p0) {
 const lipKey = (R) => (R && R.type === 'road' ? ['h', 'l'].map((ch) => { const v = D.channelAt(R, ch, R.length); return `${v.v},${v.d1}`; }).join(';') + `;${D.valuesAt(R, R.length).kh}` : '');
 
 /**
- * THE ROLL CARRIED THROUGH A JOINT, as built (the user, 2026-11-02, RIBBON CORKSCREW TEST: "on some turns there are bumps from connecting different banking, it is
- * shown completely with the telemetry going through the last straight ribbon section that goes banked 90 degrees all the way around 360 degrees"). Every bank ramp
- * starts and ends at rest (src/core/extend.js), so where the next piece rolls on the same way the roll stopped at the joint and started again: on his 250 m pieces
+ * THE ROLL CARRIED THROUGH A JOINT, as built (2026-11-02, RIBBON CORKSCREW TEST: bumps where pieces of different banking connect, shown by the telemetry
+ * on the last straight ribbon section, banked 90 degrees a piece all the way round 360). Every bank ramp
+ * starts and ends at rest (src/core/extend.js), so where the next piece rolls on the same way the roll stopped at the joint and started again: on its 250 m pieces
  * banking -90° each, from 0.516 °/m mid-piece to 0.006 °/m at every joint, a surge of roll at a wheel off the centre each time.
  * A joint is CARRIED where two road pieces meet with the roll at rest and both roll the same way at their middles (at least CARRY_MIN). The bank at the joint stays
  * the document's; the roll passes through it at the two pieces' joint rate, their bank changes added over their lengths added, with no roll acceleration. Each side
  * of a carried joint is built as a quintic that keeps the bank, its rate and its roll acceleration at both of its ends, so the built roll is C2 throughout:
- *   - a piece carried at both ends: one quintic over the whole piece, joint rate to joint rate (his equal -90° pieces: exactly constant, 0.36 °/m);
+ *   - a piece carried at both ends: one quintic over the whole piece, joint rate to joint rate (its equal -90° pieces: exactly constant, 0.36 °/m);
  *   - a piece carried at one end only: its other half is built as it was, and the carried half runs from its middle (as built there) to the joint.
- * Only the BUILT roll moves, and only on such pieces; the document is not rewritten, so his saved track is carried as it is. Not across a flight (the pieces are
+ * Only the BUILT roll moves, and only on such pieces; the document is not rewritten, so a saved track is carried as it is. Not across a flight (the pieces are
  * adjacent roads), into or out of a tube (its roll axis is the heartline), at the lap's seam, or where a carried half's rate would turn back.
  *   carryOf(doc, i) -> the carry across the joint between pieces i and i + 1, or null: { r, key }, r the roll rate through the joint, rad/m
  */
@@ -397,10 +397,10 @@ function carriedPhiOf(P, left, right) {
   const c = [v0, left.r * h, 0, m.d2 * h * h, m.d1 * h, m.v]; return (s) => (s <= h ? quinticAt(c, s / h) : null);
 }
 /**
- * THE BANK'S CORNERS, as built (the user, 2026-11-03, RIBBON CORKSCREW TEST: "EVERYTIME there is a banked piece that tries to bank back towards center or another
- * banking there are rank bumps"; his picture shows a crease in the road's edge there). A bank ramp starts and ends its roll over a short rounding (about 10 to
- * 20 m, src/core/extend.js), so wherever the roll starts, stops, turns back or changes rate, the roll's ACCELERATION peaked: on his track up to 0.058 °/m², a lift
- * of 295 m/s² at a wheel 10 m out at 170 m/s (his replay: 62 to 134 m/s² where it turns back, holds or starts). After the carry (above), the built bank of each run
+ * THE BANK'S CORNERS, as built (2026-11-03, RIBBON CORKSCREW TEST: bumps wherever a banked piece banks back towards centre or to another bank;
+ * a picture of it shows a crease in the road's edge there). A bank ramp starts and ends its roll over a short rounding (about 10 to
+ * 20 m, src/core/extend.js), so wherever the roll starts, stops, turns back or changes rate, the roll's ACCELERATION peaked: on that track up to 0.058 °/m², a lift
+ * of 295 m/s² at a wheel 10 m out at 170 m/s (its replay: 62 to 134 m/s² where it turns back, holds or starts). After the carry (above), the built bank of each run
  * of road pieces (a flight or a tube ends a run) is read every BANK_DS m; wherever the roll accelerates faster than BANK_BAR (3 g at a wheel 10 m out at 170
  * m/s, the bar the bank ramps' own onset is held to elsewhere), that corner is re-rounded: a window centred where the roll's two straight runs would meet, grown
  * until one quintic across it (the bank, its rate and its acceleration matched at both ends, so the built bank stays C2) accelerates no faster than the bar.
@@ -414,7 +414,7 @@ const BANK_DS = 2;   // m: the built bank is read this often along a run
 const CORNER_MAX = 250;   // m: the longest a window reaches either side of its corner
 const BANK_WILD = 0.1 * Math.PI / 180;   // rad: how far a window may leave the range of the bank it replaces (see build in bankPlan)
 const BANK_TURN_KEEP = 4 * Math.PI / 180;   // rad: how far a window may move the bank where the road turns: inside the lean rows' 5° (core_close_banks_lap), a degree kept for the lean being read off the built path, not the bank
-const TURN_KH = 1 / 600;   // 1/m: a station turns when |κh| is over this (D443's curved station)
+const TURN_KH = 1 / 600;   // 1/m: a station turns when |κh| is over this (the curved station)
 const JOINT_NEAR = 25;   // m: a corner this close to a joint is rounded up to the joint from each side, so the joint keeps its own bank
 // A piece's own bank read every BANK_DS (the document's, before any carry), kept by its BANK CHANNEL (the array, with its knots and length), not by the piece:
 // a turn or climb drag makes a new piece object every step and leaves the bank array as it was, and re-reading a 20 km piece's bank cost 90 ms a step (the
@@ -425,7 +425,7 @@ function docSamples(P) {
   const c = P.channels.phi, hit = BANK_DOC.get(c);
   if (hit && hit.knots === P.knots && hit.length === P.length) return hit.r;
   const n = Math.max(1, Math.round(P.length / BANK_DS)), v = new Float64Array(n + 1);
-  // L141 (pane B): the value alone, by document.js channelValue ("exactly channelAt(P, ch, s).v", the same basis values summed in the same order, its knot vector kept)
+  // The value alone, by document.js channelValue ("exactly channelAt(P, ch, s).v", the same basis values summed in the same order, its knot vector kept)
   if (constantPhi(P)) v.fill(c[0]); else for (let k = 0; k <= n; k++) v[k] = D.channelValue(P, 'phi', (P.length * k) / n);
   const r = { n, v }; BANK_DOC.set(c, { knots: P.knots, length: P.length, r });
   return r;
@@ -433,7 +433,7 @@ function docSamples(P) {
 function bankPlan(doc) {
   const out = doc.pieces.map(() => ({ fn: null, key: '' }));
   const carryFn = doc.pieces.map((P, i) => (P.type === 'road' ? carriedPhiOf(P, carryOf(doc, i - 1), carryOf(doc, i)) : null));
-  const phi1 = (i) => { const P = doc.pieces[i], c = carryFn[i]; return (s) => { const x = c ? c(s) : null; return x === null ? D.channelValue(P, 'phi', s) : x; }; };   // L141: the value alone (channelValue, exactly channelAt's .v)
+  const phi1 = (i) => { const P = doc.pieces[i], c = carryFn[i]; return (s) => { const x = c ? c(s) : null; return x === null ? D.channelValue(P, 'phi', s) : x; }; };   // the value alone (channelValue, exactly channelAt's .v)
   doc.pieces.forEach((P, i) => { if (carryFn[i]) out[i] = { fn: phi1(i), key: `c${carryOf(doc, i - 1) ? carryOf(doc, i - 1).key : ''}|${carryOf(doc, i) ? carryOf(doc, i).key : ''}` }; });
   // runs of road pieces, a flight or a tube between them
   const runs = []; let cur = null;
@@ -456,10 +456,10 @@ function bankPlan(doc) {
     const pieceOf = (s) => { let pos = 0; for (const i of run) { const L = doc.pieces[i].length; if (s <= pos + L + 1e-9) return [i, Math.min(L, Math.max(0, s - pos))]; pos += L; } const i = run[run.length - 1]; return [i, doc.pieces[i].length]; };
     const f1 = run.map((i) => phi1(i));
     const val = (s) => { const [i, t] = pieceOf(s); return f1[run.indexOf(i)](t); };
-    // L141 (pane B): a piece whose turn control points are all exactly 0 turns nowhere (a B-spline of zeros is exactly 0), so it is answered without reading it: a
+    // A piece whose turn control points are all exactly 0 turns nowhere (a B-spline of zeros is exactly 0), so it is answered without reading it: a
     // window's turning test reads 101 stations a try, and on the bank probe's straight road (extend.js probePeak) that was 8.5 of a drag's 58 ms of probes
     const straight = new Set(run.filter((i) => doc.pieces[i].channels.kh.every((x) => x === 0)));
-    const turnsAt = (s) => { const [i, t] = pieceOf(s); if (straight.has(i)) return false; return Math.abs(D.channelValue(doc.pieces[i], 'kh', t)) > TURN_KH; };   // a curved station (D443's)
+    const turnsAt = (s) => { const [i, t] = pieceOf(s); if (straight.has(i)) return false; return Math.abs(D.channelValue(doc.pieces[i], 'kh', t)) > TURN_KH; };   // a curved station
     const h = 0.5, d1 = (s) => (val(Math.min(S[N - 1], s + h)) - val(Math.max(0, s - h))) / (Math.min(S[N - 1], s + h) - Math.max(0, s - h));
     const d2 = (s) => { const a = Math.max(h, Math.min(S[N - 1] - h, s)); return (val(a + h) - 2 * val(a) + val(a - h)) / (h * h); };
     // the run's joints (global s): no window crosses one, so a joint keeps the bank, rate and acceleration its pieces give it, and a piece's edit moves no bank
@@ -585,8 +585,7 @@ function toSegments(doc, { segM = 2, segMFor = null, designKmh = MACH6.designSpe
     const carried = plan[pi].fn;   // the built bank where it is not the document's (bankPlan above)
     const n = nOf(P), at = !carried ? (s) => D.valuesAt(P, s) : (s) => ({ ...D.valuesAt(P, s), phi: carried(s) });
     // the built bank's RATE at a segment's ends, so the geometry rolls through each 2 m segment by the cubic Hermite (src/geom/path.js) instead of its smoothstep,
-    // which brought the roll rate to rest at both ends of every segment: a small joint bump every 2 m wherever the bank changes (the user, 2026-11-03, "I notice
-    // it with my perception"). Where the plan re-laid the bank, the rate is read from it over 5 cm, one-sided at the piece's ends
+    // which brought the roll rate to rest at both ends of every segment: a small joint bump every 2 m wherever the bank changes (a reported case, 2026-11-03). Where the plan re-laid the bank, the rate is read from it over 5 cm, one-sided at the piece's ends
     const rateAt = !carried ? (s) => D.channelAt(P, 'phi', s).d1 : (s) => { const h = 0.05, lo = Math.max(0, s - h), hi = Math.min(P.length, s + h); return (carried(hi) - carried(lo)) / (hi - lo); };
     // the roll's rate at a segment's ends, carried so path.js rolls through it (a cubic Hermite) and not to rest at every end (a smoothstep). Written only where
     // the roll is moving: with both rates 0 the Hermite IS the smoothstep, so a segment that does not roll is built and serialised exactly as before
@@ -595,12 +594,12 @@ function toSegments(doc, { segM = 2, segMFor = null, designKmh = MACH6.designSpe
     const rollRates = (s0, s1) => { if (!rolls) return {}; const r0 = rateAt(s0), r1 = rateAt(s1); return Math.abs(r0) > 1e-12 || Math.abs(r1) > 1e-12 ? { rollRate0: r0, rollRate1: r1 } : {}; };
     let a = at(0);
     if (pi === 0 || doc.pieces[pi - 1].type === 'flight') roll = a.phi;
-    const kind = D.kindOf(P), xs = kind === 'tube' || !!P.edge || (kind === 'cup' && lastKind === 'tube') || D.isWidthSplit(P);   // a tube, an edge, a cup entering from a tube, or a piece whose right side has its own width (D677 (b), read from its values, not its flag, so a reloaded piece builds alike) is built by xsecSegments
+    const kind = D.kindOf(P), xs = kind === 'tube' || !!P.edge || (kind === 'cup' && lastKind === 'tube') || D.isWidthSplit(P);   // a tube, an edge, a cup entering from a tube, or a piece whose right side has its own width (read from its values, not its flag, so a reloaded piece builds alike) is built by xsecSegments
     let join = P.cup && !xs && lastLegacy && lastProfile ? { profile: lastPlain || lastProfile } : null;   // a cup handed over from a legacy cross-section
     if (seam && pi === firstRoad && P.cup) join = { profile: legacyLast(doc.pieces[lastRoad]) };   // the lap's start is a cup that follows the legacy END round the seam
     // a cup piece followed by a LEGACY road piece (a file can hold one; Extend never makes one) fades into that piece's first profile, and so does the
     // lap's last cup piece into the legacy START: the last metres of the cup are the reverse morph (tailZone)
-    // (The user: projecting a tube off a cup road "bugs the track, then eventually turns into a tube"): ONLY a next piece the LEGACY path builds. A tube,
+    // (Projecting a tube off a cup road bugged the track before it turned into a tube): ONLY a next piece the LEGACY path builds. A tube,
     // or a piece with an edge, is built by xsecSegments, which morphs out of the previous piece's own last profile itself (MORPH_M); the fade here rendered such a
     // piece as a legacy bowl (legacyFirst) and bent the PLACED cup's last 10 m into it (17.9° of surface angle on FIRST TRACK) before the tube morphed out of that
     const nextP = doc.pieces[pi + 1];
@@ -659,7 +658,7 @@ function toPath(doc, { step = 0.5, segM = 2, designKmh, cupRuns, cache = null } 
 
 /**
  * THE ROAD CENTRE'S CURVATURE where the roll axis is off the road. The path integrates the heartline curve, and its samples' kvec is that curve's curvature; the road
- * centre of a closed tube is a HELIX round it, which the heartline curve (a straight line) does not show, so the validator would read the spiral's floor at 1 g (seal: 0 against the
+ * centre of a closed tube is a HELIX round it, which the heartline curve (a straight line) does not show, so the validator would read the spiral's floor at 1 g (0 against the
  * helix's 0.0012/m). Every sample of a segment that carries a heartline gets the curvature vector of the road-centre polyline instead (three-point, uneven spacing, exact for a
  * quadratic): κ = (r″ − (r″·t)t)/|r′|². A path with no such segment is returned as it is.
  */

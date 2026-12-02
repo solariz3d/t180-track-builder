@@ -1,5 +1,5 @@
 // markwindow.test.js: node --test app/test/markwindow.test.js
-// L242 (the user, 2026-11-26 00:58: "we should also incorporate the themes for those windows for each theme u know?"): the small windows on the view (a mark's label,
+// The small windows on the view (a mark's label,
 // a handle's readout) and the marks' colours are each theme's own, through tokens that app/core/markwindow.js reads. These rows read the REAL tokens: SIGIL's :root in
 // app/index.html and each skin's [data-theme] blocks in app/themes/<look>.css, var() substituted as the browser does, through app/lib/tokens.js itself.
 'use strict';
@@ -25,7 +25,7 @@ function varsOf(look) {
 }
 const winOf = (vars) => { const el = {}; return { document: { documentElement: el }, getComputedStyle: () => ({ getPropertyValue: (n) => vars[n] || '' }), console: { error() {} } }; };
 const tokensFor = (look) => createTokens(winOf(varsOf(look)), { log: () => {} });
-// L251: the windows are elements (app/core/markwindow.js layer), no longer drawn on a canvas. A stage just big enough for the layer, and the one window it shows for
+// The windows are elements (app/core/markwindow.js layer), no longer drawn on a canvas. A stage just big enough for the layer, and the one window it shows for
 // a box; win.matchMedia answers prefers-reduced-transparency (reduce: true or false)
 function shownWindow(T, box, lines, colour, opts, { reduce = false } = {}) {
   const el = (tag) => ({ tagName: tag.toUpperCase(), style: {}, attrs: {}, children: [], setAttribute(k, v) { this.attrs[k] = String(v); }, append(...k) { this.children.push(...k); }, remove() { this.gone = true; }, isConnected: true, textContent: '' });
@@ -36,9 +36,9 @@ function shownWindow(T, box, lines, colour, opts, { reduce = false } = {}) {
 }
 const LOOKS = ['sigil', ...TH.LOOKS];
 
-// W1 and W2 AMENDED BY NAME (L251, the rule changed: a window is an element over the view, so its look is read off the element's style, not off canvas calls; every
+// W1 and W2 AMENDED BY NAME (the rule changed: a window is an element over the view, so its look is read off the element's style, not off canvas calls; every
 // promise is kept: the look's own font and corner, no two looks alike; with no tokens, square, the veil, the 1.5 px edge in the mark's colour, the type, the words at
-// +6 px, lit 2.5 px. One promise moved with the packet's item 5: a page that sets no blur shows the veil SOLID, where the canvas drew it at 0.92)
+// +6 px, lit 2.5 px. One promise moved: a page that sets no blur shows the veil SOLID, where the canvas drew it at 0.92)
 test('W1: each look\'s window takes that look\'s own font and corner radius (read from its tokens, shown)', () => {
   const seen = {};
   for (const look of LOOKS) {
@@ -83,7 +83,7 @@ test('W4: on every look, bank and turn are told apart (their colours at least 60
   }
 });
 
-// L244 (the user, 2026-11-26 02:23: "yes handle colors per theme"): each look's own mark colours
+// Each look's own mark colours
 const FIELDS = ['bank', 'turn', 'climb', 'width', 'cup', 'length', 'edge'];
 const TODAY = { bank: '#4d86ff', turn: '#b968ff', climb: '#ffd23d', width: '#ff5a5a', cup: '#3ddc6e', length: '#ffffff', edge: '#3fd0c9' };
 const rgbDist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -114,7 +114,7 @@ test('W6: a field\'s hue, wherever it comes from (Build, the landing, the Sculpt
   const strokes = [], ctx = new Proxy({ measureText: (t) => ({ width: String(t).length * 7 }), strokes }, { get: (o, k) => (k in o ? o[k] : () => {}), set: (o, k, val) => { if (k === 'strokeStyle') strokes.push(val); o[k] = val; return true; } });
   const vars = { '--mark-bank': '#000001', '--mark-width': '#000004', '--mark-cup': '#000005', '--mark-length': '#000006' }, frames = [];
   const canvas = { style: {}, setAttribute() {}, getContext: () => ctx, remove() {}, isConnected: true };
-  // (L251: the brush box is an element now: the fixture's document gives one for any tag but the canvas)
+  // (the brush box is an element now: the fixture's document gives one for any tag but the canvas)
   const box = (t) => ({ tagName: t.toUpperCase(), style: {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, append() {}, remove() {}, isConnected: true, textContent: '' });
   const stage = { clientWidth: 900, clientHeight: 600, style: {}, ownerDocument: { createElement: (t) => (t === 'canvas' ? canvas : box(t)) }, getBoundingClientRect: () => ({ left: 0, top: 0 }), isConnected: true, append() {}, addEventListener() {}, removeEventListener() {} };
   const win = { ...winOf(vars), devicePixelRatio: 1, requestAnimationFrame: (f) => { frames.push(f); return frames.length; }, cancelAnimationFrame() {} };
@@ -130,7 +130,7 @@ test('W6: a field\'s hue, wherever it comes from (Build, the landing, the Sculpt
   ov.unmount();
 });
 
-// L249 (the chrome refactor; the packet: "Put their radius on the scale (r1 x the look's factor) and leave fill, sheen and glow as they are"): a label window's corner is
+// The chrome refactor puts the windows' radius on the scale and leaves fill, sheen and glow as they are: a label window's corner is
 // the chrome's smallest step, r1 (2 px at factor 1), times the look's own --radius-factor. It is a plain number, since markwindow.js reads it with parseFloat (its num())
 test('W7: each look\'s window corner is the chrome scale\'s r1 (2 px) times that look\'s radius factor, written as a plain number', () => {
   const got = {}, want = {};
@@ -142,7 +142,7 @@ test('W7: each look\'s window corner is the chrome scale\'s r1 (2 px) times that
   assert.deepEqual(Object.fromEntries(Object.entries(got).map(([k, x]) => [k, String(Number(x))])), want, 'the label window\'s radius per look');
 });
 
-// L251 (the user, 2026-11-26 04:49, on the blur mock: "I like the blur i think..."; the packet: each look's own blur, taken from its own panel's): a window is an element, so
+// Each look's own blur, taken from its own panel's: a window is an element, so
 // what is behind it is blurred. Each look's --mark-win-blur is its #left's backdrop-filter, word for word (SIGIL's in app/index.html, a skin's under its [data-theme]);
 // under prefers-reduced-transparency, or where a page sets no blur (W2), the fill is solid and nothing is blurred
 const css = (f) => fs.readFileSync(path.join(ADIR, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');

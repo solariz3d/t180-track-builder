@@ -1,6 +1,6 @@
 // lighthull.test.js: node --test test/lighthull.test.js   (four exports of one fixture and their reads, about a minute)
-// THE LIGHT HULL (src/export/lighthull.js; the user, 2026-11-02 07:01: "does the new apron and undertrack make more geometry to lag assetto?", 07:05: "if people
-// make cool underneath textures, the simplification must not mess with the image beyond the curve distortion"). test/fixtures/light-hull-2026-11-02.t180track is an
+// THE LIGHT HULL (src/export/lighthull.js: less underside geometry in AC, and a simplification that does not distort an underside texture beyond
+// the curve). test/fixtures/light-hull-2026-11-02.t180track is an
 // open track 27 m wide: a straight, a banked sweeper, an esse, a twist, and a climb up through vertical and over, every channel held. It is exported through the test
 // route with the page's own textures (app/core/textures.js, as the page exports) and without, each with the light hull and without it (`lightHull: false`), and the
 // scenes AC is given (acScene) are read whole. The full bottom is TODAY's: its uvs are the mapping the light one must keep.
@@ -215,7 +215,7 @@ test('vertex for vertex: the light hull has no boundary edge the full one does n
 });
 
 // A light piece's two end rows are whole (every column), and the strip off a whole end row is one row long, so a piece ends on the full skin's own last cell.
-// It was so only where the piece kept fewer columns than the whole row: a piece that keeps every column (a twist, or his CRAZY TEST's last 200 m) ran its end
+// It was so only where the piece kept fewer columns than the whole row: a piece that keeps every column (a twist, or the CRAZY TEST track's last 200 m) ran its end
 // strip 20 m long onto the row, and the export's final-scene check, which reads an open route's last 4 m by the path sample nearest each triangle's centre, read
 // that end row as a line of sky (CRAZY TEST, s 19,649, 36 edges). Read on the fixture unmerged and textured (v runs on along the road): a light piece is a
 // bottom node the full export has under the same name with a different triangle count, and a cell is a full cell node's own v span.
@@ -254,7 +254,7 @@ test('a scene with no equation-core road to lighten is returned as it is', () =>
 });
 // Where the bottom itself ends (an open route's two ends) its last 2 m is the full skin's own cell: a light piece stops a cell short. The export's final-scene check
 // (src/export/finalscene.js) reads an open edge within 4 m of the route's end as the end, by the path sample nearest each triangle's centre; a light triangle
-// 40 m long ending there has its centre far up the road, so the same end row read as a line of sky (his CRAZY TEST, s 19,649, 36 edges)
+// 40 m long ending there has its centre far up the road, so the same end row read as a line of sky (the CRAZY TEST track, s 19,649, 36 edges)
 /** A plain straight open route, 300 m of a flat bowl, as the TEST route exports it, textured: its bottom is one stretch end to end, with long steps along. */
 function straightOf(light) {
   const key = `straight|${light}`;

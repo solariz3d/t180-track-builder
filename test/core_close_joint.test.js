@@ -1,6 +1,6 @@
 // core_close_joint.test.js: node --test test/core_close_joint.test.js
-// D431 (the user, 2026-10-22 09:17 and 09:49, TEST TRACK 10 and TEST 10: "towards the end there is a bump as the gen came out a bit higher than the end of the
-// track was so it made a hump"; 09:20: "remember not to fix the track itself, but the close loop generation itself to be more accurate and smooth"). Finish to start
+// (a reported case, 2026-10-22, TEST TRACK 10 and TEST 10: near the end a hump, where the generated close came out higher than the track's end; the fix is to
+// the close loop's generation, never to the track itself). Finish to start
 // lays a route and closes it with close.js's WINDOWED close; the climb and turn it must add came out of the window's control points unevenly: at each joint between
 // the new pieces the turn and climb rates went one way and then the other within a knot or two (TEST TRACK 10's p42|p43 kh: -0.15, -11.81 | -23.54 against -6 to
 // -7 either side; TEST 10's p22|p23 kv: 0.02, -0.58 | -0.58, -1.19 against -0.30). GEOMETRY tier.
@@ -18,7 +18,7 @@
 //   2  TEST 10's open lap (the same, private): the same
 //   3  a lap built here that ends 212 m below its start, level (so the finish must climb): the same
 //   4  a windowed close rolls the road as gently as the bank allows: core_close_local's lap with its start banked 57° closes in its last 200 m under the
-//      roll-rate bar (it rolled 2.343°/m before D431 and was refused)
+//      roll-rate bar (it rolled 2.343°/m before this fix and was refused)
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -88,7 +88,7 @@ test('row 3: a lap that ends 212 m below its start, level, finishes with no bump
 });
 
 test('row 4: a windowed close rolls the road as gently as the bank allows: a 57° start closes in the last 200 m under the roll-rate bar', () => {
-  // core_close_local.test.js's lap, nearLap and bankedStart, verbatim (its row 4 used this 57° start for the refusal until D431)
+  // core_close_local.test.js's lap, nearLap and bankedStart, verbatim (its row 4 used this 57° start for the refusal until this fix)
   const R = 180, Q = (Math.PI * R) / 2;
   let lap = extend(D.createDoc('local'), { length: 300, family: 'bowl' });
   for (let i = 0; i < 4; i++) lap = extend(lap, { length: Q, transition: 40, targets: { kh: 1 / R } });

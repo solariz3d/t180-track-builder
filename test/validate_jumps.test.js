@@ -79,7 +79,7 @@ test('the touchdown x is where the flight meets the landing road, interpolated',
 test('reach: a drop deeper than dist·tan10° + ½·6.5 g·(dist / 375 km/h)² is unreachable (FINDINGS.md:312-313)', () => {
   // the formula as FINDINGS.md:313 states it and tools/read_track.cjs:151 implements it, worked by hand:
   // 65·tan10° + ½·6.5·9.81·(65/104.1667)² = 11.461 + 12.414 = 23.876 m;  226 m: 39.850 + 150.076 = 189.926 m.
-  // FINDINGS.md:313's prose says 'about 21 m' and 'about 100 m'; those do not re-derive from the formula (hand-back).
+  // FINDINGS.md:313's prose says 'about 21 m' and 'about 100 m'; those do not re-derive from the formula.
   close(reachDrop(65), 23.876, 0.001, '65 m'); close(reachDrop(226), 189.926, 0.001, '226 m');
   const D = 65, th = deg(2), b = reachDrop(D);
   assert.strictEqual(J.checkJump({ D, dh: -(b - 0.01), thetaRad: th, v: 200, landingRoad: ramp(D, -(b - 0.01)) }).reachable, true);
@@ -105,7 +105,7 @@ test('validate: a flat 40 m jump reports both landings, the gap and the climb, f
   assert.strictEqual(j.reachable, true);
 });
 
-// CHANGED D250 (the user: jumps are tuned by driving them): a jump the car is not caught on WARNS in the lap proof (lap.warn) and no longer fails the
+// CHANGED (jumps are tuned by driving them): a jump the car is not caught on WARNS in the lap proof (lap.warn) and no longer fails the
 // lap (lap.where). The row's subject, the uncaught jump named with its fall, stands.
 test('validate: a jump taken too slowly is not caught, and a closed lap over it WARNS with the reason (D250), without failing on it', () => {
   const { path, segs } = jumpPath(20, { drop: 1 });   // 20 m/s over 40 m falling 1 m: short at either fall
@@ -115,8 +115,8 @@ test('validate: a jump taken too slowly is not caught, and a closed lap over it 
   assert.ok(!r.lap.where.some((w) => /^jump-not-caught/.test(w.reason)), 'not a reason the lap fails');
 });
 
-// CHANGED 2026-09-27 (D170): "not a failure" was the rule until the librarian's item 3 ("an open end must sit on
-// road"). The jump itself is still pending, not failed; the HEAD, in the air, is now red.
+// CHANGED 2026-09-27: "not a failure" was the rule until an open end had to sit on
+// road. The jump itself is still pending, not failed; the HEAD, in the air, is now red.
 test('validate: an open head that ends in the air is a pending jump, and the head in the air is red', () => {
   const run = X.straight(50, { seg: 0 }), gap = X.straight(20, { seg: 1, start: [0, 0, 50], s0: 50 }).slice(1);
   const r = validate(X.pathOf([...run, ...gap]), [X.seg({ speed: 100 }), X.seg({ id: 'j', kind: 'gap', word: 'jump', speed: 100 })]);
@@ -124,7 +124,7 @@ test('validate: an open head that ends in the air is a pending jump, and the hea
   assert.deepStrictEqual(r.red.map((x) => x.reason), ['head-in-the-air']);
 });
 
-// ── D179 addendum: validation REPORTS a jump with no forward gap, it never throws (A's soak finding, captured-17) ──
+// ── validation REPORTS a jump with no forward gap, it never throws (a soak finding, captured-17) ──
 /** A jump whose landing road starts `gapM` m along the take-off direction from the lip: 0 = straight below, < 0 = behind. */
 function backwardJump(gapM, closed = false) {
   const run = X.straight(100, { seg: 0 });
@@ -152,8 +152,8 @@ test('validate: a closed lap over a jump with no forward gap FAILS with that rea
   assert.ok(r.lap.where.some((w) => w.reason === 'jump-gap-not-forward'), JSON.stringify(r.lap.where));
 });
 
-// ── the landing search covers the jump's own landing ramp (the ripple, p-d182-ripple-E) ──
-// The measured jump (81 m gap, 14 m drop: A's D182 vocabulary) at 755 km/h: the 3.2 g flight comes down about 152 m past
+// ── the landing search covers the jump's own landing ramp (the ripple) ──
+// The measured jump (81 m gap, 14 m drop: the measured vocabulary) at 755 km/h: the 3.2 g flight comes down about 152 m past
 // the landing lip, and resolve sizes the jump's landing ramp (about 162 m) to catch it. Validation searched only 150 m of
 // landing road, so a touchdown ON the ramp read as a miss. Named inputs, so it holds under either vocabulary.
 test('validate: a landing on the jump\'s own ramp more than 150 m past the lip is found (the search covers the ramp)', () => {

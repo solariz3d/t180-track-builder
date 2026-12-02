@@ -133,7 +133,7 @@ test('xsec extendOptions: bank winds past ±180 (the spiral, S1 iv)', () => {
 test('xsec extendOptions: the new fields take the "at start" box like the others', () => {
   const o = extendOptions({ length: 100, edge: '15', start: '0.8', tube: '90', atStart: { edge: true, start: true, tube: true } });
   // AMENDED (the rule changed: an edge at start ramps as long as the roll amber needs; 15° from 0 is 35.4 m, was 20 m). The edge start and the tube keep 20 m.
-  // AMENDED (the rule changed, 2026-10-30, the user's "F looks good we can try it": a bank, cup or edge at start is candidate F, a 20 m rise as laid then a fade over a 300 m ramp, or the roll bar's length where that is longer, app/core/panel.js crossStartM / startShapeOf): 15° of edge wants F's 300 m, held to half this 100 m piece: 50 m (was 35.4). The edge start and the tube keep 20 m.
+  // AMENDED (the rule changed, 2026-10-30: a bank, cup or edge at start is candidate F, a 20 m rise as laid then a fade over a 300 m ramp, or the roll bar's length where that is longer, app/core/panel.js crossStartM / startShapeOf): 15° of edge wants F's 300 m, held to half this 100 m piece: 50 m (was 35.4). The edge start and the tube keep 20 m.
   assert.deepEqual(o.transition, { [E]: 50, [S]: 20, [T]: 20 });
   const short = extendOptions({ length: 12, edge: '15', atStart: { edge: true } });
   assert.deepEqual(short.transition, { [E]: 12 }, 'held to the piece when it is shorter than 20 m');
@@ -164,8 +164,8 @@ test('xsec headState (A\'s core): a non-tube head shows tube sweep 0 ("none"); a
 });
 
 // ── the panel ──
-// AMENDED (2026-10-18): the field these rows type was "edge angle °"; it is now "left edge °" (the user: "there is the right edge but not the left edge
-// tweak"). Only the label moved: it is the same input on the same channel e, so every rule below is unchanged. Typed alone it now leaves the right side as it
+// AMENDED (2026-10-18): the field these rows type was "edge angle °"; it is now "left edge °", beside the right edge
+// field. Only the label moved: it is the same input on the same channel e, so every rule below is unchanged. Typed alone it now leaves the right side as it
 // was (app/test/core-carry.test.js), where these rows assert only e.
 test('xsec panel: the three fields are on the panel and show the head; left as shown they send nothing', async () => {
   const p = await mountPanel(stubXsec);
@@ -186,7 +186,7 @@ test('xsec panel: a changed field is a target, and its cell shows the DOCUMENT, 
   assert.equal(p.cell('tube'), '0.00° → 179.13°', 'tube from → to');
   p.box('left edge °').checked = true; p.box('left edge °').oninput();
   // AMENDED (the rule changed: 15° of edge from the head's 0 ramps over 35.4 m, was 20 m)
-  // AMENDED (the rule changed, 2026-10-30, the user's "F looks good we can try it": a bank, cup or edge at start is candidate F, a 20 m rise as laid then a fade over a 300 m ramp, or the roll bar's length where that is longer, app/core/panel.js crossStartM / startShapeOf): half this 100 m piece, 50 m (was 35.4)
+  // AMENDED (the rule changed, 2026-10-30: a bank, cup or edge at start is candidate F, a 20 m rise as laid then a fade over a 300 m ramp, or the roll bar's length where that is longer, app/core/panel.js crossStartM / startShapeOf): half this 100 m piece, 50 m (was 35.4)
   assert.deepEqual(p.opts().transition, { [E]: 50 }, 'the edge\'s at-start box');
 });
 // Each field redraws on its OWN (X11): the row above types the tube last, and the tube's handler redraws every cell, so it could not see an edge or
@@ -271,13 +271,13 @@ test('xsec panel: a refusal the REAL core makes on Extend is shown in the panel 
   assert.match(p.message(), /^[A-Z][A-Z_]+: /, `the message carries the core's refusal name: "${p.message()}"`);
   assert.equal(p.shell.getState().history.present.pieces.length, 0, 'and nothing was placed');
 });
-// AMENDED THIS ROW BY NAME (the user, 18:21-18:24: the bank "continues after 360 forever instead of resetting back to 0 ... same for -360"): it was "xsec panel:
+// AMENDED THIS ROW BY NAME (the bank went on past 360 instead of resetting to 0, and the same for -360): it was "xsec panel:
 // the bank field takes 360 and −540 and reads them back (S1 iv)". The field still takes any number (no min or max), but the bank keeps within ONE turn and keeps its sign,
 // shown and applied: 360 is 0 (no roll), -540 is -180. The core still winds whatever it is given (unchanged).
-// AMENDED AGAIN BY NAME (the user, 2026-11-02: "when you make the track go all the way around say -360 degrees, it only hits 359.99 and then glitches out, so if you
-// make a spiral it wont go all the way around without glitching"): exactly one turn is a FULL TURN of roll, not none. 360 rolls the road all the way round, and the
+// AMENDED AGAIN BY NAME (2026-11-02: a roll typed to -360 stopped at 359.99 and then broke, so a spiral could not
+// go all the way around): exactly one turn is a FULL TURN of roll, not none. 360 rolls the road all the way round, and the
 // field reads the bank as it is, 360 (stored to six places, a full turn is 359.99998°, which the one-turn rule keeps); past one turn it still wraps (-540 is -180).
-// AMENDED A THIRD TIME BY NAME (D677; the user, 2026-11-26 23:00, lighthouse exo_memory/briefs/t180_unmakeable_shapes.md:49-50: past a full turn the bank shown resets to 0 while the road carries the extra degrees into the next turn): it was "... 360 is a full turn of roll, and -540 is -180 (D259)". The field still shows the bank within one
+// AMENDED A THIRD TIME BY NAME (2026-11-26: past a full turn the bank shown resets to 0 while the road carries the extra degrees into the next turn): it was "... 360 is a full turn of roll, and -540 is -180". The field still shows the bank within one
 // turn, its sign kept (-180); a typed -540 is now laid as typed, so the road rolls to -540 instead of -180
 test('xsec panel: the bank field takes any number and shows it within one turn, its sign kept: 360 is a full turn of roll, and -540 rolls to -540 and shows -180 (D259, D677)', async () => {
   const p = await mountPanel();
@@ -288,8 +288,8 @@ test('xsec panel: the bank field takes any number and shows it within one turn, 
   p.type('length m', 300); p.type('bank °', -540); p.button('Extend').onclick();
   assert.equal(p.field('bank °').value, '-180'); assert.ok(Math.abs(head() + 540) < 1e-6, `-540 rolls to -540: ${head()}`);
 });
-// The spiral he laid on RIBBON CORKSCREW TEST: 250 m pieces banking -90° each. Typed -360 after -270, the last piece rolls on the same way to a full turn; before, the
-// field sent 0 (-360 kept within one turn), so that piece rolled 270° BACK to upright: the glitch at "359.99".
+// The spiral laid on RIBBON CORKSCREW TEST: 250 m pieces banking -90° each. Typed -360 after -270, the last piece rolls on the same way to a full turn; before, the
+// field sent 0 (-360 kept within one turn), so that piece rolled 270° BACK to upright: the glitch at 359.99.
 test('xsec panel: a spiral of -90° pieces typed on to -360 rolls the last piece on the same way to a full turn, never back', async () => {
   const p = await mountPanel(), head = () => p.shell.headState().phi * 180 / Math.PI;
   for (const b of [-90, -180, -270, -360]) { p.type('length m', 250); p.type('bank °', b); p.button('Extend').onclick(); }
@@ -369,7 +369,7 @@ test('xsec the panel loads in the webview loader with no node built-in (D186)', 
   assert.equal(typeof P.extendOptions, 'function');
   assert.equal(P.extendOptions({ length: 10, edge: '5' }).targets[E], 5);
 });
-// The user, 2026-10-18: "it should be able to go into the negatives"): the two edge fields take a number below 0, which the core places (its floor is
+// (2026-10-18) The two edge fields take a number below 0, which the core places (its floor is
 // the core's, against the profile under it: test/core_edgeneg.test.js)
 test('xsec panel: the left and right edge fields take a negative number, with no min, and Extend places it (D406)', async () => {
   const p = await mountPanel();

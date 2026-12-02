@@ -77,8 +77,8 @@ pub fn names_with_ext(dir: &Path, ext: &str) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// THE TEST APP-DATA SEAM (found in a review; the real fix for a 09:06 incident, when a window test run shared the user's folder while his
-/// app started): when and ONLY when the app was LAUNCHED with T180_TEST_APP_DATA set to an existing absolute folder, every file the app keeps
+/// THE TEST APP-DATA SEAM (found in a review; the real fix for a 09:06 incident, when a window test run shared the real app data folder while the
+/// app was in use): when and ONLY when the app was LAUNCHED with T180_TEST_APP_DATA set to an existing absolute folder, every file the app keeps
 /// (tracks, backups, the autosave, the AC folder and the launch setting) lives there instead. Like T180_TEST_EXPORT_FOLDER, a page cannot set a
 /// process's environment and nothing in normal use sets this one, so normal use always gets the real app data folder.
 pub fn test_app_data(var: Option<String>) -> Option<PathBuf> {
@@ -157,7 +157,7 @@ fn delete_piece(app: tauri::AppHandle, name: String) -> Result<(), String> {
     delete_piece_file(&pieces_dir(&app)?, &name)
 }
 
-// A SAVED PIECE'S RECIPE: `<name>.t180recipe` beside `<name>.t180piece` in the pieces folder (L238; the user, 2026-11-25 07:02: a saved piece should show the numbers that made it). The page's JSON, kept and
+// A SAVED PIECE'S RECIPE: `<name>.t180recipe` beside `<name>.t180piece` in the pieces folder (a saved piece shows the numbers that made it). The page's JSON, kept and
 // returned as text; the piece file is not changed (it refuses unknown fields, src/core/piece.js), so an older build reads the piece as ever and never lists a recipe (names_with_ext asks for
 // the piece's extension). Replaced on a new save (it is a note about the piece, not the piece), absent is None, and deleting an absent one is quiet.
 pub fn recipe_file(dir: &Path, name: &str) -> Result<PathBuf, String> {
@@ -705,7 +705,7 @@ fn get_ac_root(app: tauri::AppHandle) -> Result<Option<String>, String> {
     Ok(ac::root_or_find(&data_dir(&app)?, &ac::steam_path)?.map(|p| p.to_string_lossy().into_owned()))
 }
 
-// (L243) A REFERENCE TRACK, read only: the installed tracks and layouts under the AC folder's content/tracks (the folder get_ac_root gives), and one
+// A REFERENCE TRACK, read only: the installed tracks and layouts under the AC folder's content/tracks (the folder get_ac_root gives), and one
 // layout's AI line up to its grid, as raw bytes (an ArrayBuffer on the page), for the shadow layer src/reference/ribbon.js draws. src/reference.rs.
 fn reference_tracks_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let root = ac::root_or_find(&data_dir(app)?, &ac::steam_path)?.ok_or_else(|| "no Assetto Corsa folder is known yet: pick it in Settings".to_string())?;
@@ -722,7 +722,7 @@ fn read_reference_line(app: tauri::AppHandle, track: String, layout: String) -> 
     Ok(tauri::ipc::Response::new(reference::read_shape(&reference_tracks_dir(&app)?, &track, &layout)?))
 }
 
-// (L250) the same layout's ROAD from its kn5 files: only the meshes AC counts as valid track, as positions and 16-bit indices in raw bytes
+// the same layout's ROAD from its kn5 files: only the meshes AC counts as valid track, as positions and 16-bit indices in raw bytes
 // (src/kn5road.rs, the format in its header), never the files themselves (450 to 634 MB for three tracks on L). Off the page's thread: a read takes
 // hundreds of milliseconds.
 #[tauri::command]

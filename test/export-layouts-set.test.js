@@ -1,5 +1,5 @@
-// export-layouts-set.test.js: node --test test/export-layouts-set.test.js. D361 part 2: several tracks as ONE AC track folder,
-// laid out the way track N lays out its layouts (exo_memory/handback/p-d360-acside-E_2026-10-17.md §1), read back the
+// export-layouts-set.test.js: node --test test/export-layouts-set.test.js. Several tracks as ONE AC track folder,
+// laid out the way track N lays out its layouts, read back the
 // way Content Manager finds layouts (cmLayouts below: AcTools TrackObject.cs, master e5e5c94b), the main layout by "priority",
 // and a re-export that removes a dropped layout's own files and touches nothing it did not write. Temp folders only.
 'use strict';

@@ -1,6 +1,6 @@
 // core_width_at_start_f.test.js: node --test test/core_width_at_start_f.test.js
-// THE WIDTH AT START TAKES F TOO (the user, 2026-10-30 22:23, a 1,000 m piece after a 32 m road with width 55 ticked "start": the road flared out in a short wedge
-// at the joint; "the start should work the same for the width as well, so it gradually comes in"). A ticked width now lays F's shape as bank, cup and edge do
+// THE WIDTH AT START TAKES F TOO (a reported case, 2026-10-30, a 1,000 m piece after a 32 m road with width 55 ticked "start": the road flared out in a short wedge
+// at the joint; the width should come in gradually, as the others do). A ticked width now lays F's shape as bank, cup and edge do
 // (app/core/panel.js startShapeOf, src/core/extend.js startShapes): a 20 m rise as laid, then the fade, over a 300 m ramp, capped at half the piece. Width has no
 // roll bar, so its ramp is 300 m unless the piece is shorter.
 'use strict';

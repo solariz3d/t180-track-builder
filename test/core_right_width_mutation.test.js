@@ -1,13 +1,13 @@
 // core_right_width_mutation.test.js: node --test test/core_right_width_mutation.test.js   (under the heavy-run lock, --max-old-space-size=4096)
-// D677 (b), THE RIGHT SIDE'S OWN WIDTH: each mutant changes the new code in ONE way (one exact string replacement, in a temporary copy of src/, tools/ and app/
+// THE RIGHT SIDE'S OWN WIDTH: each mutant changes the new code in ONE way (one exact string replacement, in a temporary copy of src/, tools/ and app/
 // without its tests), and the right width's rows (test/core_right_width.test.js and app/test/core-right-width-panel.test.js) run against the copy, whole.
 // "Applied" means the replaced string occurs EXACTLY once; "caught" means at least one row FAILED on the mutant. The CONTROL runs both files on an unmutated
-// copy, so a copy that is missing a file cannot make every mutant look caught. Built as core_sharp_mutation.test.js is (D194b, D352).
+// copy, so a copy that is missing a file cannot make every mutant look caught. Built as core_sharp_mutation.test.js is.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path');
-const IR = require('./inner_run.js');   // D352: a crashed inner run reads NOT TESTED
+const IR = require('./inner_run.js');   // a crashed inner run reads NOT TESTED
 const { spawnSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const DOC = 'src/core/document.js', AD = 'src/core/adapter.js', EX = 'src/core/extend.js', CL = 'src/core/close.js', PI = 'src/core/piece.js', SH = 'src/core/sharp.js';
@@ -21,10 +21,10 @@ const MUTANTS = [
   { id: 'R4 a text with wd reads back without its split flag', edits: [[DOC, "...(has('wd') ? { split: true } : {})", '']] },
   { id: 'R5 roadPiece drops the split flag', edits: [[DOC, '...(tube ? { tube: true } : {}), ...(split ? { split: true } : {})', '...(tube ? { tube: true } : {})']] },
   { id: 'R6 an unspecified wd on a split piece does not continue from the piece before', edits: [[DOC, "(OFFSETS.includes(ch) || ch === 'wd')", 'OFFSETS.includes(ch)']] },
-  // LEFT OUT (L258, pane B): R7 'a piece with no split has no wd at its end' (pieceEnd's `if (!P.split) out.wd = { v: 0, m: 0 };` removed) is EQUIVALENT
+  // LEFT OUT: R7 'a piece with no split has no wd at its end' (pieceEnd's `if (!P.split) out.wd = { v: 0, m: 0 };` removed) is EQUIVALENT
   // on every road piece the core makes: roadPiece, parse (parseChannel: an optional channel the text lacks takes its default) and a placed saved piece
   // (piece.js, the defaults filled) each give a piece with no split a wd of 0s, from which pieceEnd reads { v: 0, m: 0 } itself. It differs only on a road
-  // object made by hand with no wd array (pane B's scratch survivors.js), which none of pieceEnd's callers is given. The other six survivors of the first run
+  // object made by hand with no wd array (a scratch script), which none of pieceEnd's callers is given. The other six survivors of the first run
   // (R6, R18 to R22) each have a row now, seen red against it
   // the document's own domain
   { id: 'R8 a split piece is not checked at all', edits: [[DOC, '    if (P.split) checkSplit(P, at);', '']] },
@@ -48,11 +48,11 @@ const MUTANTS = [
   { id: 'R23 close joins a split end to an unsplit one', edits: [[CL, 'if (!!F.split !== !!L.split) {', 'if (false) {']] },
   { id: 'R24 a run with a right width is saved', edits: [[PI, 'if (roads.some(D.isWidthSplit)) throw', 'if (false) throw']] },
   { id: 'R25 Sharp probes a split head with its sides equal', edits: [[SH, 'if (from.wd && from.wd.v) first.wd = from.wd.v;', '']] },
-  // L258 F1 (pane O's read): a saved piece added at a split head, refused in his words
+  // a saved piece added at a split head, refused in the panel's own words
   { id: 'R26 a saved piece at a split head is refused in the stored channel\'s name', edits: [[PI, "if (e.code === 'JOINT' && onlyRightWidth(doc, head, run))", 'if (false)']] },
   { id: 'R27 any joint refused at a split head is said as the right width\'s', edits: [[PI, ' !== null && D.jointProblem({ ...head, wd: { v: D.OPT_DEFAULT.wd, m: 0 } }, P, kind) === null;', ' !== null;']] },
   { id: 'R28 SPLIT_HEAD gives the width with all its decimals, not as his field shows it', edits: [[PI, 'const shown2 = (x) => Math.round(x * 100) / 100;', 'const shown2 = (x) => x;']] },
-  // L258 F2 (pane O's delta read): a right width typed as the width is shown is back to the width
+  // a right width typed as the width is shown is back to the width
   { id: 'P6 a right width typed as the width is shown is measured from the width\'s hidden decimals', edits: [[PA, ' if (backToWidth(wR, ref)) targets.wd = 0;', '']] },
   { id: 'P7 a later right width change typed as the width is shown is measured from its hidden decimals', edits: [[PA, 'return backToWidth(then, ref) ? 0 : then - ref;', 'return then - ref;']] },
   { id: 'P8 a right width typed as the width is shown is the width also beside a typed width', edits: [[PA, 'targets.w === undefined && typed === near2(ref)', 'typed === near2(ref)']] },
@@ -74,9 +74,9 @@ function tree() {
 function runTests(dir) {
   const args = ['--max-old-space-size=4096', '--test', ...FILES.map(([d, f]) => path.join(dir, d, f))];
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'NODE_TEST_CONTEXT'));
-  const tap = path.join(dir, '.inner-run.tap');   // D352: a TAP copy, the only place a dead file's exit code shows
+  const tap = path.join(dir, '.inner-run.tap');   // a TAP copy, the only place a dead file's exit code shows
   const r = spawnSync(process.execPath, [...IR.reporterArgs(tap), ...args], { cwd: dir, env, encoding: 'utf8', timeout: 20 * 60 * 1000 });
-  const crashed = IR.crashesIn(tap);   // D352: a file that died natively counts 1 failure and ran none of its tests: NOT TESTED, never caught
+  const crashed = IR.crashesIn(tap);   // a file that died natively counts 1 failure and ran none of its tests: NOT TESTED, never caught
   if (crashed.length) throw new Error(IR.notTested(crashed));
   const out = (r.stdout + r.stderr).replace(/\x1b\[[0-9;]*m/g, ''), n = (k) => Number((out.match(new RegExp(`ℹ ${k} (\\d+)`)) || [])[1]);
   return { tests: n('tests'), pass: n('pass'), fail: n('fail'), skipped: n('skipped'), out };
@@ -85,7 +85,7 @@ test('CONTROL: both right-width row files pass on an unmutated copy of src/, too
   const dir = tree();
   try { const r = runTests(dir); assert.ok(r.tests >= 20 && r.fail === 0, `tests ${r.tests}, fail ${r.fail}\n${r.out.slice(-1500)}`); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
-// D352: a crashed inner run is no verdict. The stand-in puts the machine's crash (test/inner_run.js STANDIN) at the top of the first mutant's file
+// A crashed inner run is no verdict. The stand-in puts the machine's crash (test/inner_run.js STANDIN) at the top of the first mutant's file
 test('a crashed inner run reads NOT TESTED, never a verdict (the crash stand-in, D352)', () => {
   const m0 = MUTANTS[0], dir = tree();
   try {

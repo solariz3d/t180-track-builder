@@ -1,4 +1,4 @@
-// app/test/hovertip.test.js: the hover card (app/hovertip.js, D581). node --test app/test/hovertip.test.js
+// app/test/hovertip.test.js: the hover card (app/hovertip.js). node --test app/test/hovertip.test.js
 // On a small fake document (the card's look is the page's; texture-page.test.js reads it in every look): what nobody sees by looking.
 //   1  over a titled element the title moves to data-tip at once (no Windows tooltip), the card shows its words after the delay, and leaving puts the title back
 //   2  inside a titled element (a box in its row) the row's words show; moving between the row and its box neither hides nor restarts the card
@@ -7,7 +7,7 @@
 //   5  a title set while the element is hovered (the turn box's hint) is moved aside again, and the shown card says the new words
 //   6  an element with no title shows nothing; the card has no tabindex, is a tooltip, and is drawn as the look draws its menus
 //   7  a titled box inside a titled row (the "early" box in its span): while the box is hovered NO element from it up to the document keeps a title (else Windows
-//      draws the row's tooltip beside the card; the user, 2026-11-10: "it shows both the designed explanation window, and the auto windows hove window explanation");
+//      draws the row's tooltip beside the card, a reported case of 2026-11-10: both windows showed at once);
 //      the card says the box's words, and leaving puts both titles back as they were
 //   8  a title set on such a row while its box is hovered (the readout box's reason) is moved aside again, and the one put back on leaving is the new one
 'use strict';

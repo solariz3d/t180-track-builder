@@ -1,5 +1,4 @@
-// Tests for validation while the user builds (the user, 12:20: "youre not the one who builds the track, the user
-// does"; docs/INTERFACES.md §4): validate() on an OPEN track, and revalidate() after appending one segment at the head,
+// Tests for validation while the user builds (docs/INTERFACES.md §4): validate() on an OPEN track, and revalidate() after appending one segment at the head,
 // which must equal a full validate() exactly while carrying, not recomputing, what the append cannot change.
 'use strict';
 const test = require('node:test');
@@ -38,7 +37,7 @@ test('an OPEN track: no lap result, only the reason, and no red at the open end'
   assert.deepStrictEqual(r.red, []);
 });
 
-// CHANGED 2026-09-27 (D170): the head in the air was exempt; it is now red, `head-in-the-air`, the librarian's item 3
+// CHANGED 2026-09-27: the head in the air was exempt; it is now red, `head-in-the-air`
 // ("an open end must sit on road"). What stays true is kept: no gap-in-road red, and the jump pending, not failed.
 test('an OPEN track whose head is a gap (mid-build): no gap-in-road red, the jump is pending, and the head in the air is red', () => {
   const { path, segs } = grow([[X.seg({ speed: 150 }), straightPiece(80)], [X.seg({ id: 'g', kind: 'gap', word: 'straight', speed: 150 }), straightPiece(20)]]);
@@ -89,7 +88,7 @@ test('a gap in the road well before the head stays red through two appends in a 
   assert.deepStrictEqual(v2, validate(b.path, b.segs), 'after one append');
   assert.deepStrictEqual(v3, validate(c.path, c.segs), 'after the second append');
 });
-// AMENDED (D432): the 2 m stack is information since D432, and a piece lying ON the old road is red as self-intersection (the clip test). The row's rule is the
+// AMENDED: the 2 m stack is now information, and a piece lying ON the old road is red as self-intersection (the clip test). The row's rule is the
 // same (what a new piece does to OLD stations is found incrementally exactly as a full validate finds it); it is held for both now: 1.5 m over (info), and on it (red)
 test('a new piece laid over the old road marks the OLD road too, exactly as a full validate does: 1.5 m over in info, lying on it red', () => {
   // the append jumps back over the start (a hole too, which is fine: the point is the stack on OLD stations)
@@ -142,7 +141,7 @@ test('revalidate without a previous result is a full validate', () => {
   assert.deepStrictEqual(revalidate(null, path, segs, 0), validate(path, segs));
 });
 
-// AMENDED (D432): the head piece now lies ON the old road (a clip, red as self-intersection) rather than 1.5 m over it (information since D432), so the row
+// AMENDED: the head piece now lies ON the old road (a clip, red as self-intersection) rather than 1.5 m over it (now information), so the row
 // still drops a RED the old piece made, as a full validate does
 test('an EDIT of the head piece (not only an append): a clip the old piece made is dropped, as in a full validate', () => {
   // before: 60 m of road, then a head piece laid on it (a clip). After: the head piece replaced by one 5 m up.
@@ -198,7 +197,7 @@ test('an EDIT that removes the deepest stack keeps the shallower OLD one: those 
   assert.deepStrictEqual(inc, full);
 });
 
-// D498 item 2 (A's review of ab24ba8, p-d497-A §3): a stacked entry is carried whole when its DEEPEST partner is unchanged, but its `low` (D435, the least room
+// A stacked entry is carried whole when its DEEPEST partner is unchanged, but its `low` (the least room
 // overhead) can have come from another partner, one in the changed part; mark() only lowers it, so a low-overhead amber set by a road that has since moved outlived it
 // until a full validate. The lap: a side road, a right U-turn bringing the lead back 0.3 m from it (the lead's deepest partner, unchanged), and F.crossing's climbing
 // 270 deg turn whose last straight crosses the lead 0.8 m up (the low room, from the changed part). Raising the crossing to 3 m (the climb and everything after it
@@ -224,7 +223,7 @@ test('revalidate: a low-overhead amber set by a road that has since moved is not
   assert.deepStrictEqual(inc, full, 'and the whole result equals a full validate');
 });
 
-// D498 item 2, the clip: the same carry kept an entry's `clip` (D432) when the partner that clipped had changed, and mark() never clears it, so a
+// The clip: the same carry kept an entry's `clip` when the partner that clipped had changed, and mark() never clears it, so a
 // self-intersection red outlived a crossing that had been raised. The row above's lap (repeated here), its crossing laid at zero climb so it clips the lead;
 // raised to 3 m it clears. The control asserts the case itself: clipping stations whose deepest partner is unchanged and whose clipping partner changed
 test('revalidate: a self-intersection set by a road that has since moved is not carried by a station whose deepest stack is on an unchanged road', () => {

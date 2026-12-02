@@ -3,7 +3,7 @@
 //   exportWarningWords(w)     -> the warning as a person can act on it, or null when it is the builders' note only
 //   exportWarningsWords(ws)   -> the list as shown: each in words, the builders' notes left out
 //
-// The export core (src/export) words its warnings for the builders: a source file, a design-doc section, a seat's letter. That text stays in the core (the
+// The export core (src/export) words its warnings for the builders: a source file, a design-doc section. That text stays in the core (the
 // export folder and its pinned bytes do not change); only what reaches the screen is reworded here. The CSP need stays, in plain words. The mesh-node-name note
 // goes: the kn5 already gets unique names, and there is nothing for the user to do. Any other warning keeps its words, with its references taken off.
 'use strict';

@@ -71,7 +71,7 @@ test('sculpt: an edited word restarts the path at its first segment, and path an
   }
 });
 
-// ── D167 landing: two joins that were broken or missing at D166 ──────────────────────────────────────────────────
+// ── two joins that were broken or missing ──────────────────────────────────────────────────
 test('a resolved multi-part word meshes with unique node names, and the self-check finds no crossing on a plain track', () => {
   const d = build([['straight'], ['turn'], ['wall-ride'], ['jump'], ['straight']]), r = D.resolve(d);
   const m = G.buildMesh(G.buildPath(r.segments, { step: STEP }), r.segments, { selfCheck: true });
@@ -81,12 +81,12 @@ test('a resolved multi-part word meshes with unique node names, and the self-che
 });
 
 test('a font change in the document reaches the geometry: resolve emits blend, and the mesh ramps by it', () => {
-  // D182 (B, the ripple): the plain straights NAME their font, flat. They used the old default (flat); under font
-  // continuity (A, p-d182-vocab-A §10.1) an unnamed first straight is a bowl and w4 would carry the half-pipe through the
+  // (the ripple): the plain straights NAME their font, flat. They used the old default (flat); under font
+  // continuity an unnamed first straight is a bowl and w4 would carry the half-pipe through the
   // jump, so neither blend below would be tested. The subject is the blend, not the default.
   // They also NAME one width, 32 m. The width now follows the font (half-pipe 31.5, flat 45), and pieces of different
   // widths sample their rows at different counts (94 against 108), so the ramp→w4 join grew a zipper SEAM between two
-  // samplings of the SAME curve (every point within 0.54 mm of the other row: B's probe, p-d182-ripple-B §4), not a step.
+  // samplings of the SAME curve (every point within 0.54 mm of the other row, probed), not a step.
   // At one named width the rows coincide exactly on the old vocabulary and the new, so the no-seam line below still
   // tests what it was written for: a landing blend that starts on the take-off font leaves no step.
   const W = { width: 32 };
@@ -95,8 +95,8 @@ test('a font change in the document reaches the geometry: resolve emits blend, a
   assert.ok(first.blend && first.blend.from.font === 'flat' && first.blend.s0 === 0, 'the entering word blends from the flat font');
   assert.equal(first.blend.length, Math.min(d.words[1].handles.ramp, d.words[1].handles.length));
   assert.ok(r.segments.filter((g) => g.id === 'w1').every((g) => g.blend === null), 'the first word has nothing to blend from');
-  // CHANGED at the D169+D170 landing (B's own test; B's read, p-d170-read-B §3): this line asserted "after a jump the
-  // road starts on its own font" (w4 blend === null). Since D170 a jump resolves to its flight AND a landing ramp
+  // CHANGED when jumps gained landing ramps: this line asserted "after a jump the
+  // road starts on its own font" (w4 blend === null). Now a jump resolves to its flight AND a landing ramp
   // (part 'land'), which is road on the take-off font. The old line then demanded a surface step at every landing: with
   // w4's blend forced null the mesh needs a SEAM strip across mismatched rows (half-pipe walls meeting flat road). That
   // is what "fonts never jump" forbids, so the old line was verifiably wrong. What holds now is stronger:

@@ -1,7 +1,7 @@
 // sculpt-frame.test.js: node --test app/test/sculpt-frame.test.js   (rows 1-4 are TIMED: they run only while BOTH heavy-run slots are held, this run's and one more live holder; row 5 always runs)
-// The user: "You can sculpt the pieces you already put down, so its a mode you switch ... tweaking and bending the track like say stretching it or manipulating it in many ways"; the design's
+// Sculpt is a mode that reshapes pieces already put down (stretching, bending, twisting the track); the design's
 // rows 1-5: THE FRAME COST OF A SCULPT DRAG on a placed track, on the real page (app/index.html) in HEADLESS Chrome (never a window, muted:
-// soundrender.js passes --mute-audio), served from this checkout, frames uncapped as in drag-frame.test.js. The bar is the user's 165 Hz display, 6.0 ms (as ruled for that display).
+// soundrender.js passes --mute-audio), served from this checkout, frames uncapped as in drag-frame.test.js. The bar is a 165 Hz display, 6.0 ms (as ruled for that display).
 // THE TRACK is made here in node by the shell itself (createCoreShell: extend, close) and handed to the page as the autosave a last session left behind (a stand-in for the native side answers
 // open_autosave with it and keeps what the page autosaves), then taken with the page's own "Restore it". So every row starts from the same document, bit for bit.
 // THE DRAG is the brush on the road: the camera to the station, the page's own t180-pick finds a point of the road near it, and a real pointer press there, 3 s of moves up and down, a release.
@@ -13,7 +13,7 @@
 //   2  Grab, r = 200 m across three pieces of a 10 km open lap: p95 <= 6.0 ms
 //   3  Bend on a 10 km CLOSED lap: p95 <= 6.0 ms during the drag, the release's handler <= 6.0 ms, and the re-closed exact road (closed, a station every 2 m) whole within 10 s
 //   4  the closed tube oval (a 360 deg tube all the way round, the closed tube oval of the tube tests): p95 <= 6.0 ms during the drag, no frame or task over 120 ms during it or for 10 s after, the exact road whole within 10 s.
-//      The design names Twist; the user's call 3 ("a closed tube past 300 deg: width, bank and sweep stay refused") refuses Twist on this oval, so 4a drags
+//      The design names Twist; the rule for a closed tube past 300 deg (width, bank and sweep stay refused) refuses Twist on this oval, so 4a drags
 //      Grab on it (the heavy mesh) and 4b Twist on the same oval at a 280 deg sweep, the heaviest one Twist may touch
 //   5  the release is the exact road: after letting go, the stations are every 2 m again and the document is, bit for bit, the one the shell's sculptOnce gives for the same brush and delta
 'use strict';
@@ -31,7 +31,7 @@ const skip = CHROME ? false : 'no Chrome here (set CHROME_PATH): the sculpt drag
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.cjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.css': 'text/css' };
 const LOOKS = ['aqua', 'skyline', 'glass', 'aurora', 'sigil'];
-const BUDGET = 6.0;          // ms: the user's display is 165 Hz (6.06 ms a frame), as ruled for that display
+const BUDGET = 6.0;          // ms: the target display is 165 Hz (6.06 ms a frame), as ruled for that display
 const STALL = 120;           // ms: past the ordinary range nothing may take longer (release-frame.test.js row 2)
 const WHOLE_MS = 10000;      // the exact road whole within 10 s (the design's rows 3 and 4)
 const RUNS = 2;
@@ -62,9 +62,9 @@ const TRACKS = {
   twelve: (s) => { s.extend({ length: 100, family: 'bowl' }); for (let i = 1; i < 12; i++) s.extend({ length: 100, transition: 40, targets: { kh: ((i % 2 ? 12 : -12) * DEG) / 100 } }); },   // 12 x 100 m, turning 12 deg/100 m each way
   open10: (s) => { s.extend({ length: 200, family: 'bowl' }); for (let i = 1; i < 50; i++) s.extend({ length: 200, transition: 40, targets: { kh: (Math.floor(i / 5) % 2 ? 1 : -1) / 2000 } }); },   // 50 x 200 m, swinging at a 2 km radius
   closed10: (s) => { s.extend({ length: 200, family: 'bowl' }); for (let k = 0; k < 2; k++) { for (let i = 0; i < (k ? 20 : 19); i++) s.extend({ length: 200, transition: 40, targets: { kh: 0 } }); for (let i = 0; i < 5; i++) s.extend({ length: 200, transition: 40, targets: { kh: Math.PI / 1000 } }); } s.close(); },   // 10 km: 4 km straights, 1 km half-turns, closed
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the underside's bulk needs the clearance); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   tube360: (s) => { { const TB = require('../../src/core/turnby.js'); let d = TB.extendCorner(s.getState().history.present, { length: 300, first: { w: 31, t: 360 } }); for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } }); s.adopt(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); } s.close(); },
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the underside's bulk needs the clearance); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   tube280: (s) => { { const TB = require('../../src/core/turnby.js'); let d = TB.extendCorner(s.getState().history.present, { length: 300, first: { w: 31, t: 280 } }); for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } }); s.adopt(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); } s.close(); },
 };
 const texts = {};

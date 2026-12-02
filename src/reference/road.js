@@ -1,4 +1,4 @@
-// road.js (L250): ANOTHER TRACK'S ROAD FROM ITS KN5, as the shadow pass draws it. The native side reads the track's kn5 files and sends only the
+// road.js: ANOTHER TRACK'S ROAD FROM ITS KN5, as the shadow pass draws it. The native side reads the track's kn5 files and sends only the
 // meshes AC counts as valid track (ROAD, KERB and every key its surfaces.ini marks IS_VALID_TRACK=1), as positions and 16-bit indices
 // (read_reference_road, src-tauri/src/kn5road.rs; never the files themselves, 450 to 634 MB for three tracks on L). No DOM: node --test runs it.
 //
@@ -7,13 +7,13 @@
 //   encodeRoad(batches, meta?) -> bytes                                                           the same layout, for the tests (the native side writes it in Rust)
 //   roadReference(road, line) -> what the preview's setReference takes: the road's batches, PLACED BY THE LAYOUT'S AI LINE (its start and way), so
 //                                Line and Road of one layout lie on each other across and share the nudge; with no line, by the start its kn5 names.
-//                                Either start is set down on the road under it, so Road is flush with his road (the second repair)
+//                                Either start is set down on the road under it, so Road is flush with the track's road (the second repair)
 //   groundUnder(batches, pos) -> the height of the highest road at or below a point, or null
 //
 // WHY THE AI LINE PLACES IT. A kn5's road meshes carry no direction of travel. The layout's AI line is in the same world coordinates as its kn5 (both
 // are the track's own), so its first point and its way are the start the Line mode already uses; the road goes where the line says. A layout with no
 // AI line (15 of 61 on L) is placed by the start its kn5 names (the header's start: AC_START_0 is the grid's first slot, a median 11.2 m from the
-// line's first point where there is both, pane O's survey), set down on the road under it.
+// line's first point where there is both, by survey), set down on the road under it.
 //
 // THE BYTES (little-endian), as kn5road.rs encode() writes them (its header says the same):
 //   "T180ROAD" · u32 format (1) · u32 J · J bytes of JSON, space-padded to a multiple of 4 ({ files, missing, meshes, triangles, vertices, keys, surfaces })
@@ -98,9 +98,9 @@ function encodeRoad(batches, meta = {}) {
 }
 
 /** The height of the road under a point: the highest road surface whose triangle holds its (x, z) AT OR BELOW it, or null when no road is under it.
- *  (Second repair, pane E's bridge_check: it was "at most 2 m above it", which took a deck 5.5 m over a start 3.562 m up for the ground; every start on
- *  L is at least 1.112 m above its road, and every AI line's first point 0.276 m, so at or below finds each.) "At" is a hair, HAIR m, above the point
- *  (L256, pane O's read): a road at the point's own height comes back a few ulps above it at heights that are not powers of two, and a header's start
+ *  (Second repair: it was "at most 2 m above it", which took a deck 5.5 m over a start 3.562 m up for the ground; every start on
+ *  L is at least 1.112 m above its road, and every AI line's first point 0.276 m, so at or below finds each.) "At" is a hair, HAIR m, above the point:
+ *  a road at the point's own height comes back a few ulps above it at heights that are not powers of two, and a header's start
  *  is the decimal of an f32, below the f32 the road holds; either way its own road was dropped for a lower one. */
 const HAIR = 0.01;
 function groundUnder(batches, pos) {
@@ -121,12 +121,12 @@ function groundUnder(batches, pos) {
 
 /**
  * The road, ready for the preview: its own batches and no edge lines, placed by the layout's AI line where it has one (its start and way, so Line and
- * Road lie on each other and share the nudge), else (L250 repair, for the 15 of 61 layouts on L with no AI line) by the start its kn5 names, which
+ * Road lie on each other and share the nudge), else (a repair, for the 15 of 61 layouts on L with no AI line) by the start its kn5 names, which
  * the native side puts in the header (kn5road.rs: AC_START_0, else the middle of the time line AC_TIME_0_L/R), set down on the road under it; else
  * refused (NO_START), with the native side's reason. A start is never guessed.
  * Either start is set down on the road under it (setDown): a start dummy is where a car is set down, and an AI line rides above its road (0.276 to
- * 0.573 m on L, pane E's start_survey), so the road under it goes on his start and Road is flush with his road in both cases. Line and Road of one
- * layout then lie on each other across, not in height (the second repair: the librarian's call, on pane E's weighing).
+ * 0.573 m on L, by survey), so the road under it goes on the start and Road is flush with the track's road in both cases. Line and Road of one
+ * layout then lie on each other across, not in height (the second repair).
  */
 function roadReference(road, line) {
   if (!road || !Array.isArray(road.batches)) throw new RefTrackError('BAD_ROAD', 'a road needs its batches (decodeRoad)');
@@ -139,7 +139,7 @@ function roadReference(road, line) {
   const three = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
   if (!three(s.pos) || !three(s.T)) throw new RefTrackError('BAD_ROAD', 'its start is not a position and a way, three numbers each');
   if (Math.hypot(s.T[0], s.T[2]) < 0.1) throw new RefTrackError('BAD_ROAD', 'its start does not face along the ground');
-  // AC_START_0 is the grid's first slot: the panel says so in his words (second repair; it said "AC_START_0")
+  // AC_START_0 is the grid's first slot: the panel says so in plain words (second repair; it said "AC_START_0")
   return { ...common, ...setDown(s), lengthM: null, width: null, closed: null, points: null,
     placedBy: `its kn5's start (${s.from === 'AC_TIME_0' ? 'the middle of its time line' : 'its first grid slot'})` };
 }

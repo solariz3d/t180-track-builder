@@ -1,7 +1,7 @@
 // sculpt-even.test.js: node --test app/test/sculpt-even.test.js
-// Sculpt's EVEN through the shell (app/core/coreshell.js, D678): the selected run's width handle dragged with the Even tool, and the width typed (evenRun). The
-// registration's flat rows F1 to F7 from his example after today's grab (T1, T2b), and the tool's rows: one piece, the open end, the typed value, the 0.5 m
-// snap, Undo and Redo, the refusals by name (lighthouse exo_memory/handback/p-d678-even-build-A_2026-11-27.md, section 1.3). The banked rows are
+// Sculpt's EVEN through the shell (app/core/coreshell.js): the selected run's width handle dragged with the Even tool, and the width typed (evenRun). The
+// flat rows F1 to F7 from a saved example after a grab (T1, T2b), and the tool's rows: one piece, the open end, the typed value, the 0.5 m
+// snap, Undo and Redo, the refusals by name. The banked rows are
 // app/test/sculpt-even-banked.test.js; the core's rows test/core_even.test.js.
 'use strict';
 const test = require('node:test');
@@ -34,7 +34,7 @@ for (const start of ['T1', 'T2b']) {
     assert.ok(outer <= 0.01, `F2: outer edge spread ${outer}`);
     const inner = Math.max(...S.map((s) => Math.abs(F.rimAcross(d, s, 'left') - F.rimAcross(base, s, 'left'))));
     assert.ok(inner <= 0.01, `F3: the inner edge is ${inner} m from the untouched road's`);
-    // F4 AMENDED (D678, the packet's "Amended 17:4x" item 1): outside the window every channel within one stored step, no longer bit for bit (test/even_fixtures.js outsideChanges)
+    // F4 AMENDED: outside the window every channel within one stored step, no longer bit for bit (test/even_fixtures.js outsideChanges)
     assert.deepEqual(F.outsideChanges(d, st0).slice(0, 5), [], 'F4: outside the window, nothing past one stored step');
     assert.doesNotThrow(() => D.checkDoc(d), 'F5: checkDoc');
     assert.deepEqual(F.jointBreaks(d), [], 'F5: no step at the joints in w, l or h');
@@ -66,9 +66,9 @@ test('the drag snaps to 0.5 m, keeps the run selected through every step, and it
   sh.endSculpt();
   assert.ok(Math.abs(F.at(F.present(sh), 'w', F.RUN.mid) - 16) < 1e-6);
   assert.match(msg(sh), /^Even: 16 m wide from 0\.20 km to 0\.44 km/);
-  // AMENDED BY NAME (D678 repair, the librarian's 15:4x ruling item 3): the words are made true to the code. The kept edge is laid where Even reads the road's
-  // own edge from the stretch's ends and can move (B's read, 2.5: 3.96 m on the flat turn after a grab), so "stays where it was" is withdrawn.
-  // AMENDED BY NAME again (L271, "Amended 02:5x" point 3): the words say which reading Even used and how far the kept edge moved
+  // AMENDED BY NAME: the words are made true to the code. The kept edge is laid where Even reads the road's
+  // own edge from the stretch's ends and can move (3.96 m on the flat turn after a grab), so "stays where it was" is withdrawn.
+  // AMENDED BY NAME again: the words say which reading Even used and how far the kept edge moved
   assert.match(msg(sh), new RegExp(`the right edge is put back where the road had it, read from the stretch's ends: it moved \\d+\\.\\d\\d m across at most, at \\d+\\.\\d\\d km`));
   assert.doesNotMatch(msg(sh), /stays where it/);
   sh.undo(); assert.equal(D.serialize(F.present(sh)), D.serialize(F.fixture('flat')), 'the whole drag is one undo step');
@@ -120,11 +120,11 @@ test('Even refuses by name and changes nothing: no run selected, a drag on the r
   sj.evenRun({ value: 16 }); assert.match(msg(sj), /EVEN_JUMP/); assert.equal(F.present(sj), j);
 });
 
-// B2 (D678, the 23:26Z order's item 2; lighthouse exo_memory/handback/p-d678-even-build-A_2026-11-27.md, 5.2b): the guard on Even's step reads only the stations
+// B2: the guard on Even's step reads only the stations
 // inside the level's window, each against every station of the lap. A straight laid back over the first at 1.5° (the core's own pieces, as
 // core-pass-clearance.test.js lays it), banked 0.15 rad in its middle, then widened from 31 m by Even: kept on one edge, the other rises toward the pass below
-// and is refused; kept on the other, it moves. bcedaaf's whole read gave the same verdicts on these cases and their mirrors (the hand-back's 5.3).
-// AMENDED (L271 item 2 (a)): the guard no longer runs on a step, only at the release (G1 below), so B2's refusal moved from the step to the release; the step is laid
+// and is refused; kept on the other, it moves. bcedaaf's whole read gave the same verdicts on these cases and their mirrors.
+// AMENDED: the guard no longer runs on a step, only at the release (G1 below), so B2's refusal moved from the step to the release; the step is laid
 // and shown, and the refused release puts the track back as it was before the drag. The window's bounding it was written for is unchanged.
 test('B2: an Even drag that brings the road too close to another pass inside its window is refused by name at its release, and the track is as before the drag', async () => {
   const { extendTurnBy } = require('../../src/core/turnby.js');
@@ -150,8 +150,8 @@ test('B2: an Even drag that brings the road too close to another pass inside its
   }
 });
 
-// G1 (L271 item 2 (a); lighthouse exo_memory/loop/packet_t180_even_a0_and_slope_grab_on_L_2026-11-28.md, its "item 5"): the pass-clearance guard runs ONCE, at the
-// release, never on a step of the drag (on his 27.6 km lap it was 1.8 s of a 2.5 s step). B2's crossing road: kept on the left edge the released road is refused by
+// G1: the pass-clearance guard runs ONCE, at the
+// release, never on a step of the drag (on a 27.6 km lap it was 1.8 s of a 2.5 s step). B2's crossing road: kept on the left edge the released road is refused by
 // name and the track is the one before the drag, the same object; kept on the right it lands. passClearance is counted by wrapping the module's export, which
 // the guard requires afresh at each call.
 const crossingRoad = () => {
@@ -191,7 +191,7 @@ test('G1: an Even drag runs no pass-clearance check on its steps; the release is
     }
   } finally { PCL.passClearance = real; }
 });
-// G2 (L271 item 2 (a)): a typed width is one release; on the same road kept on the left it is refused by name and nothing changes (a guard: green before item 2)
+// G2: a typed width is one release; on the same road kept on the left it is refused by name and nothing changes (a guard: green before this change)
 test('G2: a typed Even width that brings the road too close to another pass is refused by name and changes nothing', async () => {
   const d = crossingRoad(), sh = await F.shellOn(d);
   sh.selectPiece(3);
@@ -201,8 +201,8 @@ test('G2: a typed Even width that brings the road too close to another pass is r
   assert.equal(F.present(sh), d);
 });
 
-// L271 (the keeper's call, L271): a stretch whose road Even cannot read from its ends keeps the edge where it is (A1B), through the shell as in the core, and the
-// message says so (the hand-back p-l271-even-a0-A_2026-11-28.md 1.3: a run from the track's start, where A0 put the edge 9.31 m off, silently)
+// A stretch whose road Even cannot read from its ends keeps the edge where it is, through the shell as in the core, and the
+// message says so (a run from the track's start, where the earlier reading put the edge 9.31 m off, silently)
 test('U1: a run from the track\'s start with an edge kept: the drag opens, and the typed width keeps the edge where it is, said', async () => {
   const base = F.fixture('flat'), sh = await F.shellOn(base);
   sh.selectPiece(0); sh.selectPiece(1, { extend: true });

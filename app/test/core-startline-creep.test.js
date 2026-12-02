@@ -1,5 +1,5 @@
 // core-startline-creep.test.js: node --test app/test/core-startline-creep.test.js
-// The user (2026-10-10: "every piece i put down, the start line moves up again and again"). On an OPEN track the automatic start went 15 m
+// A reported case (2026-10-10: the start line moved up with every piece put down). On an OPEN track the automatic start went 15 m
 // before the far end of the longest straight run (src/markers/layout.js defaultLayout), and appending a Straight to that straight lengthens the run, so
 // the line followed the head. Now an open track's automatic line stays on the run's FIRST piece (its end, less the margin), and a hand-placed line never
 // moves. Through the app's core shell: spawnsInfo is what the panel and the preview draw, startLayout what the export uses.
@@ -96,7 +96,7 @@ test('save, reopen, append: neither the hand-placed nor the automatic line moves
 
 test('a CLOSED lap keeps its automatic start where it was: 15 m before the end of the longest straight run (the export of a finished track is unchanged)', async () => {
   const R = 180, Q = Math.PI * R / 2, s = await createCoreShell({ storage: null, autosaveMs: 0, brushFn: null });
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay; the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   s.extend({ length: 300, family: 'bowl' }); { const TB = require('../../src/core/turnby.js'); let d = TB.extendCorner(s.getState().history.present, { length: 200, family: 'bowl' });
   for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } });
   s.adopt(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); }

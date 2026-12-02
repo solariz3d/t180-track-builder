@@ -1,5 +1,5 @@
 // preview-speed.test.js: node --test app/test/preview-speed.test.js   (under the heavy-run lock, --max-old-space-size=4096; about a minute)
-// The user: "make the changes render faster while you change it from one to the next? Sometimes it lags and is so slow"). The preview path ONLY; the export
+// Changes render faster while a piece is changed from one value to the next. The preview path ONLY; the export
 // never sees any of this (core_cup_fixtures is the proof, run beside it). Rows:
 //   1  coarsen: the row grid thinned, the road's two edges kept, rows that shared a grid still share one, an unchanged segment is the same object, and detail 1 is the same array
 //   2  the track model: a coarse detail meshes far fewer vertices; the detail back to 1 equals a fresh full build; the real segments are returned; the very same document
@@ -63,7 +63,7 @@ test('row 2b: a change of detail on an OPEN track is a full rebuild, not an incr
   assert.equal(tm.update(s.getState().resolved).how, 'extend', 'control: appending is incremental');
   tm.setDetail(FACTOR); assert.equal(tm.update(s.getState().resolved).how, 'full', 'a detail change is a full rebuild');
   s.extend({ length: 100 }); assert.notEqual(tm.update(s.getState().resolved).how, 'full', 'at a steady coarse detail the open track grows incrementally again');
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay; the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   const lap = await createCoreShell({ brushFn: null }); { const TB = require('../../src/core/turnby.js'); let d = TB.extendCorner(lap.getState().history.present, { length: 300, family: 'bowl' }); for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } }); lap.adopt(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); } lap.close();
   assert.equal(lap.getState().history.present.closed, true, lap.getState().message);
   const t = createTrackModel(), closedDoc = lap.getState().resolved, first = t.update(closedDoc); assert.equal(first.how, 'full'); const again = t.update(closedDoc); assert.equal(again.how, 'same'); assert.equal(again.mesh, first.mesh, 'a closed loop is not rebuilt for the same document');
@@ -170,7 +170,7 @@ const gq = Math.PI * 180 / 2;
 /** A CLOSED lap of ~750 m: `first` is the first piece's own cross-section (a cup, a tube) or null for the legacy bowl; `brushFn` is the height brush (a hill, so the document carries a lift). */
 async function closedLap(first, opts = {}, len0 = 300) {
   const s = await createCoreShell({ brushFn: null, ...opts });
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay; the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   { const TB = require('../../src/core/turnby.js'); let d = TB.extendCorner(s.getState().history.present, { length: len0, ...(first ? { first } : { family: 'bowl' }) });
   for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: gq, transition: 40, targets: { kh: 1 / 180 } });
   s.adopt(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); }

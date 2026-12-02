@@ -1,9 +1,9 @@
-// geom_grow.test.js: node --test test/geom_grow.test.js. Growing the track from its OPEN END (the user, 12:20: the
+// geom_grow.test.js: node --test test/geom_grow.test.js. Growing the track from its OPEN END (the
 // user builds the track, coaster-builder style). Stated before these tests were written:
 //   · MATCH: an extended path and mesh equal a full rebuild of the same segments, with centreline and frame within
 //     1e-9 (f64), identical station choice and cells, and float32 vertex data within 1e-6 m.
 //   · COST, and how it is measured: by deterministic operation counts, not wall time (wall time is noise on a machine
-//     shared with other panes). path.work = substeps + samples integrated in that call; mesh stats.work = vertex
+//     shared with other work). path.work = substeps + samples integrated in that call; mesh stats.work = vertex
 //     evaluations + chord-check iterations in that call. The same one-word extension on a 10-word and a 100-word track
 //     must cost the same path work exactly, and mesh work within 2× (the rebuilt open cell is up to one cellLength long,
 //     depending on where the cell boundary falls). As a check that the counter can see growth, a FULL build of the

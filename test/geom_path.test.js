@@ -1,5 +1,5 @@
 // geom_path.test.js: node --test test/geom_path.test.js. The centreline and its frame.
-// D177 (the librarian's ruling on p-d177-rigid-C §2, OPTION 2): the frame is the curve model's gravity frame, unrolled
+// The frame is the curve model's gravity frame, unrolled
 // left = (cos θ, 0, −sin θ), no longer rotation-minimising. Two tests that pinned the RMF were REPLACED, not deleted:
 //   "closure: a NON-planar closed loop closes in frame too, because its closing twist is spread along the loop"
 //     → "closure: a NON-planar closed loop closes in frame with no twist to spread (the gravity frame follows the heading)"
@@ -28,7 +28,7 @@ test('closure: a planar closed stadium closes in position (≤ 1e-6 m) and in fr
 });
 test('closure: a NON-planar closed loop closes in frame with no twist to spread (the gravity frame follows the heading)', () => {
   // twistLoop closes in heading and pitch exactly, in position only to ~0.1 m (see the fixture), hence closeTol. Under the
-  // RMF it carried a closing twist of about rise/R (measured 0.075 rad before D177); the gravity frame has none
+  // RMF it carried a closing twist of about rise/R (measured 0.075 rad before the change); the gravity frame has none
   const p = G.buildPath(F.twistLoop(), { closed: true, step: 0.5, closeTol: 0.5 });
   const a = first(p), b = last(p);
   assert.ok(Math.abs(p.twist) < 1e-9, `closing twist ${p.twist}`);

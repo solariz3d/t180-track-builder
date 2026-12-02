@@ -1,5 +1,5 @@
 // core_sculpt_modes.test.js: node --test test/core_sculpt_modes.test.js   (heavy: run under the heavy-run lock at 4 GB)
-// src/core/sculpt.js `brush` (D186, pane E): the brush MODES. A hill and a swerve are local brushes on the OFFSET channels
+// src/core/sculpt.js `brush`: the brush MODES. A hill and a swerve are local brushes on the OFFSET channels
 // (height, lateral); a rate brush is explicit and re-closes a closed lap; bank, width and rise are value channels, local already.
 'use strict';
 const test = require('node:test');
@@ -23,8 +23,8 @@ test('the default brush is a HILL, and while the document has no height channel 
   assert.throws(() => S.brush(OPEN, { s0: 2000, r: 100, delta: 5 }), /NOT_YET.*"h"/);
   assert.throws(() => S.brush(OPEN, { mode: 'swerve', s0: 2000, r: 100, delta: 3 }), /NOT_YET.*"l"/);
 });
-// AMENDED BY NAME (2026-11-03, the bank's corners rounded within each piece, src/core/adapter.js bankPlan; the ruling of 2026-11-02 on the carried roll, "his ride wins over the sealed
-// locality"): the brushed bank changes faster than the 3 g bar at the brush's edges, and that corner is rounded inside its own piece, never across a joint. So
+// AMENDED BY NAME (2026-11-03, the bank's corners rounded within each piece, src/core/adapter.js bankPlan; the ruling of 2026-11-02 on the carried roll: the ride wins over the sealed
+// locality): the brushed bank changes faster than the 3 g bar at the brush's edges, and that corner is rounded inside its own piece, never across a joint. So
 // past W⁺ the samples are bit for bit from the brushed piece's END on (it was: from W⁺ on), and between W⁺ and that end the roll moves by under 0.001° (measured
 // when amended: under 0.0001°, the last changed sample 0.5 m before the piece's end)
 test('a value brush (bank) leaves every sample past its piece bit for bit, moves the roll past W⁺ by under 0.001°, and calls no close', () => {
@@ -56,7 +56,7 @@ test('a RATE brush on a CLOSED track re-closes it, with the brushed stretch prot
   assert.ok(res.doc.closed);
   const sm = samples(res.doc), a = sm[0].pos, z = sm.at(-1).pos;
   assert.ok(Math.hypot(a[0] - z[0], a[1] - z[1], a[2] - z[2]) < 0.01, 'the re-closed lap is open');
-  // the user's brush survives the re-close: the brushed pieces' heading rate moved by less than 1% of the brush itself
+  // the brush survives the re-close: the brushed pieces' heading rate moved by less than 1% of the brush itself
   for (const { piece } of res.changed) {
     const before = S.sculpt({ ...CLOSED, closed: false }, { channel: 'kh', s0, r: 100, delta: 0.001 }).doc.pieces[piece].channels.kh;
     const worst = Math.max(...res.doc.pieces[piece].channels.kh.map((v, i) => Math.abs(v - before[i])));
@@ -72,7 +72,7 @@ test('a RATE brush has no kink at its edges: κ_new − κ_old steps no more at 
   for (const e of [s0 - ru, s0 + ru]) { let edge = 0; for (let i = 1; i < KD.length; i++) if (Math.abs(KD[i].s - e) <= 5) edge = Math.max(edge, Math.abs(KD[i].k - KD[i - 1].k)); assert.ok(edge <= mid + 1e-12, `edge ${e}: ${edge} > ${mid}`); }
 });
 
-// ── the hill and the swerve (they need the offset channels; the rules follow B's sealed hill test, amendment 2 A2-4) ──
+// ── the hill and the swerve (they need the offset channels; the rules follow a hill test sealed before the code) ──
 for (const [mode, ch, dy] of [['hill', 'h', 5], ['hill', 'h', -5], ['swerve', 'l', 3]]) for (const r of [20, 100]) {
   test(`a ${mode} of ${dy} m, r ${r} m: upstream and downstream bit for bit, no close, the other channels untouched, the peak as asked`, { skip: NO_OFFSETS }, () => {
     const s0 = 2050, res = S.brush(OPEN, { mode, s0, r, delta: dy }), doc = res.doc, off = S.pieceOffsets(doc);
@@ -93,7 +93,7 @@ test('a SHARP brush (refine first) acts at the asked radius, and costs what the 
   assert.ok(S.brush(OPEN, { mode: 'value', channel: 'phi', s0: 2050, r: 20, delta: 0.1 }).radiusUsed > 20, 'the default widens');
 });
 
-// ── the chair's D186 tests for a refined (sharp) brush, on the three D185 misses (r = 20 m on kh and kv) ──
+// ── tests for a refined (sharp) brush, on the three earlier misses (r = 20 m on kh and kv) ──
 const NO_REFINE = typeof D.refineKnots !== 'function' && 'document.js has no refineKnots yet (A)';
 const kappaChangeEdges = (before, after, s0, r) => {
   const a = samples(before), b = samples(after);
@@ -123,7 +123,7 @@ test('undo removes both the brush and its knots: one commit, one undo, the docum
   assert.equal(D.serialize(h.present), D.serialize(OPEN));
 });
 
-// ── the chair's D186 ruling 2: the sharp brush's spill stays within its DECLARED bound, and the brush reports it ──
+// ── the sharp brush's spill stays within its DECLARED bound, and the brush reports it ──
 for (const ch of ['phi', 'w', 'h']) {
   test(`a SHARP ${ch} brush, r 20 m: outside W⁺ every channel moves under half a quantum and the track past it under 0.1 mm, as declared`, { skip: NO_REFINE }, () => {
     const L = samples(OPEN).at(-1).s, s0 = 0.25 * L, r = 20, sp = span(OPEN), loP = s0 - r - 2 * sp, hiP = s0 + r + 2 * sp;
@@ -142,12 +142,12 @@ test('the brush always reports the radius it used (the default widens, and says 
   assert.ok(res.radiusUsed > 5); assert.match(res.note, /widened from 5 m/);
   assert.equal(S.brush(OPEN, { mode: 'value', channel: 'w', s0: 2050, r: 100, delta: 1 }).radiusUsed, 100);
 });
-// ── D421 (the user, 2026-10-20 01:32: "brush mode froze the program"): THE BRUSH STEP FITS A FRAME. A drag reruns the brush on its base document at every
+// ── (a reported freeze in brush mode, 2026-10-20): THE BRUSH STEP FITS A FRAME. A drag reruns the brush on its base document at every
 // step; the hill and the swerve find their peak by reading the channel every 0.25 m over the window, and each reading used to segment the WHOLE track again
-// (pieceOffsets through toSegments, uncached): 962 segmentations a step, 3.4 s on a 2 km track and 21 s on 10 km at the default 60 m radius (C's D421 hand-back §1)
+// (pieceOffsets through toSegments, uncached): 962 segmentations a step, 3.4 s on a 2 km track and 21 s on 10 km at the default 60 m radius (measured)
 const { extend: EXT } = require('../src/core/extend.js');
 const FRAME_MS = 6.9;   // one frame at 144 Hz (the preview-at-refresh-rate rule)
-// the row's bar is three frames: measured alone a warm step is about 2 ms on 10 km, but with 18 test files running beside it 10.7 to 11.4 ms (C's D421 run), and a
+// the row's bar is three frames: measured alone a warm step is about 2 ms on 10 km, but with 18 test files running beside it 10.7 to 11.4 ms (measured), and a
 // row that fails whenever a suite shares the machine teaches people to ignore it. Three frames still catches the freeze (seconds) and a brush with no segment cache (88 ms)
 const STEP_BAR_MS = 3 * FRAME_MS;
 const longTrack = (n) => { let d = extend0(); for (let i = 0; i < n; i++) d = EXT(d, { length: 200, transition: 40, targets: { kh: (i % 2 ? -1 : 1) / 400 } }); return d; };
@@ -158,7 +158,7 @@ test('D421a: a hill and a swerve brush step fits three frames (one alone) on a 2
     const doc = longTrack(n);
     assert.ok(Object.isFrozen(doc.pieces[0]), 'control: the core returns frozen pieces, as the shell holds them');
     const s0 = doc.pieces.length * 100, runs = [];
-    for (let run = 0; run < 3; run++) {   // a case passes when any of its runs does, so a seat running beside it does not fail the row
+    for (let run = 0; run < 3; run++) {   // a case passes when any of its runs does, so a suite running beside it does not fail the row
       const base = run ? longTrack(n) : doc;   // pieces the brush has never seen: the first step is cold
       const cold = msOf(() => S.brush(base, { mode, s0, r: 60, delta: 1 }));
       if (cold >= 1000) { runs.push({ cold: +cold.toFixed(0), warm: 'not run: a cold step of a second or more is no seat\'s noise' }); break; }

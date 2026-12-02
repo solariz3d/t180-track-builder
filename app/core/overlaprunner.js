@@ -1,4 +1,4 @@
-// overlaprunner.js: runs the overlap check OFF the page's thread ("the previews must not freeze"), on TWO WARM WORKERS. The core shell is given a
+// overlaprunner.js: runs the overlap check OFF the page's thread (so the previews never freeze), on TWO WARM WORKERS. The core shell is given a
 // runner and asks it for a job:
 //
 //   runner.start({ doc, designSpeedKmh, closed }) -> { promise, cancel(), timing }

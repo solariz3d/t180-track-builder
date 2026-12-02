@@ -1,4 +1,4 @@
-// install_local.test.js: node --test test/install_local.test.js. scripts/install-local.ps1 (D418 part 4), run for real against a temp install folder: the
+// install_local.test.js: node --test test/install_local.test.js. scripts/install-local.ps1, run for real against a temp install folder: the
 // "installer" is a .cmd that copies a prepared exe into it, and the "built exe" is a small file holding the bundle-type marker. Windows only.
 'use strict';
 const test = require('node:test');

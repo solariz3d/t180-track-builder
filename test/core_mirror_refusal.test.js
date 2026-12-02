@@ -6,7 +6,7 @@
 // is right, and its stated limit (the ceiling, 371.5 m, a span that does hold) was an incomplete one: a longer span is over the bar.
 // Stated first: (1) the refusal stands for the span the road does not hold; (2) the limit it states, applied, is ACCEPTED; (3) a
 // refusal that says "from at most N" never has the asked mark inside it; (4) +-30 and +-40 are unmoved.
-// AMENDED 2026-11-10 (rule changed: the user's 2026-11-10 rule: an extra bank change is refused only where the road AS BUILT cannot carry it, src/core/extend.js bankAsBuilt). The bank is no longer refused for its peak roll acceleration over the bar (the
+// AMENDED 2026-11-10 (rule changed: an extra bank change is refused only where the road AS BUILT cannot carry it, src/core/extend.js bankAsBuilt). The bank is no longer refused for its peak roll acceleration over the bar (the
 // probe): under its comfort length it is read on the road as built, and this change turns the bank back, which the builder pins, so it holds at 500 m and at 900 m;
 // both are now laid, and the rows prove the lay honest (the built bank holds before the mark and reaches the target within 0.5°). What the file exists for, (2) and
 // (3), is kept on the marks that are still refused: under the 26 m fit floor, where the road as built rounds the change back (the reversing change from 765 m on, a
@@ -29,7 +29,7 @@ function builtBankOf(d, F) {
   return { hold: hold / R, reach: Math.abs(b(P.length) - v(P.length)) / R, end: b(P.length) / R };
 }
 
-// AMENDED 2026-11-10 (the user's 2026-11-10 rule: an extra bank change is refused only where the road AS BUILT cannot carry it, src/core/extend.js bankAsBuilt). Was: refused at 500 m (the probe's peak roll acceleration, 1.0112 of the bar), without naming
+// AMENDED 2026-11-10 (the rule: an extra bank change is refused only where the road AS BUILT cannot carry it, src/core/extend.js bankAsBuilt). Was: refused at 500 m (the probe's peak roll acceleration, 1.0112 of the bar), without naming
 // a limit that allows 500. Now: laid, and the road as built holds the bank before the mark and reaches −34.78° (within 0.5°)
 test('the mirrored bank +34.78 -> -34.78 at 500 m is laid, and as built its bank holds before the mark and reaches -34.78', () => {
   const r = tryLay(34.78, -34.78, 500);
@@ -37,7 +37,7 @@ test('the mirrored bank +34.78 -> -34.78 at 500 m is laid, and as built its bank
   const b = builtBankOf(r.doc, 500);
   assert.ok(b.hold <= 0.5 && b.reach <= 0.5 && Math.abs(b.end + 34.78) <= 0.5, `as built: ${b.hold.toFixed(3)}° off before the mark, ${b.reach.toFixed(3)}° off at the end, ${b.end.toFixed(3)}° there`);
 });
-// AMENDED 2026-11-10 (the user's 2026-11-10 rule: an extra bank change is refused only where the road AS BUILT cannot carry it, src/core/extend.js bankAsBuilt). Was: the refusals at 500 m of four changes, each re-laid at the limit it stated; at 500 m none of
+// AMENDED 2026-11-10 (the rule: an extra bank change is refused only where the road AS BUILT cannot carry it, src/core/extend.js bankAsBuilt). Was: the refusals at 500 m of four changes, each re-laid at the limit it stated; at 500 m none of
 // them is refused any more, so the row asked nothing. Now: every mark from 750 to 990 m that is still refused, for both mirrors, +34.78 -> 0 and a change the same way
 // as the bank before it (0 -> 34.78), states a limit that does not allow the refused mark, and that limit, applied, is laid
 test('the limit a refusal states, applied, is accepted, and never allows the mark it refused (both signs, both mirrors, and the same way), on every mark still refused', () => {
@@ -58,7 +58,7 @@ test('+-30 and +-40 at 500 m are accepted, as they were', () => {
 test('a mark inside the holding window of the mirrored bank is accepted (span 300 to 425 m, from 575 to 700)', () => {
   for (const from of [575, 600, 650, 700]) assert.ok(!tryLay(34.78, -34.78, from).e, `from ${from}`);
 });
-// AMENDED 2026-11-10 (the user's 2026-11-10 rule: an extra bank change is refused only where the road AS BUILT cannot carry it, src/core/extend.js bankAsBuilt). Was: the mirrored change from 900 m (a 100 m span, under its comfort length) refused, naming the
+// AMENDED 2026-11-10 (the rule: an extra bank change is refused only where the road AS BUILT cannot carry it, src/core/extend.js bankAsBuilt). Was: the mirrored change from 900 m (a 100 m span, under its comfort length) refused, naming the
 // shortest, and that applied accepted. Now: from 900 m it is laid, and the road as built holds and reaches it (0.42° off before the mark measured, against 0.5°); the
 // "too short" refusal and its named limit are the next row's, on spans still refused
 test('the mirrored bank from 900 m (a 100 m span) is laid, and as built its bank holds before the mark and reaches -34.78', () => {

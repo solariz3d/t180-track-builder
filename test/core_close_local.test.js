@@ -1,12 +1,12 @@
 // core_close_local.test.js: node --test test/core_close_local.test.js   (under the heavy-run lock, --max-old-space-size=4096)
-// D242, THE LOCAL CLOSE (src/core/close.js, opts.window; the user, TEST 1: "completing the loop altered the rest of the track equation": the
+// THE LOCAL CLOSE (src/core/close.js, opts.window; on TEST 1, completing the loop altered the rest of the track: the
 // whole-lap close moved every control point, the opening 1,000 m straight's heading rate by 0.00204 rad/m, and the lap ran into itself). Rows:
 //   1  a close confined to the LAST piece leaves every earlier piece bit-identical and closes the loop
 //   2  the default window: the trailing pieces covering ~20% of the lap, at least the last piece; and the whole-lap close still reaches back (control)
 //   3  a window that cannot close the loop REFUSES BY NAME (CLOSE_WINDOW), naming the window; nothing is handed back
 //   4  a local close may not push the window past the roll-rate bar: refused by name (and its control: a smaller bank closes)
 //   5  a window with no road piece is refused by name
-// The laps (measured, B's lprobe2 and lprobe3): a NEAR lap ends 8.87 m from its start, as a lap the user is about to close does; the FAR lap
+// The laps (measured): a NEAR lap ends 8.87 m from its start, as a lap the user is about to close does; the FAR lap
 // ends some 300 m past its start, which no window short of the whole lap can close.
 'use strict';
 const test = require('node:test');
@@ -60,10 +60,10 @@ test('row 3: a window that cannot close the loop is REFUSED BY NAME (CLOSE_WINDO
 });
 
 test('row 4: a local close may not push the window past the roll-rate bar (1.2144°/m over 20 m): refused by name', () => {
-  // AMENDED (D431, seat O): the start banked 2.0 rad (115°), was 1.0 (57°). The 57° start rolled 2.343°/m only because the window's close piled the roll into a
-  // few knots; since D431 it takes the smallest change to the road (close.js gramMetric) and rolls the same 57° at 0.976°/m, under the bar, so it closes
-  // (core_close_joint.test.js row 4). The rule this row holds is unchanged: a roll past the bar is refused by name. 2.0 rad rolls 4.687°/m before D431 and
-  // 1.952°/m after, refused either way (exo_memory/handback/p-d431-O_2026-10-22_evidence/row4-roll.js)
+  // AMENDED: the start banked 2.0 rad (115°), was 1.0 (57°). The 57° start rolled 2.343°/m only because the window's close piled the roll into a
+  // few knots; it now takes the smallest change to the road (close.js gramMetric) and rolls the same 57° at 0.976°/m, under the bar, so it closes
+  // (core_close_joint.test.js row 4). The rule this row holds is unchanged: a roll past the bar is refused by name. 2.0 rad rolls 4.687°/m before that change and
+  // 1.952°/m after, refused either way
   const d = bankedStart(2.0);
   assert.throws(() => C.close(d, { window: C.closeWindow(d, { last: true }) }), (e) => e.name === 'CoreError' && e.code === 'CLOSE_WINDOW' && /roll too fast/.test(e.message), 'refused by name');
 });
@@ -79,8 +79,8 @@ test('row 5: a window with no road piece is refused by name', () => {
   assert.throws(() => C.close(d, { window: [99] }), (e) => e.code === 'CLOSE_WINDOW');
 });
 
-// D469 (P; C's D467 review §5: on TEST 10 the start try [p1, p23] is refused and the close falls through to [p5, p23]). A lap from public words whose first piece is
-// a cup laid flat (c 0) and whose last piece's cup fade ends C1 (flat 15, then 0 0: a file from before D459, or 0.4.19's closer; TEST 10's p23 ends 15 15 0 0).
+// (On TEST 10 the start try [p1, p23] was refused and the close fell through to [p5, p23].) A lap from public words whose first piece is
+// a cup laid flat (c 0) and whose last piece's cup fade ends C1 (flat 15, then 0 0: an older file, or 0.4.19's closer; TEST 10's p23 ends 15 15 0 0).
 function flatCupLap() {
   const DEG = Math.PI / 180, Q3 = (Math.PI * 300) / 2, { extendTurnBy } = require('../src/core/turnby.js');
   let d = extend(D.createDoc('cup seam'), { length: 1000, family: 'bowl', first: { c: 0 } });

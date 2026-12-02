@@ -1,6 +1,6 @@
 // jumpwarn_refusals.test.js: node --test test/jumpwarn_refusals.test.js   (under the heavy-run lock; about half a minute)
-// D250 item 2 (the user: "the jumps are going to have to be tested by the user through trial and error driving it in assetto themselves"): a jump the
-// car may fly past WARNS and exports. These rows pin the other side, from pane B's look at E's 6047714: ONLY a jump's reach moved to the warnings.
+// (jumps are tested by driving them in Assetto Corsa, by trial and error): a jump the
+// car may fly past WARNS and exports. These rows pin the other side, from a look at 6047714: ONLY a jump's reach moved to the warnings.
 //   1  the lap proof's split, through the exported lapOf: a lap whose only findings are a jump's reach PASSES, with them in `warn`; a stall, the car
 //      leaving the surface, and a jump whose landing is not ahead of its take-off each still FAIL it (`where`), which the export turns into the
 //      lap-proof red (src/export/fromwords.js; export.test.js row 51 pins that refusal)
@@ -49,7 +49,7 @@ for (const [what, opts, reason] of [
 
 // ── row 2: a real hole is still refused at export ──
 const R = 180, Q = (Math.PI * R) / 2;
-const MISS_JUMP = { forward: 60, up: -1 };   // CHANGED D258: E's row 5b lap as a free jump (the landing placed 60 m on, 1 m down; nothing is computed about where the car lands)
+const MISS_JUMP = { forward: 60, up: -1 };   // CHANGED: the row 5b lap as a free jump (the landing placed 60 m on, 1 m down; nothing is computed about where the car lands)
 function shutLap() {
   let d = extend(D.createDoc('jump lap'), { length: 300, family: 'bowl' });
   d = jump(d, MISS_JUMP); d = extend(d, { length: 300 });
@@ -67,7 +67,7 @@ test('row 2: a real HOLE (a road segment of the landing road made a gap, no ramp
   const doc = shutLap(), segs = A.toSegments(doc);
   const fine = build(doc, segs);
   assert.ok(fine.kn5.length > 1000, 'control: the jump lap alone exports');
-  // CHANGED D258: the free jump has no generated ramp; the hole goes in the LANDING road, its second segment (the first one after the flight's gap is the landing's start)
+  // CHANGED: the free jump has no generated ramp; the hole goes in the LANDING road, its second segment (the first one after the flight's gap is the landing's start)
   const holed = segs.map((g) => ({ ...g })), i = holed.findIndex((g, k) => k > 1 && holed[k - 2].part === 'gap' && holed[k - 1].part === 'body' && g.part === 'body');
   assert.ok(i > 0, 'control: there is road in the landing to hole');
   holed.splice(i, 1, { ...holed[i], kind: 'gap', part: 'gap', profile: null });

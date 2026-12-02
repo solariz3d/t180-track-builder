@@ -5,7 +5,7 @@
 //   extendMesh(prev, path, segments)      the build head: new pieces were appended by extendPath
 //   sculptMesh(prev, path, segments, g)   piece g's handles changed; rebuildPathFrom re-grew the path from g
 //
-// A PIECE IS SELF-CONTAINED (the user, 12:22: users sculpt pieces and save their own). A road segment's mesh is made
+// A PIECE IS SELF-CONTAINED (users sculpt pieces and save their own). A road segment's mesh is made
 // from its OWN handles and nothing else:
 //   · its own vertex count across (K from its own profile, not a track-wide K);
 //   · its own stations, on its own grid (path.js samples each segment from its own start);
@@ -75,7 +75,7 @@ function vertex(sm, P, u) {
 }
 // a frozen (sealed) profile's cross-section at the samples Us is the same numbers for every chord of a piece, only the frame (sm) differs, and offsetAt/normalAt were run again for every
 // vertex of every chord (a third of the full ghost's cost, the measurement of 2026-10-19). They are worked out once per profile object and samples and kept (at most SHAPES_MAX samples per profile)
-// for the newest SHAPES_PROFILES profiles. Kept for every profile alive, they were about 126 MB on the user's 24 km ELYSIUM, where every 2 m chord has its own frozen profile and
+// for the newest SHAPES_PROFILES profiles. Kept for every profile alive, they were about 126 MB on the 24 km ELYSIUM track, where every 2 m chord has its own frozen profile and
 // meets it on two rows only; a drag's ghost meets the same few hundred again on every move, and those stay.;
 // the vertex arithmetic below is vertex()'s, in the same order, so every double is the same. An unfrozen profile (a ramp's blend) is not kept.
 const SHAPES = new Map(), SHAPES_MAX = 8, SHAPES_PROFILES = 1024;
@@ -118,7 +118,7 @@ function options(opts) {
 // The key stands for JSON.stringify(seg) without its ids, made part by part so that a DEEPLY FROZEN part (a profile or row grid the core froze, which cannot change) is
 // keyed once and kept by identity: a drag's ghost is 48 fresh chords on every move, each about 10 kB of text, and nearly all of it is the same frozen profile. A part that is
 // not frozen all the way down (an array changed in place, a fresh blend object) is keyed afresh every time, as before (test/geom_mesh_stalekey.test.js).
-// A KEY, NOT THE TEXT (the user's 24 km ELYSIUM ran the page out of memory, 2026-10-31): the text was kept per piece and again per frozen part, 168 million characters on
+// A KEY, NOT THE TEXT (the 24 km ELYSIUM track ran the page out of memory, 2026-10-31): the text was kept per piece and again per frozen part, 168 million characters on
 // that track and about 380 MB of heap that outlived the mesh, for as long as the segments lived. Now a plain object or array is written as JSON's text would be, but with
 // each plain part in it replaced by that part's own key, and the result hashed to 128 bits ('#' and 26 base-36 characters). A part's key is a function of its text alone,
 // frozen or not, and a key never contains the characters JSON writes between parts, so two segments share a key when their texts are the same, and otherwise only by

@@ -1,8 +1,7 @@
 // core-leveltail.test.js: node --test app/test/core-leveltail.test.js
-// LEVEL END OF A PIECE, in the app (the user, 2026-11-09: "the level feature should work at the end of any piece to flatten it to level"; "the level shouldnt level
-// the whole turn, just the ending of the piece"; his pick for the command: the Build menu, under Level and To floor). Build ▸ Level end of <piece> levels the
+// LEVEL END OF A PIECE, in the app (the command is in the Build menu, under Level and To floor). Build ▸ Level end of <piece> levels the
 // selected piece's end over its default tail (src/core/level.js levelEnd), and the tail then shows on the track as a span whose start is dragged earlier or
-// later (app/core/leveltail.js). What cannot be seen by looking, tested here on the shell and the layer's pure half, with his track (test/fixtures/level-end-2026-11-09.t180track):
+// later (app/core/leveltail.js). What cannot be seen by looking, tested here on the shell and the layer's pure half, with a saved track (test/fixtures/level-end-2026-11-09.t180track):
 //   1  with one piece selected, the shell levels its end over the default tail in ONE undo step, keeps it selected, and reports the span (its id, tail, start, end)
 //   2  with no piece, or more than one, selected it is refused with the reason as the message, and nothing changes
 //   3  a drag of the span's start re-solves from the track as it was before the level (never from the last step), and the whole drag is ONE undo step back to it
@@ -84,7 +83,7 @@ test('row 6: the layer\'s pure half: the tail from a station, clamped to the pie
   const at = t.path.samples.reduce((a, b) => (Math.abs(b.s - t.from) < Math.abs(a.s - t.from) ? b : a));
   const mid = m.line[0].map((v, k) => (v + m.line[1][k]) / 2), across = m.line[0].map((v, k) => v - m.line[1][k]);
   assert.ok(Math.hypot(...mid.map((v, k) => v - at.pos[k])) < 2.5, 'the mark stands on the road at the span\'s start');
-  const sq = Math.abs(across.reduce((a, v, k) => a + v * at.T[k], 0)) / Math.hypot(...across);   // the nearest 2 m station's direction: within a degree on his turning road
+  const sq = Math.abs(across.reduce((a, v, k) => a + v * at.T[k], 0)) / Math.hypot(...across);   // the nearest 2 m station's direction: within a degree on the turning road
   assert.ok(sq < Math.sin(Math.PI / 180), `across the road, square to its direction within a degree (cos ${sq.toExponential(2)})`);
   assert.ok(m.band.length > 10 && m.band.every((p) => p.length === 3), 'the span is a line of points along the road');
 });

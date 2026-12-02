@@ -1,5 +1,5 @@
 // roll_profile.js: the roll and the turn read along a road, for the smooth-bank rows (test/roll_profile.test.js holds it to known answers). Test code only.
-// Plan: lighthouse exo_memory/loop/plan_t180_smooth_banked_turns_2026-11-24.md, Part 0. The builder's checker (src/validate) reads the roll over a 20 m chord, which
+// The builder's checker (src/validate) reads the roll over a 20 m chord, which
 // averages away a roll that halts at a mark and starts again (the flow lap measured nine such halts on a piece the checker passed clean); this reads it over 4 m.
 //   docBank(P, step)        the document's bank of road piece P every `step` m: [{ s, v }] (s from the piece's start, v in degrees, + = left side up)
 //   builtBank(doc, step)    the BUILT bank (the adapter's roll, src/core/adapter.js toPath) every `step` m: [{ s, v }] (s from the track's start, degrees)

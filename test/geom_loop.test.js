@@ -1,12 +1,12 @@
-// geom_loop.test.js: node --test test/geom_loop.test.js. A full loop-the-loop (the librarian's ruling on D166 §5:
-// "pitch through ±90° and around ... because inversions are in the vocabulary"). Stated before these tests were written:
+// geom_loop.test.js: node --test test/geom_loop.test.js. A full loop-the-loop (the pitch goes
+// through ±90° and around, because inversions are in the vocabulary). Stated before these tests were written:
 //   · The pitch passes +90°, 180° (upside down) and −90°, and comes back level.
 //   · The frame is continuous: it turns by at most step/R (the loop's curvature × the sample step, + 1e-9) between
 //     samples, and stays orthonormal (within 1e-9) the whole way round.
 //   · No folds on a half-pipe loop of R = 12 m: the walls rise ~3.8 m, well inside 1/κ = 12 m.
 //   · It closes: a pure vertical loop ends where it began, within 1e-6 m, with the same frame within 1e-9.
 //   · An honest consequence, also tested: a pure loop's exit road runs over its own entry at the bottom, and selfCheck
-//     finds it. A drivable loop needs a sideways offset of a road width; that belongs to the model (see the D167 hand-back).
+//     finds it. A drivable loop needs a sideways offset of a road width; that belongs to the model.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
@@ -52,7 +52,7 @@ test('loop-the-loop: the exit over the entry at the bottom is found by selfCheck
   assert.ok(r.intersections.length > 0);
 });
 
-// D177, option 2 (the gravity frame, left = (cos θ, 0, −sin θ)): the frame depends on the heading only, so it must stay
+// The gravity frame (left = (cos θ, 0, −sin θ)): the frame depends on the heading only, so it must stay
 // well-defined where the tangent is vertical. The old level-left rule (up × T) is undefined there; the heading's left is not.
 test('gravity frame at EXACTLY ±90° pitch: finite, orthonormal, right-handed, and its left is the heading\'s left', () => {
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

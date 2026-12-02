@@ -213,8 +213,8 @@ test('the preview shader sources carry no environment (v1 is the track only): no
   assert.ok(!/sampler|texture|sky/i.test(R.VS + R.FS));
 });
 
-// ── 2026-09-29, reported: "the camera will keep moving forward by itself", "shift to speed camera too", "move and mouse look
-//    simultaneously". Stated first: a key held when the window loses focus is let go (its key-up never comes); a key pressed
+// ── 2026-09-29, reported: the camera kept moving forward by itself; Shift should speed the camera; moving and mouse-look should work
+//    together. Stated first: a key held when the window loses focus is let go (its key-up never comes); a key pressed
 //    as 'w' and released as 'W' lets go; Shift sprints; the first move from a follow view takes it over into free; a right
 //    drag looks from any view, and a drag to the right turns right. ──
 function liveFake() {
@@ -283,10 +283,10 @@ const W_DOWN = { key: 'w', code: 'KeyW', target: {} }, D_DOWN = { key: 'd', code
 /** The eye's move over one frame with the given keys held, on a fresh preview, for comparing the movement direction. */
 function oneFrame(downs) { const x = livePreview(); for (const d of downs) x.key('keydown', d); x.win.step(); const e0 = x.p.rig.free.state().eye; x.win.step(); return sub(x.p.rig.free.state().eye, e0); }
 const close3 = (a, b) => len(sub(a, b)) < 1e-9;
-// ── Reported (13:05): "say I am W forward, then I press D, it should go diagonally". MOVEMENT IS PER AXIS: forward/back (W S),
+// ── Reported: W held, then D, should move diagonally. MOVEMENT IS PER AXIS: forward/back (W S),
 //    left/right (A D) and down/up (Q E) each resolve on their own; on an axis where both keys are held the NEWER wins, and on its
 //    release the other takes over; the axes combine (W+D is a diagonal) and the direction is normalised (a diagonal is 1.0× a straight
-//    line, not √2). This REPLACES the 03:0x rule "only the newest movement key moves" and its tests. ──
+//    line, not √2). This REPLACES the earlier rule "only the newest movement key moves" and its tests. ──
 const K = (k) => ({ key: k, code: 'Key' + k.toUpperCase(), target: {} }), UPK = (k) => ({ key: k, code: 'Key' + k.toUpperCase() });
 const add3 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul3 = (a, k) => [a[0] * k, a[1] * k, a[2] * k], neg3 = (a) => mul3(a, -1);
 /** The eye's move over one frame for a straight line on one key (3 m at 30 m/s and 100 ms). */
@@ -370,9 +370,8 @@ test('P2: a key that flies by its label but sits on another physical key (anothe
   x.key('keydown', lab); x.win.step(); const e0 = x.p.rig.free.state().eye; x.win.step(); assert.ok(len3(x.p.rig.free.state().eye, e0) > 0, 'it flies forward');
   x.key('keyup', { key: 'w', code: 'KeyZ' }); const e1 = x.p.rig.free.state().eye; x.win.step(); assert.deepEqual(x.p.rig.free.state().eye, e1);
 });
-// ── The first report (06:22–06:23): "the shift speed increase is too slow should go faster the longer you hold it down";
-//    "when i was entering into the input bar ... it stopped me from being able to move around"; "there needs to be a distinction from
-//    zooming in and traversing in" then "or maybe the zoom is good". Stated first: Shift ramps ×4 → ×20 over 2.5 s held and resets on
+// ── The first report: the Shift speed-up was too slow and should grow the longer it is held; typing in an input field stopped
+//    the camera moving; zooming and travelling should be told apart (then the zoom was left as it was). Stated first: Shift ramps ×4 → ×20 over 2.5 s held and resets on
 //    release and on blur; Enter/Esc and a click on the canvas take focus off a field; a NUMBER field lets the camera keys through and a
 //    TEXT field swallows them; the plain wheel is unchanged, Ctrl+wheel is the lens (fov, 10°–100°), middle-click resets it. ──
 const SHIFT_DOWN = { key: 'Shift', code: 'ShiftLeft', shiftKey: true, target: {} }, SHIFT_UP = { key: 'Shift', code: 'ShiftLeft', shiftKey: false };
@@ -522,8 +521,8 @@ test('W2: the same sideways swipe with Ctrl held does not move the LENS either (
   assert.equal(x.p.rig.fov, f0, `a sideways swipe with Ctrl moved the lens from ${(f0 * 180 / Math.PI).toFixed(1)}° to ${(x.p.rig.fov * 180 / Math.PI).toFixed(1)}°`);
 });
 
-// ── Reported (2026-09-30 02:56): "before pressing extend for the first piece, the preview is very laggy and continues to lag
-//    until the first piece is put down". Measured in the real window: with NOTHING placed and no ghost, the
+// ── Reported (2026-09-30): before Extend lays the first piece, the preview lags, and keeps lagging
+//    until the first piece is put down. Measured in the real window: with NOTHING placed and no ghost, the
 //    camera's context was null, so no frame drew (0 draws), the wheel and keys changed nothing on screen, and a key pressed then
 //    took the view over only when a ghost later appeared. Stated first: with nothing placed, a frame draws at once, looking at
 //    where the first piece will start; the wheel and a movement key show on the NEXT frame; every camera mode works. ──
@@ -573,7 +572,7 @@ test('D195: once a ghost shows on the empty track, the camera follows the ghost\
   assert.ok(len(sub(v.pose.target, h.pos)) < len(sub(v.pose.target, [0, 0, 0])), 'framed on the ghost\'s head, not the start');
 });
 
-// ── Reported (11:36): "space bar to go up, lft control to go down?" SPACE flies up and LEFT CTRL flies down, held like E and Q (which stay),
+// ── SPACE flies up and LEFT CTRL flies down, held like E and Q (which stay),
 //    by the physical key; Right Ctrl does not fly. Ctrl is the app's too (Ctrl+Z/Y/S/Backspace, Ctrl+wheel the lens, Ctrl snaps a handle drag), so
 //    Left Ctrl flies only while it is the ONLY key down and no mouse button is: when another key, the wheel or a button joins it, that press's
 //    descent is undone and the camera is where Ctrl found it. Space never reaches a focused button (taken) but types in a text field. ──
@@ -600,7 +599,7 @@ test('D252: Ctrl+Z never moves the camera: the descent before Z is undone, in fr
   const b = livePreview(); assert.equal(b.p.rig.mode, 'build'); b.key('keydown', LCTRL()); b.win.step(); b.key('keydown', CTRL_Z); b.win.step();
   assert.equal(b.p.rig.mode, 'build', 'from the build view, Ctrl+Z leaves it the build view');
 });
-// AMENDED THIS ROW BY NAME (reported, 14:51: "Down left control only works when no other inputs are being pushed"): it was the Space/Ctrl rule's "a key held BEFORE
+// AMENDED THIS ROW BY NAME (reported: Left Ctrl flew down only when no other input was held): it was the Space/Ctrl rule's "a key held BEFORE
 // Ctrl (Shift for Ctrl+Shift+Z, or W) means Ctrl never flies on that press". Now only a SHORTCUT key held first (one keys.js acts on with Ctrl) does; Shift
 // or W held first does not stop it, and Ctrl+Shift+Z still leaves the camera where it was, because its Z undoes the press's descent
 test('D257: a SHORTCUT key held BEFORE Ctrl (Z) means Ctrl never flies on that press; Shift or W held first does not stop it, and Ctrl+Shift+Z still leaves the camera put', () => {
@@ -631,7 +630,7 @@ test('D252: Space is TAKEN (preventDefault, down and up) so a focused button is 
   y.key('keydown', SPACE({ target: f, preventDefault: () => { pf++; } })); y.key('keyup', { key: ' ', code: 'Space', target: f, preventDefault: () => { pf++; } }); y.win.step(); y.win.step();
   assert.equal(pf, 0, 'a text field types its space'); assert.equal(y.p.rig.mode, 'build', 'and the camera did not take over');
 });
-// AMENDED THIS ROW BY NAME (reported, 12:53: "space works instantly to go up, but control lags before going down"): it was the Space/Ctrl rule's
+// AMENDED THIS ROW BY NAME (reported: Space rose at once, but Ctrl lagged before descending): it was the Space/Ctrl rule's
 // "Ctrl then Z WITHIN 200 ms leaves the camera untouched from the very start" (the 200 ms hold, now removed). Left Ctrl descends on the FIRST frame,
 // like Space; the undo of that press's descent when a key joins it stays, so Ctrl+Z still leaves the camera where it was (the brief dip is accepted)
 test('D255: Left Ctrl descends on the FIRST frame, like Space; Ctrl+Z still puts the camera back where Ctrl found it, and the view it found', () => {
@@ -643,7 +642,7 @@ test('D255: Left Ctrl descends on the FIRST frame, like Space; Ctrl+Z still puts
   b.key('keydown', CTRL_Z); b.win.step(); assert.equal(b.p.rig.mode, 'build', 'Ctrl+Z gives the build view back');
 });
 
-// Reported (12:53: "right click turn only, left click will be used for clicking things"): the camera turns with the RIGHT button only, in every mode;
+// The camera turns with the RIGHT button only, in every mode;
 // a LEFT drag never turns it (it looked in free mode before), so the left button is free for the pieces, the handles and the brush
 test('D255: a LEFT drag never turns the camera, in free mode either; a RIGHT drag still looks', () => {
   const x = pressed(['w']); x.key('keyup', UPK('w')); x.win.step(); assert.equal(x.p.rig.mode, 'free'); const s0 = x.p.rig.free.state();
@@ -679,7 +678,7 @@ test('a handle drag (pointerdown only, its mousedown suppressed) with Ctrl held 
   y.key('pointerdown', { button: 0, pointerType: 'mouse', clientX: 5, clientY: 5 }); assert.ok(len(sub(eyeOf(y), f0)) < 1e-9, 'a press joined: back where Ctrl found it');
 });
 
-// Reported (14:51): "Down left control only works when no other inputs are being pushed. cant even click drag look around and go down." Left Ctrl now
+// Reported: Left Ctrl flew down only when no other input was held, not even during a look drag. Left Ctrl now
 // flies down TOGETHER with the movement keys (W A S D, Q E, Space, Shift, the arrows) and a RIGHT-button look drag; only a SHORTCUT key (one keys.js acts on with
 // Ctrl: Z, Y, S, Backspace), the wheel (the lens) or a LEFT-button press (a handle drag, Ctrl to snap) stops it and undoes that press's descent.
 const fresh = () => { const x = pressed(['w']); x.key('keyup', UPK('w')); x.win.step(); return x; };
@@ -715,7 +714,7 @@ test('the surface: asphalt or solid draws the sigil surface, an image draws the 
   x.p.setTextureSet(null, 'image'); x.win.step(); assert.equal(x.p.surface, 'textures'); assert.ok(/AC look/.test(hud.textContent), hud.textContent);
   x.p.setTextureSet(null); assert.equal(x.p.surface, 'textures', 'an old caller with no kind is not switched to sigil');
 });
-// The user's 0.4.8 screenshot ( "FREE VIEW · SIGIL LOOK (L)" under Skyline): the plain surface is the ROAD's, drawn in every page look, so the HUD names
+// A 0.4.8 screenshot ( "FREE VIEW · SIGIL LOOK (L)" under Skyline): the plain surface is the ROAD's, drawn in every page look, so the HUD names
 // the road and never a page look; the flag itself follows the road surface chosen, not the page's look
 test('D409: the camera HUD names the plain surface as the road\'s, never "sigil", for asphalt and solid alike', () => {
   const hud = { textContent: '' }, x = livePreview({ hud });

@@ -1,13 +1,13 @@
-// lighthull.js: the hull's BOTTOM drawn with as few triangles as its shape and its image need. The user, 2026-11-02 07:01: "does the new apron and undertrack
-// make more geometry to lag assetto? It should be optimized in a way to be simple and not as complex as the track itself that is driven on"; 07:05: "if people make
-// cool underneath textures, the simplification must not mess with the image beyond the curve distortion".
+// lighthull.js: the hull's BOTTOM drawn with as few triangles as its shape and its image need: the apron and the underside
+// must not add enough geometry to slow Assetto Corsa, being far simpler than the road that is driven on, and the simplification must not change an
+// underside texture beyond the curve's own distortion.
 //
 //   withLightHull(scene, mesh, segments) -> scene    the export's scene (after withUnderskin and withApron) with the underside skin of every STRETCH of plain cells
 //                                                      redrawn as one mesh: few vertices across, long steps along
 //
 // WHY. The skin (underskin.js) hangs under EVERY road row (2 m apart) with about SKIN_COLUMNS vertices across, and each side's run out to its plank's tip (apron.js
-// withRuns) adds RUN_COLUMNS more: about 80 triangles every 2 m, a third of the road's own count on his ELYSIUM, for a surface nobody drives on and that is seen only
-// from below. Its shape (his red line: one smooth curve from tip to tip, following the road's sag) is smooth along the road almost everywhere, and across it is the
+// withRuns) adds RUN_COLUMNS more: about 80 triangles every 2 m, a third of the road's own count on ELYSIUM, for a surface nobody drives on and that is seen only
+// from below. Its shape (one smooth curve from tip to tip, following the road's sag) is smooth along the road almost everywhere, and across it is the
 // road's own section at depth.
 //
 // THE IMAGE IS KEPT. Every vertex the light skin has IS a vertex of the full skin, with its own position, normal and uv (src/texture/flow.js on a textured floor: v the

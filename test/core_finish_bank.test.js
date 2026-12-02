@@ -1,10 +1,9 @@
 // core_finish_bank.test.js: node --test test/core_finish_bank.test.js
-// D434 (the user, 2026-10-22 09:44, TEST TRACK 10: "there needs to be a nuance for banking in large curves like that to support the car better"; 19:48: "did you
-// ever do the work for the close loop understanding the nuance for when it should use banking"). Finish to start lays its turns flat: on TEST TRACK 10 the closer
-// leaned −0.9° on average with 453 curved stations leaning out, and the side load at the design speed reached 10.68 g. The ruling (plan_d434 "Part 2 ruled"): each
+// THE FINISH BANKS ITS CURVES (2026-10-22, TEST TRACK 10: large curves need banking to support the car, and the closer must know when to bank). Finish to start lays its turns flat: on TEST TRACK 10 the closer
+// leaned −0.9° on average with 453 curved stations leaning out, and the side load at the design speed reached 10.68 g. The rule: each
 // piece the closer makes is banked by −0.75·atan(v²·k/g), v the validator's design speed, sized from the CLOSED route's curvature, easing in with the curve and
 // meeting the laid bank at every joint; roll under the amber; the cup as built. GEOMETRY tier.
-// The bars, on the closer's curved stations (|κh| > 1/600 m, κh the HORIZONTAL curvature, κ less its world-up part, D443): the lean into the curve, asin(U·κ̂h); the side load at the design speed on the
+// The bars, on the closer's curved stations (|κh| > 1/600 m, κh the HORIZONTAL curvature, κ less its world-up part): the lean into the curve, asin(U·κ̂h); the side load at the design speed on the
 // centreline, the validator's formula (src/validate/index.js:11) f = v²κ⃗ + g·ŷ across the road, in g. Rows:
 //   1  TEST TRACK 10 (its open lap, a private track kept off the repository; skipped by name when absent): the closer leans into its curves (no station leaning out
 //      by more than 5°), its peak side load at the design speed is below the flat closer's 10.68 g, the lap closes within 1 mm, its roll stays under the amber,
@@ -13,30 +12,30 @@
 //   3  a closer with only gentle curves (one 180° turn at R ≈ 2,000 m) is banked by its share and no more: its steepest bank well under TEST 10's tight closer's
 // And in rows 1–3, THE SHARE: on each turn the closer lays upright (the same bank at both ends), at every control point where the rate limit is not binding (both
 // steps beside it under 0.8 of the cap), the bank is −0.75·atan(v²·k/g) of the FINAL curvature to 1e-6 rad (measured 1e-9: share-residual.js; a bank sized from
-// the laid route misses by up to 0.93 rad on TEST TRACK 10, and an unlimited one that the backstop scales down by 0.65). D438: and where the roll's acceleration
+// the laid route misses by up to 0.93 rad on TEST TRACK 10, and an unlimited one that the backstop scales down by 0.65). And where the roll's acceleration
 // limit is not binding either (each slope change beside it under 0.8 of BANK_ACCEL); the share check is amended by name at its line, the share unchanged.
 //   4  a straight gets none: a lap that ends on its start line behind the start finishes with a straight, and its bank is the laid bank
-// D439 (P's review of D438, exo_memory/handback/p-d438-review-P_2026-10-22.md §2 (b), (c); plan_d438 "P's review ruled"), on P's laps built here (cup 10°, a turn
+// On the laps built here (cup 10°, a turn
 // over 1,500 m, then a tail rolling and cupping to 35°). The bar on each: no curved station of the closer leans out by more than 5°, and its peak side load at the
-// design speed is under SIDE_BANKED_G, 6 g: over every banked closer measured (4.02–5.11 g: his two tracks, core_finish_joints rows 5–7, and these laps rolled
+// design speed is under SIDE_BANKED_G, 6 g: over every banked closer measured (4.02–5.11 g: two saved tracks, core_finish_joints rows 5–7, and these laps rolled
 // first) and under every unbanked one (9.16–10.89 g, these laps closed roll-last).
-// The bar separates only over the laps measured here: P's sweep has a banked closer over it (turn 180, tail 700, roll 54: LSL 1,243 m rolled first, 0 out,
-// 6.17 g; its short turns never reach the share between the pinned ends; exo_memory/handback/p-d439-review-P_2026-10-23.md §2.3). No row uses that lap.
-//   5  turn 210, tail 300, roll 30: the roll straight laid first is not bent by the close (it was: 41 stations leaning out, to −26.3°, 5.07 g, P §2 (b))
-//   6  turn 180, tail 1,200, roll 10: the closer that banks its turns is taken (a roll-last close kept its turns on the end's bank, unbanked: 10.89 g, P §2 (c))
+// The bar separates only over the laps measured here: a sweep of them has a banked closer over it (turn 180, tail 700, roll 54: LSL 1,243 m rolled first, 0 out,
+// 6.17 g; its short turns never reach the share between the pinned ends). No row uses that lap.
+//   5  turn 210, tail 300, roll 30: the roll straight laid first is not bent by the close (it was: 41 stations leaning out, to −26.3°, 5.07 g)
+//   6  turn 180, tail 1,200, roll 10: the closer that banks its turns is taken (a roll-last close kept its turns on the end's bank, unbanked: 10.89 g)
 //   7  turn 180, tail 1,200, roll 30: the same (9.16 g)
 //   8  the other side of that choice: an end banked 54° the way the closer turns (core_finish row 12's lap) is closed rolled LAST, its turns leaning on the end's own
-//      bank (5.55 g, against 8.08 rolled first), and the bank adds nothing on top of it (D434's upright rule): 0 out, under SIDE_BANKED_G
-//   9  D440 (O's D439 §5): a lap whose own turn is tight (180° over 400 m, R 127 m, then a 1,200 m tail rolling 10°): never a closer that leans out. At D439 the
+//      bank (5.55 g, against 8.08 rolled first), and the bank adds nothing on top of it (the upright rule): 0 out, under SIDE_BANKED_G
+//   9  a lap whose own turn is tight (180° over 400 m, R 127 m, then a 1,200 m tail rolling 10°): never a closer that leans out. Before this the
 //      roll-last closer was taken leaning out at 1,171 of 1,172 curved stations, 9.22 g, against a roll-first one-turn route at R 126 m (~9.5 g). Its side
-//      load is not barred here: no ranking of the routes by it was built (exo_memory/handback/p-d440-O_2026-10-23.md §2)
-//  10  his two tracks keep D439's routes (the chair's D440 brief: "his two tracks must keep their D439 figures"): TEST TRACK 10 RSL at R 300, 206 m rolled first,
+//      load is not barred here: no ranking of the routes by it was built
+//  10  the two saved tracks keep their routes: TEST TRACK 10 RSL at R 300, 206 m rolled first,
 //      3,990 m; TEST 10 LSR at R 300, 2,584 m. (Taking the lowest side load of EVERY route that passes chose R 900 for both, 11,426 and 10,413 m.)
-//  11  D443 (plan_d438 "D443 ruled from O's side"): a crest under a bend is not a lean out. P's pitched lap (cup 10°, a 180° turn over 1,500 m, 300 m pitched by
+//  11  a crest under a bend is not a lean out. A pitched lap (cup 10°, a 180° turn over 1,500 m, 300 m pitched by
 //      kv −0.0006, 100 m back to level, a 600 m tail rolling 10°): its short closer LSL 1,120 m leans INTO its turn at every curved station, but read over the 3-D
 //      curvature two stations of its crest read −7.1° and rule 1 took RSR 3,309 m. The lean is read against the HORIZONTAL turn (κ less its world-up part,
 //      curved where |κh| > 1/600 m), here and in finish.js closerLoad
-//  12  D444 (P's review of D443 §1.5): FINISH_LEANS_OUT is reached. P's steep lap (cup 10°, a 180° turn over 1,500 m, 300 m pitched by kv −0.003 to −34.4°, 100 m
+//  12  FINISH_LEANS_OUT is reached. A steep lap (cup 10°, a 180° turn over 1,500 m, 300 m pitched by kv −0.003 to −34.4°, 100 m
 //      back to level, a 600 m tail rolling 10°; the end 431 m below the start): every road that closes and holds leans out (roll first leaves the road, roll last
 //      keeps the end's 10° against its turns), so Finish refuses by name, with the least of them as "N of its M curved stations … (WORD at R … m)"
 'use strict';
@@ -52,9 +51,9 @@ const { extend } = require('../src/core/extend.js');
 const { extendTurnBy } = require('../src/core/turnby.js');
 const F = require('../src/core/finish.js');
 
-const v = MACH6.designSpeedKmh / 3.6, DEG = Math.PI / 180, ACCEL = 2e-4;   // ACCEL: finish.js BANK_ACCEL (D438)
+const v = MACH6.designSpeedKmh / 3.6, DEG = Math.PI / 180, ACCEL = 2e-4;   // ACCEL: finish.js BANK_ACCEL
 /** Over the pieces from index `from` of a closed document: curved stations, those leaning out by more than 5°, the mean lean, the peak side load at the design speed.
- *  D443: the lean is read against the HORIZONTAL turn (κ less its world-up part; curved where |κh| > 1/600 m), as finish.js closerLoad reads it (row 11). */
+ *  The lean is read against the HORIZONTAL turn (κ less its world-up part; curved where |κh| > 1/600 m), as finish.js closerLoad reads it (row 11). */
 function lean(doc, from) {
   const { segments, path: p } = AD.toPath(doc, { step: 2 }), ids = new Set(doc.pieces.slice(from).map((P) => P.id));
   let n = 0, out = 0, sum = 0, lat = 0;
@@ -86,12 +85,12 @@ function banked(open, what, flatLatG) {
   for (const P of r.doc.pieces.slice(n0)) {
     const ph = P.channels.phi, kh = P.channels.kh, U = D.knotVector(P), g = (i) => (U[i + 1] + U[i + 2] + U[i + 3]) / 3;
     if (Math.abs(ph[0] - ph[ph.length - 1]) > 1e-4 || !kh.some((k) => Math.abs(k) > 1e-6)) continue;
-    // AMENDED by D468 (P; the bank plan is C2, finish.js bankPlan's curvature rows): a joint of the plan now holds THREE points on each side (value, slope and
+    // AMENDED (the bank plan is C2, finish.js bankPlan's curvature rows): a joint of the plan now holds THREE points on each side (value, slope and
     // curvature of the added bank continue across it; the third is 0 where the plan meets road outside it), so the share is read from the fourth point in
     for (let i = 3; i < ph.length - 3; i++) {
       const t = (j) => ph[j] - ph[0];
       if (Math.abs(t(i) - t(i - 1)) > cap * (g(i) - g(i - 1)) || Math.abs(t(i + 1) - t(i)) > cap * (g(i + 1) - g(i))) continue;
-      // AMENDED by D438 (plan_d438 "Part 2 ruled": a second limiter, on the roll's acceleration, finish.js BANK_ACCEL): a point the acceleration limit holds back
+      // AMENDED (a second limiter, on the roll's acceleration, finish.js BANK_ACCEL): a point the acceleration limit holds back
       // from its share is not read either: the slope change at i − 1, i and i + 1 all under 0.8 of BANK_ACCEL·(d₀ + d₁)/2. The share itself is unchanged.
       const acc = (j) => j < 1 || j > ph.length - 2 ? 0 : Math.abs((ph[j + 1] - ph[j]) / (g(j + 1) - g(j)) - (ph[j] - ph[j - 1]) / (g(j) - g(j - 1))) / ((ACCEL * (g(j + 1) - g(j - 1))) / 2);
       if (acc(i - 1) > 0.8 || acc(i) > 0.8 || acc(i + 1) > 0.8) continue;
@@ -180,17 +179,17 @@ test('row 8: an end banked the way the closer turns is closed rolled last, on it
   const r = F.finishToStart(d), L = lean(r.doc, d.pieces.length);
   assert.equal(r.plan.rollFirst, false, `rolled last: ${r.plan.report}`);
   assert.equal(L.out, 0, `no curved station of the closer leans out (${L.out} of ${L.n})`);
-  // D459 (2026-10-25): this row read 5.55 g while the 54° roll was a FITTED Bloss ramp whose end rang (53.5, 54.3, 53.8, 54.1, 53.9, 54: an end slope of about
+  // (2026-10-25): this row read 5.55 g while the 54° roll was a FITTED Bloss ramp whose end rang (53.5, 54.3, 53.8, 54.1, 53.9, 54: an end slope of about
   // +0.01 °/m), so the closer, continuing value and slope, carried "its own bank" from 55° up to 70° over 1,400 m, and the turn rode on 64° at the peak. The roll
   // is the C2 quintic now and holds 54.000° with slope 0 past its transition (src/core/extend.js), so the closer stays on 54° as typed and the same turn reads
   // 6.12 g at the design speed: the user's bank, not a drift. Re-pinned at SIDE_BANKED_G + 0.5; the flat closer's 10.68 g is the figure this row guards against
   assert.ok(L.lat < SIDE_BANKED_G + 0.5, `the peak side load at the design speed, ${L.lat.toFixed(2)} g, is under ${SIDE_BANKED_G + 0.5} g (6.12 on the user's own 54°, D459)`);
 });
 
-// AMENDED by D468 (P; the bank plan is C2, finish.js bankPlan's curvature rows and its box): a straight gets none OF ITS OWN. A turn's bank ramps from its third
+// AMENDED (the bank plan is C2, finish.js bankPlan's curvature rows and its box): a straight gets none OF ITS OWN. A turn's bank ramps from its third
 // control point (its first two are pinned at the joint), so for the joint to be C2 the straight's third point from that joint carries the turn's end curvature:
 // about 1.5° at one control point, the bank's smooth end over the straight's first span (the other way, a turn's third point at 0 too, reached every corner's
-// exit a knot later: 24.4° against D447 §10's 32.5°). Every other point of the straight is as laid.
+// exit a knot later: 24.4° against 32.5°). Every other point of the straight is as laid.
 const TAIL_DEG = 2;
 test('row 4: a straight gets none of its own: a finish that is only a straight keeps the laid bank, but for the tail of a neighbouring roll-off on its third point from the joint (D468)', () => {
   let d = D.createDoc('straight');

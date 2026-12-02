@@ -1,6 +1,5 @@
 // export_merge.test.js: node --test test/export_merge.test.js   (under the heavy-run lock, --max-old-space-size=4096)
-// D260 (the user, 2026-10-06 18:31: "i should be getting 400-500 frames in a map with no complex lighting, is the track geometry like too complex"):
-// an equation track's cells are its 2 m adapter segments, so the export wrote one mesh per 2 m of road and one per 2 m of underside skin (TEST 1
+// An equation track's cells are its 2 m adapter segments, so the export wrote one mesh per 2 m of road and one per 2 m of underside skin (TEST 1
 // recovered: 15,271 meshes of ~95 triangles). src/export/acready.js mergeForAc joins them into chunks after the weld. Rows:
 //   1  the merge keeps every vertex and every triangle (positions, normals, uvs, world space, byte for byte) and only regroups them
 //   2  a chunk stays inside the 16-bit index budget and inside its length; a lone mesh is left as it is; different materials or flags never join

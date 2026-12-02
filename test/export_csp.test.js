@@ -18,7 +18,7 @@ const REPO = path.resolve(__dirname, '..'), made = [];
 const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 't180b-csp-')); made.push(d); return d; };
 test.after(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true }); });
 const SWITCH = /^WAV_PITCH=extended-0$/m, BLOCK = /^\[COLLISION_PARAMS_\.\.\.\]$/m;
-// The ripple (p-d182-ripple-E): the sample's words are named explicitly (the pre-D182 words), because this file tests
+// The ripple: the sample's words are named explicitly (the words from before the measured vocabulary), because this file tests
 // that a closed loop EXPORTS, not what the defaults are. Under the measured vocabulary a 50 m tight on a 31 m road folds.
 const { appendOld } = require('./pre_d182_words.js');
 const kmh = (v) => v / 3.6;

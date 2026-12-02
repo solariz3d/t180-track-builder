@@ -1,5 +1,5 @@
 // undo-ghost-panel.test.js: node --test app/test/undo-ghost-panel.test.js
-// The user, 2026-11-25 01:33: "you should see the ghost of the piece you undo every time you undo". Through the panel and the preview's own track model:
+// Every undo shows the ghost of the piece it takes back. Through the panel and the preview's own track model:
 //   P1  an undo puts the removed road up as the preview's ghost (a 't180-ghost' event) and the preview's model ACCEPTS it as an extension of the placed road
 //   P2  its readout box shows the removed piece's own length, not the next piece's
 //   P3  a redo clears it; typing in a field hands the picture back to the next piece's ghost

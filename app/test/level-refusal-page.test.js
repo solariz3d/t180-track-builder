@@ -1,7 +1,7 @@
 // level-refusal-page.test.js: node --test app/test/level-refusal-page.test.js   (headless Chrome, muted, titled zz-headless-test)
-// The user, 2026-11-09, on Level: "throw a turn or climb into it, and it just disappears". Reproduced on the installed build at a 1536 x 864 window: with
+// Level with a turn or climb typed into it refused with nothing on screen (2026-11-09). Reproduced on the installed build at a 1536 x 864 window: with
 // a piece selected the side panel is long, the refusal's words are written at its foot, below the window's edge, and nothing on screen changes. The
-// rule: a refusal always says why ON SCREEN. The page (app/index.html) is served from the repository; his track (test/fixtures/level-end-2026-11-09.t180track)
+// rule: a refusal always says why ON SCREEN. The page (app/index.html) is served from the repository; a saved track (test/fixtures/level-end-2026-11-09.t180track)
 // is opened by its share code, its last piece selected the page's own way (a click on the track, its pick answered inside that piece), a turn of −540
 // typed over a 100 m piece (which cannot be laid without the road passing too close over itself), and Build ▸ Level pressed.
 //   1  the refusal's words are in the panel, inside the window, and are what is drawn at their own middle (not under anything, not scrolled away)

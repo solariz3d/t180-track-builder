@@ -83,7 +83,7 @@ test('two pieces whose shared row lies 0.2 mm apart ACROSS a 5 mm rounding bound
   assert.deepStrictEqual(rayGaps([strip(-5, 5, 0, 30.0024), strip(-5, 5, 30.0026, 60)], stations(60), RAY), []);
 });
 
-// ── D446: road beyond an edge counts only on the SAME PASS (a track, TEST 10 banked: a banked piece curled back on itself, its two edges 0.64 m apart,
+// ── Road beyond an edge counts only on the SAME PASS (a track, TEST 10 banked: a banked piece curled back on itself, its two edges 0.64 m apart,
 // read as two ray gaps 355 m apart along the lap). Another pass beside the edge is not a gap; it is a near-touch, reported as information ──
 /** Pass B: a flat strip beside pass A, x ∈ [x0, x0 + 10], running back down z, with its own stations far on along the lap (s 400 on). */
 const passB = (x0, z1 = 60) => ({ mesh: strip(x0, x0 + 10, 0, z1), stations: Array.from({ length: z1 + 1 }, (_, k) => ({ s: 400 + k, pos: [x0 + 5, 0, z1 - k], L: [-1, 0, 0], T: [0, 0, -1] })) });
@@ -113,7 +113,7 @@ test('D446: on a closed lap the same pass is measured round the seam: a slit AT 
   assert.ok(bothSides(g), `both sides: ${JSON.stringify(g.map((x) => [x.s, x.at[2]]))}`);
 });
 
-/** The curled bowl (D446): a square inward spiral of bowl road whose 5th leg runs beside its 1st, their centre lines one road width apart, the 5th banked 0.3 rad so its lip leans toward the 1st's: the lips come within 0.5 m (measured), as TEST 10 banked's within 0.64 m. */
+/** The curled bowl: a square inward spiral of bowl road whose 5th leg runs beside its 1st, their centre lines one road width apart, the 5th banked 0.3 rad so its lip leans toward the 1st's: the lips come within 0.5 m (measured), as TEST 10 banked's within 0.64 m. */
 function curledBowl(apart = 0) {
   const D = require('../src/core/document.js'), { extend } = require('../src/core/extend.js'), { WIDTHS } = require('../src/geom/fonts.js');
   const R = 60, q = R * Math.PI / 2, turn = (d) => extend(extend(d, { length: q, transition: q, targets: { kh: -1 / R } }), { length: q, transition: q, targets: { kh: 0 } });
@@ -134,7 +134,7 @@ test('D446: validate on a built curled bowl, two passes whose lips come within 1
   assert.match(L.reasonText('near-touch'), /two parts of the road come within 1 m of each other edge to edge/);
 });
 
-// Row 15 (D446, the chair's addition): the near-touch is only for edges within MACH6.nearEdgeM. An edge whose probe meets another pass is always within
+// Row 15: the near-touch is only for edges within MACH6.nearEdgeM. An edge whose probe meets another pass is always within
 // about 1.17 m of it (the probe is at most 1 m out in the edge's plane and the ray reaches 0.6 m below it: sqrt(1 + 0.6^2)), so the filter's range is
 // 1 to 1.17 m, and an edge farther off never reaches it. This curled bowl, its centre lines 0.6 m farther apart than row 14's, puts the closest approach there.
 function nearTouchesOf(doc) {
@@ -151,8 +151,8 @@ test('D446: another pass whose edge comes no closer than about 1.1 m is NOT a ne
   assert.deepStrictEqual(v.red.filter((x) => x.reason === 'downforce-ray-gap'), [], 'and no gap');
 });
 
-// Row 16 (D446, P's review): a closed lap's first and last samples sit at one place (s 0 and s = the lap's length), and the same pass must read them so.
-// The construction is P's (lighthouse exo_memory/handback/p-d446-review-P_2026-10-23.md, its scratchpad seam446.js), copied: a bowl road closed by
+// Row 16 (from a review): a closed lap's first and last samples sit at one place (s 0 and s = the lap's length), and the same pass must read them so.
+// The construction, copied from the review: a bowl road closed by
 // finishToStart, and a REAL 0.3 m slit at the seam (the mesh's vertices on the plane through s 0 unwelded on the side before it and moved 0.3 m back).
 // Mid-lap the same slit reads widthM 0.5 (the first probe past 0.3 m); at the seam it must too, and no edge there is another pass.
 function seamSlitLap() {

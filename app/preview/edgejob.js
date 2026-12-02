@@ -1,10 +1,10 @@
 // edgejob.js: THE EDGE the preview draws (the apron's top, its join and the underside skin), built from a track document by the EXPORT's own functions
-// (src/export/edgelay.js edgeScene), off the page in app/preview/edgeworker.js (D680; the user, 2026-11-29 01:10: "the miss match between the in game export having
-// the apron, and then it doesnt show in the preview"). Plain data in, transferable arrays out; no DOM, so it runs in node for the tests and in place where a page has no worker.
+// (src/export/edgelay.js edgeScene), off the page in app/preview/edgeworker.js, so the preview shows the apron the
+// in-game export has. Plain data in, transferable arrays out; no DOM, so it runs in node for the tests and in place where a page has no worker.
 //
 //   runJob({ doc, textures }, { laneCache }) -> { chunks, materials, lane, ms }
 //     textures: the page's texture set as plain data (app/preview/edgerunner.js packTextures, the export's own packing), or null: the road is dressed with it
-//     (src/texture/set.js withTextureSet) before the edge is laid, as the export does, so the light hull thins the underside as the kn5 holds it (D680 role 4)
+//     (src/texture/set.js withTextureSet) before the edge is laid, as the export does, so the light hull thins the underside as the kn5 holds it
 //     the document resolved as the overlap check resolves it (app/core/overlapjob.js resolveDoc: the shell's own segments, start and offset lift), its path built as the
 //     export builds it (src/export/fromwords.js buildFromSegments: step 2, closed as the track is), its mesh LEAN (the edge reads only the road's own vertices: equal
 //     to the full mesh's, measured on 0ba1da9), the pit lane as the export builds it for its apron (src/export/pitlane.js laneForExport, the lane's own mesh), then edgeScene
@@ -38,8 +38,8 @@ function boxOf(P) {
   return { lo, hi, runs };
 }
 
-// THE LANE'S CHECK, KEPT WHILE ITS INPUTS ARE THE SAME (D680, the librarian's ruling of 2026-11-29 15:55Z: the check cost about 4 s a job on his biggest laps and showed
-// nothing). laneForExport runs with its self-check ON, as everywhere in the app; laneOf keeps its WHOLE result while every input it reads is equal, compared value by value
+// THE LANE'S CHECK, KEPT WHILE ITS INPUTS ARE THE SAME (the check cost about 4 s a job on the biggest laps measured and
+// showed nothing). laneForExport runs with its self-check ON, as everywhere in the app; laneOf keeps its WHOLE result while every input it reads is equal, compared value by value
 // (copies, no hash), so a kept lane is the result of a check run on inputs equal to these. What it reads (src/export/pitlane.js, src/geom/pitlane.js, by reading at 2269b4d):
 //   the lane's fields; every segment's id and length and the path's first s (the anchors and starts); along the road, the path's samples, the segments and the mesh's cells
 //   from WINDOW_M before the lane leaves to WINDOW_M after it rejoins (spanGaps reads 10 m, infill 4 m, buildPitLane between the ends); and by place, every road triangle
@@ -96,7 +96,7 @@ function sameInputs(x, y) {
 /** the export's lane for these inputs: { pit: laneForExport's result, kept }. Kept from `cache` while every input it reads is equal; otherwise checked again and stored. */
 function laneOf(cache, p, segs, mesh, pitLane) {
   if (cache && cache.pit && sameInputs(laneInputs(cache.pit, p, segs, mesh, pitLane), cache.inputs)) return { pit: cache.pit, kept: true };
-  const pit = laneForExport(p, segs, mesh, pitLane);   // the lane's self-check runs as the export's does (the librarian's ruling, 2026-11-29 14:38Z: no file of the app turns it off)
+  const pit = laneForExport(p, segs, mesh, pitLane);   // the lane's self-check runs as the export's does (no file of the app turns it off)
   if (cache) { cache.pit = pit; cache.inputs = laneInputs(pit, p, segs, mesh, pitLane); }
   return { pit, kept: false };
 }

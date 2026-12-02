@@ -1,7 +1,7 @@
 // underskin.test.js: node --test test/underskin.test.js   (under the heavy-run lock, --max-old-space-size=4096; about two minutes)
-// D230 (as amended at the user's word): the underside of an equation-core track is an object that casts shadows, and the inside of a closed tube is dark.
-// The user: "during day light leaks into the tube it should be inclosed and pitch black", then "the bottom side of the track is an object that casts shadows". Rows:
-//   1  every core road cell, a closed tube's included, has an UNDERSIDE SKIN: the road's own normal, UNDERSKIN_OFFSET_M (0.93 m since D604, the apron plank's drop; it was 0.5 m) on the side away from the driver, normals out, castShadows, its own dark material
+// (as amended): the underside of an equation-core track is an object that casts shadows, and the inside of a closed tube is dark.
+// In daylight no light leaks into the tube (it is enclosed and pitch black), and the track's bottom side is an object that casts shadows. Rows:
+//   1  every core road cell, a closed tube's included, has an UNDERSIDE SKIN: the road's own normal, UNDERSKIN_OFFSET_M (0.93 m, the apron plank's drop; it was 0.5 m) on the side away from the driver, normals out, castShadows, its own dark material
 //   2  on an OPEN road the skin is BELOW it (and the road keeps its light material)
 //   3  the DARK interior (ksAmbient 0.02) only on closed-ring cells, the textured ones too, and the set's shared material is untouched; the slot zone steps over one cell
 //   4  the ROAD nodes are the ones mesh.js made (the same objects), only skin nodes and the materials are added; a word document comes back as the very same scene
@@ -46,7 +46,7 @@ const meshOf = (doc) => { const segs = A.toSegments(doc), { path } = A.toPath(do
 const kids = (scene) => scene.root.children;
 const prop = (m, n) => m.props.find((p) => p.name === n).value[0];
 const isSkin = (c) => /^(SKIN|JOIN)_/.test(c.name);
-// D604 redo: a seam row's first row is the piece before's (a closed lap's first seam follows the last piece)
+// A seam row's first row is the piece before's (a closed lap's first seam follows the last piece)
 const kaOf = (mesh, cell) => { const pcs = mesh._state.pieces; return pcs[cell.piece === 0 ? pcs.length - 1 : cell.piece - 1].K; };
 /** The road dummies of an export's scene (the first cells.length children) and its skin dummies, in the same cell order. */
 // AMENDED BY NAME (2026-11-02, the tube's joints, the tube test): each skin is matched to its cell by the cell's own frame (the matrix object
@@ -60,12 +60,12 @@ const midN = (N, base, K) => { const at = (i) => [N[(base + i) * 3], N[(base + i
 const cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
 const sub = (a, b) => a.map((x, i) => x - b[i]);
 
-// AMENDED (D604 redo, the user 2026-11-01 10:32: "the apron itself connects right to the other one without having an extra thicker bottom than we need"): a skin vertex hangs along its ROW's section up (the row's centre vertex normal, the direction the apron's plank drops along)
+// AMENDED (2026-11-01, the apron connects straight to the other one with no bottom thicker than needed): a skin vertex hangs along its ROW's section up (the row's centre vertex normal, the direction the apron's plank drops along)
 // while its own normal is within 60° of it, along its own normal from 80°, and between the two in between (on the arc from one to the other); its normal is the reverse
 // of the direction it hangs along. Read here from the road's own normals, not from skinDir. A seam row is two rows: `Ka` vertices of the piece before, then its own.
 const unitV = (a) => { const l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l]; }, dotV = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** How far a skin vertex q sits from the hanging rule, for road vertex p with its own normal nv and its row's centre normal nc: { off, nrm } (0 when exact). */
-// AMENDED (D604 hull): the depth is the vertex's own, underskin.js rowDepths (1.5 m, deeper toward an edge that rises; row 9 holds that rule)
+// AMENDED (the hull):the depth is the vertex's own, underskin.js rowDepths (1.5 m, deeper toward an edge that rises; row 9 holds that rule)
 function hangMiss(q, qn, p, nv, nc, D) {
   const d = [(p[0] - q[0]) / D, (p[1] - q[1]) / D, (p[2] - q[2]) / D], v = unitV(nv), c = unitV(nc);
   const ang = (x, y) => Math.acos(Math.max(-1, Math.min(1, dotV(x, y)))), a = (ang(v, c) * 180) / Math.PI;
@@ -92,8 +92,8 @@ function checkSkin(sk, rd, K, label, Ka = null, hull = true, mids = {}) {
   const miss = (d, s, nc, D) => { const m = hangMiss(at(sk.positions, d), at(sk.normals, d), at(P, s), at(N, s), nc, D); worstOff = Math.max(worstOff, m.off); worstN = Math.max(worstN, m.nrm); };
   if (K === null) { const n = P.length / 3, Kb = n - Ka, dA = S.rowDepths(P, N, 0, Ka, hull, undefined, 1, mids.a), dB = S.rowDepths(P, N, Ka, Kb, hull, undefined, 1, mids.b), nA = up(N, 0, Ka, mids.a), nB = up(N, Ka, Kb, mids.b); const ri = sk.roadIndex || Array.from({ length: n }, (_, i) => i); for (let d = 0; d < ri.length; d++) { const i = ri[d]; miss(d, i, i < Ka ? nA : nB, i < Ka ? dA[i] : dB[i - Ka]); } }   // AMENDED BY NAME (2026-11-02): a seam skin keeps only the vertices its kept triangles use, each with its road vertex (roadIndex)
   else {
-    // (D604 redo) after the export's apron a skin carries each plank's run under it too, appended after its own R x C vertices in whole rows (export_apron rows 2, 16)
-    // (D604 hull) a run is RUN_COLUMNS − 1 points a row a side
+    // after the export's apron a skin carries each plank's run under it too, appended after its own R x C vertices in whole rows (export_apron rows 2, 16)
+    // a run is RUN_COLUMNS − 1 points a row a side
     // AMENDED BY NAME (2026-11-02, the tube's joints, the tube test): a row on a seam keeps every column: its decimated ones are the grid's, the others
     // (K − C a row) follow the grid, before any run (underskin.js skinOf `fullRows`); each is checked against its road vertex too
     const R = P.length / 3 / K, step = Math.max(1, Math.ceil((K - 1) / (S.SKIN_COLUMNS - 1))), C = Math.ceil((K - 1) / step) + 1, fr = sk.fullRows || [], X = fr.length * (K - C), runs = (nv - R * C - X) / R / (RUN_COLUMNS - 1);
@@ -110,11 +110,11 @@ function checkSkin(sk, rd, K, label, Ka = null, hull = true, mids = {}) {
   assert.equal(so, sn, `${label}: every skin triangle faces its own normal (${so} of ${sn})`); assert.equal(ro, rn, `${label}: control: the road's triangles pass the same test`);
 }
 
-// AMENDED (D604, the user 2026-11-01 08:49: the road a solid slab): the skin was 0.5 m under the road; it is at the apron plank's drop now (UNDERSKIN_OFFSET_M,
+// AMENDED (2026-11-01, the road a solid slab): the skin was 0.5 m under the road; it is at the apron plank's drop now (UNDERSKIN_OFFSET_M,
 // 2 · tan 25° = 0.9326 m), so it is the slab's underside
 test('row 1: a closed tube export has an underside skin on every cell: the road\'s own normal, the plank\'s drop away from the driver (outward), normals out, castShadows, its own dark material', () => {
   const doc = tubeOval(40), { segs, mesh } = meshOf(doc), out = exportDoc(doc), { road, skins } = parts(out.scene, mesh.cells.length);
-  // AMENDED (D604 hull, the user's red line 10:44): the skin is the hull's bottom, 1.5 m under the road (deeper toward an edge that rises: row 9)
+  // AMENDED (the hull, the line drawn on the end-on cut): the skin is the hull's bottom, 1.5 m under the road (deeper toward an edge that rises: row 9)
   assert.equal(S.UNDERSKIN_OFFSET_M, 1.5, `the hull is 1.5 m under the road (${S.UNDERSKIN_OFFSET_M})`); assert.equal(S.skinCells(mesh, segs).size, mesh.cells.length, 'every cell of a core track is skinned');
   // AMENDED BY NAME (2026-11-02, the tube's joints, the tube test): every grid cell has its skin; a seam whose zipper was all sliver has none (parts)
   seamsOnly(mesh, parts(out.scene, mesh.cells.length).bare, 'tube');
@@ -130,7 +130,7 @@ test('row 1: a closed tube export has an underside skin on every cell: the road\
   { const seams = mesh.cells.filter((c) => c.seam).length, bare = parts(out.scene, mesh.cells.length).bare.length; assert.ok(seams >= 1 && joins + bare === seams, `control: ${seams} seam rows, ${joins} skinned and ${bare} bare`); }
 });
 
-// AMENDED (D604, the user 2026-11-01 08:49: the road a solid slab): the skin was 0.5 m under the road; it is at the apron plank's drop now (UNDERSKIN_OFFSET_M,
+// AMENDED (2026-11-01, the road a solid slab): the skin was 0.5 m under the road; it is at the apron plank's drop now (UNDERSKIN_OFFSET_M,
 // 2 · tan 25° = 0.9326 m), so it is the slab's underside
 test('row 2: on an OPEN road the skin is BELOW it: the road keeps its light material, the skin is under every cell, and on the flat start straight it is the plank\'s drop down', () => {
   const doc = plainOval(31), { segs, mesh } = meshOf(doc), out = exportDoc(doc), { road, skins } = parts(out.scene, mesh.cells.length);
@@ -138,9 +138,9 @@ test('row 2: on an OPEN road the skin is BELOW it: the road keeps its light mate
   for (const [k, sd] of skins.entries()) { if (!sd) continue; const cell = mesh.cells[k]; checkSkin(sd.children[0], road[k].children[0], cell.seam ? null : mesh._state.pieces[cell.piece].K, `cell ${k}`, cell.seam ? kaOf(mesh, cell) : null, true, midsOf(mesh, cell)); }
   const mats = out.scene.materials; for (const rd of road.filter((c) => c.name.startsWith('CELL_'))) { const m = mats[rd.children[0].material]; assert.doesNotMatch(m.name, /_dark$/); assert.equal(prop(m, 'ksAmbient'), 0.45); }
   const rd = road[3].children[0], sk = skins[3].children[0], n = [rd.normals[0], rd.normals[1], rd.normals[2]], dv = [sk.positions[0] - rd.positions[0], sk.positions[1] - rd.positions[1], sk.positions[2] - rd.positions[2]];
-  assert.ok(Math.abs(n[1]) > 0.9, `control: the start straight's surface faces up (n = ${n.map((x) => x.toFixed(2))})`); // AMENDED (D604 redo): along the row's section up (its centre vertex's normal), not the edge vertex's own, which is tilted a little
+  assert.ok(Math.abs(n[1]) > 0.9, `control: the start straight's surface faces up (n = ${n.map((x) => x.toFixed(2))})`); // AMENDED (the redo):along the row's section up (its centre vertex's normal), not the edge vertex's own, which is tilted a little
   const K3 = mesh._state.pieces[mesh.cells[3].piece].K, nc = unitV(midN(rd.normals, 0, K3));   // AMENDED BY NAME (2026-11-02, the tube's joints, the tube test): the section's middle (midN)
-  // AMENDED (D604 hull): at the depth the hull's rule gives that vertex (an edge that rises hangs deeper: row 9)
+  // AMENDED (the hull):at the depth the hull's rule gives that vertex (an edge that rises hangs deeper: row 9)
   const D = S.rowDepths(rd.positions, rd.normals, 0, K3)[0]; assert.ok(dv[1] < -0.9 * D && Math.abs(Math.hypot(...dv) - D) < 1e-5 && dv.every((x, i) => Math.abs(x + D * nc[i]) < 1e-5), `the skin is ${D.toFixed(4)} m BELOW the road, along its row's section up: ${dv.map((x) => x.toFixed(3))} (its own normal ${n.map((x) => x.toFixed(3))})`);
 });
 
@@ -186,9 +186,9 @@ test('row 5: the skin is not a physics surface: no leading digit, no 1ROAD, no "
     const ini = TF.surfacesIni({ softCollision: true, extendedPhysics: true }), globs = [...ini.matchAll(/^\s*MESHES\s*=\s*(.+)$/gm)].flatMap((m) => m[1].split(',').map((s) => s.trim()));
     assert.ok(globs.length >= 1 && globs.some((g) => g.startsWith('1ROAD')), `control: surfaces.ini names ${globs.join(', ')}`);
     for (const g of globs) { const re = new RegExp(`^${g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\?/g, '.').replace(/\*/g, '.*')}`); for (const n of names) assert.ok(!re.test(n), `${n} must not match MESHES=${g}`); }
-    // AMENDED D341 by name: the export now lays a physical catch under the road where a sustained load is listed (src/export/catch.js), named 1ROAD_CATCH_…. The rule this row holds is that the SKIN adds no physics
+    // AMENDED by name: the export now lays a physical catch under the road where a sustained load is listed (src/export/catch.js), named 1ROAD_CATCH_…. The rule this row holds is that the SKIN adds no physics
     // mesh, so the road meshes are counted without the catch
-    // AMENDED D572 by name, as D341 was: the export now lays an edge apron too (src/export/apron.js, a physics strip named 1ROAD_APRON_…, added by apron.js, not the skin);
+    // AMENDED by name again: the export now lays an edge apron too (src/export/apron.js, a physics strip named 1ROAD_APRON_…, added by apron.js, not the skin);
     // the rule this row holds is still that the SKIN adds no physics, so the apron is left out of the count as the catch is
     const roads = (s) => kids(s).flatMap((c) => (c.children || []).filter((m) => m.type === 'mesh' && /^1ROAD(?!_CATCH_|_APRON_)/.test(m.name))).length;
     assert.equal(roads(out.scene), roads(mesh.scene), 'the same number of 1ROAD meshes as the road alone'); assert.ok(out.markers.placed.every((m) => !/SKIN|JOIN/.test(m.name)));
@@ -198,7 +198,7 @@ test('row 5: the skin is not a physics surface: no leading digit, no 1ROAD, no "
 test('row 6: the skin is light: about SKIN_COLUMNS vertices across, a fraction of the road\'s (under 60% on an open road, under 15% on a tube)', () => {
   for (const [doc, limit] of [[plainOval(31), 0.6], [tubeOval(40), 0.15]]) {
     const { mesh } = meshOf(doc), out = exportDoc(doc), { road, skins } = parts(out.scene, mesh.cells.length);
-    // AMENDED (D604 hull): the skin's own vertices; the runs under the planks it carries since D604 are the hull's, export_apron's rows 2 and 16
+    // AMENDED (the hull):the skin's own vertices; the runs under the planks it carries are the hull's, export_apron's rows 2 and 16
     // AMENDED BY NAME (2026-11-02, the tube's joints, the tube test): a cell with no skin counts none, and a full row's columns count (underskin.js skinOf `fullRows`)
     const own = (sd, k) => { if (!sd) return 0; const c = mesh.cells[k]; if (c.seam) return sd.children[0].positions.length / 3; const K = mesh._state.pieces[c.piece].K, R = road[k].children[0].positions.length / 3 / K, C = S.skinColumns(K).length; return R * C + (sd.children[0].fullRows || []).length * (K - C); };
     const count = (ds) => ds.reduce((a, d) => a + d.children[0].positions.length / 3, 0), r = count(road), s = skins.reduce((a, d, k) => a + own(d, k), 0);
@@ -219,9 +219,9 @@ test('row 7: the ring rule on a synthetic mesh: a seam row is a ring only when B
   assert.deepEqual(set([open, ring], [{ piece: 1 }, { piece: 0 }]), [0], 'a road cell is a ring when its own segment is');
 });
 
-// AMENDED (D604, the user 2026-11-01 08:49: the road a solid slab): the skin was 0.5 m under the road; it is at the apron plank's drop now (UNDERSKIN_OFFSET_M,
+// AMENDED (2026-11-01, the road a solid slab): the skin was 0.5 m under the road; it is at the apron plank's drop now (UNDERSKIN_OFFSET_M,
 // 2 · tan 25° = 0.9326 m), so it is the slab's underside
-// D604 hull (the user's red line, 10:44): under an edge that rises the hull hangs deeper, so the run from a plank's tip only flattens going in; the rule on one row
+// The hull (the line drawn on the end-on cut): under an edge that rises the hull hangs deeper, so the run from a plank's tip only flattens going in; the rule on one row
 test("row 9: the hull's depth: 1.5 m under a flat road all across; under an edge that rises it is the plank's drop plus 2 m tan(rim + 5°) at the edge (1.5 to 3 m), easing back to 1.5 m 4 m in, with no step", () => {
   const row = (rimDeg) => { const K = 41, P = new Float32Array(K * 3), N = new Float32Array(K * 3), r = (rimDeg * Math.PI) / 180;
     for (let k = 0; k < K; k++) { const u = (k - 20) * 0.5, out = Math.max(0, Math.abs(u) - 6); P[k * 3] = u; P[k * 3 + 1] = out * Math.tan(r); N[k * 3 + 1] = 1; }
@@ -239,7 +239,7 @@ test("row 9: the hull's depth: 1.5 m under a flat road all across; under an edge
 
 test('row 8: a seam row\'s skin (every vertex kept, no grid) is the road\'s triangles reversed and its vertices moved the plank\'s drop against the normal, on a zipper with area', () => {
   const m = { type: 'mesh', name: '1ROAD_seam_x', material: 0, positions: Float32Array.of(0, 0, 0, 2, 0, 0, 0, 0, 3, 2, 0, 3), normals: Float32Array.of(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0), uvs: new Float32Array(8), indices: Uint16Array.of(0, 2, 1, 1, 2, 3), castShadows: true, visible: true, transparent: false, renderable: true };
-  // AMENDED (D604 redo): a seam's skin is told its two rows (2 vertices of the piece before, then 2), each row hanging along its own centre's normal; without them it is refused
+  // AMENDED (the redo):a seam's skin is told its two rows (2 vertices of the piece before, then 2), each row hanging along its own centre's normal; without them it is refused
   assert.throws(() => S.skinOf(m, 'UNDERSKIN_join_x'), /not two rows/);
   const sk = S.skinOf(m, 'UNDERSKIN_join_x', null, 2);
   assert.deepEqual([...sk.indices], [0, 1, 2, 1, 3, 2], 'every triangle reversed');

@@ -1,11 +1,10 @@
 // core_level_end.test.js: node --test test/core_level_end.test.js
-// Level the END of a piece already placed (the user, 2026-11-09: "made this nice turn but now I want the ending of it to level out … the level feature
-// should work at the end of any piece to flatten it to level"; then: "the level shouldnt level the whole turn, just the ending of the piece, even if it
-// has the turns like shown"). src/core/level.js levelEnd(doc, i, { tailM }) re-solves ONLY the climb control points in a TAIL at piece i's end so the
+// Level the END of a piece already placed (2026-11-09): Level works at the end of any piece and flattens only the end of it, not the whole
+// turn. src/core/level.js levelEnd(doc, i, { tailM }) re-solves ONLY the climb control points in a TAIL at piece i's end so the
 // piece ends at pitch 0 with climb rate 0; the climb before the tail, its turn, bank, width and length are kept exactly, and the pieces after it follow.
-// The tail defaults to the shortest that keeps the car on the road at the open track's speed (levelEndTail). The fixture is his track (three 1000 m
+// The tail defaults to the shortest that keeps the car on the road at the open track's speed (levelEndTail). The fixture is a saved track (three 1000 m
 // pieces; the last turns and ends pitched +2.81°).
-//   1  the last piece of his track ends level (|pitch| ≤ PITCH_TOL on the adapter's path) and straight (climb rate and its slope 0)
+//   1  the last piece of the saved track ends level (|pitch| ≤ PITCH_TOL on the adapter's path) and straight (climb rate and its slope 0)
 //   2  only the climb changes: the turn, bank, width, cup and every other channel, the knots and the length are the piece's own, bit for bit,
 //      and the heading change (the turn readout and the end heading on the path) is unchanged
 //   3  the joint's first two climb control points stay, so the piece still joins the one before it C1 (the document check)
@@ -14,7 +13,7 @@
 //   5  in the flipped frame (past the top of a loop, where more climb pitches the road DOWN) the piece still ends level
 //   6  a piece too short to have a free climb control point is refused by name (LEVEL_TOO_SHORT); a short piece from a nearly level head levels
 //   7  refused by name: a piece that is not in the track (BAD_RANGE), a flight (LEVEL_NOT_ROAD), a closed loop (CLOSED)
-//   8  Level as Extend with the fields' climb read as a corner (his: turn −540 as a corner, climb 10.66 carried from the last piece) places the
+//   8  Level as Extend with the fields' climb read as a corner (the fixture's: turn −540 as a corner, climb 10.66 carried from the last piece) places the
 //      same piece as with no climb at all: the climb is what Level solves, so a climb corner is dropped, not refused
 //   9  what is placed is what is stored: the saved text reads back to the same document, still level
 //  10  only the TAIL changes: the default tail is shorter than the piece, and the climb before it is bit for bit the piece's own (at every 2 m)
@@ -169,7 +168,7 @@ test('row 12: a longer tail asked for is used, and the climb before it is its ow
 });
 
 test('row 13: when no tail can level the piece without lifting the car off, it is refused by name', () => {
-  const d = extend(HIS, { length: 60 });   // from his head at +2.81°, 60 m cannot pitch down to level at 970 km/h
+  const d = extend(HIS, { length: 60 });   // from the fixture's head at +2.81°, 60 m cannot pitch down to level at 970 km/h
   assert.throws(() => L.levelEnd(d, d.pieces.length - 1), { code: 'LEVEL_LIFTS_OFF' });
   assert.equal(L.levelEndTail(d, d.pieces.length - 1), null, 'and no tail is offered');
 });

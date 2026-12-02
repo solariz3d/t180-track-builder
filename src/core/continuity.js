@@ -1,6 +1,6 @@
 // continuity.js: what a channel does at the two ends of a piece, and how it steps across a joint, read EXACTLY from the stored control points: no path is
-// sampled, no difference is taken over metres. (The user, 2026-10-25, TEST 10: "there is still a bump its not smooth"; and the
-// aim: "a C2 check on the document, not on a sampled path".)
+// sampled, no difference is taken over metres. (A reported bump, 2026-10-25, TEST 10; the
+// aim: a C2 check on the document, not on a sampled path.)
 //
 //   endDerivatives(piece, ch)   -> { start: { v, m, k }, end: { v, m, k } }: the channel's value, slope (per m) and second derivative (per m²) at s = 0 and at
 //                                  s = length, in the channel's stored units (phi in rad, the cup and edges in degrees, w in m, kh and kv in rad/m)

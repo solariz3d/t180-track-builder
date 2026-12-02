@@ -1,12 +1,12 @@
 ﻿// texture_edge.test.js: node --test test/texture_edge.test.js   (under the heavy-run lock, --max-old-space-size=4096)
-// D371 (the user's idea, 2026-10-17): a texture built once the track is closed, from its whole width range, so one texture works at every width.
+// A texture built once the track is closed, from its whole width range, so one texture works at every width.
 // The EDGE fit (src/texture/edge.js): the edge bands keep their size in METRES, the centre is a whole number of repeats. Rows:
 //   1  the layout: N is a whole number, chosen so that the worst stretch of a cell over the width range is the smallest there is
 //   2  the built image: the source's two edge bands, and its centre repeated N whole times between them (nothing half cut)
 //   3  on the road: at 35 m and at 60 m the edge band is the same number of metres (u runs 0..fb over it on every row)
 //   4  the whole row: u runs 0..1 across every row, the seam rows included
 //   5  the set: it needs the width range (named refusal without), names its texture for the layout, and keeps the image's size
-//   6  'tile' and 'fit' are what they were: the coordinates and the set pinned by digest (taken at 2e0a98d, before D371)
+//   6  'tile' and 'fit' are what they were: the coordinates and the set pinned by digest (taken at 2e0a98d, before the edge fit)
 //   7  the narrow road and the closed ring take the plain fit; the settings refuse an edge band that leaves no centre
 'use strict';
 const test = require('node:test');

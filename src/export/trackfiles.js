@@ -17,7 +17,7 @@ const { gripsOf, gripSurface } = require('./gripkeys.js');
 // INTENSITY / RIGID_WITH_BODIES / RIGID_WITH_BOXES, which the observed blocks also set (to 1 / 0 / 0), are NOT in
 // FINDINGS §4c and are left to CSP's defaults here; this is a difference to test if the soft road
 // does not reproduce.
-// SOFT_CFM IS NOT FINDINGS' VALUE (2026-10-30, at the user's yes). §4c's 0.0002 is the measured origin; the default is a
+// SOFT_CFM IS NOT FINDINGS' VALUE (2026-10-30). §4c's 0.0002 is the measured origin; the default is a
 // quarter of it, 0.00005, a firmer contact (CSP: "the higher it is, the softer is the collision"). On 0.0002, seven helix
 // passes on ELYSIUM by four cars held five times and went through the road twice: the breaks sank past -11 cm at 1.66
 // and 1.96 m/s, the holds at 0.63 m/s or less, and a break was followed by a throw of about 125 g. On 0.00005 the car that
@@ -50,7 +50,7 @@ const SURFACES_HEADER = [
 // surfaces.ini files with the soft block also carry it (track E, track B, track K, track C, track F, track A), on a
 // `KEY=PIT` surface. It is written the same way, with AC's standard surface keys. No mesh of this builder is keyed PIT
 // (the pit lane is `1ROAD_PIT_…`, src/geom/pitlane.js), so defining it changes nothing but the flag. Whether the soft
-// block NEEDS the switch is UNVERIFIED (research §2: the user's one AC test settles it); it is written because
+// block NEEDS the switch is UNVERIFIED (research §2: one AC test settles it); it is written because
 // ARCHITECTURE §6 says so and the proven tracks do.
 const EXTENDED_PHYSICS_SURFACE = [
   '[SURFACE_0]',
@@ -185,9 +185,9 @@ function fittedPng(scene, w, h, { margin = 8, rgba = [255, 255, 255, 255], backg
   if (background) for (let i = 0; i < w * h * 4; i += 4) if (img[i + 3] === 0) { img[i] = background[0]; img[i + 1] = background[1]; img[i + 2] = background[2]; img[i + 3] = 255; }
   return encodePng(w, h, img);
 }
-// Sizes: the CM-generated UI of the track K on D (ui/outline.png 365×192, ui/preview.png 355×200). inferred: CM's defaults.
+// Sizes: the CM-generated UI of a local track (ui/outline.png 365×192, ui/preview.png 355×200). inferred: CM's defaults.
 const outlinePng = (scene) => fittedPng(scene, 365, 192);
-// preview.png is the BACKDROP alone (the user, 2026-10-12, ELYSIUM in Content Manager: "the outline of it, like there are multiple on each other overlayed"):
+// preview.png is the BACKDROP alone (2026-10-12, ELYSIUM in Content Manager: several outlines overlaid on each other):
 // CM lays outline.png over preview.png, and the road drawn into both at different sizes (365×192, 355×200) showed two outlines, offset, a pile of them on a
 // track that passes over itself. A track's preview is its picture; the outline is CM's to draw. `scene` is kept for the signature (layouts.js, writeTrackFiles)
 const PREVIEW_BG = [24, 26, 30];

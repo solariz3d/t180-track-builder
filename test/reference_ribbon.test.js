@@ -1,4 +1,4 @@
-// reference_ribbon.test.js (L243; L250 rows at the end): another track's AI line read into a road ribbon at true scale (src/reference/ribbon.js).
+// reference_ribbon.test.js (the road rows at the end): another track's AI line read into a road ribbon at true scale (src/reference/ribbon.js).
 // A known file gives a known length and width. The files are built here with the builder's own encodeAiLine, so nothing of another author's
 // track is in the repository; a grid is appended by hand, as every installed line on L carries one.
 'use strict';
@@ -122,7 +122,7 @@ test('refuses what it cannot read, by name', () => {
   assert.strictEqual(code(good), 'read');
 });
 
-// ── L250: the panel's words, borrowed lines, open lines ──
+// ── The panel's words, borrowed lines, open lines ──
 
 test('L250: the two kinds of line that do not read on L are refused in words, never drawn in part', () => {
   const stub = Buffer.alloc(12); stub.writeInt32LE(3, 0);   // a 12-byte stub: version 3, 0 points
@@ -144,7 +144,7 @@ test('L250: an open line draws open: no span and no edge joins its last point to
   const E = r.edges, first = [r.batches[0].positions[0], r.batches[0].positions[2]];
   assert.strictEqual(E.length, 299 * 12, 'one edge pair a span, 299 spans');
   for (let i = 0; i < E.length; i += 6) assert.ok(!(Math.hypot(E[i + 3] - first[0], E[i + 5] - first[1]) < 1e-3), `edge ${i / 6} does not run back to the start`);
-  // closed lines on L close within 0.5 to 1.1 point spacings, open ones are 1,536 or more apart (L250 survey)
+  // closed lines on L close within 0.5 to 1.1 point spacings, open ones are 1,536 or more apart (surveyed)
   const lap = circleLine(200, 400); lap.points.pop(); lap.extra.pop();   // the last point is 2 spacings from the first: closed
   assert.strictEqual(ribbonOf(readAiShape(encodeAiLine(lap))).closed, true);
 });
@@ -169,7 +169,7 @@ test('L250: a layout\'s stated length is read in metres, and a line more than 5 
   assert.match(n[0], /the same AI line as “a”, “b” and “c”/); assert.match(n[1], /the same points as “d”, with widths of its own/); assert.match(n[2], /\+1134\.5 %/);
 });
 
-// ── L250: the road from the kn5, as the native side sends it (src/reference/road.js) ──
+// ── The road from the kn5, as the native side sends it (src/reference/road.js) ──
 const { decodeRoad, encodeRoad, roadReference } = require('../src/reference/road.js');
 /** A ring of road of radius r, w wide, n quads, as one batch (the winding left mixed on purpose: a kn5's is not ours to trust). */
 function ringRoad(r, w, n, phase = 0) {   // phase: its quads turned by that many, so angle 0 is inside one and not on a seam
@@ -202,7 +202,7 @@ test('L250: road bytes that do not read whole are refused by name, in words, and
   const fmt = Buffer.from(good); fmt.writeUInt32LE(2, 8); assert.match(code(fmt), /^BAD_ROAD: .*format 2, not 1/);
   assert.match(code(Buffer.from(encodeRoad([ringRoad(200, 10, 30)], { triangles: 61 }))), /^BAD_ROAD: .*header says 61 triangles, its batches hold 60/);
   assert.doesNotMatch(code(good.subarray(0, 10)), /AI line/, 'a road is never called an AI line');
-  // (L250 repair) with no line, the road is placed by the start its kn5 names; a header with none (as kn5road.rs writes it: start null and noStart) is
+  // (repaired) with no line, the road is placed by the start its kn5 names; a header with none (as kn5road.rs writes it: start null and noStart) is
   // refused with the native side's reason. Was: refused as "placed by its AI line, and it has none", before the native side sent a start.
   const none = decodeRoad(encodeRoad([ringRoad(200, 10, 30)], { start: null, noStart: 'no AC_START_0, and no AC_TIME_0_L with AC_TIME_0_R, in the layout\'s kn5 files: the start is not guessed' }));
   // (second repair) an absent start did not fail to read whole, so its words end there: was "… guessed). What does not read whole is never drawn in part."
@@ -212,9 +212,9 @@ test('L250: road bytes that do not read whole are refused by name, in words, and
 test('L250 repair: a road with no AI line is placed by the start its kn5 names, set down on the road under it; a start that is not one is refused', () => {
   const { groundUnder } = require('../src/reference/road.js');
   const withStart = (start) => decodeRoad(encodeRoad([ringRoad(200, 10, 300)], { start }));
-  // AC_START_0 0.8 m above the ring 1 m round from angle 0, facing round it (+z): the road under it, (200, 0, 1), is what goes on his start
+  // AC_START_0 0.8 m above the ring 1 m round from angle 0, facing round it (+z): the road under it, (200, 0, 1), is what goes on its start
   const road = roadReference(withStart({ pos: [200, 0.8, 1], T: [0, 0, 1], from: 'AC_START_0' }), null);
-  assert.deepStrictEqual([road.kind, road.placedBy, road.lengthM, road.edges.length], ['road', 'its kn5\'s start (its first grid slot)', null, 0]);   // was "(AC_START_0)" (second repair: his words)
+  assert.deepStrictEqual([road.kind, road.placedBy, road.lengthM, road.edges.length], ['road', 'its kn5\'s start (its first grid slot)', null, 0]);   // was "(AC_START_0)" (second repair: plainer words)
   assert.deepStrictEqual(road.start.pos.map((v) => +v.toFixed(6)), [200, 0, 1], 'set down on its road'); assert.ok(Math.abs(road.startAbove - 0.8) < 1e-6, 'it was 0.8 m above it');
   const anchor = { pos: [5, 2, -9], T: [0.6, 0, 0.8] }, M = placeAt(road, anchor, {});
   const at = [200 * M[0] + M[8] + M[12], 200 * M[1] + M[9] + M[13], 200 * M[2] + M[10] + M[14]];
@@ -234,8 +234,8 @@ test('L250 repair: a road with no AI line is placed by the start its kn5 names, 
   assert.strictEqual(groundUnder([deck, floor], [50, 0, 0]), null);
 });
 
-// Amended by name in the second repair (the librarian's call, on pane E's weighing): was "the same start and way, so Line and Road lie on each other under
-// one nudge", the very same start, which left Road as far below his road as the line rides above its own (0.276 to 0.573 m on L, pane E's start_survey).
+// Amended by name in the second repair: was "the same start and way, so Line and Road lie on each other under
+// one nudge", the very same start, which left Road as far below the real road as the line rides above its own (0.276 to 0.573 m on L, surveyed).
 test('L250: the road is placed by its layout\'s AI line: the same way and the same place across, set down on its road under the line\'s first point, so Line and Road lie on each other across under one nudge', () => {
   // the line 0.3 m above its road, as on L; the road's quads turned half a quad, so the line's first point (200, 0.3, 0) is inside one
   const line = ribbonOf(readAiShape(encodeAiLine(circleLine(200, 400, { y: 0.3 })))), road = roadReference(decodeRoad(encodeRoad([ringRoad(200, 10, 300, 0.5)])), line);
@@ -252,7 +252,7 @@ test('L250: the road is placed by its layout\'s AI line: the same way and the sa
 test('L250 second repair: groundUnder takes the highest road AT OR BELOW the start: a deck overhead, however near, is never the ground (pane E\'s bridge_check)', () => {
   const { groundUnder } = require('../src/reference/road.js');
   const sq = (y) => ({ positions: new Float32Array([-10, y, -10, 10, y, -10, 10, y, 10, -10, y, 10]), indices: new Uint16Array([0, 2, 1, 0, 3, 2]) });
-  // L's highest start is 3.562 m above its road and its lowest 1.112 m (pane B's nostart.json; pane E's start_survey): E found decks at 5.0, 5.5 and 3.0 m taken
+  // L's highest start is 3.562 m above its road and its lowest 1.112 m (surveyed): decks were found at 5.0, 5.5 and 3.0 m taken
   for (const [above, deckAt] of [[3.562, 5.0], [3.562, 5.5], [1.112, 3.0], [1.112, 1.2], [2.0, 4.5]]) {
     assert.strictEqual(groundUnder([sq(deckAt), sq(0)], [0.5, above, 1.5]), 0, `a start ${above} m above its road, a deck ${deckAt} m above that road: the road, not the deck`);
   }
@@ -263,8 +263,8 @@ test('L250 second repair: groundUnder takes the highest road AT OR BELOW the sta
   assert.deepStrictEqual(under.start.pos.map((v) => +v.toFixed(6)), [0.5, 0, 1.5]); near(under.startAbove, 3.562, 1e-6, 'it was 3.562 m above its road');
 });
 
-// L256 (pane O's read of the second repair, "First"): a road at the point's own height came out a hair above it at heights that are not powers of two, and
-// was dropped for a lower road (O: 1.0 to 9.2 % of spots). The road's heights are f32; a header's start is the decimal JSON writes for an f32, which sits
+// A read of the second repair: a road at the point's own height came out a hair above it at heights that are not powers of two, and
+// was dropped for a lower road (1.0 to 9.2 % of spots). The road's heights are f32; a header's start is the decimal JSON writes for an f32, which sits
 // below the f32 itself (2.2 is 4.8e-8 m under f32 2.2), so a point given that way lost its own road at every spot.
 test('L256: a road at the point\'s own height is taken at any height, not only at powers of two: the cut is a hair, 1 cm, above the point (pane O\'s at-height case)', () => {
   const { groundUnder } = require('../src/reference/road.js');

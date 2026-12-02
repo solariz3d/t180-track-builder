@@ -1,9 +1,9 @@
 // export_apron.test.js: node --test test/export_apron.test.js
-// D572, THE EDGE APRON (src/export/apron.js): outside every open edge of an equation-core road a physics strip runs OUTWARD and DOWN from the road's own edge row, and a
+// THE EDGE APRON (src/export/apron.js): outside every open edge of an equation-core road a physics strip runs OUTWARD and DOWN from the road's own edge row, and a
 // scenery face joins it to the underside skin's edge row, so a wheel that drops off the edge has a surface under it and the side gap between road and skin is closed. Rows:
 //   1  on a flat open road each grid cell gets two aprons: the outer row widthM out across and widthM·tan(25°) below the edge row (2.0 m: 0.93 m; 1.5 m: 0.70 m)
-//   2  the wedge is closed: the join's lower row is the skin's edge vertices to the float; no face points into the wedge; the top faces up, the join down (D572's row,
-//      back after D593 tried a lip's underside and a filled side face)
+//   2  the wedge is closed: the join's lower row is the skin's edge vertices to the float; no face points into the wedge; the top faces up, the join down (the original row,
+//      back after a lip's underside and a filled side face were tried)
 //   3  the road's own nodes are the same objects in the same places; the aprons are only appended, with one material added
 //   4  a wall side (a cup at 90°) gets none; a closed tube ring gets none; a seam row gets none
 //   5  a side whose edge zone turns down (e < 0) is open: its apron starts at the zone's outer row (the mesh's last column)
@@ -14,23 +14,23 @@
 //   9  the full export: the kn5 carries the aprons, the road's meshes in it are the same at width 0 and 2, and the downforce-ray check finds no gap at the aprons
 //  10  the pit lane's side gets no apron over the lane's span (its infill joins the road there); the other side, and the lane's side away from the span, do
 //  11  a gripped piece's aprons are its own grip surface (1GRIP070_APRON_…), an ungripped piece's 1ROAD_APRON_
-// D593, WHAT IS SEEN (the physics above kept byte for byte and hidden; a separate VISUAL lip drawn; exo_memory/loop/plan_apron_reads_as_part_of_the_road_2026-10-31.md):
-//  12  the D563 wheel: 0.86 m out the physics apron is 0.40 m below the edge row, within 0.1 m of the 0.31 m the wheel was measured to fall
+// WHAT IS SEEN (the physics above kept byte for byte and hidden; a separate VISUAL lip drawn):
+//  12  the measured wheel: 0.86 m out the physics apron is 0.40 m below the edge row, within 0.1 m of the 0.31 m the wheel was measured to fall
 //  13  what is drawn is the physics: on a flat, a banked and a cupped edge every apron top is drawn as it is, beside its join; no other apron mesh (no lip)
 //  14  the pit lane is one outline: a drawn physics apron round its ends and along its outer edge, onto the main apron either side, with its join; the 0.86 m case too
 //  15  the apron wears the road's own asphalt a little darker: t180b_apron is the road material's texture with its light at LIP_SHADE, on the tops and the joins
 //  16  every apron top and join is exactly apronOf's, byte for byte, and drawn (visible, renderable, casting shadows), on t180b_apron
-//  17  the physics apron is byte for byte what the user drove, pinned at a93ae51, on a flat, a banked and a cupped edge
+//  17  the physics apron is byte for byte what was driven, pinned at a93ae51, on a flat, a banked and a cupped edge
 //  18  the pit IS the track: no drawn and no physics triangle clips through another round the lane, none overlaps another in one plane, none is a sliver under
 //      1 cm, and no drawn edge is left open round either of its ends
 //  19  the lane's drawn edge carries one texture along it: no edge of a face triangle round the lane squeezes more than 1 texture repeat into a metre (the road and
 //      the lane's three parts each have their own uv space, and a drawn edge stepping between them in one row squeezed up to 41 per metre)
-//  20  on a road cupped 15.5° with a pit lane (his case): no lip anywhere, and the outline's plank is drawn and has its join
+//  20  on a road cupped 15.5° with a pit lane (a reported case): no lip anywhere, and the outline's plank is drawn and has its join
 //  21  the lane's surface wears the road's texture at the road's scale where it narrows too: on every lane triangle u changes 0.1 a metre (u = metres across / 10,
 //      mesh.js), within 10% (its diverge kept the full width's u over 10 cm, 80 times squeezed, and its merge the narrow end's over 8 m, 80 times stretched)
 //  22  the apron's caps across the lane's two ends face out of the lane's end: every drawn outline triangle lying across the road (its normal within 25° of the
 //      road's direction there) faces away from the lane (half of them faced in and were culled: sky through the leave from below)
-//  23  the road is a HULL (D604, the user 08:49: "the track gets 3D depth instead of a slice of a mesh"; 10:44, his red line): on a flat road the skin is
+//  23  the road is a HULL (the track has 3D depth, not a slice of a mesh; the bottom one smooth curve): on a flat road the skin is
 //      UNDERSKIN_OFFSET_M (1.5 m) under it all across, and each run under a plank goes from the tip only down and in to the skin's edge
 //  25  the hull's bottom is ONE smooth curve tip to tip: on a banked and two cupped edges each run's slope in its section only flattens from the tip in, it runs on
 //      into the skin with no corner, and no bottom vertex comes within 0.15 m of the road
@@ -67,11 +67,11 @@ const tops = (scene) => scene.root.children.filter((c) => /^APRON[LR]_/.test(c.n
 const sides = (scene) => scene.root.children.filter((c) => /^APRONSIDE[LR]_/.test(c.name));
 const pairs = (node) => { const P = node.children[0].positions, out = []; for (let i = 0; i < P.length / 3; i += 2) { const v = (j) => [P[(i + j) * 3], P[(i + j) * 3 + 1], P[(i + j) * 3 + 2]]; out.push([v(0), v(1)]); } return out; };
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const cellOf = (name) => name.replace(/^APRON(SIDE|LIP)?[LR]_/, '');   // (D593: the visual lip's APRONLIP too)
-// D593: the visual lip (APRONLIP…) is gone (the user 21:54-21:55: a blade); vlips(scene) finds any, for the rows that hold it to none
+const cellOf = (name) => name.replace(/^APRON(SIDE|LIP)?[LR]_/, '');   // (the visual lip's APRONLIP too)
+// The visual lip (APRONLIP…) is gone (it read as a blade); vlips(scene) finds any, for the rows that hold it to none
 const vlips = (scene) => scene.root.children.filter((c) => /^APRONLIP[LR]_/.test(c.name));
 const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit3 = (a) => { const l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l]; };
-// D604: a plank's run under it is IN its cell's skin (apron.js withRuns): the skin's own R×C vertices, then a side at a time (R, then L) the run's RUN_COLUMNS − 1
+// A plank's run under it is IN its cell's skin (apron.js withRuns): the skin's own R×C vertices, then a side at a time (R, then L) the run's RUN_COLUMNS − 1
 // points a row, the tip first (its last point is the skin's own edge vertex, shared). tip(i) and at(i, j) are vertex indexes
 function runOf(out, tp) {
   const node = out.root.children.find((c) => /^SKIN_/.test(c.name) && c.matrix === tp.matrix), sk = node && node.children[0], J = AP.RUN_COLUMNS - 1;
@@ -107,14 +107,14 @@ test('row 1: on a flat open road each cell gets two aprons, their outer row widt
   }
 });
 
-// AMENDED (D593, what is seen): the closed section was a wedge of three rows (the physics top's edge and outer row, the skin) with a flat join from the outer row to the
-// skin, the "flat surface" the user saw from below; then a visual lip and an underside that followed it. The hidden physics top is row 16's.
-// AMENDED (D593, the chair's 21:58 and 23:23, the user's 21:58: "we need to somehow revert back to what we had originally with the apron", after the wheels sank through
+// AMENDED (what is seen): the closed section was a wedge of three rows (the physics top's edge and outer row, the skin) with a flat join from the outer row to the
+// skin, which showed as a flat face from below; then a visual lip and an underside that followed it. The hidden physics top is row 16's.
+// AMENDED (back to the apron as it was, after the wheels sank through
 // a drawn lip, the gap between drawn and physics): what is drawn is 0.4.34's apron, THE PHYSICS ITSELF, the plank and its join, vertex for vertex; no lip, nothing hidden.
-// Kept of D593: the apron's material (t180b_apron) is the road's own asphalt at LIP_SHADE, and the pit lane's outline has the same drawn plank and join.
-// AMENDED (D604 redo, the user 2026-11-01 10:32: "the apron itself connects right to the other one without having an extra thicker bottom than we need"): the join is no
+// Kept of that change: the apron's material (t180b_apron) is the road's own asphalt at LIP_SHADE, and the pit lane's outline has the same drawn plank and join.
+// AMENDED (the slab redone, 2026-11-01: one apron joins the other with no thicker bottom than needed): the join is no
 // longer a mesh of its own: its run under the plank is IN the cell's skin (apron.js withRuns), so the slab's bottom is one mesh from tip to tip.
-// AMENDED (D604 hull, the user's red line, 2026-11-01 10:44: the bottom one smooth curve from one plank's tip to the other's, about 1.5 m under the road): the run is a curve of RUN_COLUMNS points now, not one span; the row reads it whole: its first point is the plank's tip, its last the
+// AMENDED (the hull, 2026-11-01: the bottom one smooth curve from one plank's tip to the other's, about 1.5 m under the road): the run is a curve of RUN_COLUMNS points now, not one span; the row reads it whole: its first point is the plank's tip, its last the
 // skin's own edge vertex (shared), and no face of it points into the hull
 test('row 2: the wedge is closed: each plank\'s tip row is in its cell\'s skin, its run meeting the skin\'s own edge vertices; no face points into the hull; the top faces up, the run down', () => {
   const { out } = build(flat(), { widthM: 2.0 });
@@ -138,11 +138,11 @@ test('row 2: the wedge is closed: each plank\'s tip row is in its cell\'s skin, 
     assert.ok(tp.children[0].normals[1] > 0.8, `${tp.name}: the top's normal is up`);
   }
 });
-// AMENDED (D593, twice): the lip's shades were added after the apron's own material; with the lip gone, the apron's own is the one added again (it is now the
+// AMENDED (twice): the lip's shades were added after the apron's own material; with the lip gone, the apron's own is the one added again (it is now the
 // road's asphalt in its shade, row 15)
-// AMENDED (D604): the skin's own material is the road's asphalt in its shade too, under its name and at its index (the slab's underside); every other earlier material
+// AMENDED (the slab): the skin's own material is the road's asphalt in its shade too, under its name and at its index (the slab's underside); every other earlier material
 // is the same object
-// AMENDED (D604 redo, the user 2026-11-01 10:32: "the apron itself connects right to the other one without having an extra thicker bottom than we need"): a cell's skin with an apron is its skin with the run under the plank appended (the slab's bottom, one mesh): the same name, the
+// AMENDED (the slab redone, 2026-11-01: one apron joins the other with no thicker bottom than needed): a cell's skin with an apron is its skin with the run under the plank appended (the slab's bottom, one mesh): the same name, the
 // same frame, its own vertices first byte for byte; every other node is the same object, and the nodes appended are the planks alone
 test('row 3: the road\'s own nodes are the same objects in the same places; a skin with an apron is that skin with its runs appended; the planks are appended, with one material added, and the skin\'s in the road\'s shade', () => {
   const { skinned, out } = build(flat(), {});
@@ -238,7 +238,7 @@ test('row 9: the full export: the kn5 carries the aprons, the road meshes are th
     const read = (b, n) => { const f = path.join(dir, n); fs.writeFileSync(f, b.kn5); return readKn5(f); };
     const two = exportDoc(doc), zero = exportDoc(doc, { edgeApronM: 0 }), k2 = read(two, 'a.kn5'), k0 = read(zero, 'b.kn5');
     const roads = (k) => k.meshes.filter((m) => /^1(ROAD|GRIP\d{3})_/.test(m.name) && !/_APRON_/.test(m.name));
-    // AMENDED (D604 redo): at width 2 the join is in the skin (no APRONSIDE_ node on the core road; the slab's bottom is one mesh)
+    // AMENDED (the slab redone): at width 2 the join is in the skin (no APRONSIDE_ node on the core road; the slab's bottom is one mesh)
     assert.ok(k2.meshes.some((m) => /^1ROAD_APRON_/.test(m.name)) && !k2.meshes.some((m) => /^APRONSIDE_/.test(m.name)), 'width 2: the apron, its run in the skin');
     assert.ok(!k0.meshes.some((m) => /^1ROAD_APRON_/.test(m.name)) && k0.meshes.some((m) => /^APRONSIDE_/.test(m.name)), 'width 0: the side face only');
     assert.deepEqual(roads(k2).map((m) => m.name), roads(k0).map((m) => m.name));
@@ -272,13 +272,13 @@ test('row 11: a gripped piece\'s aprons are its own grip surface (1GRIP070_APRON
   assert.ok(others.length > 0 && others.every((n) => n.startsWith('1ROAD_APRON_')), 'the others are ROAD');
 });
 
-// ── D593: what is seen (exo_memory/loop/plan_apron_reads_as_part_of_the_road_2026-10-31.md, its 17:1x amendment) ──
+// ── what is seen ──
 // The edges the rows below look at: a flat one, one banked 30° (no cup) and one cupped 40° (under the 60° wall bar). A side's own last segment, from the ROAD's vertices, was
-// the direction the visual lip left along (D593, until the user's 21:54-21:55: the lip is gone).
+// the direction the visual lip left along (until the lip was removed).
 const EDGES = [['flat', flat()], ['banked 30°', extend(D.createDoc('bank'), { length: 60, family: 'bowl', first: { w: 20, c: 0, phi: 30 * DEG } })], ['cupped 40°', extend(D.createDoc('cup'), { length: 60, family: 'bowl', first: { w: 20, c: 40 } })]];
 
 test('row 12: the D563 wheel: 0.86 m out the physics apron is 0.40 m below the edge row, within 0.1 m of the 0.31 m the wheel was measured to fall', () => {
-  // exo_memory/handback/p-d563-wheel-under-O_2026-10-30.md: the Demo's rear right went 0.86 m past the edge and came back 0.31 m under the surface
+  // measured: the Demo's rear right went 0.86 m past the edge and came back 0.31 m under the surface
   const { out } = build(flat(), {});
   assert.ok(tops(out).length > 0);
   for (const a of tops(out)) for (const [E, O] of pairs(a)) {
@@ -287,10 +287,10 @@ test('row 12: the D563 wheel: 0.86 m out the physics apron is 0.40 m below the e
   }
 });
 
-// AMENDED (D593, the chair's 21:58 and 23:23, the user's 21:58: "we need to somehow revert back to what we had originally with the apron", after the wheels sank through
+// AMENDED (back to the apron as it was, after the wheels sank through
 // a drawn lip, the gap between drawn and physics): what is drawn is 0.4.34's apron, THE PHYSICS ITSELF, the plank and its join, vertex for vertex; no lip, nothing hidden.
-// Kept of D593: the apron's material (t180b_apron) is the road's own asphalt at LIP_SHADE, and the pit lane's outline has the same drawn plank and join.
-// AMENDED (D604 redo, the user 2026-11-01 10:32: "the apron itself connects right to the other one without having an extra thicker bottom than we need"): the join is in the skin (row 2), so the only apron nodes are the tops; each top's skin, with its run, is drawn
+// Kept of that change: the apron's material (t180b_apron) is the road's own asphalt at LIP_SHADE, and the pit lane's outline has the same drawn plank and join.
+// AMENDED (the slab redone, 2026-11-01: one apron joins the other with no thicker bottom than needed): the join is in the skin (row 2), so the only apron nodes are the tops; each top's skin, with its run, is drawn
 test('row 13: what is drawn is the physics: on a flat, a banked and a cupped edge every apron top is drawn as it is, its run under it in its drawn skin, and no other apron mesh is drawn (no lip)', () => {
   for (const [label, doc] of EDGES) {
     const { out } = build(doc, {});
@@ -301,9 +301,9 @@ test('row 13: what is drawn is the physics: on a flat, a banked and a cupped edg
     for (const a of tops(out)) { const m = a.children[0], { sk } = runOf(out, a); for (const x of [m, sk]) assert.deepEqual([x.visible, x.renderable, x.castShadows], [true, true, true], `${label} ${x.name}: drawn as it is`); }
     for (const a of tops(out)) assert.ok(isDrivable(a.children[0].name), `${label} ${a.children[0].name}: the drawn top is the physics`);
   }
-});// AMENDED (D593, the chair's 21:58: the drawn surface is the physics): the outline's plank was hidden under a lip, then a side face; it is drawn now, with its join
+});// AMENDED (the drawn surface is the physics): the outline's plank was hidden under a lip, then a side face; it is drawn now, with its join
 test('row 14: the pit lane is one outline: a drawn physics apron runs from the main apron before the lane, round its ends and along its outer edge, back onto the main apron after it, with its join; the D563 wheel case holds on the lane\'s edge', () => {
-  // the user, 2026-10-31 17:18: "what about the pit lane included into the apron generation and track all at once"
+  // the pit lane is part of the apron and track generation, all at once (2026-10-31)
   const doc = lap('apron outline lap'), lane = { side: 'L', leave: { word: doc.pieces[0].id, along: 40 }, rejoin: { word: doc.pieces[0].id, along: 360 }, offsetM: 12, width: 8, divergeM: 80, mergeM: 80, speedKmh: 80 };
   const b = exportDoc(doc, { mergeMeshes: false }, { pitLane: lane }), meshes = walkScene(b.scene).meshes;
   const phys = meshes.find((m) => m.name === '1ROAD_APRON_PIT_L'), under = meshes.find((m) => m.name === 'APRONSIDE_PIT_L');
@@ -331,9 +331,9 @@ test('row 14: the pit lane is one outline: a drawn physics apron runs from the m
   assert.ok(joined.some((s) => s < s0) && joined.some((s) => s > s1), `the outline meets the main apron before the leave and after the rejoin (at s ${joined.map((s) => s.toFixed(0)).join(', ')})`);
 });
 
-// AMENDED (D593, the chair's 21:58 and 23:23, the user's 21:58: "we need to somehow revert back to what we had originally with the apron", after the wheels sank through
+// AMENDED (back to the apron as it was, after the wheels sank through
 // a drawn lip, the gap between drawn and physics): what is drawn is 0.4.34's apron, THE PHYSICS ITSELF, the plank and its join, vertex for vertex; no lip, nothing hidden.
-// Kept of D593: the apron's material (t180b_apron) is the road's own asphalt at LIP_SHADE, and the pit lane's outline has the same drawn plank and join.
+// Kept of that change: the apron's material (t180b_apron) is the road's own asphalt at LIP_SHADE, and the pit lane's outline has the same drawn plank and join.
 test('row 15: the apron wears the road\'s own asphalt a little darker: t180b_apron is the road material\'s texture with its ambient, diffuse and specular at LIP_SHADE, on the tops and the joins', () => {
   const prop = (x, n) => x.props.find((p) => p.name === n).value[0];
   for (const [label, doc] of EDGES) {
@@ -345,7 +345,7 @@ test('row 15: the apron wears the road\'s own asphalt a little darker: t180b_apr
     for (const n of ['ksAmbient', 'ksDiffuse', 'ksSpecular']) assert.ok(Math.abs(prop(ap, n) - prop(own, n) * AP.LIP_SHADE) < 1e-12 && prop(ap, n) < prop(own, n), `${label}: ${n} ${prop(ap, n)} against the road's ${prop(own, n)}`);
     for (const a of [...tops(out), ...sides(out)]) assert.equal(a.children[0].material, top.material, `${label} ${a.name}: on the apron's material`);
   }
-});// AMENDED (D604 redo, the user 2026-11-01 10:32: "the apron itself connects right to the other one without having an extra thicker bottom than we need"): the join is in the skin; each top is still apronOf's byte for byte, and its run's outer row in the skin is apronOf's join's outer
+});// AMENDED (the slab redone, 2026-11-01: one apron joins the other with no thicker bottom than needed): the join is in the skin; each top is still apronOf's byte for byte, and its run's outer row in the skin is apronOf's join's outer
 // row (positions and normals) byte for byte, on the skin's material (the road's asphalt in its shade, row 3), scenery
 test('row 16: every apron top is exactly apronOf\'s, byte for byte, and the run under it, in its skin, is apronOf\'s run; all drawn (visible, renderable, casting shadows)', () => {
   const bytes = (x) => Buffer.from(x.buffer, x.byteOffset, x.byteLength);
@@ -358,7 +358,7 @@ test('row 16: every apron top is exactly apronOf\'s, byte for byte, and the run 
       for (const fl of ['positions', 'normals', 'uvs', 'indices']) assert.ok(bytes(m[fl]).equals(bytes(want.top[fl])), `${label} ${m.name}: its ${fl} are apronOf's top's, byte for byte`);
       assert.deepEqual([m.visible, m.renderable, m.castShadows], [true, true, true], `${label} ${m.name}: drawn`);
       assert.equal(out.materials[m.material].name, 't180b_apron', `${label} ${m.name}: on the apron's material`); assert.ok(isDrivable(m.name), `${label} ${m.name}: the top is physics`);
-      // AMENDED (D604 hull): apronOf's run is RUN_COLUMNS a row (the tip first, the skin's edge last); the skin carries all but its last, byte for byte
+      // AMENDED (the hull): apronOf's run is RUN_COLUMNS a row (the tip first, the skin's edge last); the skin carries all but its last, byte for byte
       const { sk, R, J, at } = runOf(out, a);
       for (let i = 0; i < R; i++) for (let j = 0; j < J; j++) for (const fl of ['positions', 'normals']) assert.ok(bytes(sk[fl].subarray(at(i, j) * 3, at(i, j) * 3 + 3)).equals(bytes(want.side[fl].subarray((i * (J + 1) + j) * 3, (i * (J + 1) + j) * 3 + 3))), `${label} ${sk.name} run row ${i} point ${j}: its ${fl} are apronOf's run's`);
       assert.deepEqual([sk.visible, sk.renderable, sk.castShadows], [true, true, true], `${label} ${sk.name}: drawn`);
@@ -366,10 +366,10 @@ test('row 16: every apron top is exactly apronOf\'s, byte for byte, and the run 
     }
   }
 });
-// THE PHYSICS THE USER DROVE, PINNED (the 17:1x amendment: "the sides work very well compared to hand made tracks for stopping wheel dropping off and clipping into the
-// track"; its falsifier: a wheel that behaves differently anywhere at the edge means the physics was touched). The sha256 of every physics apron node's name, material name,
-// positions, normals, uvs and indices on the three edges above, in scene order, as land-0434 a93ae51 writes them (the export he drove): S\d593\physdigest.js on that tree.
-// A change here changes what his wheels ride, which is his call, not a test to update.
+// THE PHYSICS AS DRIVEN, PINNED (the sides stop a wheel dropping off and clipping into the track better than hand-made
+// tracks do; its falsifier: a wheel that behaves differently anywhere at the edge means the physics was touched). The sha256 of every physics apron node's name, material name,
+// positions, normals, uvs and indices on the three edges above, in scene order, as 0.4.34 a93ae51 writes them (the export that was driven).
+// A change here changes what the wheels ride, which is a decision, not a test to update.
 const PHYSICS_SHA256 = 'ecb0db14aee953a309e9f675cdf4f6b8eaedcb4722e2b85e39c3d9c79cb51d75';
 test('row 17: the physics apron is byte for byte what the user drove (pinned at a93ae51), on a flat, a banked and a cupped edge', () => {
   const h = require('crypto').createHash('sha256'), bytes = (x) => Buffer.from(x.buffer, x.byteOffset, x.byteLength);
@@ -377,14 +377,14 @@ test('row 17: the physics apron is byte for byte what the user drove (pinned at 
   assert.equal(h.digest('hex'), PHYSICS_SHA256);
 });
 
-// ── D593: the pit IS the track (the user, 18:11: "the pit and apron geometry clip through each other... I want it to look exactly how it does on the rest of the track
-// like the pit IS the track"; 18:13, from below: "a big gap") ──
+// ── the pit IS the track (the pit and apron geometry clipped through each other; the pit must look exactly as the rest of the track does;
+// from below, a big gap) ──
 // CLIPS: an edge of one triangle passing through the inside of another of a different mesh (more than 0.1 mm off its plane on both sides, more than 0.1 mm inside its
 // edges), between two triangles that share no vertex (welded within 1 mm), counted apart for the DRAWN meshes (renderable and visible) and the PHYSICS ones (1ROAD_…).
 // HOLES: edges used by one triangle over all the drawn SURFACES together (road, lane, infill, lip, underside, skins; welded within 2 mm), around the lane's two ends.
 const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 function acMeshes(b) { const out = []; const walk = (n) => { if (n.type === 'mesh') out.push(n); (n.children || []).forEach(walk); }; walk(b.acScene.root); return out; }
-// sameMesh (D604): count a mesh clipping ITSELF too (a fold of an offset surface is one mesh); row 18 counts between meshes only, as before
+// sameMesh (the slab): count a mesh clipping ITSELF too (a fold of an offset surface is one mesh); row 18 counts between meshes only, as before
 function clipCount(meshes, lo, hi, { sameMesh = false } = {}) {
   const EPS = 1e-4, WELD = 1e-3, tris = [];
   meshes.forEach((m, mi) => {
@@ -418,9 +418,9 @@ function clipCount(meshes, lo, hi, { sameMesh = false } = {}) {
   }
   return out;
 }
-// STRICT (D593 overnight): an edge used by one drawn triangle is open, T-junctions included. A first form credited a T-junction (one long edge laid along several
+// STRICT: an edge used by one drawn triangle is open, T-junctions included. A first form credited a T-junction (one long edge laid along several
 // short ones) as closed; one such, an apron join's long edge along the lane skin's end row, rendered as a dotted crack with the sky behind it.
-// OVERLAPS and SLIVERS (the user, 18:54, "still geometry clipping inconsistencies", which the clip count could not see): over the drawn SURFACES round the lane,
+// OVERLAPS and SLIVERS (clipping inconsistencies the clip count could not see): over the drawn SURFACES round the lane,
 // two triangles of different meshes in one plane (each vertex within 2 mm of the other's plane, normals within 2°, either way round) overlapping by more than 1 cm²
 // (a surface drawn twice in one place: z-fighting), and triangles thinner than 1 cm (twice their area over their longest edge)
 function overlapsAndSlivers(meshes, lo, hi) {
@@ -471,7 +471,7 @@ function holesAround(meshes, c, R) {
   return [...edges].filter(([, n]) => n === 1).map(([k]) => k.split('|').map((i) => pts[+i])).filter(([a, b]) => dist(a, c) < R - CUT && dist(b, c) < R - CUT).map(([a, b]) => `${a.map((x) => x.toFixed(2))} → ${b.map((x) => x.toFixed(2))}`);
 }
 
-// AMENDED (D593, the user 18:54: "still geometry clipping inconsistencies"): the row counted clips and holes; it now also counts coplanar overlaps (z-fighting) and
+// AMENDED (clipping inconsistencies remained): the row counted clips and holes; it now also counts coplanar overlaps (z-fighting) and
 // slivers under 1 cm, which the clip count cannot see, all 0
 test('row 18: the pit IS the track: nothing clips, nothing overlaps in one plane, no sliver under 1 cm (all round the lane), and no open edge drawn round either end', () => {
   const doc = lap('apron pit-is-track lap'), lane = { side: 'L', leave: { word: doc.pieces[0].id, along: 40 }, rejoin: { word: doc.pieces[0].id, along: 360 }, offsetM: 12, width: 8, divergeM: 80, mergeM: 80, speedKmh: 80 };
@@ -492,8 +492,8 @@ test('row 18: the pit IS the track: nothing clips, nothing overlaps in one plane
   }
 });
 
-// D593, the user 18:54: "a square notch" at the pit's rejoin, from above: the lane's lip stepped from the lane's uv space to the road's in one 2 m row
-// AMENDED (D593, the user 21:54-21:55): the lip and its underside are gone; the same check on the filled face round the lane
+// A square notch at the pit's rejoin, from above: the lane's lip stepped from the lane's uv space to the road's in one 2 m row
+// AMENDED: the lip and its underside are gone; the same check on the filled face round the lane
 test('row 19: the lane\'s drawn edge carries one texture along it: no face triangle edge round the lane squeezes more than 1 texture repeat into a metre', () => {
   const doc = lap('apron pit-is-track lap'), lane = { side: 'L', leave: { word: doc.pieces[0].id, along: 40 }, rejoin: { word: doc.pieces[0].id, along: 360 }, offsetM: 12, width: 8, divergeM: 80, mergeM: 80, speedKmh: 80 };
   const meshes = acMeshes(exportDoc(doc, {}, { pitLane: lane })).filter((m) => /^APRONSIDE_PIT_/.test(m.name));
@@ -507,10 +507,10 @@ test('row 19: the lane\'s drawn edge carries one texture along it: no face trian
   assert.deepEqual(bad.slice(0, 4), [], `${bad.length} face edges round the lane squeeze the texture`);
 });
 
-// AMENDED (D593, the chair's 21:58 and 23:23, the user's 21:58: "we need to somehow revert back to what we had originally with the apron", after the wheels sank through
+// AMENDED (back to the apron as it was, after the wheels sank through
 // a drawn lip, the gap between drawn and physics): what is drawn is 0.4.34's apron, THE PHYSICS ITSELF, the plank and its join, vertex for vertex; no lip, nothing hidden.
-// Kept of D593: the apron's material (t180b_apron) is the road's own asphalt at LIP_SHADE, and the pit lane's outline has the same drawn plank and join.
-// The case he drove: a cupped road with a pit lane.
+// Kept of that change: the apron's material (t180b_apron) is the road's own asphalt at LIP_SHADE, and the pit lane's outline has the same drawn plank and join.
+// The case driven: a cupped road with a pit lane.
 test('row 20: on a road cupped 15.5° with a pit lane (his case): no lip anywhere, and the outline\'s plank is drawn and has its join', () => {
   const CUP = 15.5;
   let d = extend(D.createDoc('apron cupped pit lap'), { length: 400, family: 'bowl', first: { w: 20, c: CUP } });
@@ -525,7 +525,7 @@ test('row 20: on a road cupped 15.5° with a pit lane (his case): no lip anywher
   for (const m of [...plank, ...all.filter((x) => /^1(ROAD|GRIP\d{3})_APRON_/.test(x.name))]) assert.deepEqual([m.visible !== false, m.renderable !== false], [true, true], `${m.name}: drawn`);
 });
 
-// D593, the user 18:54, on the pit's rejoin from above: "z-fighting stripes". Not two surfaces (row 18 counts those, 0): the merge part's texture, stretched 80
+// Z-fighting stripes on the pit's rejoin, seen from above. Not two surfaces (row 18 counts those, 0): the merge part's texture, stretched 80
 // times across, read as stripes; mesh.js lays one u per piece from the piece's own profile, and the lane's diverge and merge are blends of two widths
 test('row 21: the lane surface wears the road texture at the road scale where it narrows too: on every lane triangle u changes 0.1 a metre, within 10%', () => {
   const doc = lap('apron pit-is-track lap'), lane = { side: 'L', leave: { word: doc.pieces[0].id, along: 40 }, rejoin: { word: doc.pieces[0].id, along: 360 }, offsetM: 12, width: 8, divergeM: 80, mergeM: 80, speedKmh: 80 };
@@ -542,9 +542,9 @@ test('row 21: the lane surface wears the road texture at the road scale where it
   assert.deepEqual(bad.slice(0, 4), [], `${bad.length} lane triangles wear the texture at another scale`);
 });
 
-// D593 overnight: the outline's caps across the lane's ends lie in the cross-section's plane, where the outline's own normal rules have no sign; half of them faced
+// The outline's caps across the lane's ends lie in the cross-section's plane, where the outline's own normal rules have no sign; half of them faced
 // into the lane and were culled, and the sky showed through the leave from below (pit-leave-low). Each must face out of the lane's end
-// AMENDED BY NAME (2026-11-02, the user on the pit's rejoin from above, "looks small but is fatal": a notch in the lane's edge, and a seam across the plank at the
+// AMENDED BY NAME (2026-11-02, on the pit's rejoin from above, small but fatal: a notch in the lane's edge, and a seam across the plank at the
 // leave): the caps were the notch. The plank walked across the lane's end, out and back, a square step as wide as the lane's end (0.5 m since 8fb6ecc); now it goes
 // straight from the road's row to the lane's and a fan in the road's plane covers the end, so NO plank triangle lies across the road there, and the lane's ends are
 // 0.1 m wide again. Any join triangle that still lies across the road faces out of the lane's end, as before
@@ -570,11 +570,11 @@ test('row 22: the lane\'s ends have no cap and no step: no plank triangle lies a
   assert.deepEqual(bad.slice(0, 4), [], `${bad.length} join triangles across the road face into the lane`);
 });
 
-// D604, the user 2026-11-01 08:49: "the apron needs to connect to the other side of the track at the other apron, which creates a thickening of the track… the track
-// gets 3D depth instead of a slice of a mesh". The skin is at the plank's drop (underskin.js UNDERSKIN_OFFSET_M), so on a flat road the join under each plank is level:
+// The slab (2026-11-01): each apron connects under the track to the other side's, thickening the track, so the track
+// has 3D depth instead of a slice of a mesh. The skin is at the plank's drop (underskin.js UNDERSKIN_OFFSET_M), so on a flat road the join under each plank is level:
 // the slab's bottom runs at one depth from one apron's outer row, under the road, to the other's
-// AMENDED (D604 redo): the join is the run in the skin (row 2); the same check on it, its tip row against the skin's own edge vertex of the same row
-// AMENDED (D604 hull, the user's red line, 2026-11-01 10:44: the bottom one smooth curve from one plank's tip to the other's, about 1.5 m under the road): the slab became a hull: under a flat road the skin is UNDERSKIN_OFFSET_M (1.5 m) down all across, and each run goes from the tip
+// AMENDED (the slab redone): the join is the run in the skin (row 2); the same check on it, its tip row against the skin's own edge vertex of the same row
+// AMENDED (the hull, 2026-11-01: the bottom one smooth curve from one plank's tip to the other's, about 1.5 m under the road): the slab became a hull: under a flat road the skin is UNDERSKIN_OFFSET_M (1.5 m) down all across, and each run goes from the tip
 // only down and in, point by point, to the skin's edge (the plank's tip is 0.93 m down, so the run is no longer level)
 test('row 23: the road is a hull: on a flat road the skin is 1.5 m under it all across, and each run goes from the plank tip only down and in to the skin edge', () => {
   const { out } = build(flat(), {});
@@ -596,7 +596,7 @@ test('row 23: the road is a hull: on a flat road the skin is 1.5 m under it all 
   assert.deepEqual(bad.slice(0, 4), [], `${bad.length} faults`);
 });
 
-// D604: the offset underside folds where the road's cross-section is convex with a radius under the slab's depth (an edge turned down), and an offset that folds is one
+// The offset underside folds where the road's cross-section is convex with a radius under the slab's depth (an edge turned down), and an offset that folds is one
 // mesh cutting itself, which row 18's count (between meshes) cannot see
 test('row 24: the slab does not cut itself: on flat, banked, cupped and turned-down edges and the pit lap, no drawn triangle clips another, within one mesh or between meshes', () => {
   const ALL = [-Infinity, -Infinity, -Infinity], NONE = [Infinity, Infinity, Infinity];
@@ -607,16 +607,16 @@ test('row 24: the slab does not cut itself: on flat, banked, cupped and turned-d
   const cases = [...EDGES.map(([label, doc]) => [label, () => world(build(doc, {}).out)]), ['turned down 20°', () => world(build(flat(60, { e: -20, s: 0.8 }), {}).out)], ['turned down 30° (the floor), narrow zone', () => world(build(flat(60, { e: -30, s: 0.9 }), {}).out)], ['the pit lap', () => acMeshes(exportDoc(pit, {}, { pitLane: lane }))]];
   for (const [label, meshesOf] of cases) {
     const meshes = meshesOf(), c = clipCount(meshes, ALL, NONE, { sameMesh: true });
-    // AMENDED (D604 redo): the core road's joins are in its skins; the control is the slab's underside and the planks
+    // AMENDED (the slab redone): the core road's joins are in its skins; the control is the slab's underside and the planks
     assert.ok(meshes.some((m) => /^UNDERSKIN_/.test(m.name)) && meshes.some((m) => /^1ROAD_APRON_/.test(m.name)), `${label}: control: the slab's underside and the planks are there`);
     assert.equal(c.drawn, 0, `${label}: drawn triangles clip: ${c.where.join('; ')}`);
     assert.equal(c.physics, 0, `${label}: physics triangles clip: ${c.where.join('; ')}`);
   }
 });
 
-// D604 redo (the user 2026-11-01 10:32: "the apron itself connects right to the other one without having an extra thicker bottom than we need"): the skin's edge hung along the edge vertex's OWN normal sat off under a curved edge, and the run from the plank's tip back to it was a second,
-// inverted apron seen from below. The brief's guard: the bottom follows the road's shape and never comes within about 0.15 m of it (a chord across a 57° cup would cut it).
-// AMENDED (D604 hull, the user's red line, 2026-11-01 10:44: the bottom one smooth curve from one plank's tip to the other's, about 1.5 m under the road): the run is a curve; its slope in the section (its fall going in) only flattens from the tip in (no S, the shoulder the first hull had),
+// The slab redone (2026-11-01: one apron joins the other with no thicker bottom than needed): the skin's edge hung along the edge vertex's OWN normal sat off under a curved edge, and the run from the plank's tip back to it was a second,
+// inverted apron seen from below. The guard: the bottom follows the road's shape and never comes within about 0.15 m of it (a chord across a 57° cup would cut it).
+// AMENDED (the hull, 2026-11-01: the bottom one smooth curve from one plank's tip to the other's, about 1.5 m under the road): the run is a curve; its slope in the section (its fall going in) only flattens from the tip in (no S, the shoulder the first hull had),
 // and it runs on into the skin with no corner (its last span and the skin's first, from the edge in, within 12°)
 test('row 25: the hull\'s bottom is one smooth curve tip to tip: on a banked and two cupped edges each run only flattens from the tip in and runs on into the skin with no corner, and the bottom keeps 0.15 m off the road', () => {
   const cases = [EDGES[1], EDGES[2], ['cupped 57° (the brief)', extend(D.createDoc('cup57'), { length: 60, family: 'bowl', first: { w: 20, c: 57 } })]];
@@ -658,8 +658,8 @@ function pointTri(p, a, b, c) {
   const den = 1 / (va + vb + vc), v = vb * den, w = vc * den; return Math.hypot(...sub(p, [a[0] + ab[0] * v + ac[0] * w, a[1] + ab[1] * v + ac[1] * w, a[2] + ab[2] * v + ac[2] * w]));
 }
 
-// The user 2026-11-02, on the pit's leave from below ("pit-leave-low"): a seam in the bottom. The hull hangs deeper under an edge that rises (underskin.js
-// hullDepth), but beside the lane every skin hangs at the plain depth, so on his own cupped track the bottom under the road's edge dropped 0.83 m in one 2 m row where the
+// 2026-11-02, on the pit's leave from below ("pit-leave-low"): a seam in the bottom. The hull hangs deeper under an edge that rises (underskin.js
+// hullDepth), but beside the lane every skin hangs at the plain depth, so on a cupped track the bottom under the road's edge dropped 0.83 m in one 2 m row where the
 // lane began. It now eases out over apron.js PIT_HULL_EASE_M before the leave and after the rejoin (padEase), so the bottom has no step there
 test('row 26: beside the pit lane the hull\'s bottom has no step: on a cupped road the skin under the lane\'s side of the road, 0.5 m in from its edge, changes depth by at most 0.03 m a metre over the 40 m before the leave and after the rejoin', () => {
   let d = extend(D.createDoc('apron cupped pit lap'), { length: 400, family: 'bowl', first: { w: 20, c: 15.5 } });
@@ -688,7 +688,7 @@ test('row 26: beside the pit lane the hull\'s bottom has no step: on a cupped ro
 // A plank hangs from its own cell's row (sideRows: the section's up is its centre column's normal, Math.floor(K / 2)). On a piece whose column count K is even that
 // column is half a column off the middle, so on a cupped section its normal leans: 0.2° on a 16° cup 32 m wide, after a tube (K 66). The next piece (K 65) hangs its
 // first plank row from the true middle, so the two planks met at the road's edge and parted by 7.8 mm at their outer rows: a crack in a surface the car drives on,
-// at every such joint since the apron was built (found on two of the user's tracks, 6 to 8 mm). The export welds the planks' rows across a joint, as it welds the
+// at every such joint since the apron was built (found on two saved tracks, 6 to 8 mm). The export welds the planks' rows across a joint, as it welds the
 // road's (acready.js weldApronJoints)
 test('row 27: the planks meet across a piece joint where the road\'s column count goes from even to odd: each side\'s plank ends on the next piece\'s first row to a millimetre, its outer row and the run under it too', () => {
   let d = extend(D.createDoc('apron joint parity'), { length: 100, family: 'bowl', first: { w: 60, t: 360 } });
@@ -715,7 +715,7 @@ test('row 27: the planks meet across a piece joint where the road\'s column coun
 
 // THE LEAN behind row 27's crack, and the larger one it hides. A plank's outward lateral and its up were read at column Math.floor(K / 2), the section's
 // middle only when its columns lie evenly either side of the centre line. An edge zone on one side adds columns on that side, so the column read lies metres
-// off the centre (7.0 m on a 15° cup 25 m wide with a 35° right edge, laid as the user's TEST 10 is), where the cup has turned the normal, and every plank of
+// off the centre (7.0 m on a 15° cup 25 m wide with a 35° right edge, laid as the TEST 10 track is), where the cup has turned the normal, and every plank of
 // the piece hangs at the wrong slope (15° there instead of 25°), not only at a joint. The plank now hangs from the section's own middle, its centre line column
 test('row 28: every plank hangs at the apron\'s own slope from the road\'s frame, on a cupped piece with an edge zone on one side as on a symmetric one: 25° below the lateral, in the cross-section', () => {
   const { buildMesh } = require('../src/geom/index.js');
@@ -744,7 +744,7 @@ test('row 28: every plank hangs at the apron\'s own slope from the road\'s frame
   }
 });
 
-// THE BEND INTO THE SKIN (his red line: the bottom one smooth sweep from tip to tip). Once the plank hangs from the section's own middle (row 28), its tip on a
+// THE BEND INTO THE SKIN (the bottom one smooth sweep from tip to tip). Once the plank hangs from the section's own middle (row 28), its tip on a
 // rising edge sits lower, and the run under it from the tip to the skin's edge had to turn about 50° (TEST 10 s 3,725: 6° where it met the skin, 10° over its last
 // 0.3 m). The run now arrives along the skin's own first span and starts as its mirror about the chord (an arc, apron.js hullRun), and where that would still turn
 // more than 30° (a section whose middle the re-lean moved) the skin's edge comes up to the depth at which it does not (underskin.js edgeDepth)
@@ -768,7 +768,7 @@ test('row 29: the run under every plank bends evenly into the skin: no more than
   }
 });
 
-// D680 merge (pane C): the export lays the edge through src/export/edgelay.js layEdge since the merge, and the rows above build it by hand (`build`: withUnderskin at its
+// The export lays the edge through src/export/edgelay.js layEdge since the merge, and the rows above build it by hand (`build`: withUnderskin at its
 // default, then withApron), so a composition that hands the depth to one of the skin and the apron and not the other passed them all (mutants M1 and M3 of
 // core_apron_tunable_mutation.test.js survived A's export row). Here the composition itself lays it, at the corners of A's measured ranges (src/core/document.js): on a
 // flat road the skin's deepest point is the set depth under the road, and the run under every plank meets row 29's bar into that skin
@@ -803,8 +803,8 @@ test('row 30: the export\'s own composition at a set slope and depth: on a flat 
   }
 });
 
-// D683 (the user, 2026-11-30 23:51: "I want the slope angle change to be able to go down to 0 which would be flat right? People could make a flat apron on the top of
-// the crest of the banking if they want, then make a little deeper underside depth M"): the hull is shaped round the track's own plank (underskin.js hullPlank), its
+// The apron's slope can go down to 0, flat, so a flat apron can sit on the crest of the banking over a deeper
+// underside (2026-11-30): the hull is shaped round the track's own plank (underskin.js hullPlank), its
 // edge raised under a plank that sits high over the underside (liftDepth), so a flat apron and a deeper underside keep what rows 2, 23, 25 and 29 hold at today's
 // default. On 3e4c4e4 the hull assumed the default plank: a flat apron's run fell 1.5 m from a level tip and turned 9.3° in 0.3 m (p-d683-apron-ranges-A §2)
 test('row 31: a flat apron and a deeper underside: at slopes 0, 10 and 20° over 2 and 3 m, on a flat road, a banked turn and a cup, the hull keeps rows 2, 23, 25 and 29', () => {
@@ -859,7 +859,7 @@ test('row 31: a flat apron and a deeper underside: at slopes 0, 10 and 20° over
   }
 });
 
-// D683: a plank whose tip sits deeper than the default's (wider, or steeper) keeps today's hull: the hull deepens under a rising edge for the track's own plank, but
+// A plank whose tip sits deeper than the default's (wider, or steeper) keeps today's hull: the hull deepens under a rising edge for the track's own plank, but
 // never more than for the default's (underskin.js hullDepth). Deepened for the plank alone, even a flat edge went deeper than the underside, the skin rose from its
 // edge inward and the run arrived going up. A GUARD, green on 3e4c4e4: it was red on this change's first build (p-d683-apron-ranges-A §2), and is what catches it
 test('row 32: a deeper plank keeps today\'s hull: on a flat road a 3 m apron at today\'s slope and depth, and a 2 m one at 30° over 1.2 m, run only down and in to a skin at the set depth', () => {
@@ -876,7 +876,7 @@ test('row 32: a deeper plank keeps today\'s hull: on a flat road a 3 m apron at 
   }
 });
 
-// D683: under a deeper underside the hull still deepens under a steep cup's edge. The deepest it hung was HULL_EDGE_MAX_M, 3 m, whatever the underside, so over 3 m
+// Under a deeper underside the hull still deepens under a steep cup's edge. The deepest it hung was HULL_EDGE_MAX_M, 3 m, whatever the underside, so over 3 m
 // a 57° cup's edge had no room left to deepen and the run made an S (row 25's own cup); the cap is now as far under the set depth as it is under today's
 // (underskin.js edgeMaxM), the same 3 m at today's 1.5 m
 test('row 33: under a 2 or 3 m underside the hull\'s bottom on a 57° cup is still one curve: each run only flattens from the tip in, at 10, 20 and 30°', () => {

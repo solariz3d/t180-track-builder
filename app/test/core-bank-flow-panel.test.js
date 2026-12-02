@@ -1,15 +1,15 @@
 // core-bank-flow-panel.test.js: node --test app/test/core-bank-flow-panel.test.js
-// THE FLOWING BANK IN THE PANEL (smooth banked turns, LAP 3; the plan's Part 5, lighthouse exo_memory/loop/plan_t180_smooth_banked_turns_2026-11-24.md).
+// THE FLOWING BANK IN THE PANEL (smooth banked turns).
 // Driven side by side on one layout (2026-11-24), the flowing bank was the better of the two, so the panel offers it:
 // a box on the bank field, "flow". Ticked, the bank PASSES THROUGH its marks (src/core/extend.js bankShape 'flow', through.phi), the bank field's own target at its
-// "at" (transition.phi, an object, as LAP 2 found a one-number transition refused at the joint after a rolling road), each extra bank row a mark "bank … ° at … m".
+// "at" (transition.phi, an object, as a one-number transition is refused at the joint after a rolling road), each extra bank row a mark "bank … ° at … m".
 // Rows (each seen red on t180-fresh 57e4b1c before the box was built, except row 2, which guards what must not move and is seen red by a mutant):
 //   1  the mapping: the box with three marks gives the contract's call exactly; blank ats are spread evenly between their neighbours
 //   2  unticked, everything is today's: sha256 of the serialized document, over a matrix of the fields, as recorded on 57e4b1c (core_bank_ramp UNMOVED's method)
 //   3  the box and its marks survive: Undo gives them back (the panel's put-back), and the piece saved, closed and reopened is the same bytes, through its marks
 //   4  mirror negates the marks: the piece laid by the panel, saved and inserted mirrored, banks the exact negative, through each mark's negative
 //   5  a refusal of the flowing bank reaches the panel in the core's own words, naming the mark and the room it needs; Extend adds nothing
-//   6  during a drag the panel asks the core only whether the list lays (roomSearch: false); the release asks whole and names the room (the second reader's finding 5)
+//   6  during a drag the panel asks the core only whether the list lays (roomSearch: false); the release asks whole and names the room
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -76,7 +76,7 @@ async function mountPanel(storage = null) {
   type('length m', 300);
   return { doc, win, root, shell, panel, field, byAria, type, set, tick, flowBox, bankAt, addBank, msgText, extend: () => button('Extend').onclick(), calls, opts: () => panel.options() };
 }
-/** The flow layout's S marks (the handback's banked S, rounded): the first target at 80 m, then two marks. */
+/** The flow layout's S marks (the banked S, rounded): the first target at 80 m, then two marks. */
 const S3 = { first: { at: 80, deg: -20 }, marks: [{ at: 150, deg: 27 }, { at: 230, deg: -28 }] };
 const contractOf = (L, first, marks) => ({ length: L, targets: { phi: first.deg * DEG }, bankShape: 'flow', transition: { phi: first.at }, through: { phi: marks.map((m) => ({ at: m.at, target: m.deg * DEG })) } });
 /** The bank of the piece at `s` m from its start, in degrees. */
@@ -106,8 +106,8 @@ test('row 1: the flow box with three marks gives the contract\'s call exactly; b
 
 // recorded on t180-fresh 57e4b1c (before the box): sha256 of the serialized document each call lays on the 300 m lead (as the shell lays it, turnby extendCorner),
 // or of the refusal's code and words (11 of the 52 are today's refusals by name, pinned as they are). Each call is made with the core's minimums through a shell,
-// as the panel's opts() passes them. Every row is laid twice: with the box's option left out, and with it false. The pins were recorded by the lap's
-// flow_panel_pins.js (the hand-back's evidence), which copies this matrix; one pin per row, by its id, is checked below.
+// as the panel's opts() passes them. Every row is laid twice: with the box's option left out, and with it false. The pins were recorded by
+// flow_panel_pins.js, which copies this matrix; one pin per row, by its id, is checked below.
 const LEAD_DOC = extend(D.createDoc('unmoved'), { length: LEAD, family: 'bowl', first: { w: 33 } });
 const HEAD = { phi: 0, c: D.endState(LEAD_DOC).c.v, e: 0, er: 0 };
 const matrix = (MINS) => {
@@ -165,9 +165,9 @@ test('row 4: mirror negates the marks: the piece the panel laid, saved and inser
 });
 
 test('row 5: a refusal of the flowing bank reaches the panel in the core\'s own words, naming the mark and the room it needs; Extend adds nothing', async () => {
-  // a list whose refusal names the bank's own first mark, and one whose refusal names a row's mark (the second reader's drawn list 64). LAP 4: the lists this row held
-  // before (READER_2, -20° at 80 then 20° at 100; and 10° at 60, -10° at 70, 10° at 90) lay since knots are added before refusing (finding 3), so these are lists
-  // still refused, and the room is the least whole metre (finding 2)
+  // a list whose refusal names the bank's own first mark, and one whose refusal names a row's mark (drawn list 64). The lists this row held
+  // before (READER_2, -20° at 80 then 20° at 100; and 10° at 60, -10° at 70, 10° at 90) lay since knots are added before refusing, so these are lists
+  // still refused, and the room is the least whole metre
   const CASES = [
     { first: { at: 10, deg: -20 }, marks: [{ at: 15, deg: -30 }], named: /^BAD_SECOND: the first target at 10 m needs [\d.]+ m after the joint \(it has 10 m\)/ },
     { first: { at: 74.4, deg: 4.1 }, marks: [{ at: 83.1, deg: 23.7 }], named: /^BAD_SECOND: the bank's mark 1 at 83.1 m needs [\d.]+ m after the mark before it \(it has 8.7 m\)/ },
@@ -187,7 +187,7 @@ test('row 5: a refusal of the flowing bank reaches the panel in the core\'s own 
   }
 });
 
-// ── row 6 (the second reader's finding 5, lighthouse exo_memory/handback/p-smooth-bank-read2-C_2026-11-24.md): a refused flowing bank costs the room search, 30-61 ms
+// ── row 6: a refused flowing bank costs the room search, 30-61 ms
 // a list and up to 549 ms, so a drag across a refused region stalled every frame. During a DRAG the panel asks only whether the list lays (roomSearch: false); the
 // release asks once whole, and its refusal names the room. A stage as app/test/core-extra-bank-drag-cost.test.js has one, so the handles take a real press and drag ──
 class StageEl extends El {
@@ -239,8 +239,8 @@ test('row 6: during a drag the panel asks only whether the flowing bank lays (ro
   assert.deepEqual(extendOptions({ ...base, bankFlow: true, bankAt: '80', dragging: true }), { ...extendOptions({ ...base, bankFlow: true, bankAt: '80' }), roomSearch: false }, 'flowing, dragged');
   assert.deepEqual(extendOptions({ ...base, dragging: true }), extendOptions(base), 'unticked, a drag changes nothing');
   assert.equal('roomSearch' in extendOptions({ ...base, bankFlow: true, bankAt: '80' }), false, 'still: the whole question');
-  // b: a real drag of the bank's handle on the stage, across a refused region: the second reader's drawn list 6 (0.3° at 40.9 m, then 13° at 46.6 m: it needs 60.7 m
-  // where it has 5.7, so every frame of the drag stays refused). LAP 4: the reader's READER_2 this row held lays now (knots added before refusing)
+  // b: a real drag of the bank's handle on the stage, across a refused region: drawn list 6 (0.3° at 40.9 m, then 13° at 46.6 m: it needs 60.7 m
+  // where it has 5.7, so every frame of the drag stays refused). The READER_2 this row held lays now (knots added before refusing)
   const p = await mountStage();
   p.type('length m', 300); p.type('bank °', 0.3);
   const box = p.byAria('bank flows through its marks'); box.checked = true; box.onchange();

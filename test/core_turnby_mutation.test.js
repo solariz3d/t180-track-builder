@@ -33,7 +33,7 @@ const MUTANTS = [
   // the refusal of a piece too short, and the length it names
   { id: 'B1 a turn too short is refused as a climb (the codes swapped)', pattern: 'row 5|L139 12', edits: [[T, "throw Object.assign(new D.CoreError(aims.kh !== undefined ? 'TURN_TOO_SHORT' : 'CLIMB_TOO_SHORT', need", "throw Object.assign(new D.CoreError(aims.kh !== undefined ? 'CLIMB_TOO_SHORT' : 'TURN_TOO_SHORT', need"]] },
   { id: "B3 the refusal names no length (needM dropped)", pattern: 'row 5', edits: [[T, "`a ${opts.length} m piece is too short to ${what} and ${ends}: it needs at least ${need} m`), { needM: need });", "`a ${opts.length} m piece is too short to ${what} and ${ends}: it needs at least ${need} m`), {});"]] },
-  // THE EXTRA CORNERS' RULE (the user, 2026-11-10): refused only below the knot floor, as the first corner laid over that span would be
+  // THE EXTRA CORNERS' RULE (2026-11-10): refused only below the knot floor, as the first corner laid over that span would be
   { id: "C1 the route's comfort bar is back on an extra corner (31.5·√degrees)", pattern: 'row [2-7]:|L139 12|L139 R1|D642 3', edits: [[T, '  return cornerMinM(doc, opts);\n}', '  return Math.max(cornerMinM(doc, opts), 31.5 * Math.sqrt(Math.abs(deg)));\n}']] },
   { id: "C2 a corner's minimum with no number of degrees is answered", pattern: 'row 7', edits: [[T, "if (!Number.isFinite(deg)) throw new D.CoreError('BAD_TARGET', `a corner's minimum", "if (false) throw new D.CoreError('BAD_TARGET', `a corner's minimum"]] },
   { id: 'C3 an extra corner under the knot floor is not refused', pattern: 'row 6|L139 12|L139 R1|D642 3', edits: [[T, 'if (end - F < min - 1e-9) throw', 'if (false) throw']] },

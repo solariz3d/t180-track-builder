@@ -1,14 +1,13 @@
 // sweep_joints.test.js: node --test test/sweep_joints.test.js          (SWEEP_SEEDS=60 for the landing's larger run; SWEEP_SEED=17 runs one seed)
-// D459/D460 (2026-10-25, the user: "remember it isnt just about fixing the track, but understanding it so the generation system never does it again").
-// A SWEEP, not one track: every seed lays a track from public words (src/core/extend.js), with turns, climbs, banks, cups, edges (both sides and the right
+// A SWEEP, not one track (2026-10-25: the cause is tested on many tracks, not only on the one that showed it): every seed lays a track from public words (src/core/extend.js), with turns, climbs, banks, cups, edges (both sides and the right
 // alone), tubes and piece lengths drawn from a seeded generator, closed when Close converges and open otherwise. The cross-sections change from piece to
 // piece, so the vertex counts of the rows either side of a joint differ (the mesher picks each piece's resolution from its own profile): exactly where the
-// seam zipper stood up as a fin on TEST 10 (exo_memory/handback/p-d459-kn5-C_2026-10-25.md). On every track:
+// seam zipper stood up as a fin on TEST 10. On every track:
 //   FINS   the mesh's own seams carry no standing triangle (the generator makes none), and the scene the export writes (weldSeams(flattenForAc(...)),
 //          fromwords.js) passes the fin guard (acready.js findFins: no seam triangle standing up out of the road, none off the surface it bridges)
 //   LINE   the builder's preview draws a continuous centre line across every joint: its centre segments meet end to end, and no seam it draws stands
-//          up over the line (a seam's standing triangle hides the line, the break in the user's previewer shot at s 3,700)
-//   (P adds the C2 assertion at every ramp joint to this file: D459 3b)
+//          up over the line (a seam's standing triangle hides the line, the break in a reported previewer shot at s 3,700)
+//   (the C2 assertion at every ramp joint belongs in this file too)
 // A seed whose words the document refuses is redrawn from the same generator (the draw, not the seed, moves on), so every seed builds a track.
 'use strict';
 const test = require('node:test');

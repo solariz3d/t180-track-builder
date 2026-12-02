@@ -119,9 +119,9 @@ test('a layout folder of a track that stays vertical lists no AI line (src/expor
   assert.ok(Object.keys(files).length > 0 && !Object.keys(files).some((k) => /fast_lane\.ai$/.test(k)), Object.keys(files).join(', '));
 });
 
-// L217 (TEST TRACK 100, 2026-11-18): AC crashed in AISpline::calculateNormals on a line whose least |tangent x up| was 1.424e-4 (its steps within 0.0009 m and 0.0019
+// TEST TRACK 100, 2026-11-18: AC crashed in AISpline::calculateNormals on a line whose least |tangent x up| was 1.424e-4 (its steps within 0.0009 m and 0.0019
 // m of vertical over 6 m), above the old 1e-4 bar. CLEAR_UP is a DIMENSIONLESS number, the sine of a tangent's angle from vertical (|t x up|), not a distance:
-// the brief read it as 1e-4 m. ELYSIUM's line (1.933e-4 at least) is the one AC is known to load, so the bar is the tightest the evidence allows (1.93e-4): every
+// it was once read as 1e-4 m. ELYSIUM's line (1.933e-4 at least) is the one AC is known to load, so the bar is the tightest the evidence allows (1.93e-4): every
 // line written is at least as clear as a line AC loads, and TEST TRACK 100's (1.424e-4) is refused.
 const exportDir = (doc) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't180b-lean-')); try { const r = exportOf(doc, dir), f = r.folders[0]; return { files: f.files, onDisk: fs.existsSync(path.join(f.dir, 'ai', 'fast_lane.ai')), ai: f.files.includes('ai/fast_lane.ai') ? fs.readFileSync(path.join(f.dir, 'ai', 'fast_lane.ai')) : null, r }; } finally { fs.rmSync(dir, { recursive: true, force: true }); } };
 

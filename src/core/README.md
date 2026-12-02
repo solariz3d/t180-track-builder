@@ -270,7 +270,7 @@ candidateReadout(doc, opts)   // the piece extend(doc, opts) would place (the SA
 
 ## Saved pieces (`piece.js`, schema `t180b.piece/1`, D240)
 
-The user: "can we keep only the equation mode? And then we can save pieces from that we make." This is the CORE half: no UI and no files on disk (the library list, "Save as piece...", rename and delete are the app's).
+Only the equation mode is kept, and pieces made in it can be saved and reused. This is the CORE half: no UI and no files on disk (the library list, "Save as piece...", rename and delete are the app's).
 
 ```js
 const PC = require('./piece.js');

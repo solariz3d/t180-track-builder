@@ -1,6 +1,6 @@
 // app/sound.js: the builder's sounds, made live (2026-10-15). node --test app/test/sound.test.js
 //
-// FOUR RECORDED SAMPLES, AND THE SYNTH BEHIND THEM (D349, 2026-10-16). The tick, place, undo and the loop close play the four files in app/sounds/,
+// FOUR RECORDED SAMPLES, AND THE SYNTH BEHIND THEM (2026-10-16). The tick, place, undo and the loop close play the four files in app/sounds/,
 // rendered from Serum's factory presets on the sketch page (batch 8): each note is its slot's one sample pitched by playback rate (SAMPLES). They are
 // fetched once, when audio starts; until they are decoded, and for good if they fail to load (logged), the synth voices below play instead, made live
 // by the window's own audio engine (Web Audio, in WebView2 and every browser). The synth is the first draft chosen on the sketch page (batch 7,
@@ -13,8 +13,8 @@
 //                                                      the ear of the turn; bank plays an arpeggio; width also sets the tick's stereo WIDTH, mono at
 //                                                      1 m to full stereo at 50 m. One tick a frame at most, each choking the last (tickPlan).
 //   a piece is placed                                  the next of 64 steps of this launch's melody: a chord with a melody note on top. Four melodies
-//                                                      (MELODIES, D375), one picked at random each time the builder starts, unless Settings ▸ Theme
-//                                                      names a theme: then that theme's own melody plays (D394; the setting is saved, app/settings.js
+//                                                      (MELODIES), one picked at random each time the builder starts, unless Settings ▸ Theme
+//                                                      names a theme: then that theme's own melody plays (the setting is saved, app/settings.js
 //                                                      theme, and the page's head turns it into the pick). The player saves nothing itself. The step
 //                                                      is the piece count, so the tune moves one step per piece at any pace (stepOf).
 //   a step is undone                                   the step being taken back, softer and darker: undo walks the same melody backwards.
@@ -26,29 +26,29 @@
 // pre-delay, a ~11 s tail whose highs die first). Place, undo and the loop close's lead also ECHO, faintly (420 ms, alternating ears, each repeat half
 // the last); the ticks and the loop close's chords stay dry.
 //
-// MUTE AND VOLUME are remembered in localStorage (t180.sound.muted, t180.sound.volume); with nothing saved the volume is 0.45 (D382). Audio starts on the first press or key in the window
+// MUTE AND VOLUME are remembered in localStorage (t180.sound.muted, t180.sound.volume); with nothing saved the volume is 0.45. Audio starts on the first press or key in the window
 // (Chromium's rule: no sound before the user acts).
 'use strict';
 
 const KEYS = Object.freeze({ muted: 't180.sound.muted', volume: 't180.sound.volume' });
-// a tick closer than TICK_MS to the last one is DROPPED, not queued (D581, the user 2026-10-31: the drag tick "sounds glitchy when he drags fast", and he wants a cap;
-// it was 4, so up to 250 a second): 35 ms is at most about 28 a second, a steady ratchet rather than a buzz. His ear decides the final number at install
+// a tick closer than TICK_MS to the last one is DROPPED, not queued (2026-10-31: the drag tick sounded glitchy on a fast drag, so it is capped;
+// it was 4, so up to 250 a second): 35 ms is at most about 28 a second, a steady ratchet rather than a buzz. The final number is left open, to be set by ear at install
 const TICK_MS = 35;
-// the tick's tine (D345: 3a26bc5's voice, restored): its peak, 0.16 there, lifted 3 dB to D334's loudness, so a drag sits at about -31 LUFS, under a place at -28
+// the tick's tine (3a26bc5's voice, restored): its peak, 0.16 there, lifted 3 dB to 4ccf5b7's loudness, so a drag sits at about -31 LUFS, under a place at -28
 const TINE = Object.freeze({ peak: 0.226 });
-// D349: the recorded voices. The four files in app/sounds/ (16-bit stereo 48 kHz), each rendered on one note: `ref`. A note n plays its slot's sample at rate
+// The recorded voices. The four files in app/sounds/ (16-bit stereo 48 kHz), each rendered on one note: `ref`. A note n plays its slot's sample at rate
 // 2^((n - ref) / 12); the loop close is one whole gesture and plays as rendered. `gain` sets each slot in its loudness band in this engine's space
 // (app/test/sound-bands.test.js, measured in headless Chrome). A sample pitched up is also shorter, so a high tick carried less than a low one: unevened,
 // the climb and bank drags sat 2.6 dB under length and width 2.8 dB over it, 5.1 dB apart against a band 5 dB wide; `tickEven` lifts a tick by
 // rate^0.5, the same energy whatever its note, which brings the four drags within 2.4 dB. `tickFade` is the tick's attack fade (4 ms): one tick's peak
 // sits near -27 dBFS with or without it, but the climb and bank drags' peaks go over their -15 with less, at the gain that keeps one tick in its band (3 ms
 // put the climb drag at -14.7 on the bands' seeded render; 4 ms passes there and on 11 of 12 seeds, the twelfth one tick 0.3 dB under its floor)
-// D375: `slots` are the FILES the player fetches (ref and gain are each file's); `file` maps every slot a voice plays to its file. Each melody plays on its
-// own place_<name> and undo_<name> slots, each its own file (one line per melody below, so one pair can change alone). A melody file's gain is today's place or undo gain: E levelled each file to it. The tick is batch 9's Eiano
-// tik (the user's pick), measured through this engine at the old tick's gain, its file levelled to match (G:\Consonance-tools\b9\level_ticks.js)
-// D377: the user's four for 0.4.2: Aqua, Skyline and Glass of batch 11 (G:\Consonance-tools\b9\mel11.js, their files from page11\batch11) and Aurora of
-// batch 12 (mel12.js, page12\batch12), in place of batch 10's four, whose files are gone from app/sounds with batch 8's place.wav and undo.wav
-// D402: SIGIL's own melody, Obsidian (G:\Consonance-tools\b9\mel13.js sigil1, the pick of three; its files from inst13_pick), fifth
+// `slots` are the FILES the player fetches (ref and gain are each file's); `file` maps every slot a voice plays to its file. Each melody plays on its
+// own place_<name> and undo_<name> slots, each its own file (one line per melody below, so one pair can change alone). A melody file's gain is today's place or undo gain: each file is levelled to it. The tick is Eiano
+// tik, measured through this engine at the old tick's gain, its file levelled to match
+// The four for 0.4.2: Aqua, Skyline and Glass of batch 11 and Aurora of
+// batch 12, in place of batch 10's four, whose files are gone from app/sounds with batch 8's place.wav and undo.wav
+// SIGIL's own melody, Obsidian (the pick of three), fifth
 const MELODY_NAMES = Object.freeze(['aqua', 'skyline', 'glass', 'aurora', 'sigil']);
 const SAMPLES = Object.freeze({
   slots: Object.freeze(['drag_tick', 'loop_closed', ...MELODY_NAMES.flatMap((m) => [`place_${m}`, `undo_${m}`])]),
@@ -62,10 +62,10 @@ const SAMPLES = Object.freeze({
   }),
   ref: Object.freeze({ drag_tick: 84, ...Object.fromEntries(MELODY_NAMES.flatMap((m) => [[`place_${m}`, 60], [`undo_${m}`, 60]])) }),
   gain: Object.freeze({ drag_tick: 1.852, loop_closed: 0.668, ...Object.fromEntries(MELODY_NAMES.flatMap((m) => [[`place_${m}`, 0.645], [`undo_${m}`, 0.596]])) }),
-  tickFade: 0.004,   // (SAMPLES.slots stays every file shipped for the four melodies; samplesFor below is the four ONE launch fetches, D388)
+  tickFade: 0.004,   // (SAMPLES.slots stays every file shipped for the four melodies; samplesFor below is the four ONE launch fetches)
   tickEven: 0.5,
 });
-/** D388 (A's review, finding 1): the files ONE launch plays, in the order they are fetched: the tick, the loop close and the melody's place and undo. */
+/** The files ONE launch plays, in the order they are fetched: the tick, the loop close and the melody's place and undo. */
 const samplesFor = (melody) => {
   if (!MELODY_NAMES.includes(melody)) throw new Error(`sound: no melody named ${melody} (the five: ${MELODY_NAMES.join(', ')})`);
   return ['drag_tick', 'loop_closed', SAMPLES.file[`place_${melody}`], SAMPLES.file[`undo_${melody}`]];
@@ -89,7 +89,7 @@ function soundFor(prev, next) {
 }
 
 // ── the music ──
-// THE FOUR MELODIES of place and undo (D375, the user's pick of batch 9, composed for this builder in G:\Consonance-tools\b9\mel9.js and copied here
+// THE FOUR MELODIES of place and undo (composed for this builder and copied here
 // as data): 64 steps each of [bass, chord of four, melody note on top], two steps a chord. One is picked at each launch (createSound); place walks it
 // forward, undo back
 const melody = (title, steps) => Object.freeze({ title, steps: Object.freeze(steps.map((s) => Object.freeze([s[0], Object.freeze(s[1]), s[2]]))) });
@@ -134,7 +134,7 @@ const MELODIES = Object.freeze({
     [34, [48, 57, 62, 65], 77], [34, [48, 57, 62, 65], 77], [31, [50, 57, 58, 65], 72], [31, [50, 57, 58, 65], 74], [39, [51, 55, 58, 65], 82], [39, [51, 55, 58, 65], 82], [39, [49, 56, 60, 65], 84], [39, [49, 56, 60, 65], 80],
     [29, [48, 51, 53, 56], 80], [29, [48, 51, 53, 56], 79], [34, [48, 49, 53, 56], 75], [34, [48, 49, 53, 56], 75], [39, [49, 53, 55, 58], 70], [39, [49, 53, 55, 58], 72], [32, [48, 51, 56, 58], 80], [32, [48, 51, 56, 58], 80],
   ]),
-  // D402: SIGIL's melody, Obsidian (mel13.js sigil1, sha256 5ddb9ac1…): D minor with the Phrygian Eb, one four-step figure over moving chords
+  // SIGIL's melody, Obsidian (sha256 5ddb9ac1…): D minor with the Phrygian Eb, one four-step figure over moving chords
   sigil: melody("Obsidian", [
     [38, [48, 52, 53, 57], 69], [38, [48, 52, 53, 57], 69], [34, [50, 52, 53, 57], 74], [34, [50, 52, 53, 57], 72], [38, [48, 52, 53, 57], 69], [38, [48, 52, 53, 57], 69], [39, [50, 55, 57, 58], 74], 
     [39, [50, 55, 57, 58], 72], [38, [48, 52, 53, 57], 69], [38, [48, 52, 53, 57], 69], [31, [48, 53, 57, 58], 74], [31, [48, 53, 57, 58], 72], [34, [50, 52, 53, 57], 69], [34, [50, 52, 53, 57], 69], 
@@ -151,7 +151,7 @@ const MELODIES = Object.freeze({
 if (Object.keys(MELODIES).join() !== MELODY_NAMES.join() || MELODY_NAMES.some((k) => MELODIES[k].steps.length !== 64)) throw new Error('sound: the melodies are not the five of 64 steps MELODY_NAMES names');
 /** The melody step a track with `pieces` pieces has just played on its last placement (0..63); the first piece is step 0. */
 const stepOf = (pieces) => (((pieces - 1) % 64) + 64) % 64;
-// THE PLACE SWELL (D377, the librarian's ruling on E's batch 11, the user can veto). The steps carry pitch only, so every place played at one level and a
+// THE PLACE SWELL. The steps carry pitch only, so every place played at one level and a
 // walk's phrases sat within 1.8 LU of each other. A place is now lifted by its step's swell: from `floor` dB at step 1, rising on a half cosine to `peak` over
 // steps 45 to 52 (indices rise..fall: the lift and the register's top), then easing back on a half cosine to the floor at step 64, so the next round
 // starts where this one did. Undo is not swelled. The two levels are as wide as the bands allow: every one of the 64 places of each melody, alone, stays in
@@ -193,8 +193,8 @@ function tickPlan(kind, prev, value, melAt = 0) {
   return notePlan(kind, value, value > prev, melAt);
 }
 /** The note a tick plays for a handle's value, moving `up` or down (tickPlan's choice, once it has decided to tick): { midi, pan, spread, melAt }. */
-// D374: with the fields read as corners (the panel's default) the climb and turn handles are climbDeg and turnDeg (app/core/handles.js), and they sound as
-// climb and turn do; unnamed here, a corner climb walked the length melody ("it doesnt do the climb effect")
+// With the fields read as corners (the panel's default) the climb and turn handles are climbDeg and turnDeg (app/core/handles.js), and they sound as
+// climb and turn do; unnamed here, a corner climb walked the length melody and had no climb effect
 const SOUNDS_AS = Object.freeze({ climbDeg: 'climb', turnDeg: 'turn' });
 function notePlan(kind, value, up, melAt = 0) {
   kind = SOUNDS_AS[kind] || kind;
@@ -210,7 +210,7 @@ function notePlan(kind, value, up, melAt = 0) {
 // ── the engine ──
 /** The audio graph and the voices, on one AudioContext. Everything is scheduled from ctx.currentTime. */
 /**
- * D345 addition 2 (a default the user can veto): a DELIBERATE single step (`single`: a wheel notch, an arrow nudge, a reset) always ticks and moves the melody one
+ * A DELIBERATE single step (`single`: a wheel notch, an arrow nudge, a reset) always ticks and moves the melody one
  * place, whatever its size; anything else is tickPlan's (a drag: a tick only on a whole number). Its direction is the value's against `prev` (up when there is none).
  */
 function stepPlan(kind, prev, value, melAt = 0, single = false) {
@@ -219,7 +219,7 @@ function stepPlan(kind, prev, value, melAt = 0, single = false) {
   return notePlan(kind, value, Number.isFinite(prev) ? value > prev : true, melAt);
 }
 
-// `melody` (D375): which of MELODIES place and undo play, the first if none is given; the player passes the one its launch picked
+// `melody`: which of MELODIES place and undo play, the first if none is given; the player passes the one its launch picked
 function createEngine(ctx, { random = Math.random, melody = MELODY_NAMES[0] } = {}) {   // `random`: where the noise of the reverbs and the crash comes from; a seeded one makes a render repeatable (app/test/soundrender.js)
   if (!MELODY_NAMES.includes(melody)) throw new Error(`sound: no melody named ${melody} (the five: ${MELODY_NAMES.join(', ')})`);
   const master = ctx.createGain(), dryBus = ctx.createGain(), preBus = ctx.createGain(), out = ctx.createGain();
@@ -294,7 +294,7 @@ function createEngine(ctx, { random = Math.random, melody = MELODY_NAMES[0] } = 
   }
   const dry = (fn) => { const b = bus; bus = dryBus; try { fn(); } finally { bus = b; } };
 
-  // D349: the recorded voices (SAMPLES), once useSamples has them; until then `samples` is null and the synth below plays. One sample per slot, each
+  // the recorded voices (SAMPLES), once useSamples has them; until then `samples` is null and the synth below plays. One sample per slot, each
   // note pitched by playback rate from the note it was rendered on, played into `into` with its gain, pan and (for the tick) its attack fade
   let samples = null;
   function sampleVoice(slot, midi, { t = 0, gain = 1, pan = 0, into, fade = 0 }) {
@@ -308,8 +308,8 @@ function createEngine(ctx, { random = Math.random, melody = MELODY_NAMES[0] } = 
 
   // the tick: the tine, through its own gain that the next tick chokes; `spread` plays two copies apart (the width handle)
   let tickBus = null;
-  // D345: the tine of 3a26bc5 back (a 14:1 FM pluck in a 90 ms envelope), at D334's loudness: TINE.peak lifts it 3 dB, so a drag measures about -31 LUFS as
-  // D334's did. D334's voice (a 1:1 FM body, a 7.1x bell, a high-passed click, a 0.34 s ring) is in git at 4ccf5b7 for the side-by-side; the ticks' notes,
+  // the tine of 3a26bc5 back (a 14:1 FM pluck in a 90 ms envelope), at the older voice's loudness: TINE.peak lifts it 3 dB, so a drag measures about -31 LUFS as
+  // that voice did. That voice (a 1:1 FM body, a 7.1x bell, a high-passed click, a 0.34 s ring) is in git at 4ccf5b7 for the side-by-side; the ticks' notes,
   // tickPlan, are unchanged
   function tineVoice(f, t0, into, d = 0.09) {
     const car = ctx.createOscillator(), mod = ctx.createOscillator(), mgn = ctx.createGain(), g = ctx.createGain();
@@ -333,7 +333,7 @@ function createEngine(ctx, { random = Math.random, melody = MELODY_NAMES[0] } = 
   }
   function step(i, soft) {   // a place (soft = false) or an undo (soft = true) of melody step i, of this engine's melody
     const steps = MELODIES[melody].steps, [b, chord, mel] = steps[((i % steps.length) + steps.length) % steps.length], vel = soft ? 0.32 : 0.55;
-    const lift = soft ? 1 : Math.pow(10, swellDb(i) / 20);   // D377: a place swells with its step; an undo does not
+    const lift = soft ? 1 : Math.pow(10, swellDb(i) / 20);   // a place swells with its step; an undo does not
     if (samples) {   // the synth's six notes, timings and levels (as the sketch page's playStep8), each the slot's sample; echoed and roomed as the Rhodes is
       const slot = `${soft ? 'undo' : 'place'}_${melody}`, sb = ctx.createGain(); sb.connect(bus); roomSend(sb, 0.45);
       chord.forEach((m, k) => sampleVoice(slot, m, { t: (soft ? 0.03 : 0.012) * k, gain: lift * vel * 0.85 / 0.55, pan: -0.3 + k * 0.2, into: sb }));
@@ -361,13 +361,13 @@ function createEngine(ctx, { random = Math.random, melody = MELODY_NAMES[0] } = 
     ep(88, { t: land + 1.6, vel: 0.45, d: 2.4, wet: 0.6 }); ep(91, { t: land + 2.1, vel: 0.32, d: 2.2, wet: 0.7 });
   }
   /** Hand the engine its decoded sample files, keyed by file: the files its melody plays (samplesFor: the tick, the loop close, its place and undo); from then on they
-   *  play in place of the synth. A set with one of those missing is refused; another melody's files are not needed (D388). */
+   *  play in place of the synth. A set with one of those missing is refused; another melody's files are not needed. */
   function useSamples(buffers) {
     if (!buffers || typeof buffers !== 'object') throw new Error('sound: useSamples needs the samples, got ' + buffers);
     const need = samplesFor(melody), missing = need.filter((s) => !buffers[s]); if (missing.length) throw new Error(`sound: the samples are missing ${missing.join(', ')}`);
     samples = Object.fromEntries(need.map((s) => [s, buffers[s]]));
   }
-  /** D394 (Settings ▸ Theme): play `name` from the next place or undo. Nothing is built and nothing is stopped, so a voice already sounding rings out in the
+  /** (Settings ▸ Theme): play `name` from the next place or undo. Nothing is built and nothing is stopped, so a voice already sounding rings out in the
    *  same graph and reverb. While samples play, `buffers` must hold the new melody's files (samplesFor); on the synth none are needed. A refused switch
    *  changes nothing. */
   function setMelody(name, buffers) {
@@ -385,9 +385,9 @@ function createEngine(ctx, { random = Math.random, melody = MELODY_NAMES[0] } = 
 /**
  * The player. `win` is the window (AudioContext, localStorage, document). Returns
  * { handle(prev, next), setMuted(b), setVolume(v), setMelody(name), muted, volume, started, melody, unmount() }.
- * `pick` (D375) draws the launch's melody, once, as the player is made (one launch of the builder): a number from 0 up to 1, Math.random in the app;
- * the player saves no melody, so the next launch draws again (D394: the page's head turns a saved Settings ▸ Theme into the pick).
- * setMelody(name) (D394) switches the melody while the builder is open: before audio starts, at once; on the synth, at once, its files then fetched; while
+ * `pick` draws the launch's melody, once, as the player is made (one launch of the builder): a number from 0 up to 1, Math.random in the app;
+ * the player saves no melody, so the next launch draws again (the page's head turns a saved Settings ▸ Theme into the pick).
+ * setMelody(name) switches the melody while the builder is open: before audio starts, at once; on the synth, at once, its files then fetched; while
  * samples play, the new melody's two files are fetched (the tick and the loop close are in already), the old melody plays until they are decoded, and
  * then the engine switches (createEngine setMelody: nothing is cut). `melody` is the one playing. Of two choices made before the first one's files are
  * in, only the last is made; a failed load is logged and the old melody plays on.
@@ -395,14 +395,14 @@ function createEngine(ctx, { random = Math.random, melody = MELODY_NAMES[0] } = 
 function createSound(win, { log = (m) => { try { console.warn(m); } catch (e) { /* nowhere to log */ } }, engineFor = createEngine, base = 'sounds/', pick = Math.random } = {}) {
   const r = typeof pick === 'function' ? pick() : NaN;
   if (typeof r !== 'number' || !(r >= 0 && r < 1)) throw new Error(`sound: a melody pick is a number from 0 up to 1, got ${r}`);
-  let melody = MELODY_NAMES[Math.floor(r * MELODY_NAMES.length)], wanted = melody;   // the melody playing, and the last one asked for (D394)
+  let melody = MELODY_NAMES[Math.floor(r * MELODY_NAMES.length)], wanted = melody;   // the melody playing, and the last one asked for
   const store = (() => { try { return win.localStorage || null; } catch (e) { return null; } })();
   const read = (k) => { try { return store ? store.getItem(k) : null; } catch (e) { return null; } };
   const write = (k, v) => { try { if (store) store.setItem(k, String(v)); } catch (e) { /* a private window: the session keeps it */ } };
   let muted = read(KEYS.muted) === '1';
-  const v0 = Number(read(KEYS.volume)); let volume = read(KEYS.volume) !== null && Number.isFinite(v0) ? clamp(v0, 0, 1) : 0.45; // D382: the default, 25% under the old 0.6; a saved volume is kept as saved
+  const v0 = Number(read(KEYS.volume)); let volume = read(KEYS.volume) !== null && Number.isFinite(v0) ? clamp(v0, 0, 1) : 0.45; // the default, 25% under the old 0.6; a saved volume is kept as saved
   let ctx = null, engine = null, lastTick = -Infinity, samplesIn = false;   // samplesIn: the engine plays the recorded files, not its synth
-  const files = {}, decoded = {};   // D394: each file's fetch (once, unless it failed) and each one decoded, so a switch fetches only what it lacks
+  const files = {}, decoded = {};   // each file's fetch (once, unless it failed) and each one decoded, so a switch fetches only what it lacks
   const Ctx = win.AudioContext || win.webkitAudioContext;
   const level = () => (muted ? 0 : volume);
   const start = () => {
@@ -410,11 +410,11 @@ function createSound(win, { log = (m) => { try { console.warn(m); } catch (e) { 
     try { ctx = new Ctx(); engine = engineFor(ctx, { melody }); engine.setLevel(level()); } catch (e) { ctx = null; engine = null; log(`sound: no audio here (${e && e.message})`); return; }
     loadFor(melody);
   };
-  // D349: the four samples, fetched from `base` and decoded once, as audio starts; the engine plays its synth until they are in, and keeps it if they fail.
-  // D394: the same for a switch (setMelody): melody m's files, those not already in, and once they are, the engine is handed them, unless a later choice
+  // the four samples, fetched from `base` and decoded once, as audio starts; the engine plays its synth until they are in, and keeps it if they fail.
+  // the same for a switch (setMelody): melody m's files, those not already in, and once they are, the engine is handed them, unless a later choice
   // has been made since (`wanted`)
   const loadFor = (m) => {
-    const c = ctx, e = engine, need = samplesFor(m);   // D388: only the files this melody plays, so a missing file of another melody costs nothing
+    const c = ctx, e = engine, need = samplesFor(m);   // only the files this melody plays, so a missing file of another melody costs nothing
     const fail = (why) => (melody === m ? log(`sound: the samples did not load (${why}); the synth voices play instead`) : log(`sound: the ${m} melody's samples did not load (${why}); ${melody} plays on`));
     const done = () => {
       if (engine !== e || wanted !== m) return;
@@ -462,7 +462,7 @@ function createSound(win, { log = (m) => { try { console.warn(m); } catch (e) { 
     get volume() { return volume; },
     get started() { return !!engine; },
     get melody() { return melody; },
-    /** D394 (Settings ▸ Theme): switch the melody while the builder is open; see the player's comment above. A name not of the four is refused. */
+    /** (Settings ▸ Theme): switch the melody while the builder is open; see the player's comment above. A name not of the four is refused. */
     setMelody(name) {
       if (!MELODY_NAMES.includes(name)) throw new Error(`sound: no melody named ${name} (the five: ${MELODY_NAMES.join(', ')})`);
       wanted = name;

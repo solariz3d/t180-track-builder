@@ -1,5 +1,5 @@
-// validate_xsec.test.js (D225): the cross-section lap's validator rows, the spiral, the export and the water, against the seal
-// (exo_memory/loop/cross_section_seal_registration_2026-10-03.md): S1 bank winds, S2 the heartline and the smooth floor, S3 the roll-rate bar, S4 the spiral's loads,
+// validate_xsec.test.js: the cross-section lap's validator rows, the spiral, the export and the water, against sealed
+// rows: S1 bank winds, S2 the heartline and the smooth floor, S3 the roll-rate bar, S4 the spiral's loads,
 // T1 iv the narrowest tube, T2 iv the closing slot, E5 edge exports, X1 the closed tube's ceiling. node --test, under the heavy-run lock, --test-concurrency=1.
 'use strict';
 const test = require('node:test');
@@ -31,9 +31,9 @@ test('S1: bank 360° over 300 m is accepted and read back as 360, then −540 (n
 
 // ── S3: the roll-rate bar ───────────────────────────────────────────────────────────────────────────────────────────────
 const spin = (L) => check(extend(start({ length: 60 }), { length: L, targets: { phi: 2 * Math.PI } }));
-// CHANGED D466 (landing 0.4.20; D459 3b, P: banks, cups and edges ramp by the C2 quintic, src/core/extend.js): the same 360° roll now peaks at 1.875 times its
+// CHANGED (landing 0.4.20: banks, cups and edges ramp by the C2 quintic, src/core/extend.js): the same 360° roll now peaks at 1.875 times its
 // average rate instead of the cubic's 1.5, so every peak here rises by 1.875/1.5 and the bands move one step; the bar itself (1.2144 red, 0.9338 amber, 20 m)
-// is unchanged. Measured on the merged tree against v0.4.19 + D462 (bfa34fb), the same spin, one script (s3.js in the D466 hand-back's scratch): 300 m
+// is unchanged. Measured on the merged tree against v0.4.19 + bfa34fb, the same spin, one script: 300 m
 // 1.7973 -> 2.2434 (red), 450 m 1.1992 amber -> 1.4980 red, 600 m clear -> 1.1242 amber, 720 m 0.9370 amber, 730 m and 750 m clear. Was: 300 red, 450 amber, 600 clear.
 test('S3: a full 360° of bank is RED over 300 m (the user\x27s own example) and 450 m, AMBER over 600 m, clear over 750 m, since the ramp is the C2 quintic (D466): the bar is 1.2144 red, 0.9338 amber, read over a 20 m chord', () => {
   const rate = (r) => Math.max(0, ...r.map((x) => x.worst)), want = { 300: 2.2434, 450: 1.4980, 600: 1.1242 };
@@ -87,7 +87,7 @@ test('E2: the validator reds an edge past the cap by name (edge-past-cap) on a s
 });
 
 // ── S2 and S4: the spiral of a closed tube ──────────────────────────────────────────────────────────────────────────────
-/** A straight legacy start, a 100 m closing transition, then 700 m of closed tube rolling a full turn: the user's spiral. */
+/** A straight legacy start, a 100 m closing transition, then 700 m of closed tube rolling a full turn: the spiral. */
 function spiral() {
   let d = extend(start({ length: 60 }), { length: 100, transition: 100, targets: { t: 360 } });
   d = extend(d, { length: 700, targets: { phi: 2 * Math.PI } }); return d;
@@ -114,7 +114,7 @@ test('S2 (iii): the floor of the spiral is a smooth helix: the road centre has c
   for (const x of S) { const s = x.s - off; if (s < 20 || s > P2.length - 5) continue; const q = [0, 1, 2].map((k) => x.pos[k] - o[k]), al = q[0] * b0.T[0] + q[1] * b0.T[1] + q[2] * b0.T[2], pp = Math.hypot(...q.map((v, k) => v - al * b0.T[k])); worstR = Math.max(worstR, Math.abs(pp - R0)); }
   assert.ok(worstR <= 5e-3, `the floor centre is ${worstR} m off the radius R from the tube axis`);
 });
-// ── S2 (vi, vii), D268 landing hold: where the heartline still shows. D268 keeps an UNROLLED tube's road centre on the drawn curve whatever its heartline
+// ── S2 (vi, vii), the landing hold: where the heartline still shows. The landing keeps an UNROLLED tube's road centre on the drawn curve whatever its heartline
 // (src/geom/path.js: x + hl·(U0 − U)), so S2 (i, ii) and X1 no longer see how the heartline eases (their tubes close unrolled). A ROLLED tube still turns
 // about its axis, so the heartline's easing shows there: these two rows hold it (the harness's KS2-2 and KS2-4).
 test('S2 (vi): a tube that CLOSES WHILE BANKED (60°): the road centre steps at most 1 mm at every segment joint (the heartline is continuous along the road, never a step per segment)', () => {

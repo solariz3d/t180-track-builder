@@ -28,7 +28,7 @@ const R = 180, Q = Math.PI * R / 2;
 /** The plain bowl lap of app/test/core-shell.test.js: a 300 m straight, four quarter turns, a straightening; closed when asked. */
 async function lap({ closed = false, ...opts } = {}) {
   const s = await createCoreShell({ brushFn: null, storage: mem(), ...opts });
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the underside's bulk needs the clearance); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   { const TB = require('../../src/core/turnby.js'); let d = TB.extendCorner(s.getState().history.present, { length: 300, family: 'bowl' });
   for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } });
   s.adopt(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); }
@@ -123,8 +123,8 @@ test('Install to AC hands the build the texture set the page holds, as Export do
   assert.deepStrictEqual(seen, { textures: 'THE-SET' });
 });
 
-// AMENDED (a ruling on a later review): the rule this row pinned, "the export's other warnings stay out of the install message", changed by the
-// ordered fix: the main Export is the main path and the first-start card shows once, so the CSP need now rides in the install message too, in the user's words
+// AMENDED (after a later review): the rule this row pinned, "the export's other warnings stay out of the install message", changed by the
+// ordered fix: the main Export is the main path and the first-start card shows once, so the CSP need now rides in the install message too, in plain words
 // (app/core/exportwords.js). An amber still stays out.
 test('D250: a jump the car may fly past is INSTALLED, and the message says so in plain words; the CSP need rides too, in words; the export\'s other warnings stay out of it', async () => {
   const native = fakeNative(); native.root = 'G:/games/assettocorsa';
@@ -173,7 +173,7 @@ test('no tooltip on the page carries a tab or a line break (the install one said
   assert.deepStrictEqual(titles.filter((t) => /[\t\r\n]/.test(t)), []);
 });
 
-// Amended this row BY NAME: the user asked for an obvious "export into AC" beside Export, so the button is "Export to Assetto Corsa" (was "Install to AC")
+// Amended this row BY NAME: the button that installs into Assetto Corsa sits beside Export, so it is "Export to Assetto Corsa" (was "Install to AC")
 test('the Export to Assetto Corsa button installs the track under the name it was saved as', async () => {
   const fake = require('./palette-fakedom.js'), { mount } = require('../install/index.js');
   const restore = fake.install();
@@ -188,7 +188,7 @@ test('the Export to Assetto Corsa button installs the track under the name it wa
   } finally { restore(); }
 });
 
-// The user: "it should automatically create the folder in the assetto track folder in steam". The native side finds AC through Steam
+// The track folder is created in AC's Steam track folder automatically. The native side finds AC through Steam
 // when none is remembered (src-tauri/src/ac.rs root_or_find), so get_ac_root answers with a folder and the picker is never opened
 test('D250: with AC found through Steam the button exports with NO folder dialog, and the line says where it went and that exporting again updates it', async () => {
   const fake = require('./palette-fakedom.js'), { mount } = require('../install/index.js');
@@ -212,8 +212,7 @@ test('D250: when AC is NOT found through Steam, the line says so and asks for th
   assert.deepStrictEqual([r.ok, r.needsRoot], [false, true]); assert.match(r.message, /not found through Steam/);
 });
 
-// AMENDED THIS ROW BY NAME (the user, 01:34: "it still says the loop is not closed: close it first (one click), then export when i am trying to export the
-// test that isnt finished"). It was "an open loop is not installed: the refusal is the Export button's own, and nothing is written". Export to Assetto Corsa on an
+// AMENDED THIS ROW BY NAME (exporting an unfinished test track was refused as an open loop). It was "an open loop is not installed: the refusal is the Export button's own, and nothing is written". Export to Assetto Corsa on an
 // OPEN track now installs the TEST export (the open track's own build, t180b_<name>_test) and says so; Export… (any folder) still refuses the open loop (app/test/core-shell.test.js).
 test('D264: an open loop is installed as the unfinished TEST export, t180b_<name>_test, and the line says so; never as t180b_<name>', async () => {
   const native = fakeNative(); native.root = 'G:/games/assettocorsa';
@@ -226,8 +225,7 @@ test('D264: an open loop is installed as the unfinished TEST export, t180b_<name
   assert.ok(r.message.includes('G:/games/assettocorsa\\content\\tracks\\t180b_monza_test'), r.message);
 });
 
-// The user, 11:38: "why two export buttons"; 11:39: "it shouldnt be there, creates too much clutter, the AC folder, instead, in the EXE
-// startup, the user can choose where the track folder is in the beginning". ONE main button, Export to Assetto Corsa; the AC folder and See it in Assetto
+// Two export buttons were clutter, and the AC folder is chosen at startup instead. ONE main button, Export to Assetto Corsa; the AC folder and See it in Assetto
 // go into the "more" (⋯) container; at startup, with no folder remembered, a one-time card offers the folder Steam found (Use it / Choose another…).
 function mountIn(native, pickFolder = async () => null) {
   const fake = require('./palette-fakedom.js'), { mount } = require('../install/index.js'), restore = fake.install();
@@ -311,7 +309,7 @@ test('D252 follow-up: a long install note is cut to its box with the whole text 
   assert.match(rule('.t-install-note'), /max-width/); assert.match(rule('.t-install-note'), /text-overflow:\s*ellipsis/);
 });
 
-// The user, 01:34: Export to Assetto Corsa on an OPEN track writes the TEST export into AC instead of refusing,
+// Export to Assetto Corsa on an OPEN track writes the TEST export into AC instead of refusing,
 // and ⋯ → Test export (unfinished)… goes into AC by the same path (the folder picker only if AC is not known). A closed track exports as before.
 // The native install here WRITES into a temp AC tree, so what lands on disk is read back; the native guards themselves are ac.rs's (cargo test, the open-export row).
 const os = require('os');

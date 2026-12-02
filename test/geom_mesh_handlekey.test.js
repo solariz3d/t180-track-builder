@@ -1,5 +1,5 @@
 // geom_mesh_handlekey.test.js: node --test test/geom_mesh_handlekey.test.js
-// A long track's preview ran the page out of memory (the user's 24 km ELYSIUM: about 900 MB of JavaScript heap for one mesh). Each piece keeps the key a sculpt
+// A long track's preview ran the page out of memory (a 24 km ELYSIUM track: about 900 MB of JavaScript heap for one mesh). Each piece keeps the key a sculpt
 // compares to decide whether it can keep the piece's mesh (mesh.js handleKey), and that key was the piece's whole JSON text, kilobytes per 2 m chord, kept per piece and
 // again per frozen profile for as long as the segments live. These rows state what the key must be: small whatever the cross-section, and the same comparison as before
 // (equal for equal content, ids aside, frozen or not; different for any changed number). Which pieces a sculpt keeps is test/geom_mesh_stalekey.test.js.

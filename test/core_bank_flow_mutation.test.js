@@ -2,7 +2,7 @@
 // Each mutant changes the FLOWING BANK in src/core/extend.js (flowMarks, flowSolve, flowInside, flowBank and their checks in extend) in ONE way (one exact string replacement, in a temporary
 // copy of src/ and tools/), and the flowing-bank rows and the roll instrument's rows run against the copy. "Applied" means the replaced string occurs EXACTLY once;
 // "caught" means at least one test FAILED on the mutant. The CONTROL runs the files whole on an unmutated copy, so a copy missing a file cannot make every mutant look
-// caught. Plan: lighthouse exo_memory/loop/plan_t180_smooth_banked_turns_2026-11-24.md, Part 2.
+// caught.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');

@@ -4,7 +4,7 @@
 // route tried, one picked, applied at once), so the rows that held the preview and the "close using" box went with them (rows 7 and 8, and the preview halves of
 // 1, 2, 3 and 6). Rows:
 //   1  THE ANSWER IS IDENTICAL: through the worker (every message structured-cloned, as a postMessage does) one press closes the track exactly as on the page, near
-//      and far, with the same words; and new road leaves the user's pieces as the very same objects
+//      and far, with the same words; and new road leaves the existing pieces as the very same objects
 //   2  when no way proves, the worker says the same words as the page, and nothing changes
 //   3  the shell while the worker works: the press returns with the close pending; an edit meanwhile drops the answer by name; Cancel and a newer press cancel the
 //      job; the whole lap's stretch is sent; a runner that cannot start, or a job that fails, closes on the page instead
@@ -45,8 +45,7 @@ const workerRunner = () => createCloseRunner({ win: {}, WorkerCtor: CloneWorker 
 
 async function openLap({ turns = 4, lastLen = 200, closeRunner = null } = {}) {
   const s = await createCoreShell({ brushFn: null, autosaveMs: 0, closeRunner });
-  // AMENDED BY NAME (2026-11-02, the pass clearance): the lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid
-  // building the track a little closer because of the bulk of the underside"); it is made with the core's own pieces (turnby.js extendCorner, what the shell's extend
+  // AMENDED BY NAME (2026-11-02, the pass clearance): the lap's circle comes back onto its own first straight, which the builder now refuses to lay (the underside's bulk needs the clearance); it is made with the core's own pieces (turnby.js extendCorner, what the shell's extend
   // runs) and opened as a saved track is (adopt)
   const TB = require('../../src/core/turnby.js');
   let d = TB.extendCorner(s.getState().history.present, { length: 300, family: 'bowl' });
@@ -105,8 +104,8 @@ test('row 3: while the worker works the close is pending; an edit drops the answ
   assert.equal(r.jobs.length, 1); assert.ok(st.closePending && st.closePending.base === base, 'the close is pending, for this track'); assert.equal(st.history.present, base, 'nothing is applied yet');
   assert.equal(r.jobs[0].args.best, true, 'the job is the one press'); assert.equal(r.jobs[0].args.doc, base);
   const sent = r.jobs[0].args.edited; assert.ok(Array.isArray(sent) && sent.includes(base.pieces.length - 1), `the whole-lap route is told what to go round: ${JSON.stringify(sent)}`);
-  // AMENDED BY NAME (2026-11-02, the pass clearance): any edit will do here; 50 m laid the head 41 m onto the start's own road, which the builder now refuses (the user:
-  // "forbid building the track a little closer because of the bulk of the underside"), so the edit is 5 m, short of the start
+  // AMENDED BY NAME (2026-11-02, the pass clearance): any edit will do here; 50 m laid the head 41 m onto the start's own road, which the builder now refuses (the underside's bulk needs the
+  // clearance), so the edit is 5 m, short of the start
   s.extend({ length: 5 }); const edited = s.getState().history.present; assert.notEqual(edited, base, s.getState().message || 'control: the edit is made');
   r.jobs[0].resolve(answerOf(base)); await p0;
   st = s.getState(); assert.equal(st.history.present, edited, 'a stale answer changes nothing'); assert.equal(st.closePending, null); assert.match(st.message, /track changed while the close was being worked out/);
@@ -227,6 +226,6 @@ test('row 7: a press hands the worker the reds the live checker found for this v
   s.noteCheck(base, { csp: false, red: reds }); s.closeBest(); assert.equal(r.jobs[1].args.openReds, null, 'a check with CSP off is not the press check'); s.cancelClose();
   s.noteCheck(base, { csp: true, red: reds }); s.closeBest(); assert.deepEqual(r.jobs[2].args.openReds, [{ reason: 'stacked-within-2m', s: 120 }], 'this track check, as { reason, s }'); s.cancelClose();
   // AMENDED BY NAME (2026-11-02, the pass clearance): another document is all this needs; 20 m laid the head past the start onto its road, which the builder now
-  // refuses (the user: "forbid building the track a little closer because of the bulk of the underside"), so the edit is 5 m, short of the start
+  // refuses (the underside's bulk needs the clearance), so the edit is 5 m, short of the start
   s.extend({ length: 5 }); assert.notEqual(s.getState().history.present, base, s.getState().message || 'control: the edit is made'); s.closeBest(); assert.equal(r.jobs[3].args.openReds, null, 'a check of another document is not used'); s.cancelClose();
 });

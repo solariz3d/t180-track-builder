@@ -1,10 +1,10 @@
-// geom_fonts.test.js: node --test --test-concurrency=4 test/geom_fonts.test.js. The MEASURED FONTS (src/geom/fonts.js,
-// D182) against the library's cross-sections, and the geometry holding them at T-180 scale.
+// geom_fonts.test.js: node --test --test-concurrency=4 test/geom_fonts.test.js. The MEASURED FONTS (src/geom/fonts.js)
+// against the library's cross-sections, and the geometry holding them at T-180 scale.
 // BOUNDS, stated before the tests were run:
 //   · ψ: at ¼, ½ and ¾ of each side's half-width, the font is within 1.5° of that side's median for its family
 //     (src/geom/fontshape.json). The edge is the larger of the edge and ¾ medians, per side, averaged (fonts.js says why).
-//   · THE CHAIR'S (D182, 01:27, from the user's "the rims flip up too much"), stated before these ran:
-//     - the bowl, the default font of every road class (A's src/doc/vocabgen.js), sits inside EACH road class's p10-p90
+//   · NO RIM FLIPPED UP TOO FAR, stated before these ran:
+//     - the bowl, the default font of every road class (src/doc/vocabgen.js), sits inside EACH road class's p10-p90
 //       (src/doc/corpus.json) at ¼, ½, ¾ and the edge, on both sides; the half-pipe and flat, no class's default, inside
 //       their own family's p10-p90;
 //     - NO LIP: each font's steepest rise across the width (°/m) at its family's median width lies inside the real words'

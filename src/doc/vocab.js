@@ -4,8 +4,7 @@
 // track reader's words over every installed T-180 layout), by src/doc/vocabgen.js: a word's default is
 // its class MEDIAN (radius, heading change, width, bank; the straight's length; the jump's gap and drop), its default
 // font is the cross-section its class uses most, and a tempo picks a percentile BAND of the class's radii. Before that
-// they were hand-set, partly from the 500 m milestone-1 test loop; the user, 2026-09-27 23:36: "the pieces are nowhere
-// near what I want them to be, they arent good for t-180s".
+// they were hand-set, partly from the 500 m milestone-1 test loop, and they were not good for T-180s (2026-09-27).
 //
 // WORDS. The names are the ones the design lists. The boundaries between straight, sweep, turn and tight are the
 // track reader's (tools/read_track.cjs `word()`): straight above 1,500 m radius, sweep 500–1,500 m, turn 180–500 m,
@@ -56,8 +55,8 @@ const TEMPOS = {
 };
 
 // The bowl, half-pipe and flat are MEASURED (src/geom/fonts.js): their floor rises across the whole width, and a new
-// word gets the family's median width and NO wall, so nothing curls up past the measured edge (the user, 01:27: "the
-// rims flip up too much"). resolve.js builds them through fonts.js fontProfile. wall-ride and tube are not measured.
+// word gets the family's median width and NO wall, so nothing curls up past the measured edge (the rims
+// flipped up too much). resolve.js builds them through fonts.js fontProfile. wall-ride and tube are not measured.
 const { DEFAULTS: MEASURED } = require('../geom/fonts.js');
 const FONTS = {
   flat: { ...MEASURED.flat },

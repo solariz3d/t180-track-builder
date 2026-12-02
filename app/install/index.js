@@ -1,6 +1,5 @@
 // index.js: the Install and See-it buttons, mounted as mount(root, shell, { native, pickFolder, getTextures, more }) on the core shell.
-//   (the user: "why two export buttons", then "the AC folder ... in the EXE startup, the user can choose where the track folder is
-//   in the beginning, freeing up UI space"): `root` holds ONE button, Export to Assetto Corsa, and its note; "Assetto Corsa folder…" and See it in
+//   `root` holds ONE button, Export to Assetto Corsa, and its note; "Assetto Corsa folder…" and See it in
 //   Assetto with its setting go into `more` (the page's ⋯ menu; without one, into root as before). At startup, with no folder remembered, the note
 //   is a one-time card: the folder Steam found (Use it / Choose another…), or, when Steam finds none, Choose…. The answer is remembered.
 //   "Export to Assetto Corsa" (was "Install to AC"): installs as t180b_<name> into the AC folder found through Steam; only
@@ -15,7 +14,7 @@ const { createInstaller, createLauncher, PREFIX_NOTE } = require('./install.js')
 const el = (tag, props = {}, kids = []) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
 function mount(root, shell, { native, pickFolder, getTextures, more = null, card: cardEl = null, testButton = null, banner = null, confirmReplace = null }) {
-  // buildExportAsync, the export in a process of its own (app/export/exportrunner.js): the user's white window was this press running out of memory on the page
+  // buildExportAsync, the export in a process of its own (app/export/exportrunner.js): a white window was this press running out of memory on the page
   // confirmReplace: the page's overwrite question (app/core/overwrite.js), asked before a folder holding a different road is replaced
   const inst = createInstaller({ build: (opts) => shell.buildExportAsync(opts), native, getDoc: () => shell.exportDoc(), getTextures, confirmReplace });
   const see = createLauncher({ native });

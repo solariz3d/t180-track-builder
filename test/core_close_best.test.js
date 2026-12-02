@@ -1,21 +1,21 @@
 // core_close_best.test.js: node --test test/core_close_best.test.js
-// D339: CLOSE IS ONE PRESS (app/core/closejob.js runCloseBest; the ruling: "one single press and the algo runs it"). Every route is run on the open track and
+// CLOSE IS ONE PRESS (app/core/closejob.js runCloseBest: one press, and the algorithm runs the rest). Every route is run on the open track and
 // one is picked by a fixed order: the closed lap must prove and add no new red; then no new road; then the least movement (the most-moved piece). Rows:
 //   1  an end already at the start: the near-closed bend, no new road, nothing moved; Finish is not even tried
-//   2  the band past D337's 1 m gate: ends 2, 5 and 10 m past the start, and 5 m short of it, close by a bend, never by a loop of new road
+//   2  the band past the near-close 1 m gate: ends 2, 5 and 10 m past the start, and 5 m short of it, close by a bend, never by a loop of new road
 //   3  new road only when no bend proves: a far end gets Finish, and every other route was refused or failed; a near one does not, though Finish closed it
 //   4  none proves: no document, and one line that says nothing changed and why, with the closest way's reason
 //   5  a bend that would reshape the track (move it further than the gap plus 10 m) is not eligible, and new road is laid instead
-//   6  the reported save (fixtures-d337, uncommitted: a private track; skipped with the reason when absent): one press bends its last 2 pieces by up to 4.4 m (4.0 before D431)
+//   6  the reported save (fixtures-d337, uncommitted: a private track; skipped with the reason when absent): one press bends its last 2 pieces by up to 4.4 m (4.0 before the close took the smallest change to the road's rates)
 //   7  the pick is the least-moving way that proves (every way that moves the track less was refused or shown to fail)
 //   8  the order itself (closejob.js byOrder): no new road first, even against no movement at all; then the least movement; within a millimetre, the route order
-//   9  (D343) the near bend first: when it proves, no other route runs
-//  10  (D343) the fast pick is the exhaustive order's on every track (route, words, closed track)
-//  11  (D343) given the open track's reds, the open track is not checked again, and the pick is the same
-//  12  (D343) the reported save (fixture): one press with the live checker's reds, under 30 s, and the same pick as a press that checks the open track itself
-//  13  (D350) the worker's press: on a structuredClone of the track (what the close worker receives), the same pick and closed track, and residual is never computed
+//   9  the near bend first: when it proves, no other route runs
+//  10  the fast pick is the exhaustive order's on every track (route, words, closed track)
+//  11  given the open track's reds, the open track is not checked again, and the pick is the same
+//  12  the reported save (fixture): one press with the live checker's reds, under 30 s, and the same pick as a press that checks the open track itself
+//  13  the worker's press: on a structuredClone of the track (what the close worker receives), the same pick and closed track, and residual is never computed
 //      on an unfrozen document (its memo applies)
-//  14  (D350) the same on the reported save (fixture), with the live checker's reds; the press's time, clone and parsed, reported beside it
+//  14  the same on the reported save (fixture), with the live checker's reds; the press's time, clone and parsed, reported beside it
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -116,16 +116,16 @@ const FX = path.join(__dirname, '..', 'fixtures-d337', 'pre-close.t180track');
 test('row 6: the reported near-closed save: one press bends its last 2 pieces by up to 4.4 m, with no new road, and the lap proves', { skip: fs.existsSync(FX) ? false : 'fixtures-d337/pre-close.t180track is not here (a private track, kept off the repository)' }, () => {
   const base = D.parse(fs.readFileSync(FX, 'utf8')), r = CJ.runCloseBest({ doc: base });
   assert.equal(r.route, 'near', r.report);
-  // AMENDED (D431, seat O): 4.4 m, was 4.0. Since D431 a windowed close takes the smallest change to the road's rates (close.js gramMetric) instead of to its
+  // AMENDED: 4.4 m, was 4.0. A windowed close now takes the smallest change to the road's rates (close.js gramMetric) instead of to its
   // control points: on this save it removes a crest in the climb rate at p45|p46 (kv 0.02, -2.04, -4.00, -0.55 became -1.70, -1.75, -1.81, -1.34) and moves the two
-  // pieces up to 4.40 m instead of 3.99 m, inside the 6.0 m core_finish row 15 derives (exo_memory/handback/p-d431-O_2026-10-22_evidence/d337.js). The rule is unchanged.
+  // pieces up to 4.40 m instead of 3.99 m, inside the 6.0 m core_finish row 15 derives. The rule is unchanged.
   assert.equal(r.report, 'closed: bent the last 2 pieces (508 m) by up to 4.4 m');
   assert.equal(r.doc.pieces.length, base.pieces.length);
   assert.equal(routeOf(r, 'near').lapOk, true, 'the lap proves'); assert.equal(routeOf(r, 'near').newReds, 0, 'and adds no red');
 });
 
-// ── D343: the one press made fast. The open track's reds come from the page's live checker when it checked this very track; the near bend is closed and checked
-// first, and when it proves nothing else runs. The pick must be the exhaustive order's (D339's: every route run, then ranked) on every track.
+// ── The one press made fast. The open track's reds come from the page's live checker when it checked this very track; the near bend is closed and checked
+// first, and when it proves nothing else runs. The pick must be the exhaustive order's (every route run, then ranked) on every track.
 const coilDoc = () => { const R = 180, Q = (Math.PI * R) / 2; let d = extend(D.createDoc('coil'), { length: 300, family: 'bowl' }); for (let i = 0; i < 8; i++) d = extend(d, { length: Q, transition: 40, targets: { kh: 1 / R } }); return extend(d, { length: 60, transition: 40, targets: { kh: 0 } }); };
 const stadiumBehind = (g) => { let d = D.createDoc('stadium'); d = extend(d, { length: 400 }); d = extendTurnBy(d, { length: 1000 }, 180 * DEG); d = extend(d, { length: 400 + g }); return extendTurnBy(d, { length: 1000 }, 180 * DEG); };
 /** The open track's reds as the page's live checker holds them (its own job, app/validate-ui/checkjob.js, with CSP on), as { reason, s }: what a press is handed. */
@@ -158,14 +158,14 @@ const FX12 = path.join(__dirname, '..', 'fixtures-d337', 'pre-close.t180track');
 test('row 12: the reported save: one press, with the reds the live checker found, closes in under 30 s, and picks as a press without them does', { skip: fs.existsSync(FX12) ? false : 'fixtures-d337/pre-close.t180track is not here (a private track, kept off the repository)' }, (t) => {
   // each in its own process, as the app runs them: the live checker in its worker, then the press in the close worker. In one process with the checker's job and
   // rows 1-11, the press read 53 s of CPU in the full suite for what takes 25 s alone (the heap they leave behind). The bound is on the press's own CPU time:
-  // a wall clock in a suite that runs four files at once, on a machine other seats share, measures the machine, and so does the process's CPU time, which adds
+  // a wall clock in a suite that runs four files at once, on a shared machine, measures the machine, and so does the process's CPU time, which adds
   // the garbage collector's threads (33.5 s for 27.1 s wall in the suite): the bound is the main thread's CPU (process.threadCpuUsage), the others reported beside it
   const own = (code) => { const p = cp.spawnSync(process.execPath, ['-e', code, FX12], { cwd: path.join(__dirname, '..'), encoding: 'utf8', maxBuffer: 1 << 28 }); assert.equal(p.status, 0, p.stderr); return JSON.parse(p.stdout); };
   const load = "const fs = require('fs'), D = require('./src/core/document.js'), base = D.parse(fs.readFileSync(process.argv[1], 'utf8'));";
   const openReds = own(load + " process.stdout.write(JSON.stringify(require('./app/validate-ui/checkjob.js').createCheckJob().run({ doc: { ...base, closed: false }, csp: true }).result.red.map((x) => ({ reason: x.reason, s: x.s ?? x.s0 ?? 0 }))));");
   const r = own(load + ` const reds = ${JSON.stringify(openReds)}, CJ = require('./app/core/closejob.js'), c0 = process.cpuUsage(), h0 = process.threadCpuUsage(), t0 = Date.now(), r = CJ.runCloseBest({ doc: base, openReds: reds }), ms = Date.now() - t0, h = process.threadCpuUsage(h0), c = process.cpuUsage(c0);`
     + " process.stdout.write(JSON.stringify({ report: r.report, routes: r.tried.map((t) => t.route), phases: r.phases, ms, cpuMs: (c.user + c.system) / 1000, mainMs: (h.user + h.system) / 1000, doc: D.serialize(r.doc) }));");
-  // AMENDED (D431): 4.4 m, was 4.0 (row 6 says why)
+  // AMENDED: 4.4 m, was 4.0 (row 6 says why)
   assert.equal(r.report, 'closed: bent the last 2 pieces (508 m) by up to 4.4 m'); assert.deepEqual(r.routes, ['near']); assert.equal(r.phases.openCheckMs, null, 'the given reds: no open check');
   t.diagnostic(`main thread ${Math.round(r.mainMs)} ms CPU, process ${Math.round(r.cpuMs)} ms CPU, ${r.ms} ms wall; routes ${r.phases.routesMs}, checks ${r.phases.checksMs}`);
   assert.ok(r.mainMs < 30000, `one press used ${Math.round(r.mainMs)} ms of its main thread's CPU (${Math.round(r.cpuMs)} ms with the collector's threads, ${r.ms} ms wall; routes ${r.phases.routesMs}, checks ${r.phases.checksMs})`);
@@ -206,7 +206,7 @@ test('row 14: the reported save: the worker\'s press on a structuredClone, with 
   const parsed = workerPress(FX12, { clone: false, openReds: reds }), cloned = workerPress(FX12, { clone: true, openReds: reds });
   const hash = (x) => require('crypto').createHash('sha256').update(x).digest('hex').slice(0, 12);
   t.diagnostic(`main thread: clone ${Math.round(cloned.mainMs)} ms, parsed ${Math.round(parsed.mainMs)} ms; residual on an unfrozen document ${cloned.unfrozen} of ${cloned.calls}; closed sha256 ${hash(cloned.closed)}`);
-  // AMENDED (D431): 4.4 m, was 4.0 (row 6 says why)
+  // AMENDED: 4.4 m, was 4.0 (row 6 says why)
   assert.equal(cloned.report, 'closed: bent the last 2 pieces (508 m) by up to 4.4 m'); assert.deepEqual(cloned.routes, ['near']);
   assert.equal(cloned.report, parsed.report); assert.equal(hash(cloned.closed), hash(parsed.closed), 'the same closed track');
   assert.equal(cloned.unfrozen, 0, `${cloned.unfrozen} of ${cloned.calls} residuals were on an unfrozen document: the memo cannot serve them`);

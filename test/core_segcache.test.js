@@ -1,5 +1,5 @@
 // core_segcache.test.js: node --test test/core_segcache.test.js
-// The segment cache (the user, 2026-10-12: "there is a solid lag when putting the pieces down still"). The window's shell keeps a
+// The segment cache (2026-10-12: placing pieces still lagged). The window's shell keeps a
 // cache so a placement converts only the pieces that changed (src/core/adapter.js toSegments `cache`). The cache is only worth having
 // if it is INVISIBLE: after every kind of edit the shell's segments must equal a fresh, uncached conversion of the same document,
 // number for number (isDeepStrictEqual: -0 and 0 differ, NaN equals NaN). Rows:
@@ -37,7 +37,7 @@ test('row 1: after every kind of edit the cached segments equal a fresh conversi
   step('straighten', () => s.extend({ length: 60, transition: 40, targets: { kh: 0 } }));
   step('tube', () => s.extend({ length: 300, first: { w: 40, t: 360 } }));
   // AMENDED BY NAME (2026-11-03, the pass clearance): the tube and the cup keep turning at about 50 m and come round beside their own road, aprons over aprons, which
-  // the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); this step is the same piece made with
+  // the builder now refuses to lay (the underside's bulk needs the clearance); this step is the same piece made with
   // the core (turnby.js extendCorner) and committed as one edit (commitDoc), which the cache must follow as it follows an extend; so is every road piece after it,
   // which goes on round the same circle
   const laid = (o) => s.commitDoc(require('../src/core/turnby.js').extendCorner(doc(s), o));
@@ -58,7 +58,7 @@ test('row 1: after every kind of edit the cached segments equal a fresh conversi
   step('remove the last piece', () => s.commitDoc({ ...doc(s), pieces: doc(s).pieces.slice(0, -1) }));
   // a real closed lap through the shell's own close (it may decline this track; the segments must match either way)
   const lap = await createCoreShell({});
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the underside's bulk needs the clearance); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   { const TB = require('../src/core/turnby.js'); let d = TB.extendCorner(lap.getState().history.present, { length: 300, family: 'bowl' });
   for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } });
   lap.adopt(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); }
@@ -103,9 +103,9 @@ test('row 2b: each fixture grown piece by piece through ONE cache, then shrunk b
 });
 
 test('row 2c: the SAME later piece after a changed earlier one is rebuilt, because what it morphs from changed (the cache keys the incoming cross-section, not only the piece)', async () => {
-  // D421 (C): this row was WRONG and never tested what it names. Its leads were 'halfpipe' (not a family: the name is 'half-pipe', so making the lead threw
+  // This row was WRONG and never tested what it names. Its leads were 'halfpipe' (not a family: the name is 'half-pipe', so making the lead threw
   // and was skipped), 'flat' (a fresh lead of flat's own width, refused at the joint, skipped) and 'bowl' (the lead the document already had). So the cache was
-  // only ever asked about the lead it already held, and a key that compared the carried cross-section by its keys alone passed (C's mutant A3). Now:
+  // only ever asked about the lead it already held, and a key that compared the carried cross-section by its keys alone passed (a mutant showed it). Now:
   // (a) every family, as the SAME lead piece with only its family changed (so the joint holds), each one counted as run; and (b) the case where the carried
   // numbers reach the follower: a tube made by Extend's targets straight after a legacy lead (it morphs out of the lead's last row, u and ψ), the lead's end
   // width one quantum apart, which the joint allows (a family change at that joint is refused, and within one kind a follower does not read the numbers).
@@ -131,8 +131,8 @@ test('row 2c: the SAME later piece after a changed earlier one is rebuilt, becau
 });
 
 test('row 2d: a brush step inside the FIRST piece of a closed tube lap rebuilds that piece only: every later piece, handed the same cross-section by value (a new object), is reused (D421: they were rebuilt at every step)', async () => {
-  const s = await createCoreShell({});   // A's 360° tube oval (E's probe3 row 4a)
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  const s = await createCoreShell({});   // a 360° tube oval
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the underside's bulk needs the clearance); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   { const TB = require('../src/core/turnby.js'); let d = TB.extendCorner(s.getState().history.present, { length: 300, first: { w: 31, t: 360 } });
   for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } });
   s.adopt(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); }

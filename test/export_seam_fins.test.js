@@ -1,9 +1,9 @@
 // export_seam_fins.test.js: node --test test/export_seam_fins.test.js
-// D459/D460 (2026-10-25: a bump driven into in game on TEST 10, a ridge across the road in the screenshot). The seam between two pieces whose
+// (2026-10-25: a bump driven into in game on TEST 10, a ridge across the road in the screenshot). The seam between two pieces whose
 // boundary rows differ (src/geom/mesh.js meshSeam) was zipped by each vertex's INDEX FRACTION across its row, not by where it sits across the road.
 // Rows of different vertex counts on a cupped or edged profile then paired points metres apart, and the zipper's triangles stood up in the station's
 // cross-section plane: a vertical sheet of ROAD triangles, a fin, 439 mm tall at TEST 10's s 3,700, 155 mm at 4,750, 67 mm at 2,300
-// (exo_memory/handback/p-d459-kn5-C_2026-10-25.md). src/export/acready.js weldSeams kept them, as "bridging a real gap". Written RED first.
+// (measured). src/export/acready.js weldSeams kept them, as "bridging a real gap". Written RED first.
 //   A STANDING triangle: thicker than SLIVER (so not a sliver the weld drops anyway) and with its own normal more than 60° from the road normals its
 //   three vertices carry, i.e. it faces along the road instead of up out of it.
 // Rows:
@@ -13,8 +13,8 @@
 //      (buildFromSegments, then weldSeams(flattenForAc(scene)) as fromwords.js writes the kn5): 0 standing triangles on the whole lap's road
 //   4  weldSeams drops a standing triangle that reaches it, and keeps a flat bridge across a real gap along the road
 //   5  the builder's PREVIEW of the same lap (the app's coreshell and trackmodel, which draw every seam with no weld) has no standing triangle in any seam:
-//      on TEST 10 the preview's fin at s 3,700 stood 53 mm, over the centre line's 30 mm lift, and broke the drawn centre line there (the user's previewer
-//      shot, 2026-10-25: "you see how the centerline splits and isnt continuous")
+//      on TEST 10 the preview's fin at s 3,700 stood 53 mm, over the centre line's 30 mm lift, and broke the drawn centre line there (a reported
+//      screenshot of the preview, 2026-10-25: the centre line split there)
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -124,7 +124,7 @@ test('row 5: the builder\'s preview of a lap laid like the bumped one draws no s
 });
 
 // ── the fin guard (acready.js findFins) and the export's self-check (fromwords.js refuses FINS) ─────────────────────────────────────────────────────────
-// The guard reads the MESH, not a ray: a ray cast down cannot see a vertical sheet (D436 and D459 part 1 measured the road that way and saw at most its top
+// The guard reads the MESH, not a ray: a ray cast down cannot see a vertical sheet (two earlier checks measured the road that way and saw at most its top
 // edge). At a station joint (a seam mesh) no triangle may face along the road (its normal more than 60° from its vertices' road normals, i.e. within 30° of
 // the road's own plane) and every triangle must lie within the surface it bridges (each edge's midpoint within 10 mm of one of the two rows).
 const guardScene = (extra) => {

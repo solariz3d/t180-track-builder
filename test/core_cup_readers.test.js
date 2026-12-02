@@ -1,5 +1,5 @@
 // core_cup_readers.test.js: node --test test/core_cup_readers.test.js   (under the heavy-run lock, --max-old-space-size=4096)
-// D190 R1/R2 follow-up: a cup's segments carry a BLEND (the seamless scheme, adapter.js), so `segment.profile` alone is the blend's TARGET (the run's
+// A cup's segments carry a BLEND (the seamless scheme, adapter.js), so `segment.profile` alone is the blend's TARGET (the run's
 // widest cross-section) for the whole segment. Every reader of it that is not the mesh must evaluate the blend at its station (src/geom/profile.js
 // atSegment, the way markers/place.js and geom/pitlane.js already do): the marker layout's floor, validation, the water, the camera's span, and
 // the export's sections. Each test below fails if that reader goes back to reading segment.profile.
@@ -55,7 +55,7 @@ test('marker layout: a straight running into a cupped turn keeps the width of th
   assert.ok(marked.filter((g, i) => nearly(segments[i]) && g.id === 'p2').length >= 1, 'the turn\'s first segments are nearly straight: they join the straight\'s run');
   let lay; assert.doesNotThrow(() => { lay = Markers.defaultLayout(path, marked); });
   assert.ok(lay && typeof lay === 'object', 'a layout came out');
-  // D226: "not refused" is no longer enough. A floor read too narrow now falls back to ONE column instead of refusing, so the proof that the
+  // "not refused" is no longer enough. A floor read too narrow now falls back to ONE column instead of refusing, so the proof that the
   // straight's own width was read is the TWO-column grid (a layout that read the turn's 150° cup would come out '1-column')
   assert.deepEqual([lay.grid.pattern, lay.grid.colGapM], ['2-staggered', 6], 'the grid is the two-column one of the straight\'s width');
   assert.ok(d.pieces[1].cup);

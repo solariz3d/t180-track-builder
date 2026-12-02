@@ -1,6 +1,6 @@
 // core-pitlane-even.test.js: node --test app/test/core-pitlane-even.test.js
-// The user (2026-10-22, on the TEST TRACK 10 replay: "look at the pits, the like flip up towards the beginning and end, it should be smooth even"). A pit lane
-// beside a LEVEL straight whose edge is steep (his p1: a 35 m bowl, cup 10°, edge 20° from 0.7 of the half-width, so the right edge turns 30°) must lie
+// A reported case (2026-10-22, the TEST TRACK 10 replay: the pit lane flipped up towards its beginning and end). A pit lane
+// beside a LEVEL straight whose edge is steep (its p1: a 35 m bowl, cup 10°, edge 20° from 0.7 of the half-width, so the right edge turns 30°) must lie
 // even from leave to rejoin: every vertex of the exported lane at the height of the road's edge it leaves from, the diverge and merge as level as the run.
 // Before this fix the lane was tilted to the road's edge angle at both joins (src/geom/pitlane.js φ = ψe at g = 0), so its outer edge rose 4 m at the leave
 // and the rejoin and fell back level over the 80 m diverge and merge.
@@ -15,8 +15,8 @@ const R = 180, Q = Math.PI * R / 2, XS = { w: 35, c: 10, e: 20, s: 0.7 };
 const exporter = { checkTarget: () => ({ ok: true }), runSegments: (segs, meta, opts) => ({ result: FW.buildFromSegments(segs, meta, { markers: opts.markers }) }) };
 async function lap() {
   const s = await createCoreShell({ brushFn: null, exporter });
-  // AMENDED BY NAME (2026-11-02, the pass clearance): the lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid
-  // building the track a little closer because of the bulk of the underside"); made with the core's own pieces (turnby.js extendCorner) and opened (adopt), then closed
+  // AMENDED BY NAME (2026-11-02, the pass clearance): the lap's circle comes back onto its own first straight, which the builder now refuses to lay (the underside's bulk needs
+  // the clearance); made with the core's own pieces (turnby.js extendCorner) and opened (adopt), then closed
   const TB = require('../../src/core/turnby.js');
   let d = TB.extendCorner(s.getState().history.present, { length: 600, family: 'bowl', first: { ...XS } });
   for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R, ...XS } });

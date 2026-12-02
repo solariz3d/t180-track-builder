@@ -1,4 +1,4 @@
-// leveltail.js: THE LEVELLED END'S SPAN ON THE PREVIEW (the user, 2026-11-09: "the level shouldnt level the whole turn, just the ending of the piece"). After Build ▸ Level
+// leveltail.js: THE LEVELLED END'S SPAN ON THE PREVIEW (the level reshapes only the end of the piece, not the whole turn). After Build ▸ Level
 // end of <piece>, only a TAIL at the piece's end was reshaped (src/core/level.js levelEnd); this draws that tail on the track and lets its start be dragged earlier or later,
 // the way an extra change's start is: a canvas over the preview (#preview), redrawn every animation frame like app/core/spawnslayer.js, and a press on the start mark grabs it.
 //   · the SPAN: a band along the road from the tail's start to the piece's end

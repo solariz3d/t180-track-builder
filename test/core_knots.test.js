@@ -1,6 +1,6 @@
 // core_knots.test.js: node --test test/core_knots.test.js   (under the heavy-run lock, --max-old-space-size=4096)
 // KNOT INSERTION in the core's document (src/core/document.js; ref 09 §6, Boehm): finer knots under a narrow brush, with the
-// curve unchanged. Its purpose is the D185 sculpt limit: with knots every 20 m, a C2 brush of r = 20 m had to widen, and the
+// curve unchanged. Its purpose is a sculpt limit: with knots every 20 m, a C2 brush of r = 20 m had to widen, and the
 // three r = 20 kh / kv brushes missed the no-kink rule at their asked edges. After refining the knots under the window, the
 // same brushes stay C2 at s₀ ± r.
 'use strict';
@@ -57,7 +57,7 @@ test('refineKnots cuts every span over [a, b] to ≤ maxSpan, and leaves the spa
   assert.equal(D.refineKnots(doc, 'p1', 95, 160, 5).doc, doc, 'nothing more to do: the same document');
 });
 
-// ROUND ONCE (D678, Even's window ends: lighthouse exo_memory/handback/p-d678-even-build-A_2026-11-27.md, section 5.1, X4). insertKnots rounds the three new points
+// ROUND ONCE (Even's window ends). insertKnots rounds the three new points
 // after EACH knot, so a span cut into several pieces carries up to half a step per knot: measured 1.075 steps in the bank channel on Even's banked fixture. With
 // { roundOnce: true } the points are carried through every insertion at full precision and only the new ones rounded, once, at the end.
 const halfStep = (ch) => 0.5 * 10 ** -D.DEC[ch] + 1e-15;
@@ -121,7 +121,7 @@ test('refusals by name: a knot already there, outside the piece, a flight, a spa
   assert.throws(() => D.refineKnots(d, 'p9', 0, 10, 1), (e) => e.code === 'NO_PIECE');
 });
 
-// ── the D185 limit, fixed: the three r = 20 m brushes that missed (kh at 25% and 75%, kv at 25% on generated track 0) ──
+// ── the sculpt limit, fixed: the three r = 20 m brushes that missed (kh at 25% and 75%, kv at 25% on generated track 0) ──
 const BASE = H.docFrom(H.gen()[0]), OFF = S.pieceOffsets(BASE), OLD = toPath(BASE).path.samples, LEN = OLD[OLD.length - 1].s;
 const DELTA = { kh: 0.002, kv: 0.001 };
 /** 02 §3's discrete curvature from three positions. */

@@ -1,5 +1,5 @@
-// library.js: the piece library, and the sculpt hook (the user, 12:22: "but you can also sculp pieces, and then even
-// create and save your own unqiue pieces"; the design's handles and phrases).
+// library.js: the piece library, and the sculpt hook (sculpted pieces can be saved as pieces of one's own; the
+// design's handles and phrases).
 //
 //   builtinLibrary() -> lib            one built-in piece per word, from the program itself
 //   palette(lib) -> [{ id, name, builtin, kind, words }]      what the build palette shows: built-ins first

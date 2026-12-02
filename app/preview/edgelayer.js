@@ -1,26 +1,26 @@
-// edgelayer.js: what the preview draws of THE EDGE (the apron's top, its join and the underside skin), with no DOM and no GL (D680). The edge itself is the export's
+// edgelayer.js: what the preview draws of THE EDGE (the apron's top, its join and the underside skin), with no DOM and no GL. The edge itself is the export's
 // (app/preview/edgejob.js runs src/export/edgelay.js edgeScene off the page); this keeps the latest one built, asks for the next, and says which of its chunks may be drawn.
 //
 //   const L = createEdgeLayer({ run })     run(doc, set) -> { promise, cancel() }: the job for a document laid with the texture set `set` (app/preview/edgerunner.js on the page;
 //                                          edgejob.runJob in place for tests)
 //   createEdgeLayer({ run, waitForSet: { ms, setTimeout, clearTimeout } })   the page's form: nothing is asked until setTextures is first called (null counts), so the first
 //                                          job carries the set the page announces after the preview mounts; if none comes within `ms` of the first update, the ask goes
-//                                          undressed, so the edge never hangs on a road surface that failed to start. While it waits, state().building is true (the chair
-//                                          11:15Z on B's re-read §4.5: every open ran two jobs, the first with no set, and the underside the Export writes landed about 39.6 s in)
-//   L.setTextures(set)                     the page's texture set (the one its Export passes; null for none): an edge is the document's laid with it (D680 role 4), so another
+//                                          undressed, so the edge never hangs on a road surface that failed to start. While it waits, state().building is true (before
+//                                          this, every open ran two jobs, the first with no set, and the underside the Export writes landed about 39.6 s in)
+//   L.setTextures(set)                     the page's texture set (the one its Export passes; null for none): an edge is the document's laid with it, so another
 //                                          set (other slots for the document's pieces) asks again, and the edge shown meanwhile is stale
 //   L.update(doc, track, { brush })        on every change the preview shows: doc the document on screen, track the preview's track (trackmodel.js update) as drawn now.
 //                                          A document whose edge is neither shown nor building is asked for; one job at a time (a newer document waits for the running
 //                                          one and then goes, so a long track's edge still lands while the user keeps editing). Then the stale test below, ONCE, not per frame.
 //                                          `brush`: the shell's brush drag is open (state.brush): nothing is asked for its document, which the release replaces (a route tool on
-//                                          a closed lap drags it OPEN and closes it again; its job cost a whole lane check and showed the open lap's lane reds: B's role-3 read)
+//                                          a closed lap drags it OPEN and closes it again; its job cost a whole lane check and showed the open lap's lane reds)
 //   L.batches()                            the chunks to draw, as renderer batches (world space, the identity model): the SAME array until something changes
 //   L.materials()                          the shown edge's materials (the export's names and shades), or []
 //   L.state()                              { building, shown: 'none' | 'current' | 'stale', chunks, hidden, ms, error, laneRed }: hidden counts the chunks not drawn whole;
 //                                          laneRed the shown edge's pit-lane reds (edgejob.js: the lane's check, which a closed lap's export refuses on) while that edge is the
 //                                          CURRENT one; null with no lane, and null while stale (its count is another document's)
 //
-// STALE (registered before the code, U2 and U3 of exo_memory/handback/p-d680-apron-preview-O_2026-11-29.md): while the edge for the document on screen is still being built,
+// STALE (registered before the code): while the edge for the document on screen is still being built,
 // the last one built is drawn only where the road beside it has not moved. Each job keeps the road batches the preview drew when it was asked for (its base); a base batch
 // whose arrays are no longer drawn, or are drawn under another matrix, or moved as one piece by a drag (`xform`), is GONE. Of the last edge, the runs (RUN_V vertices each,
 // boxed by edgejob.js) whose box comes within the edge's reach (src/export/edgelay.js edgeReachM: the apron's width plus the skin's depth) plus TOUCH_M of a gone
@@ -74,7 +74,7 @@ function clearPart(c, gone, m) {
 const inputsOf = (doc) => JSON.stringify([edgeOptsOf(doc), doc.pitLane || null]);
 // what of the texture set the edge of `doc` reads: the set's materials and each piece's slots (src/texture/set.js withTextureSet, flow.js). Two sets with the same key lay
 // the same edge; another key re-picks the light hull's rows, on the same surface to within its LIGHT_TOL_M, so the shown edge stays drawn (stale) while the new one builds
-// the pit lane's line, in the words the HUD shows and the checker panel lists (D682): a closed lap's export refuses on the lane's reds; an open track's Test export lays the lane
+// the pit lane's line, in the words the HUD shows and the checker panel lists: a closed lap's export refuses on the lane's reds; an open track's Test export lays the lane
 // and lists them as warnings
 const laneText = (red, closed) => `pit lane: ${red} problems ${closed ? 'the export would refuse' : 'a Test export would list as warnings'}`;
 const dressOf = (set, doc) => (set ? JSON.stringify([set.materials, doc.pieces.map((p) => set.bySegment(p.id))]) : 'no set');
@@ -127,7 +127,7 @@ function createEdgeLayer({ run, waitForSet = null }) {
     const gone = [];
     for (const b of shown.base.batches) { const m = now.get(b.positions); if (!m || !sameModel(m, b.model || IDENTITY)) gone.push(worldBox(b)); }
     // an OPEN track's ends: the export closes the edge there (its end faces), so another document changes the edge at the old ends though no road batch moved (an append keeps
-    // every placed batch; measured, the edge changed up to 12.6 m from the old end point on two fixtures and one of his tracks). The batches holding the old ends count as gone
+    // every placed batch; measured, the edge changed up to 12.6 m from the old end point on two fixtures and one saved track). The batches holding the old ends count as gone
     if (doc !== shown.doc) for (const b of shown.base.batches) { const w = worldBox(b); if (shown.base.ends.some((p) => touches(w, { lo: p, hi: p }, TOUCH_M))) gone.push(w); }
     const reach = edgeReachM(edgeOptsOf(shown.doc)) + TOUCH_M;
     out = gone.length ? shown.batches.map((c) => clearPart(c, gone, reach)).filter(Boolean) : shown.batches;

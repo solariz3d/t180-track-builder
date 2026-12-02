@@ -116,7 +116,7 @@ test('checkDoc: an offset channel of the wrong length is refused; a jump may fol
   // support reaches the end; this is the state a sculpt that ran off the end would leave)
   const hEnd = P.channels.h.slice(); hEnd[hEnd.length - 1] = 2; hEnd[hEnd.length - 2] = 2;
   const doc = D.checkDoc({ ...d, pieces: [{ ...P, channels: { ...P.channels, h: hEnd } }] });
-  // CHANGED (the user: a jump from a lip raised with the brush): this was refused by name, FLIGHT_OFFSET; the adapter now takes off from the lifted lip (test/core_jump.test.js row 8)
+  // CHANGED (a jump from a lip raised with the brush): this was refused by name, FLIGHT_OFFSET; the adapter now takes off from the lifted lip (test/core_jump.test.js row 8)
   assert.doesNotThrow(() => D.appendPiece(doc, D.flightPiece({ forward: 20, up: -1, pitch: -2 * DEG })), 'a jump after a raised end is a document');
   // a take-off 0.1 mm up (one quantum: inside the fade rule's tolerance) still lands the next road at exactly 0
   const hTiny = P.channels.h.slice(); hTiny[hTiny.length - 1] = 1e-4; hTiny[hTiny.length - 2] = 1e-4;

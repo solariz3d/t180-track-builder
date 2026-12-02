@@ -59,7 +59,7 @@ function runClose({ doc, fraction = 0.2, last = false, whole = false, finish = f
  *      straight cannot lose one), and only when the start is the automatic one (a start placed by hand needs no straight);
  *   1  the validator finds no red in the result that the lap BEFORE THE DRAG (`base`) did not have (the live checker's job; same reason within RED_NEAR_M counts as
  *      had). Not the open lap: a crossing the drag itself made is in the open lap, and comparing with it would let the start pieces keep a crossing the window tries
- *      would clear (his track after Smooth ramps).
+ *      would clear (a reported track after Smooth ramps).
  * Returns null when it passes, or the words for what it would do. */
 function barMiss(open, closed, { base, edited }) {   // eslint-disable-line no-unused-vars -- `edited` stays in the shape the release sends; part 3 counts every piece
   const drag = displacementOf(base, open).reduce((m, x) => Math.max(m, x.maxM), 0);
@@ -81,7 +81,7 @@ function hasStart(d) {
 
 // THE ONE PRESS. A red the closed lap has is NEW when the open track had no red of the same reason within RED_NEAR_M of it along the road (the pieces before
 // a close keep their lengths, so their stations keep their s; a bend may shift where a red is counted by a few metres).
-// A BEND MAY NOT RESHAPE THE TRACK (a close that once moved every piece by hundreds of metres wrecked the track the user built, which is why the windowed
+// A BEND MAY NOT RESHAPE THE TRACK (a close that once moved every piece by hundreds of metres wrecked the track that had been built, which is why the windowed
 // closes came in). A route that adds no road is eligible only when its most-moved piece moves no further than the end's gap to the start plus MOVE_FLOOR_M:
 // closing a gap of g slides the end g (a window that closes moves its last station by just that, to a hair over it), and the 10 m covers turning out a few
 // degrees of heading or pitch on the way (on ELYSIUM, 2.7° of pitch over the last 508 m moves them 4 m). Measured on a test lap 3 quarter turns round (its end
@@ -114,7 +114,7 @@ function runCloseBest({ doc, edited = null, openReds = null, exhaustive = false 
     let res; const t0 = Date.now(), done = (x) => { x.ms = Date.now() - t0; phases.routesMs += x.ms; tried.push(x); return x; };
     try { res = R.run(); } catch (e) { if (!e || e.name !== 'CoreError') throw e; return done({ route: R.route, refused: e.message }); }
     if (!res || !res.converged) return done({ route: R.route, refused: (res && res.report) || 'it did not close' });
-    // The user: "closing a loop should bank": every route's closed lap is banked before it is ranked and checked, so the lap the press proves and lands is
+    // Closing a loop banks: every route's closed lap is banked before it is ranked and checked, so the lap the press proves and lands is
     // the banked one, in the same one result (one undo step). bankLap rolls the road about its centre line: nothing moves, so the displacement is the close's own
     // what the bank held back is said, in the press's words (bankNote)
     const B = bankLapWith(res.doc), names = (ids) => ids.join(', ');

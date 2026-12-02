@@ -54,7 +54,7 @@ const segStart = (segs, i) => segs.slice(0, i).reduce((a, g) => a + g.length, 0)
 /** where segment i starts inside its own piece: the lengths of that piece's earlier segments */
 function offsetIn(segs, i) { const id = segs[i].id; let s = 0; for (let j = 0; j < i; j++) if (segs[j].id === id) s += segs[j].length; return s; }
 
-// CHANGED D258 (the free jump): a flight is ONE gap segment that carries its landing's pose (to) and ends exactly there; no ramp is generated
+// CHANGED (the free jump): a flight is ONE gap segment that carries its landing's pose (to) and ends exactly there; no ramp is generated
 test('a flight becomes ONE gap segment carrying its landing\'s pose; the road after it starts exactly there; no ramp is generated', () => {
   let d = extend(D.createDoc('j'), { length: 120, first: { kv: 0 } });
   d = extend(d, { length: 60, transition: 60, targets: { kv: 0 } });

@@ -25,8 +25,8 @@ function closedCheck(s, opts = {}) {
   return { doc: out.doc, resolved, check: structuredClone(OJ.overlapCheck(resolved, null, { closed: true })) };
 }
 /** A coil (two circles on one another) closed: a track whose check finds overlaps of several kinds. */
-// AMENDED BY NAME (2026-11-02, the pass clearance): the builder now refuses to lay a circle on another (the user: "forbid building the track a little closer because
-// of the bulk of the underside"), so the coil is made with the core's own pieces (turnby.js extendCorner, what the shell's extend runs) and opened as a saved track is (adopt)
+// AMENDED BY NAME (2026-11-02, the pass clearance): the builder now refuses to lay a circle on another (the underside's bulk
+// needs the clearance), so the coil is made with the core's own pieces (turnby.js extendCorner, what the shell's extend runs) and opened as a saved track is (adopt)
 async function coilClosed() {
   const s = await createCoreShell({ brushFn: null, autosaveMs: 0 }), TB = require('../../src/core/turnby.js');
   let d = TB.extendCorner(s.getState().history.present, { length: 300, family: 'bowl' });

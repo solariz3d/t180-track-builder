@@ -1,4 +1,4 @@
-// edgeworker.js: the WEB WORKER the preview's EDGE is built in (D680: the apron's top, its join and the underside skin, by the export's own functions; his biggest
+// edgeworker.js: the WEB WORKER the preview's EDGE is built in (the apron's top, its join and the underside skin, by the export's own functions; a big
 // track's took about 5 s on 0ba1da9, too long for the page's thread). It loads app/preview/edgejob.js through the app's own CommonJS loader (app/lib/cjs.js, with the
 // exporter's in-memory node shim, as app/core/overlapworker.js does) and answers ONE kind of message:
 //   in:  { id, doc, textures }                    the document on screen (plain data) and the page's texture set, packed (edgerunner.js packTextures), or null

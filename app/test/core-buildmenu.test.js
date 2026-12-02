@@ -115,7 +115,7 @@ const pieces = (P) => P.shell.getState().history.present.pieces.length;
 test('row 1: Build lists its items in the brief\'s order, in contract M\'s shapes', async () => {
   const P = await mountPanel(), list = P.build();
   // AMENDED: no "Brush" between Jump and Close the loop (the brush was removed), and Sculpt mode first (the switch that replaced it: the bar had no room)
-  // AMENDED 2026-11-09: "Level end of a selected piece" under To floor (the user's pick for where the command goes: "i like keeping the level where it is in B")
+  // AMENDED 2026-11-09: "Level end of a selected piece" under To floor (where the command goes: the level stays where it is in B)
   assert.deepEqual(list.filter((i) => i.label).map((i) => i.label), ['Sculpt mode', 'Straight', 'Level', 'To floor', 'Level end of a selected piece', 'Turn by…', 'Turn to grid…', 'Sharp corner…', 'Jump', 'Close the loop']);
   for (const i of list) {
     const shape = i.section !== undefined ? 'section' : i.separator ? 'separator' : typeof i.run === 'function' ? 'run' : typeof i.toggle === 'function' ? 'toggle' : typeof i.panel === 'function' ? 'panel' : 'none';
@@ -185,8 +185,8 @@ test('row 5: Close the loop from Build starts the close as the button did; on a 
   assert.match(P.byLabel('close').textContent, /^Closing the loop…/, 'the line under it says so at once'); assert.equal(P.timers.length, 1, 'and the close is started off the press');
   // a closed loop (as app/test/core-close-preview.test.js makes one: four quarter turns and the shell's own close)
   const s = await createCoreShell({ brushFn: null, storage: store(), autosaveMs: 0 });
-  // AMENDED BY NAME (2026-11-02, the pass clearance): the lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid
-  // building the track a little closer because of the bulk of the underside"); made with the core's own pieces (turnby.js extendCorner) and opened (adopt), then closed
+  // AMENDED BY NAME (2026-11-02, the pass clearance): the lap's circle comes back onto its own first straight, which the builder now refuses to lay (a track may not
+  // pass that close to itself, because of the bulk of the underside); made with the core's own pieces (turnby.js extendCorner) and opened (adopt), then closed
   { const TB = require('../../src/core/turnby.js'); let d = TB.extendCorner(s.getState().history.present, { length: 300, family: 'bowl' }); for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: (Math.PI * R) / 2, transition: 40, targets: { kh: TURN } }); s.adopt(TB.extendCorner(d, { length: 200, transition: 40, targets: { kh: 0 } })); }
   s.close();
   assert.equal(s.getState().history.present.closed, true, s.getState().message);

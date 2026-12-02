@@ -29,7 +29,7 @@
 //  15  on the two passes, faces made by hand: a long face with two corners on its own pass's road is that pass's, though its centre lies 40 m on; a face
 //      climbing out of a road face 4 mm over the face itself only grazes it, though it stands 50 mm over its plane further on; a road face filed under the
 //      piece before, 15 m back along the road, is the same pass. Each beside a control that is said
-// Rows 2-4 were red on the commits before their fixes: 8fb6ecc (the notch) and e911792 (the bottom's step and the tubes); see the hand-back.
+// Rows 2-4 were red on the commits before their fixes: 8fb6ecc (the notch) and e911792 (the bottom's step and the tubes).
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');

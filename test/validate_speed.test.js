@@ -1,5 +1,5 @@
 // Tests for the speed model (src/validate/index.js speedProfile, src/validate/limits.js accelAt): the design speed from
-// the picker, the measured acceleration (FINDINGS.md §3d), and when a load may be claimed at all. D169.
+// the picker, the measured acceleration (FINDINGS.md §3d), and when a load may be claimed at all.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
@@ -26,7 +26,7 @@ test('with a design speed from the picker, a word with no speed of its own gets 
   close(l.fN_g, 1 + 30 * 30 / (G * R), 1e-9);
 });
 
-// AMENDED (D517): the stop moved 20 → 25 g, the plateau D515 measured (bands.txt; src/validate/limits.js suspensionStopG)
+// AMENDED: the stop moved 20 → 25 g, the plateau the CRAZY TEST replay measured (bands.txt; src/validate/limits.js suspensionStopG)
 test('boundary, the suspension stop (D515; FINDINGS.md:103-104): just under 25 g is not flagged, just over is information', () => {
   assert.strictEqual(MACH6.suspensionStopG, 25);
   const under = bottom(vFor(25 - 1e-6)), over = bottom(vFor(25 + 1e-6));

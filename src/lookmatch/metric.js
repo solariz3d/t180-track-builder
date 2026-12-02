@@ -1,5 +1,5 @@
 // metric.js: the look-match number (the design: "Render the same views in the builder and measure the image
-// difference … The difference is a tracked number, not an impression"). PARKED until the user provides AC screenshots.
+// difference … The difference is a tracked number, not an impression"). PARKED until AC screenshots are provided.
 //
 //   srgbToLab([r, g, b])            8-bit sRGB (D65) → CIELAB { L, a, b }
 //   deltaE00(lab1, lab2)             CIEDE2000, as Sharma, Wu and Dalal, "The CIEDE2000 color-difference formula:

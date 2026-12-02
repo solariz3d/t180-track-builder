@@ -29,7 +29,7 @@ const pitch = (gs) => gs.reduce((a, g) => a + ((g.kp0 + g.kp1) / 2) * g.length, 
 
 // ── serialisation ──────────────────────────────────────────────────────────────────────────────────────────────────
 test('the canonical text of a one-word document, byte for byte', () => {
-  // named: D182 made the defaults the library's (the measured flat is 45 m wide and rises 3° at its edge)
+  // named: the defaults are the library's (the measured flat is 45 m wide and rises 3° at its edge)
   const flat100 = { font: 'flat', handles: { length: 100, width: 20, psiL: 0, psiR: 0, wall: 0 } };
   const t = D.serialize(D.appendWord(D.createDoc('t'), 'straight', flat100));
   assert.equal(t, '{\n  "schema": 3,\n  "generator": "t180-track-builder/doc 0.1.0",\n  "name": "t",\n  "closed": false,\n  "nextId": 2,\n' +
@@ -219,7 +219,7 @@ test('a heartline step between words is refused', () => {
   assert.throws(() => D.resolve(d), (e) => e.code === 'HEARTLINE_STEP');
 });
 
-// Changed at D170 by the ruling that a jump carries its landing ramp (test/doc-jump.test.js): the word is its gap
+// Changed by the rule that a jump carries its landing ramp (test/doc-jump.test.js): the word is its gap
 // and then its ramp. Everything this test checks of the flight is unchanged; only the segment count is.
 test('a jump\'s flight is one gap segment that covers the gap, comes down the drop, and lands at its pitch', () => {
   const d = sample(), j = d.words.find((w) => w.word === 'jump'), g = segsOf(d, j.id);
@@ -233,7 +233,7 @@ test('a jump\'s flight is one gap segment that covers the gap, comes down the dr
 });
 
 test('an outside wall goes on the outside of the turn: the right for a left turn, the left for a right turn', () => {
-  // the walled font NAMED: from D182 the measured bowl is symmetric with no wall; the wall-ride font keeps an outside
+  // the walled font NAMED: the measured bowl is symmetric with no wall; the wall-ride font keeps an outside
   // wall (110° out, 30° in), so it is the one this rule still acts on
   const walled = { font: 'wall-ride', handles: { width: 16, wall: 8 } };
   const d = D.appendWord(D.appendWord(D.createDoc(), 'turn', walled), 'turn', { dir: 'R', ...walled });
@@ -241,7 +241,7 @@ test('an outside wall goes on the outside of the turn: the right for a left turn
   assert.deepEqual([l.psi[0], l.psi[4]].map((x) => Math.round(x / DEG)), [110, 30]);
   assert.deepEqual([r.psi[0], r.psi[4]].map((x) => Math.round(x / DEG)), [30, 110]);
   assert.deepEqual(l.u, [-16, -8, 0, 8, 16]);
-  // the wall-ride FONT still walls its outside at 110°; from D182 the wall-ride WORD's default is the library's (its most-used
+  // the wall-ride FONT still walls its outside at 110°; the wall-ride WORD's default is the library's (its most-used
   // measured font, no wall, the whole road banked: test/vocab-corpus.test.js NO WALL BY DEFAULT), so the font is named
   const wr = D.resolve(D.appendWord(D.createDoc(), 'wall-ride', { font: 'wall-ride' })).segments[0].profile;
   assert.equal(Math.round(wr.psi[0] / DEG), 110);

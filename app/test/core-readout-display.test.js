@@ -24,7 +24,7 @@ class El {
   addEventListener(e, f) { (this.listeners[e] = this.listeners[e] || []).push(f); }
   removeEventListener(e, f) { this.listeners[e] = (this.listeners[e] || []).filter((x) => x !== f); }
   getBoundingClientRect() { return { left: 0, top: 0, width: this.clientWidth || 0, height: this.clientHeight || 0 }; }
-  // as a browser: an element not in the page measures 0 (found in the real window, L130: the preview's mount cleared #preview)
+  // as a browser: an element not in the page measures 0 (found in the real window: the preview's mount cleared #preview)
   get isConnected() { let e = this; while (e.parent) e = e.parent; return !!e.isRoot; }
   get offsetWidth() { if (!this.isConnected) return 0; return 9 * Math.max(...this.textContent.split('\n').map((l) => l.length)) + 16; }   // 9 px a character
   get offsetHeight() { if (!this.isConnected) return 0; return 20 * this.textContent.split('\n').length + 8; }
@@ -52,7 +52,7 @@ async function mountPanel(wrap = (s) => s, shellOpts = {}, { turnAsRate = true }
   const stage = doc.createElement('div'); stage.setAttribute('id', 'preview'); stage.clientWidth = 900; stage.clientHeight = 600; stage.isRoot = true;
   const root = doc.createElement('div'), shell = wrap(await createCoreShell({ brushFn: null, ...shellOpts }));
   const panel = require('../core/panel.js').mount(root, shell);
-  // AMENDED (2026-10-15): the turn field is read as a CORNER by default now (the user's word). Every row in
+  // AMENDED (2026-10-15): the turn field is read as a CORNER by default now. Every row in
   // this file types the turn as a RATE (°/100 m), the field's meaning when it was written, so the helper puts "turn as" on rate, the switch the ruling keeps one
   // step away; the rows' rules are unchanged under it. The corner default has its own rows in app/test/core-readout-display.test.js.
   if (turnAsRate !== false) { const ta = root.all().find((e) => e.tagName === 'SELECT' && e.attrs['aria-label'] === 'turn and climb as'); ta.value = 'rate'; ta.onchange(); }
@@ -279,7 +279,7 @@ test('the panel: a field set extend refuses shows — (and says why in the title
   P.panel.unmount();
 });
 
-// (amended by name; the user, 23:46: "it should be only when you hover over the pieces"): this test used to assert ONE LABEL PER ROAD PIECE. Now the
+// (amended by name; labels show only on hover now): this test used to assert ONE LABEL PER ROAD PIECE. Now the
 // head's own piece is always labelled and any other only while the pointer is over it; the text, the head's keep-out, the flight and the empty track are as before
 test('the labels on the track: the head\'s own piece always, any other only when hovered; the text A\'s numbers, clear of the head; a flight and an empty track draw none and throw nothing', async () => {
   const P = await mountPanel();
@@ -380,9 +380,8 @@ test('the Extend panel has a "cup °" field beside bank, 0 to 150, and Extend ha
   const S = { stub: null }, P = await mountPanel((s) => (S.stub = stubCup(s)));
   // AMENDED (position only): the cup field moved from right after bank into "More shape", folded under bank; the rest of this row is unchanged
   // AMENDED (the left column laid out for space): "More shape" is gone, so the cup field is right after bank again, in the one list of fields
-  // AMENDED (L135, position only, pane C): the second bank's two fields, "then bank °" and "from (m)", sit directly under bank (the user's ask; plan_l135_second_bank_2026-11-04.md,
-  // "C (panel)"), so the cup is the field after the bank's own three rows; the rest of this row is unchanged
-  // AMENDED (L139, position only, pane C): the bank's two L135 fields became its list of later changes (plan_l139_second_change_every_field_2026-11-05.md), rows with
+  // AMENDED (position only): the second bank's two fields, "then bank °" and "from (m)", sit directly under bank, so the cup is the field after the bank's own three rows; the rest of this row is unchanged
+  // AMENDED (position only): the bank's two second-bank fields became its list of later changes, rows with
   // no label of their own until a change is made, so the cup is again the labelled field after bank; the rest of this row is unchanged
   const pickers = P.root.all().filter((e) => e.tagName === 'LABEL' && e.children[0]).map((e) => e.children[0].textContent);
   assert.equal(pickers[pickers.indexOf('bank °') + 1], 'cup °', `cup is the field after bank (fields: ${pickers.join(', ')})`);
@@ -451,7 +450,7 @@ test('the brush\'s channel list offers the cross-section channels e, s and t (D2
   P.panel.unmount();
 });
 
-// ── THE FIELDS SHOW THE HEAD (the user, 02:25: "show the original value the first piece starts as instead of it being blank") ──
+// ── THE FIELDS SHOW THE HEAD (each field shows the value the piece starts at, instead of being blank) ──
 const Dc = require('../../src/core/document.js'), { extend: extendDoc } = require('../../src/core/extend.js'), { WIDTHS, RATES } = require('../../src/geom/fonts.js');
 const DEGt = Math.PI / 180, BLANK = { turn: '', climb: '', bank: '', width: '', cup: '' };
 const FIELDS = { turn: 'turn °/100m', climb: 'climb °/100m', bank: 'bank °', width: 'width m', cup: 'cup °' };
@@ -507,7 +506,7 @@ test('a CHANGED value is a target in the core\'s units; a value typed back to ex
   P.type('bank °', -7.5); assert.ok(Math.abs(P.opts().targets.phi + 7.5 * DEGt) < 1e-15, 'bank: ° to rad');
   P.type('width m', 28); assert.equal(P.opts().targets.w, 28, 'width: m');
   P.type('cup °', 90); assert.equal(P.opts().targets.c, 90, 'cup: degrees, as typed');
-  // AMENDED (the user, 2026-10-22: "if one is blank auto set it to 0"): this line held that a cleared field is blank and continues. The rule changed: a field
+  // AMENDED (2026-10-22, a blank field is 0): this line held that a cleared field is blank and continues. The rule changed: a field
   // the user empties is 0 (core-pieces-ui.test.js rows 22-22c); a field left as shown still sends no target (the typed-back-to-20 line above)
   P.type('bank °', ''); assert.equal(P.opts().targets.phi, 0, 'a cleared field is 0, not continue');
   P.type('turn °/100m', ''); assert.equal(P.opts().targets.kh, 0, 'a cleared turn is 0, not the head\'s 20');
@@ -517,7 +516,7 @@ test('a CHANGED value is a target in the core\'s units; a value typed back to ex
 // CHECKED, NOT ASSUMED: a blank field CONTINUES a channel (its end value AND slope, src/core/extend.js), and a target equal to
 // the shown value would NOT: it bends a channel still changing at the head, and any cup target turns a legacy piece into a cup piece. So a
 // field left as shown sends no target. This test builds a head where turn and bank are still changing, and shows both halves.
-// AMENDED (D678 N5, L270, the librarian's ruling of 01:1x): since N5 a candidate carries `lift` (coreshell.js liftFor), a NEW function each call, and
+// AMENDED: a candidate now carries `lift` (coreshell.js liftFor), a NEW function each call, and
 // deepEqual compares functions by identity, so "the same piece" could never hold. The rule did not change, only what a candidate is: every other field is
 // still compared as data, and `lift` by what it DOES. Both carry one or neither does, and both, applied to ONE path (the one the preview builds from `a`,
 // as trackmodel.js ghostSteps does), give the same path. A candidate whose lift moves the road differently is not the same piece. The two lifted paths are
@@ -560,8 +559,8 @@ test('a field left as shown builds the SAME piece, ghost and readout as a blank,
   P.panel.unmount();
 });
 
-// ── THE FIRST PIECE IS WHAT WAS TYPED FROM ITS START (the user, 02:39: "the standard width stays the same while toward the front it
-// grows bigger ... would alway make a bottle neck of width at the start of the track"). On an empty track the typed values are the first
+// ── THE FIRST PIECE IS WHAT WAS TYPED FROM ITS START (otherwise the width grew from the standard toward the front of the first piece,
+// a bottleneck at the start of the track). On an empty track the typed values are the first
 // piece's START as well as its targets, so every typed channel is constant from s = 0; an untyped one keeps its default start ──
 const AD = require('../../src/core/adapter.js');
 /** Place the first piece through the PANEL: type the fields, then click Extend. */
@@ -626,7 +625,7 @@ test('a lap whose first piece was typed (width 40, cup 30) closes, and exports t
   const P = await mountPanel();
   placeFirst(P, { 'length m': 300, 'width m': 40, 'cup °': 30 });
   const R = 180, Q = (Math.PI * R) / 2;
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and committed as one edit (commitDoc), after the typed first piece
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (two parts of the road may not come closer than the underside's bulk allows); the same pieces made with the core (turnby.js extendCorner) and committed as one edit (commitDoc), after the typed first piece
   { const TB = require('../../src/core/turnby.js'); let d = P.shell.getState().history.present;
   for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } });
   P.shell.commitDoc(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); }
@@ -640,7 +639,7 @@ test('a lap whose first piece was typed (width 40, cup 30) closes, and exports t
   P.panel.unmount();
 });
 
-// ── "AT START" (the user: both "blend to the new value across the piece" and "the whole piece the same width"). A ticked field's
+// ── "AT START" (both a blend to the new value across the piece and the whole piece at the same width). A ticked field's
 // target goes to the core in `transition` as a per-channel map in metres: reach it within one knot span (20 m, or the piece if shorter),
 // then hold. The core that takes transition as a number OR a map is not in this tree, so the panel tests stub it: see stubTransition ──
 // THE STUB: stubTransition(shell) wraps the REAL shell and does exactly two things: it records every options object handed to extend,
@@ -660,7 +659,7 @@ const NONE = { turn: false, climb: false, bank: false, width: false, cup: false 
 test('extendOptions "at start": a ticked field WITH a target goes in transition as { channel: 20 m }; unticked or untouched fields do not', () => {
   const base = { length: 100, ...BLANK };
   assert.deepEqual(extendOptions({ ...base, width: '45' }), { length: 100, targets: { w: 45 } }, 'nothing ticked: no transition, exactly as before');
-  // AMENDED (the rule changed, 2026-10-30 22:23, the user: "the start should work the same for the width as well": a width at start is candidate F, a 20 m rise as laid then a fade over a 300 m ramp, capped at half the piece, app/core/panel.js): on this 100 m piece, half of it
+  // AMENDED (the rule changed, 2026-10-30: the start works the same for the width: a width at start is candidate F, a 20 m rise as laid then a fade over a 300 m ramp, capped at half the piece, app/core/panel.js): on this 100 m piece, half of it
   assert.deepEqual(extendOptions({ ...base, width: '45', atStart: { ...NONE, width: true } }).transition, { w: 50 }, 'width at start: F, held to half this 100 m piece');
   assert.equal(extendOptions({ ...base, atStart: { ...NONE, width: true } }).transition, undefined, 'ticked but untouched (no target): nothing');
   // AMENDED (the rule changed: a ticked bank, cup or edge ramps as long as the roll amber needs, capped at half the piece; was 20 m for every channel).
@@ -672,7 +671,7 @@ test('extendOptions "at start": a ticked field WITH a target goes in transition 
   // the width takes F's own path now (2026-10-30), so the turn carries the 20 m span's hold to a short piece here
   assert.deepEqual(extendOptions({ ...base, length: 12, turn: '10', atStart: { ...NONE, turn: true } }).transition, { kh: 12 }, 'a turn at start on a 12 m piece: its own length');
   const first = extendOptions({ ...base, width: '45', empty: true, atStart: { ...NONE, width: true } });
-  // AMENDED (the rule changed, 2026-10-30 22:23, the user: "the start should work the same for the width as well": a width at start is candidate F, a 20 m rise as laid then a fade over a 300 m ramp, capped at half the piece, app/core/panel.js)
+  // AMENDED (the rule changed, 2026-10-30: the start works the same for the width: a width at start is candidate F, a 20 m rise as laid then a fade over a 300 m ramp, capped at half the piece, app/core/panel.js)
   assert.deepEqual([first.first, first.transition], [{ w: 45 }, { w: 50 }], 'on an empty track the start (D194a) and the span both go in');
 });
 
@@ -685,7 +684,7 @@ test('the panel: an "at start" box beside each field, OFF by default; ticking on
   assert.equal(S.stub.seen.at(-1).transition, undefined, 'typed, not ticked: the whole-piece blend (no transition)');
   boxes.width.checked = true; const n = S.stub.seen.length; boxes.width.onchange();
   assert.ok(S.stub.seen.length > n, 'ticking redrew the readout and ghost at once');
-  // AMENDED (the rule changed, 2026-10-30 22:23, the user: "the start should work the same for the width as well": a width at start is candidate F, a 20 m rise as laid then a fade over a 300 m ramp, capped at half the piece, app/core/panel.js): half this 100 m piece
+  // AMENDED (the rule changed, 2026-10-30: the start works the same for the width: a width at start is candidate F, a 20 m rise as laid then a fade over a 300 m ramp, capped at half the piece, app/core/panel.js): half this 100 m piece
   assert.deepEqual(S.stub.seen.at(-1).transition, { w: 50 }, 'and they asked the core for width at the start');
   P.root.all().find((e) => e.tagName === 'BUTTON' && e.textContent === 'Extend').onclick();
   assert.deepEqual(S.stub.extended.at(-1).transition, { w: 50 }, 'Extend sends it');
@@ -703,7 +702,7 @@ test('"at start" on a field left as shown sends nothing (no target, D193); the b
   // AMENDED (the rule changed: a bank at start ramps as long as the roll amber needs; 20° from the straight's 0° is 47.2 m, was 20 m)
   // AMENDED again (the rule changed: a bank at start is one swell, laid over 2.6 × |change| / the amber; 20° wants 55.7 m, so this 100 m piece's cap, half of it, binds: 50 m, was 47.2)
   // AMENDED (the rule changed, 2026-10-30: the bank's half-piece cap bends to the roll bar's length where holding it would lay the swell faster than the amber, app/core/panel.js swellPeak): 20° within this 100 m piece's 50 m cap would roll 1.07 °/m, so it takes the 72.9 m the roll bar asks
-  // AMENDED (the rule changed, 2026-10-30, the user's "F looks good we can try it": a bank, cup or edge at start is candidate F, a 20 m rise as laid then a fade over a 300 m ramp, or the roll bar's length where that is longer, app/core/panel.js crossStartM / startShapeOf): 20° wants F's 300 m; the 100 m piece's 50 m cap would roll past the amber and bends to the piece: 100 m
+  // AMENDED (the rule changed, 2026-10-30: a bank, cup or edge at start is candidate F, a 20 m rise as laid then a fade over a 300 m ramp, or the roll bar's length where that is longer, app/core/panel.js crossStartM / startShapeOf): 20° wants F's 300 m; the 100 m piece's 50 m cap would roll past the amber and bends to the piece: 100 m
   assert.deepEqual(S.stub.seen.at(-1).transition, { phi: 100 }, 'bank typed: now it goes');
   P.root.all().find((e) => e.tagName === 'BUTTON' && e.textContent === 'Extend').onclick();
   assert.equal(box.checked, true, 'kept after Extend, like a preference');
@@ -711,7 +710,7 @@ test('"at start" on a field left as shown sends nothing (no target, D193); the b
   P.panel.unmount();
 });
 
-// ── (the user, 22:01: "can you remove the water sim feature?"): nothing about the water in the builder ───────────────────────────────────────────────────────────────────────────────────────────
+// ── (the water sim is removed): nothing about the water in the builder ───────────────────────────────────────────────────────────────────────────────────────────
 test('no water: the panel has no Water section, the shell no pour and no water state, an edit pours and draws nothing, and no file of the app names the water', async () => {
   const fs = require('fs'), path = require('path');
   const P = await mountPanel(), els = P.root.all();
@@ -735,10 +734,10 @@ test('no water: the panel has no Water section, the shell no pour and no water s
   walk(app); assert.deepEqual(found, [], `files of the app that still name the water: ${found.join(', ')}`);
 });
 
-// ── An amendment (the user lost TEST 1 to one Close, with no copy from before it): Close keeps a copy FIRST ──────────
+// ── An amendment (a track, TEST 1, was lost to one Close, with no copy from before it): Close keeps a copy FIRST ──────────
 // Close is ONE press (no preview, no Apply): the press writes the copy before it commits the close
 // AMENDED BY NAME (2026-11-02, the pass clearance): these laps' circles come back onto their first straight (and the coil's second circle onto its first), which the
-// builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces from the core's own
+// builder now refuses to lay (two parts of the road may not come closer than the underside's bulk allows); the same pieces from the core's own
 // extendCorner (what the shell's extend runs), committed as one edit (commitDoc), so the track is the same and still unsaved
 const lapOf = (s, turns) => { const TB = require('../../src/core/turnby.js'), R = 180, Q = Math.PI * R / 2; let d = TB.extendCorner(s.getState().history.present, { length: 300, family: 'bowl' }); for (let i = 0; i < turns; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } }); s.commitDoc(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); };
 const closeLap = (s) => lapOf(s, 4);
@@ -773,7 +772,7 @@ test('Close says it is working at once, and a refusal shows in the Close box, in
   assert.ok(refused, `no refusal in the box: "${box().textContent}" / ${P.shell.getState().message}`);
   assert.match(refused.textContent, /^not closed, nothing changed: /); assert.equal(refused.attrs.style, 'color: var(--bad)', 'in red');
   // AMENDED BY NAME (2026-11-02, the pass clearance): any change of the track will do; 50 m more laid road along the coil's first circle where it leaves the straight,
-  // which the builder now refuses (the user: "forbid building the track a little closer because of the bulk of the underside"), so the change is the last piece taken off
+  // which the builder now refuses (two parts of the road may not come closer than the underside's bulk allows), so the change is the last piece taken off
   const was = P.shell.getState().history.present; P.shell.removeHead(); assert.notEqual(P.shell.getState().history.present, was, 'control: the track changed');
   assert.ok(!P.root.all().some((e) => e.attrs['aria-label'] === 'close refused'), 'gone once the track changes');
   P.panel.unmount();
@@ -788,7 +787,7 @@ test('if that copy cannot be written, the press changes nothing and says why', a
   P.panel.unmount();
 });
 
-// ── LEVEL and TO FLOOR (the user: "a way to snap the track to the floor to be true flat … its hard to calculate by hand") ──
+// ── LEVEL and TO FLOOR (snap the track to the floor, truly flat, without calculating it by hand) ──
 test('D271: Level ends the piece straight and level; To floor too short says the length that works, which then works; each is one undo step', async () => {
   const P = await mountPanel(), A = require('../../src/core/adapter.js'), DEGR = Math.PI / 180;
   const button = (t) => P.root.all().find((e) => e.tagName === 'BUTTON' && e.textContent === t), status = () => P.shell.getState().message || '';
@@ -807,7 +806,7 @@ test('D271: Level ends the piece straight and level; To floor too short says the
   P.panel.unmount();
 });
 
-// ── TURN BY (the user: "have a subtle problem with 90 degree turns not coming out straight, it should be but isnt") ──
+// ── TURN BY (a 90° turn must come out straight) ──
 test('D280: Turn by places a piece that turns exactly the typed angle and ends straight; a Straight after it turns 0.0°; one undo step; too short names the length', async () => {
   const P = await mountPanel(), RD = require('../../src/core/readout.js');
   const button = (t) => P.root.all().find((e) => e.tagName === 'BUTTON' && e.textContent === t), status = () => P.shell.getState().message || '';
@@ -824,7 +823,7 @@ test('D280: Turn by places a piece that turns exactly the typed angle and ends s
   P.panel.unmount();
 });
 
-// ── TURN TO GRID (2026-10-12, the user: "Its hard to get a straight aligned to the grid from a free flowing spiral turn") ──
+// ── TURN TO GRID (2026-10-12: a straight aligned to the grid after a free-flowing spiral turn) ──
 test('Turn to grid: the line under the buttons says how far the end is off the grid, and the button turns onto it (90 by default, 45 when picked)', async () => {
   const P = await mountPanel();
   const button = (t) => P.root.all().find((e) => e.tagName === 'BUTTON' && e.textContent === t), status = () => P.shell.getState().message || '';
@@ -842,7 +841,7 @@ test('Turn to grid: the line under the buttons says how far the end is off the g
   P.panel.unmount();
 });
 
-// ── SHARP (the user: "i also want to be able to make track H 90 degrees too"): a second turn type beside the broad curve ──
+// ── SHARP (a hard 90° turn): a second turn type beside the broad curve ──
 test('D282: Sharp places a corner of the typed angle at the typed radius as ONE undo step; too tight a radius names the tightest at this width and places nothing', async () => {
   const P = await mountPanel(), RD = require('../../src/core/readout.js');
   const button = (t) => P.root.all().find((e) => e.tagName === 'BUTTON' && e.textContent === t), status = () => P.shell.getState().message || '';
@@ -861,13 +860,13 @@ test('D282: Sharp places a corner of the typed angle at the typed radius as ONE 
   P.panel.unmount();
 });
 
-// ── STRAIGHTS AFTER A TURN (the user: "impossible to create a perfect straight") ──
+// ── STRAIGHTS AFTER A TURN (a perfect straight must be possible) ──
 test('D242: after a 30°/100m turn, Straight extends a piece whose turn and climb are 0 from 20 m on, and puts the "at start" boxes back; turn 0 without "at start" shows the hint', async () => {
   const P = await mountPanel(), Dm = require('../../src/core/document.js');
   const button = (t) => P.root.all().find((e) => e.tagName === 'BUTTON' && e.textContent === t), hint = () => P.root.all().find((e) => e.attrs['aria-label'] === 'turn at the start').attrs.title, base = P.root.all().find((e) => e.attrs['aria-label'] === 'turn at the start').attrs.title;   // the hint is the "at start" box's tooltip, not a paragraph
   P.type('length m', 200); P.type('turn °/100m', 30); button('Extend').onclick();
   assert.equal(P.shell.getState().history.present.pieces.length, 1, P.shell.getState().message);
-  // AMENDED (D581, the rule changed: the box reads "early" and its tooltip is its row's own sentence, the user 2026-10-31)
+  // AMENDED (2026-10-31, the rule changed: the box reads "early" and its tooltip is its row's own sentence)
   assert.equal(P.root.all().find((e) => e.attrs['aria-label'] === 'straight hint'), undefined, 'D267: no paragraph under the buttons'); P.type('turn °/100m', 0); assert.match(hint(), /turn 0 eases over the whole piece: tick "early" \(or press Straight\) to be straight from 20 m on/); assert.match(hint(), /^Reach this turn early/, 'the box\'s own words come first');
   P.root.all().find((e) => e.attrs['aria-label'] === 'turn at the start').checked = true; P.field('turn °/100m').oninput(); assert.doesNotMatch(hint(), /eases over the whole piece/, 'with "at start" ticked there is nothing to hint');
   P.root.all().find((e) => e.attrs['aria-label'] === 'turn at the start').checked = false;
@@ -942,7 +941,7 @@ test('the panel shows the corner (its turn, "ends turning at …", what turn 0 a
   Q.panel.unmount();
 });
 
-// (the user, 2026-10-15: turns should "convey the proper degrees to line up with the grid", banked or not). The turn field is read as a
+// (2026-10-15: a turn must give the exact degrees that line up with the grid, banked or not). The turn field is read as a
 // CORNER by default: typed 90, the piece Extend places turns the map heading by exactly 90° and ends straight; "turn as" rate is the old field, one switch away.
 test('D331 B: by default the turn field is a corner: it shows nothing at the head, a typed 90 is the ghost\'s and the placed piece\'s exact 90.00°, ending straight', async () => {
   const P = await mountPanel(undefined, {}, { turnAsRate: false });
@@ -981,7 +980,7 @@ test('D331 B: "turn as" rate is the old field (°/100 m, the head\'s rate shown)
   }
   P.panel.unmount();
 });
-// The climb too (the user: "i wonder, the climb might need to do the same?"): the climb field follows the same switch
+// The climb too: the climb field follows the same switch
 test('D331 climb: by default the climb field is a corner: blank at the head, a typed 10 is the ghost\'s and the placed piece\'s exact 10.00°, at a steady pitch after; the climb corner cell reads it', async () => {
   const P = await mountPanel(undefined, {}, { turnAsRate: false });
   P.shell.extend({ length: 100, family: 'bowl' }); P.shell.extend({ length: 60, targets: { kv: 0.003 } });   // a head still climbing
@@ -1000,7 +999,7 @@ test('D331 climb: by default the climb field is a corner: blank at the head, a t
   assert.ok(P.label('climb °/100m'), 'on rate the field says a rate'); assert.equal(P.field('climb °/100m').value, '0', 'and shows the head\'s climb rate');
   turnAs.value = 'corner'; turnAs.onchange(); P.type('climb °', 5); const n = P.shell.getState().history.present.pieces.length;
   // AMENDED 2026-11-09: Level solves the climb itself, so a climb corner is now DROPPED, not refused (the fields carry the last piece's climb on, and the
-  // refusal made Level fail on any track that had climbed: "when you press level with turns added it breaks"); it places its piece and ends level
+  // refusal made Level fail on any track that had climbed, with turns added); it places its piece and ends level
   P.root.all().find((e) => e.tagName === 'BUTTON' && e.textContent === 'Level').onclick();
   assert.equal(P.shell.getState().message, null, 'no refusal'); assert.equal(P.shell.getState().history.present.pieces.length, n + 1, 'Level placed its piece');
   const lv = P.shell.getState().history.present, S = require('../../src/core/adapter.js').toPath(lv).path.samples, T = S[S.length - 1].T;

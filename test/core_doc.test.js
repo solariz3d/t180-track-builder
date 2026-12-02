@@ -1,6 +1,6 @@
 // core_doc.test.js: node --test test/core_doc.test.js. The equation core's DOCUMENT (src/core/document.js; the shape is
 // src/core/README.md): pieces of channel B-splines, C1 joints by construction, canonical text, undo as history, and a real
-// track loaded from D184's position fit (a LOCAL example: skipped where reads/ has none; its equation is never committed).
+// track loaded from the piecewise position fit (tools/piecewise.cjs) (a LOCAL example: skipped where reads/ has none; its equation is never committed).
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -56,7 +56,7 @@ test('checkDoc REFUSES a hand-built document with a broken joint, by the name JO
   }
 });
 
-// D429 (A's trace of sculpt-frame row 3, exo_memory/handback/p-d429-row3-A_2026-10-22.md): checkDoc remembers a frozen road piece that passed after the same piece before it, since a drag
+// (Traced from sculpt-frame row 3.) checkDoc remembers a frozen road piece that passed after the same piece before it, since a drag
 // step checks its document three times; these rows hold that a remembered piece is still refused wherever its checks would now read something else
 const ice = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const k of Object.keys(o)) ice(o[k]); } return o; };
 const handPiece = (id, ch) => ({ id, type: 'road', length: 40, family: 'bowl', knots: [20], channels: { kh: [0, 0, 0, 0, 0], kv: [0, 0, 0, 0, 0], phi: [0, 0, 0, 0, 0], w: [31, 31, 31, 31, 31], r: [3, 3, 3, 3, 3], h: [0, 0, 0, 0, 0], l: [0, 0, 0, 0, 0], ...ch } });
@@ -104,7 +104,7 @@ test('a frozen piece that passed as a landing is still refused (JOINT) straight 
   assert.throws(() => D.checkDoc(ice(handDoc([p1, p2]))), (e) => e.code === 'JOINT', 'p2 straight after p1, which ends at κh 0.01');
 });
 
-// CHANGED D258 (the free jump): the road after a flight starts level at the FLIGHT's bank (the landing's own), the rest carried as a default
+// CHANGED (the free jump): the road after a flight starts level at the FLIGHT's bank (the landing's own), the rest carried as a default
 test('a flight must follow road; the road after it starts level (κh = κv = 0) at the flight\'s bank, the rest carried', () => {
   const d0 = D.createDoc('f');
   assert.throws(() => D.appendPiece(d0, D.flightPiece({ forward: 20, up: -1, pitch: -2 * DEG })), (e) => e.code === 'BAD_DOC' && /follow a road/.test(e.message));
@@ -161,7 +161,7 @@ test('a fitted channel holds its start exactly and reproduces a cubic polynomial
 });
 
 // ── loading a real track's position fit (ref 09 §4) ──────────────────────────────────────────────────────────────────
-/** A synthetic D184 fit: one piece whose position spline is fitted (by D184's own fitSystem) to the curve c(t), t ∈ [0, L]. */
+/** A synthetic piecewise fit: one piece whose position spline is fitted (by the fit's own fitSystem) to the curve c(t), t ∈ [0, L]. */
 function synthFit(c, L, nKnots) {
   const inner = []; for (let j = 1; j <= nKnots; j++) inner.push((j * L) / (nKnots + 1));
   const piece = { U: [0, 0, 0, 0, ...inner, L, L, L, L] }, rows = [];

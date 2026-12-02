@@ -1,12 +1,12 @@
 // core_piece_mutation.test.js: node --test test/core_piece_mutation.test.js   (under the heavy-run lock, --max-old-space-size=4096, --test-concurrency=1; several minutes)
-// D240: each mutant changes src/core/piece.js in ONE way (one exact string replacement, in a temporary copy of src/, tools/ and app/), and test/core_piece.test.js runs against the copy.
+// Each mutant changes src/core/piece.js in ONE way (one exact string replacement, in a temporary copy of src/, tools/ and app/), and test/core_piece.test.js runs against the copy.
 // "Applied" means the replaced string occurs EXACTLY once; "caught" means at least one test FAILED on the mutant. The CONTROL runs the whole file on an unmutated copy first, so a copy
-// that is missing a file cannot make every mutant look caught (the lesson of D236: a mutant caught over a red control is no result).
+// that is missing a file cannot make every mutant look caught (a lesson learned: a mutant caught over a red control is no result).
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path');
-const IR = require('./inner_run.js');   // D352: a crashed inner run reads NOT TESTED
+const IR = require('./inner_run.js');   // a crashed inner run reads NOT TESTED
 const { spawnSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const X = 'core/piece.js';
@@ -14,7 +14,7 @@ const X = 'core/piece.js';
 const MUTANTS = [
   // save
   { id: 'P1 a run of one piece is a run of two (to defaults to from + 1)', pattern: 'row 9|row 1b', edits: [[X, 'function saveRun(doc, from, to = from, { name } = {}) {', 'function saveRun(doc, from, to = from + 1, { name } = {}) {']] },
-  // P2, P3 re-anchored on D250 item 4's range check (C, f13cded): from > to is now valid across a CLOSED lap's start line, so P2 is "accepted on an OPEN track" (row 9's 3..2 there)
+  // P2, P3 re-anchored on the range check (f13cded): from > to is now valid across a CLOSED lap's start line, so P2 is "accepted on an OPEN track" (row 9's 3..2 there)
   { id: 'P2 a run that ends before it starts is accepted (on an open track)', pattern: 'row 9', edits: [[X, 'from >= n || to >= n || (to < from && !wrap))', 'from >= n || to >= n)']] },
   { id: 'P3 a run past the end of the track is accepted', pattern: 'row 9', edits: [[X, 'from >= n || to >= n || (to < from && !wrap))', 'from >= n || (to < from && !wrap))']] },
   { id: 'P4 a run of flights alone is saved', pattern: 'row 6', edits: [[X, "if (!roads.length) throw err('NO_ROAD', 'a run of flights alone", "if (false) throw err('NO_ROAD', 'a run of flights alone"]] },
@@ -23,13 +23,13 @@ const MUTANTS = [
   { id: 'P7 a state is stored absolute, not as its change', pattern: 'row 1|row 2 ', edits: [[X, 'channels[ch] = STATE.includes(ch) ? P.channels[ch].map((v) => q(v - start[ch], D.DEC[ch])) : P.channels[ch].slice(); }', 'channels[ch] = P.channels[ch].slice(); }']] },
   { id: 'P8 a rate is stored as a change too (relative to its first point)', pattern: 'row 1', edits: [[X, 'channels[ch] = STATE.includes(ch) ? P.channels[ch].map((v) => q(v - start[ch], D.DEC[ch])) : P.channels[ch].slice(); }', 'channels[ch] = P.channels[ch].map((v) => q(v - P.channels[ch][0], D.DEC[ch])); }']] },
   // (P9, "the saved change is not rounded to its channel step", is EQUIVALENT and is not run: saveRun returns checkPiece's OUTPUT, which quantises every
-  //  channel by D.DEC as it enters, so the dropped q is applied there anyway; q of a value already on its grid is that value. A and C, D240 core.)
+  //  channel by D.DEC as it enters, so the dropped q is applied there anyway; q of a value already on its grid is that value.)
   // absolute
   { id: 'P10 a state is put back without rounding (float noise comes back)', pattern: 'row 1|row 2 ', edits: [[X, 'c.map((v) => q(v + base, D.DEC[ch])) : c.slice();', 'c.map((v) => v + base) : c.slice();']] },
   { id: 'P11 a shifted run still uses its own start (the shift is ignored)', pattern: 'row 3', edits: [[X, 'const base = STATE.includes(ch) ? (shifts ? shifts[ch] : piece.start[ch]) : 0;', 'const base = STATE.includes(ch) ? piece.start[ch] : 0;']] },
   { id: 'P12 the unused optional channels are not given their defaults', pattern: 'row 1|row 2 ', edits: [[X, 'for (const ch of Object.keys(D.OPTIONAL)) if (!P[D.OPTIONAL[ch]]) channels[ch] = new Array(P.knots.length + 4).fill(D.OPT_DEFAULT[ch]);', '']] },
   // (P13, "a state is also shifted for a rate", is EQUIVALENT and is not run: continued() builds `shifts` from STATE channels only, so a rate's base is
-  //  always 0, and q(v + 0) of a checked, already-quantised rate is v; mirrored() writes 0, never -0, so even Object.is cannot tell. A and C, D240 core.)
+  //  always 0, and q(v + 0) of a checked, already-quantised rate is v; mirrored() writes 0, never -0, so even Object.is cannot tell.)
   // checkPiece
   { id: 'P14 any schema is accepted', pattern: 'row 8', edits: [[X, 'if (piece.schema !== SCHEMA) bad(', 'if (false) bad(']] },
   { id: 'P15 an unknown top-level field is dropped, not refused', pattern: 'row 8', edits: [[X, 'for (const k of Object.keys(piece)) if (!TOP_KEYS.includes(k)) bad(', 'for (const k of []) if (!TOP_KEYS.includes(k)) bad(']] },
@@ -45,8 +45,8 @@ const MUTANTS = [
   { id: 'P25 an edge piece may carry e without s', pattern: 'row 8', edits: [[X, 'if ((P.channels.e === undefined) !== (P.channels.s === undefined)) bad(', 'if (false) bad(']] },
   { id: 'P26 a mixed run in a file is accepted', pattern: 'row 8', edits: [[X, "if (out.pieces.filter(isRoad).some((P) => signature(P) !== sig)) bad('MIXED_RUN'", "if (false) bad('MIXED_RUN'"]] },
   { id: 'P27 a start key the run does not carry is accepted', pattern: 'row 8', edits: [[X, 'for (const k of Object.keys(piece.start)) if (!want.includes(k)) bad(', 'for (const k of []) if (!want.includes(k)) bad(']] },
-  { id: 'P28 the document\'s own check of the run is skipped (a broken joint, a cup past its limit)', pattern: 'row 8', edits: [[X, "D.checkDoc({ ...D.createDoc('piece check'), nextId: run.length + 1, pieces: run });", '']] },   // re-anchored: C's D240 F1 (c775694) made the per-piece appendPiece loop one checkDoc
-  // re-anchored (the anchor sweep on 6a799cb): D258 (1e76d35) made a saved flight a landing POSE, so piece.js no longer checks a gap; a flight that goes
+  { id: 'P28 the document\'s own check of the run is skipped (a broken joint, a cup past its limit)', pattern: 'row 8', edits: [[X, "D.checkDoc({ ...D.createDoc('piece check'), nextId: run.length + 1, pieces: run });", '']] },   // re-anchored: c775694 made the per-piece appendPiece loop one checkDoc
+  // re-anchored (the anchor sweep on 6a799cb): the free jump (1e76d35) made a saved flight a landing POSE, so piece.js no longer checks a gap; a flight that goes
   // nowhere is refused by the document's own flight check (FLIGHT_TOO_SHORT, which every piece passes through D.appendPiece), and row 8 asks for it by name
   { id: 'P29 a flight with no gap is accepted', pattern: 'row 8', edits: [['core/document.js', "if (!(d >= FLIGHT_MIN_M)) throw new CoreError('FLIGHT_TOO_SHORT',", "if (false) throw new CoreError('FLIGHT_TOO_SHORT',"]] },
   { id: 'P30 a run with no road is accepted', pattern: 'row 8', edits: [[X, "if (!roads.length) bad('NO_ROAD', 'a run needs at least one road piece');", '']] },
@@ -71,8 +71,8 @@ const MUTANTS = [
   { id: 'P46 keepStart is ignored (the run continues from the head anyway)', pattern: 'row 4', edits: [[X, 'if (keepStart) { try {', 'if (false) { try {']] },
   { id: 'P47 the slope of the joint is the head\'s over a half span, not a third', pattern: 'row 3', edits: [[X, 'const { v, m } = at(ch), c = first.channels[ch]; c[0] = q(v, D.DEC[ch]); c[1] = q(v + (m * h1) / 3, D.DEC[ch]);', 'const { v, m } = at(ch), c = first.channels[ch]; c[0] = q(v, D.DEC[ch]); c[1] = q(v + (m * h1) / 2, D.DEC[ch]);']] },
   { id: 'P48 the joint takes the head\'s value only (no slope)', pattern: 'row 3', edits: [[X, 'const { v, m } = at(ch), c = first.channels[ch]; c[0] = q(v, D.DEC[ch]); c[1] = q(v + (m * h1) / 3, D.DEC[ch]);', 'const { v, m } = at(ch), c = first.channels[ch]; c[0] = q(v, D.DEC[ch]); c[1] = q(v + c[1] - c[0] + 0 * m * h1, D.DEC[ch]);']] },
-  // (P49, "a jump before the road does not zero the turn, climb and offsets", and P51 below, are EQUIVALENT and are not run (the librarian's ruling, shown,
-  //  not inferred). Since D258 a run that starts with a jump goes in AS SAVED: insert() calls continued() only when the as-saved run fails with JOINT, and
+  // (P49, "a jump before the road does not zero the turn, climb and offsets", and P51 below, are EQUIVALENT and are not run (shown,
+  //  not inferred). Since the free jump a run that starts with a jump goes in AS SAVED: insert() calls continued() only when the as-saved run fails with JOINT, and
   //  for a jump-led run it cannot: the run's own joints were judged by checkPiece on the same arrays, the flight has no joint with the head, and a landing that
   //  does not start level is LANDING, not JOINT. So continued()'s `after` branch is never entered. Measured on a6cee64 in copies with each edit: rows 6, 6b,
   //  6c and 7 (every kind of run, jump-led included, against every kind of head) pass under P49, P51 and a SENTINEL that throws if continued() is entered with
@@ -111,9 +111,9 @@ function tree() {
 function runTests(dir, pattern) {
   const args = ['--max-old-space-size=4096', '--test', '--test-concurrency=1', ...(pattern ? ['--test-name-pattern', pattern] : []), path.join(dir, 'test', 'core_piece.test.js')];
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'NODE_TEST_CONTEXT'));
-  const tap = path.join(dir, '.inner-run.tap');   // D352: a TAP copy, the only place a dead file's exit code shows
+  const tap = path.join(dir, '.inner-run.tap');   // a TAP copy, the only place a dead file's exit code shows
   const r = spawnSync(process.execPath, [...IR.reporterArgs(tap), ...args], { cwd: dir, env, encoding: 'utf8', timeout: 20 * 60 * 1000 });
-  const crashed = IR.crashesIn(tap);   // D352: a file that died natively counts 1 failure and ran none of its tests: NOT TESTED, never caught
+  const crashed = IR.crashesIn(tap);   // a file that died natively counts 1 failure and ran none of its tests: NOT TESTED, never caught
   if (crashed.length) throw new Error(IR.notTested(crashed));
   const out = (r.stdout + r.stderr).replace(/\x1b\[[0-9;]*m/g, ''), n = (k) => Number((out.match(new RegExp(`ℹ ${k} (\\d+)`)) || [])[1]);
   return { tests: n('tests'), pass: n('pass'), fail: n('fail'), skipped: n('skipped'), out };
@@ -122,7 +122,7 @@ test('CONTROL: the whole of core_piece.test.js passes on an unmutated copy of sr
   const dir = tree();
   try { const r = runTests(dir); assert.ok(r.tests > 15 && r.fail === 0, `tests ${r.tests}, fail ${r.fail}\n${r.out.slice(-1500)}`); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
-// D352: a crashed inner run is no verdict. The stand-in puts the machine's crash (test/inner_run.js STANDIN) at the top of the first mutant's file
+// A crashed inner run is no verdict. The stand-in puts the machine's crash (test/inner_run.js STANDIN) at the top of the first mutant's file
 test('a crashed inner run reads NOT TESTED, never a verdict (the crash stand-in, D352)', () => {
   const m0 = MUTANTS[0], dir = tree();
   try {

@@ -1,5 +1,5 @@
-// core_xsec.test.js (D225, the cross-section lap): the core's edge curve (channels e, s), tube (channel t) and the schema /4, against the seal
-// (exo_memory/loop/cross_section_seal_registration_2026-10-03.md) row by row. node --test, under the heavy-run lock, --test-concurrency=1.
+// core_xsec.test.js (the cross-section lap): the core's edge curve (channels e, s), tube (channel t) and the schema /4, row by row.
+// node --test, under the heavy-run lock, --test-concurrency=1.
 // The document, extend, readout, close and adapter rows are here; the validator's (roll rate, tube-too-narrow, the spiral's loads) are in validate_xsec.test.js,
 // the e = 0 byte identity is core_cup_fixtures.test.js row 5 (unchanged), and the formulas are core_xsec_math.test.js.
 'use strict';
@@ -29,8 +29,8 @@ test('SCHEMA: new documents are t180b.core/4; /1, /2 and /3 text still loads; a 
   assert.strictEqual(D.SCHEMA, 't180b.core/4'); assert.strictEqual(JSON.parse(text).schema, 't180b.core/4');
   assert.ok(!/"(e|s|t)":\[/.test(text), 'a cup piece writes no edge or tube channel');
   for (const old of ['t180b.core/3', 't180b.core/2']) assert.strictEqual(D.serialize(D.parse(text.replace('t180b.core/4', old))), text, `${old} loads and saves as the same /4 text (only the schema string differs)`);
-  // core/5 is the split-edge version (er, 2026-10-12), core/6 the negative edge (D406) and core/7 the right side's own width (D677 b): the next one is the unknown newer file
-  // (AMENDED, pane B, L258: it named core/7, which this builder now reads)
+  // core/5 is the split-edge version (er, 2026-10-12), core/6 the negative edge and core/7 the right side's own width: the next one is the unknown newer file
+  // (AMENDED: it named core/7, which this builder now reads)
   assert.throws(() => D.parse(text.replace('t180b.core/4', 't180b.core/8')), /a newer file needs a newer builder/);
 });
 test('SCHEMA: an edge piece and a tube piece write their channels, read back with their flags, and save to the same text (round trip)', () => {
@@ -42,7 +42,7 @@ test('SCHEMA: an edge piece and a tube piece write their channels, read back wit
 });
 test('DOMAIN (E2, V4, T1, T3): a hand-built document with e < 0, s outside [0.5, 0.95], a total past the cap, a closed tube with an edge, or a tube held in the slot is refused by name', () => {
   const base = extend(start(), { length: 200, targets: { e: 15 } }), p = last(base), i = 1;
-  throwsCode(() => D.checkDoc(withChannel(base, i, 'e', fill(p, -200))), 'BAD_EDGE', /floor/);   // D406: below 0 is allowed down to the floor (core_edgeneg.test.js)
+  throwsCode(() => D.checkDoc(withChannel(base, i, 'e', fill(p, -200))), 'BAD_EDGE', /floor/);   // below 0 is allowed down to the floor (core_edgeneg.test.js)
   throwsCode(() => D.checkDoc(withChannel(base, i, 's', fill(p, 0.4))), 'BAD_EDGE', /0\.5 to 0\.95/);   // KE2-3
   throwsCode(() => D.checkDoc(withChannel(base, i, 's', fill(p, 0.97))), 'BAD_EDGE', /0\.5 to 0\.95/);
   throwsCode(() => D.checkDoc(withChannel(base, i, 'e', fill(p, 140))), 'BAD_EDGE', /past 150/);   // a bowl 15.5 + e 140
@@ -101,7 +101,7 @@ test('A TUBE JOINT: a tube after another kind starts at the edge that piece rend
 
 // ── extend ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 test('EXTEND: e, s and t targets are range-checked by name; an e target on a plain track makes an edge piece; the edge continues while active and turns off with e = 0', () => {
-  throwsCode(() => extend(start(), { length: 50, targets: { e: -200 } }), 'BAD_EDGE', /floor/);   // D406: -1 is a lip now; the floor refuses throwsCode(() => extend(start(), { length: 50, targets: { s: 0.3 } }), 'BAD_EDGE');
+  throwsCode(() => extend(start(), { length: 50, targets: { e: -200 } }), 'BAD_EDGE', /floor/);   // -1 is a lip now; the floor refuses throwsCode(() => extend(start(), { length: 50, targets: { s: 0.3 } }), 'BAD_EDGE');
   throwsCode(() => extend(start(), { length: 50, targets: { t: 400 } }), 'BAD_TUBE'); throwsCode(() => extend(start(), { length: 50, targets: { e: 200 } }), 'BAD_EDGE', /past/);
   throwsCode(() => extend(extend(start(), { length: 60, targets: { c: 140 } }), { length: 50, targets: { e: 30 } }), 'BAD_EDGE', /past/);   // a bowl 140 + e 30: the cap leaves 10
   let d = extend(start(), { length: 200, targets: { e: 15 } }); assert.ok(last(d).edge && D.pieceEnd(last(d)).e.v === 15);
@@ -115,7 +115,7 @@ test('EXTEND: the fit never leaves the range (D190 V5 ringing): a 30 m piece, a 
   const p = last(d); assert.ok(p.channels.e.every((v) => v >= 0 && v <= 150 - c + 1e-9), `e control points ${Math.min(...p.channels.e)} to ${Math.max(...p.channels.e)}`);
   assert.ok(p.channels.c.every((v, i) => v + p.channels.e[i] <= 150 + 1e-9), 'the total stays within 150 at every control point'); assert.doesNotThrow(() => D.checkDoc(d));
   const s = extend(start(), { length: 60, transition: 10, targets: { e: 20, s: 0.95 } }); assert.ok(last(s).channels.s.every((v) => v >= 0.5 && v <= 0.95 + 1e-9));
-  // D466 (P): with the D459 fit (the quintic, its hold pinned, c2Ends) the 30 m case above no longer rings at all, so it no longer tells whether the clamp is there. These do
+  // With the quintic fit (the quintic, its hold pinned, c2Ends) the 30 m case above no longer rings at all, so it no longer tells whether the clamp is there. These do
   // (measured against a copy of extend.js with the clamp removed, KE2-6: without it the fit's control points reach c + e = 155.37°, e = −33.1° and e = −32.69°):
   // a 100 m piece with a 50 m ramp to the cap on a 90° cup; an 8 m piece on an EMPTY track with a 4 m ramp to 60°; a 100 m piece with a 50 m ramp down to −30° on a bowl
   const long = extend(extend(start(), { length: 120, targets: { c } }), { length: 100, transition: 50, targets: { e: 150 - c } }), lp = last(long);
@@ -126,7 +126,7 @@ test('EXTEND: the fit never leaves the range (D190 V5 ringing): a 30 m piece, a 
   assert.ok(dp.channels.e.every((v) => v >= -30 - 1e-9 && v <= 0 + 1e-9), `a 50 m ramp down to −30° stays in [−30, 0]: e ${Math.min(...dp.channels.e)} to ${Math.max(...dp.channels.e)}`);
   for (const dd of [long, empty, down]) assert.doesNotThrow(() => D.checkDoc(dd));
 });
-// D468 part 2 (P's D466 §4): the clamp on the fit's ringing (D406) also moved the joint's own two control points, the head's value and slope continued, when the
+// The clamp on the fit's ringing also moved the joint's own two control points, the head's value and slope continued, when the
 // head's edge was still sloping at a limit of its asked range: a file whose edge ends at −10° still falling at 0.5 °/m could not be extended to 0 (or at all), the
 // clamp lifted P₁ to −10, and appendPiece refused with the document's raw JOINT error. The generator never lays such a tail (every ramp ends flat), a file or a cut can.
 test("EXTEND: the clamp on the ringing leaves the joint's own two points alone (D468): a tail still falling at −10° extends to 0 C1 with it, and one still rising at the cap is refused by name (BAD_EDGE), never with the document's JOINT error", () => {

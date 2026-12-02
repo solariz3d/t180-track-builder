@@ -1,10 +1,10 @@
 // core-next-ghost-after-bank.test.js: node --test app/test/core-next-ghost-after-bank.test.js
-// D642 (pane C), his try of d641-c df62d6f, exo_memory/briefs/t180_second_bank.md 19:54Z: "for the second 180 section i cant even add extra banking back to the other way". His
-// picture (t180_extra_bank_inverted_2026-11-05.png) shows, in red in the panel: "no preview of this piece: ghost: the candidate must extend the placed track (the same segments,
+// A reported case on df62d6f: on the second 180 section no extra bank back the other way could be added. Its
+// screenshot shows, in red in the panel: "no preview of this piece: ghost: the candidate must extend the placed track (the same segments,
 // then more)". Reproduced through the panel's own path: a 1,000 m piece with the bank 88.45 eased over the whole piece (the panel's default 'rounded' bank shape) ends with its
 // bank still rolling (4.14e-5 rad/m), and once it is placed EVERY next piece's ghost is refused, with or without the extra turn: the next piece re-lays the placed piece's last
 // 58 m (src/core/adapter.js bankPlan rounds the joint's bank corner once a next piece exists) and the preview (app/preview/trackmodel.js ghostFor) refuses a candidate that
-// changes the placed track. No ghost, no handles: nothing can be added. The cause is in the core and the preview, not the panel; the fix is B's (the chair, 19:56Z).
+// changes the placed track. No ghost, no handles: nothing can be added. The cause is in the core and the preview, not the panel.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -68,7 +68,7 @@ async function mount() {
   const { doc, win, tick } = fakeWindow();
   const stage = doc.createElement('div'); stage.setAttribute('id', 'preview'); stage.clientWidth = 1200; stage.clientHeight = 800;
   const root = doc.createElement('div'), shell = await createCoreShell({ brushFn: null });
-  shell.extend({ length: 1000, family: 'bowl' });   // his save's p1: the placed 1,000 m straight
+  shell.extend({ length: 1000, family: 'bowl' });   // the saved track's p1: the placed 1,000 m straight
   const view = stillPose(); let panel = null;
   doc.addEventListener('t180:ghost-request', (e) => e.detail.reply(panel ? realGhost(shell, panel) : null)); doc.addEventListener('t180:view', (e) => e.detail.reply({ pose: panel ? view(shell, panel) : null }));
   panel = require('../core/panel.js').mount(root, shell);
@@ -81,8 +81,8 @@ async function mount() {
 const TM = require('../preview/trackmodel.js');
 // the next piece's ghost, as the preview builds it: the placed track, then the candidate laid on it
 const nextGhost = (p) => { const st = p.shell.getState(), tm = TM.createTrackModel(); tm.update({ segments: st.resolved.segments, closed: false, start: st.resolved.start }); try { tm.ghostFor(p.shell.candidate(p.panel.options())); return null; } catch (e) { return e.message; } };
-// OFF TODO (D642, pane B, by name: the fix landed). The cause was the preview's ghost refusing a candidate that re-lays the last placed piece's built tail, as bankPlan does at a
-// joint once it has two sides (app/preview/trackmodel.js ghostSteps, app/test/ghost-relaid-tail.test.js). The extra-turn case needs the extra handles (L140); on a build without
+// OFF TODO (by name: the fix landed). The cause was the preview's ghost refusing a candidate that re-lays the last placed piece's built tail, as bankPlan does at a
+// joint once it has two sides (app/preview/trackmodel.js ghostSteps, app/test/ghost-relaid-tail.test.js). The extra-turn case needs the extra handles; on a build without
 // them (0.4.39, where the no-extra case was found red) it is skipped and says why.
 const HAS_EXTRA = /extraHandles/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'core', 'panel.js'), 'utf8'));
 

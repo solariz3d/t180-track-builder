@@ -1,13 +1,12 @@
 // core_early_turn_climb.test.js: node --test test/core_early_turn_climb.test.js
-// A TURN OR CLIMB REACHED "EARLY", SIZED TO ITS CHANGE (the user, 2026-11-03, on ELYSIUM NEW's mega drop: "the bump with the climb that is where the new piece
-// then starts climbing back up with banking"; his answer to the fix: "I like the idea of 2, but almost wish we could just make the generation system one shot
-// this problem on its own"). A ticked turn or climb (read as a rate) was reached within AT_START_M = 20 m whatever its size (app/core/panel.js), and Extend lays
-// a ramp in about half its length (src/core/extend.js rampControl), so his p33's pull-out of a −87° dive, a climb of 0 → −2.513e-3 /m, changed the
+// A TURN OR CLIMB REACHED "EARLY", SIZED TO ITS CHANGE (2026-11-03, on ELYSIUM NEW's mega drop: a bump where the new piece
+// starts climbing back up with banking). A ticked turn or climb (read as a rate) was reached within AT_START_M = 20 m whatever its size (app/core/panel.js), and Extend lays
+// a ramp in about half its length (src/core/extend.js rampControl), so a reported p33's pull-out of a −87° dive, a climb of 0 → −2.513e-3 /m, changed the
 // curvature 3.18 times faster than the bar (its turn 5.49): the load at 170 m/s changing by more than 3 g over 10 m of road (κ′ ≤ 29.4 / (10 · 170²) /m²). Now the ramp is
 // max(20 m, ROUTE_SPREAD · |Δκ| / bar), at most half the piece (never below 20 m or a shorter piece's own length), as the bank, cup, edge and width already are.
 // Rows:
-//   1  his p33's early climb, laid by the panel's options and the real writer: the curvature changes no faster than the bar (before: 3.18×; his turn there 5.49×)
-//   2  his p33's early turn (0 → −4.346e-3 /m on 750 m): the same
+//   1  p33's early climb, laid by the panel's options and the real writer: the curvature changes no faster than the bar (before: 3.18×; the turn there 5.49×)
+//   2  p33's early turn (0 → −4.346e-3 /m on 750 m): the same
 //   3  the ramp's length follows the change: a small change keeps 20 m, a large one its length up to half the piece, a short piece its own length
 //   4  nothing overshoots: the laid climb stays between where it starts and its target
 //   5  nothing else moves: the bank, cup, edge and width "early" ramps are what they were, and a turn read as a CORNER takes no transition

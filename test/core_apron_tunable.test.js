@@ -1,6 +1,4 @@
-// core_apron_tunable.test.js: node --test test/core_apron_tunable.test.js. D680 (the user, 2026-11-29 01:10: "I almost want to be able to let the user tweak the apron,
-// so it comes normal how it is, but then can be tweaked in different ways from there, from how much room is on the edge for it to catch a tire like how it does now, to
-// even how thick the bottom underside is"): the edge apron's SLOPE (edgeApronSlopeDeg) and the underside's DEPTH (undersideDepthM) are saved WITH THE TRACK beside its
+// core_apron_tunable.test.js: node --test test/core_apron_tunable.test.js. The apron is tunable, starting from today's: the edge apron's SLOPE (edgeApronSlopeDeg) and the underside's DEPTH (undersideDepthM) are saved WITH THE TRACK beside its
 // width (edgeApronM, core_edgeapron.test.js), each only when set: a track that never set one carries no field, in memory and in the file, and exports at today's default.
 'use strict';
 const test = require('node:test');
@@ -55,12 +53,12 @@ test('a slope or a depth outside its measured range is refused by name, and a fi
   assert.throws(() => D.checkDoc({ ...doc(), edgeApronSlopeDeg: 89 }), (e) => e.code === 'BAD_APRON_SLOPE', 'the slope too (the D680 merge, pane C: mutant R13 survived without it)');
 });
 
-// the D680 merge (pane C): the rows above read the bounds from the constants, so moving a constant moved its test with it (the four mutants R9-R12 of
-// core_apron_tunable_mutation.test.js survived them). The numbers are a measurement (p-d680-apron-tunable-A_2026-11-29.md §2.4: 24° at 1.2 m and 1.6 m are red on
+// At the merge, the rows above read the bounds from the constants, so moving a constant moved its test with it (the four mutants R9-R12 of
+// core_apron_tunable_mutation.test.js survived them). The numbers are a measurement (24° at 1.2 m and 1.6 m are red on
 // export_apron row 29, past 30.96° at 1.2 m the plank's tip goes under the underside), so they are pinned here by value
-// AMENDED BY NAME (D683, the user 2026-11-30 23:51: "I want the slope angle change to be able to go down to 0 ... then make a little deeper underside depth M"): the
-// ranges were re-measured with the hull shaped round the track's own plank (p-d683-apron-ranges-A_2026-11-30.md §2): a slope from 0 to 30°, a depth from 1.2 to 3 m;
-// every value D680's ranges allowed is inside them, so a track saved with one still opens
+// AMENDED BY NAME (2026-11-30, the slope may go down to 0 and the underside a little deeper): the
+// ranges were re-measured with the hull shaped round the track's own plank: a slope from 0 to 30°, a depth from 1.2 to 3 m;
+// every value the first ranges allowed is inside them, so a track saved with one still opens
 test('the measured ranges are the ones the sweep measured: a slope from 0 to 30°, a depth from 1.2 to 3 m, and nothing past them', () => {
   for (const s of [0, 10, 13.7, 25, 30]) assert.equal(D.setEdgeApronSlope(doc(), s).edgeApronSlopeDeg, s, `slope ${s} is inside`);
   for (const s of [-0.01, 30.01]) assert.throws(() => D.setEdgeApronSlope(doc(), s), (e) => e.code === 'BAD_APRON_SLOPE', `slope ${s} is outside`);

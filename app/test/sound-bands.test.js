@@ -1,7 +1,7 @@
 // sound-bands.test.js: node --test app/test/sound-bands.test.js. The builder's sounds as they come out of the real engine (app/sound.js), rendered in
 // HEADLESS Chrome (app/test/soundrender.js: an OfflineAudioContext, never a window), each clip's loudness (ITU-R BS.1770-4 integrated, LUFS) and sample
 // peak held inside its band. The bands come from a listening pass (2026-10-16): there a drag on any handle measured -30.0 to -30.7 LUFS,
-// a place -28.3, an undo -30.4 and the loop close -20.2; the old tick, which read as "bubbles underwater", measured -45.7 alone. The engine's
+// a place -28.3, an undo -30.4 and the loop close -20.2; the old tick measured -45.7 alone. The engine's
 // reverbs are random noise, so a clip moves a few tenths of a LU between renders: the bands allow for that.
 // Skipped, with the reason, where no Chrome can be found (set CHROME_PATH).
 'use strict';
@@ -31,7 +31,7 @@ test('every sound sits inside its loudness and peak band, the ticks under a plac
 });
 // A launch plays one of four melodies, each on its own place and undo files (batch 10, the drop-in), so each one's place and undo, with the samples,
 // sits in the same bands as the row above measures for the first. One row per melody, so a red names the melody
-// AMENDED: the user's four for 0.4.2, batch 11's three and batch 12's Aurora, in place of batch 10's
+// AMENDED: the four for 0.4.2, batch 11's three and batch 12's Aurora, in place of batch 10's
 // AMENDED: and SIGIL's own, Obsidian, on PL Phantoms (batch 13), fifth
 for (const [melody, instrument] of [['aqua', 'Big Bells'], ['skyline', 'Runtheharm'], ['glass', 'VeloHarm'], ['aurora', 'Linear Arithmetic'], ['sigil', 'Phantoms']]) {
   test(`${melody} (${instrument}): its place and undo, with the samples, sit inside their bands`, noChrome, async () => {

@@ -1,5 +1,5 @@
 // tube_cases.test.js: node --test test/tube_cases.test.js   (one export and its reads, about a minute)
-// A TUBE JUDGED END TO END, on one fixture track (the user: "we might need a separate test for tubing itself"). test/fixtures/tube-cases-2026-11-02.t180track is an
+// A TUBE JUDGED END TO END, on one fixture track (a test of its own for tubes). test/fixtures/tube-cases-2026-11-02.t180track is an
 // open track of 16 pieces, 40 m round (a closed ring 6.37 m in radius), each piece one case, every channel held so nothing drifts on from a ringing fit:
 //   lead-in (open road) · abrupt-close (to 360 over 40 m) · closed-run · abrupt-open (to 0 over 40 m, the shape whose outside showed a jag where it meets the road)
 //   · road-between · gradual-close (over 200 m) · bend-in / bend-out (a closed tube on a 150 m bend) · bank-in / bank-out (on a 0.2 rad bank)

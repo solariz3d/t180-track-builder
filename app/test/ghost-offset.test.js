@@ -1,16 +1,16 @@
 // ghost-offset.test.js: node --test app/test/ghost-offset.test.js
-// D678 N5 (pane B's read of Even, exo_memory/handback/p-d678-even-read-B_2026-11-27.md 2.1, "the lavender wash"): after a grab (or an Even) on a BANKED road, the next piece's ghost
+// After a grab (or an Even) on a BANKED road, the next piece's ghost
 // lay up to 2 m beside the placed road, and 0.72 m off in height, as soon as Sculpt was switched off. On c522ea6 too, so older than Even. The cause: on a banked road the next
-// piece re-lays the last placed piece's bank (D642), so app/preview/trackmodel.js ghostSteps takes its re-laid branch, which lifts the ghost by `candidate.lift`; the shell's
+// piece re-lays the last placed piece's bank, so app/preview/trackmodel.js ghostSteps takes its re-laid branch, which lifts the ghost by `candidate.lift`; the shell's
 // candidate (app/core/coreshell.js) carried none, so the ghost ran from the first place the road had an offset and drew the road as it would be with NO offset there, see-through
 // over the placed one. The candidate now hands on its own document's lift, as resolvedOf hands on the placed track's. Rows:
-//   1  his D642 bank (88.45° over 1,000 m, still rolling at its end) with a sideways grab (lateral 2 m) in its middle: the next 100 m piece's ghost lies on the road placing builds,
+//   1  a re-laid bank (88.45° over 1,000 m, still rolling at its end) with a sideways grab (lateral 2 m) in its middle: the next 100 m piece's ghost lies on the road placing builds,
 //      station for station, and starts where the same road with no grab re-lays (the re-laid tail, not the grab)
 //   2  the same with a height grab (a hill, 2 m): the same
 //   3  a road that ends at rest (no re-laid tail) with a sideways grab: the copy-and-extend ghost, which placing matches, as before (a control; green before the mend too)
-//   4  (the chair's addition, from B's read 2.4: 1.94 m after an Even to the head) a FLAT road with a sideways grab whose window reaches the head, so the head's middle moved:
+//   4  (a reported case: 1.94 m after an Even to the head) a FLAT road with a sideways grab whose window reaches the head, so the head's middle moved:
 //      placing lays the next piece from the offset head (the new piece carries the head's l), and its ghost, a copy-and-extend one with no re-laid tail, lies there too
-// The other ghost senders, the same missing lift (the chair's ruling on this pane's hand-back section 8, packet "Added 16:3x"), each on row 4's road (the head moved 1.66 m sideways):
+// The other ghost senders, the same missing lift, each on row 4's road (the head moved 1.66 m sideways):
 //   5  the Jump ghost (candidateJump) lies where jump() places the jump
 //   6  the undo ghost: Extend, then Undo; the undone piece's ghost lies where the piece was
 //   7  the saved piece's ghost (showPiece, a piece in a storage held in memory) lies where placePiece lays it
@@ -59,7 +59,7 @@ for (const [row, what, grab] of [
     const s = await placed(HIS, grab), st = s.getState(), tm = modelOf(st.resolved);
     assert.equal(typeof st.resolved.lift, 'function', 'the grab gave the road an offset (the placed track is lifted)');
     const ghost = tm.ghostFor(s.candidate(NEXT));
-    // where the same road with no grab re-lays: the ghost of a grabbed road starts there too (the re-laid tail and the new piece, as D642 lays them)
+    // where the same road with no grab re-lays: the ghost of a grabbed road starts there too (the re-laid tail and the new piece, as placing lays them)
     const bare = await placed(HIS), plain = modelOf(bare.getState().resolved).ghostFor(bare.candidate(NEXT));
     assert.ok(Number.isInteger(plain.relaid), 'the bare road re-lays its tail (D642), so this is the re-laid branch');
     assert.equal(ghost.relaid, plain.relaid, `the ghost starts at the re-laid tail (segment ${plain.relaid}), not at the first segment with an offset`);

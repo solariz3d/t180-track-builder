@@ -1,23 +1,23 @@
 // core_fit_banded.test.js: node --test test/core_fit_banded.test.js      (T180_TREE=<worktree> runs it from outside the tree)
-// D482 (D481's finding: a drag with bank, cup or edge typed rebuilt the ghost 4 times a second at 1,000 m and froze for 130 s a frame at 10 km). extend.js
+// (A drag with bank, cup or edge typed rebuilt the ghost 4 times a second at 1,000 m and froze for 130 s a frame at 10 km). extend.js
 // fitWithHold refitted every free control point with a DENSE least-squares solve: an m × S basis table, O(m²·S) normal equations, a Gauss–Jordan sweep, with
 // m ≈ L/20 and S ≈ 2·L, so cubic in the length. It is BANDED now. Prove-it tier: the bank, cup and edge it fits are in every exported track. Rows:
-//   1  the same answer: on every road piece of the public fixtures and on pieces laid here (each typed combination D481 used, three lengths, four transitions),
+//   1  the same answer: on every road piece of the public fixtures and on pieces laid here (each typed combination first measured, three lengths, four transitions),
 //      the banded fit gives control points byte-equal to 0.4.21's dense fit, kept below verbatim as the reference
 //   2  the same answer where the elimination swaps rows (uneven knots: a short span beside a long one): 400 seeded pieces, byte-equal, and rows really were swapped
 //   3  a singular system (a free point whose whole support falls between two samples) is "the fit as it was": the free points keep their values, as the dense fit's do
 //   4  no free point (the transition shorter than every Greville abscissa): only the pins are written, as before
-//   5  linear in the length: extend() at 10 km with bank, cup and edge typed finishes within 250 ms. Measured on this machine (d482-a, node at BelowNormal):
-//      five runs at 10 km 22.8, 13.2, 9.7, 18.5, 11.3 ms (2026-10-27T01:55Z, final-fit10k.out, D482 hand-back §4); the bar is about 11 times the worst. 0.4.21's dense fit
-//      took 162,211 ms on the same words (final-proof-10k.out)
+//   5  linear in the length: extend() at 10 km with bank, cup and edge typed finishes within 250 ms. Measured on one machine (node at BelowNormal):
+//      five runs at 10 km 22.8, 13.2, 9.7, 18.5, 11.3 ms (2026-10-27); the bar is about 11 times the worst. 0.4.21's dense fit
+//      took 162,211 ms on the same words
 //   6  where pivoting decides (a column whose own diagonal is under the singular bar, 1e-12, while the row below it is over): the banded fit pivots and goes on, as
 //      the dense fit does, and writes the same control points; without pivoting it would stop there and leave the fit as it was. Such a system is ill-conditioned
 //      (a knot cluster 0.01 m wide, which the panel's words do not lay), and there the two eliminations' rounding parts beyond the kept digits: this row holds
-//      which points are written, not their values (the D482 hand-back lists the values)
-//   7  a piece refitted after its knots were replaced reads the new basis (D482 kept the samples per piece: a typed bank, cup and edge fit four channels on one)
-//   8  D484 keeps the samples by the knot vector's VALUE, so they carry to the next piece where its knots are the same: a piece of the same length and as many knots,
+//      which points are written, not their values
+//   7  a piece refitted after its knots were replaced reads the new basis (the banded fit kept the samples per piece: a typed bank, cup and edge fit four channels on one)
+//   8  the fit keeps the samples by the knot vector's VALUE, so they carry to the next piece where its knots are the same: a piece of the same length and as many knots,
 //      one of them moved, does not read the last piece's samples
-//   9  D484 builds a new set of samples by sampleBasis, not one basisN a sample: at every sample of every knot vector here (the public fixtures' pieces, pieces laid
+//   9  the fit builds a new set of samples by sampleBasis, not one basisN a sample: at every sample of every knot vector here (the public fixtures' pieces, pieces laid
 //      here, 400 seeded uneven ones with repeated knots, a sample on every knot and at the end) its first index and four values are basisN's, byte for byte
 'use strict';
 const test = require('node:test');

@@ -1,7 +1,7 @@
-// core_sharp.test.js: node --test test/core_sharp.test.js. D282 part 1, SHARP, a second turn type (the user, 2026-10-09 18:55: "i also want to be able to make
-// track H 90 degrees too"; the broad curve stays as it is). track H's turns after the jump: about R 22 m, ~88°, entries and exits 0–8 m 10–90%, width ~24
-// (exo_memory/loop/sharp_turns_measure_B_2026-10-09.md §1). B registers its own bar and checks it blind (plan_t180_sharp_turn_type_2026-10-09.md lines 29–39);
-// these are E's rows: the angle on the path the app draws, the exit dead straight, short entries and exits, green at full speed, the minimum radius named by
+// core_sharp.test.js: node --test test/core_sharp.test.js. SHARP, a second turn type (2026-10-09: the 90 degree turns of
+// track H; the broad curve stays as it is). track H's turns after the jump: about R 22 m, ~88°, entries and exits 0–8 m 10–90%, width ~24
+// (measured). The bar was registered before the code and checked blind;
+// these are its rows: the angle on the path the app draws, the exit dead straight, short entries and exits, green at full speed, the minimum radius named by
 // the geometry, a round trip through a save, and refusals that change nothing.
 'use strict';
 const test = require('node:test');
@@ -12,12 +12,12 @@ const A = require('../src/core/adapter.js');
 const RD = require('../src/core/readout.js');
 const V = require('../src/validate/index.js');
 const SH = require('../src/core/sharp.js');
-const ADVISORY = new Set(['load-on-the-chassis', 'wall-swerve']);   // D517: D515's two warnings, which never set Sharp's minimum radius
+const ADVISORY = new Set(['load-on-the-chassis', 'wall-swerve']);   // the two chassis warnings, which never set Sharp's minimum radius
 const { extendOptions } = require('../app/core/panel.js');
 
 const DEG = Math.PI / 180;
 const wrap = (a) => { while (a > 180) a -= 360; while (a < -180) a += 360; return a; };
-/** A 200 m straight at width W, as the panel places it (B's base, d280/knots.js). */
+/** A 200 m straight at width W, as the panel places it (the measured base). */
 const base = (W) => extend(D.createDoc('sharp'), extendOptions({ length: 200, turn: 0, width: W, empty: true }));
 const straightAfter = (d, L = 100) => extend(d, extendOptions({ length: String(L), turn: '0', climb: '0', bank: '', width: '', cup: '', edge: '', start: '', tube: '', atStart: { turn: true, climb: true } }));
 /** The corner, a 100 m Straight after it, and what the app's path and validator say about it. */
@@ -43,7 +43,7 @@ for (const [W, R] of [[24, 22], [45, 24.25]]) {
     assert.deepEqual([kh[kh.length - 2], kh[kh.length - 1]], [0, 0], 'the corner ends with turn rate 0 and slope 0');
     assert.equal(Math.abs(m.straight).toFixed(1), '0.0', `the Straight after it turns ${m.straight}°`);
     assert.ok(Math.abs(m.last50) <= 0.01, `the last 50 m of the Straight turn ${m.last50}°`);
-    // AMENDED (D517): D515's two warnings (src/core/sharp.js ADVISORY) are limits known to hold, not geometry, and a full-speed corner carries the chassis one
+    // AMENDED: the two chassis warnings (src/core/sharp.js ADVISORY) are limits known to hold, not geometry, and a full-speed corner carries the chassis one
     assert.deepEqual([m.red, m.amber.filter((x) => !ADVISORY.has(x))], [[], []], 'no red, and no amber but D515\'s warnings, on the corner');
   });
 }
@@ -56,8 +56,8 @@ test('Sharp at 45°, 135°, 180° and −90° (R 22, width 24): each exact withi
   }
 });
 
-// AMENDED (D432, the librarian's ruling 2026-10-22 10:5x): this row pinned the 2 m stack ("width 45 refuses R 24 (stacked)"), which is information since D432. At
-// width 45 the corner's mesh has no intersection and no fold from R 22.6 to 26 (E's sharpcheck.js, p-d432-E-build), so the limit is now the geometry's own: the
+// AMENDED (2026-10-22): this row pinned the 2 m stack ("width 45 refuses R 24 (stacked)"), which is now information, not a refusal. At
+// width 45 the corner's mesh has no intersection and no fold from R 22.6 to 26 (measured), so the limit is now the geometry's own: the
 // FOLD at the inner edge, the tightest 22.2 m on this build (measured), refused at R 22 with the fold named
 test('the minimum radius is the geometry\'s: width 45 refuses R 22 (the fold) and names the tightest, which is green, and 0.2 m under it is refused; nothing changes', () => {
   const b = base(45), e = refusal(() => SH.extendSharp(b, {}, { angle: 90 * DEG, R: 22 }));
@@ -74,8 +74,8 @@ test('width 24: R 11 is refused for the fold, and the tightest named is green wi
   const b = base(24), e = refusal(() => SH.extendSharp(b, {}, { angle: 90 * DEG, R: 11 }));
   assert.ok(e && e.code === 'SHARP_TOO_TIGHT' && e.faults.red.includes('fold'), `refused: ${e && e.message}`);
   assert.ok(Number.isFinite(e.needR) && e.needR > 11, `tightest ${e.needR} m`);
-  // AMENDED (D677): Sharp refuses on reds only, so the tightest it names has NO RED; an amber there (a load past the proven 90 g at full speed: 'load-above-proven'
-  // at width 24) is laid and shown, as Extend's is. Before D677 this read "no red and no amber but D515's" (D517), which is the rule D677 changed
+  // AMENDED: Sharp refuses on reds only, so the tightest it names has NO RED; an amber there (a load past the proven 90 g at full speed: 'load-above-proven'
+  // at width 24) is laid and shown, as Extend's is. Before, this read "no red and no amber but the chassis warnings", which is the rule that changed
   assert.deepEqual(corner(24, e.needR, 90).red, [], 'the tightest named has no red');
   assert.equal(refusal(() => SH.extendSharp(b, {}, { angle: 90 * DEG, R: e.needR - 0.2 })).code, 'SHARP_TOO_TIGHT');
 });
@@ -97,7 +97,7 @@ test('a track with a Sharp corner survives a save and reopen: the same pieces, k
 });
 
 test('the broad curve is not Sharp\'s: placing a Sharp corner leaves what Extend\'s eased turn and Turn by build byte-identical', () => {
-  // sharp.js only ADDS a call (it edits no shared module); this row catches it starting to leave state behind. "Every saved track rebuilds as on 3025a5e" is B's row
+  // sharp.js only ADDS a call (it edits no shared module); this row catches it starting to leave state behind. "Every saved track rebuilds as on 3025a5e" is another row
   const TB = require('../src/core/turnby.js'), b = base(24);
   const broad = D.serialize(extend(b, { length: 750, targets: { kh: -24 * DEG / 100 } })), tb = D.serialize(TB.extendTurnBy(b, { length: 750 }, -90 * DEG));
   SH.extendSharp(b, {}, { angle: 90 * DEG, R: 22 });
@@ -105,7 +105,7 @@ test('the broad curve is not Sharp\'s: placing a Sharp corner leaves what Extend
   assert.equal(D.serialize(TB.extendTurnBy(b, { length: 750 }, -90 * DEG)), tb);
 });
 
-// ── D677: Sharp refuses on REDS only (pane B's sharp-vs-rate answer, lighthouse exo_memory/handback/p-sharp-vs-rate-B_2026-11-26.md). Before it, an amber on the
+// ── Sharp refuses on REDS only. Before, an amber on the
 // probe refused: at full speed (970 km/h, never braking: an upper bound) the hardest line of a banked corner passes the proven 90 g, so Sharp refused 36 corners
 // a reference lap drives clean, which Extend lays and the checker shows amber. The corner below is one of them made synthetic: its radius, width and bank
 // (rounded), the edges of its road, nothing else of the track
@@ -139,9 +139,9 @@ test('D677 row 3: where only ambers fired, tightestSharp names a radius no large
   assert.ok(e && e.code === 'SHARP_TOO_TIGHT' && e.faults.red.length > 0, `0.2 m under it is a red: ${e && e.message}`);
 });
 
-// D677 row 4: what the red is judged on. An OFF-CAMBER corner (turning right on road whose right side is up) at full speed pulls the car off the surface, a red
+// Row 4: what the red is judged on. An OFF-CAMBER corner (turning right on road whose right side is up) at full speed pulls the car off the surface, a red
 // that comes from the head's bank and the probe's speed: one of the 36 made synthetic the same way (R 48 m, -36°, width 29, bank -18°, edges 13° and 7.5°). A GUARD,
-// green before D677 too: on ceb21f5 the same corner refused for leaves-surface alone (no amber) and named the same tightest (pane A's read of d80c96a, F1). It holds
+// green before the reds-only rule too: on ceb21f5 the same corner refused for leaves-surface alone (no amber) and named the same tightest (a read of d80c96a). It holds
 // the red half of the rule, and it is the row that catches a probe not banked as the head is, or judged at design speed (S10, S11). The tightest named is where
 // the red ends (308.5 m on this build, measured, not pinned), it lays, and 0.2 m under it the red is back
 test('D677 row 4: an off-camber corner that leaves the surface at full speed (a red from the bank) still refuses, by name, and names the radius where the red ends', () => {
@@ -157,7 +157,7 @@ test('D677 row 4: an off-camber corner that leaves the surface at full speed (a 
   assert.ok(u && u.faults.red.includes('leaves-surface'), `0.2 m under it the red is back: ${u && u.message}`);
 });
 
-// D677 repair, pane A's read of d80c96a (F2): two inputs the layer below does NOT refuse by the same name, so Sharp's own checks are what refuse them
+// (From a read of d80c96a.) Two inputs the layer below does NOT refuse by the same name, so Sharp's own checks are what refuse them
 test('a negative radius is refused by name (BAD_TARGET), and nothing changes', () => {
   const b = base(24), e = refusal(() => SH.extendSharp(b, {}, { angle: 90 * DEG, R: -22 }));
   assert.equal(e && e.code, 'BAD_TARGET', `refused: ${e && (e.code + ' ' + e.message)}`);

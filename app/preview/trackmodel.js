@@ -58,7 +58,7 @@ const DRAG_CHORDS = 24, DRAG_MIN_M = 8, DRAG_TURN = 0.03, DRAG_ROLL = 0.05;
 const WASH = Object.freeze({ length: Object.freeze([1, 1, 1]), kh: Object.freeze([0.725, 0.408, 1]), kv: Object.freeze([1, 0.824, 0.239]) });
 /** The wash of a brush (state.brush, or the page's hover { tool, channel }): its colour, or null for a tool that moves nothing after its window. */
 const washOf = (b) => (!b ? null : b.mode === 'stretch' || b.tool === 'stretch' ? WASH.length : b.channel === 'kh' || b.tool === 'bend' ? WASH.kh : b.channel === 'kv' || b.tool === 'climb' ? WASH.kv : null);
-/** A segment with its roll set aside (roll0, roll1, rollRate0, rollRate1): what re-laying the last placed piece may change (ghostSteps, D642). */
+/** A segment with its roll set aside (roll0, roll1, rollRate0, rollRate1): what re-laying the last placed piece may change (ghostSteps). */
 const unrolled = (g) => { const { roll0, roll1, rollRate0, rollRate1, ...rest } = g; return rest; };
 const RIGID_EPS = 1e-9;   // m and rad: a window end that moved less than this leaves the road after it where it is
 
@@ -92,7 +92,7 @@ function createTrackModel({ geom = G, pathOpts: po = {}, meshOpts = {} } = {}) {
   // them (the ghost ran them on copies of the same placed track, so it is the same to the byte), so update() takes them instead of building them again (30 ms at 1,000 m, 60 at 2,000), and the
   // placed path and mesh it leaves are untouched, so the undo copy needs no copying. Anything else (a cheap ghost, a coarse detail, a lift, another document) and update() builds as before.
   let lastFull = null;
-  // UNDO OF A PLACEMENT (the user, 2026-10-12: "undoing the last piece lags too long"). A removal was a full rebuild: 1.2 to 1.4 s on his 10-piece
+  // UNDO OF A PLACEMENT (2026-10-12: undoing the last piece lagged). A removal was a full rebuild: 1.2 to 1.4 s on a 10-piece
   // track, against 65 ms to place the piece. An 'extend' grows the path and the mesh IN PLACE (geom extendPath / extendMesh), so just before it the
   // model copies what those two touch: the path's arrays and the last block (extendPath pops a sample and shortens the last block), and the mesh
   // state's piece and seam lists (extendMesh only appends; it never changes an old piece). If the very next change is back to exactly those
@@ -136,7 +136,7 @@ function createTrackModel({ geom = G, pathOpts: po = {}, meshOpts = {} } = {}) {
     const ms = meshSegs(segs, lk), slot = isClosed ? slots.get(detail) : null;
     let m;
     if (slot && typeof geom.reuseMesh === 'function' && slot.mesh && slot.keys.length === segs.length) m = yield* stepsOr('reuseMeshSteps', 'reuseMesh')(slot.mesh, sh, ms, segs.map((_, j) => nk[j] === slot.keys[j] && lk[j] === slot.liftKeys[j]));
-    // AN OPEN TRACK CLOSED BY ADDING ROAD (2026-10-15, Finish to start on the user's 24 km ELYSIUM: Apply rebuilt every piece, 6.5 s with the window frozen):
+    // AN OPEN TRACK CLOSED BY ADDING ROAD (2026-10-15, Finish to start on the 24 km ELYSIUM track: Apply rebuilt every piece, 6.5 s with the window frozen):
     // every placed piece is the same and lies where it lay, so its mesh is kept and only the new road and the closing joint are made (geom.reuseMesh, grow);
     // a Close that also banks placed curves remakes those pieces and the seams beside them, and keeps the rest
     else if (isClosed && !was.closed && was.mesh && was.mesh._state && was.detail === detail && typeof geom.reuseMesh === 'function' && keptFrom(was, nk, lk) > 0) m = yield* stepsOr('reuseMeshSteps', 'reuseMesh')(was.mesh, sh, ms, segs.map((_, j) => j < was.keys.length && nk[j] === was.keys[j] && lk[j] === was.liftKeys[j]), { grow: true });
@@ -302,7 +302,7 @@ function createTrackModel({ geom = G, pathOpts: po = {}, meshOpts = {} } = {}) {
         const { lk, a } = relift(), s0 = Math.min(g, a);
         from = s0; fromS = path.starts[s0].s; mesh = geom.sculptMesh(mesh, shown, meshSegs(segs, lk), s0); liftKeys = lk; how = 'sculpt';
       } else if (!isClosed && !closed && g === nk.length && mesh && mesh._state && typeof geom.reuseMesh === 'function') {
-        // A REMOVAL FROM THE END of an open track (an undo of a placement, in a history not made in this session; 2026-10-13: 19 to 20 s on the user's 24 km ELYSIUM, a full
+        // A REMOVAL FROM THE END of an open track (an undo of a placement, in a history not made in this session; 2026-10-13: 19 to 20 s on the 24 km ELYSIUM track, a full
         // mesh): the path is grown again (cheap), and the mesh keeps every remaining piece whose segment and lift are what they were, placed anew (geom.reuseMesh, the
         // closed loop's own reuse, given the old mesh cut to the remaining pieces; equal to a full build to round-off, app/test/preview-undo.test.js row 6).
         const at0 = startOpt ? { start: startOpt } : {};   // where the track starts, as full() places it
@@ -340,10 +340,10 @@ function createTrackModel({ geom = G, pathOpts: po = {}, meshOpts = {} } = {}) {
       // a cheap ghost whose new chords are COARSE (the shell's candidate(opts, { coarse }): longer than 2 m) puts at most CHEAP_STATIONS stations on them; one built from 2 m chords has
       // a station at every chord end whatever the step, so it is built as it always was (and reuses the last one's chords, below)
       const newSegs = cheap ? segs.slice(keys.length) : [], newLen = newSegs.reduce((a, g) => a + (g.length || 0), 0), step = newLen > CHEAP_STATIONS * STEP && newLen > 2.5 * newSegs.length ? newLen / CHEAP_STATIONS : STEP;
-      // THE PLACED TAIL RE-LAID (D642, pane C's finding: after a piece whose bank still rolls at its end NO next piece had a ghost, so the track could not be extended). Laying a next
+      // THE PLACED TAIL RE-LAID (after a piece whose bank still rolls at its end NO next piece had a ghost, so the track could not be extended). Laying a next
       // piece re-lays the LAST placed piece's built bank by design (src/core/adapter.js bankPlan: the joint's bank corner is rounded up to the joint from each side once it has two;
-      // D626's carry rolls through a joint where both pieces roll the same way). Such a candidate is still an extension: its segments differ from the placed ones only inside the last
-      // placed piece, and ONLY IN ITS ROLL (pane E's review b8872153 §2: roll0, roll1, rollRate0 and rollRate1 are all bankPlan and the carry change; a candidate whose turn,
+      // the carry rolls through a joint where both pieces roll the same way). Such a candidate is still an extension: its segments differ from the placed ones only inside the last
+      // placed piece, and ONLY IN ITS ROLL (roll0, roll1, rollRate0 and rollRate1 are all bankPlan and the carry change; a candidate whose turn,
       // climb or length moved there would truly move the placed road). Anything else that differs is not, and is refused as before.
       let relaid = 0; while (relaid < keys.length && keys[relaid] === nk[relaid]) relaid++;
       const lastId = keys.length ? segs[keys.length - 1].id : undefined;
@@ -363,7 +363,7 @@ function createTrackModel({ geom = G, pathOpts: po = {}, meshOpts = {} } = {}) {
       if (relaid < keys.length) {
         // the candidate's path BRANCHED from the placed one at the first re-laid segment (geom.branchPathFrom: a new path sharing the placed blocks before it, never writing
         // them; the placed path is grown in place by extendPath and re-laid in place by rebuildPathFrom, so neither runs on it here). It grows only the re-laid tail and the new
-        // pieces (pane E's review §3: building the whole path afresh cost 123 ms against 30 on a 22 km track); a cheap ghost grows them at its own step. Its mesh is made from
+        // pieces (building the whole path afresh cost 123 ms against 30 on a 22 km track); a cheap ghost grows them at its own step. Its mesh is made from
         // the first re-laid segment on, the pieces before it taken as they are (geom.reuseMesh `from`: a new mesh state, the placed one untouched). The ghost is the re-laid
         // tail and the new pieces, built as placing builds them (app/test/ghost-relaid-tail.test.js). `relaid` says where it starts.
         const coarse = step > STEP ? { step, substep: CHEAP_SUBSTEP } : {};
@@ -383,9 +383,9 @@ function createTrackModel({ geom = G, pathOpts: po = {}, meshOpts = {} } = {}) {
       const st = mesh._state, m = { ...mesh, _state: { ...st, pieces: st.pieces.slice(), seams: st.seams.slice() } };
       p.step = step; if (step > STEP) p.substep = CHEAP_SUBSTEP;   // the ghost's own copy: the placed path keeps its stations
       yield* geom.extendPathSteps(p, segs);   // a slice at a time when run as steps
-      // D678 N5 (pane B's read 2.4): the candidate's own lift (the shell hands it on, coreshell.js liftFor), as placing lifts (update's extend: the mesh made on the lifted
+      // The candidate's own lift (the shell hands it on, coreshell.js liftFor), as placing lifts (update's extend: the mesh made on the lifted
       // path). A grab or an Even that moved the head's middle hands its offset to the next piece, which placing lays from the offset head; the ghost was meshed on the unlifted
-      // path, so it began beside the head (1.94 m in B's read). With no offset anywhere the lift returns the very same path, and the ghost is built as it always was.
+      // path, so it began beside the head (1.94 m, measured). With no offset anywhere the lift returns the very same path, and the ghost is built as it always was.
       const pl = typeof candidate.lift === 'function' ? candidate.lift(p) : p, msegs = pl === p ? segs : meshSegs(segs, segs.map((_, j) => liftOf(p, pl, j)));
       const gm = yield* meshNew(pl, () => geom.extendMeshSteps(m, pl, msegs)), from = keys.length;
       yield; const bs = batchesOf(gm, from); if (!cheap) yield* warmLines(bs);

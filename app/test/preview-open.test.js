@@ -1,5 +1,5 @@
 // preview-open.test.js: node --test app/test/preview-open.test.js
-// Opening a long track froze the window: the preview meshed the whole road inside the state change that opened it (the user's CRAZY TEST, 19.7 km, about 1.7 s in one
+// Opening a long track froze the window: the preview meshed the whole road inside the state change that opened it (the CRAZY TEST track, 19.7 km, about 1.7 s in one
 // task). A full rebuild with no drag open is now built a slice a frame, and the stage keeps what it showed until it lands; a build that is whole in one step (a placement)
 // is still shown at once. The preview's own rig, with the page's clock (performance.now) so the slices are timed for real. Rows:
 //   1  opening a document publishes no track from the state change itself; the HUD says the road is being built; the track arrives some frames later, and it is the full build

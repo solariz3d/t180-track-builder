@@ -1,5 +1,5 @@
 // validate_lines_between.test.js: node --test test/validate_lines_between.test.js
-// src/validate linesBetween (D678 repair, item 1; lighthouse exo_memory/handback/p-d678-even-build-A_2026-11-27.md, section 3.2, row E3): the load lines at the
+// src/validate linesBetween: the load lines at the
 // stations between two lap distances, without checking the rest of the track, are the very lines a whole validate makes there, every field the same bits. Even's
 // sentence reads the centre line's load inside the level's window through it, so a difference here would be a different sentence.
 'use strict';

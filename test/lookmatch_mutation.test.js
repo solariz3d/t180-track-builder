@@ -1,4 +1,4 @@
-// lookmatch_mutation.test.js: node --test test/lookmatch_mutation.test.js (D179)
+// lookmatch_mutation.test.js: node --test test/lookmatch_mutation.test.js
 // Each mutation copies src/, app/preview/ and scripts/lookmatch.js to a temp folder (the look-match modules require across
 // them), applies ONE source patch, and runs test/lookmatch.test.js against the copy. "Applied" means the patch text was
 // found and changed; "caught" means the named test FAILED on the mutant. The originals are never touched.
@@ -6,7 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
-const IR = require('./inner_run.js');   // D352: a crashed inner run reads NOT TESTED
+const IR = require('./inner_run.js');   // a crashed inner run reads NOT TESTED
 const ROOT = path.join(__dirname, '..');
 
 const MUTATIONS = [
@@ -35,19 +35,19 @@ function runMutant(m) {
     fs.mkdirSync(path.join(dir, 'scripts')); fs.copyFileSync(path.join(ROOT, 'scripts', 'lookmatch.js'), path.join(dir, 'scripts', 'lookmatch.js'));
     const f = path.join(dir, m.file), src = fs.readFileSync(f, 'utf8'), applied = m.from === null || src.includes(m.from);
     if (applied && m.from !== null) fs.writeFileSync(f, src.replace(m.from, m.to));
-    const tap = path.join(dir, '.inner-run.tap');   // D352: a TAP copy, the only place a dead file's exit code shows
+    const tap = path.join(dir, '.inner-run.tap');   // a TAP copy, the only place a dead file's exit code shows
     const r = spawnSync(process.execPath, ['--test', ...IR.reporterArgs(tap), '--test-concurrency=4', path.join(__dirname, 'lookmatch.test.js')],
       { env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'NODE_TEST_CONTEXT')), LOOKMATCH_DIR: path.join(dir, 'src', 'lookmatch'), LOOKMATCH_CLI: path.join(dir, 'scripts', 'lookmatch.js'), ACLOOK: path.join(dir, 'app', 'preview', 'aclook.js') }, encoding: 'utf8', timeout: 300000 });
     if (r.error) throw r.error;
     const out = (r.stdout + r.stderr).replace(/\x1b\[[0-9;]*m/g, '');
     if (!/ℹ tests \d+/.test(out)) throw new Error('the mutant test run printed no summary:\n' + out.slice(0, 2000));
     const failed = out.split('\n').filter((l) => /^✖ /.test(l) && !/^✖ failing tests:/.test(l) && !/# TODO/.test(l)).map((l) => l.slice(2));
-    // D352: a file that died natively ran none of its tests; its own ✖ line is no catch, and a run with no catch but a dead file tested nothing
+    // a file that died natively ran none of its tests; its own ✖ line is no catch, and a run with no catch but a dead file tested nothing
     const crashed = IR.crashesIn(tap), caught = failed.some((l) => !crashed.some((c) => l.startsWith(c.file + ' (')) && l.includes(m.caughtBy));
     if (crashed.length && !caught) throw new Error(IR.notTested(crashed));
-    // D353: a crash after a failing row leaves no trace in the TAP, only the named test's silence; a file that exited on its own (a module that
+    // a crash after a failing row leaves no trace in the TAP, only the named test's silence; a file that exited on its own (a module that
     // threw on load, exit 1) reads as before, and a control (from: null) names no test
-    // D354 (pane E, review 4, F1): a file's own exit is a verdict only when the run had one file; in a run of more, another file's load throw
+    // a file's own exit is a verdict only when the run had one file; in a run of more, another file's load throw
     // says nothing about the named test's file, so the silence reads NOT TESTED and names the files that ended on their own
     if (!caught && m.from !== null && !IR.reported(out, m.caughtBy)) {
       const exits = IR.fileExitsIn(tap);
@@ -61,22 +61,22 @@ test('control: the unmutated copy passes every look-match test', () => {
   const r = runMutant({ file: 'src/lookmatch/metric.js', from: null, to: null, caughtBy: '(no test is named this)' });
   assert.deepEqual(r.failed, [], `the unmutated copy fails: ${r.failed.join(' | ')}`);
 });
-// D352: a crashed inner run is no verdict. The stand-in puts the machine's crash (test/inner_run.js STANDIN) at the top of the first mutant's file;
+// A crashed inner run is no verdict. The stand-in puts the machine's crash (test/inner_run.js STANDIN) at the top of the first mutant's file;
 // it looks for '.test.js', which every dead file's own ✖ line contains, so a dead file's line must not count as the catch
 test('a crashed inner run reads NOT TESTED, never a verdict (the crash stand-in, D352)', () => {
   const m0 = MUTATIONS[0], first = fs.readFileSync(path.join(ROOT, m0.file), 'utf8').split(/\r?\n/)[0];
   const said = IR.reading(() => { const r = runMutant({ ...m0, id: 'crash stand-in', caughtBy: '.test.js', from: first, to: IR.STANDIN + first }); return r.caught ? 'caught' : `NOT CAUGHT; failing tests on the mutant: ${r.failed.join(' | ') || 'none'}`; });
   assert.match(said, IR.NOT_TESTED);
 });
-// D353: a crash AFTER an unrelated failing row leaves no file-level entry in the TAP, so only the named test's silence shows it. The second
+// A crash AFTER an unrelated failing row leaves no file-level entry in the TAP, so only the named test's silence shows it. The second
 // stand-in (test/inner_run.js STANDIN_AFTER_FAIL) fails a row and then dies, in every file that loads the first mutant's file; caughtBy is the real one
 test('a crash after an unrelated failing row reads NOT TESTED, never NOT CAUGHT (the second stand-in, D353)', () => {
   const m0 = MUTATIONS[0], first = fs.readFileSync(path.join(ROOT, m0.file), 'utf8').split(/\r?\n/)[0];
   const said = IR.reading(() => { const r = runMutant({ ...m0, id: 'crash after a failing row', from: first, to: IR.STANDIN_AFTER_FAIL + first }); return r.caught ? 'caught' : `NOT CAUGHT; failing tests on the mutant: ${r.failed.join(' | ') || 'none'}`; });
   assert.match(said, IR.NOT_TESTED_ANY);
 });
-// D354: a mutant that makes a module throw on load, in a run of one file, is a verdict as before D353: NOT CAUGHT, naming the file. This row
-// guards the exemption on the D353 line (M2: without it the row reads NOT TESTED)
+// A mutant that makes a module throw on load, in a run of one file, is a verdict as before: NOT CAUGHT, naming the file. This row
+// guards the exemption on the crash-after-failure line (M2: without it the row reads NOT TESTED)
 test('a load throw in a run of one file reads NOT CAUGHT as before, never NOT TESTED (the load-throw stand-in, D354)', () => {
   const m0 = MUTATIONS[0], first = fs.readFileSync(path.join(ROOT, m0.file), 'utf8').split(/\r?\n/)[0];
   const said = IR.reading(() => { const r = runMutant({ ...m0, id: 'load throw', from: first, to: IR.LOAD_THROW + first }); return r.caught ? 'caught' : `NOT CAUGHT; failing tests on the mutant: ${r.failed.join(' | ') || 'none'}`; });

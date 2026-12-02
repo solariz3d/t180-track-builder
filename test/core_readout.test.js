@@ -63,7 +63,7 @@ test('the integral is exact: it agrees with an independent composite Simpson rul
   assert.ok(Math.abs(channelIntegral(P, 'kh') - simp) < 1e-12, `${channelIntegral(P, 'kh')} vs ${simp}`);
 });
 
-// CHANGED D258 (the free jump): the flight's landing pitch is its `pitch` (was `land`); its turn is its heading turn, 0 here
+// CHANGED (the free jump): the flight's landing pitch is its `pitch` (was `land`); its turn is its heading turn, 0 here
 test('pitch accumulates across pieces, and a flight sets it to its landing pitch (turn 0, climb = landing pitch − take-off, length = what the adapter builds)', () => {
   let d = extend(D.createDoc('p', { start: { pitch: 0.01 } }), { length: 100, first: { kv: 0.0005 } });
   d = extend(d, { length: 60, transition: 60, targets: { kv: 0 } });

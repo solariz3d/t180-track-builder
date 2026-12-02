@@ -1,5 +1,5 @@
 // core_sculpt_set.test.js: node --test test/core_sculpt_set.test.js
-// src/core/sculpt.js brush with a SET of value channels (D520, pane C: Sculpt's grabbed point follows the mouse, so one drag moves h, l, w and phi together).
+// src/core/sculpt.js brush with a SET of value channels (Sculpt's grabbed point follows the mouse, so one drag moves h, l, w and phi together).
 // The rule: a set is each channel brushed exactly as a single 'value' brush is, one after another, and a single brush is what it was.
 'use strict';
 const test = require('node:test');

@@ -88,10 +88,10 @@ test('BVH = brute force: every meeting triangle pair and every stacked vertex, o
   for (const [i, g] of bs) assert.ok(Math.abs(trace.stacked.get(i) - g) < 1e-12, `vertex ${i}: ${trace.stacked.get(i)} vs ${g}`);
 });
 
-// D170 addendum: the self-check must not depend on node NAMES. A's D169 report: "a default export of most tracks is
-// refused" because a word's parts shared one cell name and bvh.js found each mesh's cell record BY NAME, so a triangle
-// took another piece's s and u, and neighbours inside one pass were tested and "met". B's naming by (id, part) removed
-// the repeat at the D167 landing; these tests pin the check itself, so a repeated name can never bring it back.
+// The self-check must not depend on node NAMES. A default export of most tracks was
+// refused because a word's parts shared one cell name and bvh.js found each mesh's cell record BY NAME, so a triangle
+// took another piece's s and u, and neighbours inside one pass were tested and "met". Naming by (id, part) removed
+// the repeat; these tests pin the check itself, so a repeated name can never bring it back.
 // Stated before the fix: pieces that share a name give NO intersection and NO stack on a plain straight run, and a real
 // same-height crossing whose pieces share names still fires.
 test('names repeat (two adjacent pieces with one id and no part): a plain straight run is still clean', () => {
@@ -115,8 +115,8 @@ test('names repeat: a real same-height crossing still fires, between the right p
   for (const x of r.intersections) assert.ok(Number.isFinite(x.s) && Number.isFinite(x.sOther) && Math.abs(x.s - x.sOther) >= 25, `a real crossing is two passes apart: ${x.s} / ${x.sOther}`);
 });
 
-// D437a: THE SOUP IN TYPED ARRAYS. soup() built plain JS arrays by push and copied them into typed arrays at the end, so for a while it held every vertex twice inside
-// V8's heap (378 B a vertex on a 20 km straight, measured): on the user's 27.6 km lap with a pit lane the export ran out of heap there (P's D437 hand-back).
+// THE SOUP IN TYPED ARRAYS. soup() built plain JS arrays by push and copied them into typed arrays at the end, so for a while it held every vertex twice inside
+// V8's heap (378 B a vertex on a 20 km straight, measured): on a 27.6 km lap with a pit lane the export ran out of heap there.
 // It now counts first and fills typed arrays (outside the heap). The reference below is the soup() it replaced, verbatim, so the output is held to the old values.
 function soupBefore(mesh) {
   const st = mesh._state; if (!st) throw new Error('selfCheck: needs a mesh from buildMesh/extendMesh/sculptMesh');
@@ -175,8 +175,8 @@ test('soup: on a 20 km straight it keeps under 8 B a vertex in the heap (it kept
   assert.ok(grew < 200, `the heap grew ${grew.toFixed(1)} B a vertex across soup()`);
 });
 
-// D437a: THE BVH IN TYPED ARRAYS. Its nodes were JS objects (2 million on the user's 27.6 km lap, 114 B a triangle kept, measured), built again for the pit-lane check,
-// and at the room the page leaves an export (2.8 GB of heap) that build ran out of memory however the soup was made (E's cage runs). The nodes are now typed arrays and
+// THE BVH IN TYPED ARRAYS. Its nodes were JS objects (2 million on that 27.6 km lap, 114 B a triangle kept, measured), built again for the pit-lane check,
+// and at the room the page leaves an export (2.8 GB of heap) that build ran out of memory however the soup was made (measured in heap-capped runs). The nodes are now typed arrays and
 // the split sorts the order array in place, by the same rule, so the tree is the same tree. The reference below is the build() and query() it replaced, verbatim.
 function buildBefore(S) {
   const T = S.tris.length / 3, box = new Float64Array(T * 6), cen = new Float64Array(T * 3), s0 = new Float64Array(T), s1 = new Float64Array(T);

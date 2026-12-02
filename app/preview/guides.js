@@ -1,5 +1,5 @@
-// guides.js: the 3D GRID and the SYMMETRY GUIDES of the preview (the user: "a 3D grid to some how see the track and make it all symmetrical if you need it to be ...
-// It will be a 2D Grid if the track has no height, but as soon as the track turns up or downward the grid becomes 3D."). Pure numbers, no GL, no DOM: the preview draws what
+// guides.js: the 3D GRID and the SYMMETRY GUIDES of the preview (a grid to see the track by and make it symmetrical: a 2D grid while the track
+// has no height, a 3D one as soon as the track turns up or down). Pure numbers, no GL, no DOM: the preview draws what
 // guidePlan returns. PREVIEW ONLY: nothing here reads or writes the document, src/ or the export; a mirror ghost is a picture of the centreline reflected, not an edit.
 //
 //   guidePlan({ bounds, path, mode, mirror, centre })  ->  null | { mode, flat, base, top, ... }       see below

@@ -1,5 +1,5 @@
 // texture_flow.test.js: node --test test/texture_flow.test.js   (under the heavy-run lock, --max-old-space-size=4096; about a minute)
-// D228: a real road texture on the equation-core tracks, the tube included. Rows:
+// A real road texture on the equation-core tracks, the tube included. Rows:
 //   1  a core export WITH a texture set writes its DDS and its material (and the kn5 reads back wearing it)
 //   2  WITHOUT a set the export is what it was (the scene is returned as is, no cell's uvs change; the nine fixtures are core_cup_fixtures row 5a)
 //   3  the coordinates FLOW along the path: continuous through every 2 m segment, where mesh.js restarts them every segment
@@ -40,7 +40,7 @@ function exportDoc(doc, textures) {
   return FW.buildFromSegments(segs, { name: 'flow', via: 'test', liftPath: lift, start }, { markers: startLayout(segs, lift, start), ...(textures !== undefined ? { textures } : {}) });
 }
 const setFor = (doc, kind = 'asphalt') => { const ctl = createCoreTextures({ segments: () => A.toSegments(doc), kind }); return ctl.current(); };
-// AMENDED D572 by name: the export now lays an edge apron outside the road's edges (src/export/apron.js), a physics strip named 1ROAD_APRON_… with its own material. This
+// AMENDED by name: the export now lays an edge apron outside the road's edges (src/export/apron.js), a physics strip named 1ROAD_APRON_… with its own material. This
 // row is about the ROAD CELLS wearing the floor material, so the apron is left out of "the road's nodes", as the pit lane and the catch are left out elsewhere
 const roadNodes = (scene) => scene.root.children.filter((c) => c.children && c.children[0] && /^1ROAD_/.test(c.children[0].name) && !/^1ROAD_APRON_/.test(c.children[0].name)).map((c) => c.children[0]);
 
@@ -142,9 +142,9 @@ test('closedRing gives a frozen segment the answer of reading it, ring or not, a
   assert.equal(closedRing(Object.freeze(thaw(open))), closedRing(thaw(open)));
 });
 
-// D364 part 2a: the floor's `fit` setting ('fit' = stretch once across the strip's own width, src/doc/textures.js) was read by the word documents' mapping
+// The floor's `fit` setting ('fit' = stretch once across the strip's own width, src/doc/textures.js) was read by the word documents' mapping
 // (mapping.js) and by nothing on the equation core: flow.js used tileWidth only, so a track that changes width repeated its texture where it widened
-// (ELYSIUM, 35 m to 60 m, D364 part 1). Rows:
+// (ELYSIUM, 35 m to 60 m). Rows:
 //   7  fit: 'fit' runs u from -0.5 to 0.5 across every row of an open road, whatever its width (35 m and 60 m) and whatever tileWidth says
 //   8  fit: 'fit' follows a road that changes width: every row spans -0.5 to 0.5 as the road goes from 35 m to 60 m, and the seam rows stay inside
 //   9  fit: 'fit' on a closed tube is ONE repeat round the ring (u from -0.5 to 0.5); tile keeps its whole-number wrap

@@ -1,5 +1,5 @@
-// validate_chassis.test.js: what the CRAZY TEST replay measured (D515, exo_memory/handback/p-d515-crazytest-O_2026-10-28.md §4, §5; bands.txt, peaks.txt),
-// carried by the checker (D517). Three rules, each on the plan's anchors:
+// validate_chassis.test.js: what the CRAZY TEST replay measured (bands.txt, peaks.txt),
+// carried by the checker. Three rules, each on the plan's anchors:
 //   1  the suspension stop is 25 g (the height plateau from 25 g): a 23 g line is off the stops, a 26 g line is on them, information only
 //   2  `load-on-the-chassis`: the predicted load on a line at 40 g or more at the design speed is AMBER, never red (the box reaches the mesh at about 47 g,
 //      and the line's load ran 6.2-9.2 g low at the peaks): p13's peak, κn 13.3 /km on an 85° bank at 720 km/h, is amber; κn 6 /km is not; the edge is 40 g
@@ -89,14 +89,14 @@ test('row 3: p11\'s climb change on an 85° wall at 819 km/h is AMBER wall-swerv
   const sw = run(wall(phi, -5.05 * DEG, 0), v), held = run(wall(phi, -5.05 * DEG, -5.05 * DEG), v);
   const a = sw.amber.find((x) => x.reason === 'wall-swerve');
   assert.ok(a, JSON.stringify(sw.amber.map((x) => x.reason)));
-  const side = v * v * (5.05 * DEG / 100) * Math.sin(phi) / G;   // κg ≈ dθ/ds·sin φ (D515 §5)
+  const side = v * v * (5.05 * DEG / 100) * Math.sin(phi) / G;   // κg ≈ dθ/ds·sin φ
   assert.ok(Math.abs(a.worst - side) < 0.05, `worst is the sideways ask, ${side.toFixed(2)} g: ${a.worst}`);
   assert.ok(a.s0 > 99 && a.s1 < 201, `over the climb change only: ${a.s0}..${a.s1}`);
   assert.ok(!sw.red.some((x) => x.reason === 'wall-swerve'));
   assert.ok(!has(held.amber, 'wall-swerve'), 'a held climb asks nothing sideways');
 });
 
-// D517 part 2 (the librarian's ruling, e9b793bb): the edge is 3 g, the one measured swerve (3.16 g, which recovered); 1 g fired on a 1.2° change, an amber nobody reads
+// The edge is 3 g, the one measured swerve (3.16 g, which recovered); 1 g fired on a 1.2° change, an amber nobody reads
 test('row 3b: the sideways edge is 3 g: a 3.2° climb change (2.94 g sideways) on the wall is not amber, 3.4° (3.12 g) is', () => {
   const v = kmh(819), phi = 85 * DEG;
   assert.deepStrictEqual(MACH6.wallSwerve, { tiltDeg: 60, sideG: 3, holdG: 1 });
@@ -110,7 +110,7 @@ test('row 3b: the sideways edge is 3 g: a 3.2° climb change (2.94 g sideways) o
 test('row 3c: the rule is wall-only: the same climb change on a 30° bank is not amber, and neither is a crest there that unloads the road', () => {
   const v = kmh(819), phi = 30 * DEG;
   assert.ok(!has(run(wall(phi, -5.05 * DEG, 0), v).amber, 'wall-swerve'));
-  // D517 part 2: a 10° crest, so it asks over the 3 g edge sideways too (about 4.6 g) and only the bank keeps it out (5.05° asks 2.3 g, under the edge)
+  // a 10° crest, so it asks over the 3 g edge sideways too (about 4.6 g) and only the bank keeps it out (5.05° asks 2.3 g, under the edge)
   const crest = run(wall(phi, 0, -10 * DEG), v);
   assert.ok(crest.lines.some((l) => l.u === 0 && Math.abs(l.fLat_g) > 3), 'the crest asks over 3 g sideways');
   assert.ok(crest.lines.some((l) => l.u === 0 && l.s > 120 && l.s < 180 && l.fN_g < 1), 'the crest does unload the road: only the bank keeps it out');

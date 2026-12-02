@@ -1,4 +1,4 @@
-// ribbon.js (L243, a first look): ANOTHER TRACK'S ROAD AS A SHADOW LAYER, read from its Assetto Corsa AI line. The user picks an installed track
+// ribbon.js (a first look): ANOTHER TRACK'S ROAD AS A SHADOW LAYER, read from its Assetto Corsa AI line. The user picks an installed track
 // (and layout) from AC's content/tracks; its ai/fast_lane.ai is read here and drawn under the user's road at TRUE SCALE, see-through and never
 // pickable, to study a design by eye and to get a sense of scale. Nothing of it enters the document, a save or an export. No DOM: node --test runs it.
 //
@@ -6,7 +6,7 @@
 //   ribbonOf(shape, opts?) -> { batches, edges, lengthM, width: { median, min, max }, closed, start: { pos, T }, points }
 //   placeAt(ribbon, anchor, nudge?) -> 16 numbers, the row-vector model matrix (world = local · M, kn5's order; the renderer reads it as GL's)
 //   moveOf(ribbon, model) -> { pos, T }   where the reference's start lands, for the tests and the readout
-// (L250, finished) what the panel says about a line, in words:
+// (finished) what the panel says about a line, in words:
 //   refusalWords(err) -> why a line is not drawn (it is never drawn in part or wrong)
 //   sameLine(a, b) -> { samePoints, sameSides }   do two layouts' lines drive the same points (and with the same widths)?
 //   uiLengthM(text) -> metres or null              the length a layout's ui_track.json gives ("5793", "5793m", "10.3km", "3.602" as km)
@@ -161,7 +161,7 @@ function apply(M, p, w = 1) {
 }
 function moveOf(ribbon, M) { return { pos: apply(M, ribbon.start.pos), T: apply(M, ribbon.start.T, 0) }; }
 
-// (L250) WHY A LINE IS NOT DRAWN, in words. On L, 2026-11-26, 2 of 46 installed lines do not read: a 12-byte stub and a file 8 bytes short of its
+// WHY A LINE IS NOT DRAWN, in words. On one machine, 2026-11-26, 2 of 46 installed lines do not read: a 12-byte stub and a file 8 bytes short of its
 // points. Each is refused whole: a line that does not read whole is never drawn in part, and the reference shown before it is taken down.
 const REFUSED = Object.freeze({
   TRUNCATED: 'its AI line is cut short', BAD_VERSION: 'its AI line is in a format this does not read', TOO_FEW_POINTS: 'its AI line holds no road',
@@ -174,7 +174,7 @@ function refusalWords(err) {
   const code = err && err.code, msg = err && err.message !== undefined ? String(err.message) : String(err);
   const detail = code && msg.startsWith(`${code}: `) ? msg.slice(code.length + 2) : msg;
   const why = code && REFUSED[code] ? `${REFUSED[code]} (${detail})` : detail;
-  // an absent start (NO_START) did not fail to read whole: its words end with the reason (second repair, pane E's re-read)
+  // an absent start (NO_START) did not fail to read whole: its words end with the reason
   return code === 'NO_START' ? `Not drawn: ${why}.` : `Not drawn: ${why}. What does not read whole is never drawn in part.`;
 }
 

@@ -1,11 +1,9 @@
 // core-second-change-panel.test.js: node --test app/test/core-second-change-panel.test.js
-// L139 (the user, 2026-11-05: "We could just build the second move feature before. Remember its more than just the banking, its the turns, climb, etc."; 06:43: "each one
-// needs to carry the same color of the original move, but it has be like around somewhere on the piece that makes sense"; 06:49: "what if i want the climb to change more
-// than once per piece, the same with turns?"; 06:53: "more and more room keeps getting made inbetween, giving room for the next drag icon to show itself to allow the next
-// manipulation"). THE PANEL HALF (pane C; the core is B's, branch l139-second-change). Plan: exo_memory/loop/plan_l139_second_change_every_field_2026-11-05.md and its three
-// amendments; E's rows O1–O3: exo_memory/loop/l139_registration_2026-11-05.md (29d95192).
+// LATER CHANGES ON EVERY FIELD (2026-11-05): not only the bank but turn, climb and the rest can change more than once per piece; each later change carries its
+// field's colour, sits where it makes sense on the piece, and the next drag handle shows itself as room opens. THE PANEL HALF (the core is on branch
+// l139-second-change). Rows O1–O3 at 29d95192.
 //   - each of turn, climb, bank, width, cup, left and right edge has a list of later changes (then, from, remove), right after its row, off while it has no target;
-//   - the options carry changes: { <channel>: [{ from, target }, …] } and, as corners, changes.turnDeg / climbDeg: [{ from, deg }, …] (B's names, 06:5x);
+//   - the options carry changes: { <channel>: [{ from, target }, …] } and, as corners, changes.turnDeg / climbDeg: [{ from, deg }, …] (the core's names);
 //   - a change is made in the 3D view by dragging an OFFER, one fainter handle per field that shows when the stretch after its last change has room (form (ii):
 //     R ≥ 2·SECOND_FLOOR_M, at the middle of R); a mark per change, in the field's handle colour, dragged along the piece to move its from;
 //   - every number is the core's (secondMinM, SECOND_FLOOR_M in src/core/extend.js), reaching the panel through the shell (shell.secondMinM, shell.secondFloorM:
@@ -61,7 +59,7 @@ async function mountPanel() {
   const has = (a) => !!root.all().find((e) => e.attrs && e.attrs['aria-label'] === a);
   const set = (f, v) => { f.value = String(v); f.oninput(); };
   const type = (text, v) => set(field(text), v);
-  // AMENDED (L140, pane C): the rows are named as their handles are labelled, "extra bank" ("extra bank 2" for the second), the user's word (10:15Z "it adds something called extra turn")
+  // AMENDED: the rows are named as their handles are labelled, "extra bank" ("extra bank 2" for the second)
   const nm = (k, i = 1) => `extra ${k}${i > 1 ? ` ${i}` : ''}`;
   const thn = (k, i = 1) => byAria(nm(k, i)), from = (k, i = 1) => byAria(`${nm(k, i)} from`);
   // (thn, not then: an object with a then is a thenable, and await mountPanel() would call it)
@@ -75,7 +73,7 @@ async function mountPanel() {
 const KEY = { turn: 'turn', climb: 'climb', bank: 'bank', width: 'width', cup: 'cup', 'left edge': 'edge', 'right edge': 'edgeR' };
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a}, not ${b} (±${tol})`);
 const FIELDS = [['turn', 'turn °'], ['climb', 'climb °'], ['bank', 'bank °'], ['width', 'width m'], ['cup', 'cup °'], ['left edge', 'left edge °'], ['right edge', 'right edge °']];
-// the core's numbers, stubbed on the SHELL where the panel reads them (shell.secondMinM, shell.secondFloorM: B's exports passed through), and put back after
+// the core's numbers, stubbed on the SHELL where the panel reads them (shell.secondMinM, shell.secondFloorM: the core's exports passed through), and put back after
 // AMENDED 2026-11-10 (the bank's default marks are first clamped by its fit floor, shell.bankFitFloorM, and fall back to the minimum when the core refuses them as built): a
 // minimum stubbed here stands for the whole rule, as these rows were written, so the bank's floor is stubbed out with it
 function withCore(p, { min, floor } = {}, body) {
@@ -254,10 +252,10 @@ test('L139 S10: in the panel a mark drag sets that change\'s from (as its share)
   p.panel.unmount();
 });
 
-// E's rows (l139_registration addendum "offers appear by room", 29d95192), form (ii): an offer shows once the free stretch R ≥ 2·floor and stands at its middle
+// The offer rows (offers appear by room, 29d95192), form (ii): an offer shows once the free stretch R ≥ 2·floor and stands at its middle
 const offersOf = (p, f) => p.panel.offersAt().filter((o) => o.field === f);
-// AMENDED (L140, pane C; B's G5 and G7, exo_memory/handback/p-l140-glitches-B_2026-11-05.md): the offer is now the EXTRA handle's place. It shows once the free stretch holds its
-// change's OWN minimum (here min() = 30, over the floor of 20), not 2·floor; and it stands where the user drew it (bank: 0.60 of the piece, 11:43Z drawing), no later than that
+// AMENDED: the offer is now the EXTRA handle's place. It shows once the free stretch holds its
+// change's OWN minimum (here min() = 30, over the floor of 20), not 2·floor; and it stands at the handle's own place (bank: 0.60 of the piece), no later than that
 // minimum before the end, not at the stretch's middle
 test('L139 O1: a field\'s offer shows exactly when its free stretch reaches its change\'s own minimum, where the user drew it within that room; again after each change; never without a target; one per field', async () => {
   const p = await mountPanel();
@@ -281,7 +279,7 @@ test('L139 O2: shortening hides the offer at the same length lengthening showed 
   const p = await mountPanel();
   withCore(p, { floor: 20, min: () => 30 }, () => {
     p.type('bank °', 30);
-    // AMENDED (L140, pane C; B's G7): the threshold is the change's own minimum (30 here), not 2·floor (40)
+    // AMENDED: the threshold is the change's own minimum (30 here), not 2·floor (40)
     const seen = []; for (const L of [31, 30.1, 30, 29.9, 29.8, 29.9, 30, 30.1]) { p.type('length m', L); seen.push([L, offersOf(p, 'bank').length]); }
     assert.deepEqual(seen.map(([, n]) => n), [1, 1, 1, 0, 0, 0, 1, 1], `shown from 30 up, both ways: ${JSON.stringify(seen)}`);
   });
@@ -304,7 +302,7 @@ test('L139 O3: dragging an offer makes exactly one change, from the offer\'s pla
   withCore(p, { floor: 20, min: () => 30 }, () => {
     p.type('length m', 1000); p.type('bank °', 30); p.type('width m', 40); p.add('width', 30, 700, 0.7);
     const doc0 = p.shell.getState().history.present, w0 = JSON.stringify(p.opts().changes.w);
-    // AMENDED (L140, pane C; B's G5), and again in L140 round 2: the change an extra handle makes starts halfway along the piece by default (his "should ease half way through", brief :29)
+    // AMENDED, and again later: the change an extra handle makes starts halfway along the piece by default
     const o = offersOf(p, 'bank')[0]; assert.equal(o.from, 500, 'the bank\'s offer: halfway along its 1000 m piece');
     p.panel.secondOffer(o, 40); p.panel.secondOffer(o, 45);   // one drag, two moves
     assert.deepEqual(p.opts().changes.phi, [{ from: 500, target: 45 * DEG }], 'exactly one change, at the offer, with the value the drag reached');
@@ -315,7 +313,7 @@ test('L139 O3: dragging an offer makes exactly one change, from the offer\'s pla
   p.panel.unmount();
 });
 
-// ON B's REAL CORE (l139-second-change eed9269): the offers and the corner list, end to end, with the core's own minimums and floor through the shell
+// ON THE REAL CORE (l139-second-change eed9269): the offers and the corner list, end to end, with the core's own minimums and floor through the shell
 const msgText = (p) => p.root.all().filter((e) => e.attrs && e.attrs.class === 'message').map((e) => e.textContent).join(' | ');
 test('L139 O4: on the real core, a bank offer dragged at the place it appears is laid (form (ii): its own default drag is not refused for room)', async () => {
   const p = await mountPanel();
@@ -338,7 +336,7 @@ test('L139 O5: on the real core, his snake through the panel (corner +60, then �
   near(((p.shell.endHeadingDeg() - h0 + 540) % 360) - 180, 60, 0.01, 'the heading turned +60 in all');
   near(p.shell.headState().kh, 0, 1e-9, 'and it ends straight');
   // inside the piece (one +60 corner alone would also end +60 and straight, so the snake is read where it bends back).
-  // AMENDED D642 (the rule changed, his ruling 2026-11-05 19:54Z, pane B's additive model: a later change ADDS on top of the piece's own and never squeezes it; before, the
+  // AMENDED (2026-11-05, the rule changed, the additive model: a later change ADDS on top of the piece's own and never squeezes it; before, the
   // first corner was squeezed to finish by the first mark, so this row read +60 there and 0 at the second). Now each later corner turns its own angle ON TOP of the
   // first corner laid alone over the whole piece: against that piece, the snake is the same up to its first mark (300 m) and back by its own −60 at its second (600 m)
   const AD = require('../../src/core/adapter.js'), turnedOf = (pp) => { const d = pp.shell.getState().history.present, path = AD.toPath(d).path, s0 = path.lengthM - 900;
@@ -352,9 +350,9 @@ test('L139 O5: on the real core, his snake through the panel (corner +60, then �
   q.panel.unmount(); p.panel.unmount();
 });
 
-// THE CORNER DEFAULT (after B's R1 fix, cd8b7fd: a corner after the first is refused below cornerChangeMinM = max(cornerMinM, SECOND_MIN_K·√|Δθ°|)). The panel's default
-// corner marks split the piece evenly; on a piece where the even split leaves a later corner less than that, the default was refused by name. His 11-05 picture's piece:
-// corner −90°, bank +66.14°, cup 15.5. Its length is not in the picture (E assumed 750 m, where the even split happens to clear 31.5·√90 = 298.8 m); at 500 m it does not
+// THE CORNER DEFAULT (after the fix at cd8b7fd: a corner after the first is refused below cornerChangeMinM = max(cornerMinM, SECOND_MIN_K·√|Δθ°|)). The panel's default
+// corner marks split the piece evenly; on a piece where the even split leaves a later corner less than that, the default was refused by name. A reported 11-05 picture's piece:
+// corner −90°, bank +66.14°, cup 15.5. Its length is not in the picture (750 m was assumed earlier, where the even split happens to clear 31.5·√90 = 298.8 m); at 500 m it does not
 test('L139 K1: his picture\'s −90° corner with a second corner change (+90°), its mark left to the panel, is laid by the real core on a 500 m piece, not refused', async () => {
   const p = await mountPanel();
   p.type('length m', 500); p.type('turn °', -90); p.type('bank °', 66.14); p.type('cup °', 15.5); p.add('turn', 90);

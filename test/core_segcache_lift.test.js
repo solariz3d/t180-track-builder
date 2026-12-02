@@ -1,5 +1,5 @@
 // core_segcache_lift.test.js: node --test test/core_segcache_lift.test.js
-// D421c part 4 (O): a piece that differs from the one cached for its id ONLY in the lift channels h (height) and l (lateral) reuses that piece's segments
+// A piece that differs from the one cached for its id ONLY in the lift channels h (height) and l (lateral) reuses that piece's segments
 // (src/core/adapter.js toSegments `cache`). The segments never read h or l: the lift (offsetPath) does. A Grab drag makes new piece objects that change only h
 // (sideways, only l), and before this the cache keyed a piece by its object alone, so every step converted the brushed pieces again into the same segments
 // (measured on sculpt-frame row 2: 3 pieces, about 1.5 ms a step, every segment identical). GEOMETRY tier: the cached segments must equal a fresh conversion,
@@ -30,9 +30,9 @@ const sameAsFresh = (segs, d, what) => {
 };
 const TRACKS = {
   open: (s) => { s.extend({ length: 200, family: 'bowl' }); for (let i = 1; i < 12; i++) s.extend({ length: 200, transition: 40, targets: { kh: (Math.floor(i / 3) % 2 ? 1 : -1) / 2000 } }); return 1100; },
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this oval's last turn comes back onto its own start before the Close, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt), then closed
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this oval's last turn comes back onto its own start before the Close, which the builder now refuses to lay; the same pieces made with the core (turnby.js extendCorner) and opened (adopt), then closed
   closed: (s) => { const TB = require('../src/core/turnby.js'); let d = TB.extendCorner(s.getState().history.present, { length: 200, family: 'bowl' }); for (let k = 0; k < 2; k++) { for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: 200, transition: 40, targets: { kh: 0 } }); for (let i = 0; i < 5; i++) d = TB.extendCorner(d, { length: 200, transition: 40, targets: { kh: Math.PI / 1000 } }); } s.adopt(d); s.close(); return 700; },
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay; the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   tube: (s) => { { const TB = require('../src/core/turnby.js'); let d = TB.extendCorner(s.getState().history.present, { length: 300, first: { w: 31, t: 360 } }); for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } }); s.adopt(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); } s.close(); return 150; },
 };
 /** A copy of `d` with piece i's channels changed by f (its interior control points), frozen as the core's documents are: a new piece object, the same id. */
@@ -87,7 +87,7 @@ test('row 2: a piece whose other channels change with h (w, kh, phi or kv) is re
 });
 
 test('row 3: a piece that changes only in h, after a piece whose width changed (so what it is handed changed), is rebuilt', async () => {
-  // C's construction (core_segcache row 2c): a tube made by Extend's targets straight after a legacy lead morphs out of the lead's last row, so a lead one
+  // the construction of core_segcache row 2c: a tube made by Extend's targets straight after a legacy lead morphs out of the lead's last row, so a lead one
   // width quantum wider at its end (the joint allows it) hands the tube another cross-section; here the tube ALSO changes in h, so it is a new object that
   // differs from the last one cached for its id only in a lift channel, and only the inputs can tell it must be rebuilt
   const t = await createCoreShell({}); t.extend({ length: 300, family: 'bowl' }); t.extend({ length: 300, transition: 40, targets: { t: 120 } });

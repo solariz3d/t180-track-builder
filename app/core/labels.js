@@ -1,9 +1,9 @@
 // labels.js: THE READOUT on the track. A small label at every placed road
-// piece, in the view: its length and the CHANGE it makes in turn, climb and bank, the numbers of src/core/readout.js. The
-// user, 01:2x: "see the degrees of change when adjusting the banking, pitch, and roll and even turns"; "DISTANCE OF EACH PIECE
-// IN METERS SO YOU CAN SEE WITH THE DEGREE UI".
+// piece, in the view: its length and the CHANGE it makes in turn, climb and bank, the numbers of src/core/readout.js: the
+// degrees of change in bank, pitch, roll and turn while they are adjusted, and each piece's length in metres beside
+// them.
 //
-// ON HOVER ONLY (the user, 23:46: "when there are lots of pieces, the tags take up a lot of space, it should be only when you hover over the pieces"): ONE
+// ON HOVER ONLY (with many pieces, a tag on every one takes up too much space): ONE
 // label for the piece under the pointer (the preview's 't180-pick', asked only when the pointer moves), plus the head's own piece, which is always labelled. No other
 // piece is labelled, so the layout's work is those one or two labels, not every piece every frame.
 //

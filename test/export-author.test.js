@@ -1,4 +1,4 @@
-// export-author.test.js: node --test test/export-author.test.js. D365: the export's author is the person's name when one is given,
+// export-author.test.js: node --test test/export-author.test.js. The export's author is the person's name when one is given,
 // else exactly today's "t180-track-builder"; the builder is credited either way (its tag, and the description as today). Both paths:
 // the single export (exportTrack) and the layouts export (src/export/layouts.js exportBuilt). Temp folders only.
 'use strict';

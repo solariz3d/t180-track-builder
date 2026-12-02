@@ -1,4 +1,4 @@
-// Tests for tools/piecewise.cjs (D184: the track's line as piecewise equations fitted to the mesh), on SYNTHETIC
+// Tests for tools/piecewise.cjs (the track's line as piecewise equations fitted to the mesh), on SYNTHETIC
 // geometry only: the B-spline basis, the constrained fit (G2 joints, closure), the cross-section walk (edges, the centre
 // on the surface, a road above not captured), and the whole pipeline on a ring road with and without a jump.
 // Run: node --test --test-concurrency=4 test/piecewise.test.js
@@ -164,7 +164,7 @@ test('the re-read does not take a road 5 m above, and leaves a read with no widt
   assert.strictEqual(bare.reread, 0);
 });
 
-// Banked cupped road wider than a fixed height window (pane C's read of dab271b, 2026-11-26, its cases A): the band was cast from 8 m over the station to 3 m
+// Banked cupped road wider than a fixed height window (a read of dab271b, 2026-11-26): the band was cast from 8 m over the station to 3 m
 // under it, so on a banked road it stopped where the surface left that window (about window / sin(bank) along it) and its centre moved uphill. The window now
 // moves with the band, and its step across is refined at steep sides and edges. A cupped road (a floor, 4 m sides rising to 50°, or 30° at
 // the 52° bank, where 50° sides would turn past vertical: rays from above cannot read an overhang) of width W, banked, the read's station on a 2 m strip 1.5 m under the top.

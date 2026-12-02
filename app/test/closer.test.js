@@ -1,4 +1,4 @@
-// closer.test.js: node --test app/test/closer.test.js   (the user: "when I try to close track builder the X does nothing")
+// closer.test.js: node --test app/test/closer.test.js   (a reported case: the window's X did nothing)
 // The window's ONE close handler (app/closer.js). The Tauri side is modelled from its source (tauri-2.12.0): a window with ANY script
 // close listener has its close PREVENTED and waits for the listener to call destroy(); the script wrapper `onCloseRequested` awaits the
 // handler and calls destroy() only if it returned (a throwing handler leaves the window open); and the listener registry belongs to the
@@ -113,7 +113,7 @@ test('app/index.html has ONE close registration path (the closer, and a bare des
   assert.match(HTML, /closeCleanup = async \(\) => \{ if \(!shell\.getState\(\)\.dirty\) await shell\.cleanExit\(\); else await shell\.flushAutosave\(\); \};/);
 });
 
-// ── unsaved work: the X asks Save / Don't save / Cancel (the user, 2026-10-03) ──
+// ── unsaved work: the X asks Save / Don't save / Cancel ──
 const withAsk = (choice, save) => { const t = tauri(), calls = { save: 0 }; installCloseHandler(t.page(), () => null, { log: () => {}, ask: async () => choice, save: async () => { calls.save++; return save(); } }); return { t, calls }; };
 test('nothing unsaved (ask returns null): the X closes at once, with no save', async () => {
   const { t, calls } = withAsk(null, () => true); await t.x(); assert.deepEqual([t.destroyed, calls.save], [true, 0]);

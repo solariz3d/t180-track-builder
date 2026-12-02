@@ -1,5 +1,5 @@
 // core_stepcache.test.js: node --test test/core_stepcache.test.js
-// D421 (O's shell cut, the chair's 2026-10-21 00:31Z pass): two per-drag-step costs, profiled on sculpt-frame rows 2, 4a and 4b, are now worked out once and kept:
+// Two per-drag-step costs, profiled on sculpt-frame rows 2, 4a and 4b, are now worked out once and kept:
 //  - src/core/sculpt.js brush(): a hill's or swerve's peak ratio (a unit brush, then the window read every 0.25 m) is a pure function of the document, the channel,
 //    s0 and r. A drag re-brushes the SAME frozen base at every step, so it is kept per base document (a WeakMap, as SEG_CACHE is) and the step divides by it.
 //  - src/geom/profile.js commonFractions(): a pure function of the profiles it is given and its options, run again on every tube piece converted; kept by value.
@@ -7,7 +7,7 @@
 //   1  a hill and a swerve on the same frozen base, again and again: every answer is the one an unfrozen copy (which is never kept) gives; a different r or s0 is not the kept one
 //   2  an unfrozen document written in place between two brushes: the second brush reads the written document, not a ratio kept from the first
 //   3  commonFractions gives the same numbers for the same profiles, a fresh array each time (no caller can change another's), and other options or profiles are not the kept answer
-// (stepcache-mutants.js in the hand-back's evidence breaks each property in turn; every one goes red)
+// (a mutant script, not kept here, broke each property in turn; every one went red)
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');

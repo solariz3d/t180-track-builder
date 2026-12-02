@@ -1,6 +1,6 @@
 // core_sculpt.test.js: node --test test/core_sculpt.test.js   (heavy: run under the heavy-run lock, --max-old-space-size=4096)
-// src/core/sculpt.js (D185, pane E; the spec's GO §3, ref 10 §1–§2), and TEST 3 of the D185 registration (pane B, sealed
-// 2026-09-28 07:34, sha256 978be18b…): 30 brushes (5 channels × 25/50/75% of the length × r ∈ {20, 100} m) on generated track 0,
+// src/core/sculpt.js, and TEST 3 of its registered tests (sealed
+// 2026-09-28): 30 brushes (5 channels × 25/50/75% of the length × r ∈ {20, 100} m) on generated track 0,
 // left OPEN, each on a fresh copy. W = [s₀ − r, s₀ + r]; W⁺ = W widened by 2 knot spans each side.
 'use strict';
 const test = require('node:test');
@@ -78,8 +78,8 @@ for (const ch of Object.keys(DELTA)) for (const frac of [0.25, 0.5, 0.75]) for (
     }
     // 3b · geometric, on the BRUSH'S OWN CHANGE: the 02 §3 κ at 0.5 m chords, new minus old. Within ±5 m of each edge the brush
     // actually used (s₀ ± radiusUsed) and of W⁺, no step larger than the largest in the used window's middle half. (The sealed
-    // rule reads κ of the brushed track itself, which also measures the BASE's own curvature slope: the D185 hand-back §3 shows
-    // it fails with no brush at all, and on brushes that move no position. Its numbers are reported there, not asserted here.)
+    // rule reads κ of the brushed track itself, which also measures the BASE's own curvature slope: it was measured to
+    // fail with no brush at all, and on brushes that move no position. Its numbers are not asserted here.)
     const KD = []; for (let i = 1; i + 1 < NEW.length; i++) KD.push({ s: NEW[i].s, k: kDisc(NEW[i - 1].pos, NEW[i].pos, NEW[i + 1].pos) - kDisc(OLD[i - 1].pos, OLD[i].pos, OLD[i + 1].pos) });
     const ru = res.radiusUsed; let mid = 0; for (let i = 1; i < KD.length; i++) if (KD[i].s >= s0 - ru / 2 && KD[i].s <= s0 + ru / 2) mid = Math.max(mid, Math.abs(KD[i].k - KD[i - 1].k));
     for (const e of [s0 - ru, s0 + ru, loP, hiP]) { let edge = 0; for (let i = 1; i < KD.length; i++) if (Math.abs(KD[i].s - e) <= 5) edge = Math.max(edge, Math.abs(KD[i].k - KD[i - 1].k)); assert.ok(edge <= mid + 1e-12, `κ-change step ${edge} near the edge ${e}, the brush's interior largest ${mid}`); }
@@ -99,7 +99,7 @@ test('a brush never reaches a control point whose support leaves the window (the
 });
 test('a brush smaller than 3 knot spans is widened to 3 of the spans UNDER it, and says so', () => {
   const s0 = LEN / 2, res = S.sculpt(BASE, { channel: 'phi', s0, r: 5, delta: 0.1 }), ru = res.radiusUsed;
-  // the spans that overlap the window actually used (A's catch, D186: not the whole piece's largest span)
+  // the spans that overlap the window actually used (not the whole piece's largest span)
   let under = 0; BASE.pieces.forEach((P, p) => { const t = [0, ...P.knots, P.length]; for (let k = 0; k + 1 < t.length; k++) if (OFF[p] + t[k + 1] >= s0 - ru && OFF[p] + t[k] <= s0 + ru) under = Math.max(under, t[k + 1] - t[k]); });
   assert.ok(res.changed.length && ru === 3 * under, `radius ${ru}, 3 spans under it ${3 * under}`);
   assert.match(res.note, /widened/);

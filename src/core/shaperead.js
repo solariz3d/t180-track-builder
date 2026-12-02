@@ -1,5 +1,5 @@
 // shaperead.js: what a placed ROAD piece does, read off its BUILT road, for a piece whose typed values were not kept (a track from before the undo file kept them, a shared or pasted track).
-// The user, 2026-11-25: "if you can see the shape, you can derive the values as well". These are READ numbers, not the typed ones: the readout that shows them says so.
+// If the shape can be seen, the values can be derived from it. These are READ numbers, not the typed ones: the readout that shows them says so.
 //   readFromShape(doc, i) -> { lengthM, turns: [{ fromM, toM, deg }], climbDeg, bank: [{ atM, deg }], bankAt(m), partial }
 //     turns   the stretches where the heading turns faster than TURN_RATE degrees per metre (the plan's heading over an 8 m chord, as test/roll_profile.js turnOf reads it), each with
 //             where it starts and ends (metres from the piece's start) and the degrees it turns (+ left)

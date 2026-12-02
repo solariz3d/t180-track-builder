@@ -1,6 +1,6 @@
 // core_water_adapter.test.js: node --test --test-concurrency=4 test/core_water_adapter.test.js
-// TEST 5 (B's sealed registration, exo_memory/loop/d185_registration_2026-09-28.md, sha256 978be18b57033d6d) THROUGH THE
-// CORE: a closed flat ring built as a core document (src/core/document.js), emitted by A's adapter (src/core/adapter.js
+// TEST 5 (registered and sealed before the code) THROUGH THE
+// CORE: a closed flat ring built as a core document (src/core/document.js), emitted by the adapter (src/core/adapter.js
 // toPath), and poured by the water (src/core/water.js). While the document or the adapter is not in this checkout, it
 // reports SKIPPED, never passed.
 'use strict';

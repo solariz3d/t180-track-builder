@@ -1,4 +1,4 @@
-// gltf.js: toGlb(scene, opts) -> { glb, nodes }, a glTF 2.0 binary (.glb) of the export's own scene, for Blender (the user, 2026-10-29: the track's geometry as a
+// gltf.js: toGlb(scene, opts) -> { glb, nodes }, a glTF 2.0 binary (.glb) of the export's own scene, for Blender (2026-10-29: the track's geometry as a
 // file to take into Blender, to tweak it or dress it with an environment, then FBX on to the game's pipeline).
 //
 // The scene is the one the kn5 is written from (src/export/fromwords.js acScene: flattened, welded, merged into chunks by src/export/acready.js, every material

@@ -1,19 +1,19 @@
 // core_bank_corners.test.js: node --test test/core_bank_corners.test.js
-// THE BANK'S CORNERS, as built (the user, 2026-11-03, on RIBBON CORKSCREW TEST: "EVERYTIME there is a banked piece that tries to bank back towards center or another
-// banking there are rank bumps"; his picture shows a crease in the road's edge there). Each bank ramp starts and ends its roll over a short rounding (about 10 to
-// 20 m: src/core/extend.js), so wherever the roll starts, stops, turns back or changes rate the roll ACCELERATION peaked: on his track 0.009 to 0.058 °/m², a
-// lift of 46 to 295 m/s² at a wheel 10 m out at 170 m/s; his replay felt 62 to 134 m/s² at the joints where it turns back, holds or starts. The bar is the one
-// the bank ramps were held to on another branch: 3 g at a wheel 10 m out at 170 m/s, 29.4 / (10 · 170²) rad/m² (0.0058 °/m²). The track here is his bank,
-// laid as the panel lays it (app/core/panel.js extendOptions, his values and his "early" ticks): every piece's bank channel is his save's, to the bit, without his
+// THE BANK'S CORNERS, as built (a reported case, 2026-11-03, on RIBBON CORKSCREW TEST: bumps wherever a banked piece banks back towards centre or into
+// another banking, and a crease in the road's edge there). Each bank ramp starts and ends its roll over a short rounding (about 10 to
+// 20 m: src/core/extend.js), so wherever the roll starts, stops, turns back or changes rate the roll ACCELERATION peaked: on that track 0.009 to 0.058 °/m², a
+// lift of 46 to 295 m/s² at a wheel 10 m out at 170 m/s; its replay felt 62 to 134 m/s² at the joints where it turns back, holds or starts. The bar is the one
+// the bank ramps were held to on another branch: 3 g at a wheel 10 m out at 170 m/s, 29.4 / (10 · 170²) rad/m² (0.0058 °/m²). The track here is that track's bank,
+// laid as the panel lays it (app/core/panel.js extendOptions, its values and its "early" ticks): every piece's bank channel is the save's, to the bit, without its
 // turns (the roll does not depend on them). Rows:
-//   1  his track and ELYSIUM: wherever the bank changes, the built roll acceleration stays under the bar (before: up to 0.0585 °/m² on his)
+//   1  RIBBON CORKSCREW TEST and ELYSIUM: wherever the bank changes, the built roll acceleration stays under the bar (before: up to 0.0585 °/m² on the first)
 //   2  the kinds one at a time: a roll off the straight, one that turns back, one into and one out of a hold, one through level on to a slow roll, and a short hold
 //      between two quick rolls (their roundings overlap), and inside one piece a steep roll easing into a gentle one; each under the bar
 //   3  the bank's targets and holds are kept: wherever the document's bank is flat or rolls steadily for 200 m either side, the built bank is the document's
 //   4  a bank that never changes faster than the bar is built exactly as the document lays it, segment for segment
 //   5  the per-piece cache: after the next piece is added, or a piece next to it is edited, the pieces whose corner it rounds are rebuilt (cached equals fresh)
 //   6  where the bank rolls steadily, the built roll's rate holds through every 2 m segment (before: 0.225 to 0.495 °/m for a steady 0.36)
-//   7  every joint keeps its own bank: the built bank at each joint is the piece's end, exactly (his track and ELYSIUM)
+//   7  every joint keeps its own bank: the built bank at each joint is the piece's end, exactly (RIBBON CORKSCREW TEST and ELYSIUM)
 //   8  a change inside one piece moves no bank past its two neighbours (a rounding never crosses a joint; a neighbour moves only because its rounding
 //      starts from the joint's own rate and acceleration, which both pieces share)
 //   9  the document's turning points are kept: where its bank turns back inside a piece (a bump), the built bank reaches the same extreme
@@ -31,7 +31,7 @@ const { extendOptions } = require('../app/core/panel.js');
 const DEG = Math.PI / 180, BAR = 29.4 / (10 * 170 * 170);   // rad/m²
 const opts = (length, bank, early) => extendOptions({ length: String(length), turn: '', climb: '', bank: bank === null ? '' : String(bank), width: '', cup: '', edge: '', start: '', tube: '', atStart: early ? { bank: true } : {}, turnAs: 'rate' });
 const lay = (seq, lead = 1000) => { let d = extend(D.createDoc('bank'), { length: lead, family: 'bowl' }); for (const [L, b, e] of seq) d = extend(d, opts(L, b, e)); return d; };
-// his bank, piece by piece (length, bank, early): RIBBON CORKSCREW TEST p2 to p12
+// the bank, piece by piece (length, bank, early): RIBBON CORKSCREW TEST p2 to p12
 const HIS = [[750, -28.47, 1], [750, 12.01, 1], [750, 55, 0], [350, null, 0], [350, null, 0], [350, 0, 0], [750, -7, 1], [250, -90, 0], [250, -180, 0], [250, -270, 0], [250, -359.99, 0]];
 // the built roll per 2 m segment: its start s, bank and rate; the acceleration between neighbouring segments
 const built = (doc) => { const out = []; let s = 0; for (const g of A.toSegments(doc)) { out.push({ s, roll: g.roll0, rate: (g.roll1 - g.roll0) / g.length, len: g.length }); s += g.length; } return out; };
@@ -118,7 +118,7 @@ test('row 4: a bank that never changes faster than the bar is built exactly as t
 test('row 6: where the bank rolls steadily, the built roll\'s rate holds through every 2 m segment, never sagging at a segment\'s ends', () => {
   const doc = lay(HIS), S = A.toPath(doc).path.samples.map((x) => ({ s: x.s, roll: x.roll })), J = [];
   let o = 0; for (const P of doc.pieces) J.push((o += P.length));
-  // his ribbon's middle two pieces (s 5300 to 5800 on this lay): the document rolls there at a steady rate between the corners
+  // the ribbon's middle two pieces (s 5300 to 5800 on this lay): the document rolls there at a steady rate between the corners
   const from = J[J.length - 4] + 60, to = J[J.length - 2] - 60, rates = [];
   for (let i = 1; i < S.length; i++) if (S[i].s > from && S[i].s < to) rates.push((S[i].roll - S[i - 1].roll) / (S[i].s - S[i - 1].s));
   const lo = Math.min(...rates.map(Math.abs)), hi = Math.max(...rates.map(Math.abs));
@@ -151,8 +151,8 @@ test('row 8: a change inside one piece moves no bank past its two neighbours, on
   }
 });
 
-// A bank that goes out and back inside one piece (a sculpted bump, or a fitted track's: his TEST 10 has seven such turning points, ELYSIUM NEW two). Rounding
-// its corners as one window joined the bump's two feet and erased it (a 5° bump built as 0.00°, 20° as 0.10°; on his TEST 10 p22, 5.19° built as 3.14°)
+// A bank that goes out and back inside one piece (a sculpted bump, or a fitted track's: TEST 10 has seven such turning points, ELYSIUM NEW two). Rounding
+// its corners as one window joined the bump's two feet and erased it (a 5° bump built as 0.00°, 20° as 0.10°; on TEST 10 p22, 5.19° built as 3.14°)
 const bump = (deg, from, to) => {
   const d = lay([[1000, 0, 0]]), P = d.pieces[1], c = P.channels.phi.slice(); for (let i = from; i <= to; i++) c[i] = deg * DEG;
   return { ...d, pieces: d.pieces.map((Q, i) => (i === 1 ? { ...Q, channels: { ...Q.channels, phi: c } } : Q)) };
@@ -208,7 +208,7 @@ test('row 11: where the road turns, the rounding moves the bank by at most 4°, 
 });
 
 test('row 5: after the next piece is added, or a piece next to it is edited, the pieces whose corner it rounds are rebuilt: the cached build equals a fresh one', () => {
-  // his p9 after p8: the -180 piece changes p8's rounding at their joint (adding p3 after p2, the old lay here, changes no earlier piece's since each joint keeps its bank)
+  // p9 after p8: the -180 piece changes p8's rounding at their joint (adding p3 after p2, the old lay here, changes no earlier piece's since each joint keeps its bank)
   const cache = new Map(), three = lay(HIS.slice(0, 8));
   A.toSegments(three, { cache });
   const four = extend(three, opts(...HIS[8]));

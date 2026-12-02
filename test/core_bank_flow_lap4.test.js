@@ -1,13 +1,13 @@
 // core_bank_flow_lap4.test.js: node --test test/core_bank_flow_lap4.test.js
-// THE FLOWING BANK, LAP 4 (src/core/extend.js flowBank, flowRefined, flowRefusal, flowRoom), from the second reader's findings 2 and 3 (pane C, lighthouse
-// exo_memory/handback/p-smooth-bank-read2-C_2026-11-24.md), with the reader's own lists as the rows:
+// THE FLOWING BANK, LAP 4 (src/core/extend.js flowBank, flowRefined, flowRefusal, flowRoom), from a second reader's findings 2 and 3, with the reader's
+// own lists as the rows:
 //   b  a list the solve refuses for want of free control points is tried again with knots added between the marks either side of the mark it refused (every span
 //      there split to 10 m, then 5, then 2.5) before it is refused: the reader laid 43 of its 72 refusals with knotM 5. A list that lays today is the same bytes (the
 //      knots are added only after a refusal), the joint stays C2, and the saved document grows by a bounded few hundred bytes.
 //   c  laying is not monotone in the move (the reader's q2 list lays at +27, +65..+67 and +72 on, and was told +65; another was told +58 where +0.5 lays), so the
 //      message no longer says "at least", and the search tries every whole metre up to 10 first: where one of those lays, the room named is the least that lays.
 //      Past 10 m the room is found as before (5 m steps up, back by the metre) and lays, but a smaller move can: the exact least cost 1.2 s a whole ask (LAP 4).
-// The pins (core_bank_flow_lap4.pins.json) were taken on 15b1306, before this lap's change, by lighthouse's pane O work script lap4_pins.js.
+// The pins (core_bank_flow_lap4.pins.json) were taken on 15b1306, before this lap's change, by a work script not kept here.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');

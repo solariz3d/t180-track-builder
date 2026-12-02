@@ -1,6 +1,6 @@
 // even_fixtures.js: shared by Even's tests (test/core_even.test.js, app/test/sculpt-even*.test.js, test/core_even_mutation.test.js). Not a test file.
-// The fixtures and measures of the registration in lighthouse exo_memory/handback/p-d678-even-build-A_2026-11-27.md, section 1, built as the probes built them
-// (D678 probes 2 and 3, L265): the core's own extend (turnby.js extendCorner through the panel's extendOptions), the starts made through the shell as a person makes
+// The fixtures and measures Even was registered against, built as the probes built them:
+// the core's own extend (turnby.js extendCorner through the panel's extendOptions), the starts made through the shell as a person makes
 // them (the zone grab's follow; the Sculpt Width tool on the road), and every measure read back from the built track (the cross-section the builder makes, the bank
 // the builder lays, the track checker), never from Even's own code.
 'use strict';
@@ -16,7 +16,7 @@ const { createCheckJob } = require('../app/validate-ui/checkjob.js');
 const { jointSteps } = require('../src/core/continuity.js');
 
 // ── the fixtures ──
-/** His example (L265): a 200 m lead, a left turn of four 60 m × 30° pieces (s 200 to 440, pieces 1 to 4), a 150 m exit; 12 m wide, flat. */
+/** The example: a 200 m lead, a left turn of four 60 m × 30° pieces (s 200 to 440, pieces 1 to 4), a 150 m exit; 12 m wide, flat. */
 const FLAT = [{ length: 200, turn: 0, bank: 0 }, ...[1, 2, 3, 4].map(() => ({ length: 60, turn: 30, bank: 0 })), { length: 150, turn: 0, bank: 0 }];
 /** Probe 3's banked layouts (even678c.js LAYOUT): 'plan' banks the turn's four pieces; 'hold' holds the bank from 80 m before the turn to 60 m after it. */
 const LAYOUT = {
@@ -91,7 +91,7 @@ function redsLacked(after, before, a = WIN.w0, b = WIN.w1) {
 /** One stored step of channel ch (document.js DEC: 1e-4 m for w, l, h; 1e-9 for the bank and the rates; 1e-6 for the cup and the edges). */
 const stepOf = (ch) => 10 ** -D.DEC[ch];
 /**
- * F4/K4, AMENDED (D678, the packet's "Amended 17:4x" item 1, lighthouse exo_memory/loop/packet_t180_sculpt_even_build_on_D_2026-11-27.md:183): "nothing outside
+ * F4/K4, AMENDED: "nothing outside
  * the stretch changes" was relaxed from bit for bit to WITHIN ONE STORED STEP OF EACH CHANNEL, because Even now cuts the knots over the window's reaches (src/core/even.js
  * EVEN_END_SPAN_M) and a cut span's new control points are stored at the channel's step. Outside the window [w0, w1]: the pieces wholly outside are the same objects,
  * and every channel the piece carries reads within one stored step of where it was, every 1 m (it read w, l, h and the bank, bit for bit, before the ruling).
@@ -116,7 +116,7 @@ function jointBreaks(doc) {
 // ── the shell, and the starts made through it ──
 async function shellOn(doc) { const sh = await createCoreShell({}); sh.commitDoc(doc); sh.setSculpt(true); return sh; }
 const present = (sh) => sh.getState().history.present;
-/** Today's grab (L265 even265.js grab): press the OUTER (right) rim at s and pull straight out until the width there reads `want`, through the zone grab's follow. */
+/** Today's grab: press the OUTER (right) rim at s and pull straight out until the width there reads `want`, through the zone grab's follow. */
 function grab(sh, s, want, r = 30) {
   const d = present(sh), rs = sh.getState().resolved, pathB = G.buildPath(rs.segments, { step: 1, closed: false, ...(rs.start ? { start: rs.start } : {}) });
   const fr = ZG.frameAt(pathB, rs.segments, s, -1); if (!fr) throw new Error(`no frame at ${s}`);

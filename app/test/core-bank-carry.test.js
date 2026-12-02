@@ -1,24 +1,24 @@
 // core-bank-carry.test.js: node --test app/test/core-bank-carry.test.js
-// THE BANK PAST A FULL TURN, TYPED (D677; plan lighthouse exo_memory/loop/plan_t180_floors_and_wrap_2026-11-26.md (b), rows W1, W2, G6, G7).
-// The user, 2026-11-26 23:00 (lighthouse exo_memory/briefs/t180_unmakeable_shapes.md:49-50): past a full turn the bank shown resets to 0 while the road carries
-// the extra degrees into the next turn. The SHOWN bank keeps within one turn (D259); a TYPED bank is laid as typed, in the head's own turn, so the road
+// THE BANK PAST A FULL TURN, TYPED (rows W1, W2, G6, G7).
+// Past a full turn the bank shown resets to 0 while the road carries
+// the extra degrees into the next turn. The SHOWN bank keeps within one turn; a TYPED bank is laid as typed, in the head's own turn, so the road
 // rolls on into the next turn instead of unwinding. EVERY BANK DRAG LAYS IN THE HEAD'S TURN, past a turn too: the ghost's bank handle and the extra bank handle since
-// 2067c88, because they write the field and its rows (W4, W5 here; core-pieces-ui's D677 ghost row); Sculpt's bank handle and the bank brush since D677 (2), his
-// answer 6 of 2026-11-27 01:11 (briefs/t180_unmakeable_shapes.md:68; rows S1 to S3). (Corrected at D677 (2): until then this header said the drags kept his
-// 2026-10-06 rule; E's read of 2067c88 measured the ghost and extra handles already carrying.) Two holds at one turn stay, his to rule on: the ghost handle,
-// crossing a full turn from inside one, writes the field within one turn (350 + 20 lays 10, core-pieces-ui D259), and the extra bank handle holds at one turn of
-// its field (D641 R1, core-extra-bank-wind).
+// 2067c88, because they write the field and its rows (W4, W5 here; core-pieces-ui's ghost row); Sculpt's bank handle and the bank brush since 2026-11-27
+// (rows S1 to S3). (Corrected 2026-11-27: until then this header said the drags kept the
+// 2026-10-06 rule; a read of 2067c88 measured the ghost and extra handles already carrying.) Two holds at one turn stay, left open: the ghost handle,
+// crossing a full turn from inside one, writes the field within one turn (350 + 20 lays 10, core-pieces-ui), and the extra bank handle holds at one turn of
+// its field (core-extra-bank-wind).
 // Rows (W1 to W4 seen red on t180-fresh landing-1126-batch f3cd425 before the change; G6 G7 guard what must not move, green before and after):
 //   W1  from a head at −340 a typed −392 lays −340 → −392 one way, its steepest roll within 10% of the core's own for that target; the field then shows −32. And the mirror
 //   W2  an extra bank row past −360 (−392 after −360) is laid, not refused, and the road ends at −392
 //   W3  from a head past one turn (−392, shown −32) a typed −60 lays −392 → −420: the head's whole turns are carried, never unwound
 //   W4  from a head past one turn the unused extra bank handle offers the field value (−60, not −420), and a drag on it lays in the head's turn (on f3cd425 the
 //       change came out at −60, absolute); it is also the row that catches the offer read in the wrong turn (core-bank-carry-mutation.test.js B5)
-//   W5  (D677 (2), a guard) with the bank flowing through its marks, from a head past one turn the unused extra bank handle offers the field's value (−60), not
-//       the head's turn (−420): the offer's base in the flow branch (f3cd425 offers −60 too; E's mutant F1, B9 in the harness, removed it unseen by every row)
+//   W5  (a guard) with the bank flowing through its marks, from a head past one turn the unused extra bank handle offers the field's value (−60), not
+//       the head's turn (−420): the offer's base in the flow branch (f3cd425 offers −60 too; a mutant, B9 in the harness, removed it unseen by every row)
 //   G6  Close on a wound lap (the bank −392 at the head) gives the seam it gave on f3cd425: the same document bytes
 //   G7  a document wound to −4π (TEST 1's −720°), saved and opened, is the same bytes; and every test track in test/fixtures round-trips byte-identical
-// D677 (2) rows (S1 to S3 seen red on l-bankcarry-a 2067c88 before the change):
+// Rows S1 to S3 (seen red on l-bankcarry-a 2067c88 before the change):
 //   S1  a Sculpt bank drag of −10 on a piece rolling −340 → −392 moves its middle −366 → −376, each step by its share (2067c88: −16, unwound at the first step); the handle shows −16. And the mirror
 //   S2  a Sculpt bank drag across a full turn on a piece inside one turn (350 by +20) rolls on to 370, no step jumping round a turn (2067c88: wrapped to 10); the handle shows 10
 //   S3  the bank brush: by ±370 on upright road its centre rolls on to about ±370 (2067c88: ±10), +300 stays; a brush of −10 moves a piece at −366 exactly as its twin one turn up
@@ -169,10 +169,10 @@ test('G7 (guard): a document wound to −4π (−720°), saved and opened, is th
   for (const f of files) { const s = D.serialize(D.parse(fs.readFileSync(path.join(dir, f), 'utf8'))); assert.equal(D.serialize(D.parse(s)), s, `${f} round-trips byte-identical`); }
 });
 
-// ── D677 (2): SCULPT'S BANK DRAG CARRIES PAST A TURN (his answer 6 of 2026-11-27 01:11, lighthouse exo_memory/briefs/t180_unmakeable_shapes.md:68: a
+// ── SCULPT'S BANK DRAG CARRIES PAST A TURN (a
 // Sculpt bank drag on a piece wound past a turn carries on, as typing does, instead of unwinding). Sculpt's bank handle and the bank brush both go through
-// coreshell.js brushTo; until D677 (2) it sent on the delta that lands within one turn (his 2026-10-06 rule, 89b1859), so a piece rolling −340 → −392 dragged
-// by −10 unwound to −16. The handle's LABEL still shows the bank within one turn (D259, handles.js format).
+// coreshell.js brushTo; until 2026-11-27 it sent on the delta that lands within one turn (the 2026-10-06 rule, 89b1859), so a piece rolling −340 → −392 dragged
+// by −10 unwound to −16. The handle's LABEL still shows the bank within one turn (handles.js format).
 /** a shell whose third piece (index 2, 150 m) rolls from `a` to `b` degrees, selected in Sculpt; its middle bank in degrees */
 async function sculptOn(a, b) {
   const s = await createCoreShell({ autosaveMs: 0 });

@@ -1,6 +1,6 @@
 // core-pass-clearance.test.js: node --test app/test/core-pass-clearance.test.js
-// THE BUILDER REFUSES A PIECE THAT PASSES TOO CLOSE OVER THE TRACK (the user, 2026-11-02: "all you had to do was forbid building the track a little bit closer
-// because of the bulk of the underside"; the rule is src/validate/passclear.js). A crossing made with the core's own pieces: a straight, two 135° turns, a straight
+// THE BUILDER REFUSES A PIECE THAT PASSES TOO CLOSE OVER THE TRACK (2026-11-02: the bulk of the underside needs room;
+// the rule is src/validate/passclear.js). A crossing made with the core's own pieces: a straight, two 135° turns, a straight
 // back across the first. Rows:
 //   1  the straight back placed level with the first (they meet) is refused by name, saying where (km and piece of both passes) and how close, and nothing
 //      changes: no undo step, the same document

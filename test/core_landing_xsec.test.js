@@ -1,5 +1,5 @@
 // core_landing_xsec.test.js: node --test test/core_landing_xsec.test.js
-// D677 C1, THE LANDING'S CROSS-SECTION (the plan: lighthouse exo_memory/loop/plan_t180_cross_section_2026-11-26.md, section (c), rows C-1 to C-6).
+// THE LANDING'S CROSS-SECTION.
 // When the track ends in a flight, Extend's typed width, cup, edges and edge start are the landing's START, exactly as on an empty track
 // (`first`, src/core/extend.js); a field left blank carries the take-off's, as before. The landing still starts level at its flight's bank.
 //   C-1  the format already allows it: a landing whose cross-section differs from the take-off's round-trips and checks (no stored-data change)
@@ -117,7 +117,7 @@ test('C-3: an edge typed as the landing\'s start past the cap, or under the floo
   assert.equal(D.serialize(t), text);
 });
 
-// THE REPAIR ROUND (pane A's read of 9e79648, exo_memory/handback/p-c1-landing-read-A_2026-11-26.md, F1 to F3): Sharp's probe starts as the corner does, KIND too
+// THE REPAIR ROUND (a review of 9e79648): Sharp's probe starts as the corner does, KIND too
 const SHq = (deg) => ({ angle: (deg * Math.PI) / 180, ramp: 4 });
 const bowl = (o = {}) => extend(D.createDoc('probe'), { length: 200, family: 'bowl', ...o });
 test('C-4 (Sharp, KIND, A\'s F1): a cup typed as the landing\'s start after a PLAIN or a TUBE take-off\'s flight gives Sharp the tightest radius of a take-off already that cup (its probe is a cup, as the corner is)', () => {

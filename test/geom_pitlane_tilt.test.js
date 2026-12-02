@@ -1,10 +1,10 @@
 // geom_pitlane_tilt.test.js: node --test --test-concurrency=4 test/geom_pitlane_tilt.test.js. A pit lane leaving a MEASURED
-// font's tilted edge (D182: src/geom/fonts.js; the bowl's edge turns 15.5° from the centre's normal, the half-pipe's 30.6°).
+// font's tilted edge (src/geom/fonts.js; the bowl's edge turns 15.5° from the centre's normal, the half-pipe's 30.6°).
 // Stated before the test: at both joins the lane's inner edge IS the road's edge (≤ 1e-9 m) and runs along it (tangent within
 // 1e-5 rad over 1e-4 m); along the run the lane lies level in the road's frame (its up is the road's U, ≤ 1e-9); an edge past
 // 35° is refused by name (PIT_JOIN_NOT_FLAT).
-// AMENDED (D438, 2026-10-22, the rule changed: the lane "flips up towards the beginning and end, it should be smooth even"): this file held that the
-// lane's up IS the road's surface normal at its edge at both joins (G1 across the edge, D182). Now the lane lies level in the road's frame from leave
+// AMENDED (2026-10-22, the rule changed: the lane flipped up towards its beginning and end, and it must be smooth): this file held that the
+// lane's up IS the road's surface normal at its edge at both joins (G1 across the edge). Now the lane lies level in the road's frame from leave
 // to rejoin, so at the joins its up is the road's U too (≤ 1e-9). The no-step, along-the-edge and level-run checks are kept as they were.
 'use strict';
 const test = require('node:test');
@@ -37,7 +37,7 @@ for (const [font, side] of [['bowl', 'R'], ['half-pipe', 'L']]) {
       const a = lane.at(s), b = lane.at(s + dir * h);
       assert.ok(len(sub(a.inner, a.edge)) <= 1e-9, `inner vs edge at s ${s}`);
       assert.ok(ang(sub(b.inner, a.inner), sub(b.edge, a.edge)) <= 1e-5, `tangent at s ${s}`);
-      // AMENDED (D438): was `a.Ul` = the road's surface normal at its edge (Prof.normalAt); now the lane is level in the road's frame at the join too
+      // AMENDED: was `a.Ul` = the road's surface normal at its edge (Prof.normalAt); now the lane is level in the road's frame at the join too
       assert.ok(len(sub(a.Ul, a.U)) <= 1e-9 && Math.abs(a.phi) <= 1e-12, `the lane's up is the road's U at the join, level (s ${s}): ${len(sub(a.Ul, a.U))}`);
     }
     const mid = lane.at((lane.parts.run[0] + lane.parts.run[1]) / 2);
@@ -53,11 +53,11 @@ test('a lane is refused off an edge steeper than 35° (the reader\'s lip), and t
   assert.doesNotThrow(() => buildPitLane(b.path, b.segs, SPEC('R')));
 });
 
-// THE CHAIR'S EXAMPLE of real geometry at the new scale (D182 ripple): a lane off a 33 m measured bowl that REJOINS inside a
+// AN EXAMPLE of real geometry at the new scale: a lane off a 33 m measured bowl that REJOINS inside a
 // tight banked to -30°. Stated before the run: G1 and the edge's normal at both joins, and the lane mesh's join rows lie in
 // the road's tangent plane AT THE EDGE (≤ 1e-4 m, float32) with their normals the edge's (≤ 1e-5 rad), as geom-pitlane's
 // no-step test asks of a flat edge.
-// AMENDED (D438): the lane's up at the joins is the ROAD's U (level in the road's frame, banked with it), not the edge's normal; the no-step and
+// AMENDED: the lane's up at the joins is the ROAD's U (level in the road's frame, banked with it), not the edge's normal; the no-step and
 // along-the-edge check is kept, and the join rows are checked against the lane's own plane through the edge, as before (j.Ul is now the road's U).
 test('a lane off a 33 m bowl, rejoining in a tight banked -30°: no step, level in the road\'s banked frame at both joins, and the mesh join rows in that plane (AMENDED D438: was G1, the edge\'s own plane)', () => {
   const bowl = fontProfile('bowl', { width: 33 }), P = Prof.normalize(bowl), R = 102, turn = 88 * Math.PI / 180;

@@ -1,5 +1,5 @@
-// centreline.js: THE SCULPT GUARD (the user: a mode "to sculpt pieces once they are already put down, so they don't change the structure of the rest of the
-// track, it's mostly just banking and cupping tweaks"). Sculpt offers ONLY the shape channels (bank, cup, width, edge angle, edge start, wall rise, tube sweep); the guard is the
+// centreline.js: THE SCULPT GUARD (a mode to sculpt pieces once they are put down, mostly bank and cup tweaks, without changing the
+// rest of the track). Sculpt offers ONLY the shape channels (bank, cup, width, edge angle, edge start, wall rise, tube sweep); the guard is the
 // runtime proof that an edit made in it really left the CENTRELINE alone, and it REFUSES BY NAME when it did not (SCULPT_MOVES_CENTRELINE), so a future channel, or a piece whose
 // shape does feed the route (a closed tube's heartline is its width / 2π, adapter.js heartlineOf), can never move the rest of the track silently.
 //

@@ -1,6 +1,6 @@
 // validate_load_mutation.test.js: node --test test/validate_load_mutation.test.js   (under the heavy-run lock; about a minute)
-// D517 (pane E): the load path of src/validate/index.js had no mutant in any harness (core_cup_mutation's M35 reaches the cross-section the loads read,
-// M48 the joint step, core_jump_mutation's J1-J2b the jumps; none the load lines). Each mutant changes the D515 rules in ONE way (an exact string
+// The load path of src/validate/index.js had no mutant in any harness (core_cup_mutation's M35 reaches the cross-section the loads read,
+// M48 the joint step, core_jump_mutation's J1-J2b the jumps; none the load lines). Each mutant changes the load rules in ONE way (an exact string
 // replacement, in a temporary copy of src/ and app/validate-ui/), and the rows of test/validate_chassis.test.js that should notice run against the copy.
 // "Applied" means the replaced string occurs EXACTLY once; "caught" means at least one of those tests FAILED on the mutant. The CONTROL runs the whole
 // file on an unmutated copy first, so a copy missing a file cannot make every mutant look caught. The originals are never touched.
@@ -8,7 +8,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path');
-const IR = require('./inner_run.js');   // D352: a crashed inner run reads NOT TESTED
+const IR = require('./inner_run.js');   // A crashed inner run reads NOT TESTED
 const { spawnSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const TEST = 'validate_chassis.test.js';
@@ -54,7 +54,7 @@ function runMutant(m) {
     const args = ['--test', '--test-concurrency=1', '--test-reporter=tap', ...(m.pattern ? [`--test-name-pattern=${m.pattern}`] : []), path.join(dir, 'test', TEST)];
     const r = spawnSync(process.execPath, args, { cwd: dir, encoding: 'utf8', timeout: 300000, env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'NODE_TEST_CONTEXT')) });
     if (r.error) throw r.error;
-    const crashed = IR.crashes(r.stdout);   // D352: a file that died natively counts 1 failure and ran none of its tests: NOT TESTED, never caught
+    const crashed = IR.crashes(r.stdout);   // A file that died natively counts 1 failure and ran none of its tests: NOT TESTED, never caught
     if (crashed.length) throw new Error(IR.notTested(crashed));
     const L = r.stdout.split(/\r?\n/), get = (k) => Number((L.find((l) => l.startsWith(`# ${k} `)) || '').split(' ')[2]);
     if (!Number.isFinite(get('tests'))) throw new Error('the mutant run printed no summary:\n' + (r.stdout + r.stderr).slice(0, 2000));
@@ -66,7 +66,7 @@ test('control: the unmutated copy passes every row of validate_chassis.test.js',
   const r = runMutant({ id: 'control', file: null });
   assert.ok(r.tests >= 9, `only ${r.tests} tests ran`); assert.equal(r.fail, 0, r.failed.join(' | '));
 });
-// D352: a crashed inner run is no verdict. The stand-in puts the machine's crash (test/inner_run.js STANDIN) at the top of the first mutant's file
+// A crashed inner run is no verdict. The stand-in puts the machine's crash (test/inner_run.js STANDIN) at the top of the first mutant's file
 test('a crashed inner run reads NOT TESTED, never a verdict (the crash stand-in, D352)', () => {
   const m0 = MUTANTS[0], first = fs.readFileSync(path.join(ROOT, m0.file), 'utf8').split(/\r?\n/)[0];
   const said = IR.reading(() => { const r = runMutant({ ...m0, id: 'crash stand-in', from: first, to: IR.STANDIN + first }); return r.fail > 0 ? `caught: ${r.fail} of ${r.tests} failed` : `NOT CAUGHT: ${r.tests} test(s) all pass`; });

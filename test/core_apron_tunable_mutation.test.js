@@ -1,21 +1,21 @@
 // core_apron_tunable_mutation.test.js: node --test test/core_apron_tunable_mutation.test.js   (under the heavy-run lock: each mutant runs one row on a copy of the tree)
-// D680 merge (pane C): the mutants A's role 2 did not write (p-d680-apron-tunable-A_2026-11-29.md §6), for its new lines, and for the merge's own steps. In the frame of
+// The tunable apron's mutants, for its new lines and for the merge's own steps. In the frame of
 // apron_mutation.test.js: each mutation copies src/, tools/, app/ (without sounds/ and test/), the three test files below and the fixtures edge-preview.test.js reads to a
 // temp folder, makes ONE edit to one file of the copy, and runs the named row of the named test file against it. "Applied" means the edited text occurs exactly once
 // (else NOT APPLIED, a failure); "caught" means the named row FAILED, judged by its own line, run alone; a run that dies natively is NOT TESTED (test/inner_run.js),
 // never a verdict. The CONTROL runs the named rows on an unmutated copy, so a copy missing a file cannot make every mutant look caught. The original tree is never touched.
 //
 //   A  apron.js apronSettingsOf: the three defaults, and a set field read
-//   R  document.js the ranges (slope 0 to 30°, depth 1.2 to 3 m since D683): each bound, its edge, its number, and the open file's check
+//   R  document.js the ranges (slope 0 to 30°, depth 1.2 to 3 m): each bound, its edge, its number, and the open file's check
 //   W  saved only when set: document.js serialize and the setters' null, edgelay.js edgeOptsOf
-//   M  the merge's steps: edgelay.js layEdge passes the slope and the depth (M1 and M3 survived A's export row and are caught by export_apron row 30, written for
+//   M  the merge's steps: edgelay.js layEdge passes the slope and the depth (M1 and M3 survived the first export row and are caught by export_apron row 30, written for
 //      them); coreshell.js exportArgs passes the track's fields
 //   (edgeReachM with the depth is E20 of app/test/edge-preview_mutation.test.js, re-anchored at the merge)
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
-const IR = require('./inner_run.js');   // D352: a crashed inner run reads NOT TESTED
+const IR = require('./inner_run.js');   // a crashed inner run reads NOT TESTED
 const ROOT = path.join(__dirname, '..');
 
 const CORE = 'test/core_apron_tunable.test.js', EXP = 'app/test/export-apron-tunable.test.js', EDGE = 'app/test/edge-preview.test.js', XAP = 'test/export_apron.test.js';
@@ -25,7 +25,7 @@ const C1 = "a track that never set the slope or the depth has neither field", C2
   C6 = 'the measured ranges are the ones the sweep measured', X2 = 'the export reads them:', EO = 'edge options:', R30 = 'row 30:', R31 = 'row 31:';
 const DOC = 'src/core/document.js', AP = 'src/export/apron.js', EL = 'src/export/edgelay.js', SH = 'app/core/coreshell.js';
 const SLOPE = 's < APRON_SLOPE_MIN_DEG || s > APRON_SLOPE_MAX_DEG)', DEPTH = 'm < UNDERSIDE_MIN_M || m > UNDERSIDE_MAX_M)';
-// RE-ANCHORED BY NAME (D683): the ranges re-measured (slope 0 to 30°, depth 1.2 to 3 m); R9 and R12 test the new edges, the faults the same
+// RE-ANCHORED BY NAME: the ranges re-measured (slope 0 to 30°, depth 1.2 to 3 m); R9 and R12 test the new edges, the faults the same
 const RANGES = 'const APRON_SLOPE_MIN_DEG = 0, APRON_SLOPE_MAX_DEG = 30, UNDERSIDE_MIN_M = 1.2, UNDERSIDE_MAX_M = 3;';
 
 const MUTATIONS = [
@@ -57,8 +57,8 @@ const MUTATIONS = [
   { id: 'W3 setting the slope to null keeps it', file: DOC, from: 'checkDoc(s == null ? rest : { ...rest, edgeApronSlopeDeg:', to: 'checkDoc(s == null ? doc : { ...rest, edgeApronSlopeDeg:', test: CORE, caughtBy: C3 },
   { id: 'W4 setting the depth to null keeps it', file: DOC, from: 'checkDoc(m == null ? rest : { ...rest, undersideDepthM:', to: 'checkDoc(m == null ? doc : { ...rest, undersideDepthM:', test: CORE, caughtBy: C3 },
   { id: 'W5 the edge options carry fields the track never set', file: EL, from: 'for (const k of EDGE_FIELDS) if (doc[k] !== undefined) o[k] = doc[k];', to: 'for (const k of EDGE_FIELDS) o[k] = doc[k];', test: EDGE, caughtBy: EO },
-  // M: the merge's steps (the export lays the edge by edgelay.js layEdge since the merge; the preview's equality row cannot see an edit to it, A's export row can)
-  // RE-ANCHORED BY NAME (D683): layEdge hands the skin the plank too (the hull is shaped round it); M1's fault is the same, M5 is the plank's
+  // M: the merge's steps (the export lays the edge by edgelay.js layEdge since the merge; the preview's equality row cannot see an edit to it, the export row can)
+  // RE-ANCHORED BY NAME: layEdge hands the skin the plank too (the hull is shaped round it); M1's fault is the same, M5 is the plank's
   // M1, M5, M2 and M3's anchors gained the level flag layEdge now hands on (src/export/edgelay.js); each mutation is the one it was
   { id: 'M1 layEdge lays the skin at the default depth', file: EL, from: 'withUnderskin(scene, mesh, segs, { depthM: a.depthM, widthM: a.widthM, slopeDeg: a.slopeDeg, level: a.level })', to: 'withUnderskin(scene, mesh, segs, { widthM: a.widthM, slopeDeg: a.slopeDeg, level: a.level })', test: XAP, caughtBy: R30 },
   { id: 'M5 layEdge shapes the hull round the default plank', file: EL, from: 'withUnderskin(scene, mesh, segs, { depthM: a.depthM, widthM: a.widthM, slopeDeg: a.slopeDeg, level: a.level })', to: 'withUnderskin(scene, mesh, segs, { depthM: a.depthM })', test: XAP, caughtBy: R31 },
@@ -75,11 +75,11 @@ function copyTree() {
   fs.mkdirSync(path.join(dir, 'test', 'fixtures'), { recursive: true }); fs.mkdirSync(path.join(dir, 'app', 'test'));
   for (const f of [CORE, EXP, EDGE, XAP]) fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
   for (const f of FIXTURES) fs.copyFileSync(path.join(ROOT, 'test', 'fixtures', f), path.join(dir, 'test', 'fixtures', f));
-  // AMENDED BY NAME (D680 role 4, pane O): EDGE's lane-check rows require test/geom_fixtures.js (added at 398f130, self-contained); without it the copy of EDGE did not
-  // load and this harness's control was red from 398f130 on (found by the role-4 run; edge-preview_mutation.test.js tree() already copies it)
+  // AMENDED BY NAME: EDGE's lane-check rows require test/geom_fixtures.js (added at 398f130, self-contained); without it the copy of EDGE did not
+  // load and this harness's control was red from 398f130 on (found by a later run; edge-preview_mutation.test.js tree() already copies it)
   fs.copyFileSync(path.join(ROOT, 'test', 'geom_fixtures.js'), path.join(dir, 'test', 'geom_fixtures.js'));
-  // AMENDED BY NAME (D682 role 1b, pane O): the checker-lane rows (ec5864a) require ./palette-fakedom.js (it requires nothing); without it the copy of
-  // edge-preview.test.js did not load and this harness's control was red from ec5864a on (P's landing suite found it)
+  // AMENDED BY NAME: the checker-lane rows (ec5864a) require ./palette-fakedom.js (it requires nothing); without it the copy of
+  // edge-preview.test.js did not load and this harness's control was red from ec5864a on (a full suite run found it)
   fs.copyFileSync(path.join(ROOT, 'app', 'test', 'palette-fakedom.js'), path.join(dir, 'app', 'test', 'palette-fakedom.js'));
   return dir;
 }

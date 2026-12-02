@@ -1,7 +1,7 @@
-// Tests for src/validate/bounds.js: live physics bounds on the sculpt handles (the user, 12:22). For each handle the
-// packet names (length; curvature and ramps; pitch; bank; width; wall height; ψ), a document is built where that handle
+// Tests for src/validate/bounds.js: live physics bounds on the sculpt handles. For each handle
+// (length; curvature and ramps; pitch; bank; width; wall height; ψ), a document is built where that handle
 // meets a RED limit, and: the value AT the bound validates clean, and one quantum outside it turns red, through the same
-// validation, A's resolve and C's buildPath. node --test, no dependencies.
+// validation, the document's resolve and the geometry's buildPath. node --test, no dependencies.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
@@ -10,16 +10,16 @@ const { UNIT } = require('../src/doc/serial.js');
 const { handleBounds, probe, QUANTUM } = require('../src/validate/bounds.js');
 
 const DEG = Math.PI / 180;
-// The ripple (p-d182-ripple-E): this file names the words it relies on (test/pre_d182_words.js: the pre-D182 words), because it
-// tests a BEHAVIOUR, not the defaults. Under D182's measured words a straight is a 31 m bowl with 60° walls and a turn banks.
+// The ripple: this file names the words it relies on (test/pre_d182_words.js: the words from before the measured vocabulary), because it
+// tests a BEHAVIOUR, not the defaults. Under the measured words a straight is a 31 m bowl with 60° walls and a turn banks.
 const { appendOld } = require('./pre_d182_words.js');
 function doc(words) { let d = D.createDoc('t'); for (const [w, o, patch] of words) { d = appendOld(D, d, w, { speed: 60, ...o }); if (patch) d = D.editWord(d, d.words[d.words.length - 1].id, { handles: patch }); } return d; }
 
-/** The packet's test: at the bound it is clean, one quantum outside it is red, and the red names its source. */
+/** The test: at the bound it is clean, one quantum outside it is red, and the red names its source. */
 function edgeHolds(d, id, h, bounds, side, opts = {}) {
   const b = bounds.handles[h], stop = side === 'max' ? b.above : b.below;
   assert.strictEqual(stop.kind, 'red', `${h} ${side}: expected a red limit, got ${JSON.stringify(stop)}`);
-  // AMENDED (D517): the edge's sources include the ambers there, and D515's (the chassis line, the wall swerve) cite the lap that measured them, not a .md line
+  // AMENDED: the edge's sources include the ambers there, and the two chassis warnings (the chassis line, the wall swerve) cite what measured them, not a .md line
   assert.ok(stop.sources.every((s) => typeof s === 'string' && s.length > 0 && !/(FINDINGS|ARCHITECTURE)\.md|docs\/|§|\bD\d{3}\b/.test(s)), JSON.stringify(stop.sources));   // amended: the source is in plain words now, so no doc or decision reference reaches the screen
   const q = QUANTUM[UNIT[h]], at = b[side], out = at + (side === 'max' ? q : -q);
   const o = { ...opts, scope: bounds.scope };
@@ -37,7 +37,7 @@ test('length (a tight word): the shortest clean length, and one millimetre short
   assert.ok(b.handles.length.min < b.handles.length.value);
 });
 
-// AMENDED (D432): the bound ended at the 2 m stack, which is information since D432; it now ends where the road actually runs into itself (self-intersection,
+// AMENDED: the bound ended at the 2 m stack, which is now information, not a limit; it now ends where the road actually runs into itself (self-intersection,
 // the clip test in src/validate/index.js stacked()), a little further on (measured: 3.7695 rad, was 3.7578 at the stack)
 test('curvature (turn): swinging a tight word past its bound lays the track into itself (self-intersection), one quantum on', () => {
   const d = doc([['straight'], ['tight'], ['straight']]);
@@ -74,7 +74,7 @@ test('bank on a CSP export has no red limit: the bound is the document range, an
   assert.strictEqual(b.handles.roll1.above.kind, 'range');
 });
 
-// AMENDED (D432): the bound ended at the 2 m stack, which is information since D432; it now ends where the two sides of the U-turn meet (self-intersection,
+// AMENDED: the bound ended at the 2 m stack, which is now information, not a limit; it now ends where the two sides of the U-turn meet (self-intersection,
 // the clip test), wider than before (measured: 44.59 m, was 39.93 at the stack)
 test('width (a wall-ride): widened past its bound, the two sides of the U-turn meet; at the bound it is clean', () => {
   const d = doc([['straight'], ['wall-ride'], ['straight']]);
@@ -116,8 +116,8 @@ test('amber is reported inside the red bounds: amberMax ≤ max, and a faster wo
   const b = handleBounds(d, 'w2', { handles: ['climb'], step: 1 });
   const h = b.handles.climb;
   assert.ok(h.amberMax != null && h.amberMax < h.max, JSON.stringify(h));
-  // one quantum past amberMax the word is amber (a load amber) but still not red. AMENDED (D517): the first load amber a climbing word meets is now the
-  // 40 g chassis line (D515), before the proven 90 g
+  // one quantum past amberMax the word is amber (a load amber) but still not red. AMENDED: the first load amber a climbing word meets is now the
+  // 40 g chassis line, before the proven 90 g
   const past = probe(d, 'w2', 'climb', h.amberMax + QUANTUM[UNIT.climb], { step: 1, scope: b.scope });
   assert.strictEqual(past.ok, true); assert.ok(past.amberList.some((x) => x.reason === 'load-on-the-chassis' || x.reason === 'load-above-proven'), JSON.stringify(past.amberList.map((x) => x.reason)));
 });

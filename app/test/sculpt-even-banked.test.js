@@ -1,7 +1,7 @@
 // sculpt-even-banked.test.js: node --test app/test/sculpt-even-banked.test.js
-// Sculpt's EVEN on a BANKED turn through the shell (D678): the registration's rows K1 to K6 on Bhold, B- and B-0 from the untouched road and from one and eight
+// Sculpt's EVEN on a BANKED turn through the shell: rows K1 to K6 on Bhold, B- and B-0 from the untouched road and from one and eight
 // strokes of the Width tool (U, W1, W8), and the release's sentence on B+ and B+0 (P1 to P4), where the bank rolls along the run and the new middle's line leaves
-// the road (lighthouse exo_memory/handback/p-d678-even-build-A_2026-11-27.md, section 1.3; probe 3's fixtures, test/even_fixtures.js). The level is the drag of
+// the road (the fixtures are test/even_fixtures.js). The level is the drag of
 // the run's right-edge width handle, the left edge held, to 16 m.
 'use strict';
 const test = require('node:test');
@@ -25,7 +25,7 @@ for (const fx of ['Bhold', 'B-', 'B-0']) {
     test(`K1-K6: ${fx} from ${start}: Even levels the banked turn to 16 m, the left edge held, the centre in the plane of the road as built, the bank as found`, async () => {
       const base = F.fixture(fx), sh = await F.startOf(base, start), st0 = F.present(sh), run = F.runPieces(st0);
       evenDrag(sh, run, 'left', 16);
-      await sh.whenEvenChecked();   // AMENDED BY NAME (D678 repair, item 1): the sentence lands after the release, so P4 reads it once the check is done
+      await sh.whenEvenChecked();   // AMENDED BY NAME: the sentence lands after the release, so P4 reads it once the check is done
       const d = F.present(sh), S = F.stations(F.RUN.lo, F.RUN.hi);
       assert.notEqual(d, st0, msg(sh));
       assert.deepEqual(F.redsLacked(d, base), [], 'K1: no red the untouched road lacks');
@@ -33,7 +33,7 @@ for (const fx of ['Bhold', 'B-', 'B-0']) {
       assert.ok(held <= 0.01, `K2: the held edge is ${held} m from the untouched road's`);
       const c = F.centreOff(d, st0);
       assert.ok(c.off <= 0.01, `K3: the centre is ${c.off} m off its target at ${c.at}`);
-      // K4 and K5 AMENDED (D678, the packet's "Amended 17:4x" item 1): within one stored step, no longer bit for bit. Even cuts the knots over the window's reaches,
+      // K4 and K5 AMENDED: within one stored step, no longer bit for bit. Even cuts the knots over the window's reaches,
       // so the cut spans' new points (the bank's among them) are stored at each channel's step (test/even_fixtures.js outsideChanges)
       assert.deepEqual(F.outsideChanges(d, st0).slice(0, 5), [], 'K4: outside the window, nothing past one stored step');
       const step = F.stepOf('phi') * (1 + 1e-9);
@@ -58,7 +58,7 @@ for (const fx of ['B+', 'B+0']) {
   test(`P1-P3: ${fx}: Even is laid, and where the new middle's line leaves the road the release says so in plain words with the place and three figures`, async () => {
     const base = F.fixture(fx), sh = await F.shellOn(base), run = F.runPieces(base);
     evenDrag(sh, run, 'left', 16);
-    await sh.whenEvenChecked();   // AMENDED BY NAME (D678 repair, item 1): the sentence lands after the release, off the page; P2 and P3 read it once it has
+    await sh.whenEvenChecked();   // AMENDED BY NAME: the sentence lands after the release, off the page; P2 and P3 read it once it has
     const d = F.present(sh), m = msg(sh);
     assert.notEqual(d, base, 'P1: laid');
     sh.undo(); assert.equal(D.serialize(F.present(sh)), D.serialize(base), 'P1: one undo step'); sh.redo();
@@ -66,7 +66,7 @@ for (const fx of ['B+', 'B+0']) {
     const a = centreLoads(base), b = centreLoads(d), hit = [...b].filter(([s, v]) => s >= F.WIN.w0 && s <= F.WIN.w1 && v < 0 && a.get(s) >= 0);
     assert.ok(hit.length > 0, 'the fixture has a red the untouched road lacks (probe 3)');
     const [at] = hit.reduce((x, y) => (y[1] < x[1] ? y : x));
-    // AMENDED BY NAME (D678, the packet's "Amended 17:4x" item 1): Even now cuts the knots over the window's reaches, so the old road's piece is cut to the level's
+    // AMENDED BY NAME: Even now cuts the knots over the window's reaches, so the old road's piece is cut to the level's
     // knots first (document.js insertKnotsRoundOnce: the road as it was, within half a stored step) and then takes the new middle's l and h
     const cutTo = (P, Q) => D.insertKnotsRoundOnce(P, Q.knots.filter((k) => !P.knots.includes(k)));
     const middle = { ...base, pieces: base.pieces.map((P, i) => (d.pieces[i] === P || P.type !== 'road' ? P : { ...cutTo(P, d.pieces[i]), channels: { ...cutTo(P, d.pieces[i]).channels, l: d.pieces[i].channels.l, h: d.pieces[i].channels.h } })) };

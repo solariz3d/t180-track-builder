@@ -1,5 +1,4 @@
-// finish.js: FINISH TO START (the user, 2026-10-12, ELYSIUM: "the one thing that comes to my mind as the main problem to me right now is how hard it
-// is to align the last turn onto the starting straight by hand"; and to the proposal "Yes"). Close bends the pieces the user built until the end meets the
+// finish.js: FINISH TO START (2026-10-12, ELYSIUM: aligning the last turn onto the starting straight by hand is hard). Close bends the pieces the user built until the end meets the
 // start, and on ELYSIUM every window it offers refuses (the last piece cannot reach within 214 m; the last 20 or 40% would roll the road 7.5°/m, six times
 // the bar). Finish to start ADDS road instead and moves nothing the user built:
 //
@@ -66,7 +65,7 @@ const NEAR_M = 1, NEAR_RAD = ROLL_FREE, NEAR_PIECES = 6, NEAR_ITER = 6;
 //     the next route, a full circle, closes. So when Close refuses a laid road, and the road AS LAID already meets the start within
 //     Close's own bars (MET_M, the closed path's 1 mm, as close.js tolM; and MET_TOL on every other row Close solves, the heading, pitch, bank and each joined
 //     channel's value and slope at the seam), it is taken as laid: there is nothing to bend. Close is still tried first, so a route it closes is unchanged.
-//     MET_TOL (chosen): 1e-6, a seam kink of 0.00006°, against Close's 1e-9; the straights here meet to 1.3e-8 rad (the user's own Turn by pieces' heading)
+//     MET_TOL (chosen): 1e-6, a seam kink of 0.00006°, against Close's 1e-9; the straights here meet to 1.3e-8 rad (the track's own Turn by pieces' heading)
 //   · a straight under MIN_STRAIGHT_M (10 m) was never laid, so at 8 m the route laid nothing at all. A route with no turn is laid whatever its length from
 //     MIN_STRAIGHT_ALONE_M (NEAR_M: an end nearer than that is the bend above), and at its exact length, since nothing else in it can take up a rounded metre
 const MET_M = 1e-3, MET_TOL = 1e-6, MIN_STRAIGHT_ALONE_M = NEAR_M;
@@ -190,11 +189,11 @@ function closerLoad(doc, from) {
   return { side, out, curved };
 }
 
-// (The user, 2026-10-22, TEST TRACK 10: "there needs to be a nuance for banking in large curves like that to support the car better".)
+// (2026-10-22, TEST TRACK 10: large curves need banking to support the car.)
 // THE FINISH BANKS THE CURVES IT MAKES. Its turns were laid flat: on TEST TRACK 10 the closer leaned −0.9° on average, 453 curved stations
 // leaning out, and the side load at the design speed reached 10.68 g. Each new piece is banked by BANK_SHARE of the balance bank at the validator's design speed,
 // −atan(v²·k/g) (the sign measured in the normal and the flipped frame; 0.75 leaned TEST TRACK 10's closer as the
-// user's own hand bank before it does, 53.8° against 53.2°), so a gentle curve gets its small share and a straight none. The bank follows the curvature, so it
+// track's own hand bank before it does, 53.8° against 53.2°), so a gentle curve gets its small share and a straight none. The bank follows the curvature, so it
 // eases in with the curve, and it is RATE-LIMITED: at 460 km/h the balance bank is steepest near a straight (atan's slope is largest at 0), so a curve that eases
 // out in a knot or two would roll the road several degrees a metre (TEST TRACK 10's last turn into the seam: 2.19°/m at 0.75). The bank's control points along the
 // window, in lap order through the joints, are pinned to the laid bank at every joint (each piece's first two and last two points), and then limited, forward and
@@ -203,9 +202,9 @@ function closerLoad(doc, from) {
 // route's, close, swap that bank for the closed route's, close again (the bank row). Bank rolls the road about its centreline and does not move it, so the closure
 // is the same. A backstop: if the road still rolls past the amber on the window, the share is scaled down.
 const BANK_SHARE = 0.75, BANK_TRIES = 3, BANK_ROLL = 0.9, V_DESIGN = MACH6.designSpeedKmh / 3.6;
-// (The user, 2026-10-22 21:33: "where the pieces connect there is too big of a bump".) The rate limit bounded how fast the bank
+// (2026-10-22: too big a bump where the pieces connect.) The rate limit bounded how fast the bank
 // turned but not how suddenly that rate started, so at each pinned joint the roll rate jumped from 0 to the cap in one knot, felt 8.4 m out as a step in the
-// surface's vertical curvature (95.9 °/100 m at TEST TRACK 10's p41|p42, against 21.7 at his own joints' 90th percentile). BANK_ACCEL bounds the change of the
+// surface's vertical curvature (95.9 °/100 m at TEST TRACK 10's p41|p42, against 21.7 at the track's own joints' 90th percentile). BANK_ACCEL bounds the change of the
 // control polygon's slope per metre (rad/m²): at a C1 joint the outer-wheel step is about 8.4 m · 2·BANK_ACCEL, so 21.7 °/100 m (0.00379 /m) allows 2.26e-4.
 // It acts on the added bank, like the rate limit: the pins already keep it off any roll the route lays (a roll straight is not banked), so bounding the total
 // instead changed nothing on any track measured, and was removed.
@@ -227,9 +226,9 @@ const bankOf = (k, share) => -share * Math.atan((V_DESIGN * V_DESIGN * k) / G);
  * keeps the roll-off tail an earlier press left it). On a lap whose upright pieces carry no bank, carried is 0 everywhere and the plan is byte for byte the one
  * without it (closejob's single press after Close: byte-equal on the public laps and on both private tracks, app/test/core-bank-lap-pins.test.js); on a lap a
  * press has banked, the bounds are already met by what it carries and the plan is 0 to the quantum. On a lap whose upright pieces carry a bank of their own
- * under ROLL_FREE (TEST 10 closed by a plain bend of its last piece: p1 wobbles 0.19° from the seam row, p9 0.07° from his roll's end) the first press brings
+ * under ROLL_FREE (TEST 10 closed by a plain bend of its last piece: p1 wobbles 0.19° from the seam row, p9 0.07° from the user's roll's end) the first press brings
  * the total to the plan where the earlier press added the plan on top of the wobble: up to 0.71° apart on p1 there. Close's own press on the same track is byte-equal.
- * A bank he laid under ROLL_FREE on purpose is another matter and is kept: see the joint-pin rule at the box below.
+ * A bank the user laid under ROLL_FREE on purpose is another matter and is kept: see the joint-pin rule at the box below.
  */
 function bankPlan(kFrom, window, share, uprightSet, relax = () => false, { flips = false, rollScale = 1, carried = null } = {}) {
   const road = window.filter((p) => kFrom.pieces[p].type === 'road'), rate = (rollScale * BANK_ROLL * ROLL_AMBER_DEG_M * Math.PI) / 180, seq = [];
@@ -253,7 +252,7 @@ function bankPlan(kFrom, window, share, uprightSet, relax = () => false, { flips
   // pinned (`flips` is that list of stretches, [s0, s1] in metres along the lap)
   if (flips) for (const [a, b] of flips) {
     let lo = -1, hi = -1; for (let k = 0; k < seq.length; k++) { if (seq[k].s < a) lo = k; else if (seq[k].s > b && hi < 0) hi = k; }
-    // a piece is named as eased only where a pin takes away a bank the plan would have given (his own bank and a straight's plan none already: TEST 10's p10, p20)
+    // a piece is named as eased only where a pin takes away a bank the plan would have given (the user's own bank and a straight's plan none already: TEST 10's p10, p20)
     for (let k = Math.max(0, lo); k <= (hi < 0 ? seq.length - 1 : hi); k++) { if (seq[k].t !== seq[k].e) eased.add(seq[k].p); seq[k].t = seq[k].e; seq[k].share = 0; seq[k].pinned = true; }
   }
   // THE PLAN IS C2 AT EVERY JOINT. BANK_ACCEL bounds how fast the polygon's slope may change, so at a
@@ -262,7 +261,7 @@ function bankPlan(kFrom, window, share, uprightSet, relax = () => false, { flips
   // lap. A channel's end curvature is linear in its last three control points and its start curvature in its first three (continuity.js's closed forms, the same
   // weights as close.js curvRow), so "the added bank's curvature does not step across this joint" is one linear equality on six points: a convex set like the rate
   // and acceleration bounds, projected onto in the same sweeps (the pins never moved). At a joint the plan leaves to a piece outside the window (the window's two
-  // ends; on a lap, the seam and the joints into his own banked curves) the other side's added bank is 0 everywhere, so the row reads "0 curvature here": with
+  // ends; on a lap, the seam and the joints into the user's own banked curves) the other side's added bank is 0 everywhere, so the row reads "0 curvature here": with
   // the two pinned points that is the third point at 0 too. At a relaxed joint the later piece's first two points follow the earlier piece (the slope
   // rule below), so their weights fold into the earlier piece's last two. The ease itself is not a quintic: the plan is not a ramp between two levels but the
   // curvature's share under rate and acceleration limits, and the equality keeps its shape while the limits still bound it (an ease laid over the limited plan
@@ -294,17 +293,17 @@ function bankPlan(kFrom, window, share, uprightSet, relax = () => false, { flips
   //   point must be 0 too and every corner reaches its exit a knot later: 24.4° at the last curved station against 32.5° (5° allowed), and the
   //   20 m flip's second corner leaving at 38.5° against 50.9°. The tail on the straight is the smaller change and the better road; "a straight gets none" reads
   //   "none of its own" now (core_finish_bank row 4, core_close_banks_lap row 9, amended by name).
-  // THE PLAN NEVER TAKES AWAY A BANK HE LAID. A piece is HIS when a point its JOINTS pin carries a bank (a straight he banked
-  // 3° has 3° at both pinned ends, a gentle curve carried at 3° the same, his roll to 3° has 3° at its far end); a piece this press laid has its joint pins at
+  // THE PLAN NEVER TAKES AWAY A BANK THE USER LAID. A piece is THE USER'S when a point its JOINTS pin carries a bank (a straight the user banked
+  // 3° has 3° at both pinned ends, a gentle curve carried at 3° the same, a roll to 3° has 3° at its far end); a piece this press laid has its joint pins at
   // upright, or at a relaxed joint none. The joint pins decide because THE PRESS NEVER MOVES A PIN: a second press reads the same answer and solves the first
   // press's system. (Not a flip's pins: on TEST 10 closed by a bend, a flip pinned inside the 1,000 m p1 carried the seam row's 0.19° wobble and made the whole
-  // piece his, 12° off the earlier press's.)
-  // On a piece of his a free point's FAR SIDE is its share, or the bank it carries when that is larger and leans the same way; its box runs from the FLOOR (the
-  // least his joint pins carry the piece's way, the sign of its shares; 0 across a roll from upright) to that far side; a ringing or tail point keeps its open
+  // piece the user's, 12° off the earlier press's.)
+  // On a piece of the user's a free point's FAR SIDE is its share, or the bank it carries when that is larger and leans the same way; its box runs from the FLOOR (the
+  // least its joint pins carry the piece's way, the sign of its shares; 0 across a roll from upright) to that far side; a ringing or tail point keeps its open
   // far side but, when the floor is above 0, not its open near one; and it starts at its far side, except where the share rings (there the start stays the
-  // share: the bent TEST 10's p1, his by a 0.19° wobble at its end, went 12° off the earlier press's from a start at the wobble where its share leans the other way). So
+  // share: the bent TEST 10's p1, the user's by a 0.19° wobble at its end, went 12° off the earlier press's from a start at the wobble where its share leans the other way). So
   // the straight at 3° starts and stays there, the curve at 3° with a 7° share starts at 7° and is never taken under 3°, the roll keeps its shape, and a bank
-  // carried the other way is replaced. On a piece that is not his every box and start is as before
+  // carried the other way is replaced. On a piece that is not the user's every box and start is as before
   const q = 10 ** -D.DEC.phi, hisOf = new Map();
   for (const p of road) {
     const pts = seq.filter((x) => x.p === p), pins = pts.filter((x) => x.joint), d = Math.sign(pts.reduce((a, x) => a + x.share, 0)) || Math.sign(pins.reduce((a, x) => a + x.e, 0)) || 1;
@@ -383,13 +382,13 @@ function banked(doc, plan, minus = null, still = -1) {
   return D.checkDoc({ ...doc, pieces: doc.pieces.map((P, p) => (!plan.has(p) || (still >= 0 && plan.get(p).every((x) => Math.abs(x) <= still)) ? P : { ...P, channels: { ...P.channels, phi: P.channels.phi.map((ph, i) => ph + plan.get(p)[i] - (minus ? minus.get(p)[i] : 0)) } })) });
 }
 /**
- * (The user, 2026-10-22: "how the banking and cupping connects to the end of the track doesnt work right"): THE CUP COMES HOME OVER THE CLOSER. The new
+ * THE CUP COMES HOME OVER THE CLOSER. The new
  * road carried the end's cup to the start line and left the seam's cup row to pull it to p1's in the last 30–40 m (37.3° → 10° on TEST TRACK 10, 0.54–1.38 °/m,
- * where his own road never changes its cup faster than CUP_RATE_DEG_M, 0.021 °/m). Here the laid route's cup is moved by Δ·σ along the window (LINEAR, the
+ * where its own road never changes its cup faster than CUP_RATE_DEG_M, 0.021 °/m). Here the laid route's cup is moved by Δ·σ along the window (LINEAR, the
  * slowest a closer of that length allows), σ by each control point's Greville position over the window's length, Δ = p1's first cup less the laid end's: the
- * cup then reaches p1's at the start line, so the seam row has nothing left to do and the bank's return at the seam is no longer on top of it. (The user,
- * 2026-10-25, TEST 10: "there is still a bump its not smooth"): the ease is the C2 quintic 6σ⁵ − 15σ⁴ + 10σ³ (extend.js smoother) wherever its peak,
- * 1.875·Δ/length, stays under CUP_RATE_DEG_M, so the cup's curvature along s is 0 at his last joint and at the start line and the seam carries no curvature
+ * cup then reaches p1's at the start line, so the seam row has nothing left to do and the bank's return at the seam is no longer on top of it. (2026-10-25,
+ * TEST 10: a bump was left): the ease is the C2 quintic 6σ⁵ − 15σ⁴ + 10σ³ (extend.js smoother) wherever its peak,
+ * 1.875·Δ/length, stays under CUP_RATE_DEG_M, so the cup's curvature along s is 0 at the last joint and at the start line and the seam carries no curvature
  * step under the wheels; where the quintic would be too fast the ease is LINEAR, as it was first built (a smootherstep ease was tried first and its peak went over
  * 0.021 on 14 of 45 short test closers; the joints read within 0.2 °/100 m of it), the slowest a closer
  * of that length allows. Where even Δ/length is over CUP_RATE_DEG_M the closer is too short to do better: the cup still comes home, and
@@ -402,7 +401,7 @@ function cupHome(laid, window) {
   const last = laid.pieces[road[road.length - 1]], delta = F.channels.c[0] - D.pieceEnd(last).c.v;
   if (!(Math.abs(delta) > 1e-9)) return laid;
   let s0 = 0; const startOf = new Map(); laid.pieces.forEach((P, p) => { startOf.set(p, s0); s0 += P.length || 0; });
-  // σ = (ξ − ξ₁)/(z − ξ₁), from the first piece's SECOND Greville abscissa ξ₁ (the last point held for his last joint) to
+  // σ = (ξ − ξ₁)/(z − ξ₁), from the first piece's SECOND Greville abscissa ξ₁ (the last point held for the last joint) to
   // the last piece's SECOND-TO-LAST one z (the first of the two points that sit at p1's cup, so where p1 starts flat the seam's C1 row has nothing to do). Every
   // span between then runs at Δ/(z − ξ₁), and the held points lie on the line (σ ≤ 0 or ≥ 1 there). Measured from the window's start, the third point already
   // carried Δ·ξ₂/L while the first two were held, so the first free span ran at 1.5 × Δ/L and the lap read 1.27–1.30 × (three laps with Δ/L under 0.021
@@ -430,11 +429,10 @@ function bankRollPeak(doc, window) {
   return V._internal.rollRates(S, (i) => segments[S[i].seg].kind !== 'gap', !!doc.closed, path.lengthM).filter((q) => ids.has(segments[S[q.i].seg].id)).reduce((m, q) => Math.max(m, q.rate), 0);
 }
 /**
- * (The user, 2026-10-23: "closing a loop should bank"; "all closed loops after if the turns and curves need to be banked, so its not just fixing the one
- * section of the track itself, it is the closed loop generator gaining the nuance".) THE CLOSED LAP BANKED, not only the road Finish adds. Every
+ * THE CLOSED LAP BANKED, not only the road Finish adds. Every
  * UPRIGHT road piece of a closed lap (every bank point within ROLL_FREE of the start's) is banked by BANK_SHARE of the balance bank at the design speed, through
  * bankPlan: its rate (BANK_ROLL) and acceleration (BANK_ACCEL) limits, C1 at every joint, and the share scaled down while the lap rolls past the amber.
- * Not banked: a piece he banked or rolled himself (a bank point past ROLL_FREE: his bank stays byte for byte, and the joints into it keep it), a piece that is
+ * Not banked: a piece the user banked or rolled (a bank point past ROLL_FREE: that bank stays byte for byte, and the joints into it keep it), a piece that is
  * not LEVEL (the road's up within LEVEL_DEG of the world's at every station: a loop, its way in and out, a steep ramp; measured on TEST TRACK 10's copy, the
  * loop's exit stores a bank of 0 at a pitch of −90° to −15° and was banked by 54° before this), a tube, a piece that is not road, and the road a pit lane runs
  * beside (its leave anchor's piece to its rejoin's). Finish's own banked pieces are not upright, so they stay as
@@ -463,7 +461,7 @@ function pitPieces(doc) {
  * of the other sign, when that gap is within the distance the bank needs to come down to LEAN_OUT_DEG at the plan's rate cap, (held − LEAN_OUT_DEG) / rate,
  * plus a sample at either end. HELD is the bank the plan can still hold at the last turning sample: the most of any earlier sample's share less the most the
  * bank can fall since it, from rest at BANK_ACCEL up to the rate cap (fall); about 67 m after an R 300 corner with a 20 m transition, and less after a curve
- * that unwinds over a long run-out (his TEST 10's p21|p22: the stretch's PEAK share, f2459fe's bound, pinned it and changed his lap by 23°). A jump ends a
+ * that unwinds over a long run-out (TEST 10's p21|p22: the stretch's PEAK share, f2459fe's bound, pinned it and changed that lap by 23°). A jump ends a
  * stretch. The gaps the bound leaves unpinned are returned too, as `gaps` ([s0, s1, the far run's sign]): bankLap pins one when its plan still leans out there.
  * bankPlan pins the bank at none across each flip; core_close_banks_lap reads its flip zones from this same function, so the plan and the rows cannot disagree.
  * rollScale: the plan's rate cap as scaled (bankLap).
@@ -517,12 +515,12 @@ function bankAtS(doc, s) { let s0 = 0; for (const P of doc.pieces) { const L = P
 function bankLapRun(doc, info = {}) {
   if (!doc.closed || !doc.pieces.length || doc.pieces[0].type !== 'road') return { doc };
   const upright = D.valuesAt(doc.pieces[0], 0).phi, lane = pitPieces(doc), curved = (p) => doc.pieces[p].channels.kh.some((k) => Math.abs(k) > CURVED_KH);
-  // the pieces the level rule holds back are named by the PLAN-BANK test, not by `curved`: his TEST 10 loop's stored kh peaks
+  // the pieces the level rule holds back are named by the PLAN-BANK test, not by `curved`: the TEST 10 loop's stored kh peaks
   // just under CURVED_KH, and the plan would have banked it about 52° had it been level, but the press said nothing. A piece is named when the share bank of
   // its stored turn is over ROLL_FREE at some point (a bank under ROLL_FREE is what this file reads as upright, so one withheld is nothing to say)
   const planned = (p) => doc.pieces[p].channels.kh.some((k) => Math.abs(bankOf(k, BANK_SHARE)) > ROLL_FREE);
   const flat = []; doc.pieces.forEach((P, p) => { if (P.type === 'road' && !P.tube && !lane.has(p) && P.channels.phi.every((ph) => Math.abs(ph - upright) <= ROLL_FREE)) flat.push(p); });
-  // nothing on the lap is both upright and curved (every curve his own bank: TEST TRACK 10, ELYSIUM, the reported save): nothing to bank, and no path built
+  // nothing on the lap is both upright and curved (every curve the user's own bank: TEST TRACK 10, ELYSIUM, the reported save): nothing to bank, and no path built
   if (!flat.some(curved)) return { doc };
   const reads = lapReads(doc), level = (P) => reads.lowUp.has(P.id) && reads.lowUp.get(P.id) >= Math.cos(LEVEL_DEG * DEG);
   const lap = flat.filter((p) => level(doc.pieces[p]));
@@ -567,16 +565,16 @@ function bankLapRun(doc, info = {}) {
     }
     return { out: { doc, withheld, none: 'every curve it could bank would lean out of its turn' }, plan };
   };
-  // A SECOND PRESS CHANGES NOTHING. A piece the first press banked past ROLL_FREE read as his own bank on the next, so the
+  // A SECOND PRESS CHANGES NOTHING. A piece the first press banked past ROLL_FREE read as the user's own bank on the next, so the
   // next press planned the pieces it had banked by less than ROLL_FREE against different pins (the joint into a piece now outside the plan) and moved them
   // again (p3 of the looped lap: 1.06 → 1.92 → 2.78 → 3.65° over four presses). With `carried` (bankPlan) the plan is what the bounds still allow on top of the
   // bank a piece carries, but the sweeps find a different point of a different system, so the plan is not 0 to the quantum unless the SYSTEM is the first
   // press's. It is found again from the lap itself: every road piece carrying a bank past ROLL_FREE is tried as the press's own (`mine`) and the plan is run
-  // with it in the set; the pieces the plan would still change the most are his own bank after all and are dropped (the farthest half each round: a piece of
-  // his beside one of the press's moves that one a little too; a piece the plan could not move at all is his, see below), and the plan is run again without
+  // with it in the set; the pieces the plan would still change the most are the user's own bank after all and are dropped (the farthest half each round: a piece of
+  // the user's beside one of the press's moves that one a little too; a piece the plan could not move at all is the user's, see below), and the plan is run again without
   // them, until it changes none of them to the quantum. On a lap this press banked, the first run is the first press's system on the same inputs (the rows'
   // constants differ by the first press's own residual, under 1e-12), so the plan is 0 at every point of `mine` and of the rest, and the lap is handed back as
-  // it is. On a lap of his own banks every candidate is dropped within a few runs and the press is the earlier press's, a few plans dearer (TEST 10 closed by a bend: 0.3 s
+  // it is. On a lap of the user's own banks every candidate is dropped within a few runs and the press is the earlier press's, a few plans dearer (TEST 10 closed by a bend: 0.3 s
   // → 0.8 s; TEST TRACK 10, no such piece: the same). A press that scaled its share (its roll would have passed the amber) or withheld a piece is not found
   // again this way (the share and the withheld set are not on the lap), and its second press is still as the earlier press's; Dykstra's projection, which lands on the ONE
   // nearest point of the bounds, would make the second press exact on those too (noted for after 0.4.21).
@@ -584,12 +582,12 @@ function bankLapRun(doc, info = {}) {
   for (;;) {
     const r = press(mine);
     if (!mine.length) return r.out;
-    // a candidate the plan could not move at all (no point free of the pins, a flip's stretch and the window's edge rows: a six-point piece of his on its own,
+    // a candidate the plan could not move at all (no point free of the pins, a flip's stretch and the window's edge rows: a six-point piece of the user's on its own,
     // TEST 10's p13 and p15) is still by that alone and is never the press's (the press banks nothing there): it counts as farthest and goes first
     const most = (p) => (r.plan && r.plan.has(p) && r.plan.free.has(p) ? Math.max(...r.plan.get(p).map(Math.abs)) : Infinity), top = Math.max(...mine.map(most));
     if (!r.out.none && top <= BANK_STILL) return r.out;
-    // his own bank is far from the plan's on it (tens of degrees); a piece of this press's bank beside it is moved by its company a little (p1 of the t10-shaped
-    // lap: 3.7° with his roll straight in the set, 1e-11 without). The farthest half goes each round, so his pieces go first and the press's stay
+    // the user's own bank is far from the plan's on it (tens of degrees); a piece of this press's bank beside it is moved by its company a little (p1 of the t10-shaped
+    // lap: 3.7° with its roll straight in the set, 1e-11 without). The farthest half goes each round, so the user's pieces go first and the press's stay
     const drop = Number.isFinite(top) && top > BANK_STILL ? mine.filter((p) => most(p) >= top / 2) : mine;   // an attempt that fails as a whole (`none`) still says which candidates are farthest
     mine = mine.filter((p) => !drop.includes(p));
   }
@@ -685,7 +683,7 @@ function finishToStart(doc, { radii = RADII_M, rollGuess = ROLL_PEAK_OVER_MEAN }
     // a route that leans out is never taken; the search goes on to the next (`out`, the least of them, is kept for the refusal). On a lap
     // whose own turn is tight, roll-last closed leaning out at 1,171 of 1,172 curved stations (9.22 g) and was taken for its lower side load. Of the routes
     // that pass, the first in the order they have always been tried is still taken: ranking them by side load was measured three ways and each broke a rule
-    // already held (R 900 detours of 10–11 km on his two tracks; core_finish row 6's one-turn finish; row 12's
+    // already held (R 900 detours of 10–11 km on two saved tracks; core_finish row 6's one-turn finish; row 12's
     // compact roll-last road).
     let best = null, left = 0, worstRoad = null, out = null;
     for (const r0 of all) {
@@ -729,7 +727,7 @@ function finishToStart(doc, { radii = RADII_M, rollGuess = ROLL_PEAK_OVER_MEAN }
       const load = closerLoad(res.doc, doc.pieces.length);
       if (load.out > 0) { if (!out || load.out < out.out) out = { ...load, word: r.word, radiusM: r.radiusM }; continue; }
       const added = res.doc.pieces.slice(doc.pieces.length).reduce((a, P) => a + P.length, 0), cupRate = cupPeak(res.doc, doc.pieces.length);
-      // the closer too short to bring the cup home at his own road's fastest says so, and at what rate (it is already the slowest the closer allows: cupHome)
+      // the closer too short to bring the cup home at the road's own fastest says so, and at what rate (it is already the slowest the closer allows: cupHome)
       const cupNote = cupRate > CUP_RATE_DEG_M ? `; the cup comes home at ${cupRate.toFixed(3)}°/m, faster than ${CUP_RATE_DEG_M}°/m: the new road is too short to bring it home slower` : '';
       const rolled = roll ? (first ? `, after ${roll.lengthM} m rolling ${Math.round(rollRad / DEG)}° upright first` : `, then ${roll.lengthM} m rolling ${Math.round(rollRad / DEG)}° upright onto the start`) : '';
       const report = `${r.word} at R ${Math.round(r.radiusM)} m: turn ${deg(r.a1)}°, ${Math.round(r.straightM)} m straight, turn ${deg(r.a2)}°${rolled}${res.bankBudget ? `; ${budgetNote(res.bankBudget, 'closer')}` : ''}; ${window.length} new piece${window.length === 1 ? '' : 's'}, ${Math.round(added)} m; ${res.report}${cupNote}`;
@@ -740,7 +738,7 @@ function finishToStart(doc, { radii = RADII_M, rollGuess = ROLL_PEAK_OVER_MEAN }
   };
   let fail = null;
   // when a roll is owed, BOTH orders are searched and the closer with the lower peak side load at the design speed is taken
-  // (closerLoad). Laid last, the roll leaves the turns on the end's bank, which the bank never touches (bankPlan's upright rule): on P's turn 180 / tail 1,200 /
+  // (closerLoad). Laid last, the roll leaves the turns on the end's bank, which the bank never touches (bankPlan's upright rule): on the laps of turn 180 / tail 1,200 /
   // roll 10 and 30 that closer was taken first and carried 10.89 and 9.16 g, against 4.68 and 4.65 rolled first. But where the end is banked the way the turns
   // go, the end's own bank is the better lean: core_finish row 12's lap carries 5.55 g rolled last against 8.08 rolled first. A tie keeps the order below.
   const found = []; let leanOut = null;

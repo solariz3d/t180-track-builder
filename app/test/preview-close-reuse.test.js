@@ -39,7 +39,7 @@ test('the closed track after Close, built from the open one, is the closed track
 // CLOSE'S REBUILD ON A 24 KM TRACK, timed. A rectangle of 6 km straight sides laid as 1 km pieces with three upright 90° corners (R 300), its fourth side 2 km short:
 // Close lays new road and banks the three corners, and nothing else placed changes. Node, through createTrackModel, best of three, as a share of a full build of the
 // closed track in the same run (so the machine's load cancels): at ff88d85 (no banking Close) 0.24–0.26 (231–281 ms against 968–1,075); at 7717b81 (every placed segment
-// remade) 0.91–1.16; with the segment-key reuse 0.27–0.38. The bound is twice ff88d85's share: the freeze he reported was a full rebuild.
+// remade) 0.91–1.16; with the segment-key reuse 0.27–0.38. The bound is twice ff88d85's share: the reported freeze was a full rebuild.
 test('Close\'s rebuild of a 24 km track it closes with new road costs at most half a full build: the placed straights are kept', async () => {
   const D = require('../../src/core/document.js'), { extend } = require('../../src/core/extend.js'), { extendTurnBy } = require('../../src/core/turnby.js');
   let d = D.createDoc('rect'); d = extend(d, { length: 300, family: 'bowl' });

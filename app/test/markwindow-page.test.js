@@ -1,6 +1,5 @@
 // markwindow-page.test.js: node --test app/test/markwindow-page.test.js   (headless Chrome, about a minute: under the heavy-run lock, as any browser run)
-// L251 (the user, 2026-11-26 04:49, on the blur mock: "I like the blur i think..."; 02:33: "i like the styling, but not the circuluar design choice for the few that
-// have it"): THE SMALL WINDOWS ON THE VIEW ARE ELEMENTS, so each look's blur is real (app/core/markwindow.js layer). On the real page (app/index.html) in HEADLESS
+// THE SMALL WINDOWS ON THE VIEW ARE ELEMENTS, so each look's blur is real (app/core/markwindow.js layer). On the real page (app/index.html) in HEADLESS
 // Chrome (never a window, muted, titled zz-headless-test), served from this checkout: a 1,000 m piece typed, its length handle hovered, so its readout's window shows.
 // Skipped, with the reason, where there is no Chrome (CHROME_PATH or the usual place). Rows:
 //   1  in every look the shown window's computed backdrop-filter is the look's own --mark-win-blur (its panel's), not none; its corner is --mark-win-radius px; its fill
@@ -8,7 +7,7 @@
 //   2  a press at a shown window's centre reaches what is under it: the browser's hit test there finds the same element with the windows as without them, a real press
 //      there is that element's, and a camera drag (the right button) begun there turns the camera
 //   3  a 60-step drag of the length handle, its readout showing and its words changing: no window element is made or removed, and the count is the same at every step
-//   4  (L256, the landing: L250's reference panel meets L251's windows) the reference panel, opened before any readout was shown, is drawn over the handles' windows
+//   4  (the reference panel meets the windows) the reference panel, opened before any readout was shown, is drawn over the handles' windows
 //      made after it: a box where those windows paint, at the panel's point, is not what the screen shows there
 'use strict';
 const test = require('node:test');
@@ -130,9 +129,9 @@ test('row 3: a 60-step drag of the length handle, its readout\'s words changing:
   assert.deepEqual(errors, []);
 });
 
-// L256 (the landing): the reference panel (View ▸ Reference track…, app/reference/panel.js) is a pane over the view, as the menus are, and no window paints over it.
+// The reference panel (View ▸ Reference track…, app/reference/panel.js) is a pane over the view, as the menus are, and no window paints over it.
 // The handles' windows are made at their first readout (markwindow.js layer), so when the panel was opened first they come after it in the page; at one z-index they
-// would paint over it (pane B's zref256.js: at the merge of L250 and L251, z 6 each, they did). Pane A's z-order method (p-l251-read-A_2026-11-26_evidence/vary.js):
+// would paint over it (when the two were merged, z 6 each, they did). The z-order method:
 // a magenta box inside that layer's own container, where its windows paint, and the screen's pixel read there
 test('row 4: the reference panel, opened before any readout was shown, is drawn over the handles\' windows made after it', { skip }, async () => {
   await load('sigil'); await setLength(1000);

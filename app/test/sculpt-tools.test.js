@@ -1,5 +1,5 @@
 // sculpt-tools.test.js: node --test app/test/sculpt-tools.test.js   (under the heavy-run lock)
-// The shell's half of Sculpt as its own mode (the user's go-ahead, 2026-10-20 14:53, on its design). app/core/coreshell.js: beginBrush({ tool }) resolves a tool to
+// The shell's half of Sculpt as its own mode (2026-10-20). app/core/coreshell.js: beginBrush({ tool }) resolves a tool to
 // (mode, channel, family); the FAMILY sets the guard (shape: the centreline guard; local and route: none); Smooth takes the channel of the tool used last; a ROUTE tool on a CLOSED lap is never closed per step, and on release the
 // close runs as a job (the window first, then the whole lap with the window protected, then the drag is dropped by name); the window may be a selected RUN; a radius change
 // mid-drag re-runs from the same base; Esc drops a drag. Rows:
@@ -29,8 +29,8 @@ const R = 180, Q = (Math.PI * R) / 2;
 /** An open track: a 300 m straight, four quarter turns, a 60 m straight; the core's brush unless given. */
 async function lap(opts = {}) {
   const s = await createCoreShell({ autosaveMs: 0, ...opts });
-  // AMENDED BY NAME (2026-11-02, the pass clearance): the lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid
-  // building the track a little closer because of the bulk of the underside"); the same pieces from the core's own extendCorner, committed as one edit (commitDoc)
+  // AMENDED BY NAME (2026-11-02, the pass clearance): the lap's circle comes back onto its own first straight, which the builder now refuses to lay (two parts of
+  // the road may not come closer than the underside's bulk allows); the same pieces from the core's own extendCorner, committed as one edit (commitDoc)
   const TB = require('../../src/core/turnby.js');
   let d = TB.extendCorner(s.getState().history.present, { length: 300, family: 'bowl' });
   for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } });
@@ -65,7 +65,7 @@ test('row 1: every tool resolves to its mode, channel and family; an unknown too
     'grab-up': ['local', 'height', 'local'], 'grab-side': ['local', 'lateral', 'local'], stretch: ['stretch', null, 'route'], bend: ['rate', 'kh', 'route'], climb: ['rate', 'kv', 'route'],
     twist: ['rate', 'phi', 'shape'], width: ['rate', 'w', 'shape'], cup: ['rate', 'c', 'shape'], edge: ['rate', 'e', 'shape'], 'edge-right': ['rate', 'er', 'shape'], 'edge-start': ['rate', 's', 'shape'],
     wall: ['rate', 'r', 'shape'], sweep: ['rate', 't', 'shape'], smooth: ['smooth', null, null],
-    // D678 (amended by name): the plan's 14 tools and Even, which brings a selected run's width to one value (src/core/even.js; its rows are
+    // (amended by name): the 14 tools and Even, which brings a selected run's width to one value (src/core/even.js; its rows are
     // app/test/sculpt-even.test.js). It changes the width, the middle and the height together, inside the window, so it is a local family.
     even: ['even', 'w', 'local'],
   };
@@ -128,7 +128,7 @@ test('row 5: the release only STARTS the job; the job lands the re-closed lap as
   s.undo(); assert.equal(s.getState().history.present, before, 'Undo: the lap as it was before the drag');
 });
 
-// AMENDED (a ruling on a measured report; the designer's call was deferred to it at 19:00): a closed-lap release away from the seam tries the lap's START
+// AMENDED (a ruling on a measured report): a closed-lap release away from the seam tries the lap's START
 // PIECES first (the first and last road pieces), so the user's bend is kept whole; that put one try ahead of the window. Was: four tries, the window first.
 test('row 6: the start pieces first, then the window close; refused, the whole-lap close with the window protected; refused again, the drag is dropped whole and named', async () => {
   // refused four times, then converged: the fifth job is the whole lap with the window protected
@@ -376,7 +376,7 @@ test('row 24 (D464, D467): a re-close by the window that keeps the drag says onl
   assert.equal(a.keptBend, null, 'the start did not move: nothing to hatch');
 });
 
-// A ruling on a measured report (the designer's call was deferred to it at 19:00): KEEP THE USER'S WHOLE BEND. Away from the seam a closed-lap release first closes
+// A ruling on a measured report: KEEP THE USER'S WHOLE BEND. Away from the seam a closed-lap release first closes
 // the lap with its start pieces (the first and last road pieces), leaving the window as the drag made it; the start pieces that moved are hatched, and the message says why.
 // At the seam (a window holding the first or last road piece) nothing changes: no start-pieces try, and a close that takes the bend back says so (rows 22-24).
 const { startMovedOf } = require('../preview/preview.js');
@@ -490,7 +490,7 @@ test('row 31 (D467 bar): part 1 alone: a red the lap before the drag already had
 /** A lap with no straight at all (its start pieces curve, and so does everything else). */
 async function curvedNoStraight() {
   const s = await createCoreShell({ autosaveMs: 0 });
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (two parts of the road may not come closer than the underside's bulk allows); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   { const TB = require('../../src/core/turnby.js'); let d = TB.extendCorner(s.getState().history.present, { length: 300, family: 'bowl', targets: { kh: 1 / 600 } }); for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: Q, transition: 40, targets: { kh: 1 / R } }); s.adopt(TB.extendCorner(d, { length: 200, transition: 40, targets: { kh: 1 / 600 } })); }
   s.close(); assert.equal(s.getState().history.present.closed, true, s.getState().message); return s;
 }
@@ -508,7 +508,7 @@ test('row 32 (D467 bar): the close runner hands the worker the bar a start-piece
 });
 
 // From a review's re-read: PART 1 COMPARES WITH THE LAP BEFORE THE DRAG. A crossing the drag itself made is in the
-// open lap, so comparing with the open lap let the start pieces keep it where the window tries would have cleared it (the user's track after Smooth ramps: two crossings, 0 before).
+// open lap, so comparing with the open lap let the start pieces keep it where the window tries would have cleared it (a track after Smooth ramps: two crossings, 0 before).
 test('row 33 (D467 bar): part 1 counts a red as new when the lap before the drag did not have it, even when the open lap already did', async () => {
   const base = (await closedLap()).getState().history.present;
   const s = await createCoreShell({ autosaveMs: 0 });
@@ -541,7 +541,7 @@ test('row 34 (D467 bar): a Bend that makes the open lap cross itself, which the 
 // out would pass a result whose only large move is in the window. Built from whole laps the shell made: two laps that share their start straight and differ in their
 // turns (180 m against 200 m), the turns given as the window, and an open lap (182 m turns) that moved the track 8.2 m.
 test('row 35 (D467 bar): part 3 counts the window\'s pieces too: a result that moves only the window further than the drag moved the track misses', async () => {
-  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (the user: "forbid building the track a little closer because of the bulk of the underside"); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
+  // AMENDED BY NAME (2026-11-03, the pass clearance): this lap's circle comes back onto its own first straight, which the builder now refuses to lay (two parts of the road may not come closer than the underside's bulk allows); the same pieces made with the core (turnby.js extendCorner) and opened (adopt)
   const lapOf = async (Rq) => { const t = await createCoreShell({ autosaveMs: 0 }), q = (Math.PI * Rq) / 2; { const TB = require('../../src/core/turnby.js'); let d = TB.extendCorner(t.getState().history.present, { length: 300, family: 'bowl' }); for (let i = 0; i < 4; i++) d = TB.extendCorner(d, { length: q, transition: 40, targets: { kh: 1 / Rq } }); t.adopt(TB.extendCorner(d, { length: 60, transition: 40, targets: { kh: 0 } })); } t.close(); return t.getState().history.present; };
   const base = await lapOf(180), result = await lapOf(200), near = await lapOf(182), win = base.pieces.map((_, i) => i).filter((i) => i > 0);
   const moves = CJ.displacementOf(base, result), drag = Math.max(...CJ.displacementOf(base, { ...near, closed: false }).map((x) => x.maxM));

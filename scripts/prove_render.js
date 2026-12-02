@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // prove_render.js: drive the REAL app window, place a real track through the palette, and capture the window in each
-// camera mode with PrintWindow (scripts/prove_render.ps1). The request: "PROVE THE RENDERING in the real window".
+// camera mode with PrintWindow (scripts/prove_render.ps1). It proves the rendering in the real window.
 //
 //   node scripts/prove_render.js --exe <path to the built app .exe> --out <folder outside the repo>
 //        [--port N] [--timeout 600] [--shim-timers] [--plan <plan.json>]

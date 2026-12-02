@@ -1,4 +1,4 @@
-// validate_sustained.test.js: the duration-aware amber (D341, plan :876-884). `load-sustained`: a load above MACH6.sustainedG held for more than
+// validate_sustained.test.js: the duration-aware amber. `load-sustained`: a load above MACH6.sustainedG held for more than
 // MACH6.sustainedS seconds. The 90 g spike line (`load-above-proven`) rests on episodes under 0.25 s (FINDINGS.md:105, the track B's 12-15 frames);
 // the 2026-10-16 ELYSIUM replay is the first measurement of a SUSTAINED load: seven passes held 56-62 g for about 2 s with 4-8 cm of box clearance and
 // the eighth, at 62 g, went through the road. Rows:

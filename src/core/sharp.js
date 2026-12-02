@@ -1,5 +1,5 @@
-// sharp.js: SHARP, a second turn type beside the broad curve (the user, 2026-10-09 18:55: "THERE is nothign wrong with the 90 degree curves that can be
-// made now, as long as its straight it is a type of turn, but i also want to be able to make track H 90 degrees too"). track H's turns after the jump
+// sharp.js: SHARP, a second turn type beside the broad curve (2026-10-09: the broad 90° curves stay as a type of turn, and track H's
+// tight 90° corners can be made too). track H's turns after the jump
 // hold about R 22 m for ~88° with entries and exits of 0–8 m (measured). The broad curve eases its rate over
 // the whole piece and the "at start" ease is a fixed 20 m on 20 m knots, so neither draws that; this type does, and leaves both untouched.
 //
@@ -13,7 +13,7 @@
 // THE MINIMUM RADIUS is the geometry's, not a cap: the validator at full speed reds the fold (1 − κ·o ≤ 0 at the inner edge) and road that runs into
 // itself (the clip test; surfaces merely within 2 m are information). Sharp refuses a radius at which a RED falls on the corner (SHARP_TOO_TIGHT), naming the
 // tightest with no red ("tightest at this width: 15.0 m"), and changes nothing. An AMBER (a normal load past the proven 90 g, bank-cup-edge, any other) does
-// not refuse: the corner is laid and the checker shows it, as it shows Extend's (D677, from pane B's sharp-vs-rate answer: the 970 km/h full-speed load is an
+// not refuse: the corner is laid and the checker shows it, as it shows Extend's (the 970 km/h full-speed load is an
 // upper bound, "shown, not forbidden"; it refused 36 corners a reference lap drives clean). It is judged on a PROBE: a straight with the head's cross-section, the
 // corner, and a straight after it, so it is a property of the width and cross-section (and cheap on a long track); what the corner does to the REST of the
 // track (running over another part of it) is the validator's to show, as for any piece.
@@ -91,14 +91,14 @@ function corner(doc, opts, { angle, R, ramp = RAMP_DEFAULT }) {
 
 /** The probe for the minimum radius: a straight with the head's width and cross-section, the corner, a straight after it. */
 function probe(doc, opts, sharp) {
-  // from: where the corner itself starts (extend.js landingStart: after a bare flight, the typed cross-section, D677 C1), so the probe's width is the corner's
+  // from: where the corner itself starts (extend.js landingStart: after a bare flight, the typed cross-section), so the probe's width is the corner's
   const last = [...doc.pieces].reverse().find((P) => P.type === 'road'), from = landingStart(doc, opts.first);
   let start = D.createDoc('sharp probe');
   if (from) {
-    // its KIND too, and both edges: a cup typed after a bare flight probes as a cup (extend.js landingKind), and the right edge is its own (A's read of C1, F1 and F2)
+    // its KIND too, and both edges: a cup typed after a bare flight probes as a cup (extend.js landingKind), and the right edge is its own
     const kind = landingKind(doc, opts.first), first = { kh: 0, kv: 0, phi: from.phi.v, w: from.w.v, r: from.r.v, e: from.e.v, er: from.er.v, s: from.s.v };
     if (kind === 'cup') first.c = from.c.v; else if (kind === 'tube') first.t = from.tNext ? from.tNext.v : from.t.v;
-    if (from.wd && from.wd.v) first.wd = from.wd.v;   // D677 (b): a right side of its own width probes with it (none: the probe is as before)
+    if (from.wd && from.wd.v) first.wd = from.wd.v;   // a right side of its own width probes with it (none: the probe is as before)
     start = extend(start, { length: PROBE_IN, family: last ? last.family : 'bowl', first });
   } else start = extend(start, { length: PROBE_IN, family: opts.family || 'bowl' });
   const c = corner(start, opts, sharp), s0 = PROBE_IN, s1 = c.pieces.slice(1).reduce((a, P) => a + P.length, PROBE_IN);
@@ -112,10 +112,10 @@ function faults(doc, opts, sharp) {
   const on = (xs) => (xs || []).filter((x) => { const a = x.s0 != null ? x.s0 : x.s, b = x.s1 != null ? x.s1 : a; return b >= s0 - NEAR_M && a <= s1 + NEAR_M; }).map((x) => x.reason);
   return { red: [...new Set(on(res.red))], amber: [...new Set(on(res.amber.filter((x) => !ADVISORY.has(x.reason))))] };
 }
-// the two warnings measured on a driven lap are limits known to hold, not geometry: they never set Sharp's minimum radius (the user drove 56-63 g clean).
-// Since D677 no amber sets it (clear, below); these two are still left out of the ambers a refusal carries, as before
+// the two warnings measured on a driven lap are limits known to hold, not geometry: they never set Sharp's minimum radius (56-63 g was driven clean).
+// No amber sets it (clear, below); these two are still left out of the ambers a refusal carries, as before
 const ADVISORY = new Set(['load-on-the-chassis', 'wall-swerve']);
-// D677: only a RED refuses. Ambers are shown on the laid corner by the checker, as Extend's are
+// Only a RED refuses. Ambers are shown on the laid corner by the checker, as Extend's are
 const clear = (doc, opts, sharp) => !faults(doc, opts, sharp).red.length;
 
 /** The smallest radius (rounded UP to 0.1 m) at which this corner has no red from this head, or null when none up to R_HI m does. */
@@ -128,7 +128,7 @@ function tightestSharp(doc, opts, { angle, ramp = RAMP_DEFAULT }, fromR = 1) {
   return r;
 }
 
-/** Extend with a Sharp corner, or refuse by name: a red on it (with the tightest radius that has none), or too small for its ramps. An amber does not refuse (D677). */
+/** Extend with a Sharp corner, or refuse by name: a red on it (with the tightest radius that has none), or too small for its ramps. An amber does not refuse. */
 function extendSharp(doc, opts, sharp) {
   const s = { ramp: RAMP_DEFAULT, ...sharp };
   check(doc, s);

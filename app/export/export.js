@@ -13,7 +13,7 @@
 //
 // THE SELF-INTERSECTION CHECK IS ALWAYS ON. run() passes exportTrack no `selfCheck`, so its default (on) always holds,
 // and there is no way to turn it off from the app: a false red is settled in the geometry, never by loosening the check
-// (the ruling of 2026-09-27). A refused export shows its reds.
+// (2026-09-27). A refused export shows its reds.
 //
 // NO GAME IS LAUNCHED AND NOTHING IS INSTALLED: the track goes to the picked folder and nowhere else.
 // THE AC GUARD (a standing rule: never overwrite anything in the AC install; new tracks only under

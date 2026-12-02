@@ -1,7 +1,6 @@
-// core_additive.test.js: node --test test/core_additive.test.js. D642, THE EXTRA CHANGE ADDS (the keeper, 2026-11-05 19:54Z, trying d641-c df62d6f: "here is a basic 1km
-// turn 90 degrees by itself ... now look what happens to it when I try the second turn even a little bit, even turnin it to 0 ... The first part of the turn bankes correctly,
-// but then for the second 180 section i cant even add extra banking back to the other way it is inverted"; his picture 2: "it makes it more sharp and takes the original shape
-// away"). His ruling: the extra change ADDS on top of the piece's own change and never squeezes it. Extra 0 is the piece with no extra, byte for byte; a −90 corner keeps its
+// core_additive.test.js: node --test test/core_additive.test.js. THE EXTRA CHANGE ADDS (2026-11-05, a reported case on df62d6f: on a 1 km 90° turn, any
+// second turn, even 0, reshaped the first, and an extra bank back the other way came out inverted; the extra sharpened the corner and took its original shape
+// away). The rule: the extra change ADDS on top of the piece's own change and never squeezes it. Extra 0 is the piece with no extra, byte for byte; a −90 corner keeps its
 // whole-piece shape and the extra turn is added over its own span; the bank the same, the base following the whole piece and the extra adding from its own start.
 'use strict';
 const test = require('node:test');
@@ -24,7 +23,7 @@ function pathTurn(d) {
   const near = (s) => { let b = S[0]; for (const x of S) if (Math.abs(x.s - s) < Math.abs(b.s - s)) b = x; return Math.atan2(b.T[0], b.T[2]); };
   let a = near(s0 + L) - near(s0); while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a / DEG;
 }
-/** The built heading's (or pitch's) second difference over 1 m, peak over [a, b], ÷ the bar (core_changes.test.js builtTurnPeak, pane E's l139slope.js reader). */
+/** The built heading's (or pitch's) second difference over 1 m, peak over [a, b], ÷ the bar (core_changes.test.js builtTurnPeak). */
 function builtTurnPeak(d, a, b, pitch = false) {
   const S = A.toPath(d).path.samples; let prev = null, off = 0;
   const H = S.map((x) => { let v = pitch ? Math.asin(Math.max(-1, Math.min(1, x.T[1]))) : Math.atan2(x.T[2], x.T[0]); if (prev !== null) { while (v + off - prev > Math.PI) off -= 2 * Math.PI; while (v + off - prev < -Math.PI) off += 2 * Math.PI; } v += off; prev = v; return { s: x.s, v }; });
@@ -44,7 +43,7 @@ function builtRollPeak(d, a, b) {
   let m = 0; for (let s = a; s <= b; s += 0.5) m = Math.max(m, Math.abs(r(s + 2) - 2 * r(s) + r(s - 2)) / 4); return m / BAR;
 }
 
-// his piece: a 1,000 m corner of −90° after a 1,000 m straight (picture 1, "by itself no extra turn")
+// the reported piece: a 1,000 m corner of −90° after a 1,000 m straight (picture 1, with no extra turn)
 const HIS = { length: 1000, turnDeg: -90 };
 
 // ── 1. an extra that changes nothing is no extra, byte for byte
@@ -94,7 +93,7 @@ test('D642 2d: a rate field, the width 30 over the whole piece with an extra to 
 // ── 3. the smoothness bar: the base and the extra together, on the built road, at the extra's shortest
 for (const [what, k, deg, extra] of [['his −90° with an extra +180°', 'turnDeg', -90, 180], ['a +90° with an extra +90° the same way', 'turnDeg', 90, 90], ['a climb +40° with an extra −80°', 'climbDeg', 40, -80]]) {
   // AMENDED 2026-11-10 (rule changed: an extra corner is refused only for what the same corner laid first over its span would be, the knot floor cornerMinM; the route's comfort
-  // bar no longer refuses it, the user, 2026-11-10: "it should be free to continue bending even on a shorter section"). Was: laid at max(floor, 31.5·√(deg / (1 − the base's share))), the built rate under the bar there. Now: refused
+  // bar no longer refuses it, so a corner keeps bending even on a shorter section). Was: laid at max(floor, 31.5·√(deg / (1 − the base's share))), the built rate under the bar there. Now: refused
   // just under the floor by name, laid at it, and the whole change exact (the base's plus the extra's)
   test(`D642 3 ${what} laid at the extra's shortest, the knot floor: refused just under it by name, laid at it, exact in all`, () => {
     const L = 1000, min = TB.cornerChangeMinM(flat(), { length: L }, extra, deg), make = (L2) => () => TB.extendCorner(flat(), { length: L, [k]: deg, changes: { [k]: [{ from: L - L2, deg: extra }] } });
@@ -105,13 +104,13 @@ for (const [what, k, deg, extra] of [['his −90° with an extra +180°', 'turnD
   });
 }
 test('D642 3d: his bank 88.45° over 1,000 m with an extra back to −30° at the extra\'s shortest: the built roll accelerates under the bar (× 1.05)', () => {
-  // AMENDED (D642 C's 35ef2eb6, by name: a base with no shape named is now the panel's rounded ramp): this row lays the quintic, so it names it (shape null)
+  // AMENDED (35ef2eb6, by name: a base with no shape named is now the panel's rounded ramp): this row lays the quintic, so it names it (shape null)
   const raw = X.secondMinM('phi', 88.45 * DEG, -30 * DEG, { step: 88.45 * DEG, length: 1000, shape: null }), min = Math.ceil(raw * 10) / 10;
   assert.ok(raw > X.secondMinM('phi', 88.45 * DEG, -30 * DEG), `the first ramp's own roll is taken out of the change's budget: ${raw} m against ${X.secondMinM('phi', 88.45 * DEG, -30 * DEG).toFixed(1)} alone`);
   const make = (L2) => () => extend(flat(), { length: 1000, targets: { phi: 88.45 * DEG }, changes: { phi: [{ from: 1000 - L2, target: -30 * DEG }] } });
-  // AMENDED (the librarian's ruling on B's §9, by name: the probe's bar is the adapter's 1.0, and the shortest is the built-road search's, on whole metres: the span a metre
+  // AMENDED (by name: the probe's bar is the adapter's 1.0, and the shortest is the built-road search's, on whole metres: the span a metre
   // under it is the one the search found refused; 0.2 m under it now holds)
-  // AMENDED 2026-11-10 (rule changed: under its comfort length a bank change is refused only where the road as built rounds it back over its hold, the user, 2026-11-10, on the extra bank: "now the same thing happens when I want to bank the turn that u fixed"). Was: refused a
+  // AMENDED 2026-11-10 (rule changed: under its comfort length a bank change is refused only where the road as built rounds it back over its hold, 2026-11-10, on the extra bank). Was: refused a
   // metre under it. Now laid there, its built bank holding and reaching within 0.5°; at the comfort length the built roll is still under the bar (below)
   const under = make(raw - 1)(), ub = builtBankOf(under, 1, 1000 - (raw - 1), 1000);
   assert.ok(ub.hold <= 0.5 && ub.reach <= 0.5, `a metre under ${raw} m: laid, its built bank ${ub.hold.toFixed(3)}° off before the mark, ${ub.reach.toFixed(3)}° at the end`);
@@ -130,14 +129,14 @@ for (const [ch, o, F] of [['phi', { targets: { phi: 88.45 * DEG } }, 500], ['w',
   });
 }
 // ── 2f. the step blends by the C2 quintic (extend.js: every change, whatever the first ramp's shape): 10 m past the mark the change's own curvature (the piece's less the
-// piece's without it) is the quintic's there, within 25% (his L135 piece, 30° over 750 m back to 0 from 572: the quintic −2.67e-3 °/m², the fit −2.52e-3; the route cubic doubles it)
+// piece's without it) is the quintic's there, within 25% (a reported piece, 30° over 750 m back to 0 from 572: the quintic −2.67e-3 °/m², the fit −2.52e-3; the route cubic doubles it)
 test('D642 2f: 10 m past the mark the bank change\'s own curvature is the C2 quintic\'s within 25%', () => {
   const P = head(extend(flat(), { length: 750, targets: { phi: 30 * DEG }, changes: { phi: [{ from: 572, target: 0 }] } })), N = head(extend(flat(), { length: 750, targets: { phi: 30 * DEG } }));
   const u = 10 / 178, want = (60 * u - 180 * u * u + 120 * u ** 3) * (-30) / (178 * 178), got = (D.channelAt(P, 'phi', 582).d2 - D.channelAt(N, 'phi', 582).d2) / DEG;
   assert.ok(Math.abs(got - want) <= 0.25 * Math.abs(want), `the change's curvature 10 m past the mark is ${got.toExponential(3)} °/m², the quintic's ${want.toExponential(3)}`);
 });
-// ── 3e. (C's 35ef2eb6, the R2 reds after C's pass-through) the first ramp under the change is the panel's ROUNDED bank (extend.js roundedLinear): its rate holds and drops in
-// its last metres, so it already rolls near the bar at its end, inside the change's span; the change's shortest must take that, not a quintic's share (R2 read 1.174 × the bar)
+// ── 3e. (35ef2eb6) the first ramp under the change is the panel's ROUNDED bank (extend.js roundedLinear): its rate holds and drops in
+// its last metres, so it already rolls near the bar at its end, inside the change's span; the change's shortest must take that, not a quintic's share (it read 1.174 × the bar)
 for (const [what, T1, L, T2] of [['his picture: 66.14° over 750 m, back to 0', 66.14, 750, 0], ['88.45° over 1,000 m, back to −30°', 88.45, 1000, -30], ['30° over 600 m, on to 60°', 30, 600, 60]]) {
   test(`D642 3e ${what}, the panel's rounded bank, the change at its shortest: the built roll accelerates under the bar (× 1.05)`, () => {
     const o = { length: L, targets: { phi: T1 * DEG }, bankShape: 'rounded' }, raw = X.secondMinM('phi', T1 * DEG, T2 * DEG, { step: T1 * DEG, length: L, shape: 'rounded' }), min = Math.ceil(raw * 10) / 10;
@@ -146,9 +145,9 @@ for (const [what, T1, L, T2] of [['his picture: 66.14° over 750 m, back to 0', 
     assert.ok(pk <= 1.05, `the built roll reads ${pk.toFixed(3)} × the bar (the change over its shortest, ${min} m)`);
   });
 }
-// ── 3f. (pane E's tip review 9a1a566f §5) THE MINIMUM IS TIGHT: a fixed share sized on the worst picture refused his own p2 bank-back (88.45° → −88.45° from 500 on 1,000 m:
+// ── 3f. THE MINIMUM IS TIGHT: a fixed share sized on the worst picture refused the p2 bank-back (88.45° → −88.45° from 500 on 1,000 m:
 // it asked 592.5 m where there is 500), though 923e0a3 laid that piece at 0.955 × the bar. The bank's shortest under a moving first ramp is now read off the BUILT road
-// (extend.js secondMinM probes bankPlan), so his p2 lays, and what it admits stays under the bar.
+// (extend.js secondMinM probes bankPlan), so p2 lays, and what it admits stays under the bar.
 const HIS_P2 = { length: 1000, turnDeg: -90, targets: { phi: 88.45 * DEG, c: 15.5, w: 31 }, bankShape: 'rounded', changes: { turnDeg: [{ from: 500, deg: 180 }], phi: [{ from: 500, target: -88.45 * DEG }] } };
 test('D642 3f: his p2 (−90, extra +180 from 500, the rounded bank 88.45° back to −88.45° from 500) is laid, and its built roll accelerates under the bar (× 1.05)', () => {
   const d = extend(TB.extendCorner(flat(), HIS_P2), { length: 200 }), pk = builtRollPeak(d, 1000 + 500 - 20, 2000 + 20);
@@ -164,9 +163,9 @@ test('D642 3g: the bank\'s shortest under a moving first ramp is no longer than 
     assert.ok(pk <= 1.05, `${what} at its shortest, ${L2} m: the built roll reads ${pk.toFixed(3)} × the bar`);
   }
 });
-// ── 3h. and the other side of tight: a span past the change's own minimum that the built road cannot carry is still refused by name (his picture, the panel's rounded bank:
+// ── 3h. and the other side of tight: a span past the change's own minimum that the built road cannot carry is still refused by name (the reported picture, the panel's rounded bank:
 // at 262 m, its own 256.2 m plus 6, the road reads well over the bar), naming a shortest that does hold
-// AMENDED 2026-11-10 (rule changed: a span is refused only where the road as built does not hold and reach the change, no longer where its roll accelerates over the bar, the user, 2026-11-10, on the extra bank: "now the same thing happens when I want to bank the turn that u fixed").
+// AMENDED 2026-11-10 (rule changed: a span is refused only where the road as built does not hold and reach the change, no longer where its roll accelerates over the bar, 2026-11-10, on the extra bank).
 // Was: 262 m refused (well over the bar), naming a shortest that held under it. Now: 262 m is laid, its built bank holding and reaching within 0.5°; the comfort length's
 // ceiling still builds under the bar
 test('D642 3h: a span past the change\'s own minimum whose roll is over the bar is laid where the road as built holds and reaches it; the ceiling still builds under the bar', () => {
@@ -176,7 +175,7 @@ test('D642 3h: a span past the change\'s own minimum whose roll is over the bar 
   const ceil = X.secondMinM('phi', 66.14 * DEG, 0, { step: 66.14 * DEG, length: 750 }), d = extend(make(Math.ceil(ceil * 10) / 10)(), { length: 200 }), pk = builtRollPeak(d, 1000 + 750 - ceil - 20, 1000 + 750 + 20);
   assert.ok(pk <= 1.05, `at the ceiling, ${ceil.toFixed(1)} m, the built roll reads ${pk.toFixed(3)} × the bar`);
 });
-// ── 3i. (pane E's review 48b2ccf3) A DRAG REUSES THE BUILT ROAD: dragging his bank back asked the core's shortest 13 times a move and built 12-18 probe roads each move
+// ── 3i. A DRAG REUSES THE BUILT ROAD: dragging a bank back asked the core's shortest 13 times a move and built 12-18 probe roads each move
 // (106 ms a move), because every target was a new key. The probes are now kept by a 1° grid of the change, rounded up, and a new step starts from its neighbour's answer.
 // A drag of 40 moves of 0.5° toward level (13 asks a move, as the panel asks, and one extend) builds at most 120 probe roads (639 before); a target between two steps asks
 // what the bigger step asks. Its own bank (77° over 900 m), so no row before it has kept these probes.
@@ -197,19 +196,19 @@ test('D642 3i: a drag of the extra bank, 40 moves of 0.5° with 13 asks a move, 
     assert.ok(X.secondMinM('phi', 77 * DEG, -41 * DEG, base) >= X.secondMinM('phi', 77 * DEG, -40 * DEG, base), 'the bigger change needs no less');
   } finally { A.bankPlan = bp; }
 });
-// ── 3k. (the librarian's ruling on pane B's §9) THE PROBE'S BAR IS THE ADAPTER'S OWN, 1.0 (src/core/adapter.js BANK_BAR: the bar its rounding brings every corner under), not
-// pane B's 0.97 margin, which sat on the ~0.97 plateau his rounded bank keeps whatever the span. Of E's 15 marks of his p2 the panel kept and the core refused (a99775ef §1),
-// the bar alone clears 14; 521 (a span of 479 m, a single-span spike of the bank rounding: 1.044 x on the built path) stays refused by name, for the panel's walk (pane C).
-// AMENDED 2026-11-10 (rule changed: the bar no longer refuses; the road as built does, the user, 2026-11-10, on the extra bank: "now the same thing happens when I want to bank the turn that u fixed"). Was: 521, a single-span spike of the bank's rounding at 1.044 × the
+// ── 3k. THE PROBE'S BAR IS THE ADAPTER'S OWN, 1.0 (src/core/adapter.js BANK_BAR: the bar its rounding brings every corner under), not
+// a 0.97 margin, which sat on the ~0.97 plateau the rounded bank keeps whatever the span. Of 15 marks of p2 the panel kept and the core refused,
+// the bar alone clears 14; 521 (a span of 479 m, a single-span spike of the bank rounding: 1.044 x on the built path) stays refused by name, for the panel's walk.
+// AMENDED 2026-11-10 (rule changed: the bar no longer refuses; the road as built does, 2026-11-10, on the extra bank). Was: 521, a single-span spike of the bank's rounding at 1.044 × the
 // bar, refused by name. Now it is laid with the others, its built bank holding and reaching within 0.5°
 test('D642 3k: his p2\'s marks 441-525 are all laid, 521 (a single-span spike of the bar) too, each holding and reaching as built', () => {
   const at = (F) => TB.extendCorner(flat(), { ...HIS_P2, changes: { ...HIS_P2.changes, phi: [{ from: F, target: -88.45 * DEG }] } });
   for (const F of [441, 442, 445, 462, 482, 483, 484, 485, 501, 503, 504, 521, 522, 523, 525]) { const bb = builtBankOf(at(F), 1, F, HIS_P2.length); assert.ok(bb.hold <= 0.5 && bb.reach <= 0.5, `the mark at ${F}: ${bb.hold.toFixed(3)}°, ${bb.reach.toFixed(3)}°`); }
 });
-// ── 3l. (pane E's review 72b9faf4 §2) THE PROBE ASKS PAST THE CEILING TOO: spanHolds took any span at or past the closed-form ceiling without a probe, and on the rounded ramp
-// single-metre spikes sit past it: his picture's 66.14° back to 0 laid a span of 373 m at 1.059 x the bar and 331 at 1.003. Every from of his picture's mark slid 360-470 (a span
+// ── 3l. THE PROBE ASKS PAST THE CEILING TOO: spanHolds took any span at or past the closed-form ceiling without a probe, and on the rounded ramp
+// single-metre spikes sit past it: the reported picture's 66.14° back to 0 laid a span of 373 m at 1.059 x the bar and 331 at 1.003. Every from of that picture's mark slid 360-470 (a span
 // of 390-280 m) that the core lays builds under the bar on the built path (× 1.05).
-// AMENDED 2026-11-10 (rule changed, the user, 2026-11-10, on the extra bank: "now the same thing happens when I want to bank the turn that u fixed"): the rule a laid change keeps is no longer the bar but the road as built: it holds the bank before its mark and reaches
+// AMENDED 2026-11-10 (rule changed, 2026-11-10, on the extra bank): the rule a laid change keeps is no longer the bar but the road as built: it holds the bank before its mark and reaches
 // its value. Was: every from laid builds under the bar (× 1.05)
 test('D642 3l: every from of his picture\'s mark from 360 to 470 that the core lays holds and reaches its bank on the road as built (within 0.5°)', () => {
   const off = [];

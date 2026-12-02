@@ -1,6 +1,5 @@
-// jump.js: A JUMP THE USER'S WAY (it replaces an earlier solved gap and generated landing ramp). The user: "the user will initiate a
-// jump by instead of clicking extend, it says jump … it then lets the user move around a blank straight piece just like the first piece for them to
-// then place down in the space they need it to be through testing in the game trial and error driving it themselves". So a jump is a FREE FLIGHT
+// jump.js: A JUMP AS A FREE FLIGHT (it replaces an earlier solved gap and generated landing ramp). The user presses Jump instead of Extend, then
+// moves a blank straight landing piece around like the first piece and places it where driving it in the game shows it should be. So a jump is a FREE FLIGHT
 // (document.js flightPiece: the landing's start pose relative to the take-off end) and a LANDING, an ordinary road piece that starts at that pose.
 // Nothing between them is solved or generated: no arc, no ramp, no reach.
 //
@@ -13,8 +12,8 @@
 //   setLanding(doc, pose)                            -> the head landing moved: its flight's pose changed (a partial pose keeps the rest), the landing's
 //                                                       bank following the flight's; refused by name, LANDING_NOT_HEAD, once road is extended from it
 //
-// The landing is movable only while it is the head (the user: "the user will make the landing and perfect it before expanding it on outward after the
-// jump … there is no need for this idea of tweaking a jump that tweaks the rest of the track"). Deleting back to it makes it the head, and movable, again.
+// The landing is movable only while it is the head: the landing is perfected before the track is extended
+// from it, and moving a jump never moves the rest of the track. Deleting back to it makes it the head, and movable, again.
 //
 // Refused by name: an empty track (NO_TAKEOFF), a closed one (CLOSED), a track that ends in a jump (JUMP_AFTER_JUMP, D.checkDoc), a pose that is not one (BAD_FLIGHT, FLIGHT_TOO_SHORT), a landing that is not the head
 // (LANDING_NOT_HEAD).
@@ -46,7 +45,7 @@ function jump(doc, pose = {}) {
   return D.appendPiece(doc, D.flightPiece(poseOf(pose)));
 }
 
-/** The Jump button's landing after flight F: a straight of `length` m, level, at F's bank, the family's own width and rate ("just like the first piece"). */
+/** The Jump button's landing after flight F: a straight of `length` m, level, at F's bank, the family's own width and rate, as the first piece has. */
 function landingPiece(F, family, length, grip = 100) {
   const fam = D.FAMILIES.includes(family) ? family : 'bowl', c = (v) => () => v;
   return D.roadPiece({ length, family: fam, grip, channels: { kh: c(0), kv: c(0), phi: c(F.bank), w: c(WIDTHS[fam]), r: c(RATES[fam]), h: c(0), l: c(0) } });

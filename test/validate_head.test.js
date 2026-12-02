@@ -1,6 +1,6 @@
-// Tests for D170 (pane E, the librarian's item 3, 2026-09-27): an open end must sit on road, and a jump's landing ramp
-// must catch both landings. The landing ramp is appended here exactly as the model change proposed to A would emit it
-// (exo_memory/handback/p-d170-jumps-graph-E_2026-09-27.md §3), so the rule is tested on the shape the model will give.
+// Tests (2026-09-27): an open end must sit on road, and a jump's landing ramp
+// must catch both landings. The landing ramp is appended here exactly as the proposed model change would emit it,
+// so the rule is tested on the shape the model will give.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
@@ -13,8 +13,8 @@ const { MACH6 } = require('../src/validate/limits.js');
 const kmh = (v) => v / 3.6, DESIGN = kmh(MACH6.designSpeedKmh);
 const reasons = (r) => r.red.map((x) => x.reason);
 /**
- * A's real resolve of [straight, jump], with the landing ramp as this test needs it. A's in-flight model change (D170,
- * src/doc/resolve.js) already emits a `land` part; before it lands, resolve does not, and the proposed ramp is appended
+ * The real resolve of [straight, jump], with the landing ramp as this test needs it. The in-flight model change
+ * (src/doc/resolve.js) already emits a `land` part; before it lands, resolve does not, and the proposed ramp is appended
  * instead. So the test holds on either side of that change:
  *   ramp: false   no landing ramp (any `land` part removed): the head is the flight
  *   ramp: true    the ramp sized by landingRamp() below, at the take-off speed, scaled by rampScale
@@ -61,7 +61,7 @@ test('the ramp\'s size puts BOTH landings in the zone: each touchdown lies on th
   assert.ok(R.touchdowns[0].x > R.touchdowns[1].x);
 });
 
-// CHANGED D250 (the user: jumps are tuned by driving them in AC): a landing the car may miss is AMBER, a warning, never a red. The two rows below
+// CHANGED (jumps are tuned by driving them in AC): a landing the car may miss is AMBER, a warning, never a red. The two rows below
 // keep their subject (the ramp too short, the fall too slow, the heaviest missed fall named) and now read it from r.amber, and assert it is NOT red.
 const ambers = (r) => r.amber.map((x) => x.reason);
 test('a ramp too short for the clean-flight landing is a WARNING (amber, D250): landing-misses-zone, the heaviest missed fall named; not red', () => {
@@ -106,8 +106,8 @@ test('landingRamp refuses what it cannot size: no gap, no speed', () => {
 });
 
 test('validation measures a jump from its LIP: the gap it checks is the jump\'s own gap, at any station step', () => {
-  // D170 found validation one station long: it measured from the station BEFORE the lip, so a 12 m gap read 13 m at a
-  // 1 m step (and 14 m at 2 m), and a jump sized exactly (A's landing ramp) read as missing its 6.3 g landing.
+  // Validation was found one station long: it measured from the station BEFORE the lip, so a 12 m gap read 13 m at a
+  // 1 m step (and 14 m at 2 m), and a jump sized exactly (the model's landing ramp) read as missing its 6.3 g landing.
   for (const step of [1, 2]) {
     let d = D.createDoc('j'); d = D.appendWord(d, 'straight', { speed: kmh(300) }); d = D.appendWord(d, 'jump', { speed: kmh(300) }); d = D.appendWord(d, 'straight', { speed: kmh(300) });
     const segs = D.resolve(d).segments, path = buildPath(segs, { step });

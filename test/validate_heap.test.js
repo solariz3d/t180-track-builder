@@ -8,14 +8,14 @@
 // 100 km stadium's 50,034 segments kept 205 MB) are now one Float64Array each (src/validate/index.js constOf, latOf). Rows:
 //   1  the 100 km stadium (test/fixtures/stadium-100km.t180track, a synthetic lap: two straights and two R 1500 m bowl half circles, closed)
 //      keeps under STADIUM_CEILING_MB above the model after its check
-//   2  ELYSIUM (test/fixtures/elysium-2026-10-22.t180track), the user's cup track, keeps under ELYSIUM_CEILING_MB above the model after its check
-// The findings themselves are unchanged by the cut; that proof is byte-for-byte over ELYSIUM, the nine F fixtures and the stadium (the hand-back §3).
+//   2  ELYSIUM (test/fixtures/elysium-2026-10-22.t180track), a cup track, keeps under ELYSIUM_CEILING_MB above the model after its check
+// The findings themselves are unchanged by the cut; that proof is byte-for-byte over ELYSIUM, the nine F fixtures and the stadium.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path'), { spawnSync } = require('child_process');
 
-const STADIUM_CEILING_MB = 380;   // measured (the hand-back §2): 476 MB before the cut, 295 after
+const STADIUM_CEILING_MB = 380;   // measured: 476 MB before the cut, 295 after
 const ELYSIUM_CEILING_MB = 700;   // 1,016 MB before, 506 after
 
 /** The check worker's job on one document in a fresh node process; returns { aboveModelMB, red, amber, info } or throws with the child's stderr. */

@@ -20,20 +20,19 @@
 //   flying:  W / S forward and back,  A / D left and right,  Q / E or Left Ctrl / Space down and up,  Shift sprints (×4, rising to ×20 over 2.5 s held). Movement is PER AXIS
 //   (reported): W/S, A/D and Q/E each resolve on their own, the NEWER key of an axis winning and the other taking over on its
 //   release, and the axes combine, so W+D goes diagonally at the same speed as a straight line. From any view the first move takes the view over
-//   into free mode, once (C and B after it are not undone by a key still held). Looking: the RIGHT-button drag, in every view (reported: "right click
-//   turn only, left click will be used for clicking things": the left button never turns the camera; it is the pieces', the handles' and the brush's), or
+//   into free mode, once (C and B after it are not undone by a key still held). Looking: the RIGHT-button drag, in every view (the left button never turns the camera; it is the pieces', the handles' and the brush's), or
 //   the arrow keys; drag right turns right. Moving and looking work at the same time. The scroll wheel zooms every view (free mode
 //   dollies); Ctrl + wheel is the LENS (the field of view, 10° to 100°, in every view) and a middle click resets it to 60°.
 //   A text field swallows the camera keys; a number field lets them through; Enter or Esc in a field, or a click on the canvas, lets go of it.
-//   (reported: "space bar to go up, lft control to go down?"): Space and LEFT Ctrl, by the physical key (Right Ctrl does not fly). Left Ctrl
-//   flies down TOGETHER with the movement keys (W A S D, Q E, Space, Shift, the arrows) and a RIGHT-button look drag (reported: "cant even click drag
-//   look around and go down"); Ctrl+Space nets zero. Only a SHORTCUT key (one app/core/keys.js acts on with Ctrl: Z, Y, S, Backspace), the wheel (Ctrl+wheel,
+//   Space and LEFT Ctrl, by the physical key (Right Ctrl does not fly). Left Ctrl
+//   flies down TOGETHER with the movement keys (W A S D, Q E, Space, Shift, the arrows) and a RIGHT-button look drag (a look drag
+//   while going down); Ctrl+Space nets zero. Only a SHORTCUT key (one app/core/keys.js acts on with Ctrl: Z, Y, S, Backspace), the wheel (Ctrl+wheel,
 //   the lens) or a LEFT-button press (a handle drag, Ctrl to snap) stops it, and that press's descent is undone, so a Ctrl shortcut leaves the camera where it was. It descends
-//   INSTANTLY, like Space (reported: "space works instantly to go up, but control lags before going down": the earlier 200 ms hold is removed;
+//   INSTANTLY, like Space (it once lagged before going down: the earlier 200 ms hold is removed;
 //   a shortcut's brief dip is accepted, and undone when its key joins). Space is taken
 //   (it never clicks a focused button) except in a text field, where it types.
 //   No ground grid unless createPreview({ ground: true }): just the track (reported, 2026-09-29).
-//   (reported: "a 3D grid ... a 2D grid if the track has no height, but as soon as the track turns up or downward the grid becomes 3D", and symmetry): createPreview({ gridMode })
+//   (a 2D grid while the track has no height, a 3D grid once it climbs or falls, and symmetry): createPreview({ gridMode })
 //   'auto' | 'ground' | '3d' | 'off' starts the grid in that mode (the app's mount asks for 'auto'; with neither gridMode nor ground the preview starts with NO grid, as before). At run time:
 //   p.setGuides({ grid, mirror, centre })   grid: auto | ground | 3d | off;  mirror: off | x | z | both;  centre: { x, z } | null (the box's middle)
 //   p.guides()                              what is asked and what is drawn: { grid, drawn, flat, range, mirror, centre, gap, lines, levels, spacing }
@@ -59,7 +58,7 @@ const { normalize, sealed, spanOf, readAt, offsetAt, psiAt } = require('../../sr
 const M = require('../camera/math.js');
 const { keyAction: shortcutOf } = require('../core/keys.js');   // what Ctrl+key does in the app (undo, redo, save, remove the head): the keys that stop Left Ctrl
 const { acrossAt } = require('../core/zonegrab.js');   // a point on the road's surface across it
-const { placeAt, moveOf } = require('../../src/reference/ribbon.js');   // (L243) another track's road as a shadow layer
+const { placeAt, moveOf } = require('../../src/reference/ribbon.js');   // another track's road as a shadow layer
 
 // the Sigil surface's one material and its 2×2 texture (warm near-black; the lighting does the rest)
 const SIGIL_TEX = 't180_sigil_surface';
@@ -92,7 +91,7 @@ function heldKey(e) {
   if (e && typeof e.code === 'string' && /^Arrow/.test(e.code)) return e.code;
   const k = String(e && e.key); return k.length === 1 ? k.toLowerCase() : k;
 }
-// SHIFT'S SPRINT RAMPS (reported, 2026-09-29 06:22: "should go faster the longer you hold it down"): ×4 at the press, rising along a
+// SHIFT'S SPRINT RAMPS (faster the longer it is held): ×4 at the press, rising along a
 // smoothstep to ×20 over 2.5 s held; ×1 the moment it is released, and reset when the window loses focus.
 const BOOST = { from: 4, to: 20, secs: 2.5 };
 function boostAt(t) { const u = Number.isFinite(t) ? Math.max(0, Math.min(1, t / BOOST.secs)) : 0; return BOOST.from + (BOOST.to - BOOST.from) * u * u * (3 - 2 * u); }
@@ -133,21 +132,21 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
   // AC lighting shades (so turns, banks and walls still read) under the bone edge lines. Only the preview: the export writes the chosen surface as ever
   let sigil = false;
   let reds = null;   // the track checker's red ranges ([{ s0, s1 }]), drawn on the road (redMarks); set by the page from the checker's t180:validation
-  // (L243) A REFERENCE TRACK: another track's road (src/reference/ribbon.js), drawn see-through under the user's, never picked, never in the document,
+  // A REFERENCE TRACK: another track's road (src/reference/ribbon.js), drawn see-through under the user's, never picked, never in the document,
   // a save or an export. Its start sits on the placed track's start, facing the same way (the origin facing +z with no track), moved by the nudge; never scaled.
   let refShown = null;   // { ribbon, nudge } or null
   const refAnchor = () => { const p = track && track.path; if (!p || !p.samples || !p.samples.length) return { pos: [0, 0, 0], T: [0, 0, 1] }; const m = sampleAt(p, 0); return { pos: m.pos.slice(), T: m.T.slice() }; };
   const referenceNow = () => (refShown ? { batches: refShown.ribbon.batches, edges: refShown.ribbon.edges, model: placeAt(refShown.ribbon, refAnchor(), refShown.nudge) } : null);
   const referenceInfo = () => { if (!refShown) return null; const r = refShown.ribbon, M = placeAt(r, refAnchor(), refShown.nudge), at = moveOf(r, M); return { lengthM: r.lengthM, width: { ...r.width }, closed: r.closed, points: r.points, nudge: { ...refShown.nudge }, start: at.pos, forward: at.T, anchor: refAnchor() }; };
-  // THE EDGE (D680; the user, 2026-11-29 01:10: "the miss match between the in game export having the apron, and then it doesnt show in the preview"): the export's own
+  // THE EDGE (the preview shows the apron the export lays): the export's own
   // apron, join and underside skin (src/export/edgelay.js), built off the page by edgeRun(doc) (app/preview/edgerunner.js; edgejob.runJob in place), kept and judged by
   // app/preview/edgelayer.js, drawn by the renderer within LOD_FAR of the eye. No edgeRun, no edge (the page says why). Its materials are the export's: where the export
   // shaded the apron and the skin from the road (apron.js apronMaterial, shadeOf), they are shaded here from the road material THIS look draws, as the export does from its own
   // edgeSetWaitMs (the page's): the first edge job waits for the page's texture set, at most that long (edgelayer.js waitForSet)
   const edgeWait = edgeSetWaitMs > 0 ? { ms: edgeSetWaitMs, setTimeout: (f, ms) => (win.setTimeout || setTimeout)(f, ms), clearTimeout: (id) => (win.clearTimeout || clearTimeout)(id) } : null;
   const edgeLayer = edgeRun ? createEdgeLayer({ run: edgeRun, waitForSet: edgeWait }) : null;
-  // (D682) THE PIT LANE as the HUD shows it, for the checker panel (onLane, on change; app/preview/index.js sends it as 't180:lane'): 'none' with no lane (or no edge, or a lane
-  // the job could not lay), 'checking' while the edge on screen is not the shown lap's or is still building (D680: never another lap's count), 'current' with the shown
+  // THE PIT LANE as the HUD shows it, for the checker panel (onLane, on change; app/preview/index.js sends it as 't180:lane'): 'none' with no lane (or no edge, or a lane
+  // the job could not lay), 'checking' while the edge on screen is not the shown lap's or is still building (never another lap's count), 'current' with the shown
   // lap's reds and the HUD's own words (text null when it has none)
   let laneKey = null;
   const laneNow = () => {
@@ -189,7 +188,7 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
   };
   // a change to the placed track retires the ghost: it was built on the old head (the palette shows it again on hover)
   const shared = () => (track && track.how !== 'kept' ? { path: track.path, segments: track.segments, closed: !!(track.path && track.path.closed), how: track.how, g: track.g, fromS: track.fromS } : null);
-  // (reported: "make the changes render faster while you change it from one to the next"): while a brush drag is open (state.brush) the model meshes a COARSER
+  // (a change renders faster while it is dragged): while a brush drag is open (state.brush) the model meshes a COARSER
   // preview (app/preview/coarse.js: a closed tube's brush step is about 3× cheaper), and full detail comes back FULL_AFTER_MS after the drag ends, once, unless another
   // drag starts first. Nothing here touches what is exported: the model's detail changes the preview's mesh only, and the shell's resolved state is the export's.
   const FULL_AFTER_MS = 250; let fullTimer = 0;
@@ -263,8 +262,8 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
   /** The camera's context: the head and path, the track's box (the overhead fit) and the view's aspect. With nothing
    *  placed yet but a ghost showing, the ghost's head and path stand in, so the first word can be previewed too. With
    *  NOTHING placed and no ghost, the track's START stands in: before that, the context was null there, so no frame
-   *  drew, the view froze, and the wheel and keys pressed meanwhile were applied late, when a ghost first appeared (as
-   *  reported 2026-09-30 02:56: "very laggy ... until the first piece is put down"). */
+   *  drew, the view froze, and the wheel and keys pressed meanwhile were applied late, when a ghost first appeared (a reported case,
+   *  2026-09-30: the view lagged until the first piece was put down). */
   const ctx = (aspect) => {
     if (track && track.path) return { head: track.path.head, path: track.path, bounds: track.bounds, aspect, width: widthAtHead(track.segments) };
     if (ghost && ghost.path) return { head: ghost.head, path: ghost.path, bounds: null, aspect, width: widthAtHead(ghost.segments) };
@@ -292,7 +291,7 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
   // so as long as no key has been released since the last fresh press, SOME keydown keeps arriving; when none at all arrives for heldNetMs, the key-up was lost.
   // Once any key is released the OS repeats nothing (the keys still held go silent, legitimately), so the net does not act until the next fresh press.
   let quietMs = 0, expectRepeat = false;
-  // LATE INPUT, an instrument for the real window: the camera "coasts ... for like 3 seconds till it stops" after its keys are let go, which a headless page
+  // LATE INPUT, an instrument for the real window: the camera coasted for about 3 seconds after its keys are let go, which a headless page
   // does not reproduce (every key-up reached it within 3 ms under load). Each key event is checked as it is handled against the time the OS stamped it
   // (e.timeStamp, the page's own clock): one handled more than LATE_MS late is kept (view().inputLate, the last LATE_KEEP) and said in the HUD for LATE_SHOW_MS,
   // with what the page was doing meanwhile, from its own frame times: 'page busy' when the frames stopped for most of the delay (the page's main thread was
@@ -360,7 +359,7 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
   // The same for a right release whose PRESS the page never saw (it went down while the OS had the window, a title-bar drag): it cannot be a click on a panel,
   // and its menu takes the key-ups the same way. A menu opened from the keyboard has no release, so it is untouched
   let lookMenu = false, rightSeen = false, orphanUp = false;
-  // (the user, 2026-10-28: "infinite mouse room in either way, so it never hits a wall or runs onto my second monitor"): a right-button look LOCKS
+  // Mouse room is endless in every direction, so a look never hits a wall or runs onto a second monitor: a right-button look LOCKS
   // the pointer to the canvas for the drag (the Pointer Lock API: the cursor is hidden and held in place, and every move reports movementX/Y with no edge),
   // and unlocks at the release. A lock the runtime refuses, or one lost to Esc, falls back to the plain drag, which still looks but stops at the screen's edge.
   let locked = false;
@@ -427,7 +426,7 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
     if (takeover) { if (rig.mode === 'free') takeover = false; else { const c0 = ctx(); if (c0) { rig.setMode('free', c0); said(); takeover = false; } } }   // the first move from a view takes it over, ONCE: C and B after it stay
     if (rig.mode === 'free') {
       const k = sprint * flySpeed * dt;
-      // MOVEMENT IS PER AXIS (reported, 2026-09-29 13:05: "say I am W forward, then I press D, it should go diagonally"). `held` is in the order
+      // MOVEMENT IS PER AXIS (W held, then D: the camera goes diagonally). `held` is in the order
       // pressed, so on each of forward/back, right/left and up/down the LAST key seen is the NEWER and wins; a key-up hands the axis to the other.
       // The axes combine and the direction is normalised, so a diagonal is 1.0× a straight line. The look keys all turn.
       const dir = [0, 0, 0];
@@ -457,7 +456,7 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
       shownPose = rig.update(c, dt);
       const L = look === 'ac' && track && track.mesh ? lookFor(track.mesh.scene) : null;
       renderer.draw(batchesFor(track), shownPose, { width: w, height: h }, { grid, marker: headMarker(c.head, markerSize(shownPose, c.head), clearanceAtHead(track && track.path ? track.segments : ghost && ghost.segments)), ghost: ghost ? ghost.batches : null, overlay: overlayOf(plan, track, withReds(sculptCues(track, hoverNow(), startMovedOf(shell.getState())), redMarks(track, reds))), depthLines: plan ? plan.depth : null,
-        reference: referenceNow(),   // (L243) another track's road, see-through under the user's (renderer.js drawReference)
+        reference: referenceNow(),   // another track's road, see-through under the user's (renderer.js drawReference)
         look, materialOf: L ? L.materialOf : null, textures: L ? L.textures : null, lod: true,
         edge: edgeLayer ? { batches: edgeLayer.batches(), materialOf: L ? edgeMaterialOf(L) : null, far: LOD_FAR } : null, time: skyTime(t) });   // lod: the placed road is drawn coarser far from the eye (renderer.js LOD_NEAR); the export, the checker and the readouts never see it
       if (layer) layer.update({ plan, pose: shownPose, aspect: w / h, cssWidth: canvas.clientWidth, cssHeight: canvas.clientHeight });
@@ -475,7 +474,7 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
     lane: () => laneNow(),
     /** What each placed batch is drawn with, in the 'ac' look: { materialOf, textures } (aclook.js resolveLook). */
     lookNow: () => (track && track.mesh ? lookFor(track.mesh.scene) : null),
-    // the edge is laid with the set whatever surface is drawn (the export always writes the set: D680 role 4, the underside the page's Export writes)
+    // the edge is laid with the set whatever surface is drawn (the export always writes the set: the underside the page's Export writes)
     setTextureSet(s, kind) { set = s || null; sigil = kind === 'asphalt' || kind === 'solid'; images = set && !sigil ? previewTextures(set) : []; resolvedFor = null; if (edgeLayer) edgeLayer.setTextures(set); return images.length; },
     get surface() { return sigil ? 'sigil' : 'textures'; },
     setLook(l) { if (l !== 'ac' && l !== 'words') throw new Error(`preview: unknown look ${l}`); look = l; return look; },
@@ -516,14 +515,14 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
      * wraps), looking at it. A click on a red in a list calls this. Returns false when there is no track to look at.
      */
     /** The track checker's red ranges ([{ s0, s1 }], its result's red list), drawn on the road as lines across it in red; null or [] draws none. */
-    /** (L243) Show another track's road as a shadow layer: { ribbon (src/reference/ribbon.js ribbonOf), nudge? { dx, dy, dz, yawDeg } }, or null to hide it. Returns reference(). */
+    /** Show another track's road as a shadow layer: { ribbon (src/reference/ribbon.js ribbonOf), nudge? { dx, dy, dz, yawDeg } }, or null to hide it. Returns reference(). */
     setReference(ref) {
       if (ref && !(ref.ribbon && Array.isArray(ref.ribbon.batches))) throw new Error('preview: a reference needs a ribbon from src/reference/ribbon.js');
       const nudge = ref ? { ...(ref.nudge || {}) } : null;
       if (ref) placeAt(ref.ribbon, refAnchor(), nudge);   // a bad nudge throws here, before anything is replaced
       refShown = ref ? { ribbon: ref.ribbon, nudge } : null; return referenceInfo();
     },
-    /** (L243) The reference shown now, read only: { lengthM, width, closed, points, nudge, start, forward, anchor } (start and forward where its start landed), or null. */
+    /** The reference shown now, read only: { lengthM, width, closed, points, nudge, start, forward, anchor } (start and forward where its start landed), or null. */
     reference: () => referenceInfo(),
     setReds(list) { reds = Array.isArray(list) && list.length ? list.map((x) => ({ s0: Number.isFinite(x.s0) ? x.s0 : x.s, s1: Number.isFinite(x.s1) ? x.s1 : Number.isFinite(x.s0) ? x.s0 : x.s })).filter((x) => Number.isFinite(x.s0) && Number.isFinite(x.s1)) : null; },
     focus(s) {
@@ -550,7 +549,7 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
   };
 }
 
-// THE CHECKER'S REDS ON THE ROAD (the user, 2026-11-02, the pass clearance: each place must show on both passes' road). Every station of the shared path inside a red range
+// THE CHECKER'S REDS ON THE ROAD (the pass clearance: each place must show on both passes' road). Every station of the shared path inside a red range
 // gets a line across the road, a little over it, in the checker's red (app/validate-ui/colour.js PALETTE): on the 2 m stations a solid band. Built once per path and list.
 const RED_LINE = Object.freeze(PALETTE[LEVEL.RED].slice(0, 3)), RED_ALPHA = 0.9, redMemo = new WeakMap();
 function redMarks(track, list) {
@@ -594,7 +593,7 @@ const WASH_ALPHA = 0.18, HATCH = Object.freeze([1, 0.55, 0.15]), HATCH_ALPHA = 0
 const halfMemo = new WeakMap();
 // the width is read from a SEALED copy of the cross-section (profile.js sealed): its offsets come from running sums, the same additions in the same order as the plain
 // profile's, so the same doubles (app/test/pick-cull.test.js row 1), at O(n log n) a segment where the plain one summed from the centre for every knot, O(n²): 137 knots a
-// chord on the user's ELYSIUM, about 1.5 ms a segment and 20 s for the whole track the first time the pointer swept it
+// chord on the 24 km ELYSIUM track, about 1.5 ms a segment and 20 s for the whole track the first time the pointer swept it
 const widthOf = (g) => spanOf(sealed(readAt(g, 0))) / 2;
 const halfWidth = (g) => { if (!g || !g.profile) return 0; if (!Object.isFrozen(g)) return widthOf(g); if (!halfMemo.has(g)) halfMemo.set(g, widthOf(g)); return halfMemo.get(g); };
 /** Lines across the road at the path's stations of segments [ja, jb) with s >= sFrom, every `every`-th one: GL LINES pairs (a Float32Array), or null when there is none. */
@@ -693,7 +692,7 @@ const PICK_KEEP = 4;   // the candidates kept for the refine
  * 1. Candidates: every sample's centreline and its two rims (pos ± half-width·L) on screen; a candidate's distance is the pointer's to the line rim–centre–rim; the
  *    PICK_KEEP nearest within maxPx are kept (a press on the rim that pickAt misses is caught here).
  * 2. Each is refined on ACROSS_N points across its own section, then once at the half step either side of the nearest. Null when nothing lies within maxPx.
- * THE CULL (the user's 24 km ELYSIUM: the first hover over the whole track worked out every segment's half-width, 20 s, and a 100 km track projected 50,000 stations
+ * THE CULL (a 24 km ELYSIUM track: the first hover over the whole track worked out every segment's half-width, 20 s, and a 100 km track projected 50,000 stations
  * on every pointer move, 23 to 50 ms). The stations are taken in blocks of CULL_N (cullBlocks), each with a box that holds every candidate step 1 could make from it:
  * its centreline points widened by the largest half-width any of its segments can have (halfBound). When the box is wholly in front of the eye, every point in it
  * projects inside the screen rectangle of its eight corners, so when that rectangle is more than maxPx (and a pixel more, for rounding) from the pointer, every

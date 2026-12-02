@@ -1,4 +1,4 @@
-// export-apron-setting.test.js: node --test app/test/export-apron-setting.test.js. D572 Part B: Track ▸ Edge apron, the width of the apron the export lays outside every
+// export-apron-setting.test.js: node --test app/test/export-apron-setting.test.js. Track ▸ Edge apron, the width of the apron the export lays outside every
 // open road edge (src/export/apron.js), saved with the track (src/core/document.js edgeApronM). The shell sets it as one undo step; every export the page makes reads it,
 // on the page and in the export's own process (app/export/exportjob.js); a track that never set it exports at the exporter's default, 2.0 m.
 'use strict';

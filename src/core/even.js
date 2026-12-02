@@ -1,12 +1,11 @@
-// even.js: EVEN, Sculpt's level of a run's WIDTH to one value (D678). The plan and its calls: lighthouse
-// exo_memory/loop/plan_t180_sculpt_even_2026-11-27.md, sections 3, 4 and 6, and the build packets of 2026-11-27.
+// even.js: EVEN, Sculpt's level of a run's WIDTH to one value.
 //
 //   even(doc, { from, to, value, hold, ramp, margin }) -> { doc, changed, window, value, hold }
 //
 // The road pieces `from`..`to` (a run, or one piece) are brought to one width, `value`, even from the run's first metre to its last:
 //   - THE WINDOW: the run [lo, hi], then a MARGIN at the value beyond each end (20 m, one knot span), then a RAMP back to the road as it was (30 m, the
 //     brush's smootherstep). The margin is there because settle (sculpt.js) carries a joint's slope into the next piece (value, then slope): without it the
-//     run's first span would still be ramping. THE WINDOW'S ENDS (D678, the packet's "Amended 17:4x" item 1): first the knots over the window's two reaches
+//     run's first span would still be ramping. THE WINDOW'S ENDS: first the knots over the window's two reaches
 //     (the margin and the ramp, 50 m beyond each end of the run) are cut to spans of at most 3.75 m (refineEnds, document.js refineKnots, rounded once), so no
 //     control point the margin or the ramp needs has a support reaching past the window and is left as it was; the window is then taken again on the cut track.
 //     Outside the window the road is the same to within one stored step of each channel (a tenth of a millimetre in width, offset and height), not bit for bit:
@@ -16,17 +15,16 @@
 //     brush holds the lap's first two control points, so a level across it would leave a step.
 //   - ONE RIM HELD (hold 'left' or 'right'; a drag on one rim's handle holds the other): the held rim is laid where the road, as read from the window's ends, has
 //     it with its bumps taken out (its width and sideways offset eased between the window's ends; an end still in a taper the road had before, such as an Extend
-//     easing from the empty track's head, takes the other end's value), read only WHERE THE ENDS SUPPORT IT (readSupported, L271's A1); where they do not, the
-//     rim is held where it is now (A1B, the keeper's call; fitChannel), read from the cross-section the builder makes at the new width (profile.js readAt),
+//     easing from the empty track's head, takes the other end's value), read only WHERE THE ENDS SUPPORT IT (readSupported); where they do not, the
+//     rim is held where it is now (fitChannel), read from the cross-section the builder makes at the new width (profile.js readAt),
 //     because on a cupped road the rim is not at l ± w/2. The centre moves sideways (l) to hold it. 'centre' holds neither: the centre is eased between the
-//     window's ends and both rims move. A0, THE READING BEFORE L271, WAS WRONG BY METRES (D678, lighthouse exo_memory/handback/p-d678-even-read-B_2026-11-27.md 2.2, 2.3):
-//     a window end on a grab, a grab straddling its 10 m test, a run from the track's start. A1 reads only where the ends support it, and is still wrong,
-//     silently, on a road whose own width changes inside the run with no bump (lighthouse exo_memory/handback/p-l271-even-a0-A_2026-11-28.md 1.3: WC5 and
-//     WC6), so the result carries how far the kept edge moved (keptMove) and the words say it, every time.
+//     window's ends and both rims move. THE EARLIER READING WAS WRONG BY METRES:
+//     a window end on a grab, a grab straddling its 10 m test, a run from the track's start. This one reads only where the ends support it, and is still wrong,
+//     silently, on a road whose own width changes inside the run with no bump, so the result carries how far the kept edge moved (keptMove) and the words say it, every time.
 //   - THE CENTRE'S HEIGHT (h) moves in the plane of the road AS BUILT (adapter.js bankPlan's roll, not the bank channel: the plan re-rounds the bank's corners),
 //     so on a banked road a sideways move rises or falls with the bank; on the run the height is eased between the window's ends. h is fitted by least
 //     squares at every quarter metre, because its target is a product (the sideways move times the bank's tangent) that no control point value carries.
-//   - THE BANK is not levelled (the call: kept as found), nor any other channel: where the window's reaches are cut, their new control points carry the bank
+//   - THE BANK is not levelled (kept as found), nor any other channel: where the window's reaches are cut, their new control points carry the bank
 //     as it was, within one stored step.
 // Pure: a document in, a new document out. Refusals are CoreErrors by name, and nothing changes.
 'use strict';
@@ -36,19 +34,19 @@ const { toSegments, bankPlan } = require('./adapter.js');
 const PR = require('../geom/profile.js');
 
 const EVEN_RAMP_M = 30, EVEN_MARGIN_M = 20, EVEN_SNAP_M = 0.5, EVEN_MIN_M = 0.5, EVEN_MAX_M = 400;
-// THE WINDOW'S ENDS (D678, the packet's "Amended 17:4x" item 1): before it levels, Even cuts the knots over the window's two reaches to spans of at most this
-// (refineEnds), so no control point the margin, the ramp or the height's fit needs is left as it was because its support reached past the window. 3.75 m is the
-// ruling's: measured as a prototype, it brought the flat turn's exit margin from 13.28 m to within 0.0083 m of a value of 16, and the centre's height after a grab
-// near the window's end from 0.05 m off its target to 0.0006 m (lighthouse exo_memory/handback/p-d678-even-build-A_2026-11-27.md, section 4.4).
+// THE WINDOW'S ENDS: before it levels, Even cuts the knots over the window's two reaches to spans of at most this
+// (refineEnds), so no control point the margin, the ramp or the height's fit needs is left as it was because its support reached past the window. 3.75 m was
+// measured as a prototype: it brought the flat turn's exit margin from 13.28 m to within 0.0083 m of a value of 16, and the centre's height after a grab
+// near the window's end from 0.05 m off its target to 0.0006 m.
 const EVEN_END_SPAN_M = 3.75;
 const HOLDS = Object.freeze(['left', 'right', 'centre']);
-// THE FALLBACK (L271; the keeper's call, L271): where the window's ends do not support a reading of the road under the stretch (readSupported), the kept edge is kept where it
-// is now, at the new width: B's line, one least-squares fit over the window (fitChannel; the hand-back's A1B), and the words say so. A1R, a refusal by name, was
-// built behind a switch for his answer and taken out with it: no stretch is refused for the road under it.
+// THE FALLBACK: where the window's ends do not support a reading of the road under the stretch (readSupported), the kept edge is kept where it
+// is now, at the new width: one least-squares fit over the window (fitChannel), and the words say so. A refusal by name was
+// built behind a switch and taken out: no stretch is refused for the road under it.
 const FIT_STEP_M = 0.25;   // the least-squares fit's sample step (each knot span gets at least 4)
 
 const refuse = (code, words) => { throw new D.CoreError(code, `Even: ${words}. Nothing changed.`); };
-// every document Even makes is frozen ALL THE WAY DOWN, as sculpt.js freezes its own (D678, the 23:26Z order's item 2; the hand-back's 5.4): the segment caches
+// every document Even makes is frozen ALL THE WAY DOWN, as sculpt.js freezes its own: the segment caches
 // (sculpt.js pieceOffsets, rimReader below) are used only when every piece is frozen, and with the changed pieces left unfrozen every offset read converted the
 // whole lap again (an Even drag step 5.2 s on a 27.6 km lap)
 const freeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const k of Object.keys(o)) freeze(o[k]); } return o; };
@@ -72,8 +70,8 @@ const builtPhi = (doc, plan, p, sl) => (plan[p].fn ? plan[p].fn(sl) : D.channelA
  * by the built bank. side: +1 the left rim, -1 the right.
  */
 // the adapter's per-piece segment cache (toSegments `cache`, exact: test/core_segcache.test.js), under src/core/sculpt.js SEG_CACHE's rule: only a document frozen
-// all the way down. A drag reruns Even on the SAME base at every step, and the rim reader converted the whole lap three times a step (D678: 1.6 s of an 8.2 s
-// step on a 27.6 km lap; lighthouse exo_memory/handback/p-d678-even-build-A_2026-11-27.md, 5.2b); with it, a piece converted before is not converted again.
+// all the way down. A drag reruns Even on the SAME base at every step, and the rim reader converted the whole lap three times a step (1.6 s of an 8.2 s
+// step on a 27.6 km lap); with it, a piece converted before is not converted again.
 const SEG_CACHE = new WeakMap();
 function rimReader(doc, side) {
   const segs = toSegments(doc, doc.pieces.every(Object.isFrozen) ? { cache: SEG_CACHE } : {}), plan = bankPlan(doc), off = SC.pieceOffsets(doc), byId = new Map();
@@ -116,14 +114,14 @@ function easeOf(doc, off, ch, win) {
   return (s) => a + (b - a) * SC.smootherstep(Math.min(1, Math.max(0, (s - x0) / L)));
 }
 /**
- * A1 (L271 item 1; lighthouse exo_memory/handback/p-l271-even-a0-A_2026-11-28.md, 1.1 to 1.3): the road before any grab, the HELD RIM's reference, read from the
+ * The road before any grab, the HELD RIM's reference, read from the
  * window's two ends ONLY WHERE THE ENDS SUPPORT IT. The road before the grabs is not in the document, so no rule from the ends is right everywhere; this one keeps
- * A0's reading wherever it was exact and says where it has none. An end is AT REST when its value holds within 1 mm at 10, 20 and 30 m beyond it (A0 tested 10 m
+ * the earlier reading wherever it was exact and says where it has none. An end is AT REST when its value holds within 1 mm at 10, 20 and 30 m beyond it (the earlier reading tested 10 m
  * only, and a grab centred just outside an end passed it); an end with no road at all beyond it (the track's start, its open end) is an EDGE; else MOVING. Per
  * channel (w, then l) the reading is supported when both ends are at rest and agree within 1 cm (eased between them), or when one end is at rest and the other
  * either heads toward its value over the 10 m inward (or is already within 1 mm of it) or is an edge within 1 cm of it (the value at rest, for the whole window).
- * Anything else: { ok: false, why }. STILL WRONG, SILENTLY, ON SOME ROADS: a road whose own width changes inside the run with no bump, read as above (the
- * hand-back's WC5, 1.47 m, and WC6, 2.92 m); so every Even says how far it moved the kept edge (keptMove), and none of it is silent.
+ * Anything else: { ok: false, why }. STILL WRONG, SILENTLY, ON SOME ROADS: a road whose own width changes inside the run with no bump, read as above (by
+ * 1.47 m and 2.92 m in two measured cases); so every Even says how far it moved the kept edge (keptMove), and none of it is silent.
  */
 const REST_SPAN_M = 10, REST_M = 1e-3, REST_AT_M = Object.freeze([10, 20, 30]);   // "changing": more than 1 mm at 10, 20 or 30 m beyond the end
 const EVEN_AGREE_M = 0.01;   // the window's two ends read as one road within 1 cm
@@ -146,7 +144,7 @@ function readSupported(doc, off, win, L) {
       const inward = valueAt(doc, off, ch, Math.min(L, Math.max(0, xo - dir * REST_SPAN_M)));
       const ok = o.kind === 'edge' ? Math.abs(o.v - r.v) <= EVEN_AGREE_M : Math.abs(inward - r.v) <= Math.abs(o.v - r.v) + REST_M;
       if (ok) { const v = r.v; f = () => v; }
-      // an edge has no road beyond it, so it is never read as changing: only its value is known, and it differs from the other end's (L271, the second seat's read)
+      // an edge has no road beyond it, so it is never read as changing: only its value is known, and it differs from the other end's
       else why = o.kind === 'edge' ? `the stretch reaches the track's ${dir < 0 ? 'start' : 'open end'}, where the road's ${WHAT[ch]} differs from the road at the stretch's other end` : `the road's ${WHAT[ch]} is changing away from the road at the stretch's other end`;
     } else why = a.kind === 'edge' && b.kind === 'edge' ? 'the stretch reaches both ends of the track, so there is no road beyond it to read'
       : a.kind === 'edge' || b.kind === 'edge' ? `the stretch reaches the track's ${a.kind === 'edge' ? 'start' : 'open end'}, and the road's ${WHAT[ch]} is still changing at its other end` : `the road's ${WHAT[ch]} is still changing at both ends of the stretch`;
@@ -181,7 +179,7 @@ function solve(M, r) {
  * as they were. The whole window is ONE fit: the first two points after a joint are written as the piece before's last two, so a joint's slope is fitted to the
  * samples on both sides of it (fitted piece by piece, each piece's end slope was set by its own samples alone, and the kept edge missed by up to 0.054 m one metre
  * past a joint after eight grabs). Each point is stored at the channel's step. Returns settle's input: per piece { ctrl, changed } or null.
- * Copied whole from d678-even-b (B, D678 6.2). Here it fits only the sideways offset l, where Even has no reading (A1B): the kept edge where it is now.
+ * Here it fits only the sideways offset l, where Even has no reading: the kept edge where it is now.
  */
 function fitChannel(doc, ch, target, win) {
   const off = SC.pieceOffsets(doc), res = doc.pieces.map(() => null), q = (x) => { const v = Number(x.toFixed(D.DEC[ch])); return Object.is(v, -0) ? 0 : v; };
@@ -307,10 +305,10 @@ function even(doc, { from, to, value, hold = 'centre', ramp = EVEN_RAMP_M, margi
 }
 
 /**
- * THE CUT, ONCE PER DRAG (L271 item 2 (b); lighthouse exo_memory/loop/packet_t180_even_a0_and_slope_grab_on_L_2026-11-28.md, its "item 5"). The knots over the window's
+ * THE CUT, ONCE PER DRAG. The knots over the window's
  * reaches are cut first (refineEnds), then the window taken again on the cut track: with the piece before the run cut, its last span no longer carries a slope into
  * the run, so the carry side (evenWindow) has nothing to reach back for and the window is the 20 m margin and the 30 m ramp. A drag re-runs Even on the SAME base at
- * every step, and the cut made new piece objects each time, so the segment cache never held them (about 0.45 s a step on a 27.6 km lap, D678 5.4). The cut track,
+ * every step, and the cut made new piece objects each time, so the segment cache never held them (about 0.45 s a step on a 27.6 km lap). The cut track,
  * frozen all the way down, and a memo for what depends on it alone (the road read from the window's ends, its rim readers, the bank plan: evenIn's `once`) are kept
  * per base document and window in a WeakMap, so a drag computes them once. Only a document frozen all the way down is memoised (one that can change cannot be keyed by
  * identity); any other gets a fresh cut and no memo. Returns { doc (the cut track), W (its window), memo (a Map, or null) }.
@@ -392,13 +390,13 @@ function evenIn(doc, { off, L, lo, hi, win, w0, w1, value, hold, given = doc, me
   const once = (k, f) => { if (!memo) return f(); if (!memo.has(k)) memo.set(k, f()); return memo.get(k); };
   const fh = easeOf(doc, off, 'h', win), fl = easeOf(doc, off, 'l', win);
   const d1 = levelTo(doc, { w: value }, win);   // the width at the value, l and h as they were
-  // l: the held rim where the road without bumps has it (C1b), or eased ('centre')
+  // l: the held rim where the road without bumps has it, or eased ('centre')
   const resL = [];
   const side = hold === 'left' ? 1 : hold === 'right' ? -1 : 0;
   let rim0 = null, rim1 = null, rimS = null, dStar = null, offS = null, reading = 'centre', why = null;
   if (side) {
-    // the road before any grab or stroke, read from the window's two ends where they support it (A1, readSupported); where they do not, the edge is kept where it
-    // is now (A1B, the keeper's call; fitChannel below)
+    // the road before any grab or stroke, read from the window's two ends where they support it (readSupported); where they do not, the edge is kept where it
+    // is now (fitChannel below)
     const ref = once('ref', () => refOf(doc, off, win, L));
     reading = ref.ok ? 'road' : 'kept'; why = ref.why;
     rim0 = once(`rim0${side}`, () => rimReader(doc, side)); rim1 = rimReader(d1, side);
@@ -421,7 +419,7 @@ function evenIn(doc, { off, L, lo, hi, win, w0, w1, value, hold, given = doc, me
     }
     resL.push({ ctrl: l, changed });
   });
-  // no reading (A1B, the keeper's call): the kept edge where it is now at the new width, one least-squares fit over the whole window (B's line, D678 6.2)
+  // no reading: the kept edge where it is now at the new width, one least-squares fit over the whole window
   const resL2 = reading === 'kept' ? fitChannel(d1, 'l', (s) => { const x = Math.min(L, Math.max(0, s)); return valueAt(doc, off, 'l', x) + rim0(x) - rim1(x); }, win) : resL;
   const c1 = freeze(D.checkDoc({ ...d1, pieces: SC.settle(d1, 'l', resL2).pieces }));
   // h: in the plane of the road as built, fitted (Alt F)
@@ -433,7 +431,7 @@ function evenIn(doc, { off, L, lo, hi, win, w0, w1, value, hold, given = doc, me
   };
   const out = freeze(D.checkDoc({ ...c1, pieces: SC.settle(c1, 'h', fitHeight(c1, target, win)).pieces }));
   const changed = []; out.pieces.forEach((P, p) => { if (P !== given.pieces[p]) changed.push(p); });
-  // HOW FAR THE KEPT EDGE MOVED (L271 point 3: every Even says it): its largest move across the road, every 1 m over the window, the rim read on the
+  // HOW FAR THE KEPT EDGE MOVED (every Even says it): its largest move across the road, every 1 m over the window, the rim read on the
   // cross-sections. Computed when asked (the release's words), not at every step of a drag, since it reads the whole new document once. { m, at }.
   let kept = null;
   const keptMove = side ? () => {
@@ -442,7 +440,7 @@ function evenIn(doc, { off, L, lo, hi, win, w0, w1, value, hold, given = doc, me
     for (let s = Math.ceil(w0); s <= Math.floor(w1); s++) { const e = Math.abs(valueAt(out, offO, 'l', s) + r(s) - valueAt(doc, off, 'l', s) - rim0(s)); if (e > m) { m = e; at = s; } }
     return (kept = Object.freeze({ m, at }));
   } : null;
-  // a bank anywhere in the window: the road read from the ends is the road "under the bank as Even finds it" (L271 point 4; call 11 keeps the bank as found)
+  // a bank anywhere in the window: the road read from the ends is the road "under the bank as Even finds it" (the bank is kept as found)
   const banked = doc.pieces.some((P, p) => P.type === 'road' && off[p] + P.length >= w0 && off[p] <= w1 && (P.channels.phi || []).some((x) => Math.abs(x) > 1e-9));
   return { doc: out, changed, window: Object.freeze({ lo, hi, w0, w1 }), value, hold, shiftAt: shiftOf(doc, out, plan), reading, why, banked, keptMove };
 }

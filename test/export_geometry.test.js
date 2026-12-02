@@ -1,5 +1,5 @@
 // export_geometry.test.js: node --test test/export_geometry.test.js
-// D372 (the plan's D363): Assetto Corsa keys a track's ghost and the CMRT HUD's laps by the FOLDER NAME, not by its shape, so a re-export that changes the
+// Assetto Corsa keys a track's ghost and the CMRT HUD's laps by the FOLDER NAME, not by its shape, so a re-export that changes the
 // shape left a ghost driving through the air (ELYSIUM, 2026-10-17). The export now writes the road's GEOMETRY HASH into its marker (.t180b-builder.json),
 // and the install compares it with the previous marker's (src-tauri/src/ac.rs retire_stale_laps). Rows:
 //   1  the marker carries the geometry hash, as "sha256:<64 hex>", the same as the build's own

@@ -1,4 +1,4 @@
-// inner_run.test.js: node --test test/inner_run.test.js. The mutation harnesses' crash reading (test/inner_run.js, D352), on real child runs:
+// inner_run.test.js: node --test test/inner_run.test.js. The mutation harnesses' crash reading (test/inner_run.js), on real child runs:
 // small test files in a temp dir that pass, fail a row, throw on load, or die the way node.exe dies on this machine (exit 3221225477).
 'use strict';
 const test = require('node:test');
@@ -11,8 +11,8 @@ const FILES = {
   'failrow.test.js': "require('node:test')('a row that fails', () => { require('node:assert').equal(1, 2); });\n",
   'loadthrow.test.js': "throw new Error('the module throws on load');\n",
   'crash.test.js': IR.STANDIN + "require('node:test')('a row that never runs', () => {});\n",
-  'afterfail.test.js': "require('./afterfail_mod.js'); require('node:test')('the named row', () => {});\n",   // D353: the module fails a row, then dies
-  'f1a.test.js': "require('./f1_mod.js'); require('node:test')('the named row', () => {});\n",   // D354, F1: this one throws on load
+  'afterfail.test.js': "require('./afterfail_mod.js'); require('node:test')('the named row', () => {});\n",   // the module fails a row, then dies
+  'f1a.test.js': "require('./f1_mod.js'); require('node:test')('the named row', () => {});\n",   // F1: this one throws on load
   'f1b.test.js': "require('./f1_mod.js'); require('node:test')('the named row', () => {});\n",   // ... and this one fails a row, then dies
   'crashlater.test.js': "const test = require('node:test'); test('a row that passes first', () => {});\ntest('a row that crashes', () => { " + IR.STANDIN.trim() + " });\n",
 };
@@ -72,7 +72,6 @@ test('a file that reported a failing test of its own before it died was tested: 
     "not ok 3 - C:\\\\x\\\\b.test.js\n  ---\n  location: 'C:\\\\x\\\\b.test.js:1:1'\n  exitCode: 3221225477\n  signal: ~\n  ...\n1..3\n";
   assert.deepEqual(IR.crashes(tap), [{ file: 'C:\\x\\b.test.js', code: 3221225477 }]);
 });
-// D353
 test('a crash after an unrelated failing row: the named row never reports, and no exit of the file is left to read', () => {
   const r = run(['afterfail.test.js']);
   assert.match(r.out, /✖ D353 stand-in: an unrelated row that fails/);
@@ -94,7 +93,6 @@ test('reported: a top-level ✔ or ✖ line naming the test; an indented subtest
   assert.equal(IR.neverReported([{ file: 'C:\\x\\a.test.js', code: 3221225477 }]), 'the named test never reported (native crash 3221225477 in a.test.js): the mutant was NOT TESTED');
   assert.match(IR.neverReported(), IR.NOT_TESTED_ANY);
 });
-// D354 (pane E, review 4, F1)
 test('F1\'s shape: one file throws on load, another fails a row and dies; only the first leaves an exit, and the message names it', () => {
   const r = run(['f1a.test.js', 'f1b.test.js']);
   assert.deepEqual(r.exits.map((e) => [path.basename(e.location.replace(/:\d+:\d+$/, '')), e.exitCode]), [['f1a.test.js', '1']]);
@@ -113,7 +111,7 @@ test('neverReported names every file that ended on its own and the file count, b
   assert.equal(IR.neverReported([], [], 2), 'the named test never reported: the mutant was NOT TESTED');
   assert.doesNotMatch(IR.neverReported(), IR.NOT_TESTED_LOAD);
 });
-// D412: a mutant runs NARROWED to its named test first (--test-name-pattern); a catch there stands, anything else is re-run whole and the
+// A mutant runs NARROWED to its named test first (--test-name-pattern); a catch there stands, anything else is re-run whole and the
 // whole run's verdict stands, so narrowing can only make a catch faster, never change a verdict
 function narrowRun(file, caughtBy) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't180-inner-narrow-'));

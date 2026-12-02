@@ -28,14 +28,14 @@ const { jointSteps } = require('../geom/profile.js');
 const CN = require('./continuity.js');   // the curvature at a piece's ends, in closed form
 
 // the road AFTER a jump is the user's LANDING: it starts at the flight's pose, level and at the flight's bank, and is not C1 with the take-off
-// (document.js landingProblem), so the close holds its first two control points in EVERY channel: the landing's pose and start are his, never solved
+// (document.js landingProblem), so the close holds its first two control points in EVERY channel: the landing's pose and start are the user's, never solved
 
 const EDGE_SEAM_TOL = 0.01;   // an edge turned off by extend ends within a hair of 0 (the fit); under 0.01° (and 0.01°/m) it steps the lap seam by under a millimetre, so it is not an edge at the seam
 const SEAM_MAX_M = 1e-3;   // a lap seam steps at most 1 mm on the curve
 
 const TAU = 2 * Math.PI;
-// (The user, TEST 10: "a bump as the gen came out a bit higher than the end of the track"; "fix the close loop generation itself to be more accurate and
-// smooth"): A WINDOWED CLOSE TAKES THE SMALLEST CHANGE TO THE ROAD, not to the control points. Its step was least-norm in the control points, each counted once,
+// (TEST 10: the closing road came out with a bump, a little higher than the end of the
+// track): A WINDOWED CLOSE TAKES THE SMALLEST CHANGE TO THE ROAD, not to the control points. Its step was least-norm in the control points, each counted once,
 // and at a joint the piece after takes its first two points from the piece before (parameters), so a joint's points drive two pieces' worth of curve at the price
 // of one and the step loaded the correction onto them: on TEST 10's finish the climb rate spiked at both joints of the new road (-0.58 | -0.58, -1.19 against
 // -0.30 either side: a crest) and the turn rate with it. A windowed close (Finish to start, the seam tries, a local close's window) now measures a change by what it
@@ -97,7 +97,7 @@ function checkSeamKinds(doc) {
     const Fh = F.knots.length ? F.knots[0] : F.length, E = F.edge ? [F.channels.e[0], (3 * (F.channels.e[1] - F.channels.e[0])) / Fh] : [D.pieceEnd(L).e.v, D.pieceEnd(L).e.m];   // the flagged end of the seam: its e and slope there
     if (Math.abs(E[0]) > EDGE_SEAM_TOL || Math.abs(E[1]) > EDGE_SEAM_TOL) throw new D.CoreError('EDGE_SEAM', `close: the lap would join an edge (e ${E[0]}°, slope ${E[1]}) to a piece with none at the seam; bring the edge back to 0 before the end of the lap, or give both ends an edge`);
   }
-  // D677 (b): a right side with its own width at one end of the lap against a piece whose sides are one width, the same way (SPLIT_SEAM): the unsplit end has wd 0 with slope 0
+  // A right side with its own width at one end of the lap against a piece whose sides are one width, the same way (SPLIT_SEAM): the unsplit end has wd 0 with slope 0
   if (!!F.split !== !!L.split) {
     const Fh = F.knots.length ? F.knots[0] : F.length, W = F.split ? [F.channels.wd[0], (3 * (F.channels.wd[1] - F.channels.wd[0])) / Fh] : [D.pieceEnd(L).wd.v, D.pieceEnd(L).wd.m];
     if (Math.abs(W[0]) > EDGE_SEAM_TOL || Math.abs(W[1]) > EDGE_SEAM_TOL) throw new D.CoreError('SPLIT_SEAM', `close: the lap would join a right side of its own width (wd ${W[0]} m, slope ${W[1]}) to a piece whose sides are one width at the seam; bring the right width back to the width before the end of the lap, or give both ends a right width`);
@@ -428,7 +428,7 @@ function closeOnce(doc, opts = {}) {
 }
 
 /**
- * THE LOCAL CLOSE's window (the user, TEST 1: "completing the loop altered the rest of the track equation": the whole-lap close moved
+ * THE LOCAL CLOSE's window (TEST 1: completing the loop altered the rest of the track: the whole-lap close moved
  * every control point, the 1,000 m opening straight's heading rate by 0.00204 rad/m, and the lap ran into itself). `spec` is the piece indices
  * allowed to move. Only road pieces count; at least one must be given. Returns { set, ids, fromS (the window's start along the lap),
  * lengthM, text } where text names it for a person ("the last 1,234 m (p44–p46)").
@@ -456,8 +456,8 @@ function keptPieces(doc, expand, cols) {
   return keep;
 }
 /**
- * The DEFAULT window for the app's Close: the trailing road pieces that cover at least `fraction` of the lap (default 0.2, as asked:
- * "the last ~20%"), always at least the last road piece. `{ last: true }` is the last road piece alone; `{ fraction: 1 }` is every road piece
+ * The DEFAULT window for the app's Close: the trailing road pieces that cover at least `fraction` of the lap (default 0.2,
+ * the last ~20%), always at least the last road piece. `{ last: true }` is the last road piece alone; `{ fraction: 1 }` is every road piece
  * (the whole lap, kept for when the user asks for it). Returns piece indices.
  */
 function closeWindow(doc, { fraction = 0.2, last = false } = {}) {

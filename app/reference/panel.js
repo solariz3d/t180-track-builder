@@ -1,18 +1,18 @@
-// panel.js (L243, a first look; L250, finished): View ▸ Reference track…, a small panel over the preview that lists the tracks installed in
+// panel.js: View ▸ Reference track…, a small panel over the preview that lists the tracks installed in
 // Assetto Corsa (content/tracks, each layout) and shows the picked one's road under the user's, see-through, at true scale (src/reference/ribbon.js).
-// The user's words, 2026-11-26: "it can be accessed through the other saved tracks that already exist in the assetto track folder, it doesnt create it
-// through our system, just renders the total shape of the track to see within the preview"; and 04:49, "Yes finish the rest."
+// The tracks are read from the Assetto Corsa track folder as they already are; nothing is created through this app, only the track's whole shape is
+// rendered in the preview.
 //
 //   createReferencePanel({ doc, root, call, clock? }) -> { open(), close(), toggle(), isOpen(), list(), pick(track, layout), setMode(m), show(on),
 //                                                          clear(), setNudge(n), state() }
 //     call(cmd, args): the page's native call. list_reference_tracks -> [{ track, layout, hasAi, uiLength }]; read_reference_line { track, layout }
 //     -> the AI line's bytes up to its grid; read_reference_road { track, layout } -> the road from its kn5 (src/reference/road.js decodeRoad).
 //     Nothing is ever written: the panel only reads, and the preview only draws.
-//   LINE OR ROAD (L250): "Line" draws the AI line's ribbon (the width the AI may use); "Road" draws the meshes the kn5 counts as valid track (the whole
+//   LINE OR ROAD: "Line" draws the AI line's ribbon (the width the AI may use); "Road" draws the meshes the kn5 counts as valid track (the whole
 //   paved area: pit lane, run-off and other layouts' roads too). Both are placed by the layout's AI line, so they lie on each other across and share the
-//   nudge; Road is set down on its own road under the line's first point, so it is flush with his (the second repair).
+//   nudge; Road is set down on its own road under the line's first point, so it is flush with the user's (the second repair).
 //   The road goes to the preview as 't180:reference' (app/preview/index.js). A layout with no AI line is listed saying so: greyed in Line, and in Road
-//   (L250 repair) drawn placed by the start its kn5 names (AC_START_0, else its time line's middle, set down on its road), or refused when it names none.
+//   drawn placed by the start its kn5 names (AC_START_0, else its time line's middle, set down on its road), or refused when it names none.
 //   Picked in Road and changed to Line (the second repair), it is kept: Line asks nothing, says it has nothing to draw, and Road draws it again.
 //   PICK, SHOW OR HIDE, CLEAR: Show off takes the road off the screen and keeps the pick and the nudge; Clear drops both.
 //   A LINE OR ROAD THAT DOES NOT READ is refused in words (ribbon.js refusalWords), its entry marked "(cannot be read)", and whatever was shown
@@ -35,13 +35,13 @@ const NOTE = Object.freeze({
   both: ' Its start sits on your start, at your start\'s height, placed by its AI line (in Road, a layout with none by the start its kn5 names); your road is drawn over it. Read only: nothing is saved, undone or exported.',
 });
 
-// THE LOOK (L250 repair, pane E's read): one class, on the page's own pane tokens (index.html :root, each look's [data-theme] block): the ground is
+// THE LOOK: one class, on the page's own pane tokens (index.html :root, each look's [data-theme] block): the ground is
 // --panel, the words --text and --dim (the pair every look checks for 4.5:1 on its own panel), the edge --line, the corner the radius scale's r3 (a
 // popover's, as the guide card's; 4 px, SIGIL's r3, until that scale is on the page). Nothing is inline, so a look's own rule reaches every part of it
-// ([data-theme="<look>"] .reference-panel …). Its fallbacks are SIGIL's own values. L256 (the landing, on L249): it wears the menus' ground, the page's
+// ([data-theme="<look>"] .reference-panel …). Its fallbacks are SIGIL's own values. It wears the menus' ground, the page's
 // texture over its panel with their inner hairline, and each look styles it in its menus' own rule (app/themes/*.css: `.more-menu, .reference-panel`).
-// Its z-index is 7, one over the handles' layer (6, app/core/handles.js): since L251 their windows are elements made at the first readout, so with the panel
-// opened first they came after it and, at its old 6, painted over it (L256, markwindow-page.test.js row 4)
+// Its z-index is 7, one over the handles' layer (6, app/core/handles.js): their windows are elements made at the first readout, so with the panel
+// opened first they came after it and, at its old 6, painted over it (markwindow-page.test.js row 4)
 const CSS = `
 .reference-panel { position: absolute; top: 44px; right: 10px; z-index: 7; width: 300px; padding: 8px 10px; font: 12px/1.4 var(--body, system-ui);
   background: var(--tex, none), var(--panel, #0b0b0a); color: var(--text, #ebe6dc); border: 1px solid var(--line, #24221f); border-radius: var(--r3, 4px);
@@ -89,9 +89,9 @@ function createReferencePanel({ doc, root, call, clock = () => (doc.defaultView 
   box.append(head, pickEl, ctl, rows, readout, notesEl, note);
   root.append(box, el('style', '', CSS));   // the box first: it is the root's first child, as it was
 
-  // reading: the layout his newest pick is still reading (null once it lands, is refused or is cleared). A mode change re-reads THAT one, so a pick
-  // made while another was out is never dropped, nor drawn in the mode he left (pane E's V3e and V3f). held (second repair, E's V3i and V3j): a layout
-  // with no AI line he picked, kept while the mode is Line, which has nothing to draw for it; Road draws it again
+  // reading: the layout the newest pick is still reading (null once it lands, is refused or is cleared). A mode change re-reads THAT one, so a pick
+  // made while another was out is never dropped, nor drawn in the mode that was left. held (second repair): a picked layout
+  // with no AI line, kept while the mode is Line, which has nothing to draw for it; Road draws it again
   let layouts = null, ref = null, nudge = { ...ZERO }, shownKey = null, timing = null, error = null, notes = [], shown = true, seq = 0, mode = 'line', reading = null, held = null;
   // refusals are kept per mode (a road that does not read leaves its line drawable); a line that does not read is refused in both, since the line places the road
   const refused = new Map(), borrowed = new Set();   // `${mode}\0${key}` -> the words it was refused with; keys of layouts found carrying another layout's line
@@ -163,7 +163,7 @@ function createReferencePanel({ doc, root, call, clock = () => (doc.defaultView 
     const my = ++seq, m = mode, l = (layouts || []).find((x) => x.track === track && x.layout === (layout || '')) || { track, layout: layout || '', hasAi: true, uiLength: null };
     const key = keyOf(l), args = { track, layout: l.layout };
     error = null; notes = []; reading = l; held = null;
-    // (second repair) a layout with no AI line, in Line: nothing to draw and nothing to ask (the native side would refuse a line it has not got). His pick
+    // (second repair) a layout with no AI line, in Line: nothing to draw and nothing to ask (the native side would refuse a line it has not got). The pick
     // is kept, so a change to Road draws it again; whatever was shown, or is still reading, is dropped (seq moved on above)
     if (m === 'line' && !l.hasAi) { reading = null; held = l; ref = null; shownKey = null; timing = null; relabel(); await send(); say(); return null; }
     // (repair) a layout with no AI line, in Road: no line is read; its road is placed by the start its kn5 names (road.js roadReference)
@@ -193,7 +193,7 @@ function createReferencePanel({ doc, root, call, clock = () => (doc.defaultView 
     notes = n; relabel(); say();
     return info;
   }
-  /** Line (the AI line's ribbon) or Road (the kn5's valid-track meshes); the layout his newest pick is still reading, else the one shown, else the one
+  /** Line (the AI line's ribbon) or Road (the kn5's valid-track meshes); the layout the newest pick is still reading, else the one shown, else the one
    *  kept in Line with no AI line, is read again in the new mode, with the same nudge (a re-pick: the read still out is dropped when it lands). */
   async function setMode(m) {
     if (!MODES.some(([v]) => v === m)) throw new Error(`reference panel: the mode is line or road, got ${JSON.stringify(m)}`);

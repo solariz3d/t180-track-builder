@@ -1,7 +1,7 @@
-// texture_ring_width.test.js: node --test test/texture_ring_width.test.js   (a few seconds; the rows on the user's own tracks read his saved files and skip without them)
+// texture_ring_width.test.js: node --test test/texture_ring_width.test.js   (a few seconds; the rows on private saved tracks read those files and skip without them)
 // A TUBE WHOSE WIDTH CHANGES (src/texture/flow.js): the road texture flows through it with no step. mesh.js lays the across arc once per 2 m segment, the
 // segment's END section, and both rows of the segment wore it, so where the section changed every coincident pair of rows at a segment boundary carried two
-// different u (the user's screenshot, 2026-10-29: the stripe cut into short slanted pieces up the walls of a tube narrowing 60 -> 32 m). Now each row takes
+// different u (a reported screenshot, 2026-10-29: the stripe cut into short slanted pieces up the walls of a tube narrowing 60 -> 32 m). Now each row takes
 // the arc of its own section (the first row the segment before's end, the last its own end), and a closed ring keeps ONE whole number of repeats round for
 // its whole run of ring segments (from the run's median circumference), so the seam at the roof closes exactly at every row.
 'use strict';

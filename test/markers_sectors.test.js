@@ -35,7 +35,7 @@ test('an open track has no sector gates', () => {
   assert.deepEqual(Lay.lapSectors(p, segs, 10), []);
 });
 
-// 2026-10-30 (the user: "did a complete lap and didnt register a laptime or ghost"): on ELYSIUM, his saved document of 2026-10-22, a third of the lap fell
+// 2026-10-30 (a reported case: a complete lap registered no lap time and no ghost): on ELYSIUM, a saved document of 2026-10-22, a third of the lap fell
 // inside a loop (climbing 68°, the road facing down) and two thirds on a 30° bank. Each sector gate now goes to the nearest station where the road is flat
 // enough (layout.js gateFlatAt), searched both ways; with none within a quarter lap, the gate is left out and the layout says so.
 const Pl = require('../src/markers/place.js'), Prof = require('../src/geom/profile.js');

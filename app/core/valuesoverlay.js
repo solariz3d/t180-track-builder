@@ -1,9 +1,9 @@
-// valuesoverlay.js: THE VALUES OF THE PIECE BEING EDITED, LARGE, OVER THE 3D VIEW (the user, 10:15, relaying a tester: "the values or degrees for the track needs to be in a better spot to be seen").
+// valuesoverlay.js: THE VALUES OF THE PIECE BEING EDITED, LARGE, OVER THE 3D VIEW, where they are easy to see.
 // A DOM layer over the preview (#preview) at the top: length, turn, climb, bank and width of the piece the fields describe, in big type, updated by the panel every time the readout is (as a handle is
 // dragged, a field is typed in, the track changes), and hidden while there is no such piece (a closed loop). The numbers are the panel's own (src/core/readout.js through app/core/labels.js
 // formatReadout; the width is the width field): nothing is computed here.
 //
-//   SPOT_CSS                    where it sits: the ONE constant to change if the user meant another spot (inferred from "a better spot to be seen")
+//   SPOT_CSS                    where it sits: the ONE constant to change to move it to another spot
 //   entries(f, widthText)       -> [{ key, label, value }]   f = labels.formatReadout(r) ({ length, turn, climb, bank }), widthText the width as shown ("31 m")
 //   sculptEntries(s)            -> [{ key, label, value }]   IN SCULPT: s = { tool, name, value, radius, moves }, the tool, its value at the centre under
 //                                                            the channel's name, the radius and what moves ("road after" / "stays"); the panel's own words, nothing computed here
@@ -28,7 +28,7 @@ function sculptEntries(s) {
 function mount(stage, win) {
   const doc = stage.ownerDocument, layer = doc.createElement('div'), row = doc.createElement('div');
   layer.setAttribute('aria-label', 'piece values');
-  // the user, 2026-10-12: the numbers "look goofy". A dashboard read: Bahnschrift (Windows' DIN face, on every Windows
+  // A dashboard read: Bahnschrift (Windows' DIN face, on every Windows
   // 10 and 11) with fixed-width digits, so a number does not jitter as a handle drags it; each label small and grey above
   // its value, and a thin rule between the values. The number is the biggest thing in the strip (24 px, bold); its unit and its label beside it are small and light (11 px)
   layer.style.cssText = `position:absolute;${SPOT_CSS};z-index:4;pointer-events:none;display:none;flex-direction:column;align-items:center;padding:4px 6px;border-radius:var(--r3);background:color-mix(in srgb, var(--veil, #0b0d11) 86%, transparent);color:var(--on-ink-strong, #ffffff);font:700 24px/1.1 Bahnschrift,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap`;
@@ -62,11 +62,11 @@ function mount(stage, win) {
   // where the strip ends, for what the page places under it (the camera's label, app/index.html .preview-hud): it grows with the next-piece line. Read by a ResizeObserver,
   // after layout, where there is one: reading offsetHeight here forced a layout in the middle of every drag frame that set new values
   const put = (px) => { if (stage.style && typeof stage.style.setProperty === 'function') stage.style.setProperty('--values-bottom', px); };
-  // THE VIEW TAG'S HEIGHT (D581; the user, 2026-10-31: it "sits too low"): its top level with the column card's (#left) wherever it clears this strip by
+  // THE VIEW TAG'S HEIGHT: its top level with the column card's (#left) wherever it clears this strip by
   // HUD_CLEAR_PX, otherwise HUD_UNDER_PX under the strip. The strip is centred and its width follows its values, so the test is made here, after layout, whenever
   // the strip or the tag changes size (the tag's words change with the view) and when the window is resized (the strip moves without changing size).
-  // It sets --hud-top on the stage; the tag's rule (app/index.html .preview-hud) falls back to D409's placement under the strip where it is not set.
-  // L254: the column is docked now, its top on the bar's bottom, so "level with the card" is HUD_TOP_PX under its top, where the floating card's top was:
+  // It sets --hud-top on the stage; the tag's rule (app/index.html .preview-hud) falls back to the placement under the strip where it is not set.
+  // The column is docked now, its top on the bar's bottom, so "level with the card" is HUD_TOP_PX under its top, where the floating card's top was:
   // level with it, the tag sat on the bar
   const HUD_CLEAR_PX = 12, HUD_UNDER_PX = 6, HUD_TOP_PX = 12;
   let hudSeen = null, hudTries = 0;
