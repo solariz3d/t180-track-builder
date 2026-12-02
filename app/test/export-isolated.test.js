@@ -122,7 +122,10 @@ function digestOf(out) {
 // outline are the same bytes and every material record is; only drawn skins moved (the lap: UNDERSKIN_p1_chunk_0, _p1_chunk_1, _p3_chunk_2, and the chunk
 // that started at p5 now starts at p4, UNDERSKIN_p4_chunk_3 for UNDERSKIN_p5_chunk_3; the open: UNDERSKIN_p1_chunk_0, _p2_chunk_1, _p3_chunk_2); of each export's
 // files only the kn5 changed, and the counts are the same.
-const PIN = { lap: 'sha256 a5eef6d390282bc0 files 10', open: 'sha256 8c49973d829104e6 files 11' };
+// AMENDED BY NAME (2026-12-02, L283, the ends of an open line): the open pin moved from 8c49973d829104e6 (2406936) to the value below; the lap pin is unchanged.
+// An open line's first and last points now sit 1.5 m into the road (src/export/ailine.js END_IN_M). Compared with 2406936 file by file: of the open export's 11
+// files only ai/fast_lane.ai changed, at the same size (13364 bytes); its first point moved from station 0 to station 1 (2.000 m), its 145 points and its last point are unchanged, and its lengths count from there.
+const PIN = { lap: 'sha256 a5eef6d390282bc0 files 10', open: 'sha256 6535d6833a570f92 files 11' };
 
 test('row 1: the export\'s bytes are b6969da\'s, a textured lap with a pit lane and an open TEST export', async () => {
   const ex = await makeExporter(fromDisk, { author: AUTHOR });
