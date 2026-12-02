@@ -7,6 +7,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **CI runs the tests that need the whole history, and gives the heap test the runner's time.** The test that opens an undo file with an older release failed on every push because CI checked out one commit; CI now fetches the whole history. The heap test's control (the old hand-over must run out of a 160 MB heap) runs out in about a second on a desktop but took up to 152 s on GitHub's runner, where a 120 s limit once cut it off; the limit there is now 600 s, and the control's message names the exit and the signal. The extra bank's drag-cost row is now read by hand under the timing rule, with the frame-timing pages, and left out of CI: its first drag costs about twice the early drag on every machine, at a bar of twice, so it is red about half the time anywhere until the drag is made cheaper.
 - **Two page tests wait for the page as it runs on GitHub's shared runner.** There Chrome draws in software and the page can take over a minute to mount. The left column's tests wait up to 120 s for it there (30 s elsewhere), as the menu bar's tests do. The small windows' tests wait for the page's own mounted mark, then for the length handle and its readout, instead of fixed pauses. The row for a press while the left column fades back in now gives that fade time enough to press inside it. Nothing in the app changed.
 
 ## [0.4.42] - 2026-12-02
