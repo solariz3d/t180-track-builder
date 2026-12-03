@@ -388,7 +388,7 @@
     }
     // behind: light added to what is there, coloured by speed; laid on a dark scratch canvas in opaque runs (so no joint
     // shows), its brightness then turned into alpha (so the black adds nothing, not even opacity: on a see-through layer a
-    // black scratch added with 'lighter' made the whole layer opaque black, D687), then added in one go
+    // black scratch added with 'lighter' made the whole layer opaque black), then added in one go
     var T = c.trail || [];
     if (T.length > 1) {
       var W = Math.round(plan.w * R), H = Math.round(plan.h * R), L = mk(W, H), lg = L.getContext('2d', { willReadFrequently: true });

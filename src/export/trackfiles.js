@@ -187,7 +187,7 @@ function fittedPng(scene, w, h, { margin = 8, rgba = [255, 255, 255, 255], backg
   return encodePng(w, h, img);
 }
 // Sizes: the CM-generated UI of a local track (ui/outline.png 365×192, ui/preview.png 355×200). inferred: CM's defaults.
-// THE LIGHT THUMBNAIL (2026-12-02, D687): given the build's road (its path: the exact centreline and heights), outline.png is the track drawn in
+// THE LIGHT THUMBNAIL (2026-12-02): given the build's road (its path: the exact centreline and heights), outline.png is the track drawn in
 // the Light look (src/export/lightthumb.js, on transparent) at 730×384, twice CM's 365×192, so CM's shrink to its largest view is a clean 1:2.
 // It goes in outline.png and not preview.png because CM lays the outline over the preview with different margins and crops in each view, so a
 // road drawn in both never lines up (the 2026-10-12 note below), and many CM views show the outline alone. With no road (a scene made by hand,

@@ -26,9 +26,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // AMENDED BY NAME again (2026-11-02, the apron hung from the road's own centre line, the underside swept evenly from each plank's tip): both pins moved with export-isolated.test.js row 1's (4dd44dff31b0a8f9 / 50248bc3a07ddd32 to d89c835f5f103a8c / 4e1404430764e540), which says why
 // AMENDED BY NAME (2026-11-02, the light hull): both pins moved with export-isolated.test.js row 1's (lap d89c835f5f103a8c to a5eef6d390282bc0, open
 // 4e1404430764e540 to 8c49973d829104e6), which says why
-// AMENDED BY NAME (2026-12-02, L283, the ends of an open line): the open pin moved with export-isolated.test.js row 1's (8c49973d829104e6 to 6535d6833a570f92),
+// AMENDED BY NAME (2026-12-02, the ends of an open line): the open pin moved with export-isolated.test.js row 1's (8c49973d829104e6 to 6535d6833a570f92),
 // which says why; the lap pin is unchanged
-// AMENDED BY NAME (2026-12-02, D687, the Light thumbnail): both pins moved with export-isolated.test.js row 1's (lap a5eef6d390282bc0 to 851bc1bd9cfe247e,
+// AMENDED BY NAME (2026-12-02, the Light thumbnail): both pins moved with export-isolated.test.js row 1's (lap a5eef6d390282bc0 to 851bc1bd9cfe247e,
 // open 8c49973d829104e6 to 6faf0d606aa4a324), which says why: only ui/outline.png changed
 // AMENDED BY NAME (2026-12-03, the AI line and the Light thumbnail together): the lap pin is the Light thumbnail's (the AI line left the lap
 // unchanged); the open pin carries both changes, the AI line's ai/fast_lane.ai and the Light thumbnail's ui/outline.png, so it is neither side's

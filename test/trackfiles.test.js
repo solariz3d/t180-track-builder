@@ -116,7 +116,7 @@ test('outline.png and preview.png parse at the UI sizes; the road is drawn in ou
   assert.deepStrictEqual(o.px(182, 96), [255, 255, 255, 255], 'outline centre shows the road');
 });
 
-// ADDED 2026-12-02 (D687): with the build's road, outline.png is the Light drawing at 730×384 on transparent (trackfiles.js outlinePng).
+// ADDED 2026-12-02 (the Light thumbnail): with the build's road, outline.png is the Light drawing at 730×384 on transparent (trackfiles.js outlinePng).
 test('with the road, outline.png is a Light drawing at 730×384 on transparent, and the same track writes the same bytes twice', () => {
   const { buildPath } = require('../src/geom/path.js');
   const seg = (length, k = 0, kp = 0) => ({ length, k0: k, k1: k, kp0: kp, kp1: kp, roll0: 0, roll1: 0 });

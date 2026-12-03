@@ -125,7 +125,7 @@ function clearVertical(pts, keep, pointAt, st, open) {
 }
 
 /**
- * THE ENDS OF AN OPEN LINE (2026-12-02, L283): as AC loads a line it looks straight down at the road from 2 m above each point, 0.6 m to each side of it,
+ * THE ENDS OF AN OPEN LINE (2026-12-02): as AC loads a line it looks straight down at the road from 2 m above each point, 0.6 m to each side of it,
  * square to the step from the point before; a look that finds no road can crash the game (it did on 2026-12-02, at an open line's first point). An open line's
  * first point has the LAST point as its "point before", so that look can point any way, and from the road's first row half of the ways fall off the start of
  * the road. Its last point, on the road's last row, looks square across the end of the road, on its very edge. So an open line starts at the first station at

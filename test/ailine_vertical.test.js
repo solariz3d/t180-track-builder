@@ -56,7 +56,7 @@ test('a road that stays vertical (a straight up) cannot be cleared: refused by n
   assert.throws(() => generateAiLine({ stations, length: 59 }, secs, { mode: 'floor', every: 3, open: true }), (e) => e instanceof AiLineError && e.code === 'VERTICAL_TANGENT');
 });
 
-// AMENDED BY NAME (2026-12-02, L283, the ends of an open line): this open line's first point now starts on station 2 (2.09 m in, the first at least 1.5 m into
+// AMENDED BY NAME (2026-12-02, the ends of an open line): this open line's first point now starts on station 2 (2.09 m in, the first at least 1.5 m into
 // the road), not station 0; the rest is as before, every third station to 78 (2.09 m before the end). Its rule, that the vertical bar moves nothing here, holds.
 test('a climb to 80° (no station near vertical) is not touched: every point stays on its own station', () => {
   const d = climb(80), moved = generateAiLine(d.dsn, d.secs, { mode: 'floor', every: 3, open: true });
@@ -140,7 +140,7 @@ test('L217: the crashing line (1.424e-4 at least) is below the bar, the line AC 
   assert.ok(1.424e-4 < 1.93e-4 && 1.933e-4 >= 1.93e-4);
 });
 
-// THE ENDS OF AN OPEN LINE (2026-12-02, L283: AC crashed loading a test export's line, at its first point). As AC loads a line it looks straight down at the
+// THE ENDS OF AN OPEN LINE (2026-12-02: AC crashed loading a test export's line, at its first point). As AC loads a line it looks straight down at the
 // road 0.6 m to each side of every point, square to the step from the point before, from 2 m above it. An open line's first point takes the LAST point as its
 // point before, so that look can point any way; the last point looks square across the end of the road. So both ends need road all round them, 0.6 m out and
 // a hair more (0.61 m here, in 16 directions), under the 2 m start and within 100 m. src/export/ailine.js END_IN_M sets them 1.5 m into the road.
@@ -179,18 +179,18 @@ const testBuild = (file) => {
   return { P: readAiLine(b.ai).points.map((q) => q.pos), tris: roadTriangles(b.acScene) };
 };
 
-test('L283: an open line\'s first point has road all round it (F7, a hill and a jump, test export): AC\'s look from it, which can point any way, finds road', () => {
+test('an open line\'s first point has road all round it (F7, a hill and a jump, test export): AC\'s look from it, which can point any way, finds road', () => {
   const { P, tris } = testBuild('F7-hill-then-jump.core2.json');
   assert.deepEqual(bareAround(tris, P[0]), [], 'the first point\'s bare directions (degrees)');
 });
 
-test('L283: both ends of an open line have road all round them (F5, a flat road banked 30°, test export)', () => {
+test('both ends of an open line have road all round them (F5, a flat road banked 30°, test export)', () => {
   const { P, tris } = testBuild('F5-flat-20m-bank-30.core2.json');
   assert.deepEqual(bareAround(tris, P[0]), [], 'the first point\'s bare directions (degrees)');
   assert.deepEqual(bareAround(tris, P[P.length - 1]), [], 'the last point\'s bare directions (degrees)');
 });
 
-test('L283: an open line starts and ends on stations END_IN_M (1.5 m) into its road, and a closed line keeps its first station', () => {
+test('an open line starts and ends on stations END_IN_M (1.5 m) into its road, and a closed line keeps its first station', () => {
   const stations = [], secs = [];
   for (let i = 0; i <= 100; i++) { const pos = [i * 0.5, 0, 0], nrm = [0, 1, 0]; stations.push({ s: i * 0.5, kappa: 0, gapNext: false }); secs.push({ P: [[pos[0], 0, -5], pos, [pos[0], 0, 5]], N: [nrm, nrm, nrm], font: [0, 0] }); }
   const open = generateAiLine({ stations, length: 50 }, secs, { mode: 'floor', every: 3, open: true }), P = open.points.map((p) => p.pos);
@@ -202,7 +202,7 @@ test('L283: an open line starts and ends on stations END_IN_M (1.5 m) into its r
   assert.equal(closed.points[0].pos[0], 0, 'a closed line still starts on station 0');
 });
 
-test('L283: an open road too short to hold a line 1.5 m in from both ends is refused by name, TOO_SHORT', () => {
+test('an open road too short to hold a line 1.5 m in from both ends is refused by name, TOO_SHORT', () => {
   const stations = [], secs = [];
   for (let i = 0; i <= 5; i++) { const pos = [i * 0.5, 0, 0], nrm = [0, 1, 0]; stations.push({ s: i * 0.5, kappa: 0, gapNext: false }); secs.push({ P: [[pos[0], 0, -5], pos, [pos[0], 0, 5]], N: [nrm, nrm, nrm], font: [0, 0] }); }
   assert.throws(() => generateAiLine({ stations, length: 2.5 }, secs, { mode: 'floor', every: 3, open: true }), (e) => e instanceof AiLineError && e.code === 'TOO_SHORT');
