@@ -16,6 +16,14 @@ All notable changes to this project are recorded here. The format follows
   fitted to one clean lap of a fast driver, so the profile is a starting point, not the car's limit. The AI line itself is
   unchanged, byte for byte, and so is every other file.
 
+- **A flight model fitted on the driver's own jumps, `src/validate/flight.js`, beside the jump check (nothing calls it yet).** The
+  released check treats the car as a point falling at 3.2 or 6.3 g, which leaves some jumps a fast driver makes with no take-off
+  window at all. The new model reads the aero as a force along the car's own up that grows with speed squared and with how far
+  the nose sits under the path (fitted on three of his jumps with no jack, and checked on 21 flights it never saw); the jack as a
+  kick upward at the lip; and the jump window as the take-off speeds at which some attitude he flies (or every one) lands on the
+  landing road. It also carries the plan in the air the AI needs: land yawed toward a turn within 150 m, and brake in the air
+  when the turn is within 100 m. The released jump check, the speed profile and every exported file are unchanged.
+
 ### Fixed
 
 - **A test export's AI line no longer starts on the very edge of the road.** As Assetto Corsa loads a track it looks down at the road

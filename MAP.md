@@ -75,6 +75,7 @@ file in both places.
 - `index.js`: red, amber and info along the track, the speed profile and the lap (`validate`, `revalidate`, `lapOf`, `speedProfile`; `linesBetween`: the load lines between two lap distances only, for Even's sentence). *why: see header* Its per-segment memos (`constOf`, `latOf`) keep their figures packed in one Float64Array each, the heap a check keeps is pinned by `test/validate_heap.test.js`.
 - `limits.js`: every number the checker uses, each with its source. `raygap.js`: gaps under the car's downforce ray (`rayGaps`). *why: see header*
 - `jumps.js`: the jump as a forward problem (`checkJump`, `minSpeed`). `bounds.js`: live limits for the sculpt handles (`handleBounds`).
+- `flight.js`: the flight fitted on his own jumps, a sidecar to `jumps.js` that nothing calls yet: the aero along the body (`accel`, `fallG`), the jack's kick at the lip (`lipState`), a flight to the landing road (`fly`), the jump window over his attitudes (`jumpWindow`), and the plan in the air (`airPlan`). *why: see header*
 - `passclear.js`: the pass clearance, a road over another closer than its underside, its apron and a car's room (`passClearance`, at the track's apron width, slope and underside depth, `apronM`, `slopeDeg`, `depthM`, D680; `from` and `to` bound the stations read, each still met by every station of the lap; the shell's guard on an edit, `coreshell.js` `passClearanceGuard`, reads only Even's window on Even's step). *why: see header*
 
 **`src/export/`, the Assetto Corsa track folder.**
