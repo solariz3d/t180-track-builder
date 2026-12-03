@@ -15,6 +15,16 @@ All notable changes to this project are recorded here. The format follows
   the car cannot reach the floor in time, the export says so in its message with the stretch. The car's grip, thrust and braking are
   fitted to one clean lap of a fast driver, so the profile is a starting point, not the car's limit. The AI line itself is
   unchanged, byte for byte, and so is every other file.
+- **Every export also writes a racing line, `ai/t180_racing_line.csv`,** beside the AI line and the speed profile: the same rows as
+  the profile, read on a line across the road's width instead of its centre, with each metre's offset from the centre (+ left). The
+  line is the one that turns least in the road's own plane, kept 2.0 m inside each edge (half the car's track and half a tyre, 1.125
+  m, plus 0.875 m clear) and held on the centre from 30 m before a jump to 180 m after its landing (the landing road the jump's
+  speed window is read from, plus 30 m), so the take-offs are the profile's. It is there so an AI can come nearer a fast driver's
+  pace than the centreline allows: on one long lap a fast driver drove 10.7 m from the centre at the median, and the racing line
+  comes within 3.9 m of that line there. On another lap it stays near the middle where the driver does not, so it
+  is a starting point, not the driver's line, and not the fastest line: on a half-pipe bowl it turns less than the centre but is slower,
+  because riding the wall is carried by the wall's own curve, which "least turn" does not count. The AI line is unchanged, byte for
+  byte, and so is every other file.
 
 ### Fixed
 

@@ -37,6 +37,7 @@ const { buildExport, buildFromSegments, ExportError, folderName, MARKER_FILE } =
 const tf = require('./trackfiles.js');
 const { gripsOf } = require('./gripkeys.js');
 const { FILE } = require('./speedprofile.js');
+const { FILE: RACING_FILE } = require('./racingline.js');
 
 const LAYOUT_RE = /^[a-z0-9_]{1,32}$/;   // the name AC reads a layout by (models_<L>.ini, <L>/, ui/<L>/), as src/doc/project.js has it
 const MAX_NAME = 100;
@@ -74,6 +75,7 @@ function layoutSet(folder, entries, { t180 = true, softCollision = true } = {}) 
       [`${L}/map.png`]: tf.mapPng(b.scene, mp),
       ...(b.ai ? { [`${L}/ai/fast_lane.ai`]: b.ai } : {}),   // none when the road goes vertical (fromwords.js buildFromSegments)
       ...(b.profile ? { [`${L}/ai/${FILE}`]: b.profile } : {}),   // the speed profile beside the line (speedprofile.js)
+      ...(b.racingLineCsv ? { [`${L}/ai/${RACING_FILE}`]: b.racingLineCsv } : {}),   // the racing line beside them (racingline.js)
       [`ui/${L}/ui_track.json`]: JSON.stringify({ ...tf.uiTrack(b.scene, { ...b.desc, name: name.trim() }), priority: main ? 1 : 0 }, null, 2) + '\n',
       [`ui/${L}/preview.png`]: tf.previewPng(b.scene),
       [`ui/${L}/outline.png`]: tf.outlinePng(b.scene),

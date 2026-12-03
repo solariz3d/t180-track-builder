@@ -130,6 +130,16 @@ test('from rest on the level the first step is the thrust table\'s, scaled by th
   assert.ok(Math.abs(r2[2].v - want * Math.SQRT2) <= 1e-9, `${r2[2].v}, want ${want * Math.SQRT2}`);
 });
 
+// opts.stepM (the racing line's, racingline.js): the steps given are the distances driven. Steps of 4 m over stations 2 m apart: the first station
+// after rest is sqrt(2·a(0)·4), √2 times the path's own; steps that are not n lengths at or above 0 are refused by name.
+test('the step lengths it is given are the distances it drives, and a bad list of them is refused', () => {
+  const { MACH6, accelAt } = require('../src/validate/limits.js');
+  const segs = [seg(500, 0)], p = buildPath(segs, { step: 2, closed: false }), n = p.samples.length;
+  const rows = SP.speedProfile(p, segs, { car: { thrustK: 1 }, stepM: new Array(n).fill(4) }).rows, want = Math.sqrt(2 * accelAt(MACH6, 0) * 4);
+  assert.ok(Math.abs(rows[2].v - want) <= 1e-9, `${rows[2].v}, want ${want}`);
+  for (const stepM of [new Array(n - 1).fill(2), [...new Array(n - 1).fill(2), -1], [...new Array(n - 1).fill(2), NaN], 'x']) assert.throws(() => SP.speedProfile(p, segs, { stepM }), /stepM must be \d+ lengths at or above 0/);
+});
+
 test('a layouts export writes each layout\'s profile beside its line, the same bytes', () => {
   const { layoutSet } = require('../src/export/layouts.js'), b = built(fixture('F1-bowl-default-lap-closed.core2.json'), false);
   const { files } = layoutSet('t180b_x', [{ layout: 'long', name: 'Long', main: true, b }]);

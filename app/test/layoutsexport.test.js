@@ -59,7 +59,8 @@ test('two saved tracks export to Aurora\'s folder shape, each layout\'s kn5 the 
   const paths = out.files.map((f) => f.path).sort();
   // AMENDED BY NAME (D691 P1, 2026-12-02): each layout gains <L>/ai/t180_profile.csv, the speed profile beside its AI line (src/export/speedprofile.js)
   const want = ['.t180b-builder.json', 'models_long.ini', 'models_short.ini', 't180b_elysium_long.kn5', 't180b_elysium_short.kn5',
-    ...['long', 'short'].flatMap((L) => [`${L}/ai/fast_lane.ai`, `${L}/ai/t180_profile.csv`, `${L}/data/map.ini`, `${L}/data/surfaces.ini`, `${L}/map.png`, `ui/${L}/outline.png`, `ui/${L}/preview.png`, `ui/${L}/ui_track.json`])].sort();
+    // AMENDED BY NAME (D691 P1b, 2026-12-02): and <L>/ai/t180_racing_line.csv, the racing line beside them (src/export/racingline.js)
+    ...['long', 'short'].flatMap((L) => [`${L}/ai/fast_lane.ai`, `${L}/ai/t180_profile.csv`, `${L}/ai/t180_racing_line.csv`, `${L}/data/map.ini`, `${L}/data/surfaces.ini`, `${L}/map.png`, `ui/${L}/outline.png`, `ui/${L}/preview.png`, `ui/${L}/ui_track.json`])].sort();
   assert.deepEqual(paths, want, 'Aurora\'s shape: per layout a kn5, a models file, data, ai, map and ui; nothing else at the root, no extension/ per layout');
   for (const [L, track] of [['long', 'Elysium'], ['short', 'Elysium Short']]) {
     const kn5 = Buffer.from(out.files.find((f) => f.path === `t180b_elysium_${L}.kn5`).bytes);

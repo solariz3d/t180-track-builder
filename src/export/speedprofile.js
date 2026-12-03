@@ -170,12 +170,16 @@ function speedProfile(path, segments, opts = {}) {
       : { floor: hold[j.take].floor, ceiling: hold[j.take].ceiling, holds: false, why: `jump: ${j.why}` };
   }
   const v = hold.map((h) => h.ceiling), ds = (i, k) => { const d = S[k].s - S[i].s; return d > 0 ? d : d + path.lengthM; };
+  // the length of the step from station i to the next, driven: the path's own by s, or opts.stepM[i] where the line driven is not the path's
+  // (racingline.js: the racing line's steps across the same stations)
+  if (opts.stepM !== undefined && !(Array.isArray(opts.stepM) && opts.stepM.length === n && opts.stepM.every((x) => Number.isFinite(x) && x >= 0))) throw new Error(`speedProfile: stepM must be ${n} lengths at or above 0`);
+  const step = opts.stepM ? (i) => opts.stepM[i] : (i, k) => ds(i, k);
   const onRoad = (i) => isRoad(i);   // the step leaving station i is driven on the road (above); any other is flown, and keeps the speed
   // backward: braking into what comes next
   for (let lap = 0; lap < (closed ? 2 : 1); lap++) for (let i = n - 1; i >= 0; i--) {
     const k = i + 1 < n ? i + 1 : closed ? 0 : -1;
     if (k < 0) continue;
-    const allow = onRoad(i) ? Math.sqrt(v[k] * v[k] + 2 * Math.max(0, brakeAt(st[i], car, v[k]) + G * st[i].Ty) * ds(i, k)) : v[k];
+    const allow = onRoad(i) ? Math.sqrt(v[k] * v[k] + 2 * Math.max(0, brakeAt(st[i], car, v[k]) + G * st[i].Ty) * step(i, k)) : v[k];
     if (allow < v[i]) v[i] = allow;
   }
   // forward: thrust out of what came before; an open track starts at rest
@@ -183,7 +187,7 @@ function speedProfile(path, segments, opts = {}) {
   let cur = closed ? v[n - 1] : v[0];
   for (let lap = 0; lap < (closed ? 2 : 1); lap++) for (let i = closed ? 0 : 1; i < n; i++) {
     const j = i ? i - 1 : n - 1;
-    const next = onRoad(j) ? Math.sqrt(Math.max(0, cur * cur + 2 * (car.thrustK * accelAt(MACH6, cur) - G * (st[j].Ty + st[i].Ty) / 2) * ds(j, i))) : cur;
+    const next = onRoad(j) ? Math.sqrt(Math.max(0, cur * cur + 2 * (car.thrustK * accelAt(MACH6, cur) - G * (st[j].Ty + st[i].Ty) / 2) * step(j, i))) : cur;
     if (next < v[i]) v[i] = next;
     cur = v[i];
   }
@@ -223,4 +227,4 @@ function encodeProfile(profile) {
   return Buffer.from(lines.join('\n') + '\n', 'utf8');
 }
 
-module.exports = { speedProfile, encodeProfile, holdAt, PROFILE_CAR, HEADER, FILE };
+module.exports = { speedProfile, encodeProfile, holdAt, PROFILE_CAR, HEADER, FILE, LANDING_SEARCH_M };

@@ -129,7 +129,11 @@ function digestOf(out) {
 // (da00342) to the values below, because each export now writes ai/t180_profile.csv (src/export/speedprofile.js) and lists it in the marker. Read on the tip
 // with this digest leaving out that file and its line in the marker's list: a5eef6d390282bc0 files 10 / 6535d6833a570f92 files 11, da00342's own; every
 // other file is the same bytes.
-const PIN = { lap: 'sha256 9dd2891632c01f59 files 11', open: 'sha256 e5eaa2f3bac51555 files 12' };
+// AMENDED BY NAME (2026-12-02, D691 P1b, the racing line beside them): both pins moved from 9dd2891632c01f59 files 11 / e5eaa2f3bac51555 files 12
+// (5d10860) to the values below, because each export now writes ai/t180_racing_line.csv (src/export/racingline.js) and lists it in the marker. Read on
+// the tip with this digest leaving out that file and its line in the marker's list: 9dd2891632c01f59 files 11 / e5eaa2f3bac51555 files 12, 5d10860's
+// own (rows 1, 2 and 4b); every other file is the same bytes.
+const PIN = { lap: 'sha256 f92b73ea4ac3c455 files 12', open: 'sha256 ca3424494bde5fb2 files 13' };
 
 test('row 1: the export\'s bytes are b6969da\'s, a textured lap with a pit lane and an open TEST export', async () => {
   const ex = await makeExporter(fromDisk, { author: AUTHOR });

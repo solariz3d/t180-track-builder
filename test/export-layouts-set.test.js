@@ -30,7 +30,8 @@ const entry = (layout, name, main = false) => ({ layout, name, main, b: B[layout
 const { cmLayouts } = require('./cm_layouts.js');
 const has = (dir, rel) => fs.existsSync(path.join(dir, ...rel.split('/')));
 // AMENDED BY NAME (D691 P1, 2026-12-02): each layout's set gains <L>/ai/t180_profile.csv, the speed profile beside its AI line (src/export/speedprofile.js)
-const SET = (folder, Lid) => [`${folder}_${Lid}.kn5`, `models_${Lid}.ini`, `${Lid}/data/surfaces.ini`, `${Lid}/data/map.ini`, `${Lid}/map.png`, `${Lid}/ai/fast_lane.ai`, `${Lid}/ai/t180_profile.csv`, `ui/${Lid}/ui_track.json`, `ui/${Lid}/preview.png`, `ui/${Lid}/outline.png`];
+// AMENDED BY NAME (D691 P1b, 2026-12-02): and <L>/ai/t180_racing_line.csv, the racing line beside them (src/export/racingline.js)
+const SET = (folder, Lid) => [`${folder}_${Lid}.kn5`, `models_${Lid}.ini`, `${Lid}/data/surfaces.ini`, `${Lid}/data/map.ini`, `${Lid}/map.png`, `${Lid}/ai/fast_lane.ai`, `${Lid}/ai/t180_profile.csv`, `${Lid}/ai/t180_racing_line.csv`,`ui/${Lid}/ui_track.json`, `ui/${Lid}/preview.png`, `ui/${Lid}/outline.png`];
 
 test('two tracks export to Aurora\'s folder shape: a whole kn5, a models file, data, ai, map and ui per layout, nothing at the root', () => {
   const out = tmp(), r = L.exportBuilt([entry('long', 'Elysium Long', true), entry('short', 'Elysium Short')], { outDir: out, name: 'Elysium' });
