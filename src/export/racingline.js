@@ -100,8 +100,11 @@ function solveBanded(d0, d1, d2, corner, rhs) {
 /**
  * The least-curvature offsets. stations[i] = { at(u) -> { p, e, n } (the surface point, d p/du and the surface normal) | null over a
  * flight, lo, hi (the offsets allowed), pin (true: u stays 0), p0 (the point at u = 0) }. Returns u (Float64Array).
+ * gripMu (leasttime.js, one of its starts): the cost is instead the turn the GRIP must hold, max(0, |L̂ · κ⃗| − gripMu · max(0, Û · κ⃗)): what
+ * is left of the turn after the share the surface's own curve carries (a car pressed into a wall at the curve κn is turned by it, up to mu times
+ * that push). Unset, the racing line's cost, unchanged.
  */
-function solveLine(stations, { closed = false } = {}) {
+function solveLine(stations, { closed = false, gripMu } = {}) {
   const n = stations.length;
   if (n < 8) throw new Error(`racingLine: needs at least 8 stations, got ${n}`);
   const fixed = stations.map((s) => !!s.pin || !s.at || !(s.hi > s.lo));
@@ -117,7 +120,8 @@ function solveLine(stations, { closed = false } = {}) {
     const h0 = Math.hypot(...sub(pi, pa)), h1 = Math.hypot(...sub(pc, pi));
     if (!(h0 > 1e-9 && h1 > 1e-9)) return null;
     const ca = 2 / (h0 * (h0 + h1)), cc = 2 / (h1 * (h0 + h1)), cb = -(ca + cc), Lh = unit(cross(ni, unit(sub(pc, pa))));
-    return Math.sqrt((h0 + h1) / 2) * dot(Lh, add(add(mul(pa, ca), mul(pi, cb)), mul(pc, cc)));
+    const kv = add(add(mul(pa, ca), mul(pi, cb)), mul(pc, cc));
+    return Math.sqrt((h0 + h1) / 2) * (gripMu === undefined ? dot(Lh, kv) : Math.max(0, Math.abs(dot(Lh, kv)) - gripMu * Math.max(0, dot(ni, kv))));
   };
   // the rows of the cost: one per station with both neighbours, centred on a station with a surface
   const rowsOf = (uu, st) => {
@@ -242,8 +246,12 @@ function racingLine(path, segments, opts = {}) {
  * work, open so a surface that is not the builder's (a mesh read, for calibration) is solved and read the same way.
  */
 function lineOn(path, segments, S, stations, opts = {}) {
+  return profileOn(path, segments, S, stations, solveLine(stations, { closed: !!path.closed }), opts);
+}
+
+/** Any line u over the stations, with the speed profile read on it: lineOn's second half, open so leasttime.js reads its line the same way. */
+function profileOn(path, segments, S, stations, u, opts = {}) {
   const closed = !!path.closed, n = S.length;
-  const u = solveLine(stations, { closed });
   // the line's samples: on a pinned station the path's own; elsewhere its point, the surface's normal, and a tangent and curvature from its points
   const P = stations.map((s, i) => (s.pin || !s.at ? S[i].pos : s.at(u[i]).p));
   const nb = (i, d) => { const j = i + d; return j >= 0 && j < n ? j : closed ? (j + n) % n : i; };
@@ -277,4 +285,4 @@ function encodeRacingLine(line) {
   return Buffer.from(lines.join('\n') + '\n', 'utf8');
 }
 
-module.exports = { racingLine, lineOn, solveLine, encodeRacingLine, MARGIN_M, PIN_JUMP_M, PIN_AFTER_M, FILE, LINE_HEADER };
+module.exports = { racingLine, lineOn, profileOn, stationsOf, solveLine, encodeRacingLine, MARGIN_M, PIN_JUMP_M, PIN_AFTER_M, FILE, LINE_HEADER };

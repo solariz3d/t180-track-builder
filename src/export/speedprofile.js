@@ -146,34 +146,31 @@ function jumpWindows(S, isRoad, segments, s0, car) {
 }
 
 /**
- * The profile of a built path. `path` is buildPath's (its samples carry s, seg, pos, T, L, U, kvec), lifted as exported; `segments`
- * the same segments. opts.car: PROFILE_CAR by default. Returns { rows, infeasible, jumps, car }: rows per metre (m/s inside),
- * infeasible the stretches where no speed holds or the car cannot reach the floor ({ s0, s1, reason }).
+ * Each station's frame and hold, a jump's window replacing its lip's: speedProfile's first half, open so leasttime.js reads the same holds.
+ * S the stations (a closed lap's return to s = 0 dropped), s0 the path's first s, car a whole car. Returns { st, hold, jumps, isRoad }.
  */
-function speedProfile(path, segments, opts = {}) {
-  if (!path || !Array.isArray(path.samples) || path.samples.length < 2) throw new Error('speedProfile: needs a built path with samples');
-  if (!Array.isArray(segments) || !segments.length) throw new Error('speedProfile: needs the path\'s segments');
-  const car = { ...PROFILE_CAR, ...(opts.car || {}) };
-  for (const k of Object.keys(PROFILE_CAR)) if (!(Number.isFinite(car[k]) && car[k] >= 0)) throw new Error(`speedProfile: the car's ${k} must be a number at or above 0, got ${car[k]}`);
-  const closed = !!path.closed, all = path.samples;
-  const S = closed && Math.abs(all[all.length - 1].s - path.lengthM) < 1e-6 ? all.slice(0, -1) : all.slice();
+function holdsOf(S, segments, s0, closed, car) {
   const n = S.length, isRoad = (i) => segments[S[i].seg].kind !== 'gap', vcap = kmh(car.vmaxKmh);
   // a station TOUCHES the road when it, or the one before it, is road: a boundary sample belongs to the segment it starts, so a lip is tagged 'gap' and
   // still sits on the road's end. A step from j to the next station lies in j's segment: it is driven when j is road, and flown (no change of speed) when not
   const touch = (i) => isRoad(i) || isRoad(i ? i - 1 : closed ? n - 1 : i);
   const st = S.map(frameOf), hold = S.map((sm, i) => (touch(i) ? holdAt(st[i], car) : { floor: 0, ceiling: vcap, holds: true }));
-  const jumps = jumpWindows(S, isRoad, segments, all[0].s, car);
+  const jumps = jumpWindows(S, isRoad, segments, s0, car);
   for (const j of jumps) {
     if (j.take < 0) continue;
     // at the lip the car leaves the road, which is the take-off itself: the window REPLACES the lip's hold (a crest's lift-off speed is no ceiling there)
     hold[j.take] = j.min !== null && j.max !== null ? { floor: j.min, ceiling: j.max, holds: true }
       : { floor: hold[j.take].floor, ceiling: hold[j.take].ceiling, holds: false, why: `jump: ${j.why}` };
   }
-  const v = hold.map((h) => h.ceiling), ds = (i, k) => { const d = S[k].s - S[i].s; return d > 0 ? d : d + path.lengthM; };
-  // the length of the step from station i to the next, driven: the path's own by s, or opts.stepM[i] where the line driven is not the path's
-  // (racingline.js: the racing line's steps across the same stations)
-  if (opts.stepM !== undefined && !(Array.isArray(opts.stepM) && opts.stepM.length === n && opts.stepM.every((x) => Number.isFinite(x) && x >= 0))) throw new Error(`speedProfile: stepM must be ${n} lengths at or above 0`);
-  const step = opts.stepM ? (i) => opts.stepM[i] : (i, k) => ds(i, k);
+  return { st, hold, jumps, isRoad };
+}
+
+/**
+ * The speed at each station: the ceilings, then braking backward into what comes next and thrust forward out of what came before (speedProfile's
+ * second half, open so leasttime.js times a line by the same passes). step(i, k): the length driven from station i to the next, k.
+ */
+function drive(st, hold, isRoad, closed, step, car) {
+  const n = hold.length, v = hold.map((h) => h.ceiling);
   const onRoad = (i) => isRoad(i);   // the step leaving station i is driven on the road (above); any other is flown, and keeps the speed
   // backward: braking into what comes next
   for (let lap = 0; lap < (closed ? 2 : 1); lap++) for (let i = n - 1; i >= 0; i--) {
@@ -191,6 +188,28 @@ function speedProfile(path, segments, opts = {}) {
     if (next < v[i]) v[i] = next;
     cur = v[i];
   }
+  return v;
+}
+
+/**
+ * The profile of a built path. `path` is buildPath's (its samples carry s, seg, pos, T, L, U, kvec), lifted as exported; `segments`
+ * the same segments. opts.car: PROFILE_CAR by default. Returns { rows, infeasible, jumps, car }: rows per metre (m/s inside),
+ * infeasible the stretches where no speed holds or the car cannot reach the floor ({ s0, s1, reason }).
+ */
+function speedProfile(path, segments, opts = {}) {
+  if (!path || !Array.isArray(path.samples) || path.samples.length < 2) throw new Error('speedProfile: needs a built path with samples');
+  if (!Array.isArray(segments) || !segments.length) throw new Error('speedProfile: needs the path\'s segments');
+  const car = { ...PROFILE_CAR, ...(opts.car || {}) };
+  for (const k of Object.keys(PROFILE_CAR)) if (!(Number.isFinite(car[k]) && car[k] >= 0)) throw new Error(`speedProfile: the car's ${k} must be a number at or above 0, got ${car[k]}`);
+  const closed = !!path.closed, all = path.samples;
+  const S = closed && Math.abs(all[all.length - 1].s - path.lengthM) < 1e-6 ? all.slice(0, -1) : all.slice();
+  const n = S.length, { st, hold, jumps, isRoad } = holdsOf(S, segments, all[0].s, closed, car);
+  const ds = (i, k) => { const d = S[k].s - S[i].s; return d > 0 ? d : d + path.lengthM; };
+  // the length of the step from station i to the next, driven: the path's own by s, or opts.stepM[i] where the line driven is not the path's
+  // (racingline.js: the racing line's steps across the same stations)
+  if (opts.stepM !== undefined && !(Array.isArray(opts.stepM) && opts.stepM.length === n && opts.stepM.every((x) => Number.isFinite(x) && x >= 0))) throw new Error(`speedProfile: stepM must be ${n} lengths at or above 0`);
+  const step = opts.stepM ? (i) => opts.stepM[i] : (i, k) => ds(i, k);
+  const v = drive(st, hold, isRoad, closed, step, car);
   // the stretches the car cannot drive: no speed holds, or the speed it can have there is under the floor
   const bad = S.map((sm, i) => (!hold[i].holds ? hold[i].why || 'no speed holds the car (floor above ceiling)' : v[i] < hold[i].floor - EDGE_MPS ? 'the car cannot reach the floor here from the road before' : null));
   const infeasible = [];
@@ -227,4 +246,4 @@ function encodeProfile(profile) {
   return Buffer.from(lines.join('\n') + '\n', 'utf8');
 }
 
-module.exports = { speedProfile, encodeProfile, holdAt, PROFILE_CAR, HEADER, FILE, LANDING_SEARCH_M };
+module.exports = { speedProfile, encodeProfile, holdAt, holdsOf, drive, frameOf, PROFILE_CAR, HEADER, FILE, LANDING_SEARCH_M };
