@@ -125,6 +125,26 @@ function clearVertical(pts, keep, pointAt, st, open) {
 }
 
 /**
+ * THE ENDS OF AN OPEN LINE (2026-12-02, L283): as AC loads a line it looks straight down at the road from 2 m above each point, 0.6 m to each side of it,
+ * square to the step from the point before; a look that finds no road can crash the game (it did on 2026-12-02, at an open line's first point). An open line's
+ * first point has the LAST point as its "point before", so that look can point any way, and from the road's first row half of the ways fall off the start of
+ * the road. Its last point, on the road's last row, looks square across the end of the road, on its very edge. So an open line starts at the first station at
+ * least END_IN_M into the road, and ends at the last station at least END_IN_M before the road's end when its last point would lie closer than that.
+ * END_IN_M is 0.6 m (the sideways look) + 0.01 m (doubt at the road's edge) + a margin of 0.89 m, so the look still lands on the road with the start pitched up
+ * to 66° (1.5 m along a road pitched 66° is 0.61 m in plan). At the export's 2 m stations that is the second station. A closed line is not touched.
+ */
+const END_IN_M = 1.5;
+function endsIn(keep, st) {
+  const s0 = st[0].s, s1 = st[st.length - 1].s;
+  const first = st.findIndex((x) => x.s - s0 >= END_IN_M);
+  let last = -1; for (let i = st.length - 1; i >= 0; i--) if (s1 - st[i].s >= END_IN_M) { last = i; break; }
+  if (first < 0 || last <= first) throw new AiLineError('TOO_SHORT', `an open road of ${(s1 - s0).toFixed(1)} m has no room for a line ${END_IN_M} m in from both ends`);
+  const out = [first, ...keep.filter((i) => i > first && i < last)];
+  if (keep[keep.length - 1] > last) out.push(last); else if (keep[keep.length - 1] > first) out.push(keep[keep.length - 1]);
+  return [...new Set(out)];
+}
+
+/**
  * The line from a design: dsn { stations, length }, secs (one cross-section per station, right → left, with P and N),
  * opts { mode: 'wall' | 'floor', speedKmh, every (stations per point), easeM, WF, LW, DS }.
  */
@@ -152,8 +172,9 @@ function generateAiLine(dsn, secs, opts = {}) {
   }
 
   // which stations become points: every `every`-th, plus both sides of a jump gap so the line spans it road to road
-  const keep = [];
+  let keep = [];
   for (let i = 0; i < n; i++) if (i % every === 0 || st[i].gapNext || (i > 0 && st[i - 1].gapNext)) keep.push(i);
+  if (opts.open) keep = endsIn(keep, st);
   const pts = keep.map((i) => onSection(secs[i], tt[i]));
   clearVertical(pts, keep, (i) => onSection(secs[i], tt[i]), st, !!opts.open);
 
@@ -223,4 +244,4 @@ function readAiLine(b) {
   return { version, lapTime, sampleCount, hasGrid, points, extra };
 }
 
-module.exports = { generateAiLine, encodeAiLine, readAiLine, AiLineError, EXTRA, CLEAR_UP };
+module.exports = { generateAiLine, encodeAiLine, readAiLine, AiLineError, EXTRA, CLEAR_UP, END_IN_M };

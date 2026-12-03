@@ -9,6 +9,13 @@ All notable changes to this project are recorded here. The format follows
 
 - **Track ▸ Edge apron's Slope: on a bank the low side drops away from the road as steeply as the high side.** Measured from level on both sides, the low side of a bank turned up toward the road: on a cupped road banked past the cup's rim it lay level with the road's surface or above it, and caught nothing that dropped off that edge. The high side is still laid from level, held back on a steep bank as before; the low side now mirrors it, falling the same angle below the road's edge. A road with no bank is laid exactly as before, and saved tracks need nothing done; a banked track that sets a slope gets the new low side when it is exported again.
 
+### Fixed
+
+- **A test export's AI line no longer starts on the very edge of the road.** As Assetto Corsa loads a track it looks down at the road
+  0.6 m to each side of every AI line point, and from the first point of an open line that look can point any way, so half of it fell
+  off the start of the road; on 2026-12-02 that crashed the game. An open line (the test export's) now starts 1.5 m into the road and
+  ends 1.5 m before its end. A closed track's AI line is unchanged, byte for byte.
+
 ### Known issues
 
 - **On a road banked more than 30°, the high side's apron rises above level.** The turn toward level is at most 30°, so past that the high side lies above level by the rest of the bank: at a 56° bank with the slope at 0°, 26° above level, its outer edge about 1 m above the road's edge for a 2 m apron.
