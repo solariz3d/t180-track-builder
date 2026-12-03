@@ -5,6 +5,10 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **`npm test` no longer runs the mutation harnesses; a change runs the ones it reaches.** The 43 harnesses (`*mutation.test.js`) plant a fault in a copy of the code and check that a named test catches it. They test the tests, and they were about half of the whole suite's time. `npm test` now runs every other test file. `npm run test:mutation -- <names>` runs harnesses by name, `npm run test:mutation:all` runs all of them, and `npm run test:mutation:changed` runs the ones the files changed since the last release tag reach. A change reaches a harness through the harness file, a file one of its mutants is planted in, or a file it names (the tests it runs, their helpers and fixtures); a file its tests only load reaches none. Which files those are is read from each harness's own mutant list (`scripts/mutation-sets.cjs`), and a harness the script cannot read always runs. No test was removed. Test: `test/mutation_sets.test.js`.
+
 ## [0.4.43] - 2026-12-03
 
 ### Changed

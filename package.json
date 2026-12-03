@@ -1,5 +1,8 @@
 {
   "scripts": {
-    "test": "node --test --test-concurrency=4 \"test/*.test.js\" \"app/test/*.test.js\""
+    "test": "node --test --test-concurrency=4 \"test/!(*mutation).test.js\" \"app/test/!(*mutation).test.js\"",
+    "test:mutation": "node scripts/mutation-sets.cjs run",
+    "test:mutation:all": "node scripts/mutation-sets.cjs run --all",
+    "test:mutation:changed": "node scripts/mutation-sets.cjs select --run"
   }
 }

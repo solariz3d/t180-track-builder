@@ -6,7 +6,7 @@
 //   node scripts/test-fast.cjs --list     (prints the files it would run, and runs nothing)
 //   node scripts/test-fast.cjs --mutation (runs ONLY the mutation harnesses: CI's weekly job)
 //
-// It is `npm test` (every test/*.test.js and app/test/*.test.js, --test-concurrency=4) minus three groups, each left out for a
+// It is every test/*.test.js and app/test/*.test.js (--test-concurrency=4) minus three groups, each left out for a
 // stated reason. Every other file runs, including the page tests in headless Chrome (they skip, with the reason, where there
 // is no Chrome) and the Blender rows (they skip where Blender is absent):
 //   1. THE MUTATION HARNESSES (*mutation*.test.js): each copies a module, applies one patch at a time and runs inner suites

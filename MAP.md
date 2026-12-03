@@ -124,7 +124,7 @@ file in both places.
 `bench.js` (a large track timed along the app's edit path), `soak.js` (thousands of seeded random edits, `runSoak`), `export_words.js`
 (a document file → a track folder in `out/`), `platform_test.js` and `build_platform_test.js` (a 500 m flat platform built as plain world data), `prove_render.js`
 (drives the real window and captures each camera), `lookmatch.js` (the look-match renders), `texture_tiles.js` (draws each look's
-texture tile), `test-fast.cjs` (the suite minus the mutation harnesses and the frame-timing pages: what CI runs on every push; `--mutation` runs only the harnesses). Each script's header says how to run it.
+texture tile), `test-fast.cjs` (the suite minus the mutation harnesses and the frame-timing pages: what CI runs on every push; `--mutation` runs only the harnesses), `mutation-sets.cjs` (the mutation harnesses by name, all, or the ones a change reaches, read from each harness's own mutant list without running it: `harnesses`, `readHarness`, `select`; `npm run test:mutation`, `test:mutation:all`, `test:mutation:changed`; rows `test/mutation_sets.test.js`). Each script's header says how to run it.
 
 ## `src-tauri/`
 

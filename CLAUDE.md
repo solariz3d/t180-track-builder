@@ -12,8 +12,15 @@ under node; there is no bundler and no npm dependency.
 
 Node's own test runner; nothing to install (`package.json` has no dependencies).
 
-- Everything: `npm test`, which runs `node --test --test-concurrency=4 "test/*.test.js" "app/test/*.test.js"`.
-  The full run includes the mutation harnesses (`*_mutation.test.js`) and takes tens of minutes.
+- The suite: `npm test`, which runs `node --test --test-concurrency=4 "test/!(*mutation).test.js" "app/test/!(*mutation).test.js"`:
+  every test file except the mutation harnesses (`*mutation.test.js`).
+- The mutation harnesses (`scripts/mutation-sets.cjs`; its header says how a harness is read):
+  - by name: `npm run test:mutation -- apron core-mutation`;
+  - all of them: `npm run test:mutation:all` (tens of minutes);
+  - the ones a change reaches: `npm run test:mutation:changed` (the files changed since the newest `v*` tag, uncommitted ones
+    included), or `node scripts/mutation-sets.cjs select <files…>` to see the list without running it. A change reaches a
+    harness through the harness file, a file one of its mutants is planted in, or a file it names (its inner tests); a file its
+    tests only load reaches none. A harness the script cannot read is always run.
 - The fast subset, what CI runs on every push: `node scripts/test-fast.cjs` (everything but the mutation harnesses and the
   three frame-timing pages; `--list` prints it, `--mutation` runs only the harnesses). The workflow is `.github/workflows/ci.yml`.
 - One file: `node --test test/<name>.test.js` or `node --test app/test/<name>.test.js`.
