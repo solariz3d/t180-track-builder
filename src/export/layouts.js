@@ -74,7 +74,7 @@ function layoutSet(folder, entries, { t180 = true, softCollision = true } = {}) 
       ...(b.ai ? { [`${L}/ai/fast_lane.ai`]: b.ai } : {}),   // none when the road goes vertical (fromwords.js buildFromSegments)
       [`ui/${L}/ui_track.json`]: JSON.stringify({ ...tf.uiTrack(b.scene, { ...b.desc, name: name.trim() }), priority: main ? 1 : 0 }, null, 2) + '\n',
       [`ui/${L}/preview.png`]: tf.previewPng(b.scene),
-      [`ui/${L}/outline.png`]: tf.outlinePng(b.scene),
+      [`ui/${L}/outline.png`]: tf.outlinePng(b.scene, b.path),   // the Light thumbnail, from the layout's own road (trackfiles.js outlinePng)
     });
   }
   return { files, layouts: entries.map((e) => ({ layout: e.layout, name: e.name.trim(), main: e.main === true })) };

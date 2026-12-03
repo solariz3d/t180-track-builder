@@ -28,7 +28,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 4e1404430764e540 to 8c49973d829104e6), which says why
 // AMENDED BY NAME (2026-12-02, L283, the ends of an open line): the open pin moved with export-isolated.test.js row 1's (8c49973d829104e6 to 6535d6833a570f92),
 // which says why; the lap pin is unchanged
-const PIN = { lap: 'sha256 a5eef6d390282bc0 files 10', open: 'sha256 6535d6833a570f92 files 11' };   // export-isolated.test.js row 1, from 498e735; the lap moved once more, then both for the soft block's SOFT_CFM and the edge apron, then (AMENDED) both for the apron drawn as its physics in the road's asphalt and the pit lane grown out of the road, then (AMENDED) both for the road as a solid slab, then (AMENDED, redone, then the hull) both for its bottom as one surface tip to tip (see there)
+// AMENDED BY NAME (2026-12-02, D687, the Light thumbnail): both pins moved with export-isolated.test.js row 1's (lap a5eef6d390282bc0 to 851bc1bd9cfe247e,
+// open 8c49973d829104e6 to 6faf0d606aa4a324), which says why: only ui/outline.png changed
+// AMENDED BY NAME (2026-12-03, the AI line and the Light thumbnail together): the lap pin is the Light thumbnail's (the AI line left the lap
+// unchanged); the open pin carries both changes, the AI line's ai/fast_lane.ai and the Light thumbnail's ui/outline.png, so it is neither side's
+// value. Re-derived on the combined tree by row 1 (PRINT_D437B=1).
+const PIN = { lap: 'sha256 851bc1bd9cfe247e files 10', open: 'sha256 91394bf0e95838a2 files 11' };   // export-isolated.test.js row 1, from 498e735; the lap moved once more, then both for the soft block's SOFT_CFM and the edge apron, then (AMENDED) both for the apron drawn as its physics in the road's asphalt and the pit lane grown out of the road, then (AMENDED) both for the road as a solid slab, then (AMENDED, redone, then the hull) both for its bottom as one surface tip to tip (see there)
 const TYPES = { '.js': 'text/javascript', '.cjs': 'text/javascript', '.json': 'application/json', '.html': 'text/html' };
 
 // The page: the app's modules from the served worktree, export-isolated.test.js's laps, and the same digest of an export's files

@@ -435,7 +435,7 @@ function writeFolder(b, outDir, v) {
   fs.mkdirSync(dir, { recursive: true });
   const kn5Name = `${b.folder}.kn5`;
   fs.writeFileSync(path.join(dir, kn5Name), b.kn5);
-  const files = [kn5Name, ...trackfiles.writeTrackFiles(dir, b.scene, { softCollision: v.softCollision, extendedPhysics: v.extendedPhysics, kn5Files: [kn5Name], desc: b.desc })];
+  const files = [kn5Name, ...trackfiles.writeTrackFiles(dir, b.scene, { softCollision: v.softCollision, extendedPhysics: v.extendedPhysics, kn5Files: [kn5Name], desc: b.desc, road: b.path })];
   if (b.ai) {   // none when the road goes vertical (buildFromSegments)
     fs.mkdirSync(path.join(dir, 'ai'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'ai', 'fast_lane.ai'), b.ai);

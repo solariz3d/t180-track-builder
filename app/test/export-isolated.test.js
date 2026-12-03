@@ -125,7 +125,13 @@ function digestOf(out) {
 // AMENDED BY NAME (2026-12-02, L283, the ends of an open line): the open pin moved from 8c49973d829104e6 (2406936) to the value below; the lap pin is unchanged.
 // An open line's first and last points now sit 1.5 m into the road (src/export/ailine.js END_IN_M). Compared with 2406936 file by file: of the open export's 11
 // files only ai/fast_lane.ai changed, at the same size (13364 bytes); its first point moved from station 0 to station 1 (2.000 m), its 145 points and its last point are unchanged, and its lengths count from there.
-const PIN = { lap: 'sha256 a5eef6d390282bc0 files 10', open: 'sha256 6535d6833a570f92 files 11' };
+// AMENDED BY NAME (2026-12-02, D687, the Light thumbnail): both pins moved, the lap from a5eef6d390282bc0 and the open TEST export from 8c49973d829104e6
+// (2406936), because ui/outline.png is now the track drawn in the Light look at 730×384 (src/export/lightthumb.js). Compared with 2406936 file by file, in
+// both exports: every other file is the same bytes (lap 9 of 10, open 10 of 11); ui/outline.png went from 280,600 to 1,121,817 bytes in each; the counts are the same.
+// AMENDED BY NAME (2026-12-03, the AI line and the Light thumbnail together): the lap pin is the Light thumbnail's (the AI line left the lap
+// unchanged); the open pin carries both changes, the AI line's ai/fast_lane.ai and the Light thumbnail's ui/outline.png, so it is neither side's
+// value. Re-derived on the combined tree by row 1 (PRINT_D437B=1).
+const PIN = { lap: 'sha256 851bc1bd9cfe247e files 10', open: 'sha256 91394bf0e95838a2 files 11' };
 
 test('row 1: the export\'s bytes are b6969da\'s, a textured lap with a pit lane and an open TEST export', async () => {
   const ex = await makeExporter(fromDisk, { author: AUTHOR });
