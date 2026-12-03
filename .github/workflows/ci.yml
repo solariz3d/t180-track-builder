@@ -1,6 +1,7 @@
 # ci.yml: the tests, on GitHub's Windows runners. It publishes nothing: no secrets, no release, no upload.
 #   fast:     every push and pull request: scripts/test-fast.cjs (the suite minus the mutation harnesses and the
-#             frame-timing pages; the file's header says why each is left out).
+#             frame-timing pages; the file's header says why each is left out), as six jobs at once, one slice each
+#             (--shard i/6, balanced by the script's measured weights). One job held it all and took 49 to 65 min.
 #   mutation: weekly and on demand: the mutation harnesses (scripts/test-fast.cjs --mutation), tens of minutes.
 # Node is pinned to the version the suite is run on (Node 24: CHANGELOG.md and test/inner_run.js rely on its test runner).
 name: tests
@@ -19,16 +20,23 @@ jobs:
   fast:
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: windows-latest
-    timeout-minutes: 75   # measured: run 41316657421's fast subset took 56 min 42 s (14:32:13 to 15:28:55 UTC); 45 cut run 41282043829 off unfinished
+    strategy:
+      fail-fast: false   # every slice reports, so one red does not hide the others
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    name: fast (${{ matrix.shard }}/6)
+    timeout-minutes: 45   # estimated about 25 min a slice on the slowest measured run; the longest single file took 23 min
     env:
       NODE_OPTIONS: --max-old-space-size=4096   # the core tests' own headers ask for it
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # some rows read older commits and tags (undo-values reads a released commit); every slice needs the history
       - uses: actions/setup-node@v7
         with:
           node-version: '24.14.1'
-      - name: Fast subset
-        run: node scripts/test-fast.cjs
+      - name: Fast subset, one slice
+        run: node scripts/test-fast.cjs --shard ${{ matrix.shard }}/6
 
   mutation:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

@@ -22,7 +22,8 @@ Node's own test runner; nothing to install (`package.json` has no dependencies).
     harness through the harness file, a file one of its mutants is planted in, or a file it names (its inner tests); a file its
     tests only load reaches none. A harness the script cannot read is always run.
 - The fast subset, what CI runs on every push: `node scripts/test-fast.cjs` (everything but the mutation harnesses and the
-  three frame-timing pages; `--list` prints it, `--mutation` runs only the harnesses). The workflow is `.github/workflows/ci.yml`.
+  three frame-timing pages; `--list` prints it, `--mutation` runs only the harnesses). The workflow is `.github/workflows/ci.yml`, which runs it
+  as six jobs at once, `--shard i/6` each (`--list --shard i/6` prints one slice).
 - One file: `node --test test/<name>.test.js` or `node --test app/test/<name>.test.js`.
 - Some app tests drive the real page in headless Chrome. They use `CHROME_PATH`, else Chrome's usual Windows install, and
   skip with the reason when there is no Chrome.

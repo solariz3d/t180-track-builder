@@ -46,7 +46,7 @@ file in both places.
 | `scripts/` (12 files) | command-line tools around the core (below). |
 | `tools/` (3 files) | `kn5.cjs` `readKn5` (reads a kn5's meshes in world space) and `piecewise.cjs` (fits a track's line from a mesh); both are required by shipped code. `kn5-move-gate.cjs` `moveGate` (moves a sector gate of an already exported kn5 onto the nearest flat road by rewriting its two matrices in place, into a new track folder; D567) is a command-line patch nothing shipped requires, though `build.rs` bundles `tools/` whole. |
 | `src-tauri/` (16 files) | the native side (Tauri 2, Rust), its config, icons, and `release.cjs` (the installer build). |
-| `.github/` (1 file) | `workflows/ci.yml`: the tests on GitHub's Windows runners; publishes nothing. Every push and pull request runs the fast subset (`scripts/test-fast.cjs`); the mutation harnesses run weekly and on demand. |
+| `.github/` (1 file) | `workflows/ci.yml`: the tests on GitHub's Windows runners; publishes nothing. Every push and pull request runs the fast subset (`scripts/test-fast.cjs`) as six jobs at once, one `--shard i/6` slice each; the mutation harnesses run weekly and on demand. |
 
 ## `src/`
 
@@ -124,7 +124,7 @@ file in both places.
 `bench.js` (a large track timed along the app's edit path), `soak.js` (thousands of seeded random edits, `runSoak`), `export_words.js`
 (a document file → a track folder in `out/`), `platform_test.js` and `build_platform_test.js` (a 500 m flat platform built as plain world data), `prove_render.js`
 (drives the real window and captures each camera), `lookmatch.js` (the look-match renders), `texture_tiles.js` (draws each look's
-texture tile), `test-fast.cjs` (the suite minus the mutation harnesses and the frame-timing pages: what CI runs on every push; `--mutation` runs only the harnesses), `mutation-sets.cjs` (the mutation harnesses by name, all, or the ones a change reaches, read from each harness's own mutant list without running it: `harnesses`, `readHarness`, `select`; `npm run test:mutation`, `test:mutation:all`, `test:mutation:changed`; rows `test/mutation_sets.test.js`). Each script's header says how to run it.
+texture tile), `test-fast.cjs` (the suite minus the mutation harnesses and the frame-timing pages: what CI runs on every push; `--mutation` runs only the harnesses; `--shard i/N` keeps one of N slices, balanced longest-first by its `WEIGHT_S` table of measured runner seconds, with the `APART` files never in one slice: `shards`, `parseShard`; rows `test/test_fast_shards.test.js`), `mutation-sets.cjs` (the mutation harnesses by name, all, or the ones a change reaches, read from each harness's own mutant list without running it: `harnesses`, `readHarness`, `select`; `npm run test:mutation`, `test:mutation:all`, `test:mutation:changed`; rows `test/mutation_sets.test.js`). Each script's header says how to run it.
 
 ## `src-tauri/`
 
