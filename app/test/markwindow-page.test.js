@@ -80,9 +80,12 @@ test('row 1: in every look the shown window blurs what is behind it with the loo
     const { w } = await hovered(look);
     const want = await ev("const e = document.createElement('div'); e.style.backdropFilter = getComputedStyle(document.documentElement).getPropertyValue('--mark-win-blur').trim(); document.body.append(e); const v = getComputedStyle(e).backdropFilter; e.remove(); return v;");
     const radius = await ev("return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mark-win-radius'));");
-    assert.notEqual(want, 'none', `${look} sets a blur`); assert.equal(w.bf, want, `${look}: the window's backdrop-filter is the look's own`);
+    // AMENDED: the rule changed by name (L315): a FLAT look (hub, whose panels set no backdrop blur) blurs nothing behind its windows and fills them solid (markwindow.test.js W8)
+    const flat = look === 'hub';
+    if (flat) assert.equal(want, 'none', 'hub is flat'); else assert.notEqual(want, 'none', `${look} sets a blur`);
+    assert.equal(w.bf, want, `${look}: the window's backdrop-filter is the look's own`);
     assert.equal(w.r, `${radius}px`, `${look}: its corner is --mark-win-radius`);
-    assert.ok(alphaOf(w.bg) < 1, `${look}: its fill (${w.bg}) lets the blur through`); assert.equal(w.pe, 'none', `${look}: it takes no pointer event`);
+    if (flat) assert.equal(alphaOf(w.bg), 1, `${look}: its fill (${w.bg}) is solid`); else assert.ok(alphaOf(w.bg) < 1, `${look}: its fill (${w.bg}) lets the blur through`); assert.equal(w.pe, 'none', `${look}: it takes no pointer event`);
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] }); await sleep(300);
     assert.equal(await ev("return matchMedia('(prefers-reduced-transparency: reduce)').matches;"), true, 'the page reads the setting');
     const r = await shown(); assert.equal(r.length, 1, `${look}, less transparency: the window is still shown`);

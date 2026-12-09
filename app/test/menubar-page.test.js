@@ -97,7 +97,8 @@ test('row 1: the bar reads File, Edit, Build, Track, Pieces, View, Settings, the
   await load();
   const bar = await ev("return [...document.querySelector('header').children].map((e) => e.tagName === 'DETAILS' ? e.querySelector('summary').textContent.replace(/[▾\\s]+$/, '').trim() : e.id).filter(Boolean);");
   const menus = bar.filter((x) => !/^(name|status|install|winctl|new|save|open|versions)$/.test(x));
-  assert.deepEqual(menus, ['File', 'Edit', 'Build', 'Track', 'Pieces', 'View', 'Settings']);
+  // AMENDED: the rule changed by name (L315): the HUB slab, the way back to the T-180 HUB in the same window, leads the menus (app/menubar/menubar.js)
+  assert.deepEqual(menus, ['hub-slab', 'File', 'Edit', 'Build', 'Track', 'Pieces', 'View', 'Settings']);
   assert.ok(bar.indexOf('install') > bar.indexOf('Settings'), `Export to Assetto Corsa comes after Settings: ${bar.join(', ')}`);
   assert.equal(await ev("return document.getElementById('more');"), null, 'no ⋯ menu');
   for (const id of ['new', 'name', 'save', 'open', 'versions', 'pieces', 'pieces-bin', 'install', 'export', 'testexport', 'more-install', 'sound-row', 'sound-mute', 'sound-volume', 'share', 'status']) assert.ok(await ev(`return !!document.getElementById('${id}');`), `#${id} is on the page`);

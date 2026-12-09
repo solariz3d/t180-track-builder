@@ -17,11 +17,12 @@
 (function () {
   // a NEW install (nothing saved) opens in SIGIL, the one look the app is designed around; Random is still a choice, and a saved choice (Random included) is kept
   var names = ['aqua', 'skyline', 'glass', 'aurora', 'sigil'], r = Math.random(), theme = 'sigil', root = document.documentElement;
-  try { var saved = JSON.parse(window.localStorage.getItem('t180.settings.theme')); if (saved === 'music' || saved === 'sigil' || saved === 'skyline-night' || names.indexOf(saved) >= 0) theme = saved; } catch (e) { /* unreadable: SIGIL */ }
+  try { var saved = JSON.parse(window.localStorage.getItem('t180.settings.theme')); if (saved === 'music' || saved === 'sigil' || saved === 'skyline-night' || saved === 'hub' || names.indexOf(saved) >= 0) theme = saved; } catch (e) { /* unreadable: SIGIL */ }
   if (names.indexOf(theme) >= 0) r = (names.indexOf(theme) + 0.5) / names.length;
   if (theme === 'skyline-night') r = (names.indexOf('skyline') + 0.25) / names.length;
   var look = names[Math.floor(r * names.length)];
   if (look === 'skyline' && theme !== 'skyline' && r * names.length - names.indexOf('skyline') < 0.5) look = 'skyline-night';
+  if (theme === 'hub') look = 'hub';   // THE HUB'S LOOK (L315, app/themes/hub.css): chosen by name only; it has no melody, so the random melody pick stands
   window.__t180MelodyPick = r; window.__t180Theme = theme; window.__t180Look = look;
   if (look === 'sigil') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', look);
 })();</script>
@@ -196,6 +197,11 @@
   @media (width < 1320px) { header h1 .wm-rest { display: none; } header #name { flex: 0 1 121px; min-width: 64px; } }
   @media (width < 1100px) { header { gap: 4px; } header h1 { margin-right: 6px; } header .more > summary { padding: 5px 7px; } }
   @media (width < 1000px) { header h1 .wm-name { display: none; } header #name { min-width: 48px; } }
+  /* THE HUB SLAB (L315, app/menubar/menubar.js): the way back to the T-180 HUB leads the menus, a menu name's size. It costs the bar about 48 px, so it folds
+     with the title: under 1100 it takes the menu names' tighter padding, and under 1000, where the title is already down to its dot, the dot gives way to it */
+  header #hub-slab { flex: none; white-space: nowrap; font-weight: 600; }
+  @media (width < 1100px) { header #hub-slab { padding: 5px 7px; } }
+  @media (width < 1000px) { header:has(#hub-slab) h1 { display: none; } }
   /* THE FIRST TWO MENUS OPEN RIGHTWARDS, AT EVERY WIDTH, as the leftmost menus of a bar do. Every other menu opens leftwards from its title (.more-menu,
      right: 0). File's title ends 205 to 255 px in under 1000 px, so its 260 px menu ran up to 55 px off the window's left edge, and Edit's 2 px
      at 900. A fold for under 1000 px only fixed that for a menu of its minimum width: a long saved name in File ▸ Open… widens the menu, and it still ran off
@@ -399,6 +405,7 @@
 <link rel="stylesheet" href="themes/aurora.css">
 <link rel="stylesheet" href="themes/aqua.css">
 <link rel="stylesheet" href="themes/glass.css">
+<link rel="stylesheet" href="themes/hub.css">
 </head>
 <body>
 <header data-tauri-drag-region>
@@ -551,6 +558,14 @@
   } catch (e) {
     if (win && win.onCloseRequested) win.onCloseRequested(async (ev) => { ev.preventDefault(); try { await win.destroy(); } catch (err) { /* nothing more to try */ } });
   }
+  // THE WAY BACK TO THE HUB (L315): the window's one page before this one is the hub (app/home/), and the menubar's HUB slab goes back to it in this same
+  // window, after the same question as the X: closeAsk, closeSave and closeCleanup through app/closer.js's own handler (app/home/nav.js makeLeave), so
+  // Cancel stays, Save goes once saved, and Don't save keeps the autosave for recovery. Off Tauri it still navigates (a browser has the hub page too)
+  let toHub = null;
+  try {
+    const NAV = await loadCjs('app/home/nav.js', get), CL = await loadCjs('app/closer.js', get);
+    toHub = NAV.makeLeave(CL, { go: () => location.assign(NAV.HUB_FROM_BUILDER), ask: closeAsk, save: closeSave, cleanup: () => (typeof closeCleanup === 'function' ? closeCleanup() : null) });
+  } catch (e) { console.error(`the way back to the hub could not start: ${e && e.message}`); }
   // the title bar AFTER the close handler, so its X always has a handler to reach (app/titlebar.js)
   let TB = null;
   try { TB = await loadCjs("app/titlebar.js", get); await TB.wireTitlebar(document, win); } catch (e) { console.error(`title bar not wired: ${e && e.message}`); }
@@ -776,7 +791,7 @@
       const build = await part('app/core/buildmenu.js', 'items'), selection = await part('app/core/piecesui.js', 'items');
       const fromTM = (name) => (TM && typeof TM[name] === 'function' ? { fn: TM[name] } : { error: tmError || `app/core/trackmenu.js exports no ${name}(ctx)` });
       const track = fromTM('items'), developer = fromTM('developerItems');
-      const ctx = { doc: document, win: window, document, window, shell, settings, say: (t) => { status.textContent = t; },   // (trackmenu.js reads document and window)
+      const ctx = { doc: document, win: window, document, window, shell, settings, say: (t) => { status.textContent = t; }, toHub,   // (trackmenu.js reads document and window; toHub, the HUB slab, L315)
         resetGuide: () => { FR.firstRun(FR.webStore(window)).forget(); status.textContent = 'The guide will open by itself at the next start.'; } };
       const { acFolder, acAllow } = MI.acNodes($('more-install')), soundRow = $('sound-row'), authorRow = MI.authorField(document, settings);   // the author name field
       $('m-settings-slot').append(...[acFolder, acAllow].filter(Boolean));   // in Settings from the start, not only once Settings has been opened

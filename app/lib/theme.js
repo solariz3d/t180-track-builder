@@ -11,16 +11,19 @@
 //   LOOKS, melodyOf(look)      the looks: the four melodies' skins and Skyline Night, a night look on Skyline's melody (the melodies stay four). melodyOf
 //                              names a look's melody (null for anything that is not a look). A look is a skin: applyTheme and skinFor take any of them, and
 //                              skinFor(music, melody, look) keeps the head's look when its melody is the one playing, so a random start on the night stays night
+//   OWN                        the looks with no melody of their own: hub (L315, the T-180 HUB's look; app/themes/hub.css). melodyOf names none, so
+//                              choosing it leaves the playing melody as it is, and Random never picks it
 //   PICKS                      what Random picks among: the looks and SIGIL, whose melody is 'sigil' (melodyOf('sigil') is 'sigil'; SIGIL is no skin, so
 //                              applyTheme('sigil') still removes data-theme)
 'use strict';
 const THEMES = Object.freeze(['aqua', 'skyline', 'glass', 'aurora']);
 const NIGHT = Object.freeze({ 'skyline-night': 'skyline' });   // a look on another look's melody
-const LOOKS = Object.freeze([...THEMES, ...Object.keys(NIGHT)]);
+const OWN = Object.freeze(['hub']);   // a look with no melody of its own (L315: the T-180 HUB's look, app/themes/hub.css): chosen by name, the melody plays on as it was
+const LOOKS = Object.freeze([...THEMES, ...Object.keys(NIGHT), ...OWN]);
 const SIGIL = 'sigil';   // SIGIL's look (no data-theme) and its own melody, sound.js MELODY_NAMES' fifth
 const melodyOf = (look) => (typeof look === 'string' ? (NIGHT[look] || (THEMES.includes(look) || look === SIGIL ? look : null)) : null);
-const PICKS = Object.freeze([...LOOKS, SIGIL]);
-const CHOICES = Object.freeze(['music', 'aqua', 'skyline', 'skyline-night', 'glass', 'aurora', 'sigil']);
+const PICKS = Object.freeze([...THEMES, ...Object.keys(NIGHT), SIGIL]);   // Random picks a look AND its melody, so a look with none (OWN) is not among them
+const CHOICES = Object.freeze(['music', 'aqua', 'skyline', 'skyline-night', 'glass', 'aurora', 'hub', 'sigil']);
 
 function applyTheme(doc, melody) {
   const root = doc && doc.documentElement;
@@ -36,4 +39,4 @@ function skinFor(choice, melody, look) {
   return melodyOf(look) !== null && melodyOf(look) === melody ? look : melody;
 }
 
-module.exports = { THEMES, LOOKS, PICKS, melodyOf, CHOICES, applyTheme, skinFor };
+module.exports = { THEMES, LOOKS, OWN, PICKS, melodyOf, CHOICES, applyTheme, skinFor };

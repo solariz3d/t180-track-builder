@@ -159,7 +159,10 @@ test('W8: each look\'s window blurs what is behind it with that look\'s own pane
     assert.equal(v['--mark-win-blur'], want, `${look}: --mark-win-blur is its panel's blur`);
     const w = shownWindow(T, { x: 10, y: 10, w: 200, h: 24 }, ['bank 12.00°'], '#4d86ff', { edge: 1.5 });
     assert.equal(w.style.backdropFilter, want, `${look}: the window blurs what is behind it`); assert.equal(w.style.webkitBackdropFilter, want);
-    assert.equal(w.style.background, T.css('--mark-win-bg', T.alpha('--veil', 0.92, '#0b0d11')), `${look}: its own fill, as the canvas drew it (SIGIL's: the veil at 0.92)`);
+    // AMENDED: the rule changed by name (L315): a FLAT look (hub: its panels set no backdrop blur, the hub direction's 'no glass') blurs nothing behind its windows either,
+    // and shows their fill solid, as a page with no blur always has (W2). Every look that blurs keeps the row as it was
+    if (want === 'none') assert.equal(w.style.background, T.solid('--mark-win-bg', T.solid('--veil', '#0b0d11')), `${look}: a flat look's fill is solid`);
+    else assert.equal(w.style.background, T.css('--mark-win-bg', T.alpha('--veil', 0.92, '#0b0d11')), `${look}: its own fill, as the canvas drew it (SIGIL's: the veil at 0.92)`);
     const r = shownWindow(T, { x: 10, y: 10, w: 200, h: 24 }, ['bank 12.00°'], '#4d86ff', { edge: 1.5 }, { reduce: true });
     assert.equal(r.style.backdropFilter, 'none', `${look}, less transparency: no blur`);
     assert.equal(r.style.background, T.solid('--mark-win-bg', T.solid('--veil', '#0b0d11')), `${look}, less transparency: the fill solid`); assert.match(r.style.background, /^#[0-9a-f]{6}$/);
