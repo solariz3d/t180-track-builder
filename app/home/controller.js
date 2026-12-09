@@ -1,11 +1,12 @@
 // app/home/controller.js: the hub's Home (the T-180 HUB window, L315 P1), its state and actions with NO DOM and no Tauri. node --test app/test/home-controller.test.js
 //
 // The page (app/home/page.js) draws this state and calls these actions; the native side is reached only through the `invoke` it is given, so the
-// tests drive it headless with the four commands mocked. The four commands are written by other panes in parallel (L315), their names fixed:
+// tests drive it headless with the five commands mocked. The five commands are written by other panes in parallel (L315), their names fixed:
 //   home_scan()          -> { ac_root: string|null, cars: [...], tracks: [...] }                        (A, src-tauri/src/home.rs)
 //   home_media()         -> { replays: [...], screenshots: [...] }                                      (A)
 //   launch_race({spec})  -> { ok: true } | { ok: false, kind: '<kind>', message }                       (B, src-tauri/src/launch.rs; its RaceSpec is spec() below)
 //   launch_result()      -> { state: 'waiting'|'done'|'none', result: <race_out.json>|null }           (B)
+//   home_image({path})   -> 'data:image/<type>;base64,...' | throws 'refused: ...' / 'no such picture'   (A, addendum 1 of L315; path as home_scan gave it)
 // Every field they return is read as optional: a missing name falls back to the id, a missing layout list is one default layout, an unknown error
 // kind is shown with its own message. A command that is not there at all (the page run before landing, or outside the app) is an error state too,
 // never a throw out of an action.
@@ -24,7 +25,9 @@
 //   home.subscribe(fn)         fn(state) after each change; returns the unsubscribe
 //   home.scan()                home_scan, then home_media; keeps the saved choice where it still exists
 //   home.selectCar(id) / selectSkin(id) / selectTrack(id) / selectLayout(id)
-//   home.setMode(m) / setTime('HH:MM') / setAi(n) / setLaps(n) / setMinutes(n) / setFx(bool)
+//   home.setMode(m) / setTime('HH:MM') / setAi(n) / setLaps(n) / setMinutes(n) / setAiLevel(n) / setWeather(id) / setFx(bool)
+//   home.grid()                the race's grid as B writes it (the AI first, the player last), [] outside a race
+//   home.image(path)           home_image for a picture home_scan named by path: the data: image, or null; one read per path, kept
 //   home.spec()                the launch_race spec for the current choice, or null with home.blocked() saying why
 //   home.drive()               launch_race; -> the launch state
 //   home.poll()                launch_result while waiting; the page calls it on a timer
@@ -37,8 +40,14 @@ const STORE_KEY = 't180.home.v1';
 const MODES = Object.freeze(['practice', 'hotlap', 'race']);
 const TIME_MIN = 8 * 60, TIME_MAX = 18 * 60, TIME_STEP = 5;   // AC's sun runs 08:00 to 18:00 (inferred from CM's Quick Drive slider)
 const AI_DEFAULT_MAX = 23;   // when a layout does not say its pit boxes; a layout's own count wins (one box is the player's)
-const LIMITS = Object.freeze({ laps: [1, 99], minutes: [1, 240] });
-const DEFAULTS = Object.freeze({ mode: 'practice', time: '14:00', ai: 5, laps: 5, minutes: 15, fx: true });
+const LIMITS = Object.freeze({ laps: [1, 99], minutes: [1, 240], aiLevel: [60, 100] });   // aiLevel: B takes 0 to 100; under 60 is not a race worth offering
+const DEFAULTS = Object.freeze({ mode: 'practice', time: '14:00', ai: 5, laps: 5, minutes: 15, aiLevel: 90, weather: '3_clear', fx: true });   // 90 and 3_clear: B's own defaults
+/** AC's own weathers (content/weather's folders in a stock install, listed read only on L), the spec's weather is the folder's name; B refuses one not installed. */
+const WEATHERS = Object.freeze([
+  ['1_heavy_fog', 'Heavy fog'], ['2_light_fog', 'Light fog'], ['3_clear', 'Clear'], ['4_mid_clear', 'Mostly clear'],
+  ['5_light_clouds', 'Light clouds'], ['6_mid_clouds', 'Cloudy'], ['7_heavy_clouds', 'Overcast'],
+].map(([id, name]) => Object.freeze({ id, name })));
+const IMAGE_KEEP = 24;   // the pictures kept read (a track's can be 10 MB, A §home_image): the newest 24 paths
 const KNOWN_ERRORS = Object.freeze(['cm_not_found', 'ac_not_found']);
 
 const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
@@ -149,6 +158,8 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
       ai: int(saved.ai) != null ? Math.max(1, int(saved.ai)) : DEFAULTS.ai,
       laps: int(saved.laps) != null ? clamp(int(saved.laps), LIMITS.laps) : DEFAULTS.laps,
       minutes: int(saved.minutes) != null ? clamp(int(saved.minutes), LIMITS.minutes) : DEFAULTS.minutes,
+      aiLevel: int(saved.aiLevel) != null ? clamp(int(saved.aiLevel), LIMITS.aiLevel) : DEFAULTS.aiLevel,
+      weather: WEATHERS.some((w) => w.id === saved.weather) ? saved.weather : DEFAULTS.weather,
     },
     fx: typeof saved.fx === 'boolean' ? saved.fx : DEFAULTS.fx,
     launch: { status: 'idle', error: null, handedAt: null, spec: null },
@@ -228,6 +239,8 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
   function setAi(n) { const v = int(n); return v == null ? state : set({ race: { ...state.race, ai: clamp(v, [1, aiMax()]) } }); }
   function setLaps(n) { const v = int(n); return v == null ? state : set({ race: { ...state.race, laps: clamp(v, LIMITS.laps) } }); }
   function setMinutes(n) { const v = int(n); return v == null ? state : set({ race: { ...state.race, minutes: clamp(v, LIMITS.minutes) } }); }
+  function setAiLevel(n) { const v = int(n); return v == null ? state : set({ race: { ...state.race, aiLevel: clamp(v, LIMITS.aiLevel) } }); }
+  function setWeather(id) { return WEATHERS.some((w) => w.id === id) ? set({ race: { ...state.race, weather: id } }) : state; }
   function setFx(on) { return set({ fx: !!on }); }
 
   /** Why DRIVE cannot run now, or null. */
@@ -247,9 +260,9 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
     // B's RaceSpec (src-tauri/src/launch.rs, camelCase): skin and layout empty for none; minutes and laps only where the session takes them (u32 fields with
     // a default, so they are left out, never null); aiCount 0 but in a race; hour a number, 8 to 18, minutes as its fraction
     const [h, m] = r.time.split(':').map(Number);
-    const out = { car: state.choice.car, skin: state.choice.skin || '', track: state.choice.track, layout: (l && l.id) || '', session: r.mode, aiCount: r.mode === 'race' ? clamp(r.ai, [1, aiMax()]) : 0, hour: h + m / 60 };
+    const out = { car: state.choice.car, skin: state.choice.skin || '', track: state.choice.track, layout: (l && l.id) || '', session: r.mode, aiCount: r.mode === 'race' ? clamp(r.ai, [1, aiMax()]) : 0, hour: h + m / 60, weather: r.weather };
     if (r.mode === 'practice') out.minutes = r.minutes;
-    if (r.mode === 'race') out.laps = r.laps;
+    if (r.mode === 'race') { out.laps = r.laps; out.aiLevel = r.aiLevel; }
     return out;
   }
 
@@ -287,6 +300,39 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
     return state.launch;
   }
 
+  /**
+   * The grid of a race as B's race.ini puts it (src-tauri/src/launch.rs race_ini): CAR_1.. are the AI, each named AI <n> in the player's car (the spec
+   * sends no aiCar) at the one AI level, their skins the car's skins in folder-name order, taken in turn; the player starts last (STARTING_POSITION n + 1).
+   * -> [{ pos, you, name, car, skin, level }], [] outside a race or with no car.
+   */
+  function grid() {
+    const c = car(); if (state.race.mode !== 'race' || !c) return [];
+    const n = clamp(state.race.ai, [1, aiMax()]), skins = c.skins.map((s) => s.id).sort();
+    const nameOf = (id) => (c.skins.find((s) => s.id === id) || {}).name || id;
+    const out = [];
+    for (let i = 0; i < n; i++) { const sk = skins.length ? skins[i % skins.length] : null; out.push({ pos: i + 1, you: false, name: `AI ${i + 1}`, car: c.name, skin: sk && nameOf(sk), level: state.race.aiLevel }); }
+    const mine = c.skins.find((s) => s.id === state.choice.skin);
+    out.push({ pos: n + 1, you: true, name: 'You', car: c.name, skin: mine ? mine.name : null, level: null });
+    return out;
+  }
+
+  // home_image, once per path: the read in flight is shared, its answer kept (the newest IMAGE_KEEP paths); a refusal or a missing file is null, kept too,
+  // with its words (imageError), so a picture that is not there is not asked for again on every paint
+  const images = new Map();
+  function image(path) {
+    const p = pathOf(path); if (!p) return Promise.resolve(null);
+    const had = images.get(p);
+    if (had) { images.delete(p); images.set(p, had); return had.read; }
+    const entry = { error: null };
+    entry.read = Promise.resolve().then(() => invoke('home_image', { path: p })).then((v) => {
+      const ok = still(v); if (!ok) entry.error = 'the answer was not a picture'; return ok;
+    }, (e) => { entry.error = e && e.message ? String(e.message) : String(e); return null; });
+    images.set(p, entry);
+    while (images.size > IMAGE_KEEP) images.delete(images.keys().next().value);
+    return entry.read;
+  }
+  const imageError = (path) => { const e = images.get(pathOf(path)); return e ? e.error : null; };
+
   /** The track card's picture: the layout's own, else the track's; a data: still, or the file's path. */
   function trackView() {
     const t = track(), l = layout(); if (!t) return { still: null, stillPath: null };
@@ -313,14 +359,14 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
   return {
     get state() { return state; },
     subscribe(fn) { if (typeof fn !== 'function') throw new Error('HOME_SUBSCRIBE: needs a function'); subs.add(fn); return () => subs.delete(fn); },
-    scan, media, selectCar, selectSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setFx,
-    blocked, spec, drive, poll, stopWaiting, carView, trackView, trackLabel,
+    scan, media, selectCar, selectSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx,
+    blocked, spec, drive, poll, stopWaiting, carView, trackView, trackLabel, grid, image, imageError,
     car: () => car(), track: () => track(), layout, aiMax,
     fxOn: (reducedMotion) => !reducedMotion && state.fx,
   };
 }
 
-const api = { createHomeController, summarize, lapText, parseTime, MODES, STORE_KEY, KNOWN_ERRORS, TIME_MIN, TIME_MAX, TIME_STEP };
+const api = { createHomeController, summarize, lapText, parseTime, MODES, STORE_KEY, KNOWN_ERRORS, TIME_MIN, TIME_MAX, TIME_STEP, WEATHERS, LIMITS };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof window !== 'undefined') window.T180Home = Object.assign(window.T180Home || {}, api);
 })();

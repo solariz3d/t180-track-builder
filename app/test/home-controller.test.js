@@ -1,9 +1,9 @@
-// home-controller.test.js: node --test app/test/home-controller.test.js. The hub's Home (app/home/controller.js, L315) driven headless, its four native
-// commands mocked at the boundary (home_scan, home_media from A; launch_race, launch_result from B), with the answers' fields read as optional.
+// home-controller.test.js: node --test app/test/home-controller.test.js. The hub's Home (app/home/controller.js, L315) driven headless, its five native
+// commands mocked at the boundary (home_scan, home_media, home_image from A; launch_race, launch_result from B), with the answers' fields read as optional.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createHomeController, summarize, lapText, parseTime, STORE_KEY } = require('../home/controller.js');
+const { createHomeController, summarize, lapText, parseTime, STORE_KEY, WEATHERS } = require('../home/controller.js');
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const SCAN = {
@@ -111,15 +111,16 @@ test('a choice is kept across starts through the store', async () => {
   assert.deepEqual([b.state.choice.track, b.state.choice.layout, b.state.race.mode, b.state.fx], ['ts2', 'short', 'hotlap', false]);
 });
 
-test('the spec is B\'s RaceSpec: practice carries its minutes, a race its laps and AI, a hotlap neither; unused numbers are left out, never null', async () => {
+// AMENDED (addendum 5): the spec carries the weather in every session and the AI level in a race, the two RaceSpec fields the r2 layout made live
+test('the spec is B\'s RaceSpec: practice carries its minutes, a race its laps, AI and AI level, a hotlap neither; the weather always; unused numbers are left out, never null', async () => {
   const h = createHomeController({ invoke: mock().invoke });
   await h.scan(); h.selectTrack('ts2');
   h.setMode('practice'); h.setMinutes(20); h.setTime('14:30');
-  assert.deepEqual(h.spec(), { car: 't180_a', skin: 'red', track: 'ts2', layout: 'full', session: 'practice', aiCount: 0, hour: 14.5, minutes: 20 });
-  h.setMode('race'); h.setLaps(3); h.setAi(5);
-  assert.deepEqual(h.spec(), { car: 't180_a', skin: 'red', track: 'ts2', layout: 'full', session: 'race', aiCount: 5, hour: 14.5, laps: 3 });
+  assert.deepEqual(h.spec(), { car: 't180_a', skin: 'red', track: 'ts2', layout: 'full', session: 'practice', aiCount: 0, hour: 14.5, weather: '3_clear', minutes: 20 });
+  h.setMode('race'); h.setLaps(3); h.setAi(5); h.setAiLevel(95); h.setWeather('6_mid_clouds');
+  assert.deepEqual(h.spec(), { car: 't180_a', skin: 'red', track: 'ts2', layout: 'full', session: 'race', aiCount: 5, hour: 14.5, weather: '6_mid_clouds', laps: 3, aiLevel: 95 });
   h.setMode('hotlap');
-  assert.deepEqual(h.spec(), { car: 't180_a', skin: 'red', track: 'ts2', layout: 'full', session: 'hotlap', aiCount: 0, hour: 14.5 });
+  assert.deepEqual(h.spec(), { car: 't180_a', skin: 'red', track: 'ts2', layout: 'full', session: 'hotlap', aiCount: 0, hour: 14.5, weather: '6_mid_clouds' });
   for (const v of Object.values(h.spec())) assert.notEqual(v, null, 'no null: B\'s u32 fields take a number or nothing');
 });
 
@@ -258,4 +259,67 @@ test('a result\'s track reads as the scan\'s names: track and layout, a bare tra
   assert.equal(h.trackLabel('ts2-gone'), 'L-S2');
   assert.equal(h.trackLabel('other-x'), 'other-x');
   assert.equal(h.trackLabel(null), null);
+});
+
+// ---- addendum 5: the r2 layout's live fields (weather, AI level), the grid, and the pictures through A's home_image ----
+
+test('the weather is one of AC\'s own, B\'s 3_clear by default; another id is refused; it is saved with the race', async () => {
+  const store = memStore(), h = createHomeController({ invoke: mock().invoke, store });
+  assert.equal(h.state.race.weather, '3_clear');
+  assert.ok(WEATHERS.some((w) => w.id === '3_clear') && WEATHERS.every((w) => /^\d_[a-z_]+$/.test(w.id)), 'stock folder names');
+  h.setWeather('9_storm'); assert.equal(h.state.race.weather, '3_clear', 'not a weather the list holds');
+  h.setWeather('2_light_fog');
+  const again = createHomeController({ invoke: mock().invoke, store });
+  assert.equal(again.state.race.weather, '2_light_fog');
+  const bad = createHomeController({ invoke: mock().invoke, store: memStore({ [STORE_KEY]: JSON.stringify({ weather: '../x' }) }) });
+  assert.equal(bad.state.race.weather, '3_clear', 'a saved id the list does not hold falls back');
+});
+
+test('the AI level is 90 by default (B\'s), kept from 60 to 100, and saved', async () => {
+  const store = memStore(), h = createHomeController({ invoke: mock().invoke, store });
+  assert.equal(h.state.race.aiLevel, 90);
+  h.setAiLevel(120); assert.equal(h.state.race.aiLevel, 100);
+  h.setAiLevel(10); assert.equal(h.state.race.aiLevel, 60);
+  h.setAiLevel('x'); assert.equal(h.state.race.aiLevel, 60, 'not a number: unchanged');
+  h.setAiLevel('87');
+  assert.equal(createHomeController({ invoke: mock().invoke, store }).state.race.aiLevel, 87);
+});
+
+test('the grid is B\'s: the AI first, each AI <n> in the player\'s car with its skins in folder order in turn, the player last; none outside a race', async () => {
+  const h = createHomeController({ invoke: mock().invoke });
+  await h.scan(); h.selectCar('t180_a'); h.selectSkin('red'); h.selectTrack('ts2'); h.selectLayout('short');
+  h.setMode('practice'); assert.deepEqual(h.grid(), []);
+  h.setMode('race'); h.setAi(9); h.setAiLevel(93);
+  const g = h.grid();
+  assert.equal(g.length, 4, 'short has 4 pit boxes: 3 AI and you');
+  assert.deepEqual(g.map((r) => [r.pos, r.name, r.skin, r.level]), [[1, 'AI 1', 'blue', 93], [2, 'AI 2', 'red', 93], [3, 'AI 3', 'blue', 93], [4, 'You', 'red', null]]);
+  assert.ok(g.every((r) => r.car === 'Car A')); assert.equal(g.filter((r) => r.you).length, 1);
+});
+
+test('home_image: a path home_scan gave is read once, with { path }, and its data: image kept; a refusal or a missing file is null with its words', async () => {
+  const m = mock({ home_image: ({ path }) => { if (/missing/.test(path)) throw new Error('no such picture'); if (/odd/.test(path)) return 'C:\\x.png'; return PNG; } });
+  const h = createHomeController({ invoke: m.invoke });
+  const reads = () => m.calls.filter(([c]) => c === 'home_image');
+  const [a, b] = await Promise.all([h.image('C:\\AC\\b\\s2.jpg'), h.image('C:\\AC\\b\\s2.jpg')]);
+  assert.equal(a, PNG); assert.equal(b, PNG);
+  assert.deepEqual(reads(), [['home_image', { path: 'C:\\AC\\b\\s2.jpg' }]], 'one read for two asks');
+  assert.equal(await h.image('C:\\AC\\b\\s2.jpg'), PNG); assert.equal(reads().length, 1, 'kept');
+  assert.equal(await h.image('C:\\AC\\missing.png'), null);
+  assert.equal(h.imageError('C:\\AC\\missing.png'), 'no such picture');
+  assert.equal(await h.image('C:\\AC\\odd.png'), null, 'an answer that is not a data: image is not drawn');
+  assert.equal(await h.image(null), null); assert.equal(await h.image(PNG), null, 'a data: image is not a path');
+  assert.equal(reads().length, 3);
+});
+
+test('home_image keeps the newest 24 paths: the 25th read lets the oldest go, so it is read again when asked', async () => {
+  const m = mock({ home_image: () => PNG }), h = createHomeController({ invoke: m.invoke });
+  for (let i = 0; i < 25; i++) await h.image(`C:\\AC\\p${i}.png`);
+  await h.image('C:\\AC\\p24.png'); await h.image('C:\\AC\\p0.png');
+  assert.equal(m.calls.filter(([c]) => c === 'home_image').length, 26);
+});
+
+test('home_image with no native side answers null, never a throw', async () => {
+  const h = createHomeController({ invoke: async () => { throw new Error('not running inside the app: no native side'); } });
+  assert.equal(await h.image('C:\\AC\\a.png'), null);
+  assert.match(h.imageError('C:\\AC\\a.png'), /no native side/);
 });

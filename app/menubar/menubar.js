@@ -4,7 +4,7 @@
 // Esc, on a press outside it, and after a command runs.
 //
 // CONTRACT M. A part's module exports items(ctx) -> an array of entries; ctx is { doc, win, shell, settings, say, toHub? }
-//   (toHub, L315: the page's way back to the T-180 HUB; given, mountBar puts a HUB slab before the first menu):
+//   (toHub, L315: the page's way back to the T-180 HUB; given, mountBar puts a HUB slab first in the bar, before the wordmark):
 //   { label, run, title?, disabled? }        a command: a button; the menu closes, then run(ctx)
 //   { label, checked, toggle, title? }       a tick box: checked is a boolean or checked(ctx); toggle(on, ctx); the menu stays open and is rebuilt (so a
 //                                            group of ticks can act as a choice of one)
@@ -90,15 +90,16 @@ function mountBar(doc, menus, ctx) {
       c.addEventListener(ev, fn); offs.push(() => c.removeEventListener(ev, fn));
     }
   }
-  // THE HUB SLAB (L315): when the page gives ctx.toHub (app/index.html, from app/home/nav.js makeLeave), a HUB button leads the menus and goes back to
-  // the T-180 HUB in this same window; toHub asks about unsaved work first, as the X does. With no toHub there is no slab
+  // THE HUB SLAB (L315): when the page gives ctx.toHub (app/index.html, from app/home/nav.js makeLeave), a HUB button goes back to the T-180 HUB in this
+  // same window; toHub asks about unsaved work first, as the X does. With no toHub there is no slab. It is the bar's FIRST child, at the far left before
+  // the wordmark, where a back control sits (addendum 5, his 04:25: before the first menu it read as mid-bar, since the menus are centred)
   let hub = null;
   if (ctx && typeof ctx.toHub === 'function' && list.length) {
-    hub = doc.createElement('button'); hub.id = 'hub-slab'; hub.type = 'button'; hub.textContent = 'HUB';
+    hub = doc.createElement('button'); hub.id = 'hub-slab'; hub.type = 'button'; hub.textContent = 'HUB'; hub.setAttribute('aria-label', 'Back to the T-180 HUB');
     hub.title = 'back to the T-180 HUB, in this window (asks first if the track has changes that are not saved)';
     const onHub = async () => { closeAll(null); hub.disabled = true; try { await ctx.toHub(); } catch (e) { console.error(`the way back to the hub failed: ${e && e.message ? e.message : e}`); } finally { hub.disabled = false; } };
     hub.addEventListener('click', onHub); offs.push(() => { hub.removeEventListener('click', onHub); hub.remove(); });
-    list[0].details.parentNode.insertBefore(hub, list[0].details);
+    const bar = list[0].details.parentNode; bar.insertBefore(hub, bar.firstChild);
   }
   const onKey = (e) => { if (e.key === 'Escape' && list.some((m) => m.details.open)) closeAll(null); };
   const onDown = (e) => { for (const m of list) if (m.details.open && !inside(m.details, e.target)) m.details.open = false; };

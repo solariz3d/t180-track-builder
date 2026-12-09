@@ -37,7 +37,7 @@ const fxOn = () => home.fxOn(reduce.matches);
 function sweep(box) {
   if (!fxOn() || !box) return;
   const s = $('.sweep', box); if (!s) return;
-  s.animate([{ transform: 'translateX(-120px) skewX(-12deg)' }, { transform: `translateX(${box.clientWidth + 40}px) skewX(-12deg)` }], { duration: 450, easing: EASE });
+  s.animate([{ transform: 'translateX(-240px) skewX(-12deg)' }, { transform: `translateX(${box.clientWidth + 40}px) skewX(-12deg)` }], { duration: 450, easing: EASE });
 }
 $('#scan-tach').innerHTML = '<svg class="tach" viewBox="0 0 34 20" aria-hidden="true"><path class="arc" d="M3 18 A14 14 0 0 1 31 18" fill="none" stroke-width="3"/><path class="red" d="M26 7 A14 14 0 0 1 31 18" fill="none" stroke-width="3"/><line class="needle" x1="17" y1="18" x2="17" y2="5" stroke-width="2"/></svg>';
 let scanTach = null;
@@ -68,15 +68,26 @@ function go(next) {
 }
 $$('.tab').forEach((t) => { t.onclick = () => go(t.dataset.tab); });
 
-// ---- THE CAR SLOT (#car-stage, 480 x 270; addendum 1): the still today, a 3D showroom in L316. No context menu on it: right-drag will orbit ----
+// ---- THE CAR SLOT (#car-stage, addendum 1; the card's picture frame since addendum 5): the still today, a 3D showroom in L316. No context menu on it ----
 const stage = $('#car-stage');
 stage.addEventListener('contextmenu', (e) => e.preventDefault());
-// a picture the window can draw is a data: image; home_scan gives file paths, which this build cannot read yet, so those say so (stillPath kept for L316)
+// A picture the window can draw is a data: image (its policy: img-src 'self' data:). home_scan names pictures by file path; A's home_image hands one over
+// as a data: image (the controller reads each path once). The box shows the picture of the CURRENT choice only: an answer for an earlier one is dropped
 function picture(box, none, v, words) {
-  $$('img', box).forEach((i) => { if (i.src !== v.still) i.remove(); });
-  none.hidden = !!v.still;
-  none.textContent = v.still ? '' : v.stillPath ? `${words}: its picture is not shown yet` : `No picture for this ${words.toLowerCase()}`;
-  if (v.still && !$('img', box)) { const img = el('img'); img.alt = ''; img.src = v.still; box.prepend(img); }
+  const want = v.still || null, path = want ? null : v.stillPath;
+  box.dataset.want = want || path || '';
+  const show = (src, say) => {
+    $$('img', box).forEach((i) => { if (i.getAttribute('src') !== src) i.remove(); });
+    none.hidden = !!src; none.textContent = src ? '' : say; none.title = '';
+    if (src && !$('img', box)) { const img = el('img'); img.alt = ''; img.src = src; box.prepend(img); }
+  };
+  if (want || !path) { show(want, `No picture for this ${words.toLowerCase()}`); return; }
+  if (!$('img', box)) { none.hidden = false; none.textContent = ''; }
+  home.image(path).then((src) => {
+    if (box.dataset.want !== path) return;   // the choice moved on while it was read
+    show(src, `No picture for this ${words.toLowerCase()}`);
+    if (!src) none.title = home.imageError(path) || '';
+  });
 }
 
 // ---- drawing the state ----
@@ -87,14 +98,38 @@ function fill(sel, items, current) {
   sel.disabled = items.length < 2;
 }
 const NOLAYOUT = '';   // a track with one layout: the select's value for id null
+// CHANGE CAR and CHANGE TRACK: the builder's drop-down (<details class="more">) holding a list the page draws, as File ▸ Open… is (a native select's pop-up
+// showed what was behind it in this frameless window, app/index.html). A row picks; the arrows move between rows; Esc or a press outside closes it
+function rows(list, items, current, pick) {
+  const key = JSON.stringify([items.map((i) => [i.value, i.text]), current]);
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  list.replaceChildren(...(items.length ? items.map((it) => {
+    const r = el('div', 'menu-row', it.text); r.setAttribute('role', 'option'); r.tabIndex = 0; r.dataset.value = it.value;
+    r.setAttribute('aria-selected', String(it.value === current));
+    r.onclick = () => { list.closest('details').open = false; pick(it.value); };
+    return r;
+  }) : [el('div', 'menu-row-none', 'nothing installed')]));
+}
+const choosers = [$('#car-choose'), $('#track-choose')];
+for (const d of choosers) {
+  d.addEventListener('toggle', () => { if (!d.open) return; for (const o of choosers) if (o !== d) o.open = false; const r = $('.menu-row[aria-selected="true"]', d) || $('.menu-row', d); if (r) r.focus(); });
+  $('.menu-rows', d).addEventListener('keydown', (e) => {
+    const list = $$('.menu-row', d), i = list.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (list.length) list[Math.max(0, Math.min(list.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))].focus(); }
+    else if (e.key === 'Enter' && i >= 0) { e.preventDefault(); list[i].click(); }
+  });
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') for (const d of choosers) if (d.open) { d.open = false; $('summary', d).focus(); } }, true);
+document.addEventListener('pointerdown', (e) => { for (const d of choosers) if (d.open && !d.contains(e.target)) d.open = false; }, true);
 function paintChoice(st) {
   const car = home.car(), track = home.track(), layout = home.layout();
-  fill($('#car'), st.cars.map((c) => ({ value: c.id, text: c.name })), car && car.id);
+  rows($('#car-rows'), st.cars.map((c) => ({ value: c.id, text: c.name })), car && car.id, (id) => { home.selectCar(id); sweep(stage); });
   fill($('#skin'), car ? car.skins.map((s) => ({ value: s.id, text: s.name })) : [], st.choice.skin);
-  fill($('#track'), st.tracks.map((t) => ({ value: t.id, text: t.name })), track && track.id);
+  rows($('#track-rows'), st.tracks.map((t) => ({ value: t.id, text: t.name })), track && track.id, (id) => { home.selectTrack(id); sweep($('#track-view')); });
   fill($('#layout'), track ? track.layouts.map((l) => ({ value: l.id == null ? NOLAYOUT : l.id, text: l.name })) : [], layout ? (layout.id == null ? NOLAYOUT : layout.id) : null);
   $('#car-name').textContent = car ? car.name : 'No car';
-  $('#car-meta').textContent = car ? [car.brand, `${car.skins.length} skin${car.skins.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ') : '';
+  $('#car-meta').textContent = car ? [car.brand, `${car.skins.length} skin${car.skins.length === 1 ? '' : 's'}`, `${st.cars.length} T-180 car${st.cars.length === 1 ? '' : 's'} installed`].filter(Boolean).join(' · ') : '';
   $('#track-name').textContent = track ? track.name : 'No track';
   $('#track-meta').textContent = track ? [`${track.layouts.length} layout${track.layouts.length === 1 ? '' : 's'}`, layout && layout.length ? layout.length : null, layout && layout.pitboxes ? `${layout.pitboxes} pit boxes` : null].filter(Boolean).join(' · ') : '';
   picture(stage, $('#car-still-none'), home.carView(), 'Skin');
@@ -106,6 +141,19 @@ function paintRace(st) {
   $$('[data-for]').forEach((x) => { x.hidden = x.dataset.for !== r.mode; });
   const [h, m] = r.time.split(':').map(Number);
   $('#time').value = String(h * 60 + m); $('#time-v').textContent = r.time;
+  fill($('#weather'), H.WEATHERS.map((w) => ({ value: w.id, text: w.name })), r.weather);
+  $('#weather').disabled = false;
+  if (document.activeElement !== $('#ai-level')) $('#ai-level').value = String(r.aiLevel);
+  $('#ai-level-v').textContent = `${r.aiLevel}%`;
+  // the grid, as B writes it: the AI first, you last
+  const g = home.grid(), list = $('#grid');
+  $('#grid-head').textContent = g.length ? `The grid, ${g.length} cars` : 'The grid';
+  list.replaceChildren(...g.map((row) => {
+    const li = el('li', row.you ? 'you' : null), n = el('span', 'n');
+    n.append(el('b', null, row.you ? 'You' : row.name), `  ${row.car}${row.skin ? `, ${row.skin}` : ''}`);
+    li.append(el('span', 'p', `P${row.pos}`), n, el('span', 'lv', row.level == null ? '' : `${row.level}%`));
+    return li;
+  }));
   if (document.activeElement !== $('#minutes')) $('#minutes').value = String(r.minutes);
   if (document.activeElement !== $('#laps')) $('#laps').value = String(r.laps);
   if (document.activeElement !== $('#ai')) $('#ai').value = String(r.ai);
@@ -159,15 +207,18 @@ const ERR = {   // B's kinds (src-tauri/src/launch.rs Kind), each in words
   start_failed: { title: 'Content Manager did not start', text: 'It was found but would not run.' },
   no_native: { title: 'This build cannot start a race yet', text: 'The hub\'s race side is not in this build.' },
 };
+// THE STATS STRIP (the r2 mock's, under the conditions): what the hub knows of your driving, which today is the last result it read; each a cell
 function paintResult(st) {
-  const r = $('#result'), L = st.launch; r.textContent = '';
+  const strip = $('#result'), L = st.launch; strip.textContent = '';
+  const r = el('div', 'cell say'); strip.append(r);
+  r.append(el('span', 'lab', 'Last result'));
   const line = (cls, text) => { r.append(el('div', cls, text)); };
   if (L.status === 'starting') { line('live', 'Handing the race to Content Manager…'); }
   else if (L.status === 'waiting') {
     line('dim', `Handed to Content Manager at ${hhmm(L.handedAt)}`);
     line('live', 'Waiting for the result');
     r.append(el('div', 'dim', 'Assetto Corsa writes it when the session ends. Content Manager may then keep its own results window open; close it there.'));
-    const row = el('div'), b = el('button', null, 'Stop waiting'); b.onclick = () => home.stopWaiting(); row.append(b); r.append(row);
+    const row = el('div', 'row'), b = el('button', null, 'Stop waiting'); b.onclick = () => home.stopWaiting(); row.append(b); r.append(row);
   } else if (L.status === 'error') {
     const e = ERR[L.error.kind] || { title: 'The race did not start', text: L.error.kind };
     line('bad', e.title); r.append(el('div', 'dim', e.text));
@@ -177,12 +228,11 @@ function paintResult(st) {
     r.append(el('div', 'dim', 'The session ended without writing one (closed before a lap, or cancelled), or the hub lost track of it.'));
   }
   if (st.last && L.status !== 'starting') {
-    const s = st.last.summary;
+    const s = st.last.summary, sess = s.sessions[0], car = s.car && (st.cars.find((c) => c.id === s.car) || {}).name;
     r.append(el('div', 'dim', L.status !== 'idle' && L.status !== 'done' ? 'Before that' : `Read at ${hhmm(st.last.at)}`));
-    r.append(el('span', 'disp big', s.best || 'No timed lap'));
-    const dl = el('dl'), sess = s.sessions[0], car = s.car && (st.cars.find((c) => c.id === s.car) || {}).name;
-    for (const [k, v] of [['Car', car || s.car], ['Track', home.trackLabel(s.track)], ['Session', sess ? `${sess.kind}${sess.name ? `, ${sess.name}` : ''}` : null], ['Laps', sess ? String(sess.laps) : null]]) if (v) dl.append(el('dt', null, k), el('dd', null, v));
-    r.append(dl);
+    const cell = (k, v, cls) => { const c = el('div', 'cell'); c.append(el('span', 'lab', k), el('span', cls, v)); strip.append(c); };
+    cell('Best lap', s.best || 'No timed lap', 'disp v');
+    for (const [k, v] of [['Car', car || s.car], ['Track', home.trackLabel(s.track)], ['Session', sess ? `${sess.kind}${sess.name ? `, ${sess.name}` : ''}` : null], ['Laps', sess ? String(sess.laps) : null]]) if (v) cell(k, v, 't');
   } else if (L.status === 'idle' || L.status === 'done') {
     r.append(el('div', 'dim', 'No race from the hub yet. Press DRIVE and the result shows here when the session ends.'));
   }
@@ -199,9 +249,7 @@ function paint(st) {
 }
 
 // ---- input ----
-$('#car').onchange = (e) => { home.selectCar(e.target.value); sweep(stage); };
 $('#skin').onchange = (e) => { home.selectSkin(e.target.value); sweep(stage); };
-$('#track').onchange = (e) => { home.selectTrack(e.target.value); sweep($('#track-view')); };
 $('#layout').onchange = (e) => { home.selectLayout(e.target.value === NOLAYOUT ? null : e.target.value); sweep($('#track-view')); };
 $$('.mode').forEach((m) => { m.onclick = () => home.setMode(m.dataset.mode); });
 const fmt = (v) => `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`;
@@ -210,6 +258,9 @@ $('#time').onchange = (e) => home.setTime(fmt(+e.target.value));
 $('#minutes').onchange = (e) => home.setMinutes(e.target.value);
 $('#laps').onchange = (e) => home.setLaps(e.target.value);
 $('#ai').onchange = (e) => home.setAi(e.target.value);
+$('#ai-level').oninput = (e) => { $('#ai-level-v').textContent = `${e.target.value}%`; };
+$('#ai-level').onchange = (e) => home.setAiLevel(e.target.value);
+$('#weather').onchange = (e) => home.setWeather(e.target.value);
 $('#fx').onchange = (e) => home.setFx(e.target.checked);
 $('#rm-state').textContent = reduce.matches ? 'asks for reduced motion: the FX are off whatever this switch says' : 'does not ask for reduced motion';
 $('#rescan').onclick = () => home.scan();
@@ -288,6 +339,7 @@ if (demo) {
   if (fx === 'wipe') after(() => go('build'));
   if (fx === 'sweep') after(() => sweep(stage));
   if (fx === 'tach') after(() => { scanTach = tach(); });
+  if (params.get('open') === 'car') after(() => { $('#car-choose').open = true; });
   window.__home = home;
 }
 })();

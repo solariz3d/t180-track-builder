@@ -1,4 +1,4 @@
-// app/home/demo.js: stand-in answers for the hub's four native commands, used ONLY outside the app (no window.__TAURI__) and only when the address
+// app/home/demo.js: stand-in answers for the hub's five native commands, used ONLY outside the app (no window.__TAURI__) and only when the address
 // asks for one: app/home/index.html?demo=<scenario>. For the headless pictures of each state; the app itself never reaches this file's data.
 // Placeholders only: track labels, no car or track names, no art (each still is drawn here: flat bands and its own words).
 //   ok        T-180 cars and tracks found; DRIVE hands over and the result comes back on the second read
@@ -20,18 +20,22 @@ function still(w, h, words, hue) {
     return c.toDataURL('image/png');
   } catch (e) { return null; }
 }
+// the pictures are named by path, as home_scan names them, and drawn only when home_image is asked for one (A's command, addendum 5)
+const ROOT = 'C:\\Games\\assettocorsa\\content';
+const PICTURES = new Map();
+function pictureAt(path, draw) { PICTURES.set(path, draw); return path; }
 function scanData() {
   const hues = ['#1557D9', '#FF2D87', '#FFC21A'];
   const cars = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((x, i) => ({
     id: `t180_car_${x.toLowerCase()}`, name: `T-180, car ${x}`, brand: 'T-180',
-    skins: [1, 2, 3].map((n) => ({ id: `skin_${n}`, name: `Skin ${n}`, preview: still(480, 270, `Still: car ${x}, skin ${n}`, hues[(i + n) % 3]) })),
+    skins: [1, 2, 3].map((n) => ({ id: `skin_${n}`, name: `Skin ${n}`, preview: pictureAt(`${ROOT}\\cars\\t180_car_${x.toLowerCase()}\\skins\\skin_${n}\\preview.jpg`, () => still(960, 540, `Still: car ${x}, skin ${n}`, hues[(i + n) % 3])) })),
   }));
   const tracks = [
     { id: 'l_s1', name: 'L-S1', layouts: [{ id: null, name: 'L-S1', pitboxes: 12 }] },
     { id: 'l_s2', name: 'L-S2', layouts: [{ id: 'full', name: 'Full', pitboxes: 16 }, { id: 'short', name: 'Short', pitboxes: 8 }] },
     { id: 'n2_3', name: 'N2-3', layouts: [] },
     { id: 'th', name: 'TH', layouts: [{ id: null, name: 'TH', pitboxes: 20 }] },
-  ].map((t, i) => ({ ...t, preview: still(420, 236, `Preview: ${t.name}`, hues[i % 3]) }));
+  ].map((t, i) => ({ ...t, preview: pictureAt(`${ROOT}\\tracks\\${t.id}\\ui\\preview.png`, () => still(960, 540, `Preview: ${t.name}`, hues[i % 3])) }));
   return { ac_root: 'C:\\Games\\assettocorsa', cars, tracks };
 }
 const RESULT = {
@@ -47,16 +51,20 @@ window.T180HomeDemo = function demo(scenario) {
   const missing = (cmd) => Promise.reject(new Error(`command ${cmd} not found`));
   const later = (v, ms = 250) => new Promise((r) => setTimeout(() => r(v), ms));
   return {
-    invoke(cmd) {
+    invoke(cmd, args) {
       if (scenario === 'nonative') return missing(cmd);
       if (cmd === 'home_scan') {
         if (scenario === 'noac') return later({ ac_root: null, cars: [], tracks: [] }, 900);
         const d = scanData();
         return later(scenario === 'notracks' ? { ...d, tracks: [] } : d, 900);
       }
+      if (cmd === 'home_image') {
+        const draw = args && PICTURES.get(args.path);
+        return draw ? later(draw(), 120) : Promise.reject(new Error('no such picture'));
+      }
       if (cmd === 'home_media') return later({ replays: new Array(7).fill({ name: 'r' }), screenshots: new Array(10).fill({ name: 's' }) });
       if (cmd === 'launch_race') {
-        if (scenario === 'nocm') return later({ ok: false, error: 'cm_not_found', message: 'Content Manager.exe was not found in the places the hub looks' }, 300);
+        if (scenario === 'nocm') return later({ ok: false, kind: 'cm_not_found', message: 'Content Manager.exe was not found in the places the hub looks' }, 300);
         out = true; reads = 0; return later({ ok: true }, 300);
       }
       if (cmd === 'launch_result') {

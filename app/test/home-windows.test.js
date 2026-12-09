@@ -93,24 +93,26 @@ test('a question that cannot be asked goes, as the X does; a second press while 
 // a stand-in document for the menubar: enough for mountBar to place and wire the slab
 function fakeDoc() {
   const listeners = {};
-  const node = (tag) => ({ tag, id: '', type: '', textContent: '', title: '', disabled: false, ev: {}, parentNode: null,
+  const node = (tag) => ({ tag, id: '', type: '', textContent: '', title: '', disabled: false, ev: {}, attrs: {}, parentNode: null, setAttribute(k, v) { this.attrs[k] = String(v); },
     addEventListener(k, f) { (this.ev[k] = this.ev[k] || []).push(f); }, removeEventListener(k, f) { this.ev[k] = (this.ev[k] || []).filter((x) => x !== f); },
     remove() { if (this.parentNode) this.parentNode.kids = this.parentNode.kids.filter((x) => x !== this); this.parentNode = null; } });
-  const bar = { kids: [], insertBefore(n, ref) { n.parentNode = bar; bar.kids.splice(bar.kids.indexOf(ref), 0, n); } };
+  const bar = { kids: [], get firstChild() { return bar.kids[0] || null; }, insertBefore(n, ref) { n.parentNode = bar; bar.kids.splice(ref ? bar.kids.indexOf(ref) : bar.kids.length, 0, n); } };
+  const h1 = node('h1'); h1.parentNode = bar; bar.kids.push(h1);   // the wordmark, the bar's first child before the slab
   const details = Object.assign(node('details'), { open: false }); details.parentNode = bar; bar.kids.push(details);
-  return { doc: { createElement: node, addEventListener(k, f) { listeners[k] = f; }, removeEventListener(k) { delete listeners[k]; } }, bar, details };
+  return { doc: { createElement: node, addEventListener(k, f) { listeners[k] = f; }, removeEventListener(k) { delete listeners[k]; } }, bar, h1, details };
 }
 
-test('the builder\'s menubar leads with a HUB slab when the page gives toHub, and its click runs it; with no toHub there is none', async () => {
+test('the builder\'s menubar puts a HUB slab first in the bar, before the wordmark, when the page gives toHub, and its click runs it; with no toHub there is none', async () => {
   const a = fakeDoc(); let asked = 0;
   const m = mountBar(a.doc, [{ details: a.details }], { toHub: async () => { asked++; } });
   const slab = a.bar.kids[0];
-  assert.equal(slab.id, 'hub-slab'); assert.equal(slab.textContent, 'HUB'); assert.equal(a.bar.kids[1], a.details, 'before the first menu');
+  assert.equal(slab.id, 'hub-slab'); assert.equal(slab.textContent, 'HUB'); assert.equal(slab.attrs['aria-label'], 'Back to the T-180 HUB');
+  assert.deepEqual(a.bar.kids, [slab, a.h1, a.details], 'at the far left, before the wordmark (addendum 5: before the first menu it read as mid-bar)');
   await slab.ev.click[0]();
   assert.equal(asked, 1); assert.equal(slab.disabled, false, 'free again after the question');
   m.unmount(); assert.equal(a.bar.kids.includes(slab), false, 'unmounted with the bar');
   const b = fakeDoc(); mountBar(b.doc, [{ details: b.details }], {});
-  assert.deepEqual(b.bar.kids, [b.details]);
+  assert.deepEqual(b.bar.kids, [b.h1, b.details]);
 });
 
 test('the builder\'s page builds toHub from nav.js over its own question, save and cleanup, and hands it to the menubar', () => {
@@ -159,9 +161,12 @@ test('the hub wears its own look unless a look is chosen by name: a chosen look 
   assert.equal(new Set(TH.CHOICES.filter((c) => c !== 'music' && c !== 'sigil')).size, TH.LOOKS.length, 'boot.js knows every look the builder can save');
 });
 
-test('the car slot is one fixed-size element with its own id (addendum 1: L316 puts the showroom there), with no context menu on it', () => {
+// AMENDED (addendum 5): the r2 layout makes the car large, side by side with the track, so the slot is no longer 480 x 270: it fills its card's picture frame,
+// its size the layout's and never its content's (contain: strict), so L316's canvas can replace the still without moving anything
+test('the car slot is one element with its own id (addendum 1: L316 puts the showroom there), sized by the layout and never by its content, with no context menu on it', () => {
   const html = read(HOME, 'index.html'), css = read(HOME, 'home.css');
   assert.equal((html.match(/id="car-stage"/g) || []).length, 1);
-  assert.match(css, /#car-stage \{[^}]*width: 480px; height: 270px; flex: none;/);
+  assert.match(html, /<div class="frame"><div id="car-stage"/, 'the slot is its frame\'s one box');
+  assert.match(css, /#car-stage \{ position: absolute; inset: 0; contain: strict;/);
   assert.match(read(HOME, 'page.js'), /stage\.addEventListener\('contextmenu', \(e\) => e\.preventDefault\(\)\)/);
 });

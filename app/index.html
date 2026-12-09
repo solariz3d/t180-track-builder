@@ -197,9 +197,11 @@
   @media (width < 1320px) { header h1 .wm-rest { display: none; } header #name { flex: 0 1 121px; min-width: 64px; } }
   @media (width < 1100px) { header { gap: 4px; } header h1 { margin-right: 6px; } header .more > summary { padding: 5px 7px; } }
   @media (width < 1000px) { header h1 .wm-name { display: none; } header #name { min-width: 48px; } }
-  /* THE HUB SLAB (L315, app/menubar/menubar.js): the way back to the T-180 HUB leads the menus, a menu name's size. It costs the bar about 48 px, so it folds
+  /* THE HUB SLAB (L315, app/menubar/menubar.js): the way back to the T-180 HUB, a back control at the bar's far left, before the wordmark (addendum 5, his
+     04:25: it sat mid-bar before the first menu, since the menus are centred), a menu name's size with a back chevron. It costs the bar about 58 px, so it folds
      with the title: under 1100 it takes the menu names' tighter padding, and under 1000, where the title is already down to its dot, the dot gives way to it */
-  header #hub-slab { flex: none; white-space: nowrap; font-weight: 600; }
+  header #hub-slab { flex: none; white-space: nowrap; font-weight: 600; margin-left: -6px; }
+  header #hub-slab::before { content: "\2039"; margin-right: 6px; font-weight: 400; }
   @media (width < 1100px) { header #hub-slab { padding: 5px 7px; } }
   @media (width < 1000px) { header:has(#hub-slab) h1 { display: none; } }
   /* THE FIRST TWO MENUS OPEN RIGHTWARDS, AT EVERY WIDTH, as the leftmost menus of a bar do. Every other menu opens leftwards from its title (.more-menu,

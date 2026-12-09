@@ -103,8 +103,24 @@ h3::after { content: ""; flex: 1; height: 1px; background: var(--hair); }
 #left { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; background: var(--tex), rgba(8, 8, 7, .84); border: 1px solid var(--hair); border-width: 0 1px 0 0; }
 .message { color: var(--bad-text, var(--bad)); white-space: pre-wrap; }
 
-/* THE HUB: the bar, then the race column (#left) beside the stage on Drive; on every other tab the stage takes the width */
-body { display: grid; grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr); height: 100vh; }
+/* THE BUILDER'S DROP-DOWN MENU (app/index.html .more / .more-menu, and File ▸ Open…'s rows), for Change car and Change track */
+.more { position: relative; }
+.more > summary { list-style: none; cursor: pointer; background: transparent; border: 1px solid var(--hair); border-radius: var(--r2); padding: 5px 10px; }
+.more > summary::-webkit-details-marker { display: none; }
+.more[open] > summary { border-color: var(--accent); }
+:root:not([data-theme]) .more > summary:hover { background: var(--hover); }
+.more-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: var(--menu-pad); min-width: 260px; background: var(--tex), var(--panel); border: 1px solid var(--line); border-radius: var(--r3);
+  box-shadow: inset 0 1px 0 var(--hair), 0 2px 3px rgba(0, 0, 0, .12), 0 6px 12px rgba(0, 0, 0, .10); }
+.more-menu .menu-rows { display: flex; flex-direction: column; max-height: 50vh; overflow-y: auto; }
+.more-menu .menu-row { padding: 4px 8px; color: var(--text); white-space: nowrap; cursor: pointer; outline: none; }
+.more-menu .menu-row:hover, .more-menu .menu-row:focus { background: var(--hover); }
+.more-menu .menu-row-none { padding: 4px 8px; color: var(--dim); white-space: nowrap; }
+.more-menu :is(button, .menu-row, .menu-list-head, input, select) { border-radius: max(0px, calc(var(--r3) - var(--menu-pad))); }
+
+/* THE HUB: the bar, then the stage; on Drive the race column (#left, the builder's side panel) stands on the right, as in the r2 mock (addendum 5) */
+body { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: 44px minmax(0, 1fr); height: 100vh; }
+#stage { grid-column: 1; grid-row: 2; }
+#left { grid-column: 2; grid-row: 2; }
 body:not([data-tab="drive"]) #left { display: none; }
 body:not([data-tab="drive"]) #stage { grid-column: 1 / -1; }
 .disp { font-family: var(--display); font-weight: 600; font-stretch: var(--disp-stretch, 100%); display: inline-block; transform: skewX(var(--disp-skew, 0deg)); line-height: 1.05; }
@@ -116,31 +132,33 @@ body:not([data-tab="drive"]) #stage { grid-column: 1 / -1; }
 .tabs .gap { width: 14px; }
 .tab { --slab-h: 28px; height: 28px; padding: 0 16px; font: 600 13px var(--display); letter-spacing: .04em; clip-path: var(--slab, none); }
 .tab[aria-selected="true"], .tab[aria-selected="true"]:hover:not([disabled]) { background: var(--select, var(--accent-dim)); border-color: var(--accent); color: var(--text); }
-.tab .soon { color: var(--dim); font-weight: 400; margin-left: 6px; font-size: 11px; }
 #status { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; display: flex; gap: 8px; align-items: center; }
 
-/* THE RACE COLUMN (#left): the session, the last result, then DRIVE at its foot */
-#left { padding: 0 14px 14px; }
-#left h3:first-child { margin-top: 14px; }
-.modes { display: flex; gap: 4px; }
-.mode { --slab-h: 30px; flex: 1; height: 30px; padding: 0 6px; font: 600 13px var(--display); clip-path: var(--slab, none); }
+/* THE RACE COLUMN (#left, on the right): the session tabs, their settings, the grid in a race, then DRIVE at its foot */
+#left { padding: 14px 14px 14px; border-width: 0 0 0 1px; }
+.modes { display: flex; gap: 4px; flex: none; }
+.mode { --slab-h: 34px; flex: 1; height: 34px; padding: 0 6px; font: 600 14px var(--display); clip-path: var(--slab, none); }
 .mode[aria-pressed="true"], .mode[aria-pressed="true"]:hover:not([disabled]) { background: var(--select, var(--accent-dim)); border-color: var(--accent); color: var(--text); }
-.ctrls { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 8px 10px; align-items: center; margin-top: 12px; }
+.ctrls { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px 10px; align-items: center; margin-top: 14px; flex: none; }
 .ctrls > span { color: var(--dim); }
 .ctrls .num { display: flex; gap: 8px; align-items: center; }
 .ctrls .num input { width: 72px; }
-.time { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
-.time output { font: 600 16px var(--display); }
-.result { flex: 1 1 auto; min-height: 90px; display: grid; gap: 5px; align-content: start; overflow: auto; }
-.result .big { font-size: 28px; }
-.result .live { color: var(--live, var(--accent)); font-weight: 600; }
-.result .bad { color: var(--bad-text, var(--bad)); font-weight: 600; }
-.result dl { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 2px 10px; margin: 0; }
-.result dt { color: var(--dim); } .result dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.go { margin-top: 12px; }
+.ctrls .level { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 10px; align-items: center; }
+.ctrls .level output { text-align: right; font-weight: 600; }
+.grid-box { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.grid-box[hidden] { display: none; }
+.grid-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
+.grid-list li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 8px; background: var(--raise); }
+.grid-list li .p { color: var(--dim); }
+.grid-list li .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grid-list li .n b { font-weight: 600; }
+.grid-list li .lv { color: var(--dim); }
+.grid-list li.you { background: var(--select, var(--accent-dim)); }
+.grid-list li.you .p { color: var(--text); }
+.go { margin-top: auto; padding-top: 12px; flex: none; }
 .checker { height: 6px; margin: 0 0 3px; background: repeating-conic-gradient(var(--text) 0 25%, var(--bg) 0 50%) 0 0 / 6px 6px; }
-#drive { --slab-h: 60px; width: 100%; height: 60px; border: 0; border-radius: var(--r2); background: var(--act, var(--accent)); color: var(--on-act, var(--bg)); clip-path: var(--slab, none); padding: 0; }
-#drive .disp { font-size: 40px; font-weight: 700; }
+#drive { --slab-h: 64px; width: 100%; height: 64px; border: 0; border-radius: var(--r2); background: var(--act, var(--accent)); color: var(--on-act, var(--bg)); clip-path: var(--slab, none); padding: 0; }
+#drive .disp { font-size: 42px; font-weight: 700; }
 #drive:hover:not([disabled]) { background: var(--act-hover, var(--accent-hover)); color: var(--on-act, var(--bg)); }
 #drive[disabled] { background: var(--raise); color: var(--dim); opacity: 1; }
 .go .hint { margin-top: 5px; color: var(--dim); display: flex; justify-content: space-between; gap: 8px; }
@@ -154,28 +172,48 @@ body:not([data-tab="drive"]) #stage { grid-column: 1 / -1; }
 .page.wiping .streak { visibility: visible; }
 .card { background: var(--tex), var(--panel); border: 1px solid var(--hair); border-radius: var(--r3); padding: 12px 16px 14px; }
 
-/* DRIVE: the car card over the track card; each a picture on the left, its name and choices beside it */
-.drive-page { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; height: 100%; }
-.obj { display: grid; grid-template-columns: 480px minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); gap: 8px 18px; min-height: 0; }
-.obj > #car-stage, .obj > .view { grid-column: 1; grid-row: 1 / -1; }
-.obj > .head, .obj > .meta { grid-column: 2; }
+/* DRIVE (the r2 mock): the car and the track side by side, large, then the conditions strip, then the stats strip */
+.drive-page { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: 12px; height: 100%; min-height: 470px; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; min-height: 0; }
+.obj { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; min-height: 0; min-width: 0; }
+.obj .head { display: flex; gap: 12px; align-items: flex-end; justify-content: space-between; min-width: 0; }
+.obj .who { min-width: 0; }
 .obj .name { font-size: 28px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; }
-.obj .pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-.obj .pick label { display: grid; gap: 3px; min-width: 0; }
-.obj .meta { color: var(--dim); }
-/* THE CAR SLOT (addendum 1, his 02:43): a fixed viewport with its own id, #car-stage, 480 x 270. Today it holds the chosen skin's still; L316 puts a live 3D
-   showroom (a canvas) in the same element. No context menu on it (page.js): right-drag will orbit. */
-#car-stage { position: relative; width: 480px; height: 270px; flex: none; overflow: hidden; background: var(--ink); border-radius: var(--r2); display: grid; place-items: center; color: var(--dim); text-align: center; }
-#car-stage img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.view { position: relative; overflow: hidden; background: var(--ink); border-radius: var(--r2); display: grid; place-items: center; text-align: center; color: var(--dim); min-height: 120px; }
+.obj .pick { display: grid; gap: 3px; flex: 0 1 180px; min-width: 110px; }
+.obj .foot { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.obj .meta { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.obj .frame { position: relative; min-height: 150px; }
+/* Change car and Change track: the builder's drop-down, opening upward over the picture (the strips are under it) */
+.chooser { flex: none; }
+.chooser > .more-menu { top: auto; bottom: calc(100% + 4px); left: 0; right: auto; }
+.chooser .menu-row[aria-selected="true"] { color: var(--accent); }
+/* THE CAR SLOT (addendum 1, his 02:43; resized by addendum 5's r2 layout): a viewport with its own id, #car-stage, that fills its card's picture frame. Its size is
+   the layout's, never its content's (contain: strict), so a still or L316's canvas inside it moves nothing; 453 x 397 at 1400 x 860 (measured, headless). No context menu on it (page.js) */
+#car-stage { position: absolute; inset: 0; contain: strict; overflow: hidden; background: var(--ink); border-radius: var(--r2); display: grid; place-items: center; color: var(--dim); text-align: center; }
+#car-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+.view { position: absolute; inset: 0; overflow: hidden; background: var(--ink); border-radius: var(--r2); display: grid; place-items: center; text-align: center; color: var(--dim); }
 .view img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
-.sweep { position: absolute; top: -10%; bottom: -10%; left: 0; width: 70px; background: color-mix(in srgb, var(--text) 22%, transparent); transform: translateX(-120px) skewX(-12deg); pointer-events: none; }
+.sweep { position: absolute; top: -10%; bottom: -10%; left: 0; width: 70px; background: color-mix(in srgb, var(--text) 22%, transparent); transform: translateX(-240px) skewX(-12deg); pointer-events: none; }   /* at rest far enough left that its skewed top corner stays out of a frame up to 700 px tall */
+/* the strips: cells side by side, each a label over its value, a hairline between */
+.strip { display: flex; flex-wrap: wrap; align-items: stretch; padding: 0; min-width: 0; }
+.strip .cell { display: grid; align-content: start; gap: 4px; padding: 10px 16px 12px; border-right: 1px solid var(--hair); min-width: 0; }
+.strip .cell:last-child { border-right: 0; }
+.strip .cell .v { font-size: 20px; white-space: nowrap; }
+.strip .cell .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 28ch; }
+#conditions .time { grid-template-columns: auto; width: 240px; }
+#conditions .time output { font-size: 20px; }
+#conditions select { min-width: 160px; }
+#result .cell.say { flex: 1 1 280px; }
+#result .live { color: var(--live, var(--accent)); font-weight: 600; }
+#result .bad { color: var(--bad-text, var(--bad)); font-weight: 600; }
+#result .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 /* the states that stop DRIVE, over the stage */
 .state { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; background: var(--bg); padding: 16px; }
 .state .card { width: min(620px, 100%); display: grid; gap: 10px; padding: 22px 26px; }
 .state p { margin: 0; max-width: 62ch; }
 .state .why { color: var(--bad-text, var(--bad)); }
+.state .big { font-size: 30px; }
 .state .row { display: flex; gap: 6px; flex-wrap: wrap; }
 .state code { font: 12px var(--mono); color: var(--dim); word-break: break-all; }
 
@@ -203,6 +241,6 @@ label.ck { display: inline-flex; gap: 8px; align-items: center; cursor: pointer;
 .lines i { position: absolute; left: 100%; height: 2px; width: 40%; background: var(--text); }
 .lines i:nth-child(3n) { background: var(--accent); height: 3px; } .lines i:nth-child(4n) { width: 25%; }
 
-/* a narrow window: each card's picture over its words */
-@media (max-width: 1180px) { .obj { grid-template-columns: minmax(0, 1fr); } .obj > #car-stage, .obj > .view { grid-row: auto; } .obj > .head, .obj > .meta { grid-column: 1; } .obj > .view { min-height: 200px; } }
+/* a narrow window: the race column narrows, the tabs and the names tighten */
+@media (width < 1200px) { body { grid-template-columns: minmax(0, 1fr) 300px; } .tab { padding: 0 10px; } .obj .name { font-size: 22px; } .strip .cell { padding: 8px 12px 10px; } }
 @media (prefers-reduced-motion: reduce) { .page .streak { display: none; } }
