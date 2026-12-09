@@ -1,0 +1,109 @@
+/* HUB: the T-180 HUB's look (L315), a seventh look, chosen by name (Settings ▸ Theme ▸ Hub). It has no melody of its own: the one playing goes on
+   (app/lib/theme.js OWN). The hub (app/home/) wears it by default; the builder wears it when it is chosen, so the two read as one program.
+   Its character is the hub direction's (exo_memory/research/speed_racer_ui_direction_2026-12-09.md): ink, paper and three hues each with one job, yellow
+   acts (here, Export to Assetto Corsa: the builder's one standout action; in the hub, DRIVE), fuchsia is live or alert, blue is selected or yours. Flat fills,
+   square corners (the page's scale at factor 0), no gloss, no glow, no blur. The selected blue is #1557D9, the direction's #1E6BFF deepened, since paper
+   on #1E6BFF is 4.08:1, under 4.5:1 (L313); the accent, which the page uses as text and rings, is the lighter #5B8CFF (5.10:1 on the panel).
+   Styling only, as every skin: no box property is set here (app/test/theme.test.js reads this file for them). The hub's slant (12 degrees, the direction's one
+   angle) is this look's own clip-path, --slab, on the tabs, the session buttons, DRIVE and the HUB slab; a page sets only each one's height (--slab-h).
+   The hub's pages (app/home) draw with the builder's tokens only (DESIGN.md, app/test/design-tokens.test.js); what makes them read as the hub here is this file,
+   on their selectors, as it makes Export the one yellow (L315 addendum 6: the hub's own page tokens, --select, --act, --live and the condensed slanted type, are gone). */
+
+[data-theme="hub"] {
+  --bad-text: #ff6fa6; --warn-text: #ffc21a;
+  --tex: url(tex/hub.png) 0 0 / calc(32 * var(--dpx)) calc(150 * var(--dpx)) repeat;   /* hairlines at the one angle, 12 degrees, faint: app/themes/tex/hub.png, scripts/texture_tiles.js */
+  --bg: #0f1222; --panel: #1a1f3a; --raise: #242a4d; --line: #2e3560; --hair: rgba(163, 170, 203, .24);
+  --text: #f5f2ea; --dim: #a3aacb; --accent: #5b8cff; --accent-dim: rgba(91, 140, 255, .2);
+  --mine: #ffc21a; --bad: #ff2d87; --warn: #ffc21a; --ok: #19c46b;
+  /* the canvas layers and the 3D view (app/lib/tokens.js) */
+  --ink: #0f1222; --on-ink: #f5f2ea; --on-ink-strong: #ffffff; --veil: #0f1222; --veil-rule: rgba(163, 170, 203, .22);
+  --guide-bg: rgba(26, 31, 58, .96); --guide-text: #f5f2ea; --guide-label: #a3aacb;
+  /* the 3D view: a dusk race. An ink zenith, racing blue overhead, a fuchsia dusk on the horizon and a low yellow sun (app/preview/sky/sun.js) */
+  --sky: color(srgb 0.07 0.16 0.45); --fog: color(srgb 0.42 0.27 0.4); --road-edge: color(srgb 0.96 0.95 0.92); --road-tie: color(srgb 0.06 0.07 0.13); --ground-grid: color(srgb 0.2 0.24 0.45);
+  --sky-style: sun; --sky-a: color(srgb 0.03 0.05 0.16); --sky-b: color(srgb 0.55 0.32 0.45); --sky-c: color(srgb 1 0.78 0.25);
+  /* the shape: square (factor 0, as glass); the two hover steps: --raise 6% toward --text, and the accent 12% toward it */
+  --radius-factor: 0; --hover: #2f3558; --accent-hover: #6e9bff;
+  /* the slab, this look's own: both sides cut at the one angle (tan 12 = .2126), for a control of height --slab-h */
+  --slab: polygon(calc(var(--slab-h, 30px) * .2126) 0, 100% 0, calc(100% - var(--slab-h, 30px) * .2126) 100%, 0 100%);
+  color-scheme: dark;
+}
+
+[data-theme="hub"], [data-theme="hub"] body { background: #0f1222; }
+[data-theme="hub"] ::-webkit-scrollbar-thumb { background: #2e3560; }
+
+/* THE TOP BAR: the panel, a racing-blue rule under it */
+[data-theme="hub"] header { background: var(--tex), #0f1222; border-bottom-color: #1557d9; }
+[data-theme="hub"] header h1 { color: var(--text); }
+[data-theme="hub"] header h1::before { border-color: var(--text); background: radial-gradient(circle, #ffc21a 0 22%, transparent 24%); }
+[data-theme="hub"] header input, [data-theme="hub"] header select { background: #0f1222; border-color: #2e3560; color: var(--text); }
+
+/* buttons and menu names: flat raised fills; a hover is the next fill, never a glow; an open menu is the selected blue */
+[data-theme="hub"] button, [data-theme="hub"] .more > summary { color: var(--text); border-color: transparent; background: #242a4d; }
+[data-theme="hub"] button:hover:not([disabled]), [data-theme="hub"] .more > summary:hover { color: var(--text); border-color: transparent; background: #2f3558; }
+[data-theme="hub"] button:active:not([disabled]) { background: #1557d9; }
+[data-theme="hub"] .more[open] > summary { color: var(--text); border-color: transparent; background: #1557d9; }
+/* Export to Assetto Corsa: the builder's one standout action wears the one yellow, ink on it (11.49:1) */
+[data-theme="hub"] header #install > button, [data-theme="hub"] #drive { color: #0f1222; border-color: transparent; background: #ffc21a; }
+[data-theme="hub"] header #install > button:hover:not([disabled]), [data-theme="hub"] #drive:hover:not([disabled]) { color: #0f1222; background: #ffd04d; }
+[data-theme="hub"] #winctl button { background: transparent; border-color: transparent; }
+[data-theme="hub"] #win-min:hover, [data-theme="hub"] #win-max:hover { background: #242a4d; }
+[data-theme="hub"] #win-close:hover { background: #b3122a; }
+
+/* the builder's HUB slab (app/menubar/menubar.js, L315): the selected blue, cut at the one angle, the way back to the hub */
+[data-theme="hub"] #hub-slab { --slab-h: 28px; color: var(--text); background: #1557d9; clip-path: var(--slab); }
+[data-theme="hub"] #hub-slab:hover:not([disabled]) { color: var(--text); background: #2a68e6; }
+
+/* the menus: the panel, flat, a blue top edge */
+[data-theme="hub"] .more-menu, [data-theme="hub"] .reference-panel { background: var(--tex), #1a1f3a; border-color: #2e3560; border-top-color: #1557d9; backdrop-filter: none; -webkit-backdrop-filter: none; }
+[data-theme="hub"] .pieces-menu .piece-row:hover, [data-theme="hub"] .more-menu .menu-row:hover, [data-theme="hub"] .more-menu .menu-row:focus { background: var(--hover); }
+
+/* fields: ink wells with a hairline edge */
+[data-theme="hub"] input[type="number"], [data-theme="hub"] input[type="text"], [data-theme="hub"] input:not([type]), [data-theme="hub"] textarea,
+[data-theme="hub"] .save-piece input, [data-theme="hub"] .picker select, [data-theme="hub"] select { background: #0f1222; color: var(--text); border-color: #2e3560; }
+[data-theme="hub"] input[type="number"]::-webkit-inner-spin-button { background-color: #a3aacb; }
+[data-theme="hub"] input[type="number"]::-webkit-inner-spin-button:hover { background-color: var(--accent); }
+[data-theme="hub"] input[type="number"]::-webkit-inner-spin-button:active { background-color: #ffffff; }
+[data-theme="hub"] option { background: #1a1f3a; color: var(--text); }
+[data-theme="hub"] option:checked { background: #1557d9; color: var(--text); }
+@supports (appearance: base-select) {
+  [data-theme="hub"] header select::picker(select) { background: #1a1f3a; border-color: #2e3560; border-top-color: #1557d9; box-shadow: none; }
+  [data-theme="hub"] header select option { color: var(--text); }
+  [data-theme="hub"] header select option:checked { color: var(--accent); }
+}
+
+/* THE LEFT PANEL: the panel, flat; its headings in the dim paper with the blue hairline */
+[data-theme="hub"] #left { background: var(--tex), #1a1f3a; border-color: #2e3560; backdrop-filter: none; -webkit-backdrop-filter: none; }
+[data-theme="hub"] #palette, [data-theme="hub"] #side { background: transparent; }
+[data-theme="hub"] #side, [data-theme="hub"] #side > section { border-color: #2e3560; }
+[data-theme="hub"] h3 { color: var(--dim); }
+[data-theme="hub"] h3::after { background: #1557d9; }
+[data-theme="hub"] .track li.selected { background: #1557d9; color: var(--text); }
+[data-theme="hub"] .bar, [data-theme="hub"] #banner .brush-strip { background: #1a1f3a; }
+
+/* THE CAMERA DOCK: flat ink bars; a pressed key is the selected blue */
+[data-theme="hub"] #camera [role="toolbar"] { background: #1a1f3a; border-color: #2e3560; }
+[data-theme="hub"] #camera [role="toolbar"] button { background: transparent; border-color: transparent; color: var(--text); }
+[data-theme="hub"] #camera [role="toolbar"] button:hover:not([disabled]) { background: var(--hover); }
+[data-theme="hub"] #camera [role="toolbar"] button[aria-pressed="true"], [data-theme="hub"] #camera [role="toolbar"] button.on { color: var(--text); background: #1557d9; }
+[data-theme="hub"] #camera p { color: var(--text) !important; background: rgba(15, 18, 34, .86); }
+[data-theme="hub"] .preview-hud { color: var(--text) !important; background: rgba(15, 18, 34, .82) !important; }
+
+/* the guide card and the question in the page */
+[data-theme="hub"] .ask-veil { background: rgba(15, 18, 34, .72); }
+[data-theme="hub"] .ask-card { background: #1a1f3a; border-top-color: #1557d9; backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* the small windows on the view (app/core/markwindow.js) and the marks' colours (app/test/markwindow.test.js W5) */
+[data-theme="hub"] {
+  --mark-win-font: var(--display); --mark-win-weight: 600; --mark-win-radius: 0; --mark-win-edge: 1; --mark-win-glow: 0;
+  --mark-win-bg: rgba(15, 18, 34, .92); --mark-win-text: #f5f2ea; --mark-win-sheen: rgba(255, 255, 255, 0);
+  --mark-win-blur: none;   /* the look's panels are flat (no backdrop blur), so the windows are too */
+  --mark-bank: #4f9dff; --mark-turn: #d77bff; --mark-climb: #ffc21a; --mark-width: #ff5f6d; --mark-cup: #3ee08f; --mark-length: #ffd9a0; --mark-edge: #4fe0e0;
+}
+
+/* THE HUB'S PAGE (app/home, L315): its tabs and session buttons, DRIVE (with Export, above), the grid's own row and the live word. The page marks a chosen
+   tab or session as the builder marks a pressed toggle (the accent and an underline); here it is the selected blue, cut at the one angle */
+[data-theme="hub"] .tab, [data-theme="hub"] .mode, [data-theme="hub"] #drive { clip-path: var(--slab); }
+[data-theme="hub"] .tab[aria-selected="true"], [data-theme="hub"] .tab[aria-selected="true"]:hover:not([disabled]),
+[data-theme="hub"] .mode[aria-pressed="true"], [data-theme="hub"] .mode[aria-pressed="true"]:hover:not([disabled]) { color: var(--text); background: #1557d9; box-shadow: none; }
+[data-theme="hub"] .grid-list li.you { background: #1557d9; }
+[data-theme="hub"] #result .live { color: #ff6fa6; }

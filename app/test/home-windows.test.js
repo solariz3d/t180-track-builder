@@ -1,0 +1,185 @@
+// home-windows.test.js: node --test app/test/home-windows.test.js. ONE WINDOW for the hub and the builder (L315 addendum 2): the app's one window opens on the
+// hub, Build navigates it to the builder, and the builder's HUB slab navigates it back after the builder's own unsaved-work question (app/home/nav.js makeLeave
+// over the REAL app/closer.js). Also: the hub's page loads only the app's own files, wears the builder's looks (its tokens are index.html's, and its look is
+// read as boot.js says), and keeps the car slot (addendum 1).
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const closer = require('../closer.js');
+const { toBuilder, makeLeave, BUILDER_FROM_HUB, HUB_FROM_BUILDER } = require('../home/nav.js');
+const { mountBar } = require('../menubar/menubar.js');
+const TH = require('../lib/theme.js');
+
+const ROOT = path.join(__dirname, '..', '..');
+const APP = path.join(ROOT, 'app');
+const HOME = path.join(APP, 'home');
+const conf = JSON.parse(fs.readFileSync(path.join(ROOT, 'src-tauri', 'tauri.conf.json'), 'utf8'));
+const read = (...p) => fs.readFileSync(path.join(...p), 'utf8');
+
+test('one window: the app declares the one window `main`, and it opens on the hub', () => {
+  const w = conf.app.windows;
+  assert.deepEqual(w.map((x) => x.label), ['main']);
+  assert.equal(w[0].url, 'app/home/index.html');
+  assert.notEqual(w[0].create, false);
+  assert.ok(fs.existsSync(path.join(ROOT, w[0].url)));
+  const caps = fs.readdirSync(path.join(ROOT, 'src-tauri', 'capabilities')).map((f) => JSON.parse(read(ROOT, 'src-tauri', 'capabilities', f)));
+  assert.deepEqual(caps.flatMap((c) => c.windows).sort(), ['main'], 'every capability names the one window');
+  assert.ok(!caps.some((c) => c.permissions.includes('core:webview:allow-create-webview-window')), 'nothing may make a second window');
+});
+
+test('the two pages name each other in the same window: the hub\'s Build goes to app/index.html, the HUB slab to app/home/index.html', () => {
+  assert.equal(path.posix.join('app/home', BUILDER_FROM_HUB), 'app/index.html');
+  assert.equal(path.posix.join('app', HUB_FROM_BUILDER), 'app/home/index.html');
+  const went = []; toBuilder({ assign: (u) => went.push(u) });
+  assert.deepEqual(went, [BUILDER_FROM_HUB]);
+  assert.throws(() => toBuilder(null), /NAV_LOCATION/);
+});
+
+// the builder's leave, driven through the real close handler: answers in, navigations and saves out
+function leaveWith({ answer = null, saved = true, askThrows = false, saveThrows = false } = {}) {
+  const log = { went: 0, saves: 0, cleanups: 0, asks: 0 };
+  const leave = makeLeave(closer, {
+    go: () => { log.went++; },
+    ask: async () => { log.asks++; if (askThrows) throw new Error('no dialog'); return answer; },
+    save: async () => { log.saves++; if (saveThrows) throw new Error('disk'); return saved; },
+    cleanup: async () => { log.cleanups++; },
+    log: () => {},
+  });
+  return { leave, log };
+}
+
+test('leaving the builder with nothing unsaved goes to the hub, after the builder\'s cleanup', async () => {
+  const { leave, log } = leaveWith({ answer: null });
+  assert.equal(await leave(), true);
+  assert.deepEqual(log, { went: 1, saves: 0, cleanups: 1, asks: 1 });
+});
+
+test('unsaved work: Cancel stays put, and nothing is saved or cleaned up', async () => {
+  const { leave, log } = leaveWith({ answer: 'cancel' });
+  assert.equal(await leave(), false);
+  assert.deepEqual(log, { went: 0, saves: 0, cleanups: 0, asks: 1 });
+});
+
+test('unsaved work: Save goes once saved, and stays when the save did not happen (no name yet) or failed', async () => {
+  const ok = leaveWith({ answer: 'save', saved: true });
+  assert.equal(await ok.leave(), true); assert.deepEqual([ok.log.saves, ok.log.went], [1, 1]);
+  const no = leaveWith({ answer: 'save', saved: false });
+  assert.equal(await no.leave(), false); assert.deepEqual([no.log.saves, no.log.went, no.log.cleanups], [1, 0, 0]);
+  const bad = leaveWith({ answer: 'save', saveThrows: true });
+  assert.equal(await bad.leave(), false); assert.equal(bad.log.went, 0);
+});
+
+test('unsaved work: Don\'t save goes, through the same cleanup the X runs (which keeps the autosave for recovery)', async () => {
+  const { leave, log } = leaveWith({ answer: 'discard' });
+  assert.equal(await leave(), true);
+  assert.deepEqual([log.saves, log.cleanups, log.went], [0, 1, 1]);
+});
+
+test('a question that cannot be asked goes, as the X does; a second press while the question is open is ignored', async () => {
+  const t = leaveWith({ askThrows: true });
+  assert.equal(await t.leave(), true);
+  let answer; const log = { went: 0, asks: 0 };
+  const leave = makeLeave(closer, { go: () => { log.went++; }, ask: () => { log.asks++; return new Promise((r) => { answer = r; }); }, log: () => {} });
+  const first = leave(), second = await leave();
+  assert.equal(second, false); assert.equal(log.asks, 1);
+  answer('cancel'); assert.equal(await first, false); assert.equal(log.went, 0);
+  assert.throws(() => makeLeave(closer, {}), /NAV_GO/);
+  assert.throws(() => makeLeave(null, { go() {} }), /NAV_CLOSER/);
+});
+
+// a stand-in document for the menubar: enough for mountBar to place and wire the slab
+function fakeDoc() {
+  const listeners = {};
+  const node = (tag) => ({ tag, id: '', type: '', textContent: '', title: '', disabled: false, ev: {}, attrs: {}, parentNode: null, setAttribute(k, v) { this.attrs[k] = String(v); },
+    addEventListener(k, f) { (this.ev[k] = this.ev[k] || []).push(f); }, removeEventListener(k, f) { this.ev[k] = (this.ev[k] || []).filter((x) => x !== f); },
+    remove() { if (this.parentNode) this.parentNode.kids = this.parentNode.kids.filter((x) => x !== this); this.parentNode = null; } });
+  const bar = { kids: [], get firstChild() { return bar.kids[0] || null; }, insertBefore(n, ref) { n.parentNode = bar; bar.kids.splice(ref ? bar.kids.indexOf(ref) : bar.kids.length, 0, n); } };
+  const h1 = node('h1'); h1.parentNode = bar; bar.kids.push(h1);   // the wordmark, the bar's first child before the slab
+  const details = Object.assign(node('details'), { open: false }); details.parentNode = bar; bar.kids.push(details);
+  return { doc: { createElement: node, addEventListener(k, f) { listeners[k] = f; }, removeEventListener(k) { delete listeners[k]; } }, bar, h1, details };
+}
+
+test('the builder\'s menubar puts a HUB slab first in the bar, before the wordmark, when the page gives toHub, and its click runs it; with no toHub there is none', async () => {
+  const a = fakeDoc(); let asked = 0;
+  const m = mountBar(a.doc, [{ details: a.details }], { toHub: async () => { asked++; } });
+  const slab = a.bar.kids[0];
+  assert.equal(slab.id, 'hub-slab'); assert.equal(slab.textContent, 'HUB'); assert.equal(slab.attrs['aria-label'], 'Back to the T-180 HUB');
+  assert.deepEqual(a.bar.kids, [slab, a.h1, a.details], 'at the far left, before the wordmark (addendum 5: before the first menu it read as mid-bar)');
+  await slab.ev.click[0]();
+  assert.equal(asked, 1); assert.equal(slab.disabled, false, 'free again after the question');
+  m.unmount(); assert.equal(a.bar.kids.includes(slab), false, 'unmounted with the bar');
+  const b = fakeDoc(); mountBar(b.doc, [{ details: b.details }], {});
+  assert.deepEqual(b.bar.kids, [b.h1, b.details]);
+});
+
+test('the builder\'s page builds toHub from nav.js over its own question, save and cleanup, and hands it to the menubar', () => {
+  const html = read(APP, 'index.html');
+  assert.match(html, /NAV\.makeLeave\(CL, \{ go: \(\) => location\.assign\(NAV\.HUB_FROM_BUILDER\), ask: closeAsk, save: closeSave, cleanup:/);
+  assert.match(html, /say: \(t\) => \{ status\.textContent = t; \}, toHub,/);
+});
+
+test('the hub\'s page loads only the app\'s own files, with no inline script, and every file it names is there', () => {
+  const html = read(HOME, 'index.html');
+  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+  assert.ok(scripts.length >= 5);
+  for (const [, attrs, body] of scripts) {
+    assert.equal(body.trim(), '', 'no inline script: the policy allows scripts from the app only');
+    const src = /src="([^"]+)"/.exec(attrs)[1];
+    assert.ok(!/^[a-z]+:/i.test(src), `a script from elsewhere: ${src}`);
+    assert.ok(fs.existsSync(path.join(HOME, src)), `missing: ${src}`);
+  }
+  for (const [, href] of html.matchAll(/<link[^>]+href="([^"]+)"/g)) assert.ok(fs.existsSync(path.join(HOME, href)), `missing: ${href}`);
+  assert.ok(html.indexOf('src="boot.js"') < html.indexOf('<body'), 'the look is set in the head, before the first paint');
+});
+
+// AMENDED (L315 addendum 6, ruled 2026-12-09: one copy, not two kept equal): the hub carried a copy of the builder's :root, held equal here; both pages
+// now link the one copy, app/lib/tokens.css, and the builder's shared controls, app/lib/chrome.css (design-tokens.test.js holds what the hub may add)
+test('the hub wears every look the builder has, and both pages link the one copy of the tokens and controls, first, then their own rules, then the skins', () => {
+  const linksOf = (html) => [...html.matchAll(/<link rel="stylesheet" href="([^"]+)">|<style>/g)].map((m) => m[1] || '<style>');
+  const hub = linksOf(read(HOME, 'index.html')), builder = linksOf(read(APP, 'index.html'));
+  for (const look of TH.LOOKS) assert.ok(hub.includes(`../themes/${look}.css`), `the hub links ${look}.css`);
+  assert.deepEqual(hub.slice(0, 3), ['../lib/tokens.css', '../lib/chrome.css', 'home.css'], 'the hub: the tokens, the controls, then its own layout');
+  assert.ok(hub.slice(3).every((h) => h.startsWith('../themes/')), 'then the skins, which outrank the page');
+  assert.deepEqual(builder.slice(0, 3), ['lib/tokens.css', 'lib/chrome.css', '<style>'], 'the builder: the same two files before its own <style>');
+  assert.ok(builder.slice(3).every((h) => h.startsWith('themes/')), 'then the skins');
+  assert.doesNotMatch(read(HOME, 'home.css'), /:root\s*\{/, 'the hub defines no tokens');
+});
+
+// --tex's url() resolves against the stylesheet that USES var(--tex) (measured, L315): tokens.css's ../themes/ is right from app/lib and app/home, and
+// wrong from app/index.html's own <style>, so the builder's <style> uses no var(--tex); a use there would draw no tile in SIGIL (texture-page row 1 sees it)
+test('the builder\'s own <style> uses no var(--tex): the tile resolves only from app/lib and app/home', () => {
+  const style = /<style>([\s\S]*?)<\/style>/.exec(read(APP, 'index.html'))[1].replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(style, /var\(--tex\)/);
+  assert.match(read(APP, 'lib/tokens.css'), /--tex: url\(\.\.\/themes\/tex\/sigil\.png\)/);
+  assert.match(read(APP, 'lib/chrome.css'), /#left \{ background: var\(--tex\), /, 'the side panel\'s tiled ground is in chrome.css');
+});
+
+function boot(saved) {
+  const attrs = {};
+  const win = { localStorage: { getItem: (k) => (k === 't180.settings.theme' ? saved : null) },
+    document: { documentElement: { setAttribute: (k, v) => { attrs[k] = v; }, removeAttribute: (k) => { delete attrs[k]; } } } };
+  vm.runInNewContext(read(HOME, 'boot.js'), { window: win });
+  return attrs['data-theme'] || null;
+}
+test('the hub wears its own look unless a look is chosen by name: a chosen look as named, sigil none; Random, nothing saved or unreadable text the hub\'s', () => {
+  assert.equal(boot(null), 'hub');
+  assert.equal(boot('"music"'), 'hub');
+  assert.equal(boot('not json'), 'hub');
+  assert.equal(boot('"neon"'), 'hub');
+  for (const look of TH.LOOKS) assert.equal(boot(JSON.stringify(look)), look);
+  assert.equal(boot('"sigil"'), null);
+  assert.equal(new Set(TH.CHOICES.filter((c) => c !== 'music' && c !== 'sigil')).size, TH.LOOKS.length, 'boot.js knows every look the builder can save');
+});
+
+// AMENDED (addendum 5): the r2 layout makes the car large, side by side with the track, so the slot is no longer 480 x 270: it fills its card's picture frame,
+// its size the layout's and never its content's (contain: strict), so L316's canvas can replace the still without moving anything
+test('the car slot is one element with its own id (addendum 1: L316 puts the showroom there), sized by the layout and never by its content, with no context menu on it', () => {
+  const html = read(HOME, 'index.html'), css = read(HOME, 'home.css');
+  assert.equal((html.match(/id="car-stage"/g) || []).length, 1);
+  assert.match(html, /<div class="frame"><div id="car-stage"/, 'the slot is its frame\'s one box');
+  assert.match(css, /#car-stage \{ position: absolute; inset: 0; contain: strict;/);
+  assert.match(read(HOME, 'page.js'), /stage\.addEventListener\('contextmenu', \(e\) => e\.preventDefault\(\)\)/);
+});

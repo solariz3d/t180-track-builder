@@ -43,10 +43,10 @@
 [data-theme="skyline"] button, [data-theme="skyline"] .more > summary { color: var(--text); border-color: #86b6e6; background: var(--pill); box-shadow: 0 1px 0 rgba(20, 80, 160, .22), inset 0 1px 0 rgba(255, 255, 255, .9); }
 [data-theme="skyline"] button:hover:not([disabled]), [data-theme="skyline"] .more > summary:hover { color: var(--accent); border-color: #3d8ee8; background: linear-gradient(180deg, #ffffff 0%, #e6f3ff 49%, #cde6ff 51%, #e2f1ff 100%); box-shadow: 0 1px 0 rgba(20, 80, 160, .22), inset 0 1px 0 #fff; }
 [data-theme="skyline"] button:active:not([disabled]) { background: linear-gradient(180deg, #bcdcff, #e2f1ff); box-shadow: inset 0 1px 3px rgba(20, 80, 160, .3); }
-[data-theme="skyline"] .more[open] > summary, [data-theme="skyline"] header #install > button { color: #fff; border-color: #1757b8; text-shadow: 0 1px 1px rgba(0, 40, 100, .5); background: var(--pill-on); box-shadow: 0 1px 0 rgba(20, 80, 160, .22), inset 0 1px 0 rgba(255, 255, 255, .55); }
+[data-theme="skyline"] .more[open] > summary, [data-theme="skyline"] header #install > button, [data-theme="skyline"] #drive { color: #fff; border-color: #1757b8; text-shadow: 0 1px 1px rgba(0, 40, 100, .5); background: var(--pill-on); box-shadow: 0 1px 0 rgba(20, 80, 160, .22), inset 0 1px 0 rgba(255, 255, 255, .55); }
 [data-theme="skyline"] .more[open] > summary { text-shadow: none; }
 /* Export to Assetto Corsa: the one capsule in the UI, the standout action, by index.html's formula on the factor alone (no corner of its own here) */
-[data-theme="skyline"] header #install > button:hover:not([disabled]) { background: var(--accent-hover); }   /* Step 10, the solid fill hovered; the rule above outranked every hover */
+[data-theme="skyline"] header #install > button:hover:not([disabled]), [data-theme="skyline"] #drive:hover:not([disabled]) { background: var(--accent-hover); }   /* Step 10, the solid fill hovered; the rule above outranked every hover */
 [data-theme="skyline"] #winctl button { border-radius: 0; background: transparent; box-shadow: none; border-color: transparent; }
 [data-theme="skyline"] #win-min:hover, [data-theme="skyline"] #win-max:hover { background: rgba(31, 111, 214, .14); box-shadow: none; }
 [data-theme="skyline"] #win-close:hover { background: #c42b3a; box-shadow: none; }

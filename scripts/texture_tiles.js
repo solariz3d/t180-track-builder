@@ -7,6 +7,7 @@
 //   aqua     soft fluid noise 0.08: smooth, domain-warped value noise that wraps at the tile's edges, white where high   256 x 256, repeated
 //            (0.10 pushed two texts under 4.5:1 and 0.09 sat on 4.50; 0.08 is the highest strength with room)
 //   aurora   dot matrix 0.10: a 1 px white dot every 3 px                                                                3 x 3, repeated
+//   hub      hairlines at 12 degrees 0.06: one white line a tile, at the hub's one angle (L315, app/themes/hub.css)                32 x 150, repeated
 //   skyline-night  Skyline's paper grain with every speck's colour flipped, so the specks seen on its navy panels are the light ones   128 x 128
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
@@ -38,7 +39,9 @@ function fluid(s) {
   } });
 }
 const dots = (s) => tile(3, 3, (put) => put(1, 1, true, s));
+// hairlines at the hub's one angle, 12 degrees off upright, leaning right: one a tile (32 px apart); over the tile's 150 rows the line moves 150 * tan 12 = 31.9 px, so it wraps onto the next tile's line
+const hatch = (s) => tile(32, 150, (put) => { for (let y = 0; y < 150; y++) put(((31 - Math.round(y * 32 / 150)) % 32 + 32) % 32, y, true, s); });
 
 fs.mkdirSync(OUT, { recursive: true });
-const TILES = { sigil: grain(0.06, 1), skyline: grain(0.05, 2), glass: dither(0.08), aqua: fluid(0.08), aurora: dots(0.10), 'skyline-night': grain(0.05, 2, true) };
+const TILES = { sigil: grain(0.06, 1), skyline: grain(0.05, 2), glass: dither(0.08), aqua: fluid(0.08), aurora: dots(0.10), 'skyline-night': grain(0.05, 2, true), hub: hatch(0.06) };
 for (const [look, buf] of Object.entries(TILES)) { fs.writeFileSync(path.join(OUT, `${look}.png`), buf); console.log(`${look}.png ${buf.length} bytes`); }

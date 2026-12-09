@@ -22,15 +22,18 @@ const TK = require(path.join(ADIR, 'lib', 'tokens.js'));
 const R = require(path.join(ADIR, 'preview', 'renderer.js'));
 const SOUND = require(path.join(ADIR, 'sound.js'));
 const HTML = fs.readFileSync(path.join(ADIR, 'index.html'), 'utf8');
+// AMENDED (L315 addendum 6, one copy): SIGIL's :root and the shared chrome rules moved out of index.html's <style> into app/lib/tokens.css and
+// app/lib/chrome.css, which both pages link; the rows below read them there, as they read the page's own block
+const TOKENS_CSS = fs.readFileSync(path.join(ADIR, 'lib', 'tokens.css'), 'utf8');
 
 /** A stand-in <html> element: attributes only. */
 function fakeRoot() {
   const attrs = new Map();
   return { setAttribute: (k, v) => attrs.set(k, String(v)), removeAttribute: (k) => attrs.delete(k), getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null), hasAttribute: (k) => attrs.has(k) };
 }
-/** SIGIL's :root tokens, read from the page itself. */
+/** SIGIL's :root tokens, read from the shared tokens (app/lib/tokens.css, which the page links). AMENDED (L315): they were the page's own :root */
 const sigilTokens = () => {
-  const root = /:root\s*\{([^}]*)\}/.exec(HTML)[1], out = {};
+  const root = /:root\s*\{([^}]*)\}/.exec(TOKENS_CSS)[1], out = {};
   for (const m of root.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) out[m[1]] = m[2].trim();
   return out;
 };
@@ -97,7 +100,8 @@ const savedTheme = (text) => ({ localStorage: { getItem: (k) => (k === 't180.set
 
 // AMENDED:the rule changed by name: seven choices, Skyline Night after Skyline
 test('D394: Settings ▸ Theme has seven choices: music follows the melody, each of the four is its own skin, Skyline Night is its own, sigil is none', () => {
-  assert.deepEqual([...TH.CHOICES], ['music', 'aqua', 'skyline', 'skyline-night', 'glass', 'aurora', 'sigil']);
+  // AMENDED: the rule changed by name (L315): eight choices, Hub before Sigil
+  assert.deepEqual([...TH.CHOICES], ['music', 'aqua', 'skyline', 'skyline-night', 'glass', 'aurora', 'hub', 'sigil']);
   assert.deepEqual([...TH.CHOICES], [...SETTINGS.CHOICES.theme], 'the setting takes the same seven names');
   for (const m of SOUND.MELODY_NAMES) {
     assert.equal(TH.skinFor('music', m), m, `music: the melody's skin (${m})`);
@@ -139,7 +143,8 @@ test('D394: the head reads the saved theme: a fixed theme sets its own skin AND 
 
 test('D405: Skyline Night is a sixth look on Skyline\'s melody: its own skin, chosen by name or by the random pick, kept by the boot', () => {
   // AMENDED:the skins' looks are THEMES' (SIGIL's melody is the fifth, and SIGIL is no skin)
-  assert.deepEqual([...TH.LOOKS], [...TH.THEMES, 'skyline-night'], 'the four skins’ looks and Skyline Night');
+  // AMENDED: the rule changed by name (L315): the looks also hold hub, a look with no melody of its own (TH.OWN)
+  assert.deepEqual([...TH.LOOKS], [...TH.THEMES, 'skyline-night', 'hub'], 'the four skins’ looks, Skyline Night and Hub');
   assert.equal(TH.melodyOf('skyline-night'), 'skyline'); for (const m of SOUND.MELODY_NAMES) assert.equal(TH.melodyOf(m), m);
   // AMENDED:SIGIL's look names its own melody now
   assert.equal(TH.melodyOf('sigil'), 'sigil');
@@ -285,12 +290,13 @@ test('the canvas layers and overlays name no chrome colour of their own: they re
 
 // THE CHROME REFACTOR: these rows read the CSS as written: index.html's <style> block (SIGIL and every look's shared rules) and the five
 // skins. The computed values in the page are texture-page.test.js rows 13 and 14; the label windows' radius is markwindow.test.js W7.
-const L249_FACTOR = { sigil: 0.5, glass: 0, aurora: 0.75, aqua: 1, skyline: 1, 'skyline-night': 1 };
+const L249_FACTOR = { sigil: 0.5, glass: 0, aurora: 0.75, aqua: 1, skyline: 1, 'skyline-night': 1, hub: 0 };   // AMENDED (L315): hub, square as glass
 /** the CSS sources of the chrome: index.html's style block, then each skin, comments blanked (line numbers kept) */
 function chromeSources() {
   const blank = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
   const m = /<style>([\s\S]*?)<\/style>/.exec(HTML), pre = HTML.slice(0, m.index + '<style>'.length);
-  const out = [{ file: 'index.html', css: '\n'.repeat(pre.split('\n').length - 1) + blank(m[1]) }];
+  const out = [{ file: 'lib/tokens.css', css: blank(TOKENS_CSS) }, { file: 'lib/chrome.css', css: blank(fs.readFileSync(path.join(ADIR, 'lib', 'chrome.css'), 'utf8')) },   // AMENDED (L315): the shared files first, as the page links them
+    { file: 'index.html', css: '\n'.repeat(pre.split('\n').length - 1) + blank(m[1]) }];
   for (const look of TH.LOOKS) out.push({ file: `themes/${look}.css`, css: blank(fs.readFileSync(path.join(ADIR, 'themes', `${look}.css`), 'utf8')) });
   return out;
 }
@@ -352,4 +358,19 @@ test('L249 one radius scale: SIGIL sets the factor .5 and r1..r4 (2, 4, 8, 12 px
     if (lits.some((v) => v > 12)) over.push(`${d.at} ${d.sel}: ${d.value}`);
   }
   assert.deepEqual(over, [], 'no corner over the 12 px ceiling (spec §1, r4), but Export\'s capsule and the circles (50%)');
+});
+
+test('L315: Hub is a look of its own with no melody: chosen by name it is worn by the builder\'s head and boot over any melody, the melody stays the random pick, and Random never picks it', () => {
+  assert.deepEqual([...TH.OWN], ['hub']);
+  assert.ok(TH.LOOKS.includes('hub') && TH.CHOICES.includes('hub'));
+  assert.equal(TH.melodyOf('hub'), null, 'no melody of its own: choosing it leaves the playing one');
+  for (const m of SOUND.MELODY_NAMES) assert.equal(TH.skinFor('hub', m), 'hub', `chosen by name, over ${m}`);
+  assert.ok(!TH.PICKS.includes('hub'), 'Random picks a look and its melody, so never Hub');
+  for (const r of [0, 0.3, 0.6, 0.9999]) {
+    const x = runHead(r, savedTheme('"hub"'));
+    assert.deepEqual([x.skin, x.theme, x.pick], ['hub', 'hub', r], `r = ${r}, saved hub: the hub's look, the random melody pick kept`);
+    assert.equal(x.melody, SOUND.MELODY_NAMES[Math.floor(r * SOUND.MELODY_NAMES.length)]);
+  }
+  const root = fakeRoot(); assert.equal(TH.applyTheme({ documentElement: root }, 'hub'), 'hub'); assert.equal(root.getAttribute('data-theme'), 'hub');
+  assert.ok(HTML.includes('<link rel="stylesheet" href="themes/hub.css">'), 'the page links its skin');
 });

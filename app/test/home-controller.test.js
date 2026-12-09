@@ -1,0 +1,325 @@
+// home-controller.test.js: node --test app/test/home-controller.test.js. The hub's Home (app/home/controller.js, L315) driven headless, its five native
+// commands mocked at the boundary (home_scan, home_media, home_image from A; launch_race, launch_result from B), with the answers' fields read as optional.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createHomeController, summarize, lapText, parseTime, STORE_KEY, WEATHERS } = require('../home/controller.js');
+
+const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+const SCAN = {
+  ac_root: 'C:\\AC',
+  cars: [
+    { id: 't180_b', name: 'Car B', brand: 'T-180', skins: [{ id: 's1', preview: PNG }, { id: 's2', preview: 'C:\\AC\\b\\s2.jpg' }] },
+    { id: 't180_a', name: 'Car A', skins: ['red', 'blue'], preview: PNG },
+  ],
+  tracks: [
+    { id: 'ts2', name: 'L-S2', layouts: [{ id: 'full', name: 'Full', pitboxes: 8 }, { id: 'short', name: 'Short', pitboxes: '4' }] },
+    { id: 'ts1', name: 'L-S1' },
+  ],
+};
+function mock(answers = {}) {
+  const calls = [];
+  const invoke = async (cmd, args) => {
+    calls.push([cmd, args]);
+    const a = answers[cmd];
+    if (a === undefined) {
+      if (cmd === 'home_scan') return SCAN;
+      if (cmd === 'home_media') return { replays: [{}, {}], screenshots: [{}] };
+      if (cmd === 'launch_race') return { ok: true };
+      if (cmd === 'launch_result') return { state: 'waiting', result: null };
+      throw new Error(`command ${cmd} not found`);
+    }
+    if (a instanceof Error) throw a;
+    return typeof a === 'function' ? a(args, calls) : a;
+  };
+  return { invoke, calls, launched: () => calls.filter(([c]) => c === 'launch_race') };
+}
+function memStore(init = {}) { const m = new Map(Object.entries(init)); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m }; }
+const RACE_OUT = {
+  track: 'ts2-full', players: [{ name: 'x', car: 't180_a', skin: 'red' }, { name: 'ai', car: 't180_b' }],
+  sessions: [{ name: 'Quick Race', type: 3, lapstotal: [3, 3],
+    laps: [{ car: 0, time: 90500, cuts: 0 }, { car: 0, time: 88000, cuts: 1 }, { car: 1, time: 80000, cuts: 0 }],
+    bestLaps: [{ car: 1, time: 80000 }, { car: 0, time: 90500 }] }],
+  extras: [{ name: 'bestlap', guid: 'g', max: 3, tier: 'x' }],
+};
+
+test('a scan reads the cars and tracks, sorted by name, and picks the first of each with its first skin and layout', async () => {
+  const m = mock(), h = createHomeController({ invoke: m.invoke });
+  await h.scan();
+  assert.equal(h.state.scan.acRoot, 'C:\\AC');
+  assert.deepEqual(h.state.cars.map((c) => c.id), ['t180_a', 't180_b']);
+  assert.deepEqual(h.state.tracks.map((t) => t.name), ['L-S1', 'L-S2']);
+  assert.deepEqual(h.state.choice, { car: 't180_a', skin: 'red', track: 'ts1', layout: null });
+  assert.deepEqual([h.state.media.replays, h.state.media.screenshots], [2, 1]);
+  assert.equal(h.blocked(), null);
+});
+
+test('no Assetto Corsa: DRIVE is blocked as ac_not_found and launch_race is never called', async () => {
+  const m = mock({ home_scan: { ac_root: null, cars: [], tracks: [] } }), h = createHomeController({ invoke: m.invoke });
+  await h.scan();
+  assert.equal(h.blocked(), 'ac_not_found');
+  assert.equal(h.spec(), null);
+  await h.drive();
+  assert.equal(m.launched().length, 0);
+  const n = mock({ home_scan: { ac_root: null, cars: SCAN.cars, tracks: SCAN.tracks } }), g = createHomeController({ invoke: n.invoke });
+  await g.scan();
+  assert.deepEqual([g.state.cars.length, g.state.tracks.length, g.state.choice.car], [0, 0, null], 'with no AC root nothing listed is offered');
+  assert.equal(n.calls.filter(([c]) => c === 'home_media').length, 0, 'no media read without an AC root');
+});
+
+test('a scan command that is not there is an error state named no_native, not a throw', async () => {
+  const m = mock({ home_scan: new Error('command home_scan not found') }), h = createHomeController({ invoke: m.invoke });
+  await h.scan();
+  assert.equal(h.state.scan.status, 'error');
+  assert.equal(h.state.scan.error.kind, 'no_native');
+  assert.equal(h.blocked(), 'scan_failed');
+});
+
+test('AC found but no T-180 track: blocked as no_tracks', async () => {
+  const m = mock({ home_scan: { ...SCAN, tracks: [] } }), h = createHomeController({ invoke: m.invoke });
+  await h.scan();
+  assert.equal(h.blocked(), 'no_tracks');
+});
+
+test('loose answers are read: no name falls back to the id, duplicates dropped, no layouts is one default layout, a non-data picture is dropped', async () => {
+  const m = mock({ home_scan: { ac_root: 'C:\\AC', cars: [{ id: 'x' }, { id: 'x', name: 'dup' }, { name: 'no id' }, null, { id: 'y', preview: 'C:\\pic.jpg', skins: [{}, 'a', 'a'] }], tracks: [{ id: 't', layouts: [] }, { id: 'u', layouts: [{ name: 'only a name' }] }] } });
+  const h = createHomeController({ invoke: m.invoke });
+  await h.scan();
+  assert.deepEqual(h.state.cars.map((c) => [c.id, c.name]), [['x', 'x'], ['y', 'y']]);
+  const y = h.state.cars.find((c) => c.id === 'y');
+  assert.equal(y.preview, null);
+  assert.deepEqual(y.skins.map((s) => s.id), ['a']);
+  assert.deepEqual(h.state.tracks.find((t) => t.id === 't').layouts.map((l) => l.id), [null]);
+  assert.deepEqual(h.state.tracks.find((t) => t.id === 'u').layouts.map((l) => [l.id, l.name]), [[null, 'only a name']]);
+});
+
+test('the saved choice comes back where it still exists, and falls back to the first where it does not', async () => {
+  const store = memStore({ [STORE_KEY]: JSON.stringify({ car: 't180_b', skin: 's2', track: 'gone', layout: 'x', mode: 'race', laps: 7 }) });
+  const h = createHomeController({ invoke: mock().invoke, store });
+  await h.scan();
+  assert.deepEqual(h.state.choice, { car: 't180_b', skin: 's2', track: 'ts1', layout: null });
+  assert.equal(h.state.race.mode, 'race');
+  assert.equal(h.state.race.laps, 7);
+});
+
+test('a choice is kept across starts through the store', async () => {
+  const store = memStore();
+  const a = createHomeController({ invoke: mock().invoke, store });
+  await a.scan(); a.selectTrack('ts2'); a.selectLayout('short'); a.setMode('hotlap'); a.setFx(false);
+  const b = createHomeController({ invoke: mock().invoke, store });
+  await b.scan();
+  assert.deepEqual([b.state.choice.track, b.state.choice.layout, b.state.race.mode, b.state.fx], ['ts2', 'short', 'hotlap', false]);
+});
+
+// AMENDED (addendum 5): the spec carries the weather in every session and the AI level in a race, the two RaceSpec fields the r2 layout made live
+test('the spec is B\'s RaceSpec: practice carries its minutes, a race its laps, AI and AI level, a hotlap neither; the weather always; unused numbers are left out, never null', async () => {
+  const h = createHomeController({ invoke: mock().invoke });
+  await h.scan(); h.selectTrack('ts2');
+  h.setMode('practice'); h.setMinutes(20); h.setTime('14:30');
+  assert.deepEqual(h.spec(), { car: 't180_a', skin: 'red', track: 'ts2', layout: 'full', session: 'practice', aiCount: 0, hour: 14.5, weather: '3_clear', minutes: 20 });
+  h.setMode('race'); h.setLaps(3); h.setAi(5); h.setAiLevel(95); h.setWeather('6_mid_clouds');
+  assert.deepEqual(h.spec(), { car: 't180_a', skin: 'red', track: 'ts2', layout: 'full', session: 'race', aiCount: 5, hour: 14.5, weather: '6_mid_clouds', laps: 3, aiLevel: 95 });
+  h.setMode('hotlap');
+  assert.deepEqual(h.spec(), { car: 't180_a', skin: 'red', track: 'ts2', layout: 'full', session: 'hotlap', aiCount: 0, hour: 14.5, weather: '6_mid_clouds' });
+  for (const v of Object.values(h.spec())) assert.notEqual(v, null, 'no null: B\'s u32 fields take a number or nothing');
+});
+
+test('a track with one layout and a car with no skins send empty strings, as B reads them', async () => {
+  const h = createHomeController({ invoke: mock({ home_scan: { ac_root: 'C:\\AC', cars: [{ id: 'c' }], tracks: [{ id: 't', layouts: [{ id: '', name: 'T' }] }] } }).invoke });
+  await h.scan();
+  assert.deepEqual([h.spec().skin, h.spec().layout], ['', '']);
+});
+
+test('the AI count is held under the layout\'s pit boxes less the player\'s, and comes down when a smaller layout is chosen', async () => {
+  const h = createHomeController({ invoke: mock().invoke });
+  await h.scan(); h.selectTrack('ts2'); h.setMode('race');
+  h.setAi(50);
+  assert.equal(h.state.race.ai, 7);
+  h.selectLayout('short');
+  assert.equal(h.state.race.ai, 3);
+  h.setAi(0);
+  assert.equal(h.state.race.ai, 1);
+});
+
+test('time of day snaps to five minutes inside 08:00 to 18:00; text that is not a time is ignored', () => {
+  assert.equal(parseTime('14:02'), '14:00');
+  assert.equal(parseTime('7:30'), '08:00');
+  assert.equal(parseTime('23:59'), '18:00');
+  assert.equal(parseTime('nope'), null);
+  assert.equal(parseTime('12:75'), null);
+  const h = createHomeController({ invoke: mock().invoke });
+  h.setTime('16:33'); assert.equal(h.state.race.time, '16:35');
+  h.setTime('x'); assert.equal(h.state.race.time, '16:35');
+});
+
+test('DRIVE hands the spec to launch_race and waits; a second DRIVE while waiting calls nothing', async () => {
+  const m = mock(), h = createHomeController({ invoke: m.invoke, now: () => 1234 });
+  await h.scan();
+  const l = await h.drive();
+  assert.equal(l.status, 'waiting');
+  assert.equal(l.handedAt, 1234);
+  assert.deepEqual(m.launched()[0][1], { spec: h.state.launch.spec });
+  assert.equal(h.blocked(), 'busy');
+  await h.drive();
+  assert.equal(m.launched().length, 1);
+});
+
+test('Content Manager not found is an error state with its kind (B answers { ok: false, kind, message }); an unknown kind keeps its own message', async () => {
+  const a = createHomeController({ invoke: mock({ launch_race: { ok: false, kind: 'cm_not_found', message: 'not on the Desktop' } }).invoke });
+  await a.scan();
+  assert.deepEqual((await a.drive()).error, { kind: 'cm_not_found', message: 'not on the Desktop' });
+  assert.equal(a.blocked(), null, 'an error leaves DRIVE free to try again');
+  const b = createHomeController({ invoke: mock({ launch_race: { ok: false, kind: 'ini_write', message: 'disk full' } }).invoke });
+  await b.scan();
+  assert.deepEqual((await b.drive()).error, { kind: 'ini_write', message: 'disk full' });
+  const c = createHomeController({ invoke: mock({ launch_race: new Error('command launch_race not found') }).invoke });
+  await c.scan();
+  assert.equal((await c.drive()).error.kind, 'no_native');
+});
+
+test('while waiting, a result that is not in yet keeps it waiting; a new result ends it and becomes the last result', async () => {
+  let answer = { state: 'waiting', result: null };
+  const h = createHomeController({ invoke: mock({ launch_result: () => answer }).invoke, now: () => 99 });
+  await h.scan(); await h.drive();
+  assert.equal((await h.poll()).status, 'waiting');
+  answer = { state: 'done', result: RACE_OUT };
+  assert.equal((await h.poll()).status, 'done');
+  assert.equal(h.state.last.at, 99);
+  assert.equal(h.state.last.summary.best, '1:30.500');
+  assert.equal(h.blocked(), null);
+});
+
+test('the native side holding no race ends the wait as noresult; the race is never shown as still running', async () => {
+  const h = createHomeController({ invoke: mock({ launch_result: { state: 'none', result: null } }).invoke });
+  await h.scan(); await h.drive();
+  assert.equal((await h.poll()).status, 'noresult');
+  assert.equal(h.state.last, null);
+});
+
+test('stop waiting ends the wait, and a read that comes back after it is not applied', async () => {
+  let release;
+  const h = createHomeController({ invoke: mock({ launch_result: () => new Promise((r) => { release = r; }) }).invoke });
+  await h.scan(); await h.drive();
+  const p = h.poll();
+  h.stopWaiting();
+  release({ state: 'done', result: RACE_OUT });
+  await p;
+  assert.equal(h.state.launch.status, 'idle');
+  assert.equal(h.state.last, null);
+});
+
+test('a result is read loosely: the player\'s best clean lap, other cars and cut laps left out, varied extras ignored', () => {
+  const s = summarize(RACE_OUT);
+  assert.equal(s.car, 't180_a');
+  assert.equal(s.track, 'ts2-full');
+  assert.deepEqual(s.sessions.map((x) => [x.kind, x.laps, x.best]), [['Race', 3, '1:30.500']]);
+  assert.equal(summarize(null), null);
+  assert.equal(summarize({ extras: 5 }), null);
+  assert.equal(summarize({ players: 'x', sessions: [null, { type: 1, bestLaps: [{ time: 0 }] }] }).sessions[0].best, null);
+  assert.equal(lapText(61001), '1:01.001');
+  assert.equal(lapText(0), null);
+});
+
+test('the racing FX run only when the system does not ask for reduced motion and the hub\'s switch is on', () => {
+  const h = createHomeController({ invoke: mock().invoke });
+  assert.equal(h.fxOn(false), true);
+  assert.equal(h.fxOn(true), false);
+  h.setFx(false);
+  assert.equal(h.fxOn(false), false);
+});
+
+test('the car slot\'s still follows the skin, falls back to the car\'s, and the choice does not depend on it', async () => {
+  const h = createHomeController({ invoke: mock().invoke });
+  await h.scan();
+  h.selectCar('t180_b');
+  assert.deepEqual(h.carView(), { car: 't180_b', skin: 's1', still: PNG, stillPath: null });
+  h.selectSkin('s2');
+  assert.deepEqual(h.carView(), { car: 't180_b', skin: 's2', still: null, stillPath: 'C:\\AC\\b\\s2.jpg' }, 'a picture given as a path is kept as its path');
+  h.selectCar('t180_a');
+  assert.deepEqual(h.carView(), { car: 't180_a', skin: 'red', still: PNG, stillPath: null }, 'a skin with no still shows the car\'s');
+  h.selectSkin('not-a-skin');
+  assert.equal(h.state.choice.skin, 'red');
+});
+
+test('every change reaches a subscriber; unsubscribing stops it', async () => {
+  const h = createHomeController({ invoke: mock().invoke });
+  const seen = []; const off = h.subscribe((s) => seen.push(s.scan.status));
+  await h.scan();
+  assert.ok(seen.includes('scanning') && seen.includes('done'));
+  off(); const n = seen.length; h.setMode('race');
+  assert.equal(seen.length, n);
+  assert.throws(() => createHomeController({}), /HOME_INVOKE/);
+});
+
+test('a result\'s track reads as the scan\'s names: track and layout, a bare track, or the text itself when nothing matches', async () => {
+  const h = createHomeController({ invoke: mock().invoke });
+  await h.scan();
+  assert.equal(h.trackLabel('ts2-short'), 'L-S2, Short');
+  assert.equal(h.trackLabel('ts1'), 'L-S1');
+  assert.equal(h.trackLabel('ts2-gone'), 'L-S2');
+  assert.equal(h.trackLabel('other-x'), 'other-x');
+  assert.equal(h.trackLabel(null), null);
+});
+
+// ---- addendum 5: the r2 layout's live fields (weather, AI level), the grid, and the pictures through A's home_image ----
+
+test('the weather is one of AC\'s own, B\'s 3_clear by default; another id is refused; it is saved with the race', async () => {
+  const store = memStore(), h = createHomeController({ invoke: mock().invoke, store });
+  assert.equal(h.state.race.weather, '3_clear');
+  assert.ok(WEATHERS.some((w) => w.id === '3_clear') && WEATHERS.every((w) => /^\d_[a-z_]+$/.test(w.id)), 'stock folder names');
+  h.setWeather('9_storm'); assert.equal(h.state.race.weather, '3_clear', 'not a weather the list holds');
+  h.setWeather('2_light_fog');
+  const again = createHomeController({ invoke: mock().invoke, store });
+  assert.equal(again.state.race.weather, '2_light_fog');
+  const bad = createHomeController({ invoke: mock().invoke, store: memStore({ [STORE_KEY]: JSON.stringify({ weather: '../x' }) }) });
+  assert.equal(bad.state.race.weather, '3_clear', 'a saved id the list does not hold falls back');
+});
+
+test('the AI level is 90 by default (B\'s), kept from 60 to 100, and saved', async () => {
+  const store = memStore(), h = createHomeController({ invoke: mock().invoke, store });
+  assert.equal(h.state.race.aiLevel, 90);
+  h.setAiLevel(120); assert.equal(h.state.race.aiLevel, 100);
+  h.setAiLevel(10); assert.equal(h.state.race.aiLevel, 60);
+  h.setAiLevel('x'); assert.equal(h.state.race.aiLevel, 60, 'not a number: unchanged');
+  h.setAiLevel('87');
+  assert.equal(createHomeController({ invoke: mock().invoke, store }).state.race.aiLevel, 87);
+});
+
+test('the grid is B\'s: the AI first, each AI <n> in the player\'s car with its skins in folder order in turn, the player last; none outside a race', async () => {
+  const h = createHomeController({ invoke: mock().invoke });
+  await h.scan(); h.selectCar('t180_a'); h.selectSkin('red'); h.selectTrack('ts2'); h.selectLayout('short');
+  h.setMode('practice'); assert.deepEqual(h.grid(), []);
+  h.setMode('race'); h.setAi(9); h.setAiLevel(93);
+  const g = h.grid();
+  assert.equal(g.length, 4, 'short has 4 pit boxes: 3 AI and you');
+  assert.deepEqual(g.map((r) => [r.pos, r.name, r.skin, r.level]), [[1, 'AI 1', 'blue', 93], [2, 'AI 2', 'red', 93], [3, 'AI 3', 'blue', 93], [4, 'You', 'red', null]]);
+  assert.ok(g.every((r) => r.car === 'Car A')); assert.equal(g.filter((r) => r.you).length, 1);
+});
+
+test('home_image: a path home_scan gave is read once, with { path }, and its data: image kept; a refusal or a missing file is null with its words', async () => {
+  const m = mock({ home_image: ({ path }) => { if (/missing/.test(path)) throw new Error('no such picture'); if (/odd/.test(path)) return 'C:\\x.png'; return PNG; } });
+  const h = createHomeController({ invoke: m.invoke });
+  const reads = () => m.calls.filter(([c]) => c === 'home_image');
+  const [a, b] = await Promise.all([h.image('C:\\AC\\b\\s2.jpg'), h.image('C:\\AC\\b\\s2.jpg')]);
+  assert.equal(a, PNG); assert.equal(b, PNG);
+  assert.deepEqual(reads(), [['home_image', { path: 'C:\\AC\\b\\s2.jpg' }]], 'one read for two asks');
+  assert.equal(await h.image('C:\\AC\\b\\s2.jpg'), PNG); assert.equal(reads().length, 1, 'kept');
+  assert.equal(await h.image('C:\\AC\\missing.png'), null);
+  assert.equal(h.imageError('C:\\AC\\missing.png'), 'no such picture');
+  assert.equal(await h.image('C:\\AC\\odd.png'), null, 'an answer that is not a data: image is not drawn');
+  assert.equal(await h.image(null), null); assert.equal(await h.image(PNG), null, 'a data: image is not a path');
+  assert.equal(reads().length, 3);
+});
+
+test('home_image keeps the newest 24 paths: the 25th read lets the oldest go, so it is read again when asked', async () => {
+  const m = mock({ home_image: () => PNG }), h = createHomeController({ invoke: m.invoke });
+  for (let i = 0; i < 25; i++) await h.image(`C:\\AC\\p${i}.png`);
+  await h.image('C:\\AC\\p24.png'); await h.image('C:\\AC\\p0.png');
+  assert.equal(m.calls.filter(([c]) => c === 'home_image').length, 26);
+});
+
+test('home_image with no native side answers null, never a throw', async () => {
+  const h = createHomeController({ invoke: async () => { throw new Error('not running inside the app: no native side'); } });
+  assert.equal(await h.image('C:\\AC\\a.png'), null);
+  assert.match(h.imageError('C:\\AC\\a.png'), /no native side/);
+});

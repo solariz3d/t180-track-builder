@@ -41,10 +41,10 @@
 [data-theme="skyline-night"] button, [data-theme="skyline-night"] .more > summary { color: var(--text); border-color: #3a64a0; background: var(--pill); box-shadow: 0 1px 0 rgba(0, 0, 0, .4), inset 0 1px 0 rgba(170, 215, 255, .25); }
 [data-theme="skyline-night"] button:hover:not([disabled]), [data-theme="skyline-night"] .more > summary:hover { color: var(--accent); border-color: #5aaef0; background: linear-gradient(180deg, #2e4e81 0%, #203c6e 49%, #17325e 51%, #1e3967 100%); box-shadow: 0 1px 0 rgba(0, 0, 0, .4), inset 0 1px 0 rgba(170, 215, 255, .3); }
 [data-theme="skyline-night"] button:active:not([disabled]) { background: linear-gradient(180deg, #0f2245, #1a3462); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .5); }
-[data-theme="skyline-night"] .more[open] > summary, [data-theme="skyline-night"] header #install > button { color: #04203f; border-color: #7cc8ff; text-shadow: 0 1px 0 rgba(255, 255, 255, .35); background: var(--pill-on); box-shadow: 0 1px 0 rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .55); }
+[data-theme="skyline-night"] .more[open] > summary, [data-theme="skyline-night"] header #install > button, [data-theme="skyline-night"] #drive { color: #04203f; border-color: #7cc8ff; text-shadow: 0 1px 0 rgba(255, 255, 255, .35); background: var(--pill-on); box-shadow: 0 1px 0 rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .55); }
 [data-theme="skyline-night"] .more[open] > summary { text-shadow: none; }
 /* Export to Assetto Corsa: the one capsule in the UI, the standout action, by index.html's formula on the factor alone (no corner of its own here) */
-[data-theme="skyline-night"] header #install > button:hover:not([disabled]) { background: var(--accent-hover); }   /* step 10, the solid fill hovered; the rule above outranked every hover */
+[data-theme="skyline-night"] header #install > button:hover:not([disabled]), [data-theme="skyline-night"] #drive:hover:not([disabled]) { background: var(--accent-hover); }   /* step 10, the solid fill hovered; the rule above outranked every hover */
 [data-theme="skyline-night"] #winctl button { border-radius: 0; background: transparent; box-shadow: none; border-color: transparent; }
 [data-theme="skyline-night"] #win-min:hover, [data-theme="skyline-night"] #win-max:hover { background: rgba(124, 200, 255, .14); box-shadow: none; }
 [data-theme="skyline-night"] #win-close:hover { background: #c42b3a; box-shadow: none; }

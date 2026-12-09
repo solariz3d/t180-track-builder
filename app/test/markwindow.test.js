@@ -15,7 +15,8 @@ const TH = require('../lib/theme.js');
 
 // a theme's custom properties: SIGIL's :root, then (for a skin) its own blocks over them; var(--x) resolved against the same map
 function varsOf(look) {
-  const html = fs.readFileSync(path.join(ADIR, 'index.html'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  // AMENDED (L315 addendum 6, one copy): SIGIL's :root is app/lib/tokens.css now, which app/index.html links
+  const html = fs.readFileSync(path.join(ADIR, 'lib', 'tokens.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const rootBlock = /:root\s*\{([\s\S]*?)\}/.exec(html)[1], vars = {};
   const take = (body) => { for (const m of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) vars[m[1]] = m[2].trim(); };
   take(rootBlock);
@@ -159,7 +160,10 @@ test('W8: each look\'s window blurs what is behind it with that look\'s own pane
     assert.equal(v['--mark-win-blur'], want, `${look}: --mark-win-blur is its panel's blur`);
     const w = shownWindow(T, { x: 10, y: 10, w: 200, h: 24 }, ['bank 12.00°'], '#4d86ff', { edge: 1.5 });
     assert.equal(w.style.backdropFilter, want, `${look}: the window blurs what is behind it`); assert.equal(w.style.webkitBackdropFilter, want);
-    assert.equal(w.style.background, T.css('--mark-win-bg', T.alpha('--veil', 0.92, '#0b0d11')), `${look}: its own fill, as the canvas drew it (SIGIL's: the veil at 0.92)`);
+    // AMENDED: the rule changed by name (L315): a FLAT look (hub: its panels set no backdrop blur, the hub direction's 'no glass') blurs nothing behind its windows either,
+    // and shows their fill solid, as a page with no blur always has (W2). Every look that blurs keeps the row as it was
+    if (want === 'none') assert.equal(w.style.background, T.solid('--mark-win-bg', T.solid('--veil', '#0b0d11')), `${look}: a flat look's fill is solid`);
+    else assert.equal(w.style.background, T.css('--mark-win-bg', T.alpha('--veil', 0.92, '#0b0d11')), `${look}: its own fill, as the canvas drew it (SIGIL's: the veil at 0.92)`);
     const r = shownWindow(T, { x: 10, y: 10, w: 200, h: 24 }, ['bank 12.00°'], '#4d86ff', { edge: 1.5 }, { reduce: true });
     assert.equal(r.style.backdropFilter, 'none', `${look}, less transparency: no blur`);
     assert.equal(r.style.background, T.solid('--mark-win-bg', T.solid('--veil', '#0b0d11')), `${look}, less transparency: the fill solid`); assert.match(r.style.background, /^#[0-9a-f]{6}$/);

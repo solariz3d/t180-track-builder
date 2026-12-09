@@ -34,7 +34,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // unchanged); the open pin carries both changes, the AI line's ai/fast_lane.ai and the Light thumbnail's ui/outline.png, so it is neither side's
 // value. Re-derived on the combined tree by row 1 (PRINT_D437B=1).
 const PIN = { lap: 'sha256 851bc1bd9cfe247e files 10', open: 'sha256 91394bf0e95838a2 files 11' };   // export-isolated.test.js row 1, from 498e735; the lap moved once more, then both for the soft block's SOFT_CFM and the edge apron, then (AMENDED) both for the apron drawn as its physics in the road's asphalt and the pit lane grown out of the road, then (AMENDED) both for the road as a solid slab, then (AMENDED, redone, then the hull) both for its bottom as one surface tip to tip (see there)
-const TYPES = { '.js': 'text/javascript', '.cjs': 'text/javascript', '.json': 'application/json', '.html': 'text/html' };
+// AMENDED (L315 addendum 6): .css as text/css, as the app's webview serves it; Chrome applies no stylesheet served as octet-stream, so the skins and now the
+// page's shared tokens and controls (app/lib/tokens.css, chrome.css) were never applied here
+const TYPES = { '.js': 'text/javascript', '.cjs': 'text/javascript', '.json': 'application/json', '.html': 'text/html', '.css': 'text/css' };
 
 // The page: the app's modules from the served worktree, export-isolated.test.js's laps, and the same digest of an export's files
 const PAGE = `<!doctype html><meta charset="utf-8"><title>zz-headless-test</title><body><canvas id="c" width="64" height="32"></canvas>

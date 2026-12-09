@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en" data-theme="hub">
+<head>
+<meta charset="utf-8">
+<title>T-180 HUB</title>
+<!-- app/home/index.html: the T-180 HUB, the page the app's one window opens on (L315, P1 of exo_memory/loop/plan_t180_launcher_2026-12-05.md). Its structure
+     and controls are the builder's (app/index.html: the title bar, the side panel, the buttons, fields and drop-down menus, the field rows), drawn by the
+     builder's own one copy of its tokens and controls (../lib/tokens.css, ../lib/chrome.css, DESIGN.md), and it wears the builder's looks
+     (app/themes/*.css), the hub's own (hub.css) by default (boot.js). Build navigates this window to the builder; the builder's HUB slab brings
+     it back (nav.js). Only Drive and Build are live; Media, Content, Settings, Paint and Textures are a plain "next" panel (Settings carries the racing FX switch).
+     DRIVE'S LAYOUT is the round-2 mock's (addendum 5, his 04:25; exo_memory/research/launcher_mock_r2/shots/01_drive.png): the car and the track side by side,
+     large, each with its Change menu under it; the conditions strip, then the stats strip (the last result); the race column on the right, DRIVE at its foot.
+     Only what B's RaceSpec carries is drawn: the r2 fields it does not carry are left out, not drawn as dead controls.
+     The state and actions are controller.js (no DOM); page.js draws them. No inline script: the window's policy allows scripts from the app only. -->
+<link rel="stylesheet" href="../lib/tokens.css">
+<link rel="stylesheet" href="../lib/chrome.css">
+<link rel="stylesheet" href="home.css">
+<link rel="stylesheet" href="../themes/skyline.css">
+<link rel="stylesheet" href="../themes/skyline-night.css">
+<link rel="stylesheet" href="../themes/aurora.css">
+<link rel="stylesheet" href="../themes/aqua.css">
+<link rel="stylesheet" href="../themes/glass.css">
+<link rel="stylesheet" href="../themes/hub.css">
+<script src="boot.js"></script>
+</head>
+<body data-tab="drive">
+<header data-tauri-drag-region>
+  <h1 data-tauri-drag-region><span class="wm-name" data-tauri-drag-region>T-180</span> <span class="wm-rest" data-tauri-drag-region>HUB</span></h1>
+  <nav class="tabs" role="tablist" aria-label="the hub">
+    <button class="tab" role="tab" data-tab="drive">Drive</button>
+    <button class="tab" role="tab" data-tab="media">Media</button>
+    <button class="tab" role="tab" data-tab="content">Content</button>
+    <button class="tab" role="tab" data-tab="settings">Settings</button>
+    <span class="gap"></span>
+    <button class="tab" role="tab" data-tab="build">Build</button>
+    <button class="tab" role="tab" data-tab="paint">Paint</button>
+    <button class="tab" role="tab" data-tab="textures">Textures</button>
+  </nav>
+  <span class="drag" data-tauri-drag-region></span>
+  <span id="status"><span id="scan-words"></span><span id="scan-tach"></span><button id="rescan" title="read Assetto Corsa's cars and tracks again">Rescan</button></span>
+  <div id="winctl" hidden><button id="win-min" aria-label="Minimize" title="Minimize"></button><button id="win-max" aria-label="Maximize" title="Maximize"></button><button id="win-close" aria-label="Close" title="Close"></button></div>
+</header>
+
+<main id="stage">
+  <section class="page" data-tab="drive"><div class="streak"></div>
+    <div class="drive-page">
+      <div class="pair">
+        <div class="card obj" id="car-card">
+          <div class="top">
+            <div class="who"><div class="lab">Car</div><span class="disp name" id="car-name">No car</span></div>
+            <label class="picker"><span>Skin</span><select id="skin" aria-label="skin"></select></label>
+          </div>
+          <!-- THE CAR SLOT (addendum 1): #car-stage, a fixed-size viewport (home.css), the still today, L316's showroom later -->
+          <div class="frame"><div id="car-stage" aria-label="the chosen car"><div id="car-still-none">No picture for this skin</div><i class="sweep"></i></div></div>
+          <div class="foot">
+            <details class="more chooser" id="car-choose"><summary title="pick another T-180 car">Change car</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="cars" id="car-rows"></div></div></details>
+            <span class="meta" id="car-meta"></span>
+          </div>
+        </div>
+        <div class="card obj" id="track-card">
+          <div class="top">
+            <div class="who"><div class="lab">Track</div><span class="disp name" id="track-name">No track</span></div>
+            <label class="picker"><span>Layout</span><select id="layout" aria-label="layout"></select></label>
+          </div>
+          <div class="frame"><div class="view" id="track-view"><div id="track-still-none">No picture for this layout</div><i class="sweep"></i></div></div>
+          <div class="foot">
+            <details class="more chooser" id="track-choose"><summary title="pick another T-180 track">Change track</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="tracks" id="track-rows"></div></div></details>
+            <span class="meta" id="track-meta"></span>
+          </div>
+        </div>
+      </div>
+      <div class="strip card" id="conditions" aria-label="conditions">
+        <div class="cell time"><span class="lab">Time</span><output class="disp" id="time-v">14:00</output><input type="range" id="time" min="480" max="1080" step="5" value="840" aria-label="time of day"></div>
+        <label class="cell picker"><span class="lab">Weather</span><select id="weather" aria-label="weather"></select></label>
+      </div>
+      <div class="strip card" id="result" aria-live="polite" aria-label="the last result"></div>
+    </div>
+    <div class="state" id="drive-state" hidden><div class="card">
+      <div class="lab" id="ds-lab"></div><span class="disp big" id="ds-title"></span>
+      <p class="why" id="ds-why"></p><p id="ds-text"></p><code id="ds-code"></code>
+      <div class="row"><button id="ds-rescan">Rescan</button><button id="ds-build">Open the Track Builder</button></div>
+    </div></div>
+  </section>
+
+  <section class="page" data-tab="build"><div class="streak"></div>
+    <div class="center"><div class="card">
+      <div class="lab">Build</div><span class="disp big">Track Builder</span>
+      <p>The Track Builder opens here, in this window. Its HUB button brings you back, and asks first if the track has changes that are not saved. A track you export from it shows up in Drive after a Rescan.</p>
+      <div><button id="open-builder">Open the Track Builder</button></div>
+      <p class="message" id="builder-note"></p>
+    </div></div>
+  </section>
+
+  <section class="page" data-tab="media"><div class="streak"></div>
+    <div class="center"><div class="card"><div class="lab">Media · next</div><span class="disp big">Replays and screenshots</span>
+      <p>Next: your replays and screenshots, listed here to play, rename and share.</p><p class="dim" id="media-next"></p></div></div>
+  </section>
+  <section class="page" data-tab="content"><div class="streak"></div>
+    <div class="center"><div class="card"><div class="lab">Content · next</div><span class="disp big">T-180 cars and tracks</span>
+      <p>Next: the T-180 cars and tracks you have installed, each with its own page, and Show all for everything else.</p><p class="dim" id="content-next"></p></div></div>
+  </section>
+  <section class="page" data-tab="settings"><div class="streak"></div>
+    <div class="center"><div class="card"><div class="lab">Settings · next</div><span class="disp big">Settings</span>
+      <p>Next: Assetto Corsa's own settings pages (video, audio, controls, view and the rest), with profiles shared with Content Manager. Custom Shaders Patch stays in Content Manager. The hub's look is the builder's Settings ▸ Theme.</p>
+      <div class="fx"><span>Racing FX</span><label class="ck"><input type="checkbox" id="fx"> start lights, wipes, sweeps and the tach</label>
+        <span>Your system</span><span id="rm-state" class="dim"></span></div>
+    </div></div>
+  </section>
+  <section class="page" data-tab="paint"><div class="streak"></div>
+    <div class="center"><div class="card"><div class="lab">Paint · next</div><span class="disp big">Livery maker</span>
+      <p>Next: paint on the 3D car and the hub puts it on the texture, so nobody unfolds UVs by hand.</p></div></div>
+  </section>
+  <section class="page" data-tab="textures"><div class="streak"></div>
+    <div class="center"><div class="card"><div class="lab">Textures · next</div><span class="disp big">Track textures</span>
+      <p>Next: road, kerb and apron textures, and the apron's underside as a canvas.</p></div></div>
+  </section>
+
+  <div class="lights" id="lights" aria-hidden="true"><div class="gantry"><i></i><i></i><i></i></div></div>
+  <div class="lines" id="lines" aria-hidden="true"></div>
+</main>
+
+<!-- THE RACE COLUMN: the builder's side panel (#left, which every look styles), on the right as in the r2 mock, on Drive only -->
+<aside id="left" aria-label="the race">
+  <div class="modes" role="group" aria-label="session">
+    <button class="mode" data-mode="practice">Practice</button>
+    <button class="mode" data-mode="hotlap">Hotlap</button>
+    <button class="mode" data-mode="race">Race vs AI</button>
+  </div>
+  <div class="pickers">
+    <div class="picker" data-for="practice"><span>Length</span><div class="num"><input type="number" id="minutes" min="1" max="240" aria-label="minutes"><span class="dim">minutes</span></div></div>
+    <div class="picker" data-for="hotlap"><span>Length</span><div class="num"><span class="dim">open: drive until you leave</span></div></div>
+    <div class="picker" data-for="race"><span>Race length</span><div class="num"><input type="number" id="laps" min="1" max="99" aria-label="laps"><span class="dim">laps</span></div></div>
+    <div class="picker" data-for="race"><span>AI strength</span><div class="level"><input type="range" id="ai-level" min="60" max="100" step="1" aria-label="AI strength"><output id="ai-level-v"></output></div></div>
+    <div class="picker" data-for="race"><span>Opponents</span><div class="num"><input type="number" id="ai" min="1" aria-label="opponents"><span class="dim" id="ai-max"></span></div></div>
+  </div>
+  <div class="grid-box" data-for="race">
+    <h3 id="grid-head">The grid</h3>
+    <ol class="grid-list" id="grid" aria-label="the grid"></ol>
+  </div>
+  <div class="go">
+    <div class="checker" aria-hidden="true"></div>
+    <button id="drive" title="Ctrl+G"><span class="disp">DRIVE</span></button>
+    <div class="hint"><span id="drive-hint">Content Manager starts Assetto Corsa with this race</span><span>Ctrl+G</span></div>
+  </div>
+</aside>
+
+<script src="../closer.js"></script>
+<script src="../titlebar.js"></script>
+<script src="controller.js"></script>
+<script src="nav.js"></script>
+<script src="demo.js"></script>
+<script src="page.js"></script>
+</body>
+</html>

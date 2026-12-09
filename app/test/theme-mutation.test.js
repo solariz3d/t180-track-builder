@@ -23,7 +23,7 @@ const MUTATIONS = [
   // Settings ▸ Theme, read by the head and resolved by skinFor
   { id: 'T14 the head ignores a saved theme', file: 'index.html', from: 'if (names.indexOf(theme) >= 0) r = ', to: 'if (false) r = ', caughtBy: 'D394: the head reads the saved theme' },
   // CHANGED: the head also takes skyline-night; the anchor follows the line. CHANGED: it also takes music by name (nothing saved is SIGIL now); the anchor follows
-  { id: 'T15 the head takes any saved text as a theme', file: 'index.html', from: "if (saved === 'music' || saved === 'sigil' || saved === 'skyline-night' || names.indexOf(saved) >= 0) theme = saved;", to: "theme = saved || 'sigil';", caughtBy: 'D394: the head reads the saved theme' },
+  { id: 'T15 the head takes any saved text as a theme', file: 'index.html', from: "if (saved === 'music' || saved === 'sigil' || saved === 'skyline-night' || saved === 'hub' || names.indexOf(saved) >= 0) theme = saved;", to: "theme = saved || 'sigil';", caughtBy: 'D394: the head reads the saved theme' },
   { id: 'T16 sigil shows a skin', file: 'lib/theme.js', from: "if (choice === 'sigil') return null;", to: '', caughtBy: 'D394: Settings ▸ Theme has seven choices' },   // CHANGED: the row's title says seven now
   // CHANGED: the anchor follows the code (melodyOf names SIGIL's own melody too)
   { id: 'T17 Skyline Night plays a melody of its own name', file: 'lib/theme.js', from: "(NIGHT[look] || (THEMES.includes(look) || look === SIGIL ? look : null))", to: "(THEMES.includes(look) || look === SIGIL || look in NIGHT ? look : null)", caughtBy: 'D405: Skyline Night is a sixth look' },
@@ -37,7 +37,8 @@ const MUTATIONS = [
   { id: 'T10 a missing token is black, not today\'s colour', file: 'lib/tokens.js', from: 'if (!c) return fallback;', to: "if (!c) return '#000000';", caughtBy: 'the reader falls back' },
   { id: 'T11 an unreadable token is not reported', file: 'lib/tokens.js', from: "if (v && !c && !said.has(name)) { said.add(name); say(", to: 'if (false) { say(', caughtBy: 'the reader falls back' },
   { id: 'T12 the 3D sky ignores the skin', file: 'preview/renderer.js', from: 'if (t.sky) clear = t.sky;', to: '', caughtBy: 'SIGIL\'s 3D frame is the same' },
-  { id: 'T13 SIGIL\'s grid token drifts from the literal', file: 'index.html', from: '--ground-grid: color(srgb 0.2 0.23 0.28)', to: '--ground-grid: color(srgb 0.2 0.23 0.29)', caughtBy: 'SIGIL\'s tokens are today\'s literals' },
+  // AMENDED (L315 addendum 6, one copy): SIGIL's tokens are app/lib/tokens.css now, which the page links
+  { id: 'T13 SIGIL\'s grid token drifts from the literal', file: 'lib/tokens.css', from: '--ground-grid: color(srgb 0.2 0.23 0.28)', to: '--ground-grid: color(srgb 0.2 0.23 0.29)', caughtBy: 'SIGIL\'s tokens are today\'s literals' },
   // The sky pass (app/preview/renderer.js, app/preview/sky/, app/preview/preview.js, app/lib/tokens.js word())
   { id: 'S1 the sky follows the camera\'s position', test: 'sky.test.js', file: 'preview/renderer.js', from: 'eye: [0, 0, 0], target: pose.target.map((v, i) => v - pose.eye[i]) }', to: 'eye: pose.eye, target: pose.target }', caughtBy: 'moving or zooming without turning' },
   { id: 'S2 the rays turn the other way', test: 'sky.test.js', file: 'preview/renderer.js', from: 'right: r.map((v, i) => (v - c[i]) * s)', to: 'right: r.map((v, i) => (c[i] - v) * s)', caughtBy: 'a sky feature moves on screen' },

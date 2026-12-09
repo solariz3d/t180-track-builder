@@ -1,0 +1,372 @@
+// app/home/controller.js: the hub's Home (the T-180 HUB window, L315 P1), its state and actions with NO DOM and no Tauri. node --test app/test/home-controller.test.js
+//
+// The page (app/home/page.js) draws this state and calls these actions; the native side is reached only through the `invoke` it is given, so the
+// tests drive it headless with the five commands mocked. The five commands are written by other panes in parallel (L315), their names fixed:
+//   home_scan()          -> { ac_root: string|null, cars: [...], tracks: [...] }                        (A, src-tauri/src/home.rs)
+//   home_media()         -> { replays: [...], screenshots: [...] }                                      (A)
+//   launch_race({spec})  -> { ok: true } | { ok: false, kind: '<kind>', message }                       (B, src-tauri/src/launch.rs; its RaceSpec is spec() below)
+//   launch_result()      -> { state: 'waiting'|'done'|'none', result: <race_out.json>|null }           (B)
+//   home_image({path})   -> 'data:image/<type>;base64,...' | throws 'refused: ...' / 'no such picture'   (A, addendum 1 of L315; path as home_scan gave it)
+// Every field they return is read as optional: a missing name falls back to the id, a missing layout list is one default layout, an unknown error
+// kind is shown with its own message. A command that is not there at all (the page run before landing, or outside the app) is an error state too,
+// never a throw out of an action.
+//
+// THE RACE IS NOT PRETENDED (L314, p-l314-cmprobe-B §2): Content Manager deletes out\race_out.json when a race starts and leaves its own
+// finished-race window open after it, and the call's return says nothing about the race's end. So after DRIVE the launch is `waiting` (handed to
+// Content Manager, no result yet), never "racing"; it becomes `done` only when launch_result says a NEW result is in, and the person can stop
+// waiting at any time. The last result is kept until the next one replaces it.
+//
+// THE CAR SLOT (addendum 1, his 02:43): the car window is a slot a later lap (L316) fills with a live 3D showroom. The selection here (car, skin) is
+// state of its own; what the slot draws is the page's business (`carView()` gives the still it may draw), so a canvas can replace the still without
+// any change to this file.
+//
+//   const home = createHomeController({ invoke, store, now })
+//   home.state                 the whole state (read only; replaced, never mutated, on each change)
+//   home.subscribe(fn)         fn(state) after each change; returns the unsubscribe
+//   home.scan()                home_scan, then home_media; keeps the saved choice where it still exists
+//   home.selectCar(id) / selectSkin(id) / selectTrack(id) / selectLayout(id)
+//   home.setMode(m) / setTime('HH:MM') / setAi(n) / setLaps(n) / setMinutes(n) / setAiLevel(n) / setWeather(id) / setFx(bool)
+//   home.grid()                the race's grid as B writes it (the AI first, the player last), [] outside a race
+//   home.image(path)           home_image for a picture home_scan named by path: the data: image, or null; one read per path, kept
+//   home.spec()                the launch_race spec for the current choice, or null with home.blocked() saying why
+//   home.drive()               launch_race; -> the launch state
+//   home.poll()                launch_result while waiting; the page calls it on a timer
+//   home.stopWaiting()         stop waiting for a result (the result, if it comes later, is not read)
+//   home.fxOn(reducedMotion)   the racing FX run only when the system does not ask for reduced motion AND the hub's switch is on
+(function () {
+'use strict';
+
+const STORE_KEY = 't180.home.v1';
+const MODES = Object.freeze(['practice', 'hotlap', 'race']);
+const TIME_MIN = 8 * 60, TIME_MAX = 18 * 60, TIME_STEP = 5;   // AC's sun runs 08:00 to 18:00 (inferred from CM's Quick Drive slider)
+const AI_DEFAULT_MAX = 23;   // when a layout does not say its pit boxes; a layout's own count wins (one box is the player's)
+const LIMITS = Object.freeze({ laps: [1, 99], minutes: [1, 240], aiLevel: [60, 100] });   // aiLevel: B takes 0 to 100; under 60 is not a race worth offering
+const DEFAULTS = Object.freeze({ mode: 'practice', time: '14:00', ai: 5, laps: 5, minutes: 15, aiLevel: 90, weather: '3_clear', fx: true });   // 90 and 3_clear: B's own defaults
+/** AC's own weathers (content/weather's folders in a stock install, listed read only on L), the spec's weather is the folder's name; B refuses one not installed. */
+const WEATHERS = Object.freeze([
+  ['1_heavy_fog', 'Heavy fog'], ['2_light_fog', 'Light fog'], ['3_clear', 'Clear'], ['4_mid_clear', 'Mostly clear'],
+  ['5_light_clouds', 'Light clouds'], ['6_mid_clouds', 'Cloudy'], ['7_heavy_clouds', 'Overcast'],
+].map(([id, name]) => Object.freeze({ id, name })));
+const IMAGE_KEEP = 24;   // the pictures kept read (a track's can be 10 MB, A §home_image): the newest 24 paths
+const KNOWN_ERRORS = Object.freeze(['cm_not_found', 'ac_not_found']);
+
+const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+const int = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.round(n) : null; };
+const clamp = (n, [lo, hi]) => Math.min(hi, Math.max(lo, n));
+/** A still the window may draw: only a data: image (the window's policy allows img-src 'self' data:, tauri.conf.json). Anything else is null. */
+const still = (v) => (typeof v === 'string' && /^data:image\/(png|jpe?g|webp|gif|bmp);base64,/i.test(v) ? v : null);
+/** A picture's file path, as home_scan gives it (A: skins/<id>/preview.jpg, a layout's preview.png): kept for the slot to read once the native side can hand it over. */
+const pathOf = (v) => (typeof v === 'string' && v.trim() && !/^data:/i.test(v) ? v.trim() : null);
+
+function normSkins(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const s of list) {
+    const id = typeof s === 'string' ? str(s) : s && str(s.id);
+    if (id && !out.some((x) => x.id === id)) out.push({ id, name: (s && str(s.name)) || id, preview: s && typeof s === 'object' ? still(s.preview) : null, previewPath: s && typeof s === 'object' ? pathOf(s.preview) : null });
+  }
+  return out;
+}
+function normCar(c) {
+  const id = c && str(c.id);
+  if (!id) return null;
+  return { id, name: str(c.name) || id, brand: str(c.brand), skins: normSkins(c.skins), preview: still(c.preview), previewPath: pathOf(c.preview) };
+}
+function normLayouts(t) {
+  const list = Array.isArray(t.layouts) ? t.layouts : [];
+  const out = [];
+  for (const l of list) {
+    if (!l || typeof l !== 'object') continue;
+    const id = l.id == null ? null : str(l.id);
+    if (out.some((x) => x.id === id)) continue;
+    const pit = int(l.pitboxes);
+    out.push({ id, name: str(l.name) || id || str(t.name) || 'Default', pitboxes: pit && pit > 0 ? pit : null, length: l.length == null || l.length === '' ? null : String(l.length).trim(), preview: still(l.preview) || still(l.outline), previewPath: pathOf(l.preview) || pathOf(l.outline) });
+  }
+  if (!out.length) { const pit = int(t.pitboxes); out.push({ id: null, name: str(t.name) || 'Default', pitboxes: pit && pit > 0 ? pit : null, length: null, preview: still(t.preview), previewPath: pathOf(t.preview) }); }
+  return out;
+}
+function normTrack(t) {
+  const id = t && str(t.id);
+  if (!id) return null;
+  return { id, name: str(t.name) || id, layouts: normLayouts(t), preview: still(t.preview), previewPath: pathOf(t.preview) };
+}
+const byName = (a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.id.localeCompare(b.id);
+
+/** 'HH:MM' on the 5-minute grid inside AC's day, or null. */
+function parseTime(v) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(v == null ? '' : v).trim());
+  if (!m) return null;
+  const h = Number(m[1]), mi = Number(m[2]);
+  if (h > 23 || mi > 59) return null;
+  const t = clamp(Math.round((h * 60 + mi) / TIME_STEP) * TIME_STEP, [TIME_MIN, TIME_MAX]);
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+}
+
+/** A lap time in ms as m:ss.mmm. */
+function lapText(ms) {
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  const m = Math.floor(ms / 60000), s = Math.floor((ms % 60000) / 1000), r = Math.round(ms % 1000);
+  return `${m}:${String(s).padStart(2, '0')}.${String(r).padStart(3, '0')}`;
+}
+
+const SESSION_TYPES = { 1: 'Practice', 2: 'Qualifying', 3: 'Race', 4: 'Hotlap', 5: 'Time attack', 6: 'Drift', 7: 'Drag' };   // AC's numbering (inferred; only 1 was seen, L314 §2.5)
+/**
+ * race_out.json, read loosely (L314 §2.5: the extras' shape varies; the inner lap fields were not seen): the player's car, the track, and per session
+ * its kind, laps and the player's best lap. Player 0 is the driver (AC writes the player first). -> null when nothing in it reads.
+ */
+function summarize(r) {
+  if (!r || typeof r !== 'object') return null;
+  const player = Array.isArray(r.players) && r.players[0] && typeof r.players[0] === 'object' ? r.players[0] : {};
+  const lapsOf = (s) => (Array.isArray(s.laps) ? s.laps.filter((l) => l && typeof l === 'object' && (l.car == null || Number(l.car) === 0)) : []);
+  const sessions = (Array.isArray(r.sessions) ? r.sessions : []).filter((s) => s && typeof s === 'object').map((s) => {
+    const laps = lapsOf(s);
+    const totals = Array.isArray(s.lapstotal) ? s.lapstotal : [];
+    const count = int(totals[0]) != null ? int(totals[0]) : laps.length;
+    const times = [];
+    for (const b of Array.isArray(s.bestLaps) ? s.bestLaps : []) if (b && (b.car == null || Number(b.car) === 0) && Number(b.time) > 0) times.push(Number(b.time));
+    for (const l of laps) if (Number(l.time) > 0 && !(Number(l.cuts) > 0)) times.push(Number(l.time));
+    const best = times.length ? Math.min(...times) : null;
+    return { name: str(s.name), kind: SESSION_TYPES[int(s.type)] || 'Session', laps: count, bestMs: best, best: lapText(best) };
+  });
+  const bests = sessions.map((s) => s.bestMs).filter((x) => x != null);
+  const out = { car: str(player.car), skin: str(player.skin), track: str(r.track), sessions, bestMs: bests.length ? Math.min(...bests) : null };
+  out.best = lapText(out.bestMs);
+  return out.car || out.track || sessions.length ? out : null;
+}
+
+function errorOf(e) {
+  const message = e && e.message ? String(e.message) : String(e);
+  // A command the native side does not have yet (the page run before A's and B's commands land) says so by name, not as a crash
+  if (/not found|unknown command|did not find|no native side/i.test(message)) return { kind: 'no_native', message };
+  return { kind: 'invoke_failed', message };
+}
+
+function createHomeController({ invoke, store = null, now = () => Date.now() } = {}) {
+  if (typeof invoke !== 'function') throw new Error('HOME_INVOKE: createHomeController needs invoke(cmd, args)');
+  const saved = (() => { try { const t = store && store.getItem(STORE_KEY); return t ? JSON.parse(t) || {} : {}; } catch (e) { return {}; } })();
+  const pick = {
+    car: str(saved.car), skin: str(saved.skin), track: str(saved.track), layout: saved.layout == null ? null : str(saved.layout),
+  };
+  let state = {
+    scan: { status: 'idle', acRoot: null, error: null },
+    cars: [], tracks: [],
+    media: { status: 'idle', replays: null, screenshots: null, error: null },
+    choice: { car: null, skin: null, track: null, layout: null },
+    race: {
+      mode: MODES.includes(saved.mode) ? saved.mode : DEFAULTS.mode,
+      time: parseTime(saved.time) || DEFAULTS.time,
+      ai: int(saved.ai) != null ? Math.max(1, int(saved.ai)) : DEFAULTS.ai,
+      laps: int(saved.laps) != null ? clamp(int(saved.laps), LIMITS.laps) : DEFAULTS.laps,
+      minutes: int(saved.minutes) != null ? clamp(int(saved.minutes), LIMITS.minutes) : DEFAULTS.minutes,
+      aiLevel: int(saved.aiLevel) != null ? clamp(int(saved.aiLevel), LIMITS.aiLevel) : DEFAULTS.aiLevel,
+      weather: WEATHERS.some((w) => w.id === saved.weather) ? saved.weather : DEFAULTS.weather,
+    },
+    fx: typeof saved.fx === 'boolean' ? saved.fx : DEFAULTS.fx,
+    launch: { status: 'idle', error: null, handedAt: null, spec: null },
+    last: null,   // { at, summary } the last result read, kept until the next replaces it
+  };
+  const subs = new Set();
+  function persist() {
+    if (!store) return;
+    const c = state.choice, r = state.race;
+    try { store.setItem(STORE_KEY, JSON.stringify({ car: c.car || pick.car, skin: c.skin || pick.skin, track: c.track || pick.track, layout: c.track ? c.layout : pick.layout, ...r, fx: state.fx })); } catch (e) { /* a blocked store: the session keeps it */ }
+  }
+  function set(patch, save = true) {
+    state = { ...state, ...patch };
+    if (save) persist();
+    for (const fn of [...subs]) fn(state);
+    return state;
+  }
+
+  const car = (id = state.choice.car) => state.cars.find((c) => c.id === id) || null;
+  const track = (id = state.choice.track) => state.tracks.find((t) => t.id === id) || null;
+  const layout = () => { const t = track(); return t ? t.layouts.find((l) => l.id === state.choice.layout) || t.layouts[0] : null; };
+  const aiMax = () => { const l = layout(); return l && l.pitboxes ? Math.max(1, l.pitboxes - 1) : AI_DEFAULT_MAX; };
+
+  function choose(cars, tracks, want) {
+    const c = cars.find((x) => x.id === want.car) || cars[0] || null;
+    const skin = c ? ((c.skins.find((s) => s.id === want.skin) || c.skins[0] || {}).id || null) : null;
+    const t = tracks.find((x) => x.id === want.track) || tracks[0] || null;
+    const l = t ? (t.layouts.find((x) => x.id === want.layout) || t.layouts[0]) : null;
+    return { car: c ? c.id : null, skin, track: t ? t.id : null, layout: l ? l.id : null };
+  }
+
+  async function scan() {
+    if (state.scan.status === 'scanning') return state;
+    const want = { car: state.choice.car || pick.car, skin: state.choice.skin || pick.skin, track: state.choice.track || pick.track, layout: state.choice.track ? state.choice.layout : pick.layout };
+    set({ scan: { ...state.scan, status: 'scanning', error: null } }, false);
+    let r;
+    try { r = await invoke('home_scan'); } catch (e) { return set({ scan: { status: 'error', acRoot: null, error: errorOf(e) } }, false); }
+    const acRoot = r && str(r.ac_root);
+    if (!acRoot) return set({ scan: { status: 'done', acRoot: null, error: null }, cars: [], tracks: [], choice: { car: null, skin: null, track: null, layout: null } }, false);
+    const cars = (Array.isArray(r.cars) ? r.cars : []).map(normCar).filter(Boolean).filter((c, i, a) => a.findIndex((x) => x.id === c.id) === i).sort(byName);
+    const tracks = (Array.isArray(r.tracks) ? r.tracks : []).map(normTrack).filter(Boolean).filter((t, i, a) => a.findIndex((x) => x.id === t.id) === i).sort(byName);
+    set({ scan: { status: 'done', acRoot, error: null }, cars, tracks, choice: choose(cars, tracks, want) });
+    set({ race: { ...state.race, ai: Math.min(state.race.ai, aiMax()) } });
+    await media();
+    return state;
+  }
+
+  async function media() {
+    set({ media: { ...state.media, status: 'reading', error: null } }, false);
+    try {
+      const m = await invoke('home_media');
+      return set({ media: { status: 'done', replays: Array.isArray(m && m.replays) ? m.replays.length : 0, screenshots: Array.isArray(m && m.screenshots) ? m.screenshots.length : 0, error: null } }, false);
+    } catch (e) { return set({ media: { status: 'error', replays: null, screenshots: null, error: errorOf(e) } }, false); }
+  }
+
+  function selectCar(id) {
+    const c = car(id); if (!c) return state;
+    const keep = c.skins.find((s) => s.id === state.choice.skin);
+    return set({ choice: { ...state.choice, car: c.id, skin: keep ? keep.id : (c.skins[0] ? c.skins[0].id : null) } });
+  }
+  function selectSkin(id) {
+    const c = car(); if (!c || !c.skins.some((s) => s.id === id)) return state;
+    return set({ choice: { ...state.choice, skin: id } });
+  }
+  function selectTrack(id) {
+    const t = track(id); if (!t) return state;
+    set({ choice: { ...state.choice, track: t.id, layout: t.layouts[0].id } });
+    return set({ race: { ...state.race, ai: Math.min(state.race.ai, aiMax()) } });
+  }
+  function selectLayout(id) {
+    const t = track(); if (!t || !t.layouts.some((l) => l.id === id)) return state;
+    set({ choice: { ...state.choice, layout: id } });
+    return set({ race: { ...state.race, ai: Math.min(state.race.ai, aiMax()) } });
+  }
+  function setMode(m) { return MODES.includes(m) ? set({ race: { ...state.race, mode: m } }) : state; }
+  function setTime(v) { const t = parseTime(v); return t ? set({ race: { ...state.race, time: t } }) : state; }
+  function setAi(n) { const v = int(n); return v == null ? state : set({ race: { ...state.race, ai: clamp(v, [1, aiMax()]) } }); }
+  function setLaps(n) { const v = int(n); return v == null ? state : set({ race: { ...state.race, laps: clamp(v, LIMITS.laps) } }); }
+  function setMinutes(n) { const v = int(n); return v == null ? state : set({ race: { ...state.race, minutes: clamp(v, LIMITS.minutes) } }); }
+  function setAiLevel(n) { const v = int(n); return v == null ? state : set({ race: { ...state.race, aiLevel: clamp(v, LIMITS.aiLevel) } }); }
+  function setWeather(id) { return WEATHERS.some((w) => w.id === id) ? set({ race: { ...state.race, weather: id } }) : state; }
+  function setFx(on) { return set({ fx: !!on }); }
+
+  /** Why DRIVE cannot run now, or null. */
+  function blocked() {
+    if (state.scan.status === 'idle' || state.scan.status === 'scanning') return 'scanning';
+    if (state.scan.status === 'error') return 'scan_failed';
+    if (!state.scan.acRoot) return 'ac_not_found';
+    if (!state.cars.length) return 'no_cars';
+    if (!state.tracks.length) return 'no_tracks';
+    if (!car() || !track()) return 'no_choice';
+    if (state.launch.status === 'starting' || state.launch.status === 'waiting') return 'busy';
+    return null;
+  }
+  function spec() {
+    if (blocked()) return null;
+    const r = state.race, l = layout();
+    // B's RaceSpec (src-tauri/src/launch.rs, camelCase): skin and layout empty for none; minutes and laps only where the session takes them (u32 fields with
+    // a default, so they are left out, never null); aiCount 0 but in a race; hour a number, 8 to 18, minutes as its fraction
+    const [h, m] = r.time.split(':').map(Number);
+    const out = { car: state.choice.car, skin: state.choice.skin || '', track: state.choice.track, layout: (l && l.id) || '', session: r.mode, aiCount: r.mode === 'race' ? clamp(r.ai, [1, aiMax()]) : 0, hour: h + m / 60, weather: r.weather };
+    if (r.mode === 'practice') out.minutes = r.minutes;
+    if (r.mode === 'race') { out.laps = r.laps; out.aiLevel = r.aiLevel; }
+    return out;
+  }
+
+  async function drive() {
+    const s = spec();
+    if (!s) return state.launch;
+    set({ launch: { status: 'starting', error: null, handedAt: null, spec: s } }, false);
+    let r;
+    try { r = await invoke('launch_race', { spec: s }); } catch (e) { set({ launch: { status: 'error', error: errorOf(e), handedAt: null, spec: s } }, false); return state.launch; }
+    if (r && r.ok === true) { set({ launch: { status: 'waiting', error: null, handedAt: now(), spec: s } }, false); return state.launch; }
+    const kind = (r && (str(r.kind) || str(r.error))) || 'unknown';   // B answers { ok: false, kind, message }
+    set({ launch: { status: 'error', error: { kind, message: (r && str(r.message)) || null }, handedAt: null, spec: s } }, false);
+    return state.launch;
+  }
+
+  async function poll() {
+    if (state.launch.status !== 'waiting') return state.launch;
+    const handed = state.launch.handedAt;
+    let r;
+    try { r = await invoke('launch_result'); } catch (e) { return state.launch; }   // a failed read is tried again on the next tick
+    if (state.launch.status !== 'waiting' || state.launch.handedAt !== handed) return state.launch;   // stopped, or a new race, while it was read
+    const st = r && r.state;
+    if (st === 'done') {
+      const summary = summarize(r.result);
+      set({ launch: { ...state.launch, status: summary ? 'done' : 'noresult' }, last: summary ? { at: now(), summary } : state.last }, false);
+    } else if (st === 'none') {
+      set({ launch: { ...state.launch, status: 'noresult' } }, false);   // the native side holds no race: say so, never keep waiting
+    }
+    return state.launch;
+  }
+
+  function stopWaiting() {
+    if (state.launch.status !== 'waiting' && state.launch.status !== 'starting') return state.launch;
+    set({ launch: { status: 'idle', error: null, handedAt: null, spec: null } }, false);
+    return state.launch;
+  }
+
+  /**
+   * The grid of a race as B's race.ini puts it (src-tauri/src/launch.rs race_ini): CAR_1.. are the AI, each named AI <n> in the player's car (the spec
+   * sends no aiCar) at the one AI level, their skins the car's skins in folder-name order, taken in turn; the player starts last (STARTING_POSITION n + 1).
+   * -> [{ pos, you, name, car, skin, level }], [] outside a race or with no car.
+   */
+  function grid() {
+    const c = car(); if (state.race.mode !== 'race' || !c) return [];
+    const n = clamp(state.race.ai, [1, aiMax()]), skins = c.skins.map((s) => s.id).sort();
+    const nameOf = (id) => (c.skins.find((s) => s.id === id) || {}).name || id;
+    const out = [];
+    for (let i = 0; i < n; i++) { const sk = skins.length ? skins[i % skins.length] : null; out.push({ pos: i + 1, you: false, name: `AI ${i + 1}`, car: c.name, skin: sk && nameOf(sk), level: state.race.aiLevel }); }
+    const mine = c.skins.find((s) => s.id === state.choice.skin);
+    out.push({ pos: n + 1, you: true, name: 'You', car: c.name, skin: mine ? mine.name : null, level: null });
+    return out;
+  }
+
+  // home_image, once per path: the read in flight is shared, its answer kept (the newest IMAGE_KEEP paths); a refusal or a missing file is null, kept too,
+  // with its words (imageError), so a picture that is not there is not asked for again on every paint
+  const images = new Map();
+  function image(path) {
+    const p = pathOf(path); if (!p) return Promise.resolve(null);
+    const had = images.get(p);
+    if (had) { images.delete(p); images.set(p, had); return had.read; }
+    const entry = { error: null };
+    entry.read = Promise.resolve().then(() => invoke('home_image', { path: p })).then((v) => {
+      const ok = still(v); if (!ok) entry.error = 'the answer was not a picture'; return ok;
+    }, (e) => { entry.error = e && e.message ? String(e.message) : String(e); return null; });
+    images.set(p, entry);
+    while (images.size > IMAGE_KEEP) images.delete(images.keys().next().value);
+    return entry.read;
+  }
+  const imageError = (path) => { const e = images.get(pathOf(path)); return e ? e.error : null; };
+
+  /** The track card's picture: the layout's own, else the track's; a data: still, or the file's path. */
+  function trackView() {
+    const t = track(), l = layout(); if (!t) return { still: null, stillPath: null };
+    return { still: (l && l.preview) || t.preview, stillPath: (l && l.previewPath) || t.previewPath };
+  }
+
+  /** race_out.json's track, '<track id>-<layout id>' (L314 §2.5) or a bare id, as the names the scan gave; the text itself when no track matches. */
+  function trackLabel(text) {
+    const t = str(text); if (!t) return null;
+    const hit = state.tracks.filter((x) => t === x.id || t.startsWith(`${x.id}-`)).sort((a, b) => b.id.length - a.id.length)[0];
+    if (!hit) return t;
+    if (t === hit.id) return hit.name;
+    const l = hit.layouts.find((x) => x.id === t.slice(hit.id.length + 1));
+    return l ? `${hit.name}, ${l.name}` : hit.name;
+  }
+
+  /** The still the car slot may draw for the chosen car and skin (the skin's own, else the car's), or null. The slot itself is the page's. */
+  function carView() {
+    const c = car(); if (!c) return { car: null, skin: null, still: null, stillPath: null };
+    const s = c.skins.find((x) => x.id === state.choice.skin) || null;
+    return { car: c.id, skin: s ? s.id : null, still: (s && s.preview) || c.preview, stillPath: (s && s.previewPath) || c.previewPath };
+  }
+
+  return {
+    get state() { return state; },
+    subscribe(fn) { if (typeof fn !== 'function') throw new Error('HOME_SUBSCRIBE: needs a function'); subs.add(fn); return () => subs.delete(fn); },
+    scan, media, selectCar, selectSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx,
+    blocked, spec, drive, poll, stopWaiting, carView, trackView, trackLabel, grid, image, imageError,
+    car: () => car(), track: () => track(), layout, aiMax,
+    fxOn: (reducedMotion) => !reducedMotion && state.fx,
+  };
+}
+
+const api = { createHomeController, summarize, lapText, parseTime, MODES, STORE_KEY, KNOWN_ERRORS, TIME_MIN, TIME_MAX, TIME_STEP, WEATHERS, LIMITS };
+if (typeof module !== 'undefined' && module.exports) module.exports = api;
+else if (typeof window !== 'undefined') window.T180Home = Object.assign(window.T180Home || {}, api);
+})();

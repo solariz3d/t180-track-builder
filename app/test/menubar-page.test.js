@@ -49,7 +49,9 @@ const { onGitHub, ON_GITHUB } = require('../../test/on_github.js');
 const LOAD_TRIES = ON_GITHUB ? 600 : 150;   // tries of 200 ms for the page to mount: 30 s here, 120 s on GitHub's runner, where it mounts slowly with four test files at once (run 41322567365: rows 9 and 10 waited out 30 s)
 const GH_PAGE = onGitHub('the page did not mount within the row\'s own wait there, with four test files at once on a shared runner (run 41316657421: "the page in a 979 px frame at 125% mounted its menus" false; run 41282043829: rows 16 to 19b red); every other machine runs it');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.cjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.wav': 'audio/wav' };
+// AMENDED (L315 addendum 6): .css as text/css, as the app's webview serves it; Chrome applies no stylesheet served as octet-stream, so the skins and now the
+// page's shared tokens and controls (app/lib/tokens.css, chrome.css) were never applied here
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.cjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.wav': 'audio/wav' };
 
 let srv, ch, ws, dir, base, send, ev, errors = [], onEvent = null;
 test.before(async () => {
@@ -97,7 +99,8 @@ test('row 1: the bar reads File, Edit, Build, Track, Pieces, View, Settings, the
   await load();
   const bar = await ev("return [...document.querySelector('header').children].map((e) => e.tagName === 'DETAILS' ? e.querySelector('summary').textContent.replace(/[▾\\s]+$/, '').trim() : e.id).filter(Boolean);");
   const menus = bar.filter((x) => !/^(name|status|install|winctl|new|save|open|versions)$/.test(x));
-  assert.deepEqual(menus, ['File', 'Edit', 'Build', 'Track', 'Pieces', 'View', 'Settings']);
+  // AMENDED: the rule changed by name (L315): the HUB slab, the way back to the T-180 HUB in the same window, leads the menus (app/menubar/menubar.js)
+  assert.deepEqual(menus, ['hub-slab', 'File', 'Edit', 'Build', 'Track', 'Pieces', 'View', 'Settings']);
   assert.ok(bar.indexOf('install') > bar.indexOf('Settings'), `Export to Assetto Corsa comes after Settings: ${bar.join(', ')}`);
   assert.equal(await ev("return document.getElementById('more');"), null, 'no ⋯ menu');
   for (const id of ['new', 'name', 'save', 'open', 'versions', 'pieces', 'pieces-bin', 'install', 'export', 'testexport', 'more-install', 'sound-row', 'sound-mute', 'sound-volume', 'share', 'status']) assert.ok(await ev(`return !!document.getElementById('${id}');`), `#${id} is on the page`);

@@ -54,8 +54,8 @@
 [data-theme="aurora"] .more[open] > summary { color: #ffffff; border-color: var(--violet); background: linear-gradient(135deg, rgba(60, 200, 160, .38), rgba(130, 90, 255, .42)); box-shadow: inset 0 1px 0 rgba(200, 240, 255, .08); }
 /* Export to Assetto Corsa: the one call to action, lit like the curtain itself: the curtain's gradient is its fill, with no glow; at r2, as every control here
    (index.html makes it a capsule at factor 1 only) */
-[data-theme="aurora"] header #install > button { color: #03130d; border-color: #9dffd9; background: linear-gradient(100deg, #7cf7c6 0%, #6fe3d8 45%, #b9a2ff 100%); box-shadow: none; }
-[data-theme="aurora"] header #install > button:hover:not([disabled]) { background: var(--accent-hover); }   /* step 10, the solid fill hovered; the rule above outranked every hover */
+[data-theme="aurora"] header #install > button, [data-theme="aurora"] #drive { color: #03130d; border-color: #9dffd9; background: linear-gradient(100deg, #7cf7c6 0%, #6fe3d8 45%, #b9a2ff 100%); box-shadow: none; }
+[data-theme="aurora"] header #install > button:hover:not([disabled]), [data-theme="aurora"] #drive:hover:not([disabled]) { background: var(--accent-hover); }   /* step 10, the solid fill hovered; the rule above outranked every hover */
 [data-theme="aurora"] #winctl button { background: transparent; border-color: transparent; border-radius: 0; box-shadow: none; }
 [data-theme="aurora"] #win-min:hover, [data-theme="aurora"] #win-max:hover { background: rgba(111, 245, 192, .12); box-shadow: none; }
 [data-theme="aurora"] #win-close:hover { background: #b0303a; box-shadow: none; }

@@ -12,7 +12,7 @@
       {
         "label": "main",
         "title": "T-180 Track Builder",
-        "url": "app/index.html",
+        "url": "app/home/index.html",
         "width": 1400,
         "height": 860,
         "minWidth": 900,

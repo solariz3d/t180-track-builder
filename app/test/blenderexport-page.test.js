@@ -11,7 +11,9 @@ const REPO = path.join(__dirname, '..', '..');
 const CHROME = chromePath();
 const skip = CHROME ? false : 'no Chrome here (set CHROME_PATH): the page is tested in headless Chrome';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.cjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.wav': 'audio/wav' };
+// AMENDED (L315 addendum 6): .css as text/css, as the app's webview serves it; Chrome applies no stylesheet served as octet-stream, so the skins and now the
+// page's shared tokens and controls (app/lib/tokens.css, chrome.css) were never applied here
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.cjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.wav': 'audio/wav' };
 
 let srv, ch, ws, dir, send, ev, errors = [];
 test.before(async () => {

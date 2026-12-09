@@ -101,7 +101,9 @@ test('the title bar still reads "T-180 Track Builder", now as the wordmark: the 
   assert.equal(h1.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(), 'T-180 Track Builder', 'the h1\'s text');
   assert.match(h1, /<span class="wm-name" data-tauri-drag-region>T-180<\/span>/, 'the name, in its own span, still a drag handle');
   assert.match(h1, /<span class="wm-rest" data-tauri-drag-region>Track Builder<\/span>/, 'the rest, in its own span, still a drag handle');
-  const css = (html.match(/header h1 \.wm-rest[^{]*\{[^}]*\}/g) || []).join('\n');
+  // AMENDED (L315 addendum 6, one copy): the page's tokens and shared controls moved, word for word, into app/lib/tokens.css and app/lib/chrome.css, which
+  // app/index.html links before its own <style>; the page's CSS is read as the three, in that cascade order
+  const css = ((fs.readFileSync(path.join(ROOT, 'app', 'lib', 'chrome.css'), 'utf8') + '\n' + html).match(/header h1 \.wm-rest[^{]*\{[^}]*\}/g) || []).join('\n');
   assert.ok(css, 'the rest has its own rule');
   assert.match(css, /var\(--hair\)/, 'the rule between them is the theme\'s hairline token');
   assert.match(css, /var\(--dim\)/, 'the rest is the theme\'s dim token');
