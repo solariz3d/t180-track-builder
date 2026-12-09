@@ -1,0 +1,16 @@
+/* app/home/settings/settings.css: the hub's Settings page (L318, pane E). Layout only: every colour, face and corner is a builder token, and the
+   builder's controls (button, input, select, .picker, .tab, .card) keep the builder's own look (DESIGN.md; app/test/home-settings.test.js runs
+   design-tokens.test.js over this folder). */
+.hs { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 14px; height: 100%; min-height: 0; }
+.hs-nav { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; min-height: 0; }
+.hs-nav .tab { --slab-h: 28px; text-align: left; }
+.hs-body { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; padding-right: 4px; }
+.hs-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; position: sticky; top: 0; z-index: 2; }
+.hs-note { flex-basis: 100%; }
+.hs-note:empty { display: none; }
+.hs-row { grid-template-columns: minmax(160px, 260px) minmax(0, 1fr); }
+.hs-row.hs-dirty > span { color: var(--accent); }
+.hs-level { display: grid; grid-template-columns: minmax(0, 1fr) 56px; gap: 10px; align-items: center; }
+.hs-level output { text-align: right; font-family: var(--mono); }
+.hs-ro { display: grid; grid-template-columns: minmax(160px, 320px) minmax(0, 1fr); gap: 4px 12px; margin: 8px 0; }
+.hs-ro > span { overflow-wrap: anywhere; }

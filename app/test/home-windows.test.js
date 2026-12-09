@@ -150,8 +150,10 @@ test('the hub wears every look the builder has, and both pages link the one copy
   const linksOf = (html) => [...html.matchAll(/<link rel="stylesheet" href="([^"]+)">|<style>/g)].map((m) => m[1] || '<style>');
   const hub = linksOf(read(HOME, 'index.html')), builder = linksOf(read(APP, 'index.html'));
   for (const look of TH.LOOKS) assert.ok(hub.includes(`../themes/${look}.css`), `the hub links ${look}.css`);
-  assert.deepEqual(hub.slice(0, 3), ['../lib/tokens.css', '../lib/chrome.css', 'home.css'], 'the hub: the tokens, the controls, then its own layout');
-  assert.ok(hub.slice(3).every((h) => h.startsWith('../themes/')), 'then the skins, which outrank the page');
+  // AMENDED (D707, pane E): the hub's own layout is now two files, home.css and its Settings page's settings/settings.css (L318); both stay
+  // before the skins, so the skins still outrank the page
+  assert.deepEqual(hub.slice(0, 4), ['../lib/tokens.css', '../lib/chrome.css', 'home.css', 'settings/settings.css'], 'the hub: the tokens, the controls, then its own layout');
+  assert.ok(hub.slice(4).every((h) => h.startsWith('../themes/')), 'then the skins, which outrank the page');
   assert.deepEqual(builder.slice(0, 3), ['lib/tokens.css', 'lib/chrome.css', '<style>'], 'the builder: the same two files before its own <style>');
   assert.ok(builder.slice(3).every((h) => h.startsWith('themes/')), 'then the skins');
   assert.doesNotMatch(read(HOME, 'home.css'), /:root\s*\{/, 'the hub defines no tokens');

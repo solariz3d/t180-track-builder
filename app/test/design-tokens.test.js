@@ -71,7 +71,11 @@ const inlineDecls = (at, sel, text) => text.split(';').map((d) => d.trim()).filt
 function hubDecls(dir = HOME) {
   if (!fs.existsSync(dir)) return null;
   const out = [], rel = (f) => `home/${f}`;
-  for (const f of fs.readdirSync(dir).sort()) {
+  // AMENDED (D707, pane E): the hub's pages may live in sub-folders (app/home/settings/, L318); a folder was read as a file (EISDIR, the
+  // whole file crashed), so the walk now descends and holds every sub-page's style to the same rules
+  const files = (d, pre = '') => fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .flatMap((e) => (e.isDirectory() ? files(path.join(d, e.name), `${pre}${e.name}/`) : [`${pre}${e.name}`]));
+  for (const f of files(dir)) {
     const text = fs.readFileSync(path.join(dir, f), 'utf8');
     if (f.endsWith('.css')) out.push(...cssDecls(rel(f), text));
     else if (f.endsWith('.html')) {
