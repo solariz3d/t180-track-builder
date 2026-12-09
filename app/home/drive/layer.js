@@ -1,18 +1,23 @@
 // app/home/drive/layer.js: THE DRIVE MODE LAYER's DOM (L318 C, D707), drawing app/home/drive/session.js over the hub's Home (app/home/controller.js).
 //
 // TWO LAYERS (his 07:13 and 07:20, brief t180_home_launcher.md): the WORLD, edge to edge with the chosen car at its centre, and the MODE over it. This file
-// builds the mode and, until A's world lands (research/world_proto_2026-12-09/, not this pane's), a PLACEHOLDER world in its own slot, #drive-world:
-// the look's sky and ground with the chosen skin's still at the centre. The world slot is sized by the layout, never by its content (contain: strict), so
-// the world can replace the placeholder without moving the mode; mount({ world }) takes a world element the hub already has and draws no placeholder.
-// The mode keeps the centre clear for the car: the car and track at the top left, the session at the right, the conditions along the bottom, the four
-// stats and the last result on the left, presets and DRIVE in the bottom-right corner. Its root takes no pointer events, only its panels do, so a press
-// on the centre reaches the world. A later mode (the Livery editor) replaces this root whole and the world stays (unmount()).
-// Every control is the builder's (app/lib/chrome.css, DESIGN.md §5) and the layout is drive.css's, on the builder's tokens.
+// builds the mode and, until A's world lands (research/world_proto_2026-12-09/, not this pane's), a PLACEHOLDER world in its own slot, #drive-world.
+// THE BACKGROUND IS THE WINDOW (his 11:09: "a middle window where there shouldnt be one bc the background is the window for the car to sit"): the
+// placeholder is full-bleed and draws NOTHING at the centre, no still, no frame, no glow; the look's sky and ground edge to edge, or the backdrop picture
+// it is given (A's raster picture for the look) covering the whole page. The world slot is sized by the layout, never by its content (contain: strict),
+// so the world can replace the placeholder without moving the mode; mount({ world }) takes a world element the hub already has and draws no placeholder.
+// The mode keeps the centre clear for the car, with few panels (his 11:09, "way too much clutter"): the car and track with the stats line at the top left,
+// the session's tabs and fields at the top right, the conditions along the bottom, presets and DRIVE in the bottom-right corner, and the last result on
+// the left only when there is one. The less-used controls fold away behind one button each (the grid, the car and the rules, the wind). Its root takes
+// no pointer events, only its panels do, so a press on the centre reaches the world. A later mode (the Livery editor) replaces this root whole and the
+// world stays (unmount()). Every control is the builder's (app/lib/chrome.css, DESIGN.md §5) and the layout is drive.css's, on the builder's tokens.
 //
-//   const mode = T180DriveLayer.mount(host, { home, invoke, store, cmQuickDrive, fx, active, world })
+//   const mode = T180DriveLayer.mount(host, { home, invoke, store, cmQuickDrive, fx, active, world, backdrop })
 //     host          the Drive page's element; the world slot and the mode are put in it
 //     fx            optional { on() -> bool, lights() -> Promise, launchOut() -> Promise, sweep(el) }: the hub's racing FX (page.js)
 //     active        () -> bool, whether Drive is the page shown (Ctrl+G presses DRIVE only then); by default body[data-tab="drive"]
+//     backdrop      optional (look) -> picture URL or null: the placeholder's full-bleed picture for the look worn (<html data-theme>, 'sigil' when none),
+//                   asked again when the look changes; the pictures are the world's (A's), so this folder ships none
 //   mode.session    the session (session.js); mode.drive() presses DRIVE; mode.unmount() takes the mode out and stops its timers
 (function () {
 'use strict';
@@ -52,20 +57,17 @@ const MARKUP = `
     <div class="lab">Track</div><span class="disp dm-name" data-k="track-name">No track</span>
     <div class="dm-row"><label class="picker"><span>Layout</span><select data-k="layout" aria-label="layout"></select></label>
       <details class="more chooser" data-k="track-choose"><summary title="pick another T-180 track">Change track</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="tracks" data-k="track-rows"></div></div></details></div>
-    <div class="dm-thumb" data-k="track-view"><span data-k="track-none">No picture for this layout</span></div>
     <span class="dm-meta" data-k="track-meta"></span>
   </div>
-</section>
-<section class="dm-panel dm-stats" aria-label="your driving" aria-live="polite">
-  <div class="dm-four">
-    <div class="cell"><span class="lab">Best lap</span><span class="disp v" data-k="st-best">–</span><span class="dm-meta" data-k="st-best-w">this car, this track</span></div>
-    <div class="cell"><span class="lab">Best on this track</span><span class="disp v" data-k="st-track">–</span><span class="dm-meta" data-k="st-track-w">any car</span></div>
-    <div class="cell"><span class="lab">Driven in car</span><span class="disp v" data-k="st-car">–</span></div>
-    <div class="cell"><span class="lab">Driven on track</span><span class="disp v" data-k="st-trk">–</span></div>
+  <div class="dm-line" aria-label="your driving" aria-live="polite">
+    <span class="dm-stat" title="your best lap in this car on this track"><span class="lab">Best</span><span class="disp v" data-k="st-best">–</span></span>
+    <span class="dm-stat" data-k="st-track-w" title="the best lap on this track, any car"><span class="lab">Track best</span><span class="disp v" data-k="st-track">–</span></span>
+    <span class="dm-stat" title="how far you have driven this car"><span class="lab">In car</span><span class="disp v" data-k="st-car">–</span></span>
+    <span class="dm-stat" title="how far you have driven this track"><span class="lab">On track</span><span class="disp v" data-k="st-trk">–</span></span>
   </div>
   <p class="dm-meta" data-k="st-why"></p>
-  <div class="dm-result" data-k="result"></div>
 </section>
+<section class="dm-panel dm-result" data-k="result" aria-label="the last result" aria-live="polite" hidden></section>
 <section class="dm-panel dm-session" aria-label="the session">
   <div class="modes" role="group" aria-label="session">
     <button class="mode" data-mode="practice">Practice</button><button class="mode" data-mode="hotlap">Hotlap</button><button class="mode" data-mode="race">Race</button>
@@ -79,14 +81,15 @@ const MARKUP = `
     <div class="picker" data-for="race"><span>Strongest</span><div class="level"><input type="range" data-k="aiLevel" min="70" max="100" step="1" aria-label="the strongest opponent"><output data-k="aiLevel-v"></output></div></div>
     <div class="picker" data-for="race"><span>Weakest</span><div class="level"><input type="range" data-k="aiLevelMin" min="70" max="100" step="1" aria-label="the weakest opponent"><output data-k="aiLevelMin-v"></output></div></div>
   </div>
-  <div class="grid-box" data-for="race"><h3 data-k="grid-head">The grid</h3><ol class="grid-list" data-k="grid" aria-label="the grid"></ol></div>
-  <h3>Car and rules</h3>
-  <div class="pickers">
-    <div class="picker"><span>Ballast</span><div class="num"><input type="number" data-k="ballast" min="0" max="200" step="1" aria-label="ballast"><span class="dim">kg</span></div></div>
-    <div class="picker"><span>Restrictor</span><div class="num"><input type="number" data-k="restrictor" min="0" max="100" step="1" aria-label="restrictor"><span class="dim">%</span></div></div>
-    <div class="picker"><span>Fuel usage</span><div class="num"><input type="number" data-k="fuelRate" min="0" max="50" step="0.01" aria-label="fuel usage"><span class="dim">×</span></div></div>
-    <div class="picker"><span>Tyre wear</span><div class="num"><input type="number" data-k="tyreWear" min="0" max="5" step="0.01" aria-label="tyre wear"><span class="dim">×</span></div></div>
-    <div class="picker"><span>Penalties</span><div class="num"><label class="ck"><input type="checkbox" data-k="penalties"> on</label></div></div>
+  <div class="dm-folds">
+    <details class="more" data-k="grid-fold" data-for="race"><summary data-k="grid-head" title="who you race, and how strong each is">The grid ▾</summary><div class="more-menu"><ol class="grid-list" data-k="grid" aria-label="the grid"></ol></div></details>
+    <details class="more" data-k="rules-fold"><summary title="ballast, restrictor, fuel usage, tyre wear and penalties">Car and rules ▾</summary><div class="more-menu"><div class="pickers">
+      <div class="picker"><span>Ballast</span><div class="num"><input type="number" data-k="ballast" min="0" max="200" step="1" aria-label="ballast"><span class="dim">kg</span></div></div>
+      <div class="picker"><span>Restrictor</span><div class="num"><input type="number" data-k="restrictor" min="0" max="100" step="1" aria-label="restrictor"><span class="dim">%</span></div></div>
+      <div class="picker"><span>Fuel usage</span><div class="num"><input type="number" data-k="fuelRate" min="0" max="50" step="0.01" aria-label="fuel usage"><span class="dim">×</span></div></div>
+      <div class="picker"><span>Tyre wear</span><div class="num"><input type="number" data-k="tyreWear" min="0" max="5" step="0.01" aria-label="tyre wear"><span class="dim">×</span></div></div>
+      <div class="picker"><span>Penalties</span><div class="num"><label class="ck"><input type="checkbox" data-k="penalties"> on</label></div></div>
+    </div></div></details>
   </div>
 </section>
 <section class="dm-panel dm-cond" aria-label="conditions">
@@ -95,8 +98,10 @@ const MARKUP = `
   <label class="cell picker"><span class="lab">Track state</span><select data-k="trackState" aria-label="track state"></select></label>
   <div class="cell dm-wide"><span class="lab">Air</span><div class="level"><input type="range" data-k="airTemp" min="0" step="1" aria-label="air temperature"><output data-k="airTemp-v"></output></div></div>
   <div class="cell dm-wide"><span class="lab">Road <label class="ck"><input type="checkbox" data-k="roadTempCustom"> set</label></span><div class="level"><input type="range" data-k="roadTemp" min="0" step="1" aria-label="road temperature"><output data-k="roadTemp-v"></output></div></div>
-  <div class="cell"><span class="lab">Wind</span><div class="num"><input type="number" data-k="windMin" min="0" max="35" step="0.1" aria-label="wind from"><span class="dim">to</span><input type="number" data-k="windMax" min="0" max="35" step="0.1" aria-label="wind to"><span class="dim">km/h</span></div>
-    <div class="num"><span class="dim">from</span><input type="number" data-k="windDirection" min="0" max="359" step="1" aria-label="wind direction"><span class="dim">°</span><i class="dm-arrow" data-k="wind-arrow" aria-hidden="true"></i></div></div>
+  <div class="cell"><span class="lab">Wind</span><details class="more" data-k="wind-fold"><summary data-k="wind-sum" title="the wind's speed and direction">Calm ▾</summary><div class="more-menu"><div class="pickers">
+    <div class="picker"><span>Speed</span><div class="num"><input type="number" data-k="windMin" min="0" max="35" step="0.1" aria-label="wind from"><span class="dim">to</span><input type="number" data-k="windMax" min="0" max="35" step="0.1" aria-label="wind to"><span class="dim">km/h</span></div></div>
+    <div class="picker"><span>From</span><div class="num"><input type="number" data-k="windDirection" min="0" max="359" step="1" aria-label="wind direction"><span class="dim">°</span><i class="dm-arrow" data-k="wind-arrow" aria-hidden="true"></i></div></div>
+  </div></div></details></div>
 </section>
 <section class="dm-panel dm-go go" aria-label="drive">
   <div class="dm-presets">
@@ -109,8 +114,8 @@ const MARKUP = `
     <span class="dm-meta" data-k="preset-say" role="status"></span>
   </div>
   <div class="checker" aria-hidden="true"></div>
-  <button id="drive" data-k="drive" title="Ctrl+G"><span class="disp">DRIVE</span></button>
-  <div class="hint"><span data-k="drive-hint">Content Manager starts Assetto Corsa with this race</span><span>Ctrl+G</span></div>
+  <button id="drive" data-k="drive" title="Content Manager starts Assetto Corsa with this race (Ctrl+G)"><span class="disp">DRIVE</span></button>
+  <div class="hint"><span data-k="drive-hint"></span><span>Ctrl+G</span></div>
 </section>
 <div class="dm-state" data-k="state" hidden><div class="card">
   <div class="lab" data-k="ds-lab"></div><span class="disp big" data-k="ds-title"></span>
@@ -123,7 +128,7 @@ const km = (m) => (m == null ? '–' : `${(m / 1000).toLocaleString('en', { maxi
 const minutesOf = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 const fmt = (v) => `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`;
 
-function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = null, active = null, world = null } = {}) {
+function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = null, active = null, world = null, backdrop = null } = {}) {
   if (!host || !host.ownerDocument) throw new Error('DRIVE_MOUNT: mount needs the Drive page\'s element');
   const doc = host.ownerDocument;
   const session = D().createDriveSession({ home, invoke, store, cmQuickDrive });
@@ -131,9 +136,14 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   const fxOn = () => !!(fx && typeof fx.on === 'function' && fx.on());
   const el = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
-  // ---- the world slot: the hub's world when it has one, else the placeholder (the look's sky and ground, the chosen skin's still at the centre) ----
+  // ---- the world slot: the hub's world when it has one, else the placeholder, full-bleed and empty (the look's sky and ground, or the backdrop picture) ----
+  if (backdrop != null && typeof backdrop !== 'function') throw new Error('DRIVE_BACKDROP: backdrop is (look) -> a picture URL or null');
   const slot = world || el('div', 'dm-world');
-  if (!world) { slot.id = 'drive-world'; slot.dataset.layer = 'world'; slot.dataset.placeholder = 'true'; slot.setAttribute('aria-label', 'the chosen car'); slot.append(el('i', 'dm-ground'), el('span', 'dm-car-none', '')); }
+  if (!world) { slot.id = 'drive-world'; slot.dataset.layer = 'world'; slot.dataset.placeholder = 'true'; slot.setAttribute('aria-label', 'the world'); }
+  const lookOf = () => doc.documentElement.dataset.theme || 'sigil';
+  const paintBackdrop = () => { const src = backdrop ? backdrop(lookOf()) : null; slot.style.backgroundImage = src ? `url(${JSON.stringify(String(src))})` : ''; slot.dataset.backdrop = src ? 'true' : 'false'; };
+  const lookWatch = !world && backdrop && typeof MutationObserver === 'function' ? new MutationObserver(paintBackdrop) : null;
+  if (!world) { paintBackdrop(); if (lookWatch) lookWatch.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); }
   const noMenu = (e) => e.preventDefault();
   slot.addEventListener('contextmenu', noMenu);
   const root = el('div', 'dm'); root.dataset.layer = 'mode'; root.innerHTML = MARKUP;
@@ -141,19 +151,6 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   host.append(root);
   const $ = (k) => root.querySelector(`[data-k="${k}"]`);
   const $$ = (s) => [...root.querySelectorAll(s)];
-
-  // ---- pictures: the current choice's only; an answer for an earlier choice is dropped ----
-  function picture(box, none, v, words) {
-    const want = v.still || null, path = want ? null : v.stillPath;
-    box.dataset.want = want || path || '';
-    const show = (src) => {
-      [...box.querySelectorAll('img')].forEach((i) => { if (i.getAttribute('src') !== src) i.remove(); });
-      none.hidden = !!src; none.textContent = src ? '' : `No picture for this ${words}`;
-      if (src && !box.querySelector('img')) { const img = el('img'); img.alt = ''; img.src = src; box.prepend(img); }
-    };
-    if (want || !path) { show(want); return; }
-    home.image(path).then((src) => { if (box.dataset.want === path) { show(src); if (!src) none.title = home.imageError(path) || ''; } });
-  }
 
   // ---- the selects and the drop-down choosers (the builder's <details class="more">, as File ▸ Open… is) ----
   function fill(sel, items, current) {
@@ -173,10 +170,12 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
       return r;
     }) : [el('div', 'menu-row-none', 'nothing installed')]));
   }
-  const menus = [$('car-choose'), $('track-choose'), $('presets')];
+  // the folds (the grid, the car and the rules, the wind) are the same drop-down: one open at a time, Escape and a press outside close it
+  const menus = [$('car-choose'), $('track-choose'), $('presets'), $('grid-fold'), $('rules-fold'), $('wind-fold')];
   for (const d of menus) {
     d.addEventListener('toggle', () => { if (!d.open) return; for (const o of menus) if (o !== d) o.open = false; const r = d.querySelector('.menu-row[aria-selected="true"]') || d.querySelector('.menu-row, input'); if (r) r.focus(); });
-    d.querySelector('.menu-rows').addEventListener('keydown', (e) => {
+    const list = d.querySelector('.menu-rows');
+    if (list) list.addEventListener('keydown', (e) => {
       const list = [...d.querySelectorAll('.menu-row')], i = list.indexOf(doc.activeElement);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (list.length) list[Math.max(0, Math.min(list.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))].focus(); }
       else if (e.key === 'Enter' && i >= 0) { e.preventDefault(); list[i].click(); }
@@ -199,8 +198,6 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     $('car-meta').textContent = car ? [car.brand, `${car.skins.length} skin${car.skins.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ') : '';
     $('track-name').textContent = track ? track.name : 'No track';
     $('track-meta').textContent = track ? [`${track.layouts.length} layout${track.layouts.length === 1 ? '' : 's'}`, layout && layout.length, layout && layout.pitboxes ? `${layout.pitboxes} pit boxes` : null].filter(Boolean).join(' · ') : '';
-    picture($('track-view'), $('track-none'), home.trackView(), 'layout');
-    if (!world) picture(slot, slot.querySelector('.dm-car-none'), home.carView(), 'skin');
   }
   const focused = (e) => doc.activeElement === e;
   const val = (k, v) => { const e = $(k); if (!focused(e)) e.value = String(v); };
@@ -216,7 +213,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     for (const k of ['ballast', 'restrictor', 'fuelRate', 'tyreWear']) val(k, o[k]);
     $('penalties').checked = o.penalties;
     const g = session.grid(), list = $('grid');
-    $('grid-head').textContent = g.length ? `The grid, ${g.length} cars` : 'The grid';
+    $('grid-head').textContent = g.length ? `The grid, ${g.length} cars ▾` : 'The grid ▾';
     list.replaceChildren(...g.map((row) => {
       const li = el('li', row.you ? 'you' : null), n = el('span', 'n');
       n.append(el('b', null, row.you ? 'You' : row.name), `  ${row.car}${row.skin ? `, ${row.skin}` : ''}`);
@@ -236,6 +233,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     $('roadTemp-v').title = o.roadTempCustom ? '' : 'Content Manager\'s own road temperature, from the time, the air and the weather';
     val('windMin', o.windMin); val('windMax', o.windMax); val('windDirection', o.windDirection);
     $('wind-arrow').style.transform = `rotate(${o.windDirection}deg)`;
+    $('wind-sum').textContent = `${o.windMax > 0 ? `${o.windMin === o.windMax ? o.windMax : `${o.windMin}–${o.windMax}`} km/h from ${o.windDirection}°` : 'Calm'} ▾`;
     const cm = ds.cm, from = $('airTemp').closest('.cell');
     from.title = cm.status === 'done' ? 'from your Content Manager\'s Quick Drive' : cm.status === 'error' || cm.status === 'unavailable' ? `Content Manager's values were not read: ${cm.error}` : '';
   }
@@ -244,7 +242,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     const reading = s.status === 'reading';
     $('st-best').textContent = reading ? '…' : s.best ? lap(s.best.ms) : '–';
     $('st-track').textContent = reading ? '…' : s.trackBest ? lap(s.trackBest.ms) : '–';
-    $('st-track-w').textContent = s.trackBest && s.trackBest.car ? carName(s.trackBest.car) : 'any car';
+    $('st-track-w').title = s.trackBest && s.trackBest.car ? `the best lap on this track, in ${carName(s.trackBest.car)}` : 'the best lap on this track, any car';
     $('st-car').textContent = reading ? '…' : km(s.drivenCar);
     $('st-trk').textContent = reading ? '…' : km(s.drivenTrack);
     $('st-why').textContent = s.status === 'error' ? `The stats were not read: ${s.error}` : '';
@@ -270,7 +268,8 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
       line('dim', L.status !== 'idle' && L.status !== 'done' ? 'Before that' : `Read at ${hhmm(st.last.at)}`);
       line('disp v', s.best || 'No timed lap');
       line('dim', [car || s.car, home.trackLabel(s.track), sess ? `${sess.kind}, ${sess.laps} laps` : null].filter(Boolean).join(' · '));
-    } else if (L.status === 'idle' || L.status === 'done') line('dim', 'No race from the hub yet. Press DRIVE and the result shows here when the session ends.');
+    }
+    box.hidden = box.childElementCount < 2;   // the label alone: no race from the hub yet, so no panel (his 11:09, fewer panels)
   }
   function paintState(st) {
     const s = STATES[home.blocked()], box = $('state');
@@ -288,7 +287,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   function paintDrive() {
     const why = home.blocked();
     $('drive').disabled = !!why || driving;
-    $('drive-hint').textContent = why === 'busy' ? 'A race is out with Content Manager' : why === 'scanning' ? 'Reading your install…' : why ? 'Nothing to drive yet' : 'Content Manager starts Assetto Corsa with this race';
+    $('drive-hint').textContent = why === 'busy' ? 'A race is out with Content Manager' : why === 'scanning' ? 'Reading your install…' : why ? 'Nothing to drive yet' : '';   // the why only; the idle words are DRIVE's title (his 11:09, less on screen)
   }
   function paint() {
     const st = home.state, ds = session.state;
@@ -375,7 +374,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     unmount() {
       offs.forEach((f) => f()); clearInterval(pollTimer); clearTimeout(sayTimer);
       doc.removeEventListener('keydown', onKey); doc.removeEventListener('keydown', onEsc, true); doc.removeEventListener('pointerdown', onOutside, true);
-      slot.removeEventListener('contextmenu', noMenu);
+      slot.removeEventListener('contextmenu', noMenu); if (lookWatch) lookWatch.disconnect();
       root.remove(); if (!world) slot.remove();
     },
   };

@@ -1,0 +1,110 @@
+// home-drive-page.test.js: node --test app/test/home-drive-page.test.js
+// THE BACKGROUND IS THE WINDOW (his 11:09, brief t180_home_launcher.md: "a middle window where there shouldnt be one bc the background is the window for the
+// car to sit"). The Drive mode layer (app/home/drive/layer.js, drive.css) mounted on the hub's Home with demo.js's stand-in answers, in HEADLESS Chrome (never
+// a window; --mute-audio through the shared launcher; the page titled zz-headless-test), served from this checkout. Skipped, with the reason, where there is
+// no Chrome. Rows:
+//   1  at 1400 x 860 (the app's first size) and 900 x 600 (its smallest), in each session: NOTHING IS DRAWN AT THE CENTRE, where the car sits. The world slot
+//      holds no element and no ::before/::after, and no element of the mode has a box in the centre (the middle 30% of the page's width, 40% of its height)
+//   2  the placeholder world is full-bleed: its box is the whole Drive page, and a picture given as the backdrop (mount({ backdrop })) covers it
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('http'), fs = require('fs'), path = require('path');
+const { chromePath, launchChrome } = require('./soundrender.js');
+
+const REPO = path.join(__dirname, '..', '..');
+const CHROME = chromePath();
+const skip = CHROME ? false : 'no Chrome here (set CHROME_PATH): the Drive layer is tested in headless Chrome';
+const SIZES = [[1400, 860], [900, 600]];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
+const BACKDROP = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"/>')}`;
+
+// the hub's frame, as app/home/index.html lays it out (the bar, then #stage with the Drive page), with the mode mounted on demo.js's answers
+const PAGE = `<!doctype html><html lang="en" data-theme="hub"><head><meta charset="utf-8"><title>zz-headless-test</title>
+<link rel="stylesheet" href="/app/lib/tokens.css"><link rel="stylesheet" href="/app/lib/chrome.css"><link rel="stylesheet" href="/app/home/home.css">
+<link rel="stylesheet" href="/app/home/drive/drive.css"><link rel="stylesheet" href="/app/themes/hub.css">
+<style>*, *::before, *::after { transition: none !important; animation: none !important; }</style></head>
+<body data-tab="drive"><header><h1>T-180 HUB</h1></header><main id="stage"><section class="page on" data-tab="drive" id="drive-page"></section></main>
+<script src="/app/home/controller.js"></script><script src="/app/home/demo.js"></script>
+<script src="/app/home/drive/session.js"></script><script src="/app/home/drive/layer.js"></script>
+<script>
+const q = new URL(location.href).searchParams;
+const base = window.T180HomeDemo('ok');
+const store = { m: new Map(), getItem(k) { return this.m.has(k) ? this.m.get(k) : null; }, setItem(k, v) { this.m.set(k, String(v)); } };
+const home = window.T180Home.createHomeController({ invoke: base.invoke, store });
+const opts = { home, invoke: base.invoke, store };
+if (q.get('backdrop')) opts.backdrop = () => q.get('backdrop');
+window.__mode = window.T180DriveLayer.mount(document.getElementById('drive-page'), opts);
+home.setMode(q.get('mode') || 'practice');
+window.__ready = home.scan().then(() => { home.setMode(q.get('mode') || 'practice'); if (q.get('mode') === 'race') home.setAi(7); return true; });
+</script></body></html>`;
+
+let srv, ch, ws, dir, base, send, ev, errors = [];
+test.before(async () => {
+  if (skip) return;
+  srv = http.createServer((q, s) => {
+    const url = q.url.split('?')[0];
+    if (url === '/__drive.html') { s.writeHead(200, { 'content-type': 'text/html' }); s.end(PAGE); return; }
+    const p = path.normalize(path.join(REPO, decodeURIComponent(url)));
+    if (!p.startsWith(REPO)) { s.writeHead(403); s.end(); return; }
+    fs.readFile(p, (e, b) => { if (e) { s.writeHead(404); s.end(); return; } s.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream' }); s.end(b); });
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${srv.address().port}/__drive.html`;
+  let tgt; ({ ch, dir, tgt } = await launchChrome(CHROME, ['--hide-scrollbars', '--window-size=1400,860'], 't180dm-'));
+  ws = new WebSocket(tgt.webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error('the DevTools socket failed')); });
+  let id = 0; const pend = new Map();
+  ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); } if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception ? d.params.exceptionDetails.exception.description : d.params.exceptionDetails.text); };
+  send = (method, params = {}) => new Promise((r) => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  ev = async (expr) => { const d = await send('Runtime.evaluate', { expression: `(async () => { ${expr} })()`, awaitPromise: true, returnByValue: true }); if (!d.result || d.result.exceptionDetails) throw new Error(`page: ${JSON.stringify(d.result ? d.result.exceptionDetails : d).slice(0, 500)}`); return d.result.result.value; };
+  await send('Runtime.enable'); await send('Page.enable');
+});
+test.after(async () => { try { ws && ws.close(); } catch (e) { /* closing */ } if (ch) ch.kill(); if (srv) srv.close(); await sleep(300); try { dir && fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* Chrome may hold it */ } });
+
+/** the Drive page at w x h in `mode`, scanned, its stills and stats answered (demo.js draws its stills on request) */
+async function load(w, h, mode, extra = '') {
+  errors = [];
+  await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+  await send('Page.navigate', { url: `${base}?mode=${mode}${extra}` });
+  for (let i = 0; i < 100; i++) { await sleep(100); try { if (await ev('return !!(window.__ready && await window.__ready);')) break; } catch (e) { /* loading */ } }
+  await sleep(400);
+  await ev("document.title = 'zz-headless-test'; return true;");
+}
+
+test('row 1: nothing is drawn at the centre, where the car sits: the world slot is empty and no panel reaches in, at 1400 x 860 and 900 x 600 in every session', { skip }, async () => {
+  const bad = [];
+  for (const [w, h] of SIZES) for (const mode of ['practice', 'hotlap', 'race']) {
+    await load(w, h, mode);
+    const found = await ev(`
+      const page = document.getElementById('drive-page').getBoundingClientRect();
+      const c = { l: page.left + page.width * 0.35, r: page.right - page.width * 0.35, t: page.top + page.height * 0.30, b: page.bottom - page.height * 0.30 };
+      const slot = document.getElementById('drive-world'), out = [];
+      const name = (e) => e.tagName.toLowerCase() + (e.dataset.k ? '[data-k=' + e.dataset.k + ']' : '') + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\\s+/).join('.') : '');
+      if (!slot) return ['no #drive-world'];
+      for (const e of slot.querySelectorAll('*')) out.push('the world slot holds ' + name(e));
+      for (const p of ['::before', '::after']) { const v = getComputedStyle(slot, p).content; if (v && v !== 'none' && v !== 'normal') out.push('the world slot draws ' + p + ' ' + v); }
+      for (const e of document.querySelectorAll('.dm *')) {
+        const r = e.getBoundingClientRect();
+        if (!r.width || !r.height || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true })) continue;   // drawn: not in a closed menu, not hidden or clear
+        if (r.left < c.r && r.right > c.l && r.top < c.b && r.bottom > c.t) out.push(name(e) + ' at ' + [r.left, r.top, r.right, r.bottom].map(Math.round).join(','));
+      }
+      return out;`);
+    for (const f of found) bad.push(`${w}x${h} ${mode}: ${f}`);
+    assert.deepEqual(errors, [], `${w}x${h} ${mode}: no page errors`);
+  }
+  assert.deepEqual(bad.slice(0, 12), [], `drawn at the centre (${bad.length} in all)`);
+});
+
+test('row 2: the placeholder world is full-bleed: its box is the whole Drive page, and a backdrop picture covers it', { skip }, async () => {
+  const bad = [];
+  for (const [w, h] of SIZES) {
+    await load(w, h, 'race', `&backdrop=${encodeURIComponent(BACKDROP)}`);
+    const g = await ev(`const p = document.getElementById('drive-page').getBoundingClientRect(), s = document.getElementById('drive-world'), r = s.getBoundingClientRect(), cs = getComputedStyle(s);
+      return { p: [p.left, p.top, p.right, p.bottom], r: [r.left, r.top, r.right, r.bottom], img: cs.backgroundImage, size: cs.backgroundSize, z: [cs.zIndex, getComputedStyle(document.querySelector('.dm')).zIndex] };`);
+    if (g.r.some((v, i) => Math.abs(v - g.p[i]) > 0.5)) bad.push(`${w}x${h}: the world is ${g.r.map(Math.round)}, the page ${g.p.map(Math.round)}`);
+    if (!g.img.includes('data:image/svg+xml')) bad.push(`${w}x${h}: the backdrop is not drawn (background-image ${g.img.slice(0, 80)})`);
+    if (!/^cover\b/.test(g.size)) bad.push(`${w}x${h}: the backdrop is sized ${g.size}, not cover`);
+  }
+  assert.deepEqual(bad, [], 'the placeholder world');
+});

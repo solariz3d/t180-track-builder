@@ -1,22 +1,21 @@
 /* app/home/drive/drive.css: THE DRIVE MODE LAYER's layout (L318 C, D707), linked after app/home/home.css. Layout only, on the builder's tokens
    (DESIGN.md; app/test/design-tokens.test.js reads this folder too): no colour of its own, no token of its own, the type scale, the one radius scale,
-   and the builder's controls left as the builder styles them. It reuses the hub's own pieces from home.css (.card, .lab, .disp, .modes / .mode, .go,
+   and the builder's controls left as the builder styles them. It reuses the hub's own pieces from home.css (.lab, .disp, .modes / .mode, .go,
    .checker, #drive, .grid-list, label.ck, .picker .num / .level).
-   THE WINDOW IS THE WORLD (his 07:13): on Drive the stage takes the whole width under the bar, the world fills it, and the mode's panels sit at its edges
-   and corners with the centre left clear for the car. The panels are the control layer over the 3D view, so they are glass as the builder's side panel is
-   (DESIGN.md §4: a 10 px blur, a fill of .80 or more behind fine text). */
+   THE WINDOW IS THE WORLD (his 07:13; his 11:09: "the background is the window for the car to sit"): on Drive the stage takes the whole width under the
+   bar, the world fills it edge to edge with nothing framed at its centre, and the mode's few panels sit at its edges and corners with the centre left
+   clear for the car (app/test/home-drive-page.test.js row 1). The panels are the control layer over the 3D view, so they are glass as the builder's
+   side panel is (DESIGN.md §4: a 10 px blur, a fill of .80 or more behind fine text). */
 
 body[data-tab="drive"] #stage { grid-column: 1 / -1; }
 .page[data-tab="drive"] { padding: 0; overflow: hidden; }
 
-/* THE WORLD SLOT (#drive-world): the placeholder until A's world lands; its size the layout's, never its content's */
-.dm-world { position: absolute; inset: 0; contain: strict; overflow: hidden; display: grid; place-items: center;
-  background: linear-gradient(180deg, var(--sky) 0%, color-mix(in srgb, var(--sky) 70%, var(--fog)) 60%, var(--ink) 60.2%, var(--bg) 100%); }
-.dm-world img { position: absolute; left: 50%; top: 50%; width: min(44%, 760px); height: auto; transform: translate(-50%, -50%); object-fit: contain; z-index: 1; }
-.dm-ground { position: absolute; left: 50%; top: 64%; width: min(54%, 860px); aspect-ratio: 5 / 1; transform: translate(-50%, -50%); border-radius: 50%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 16%, transparent), transparent); }
-.dm-car-none { position: relative; z-index: 1; color: var(--dim); background: color-mix(in srgb, var(--veil) 86%, transparent); padding: 4px 8px; border-radius: var(--r1); }
-.dm-car-none:empty { display: none; }
+/* THE WORLD SLOT (#drive-world): the placeholder until A's world lands, full-bleed and empty: the look's sky and ground, or the backdrop picture
+   (mount({ backdrop })) covering it; its size the layout's, never its content's */
+.dm-world { position: absolute; inset: 0; contain: strict; overflow: hidden;
+  background: linear-gradient(180deg, var(--sky) 0%, color-mix(in srgb, var(--sky) 70%, var(--fog)) 60%, var(--ink) 60.2%, var(--bg) 100%);
+  background-size: cover; background-position: center; background-repeat: no-repeat; }
+.dm-world[data-backdrop="true"] { background-color: var(--bg); }
 
 /* THE MODE: a grid over the world whose middle column is the car's; only its panels take the pointer */
 .dm { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-columns: 290px minmax(0, 1fr) 330px; grid-template-rows: auto minmax(0, 1fr) auto;
@@ -24,54 +23,57 @@ body[data-tab="drive"] #stage { grid-column: 1 / -1; }
 .dm > * { pointer-events: auto; }
 .dm-panel { min-width: 0; padding: 10px 12px; border: 1px solid var(--hair); border-radius: var(--r3);
   background: var(--tex), color-mix(in srgb, var(--panel) 86%, transparent); backdrop-filter: blur(10px); }
-.dm-pick { grid-column: 1; grid-row: 1; display: grid; gap: 12px; }
-.dm-stats { grid-column: 1; grid-row: 2; align-self: end; max-height: 100%; min-height: 0; overflow-y: auto; display: grid; gap: 8px; }
-.dm-session { grid-column: 3; grid-row: 1 / 3; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
-.dm-cond { grid-column: 1 / 3; grid-row: 3; align-self: end; display: flex; flex-wrap: nowrap; overflow: hidden; align-items: stretch; padding: 0; }
+.dm-panel:has(details[open]) { z-index: 4; }   /* an open menu over the panels after it */
+.dm-pick { grid-column: 1; grid-row: 1; align-self: start; display: grid; gap: 10px; }
+.dm-result { grid-column: 1; grid-row: 2; align-self: start; display: grid; gap: 3px; }
+.dm-result[hidden] { display: none; }
+.dm-session { grid-column: 3; grid-row: 1; align-self: start; display: flex; flex-direction: column; }
+.dm-cond { grid-column: 1 / 3; grid-row: 3; align-self: end; justify-self: start; max-width: 100%; display: flex; flex-wrap: nowrap; align-items: stretch; padding: 0; }
 .dm-go { grid-column: 3; grid-row: 3; align-self: end; display: flex; flex-direction: column; }
 
-/* the car and the track, each its name, its picker and its Change menu (which opens downward here, at the top of the window) */
+/* the car and the track, each its name, its picker and its Change menu (which opens downward here, at the top of the window); then the stats line */
 .dm-obj { display: grid; gap: 4px; min-width: 0; }
 .dm-name { font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .dm-row { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .dm-row .picker { flex: 1 1 auto; min-width: 0; grid-template-columns: auto minmax(0, 1fr); }
 .dm-pick .chooser > .more-menu { top: calc(100% + 4px); bottom: auto; left: 0; right: auto; }
 .dm-meta { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.dm-thumb { position: relative; aspect-ratio: 16 / 9; max-height: 22vh; overflow: hidden; border-radius: var(--r2); background: var(--ink); display: grid; place-items: center; color: var(--dim); }
-.dm-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.dm-line { display: grid; grid-template-columns: repeat(4, minmax(0, auto)); justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--hair); }
+.dm-stat { display: grid; gap: 1px; min-width: 0; }
+.dm-stat .v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dm-pick p { margin: 0; }
+.dm-pick p:empty { display: none; }
 
-/* the four stats and the last result */
-.dm-four { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; }
-.dm-four .cell { display: grid; gap: 2px; min-width: 0; }
-.dm-four .v { font-size: 18px; white-space: nowrap; }
-.dm-stats p { margin: 0; }
-.dm-stats p:empty { display: none; }
-.dm-result { display: grid; gap: 3px; padding-top: 8px; border-top: 1px solid var(--hair); }
+/* the last result, only when there is one */
 .dm-result .v { font-size: 18px; }
 .dm-result .live { color: var(--accent); font-weight: 600; }
 .dm-result .bad { color: var(--bad-text, var(--bad)); font-weight: 600; }
 .dm-result .row { display: flex; gap: 8px; }
 
-/* the session: its buttons, its rows, the grid in a race, then the car and the rules */
+/* the session: its buttons, its rows, then the folds (the grid in a race, the car and the rules), each one button opening its menu */
 .dm-session .modes { flex: none; }
 .dm-session .pickers { margin-top: 12px; flex: none; }
 .dm-session .picker { grid-template-columns: 84px minmax(0, 1fr); }
-.dm-session .grid-box { flex: 1 1 auto; min-height: 90px; }
+.dm-folds { display: flex; gap: 8px; margin-top: 10px; justify-content: flex-end; }
+.dm-folds .more-menu { min-width: 300px; }
+.dm-folds .grid-list { max-height: 50vh; }
 .dm .num { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .dm .num input[type="number"] { width: 72px; }
 .dm label.ck input { width: auto; }
 .dm .level { display: grid; grid-template-columns: minmax(0, 1fr) 56px; gap: 8px; align-items: center; }
 .dm .level output { text-align: right; white-space: nowrap; }
+.dm .more-menu .picker { grid-template-columns: 84px minmax(0, 1fr); }
 
-/* the conditions, along the bottom edge: cells side by side, a hairline between */
+/* the conditions, along the bottom edge: cells side by side, a hairline between; the wind's menu opens upward */
 .dm-cond .cell { display: grid; align-content: start; gap: 4px; padding: 8px 14px 10px; border-right: 1px solid var(--hair); min-width: 0; }
 .dm-cond .cell:last-child { border-right: 0; }
-.dm-cond .dm-wide { flex: 1 1 0; min-width: 120px; }
+.dm-cond .dm-wide { flex: 1 1 0; min-width: 120px; max-width: 220px; }
 .dm-cond .level { grid-template-columns: minmax(0, 1fr) auto; }
 .dm-cond .picker { grid-template-columns: auto; min-width: 110px; }
 .dm-cond .lab .ck { margin-left: 6px; }
-.dm-cond .num input[type="number"] { width: 60px; }
-.dm-cond .num + .num { margin-top: 4px; }
+.dm-cond .more-menu { top: auto; bottom: calc(100% + 4px); left: auto; right: 0; }
+.dm-cond .more-menu .num input[type="number"] { width: 60px; }
+.dm-cond .more > summary { white-space: nowrap; }
 .dm-arrow { display: inline-block; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 12px solid var(--accent); }
 
 /* presets and DRIVE, in the bottom-right corner; the presets menu opens upward and to the left */
@@ -88,12 +90,9 @@ body[data-tab="drive"] #stage { grid-column: 1 / -1; }
 .dm-state .big { font-size: 24px; }
 .dm-state code { font-family: var(--mono); color: var(--dim); word-break: break-all; }
 
-/* a narrow window (the app opens at 1400 × 860 and goes down to 900 × 600, tauri.conf.json): the side columns narrow, the conditions take two rows,
-   and the track's picture gives its height to the stats */
+/* a narrow window (the app opens at 1400 × 860 and goes down to 900 × 600, tauri.conf.json): the side columns narrow and the conditions take two rows */
 @media (width < 1200px) {
   .dm { grid-template-columns: 250px minmax(0, 1fr) 290px; }
   .dm-cond { flex-wrap: wrap; }
-  .dm-cond .cell { border-bottom: 1px solid var(--hair); }
   .dm-cond .dm-wide { flex-basis: 150px; }
 }
-@media (width < 1200px) or (height < 760px) { .dm-thumb { display: none; } }
