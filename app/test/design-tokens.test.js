@@ -10,7 +10,8 @@
 //   5 · no glow, and no focus mark but the builder's ring (§4; spec §5)
 // THE BUILDER'S VOCABULARY is read from app/lib/tokens.css when it exists (the shared :root, ruled 2026-12-09 for both pages), else from
 // app/index.html's :root, plus every token a skin (app/themes/*.css) sets. THE HUB'S STYLE is read as written: app/home/*.css, the <style>
-// blocks and style="" attributes of app/home/*.html, and the .style.cssText / .style.<prop> / .style.setProperty strings of app/home/*.js.
+// blocks and style="" attributes of app/home/*.html, and the .style.cssText / .style.<prop> / .style.setProperty strings of app/home/*.js, and the same in
+// each page's own folder under app/home (drive/, settings/).
 // Not read: a style set from a computed expression (a ternary, a variable), and the text of a <style> element a script makes.
 // Not checked: spacing (the builder has none to hold a page to, by the spec's §7) and the words (DESIGN.md §6 is for a reader's eye).
 'use strict';
@@ -68,10 +69,12 @@ function cssDecls(file, css, first = 1) {
 const inlineDecls = (at, sel, text) => text.split(';').map((d) => d.trim()).filter((d) => d.includes(':')).map((d) => ({ at, sel, prop: d.slice(0, d.indexOf(':')).trim().toLowerCase(), value: d.slice(d.indexOf(':') + 1).replace(/!important/, '').trim() }));
 
 /** The hub's style as written, every declaration with its file:line. [] when the tree has no app/home */
-function hubDecls(dir = HOME) {
+// A page's own folder (app/home/drive/, app/home/settings/; L318) is read too, its files named home/<folder>/<file>; before D707 a folder here threw EISDIR
+function hubDecls(dir = HOME, sub = '') {
   if (!fs.existsSync(dir)) return null;
-  const out = [], rel = (f) => `home/${f}`;
+  const out = [], rel = (f) => `home/${sub}${f}`;
   for (const f of fs.readdirSync(dir).sort()) {
+    if (fs.statSync(path.join(dir, f)).isDirectory()) { out.push(...hubDecls(path.join(dir, f), `${sub}${f}/`)); continue; }
     const text = fs.readFileSync(path.join(dir, f), 'utf8');
     if (f.endsWith('.css')) out.push(...cssDecls(rel(f), text));
     else if (f.endsWith('.html')) {
@@ -248,8 +251,9 @@ test('the hub\'s style is read from all three places: a stylesheet, an HTML page
   fs.writeFileSync(path.join(dir, 'a.css'), '/* a comment\n */\n.x { color: #fff; }\n');
   fs.writeFileSync(path.join(dir, 'b.html'), '<html>\n<style>\n.y { color: red; }\n</style>\n<button style="background: #000">\n');
   fs.writeFileSync(path.join(dir, 'c.js'), 'const a = 1;\nel.style.cssText = `color:#123;${X}`;\nel.style.borderColor = \'#abc\';\nel.style.setProperty(\'--own\', \'2px\');\n');
+  fs.mkdirSync(path.join(dir, 'page')); fs.writeFileSync(path.join(dir, 'page', 'd.css'), '.z { background: #0f0; }\n');
   const decls = hubDecls(dir);
-  assert.deepEqual(rawColours(decls).map((b) => b.split(' ')[0]), ['home/a.css:3', 'home/b.html:3', 'home/b.html:5', 'home/c.js:2', 'home/c.js:3']);
+  assert.deepEqual(rawColours(decls).map((b) => b.split(' ')[0]), ['home/a.css:3', 'home/b.html:3', 'home/b.html:5', 'home/c.js:2', 'home/c.js:3', 'home/page/d.css:1'], 'a page\'s own folder is read too');
   assert.deepEqual(unknownTokens(decls, NAMES).map((b) => b.split(' ')[0]), ['home/c.js:4']);
   assert.deepEqual(restyledControls(decls).map((b) => b.split(' ')[1]), ['button'], 'an inline style on a <button> is a rule on the control');
 });

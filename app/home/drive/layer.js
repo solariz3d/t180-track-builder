@@ -1,0 +1,385 @@
+// app/home/drive/layer.js: THE DRIVE MODE LAYER's DOM (L318 C, D707), drawing app/home/drive/session.js over the hub's Home (app/home/controller.js).
+//
+// TWO LAYERS (his 07:13 and 07:20, brief t180_home_launcher.md): the WORLD, edge to edge with the chosen car at its centre, and the MODE over it. This file
+// builds the mode and, until A's world lands (research/world_proto_2026-12-09/, not this pane's), a PLACEHOLDER world in its own slot, #drive-world:
+// the look's sky and ground with the chosen skin's still at the centre. The world slot is sized by the layout, never by its content (contain: strict), so
+// the world can replace the placeholder without moving the mode; mount({ world }) takes a world element the hub already has and draws no placeholder.
+// The mode keeps the centre clear for the car: the car and track at the top left, the session at the right, the conditions along the bottom, the four
+// stats and the last result on the left, presets and DRIVE in the bottom-right corner. Its root takes no pointer events, only its panels do, so a press
+// on the centre reaches the world. A later mode (the Livery editor) replaces this root whole and the world stays (unmount()).
+// Every control is the builder's (app/lib/chrome.css, DESIGN.md §5) and the layout is drive.css's, on the builder's tokens.
+//
+//   const mode = T180DriveLayer.mount(host, { home, invoke, store, cmQuickDrive, fx, active, world })
+//     host          the Drive page's element; the world slot and the mode are put in it
+//     fx            optional { on() -> bool, lights() -> Promise, launchOut() -> Promise, sweep(el) }: the hub's racing FX (page.js)
+//     active        () -> bool, whether Drive is the page shown (Ctrl+G presses DRIVE only then); by default body[data-tab="drive"]
+//   mode.session    the session (session.js); mode.drive() presses DRIVE; mode.unmount() takes the mode out and stops its timers
+(function () {
+'use strict';
+const H = () => window.T180Home, D = () => window.T180Drive;
+const POLL_MS = 3000;
+
+const STATES = {   // the states that stop DRIVE, drawn over the mode (moved from page.js, L315)
+  ac_not_found: () => ({ lab: 'Assetto Corsa', title: 'Assetto Corsa was not found', why: 'The hub looks for it through Steam, the same way the Track Builder does, and found no install.',
+    text: 'If it is installed somewhere Steam does not say, open the Track Builder and give it the folder once (Install to Assetto Corsa asks for it); the hub reads the same setting. Then Rescan.', code: '' }),
+  no_cars: (st) => ({ lab: 'Content', title: 'No T-180 cars installed', why: 'Assetto Corsa is here, but no car in it has t180 in its id.', text: 'Install the T-180 cars, then Rescan.', code: st.scan.acRoot }),
+  no_tracks: (st) => ({ lab: 'Content', title: 'No T-180 tracks installed', why: 'Assetto Corsa is here, but no track in it is a T-180 track.', text: 'Export a track from the Track Builder, or install a T-180 track, then Rescan.', code: st.scan.acRoot }),
+  scan_failed: (st) => ({ lab: 'The hub', title: st.scan.error && st.scan.error.kind === 'no_native' ? 'The hub cannot read your install yet' : 'The scan failed',
+    why: st.scan.error && st.scan.error.kind === 'no_native' ? 'This build of the hub does not have its reading side.' : 'Reading your Assetto Corsa folder failed.', text: 'Rescan to try again.', code: st.scan.error ? st.scan.error.message : '' }),
+};
+const ERR = {   // launch.rs's kinds, each in words (moved from page.js, L315)
+  cm_not_found: { title: 'Content Manager was not found', text: 'The hub starts every race through Content Manager. Install it (or keep it on the Desktop or in Downloads, where the hub looks), then press DRIVE again.' },
+  ac_not_found: { title: 'Assetto Corsa was not found', text: 'Rescan, or give the Track Builder your Assetto Corsa folder.' },
+  ac_running: { title: 'Assetto Corsa is already running', text: 'Close the session that is open, then press DRIVE again.' },
+  not_installed: { title: 'That car or track is not installed', text: 'Rescan: the list may be older than your install.' },
+  bad_spec: { title: 'The race could not be set up', text: 'Its settings were refused.' },
+  no_documents: { title: 'Your Documents folder was not found', text: 'Assetto Corsa keeps its settings and results there.' },
+  write_failed: { title: 'The race file could not be written', text: 'The hub writes it in its own data folder.' },
+  start_failed: { title: 'Content Manager did not start', text: 'It was found but would not run.' },
+  no_native: { title: 'This build cannot start a race yet', text: 'The hub\'s race side is not in this build.' },
+};
+
+// the mode's markup: the builder's controls only (buttons, fields, selects, the drop-down menu, the field rows), laid out by drive.css
+const MARKUP = `
+<section class="dm-panel dm-pick" aria-label="car and track">
+  <div class="dm-obj">
+    <div class="lab">Car</div><span class="disp dm-name" data-k="car-name">No car</span>
+    <div class="dm-row"><label class="picker"><span>Skin</span><select data-k="skin" aria-label="skin"></select></label>
+      <details class="more chooser" data-k="car-choose"><summary title="pick another T-180 car">Change car</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="cars" data-k="car-rows"></div></div></details></div>
+    <span class="dm-meta" data-k="car-meta"></span>
+  </div>
+  <div class="dm-obj">
+    <div class="lab">Track</div><span class="disp dm-name" data-k="track-name">No track</span>
+    <div class="dm-row"><label class="picker"><span>Layout</span><select data-k="layout" aria-label="layout"></select></label>
+      <details class="more chooser" data-k="track-choose"><summary title="pick another T-180 track">Change track</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="tracks" data-k="track-rows"></div></div></details></div>
+    <div class="dm-thumb" data-k="track-view"><span data-k="track-none">No picture for this layout</span></div>
+    <span class="dm-meta" data-k="track-meta"></span>
+  </div>
+</section>
+<section class="dm-panel dm-stats" aria-label="your driving" aria-live="polite">
+  <div class="dm-four">
+    <div class="cell"><span class="lab">Best lap</span><span class="disp v" data-k="st-best">–</span><span class="dm-meta" data-k="st-best-w">this car, this track</span></div>
+    <div class="cell"><span class="lab">Best on this track</span><span class="disp v" data-k="st-track">–</span><span class="dm-meta" data-k="st-track-w">any car</span></div>
+    <div class="cell"><span class="lab">Driven in car</span><span class="disp v" data-k="st-car">–</span></div>
+    <div class="cell"><span class="lab">Driven on track</span><span class="disp v" data-k="st-trk">–</span></div>
+  </div>
+  <p class="dm-meta" data-k="st-why"></p>
+  <div class="dm-result" data-k="result"></div>
+</section>
+<section class="dm-panel dm-session" aria-label="the session">
+  <div class="modes" role="group" aria-label="session">
+    <button class="mode" data-mode="practice">Practice</button><button class="mode" data-mode="hotlap">Hotlap</button><button class="mode" data-mode="race">Race</button>
+  </div>
+  <div class="pickers">
+    <div class="picker" data-for="practice"><span>Length</span><div class="num"><label class="ck"><input type="checkbox" data-k="untimed"> no length</label><input type="number" data-k="minutes" min="1" max="240" aria-label="minutes"><span class="dim">min</span></div></div>
+    <div class="picker" data-for="hotlap"><span>Ghost car</span><div class="num"><label class="ck"><input type="checkbox" data-k="ghost"> race it</label><label class="ck"><input type="checkbox" data-k="ghostNoRecord"> do not record</label></div></div>
+    <div class="picker" data-for="hotlap"><span>Ghost lead</span><div class="num"><input type="number" data-k="ghostAdvantage" min="0" max="5" step="0.1" aria-label="ghost car advantage"><span class="dim">s</span></div></div>
+    <div class="picker" data-for="race"><span>Laps</span><div class="num"><input type="number" data-k="laps" min="1" max="99" aria-label="laps"></div></div>
+    <div class="picker" data-for="race"><span>Opponents</span><div class="num"><input type="number" data-k="ai" min="1" aria-label="opponents"><span class="dim" data-k="ai-max"></span></div></div>
+    <div class="picker" data-for="race"><span>Strongest</span><div class="level"><input type="range" data-k="aiLevel" min="70" max="100" step="1" aria-label="the strongest opponent"><output data-k="aiLevel-v"></output></div></div>
+    <div class="picker" data-for="race"><span>Weakest</span><div class="level"><input type="range" data-k="aiLevelMin" min="70" max="100" step="1" aria-label="the weakest opponent"><output data-k="aiLevelMin-v"></output></div></div>
+  </div>
+  <div class="grid-box" data-for="race"><h3 data-k="grid-head">The grid</h3><ol class="grid-list" data-k="grid" aria-label="the grid"></ol></div>
+  <h3>Car and rules</h3>
+  <div class="pickers">
+    <div class="picker"><span>Ballast</span><div class="num"><input type="number" data-k="ballast" min="0" max="200" step="1" aria-label="ballast"><span class="dim">kg</span></div></div>
+    <div class="picker"><span>Restrictor</span><div class="num"><input type="number" data-k="restrictor" min="0" max="100" step="1" aria-label="restrictor"><span class="dim">%</span></div></div>
+    <div class="picker"><span>Fuel usage</span><div class="num"><input type="number" data-k="fuelRate" min="0" max="50" step="0.01" aria-label="fuel usage"><span class="dim">×</span></div></div>
+    <div class="picker"><span>Tyre wear</span><div class="num"><input type="number" data-k="tyreWear" min="0" max="5" step="0.01" aria-label="tyre wear"><span class="dim">×</span></div></div>
+    <div class="picker"><span>Penalties</span><div class="num"><label class="ck"><input type="checkbox" data-k="penalties"> on</label></div></div>
+  </div>
+</section>
+<section class="dm-panel dm-cond" aria-label="conditions">
+  <div class="cell dm-wide"><span class="lab">Time</span><div class="level"><input type="range" data-k="time" min="480" max="1080" step="5" aria-label="time of day"><output class="disp" data-k="time-v"></output></div></div>
+  <label class="cell picker"><span class="lab">Weather</span><select data-k="weather" aria-label="weather"></select></label>
+  <label class="cell picker"><span class="lab">Track state</span><select data-k="trackState" aria-label="track state"></select></label>
+  <div class="cell dm-wide"><span class="lab">Air</span><div class="level"><input type="range" data-k="airTemp" min="0" step="1" aria-label="air temperature"><output data-k="airTemp-v"></output></div></div>
+  <div class="cell dm-wide"><span class="lab">Road <label class="ck"><input type="checkbox" data-k="roadTempCustom"> set</label></span><div class="level"><input type="range" data-k="roadTemp" min="0" step="1" aria-label="road temperature"><output data-k="roadTemp-v"></output></div></div>
+  <div class="cell"><span class="lab">Wind</span><div class="num"><input type="number" data-k="windMin" min="0" max="35" step="0.1" aria-label="wind from"><span class="dim">to</span><input type="number" data-k="windMax" min="0" max="35" step="0.1" aria-label="wind to"><span class="dim">km/h</span></div>
+    <div class="num"><span class="dim">from</span><input type="number" data-k="windDirection" min="0" max="359" step="1" aria-label="wind direction"><span class="dim">°</span><i class="dm-arrow" data-k="wind-arrow" aria-hidden="true"></i></div></div>
+</section>
+<section class="dm-panel dm-go go" aria-label="drive">
+  <div class="dm-presets">
+    <details class="more" data-k="presets"><summary title="keep this choice, or bring one back">Presets ▾</summary><div class="more-menu">
+      <div class="dm-save"><input type="text" data-k="preset-name" placeholder="preset name" maxlength="80" aria-label="preset name"><button data-k="preset-save" title="keep the car, track, session and conditions under this name in the hub">Save preset</button></div>
+      <div class="menu-rows" role="listbox" aria-label="presets" data-k="preset-rows"></div>
+      <div class="actions"><button data-k="preset-file" title="save this choice as a file you can send; it goes to your Downloads folder">Save to a file…</button><button data-k="preset-open" title="bring back a preset file someone sent you">Open a file…</button><button data-k="preset-delete" title="remove the kept preset whose name is typed above; a file you saved stays">Delete</button></div>
+      <input type="file" data-k="preset-input" accept=".json,application/json" hidden>
+    </div></details>
+    <span class="dm-meta" data-k="preset-say" role="status"></span>
+  </div>
+  <div class="checker" aria-hidden="true"></div>
+  <button id="drive" data-k="drive" title="Ctrl+G"><span class="disp">DRIVE</span></button>
+  <div class="hint"><span data-k="drive-hint">Content Manager starts Assetto Corsa with this race</span><span>Ctrl+G</span></div>
+</section>
+<div class="dm-state" data-k="state" hidden><div class="card">
+  <div class="lab" data-k="ds-lab"></div><span class="disp big" data-k="ds-title"></span>
+  <p class="why" data-k="ds-why"></p><p data-k="ds-text"></p><code data-k="ds-code"></code>
+  <div class="row"><button data-k="ds-rescan">Rescan</button></div>
+</div></div>`;
+
+const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const km = (m) => (m == null ? '–' : `${(m / 1000).toLocaleString('en', { maximumFractionDigits: m < 100000 ? 1 : 0 })} km`);
+const minutesOf = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const fmt = (v) => `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`;
+
+function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = null, active = null, world = null } = {}) {
+  if (!host || !host.ownerDocument) throw new Error('DRIVE_MOUNT: mount needs the Drive page\'s element');
+  const doc = host.ownerDocument;
+  const session = D().createDriveSession({ home, invoke, store, cmQuickDrive });
+  const isActive = typeof active === 'function' ? active : () => doc.body.dataset.tab === 'drive';
+  const fxOn = () => !!(fx && typeof fx.on === 'function' && fx.on());
+  const el = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+  // ---- the world slot: the hub's world when it has one, else the placeholder (the look's sky and ground, the chosen skin's still at the centre) ----
+  const slot = world || el('div', 'dm-world');
+  if (!world) { slot.id = 'drive-world'; slot.dataset.layer = 'world'; slot.dataset.placeholder = 'true'; slot.setAttribute('aria-label', 'the chosen car'); slot.append(el('i', 'dm-ground'), el('span', 'dm-car-none', '')); }
+  const noMenu = (e) => e.preventDefault();
+  slot.addEventListener('contextmenu', noMenu);
+  const root = el('div', 'dm'); root.dataset.layer = 'mode'; root.innerHTML = MARKUP;
+  if (!world) host.append(slot);
+  host.append(root);
+  const $ = (k) => root.querySelector(`[data-k="${k}"]`);
+  const $$ = (s) => [...root.querySelectorAll(s)];
+
+  // ---- pictures: the current choice's only; an answer for an earlier choice is dropped ----
+  function picture(box, none, v, words) {
+    const want = v.still || null, path = want ? null : v.stillPath;
+    box.dataset.want = want || path || '';
+    const show = (src) => {
+      [...box.querySelectorAll('img')].forEach((i) => { if (i.getAttribute('src') !== src) i.remove(); });
+      none.hidden = !!src; none.textContent = src ? '' : `No picture for this ${words}`;
+      if (src && !box.querySelector('img')) { const img = el('img'); img.alt = ''; img.src = src; box.prepend(img); }
+    };
+    if (want || !path) { show(want); return; }
+    home.image(path).then((src) => { if (box.dataset.want === path) { show(src); if (!src) none.title = home.imageError(path) || ''; } });
+  }
+
+  // ---- the selects and the drop-down choosers (the builder's <details class="more">, as File ▸ Open… is) ----
+  function fill(sel, items, current) {
+    const key = JSON.stringify(items.map((i) => [i.value, i.text]));
+    if (sel.dataset.key !== key) { sel.textContent = ''; for (const i of items) sel.append(new Option(i.text, i.value)); sel.dataset.key = key; }
+    sel.value = current == null ? '' : current;
+    sel.disabled = items.length < 2;
+  }
+  function rows(list, items, current, pick) {
+    const key = JSON.stringify([items.map((i) => [i.value, i.text]), current]);
+    if (list.dataset.key === key) return;
+    list.dataset.key = key;
+    list.replaceChildren(...(items.length ? items.map((it) => {
+      const r = el('div', 'menu-row', it.text); r.setAttribute('role', 'option'); r.tabIndex = 0; r.dataset.value = it.value;
+      r.setAttribute('aria-selected', String(it.value === current));
+      r.onclick = () => { list.closest('details').open = false; pick(it.value); };
+      return r;
+    }) : [el('div', 'menu-row-none', 'nothing installed')]));
+  }
+  const menus = [$('car-choose'), $('track-choose'), $('presets')];
+  for (const d of menus) {
+    d.addEventListener('toggle', () => { if (!d.open) return; for (const o of menus) if (o !== d) o.open = false; const r = d.querySelector('.menu-row[aria-selected="true"]') || d.querySelector('.menu-row, input'); if (r) r.focus(); });
+    d.querySelector('.menu-rows').addEventListener('keydown', (e) => {
+      const list = [...d.querySelectorAll('.menu-row')], i = list.indexOf(doc.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (list.length) list[Math.max(0, Math.min(list.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))].focus(); }
+      else if (e.key === 'Enter' && i >= 0) { e.preventDefault(); list[i].click(); }
+    });
+  }
+  const onEsc = (e) => { if (e.key === 'Escape') for (const d of menus) if (d.open) { d.open = false; d.querySelector('summary').focus(); } };
+  const onOutside = (e) => { for (const d of menus) if (d.open && !d.contains(e.target)) d.open = false; };
+  doc.addEventListener('keydown', onEsc, true);
+  doc.addEventListener('pointerdown', onOutside, true);
+
+  // ---- painting ----
+  const NOLAYOUT = '';
+  function paintChoice(st) {
+    const car = home.car(), track = home.track(), layout = home.layout();
+    rows($('car-rows'), st.cars.map((c) => ({ value: c.id, text: c.name })), car && car.id, (id) => { home.selectCar(id); if (fx && fx.sweep) fx.sweep(slot); });
+    fill($('skin'), car ? car.skins.map((s) => ({ value: s.id, text: s.name })) : [], st.choice.skin);
+    rows($('track-rows'), st.tracks.map((t) => ({ value: t.id, text: t.name })), track && track.id, (id) => home.selectTrack(id));
+    fill($('layout'), track ? track.layouts.map((l) => ({ value: l.id == null ? NOLAYOUT : l.id, text: l.name })) : [], layout ? (layout.id == null ? NOLAYOUT : layout.id) : null);
+    $('car-name').textContent = car ? car.name : 'No car';
+    $('car-meta').textContent = car ? [car.brand, `${car.skins.length} skin${car.skins.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ') : '';
+    $('track-name').textContent = track ? track.name : 'No track';
+    $('track-meta').textContent = track ? [`${track.layouts.length} layout${track.layouts.length === 1 ? '' : 's'}`, layout && layout.length, layout && layout.pitboxes ? `${layout.pitboxes} pit boxes` : null].filter(Boolean).join(' · ') : '';
+    picture($('track-view'), $('track-none'), home.trackView(), 'layout');
+    if (!world) picture(slot, slot.querySelector('.dm-car-none'), home.carView(), 'skin');
+  }
+  const focused = (e) => doc.activeElement === e;
+  const val = (k, v) => { const e = $(k); if (!focused(e)) e.value = String(v); };
+  function paintSession(st, ds) {
+    const r = st.race, o = ds.opts;
+    $$('.mode').forEach((m) => m.setAttribute('aria-pressed', String(m.dataset.mode === r.mode)));
+    $$('[data-for]').forEach((x) => { x.hidden = x.dataset.for !== r.mode; });
+    $('untimed').checked = o.untimed; val('minutes', r.minutes); $('minutes').disabled = o.untimed;
+    $('ghost').checked = o.ghost; $('ghostNoRecord').checked = o.ghostNoRecord; $('ghostNoRecord').disabled = !o.ghost; val('ghostAdvantage', o.ghostAdvantage); $('ghostAdvantage').disabled = !o.ghost;
+    val('laps', r.laps); val('ai', r.ai); $('ai').max = String(home.aiMax()); $('ai-max').textContent = `up to ${home.aiMax()}`;
+    val('aiLevel', r.aiLevel); $('aiLevel-v').textContent = `${r.aiLevel}%`;
+    val('aiLevelMin', o.aiLevelMin); $('aiLevelMin-v').textContent = `${o.aiLevelMin}%`;
+    for (const k of ['ballast', 'restrictor', 'fuelRate', 'tyreWear']) val(k, o[k]);
+    $('penalties').checked = o.penalties;
+    const g = session.grid(), list = $('grid');
+    $('grid-head').textContent = g.length ? `The grid, ${g.length} cars` : 'The grid';
+    list.replaceChildren(...g.map((row) => {
+      const li = el('li', row.you ? 'you' : null), n = el('span', 'n');
+      n.append(el('b', null, row.you ? 'You' : row.name), `  ${row.car}${row.skin ? `, ${row.skin}` : ''}`);
+      li.append(el('span', 'p', `P${row.pos}`), n, el('span', 'lv', row.level == null ? '' : `${row.level}%`));
+      return li;
+    }));
+  }
+  function paintConditions(st, ds) {
+    const r = st.race, o = ds.opts;
+    val('time', minutesOf(r.time)); $('time-v').textContent = r.time;
+    fill($('weather'), H().WEATHERS.map((w) => ({ value: w.id, text: w.name })), r.weather); $('weather').disabled = false;
+    fill($('trackState'), D().TRACK_STATES.map((t) => ({ value: t.id, text: t.name })), o.trackState); $('trackState').disabled = false;
+    $('airTemp').max = String(D().AIR_TOP); $('roadTemp').max = String(D().ROAD_TOP);
+    val('airTemp', o.airTemp); $('airTemp-v').textContent = `${o.airTemp} °C`;
+    $('roadTempCustom').checked = o.roadTempCustom; $('roadTemp').disabled = !o.roadTempCustom; val('roadTemp', o.roadTemp);
+    $('roadTemp-v').textContent = o.roadTempCustom ? `${o.roadTemp} °C` : 'from the hour';
+    $('roadTemp-v').title = o.roadTempCustom ? '' : 'Content Manager\'s own road temperature, from the time, the air and the weather';
+    val('windMin', o.windMin); val('windMax', o.windMax); val('windDirection', o.windDirection);
+    $('wind-arrow').style.transform = `rotate(${o.windDirection}deg)`;
+    const cm = ds.cm, from = $('airTemp').closest('.cell');
+    from.title = cm.status === 'done' ? 'from your Content Manager\'s Quick Drive' : cm.status === 'error' || cm.status === 'unavailable' ? `Content Manager's values were not read: ${cm.error}` : '';
+  }
+  function paintStats(ds) {
+    const s = ds.stats, lap = H().lapText, carName = (id) => (home.state.cars.find((c) => c.id === id) || {}).name || id;
+    const reading = s.status === 'reading';
+    $('st-best').textContent = reading ? '…' : s.best ? lap(s.best.ms) : '–';
+    $('st-track').textContent = reading ? '…' : s.trackBest ? lap(s.trackBest.ms) : '–';
+    $('st-track-w').textContent = s.trackBest && s.trackBest.car ? carName(s.trackBest.car) : 'any car';
+    $('st-car').textContent = reading ? '…' : km(s.drivenCar);
+    $('st-trk').textContent = reading ? '…' : km(s.drivenTrack);
+    $('st-why').textContent = s.status === 'error' ? `The stats were not read: ${s.error}` : '';
+    $('st-why').title = s.notes.join('\n');
+  }
+  function paintResult(st) {
+    const box = $('result'), L = st.launch; box.textContent = '';
+    box.append(el('span', 'lab', 'Last result'));
+    const line = (cls, text) => box.append(el('div', cls, text));
+    if (L.status === 'starting') line('live', 'Handing the race to Content Manager…');
+    else if (L.status === 'waiting') {
+      line('dim', `Handed to Content Manager at ${hhmm(L.handedAt)}`); line('live', 'Waiting for the result');
+      line('dim', 'Assetto Corsa writes it when the session ends. Content Manager may then keep its own results window open; close it there.');
+      const b = el('button', null, 'Stop waiting'); b.onclick = () => home.stopWaiting(); const row = el('div', 'row'); row.append(b); box.append(row);
+    } else if (L.status === 'error') {
+      const e = ERR[L.error.kind] || { title: 'The race did not start', text: L.error.kind };
+      line('bad', e.title); line('dim', e.text); if (L.error.message) line('dim', L.error.message);
+    } else if (L.status === 'noresult') {
+      line('bad', 'No result came back'); line('dim', 'The session ended without writing one (closed before a lap, or cancelled), or the hub lost track of it.');
+    }
+    if (st.last && L.status !== 'starting') {
+      const s = st.last.summary, sess = s.sessions[0], car = s.car && (st.cars.find((c) => c.id === s.car) || {}).name;
+      line('dim', L.status !== 'idle' && L.status !== 'done' ? 'Before that' : `Read at ${hhmm(st.last.at)}`);
+      line('disp v', s.best || 'No timed lap');
+      line('dim', [car || s.car, home.trackLabel(s.track), sess ? `${sess.kind}, ${sess.laps} laps` : null].filter(Boolean).join(' · '));
+    } else if (L.status === 'idle' || L.status === 'done') line('dim', 'No race from the hub yet. Press DRIVE and the result shows here when the session ends.');
+  }
+  function paintState(st) {
+    const s = STATES[home.blocked()], box = $('state');
+    box.hidden = !s;
+    if (!s) return;
+    const d = s(st);
+    $('ds-lab').textContent = d.lab; $('ds-title').textContent = d.title; $('ds-why').textContent = d.why; $('ds-text').textContent = d.text;
+    $('ds-code').textContent = d.code || ''; $('ds-code').hidden = !d.code;
+  }
+  function paintPresets(ds) {
+    rows($('preset-rows'), ds.presets.map((p) => ({ value: p.name, text: p.name })), null, (name) => { $('preset-name').value = name; say(applied(session.applyPreset(ds.presets.find((p) => p.name === name)), name)); });
+    if (!ds.presets.length) $('preset-rows').replaceChildren(el('div', 'menu-row-none', 'no presets kept yet'));
+  }
+  let driving = false;
+  function paintDrive() {
+    const why = home.blocked();
+    $('drive').disabled = !!why || driving;
+    $('drive-hint').textContent = why === 'busy' ? 'A race is out with Content Manager' : why === 'scanning' ? 'Reading your install…' : why ? 'Nothing to drive yet' : 'Content Manager starts Assetto Corsa with this race';
+  }
+  function paint() {
+    const st = home.state, ds = session.state;
+    paintChoice(st); paintSession(st, ds); paintConditions(st, ds); paintStats(ds); paintResult(st); paintState(st); paintPresets(ds); paintDrive();
+  }
+
+  // ---- presets: kept in the hub, and as a file he can send ----
+  let sayTimer = null;
+  function say(text) { const s = $('preset-say'); s.textContent = text; clearTimeout(sayTimer); sayTimer = setTimeout(() => { s.textContent = ''; }, 6000); }
+  const applied = (r, name) => (!r.ok ? `Not loaded: ${r.error}` : r.skipped.length ? `${name} loaded, but ${r.skipped.join('; ')}` : `${name} loaded`);
+  $('preset-save').onclick = () => { const n = $('preset-name').value, r = session.savePreset(n); say(r.ok ? `Kept as ${n.trim()}` : `Not kept: ${r.error}`); if (r.ok) $('preset-name').value = ''; };
+  $('preset-name').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('preset-save').click(); } };
+  $('preset-file').onclick = () => {
+    const f = session.presetFile($('preset-name').value || `${home.state.choice.car || 'drive'} ${home.state.race.mode}`);
+    const url = URL.createObjectURL(new Blob([f.text], { type: 'application/json' })), a = el('a');
+    a.href = url; a.download = f.filename; doc.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    say(`Saved as ${f.filename} in your Downloads folder`);
+  };
+  $('preset-delete').onclick = () => { const n = $('preset-name').value.trim(), r = session.deletePreset(n); say(r.ok ? `${n} removed from the hub` : n ? `Not removed: ${r.error}` : 'Type the name of the preset to remove'); };
+  $('preset-open').onclick = () => $('preset-input').click();
+  $('preset-input').onchange = (e) => {
+    const file = e.target.files && e.target.files[0]; e.target.value = '';
+    if (!file) return;
+    file.text().then((t) => say(applied(session.readPresetText(t), file.name)), (err) => say(`Not loaded: the file could not be read (${err && err.message ? err.message : err})`));
+  };
+
+  // ---- input ----
+  const num = (k, f) => { $(k).onchange = (e) => f(e.target.value); };
+  $('skin').onchange = (e) => { home.selectSkin(e.target.value); if (fx && fx.sweep) fx.sweep(slot); };
+  $('layout').onchange = (e) => home.selectLayout(e.target.value === NOLAYOUT ? null : e.target.value);
+  $$('.mode').forEach((m) => { m.onclick = () => home.setMode(m.dataset.mode); });
+  $('untimed').onchange = (e) => session.set('untimed', e.target.checked);
+  num('minutes', (v) => home.setMinutes(v)); num('laps', (v) => home.setLaps(v)); num('ai', (v) => home.setAi(v));
+  for (const k of ['ghostAdvantage', 'ballast', 'restrictor', 'fuelRate', 'tyreWear', 'windMin', 'windMax', 'windDirection']) num(k, (v) => session.set(k, v));
+  for (const k of ['ghost', 'ghostNoRecord', 'penalties', 'roadTempCustom']) $(k).onchange = (e) => session.set(k, e.target.checked);
+  const slider = (k, out, commit, words = (v) => v) => { $(k).oninput = (e) => { $(out).textContent = words(+e.target.value); }; $(k).onchange = (e) => commit(+e.target.value); };
+  slider('aiLevel', 'aiLevel-v', (v) => session.setAiLevel(v), (v) => `${v}%`);
+  slider('aiLevelMin', 'aiLevelMin-v', (v) => session.setAiLevelMin(v), (v) => `${v}%`);
+  slider('airTemp', 'airTemp-v', (v) => session.set('airTemp', v), (v) => `${v} °C`);
+  slider('roadTemp', 'roadTemp-v', (v) => session.set('roadTemp', v), (v) => `${v} °C`);
+  slider('time', 'time-v', (v) => home.setTime(fmt(v)), fmt);
+  $('weather').onchange = (e) => home.setWeather(e.target.value);
+  $('trackState').onchange = (e) => session.set('trackState', e.target.value);
+  $('ds-rescan').onclick = () => home.scan();
+
+  // ---- DRIVE: the hub's start lights while the race is handed over, then the result is watched ----
+  let pollTimer = null;
+  function watchResult() {
+    clearInterval(pollTimer); pollTimer = null;
+    if (home.state.launch.status !== 'waiting') return;
+    pollTimer = setInterval(async () => { const s = await home.poll(); if (s.status !== 'waiting') { clearInterval(pollTimer); pollTimer = null; } }, POLL_MS);
+  }
+  async function drive() {
+    if (driving || home.blocked()) return;
+    driving = true; paintDrive();
+    try {
+      if (!fxOn() || typeof fx.lights !== 'function') { await session.drive(); return; }
+      const handed = session.drive();
+      await fx.lights();
+      const s = await handed;
+      watchResult();
+      if (s.status === 'waiting' && typeof fx.launchOut === 'function') await fx.launchOut();
+    } finally { driving = false; paint(); watchResult(); }
+  }
+  $('drive').onclick = drive;
+  const onKey = (e) => { if (e.ctrlKey && (e.key === 'g' || e.key === 'G') && isActive()) { e.preventDefault(); drive(); } };
+  doc.addEventListener('keydown', onKey);
+
+  // ---- start: paint on every change of either state; the stats follow the choice; his CM's temperatures once ----
+  let statsKey = null;
+  const onHome = (st) => {
+    const key = JSON.stringify([st.choice.car, st.choice.track, st.choice.layout]);
+    if (st.scan.status === 'done' && key !== statsKey) { statsKey = key; session.loadStats(); }
+    paint();
+  };
+  const offs = [home.subscribe(onHome), session.subscribe(() => paint())];
+  paint();
+  if (home.state.scan.status === 'done') onHome(home.state);
+  session.seedFromCm();
+  watchResult();
+
+  return {
+    session, drive, root, world: slot,
+    unmount() {
+      offs.forEach((f) => f()); clearInterval(pollTimer); clearTimeout(sayTimer);
+      doc.removeEventListener('keydown', onKey); doc.removeEventListener('keydown', onEsc, true); doc.removeEventListener('pointerdown', onOutside, true);
+      slot.removeEventListener('contextmenu', noMenu);
+      root.remove(); if (!world) slot.remove();
+    },
+  };
+}
+
+window.T180DriveLayer = { mount };
+})();
