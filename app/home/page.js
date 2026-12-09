@@ -47,7 +47,10 @@ function tach() {
 }
 
 // ---- THE TABS: seven; Drive and Build live, the rest a plain "next" panel ----
-const ORDER = ['drive', 'media', 'content', 'settings', 'build', 'paint', 'textures'];
+// Build is not a page: its tab opens the builder at once (addendum 10, his 06:41: "it should auto open the moment you click builder"). Paint and Textures keep
+// their "next" panel until they exist; when they do, their tabs open them the same way
+const ORDER = ['drive', 'media', 'content', 'settings', 'paint', 'textures'];
+const OPENS = { build: () => openBuilder() };
 let tab = null;
 function go(next) {
   if (!ORDER.includes(next)) next = 'drive';
@@ -66,7 +69,7 @@ function go(next) {
   to.animate([{ transform: `translateX(${dir * w}px)` }, { transform: 'translateX(0)' }], { duration: 200, easing: EASE }).onfinish = () => to.classList.remove('wiping');
   from.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-dir * w}px)` }], { duration: 200, easing: EASE }).onfinish = () => { if (tab !== from.dataset.tab) from.classList.remove('on'); };
 }
-$$('.tab').forEach((t) => { t.onclick = () => go(t.dataset.tab); });
+$$('.tab').forEach((t) => { t.onclick = () => (OPENS[t.dataset.tab] ? OPENS[t.dataset.tab]() : go(t.dataset.tab)); });
 
 // ---- THE CAR SLOT (#car-stage, addendum 1; the card's picture frame since addendum 5): the still today, a 3D showroom in L316. No context menu on it ----
 const stage = $('#car-stage');
@@ -266,9 +269,8 @@ $('#rm-state').textContent = reduce.matches ? 'asks for reduced motion: the FX a
 $('#rescan').onclick = () => home.scan();
 $('#ds-rescan').onclick = () => home.scan();
 function openBuilder() {
-  try { H.toBuilder(location); } catch (e) { $('#builder-note').textContent = `The Track Builder did not open: ${e && e.message ? e.message : e}`; }
+  try { H.toBuilder(location); } catch (e) { const w = $('#scan-words'); w.textContent = `The Track Builder did not open: ${e && e.message ? e.message : e}`; w.title = w.textContent; }
 }
-$('#open-builder').onclick = openBuilder;
 $('#ds-build').onclick = openBuilder;
 
 // ---- DRIVE: the start lights (about 2 s) while the race is handed over, then speed lines and the wipe out; then the waiting result ----
@@ -322,7 +324,26 @@ home.subscribe((st) => paint(st));
 paint(home.state);
 go((location.hash || '#drive').slice(1));
 try { if (typeof revealWindow === 'function') revealWindow(win); } catch (e) { console.error(`the window could not be shown: ${e && e.message}`); }
-const scanned = home.scan().then(() => watchResult());
+// a picture is REAL when it is not one flat colour: a builder export's preview.png is a flat backdrop (src/export/trackfiles.js previewPng, 24/26/30),
+// which CM draws its outline over. Read small (32 x 18) and real when any channel spreads by more than 8 of 255 across it (addendum 9)
+function isShown(src) {
+  return new Promise((ok) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas'); c.width = 32; c.height = 18;
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0, 32, 18);
+        const d = g.getImageData(0, 0, 32, 18).data, lo = [255, 255, 255], hi = [0, 0, 0];
+        for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], d[i + k]); hi[k] = Math.max(hi[k], d[i + k]); }
+        ok([0, 1, 2].some((k) => hi[k] - lo[k] > 8));
+      } catch (e) { ok(false); }
+    };
+    img.onerror = () => ok(false);
+    img.src = src;
+  });
+}
+// the first scan, then (only when the track was picked by default) the first track with a real picture
+const scanned = home.scan().then(() => { watchResult(); return home.preferShownTrack(isShown); });
 
 // the pictures' hooks (headless Chrome, outside the app only): &mode=<m>, &go=1 presses DRIVE once read; &fx=<lights|lines|wipe|sweep|tach> starts one FX,
 // &freeze=<ms> holds every animation started from then on at that time, so the picture shows it mid-flight
@@ -336,7 +357,8 @@ if (demo) {
   if (params.get('go')) after(drive);
   if (fx === 'lights') after(drive);
   if (fx === 'lines') after(() => { lightScale = 0; drive(); });
-  if (fx === 'wipe') after(() => go('build'));
+  if (fx === 'wipe') after(() => go('media'));
+  if (params.get('press')) after(() => { const t = $(`.tab[data-tab="${params.get('press')}"]`); if (t) t.click(); });
   if (fx === 'sweep') after(() => sweep(stage));
   if (fx === 'tach') after(() => { scanTach = tach(); });
   if (params.get('open') === 'car') after(() => { $('#car-choose').open = true; });

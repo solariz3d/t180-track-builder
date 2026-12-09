@@ -28,6 +28,8 @@
 //   home.setMode(m) / setTime('HH:MM') / setAi(n) / setLaps(n) / setMinutes(n) / setAiLevel(n) / setWeather(id) / setFx(bool)
 //   home.grid()                the race's grid as B writes it (the AI first, the player last), [] outside a race
 //   home.image(path)           home_image for a picture home_scan named by path: the data: image, or null; one read per path, kept
+//   home.preferShownTrack(shown)  when the track was picked by default (nothing saved, or the saved one is gone), move to the first track whose
+//                              picture shown(dataUrl) says is a real one (addendum 9); a choice made meanwhile wins
 //   home.spec()                the launch_race spec for the current choice, or null with home.blocked() saying why
 //   home.drive()               launch_race; -> the launch state
 //   home.poll()                launch_result while waiting; the page calls it on a timer
@@ -201,6 +203,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
     if (!acRoot) return set({ scan: { status: 'done', acRoot: null, error: null }, cars: [], tracks: [], choice: { car: null, skin: null, track: null, layout: null } }, false);
     const cars = (Array.isArray(r.cars) ? r.cars : []).map(normCar).filter(Boolean).filter((c, i, a) => a.findIndex((x) => x.id === c.id) === i).sort(byName);
     const tracks = (Array.isArray(r.tracks) ? r.tracks : []).map(normTrack).filter(Boolean).filter((t, i, a) => a.findIndex((x) => x.id === t.id) === i).sort(byName);
+    trackDefaulted = !tracks.some((t) => t.id === want.track);
     set({ scan: { status: 'done', acRoot, error: null }, cars, tracks, choice: choose(cars, tracks, want) });
     set({ race: { ...state.race, ai: Math.min(state.race.ai, aiMax()) } });
     await media();
@@ -224,12 +227,34 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
     const c = car(); if (!c || !c.skins.some((s) => s.id === id)) return state;
     return set({ choice: { ...state.choice, skin: id } });
   }
+  // THE FIRST TRACK SHOWN (addendum 9, P's live run): a builder export's preview.png is a flat backdrop (src/export/trackfiles.js previewPng: CM
+  // lays outline.png over it), so a hub that opens on the first track by name may open on a blank panel. When the track was picked by default
+  // (nothing saved, or the saved one gone), this moves to the first track, in the list's order, whose picture shown() says is real; with none,
+  // the first stays. It reads one picture at a time and stops at the first real one; a track chosen by hand meanwhile ends it.
+  let trackDefaulted = false;
+  async function preferShownTrack(shown) {
+    if (!trackDefaulted || typeof shown !== 'function') return state.choice.track;
+    const started = state.choice.track;
+    for (const t of state.tracks) {
+      const l = t.layouts[0], path = (l && (l.previewPath || l.preview)) || t.previewPath || t.preview;
+      const src = still(path) || (path ? await image(path) : null);
+      if (state.choice.track !== started || !trackDefaulted) return state.choice.track;   // chosen by hand while the pictures were read
+      let real = false;
+      try { real = !!(src && (await shown(src))); } catch (e) { real = false; }
+      if (state.choice.track !== started || !trackDefaulted) return state.choice.track;
+      if (real) { if (t.id !== started) { set({ choice: { ...state.choice, track: t.id, layout: t.layouts[0].id } }); set({ race: { ...state.race, ai: Math.min(state.race.ai, aiMax()) } }); } break; }   // saved, so the next start opens on it
+    }
+    trackDefaulted = false;
+    return state.choice.track;
+  }
   function selectTrack(id) {
+    trackDefaulted = false;
     const t = track(id); if (!t) return state;
     set({ choice: { ...state.choice, track: t.id, layout: t.layouts[0].id } });
     return set({ race: { ...state.race, ai: Math.min(state.race.ai, aiMax()) } });
   }
   function selectLayout(id) {
+    trackDefaulted = false;
     const t = track(); if (!t || !t.layouts.some((l) => l.id === id)) return state;
     set({ choice: { ...state.choice, layout: id } });
     return set({ race: { ...state.race, ai: Math.min(state.race.ai, aiMax()) } });
@@ -360,7 +385,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
     get state() { return state; },
     subscribe(fn) { if (typeof fn !== 'function') throw new Error('HOME_SUBSCRIBE: needs a function'); subs.add(fn); return () => subs.delete(fn); },
     scan, media, selectCar, selectSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx,
-    blocked, spec, drive, poll, stopWaiting, carView, trackView, trackLabel, grid, image, imageError,
+    blocked, spec, drive, poll, stopWaiting, carView, trackView, trackLabel, grid, image, imageError, preferShownTrack,
     car: () => car(), track: () => track(), layout, aiMax,
     fxOn: (reducedMotion) => !reducedMotion && state.fx,
   };

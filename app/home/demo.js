@@ -24,6 +24,8 @@ function still(w, h, words, hue) {
 const ROOT = 'C:\\Games\\assettocorsa\\content';
 const PICTURES = new Map();
 function pictureAt(path, draw) { PICTURES.set(path, draw); return path; }
+// a builder export's preview.png: one flat backdrop (src/export/trackfiles.js previewPng), the case addendum 9 opens past
+function flat(w, h) { try { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = 'rgb(24, 26, 30)'; g.fillRect(0, 0, w, h); return c.toDataURL('image/png'); } catch (e) { return null; } }
 function scanData() {
   const hues = ['#1557D9', '#FF2D87', '#FFC21A'];
   const cars = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((x, i) => ({
@@ -31,11 +33,12 @@ function scanData() {
     skins: [1, 2, 3].map((n) => ({ id: `skin_${n}`, name: `Skin ${n}`, preview: pictureAt(`${ROOT}\\cars\\t180_car_${x.toLowerCase()}\\skins\\skin_${n}\\preview.jpg`, () => still(960, 540, `Still: car ${x}, skin ${n}`, hues[(i + n) % 3])) })),
   }));
   const tracks = [
+    { id: 'f1', name: 'F1', layouts: [{ id: null, name: 'F1', pitboxes: 10 }], flat: true },   // sorts first; its preview is a flat backdrop
     { id: 'l_s1', name: 'L-S1', layouts: [{ id: null, name: 'L-S1', pitboxes: 12 }] },
     { id: 'l_s2', name: 'L-S2', layouts: [{ id: 'full', name: 'Full', pitboxes: 16 }, { id: 'short', name: 'Short', pitboxes: 8 }] },
     { id: 'n2_3', name: 'N2-3', layouts: [] },
     { id: 'th', name: 'TH', layouts: [{ id: null, name: 'TH', pitboxes: 20 }] },
-  ].map((t, i) => ({ ...t, preview: pictureAt(`${ROOT}\\tracks\\${t.id}\\ui\\preview.png`, () => still(960, 540, `Preview: ${t.name}`, hues[i % 3])) }));
+  ].map((t, i) => ({ ...t, preview: pictureAt(`${ROOT}\\tracks\\${t.id}\\ui\\preview.png`, () => (t.flat ? flat(355, 200) : still(960, 540, `Preview: ${t.name}`, hues[i % 3]))) }));
   return { ac_root: 'C:\\Games\\assettocorsa', cars, tracks };
 }
 const RESULT = {

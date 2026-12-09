@@ -323,3 +323,42 @@ test('home_image with no native side answers null, never a throw', async () => {
   assert.equal(await h.image('C:\\AC\\a.png'), null);
   assert.match(h.imageError('C:\\AC\\a.png'), /no native side/);
 });
+
+// ---- addendum 9: the first track shown has a real picture (a builder export's preview.png is a flat backdrop) ----
+const FLAT = 'data:image/png;base64,FLAT', REAL = 'data:image/png;base64,REAL';
+const PICS = { home_scan: { ac_root: 'C:\\AC', cars: [{ id: 'c', skins: ['s'] }], tracks: [
+  { id: 'a', name: 'A', layouts: [{ id: '', name: 'A', preview: 'C:\\AC\\a.png' }] },
+  { id: 'b', name: 'B', layouts: [{ id: '', name: 'B', preview: 'C:\\AC\\b.png' }] },
+  { id: 'c', name: 'C', layouts: [{ id: '', name: 'C', preview: 'C:\\AC\\c.png' }] }] },
+  home_image: ({ path }) => (/a\.png$/.test(path) ? FLAT : REAL) };
+const shown = async (src) => src === REAL;
+
+test('a track picked by default whose picture is blank gives way to the first track with a real one, which is saved', async () => {
+  const store = memStore(), m = mock(PICS), h = createHomeController({ invoke: m.invoke, store });
+  await h.scan(); assert.equal(h.state.choice.track, 'a', 'the first by name, before the pictures are read');
+  assert.equal(await h.preferShownTrack(shown), 'b');
+  assert.equal(h.state.choice.track, 'b');
+  assert.deepEqual(m.calls.filter(([c]) => c === 'home_image').map(([, a]) => a.path), ['C:\\AC\\a.png', 'C:\\AC\\b.png'], 'read in order, stopping at the first real one');
+  assert.equal(JSON.parse(store.m.get(STORE_KEY)).track, 'b', 'saved, so the next start opens on it');
+  assert.equal(await h.preferShownTrack(shown), 'b', 'once only');
+});
+
+test('a saved track is kept, blank or not: the walk is only for a track picked by default', async () => {
+  const m = mock(PICS), h = createHomeController({ invoke: m.invoke, store: memStore({ [STORE_KEY]: JSON.stringify({ track: 'a' }) }) });
+  await h.scan(); assert.equal(await h.preferShownTrack(shown), 'a');
+  assert.equal(m.calls.filter(([c]) => c === 'home_image').length, 0, 'no picture read');
+  const gone = createHomeController({ invoke: mock(PICS).invoke, store: memStore({ [STORE_KEY]: JSON.stringify({ track: 'removed' }) }) });
+  await gone.scan(); assert.equal(await gone.preferShownTrack(shown), 'b', 'a saved track that is gone is a default pick again');
+});
+
+test('a track chosen by hand while the pictures are read wins; with no real picture anywhere the first stays', async () => {
+  let release; const slow = new Promise((r) => { release = r; });
+  const h = createHomeController({ invoke: mock({ ...PICS, home_image: async () => { await slow; return FLAT; } }).invoke });
+  await h.scan(); const walk = h.preferShownTrack(shown);
+  h.selectTrack('c'); release();
+  assert.equal(await walk, 'c'); assert.equal(h.state.choice.track, 'c');
+  const none = createHomeController({ invoke: mock({ ...PICS, home_image: () => FLAT }).invoke });
+  await none.scan(); assert.equal(await none.preferShownTrack(shown), 'a');
+  const broken = createHomeController({ invoke: mock(PICS).invoke });
+  await broken.scan(); assert.equal(await broken.preferShownTrack(async () => { throw new Error('no canvas'); }), 'a', 'a check that throws reads as not real');
+});

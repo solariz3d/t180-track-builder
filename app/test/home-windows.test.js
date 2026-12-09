@@ -115,9 +115,18 @@ test('the builder\'s menubar puts a HUB slab first in the bar, before the wordma
   assert.deepEqual(b.bar.kids, [b.h1, b.details]);
 });
 
-test('the builder\'s page builds toHub from nav.js over its own question, save and cleanup, and hands it to the menubar', () => {
+// AMENDED (L315 addendum 9, P's live run): ‹ HUB closes nothing, so its question is leaveAsk, "Save before leaving?", with closeAsk's answers and the same
+// save; the X keeps closeAsk, "Save before closing?"
+test('the builder\'s page builds toHub from nav.js over its own leaving question, its save and cleanup, and hands it to the menubar; the X keeps its closing question', () => {
   const html = read(APP, 'index.html');
-  assert.match(html, /NAV\.makeLeave\(CL, \{ go: \(\) => location\.assign\(NAV\.HUB_FROM_BUILDER\), ask: closeAsk, save: closeSave, cleanup:/);
+  assert.match(html, /NAV\.makeLeave\(CL, \{ go: \(\) => location\.assign\(NAV\.HUB_FROM_BUILDER\), ask: leaveAsk, save: closeSave, cleanup:/);
+  assert.match(html, /installCloseHandler\(win, \(\) => closeCleanup, \{ ask: closeAsk, save: closeSave \}\)/, 'the X asks closeAsk');
+  const body = (name) => { const i = html.indexOf(`const ${name} = async () => {`); assert.ok(i > 0, `${name} is on the page`); return html.slice(i, html.indexOf('\n  };', i)); };
+  assert.match(body('closeAsk'), /title: 'Save before closing\?'/);
+  assert.match(body('leaveAsk'), /title: 'Save before leaving\?'/);
+  assert.doesNotMatch(body('leaveAsk'), /closing/, 'leaving the builder names no closing');
+  const answers = (b) => (/buttons: (\[[^\]]*\])/.exec(b) || [])[1];
+  assert.equal(answers(body('leaveAsk')), answers(body('closeAsk')), 'the same three answers, so closer.js reads them alike');
   assert.match(html, /say: \(t\) => \{ status\.textContent = t; \}, toHub,/);
 });
 
@@ -182,4 +191,17 @@ test('the car slot is one element with its own id (addendum 1: L316 puts the sho
   assert.match(html, /<div class="frame"><div id="car-stage"/, 'the slot is its frame\'s one box');
   assert.match(css, /#car-stage \{ position: absolute; inset: 0; contain: strict;/);
   assert.match(read(HOME, 'page.js'), /stage\.addEventListener\('contextmenu', \(e\) => e\.preventDefault\(\)\)/);
+});
+
+// ---- addendum 10 (his 06:41: "it should auto open the moment you click builder") ----
+test('the hub\'s Build tab opens the builder at once: no Build page and no button in between; Paint and Textures keep their next panel', () => {
+  const html = read(HOME, 'index.html'), page = read(HOME, 'page.js');
+  assert.match(html, /<button class="tab" role="tab" data-tab="build"/, 'the tab is there');
+  assert.doesNotMatch(html, /<section class="page" data-tab="build"/, 'no Build page');
+  assert.doesNotMatch(html, /id="open-builder"/, 'no Open the Track Builder button to press');
+  assert.match(page, /const OPENS = \{ build: \(\) => openBuilder\(\) \};/);
+  assert.match(page, /t\.onclick = \(\) => \(OPENS\[t\.dataset\.tab\] \? OPENS\[t\.dataset\.tab\]\(\) : go\(t\.dataset\.tab\)\)/);
+  assert.match(page, /function openBuilder\(\) \{\r?\n  try \{ H\.toBuilder\(location\); \}/, 'through nav.js toBuilder');
+  for (const t of ['paint', 'textures']) assert.match(html, new RegExp(`<section class="page" data-tab="${t}"`), `${t} keeps its panel`);
+  assert.doesNotMatch(page, /const ORDER = \[[^\]]*'build'/, 'build is no page, so an address ending #build opens Drive, never the builder');
 });
