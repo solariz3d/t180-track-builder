@@ -6,6 +6,9 @@
 //                 remembered one, else Steam's; found through Steam it is remembered in the APP's data folder, as the builder does).
 //   home_media -> { replays: [...], screenshots: [...] }: Documents\Assetto Corsa\replay (*.acreplay, and one level of sub-folders,
 //                 whose name is the replay's category: AC's autosave folder is "temp") and \screens (jpg, jpeg, png, bmp), newest first.
+//   home_image(path) -> "data:image/<type>;base64,…" (addendum 1): the hub window draws only data: images, so a picture home_scan
+//                 names is handed over this way, and ONLY for a file whose canonical path lies under <AC root>/content, up to
+//                 IMAGE_MAX_BYTES; anything else is refused with an Err string.
 //
 // WHICH ARE T-180 (L315; checked on L 2026-12-09):
 //   a car:   its folder id contains "t180" (14 on L, from two authors);
@@ -232,6 +235,54 @@ pub fn home_media(app: tauri::AppHandle) -> Result<Media, String> {
     Ok(media(&docs))
 }
 
+/// The largest picture home_image hands over: 12 MiB. T-180 track previews on L reach 10.7 MB (5 of 34 track pictures are over 4 MB),
+/// so a smaller cap would blank real tracks. Base64 makes the answer about a third larger.
+pub const IMAGE_MAX_BYTES: u64 = 12 * 1024 * 1024;
+
+fn image_mime(p: &Path) -> Option<&'static str> {
+    match p.extension()?.to_str()?.to_lowercase().as_str() {
+        "png" => Some("image/png"), "jpg" | "jpeg" => Some("image/jpeg"), "bmp" => Some("image/bmp"),
+        "gif" => Some("image/gif"), "webp" => Some("image/webp"), _ => None,
+    }
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
+    for ch in bytes.chunks(3) {
+        let n = (ch[0] as u32) << 16 | (*ch.get(1).unwrap_or(&0) as u32) << 8 | *ch.get(2).unwrap_or(&0) as u32;
+        out.push(A[(n >> 18) as usize & 63] as char);
+        out.push(A[(n >> 12) as usize & 63] as char);
+        out.push(if ch.len() > 1 { A[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if ch.len() > 2 { A[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
+/// A picture as a `data:` URL, READ ONLY, and only when the file's CANONICAL path (links and `..` resolved) lies under
+/// `<root>/content` (also canonical). Refused: anything outside it, a missing file, a folder, a type that is not png/jpg/jpeg/bmp/gif/webp,
+/// and a file over IMAGE_MAX_BYTES. The size is checked before the file is read.
+pub fn image_data_url(root: &Path, path: &Path) -> Result<String, String> {
+    let content = fs::canonicalize(root.join("content")).map_err(|e| format!("the AC folder has no content folder: {e}"))?;
+    let p = fs::canonicalize(path).map_err(|e| format!("no such picture: {} ({e})", path.display()))?;
+    if !p.starts_with(&content) { return Err(format!("refused: {} is not inside the AC folder's content", path.display())); }
+    let md = fs::metadata(&p).map_err(|e| format!("{}: {e}", path.display()))?;
+    if !md.is_file() { return Err(format!("refused: {} is not a file", path.display())); }
+    let mime = image_mime(&p).ok_or_else(|| format!("refused: {} is not a png, jpg, bmp, gif or webp picture", path.display()))?;
+    if md.len() > IMAGE_MAX_BYTES { return Err(format!("refused: {} is {} bytes, over the {} byte cap", path.display(), md.len(), IMAGE_MAX_BYTES)); }
+    let bytes = fs::read(&p).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(format!("data:{mime};base64,{}", base64(&bytes)))
+}
+
+/// home_image({ path }) -> "data:image/...;base64,..." for a picture under the AC folder's content/; an Err string otherwise.
+/// The AC folder is home_scan's (ac.rs root_or_find); with none found, every path is refused.
+#[tauri::command]
+pub fn home_image(app: tauri::AppHandle, path: String) -> Result<String, String> {
+    let root = crate::ac::root_or_find(&crate::data_dir(&app)?, &crate::ac::steam_path)?
+        .ok_or_else(|| "refused: no Assetto Corsa folder is known".to_string())?;
+    image_data_url(&root, Path::new(&path))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -400,6 +451,73 @@ mod tests {
         let _ = scan(Some(&ac), PINNED_TRACKS);
         let _ = media(&d.join("docs"));
         assert_eq!(snapshot(&d), before);
+    }
+
+    /// An AC folder with one picture inside content/ and one beside content/ (inside the root, outside content).
+    fn image_tree(d: &Path) -> PathBuf {
+        let ac = d.join("ac");
+        put(&ac.join("content").join("cars").join("ma_t180_grx").join("skins").join("grx").join("preview.jpg"), "Man");
+        put(&ac.join("secret.png"), "S");
+        put(&d.join("elsewhere").join("x.png"), "X");
+        ac
+    }
+
+    #[test]
+    fn base64_matches_the_standard_alphabet_and_padding() {
+        assert_eq!((base64(b""), base64(b"M"), base64(b"Ma"), base64(b"Man")), ("".into(), "TQ==".into(), "TWE=".into(), "TWFu".into()));
+        assert_eq!(base64(&[0xfb, 0xff, 0xfe]), "+//+");
+    }
+
+    #[test]
+    fn home_image_answers_a_picture_inside_content() {
+        let d = tmp("img-ok");
+        let ac = image_tree(&d);
+        let p = ac.join("content").join("cars").join("ma_t180_grx").join("skins").join("grx").join("preview.jpg");
+        assert_eq!(image_data_url(&ac, &p).unwrap(), "data:image/jpeg;base64,TWFu");
+    }
+
+    #[test]
+    fn home_image_refuses_a_dotdot_escape_from_content() {
+        let d = tmp("img-dotdot");
+        let ac = image_tree(&d);
+        let p = ac.join("content").join("cars").join("..").join("..").join("secret.png"); // the file exists, beside content/
+        let e = image_data_url(&ac, &p).unwrap_err();
+        assert!(e.starts_with("refused:") && e.contains("not inside"), "{e}");
+    }
+
+    #[test]
+    fn home_image_refuses_a_file_outside_the_ac_folder() {
+        let d = tmp("img-outside");
+        let ac = image_tree(&d);
+        let e = image_data_url(&ac, &d.join("elsewhere").join("x.png")).unwrap_err();
+        assert!(e.starts_with("refused:") && e.contains("not inside"), "{e}");
+        let e = image_data_url(&ac, &ac.join("secret.png")).unwrap_err(); // inside the root, still not content/
+        assert!(e.contains("not inside"), "{e}");
+    }
+
+    #[test]
+    fn home_image_says_a_missing_file_is_missing() {
+        let d = tmp("img-missing");
+        let ac = image_tree(&d);
+        let e = image_data_url(&ac, &ac.join("content").join("cars").join("nope.png")).unwrap_err();
+        assert!(e.starts_with("no such picture"), "{e}");
+        let e = image_data_url(&d.join("no-ac"), &ac.join("secret.png")).unwrap_err(); // a root with no content folder
+        assert!(e.contains("no content folder"), "{e}");
+    }
+
+    #[test]
+    fn home_image_refuses_a_folder_a_non_picture_and_an_oversized_file() {
+        let d = tmp("img-kinds");
+        let ac = image_tree(&d);
+        let c = ac.join("content");
+        assert!(image_data_url(&ac, &c.join("cars")).unwrap_err().contains("not a file"));
+        put(&c.join("cars").join("ui_car.json"), "{}");
+        assert!(image_data_url(&ac, &c.join("cars").join("ui_car.json")).unwrap_err().contains("not a png"));
+        let big = c.join("cars").join("big.png");
+        fs::File::create(&big).unwrap().set_len(IMAGE_MAX_BYTES + 1).unwrap();
+        assert!(image_data_url(&ac, &big).unwrap_err().contains("over the"));
+        fs::File::options().write(true).open(&big).unwrap().set_len(IMAGE_MAX_BYTES).unwrap();
+        assert!(image_data_url(&ac, &big).unwrap().starts_with("data:image/png;base64,"), "exactly the cap is allowed");
     }
 
     /// Not run by default: reads a REAL AC folder and Documents\Assetto Corsa named by T180_HOME_PROBE_AC / T180_HOME_PROBE_DOCS and
