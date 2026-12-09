@@ -152,8 +152,10 @@ test('the hub wears every look the builder has, and both pages link the one copy
   for (const look of TH.LOOKS) assert.ok(hub.includes(`../themes/${look}.css`), `the hub links ${look}.css`);
   // AMENDED (D707, pane E): the hub's own layout is now two files, home.css and its Settings page's settings/settings.css (L318); both stay
   // before the skins, so the skins still outrank the page
-  assert.deepEqual(hub.slice(0, 4), ['../lib/tokens.css', '../lib/chrome.css', 'home.css', 'settings/settings.css'], 'the hub: the tokens, the controls, then its own layout');
-  assert.ok(hub.slice(4).every((h) => h.startsWith('../themes/')), 'then the skins, which outrank the page');
+  // AMENDED (L318 landing, pane P): the Drive mode layer's drive/drive.css (L318 C) is the hub's third layout file, linked after home.css as its
+  // header says; all three stay before the skins
+  assert.deepEqual(hub.slice(0, 5), ['../lib/tokens.css', '../lib/chrome.css', 'home.css', 'drive/drive.css', 'settings/settings.css'], 'the hub: the tokens, the controls, then its own layout');
+  assert.ok(hub.slice(5).every((h) => h.startsWith('../themes/')), 'then the skins, which outrank the page');
   assert.deepEqual(builder.slice(0, 3), ['lib/tokens.css', 'lib/chrome.css', '<style>'], 'the builder: the same two files before its own <style>');
   assert.ok(builder.slice(3).every((h) => h.startsWith('themes/')), 'then the skins');
   assert.doesNotMatch(read(HOME, 'home.css'), /:root\s*\{/, 'the hub defines no tokens');
@@ -187,12 +189,16 @@ test('the hub wears its own look unless a look is chosen by name: a chosen look 
 
 // AMENDED (addendum 5): the r2 layout makes the car large, side by side with the track, so the slot is no longer 480 x 270: it fills its card's picture frame,
 // its size the layout's and never its content's (contain: strict), so L316's canvas can replace the still without moving anything
-test('the car slot is one element with its own id (addendum 1: L316 puts the showroom there), sized by the layout and never by its content, with no context menu on it', () => {
-  const html = read(HOME, 'index.html'), css = read(HOME, 'home.css');
-  assert.equal((html.match(/id="car-stage"/g) || []).length, 1);
-  assert.match(html, /<div class="frame"><div id="car-stage"/, 'the slot is its frame\'s one box');
-  assert.match(css, /#car-stage \{ position: absolute; inset: 0; contain: strict;/);
-  assert.match(read(HOME, 'page.js'), /stage\.addEventListener\('contextmenu', \(e\) => e\.preventDefault\(\)\)/);
+// AMENDED (L318 landing, pane P; C's hand-back §4.3): the Drive page is the mode layer over the world (his 07:13, 11:09), so the slot is no longer #car-stage
+// in a card's frame: it is drive/layer.js's world slot, #drive-world, put into the Drive page at mount, with the same rule (its size the layout's, contain: strict)
+test('the world slot is one element with its own id (the world goes there), sized by the layout and never by its content, with no context menu on it', () => {
+  const html = read(HOME, 'index.html'), layer = read(HOME, 'drive/layer.js'), css = read(HOME, 'drive/drive.css');
+  assert.doesNotMatch(html, /id="car-stage"/, 'no second slot left in the page');
+  assert.match(html, /<section class="page" data-tab="drive"><div class="streak"><\/div><\/section>/, 'the Drive page is empty until the layer mounts');
+  assert.match(read(HOME, 'page.js'), /T180DriveLayer\.mount\(\$\('\.page\[data-tab="drive"\]'\)/, 'page.js mounts the layer on the Drive page');
+  assert.match(layer, /slot\.id = 'drive-world';/);
+  assert.match(css, /\.dm-world \{ position: absolute; inset: 0; contain: strict;/);
+  assert.match(layer, /slot\.addEventListener\('contextmenu', noMenu\)/);
 });
 
 // ---- addendum 10 (his 06:41: "it should auto open the moment you click builder") ----

@@ -8,13 +8,14 @@
      builder's own one copy of its tokens and controls (../lib/tokens.css, ../lib/chrome.css, DESIGN.md), and it wears the builder's looks
      (app/themes/*.css), the hub's own (hub.css) by default (boot.js). The Build tab opens the builder in this window at once (addendum 10, his 06:41: no card in between); the builder's HUB slab brings
      it back (nav.js). Drive, Build and Settings are live (Settings is settings/page.js, L318: AC's own settings and the racing FX switch); Media, Content, Paint and Textures are a plain "next" panel.
-     DRIVE'S LAYOUT is the round-2 mock's (addendum 5, his 04:25; exo_memory/research/launcher_mock_r2/shots/01_drive.png): the car and the track side by side,
-     large, each with its Change menu under it; the conditions strip, then the stats strip (the last result); the race column on the right, DRIVE at its foot.
-     Only what B's RaceSpec carries is drawn: the r2 fields it does not carry are left out, not drawn as dead controls.
-     The state and actions are controller.js (no DOM); page.js draws them. No inline script: the window's policy allows scripts from the app only. -->
+     DRIVE is ONE MODE LAYER over a world layer (L318): drive/layer.js puts the world slot (#drive-world, a full-bleed placeholder until the world lands)
+     and the mode's few panels, at the page's edges with its centre left for the car, into the Drive page, which is empty here (drive/drive.css lays it out).
+     The state and actions are controller.js and drive/session.js (no DOM); page.js mounts the layer and draws the rest. No inline script: the window's
+     policy allows scripts from the app only. -->
 <link rel="stylesheet" href="../lib/tokens.css">
 <link rel="stylesheet" href="../lib/chrome.css">
 <link rel="stylesheet" href="home.css">
+<link rel="stylesheet" href="drive/drive.css">
 <link rel="stylesheet" href="settings/settings.css">
 <link rel="stylesheet" href="../themes/skyline.css">
 <link rel="stylesheet" href="../themes/skyline-night.css">
@@ -43,46 +44,7 @@
 </header>
 
 <main id="stage">
-  <section class="page" data-tab="drive"><div class="streak"></div>
-    <div class="drive-page">
-      <div class="pair">
-        <div class="card obj" id="car-card">
-          <div class="top">
-            <div class="who"><div class="lab">Car</div><span class="disp name" id="car-name">No car</span></div>
-            <label class="picker"><span>Skin</span><select id="skin" aria-label="skin"></select></label>
-          </div>
-          <!-- THE CAR SLOT (addendum 1): #car-stage, a fixed-size viewport (home.css), the still today, L316's showroom later -->
-          <div class="frame"><div id="car-stage" aria-label="the chosen car"><div id="car-still-none">No picture for this skin</div><i class="sweep"></i></div></div>
-          <div class="foot">
-            <details class="more chooser" id="car-choose"><summary title="pick another T-180 car">Change car</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="cars" id="car-rows"></div></div></details>
-            <span class="meta" id="car-meta"></span>
-          </div>
-        </div>
-        <div class="card obj" id="track-card">
-          <div class="top">
-            <div class="who"><div class="lab">Track</div><span class="disp name" id="track-name">No track</span></div>
-            <label class="picker"><span>Layout</span><select id="layout" aria-label="layout"></select></label>
-          </div>
-          <div class="frame"><div class="view" id="track-view"><div id="track-still-none">No picture for this layout</div><i class="sweep"></i></div></div>
-          <div class="foot">
-            <details class="more chooser" id="track-choose"><summary title="pick another T-180 track">Change track</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="tracks" id="track-rows"></div></div></details>
-            <span class="meta" id="track-meta"></span>
-          </div>
-        </div>
-      </div>
-      <div class="strip card" id="conditions" aria-label="conditions">
-        <div class="cell time"><span class="lab">Time</span><output class="disp" id="time-v">14:00</output><input type="range" id="time" min="480" max="1080" step="5" value="840" aria-label="time of day"></div>
-        <label class="cell picker"><span class="lab">Weather</span><select id="weather" aria-label="weather"></select></label>
-      </div>
-      <div class="strip card" id="result" aria-live="polite" aria-label="the last result"></div>
-    </div>
-    <div class="state" id="drive-state" hidden><div class="card">
-      <div class="lab" id="ds-lab"></div><span class="disp big" id="ds-title"></span>
-      <p class="why" id="ds-why"></p><p id="ds-text"></p><code id="ds-code"></code>
-      <div class="row"><button id="ds-rescan">Rescan</button><button id="ds-build">Open the Track Builder</button></div>
-    </div></div>
-  </section>
-
+  <section class="page" data-tab="drive"><div class="streak"></div></section>
 
   <section class="page" data-tab="media"><div class="streak"></div>
     <div class="center"><div class="card"><div class="lab">Media · next</div><span class="disp big">Replays and screenshots</span>
@@ -108,37 +70,13 @@
   <div class="lines" id="lines" aria-hidden="true"></div>
 </main>
 
-<!-- THE RACE COLUMN: the builder's side panel (#left, which every look styles), on the right as in the r2 mock, on Drive only -->
-<aside id="left" aria-label="the race">
-  <div class="modes" role="group" aria-label="session">
-    <button class="mode" data-mode="practice">Practice</button>
-    <button class="mode" data-mode="hotlap">Hotlap</button>
-    <button class="mode" data-mode="race">Race vs AI</button>
-  </div>
-  <div class="pickers">
-    <div class="picker" data-for="practice"><span>Length</span><div class="num"><input type="number" id="minutes" min="1" max="240" aria-label="minutes"><span class="dim">minutes</span></div></div>
-    <div class="picker" data-for="hotlap"><span>Length</span><div class="num"><span class="dim">open: drive until you leave</span></div></div>
-    <div class="picker" data-for="race"><span>Race length</span><div class="num"><input type="number" id="laps" min="1" max="99" aria-label="laps"><span class="dim">laps</span></div></div>
-    <div class="picker" data-for="race"><span>AI strength</span><div class="level"><input type="range" id="ai-level" min="60" max="100" step="1" aria-label="AI strength"><output id="ai-level-v"></output></div></div>
-    <div class="picker" data-for="race"><span>Opponents</span><div class="num"><input type="number" id="ai" min="1" aria-label="opponents"><span class="dim" id="ai-max"></span></div></div>
-  </div>
-  <div class="grid-box" data-for="race">
-    <h3 id="grid-head">The grid</h3>
-    <ol class="grid-list" id="grid" aria-label="the grid"></ol>
-  </div>
-  <div class="go">
-    <div class="checker" aria-hidden="true"></div>
-    <button id="drive" title="Ctrl+G"><span class="disp">DRIVE</span></button>
-    <div class="hint"><span id="drive-hint">Content Manager starts Assetto Corsa with this race</span><span>Ctrl+G</span></div>
-  </div>
-</aside>
-
 <script src="../closer.js"></script>
 <script src="../titlebar.js"></script>
 <script src="controller.js"></script>
 <script src="nav.js"></script>
 <script src="demo.js"></script>
 <script src="settings/schema.js"></script><script src="settings/controller.js"></script><script src="settings/page.js"></script>
+<script src="drive/session.js"></script><script src="drive/layer.js"></script>
 <script src="page.js"></script>
 </body>
 </html>

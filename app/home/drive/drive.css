@@ -21,8 +21,10 @@ body[data-tab="drive"] #stage { grid-column: 1 / -1; }
 .dm { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-columns: 290px minmax(0, 1fr) 330px; grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 12px; padding: 14px 16px; pointer-events: none; }
 .dm > * { pointer-events: auto; }
+/* no var(--tex) here: its url() resolves against the stylesheet that uses it (app/lib/tokens.css), so from app/home/drive/ every look's tile is a
+   missing file (L318 landing, measured: drive/tex/hub.png 404); the panels are the fill alone, as they were drawn when he saw them */
 .dm-panel { min-width: 0; padding: 10px 12px; border: 1px solid var(--hair); border-radius: var(--r3);
-  background: var(--tex), color-mix(in srgb, var(--panel) 86%, transparent); backdrop-filter: blur(10px); }
+  background: color-mix(in srgb, var(--panel) 86%, transparent); backdrop-filter: blur(10px); }
 .dm-panel:has(details[open]) { z-index: 4; }   /* an open menu over the panels after it */
 .dm-pick { grid-column: 1; grid-row: 1; align-self: start; display: grid; gap: 10px; }
 .dm-result { grid-column: 1; grid-row: 2; align-self: start; display: grid; gap: 3px; }

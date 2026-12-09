@@ -14,7 +14,8 @@
 //
 //   const mode = T180DriveLayer.mount(host, { home, invoke, store, cmQuickDrive, fx, active, world, backdrop })
 //     host          the Drive page's element; the world slot and the mode are put in it
-//     fx            optional { on() -> bool, lights() -> Promise, launchOut() -> Promise, sweep(el) }: the hub's racing FX (page.js)
+//     fx            optional { on() -> bool, lights() -> Promise, launchOut() -> Promise, lightsOff(), sweep(el) }: the hub's racing FX (page.js);
+//                   lightsOff takes the start lights down when the hand-over left no race waiting (an error), as page.js did before the mount
 //     active        () -> bool, whether Drive is the page shown (Ctrl+G presses DRIVE only then); by default body[data-tab="drive"]
 //     backdrop      optional (look) -> picture URL or null: the placeholder's full-bleed picture for the look worn (<html data-theme>, 'sigil' when none),
 //                   asked again when the look changes; the pictures are the world's (A's), so this folder ships none
@@ -349,7 +350,8 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
       await fx.lights();
       const s = await handed;
       watchResult();
-      if (s.status === 'waiting' && typeof fx.launchOut === 'function') await fx.launchOut();
+      if (s.status === 'waiting') { if (typeof fx.launchOut === 'function') await fx.launchOut(); }
+      else if (typeof fx.lightsOff === 'function') fx.lightsOff();
     } finally { driving = false; paint(); watchResult(); }
   }
   $('drive').onclick = drive;
