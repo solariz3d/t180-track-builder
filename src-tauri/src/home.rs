@@ -1,0 +1,542 @@
+// home.rs (L315, the hub's P1): the NATIVE READS behind Home/Drive. READ ONLY: nothing here writes, moves or creates anything in
+// Assetto Corsa's folder or in Documents\Assetto Corsa (a test checks a scan leaves the tree byte-for-byte as it was).
+//
+//   home_scan  -> { ac_root | null, cars: [...], tracks: [...] }: the T-180 cars and tracks in <AC>/content, each with its ui json's
+//                 fields the Drive panel shows and the paths of its ui images. The AC folder comes from ac.rs root_or_find (the
+//                 remembered one, else Steam's; found through Steam it is remembered in the APP's data folder, as the builder does).
+//   home_media -> { replays: [...], screenshots: [...] }: Documents\Assetto Corsa\replay (*.acreplay, and one level of sub-folders,
+//                 whose name is the replay's category: AC's autosave folder is "temp") and \screens (jpg, jpeg, png, bmp), newest first.
+//   home_image(path) -> "data:image/<type>;base64,…" (addendum 1): the hub window draws only data: images, so a picture home_scan
+//                 names is handed over this way, and ONLY for a file whose canonical path lies under <AC root>/content, up to
+//                 IMAGE_MAX_BYTES; anything else is refused with an Err string.
+//
+// WHICH ARE T-180 (L315; checked on L 2026-12-09):
+//   a car:   its folder id contains "t180" (14 on L, from two authors);
+//   a track: its folder id contains "t180", OR any of its ui_track.json files (the folder's own and every ui/<layout>/) has a tag
+//            "t180"/"t-180", or a name or description containing T-180/T180, OR it is on PINNED_TRACKS. The tag is the one most T-180
+//            tracks carry; one track on L says T-180 only in its description ("A simple and easy T-180 circuit."). And the brief's TH
+//            has no t180 in its id and no top-level ui_track.json, but both its layouts' ui/<layout>/ui_track.json carry the tag, so
+//            the tag finds it without a pin. PINNED_TRACKS ships EMPTY: other authors' track names stay out of this public repo, and
+//            none is needed on L. A track id added there is listed whatever its json says.
+//   Each track says WHY it matched (`matched`: "id", "tag", "name", "description", "pin"). On L: 14 cars, 14 tracks.
+// AC's own json is often not strict json (a raw tab or newline inside a string, a trailing comma: 3 of the T-180 tracks' files on L).
+// read_json reads strict first, then once more leniently; a file that still fails is reported (`jsonError`), never dropped silently,
+// and the car or track is still listed by its folder.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+pub const PINNED_TRACKS: &[&str] = &[];
+const SCREENSHOT_EXT: &[&str] = &["jpg", "jpeg", "png", "bmp"];
+
+#[derive(serde::Serialize, Debug, PartialEq, Clone)]
+pub struct Skin { pub id: String, pub preview: Option<String>, pub livery: Option<String> }
+
+#[derive(serde::Serialize, Debug, PartialEq, Clone)]
+pub struct Car {
+    pub id: String,
+    pub path: String,
+    pub name: Option<String>,
+    pub brand: Option<String>,
+    pub country: Option<String>,
+    pub class: Option<String>,
+    pub json: Option<String>,
+    #[serde(rename = "jsonError")]
+    pub json_error: Option<String>,
+    pub badge: Option<String>,
+    pub skins: Vec<Skin>,
+}
+
+#[derive(serde::Serialize, Debug, PartialEq, Clone)]
+pub struct Layout {
+    pub id: String,                // "" for a track with one layout (its own ui/ui_track.json)
+    pub name: Option<String>,
+    pub country: Option<String>,
+    pub length: Option<String>,
+    pub json: String,
+    #[serde(rename = "jsonError")]
+    pub json_error: Option<String>,
+    pub preview: Option<String>,
+    pub outline: Option<String>,
+}
+
+#[derive(serde::Serialize, Debug, PartialEq, Clone)]
+pub struct Track {
+    pub id: String,
+    pub path: String,
+    pub name: Option<String>,
+    pub country: Option<String>,
+    pub matched: Vec<String>,
+    pub layouts: Vec<Layout>,
+}
+
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct Scan { pub ac_root: Option<String>, pub cars: Vec<Car>, pub tracks: Vec<Track> }
+
+#[derive(serde::Serialize, Debug, PartialEq, Clone)]
+pub struct MediaFile { pub name: String, pub path: String, pub mtime: u64, pub size: u64, pub category: Option<String> }
+
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct Media { pub replays: Vec<MediaFile>, pub screenshots: Vec<MediaFile> }
+
+fn s(p: &Path) -> String { p.to_string_lossy().into_owned() }
+fn file(p: PathBuf) -> Option<String> { if p.is_file() { Some(s(&p)) } else { None } }
+
+/// AC's json: strict first; then once leniently (raw control characters turned into spaces, trailing commas dropped). Err names why.
+pub fn read_json(p: &Path) -> Result<serde_json::Value, String> {
+    let bytes = fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    let text = String::from_utf8_lossy(&bytes);
+    let text = text.trim_start_matches('\u{feff}');
+    match serde_json::from_str(text) {
+        Ok(v) => Ok(v),
+        Err(strict) => serde_json::from_str(&lenient(text)).map_err(|_| format!("{}: not json: {strict}", p.display())),
+    }
+}
+
+/// Control characters become spaces (inside a string AC's files hold raw tabs and newlines); a comma followed only by whitespace
+/// and then `]` or `}` is dropped. String contents are otherwise kept as they are.
+fn lenient(t: &str) -> String {
+    let cs: Vec<char> = t.chars().map(|c| if (c as u32) < 0x20 { ' ' } else { c }).collect();
+    let mut out = String::with_capacity(cs.len());
+    let (mut in_str, mut esc) = (false, false);
+    for (i, &c) in cs.iter().enumerate() {
+        if in_str {
+            out.push(c);
+            if esc { esc = false; } else if c == '\\' { esc = true; } else if c == '"' { in_str = false; }
+            continue;
+        }
+        if c == '"' { in_str = true; out.push(c); continue; }
+        if c == ',' {
+            let next = cs[i + 1..].iter().find(|x| !x.is_whitespace());
+            if matches!(next, Some(']') | Some('}')) { continue; }
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn text_field(v: &serde_json::Value, k: &str) -> Option<String> {
+    match v.get(k)? {
+        serde_json::Value::String(x) => Some(x.trim().to_string()).filter(|x| !x.is_empty()),
+        serde_json::Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+fn says_t180(x: &str) -> bool { let l = x.to_lowercase(); l.contains("t-180") || l.contains("t180") }
+pub fn is_t180_id(id: &str) -> bool { id.to_lowercase().contains("t180") }
+fn has_t180_tag(v: &serde_json::Value) -> bool {
+    v.get("tags").and_then(|t| t.as_array()).map_or(false, |a| a.iter().filter_map(|x| x.as_str()).any(|x| matches!(x.trim().to_lowercase().as_str(), "t180" | "t-180")))
+}
+
+fn sub_dirs(d: &Path) -> Vec<String> {
+    let mut v: Vec<String> = fs::read_dir(d).map(|rd| rd.filter_map(|e| e.ok()).filter(|e| e.path().is_dir())
+        .filter_map(|e| e.file_name().into_string().ok()).collect()).unwrap_or_default();
+    v.sort_by_key(|n| n.to_lowercase());
+    v
+}
+
+pub fn read_car(dir: &Path, id: &str) -> Car {
+    let jp = dir.join("ui").join("ui_car.json");
+    let (v, json_error) = if jp.is_file() { match read_json(&jp) { Ok(v) => (Some(v), None), Err(e) => (None, Some(e)) } } else { (None, None) };
+    let f = |k: &str| v.as_ref().and_then(|v| text_field(v, k));
+    let skins = sub_dirs(&dir.join("skins")).into_iter().map(|sk| {
+        let sd = dir.join("skins").join(&sk);
+        Skin { preview: file(sd.join("preview.jpg")), livery: file(sd.join("livery.png")), id: sk }
+    }).collect();
+    Car {
+        id: id.into(), path: s(dir), name: f("name"), brand: f("brand"), country: f("country"), class: f("class"),
+        json: if jp.is_file() { Some(s(&jp)) } else { None }, json_error, badge: file(dir.join("ui").join("badge.png")), skins,
+    }
+}
+
+fn read_layout(ui: &Path, id: &str) -> (Layout, Option<serde_json::Value>) {
+    let jp = ui.join("ui_track.json");
+    let (v, json_error) = match read_json(&jp) { Ok(v) => (Some(v), None), Err(e) => (None, Some(e)) };
+    let f = |k: &str| v.as_ref().and_then(|v| text_field(v, k));
+    (Layout {
+        id: id.into(), name: f("name"), country: f("country"), length: f("length"), json: s(&jp), json_error,
+        preview: file(ui.join("preview.png")), outline: file(ui.join("outline.png")),
+    }, v)
+}
+
+/// A track folder as the Drive panel needs it, or None when it is not a T-180 track.
+pub fn read_track(dir: &Path, id: &str, pins: &[&str]) -> Option<Track> {
+    let ui = dir.join("ui");
+    let mut found: Vec<(Layout, Option<serde_json::Value>)> = Vec::new();
+    if ui.join("ui_track.json").is_file() { found.push(read_layout(&ui, "")); }
+    for l in sub_dirs(&ui) { if ui.join(&l).join("ui_track.json").is_file() { found.push(read_layout(&ui.join(&l), &l)); } }
+    let mut matched = Vec::new();
+    if is_t180_id(id) { matched.push("id".to_string()); }
+    if found.iter().any(|(_, v)| v.as_ref().map_or(false, has_t180_tag)) { matched.push("tag".into()); }
+    for k in ["name", "description"] {
+        if found.iter().any(|(_, v)| v.as_ref().and_then(|v| text_field(v, k)).map_or(false, |n| says_t180(&n))) { matched.push(k.into()); }
+    }
+    if pins.iter().any(|p| p.eq_ignore_ascii_case(id)) { matched.push("pin".into()); }
+    if matched.is_empty() { return None; }
+    let layouts: Vec<Layout> = found.into_iter().map(|(l, _)| l).collect();
+    Some(Track {
+        id: id.into(), path: s(dir), name: layouts.iter().find_map(|l| l.name.clone()), country: layouts.iter().find_map(|l| l.country.clone()),
+        matched, layouts,
+    })
+}
+
+/// The T-180 cars and tracks under `root`'s content folder. No root: ac_root null and both lists empty. A root with no content
+/// folder lists nothing (not an error: the page shows the empty state).
+pub fn scan(root: Option<&Path>, pins: &[&str]) -> Scan {
+    let Some(root) = root else { return Scan { ac_root: None, cars: Vec::new(), tracks: Vec::new() } };
+    let content = root.join("content");
+    let cars = sub_dirs(&content.join("cars")).into_iter().filter(|id| is_t180_id(id))
+        .map(|id| read_car(&content.join("cars").join(&id), &id)).collect();
+    let tracks = sub_dirs(&content.join("tracks")).into_iter()
+        .filter_map(|id| read_track(&content.join("tracks").join(&id), &id, pins)).collect();
+    Scan { ac_root: Some(s(root)), cars, tracks }
+}
+
+fn media_in(dir: &Path, exts: &[&str], category: Option<&str>, out: &mut Vec<MediaFile>) {
+    let Ok(rd) = fs::read_dir(dir) else { return };
+    for e in rd.filter_map(|e| e.ok()) {
+        let p = e.path();
+        let Ok(md) = e.metadata() else { continue };
+        if !md.is_file() { continue; }
+        let ext = p.extension().and_then(|x| x.to_str()).map(|x| x.to_lowercase()).unwrap_or_default();
+        if !exts.contains(&ext.as_str()) { continue; }
+        let mtime = md.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
+        out.push(MediaFile {
+            name: p.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), path: s(&p), mtime, size: md.len(),
+            category: category.map(str::to_string),
+        });
+    }
+}
+
+/// `docs` is Documents\Assetto Corsa. A missing folder gives an empty list.
+pub fn media(docs: &Path) -> Media {
+    let mut replays = Vec::new();
+    let rdir = docs.join("replay");
+    media_in(&rdir, &["acreplay"], None, &mut replays);
+    for c in sub_dirs(&rdir) { media_in(&rdir.join(&c), &["acreplay"], Some(&c), &mut replays); }
+    let mut screenshots = Vec::new();
+    media_in(&docs.join("screens"), SCREENSHOT_EXT, None, &mut screenshots);
+    for v in [&mut replays, &mut screenshots] { v.sort_by(|a, b| b.mtime.cmp(&a.mtime).then(a.name.cmp(&b.name))); }
+    Media { replays, screenshots }
+}
+
+#[tauri::command]
+pub fn home_scan(app: tauri::AppHandle) -> Result<Scan, String> {
+    let root = crate::ac::root_or_find(&crate::data_dir(&app)?, &crate::ac::steam_path)?;
+    Ok(scan(root.as_deref(), PINNED_TRACKS))
+}
+
+#[tauri::command]
+pub fn home_media(app: tauri::AppHandle) -> Result<Media, String> {
+    use tauri::Manager;
+    let docs = app.path().document_dir().map_err(|e| format!("no Documents folder: {e}"))?.join("Assetto Corsa");
+    Ok(media(&docs))
+}
+
+/// The largest picture home_image hands over: 12 MiB. T-180 track previews on L reach 10.7 MB (5 of 34 track pictures are over 4 MB),
+/// so a smaller cap would blank real tracks. Base64 makes the answer about a third larger.
+pub const IMAGE_MAX_BYTES: u64 = 12 * 1024 * 1024;
+
+fn image_mime(p: &Path) -> Option<&'static str> {
+    match p.extension()?.to_str()?.to_lowercase().as_str() {
+        "png" => Some("image/png"), "jpg" | "jpeg" => Some("image/jpeg"), "bmp" => Some("image/bmp"),
+        "gif" => Some("image/gif"), "webp" => Some("image/webp"), _ => None,
+    }
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
+    for ch in bytes.chunks(3) {
+        let n = (ch[0] as u32) << 16 | (*ch.get(1).unwrap_or(&0) as u32) << 8 | *ch.get(2).unwrap_or(&0) as u32;
+        out.push(A[(n >> 18) as usize & 63] as char);
+        out.push(A[(n >> 12) as usize & 63] as char);
+        out.push(if ch.len() > 1 { A[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if ch.len() > 2 { A[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
+/// A picture as a `data:` URL, READ ONLY, and only when the file's CANONICAL path (links and `..` resolved) lies under
+/// `<root>/content` (also canonical). Refused: anything outside it, a missing file, a folder, a type that is not png/jpg/jpeg/bmp/gif/webp,
+/// and a file over IMAGE_MAX_BYTES. The size is checked before the file is read.
+pub fn image_data_url(root: &Path, path: &Path) -> Result<String, String> {
+    let content = fs::canonicalize(root.join("content")).map_err(|e| format!("the AC folder has no content folder: {e}"))?;
+    let p = fs::canonicalize(path).map_err(|e| format!("no such picture: {} ({e})", path.display()))?;
+    if !p.starts_with(&content) { return Err(format!("refused: {} is not inside the AC folder's content", path.display())); }
+    let md = fs::metadata(&p).map_err(|e| format!("{}: {e}", path.display()))?;
+    if !md.is_file() { return Err(format!("refused: {} is not a file", path.display())); }
+    let mime = image_mime(&p).ok_or_else(|| format!("refused: {} is not a png, jpg, bmp, gif or webp picture", path.display()))?;
+    if md.len() > IMAGE_MAX_BYTES { return Err(format!("refused: {} is {} bytes, over the {} byte cap", path.display(), md.len(), IMAGE_MAX_BYTES)); }
+    let bytes = fs::read(&p).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(format!("data:{mime};base64,{}", base64(&bytes)))
+}
+
+/// home_image({ path }) -> "data:image/...;base64,..." for a picture under the AC folder's content/; an Err string otherwise.
+/// The AC folder is home_scan's (ac.rs root_or_find); with none found, every path is refused.
+#[tauri::command]
+pub fn home_image(app: tauri::AppHandle, path: String) -> Result<String, String> {
+    let root = crate::ac::root_or_find(&crate::data_dir(&app)?, &crate::ac::steam_path)?
+        .ok_or_else(|| "refused: no Assetto Corsa folder is known".to_string())?;
+    image_data_url(&root, Path::new(&path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("t180tb-home-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+    fn put(p: &Path, text: &str) { fs::create_dir_all(p.parent().unwrap()).unwrap(); fs::write(p, text).unwrap(); }
+    fn ids<T>(v: &[T], f: impl Fn(&T) -> &str) -> Vec<String> { v.iter().map(|x| f(x).to_string()).collect() }
+    /// Every path under `d` with its bytes, for the read-only check.
+    fn snapshot(d: &Path) -> Vec<(String, Vec<u8>)> {
+        let mut out = Vec::new();
+        let mut stack = vec![d.to_path_buf()];
+        while let Some(p) = stack.pop() {
+            for e in fs::read_dir(&p).unwrap().filter_map(|e| e.ok()) {
+                let q = e.path();
+                if q.is_dir() { out.push((s(&q), Vec::new())); stack.push(q); } else { out.push((s(&q), fs::read(&q).unwrap())); }
+            }
+        }
+        out.sort();
+        out
+    }
+
+    /// A fake AC folder: three cars (two T-180), and tracks matched each way plus one that is not T-180.
+    fn fake_ac(d: &Path) -> PathBuf {
+        let ac = d.join("ac");
+        let c = ac.join("content").join("cars");
+        put(&c.join("ma_t180_grx").join("ui").join("ui_car.json"), r#"{"name":"GRX","brand":"Mach","country":"Japan","class":"race"}"#);
+        put(&c.join("ma_t180_grx").join("ui").join("badge.png"), "png");
+        put(&c.join("ma_t180_grx").join("skins").join("grx").join("preview.jpg"), "jpg");
+        put(&c.join("xx_T180_case").join("ui").join("ui_car.json"), r#"{"name":"Case"}"#);
+        put(&c.join("ks_ferrari_f40").join("ui").join("ui_car.json"), r#"{"name":"F40","tags":["t180"]}"#);
+        let t = ac.join("content").join("tracks");
+        put(&t.join("t180b_demo").join("ui").join("ui_track.json"), r#"{"name":"Demo","country":"Space"}"#);
+        put(&t.join("tagonly").join("ui").join("ui_track.json"), r#"{"name":"Tag Only","tags":["circuit","t180"]}"#);
+        put(&t.join("testtrack").join("ui").join("ui_track.json"), r#"{"name":"T-180 Test Track"}"#);
+        // the brief's TH shape: no top-level ui json, two layouts, the tag only in one layout's json
+        put(&t.join("layout_tagged").join("ui").join("full").join("ui_track.json"), r#"{"name":"Tagged (full)","tags":["t180"],"length":"4000"}"#);
+        put(&t.join("layout_tagged").join("ui").join("full").join("preview.png"), "png");
+        put(&t.join("layout_tagged").join("ui").join("short").join("ui_track.json"), r#"{"name":"Tagged (short)"}"#);
+        put(&t.join("pinned_only").join("ui").join("ui_track.json"), r#"{"name":"Plain"}"#);
+        put(&t.join("describedonly").join("ui").join("ui_track.json"), r#"{"name":"Described","description":"A simple and easy T-180 circuit."}"#);
+        put(&t.join("monza").join("ui").join("ui_track.json"), r#"{"name":"Monza","tags":["circuit"],"description":"A fast circuit in Italy."}"#);
+        ac
+    }
+
+    #[test]
+    fn cars_are_t180_by_id_only_in_any_case() {
+        let d = tmp("cars");
+        let sc = scan(Some(&fake_ac(&d)), PINNED_TRACKS);
+        assert_eq!(ids(&sc.cars, |c| &c.id), vec!["ma_t180_grx", "xx_T180_case"]); // a t180 tag on a car does not count
+        let grx = &sc.cars[0];
+        assert_eq!((grx.name.as_deref(), grx.brand.as_deref(), grx.country.as_deref()), (Some("GRX"), Some("Mach"), Some("Japan")));
+        assert!(grx.badge.as_deref().unwrap().ends_with("badge.png"));
+        assert_eq!(grx.skins.len(), 1);
+        assert!(grx.skins[0].preview.is_some() && grx.skins[0].livery.is_none());
+    }
+
+    #[test]
+    fn tracks_match_by_id_tag_name_or_pin_and_say_why() {
+        let d = tmp("tracks");
+        let sc = scan(Some(&fake_ac(&d)), &["pinned_only", "layout_tagged"]);
+        let got: Vec<(String, Vec<String>)> = sc.tracks.iter().map(|t| (t.id.clone(), t.matched.clone())).collect();
+        let want: Vec<(String, Vec<String>)> = [
+            ("describedonly", vec!["description"]), ("layout_tagged", vec!["tag", "pin"]), ("pinned_only", vec!["pin"]),
+            ("t180b_demo", vec!["id"]), ("tagonly", vec!["tag"]), ("testtrack", vec!["name"]),
+        ].iter().map(|(i, m)| (i.to_string(), m.iter().map(|x| x.to_string()).collect())).collect();
+        assert_eq!(got, want); // monza names no T-180 anywhere and is not listed
+    }
+
+    #[test]
+    fn a_track_tagged_only_in_a_layout_is_found_without_a_pin() {
+        let d = tmp("th");
+        let sc = scan(Some(&fake_ac(&d)), &[]);
+        let th = sc.tracks.iter().find(|t| t.id == "layout_tagged").expect("found by the tag in ui/full");
+        assert_eq!(th.matched, vec!["tag"]);
+        assert_eq!(ids(&th.layouts, |l| &l.id), vec!["full", "short"]);
+        let full = &th.layouts[0];
+        assert_eq!((full.name.as_deref(), full.length.as_deref()), (Some("Tagged (full)"), Some("4000")));
+        assert!(full.preview.is_some() && full.outline.is_none());
+        assert!(th.layouts[1].preview.is_none());
+        assert_eq!(th.name.as_deref(), Some("Tagged (full)")); // the first layout's name
+    }
+
+    #[test]
+    fn no_ac_root_and_an_empty_root_list_nothing() {
+        assert_eq!(scan(None, PINNED_TRACKS), Scan { ac_root: None, cars: vec![], tracks: vec![] });
+        let d = tmp("empty");
+        let sc = scan(Some(&d), PINNED_TRACKS);
+        assert_eq!(sc.ac_root.as_deref(), Some(s(&d).as_str()));
+        assert!(sc.cars.is_empty() && sc.tracks.is_empty());
+    }
+
+    #[test]
+    fn a_missing_ui_json_lists_the_car_by_its_folder() {
+        let d = tmp("nojson");
+        fs::create_dir_all(d.join("content").join("cars").join("ma_t180_bare")).unwrap();
+        let sc = scan(Some(&d), PINNED_TRACKS);
+        assert_eq!(sc.cars.len(), 1);
+        let c = &sc.cars[0];
+        assert_eq!((c.name.clone(), c.json.clone(), c.json_error.clone()), (None, None, None));
+    }
+
+    #[test]
+    fn a_broken_ui_json_is_read_leniently_or_reported() {
+        let d = tmp("broken");
+        let c = d.join("content").join("cars");
+        // AC's usual faults: a raw tab and newline inside a string, and trailing commas
+        put(&c.join("ma_t180_tab").join("ui").join("ui_car.json"), "{\"name\":\"Tab\tCar\",\"description\":\"line\nbreak\",\"tags\":[\"a\",],}");
+        put(&c.join("ma_t180_junk").join("ui").join("ui_car.json"), "{\"name\": oops");
+        let t = d.join("content").join("tracks");
+        put(&t.join("t180b_x").join("ui").join("ui_track.json"), "\u{feff}{\"name\":\"X\",\"tags\":[\"t180\",],}");
+        put(&t.join("junktag").join("ui").join("ui_track.json"), "not json at all");
+        let sc = scan(Some(&d), PINNED_TRACKS);
+        let tab = sc.cars.iter().find(|c| c.id == "ma_t180_tab").unwrap();
+        assert_eq!((tab.name.as_deref(), tab.json_error.as_deref()), (Some("Tab Car"), None));
+        let junk = sc.cars.iter().find(|c| c.id == "ma_t180_junk").unwrap();
+        assert!(junk.name.is_none());
+        assert!(junk.json_error.as_deref().unwrap().contains("not json"), "{:?}", junk.json_error);
+        assert_eq!(ids(&sc.tracks, |t| &t.id), vec!["t180b_x"]); // a junk json with no t180 id is not listed
+        assert_eq!(sc.tracks[0].layouts[0].name.as_deref(), Some("X"));
+        assert_eq!(sc.tracks[0].matched, vec!["id", "tag"]);
+    }
+
+    #[test]
+    fn a_comma_inside_a_string_is_kept() {
+        assert_eq!(lenient(r#"{"a":"x, ]","b":[1,],}"#), r#"{"a":"x, ]","b":[1]}"#);
+        assert_eq!(lenient(r#"{"a":"q\",}"}"#), r#"{"a":"q\",}"}"#);
+    }
+
+    #[test]
+    fn media_lists_replays_with_their_category_and_screenshots_newest_first() {
+        let d = tmp("media");
+        let docs = d.join("Assetto Corsa");
+        put(&docs.join("replay").join("race one.acreplay"), "12345");
+        put(&docs.join("replay").join("notes.txt"), "x");
+        put(&docs.join("replay").join("temp").join("auto.acreplay"), "1");
+        put(&docs.join("screens").join("Screenshot_a.jpg"), "jj");
+        put(&docs.join("screens").join("b.PNG"), "p");
+        put(&docs.join("screens").join("c.txt"), "t");
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        fs::File::options().write(true).open(docs.join("screens").join("b.PNG")).unwrap().set_modified(old).unwrap();
+        let m = media(&docs);
+        let mut r: Vec<(String, Option<String>, u64)> = m.replays.iter().map(|f| (f.name.clone(), f.category.clone(), f.size)).collect();
+        r.sort();
+        assert_eq!(r, vec![("auto".into(), Some("temp".into()), 1), ("race one".into(), None, 5)]);
+        assert_eq!(ids(&m.screenshots, |f| &f.name), vec!["Screenshot_a", "b"]); // newest first; the .txt is not listed
+        assert!(m.screenshots.iter().all(|f| f.mtime > 0));
+    }
+
+    #[test]
+    fn missing_media_folders_give_empty_lists() {
+        let d = tmp("nomedia");
+        assert_eq!(media(&d.join("Assetto Corsa")), Media { replays: vec![], screenshots: vec![] });
+    }
+
+    #[test]
+    fn a_scan_and_a_media_read_change_nothing() {
+        let d = tmp("ro");
+        let ac = fake_ac(&d);
+        put(&d.join("docs").join("replay").join("r.acreplay"), "r");
+        let before = snapshot(&d);
+        let _ = scan(Some(&ac), PINNED_TRACKS);
+        let _ = media(&d.join("docs"));
+        assert_eq!(snapshot(&d), before);
+    }
+
+    /// An AC folder with one picture inside content/ and one beside content/ (inside the root, outside content).
+    fn image_tree(d: &Path) -> PathBuf {
+        let ac = d.join("ac");
+        put(&ac.join("content").join("cars").join("ma_t180_grx").join("skins").join("grx").join("preview.jpg"), "Man");
+        put(&ac.join("secret.png"), "S");
+        put(&d.join("elsewhere").join("x.png"), "X");
+        ac
+    }
+
+    #[test]
+    fn base64_matches_the_standard_alphabet_and_padding() {
+        assert_eq!((base64(b""), base64(b"M"), base64(b"Ma"), base64(b"Man")), ("".into(), "TQ==".into(), "TWE=".into(), "TWFu".into()));
+        assert_eq!(base64(&[0xfb, 0xff, 0xfe]), "+//+");
+    }
+
+    #[test]
+    fn home_image_answers_a_picture_inside_content() {
+        let d = tmp("img-ok");
+        let ac = image_tree(&d);
+        let p = ac.join("content").join("cars").join("ma_t180_grx").join("skins").join("grx").join("preview.jpg");
+        assert_eq!(image_data_url(&ac, &p).unwrap(), "data:image/jpeg;base64,TWFu");
+    }
+
+    #[test]
+    fn home_image_refuses_a_dotdot_escape_from_content() {
+        let d = tmp("img-dotdot");
+        let ac = image_tree(&d);
+        let p = ac.join("content").join("cars").join("..").join("..").join("secret.png"); // the file exists, beside content/
+        let e = image_data_url(&ac, &p).unwrap_err();
+        assert!(e.starts_with("refused:") && e.contains("not inside"), "{e}");
+    }
+
+    #[test]
+    fn home_image_refuses_a_file_outside_the_ac_folder() {
+        let d = tmp("img-outside");
+        let ac = image_tree(&d);
+        let e = image_data_url(&ac, &d.join("elsewhere").join("x.png")).unwrap_err();
+        assert!(e.starts_with("refused:") && e.contains("not inside"), "{e}");
+        let e = image_data_url(&ac, &ac.join("secret.png")).unwrap_err(); // inside the root, still not content/
+        assert!(e.contains("not inside"), "{e}");
+    }
+
+    #[test]
+    fn home_image_says_a_missing_file_is_missing() {
+        let d = tmp("img-missing");
+        let ac = image_tree(&d);
+        let e = image_data_url(&ac, &ac.join("content").join("cars").join("nope.png")).unwrap_err();
+        assert!(e.starts_with("no such picture"), "{e}");
+        let e = image_data_url(&d.join("no-ac"), &ac.join("secret.png")).unwrap_err(); // a root with no content folder
+        assert!(e.contains("no content folder"), "{e}");
+    }
+
+    #[test]
+    fn home_image_refuses_a_folder_a_non_picture_and_an_oversized_file() {
+        let d = tmp("img-kinds");
+        let ac = image_tree(&d);
+        let c = ac.join("content");
+        assert!(image_data_url(&ac, &c.join("cars")).unwrap_err().contains("not a file"));
+        put(&c.join("cars").join("ui_car.json"), "{}");
+        assert!(image_data_url(&ac, &c.join("cars").join("ui_car.json")).unwrap_err().contains("not a png"));
+        let big = c.join("cars").join("big.png");
+        fs::File::create(&big).unwrap().set_len(IMAGE_MAX_BYTES + 1).unwrap();
+        assert!(image_data_url(&ac, &big).unwrap_err().contains("over the"));
+        fs::File::options().write(true).open(&big).unwrap().set_len(IMAGE_MAX_BYTES).unwrap();
+        assert!(image_data_url(&ac, &big).unwrap().starts_with("data:image/png;base64,"), "exactly the cap is allowed");
+    }
+
+    /// Not run by default: reads a REAL AC folder and Documents\Assetto Corsa named by T180_HOME_PROBE_AC / T180_HOME_PROBE_DOCS and
+    /// prints what Home would show. Read only. `cargo test --lib home::tests::probe -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn probe() {
+        let ac = std::env::var_os("T180_HOME_PROBE_AC").map(PathBuf::from);
+        let sc = scan(ac.as_deref(), PINNED_TRACKS);
+        println!("cars {}: {:?}", sc.cars.len(), ids(&sc.cars, |c| &c.id));
+        for c in &sc.cars { if c.json_error.is_some() || c.name.is_none() { println!("  car {} name={:?} err={:?}", c.id, c.name, c.json_error); } }
+        println!("tracks {}:", sc.tracks.len());
+        for t in &sc.tracks {
+            println!("  {} {:?} layouts={:?}", t.id, t.matched, ids(&t.layouts, |l| &l.id));
+            for l in &t.layouts { if let Some(e) = &l.json_error { println!("    layout {:?} json error: {}", l.id, e.rsplit(": ").next().unwrap_or(e)); } }
+        }
+        if let Some(docs) = std::env::var_os("T180_HOME_PROBE_DOCS") {
+            let m = media(Path::new(&docs));
+            println!("replays {} (temp {}), screenshots {}", m.replays.len(), m.replays.iter().filter(|r| r.category.is_some()).count(), m.screenshots.len());
+        }
+    }
+}
