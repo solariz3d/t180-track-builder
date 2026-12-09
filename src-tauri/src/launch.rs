@@ -66,9 +66,9 @@ pub struct RaceSpec {
     #[serde(default = "default_ghost_advantage")] pub ghost_advantage: f64,
     /// dusty, old, slow, green, fast or optimum
     #[serde(default = "default_track_state")] pub track_state: String,
-    /// the air temperature, 0 to 72 °C
+    /// the air temperature, 0 to 36 °C
     #[serde(default = "default_air_temp")] pub air_temp: f64,
-    /// the road: road_temp (0 to 120 °C) when road_temp_custom, else computed from the hour, the air and the weather
+    /// the road: road_temp (0 to 60 °C) when road_temp_custom, else computed from the hour, the air and the weather
     #[serde(default = "yes")] pub road_temp_custom: bool,
     #[serde(default = "default_road_temp")] pub road_temp: f64,
     /// wind, km/h from wind_min to wind_max (0 to 35), from wind_direction (0 to 359 degrees)
@@ -86,6 +86,8 @@ fn default_weather() -> String { "3_clear".into() }
 fn yes() -> bool { true }
 fn one() -> f64 { 1.0 }
 fn default_ghost_advantage() -> f64 { 0.5 }
+/// OPEN, kept as this one value until it is ruled: CM's built-in Green, or the 200 / 200 / 132 / 200 a user's CM may send
+/// today. Whether AC applies a SESSION_START over 100 or caps it is unmeasured; one read of AC's surface grip in a live session settles it.
 fn default_track_state() -> String { "green".into() }
 fn default_air_temp() -> f64 { 0.0 }
 fn default_road_temp() -> f64 { 36.0 }
@@ -155,9 +157,10 @@ pub const TRACK_STATES: [(&str, [u32; 4]); 6] = [
     ("dusty", [86, 1, 30, 50]), ("old", [89, 3, 50, 80]), ("slow", [96, 1, 300, 80]),
     ("green", [95, 2, 132, 90]), ("fast", [98, 2, 700, 80]), ("optimum", [100, 0, 1, 100]),
 ];
-/// CM's ranges (CommonAcConsts; QuickDrive.Conditions.cs doubles both temperature tops with "expand bounds"; the hub takes the doubled ones).
-pub const AIR_MAX: f64 = 72.0;
-pub const ROAD_MAX: f64 = 120.0;
+/// CM's ranges (CommonAcConsts). The temperature tops are CM's own, not the doubles its "expand bounds" allows (QuickDrive.Conditions.cs);
+/// CM adds no clamp of its own on the race/config path, so these are the only bound on what reaches AC.
+pub const AIR_MAX: f64 = 36.0;
+pub const ROAD_MAX: f64 = 60.0;
 pub const WIND_MAX: f64 = 35.0;
 pub const AI_LEVEL_MIN: u32 = 70;
 
@@ -956,14 +959,14 @@ mod tests {
     fn the_air_temperature_is_its_own_ambient_key_in_whole_degrees() {
         assert_eq!(key(&ini_for(serde_json::json!({ "airTemp": 30.4 })), "TEMPERATURE", "AMBIENT"), Some("30"));
         assert_eq!(key(&ini_for(serde_json::json!({ "airTemp": 30.5 })), "TEMPERATURE", "AMBIENT"), Some("31"), "a half rounds up, as CM's F0");
-        assert_eq!(key(&ini_for(serde_json::json!({ "airTemp": 72 })), "TEMPERATURE", "AMBIENT"), Some("72"), "the extended top");
+        assert_eq!(key(&ini_for(serde_json::json!({ "airTemp": 36 })), "TEMPERATURE", "AMBIENT"), Some("36"), "the top, CM's own");
         assert_eq!(key(&ini_for(serde_json::json!({})), "TEMPERATURE", "AMBIENT"), Some("0"));
     }
 
     #[test]
     fn the_road_temperature_is_its_own_road_key_set_by_the_player_in_whole_degrees() {
         assert_eq!(key(&ini_for(serde_json::json!({ "roadTemp": 41.6 })), "TEMPERATURE", "ROAD"), Some("42"));
-        assert_eq!(key(&ini_for(serde_json::json!({ "roadTemp": 120 })), "TEMPERATURE", "ROAD"), Some("120"), "the extended top");
+        assert_eq!(key(&ini_for(serde_json::json!({ "roadTemp": 60 })), "TEMPERATURE", "ROAD"), Some("60"), "the top, CM's own");
         assert_eq!(key(&ini_for(serde_json::json!({})), "TEMPERATURE", "ROAD"), Some("36"));
     }
 
@@ -1009,11 +1012,25 @@ mod tests {
     #[test]
     fn every_kept_value_out_of_its_range_is_refused() {
         for x in [serde_json::json!({ "ballast": 201 }), serde_json::json!({ "restrictor": 101 }), serde_json::json!({ "ghostAdvantage": 5.1 }),
-                  serde_json::json!({ "ghostAdvantage": -0.1 }), serde_json::json!({ "trackState": "wet" }), serde_json::json!({ "airTemp": 72.1 }),
-                  serde_json::json!({ "airTemp": -1 }), serde_json::json!({ "roadTemp": 120.1 }), serde_json::json!({ "roadTemp": -0.5 }),
+                  serde_json::json!({ "ghostAdvantage": -0.1 }), serde_json::json!({ "trackState": "wet" }), serde_json::json!({ "airTemp": 36.1 }),
+                  serde_json::json!({ "airTemp": -1 }), serde_json::json!({ "roadTemp": 60.1 }), serde_json::json!({ "roadTemp": -0.5 }),
                   serde_json::json!({ "windMax": 35.1 }), serde_json::json!({ "windMin": -1 }), serde_json::json!({ "windMin": 10, "windMax": 5 }),
                   serde_json::json!({ "windDirection": 360 }), serde_json::json!({ "fuelRate": 50.1 }), serde_json::json!({ "fuelRate": -1 }),
                   serde_json::json!({ "tyreWear": 5.1 }), serde_json::json!({ "aiLevel": 69 }), serde_json::json!({ "aiLevelMin": 69, "aiLevel": 95 })] {
+            assert_eq!(refused(x.clone()), Kind::BadSpec, "{x}");
+        }
+    }
+
+    // The tops were CM's doubled ones (72 and 120, its "expand bounds"); they are CM's own now, 36 and 60. CM adds no clamp on
+    // this path, so this check is the only bound on what reaches AC. The two whole-degree tests and the refusal list above were
+    // amended to the same tops, by this rule.
+    #[test]
+    fn the_temperatures_top_out_at_cms_own_36_air_and_60_road() {
+        let ini = ini_for(serde_json::json!({ "airTemp": 36, "roadTemp": 60 }));
+        assert_eq!(key(&ini, "TEMPERATURE", "AMBIENT"), Some("36"));
+        assert_eq!(key(&ini, "TEMPERATURE", "ROAD"), Some("60"));
+        for x in [serde_json::json!({ "airTemp": 36.1 }), serde_json::json!({ "roadTemp": 60.1 }),
+                  serde_json::json!({ "airTemp": 72 }), serde_json::json!({ "roadTemp": 120 })] {
             assert_eq!(refused(x.clone()), Kind::BadSpec, "{x}");
         }
     }
