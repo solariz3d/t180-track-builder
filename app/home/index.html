@@ -7,7 +7,7 @@
      and controls are the builder's (app/index.html: the title bar, the side panel, the buttons, fields and drop-down menus, the field rows), drawn by the
      builder's own one copy of its tokens and controls (../lib/tokens.css, ../lib/chrome.css, DESIGN.md), and it wears the builder's looks
      (app/themes/*.css), the hub's own (hub.css) by default (boot.js). Build navigates this window to the builder; the builder's HUB slab brings
-     it back (nav.js). Only Drive and Build are live; Media, Content, Settings, Paint and Textures are a plain "next" panel (Settings carries the racing FX switch).
+     it back (nav.js). Drive, Build and Settings are live (Settings is settings/page.js, L318: AC's own settings and the racing FX switch); Media, Content, Paint and Textures are a plain "next" panel.
      DRIVE'S LAYOUT is the round-2 mock's (addendum 5, his 04:25; exo_memory/research/launcher_mock_r2/shots/01_drive.png): the car and the track side by side,
      large, each with its Change menu under it; the conditions strip, then the stats strip (the last result); the race column on the right, DRIVE at its foot.
      Only what B's RaceSpec carries is drawn: the r2 fields it does not carry are left out, not drawn as dead controls.
@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="../lib/tokens.css">
 <link rel="stylesheet" href="../lib/chrome.css">
 <link rel="stylesheet" href="home.css">
+<link rel="stylesheet" href="settings/settings.css">
 <link rel="stylesheet" href="../themes/skyline.css">
 <link rel="stylesheet" href="../themes/skyline-night.css">
 <link rel="stylesheet" href="../themes/aurora.css">
@@ -100,11 +101,7 @@
       <p>Next: the T-180 cars and tracks you have installed, each with its own page, and Show all for everything else.</p><p class="dim" id="content-next"></p></div></div>
   </section>
   <section class="page" data-tab="settings"><div class="streak"></div>
-    <div class="center"><div class="card"><div class="lab">Settings · next</div><span class="disp big">Settings</span>
-      <p>Next: Assetto Corsa's own settings pages (video, audio, controls, view and the rest), with profiles shared with Content Manager. Custom Shaders Patch stays in Content Manager. The hub's look is the builder's Settings ▸ Theme.</p>
-      <div class="fx"><span>Racing FX</span><label class="ck"><input type="checkbox" id="fx"> start lights, wipes, sweeps and the tach</label>
-        <span>Your system</span><span id="rm-state" class="dim"></span></div>
-    </div></div>
+    <div id="hub-settings"></div>
   </section>
   <section class="page" data-tab="paint"><div class="streak"></div>
     <div class="center"><div class="card"><div class="lab">Paint · next</div><span class="disp big">Livery maker</span>
@@ -149,6 +146,7 @@
 <script src="controller.js"></script>
 <script src="nav.js"></script>
 <script src="demo.js"></script>
+<script src="settings/schema.js"></script><script src="settings/controller.js"></script><script src="settings/page.js"></script>
 <script src="page.js"></script>
 </body>
 </html>

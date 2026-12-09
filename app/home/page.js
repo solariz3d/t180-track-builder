@@ -245,7 +245,6 @@ function paintDrive() {
 }
 function paint(st) {
   paintChoice(st); paintRace(st); paintCounts(st); paintScan(st); paintState(st); paintResult(st); paintDrive();
-  $('#fx').checked = st.fx;
 }
 
 // ---- input ----
@@ -261,8 +260,8 @@ $('#ai').onchange = (e) => home.setAi(e.target.value);
 $('#ai-level').oninput = (e) => { $('#ai-level-v').textContent = `${e.target.value}%`; };
 $('#ai-level').onchange = (e) => home.setAiLevel(e.target.value);
 $('#weather').onchange = (e) => home.setWeather(e.target.value);
-$('#fx').onchange = (e) => home.setFx(e.target.checked);
-$('#rm-state').textContent = reduce.matches ? 'asks for reduced motion: the FX are off whatever this switch says' : 'does not ask for reduced motion';
+// the Settings tab (L318, E): AC's own settings and the hub's Racing FX switch, drawn by settings/page.js
+T180HubSettings.mount(document.getElementById('hub-settings'), { invoke, home });
 $('#rescan').onclick = () => home.scan();
 $('#ds-rescan').onclick = () => home.scan();
 function openBuilder() {
