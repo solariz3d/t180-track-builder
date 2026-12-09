@@ -37,7 +37,8 @@ const MUTATIONS = [
   { id: 'T10 a missing token is black, not today\'s colour', file: 'lib/tokens.js', from: 'if (!c) return fallback;', to: "if (!c) return '#000000';", caughtBy: 'the reader falls back' },
   { id: 'T11 an unreadable token is not reported', file: 'lib/tokens.js', from: "if (v && !c && !said.has(name)) { said.add(name); say(", to: 'if (false) { say(', caughtBy: 'the reader falls back' },
   { id: 'T12 the 3D sky ignores the skin', file: 'preview/renderer.js', from: 'if (t.sky) clear = t.sky;', to: '', caughtBy: 'SIGIL\'s 3D frame is the same' },
-  { id: 'T13 SIGIL\'s grid token drifts from the literal', file: 'index.html', from: '--ground-grid: color(srgb 0.2 0.23 0.28)', to: '--ground-grid: color(srgb 0.2 0.23 0.29)', caughtBy: 'SIGIL\'s tokens are today\'s literals' },
+  // AMENDED (L315 addendum 6, one copy): SIGIL's tokens are app/lib/tokens.css now, which the page links
+  { id: 'T13 SIGIL\'s grid token drifts from the literal', file: 'lib/tokens.css', from: '--ground-grid: color(srgb 0.2 0.23 0.28)', to: '--ground-grid: color(srgb 0.2 0.23 0.29)', caughtBy: 'SIGIL\'s tokens are today\'s literals' },
   // The sky pass (app/preview/renderer.js, app/preview/sky/, app/preview/preview.js, app/lib/tokens.js word())
   { id: 'S1 the sky follows the camera\'s position', test: 'sky.test.js', file: 'preview/renderer.js', from: 'eye: [0, 0, 0], target: pose.target.map((v, i) => v - pose.eye[i]) }', to: 'eye: pose.eye, target: pose.target }', caughtBy: 'moving or zooming without turning' },
   { id: 'S2 the rays turn the other way', test: 'sky.test.js', file: 'preview/renderer.js', from: 'right: r.map((v, i) => (v - c[i]) * s)', to: 'right: r.map((v, i) => (c[i] - v) * s)', caughtBy: 'a sky feature moves on screen' },

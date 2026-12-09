@@ -5,7 +5,9 @@
    square corners (the page's scale at factor 0), no gloss, no glow, no blur. The selected blue is #1557D9, the direction's #1E6BFF deepened, since paper
    on #1E6BFF is 4.08:1, under 4.5:1 (L313); the accent, which the page uses as text and rings, is the lighter #5B8CFF (5.10:1 on the panel).
    Styling only, as every skin: no box property is set here (app/test/theme.test.js reads this file for them). The hub's slant (12 degrees, the direction's one
-   angle) is a token, --slab, that app/home/home.css draws its tabs and DRIVE with; the builder's boxes keep their shapes. */
+   angle) is this look's own clip-path, --slab, on the tabs, the session buttons, DRIVE and the HUB slab; a page sets only each one's height (--slab-h).
+   The hub's pages (app/home) draw with the builder's tokens only (DESIGN.md, app/test/design-tokens.test.js); what makes them read as the hub here is this file,
+   on their selectors, as it makes Export the one yellow (L315 addendum 6: the hub's own page tokens, --select, --act, --live and the condensed slanted type, are gone). */
 
 [data-theme="hub"] {
   --bad-text: #ff6fa6; --warn-text: #ffc21a;
@@ -21,9 +23,7 @@
   --sky-style: sun; --sky-a: color(srgb 0.03 0.05 0.16); --sky-b: color(srgb 0.55 0.32 0.45); --sky-c: color(srgb 1 0.78 0.25);
   /* the shape: square (factor 0, as glass); the two hover steps: --raise 6% toward --text, and the accent 12% toward it */
   --radius-factor: 0; --hover: #2f3558; --accent-hover: #6e9bff;
-  /* THE HUB'S OWN TOKENS (app/home/home.css): the selected fill, the one yellow and its ink, and the slab (both sides cut at 12 degrees, tan 12 = .2126) */
-  --disp-stretch: 75%; --disp-skew: -12deg;   /* the display words (app/home/home.css .disp): Bahnschrift at its condensed width, slanted at the one angle */
-  --select: #1557d9; --act: #ffc21a; --act-hover: #ffd04d; --on-act: #0f1222; --live: #ff2d87;
+  /* the slab, this look's own: both sides cut at the one angle (tan 12 = .2126), for a control of height --slab-h */
   --slab: polygon(calc(var(--slab-h, 30px) * .2126) 0, 100% 0, calc(100% - var(--slab-h, 30px) * .2126) 100%, 0 100%);
   color-scheme: dark;
 }
@@ -43,8 +43,8 @@
 [data-theme="hub"] button:active:not([disabled]) { background: #1557d9; }
 [data-theme="hub"] .more[open] > summary { color: var(--text); border-color: transparent; background: #1557d9; }
 /* Export to Assetto Corsa: the builder's one standout action wears the one yellow, ink on it (11.49:1) */
-[data-theme="hub"] header #install > button { color: #0f1222; border-color: transparent; background: #ffc21a; }
-[data-theme="hub"] header #install > button:hover:not([disabled]) { color: #0f1222; background: #ffd04d; }
+[data-theme="hub"] header #install > button, [data-theme="hub"] #drive { color: #0f1222; border-color: transparent; background: #ffc21a; }
+[data-theme="hub"] header #install > button:hover:not([disabled]), [data-theme="hub"] #drive:hover:not([disabled]) { color: #0f1222; background: #ffd04d; }
 [data-theme="hub"] #winctl button { background: transparent; border-color: transparent; }
 [data-theme="hub"] #win-min:hover, [data-theme="hub"] #win-max:hover { background: #242a4d; }
 [data-theme="hub"] #win-close:hover { background: #b3122a; }
@@ -99,3 +99,11 @@
   --mark-win-blur: none;   /* the look's panels are flat (no backdrop blur), so the windows are too */
   --mark-bank: #4f9dff; --mark-turn: #d77bff; --mark-climb: #ffc21a; --mark-width: #ff5f6d; --mark-cup: #3ee08f; --mark-length: #ffd9a0; --mark-edge: #4fe0e0;
 }
+
+/* THE HUB'S PAGE (app/home, L315): its tabs and session buttons, DRIVE (with Export, above), the grid's own row and the live word. The page marks a chosen
+   tab or session as the builder marks a pressed toggle (the accent and an underline); here it is the selected blue, cut at the one angle */
+[data-theme="hub"] .tab, [data-theme="hub"] .mode, [data-theme="hub"] #drive { clip-path: var(--slab); }
+[data-theme="hub"] .tab[aria-selected="true"], [data-theme="hub"] .tab[aria-selected="true"]:hover:not([disabled]),
+[data-theme="hub"] .mode[aria-pressed="true"], [data-theme="hub"] .mode[aria-pressed="true"]:hover:not([disabled]) { color: var(--text); background: #1557d9; box-shadow: none; }
+[data-theme="hub"] .grid-list li.you { background: #1557d9; }
+[data-theme="hub"] #result .live { color: #ff6fa6; }

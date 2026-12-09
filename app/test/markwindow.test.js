@@ -15,7 +15,8 @@ const TH = require('../lib/theme.js');
 
 // a theme's custom properties: SIGIL's :root, then (for a skin) its own blocks over them; var(--x) resolved against the same map
 function varsOf(look) {
-  const html = fs.readFileSync(path.join(ADIR, 'index.html'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  // AMENDED (L315 addendum 6, one copy): SIGIL's :root is app/lib/tokens.css now, which app/index.html links
+  const html = fs.readFileSync(path.join(ADIR, 'lib', 'tokens.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const rootBlock = /:root\s*\{([\s\S]*?)\}/.exec(html)[1], vars = {};
   const take = (body) => { for (const m of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) vars[m[1]] = m[2].trim(); };
   take(rootBlock);

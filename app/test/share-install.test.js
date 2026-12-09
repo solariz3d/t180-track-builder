@@ -303,7 +303,9 @@ test('D252 follow-up: a long install note is cut to its box with the whole text 
     const note = [...root.walk()].find((e) => e.className === 't-install-note');
     assert.ok(note.textContent.length > 150, 'control: a long note'); assert.strictEqual(note.title, note.textContent, 'its whole text is the tooltip');
   } finally { restore(); }
-  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  // AMENDED (L315 addendum 6, one copy): the page's tokens and shared controls moved, word for word, into app/lib/tokens.css and app/lib/chrome.css, which
+  // app/index.html links before its own <style>; the page's CSS is read as the three, in that cascade order
+  const html = fs.readFileSync(path.join(__dirname, '..', 'lib', 'tokens.css'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '..', 'lib', 'chrome.css'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const rule = (sel) => { const m = new RegExp(sel.replace(/[.]/g, '\\.') + '\\s*\\{([^}]*)\\}').exec(html); return m ? m[1] : ''; };
   assert.match(rule('.more-menu'), /right:\s*0/, 'the menu hangs from its button\'s RIGHT edge, so it opens toward the window'); assert.doesNotMatch(rule('.more-menu'), /left:\s*0/);
   assert.match(rule('.t-install-note'), /max-width/); assert.match(rule('.t-install-note'), /text-overflow:\s*ellipsis/);

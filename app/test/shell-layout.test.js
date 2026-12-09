@@ -7,7 +7,10 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 
-const page = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+// AMENDED (L315 addendum 6, one copy): the page's tokens and shared controls moved, word for word, into app/lib/tokens.css and app/lib/chrome.css, which
+// app/index.html links before its own <style>; the page's CSS is read as the page, then the two (a lookup here takes the FIRST rule for a
+// selector, and #left's full rule is the page's; chrome.css holds only its tiled ground)
+const page = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '..', 'lib', 'tokens.css'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '..', 'lib', 'chrome.css'), 'utf8');
 const rule = (sel) => { const m = page.match(new RegExp(`(^|\\n)\\s*${sel.replace(/[#.*]/g, (c) => `\\${c}`)}\\s*\\{([^}]*)\\}`)); return m ? m[2] : ''; };
 
 test('the page itself never scrolls: the body clips, and the grid rows and columns may shrink to fit', () => {

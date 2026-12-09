@@ -1,0 +1,62 @@
+/* app/lib/tokens.css: the builder's tokens, the ONE copy (ruled 2026-12-09, L315 addendum 6): SIGIL's values in :root, which every look's skin
+   (app/themes/<look>.css) sets again under its own [data-theme]. Linked first by both pages, app/index.html (the Track Builder) and app/home/index.html
+   (the T-180 HUB), so the hub draws with exactly the builder's tokens. Moved here word for word from app/index.html's <style> block; the tile's path is
+   relative to this file. DESIGN.md §1 says what each token is for; app/test/design-tokens.test.js holds the one copy.
+   --tex's url() is resolved against the stylesheet that USES var(--tex), not this one (measured in Chrome, L315): ../themes/ is right from app/lib/*.css and
+   app/home/*.css, and wrong from app/index.html's own <style>, so var(--tex) is used only there (app/test/home-windows.test.js holds it). */
+/* SIGIL (2026-10-14): elegant minimalism with an esoteric-techno feel. Black and bone, hairline borders, ONE accent (pale ultraviolet); the warning
+   colours stay their own hues so a red still reads as a red. Display type is Bahnschrift (on every Windows, already the dashboard's), numbers are
+   Cascadia Mono; nothing is fetched, the app runs offline. Every colour below is a token: a panel never names a hue of its own. */
+:root {
+  --bg: #060606; --panel: #0b0b0a; --raise: #121211; --line: #24221f; --hair: rgba(235, 230, 220, .14);
+  --text: #ebe6dc; --dim: #8a847a; --accent: #b9a8ff; --accent-dim: rgba(185, 168, 255, .16);
+  --mine: #d9a55a; --bad: #e0573f; --warn: #e3b448; --ok: #8fc9a2;
+  /* the warning colours as TEXT: the same red and amber hues, lighter or darker so a warning line reads at 4.5:1 or better on its own panel (each look sets its own;
+     the 3D road keeps app/validate-ui/colour.js PALETTE). The checker's lines, the red list and the error messages use these */
+  --bad-text: #f18680; --warn-text: #ffad1a;
+  /* The colours the canvas layers, the overlays and the 3D view draw with (app/lib/tokens.js reads them); SIGIL's are exactly the literals
+     those files held, so SIGIL draws as before. A skin (app/themes/<name>.css) sets them under [data-theme="<name>"]. */
+  --ink: #0b0d11; --on-ink: #eef1f6; --on-ink-strong: #ffffff; --veil: #0b0d11; --veil-rule: rgba(255, 255, 255, .14);
+  --guide-bg: rgba(20, 22, 28, .94); --guide-text: #e8eaee; --guide-label: #9fb4d0;
+  --sky: color(srgb 0.024 0.023 0.021); --fog: color(srgb 0.07 0.08 0.1); --road-edge: color(srgb 0.93 0.93 0.88); --road-tie: color(srgb 0.06 0.07 0.09); --ground-grid: color(srgb 0.2 0.23 0.28);
+  --display: Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+  --body: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  /* The small windows on the view (a mark's label, a handle's readout; page elements over the view now, drawn on a canvas before) read these (app/core/markwindow.js): SIGIL's own, a hairline edge,
+     2 px corners and its display type; the veil and the words stay today's (the marks' colours: below). A skin sets its own under [data-theme] */
+  --mark-win-font: var(--display); --mark-win-weight: 600; --mark-win-radius: 1; --mark-win-edge: 1;   /* the corner is the chrome scale's r1 times SIGIL's factor (.5), a plain number markwindow.js reads (parseFloat) */
+  --mark-win-blur: blur(10px);   /* behind the window, SIGIL's own panel blur (#left's backdrop-filter, below; markwindow.test.js W8) */
+  /* The marks' and handles' colours, per theme; SIGIL's: its violet and paper, the hues a little softer and warmer than the old saturated ones; length a pale coral, not white (white sat on the road's white edges). Each field keeps one colour everywhere in this
+     look; bank and turn at least 60 apart, every pair of fields and each against the road's edge, the grid, the fog and the sky (app/test/markwindow.test.js W5) */
+  --mark-bank: #6b95ff; --mark-turn: #c58cff; --mark-climb: #f2c14e; --mark-width: #f0644a; --mark-cup: #52d68a; --mark-length: #ffb3a7; --mark-edge: #47c4d6;
+  /* THE CHROME REFACTOR:
+     ONE radius scale, four steps picked by an element's size, times ONE factor per look (Radix's model). r1 under 32 px tall (fields, small selects, list rows,
+     the camera hint, a label window); r2 controls (buttons, menu names), the HUD tag and the camera dock; r3 menus, popovers and the guide card; r4 dialogs,
+     the ceiling. SIGIL's factor is .5; a skin sets only its own --radius-factor (glass 0, aurora .75, aqua, skyline and skyline-night 1), never the steps.
+     The circles (the sigil dot, the dialog's dot, the camera keys) stay 50%, and what reaches the window's edge (the bar, its window buttons) stays square */
+  --radius-factor: .5;
+  --r1: calc(2px * var(--radius-factor)); --r2: calc(4px * var(--radius-factor)); --r3: calc(8px * var(--radius-factor)); --r4: calc(12px * var(--radius-factor));
+  /* the paddings a corner inside is measured against (concentric: inner = outer - padding, never below 0): a menu's (.more-menu) and a dialog's top (.ask-card) */
+  --menu-pad: 8px; --dialog-pad: 22px;
+  /* Radix's step 4 (a hovered row) and step 10 (a solid accent fill, hovered), the two steps no look had. By default step 3 (--raise) 6% toward
+     the text and the accent 12% toward the text (SIGIL: about #1f1f1d and #bfaffb); a skin sets its own */
+  --hover: color-mix(in srgb, var(--raise) 94%, var(--text)); --accent-hover: color-mix(in srgb, var(--accent) 88%, var(--text));
+  /* The left column's opacity once cleared (app/leftcolumn.js), the one place it is set. 0 is fully see-through, for its purpose
+     (more room for the preview). A cleared column lets every click through, whatever this value is */
+  --left-cleared: 0;
+  /* Each look's own texture, the top background layer of the header, the left panel and the menus (never the 3D view): one tile, drawn by
+     scripts/texture_tiles.js. SIGIL's is a fine film grain; a skin sets its own --tex under [data-theme]. Its strengths keep every text where it reads
+     today: none goes under 4.5:1 (app/test/texture-page.test.js). A fine tile is sized in DEVICE pixels (--dpx), so at Windows' fractional display
+     scales it lands one tile pixel per device pixel; sized in CSS px it was resampled, and Aurora's dots smeared into uneven smudges */
+  --dpx: 1px;
+  --tex: url(../themes/tex/sigil.png) 0 0 / calc(128 * var(--dpx)) calc(128 * var(--dpx)) repeat;
+}
+/* --dpx is one device pixel, in CSS px, at each of Windows' display scales (each range is centred on one scale) */
+@media (min-resolution: 1.125dppx) { :root { --dpx: calc(1px / 1.25); } }
+@media (min-resolution: 1.375dppx) { :root { --dpx: calc(1px / 1.5); } }
+@media (min-resolution: 1.625dppx) { :root { --dpx: calc(1px / 1.75); } }
+@media (min-resolution: 1.875dppx) { :root { --dpx: calc(1px / 2); } }
+@media (min-resolution: 2.125dppx) { :root { --dpx: calc(1px / 2.25); } }
+@media (min-resolution: 2.375dppx) { :root { --dpx: calc(1px / 2.5); } }
+@media (min-resolution: 2.75dppx) { :root { --dpx: calc(1px / 3); } }
+@media (min-resolution: 3.25dppx) { :root { --dpx: calc(1px / 3.5); } }

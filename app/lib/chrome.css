@@ -1,0 +1,92 @@
+/* app/lib/chrome.css: the builder's shared chrome, the ONE copy (L315 addendum 6): the page base, the title bar and its window buttons, the drop-down
+   menu and its rows, buttons, fields, selects, h3, the field rows (.pickers / .picker), and the head, message and empty lines. Moved here word for word
+   from app/index.html's <style> block, in their order, and linked by both pages after app/lib/tokens.css and before the page's own rules, so the hub's
+   controls are the builder's (DESIGN.md §5) and a page never restyles one (app/test/design-tokens.test.js rule 4). Each look's skin restyles them under
+   its own [data-theme], as before. */
+* { box-sizing: border-box; }
+/* the type scale: body 12, heading 16, display 24 (the values strip's numbers) and 18 (a road label's length); the 11 px small-caps labels beside the numbers are the one exception */
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 300 12px/1.45 var(--body); letter-spacing: .01em; }
+::selection { background: var(--accent-dim); color: var(--text); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }   /* focus is a ring, never a glow: 2 px solid in the look's accent, 1 px off the box */
+::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-thumb { background: var(--line); } ::-webkit-scrollbar-track { background: transparent; }
+header { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--tex), var(--panel); min-width: 0; }
+header h1 { font: 300 12px var(--display); margin: 0 14px 0 2px; letter-spacing: .08em; white-space: nowrap; display: flex; align-items: center; gap: 10px; }
+header h1::before { content: ""; width: 14px; height: 14px; border: 1px solid var(--text); border-radius: 50%; background: radial-gradient(circle, var(--accent) 0 16%, transparent 18%); flex: none; }
+/* THE WORDMARK: the sigil dot leads (each skin draws its own), "T-180" in the text colour, a hairline rule, then the rest dimmed; tokens only, so it follows the theme.
+   The rule sits in the old word space: the -8px takes back most of the h1's gap between the two spans, so the header is no wider than with one text */
+header h1 .wm-rest { color: var(--dim); margin-left: -8px; padding-left: 5px; border-left: 1px solid var(--hair); }
+header input, header select { background: transparent; color: var(--text); border: 1px solid var(--hair); border-radius: var(--r1); padding: 5px 8px; font: inherit; }
+header label { color: var(--dim); white-space: nowrap; }
+/* THE TITLE BAR (2026-10-14): the Windows frame is off, so the header is the bar (app/titlebar.js). Hairline glyphs, no fills. */
+header { padding-right: 0; user-select: none; }
+header .drag { flex: 1 1 0; align-self: stretch; min-width: 24px; }
+#winctl { display: flex; align-self: stretch; margin-left: 8px; }   /* at least 8 px clear of Export to Assetto Corsa */
+#winctl button { width: 46px; height: 100%; border: 0; border-radius: 0; background: transparent; padding: 0; position: relative; cursor: default; }
+#winctl button::before, #winctl button::after { content: ""; position: absolute; left: 50%; top: 50%; box-sizing: border-box; }
+#win-min::before { width: 10px; height: 0; border-top: 1px solid var(--text); transform: translate(-50%, -50%); }
+#win-max::before { width: 10px; height: 10px; border: 1px solid var(--text); transform: translate(-50%, -50%); }
+#win-max.restore::before { width: 8px; height: 8px; transform: translate(-35%, -65%); }
+#win-max.restore::after { width: 8px; height: 8px; border: 1px solid var(--text); background: var(--panel); transform: translate(-65%, -35%); }
+#win-close::before, #win-close::after { width: 13px; height: 0; border-top: 1px solid var(--text); }
+#win-close::before { transform: translate(-50%, -50%) rotate(45deg); }
+#win-close::after { transform: translate(-50%, -50%) rotate(-45deg); }
+#win-min:hover, #win-max:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+#win-close:hover { background: #b0303a; }
+#win-close:hover::before, #win-close:hover::after { border-color: #fff; }
+/* The drop-down menu (it was the ⋯ menu; every menu on the top bar is one): it drops down over the page */
+.more { position: relative; }
+.more > summary { list-style: none; cursor: pointer; background: transparent; border: 1px solid var(--hair); border-radius: var(--r2); padding: 5px 10px; }
+.more > summary::-webkit-details-marker { display: none; }
+.more[open] > summary { border-color: var(--accent); }
+:root:not([data-theme]) .more > summary:hover { background: var(--hover); }   /* SIGIL's menu titles hover on step 4, as every skin's titles hover on their own rule */
+.more-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: var(--menu-pad); min-width: 260px; background: var(--tex), var(--panel); border: 1px solid var(--line); border-radius: var(--r3);
+  box-shadow: inset 0 1px 0 var(--hair), 0 2px 3px rgba(0, 0, 0, .12), 0 6px 12px rgba(0, 0, 0, .10); }   /* r3, and a small neutral shadow */
+/* Open… and Previous versions…: lists the page draws (a native select's pop-up showed the menu behind it through its rows in this frameless window) */
+.more-menu .menu-list { display: flex; flex-direction: column; gap: 2px; }
+.more-menu .menu-rows { display: flex; flex-direction: column; max-height: 50vh; overflow-y: auto; margin-left: 6px; padding-left: 6px; border-left: 1px solid var(--line); }
+.more-menu .menu-rows[hidden] { display: none; }
+.more-menu .menu-row { padding: 4px 8px; color: var(--text); white-space: nowrap; cursor: pointer; outline: none; }
+.more-menu .menu-row:hover, .more-menu .menu-row:focus { background: var(--hover); }   /* step 4 */
+.more-menu .menu-row-none { padding: 4px 8px; color: var(--dim); white-space: nowrap; }
+button { background: transparent; color: var(--text); border: 1px solid var(--hair); border-radius: var(--r2); padding: 5px 11px; cursor: pointer; font: 400 12px var(--body); letter-spacing: .06em; transition: border-color .12s, color .12s; }
+button:hover:not([disabled]) { border-color: var(--accent); color: var(--accent); }
+button:active:not([disabled]) { background: var(--accent-dim); }
+input, select, textarea { font: inherit; }
+input[type="number"], input[type="text"], input:not([type]), textarea { background: transparent; color: var(--text); border: 1px solid var(--hair); border-radius: var(--r1); padding: 4px 7px; }
+input[type="number"] { font-family: var(--mono); font-size: 12px; }
+/* The spin arrows are two chevrons in the look's colours, not the white native box; the browser still steps on click and press-and-hold.
+   They stand inside the field's own content box, so the field keeps its size; each skin recolours them in app/themes/<look>.css. */
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; appearance: none; width: 10px; align-self: stretch; margin: 0 0 0 4px; cursor: pointer; opacity: .55; background-color: var(--dim); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 14'%3E%3Cpath d='M1.5 5.5 4 3l2.5 2.5M1.5 8.5 4 11l2.5-2.5' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 8px 14px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 14'%3E%3Cpath d='M1.5 5.5 4 3l2.5 2.5M1.5 8.5 4 11l2.5-2.5' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 8px 14px no-repeat; }
+input[type="number"]:hover::-webkit-inner-spin-button, input[type="number"]:focus::-webkit-inner-spin-button { opacity: 1; }
+input[type="number"]::-webkit-inner-spin-button:hover { background-color: var(--accent); }
+input[type="number"]::-webkit-inner-spin-button:active { background-color: var(--text); }
+/* A focused field keeps its resting border; the ring below is its one focus mark (the accent border and the ring together read as a
+   heavy double frame, and Chrome matches :focus-visible on every focus of a text field, a click included) */
+:is(button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }   /* the ring on every control, fields included (they had none) */
+/* Concentric: what sits inside a menu takes the menu's corner less its padding, never under 0; r3 - 8 px is 0 at every factor up to 1, so square rows */
+.more-menu :is(button, .menu-row, .menu-list-head, input, select) { border-radius: max(0px, calc(var(--r3) - var(--menu-pad))); }
+input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--accent); }
+select { background: var(--bg); color: var(--text); }
+/* THE OPEN LISTS IN THE SIGIL LOOK (2026-10-14): every list that drops open is black with its names in white, the chosen one in the accent */
+option { background: var(--bg); color: var(--text); }
+option:checked { background: var(--accent-dim); color: #fff; }
+button[disabled] { opacity: .4; cursor: default; }
+h3 { font: 400 12px var(--display); color: var(--dim); margin: 18px 0 8px; display: flex; align-items: center; gap: 10px; }
+h3::after { content: ""; flex: 1; height: 1px; background: var(--hair); }
+.pickers { display: grid; gap: 6px; }
+/* (A reported screenshot: the Extend fields ran under the scroll bar, and the "width like…" select was cut off): the field column is minmax(0, 1fr), not 1fr,
+   so it can shrink below what an input or a select would like (a 1fr track will not go under its items' min-content, which is how the Extend rows grew to 65 px past the
+   column's content box at 1818 px); and every field in a row is held to its track, whatever its own intrinsic width. */
+.picker { display: grid; grid-template-columns: 60px minmax(0, 1fr); align-items: center; gap: 6px; }
+.picker input:not([type="checkbox"]):not([type="radio"]), .picker select { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.picker select { background: var(--bg); color: var(--text); border: 1px solid var(--hair); border-radius: var(--r1); padding: 3px; }
+.picker > span, .picker > label { color: var(--dim); font-size: 12px; }
+.head { color: var(--dim); margin-bottom: 8px; }
+.message, .panel-error { color: var(--bad-text, var(--bad)); white-space: pre-wrap; }
+.message.ok { color: var(--text); }
+.message.hint { color: var(--text); }   /* Sculpt's how-to and value lines are instructions, not errors (they were --bad) */
+.panel-error { margin: 12px; }
+.empty { color: var(--dim); margin: 0; }
+/* THE SIDE PANEL's ground (#left; SIGIL's, over the 3D view: the tile over a translucent black). It is here, not in the builder's #left rule, because
+   var(--tex) is used only in app/lib and app/home (app/lib/tokens.css says why); a skin sets its own under its [data-theme] */
+#left { background: var(--tex), rgba(8, 8, 7, .84); }

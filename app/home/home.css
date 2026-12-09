@@ -1,121 +1,15 @@
-/* app/home/home.css: the T-180 HUB's page (L315). Its STRUCTURE and its controls are the builder's (app/index.html): the same title bar (header, the wordmark,
-   #winctl), the left panel (#left, its h3 sections), the buttons, fields and menus, on the same tokens. So every look the builder has (app/themes/<look>.css)
-   reaches the hub through the same selectors, and the hub's own look is one of them: app/themes/hub.css (the hub direction's palette and character), which
-   the hub wears unless another look is chosen (app/home/boot.js).
-   THE TOKENS below are app/index.html's :root, copied word for word (app/test/home-look.test.js holds them equal; the one difference is the tile's path,
-   which is relative to this file). THE BASE RULES after them repeat the builder's for the elements the hub uses. Everything after that is the hub's own
-   layout, on tokens only: the hub direction's slant, condensed type, the one yellow and the selected blue are tokens hub.css sets (--slab, --disp-stretch,
-   --disp-skew, --act, --on-act, --select, --live), and in every other look they fall back to the builder's own (no slant, the accent). */
+/* app/home/home.css: the T-180 HUB's page (L315). It follows the builder's design (DESIGN.md; app/test/design-tokens.test.js holds it):
+   - THE TOKENS are the builder's one copy, app/lib/tokens.css, and THE CONTROLS are the builder's own rules, app/lib/chrome.css (the title bar, buttons,
+     fields, selects, the drop-down menu and its rows, h3, the field rows .pickers / .picker, .head and .message), both linked before this file. So every
+     look in app/themes/ reaches the hub through the same selectors, and the hub's own look is one of them (app/themes/hub.css), worn unless another is
+     chosen (app/home/boot.js).
+   - THIS FILE ONLY LAYS THE PAGE OUT, on tokens: it names no colour, defines no token (but --slab-h, a slanted control's height, which hub.css's slab reads),
+     takes its type from the builder's scale (11, 12, 16, 18, 24 px) and its corners from the one radius scale, and never restyles a builder control.
+     A chosen tab or session wears the builder's pressed fill (button:active, --accent-dim) with the pressed toggle's 1 px accent underline (its camera
+     dock), in --text: the accent as words vanished on Aqua's gel buttons, whose own pressed key is the gel every button there wears. DRIVE is the
+     builder's standout action, styled by each look as Export to Assetto Corsa is. */
 
-/* TOKENS: app/index.html :root, word for word (the tile's path made relative to this file) */
-:root {
-  --bg: #060606; --panel: #0b0b0a; --raise: #121211; --line: #24221f; --hair: rgba(235, 230, 220, .14);
-  --text: #ebe6dc; --dim: #8a847a; --accent: #b9a8ff; --accent-dim: rgba(185, 168, 255, .16);
-  --mine: #d9a55a; --bad: #e0573f; --warn: #e3b448; --ok: #8fc9a2;
-  /* the warning colours as TEXT: the same red and amber hues, lighter or darker so a warning line reads at 4.5:1 or better on its own panel (each look sets its own;
-     the 3D road keeps app/validate-ui/colour.js PALETTE). The checker's lines, the red list and the error messages use these */
-  --bad-text: #f18680; --warn-text: #ffad1a;
-  /* The colours the canvas layers, the overlays and the 3D view draw with (app/lib/tokens.js reads them); SIGIL's are exactly the literals
-     those files held, so SIGIL draws as before. A skin (app/themes/<name>.css) sets them under [data-theme="<name>"]. */
-  --ink: #0b0d11; --on-ink: #eef1f6; --on-ink-strong: #ffffff; --veil: #0b0d11; --veil-rule: rgba(255, 255, 255, .14);
-  --guide-bg: rgba(20, 22, 28, .94); --guide-text: #e8eaee; --guide-label: #9fb4d0;
-  --sky: color(srgb 0.024 0.023 0.021); --fog: color(srgb 0.07 0.08 0.1); --road-edge: color(srgb 0.93 0.93 0.88); --road-tie: color(srgb 0.06 0.07 0.09); --ground-grid: color(srgb 0.2 0.23 0.28);
-  --display: Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif;
-  --body: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
-  /* The small windows on the view (a mark's label, a handle's readout; page elements over the view now, drawn on a canvas before) read these (app/core/markwindow.js): SIGIL's own, a hairline edge,
-     2 px corners and its display type; the veil and the words stay today's (the marks' colours: below). A skin sets its own under [data-theme] */
-  --mark-win-font: var(--display); --mark-win-weight: 600; --mark-win-radius: 1; --mark-win-edge: 1;   /* the corner is the chrome scale's r1 times SIGIL's factor (.5), a plain number markwindow.js reads (parseFloat) */
-  --mark-win-blur: blur(10px);   /* behind the window, SIGIL's own panel blur (#left's backdrop-filter, below; markwindow.test.js W8) */
-  /* The marks' and handles' colours, per theme; SIGIL's: its violet and paper, the hues a little softer and warmer than the old saturated ones; length a pale coral, not white (white sat on the road's white edges). Each field keeps one colour everywhere in this
-     look; bank and turn at least 60 apart, every pair of fields and each against the road's edge, the grid, the fog and the sky (app/test/markwindow.test.js W5) */
-  --mark-bank: #6b95ff; --mark-turn: #c58cff; --mark-climb: #f2c14e; --mark-width: #f0644a; --mark-cup: #52d68a; --mark-length: #ffb3a7; --mark-edge: #47c4d6;
-  /* THE CHROME REFACTOR:
-     ONE radius scale, four steps picked by an element's size, times ONE factor per look (Radix's model). r1 under 32 px tall (fields, small selects, list rows,
-     the camera hint, a label window); r2 controls (buttons, menu names), the HUD tag and the camera dock; r3 menus, popovers and the guide card; r4 dialogs,
-     the ceiling. SIGIL's factor is .5; a skin sets only its own --radius-factor (glass 0, aurora .75, aqua, skyline and skyline-night 1), never the steps.
-     The circles (the sigil dot, the dialog's dot, the camera keys) stay 50%, and what reaches the window's edge (the bar, its window buttons) stays square */
-  --radius-factor: .5;
-  --r1: calc(2px * var(--radius-factor)); --r2: calc(4px * var(--radius-factor)); --r3: calc(8px * var(--radius-factor)); --r4: calc(12px * var(--radius-factor));
-  /* the paddings a corner inside is measured against (concentric: inner = outer - padding, never below 0): a menu's (.more-menu) and a dialog's top (.ask-card) */
-  --menu-pad: 8px; --dialog-pad: 22px;
-  /* Radix's step 4 (a hovered row) and step 10 (a solid accent fill, hovered), the two steps no look had. By default step 3 (--raise) 6% toward
-     the text and the accent 12% toward the text (SIGIL: about #1f1f1d and #bfaffb); a skin sets its own */
-  --hover: color-mix(in srgb, var(--raise) 94%, var(--text)); --accent-hover: color-mix(in srgb, var(--accent) 88%, var(--text));
-  /* The left column's opacity once cleared (app/leftcolumn.js), the one place it is set. 0 is fully see-through, for its purpose
-     (more room for the preview). A cleared column lets every click through, whatever this value is */
-  --left-cleared: 0;
-  /* Each look's own texture, the top background layer of the header, the left panel and the menus (never the 3D view): one tile, drawn by
-     scripts/texture_tiles.js. SIGIL's is a fine film grain; a skin sets its own --tex under [data-theme]. Its strengths keep every text where it reads
-     today: none goes under 4.5:1 (app/test/texture-page.test.js). A fine tile is sized in DEVICE pixels (--dpx), so at Windows' fractional display
-     scales it lands one tile pixel per device pixel; sized in CSS px it was resampled, and Aurora's dots smeared into uneven smudges */
-  --dpx: 1px;
-  --tex: url(../themes/tex/sigil.png) 0 0 / calc(128 * var(--dpx)) calc(128 * var(--dpx)) repeat;
-}
-@media (min-resolution: 1.125dppx) { :root { --dpx: calc(1px / 1.25); } }
-@media (min-resolution: 1.375dppx) { :root { --dpx: calc(1px / 1.5); } }
-@media (min-resolution: 1.625dppx) { :root { --dpx: calc(1px / 1.75); } }
-@media (min-resolution: 1.875dppx) { :root { --dpx: calc(1px / 2); } }
-@media (min-resolution: 2.125dppx) { :root { --dpx: calc(1px / 2.25); } }
-@media (min-resolution: 2.375dppx) { :root { --dpx: calc(1px / 2.5); } }
-@media (min-resolution: 2.75dppx) { :root { --dpx: calc(1px / 3); } }
-@media (min-resolution: 3.25dppx) { :root { --dpx: calc(1px / 3.5); } }
-
-* { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 300 12px/1.45 var(--body); letter-spacing: .01em; }
-::selection { background: var(--accent-dim); color: var(--text); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-thumb { background: var(--line); } ::-webkit-scrollbar-track { background: transparent; }
 [hidden] { display: none !important; }
-
-/* THE BUILDER'S BASE (app/index.html), for the elements the hub uses */
-header { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; padding: 0 0 0 12px; border-bottom: 1px solid var(--line); background: var(--tex), var(--panel); min-width: 0; user-select: none; }
-header h1 { font: 300 12px var(--display); margin: 0 14px 0 2px; letter-spacing: .08em; white-space: nowrap; display: flex; align-items: center; gap: 10px; }
-header h1::before { content: ""; width: 14px; height: 14px; border: 1px solid var(--text); border-radius: 50%; background: radial-gradient(circle, var(--accent) 0 16%, transparent 18%); flex: none; }
-header h1 .wm-rest { color: var(--dim); margin-left: -8px; padding-left: 5px; border-left: 1px solid var(--hair); }
-header .drag { flex: 1 1 0; align-self: stretch; min-width: 24px; }
-#winctl { display: flex; align-self: stretch; margin-left: 8px; }
-#winctl button { width: 46px; height: 100%; border: 0; border-radius: 0; background: transparent; padding: 0; position: relative; cursor: default; }
-#winctl button::before, #winctl button::after { content: ""; position: absolute; left: 50%; top: 50%; box-sizing: border-box; }
-#win-min::before { width: 10px; height: 0; border-top: 1px solid var(--text); transform: translate(-50%, -50%); }
-#win-max::before { width: 10px; height: 10px; border: 1px solid var(--text); transform: translate(-50%, -50%); }
-#win-max.restore::before { width: 8px; height: 8px; transform: translate(-35%, -65%); }
-#win-max.restore::after { width: 8px; height: 8px; border: 1px solid var(--text); background: var(--panel); transform: translate(-65%, -35%); }
-#win-close::before, #win-close::after { width: 13px; height: 0; border-top: 1px solid var(--text); }
-#win-close::before { transform: translate(-50%, -50%) rotate(45deg); }
-#win-close::after { transform: translate(-50%, -50%) rotate(-45deg); }
-#win-min:hover, #win-max:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
-#win-close:hover { background: #b0303a; }
-#win-close:hover::before, #win-close:hover::after { border-color: #fff; }
-button { background: transparent; color: var(--text); border: 1px solid var(--hair); border-radius: var(--r2); padding: 5px 11px; cursor: pointer; font: 400 12px var(--body); letter-spacing: .06em; transition: border-color .12s, color .12s; }
-button:hover:not([disabled]) { border-color: var(--accent); color: var(--accent); }
-button:active:not([disabled]) { background: var(--accent-dim); }
-button[disabled] { opacity: .4; cursor: default; }
-input, select, textarea { font: inherit; }
-input[type="number"], input[type="text"], input:not([type]) { background: transparent; color: var(--text); border: 1px solid var(--hair); border-radius: var(--r1); padding: 4px 7px; }
-input[type="number"] { font-family: var(--mono); font-size: 12px; }
-input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--accent); }
-select { background: var(--bg); color: var(--text); border: 1px solid var(--hair); border-radius: var(--r1); padding: 4px 6px; min-width: 0; }
-option { background: var(--bg); color: var(--text); }
-option:checked { background: var(--accent-dim); color: #fff; }
-h3 { font: 400 12px var(--display); color: var(--dim); margin: 18px 0 8px; display: flex; align-items: center; gap: 10px; }
-h3::after { content: ""; flex: 1; height: 1px; background: var(--hair); }
-#left { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; background: var(--tex), rgba(8, 8, 7, .84); border: 1px solid var(--hair); border-width: 0 1px 0 0; }
-.message { color: var(--bad-text, var(--bad)); white-space: pre-wrap; }
-
-/* THE BUILDER'S DROP-DOWN MENU (app/index.html .more / .more-menu, and File ▸ Open…'s rows), for Change car and Change track */
-.more { position: relative; }
-.more > summary { list-style: none; cursor: pointer; background: transparent; border: 1px solid var(--hair); border-radius: var(--r2); padding: 5px 10px; }
-.more > summary::-webkit-details-marker { display: none; }
-.more[open] > summary { border-color: var(--accent); }
-:root:not([data-theme]) .more > summary:hover { background: var(--hover); }
-.more-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: var(--menu-pad); min-width: 260px; background: var(--tex), var(--panel); border: 1px solid var(--line); border-radius: var(--r3);
-  box-shadow: inset 0 1px 0 var(--hair), 0 2px 3px rgba(0, 0, 0, .12), 0 6px 12px rgba(0, 0, 0, .10); }
-.more-menu .menu-rows { display: flex; flex-direction: column; max-height: 50vh; overflow-y: auto; }
-.more-menu .menu-row { padding: 4px 8px; color: var(--text); white-space: nowrap; cursor: pointer; outline: none; }
-.more-menu .menu-row:hover, .more-menu .menu-row:focus { background: var(--hover); }
-.more-menu .menu-row-none { padding: 4px 8px; color: var(--dim); white-space: nowrap; }
-.more-menu :is(button, .menu-row, .menu-list-head, input, select) { border-radius: max(0px, calc(var(--r3) - var(--menu-pad))); }
 
 /* THE HUB: the bar, then the stage; on Drive the race column (#left, the builder's side panel) stands on the right, as in the r2 mock (addendum 5) */
 body { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: 44px minmax(0, 1fr); height: 100vh; }
@@ -123,44 +17,39 @@ body { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template
 #left { grid-column: 2; grid-row: 2; }
 body:not([data-tab="drive"]) #left { display: none; }
 body:not([data-tab="drive"]) #stage { grid-column: 1 / -1; }
-.disp { font-family: var(--display); font-weight: 600; font-stretch: var(--disp-stretch, 100%); display: inline-block; transform: skewX(var(--disp-skew, 0deg)); line-height: 1.05; }
+.disp { font-family: var(--display); font-weight: 600; display: inline-block; line-height: 1.1; }
 .dim { color: var(--dim); }
 .lab { font: 400 11px var(--display); letter-spacing: .06em; color: var(--dim); }
 
-/* the tabs: the builder's buttons; the chosen one wears the selected fill (the hub's blue; the accent's own tint in the other looks) */
+/* the tabs: the builder's buttons in a row; the chosen one is pressed */
 .tabs { display: flex; gap: 4px; align-items: center; }
 .tabs .gap { width: 14px; }
-.tab { --slab-h: 28px; height: 28px; padding: 0 16px; font: 600 13px var(--display); letter-spacing: .04em; clip-path: var(--slab, none); }
-.tab[aria-selected="true"], .tab[aria-selected="true"]:hover:not([disabled]) { background: var(--select, var(--accent-dim)); border-color: var(--accent); color: var(--text); }
+.tab { --slab-h: 28px; height: 28px; padding: 0 14px; }
+.tab[aria-selected="true"], .mode[aria-pressed="true"] { color: var(--text); background: var(--accent-dim); box-shadow: 0 -1px 0 var(--accent) inset; }
 #status { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; display: flex; gap: 8px; align-items: center; }
 
-/* THE RACE COLUMN (#left, on the right): the session tabs, their settings, the grid in a race, then DRIVE at its foot */
-#left { padding: 14px 14px 14px; border-width: 0 0 0 1px; }
+/* THE RACE COLUMN (#left, on the right): the session buttons, their settings in the builder's field rows, the grid in a race, then DRIVE at its foot */
+#left { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 14px; border-left: 1px solid var(--hair); }
 .modes { display: flex; gap: 4px; flex: none; }
-.mode { --slab-h: 34px; flex: 1; height: 34px; padding: 0 6px; font: 600 14px var(--display); clip-path: var(--slab, none); }
-.mode[aria-pressed="true"], .mode[aria-pressed="true"]:hover:not([disabled]) { background: var(--select, var(--accent-dim)); border-color: var(--accent); color: var(--text); }
-.ctrls { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px 10px; align-items: center; margin-top: 14px; flex: none; }
-.ctrls > span { color: var(--dim); }
-.ctrls .num { display: flex; gap: 8px; align-items: center; }
-.ctrls .num input { width: 72px; }
-.ctrls .level { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 10px; align-items: center; }
-.ctrls .level output { text-align: right; font-weight: 600; }
+.mode { --slab-h: 34px; flex: 1; height: 34px; padding: 0 6px; }
+#left > .pickers { margin-top: 14px; flex: none; }
+#left .picker { grid-template-columns: 96px minmax(0, 1fr); }
+.picker .num { display: flex; gap: 8px; align-items: center; }
+.picker .num input { width: 72px; }
+.picker .level { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 10px; align-items: center; }
+.picker .level output { text-align: right; }
 .grid-box { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.grid-box[hidden] { display: none; }
 .grid-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
-.grid-list li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 8px; background: var(--raise); }
-.grid-list li .p { color: var(--dim); }
+.grid-list li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 8px; background: var(--raise); border-radius: var(--r1); }
+.grid-list li .p, .grid-list li .lv { color: var(--dim); }
 .grid-list li .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grid-list li .n b { font-weight: 600; }
-.grid-list li .lv { color: var(--dim); }
-.grid-list li.you { background: var(--select, var(--accent-dim)); }
+.grid-list li.you { background: var(--accent-dim); }
 .grid-list li.you .p { color: var(--text); }
 .go { margin-top: auto; padding-top: 12px; flex: none; }
 .checker { height: 6px; margin: 0 0 3px; background: repeating-conic-gradient(var(--text) 0 25%, var(--bg) 0 50%) 0 0 / 6px 6px; }
-#drive { --slab-h: 64px; width: 100%; height: 64px; border: 0; border-radius: var(--r2); background: var(--act, var(--accent)); color: var(--on-act, var(--bg)); clip-path: var(--slab, none); padding: 0; }
-#drive .disp { font-size: 42px; font-weight: 700; }
-#drive:hover:not([disabled]) { background: var(--act-hover, var(--accent-hover)); color: var(--on-act, var(--bg)); }
-#drive[disabled] { background: var(--raise); color: var(--dim); opacity: 1; }
+#drive { --slab-h: 64px; width: 100%; height: 64px; padding: 0; }
+#drive .disp { font-size: 24px; font-weight: 700; letter-spacing: .08em; }
 .go .hint { margin-top: 5px; color: var(--dim); display: flex; justify-content: space-between; gap: 8px; }
 
 /* THE STAGE: the pages, side by side; a tab change wipes them (200 ms) */
@@ -170,25 +59,26 @@ body:not([data-tab="drive"]) #stage { grid-column: 1 / -1; }
 .page .streak { position: absolute; top: 0; bottom: 0; width: 90px; pointer-events: none; visibility: hidden; z-index: 5; opacity: .5;
   background: repeating-linear-gradient(180deg, transparent 0 9px, var(--text) 9px 10px, transparent 10px 23px, var(--accent) 23px 25px, transparent 25px 37px); }
 .page.wiping .streak { visibility: visible; }
-.card { background: var(--tex), var(--panel); border: 1px solid var(--hair); border-radius: var(--r3); padding: 12px 16px 14px; }
+/* a card: the panel surface with a hairline edge, r3 (DESIGN.md §4); the look's tile stays on the bar, the side panel and the menus (§1) */
+.card { background: var(--panel); border: 1px solid var(--hair); border-radius: var(--r3); padding: 12px 16px 14px; }
 
 /* DRIVE (the r2 mock): the car and the track side by side, large, then the conditions strip, then the stats strip */
 .drive-page { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: 12px; height: 100%; min-height: 470px; }
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; min-height: 0; }
 .obj { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; min-height: 0; min-width: 0; }
-.obj .head { display: flex; gap: 12px; align-items: flex-end; justify-content: space-between; min-width: 0; }
+.obj > .top { display: flex; gap: 12px; align-items: flex-end; justify-content: space-between; min-width: 0; }
 .obj .who { min-width: 0; }
-.obj .name { font-size: 28px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; }
-.obj .pick { display: grid; gap: 3px; flex: 0 1 180px; min-width: 110px; }
+.obj .name { font-size: 24px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; }
+.obj .top .picker { flex: 0 1 200px; min-width: 120px; grid-template-columns: auto minmax(0, 1fr); }
 .obj .foot { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .obj .meta { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .obj .frame { position: relative; min-height: 150px; }
 /* Change car and Change track: the builder's drop-down, opening upward over the picture (the strips are under it) */
 .chooser { flex: none; }
 .chooser > .more-menu { top: auto; bottom: calc(100% + 4px); left: 0; right: auto; }
-.chooser .menu-row[aria-selected="true"] { color: var(--accent); }
 /* THE CAR SLOT (addendum 1, his 02:43; resized by addendum 5's r2 layout): a viewport with its own id, #car-stage, that fills its card's picture frame. Its size is
-   the layout's, never its content's (contain: strict), so a still or L316's canvas inside it moves nothing; 453 x 397 at 1400 x 860 (measured, headless). No context menu on it (page.js) */
+   the layout's, never its content's (contain: strict), so a still or L316's canvas inside it moves nothing; 453 x 397 at 1400 x 860 (measured, headless). No
+   context menu on it (page.js) */
 #car-stage { position: absolute; inset: 0; contain: strict; overflow: hidden; background: var(--ink); border-radius: var(--r2); display: grid; place-items: center; color: var(--dim); text-align: center; }
 #car-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .view { position: absolute; inset: 0; overflow: hidden; background: var(--ink); border-radius: var(--r2); display: grid; place-items: center; text-align: center; color: var(--dim); }
@@ -198,13 +88,13 @@ body:not([data-tab="drive"]) #stage { grid-column: 1 / -1; }
 .strip { display: flex; flex-wrap: wrap; align-items: stretch; padding: 0; min-width: 0; }
 .strip .cell { display: grid; align-content: start; gap: 4px; padding: 10px 16px 12px; border-right: 1px solid var(--hair); min-width: 0; }
 .strip .cell:last-child { border-right: 0; }
-.strip .cell .v { font-size: 20px; white-space: nowrap; }
+.strip .cell .v { font-size: 18px; white-space: nowrap; }
 .strip .cell .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 28ch; }
-#conditions .time { grid-template-columns: auto; width: 240px; }
-#conditions .time output { font-size: 20px; }
-#conditions select { min-width: 160px; }
+#conditions .time { width: 240px; }
+#conditions .time output { font-size: 18px; }
+#conditions .picker { grid-template-columns: auto; gap: 4px; min-width: 180px; }
 #result .cell.say { flex: 1 1 280px; }
-#result .live { color: var(--live, var(--accent)); font-weight: 600; }
+#result .live { color: var(--accent); font-weight: 600; }
 #result .bad { color: var(--bad-text, var(--bad)); font-weight: 600; }
 #result .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
@@ -213,34 +103,34 @@ body:not([data-tab="drive"]) #stage { grid-column: 1 / -1; }
 .state .card { width: min(620px, 100%); display: grid; gap: 10px; padding: 22px 26px; }
 .state p { margin: 0; max-width: 62ch; }
 .state .why { color: var(--bad-text, var(--bad)); }
-.state .big { font-size: 30px; }
+.state .big { font-size: 24px; }
 .state .row { display: flex; gap: 6px; flex-wrap: wrap; }
-.state code { font: 12px var(--mono); color: var(--dim); word-break: break-all; }
+.state code { font-family: var(--mono); color: var(--dim); word-break: break-all; }
 
 /* BUILD and the "next" panels */
 .center { display: grid; place-items: center; height: 100%; }
 .center .card { width: min(620px, 100%); display: grid; gap: 12px; padding: 24px 28px; }
 .center p { margin: 0; max-width: 60ch; }
-.center .big { font-size: 34px; }
+.center .big { font-size: 24px; }
 .center .fx { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px 12px; align-items: center; padding-top: 12px; border-top: 1px solid var(--hair); }
 .center .fx > span { color: var(--dim); }
 label.ck { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
 
 /* the tach: a needle sweep while a scan runs, never idle */
 .tach { width: 30px; height: 18px; flex: none; }
-.tach .arc { stroke: var(--line); } .tach .red { stroke: var(--live, var(--bad)); } .tach .needle { stroke: var(--text); transform-origin: 17px 18px; transform: rotate(-90deg); }
+.tach .arc { stroke: var(--line); } .tach .red { stroke: var(--bad); } .tach .needle { stroke: var(--text); transform-origin: 17px 18px; transform: rotate(-90deg); }
 
-/* the start lights: three reds one by one, then green (meaning colours, as the builder keeps its red and green), then speed lines and the wipe out */
+/* the start lights: three reds one by one, then green (the meaning colours, --bad and --ok, which keep their hues in every look), then speed lines and the wipe out */
 .lights { position: absolute; inset: 0; z-index: 30; display: none; place-items: center; background: color-mix(in srgb, var(--bg) 86%, transparent); }
 .lights.on { display: grid; }
 .gantry { display: flex; gap: 18px; padding: 18px 22px; background: var(--panel); border: 1px solid var(--hair); border-radius: var(--r3); }
 .gantry i { width: 54px; height: 54px; background: var(--raise); border-radius: var(--r2); }
-.gantry i.red { background: #e0253a; } .gantry i.green { background: #19c46b; }
+.gantry i.red { background: var(--bad); } .gantry i.green { background: var(--ok); }
 .lines { position: absolute; inset: 0; z-index: 31; pointer-events: none; display: none; overflow: hidden; }
 .lines.on { display: block; }
 .lines i { position: absolute; left: 100%; height: 2px; width: 40%; background: var(--text); }
 .lines i:nth-child(3n) { background: var(--accent); height: 3px; } .lines i:nth-child(4n) { width: 25%; }
 
-/* a narrow window: the race column narrows, the tabs and the names tighten */
-@media (width < 1200px) { body { grid-template-columns: minmax(0, 1fr) 300px; } .tab { padding: 0 10px; } .obj .name { font-size: 22px; } .strip .cell { padding: 8px 12px 10px; } }
+/* a narrow window: the race column narrows, the tabs and the cells tighten */
+@media (width < 1200px) { body { grid-template-columns: minmax(0, 1fr) 300px; } .tab { padding: 0 10px; } .obj .name { font-size: 18px; } .strip .cell { padding: 8px 12px 10px; } }
 @media (prefers-reduced-motion: reduce) { .page .streak { display: none; } }

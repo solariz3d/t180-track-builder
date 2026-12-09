@@ -61,8 +61,9 @@ test('aqua.css: --bad is SIGIL\'s red, only lighter, and reads at least 4.5:1 on
   const ratio = (a, b) => { const x = Y(a), y = Y(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
   const hue = ([r, g, b]) => { const M = Math.max(r, g, b), m = Math.min(r, g, b), d = M - m; let h = M === r ? ((g - b) / d) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; return h < 0 ? h + 360 : h; };
   const c = css('aqua'), tok = (k) => { const m = new RegExp(`${k}:\\s*(#[0-9a-f]{6})\\b`, 'i').exec(c); assert.ok(m, `aqua.css sets ${k}`); return hex(m[1]); };
-  const sigil = /--bad:\s*(#[0-9a-f]{6})/i.exec(fs.readFileSync(path.join(APP, 'index.html'), 'utf8'));
-  assert.ok(sigil, 'SIGIL sets --bad in app/index.html');
+  // AMENDED (L315 addendum 6, one copy): SIGIL's tokens are app/lib/tokens.css, which app/index.html links
+  const sigil = /--bad:\s*(#[0-9a-f]{6})/i.exec(fs.readFileSync(path.join(APP, 'lib', 'tokens.css'), 'utf8'));
+  assert.ok(sigil, 'SIGIL sets --bad in app/lib/tokens.css');
   const bad = tok('--bad');
   assert.ok(Math.abs(hue(bad) - hue(hex(sigil[1]))) < 1, `the same red hue as SIGIL's ${sigil[1]}: ${hue(bad).toFixed(2)} against ${hue(hex(sigil[1])).toFixed(2)}`);
   for (const k of ['--panel', '--bg', '--raise']) assert.ok(ratio(bad, tok(k)) >= 4.5, `--bad on ${k}: ${ratio(bad, tok(k)).toFixed(2)}:1`);

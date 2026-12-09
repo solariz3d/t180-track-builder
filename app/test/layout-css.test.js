@@ -10,7 +10,10 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+// AMENDED (L315 addendum 6, one copy): the page's tokens and shared controls moved, word for word, into app/lib/tokens.css and app/lib/chrome.css, which
+// app/index.html links before its own <style>; the page's CSS is read as the page, then the two (a lookup here takes the FIRST rule for a
+// selector, and #left's full rule is the page's; chrome.css holds only its tiled ground)
+const html = (fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '..', 'lib', 'tokens.css'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '..', 'lib', 'chrome.css'), 'utf8')).replace(/\r\n/g, '\n');
 const rule = (sel) => { const m = html.match(new RegExp(`^\\s*${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'm')); assert.ok(m, `the page has a rule for ${sel}`); return m[1]; };
 
 test('the .picker grid\'s field column is minmax(0, 1fr), so a field can shrink to the column and never runs under the scroll bar', () => {

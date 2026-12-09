@@ -135,13 +135,26 @@ test('the hub\'s page loads only the app\'s own files, with no inline script, an
   assert.ok(html.indexOf('src="boot.js"') < html.indexOf('<body'), 'the look is set in the head, before the first paint');
 });
 
-test('the hub wears every look the builder has: it links each skin, and its tokens are the builder\'s :root word for word', () => {
-  const html = read(HOME, 'index.html');
-  for (const look of TH.LOOKS) assert.ok(html.includes(`<link rel="stylesheet" href="../themes/${look}.css">`), `the hub links ${look}.css`);
-  const rootOf = (css) => { const m = /:root \{([\s\S]*?)\n\s*\}/.exec(css.replace(/\r\n/g, '\n')); return Object.fromEntries([...m[1].replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((x) => [x[1], x[2].trim()])); };
-  const builder = rootOf(read(APP, 'index.html')), hub = rootOf(read(HOME, 'home.css'));
-  assert.ok(Object.keys(builder).length > 40, 'the builder\'s tokens were read');
-  assert.deepEqual({ ...hub, '--tex': hub['--tex'].replace('../themes/', 'themes/') }, builder);
+// AMENDED (L315 addendum 6, ruled 2026-12-09: one copy, not two kept equal): the hub carried a copy of the builder's :root, held equal here; both pages
+// now link the one copy, app/lib/tokens.css, and the builder's shared controls, app/lib/chrome.css (design-tokens.test.js holds what the hub may add)
+test('the hub wears every look the builder has, and both pages link the one copy of the tokens and controls, first, then their own rules, then the skins', () => {
+  const linksOf = (html) => [...html.matchAll(/<link rel="stylesheet" href="([^"]+)">|<style>/g)].map((m) => m[1] || '<style>');
+  const hub = linksOf(read(HOME, 'index.html')), builder = linksOf(read(APP, 'index.html'));
+  for (const look of TH.LOOKS) assert.ok(hub.includes(`../themes/${look}.css`), `the hub links ${look}.css`);
+  assert.deepEqual(hub.slice(0, 3), ['../lib/tokens.css', '../lib/chrome.css', 'home.css'], 'the hub: the tokens, the controls, then its own layout');
+  assert.ok(hub.slice(3).every((h) => h.startsWith('../themes/')), 'then the skins, which outrank the page');
+  assert.deepEqual(builder.slice(0, 3), ['lib/tokens.css', 'lib/chrome.css', '<style>'], 'the builder: the same two files before its own <style>');
+  assert.ok(builder.slice(3).every((h) => h.startsWith('themes/')), 'then the skins');
+  assert.doesNotMatch(read(HOME, 'home.css'), /:root\s*\{/, 'the hub defines no tokens');
+});
+
+// --tex's url() resolves against the stylesheet that USES var(--tex) (measured, L315): tokens.css's ../themes/ is right from app/lib and app/home, and
+// wrong from app/index.html's own <style>, so the builder's <style> uses no var(--tex); a use there would draw no tile in SIGIL (texture-page row 1 sees it)
+test('the builder\'s own <style> uses no var(--tex): the tile resolves only from app/lib and app/home', () => {
+  const style = /<style>([\s\S]*?)<\/style>/.exec(read(APP, 'index.html'))[1].replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(style, /var\(--tex\)/);
+  assert.match(read(APP, 'lib/tokens.css'), /--tex: url\(\.\.\/themes\/tex\/sigil\.png\)/);
+  assert.match(read(APP, 'lib/chrome.css'), /#left \{ background: var\(--tex\), /, 'the side panel\'s tiled ground is in chrome.css');
 });
 
 function boot(saved) {

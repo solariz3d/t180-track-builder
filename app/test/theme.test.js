@@ -22,15 +22,18 @@ const TK = require(path.join(ADIR, 'lib', 'tokens.js'));
 const R = require(path.join(ADIR, 'preview', 'renderer.js'));
 const SOUND = require(path.join(ADIR, 'sound.js'));
 const HTML = fs.readFileSync(path.join(ADIR, 'index.html'), 'utf8');
+// AMENDED (L315 addendum 6, one copy): SIGIL's :root and the shared chrome rules moved out of index.html's <style> into app/lib/tokens.css and
+// app/lib/chrome.css, which both pages link; the rows below read them there, as they read the page's own block
+const TOKENS_CSS = fs.readFileSync(path.join(ADIR, 'lib', 'tokens.css'), 'utf8');
 
 /** A stand-in <html> element: attributes only. */
 function fakeRoot() {
   const attrs = new Map();
   return { setAttribute: (k, v) => attrs.set(k, String(v)), removeAttribute: (k) => attrs.delete(k), getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null), hasAttribute: (k) => attrs.has(k) };
 }
-/** SIGIL's :root tokens, read from the page itself. */
+/** SIGIL's :root tokens, read from the shared tokens (app/lib/tokens.css, which the page links). AMENDED (L315): they were the page's own :root */
 const sigilTokens = () => {
-  const root = /:root\s*\{([^}]*)\}/.exec(HTML)[1], out = {};
+  const root = /:root\s*\{([^}]*)\}/.exec(TOKENS_CSS)[1], out = {};
   for (const m of root.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) out[m[1]] = m[2].trim();
   return out;
 };
@@ -292,7 +295,8 @@ const L249_FACTOR = { sigil: 0.5, glass: 0, aurora: 0.75, aqua: 1, skyline: 1, '
 function chromeSources() {
   const blank = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
   const m = /<style>([\s\S]*?)<\/style>/.exec(HTML), pre = HTML.slice(0, m.index + '<style>'.length);
-  const out = [{ file: 'index.html', css: '\n'.repeat(pre.split('\n').length - 1) + blank(m[1]) }];
+  const out = [{ file: 'lib/tokens.css', css: blank(TOKENS_CSS) }, { file: 'lib/chrome.css', css: blank(fs.readFileSync(path.join(ADIR, 'lib', 'chrome.css'), 'utf8')) },   // AMENDED (L315): the shared files first, as the page links them
+    { file: 'index.html', css: '\n'.repeat(pre.split('\n').length - 1) + blank(m[1]) }];
   for (const look of TH.LOOKS) out.push({ file: `themes/${look}.css`, css: blank(fs.readFileSync(path.join(ADIR, 'themes', `${look}.css`), 'utf8')) });
   return out;
 }
