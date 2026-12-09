@@ -31,7 +31,7 @@
 //   home.preferShownTrack(shown)  when the track was picked by default (nothing saved, or the saved one is gone), move to the first track whose
 //                              picture shown(dataUrl) says is a real one (addendum 9); a choice made meanwhile wins
 //   home.spec()                the launch_race spec for the current choice, or null with home.blocked() saying why
-//   home.drive()               launch_race; -> the launch state
+//   home.drive(over)           launch_race with spec(), `over`'s fields laid over it (the Drive mode's own, L318); -> the launch state
 //   home.poll()                launch_result while waiting; the page calls it on a timer
 //   home.stopWaiting()         stop waiting for a result (the result, if it comes later, is not read)
 //   home.fxOn(reducedMotion)   the racing FX run only when the system does not ask for reduced motion AND the hub's switch is on
@@ -42,8 +42,8 @@ const STORE_KEY = 't180.home.v1';
 const MODES = Object.freeze(['practice', 'hotlap', 'race']);
 const TIME_MIN = 8 * 60, TIME_MAX = 18 * 60, TIME_STEP = 5;   // AC's sun runs 08:00 to 18:00 (inferred from CM's Quick Drive slider)
 const AI_DEFAULT_MAX = 23;   // when a layout does not say its pit boxes; a layout's own count wins (one box is the player's)
-const LIMITS = Object.freeze({ laps: [1, 99], minutes: [1, 240], aiLevel: [60, 100] });   // aiLevel: B takes 0 to 100; under 60 is not a race worth offering
-const DEFAULTS = Object.freeze({ mode: 'practice', time: '14:00', ai: 5, laps: 5, minutes: 15, aiLevel: 90, weather: '3_clear', fx: true });   // 90 and 3_clear: B's own defaults
+const LIMITS = Object.freeze({ laps: [1, 99], minutes: [1, 240], aiLevel: [70, 100] });   // aiLevel: launch.rs refuses under 70, CM's floor (L318 B §5.1, b-l318-launch acec523)
+const DEFAULTS = Object.freeze({ mode: 'practice', time: '14:00', ai: 5, laps: 5, minutes: 15, aiLevel: 95, weather: '3_clear', fx: true });   // 95: launch.rs's default, his CM's strongest (B §4); 3_clear: B's
 /** AC's own weathers (content/weather's folders in a stock install, listed read only on L), the spec's weather is the folder's name; B refuses one not installed. */
 const WEATHERS = Object.freeze([
   ['1_heavy_fog', 'Heavy fog'], ['2_light_fog', 'Light fog'], ['3_clear', 'Clear'], ['4_mid_clear', 'Mostly clear'],
@@ -291,9 +291,12 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
     return out;
   }
 
-  async function drive() {
-    const s = spec();
-    if (!s) return state.launch;
+  // `over`: the Drive mode's own fields (app/home/drive/session.js extra(), L318 C), laid over spec() so the race goes out on this one launch path
+  async function drive(over) {
+    const base = spec();
+    if (!base) return state.launch;
+    if (over != null && (typeof over !== 'object' || Array.isArray(over))) throw new Error('HOME_DRIVE: drive(over) takes an object of RaceSpec fields');
+    const s = over ? { ...base, ...over } : base;
     set({ launch: { status: 'starting', error: null, handedAt: null, spec: s } }, false);
     let r;
     try { r = await invoke('launch_race', { spec: s }); } catch (e) { set({ launch: { status: 'error', error: errorOf(e), handedAt: null, spec: s } }, false); return state.launch; }

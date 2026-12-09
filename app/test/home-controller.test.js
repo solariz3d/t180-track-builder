@@ -275,14 +275,29 @@ test('the weather is one of AC\'s own, B\'s 3_clear by default; another id is re
   assert.equal(bad.state.race.weather, '3_clear', 'a saved id the list does not hold falls back');
 });
 
-test('the AI level is 90 by default (B\'s), kept from 60 to 100, and saved', async () => {
+// AMENDED, D707 (pane C): the rule changed. launch.rs (b-l318-launch acec523) now refuses a level under 70, CM's floor, and defaults to 95, his CM's
+// strongest (handback/p-l318-launch-B_2026-12-09.md §2, §5.1). Was: 90 by default, kept from 60. A level saved under 70 by an older hub is read as 70.
+test('the AI level is 95 by default (launch.rs\'s), kept from 70 to 100, and saved; an older saved 60 reads as 70', async () => {
   const store = memStore(), h = createHomeController({ invoke: mock().invoke, store });
-  assert.equal(h.state.race.aiLevel, 90);
+  assert.equal(h.state.race.aiLevel, 95);
   h.setAiLevel(120); assert.equal(h.state.race.aiLevel, 100);
-  h.setAiLevel(10); assert.equal(h.state.race.aiLevel, 60);
-  h.setAiLevel('x'); assert.equal(h.state.race.aiLevel, 60, 'not a number: unchanged');
+  h.setAiLevel(10); assert.equal(h.state.race.aiLevel, 70);
+  h.setAiLevel('x'); assert.equal(h.state.race.aiLevel, 70, 'not a number: unchanged');
   h.setAiLevel('87');
   assert.equal(createHomeController({ invoke: mock().invoke, store }).state.race.aiLevel, 87);
+  const old = memStore({ [STORE_KEY]: JSON.stringify({ aiLevel: 60 }) });
+  assert.equal(createHomeController({ invoke: mock().invoke, store: old }).state.race.aiLevel, 70);
+});
+
+test('drive(over) lays the Drive mode\'s fields over the spec and sends them on the one launch path; a non-object is refused', async () => {
+  const m = mock(), h = createHomeController({ invoke: m.invoke });
+  await h.scan(); h.setMode('practice');
+  await h.drive({ minutes: 0, airTemp: 24, trackState: 'fast' });
+  const sent = m.launched()[0][1].spec;
+  assert.deepEqual([sent.car, sent.session, sent.minutes, sent.airTemp, sent.trackState], ['t180_a', 'practice', 0, 24, 'fast']);
+  h.stopWaiting();
+  await assert.rejects(h.drive('fast'), /HOME_DRIVE/);
+  assert.equal(m.launched().length, 1, 'a refused over sends nothing');
 });
 
 test('the grid is B\'s: the AI first, each AI <n> in the player\'s car with its skins in folder order in turn, the player last; none outside a race', async () => {
