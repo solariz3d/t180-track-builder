@@ -28,6 +28,8 @@ mod reference;
 mod kn5road;
 mod backups;
 mod blender;
+mod home;
+mod launch;
 
 const TRACK_EXT: &str = "t180track";
 const LIBRARY_FILE: &str = "library.t180lib";
@@ -971,11 +973,13 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            home::home_scan, home::home_media, home::home_image,
             list_tracks, save_track, open_track, backup_track, list_track_backups, open_track_backup, save_library, open_library,
             save_autosave, open_autosave, clear_autosave, write_export, write_layouts_export, stage_files, folder_is_empty, remove_empty_folder,
             get_ac_root, find_ac_root, set_ac_root, install_track, installed_state, track_saved_at, get_see_it_setting, set_see_it_setting, see_it_in_assetto,
             test_export_folder, find_blender, set_blender_path, write_blender_export, list_pieces, open_piece, save_piece, delete_piece, save_recipe, open_recipe, delete_recipe, save_undo, open_undo, append_input_log,
-            list_reference_tracks, read_reference_line, read_reference_road
+            list_reference_tracks, read_reference_line, read_reference_road,
+            launch::launch_race, launch::launch_result, launch::set_cm_path
         ])
         .run(tauri::generate_context!())
         .expect("error while running the T-180 Track Builder");
