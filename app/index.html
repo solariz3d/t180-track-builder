@@ -397,6 +397,15 @@
     return askChoice(document, { title: 'Save before closing?', message: 'This track has changes that are not saved.', cancelValue: 'cancel',
       buttons: [{ label: "Don't save", value: 'discard', kind: 'quiet' }, { label: 'Cancel', value: 'cancel' }, { label: 'Save', value: 'save', kind: 'main', default: true }] });
   };
+  // THE SAME QUESTION ON THE WAY BACK TO THE HUB (L315 addendum 9, P's live run): ‹ HUB closes nothing, so it asks about leaving, with the same answers and
+  // the same save (closeSave); the X and the window's close keep "Save before closing?"
+  const leaveAsk = async () => {
+    if (typeof closeDirty !== 'function' || !closeDirty()) return null;
+    if (!tauri) return null;
+    const { askChoice } = await loadCjs('app/askdialog.js', get);
+    return askChoice(document, { title: 'Save before leaving?', message: 'This track has changes that are not saved. Going back to the T-180 HUB leaves the Track Builder.', cancelValue: 'cancel',
+      buttons: [{ label: "Don't save", value: 'discard', kind: 'quiet' }, { label: 'Cancel', value: 'cancel' }, { label: 'Save', value: 'save', kind: 'main', default: true }] });
+  };
   // (The outcome of a refused export was otherwise read from Content Manager, not from the app.) A refused or failed export is also an ALERT, a native error dialog,
   // besides the red box and the status line. Not when the page's test seam answered the folder (an automated drive must not wait on a dialog).
   const notExportedAlert = async (st, seam) => {
@@ -429,7 +438,7 @@
   let toHub = null;
   try {
     const NAV = await loadCjs('app/home/nav.js', get), CL = await loadCjs('app/closer.js', get);
-    toHub = NAV.makeLeave(CL, { go: () => location.assign(NAV.HUB_FROM_BUILDER), ask: closeAsk, save: closeSave, cleanup: () => (typeof closeCleanup === 'function' ? closeCleanup() : null) });
+    toHub = NAV.makeLeave(CL, { go: () => location.assign(NAV.HUB_FROM_BUILDER), ask: leaveAsk, save: closeSave, cleanup: () => (typeof closeCleanup === 'function' ? closeCleanup() : null) });
   } catch (e) { console.error(`the way back to the hub could not start: ${e && e.message}`); }
   // the title bar AFTER the close handler, so its X always has a handler to reach (app/titlebar.js)
   let TB = null;

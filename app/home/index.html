@@ -6,7 +6,7 @@
 <!-- app/home/index.html: the T-180 HUB, the page the app's one window opens on (L315, P1 of exo_memory/loop/plan_t180_launcher_2026-12-05.md). Its structure
      and controls are the builder's (app/index.html: the title bar, the side panel, the buttons, fields and drop-down menus, the field rows), drawn by the
      builder's own one copy of its tokens and controls (../lib/tokens.css, ../lib/chrome.css, DESIGN.md), and it wears the builder's looks
-     (app/themes/*.css), the hub's own (hub.css) by default (boot.js). Build navigates this window to the builder; the builder's HUB slab brings
+     (app/themes/*.css), the hub's own (hub.css) by default (boot.js). The Build tab opens the builder in this window at once (addendum 10, his 06:41: no card in between); the builder's HUB slab brings
      it back (nav.js). Only Drive and Build are live; Media, Content, Settings, Paint and Textures are a plain "next" panel (Settings carries the racing FX switch).
      DRIVE'S LAYOUT is the round-2 mock's (addendum 5, his 04:25; exo_memory/research/launcher_mock_r2/shots/01_drive.png): the car and the track side by side,
      large, each with its Change menu under it; the conditions strip, then the stats strip (the last result); the race column on the right, DRIVE at its foot.
@@ -32,7 +32,7 @@
     <button class="tab" role="tab" data-tab="content">Content</button>
     <button class="tab" role="tab" data-tab="settings">Settings</button>
     <span class="gap"></span>
-    <button class="tab" role="tab" data-tab="build">Build</button>
+    <button class="tab" role="tab" data-tab="build" title="open the Track Builder in this window; its ‹ HUB button brings you back">Build</button>
     <button class="tab" role="tab" data-tab="paint">Paint</button>
     <button class="tab" role="tab" data-tab="textures">Textures</button>
   </nav>
@@ -82,14 +82,6 @@
     </div></div>
   </section>
 
-  <section class="page" data-tab="build"><div class="streak"></div>
-    <div class="center"><div class="card">
-      <div class="lab">Build</div><span class="disp big">Track Builder</span>
-      <p>The Track Builder opens here, in this window. Its HUB button brings you back, and asks first if the track has changes that are not saved. A track you export from it shows up in Drive after a Rescan.</p>
-      <div><button id="open-builder">Open the Track Builder</button></div>
-      <p class="message" id="builder-note"></p>
-    </div></div>
-  </section>
 
   <section class="page" data-tab="media"><div class="streak"></div>
     <div class="center"><div class="card"><div class="lab">Media · next</div><span class="disp big">Replays and screenshots</span>

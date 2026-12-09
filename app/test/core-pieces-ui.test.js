@@ -1222,7 +1222,9 @@ test('row D464: Sculpt\'s how-to line and value line read as instructions, not e
     const e = P1.all().find((x) => x.attrs && x.attrs['aria-label'] === label);
     assert.ok(e, label); assert.ok(String(e.attrs.class || '').split(/\s+/).includes('hint'), `${label}: class "${e.attrs.class}"`);
   }
-  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  // AMENDED (L315 addendum 9, one copy): the page's shared rules moved, word for word, into app/lib/tokens.css and app/lib/chrome.css, which app/index.html
+  // links before its own <style>; .message.hint is chrome.css's now, so the page's CSS is read as the three, in that cascade order
+  const html = ['lib/tokens.css', 'lib/chrome.css', 'index.html'].map((p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8')).join('\n');
   const m = /\.message\.hint\s*\{([^}]*)\}/.exec(html);
   assert.ok(m, 'the page has a .message.hint rule'); assert.match(m[1], /color:\s*var\(--text\)/); assert.doesNotMatch(m[1], /--bad/);
   P1.panel.unmount();
