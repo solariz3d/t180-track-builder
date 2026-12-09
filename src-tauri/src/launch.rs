@@ -7,10 +7,13 @@
 // (<app data>\launch\race.ini, never the user's Documents cfg) and starts
 //   "Content Manager.exe" "acmanager://race/config?configFile=<the path, percent-encoded>"
 // CM reads that file and starts AC with no dialog. What CM does that the hub must expect, and does not undo:
-//   - CM copies our race.ini over Documents\Assetto Corsa\cfg\race.ini byte for byte and leaves it there. That is what CM does for
-//     every race it starts, so nothing here restores it.
+//   - CM re-writes our race.ini over Documents\Assetto Corsa\cfg\race.ini through its own ini writer (the same keys and values) and
+//     leaves it there. That is what CM does for every race it starts, so nothing here restores it.
 //   - CM DELETES Documents\Assetto Corsa\out\race_out.json at the start of each race, and AC writes a new one when it exits.
-//   - CM leaves its own finished-race window open after each race. Nothing here closes it.
+//   - CM may leave its own finished-race window open after a race, or close itself (both were seen). Nothing here closes it.
+//   - CM writes cfg\assists.ini at every start, from its own Quick drive assists, so the hub's locked T-180 set rides the link as
+//     assistsFile= (SEND_ASSISTS, assists_json), which CM imports into its Quick drive assists (see SEND_ASSISTS for what that leaves).
+// THE DRIVE ITEMS follow CM's Quick drive: ranges and the strength spread from CM's source, defaults from the user's CM (RaceSpec).
 //   - The call's return says nothing about the race: a call when CM is closed IS CM and never returns; a call when CM is open hands the
 //     link to it and exits in about a second, long before the race ends. So the process is started and never waited on.
 // THE RESULT is race_out.json, and only a NEW one: launch_race records when it started the call (and the old file's time and size,
@@ -40,7 +43,7 @@ pub struct RaceSpec {
     #[serde(default)] pub layout: String,
     /// "practice", "qualify", "race" or "hotlap"
     pub session: String,
-    /// practice and qualify: the session's length, 1 or more
+    /// practice: the session's length, 0 for an untimed practice (CM's); qualify: 1 or more
     #[serde(default)] pub minutes: u32,
     /// race: the laps, 1 or more
     #[serde(default)] pub laps: u32,
@@ -51,10 +54,41 @@ pub struct RaceSpec {
     /// 8 to 18, the hour of the day (AC's sun reaches from 08:00 to 18:00)
     #[serde(default = "default_hour")] pub hour: f64,
     #[serde(default = "default_weather")] pub weather: String,
+    /// the opponents' strength is a range: ai_level the strongest, ai_level_min the weakest, each 70 to 100
+    #[serde(default = "default_ai_level_min")] pub ai_level_min: u32,
+    /// the player's ballast, 0 to 200 kg, and restrictor, 0 to 100 %
+    #[serde(default)] pub ballast: u32,
+    #[serde(default)] pub restrictor: u32,
+    #[serde(default = "yes")] pub penalties: bool,
+    /// hotlap only: the ghost car, "do not record ghost", and the ghost's advantage, 0 to 5 s
+    #[serde(default = "yes")] pub ghost: bool,
+    #[serde(default)] pub ghost_no_record: bool,
+    #[serde(default = "default_ghost_advantage")] pub ghost_advantage: f64,
+    /// dusty, old, slow, green, fast or optimum
+    #[serde(default = "default_track_state")] pub track_state: String,
+    /// the air temperature, 0 to 72 °C
+    #[serde(default = "default_air_temp")] pub air_temp: f64,
+    /// the road: road_temp (0 to 120 °C) when road_temp_custom, else computed from the hour, the air and the weather
+    #[serde(default = "yes")] pub road_temp_custom: bool,
+    #[serde(default = "default_road_temp")] pub road_temp: f64,
+    /// wind, km/h from wind_min to wind_max (0 to 35), from wind_direction (0 to 359 degrees)
+    #[serde(default)] pub wind_min: f64,
+    #[serde(default)] pub wind_max: f64,
+    #[serde(default)] pub wind_direction: u32,
+    /// the player-set assists: fuel rate (0 to 50 ×) and tyre wear (0 to 5 ×)
+    #[serde(default = "one")] pub fuel_rate: f64,
+    #[serde(default = "one")] pub tyre_wear: f64,
 }
-fn default_ai_level() -> u32 { 90 }
-fn default_hour() -> f64 { 13.0 }
+fn default_ai_level() -> u32 { 95 }
+fn default_ai_level_min() -> u32 { 85 }
+fn default_hour() -> f64 { 11.5 }
 fn default_weather() -> String { "3_clear".into() }
+fn yes() -> bool { true }
+fn one() -> f64 { 1.0 }
+fn default_ghost_advantage() -> f64 { 0.5 }
+fn default_track_state() -> String { "green".into() }
+fn default_air_temp() -> f64 { 0.0 }
+fn default_road_temp() -> f64 { 36.0 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -98,8 +132,67 @@ pub enum Session { Practice, Qualify, Race, Hotlap }
 pub struct Resolved {
     pub car: String, pub skin: String, pub track: String, pub layout: String,
     pub session: Session, pub minutes: u32, pub laps: u32,
-    pub ai_car: String, pub ai_skins: Vec<String>, pub ai_level: u32,
+    pub ai_car: String, pub ai_skins: Vec<String>,
+    /// [RACE] AI_LEVEL, and each AI car's own level (ai_levels[i] is CAR_{i+1})
+    pub race_ai_level: u32, pub ai_levels: Vec<u32>,
     pub sun_angle: f64, pub weather: String,
+    pub ballast: u32, pub restrictor: u32, pub penalties: bool,
+    /// [GHOST_CAR]: playing, recording, the advantage in seconds (all off outside a hotlap)
+    pub ghost: (bool, bool, f64),
+    /// [DYNAMIC_TRACK] SESSION_START, RANDOMNESS, LAP_GAIN, SESSION_TRANSFER
+    pub dynamic_track: [u32; 4],
+    /// [TEMPERATURE] AMBIENT and ROAD, whole degrees
+    pub air: i64, pub road: i64,
+    /// [WIND] SPEED_KMH_MIN, SPEED_KMH_MAX (rounded to 0.1, as CM), DIRECTION_DEG
+    pub wind: (f64, f64, u32),
+    /// the two player-set assists; the rest of the set is locked (assists_json)
+    pub fuel_rate: f64, pub tyre_wear: f64,
+}
+
+/// CM's built-in track states (AcTools/Processes/Game.Properties.cs, DefaultTrackPropertiesPresets): SESSION_START, RANDOMNESS,
+/// LAP_GAIN, SESSION_TRANSFER. CM's Quick drive writes the four values and no PRESET key (TrackStateViewModelBase.ToProperties).
+pub const TRACK_STATES: [(&str, [u32; 4]); 6] = [
+    ("dusty", [86, 1, 30, 50]), ("old", [89, 3, 50, 80]), ("slow", [96, 1, 300, 80]),
+    ("green", [95, 2, 132, 90]), ("fast", [98, 2, 700, 80]), ("optimum", [100, 0, 1, 100]),
+];
+/// CM's ranges (CommonAcConsts; QuickDrive.Conditions.cs doubles both temperature tops with "expand bounds"; the hub takes the doubled ones).
+pub const AIR_MAX: f64 = 72.0;
+pub const ROAD_MAX: f64 = 120.0;
+pub const WIND_MAX: f64 = 35.0;
+pub const AI_LEVEL_MIN: u32 = 70;
+
+/// CM's road temperature for an hour (in seconds), an air temperature and the weather's coefficient (0 counts as 1):
+/// Game.ConditionProperties.GetRoadTemperature, the 08:00-18:00 branch (the hour is kept inside it).
+pub fn road_temperature(seconds: f64, air: f64, coeff: f64) -> f64 {
+    let time = (seconds / 60.0 / 60.0 - 7.0) * 0.04167;
+    let c = if coeff == 0.0 { 1.0 } else { coeff };
+    air * (1.0 + 5.33332 * c * (1.0 - time) * ((-6.0 * time).exp() * (6.0 * time).sin() + 0.25) * (0.9 * time).sin())
+}
+
+/// A weather's [LAUNCHER] TEMPERATURE_COEFF from its weather.ini, 0 when absent (CM's WeatherObject reads the same key).
+fn weather_coeff(ac: &Path, weather: &str) -> f64 {
+    let text = fs::read_to_string(ac.join("content").join("weather").join(weather).join("weather.ini")).unwrap_or_default();
+    let mut on = false;
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with('[') { on = t.eq_ignore_ascii_case("[LAUNCHER]"); continue; }
+        if on { if let Some((k, v)) = t.split_once('=') { if k.trim().eq_ignore_ascii_case("TEMPERATURE_COEFF") { return v.trim().parse().unwrap_or(0.0); } } }
+    }
+    0.0
+}
+
+/// The opponents' levels as CM spreads a range (RaceGridViewModel.GenerateGameEntries_AiLevels): the strongest first, down to the
+/// weakest, each rounded as C#'s Math.Round (half to even). A weakest above the strongest comes down to it; a single level is
+/// "fixed": then CM puts it on [RACE] AI_LEVEL and 100 on every car (QuickDrive_Race.xaml.cs GetModeProperties). CM's light
+/// shuffle of the order is left out, so the grid is the same each time.
+pub fn ai_levels(n: usize, weakest: u32, strongest: u32) -> (u32, Vec<u32>) {
+    let lo = weakest.min(strongest);
+    if lo == strongest { return (strongest, vec![100; n]); }
+    let span = (strongest - lo) as f64;
+    (100, (0..n).map(|i| {
+        let f = if n < 2 { 1.0 } else { 1.0 - i as f64 / (n as f64 - 1.0) };
+        lo + (f * span).round_ties_even() as u32
+    }).collect())
 }
 
 /// The player as the user's own race.ini names them ([CAR_0] DRIVER_NAME and NATIONALITY), read only; "Player" when it names none.
@@ -129,13 +222,30 @@ pub fn resolve(spec: &RaceSpec, ac: &Path) -> Result<Resolved, Fail> {
         s => return bad(format!("{s:?} is not a session: practice, qualify, race or hotlap")),
     };
     match session {
-        Session::Practice | Session::Qualify if spec.minutes == 0 => return bad("a practice or qualifying needs its minutes, 1 or more".into()),
+        // a practice of 0 minutes is CM's untimed practice (CM's Practice has no length and writes 0)
+        Session::Qualify if spec.minutes == 0 => return bad("a qualifying needs its minutes, 1 or more".into()),
         Session::Race if spec.laps == 0 => return bad("a race needs its laps, 1 or more".into()),
         Session::Hotlap if spec.ai_count > 0 => return bad("a hotlap has no AI".into()),
         _ => {}
     }
     if spec.ai_count > MAX_AI { return bad(format!("{} AI is more than {MAX_AI}", spec.ai_count)); }
-    if spec.ai_level > 100 { return bad(format!("AI level {} is over 100", spec.ai_level)); }
+    for (what, v) in [("AI level", spec.ai_level), ("weakest AI level", spec.ai_level_min)] {
+        if !(AI_LEVEL_MIN..=100).contains(&v) { return bad(format!("{what} {v} is not from {AI_LEVEL_MIN} to 100")); }
+    }
+    if spec.ballast > 200 { return bad(format!("ballast {} kg is over 200", spec.ballast)); }
+    if spec.restrictor > 100 { return bad(format!("restrictor {} % is over 100", spec.restrictor)); }
+    let within = |v: f64, lo: f64, hi: f64| v >= lo && v <= hi;   // false for NaN
+    let checks = [("ghost advantage", spec.ghost_advantage, 5.0, true), ("air temperature", spec.air_temp, AIR_MAX, true),
+        ("road temperature", spec.road_temp, ROAD_MAX, spec.road_temp_custom), ("wind from", spec.wind_min, WIND_MAX, true),
+        ("wind to", spec.wind_max, WIND_MAX, true), ("fuel rate", spec.fuel_rate, 50.0, true), ("tyre wear", spec.tyre_wear, 5.0, true)];
+    for (what, v, hi, on) in checks {
+        if on && !within(v, 0.0, hi) { return bad(format!("{what} {v} is not from 0 to {hi}")); }
+    }
+    if spec.wind_min > spec.wind_max { return bad(format!("wind from {} is above wind to {}", spec.wind_min, spec.wind_max)); }
+    if spec.wind_direction > 359 { return bad(format!("wind direction {} is not from 0 to 359", spec.wind_direction)); }
+    let Some(dynamic_track) = TRACK_STATES.iter().find(|(n, _)| *n == spec.track_state).map(|(_, v)| *v) else {
+        return bad(format!("{:?} is not a track state: dusty, old, slow, green, fast or optimum", spec.track_state));
+    };
     if !(spec.hour >= 8.0 && spec.hour <= 18.0) { return bad(format!("{} is not an hour from 8 to 18", spec.hour)); }
     let missing = |m: String| Err(fail(Kind::NotInstalled, m));
     let content = ac.join("content");
@@ -153,12 +263,28 @@ pub fn resolve(spec: &RaceSpec, ac: &Path) -> Result<Resolved, Fail> {
     if !track.is_dir() { return missing(format!("the track {} is not installed", spec.track)); }
     if !spec.layout.is_empty() && !track.join(&spec.layout).is_dir() { return missing(format!("the track {} has no layout {}", spec.track, spec.layout)); }
     if !content.join("weather").join(&spec.weather).is_dir() { return missing(format!("the weather {} is not installed", spec.weather)); }
+    let (race_ai_level, ai_levels) = ai_levels(spec.ai_count as usize, spec.ai_level_min, spec.ai_level);
+    let road = if spec.road_temp_custom { spec.road_temp } else { road_temperature(spec.hour * 3600.0, spec.air_temp, weather_coeff(ac, &spec.weather)) };
+    let tenth = |v: f64| (v * 10.0).round() / 10.0;
+    let hot = session == Session::Hotlap;
     Ok(Resolved {
         car: spec.car.clone(), skin, track: spec.track.clone(), layout: spec.layout.clone(), session,
-        minutes: spec.minutes, laps: spec.laps, ai_car, ai_skins: if spec.ai_count > 0 { ai_skins } else { vec![] }, ai_level: spec.ai_level,
+        minutes: spec.minutes, laps: spec.laps, ai_car, ai_skins: if spec.ai_count > 0 { ai_skins } else { vec![] }, race_ai_level, ai_levels,
         sun_angle: (spec.hour - 13.0) * 16.0, weather: spec.weather.clone(),
+        ballast: spec.ballast, restrictor: spec.restrictor, penalties: spec.penalties,
+        ghost: if hot { (spec.ghost, spec.ghost && !spec.ghost_no_record, spec.ghost_advantage) } else { (false, false, 0.0) },
+        dynamic_track, air: spec.air_temp.round() as i64, road: road.round() as i64,
+        wind: (tenth(spec.wind_min), tenth(spec.wind_max), spec.wind_direction), fuel_rate: spec.fuel_rate, tyre_wear: spec.tyre_wear,
     })
     .map(|mut r| { r.ai_skins = (0..spec.ai_count as usize).map(|i| r.ai_skins[i % r.ai_skins.len()].clone()).collect(); r })
+}
+
+fn bit(b: bool) -> String { (if b { "1" } else { "0" }).into() }
+/// A number as CM writes one ("0.###"): at most three decimals, no trailing zeros.
+fn num(v: f64) -> String {
+    let s = format!("{v:.3}");
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s.is_empty() || s == "-0" { "0".into() } else { s.into() }
 }
 
 /// A value from the user's file made safe for one ini line: no line break, bracket or '='.
@@ -203,24 +329,27 @@ pub fn race_ini(r: &Resolved, p: &Player) -> String {
     let minutes = if matches!(r.session, Session::Practice | Session::Qualify) { r.minutes } else { 0 };
     sec("HEADER", &[("VERSION", "2".into())]);
     sec("RACE", &[("MODEL", r.car.clone()), ("MODEL_CONFIG", String::new()), ("SKIN", r.skin.clone()), ("TRACK", r.track.clone()),
-        ("CONFIG_TRACK", r.layout.clone()), ("AI_LEVEL", r.ai_level.to_string()), ("CARS", (1 + n).to_string()), ("DRIFT_MODE", "0".into()),
-        ("RACE_LAPS", laps.to_string()), ("FIXED_SETUP", "0".into()), ("PENALTIES", "1".into()), ("JUMP_START_PENALTY", "0".into())]);
+        ("CONFIG_TRACK", r.layout.clone()), ("AI_LEVEL", r.race_ai_level.to_string()), ("CARS", (1 + n).to_string()), ("DRIFT_MODE", "0".into()),
+        ("RACE_LAPS", laps.to_string()), ("FIXED_SETUP", "0".into()), ("PENALTIES", bit(r.penalties)), ("JUMP_START_PENALTY", "0".into())]);
     sec("OPTIONS", &[("USE_MPH", "0".into())]);
     for off in ["REMOTE", "REPLAY", "BENCHMARK", "RESTART"] { sec(off, &[("ACTIVE", "0".into())]); }
-    sec("GHOST_CAR", &[("RECORDING", "0".into()), ("PLAYING", "0".into()), ("LOAD", "0".into()), ("FILE", String::new()), ("ENABLED", "0".into())]);
+    let (playing, recording, ahead) = r.ghost;
+    sec("GHOST_CAR", &[("RECORDING", bit(recording)), ("PLAYING", bit(playing)), ("SECONDS_ADVANTAGE", num(ahead)),
+        ("LOAD", bit(playing || recording)), ("FILE", String::new()), ("ENABLED", "0".into())]);
     sec("LIGHTING", &[("SUN_ANGLE", format!("{:.2}", r.sun_angle)), ("TIME_MULT", "1".into()), ("CLOUD_SPEED", "0.200".into())]);
     sec("GROOVE", &[("VIRTUAL_LAPS", "10".into()), ("MAX_LAPS", "1".into()), ("STARTING_LAPS", "1".into())]);
-    sec("TEMPERATURE", &[("AMBIENT", "22".into()), ("ROAD", "28".into())]);
+    sec("TEMPERATURE", &[("AMBIENT", r.air.to_string()), ("ROAD", r.road.to_string())]);
     sec("WEATHER", &[("NAME", r.weather.clone())]);
-    sec("WIND", &[("SPEED_KMH_MIN", "0".into()), ("SPEED_KMH_MAX", "0".into()), ("DIRECTION_DEG", "0".into())]);
-    sec("DYNAMIC_TRACK", &[("SESSION_START", "100".into()), ("RANDOMNESS", "0".into()), ("LAP_GAIN", "1".into()), ("SESSION_TRANSFER", "100".into())]);
+    sec("WIND", &[("SPEED_KMH_MIN", num(r.wind.0)), ("SPEED_KMH_MAX", num(r.wind.1)), ("DIRECTION_DEG", r.wind.2.to_string())]);
+    let [start, random, gain, transfer] = r.dynamic_track;
+    sec("DYNAMIC_TRACK", &[("SESSION_START", start.to_string()), ("RANDOMNESS", random.to_string()), ("LAP_GAIN", gain.to_string()), ("SESSION_TRANSFER", transfer.to_string())]);
     sec("LAP_INVALIDATOR", &[("ALLOWED_TYRES_OUT", "-1".into())]);
     sec("CAR_0", &[("SETUP", String::new()), ("SKIN", r.skin.clone()), ("MODEL", "-".into()), ("MODEL_CONFIG", String::new()),
-        ("BALLAST", "0".into()), ("RESTRICTOR", "0".into()), ("DRIVER_NAME", p.name.clone()), ("NATIONALITY", p.nationality.clone())]);
+        ("BALLAST", r.ballast.to_string()), ("RESTRICTOR", r.restrictor.to_string()), ("DRIVER_NAME", p.name.clone()), ("NATIONALITY", p.nationality.clone())]);
     for (i, skin) in r.ai_skins.iter().enumerate() {
         sec(&format!("CAR_{}", i + 1), &[("MODEL", r.ai_car.clone()), ("SKIN", skin.clone()), ("SETUP", String::new()), ("MODEL_CONFIG", String::new()),
             ("DRIVER_NAME", format!("AI {}", i + 1)), ("NATIONALITY", String::new()), ("BALLAST", "0".into()), ("RESTRICTOR", "0".into()),
-            ("AI_LEVEL", r.ai_level.to_string()), ("AI_AGGRESSION", "0".into())]);
+            ("AI_LEVEL", r.ai_levels[i].to_string()), ("AI_AGGRESSION", "0".into())]);
     }
     let mut s0 = vec![("NAME", name.to_string()), ("TYPE", ty.to_string()), ("DURATION_MINUTES", minutes.to_string()), ("SPAWN_SET", spawn.to_string())];
     if r.session == Session::Race { s0.push(("LAPS", laps.to_string())); s0.push(("STARTING_POSITION", (n + 1).to_string())); }
@@ -228,10 +357,35 @@ pub fn race_ini(r: &Resolved, p: &Player) -> String {
     s
 }
 
+/// THE ONE SWITCH for the locked assist set. Under race/config CM writes cfg\assists.ini from its OWN Quick drive assists unless the
+/// link carries assistsFile=, which CM imports into its Quick drive assists and so changes what the user's CM shows
+/// (ArgumentsHandler.Race.cs ProcessRaceConfig). The user allowed that cost, so every hub race sends the set. What a
+/// hub race leaves changed in CM afterwards: its Quick drive assists hold this set (AssistsViewModel, saved under qdassists), the
+/// chosen assists preset's name is cleared (UserPresetsControl.LoadSerializedPreset removes __userpresets_p_qdassists), and
+/// cfg\assists.ini keeps the set until CM next writes it. Set false to stop sending it; nothing else changes.
+pub const SEND_ASSISTS: bool = true;
+pub const ASSISTS_FILE: &str = "assists.cmpreset";
+
+/// The T-180 assist set as CM's assists preset: all 14 keys in CM's order (AssistsViewModelBase.SaveableData; a key left out would
+/// load as C#'s default, e.g. Damage 0). Locked: ABS and TC off (the cars have neither), stability 0, ideal line off, auto shifter off,
+/// auto brake off, slipstream 1, damage 100, visual damage on, tyre blankets off; auto clutch and auto-blip on (the cars force both).
+/// The player's: fuel rate and tyre wear.
+pub fn assists_json(r: &Resolved) -> String {
+    format!("{{\"IdealLine\":false,\"AutoBlip\":true,\"StabilityControl\":0.0,\"AutoBrake\":false,\"AutoShifter\":false,\"SlipSteam\":1.0,\
+\"AutoClutch\":true,\"Abs\":0,\"TractionControl\":0,\"VisualDamage\":true,\"Damage\":100.0,\"TyreWear\":{:?},\"FuelConsumption\":{:?},\
+\"TyreBlankets\":false}}", r.tyre_wear, r.fuel_rate)
+}
+
+/// The link with the assist set riding as a file, the path encoded as configFile's.
+pub fn assists_url(url: &str, file: &Path) -> String { format!("{url}&assistsFile={}", enc(&file.to_string_lossy())) }
+
 /// The link CM is started with: acmanager://race/config?configFile=<path>, the path percent-encoded (every byte but A-Z a-z 0-9 - _ . ~).
-pub fn config_url(ini: &Path) -> String {
-    let mut s = String::from("acmanager://race/config?configFile=");
-    for b in ini.to_string_lossy().as_bytes() {
+pub fn config_url(ini: &Path) -> String { format!("acmanager://race/config?configFile={}", enc(&ini.to_string_lossy())) }
+
+/// Percent-encode every byte but A-Z a-z 0-9 - _ . ~
+fn enc(v: &str) -> String {
+    let mut s = String::new();
+    for b in v.as_bytes() {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') { s.push(*b as char); } else { s.push_str(&format!("%{b:02X}")); }
     }
     s
@@ -326,7 +480,7 @@ impl Starter for RealStarter {
 
 /// What launch_with is given: the app's data folder, the AC folder (None: not found), Documents\Assetto Corsa (None: no Documents),
 /// Content Manager (None: not found), and whether acs.exe is running now.
-pub struct Env<'a> { pub data: &'a Path, pub ac: Option<&'a Path>, pub docs: Option<&'a Path>, pub cm: Option<&'a Path>, pub ac_running: bool }
+pub struct Env<'a> { pub data: &'a Path, pub ac: Option<&'a Path>, pub docs: Option<&'a Path>, pub cm: Option<&'a Path>, pub ac_running: bool, pub send_assists: bool }
 
 /// GO: check, write <data>\launch\race.ini, take the moment, start CM with the link. The Pending to watch, or why not.
 pub fn launch_with(spec: &RaceSpec, env: &Env, starter: &dyn Starter) -> Result<Pending, Fail> {
@@ -340,9 +494,14 @@ pub fn launch_with(spec: &RaceSpec, env: &Env, starter: &dyn Starter) -> Result<
     fs::create_dir_all(&dir).map_err(|e| fail(Kind::WriteFailed, format!("could not create {}: {e}", dir.display())))?;
     let ini = dir.join(RACE_FILE);
     super::write_atomic(&ini, &race_ini(&r, &player)).map_err(|e| fail(Kind::WriteFailed, e))?;
+    let url = if env.send_assists {
+        let file = dir.join(ASSISTS_FILE);
+        super::write_atomic(&file, &assists_json(&r)).map_err(|e| fail(Kind::WriteFailed, e))?;
+        assists_url(&config_url(&ini), &file)
+    } else { config_url(&ini) };
     let pending = pending_now(&docs.join("out").join("race_out.json"));   // BEFORE the call: CM deletes the old file at once
     let cwd = cm.parent().unwrap_or(Path::new("."));
-    starter.start(cm, &[config_url(&ini)], cwd).map_err(|e| fail(Kind::StartFailed, e))?;
+    starter.start(cm, &[url], cwd).map_err(|e| fail(Kind::StartFailed, e))?;
     Ok(pending)
 }
 
@@ -387,7 +546,7 @@ pub fn launch_race(app: tauri::AppHandle, spec: RaceSpec) -> Launched {
         if let Ok(d) = app.path().desktop_dir() { places.push(d); }
         if let Ok(d) = app.path().download_dir() { places.push(d); }
         let cm = find_cm(&data, &cm_from_registry, &places);
-        let env = Env { data: &data, ac: ac.as_deref(), docs: docs.as_deref(), cm: cm.as_deref(), ac_running: acs_running() };
+        let env = Env { data: &data, ac: ac.as_deref(), docs: docs.as_deref(), cm: cm.as_deref(), ac_running: acs_running(), send_assists: SEND_ASSISTS };
         let p = launch_with(&spec, &env, &RealStarter)?;
         *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(p);
         Ok(())
@@ -439,8 +598,14 @@ mod tests {
     const USERS_INI: &str = "[RACE]\r\nMODEL=users_car\r\n\r\n[CAR_0]\r\nMODEL=-\r\nDRIVER_NAME=Test Driver\r\nNATIONALITY=JPN\r\n";
     const OLD_OUT: &str = "{\"track\":\"old\",\"sessions\":[],\"extras\":[{\"name\":\"x\",\"guid\":\"g\",\"max\":1,\"tier\":2}]}";
     fn spec() -> RaceSpec {
-        RaceSpec { car: "t180_x".into(), skin: String::new(), track: "some_track".into(), layout: "long".into(), session: "race".into(),
-            minutes: 0, laps: 3, ai_count: 2, ai_level: 95, ai_car: "t180_y".into(), hour: 15.5, weather: "3_clear".into() }
+        spec_with(serde_json::json!({}))
+    }
+    /// The test race with `extra` laid over it, through serde as the page sends it.
+    fn spec_with(extra: serde_json::Value) -> RaceSpec {
+        let mut j = serde_json::json!({ "car": "t180_x", "track": "some_track", "layout": "long", "session": "race",
+            "laps": 3, "aiCount": 2, "aiLevel": 95, "aiCar": "t180_y", "hour": 15.5, "weather": "3_clear" });
+        for (k, v) in extra.as_object().unwrap() { j[k] = v.clone(); }
+        serde_json::from_value(j).unwrap()
     }
     struct Mock { seen: RefCell<Vec<(PathBuf, Vec<String>, PathBuf)>>, fail: bool }
     impl Starter for Mock {
@@ -487,7 +652,8 @@ mod tests {
         assert_eq!(key(&ini, "RACE", "TRACK"), Some("some_track"));
         assert_eq!(key(&ini, "RACE", "CONFIG_TRACK"), Some("long"));
         assert_eq!(key(&ini, "RACE", "CARS"), Some("3"));
-        assert_eq!(key(&ini, "RACE", "AI_LEVEL"), Some("95"));
+        // amended: strength is a range now, CM's way: with a range [RACE] AI_LEVEL is 100 and each car carries its own level
+        assert_eq!(key(&ini, "RACE", "AI_LEVEL"), Some("100"));
         assert_eq!(key(&ini, "RACE", "RACE_LAPS"), Some("3"));
         assert_eq!(key(&ini, "CAR_0", "MODEL"), Some("-"));
         assert_eq!(key(&ini, "CAR_0", "SKIN"), Some("blue"));
@@ -496,8 +662,10 @@ mod tests {
         for i in ["CAR_1", "CAR_2"] {
             assert_eq!(key(&ini, i, "MODEL"), Some("t180_y"));
             assert_eq!(key(&ini, i, "SKIN"), Some("only"));
-            assert_eq!(key(&ini, i, "AI_LEVEL"), Some("95"));
         }
+        // amended, the same rule: the default range 85-95 over two cars is 95 then 85
+        assert_eq!(key(&ini, "CAR_1", "AI_LEVEL"), Some("95"));
+        assert_eq!(key(&ini, "CAR_2", "AI_LEVEL"), Some("85"));
         assert_eq!(key(&ini, "SESSION_0", "TYPE"), Some("3"));
         assert_eq!(key(&ini, "SESSION_0", "LAPS"), Some("3"));
         assert_eq!(key(&ini, "SESSION_0", "SPAWN_SET"), Some("START"));
@@ -545,7 +713,8 @@ mod tests {
         assert_eq!(bad(&|s| s.track = "a\r\n[RACE]".into()), Kind::BadSpec);
         assert_eq!(bad(&|s| s.session = "drift".into()), Kind::BadSpec);
         assert_eq!(bad(&|s| s.laps = 0), Kind::BadSpec, "a race of no laps");
-        assert_eq!(bad(&|s| { s.session = "practice".into(); s.minutes = 0; }), Kind::BadSpec, "a practice of no minutes");
+        // amended: a practice of no minutes is CM's untimed practice now (see a_practice_with_no_length_is_untimed); a qualifying still needs them
+        assert_eq!(bad(&|s| { s.session = "qualify".into(); s.minutes = 0; }), Kind::BadSpec, "a qualifying of no minutes");
         assert_eq!(bad(&|s| s.hour = 7.5), Kind::BadSpec);
         assert_eq!(bad(&|s| s.hour = f64::NAN), Kind::BadSpec);
         assert_eq!(bad(&|s| s.ai_level = 101), Kind::BadSpec);
@@ -610,7 +779,7 @@ mod tests {
     fn with_no_cm_found_go_is_the_cm_not_found_state_and_nothing_is_written_or_started() {
         let (d, ac, data, docs) = fake("nocm");
         let m = mock();
-        let env = Env { data: &data, ac: Some(&ac), docs: Some(&docs), cm: None, ac_running: false };
+        let env = Env { data: &data, ac: Some(&ac), docs: Some(&docs), cm: None, ac_running: false, send_assists: false };
         let f = launch_with(&spec(), &env, &m).unwrap_err();
         assert_eq!(f.kind, Kind::CmNotFound);
         assert!(f.message.contains(CM_EXE), "{}", f.message);
@@ -628,7 +797,7 @@ mod tests {
         let (d, ac, data, docs) = fake("kinds2");
         let cm = cm_in(&d);
         let m = mock();
-        let go = |ac: Option<&Path>, docs: Option<&Path>, running: bool, s: &dyn Starter| launch_with(&spec(), &Env { data: &data, ac, docs, cm: Some(&cm), ac_running: running }, s).map(|_| ()).unwrap_err().kind;
+        let go = |ac: Option<&Path>, docs: Option<&Path>, running: bool, s: &dyn Starter| launch_with(&spec(), &Env { data: &data, ac, docs, cm: Some(&cm), ac_running: running, send_assists: false }, s).map(|_| ()).unwrap_err().kind;
         assert_eq!(go(None, Some(&docs), false, &m), Kind::AcNotFound);
         assert_eq!(go(Some(&ac), None, false, &m), Kind::NoDocuments);
         assert_eq!(go(Some(&ac), Some(&docs), true, &m), Kind::AcRunning);
@@ -643,7 +812,7 @@ mod tests {
         let (d, ac, data, docs) = fake("go");
         let cm = cm_in(&d);
         let m = mock();
-        let p = launch_with(&spec(), &Env { data: &data, ac: Some(&ac), docs: Some(&docs), cm: Some(&cm), ac_running: false }, &m).unwrap();
+        let p = launch_with(&spec(), &Env { data: &data, ac: Some(&ac), docs: Some(&docs), cm: Some(&cm), ac_running: false, send_assists: false }, &m).unwrap();
         let ini = data.join(LAUNCH_DIR).join(RACE_FILE);
         assert!(ini_of(&fs::read_to_string(&ini).unwrap()).iter().any(|(s, _)| s == "SESSION_0"));
         let seen = m.seen.borrow();
@@ -715,4 +884,185 @@ mod tests {
         assert!(!acs_in_tasklist("INFO: No tasks are running which match the specified criteria.\r\n"));
         assert!(!acs_in_tasklist("\"acs_x64.exe\",\"1\",\"Console\",\"1\",\"1 K\"\r\n"));
     }
+
+    // ---- the kept Drive items, each to its race.ini key ----
+    /// A fresh number per call, so tests running at once never share a scratch folder.
+    fn next() -> usize { static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0); N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }
+    fn ini_for(extra: serde_json::Value) -> Vec<(String, Vec<(String, String)>)> {
+        let (d, ac, _, _) = fake(&format!("k{}", next()));
+        let r = resolve(&spec_with(extra), &ac).unwrap();
+        let ini = ini_of(&race_ini(&r, &player_from(None)));
+        let _ = fs::remove_dir_all(&d);
+        ini
+    }
+    fn refused(extra: serde_json::Value) -> Kind {
+        let (d, ac, _, _) = fake(&format!("r{}", next()));
+        let k = resolve(&spec_with(extra), &ac).unwrap_err().kind;
+        let _ = fs::remove_dir_all(&d);
+        k
+    }
+
+    #[test]
+    fn a_spec_that_names_only_car_track_and_session_takes_the_users_cms_quick_drive_values() {
+        let s: RaceSpec = serde_json::from_value(serde_json::json!({ "car": "c", "track": "t", "session": "hotlap" })).unwrap();
+        assert_eq!((s.ai_level, s.ai_level_min), (95, 85));
+        assert_eq!((s.ballast, s.restrictor, s.penalties), (0, 0, true));
+        assert_eq!((s.ghost, s.ghost_no_record, s.ghost_advantage), (true, false, 0.5));
+        assert_eq!(s.track_state, "green");
+        assert_eq!((s.air_temp, s.road_temp_custom, s.road_temp), (0.0, true, 36.0));
+        assert_eq!((s.wind_min, s.wind_max, s.wind_direction), (0.0, 0.0, 0));
+        assert_eq!((s.fuel_rate, s.tyre_wear), (1.0, 1.0), "call 2: 1x by default, the player sets them");
+        assert_eq!(s.hour, 11.5);
+    }
+
+    #[test]
+    fn ballast_and_restrictor_are_the_players_car_0_keys_and_the_ai_keep_none() {
+        let ini = ini_for(serde_json::json!({ "ballast": 150, "restrictor": 40 }));
+        assert_eq!(key(&ini, "CAR_0", "BALLAST"), Some("150"));
+        assert_eq!(key(&ini, "CAR_0", "RESTRICTOR"), Some("40"));
+        assert_eq!(key(&ini, "CAR_1", "BALLAST"), Some("0"));
+        assert_eq!(key(&ini, "CAR_1", "RESTRICTOR"), Some("0"));
+    }
+
+    #[test]
+    fn penalties_are_the_race_sections_penalties_key() {
+        assert_eq!(key(&ini_for(serde_json::json!({})), "RACE", "PENALTIES"), Some("1"));
+        assert_eq!(key(&ini_for(serde_json::json!({ "penalties": false })), "RACE", "PENALTIES"), Some("0"));
+    }
+
+    #[test]
+    fn a_hotlaps_ghost_plays_records_and_leads_as_cm_writes_it() {
+        let hot = |x: serde_json::Value| { let mut j = serde_json::json!({ "session": "hotlap", "aiCount": 0 }); for (k, v) in x.as_object().unwrap() { j[k] = v.clone(); } ini_for(j) };
+        let g = |ini: &[(String, Vec<(String, String)>)]| ["PLAYING", "RECORDING", "LOAD", "SECONDS_ADVANTAGE"].map(|k| key(ini, "GHOST_CAR", k).unwrap_or("-").to_string());
+        assert_eq!(g(&hot(serde_json::json!({}))), ["1", "1", "1", "0.5"], "ghost on, recorded, half a second");
+        assert_eq!(g(&hot(serde_json::json!({ "ghostNoRecord": true }))), ["1", "0", "1", "0.5"], "do not record ghost");
+        assert_eq!(g(&hot(serde_json::json!({ "ghost": false, "ghostNoRecord": true }))), ["0", "0", "0", "0.5"]);
+        assert_eq!(g(&hot(serde_json::json!({ "ghostAdvantage": 1.25 }))), ["1", "1", "1", "1.25"]);
+        assert_eq!(g(&hot(serde_json::json!({ "ghostAdvantage": 0 }))), ["1", "1", "1", "0"]);
+        assert_eq!(g(&ini_for(serde_json::json!({}))), ["0", "0", "0", "0"], "a race has no ghost");
+    }
+
+    #[test]
+    fn each_track_state_is_its_four_dynamic_track_values() {
+        for (name, v) in [("dusty", ["86", "1", "30", "50"]), ("old", ["89", "3", "50", "80"]), ("slow", ["96", "1", "300", "80"]),
+                          ("green", ["95", "2", "132", "90"]), ("fast", ["98", "2", "700", "80"]), ("optimum", ["100", "0", "1", "100"])] {
+            let ini = ini_for(serde_json::json!({ "trackState": name }));
+            assert_eq!(["SESSION_START", "RANDOMNESS", "LAP_GAIN", "SESSION_TRANSFER"].map(|k| key(&ini, "DYNAMIC_TRACK", k).unwrap_or("-").to_string()), v, "{name}");
+        }
+        assert_eq!(key(&ini_for(serde_json::json!({})), "DYNAMIC_TRACK", "LAP_GAIN"), Some("132"), "green by default");
+    }
+
+    #[test]
+    fn the_air_temperature_is_its_own_ambient_key_in_whole_degrees() {
+        assert_eq!(key(&ini_for(serde_json::json!({ "airTemp": 30.4 })), "TEMPERATURE", "AMBIENT"), Some("30"));
+        assert_eq!(key(&ini_for(serde_json::json!({ "airTemp": 30.5 })), "TEMPERATURE", "AMBIENT"), Some("31"), "a half rounds up, as CM's F0");
+        assert_eq!(key(&ini_for(serde_json::json!({ "airTemp": 72 })), "TEMPERATURE", "AMBIENT"), Some("72"), "the extended top");
+        assert_eq!(key(&ini_for(serde_json::json!({})), "TEMPERATURE", "AMBIENT"), Some("0"));
+    }
+
+    #[test]
+    fn the_road_temperature_is_its_own_road_key_set_by_the_player_in_whole_degrees() {
+        assert_eq!(key(&ini_for(serde_json::json!({ "roadTemp": 41.6 })), "TEMPERATURE", "ROAD"), Some("42"));
+        assert_eq!(key(&ini_for(serde_json::json!({ "roadTemp": 120 })), "TEMPERATURE", "ROAD"), Some("120"), "the extended top");
+        assert_eq!(key(&ini_for(serde_json::json!({})), "TEMPERATURE", "ROAD"), Some("36"));
+    }
+
+    #[test]
+    fn the_road_temperature_not_set_is_cms_own_from_the_hour_the_air_and_the_weathers_coefficient() {
+        // 13:00, air 20: CM's curve gives 28.43 with coefficient 1 (0 counts as 1) and 36.87 with 2
+        let base = serde_json::json!({ "hour": 13, "airTemp": 20, "roadTempCustom": false, "roadTemp": 99 });
+        assert_eq!(key(&ini_for(base.clone()), "TEMPERATURE", "ROAD"), Some("28"), "a weather with no coefficient");
+        let (d, ac, _, _) = fake("coeff");
+        fs::write(ac.join("content").join("weather").join("3_clear").join("weather.ini"), "[LAUNCHER]\r\nTEMPERATURE_COEFF=2\r\n").unwrap();
+        let r = resolve(&spec_with(base), &ac).unwrap();
+        assert_eq!(key(&ini_of(&race_ini(&r, &player_from(None))), "TEMPERATURE", "ROAD"), Some("37"));
+        assert!((road_temperature(13.0 * 3600.0, 20.0, 0.0) - 28.434).abs() < 0.01, "{}", road_temperature(13.0 * 3600.0, 20.0, 0.0));
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn wind_is_its_speed_range_and_direction() {
+        let ini = ini_for(serde_json::json!({ "windMin": 5, "windMax": 12.5, "windDirection": 270 }));
+        assert_eq!(key(&ini, "WIND", "SPEED_KMH_MIN"), Some("5"));
+        assert_eq!(key(&ini, "WIND", "SPEED_KMH_MAX"), Some("12.5"));
+        assert_eq!(key(&ini, "WIND", "DIRECTION_DEG"), Some("270"));
+    }
+
+    #[test]
+    fn the_opponents_strength_is_a_range_spread_over_the_cars_as_cm_spreads_it() {
+        let lv = |x: serde_json::Value| { let ini = ini_for(x); let n: usize = key(&ini, "RACE", "CARS").unwrap().parse().unwrap();
+            (key(&ini, "RACE", "AI_LEVEL").unwrap().to_string(), (1..n).map(|i| key(&ini, &format!("CAR_{i}"), "AI_LEVEL").unwrap().to_string()).collect::<Vec<_>>()) };
+        assert_eq!(lv(serde_json::json!({ "aiCount": 4 })), ("100".into(), vec!["95".into(), "92".into(), "88".into(), "85".into()]), "strongest first");
+        assert_eq!(lv(serde_json::json!({ "aiCount": 1 })), ("100".into(), vec!["95".into()]), "one car takes the top");
+        assert_eq!(lv(serde_json::json!({ "aiCount": 3, "aiLevelMin": 90 })), ("100".into(), vec!["95".into(), "92".into(), "90".into()]), "2.5 rounds to even, as C#'s Math.Round");
+        assert_eq!(lv(serde_json::json!({ "aiCount": 2, "aiLevel": 90, "aiLevelMin": 90 })), ("90".into(), vec!["100".into(), "100".into()]), "a fixed level: on [RACE], cars 100");
+        assert_eq!(lv(serde_json::json!({ "aiCount": 2, "aiLevel": 80, "aiLevelMin": 90 })), ("80".into(), vec!["100".into(), "100".into()]), "a weakest above the strongest comes down to it");
+    }
+
+    #[test]
+    fn a_practice_with_no_length_is_untimed_as_cm_writes_it() {
+        let ini = ini_for(serde_json::json!({ "session": "practice", "minutes": 0, "aiCount": 0 }));
+        assert_eq!(key(&ini, "SESSION_0", "TYPE"), Some("1"));
+        assert_eq!(key(&ini, "SESSION_0", "DURATION_MINUTES"), Some("0"));
+    }
+
+    #[test]
+    fn every_kept_value_out_of_its_range_is_refused() {
+        for x in [serde_json::json!({ "ballast": 201 }), serde_json::json!({ "restrictor": 101 }), serde_json::json!({ "ghostAdvantage": 5.1 }),
+                  serde_json::json!({ "ghostAdvantage": -0.1 }), serde_json::json!({ "trackState": "wet" }), serde_json::json!({ "airTemp": 72.1 }),
+                  serde_json::json!({ "airTemp": -1 }), serde_json::json!({ "roadTemp": 120.1 }), serde_json::json!({ "roadTemp": -0.5 }),
+                  serde_json::json!({ "windMax": 35.1 }), serde_json::json!({ "windMin": -1 }), serde_json::json!({ "windMin": 10, "windMax": 5 }),
+                  serde_json::json!({ "windDirection": 360 }), serde_json::json!({ "fuelRate": 50.1 }), serde_json::json!({ "fuelRate": -1 }),
+                  serde_json::json!({ "tyreWear": 5.1 }), serde_json::json!({ "aiLevel": 69 }), serde_json::json!({ "aiLevelMin": 69, "aiLevel": 95 })] {
+            assert_eq!(refused(x.clone()), Kind::BadSpec, "{x}");
+        }
+    }
+
+    #[test]
+    fn a_road_temperature_the_player_did_not_set_is_not_checked() {
+        let (d, ac, _, _) = fake("roadoff");
+        assert!(resolve(&spec_with(serde_json::json!({ "roadTempCustom": false, "roadTemp": 500 })), &ac).is_ok());
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    // ---- the locked assist set ----
+    #[test]
+    fn the_assist_set_is_cms_fourteen_keys_locked_but_for_fuel_and_tyre_wear() {
+        let (d, ac, _, _) = fake("assists");
+        let r = resolve(&spec_with(serde_json::json!({ "fuelRate": 2.5, "tyreWear": 0 })), &ac).unwrap();
+        let text = assists_json(&r);
+        let j: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let mut keys: Vec<(usize, &str)> = j.as_object().unwrap().keys().map(|k| (text.find(&format!("\"{k}\"")).unwrap(), k.as_str())).collect();
+        keys.sort();
+        assert_eq!(keys.iter().map(|k| k.1).collect::<Vec<_>>(), ["IdealLine", "AutoBlip", "StabilityControl", "AutoBrake", "AutoShifter", "SlipSteam", "AutoClutch", "Abs",
+                          "TractionControl", "VisualDamage", "Damage", "TyreWear", "FuelConsumption", "TyreBlankets"], "CM's order, all 14");
+        assert_eq!(j, serde_json::json!({ "IdealLine": false, "AutoBlip": true, "StabilityControl": 0.0, "AutoBrake": false, "AutoShifter": false,
+            "SlipSteam": 1.0, "AutoClutch": true, "Abs": 0, "TractionControl": 0, "VisualDamage": true, "Damage": 100.0, "TyreWear": 0.0,
+            "FuelConsumption": 2.5, "TyreBlankets": false }));
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn the_assist_set_rides_the_link_as_a_file_and_the_one_switch_is_on() {
+        assert!(SEND_ASSISTS, "the user allowed it: every hub race sends the set");
+        let (d, ac, data, docs) = fake("send");
+        let cm = cm_in(&d);
+        for send in [false, true] {
+            let m = mock();
+            launch_with(&spec(), &Env { data: &data, ac: Some(&ac), docs: Some(&docs), cm: Some(&cm), ac_running: false, send_assists: send }, &m).unwrap();
+            let ini = data.join(LAUNCH_DIR).join(RACE_FILE);
+            let file = data.join(LAUNCH_DIR).join(ASSISTS_FILE);
+            let arg = m.seen.borrow()[0].1[0].clone();
+            if send {
+                assert_eq!(arg, assists_url(&config_url(&ini), &file));
+                assert!(arg.ends_with("&assistsFile=") == false && arg.contains("&assistsFile="), "{arg}");
+                assert!(fs::read_to_string(&file).unwrap().contains("\"Abs\":0"));
+            } else {
+                assert_eq!(arg, config_url(&ini), "no assists in the link");
+                assert!(!file.exists(), "no assists file written");
+            }
+        }
+        fs::remove_dir_all(&d).unwrap();
+    }
+
 }
