@@ -1,6 +1,9 @@
 // app/home/settings/page.js: the hub's Settings page drawn from its controller (L318, pane E). Every word from a file goes in by textContent.
-//   T180HubSettings.mount(el, { invoke, home })   draws into el; `home` is the Home controller (its Racing FX switch is the hub's own setting)
-// Needs, loaded before it: settings/schema.js, settings/controller.js; and the hub's look (tokens.css, chrome.css, home.css for .tab .card .lab .dim).
+//   T180HubSettings.mount(el, { invoke, home, drive })   draws into el; `home` is the Home controller (its Racing FX switch is the hub's own setting);
+//                                                  `drive` (optional) is the Drive session, whose fuel usage and tyre wear an assists profile carries
+// Profiles (L321, C): a Profiles card heads the Video, Audio and Controls tabs and an assists profile card sits on the hub's tab (settings/profiles.js);
+// both are off while this page holds unsaved changes, because a profile is saved from, and loaded into, the files.
+// Needs, loaded before it: settings/schema.js, settings/controller.js, settings/profiles.js; and the hub's look (tokens.css, chrome.css, home.css for .tab .card .lab .dim).
 // The order of the left column: the hub's own section, AC's pages in the schema's order, then Content Manager's own settings (read only).
 (function () {
 'use strict';
@@ -44,9 +47,21 @@ function control(s, item, note) {
   return h('input', { type: row.kind === 'number' ? 'number' : 'text', value, 'aria-label': row.label, onchange: (e) => tell(s.set(row, row.kind === 'number' ? Number(e.target.value) : e.target.value)) });
 }
 
-function mount(el, { invoke, home } = {}) {
+// the hub's two assist values: the Drive session's when the page was given it, else Drive's saved choice (read only), else 1× and 1×
+function driveAssists(drive) {
+  let o = drive && drive.state && drive.state.opts;
+  if (!o) { try { o = JSON.parse(window.localStorage.getItem('t180.drive.v1') || 'null'); } catch (e) { o = null; } }
+  const n = (v) => (typeof v === 'number' && isFinite(v) ? v : 1);
+  return { fuel: n(o && o.fuelRate), tyre: n(o && o.tyreWear) };
+}
+const PROFILE_OF = { Video: 'video', Audio: 'audio', Controls: 'controls' };
+
+function mount(el, { invoke, home, drive } = {}) {
   const api = window.T180HubSettings, schema = window.T180HubSettingsSchema;
   const s = api.createSettingsController({ invoke, schema });
+  const P = window.T180HubProfiles;
+  const prof = P ? P.createProfilesController({ invoke, assistsNow: () => driveAssists(drive), onLoaded: (kind) => { if (kind !== 'assists') s.load(); } }) : null;
+  const profWhy = (st) => (Object.keys(st.dirty).length ? 'Save or undo the changes on this page first: a profile is saved from the files and loaded into them.' : '');
   let tab = HUB;
   const nav = h('div', { class: 'hs-nav' }), body = h('div', { class: 'hs-body' });
   const note = h('span', { class: 'hs-note dim' });
@@ -70,6 +85,21 @@ function mount(el, { invoke, home } = {}) {
       h('p', { class: 'dim' }, 'The hub\'s look is the builder\'s Settings ▸ Theme. Custom Shaders Patch stays in Content Manager.'));
   }
 
+  // the assists profile: T-180's one assist set with his fuel usage and tyre wear, as CM's Assists preset
+  function assistsCard(st) {
+    if (!prof) return null;
+    const a = prof.state.assists, now = driveAssists(drive);
+    const read = a ? h('div', { class: 'hs-prof-read' },
+      h('p', {}, `“${a.name}”: fuel usage ${a.fuel == null ? '—' : a.fuel + '×'}, tyre wear ${a.tyre == null ? '—' : a.tyre + '×'}.`),
+      h('p', { class: 'dim' }, a.differs.length ? `T-180 races keep their own ${a.differs.map((k) => P.LABELS[k] || k).join(', ')}; this profile has ${a.differs.length === 1 ? 'it' : 'them'} otherwise.` : 'The rest is T-180\'s own set.'),
+      drive && typeof drive.set === 'function' && (a.fuel != null || a.tyre != null)
+        ? h('button', { onclick: () => { if (a.fuel != null) drive.set('fuelRate', a.fuel); if (a.tyre != null) drive.set('tyreWear', a.tyre); draw(s.state); } }, 'Use in Drive')
+        : h('p', { class: 'dim' }, 'Set fuel usage and tyre wear in Drive.')) : null;
+    return P.card(prof, 'assists', { h, why: profWhy(st), extra: h('div', {},
+      h('p', { class: 'dim' }, `T-180 races send one assist set: ABS and traction control off, no stability control, ideal line, auto shifter or auto brake; auto clutch and auto-blip on. Only fuel usage and tyre wear are yours: now ${now.fuel}× and ${now.tyre}×, from Drive.`),
+      read) });
+  }
+
   function cmPane() {
     const rows = s.cmMirror(), pages = [...new Set(rows.map((r) => r.page))];
     return [
@@ -84,7 +114,9 @@ function mount(el, { invoke, home } = {}) {
   function acPane(st, title) {
     const g = s.groups().find((x) => x.title === title);
     const ro = s.mirror().filter((r) => r.title === title);
+    const kind = PROFILE_OF[title];
     return [
+      kind && prof ? P.card(prof, kind, { h, why: profWhy(st) }) : null,
       ...(g ? g.sections : []).map((sec) => h('div', { class: 'card' }, sec.heading ? h('div', { class: 'lab' }, sec.heading) : null,
         h('div', { class: 'pickers' }, sec.rows.map((it) => h('div', { class: 'picker hs-row' + (it.dirty ? ' hs-dirty' : '') }, h('span', {}, it.row.label), control(s, it, note)))))),
       ro.length ? h('div', { class: 'card' }, h('div', { class: 'lab' }, 'Set in Content Manager'),
@@ -100,11 +132,12 @@ function mount(el, { invoke, home } = {}) {
     let pane;
     if (st.status === 'loading' || st.status === 'idle') pane = [h('p', { class: 'dim' }, 'Reading Assetto Corsa\'s settings…')];
     else if (st.status === 'error') pane = [h('p', { class: 'dim' }, `Could not read the settings: ${st.error}`)];
-    else pane = tab === HUB ? [hubPane()] : tab === CM ? cmPane() : acPane(st, tab);
+    else pane = tab === HUB ? [hubPane(), assistsCard(st)] : tab === CM ? cmPane() : acPane(st, tab);
     body.replaceChildren(bar(st), ...pane);
   }
 
   s.subscribe(draw);
+  if (prof) prof.subscribe(() => draw(s.state));
   draw(s.state);
   s.load();
   return s;
