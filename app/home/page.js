@@ -32,7 +32,10 @@ const home = H.createHomeController({ invoke, store });
 
 // ---- the window: the one close handler, its title bar, and shown once painted ----
 const win = window.__TAURI__ && window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow ? window.__TAURI__.window.getCurrentWindow() : null;
-try { if (typeof installCloseHandler === 'function') { const r = installCloseHandler(win, () => null); if (r && r.catch) r.catch((e) => console.error(`close handler not registered: ${e && e.message}`)); } }
+// nothing to clean up; the X asks first only while the Textures mode holds unsaved work (textures/mode.js closeAsk; null otherwise, so it closes as before)
+let textures = null;
+const closeOpts = { ask: () => (textures ? textures.closeAsk() : null), save: () => (textures ? textures.save() : true) };
+try { if (typeof installCloseHandler === 'function') { const r = installCloseHandler(win, () => null, closeOpts); if (r && r.catch) r.catch((e) => console.error(`close handler not registered: ${e && e.message}`)); } }
 catch (e) { console.error(`close handler not registered: ${e && e.message}`); }
 try { if (typeof wireTitlebar === 'function') wireTitlebar(document, win); } catch (e) { console.error(`title bar not wired: ${e && e.message}`); }
 
@@ -58,11 +61,11 @@ function syncTach(st = home.state) {
   if (!on && scanTach) { scanTach.cancel(); scanTach = null; }
 }
 
-// ---- THE TABS: seven; Drive, Build, Settings and Media live (Media is the replays, L320), the rest a plain "next" panel ----
-// Build is not a page: its tab opens the builder at once (addendum 10, his 06:41: "it should auto open the moment you click builder"). Paint and Textures keep
-// their "next" panel until they exist; when they do, their tabs open them the same way
-const ORDER = ['drive', 'media', 'content', 'settings', 'paint', 'textures'];
-const OPENS = { build: () => openBuilder() };
+// ---- THE TABS: seven; Drive, Build, Settings, Media and Textures live (Media is the replays, L320), the rest a plain "next" panel ----
+// Build is not a page: its tab opens the builder at once (addendum 10, his 06:41: "it should auto open the moment you click builder"). Textures is a mode
+// the same way (L321, textures/mode.js): its tab enters it, and its ‹ HUB slab comes back. Paint keeps its "next" panel until it exists
+const ORDER = ['drive', 'media', 'content', 'settings', 'paint'];
+const OPENS = { build: () => openBuilder(), textures: () => openTextures() };
 let tab = null;
 function go(next) {
   if (!ORDER.includes(next)) next = 'drive';
@@ -110,6 +113,24 @@ const replays = T180HubReplays.mount(document.getElementById('hub-replays'), { i
 $('#rescan').onclick = () => home.scan();
 function openBuilder() {
   try { H.toBuilder(location); } catch (e) { const w = $('#scan-words'); w.textContent = `The Track Builder did not open: ${e && e.message ? e.message : e}`; w.title = w.textContent; }
+}
+// TEXTURES (L321, textures/mode.js): the texture maker as a mode in this window. The maker is CommonJS, loaded here by app/lib/cjs.js as the builder loads
+// it, from the served root (this page is app/home/index.html); each file is loaded once. Leaving is nav.js makeLeave over app/closer.js, as the builder's slab
+const cjsLoaded = new Map();
+const loadApp = (p) => {
+  if (!cjsLoaded.has(p)) {
+    const get = (f) => fetch(`../../${f}`).then((r) => { if (!r.ok) throw new Error(`${r.status} ${f}`); return r.text(); });
+    cjsLoaded.set(p, loadCjs(p, get).catch((e) => { cjsLoaded.delete(p); throw e; }));
+  }
+  return cjsLoaded.get(p);
+};
+try {
+  textures = T180HubTextures.mountTexturesMode({ doc: document, layer: $('#textures-mode'), slab: $('#hub-slab'), loadCjs: loadApp, nav: H, closer: { makeCloseHandler }, store,
+    setMode: (m) => { if (m) document.body.dataset.mode = m; else delete document.body.dataset.mode; } });
+} catch (e) { console.error(`the Textures mode could not start: ${e && e.message}`); }
+function openTextures() {
+  if (!textures) { const w = $('#scan-words'); w.textContent = 'Textures did not open: the mode could not start'; w.title = w.textContent; return; }
+  textures.enter();
 }
 
 // ---- DRIVE: the start lights (about 2 s) while the race is handed over, then speed lines and the wipe out; then the waiting result ----

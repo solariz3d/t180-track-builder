@@ -154,8 +154,9 @@ test('the hub wears every look the builder has, and both pages link the one copy
   // before the skins, so the skins still outrank the page
   // AMENDED (L318 landing, pane P): the Drive mode layer's drive/drive.css (L318 C) is the hub's third layout file, linked after home.css as its
   // header says; all three stay before the skins
-  assert.deepEqual(hub.slice(0, 5), ['../lib/tokens.css', '../lib/chrome.css', 'home.css', 'drive/drive.css', 'settings/settings.css'], 'the hub: the tokens, the controls, then its own layout');
-  assert.ok(hub.slice(5).every((h) => h.startsWith('../themes/')), 'then the skins, which outrank the page');
+  // AMENDED (L321, pane A): the Textures mode's textures/textures.css (app/home/textures/mode.js) is the hub's fourth layout file; all four stay before the skins
+  assert.deepEqual(hub.slice(0, 6), ['../lib/tokens.css', '../lib/chrome.css', 'home.css', 'drive/drive.css', 'settings/settings.css', 'textures/textures.css'], 'the hub: the tokens, the controls, then its own layout');
+  assert.ok(hub.slice(6).every((h) => h.startsWith('../themes/')), 'then the skins, which outrank the page');
   assert.deepEqual(builder.slice(0, 3), ['lib/tokens.css', 'lib/chrome.css', '<style>'], 'the builder: the same two files before its own <style>');
   assert.ok(builder.slice(3).every((h) => h.startsWith('themes/')), 'then the skins');
   assert.doesNotMatch(read(HOME, 'home.css'), /:root\s*\{/, 'the hub defines no tokens');
@@ -202,14 +203,14 @@ test('the world slot is one element with its own id (the world goes there), size
 });
 
 // ---- addendum 10 (his 06:41: "it should auto open the moment you click builder") ----
-test('the hub\'s Build tab opens the builder at once: no Build page and no button in between; Paint and Textures keep their next panel', () => {
+test('the hub\'s Build tab opens the builder at once: no Build page and no button in between; Paint keeps its next panel (Textures is a mode since L321)', () => {
   const html = read(HOME, 'index.html'), page = read(HOME, 'page.js');
   assert.match(html, /<button class="tab" role="tab" data-tab="build"/, 'the tab is there');
   assert.doesNotMatch(html, /<section class="page" data-tab="build"/, 'no Build page');
   assert.doesNotMatch(html, /id="open-builder"/, 'no Open the Track Builder button to press');
-  assert.match(page, /const OPENS = \{ build: \(\) => openBuilder\(\) \};/);
+  assert.match(page, /const OPENS = \{ build: \(\) => openBuilder\(\), textures: \(\) => openTextures\(\) \};/);   // L321: Textures opens its mode the same way (home-textures.test.js)
   assert.match(page, /t\.onclick = \(\) => \(OPENS\[t\.dataset\.tab\] \? OPENS\[t\.dataset\.tab\]\(\) : go\(t\.dataset\.tab\)\)/);
   assert.match(page, /function openBuilder\(\) \{\r?\n  try \{ H\.toBuilder\(location\); \}/, 'through nav.js toBuilder');
-  for (const t of ['paint', 'textures']) assert.match(html, new RegExp(`<section class="page" data-tab="${t}"`), `${t} keeps its panel`);
+  for (const t of ['paint']) assert.match(html, new RegExp(`<section class="page" data-tab="${t}"`), `${t} keeps its panel`);
   assert.doesNotMatch(page, /const ORDER = \[[^\]]*'build'/, 'build is no page, so an address ending #build opens Drive, never the builder');
 });

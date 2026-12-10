@@ -1,0 +1,28 @@
+/* app/home/textures/textures.css: the hub's Textures mode (L321, textures/mode.js), laid out on the builder's tokens as home.css is (DESIGN.md; app/test/
+   design-tokens.test.js holds it): no colour of its own, the type scale and the one corner scale. The maker's panel (app/texmaker/index.js) had no style
+   until now: it is laid out here, its controls are the builder's own (app/lib/chrome.css), as is the leave question's card (moved there for this mode). */
+
+/* in the mode, the hub's tabs and scan line give way to the ‹ HUB slab: a back control at the bar's far left, before the wordmark, as the builder's */
+body[data-mode="textures"] header .tabs, body[data-mode="textures"] header #status { display: none; }
+#hub-slab { flex: none; white-space: nowrap; font-weight: 600; margin-left: -6px; }
+#hub-slab::before { content: "\2039"; margin-right: 6px; font-weight: 400; }
+
+/* the mode covers the stage (over the pages, their streaks and the DRIVE FX); the world behind it stays as it is */
+#textures-mode { position: absolute; inset: 0; z-index: 30; overflow: auto; padding: 14px 16px; background: var(--bg); }   /* not var(--tex): its url() would resolve from this folder (home-windows.test.js, the tile) */
+#textures-mode .tx-note { margin: 0 0 10px; color: var(--bad-text, var(--text)); }
+
+/* the maker: its picks, layers and message on the left; the swatch, the texture's text and Apply on the right */
+.tx-host .texmaker { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(256px, 480px); gap: 12px 16px; align-items: start; max-width: 1280px; }
+.tx-host .texmaker > div:first-child { grid-column: 1; display: flex; gap: 8px; flex-wrap: wrap; }
+.tx-host .texmaker > canvas { grid-column: 2; grid-row: 1 / span 3; width: 100%; height: auto; aspect-ratio: 1; border: 1px solid var(--hair); border-radius: var(--r2); background: var(--raise); }
+.tx-host .texmaker-layers { grid-column: 1; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tx-host .texmaker-layers li { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 8px 10px; background: var(--panel); border: 1px solid var(--hair); border-radius: var(--r2); }
+.tx-host .texmaker-layers li strong { font: 600 12px var(--display); letter-spacing: .04em; margin-right: auto; }
+.tx-host .texmaker-layers li button { padding: 2px 8px; }
+.tx-host .texmaker-layers li label { flex: 1 1 180px; display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 6px; align-items: center; }
+.tx-host .texmaker-layers li label span { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tx-host .texmaker-layers li input { min-width: 0; }
+.tx-host .texmaker > .message { grid-column: 1; margin: 0; }
+.tx-host .texmaker > .message:empty { display: none; }
+.tx-host .texmaker > textarea { grid-column: 2; width: 100%; resize: vertical; }
+.tx-host .texmaker > button { grid-column: 2; justify-self: end; }
