@@ -68,6 +68,12 @@ export const GLIDE = {
 export const TURN = { BASE: 0.36, TAU: 0.9, RAD_PER_PX: 0.008 };   // his 13:42 (view.html): the slow turn, the fling's ease back to it, the drag's rate
 export const STANDBY_GLOW = 0;      // the dark slots' emitters at this share of full: OFF until he asks (the plan: "not his yet")
 export const NEAR = 2;              // cars either side of the chosen one read before the first frame; the rest stream in after it
+// SMALL SKINS FIRST (L321, the roadmap's "Night, part 2" item 2): a car's skin picture is up to 67.1 MB (4096 x 4096, 32-bit, no mips) and crossed IPC
+// at ~240 MB/s (L320 ipc), so only the chosen car reads its full pictures before the first frame. Every other car wears its skin's DDS made at most
+// SMALL_SIDE a side by the native read (world.rs shrink_dds), and the full one streams in when the car is chosen or within SHARP of the chosen one.
+export const SHARP = 1;             // cars either side of the chosen one that wear their full pictures (after the first frame; the chosen one always)
+export const SMALL_SIDE = 1024;     // px, the small copy's longest side (4096 x 4096 x 32-bit: 67.1 MB -> 4.2 MB)
+const SMALL = '\u0001small';        // a small set's skin id in the cache (carcache.js keys a skin by its id; this byte is in no folder name)
 export const PIXEL_RATIO = 1;       // the world draws at CSS pixels (the timing table's sizes); the mode's text stays sharp at the page's own ratio
 export const SSR_HALF_ABOVE = 1080; // rows: SSR at half resolution above this (the plan's item 5)
 const LOOKS_FALLBACK = 'hub';
@@ -277,8 +283,8 @@ class T180World extends HTMLElement {
     worker.onerror = (e) => { const err = new Error(`the world's worker failed: ${e.message || 'no message'}`); for (const a of asks.values()) a.rej(err); asks.clear(); };
     this._cleanup.push(() => worker.terminate());
     const parse = (kind, buf) => new Promise((res, rej) => { const id = ++askId; asks.set(id, { res, rej }); worker.postMessage({ id, kind, bytes: buf, bc }, [buf]); });
-    const skinTex = async (path, srgb) => {
-      const buf = await this.invoke('world_read', { path }), b = new Uint8Array(buf);
+    const skinTex = async (path, srgb, small) => {
+      const buf = await this.invoke('world_read', small ? { path, maxSide: SMALL_SIDE } : { path }), b = new Uint8Array(buf);
       return isDds(b) ? texFromPlan((await parse('tex', buf)).plan, srgb, count) : texFromImage(b, srgb, count);
     };
     const cache = createCarCache({
@@ -289,7 +295,8 @@ class T180World extends HTMLElement {
           const buf = await this.invoke('world_read', { path: listing.kn5 });
           return buildModel((await parse('car', buf)).car);
         }
-        const model = await cache.model(id), listing = files.get(id), list = (listing && listing.skins[skin]) || [];
+        const small = skin.endsWith(SMALL), skinId = small ? skin.slice(0, -SMALL.length) : skin;
+        const model = await cache.model(id), listing = files.get(id), list = (listing && listing.skins[skinId]) || [];
         const over = skinOverrides(list, model.used);   // the skin's pictures whose name a material uses (case as AC ignores it)
         const local = new Map(), pending = [];
         const tex = (name, srgb) => {
@@ -297,7 +304,7 @@ class T180World extends HTMLElement {
           if (!over.has(name.toLowerCase())) return model.kn5Tex(name, srgb);
           if (!local.has(key)) {
             const tx = new THREE.Texture(); local.set(key, tx);
-            pending.push(skinTex(over.get(name.toLowerCase()), srgb).then((real) => { local.set(key, real); }));
+            pending.push(skinTex(over.get(name.toLowerCase()), srgb, small).then((real) => { local.set(key, real); }));
           }
           return local.get(key);
         };
@@ -341,15 +348,19 @@ class T180World extends HTMLElement {
     // wear a skin: its material set from the cache; with no skin folder, the kn5's own textures
     // a material set's textures sent to the GPU before any frame draws them (else the first frame that does uploads them, a hitch in a glide)
     const upload = (materials) => { for (const m of materials) for (const k of ['map', 'normalMap']) if (m[k] && m[k].image) renderer.initTexture(m[k]); };
-    const wear = async (sl, skin) => {
+    // sharp: the skin's full pictures, else its small set (SMALL SKINS FIRST, above). The wear asked last is the one shown when the reads land in
+    // another order (a small set never replaces the full one asked after it); an unplaced slot takes whichever lands first.
+    const wear = async (sl, skin, sharp = isNear(sl.i)) => {
+      const ask = sl.asks = (sl.asks || 0) + 1;
       const model = await cache.model(sl.car.id);
-      const set = skin ? await cache.skin(sl.car.id, skin) : { materials: model.materials.map((m) => pbrFor(m, model.kn5Tex)) };
+      const set = skin ? await cache.skin(sl.car.id, sharp ? skin : skin + SMALL) : { materials: model.materials.map((m) => pbrFor(m, model.kn5Tex)) };
+      if (ask !== sl.asks && sl.placed) return;
       upload(set.materials);
       if (!sl.placed) { const g = model.group.clone(); sl.turn.add(g); sl.placed = g; sl.half.value.set(model.half[0], model.half[1]); }
       for (const mesh of sl.placed.children) mesh.material = set.materials[mesh.userData.mat] || dark;
-      sl.skin = skin;
+      sl.skin = skin; sl.sharp = sharp || !skin;
     };
-    const place = (sl) => (sl.car ? wear(sl, skinFor(sl)).catch((e) => failedCar(sl, e)) : Promise.resolve());
+    const place = (sl, sharp) => (sl.car ? wear(sl, skinFor(sl), sharp).catch((e) => failedCar(sl, e)) : Promise.resolve());
 
     // ---- the one active light set, at the lit slot ----
     const rig = new THREE.Group(), accentLights = [], rigLights = [];
@@ -359,6 +370,15 @@ class T180World extends HTMLElement {
     scene.add(rig);
     const indexOf = (id) => Math.max(0, cars.findIndex((x) => x.id === id));
     let chosen = indexOf(st0.choice.car), litSlot = -1;
+    const isNear = (i) => { const d = Math.abs(i - chosen) % N; return Math.min(d, N - d) <= SHARP; };
+    // the chosen car and SHARP either side in their full pictures: a car wearing its small set (or not placed yet) is read in full and swapped
+    const sharpen = () => {
+      for (let d = -SHARP; d <= SHARP; d++) {
+        const sl = slots[((chosen + d) % N + N) % N]; if (!sl.car) continue;
+        const skin = sl.placed ? sl.skin : skinFor(sl); if (sl.placed && sl.sharp && sl.skin === skin) continue;
+        wear(sl, skin, true).catch((e) => failedCar(sl, e));
+      }
+    };
     const setLit = (i) => {   // the old slot dark (or at its standby glow), the new slot lit; the light set and the pool moved there (never hidden: that rebuilds)
       if (litSlot >= 0) for (const k of ['bar', 'blade', 'ring', 'rim']) slots[litSlot].mats[k].emissiveIntensity = RADIANCE[k] * STANDBY_GLOW;
       litSlot = i; if (i < 0) return;
@@ -381,12 +401,13 @@ class T180World extends HTMLElement {
     const sin2 = (x) => Math.pow(Math.sin(x), 2);
     const go = (i) => {   // glide to slot i: from rest with the anticipation; mid-glide, a retarget from where and how fast it is
       i = ((i % N) + N) % N; if (i === chosen && !seg) return;
-      const sl = slots[i]; if (sl.car && !sl.placed) place(sl);
-      if (this.reduce.matches) { chosen = i; phi = slotPhi(i, N); seg = null; dolly = 0; setLit(i); setPower(1); lightPhase = 'on'; return; }
+      // (sharpen, once chosen is i, places the car if it was not yet, in its full pictures, while the glide runs)
+      if (this.reduce.matches) { chosen = i; phi = slotPhi(i, N); seg = null; dolly = 0; setLit(i); setPower(1); lightPhase = 'on'; sharpen(); return; }
       const target = phi + shortest(phi, slotPhi(i, N)), nSlots = Math.max(1, Math.round(Math.abs(target - phi) / step));
       const T = Math.min(GLIDE.T_MAX, GLIDE.T1 + GLIDE.T_PER_SLOT * (nSlots - 1)), moving = !!seg;
       seg = { phi0: phi, phi1: target, v0: moving ? phiVel : 0, T, t: 0, antic: moving ? 0 : GLIDE.ANTIC, dolly0: dolly };
       chosen = i; if (lightPhase !== 'off') lightPhase = 'down';
+      sharpen();
     };
     // the chosen car's turn: right-drag, a fling easing back to the slow turn (none under reduced motion)
     let drag = null, hist = [], turnV = TURN.BASE, turnPrev = chosen;
@@ -477,7 +498,8 @@ class T180World extends HTMLElement {
     const first = [...new Set([0, ...Array.from({ length: NEAR }, (_, k) => [k + 1, -(k + 1)]).flat()].map(ring))];
     let loaded = 0;
     const progress = () => this.dispatchEvent(new CustomEvent('world-progress', { detail: { loaded, total: cars.length } }));
-    await this._step(`cars (${first.length} first)`, () => Promise.all(first.map((i) => place(slots[i]).then(() => { loaded++; progress(); }))));
+    // only the chosen car in its full pictures before the first frame; its neighbours' full ones stream in after it (sharpen, below)
+    await this._step(`cars (${first.length} first)`, () => Promise.all(first.map((i) => place(slots[i], i === chosen).then(() => { loaded++; progress(); }))));
     // compiled as the scene pass draws (its target and attachments), so the first frame builds none of the scene's pipelines (renderer.compileAsync alone
     // compiles for the canvas, a different target, and the deck's extra attachment has nowhere to go there)
     await this._step('compile', () => scenePass.compileAsync(renderer));
@@ -510,16 +532,17 @@ class T180World extends HTMLElement {
     })();
     // the rest, streamed: each car read, then compiled against the scene before it is shown, so no frame waits on it
     const rest = slots.filter((sl) => sl.car && !sl.placed && !first.includes(sl.i));
+    sharpen();
     W.restDone = (async () => {
       const t1 = performance.now();
       for (const sl of rest) {
         if (this._disposed) return;
         try {
-          const model = await cache.model(sl.car.id); const skin = skinFor(sl); const set = skin ? await cache.skin(sl.car.id, skin) : null;
+          const model = await cache.model(sl.car.id); const skin = skinFor(sl), sharp = isNear(sl.i); const set = skin ? await cache.skin(sl.car.id, sharp ? skin : skin + SMALL) : null;
           const g = model.group.clone(); for (const mesh of g.children) mesh.material = (set ? set.materials : model.materials.map((m) => pbrFor(m, model.kn5Tex)))[mesh.userData.mat] || dark;
           upload(g.children.map((mesh) => mesh.material)); await new Promise((r) => setTimeout(r, 0));
           g.visible = false; sl.turn.add(g); await compileInPass(g); g.visible = true;
-          if (!sl.placed) { sl.placed = g; sl.half.value.set(model.half[0], model.half[1]); sl.skin = skin; } else g.removeFromParent();
+          if (!sl.placed) { sl.placed = g; sl.half.value.set(model.half[0], model.half[1]); sl.skin = skin; sl.sharp = sharp || !skin; } else g.removeFromParent();
         } catch (e) { failedCar(sl, e); }
         loaded++; progress();
       }
@@ -529,8 +552,10 @@ class T180World extends HTMLElement {
     // the measuring surface for the timing table (tools: the scratch harness); nothing in the hub calls it
     Object.assign(W, { renderer, scene, camera, done, render, tick, go: (i) => go(i), chosen: () => chosen, n: N, moving: () => !!seg || lightPhase !== 'on', turn: (a) => { slots[chosen].angle = a; }, setLook: async (k) => { const t0 = performance.now(); document.documentElement.dataset.theme = k; await setLook(k); render(); await done(); return +(performance.now() - t0).toFixed(2); },
       wear: async (skin) => { const t0 = performance.now(); await wear(slots[chosen], skin); render(); await done(); return +(performance.now() - t0).toFixed(2); },
+      // L321: the widest picture slot i's materials wear (by default the chosen car's), and whether it wears its full set: the small-skins check
+      mapSide: (i = chosen) => { const sl = slots[i]; let w = 0; if (sl && sl.placed) for (const m of sl.placed.children) { const im = m.material && m.material.map && m.material.map.image; if (im && im.width > w) w = im.width; } return { i, side: w, sharp: !!(sl && sl.sharp), skin: !!(sl && sl.skin) }; },
       stats: () => { let tris = 0, draws = 0; scene.traverse((o) => { if (o.isMesh && o.visible) { draws++; if (o.geometry.index) tris += o.geometry.index.count / 3; } });
-        return { slots: N, loaded: slots.filter((sl) => sl.placed).length, tris, draws, texMB: +(count.tex / 1e6).toFixed(0), geoMB: +(count.geo / 1e6).toFixed(0), decoded: count.decoded, bc, backend: W.backend, cache: cache.stats() }; } });
+        return { slots: N, loaded: slots.filter((sl) => sl.placed).length, sharp: slots.filter((sl) => sl.placed && sl.sharp).length, tris, draws, texMB: +(count.tex / 1e6).toFixed(0), geoMB: +(count.geo / 1e6).toFixed(0), decoded: count.decoded, bc, backend: W.backend, cache: cache.stats() }; } });
   }
   _stopLoop() {}
 }
