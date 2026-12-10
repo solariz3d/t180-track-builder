@@ -730,7 +730,9 @@ test('no water: the panel has no Water section, the shell no pour and no water s
   assert.equal(typeof require('../core/panel.js').overlayOf, 'undefined', 'no overlayOf'); const CS = require('../core/coreshell.js'); assert.equal(typeof CS.waterRun, 'undefined', 'no waterRun'); assert.equal(typeof CS.redText, 'undefined', 'no redText');
   P.panel.unmount();
   // the whole app: not one file (the tests aside) names the water, its pour, or the overlay it was drawn on
-  const app = path.resolve(__dirname, '..'), found = [], walk = (d) => { for (const n of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, n.name); if (n.isDirectory()) { if (n.name !== 'test' && n.name !== 'node_modules') walk(p); } else if (/\.(js|html|md|json)$/.test(n.name)) { const t = fs.readFileSync(p, 'utf8'); if (/water|\bpour\b|setOverlay|t180:overlay/i.test(t)) found.push(path.relative(app, p)); } } };
+  // AMENDED (L319 landing, P): app/vendor is skipped like the tests. It holds third-party code (three.js, vendored by L319 A), whose "Watertight
+  // Ray/Triangle Intersection" comment is not the water; the rule of this row, no file of the app's own names the water, is unchanged
+  const app = path.resolve(__dirname, '..'), found = [], walk = (d) => { for (const n of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, n.name); if (n.isDirectory()) { if (n.name !== 'test' && n.name !== 'node_modules' && !(d === app && n.name === 'vendor')) walk(p); } else if (/\.(js|html|md|json)$/.test(n.name)) { const t = fs.readFileSync(p, 'utf8'); if (/water|\bpour\b|setOverlay|t180:overlay/i.test(t)) found.push(path.relative(app, p)); } } };
   walk(app); assert.deepEqual(found, [], `files of the app that still name the water: ${found.join(', ')}`);
 });
 
