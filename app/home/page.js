@@ -106,8 +106,6 @@ function paint(st) {
 }
 
 // ---- input ----
-// the Settings tab (L318, E): AC's own settings and the hub's Racing FX switch, drawn by settings/page.js
-T180HubSettings.mount(document.getElementById('hub-settings'), { invoke, home });
 // Media ▸ Replays (L320, C): media/replays.js lists them and asks replays.rs to play, keep, rename, delete or show one; read again on each visit
 const replays = T180HubReplays.mount(document.getElementById('hub-replays'), { invoke });
 $('#rescan').onclick = () => home.scan();
@@ -195,6 +193,8 @@ const worldReady = world.ready.then(() => { if (!world.stub) worldSlot.dataset.p
 // stats, the last result and the states that stop DRIVE, presses DRIVE (and Ctrl+G on Drive) and watches the result; the FX stay this page's, handed in
 const driveMode = T180DriveLayer.mount($('.page[data-tab="drive"]'), { home, invoke, store, cmQuickDrive: window.T180HubSettings && window.T180HubSettings.cmQuickDrive,
   world: worldSlot, fx: { on: fxOn, lights, launchOut, lightsOff: () => $('#lights').classList.remove('on'), sweep }, active: () => tab === 'drive' });
+// the Settings tab (L318, E): AC's own settings and the hub's Racing FX switch, drawn by settings/page.js; mounted after the Drive mode, whose session it is handed (L321 C: an assists profile's Use in Drive)
+T180HubSettings.mount(document.getElementById('hub-settings'), { invoke, home, drive: driveMode.session });
 // A CAR OR TRACK SELECTED: a light sweep across its card (L320). Each card (the mode's car and track blocks) gets one clip with the .sweep in it, first in the
 // card so its menus draw over it; a change of the choice already made sweeps the card it changed (fx/fx.js swept), however it was made (the menus, the
 // skin and layout fields, the world's arrows). A scan's own pick is not one: armed once the first scan has settled, and never across a scan
