@@ -79,7 +79,8 @@ pub fn readable(root: &Path, path: &Path) -> Result<PathBuf, String> {
 }
 
 /// A path on a network share (\\host\share, \\?\UNC\, \\.\) is refused before any file-system call: canonicalize would reach out to that host.
-fn not_remote(path: &Path) -> Result<(), String> {
+/// Shared: replays.rs spot() calls it first too (L321).
+pub(crate) fn not_remote(path: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::path::{Component, Prefix};

@@ -40,6 +40,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Replays never look up a network path** (L321). Every replay action (play, keep, rename, delete, show) judged its path by canonicalizing it first, so a `\\host\share` path reached out to that host before it was refused. It is now refused before anything is looked up, by the same check the world's reads use (`world.rs` `not_remote`).
 - **The world reads only T-180 cars' files, and never a network path** (L320, found while measuring the world's file transfer). `world_read` handed over a kn5 or skin picture of any car folder in `content\cars`, T-180 or not, and looked up a `\\host\share` path before refusing it, which reaches out to that host. It now refuses a car the hub's scan would not list (the same test, `home.rs` `read_car`) and any path not on a local drive, before touching it. The world only ever asks for the scan's cars, so nothing it shows changes.
 - **A Settings slider shows the value its file holds** (L320). The hub used each slider's Content Manager tick spacing as its step, so the page snapped values off that grid: Saturation 110 showed as 108 (found on the L315 landing). In Content Manager the spacing only draws tick marks; the hub's sliders now step by the value's own resolution (1 for a whole number or percent).
 
