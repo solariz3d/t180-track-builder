@@ -88,8 +88,10 @@ pub fn list(docs: &Path) -> Vec<MediaFile> {
 #[derive(Debug)]
 pub struct Spot { pub dir: PathBuf, pub file: PathBuf, pub category: Option<String> }
 
-/// THE GUARD. Ok only for a replay file directly in <docs>\replay or in one sub-folder of it, judged where its canonical path lands.
+/// THE GUARD. Ok only for a replay file directly in <docs>\replay or in one sub-folder of it, judged where its canonical path lands. A network
+/// path (\\host\share, \\?\UNC\) is refused first, before anything is looked up (world.rs not_remote; L321).
 pub fn spot(docs: &Path, path: &Path) -> Result<Spot, String> {
+    crate::world::not_remote(path)?;
     let dir = fs::canonicalize(docs.join(REPLAY_DIR))
         .map_err(|e| format!("refused: Documents\\Assetto Corsa has no replay folder ({e})"))?;
     let file = fs::canonicalize(path).map_err(|e| format!("refused: {}: {e}", path.display()))?;
@@ -375,6 +377,23 @@ mod tests {
         let all = list(&docs);
         assert!(all.iter().all(|f| f.mtime > 0 && f.size > 0 && Path::new(&f.path).is_file()));
         assert_eq!(list(&d.join("nowhere")), vec![]);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn a_network_share_replay_path_is_refused_before_it_is_looked_up_and_nothing_runs() {
+        let d = tmp("unc");
+        let docs = fake(&d);
+        let wrong: Vec<String> = [r"\\example.invalid\share\race one.acreplay", r"\\?\UNC\example.invalid\share\race one.acreplay"].iter()
+            .filter_map(|p| match spot(&docs, Path::new(p)) { Err(e) if e.starts_with("refused:") && e.contains("not on a local drive") => None, r => Some(format!("{p} gave {r:?}")) })
+            .collect();
+        assert!(wrong.is_empty(), "each path refused as not local, before it is looked up:\n{}", wrong.join("\n"));
+        for p in [r"\\example.invalid\share\race one.acreplay", r"\\?\UNC\example.invalid\share\race one.acreplay"] {
+            let m = Mock::new(true);
+            assert!(delete(&docs, Path::new(p), &m).unwrap_err().contains("not on a local drive"));
+            assert!(play(&docs, Path::new(p), Some(Path::new(r"C:\cm\Content Manager.exe")), false, &m).unwrap_err().contains("not on a local drive"));
+            assert_eq!(m.calls(), Vec::<String>::new(), "nothing reaches the Os boundary");
+        }
     }
 
     #[test]

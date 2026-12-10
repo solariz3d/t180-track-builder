@@ -41,6 +41,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The world opens on smaller skins for the cars around the chosen one** (L321). A T-180 skin picture is 4096 x 4096 with no smaller levels stored (67.1 MB), and moving it to the page took about 280 ms (L320). Now only the chosen car reads its full pictures before the world's first frame; every other car wears a copy at most 1024 a side, made by the native read before it crosses (4.2 MB), and the full pictures stream in for the chosen car and the one either side of it, after the first frame and on every glide. The chosen car looks as before. Under reduced motion, a car chosen by a cut wears its small copy until its full one is in.
 - **The hub's header counts T-180 tracks.** It read "56 tracks"; it now reads "56 T-180 tracks", because the count is already only T-180s. The Drive page's stats line shows placeholder figures in the headless pictures instead of "stats were not read". The hub's stylesheet lost the rules for the old Drive page (the side column, the side-by-side cards, the car frame, the strips), which nothing has drawn since the Drive mode layer replaced them.
 
 - **Drive's opponents' strength starts at 70, and is 95 unless you set it.** Assetto Corsa's launch now refuses a level under 70, Content Manager's own floor, so the slider no longer offers 60 to 69, and a level saved under 70 comes back as 70. To roll back, set `LIMITS.aiLevel` in `app/home/controller.js` to `[60, 100]` again; the launch would then refuse those races.
@@ -50,6 +51,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Replays never look up a network path** (L321). Every replay action (play, keep, rename, delete, show) judged its path by canonicalizing it first, so a `\\host\share` path reached out to that host before it was refused. It is now refused before anything is looked up, by the same check the world's reads use (`world.rs` `not_remote`).
 - **The world reads only T-180 cars' files, and never a network path** (L320, found while measuring the world's file transfer). `world_read` handed over a kn5 or skin picture of any car folder in `content\cars`, T-180 or not, and looked up a `\\host\share` path before refusing it, which reaches out to that host. It now refuses a car the hub's scan would not list (the same test, `home.rs` `read_car`) and any path not on a local drive, before touching it. The world only ever asks for the scan's cars, so nothing it shows changes.
 - **A Settings slider shows the value its file holds** (L320). The hub used each slider's Content Manager tick spacing as its step, so the page snapped values off that grid: Saturation 110 showed as 108 (found on the L315 landing). In Content Manager the spacing only draws tick marks; the hub's sliders now step by the value's own resolution (1 for a whole number or percent).
 
