@@ -8,9 +8,14 @@
 // (app/titlebar.js revealWindow), as the builder's does.
 //
 // THE RACING FX (his 01:58): each tied to a moment, never idle. DRIVE: three reds 400 ms apart, green, then speed lines and the stage wiping out (the
-// start lights about 2 s, every other FX 600 ms or less). A tab change: a 200 ms wipe with a streaked edge. A car or track chosen: a light sweep across its
-// picture (450 ms). A scan: the tach needle (560 ms a sweep). All off when the system asks for reduced motion, or with Settings' switch. Their colours are the
-// look's tokens (home.css), but the start lights' red and green, which are meanings.
+// start lights about 2 s, every other FX 600 ms or less). A tab change: a 200 ms wipe with a streaked edge. A scan: the tach needle (560 ms a sweep). A car,
+// skin or track chosen calls sweep() on the world slot, a light sweep (450 ms) across whatever in it carries a .sweep element; since the pictures left the
+// Drive page (L318) nothing does, so it draws nothing until the world gives it one. All off when the system asks for reduced motion, or with Settings'
+// switch. Their colours are the look's tokens (home.css), but the start lights' red and green, which are meanings.
+//
+// THE WORLD AND THE INTRO (L319, exo_memory/loop/plan_l319_world_in_hub_2026-12-09.md): this page makes the Drive page's world slot, #drive-world, puts A's
+// world in it (or a stub until A's lands, so the slot stays the placeholder) and hands it to the Drive layer, mount({ world }). Over the stage, the intro
+// (intro/intro.js) covers the first scan and the world's load, and ends as soon as both are done, at a click or a key, or at its cap.
 (function () {
 'use strict';
 const H = window.T180Home;
@@ -79,7 +84,7 @@ function paintCounts(st) {
 }
 function paintScan(st) {
   const s = st.scan.status;
-  $('#scan-words').textContent = s === 'scanning' ? 'Reading Assetto Corsa…' : s === 'done' && st.scan.acRoot ? `${st.cars.length} T-180 cars · ${st.tracks.length} tracks` : s === 'done' ? 'Assetto Corsa not found' : s === 'error' ? 'The scan did not answer' : '';
+  $('#scan-words').textContent = s === 'scanning' ? 'Reading Assetto Corsa…' : s === 'done' && st.scan.acRoot ? `${st.cars.length} T-180 cars · ${st.tracks.length} T-180 tracks` : s === 'done' ? 'Assetto Corsa not found' : s === 'error' ? 'The scan did not answer' : '';
   $('#scan-words').title = st.scan.acRoot ? `Assetto Corsa at ${st.scan.acRoot}` : '';
   $('#rescan').disabled = s === 'scanning';
   if (s === 'scanning' && !scanTach) scanTach = tach();
@@ -122,14 +127,48 @@ async function launchOut() {
   L.classList.remove('on'); lines.classList.remove('on');
   page.getAnimations().forEach((a) => a.cancel());   // back at once, showing the race as handed over and waiting
 }
-// THE DRIVE MODE (L318 C, drive/layer.js): the world slot and the mode's panels in the Drive page. It draws the choice, the session, the conditions, the
+// THE WORLD (L319, the plan's part A): edge to edge behind the mode, in the Drive page's world slot, #drive-world, made here and handed to the layer. A names
+// its entry; until it lands the page mounts against the slot with a stub: no world, so the slot stays the placeholder (the look's sky and ground, drive.css).
+// The contract the page holds a world to: window.T180World.create(slot, { invoke, home, store }) puts its own elements in the slot and returns
+// { ready: Promise, dispose?() }. Until it is ready the slot is the placeholder and the world's elements are hidden (home.css); a world that fails is disposed
+// and its elements taken out, so the placeholder stays; a world later than the intro's cap comes in when it is ready. Outside the app, demo.js's &world=
+// stands in for it (a time in ms, never or fail), for the intro's pictures.
+const worldSlot = el('div', 'dm-world');
+worldSlot.id = 'drive-world'; worldSlot.dataset.layer = 'world'; worldSlot.dataset.placeholder = 'true'; worldSlot.setAttribute('aria-label', 'the world');
+$('.page[data-tab="drive"]').append(worldSlot);
+function startWorld() {
+  try {
+    const W = demo && params.get('world') ? demo.world(params.get('world')) : window.T180World;
+    if (!W) return { ready: Promise.resolve(), stub: true };
+    if (typeof W.create !== 'function') throw new Error('T180World has no create(slot, …)');
+    const w = W.create(worldSlot, { invoke, home, store });
+    if (!w || !w.ready || typeof w.ready.then !== 'function') throw new Error('T180World.create gave no { ready } promise');
+    return w;
+  } catch (e) { return { ready: Promise.reject(e) }; }
+}
+const world = startWorld();
+const worldReady = world.ready.then(() => { if (!world.stub) worldSlot.dataset.placeholder = 'false'; }, (e) => {
+  console.error(`the world did not load, so the Drive page keeps its placeholder: ${e && e.message ? e.message : e}`);
+  try { if (typeof world.dispose === 'function') world.dispose(); } catch (d) { console.error(`the world did not close: ${d && d.message ? d.message : d}`); }
+  worldSlot.replaceChildren(); worldSlot.dataset.placeholder = 'true';
+  throw e;   // the intro reads a failed load and ends at once
+});
+// THE DRIVE MODE (L318 C, drive/layer.js): the mode's panels over the world slot in the Drive page. It draws the choice, the session, the conditions, the
 // stats, the last result and the states that stop DRIVE, presses DRIVE (and Ctrl+G on Drive) and watches the result; the FX stay this page's, handed in
 const driveMode = T180DriveLayer.mount($('.page[data-tab="drive"]'), { home, invoke, store, cmQuickDrive: window.T180HubSettings && window.T180HubSettings.cmQuickDrive,
-  fx: { on: fxOn, lights, launchOut, lightsOff: () => $('#lights').classList.remove('on'), sweep }, active: () => tab === 'drive' });
+  world: worldSlot, fx: { on: fxOn, lights, launchOut, lightsOff: () => $('#lights').classList.remove('on'), sweep }, active: () => tab === 'drive' });
 
 // ---- start ----
 home.subscribe((st) => paint(st));
 paint(home.state);
+// the first scan, then (only when the track was picked by default) the first track with a real picture
+const scanned = home.scan().then(() => home.preferShownTrack(isShown));
+// THE INTRO (L319, intro/intro.js): over the stage while the first scan and the world load; it ends as soon as both are done, at a click or a key, or at its
+// cap, and is one still frame with no fade when motion is reduced or the Racing FX are off
+try {
+  const intro = T180Intro.play($('#stage'), { until: Promise.all([scanned, worldReady]), still: !fxOn() });
+  intro.done.then((r) => { if (r.how === 'cap') console.warn(`the intro ended at its cap (${r.ms} ms) with a load still running: the world comes in when it is ready`); });
+} catch (e) { console.error(`the intro did not start: ${e && e.message}`); worldReady.catch(() => null); }
 go((location.hash || '#drive').slice(1));
 try { if (typeof revealWindow === 'function') revealWindow(win); } catch (e) { console.error(`the window could not be shown: ${e && e.message}`); }
 // a picture is REAL when it is not one flat colour: a builder export's preview.png is a flat backdrop (src/export/trackfiles.js previewPng, 24/26/30),
@@ -150,10 +189,8 @@ function isShown(src) {
     img.src = src;
   });
 }
-// the first scan, then (only when the track was picked by default) the first track with a real picture
-const scanned = home.scan().then(() => home.preferShownTrack(isShown));
 
-// the pictures' hooks (headless Chrome, outside the app only): &mode=<m>, &go=1 presses DRIVE once read; &fx=<lights|lines|wipe|sweep|tach> starts one FX,
+// the pictures' hooks (headless Chrome, outside the app only): &world=<ms|never|fail> (above), &mode=<m>, &go=1 presses DRIVE once read; &fx=<lights|lines|wipe|sweep|tach> starts one FX,
 // &freeze=<ms> holds every animation started from then on at that time, so the picture shows it mid-flight
 if (demo) {
   const fx = params.get('fx'), freeze = +params.get('freeze');

@@ -1,4 +1,4 @@
-// app/home/demo.js: stand-in answers for the hub's five native commands, used ONLY outside the app (no window.__TAURI__) and only when the address
+// app/home/demo.js: stand-in answers for the hub's six native commands, used ONLY outside the app (no window.__TAURI__) and only when the address
 // asks for one: app/home/index.html?demo=<scenario>. For the headless pictures of each state; the app itself never reaches this file's data.
 // Placeholders only: track labels, no car or track names, no art (each still is drawn here: flat bands and its own words).
 //   ok        T-180 cars and tracks found; DRIVE hands over and the result comes back on the second read
@@ -8,6 +8,8 @@
 //   noac      home_scan finds no Assetto Corsa
 //   notracks  Assetto Corsa found, T-180 cars, no T-180 track
 //   nonative  every command missing, as in a build before the native side lands
+// home_stats answers in every scenario but nonative (placeholder laps and distances). And a stand-in WORLD (L319), for the intro's pictures and checks:
+// &world=<ms> is ready after that long, &world=never never is, &world=fail fails; it draws nothing (the slot shows its placeholder either way).
 (function () {
 'use strict';
 function still(w, h, words, hue) {
@@ -65,6 +67,7 @@ window.T180HomeDemo = function demo(scenario) {
         const draw = args && PICTURES.get(args.path);
         return draw ? later(draw(), 120) : Promise.reject(new Error('no such picture'));
       }
+      if (cmd === 'home_stats') return later({ best: { ms: 96911, car: args && args.car, source: 'Content Manager' }, track_best: { ms: 95002, car: 't180_car_b', source: 'Assetto Corsa' }, driven_car_m: 412300, driven_track_m: 96100, notes: [] });
       if (cmd === 'home_media') return later({ replays: new Array(7).fill({ name: 'r' }), screenshots: new Array(10).fill({ name: 's' }) });
       if (cmd === 'launch_race') {
         if (scenario === 'nocm') return later({ ok: false, kind: 'cm_not_found', message: 'Content Manager.exe was not found in the places the hub looks' }, 300);
@@ -78,6 +81,12 @@ window.T180HomeDemo = function demo(scenario) {
         return later({ state: 'waiting', result: null });
       }
       return missing(cmd);
+    },
+    // page.js's world contract (T180World.create(slot, ...) -> { ready }), standing in for A's: a time in ms, 'never' or 'fail'
+    world(kind) {
+      const ms = Number(kind);
+      if (kind !== 'never' && kind !== 'fail' && !(Number.isFinite(ms) && ms >= 0)) throw new Error(`DEMO_WORLD: world=<ms>, never or fail, not ${kind}`);
+      return { create: () => ({ ready: kind === 'never' ? new Promise(() => {}) : kind === 'fail' ? later(null, 300).then(() => { throw new Error('the stand-in world failed, as asked'); }) : later(true, ms) }) };
     },
   };
 };
