@@ -118,11 +118,13 @@ window.T180HomeDemo = function demo(scenario) {
       }
       return missing(cmd);
     },
-    // page.js's world contract (T180World.create(slot, ...) -> { ready }), standing in for A's: a time in ms, 'never' or 'fail'
+    // page.js's world contract (T180World.create(slot, ...) -> { ready, show }), standing in for A's: a time in ms, 'never' or 'fail'; `shows` keeps
+    // every word the page gave show(on) (L322: the world pauses under a mode), for the headless rows to read
     world(kind) {
       const ms = Number(kind);
       if (kind !== 'never' && kind !== 'fail' && !(Number.isFinite(ms) && ms >= 0)) throw new Error(`DEMO_WORLD: world=<ms>, never or fail, not ${kind}`);
-      return { create: () => ({ ready: kind === 'never' ? new Promise(() => {}) : kind === 'fail' ? later(null, 300).then(() => { throw new Error('the stand-in world failed, as asked'); }) : later(true, ms) }) };
+      return { create: () => ({ ready: kind === 'never' ? new Promise(() => {}) : kind === 'fail' ? later(null, 300).then(() => { throw new Error('the stand-in world failed, as asked'); }) : later(true, ms),
+        shows: [], show(on) { this.shows.push(!!on); } }) };
     },
   };
 };

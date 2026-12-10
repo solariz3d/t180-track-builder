@@ -33,6 +33,7 @@
 //   events     'world-progress' { loaded, total }, 'world-ready' { ms, cars }, 'world-failed' { message } (no WebGPU or WebGL 2, or the world could not
 //              start: the page keeps its placeholder), 'world-car-failed' { car, message } (that slot stays empty; the rest are drawn)
 //   world.ready  a Promise: resolves at the first frame with the chosen car and its neighbours, rejects as world-failed
+//   world.show(on)  the page's word on whether the world shows: false while a mode covers it (L322: the loop asks for no frame until true; loop.js)
 //   world.W      the measuring surface (the timing table's harness reads it)
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
 import { pass, mrt, output, normalView, metalness, roughness, packNormalToRGB, unpackRGBToNormal, materialClearcoat, positionViewDirection, dot, pow, abs, normalWorld,
@@ -43,8 +44,9 @@ import { mergeGeometries } from '../../vendor/three/addons/utils/BufferGeometryU
 import { H, R, ringRadius, frameAt, slotPhi, toWorld, buildSlot, CAM_LOCAL, TARGET_LOCAL, RADIANCE, BAR_HEX } from './ringlayout.js';
 import './kn5car.js';
 import './carcache.js';
+import './loop.js';
 
-const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache;
+const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop } = window.T180WorldLoop;
 const HERE = (p) => new URL(p, import.meta.url).href;
 
 // ---- the glide (his 13:51; the librarian's spec 19:52Z). Every value a named constant, the same as the prototype's tuned ones ----
@@ -138,12 +140,23 @@ class T180World extends HTMLElement {
     this.ready = new Promise((res, rej) => { this._ready = res; this._fail = rej; });
     this.ready.catch(() => {});   // a page that never asks is not an unhandled rejection; world-failed says it
     this._cleanup = [];
+    this._shown = true;   // what the page last said through show() (L322); kept from before the loop exists, and given to it when it starts
   }
   connectedCallback() { this.dataset.layer = 'world'; if (!this.hasAttribute('aria-label')) this.setAttribute('aria-label', 'the world'); }
   disconnectedCallback() { this._stopLoop(); }
   dispose() {   // the page's dispose (entry.js): the loop, the listeners, the GPU's resources; the element is removed by the caller
     this._disposed = true; this._stopLoop();
     for (const f of this._cleanup.splice(0)) { try { f(); } catch (e) { console.error(`the world did not close cleanly: ${e && e.message}`); } }
+  }
+
+  // THE PAUSE (L322, loop.js): the page says whether the world shows (false while a mode covers it: Textures, Settings, Media). Hidden, the loop asks for
+  // no frame, three's own frame loop is stopped too (the next render() starts it again: Renderer.render), and the arrows glide nothing behind the mode
+  show(on) {
+    this._shown = !!on;
+    if (!this._loop) return;
+    this._loop.show(this._shown);
+    const anim = !this._shown && this._renderer && this._renderer._animation;
+    if (anim && typeof anim.stop === 'function') anim.stop();
   }
 
   connect({ home, invoke, active = null } = {}) {
@@ -185,7 +198,7 @@ class T180World extends HTMLElement {
     let look = lookOf();
 
     const canvas = document.createElement('canvas'); canvas.style.cssText = 'display:block;width:100%;height:100%'; this.append(canvas);
-    const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', trackTimestamp: !!window.__T180_WORLD_TIMING__ });
+    const renderer = this._renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', trackTimestamp: !!window.__T180_WORLD_TIMING__ });
     renderer.setPixelRatio(PIXEL_RATIO);
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
     await this._step('renderer.init', () => renderer.init());
@@ -483,7 +496,7 @@ class T180World extends HTMLElement {
     }));
     // after a glide lands, the chosen car wears the chosen skin (a glide places a car in its first skin if it was not read yet)
     const keys = (e) => {
-      if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || !this.isActive() || e.ctrlKey || e.altKey || e.metaKey) return;
+      if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || !this._shown || !this.isActive() || e.ctrlKey || e.altKey || e.metaKey) return;
       const tg = e.target; if (tg && tg.closest && tg.closest('input, select, textarea, [contenteditable], [role="listbox"]')) return;
       if (document.querySelector('details[open], dialog[open]')) return;   // a menu or a dialog is open: its own keys, never a glide behind it
       if (!cars.length) return;
@@ -508,17 +521,11 @@ class T180World extends HTMLElement {
     this.dispatchEvent(new CustomEvent('world-ready', { detail: { ms: W.firstFrameMs, cars: cars.length } }));
     this._ready(true);
 
-    // the loop: drawn only while this page is shown and the window visible
-    let last = performance.now();
-    const loop = (now) => {
-      this._raf = 0;
-      if (!this.isConnected) return;
-      const dt = Math.min(0.1, (now - last) / 1000); last = now;
-      if (this.isActive() && document.visibilityState === 'visible' && this.clientWidth > 0) { tick(dt); render(); }
-      this._raf = requestAnimationFrame(loop);
-    };
-    this._raf = requestAnimationFrame(loop);
-    this._stopLoop = () => { if (this._raf) cancelAnimationFrame(this._raf); this._raf = 0; };
+    // the loop (loop.js): drawn only while this page is shown and the window visible, and paused while a mode covers it (show(false), above)
+    const loop = this._loop = createFrameLoop({ raf: (f) => requestAnimationFrame(f), caf: (i) => cancelAnimationFrame(i), now: () => performance.now(), alive: () => this.isConnected,
+      frame: (dt) => { if (this.isActive() && document.visibilityState === 'visible' && this.clientWidth > 0) { tick(dt); render(); } } });
+    this._stopLoop = () => loop.stop();
+    this.show(this._shown); loop.start();
     const sizeWatch = new ResizeObserver(size); sizeWatch.observe(this); this._cleanup.push(() => sizeWatch.disconnect(), () => cache.keep([]));
 
     // every look made ready in the idle time after the open: its pictures on the GPU and its environment made, one look a task, so a change is a swap
@@ -550,7 +557,7 @@ class T180World extends HTMLElement {
     })();
 
     // the measuring surface for the timing table (tools: the scratch harness); nothing in the hub calls it
-    Object.assign(W, { renderer, scene, camera, done, render, tick, go: (i) => go(i), chosen: () => chosen, n: N, moving: () => !!seg || lightPhase !== 'on', turn: (a) => { slots[chosen].angle = a; }, setLook: async (k) => { const t0 = performance.now(); document.documentElement.dataset.theme = k; await setLook(k); render(); await done(); return +(performance.now() - t0).toFixed(2); },
+    Object.assign(W, { renderer, scene, camera, done, render, tick, go: (i) => go(i), chosen: () => chosen, n: N, loop: () => loop.state(), moving: () => !!seg || lightPhase !== 'on', turn: (a) => { slots[chosen].angle = a; }, setLook: async (k) => { const t0 = performance.now(); document.documentElement.dataset.theme = k; await setLook(k); render(); await done(); return +(performance.now() - t0).toFixed(2); },
       wear: async (skin) => { const t0 = performance.now(); await wear(slots[chosen], skin); render(); await done(); return +(performance.now() - t0).toFixed(2); },
       // L321: the widest picture slot i's materials wear (by default the chosen car's), and whether it wears its full set: the small-skins check
       mapSide: (i = chosen) => { const sl = slots[i]; let w = 0; if (sl && sl.placed) for (const m of sl.placed.children) { const im = m.material && m.material.map && m.material.map.image; if (im && im.width > w) w = im.width; } return { i, side: w, sharp: !!(sl && sl.sharp), skin: !!(sl && sl.skin) }; },
