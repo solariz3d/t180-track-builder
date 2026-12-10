@@ -101,6 +101,29 @@ label.ck { display: inline-flex; gap: 8px; align-items: center; cursor: pointer;
 .intro .ink { position: absolute; visibility: hidden; font-family: var(--display); }
 .intro .ink.bg { color: var(--bg); } .intro .ink.text { color: var(--text); } .intro .ink.dim { color: var(--dim); } .intro .ink.accent { color: var(--accent); }
 
+/* MEDIA ▸ REPLAYS (media/replays.js, L320): one column of rows under a head card; autosaves first, apart. Layout only: the buttons and the rename
+   field keep the builder's own look; a failed action's words wear the builder's error colour, as .message does */
+.page[data-tab="media"] { display: flex; flex-direction: column; gap: 10px; }
+.rp { display: flex; flex-direction: column; gap: 14px; width: min(980px, 100%); margin: 0 auto; }
+.rp-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 14px; align-items: end; }
+.rp-head .big { font-size: 24px; }
+.rp-count { align-self: center; }
+.rp-note { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
+.rp-note.bad { color: var(--bad-text, var(--bad)); white-space: pre-wrap; }
+.rp-group { display: flex; flex-direction: column; gap: 6px; }
+.rp-hint { margin: 0; }
+.rp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.rp-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; background: var(--panel); border: 1px solid var(--hair); border-radius: var(--r2); padding: 8px 12px; }
+.rp-row.open { border-color: var(--accent); }
+.rp-row.busy { opacity: .6; }
+.rp-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rp-name .disp { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.rp-acts input { width: 260px; }
+.rp-ask { color: var(--text); }
+.rp-next { width: min(980px, 100%); margin: 0 auto; }
+@media (width < 900px) { .rp-row { grid-template-columns: minmax(0, 1fr); } .rp-acts { justify-content: flex-start; } }
+
 /* a narrow window: the tabs tighten */
 @media (width < 1200px) { .tab { padding: 0 10px; } }
 @media (prefers-reduced-motion: reduce) { .page .streak { display: none; } }
