@@ -73,6 +73,7 @@ function go(next) {
   const dir = tab === null ? 0 : Math.sign(ORDER.indexOf(next) - ORDER.indexOf(tab)) || 1;
   tab = next;
   document.body.dataset.tab = next;
+  showWorld();
   if (next === 'media' && from !== to) replays.refresh();
   $$('.tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === next)));
   try { history.replaceState(null, '', `${location.search}#${next}`); } catch (e) { /* a host that refuses it */ }
@@ -124,7 +125,7 @@ const loadApp = (p) => {
 };
 try {
   textures = T180HubTextures.mountTexturesMode({ doc: document, layer: $('#textures-mode'), slab: $('#hub-slab'), loadCjs: loadApp, nav: H, closer: { makeCloseHandler }, store,
-    setMode: (m) => { if (m) document.body.dataset.mode = m; else delete document.body.dataset.mode; } });
+    setMode: (m) => { if (m) document.body.dataset.mode = m; else delete document.body.dataset.mode; showWorld(); } });
 } catch (e) { console.error(`the Textures mode could not start: ${e && e.message}`); }
 function openTextures() {
   if (!textures) { const w = $('#scan-words'); w.textContent = 'Textures did not open: the mode could not start'; w.title = w.textContent; return; }
@@ -175,6 +176,12 @@ function startWorld() {
   } catch (e) { return { ready: Promise.reject(e) }; }
 }
 const world = startWorld();
+// THE WORLD PAUSES under a mode (L322): it draws only while it shows, on the Drive tab with no mode (Textures) over it. Settings and Media are tabs, so a tab
+// change says it (go, above) and a mode's entry and leave say it (the Textures mode's setMode); the world asks for no frame until it shows again (world/loop.js)
+function showWorld() {
+  if (!world || typeof world.show !== 'function') return;
+  try { world.show(tab === 'drive' && !document.body.dataset.mode); } catch (e) { console.error(`the world was not told whether it shows: ${e && e.message ? e.message : e}`); }
+}
 // the world's load drives the tach: its 'world-progress' counts, settled when the rest of its ring is read (W.restDone), or when it fails
 const worldEl = $('t180-world', worldSlot);
 const loadSettled = () => { worldLoad.settled = true; syncTach(); };
@@ -263,6 +270,6 @@ if (demo) {
   if (fx === 'sweep') after(() => sweep(cardClips.car));
   if (fx === 'tach') after(() => { scanTach = tach(); });
   if (params.get('open') === 'car') after(() => { $('[data-k="car-choose"]', driveMode.root).open = true; });
-  window.__home = home;
+  window.__home = home; window.__world = world;
 }
 })();

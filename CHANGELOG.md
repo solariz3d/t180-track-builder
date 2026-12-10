@@ -41,6 +41,15 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The hub's world pauses while a mode covers it** (L322). Under the Textures mode the world went on drawing every frame behind an opaque layer (the
+  mode keeps the Drive tab under it), at the same GPU use as when it showed; under Media and Settings it drew nothing but still woke the page every
+  frame. Now `page.js` tells the world whether it shows (`T180World.create(...).show(on)`: the Drive tab with no mode over it), and the world's frame
+  loop (`app/home/world/loop.js`, new) asks for no frame at all while it does not, three's own frame loop stopped with it. Back on Drive the next frame
+  draws at once, its step timed from the return, so the world comes back where it was and does not jump by the time it was covered. The arrow keys no
+  longer glide the world behind the Textures mode. Measured headless at 1920 x 1080 on D's cars, idle-gated: covered, 26 % GPU and every frame drawn
+  before; 0 to 1 % and no frame after; the first wake back draws; the frame p95 back on Drive 5.5 to 5.6 ms (the bar 6.9). Tests
+  `app/test/world-loop.test.js` and `app/test/home-world-pause.test.js`; `app/home/demo.js`'s stand-in world keeps the words it is given for the latter.
+
 - **The world opens on smaller skins for the cars around the chosen one** (L321). A T-180 skin picture is 4096 x 4096 with no smaller levels stored (67.1 MB), and moving it to the page took about 280 ms (L320). Now only the chosen car reads its full pictures before the world's first frame; every other car wears a copy at most 1024 a side, made by the native read before it crosses (4.2 MB), and the full pictures stream in for the chosen car and the one either side of it, after the first frame and on every glide. The chosen car looks as before. Under reduced motion, a car chosen by a cut wears its small copy until its full one is in.
 - **The hub's header counts T-180 tracks.** It read "56 tracks"; it now reads "56 T-180 tracks", because the count is already only T-180s. The Drive page's stats line shows placeholder figures in the headless pictures instead of "stats were not read". The hub's stylesheet lost the rules for the old Drive page (the side column, the side-by-side cards, the car frame, the strips), which nothing has drawn since the Drive mode layer replaced them.
 
