@@ -9,8 +9,8 @@
 //
 // THE RACING FX (his 01:58): each tied to a moment, never idle. DRIVE: three reds 400 ms apart, green, then speed lines and the stage wiping out (the
 // start lights about 2 s, every other FX 600 ms or less). A tab change: a 200 ms wipe with a streaked edge. A scan: the tach needle (560 ms a sweep). A car,
-// skin or track chosen calls sweep() on the world slot, a light sweep (450 ms) across whatever in it carries a .sweep element; since the pictures left the
-// Drive page (L318) nothing does, so it draws nothing until the world gives it one. All off when the system asks for reduced motion, or with Settings'
+// skin or track chosen: a light sweep (450 ms) across its card (L320; until then it was handed the world slot, which carries no .sweep, so it drew
+// nothing). The tach also sweeps while the world still loads its cars (L320). When each plays is app/home/fx/fx.js's rule. All off when the system asks for reduced motion, or with Settings'
 // switch. Their colours are the look's tokens (home.css), but the start lights' red and green, which are meanings.
 //
 // THE WORLD AND THE INTRO (L319, exo_memory/loop/plan_l319_world_in_hub_2026-12-09.md): this page makes the Drive page's world slot, #drive-world, puts A's
@@ -50,6 +50,13 @@ function tach() {
   if (!fxOn()) return null;
   return $('#scan-tach .needle').animate([{ transform: 'rotate(-90deg)' }, { transform: 'rotate(70deg)', offset: .55 }, { transform: 'rotate(-90deg)' }], { duration: 560, easing: 'ease-in-out', iterations: Infinity });
 }
+// the tach sweeps while the hub SCANS or the world still LOADS its cars (L320: fx/fx.js tachOn says when); the world's load is read from its own events below
+const worldLoad = { loaded: 0, total: 0, settled: true };
+function syncTach(st = home.state) {
+  const on = fxOn() && window.T180HubFx.tachOn({ scanning: st.scan.status === 'scanning', ...worldLoad });
+  if (on && !scanTach) scanTach = tach();
+  if (!on && scanTach) { scanTach.cancel(); scanTach = null; }
+}
 
 // ---- THE TABS: seven; Drive and Build live, the rest a plain "next" panel ----
 // Build is not a page: its tab opens the builder at once (addendum 10, his 06:41: "it should auto open the moment you click builder"). Paint and Textures keep
@@ -87,8 +94,7 @@ function paintScan(st) {
   $('#scan-words').textContent = s === 'scanning' ? 'Reading Assetto Corsa…' : s === 'done' && st.scan.acRoot ? `${st.cars.length} T-180 cars · ${st.tracks.length} T-180 tracks` : s === 'done' ? 'Assetto Corsa not found' : s === 'error' ? 'The scan did not answer' : '';
   $('#scan-words').title = st.scan.acRoot ? `Assetto Corsa at ${st.scan.acRoot}` : '';
   $('#rescan').disabled = s === 'scanning';
-  if (s === 'scanning' && !scanTach) scanTach = tach();
-  if (s !== 'scanning' && scanTach) { scanTach.cancel(); scanTach = null; }
+  syncTach(st);
 }
 
 function paint(st) {
@@ -147,6 +153,14 @@ function startWorld() {
   } catch (e) { return { ready: Promise.reject(e) }; }
 }
 const world = startWorld();
+// the world's load drives the tach: its 'world-progress' counts, settled when the rest of its ring is read (W.restDone), or when it fails
+const worldEl = $('t180-world', worldSlot);
+const loadSettled = () => { worldLoad.settled = true; syncTach(); };
+if (worldEl) {
+  worldLoad.settled = false;
+  worldEl.addEventListener('world-progress', (e) => { const d = e.detail || {}; worldLoad.loaded = d.loaded; worldLoad.total = d.total; syncTach(); });
+  world.ready.then(() => Promise.resolve(worldEl.W && worldEl.W.restDone).catch(() => null).then(loadSettled), loadSettled);
+}
 const worldReady = world.ready.then(() => { if (!world.stub) worldSlot.dataset.placeholder = 'false'; }, (e) => {
   console.error(`the world did not load, so the Drive page keeps its placeholder: ${e && e.message ? e.message : e}`);
   try { if (typeof world.dispose === 'function') world.dispose(); } catch (d) { console.error(`the world did not close: ${d && d.message ? d.message : d}`); }
@@ -157,12 +171,30 @@ const worldReady = world.ready.then(() => { if (!world.stub) worldSlot.dataset.p
 // stats, the last result and the states that stop DRIVE, presses DRIVE (and Ctrl+G on Drive) and watches the result; the FX stay this page's, handed in
 const driveMode = T180DriveLayer.mount($('.page[data-tab="drive"]'), { home, invoke, store, cmQuickDrive: window.T180HubSettings && window.T180HubSettings.cmQuickDrive,
   world: worldSlot, fx: { on: fxOn, lights, launchOut, lightsOff: () => $('#lights').classList.remove('on'), sweep }, active: () => tab === 'drive' });
+// A CAR OR TRACK SELECTED: a light sweep across its card (L320). Each card (the mode's car and track blocks) gets one clip with the .sweep in it, first in the
+// card so its menus draw over it; a change of the choice already made sweeps the card it changed (fx/fx.js swept), however it was made (the menus, the
+// skin and layout fields, the world's arrows). A scan's own pick is not one: armed once the first scan has settled, and never across a scan
+function sweepClip(k) {
+  const name = $(`[data-k="${k}"]`, driveMode.root), card = name && name.closest('.dm-obj');
+  if (!card) return null;
+  const clip = el('span', 'fx-clip'); clip.setAttribute('aria-hidden', 'true'); clip.append(el('span', 'sweep')); card.prepend(clip);
+  return clip;
+}
+const cardClips = { car: sweepClip('car-name'), track: sweepClip('track-name') };
+let choiceWas = null, scanWas = null;
+function sweepChoice(st) {
+  if (choiceWas === null) return;
+  const was = scanWas; scanWas = st.scan.status;
+  if (was === 'done' && st.scan.status === 'done') { const s = window.T180HubFx.swept(choiceWas, st.choice); if (s.car) sweep(cardClips.car); if (s.track) sweep(cardClips.track); }
+  choiceWas = st.choice;
+}
 
 // ---- start ----
-home.subscribe((st) => paint(st));
+home.subscribe((st) => { paint(st); sweepChoice(st); });
 paint(home.state);
 // the first scan, then (only when the track was picked by default) the first track with a real picture
 const scanned = home.scan().then(() => home.preferShownTrack(isShown));
+scanned.catch(() => null).then(() => { choiceWas = home.state.choice; scanWas = home.state.scan.status; });
 // THE INTRO (L319, intro/intro.js): over the stage while the first scan and the world load; it ends as soon as both are done, at a click or a key, or at its
 // cap, and is one still frame with no fade when motion is reduced or the Racing FX are off
 try {
@@ -204,7 +236,7 @@ if (demo) {
   if (fx === 'lines') after(() => { lightScale = 0; driveMode.drive(); });
   if (fx === 'wipe') after(() => go('media'));
   if (params.get('press')) after(() => { const t = $(`.tab[data-tab="${params.get('press')}"]`); if (t) t.click(); });
-  if (fx === 'sweep') after(() => sweep(driveMode.world));
+  if (fx === 'sweep') after(() => sweep(cardClips.car));
   if (fx === 'tach') after(() => { scanTach = tach(); });
   if (params.get('open') === 'car') after(() => { $('[data-k="car-choose"]', driveMode.root).open = true; });
   window.__home = home;

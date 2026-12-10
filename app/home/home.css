@@ -68,7 +68,10 @@ body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows:
 .center .big { font-size: 24px; }
 label.ck { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
 
-/* the tach: a needle sweep while a scan runs, never idle */
+/* a car or track chosen (L320): page.js puts one clip first in each card of the mode's pick panel, so the card's menus draw over it; the sweep runs inside it */
+.dm-pick .dm-obj { position: relative; }
+.fx-clip { position: absolute; inset: -4px -6px; overflow: hidden; pointer-events: none; border-radius: var(--r2); }
+/* the tach: a needle sweep while a scan runs or the world still loads its cars, never idle */
 .tach { width: 30px; height: 18px; flex: none; }
 .tach .arc { stroke: var(--line); } .tach .red { stroke: var(--bad); } .tach .needle { stroke: var(--text); transform-origin: 17px 18px; transform: rotate(-90deg); }
 
