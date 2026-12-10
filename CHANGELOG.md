@@ -7,6 +7,15 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **Choosing a car or a track sweeps a light across its card, and the tach sweeps while the world loads its cars** (L320, his "racing FX baked into
+  animations within the client wrapper"). Of the four moments the hub's FX mark, the light sweep was wired to the world's slot, which carries nothing to
+  sweep, so it drew nothing, and choosing a track never called it. It now runs across the car's or the track's card in the Drive page's pick panel when
+  that choice changes, however it was made (the menus, the skin or layout field, the world's arrows), and never for the hub's own first pick or a
+  rescan's. The tach needle, which swept only during a scan, now also sweeps while the world is still reading the rest of its ring, and stops when it is
+  done or fails. Both stay off with reduced motion and with Settings' Racing FX switch. When each plays is `app/home/fx/fx.js` (tested in
+  `app/test/home-fx.test.js`). Roll back: revert `app/home/fx/`, its line in `app/home/index.html`, and the L320 hooks in `app/home/page.js` and
+  `app/home/home.css`.
+
 - **The hub look draws in its own type: Barlow Condensed and IBM Plex Sans, bundled** (L320, the round-2 mock's "bundle the OFL fonts"). The hub direction names Barlow Condensed for headings, names and DRIVE, and IBM Plex Sans for the words; neither is on a stock Windows, so the mock and the hub drew Bahnschrift and Segoe UI instead. Four weights of each now ship in `app/lib/fonts` as woff2, unmodified from their projects, with each family's SIL Open Font License text beside them. The hub look names them first; every other look keeps its system faces, and nothing is fetched from the web.
 - **The hub says when Content Manager is missing before you press DRIVE, and welcomes a first run** (L320, the round-2 mock's missing states). Every race goes through Content Manager, so with none found the Drive page now shows that state at once, with the places the hub looked and a field for the path to Content Manager.exe (remembered, then the hub rescans); before, it was said only after DRIVE. A hub opened for the first time shows a short welcome at the left (what it found, and how DRIVE works) until Got it; the centre stays clear for the car. `home_scan` now reports `cm_found` and runs off the window's thread, since finding CM reads the registry.
 - **The hub lists T-180 cars by their tag and name too, and finds the builder's own tracks by its export stamp.** A car is listed when its folder id holds t180, its `ui_car.json` carries the `t180`/`t-180` tag or says T-180 in its name, or it is pinned; a track is also listed when it carries the `t180-track-builder` tag every export writes, even if its other tags, name and description were edited. Each car now says why it was listed (`matched`), as tracks did. Why: his 01:37, "it will only show you the tracks made for t-180s and just the t-180s in the car list" (L319). To roll back, revert this entry's commit; no stored data changes.
