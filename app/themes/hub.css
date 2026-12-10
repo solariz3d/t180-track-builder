@@ -11,6 +11,9 @@
 
 [data-theme="hub"] {
   --bad-text: #ff6fa6; --warn-text: #ffc21a;
+  /* the direction's type (rule 6), bundled in app/lib/fonts (L320): Barlow Condensed for display, IBM Plex Sans for body, the builder's faces after */
+  --display: "Barlow Condensed", Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --tex: url(tex/hub.png) 0 0 / calc(32 * var(--dpx)) calc(150 * var(--dpx)) repeat;   /* hairlines at the one angle, 12 degrees, faint: app/themes/tex/hub.png, scripts/texture_tiles.js */
   --bg: #0f1222; --panel: #1a1f3a; --raise: #242a4d; --line: #2e3560; --hair: rgba(163, 170, 203, .24);
   --text: #f5f2ea; --dim: #a3aacb; --accent: #5b8cff; --accent-dim: rgba(91, 140, 255, .2);

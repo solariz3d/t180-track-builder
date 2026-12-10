@@ -1,0 +1,18 @@
+/* app/lib/fonts/fonts.css: THE HUB DIRECTION'S TYPE, BUNDLED (L320, pane E; brief t180_home_launcher.md 02:07, "bundle the OFL fonts"; the direction's
+   rule 6, exo_memory/research/speed_racer_ui_direction_2026-12-09.md:24: Barlow Condensed for display, IBM Plex Sans for body). Faces only: nothing here
+   styles a page or a control. app/lib/tokens.css imports this file, so every page that links the tokens has the faces; a face is downloaded only when a
+   look names it, and only the hub look does (app/themes/hub.css, first in --display and --body). The other looks keep their system faces.
+   Both families are under the SIL Open Font License 1.1, whose text travels beside them (OFL-BarlowCondensed.txt, OFL-IBMPlexSans.txt). The files are
+   unmodified, as published (each file's git blob is the one at that commit):
+     Barlow Condensed  github.com/jpt/barlow  dc2940e2e04ef4ec96c07e23e0f02aefbddd343b  fonts/woff2/BarlowCondensed-<weight>.woff2
+     IBM Plex Sans     github.com/IBM/plex    ba3013d72a8419a22c758cc51c44e04ac7ea565b  packages/plex-sans/fonts/complete/woff2/IBMPlexSans-<weight>.woff2
+   The weights are the ones the pages ask for: 300 Light, 400 Regular, 600 SemiBold, 700 Bold. font-display: swap, so words are never hidden while a
+   face loads. app/test/fonts.test.js holds this; app/test/home-drive-page.test.js row 6 sees them load. */
+@font-face { font-family: "Barlow Condensed"; src: url(BarlowCondensed-Light.woff2) format("woff2"); font-weight: 300; font-style: normal; font-display: swap; }
+@font-face { font-family: "Barlow Condensed"; src: url(BarlowCondensed-Regular.woff2) format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Barlow Condensed"; src: url(BarlowCondensed-SemiBold.woff2) format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Barlow Condensed"; src: url(BarlowCondensed-Bold.woff2) format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url(IBMPlexSans-Light.woff2) format("woff2"); font-weight: 300; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url(IBMPlexSans-Regular.woff2) format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url(IBMPlexSans-SemiBold.woff2) format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url(IBMPlexSans-Bold.woff2) format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }

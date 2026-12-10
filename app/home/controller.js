@@ -35,6 +35,10 @@
 //   home.poll()                launch_result while waiting; the page calls it on a timer
 //   home.stopWaiting()         stop waiting for a result (the result, if it comes later, is not read)
 //   home.fxOn(reducedMotion)   the racing FX run only when the system does not ask for reduced motion AND the hub's switch is on
+//   home.setCmPath(path)       set_cm_path (B's, launch.rs: Content Manager.exe, remembered), then a rescan; -> { ok } | { ok: false, message } (L320)
+//   home.welcomed()            the first run's panel is read: state.firstRun goes false, and is saved (L320)
+// state.scan.cmFound is false only when home_scan says cm_found: false (L320); an answer without it is not blocked. state.firstRun: a hub whose
+// store held nothing at opening, until welcomed (no store, or one that cannot be read, is never a first run).
 (function () {
 'use strict';
 
@@ -149,8 +153,9 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
   const pick = {
     car: str(saved.car), skin: str(saved.skin), track: str(saved.track), layout: saved.layout == null ? null : str(saved.layout),
   };
+  const firstRun = (() => { try { return !!store && store.getItem(STORE_KEY) == null; } catch (e) { return false; } })();
   let state = {
-    scan: { status: 'idle', acRoot: null, error: null },
+    scan: { status: 'idle', acRoot: null, error: null, cmFound: true },
     cars: [], tracks: [],
     media: { status: 'idle', replays: null, screenshots: null, error: null },
     choice: { car: null, skin: null, track: null, layout: null },
@@ -166,6 +171,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
     fx: typeof saved.fx === 'boolean' ? saved.fx : DEFAULTS.fx,
     launch: { status: 'idle', error: null, handedAt: null, spec: null },
     last: null,   // { at, summary } the last result read, kept until the next replaces it
+    firstRun,
   };
   const subs = new Set();
   function persist() {
@@ -198,13 +204,13 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
     const want = { car: state.choice.car || pick.car, skin: state.choice.skin || pick.skin, track: state.choice.track || pick.track, layout: state.choice.track ? state.choice.layout : pick.layout };
     set({ scan: { ...state.scan, status: 'scanning', error: null } }, false);
     let r;
-    try { r = await invoke('home_scan'); } catch (e) { return set({ scan: { status: 'error', acRoot: null, error: errorOf(e) } }, false); }
+    try { r = await invoke('home_scan'); } catch (e) { return set({ scan: { status: 'error', acRoot: null, error: errorOf(e), cmFound: true } }, false); }
     const acRoot = r && str(r.ac_root);
-    if (!acRoot) return set({ scan: { status: 'done', acRoot: null, error: null }, cars: [], tracks: [], choice: { car: null, skin: null, track: null, layout: null } }, false);
+    if (!acRoot) return set({ scan: { status: 'done', acRoot: null, error: null, cmFound: r.cm_found !== false }, cars: [], tracks: [], choice: { car: null, skin: null, track: null, layout: null } }, false);
     const cars = (Array.isArray(r.cars) ? r.cars : []).map(normCar).filter(Boolean).filter((c, i, a) => a.findIndex((x) => x.id === c.id) === i).sort(byName);
     const tracks = (Array.isArray(r.tracks) ? r.tracks : []).map(normTrack).filter(Boolean).filter((t, i, a) => a.findIndex((x) => x.id === t.id) === i).sort(byName);
     trackDefaulted = !tracks.some((t) => t.id === want.track);
-    set({ scan: { status: 'done', acRoot, error: null }, cars, tracks, choice: choose(cars, tracks, want) });
+    set({ scan: { status: 'done', acRoot, error: null, cmFound: r.cm_found !== false }, cars, tracks, choice: choose(cars, tracks, want) });
     set({ race: { ...state.race, ai: Math.min(state.race.ai, aiMax()) } });
     await media();
     return state;
@@ -267,12 +273,22 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
   function setAiLevel(n) { const v = int(n); return v == null ? state : set({ race: { ...state.race, aiLevel: clamp(v, LIMITS.aiLevel) } }); }
   function setWeather(id) { return WEATHERS.some((w) => w.id === id) ? set({ race: { ...state.race, weather: id } }) : state; }
   function setFx(on) { return set({ fx: !!on }); }
+  async function setCmPath(path) {
+    const p = str(path);
+    if (!p) return { ok: false, message: 'Give the path to Content Manager.exe' };
+    // its own words: errorOf would read launch.rs's "is not a Content Manager.exe that exists" as no native side
+    try { await invoke('set_cm_path', { path: p }); } catch (e) { return { ok: false, message: e && e.message ? String(e.message) : String(e) }; }
+    await scan();
+    return { ok: true };
+  }
+  function welcomed() { return set({ firstRun: false }); }
 
   /** Why DRIVE cannot run now, or null. */
   function blocked() {
     if (state.scan.status === 'idle' || state.scan.status === 'scanning') return 'scanning';
     if (state.scan.status === 'error') return 'scan_failed';
     if (!state.scan.acRoot) return 'ac_not_found';
+    if (!state.scan.cmFound) return 'cm_not_found';
     if (!state.cars.length) return 'no_cars';
     if (!state.tracks.length) return 'no_tracks';
     if (!car() || !track()) return 'no_choice';
@@ -388,7 +404,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
     get state() { return state; },
     subscribe(fn) { if (typeof fn !== 'function') throw new Error('HOME_SUBSCRIBE: needs a function'); subs.add(fn); return () => subs.delete(fn); },
     scan, media, selectCar, selectSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx,
-    blocked, spec, drive, poll, stopWaiting, carView, trackView, trackLabel, grid, image, imageError, preferShownTrack,
+    blocked, spec, drive, poll, stopWaiting, setCmPath, welcomed, carView, trackView, trackLabel, grid, image, imageError, preferShownTrack,
     car: () => car(), track: () => track(), layout, aiMax,
     fxOn: (reducedMotion) => !reducedMotion && state.fx,
   };

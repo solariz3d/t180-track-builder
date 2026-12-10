@@ -91,6 +91,14 @@ body[data-tab="drive"] #stage { grid-column: 1 / -1; }
 .dm-state .why { color: var(--bad-text, var(--bad)); }
 .dm-state .big { font-size: 24px; }
 .dm-state code { font-family: var(--mono); color: var(--dim); word-break: break-all; }
+/* cm_not_found's field for the path to Content Manager.exe (L320), the builder's text input and button on one line */
+.dm-state .dm-cm { display: flex; gap: 8px; align-items: center; }
+.dm-state .dm-cm input { flex: 1 1 auto; min-width: 0; }
+.dm-state .why:empty { display: none; }
+/* the first run's welcome (L320), in the result's place at the left, never at the centre; the result, when there is one, takes the place */
+.dm-first { grid-column: 1; grid-row: 2; align-self: start; display: grid; gap: 8px; }
+.dm-first p { margin: 0; }
+.dm-first .big { font-size: 18px; }
 
 /* a narrow window (the app opens at 1400 × 860 and goes down to 900 × 600, tauri.conf.json): the side columns narrow and the conditions take two rows */
 @media (width < 1200px) {

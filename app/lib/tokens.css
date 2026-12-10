@@ -4,6 +4,10 @@
    relative to this file. DESIGN.md §1 says what each token is for; app/test/design-tokens.test.js holds the one copy.
    --tex's url() is resolved against the stylesheet that USES var(--tex), not this one (measured in Chrome, L315): ../themes/ is right from app/lib/*.css and
    app/home/*.css, and wrong from app/index.html's own <style>, so var(--tex) is used only there (app/test/home-windows.test.js holds it). */
+/* The hub direction's bundled faces (L320): @font-face only, files in this folder's fonts/ (fonts/fonts.css says whose, and their licence); an import
+   must come before every rule. Only the hub look names them (app/themes/hub.css), so no other look downloads one. */
+@import url(fonts/fonts.css);
+
 /* SIGIL (2026-10-14): elegant minimalism with an esoteric-techno feel. Black and bone, hairline borders, ONE accent (pale ultraviolet); the warning
    colours stay their own hues so a red still reads as a red. Display type is Bahnschrift (on every Windows, already the dashboard's), numbers are
    Cascadia Mono; nothing is fetched, the app runs offline. Every colour below is a token: a panel never names a hue of its own. */

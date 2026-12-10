@@ -536,6 +536,17 @@ fn acs_running() -> bool {
     { false }
 }
 
+/// Content Manager as a launch finds it: find_cm over the AC folder, the Desktop and Downloads. home_scan asks the same, so the hub draws
+/// cm_not_found before DRIVE is pressed (L320).
+pub fn cm_for(app: &tauri::AppHandle, data: &Path, ac: Option<&Path>) -> Option<PathBuf> {
+    use tauri::Manager;
+    let mut places: Vec<PathBuf> = Vec::new();
+    if let Some(a) = ac { places.push(a.to_path_buf()); }
+    if let Ok(d) = app.path().desktop_dir() { places.push(d); }
+    if let Ok(d) = app.path().download_dir() { places.push(d); }
+    find_cm(data, &cm_from_registry, &places)
+}
+
 /// GO. Async: it reads the registry and the process list, which must not hold the window's thread.
 #[tauri::command(async)]
 pub fn launch_race(app: tauri::AppHandle, spec: RaceSpec) -> Launched {
@@ -544,11 +555,7 @@ pub fn launch_race(app: tauri::AppHandle, spec: RaceSpec) -> Launched {
         let data = super::data_dir(&app).map_err(|e| fail(Kind::WriteFailed, e))?;
         let ac = super::ac::root_or_find(&data, &super::ac::steam_path).map_err(|e| fail(Kind::AcNotFound, e))?;
         let docs = app.path().document_dir().ok().map(|d| d.join("Assetto Corsa"));
-        let mut places: Vec<PathBuf> = Vec::new();
-        if let Some(a) = &ac { places.push(a.clone()); }
-        if let Ok(d) = app.path().desktop_dir() { places.push(d); }
-        if let Ok(d) = app.path().download_dir() { places.push(d); }
-        let cm = find_cm(&data, &cm_from_registry, &places);
+        let cm = cm_for(&app, &data, ac.as_deref());
         let env = Env { data: &data, ac: ac.as_deref(), docs: docs.as_deref(), cm: cm.as_deref(), ac_running: acs_running(), send_assists: SEND_ASSISTS };
         let p = launch_with(&spec, &env, &RealStarter)?;
         *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(p);

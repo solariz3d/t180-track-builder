@@ -35,7 +35,9 @@ function control(s, item, note) {
   }
   if (row.kind === 'number' && row.min != null && row.max != null) {
     const out = h('output', {}, String(value));
-    const r = h('input', { type: 'range', min: row.min, max: row.max, step: row.step || (row.int || row.scale === 100 ? 1 : 'any'), value, 'aria-label': row.label,
+    // the step is the value's own resolution (a whole number, a whole percent, or any). The schema's `step` is CM's TickFrequency, which in CM
+    // only draws tick marks; as a range input's step it snapped his values (Saturation 110 shown as 108, L320; home-settings-page.test.js)
+    const r = h('input', { type: 'range', min: row.min, max: row.max, step: row.int || row.scale === 100 ? 1 : 'any', value, 'aria-label': row.label,
       oninput: (e) => { out.textContent = e.target.value; }, onchange: (e) => tell(s.set(row, Number(e.target.value))) });
     return h('div', { class: 'hs-level' }, r, out);
   }

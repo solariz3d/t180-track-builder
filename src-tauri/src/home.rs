@@ -1,7 +1,7 @@
 // home.rs (L315, the hub's P1): the NATIVE READS behind Home/Drive. READ ONLY: nothing here writes, moves or creates anything in
 // Assetto Corsa's folder or in Documents\Assetto Corsa (a test checks a scan leaves the tree byte-for-byte as it was).
 //
-//   home_scan  -> { ac_root | null, cars: [...], tracks: [...] }: the T-180 cars and tracks in <AC>/content, each with its ui json's
+//   home_scan  -> { ac_root | null, cars: [...], tracks: [...], cm_found }: the T-180 cars and tracks in <AC>/content, each with its ui json's
 //                 fields the Drive panel shows and the paths of its ui images. The AC folder comes from ac.rs root_or_find (the
 //                 remembered one, else Steam's; found through Steam it is remembered in the APP's data folder, as the builder does).
 //   home_media -> { replays: [...], screenshots: [...] }: Documents\Assetto Corsa\replay (*.acreplay, and one level of sub-folders,
@@ -80,7 +80,11 @@ pub struct Track {
 }
 
 #[derive(serde::Serialize, Debug, PartialEq)]
-pub struct Scan { pub ac_root: Option<String>, pub cars: Vec<Car>, pub tracks: Vec<Track> }
+pub struct Scan {
+    pub ac_root: Option<String>, pub cars: Vec<Car>, pub tracks: Vec<Track>,
+    /// whether launch.rs would find Content Manager (home_scan fills it; scan() leaves it unsaid): the hub's cm_not_found state (L320)
+    #[serde(skip_serializing_if = "Option::is_none")] pub cm_found: Option<bool>,
+}
 
 #[derive(serde::Serialize, Debug, PartialEq, Clone)]
 pub struct MediaFile { pub name: String, pub path: String, pub mtime: u64, pub size: u64, pub category: Option<String> }
@@ -203,13 +207,13 @@ pub fn read_track(dir: &Path, id: &str, pins: &[&str]) -> Option<Track> {
 /// The T-180 cars and tracks under `root`'s content folder. No root: ac_root null and both lists empty. A root with no content
 /// folder lists nothing (not an error: the page shows the empty state).
 pub fn scan(root: Option<&Path>, pins: &[&str], car_pins: &[&str]) -> Scan {
-    let Some(root) = root else { return Scan { ac_root: None, cars: Vec::new(), tracks: Vec::new() } };
+    let Some(root) = root else { return Scan { ac_root: None, cars: Vec::new(), tracks: Vec::new(), cm_found: None } };
     let content = root.join("content");
     let cars = sub_dirs(&content.join("cars")).into_iter()
         .filter_map(|id| read_car(&content.join("cars").join(&id), &id, car_pins)).collect();
     let tracks = sub_dirs(&content.join("tracks")).into_iter()
         .filter_map(|id| read_track(&content.join("tracks").join(&id), &id, pins)).collect();
-    Scan { ac_root: Some(s(root)), cars, tracks }
+    Scan { ac_root: Some(s(root)), cars, tracks, cm_found: None }
 }
 
 fn media_in(dir: &Path, exts: &[&str], category: Option<&str>, out: &mut Vec<MediaFile>) {
@@ -240,10 +244,14 @@ pub fn media(docs: &Path) -> Media {
     Media { replays, screenshots }
 }
 
-#[tauri::command]
+/// Async since L320: it asks launch.rs cm_for, which reads the registry (a reg.exe), as launch_race does; that must not hold the window's thread.
+#[tauri::command(async)]
 pub fn home_scan(app: tauri::AppHandle) -> Result<Scan, String> {
-    let root = crate::ac::root_or_find(&crate::data_dir(&app)?, &crate::ac::steam_path)?;
-    Ok(scan(root.as_deref(), PINNED_TRACKS, PINNED_CARS))
+    let data = crate::data_dir(&app)?;
+    let root = crate::ac::root_or_find(&data, &crate::ac::steam_path)?;
+    let mut found = scan(root.as_deref(), PINNED_TRACKS, PINNED_CARS);
+    found.cm_found = Some(crate::launch::cm_for(&app, &data, root.as_deref()).is_some());
+    Ok(found)
 }
 
 #[tauri::command]
@@ -439,7 +447,7 @@ mod tests {
 
     #[test]
     fn no_ac_root_and_an_empty_root_list_nothing() {
-        assert_eq!(scan(None, PINNED_TRACKS, PINNED_CARS), Scan { ac_root: None, cars: vec![], tracks: vec![] });
+        assert_eq!(scan(None, PINNED_TRACKS, PINNED_CARS), Scan { ac_root: None, cars: vec![], tracks: vec![], cm_found: None });
         let d = tmp("empty");
         let sc = scan(Some(&d), PINNED_TRACKS, PINNED_CARS);
         assert_eq!(sc.ac_root.as_deref(), Some(s(&d).as_str()));
