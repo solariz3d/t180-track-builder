@@ -32,6 +32,7 @@ mod home;
 mod launch;
 mod stats;
 mod settings;
+mod world;
 
 const TRACK_EXT: &str = "t180track";
 const LIBRARY_FILE: &str = "library.t180lib";
@@ -983,7 +984,8 @@ pub fn run() {
             list_reference_tracks, read_reference_line, read_reference_road,
             launch::launch_race, launch::launch_result, launch::set_cm_path,
             stats::home_stats,
-            settings::settings_read, settings::settings_write, settings::settings_cm_values, settings::settings_open_cm
+            settings::settings_read, settings::settings_write, settings::settings_cm_values, settings::settings_open_cm,
+            world::world_car, world::world_read
         ])
         .run(tauri::generate_context!())
         .expect("error while running the T-180 Track Builder");
