@@ -11,12 +11,9 @@
 
 [hidden] { display: none !important; }
 
-/* THE HUB: the bar, then the stage; on Drive the race column (#left, the builder's side panel) stands on the right, as in the r2 mock (addendum 5) */
-body { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: 44px minmax(0, 1fr); height: 100vh; }
+/* THE HUB: the bar, then the stage, the whole width (the race column, #left, went with L318: Drive is a mode layer over the world, drive/drive.css) */
+body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr); height: 100vh; }
 #stage { grid-column: 1; grid-row: 2; }
-#left { grid-column: 2; grid-row: 2; }
-body:not([data-tab="drive"]) #left { display: none; }
-body:not([data-tab="drive"]) #stage { grid-column: 1 / -1; }
 .disp { font-family: var(--display); font-weight: 600; display: inline-block; line-height: 1.1; }
 .dim { color: var(--dim); }
 .lab { font: 400 11px var(--display); letter-spacing: .06em; color: var(--dim); }
@@ -28,17 +25,13 @@ body:not([data-tab="drive"]) #stage { grid-column: 1 / -1; }
 .tab[aria-selected="true"], .mode[aria-pressed="true"] { color: var(--text); background: var(--accent-dim); box-shadow: 0 -1px 0 var(--accent) inset; }
 #status { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; display: flex; gap: 8px; align-items: center; }
 
-/* THE RACE COLUMN (#left, on the right): the session buttons, their settings in the builder's field rows, the grid in a race, then DRIVE at its foot */
-#left { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 14px; border-left: 1px solid var(--hair); }
+/* THE SESSION'S CONTROLS, in the Drive mode's panels (drive/layer.js): the session buttons, the field rows' number and level fields, the grid list, DRIVE */
 .modes { display: flex; gap: 4px; flex: none; }
 .mode { --slab-h: 34px; flex: 1; height: 34px; padding: 0 6px; }
-#left > .pickers { margin-top: 14px; flex: none; }
-#left .picker { grid-template-columns: 96px minmax(0, 1fr); }
 .picker .num { display: flex; gap: 8px; align-items: center; }
 .picker .num input { width: 72px; }
 .picker .level { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 10px; align-items: center; }
 .picker .level output { text-align: right; }
-.grid-box { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .grid-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
 .grid-list li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 8px; background: var(--raise); border-radius: var(--r1); }
 .grid-list li .p, .grid-list li .lv { color: var(--dim); }
@@ -62,58 +55,17 @@ body:not([data-tab="drive"]) #stage { grid-column: 1 / -1; }
 /* a card: the panel surface with a hairline edge, r3 (DESIGN.md §4); the look's tile stays on the bar, the side panel and the menus (§1) */
 .card { background: var(--panel); border: 1px solid var(--hair); border-radius: var(--r3); padding: 12px 16px 14px; }
 
-/* DRIVE (the r2 mock): the car and the track side by side, large, then the conditions strip, then the stats strip */
-.drive-page { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: 12px; height: 100%; min-height: 470px; }
-.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; min-height: 0; }
-.obj { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; min-height: 0; min-width: 0; }
-.obj > .top { display: flex; gap: 12px; align-items: flex-end; justify-content: space-between; min-width: 0; }
-.obj .who { min-width: 0; }
-.obj .name { font-size: 24px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; }
-.obj .top .picker { flex: 0 1 200px; min-width: 120px; grid-template-columns: auto minmax(0, 1fr); }
-.obj .foot { display: flex; gap: 10px; align-items: center; min-width: 0; }
-.obj .meta { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.obj .frame { position: relative; min-height: 150px; }
-/* Change car and Change track: the builder's drop-down, opening upward over the picture (the strips are under it) */
+/* Change car and Change track: the builder's drop-down, opening upward */
 .chooser { flex: none; }
 .chooser > .more-menu { top: auto; bottom: calc(100% + 4px); left: 0; right: auto; }
-/* THE CAR SLOT (addendum 1, his 02:43; resized by addendum 5's r2 layout): a viewport with its own id, #car-stage, that fills its card's picture frame. Its size is
-   the layout's, never its content's (contain: strict), so a still or L316's canvas inside it moves nothing; 453 x 397 at 1400 x 860 (measured, headless). No
-   context menu on it (page.js) */
-#car-stage { position: absolute; inset: 0; contain: strict; overflow: hidden; background: var(--ink); border-radius: var(--r2); display: grid; place-items: center; color: var(--dim); text-align: center; }
-#car-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
-.view { position: absolute; inset: 0; overflow: hidden; background: var(--ink); border-radius: var(--r2); display: grid; place-items: center; text-align: center; color: var(--dim); }
-.view img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
-.sweep { position: absolute; top: -10%; bottom: -10%; left: 0; width: 70px; background: color-mix(in srgb, var(--text) 22%, transparent); transform: translateX(-240px) skewX(-12deg); pointer-events: none; }   /* at rest far enough left that its skewed top corner stays out of a frame up to 700 px tall */
-/* the strips: cells side by side, each a label over its value, a hairline between */
-.strip { display: flex; flex-wrap: wrap; align-items: stretch; padding: 0; min-width: 0; }
-.strip .cell { display: grid; align-content: start; gap: 4px; padding: 10px 16px 12px; border-right: 1px solid var(--hair); min-width: 0; }
-.strip .cell:last-child { border-right: 0; }
-.strip .cell .v { font-size: 18px; white-space: nowrap; }
-.strip .cell .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 28ch; }
-#conditions .time { width: 240px; }
-#conditions .time output { font-size: 18px; }
-#conditions .picker { grid-template-columns: auto; gap: 4px; min-width: 180px; }
-#result .cell.say { flex: 1 1 280px; }
-#result .live { color: var(--accent); font-weight: 600; }
-#result .bad { color: var(--bad-text, var(--bad)); font-weight: 600; }
-#result .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* the light sweep (page.js sweep(), 450 ms) across a .sweep element the world carries; at rest far enough left that its skewed top corner stays out of a frame up to 700 px tall */
+.sweep { position: absolute; top: -10%; bottom: -10%; left: 0; width: 70px; background: color-mix(in srgb, var(--text) 22%, transparent); transform: translateX(-240px) skewX(-12deg); pointer-events: none; }
 
-/* the states that stop DRIVE, over the stage */
-.state { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; background: var(--bg); padding: 16px; }
-.state .card { width: min(620px, 100%); display: grid; gap: 10px; padding: 22px 26px; }
-.state p { margin: 0; max-width: 62ch; }
-.state .why { color: var(--bad-text, var(--bad)); }
-.state .big { font-size: 24px; }
-.state .row { display: flex; gap: 6px; flex-wrap: wrap; }
-.state code { font-family: var(--mono); color: var(--dim); word-break: break-all; }
-
-/* BUILD and the "next" panels */
+/* the "next" panels */
 .center { display: grid; place-items: center; height: 100%; }
 .center .card { width: min(620px, 100%); display: grid; gap: 12px; padding: 24px 28px; }
 .center p { margin: 0; max-width: 60ch; }
 .center .big { font-size: 24px; }
-.center .fx { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px 12px; align-items: center; padding-top: 12px; border-top: 1px solid var(--hair); }
-.center .fx > span { color: var(--dim); }
 label.ck { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
 
 /* the tach: a needle sweep while a scan runs, never idle */
@@ -131,6 +83,18 @@ label.ck { display: inline-flex; gap: 8px; align-items: center; cursor: pointer;
 .lines i { position: absolute; left: 100%; height: 2px; width: 40%; background: var(--text); }
 .lines i:nth-child(3n) { background: var(--accent); height: 3px; } .lines i:nth-child(4n) { width: 25%; }
 
-/* a narrow window: the race column narrows, the tabs and the cells tighten */
-@media (width < 1200px) { body { grid-template-columns: minmax(0, 1fr) 300px; } .tab { padding: 0 10px; } .obj .name { font-size: 18px; } .strip .cell { padding: 8px 12px 10px; } }
+/* THE WORLD SLOT (#drive-world, made by page.js, laid out by drive/drive.css): until the world is ready it is the placeholder, and whatever the world has
+   put in it is hidden, so a half-loaded world never shows (page.js sets data-placeholder="false" when it is ready) */
+#drive-world[data-placeholder="true"] > * { visibility: hidden; }
+
+/* THE INTRO (intro/intro.js, L319): over the stage while the first loads run, on the look's ground; a click or a key skips it, and it fades out (180 ms,
+   intro.js FADE_MS) when they are done. The canvas takes its colours and its font from the hidden .ink spans, so it names no colour */
+.intro { position: absolute; inset: 0; z-index: 40; background: var(--bg); cursor: pointer; opacity: 1; transition: opacity 180ms ease-out; }
+.intro.out { opacity: 0; pointer-events: none; }
+.intro canvas { display: block; width: 100%; height: 100%; }
+.intro .ink { position: absolute; visibility: hidden; font-family: var(--display); }
+.intro .ink.bg { color: var(--bg); } .intro .ink.text { color: var(--text); } .intro .ink.dim { color: var(--dim); } .intro .ink.accent { color: var(--accent); }
+
+/* a narrow window: the tabs tighten */
+@media (width < 1200px) { .tab { padding: 0 10px; } }
 @media (prefers-reduced-motion: reduce) { .page .streak { display: none; } }
