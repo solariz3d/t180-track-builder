@@ -331,9 +331,9 @@ mod tests {
     fn fake_ac(d: &Path) -> PathBuf {
         let ac = d.join("ac");
         let c = ac.join("content").join("cars");
-        put(&c.join("ma_t180_grx").join("ui").join("ui_car.json"), r#"{"name":"GRX","brand":"Mach","country":"Japan","class":"race"}"#);
-        put(&c.join("ma_t180_grx").join("ui").join("badge.png"), "png");
-        put(&c.join("ma_t180_grx").join("skins").join("grx").join("preview.jpg"), "jpg");
+        put(&c.join("mm_t180_mock").join("ui").join("ui_car.json"), r#"{"name":"GRX","brand":"Mach","country":"Japan","class":"race"}"#);
+        put(&c.join("mm_t180_mock").join("ui").join("badge.png"), "png");
+        put(&c.join("mm_t180_mock").join("skins").join("grx").join("preview.jpg"), "jpg");
         put(&c.join("xx_T180_case").join("ui").join("ui_car.json"), r#"{"name":"Case"}"#);
         put(&c.join("ks_ferrari_f40").join("ui").join("ui_car.json"), r#"{"name":"F40","tags":["t180"]}"#);
         let t = ac.join("content").join("tracks");
@@ -357,8 +357,8 @@ mod tests {
         let d = tmp("cars");
         let sc = scan(Some(&fake_ac(&d)), PINNED_TRACKS, PINNED_CARS);
         let got: Vec<(String, Vec<String>)> = sc.cars.iter().map(|c| (c.id.clone(), c.matched.clone())).collect();
-        assert_eq!(got, vec![("ks_ferrari_f40".to_string(), vec!["tag".to_string()]), ("ma_t180_grx".into(), vec!["id".into()]), ("xx_T180_case".into(), vec!["id".into()])]);
-        let grx = sc.cars.iter().find(|c| c.id == "ma_t180_grx").unwrap();
+        assert_eq!(got, vec![("ks_ferrari_f40".to_string(), vec!["tag".to_string()]), ("mm_t180_mock".into(), vec!["id".into()]), ("xx_T180_case".into(), vec!["id".into()])]);
+        let grx = sc.cars.iter().find(|c| c.id == "mm_t180_mock").unwrap();
         assert_eq!((grx.name.as_deref(), grx.brand.as_deref(), grx.country.as_deref()), (Some("GRX"), Some("Mach"), Some("Japan")));
         assert!(grx.badge.as_deref().unwrap().ends_with("badge.png"));
         assert_eq!(grx.skins.len(), 1);
@@ -523,7 +523,7 @@ mod tests {
     /// An AC folder with one picture inside content/ and one beside content/ (inside the root, outside content).
     fn image_tree(d: &Path) -> PathBuf {
         let ac = d.join("ac");
-        put(&ac.join("content").join("cars").join("ma_t180_grx").join("skins").join("grx").join("preview.jpg"), "Man");
+        put(&ac.join("content").join("cars").join("mm_t180_mock").join("skins").join("grx").join("preview.jpg"), "Man");
         put(&ac.join("secret.png"), "S");
         put(&d.join("elsewhere").join("x.png"), "X");
         ac
@@ -539,7 +539,7 @@ mod tests {
     fn home_image_answers_a_picture_inside_content() {
         let d = tmp("img-ok");
         let ac = image_tree(&d);
-        let p = ac.join("content").join("cars").join("ma_t180_grx").join("skins").join("grx").join("preview.jpg");
+        let p = ac.join("content").join("cars").join("mm_t180_mock").join("skins").join("grx").join("preview.jpg");
         assert_eq!(image_data_url(&ac, &p).unwrap(), "data:image/jpeg;base64,TWFu");
     }
 
