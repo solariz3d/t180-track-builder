@@ -5,7 +5,8 @@
 //                       is not collider.kn5: an "_active" folder names its kn5 after the base car, so the name is not the folder's) and each skin's
 //                       picture files (dds, png, jpg, jpeg), every path absolute and canonical. A skin file replaces the kn5's texture of the same name.
 //   world_read(path) -> the file's bytes, raw (tauri::ipc::Response): ONLY a file world_car could have named, the car kn5 or a picture directly in
-//                       skins/<id>/, whose canonical path lies under <AC root>/content/cars/<one folder>/, up to READ_MAX_BYTES. Anything else is
+//                       skins/<id>/, whose canonical path lies under <AC root>/content/cars/<one folder>/, that folder a T-180 car by the scan's
+//                       own test (home.rs read_car; L320 E), up to READ_MAX_BYTES. A network path is refused before it is looked up. Anything else is
 //                       refused with an Err string that says why. Off the page's thread: a car's kn5 is up to about 110 MB (D, 2026-12-09).
 //
 // The AC folder is home_scan's (ac.rs root_or_find); with none known, every path is refused.
@@ -60,6 +61,7 @@ pub fn car_files(root: &Path, path: &Path) -> Result<CarFiles, String> {
 
 /// The file world_read may hand over, or why not: the car kn5 of a car folder, or a picture directly in one of its skins/<id>/.
 pub fn readable(root: &Path, path: &Path) -> Result<PathBuf, String> {
+    not_remote(path)?;
     let cars = cars_dir(root)?;
     let p = fs::canonicalize(path).map_err(|e| format!("refused: {}: {e}", path.display()))?;
     if !p.starts_with(&cars) { return Err(format!("refused: {} is not inside the AC folder's content\\cars", path.display())); }
@@ -69,8 +71,23 @@ pub fn readable(root: &Path, path: &Path) -> Result<PathBuf, String> {
     let parent_is = |name: &str, up: usize| p.ancestors().nth(up).and_then(|a| a.file_name()).and_then(|n| n.to_str()).map(|n| n.eq_ignore_ascii_case(name)).unwrap_or(false);
     let ok = (depth == 2 && is_car_kn5(&p)) || (depth == 4 && parent_is("skins", 2) && PICTURE_EXT.contains(&ext_of(&p).as_str()));
     if !ok { return Err(format!("refused: {} is not a car's kn5 or a skin's picture", path.display())); }
+    let car = p.ancestors().find(|a| a.parent() == Some(cars.as_path()));
+    let t180 = car.and_then(|c| c.file_name().and_then(|n| n.to_str()).map(|id| crate::home::read_car(c, id, crate::home::PINNED_CARS).is_some()));
+    if t180 != Some(true) { return Err(format!("refused: {} is not a T-180 car's file (the scan's test, home.rs read_car)", path.display())); }
     if md.len() > READ_MAX_BYTES { return Err(format!("refused: {} is {} bytes, over the {} byte cap", path.display(), md.len(), READ_MAX_BYTES)); }
     Ok(p)
+}
+
+/// A path on a network share (\\host\share, \\?\UNC\, \\.\) is refused before any file-system call: canonicalize would reach out to that host.
+fn not_remote(path: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        if let Some(Component::Prefix(pr)) = path.components().next() {
+            if !matches!(pr.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)) { return Err(format!("refused: {} is not on a local drive", path.display())); }
+        }
+    }
+    Ok(())
 }
 
 fn ac_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -170,6 +187,33 @@ mod tests {
         assert_eq!(walk(&d), before);
         let _ = fs::remove_dir_all(&d);
     }
+    #[test]
+    fn a_car_folder_that_is_not_a_t180_car_is_refused_and_one_the_scan_counts_by_its_tag_is_read() {
+        let d = tmp("plain"); let ac = fake(&d); let cars = ac.join("content").join("cars");
+        let plain = cars.join("ks_plain");
+        put(&plain.join("plain.kn5"), b"kn5"); put(&plain.join("skins").join("a").join("body.dds"), b"DDS");
+        put(&plain.join("ui").join("ui_car.json"), br#"{"name":"Plain","tags":["street"]}"#);
+        for f in [plain.join("plain.kn5"), plain.join("skins").join("a").join("body.dds")] {
+            let e = readable(&ac, &f).unwrap_err();
+            assert!(e.starts_with("refused:") && e.contains("not a T-180 car"), "{} gave {e}", f.display());
+        }
+        let tagged = cars.join("ks_tagged");   // no t180 in its id: home.rs read_car counts it by its tag, so the world may read it
+        put(&tagged.join("tagged.kn5"), b"kn5"); put(&tagged.join("ui").join("ui_car.json"), br#"{"name":"Tagged","tags":["T-180"]}"#);
+        assert!(readable(&ac, &tagged.join("tagged.kn5")).is_ok());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn a_network_share_path_is_refused_before_it_is_looked_up() {
+        let d = tmp("unc"); let ac = fake(&d);
+        for p in [r"\\example.invalid\share\t180_x\t180_x.kn5", r"\\?\UNC\example.invalid\share\t180_x.kn5", r"\\.\pipe\t180_x.kn5"] {
+            let e = readable(&ac, Path::new(p)).unwrap_err();
+            assert!(e.starts_with("refused:") && e.contains("not on a local drive"), "{p} gave {e}");
+        }
+        let _ = fs::remove_dir_all(&d);
+    }
+
     fn walk(d: &Path) -> Vec<(String, Vec<u8>)> {
         let mut out = Vec::new(); let mut st = vec![d.to_path_buf()];
         while let Some(p) = st.pop() { for e in fs::read_dir(&p).unwrap().filter_map(|e| e.ok()) { let q = e.path(); if q.is_dir() { st.push(q.clone()); out.push((s(&q), vec![])); } else { out.push((s(&q), fs::read(&q).unwrap())); } } }
