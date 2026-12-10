@@ -377,3 +377,58 @@ test('a track chosen by hand while the pictures are read wins; with no real pict
   const broken = createHomeController({ invoke: mock(PICS).invoke });
   await broken.scan(); assert.equal(await broken.preferShownTrack(async () => { throw new Error('no canvas'); }), 'a', 'a check that throws reads as not real');
 });
+
+// ---- the round-2 states (L320): Content Manager not found before DRIVE, and the first run ----
+test('a scan that says Content Manager was not found blocks DRIVE as cm_not_found, after AC and before the content; one that says nothing does not', async () => {
+  const nocm = createHomeController({ invoke: mock({ home_scan: { ...SCAN, cm_found: false } }).invoke });
+  await nocm.scan();
+  assert.equal(nocm.blocked(), 'cm_not_found');
+  assert.equal(nocm.spec(), null);
+  const both = createHomeController({ invoke: mock({ home_scan: { ac_root: null, cars: [], tracks: [], cm_found: false } }).invoke });
+  await both.scan();
+  assert.equal(both.blocked(), 'ac_not_found', 'no AC is said first');
+  const empty = createHomeController({ invoke: mock({ home_scan: { ...SCAN, cars: [], cm_found: false } }).invoke });
+  await empty.scan();
+  assert.equal(empty.blocked(), 'cm_not_found', 'CM is said before the content');
+  for (const cm_found of [true, undefined]) {
+    const h = createHomeController({ invoke: mock({ home_scan: { ...SCAN, cm_found } }).invoke });
+    await h.scan();
+    assert.equal(h.blocked(), null, `cm_found ${cm_found}: an older native side that does not say is not blocked`);
+  }
+});
+
+test('setCmPath hands the path to set_cm_path and rescans; a refusal comes back in its own words and nothing is rescanned', async () => {
+  let found = false;
+  const m = mock({ home_scan: () => ({ ...SCAN, cm_found: found }), set_cm_path: (a) => { found = true; return a.path; } });
+  const h = createHomeController({ invoke: m.invoke });
+  await h.scan();
+  assert.equal(h.blocked(), 'cm_not_found');
+  assert.deepEqual(await h.setCmPath('  D:\\CM\\Content Manager.exe '), { ok: true });
+  assert.deepEqual(m.calls.find(([c]) => c === 'set_cm_path'), ['set_cm_path', { path: 'D:\\CM\\Content Manager.exe' }]);
+  assert.equal(m.calls.filter(([c]) => c === 'home_scan').length, 2);
+  assert.equal(h.blocked(), null);
+  const r = mock({ home_scan: { ...SCAN, cm_found: false }, set_cm_path: new Error('D:\\x.exe is not a Content Manager.exe that exists') });
+  const g = createHomeController({ invoke: r.invoke });
+  await g.scan();
+  assert.deepEqual(await g.setCmPath('D:\\x.exe'), { ok: false, message: 'D:\\x.exe is not a Content Manager.exe that exists' });
+  assert.equal(r.calls.filter(([c]) => c === 'home_scan').length, 1);
+  assert.deepEqual(await g.setCmPath('   '), { ok: false, message: 'Give the path to Content Manager.exe' });
+  assert.equal(r.calls.filter(([c]) => c === 'set_cm_path').length, 1, 'an empty path is not sent');
+});
+
+test('the first run is a hub with nothing saved: it says so until welcomed, and once welcomed (or once anything is saved) never again', async () => {
+  const store = memStore();
+  const h = createHomeController({ invoke: mock().invoke, store });
+  assert.equal(h.state.firstRun, true);
+  await h.scan();
+  assert.equal(h.state.firstRun, true, 'a scan alone does not end it');
+  h.welcomed();
+  assert.equal(h.state.firstRun, false);
+  assert.ok(store.m.has(STORE_KEY));
+  assert.equal(createHomeController({ invoke: mock().invoke, store }).state.firstRun, false, 'the next opening is not a first run');
+  const before = memStore({ [STORE_KEY]: JSON.stringify({ car: 't180_a' }) });
+  assert.equal(createHomeController({ invoke: mock().invoke, store: before }).state.firstRun, false, 'a hub with a saved choice is not new');
+  assert.equal(createHomeController({ invoke: mock().invoke }).state.firstRun, false, 'with no store nothing is known, so no first run is claimed');
+  const blocked = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
+  assert.equal(createHomeController({ invoke: mock().invoke, store: blocked }).state.firstRun, false, 'a store that cannot be read is not a first run every time');
+});

@@ -8,7 +8,7 @@
 // so the world can replace the placeholder without moving the mode; mount({ world }) takes a world element the hub already has and draws no placeholder.
 // The mode keeps the centre clear for the car, with few panels (his 11:09, "way too much clutter"): the car and track with the stats line at the top left,
 // the session's tabs and fields at the top right, the conditions along the bottom, presets and DRIVE in the bottom-right corner, and the last result on
-// the left only when there is one. The less-used controls fold away behind one button each (the grid, the car and the rules, the wind). Its root takes
+// the left only when there is one (or, on the hub's first run, a short welcome in that place, L320). The less-used controls fold away behind one button each (the grid, the car and the rules, the wind). Its root takes
 // no pointer events, only its panels do, so a press on the centre reaches the world. A later mode (the Livery editor) replaces this root whole and the
 // world stays (unmount()). Every control is the builder's (app/lib/chrome.css, DESIGN.md §5) and the layout is drive.css's, on the builder's tokens.
 //
@@ -20,6 +20,9 @@
 //     backdrop      optional (look) -> picture URL or null: the placeholder's full-bleed picture for the look worn (<html data-theme>, 'sigil' when none),
 //                   asked again when the look changes; the pictures are the world's (A's), so this folder ships none
 //   mode.session    the session (session.js); mode.drive() presses DRIVE; mode.unmount() takes the mode out and stops its timers
+// THE ROUND-2 STATES (L320; brief t180_home_launcher.md, "draw the missing states (CM or AC not found, first run)"): Content Manager not found is drawn
+// as a state BEFORE DRIVE (home_scan's cm_found), with a field for the path to Content Manager.exe (launch.rs set_cm_path, remembered); the first run
+// (home.state.firstRun: nothing saved yet) is a welcome in the result's place, off the centre, until "Got it".
 (function () {
 'use strict';
 const H = () => window.T180Home, D = () => window.T180Drive;
@@ -28,6 +31,9 @@ const POLL_MS = 3000;
 const STATES = {   // the states that stop DRIVE, drawn over the mode (moved from page.js, L315)
   ac_not_found: () => ({ lab: 'Assetto Corsa', title: 'Assetto Corsa was not found', why: 'The hub looks for it through Steam, the same way the Track Builder does, and found no install.',
     text: 'If it is installed somewhere Steam does not say, open the Track Builder and give it the folder once (Install to Assetto Corsa asks for it); the hub reads the same setting. Then Rescan.', code: '' }),
+  cm_not_found: () => ({ lab: 'Content Manager', title: 'Content Manager was not found', cm: true,
+    why: 'The hub starts every race through Content Manager, and found none: not one it remembers, not the one Windows opens acmanager: links with, and no Content Manager.exe in your Assetto Corsa folder, on the Desktop or in Downloads.',
+    text: 'Install Content Manager and Rescan, or give the hub the full path to your Content Manager.exe once; it is remembered.', code: '' }),
   no_cars: (st) => ({ lab: 'Content', title: 'No T-180 cars installed', why: 'Assetto Corsa is here, but no car in it has t180 in its id.', text: 'Install the T-180 cars, then Rescan.', code: st.scan.acRoot }),
   no_tracks: (st) => ({ lab: 'Content', title: 'No T-180 tracks installed', why: 'Assetto Corsa is here, but no track in it is a T-180 track.', text: 'Export a track from the Track Builder, or install a T-180 track, then Rescan.', code: st.scan.acRoot }),
   scan_failed: (st) => ({ lab: 'The hub', title: st.scan.error && st.scan.error.kind === 'no_native' ? 'The hub cannot read your install yet' : 'The scan failed',
@@ -69,6 +75,12 @@ const MARKUP = `
   <p class="dm-meta" data-k="st-why"></p>
 </section>
 <section class="dm-panel dm-result" data-k="result" aria-label="the last result" aria-live="polite" hidden></section>
+<section class="dm-panel dm-first" data-k="first" aria-label="first run" hidden>
+  <span class="lab">First run</span><span class="disp big">Welcome to the T-180 Hub</span>
+  <p data-k="first-found"></p>
+  <p>Pick a car and a track at the top left and the session at the top right, then press DRIVE (Ctrl+G). Content Manager starts Assetto Corsa with that race, and the result comes back here.</p>
+  <div class="row"><button data-k="first-ok">Got it</button></div>
+</section>
 <section class="dm-panel dm-session" aria-label="the session">
   <div class="modes" role="group" aria-label="session">
     <button class="mode" data-mode="practice">Practice</button><button class="mode" data-mode="hotlap">Hotlap</button><button class="mode" data-mode="race">Race</button>
@@ -121,6 +133,8 @@ const MARKUP = `
 <div class="dm-state" data-k="state" hidden><div class="card">
   <div class="lab" data-k="ds-lab"></div><span class="disp big" data-k="ds-title"></span>
   <p class="why" data-k="ds-why"></p><p data-k="ds-text"></p><code data-k="ds-code"></code>
+  <div class="row dm-cm" data-k="ds-cm" hidden><input type="text" data-k="ds-cm-path" placeholder="C:\\…\\Content Manager.exe" spellcheck="false" aria-label="the path to Content Manager.exe"><button data-k="ds-cm-use">Use this file</button></div>
+  <p class="why" data-k="ds-cm-say" role="status"></p>
   <div class="row"><button data-k="ds-rescan">Rescan</button></div>
 </div></div>`;
 
@@ -279,6 +293,12 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     const d = s(st);
     $('ds-lab').textContent = d.lab; $('ds-title').textContent = d.title; $('ds-why').textContent = d.why; $('ds-text').textContent = d.text;
     $('ds-code').textContent = d.code || ''; $('ds-code').hidden = !d.code;
+    $('ds-cm').hidden = !d.cm;
+  }
+  function paintFirst(st) {   // the first run's welcome: only with nothing in the way (no blocking state, no result shown), off the centre
+    const show = !!st.firstRun && st.scan.status === 'done' && !STATES[home.blocked()] && $('result').hidden;
+    $('first').hidden = !show;
+    if (show) $('first-found').textContent = `In your Assetto Corsa: ${st.cars.length} T-180 ${st.cars.length === 1 ? 'car' : 'cars'} and ${st.tracks.length} T-180 ${st.tracks.length === 1 ? 'track' : 'tracks'}. Content Manager found.`;
   }
   function paintPresets(ds) {
     rows($('preset-rows'), ds.presets.map((p) => ({ value: p.name, text: p.name })), null, (name) => { $('preset-name').value = name; say(applied(session.applyPreset(ds.presets.find((p) => p.name === name)), name)); });
@@ -292,7 +312,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   }
   function paint() {
     const st = home.state, ds = session.state;
-    paintChoice(st); paintSession(st, ds); paintConditions(st, ds); paintStats(ds); paintResult(st); paintState(st); paintPresets(ds); paintDrive();
+    paintChoice(st); paintSession(st, ds); paintConditions(st, ds); paintStats(ds); paintResult(st); paintState(st); paintFirst(st); paintPresets(ds); paintDrive();
   }
 
   // ---- presets: kept in the hub, and as a file he can send ----
@@ -333,6 +353,12 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   $('weather').onchange = (e) => home.setWeather(e.target.value);
   $('trackState').onchange = (e) => session.set('trackState', e.target.value);
   $('ds-rescan').onclick = () => home.scan();
+  $('ds-cm-use').onclick = async () => {
+    const b = $('ds-cm-use'); b.disabled = true; $('ds-cm-say').textContent = '';
+    try { const r = await home.setCmPath($('ds-cm-path').value); if (!r.ok) $('ds-cm-say').textContent = r.message; } finally { b.disabled = false; }
+  };
+  $('ds-cm-path').onkeydown = (e) => { if (e.key === 'Enter') $('ds-cm-use').click(); };
+  $('first-ok').onclick = () => home.welcomed();
 
   // ---- DRIVE: the hub's start lights while the race is handed over, then the result is watched ----
   let pollTimer = null;

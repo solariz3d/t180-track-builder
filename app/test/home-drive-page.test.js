@@ -8,6 +8,10 @@
 //   2  the placeholder world is full-bleed: its box is the whole Drive page, and a picture given as the backdrop (mount({ backdrop })) covers it
 //   3  the world fills its slot: the <t180-world> element A's create() puts in #drive-world has the slot's whole box once it is ready, so its canvas is
 //      drawn at the page's size (the L319 landing on D: unstyled, it was an inline element 0 x 0, its canvas 1 x 1, and its loop never drew)
+//   4  CONTENT MANAGER NOT FOUND is drawn before DRIVE (L320, the round-2 states): with demo.js's nocm scan the state card says so with a field for the
+//      path, DRIVE is off, a path that is not Content Manager.exe is refused in words on the card, and one that is takes the state away
+//   5  THE FIRST RUN (L320): a hub with nothing saved shows its welcome at the left, never at the centre, with what the scan found; Got it takes it
+//      away; a hub with a choice saved shows none
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -32,8 +36,8 @@ const PAGE = `<!doctype html><html lang="en" data-theme="hub"><head><meta charse
 <script src="/app/home/drive/session.js"></script><script src="/app/home/drive/layer.js"></script>
 <script>
 const q = new URL(location.href).searchParams;
-const base = window.T180HomeDemo('ok');
-const store = { m: new Map(), getItem(k) { return this.m.has(k) ? this.m.get(k) : null; }, setItem(k, v) { this.m.set(k, String(v)); } };
+const base = window.T180HomeDemo(q.get('demo') || 'ok');
+const store = { m: new Map(q.get('saved') ? [['t180.home.v1', '{}']] : []), getItem(k) { return this.m.has(k) ? this.m.get(k) : null; }, setItem(k, v) { this.m.set(k, String(v)); } };
 const home = window.T180Home.createHomeController({ invoke: base.invoke, store });
 const opts = { home, invoke: base.invoke, store };
 if (q.get('backdrop')) opts.backdrop = () => q.get('backdrop');
@@ -120,4 +124,42 @@ test('row 3: the world fills its slot: the <t180-world> element in #drive-world 
     if (g.el[0] !== Math.round(g.slot[0]) || g.el[1] !== Math.round(g.slot[1])) bad.push(`${w}x${h}: the world element is ${g.el.join(' x ')}, its slot ${g.slot.map(Math.round).join(' x ')}`);
   }
   assert.deepEqual(bad, [], 'the world element in its slot');
+});
+
+test('row 4: Content Manager not found is drawn before DRIVE, with a field for its path; a wrong path is refused in words, the right one ends the state', { skip }, async () => {
+  await load(1400, 860, 'practice', '&demo=nocm');
+  const seen = () => ev(`const k = (n) => document.querySelector('[data-k="' + n + '"]');
+    return { state: !k('state').hidden, title: k('ds-title').textContent, field: !k('ds-cm').hidden && k('ds-cm').getBoundingClientRect().width > 0,
+      drive: document.getElementById('drive').disabled, say: k('ds-cm-say').textContent };`);
+  const a = await seen();
+  assert.deepEqual([a.state, a.title, a.field, a.drive], [true, 'Content Manager was not found', true, true], 'the state, its field, and DRIVE off');
+  await ev(`document.querySelector('[data-k="ds-cm-path"]').value = 'D:\\\\x\\\\other.exe'; document.querySelector('[data-k="ds-cm-use"]').click(); return true;`);
+  await sleep(500);
+  const b = await seen();
+  assert.equal(b.state, true, 'a wrong path leaves the state');
+  assert.match(b.say, /is not a Content Manager\.exe that exists/, 'and says why on the card');
+  await ev(`document.querySelector('[data-k="ds-cm-path"]').value = 'D:\\\\CM\\\\Content Manager.exe'; document.querySelector('[data-k="ds-cm-use"]').click(); return true;`);
+  for (let i = 0; i < 40; i++) { const s = await seen(); if (!s.state && !s.drive) break; await sleep(100); }   // the rescan (demo.js answers in 900 ms) holds DRIVE off while it reads
+  const c = await seen();
+  assert.deepEqual([c.state, c.drive], [false, false], 'the right path rescans: no state, DRIVE on');
+  assert.deepEqual(errors, [], 'no page errors');
+});
+
+test('row 5: the first run shows a welcome at the left, never at the centre, until Got it; a hub with a saved choice shows none', { skip }, async () => {
+  const bad = [];
+  for (const [w, h] of SIZES) {
+    await load(w, h, 'practice', '');
+    const g = await ev(`const f = document.querySelector('[data-k="first"]'), p = document.getElementById('drive-page').getBoundingClientRect(), r = f.getBoundingClientRect();
+      return { shown: !f.hidden && r.width > 0, words: f.querySelector('[data-k="first-found"]').textContent, right: r.right, centreLeft: p.left + p.width * 0.35 };`);
+    if (!g.shown) { bad.push(`${w}x${h}: no welcome on a first run`); continue; }
+    if (g.right > g.centreLeft) bad.push(`${w}x${h}: the welcome reaches the centre (right edge ${Math.round(g.right)}, centre from ${Math.round(g.centreLeft)})`);
+    if (!/T-180 cars? and \d+ T-180 tracks?/.test(g.words)) bad.push(`${w}x${h}: the welcome does not say what was found: ${g.words}`);
+    await ev(`document.querySelector('[data-k="first-ok"]').click(); return true;`);
+    await sleep(100);
+    if (await ev(`return !document.querySelector('[data-k="first"]').hidden;`)) bad.push(`${w}x${h}: Got it did not take the welcome away`);
+  }
+  await load(1400, 860, 'practice', '&saved=1');
+  if (await ev(`return !document.querySelector('[data-k="first"]').hidden;`)) bad.push('a hub with a saved choice shows the welcome');
+  assert.deepEqual(bad, [], 'the first run');
+  assert.deepEqual(errors, [], 'no page errors');
 });

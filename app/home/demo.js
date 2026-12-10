@@ -4,7 +4,8 @@
 //   ok        T-180 cars and tracks found; DRIVE hands over and the result comes back on the second read
 //   waiting   as ok, but the result never comes (the page must say it is waiting, not racing)
 //   noresult  as ok, but the native side then holds no race
-//   nocm      as ok, but launch_race answers cm_not_found
+//   nocm      as ok, but home_scan says cm_found: false (L320) and launch_race answers cm_not_found, until set_cm_path is given a path ending
+//             in Content Manager.exe (any other is refused in launch.rs's words)
 //   noac      home_scan finds no Assetto Corsa
 //   notracks  Assetto Corsa found, T-180 cars, no T-180 track
 //   nonative  every command missing, as in a build before the native side lands
@@ -52,7 +53,7 @@ const RESULT = {
   extras: [{ name: 'bestlap', time: 96911 }],
 };
 window.T180HomeDemo = function demo(scenario) {
-  let reads = 0, out = false;
+  let reads = 0, out = false, cmGiven = false;
   const missing = (cmd) => Promise.reject(new Error(`command ${cmd} not found`));
   const later = (v, ms = 250) => new Promise((r) => setTimeout(() => r(v), ms));
   return {
@@ -61,6 +62,7 @@ window.T180HomeDemo = function demo(scenario) {
       if (cmd === 'home_scan') {
         if (scenario === 'noac') return later({ ac_root: null, cars: [], tracks: [] }, 900);
         const d = scanData();
+        if (scenario === 'nocm' && !cmGiven) return later({ ...d, cm_found: false }, 900);
         return later(scenario === 'notracks' ? { ...d, tracks: [] } : d, 900);
       }
       if (cmd === 'home_image') {
@@ -70,8 +72,13 @@ window.T180HomeDemo = function demo(scenario) {
       if (cmd === 'home_stats') return later({ best: { ms: 96911, car: args && args.car, source: 'Content Manager' }, track_best: { ms: 95002, car: 't180_car_b', source: 'Assetto Corsa' }, driven_car_m: 412300, driven_track_m: 96100, notes: [] });
       if (cmd === 'home_media') return later({ replays: new Array(7).fill({ name: 'r' }), screenshots: new Array(10).fill({ name: 's' }) });
       if (cmd === 'launch_race') {
-        if (scenario === 'nocm') return later({ ok: false, kind: 'cm_not_found', message: 'Content Manager.exe was not found in the places the hub looks' }, 300);
+        if (scenario === 'nocm' && !cmGiven) return later({ ok: false, kind: 'cm_not_found', message: 'Content Manager.exe was not found in the places the hub looks' }, 300);
         out = true; reads = 0; return later({ ok: true }, 300);
+      }
+      if (cmd === 'set_cm_path') {
+        const path = String((args && args.path) || '');
+        if (!/(^|[\\/])content manager\.exe$/i.test(path)) return Promise.reject(new Error(`${path} is not a Content Manager.exe that exists`));
+        cmGiven = true; return later(path, 150);
       }
       if (cmd === 'launch_result') {
         if (!out) return later({ state: 'none', result: null });
