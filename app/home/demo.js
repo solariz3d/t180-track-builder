@@ -1,4 +1,4 @@
-// app/home/demo.js: stand-in answers for the hub's six native commands, used ONLY outside the app (no window.__TAURI__) and only when the address
+// app/home/demo.js: stand-in answers for the hub's native commands (the six of Drive and Media's six replay commands, L320), used ONLY outside the app (no window.__TAURI__) and only when the address
 // asks for one: app/home/index.html?demo=<scenario>. For the headless pictures of each state; the app itself never reaches this file's data.
 // Placeholders only: track labels, no car or track names, no art (each still is drawn here: flat bands and its own words).
 //   ok        T-180 cars and tracks found; DRIVE hands over and the result comes back on the second read
@@ -11,6 +11,8 @@
 //   nonative  every command missing, as in a build before the native side lands
 // home_stats answers in every scenario but nonative (placeholder laps and distances). And a stand-in WORLD (L319), for the intro's pictures and checks:
 // &world=<ms> is ready after that long, &world=never never is, &world=fail fails; it draws nothing (the slot shows its placeholder either way).
+// THE REPLAYS (L320): a placeholder replay folder, in memory, that replay_keep, replay_rename and replay_delete change as replays.rs would (a name with
+// [ or ] or a taken name is refused in its words); replay_play answers as CM found, but in nocm; replay_show does nothing. &replays=none gives none.
 (function () {
 'use strict';
 function still(w, h, words, hue) {
@@ -44,6 +46,13 @@ function scanData() {
   ].map((t, i) => ({ ...t, preview: pictureAt(`${ROOT}\\tracks\\${t.id}\\ui\\preview.png`, () => (t.flat ? flat(355, 200) : still(960, 540, `Preview: ${t.name}`, hues[i % 3]))) }));
   return { ac_root: 'C:\\Games\\assettocorsa', cars, tracks };
 }
+const REPLAY_DIR = 'C:\\Users\\player\\Documents\\Assetto Corsa\\replay';
+function replayFolder() {
+  const now = Date.now(), hour = 3600e3;
+  const r = (name, category, ago, mb) => ({ name, category, path: `${REPLAY_DIR}\\${category ? category + '\\' : ''}${name}.acreplay`, mtime: now - ago * hour, size: Math.round(mb * 1048576) });
+  return [r('Autosave 1', 'temp', 0.2, 41.3), r('Autosave 2', 'temp', 3, 38.9), r('Autosave 3', 'temp', 26, 12.4),
+    r('Best lap, L-S2', null, 50, 22.7), r('Race vs 7 AI, TH', null, 120, 96.1), r('Round 1', 'league', 400, 64.0)];
+}
 const RESULT = {
   track: 'l_s2-full', number_of_sessions: 1,
   players: [{ name: 'Driver', car: 't180_car_a', skin: 'skin_1' }],
@@ -54,6 +63,8 @@ const RESULT = {
 };
 window.T180HomeDemo = function demo(scenario) {
   let reads = 0, out = false, cmGiven = false;
+  let replays = new URL(location.href).searchParams.get('replays') === 'none' ? [] : replayFolder();
+  const replayAt = (p) => { const r = replays.find((x) => x.path === p); if (!r) throw new Error(`refused: ${p} is not in AC's replay folder or one folder inside it`); return r; };
   const missing = (cmd) => Promise.reject(new Error(`command ${cmd} not found`));
   const later = (v, ms = 250) => new Promise((r) => setTimeout(() => r(v), ms));
   return {
@@ -71,6 +82,24 @@ window.T180HomeDemo = function demo(scenario) {
       }
       if (cmd === 'home_stats') return later({ best: { ms: 96911, car: args && args.car, source: 'Content Manager' }, track_best: { ms: 95002, car: 't180_car_b', source: 'Assetto Corsa' }, driven_car_m: 412300, driven_track_m: 96100, notes: [] });
       if (cmd === 'home_media') return later({ replays: new Array(7).fill({ name: 'r' }), screenshots: new Array(10).fill({ name: 's' }) });
+      if (cmd === 'replays_list') return later(replays.map((r) => ({ ...r })), 200);
+      if (cmd.startsWith('replay_')) {
+        try {
+          const r = replayAt(args && args.path);
+          if (cmd === 'replay_play') return scenario === 'nocm' && !cmGiven ? later(null, 200).then(() => { throw new Error('Content Manager was not found: the hub hands a replay to Content Manager to play'); }) : later(null, 300);
+          if (cmd === 'replay_show') return later(null, 100);
+          if (cmd === 'replay_delete') { replays = replays.filter((x) => x !== r); return later(null, 600); }
+          const dir = cmd === 'replay_keep' ? REPLAY_DIR : r.path.slice(0, r.path.lastIndexOf('\\'));
+          if (cmd === 'replay_keep' && r.category !== 'temp') throw new Error(`refused: ${r.path} is not an autosave`);
+          const name = cmd === 'replay_keep' ? r.name : String(args.name || '').trim().replace(/\.acreplay$/i, '');
+          if (!name) throw new Error('refused: a replay needs a name');
+          if (/[[\]<>:"/\\|?*]/.test(name)) throw new Error(`refused: a replay's name cannot hold that character`);
+          const to = `${dir}\\${name}.acreplay`;
+          if (to.toLowerCase() !== r.path.toLowerCase() && replays.some((x) => x.path.toLowerCase() === to.toLowerCase())) throw new Error(`refused: a replay named ${name}.acreplay is already there; nothing was moved`);
+          Object.assign(r, { name, path: to, category: cmd === 'replay_keep' ? null : r.category });
+          return later(to, 300);
+        } catch (e) { return later(null, 150).then(() => { throw e; }); }
+      }
       if (cmd === 'launch_race') {
         if (scenario === 'nocm' && !cmGiven) return later({ ok: false, kind: 'cm_not_found', message: 'Content Manager.exe was not found in the places the hub looks' }, 300);
         out = true; reads = 0; return later({ ok: true }, 300);

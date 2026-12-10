@@ -523,7 +523,8 @@ fn cm_from_registry() -> Option<PathBuf> {
     { None }
 }
 
-fn acs_running() -> bool {
+/// pub(crate) since L320: replays.rs refuses to play a replay while AC runs, as launch_race refuses a race.
+pub(crate) fn acs_running() -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

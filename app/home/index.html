@@ -7,7 +7,7 @@
      and controls are the builder's (app/index.html: the title bar, the side panel, the buttons, fields and drop-down menus, the field rows), drawn by the
      builder's own one copy of its tokens and controls (../lib/tokens.css, ../lib/chrome.css, DESIGN.md), and it wears the builder's looks
      (app/themes/*.css), the hub's own (hub.css) by default (boot.js). The Build tab opens the builder in this window at once (addendum 10, his 06:41: no card in between); the builder's HUB slab brings
-     it back (nav.js). Drive, Build and Settings are live (Settings is settings/page.js, L318: AC's own settings and the racing FX switch); Media, Content, Paint and Textures are a plain "next" panel.
+     it back (nav.js). Drive, Build, Settings and Media are live (Settings is settings/page.js, L318: AC's own settings and the racing FX switch; Media is the replays, media/replays.js, L320); Content, Paint and Textures are a plain "next" panel.
      DRIVE is ONE MODE LAYER over a world layer (L318): drive/layer.js puts the world slot (#drive-world, a full-bleed placeholder until the world lands)
      and the mode's few panels, at the page's edges with its centre left for the car, into the Drive page, which is empty here (drive/drive.css lays it out).
      The state and actions are controller.js and drive/session.js (no DOM); page.js mounts the layer and draws the rest. No inline script: the window's
@@ -47,8 +47,8 @@
   <section class="page" data-tab="drive"><div class="streak"></div></section>
 
   <section class="page" data-tab="media"><div class="streak"></div>
-    <div class="center"><div class="card"><div class="lab">Media · next</div><span class="disp big">Replays and screenshots</span>
-      <p>Next: your replays and screenshots, listed here to play, rename and share.</p><p class="dim" id="media-next"></p></div></div>
+    <div id="hub-replays"></div>
+    <p class="dim rp-next">Screenshots: next, listed here as the replays are. <span id="media-next"></span></p>
   </section>
   <section class="page" data-tab="content"><div class="streak"></div>
     <div class="center"><div class="card"><div class="lab">Content · next</div><span class="disp big">T-180 cars and tracks</span>
@@ -79,6 +79,7 @@
 <script src="settings/schema.js"></script><script src="settings/controller.js"></script><script src="settings/page.js"></script>
 <script src="drive/session.js"></script><script src="drive/layer.js"></script>
 <script src="intro/intro.js"></script>
+<script src="media/replays.js"></script>
 <script src="page.js"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@
 //   home_scan  -> { ac_root | null, cars: [...], tracks: [...], cm_found }: the T-180 cars and tracks in <AC>/content, each with its ui json's
 //                 fields the Drive panel shows and the paths of its ui images. The AC folder comes from ac.rs root_or_find (the
 //                 remembered one, else Steam's; found through Steam it is remembered in the APP's data folder, as the builder does).
-//   home_media -> { replays: [...], screenshots: [...] }: Documents\Assetto Corsa\replay (*.acreplay, and one level of sub-folders,
+//   home_media -> { replays: [...], screenshots: [...] }: Documents\Assetto Corsa\replay (replays.rs list: *.acreplay and files with no ending, one level of sub-folders,
 //                 whose name is the replay's category: AC's autosave folder is "temp") and \screens (jpg, jpeg, png, bmp), newest first.
 //   home_image(path) -> "data:image/<type>;base64,…" (addendum 1): the hub window draws only data: images, so a picture home_scan
 //                 names is handed over this way, and ONLY for a file whose canonical path lies under <AC root>/content, up to
@@ -234,13 +234,11 @@ fn media_in(dir: &Path, exts: &[&str], category: Option<&str>, out: &mut Vec<Med
 
 /// `docs` is Documents\Assetto Corsa. A missing folder gives an empty list.
 pub fn media(docs: &Path) -> Media {
-    let mut replays = Vec::new();
-    let rdir = docs.join("replay");
-    media_in(&rdir, &["acreplay"], None, &mut replays);
-    for c in sub_dirs(&rdir) { media_in(&rdir.join(&c), &["acreplay"], Some(&c), &mut replays); }
+    // the replays are replays.rs's list (L320): the Replays page's own, so the count and the page agree (it adds AC's files with no ending)
+    let replays = crate::replays::list(docs);
     let mut screenshots = Vec::new();
     media_in(&docs.join("screens"), SCREENSHOT_EXT, None, &mut screenshots);
-    for v in [&mut replays, &mut screenshots] { v.sort_by(|a, b| b.mtime.cmp(&a.mtime).then(a.name.cmp(&b.name))); }
+    screenshots.sort_by(|a, b| b.mtime.cmp(&a.mtime).then(a.name.cmp(&b.name)));
     Media { replays, screenshots }
 }
 
@@ -272,7 +270,7 @@ fn image_mime(p: &Path) -> Option<&'static str> {
     }
 }
 
-fn base64(bytes: &[u8]) -> String {
+pub(crate) fn base64(bytes: &[u8]) -> String {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
     for ch in bytes.chunks(3) {

@@ -51,7 +51,7 @@ function tach() {
   return $('#scan-tach .needle').animate([{ transform: 'rotate(-90deg)' }, { transform: 'rotate(70deg)', offset: .55 }, { transform: 'rotate(-90deg)' }], { duration: 560, easing: 'ease-in-out', iterations: Infinity });
 }
 
-// ---- THE TABS: seven; Drive and Build live, the rest a plain "next" panel ----
+// ---- THE TABS: seven; Drive, Build, Settings and Media live (Media is the replays, L320), the rest a plain "next" panel ----
 // Build is not a page: its tab opens the builder at once (addendum 10, his 06:41: "it should auto open the moment you click builder"). Paint and Textures keep
 // their "next" panel until they exist; when they do, their tabs open them the same way
 const ORDER = ['drive', 'media', 'content', 'settings', 'paint', 'textures'];
@@ -63,6 +63,7 @@ function go(next) {
   const dir = tab === null ? 0 : Math.sign(ORDER.indexOf(next) - ORDER.indexOf(tab)) || 1;
   tab = next;
   document.body.dataset.tab = next;
+  if (next === 'media' && from !== to) replays.refresh();
   $$('.tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === next)));
   try { history.replaceState(null, '', `${location.search}#${next}`); } catch (e) { /* a host that refuses it */ }
   if (from === to) return;
@@ -79,7 +80,7 @@ $$('.tab').forEach((t) => { t.onclick = () => (OPENS[t.dataset.tab] ? OPENS[t.da
 // ---- drawing the state: the bar's scan and the next panels' counts. Drive is drive/layer.js's mode layer (L318), mounted below ----
 function paintCounts(st) {
   const ok = st.scan.status === 'done' && st.scan.acRoot, m = st.media;
-  $('#media-next').textContent = m.status === 'done' ? `Found now: ${m.replays} replays and ${m.screenshots} screenshots.` : '';
+  $('#media-next').textContent = m.status === 'done' ? `Found now: ${m.screenshots} screenshots.` : '';
   $('#content-next').textContent = ok ? `Found now: ${st.cars.length} T-180 cars and ${st.tracks.length} T-180 tracks.` : '';
 }
 function paintScan(st) {
@@ -98,6 +99,8 @@ function paint(st) {
 // ---- input ----
 // the Settings tab (L318, E): AC's own settings and the hub's Racing FX switch, drawn by settings/page.js
 T180HubSettings.mount(document.getElementById('hub-settings'), { invoke, home });
+// Media ▸ Replays (L320, C): media/replays.js lists them and asks replays.rs to play, keep, rename, delete or show one; read again on each visit
+const replays = T180HubReplays.mount(document.getElementById('hub-replays'), { invoke });
 $('#rescan').onclick = () => home.scan();
 function openBuilder() {
   try { H.toBuilder(location); } catch (e) { const w = $('#scan-words'); w.textContent = `The Track Builder did not open: ${e && e.message ? e.message : e}`; w.title = w.textContent; }
