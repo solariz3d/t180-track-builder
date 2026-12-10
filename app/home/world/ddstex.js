@@ -9,38 +9,55 @@
 //
 // FORMAT (Microsoft, "DDS_HEADER", "DDS_PIXELFORMAT" and "Block Compression (Direct3D 10)"; the same reading as the D707 prototype's decoder): the magic
 // "DDS ", a 124-byte header (height at 12, width at 16, mip count at 28 when flag 0x20000, the pixel format at 76: flags at 80, FourCC at 84, bit
-// count at 88, masks at 92), then each level, largest first, a level of w x h taking ceil(w/4) * ceil(h/4) blocks. DX10 headers (BC4-7) are refused:
-// AC's cars do not use them (D707: every car texture on D read as DXT1, DXT5 or uncompressed), and a refusal names the file's format.
+// count at 88, masks at 92), then each level, largest first, a level of w x h taking ceil(w/4) * ceil(h/4) blocks. A FourCC of "DX10" (L320) adds
+// Microsoft's "DDS_HEADER_DXT10" (DXGI format at 128, resource dimension at 132, misc flag at 136, array size at 140) and the texels start at 148:
+// BC1-3 and BC7 and the 8-bit RGBA/BGRA formats are read (L320 census of the T-180 cars on D, counts only: 40 skin pictures carry one, DXGI 78 = BC3
+// sRGB in 36, 98/99 = BC7 in 4; none inside a kn5); a cube, an array, a non-2D resource or any other DXGI format is refused by its number. The sRGB
+// twins read the same as their UNORM ones: the world sets each texture's colour space from the material slot it fills, not from the file.
 //
-//   readDds(bytes) -> { format: 'bc1'|'bc2'|'bc3'|'rgba8', width, height, mips: [{ width, height, data }], note }   (throws DdsError)
+//   readDds(bytes) -> { format: 'bc1'|'bc2'|'bc3'|'bc7'|'rgba8', width, height, mips: [{ width, height, data }], note }   (throws DdsError)
 //   decodeBc(format, width, height, blocks) -> RGBA8 (Uint8Array)
 //   plan(tex, { bc }) -> { upload: 'compressed'|'rgba8', format, mips, bytes, why }: what goes to the GPU
 (function () {
 'use strict';
 
 class DdsError extends Error { constructor(m) { super(m); this.name = 'DdsError'; } }
-const BLOCK = { bc1: 8, bc2: 16, bc3: 16 };
+const BLOCK = { bc1: 8, bc2: 16, bc3: 16, bc7: 16 };
 const FOURCC = { DXT1: 'bc1', DXT3: 'bc2', DXT5: 'bc3' };
 const MAX_SIDE = 16384;
+// DX10's DXGI formats the world reads (Microsoft, "DXGI_FORMAT"): each block format's TYPELESS, UNORM and UNORM_SRGB, and the 8-bit four-channel ones
+// as the channel masks a 32-bit file would carry (R,G,B,A)
+const DXGI_BC = { 70: 'bc1', 71: 'bc1', 72: 'bc1', 73: 'bc2', 74: 'bc2', 75: 'bc2', 76: 'bc3', 77: 'bc3', 78: 'bc3', 97: 'bc7', 98: 'bc7', 99: 'bc7' };
+const RGBA_MASKS = [0xff, 0xff00, 0xff0000, 0xff000000], BGRA_MASKS = [0xff0000, 0xff00, 0xff, 0xff000000], BGRX_MASKS = [0xff0000, 0xff00, 0xff, 0];
+const DXGI_32 = { 27: RGBA_MASKS, 28: RGBA_MASKS, 29: RGBA_MASKS, 87: BGRA_MASKS, 90: BGRA_MASKS, 91: BGRA_MASKS, 88: BGRX_MASKS, 92: BGRX_MASKS, 93: BGRX_MASKS };
 
 function readDds(bytes) {
   const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   if (b.length < 128 || String.fromCharCode(b[0], b[1], b[2], b[3]) !== 'DDS ') throw new DdsError('not a DDS file (no "DDS " magic and 124-byte header)');
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), u32 = (o) => v.getUint32(o, true);
-  const flags = u32(8), height = u32(12), width = u32(16), pfFlags = u32(80), bits = u32(88);
+  const flags = u32(8), height = u32(12), width = u32(16), pfFlags = u32(80);
   if (!width || !height || width > MAX_SIDE || height > MAX_SIDE) throw new DdsError(`a DDS of size ${width}x${height} (1 to ${MAX_SIDE} a side)`);
   const claimed = flags & 0x20000 ? Math.max(1, u32(28)) : 1;
   const cc = pfFlags & 0x4 ? String.fromCharCode(b[84], b[85], b[86], b[87]) : null;
-  let format, levelBytes;
-  if (cc) {
+  let format, levelBytes, bits = u32(88), masks = [u32(92), u32(96), u32(100), pfFlags & 0x1 ? u32(104) : 0], o = 128;
+  if (cc === 'DX10') {
+    if (b.length < 148) throw new DdsError(`the DX10 header is cut short (${b.length} of 148 bytes)`);
+    const dxgi = u32(128), dim = u32(132), misc = u32(136), array = u32(140);
+    if (dim !== 3) throw new DdsError(`a DX10 DDS of resource dimension ${dim}, not a 2D texture (3)`);
+    if (misc & 0x4) throw new DdsError('a DX10 DDS that is a cube map, which the world does not read');
+    if (array !== 1) throw new DdsError(`a DX10 DDS texture array of ${array}, which the world does not read (1)`);
+    o = 148;
+    if (DXGI_BC[dxgi]) { format = DXGI_BC[dxgi]; levelBytes = (w, h) => Math.ceil(w / 4) * Math.ceil(h / 4) * BLOCK[format]; }
+    else if (DXGI_32[dxgi]) { format = 'rgba8'; bits = 32; masks = DXGI_32[dxgi]; levelBytes = (w, h) => w * h * 4; }
+    else throw new DdsError(`a DX10 DDS in DXGI format ${dxgi}, which the world does not read (BC1, BC2, BC3, BC7, or 8-bit RGBA/BGRA)`);
+  } else if (cc) {
     format = FOURCC[cc];
     if (!format) throw new DdsError(`a DDS in ${JSON.stringify(cc)}, which the world does not read (DXT1, DXT3, DXT5 or uncompressed)`);
     levelBytes = (w, h) => Math.ceil(w / 4) * Math.ceil(h / 4) * BLOCK[format];
   } else if (bits === 32 || bits === 24) {
     format = 'rgba8'; levelBytes = (w, h) => w * h * (bits / 8);
   } else throw new DdsError(`a ${bits}-bit uncompressed DDS, which the world does not read (24 or 32)`);
-  const masks = [u32(92), u32(96), u32(100), pfFlags & 0x1 ? u32(104) : 0];
-  const mips = []; let o = 128, w = width, h = height;
+  const mips = []; let w = width, h = height;
   for (let i = 0; i < claimed; i++) {
     const n = levelBytes(w, h);
     if (o + n > b.length) { if (i === 0) throw new DdsError(`the file ends inside level 0 (${b.length - o} of ${n} bytes)`); break; }
@@ -110,6 +127,7 @@ function plan(tex, { bc }) {
   if (tex.format === 'rgba8') return { upload: 'rgba8', format: 'rgba8', mips: tex.mips, bytes: sum(tex.mips), why: 'stored uncompressed' };
   const whole = tex.width % 4 === 0 && tex.height % 4 === 0;
   if (bc && whole) return { upload: 'compressed', format: tex.format, mips: tex.mips, bytes: sum(tex.mips), why: 'stored block-compressed; the adapter has BC' };
+  if (tex.format === 'bc7') throw new DdsError(`a BC7 texture goes to the GPU only compressed, and ${!whole ? `${tex.width}x${tex.height} is not whole 4x4 blocks` : 'the adapter has no BC'} (no BC7 decoder here)`);
   const m0 = tex.mips[0], mips = [{ width: m0.width, height: m0.height, data: decodeBc(tex.format, m0.width, m0.height, m0.data) }];
   return { upload: 'rgba8', format: 'rgba8', mips, bytes: sum(mips), why: !whole ? `decoded: ${tex.width}x${tex.height} is not whole 4x4 blocks` : 'decoded: the adapter has no BC' };
 }

@@ -50,7 +50,8 @@ for (const modName of Object.keys(TESTS)) {
 }
 for (const [name, modName, from, to] of MUTATIONS) {
   test(`mutant ${name}: applied, and CAUGHT`, (t) => {
-    const src = fs.readFileSync(path.join(WORLD, modName), 'utf8'), n = src.split(from).length - 1;
+    // LF before matching: a checkout with CRLF endings (core.autocrlf) must plant the same mutants (L320: K3's two-line anchor was NOT APPLIED there)
+    const src = fs.readFileSync(path.join(WORLD, modName), 'utf8').replace(/\r\n/g, '\n'), n = src.split(from).length - 1;
     assert.equal(n, 1, `NOT APPLIED: the string occurs ${n} times in ${modName}`);
     const r = run(modName, src.replace(from, () => to), name.split(' ')[0]);
     const failed = (r.stdout.match(/^not ok \d+ - .*$/gm) || []).map((l) => l.replace(/^not ok \d+ - /, '').slice(0, 80));

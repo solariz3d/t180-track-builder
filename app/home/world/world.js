@@ -73,7 +73,7 @@ export const SSR_HALF_ABOVE = 1080; // rows: SSR at half resolution above this (
 const LOOKS_FALLBACK = 'hub';
 
 // ---- textures: a car texture's bytes (DDS from the kn5 or a skin, or a skin's png/jpg) to a three texture, block-compressed where it can ----
-const BC_FORMAT = { bc1: THREE.RGBA_S3TC_DXT1_Format, bc2: THREE.RGBA_S3TC_DXT3_Format, bc3: THREE.RGBA_S3TC_DXT5_Format };
+const BC_FORMAT = { bc1: THREE.RGBA_S3TC_DXT1_Format, bc2: THREE.RGBA_S3TC_DXT3_Format, bc3: THREE.RGBA_S3TC_DXT5_Format, bc7: THREE.RGBA_BPTC_Format };   // bc7: L320, a DX10 skin picture
 // a DDS's plan (made in the worker: parse-worker.js) to a texture: block-compressed as stored where the adapter has BC, else RGBA8 with the GPU's mips
 function texFromPlan(p, srgb, count) {
   let t;

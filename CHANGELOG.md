@@ -45,6 +45,11 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Every T-180 now stands in the world, including cars whose skin pictures carry a DX10 header.** One of his 24 cars stayed off its turntable
+  ("a DDS in DX10, which the world does not read", L319 landing): some skins store BC3 or BC7 behind the newer DX10 header. The world now reads that
+  header (BC1, BC2, BC3, BC7 and the 8-bit RGBA/BGRA formats, 2D only), and BC7 goes to the GPU compressed; where it cannot (no BC on the adapter) it
+  is refused by name rather than drawn wrong. All 40 DX10 skin pictures among his T-180s now read (L320). Roll back: revert `app/home/world/ddstex.js`.
+
 - **A test export's AI line no longer starts on the very edge of the road.** As Assetto Corsa loads a track it looks down at the road
   0.6 m to each side of every AI line point, and from the first point of an open line that look can point any way, so half of it fell
   off the start of the road; on 2026-12-02 that crashed the game. An open line (the test export's) now starts at least 1.5 m into the road and

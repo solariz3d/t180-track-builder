@@ -120,3 +120,70 @@ test('a large uncompressed level reads the same texels whichever byte order it i
   const t = readDds(dds({ w: 64, h: 64, bits: 32, masks: [0xff0000, 0xff00, 0xff, 0xff000000], data: bgra })).mips[0].data;
   for (let i = 0; i < n; i++) assert.deepEqual([t[i * 4], t[i * 4 + 1], t[i * 4 + 2], t[i * 4 + 3]], [bgra[i * 4 + 2], bgra[i * 4 + 1], bgra[i * 4], bgra[i * 4 + 3]]);
 });
+
+// L320: a DX10 header. The 124-byte header with FourCC "DX10", then 20 more bytes: DXGI format at 128, resource dimension at 132 (3 = 2D), misc flag
+// at 136 (0x4 = a cube), array size at 140, misc flags 2 at 144; the texels start at 148. Built here, never read from a car file.
+function dx10({ w, h, dxgi, mips = 1, dim = 3, misc = 0, array = 1, data, cut = 0 }) {
+  const head = Buffer.from(dds({ w, h, fourCC: 'DX10', mips, data: [] }));
+  const ext = Buffer.alloc(20);
+  ext.writeUInt32LE(dxgi, 0); ext.writeUInt32LE(dim, 4); ext.writeUInt32LE(misc, 8); ext.writeUInt32LE(array, 12);
+  const all = Buffer.concat([head, ext, Buffer.from(data)]);
+  return new Uint8Array(all.subarray(0, all.length - cut));
+}
+const bc3Block = () => Buffer.concat([Buffer.from([255, 0, 0, 0, 0, 0, 0, 0]), bc1Block()]);   // alpha 255 everywhere, the BC1 colours
+
+test('a DX10 BC3 file (DXGI 76, 77 or 78, the sRGB one his skins use) is read as BC3 from byte 148, every mip level', () => {
+  const data = Buffer.concat(Array.from({ length: 6 }, bc3Block));   // 8x8 (4 blocks), 4x4, 2x2
+  for (const dxgi of [76, 77, 78]) {
+    const t = readDds(dx10({ w: 8, h: 8, dxgi, mips: 3, data }));
+    assert.equal(t.format, 'bc3');
+    assert.deepEqual(t.mips.map((m) => [m.width, m.height, m.data.length]), [[8, 8, 64], [4, 4, 16], [2, 2, 16]]);
+    assert.deepEqual(Buffer.from(t.mips[0].data), data.subarray(0, 64));
+  }
+});
+
+test('a DX10 BC1 or BC2 file is read as BC1 or BC2', () => {
+  for (const [dxgi, format, block] of [[71, 'bc1', bc1Block()], [72, 'bc1', bc1Block()], [74, 'bc2', bc3Block()], [75, 'bc2', bc3Block()]]) {
+    const t = readDds(dx10({ w: 4, h: 4, dxgi, data: block }));
+    assert.equal(t.format, format);
+    assert.deepEqual(Buffer.from(t.mips[0].data), block);
+  }
+});
+
+test('a DX10 BC7 file (DXGI 98 or 99) is read as BC7, 16 bytes a block, and goes to the GPU compressed where the adapter has BC', () => {
+  const data = Buffer.alloc(16 * 4 + 16).map((_, i) => i & 255);   // 8x8 (4 blocks) and 4x4 (1)
+  for (const dxgi of [97, 98, 99]) {
+    const t = readDds(dx10({ w: 8, h: 8, dxgi, mips: 2, data }));
+    assert.equal(t.format, 'bc7');
+    assert.deepEqual(t.mips.map((m) => m.data.length), [64, 16]);
+    const p = plan(t, { bc: true });
+    assert.equal(p.upload, 'compressed'); assert.equal(p.format, 'bc7'); assert.equal(p.bytes, 80);
+  }
+});
+
+test('BC7 where it cannot go compressed (no BC on the adapter, or not whole blocks) is refused by name, never drawn wrong', () => {
+  const t = readDds(dx10({ w: 8, h: 8, dxgi: 98, data: Buffer.alloc(64) }));
+  assert.throws(() => plan(t, { bc: false }), (e) => e instanceof DdsError && /BC7/.test(e.message));
+  const odd = readDds(dx10({ w: 6, h: 6, dxgi: 98, data: Buffer.alloc(64) }));
+  assert.throws(() => plan(odd, { bc: true }), (e) => e instanceof DdsError && /BC7/.test(e.message));
+});
+
+test('a DX10 8-bit RGBA or BGRA file is read to RGBA8 in its own byte order; BGRX gets alpha 255', () => {
+  const px = [10, 20, 30, 40];
+  const one = (dxgi) => Array.from(readDds(dx10({ w: 1, h: 1, dxgi, data: px })).mips[0].data);
+  assert.deepEqual(one(28), [10, 20, 30, 40]);   // R8G8B8A8_UNORM
+  assert.deepEqual(one(29), [10, 20, 30, 40]);   // its sRGB twin
+  assert.deepEqual(one(87), [30, 20, 10, 40]);   // B8G8R8A8_UNORM
+  assert.deepEqual(one(91), [30, 20, 10, 40]);   // its sRGB twin
+  assert.deepEqual(one(88), [30, 20, 10, 255]);  // B8G8R8X8_UNORM
+});
+
+test('a DX10 file the world cannot show is refused by name: another format, a cube, an array, not 2D, or a header cut short', () => {
+  const refused = (bytes, re) => assert.throws(() => readDds(bytes), (e) => e instanceof DdsError && re.test(e.message));
+  refused(dx10({ w: 4, h: 4, dxgi: 2, data: Buffer.alloc(256) }), /DXGI format 2/);
+  refused(dx10({ w: 4, h: 4, dxgi: 98, misc: 0x4, data: Buffer.alloc(96) }), /cube/);
+  refused(dx10({ w: 4, h: 4, dxgi: 98, array: 2, data: Buffer.alloc(32) }), /array/);
+  refused(dx10({ w: 4, h: 4, dxgi: 98, dim: 4, data: Buffer.alloc(16) }), /2D/);
+  refused(dx10({ w: 4, h: 4, dxgi: 98, data: [], cut: 10 }), /DX10 header/);
+  refused(dx10({ w: 4, h: 4, dxgi: 98, data: Buffer.alloc(8) }), /level 0/);
+});
