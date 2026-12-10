@@ -130,13 +130,28 @@ pub fn apply(text: &str, edits: &[Edit]) -> Result<String, String> {
 /// "yyyy-mm-dd_hhmmss", digits where digits are: the page's local time; anything else is refused.
 pub fn stamp_ok(s: &str) -> bool { crate::backups::stamp_ok(s) }
 
-/// The backup's path: <file>.bak-t180h-<stamp>, then _2, _3 … when one of that stamp is there already.
-pub fn backup_path(file: &Path, stamp: &str) -> PathBuf {
+/// A copy of `bytes` beside `file` at <file>.bak-t180h-<stamp>, then _2, _3 … : each name is CLAIMED by creating it new
+/// (create_new), so a backup never writes over any file, an earlier backup or one being made in the same moment (L322; the name
+/// was chosen by exists() and then written by fs::write, and two backups at once shared one name). Read back and compared before
+/// the caller writes anything. The one backup writer: settings::write here and profiles.rs's save and load.
+pub fn back_up(file: &Path, bytes: &[u8], stamp: &str) -> Result<PathBuf, String> {
+    use std::io::Write;
+    const TRIES: u32 = 10_000;
     let base = format!("{}.bak-t180h-{stamp}", file.display());
-    let mut p = PathBuf::from(&base);
-    let mut n = 2;
-    while p.exists() { p = PathBuf::from(format!("{base}_{n}")); n += 1; }
-    p
+    for n in 1..=TRIES {
+        let b = PathBuf::from(if n == 1 { base.clone() } else { format!("{base}_{n}") });
+        match fs::OpenOptions::new().write(true).create_new(true).open(&b) {
+            Ok(mut f) => {
+                f.write_all(bytes).and_then(|_| f.sync_all()).map_err(|e| format!("could not back up {}: {e}; nothing written", file.display()))?;
+                drop(f);
+                if fs::read(&b).map_err(|e| e.to_string())? != bytes { return Err(format!("the backup {} does not match; nothing written", b.display())); }
+                return Ok(b);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("could not back up {}: {e}; nothing written", file.display())),
+        }
+    }
+    Err(format!("could not back up {}: {TRIES} backups of stamp {stamp} are there already; nothing written", file.display()))
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -157,12 +172,7 @@ pub fn write(places: &Places, file: &str, edits: &[Edit], stamp: &str) -> Result
     // the edits are checked against the text before anything is copied or written
     let new = apply(&old.as_deref().map(String::from_utf8_lossy).unwrap_or_default(), edits)?;
     let backup = match &old {
-        Some(bytes) => {
-            let b = backup_path(&p, stamp);
-            fs::write(&b, bytes).map_err(|e| format!("could not back up {}: {e}; nothing written", p.display()))?;
-            if &fs::read(&b).map_err(|e| e.to_string())? != bytes { return Err(format!("the backup {} does not match; nothing written", b.display())); }
-            Some(b)
-        }
+        Some(bytes) => Some(back_up(&p, bytes, stamp)?),
         None => None,
     };
     crate::write_atomic(&p, &new)?;
@@ -334,6 +344,51 @@ mod tests {
         write(&pl, "system/cfg/assetto_corsa.ini", &[e("AC_APPS", "ENABLE_DEV_APPS", "1")], "2026-12-09_070001").unwrap();
         assert_eq!(fs::read_to_string(&sys).unwrap(), "[AC_APPS]\nENABLE_DEV_APPS=1\n");
         assert!(sys.with_file_name("assetto_corsa.ini.bak-t180h-2026-12-09_070001").is_file());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn backups_of_one_file_taken_at_once_with_one_stamp_each_keep_their_own_bytes() {
+        // L322: the name was chosen by exists() and then written by fs::write, which replaces a file; two backups taken
+        // in the same moment could choose one name and the first copy would be lost.
+        let d = scratch("race");
+        let f = d.join("docs").join("cfg").join("video.ini");
+        fs::write(&f, VIDEO).unwrap();
+        const N: usize = 12;
+        let mut lost = Vec::new();
+        for round in 0..10 {
+            let stamp = format!("2026-12-10_0830{round:02}");
+            let gate = std::sync::Arc::new(std::sync::Barrier::new(N));
+            let hs: Vec<_> = (0..N).map(|i| {
+                let (f, g, stamp) = (f.clone(), gate.clone(), stamp.clone());
+                std::thread::spawn(move || { g.wait(); back_up(&f, format!("copy {i}").as_bytes(), &stamp) })
+            }).collect();
+            let paths: Vec<_> = hs.into_iter().map(|h| h.join().unwrap()).collect();
+            let mut kept: Vec<String> = fs::read_dir(f.parent().unwrap()).unwrap().map(|x| x.unwrap().path())
+                .filter(|p| p.file_name().unwrap().to_string_lossy().contains(&format!(".bak-t180h-{stamp}")))
+                .map(|p| fs::read_to_string(p).unwrap()).collect();
+            kept.sort();
+            let mut want: Vec<String> = (0..N).map(|i| format!("copy {i}")).collect();
+            want.sort();
+            let failed = paths.iter().filter(|r| r.is_err()).count();
+            if kept != want || failed > 0 { lost.push(format!("round {round}: {} of {N} copies kept, {failed} calls failed", kept.len())); }
+        }
+        assert!(lost.is_empty(), "every backup keeps its own bytes at its own name:\n{}", lost.join("\n"));
+        assert_eq!(fs::read_to_string(&f).unwrap(), VIDEO, "the file itself is never touched by a backup");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_backup_never_writes_over_a_file_already_at_its_name() {
+        let d = scratch("taken");
+        let f = d.join("docs").join("cfg").join("video.ini");
+        fs::write(&f, VIDEO).unwrap();
+        let taken = d.join("docs").join("cfg").join("video.ini.bak-t180h-2026-12-10_083000");
+        fs::write(&taken, "AN EARLIER BACKUP").unwrap();
+        let b = back_up(&f, b"NOW", "2026-12-10_083000").unwrap();
+        assert_eq!(b, d.join("docs").join("cfg").join("video.ini.bak-t180h-2026-12-10_083000_2"));
+        assert_eq!(fs::read_to_string(&taken).unwrap(), "AN EARLIER BACKUP");
+        assert_eq!(fs::read_to_string(&b).unwrap(), "NOW");
         let _ = fs::remove_dir_all(&d);
     }
 

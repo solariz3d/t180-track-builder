@@ -14,7 +14,7 @@
 // The JSON is Newtonsoft's default (no spaces, ", \, CR, LF, tab, backspace, form feed escaped, other control characters as \u00xx); a text with
 // U+0085, U+2028 or U+2029 is refused rather than guessed at.
 // Loading a profile writes AC's files as CM's Replace does (IniSettings.cs:72-80: the parsed ini saved whole), each file on settings.rs's ALLOWED
-// list only, COPIED to <file>.bak-t180h-<stamp> first (settings.rs's backup), and only a file whose bytes change is touched. Every backup is made
+// list only, COPIED to <file>.bak-t180h-<stamp> first (settings.rs's back_up, a new name each time), and only a file whose bytes change is touched. Every backup is made
 // before the first write. A profile that is there already is never replaced unless the caller says overwrite (the page's save | cancel ask), and
 // then the old one is copied beside it first. Nothing here deletes a file.
 // The tests run on fixture folders under T180_FIXTURE_ROOT (or the temp folder); none of them touches Documents or Content Manager's folders.
@@ -57,15 +57,19 @@ impl Kind {
 pub struct Places { pub ac: settings::Places, pub cm_presets: Option<PathBuf> }
 
 /// The folder a kind's profiles live in.
+/// A folder on a network share (\\host\share, \\?\UNC\) is refused here, before list, save, load or spot looks anything up
+/// (world.rs not_remote, as replays.rs does; L322).
 pub fn dir(places: &Places, kind: Kind) -> Result<PathBuf, String> {
-    match kind {
-        Kind::Controls => Ok(places.ac.docs.as_ref().ok_or("the Documents\\Assetto Corsa folder is not known")?
-            .join("cfg").join("controllers").join(CONTROLS_SUB)),
+    let d = match kind {
+        Kind::Controls => places.ac.docs.as_ref().ok_or("the Documents\\Assetto Corsa folder is not known")?
+            .join("cfg").join("controllers").join(CONTROLS_SUB),
         _ => {
             let folder = match kind { Kind::Video => "Video Settings", Kind::Audio => "Audio Settings", _ => "Assists" };
-            Ok(places.cm_presets.as_ref().ok_or("Content Manager's Presets folder is not known (Content Manager has not run on this machine)")?.join(folder))
+            places.cm_presets.as_ref().ok_or("Content Manager's Presets folder is not known (Content Manager has not run on this machine)")?.join(folder)
         }
-    }
+    };
+    crate::world::not_remote(&d)?;
+    Ok(d)
 }
 
 // ---- CM's ini, as AcTools/DataFile/IniFile.cs reads and writes it (Normal mode) ----
@@ -286,13 +290,8 @@ pub fn export(places: &Places, kind: Kind, name: &str, assists: Option<(f64, f64
     }
 }
 
-/// A copy of `p` at settings.rs's backup path, read back and compared before anything else is written.
-fn back_up(p: &Path, bytes: &[u8], stamp: &str) -> Result<PathBuf, String> {
-    let b = settings::backup_path(p, stamp);
-    fs::write(&b, bytes).map_err(|e| format!("could not back up {}: {e}; nothing written", p.display()))?;
-    if fs::read(&b).map_err(|e| e.to_string())? != bytes { return Err(format!("the backup {} does not match; nothing written", b.display())); }
-    Ok(b)
-}
+/// A copy of `p` beside it, by settings.rs's one backup writer (read back and compared before anything else is written).
+fn back_up(p: &Path, bytes: &[u8], stamp: &str) -> Result<PathBuf, String> { settings::back_up(p, bytes, stamp) }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Saved { pub file: String, pub backup: Option<String>, pub also: Vec<settings::Written> }
@@ -569,6 +568,48 @@ mod tests {
         assert_eq!(read(&d, "cm/Presets/Video Settings/Night.cmpreset"), video_preset());
         assert_eq!(s.backup, None);
         assert_eq!(list(&places_in(&d), Kind::Video).unwrap(), vec![Profile { name: "Night".into(), file: "Night.cmpreset".into() }]);
+    }
+
+    #[test]
+    fn two_overwrites_of_one_profile_in_one_second_keep_the_original_in_a_backup() {
+        // L322, P's L321 landing (inferred, not tested): backups are named to the second
+        let d = scratch("same-second");
+        ac_files(&d);
+        put(&d, "cm/Presets/Video Settings/Night.cmpreset", "HIS OWN");
+        let pl = places_in(&d);
+        let s1 = save(&pl, Kind::Video, "Night", true, "2026-12-10_083000", None).unwrap();
+        put(&d, "docs/cfg/video.ini", &VIDEO_INI.replace("FULLSCREEN=1", "FULLSCREEN=0"));
+        let s2 = save(&pl, Kind::Video, "Night", true, "2026-12-10_083000", None).unwrap();
+        let (b1, b2) = (PathBuf::from(s1.backup.unwrap()), PathBuf::from(s2.backup.unwrap()));
+        assert_ne!(b1, b2, "the second backup has its own name");
+        assert_eq!(fs::read_to_string(&b1).unwrap(), "HIS OWN", "the ORIGINAL survives");
+        assert_eq!(fs::read_to_string(&b2).unwrap(), video_preset(), "the second backup is the first save");
+        let backups = tree(&d).into_iter().filter(|(p, _)| p.contains("Night.cmpreset.bak-t180h-2026-12-10_083000")).count();
+        assert_eq!(backups, 2);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn a_network_share_folder_is_refused_before_it_is_looked_up() {
+        // L322: the Documents or CM folder on a share was canonicalised (a network lookup) before any refusal (P, L321 landing)
+        let mut wrong = Vec::new();
+        for root in [r"\\example.invalid\share", r"\\?\UNC\example.invalid\share"] {
+            let r = PathBuf::from(root);
+            let pl = Places { ac: settings::Places { docs: Some(r.join("Assetto Corsa")), ac: None }, cm_presets: Some(r.join("Presets")) };
+            for kind in [Kind::Video, Kind::Audio, Kind::Assists, Kind::Controls] {
+                let file = format!("x.{}", kind.ext());
+                let calls: [(&str, Result<(), String>); 3] = [
+                    ("load", load(&pl, kind, &file, "2026-12-10_083000").map(|_| ())),
+                    ("list", list(&pl, kind).map(|_| ())),
+                    ("save", save(&pl, kind, "x", true, "2026-12-10_083000", Some((1.0, 1.0))).map(|_| ())),
+                ];
+                for (what, res) in calls {
+                    match res { Err(e) if e.starts_with("refused:") && e.contains("not on a local drive") => {}, other => wrong.push(format!("{root} {kind:?} {what}: {other:?}")) }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "each refused as not local, before it is looked up:\n{}", wrong.join("\n"));
     }
 
     #[test]
