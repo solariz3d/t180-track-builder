@@ -12,6 +12,7 @@
 //      path, DRIVE is off, a path that is not Content Manager.exe is refused in words on the card, and one that is takes the state away
 //   5  THE FIRST RUN (L320): a hub with nothing saved shows its welcome at the left, never at the centre, with what the scan found; Got it takes it
 //      away; a hub with a choice saved shows none
+//   6  THE BUNDLED FACES (L320): with the hub look, the faces app/lib/tokens.css imports (app/lib/fonts) load, and DRIVE and the words ask for them first
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -161,5 +162,17 @@ test('row 5: the first run shows a welcome at the left, never at the centre, unt
   await load(1400, 860, 'practice', '&saved=1');
   if (await ev(`return !document.querySelector('[data-k="first"]').hidden;`)) bad.push('a hub with a saved choice shows the welcome');
   assert.deepEqual(bad, [], 'the first run');
+  assert.deepEqual(errors, [], 'no page errors');
+});
+
+test('row 6: the hub look\'s bundled faces load in the page: DRIVE is drawn in Barlow Condensed and the words in IBM Plex Sans (L320)', { skip }, async () => {
+  await load(1400, 860, 'practice', '');
+  const g = await ev(`await document.fonts.ready;
+    const loaded = [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/"/g, '') + ' ' + f.weight);
+    const fam = (e) => getComputedStyle(e).fontFamily;
+    return { loaded, drive: fam(document.querySelector('#drive .disp')), body: fam(document.body) };`);
+  assert.match(g.drive, /^"Barlow Condensed"/, 'DRIVE asks for Barlow Condensed first');
+  assert.match(g.body, /^"IBM Plex Sans"/, 'the words ask for IBM Plex Sans first');
+  for (const face of ['Barlow Condensed 700', 'IBM Plex Sans 400']) assert.ok(g.loaded.includes(face), `${face} loaded from app/lib/fonts (loaded: ${g.loaded.join(', ') || 'none'})`);
   assert.deepEqual(errors, [], 'no page errors');
 });
