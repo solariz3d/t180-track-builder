@@ -6,6 +6,8 @@
 //   1  at 1400 x 860 (the app's first size) and 900 x 600 (its smallest), in each session: NOTHING IS DRAWN AT THE CENTRE, where the car sits. The world slot
 //      holds no element and no ::before/::after, and no element of the mode has a box in the centre (the middle 30% of the page's width, 40% of its height)
 //   2  the placeholder world is full-bleed: its box is the whole Drive page, and a picture given as the backdrop (mount({ backdrop })) covers it
+//   3  the world fills its slot: the <t180-world> element A's create() puts in #drive-world has the slot's whole box once it is ready, so its canvas is
+//      drawn at the page's size (the L319 landing on D: unstyled, it was an inline element 0 x 0, its canvas 1 x 1, and its loop never drew)
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -107,4 +109,15 @@ test('row 2: the placeholder world is full-bleed: its box is the whole Drive pag
     if (!/^cover\b/.test(g.size)) bad.push(`${w}x${h}: the backdrop is sized ${g.size}, not cover`);
   }
   assert.deepEqual(bad, [], 'the placeholder world');
+});
+
+test('row 3: the world fills its slot: the <t180-world> element in #drive-world has the slot\'s whole box when it is ready', { skip }, async () => {
+  const bad = [];
+  for (const [w, h] of SIZES) {
+    await load(w, h, 'race', '');
+    const g = await ev(`const s = document.getElementById('drive-world'), e = document.createElement('t180-world'); s.append(e); s.dataset.placeholder = 'false';
+      const r = s.getBoundingClientRect(), out = { slot: [r.width, r.height], el: [e.clientWidth, e.clientHeight] }; e.remove(); return out;`);
+    if (g.el[0] !== Math.round(g.slot[0]) || g.el[1] !== Math.round(g.slot[1])) bad.push(`${w}x${h}: the world element is ${g.el.join(' x ')}, its slot ${g.slot.map(Math.round).join(' x ')}`);
+  }
+  assert.deepEqual(bad, [], 'the world element in its slot');
 });

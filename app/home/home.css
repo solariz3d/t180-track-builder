@@ -86,6 +86,9 @@ label.ck { display: inline-flex; gap: 8px; align-items: center; cursor: pointer;
 /* THE WORLD SLOT (#drive-world, made by page.js, laid out by drive/drive.css): until the world is ready it is the placeholder, and whatever the world has
    put in it is hidden, so a half-loaded world never shows (page.js sets data-placeholder="false" when it is ready) */
 #drive-world[data-placeholder="true"] > * { visibility: hidden; }
+/* the world (world/entry.js puts <t180-world> in the slot) fills it: unstyled, a custom element is inline and 0 x 0, so its canvas stayed 1 x 1 and its
+   loop never drew (the L319 landing on D) */
+#drive-world > t180-world { display: block; width: 100%; height: 100%; }
 
 /* THE INTRO (intro/intro.js, L319): over the stage while the first loads run, on the look's ground; a click or a key skips it, and it fades out (180 ms,
    intro.js FADE_MS) when they are done. The canvas takes its colours and its font from the hidden .ink spans, so it names no colour */
