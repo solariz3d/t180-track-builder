@@ -36,7 +36,7 @@ export function mirrorPiece(ctx) {
   const CAM = [-VIEW[0] * 10.0, -VIEW[1] * 10.0];                     // the hub camera, ~10 m from the car
   let R_IN = 12; while (NRM.some((n) => n[0] * CAM[0] + n[1] * CAM[1] > R_IN - 3)) R_IN += 0.5;   // the camera stands well inside
   const SPAN = 3 * R_IN, H = 16;                                      // between parallel walls; their height
-  const R_FIELD = 340, R_CARS = 55;                                   // m: the walls drawn; the reach the car's past is kept for
+  const R_FIELD = 340, R_CARS = 165;                                  // m: the walls drawn; the reach the car's past is kept for (L361 trail: 55 -> 165, past the trail's 150 m)
   // the lattice's own translations: T1 crosses one wall of families 0 and 2, T2 one of families 1 and 2. The place streams by the car's travel taken
   // modulo these, so the walls loop with no seam (the shift is never more than ~0.8 SPAN)
   const nd = NRM[0][0] * NRM[1][1] - NRM[0][1] * NRM[1][0], T1 = [SPAN * NRM[1][1] / nd, -SPAN * NRM[1][0] / nd], T2 = [-SPAN * NRM[0][1] / nd, SPAN * NRM[0][0] / nd];
@@ -163,7 +163,11 @@ export function mirrorPiece(ctx) {
   // outward), coloured by its age and fading with it ----
   // s back: variant B (L361 mirror2, his 16:04 'the car images behind the main one are too spread out'; C, his 07:24 pick, was 0.2, 0.6, 1.2, and the
   // port drew it where the bench does, to 0.4 px at the same pose); the growth an echo; m/s (the bench's images' beat, kept for the record's length)
-  const TIMES = [0.15, 0.4, 0.75], K = TIMES.length, GROW = 0.02, WAVE = 30;
+  // L361 trail (his 17:09 'the trails needs to me more dense, and then like 10x further away'): B's three (0.15, 0.4, 0.75 s) become a dense run,
+  // one echo every SPACING seconds out to REACH seconds back (7.5 s, 150 m at 20 m/s). His next 'more' or 'less' is one of these two numbers.
+  // GROW is the growth an echo, now 0.012 so the last of the 50 is 1.6x, B's growth a second (0.02 at 0.25 s) carried to the new reach.
+  const SPACING = 0.15, REACH = 7.5;
+  const TIMES = Array.from({ length: Math.round(REACH / SPACING) }, (_, k) => +(SPACING * (k + 1)).toFixed(3)), K = TIMES.length, GROW = 0.012, WAVE = 30;
   const uEA = TIMES.map(() => uniform(1));   // each echo's own fade: one that comes nearer the camera than the car fades, so a long trail cannot tangle over the car facing away
   const ghostMat = (plane) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, side: THREE.FrontSide });
     const t = varying(float(instanceIndex)).div(Math.max(1, K - 1)), rim = pow(float(1).sub(dot(TSL.normalView, TSL.positionViewDirection).abs()), 1.6);
@@ -315,6 +319,7 @@ export function mirrorPiece(ctx) {
 
   // ---- each frame: the travel, the place streamed past, the trail along the path ----
   const S1 = new THREE.Vector3(), PS = [0, 0, 0, 0], tv = { psi: null, x: 0, z: 0 };
+  const PC = new THREE.Vector3(), PE = new THREE.Vector3(), sm = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
   const WMAX = 14;   // rad/s: the wheels' cap (a 30 fps clip strobes above it)
   // the car's state `ago` seconds back, from its own record [t, angle, x, z, travel]; before the record began it went straight on
   const past = (rec, ago, o) => { const h = rec.trail, t = rec.trailT - ago, fw = rec.mir ? rec.mir.fwd : 1;
@@ -351,8 +356,13 @@ export function mirrorPiece(ctx) {
       im.count = n; im.instanceMatrix.needsUpdate = true; }
     // the trail: each echo where the car WAS in the place, at the angle it had then
     if (m && m.echoSets.length) { camera.updateMatrixWorld(); S1.set(0, 0.7, 0).applyMatrix4(slot.sg.matrixWorld); const dCar = S1.distanceTo(camera.position);
+      // L361 trail: the fade is lifted. An echo fades where it would tangle, nearer than the car AND over it on screen, or within a few metres of the lens;
+      // before, every echo 1.5 m nearer than the car went, which cut a trail running towards the camera a car length back.
+      PC.set(0, 0.7, 0).applyMatrix4(slot.sg.matrixWorld).project(camera); const asp = camera.aspect || 1;
       for (let k = 1; k <= K; k++) { const s = 1 + GROW * k; past(rec, TIMES[k - 1], PS);
-        S1.set(PS[1] - tv.x, 0.7, PS[2] - tv.z).applyMatrix4(slot.sg.matrixWorld); const d = dCar - S1.distanceTo(camera.position), f = Math.min(1, Math.max(0, (d - 1.5) / 3)); uEA[k - 1].value = 1 - f * f * (3 - 2 * f);
+        S1.set(PS[1] - tv.x, 0.7, PS[2] - tv.z).applyMatrix4(slot.sg.matrixWorld); const dE = S1.distanceTo(camera.position), near = sm(1.5, 4.5, dCar - dE);
+        PE.copy(S1).project(camera); const over = 1 - sm(0.25, 0.5, Math.hypot((PE.x - PC.x) * asp, PE.y - PC.y));
+        uEA[k - 1].value = (1 - near * over) * sm(2, 6, dE);
         M5.makeTranslation(PS[1] - tv.x, 0, PS[2] - tv.z).multiply(RY.makeRotationY(PS[0])).multiply(M4.makeScale(s, s, s)).multiply(OFF.makeTranslation(m.off.x, m.off.y, m.off.z));
         for (const im of m.echoSets) im.setMatrixAt(k - 1, M5); m.uM[k - 1].value.copy(M5); }
       for (const im of m.echoSets) { im.instanceMatrix.needsUpdate = true; im.visible = !capturing; } }
@@ -363,7 +373,7 @@ export function mirrorPiece(ctx) {
   // ---- the FEEDBACK: a screen-space loop. A trail buffer at half size: each frame it takes the last frame's coloured things (the car, its echoes;
   // not the white and grey of the place), and keeps the trail it had, moved with the place's travel, turned a little round the hue circle (towards the
   // cold end) and faded. The frame is laid over the trail: the trail shows only where this frame is not itself coloured ----
-  const ZR = 0, FADE = 1.6, HUE_RATE = 0.8, FB_AMT = 0.8;   // variant B: no zoom, a 1.6 s life (his 16:04 'the recursive trail is too spread out'; C's was 2.6 s); rad/s hue; strength
+  const ZR = 0, FADE = 16, HUE_RATE = 0.8, FB_AMT = 0.8;   // variant B: no zoom, a 16 s life since L361 trail (his 17:09 '10x further'; B's was 1.6 s, his 16:04 'the recursive trail is too spread out'; C's was 2.6 s); rad/s hue; strength
   let fb = null;
   function feedback(scenePass, col) {
     const rt = () => new THREE.RenderTarget(2, 2, { type: THREE.HalfFloatType, depthBuffer: false });
