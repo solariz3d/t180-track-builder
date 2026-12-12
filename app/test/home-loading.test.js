@@ -11,6 +11,12 @@
 //   6  RACE ENDED -> HUB: the screen goes away when the launch stops waiting (a result, no result, Stop waiting), and says why
 //   7  it opens only while a race is out with Content Manager; Back to the hub leaves it with the race still waiting
 //   8  a picture read that answers after the screen has closed does not paint
+//   9  race mode: whether the world draws (worldShows)
+//  10  RELEASED ONLY ONCE THE STAGE IS COVERED (addendum 2, B's L333 BLOCKING: released at `waiting`, ~0.3 s into the 1.95 s start lights, the lights and
+//      the wipe played over an empty stage): with the FX, no release while the lights or the wipe are on screen, and one release once the loading screen
+//      covers the stage; never, if the screen did not come up. Without the FX, released as the launch starts waiting
+//  11  the race's end brings the world back, covered or not, once; the next race releases it again only once covered again
+//  12  the world draws under the start lights until it is released (worldShows with the race mode's word)
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -181,4 +187,57 @@ test('9 race mode: the world draws on Drive with nothing over it, and never whil
   assert.equal(ws({ launch: 'starting' }), true, 'the start lights: the world still draws under them until the hand-over is done');
   assert.equal(ws({ tab: 'media' }), false, 'another tab (L322)');
   assert.equal(ws({ mode: 'textures' }), false, 'a mode over it (L322)');
+});
+
+// the race mode on its own: the FX switch, and a log of what the page was told to do
+const race = (fx) => { const log = []; const rm = L.createRaceMode({ fx: () => fx.on, release: () => { log.push('release'); }, restore: () => { log.push('restore'); } }); return { rm, log }; };
+
+test('10 the world is released only once the loading screen covers the stage: never under the start lights or the wipe (with the FX); at waiting without them', () => {
+  const on = race({ on: true });
+  on.rm.launch('starting');                       // DRIVE: the start lights begin
+  on.rm.launch('waiting');                        // ~0.3 s into the lights: handed over to Content Manager
+  assert.deepEqual(on.log, [], 'the lights are on screen: not released');
+  on.rm.covered(false);                           // the wipe under way: the loading screen coming in, not yet covering
+  assert.deepEqual(on.log, [], 'the wipe is on screen: not released');
+  on.rm.covered(true);                            // the wipe done, the loading screen over the stage
+  assert.deepEqual(on.log, ['release'], 'released once the stage is covered');
+  on.rm.covered(true); on.rm.launch('waiting');
+  assert.deepEqual(on.log, ['release'], 'once');
+  const never = race({ on: true });
+  never.rm.launch('waiting');
+  assert.deepEqual(never.log, [], 'the screen never came up: the world is kept (paused), not released over a bare stage');
+  const off = race({ on: false });
+  off.rm.launch('starting');
+  assert.deepEqual(off.log, [], 'no FX: nothing before the hand-over');
+  off.rm.launch('waiting');
+  assert.deepEqual(off.log, ['release'], 'no FX: no lights and no wipe, so released as the launch starts waiting');
+});
+
+test('11 the race\'s end brings the world back once, covered or not; the next race releases it again only once covered', () => {
+  const on = race({ on: true });
+  on.rm.launch('waiting'); on.rm.covered(true);
+  on.rm.launch('done');
+  assert.deepEqual(on.log, ['release', 'restore'], 'back at the race\'s end');
+  on.rm.covered(false); on.rm.launch('idle');
+  assert.deepEqual(on.log, ['release', 'restore'], 'once');
+  on.rm.launch('waiting');
+  assert.deepEqual(on.log, ['release', 'restore'], 'the next race: not before the stage is covered again');
+  on.rm.covered(true);
+  assert.deepEqual(on.log, ['release', 'restore', 'release']);
+  const left = race({ on: true });
+  left.rm.launch('waiting'); left.rm.covered(true); left.rm.covered(false);   // Back to the hub with the race still out
+  assert.deepEqual(left.log, ['release'], 'Back to the hub while the race is out: still released');
+  left.rm.launch('noresult');
+  assert.deepEqual(left.log, ['release', 'restore']);
+  const kept = race({ on: true });
+  kept.rm.launch('waiting'); kept.rm.launch('done');
+  assert.deepEqual(kept.log, [], 'never released (the screen never covered): nothing to bring back');
+});
+
+test('12 the world draws under the start lights and the hand-over until it is released, and not after', () => {
+  const ws = (o) => L.worldShows({ tab: 'drive', mode: null, loadingOn: false, launch: 'waiting', ...o });
+  assert.equal(ws({ released: false }), true, 'waiting, the lights on screen, not released: the car still draws under them');
+  assert.equal(ws({ released: true }), false, 'released');
+  assert.equal(ws({ released: false, loadingOn: true }), false, 'the loading screen over it');
+  assert.equal(ws({ released: false, launch: 'done' }), true);
 });

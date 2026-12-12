@@ -8,7 +8,7 @@ All notable changes to this project are recorded here. The format follows
 ### Added
 
 - **A loading screen after DRIVE.** The start lights and the wipe used to slide the hub to the side and then snap straight back, as if nothing had happened. Now the wipe lands on a screen for the race that is loading: the track's own preview picture filling the window and its layout's outline beside it (the pictures Assetto Corsa keeps in the track's ui folder, a layout's in its own), with the car, its skin and the session as they were sent. A track with neither picture gets a drawn line and a short note instead. The screen stays while the race is out with Content Manager and wipes back to the hub when the race ends (or when you press Stop waiting); Back to the hub, or any tab, leaves it early.
-- **Race mode: the hub stops drawing while you race.** From the moment the race is handed to Content Manager until its result comes back, the 3D world draws nothing (no cars, no lighting), so the GPU is left to Assetto Corsa. The world comes back where it was when the race ends.
+- **Race mode: the hub lets go of the 3D world while you race.** Once the race is handed to Content Manager and the loading screen covers the hub (after the start lights and the wipe; at once with the racing effects off), the 3D world is closed and its GPU memory given back (about 1.7 GB on the test machine), so the GPU is left to Assetto Corsa. When the race ends, the world is loaded again from disk, the same as when the hub opens: it is back about 1.4 seconds after the hub notices the race has ended, which can itself take up to 3 seconds, and the car's turntable starts again from its first angle.
 
 ## [0.5.0] - 2026-12-10
 

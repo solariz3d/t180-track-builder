@@ -85,9 +85,29 @@ function createLoadingController({ home } = {}) {
 /** THE RACE MODE (L329 addendum 1, his 00:52: "when the race opens ... its not drawing the cars and lighting in the garage while you actually race in
  *  assetto. then when it closes, it comes back"): whether the world draws. It shows on the Drive tab with no mode over it (L322), and never while the race
  *  is out with Content Manager (the launch `waiting`: handed over, AC loading or running, no result yet), the loading screen up or left early, nor
- *  under the loading screen. It comes back when the launch stops waiting: the race's end through launch_result, or Stop waiting. */
-function worldShows({ tab, mode = null, loadingOn = false, launch = 'idle' } = {}) {
-  return tab === 'drive' && !mode && !loadingOn && launch !== 'waiting';
+ *  under the loading screen. It comes back when the launch stops waiting: the race's end through launch_result, or Stop waiting.
+ *  `released` (addendum 2), when the page says it, is the race mode's word (createRaceMode, below) in place of `waiting`: the car still draws under the start
+ *  lights and the hand-over until the world is released, and never after. */
+function worldShows({ tab, mode = null, loadingOn = false, launch = 'idle', released } = {}) {
+  const out = released === undefined ? launch === 'waiting' : !!released;
+  return tab === 'drive' && !mode && !loadingOn && !out;
+}
+/** WHEN THE WORLD IS RELEASED (L329 addendum 2, B's L333 BLOCKING: released at `waiting`, about 0.3 s into the 1.95 s start lights, the lights and the
+ *  wipe played over an empty stage). With the FX, only once the loading screen covers the stage (`covered(true)`, at the end of DRIVE's wipe); a screen that
+ *  never came up keeps the world (paused, worldShows) rather than release it over a bare stage. Without the FX there are no lights and no wipe, so it is
+ *  released as the launch starts waiting. It comes back once when the race ends (the launch stops waiting), covered or not. `release()` may answer false
+ *  (nothing to release: no world), and then nothing is brought back. */
+function createRaceMode({ fx, release, restore }) {
+  let out = false, covered = false, released = false;
+  const step = () => {
+    if (out && !released && (!fx() || covered)) released = release() !== false;
+    else if (!out && released) { released = false; restore(); }
+  };
+  return {
+    launch(status) { out = status === 'waiting'; if (!out) covered = false; step(); },   // a race that ended uncovers: the next one waits for its own wipe
+    covered(on) { covered = !!on; step(); },
+    get released() { return released; },
+  };
 }
 function safeWeathers() { try { return require('../controller.js').WEATHERS || []; } catch (e) { return []; } }
 
@@ -139,7 +159,7 @@ function mount(host, { home, out = null } = {}) {
   return { ctl, root, unmount() { off(); ctl.dispose(); root.remove(); } };
 }
 
-const api = { createLoadingController, mount, sessionWords, picturesOf, worldShows, ACTIVE };
+const api = { createLoadingController, mount, sessionWords, picturesOf, worldShows, createRaceMode, ACTIVE };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof window !== 'undefined') window.T180HubLoading = api;
 })();
