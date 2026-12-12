@@ -1808,7 +1808,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     },
     async discardRecovery() { await clearAutosave(); return set({ recovery: null }); },
     /** The window is closing on purpose: nothing is left to recover. */
-    async cleanExit() { await clearAutosave(); },
+    async cleanExit() { if (st.recovery) return; await clearAutosave(); },   // L361: a recovery still offered, not restored nor discarded, is kept for the next start
     /**
      * BACKUP NOW (amendment: TEST 1 was once lost to one Close, with no copy from before it). Writes the document AS IT IS NOW
      * to the track's backups (native backup_track: track-backups/<eq-name>.<local time>.t180track, newest 20 kept), under the saved

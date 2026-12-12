@@ -33,8 +33,9 @@ test('one window: the app declares the one window `main`, and it opens on the hu
 test('the two pages name each other in the same window: the hub\'s Build goes to app/index.html, the HUB slab to app/home/index.html', () => {
   assert.equal(path.posix.join('app/home', BUILDER_FROM_HUB), 'app/index.html');
   assert.equal(path.posix.join('app', HUB_FROM_BUILDER), 'app/home/index.html');
-  const went = []; toBuilder({ assign: (u) => went.push(u) });
-  assert.deepEqual(went, [BUILDER_FROM_HUB]);
+  // AMENDED (L361): the rule changed: Build REPLACES the hub's page, so the builder has no page behind it for a history step back to reach unasked
+  const went = [], added = []; toBuilder({ replace: (u) => went.push(u), assign: (u) => added.push(u) });
+  assert.deepEqual([went, added], [[BUILDER_FROM_HUB], []]);
   assert.throws(() => toBuilder(null), /NAV_LOCATION/);
 });
 
@@ -119,7 +120,8 @@ test('the builder\'s menubar puts a HUB slab first in the bar, before the wordma
 // save; the X keeps closeAsk, "Save before closing?"
 test('the builder\'s page builds toHub from nav.js over its own leaving question, its save and cleanup, and hands it to the menubar; the X keeps its closing question', () => {
   const html = read(APP, 'index.html');
-  assert.match(html, /NAV\.makeLeave\(CL, \{ go: \(\) => location\.assign\(NAV\.HUB_FROM_BUILDER\), ask: leaveAsk, save: closeSave, cleanup:/);
+  // AMENDED (L361): the rule changed: ‹ HUB REPLACES the builder's page (no page left behind it, nav.js), so its go is location.replace
+  assert.match(html, /NAV\.makeLeave\(CL, \{ go: \(\) => location\.replace\(NAV\.HUB_FROM_BUILDER\), ask: leaveAsk, save: closeSave, cleanup:/);
   assert.match(html, /installCloseHandler\(win, \(\) => closeCleanup, \{ ask: closeAsk, save: closeSave \}\)/, 'the X asks closeAsk');
   const body = (name) => { const i = html.indexOf(`const ${name} = async () => {`); assert.ok(i > 0, `${name} is on the page`); return html.slice(i, html.indexOf('\n  };', i)); };
   assert.match(body('closeAsk'), /title: 'Save before closing\?'/);
