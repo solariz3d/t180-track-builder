@@ -100,6 +100,15 @@ body[data-tab="drive"] #stage { grid-column: 1 / -1; }
 .dm-first p { margin: 0; }
 .dm-first .big { font-size: 18px; }
 
+/* the arrows (L328), either side of the car: at its height, never inside the car's middle 30 % of the width (row 1 of home-drive-page.test.js), and
+   further out as the window widens (at 1400 px a car is wider than that 30 %: 38 % of the width less 202 px from the middle, 330 px at 1400), each still
+   clear of the side columns' panels down to the window's 900 px (home-drive-arrows.test.js row 1); the builder's button, laid out only, on the panels' glass */
+.dm-step { position: absolute; top: 50%; transform: translateY(-50%); display: flex; padding: 0; }
+.dm-step-prev { right: calc(50% + max(15% + 4px, 38% - 202px)); }
+.dm-step-next { left: calc(50% + max(15% + 4px, 38% - 202px)); }
+.dm-step button { width: 36px; height: 60px; padding: 0; display: grid; place-items: center; }
+.dm-step .dm-chev { font-size: 24px; line-height: 1; }
+
 /* a narrow window (the app opens at 1400 × 860 and goes down to 900 × 600, tauri.conf.json): the side columns narrow and the conditions take two rows */
 @media (width < 1200px) {
   .dm { grid-template-columns: 250px minmax(0, 1fr) 290px; }

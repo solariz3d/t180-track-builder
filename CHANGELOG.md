@@ -5,9 +5,15 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Arrows either side of the car on Drive.** A click on the left or right arrow brings the car next to it, the same as the ← and → keys: the world glides there, a click during a glide turns it toward the newer car without stopping, and clicks never pile up. The Change car list stays for a quick pick. With one car the arrows are off.
+
 ### Changed
 
 - **The 3D world draws at your display's resolution.** On a screen scaled above 100 % in Windows (a laptop at 150 %, say), the world was drawn at the lower resolution Windows uses for layout and stretched up, so the cars looked soft next to the sharp text. It now draws at the screen's own pixels up to 150 % (a screen scaled higher draws at 150 %, which keeps the frame time in hand), and follows the window to another monitor or a change of Windows' scaling. At 100 % nothing changes. Anti-aliasing is still off; whether it is needed is judged on this first.
+
+- **A slower glide between cars.** Moving to the next car now takes about a second (it was half a second), a little longer for each car further on, and never more than 1.6 seconds, so there is time to watch it. When Windows asks for reduced motion, the view still cuts straight to the car.
 
 ## [0.5.0] - 2026-12-10
 

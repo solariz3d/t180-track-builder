@@ -52,9 +52,9 @@ const HERE = (p) => new URL(p, import.meta.url).href;
 
 // ---- the glide (his 13:51; the librarian's spec 19:52Z). Every value a named constant, the same as the prototype's tuned ones ----
 export const GLIDE = {
-  T1: 0.5,            // s, a one-slot move, all in
-  T_PER_SLOT: 0.05,   // s more per further slot
-  T_MAX: 0.85,        // s, the longest move
+  T1: 1.0,            // s, a one-slot move, all in (L328, his 00:41-00:43: slower, "more time to appreciate the animation"; it was 0.5)
+  T_PER_SLOT: 0.08,   // s more per further slot (was 0.05)
+  T_MAX: 1.6,         // s, the longest move (was 0.85)
   ANTIC: 0.14,        // share of the move spent on the anticipation (starting from rest only)
   ANTIC_BACK: 0.35,   // m the camera eases back along its view during the anticipation
   ANTIC_SWING: 0.03,  // share of the move's angle swung the other way during the anticipation
