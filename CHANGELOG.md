@@ -5,6 +5,11 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A loading screen after DRIVE.** The start lights and the wipe used to slide the hub to the side and then snap straight back, as if nothing had happened. Now the wipe lands on a screen for the race that is loading: the track's own preview picture filling the window and its layout's outline beside it (the pictures Assetto Corsa keeps in the track's ui folder, a layout's in its own), with the car, its skin and the session as they were sent. A track with neither picture gets a drawn line and a short note instead. The screen stays while the race is out with Content Manager and wipes back to the hub when the race ends (or when you press Stop waiting); Back to the hub, or any tab, leaves it early.
+- **Race mode: the hub stops drawing while you race.** From the moment the race is handed to Content Manager until its result comes back, the 3D world draws nothing (no cars, no lighting), so the GPU is left to Assetto Corsa. The world comes back where it was when the race ends.
+
 ## [0.5.0] - 2026-12-10
 
 The app now opens on the T-180 HUB, a home for your T-180 cars and tracks where you set up a race and hand it to Content Manager, and the Track Builder is one of its modes, a click away. The builder, its tracks and its exports are unchanged.

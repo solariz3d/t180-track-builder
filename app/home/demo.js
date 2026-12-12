@@ -31,6 +31,15 @@ const PICTURES = new Map();
 function pictureAt(path, draw) { PICTURES.set(path, draw); return path; }
 // a builder export's preview.png: one flat backdrop (src/export/trackfiles.js previewPng), the case addendum 9 opens past
 function flat(w, h) { try { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = 'rgb(24, 26, 30)'; g.fillRect(0, 0, w, h); return c.toDataURL('image/png'); } catch (e) { return null; } }
+// a layout's outline.png as AC keeps one: a light line on a clear ground (L329, the loading screen)
+function outline(w, h, k) {
+  try {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+    g.strokeStyle = '#F5F2EA'; g.lineWidth = 7; g.lineJoin = 'round'; g.beginPath();
+    for (let i = 0; i <= 64; i++) { const a = (i / 64) * Math.PI * 2, r = 0.36 + 0.07 * Math.sin(a * (2 + k)) + 0.04 * Math.cos(a * 3); const x = w / 2 + Math.cos(a) * r * w * 0.95, y = h / 2 + Math.sin(a) * r * h * 0.9; if (i) g.lineTo(x, y); else g.moveTo(x, y); }
+    g.stroke(); return c.toDataURL('image/png');
+  } catch (e) { return null; }
+}
 function scanData() {
   const hues = ['#1557D9', '#FF2D87', '#FFC21A'];
   const cars = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((x, i) => ({
@@ -40,10 +49,10 @@ function scanData() {
   const tracks = [
     { id: 'f1', name: 'F1', layouts: [{ id: null, name: 'F1', pitboxes: 10 }], flat: true },   // sorts first; its preview is a flat backdrop
     { id: 'l_s1', name: 'L-S1', layouts: [{ id: null, name: 'L-S1', pitboxes: 12 }] },
-    { id: 'l_s2', name: 'L-S2', layouts: [{ id: 'full', name: 'Full', pitboxes: 16 }, { id: 'short', name: 'Short', pitboxes: 8 }] },
-    { id: 'n2_3', name: 'N2-3', layouts: [] },
-    { id: 'th', name: 'TH', layouts: [{ id: null, name: 'TH', pitboxes: 20 }] },
-  ].map((t, i) => ({ ...t, preview: pictureAt(`${ROOT}\\tracks\\${t.id}\\ui\\preview.png`, () => (t.flat ? flat(355, 200) : still(960, 540, `Preview: ${t.name}`, hues[i % 3]))) }));
+    { id: 'l_s2', name: 'L-S2', layouts: [{ id: 'full', name: 'Full', pitboxes: 16, outline: pictureAt(`${ROOT}\\tracks\\l_s2\\ui\\full\\outline.png`, () => outline(600, 380, 1)) }, { id: 'short', name: 'Short', pitboxes: 8, outline: pictureAt(`${ROOT}\\tracks\\l_s2\\ui\\short\\outline.png`, () => outline(600, 380, 0)) }] },   // L329: both pictures
+    { id: 'n2_3', name: 'N2-3', layouts: [], none: true },   // L329: no pictures at all (the loading screen's empty state)
+    { id: 'th', name: 'TH', layouts: [{ id: null, name: 'TH', pitboxes: 20, outline: pictureAt(`${ROOT}\\tracks\\th\\ui\\outline.png`, () => outline(600, 380, 2)) }] },
+  ].map((t, i) => (t.none ? t : { ...t, preview: pictureAt(`${ROOT}\\tracks\\${t.id}\\ui\\preview.png`, () => (t.flat ? flat(355, 200) : still(960, 540, `Preview: ${t.name}`, hues[i % 3]))) }));   // L-S1 and F1 keep a preview only
   return { ac_root: 'C:\\Games\\assettocorsa', cars, tracks };
 }
 const REPLAY_DIR = 'C:\\Users\\player\\Documents\\Assetto Corsa\\replay';
@@ -61,6 +70,7 @@ const RESULT = {
     bestLaps: [{ car: 0, time: 96911, lap: 1 }] }],
   extras: [{ name: 'bestlap', time: 96911 }],
 };
+let made = 0;   // the stand-in worlds made (L329)
 window.T180HomeDemo = function demo(scenario) {
   let reads = 0, out = false, cmGiven = false;
   let replays = new URL(location.href).searchParams.get('replays') === 'none' ? [] : replayFolder();
@@ -124,7 +134,7 @@ window.T180HomeDemo = function demo(scenario) {
       const ms = Number(kind);
       if (kind !== 'never' && kind !== 'fail' && !(Number.isFinite(ms) && ms >= 0)) throw new Error(`DEMO_WORLD: world=<ms>, never or fail, not ${kind}`);
       return { create: () => ({ ready: kind === 'never' ? new Promise(() => {}) : kind === 'fail' ? later(null, 300).then(() => { throw new Error('the stand-in world failed, as asked'); }) : later(true, ms),
-        shows: [], show(on) { this.shows.push(!!on); } }) };
+        shows: [], show(on) { this.shows.push(!!on); }, id: ++made, disposed: false, dispose() { this.disposed = true; } }) };   // id and dispose (L329): the race mode releases a world and starts another
     },
   };
 };

@@ -127,3 +127,30 @@ label.ck { display: inline-flex; gap: 8px; align-items: center; cursor: pointer;
 /* a narrow window: the tabs tighten */
 @media (width < 1200px) { .tab { padding: 0 10px; } }
 @media (prefers-reduced-motion: reduce) { .page .streak { display: none; } }
+
+/* THE LOADING SCREEN (loading/loading.js, L329, his 00:41): DRIVE's wipe lands INTO it, a mode layer over the stage, under the start lights and the speed
+   lines; it holds while the race is out with Content Manager and wipes out to the hub when the race ends. The track's preview.png fills it, veiled on the
+   look's ground at the left where the words sit; its outline.png is drawn as a mask in the look's text colour (AC's outlines are white on clear, which
+   vanished on a light look's panel), in a card at the right; with no pictures, a drawn line and the words in that place, on the bar's tiled ground */
+.ld { position: absolute; inset: 0; z-index: 20; overflow: hidden; background: var(--tex), var(--bg); display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 420px); align-items: end; gap: 24px; padding: 28px 32px; }
+.ld-shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ld-veil { position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--bg) 90%, transparent) 0 30%, color-mix(in srgb, var(--bg) 35%, transparent) 65%, transparent),
+    linear-gradient(0deg, color-mix(in srgb, var(--bg) 75%, transparent), transparent 45%); }
+.ld-info { position: relative; display: flex; flex-direction: column; gap: 6px; max-width: 520px; min-width: 0; }
+.ld-track { font-size: 24px; letter-spacing: .04em; overflow-wrap: anywhere; }
+.ld-layout { font-size: 16px; }
+.ld .checker { width: 120px; margin: 6px 0; }
+.ld-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 2px 0; align-items: baseline; }
+.ld-facts dd { margin: 0; overflow-wrap: anywhere; }
+.ld-run { position: relative; width: 240px; height: 2px; margin: 8px 0 2px; overflow: hidden; background: var(--line); }
+.ld-run i { position: absolute; top: 0; bottom: 0; left: 0; width: 30%; background: var(--accent); animation: ld-run 1.4s cubic-bezier(.6, 0, .4, 1) 20; }   /* 20 runs, 28 s: AC's load, not the whole race (race mode: nothing drawn while he races) */
+@keyframes ld-run { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.ld p { margin: 0; max-width: 48ch; }
+.ld .row { display: flex; gap: 8px; margin-top: 6px; }
+.ld-map { position: relative; margin: 0; display: grid; gap: 8px; min-width: 0; }
+.ld-outline { aspect-ratio: 16 / 10; background: var(--text); mask-size: contain; mask-repeat: no-repeat; mask-position: center; -webkit-mask-size: contain; -webkit-mask-repeat: no-repeat; -webkit-mask-position: center; }
+.ld-empty svg { width: 100%; height: auto; }
+.ld-empty path { fill: none; stroke: var(--dim); stroke-width: 5; stroke-dasharray: 1 11; stroke-linecap: round; }
+@media (width < 900px) { .ld { grid-template-columns: minmax(0, 1fr); } .ld-map { display: none; } }
+@media (prefers-reduced-motion: reduce) { .ld-run i { animation: none; } }

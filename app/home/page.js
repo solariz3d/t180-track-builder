@@ -67,6 +67,7 @@ function syncTach(st = home.state) {
 const ORDER = ['drive', 'media', 'content', 'settings', 'paint'];
 const OPENS = { build: () => openBuilder(), textures: () => openTextures() };
 let tab = null;
+let loading = null;   // the loading screen (L329), mounted below
 function go(next) {
   if (!ORDER.includes(next)) next = 'drive';
   const from = tab ? $(`.page[data-tab="${tab}"]`) : null, to = $(`.page[data-tab="${next}"]`);
@@ -150,11 +151,24 @@ async function launchOut() {
     s.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-w * 1.6}px)` }], { duration: 380 + (i % 5) * 25, delay: (i * 37) % 120, easing: 'cubic-bezier(.5, 0, .9, .4)' });
   }
   const page = $('.page[data-tab="drive"]');
+  // L329 (his 00:41): the wipe lands INTO the loading screen (loading/loading.js), which comes in from the right as the hub goes out to the left
+  const ld = loading && loading.ctl.open() ? loading.root : null;
   const out = page.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-w}px)` }], { duration: 420, delay: 120, easing: 'cubic-bezier(.6, 0, .9, .3)', fill: 'forwards' });
+  const into = ld ? ld.animate([{ transform: `translateX(${w}px)` }, { transform: 'translateX(0)' }], { duration: 420, delay: 120, easing: 'cubic-bezier(.6, 0, .9, .3)', fill: 'backwards' }) : null;
   // a window that is hidden or covered may hold its animations: never wait on one longer than it should take
-  await Promise.race([out.finished.catch(() => null), new Promise((r) => setTimeout(r, 700))]);
+  await Promise.race([Promise.all([out.finished, into && into.finished]).catch(() => null), new Promise((r) => setTimeout(r, 700))]);
   L.classList.remove('on'); lines.classList.remove('on');
-  page.getAnimations().forEach((a) => a.cancel());   // back at once, showing the race as handed over and waiting
+  page.getAnimations().forEach((a) => a.cancel());   // the hub is back in place under the loading screen (or, with no screen, back at once as before)
+  if (into) into.cancel();
+}
+// the loading screen's wipe out when the race ends (or Back to the hub, or a tab): it goes out to the right as the hub comes back from the left
+async function loadingOut(root) {
+  if (!fxOn()) return;
+  const w = $('#stage').clientWidth, page = $('.page[data-tab="drive"]'), opt = { duration: 420, easing: EASE };
+  const a = root.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${w}px)` }], { ...opt, fill: 'forwards' });
+  const b = tab === 'drive' ? page.animate([{ transform: `translateX(${-w}px)` }, { transform: 'translateX(0)' }], opt) : null;
+  await Promise.race([Promise.all([a.finished, b && b.finished]).catch(() => null), new Promise((r) => setTimeout(r, 700))]);
+  root.hidden = true; a.cancel();
 }
 // THE WORLD (L319, the plan's part A): edge to edge behind the mode, in the Drive page's world slot, #drive-world, made here and handed to the layer. A names
 // its entry; until it lands the page mounts against the slot with a stub: no world, so the slot stays the placeholder (the look's sky and ground, drive.css).
@@ -175,31 +189,68 @@ function startWorld() {
     return w;
   } catch (e) { return { ready: Promise.reject(e) }; }
 }
-const world = startWorld();
+let world = startWorld();   // let (L329): the race mode releases it while a race is out and starts a new one when the race ends (raceMode, below)
 // THE WORLD PAUSES under a mode (L322): it draws only while it shows, on the Drive tab with no mode (Textures) over it. Settings and Media are tabs, so a tab
 // change says it (go, above) and a mode's entry and leave say it (the Textures mode's setMode); the world asks for no frame until it shows again (world/loop.js)
 function showWorld() {
   if (!world || typeof world.show !== 'function') return;
-  try { world.show(tab === 'drive' && !document.body.dataset.mode); } catch (e) { console.error(`the world was not told whether it shows: ${e && e.message ? e.message : e}`); }
+  // L329, THE RACE MODE (his 00:52): nor while a race is out with Content Manager, the loading screen up or not (loading/loading.js worldShows)
+  const on = window.T180HubLoading ? T180HubLoading.worldShows({ tab, mode: document.body.dataset.mode, loadingOn: !!(loading && loading.ctl.state.on), launch: home.state.launch.status })
+    : tab === 'drive' && !document.body.dataset.mode;
+  try { world.show(on); } catch (e) { console.error(`the world was not told whether it shows: ${e && e.message ? e.message : e}`); }
 }
-// the world's load drives the tach: its 'world-progress' counts, settled when the rest of its ring is read (W.restDone), or when it fails
-const worldEl = $('t180-world', worldSlot);
-const loadSettled = () => { worldLoad.settled = true; syncTach(); };
-if (worldEl) {
-  worldLoad.settled = false;
-  worldEl.addEventListener('world-progress', (e) => { const d = e.detail || {}; worldLoad.loaded = d.loaded; worldLoad.total = d.total; syncTach(); });
-  world.ready.then(() => Promise.resolve(worldEl.W && worldEl.W.restDone).catch(() => null).then(loadSettled), loadSettled);
+// the world's load drives the tach: its 'world-progress' counts, settled when the rest of its ring is read (W.restDone), or when it fails. bindWorld (L329)
+// is the first world's wiring, made a function so the race mode's new world gets the same; a world that is no longer the page's (released) changes nothing
+const loadSettled = (w) => { if (w === world) { worldLoad.settled = true; syncTach(); } };
+function bindWorld(w) {
+  const wEl = $('t180-world', worldSlot);
+  if (wEl) {
+    Object.assign(worldLoad, { loaded: 0, total: 0, settled: false });
+    wEl.addEventListener('world-progress', (e) => { if (w !== world) return; const d = e.detail || {}; worldLoad.loaded = d.loaded; worldLoad.total = d.total; syncTach(); });
+    w.ready.then(() => Promise.resolve(wEl.W && wEl.W.restDone).catch(() => null).then(() => loadSettled(w)), () => loadSettled(w));
+  }
+  return w.ready.then(() => { if (w === world && !w.stub) worldSlot.dataset.placeholder = 'false'; }, (e) => {
+    console.error(`the world did not load, so the Drive page keeps its placeholder: ${e && e.message ? e.message : e}`);
+    try { if (typeof w.dispose === 'function') w.dispose(); } catch (d) { console.error(`the world did not close: ${d && d.message ? d.message : d}`); }
+    if (w === world) { worldSlot.replaceChildren(); worldSlot.dataset.placeholder = 'true'; }
+    throw e;   // the intro reads a failed load and ends at once
+  });
 }
-const worldReady = world.ready.then(() => { if (!world.stub) worldSlot.dataset.placeholder = 'false'; }, (e) => {
-  console.error(`the world did not load, so the Drive page keeps its placeholder: ${e && e.message ? e.message : e}`);
-  try { if (typeof world.dispose === 'function') world.dispose(); } catch (d) { console.error(`the world did not close: ${d && d.message ? d.message : d}`); }
-  worldSlot.replaceChildren(); worldSlot.dataset.placeholder = 'true';
-  throw e;   // the intro reads a failed load and ends at once
-});
+const worldReady = bindWorld(world);
+// THE RACE MODE (L329 addendum 1, his 00:52): while a race is out with Content Manager (the launch waiting: AC loading, running, its results), the world is
+// RELEASED: disposed (its loop, its listeners and the GPU's resources; world.js dispose) and taken out, the slot its placeholder under the loading screen.
+// When the race ends (the launch stops waiting: a result, none, Stop waiting) a new world is started and comes in when ready, as at the open. Measured on L
+// (hand-back p-l329-loading-O_2026-12-12.md): held by the L322 pause it drew nothing but kept about 1.85 GB of GPU memory; released, about 1.7 GB of it went
+// back, for about 1.4 s to the new world's first frame
+let released = false;
+function raceMode(st) {
+  const out = st.launch.status === 'waiting';
+  if (out && !released && world && !world.stub) {
+    released = true;
+    const w = world; world = { ready: Promise.resolve(), stub: true };
+    try { if (typeof w.dispose === 'function') w.dispose(); } catch (e) { console.error(`the world did not close for the race: ${e && e.message ? e.message : e}`); }
+    worldSlot.replaceChildren(); worldSlot.dataset.placeholder = 'true';
+    Object.assign(worldLoad, { loaded: 0, total: 0, settled: true }); syncTach();
+  } else if (!out && released) {
+    released = false;
+    world = startWorld();
+    bindWorld(world).catch(() => null);   // a failure is said and the placeholder kept, as at the open
+    showWorld();
+  }
+}
 // THE DRIVE MODE (L318 C, drive/layer.js): the mode's panels over the world slot in the Drive page. It draws the choice, the session, the conditions, the
 // stats, the last result and the states that stop DRIVE, presses DRIVE (and Ctrl+G on Drive) and watches the result; the FX stay this page's, handed in
 const driveMode = T180DriveLayer.mount($('.page[data-tab="drive"]'), { home, invoke, store, cmQuickDrive: window.T180HubSettings && window.T180HubSettings.cmQuickDrive,
   world: worldSlot, fx: { on: fxOn, lights, launchOut, lightsOff: () => $('#lights').classList.remove('on'), sweep }, active: () => tab === 'drive' });
+// THE LOADING SCREEN (L329, loading/loading.js): over the stage while the race is out with Content Manager. With the FX, DRIVE's wipe opens it (launchOut);
+// without them it opens as the launch starts waiting. It goes when the race ends (the launch stops waiting), and the world draws nothing under it
+try {
+  loading = T180HubLoading.mount($('#stage'), { home, out: loadingOut });
+  let was = home.state.launch.status;
+  home.subscribe((st) => { const now = st.launch.status; if (now === 'waiting' && was !== 'waiting' && !fxOn()) loading.ctl.open(); if (now !== was) { raceMode(st); showWorld(); } was = now; });
+  loading.ctl.subscribe(() => showWorld());
+  $$('.tab').forEach((t) => t.addEventListener('click', () => loading.ctl.leave()));   // a tab leaves the loading screen
+} catch (e) { console.error(`the loading screen could not start: ${e && e.message}`); loading = null; }
 // the Settings tab (L318, E): AC's own settings and the hub's Racing FX switch, drawn by settings/page.js; mounted after the Drive mode, whose session it is handed (L321 C: an assists profile's Use in Drive)
 T180HubSettings.mount(document.getElementById('hub-settings'), { invoke, home, drive: driveMode.session });
 // A CAR OR TRACK SELECTED: a light sweep across its card (L320). Each card (the mode's car and track blocks) gets one clip with the .sweep in it, first in the
@@ -270,6 +321,6 @@ if (demo) {
   if (fx === 'sweep') after(() => sweep(cardClips.car));
   if (fx === 'tach') after(() => { scanTach = tach(); });
   if (params.get('open') === 'car') after(() => { $('[data-k="car-choose"]', driveMode.root).open = true; });
-  window.__home = home; window.__world = world;
+  window.__home = home; Object.defineProperty(window, '__world', { get: () => world, configurable: true });   // the page's world now (L329: the race mode replaces it)
 }
 })();
