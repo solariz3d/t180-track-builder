@@ -137,12 +137,6 @@ const MARKUP = `
   <p class="why" data-k="ds-cm-say" role="status"></p>
   <div class="row"><button data-k="ds-rescan">Rescan</button></div>
 </div></div>`;
-// THE ARROWS (L328, his 00:41: "click the right or left side ... and it brings you the car next to you, but keep the list as well"): a builder button on
-// the panels' glass either side of the car, at its height and just outside its middle (drive.css .dm-step), so the centre stays the car's
-const STEPS = `
-<div class="dm-panel dm-step dm-step-prev"><button type="button" data-k="car-prev" title="the car to the left (←)" aria-label="the car to the left"><span class="dm-chev" aria-hidden="true">‹</span></button></div>
-<div class="dm-panel dm-step dm-step-next"><button type="button" data-k="car-next" title="the car to the right (→)" aria-label="the car to the right"><span class="dm-chev" aria-hidden="true">›</span></button></div>`;
-
 const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const km = (m) => (m == null ? '–' : `${(m / 1000).toLocaleString('en', { maximumFractionDigits: m < 100000 ? 1 : 0 })} km`);
 const minutesOf = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
@@ -429,14 +423,6 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   if (home.state.scan.status === 'done') onHome(home.state);
   session.seedFromCm();
   watchResult();
-
-  // ---- the arrows (L328): the same step as ← → in the world (world.js keys), the car standing on that side on screen through home.stepCar (L342: the
-  // one place both read; it was the next in the hub's order, which stands to the LEFT), so the world glides there as it does for a key: retargeted
-  // mid-glide and never queued, and cut under reduced motion (world.js go). Off with fewer than two cars ----
-  root.insertAdjacentHTML('beforeend', STEPS);
-  $('car-prev').onclick = () => home.stepCar('left'); $('car-next').onclick = () => home.stepCar('right');
-  const paintSteps = (st) => { const off = st.cars.length < 2; $('car-prev').disabled = off; $('car-next').disabled = off; };
-  offs.push(home.subscribe(paintSteps)); paintSteps(home.state);
 
   return {
     session, drive, root, world: slot,
