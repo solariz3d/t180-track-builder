@@ -7,7 +7,12 @@
 // So: no unsaved work, or Don't save, goes (Don't save keeps the autosave for recovery, as the X does); Save goes once saved, and stays when the save did
 // not happen (no name yet); Cancel stays put; a prompt that fails goes, as the X's does. One question at a time: a second press while it is open is ignored.
 //
-//   toBuilder(loc)                  the hub's Build: loc.assign(BUILDER_FROM_HUB)
+//   toBuilder(loc)                  the hub's Build: loc.replace(BUILDER_FROM_HUB)
+//
+// NO PAGE BEHIND EITHER ONE (L361): both ways REPLACE the window's page, never add one (here, and the builder's HUB slab, app/index.html), so the
+// window's history only ever holds the page on screen. A history step back (Alt+Left and the mouse's back button in WebView2, history.back())
+// then has nowhere to go: the builder is left only by ‹ HUB and the X, which ask first. A step back that left it asked nothing and skipped the
+// autosave's flush. node --test app/test/leave-history-page.test.js
 //   makeLeave(closer, { go, ask, save, cleanup, log }) -> async leave()     the builder's HUB slab
 (function () {
 'use strict';
@@ -16,8 +21,8 @@ const BUILDER_FROM_HUB = '../index.html';   // app/home/index.html -> app/index.
 const HUB_FROM_BUILDER = 'home/index.html';  // app/index.html -> app/home/index.html
 
 function toBuilder(loc) {
-  if (!loc || typeof loc.assign !== 'function') throw new Error('NAV_LOCATION: toBuilder needs the window\'s location');
-  loc.assign(BUILDER_FROM_HUB);
+  if (!loc || typeof loc.replace !== 'function') throw new Error('NAV_LOCATION: toBuilder needs the window\'s location');
+  loc.replace(BUILDER_FROM_HUB);
 }
 
 function makeLeave(closer, { go, ask = () => null, save = () => true, cleanup = () => null, log } = {}) {
