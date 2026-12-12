@@ -402,15 +402,11 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   session.seedFromCm();
   watchResult();
 
-  // ---- the arrows (L328): the same step as ← → in the world (world.js keys), the car next in the hub's order through home.selectCar, so the world glides
-  // there as it does for a key: retargeted mid-glide and never queued, and cut under reduced motion (world.js go). Off with fewer than two cars ----
+  // ---- the arrows (L328): the same step as ← → in the world (world.js keys), the car standing on that side on screen through home.stepCar (L342: the
+  // one place both read; it was the next in the hub's order, which stands to the LEFT), so the world glides there as it does for a key: retargeted
+  // mid-glide and never queued, and cut under reduced motion (world.js go). Off with fewer than two cars ----
   root.insertAdjacentHTML('beforeend', STEPS);
-  const step = (d) => {
-    const st = home.state, n = st.cars.length; if (n < 2) return;
-    const i = Math.max(0, st.cars.findIndex((c) => c.id === st.choice.car));
-    home.selectCar(st.cars[(((i + d) % n) + n) % n].id);
-  };
-  $('car-prev').onclick = () => step(-1); $('car-next').onclick = () => step(1);
+  $('car-prev').onclick = () => home.stepCar('left'); $('car-next').onclick = () => home.stepCar('right');
   const paintSteps = (st) => { const off = st.cars.length < 2; $('car-prev').disabled = off; $('car-next').disabled = off; };
   offs.push(home.subscribe(paintSteps)); paintSteps(home.state);
 

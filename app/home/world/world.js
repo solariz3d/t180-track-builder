@@ -539,8 +539,7 @@ class T180World extends HTMLElement {
       if (document.querySelector('details[open], dialog[open]')) return;   // a menu or a dialog is open: its own keys, never a glide behind it
       if (!cars.length) return;
       e.preventDefault();
-      const next = cars[(((chosen + (e.key === 'ArrowRight' ? 1 : -1)) % N) + N) % N];
-      home.selectCar(next.id);
+      home.stepCar(e.key === 'ArrowRight' ? 'right' : 'left');   // L342: the car standing on that side on screen (controller.js stepCar, the one place the Drive arrows read too)
     };
     document.addEventListener('keydown', keys); this._cleanup.push(() => document.removeEventListener('keydown', keys));
 

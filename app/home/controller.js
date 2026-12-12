@@ -25,6 +25,7 @@
 //   home.subscribe(fn)         fn(state) after each change; returns the unsubscribe
 //   home.scan()                home_scan, then home_media; keeps the saved choice where it still exists
 //   home.selectCar(id) / selectSkin(id) / selectTrack(id) / selectLayout(id)
+//   home.stepCar(side)         'left' or 'right': the car standing on that side of the chosen one on screen, round at both ends (L342)
 //   home.setMode(m) / setTime('HH:MM') / setAi(n) / setLaps(n) / setMinutes(n) / setAiLevel(n) / setWeather(id) / setFx(bool)
 //   home.grid()                the race's grid as B writes it (the AI first, the player last), [] outside a race
 //   home.image(path)           home_image for a picture home_scan named by path: the data: image, or null; one read per path, kept
@@ -230,6 +231,16 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
     const keep = c.skins.find((s) => s.id === state.choice.skin);
     return set({ choice: { ...state.choice, car: c.id, skin: keep ? keep.id : (c.skins[0] ? c.skins[0].id : null) } });
   }
+  // THE CAR TO THE LEFT OR THE RIGHT (L342, his 02:38: "the right arrow moves the camera left, left moves it right"): the world stands the cars round
+  // its ring in this order and looks in from outside, so the car AFTER the chosen one in the order stands to its LEFT on screen (measured through
+  // the world's own camera: app/test/home-drive-arrows.test.js row 6). The Drive arrows (drive/layer.js) and the world's ← → (world/world.js) both
+  // step here, so they cannot disagree; the order itself and the Change car list are unchanged.
+  const RIGHT_ON_SCREEN = -1;   // the step in the car order that brings the car standing to the right
+  function stepCar(side) {
+    const n = state.cars.length; if (n < 2 || (side !== 'left' && side !== 'right')) return state;
+    const i = Math.max(0, state.cars.findIndex((c) => c.id === state.choice.car)), d = side === 'right' ? RIGHT_ON_SCREEN : -RIGHT_ON_SCREEN;
+    return selectCar(state.cars[(((i + d) % n) + n) % n].id);
+  }
   function selectSkin(id) {
     const c = car(); if (!c || !c.skins.some((s) => s.id === id)) return state;
     return set({ choice: { ...state.choice, skin: id } });
@@ -404,7 +415,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
   return {
     get state() { return state; },
     subscribe(fn) { if (typeof fn !== 'function') throw new Error('HOME_SUBSCRIBE: needs a function'); subs.add(fn); return () => subs.delete(fn); },
-    scan, media, selectCar, selectSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx,
+    scan, media, selectCar, stepCar, selectSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx,
     blocked, spec, drive, poll, stopWaiting, setCmPath, welcomed, carView, trackView, trackLabel, grid, image, imageError, preferShownTrack,
     car: () => car(), track: () => track(), layout, aiMax,
     fxOn: (reducedMotion) => !reducedMotion && state.fx,
