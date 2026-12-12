@@ -5,6 +5,10 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The hub's world: after you changed cars a second time, the car you had left kept its turntable's glowing rim lit, and you could see it in the background. Every fixture of the car you leave now goes dark. The cause was the rim turning with the car: the 3D engine skipped the rim's light value while it moved, and missed it when the rim stopped and went dark in the same frame. The rim is round, so it now stands still with its slot and the car turns inside it, which looks the same.
+
 ## [0.5.0] - 2026-12-10
 
 The app now opens on the T-180 HUB, a home for your T-180 cars and tracks where you set up a race and hand it to Content Manager, and the Track Builder is one of its modes, a click away. The builder, its tracks and its exports are unchanged.

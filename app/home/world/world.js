@@ -273,7 +273,10 @@ class T180World extends HTMLElement {
       const sl = buildSlot(THREE, { housing, dark }); sg.add(sl.group);
       const turn = new THREE.Group(); sg.add(turn);
       const half = uniform(new THREE.Vector2(0.01, 0.01)), deck = new THREE.Mesh(deckGeo, deckFor(half)); deck.position.y = H / 2; turn.add(deck);
-      const mats = slotMats(), rim = new THREE.Mesh(rimGeo, mats.rim); rim.position.y = H; turn.add(rim);
+      // the rim stands still with the slot, not on the turning deck (round, so the turn never showed on it): three's material observer skips a
+      // material's values while its mesh's world matrix changes, so a rim that turned with the chosen car kept its lit value on the GPU when the
+      // car was left and it went dark in the same frame, and the old car's ring stayed on (app/test/home-world-ringlight.test.js)
+      const mats = slotMats(), rim = new THREE.Mesh(rimGeo, mats.rim); rim.position.y = H; sg.add(rim);
       for (const b of sl.emitters.bars) b.material = mats.bar; for (const b of sl.emitters.blades) b.material = mats.blade; sl.emitters.ring.material = mats.ring;
       slots.push({ i, sg, turn, half, mats, car: cars[i] || null, placed: null, skin: null, angle: 0 });
     }
