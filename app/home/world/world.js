@@ -41,6 +41,7 @@ import { pass, mrt, output, normalView, metalness, roughness, packNormalToRGB, u
 import { ssr } from '../../vendor/three/addons/tsl/display/SSRNode.js';
 import { RectAreaLightTexturesLib } from '../../vendor/three/addons/lights/RectAreaLightTexturesLib.js';
 import { mergeGeometries } from '../../vendor/three/addons/utils/BufferGeometryUtils.js';
+import { lights as lightsOf } from '../../vendor/three/build/three.tsl.js';   // L338: the empty lights node every material but the lit slot's takes
 import { H, R, ringRadius, frameAt, slotPhi, toWorld, buildSlot, CAM_LOCAL, TARGET_LOCAL, RADIANCE, BAR_HEX } from './ringlayout.js';
 import './kn5car.js';
 import './carcache.js';
@@ -78,6 +79,8 @@ export const SMALL_SIDE = 1024;     // px, the small copy's longest side (4096 x
 const SMALL = '\u0001small';        // a small set's skin id in the cache (carcache.js keys a skin by its id; this byte is in no folder name)
 export const PIXEL_RATIO = 1;       // the world draws at CSS pixels (the timing table's sizes); the mode's text stays sharp at the page's own ratio
 export const SSR_HALF_ABOVE = 1080; // rows: SSR at half resolution above this (the plan's item 5)
+export const LIT_KINDS = ['bar', 'blade'];   // L338: the area lights the lit slot casts (ringlayout.js areas); the 4 ring quads' went (his 01:28, E's L334)
+export const LIT_FLOOR = true;               // L338: the floor keeps the set's sheen round the lit deck (without it 24 % of the frame darkens; it costs ~0.48 ms at his window)
 const LOOKS_FALLBACK = 'hub';
 
 // ---- textures: a car texture's bytes (DDS from the kn5 or a skin, or a skin's png/jpg) to a three texture, block-compressed where it can ----
@@ -326,7 +329,7 @@ class T180World extends HTMLElement {
         await Promise.all(pending);
         return { materials: model.materials.map((m) => pbrFor(m, tex)), textures: [...local.values()] };
       },
-      onDrop: (v) => { if (v.dispose) v.dispose(); else { for (const m of v.materials || []) m.dispose(); for (const x of v.textures || []) x.dispose(); } },
+      onDrop: (v) => { if (v.dispose) v.dispose(); else { for (const m of v.materials || []) { m.dispose(); const u = unlitOf.get(m); if (u) u.dispose(); } for (const x of v.textures || []) x.dispose(); } },   // (L338: and each material's unlit copy)
     });
     function buildModel(car) {   // the worker's answer: materials, meshes merged by material, their bounds, each texture planned
       const used = new Set(car.materials.flatMap((m) => m.samplers.map((s) => s.texture.toLowerCase())));
@@ -371,15 +374,31 @@ class T180World extends HTMLElement {
       upload(set.materials);
       if (!sl.placed) { const g = model.group.clone(); sl.turn.add(g); sl.placed = g; sl.half.value.set(model.half[0], model.half[1]); }
       for (const mesh of sl.placed.children) mesh.material = set.materials[mesh.userData.mat] || dark;
+      slotReach(sl, sl.i === litSlot);   // L338: a set put on takes the light set only in the lit slot
       sl.skin = skin; sl.sharp = sharp || !skin;
     };
     const place = (sl, sharp) => (sl.car ? wear(sl, skinFor(sl), sharp).catch((e) => failedCar(sl, e)) : Promise.resolve());
 
     // ---- the one active light set, at the lit slot ----
+    // L338 (his 01:28: "the highest one should still look the best, but not max out 100 of the gpu"): E's L334 Medium, the same look at 60 % of the GPU
+    // against 96.5 % (handback/p-l334-tiershots-E_2026-12-12.md :9-23). The set is the 2 bars and the 2 blades: the 4 ring quads' light on the sills did
+    // not show (the lower-body crop, mean |difference| 0.36 of 255), and their glow stays (the ring's emitter). The set reaches only the lit slot's car and
+    // its deck, and the floor (LIT_FLOOR: E's set left it out, and its sheen round the deck went, measured L338); every other car, deck and fixture takes an
+    // empty lights node, which keeps the sky's environment (three.tsl.js setupLighting).
+    // A car's or a deck's material is never changed to move the set (a changed material rebuilds its shader: a 30-45 ms frame at every landing, measured):
+    // each has its unlit copy, made once (unlitOf: the empty lights node, the same textures and nodes), and the mesh is given one or the other.
+    const NO_LIGHTS = lightsOf([]), unlitOf = new WeakMap();
+    const unlit = (m) => { let u = unlitOf.get(m); if (!u) { u = m.clone(); u.lightsNode = NO_LIGHTS; unlitOf.set(m, u); } return u; };
+    const baseOf = (mesh) => { const m = mesh.material, b = mesh.userData.lit; if (b && (m === b || unlitOf.get(b) === m)) return b; mesh.userData.lit = m; return m; };
+    const meshReach = (mesh, on) => { const b = baseOf(mesh); mesh.material = on || b === dark ? b : unlit(b); };
+    const slotReach = (sl, on) => { meshReach(sl.turn.children[0], on); if (sl.placed) for (const mesh of sl.placed.children) meshReach(mesh, on); };
+    const decks = new Set(slots.map((sl) => sl.turn.children[0]));
+    scene.traverse((o) => { if (o.isMesh && !decks.has(o) && !(LIT_FLOOR && o.material === groundMat)) { o.material.lightsNode = NO_LIGHTS; o.material.needsUpdate = true; } });   // the housings, the fixtures, dark (and the floor unless LIT_FLOOR): never lit
+    for (const d of decks) meshReach(d, false);   // the decks: lit only through slotReach (setLit, below)
     const rig = new THREE.Group(), accentLights = [], rigLights = [];
     { const tmp = buildSlot(THREE, { housing, dark });
-      for (const a of tmp.areas) { const col = a.kind === 'bar' ? new THREE.Color(BAR_HEX) : t.accent.clone(), l = new THREE.RectAreaLight(col, a.I, a.w, a.h);
-        l.position.set(...a.pos); l.lookAt(...a.look); if (a.nudge) l.translateZ(a.nudge); rig.add(l); rigLights.push([l, a.I]); if (a.kind !== 'bar') accentLights.push(l); } }
+      for (const a of tmp.areas) { if (!LIT_KINDS.includes(a.kind)) continue; const col = a.kind === 'bar' ? new THREE.Color(BAR_HEX) : t.accent.clone(), l = new THREE.RectAreaLight(col, a.I, a.w, a.h);
+        l.position.set(...a.pos); l.lookAt(...a.look); if (a.nudge) l.translateZ(a.nudge); l.userData.kind = a.kind; rig.add(l); rigLights.push([l, a.I]); if (a.kind !== 'bar') accentLights.push(l); } }
     scene.add(rig);
     const indexOf = (id) => Math.max(0, cars.findIndex((x) => x.id === id));
     let chosen = indexOf(st0.choice.car), litSlot = -1;
@@ -393,12 +412,19 @@ class T180World extends HTMLElement {
       }
     };
     const setLit = (i) => {   // the old slot dark (or at its standby glow), the new slot lit; the light set and the pool moved there (never hidden: that rebuilds)
-      if (litSlot >= 0) for (const k of ['bar', 'blade', 'ring', 'rim']) slots[litSlot].mats[k].emissiveIntensity = RADIANCE[k] * STANDBY_GLOW;
+      if (litSlot >= 0) { for (const k of ['bar', 'blade', 'ring', 'rim']) slots[litSlot].mats[k].emissiveIntensity = RADIANCE[k] * STANDBY_GLOW; slotReach(slots[litSlot], false); }
       litSlot = i; if (i < 0) return;
+      slotReach(slots[i], true);
       const sl = slots[i]; rig.position.copy(sl.sg.position); rig.rotation.y = sl.sg.rotation.y; rig.updateMatrixWorld(true); rigInv.value.copy(sl.sg.matrixWorld).invert();
     };
     const setPower = (p) => { power.value = p; if (litSlot >= 0) for (const k of ['bar', 'blade', 'ring', 'rim']) slots[litSlot].mats[k].emissiveIntensity = RADIANCE[k] * Math.max(p, STANDBY_GLOW); for (const [l, I] of rigLights) l.intensity = I * p; };
     setLit(chosen); setPower(1);
+    // L338, for the measuring surface: the light set's kinds, the lit slot, and which slots' car and deck the set reaches (the rest of the scene: `others`)
+    const lightKinds = rig.children.map((l) => l.userData.kind);
+    W.light = () => { const on = (m) => !!m && !m.lightsNode, mine = new Set(), others = [];
+      for (const sl of slots) { mine.add(sl.turn.children[0].material); if (sl.placed) for (const mesh of sl.placed.children) mine.add(mesh.material); }
+      scene.traverse((o) => { if (o.isMesh && o.visible && o.material !== groundMat && !mine.has(o.material) && on(o.material)) others.push(o.material.type); });
+      return { kinds: lightKinds, lit: litSlot, floor: on(groundMat), reach: slots.map((sl) => ({ deck: on(sl.turn.children[0].material), car: !!sl.placed && sl.placed.children.some((mesh) => on(mesh.material)), placed: !!sl.placed })), others }; };
 
     // ---- the camera and the glide ----
     const camera = new THREE.PerspectiveCamera(GLIDE.FOV_BASE, 16 / 9, 0.1, 900);
@@ -461,7 +487,11 @@ class T180World extends HTMLElement {
     const col = scenePass.getTextureNode('output'), nrm = scenePass.getTextureNode('normal'), dep = scenePass.getTextureNode('depth'), mr = scenePass.getTextureNode('metalrough');
     for (const k of ['normal', 'metalrough', 'refl']) scenePass.getTexture(k).type = THREE.UnsignedByteType;
     const reflT = scenePass.getTextureNode('refl'), sceneNormal = sample((u) => unpackRGBToNormal(nrm.sample(u)));
-    const ssrPass = ssr(col, dep, sceneNormal, { metalnessNode: mr.r, roughnessNode: mr.g, camera, reflectNonMetals: true });
+    // L338: SSR traced only where the frame mixes it in (refl.r, the clearcoat's Fresnel: the decks' tops and the cars' paint); every other pixel is
+    // discarded before its march (reflectNonMetals false: SSRNode discards metalness 0). Its result there was multiplied by 0, so the look stays.
+    const ssrWhere = max(mr.r, float(1 / 1024)).mul(stepN(0.5 / 255, reflT.r));
+    const ssrPass = ssr(col, dep, sceneNormal, { metalnessNode: ssrWhere, roughnessNode: mr.g, camera, reflectNonMetals: false });
+    W.ssr = { pass: ssrPass, scene: scenePass };   // L338, for the measuring surface: the SSR pass and the scene pass it reads (app/test/home-world-light.test.js)
     pp.outputNode = vec4(mix(col.rgb.mul(reflT.g), ssrPass.rgb, clamp(ssrPass.a.mul(reflT.r).mul(1.2), 0, 1)), col.a);
     const size = () => {
       const w = Math.max(1, this.clientWidth), h = Math.max(1, this.clientHeight);
@@ -547,6 +577,7 @@ class T180World extends HTMLElement {
         try {
           const model = await cache.model(sl.car.id); const skin = skinFor(sl), sharp = isNear(sl.i); const set = skin ? await cache.skin(sl.car.id, sharp ? skin : skin + SMALL) : null;
           const g = model.group.clone(); for (const mesh of g.children) mesh.material = (set ? set.materials : model.materials.map((m) => pbrFor(m, model.kn5Tex)))[mesh.userData.mat] || dark;
+          for (const mesh of g.children) meshReach(mesh, sl.i === litSlot);   // L338: compiled as it will be drawn (lit only in the lit slot)
           upload(g.children.map((mesh) => mesh.material)); await new Promise((r) => setTimeout(r, 0));
           g.visible = false; sl.turn.add(g); await compileInPass(g); g.visible = true;
           if (!sl.placed) { sl.placed = g; sl.half.value.set(model.half[0], model.half[1]); sl.skin = skin; sl.sharp = sharp || !skin; } else g.removeFromParent();

@@ -5,6 +5,10 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The Drive world draws with about half the graphics card it took.** At 240 Hz on a 2560 x 1600 laptop screen it used the whole card (99-100 %, 81 W); it now uses about 60 % (77-78 W) and looks the same: the picture of the chosen car, its turntable and the floor round it differs from before by 0.2 of 255 on average. Three things changed. The four lights in the floor ring no longer light the car (their glow stays), because their light on the car's sills did not show. The remaining lights reach only the chosen car, its turntable and the floor, and the other cars take the sky's light as before. And the reflections in the turntable top are traced only where they are drawn, not across the whole screen. Moving to another car is as smooth as before.
+
 ## [0.5.0] - 2026-12-10
 
 The app now opens on the T-180 HUB, a home for your T-180 cars and tracks where you set up a race and hand it to Content Manager, and the Track Builder is one of its modes, a click away. The builder, its tracks and its exports are unchanged.
