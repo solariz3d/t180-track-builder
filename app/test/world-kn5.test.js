@@ -162,6 +162,29 @@ test('a corner with no WHEEL_ dummy stays still: what hangs under its SUSP_ is t
   assert.deepEqual([corners[1].wheel, corners[1].pivot], [null, null]);
   assert.deepEqual([corners[1].susp.meshes, corners[1].susp.verts], [0, 0], 'a still corner\'s carrier counts nothing that moves');
 });
+// L361 shaft (car#14's half-shaft swung out through the body): LF and RF, each a 0.2 m tyre under its SUSP_, and under the SUSP_ a shaft reaching
+// 0.35 m inboard past the tyre's inner face, a cover 0.05 m past both faces, and a stub 0.19 m past the inner face; without RF, only LF
+function shaftScene(withRF = true) {
+  const corner = (s, x) => ({ type: 'dummy', name: `SUSP_${s}`, matrix: tr([x, 0.4, 1.4]), children: [
+    { type: 'dummy', name: `WHEEL_${s}`, matrix: I16.slice(), children: [box(`tyre_${s}`, 0, [[-0.1, 0.3, 0], [0.1, -0.3, 0], [0, 0, 0.3]])] },
+    box(`shaft_${s}`, 0, [[-0.05 * Math.sign(x), 0, 0], [-0.45 * Math.sign(x), 0.02, 0], [-0.45 * Math.sign(x), 0, 0.02]]),
+    box(`cover_${s}`, 0, [[-0.15, 0.2, 0], [0.15, 0.2, 0], [0, 0.3, 0.1]]),
+    box(`stub_${s}`, 0, [[0, 0.1, 0], [-0.29 * Math.sign(x), 0.1, 0], [0, 0.15, 0.05]]) ] });
+  return { textures: [], materials: [{ name: 'm', shader: 'ksPerPixel', alphaBlend: 0, alphaTested: false, depthMode: 0, props: [], samplers: [] }],
+    root: { type: 'dummy', name: 'car', matrix: I16.slice(), children: withRF ? [corner('LF', 0.8), corner('RF', -0.8)] : [corner('LF', 0.8)] } };
+}
+test('a SUSP_ part reaching inboard past its tyre\'s inner face by more than the tyre is wide stays on the body; a cover or a shorter part steers', () => {
+  const car = readCar(bytesOf(writeKn5(shaftScene()))), { tagOf, corners } = assemblyOf(car), by = (n) => tagOf(car.meshes.find((m) => m.name === n));
+  assert.deepEqual(['shaft_LF', 'cover_LF', 'stub_LF', 'tyre_LF'].map(by), [0, 5, 5, 1], 'LF: inboard is -x');
+  assert.deepEqual(['shaft_RF', 'cover_RF', 'stub_RF', 'tyre_RF'].map(by), [0, 6, 6, 2], 'RF: inboard is +x');
+  assert.deepEqual([corners[0].susp.meshes, corners[0].susp.verts, corners[0].susp.held], [2, 6, 1], 'the held shaft is counted as held, not carried');
+  const m = mergeByMaterial(car.meshes, tagOf); assert.equal([...m.groups[0].wheel].filter((t) => t === 0).length, 6, 'the two shafts merge as body');
+});
+test('with wheels on one side only, inboard is not known, and nothing is held', () => {
+  const car = readCar(bytesOf(writeKn5(shaftScene(false)))), { tagOf, corners } = assemblyOf(car);
+  assert.equal(tagOf(car.meshes.find((m) => m.name === 'shaft_LF')), 5);
+  assert.equal(corners[0].susp.held, 0);
+});
 test('the merge carries each vertex\'s tag when asked, and only then; a tag that is not a function is refused', () => {
   const car = readCar(bytesOf(writeKn5(assemblyScene()))), { tagOf } = assemblyOf(car), m = mergeByMaterial(car.meshes, tagOf);
   assert.deepEqual([...m.groups[0].wheel], [0, 0, 0, 5, 5, 5, 1, 1, 1, 4, 4, 4]);

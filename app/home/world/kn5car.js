@@ -124,12 +124,13 @@ function mergeByMaterial(meshes, tagOf) {
 // through the corner's own centre (its suspension file: HJ0=SWIVEL_HINGE at x 0, z 0 of the corner), so a corner steers about the vertical line
 // through its WHEEL_ dummy's origin, whatever its SUSP_ dummy's place. A corner with no WHEEL_ dummy has no centre to steer about and stays still,
 // its SUSP_ parts with it. Nothing else moves: a HUB_ or any other dummy is the body's. Each mesh is placed by where it hangs, never by its shape.
-//   corners: [{ name, wheel: { o, axis, r, meshes, verts } | null, susp: { o, meshes, verts } | null, pivot, dupes }]
+//   corners: [{ name, wheel: { o, axis, r, meshes, verts } | null, susp: { o, meshes, verts, held } | null, pivot, dupes }]   (held: its parts left on
+//     the body by the shaft rule below, not in meshes or verts)
 //     in the order LF, RF, LR, RR; o a dummy's origin, axis the wheel dummy's own x (its axle), r the farthest shown vertex under it from that axle,
 //     pivot the corner's steer axis (the vertical line through the wheel's origin; null with no WHEEL_ dummy, the corner still); a dummy missing is
 //     null, a name seen twice keeps the first and counts the rest in dupes, and a still corner's susp counts nothing (its parts are the body's)
 //   tagOf(mesh) -> 0 the body, 1 + k a wheel's, 5 + k its swivel's (k the corner's place in LF, RF, LR, RR): the deepest WHEEL_ dummy on the mesh's
-//     path, else the deepest SUSP_ dummy of a corner that has a wheel, else the body
+//     path, else the deepest SUSP_ dummy of a corner that has a wheel (unless held), else the body
 const CORNERS = ['LF', 'RF', 'LR', 'RR'], PART = /^(WHEEL|SUSP)_(LF|RF|LR|RR)$/i;
 function assemblyOf(car) {
   if (!car || !Array.isArray(car.dummies) || !Array.isArray(car.meshes)) throw new Kn5Error('assemblyOf: a car from readCar (dummies and meshes) is needed');
@@ -140,9 +141,9 @@ function assemblyOf(car) {
     if (c[kind]) { c.dupes++; continue; }
     const o = [m[12], m[13], m[14]], l = Math.hypot(m[0], m[1], m[2]);
     if (!o.every(Number.isFinite) || !(l > 0)) throw new Kn5Error(`assemblyOf: the dummy ${d.name} has no usable matrix`);
-    c[kind] = kind === 'wheel' ? { o, axis: [m[0] / l, m[1] / l, m[2] / l], r: 0, meshes: 0, verts: 0 } : { o, meshes: 0, verts: 0 };
+    c[kind] = kind === 'wheel' ? { o, axis: [m[0] / l, m[1] / l, m[2] / l], r: 0, meshes: 0, verts: 0 } : { o, meshes: 0, verts: 0, held: 0 };
   }
-  const tagOf = (mesh) => {
+  const pathTag = (mesh) => {
     const segs = String(mesh.path || '').split('/');
     for (const want of ['WHEEL', 'SUSP']) for (let i = segs.length - 1; i >= 0; i--) {
       const k = PART.exec(segs[i]); if (!k || k[1].toUpperCase() !== want) continue;
@@ -151,14 +152,33 @@ function assemblyOf(car) {
     }
     return 0;
   };
+  // along: a point's place along its wheel's axle, from the wheel's origin; span: each corner's tyre (its shown WHEEL_ parts) along the axle
+  const along = (w, p, i) => (p[i * 3] - w.o[0]) * w.axis[0] + (p[i * 3 + 1] - w.o[1]) * w.axis[1] + (p[i * 3 + 2] - w.o[2]) * w.axis[2];
+  const span = corners.map(() => [Infinity, -Infinity]), carried = [];
   for (const x of car.meshes) {
-    if (!x.visible) continue; const t = tagOf(x); if (!t) continue;
-    const c = corners[(t - 1) % 4], n = x.positions.length / 3;
-    if (t <= 4) { const w = c.wheel; w.meshes++; w.verts += n;
-      for (let i = 0; i < n; i++) { const d = [x.positions[i * 3] - w.o[0], x.positions[i * 3 + 1] - w.o[1], x.positions[i * 3 + 2] - w.o[2]], a = d[0] * w.axis[0] + d[1] * w.axis[1] + d[2] * w.axis[2];
-        const r = Math.hypot(d[0] - a * w.axis[0], d[1] - a * w.axis[1], d[2] - a * w.axis[2]); if (r > w.r) w.r = r; } }
-    else { c.susp.meshes++; c.susp.verts += n; }
+    if (!x.visible) continue; const t = pathTag(x); if (!t) continue;
+    const q = (t - 1) % 4, c = corners[q], n = x.positions.length / 3;
+    if (t > 4) { carried.push([x, q]); continue; }
+    const w = c.wheel; w.meshes++; w.verts += n;
+    for (let i = 0; i < n; i++) { const d = [x.positions[i * 3] - w.o[0], x.positions[i * 3 + 1] - w.o[1], x.positions[i * 3 + 2] - w.o[2]], a = d[0] * w.axis[0] + d[1] * w.axis[1] + d[2] * w.axis[2];
+      const r = Math.hypot(d[0] - a * w.axis[0], d[1] - a * w.axis[1], d[2] - a * w.axis[2]); if (r > w.r) w.r = r;
+      if (a < span[q][0]) span[q][0] = a; if (a > span[q][1]) span[q][1] = a; }
   }
+  // A SUSP_ part that reaches inboard past its tyre's inner face by more than the tyre is wide stays on the body (L361 shaft, the librarian's 23:29Z,
+  // his to veto): car#14's half-shaft swung with the mirror's wide steer and came out through the bodywork, and in AC it turns only through the front
+  // lock. A cover wider than the tyre reaches past both faces by a few cm and steers (0 such parts held on the other 14 cars; the farthest reaches
+  // 0.51 of its tyre's width, the shaft 1.54). Inboard is toward the middle of the wheels' origins; with no way to tell (wheels on one side, or a tyre
+  // with no width), nothing is held
+  const wheeled = corners.filter((c) => c.wheel), mid = [0, 1, 2].map((j) => wheeled.reduce((s, c) => s + c.wheel.o[j], 0) / (wheeled.length || 1));
+  const held = new Set();
+  for (const [x, q] of carried) {
+    const c = corners[q], w = c.wheel, [lo, hi] = span[q], n = x.positions.length / 3;
+    const toMid = (mid[0] - w.o[0]) * w.axis[0] + (mid[1] - w.o[1]) * w.axis[1] + (mid[2] - w.o[2]) * w.axis[2], side = Math.abs(toMid) < 1e-6 ? 0 : Math.sign(toMid);
+    let reach = -Infinity;
+    if (side && hi > lo) for (let i = 0; i < n; i++) { const a = along(w, x.positions, i), past = side > 0 ? a - hi : lo - a; if (past > reach) reach = past; }
+    if (reach > hi - lo) { held.add(x); c.susp.held++; } else { c.susp.meshes++; c.susp.verts += n; }
+  }
+  const tagOf = (mesh) => (held.has(mesh) ? 0 : pathTag(mesh));
   for (const c of corners) c.pivot = c.wheel ? c.wheel.o.slice() : null;
   return { corners, tagOf };
 }
