@@ -5,6 +5,10 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **No half-second freeze the first time the Drive world glides to a car.** The first glide to a car could hold one frame for about half a second (481 to 704 ms measured), because a car part out of view when the world opened was compiled only when a frame first turned to it, and the GPU waited for it. The world now compiles every placed car once when it opens, in view or not, and a skin worn later is compiled before it is shown. The longest first-glide frame is now under 50 ms at 1707×1040 at 1.5 scale (45 ms worst in 14 glides, was 542 ms).
+
 ## [0.5.0] - 2026-12-10
 
 The app now opens on the T-180 HUB, a home for your T-180 cars and tracks where you set up a race and hand it to Content Manager, and the Track Builder is one of its modes, a click away. The builder, its tracks and its exports are unchanged.

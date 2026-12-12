@@ -363,12 +363,28 @@ class T180World extends HTMLElement {
     const upload = (materials) => { for (const m of materials) for (const k of ['map', 'normalMap']) if (m[k] && m[k].image) renderer.initTexture(m[k]); };
     // sharp: the skin's full pictures, else its small set (SMALL SKINS FIRST, above). The wear asked last is the one shown when the reads land in
     // another order (a small set never replaces the full one asked after it); an unplaced slot takes whichever lands first.
+    // COMPILED BEFORE IT IS WORN (L335; E's L327 stall: ONE synchronous createRenderPipeline in the first glide, a car's physical material with all 8 area
+    // lights, the GPU's queue held 481-704 ms): a set's pipelines are built with compileAsync, off the queue, before any frame meets them. compileAsync skips
+    // a HIDDEN object (three's Renderer project(): visible === false returns), so the copy compiled is visible, never culled and never in the scene, so no
+    // frame draws it; compileInPass builds it for the scene pass's target and attachments, against the scene's lights. A failed compile is said, and the
+    // set is still worn (the frame then compiles it, as before)
+    // Before the world's first frame it compiles nothing: the open's scenePass.compileAsync (below, 'compile') builds the first cars, and the scene pass's
+    // target is not set up until then (a set compiled earlier built a pipeline that failed validation: 'Color target has no corresponding fragment stage output')
+    const compileSet = async (model, materials) => {
+      if (W.firstFrameMs === undefined) return;
+      const g = model.group.clone();
+      for (const mesh of g.children) { mesh.material = materials[mesh.userData.mat] || dark; mesh.frustumCulled = false; }
+      g.updateMatrixWorld(true);
+      try { await compileInPass(g); } catch (e) { console.error(`a car's materials were not compiled before it was shown, so its first frame compiles them: ${e && e.message ? e.message : e}`); }
+    };
     const wear = async (sl, skin, sharp = isNear(sl.i)) => {
       const ask = sl.asks = (sl.asks || 0) + 1;
       const model = await cache.model(sl.car.id);
       const set = skin ? await cache.skin(sl.car.id, sharp ? skin : skin + SMALL) : { materials: model.materials.map((m) => pbrFor(m, model.kn5Tex)) };
       if (ask !== sl.asks && sl.placed) return;
       upload(set.materials);
+      await compileSet(model, set.materials);
+      if (ask !== sl.asks && sl.placed) return;   // a newer wear was asked while this one compiled: the newer one is shown
       if (!sl.placed) { const g = model.group.clone(); sl.turn.add(g); sl.placed = g; sl.half.value.set(model.half[0], model.half[1]); }
       for (const mesh of sl.placed.children) mesh.material = set.materials[mesh.userData.mat] || dark;
       sl.skin = skin; sl.sharp = sharp || !skin;
@@ -515,7 +531,12 @@ class T180World extends HTMLElement {
     await this._step(`cars (${first.length} first)`, () => Promise.all(first.map((i) => place(slots[i], i === chosen).then(() => { loaded++; progress(); }))));
     // compiled as the scene pass draws (its target and attachments), so the first frame builds none of the scene's pipelines (renderer.compileAsync alone
     // compiles for the canvas, a different target, and the deck's extra attachment has nowhere to go there)
-    await this._step('compile', () => scenePass.compileAsync(renderer));
+    // L335: every placed car compiled, IN VIEW OR NOT. compileAsync culls like a frame (three's Renderer project(): a mesh outside the camera's frustum is
+    // skipped), so a car part out of view at the open (a physical material with a normal map, measured) was first compiled by the frame that turned to it,
+    // synchronously: the first glide's 481-704 ms stall (E's L327). Culling is off only for this compile
+    const carMeshes = slots.flatMap((sl) => (sl.placed ? sl.placed.children : [])), culled = carMeshes.map((m) => m.frustumCulled);
+    carMeshes.forEach((m) => { m.frustumCulled = false; });
+    try { await this._step('compile', () => scenePass.compileAsync(renderer)); } finally { carMeshes.forEach((m, k) => { m.frustumCulled = culled[k]; }); }
     await this._step('first frame', async () => { render(); await done(); });
     W.firstFrameMs = +(performance.now() - T0).toFixed(1);
     this.dispatchEvent(new CustomEvent('world-ready', { detail: { ms: W.firstFrameMs, cars: cars.length } }));
