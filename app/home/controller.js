@@ -20,13 +20,15 @@
 // state of its own; what the slot draws is the page's business (`carView()` gives the still it may draw), so a canvas can replace the still without
 // any change to this file.
 //
-//   const home = createHomeController({ invoke, store, now })
+//   const home = createHomeController({ invoke, store, now, built })   built: the ids of the worlds the world module has (page.js: T180World.worlds); the Showroom always
 //   home.state                 the whole state (read only; replaced, never mutated, on each change)
 //   home.subscribe(fn)         fn(state) after each change; returns the unsubscribe
 //   home.scan()                home_scan, then home_media; keeps the saved choice where it still exists
 //   home.selectCar(id) / selectSkin(id) / selectTrack(id) / selectLayout(id)
 //   home.stepCar(side)         'left' or 'right': the car standing on that side of the chosen one on screen, round at both ends (L342)
 //   home.setMode(m) / setTime('HH:MM') / setAi(n) / setLaps(n) / setMinutes(n) / setAiLevel(n) / setWeather(id) / setFx(bool)
+//   home.setWorld(id)          the hub's world (L354, Settings ▸ The hub ▸ World): only a world that is built is taken, saved beside fx; any other id changes nothing
+//   home.worlds()              WORLDS in his order, each { id, name, built }: built when the world module has it (createHomeController's `built`)
 //   home.grid()                the race's grid as B writes it (the AI first, the player last), [] outside a race
 //   home.image(path)           home_image for a picture home_scan named by path: the data: image, or null; one read per path, kept
 //   home.preferShownTrack(shown)  when the track was picked by default (nothing saved, or the saved one is gone), move to the first track whose
@@ -48,7 +50,12 @@ const MODES = Object.freeze(['practice', 'hotlap', 'race']);
 const TIME_MIN = 8 * 60, TIME_MAX = 18 * 60, TIME_STEP = 5;   // AC's sun runs 08:00 to 18:00 (inferred from CM's Quick Drive slider)
 const AI_DEFAULT_MAX = 23;   // when a layout does not say its pit boxes; a layout's own count wins (one box is the player's)
 const LIMITS = Object.freeze({ laps: [1, 99], minutes: [1, 240], aiLevel: [70, 100] });   // aiLevel: launch.rs refuses under 70, CM's floor (L318 B §5.1, b-l318-launch acec523)
-const DEFAULTS = Object.freeze({ mode: 'practice', time: '14:00', ai: 5, laps: 5, minutes: 15, aiLevel: 95, weather: '3_clear', fx: true });   // 95: launch.rs's default, his CM's strongest (B §4); 3_clear: B's
+const DEFAULTS = Object.freeze({ mode: 'practice', time: '14:00', ai: 5, laps: 5, minutes: 15, aiLevel: 95, weather: '3_clear', fx: true, world: 'og' });   // 95: launch.rs's default, his CM's strongest (B §4); 3_clear: B's
+/** THE HUB'S WORLDS (L354; his 02:38 "three themes for the hub itself" and 02:4x "World: Showroom / Reflection Point / Garage", brief t180_home_launcher.md
+ *  :376-384): the 3D world behind the Drive page, in his order and with his names. The ids are the world module's (connect({ world }), 'og' its default).
+ *  Only a BUILT world can be chosen: the Showroom always, the others once the world module lists them (`built`); an unbuilt one is shown as not built
+ *  yet (settings/page.js), never taken and quietly drawn as another. A saved world that is not built here, or unknown, opens the Showroom. */
+const WORLDS = Object.freeze([{ id: 'og', name: 'Showroom' }, { id: 'reflection', name: 'Reflection Point' }, { id: 'garage', name: 'Garage' }].map((w) => Object.freeze(w)));
 /** AC's own weathers (content/weather's folders in a stock install, listed read only on L), the spec's weather is the folder's name; B refuses one not installed. */
 const WEATHERS = Object.freeze([
   ['1_heavy_fog', 'Heavy fog'], ['2_light_fog', 'Light fog'], ['3_clear', 'Clear'], ['4_mid_clear', 'Mostly clear'],
@@ -149,8 +156,10 @@ function errorOf(e) {
   return { kind: 'invoke_failed', message };
 }
 
-function createHomeController({ invoke, store = null, now = () => Date.now() } = {}) {
+function createHomeController({ invoke, store = null, now = () => Date.now(), built = [DEFAULTS.world] } = {}) {
   if (typeof invoke !== 'function') throw new Error('HOME_INVOKE: createHomeController needs invoke(cmd, args)');
+  if (!Array.isArray(built) || built.some((id) => typeof id !== 'string')) throw new Error('HOME_BUILT: built is the list of world ids the world module has');
+  const isBuilt = (id) => WORLDS.some((w) => w.id === id) && (id === DEFAULTS.world || built.includes(id));
   const saved = (() => { try { const t = store && store.getItem(STORE_KEY); return t ? JSON.parse(t) || {} : {}; } catch (e) { return {}; } })();
   const pick = {
     car: str(saved.car), skin: str(saved.skin), track: str(saved.track), layout: saved.layout == null ? null : str(saved.layout),
@@ -171,6 +180,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
       weather: WEATHERS.some((w) => w.id === saved.weather) ? saved.weather : DEFAULTS.weather,
     },
     fx: typeof saved.fx === 'boolean' ? saved.fx : DEFAULTS.fx,
+    world: isBuilt(saved.world) ? saved.world : DEFAULTS.world,
     launch: { status: 'idle', error: null, handedAt: null, spec: null },
     last: null,   // { at, summary } the last result read, kept until the next replaces it
     firstRun,
@@ -179,7 +189,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
   function persist() {
     if (!store) return;
     const c = state.choice, r = state.race;
-    try { store.setItem(STORE_KEY, JSON.stringify({ car: c.car || pick.car, skin: c.skin || pick.skin, track: c.track || pick.track, layout: c.track ? c.layout : pick.layout, ...r, fx: state.fx })); } catch (e) { /* a blocked store: the session keeps it */ }
+    try { store.setItem(STORE_KEY, JSON.stringify({ car: c.car || pick.car, skin: c.skin || pick.skin, track: c.track || pick.track, layout: c.track ? c.layout : pick.layout, ...r, fx: state.fx, world: state.world })); } catch (e) { /* a blocked store: the session keeps it */ }
   }
   function set(patch, save = true) {
     state = { ...state, ...patch };
@@ -285,6 +295,8 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
   function setAiLevel(n) { const v = int(n); return v == null ? state : set({ race: { ...state.race, aiLevel: clamp(v, LIMITS.aiLevel) } }); }
   function setWeather(id) { return WEATHERS.some((w) => w.id === id) ? set({ race: { ...state.race, weather: id } }) : state; }
   function setFx(on) { return set({ fx: !!on }); }
+  function setWorld(id) { return isBuilt(id) ? set({ world: id }) : state; }
+  const worlds = () => WORLDS.map((w) => ({ ...w, built: isBuilt(w.id) }));
   async function setCmPath(path) {
     const p = str(path);
     if (!p) return { ok: false, message: 'Give the path to Content Manager.exe' };
@@ -415,14 +427,14 @@ function createHomeController({ invoke, store = null, now = () => Date.now() } =
   return {
     get state() { return state; },
     subscribe(fn) { if (typeof fn !== 'function') throw new Error('HOME_SUBSCRIBE: needs a function'); subs.add(fn); return () => subs.delete(fn); },
-    scan, media, selectCar, stepCar, selectSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx,
+    scan, media, selectCar, stepCar, selectSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx, setWorld, worlds,
     blocked, spec, drive, poll, stopWaiting, setCmPath, welcomed, carView, trackView, trackLabel, grid, image, imageError, preferShownTrack,
     car: () => car(), track: () => track(), layout, aiMax,
     fxOn: (reducedMotion) => !reducedMotion && state.fx,
   };
 }
 
-const api = { createHomeController, summarize, lapText, parseTime, MODES, STORE_KEY, KNOWN_ERRORS, TIME_MIN, TIME_MAX, TIME_STEP, WEATHERS, LIMITS };
+const api = { createHomeController, summarize, lapText, parseTime, MODES, STORE_KEY, KNOWN_ERRORS, TIME_MIN, TIME_MAX, TIME_STEP, WEATHERS, LIMITS, WORLDS };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof window !== 'undefined') window.T180Home = Object.assign(window.T180Home || {}, api);
 })();

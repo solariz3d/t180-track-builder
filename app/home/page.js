@@ -28,7 +28,8 @@ const tauri = window.__TAURI__ && window.__TAURI__.core;
 const demo = !tauri && params.get('demo') && window.T180HomeDemo ? window.T180HomeDemo(params.get('demo')) : null;
 const invoke = tauri ? (cmd, args) => tauri.invoke(cmd, args) : demo ? demo.invoke : () => Promise.reject(new Error('not running inside the app: no native side'));
 let store = null; try { store = window.localStorage; } catch (e) { store = null; }
-const home = H.createHomeController({ invoke, store });
+// built (L354): the worlds world/entry.js says world.js can draw; Settings ▸ The hub ▸ World offers only those (controller.js WORLDS)
+const home = H.createHomeController({ invoke, store, built: window.T180World && Array.isArray(window.T180World.worlds) ? [...window.T180World.worlds] : undefined });
 
 // ---- the window: the one close handler, its title bar, and shown once painted ----
 const win = window.__TAURI__ && window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow ? window.__TAURI__.window.getCurrentWindow() : null;
@@ -182,12 +183,14 @@ async function loadingOut(root) {
 const worldSlot = el('div', 'dm-world');
 worldSlot.id = 'drive-world'; worldSlot.dataset.layer = 'world'; worldSlot.dataset.placeholder = 'true'; worldSlot.setAttribute('aria-label', 'the world');
 $('.page[data-tab="drive"]').append(worldSlot);
+let worldId = null;   // the world the slot's world was started as (L354): a change of home.state.world from it is a switch (switchWorld, below)
 function startWorld() {
+  worldId = home.state.world;
   try {
     const W = demo && params.get('world') ? demo.world(params.get('world')) : window.T180World;
     if (!W) return { ready: Promise.resolve(), stub: true };
     if (typeof W.create !== 'function') throw new Error('T180World has no create(slot, …)');
-    const w = W.create(worldSlot, { invoke, home, store });
+    const w = W.create(worldSlot, { invoke, home, store, world: home.state.world });
     if (!w || !w.ready || typeof w.ready.then !== 'function') throw new Error('T180World.create gave no { ready } promise');
     return w;
   } catch (e) { return { ready: Promise.reject(e) }; }
@@ -201,6 +204,7 @@ function showWorld() {
   const on = window.T180HubLoading ? T180HubLoading.worldShows({ tab, mode: document.body.dataset.mode, loadingOn: !!(loading && loading.ctl.state.on), launch: home.state.launch.status, released: race ? race.released : undefined })
     : tab === 'drive' && !document.body.dataset.mode;
   try { world.show(on); } catch (e) { console.error(`the world was not told whether it shows: ${e && e.message ? e.message : e}`); }
+  if (on) coverSwitch();   // L354: a switch's load still running when the world would show is covered by the intro until it is done
 }
 // the world's load drives the tach: its 'world-progress' counts, settled when the rest of its ring is read (W.restDone), or when it fails. bindWorld (L329)
 // is the first world's wiring, made a function so the race mode's new world gets the same; a world that is no longer the page's (released) changes nothing
@@ -240,6 +244,31 @@ function restoreWorld() {
   bindWorld(world).catch(() => null);   // a failure is said and the placeholder kept, as at the open
   showWorld();
 }
+// THE PICK (L354, Settings ▸ The hub ▸ World, controller.js setWorld): a change of world is the open again, never a swap inside the element
+// (plan_hub_themes_2026-12-12.md §3: a car's pipelines are keyed by the scene's lights, so every car shape compiles again whatever is kept). The world
+// worn is disposed FIRST (its loop, its listeners and its GPU's resources, world.js dispose) and taken out, so one world is resident at a time; then
+// the chosen one is started. Its whole load (T180Intro.whole: ready, every car placed, the sharp set) runs under the hub's loading screen for the world,
+// the intro, from when the world would show (the Drive tab, no mode) until it is done. The pick is made on the Settings tab, which already covers the
+// stage, so most of the load runs unseen there and the intro comes up only if Drive is opened before it is done (none within its QUICK_MS). While a
+// race has the world released nothing is started: the race's end brings back the chosen world (restoreWorld -> startWorld reads home.state.world).
+let switching = null, cover = null;
+function switchWorld() {
+  if (race && race.released) return;
+  const was = world; world = { ready: Promise.resolve(), stub: true };
+  if (was && !was.stub) { try { if (typeof was.dispose === 'function') was.dispose(); } catch (e) { console.error(`the world did not close for the switch: ${e && e.message ? e.message : e}`); } }
+  worldSlot.replaceChildren(); worldSlot.dataset.placeholder = 'true';
+  const w = world = startWorld();
+  bindWorld(w).catch(() => null);   // a world that fails is said and the placeholder kept, as at the open
+  const load = switching = (window.T180Intro ? T180Intro.whole({ scanned: true, ready: w.ready, el: $('t180-world', worldSlot) }) : w.ready)
+    .catch(() => null).then(() => { if (switching === load) switching = null; });
+  showWorld();
+}
+function coverSwitch() {
+  if (!switching || cover || !window.T180Intro) return;
+  try { const c = cover = T180Intro.play($('#stage'), { until: switching, still: !fxOn() }); c.done.then(() => { if (cover === c) cover = null; }); }
+  catch (e) { console.error(`the world's switch was not covered: ${e && e.message ? e.message : e}`); }
+}
+home.subscribe((st) => { if (st.world !== worldId) switchWorld(); });
 // THE DRIVE MODE (L318 C, drive/layer.js): the mode's panels over the world slot in the Drive page. It draws the choice, the session, the conditions, the
 // stats, the last result and the states that stop DRIVE, presses DRIVE (and Ctrl+G on Drive) and watches the result; the FX stay this page's, handed in
 const driveMode = T180DriveLayer.mount($('.page[data-tab="drive"]'), { home, invoke, store, cmQuickDrive: window.T180HubSettings && window.T180HubSettings.cmQuickDrive,
@@ -285,7 +314,7 @@ scanned.catch(() => null).then(() => { choiceWas = home.state.choice; scanWas = 
 // placed and the chosen car's neighbours sharp); it ends when that is done but not before its minimum, at a click or a key, or at its cap, and is one
 // still frame with no fade when motion is reduced or the Racing FX are off
 try {
-  const intro = T180Intro.play($('#stage'), { until: T180Intro.whole({ scanned, ready: worldReady, el: worldEl }), still: !fxOn() });
+  const intro = T180Intro.play($('#stage'), { until: T180Intro.whole({ scanned, ready: worldReady, el: $('t180-world', worldSlot) }), still: !fxOn() });
   intro.done.then((r) => { if (r.how === 'cap') console.warn(`the intro ended at its cap (${r.ms} ms) with a load still running: the world comes in when it is ready`); });
 } catch (e) { console.error(`the intro did not start: ${e && e.message}`); worldReady.catch(() => null); }
 go((location.hash || '#drive').slice(1));
