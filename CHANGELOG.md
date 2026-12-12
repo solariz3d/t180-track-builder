@@ -5,6 +5,10 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The 3D world draws at your display's resolution.** On a screen scaled above 100 % in Windows (a laptop at 150 %, say), the world was drawn at the lower resolution Windows uses for layout and stretched up, so the cars looked soft next to the sharp text. It now draws at the screen's own pixels up to 150 % (a screen scaled higher draws at 150 %, which keeps the frame time in hand), and follows the window to another monitor or a change of Windows' scaling. At 100 % nothing changes. Anti-aliasing is still off; whether it is needed is judged on this first.
+
 ## [0.5.0] - 2026-12-10
 
 The app now opens on the T-180 HUB, a home for your T-180 cars and tracks where you set up a race and hand it to Content Manager, and the Track Builder is one of its modes, a click away. The builder, its tracks and its exports are unchanged.
