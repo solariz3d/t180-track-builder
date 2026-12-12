@@ -164,9 +164,9 @@ export function mirrorPiece(ctx) {
   // s back: variant B (L361 mirror2, his 16:04 'the car images behind the main one are too spread out'; C, his 07:24 pick, was 0.2, 0.6, 1.2, and the
   // port drew it where the bench does, to 0.4 px at the same pose); the growth an echo; m/s (the bench's images' beat, kept for the record's length)
   // L361 trail (his 17:09 'the trails needs to me more dense, and then like 10x further away'): B's three (0.15, 0.4, 0.75 s) become a dense run,
-  // one echo every SPACING seconds out to REACH seconds back (7.5 s, 150 m at 20 m/s). His next 'more' or 'less' is one of these two numbers.
+  // one echo every SPACING seconds out to REACH seconds back (1.875 s, ~38 m at 20 m/s, since his 17:54). His next 'more' or 'less' is one of these two numbers.
   // GROW is the growth an echo, now 0.012 so the last of the 50 is 1.6x, B's growth a second (0.02 at 0.25 s) carried to the new reach.
-  const SPACING = 0.15, REACH = 7.5;
+  const SPACING = 0.15, REACH = 1.875;   // his 17:54 "too long now, maybe cut it to quarter the amount": 7.5 s -> a quarter
   const TIMES = Array.from({ length: Math.round(REACH / SPACING) }, (_, k) => +(SPACING * (k + 1)).toFixed(3)), K = TIMES.length, GROW = 0.012, WAVE = 30;
   const uEA = TIMES.map(() => uniform(1));   // each echo's own fade: one that comes nearer the camera than the car fades, so a long trail cannot tangle over the car facing away
   const ghostMat = (plane) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, side: THREE.FrontSide });
@@ -317,7 +317,7 @@ export function mirrorPiece(ctx) {
   // ---- the FEEDBACK: a screen-space loop. A trail buffer at half size: each frame it takes the last frame's coloured things (the car, its echoes;
   // not the white and grey of the place), and keeps the trail it had, moved with the place's travel, turned a little round the hue circle (towards the
   // cold end) and faded. The frame is laid over the trail: the trail shows only where this frame is not itself coloured ----
-  const ZR = 0, FADE = 16, HUE_RATE = 0.8, FB_AMT = 0.8;   // variant B: no zoom, a 16 s life since L361 trail (his 17:09 '10x further'; B's was 1.6 s, his 16:04 'the recursive trail is too spread out'; C's was 2.6 s); rad/s hue; strength
+  const ZR = 0, FADE = 4, HUE_RATE = 0.8, FB_AMT = 0.8;   // variant B: no zoom, a 16 s life since L361 trail (his 17:09 '10x further'; B's was 1.6 s, his 16:04 'the recursive trail is too spread out'; C's was 2.6 s); rad/s hue; strength
   let fb = null;
   function feedback(scenePass, col) {
     const rt = () => new THREE.RenderTarget(2, 2, { type: THREE.HalfFloatType, depthBuffer: false });

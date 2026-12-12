@@ -5,6 +5,10 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The Reflection Point's trail, cut to a quarter.** He found the cranked trail too long: the echoes now reach 1.875 s back (about 12 of them, same spacing) and the recursive trail lives 4 s, from 7.5 s and 16 s.
+
 ### Removed
 
 - **The Reflection Point's glass walls, steel bars and crystal seams** (L361, his 16:09: "remove the wire frame mirror shit since it doesnt rlly make sense"). They are not built (`LATTICE` in `themes/mirror.js`, off; on builds them as they were). The water floor, the twin, the echoes, the trail and the aura stay. The walls also stood in the environment map each car is lit by, so the paint no longer reflects them; they gave no light of their own.
