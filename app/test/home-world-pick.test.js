@@ -3,11 +3,13 @@
 // page (app/home/page.js switchWorld) does with a change: the world worn is disposed BEFORE the chosen one is created, the choice is handed to create,
 // the new world's load runs under the intro from when Drive shows until it is done, and a race that has the world released starts nothing until it ends.
 // The whole page runs in HEADLESS Chrome (never a window; --mute-audio through the shared launcher; the page titled zz-headless-test) on demo.js's
-// stand-in answers and stand-in worlds, each create and dispose logged in order by a wrapper put in before the page's scripts run. Only the Showroom
-// is built today, so the rows that switch list a second world as built (&built=og,reflection: T180World.worlds as page.js reads it); the stand-in
+// stand-in answers and stand-in worlds, each create and dispose logged in order by a wrapper put in before the page's scripts run. The Showroom and
+// the Reflection Point are built (L361, themes/reflection.js); the rows that switch still name their list (&built=og,reflection: T180World.worlds as
+// page.js reads it), so they stand whichever world is built next; the stand-in
 // draws nothing whichever it is asked for. The GPU memory a real switch gives back is measured outside this suite, under the exclusive GPU hold
 // (handback p-l354-pick-C_2026-12-12.md). Skipped, with the reason, where there is no Chrome. Rows:
-//   1  the row: three choices in his order, the Showroom chosen, the other two "not built yet" and not choosable; a click on one changes nothing
+//   1  the row: three choices in his order, the Showroom chosen, the Reflection Point choosable (L361), the Garage "not built yet" and not choosable;
+//      a click on the Garage changes nothing
 //   2  a switch: dispose of the world worn, then create with the choice, saved beside fx; and back
 //   3  the cover: none over Settings; Drive opened while the load runs is covered by the intro until it is done; a load done before Drive, no intro
 //   4  the open's intro plays (on 63535fb it did not: "the intro did not start: worldEl is not defined")
@@ -82,16 +84,15 @@ const row = () => ev(`const g = document.querySelector('[data-k="world"]'); if (
 const pick = (id) => ev(`document.querySelector('[data-k="world"] input[value="${id}"]').click(); return window.__home.state.world;`);
 const settle = () => until("!document.querySelector('#stage .intro')", 'the open\'s intro to go', 20000);
 
-test('row 1: the World row offers his three in his order; the Showroom is chosen and the other two are not built yet and cannot be chosen', { skip }, async () => {
+test('row 1: the World row offers his three in his order; the Showroom is chosen, the Reflection Point can be chosen, the Garage is not built yet and cannot be', { skip }, async () => {
   await load('settings');
   assert.deepEqual(await row(), [
     { text: 'Showroom', id: 'og', checked: true, disabled: false },
-    { text: 'Reflection Point (not built yet)', id: 'reflection', checked: false, disabled: true },
+    { text: 'Reflection Point', id: 'reflection', checked: false, disabled: false },
     { text: 'Garage (not built yet)', id: 'garage', checked: false, disabled: true },
   ]);
   assert.equal(await ev("return document.querySelector('[data-k=\"world\"]').getAttribute('role');"), 'radiogroup');
-  assert.equal(await pick('reflection'), 'og', 'a click on a world not built changes nothing');
-  assert.equal(await pick('garage'), 'og');
+  assert.equal(await pick('garage'), 'og', 'a click on a world not built changes nothing');
   assert.deepEqual(await log(), [['create', 1, 'og']], 'only the open\'s world was ever made');
   assert.deepEqual(errors, []);
 });
@@ -160,7 +161,7 @@ test('row 6: a saved world that is not built opens the Showroom; the entry lists
   assert.equal(await ev('return window.__home.state.world;'), 'og');
   assert.deepEqual((await row()).map((r) => r.checked), [true, false, false]);
   assert.deepEqual(await log(), [['create', 1, 'og']]);
-  assert.deepEqual(await ev('return [...window.T180World.worlds];'), ['og']);
+  assert.deepEqual(await ev('return [...window.T180World.worlds];'), ['og', 'reflection']);
   const refused = await ev(`try { window.T180World.create(document.createElement('div'), { invoke: async () => null, home: window.__home, world: 'garage' }); return 'made'; }
     catch (e) { return e.message; }`);
   assert.match(refused, /no world "garage" is built/);

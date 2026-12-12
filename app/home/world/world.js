@@ -21,7 +21,8 @@
 //     home     the hub's controller (app/home/controller.js): state, subscribe, selectCar
 //     invoke   the native side (window.__TAURI__.core.invoke)
 //     active   optional () -> bool: whether Drive is the page shown (keys and drawing only then); by default body[data-tab="drive"]
-//     world    optional, the world drawn: 'og' (the showroom ring, themes/og.js) by default; a name with no world throws WORLD_CONNECT
+//     world    optional, the world drawn: 'og' (the showroom ring, themes/og.js) by default, or 'reflection' (the Reflection Point, themes/reflection.js);
+//              a name with no world throws WORLD_CONNECT
 //   events     'world-progress' { loaded, total }, 'world-ready' { ms, cars }, 'world-failed' { message } (no WebGPU or WebGL 2, or the world could not
 //              start: the page keeps its placeholder), 'world-car-failed' { car, message } (that slot stays empty; the rest are drawn)
 //   world.ready  a Promise: resolves at the first frame with the chosen car and its neighbours, rejects as world-failed
@@ -32,6 +33,7 @@ import { pass, mrt, output, normalView, metalness, roughness, packNormalToRGB, m
   from '../../vendor/three/build/three.tsl.js';
 import { lights as lightsOf } from '../../vendor/three/build/three.tsl.js';   // L338: the empty lights node every material but the lit slot's takes
 import * as og from './themes/og.js';   // L353: the showroom ring, the default world
+import * as reflection from './themes/reflection.js';   // L361: the Reflection Point (MIRROR, variant C)
 import './kn5car.js';
 import './carcache.js';
 import './loop.js';
@@ -41,7 +43,7 @@ import './pixels.js';
 const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop } = window.T180WorldLoop, { createTurn } = window.T180WorldTurn, { fit, watchRatio } = window.T180WorldPixels;
 const HERE = (p) => new URL(p, import.meta.url).href;
 
-const WORLDS = { og };   // connect's `world` names one
+const WORLDS = { og, reflection };   // connect's `world` names one
 export { GLIDE, STANDBY_GLOW, LIT_KINDS, LIT_FLOOR } from './themes/og.js';   // (L353: they moved with the ring; still exported here, as before, for the harnesses and tests)
 
 export const TURN = window.T180WorldTurn.TURN;   // his 13:42 (view.html): the slow turn, the fling's ease back to it, the drag's rate; L361 the drag's smoothing (turn.js)
@@ -290,6 +292,7 @@ class T180World extends HTMLElement {
       if (!sl.placed || sl.placedId !== sl.car.id) { const g = model.group.clone(); if (sl.placed) sl.placed.removeFromParent(); sl.turn.add(g); sl.placed = g; sl.placedId = sl.car.id; sl.half.value.set(model.half[0], model.half[1]); }
       for (const mesh of sl.placed.children) mesh.material = set.materials[mesh.userData.mat] || carDark;
       slotReach(sl, sl.i === theme.lit());   // L338: a set put on takes the light set only in the lit slot
+      if (theme.wear) theme.wear(sl, sl.placed);   // L361, THE HOOK (plan_hub_themes section 5): a world that dresses a car's materials its own way (reflection.js) is told each time they are set
       sl.skin = skin; sl.sharp = sharp || !skin;
     };
     const place = (sl, sharp) => (sl.car ? wear(sl, skinFor(sl), sharp).catch((e) => failedCar(sl, e)) : Promise.resolve());
@@ -418,7 +421,7 @@ class T180World extends HTMLElement {
           const culled = g.children.map((m) => m.frustumCulled); g.children.forEach((m) => { m.frustumCulled = false; }); g.updateMatrixWorld(true);
           try { await compileInPass(g); } finally { g.children.forEach((m, k) => { m.frustumCulled = culled[k]; }); }
           sl.turn.add(g);
-          if (!sl.placed) { sl.placed = g; sl.placedId = sl.car.id; sl.half.value.set(model.half[0], model.half[1]); sl.skin = skin; sl.sharp = sharp || !skin; } else g.removeFromParent();
+          if (!sl.placed) { sl.placed = g; sl.placedId = sl.car.id; sl.half.value.set(model.half[0], model.half[1]); sl.skin = skin; sl.sharp = sharp || !skin; if (theme.wear) theme.wear(sl, g); } else g.removeFromParent();
         } catch (e) { failedCar(sl, e); }
         loaded++; progress();
       }
