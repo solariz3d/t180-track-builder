@@ -1,0 +1,264 @@
+// app/home/world/themes/og.js (L353 O, the cut: exo_memory/loop/plan_hub_themes_2026-12-12.md section 2): THE OG WORLD, the showroom ring, as one world
+// of <t180-world> (world.js, the core). Everything here moved out of world.js as it was; nothing it draws changed. The core owns the element, the
+// renderer, the scene, the cars (read, worn, placed, compiled), the slot records and their turn groups, the camera object, the car's turn, the
+// keys, the scene pass and its attachments, and the loop; this file owns what makes it the ring: the looks, the floor, the fixtures and decks, the
+// one light set, the glide, and the post over the scene pass.
+//
+// THE RING (D707, his 13:45-13:52; the prototype and its timing: research/world_proto_2026-12-09/, handback/p-l318-world-A_2026-12-09.md "the ring"):
+// every T-180 car the hub found stands on its own turntable, evenly round one circle, in the hub's car order (until he gives a list); the camera is
+// outside looking in, so the far side of the ring stands behind the chosen car. Every slot has its fixtures, dark when off; ONLY the chosen slot is
+// lit (his 13:48): its emitters, the one set of area lights placed there, and the look's one baked floor pool slid to it. Choosing a car glides the
+// camera to it (GLIDE: an anticipation, a fast curve, the FOV widening with speed and snapping back with a small overshoot, the lights coming on at
+// arrival); an arrow key pressed mid-glide retargets and never queues. Right-drag turns the chosen car and a fling eases back to a slow turn; the
+// left button stays with the mode's panels (layer.js's root takes no pointer events, so a left press on the centre reaches here and is ignored).
+//
+// THE FLOOR LIGHT is baked per look, with no car in it (the plan's item 6): bake/<look>_slotsky.png (one slot alone, every fixture dark, the sky on)
+// and bake/<look>_pool.png (one slot's fixtures alone, lit, the sky off), each traced in the slot's own frame, +-16 m, a pixel 0.25 E/pi. Each floor
+// point takes the nearest slot's sky tile, plus the lit slot's pool. Both are per slot, so one set serves a ring of any size. The contact shadow
+// under each car is drawn from its footprint (no picture of a car is made).
+//
+// THE LOOK CHANGE IS A SWAP (the plan's item 5): one environment target for the session, refilled from the new look's sky; every texture the
+// materials read is a node whose value is swapped; so no material is rebuilt (the prototype rebuilt every one: 78-112 ms a change).
+//
+// THE INTERFACE (the core calls, in this order): load({ timed }) -> looks, before the renderer; build(ctx) -> the world, once the scene, the cars
+// and the camera exist. ctx: { renderer, scene, camera, cars, N, looks, slot(i, frame) -> the core's record (its group sg placed at the frame and
+// in the scene, its turn group, half: the car's footprint), slots, chosen(), NO_LIGHTS, meshReach, slotReach (a record's reach: the meshes lit
+// with its car), timed, cleanup, disposed(), W }. The world returned: { standHeight, lit(), go(i), cut(i), gliding(), moving(), tick(dt), place(),
+// post(scenePass) -> the output node, resize(fit), setLook(k), warm() }. The core wraps i, and cuts under reduced motion (go is never called then).
+import * as THREE from '../../../vendor/three/build/three.webgpu.js';
+import { mrt, normalView, unpackRGBToNormal, materialClearcoat, positionViewDirection, dot, pow, abs, normalWorld, step as stepN, sample, vec2, vec4, float, texture,
+  pmremTexture, positionWorld, positionLocal, uniform, clamp, max, uv, mix, equirectUV, smoothstep, atan, cos, sin, round, length } from '../../../vendor/three/build/three.tsl.js';
+import { ssr } from '../../../vendor/three/addons/tsl/display/SSRNode.js';
+import { RectAreaLightTexturesLib } from '../../../vendor/three/addons/lights/RectAreaLightTexturesLib.js';
+import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
+import { H, R, ringRadius, frameAt, slotPhi, toWorld, buildSlot, CAM_LOCAL, TARGET_LOCAL, RADIANCE, BAR_HEX } from '../ringlayout.js';
+const HERE = (p) => new URL(p, import.meta.url).href;   // (the looks and their pictures stay beside world.js: ../looks.json, ../bake/)
+
+// ---- the glide (his 13:51; the librarian's spec 19:52Z). Every value a named constant, the same as the prototype's tuned ones ----
+export const GLIDE = {
+  T1: 1.0,            // s, a one-slot move, all in (L328, his 00:41-00:43: slower, "more time to appreciate the animation"; it was 0.5)
+  T_PER_SLOT: 0.08,   // s more per further slot (was 0.05)
+  T_MAX: 1.6,         // s, the longest move (was 0.85)
+  ANTIC: 0.14,        // share of the move spent on the anticipation (starting from rest only)
+  ANTIC_BACK: 0.35,   // m the camera eases back along its view during the anticipation
+  ANTIC_SWING: 0.03,  // share of the move's angle swung the other way during the anticipation
+  EASE: 3.0,          // sharpness of the glide curve w^k / (w^k + (1-w)^k): higher, a faster middle
+  FOV_BASE: 30,       // deg, at rest
+  FOV_PEAK: 40,       // deg, at full speed
+  SPEED_REF: 55,      // m/s of camera speed that gives the full FOV kick
+  FOV_HZ: 5,          // the FOV spring's frequency
+  FOV_DAMP: 0.45,     // its damping ratio: under 1 overshoots on landing (0.45: about 20 % of the drop)
+  LIGHT_OFF: 0.10,    // s, the old slot's lights going down at departure
+  LIGHT_AT: 0.9,      // share of the move at which the new slot's lights start coming on
+  LIGHT_ON: 0.18,     // s, the new slot's lights coming up
+};
+export const STANDBY_GLOW = 0;      // the dark slots' emitters at this share of full: OFF until he asks (the plan: "not his yet")
+export const LIT_KINDS = ['bar', 'blade'];   // L338: the area lights the lit slot casts (ringlayout.js areas); the 4 ring quads' went (his 01:28, E's L334)
+export const LIT_FLOOR = true;               // L338: the floor keeps the set's sheen round the lit deck (without it 24 % of the frame darkens; it costs ~0.48 ms at his window)
+const LOOKS_FALLBACK = 'hub';
+
+const lin = (c) => c.map((x) => Math.pow(x, 2.2));
+function groundTexture(look) {   // the look's floor: its fog colour with its grid, as the builder's ground
+  const n = 512, cv = new OffscreenCanvas(n, n), g = cv.getContext('2d'), css = (c) => `rgb(${c.map((x) => Math.round(x * 255)).join(',')})`;
+  g.fillStyle = css(look.fog); g.fillRect(0, 0, n, n);
+  g.strokeStyle = css(look.grid); g.globalAlpha = 0.55; g.lineWidth = 3;
+  for (let k = 0; k <= 8; k++) { const x = (k * n) / 8; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, n); g.stroke(); g.beginPath(); g.moveTo(0, x); g.lineTo(n, x); g.stroke(); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
+export const lens = { fov: GLIDE.FOV_BASE, near: 0.1, far: 900 };   // the camera the core makes for this world
+
+// before the renderer: the looks (the core's step "looks", as it was)
+export async function load({ timed }) {
+  return timed('looks', async () => { const r = await fetch(HERE('../looks.json')); if (!r.ok) throw new Error(`looks.json: ${r.status}`); return r.json(); });
+}
+
+export async function build({ renderer, scene, camera, cars, N, looks, slot, slots, chosen, NO_LIGHTS, meshReach, slotReach, timed, cleanup, disposed, W }) {
+  THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());   // (from the core: this world's area lights)
+  const lookOf = () => { const k = document.documentElement.dataset.theme || 'sigil'; return looks[k] ? k : LOOKS_FALLBACK; };
+  let look = lookOf();
+
+  // ---- the looks' pictures (the hub's own files): the sky, the slot's sky light, the slot's pool ----
+  const loader = new THREE.TextureLoader();
+  const pic = (name) => loader.loadAsync(HERE(`../bake/${name}`)).then((t) => { t.colorSpace = THREE.SRGBColorSpace; return t; });
+  const theme = {};
+  const loadLook = (k) => theme[k] || (theme[k] = Promise.all([pic(`${k}_sky.png`), pic(`${k}_slotsky.png`), pic(`${k}_pool.png`)]).then(([sky, ssky, pool]) => {
+    sky.mapping = THREE.EquirectangularReflectionMapping;
+    for (const b of [ssky, pool]) { b.wrapS = b.wrapT = THREE.ClampToEdgeWrapping; b.minFilter = THREE.LinearFilter; b.generateMipmaps = false; }
+    const L = looks[k];
+    return { sky, ssky, pool, ground: groundTexture(L), accent: new THREE.Color().setRGB(...L.accent), rimAccent: new THREE.Color().setRGB(...lin(L.accent)), deck: new THREE.Color().setRGB(...lin(L.fog)).multiplyScalar(0.35) };
+  }));
+  let t = await timed(`look ${look}`, () => loadLook(look));
+  for (const k of Object.keys(looks)) if (k !== look) loadLook(k).catch((e) => console.error(`the world's look ${k} did not load: ${e && e.message}`));
+
+  // ---- the ring: one slot per car the hub found, in its order (the core made the cars; the ring's size is this world's) ----
+  const rr = ringRadius(N), gR = rr + 60;
+  // the environment: each look's sky made into its PMREM once (envOf), and the node's value swapped at a look change, so no material is rebuilt
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envOf = (th) => th.env || (th.env = pmrem.fromEquirectangular(th.sky).texture);
+  const envNode = pmremTexture(envOf(t));
+  const bgNode = texture(t.sky, equirectUV());
+  scene.environmentNode = envNode; scene.backgroundNode = bgNode; scene.environmentIntensity = 0.6; scene.backgroundIntensity = 1;
+
+  // the floor light: the nearest slot's sky tile (its own frame, by angle round the ring) plus the lit slot's pool (x power), each x4
+  const sskyNode = texture(t.ssky), poolNode = texture(t.pool), groundNode = texture(t.ground);
+  const rigInv = uniform(new THREE.Matrix4()), power = uniform(1);
+  const OUT = Math.atan2(CAM_LOCAL[2], CAM_LOCAL[0]), step = (2 * Math.PI) / N;
+  const near = round(atan(positionWorld.z, positionWorld.x).sub(Math.PI / 2).div(step)), nPhi = near.mul(step).add(Math.PI / 2);
+  const fx = cos(nPhi).mul(rr), fz = sin(nPhi).mul(rr), rot = float(OUT).sub(nPhi), c = cos(rot), s = sin(rot);
+  const dx = positionWorld.x.sub(fx), dz = positionWorld.z.sub(fz), lx = dx.mul(c).sub(dz.mul(s)), lz = dx.mul(s).add(dz.mul(c));
+  const tile = (node, x, z) => node.sample(vec2(x.add(16).div(32), z.negate().add(16).div(32))).rgb.mul(4);
+  const Esky = tile(sskyNode, lx, lz);
+  const pl = rigInv.mul(vec4(positionWorld, 1)), poolMask = float(1).sub(smoothstep(13.5, 16, max(abs(pl.x), abs(pl.z))));
+  const Efix = tile(poolNode, pl.x, pl.z).mul(poolMask).mul(power);
+  const fc = new OffscreenCanvas(256, 256), fg = fc.getContext('2d'), rg = fg.createRadialGradient(128, 128, 0, 128, 128, 128);
+  rg.addColorStop(0, '#fff'); rg.addColorStop(Math.min(0.95, (rr + 20) / gR), '#fff'); rg.addColorStop(1, '#000'); fg.fillStyle = rg; fg.fillRect(0, 0, 256, 256);
+  const groundMat = new THREE.MeshStandardNodeMaterial({ color: 0x000000, roughness: 0.85, metalness: 0, transparent: true, alphaMap: new THREE.CanvasTexture(fc) });
+  groundMat.emissiveNode = groundNode.sample(uv().mul(gR * 2 / 8)).rgb.mul(Esky.add(Efix));
+  scene.add(new THREE.Mesh(new THREE.CircleGeometry(gR, 192).rotateX(-Math.PI / 2), groundMat));
+
+  // the fixtures' materials; each slot's emitters its own (dark diffuser, emission 0 when off: a switch changes numbers, never a material)
+  const housing = new THREE.MeshPhysicalMaterial({ color: 0x0c0d10, roughness: 0.45, metalness: 0.6 });
+  const dark = new THREE.MeshPhysicalMaterial({ color: 0x16181d, roughness: 0.5, metalness: 0, side: THREE.DoubleSide });
+  const slotMats = () => { const e = (col) => new THREE.MeshStandardMaterial({ color: 0x16181d, emissive: col.clone(), emissiveIntensity: 0, roughness: 0.5, side: THREE.DoubleSide });
+    return { bar: e(new THREE.Color(BAR_HEX)), blade: e(t.accent), ring: e(t.accent), rim: e(t.rimAccent) }; };
+  const deckAlbedo = uniform(t.deck.clone());
+  // the deck: the floor light split as the prototype's (sky x AO, the pool's x AO), the AO from the car's footprint (a soft rounded box), no picture
+  const deckFor = (half) => {
+    const q = abs(vec2(positionLocal.x, positionLocal.z)).sub(half).add(0.4), d = length(max(q, vec2(0, 0))).sub(0.4);
+    const ao = mix(float(0.3), float(1), smoothstep(-0.25, 0.7, d));
+    const m = new THREE.MeshPhysicalNodeMaterial({ color: 0x000000, roughness: 0.32, metalness: 0.2, clearcoat: 0.6, clearcoatRoughness: 0.1 });
+    const up = stepN(0.5, normalWorld.y);
+    m.colorNode = deckAlbedo.mul(float(1).sub(up)); m.emissiveNode = deckAlbedo.mul(Esky.add(Efix)).mul(up).mul(0.8).mul(mix(float(1), ao, up));
+    m.mrtNode = mrt({ refl: vec2(materialClearcoat.mul(float(0.04).add(float(0.96).mul(pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 5)))), mix(float(1), ao, up)) });
+    return m;
+  };
+  const deckGeo = new THREE.CylinderGeometry(R, R + 0.05, H, 160), rimGeo = new THREE.TorusGeometry(R + 0.03, 0.022, 12, 240).rotateX(Math.PI / 2);
+  for (let i = 0; i < N; i++) {
+    const rec = slot(i, frameAt(slotPhi(i, N), N)), { sg, turn, half } = rec;   // the core's record: its group placed at the frame, its turn group, the car's footprint
+    const sl = buildSlot(THREE, { housing, dark }); sg.add(sl.group);
+    const deck = new THREE.Mesh(deckGeo, deckFor(half)); deck.position.y = H / 2; turn.add(deck);
+    // the rim stands still with the slot, not on the turning deck (round, so the turn never showed on it): three's material observer skips a
+    // material's values while its mesh's world matrix changes, so a rim that turned with the chosen car kept its lit value on the GPU when the
+    // car was left and it went dark in the same frame, and the old car's ring stayed on (app/test/home-world-ringlight.test.js)
+    const mats = slotMats(), rim = new THREE.Mesh(rimGeo, mats.rim); rim.position.y = H; sg.add(rim);
+    for (const b of sl.emitters.bars) b.material = mats.bar; for (const b of sl.emitters.blades) b.material = mats.blade; sl.emitters.ring.material = mats.ring;
+    rec.deck = deck; rec.reach = [deck]; rec.mats = mats;   // the deck is lit with the car (the core's slotReach); the emitters are this world's
+  }
+  { // the housings never change: one mesh for the whole ring
+    const geos = [], rm = []; scene.updateMatrixWorld(true);
+    scene.traverse((o) => { if (o.isMesh && o.material === housing) { geos.push(o.geometry.clone().applyMatrix4(o.matrixWorld)); rm.push(o); } });
+    for (const o of rm) o.removeFromParent();
+    if (geos.length) scene.add(new THREE.Mesh(mergeGeometries(geos, false), housing));
+  }
+  const setGlow = () => { for (const sl of slots) for (const k of ['bar', 'blade', 'ring', 'rim']) sl.mats[k].emissiveIntensity = RADIANCE[k] * STANDBY_GLOW; };
+  setGlow();
+
+  // ---- the one active light set, at the lit slot (the core keeps every car material's unlit copy: NO_LIGHTS, meshReach, slotReach) ----
+  // L338 (his 01:28: "the highest one should still look the best, but not max out 100 of the gpu"): E's L334 Medium, the same look at 60 % of the GPU
+  // against 96.5 % (handback/p-l334-tiershots-E_2026-12-12.md :9-23). The set is the 2 bars and the 2 blades: the 4 ring quads' light on the sills did
+  // not show (the lower-body crop, mean |difference| 0.36 of 255), and their glow stays (the ring's emitter). The set reaches only the lit slot's car and
+  // its deck, and the floor (LIT_FLOOR: E's set left it out, and its sheen round the deck went, measured L338); every other car, deck and fixture takes an
+  // empty lights node, which keeps the sky's environment (three.tsl.js setupLighting).
+  // A car's or a deck's material is never changed to move the set (a changed material rebuilds its shader: a 30-45 ms frame at every landing, measured):
+  // each has its unlit copy, made once (unlitOf: the empty lights node, the same textures and nodes), and the mesh is given one or the other.
+  const decks = new Set(slots.map((sl) => sl.deck));
+  scene.traverse((o) => { if (o.isMesh && !decks.has(o) && !(LIT_FLOOR && o.material === groundMat)) { o.material.lightsNode = NO_LIGHTS; o.material.needsUpdate = true; } });   // the housings, the fixtures, dark (and the floor unless LIT_FLOOR): never lit
+  for (const d of decks) meshReach(d, false);   // the decks: lit only through slotReach (setLit, below)
+  const rig = new THREE.Group(), accentLights = [], rigLights = [];
+  { const tmp = buildSlot(THREE, { housing, dark });
+    for (const a of tmp.areas) { if (!LIT_KINDS.includes(a.kind)) continue; const col = a.kind === 'bar' ? new THREE.Color(BAR_HEX) : t.accent.clone(), l = new THREE.RectAreaLight(col, a.I, a.w, a.h);
+      l.position.set(...a.pos); l.lookAt(...a.look); if (a.nudge) l.translateZ(a.nudge); l.userData.kind = a.kind; rig.add(l); rigLights.push([l, a.I]); if (a.kind !== 'bar') accentLights.push(l); } }
+  scene.add(rig);
+  let litSlot = -1;
+  const setLit = (i) => {   // the old slot dark (or at its standby glow), the new slot lit; the light set and the pool moved there (never hidden: that rebuilds)
+    if (litSlot >= 0) { for (const k of ['bar', 'blade', 'ring', 'rim']) slots[litSlot].mats[k].emissiveIntensity = RADIANCE[k] * STANDBY_GLOW; slotReach(slots[litSlot], false); }
+    litSlot = i; if (i < 0) return;
+    slotReach(slots[i], true);
+    const sl = slots[i]; rig.position.copy(sl.sg.position); rig.rotation.y = sl.sg.rotation.y; rig.updateMatrixWorld(true); rigInv.value.copy(sl.sg.matrixWorld).invert();
+  };
+  const setPower = (p) => { power.value = p; if (litSlot >= 0) for (const k of ['bar', 'blade', 'ring', 'rim']) slots[litSlot].mats[k].emissiveIntensity = RADIANCE[k] * Math.max(p, STANDBY_GLOW); for (const [l, I] of rigLights) l.intensity = I * p; };
+  setLit(chosen()); setPower(1);
+  // L338, for the measuring surface: the light set's kinds, the lit slot, and which slots' car and deck the set reaches (the rest of the scene: `others`)
+  const lightKinds = rig.children.map((l) => l.userData.kind);
+  W.light = () => { const on = (m) => !!m && !m.lightsNode, mine = new Set(), others = [];
+    for (const sl of slots) { mine.add(sl.turn.children[0].material); if (sl.placed) for (const mesh of sl.placed.children) mine.add(mesh.material); }
+    scene.traverse((o) => { if (o.isMesh && o.visible && o.material !== groundMat && !mine.has(o.material) && on(o.material)) others.push(o.material.type); });
+    return { kinds: lightKinds, lit: litSlot, floor: on(groundMat), reach: slots.map((sl) => ({ deck: on(sl.turn.children[0].material), car: !!sl.placed && sl.placed.children.some((mesh) => on(mesh.material)), placed: !!sl.placed })), others }; };
+
+  // ---- the glide (the camera is the core's; its place, its FOV and the glide's state are this world's) ----
+  let phi = slotPhi(chosen(), N), dolly = 0, fov = GLIDE.FOV_BASE, fovV = 0, seg = null, phiPrev = phi, phiVel = 0, lightPhase = 'on', lightT = 0, fadeFrom = 1;
+  const camR = Math.hypot(...toWorld(frameAt(0, N), CAM_LOCAL).filter((_, k) => k !== 1)) || 1;
+  const placeCamera = () => {
+    const f = frameAt(phi, N), p = toWorld(f, CAM_LOCAL), tg = toWorld(f, TARGET_LOCAL), d = new THREE.Vector3(p[0] - tg[0], p[1] - tg[1], p[2] - tg[2]).normalize();
+    camera.position.set(p[0] + d.x * dolly, p[1] + d.y * dolly, p[2] + d.z * dolly); camera.lookAt(...tg);
+    if (Math.abs(camera.fov - fov) > 1e-4) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  };
+  const shortest = (a, b) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
+  const ease = (w, k) => (w <= 0 ? 0 : w >= 1 ? 1 : Math.pow(w, k) / (Math.pow(w, k) + Math.pow(1 - w, k)));
+  const sin2 = (x) => Math.pow(Math.sin(x), 2);
+  const go = (i) => {   // glide to slot i (the core has wrapped i and set chosen after): from rest with the anticipation; mid-glide, a retarget from where and how fast it is
+    const target = phi + shortest(phi, slotPhi(i, N)), nSlots = Math.max(1, Math.round(Math.abs(target - phi) / step));
+    const T = Math.min(GLIDE.T_MAX, GLIDE.T1 + GLIDE.T_PER_SLOT * (nSlots - 1)), moving = !!seg;
+    seg = { phi0: phi, phi1: target, v0: moving ? phiVel : 0, T, t: 0, antic: moving ? 0 : GLIDE.ANTIC, dolly0: dolly };
+    // the lit slot goes out over LIGHT_OFF on every change, from the power it has now: its clock starts again here (else a change after the first
+    // went dark in one frame), and a change while it was still coming up fades from there, never back up; a change while it goes down lets it go on
+    if (lightPhase === 'on' || lightPhase === 'up') { lightPhase = 'down'; lightT = 0; fadeFrom = power.value; }
+  };
+  const cut = (i) => { phi = slotPhi(i, N); seg = null; dolly = 0; setLit(i); setPower(1); lightPhase = 'on'; };   // reduced motion: there at once, lit (the core set chosen)
+  const tick = (dt) => {   // the glide, the FOV spring and the lights; the core turns the car, then place() puts the camera
+    if (seg) {
+      seg.t += dt; const u = Math.min(1, seg.t / seg.T), A = seg.antic, D = seg.phi1 - seg.phi0, w = A > 0 ? Math.max(0, (u - A) / (1 - A)) : u;
+      const swing = A > 0 ? -GLIDE.ANTIC_SWING * D * sin2(Math.PI * Math.min(1, u / (2 * A))) : 0;
+      phi = seg.phi0 + D * ease(w, GLIDE.EASE) + swing + seg.v0 * seg.T * (u - 2 * u * u + u * u * u);
+      const pk = Math.max(A, 0.05), back = 0.6;
+      dolly = A > 0 ? GLIDE.ANTIC_BACK * (u < pk ? sin2((Math.PI / 2) * (u / pk)) : 1 - sin2((Math.PI / 2) * Math.min(1, (u - pk) / (back - pk)))) : seg.dolly0 * (1 - Math.min(1, u / 0.3));
+      if (u >= GLIDE.LIGHT_AT && lightPhase !== 'up' && lightPhase !== 'on') { setLit(chosen()); setPower(0); lightPhase = 'up'; lightT = 0; }
+      if (u >= 1) { phi = seg.phi1; dolly = 0; seg = null; }
+    }
+    phiVel = dt > 0 ? (phi - phiPrev) / dt : 0; phiPrev = phi;
+    const target = GLIDE.FOV_BASE + (GLIDE.FOV_PEAK - GLIDE.FOV_BASE) * Math.min(1, (Math.abs(phiVel) * camR) / GLIDE.SPEED_REF);
+    const w0 = 2 * Math.PI * GLIDE.FOV_HZ, n = Math.max(1, Math.ceil(dt / 0.004)), h = dt / n;
+    for (let k = 0; k < n; k++) { fovV += (w0 * w0 * (target - fov) - 2 * GLIDE.FOV_DAMP * w0 * fovV) * h; fov += fovV * h; }
+    if (lightPhase === 'down') { lightT += dt; const p = 1 - Math.min(1, lightT / GLIDE.LIGHT_OFF); setPower(fadeFrom * p * p * (3 - 2 * p)); if (p <= 0) { setLit(-1); lightPhase = 'off'; lightT = 0; } }
+    else if (lightPhase === 'up') { lightT += dt; const p = Math.min(1, lightT / GLIDE.LIGHT_ON); setPower(p * p * (3 - 2 * p)); if (p >= 1) lightPhase = 'on'; }
+  };
+
+  // ---- the post: SSR over the core's scene pass (half resolution above 1080 rows: resize) ----
+  let ssrPass = null;
+  const post = (scenePass) => {
+    const col = scenePass.getTextureNode('output'), nrm = scenePass.getTextureNode('normal'), dep = scenePass.getTextureNode('depth'), mr = scenePass.getTextureNode('metalrough');
+    const reflT = scenePass.getTextureNode('refl'), sceneNormal = sample((u) => unpackRGBToNormal(nrm.sample(u)));
+    // L338: SSR traced only where the frame mixes it in (refl.r, the clearcoat's Fresnel: the decks' tops and the cars' paint); every other pixel is
+    // discarded before its march (reflectNonMetals false: SSRNode discards metalness 0). Its result there was multiplied by 0, so the look stays.
+    const ssrWhere = max(mr.r, float(1 / 1024)).mul(stepN(0.5 / 255, reflT.r));
+    ssrPass = ssr(col, dep, sceneNormal, { metalnessNode: ssrWhere, roughnessNode: mr.g, camera, reflectNonMetals: false });
+    W.ssr = { pass: ssrPass, scene: scenePass };   // L338, for the measuring surface: the SSR pass and the scene pass it reads (app/test/home-world-light.test.js)
+    return vec4(mix(col.rgb.mul(reflT.g), ssrPass.rgb, clamp(ssrPass.a.mul(reflT.r).mul(1.2), 0, 1)), col.a);
+  };
+  const resize = (f) => { ssrPass.resolutionScale = f.ssr; };
+
+  // ---- the look: a swap of values, the environment refilled into its one target ----
+  const setLook = async (k) => {
+    const th = await loadLook(k); if (k !== lookOf()) return; look = k; t = th;
+    envNode.value = envOf(th);
+    bgNode.value = th.sky; sskyNode.value = th.ssky; poolNode.value = th.pool; groundNode.value = th.ground; deckAlbedo.value.copy(th.deck);
+    for (const sl of slots) { sl.mats.blade.emissive.copy(th.accent); sl.mats.ring.emissive.copy(th.accent); sl.mats.rim.emissive.copy(th.rimAccent); }
+    for (const l of accentLights) l.color.copy(th.accent);
+  };
+  const lookWatch = new MutationObserver(() => { setLook(lookOf()).catch((e) => console.error(`the world's look did not change: ${e && e.message}`)); });
+  lookWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); cleanup(() => lookWatch.disconnect());
+
+  // every look made ready in the idle time after the open (the core calls warm() then: W.looksWarm)
+  const warm = async () => {
+    for (const k of Object.keys(looks)) {
+      if (disposed()) return;
+      try { const th = await loadLook(k); for (const x of [th.sky, th.ssky, th.pool, th.ground]) renderer.initTexture(x); envOf(th); }
+      catch (e) { console.error(`the world's look ${k} was not made ready: ${e && e.message}`); }
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  };
+
+  return { standHeight: H, lit: () => litSlot, go, cut, gliding: () => !!seg, moving: () => !!seg || lightPhase !== 'on', tick, place: placeCamera, post, resize, setLook, warm };
+}
