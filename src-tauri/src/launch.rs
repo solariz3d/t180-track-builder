@@ -560,6 +560,7 @@ pub fn launch_race(app: tauri::AppHandle, spec: RaceSpec) -> Launched {
         let env = Env { data: &data, ac: ac.as_deref(), docs: docs.as_deref(), cm: cm.as_deref(), ac_running: acs_running(), send_assists: SEND_ASSISTS };
         let p = launch_with(&spec, &env, &RealStarter)?;
         *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(p);
+        super::cm_wait::start(&data.join(LAUNCH_DIR));   // L355: CM's small "Waiting…" window is not seen while the hub's loading screen shows
         Ok(())
     };
     Launched::of(run())

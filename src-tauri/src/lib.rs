@@ -30,6 +30,7 @@ mod backups;
 mod blender;
 mod home;
 mod launch;
+mod cm_wait;
 mod stats;
 mod settings;
 mod world;
@@ -990,8 +991,10 @@ pub fn run() {
             world::world_car, world::world_read,
             replays::replays_list, replays::replay_play, replays::replay_keep, replays::replay_rename, replays::replay_delete, replays::replay_show, profiles::profiles_list, profiles::profiles_save, profiles::profiles_load
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running the T-180 Track Builder");
+        .build(tauri::generate_context!())
+        .expect("error while running the T-180 Track Builder")
+        // L355: a CM window the launch watch still holds hidden is shown again when the app exits (cm_wait.rs)
+        .run(|_, e| if let tauri::RunEvent::Exit = e { cm_wait::restore_all(); });
 }
 
 #[cfg(test)]
