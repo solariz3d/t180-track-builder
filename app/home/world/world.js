@@ -364,6 +364,8 @@ class T180World extends HTMLElement {
     const upload = (materials) => { for (const m of materials) for (const k of ['map', 'normalMap']) if (m[k] && m[k].image) renderer.initTexture(m[k]); };
     // sharp: the skin's full pictures, else its small set (SMALL SKINS FIRST, above). The wear asked last is the one shown when the reads land in
     // another order (a small set never replaces the full one asked after it); an unplaced slot takes whichever lands first.
+    // NO COMPILE HERE (L335 part 2, E's L341 BLOCKING): a wear compiled its set on a clone, which was never disposed (+14 render objects a skin change,
+    // +21 a sharpen); measured with the open's compile alone, a skin change on L's cars makes no new pipeline, so the wear swaps materials as at bb49977
     const wear = async (sl, skin, sharp = isNear(sl.i)) => {
       const ask = sl.asks = (sl.asks || 0) + 1;
       const model = await cache.model(sl.car.id);
@@ -521,7 +523,12 @@ class T180World extends HTMLElement {
     await this._step(`cars (${first.length} first)`, () => Promise.all(first.map((i) => place(slots[i], i === chosen).then(() => { loaded++; progress(); }))));
     // compiled as the scene pass draws (its target and attachments), so the first frame builds none of the scene's pipelines (renderer.compileAsync alone
     // compiles for the canvas, a different target, and the deck's extra attachment has nowhere to go there)
-    await this._step('compile', () => scenePass.compileAsync(renderer));
+    // L335: every placed car compiled, IN VIEW OR NOT. compileAsync culls like a frame (three's Renderer project(): a mesh outside the camera's frustum is
+    // skipped), so a car part out of view at the open (a physical material with a normal map, measured) was first compiled by the frame that turned to it,
+    // synchronously: the first glide's 481-704 ms stall (E's L327). Culling is off only for this compile
+    const carMeshes = slots.flatMap((sl) => (sl.placed ? sl.placed.children : [])), culled = carMeshes.map((m) => m.frustumCulled);
+    carMeshes.forEach((m) => { m.frustumCulled = false; });
+    try { await this._step('compile', () => scenePass.compileAsync(renderer)); } finally { carMeshes.forEach((m, k) => { m.frustumCulled = culled[k]; }); }
     await this._step('first frame', async () => { render(); await done(); });
     W.firstFrameMs = +(performance.now() - T0).toFixed(1);
     this.dispatchEvent(new CustomEvent('world-ready', { detail: { ms: W.firstFrameMs, cars: cars.length } }));
@@ -555,7 +562,11 @@ class T180World extends HTMLElement {
           const model = await cache.model(sl.car.id); const skin = skinFor(sl), sharp = isNear(sl.i); const set = skin ? await cache.skin(sl.car.id, sharp ? skin : skin + SMALL) : null;
           const g = model.group.clone(); for (const mesh of g.children) mesh.material = (set ? set.materials : model.materials.map((m) => pbrFor(m, model.kn5Tex)))[mesh.userData.mat] || dark;
           upload(g.children.map((mesh) => mesh.material)); await new Promise((r) => setTimeout(r, 0));
-          g.visible = false; sl.turn.add(g); await compileInPass(g); g.visible = true;
+          // compiled DETACHED, visible and unculled, then turned in (L335 :551): three's compileAsync projects nothing hidden or out of view, so the copy
+          // that was compiled hidden in the scene built nothing (O's streamtest: 0 of 19 and 0 of 11 meshes reached), and its frame compiled it instead
+          const culled = g.children.map((m) => m.frustumCulled); g.children.forEach((m) => { m.frustumCulled = false; }); g.updateMatrixWorld(true);
+          try { await compileInPass(g); } finally { g.children.forEach((m, k) => { m.frustumCulled = culled[k]; }); }
+          sl.turn.add(g);
           if (!sl.placed) { sl.placed = g; sl.half.value.set(model.half[0], model.half[1]); sl.skin = skin; sl.sharp = sharp || !skin; } else g.removeFromParent();
         } catch (e) { failedCar(sl, e); }
         loaded++; progress();
