@@ -383,12 +383,14 @@ class T180World extends HTMLElement {
     let chosen = indexOf(st0.choice.car), litSlot = -1;
     const isNear = (i) => { const d = Math.abs(i - chosen) % N; return Math.min(d, N - d) <= SHARP; };
     // the chosen car and SHARP either side in their full pictures: a car wearing its small set (or not placed yet) is read in full and swapped
-    const sharpen = () => {
+    const sharpen = () => {   // the reads' promise: W.sharpDone after the open (the intro covers it, L330); a glide's call need not wait on it
+      const reads = [];
       for (let d = -SHARP; d <= SHARP; d++) {
         const sl = slots[((chosen + d) % N + N) % N]; if (!sl.car) continue;
         const skin = sl.placed ? sl.skin : skinFor(sl); if (sl.placed && sl.sharp && sl.skin === skin) continue;
-        wear(sl, skin, true).catch((e) => failedCar(sl, e));
+        reads.push(wear(sl, skin, true).catch((e) => failedCar(sl, e)));
       }
+      return Promise.all(reads);
     };
     const setLit = (i) => {   // the old slot dark (or at its standby glow), the new slot lit; the light set and the pool moved there (never hidden: that rebuilds)
       if (litSlot >= 0) for (const k of ['bar', 'blade', 'ring', 'rim']) slots[litSlot].mats[k].emissiveIntensity = RADIANCE[k] * STANDBY_GLOW;
@@ -539,7 +541,7 @@ class T180World extends HTMLElement {
     })();
     // the rest, streamed: each car read, then compiled against the scene before it is shown, so no frame waits on it
     const rest = slots.filter((sl) => sl.car && !sl.placed && !first.includes(sl.i));
-    sharpen();
+    W.sharpDone = sharpen();
     W.restDone = (async () => {
       const t1 = performance.now();
       for (const sl of rest) {

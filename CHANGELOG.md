@@ -15,6 +15,8 @@ All notable changes to this project are recorded here. The format follows
 
 - **A slower glide between cars.** Moving to the next car now takes about a second (it was half a second), a little longer for each car further on, and never more than 1.6 seconds, so there is time to watch it. When Windows asks for reduced motion, the view still cuts straight to the car.
 
+- **The hub's intro now covers the whole load.** It stayed up only until the world's first frame, so the cars around the chosen one were still loading, and their full pictures popping in, as the hub appeared. It now stays until every car is placed and the chosen car's neighbours wear their full pictures, and it always plays at least its line and one full lap with the name before it ends. It still ends at once on a click or any key, shows one still frame and no minimum with reduced motion or with the Racing FX off, and shows nothing when the hub is already loaded. The longest it waits is now 15 seconds (was 4), so a slower PC is still covered.
+
 ## [0.5.0] - 2026-12-10
 
 The app now opens on the T-180 HUB, a home for your T-180 cars and tracks where you set up a race and hand it to Content Manager, and the Track Builder is one of its modes, a click away. The builder, its tracks and its exports are unchanged.
