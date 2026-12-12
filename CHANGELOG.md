@@ -5,6 +5,14 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Arrows either side of the car on Drive.** A click on the left or right arrow brings the car next to it, the same as the ← and → keys: the world glides there, a click during a glide turns it toward the newer car without stopping, and clicks never pile up. The Change car list stays for a quick pick. With one car the arrows are off.
+
+### Changed
+
+- **A slower glide between cars.** Moving to the next car now takes about a second (it was half a second), a little longer for each car further on, and never more than 1.6 seconds, so there is time to watch it. When Windows asks for reduced motion, the view still cuts straight to the car.
+
 ## [0.5.0] - 2026-12-10
 
 The app now opens on the T-180 HUB, a home for your T-180 cars and tracks where you set up a race and hand it to Content Manager, and the Track Builder is one of its modes, a click away. The builder, its tracks and its exports are unchanged.
