@@ -271,7 +271,10 @@ class T180World extends HTMLElement {
       const sl = buildSlot(THREE, { housing, dark }); sg.add(sl.group);
       const turn = new THREE.Group(); sg.add(turn);
       const half = uniform(new THREE.Vector2(0.01, 0.01)), deck = new THREE.Mesh(deckGeo, deckFor(half)); deck.position.y = H / 2; turn.add(deck);
-      const mats = slotMats(), rim = new THREE.Mesh(rimGeo, mats.rim); rim.position.y = H; turn.add(rim);
+      // the rim stands still with the slot, not on the turning deck (round, so the turn never showed on it): three's material observer skips a
+      // material's values while its mesh's world matrix changes, so a rim that turned with the chosen car kept its lit value on the GPU when the
+      // car was left and it went dark in the same frame, and the old car's ring stayed on (app/test/home-world-ringlight.test.js)
+      const mats = slotMats(), rim = new THREE.Mesh(rimGeo, mats.rim); rim.position.y = H; sg.add(rim);
       for (const b of sl.emitters.bars) b.material = mats.bar; for (const b of sl.emitters.blades) b.material = mats.blade; sl.emitters.ring.material = mats.ring;
       slots.push({ i, sg, turn, half, mats, car: cars[i] || null, placed: null, skin: null, angle: 0 });
     }
@@ -402,7 +405,7 @@ class T180World extends HTMLElement {
 
     // ---- the camera and the glide ----
     const camera = new THREE.PerspectiveCamera(GLIDE.FOV_BASE, 16 / 9, 0.1, 900);
-    let phi = slotPhi(chosen, N), dolly = 0, fov = GLIDE.FOV_BASE, fovV = 0, seg = null, phiPrev = phi, phiVel = 0, lightPhase = 'on', lightT = 0;
+    let phi = slotPhi(chosen, N), dolly = 0, fov = GLIDE.FOV_BASE, fovV = 0, seg = null, phiPrev = phi, phiVel = 0, lightPhase = 'on', lightT = 0, fadeFrom = 1;
     const camR = Math.hypot(...toWorld(frameAt(0, N), CAM_LOCAL).filter((_, k) => k !== 1)) || 1;
     const placeCamera = () => {
       const f = frameAt(phi, N), p = toWorld(f, CAM_LOCAL), tg = toWorld(f, TARGET_LOCAL), d = new THREE.Vector3(p[0] - tg[0], p[1] - tg[1], p[2] - tg[2]).normalize();
@@ -419,7 +422,9 @@ class T180World extends HTMLElement {
       const target = phi + shortest(phi, slotPhi(i, N)), nSlots = Math.max(1, Math.round(Math.abs(target - phi) / step));
       const T = Math.min(GLIDE.T_MAX, GLIDE.T1 + GLIDE.T_PER_SLOT * (nSlots - 1)), moving = !!seg;
       seg = { phi0: phi, phi1: target, v0: moving ? phiVel : 0, T, t: 0, antic: moving ? 0 : GLIDE.ANTIC, dolly0: dolly };
-      chosen = i; if (lightPhase !== 'off') lightPhase = 'down';
+      // the lit slot goes out over LIGHT_OFF on every change, from the power it has now: its clock starts again here (else a change after the first
+      // went dark in one frame), and a change while it was still coming up fades from there, never back up; a change while it goes down lets it go on
+      chosen = i; if (lightPhase === 'on' || lightPhase === 'up') { lightPhase = 'down'; lightT = 0; fadeFrom = power.value; }
       sharpen();
     };
     // the chosen car's turn: right-drag, a fling easing back to the slow turn (none under reduced motion)
@@ -438,7 +443,7 @@ class T180World extends HTMLElement {
       const target = GLIDE.FOV_BASE + (GLIDE.FOV_PEAK - GLIDE.FOV_BASE) * Math.min(1, (Math.abs(phiVel) * camR) / GLIDE.SPEED_REF);
       const w0 = 2 * Math.PI * GLIDE.FOV_HZ, n = Math.max(1, Math.ceil(dt / 0.004)), h = dt / n;
       for (let k = 0; k < n; k++) { fovV += (w0 * w0 * (target - fov) - 2 * GLIDE.FOV_DAMP * w0 * fovV) * h; fov += fovV * h; }
-      if (lightPhase === 'down') { lightT += dt; const p = 1 - Math.min(1, lightT / GLIDE.LIGHT_OFF); setPower(p * p * (3 - 2 * p)); if (p <= 0) { setLit(-1); lightPhase = 'off'; lightT = 0; } }
+      if (lightPhase === 'down') { lightT += dt; const p = 1 - Math.min(1, lightT / GLIDE.LIGHT_OFF); setPower(fadeFrom * p * p * (3 - 2 * p)); if (p <= 0) { setLit(-1); lightPhase = 'off'; lightT = 0; } }
       else if (lightPhase === 'up') { lightT += dt; const p = Math.min(1, lightT / GLIDE.LIGHT_ON); setPower(p * p * (3 - 2 * p)); if (p >= 1) lightPhase = 'on'; }
       const sl = slots[chosen];
       if (chosen !== turnPrev) { turnPrev = chosen; turnV = this.reduce.matches ? 0 : TURN.BASE; }
