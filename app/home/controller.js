@@ -25,7 +25,15 @@
 //   home.subscribe(fn)         fn(state) after each change; returns the unsubscribe
 //   home.scan()                home_scan, then home_media; keeps the saved choice where it still exists
 //   home.selectCar(id) / selectSkin(id) / selectTrack(id) / selectLayout(id)
-//   home.stepCar(side)         'left' or 'right': the car standing on that side of the chosen one on screen, round at both ends (L342)
+//   home.stepCar(side)         'left' or 'right': the car standing on that side of the chosen one on screen, round at both ends (L342); it goes car to car,
+//                              each in the version last picked for it this session (Normal until one is), never through the active versions (L361)
+//   home.findCar(id)           any installed car by its id, a car's active version too (L361), or null
+//   home.carEntry(id)          the hub's one car a version belongs to (by default the chosen one's), or null: { ...car, active: <its active version>|null }
+//   home.shownVariant(id)      the version of the hub's car `id` picked last this session (its own id, Normal, until one is)
+// THE ACTIVE VERSIONS ARE ONE CAR WITH THEIR NORMAL ONE (L361, his 14:33 and 14:50, 12-12): an installed `<id>_active` is folded into `<id>`
+// (pairActives, the one place the pairing is made), so state.cars has one entry per car, each carrying its active version as `active` (or null), and
+// the ring and Change car show each car once. state.choice.car is the version itself (`<id>` or `<id>_active`): it is what launches and what is
+// saved with the last car. state.shown maps each car's id to the version picked for it last this session (not saved; the chosen one's is).
 //   home.setMode(m) / setTime('HH:MM') / setAi(n) / setLaps(n) / setMinutes(n) / setAiLevel(n) / setWeather(id) / setFx(bool)
 //   home.setWorld(id)          the hub's world (L354, Settings ▸ The hub ▸ World): only a world that is built is taken, saved beside fx; any other id changes nothing
 //   home.worlds()              WORLDS in his order, each { id, name, built }: built when the world module has it (createHomeController's `built`)
@@ -106,6 +114,21 @@ function normTrack(t) {
   return { id, name: str(t.name) || id, layouts: normLayouts(t), preview: still(t.preview), previewPath: pathOf(t.preview) };
 }
 const byName = (a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.id.localeCompare(b.id);
+/** THE PAIRING (L361): `<id>_active` belongs to `<id>` when both are installed (AC's folders, so the ids are matched without case). A car's entry
+ *  carries its active version as `active` (the active's own normalised car, its own skins), else null; an `_active` whose normal version is not
+ *  installed stays its own car, and so does one whose normal version is itself folded into another (`x_active_active` with `x` and `x_active`).
+ *  The order is the input's, the folded versions taken out. On D, 24 ids (14 cars and 10 actives) give 14 cars. */
+const ACTIVE = '_active';
+function pairActives(cars) {
+  if (!Array.isArray(cars)) throw new Error('HOME_PAIR: pairActives needs the list of cars');
+  const byId = new Map(cars.map((c) => [c.id.toLowerCase(), c]));
+  const stemOf = (c) => (c.id.toLowerCase().endsWith(ACTIVE) ? byId.get(c.id.toLowerCase().slice(0, -ACTIVE.length)) || null : null);
+  const folded = new Map();   // car -> whether it is folded into its normal version (memo; a chain folds only its first link)
+  const isFolded = (c) => { if (!folded.has(c)) { const b = stemOf(c); folded.set(c, false); folded.set(c, !!b && !isFolded(b)); } return folded.get(c); };
+  const activeOf = new Map();
+  for (const c of cars) if (isFolded(c)) activeOf.set(stemOf(c), c);
+  return cars.filter((c) => !isFolded(c)).map((c) => ({ ...c, active: activeOf.get(c) || null }));
+}
 
 /** 'HH:MM' on the 5-minute grid inside AC's day, or null. */
 function parseTime(v) {
@@ -168,6 +191,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   let state = {
     scan: { status: 'idle', acRoot: null, error: null, cmFound: true },
     cars: [], tracks: [],
+    shown: {},   // L361: car id -> the version picked for it last this session
     media: { status: 'idle', replays: null, screenshots: null, error: null },
     choice: { car: null, skin: null, track: null, layout: null },
     race: {
@@ -198,13 +222,18 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
     return state;
   }
 
-  const car = (id = state.choice.car) => state.cars.find((c) => c.id === id) || null;
+  // a car by any version's id (L361): the car's own entry, or its active version; entryOf gives the car (the entry) a version belongs to
+  const entryOf = (id, cars = state.cars) => cars.find((c) => c.id === id || (c.active && c.active.id === id)) || null;
+  const variantById = (id, cars = state.cars) => { const e = entryOf(id, cars); return e ? (e.id === id ? e : e.active) : null; };
+  const car = (id = state.choice.car) => variantById(id);
+  const shownVariant = (id) => { const e = entryOf(id); return e ? (variantById(state.shown[e.id]) ? state.shown[e.id] : e.id) : null; };
+  const shownWith = (id) => { const e = entryOf(id); return e ? { ...state.shown, [e.id]: id } : state.shown; };
   const track = (id = state.choice.track) => state.tracks.find((t) => t.id === id) || null;
   const layout = () => { const t = track(); return t ? t.layouts.find((l) => l.id === state.choice.layout) || t.layouts[0] : null; };
   const aiMax = () => { const l = layout(); return l && l.pitboxes ? Math.max(1, l.pitboxes - 1) : AI_DEFAULT_MAX; };
 
   function choose(cars, tracks, want) {
-    const c = cars.find((x) => x.id === want.car) || cars[0] || null;
+    const c = variantById(want.car, cars) || cars[0] || null;
     const skin = c ? ((c.skins.find((s) => s.id === want.skin) || c.skins[0] || {}).id || null) : null;
     const t = tracks.find((x) => x.id === want.track) || tracks[0] || null;
     const l = t ? (t.layouts.find((x) => x.id === want.layout) || t.layouts[0]) : null;
@@ -219,10 +248,11 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
     try { r = await invoke('home_scan'); } catch (e) { return set({ scan: { status: 'error', acRoot: null, error: errorOf(e), cmFound: true } }, false); }
     const acRoot = r && str(r.ac_root);
     if (!acRoot) return set({ scan: { status: 'done', acRoot: null, error: null, cmFound: r.cm_found !== false }, cars: [], tracks: [], choice: { car: null, skin: null, track: null, layout: null } }, false);
-    const cars = (Array.isArray(r.cars) ? r.cars : []).map(normCar).filter(Boolean).filter((c, i, a) => a.findIndex((x) => x.id === c.id) === i).sort(byName);
+    const cars = pairActives((Array.isArray(r.cars) ? r.cars : []).map(normCar).filter(Boolean).filter((c, i, a) => a.findIndex((x) => x.id === c.id) === i).sort(byName));
     const tracks = (Array.isArray(r.tracks) ? r.tracks : []).map(normTrack).filter(Boolean).filter((t, i, a) => a.findIndex((x) => x.id === t.id) === i).sort(byName);
     trackDefaulted = !tracks.some((t) => t.id === want.track);
-    set({ scan: { status: 'done', acRoot, error: null, cmFound: r.cm_found !== false }, cars, tracks, choice: choose(cars, tracks, want) });
+    const choice = choose(cars, tracks, want), e = choice.car ? entryOf(choice.car, cars) : null;
+    set({ scan: { status: 'done', acRoot, error: null, cmFound: r.cm_found !== false }, cars, tracks, shown: e ? { [e.id]: choice.car } : {}, choice });
     set({ race: { ...state.race, ai: Math.min(state.race.ai, aiMax()) } });
     await media();
     return state;
@@ -239,7 +269,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   function selectCar(id) {
     const c = car(id); if (!c) return state;
     const keep = c.skins.find((s) => s.id === state.choice.skin);
-    return set({ choice: { ...state.choice, car: c.id, skin: keep ? keep.id : (c.skins[0] ? c.skins[0].id : null) } });
+    return set({ shown: shownWith(c.id), choice: { ...state.choice, car: c.id, skin: keep ? keep.id : (c.skins[0] ? c.skins[0].id : null) } });
   }
   // THE CAR TO THE LEFT OR THE RIGHT (L342, his 02:38: "the right arrow moves the camera left, left moves it right"): the world stands the cars round
   // its ring in this order and looks in from outside, so the car AFTER the chosen one in the order stands to its LEFT on screen (measured through
@@ -248,8 +278,8 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   const RIGHT_ON_SCREEN = -1;   // the step in the car order that brings the car standing to the right
   function stepCar(side) {
     const n = state.cars.length; if (n < 2 || (side !== 'left' && side !== 'right')) return state;
-    const i = Math.max(0, state.cars.findIndex((c) => c.id === state.choice.car)), d = side === 'right' ? RIGHT_ON_SCREEN : -RIGHT_ON_SCREEN;
-    return selectCar(state.cars[(((i + d) % n) + n) % n].id);
+    const i = Math.max(0, state.cars.indexOf(entryOf(state.choice.car))), d = side === 'right' ? RIGHT_ON_SCREEN : -RIGHT_ON_SCREEN;
+    return selectCar(shownVariant(state.cars[(((i + d) % n) + n) % n].id));
   }
   function selectSkin(id) {
     const c = car(); if (!c || !c.skins.some((s) => s.id === id)) return state;
@@ -430,11 +460,12 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
     scan, media, selectCar, stepCar, selectSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx, setWorld, worlds,
     blocked, spec, drive, poll, stopWaiting, setCmPath, welcomed, carView, trackView, trackLabel, grid, image, imageError, preferShownTrack,
     car: () => car(), track: () => track(), layout, aiMax,
+    findCar: (id) => car(id), carEntry: (id = state.choice.car) => entryOf(id), shownVariant,
     fxOn: (reducedMotion) => !reducedMotion && state.fx,
   };
 }
 
-const api = { createHomeController, summarize, lapText, parseTime, MODES, STORE_KEY, KNOWN_ERRORS, TIME_MIN, TIME_MAX, TIME_STEP, WEATHERS, LIMITS, WORLDS };
+const api = { createHomeController, pairActives, summarize, lapText, parseTime, MODES, STORE_KEY, KNOWN_ERRORS, TIME_MIN, TIME_MAX, TIME_STEP, WEATHERS, LIMITS, WORLDS };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof window !== 'undefined') window.T180Home = Object.assign(window.T180Home || {}, api);
 })();

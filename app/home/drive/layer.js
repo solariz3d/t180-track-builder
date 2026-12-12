@@ -190,6 +190,34 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
       return r;
     }) : [el('div', 'menu-row-none', 'nothing installed')]));
   }
+  // THE CARS, ONE ROW A CAR (L361, his 14:50: "when you click change car, it should go only one version of the t-180, but then when you hover over it
+  // it has a drop down that lets you make it active"): a car with an active version (controller.js pairActives) carries a Normal / Active choice at
+  // the row's end, shown while the row is hovered or focused, and at rest only as an "Active" mark when that version is the one picked for it. It
+  // opens INSIDE the row, not beside the list: the list scrolls (chrome.css .menu-rows, overflow-y auto), which would clip anything outside it.
+  // Clicking the row picks the version shown for that car (Normal until one is picked); clicking Normal or Active picks that version.
+  function carRows(list, st, pick) {
+    const chosen = home.carEntry(), items = st.cars.map((c) => ({ id: c.id, name: c.name, active: c.active ? c.active.id : null, shown: home.shownVariant(c.id) }));
+    const key = JSON.stringify([items, chosen && chosen.id]);
+    if (list.dataset.key === key) return;
+    list.dataset.key = key;
+    const close = () => { list.closest('details').open = false; };
+    list.replaceChildren(...(items.length ? items.map((it) => {
+      const r = el('div', 'menu-row', it.name); r.setAttribute('role', 'option'); r.tabIndex = 0; r.dataset.value = it.id;
+      r.setAttribute('aria-selected', String(!!chosen && it.id === chosen.id));
+      r.onclick = () => { close(); pick(it.shown); };
+      if (it.active) {
+        r.classList.add('has-versions');
+        const vs = el('span', 'versions'); vs.setAttribute('role', 'group'); vs.setAttribute('aria-label', `${it.name}: version`);
+        for (const [label, id, kind] of [['Normal', it.id, 'normal'], ['Active', it.active, 'active']]) {
+          const b = el('button', 'version', label); b.type = 'button'; b.dataset.version = id; b.dataset.kind = kind; b.setAttribute('aria-pressed', String(it.shown === id));
+          b.onclick = (e) => { e.stopPropagation(); close(); pick(id); };
+          vs.append(b);
+        }
+        r.append(vs);
+      }
+      return r;
+    }) : [el('div', 'menu-row-none', 'nothing installed')]));
+  }
   // the folds (the grid, the car and the rules, the wind) are the same drop-down: one open at a time, Escape and a press outside close it
   const menus = [$('car-choose'), $('track-choose'), $('presets'), $('grid-fold'), $('rules-fold'), $('wind-fold')];
   for (const d of menus) {
@@ -210,7 +238,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   const NOLAYOUT = '';
   function paintChoice(st) {
     const car = home.car(), track = home.track(), layout = home.layout();
-    rows($('car-rows'), st.cars.map((c) => ({ value: c.id, text: c.name })), car && car.id, (id) => { home.selectCar(id); if (fx && fx.sweep) fx.sweep(slot); });
+    carRows($('car-rows'), st, (id) => { home.selectCar(id); if (fx && fx.sweep) fx.sweep(slot); });
     fill($('skin'), car ? car.skins.map((s) => ({ value: s.id, text: s.name })) : [], st.choice.skin);
     rows($('track-rows'), st.tracks.map((t) => ({ value: t.id, text: t.name })), track && track.id, (id) => home.selectTrack(id));
     fill($('layout'), track ? track.layouts.map((l) => ({ value: l.id == null ? NOLAYOUT : l.id, text: l.name })) : [], layout ? (layout.id == null ? NOLAYOUT : layout.id) : null);
@@ -258,7 +286,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     from.title = cm.status === 'done' ? 'from your Content Manager\'s Quick Drive' : cm.status === 'error' || cm.status === 'unavailable' ? `Content Manager's values were not read: ${cm.error}` : '';
   }
   function paintStats(ds) {
-    const s = ds.stats, lap = H().lapText, carName = (id) => (home.state.cars.find((c) => c.id === id) || {}).name || id;
+    const s = ds.stats, lap = H().lapText, carName = (id) => (home.findCar(id) || {}).name || id;
     const reading = s.status === 'reading';
     $('st-best').textContent = reading ? '…' : s.best ? lap(s.best.ms) : '–';
     $('st-track').textContent = reading ? '…' : s.trackBest ? lap(s.trackBest.ms) : '–';
@@ -284,7 +312,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
       line('bad', 'No result came back'); line('dim', 'The session ended without writing one (closed before a lap, or cancelled), or the hub lost track of it.');
     }
     if (st.last && L.status !== 'starting') {
-      const s = st.last.summary, sess = s.sessions[0], car = s.car && (st.cars.find((c) => c.id === s.car) || {}).name;
+      const s = st.last.summary, sess = s.sessions[0], car = s.car && (home.findCar(s.car) || {}).name;
       line('dim', L.status !== 'idle' && L.status !== 'done' ? 'Before that' : `Read at ${hhmm(st.last.at)}`);
       line('disp v', s.best || 'No timed lap');
       line('dim', [car || s.car, home.trackLabel(s.track), sess ? `${sess.kind}, ${sess.laps} laps` : null].filter(Boolean).join(' · '));

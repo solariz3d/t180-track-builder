@@ -207,7 +207,7 @@ function createDriveSession({ home, invoke, store = null, cmQuickDrive = null, n
     if (p.format !== PRESET_FORMAT) return { ok: false, error: 'not a T-180 hub preset' };
     if (p.version !== PRESET_VERSION) return { ok: false, error: `a preset of version ${String(p.version)}; this hub reads version ${PRESET_VERSION}` };
     const skipped = [];
-    if (typeof p.car === 'string') { if (home.state.cars.some((x) => x.id === p.car)) { home.selectCar(p.car); if (typeof p.skin === 'string') home.selectSkin(p.skin); } else skipped.push(`the car ${p.car} is not installed`); }
+    if (typeof p.car === 'string') { if (home.findCar(p.car)) { home.selectCar(p.car); if (typeof p.skin === 'string') home.selectSkin(p.skin); } else skipped.push(`the car ${p.car} is not installed`); }
     if (typeof p.track === 'string') { if (home.state.tracks.some((x) => x.id === p.track)) { home.selectTrack(p.track); if (p.layout !== undefined) home.selectLayout(p.layout); } else skipped.push(`the track ${p.track} is not installed`); }
     if (typeof p.mode === 'string') home.setMode(p.mode);
     if (p.time != null) home.setTime(p.time);

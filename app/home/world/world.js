@@ -35,15 +35,16 @@ import * as og from './themes/og.js';   // L353: the showroom ring, the default 
 import './kn5car.js';
 import './carcache.js';
 import './loop.js';
+import './turn.js';
 import './pixels.js';
 
-const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop } = window.T180WorldLoop, { fit, watchRatio } = window.T180WorldPixels;
+const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop } = window.T180WorldLoop, { createTurn } = window.T180WorldTurn, { fit, watchRatio } = window.T180WorldPixels;
 const HERE = (p) => new URL(p, import.meta.url).href;
 
 const WORLDS = { og };   // connect's `world` names one
 export { GLIDE, STANDBY_GLOW, LIT_KINDS, LIT_FLOOR } from './themes/og.js';   // (L353: they moved with the ring; still exported here, as before, for the harnesses and tests)
 
-export const TURN = { BASE: 0.36, TAU: 0.9, RAD_PER_PX: 0.008 };   // his 13:42 (view.html): the slow turn, the fling's ease back to it, the drag's rate
+export const TURN = window.T180WorldTurn.TURN;   // his 13:42 (view.html): the slow turn, the fling's ease back to it, the drag's rate; L361 the drag's smoothing (turn.js)
 export const NEAR = 2;              // cars either side of the chosen one read before the first frame; the rest stream in after it
 // SMALL SKINS FIRST (L321, the roadmap's "Night, part 2" item 2): a car's skin picture is up to 67.1 MB (4096 x 4096, 32-bit, no mips) and crossed IPC
 // at ~240 MB/s (L320 ipc), so only the chosen car reads its full pictures before the first frame. Every other car wears its skin's DDS made at most
@@ -168,7 +169,12 @@ class T180World extends HTMLElement {
     const done = () => (renderer.backend.device ? renderer.backend.device.queue.onSubmittedWorkDone() : Promise.resolve());
 
     // ---- the cars: one slot per car the hub found, in its order (the world places the slots: slot(i, frame)) ----
-    const st0 = home.state, cars = st0.cars.map((c) => ({ id: c.id, skins: c.skins.map((s) => s.id) })), N = Math.max(1, cars.length);
+    // L361: a car and its active version are one car (controller.js pairActives), so one slot; the slot wears the version picked for it (sl.car is
+    // that version, { id, skins }), and a slot whose version changes is worn again from that version's own kn5 and skins (wear, below)
+    const version = (c) => ({ id: c.id, skins: c.skins.map((s) => s.id) });
+    const st0 = home.state, cars = st0.cars.map((c) => ({ ...version(c), active: c.active ? version(c.active) : null })), N = Math.max(1, cars.length);
+    const slotOf = (id) => cars.findIndex((x) => x.id === id || (x.active && x.active.id === id));   // -1: not one of the ring's cars
+    const variantIn = (i, id) => { const c = cars[i]; return !c ? null : c.active && c.active.id === id ? c.active : c; };
     W.cars = cars.length;
     const scene = new THREE.Scene();
     this._cleanup.push(() => renderer.dispose());
@@ -185,10 +191,10 @@ class T180World extends HTMLElement {
     const slot = (i, f) => {   // a slot's record, made as the world places it: its group at the frame, in the scene; its turn group; the car's footprint
       const sg = new THREE.Group(); sg.position.set(f.x, 0, f.z); sg.rotation.y = f.rotY; scene.add(sg); sg.updateMatrixWorld(true);
       const turn = new THREE.Group(); sg.add(turn);
-      const rec = { i, sg, turn, half: uniform(new THREE.Vector2(0.01, 0.01)), reach: [], car: cars[i] || null, placed: null, skin: null, angle: 0 };
+      const rec = { i, sg, turn, half: uniform(new THREE.Vector2(0.01, 0.01)), reach: [], car: variantIn(i, st0.choice.car), placed: null, placedId: null, skin: null, angle: 0 };
       slots.push(rec); return rec;
     };
-    const indexOf = (id) => Math.max(0, cars.findIndex((x) => x.id === id));
+    const indexOf = (id) => Math.max(0, slotOf(id));
     let chosen = indexOf(st0.choice.car);
     const camera = new THREE.PerspectiveCamera(mod.lens.fov, 16 / 9, mod.lens.near, mod.lens.far);
     const theme = await mod.build({ renderer, scene, camera, cars, N, looks, slot, slots, chosen: () => chosen, NO_LIGHTS, meshReach, slotReach,
@@ -280,7 +286,8 @@ class T180World extends HTMLElement {
       const set = skin ? await cache.skin(sl.car.id, sharp ? skin : skin + SMALL) : { materials: model.materials.map((m) => pbrFor(m, model.kn5Tex)) };
       if (ask !== sl.asks && sl.placed) return;
       upload(set.materials);
-      if (!sl.placed) { const g = model.group.clone(); sl.turn.add(g); sl.placed = g; sl.half.value.set(model.half[0], model.half[1]); }
+      // a slot first placed, or now wearing another version (L361): that version's own model, in place of the one it wore
+      if (!sl.placed || sl.placedId !== sl.car.id) { const g = model.group.clone(); if (sl.placed) sl.placed.removeFromParent(); sl.turn.add(g); sl.placed = g; sl.placedId = sl.car.id; sl.half.value.set(model.half[0], model.half[1]); }
       for (const mesh of sl.placed.children) mesh.material = set.materials[mesh.userData.mat] || carDark;
       slotReach(sl, sl.i === theme.lit());   // L338: a set put on takes the light set only in the lit slot
       sl.skin = skin; sl.sharp = sharp || !skin;
@@ -306,21 +313,21 @@ class T180World extends HTMLElement {
       if (this.reduce.matches) { chosen = i; theme.cut(i); sharpen(); return; }
       theme.go(i); chosen = i; sharpen();
     };
-    // the chosen car's turn: right-drag, a fling easing back to the slow turn (none under reduced motion)
-    let drag = null, hist = [], turnV = TURN.BASE, turnPrev = chosen;
+    // the chosen car's turn: right-drag, a fling easing back to the slow turn (none under reduced motion). L361 (his 14:52): the drag moves a target
+    // and the drawn angle eases to it each frame (turn.js), so a one-pixel move is smooth, not a snap
+    const turner = createTurn({ reduced: () => this.reduce.matches });
+    let drag = null, turnPrev = chosen;
     const tick = (dt) => {
       theme.tick(dt);
-      const sl = slots[chosen];
-      if (chosen !== turnPrev) { turnPrev = chosen; turnV = this.reduce.matches ? 0 : TURN.BASE; }
-      if (drag === null) { const base = this.reduce.matches ? 0 : TURN.BASE; turnV = base + (turnV - base) * Math.exp(-dt / TURN.TAU); sl.angle += turnV * dt; }
+      const sl = slots[chosen], now = performance.now();
+      if (chosen !== turnPrev) { turnPrev = chosen; turner.chose(sl.angle, now); }
+      sl.angle = turner.step(sl.angle, dt, now);
       sl.turn.rotation.y = sl.angle;
       theme.place();
     };
-    this.addEventListener('pointerdown', (e) => { if (e.button !== 2) return; drag = e.clientX; hist = [[performance.now(), slots[chosen].angle]]; this.setPointerCapture(e.pointerId); e.preventDefault(); });
-    this.addEventListener('pointermove', (e) => { if (drag === null) return; const sl = slots[chosen]; sl.angle += (e.clientX - drag) * TURN.RAD_PER_PX; drag = e.clientX;
-      const now = performance.now(); hist.push([now, sl.angle]); while (hist.length > 2 && now - hist[0][0] > 100) hist.shift(); });
-    this.addEventListener('pointerup', (e) => { if (e.button !== 2 || drag === null) return; drag = null;
-      const now = performance.now(), h0 = hist[0], dt = (now - h0[0]) / 1000; turnV = dt > 0.005 && now - hist[hist.length - 1][0] < 60 ? (slots[chosen].angle - h0[1]) / dt : (this.reduce.matches ? 0 : TURN.BASE); });
+    this.addEventListener('pointerdown', (e) => { if (e.button !== 2) return; drag = e.clientX; turner.down(slots[chosen].angle, performance.now()); this.setPointerCapture(e.pointerId); e.preventDefault(); });
+    this.addEventListener('pointermove', (e) => { if (drag === null) return; turner.move(e.clientX - drag, performance.now()); drag = e.clientX; });
+    this.addEventListener('pointerup', (e) => { if (e.button !== 2 || drag === null) return; drag = null; turner.up(slots[chosen].angle, performance.now()); });
     this.addEventListener('contextmenu', (e) => e.preventDefault());
 
     // ---- the frame: one scene pass with its attachments (fixed: every world's materials write them), then the world's post over it ----
@@ -347,7 +354,10 @@ class T180World extends HTMLElement {
     // ---- the hub's choice drives the world ----
     let skinShown = home.state.choice.skin;
     this._cleanup.push(home.subscribe((st) => {   // (a rescan that finds other cars leaves the ring as it opened: it is rebuilt when the hub reopens)
-      const i = st.choice.car ? cars.findIndex((x) => x.id === st.choice.car) : -1;
+      const i = st.choice.car ? slotOf(st.choice.car) : -1;
+      // L361: the chosen slot wears the version picked, worn at once (in its full pictures) whether or not a glide to it starts with it
+      const sl = i >= 0 ? slots[i] : null, v = sl ? variantIn(i, st.choice.car) : null;
+      if (sl && v !== sl.car) { sl.car = v; skinShown = st.choice.skin; wear(sl, st.choice.skin, true).catch((e) => failedCar(sl, e)); if (i === chosen) return; }
       if (i >= 0 && i !== chosen) { go(i); skinShown = st.choice.skin; return; }
       if (i >= 0 && st.choice.skin !== skinShown) { skinShown = st.choice.skin; const sl = slots[i]; if (sl.car) wear(sl, st.choice.skin).catch((e) => failedCar(sl, e)); }
     }));
@@ -408,7 +418,7 @@ class T180World extends HTMLElement {
           const culled = g.children.map((m) => m.frustumCulled); g.children.forEach((m) => { m.frustumCulled = false; }); g.updateMatrixWorld(true);
           try { await compileInPass(g); } finally { g.children.forEach((m, k) => { m.frustumCulled = culled[k]; }); }
           sl.turn.add(g);
-          if (!sl.placed) { sl.placed = g; sl.half.value.set(model.half[0], model.half[1]); sl.skin = skin; sl.sharp = sharp || !skin; } else g.removeFromParent();
+          if (!sl.placed) { sl.placed = g; sl.placedId = sl.car.id; sl.half.value.set(model.half[0], model.half[1]); sl.skin = skin; sl.sharp = sharp || !skin; } else g.removeFromParent();
         } catch (e) { failedCar(sl, e); }
         loaded++; progress();
       }

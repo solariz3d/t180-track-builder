@@ -16,6 +16,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **Each T-180 and its active version are one car in the hub.** An installed `<car>_active` was listed as a car of its own, so Change car and the ring showed most cars twice (24 on D for 14 cars). The hub now pairs `<car>_active` with `<car>` when both are installed and shows each car once; hovering its row in Change car offers Normal / Active, the ring has one slot per car wearing the version picked, the launch takes that version, and it is saved with the last car. ‹ › and ←/→ step car to car, never through the active versions. An `_active` with no normal version installed is still its own car. (L361, his 14:33 and 14:50.)
+- **The right-drag turn is smooth to the pixel.** Each mouse move turned the car straight away, so a one-pixel move was a visible 0.46° snap and uneven mouse samples made uneven steps. The drag now sets where the car should face and the car eases there over about 40 ms; letting go flings from where the car is drawn. Under reduced motion the car follows the mouse exactly. (L361, his 14:52.)
+
 - **The 3D world draws at your display's resolution.** On a screen scaled above 100 % in Windows (a laptop at 150 %, say), the world was drawn at the lower resolution Windows uses for layout and stretched up, so the cars looked soft next to the sharp text. It now draws at the screen's own pixels up to 150 % (a screen scaled higher draws at 150 %, which keeps the frame time in hand), and follows the window to another monitor or a change of Windows' scaling. At 100 % nothing changes. Anti-aliasing is still off; whether it is needed is judged on this first.
 
 - **A slower glide between cars.** Moving to the next car now takes about a second (it was half a second), a little longer for each car further on, and never more than 1.6 seconds, so there is time to watch it. When Windows asks for reduced motion, the view still cuts straight to the car.

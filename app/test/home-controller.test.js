@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createHomeController, summarize, lapText, parseTime, STORE_KEY, WEATHERS, WORLDS } = require('../home/controller.js');
+const { createHomeController, pairActives, summarize, lapText, parseTime, STORE_KEY, WEATHERS, WORLDS } = require('../home/controller.js');
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const SCAN = {
@@ -482,4 +482,47 @@ test('a saved world that is not built here, or unknown, opens the Showroom; buil
     assert.equal(h.state.world, 'og', `saved ${JSON.stringify(world)}`);
   }
   for (const built of ['og', [1], null]) assert.throws(() => createHomeController({ invoke: mock().invoke, built }), /HOME_BUILT/);
+});
+
+// ---- L361: a car and its active version are one car in the hub (his 14:33 and 14:50, 12-12) ----
+const pairCar = (id, name = id) => ({ id, name, skins: [{ id: `${id}_s1`, name: 's1' }] });
+
+test('the pairing (L361): an installed <id>_active is folded into <id>; an _active with no normal version, and a car with no active, stay their own cars', () => {
+  const out = pairActives([pairCar('t180_a'), pairCar('t180_a_active'), pairCar('t180_b'), pairCar('t180_c_active')]);
+  assert.deepEqual(out.map((c) => [c.id, c.active && c.active.id]), [['t180_a', 't180_a_active'], ['t180_b', null], ['t180_c_active', null]]);
+  assert.deepEqual(out[0].active.skins.map((s) => s.id), ['t180_a_active_s1'], 'the active version keeps its own skins');
+});
+
+test('the pairing matches ids without case (AC folders), folds only the first link of a chain, and refuses what is not a list', () => {
+  const out = pairActives([pairCar('T180_X'), pairCar('t180_x_ACTIVE'), pairCar('t180_x_active_active')]);
+  assert.deepEqual(out.map((c) => [c.id, c.active && c.active.id]), [['T180_X', 't180_x_ACTIVE'], ['t180_x_active_active', null]]);
+  assert.deepEqual(pairActives([]), []);
+  assert.throws(() => pairActives(null), /HOME_PAIR/);
+});
+
+const PAIRED_SCAN = { ac_root: 'C:\\AC', tracks: SCAN.tracks, cars: [pairCar('t180_a', 'Car A'), pairCar('t180_a_active', 'Car A Active'), pairCar('t180_b', 'Car B'), pairCar('t180_c', 'Car C'), pairCar('t180_c_active', 'Car C Active')] };
+
+test('the hub lists each car once; picking the active version launches it and is saved with the last car, and the next opening wears it', async () => {
+  const store = memStore(), m = mock({ home_scan: PAIRED_SCAN });
+  const h = createHomeController({ invoke: m.invoke, store, built: [] }); await h.scan();
+  assert.deepEqual(h.state.cars.map((c) => c.id), ['t180_a', 't180_b', 't180_c'], 'three cars, not five');
+  assert.equal(h.state.choice.car, 't180_a', 'Normal by default');
+  h.selectCar('t180_a_active');
+  assert.deepEqual([h.state.choice.car, h.state.choice.skin, h.car().name, h.carEntry().id], ['t180_a_active', 't180_a_active_s1', 'Car A Active', 't180_a']);
+  assert.equal(h.spec().car, 't180_a_active', 'the launch takes the version picked');
+  const again = createHomeController({ invoke: mock({ home_scan: PAIRED_SCAN }).invoke, store, built: [] }); await again.scan();
+  assert.equal(again.state.choice.car, 't180_a_active', 'remembered with the last car');
+  assert.equal(again.shownVariant('t180_a'), 't180_a_active');
+});
+
+test('the arrows go car to car, never through an active version, each car in the version last picked for it (Normal until one is)', async () => {
+  const h = createHomeController({ invoke: mock({ home_scan: PAIRED_SCAN }).invoke, store: memStore(), built: [] }); await h.scan();
+  const seen = [];
+  for (let k = 0; k < 3; k++) { h.stepCar('left'); seen.push(h.state.choice.car); }
+  assert.deepEqual(seen, ['t180_b', 't180_c', 't180_a'], 'three steps, three cars, all Normal');
+  h.selectCar('t180_c_active'); h.stepCar('left'); h.stepCar('right');
+  assert.equal(h.state.choice.car, 't180_c_active', 'back on C, its active version as picked');
+  assert.equal(h.shownVariant('t180_b'), 't180_b');
+  assert.equal(h.findCar('t180_c_active').name, 'Car C Active');
+  assert.equal(h.findCar('t180_nope'), null);
 });

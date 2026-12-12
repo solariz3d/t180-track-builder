@@ -46,6 +46,8 @@ function scanData() {
     id: `t180_car_${x.toLowerCase()}`, name: `T-180, car ${x}`, brand: 'T-180',
     skins: [1, 2, 3].map((n) => ({ id: `skin_${n}`, name: `Skin ${n}`, preview: pictureAt(`${ROOT}\\cars\\t180_car_${x.toLowerCase()}\\skins\\skin_${n}\\preview.jpg`, () => still(960, 540, `Still: car ${x}, skin ${n}`, hues[(i + n) % 3])) })),
   }));
+  // L361: two cars have an active version (their own folder and skins), folded into them by the hub (controller.js pairActives): still 7 cars
+  for (const x of ['b', 'd']) cars.push({ id: `t180_car_${x}_active`, name: `T-180, car ${x.toUpperCase()} Active`, brand: 'T-180', skins: [1, 2].map((n) => ({ id: `skin_${n}`, name: `Skin ${n}` })) });
   const tracks = [
     { id: 'f1', name: 'F1', layouts: [{ id: null, name: 'F1', pitboxes: 10 }], flat: true },   // sorts first; its preview is a flat backdrop
     { id: 'l_s1', name: 'L-S1', layouts: [{ id: null, name: 'L-S1', pitboxes: 12 }] },

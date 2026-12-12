@@ -39,6 +39,13 @@ body[data-tab="drive"] #stage { grid-column: 1 / -1; }
 .dm-row { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .dm-row .picker { flex: 1 1 auto; min-width: 0; grid-template-columns: auto minmax(0, 1fr); }
 .dm-pick .chooser > .more-menu { top: calc(100% + 4px); bottom: auto; left: 0; right: auto; }
+/* L361: a car's Normal / Active choice, at the row's end: shown on hover or focus, at rest only the picked Active (layer.js carRows) */
+.more-menu .menu-row.has-versions { display: flex; align-items: center; gap: 12px; }
+.menu-row .versions { margin-left: auto; display: inline-flex; gap: 2px; }
+.menu-row .version { visibility: hidden; padding: 1px 8px; font-size: 11px; color: var(--dim); }
+.menu-row:is(:hover, :focus-within) .version, .menu-row .version[data-kind="active"][aria-pressed="true"] { visibility: visible; }
+.menu-row .version[aria-pressed="true"] { color: var(--text); background: var(--accent-dim); box-shadow: 0 -1px 0 var(--accent) inset; }
+.menu-row .version:hover { color: var(--text); background: var(--hover); }
 .dm-meta { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .dm-line { display: grid; grid-template-columns: repeat(4, minmax(0, auto)); justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--hair); }
 .dm-stat { display: grid; gap: 1px; min-width: 0; }
