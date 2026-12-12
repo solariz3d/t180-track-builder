@@ -17,6 +17,9 @@
 //      covers the stage; never, if the screen did not come up. Without the FX, released as the launch starts waiting
 //  11  the race's end brings the world back, covered or not, once; the next race releases it again only once covered again
 //  12  the world draws under the start lights until it is released (worldShows with the race mode's word)
+//  13  THE WAY BACK (L346, E's L345 NIT: the screen went at the race's end while the new world was still read from disk, 1.0-1.2 s of an empty stage):
+//      with holdUntil, the screen stays up after the race ends until the promise it gives (the new world's first frame) settles, then closes and says why
+//  14  a hold that fails closes it all the same, and one that never answers closes at the cap; Back to the hub during the hold closes it at once
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -240,4 +243,44 @@ test('12 the world draws under the start lights and the hand-over until it is re
   assert.equal(ws({ released: true }), false, 'released');
   assert.equal(ws({ released: false, loadingOn: true }), false, 'the loading screen over it');
   assert.equal(ws({ released: false, launch: 'done' }), true);
+});
+
+// the race's end, by a result read through the native side (as row 6)
+const endRace = (r) => { r.native.result = { state: 'done', result: { track: 'both-full', players: [{ car: 't180_mach6' }], sessions: [{ type: 1, laps: [] }] } }; return r.home.poll(); };
+const tick = (ms = 0) => new Promise((ok) => setTimeout(ok, ms));
+
+test('13 the way back: the screen stays up after the race ends until the new world\'s first frame, then closes and says why', async () => {
+  const r = rig();
+  await raceOut(r, 'both', 'full');
+  let firstFrame; const asked = [];
+  const ld = L.createLoadingController({ home: r.home, holdUntil: (ended) => { asked.push(ended); return new Promise((ok) => { firstFrame = ok; }); } });
+  ld.open(); await ld.read;
+  await endRace(r);
+  await tick();
+  assert.equal(r.home.state.launch.status, 'done', 'the race has ended');
+  assert.equal(ld.state.on, true, 'the screen still covers the stage while the new world is read');
+  assert.deepEqual(asked, ['done'], 'the hold is asked once, with why the race ended');
+  firstFrame(); await tick();
+  assert.equal(ld.state.on, false, 'the new world drew its first frame: the screen goes');
+  assert.equal(ld.state.ended, 'done');
+});
+
+test('14 a hold that fails still closes the screen, one that never answers closes at the cap, and Back during the hold closes it at once', async () => {
+  const fails = rig(); await raceOut(fails, 'both', 'full');
+  const a = L.createLoadingController({ home: fails.home, holdUntil: () => Promise.reject(new Error('the world did not load')) });
+  a.open(); await a.read; await endRace(fails); await tick(); await tick();
+  assert.equal(a.state.on, false, 'a world that failed: the screen goes (the placeholder is the hub\'s answer then)');
+  assert.equal(a.state.ended, 'done');
+  const hangs = rig(); await raceOut(hangs, 'both', 'full');
+  const b = L.createLoadingController({ home: hangs.home, holdUntil: () => new Promise(() => {}), holdCapMs: 30 });
+  b.open(); await b.read; await endRace(hangs); await tick();
+  assert.equal(b.state.on, true, 'held');
+  await tick(60);
+  assert.equal(b.state.on, false, 'a hold that never answers: closed at the cap');
+  const back = rig(); await raceOut(back, 'both', 'full');
+  const c = L.createLoadingController({ home: back.home, holdUntil: () => new Promise(() => {}) });
+  c.open(); await c.read; await endRace(back); await tick();
+  c.leave();
+  assert.equal(c.state.on, false, 'Back to the hub during the hold: at once');
+  assert.equal(c.state.ended, 'left');
 });

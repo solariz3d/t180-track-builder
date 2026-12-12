@@ -9,7 +9,7 @@
 // waiting (launch.rs launch_result through home.poll; launch.rs is not changed). Back to the hub leaves it early, the race still waited for.
 // A track with no pictures (or ones home_image refuses) gets the designed empty state: a drawn line in the outline's place, and the words.
 //
-//   const ld = T180HubLoading.createLoadingController({ home })    no DOM: open() -> bool, leave(), state, subscribe(fn) -> off, read (the reads), dispose()
+//   const ld = T180HubLoading.createLoadingController({ home, holdUntil?, holdCapMs? })    no DOM: open() -> bool, leave(), state, subscribe(fn) -> off, read (the reads), dispose()
 //     state  { on, kind: 'both'|'preview'|'outline'|'none'|null (null while reading or off), car, skin, track, layout (null for a track's own), session,
 //              pictures: { status: 'none'|'reading'|'done', preview, outline } (data: images or null), ended: null|'done'|'noresult'|'idle'|'error'|'left' }
 //   const v = T180HubLoading.mount(host, { home, out })             draws it in `host` (the stage): v.ctl, v.root; `out(root)` -> Promise, the page's wipe
@@ -19,6 +19,7 @@
 const ACTIVE = new Set(['starting', 'waiting']);   // the race is out with Content Manager (controller.js drive(): starting, then waiting)
 const MODE_NAMES = { practice: 'Practice', hotlap: 'Hotlap', race: 'Race' };
 const NO_PICTURES = Object.freeze({ status: 'none', preview: null, outline: null });
+const HOLD_CAP_MS = 8000;   // the way back (L346): the longest the screen waits for the new world before it goes (inferred: L's new world is in at 1.1-1.4 s)
 const OFF = Object.freeze({ on: false, kind: null, car: null, skin: null, track: null, layout: null, session: '', pictures: NO_PICTURES, ended: null });
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -42,7 +43,7 @@ function picturesOf(t, l) {
 }
 const kindOf = (p) => (p.preview && p.outline ? 'both' : p.preview ? 'preview' : p.outline ? 'outline' : 'none');
 
-function createLoadingController({ home } = {}) {
+function createLoadingController({ home, holdUntil = null, holdCapMs = HOLD_CAP_MS } = {}) {
   if (!home || typeof home.subscribe !== 'function' || typeof home.image !== 'function') throw new Error('LOADING_HOME: createLoadingController needs the Home (controller.js)');
   const weathers = (typeof window !== 'undefined' && window.T180Home && window.T180Home.WEATHERS) || (typeof require === 'function' ? safeWeathers() : []);
   let state = OFF, ticket = 0, read = Promise.resolve();
@@ -53,6 +54,7 @@ function createLoadingController({ home } = {}) {
   function open() {
     const L = home.state.launch;
     if (!ACTIVE.has(L.status) || !L.spec) return false;
+    if (holding) { holding = false; close(null); }   // a new race while the last one's screen waits for its world: this race's screen, fresh
     if (state.on) return true;
     const sp = L.spec, st = home.state;
     const c = st.cars.find((x) => x.id === sp.car) || null, t = st.tracks.find((x) => x.id === sp.track) || null;
@@ -71,8 +73,21 @@ function createLoadingController({ home } = {}) {
     });
     return true;
   }
-  // RACE ENDED -> HUB: the screen goes as soon as the launch is no longer out (done, noresult, idle after Stop waiting, error)
-  const off = home.subscribe((st) => { if (state.on && !ACTIVE.has(st.launch.status)) close(st.launch.status); });
+  // RACE ENDED -> HUB: the screen goes when the launch is no longer out (done, noresult, idle after Stop waiting, error). THE WAY BACK (L346, E's L345
+  // NIT: it went while the new world was still read from disk, 1.0-1.2 s of an empty stage): with holdUntil it stays until the promise holdUntil(ended)
+  // gives settles (the page's: the new world's first frame), or holdCapMs, whichever is first. holdUntil is asked a microtask later, so the Home's other
+  // listeners (the page's race mode, which starts the new world) have run. Back to the hub, or a new race, meanwhile ends the hold (the ticket)
+  let holding = false;
+  const off = home.subscribe((st) => {
+    if (!state.on || holding || ACTIVE.has(st.launch.status)) return;
+    const ended = st.launch.status;
+    if (typeof holdUntil !== 'function') { close(ended); return; }
+    holding = true; const mine = ticket;
+    let cap = null;
+    Promise.resolve().then(() => Promise.race([holdUntil(ended), new Promise((ok) => { cap = setTimeout(ok, holdCapMs); })]))
+      .catch(() => null)   // a world that failed: the screen goes all the same, and the placeholder is the hub's answer then
+      .then(() => { clearTimeout(cap); if (mine !== ticket) return; holding = false; if (state.on) close(ended); });   // a stale hold (Back, a new race) changes nothing
+  });
   return {
     get state() { return state; },
     get read() { return read; },
@@ -113,11 +128,11 @@ function safeWeathers() { try { return require('../controller.js').WEATHERS || [
 
 // ---- the DOM: one section over the stage; the page wipes it in (launchOut) and out (`out`) ----
 const LINE = 'M14 70 C14 30 40 14 80 14 L196 14 C226 14 240 34 226 52 L196 88 C186 100 196 112 212 112 L226 112 C240 112 246 124 238 134 C230 144 214 146 196 146 L60 146 C30 146 14 120 14 96 Z';
-function mount(host, { home, out = null } = {}) {
+function mount(host, { home, out = null, holdUntil = null } = {}) {
   if (!host || !host.ownerDocument) throw new Error('LOADING_MOUNT: mount needs the stage element');
   if (out != null && typeof out !== 'function') throw new Error('LOADING_OUT: out is (root) -> Promise, the wipe out');
   const doc = host.ownerDocument;
-  const ctl = createLoadingController({ home });
+  const ctl = createLoadingController({ home, holdUntil });
   const root = doc.createElement('section');
   root.className = 'ld'; root.hidden = true; root.setAttribute('aria-label', 'the race that is loading'); root.setAttribute('aria-live', 'polite');
   root.innerHTML = `<img class="ld-shot" data-k="shot" alt="" hidden><div class="ld-veil"></div>

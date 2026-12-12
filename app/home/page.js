@@ -247,7 +247,8 @@ const driveMode = T180DriveLayer.mount($('.page[data-tab="drive"]'), { home, inv
 // THE LOADING SCREEN (L329, loading/loading.js): over the stage while the race is out with Content Manager. With the FX, DRIVE's wipe opens it (launchOut);
 // without them it opens as the launch starts waiting. It goes when the race ends (the launch stops waiting), and the world draws nothing under it
 try {
-  loading = T180HubLoading.mount($('#stage'), { home, out: loadingOut });
+  // the way back (L346): the screen stays over the stage until the new world (started by the race mode as the race ends) has drawn its first frame
+  loading = T180HubLoading.mount($('#stage'), { home, out: loadingOut, holdUntil: () => world.ready });
   race = T180HubLoading.createRaceMode({ fx: fxOn, release: releaseWorld, restore: restoreWorld });
   let was = home.state.launch.status;
   home.subscribe((st) => { const now = st.launch.status; if (now === 'waiting' && was !== 'waiting' && !fxOn()) loading.ctl.open(); if (now !== was) { race.launch(now); showWorld(); } was = now; });
