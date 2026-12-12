@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createHomeController, summarize, lapText, parseTime, STORE_KEY, WEATHERS } = require('../home/controller.js');
+const { createHomeController, summarize, lapText, parseTime, STORE_KEY, WEATHERS, WORLDS } = require('../home/controller.js');
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const SCAN = {
@@ -448,4 +448,38 @@ test('the first run is a hub with nothing saved: it says so until welcomed, and 
   assert.equal(createHomeController({ invoke: mock().invoke }).state.firstRun, false, 'with no store nothing is known, so no first run is claimed');
   const blocked = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
   assert.equal(createHomeController({ invoke: mock().invoke, store: blocked }).state.firstRun, false, 'a store that cannot be read is not a first run every time');
+});
+
+// THE WORLD (L354, Settings ▸ The hub ▸ World; his 02:4x: "World: Showroom / Reflection Point / Garage")
+test('the worlds are his three, in his order and with his names; with nothing saved the Showroom is worn and only it is built', () => {
+  assert.deepEqual(WORLDS.map((w) => [w.id, w.name]), [['og', 'Showroom'], ['reflection', 'Reflection Point'], ['garage', 'Garage']]);
+  const h = createHomeController({ invoke: mock().invoke, store: memStore() });
+  assert.equal(h.state.world, 'og');
+  assert.deepEqual(h.worlds().map((w) => [w.id, w.built]), [['og', true], ['reflection', false], ['garage', false]]);
+});
+
+test('a world that is not built is refused by setWorld: nothing changes, nothing is saved, no listener is told', () => {
+  const store = memStore(), h = createHomeController({ invoke: mock().invoke, store });
+  let told = 0; h.subscribe(() => { told++; });
+  for (const id of ['reflection', 'garage', 'nowhere', '', null, undefined, 7]) assert.equal(h.setWorld(id).world, 'og', `setWorld(${JSON.stringify(id)})`);
+  assert.equal(told, 0);
+  assert.equal(store.m.has(STORE_KEY), false, 'nothing was saved');
+});
+
+test('a built world is taken and saved beside fx, and the next opening wears it', () => {
+  const store = memStore(), h = createHomeController({ invoke: mock().invoke, store, built: ['og', 'reflection'] });
+  assert.equal(h.worlds().find((w) => w.id === 'reflection').built, true);
+  assert.equal(h.setWorld('reflection').world, 'reflection');
+  assert.equal(JSON.parse(store.m.get(STORE_KEY)).world, 'reflection');
+  assert.equal(createHomeController({ invoke: mock().invoke, store, built: ['og', 'reflection'] }).state.world, 'reflection');
+  assert.equal(h.setWorld('garage').world, 'reflection', 'garage is still not built');
+  assert.equal(h.setWorld('og').world, 'og', 'the Showroom is always built');
+});
+
+test('a saved world that is not built here, or unknown, opens the Showroom; built must be a list of ids', () => {
+  for (const world of ['reflection', 'garage', 'nowhere', 3, null]) {
+    const h = createHomeController({ invoke: mock().invoke, store: memStore({ [STORE_KEY]: JSON.stringify({ world }) }) });
+    assert.equal(h.state.world, 'og', `saved ${JSON.stringify(world)}`);
+  }
+  for (const built of ['og', [1], null]) assert.throws(() => createHomeController({ invoke: mock().invoke, built }), /HOME_BUILT/);
 });

@@ -7,6 +7,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **Settings ▸ The hub ▸ World.** A choice of the hub's 3D world: Showroom, Reflection Point and Garage, in that order. Only the Showroom exists today, so the other two are listed greyed out, marked "not built yet", and cannot be chosen, rather than being a choice that quietly shows the Showroom. The choice is saved with the hub's other settings. Changing it closes the world you have and gives back its graphics memory, then loads the new one the way the hub loads at opening. If you go back to Drive before it is ready, the hub's intro covers the rest of the load. During a race, when the hub has already let go of the world, the change waits for the race to end. Each change leaves about 32 MiB of graphics memory with the app's browser that is not given back until the app closes (measured over 12 changes; the world itself, about 1.9 GB, is given back every time).
+
 - **Arrows either side of the car on Drive.** A click on the left or right arrow brings the car next to it, the same as the ← and → keys: the world glides there, a click during a glide turns it toward the newer car without stopping, and clicks never pile up. The Change car list stays for a quick pick. With one car the arrows are off.
 
 - **A loading screen after DRIVE.** The start lights and the wipe used to slide the hub to the side and then snap straight back, as if nothing had happened. Now the wipe lands on a screen for the race that is loading: the track's own preview picture filling the window and its layout's outline beside it (the pictures Assetto Corsa keeps in the track's ui folder, a layout's in its own), with the car, its skin and the session as they were sent. A track with neither picture gets a drawn line and a short note instead. The screen stays while the race is out with Content Manager and wipes back to the hub when the race ends (or when you press Stop waiting); Back to the hub, or any tab, leaves it early.
@@ -24,6 +26,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The hub's intro did not play when the hub opened.** Two changes that landed together, the loading screen after DRIVE and the intro that covers the whole load, left the intro pointing at a name that no longer existed. It failed quietly, so the hub opened with nothing covering its load. It plays again.
 - The hub's world: after you changed cars a second time, the car you had left kept its turntable's glowing rim lit, and you could see it in the background. Every fixture of the car you leave now goes dark. The cause was the rim turning with the car: the 3D engine skipped the rim's light value while it moved, and missed it when the rim stopped and went dark in the same frame. The rim is round, so it now stands still with its slot and the car turns inside it, which looks the same.
 - The hub's world: the car you leave now fades its lights out over a tenth of a second on every car change. Before, only the first change after opening the hub faded; every later one switched them off at once. And a change made while the next car's lights were still coming up made them jump brighter before going out; now they go out from where they are.
 

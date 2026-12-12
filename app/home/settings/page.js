@@ -1,5 +1,5 @@
 // app/home/settings/page.js: the hub's Settings page drawn from its controller (L318, pane E). Every word from a file goes in by textContent.
-//   T180HubSettings.mount(el, { invoke, home, drive })   draws into el; `home` is the Home controller (its Racing FX switch is the hub's own setting);
+//   T180HubSettings.mount(el, { invoke, home, drive })   draws into el; `home` is the Home controller (its World and its Racing FX switch are the hub's own settings);
 //                                                  `drive` (optional) is the Drive session, whose fuel usage and tyre wear an assists profile carries
 // Profiles (L321, C): a Profiles card heads the Video, Audio and Controls tabs and an assists profile card sits on the hub's tab (settings/profiles.js);
 // both are off while this page holds unsaved changes, because a profile is saved from, and loaded into, the files.
@@ -77,9 +77,23 @@ function mount(el, { invoke, home, drive } = {}) {
       h('span', { class: 'dim' }, failed || done || 'Each save copies the file first; Content Manager reads the same files.'), note);
   }
 
+  // THE WORLD (L354, his 02:4x: "World: Showroom / Reflection Point / Garage"): one choice of the three, in his order. A world not built yet is listed,
+  // greyed and not choosable, with the words "not built yet" beside it, so it is never a choice that quietly draws the Showroom (controller.js setWorld
+  // refuses it too). A change is the world loaded again under the intro (page.js switchWorld)
+  function worldRow() {
+    const list = home && typeof home.worlds === 'function' ? home.worlds() : [];
+    if (!list.length) return null;
+    const cur = home.state.world;
+    return h('div', { class: 'picker hs-row' }, h('span', { id: 'hs-world-label' }, 'World'),
+      h('div', { role: 'radiogroup', 'aria-labelledby': 'hs-world-label', 'data-k': 'world' }, list.map((w) => h('label', { class: 'ck', title: w.built ? undefined : `${w.name} is not built yet` },
+        h('input', { type: 'radio', name: 'hs-world', value: w.id, checked: w.id === cur, disabled: !w.built, onchange: (e) => { if (e.target.checked) home.setWorld(w.id); } }),
+        ` ${w.name}`, w.built ? null : h('span', { class: 'dim' }, ' (not built yet)'), ' '))));
+  }
+
   function hubPane() {
     const fx = home && home.state ? !!home.state.fx : true;
     return h('div', { class: 'card' }, h('div', { class: 'lab' }, 'The hub'),
+      worldRow(),
       h('div', { class: 'picker hs-row' }, h('span', {}, 'Racing FX'),
         h('label', { class: 'ck' }, h('input', { type: 'checkbox', checked: fx, disabled: !home, onchange: (e) => home && home.setFx(e.target.checked) }), ' start lights, wipes, sweeps and the tach')),
       h('p', { class: 'dim' }, 'The hub\'s look is the builder\'s Settings ▸ Theme. Custom Shaders Patch stays in Content Manager.'));
