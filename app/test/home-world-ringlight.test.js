@@ -63,26 +63,88 @@ async function brightest(k) {
   return Math.round(max);
 }
 
-test('after a car change the old slot draws as dark as a slot never lit: no fixture of it is left on (the turntable rim, the floor ring, the pool)', { skip }, async (t) => {
+// the hub on demo's answers with the real world, its first frame drawn and the intro gone; false (the row skipped, with the reason) where the world cannot start
+let loads = 0;   // each load its own address, so a second load of the same page really reloads
+async function openHub(t) {
+  errors = []; logged = [];
   await send('Emulation.setDeviceMetricsOverride', { width: W_PX, height: H_PX, deviceScaleFactor: 1, mobile: false });
-  await send('Page.navigate', { url: `${base}?demo=ok#drive` });
+  await send('Page.navigate', { url: `${base}?demo=ok&load=${++loads}#drive` });
   for (let i = 0; i < 300; i++) {
     await sleep(200);
     let st = null; try { st = await ev("const el = document.querySelector('t180-world'); return { ready: !!(el && el.W && el.W.firstFrameMs != null) };"); } catch (e) { /* loading */ }
     if (st && st.ready) break;
-    const failed = logged.find((l) => /the world did not start/.test(l)); if (failed) { t.skip(`the world cannot start here: ${failed}`); return; }
+    const failed = logged.find((l) => /the world did not start/.test(l)); if (failed) { t.skip(`the world cannot start here: ${failed}`); return false; }
     if (i === 299) throw new Error('the world drew no first frame in 60 s');
   }
   await ev("document.title = 'zz-headless-test'; return true;");
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 });   // the intro ends at a key once both loads are done
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 });
   await until("!document.getElementById('intro')", 'the intro to end', 100, 100);
+  return true;
+}
+
+test('after a car change the old slot draws as dark as a slot never lit: no fixture of it is left on (the turntable rim, the floor ring, the pool)', { skip }, async (t) => {
+  if (!(await openHub(t))) return;
   const { n, s } = await ev("const W = document.querySelector('t180-world').W; await W.restDone; return { n: W.n, s: W.chosen() };");
   assert.ok(n >= 7, `the demo's ring has its 7 slots (${n})`);
   const a = (s + 2) % n, b = (a + 3) % n, never = ((2 * b - a) % n + n) % n;   // never: mirrored across b, so neither s, a nor b
   await choose(a);   // the first change: s goes dark
-  await choose(b);   // the second: a goes dark, and stands in the background
+  // the second: a goes dark, and stands in the background. Its first frame is a SLOW one, stepped here with the world's own loop paused: the loop caps
+  // a frame at 0.1 s (loop.js MAX_DT), which is GLIDE.LIGHT_OFF, so after a stall (a full skin's upload when a change starts) the old lights go out in
+  // the very frame the old turntable stops turning; every frame after it is the loop's 60 a second
+  await ev(`const el = document.querySelector('t180-world'), W = el.W; el.show(false);
+    for (let k = 0; k < 10; k++) { W.tick(1 / 60); W.render(); await W.done(); }   // slot a lit and turning, drawn
+    window.__home.selectCar(window.__home.state.cars[${b}].id); W.tick(0.1); W.render(); await W.done();
+    for (let k = 0; k < 600 && W.moving(); k++) { W.tick(1 / 60); W.render(); await W.done(); }
+    for (let k = 0; k < 10; k++) { W.tick(1 / 60); W.render(); await W.done(); }
+    return W.chosen() === ${b} && !W.moving();`);
   const old = await brightest(a), dark = await brightest(never);
   assert.ok(old <= dark + DARK_MARGIN, `slot ${a}, left for slot ${b}, draws at ${old} where slot ${never}, never lit, draws at ${dark}: a fixture of the old slot is still on`);
+  assert.deepEqual(errors, []);
+});
+
+// THE FADE: the old slot's lights go down over GLIDE.LIGHT_OFF on EVERY change, not only the first, from the power they
+// have; a new choice while they are still going down or still coming up never sends them back up. The world's own loop is paused (show(false)) and the
+// frames are stepped here at 120 a second (W.tick), each reading the floor ring's emission of the slot watched (the ring stands still, so its value is the
+// GPU's). FADE is the in-page tracer: choose(i) as the panel does, then step until the glide and its lights settle, recording slot w's ring each frame.
+const FADE = `const el = document.querySelector('t180-world'), W = el.W, L = await import('/app/home/world/ringlayout.js'), M = await import('/app/home/world/world.js');
+  el.show(false); const DT = 1 / 120, P = new (W.camera.position.constructor)();
+  const ring = (k) => { const f = L.frameAt(L.slotPhi(k, W.n), W.n); let m = null; W.scene.traverse((o) => { if (o.isMesh && o.geometry.type === 'RingGeometry') { o.getWorldPosition(P); if (Math.hypot(P.x - f.x, P.z - f.z) < 1) m = o; } }); return m; };
+  const lit = (k) => ring(k).material.emissiveIntensity;
+  const pick = (i) => window.__home.selectCar(window.__home.state.cars[i].id);
+  const step = (w, until = () => !W.moving(), max = 2000) => { const rows = []; for (let k = 0; k < max; k++) { W.tick(DT); rows.push(lit(w)); if (until()) break; } return rows; };
+  const full = L.RADIANCE.ring, frames = Math.ceil(M.GLIDE.LIGHT_OFF / DT);`;
+const goneAt = (rows) => rows.findIndex((v) => v <= 1e-9);
+const rises = (rows, from) => { let top = from; for (const v of rows) { if (v > top + 1e-9) return v; top = Math.min(top, v); } return null; };
+
+test('every car change fades the old slot out over LIGHT_OFF, the second and later ones too, not in one frame', { skip }, async (t) => {
+  if (!(await openHub(t))) return;
+  const r = await ev(`${FADE}
+    const n = W.n, s = W.chosen(), a = (s + 1) % n, b = (s + 2) % n, c = (s + 3) % n; step(s);
+    pick(a); const first = step(s); pick(b); const second = step(a); pick(c); const third = step(b);
+    return { full, frames, first, second, third };`);
+  for (const [name, rows] of [['first', r.first], ['second', r.second], ['third', r.third]]) {
+    assert.ok(rows[0] > 0.5 * r.full, `the ${name} change: one frame after it the old floor ring still shines at ${rows[0]} of ${r.full} (a fade, not a cut)`);
+    const g = goneAt(rows);
+    assert.ok(g >= r.frames - 1 && g <= r.frames + 1, `the ${name} change: the old floor ring goes out at frame ${g}, LIGHT_OFF is ${r.frames} frames`);
+    assert.equal(rises(rows, r.full), null, `the ${name} change: the old floor ring only goes down`);
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('a new choice while the lights are going down or coming up never sends them back up: they go out from where they are', { skip }, async (t) => {
+  if (!(await openHub(t))) return;
+  const r = await ev(`${FADE}
+    const n = W.n, s = W.chosen(), a = (s + 1) % n, b = (s + 2) % n, c = (s + 3) % n, d = (s + 4) % n; step(s);
+    pick(a); const before = step(s, () => lit(s) < 0.6 * full); const atFade = lit(s);   // s half-way down
+    pick(b); const fadeRows = step(s);                                                    // retarget mid-fade
+    pick(c); step(b, () => lit(c) > 0.2 * full && lit(c) < 0.7 * full); const atRise = lit(c);   // c half-way up
+    pick(d); const riseRows = step(c);                                                    // retarget mid-rise
+    return { full, frames, atFade, fadeRows, atRise, riseRows, before: before.length };`);
+  assert.ok(r.atFade > 0 && r.atFade < r.full, `caught mid-fade (${r.atFade})`);
+  assert.equal(rises(r.fadeRows, r.atFade), null, `retargeted mid-fade at ${r.atFade}: the old floor ring went back up`);
+  assert.ok(r.atRise > 0.2 * r.full && r.atRise < 0.7 * r.full, `caught mid-rise (${r.atRise})`);
+  assert.equal(rises(r.riseRows, r.atRise), null, `retargeted mid-rise at ${r.atRise}: the floor ring jumped up instead of going out`);
+  const g = goneAt(r.riseRows); assert.ok(g >= 0 && g <= r.frames + 1, `retargeted mid-rise: out at frame ${g}, within LIGHT_OFF (${r.frames} frames)`);
   assert.deepEqual(errors, []);
 });

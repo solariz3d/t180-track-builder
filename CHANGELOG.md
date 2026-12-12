@@ -8,6 +8,7 @@ All notable changes to this project are recorded here. The format follows
 ### Fixed
 
 - The hub's world: after you changed cars a second time, the car you had left kept its turntable's glowing rim lit, and you could see it in the background. Every fixture of the car you leave now goes dark. The cause was the rim turning with the car: the 3D engine skipped the rim's light value while it moved, and missed it when the rim stopped and went dark in the same frame. The rim is round, so it now stands still with its slot and the car turns inside it, which looks the same.
+- The hub's world: the car you leave now fades its lights out over a tenth of a second on every car change. Before, only the first change after opening the hub faded; every later one switched them off at once. And a change made while the next car's lights were still coming up made them jump brighter before going out; now they go out from where they are.
 
 ## [0.5.0] - 2026-12-10
 
