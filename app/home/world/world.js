@@ -28,6 +28,7 @@
 //   world.show(on)  the page's word on whether the world shows: false while a mode covers it (L322: the loop asks for no frame until true; loop.js)
 //   world.W      the measuring surface (the timing table's harness reads it)
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
+import { pageDevice } from './device.js';
 import { pass, mrt, output, normalView, metalness, roughness, packNormalToRGB, materialClearcoat, positionViewDirection, dot, pow, abs, vec2, float, uniform }
   from '../../vendor/three/build/three.tsl.js';
 import { lights as lightsOf } from '../../vendor/three/build/three.tsl.js';   // L338: the empty lights node every material but the lit slot's takes
@@ -160,7 +161,11 @@ class T180World extends HTMLElement {
     const mod = this._world, looks = await mod.load({ timed: (name, f) => this._step(name, f) });   // the world's looks (og: looks.json), before the renderer
 
     const canvas = document.createElement('canvas'); canvas.style.cssText = 'display:block;width:100%;height:100%'; this.append(canvas);
-    const renderer = this._renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', trackTimestamp: !!window.__T180_WORLD_TIMING__ });
+    // L360: the page's one GPU device (device.js), the same for every world the page makes, so a world's dispose leaves it alive (three destroys only a
+    // device it made); none (no WebGPU) and three makes its own way, as before
+    const device = await this._step('device', () => pageDevice({ powerPreference: 'high-performance' }));
+    if (this._disposed) throw new Error('the world was disposed while its GPU device was asked for');
+    const renderer = this._renderer = new THREE.WebGPURenderer({ canvas, device: device || undefined, antialias: false, powerPreference: 'high-performance', trackTimestamp: !!window.__T180_WORLD_TIMING__ });
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
     await this._step('renderer.init', () => renderer.init());
     const bc = (() => { try { return renderer.hasFeature('texture-compression-bc'); } catch (e) { return false; } })();
@@ -171,7 +176,9 @@ class T180World extends HTMLElement {
     const st0 = home.state, cars = st0.cars.map((c) => ({ id: c.id, skins: c.skins.map((s) => s.id) })), N = Math.max(1, cars.length);
     W.cars = cars.length;
     const scene = new THREE.Scene();
-    this._cleanup.push(() => renderer.dispose());
+    // the device outlives this world (L360), so its canvas lets go of the device's frames itself: three's dispose does not unconfigure the context
+    this._cleanup.push(() => Promise.resolve(renderer.dispose()).then(() => { if (W.backend === 'webgpu') { const ctx = canvas.getContext('webgpu'); if (ctx) ctx.unconfigure(); } })
+      .catch((e) => console.error(`the world's renderer did not close cleanly: ${e && e.message ? e.message : e}`)));
 
     // the cars' light (L338): the world's light set reaches a car only through slotReach; every other car material is its unlit copy (the
     // reasons are og.js's, at its light set). The fallback for a car mesh with no material is the core's own (it was the ring's fixture material)
