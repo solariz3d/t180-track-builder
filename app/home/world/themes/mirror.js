@@ -8,8 +8,8 @@
 //   - THE TRAVEL: the car stays still in the frame and the place streams past it at 20 m/s; its travel turns toward where the car points a beat behind
 //     (a lag of 3 s), which is the drift. The wheels turn with the travel.
 //   - THE SKY: the field of light folded by the same three mirrors (a slow pale kaleidoscope, a prismatic seam where the sky meets its reflection).
-//   - THE TRAIL: the car's own past stood where it was, three echoes at 0.2, 0.6 and 1.2 s back, coloured by their age (gold, rose, violet, a cold
-//     blue), and an aura round the present car; a screen-space feedback (no zoom, a 2.6 s life) carries the colour of the car's past on the frame.
+//   - THE TRAIL: the car's own past stood where it was, three echoes at 0.15, 0.4 and 0.75 s back (variant B since L361 mirror2), coloured by their age (gold, rose, violet, a cold
+//     blue), and an aura round the present car; a screen-space feedback (no zoom, a 1.6 s life) carries the colour of the car's past on the frame.
 //
 // ONE SURROUND FOR THE WORLD, NOT ONE A CAR (the port's one change of shape): the bench stood MIRROR at one piece in three, and its module kept one
 // surround's state. In the hub every car stands in MIRROR, so the walls, the sky's frame and the feedback are built once and stand at the car shown
@@ -40,6 +40,9 @@ export function mirrorPiece(ctx) {
   const nd = NRM[0][0] * NRM[1][1] - NRM[0][1] * NRM[1][0], T1 = [SPAN * NRM[1][1] / nd, -SPAN * NRM[1][0] / nd], T2 = [-SPAN * NRM[0][1] / nd, SPAN * NRM[0][0] / nd];
   const reduce = (x, z) => { const a = Math.round((NRM[0][0] * x + NRM[0][1] * z) / SPAN), b = Math.round((NRM[1][0] * x + NRM[1][1] * z) / SPAN); return [x - a * T1[0] - b * T2[0], z - a * T1[1] - b * T2[1]]; };
   const CELL = Math.max(Math.hypot(T1[0] + T2[0], T1[1] + T2[1]), Math.hypot(T1[0] - T2[0], T1[1] - T2[1])) / 2 + 2;   // the farthest the shift goes
+  // L361 mirror2, his 16:09 ("remove the wire frame mirror shit since it doesnt rlly make sense"): the walls' glass, the bars along their tops and the
+  // seams where they meet are not built. LATTICE = true builds all three again, as they were
+  const LATTICE = false;
   const R_GLASS = R_IN + SPAN + 1;                                    // m: walls nearer than this are glass; beyond, the lattice is carried by bars and seams
   const MUL_X = 16, MUL_Y = 24;                                       // m between mullions, across and up
   const HUE = [0.10, 0.72, 0.74], KEY = [0.94, 0.96, 1.0];
@@ -122,16 +125,18 @@ export function mirrorPiece(ctx) {
     const n0 = NRM[0], n1 = NRM[1], det = n0[0] * n1[1] - n0[1] * n1[0];
     for (let i = -M; i <= M; i++) for (let j = -M; j <= M; j++) { const c0 = R_IN + i * SPAN, c1 = R_IN + j * SPAN, x = (c0 * n1[1] - c1 * n0[1]) / det, z = (n0[0] * c1 - n1[0] * c0) / det; if (Math.hypot(x, z) < R_FIELD) seams.push([x, z]); }
     // each wall is one long pane along its whole line, above the water, and its image under it (drawn before the water, which lays its reflectance over it)
-    const near = walls.filter((w) => Math.abs(w.off) <= R_GLASS + CELL + 8); glassList = near; glassIms = [];   // the glass is chosen each frame from those that can come near
-    for (const [y0, ro] of [[H / 2, 9], [-H / 2, 2]]) { const g = new THREE.PlaneGeometry(1, H), im = new THREE.InstancedMesh(g, glass, near.length); geos.push(g);
-      near.forEach((w, k) => { Qt.setFromAxisAngle(Y, Math.atan2(w.n[0], w.n[1])); M5.compose(V0.set(w.n[0] * w.off, y0, w.n[1] * w.off), Qt, S0.set(w.len, 1, 1)); im.setMatrixAt(k, M5); });
-      im.frustumCulled = false; im.renderOrder = ro; glassIms.push({ im, y0 }); root.add(im); }
-    nWalls = walls.length;
-    const barG = new THREE.BoxGeometry(1, 0.22, 0.22), barIm = new THREE.InstancedMesh(barG, steel, walls.length * 2); geos.push(barG);
-    walls.forEach((w, k) => { Qt.setFromAxisAngle(Y, Math.atan2(w.n[0], w.n[1])); for (const sy of [1, -1]) { M5.compose(V0.set(w.n[0] * w.off, sy * H, w.n[1] * w.off), Qt, S0.set(w.len, 1, 1)); barIm.setMatrixAt(k * 2 + (sy > 0 ? 0 : 1), M5); } });
-    barIm.frustumCulled = false; root.add(barIm);
-    const seamG = new THREE.CylinderGeometry(0.42, 0.42, 2 * H, 6, 1), seamIm = new THREE.InstancedMesh(seamG, crystal, seams.length); geos.push(seamG);
-    seams.forEach(([x, z], k) => seamIm.setMatrixAt(k, M4.makeTranslation(x, 0, z))); seamIm.frustumCulled = false; root.add(seamIm);
+    if (LATTICE) {
+      const near = walls.filter((w) => Math.abs(w.off) <= R_GLASS + CELL + 8); glassList = near; glassIms = [];   // the glass is chosen each frame from those that can come near
+      for (const [y0, ro] of [[H / 2, 9], [-H / 2, 2]]) { const g = new THREE.PlaneGeometry(1, H), im = new THREE.InstancedMesh(g, glass, near.length); geos.push(g);
+        near.forEach((w, k) => { Qt.setFromAxisAngle(Y, Math.atan2(w.n[0], w.n[1])); M5.compose(V0.set(w.n[0] * w.off, y0, w.n[1] * w.off), Qt, S0.set(w.len, 1, 1)); im.setMatrixAt(k, M5); });
+        im.frustumCulled = false; im.renderOrder = ro; glassIms.push({ im, y0 }); root.add(im); }
+      nWalls = walls.length;
+      const barG = new THREE.BoxGeometry(1, 0.22, 0.22), barIm = new THREE.InstancedMesh(barG, steel, walls.length * 2); geos.push(barG);
+      walls.forEach((w, k) => { Qt.setFromAxisAngle(Y, Math.atan2(w.n[0], w.n[1])); for (const sy of [1, -1]) { M5.compose(V0.set(w.n[0] * w.off, sy * H, w.n[1] * w.off), Qt, S0.set(w.len, 1, 1)); barIm.setMatrixAt(k * 2 + (sy > 0 ? 0 : 1), M5); } });
+      barIm.frustumCulled = false; root.add(barIm);
+      const seamG = new THREE.CylinderGeometry(0.42, 0.42, 2 * H, 6, 1), seamIm = new THREE.InstancedMesh(seamG, crystal, seams.length); geos.push(seamG);
+      seams.forEach(([x, z], k) => seamIm.setMatrixAt(k, M4.makeTranslation(x, 0, z))); seamIm.frustumCulled = false; root.add(seamIm);
+    }
   }
   function dress(slot, rec) { if (!root) build(); rec.mir = null; rec.trail = []; rec.trailT = 0; }
   // the surround stands at this car: in its holder (shown with its presence), the sky and the glass read in its frame (the caller starts its past
@@ -154,7 +159,9 @@ export function mirrorPiece(ctx) {
 
   // ---- the TRAIL: the car's own past, stood where it was. K echoes, each the car as it stood TIMES[k] seconds back, a little larger (the trail opens
   // outward), coloured by its age and fading with it ----
-  const TIMES = [0.2, 0.6, 1.2], K = TIMES.length, GROW = 0.02, WAVE = 30;   // s back (variant C, his pick); the growth an echo; m/s (the bench's images' beat, kept for the record's length)
+  // s back: variant B (L361 mirror2, his 16:04 'the car images behind the main one are too spread out'; C, his 07:24 pick, was 0.2, 0.6, 1.2, and the
+  // port drew it where the bench does, to 0.4 px at the same pose); the growth an echo; m/s (the bench's images' beat, kept for the record's length)
+  const TIMES = [0.15, 0.4, 0.75], K = TIMES.length, GROW = 0.02, WAVE = 30;
   const uEA = TIMES.map(() => uniform(1));   // each echo's own fade: one that comes nearer the camera than the car fades, so a long trail cannot tangle over the car facing away
   const ghostMat = (plane) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, side: THREE.FrontSide });
     const t = varying(float(instanceIndex)).div(Math.max(1, K - 1)), rim = pow(float(1).sub(dot(TSL.normalView, TSL.positionViewDirection).abs()), 1.6);
@@ -251,7 +258,7 @@ export function mirrorPiece(ctx) {
   // ---- the FEEDBACK: a screen-space loop. A trail buffer at half size: each frame it takes the last frame's coloured things (the car, its echoes;
   // not the white and grey of the place), and keeps the trail it had, moved with the place's travel, turned a little round the hue circle (towards the
   // cold end) and faded. The frame is laid over the trail: the trail shows only where this frame is not itself coloured ----
-  const ZR = 0, FADE = 2.6, HUE_RATE = 0.8, FB_AMT = 0.8;   // variant C: no zoom, a 2.6 s life; rad/s hue; strength
+  const ZR = 0, FADE = 1.6, HUE_RATE = 0.8, FB_AMT = 0.8;   // variant B: no zoom, a 1.6 s life (his 16:04 'the recursive trail is too spread out'; C's was 2.6 s); rad/s hue; strength
   let fb = null;
   function feedback(scenePass, col) {
     const rt = () => new THREE.RenderTarget(2, 2, { type: THREE.HalfFloatType, depthBuffer: false });
@@ -274,18 +281,26 @@ export function mirrorPiece(ctx) {
     const tr = show.sample(TSL.screenUV), here = satOf(col.rgb).w, lum = dot(col.rgb, vec3(0.30, 0.59, 0.11));
     return vec4(mix(col.rgb, tr.rgb.mul(lum.min(1.2)), tr.a.mul(FB_AMT).mul(float(1).sub(here)).mul(uP)), col.a);
   }
-  const V2 = new THREE.Vector2(), P3 = new THREE.Vector3();
+  const V2 = new THREE.Vector2(), P3 = new THREE.Vector3(), Q3 = new THREE.Vector3(), D3 = new THREE.Vector3();
+  const FB_STEPS = 24, FB_TEXEL = 0.75;   // the most steps a frame; the longest step, in texels of the trail's buffer
   function feedbackStep(dt, camera, slot) {
     if (!fb || !(dt > 0) || capturing) return;
     renderer.getDrawingBufferSize(V2); const w = Math.max(2, V2.x >> 1), h = Math.max(2, V2.y >> 1);
     if (fb.A.width !== w || fb.A.height !== h) { fb.A.setSize(w, h); fb.B.setSize(w, h); }
-    fb.uZoom.value = Math.exp(-ZR * dt); fb.uKeep.value = Math.exp(-dt / FADE); fb.uHueA.value = HUE_RATE * dt;
     P3.set(0, 0.7, 0).applyMatrix4(slot.sg.matrixWorld); fb.uPc.value.copy(P3); P3.project(camera); fb.uC.value.set(P3.x * 0.5 + 0.5, 0.5 - P3.y * 0.5);
     camera.updateMatrixWorld(); fb.uVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fb.uIVP.value.copy(fb.uVP.value).invert(); fb.uCam.value.setFromMatrixPosition(camera.matrixWorld);
     fb.uPn.value.copy(fb.uPc.value).sub(fb.uCam.value).setY(0).normalize();
-    { const fw = at && at.mir ? at.mir.fwd : 1, c = Math.cos(slot.sg.rotation.y), s = Math.sin(slot.sg.rotation.y), ux = SPEED * fw * Math.sin(lastPsi) * dt, uz = SPEED * fw * Math.cos(lastPsi) * dt; fb.uDel.value.set(ux * c + uz * s, 0, -ux * s + uz * c); }
-    fb.prev.value = fb.A.texture; const keep = renderer.getRenderTarget(); renderer.setRenderTarget(fb.B); fb.quad.render(renderer); renderer.setRenderTarget(keep);
-    const t = fb.A; fb.A = fb.B; fb.B = t; fb.show.value = fb.A.texture; fb.n++;
+    // L361 mirror2 (his streaks, 16:14): the place's travel this frame, laid down in FB_STEPS at most, each under FB_TEXEL of the trail's buffer. One
+    // step a frame moved the trail a few texels at once, so each frame left its own copy, a comb of fine lines where the travel should smear; in steps,
+    // each one lays this frame's colour again a little further on, and the copies run together into one streak
+    { const fw = at && at.mir ? at.mir.fwd : 1, c = Math.cos(slot.sg.rotation.y), s = Math.sin(slot.sg.rotation.y), ux = SPEED * fw * Math.sin(lastPsi) * dt, uz = SPEED * fw * Math.cos(lastPsi) * dt;
+      D3.set(ux * c + uz * s, 0, -ux * s + uz * c); }
+    P3.copy(fb.uPc.value).project(camera); Q3.copy(fb.uPc.value).add(D3).project(camera);
+    const texels = Math.hypot((Q3.x - P3.x) * w / 2, (Q3.y - P3.y) * h / 2), n = Math.min(FB_STEPS, Math.max(1, Math.ceil(texels / FB_TEXEL)));
+    fb.uDel.value.copy(D3).divideScalar(n); fb.uZoom.value = Math.exp(-ZR * dt / n); fb.uKeep.value = Math.exp(-dt / n / FADE); fb.uHueA.value = HUE_RATE * dt / n;
+    const keep = renderer.getRenderTarget();
+    for (let i = 0; i < n; i++) { fb.prev.value = fb.A.texture; renderer.setRenderTarget(fb.B); fb.quad.render(renderer); const t = fb.A; fb.A = fb.B; fb.B = t; }
+    renderer.setRenderTarget(keep); fb.show.value = fb.A.texture; fb.n += n; fb.steps = n; fb.texels = texels;
   }
   function dispose() {
     for (const g of geos) g.dispose();
