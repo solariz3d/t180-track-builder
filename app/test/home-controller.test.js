@@ -54,6 +54,23 @@ test('a scan reads the cars and tracks, sorted by name, and picks the first of e
   assert.equal(h.blocked(), null);
 });
 
+test('stepCar (L342): right is the car before in the order (it stands to the right on screen), left the one after, round at both ends; one car or a wrong side changes nothing', async () => {
+  const three = { ...SCAN, cars: [...SCAN.cars, { id: 't180_c', name: 'Car C', skins: [] }] };
+  const h = createHomeController({ invoke: mock({ home_scan: three }).invoke });
+  await h.scan();
+  const ids = h.state.cars.map((c) => c.id), at = () => h.state.choice.car;
+  assert.deepEqual(ids, ['t180_a', 't180_b', 't180_c']);
+  h.selectCar(ids[1]);
+  h.stepCar('right'); assert.equal(at(), ids[0], 'right: the car before');
+  h.stepCar('right'); assert.equal(at(), ids[2], 'right from the first: the last');
+  h.stepCar('left'); assert.equal(at(), ids[0], 'left from the last: the first');
+  h.stepCar('left'); assert.equal(at(), ids[1], 'left: the car after');
+  h.stepCar('up'); assert.equal(at(), ids[1], 'a side that is neither: nothing');
+  const one = createHomeController({ invoke: mock({ home_scan: { ...SCAN, cars: [SCAN.cars[0]] } }).invoke });
+  await one.scan(); const only = one.state.choice.car;
+  one.stepCar('right'); one.stepCar('left'); assert.equal(one.state.choice.car, only, 'one car: nothing');
+});
+
 test('no Assetto Corsa: DRIVE is blocked as ac_not_found and launch_race is never called', async () => {
   const m = mock({ home_scan: { ac_root: null, cars: [], tracks: [] } }), h = createHomeController({ invoke: m.invoke });
   await h.scan();
