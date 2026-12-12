@@ -1,21 +1,15 @@
 // home-drive-arrows.test.js: node --test app/test/home-drive-arrows.test.js
-// THE ARROWS EITHER SIDE OF THE CAR (L328; brief t180_home_launcher.md, his 00:41 and 00:43): a click on the left or right of the car brings the car next to
-// it, as ← → do in the world, and the list stays for a quick pick; and the glide a click starts is the world's own (app/home/world/world.js GLIDE, made
-// slower in L328): retargeted mid-glide, never queued, cut under reduced motion. The Drive mode layer (app/home/drive/layer.js, drive.css) on demo.js's
-// stand-in answers in HEADLESS Chrome (never a window; --mute-audio through the shared launcher; the page titled zz-headless-test), served from this
-// checkout. Rows 4 and 5 run the REAL world (world.js) on a ring of one small car the builder's own kn5 writer makes (no car file is used), its frames
-// ticked by hand so a glide's time is GLIDE's and not the machine's; they are skipped, with the reason, where the world cannot start (no WebGPU or WebGL 2).
-// Skipped, with the reason, where there is no Chrome. Rows:
-//   1  the arrows sit either side of the car, at 1400 x 860 and 900 x 600 in every session, with the first run's welcome and without: the left one left of
-//      the centre, the right one right of it, each at the car's height, each on top where it is drawn (no panel over it, none under it)
-//   2  a click steps the choice as ← → do: right is the car before in the hub's order (it stands to the right on screen, row 6), left the one after,
-//      round at both ends; the list still picks
-//   3  with one car the arrows are off, and a click changes nothing
-//   4  the world: a click glides for GLIDE's one-slot time (not a cut); ← → glide the same way
-//   5  the world: a second click mid-glide retargets (the camera never stops at the first car, lands on the second, and moves no more: nothing queued); under
-//      reduced motion a click cuts (the camera is at the next car on the first frame)
-//   6  the world (L342, his 02:38 "the right arrow moves the camera left, left moves it right"): the right arrow and → bring the car standing to the RIGHT
-//      on screen, the left arrow and ← the one on the left, as the world's own camera shows them
+// STEPPING THE CAR ON DRIVE. The two arrow buttons either side of the car (L328) were REMOVED at his word, 2026-12-12 15:52: "remove the little arrows
+// that let you click let and right, dont like em". The ← → keys stay, and so do the list and the right-drag. The Drive mode layer (app/home/drive/layer.js,
+// drive.css) on demo.js's stand-in answers in HEADLESS Chrome (never a window; --mute-audio through the shared launcher; the page titled zz-headless-test),
+// served from this checkout. Rows 2 to 4 run the REAL world (world.js) on a ring of one small car the builder's own kn5 writer makes (no car file is used),
+// its frames ticked by hand so a glide's time is GLIDE's and not the machine's; they are skipped, with the reason, where the world cannot start (no WebGPU or
+// WebGL 2). Skipped, with the reason, where there is no Chrome. Rows:
+//   1  no arrow buttons on Drive, in any session, with the first run's welcome and without
+//   2  the world: → glides for GLIDE's one-slot time (not a cut)
+//   3  the world: a second → mid-glide retargets (the camera never stops at the first car, lands on the second, and moves no more: nothing queued); under
+//      reduced motion a key cuts (the camera is at the next car on the first frame)
+//   4  the world (L342, his 02:38): → brings the car standing to the RIGHT on screen, ← the one on the left, as the world's own camera shows them
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -26,7 +20,6 @@ const { writeKn5 } = require('../../src/export/kn5write.js');
 const REPO = path.join(__dirname, '..', '..');
 const CHROME = chromePath();
 const skip = CHROME ? false : 'no Chrome here (set CHROME_PATH): the Drive layer is tested in headless Chrome';
-const SIZES = [[1400, 860], [900, 600]];
 const FRAME = 1 / 60;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.json': 'application/json' };
@@ -119,62 +112,18 @@ async function load(w, h, extra = '', reduce = false) {
 }
 const chosen = () => ev('return window.__home.state.choice.car;');
 const cars = () => ev('return window.__home.state.cars.map((c) => c.id);');
-const click = (k) => ev(`document.querySelector('[data-k="${k}"]').click(); return true;`);
 
-test('row 1: the arrows sit either side of the car, on top where they are drawn, at 1400 x 860 and 900 x 600 in every session, with the welcome and without', { skip }, async () => {
-  const bad = [];
-  for (const [w, h] of SIZES) for (const mode of ['practice', 'hotlap', 'race']) for (const saved of ['', '&saved=1']) {
-    await load(w, h, `&mode=${mode}${saved}`);
-    const found = await ev(`
-      const page = document.getElementById('drive-page').getBoundingClientRect(), out = [];
-      const c = { l: page.left + page.width * 0.35, r: page.right - page.width * 0.35, t: page.top + page.height * 0.30, b: page.bottom - page.height * 0.30 };
-      const box = (k) => document.querySelector('[data-k="' + k + '"]').getBoundingClientRect();
-      const L = box('car-prev'), R = box('car-next');
-      if (!L.width || !R.width) return ['an arrow is not drawn'];
-      if (!(L.right <= c.l)) out.push('the left arrow reaches the centre: ' + Math.round(L.right) + ' > ' + Math.round(c.l));
-      if (!(R.left >= c.r)) out.push('the right arrow reaches the centre: ' + Math.round(R.left) + ' < ' + Math.round(c.r));
-      for (const [n, b] of [['left', L], ['right', R]]) {
-        const mid = (b.top + b.bottom) / 2;
-        if (mid < c.t || mid > c.b) out.push('the ' + n + ' arrow is not at the car\\'s height: its middle at ' + Math.round(mid));
-        const top = document.elementFromPoint((b.left + b.right) / 2, mid);
-        if (!top || !top.closest('[data-k="car-' + (n === 'left' ? 'prev' : 'next') + '"]')) out.push('the ' + n + ' arrow is under ' + (top ? top.tagName + '.' + top.className : 'nothing'));
-        for (const p of document.querySelectorAll('.dm-panel:not(.dm-step)')) {
-          const r = p.getBoundingClientRect(); if (!r.width || !p.checkVisibility()) continue;
-          if (r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top) out.push('the ' + n + ' arrow overlaps ' + p.className);
-        }
-      }
-      return out;`);
-    for (const f of found) bad.push(`${w}x${h} ${mode}${saved ? ' saved' : ' first run'}: ${f}`);
-    assert.deepEqual(errors, [], `${w}x${h} ${mode}: no page errors`);
+const key = (k) => ev(`window.__live = true; document.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true })); window.__live = false; return true;`);
+
+test('row 1: no arrow buttons on Drive, in any session, with the welcome and without (removed at his word, 2026-12-12)', { skip }, async () => {
+  for (const mode of ['practice', 'hotlap', 'race']) for (const saved of ['', '&saved=1']) {
+    await load(1400, 860, `&mode=${mode}${saved}`);
+    assert.equal(await ev(`return document.querySelectorAll('[data-k="car-prev"], [data-k="car-next"], .dm-step').length;`), 0, `${mode}${saved ? ' saved' : ' first run'}: no arrows`);
+    assert.deepEqual(errors, [], `${mode}: no page errors`);
   }
-  assert.deepEqual(bad.slice(0, 12), [], `the arrows (${bad.length} faults in all)`);
 });
 
-test('row 2: a click steps the choice as the arrow keys do: right the car before in the hub\'s order (standing to the right, row 6), left the one after, round at both ends; the list still picks', { skip }, async () => {
-  await load(1400, 860, '&saved=1');
-  const ids = await cars(), n = ids.length;
-  assert.ok(n >= 3, `the demo has ${n} cars`);
-  await ev(`window.__home.selectCar(${JSON.stringify(ids[0])}); return true;`);
-  await click('car-next'); assert.equal(await chosen(), ids[n - 1], 'right from the first car: the last');
-  await click('car-next'); assert.equal(await chosen(), ids[n - 2], 'right again: the one before it');
-  await click('car-prev'); assert.equal(await chosen(), ids[n - 1], 'left: back one');
-  await click('car-prev'); await click('car-prev'); assert.equal(await chosen(), ids[1], 'left from the last car: the first, then the second');
-  await click('car-next'); assert.equal(await chosen(), ids[0], 'right from the second: the first');
-  await ev(`const d = document.querySelector('[data-k="car-choose"]'); d.open = true; [...d.querySelectorAll('.menu-row')].find((r) => r.dataset.value === ${JSON.stringify(ids[4])}).click(); return true;`);
-  assert.equal(await chosen(), ids[4], 'the list still picks any car');
-  assert.deepEqual(errors, []);
-});
-
-test('row 3: with one car the arrows are off, and a click changes nothing', { skip }, async () => {
-  await load(1400, 860, '&saved=1&cars=1');
-  const before = await chosen();
-  assert.deepEqual(await ev(`return ['car-prev', 'car-next'].map((k) => document.querySelector('[data-k="' + k + '"]').disabled);`), [true, true]);
-  await click('car-next'); await click('car-prev');
-  assert.equal(await chosen(), before);
-  assert.deepEqual(errors, []);
-});
-
-// ---- the world (rows 4 and 5): the real world.js, its frames ticked by hand ----
+// ---- the world (rows 2 to 4): the real world.js, its frames ticked by hand ----
 let worldWhy = null;
 async function loadWorld(reduce = false) {
   await load(1400, 860, '&saved=1&world=1', reduce);
@@ -187,14 +136,13 @@ const STEP = (n) => (2 * Math.PI) / n;
 const turned = (a, b) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
 const lastMove = (fr) => { let k = -1; fr.forEach((f, i) => { if (f.moved) k = i; }); return k; };   // the index of the last frame the camera moved in
 
-test('row 4: the world: a click glides for GLIDE\'s one-slot time, not a cut, and the arrow keys glide the same way', { skip }, async (t) => {
+test('row 2: the world: → glides for GLIDE\'s one-slot time, not a cut', { skip }, async (t) => {
   if (!(await loadWorld())) { t.skip(worldWhy); return; }
   const G = await ev('return window.__GLIDE;'), n = (await cars()).length;
-  for (const how of ['click', 'key']) {
+  for (const how of ['key']) {
     const az0 = await ev(`return window.__frames(1, ${FRAME})[0].az;`);
-    if (how === 'click') await click('car-next');
-    else await ev(`window.__live = true; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); window.__live = false; return true;`);
-    assert.equal(await chosen(), (await cars())[how === 'click' ? n - 1 : n - 2], `${how}: the car standing to the right is chosen`);
+    await key('ArrowRight');
+    assert.equal(await chosen(), (await cars())[n - 1], `${how}: the car standing to the right is chosen`);
     const fr = await ev(`return window.__frames(${Math.ceil((G.T1 + 1) / FRAME)}, ${FRAME});`);
     const end = (lastMove(fr) + 1) * FRAME;
     assert.ok(Math.abs(end - G.T1) <= 2 * FRAME, `${how}: the camera moved for ${end.toFixed(3)} s, GLIDE.T1 is ${G.T1} s`);
@@ -205,42 +153,41 @@ test('row 4: the world: a click glides for GLIDE\'s one-slot time, not a cut, an
   assert.deepEqual(errors, []);
 });
 
-test('row 5: the world: a second click mid-glide retargets and nothing queues; under reduced motion a click cuts', { skip }, async (t) => {
+test('row 3: the world: a second → mid-glide retargets and nothing queues; under reduced motion a key cuts', { skip }, async (t) => {
   if (!(await loadWorld())) { t.skip(worldWhy); return; }
   const G = await ev('return window.__GLIDE;'), ids = await cars(), n = ids.length;
   const az0 = await ev(`return window.__frames(1, ${FRAME})[0].az;`);
-  await click('car-next');
+  await key('ArrowRight');
   const a = await ev(`return window.__frames(${Math.round(0.3 * G.T1 / FRAME)}, ${FRAME});`);
-  await click('car-next');
-  assert.equal(await chosen(), ids[n - 2], 'the second click chose the car after that one');
+  await key('ArrowRight');
+  assert.equal(await chosen(), ids[n - 2], 'the second → chose the car after that one');
   const b = await ev(`return window.__frames(${Math.ceil((G.T_MAX + 2) / FRAME)}, ${FRAME});`), stop = lastMove(b);
-  assert.ok(a.every((f) => f.moved) && b.slice(0, stop + 1).every((f) => f.moved), 'the camera never stops between the two clicks and the landing');
-  assert.ok((stop + 1) * FRAME <= Math.min(G.T_MAX, G.T1 + G.T_PER_SLOT) + 2 * FRAME, `it lands within the two-slot time after the second click (${((stop + 1) * FRAME).toFixed(3)} s)`);
+  assert.ok(a.every((f) => f.moved) && b.slice(0, stop + 1).every((f) => f.moved), 'the camera never stops between the two keys and the landing');
+  assert.ok((stop + 1) * FRAME <= Math.min(G.T_MAX, G.T1 + G.T_PER_SLOT) + 2 * FRAME, `it lands within the two-slot time after the second key (${((stop + 1) * FRAME).toFixed(3)} s)`);
   assert.ok(Math.abs(Math.abs(turned(az0, b[b.length - 1].az)) - 2 * STEP(n)) < 1e-3, 'it lands two slots on, at the second car');
   assert.ok(b.length - stop > 60, 'and moves no more for a second after: nothing was queued');
 
   if (!(await loadWorld(true))) { t.skip(worldWhy); return; }
   const r0 = await ev(`return window.__frames(1, ${FRAME})[0].az;`);
-  await click('car-next');
+  await key('ArrowRight');
   const c = await ev(`return window.__frames(30, ${FRAME});`);
   assert.ok(Math.abs(Math.abs(turned(r0, c[0].az)) - STEP(n)) < 1e-3, 'reduced motion: the camera is at the next car on the first frame');
   assert.ok(c.slice(1).every((f) => !f.moved), 'reduced motion: and does not move after it');
   assert.deepEqual(errors, []);
 });
 
-test('row 6: the world: the right arrow and → bring the car standing to the right on screen, the left arrow and ← the one on the left', { skip }, async (t) => {
+test('row 4: the world: → brings the car standing to the right on screen, ← the one on the left', { skip }, async (t) => {
   if (!(await loadWorld())) { t.skip(worldWhy); return; }
   const ids = await cars();
   // the chosen car's two neighbours, each projected through the world's own camera at rest: which one stands right of the centre and which left
   const sides = () => ev(`const R = await import('/app/home/world/ringlayout.js'), W = window.__W, n = W.n, c = W.chosen();
     const x = (i) => { const f = R.frameAt(R.slotPhi(i, n), n); return W.camera.position.clone().set(f.x, 1, f.z).project(W.camera).x; };
     const a = (c + 1) % n, b = (c - 1 + n) % n; return x(a) > x(b) ? { right: a, left: b, xr: x(a), xl: x(b) } : { right: b, left: a, xr: x(b), xl: x(a) };`);
-  for (const [how, k, want] of [['click', 'car-next', 'right'], ['key', 'ArrowRight', 'right'], ['click', 'car-prev', 'left'], ['key', 'ArrowLeft', 'left']]) {
+  for (const [how, k, want] of [['key', 'ArrowRight', 'right'], ['key', 'ArrowLeft', 'left']]) {
     await ev(`window.__home.selectCar(${JSON.stringify(ids[2])}); window.__frames(240, ${FRAME}); return true;`);   // at rest on the third car
     const s = await sides();
     assert.ok(s.xr > 0 && s.xl < 0, `the neighbours stand either side of the centre (${s.xl.toFixed(2)}, ${s.xr.toFixed(2)})`);
-    if (how === 'click') await click(k);
-    else await ev(`window.__live = true; document.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true })); window.__live = false; return true;`);
+    await key(k);
     assert.equal(await chosen(), ids[s[want]], `${how} ${k}: the car standing to the ${want} on screen`);
   }
   assert.deepEqual(errors, []);
