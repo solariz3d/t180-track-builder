@@ -1,0 +1,301 @@
+// app/home/world/themes/reflection.js (L361 A, the port; the chair's order 21:29:49Z): THE REFLECTION POINT, a world of <t180-world> (world.js, the
+// core), chosen in Settings > The hub > World. His ruling (the hub's brief, :369): "the hub world IS the Reflection Point"; his pick of
+// the three MIRROR variants, 07:24: "i think C is the best?". Carried from B's bench (lighthouse exo_memory/carry/mirror_c_2026-12-12/: reflection.js,
+// mirror.js, core.js, rp.html) and written against the core's interface (og.js's header) by the plan's method (plan_hub_themes_2026-12-12.md
+// section 5, packet 3: the theme's own files, and the core edited by one hook only: `wear`, below).
+//
+// His words (the brief :398, 02:51): "a void of light and wispy elegant silky flowing streaks and abstract shapes of an infinite realm, the racing
+// ether, the seat of the racing gods beyond time". So the void is LIGHT. Three things are the same at every car:
+//   1. THE FLOOR: one mirror of light at y = 0 with one ripple. It is not a reflector pass: what stands under the floor is drawn mirrored (the sky
+//      folded at the horizon and rippled, the car as a mirrored twin), and the floor is one blended plane over it: out = under x reflectance + its own.
+//   2. THE GOLD AT DEPTH: one gold sun under the mirror, ahead of the camera and below the horizon: a mouth of rings drawing slowly inward.
+//   3. ONE KEY FROM ABOVE: the light at the zenith (in the sky and on the paint), one live area light on the car that matches it.
+// Every car stands in MIRROR (variant C, themes/mirror.js): the walls of glass round it, the place streaming past, the car's past standing behind it.
+// The cars stand round one closed line 190 m apart, each looking outward; choosing a car FLIES the camera to it, skimming the water through a
+// white-out, the car leaving going down into the water and the car reached rising out of it.
+//
+// WHAT THE BENCH HAD THAT THIS DOES NOT (each off in C, or a picture switch): the other two pieces (MONUMENT and FRACTAL, parked) and their sky; the
+// smoke ribbons (hidden in C while the car travels); SMAA (not vendored in the hub: three's SMAANode is a new file, his call) and bloom (off in C).
+//
+// THE HOOK (the one change to the core): world.js calls `wear(sl, group)` whenever a car's materials are set (its wear, and the rest stream's
+// placement). This world gives each of the car's materials its own copy lit by the key and the gold (the core's light rule is og's), its twin under
+// the water, and MIRROR's trail and turning wheels. Those copies are compiled in warm() after the rest of the cars are in, so a flight to a car does
+// not build its pipelines in its frame.
+import * as THREE from '../../../vendor/three/build/three.webgpu.js';
+import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { RectAreaLightTexturesLib } from '../../../vendor/three/addons/lights/RectAreaLightTexturesLib.js';
+import { CAM_LOCAL, TARGET_LOCAL } from '../ringlayout.js';
+import { mirrorPiece } from './mirror.js';
+
+export const FOV = 30;            // deg, at rest (the hub's own camera on a car: ringlayout.js CAM_LOCAL, TARGET_LOCAL)
+export const SEP = 190;           // m between neighbouring cars
+export const FLOOR_R = 6000;      // m, the water's radius
+export const lens = { fov: FOV, near: 0.1, far: 12000 };
+
+// this world has no looks of its own (the page's data-theme is og's): one light
+export async function load() { return {}; }
+
+export async function build({ renderer, scene, camera, N, slot, slots, chosen, timed, cleanup, disposed, W }) {
+  const { Fn, If, uniform, vec2, vec3, vec4, float, positionWorldDirection, positionWorld, positionLocal, cameraPosition, modelWorldMatrix, modelWorldMatrixInverse,
+    normalize, reflect, dot, length, exp, pow, sin, cos, log, abs, smoothstep, mix, mx_noise_float, screenUV, lights, pmremTexture } = TSL;
+  THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());   // (og does the same for its own area lights)
+  const V3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+
+  // ---- the frame of a car: the hub's own camera on it, so the Drive panels sit as they do ----
+  const VIEW = (() => { const l = Math.hypot(CAM_LOCAL[0], CAM_LOCAL[2]); return [-CAM_LOCAL[0] / l, -CAM_LOCAL[2] / l]; })();   // camera -> car, on the floor
+  const lapR = N <= 1 ? 0 : SEP / (2 * Math.sin(Math.PI / Math.max(2, N)));
+  const A_VIEW = Math.atan2(VIEW[1], VIEW[0]);
+  // THE LAP: the cars stand round one closed line, each turned so its camera looks OUTWARD (its gold and its far walls lie away from the others)
+  const frameOf = (i) => { const phi = (2 * Math.PI * i) / Math.max(1, N) + Math.PI / 2; return { x: lapR * Math.cos(phi), z: lapR * Math.sin(phi), rotY: A_VIEW - phi }; };
+  const toWorld = (f, p) => { const c = Math.cos(f.rotY), s = Math.sin(f.rotY); return [f.x + p[0] * c + p[2] * s, p[1], f.z - p[0] * s + p[2] * c]; };
+  const frames = Array.from({ length: N }, (_, i) => frameOf(i));
+
+  // ---- the constants ----
+  const RK = 2.4, RW = 1.3, RA = 0.055, RFALL = 16, AMB = 0.022;      // the ripple: rad/m, rad/s, slope at the car, its reach (m), the ambient swell
+  const GOLD = [1.0, 0.66, 0.16], GOLD_AHEAD = 420, GOLD_SIDE = -95, GOLD_DEPTH = 34, GOLD_SH = 62, GOLD_SV = 30;   // the gold sun: hue, m beyond the car, m aside, m under, its half-sizes
+  const KEY = [1.0, 0.975, 0.93];
+  const VX = VIEW[0], VZ = VIEW[1], SX = -VZ, SZ = VX;                 // car-local: the view's line, and the line across it
+  const along = (a, s, y) => [VX * a + SX * s, y, VZ * a + SZ * s];
+
+  // ---- the uniforms (the flight moves them; at rest they are one car's) ----
+  const uT = uniform(0), uCar = uniform(new THREE.Vector3()), uGold = uniform(new THREE.Vector3()), uPulse = uniform(-100), uPulseAmp = uniform(0);
+  const uFlash = uniform(0), uShadow = uniform(new THREE.Vector4(1, 2.8, 0, 1)), uMW = uniform(1), uFlow = uniform(new THREE.Vector2());
+  const cGold = vec3(...GOLD);
+
+  // ---- the ripple's slope at a floor point (the one function the sky's mirror, the floor and the mirrored car all read) ----
+  const slopeAt = Fn(([p, dist]) => {
+    const rel = p.sub(uCar.xz), r = length(rel).max(0.001), dirr = rel.div(r);
+    const ring = cos(r.mul(RK).sub(uT.mul(RW))).mul(RA).mul(exp(r.div(-RFALL)));
+    const pr = r.sub(uPulse), pulse = exp(pr.mul(pr).mul(-0.35)).mul(pr).mul(uPulseAmp);          // the arrival's ring going out
+    const q = p.add(uFlow).mul(0.31), tt = uT.mul(0.11);                                            // the water drifts under a travelling car
+    const amb = vec2(mx_noise_float(vec3(q, tt)), mx_noise_float(vec3(q.add(31.7), tt.add(9.1)))).mul(AMB);
+    const fade = float(1).div(dist.mul(0.02).add(1));                                             // far ripples soften: grazing angles magnify them
+    return dirr.mul(ring.add(pulse)).add(amb).mul(fade);
+  });
+
+  // ---- the floor: one blended plane. out = under x alpha + own. alpha is the mirror's reflectance; own is the gold and the water's faint body ----
+  const floorMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+  Object.assign(floorMat, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+  const floorOut = Fn(() => {
+    const P = positionWorld, toCam = cameraPosition.sub(P), dist = length(toCam), V = toCam.div(dist);
+    const s = slopeAt(P.xz, dist), n = normalize(vec3(s.x.negate(), 1, s.y.negate()));
+    const fres = pow(float(1).sub(dot(n, V).max(0)), 3), refl = mix(0.56, 1.0, fres);
+    // the gold at depth: the eye's ray goes on under the mirror (bent by the ripple) and passes the gold sun
+    const bent = normalize(V.negate().add(vec3(s.x, 0, s.y).mul(0.6))), toG = uGold.sub(P), alongG = dot(toG, bent).max(0), miss = toG.sub(bent.mul(alongG));
+    const side = normalize(vec3(bent.z.negate(), 0, bent.x)), mh = dot(miss, side), mvv = miss.y;
+    const m2 = mh.mul(mh).div(GOLD_SH * GOLD_SH).add(mvv.mul(mvv).div(GOLD_SV * GOLD_SV));
+    // THE TUNNEL (the brief :413: "a little frightening"): the gold is a mouth; rings stand in it, closer toward its heart, drawing slowly inward
+    const rr = m2.add(1e-4).sqrt(), rings = sin(log(rr.add(0.035)).mul(7.5).add(uT.mul(0.22))).mul(0.5).add(0.5);
+    const gm = exp(m2.mul(-0.9)).mul(0.94).add(float(0.14).div(m2.mul(0.3).add(1))).mul(float(1).sub(fres.mul(0.5))).min(0.96);
+    const walls = mix(vec3(0.50, 0.24, 0.03), cGold.mul(1.15), pow(rings, 1.5).mul(0.8).add(0.2));
+    const goldCol = mix(walls, vec3(1.0, 0.95, 0.78).mul(1.7), exp(m2.mul(-10)));
+    // the car's shade on the water (the key is overhead): a soft pool under it, in the car's own turn
+    const rel = P.xz.sub(uCar.xz), ca = cos(uShadow.z), sa = sin(uShadow.z), lx = rel.x.mul(ca).sub(rel.y.mul(sa)), lz = rel.x.mul(sa).add(rel.y.mul(ca));
+    const e = length(vec2(lx.div(uShadow.x), lz.div(uShadow.y))), sh = float(1).sub(smoothstep(0.35, 1.25, e)).mul(0.5).mul(uShadow.w);
+    const body = vec3(0.62, 0.74, 0.92).mul(float(1).sub(refl)).mul(0.9);
+    const keep = float(1).sub(sh);
+    return vec4(body.mul(float(1).sub(gm)).add(goldCol.mul(gm)).mul(keep), refl.mul(float(1).sub(gm)).mul(keep));
+  })();
+  floorMat.colorNode = floorOut.rgb; floorMat.opacityNode = floorOut.a;
+  const floorGeo = new THREE.CircleGeometry(FLOOR_R, 96).rotateX(-Math.PI / 2);
+  const floor = new THREE.Mesh(floorGeo, floorMat); floor.renderOrder = 5; floor.frustumCulled = false; scene.add(floor);
+
+  // ---- the mirrored world's wobble: what stands under the floor sways with the ripple, joined at the waterline ----
+  const wobbleAt = Fn(([pl]) => {
+    const wp = modelWorldMatrix.mul(vec4(pl, 1)).xyz, depth = wp.y.negate().max(0), r = length(wp.xz.sub(uCar.xz));
+    const ph = r.mul(RK).sub(uT.mul(RW)), amp = smoothstep(0.0, 0.6, depth).mul(0.06);
+    const ow = vec3(sin(ph.add(depth.mul(8))).mul(amp), 0, cos(ph.mul(0.8).add(depth.mul(6))).mul(amp));
+    return pl.add(modelWorldMatrixInverse.mul(vec4(ow, 0)).xyz);
+  });
+  const wobble = wobbleAt(positionLocal);
+  const ABOVE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), BELOW = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+
+  // ---- MIRROR's surround (themes/mirror.js); one of its corridors runs to the gold sun ----
+  const GL = along(GOLD_AHEAD, GOLD_SIDE, 0), MIR = mirrorPiece({ THREE, TSL, uT, uFlash, VIEW, GOLD_LOCAL: [GL[0], GL[2]], wM: uMW, ABOVE, renderer, uFlow });
+  // the whole background: above the horizon MIRROR's folded sky; below it that sky mirrored in the rippled floor (the floor plane then weighs it)
+  scene.backgroundNode = Fn(() => {
+    const d = normalize(positionWorldDirection), dir = vec3(d).toVar();
+    If(d.y.lessThan(0), () => {
+      const tHit = cameraPosition.y.div(d.y.negate().max(1e-4)), P = cameraPosition.xz.add(d.xz.mul(tHit));
+      const s = slopeAt(P, tHit), n = normalize(vec3(s.x.negate(), 1, s.y.negate())), r = reflect(d, n);
+      dir.assign(normalize(vec3(r.x, abs(r.y).max(0.003), r.z)));
+    });
+    return MIR.sky(dir);
+  })();
+
+  // ---- the one light set: the key from above and its mirror image (for the twin), the gold's warm light from ahead and under; at the car shown ----
+  const rig = new THREE.Group(); scene.add(rig);
+  const mkKey = (y, rx) => { const l = new THREE.RectAreaLight(new THREE.Color(...KEY), 0, 6.5, 10); l.position.set(0, y, 0); l.rotation.x = rx; rig.add(l); return l; };
+  const key = mkKey(9.5, -Math.PI / 2), keyM = mkKey(-9.5, Math.PI / 2);
+  const mkGold = (sy) => { const l = new THREE.DirectionalLight(new THREE.Color(...GOLD), 0); l.position.set(VX * 40, sy * -9, VZ * 40); const t = new THREE.Object3D(); t.position.set(0, sy * 0.6, 0); rig.add(t, l); l.target = t; return l; };
+  const gold = mkGold(1), goldM = mkGold(-1);
+  const LIT_UP = lights([key, gold]), LIT_DN = lights([keyM, goldM]);
+  let rigAt = -1;
+  const moveRig = (i) => { rigAt = i; const f = frames[i]; rig.position.set(f.x, 0, f.z); rig.rotation.y = f.rotY; rig.updateMatrixWorld(true); };
+
+  // ---- the slots: the core's records, placed on the lap; this world's own record beside each (S) ----
+  const S = [];
+  for (let i = 0; i < N; i++) {
+    const sl = slot(i, frames[i]), pres = uniform(0), holder = new THREE.Group(); holder.visible = false; sl.sg.add(holder);
+    const rec = { i, pres, holder, rise: 0, group: null, baseY: 0, height: 1.3, vars: new Map(), spin: null, twin: null, twinCar: null, compiled: null };
+    S.push(rec); MIR.dress(sl, rec);
+  }
+  const setPresence = (i, v) => { const rec = S[i]; rec.pres.value = v; rec.holder.visible = v > 0.002;
+    if (i === rigAt) { key.intensity = keyM.intensity = 7.5 * v; gold.intensity = goldM.intensity = 0.35 * v; } };
+  const setRise = (i, r) => { const rec = S[i]; rec.rise = r; if (!rec.group) return; const y = rec.baseY - (1 - r) * (rec.height + 0.25), on = r > 0.001;
+    rec.group.position.y = y; rec.group.visible = on; if (rec.twinCar) { rec.twinCar.position.y = y; rec.twin.visible = on; } };
+
+  // ---- THE HOOK: a car's materials were set (world.js wear, and the rest stream's placement). Each material gets this world's copy (lit by the key
+  // and the gold, clipped at the water, its wheels turning), and the car its twin under the water; MIRROR's trail is built once a car group ----
+  const sourceOf = new WeakMap();   // a copy made here -> the material it was made from (so a copy is never copied again)
+  const variant = (src, spin) => {
+    const up = src.clone(), dn = src.clone();
+    up.lightsNode = LIT_UP; up.clippingPlanes = [ABOVE]; if (spin) up.positionNode = spin(positionLocal);
+    dn.lightsNode = LIT_DN; dn.clippingPlanes = [BELOW]; dn.positionNode = spin ? wobbleAt(spin(positionLocal)) : wobble;
+    sourceOf.set(up, src); sourceOf.set(dn, src); return { up, dn };
+  };
+  const heightOf = (group) => { let lo = Infinity, hi = -Infinity; for (const o of group.children) if (o.isMesh) { o.geometry.computeBoundingBox(); lo = Math.min(lo, o.geometry.boundingBox.min.y); hi = Math.max(hi, o.geometry.boundingBox.max.y); } return hi > lo ? hi - lo : 1.3; };
+  function wear(sl, group) {
+    const rec = S[sl.i]; if (!rec || !group || disposed()) return;
+    if (rec.group !== group) { rec.group = group; rec.baseY = group.position.y; rec.height = heightOf(group); }
+    const spin = MIR.wear(sl, group, rec), keep = new Map();
+    for (const o of group.children) { if (!o.isMesh || !o.material) continue;
+      const src = sourceOf.get(o.material) || o.material, had = rec.spin === spin ? rec.vars.get(src) : null, v = keep.get(src) || had || variant(src, spin);
+      keep.set(src, v); o.material = v.up; }
+    for (const [src, v] of rec.vars) if (keep.get(src) !== v) { v.up.dispose(); v.dn.dispose(); }
+    rec.vars = keep; rec.spin = spin; rec.compiled = null;
+    // the twin: the car under the water, mirrored, swaying with the ripple, in the car's own turn
+    if (rec.twin) rec.twin.removeFromParent();
+    const twin = new THREE.Group(), car = new THREE.Group(); twin.scale.y = -1; car.position.copy(group.position); twin.add(car);
+    for (const o of group.children) if (o.isMesh && o.material) { const t = new THREE.Mesh(o.geometry, keep.get(sourceOf.get(o.material)).dn); t.position.copy(o.position); t.quaternion.copy(o.quaternion); t.scale.copy(o.scale); t.renderOrder = 1; car.add(t); }
+    sl.turn.add(twin); rec.twin = twin; rec.twinCar = car;
+    setRise(sl.i, rec.rise);
+  }
+
+  // ---- the environment the paint reflects: each car's own place, taken once with no car in it, swapped in the white-out ----
+  const pmrem = new THREE.PMREMGenerator(renderer), envNode = pmremTexture(new THREE.Texture()), envs = [];
+  scene.environmentNode = envNode; scene.environmentIntensity = 0.62;
+  const carAt = (i) => V3(toWorld(frames[i], [0, 0, 0]));
+  const goldAt = (i) => V3(toWorld(frames[i], along(GOLD_AHEAD, GOLD_SIDE, -GOLD_DEPTH)));
+  function captureEnv(i) {   // synchronous: every change it makes is undone before it returns, so no frame sees it
+    const was = { at: attachedTo, frame: MIR.frame(), car: uCar.value.clone(), gold: uGold.value.clone(), vis: S[i].holder.visible, pres: S[i].pres.value };
+    const turns = slots.map((sl) => sl.turn.visible); for (const sl of slots) sl.turn.visible = false;
+    MIR.cullAll(true); MIR.attach(slots[i], S[i]); S[i].holder.visible = true; S[i].pres.value = 1; uCar.value.copy(carAt(i)); uGold.value.copy(goldAt(i));
+    MIR.tick(0, camera, slots[i], S[i]);
+    const rt = new THREE.CubeRenderTarget(256, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(0.1, 9000, rt); cc.position.copy(carAt(i)); cc.position.y = 0.9;
+    try { scene.add(cc); cc.update(renderer, scene); envs[i] = pmrem.fromCubemap(rt.texture).texture; }
+    finally {
+      scene.remove(cc); rt.dispose(); MIR.cullAll(false);
+      slots.forEach((sl, k) => { sl.turn.visible = turns[k]; });
+      S[i].holder.visible = was.vis; S[i].pres.value = was.pres; uCar.value.copy(was.car); uGold.value.copy(was.gold);
+      if (was.at >= 0) { MIR.attach(slots[was.at], S[was.at]); const f = was.frame; MIR.setFrame(f.x, f.y, Math.atan2(f.w, f.z)); }
+    }
+    return envs[i];
+  }
+
+  // ---- the flight (the core wraps i, sets chosen after go, and calls cut instead under reduced motion) ----
+  let cur = chosen(), fl = null, attachedTo = -1;
+  const pos = new THREE.Vector3(), tgt = new THREE.Vector3(), vel = new THREE.Vector3(), prev = new THREE.Vector3(); let fov = FOV;
+  const SKIM = 0.7;
+  const poseOf = (i) => ({ position: V3(toWorld(frames[i], CAM_LOCAL)), target: V3(toWorld(frames[i], TARGET_LOCAL)) });
+  const attach = (i, fresh) => { attachedTo = i; MIR.attach(slots[i], S[i], fresh); moveRig(i); };
+  function cut(i) {
+    attach(i, true);
+    for (let k = 0; k < N; k++) { setPresence(k, k === i ? 1 : 0); setRise(k, k === i ? 1 : 0); }
+    cur = i; fl = null; const p = poseOf(i); pos.copy(p.position); tgt.copy(p.target); vel.set(0, 0, 0); fov = FOV;
+    uCar.value.copy(carAt(i)); uGold.value.copy(goldAt(i)); uFlash.value = 0; uPulse.value = -100; uPulseAmp.value = 0;
+    if (envs[i]) envNode.value = envs[i];
+  }
+  function go(i) {
+    if (i === cur && !fl) return;
+    const B = poseOf(i), A = { position: pos.clone(), target: tgt.clone() }, span = A.position.distanceTo(B.position), dur = Math.min(3.4, Math.max(1.5, 1.0 + span / 80));
+    const dir = B.position.clone().sub(A.position).normalize(), k = span > 1 ? Math.max(0, Math.min(2.5, (vel.dot(dir) * dur) / span)) : 0;   // retarget, never queue: the new flight starts at the speed it has along its new line
+    const f0 = MIR.frame();
+    fl = { A, B, s: 0, dur, k, to: i, gold0: uGold.value.clone(), gold1: goldAt(i), pres0: S.map((r) => r.pres.value), rise0: S.map((r) => r.rise), swapped: false, span,
+      frame0: { x: f0.x, z: f0.y, rot: Math.atan2(f0.w, f0.z) }, frame1: frames[i] };
+    cur = i;
+  }
+  const ease = (s, k) => k * s + (10 - 6 * k) * s ** 3 + (-15 + 8 * k) * s ** 4 + (6 - 3 * k) * s ** 5;   // a quintic: speed k at the start, no acceleration at either end, rest at the end
+  const sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const turnTo = (a, b) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
+  function flightTick(dt) {
+    if (!fl) return;
+    fl.s = Math.min(1, fl.s + dt / fl.dur); const s = fl.s, e = Math.min(1, Math.max(0, ease(s, fl.k)));
+    prev.copy(pos);
+    pos.lerpVectors(fl.A.position, fl.B.position, e);
+    const low = 1 - Math.abs(2 * e - 1) ** 2.2; pos.y = pos.y + (SKIM - pos.y) * low * Math.min(1, fl.span / 40);   // it comes down to the water, crosses, and rises to the car
+    tgt.lerpVectors(fl.A.target, fl.B.target, sst(0.05, 0.8, e));
+    if (dt > 0) vel.copy(pos).sub(prev).divideScalar(dt);
+    fov = FOV + 11 * Math.sin(Math.PI * e) * Math.min(1, fl.span / 60);
+    // the light: the place left goes down, the white-out, the place reached comes up as the camera lands
+    if (!fl.swapped && s >= 0.5) { fl.swapped = true; attach(fl.to, true); uCar.value.copy(carAt(fl.to)); if (envs[fl.to]) envNode.value = envs[fl.to]; }
+    for (let k = 0; k < N; k++) { const start = fl.pres0[k];
+      setPresence(k, k === fl.to ? Math.max(sst(0.55, 0.98, s), start * (1 - sst(0, 0.3, s))) : start * (1 - sst(0, 0.38, s)));
+      setRise(k, k === fl.to ? Math.max(fl.rise0[k] * (1 - sst(0, 0.3, s)), sst(0.5, 0.93, s)) : fl.rise0[k] * (1 - sst(0.0, 0.4, s))); }
+    // the sky and the walls are read in the frame of the car reached by the white-out's height (the walls are gone between 0.38 and 0.55)
+    { const w = sst(0.2, 0.5, s), a = fl.frame0, b = fl.frame1; MIR.setFrame(a.x + (b.x - a.x) * w, a.z + (b.z - a.z) * w, a.rot + turnTo(a.rot, b.rotY) * w); }
+    uGold.value.lerpVectors(fl.gold0, fl.gold1, e);
+    uFlash.value = Math.sin(Math.PI * sst(0.12, 0.88, s)) ** 2 * 0.45 * Math.min(1, fl.span / 60);
+    if (s > 0.62) { uPulse.value = (s - 0.62) * fl.dur * 7.5; uPulseAmp.value = 0.09 * (1 - sst(0.62, 1, s)); }
+    if (s >= 1) { fl = null; vel.set(0, 0, 0); fov = FOV; uFlash.value = 0; uPulseAmp.value = 0; }
+  }
+
+  // ---- each frame: tick (the core's first call) moves the flight; place (after the core turns the car) puts the camera and streams the place ----
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let pending = 0;
+  function tick(dt) { uT.value += dt; flightTick(dt); pending += dt; }
+  function place() {
+    camera.position.copy(pos); camera.lookAt(tgt);
+    if (Math.abs(camera.fov - fov) > 1e-4) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    const dt = reduced.matches ? 0 : pending; pending = 0;   // reduced motion: the place does not stream past (the core's own rule for the car's turn)
+    const i = attachedTo, sl = slots[i], rec = S[i]; if (!sl) return;
+    uShadow.value.set(sl.half.value.x * 1.25, sl.half.value.y * 1.12, sl.angle + frames[i].rotY, rec.group ? rec.rise * rec.pres.value : 0);
+    MIR.tick(dt, camera, sl, rec);
+    if (rec.pres.value > 0.002) MIR.feedbackStep(dt, camera, sl);
+  }
+
+  // ---- the post: the prism at the frame's edges (the place's fracture), then MIRROR's feedback; Neutral tone mapping ----
+  renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 0.95;
+  let scenePassRef = null;
+  function post(scenePass) {
+    scenePassRef = scenePass;
+    const tex = scenePass.getTextureNode('output'), c = screenUV.sub(0.5), e = smoothstep(0.30, 0.72, length(c.mul(vec2(1.0, 0.62)))), off = c.mul(e).mul(0.011);
+    const col = vec4(tex.sample(screenUV.add(off)).r, tex.sample(screenUV).g, tex.sample(screenUV.sub(off)).b, tex.sample(screenUV).a);
+    return MIR.feedback(scenePass, col);
+  }
+
+  // ---- after the open: every car's place taken (its environment), and every car's copies compiled as the scene pass draws them, one at a time,
+  // once the core's own streaming of the cars is done (its compiles and these must not overlap: both point the renderer at the scene pass) ----
+  const idle = () => new Promise((r) => setTimeout(r, 0));
+  async function compileCar(i) {
+    const rec = S[i]; if (!rec.group || rec.compiled === rec.vars || !scenePassRef) return;
+    const g = new THREE.Group(), tw = new THREE.Group(); tw.scale.y = -1; g.add(tw);
+    for (const v of rec.vars.values()) for (const o of rec.group.children) if (o.isMesh && o.material === v.up) {
+      const a = new THREE.Mesh(o.geometry, v.up), b = new THREE.Mesh(o.geometry, v.dn); a.frustumCulled = b.frustumCulled = false; g.add(a); tw.add(b); break; }
+    g.updateMatrixWorld(true);
+    // the target stays pointed at the scene pass for the whole await, as world.js's compileInPass does: the pipelines read it after an await too (restoring it at
+    // the call, L361, built the background's and the echoes' fragments with no output at all: "structures must have at least one member")
+    const rt = renderer.getRenderTarget(), m = renderer.getMRT(), vars = rec.vars;
+    renderer.setRenderTarget(scenePassRef.renderTarget); renderer.setMRT(scenePassRef.getMRT());
+    try { await renderer.compileAsync(g, camera, scene); rec.compiled = vars; } finally { renderer.setRenderTarget(rt); renderer.setMRT(m); }
+  }
+  async function warm() {
+    await idle();
+    try { await W.sharpDone; await W.restDone; } catch (e) { /* the core reports its own failures (world-car-failed); the warm goes on */ }
+    const order = Array.from({ length: N }, (_, d) => ((cur + (d % 2 ? (d + 1) / 2 : -d / 2)) % N + N) % N);   // nearest the car shown first
+    for (const i of order) {
+      if (disposed()) return;
+      while (fl && !disposed()) await new Promise((r) => setTimeout(r, 100));   // never under a flight: its frames come first
+      try { if (!envs[i]) captureEnv(i); if (i === cur && !fl) envNode.value = envs[i]; await compileCar(i); }
+      catch (e) { console.error(`the Reflection Point could not make car ${i} ready: ${e && e.message}`); }
+      await idle();
+    }
+  }
+
+  cut(cur);
+  await timed('env', async () => { captureEnv(cur); envNode.value = envs[cur]; });
+  cleanup(() => { pmrem.dispose(); MIR.dispose(); floorGeo.dispose(); floorMat.dispose(); for (const rec of S) for (const v of rec.vars.values()) { v.up.dispose(); v.dn.dispose(); } for (const t of envs) if (t) t.dispose(); });
+  W.reflection = { frames, S, mir: MIR, envs: () => envs.filter(Boolean).length, compiled: () => S.filter((r) => r.compiled && r.compiled === r.vars).length, at: () => attachedTo, flight: () => (fl ? +fl.s.toFixed(3) : null), info: () => MIR.info() };
+
+  return { standHeight: 0, lit: () => cur, go, cut, gliding: () => !!fl, moving: () => !!fl, tick, place, post, resize() {}, setLook() {}, warm, wear };
+}

@@ -1,0 +1,298 @@
+// app/home/world/themes/mirror.js (L361 A, the port; his pick "i think C is the best?" 07:24): MIRROR's SURROUND for the Reflection Point world
+// (themes/reflection.js). Carried from B's bench, variant C (lighthouse exo_memory/carry/mirror_c_2026-12-12/mirror.js, sha256 0d4527ec8fbcb59c…), with
+// every value at C's defaults. The bench's switches that were off in C (the car's images in the mirrors, the smoke in the mirrors, the tyre smoke, the
+// echoes under the water, the mullions, the still place) are not carried; their ids are in the hand-back (handback/p-l361-mirror-A_2026-12-12.md).
+//
+//   - THE SURROUND: three mirror walls, 16 m tall, close the arrival space into a triangular well round the car. Three mirrors at 60 degrees tile the
+//     plane, so the walls run on in three families of parallel glass to the horizon, with steel bars along their tops and crystal seams where they meet.
+//   - THE TRAVEL: the car stays still in the frame and the place streams past it at 20 m/s; its travel turns toward where the car points a beat behind
+//     (a lag of 3 s), which is the drift. The wheels turn with the travel.
+//   - THE SKY: the field of light folded by the same three mirrors (a slow pale kaleidoscope, a prismatic seam where the sky meets its reflection).
+//   - THE TRAIL: the car's own past stood where it was, three echoes at 0.2, 0.6 and 1.2 s back, coloured by their age (gold, rose, violet, a cold
+//     blue), and an aura round the present car; a screen-space feedback (no zoom, a 2.6 s life) carries the colour of the car's past on the frame.
+//
+// ONE SURROUND FOR THE WORLD, NOT ONE A CAR (the port's one change of shape): the bench stood MIRROR at one piece in three, and its module kept one
+// surround's state. In the hub every car stands in MIRROR, so the walls, the sky's frame and the feedback are built once and stand at the car shown
+// (attach(slot, rec), called by reflection.js at the flight's white-out, when neither car is shown); each car keeps its own echoes, aura, wheels and
+// past (rec.mir), worn again whenever the core puts another skin or version on it.
+//
+// mirrorPiece(ctx) -> { sky(d), setPresence(v), dress(slot, rec), attach(slot, rec, fresh), setFrame(x, z, rotY), frame(), wear(slot, group, rec) -> spin,
+//   tick(dt, camera, slot, rec), feedback(scenePass, col), feedbackStep(dt, camera, slot), cullAll(on), at(), atSlot(), travel(), info(), dispose() }
+export function mirrorPiece(ctx) {
+  const { THREE, TSL, uT, uFlash, VIEW, GOLD_LOCAL, ABOVE, uFlow, wM, renderer } = ctx;
+  const SPEED = 20, MLAG = 3;                                           // m/s; s
+  const { Fn, uniform, vec2, vec3, vec4, float, positionWorld, cameraPosition, normalize, dot, length, exp, pow, sin, cos, acos, atan, abs,
+    smoothstep, mix, fract, max, min, select, clamp, varying, instanceIndex, positionLocal, normalLocal, positionView, viewZToPerspectiveDepth, cameraNear, cameraFar } = TSL;
+  // the trail and the aura stand BEHIND the car in depth (moved along the eye's own ray, so on the screen they are exactly where they stand): the car
+  // always covers them, and they show only outside its outline
+  const PUSH = 4, behind = (more = 0) => viewZToPerspectiveDepth(positionView.z.sub(more === 0 ? PUSH : more.add(PUSH)), cameraNear, cameraFar);
+
+  // ---- the well, in the piece's own frame (the car at the origin) ----
+  const PSI = Math.atan2(GOLD_LOCAL[1], GOLD_LOCAL[0]);               // one corridor runs to the shared gold sun
+  const NRM = [0, 1, 2].map((k) => { const a = PSI + Math.PI / 2 + (2 * Math.PI * k) / 3; return [Math.cos(a), Math.sin(a)]; });   // the walls' outward normals
+  const TAN = NRM.map((n) => [-n[1], n[0]]);                          // along each wall
+  const CAM = [-VIEW[0] * 10.0, -VIEW[1] * 10.0];                     // the hub camera, ~10 m from the car
+  let R_IN = 12; while (NRM.some((n) => n[0] * CAM[0] + n[1] * CAM[1] > R_IN - 3)) R_IN += 0.5;   // the camera stands well inside
+  const SPAN = 3 * R_IN, H = 16;                                      // between parallel walls; their height
+  const R_FIELD = 340, R_CARS = 55;                                   // m: the walls drawn; the reach the car's past is kept for
+  // the lattice's own translations: T1 crosses one wall of families 0 and 2, T2 one of families 1 and 2. The place streams by the car's travel taken
+  // modulo these, so the walls loop with no seam (the shift is never more than ~0.8 SPAN)
+  const nd = NRM[0][0] * NRM[1][1] - NRM[0][1] * NRM[1][0], T1 = [SPAN * NRM[1][1] / nd, -SPAN * NRM[1][0] / nd], T2 = [-SPAN * NRM[0][1] / nd, SPAN * NRM[0][0] / nd];
+  const reduce = (x, z) => { const a = Math.round((NRM[0][0] * x + NRM[0][1] * z) / SPAN), b = Math.round((NRM[1][0] * x + NRM[1][1] * z) / SPAN); return [x - a * T1[0] - b * T2[0], z - a * T1[1] - b * T2[1]]; };
+  const CELL = Math.max(Math.hypot(T1[0] + T2[0], T1[1] + T2[1]), Math.hypot(T1[0] - T2[0], T1[1] - T2[1])) / 2 + 2;   // the farthest the shift goes
+  const R_GLASS = R_IN + SPAN + 1;                                    // m: walls nearer than this are glass; beyond, the lattice is carried by bars and seams
+  const MUL_X = 16, MUL_Y = 24;                                       // m between mullions, across and up
+  const HUE = [0.10, 0.72, 0.74], KEY = [0.94, 0.96, 1.0];
+  const HAZE = [0.80, 0.81, 0.79], TOP = [0.93, 0.935, 0.92];         // the folded sky: silver at the horizon, near white above
+
+  const uP = uniform(0), uFrame = uniform(new THREE.Vector4(0, 0, 1, 0));   // the piece's presence; the slot's origin and turn
+  const cHue = vec3(...HUE), cKey = vec3(...KEY), cHaze = vec3(...HAZE), cTop = vec3(...TOP);
+  const toLocalDir = (d) => vec2(d.x.mul(uFrame.z).sub(d.z.mul(uFrame.w)), d.x.mul(uFrame.w).add(d.z.mul(uFrame.z)));   // world -> piece (sg.rotation.y)
+  const toLocal = (P) => toLocalDir(vec3(P.x.sub(uFrame.x), 0, P.z.sub(uFrame.y)));
+  const uShift = uniform(new THREE.Vector2());                          // where the car stands in the lattice's own frame (the travel, reduced)
+  const toLat = (P) => toLocal(P).add(uShift);
+  const edgeFade = (P) => smoothstep(R_FIELD - CELL - 60, R_FIELD - CELL - 8, length(toLocal(P)));   // the field's rim, gone before the wrap could show it
+  const fieldM = Fn(([el]) => mix(cHaze, cTop, pow(el.max(0), 0.5)));
+
+  // ---- THE SKY: a function of a direction above the horizon, folded by the well's mirrors (D3: the azimuth folded into 60 degrees) ----
+  const W60 = Math.PI / 3, W120 = (2 * Math.PI) / 3;
+  const sky = Fn(([d]) => {
+    const dl = toLocalDir(d), el = d.y.max(0), ang = acos(el.min(1));
+    const az = atan(dl.y, dl.x), x0 = fract(az.sub(PSI).div(W120)).mul(W120), x = x0.min(float(W120).sub(x0));   // x in [0, 60 deg]
+    const col = fieldM(el).toVar();
+    const u = x.mul(6 / W60), v = el.mul(9), t = uT;
+    const w1 = sin(v.mul(1.1).add(sin(u.mul(1.3).add(t.mul(0.05))).mul(1.7)).add(t.mul(0.03)));
+    const ph = u.mul(1.2).add(v.mul(1.6)).add(w1.mul(2.2));
+    const band = pow(sin(ph).mul(0.5).add(0.5), 3.0).mul(sin(ph.mul(3.1).add(w1)).mul(0.15).add(0.85));
+    const ph2 = u.mul(2.6).sub(v.mul(2.2)).add(w1.mul(1.4)).add(t.mul(0.02)), band2 = pow(sin(ph2).mul(0.5).add(0.5), 6.0);
+    const mid = smoothstep(0.01, 0.08, el).mul(float(1).sub(smoothstep(0.75, 1.0, el)));
+    col.addAssign(cKey.mul(1.5).sub(col).mul(band).mul(0.75).mul(mid));
+    col.assign(mix(col, cHue.mul(0.8).add(0.18), band2.mul(0.45).mul(mid)));
+    col.mulAssign(float(1).sub(band.mul(w1.mul(0.5).add(0.5)).mul(0.10).mul(mid)));
+    const sx = min(x, float(W60).sub(x)), sw = el.mul(0.004).add(0.0025);                                // the fold seams, split like light at a mirror's edge
+    const seam = vec3(exp(sx.div(sw).pow(2).negate()), exp(sx.sub(0.0035).div(sw).pow(2).negate()), exp(sx.sub(0.007).div(sw).pow(2).negate()));
+    col.addAssign(cHue.mul(seam).mul(0.5).mul(smoothstep(0.01, 0.12, el)).mul(float(1).sub(smoothstep(0.5, 0.9, el))));
+    col.addAssign(cKey.mul(exp(ang.mul(ang).mul(-70)).mul(16).add(exp(ang.mul(-4.5)).mul(0.45))));   // the key at the zenith
+    return mix(col, cKey.mul(1.25), uFlash);
+  });
+
+  // ---- the walls' glass: silvered a little, a sheen up its height; the walls near the car only, a wall leaving that reach fading out ----
+  const fogOf = (k) => float(1).sub(exp(length(cameraPosition.sub(positionWorld)).div(-k)));
+  const glass = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  { const P = positionWorld, p = toLat(P), pc = toLocal(P), dist = length(cameraPosition.sub(P)), y = P.y.abs();
+    // which wall this is: the family whose line the point lies on; along it, the mullions
+    const fam = NRM.map((n, k) => { const s = p.x.mul(n[0]).add(p.y.mul(n[1])).sub(R_IN), dd = abs(fract(s.div(SPAN).add(0.5)).sub(0.5)); return { dd, a: p.x.mul(TAN[k][0]).add(p.y.mul(TAN[k][1])), off: abs(pc.x.mul(n[0]).add(pc.y.mul(n[1]))) }; });
+    const is0 = fam[0].dd.lessThan(fam[1].dd).and(fam[0].dd.lessThan(fam[2].dd)), is1 = fam[1].dd.lessThan(fam[2].dd);
+    const a = select(is0, fam[0].a, select(is1, fam[1].a, fam[2].a)), off = select(is0, fam[0].off, select(is1, fam[1].off, fam[2].off));
+    const near = float(1).sub(smoothstep(R_GLASS, R_GLASS + 8, off)).mul(float(1).sub(edgeFade(P))).mul(smoothstep(2, 7, off));   // and a wall the car is passing through is no sheet across it
+    const lw = dist.mul(0.0009).add(0.07);                                                              // a mullion never thinner than about a pixel
+    const mx = abs(fract(a.div(MUL_X)).sub(0.5)).mul(MUL_X), my = abs(fract(y.div(MUL_Y)).sub(0.5)).mul(MUL_Y);
+    const onX = smoothstep(float(MUL_X / 2).sub(lw.mul(1.5)), float(MUL_X / 2).sub(lw.mul(0.5)), mx), onY = smoothstep(float(MUL_Y / 2).sub(lw.mul(1.5)), float(MUL_Y / 2).sub(lw.mul(0.5)), my);
+    const mull = float(1).sub(float(1).sub(onX).mul(float(1).sub(onY)));
+    const V = normalize(cameraPosition.sub(P)), N = normalize(TSL.normalWorld), fr = pow(float(1).sub(abs(dot(N, V))), 3);
+    const sheen = sin(y.mul(0.05).sub(uT.mul(0.08)).add(a.mul(0.01))).mul(0.5).add(0.5);
+    const far = exp(dist.div(-160));
+    const silver = mix(vec3(0.86, 0.89, 0.93), cHue.mul(0.5).add(0.5), sheen.mul(0.3));
+    const edge = mix(vec3(0.40, 0.45, 0.53), cHue.mul(0.8).add(0.1), sheen.mul(0.4));
+    glass.colorNode = mix(silver, edge, mull.mul(far));
+    glass.opacityNode = float(0.06).add(fr.mul(0.22)).mul(uP).mul(near).min(0.9);   // (the mullions' own opacity was tried and dropped in the bench: a grid of stripes)
+  }
+  // the bars along the walls' tops: steel, a sheen of the glass's hue and gold running along them, into the light with distance
+  const steel = new THREE.MeshBasicNodeMaterial();
+  { const dist = length(cameraPosition.sub(positionWorld)), sh = sin(dist.mul(0.045).sub(uT.mul(0.25))).mul(0.5).add(0.5);
+    const core = mix(vec3(0.36, 0.40, 0.48), mix(cHue, vec3(1.0, 0.66, 0.16), sh).mul(0.9), smoothstep(0.2, 1.0, sh).mul(0.55));
+    steel.colorNode = mix(core, fieldM(float(0.02)), max(max(fogOf(300).mul(0.97), float(1).sub(uP)), edgeFade(positionWorld))); }
+  // the seams where two walls meet: thin crystal edges, iridescent with the angle to the eye
+  const crystal = new THREE.MeshBasicNodeMaterial();
+  { const V = normalize(cameraPosition.sub(positionWorld)), N = normalize(TSL.normalWorld), c = abs(dot(N, V)), fr = pow(float(1).sub(c), 1.5);
+    const film = vec3(cos(fr.mul(7).add(uT.mul(0.1))), cos(fr.mul(7).add(2.1).add(uT.mul(0.1))), cos(fr.mul(7).add(4.2).add(uT.mul(0.1)))).mul(0.5).add(0.5);
+    const body = mix(vec3(0.80, 0.84, 0.90), film.mul(0.85), fr.mul(0.9)).mul(mix(0.82, 1.08, c));
+    const close = float(1).sub(smoothstep(3, 8, length(toLocal(positionWorld)))).max(float(1).sub(smoothstep(2, 6, length(cameraPosition.xz.sub(positionWorld.xz)))));   // a seam passing through the car or the camera goes into the light
+    crystal.colorNode = mix(body, fieldM(float(0.02)), max(max(fogOf(320).mul(0.96), float(1).sub(uP)), edgeFade(positionWorld).max(close))); }
+
+  // ---- the surround, built once: the walls and their seams; attach() stands it at the car shown ----
+  let glassList = [], glassIms = [], root = null, at = null, atSlot = null, capturing = false, nWalls = 0;
+  const geos = [];
+  const M4 = new THREE.Matrix4(), M5 = new THREE.Matrix4(), RY = new THREE.Matrix4(), OFF = new THREE.Matrix4();
+  const Y = new THREE.Vector3(0, 1, 0), Qt = new THREE.Quaternion(), V0 = new THREE.Vector3(), S0 = new THREE.Vector3();
+  function build() {
+    root = new THREE.Group();
+    const M = Math.ceil(R_FIELD / SPAN) + 1, walls = [], seams = [];
+    for (const n of NRM) for (let m = -M; m <= M; m++) { const off = R_IN + m * SPAN; if (Math.abs(off) >= R_FIELD) continue; walls.push({ n, off, len: 2 * Math.sqrt(R_FIELD * R_FIELD - off * off) }); }
+    const n0 = NRM[0], n1 = NRM[1], det = n0[0] * n1[1] - n0[1] * n1[0];
+    for (let i = -M; i <= M; i++) for (let j = -M; j <= M; j++) { const c0 = R_IN + i * SPAN, c1 = R_IN + j * SPAN, x = (c0 * n1[1] - c1 * n0[1]) / det, z = (n0[0] * c1 - n1[0] * c0) / det; if (Math.hypot(x, z) < R_FIELD) seams.push([x, z]); }
+    // each wall is one long pane along its whole line, above the water, and its image under it (drawn before the water, which lays its reflectance over it)
+    const near = walls.filter((w) => Math.abs(w.off) <= R_GLASS + CELL + 8); glassList = near; glassIms = [];   // the glass is chosen each frame from those that can come near
+    for (const [y0, ro] of [[H / 2, 9], [-H / 2, 2]]) { const g = new THREE.PlaneGeometry(1, H), im = new THREE.InstancedMesh(g, glass, near.length); geos.push(g);
+      near.forEach((w, k) => { Qt.setFromAxisAngle(Y, Math.atan2(w.n[0], w.n[1])); M5.compose(V0.set(w.n[0] * w.off, y0, w.n[1] * w.off), Qt, S0.set(w.len, 1, 1)); im.setMatrixAt(k, M5); });
+      im.frustumCulled = false; im.renderOrder = ro; glassIms.push({ im, y0 }); root.add(im); }
+    nWalls = walls.length;
+    const barG = new THREE.BoxGeometry(1, 0.22, 0.22), barIm = new THREE.InstancedMesh(barG, steel, walls.length * 2); geos.push(barG);
+    walls.forEach((w, k) => { Qt.setFromAxisAngle(Y, Math.atan2(w.n[0], w.n[1])); for (const sy of [1, -1]) { M5.compose(V0.set(w.n[0] * w.off, sy * H, w.n[1] * w.off), Qt, S0.set(w.len, 1, 1)); barIm.setMatrixAt(k * 2 + (sy > 0 ? 0 : 1), M5); } });
+    barIm.frustumCulled = false; root.add(barIm);
+    const seamG = new THREE.CylinderGeometry(0.42, 0.42, 2 * H, 6, 1), seamIm = new THREE.InstancedMesh(seamG, crystal, seams.length); geos.push(seamG);
+    seams.forEach(([x, z], k) => seamIm.setMatrixAt(k, M4.makeTranslation(x, 0, z))); seamIm.frustumCulled = false; root.add(seamIm);
+  }
+  function dress(slot, rec) { if (!root) build(); rec.mir = null; rec.trail = []; rec.trailT = 0; }
+  // the surround stands at this car: in its holder (shown with its presence), the sky and the glass read in its frame (the caller starts its past
+  // again on an arrival; an environment capture attaches for a moment and keeps it)
+  function attach(slot, rec, fresh = false) {
+    if (!root) build();
+    if (at && at.mir) at.mir.echo.visible = false;
+    const sg = slot.sg; rec.holder.add(root); at = rec; atSlot = slot;
+    if (rec.mir) rec.mir.echo.visible = true;
+    setFrame(sg.position.x, sg.position.z, sg.rotation.y);
+    if (fresh) { rec.trail = []; tv.psi = null; }   // an arrival: the car's past starts here, and its travel from where it points
+  }
+  // the frame the sky and the glass are read in (the flight turns it from one car's to the next under the white-out)
+  function setFrame(x, z, rotY) { uFrame.value.set(x, z, Math.cos(rotY), Math.sin(rotY)); }
+
+  // ---- AGE: one ramp from the present to the far past, warm near and cool far (gold, rose, violet, a cold blue): a thing's colour says how long ago ----
+  const AGE = [[1.0, 0.60, 0.10], [1.0, 0.20, 0.50], [0.56, 0.22, 1.0], [0.10, 0.58, 1.0]];
+  const ramp = Fn(([t]) => { const s = clamp(t, 0, 1).mul(AGE.length - 1);
+    return mix(mix(mix(vec3(...AGE[0]), vec3(...AGE[1]), smoothstep(0, 1, s)), vec3(...AGE[2]), smoothstep(1, 2, s)), vec3(...AGE[3]), smoothstep(2, 3, s)); });
+
+  // ---- the TRAIL: the car's own past, stood where it was. K echoes, each the car as it stood TIMES[k] seconds back, a little larger (the trail opens
+  // outward), coloured by its age and fading with it ----
+  const TIMES = [0.2, 0.6, 1.2], K = TIMES.length, GROW = 0.02, WAVE = 30;   // s back (variant C, his pick); the growth an echo; m/s (the bench's images' beat, kept for the record's length)
+  const uEA = TIMES.map(() => uniform(1));   // each echo's own fade: one that comes nearer the camera than the car fades, so a long trail cannot tangle over the car facing away
+  const ghostMat = (plane) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, side: THREE.FrontSide });
+    const t = varying(float(instanceIndex)).div(Math.max(1, K - 1)), rim = pow(float(1).sub(dot(TSL.normalView, TSL.positionViewDirection).abs()), 1.6);
+    m.colorNode = ramp(t).mul(mix(0.70, 1.10, rim));
+    const ii = varying(float(instanceIndex)); let ea = float(0); uEA.forEach((u, k) => { ea = ea.add(u.mul(float(1).sub(abs(ii.sub(k)).min(1)))); });
+    m.opacityNode = mix(0.78, 0.34, t).mul(rim.mul(0.55).add(0.45)).mul(uP).mul(ea);
+    m.depthNode = behind(t.mul(Math.max(1, K - 1) * 1.5).add(1));   // each echo behind the one newer than it: they stack outward by age, the newest nearest the car
+    m.clippingPlanes = plane ? [plane] : null; return m; };
+  const ghost = ghostMat(ABOVE);
+  // the AURA on the present car: a shell a hand's width out, behind it in depth (so a band round its outline), warm, breathing slowly between gold and rose
+  const AURA_W = 0.10;
+  const auraMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true });
+  { const fr = pow(float(1).sub(dot(TSL.normalView, TSL.positionViewDirection).abs()), 1.3), br = sin(uT.mul(0.9)).mul(0.5).add(0.5);
+    auraMat.positionNode = positionLocal.add(normalLocal.mul(AURA_W));
+    auraMat.colorNode = mix(vec3(...AGE[0]), vec3(1.0, 0.36, 0.42), br.mul(0.6)).mul(1.1);
+    auraMat.opacityNode = float(1).sub(pow(fr, 3)).mul(0.62).mul(uP); auraMat.depthNode = behind(); auraMat.clippingPlanes = [ABOVE]; }
+
+  // ---- wear: a car group put on a slot (the core's wear, each skin and version). Its echoes and aura are built once a group; its wheels are found
+  // from its tyres (the core gives a tyre roughness 0.88). Returns the wheels' turn as a position function for the car's materials (or null) ----
+  function wear(slot, group, rec) {
+    if (rec.mir && rec.mir.group === group) return rec.mir.spin;
+    if (rec.mir) unwear(rec);
+    const meshes = group.children.filter((o) => o.isMesh);
+    // the trail: one instanced mesh per car mesh, K echoes, above the water
+    const echo = new THREE.Group(); echo.visible = rec === at; slot.sg.add(echo); const echoSets = [];
+    for (const o of meshes) { const im = new THREE.InstancedMesh(o.geometry, ghost, K); im.frustumCulled = false; im.renderOrder = 10; echo.add(im); echoSets.push(im); }
+    const auraMeshes = []; for (const o of meshes) { const a = new THREE.Mesh(o.geometry, auraMat); a.renderOrder = 11; o.add(a); auraMeshes.push(a); }
+    // THE WHEELS TURN. Per corner the axle's centre, radius and width; the narrower pair is taken for the front, which gives the nose's direction.
+    // Everything inside a wheel's drum turns about its axle (the rim, the tyre)
+    let wheel = null, fwd = 1, spin = null; const uWheel = uniform(0);
+    const tyres = meshes.filter((o) => o.material && o.material.roughness === 0.88);
+    if (tyres.length) { const P = []; for (const o of tyres) { const a = o.geometry.attributes.position; for (let i = 0; i < a.count; i++) P.push([a.getX(i), a.getY(i), a.getZ(i)]); }
+      const mid = (k) => { let lo = Infinity, hi = -Infinity; for (const p of P) { lo = Math.min(lo, p[k]); hi = Math.max(hi, p[k]); } return (lo + hi) / 2; }, mx = mid(0), mz = mid(2);
+      const C = [0, 1, 2, 3].map((q) => { const b = [[Infinity, -Infinity], [Infinity, -Infinity], [Infinity, -Infinity]]; let n = 0;
+        for (const p of P) if ((p[0] > mx) === !!(q & 1) && (p[2] > mz) === !!(q & 2)) { n++; for (let k = 0; k < 3; k++) { b[k][0] = Math.min(b[k][0], p[k]); b[k][1] = Math.max(b[k][1], p[k]); } }
+        return n ? { c: b.map((x) => (x[0] + x[1]) / 2), r: (b[1][1] - b[1][0]) / 2, hw: (b[0][1] - b[0][0]) / 2, n } : null; });
+      if (C.every(Boolean)) { const wFront = C[2].hw + C[3].hw, wBack = C[0].hw + C[1].hw;   // q & 2: the +z pair
+        fwd = wFront < wBack ? 1 : (wFront > wBack ? -1 : 1);
+        wheel = { r: C.reduce((s, c) => s + c.r, 0) / 4, fwd };
+        const V4 = C.map((c) => vec4(c.c[0], c.c[1], c.c[2], c.r)), HW = C.map((c) => float(c.hw));
+        spin = Fn(([p]) => { const r = p.x.greaterThan(mx), f = p.z.greaterThan(mz), c = select(f, select(r, V4[3], V4[2]), select(r, V4[1], V4[0])), hw = select(f, select(r, HW[3], HW[2]), select(r, HW[1], HW[0]));
+          const dy = p.y.sub(c.y), dz = p.z.sub(c.z), inside = abs(p.x.sub(c.x)).lessThan(hw.add(0.03)).and(dy.mul(dy).add(dz.mul(dz)).lessThan(c.w.add(0.02).mul(c.w.add(0.02))));
+          const cw = cos(uWheel), sw = sin(uWheel);
+          return select(inside, vec3(p.x, c.y.add(dy.mul(cw)).sub(dz.mul(sw)), c.z.add(dy.mul(sw)).add(dz.mul(cw))), p); }); } }
+    rec.mir = { group, echo, echoSets, auraMeshes, wheel, fwd, uWheel, spin, off: group.position.clone() };
+    rec.trailT = rec.trailT || 0; rec.trail = [];
+    return spin;
+  }
+  function unwear(rec) {
+    const m = rec.mir; if (!m) return;
+    m.echo.removeFromParent(); for (const im of m.echoSets) im.dispose();
+    for (const a of m.auraMeshes) a.removeFromParent();
+    rec.mir = null;
+  }
+
+  // ---- each frame: the travel, the place streamed past, the trail along the path ----
+  const S1 = new THREE.Vector3(), PS = [0, 0, 0, 0], tv = { psi: null, x: 0, z: 0 };
+  const WMAX = 14;   // rad/s: the wheels' cap (a 30 fps clip strobes above it)
+  // the car's state `ago` seconds back, from its own record [t, angle, x, z, travel]; before the record began it went straight on
+  const past = (rec, ago, o) => { const h = rec.trail, t = rec.trailT - ago, fw = rec.mir ? rec.mir.fwd : 1;
+    if (t <= h[0][0]) { const e = h[0], b = e[0] - t; o[0] = e[1]; o[1] = e[2] - SPEED * fw * Math.sin(e[4]) * b; o[2] = e[3] - SPEED * fw * Math.cos(e[4]) * b; o[3] = e[4]; return o; }
+    let lo = 0, hi = h.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (h[m][0] > t) hi = m; else lo = m; }
+    const p = h[lo], q = h[hi], f = q[0] === p[0] ? 1 : Math.min(1, (t - p[0]) / (q[0] - p[0]));
+    o[0] = p[1] + (q[1] - p[1]) * f; o[1] = p[2] + (q[2] - p[2]) * f; o[2] = p[3] + (q[3] - p[3]) * f; o[3] = p[4] + (q[4] - p[4]) * f; return o; };
+  let lastPsi = 0;
+  function tick(dt, camera, slot, rec) {
+    if (!rec || !root || rec !== at) return; uP.value = rec.pres.value; const m = rec.mir;
+    const held = !(dt > 0), th = slot.angle, fw = m ? m.fwd : 1;
+    if (tv.psi === null) tv.psi = th;
+    if (!held) { tv.psi += (th - tv.psi) * (1 - Math.exp(-dt / MLAG)); tv.x += SPEED * fw * Math.sin(tv.psi) * dt; tv.z += SPEED * fw * Math.cos(tv.psi) * dt;
+      if (m && m.wheel) m.uWheel.value += Math.max(-WMAX, Math.min(WMAX, SPEED * fw * Math.cos(tv.psi - th) / m.wheel.r)) * dt;
+      rec.trailT += dt; }
+    if (!held || !rec.trail.length) { rec.trail.push([rec.trailT, th, tv.x, tv.z, tv.psi]); const keep = Math.max(TIMES[K - 1], R_CARS / WAVE) + 1; while (rec.trail.length > 2 && rec.trail[1][0] < rec.trailT - keep) rec.trail.shift(); }
+    else rec.trail[rec.trail.length - 1][1] = th;   // a still: the car stands at the angle it was set to
+    // the place, streamed: the lattice stands where the travel puts it, modulo its own translations
+    const [xr, zr] = reduce(tv.x, tv.z);
+    root.position.set(-xr, 0, -zr); uShift.value.set(xr, zr);
+    if (uFlow) { const c = Math.cos(slot.sg.rotation.y), s = Math.sin(slot.sg.rotation.y); uFlow.value.set(tv.x * c + tv.z * s, -tv.x * s + tv.z * c); }
+    for (const { im, y0 } of glassIms) { let n = 0;
+      for (const w of glassList) { if (Math.abs(w.off - (w.n[0] * xr + w.n[1] * zr)) > R_GLASS + 8) continue;
+        Qt.setFromAxisAngle(Y, Math.atan2(w.n[0], w.n[1])); M5.compose(V0.set(w.n[0] * w.off, y0, w.n[1] * w.off), Qt, S0.set(w.len, 1, 1)); im.setMatrixAt(n++, M5); }
+      im.count = n; im.instanceMatrix.needsUpdate = true; }
+    // the trail: each echo where the car WAS in the place, at the angle it had then
+    if (m && m.echoSets.length) { camera.updateMatrixWorld(); S1.set(0, 0.7, 0).applyMatrix4(slot.sg.matrixWorld); const dCar = S1.distanceTo(camera.position);
+      for (let k = 1; k <= K; k++) { const s = 1 + GROW * k; past(rec, TIMES[k - 1], PS);
+        S1.set(PS[1] - tv.x, 0.7, PS[2] - tv.z).applyMatrix4(slot.sg.matrixWorld); const d = dCar - S1.distanceTo(camera.position), f = Math.min(1, Math.max(0, (d - 1.5) / 3)); uEA[k - 1].value = 1 - f * f * (3 - 2 * f);
+        M5.makeTranslation(PS[1] - tv.x, 0, PS[2] - tv.z).multiply(RY.makeRotationY(PS[0])).multiply(M4.makeScale(s, s, s)).multiply(OFF.makeTranslation(m.off.x, m.off.y, m.off.z));
+        for (const im of m.echoSets) im.setMatrixAt(k - 1, M5); }
+      for (const im of m.echoSets) { im.instanceMatrix.needsUpdate = true; im.visible = !capturing; } }
+    lastPsi = tv.psi;
+  }
+  const setPresence = (v) => { wM.value = v; };
+
+  // ---- the FEEDBACK: a screen-space loop. A trail buffer at half size: each frame it takes the last frame's coloured things (the car, its echoes;
+  // not the white and grey of the place), and keeps the trail it had, moved with the place's travel, turned a little round the hue circle (towards the
+  // cold end) and faded. The frame is laid over the trail: the trail shows only where this frame is not itself coloured ----
+  const ZR = 0, FADE = 2.6, HUE_RATE = 0.8, FB_AMT = 0.8;   // variant C: no zoom, a 2.6 s life; rad/s hue; strength
+  let fb = null;
+  function feedback(scenePass, col) {
+    const rt = () => new THREE.RenderTarget(2, 2, { type: THREE.HalfFloatType, depthBuffer: false });
+    const A = rt(), B = rt(), prev = TSL.texture(A.texture), src = TSL.texture(scenePass.getTexture('output')), show = TSL.texture(A.texture);
+    const uZoom = uniform(1), uKeep = uniform(1), uHueA = uniform(0), uC = uniform(new THREE.Vector2(0.5, 0.5));
+    // the trail streams with the place. Each pixel is taken back onto a plane through the car square to the view, moved by the place's travel this
+    // frame, and projected again: there the trail was a frame ago (toward the camera it grows, away it shrinks, across it slides)
+    const uVP = uniform(new THREE.Matrix4()), uIVP = uniform(new THREE.Matrix4()), uCam = uniform(new THREE.Vector3()), uPn = uniform(new THREE.Vector3(0, 0, 1)), uPc = uniform(new THREE.Vector3()), uDel = uniform(new THREE.Vector3());
+    const reproj = (q) => { const w = uIVP.mul(vec4(q.x.mul(2).sub(1), float(1).sub(q.y.mul(2)), 0.5, 1)), dir = w.xyz.div(w.w).sub(uCam), t = dot(uPn, uPc.sub(uCam)).div(dot(uPn, dir));
+      const c = uVP.mul(vec4(uCam.add(dir.mul(t)).add(uDel), 1)); return vec2(c.x.div(c.w).mul(0.5).add(0.5), float(0.5).sub(c.y.div(c.w).mul(0.5))); };
+    const satOf = (s) => { const hi = max(s.r, max(s.g, s.b)), lo = min(s.r, min(s.g, s.b)); return { hi, w: smoothstep(0.30, 0.65, float(1).sub(lo.div(hi.max(1e-3)))) }; };
+    const step = Fn(() => {
+      const uv = TSL.uv(), old = prev.sample(uC.add(reproj(uv).sub(uC).mul(uZoom))).toVar();
+      const ax = vec3(0.57735), c = cos(uHueA), sn = sin(uHueA), v = old.rgb;   // the hue turned about the grey axis
+      const turned = v.mul(c).add(TSL.cross(ax, v).mul(sn)).add(ax.mul(dot(ax, v)).mul(float(1).sub(c)));
+      const s = src.sample(uv).rgb, S = satOf(s), sN = s.div(S.hi.max(1e-3)).clamp(0, 1), a = old.a.mul(uKeep), na = max(a, S.w);
+      return vec4(mix(turned.max(0), sN, S.w.div(na.max(1e-3)).clamp(0, 1)), na); })();
+    const mat = new THREE.NodeMaterial(); mat.fragmentNode = step; const quad = new THREE.QuadMesh(mat);
+    fb = { A, B, prev, show, quad, mat, uZoom, uKeep, uHueA, uC, uVP, uIVP, uCam, uPn, uPc, uDel, n: 0 };
+    const tr = show.sample(TSL.screenUV), here = satOf(col.rgb).w, lum = dot(col.rgb, vec3(0.30, 0.59, 0.11));
+    return vec4(mix(col.rgb, tr.rgb.mul(lum.min(1.2)), tr.a.mul(FB_AMT).mul(float(1).sub(here)).mul(uP)), col.a);
+  }
+  const V2 = new THREE.Vector2(), P3 = new THREE.Vector3();
+  function feedbackStep(dt, camera, slot) {
+    if (!fb || !(dt > 0) || capturing) return;
+    renderer.getDrawingBufferSize(V2); const w = Math.max(2, V2.x >> 1), h = Math.max(2, V2.y >> 1);
+    if (fb.A.width !== w || fb.A.height !== h) { fb.A.setSize(w, h); fb.B.setSize(w, h); }
+    fb.uZoom.value = Math.exp(-ZR * dt); fb.uKeep.value = Math.exp(-dt / FADE); fb.uHueA.value = HUE_RATE * dt;
+    P3.set(0, 0.7, 0).applyMatrix4(slot.sg.matrixWorld); fb.uPc.value.copy(P3); P3.project(camera); fb.uC.value.set(P3.x * 0.5 + 0.5, 0.5 - P3.y * 0.5);
+    camera.updateMatrixWorld(); fb.uVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fb.uIVP.value.copy(fb.uVP.value).invert(); fb.uCam.value.setFromMatrixPosition(camera.matrixWorld);
+    fb.uPn.value.copy(fb.uPc.value).sub(fb.uCam.value).setY(0).normalize();
+    { const fw = at && at.mir ? at.mir.fwd : 1, c = Math.cos(slot.sg.rotation.y), s = Math.sin(slot.sg.rotation.y), ux = SPEED * fw * Math.sin(lastPsi) * dt, uz = SPEED * fw * Math.cos(lastPsi) * dt; fb.uDel.value.set(ux * c + uz * s, 0, -ux * s + uz * c); }
+    fb.prev.value = fb.A.texture; const keep = renderer.getRenderTarget(); renderer.setRenderTarget(fb.B); fb.quad.render(renderer); renderer.setRenderTarget(keep);
+    const t = fb.A; fb.A = fb.B; fb.B = t; fb.show.value = fb.A.texture; fb.n++;
+  }
+  function dispose() {
+    for (const g of geos) g.dispose();
+    for (const m of [glass, steel, crystal, ghost, auraMat]) m.dispose();
+    if (fb) { fb.A.dispose(); fb.B.dispose(); fb.mat.dispose(); }
+  }
+  return { sky, setPresence, dress, attach, setFrame, frame: () => uFrame.value.clone(), wear, tick, feedback, feedbackStep, dispose, at: () => at, atSlot: () => atSlot,
+    cullAll: (on) => { capturing = on; if (at && at.mir) { for (const im of at.mir.echoSets) im.visible = !on; for (const a of at.mir.auraMeshes) a.visible = !on; } },   // the env capture: the walls, not the trail
+    travel: () => tv, info: () => ({ travel: { speed: SPEED, lag: MLAG, psi: +(tv.psi || 0).toFixed(3), x: +tv.x.toFixed(1), z: +tv.z.toFixed(1) }, K, grow: GROW, rIn: R_IN, span: SPAN, H, walls: nWalls, glass: glassIms.map((g) => g.im.count), psiDeg: +(PSI * 180 / Math.PI).toFixed(1) }) };
+}

@@ -1,7 +1,8 @@
 // home-world-connect.test.js: node --test app/test/home-world-connect.test.js
 // THE WORLD IS NAMED (L353, the cut: exo_memory/loop/plan_hub_themes_2026-12-12.md section 5 item 1): connect({ home, invoke, active, world }) draws the named
 // world, 'og' (the showroom ring, app/home/world/themes/og.js) when none is named, and a name with no world is refused AT ONCE, by a thrown
-// WORLD_CONNECT, before anything starts (no canvas, no renderer), so the element can still be connected. The hub's scan never finishes here, so a
+// WORLD_CONNECT, before anything starts (no canvas, no renderer), so the element can still be connected. L361: 'reflection' (the Reflection Point,
+// themes/reflection.js) is a world it accepts; world.js imports it, so every row here also loads it. The hub's scan never finishes here, so a
 // world that is accepted waits on it and draws nothing: no GPU is needed. In HEADLESS Chrome (never a window), titled zz-headless-test.
 // Skipped, with the reason, where there is no Chrome.
 'use strict';
@@ -69,4 +70,8 @@ test('a name on Object.prototype is not a world', { skip }, async () => {
 test('og is the world when none is named, and when it is named', { skip }, async () => {
   assert.deepEqual(await tryConnect('{}'), { promise: true, canvas: false });
   assert.deepEqual(await tryConnect('{ world: \'og\' }'), { promise: true, canvas: false });
+});
+
+test('the Reflection Point is a world connect accepts (L361)', { skip }, async () => {
+  assert.deepEqual(await tryConnect('{ world: \'reflection\' }'), { promise: true, canvas: false });
 });
