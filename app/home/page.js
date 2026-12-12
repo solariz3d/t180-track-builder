@@ -226,10 +226,11 @@ paint(home.state);
 // the first scan, then (only when the track was picked by default) the first track with a real picture
 const scanned = home.scan().then(() => home.preferShownTrack(isShown));
 scanned.catch(() => null).then(() => { choiceWas = home.state.choice; scanWas = home.state.scan.status; });
-// THE INTRO (L319, intro/intro.js): over the stage while the first scan and the world load; it ends as soon as both are done, at a click or a key, or at its
-// cap, and is one still frame with no fade when motion is reduced or the Racing FX are off
+// THE INTRO (L319, intro/intro.js): over the stage while the hub's WHOLE load runs (L330, T180Intro.whole: the first scan, the world ready, every car
+// placed and the chosen car's neighbours sharp); it ends when that is done but not before its minimum, at a click or a key, or at its cap, and is one
+// still frame with no fade when motion is reduced or the Racing FX are off
 try {
-  const intro = T180Intro.play($('#stage'), { until: Promise.all([scanned, worldReady]), still: !fxOn() });
+  const intro = T180Intro.play($('#stage'), { until: T180Intro.whole({ scanned, ready: worldReady, el: worldEl }), still: !fxOn() });
   intro.done.then((r) => { if (r.how === 'cap') console.warn(`the intro ended at its cap (${r.ms} ms) with a load still running: the world comes in when it is ready`); });
 } catch (e) { console.error(`the intro did not start: ${e && e.message}`); worldReady.catch(() => null); }
 go((location.hash || '#drive').slice(1));
