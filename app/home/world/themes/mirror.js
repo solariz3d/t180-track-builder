@@ -193,11 +193,11 @@ export function mirrorPiece(ctx) {
     const meshes = group.children.filter((o) => o.isMesh);
     // THE WHEELS (L361 mirror2: his 16:05, 16:07, 16:13 and 16:32, "each t-180 has different wheel assembly to get correct for the wheels turning without
     // ruining the design of how they should turn"). Where each piece hangs is read from the car's own node tree, as AC animates it (kn5car.js
-    // assemblyOf; world.js puts it on the geometry as aWheel and on the group as userData.assembly): what hangs under a corner's WHEEL_ dummy spins about
-    // that dummy's own axle and turns with the corner's steer; what hangs under its SUSP_ or HUB_ dummy (the swivel, the mount) turns with the steer and
-    // never spins; the body does neither. A corner turns about one vertical axis, through its hub's origin (else its suspension's, else its wheel's), so
-    // its pieces stay together. A corner with no WHEEL_ dummy falls back to the drum rule (classify, from the tyres) for that corner only, and says so
-    // (corners[k].from). Each wheel has its own steer and roll (wheelsteer.js; set in tick), read by the car's materials, its twin, echoes and aura
+    // assemblyOf; world.js puts it on the geometry as aWheel and on the group as userData.assembly; his 17:13, "all wheels on all cars need to be redone
+    // completely"): what hangs under a corner's WHEEL_ dummy spins about that dummy's own axle and turns with the corner's steer; what hangs under its
+    // SUSP_ dummy (the swivel, the mount) turns with the steer and never spins; nothing else moves. A corner turns about the vertical line through its
+    // WHEEL_ dummy's origin (the swivel hinge), so its pieces stay together. A corner with no WHEEL_ dummy stays still, and is named (cs.still); no
+    // wheel is guessed from its shape. Each wheel has its own steer and roll (wheelsteer.js; set in tick), read by the car's materials, its twin, echoes and aura
     const cs = cornersOf(group, meshes);
     let spin = null, uSpin = null, uYaw = null, ghostC = ghost, auraC = auraMat; const uM = TIMES.map(() => uniform(new THREE.Matrix4()));
     if (cs) {
@@ -219,76 +219,19 @@ export function mirrorPiece(ctx) {
     rec.trailT = rec.trailT || 0; rec.trail = [];
     return spin;
   }
-  // the four corners (LF, RF, LR, RR from the tree; the drum's quadrants when the car has no tree): each its wheel's centre w, axle, radius r, steer
-  // axis piv ([x, z]) and where it came from ('tree', 'drum', or null: nothing hangs there, and its uniforms move nothing); fwd, the side the nose is
-  // on (+1 along +z); diag, the drum rule's sorting when it ran. null when nothing turns
+  // the four corners (LF, RF, LR, RR), each from its own WHEEL_ dummy (kn5car.js assemblyOf): its centre w, axle (the dummy's own x, signed so every
+  // wheel rolls one way), radius r, steer axis piv ([x, z], the vertical line through w: the swivel hinge) and from ('tree', or null: no WHEEL_
+  // dummy, so its uniforms move nothing and the corner stays still); still, the names of those corners; fwd, the side the nose is on (+1 along +z).
+  // null when no corner has a wheel, or the meshes carry no tags
   function cornersOf(group, meshes) {
     const as = group.userData.assembly, tree = Array.isArray(as) && as.length === 4 && meshes.length && meshes.every((o) => o.geometry.attributes.aWheel) ? as : null;
-    const C = [0, 1, 2, 3].map((k) => { const a = tree && tree[k]; if (!a || !a.wheel) return null; const ax = a.wheel.axis, sg = ax[0] < 0 ? -1 : 1;   // every axle one way, so every wheel rolls one way
-      return { w: a.wheel.o.slice(), axis: ax.map((x) => x * sg), r: a.wheel.r, piv: [a.pivot[0], a.pivot[2]], from: 'tree' }; });
-    let wh = null, diag = null;
-    const missing = [0, 1, 2, 3].filter((k) => !C[k]);
-    if (missing.length) {
-      wh = findWheels(meshes);
-      if (wh) {   // the tyres' quadrants the tree's wheels stand in are taken; each corner with no WHEEL_ dummy takes one that is left
-        const used = new Set(); for (const c of C) if (c) { let best = -1, bd = Infinity; wh.C.forEach((d, q) => { const x = Math.hypot(d.c[0] - c.w[0], d.c[2] - c.w[2]); if (x < bd) { bd = x; best = q; } }); used.add(best); }
-        const free = [0, 1, 2, 3].filter((q) => !used.has(q)), map = [-1, -1, -1, -1];
-        missing.forEach((k, i) => { const q = free[i]; if (q === undefined) return; map[q] = k; const d = wh.C[q], a = tree && tree[k];   // a carrier the tree has keeps its own pivot
-          C[k] = { w: d.c.slice(), axis: [1, 0, 0], r: d.r, piv: a && a.pivot ? [a.pivot[0], a.pivot[2]] : [d.c[0], d.c[2]], from: 'drum' }; });
-        diag = meshes.map((o) => classify(o.geometry, wh, map));
-      }
-    }
-    if (C.every((c) => !c)) return null;
-    for (let k = 0; k < 4; k++) if (!C[k]) C[k] = { w: [0, 0, 0], axis: [1, 0, 0], r: 1, piv: [0, 0], from: null };
-    const fwd = tree ? ((C[0].w[2] + C[1].w[2]) / 2 >= (C[2].w[2] + C[3].w[2]) / 2 ? 1 : -1) : wh.fwd;
-    return { C, fwd, diag };
-  }
-  // the four wheels from the tyres (the core gives a tyre roughness 0.88): per quadrant the axle's centre, radius and half width; the narrower pair is
-  // the front, which gives the nose's side (fwd). null when the car has no four. Only for a corner with no WHEEL_ dummy
-  function findWheels(meshes) {
-    const tyres = meshes.filter((o) => o.material && o.material.roughness === 0.88); if (!tyres.length) return null;
-    const P = []; for (const o of tyres) { const a = o.geometry.attributes.position; for (let i = 0; i < a.count; i++) P.push([a.getX(i), a.getY(i), a.getZ(i)]); }
-    const mid = (k) => { let lo = Infinity, hi = -Infinity; for (const p of P) { lo = Math.min(lo, p[k]); hi = Math.max(hi, p[k]); } return (lo + hi) / 2; }, mx = mid(0), mz = mid(2);
-    const C = [0, 1, 2, 3].map((q) => { const b = [[Infinity, -Infinity], [Infinity, -Infinity], [Infinity, -Infinity]]; let n = 0;
-      for (const p of P) if ((p[0] > mx) === !!(q & 1) && (p[2] > mz) === !!(q & 2)) { n++; for (let k = 0; k < 3; k++) { b[k][0] = Math.min(b[k][0], p[k]); b[k][1] = Math.max(b[k][1], p[k]); } }
-      return n ? { c: b.map((x) => (x[0] + x[1]) / 2), r: (b[1][1] - b[1][0]) / 2, hw: (b[0][1] - b[0][0]) / 2, n } : null; });
-    if (!C.every(Boolean)) return null;
-    const wFront = C[2].hw + C[3].hw, wBack = C[0].hw + C[1].hw;   // q & 2: the +z pair
-    return { C, mx, mz, fwd: wFront < wBack ? 1 : (wFront > wBack ? -1 : 1), key: JSON.stringify(C.map((c) => [...c.c, c.r, c.hw].map((x) => +x.toFixed(4)))) };
-  }
-  // THE DRUM RULE, for a corner with no WHEEL_ dummy: each vertex's part in the wheels, into the attribute aWheel (1 + k the wheel of corner k, 5 + k its
-  // mount), for the tyre quadrants map names (map[q] = k, or -1 to leave): a piece wholly inside the quadrant's drum is the wheel; a small piece partly
-  // inside it, beside the wheel, its mount. Pieces are the geometry's connected parts (by its triangles, and by vertices at one place, which a mesh
-  // splits at its seams). A piece the tree placed in a wheel, or in another corner, is left as it is; one the tree hung under this corner's carrier may
-  // be its wheel (a car with SUSP_xx and no WHEEL_xx hangs the wheel there), and is kept the carrier when it is not. Kept on the geometry, once a set
-  // of wheels and a map
-  const DRUM_X = 0.03, DRUM_R = 0.02, MOUNT_PAD = 0.25, MOUNT_UP = 3;   // m; m; m round the wheel a mount stays within; its top, in radii above the axle
-  function classify(geo, wh, map) {
-    const key = wh.key + '|' + map.join(',');
-    if (geo.userData.aWheelOf === key) return geo.userData.aWheelDiag;
-    const pos = geo.attributes.position, n = pos.count, idx = geo.index, par = new Int32Array(n), had = geo.attributes.aWheel ? geo.attributes.aWheel.array : null;
-    for (let i = 0; i < n; i++) par[i] = i;
-    const find = (a) => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; }, join = (a, b) => { a = find(a); b = find(b); if (a !== b) par[a] = b; };
-    if (idx) for (let t = 0; t + 2 < idx.count; t += 3) { join(idx.getX(t), idx.getX(t + 1)); join(idx.getX(t), idx.getX(t + 2)); }
-    else for (let t = 0; t + 2 < n; t += 3) { join(t, t + 1); join(t, t + 2); }
-    const at = new Map(); for (let i = 0; i < n; i++) { const k = Math.round(pos.getX(i) * 1e4) + ',' + Math.round(pos.getY(i) * 1e4) + ',' + Math.round(pos.getZ(i) * 1e4); const j = at.get(k); if (j === undefined) at.set(k, i); else join(i, j); }
-    const parts = new Map();
-    for (let i = 0; i < n; i++) { const r = find(i); let p = parts.get(r); if (!p) parts.set(r, p = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity], n: 0, all: true, any: false, placed: false });
-      const v = [pos.getX(i), pos.getY(i), pos.getZ(i)]; p.n++; if (had && had[i]) (p.tags || (p.tags = new Set())).add(had[i]); for (let k = 0; k < 3; k++) { p.lo[k] = Math.min(p.lo[k], v[k]); p.hi[k] = Math.max(p.hi[k], v[k]); } }
-    for (const p of parts.values()) { const cx = (p.lo[0] + p.hi[0]) / 2, cz = (p.lo[2] + p.hi[2]) / 2; p.q = (cx > wh.mx ? 1 : 0) + (cz > wh.mz ? 2 : 0);
-      p.placed = !!p.tags && [...p.tags].some((h) => h < 4.5 || map[p.q] !== h - 5); }
-    const drum = (i, C) => { const dy = pos.getY(i) - C.c[1], dz = pos.getZ(i) - C.c[2], R = C.r + DRUM_R; return Math.abs(pos.getX(i) - C.c[0]) <= C.hw + DRUM_X && dy * dy + dz * dz <= R * R; };
-    for (let i = 0; i < n; i++) { const p = parts.get(find(i)), inside = drum(i, wh.C[p.q]); p.all = p.all && inside; p.any = p.any || inside; }
-    const near = (p) => { const C = wh.C[p.q]; return p.lo[0] >= C.c[0] - C.hw - MOUNT_PAD && p.hi[0] <= C.c[0] + C.hw + MOUNT_PAD && p.lo[2] >= C.c[2] - C.r - MOUNT_PAD && p.hi[2] <= C.c[2] + C.r + MOUNT_PAD
-      && p.lo[1] >= C.c[1] - C.r - DRUM_R && p.hi[1] <= C.c[1] + MOUNT_UP * C.r; };
-    const d = { n, wheel: 0, mount: 0, refused: [] };
-    for (const p of parts.values()) { const k = map[p.q]; p.cls = null; if (p.placed || k < 0) continue;
-      p.cls = p.all ? 1 + k : (p.any && near(p) ? 5 + k : null); if (p.cls) { if (p.cls > 4) d.mount++; else d.wheel++; }
-      else if (p.any) { const C = wh.C[p.q], f = (a, b) => [+a.toFixed(2), +b.toFixed(2)];   // touched a drum, too big or too far to be its mount: kept on the car, and listed
-        d.refused.push({ q: p.q, n: p.n, x: f(p.lo[0] - C.c[0], p.hi[0] - C.c[0]), y: f(p.lo[1] - C.c[1], p.hi[1] - C.c[1]), z: f(p.lo[2] - C.c[2], p.hi[2] - C.c[2]), r: +C.r.toFixed(2) }); } }
-    const cls = new Float32Array(n); for (let i = 0; i < n; i++) { const c = parts.get(find(i)).cls; cls[i] = c === null ? (had ? had[i] : 0) : c; }
-    geo.setAttribute('aWheel', new THREE.BufferAttribute(cls, 1)); geo.userData.aWheelOf = key; geo.userData.aWheelDiag = d;
-    return d;
+    if (!tree || tree.every((a) => !a || !a.wheel)) return null;
+    const C = tree.map((a) => { if (!a || !a.wheel) return { w: [0, 0, 0], axis: [1, 0, 0], r: 1, piv: [0, 0], from: null };
+      const ax = a.wheel.axis, sg = ax[0] < 0 ? -1 : 1, o = a.wheel.o;
+      return { w: o.slice(), axis: ax.map((x) => x * sg), r: a.wheel.r, piv: [o[0], o[2]], from: 'tree' }; });
+    const still = ['LF', 'RF', 'LR', 'RR'].filter((n, k) => !C[k].from);
+    const z = (ks) => { const h = ks.filter((k) => C[k].from); return h.length ? h.reduce((s, k) => s + C[k].w[2], 0) / h.length : null; }, zf = z([0, 1]), zr = z([2, 3]);
+    return { C, still, fwd: zf === null || zr === null || zf >= zr ? 1 : -1 };
   }
   // a car's wheels moved, as a position function: a wheel rolled about its own axle (through its centre), then a wheel and its mount turned about the
   // corner's vertical steer axis, each corner by its own uniforms. The normal is turned with it (normalLocal, as three's skinning does), unless
@@ -320,7 +263,6 @@ export function mirrorPiece(ctx) {
   // ---- each frame: the travel, the place streamed past, the trail along the path ----
   const S1 = new THREE.Vector3(), PS = [0, 0, 0, 0], tv = { psi: null, x: 0, z: 0 };
   const PC = new THREE.Vector3(), PE = new THREE.Vector3(), sm = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
-  const WMAX = 14;   // rad/s: the wheels' cap (a 30 fps clip strobes above it)
   // the car's state `ago` seconds back, from its own record [t, angle, x, z, travel]; before the record began it went straight on
   const past = (rec, ago, o) => { const h = rec.trail, t = rec.trailT - ago, fw = rec.mir ? rec.mir.fwd : 1;
     if (t <= h[0][0]) { const e = h[0], b = e[0] - t; o[0] = e[1]; o[1] = e[2] - SPEED * fw * Math.sin(e[4]) * b; o[2] = e[3] - SPEED * fw * Math.cos(e[4]) * b; o[3] = e[4]; return o; }
@@ -329,11 +271,13 @@ export function mirrorPiece(ctx) {
     o[0] = p[1] + (q[1] - p[1]) * f; o[1] = p[2] + (q[2] - p[2]) * f; o[2] = p[3] + (q[3] - p[3]) * f; o[3] = p[4] + (q[4] - p[4]) * f; return o; };
   let lastPsi = 0;
   // each wheel points along the way its own contact patch moves (the travel plus the car's turn, his drag included: omega is the drawn angle's rate),
-  // slewed as the servo slews (wheelsteer.js), and rolls at its speed along where it points
+  // slewed as the servo slews (wheelsteer.js), and rolls at its speed along where it points over its radius, uncapped; a still corner (no WHEEL_ dummy)
+  // neither steers nor rolls
   function steerWheels(m, th, dt) {
     const omega = m.thPrev === null ? 0 : (th - m.thPrev) / dt; m.thPrev = th; const lag = tv.psi - th, ys = m.yaws || [null, null, null, null];
-    m.yaws = m.rs.map((r, q) => { const t = STEER.target({ speed: SPEED, fwd: m.fwd, lag, omega, r }), y = STEER.slew(ys[q], t.yaw, dt), a = y === null ? 0 : y;
-      m.uYaw[q].value = a; m.uSpin[q].value += Math.max(-WMAX, Math.min(WMAX, m.fwd * (t.vx * Math.sin(a) + t.vz * Math.cos(a)) / m.cs.C[q].r)) * dt;
+    m.yaws = m.rs.map((r, q) => { if (!m.cs.C[q].from) return null;
+      const t = STEER.target({ speed: SPEED, fwd: m.fwd, lag, omega, r }), y = STEER.slew(ys[q], t.yaw, dt), a = y === null ? 0 : y;
+      m.uYaw[q].value = a; m.uSpin[q].value += m.fwd * (t.vx * Math.sin(a) + t.vz * Math.cos(a)) / m.cs.C[q].r * dt;
       return y; });
     m.omega = omega;
   }

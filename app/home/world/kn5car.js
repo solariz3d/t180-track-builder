@@ -117,20 +117,23 @@ function mergeByMaterial(meshes, tagOf) {
   return { groups, bounds: lo ? { lo, hi } : null };
 }
 
-// A CAR'S WHEEL ASSEMBLY from its own node tree (L361 A, his 16:32: "each t-180 has different wheel assembly to get correct for the wheels turning
-// without ruining the design of how they should turn"). AC animates a car by the standard dummies at each corner (LF, RF, LR, RR): what hangs under
-// WHEEL_xx spins about that dummy's axle; what hangs under HUB_xx or SUSP_xx is the corner's carrier, which steers and never spins; the rest is the
-// body. Each modeller's split is honoured by reading where each mesh hangs, never by guessing from its shape.
-//   corners: [{ name, wheel: { o, axis, r, meshes, verts } | null, hub: { o, meshes, verts } | null, susp: { o, meshes, verts } | null, pivot, dupes }]
+// A CAR'S WHEEL ASSEMBLY from its own node tree, as AC moves it (L361 A; his 16:32 "each t-180 has different wheel assembly to get correct for the
+// wheels turning without ruining the design of how they should turn", and his 17:13 "all wheels on all cars need to be redone completely"). AC moves
+// two standard dummies at each corner (LF, RF, LR, RR) from its physics, and no script draws a wheel: SUSP_xx is the corner's swivel body, which
+// steers and never spins; WHEEL_xx is the same steer plus the wheel's roll about that dummy's own x (its axle). The car's swivel hinge is vertical
+// through the corner's own centre (its suspension file: HJ0=SWIVEL_HINGE at x 0, z 0 of the corner), so a corner steers about the vertical line
+// through its WHEEL_ dummy's origin, whatever its SUSP_ dummy's place. A corner with no WHEEL_ dummy has no centre to steer about and stays still,
+// its SUSP_ parts with it. Nothing else moves: a HUB_ or any other dummy is the body's. Each mesh is placed by where it hangs, never by its shape.
+//   corners: [{ name, wheel: { o, axis, r, meshes, verts } | null, susp: { o, meshes, verts } | null, pivot, dupes }]
 //     in the order LF, RF, LR, RR; o a dummy's origin, axis the wheel dummy's own x (its axle), r the farthest shown vertex under it from that axle,
-//     pivot the corner's steer axis (vertical, through the hub's origin, else the suspension's, else the wheel's; null with none); a dummy missing is
-//     null, and a name seen twice keeps the first and counts the rest in dupes
-//   tagOf(mesh) -> 0 the body, 1 + k a wheel's, 5 + k its carrier's (k the corner's place in LF, RF, LR, RR): the deepest of the corner dummies on the
-//     mesh's path, a wheel's winning over its carrier's wherever it hangs
-const CORNERS = ['LF', 'RF', 'LR', 'RR'], PART = /^(WHEEL|HUB|SUSP)_(LF|RF|LR|RR)$/i;
+//     pivot the corner's steer axis (the vertical line through the wheel's origin; null with no WHEEL_ dummy, the corner still); a dummy missing is
+//     null, a name seen twice keeps the first and counts the rest in dupes, and a still corner's susp counts nothing (its parts are the body's)
+//   tagOf(mesh) -> 0 the body, 1 + k a wheel's, 5 + k its swivel's (k the corner's place in LF, RF, LR, RR): the deepest WHEEL_ dummy on the mesh's
+//     path, else the deepest SUSP_ dummy of a corner that has a wheel, else the body
+const CORNERS = ['LF', 'RF', 'LR', 'RR'], PART = /^(WHEEL|SUSP)_(LF|RF|LR|RR)$/i;
 function assemblyOf(car) {
   if (!car || !Array.isArray(car.dummies) || !Array.isArray(car.meshes)) throw new Kn5Error('assemblyOf: a car from readCar (dummies and meshes) is needed');
-  const corners = CORNERS.map((name) => ({ name, wheel: null, hub: null, susp: null, pivot: null, dupes: 0 }));
+  const corners = CORNERS.map((name) => ({ name, wheel: null, susp: null, pivot: null, dupes: 0 }));
   for (const d of car.dummies) {
     const k = PART.exec(d.name); if (!k) continue;
     const c = corners[CORNERS.indexOf(k[2].toUpperCase())], kind = k[1].toLowerCase(), m = d.m;
@@ -141,10 +144,10 @@ function assemblyOf(car) {
   }
   const tagOf = (mesh) => {
     const segs = String(mesh.path || '').split('/');
-    for (const want of ['WHEEL', null]) for (let i = segs.length - 1; i >= 0; i--) {
-      const k = PART.exec(segs[i]); if (!k) continue; const kind = k[1].toUpperCase();
-      if (want === 'WHEEL' ? kind !== 'WHEEL' : kind === 'WHEEL') continue;
-      const q = CORNERS.indexOf(k[2].toUpperCase()); return (kind === 'WHEEL' ? 1 : 5) + q;
+    for (const want of ['WHEEL', 'SUSP']) for (let i = segs.length - 1; i >= 0; i--) {
+      const k = PART.exec(segs[i]); if (!k || k[1].toUpperCase() !== want) continue;
+      const q = CORNERS.indexOf(k[2].toUpperCase()); if (!corners[q].wheel) continue;
+      return (want === 'WHEEL' ? 1 : 5) + q;
     }
     return 0;
   };
@@ -154,16 +157,10 @@ function assemblyOf(car) {
     if (t <= 4) { const w = c.wheel; w.meshes++; w.verts += n;
       for (let i = 0; i < n; i++) { const d = [x.positions[i * 3] - w.o[0], x.positions[i * 3 + 1] - w.o[1], x.positions[i * 3 + 2] - w.o[2]], a = d[0] * w.axis[0] + d[1] * w.axis[1] + d[2] * w.axis[2];
         const r = Math.hypot(d[0] - a * w.axis[0], d[1] - a * w.axis[1], d[2] - a * w.axis[2]); if (r > w.r) w.r = r; } }
-    else { const on = segsKind(x.path, c.name); const p = c[on] || c.hub || c.susp; p.meshes++; p.verts += n; }
+    else { c.susp.meshes++; c.susp.verts += n; }
   }
-  for (const c of corners) { const p = c.hub || c.susp || c.wheel; c.pivot = p ? p.o.slice() : null; }
+  for (const c of corners) c.pivot = c.wheel ? c.wheel.o.slice() : null;
   return { corners, tagOf };
-}
-// which carrier dummy (hub or susp) a mesh hangs under, deepest first, for a corner
-function segsKind(path, corner) {
-  const segs = String(path || '').split('/');
-  for (let i = segs.length - 1; i >= 0; i--) { const k = PART.exec(segs[i]); if (k && k[2].toUpperCase() === corner && k[1].toUpperCase() !== 'WHEEL') return k[1].toLowerCase(); }
-  return 'hub';
 }
 
 const api = { readCar, skinOverrides, mergeByMaterial, assemblyOf, Kn5Error };
