@@ -23,7 +23,7 @@
 //
 // THE LOOK CHANGE IS A SWAP (the plan's item 5): one environment target for the session, refilled from the new look's sky; every texture the
 // materials read is a node whose value is swapped; so no material is rebuilt (the prototype rebuilt every one: 78-112 ms a change).
-// SSR runs at half resolution above 1080 rows. Reduced motion: the camera cuts instead of gliding, and the chosen car does not turn by itself.
+// It draws at the display's pixel ratio, capped (pixels.js, L325); SSR runs at half resolution above 1080 real rows. Reduced motion: the camera cuts instead of gliding, and the chosen car does not turn by itself.
 //
 //   const world = document.createElement('t180-world');   // then put it where the Drive page's world goes, and:
 //   await customElements.whenDefined('t180-world'); world.connect({ home, invoke, active })
@@ -45,8 +45,9 @@ import { H, R, ringRadius, frameAt, slotPhi, toWorld, buildSlot, CAM_LOCAL, TARG
 import './kn5car.js';
 import './carcache.js';
 import './loop.js';
+import './pixels.js';
 
-const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop } = window.T180WorldLoop;
+const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop } = window.T180WorldLoop, { fit, watchRatio } = window.T180WorldPixels;
 const HERE = (p) => new URL(p, import.meta.url).href;
 
 // ---- the glide (his 13:51; the librarian's spec 19:52Z). Every value a named constant, the same as the prototype's tuned ones ----
@@ -76,8 +77,6 @@ export const NEAR = 2;              // cars either side of the chosen one read b
 export const SHARP = 1;             // cars either side of the chosen one that wear their full pictures (after the first frame; the chosen one always)
 export const SMALL_SIDE = 1024;     // px, the small copy's longest side (4096 x 4096 x 32-bit: 67.1 MB -> 4.2 MB)
 const SMALL = '\u0001small';        // a small set's skin id in the cache (carcache.js keys a skin by its id; this byte is in no folder name)
-export const PIXEL_RATIO = 1;       // the world draws at CSS pixels (the timing table's sizes); the mode's text stays sharp at the page's own ratio
-export const SSR_HALF_ABOVE = 1080; // rows: SSR at half resolution above this (the plan's item 5)
 const LOOKS_FALLBACK = 'hub';
 
 // ---- textures: a car texture's bytes (DDS from the kn5 or a skin, or a skin's png/jpg) to a three texture, block-compressed where it can ----
@@ -199,7 +198,6 @@ class T180World extends HTMLElement {
 
     const canvas = document.createElement('canvas'); canvas.style.cssText = 'display:block;width:100%;height:100%'; this.append(canvas);
     const renderer = this._renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', trackTimestamp: !!window.__T180_WORLD_TIMING__ });
-    renderer.setPixelRatio(PIXEL_RATIO);
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
     await this._step('renderer.init', () => renderer.init());
     const bc = (() => { try { return renderer.hasFeature('texture-compression-bc'); } catch (e) { return false; } })();
@@ -465,8 +463,9 @@ class T180World extends HTMLElement {
     pp.outputNode = vec4(mix(col.rgb.mul(reflT.g), ssrPass.rgb, clamp(ssrPass.a.mul(reflT.r).mul(1.2), 0, 1)), col.a);
     const size = () => {
       const w = Math.max(1, this.clientWidth), h = Math.max(1, this.clientHeight);
-      renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); ssrPass.resolutionScale = h * PIXEL_RATIO > SSR_HALF_ABOVE ? 0.5 : 1;
-      W.size = [w, h];
+      const f = fit(renderer, { dpr: window.devicePixelRatio, w, h });   // L325: the display's ratio, capped; SSR's half rule on real rows (pixels.js)
+      camera.aspect = w / h; camera.updateProjectionMatrix(); ssrPass.resolutionScale = f.ssr;
+      W.size = [w, h]; W.ratio = f.ratio;
     };
     size(); placeCamera();
     const render = () => pp.render();
@@ -527,6 +526,7 @@ class T180World extends HTMLElement {
     this._stopLoop = () => loop.stop();
     this.show(this._shown); loop.start();
     const sizeWatch = new ResizeObserver(size); sizeWatch.observe(this); this._cleanup.push(() => sizeWatch.disconnect(), () => cache.keep([]));
+    this._cleanup.push(watchRatio(window, () => size()));   // another monitor, or Windows' scaling changed: the CSS size may not change, so the ratio is watched itself
 
     // every look made ready in the idle time after the open: its pictures on the GPU and its environment made, one look a task, so a change is a swap
     W.looksWarm = (async () => {
