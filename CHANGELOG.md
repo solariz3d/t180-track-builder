@@ -14,6 +14,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **Content Manager's little "Waiting…" window no longer shows over the hub when you press DRIVE.** The hub's own loading screen is the one you see while the race loads. Content Manager still starts the race underneath, exactly as before; only its small waiting window is hidden, by that window alone, until the game's window is up. Every other Content Manager window still shows: if the launch fails, the same window comes back at once with Content Manager's error in it, and if the game has not opened within 20 seconds it comes back as it was. Nothing is hidden when Content Manager runs in another language, since the window is found by its English title. To undo it, take out the one `cm_wait::start` line in `launch_race`.
+
 - **The 3D world draws at your display's resolution.** On a screen scaled above 100 % in Windows (a laptop at 150 %, say), the world was drawn at the lower resolution Windows uses for layout and stretched up, so the cars looked soft next to the sharp text. It now draws at the screen's own pixels up to 150 % (a screen scaled higher draws at 150 %, which keeps the frame time in hand), and follows the window to another monitor or a change of Windows' scaling. At 100 % nothing changes. Anti-aliasing is still off; whether it is needed is judged on this first.
 
 - **A slower glide between cars.** Moving to the next car now takes about a second (it was half a second), a little longer for each car further on, and never more than 1.6 seconds, so there is time to watch it. When Windows asks for reduced motion, the view still cuts straight to the car.
