@@ -86,7 +86,8 @@ function normLayouts(t) {
     const id = l.id == null ? null : str(l.id);
     if (out.some((x) => x.id === id)) continue;
     const pit = int(l.pitboxes);
-    out.push({ id, name: str(l.name) || id || str(t.name) || 'Default', pitboxes: pit && pit > 0 ? pit : null, length: l.length == null || l.length === '' ? null : String(l.length).trim(), preview: still(l.preview) || still(l.outline), previewPath: pathOf(l.preview) || pathOf(l.outline) });
+    out.push({ id, name: str(l.name) || id || str(t.name) || 'Default', pitboxes: pit && pit > 0 ? pit : null, length: l.length == null || l.length === '' ? null : String(l.length).trim(), preview: still(l.preview) || still(l.outline), previewPath: pathOf(l.preview) || pathOf(l.outline),
+      outline: still(l.outline), outlinePath: pathOf(l.outline) });   // the outline on its own too, for the loading screen (L329, loading/loading.js)
   }
   if (!out.length) { const pit = int(t.pitboxes); out.push({ id: null, name: str(t.name) || 'Default', pitboxes: pit && pit > 0 ? pit : null, length: null, preview: still(t.preview), previewPath: pathOf(t.preview) }); }
   return out;
