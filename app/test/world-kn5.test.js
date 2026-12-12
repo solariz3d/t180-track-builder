@@ -100,3 +100,53 @@ test('a car with no shown mesh merges to nothing, with no bounds', () => {
   assert.deepEqual(mergeByMaterial([]), { groups: [], bounds: null });
   assert.deepEqual(mergeByMaterial([part(0, [[1, 1, 1], [1, 1, 1], [1, 1, 1]], false)]), { groups: [], bounds: null });
 });
+// ---- L361 (his 16:32): the car's wheel assembly from its own node tree, as AC animates it: under WHEEL_xx spins, under SUSP_xx or HUB_xx steers ----
+const { assemblyOf } = require('../home/world/kn5car.js');
+const tr = (t) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, t[0], t[1], t[2], 1];
+const box = (name, material, P) => mesh(name, material, P.flat(), P.flatMap(() => [0, 1, 0]), P.flatMap(() => [0, 0]), [0, 1, 2]);
+// LF: a suspension (moved) holding a wheel (moved again) with a tyre, and a mount of its own; RR: a wheel with no suspension, named in lower case;
+// RF: a suspension with nothing under it; LR: no dummy at all. A body mesh at the root
+function assemblyScene() {
+  return { textures: [], materials: [{ name: 'm', shader: 'ksPerPixel', alphaBlend: 0, alphaTested: false, depthMode: 0, props: [], samplers: [] }],
+    root: { type: 'dummy', name: 'car', matrix: I16.slice(), children: [
+      box('body', 0, [[0, 0.5, 0], [1, 0.5, 0], [0, 0.5, 1]]),
+      { type: 'dummy', name: 'SUSP_LF', matrix: tr([0.8, 0.4, 1.4]), children: [
+        box('mount', 0, [[0, 0.3, 0], [0.1, 0.3, 0], [0, 0.5, 0.1]]),
+        { type: 'dummy', name: 'WHEEL_LF', matrix: tr([0.05, 0, 0]), children: [box('tyre', 0, [[0, 0.35, 0], [0, -0.35, 0], [0.1, 0, 0.36]])] } ] },
+      { type: 'dummy', name: 'SUSP_RF', matrix: tr([-0.8, 0.4, 1.4]), children: [] },
+      { type: 'dummy', name: 'wheel_rr', matrix: tr([-0.8, 0.4, -1.4]), children: [box('tyre_rr', 0, [[0, 0.3, 0], [0, -0.3, 0], [0, 0, 0.3]])] },
+    ] } };
+}
+test('readCar lists every dummy with its world matrix: its own times its parents\'', () => {
+  const car = readCar(bytesOf(writeKn5(assemblyScene())));
+  const w = car.dummies.find((d) => d.name === 'WHEEL_LF');
+  assert.deepEqual(car.dummies.map((d) => d.name), ['car', 'SUSP_LF', 'WHEEL_LF', 'SUSP_RF', 'wheel_rr']);
+  assert.equal(w.path, '/car/SUSP_LF');
+  assert.deepEqual(w.m.slice(12, 15).map((x) => +x.toFixed(5)), [0.85, 0.4, 1.4]);
+});
+test('a mesh under a WHEEL_ dummy is that corner\'s wheel, under its SUSP_ only its carrier, elsewhere the body', () => {
+  const car = readCar(bytesOf(writeKn5(assemblyScene()))), { tagOf } = assemblyOf(car), by = (n) => tagOf(car.meshes.find((m) => m.name === n));
+  assert.equal(by('tyre'), 1, 'LF wheel (1 + 0), though it also hangs under SUSP_LF');
+  assert.equal(by('mount'), 5, 'LF carrier (5 + 0)');
+  assert.equal(by('tyre_rr'), 4, 'RR wheel (1 + 3), its dummy named in lower case');
+  assert.equal(by('body'), 0);
+});
+test('each corner: the wheel\'s origin, axle and radius, the steer axis through the carrier, a missing dummy null', () => {
+  const { corners } = assemblyOf(readCar(bytesOf(writeKn5(assemblyScene()))));
+  const [lf, rf, lr, rr] = corners, r5 = (a) => a.map((x) => +x.toFixed(5));
+  assert.deepEqual(corners.map((c) => c.name), ['LF', 'RF', 'LR', 'RR']);
+  assert.deepEqual(r5(lf.wheel.o), [0.85, 0.4, 1.4]); assert.deepEqual(r5(lf.wheel.axis), [1, 0, 0]);
+  assert.equal(+lf.wheel.r.toFixed(5), 0.36, 'the farthest vertex from the axle, along it ignored');
+  assert.deepEqual([lf.wheel.meshes, lf.wheel.verts, lf.susp.meshes, lf.susp.verts], [1, 3, 1, 3]);
+  assert.deepEqual(r5(lf.pivot), [0.8, 0.4, 1.4], 'the steer axis through the suspension, not the wheel');
+  assert.equal(rf.wheel, null); assert.deepEqual([rf.susp.meshes, rf.susp.verts], [0, 0]); assert.deepEqual(r5(rf.pivot), [-0.8, 0.4, 1.4]);
+  assert.deepEqual([lr.wheel, lr.hub, lr.susp, lr.pivot], [null, null, null, null], 'no dummy: nothing, for the drum rule to take');
+  assert.deepEqual(r5(rr.pivot), [-0.8, 0.4, -1.4], 'no carrier: the wheel\'s own origin');
+});
+test('the merge carries each vertex\'s tag when asked, and only then; a tag that is not a function is refused', () => {
+  const car = readCar(bytesOf(writeKn5(assemblyScene()))), { tagOf } = assemblyOf(car), m = mergeByMaterial(car.meshes, tagOf);
+  assert.deepEqual([...m.groups[0].wheel], [0, 0, 0, 5, 5, 5, 1, 1, 1, 4, 4, 4]);
+  assert.equal(mergeByMaterial(car.meshes).groups[0].wheel, undefined);
+  assert.throws(() => mergeByMaterial(car.meshes, 'no'), /tagOf must be a function/);
+  assert.throws(() => assemblyOf({ meshes: [] }), /a car from readCar/);
+});

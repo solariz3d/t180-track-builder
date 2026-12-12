@@ -18,6 +18,8 @@
 //
 // mirrorPiece(ctx) -> { sky(d), setPresence(v), dress(slot, rec), attach(slot, rec, fresh), setFrame(x, z, rotY), frame(), wear(slot, group, rec) -> spin,
 //   tick(dt, camera, slot, rec), feedback(scenePass, col), feedbackStep(dt, camera, slot), cullAll(on), at(), atSlot(), travel(), info(), dispose() }
+import * as STEER from './wheelsteer.js';   // L361 mirror2: where each wheel points (his 16:13)
+
 export function mirrorPiece(ctx) {
   const { THREE, TSL, uT, uFlash, VIEW, GOLD_LOCAL, ABOVE, uFlow, wM, renderer } = ctx;
   const SPEED = 20, MLAG = 3;                                           // m/s; s
@@ -147,7 +149,7 @@ export function mirrorPiece(ctx) {
     const sg = slot.sg; rec.holder.add(root); at = rec; atSlot = slot;
     if (rec.mir) rec.mir.echo.visible = true;
     setFrame(sg.position.x, sg.position.z, sg.rotation.y);
-    if (fresh) { rec.trail = []; tv.psi = null; }   // an arrival: the car's past starts here, and its travel from where it points
+    if (fresh) { rec.trail = []; tv.psi = null; if (rec.mir) rec.mir.thPrev = null; }   // an arrival: the car's past starts here, and its travel from where it points (and its wheels' turn from now)
   }
   // the frame the sky and the glass are read in (the flight turns it from one car's to the next under the white-out)
   function setFrame(x, z, rotY) { uFrame.value.set(x, z, Math.cos(rotY), Math.sin(rotY)); }
@@ -180,39 +182,133 @@ export function mirrorPiece(ctx) {
     auraMat.opacityNode = float(1).sub(pow(fr, 3)).mul(0.62).mul(uP); auraMat.depthNode = behind(); auraMat.clippingPlanes = [ABOVE]; }
 
   // ---- wear: a car group put on a slot (the core's wear, each skin and version). Its echoes and aura are built once a group; its wheels are found
-  // from its tyres (the core gives a tyre roughness 0.88). Returns the wheels' turn as a position function for the car's materials (or null) ----
+  // from the car's own node tree. Returns the wheels' turn as a position function for the car's materials (or null) ----
   function wear(slot, group, rec) {
     if (rec.mir && rec.mir.group === group) return rec.mir.spin;
     if (rec.mir) unwear(rec);
     const meshes = group.children.filter((o) => o.isMesh);
+    // THE WHEELS (L361 mirror2: his 16:05, 16:07, 16:13 and 16:32, "each t-180 has different wheel assembly to get correct for the wheels turning without
+    // ruining the design of how they should turn"). Where each piece hangs is read from the car's own node tree, as AC animates it (kn5car.js
+    // assemblyOf; world.js puts it on the geometry as aWheel and on the group as userData.assembly): what hangs under a corner's WHEEL_ dummy spins about
+    // that dummy's own axle and turns with the corner's steer; what hangs under its SUSP_ or HUB_ dummy (the swivel, the mount) turns with the steer and
+    // never spins; the body does neither. A corner turns about one vertical axis, through its hub's origin (else its suspension's, else its wheel's), so
+    // its pieces stay together. A corner with no WHEEL_ dummy falls back to the drum rule (classify, from the tyres) for that corner only, and says so
+    // (corners[k].from). Each wheel has its own steer and roll (wheelsteer.js; set in tick), read by the car's materials, its twin, echoes and aura
+    const cs = cornersOf(group, meshes);
+    let spin = null, uSpin = null, uYaw = null, ghostC = ghost, auraC = auraMat; const uM = TIMES.map(() => uniform(new THREE.Matrix4()));
+    if (cs) {
+      uSpin = [0, 1, 2, 3].map(() => uniform(0)); uYaw = [0, 1, 2, 3].map(() => uniform(0));
+      spin = wheelFn(cs, uSpin, uYaw);
+      // an echo is drawn from the raw position, its wheels moved, then stood by its own matrix: three stands an instance BEFORE a material's position
+      // function, so the wheels must be moved first (each of the K matrices is the instance's own, kept in uM by tick)
+      ghostC = ghost.clone(); const ii = float(instanceIndex), raw = spin(TSL.attribute('position', 'vec3'), false);
+      const stood = uM.map((u) => u.mul(vec4(raw, 1)).xyz);
+      ghostC.positionNode = stood.slice(0, -1).reduceRight((acc, p, k) => select(ii.lessThan(k + 0.5), p, acc), stood[stood.length - 1]);
+      auraC = auraMat.clone(); auraC.positionNode = spin(positionLocal.add(normalLocal.mul(AURA_W)));
+    }
     // the trail: one instanced mesh per car mesh, K echoes, above the water
     const echo = new THREE.Group(); echo.visible = rec === at; slot.sg.add(echo); const echoSets = [];
-    for (const o of meshes) { const im = new THREE.InstancedMesh(o.geometry, ghost, K); im.frustumCulled = false; im.renderOrder = 10; echo.add(im); echoSets.push(im); }
-    const auraMeshes = []; for (const o of meshes) { const a = new THREE.Mesh(o.geometry, auraMat); a.renderOrder = 11; o.add(a); auraMeshes.push(a); }
-    // THE WHEELS TURN. Per corner the axle's centre, radius and width; the narrower pair is taken for the front, which gives the nose's direction.
-    // Everything inside a wheel's drum turns about its axle (the rim, the tyre)
-    let wheel = null, fwd = 1, spin = null; const uWheel = uniform(0);
-    const tyres = meshes.filter((o) => o.material && o.material.roughness === 0.88);
-    if (tyres.length) { const P = []; for (const o of tyres) { const a = o.geometry.attributes.position; for (let i = 0; i < a.count; i++) P.push([a.getX(i), a.getY(i), a.getZ(i)]); }
-      const mid = (k) => { let lo = Infinity, hi = -Infinity; for (const p of P) { lo = Math.min(lo, p[k]); hi = Math.max(hi, p[k]); } return (lo + hi) / 2; }, mx = mid(0), mz = mid(2);
-      const C = [0, 1, 2, 3].map((q) => { const b = [[Infinity, -Infinity], [Infinity, -Infinity], [Infinity, -Infinity]]; let n = 0;
-        for (const p of P) if ((p[0] > mx) === !!(q & 1) && (p[2] > mz) === !!(q & 2)) { n++; for (let k = 0; k < 3; k++) { b[k][0] = Math.min(b[k][0], p[k]); b[k][1] = Math.max(b[k][1], p[k]); } }
-        return n ? { c: b.map((x) => (x[0] + x[1]) / 2), r: (b[1][1] - b[1][0]) / 2, hw: (b[0][1] - b[0][0]) / 2, n } : null; });
-      if (C.every(Boolean)) { const wFront = C[2].hw + C[3].hw, wBack = C[0].hw + C[1].hw;   // q & 2: the +z pair
-        fwd = wFront < wBack ? 1 : (wFront > wBack ? -1 : 1);
-        wheel = { r: C.reduce((s, c) => s + c.r, 0) / 4, fwd };
-        const V4 = C.map((c) => vec4(c.c[0], c.c[1], c.c[2], c.r)), HW = C.map((c) => float(c.hw));
-        spin = Fn(([p]) => { const r = p.x.greaterThan(mx), f = p.z.greaterThan(mz), c = select(f, select(r, V4[3], V4[2]), select(r, V4[1], V4[0])), hw = select(f, select(r, HW[3], HW[2]), select(r, HW[1], HW[0]));
-          const dy = p.y.sub(c.y), dz = p.z.sub(c.z), inside = abs(p.x.sub(c.x)).lessThan(hw.add(0.03)).and(dy.mul(dy).add(dz.mul(dz)).lessThan(c.w.add(0.02).mul(c.w.add(0.02))));
-          const cw = cos(uWheel), sw = sin(uWheel);
-          return select(inside, vec3(p.x, c.y.add(dy.mul(cw)).sub(dz.mul(sw)), c.z.add(dy.mul(sw)).add(dz.mul(cw))), p); }); } }
-    rec.mir = { group, echo, echoSets, auraMeshes, wheel, fwd, uWheel, spin, off: group.position.clone() };
+    for (const o of meshes) { const im = new THREE.InstancedMesh(o.geometry, ghostC, K); im.frustumCulled = false; im.renderOrder = 10; echo.add(im); echoSets.push(im); }
+    const auraMeshes = []; for (const o of meshes) { const a = new THREE.Mesh(o.geometry, auraC); a.renderOrder = 11; o.add(a); auraMeshes.push(a); }
+    const fwd = cs ? cs.fwd : 1, rs = cs ? cs.C.map((c) => [c.piv[0] + group.position.x, c.piv[1] + group.position.z]) : null;   // each corner's steer axis from the turn's centre
+    rec.mir = { group, echo, echoSets, auraMeshes, cs, fwd, rs, spin, uSpin, uYaw, uM, ghostC, auraC, yaws: null, thPrev: null, off: group.position.clone() };
     rec.trailT = rec.trailT || 0; rec.trail = [];
     return spin;
+  }
+  // the four corners (LF, RF, LR, RR from the tree; the drum's quadrants when the car has no tree): each its wheel's centre w, axle, radius r, steer
+  // axis piv ([x, z]) and where it came from ('tree', 'drum', or null: nothing hangs there, and its uniforms move nothing); fwd, the side the nose is
+  // on (+1 along +z); diag, the drum rule's sorting when it ran. null when nothing turns
+  function cornersOf(group, meshes) {
+    const as = group.userData.assembly, tree = Array.isArray(as) && as.length === 4 && meshes.length && meshes.every((o) => o.geometry.attributes.aWheel) ? as : null;
+    const C = [0, 1, 2, 3].map((k) => { const a = tree && tree[k]; if (!a || !a.wheel) return null; const ax = a.wheel.axis, sg = ax[0] < 0 ? -1 : 1;   // every axle one way, so every wheel rolls one way
+      return { w: a.wheel.o.slice(), axis: ax.map((x) => x * sg), r: a.wheel.r, piv: [a.pivot[0], a.pivot[2]], from: 'tree' }; });
+    let wh = null, diag = null;
+    const missing = [0, 1, 2, 3].filter((k) => !C[k]);
+    if (missing.length) {
+      wh = findWheels(meshes);
+      if (wh) {   // the tyres' quadrants the tree's wheels stand in are taken; each corner with no WHEEL_ dummy takes one that is left
+        const used = new Set(); for (const c of C) if (c) { let best = -1, bd = Infinity; wh.C.forEach((d, q) => { const x = Math.hypot(d.c[0] - c.w[0], d.c[2] - c.w[2]); if (x < bd) { bd = x; best = q; } }); used.add(best); }
+        const free = [0, 1, 2, 3].filter((q) => !used.has(q)), map = [-1, -1, -1, -1];
+        missing.forEach((k, i) => { const q = free[i]; if (q === undefined) return; map[q] = k; const d = wh.C[q], a = tree && tree[k];   // a carrier the tree has keeps its own pivot
+          C[k] = { w: d.c.slice(), axis: [1, 0, 0], r: d.r, piv: a && a.pivot ? [a.pivot[0], a.pivot[2]] : [d.c[0], d.c[2]], from: 'drum' }; });
+        diag = meshes.map((o) => classify(o.geometry, wh, map));
+      }
+    }
+    if (C.every((c) => !c)) return null;
+    for (let k = 0; k < 4; k++) if (!C[k]) C[k] = { w: [0, 0, 0], axis: [1, 0, 0], r: 1, piv: [0, 0], from: null };
+    const fwd = tree ? ((C[0].w[2] + C[1].w[2]) / 2 >= (C[2].w[2] + C[3].w[2]) / 2 ? 1 : -1) : wh.fwd;
+    return { C, fwd, diag };
+  }
+  // the four wheels from the tyres (the core gives a tyre roughness 0.88): per quadrant the axle's centre, radius and half width; the narrower pair is
+  // the front, which gives the nose's side (fwd). null when the car has no four. Only for a corner with no WHEEL_ dummy
+  function findWheels(meshes) {
+    const tyres = meshes.filter((o) => o.material && o.material.roughness === 0.88); if (!tyres.length) return null;
+    const P = []; for (const o of tyres) { const a = o.geometry.attributes.position; for (let i = 0; i < a.count; i++) P.push([a.getX(i), a.getY(i), a.getZ(i)]); }
+    const mid = (k) => { let lo = Infinity, hi = -Infinity; for (const p of P) { lo = Math.min(lo, p[k]); hi = Math.max(hi, p[k]); } return (lo + hi) / 2; }, mx = mid(0), mz = mid(2);
+    const C = [0, 1, 2, 3].map((q) => { const b = [[Infinity, -Infinity], [Infinity, -Infinity], [Infinity, -Infinity]]; let n = 0;
+      for (const p of P) if ((p[0] > mx) === !!(q & 1) && (p[2] > mz) === !!(q & 2)) { n++; for (let k = 0; k < 3; k++) { b[k][0] = Math.min(b[k][0], p[k]); b[k][1] = Math.max(b[k][1], p[k]); } }
+      return n ? { c: b.map((x) => (x[0] + x[1]) / 2), r: (b[1][1] - b[1][0]) / 2, hw: (b[0][1] - b[0][0]) / 2, n } : null; });
+    if (!C.every(Boolean)) return null;
+    const wFront = C[2].hw + C[3].hw, wBack = C[0].hw + C[1].hw;   // q & 2: the +z pair
+    return { C, mx, mz, fwd: wFront < wBack ? 1 : (wFront > wBack ? -1 : 1), key: JSON.stringify(C.map((c) => [...c.c, c.r, c.hw].map((x) => +x.toFixed(4)))) };
+  }
+  // THE DRUM RULE, for a corner with no WHEEL_ dummy: each vertex's part in the wheels, into the attribute aWheel (1 + k the wheel of corner k, 5 + k its
+  // mount), for the tyre quadrants map names (map[q] = k, or -1 to leave): a piece wholly inside the quadrant's drum is the wheel; a small piece partly
+  // inside it, beside the wheel, its mount. Pieces are the geometry's connected parts (by its triangles, and by vertices at one place, which a mesh
+  // splits at its seams). A piece the tree placed in a wheel, or in another corner, is left as it is; one the tree hung under this corner's carrier may
+  // be its wheel (a car with SUSP_xx and no WHEEL_xx hangs the wheel there), and is kept the carrier when it is not. Kept on the geometry, once a set
+  // of wheels and a map
+  const DRUM_X = 0.03, DRUM_R = 0.02, MOUNT_PAD = 0.25, MOUNT_UP = 3;   // m; m; m round the wheel a mount stays within; its top, in radii above the axle
+  function classify(geo, wh, map) {
+    const key = wh.key + '|' + map.join(',');
+    if (geo.userData.aWheelOf === key) return geo.userData.aWheelDiag;
+    const pos = geo.attributes.position, n = pos.count, idx = geo.index, par = new Int32Array(n), had = geo.attributes.aWheel ? geo.attributes.aWheel.array : null;
+    for (let i = 0; i < n; i++) par[i] = i;
+    const find = (a) => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; }, join = (a, b) => { a = find(a); b = find(b); if (a !== b) par[a] = b; };
+    if (idx) for (let t = 0; t + 2 < idx.count; t += 3) { join(idx.getX(t), idx.getX(t + 1)); join(idx.getX(t), idx.getX(t + 2)); }
+    else for (let t = 0; t + 2 < n; t += 3) { join(t, t + 1); join(t, t + 2); }
+    const at = new Map(); for (let i = 0; i < n; i++) { const k = Math.round(pos.getX(i) * 1e4) + ',' + Math.round(pos.getY(i) * 1e4) + ',' + Math.round(pos.getZ(i) * 1e4); const j = at.get(k); if (j === undefined) at.set(k, i); else join(i, j); }
+    const parts = new Map();
+    for (let i = 0; i < n; i++) { const r = find(i); let p = parts.get(r); if (!p) parts.set(r, p = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity], n: 0, all: true, any: false, placed: false });
+      const v = [pos.getX(i), pos.getY(i), pos.getZ(i)]; p.n++; if (had && had[i]) (p.tags || (p.tags = new Set())).add(had[i]); for (let k = 0; k < 3; k++) { p.lo[k] = Math.min(p.lo[k], v[k]); p.hi[k] = Math.max(p.hi[k], v[k]); } }
+    for (const p of parts.values()) { const cx = (p.lo[0] + p.hi[0]) / 2, cz = (p.lo[2] + p.hi[2]) / 2; p.q = (cx > wh.mx ? 1 : 0) + (cz > wh.mz ? 2 : 0);
+      p.placed = !!p.tags && [...p.tags].some((h) => h < 4.5 || map[p.q] !== h - 5); }
+    const drum = (i, C) => { const dy = pos.getY(i) - C.c[1], dz = pos.getZ(i) - C.c[2], R = C.r + DRUM_R; return Math.abs(pos.getX(i) - C.c[0]) <= C.hw + DRUM_X && dy * dy + dz * dz <= R * R; };
+    for (let i = 0; i < n; i++) { const p = parts.get(find(i)), inside = drum(i, wh.C[p.q]); p.all = p.all && inside; p.any = p.any || inside; }
+    const near = (p) => { const C = wh.C[p.q]; return p.lo[0] >= C.c[0] - C.hw - MOUNT_PAD && p.hi[0] <= C.c[0] + C.hw + MOUNT_PAD && p.lo[2] >= C.c[2] - C.r - MOUNT_PAD && p.hi[2] <= C.c[2] + C.r + MOUNT_PAD
+      && p.lo[1] >= C.c[1] - C.r - DRUM_R && p.hi[1] <= C.c[1] + MOUNT_UP * C.r; };
+    const d = { n, wheel: 0, mount: 0, refused: [] };
+    for (const p of parts.values()) { const k = map[p.q]; p.cls = null; if (p.placed || k < 0) continue;
+      p.cls = p.all ? 1 + k : (p.any && near(p) ? 5 + k : null); if (p.cls) { if (p.cls > 4) d.mount++; else d.wheel++; }
+      else if (p.any) { const C = wh.C[p.q], f = (a, b) => [+a.toFixed(2), +b.toFixed(2)];   // touched a drum, too big or too far to be its mount: kept on the car, and listed
+        d.refused.push({ q: p.q, n: p.n, x: f(p.lo[0] - C.c[0], p.hi[0] - C.c[0]), y: f(p.lo[1] - C.c[1], p.hi[1] - C.c[1]), z: f(p.lo[2] - C.c[2], p.hi[2] - C.c[2]), r: +C.r.toFixed(2) }); } }
+    const cls = new Float32Array(n); for (let i = 0; i < n; i++) { const c = parts.get(find(i)).cls; cls[i] = c === null ? (had ? had[i] : 0) : c; }
+    geo.setAttribute('aWheel', new THREE.BufferAttribute(cls, 1)); geo.userData.aWheelOf = key; geo.userData.aWheelDiag = d;
+    return d;
+  }
+  // a car's wheels moved, as a position function: a wheel rolled about its own axle (through its centre), then a wheel and its mount turned about the
+  // corner's vertical steer axis, each corner by its own uniforms. The normal is turned with it (normalLocal, as three's skinning does), unless
+  // withNormal is false: a pod turned 150 degrees and lit by its old normals read as grey glass, and a rolled wheel kept its light where it was
+  // (car#6's carrier, L361 mirror2). The echoes pass false: three has turned their normals by the instance already, and a wheel's turn after it
+  // would be in the wrong frame
+  function wheelFn(cs, uSpin, uYaw) {
+    const Wc = cs.C.map((c) => vec3(...c.w)), Ax = cs.C.map((c) => vec3(...c.axis)), Pv = cs.C.map((c) => vec2(...c.piv)), aWheel = TSL.attribute('aWheel', 'float');
+    const pick = (arr, q) => select(q.lessThan(0.5), arr[0], select(q.lessThan(1.5), arr[1], select(q.lessThan(2.5), arr[2], arr[3])));
+    const corner = () => { const v = aWheel, mount = v.greaterThan(4.5), on = v.greaterThan(0.5), q = select(mount, v.sub(5), v.sub(1));
+      return { mount, on, w: pick(Wc, q), ax: pick(Ax, q), pv: pick(Pv, q), a: pick(uSpin, q), y: pick(uYaw, q) }; };
+    const roll = (d, ax, a) => { const ca = cos(a), sa = sin(a); return d.mul(ca).add(TSL.cross(ax, d).mul(sa)).add(ax.mul(dot(ax, d)).mul(float(1).sub(ca))); };
+    const yawAbout = (d, y) => { const cy = cos(y), sy = sin(y); return vec3(d.x.mul(cy).add(d.z.mul(sy)), d.y, d.x.negate().mul(sy).add(d.z.mul(cy))); };
+    const move = Fn(([p]) => { const c = corner();
+      const rolled = select(c.on.and(c.mount.not()), roll(p.sub(c.w), c.ax, c.a).add(c.w), p), pv3 = vec3(c.pv.x, 0, c.pv.y);
+      return select(c.on, yawAbout(rolled.sub(pv3), c.y).add(pv3), rolled); });
+    const turnN = Fn(([n]) => { const c = corner(), rolled = select(c.on.and(c.mount.not()), roll(n, c.ax, c.a), n);
+      return select(c.on, yawAbout(rolled, c.y), rolled); });
+    return (p, withNormal = true) => (withNormal ? Fn(() => { const out = move(p).toVar(); normalLocal.assign(turnN(normalLocal)); return out; })() : move(p));
   }
   function unwear(rec) {
     const m = rec.mir; if (!m) return;
     m.echo.removeFromParent(); for (const im of m.echoSets) im.dispose();
+    if (m.ghostC !== ghost) m.ghostC.dispose(); if (m.auraC !== auraMat) m.auraC.dispose();
     for (const a of m.auraMeshes) a.removeFromParent();
     rec.mir = null;
   }
@@ -227,12 +323,21 @@ export function mirrorPiece(ctx) {
     const p = h[lo], q = h[hi], f = q[0] === p[0] ? 1 : Math.min(1, (t - p[0]) / (q[0] - p[0]));
     o[0] = p[1] + (q[1] - p[1]) * f; o[1] = p[2] + (q[2] - p[2]) * f; o[2] = p[3] + (q[3] - p[3]) * f; o[3] = p[4] + (q[4] - p[4]) * f; return o; };
   let lastPsi = 0;
+  // each wheel points along the way its own contact patch moves (the travel plus the car's turn, his drag included: omega is the drawn angle's rate),
+  // slewed as the servo slews (wheelsteer.js), and rolls at its speed along where it points
+  function steerWheels(m, th, dt) {
+    const omega = m.thPrev === null ? 0 : (th - m.thPrev) / dt; m.thPrev = th; const lag = tv.psi - th, ys = m.yaws || [null, null, null, null];
+    m.yaws = m.rs.map((r, q) => { const t = STEER.target({ speed: SPEED, fwd: m.fwd, lag, omega, r }), y = STEER.slew(ys[q], t.yaw, dt), a = y === null ? 0 : y;
+      m.uYaw[q].value = a; m.uSpin[q].value += Math.max(-WMAX, Math.min(WMAX, m.fwd * (t.vx * Math.sin(a) + t.vz * Math.cos(a)) / m.cs.C[q].r)) * dt;
+      return y; });
+    m.omega = omega;
+  }
   function tick(dt, camera, slot, rec) {
     if (!rec || !root || rec !== at) return; uP.value = rec.pres.value; const m = rec.mir;
     const held = !(dt > 0), th = slot.angle, fw = m ? m.fwd : 1;
     if (tv.psi === null) tv.psi = th;
     if (!held) { tv.psi += (th - tv.psi) * (1 - Math.exp(-dt / MLAG)); tv.x += SPEED * fw * Math.sin(tv.psi) * dt; tv.z += SPEED * fw * Math.cos(tv.psi) * dt;
-      if (m && m.wheel) m.uWheel.value += Math.max(-WMAX, Math.min(WMAX, SPEED * fw * Math.cos(tv.psi - th) / m.wheel.r)) * dt;
+      if (m && m.cs) steerWheels(m, th, dt);
       rec.trailT += dt; }
     if (!held || !rec.trail.length) { rec.trail.push([rec.trailT, th, tv.x, tv.z, tv.psi]); const keep = Math.max(TIMES[K - 1], R_CARS / WAVE) + 1; while (rec.trail.length > 2 && rec.trail[1][0] < rec.trailT - keep) rec.trail.shift(); }
     else rec.trail[rec.trail.length - 1][1] = th;   // a still: the car stands at the angle it was set to
@@ -249,7 +354,7 @@ export function mirrorPiece(ctx) {
       for (let k = 1; k <= K; k++) { const s = 1 + GROW * k; past(rec, TIMES[k - 1], PS);
         S1.set(PS[1] - tv.x, 0.7, PS[2] - tv.z).applyMatrix4(slot.sg.matrixWorld); const d = dCar - S1.distanceTo(camera.position), f = Math.min(1, Math.max(0, (d - 1.5) / 3)); uEA[k - 1].value = 1 - f * f * (3 - 2 * f);
         M5.makeTranslation(PS[1] - tv.x, 0, PS[2] - tv.z).multiply(RY.makeRotationY(PS[0])).multiply(M4.makeScale(s, s, s)).multiply(OFF.makeTranslation(m.off.x, m.off.y, m.off.z));
-        for (const im of m.echoSets) im.setMatrixAt(k - 1, M5); }
+        for (const im of m.echoSets) im.setMatrixAt(k - 1, M5); m.uM[k - 1].value.copy(M5); }
       for (const im of m.echoSets) { im.instanceMatrix.needsUpdate = true; im.visible = !capturing; } }
     lastPsi = tv.psi;
   }

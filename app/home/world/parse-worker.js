@@ -2,11 +2,12 @@
 // kn5 is up to 109 MB: parsed on the page they held a frame for 150-270 ms (measured on D, the stream while the ring filled in). Here the kn5 is read
 // (kn5car.js), its shown meshes merged by material, and each DDS planned for the GPU (ddstex.js); everything goes back as transferred arrays, so the
 // page only wraps them and uploads.
-//   { id, kind: 'car', bytes, bc }  ->  { id, ok, car: { materials, groups, bounds, textures: [{ name, plan } | { name, bytes }] } }
+//   { id, kind: 'car', bytes, bc }  ->  { id, ok, car: { materials, groups, bounds, assembly, textures: [{ name, plan } | { name, bytes }] } }
+//   (L361: each group's wheel, one number a vertex, and assembly, the corners, from the car's own node tree: kn5car.js assemblyOf)
 //   { id, kind: 'tex', bytes, bc }  ->  { id, ok, plan }   (a skin's DDS)
 // A failure answers { id, ok: false, message } and the worker goes on.
 importScripts('kn5car.js', 'ddstex.js');
-const { readCar, mergeByMaterial } = self.T180WorldKn5, { readDds, plan } = self.T180WorldDds;
+const { readCar, mergeByMaterial, assemblyOf } = self.T180WorldKn5, { readDds, plan } = self.T180WorldDds;
 const isDds = (b) => b.length >= 4 && b[0] === 0x44 && b[1] === 0x44 && b[2] === 0x53 && b[3] === 0x20;
 const buffers = (x, out) => {   // every ArrayBuffer under x, once each, to transfer
   if (ArrayBuffer.isView(x)) out.add(x.buffer);
@@ -20,9 +21,9 @@ self.onmessage = (e) => {
     const b = new Uint8Array(bytes);
     let res;
     if (kind === 'car') {
-      const car = readCar(b), m = mergeByMaterial(car.meshes);
+      const car = readCar(b), as = assemblyOf(car), m = mergeByMaterial(car.meshes, as.tagOf);
       const textures = car.textures.map((t) => (isDds(t.bytes) ? { name: t.name, plan: plan(readDds(t.bytes), { bc }) } : { name: t.name, bytes: t.bytes.slice() }));
-      res = { id, ok: true, car: { materials: car.materials, groups: m.groups, bounds: m.bounds, textures } };
+      res = { id, ok: true, car: { materials: car.materials, groups: m.groups, bounds: m.bounds, assembly: as.corners, textures } };
     } else if (kind === 'tex') {
       res = { id, ok: true, plan: plan(readDds(b), { bc }) };
     } else throw new Error(`the world's worker has no job ${JSON.stringify(kind)}`);

@@ -148,8 +148,12 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   // ---- THE HOOK: a car's materials were set (world.js wear, and the rest stream's placement). Each material gets this world's copy (lit by the key
   // and the gold, clipped at the water, its wheels turning), and the car its twin under the water; MIRROR's trail is built once a car group ----
   const sourceOf = new WeakMap();   // a copy made here -> the material it was made from (so a copy is never copied again)
+  const nodeCopy = (src) => { const m = renderer.library.fromMaterial(src.clone()); if (!m) throw new Error('REFLECTION: no node material for a ' + src.type); return m; };
   const variant = (src, spin) => {
-    const up = src.clone(), dn = src.clone();
+    // L361 mirror2: each copy is a NODE material (made once here by the renderer's own library). A position function on a classic material had its
+    // uniforms read only when the material compiled: seen headless, the wheels' roll and steer stood still between compiles (a mount frozen at a tilt,
+    // his 16:07), and the twin's sway with them. On a node material they are read every frame
+    const up = nodeCopy(src), dn = nodeCopy(src);
     up.lightsNode = LIT_UP; up.clippingPlanes = [ABOVE]; if (spin) up.positionNode = spin(positionLocal);
     dn.lightsNode = LIT_DN; dn.clippingPlanes = [BELOW]; dn.positionNode = spin ? wobbleAt(spin(positionLocal)) : wobble;
     sourceOf.set(up, src); sourceOf.set(dn, src); return { up, dn };

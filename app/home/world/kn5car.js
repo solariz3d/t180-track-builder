@@ -9,7 +9,10 @@
 // the tree, an index past its mesh's vertices.
 //
 //   readCar(bytes) -> { version, textures: [{ name, bytes }], materials: [...readLook's], meshes: [{ name, path, material, positions, normals, uvs,
-//                       indices, visible, transparent, castShadows }] }   (throws Kn5Error)
+//                       indices, visible, transparent, castShadows }], dummies: [{ name, path, m }] }   (throws Kn5Error; m: the dummy's world matrix,
+//                       16 numbers, a point times m as the meshes' are)
+//   assemblyOf(car) -> { corners, tagOf }   each corner's wheel assembly from the car's own node tree (L361, below mergeByMaterial)
+//   mergeByMaterial(meshes, tagOf?)        with tagOf, each group also carries wheel: one number a vertex, tagOf(its mesh)
 (function () {
 'use strict';
 
@@ -47,11 +50,11 @@ function readCar(bytes) {
     materials.push(m);
   }
   const mul = (a, m) => { const r = new Float64Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += a[i * 4 + k] * m[k * 4 + j]; r[i * 4 + j] = s; } return r; };
-  const meshes = [];
+  const meshes = [], dummies = [];
   function node(P, pth) {
     const at = o, cls = i32('a node class'), name = str('a node name'), nChild = i32('a child count'); u8('a node flag');
     let M = P;
-    if (cls === 1) { const m = new Float64Array(16); for (let k = 0; k < 16; k++) m[k] = f32('a dummy matrix'); M = mul(m, P); }
+    if (cls === 1) { const m = new Float64Array(16); for (let k = 0; k < 16; k++) m[k] = f32('a dummy matrix'); M = mul(m, P); dummies.push({ name, path: pth, m: Array.from(M) }); }
     else if (cls === 2) {
       const castShadows = u8('castShadows') === 1, visible = u8('isVisible') === 1, transparent = u8('isTransparent') === 1;
       const nv = u32('a vertex count'); need(nv * 44, `mesh ${name}'s vertices`);
@@ -73,7 +76,7 @@ function readCar(bytes) {
   }
   node(new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), '');
   if (o !== b.length) throw new Kn5Error(`${b.length - o} bytes after the node tree`);
-  return { version, textures, materials, meshes };
+  return { version, textures, materials, meshes, dummies };
 }
 
 // A skin's pictures over the kn5's own textures: AC takes a file in the skin's folder in place of the kn5 texture whose name is the file's whole name
@@ -87,7 +90,8 @@ function skinOverrides(files, used) {
 
 // A car's shown meshes merged by material (one draw a material), in the order each material first appears; each mesh's indices moved past the
 // vertices before it. bounds: the shown vertices' box ({ lo, hi }), null when nothing is shown. The world's worker runs it, off the page's thread.
-function mergeByMaterial(meshes) {
+function mergeByMaterial(meshes, tagOf) {
+  if (tagOf !== undefined && typeof tagOf !== 'function') throw new Kn5Error('mergeByMaterial: tagOf must be a function');
   const by = new Map(); let lo = null, hi = null;
   for (const x of meshes) {
     if (!x.visible) continue;
@@ -100,9 +104,11 @@ function mergeByMaterial(meshes) {
   for (const [material, list] of by) {
     const nv = list.reduce((n, x) => n + x.positions.length / 3, 0), ni = list.reduce((n, x) => n + x.indices.length, 0);
     const g = { material, positions: new Float32Array(nv * 3), normals: new Float32Array(nv * 3), uvs: new Float32Array(nv * 2), indices: new Uint32Array(ni) };
+    if (tagOf) g.wheel = new Float32Array(nv);
     let v = 0, i = 0;
     for (const x of list) {
       g.positions.set(x.positions, v * 3); g.normals.set(x.normals, v * 3); g.uvs.set(x.uvs, v * 2);
+      if (tagOf) g.wheel.fill(tagOf(x), v, v + x.positions.length / 3);
       for (let k = 0; k < x.indices.length; k++) g.indices[i + k] = x.indices[k] + v;
       v += x.positions.length / 3; i += x.indices.length;
     }
@@ -111,7 +117,56 @@ function mergeByMaterial(meshes) {
   return { groups, bounds: lo ? { lo, hi } : null };
 }
 
-const api = { readCar, skinOverrides, mergeByMaterial, Kn5Error };
+// A CAR'S WHEEL ASSEMBLY from its own node tree (L361 A, his 16:32: "each t-180 has different wheel assembly to get correct for the wheels turning
+// without ruining the design of how they should turn"). AC animates a car by the standard dummies at each corner (LF, RF, LR, RR): what hangs under
+// WHEEL_xx spins about that dummy's axle; what hangs under HUB_xx or SUSP_xx is the corner's carrier, which steers and never spins; the rest is the
+// body. Each modeller's split is honoured by reading where each mesh hangs, never by guessing from its shape.
+//   corners: [{ name, wheel: { o, axis, r, meshes, verts } | null, hub: { o, meshes, verts } | null, susp: { o, meshes, verts } | null, pivot, dupes }]
+//     in the order LF, RF, LR, RR; o a dummy's origin, axis the wheel dummy's own x (its axle), r the farthest shown vertex under it from that axle,
+//     pivot the corner's steer axis (vertical, through the hub's origin, else the suspension's, else the wheel's; null with none); a dummy missing is
+//     null, and a name seen twice keeps the first and counts the rest in dupes
+//   tagOf(mesh) -> 0 the body, 1 + k a wheel's, 5 + k its carrier's (k the corner's place in LF, RF, LR, RR): the deepest of the corner dummies on the
+//     mesh's path, a wheel's winning over its carrier's wherever it hangs
+const CORNERS = ['LF', 'RF', 'LR', 'RR'], PART = /^(WHEEL|HUB|SUSP)_(LF|RF|LR|RR)$/i;
+function assemblyOf(car) {
+  if (!car || !Array.isArray(car.dummies) || !Array.isArray(car.meshes)) throw new Kn5Error('assemblyOf: a car from readCar (dummies and meshes) is needed');
+  const corners = CORNERS.map((name) => ({ name, wheel: null, hub: null, susp: null, pivot: null, dupes: 0 }));
+  for (const d of car.dummies) {
+    const k = PART.exec(d.name); if (!k) continue;
+    const c = corners[CORNERS.indexOf(k[2].toUpperCase())], kind = k[1].toLowerCase(), m = d.m;
+    if (c[kind]) { c.dupes++; continue; }
+    const o = [m[12], m[13], m[14]], l = Math.hypot(m[0], m[1], m[2]);
+    if (!o.every(Number.isFinite) || !(l > 0)) throw new Kn5Error(`assemblyOf: the dummy ${d.name} has no usable matrix`);
+    c[kind] = kind === 'wheel' ? { o, axis: [m[0] / l, m[1] / l, m[2] / l], r: 0, meshes: 0, verts: 0 } : { o, meshes: 0, verts: 0 };
+  }
+  const tagOf = (mesh) => {
+    const segs = String(mesh.path || '').split('/');
+    for (const want of ['WHEEL', null]) for (let i = segs.length - 1; i >= 0; i--) {
+      const k = PART.exec(segs[i]); if (!k) continue; const kind = k[1].toUpperCase();
+      if (want === 'WHEEL' ? kind !== 'WHEEL' : kind === 'WHEEL') continue;
+      const q = CORNERS.indexOf(k[2].toUpperCase()); return (kind === 'WHEEL' ? 1 : 5) + q;
+    }
+    return 0;
+  };
+  for (const x of car.meshes) {
+    if (!x.visible) continue; const t = tagOf(x); if (!t) continue;
+    const c = corners[(t - 1) % 4], n = x.positions.length / 3;
+    if (t <= 4) { const w = c.wheel; w.meshes++; w.verts += n;
+      for (let i = 0; i < n; i++) { const d = [x.positions[i * 3] - w.o[0], x.positions[i * 3 + 1] - w.o[1], x.positions[i * 3 + 2] - w.o[2]], a = d[0] * w.axis[0] + d[1] * w.axis[1] + d[2] * w.axis[2];
+        const r = Math.hypot(d[0] - a * w.axis[0], d[1] - a * w.axis[1], d[2] - a * w.axis[2]); if (r > w.r) w.r = r; } }
+    else { const on = segsKind(x.path, c.name); const p = c[on] || c.hub || c.susp; p.meshes++; p.verts += n; }
+  }
+  for (const c of corners) { const p = c.hub || c.susp || c.wheel; c.pivot = p ? p.o.slice() : null; }
+  return { corners, tagOf };
+}
+// which carrier dummy (hub or susp) a mesh hangs under, deepest first, for a corner
+function segsKind(path, corner) {
+  const segs = String(path || '').split('/');
+  for (let i = segs.length - 1; i >= 0; i--) { const k = PART.exec(segs[i]); if (k && k[2].toUpperCase() === corner && k[1].toUpperCase() !== 'WHEEL') return k[1].toLowerCase(); }
+  return 'hub';
+}
+
+const api = { readCar, skinOverrides, mergeByMaterial, assemblyOf, Kn5Error };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof self !== 'undefined') self.T180WorldKn5 = api;   // the page (self is its window) and the world's worker
 })();
