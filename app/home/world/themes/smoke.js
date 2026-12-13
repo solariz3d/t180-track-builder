@@ -27,11 +27,12 @@ export const SMOKE_ON = 9, SMOKE_RANGE = 14;   // deg (Black Box ui/carrender.js
 export const speedFac = (kmh) => (kmh <= 100 ? 0.10 * (kmh / 100) : kmh <= 200 ? 0.10 + 0.40 * (kmh - 100) / 100 : kmh <= 400 ? 0.50 + 0.50 * (kmh - 200) / 200 : 1.0);   // Black Box smokesim.js smokeStep
 export const intensity = (slipDeg) => Math.max(0, Math.min(1, (slipDeg - SMOKE_ON) / SMOKE_RANGE));
 
-const CAP = 420, SIM_STEP = 1 / 60, SIM_MAX_CATCHUP = 4;
+// his 00:47 (12-13): "needs to be a lot more smoke on increased angle, like BILLOWING": a bigger pool, more and fatter, denser, longer-lived puffs as the angle grows
+const CAP = 1600, SIM_STEP = 1 / 60, SIM_MAX_CATCHUP = 4;
 const CURL_G = 24, CURL_FREQ = 0.35, CURL_STR = 1.7, AIR_TURB = 0.35, WIND = [0.25, 0, 0.10];
 const SLIDE_GAIN = 3.0, SLIDE_TAU = 0.5, SLIDE_MAX = 2.5, INH = 0.62;
 const F = 16;   // floats a puff: x y z vx vy vz buoy drag curl relax age life size0 baseA seed (spare)
-const LEVEL = 0.62, GAIN = 1.8, SIZE = 0.45;   // SIZE: the hub's camera stands nearer the car than Black Box's chase camera, so its puffs are drawn smaller to stay puffs
+const LEVEL = 0.62, GAIN = 1.8, SIZE = 0.6;   // SIZE: the hub's camera stands nearer the car than Black Box's chase camera, so its puffs are drawn smaller to stay puffs
 const SHOWN_KMH = 240;   // the speed Black Box's curve is read at: the hub's 20-35 m/s is its display pace, not the speed the car stands for (at 20 m/s the curve gave 7 %, and no smoke showed)   // Black Box lit into an HDR buffer under ACES and fused overlapping puffs in a density pass (not ported); this world is brighter and white: its lit colour scaled to sit beside the streaks, and each puff's alpha raised so the cloud reads without the fusing pass
 
 // ---- the baked assets (Black Box smokesim.js:61-110, as written) ----
@@ -108,13 +109,13 @@ export function billowsPiece({ THREE, TSL, uP, KEY, HAZE, TOP }) {
   function oldest() { let b = 0, bt = -1; for (let j = 0; j < n; j++) { const o = j * F, tt = P[o + 10] / P[o + 11]; if (tt > bt) { bt = tt; b = j; } } return b; }
   function emit(k, it, build, cur, prev, vx, vz, fill, rearW, swirl) {
     const drive = Math.max(it, build * 0.6); if (drive <= 0.05) return;
-    const rate = drive * 1.1 * SIM_STEP * 60 * (0.9 + 0.4 * build) * rearW; let c = Math.floor(rate); if (rand() < rate - c) c++;
+    const rate = drive * 1.1 * SIM_STEP * 60 * (0.9 + 0.4 * build) * (1 + 2.5 * it) * rearW; let c = Math.floor(rate); if (rand() < rate - c) c++;
     const put = (x, y, z, wx, wy, wz, buoy, drag, cu, relax, life, size0, baseA) => { const o = (n < CAP ? n++ : oldest()) * F;   // full: the oldest gives way, so a puff is always born at the tyre
       P[o] = x; P[o + 1] = y; P[o + 2] = z; P[o + 3] = wx; P[o + 4] = wy; P[o + 5] = wz; P[o + 6] = buoy; P[o + 7] = drag; P[o + 8] = cu; P[o + 9] = relax;
       P[o + 10] = 0; P[o + 11] = life; P[o + 12] = size0; P[o + 13] = baseA; P[o + 14] = rand(); };
     for (let e = 0; e < c; e++) { const t = 1 - rand() * fill, bx = prev[0] + (cur[0] - prev[0]) * t, bz = prev[1] + (cur[1] - prev[1]) * t, ang = rand() * 6.283, jr = rand() * 0.08;
       put(bx + Math.cos(ang) * jr, 0.03, bz + Math.sin(ang) * jr, vx - Math.sin(ang) * swirl * 1.5 + Math.cos(ang) * 0.25, 0.5 + rand() * 0.5, vz + Math.cos(ang) * swirl * 1.5 + Math.sin(ang) * 0.25,
-        3.0, 0.7, CURL_STR * 0.6, 1.4, 2.8 + rand() * 1.8, (0.38 + it * 0.7) * (1 + 0.5 * build), 0.13 + it * 0.18); }
+        3.0, 0.7, CURL_STR * 0.6, 1.4, 3.4 + rand() * 2.6, (0.38 + it * 1.0) * (1 + 0.7 * build), 0.15 + it * 0.32); }
     if (rand() < (0.06 + 0.18 * build) * rearW) { const t = 1 - rand() * fill, bx = prev[0] + (cur[0] - prev[0]) * t, bz = prev[1] + (cur[1] - prev[1]) * t, ang = rand() * 6.283, jr = rand() * 0.22;
       put(bx + Math.cos(ang) * jr, 0.02, bz + Math.sin(ang) * jr, vx * 0.7 + Math.cos(ang) * 0.25, 0.02, vz * 0.7 + Math.sin(ang) * 0.25, 0.05, 0.9, CURL_STR * 0.4, 0.6, 3.5 + rand() * 2.5, 0.8 + build * 1.2, 0.06); }
   }
