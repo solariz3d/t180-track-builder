@@ -32,8 +32,9 @@ const CAP = 1600, SIM_STEP = 1 / 60, SIM_MAX_CATCHUP = 4;
 const CURL_G = 24, CURL_FREQ = 0.35, CURL_STR = 1.7, AIR_TURB = 0.35, WIND = [0.25, 0, 0.10];
 const SLIDE_GAIN = 3.0, SLIDE_TAU = 0.5, SLIDE_MAX = 2.5, INH = 0.62;
 const F = 16;   // floats a puff: x y z vx vy vz buoy drag curl relax age life size0 baseA seed (spare)
+// GAIN 14 -> 7 -> 4 (his 02:50: "still a little too thick, it stops you from seeing the trail of cars behind")
 // GAIN 14 -> 7 and a life of 2.4-4.2 s (was 3.4-6): his 01:33
-const LEVEL = 0.78, SHADOW = 0.3, GAIN = 7, SIZE = 0.75;   // LEVEL, SHADOW: a puff's lit top and its underside, of the sky's own top and haze; SIZE: the hub's camera stands nearer the car than Black Box's chase camera, so its puffs are drawn smaller to stay puffs
+const LEVEL = 0.78, SHADOW = 0.3, GAIN = 4, SIZE = 0.75;   // LEVEL, SHADOW: a puff's lit top and its underside, of the sky's own top and haze; SIZE: the hub's camera stands nearer the car than Black Box's chase camera, so its puffs are drawn smaller to stay puffs
 const SHOWN_KMH = 240;   // the speed Black Box's curve is read at: the hub's 20-35 m/s is its display pace, not the speed the car stands for (at 20 m/s the curve gave 7 %, and no smoke showed)   // Black Box lit into an HDR buffer under ACES and fused overlapping puffs in a density pass (not ported); this world is brighter and white: its lit colour scaled to sit beside the streaks, and each puff's alpha raised so the cloud reads without the fusing pass
 
 // ---- the baked assets (Black Box smokesim.js:61-110, as written) ----
