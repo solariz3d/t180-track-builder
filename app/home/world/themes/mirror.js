@@ -344,10 +344,13 @@ export function mirrorPiece(ctx) {
   function advance(dt, th, rec) {
     const m = rec.mir, held = !(dt > 0), fw = m ? m.fwd : 1;
     if (tv.psi === null) tv.psi = th;
-    if (!held) { tv.psi += (th - tv.psi) * (1 - Math.exp(-dt / MLAG)); tv.x += SPEED * fw * Math.sin(tv.psi) * dt; tv.z += SPEED * fw * Math.cos(tv.psi) * dt;
+    // his 00:41 (12-13): a right-drag made "some unnatural backwards turn": the course chased the drawn angle's whole unwound sum, so after a drag of
+    // a turn or more it swept round through every heading. The course now turns the SHORT way to where the car points, as a car's does
+    if (!held) { let dd = (th - tv.psi) % (2 * Math.PI); if (dd > Math.PI) dd -= 2 * Math.PI; else if (dd < -Math.PI) dd += 2 * Math.PI;
+      tv.psi += dd * (1 - Math.exp(-dt / MLAG)); tv.x += SPEED * fw * Math.sin(tv.psi) * dt; tv.z += SPEED * fw * Math.cos(tv.psi) * dt;
       if (m && m.cs) steerWheels(m, th, dt);
       rec.trailT += dt; }
-    if (!held || !rec.trail.length) { rec.trail.push([rec.trailT, th, tv.x, tv.z, tv.psi, m ? m.slips.slice() : null]); const keep = Math.max(TIMES[K - 1], R_CARS / WAVE) + 1; while (rec.trail.length > 2 && rec.trail[1][0] < rec.trailT - keep) rec.trail.shift(); }
+    if (!held || !rec.trail.length) { rec.trail.push([rec.trailT, th, tv.x, tv.z, tv.psi, m ? m.slips.slice() : null]); const keep = Math.max(TIMES[K - 1], R_CARS / WAVE, 9.6) + 1;   /* 9.6 s: the wake's oldest age (reflection.js WAKE_AGES, his 00:41) */ while (rec.trail.length > 2 && rec.trail[1][0] < rec.trailT - keep) rec.trail.shift(); }
     else rec.trail[rec.trail.length - 1][1] = th;   // a still: the car stands at the angle it was set to
   }
   // L361 switchfx (his 18:43: "the FX also do not get put on the car fast enough"): an arrival's past, run before its first frame. The car has

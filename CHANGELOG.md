@@ -7,6 +7,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The Reflection Point's course turns the short way after a right-drag** (it used to sweep round through every heading after a drag of a turn or more), **and its wake reaches further** (150 m, from 90).
 - **The Reflection Point's specks of light are smaller, nearer the car, closer together and cool white** (they were large, far apart and warm).
 - **The turbine's boost fires more often on a straight.** Each straight's one draw now boosts with chance 0.85 (was 0.6), and a straight counts from a turn rate under 0.06 rad/s (was 0.03). On ten minutes of the Reflection Point's wander a boost now comes about every 41 s on average (median 37 s), against 60 s before; the wander offers a straight about every 38 s, so that is near the most this rule can give. Why: his 18:48 asked for it to "randomlly boost when the car would be doing a straight", and one a minute or rarer was too rare (the librarian's ruling, L361).
 - **The Reflection Point's switch between cars is a plain flight.** No dive to the water, no car sinking into the floor or rising out of it, no white-out: the next car stands as normal and the camera flies to it.

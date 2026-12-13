@@ -62,9 +62,9 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   // THE WAKE (his 18:41: "there is still no frame of reference, imagine if the t-180 made water physics over the water as it drove"): from the car's
   // own path (its record, rec.trail) the floor carries a Kelvin wake, the V of feathered crests spreading behind at 19.5 deg each side, and a
   // disturbed track under each wheel line. Both are fixed in the water where the car passed, so they stream away behind as the floor moves
-  const WAKE = true, WAKE_AGES = [0, 0.12, 0.3, 0.55, 0.85, 1.2, 1.65, 2.2, 2.9, 3.8, 4.9, 6.2];   // s back along the path: the polyline's points
-  const WAKE_A = 0.12, WAKE_K = 2.6, WAKE_FADE = 90, KEL = 19.47 * Math.PI / 180;   // crest slope; rad/m across the crests; m it fades over; the Kelvin half-angle
-  const TRACK_A = 0.11, TRACK_W = 0.32, TRACK_FADE = 30;               // the wheel lines: slope; m wide; m they fade over
+  const WAKE = true, WAKE_AGES = [0, 0.12, 0.3, 0.55, 0.85, 1.2, 1.65, 2.2, 2.9, 3.8, 4.9, 6.2, 7.8, 9.6];   // his 00:41: "rendered at slightly further"   // s back along the path: the polyline's points
+  const WAKE_A = 0.12, WAKE_K = 2.6, WAKE_FADE = 150, KEL = 19.47 * Math.PI / 180;   // crest slope; rad/m across the crests; m it fades over; the Kelvin half-angle
+  const TRACK_A = 0.11, TRACK_W = 0.32, TRACK_FADE = 50;               // the wheel lines: slope; m wide; m they fade over
   const WAKE_LIT = 0.6, WAKE_DIM = 0.6, TRACK_DIM = 0.55;              // the shade: a crest lightens, a trough and the churned wheel lines darken
   const CUSP = 35.26 * Math.PI / 180, TRANS = 0.45;                     // the crests' angle to the path at the arms; the transverse crests' share, inside the V
   const GOLD = [1.0, 0.66, 0.16], GOLD_AHEAD = 420, GOLD_SIDE = -95, GOLD_DEPTH = 34, GOLD_SH = 62, GOLD_SV = 30;   // the gold sun: hue, m beyond the car, m aside, m under, its half-sizes
@@ -167,7 +167,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     const e = length(vec2(lx.div(uShadow.x), lz.div(uShadow.y))), sh = float(1).sub(smoothstep(0.35, 1.25, e)).mul(0.5).mul(uShadow.w);
     const body = vec3(0.62, 0.74, 0.92).mul(float(1).sub(refl)).mul(0.9);
     let keep = float(1).sub(sh);
-    const wkF = wk.z.mul(float(1).sub(smoothstep(60, 220, dist)));   // the wake's shade, gone where its crests would alias
+    const wkF = wk.z.mul(float(1).sub(smoothstep(90, 340, dist)));   // the wake's shade, gone where its crests would alias
     keep = keep.mul(float(1).sub(wkF.min(0).negate()));
     if (CUE_FLOOR) {   // a patina 4-5 m across, carried by the travel (uFlow, as the ambient swell is), gone by 90 m where it would alias
       const fq = P.xz.add(uFlow).mul(0.21), pat = mx_noise_float(vec3(fq, uT.mul(0.03)));
