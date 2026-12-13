@@ -25,6 +25,7 @@
 //   setFrame(x, z, rotY), frame(), wear(slot, group, rec) -> spin,
 //   tick(dt, camera, slot, rec), feedback(scenePass, col), feedbackStep(dt, camera, slot), cullAll(on), at(), atSlot(), travel(), info(), dispose() }
 import * as STEER from './wheelsteer.js';   // L361 mirror2: where each wheel points (his 16:13)
+import { billowsPiece } from './smoke.js';   // L361 smoke (C): Black Box's billows, beside the lit streaks (his 18:56)
 
 export function mirrorPiece(ctx) {
   const { THREE, TSL, uT, uFlash, VIEW, GOLD_LOCAL, ABOVE, uFlow, wM, renderer, lit } = ctx;   // lit() -> [lights above the water, under it] (L361 smoke)
@@ -386,6 +387,7 @@ export function mirrorPiece(ctx) {
         for (const im of m.echoSets) im.setMatrixAt(k - 1, M5); m.uM[k - 1].value.copy(M5); }
       for (const im of m.echoSets) { im.instanceMatrix.needsUpdate = true; im.visible = !capturing; } }
     if (m && m.smoke) smokeStep(rec, m);
+    if (m) (ctx.billows ||= billowsPiece({ THREE, TSL, uP, KEY, HAZE, TOP })).step(dt, rec, m, past, tv, capturing);   // the billows (smoke.js), gated on each wheel's slip
     lastPsi = tv.psi;
   }
   const setPresence = (v) => { wM.value = v; };
@@ -479,6 +481,7 @@ export function mirrorPiece(ctx) {
     for (const g of geos) g.dispose();
     for (const m of [glass, steel, crystal, ghost, auraMat, smkUp, smkDn]) if (m) m.dispose();
     if (fb) { fb.A.dispose(); fb.B.dispose(); fb.mat.dispose(); }
+    if (ctx.billows) { ctx.billows.dispose(); ctx.billows = null; }
   }
   return { sky, setPresence, dress, attach, prime, setFrame, frame: () => uFrame.value.clone(), wear, tick, feedback, feedbackStep, dispose, at: () => at, atSlot: () => atSlot,
     cullAll: (on) => { capturing = on; if (at && at.mir) { for (const im of at.mir.echoSets) im.visible = !on; for (const a of at.mir.auraMeshes) a.visible = !on;
