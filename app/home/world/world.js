@@ -54,6 +54,8 @@ export const NEAR = 2;              // cars either side of the chosen one read b
 export const SHARP = 1;             // cars either side of the chosen one that wear their full pictures (after the first frame; the chosen one always)
 export const SMALL_SIDE = 1024;     // px, the small copy's longest side (4096 x 4096 x 32-bit: 67.1 MB -> 4.2 MB)
 const SMALL = '\u0001small';        // a small set's skin id in the cache (carcache.js keys a skin by its id; this byte is in no folder name)
+const DRAWN_WHOLE = 2;        // frames the world draws once its load is whole before the intro may let go (W.drawnWhole)
+const WHOLE_CAP_MS = 15000;   // ms, the longest the loop waits for the whole load before it draws (intro.js CAP_MS, the intro's own cap)
 
 // ---- textures: a car texture's bytes (DDS from the kn5 or a skin, or a skin's png/jpg) to a three texture, block-compressed where it can ----
 const BC_FORMAT = { bc1: THREE.RGBA_S3TC_DXT1_Format, bc2: THREE.RGBA_S3TC_DXT3_Format, bc3: THREE.RGBA_S3TC_DXT5_Format, bc7: THREE.RGBA_BPTC_Format };   // bc7: L320, a DX10 skin picture
@@ -399,8 +401,19 @@ class T180World extends HTMLElement {
     this._ready(true);
 
     // the loop (loop.js): drawn only while this page is shown and the window visible, and paused while a mode covers it (show(false), above)
+    // L361 (his 18:46: "take longer to load even a few seconds if you have to"): and NO FRAME UNTIL THE LOAD IS WHOLE (the rest, the sharp set and the
+    // world's warm: what the intro waits on, intro.js whole()), the first frame above aside. A frame drawn mid-load drew into the target a compile had set
+    // (compileInPass sets the scene pass's and awaits): E's trace saw the output pass rebuilt for the scene pass's four attachments, synchronously, at
+    // 4.5 s, and every such frame was GPU time the load and the intro's canvas waited on. The intro's cap (15 s) is this wait's cap too: a warm that never
+    // ends (one waits out a flight, and a flight moves only in a frame) never leaves the world undrawn
+    // W.drawnWhole: the first frames once it is whole, which the intro also waits on (intro.js whole()): they build the per-frame passes' pipelines (the
+    // Reflection Point's trail and feedback: E's trace, 227-235 ms in the first one, which fell as the intro let go before this). DRAWN_WHOLE frames and
+    // the GPU done with them (a pipeline built in a frame costs the GPU process after the frame's script returns: two frames' script alone let the intro
+    // go 15 ms before the 231 ms it cost), or a second after it is whole where no frame is drawn (a hidden window)
+    let whole = false, drawn = 0, drawnDone = null;
+    W.drawnWhole = new Promise((r) => { drawnDone = r; });
     const loop = this._loop = createFrameLoop({ raf: (f) => requestAnimationFrame(f), caf: (i) => cancelAnimationFrame(i), now: () => performance.now(), alive: () => this.isConnected,
-      frame: (dt) => { if (this.isActive() && document.visibilityState === 'visible' && this.clientWidth > 0) { tick(dt); render(); } } });
+      frame: (dt) => { if (whole && this.isActive() && document.visibilityState === 'visible' && this.clientWidth > 0) { tick(dt); render(); if (++drawn === DRAWN_WHOLE) done().then(drawnDone, drawnDone); } } });
     this._stopLoop = () => loop.stop();
     this.show(this._shown); loop.start();
     const sizeWatch = new ResizeObserver(size); sizeWatch.observe(this); this._cleanup.push(() => sizeWatch.disconnect(), () => cache.keep([]));
@@ -445,6 +458,9 @@ class T180World extends HTMLElement {
       }
       W.restMs = +(performance.now() - t1).toFixed(1);
     })();
+    const opened = () => { whole = true; const t = setTimeout(drawnDone, 1000); this._cleanup.push(() => clearTimeout(t)); };
+    const loadCap = setTimeout(() => opened(), WHOLE_CAP_MS); this._cleanup.push(() => clearTimeout(loadCap));
+    Promise.all([W.restDone, W.sharpDone, W.looksWarm].map((p) => Promise.resolve(p).catch(() => null))).then(() => { clearTimeout(loadCap); W.wholeMs = +(performance.now() - T0).toFixed(1); opened(); });
 
     // the measuring surface for the timing table (tools: the scratch harness); nothing in the hub calls it
     Object.assign(W, { renderer, scene, camera, done, render, tick, go: (i) => go(i), chosen: () => chosen, n: N, loop: () => loop.state(), moving: () => theme.moving(), turn: (a) => { slots[chosen].angle = a; }, setLook: async (k) => { const t0 = performance.now(); document.documentElement.dataset.theme = k; await theme.setLook(k); render(); await done(); return +(performance.now() - t0).toFixed(2); },

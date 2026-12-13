@@ -43,6 +43,14 @@ test.before(async () => {
   send = (method, params = {}) => new Promise((r) => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
   ev = async (expr) => { const d = await send('Runtime.evaluate', { expression: `(async () => { ${expr} })()`, awaitPromise: true, returnByValue: true }); if (!d.result || d.result.exceptionDetails) throw new Error(`page: ${JSON.stringify(d.result ? d.result.exceptionDetails : d).slice(0, 500)}`); return d.result.result.value; };
   await send('Runtime.enable'); await send('Page.enable');
+  // L361: every draw to the canvas (three takes the canvas's texture once a frame it draws there), and the moment the world's load is whole (its rest,
+  // sharp set and warm settled: the promises the core sets on W the turn it is ready), timed on the page's clock
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__draws = []; window.__wholeAt = null;
+    if (window.GPUCanvasContext) { const o = GPUCanvasContext.prototype.getCurrentTexture; GPUCanvasContext.prototype.getCurrentTexture = function () { window.__draws.push(performance.now()); return o.apply(this, arguments); }; }
+    const watch = () => { const W = document.querySelector('t180-world') && document.querySelector('t180-world').W;
+      if (W && W.looksWarm) Promise.all([W.restDone, W.sharpDone, W.looksWarm].map((p) => Promise.resolve(p).catch(() => null))).then(() => { window.__wholeAt = performance.now(); });
+      else requestAnimationFrame(watch); };
+    requestAnimationFrame(watch);` });
 });
 test.after(async () => { try { ws && ws.close(); } catch (e) { /* closing */ } if (ch) ch.kill(); if (srv) srv.close(); await sleep(300); try { dir && fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* Chrome may hold it */ } });
 
@@ -82,6 +90,17 @@ async function openHub(t) {
   await until("!document.getElementById('intro')", 'the intro to end', 100, 100);
   return true;
 }
+
+test('the world draws no frame between its first one and the moment its load is whole (the rest, the sharp set and the warm), and draws once it is', { skip }, async (t) => {
+  if (!(await openHub(t))) return;
+  await until('window.__wholeAt !== null', 'the load to be whole', 150, 100);
+  await sleep(500);
+  const r = await ev(`const W = document.querySelector('t180-world').W; const at = window.__wholeAt;
+    return { webgpu: /webgpu/i.test(W.stats().backend || ''), before: window.__draws.filter((x) => x < at).length, after: window.__draws.filter((x) => x >= at).length };`);
+  if (!r.webgpu) { t.skip('the world runs on WebGL 2 here: its draws are not counted through the WebGPU canvas'); return; }
+  assert.equal(r.before, 1, `only the first frame is drawn before the load is whole (${JSON.stringify(r)})`);
+  assert.ok(r.after > 3, `the world draws once the load is whole (${JSON.stringify(r)})`);
+});
 
 test('after a car change the old slot draws as dark as a slot never lit: no fixture of it is left on (the turntable rim, the floor ring, the pool)', { skip }, async (t) => {
   if (!(await openHub(t))) return;

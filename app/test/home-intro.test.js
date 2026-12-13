@@ -133,6 +133,15 @@ test('whole() also waits for the world\'s warm (W.looksWarm), so its captures an
   await whole({ scanned: Promise.resolve(), ready: Promise.resolve(), el: w2 });
 });
 
+test('whole() also waits for the world\'s first frames after its load (W.drawnWhole), so their first-draw work happens under the intro', async () => {
+  const drawn = deferred(), el = { W: { restDone: Promise.resolve(), sharpDone: Promise.resolve(), looksWarm: Promise.resolve(), drawnWhole: drawn.p } };
+  let done = false; whole({ scanned: Promise.resolve(), ready: Promise.resolve(), el }).then(() => { done = true; });
+  await tick(); await tick(); await tick();
+  assert.equal(done, false, 'the load is whole, but no frame of it drawn yet');
+  drawn.resolve(); await tick(); await tick(); await tick();
+  assert.equal(done, true);
+});
+
 test('whole() fails at once when the world fails or the scan fails, so the intro ends and the placeholder shows', async () => {
   const boom = new Error('no world');
   await assert.rejects(whole({ scanned: Promise.resolve(), ready: Promise.reject(boom), el: null }), /no world/);
