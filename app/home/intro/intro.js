@@ -53,10 +53,12 @@ function settle(until, { cap = CAP_MS, min = MIN_MS, timers = { set: (f, ms) => 
   return { done, skip };
 }
 
-// the hub's whole load: the first scan, the world ready, then every car placed and the sharp set (the world's W, set before ready's callbacks run). A failed
-// scan or world fails it at once (the intro ends, the placeholder shows); a rest that fails is a load that ended, never one that holds the intro
+// the hub's whole load: the first scan, the world ready, then every car placed, the sharp set and the world's warm (the world's W, set before ready's
+// callbacks run; L361, his 18:46 "take longer to load even a few seconds if you have to": the warm's env captures and compiles are first-draw work, so
+// they run under the intro, not in the first seconds after it). A failed scan or world fails it at once (the intro ends, the placeholder shows); a rest
+// or a warm that fails is a load that ended, never one that holds the intro
 function whole({ scanned, ready, el } = {}) {
-  const rest = Promise.resolve(ready).then(() => { const W = el && el.W; return W ? Promise.all([W.restDone, W.sharpDone].map((p) => Promise.resolve(p).catch(() => null))) : null; });
+  const rest = Promise.resolve(ready).then(() => { const W = el && el.W; return W ? Promise.all([W.restDone, W.sharpDone, W.looksWarm].map((p) => Promise.resolve(p).catch(() => null))) : null; });
   return Promise.all([scanned, rest]);
 }
 

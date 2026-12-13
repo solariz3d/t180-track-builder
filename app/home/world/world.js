@@ -427,6 +427,21 @@ class T180World extends HTMLElement {
         } catch (e) { failedCar(sl, e); }
         loaded++; progress();
       }
+      // L361 (his 18:07: "it stutters osmetimes on the regular showroom when cycling between cars"): every car above is compiled UNLIT (its slot is not the
+      // lit one), so the first glide that lit a car built its lit pipelines on that frame (E's trace on 38ba12291: 5 stalls of 54-304 ms in a first pass
+      // round the ring, each a DeviceBase::APICreateRenderPipeline + CompileShaderDXC in the GPU process, none on the way back). Each car's lit materials
+      // are compiled here, detached, before the intro lets go (whole() waits on restDone); and the lit car's UNLIT copies, which the first glide away
+      // from it drew first (the after trace's 2 left, both on the first glide); and the slot's reach with it (og's deck, lit with the car: the last one
+      // left, a lit clearcoat deck built on the first glide). A world that dresses the cars its own way (theme.wear: the Reflection Point) never draws
+      // these, and compiles its own copies in its warm
+      if (!theme.wear) for (const sl of slots) {
+        if (this._disposed) return;
+        const lit = sl.i === theme.lit(), g = new THREE.Group();   // the form this slot is NOT drawn in now: lit for every slot but the lit one, unlit for it
+        for (const mesh of [...(sl.reach || []), ...(sl.placed ? sl.placed.children : [])]) { const b = baseOf(mesh); if (b === carDark) continue; const m = new THREE.Mesh(mesh.geometry, lit ? unlit(b) : b); m.frustumCulled = false; g.add(m); }
+        g.updateMatrixWorld(true);
+        try { await compileInPass(g); } catch (e) { console.error(`the world could not make car ${sl.i}'s lit materials ready: ${e && e.message}`); }
+        await new Promise((r) => setTimeout(r, 0));
+      }
       W.restMs = +(performance.now() - t1).toFixed(1);
     })();
 

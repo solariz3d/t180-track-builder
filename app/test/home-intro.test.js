@@ -119,6 +119,20 @@ test('whole() waits for the scan, the world ready, every car placed and the shar
   assert.equal(done, true);
 });
 
+// L361 (his 18:46: "also lags when first loading in still, needs to be smooth, take longer to load even a few seconds if you have to"): the world's
+// warm (W.looksWarm: og's looks; the Reflection Point's env captures and every car's copies compiled) is first-draw work too, so it runs under the intro
+test('whole() also waits for the world\'s warm (W.looksWarm), so its captures and compiles happen under the intro', async () => {
+  const ready = deferred(), warm = deferred(), el = { W: {} };
+  let done = false; whole({ scanned: Promise.resolve(), ready: ready.p, el }).then(() => { done = true; });
+  el.W.restDone = Promise.resolve(); el.W.sharpDone = Promise.resolve(); el.W.looksWarm = warm.p; ready.resolve(); await tick(); await tick(); await tick();
+  assert.equal(done, false, 'every car placed and the sharp set in, but the warm still running');
+  warm.resolve(); await tick(); await tick(); await tick();
+  assert.equal(done, true);
+  // a warm that fails is a load that ended (the world says its own failure), never one that holds the intro
+  done = false; const w2 = { W: { restDone: Promise.resolve(), sharpDone: Promise.resolve(), looksWarm: Promise.reject(new Error('one look')) } };
+  await whole({ scanned: Promise.resolve(), ready: Promise.resolve(), el: w2 });
+});
+
 test('whole() fails at once when the world fails or the scan fails, so the intro ends and the placeholder shows', async () => {
   const boom = new Error('no world');
   await assert.rejects(whole({ scanned: Promise.resolve(), ready: Promise.reject(boom), el: null }), /no world/);
