@@ -166,7 +166,7 @@ export function mirrorPiece(ctx) {
   // L361 trail (his 17:09 'the trails needs to me more dense, and then like 10x further away'): B's three (0.15, 0.4, 0.75 s) become a dense run,
   // one echo every SPACING seconds out to REACH seconds back (1.875 s, ~38 m at 20 m/s, since his 17:54). His next 'more' or 'less' is one of these two numbers.
   // GROW is the growth an echo, now 0.012 so the last of the 50 is 1.6x, B's growth a second (0.02 at 0.25 s) carried to the new reach.
-  const SPACING = 0.15, REACH = 2.5;   // his 18:06: a little past the quarter (was 1.875 s), with the far end fading out (TAIL below)   // his 17:54 "too long now, maybe cut it to quarter the amount": 7.5 s -> a quarter
+  const SPACING = 0.15, REACH = 2.75;   // his 18:16: 10 % longer (was 2.5 s), the same fade (TAIL is a share of the trail, so it stretches with it)   // his 18:06: a little past the quarter (was 1.875 s), with the far end fading out (TAIL below)   // his 17:54 "too long now, maybe cut it to quarter the amount": 7.5 s -> a quarter
   const TIMES = Array.from({ length: Math.round(REACH / SPACING) }, (_, k) => +(SPACING * (k + 1)).toFixed(3)), K = TIMES.length, GROW = 0.012, WAVE = 30;
   const uEA = TIMES.map(() => uniform(1));
   // his 18:06 (his friend's point): the first echo sits on top of the car, so it is drawn only on the hero car (the Mach 6, his call), matched by an FNV-1a
