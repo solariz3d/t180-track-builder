@@ -10,6 +10,7 @@
 //      folded at the horizon and rippled, the car as a mirrored twin), and the floor is one blended plane over it: out = under x reflectance + its own.
 //   2. THE GOLD AT DEPTH: one gold sun under the mirror, ahead of the camera and below the horizon: a mouth of rings drawing slowly inward.
 //   3. ONE KEY FROM ABOVE: the light at the zenith (in the sky and on the paint), one live area light on the car that matches it.
+// Three faint depth cues (L361 depth, each its own switch: CUE_FLOOR, CUE_FORMS, CUE_MOTES) give the void a frame of reference without filling it.
 // Every car stands in MIRROR (variant C, themes/mirror.js): the walls of glass round it, the place streaming past, the car's past standing behind it.
 // The cars stand round one closed line 190 m apart, each looking outward; choosing a car FLIES the camera to it, skimming the water through a
 // white-out, the car leaving going down into the water and the car reached rising out of it.
@@ -37,7 +38,7 @@ export async function load() { return {}; }
 
 export async function build({ renderer, scene, camera, N, slot, slots, chosen, timed, cleanup, disposed, W }) {
   const { Fn, If, uniform, vec2, vec3, vec4, float, positionWorldDirection, positionWorld, positionLocal, cameraPosition, modelWorldMatrix, modelWorldMatrixInverse,
-    normalize, reflect, dot, length, exp, pow, sin, cos, log, abs, smoothstep, mix, mx_noise_float, screenUV, lights, pmremTexture } = TSL;
+    normalize, reflect, dot, length, exp, pow, sin, cos, log, abs, smoothstep, mix, mx_noise_float, screenUV, lights, pmremTexture, normalWorld, instancedDynamicBufferAttribute } = TSL;
   THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());   // (og does the same for its own area lights)
   const V3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
@@ -51,9 +52,16 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   const frames = Array.from({ length: N }, (_, i) => frameOf(i));
 
   // ---- the constants ----
+  const FLOOR_PATINA = 0.22;                                          // CUE_FLOOR: how much a patch darkens the mirror at its deepest
   const RK = 2.4, RW = 1.3, RA = 0.055, RFALL = 16, AMB = 0.022;      // the ripple: rad/m, rad/s, slope at the car, its reach (m), the ambient swell
   const GOLD = [1.0, 0.66, 0.16], GOLD_AHEAD = 420, GOLD_SIDE = -95, GOLD_DEPTH = 34, GOLD_SH = 62, GOLD_SV = 30;   // the gold sun: hue, m beyond the car, m aside, m under, its half-sizes
   const KEY = [1.0, 0.975, 0.93];
+  // L361 depth (his 18:01: "its hard to tell the car is turning in a void with no frame of reference ... there should be sublt environmental elements
+  // that give depth"): three cues, each its own switch, all fainter than the car (the hub's research, reflection_point_hub_2026-12-12.md :141, :201, :295)
+  //   CUE_FLOOR: a faint patina in the mirror floor that streams past with the travel, so speed and direction read on the water
+  //   CUE_FORMS: a few colossal mirror slabs far out in the fog, standing still in the world, so the travel and the turn show as parallax
+  //   CUE_MOTES: sparse dim points of light at many depths drifting past, doubled in the mirror
+  const CUE_FLOOR = true, CUE_FORMS = true, CUE_MOTES = true;
   const VX = VIEW[0], VZ = VIEW[1], SX = -VZ, SZ = VX;                 // car-local: the view's line, and the line across it
   const along = (a, s, y) => [VX * a + SX * s, y, VZ * a + SZ * s];
 
@@ -93,7 +101,11 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     const rel = P.xz.sub(uCar.xz), ca = cos(uShadow.z), sa = sin(uShadow.z), lx = rel.x.mul(ca).sub(rel.y.mul(sa)), lz = rel.x.mul(sa).add(rel.y.mul(ca));
     const e = length(vec2(lx.div(uShadow.x), lz.div(uShadow.y))), sh = float(1).sub(smoothstep(0.35, 1.25, e)).mul(0.5).mul(uShadow.w);
     const body = vec3(0.62, 0.74, 0.92).mul(float(1).sub(refl)).mul(0.9);
-    const keep = float(1).sub(sh);
+    let keep = float(1).sub(sh);
+    if (CUE_FLOOR) {   // a patina 4-5 m across, carried by the travel (uFlow, as the ambient swell is), gone by 90 m where it would alias
+      const fq = P.xz.add(uFlow).mul(0.21), pat = mx_noise_float(vec3(fq, uT.mul(0.03)));
+      keep = keep.mul(float(1).sub(smoothstep(-0.05, 0.5, pat).mul(FLOOR_PATINA).mul(float(1).sub(smoothstep(30, 90, dist)))));
+    }
     return vec4(body.mul(float(1).sub(gm)).add(goldCol.mul(gm)).mul(keep), refl.mul(float(1).sub(gm)).mul(keep));
   })();
   floorMat.colorNode = floorOut.rgb; floorMat.opacityNode = floorOut.a;
@@ -122,6 +134,81 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     });
     return MIR.sky(dir);
   })();
+
+  // ---- L361 depth: the forms and the motes (CUE_FORMS, CUE_MOTES). Both stand still in the travelled world (uFlow) round the car shown, and each
+  // has its twin under the water (the floor weighs it, as it does the car's) ----
+  const cues = new THREE.Group(); scene.add(cues);
+  const cueGeos = [], cueMats = [];
+  const twinOf = (im) => { const g = new THREE.Group(); g.scale.y = -1; const tw = new THREE.InstancedMesh(im.geometry, im.material, im.count);
+    tw.instanceMatrix = im.instanceMatrix; tw.frustumCulled = false; g.add(tw); cues.add(g); return tw; };
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3(), YAX = new THREE.Vector3(0, 1, 0);
+  let cueT = 0;
+  // the forms: a slab of mirror (the sky behind it, a little darker) fogged into the sky behind it; vis fades a form out before it moves and in after
+  const FORM_N = 5, FORM_FOG = 360, FORM_DIM = 0.72;                   // count; m, the fog's e-folding length; the mirror's darkening
+  const forms = [], formVis = new THREE.InstancedBufferAttribute(new Float32Array(FORM_N), 1);
+  let formIm = null, formTw = null;
+  if (CUE_FORMS) {
+    const g = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0); cueGeos.push(g);
+    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); cueMats.push(m);
+    const vis = instancedDynamicBufferAttribute(formVis);
+    m.colorNode = Fn(() => {
+      const toP = positionWorld.sub(cameraPosition), d = length(toP), Vd = toP.div(d), face = abs(dot(normalize(normalWorld), Vd));
+      const bg = MIR.sky(normalize(vec3(Vd.x, abs(Vd.y).max(0.003), Vd.z)));   // one read of the sky: two, with a second octave in the floor, put the idle p95 at 7.0 ms
+      return bg.mul(mix(float(1), float(FORM_DIM).add(float(1).sub(face).mul(0.12)), exp(d.div(-FORM_FOG)).mul(vis)));   // the sky behind it, darkened; its edges a little less
+    })();
+    formIm = new THREE.InstancedMesh(g, m, FORM_N); formIm.frustumCulled = false; cues.add(formIm); formTw = twinOf(formIm);
+    // [distance m, bearing deg off the view, width, height, depth, yaw]: different distances, spread across the frame
+    const seed = [[250, -19, 16, 190, 7, 0.3], [380, 13, 11, 240, 9, 1.1], [520, -7, 22, 280, 6, 2.0], [690, 23, 14, 210, 8, 0.7], [860, 3, 19, 300, 10, 1.6]];
+    for (const [d, b, w, h, dp, yaw] of seed) forms.push({ d0: d, b0: b, w, h, dp, yaw, ax: null, az: 0, vis: 1, out: false });
+  }
+  // the motes: small warm points, added light, fading near the camera and at the edge of the box they wrap in
+  const MOTE_N = 180, MOTE_BOX = 200, MOTE_GAIN = 0.32, MOTE_COL = [1.0, 0.84, 0.58];
+  const uMoteC = uniform(new THREE.Vector3());
+  let moteIm = null, moteTw = null; const motes = [];
+  if (CUE_MOTES) {
+    const g = new THREE.IcosahedronGeometry(1, 1); cueGeos.push(g);
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }); cueMats.push(m);
+    m.colorNode = vec3(...MOTE_COL);
+    m.opacityNode = Fn(() => {
+      const dc = length(positionWorld.sub(cameraPosition)), e = abs(positionWorld.xz.sub(uMoteC.xz)), edge = e.x.max(e.y);
+      return smoothstep(3, 9, dc).mul(float(1).sub(smoothstep(MOTE_BOX * 0.36, MOTE_BOX * 0.49, edge))).mul(float(1).sub(smoothstep(0.0, 0.9, uFlash))).mul(MOTE_GAIN);
+    })();
+    moteIm = new THREE.InstancedMesh(g, m, MOTE_N); moteIm.frustumCulled = false; moteIm.renderOrder = 7; cues.add(moteIm);
+    moteTw = twinOf(moteIm); moteTw.renderOrder = 3;
+    let z = 0x2f6b9a1d; const rnd = () => { z ^= z << 13; z ^= z >>> 17; z ^= z << 5; return ((z >>> 0) % 100000) / 100000; };   // fixed, so every still is the same field
+    for (let k = 0; k < MOTE_N; k++) { const y = 0.5 + 34 * rnd() ** 1.6;   // more of them low, over the water
+      motes.push({ x: rnd() * MOTE_BOX, y, z: rnd() * MOTE_BOX, vx: (rnd() - 0.5) * 0.7, vz: (rnd() - 0.5) * 0.7, bob: rnd() * 6.28, r: 0.07 + 0.13 * rnd() }); }
+  }
+  const wrap = (v, T) => ((v % T) + T) % T - T / 2;
+  // each frame, after MIR.tick has set uFlow for the car shown: dt 0 holds every cue where it is (reduced motion)
+  function cueTick(dt, i) {
+    if (!formIm && !moteIm) return;
+    cueT += dt; const C = carAt(i), fx = uFlow.value.x, fz = uFlow.value.y;
+    let vx = C.x - camera.position.x, vz = C.z - camera.position.z; const vl = Math.hypot(vx, vz) || 1; vx /= vl; vz /= vl;   // the view's line on the floor
+    if (formIm) {
+      const place = (f, d, bdeg) => { const b = bdeg * Math.PI / 180, c = Math.cos(b), s = Math.sin(b); f.ax = fx + (vx * c - vz * s) * d; f.az = fz + (vx * s + vz * c) * d; };
+      forms.forEach((f, k) => {
+        if (f.ax === null) place(f, f.d0, f.b0);
+        let rx = f.ax - fx, rz = f.az - fz; const d = Math.hypot(rx, rz), bear = Math.acos(Math.max(-1, Math.min(1, (rx * vx + rz * vz) / (d || 1)))) * 180 / Math.PI;
+        if (!f.out && (d < 150 || d > 1050 || bear > 50)) f.out = true;   // too near, too far, or out of the frame: fade, then stand again far ahead
+        if (f.out) { f.vis = Math.max(0, f.vis - dt / 1.5);
+          if (f.vis === 0 && dt > 0) { f.out = false; place(f, 480 + 420 * ((k * 0.618 + cueT * 0.37) % 1), ((k * 0.382 + cueT * 0.23) % 1) * 56 - 28); rx = f.ax - fx; rz = f.az - fz; } }
+        else f.vis = Math.min(1, f.vis + dt / 4);
+        formVis.array[k] = f.vis;
+        Q.setFromAxisAngle(YAX, f.yaw); M.compose(P3.set(C.x + rx, 0, C.z + rz), Q, S3.set(f.w, f.h, f.dp)); formIm.setMatrixAt(k, M);
+      });
+      formIm.instanceMatrix.needsUpdate = true; formVis.needsUpdate = true;
+    }
+    if (moteIm) {
+      const cx = C.x + vx * 60, cz = C.z + vz * 60; uMoteC.value.set(cx, 0, cz);   // the box sits ahead of the car, where the camera looks
+      motes.forEach((o, k) => {
+        const x = wrap(o.x + o.vx * cueT - fx - cx, MOTE_BOX), z = wrap(o.z + o.vz * cueT - fz - cz, MOTE_BOX), y = o.y + 0.4 * Math.sin(cueT * 0.3 + o.bob);
+        Q.identity(); M.compose(P3.set(cx + x, y, cz + z), Q, S3.set(o.r, o.r, o.r)); moteIm.setMatrixAt(k, M);
+      });
+      moteIm.instanceMatrix.needsUpdate = true;
+    }
+  }
+  cleanup(() => { scene.remove(cues); for (const g of cueGeos) g.dispose(); for (const m of cueMats) m.dispose(); });
 
   // ---- the one light set: the key from above and its mirror image (for the twin), the gold's warm light from ahead and under; at the car shown ----
   const rig = new THREE.Group(); scene.add(rig);
@@ -184,12 +271,13 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   function captureEnv(i) {   // synchronous: every change it makes is undone before it returns, so no frame sees it
     const was = { at: attachedTo, frame: MIR.frame(), car: uCar.value.clone(), gold: uGold.value.clone(), vis: S[i].holder.visible, pres: S[i].pres.value };
     const turns = slots.map((sl) => sl.turn.visible); for (const sl of slots) sl.turn.visible = false;
+    const cuesWere = cues.visible; cues.visible = false;   // L361 depth: the cues move, so the paint does not keep them
     MIR.cullAll(true); MIR.attach(slots[i], S[i]); S[i].holder.visible = true; S[i].pres.value = 1; uCar.value.copy(carAt(i)); uGold.value.copy(goldAt(i));
     MIR.tick(0, camera, slots[i], S[i]);
     const rt = new THREE.CubeRenderTarget(256, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(0.1, 9000, rt); cc.position.copy(carAt(i)); cc.position.y = 0.9;
     try { scene.add(cc); cc.update(renderer, scene); envs[i] = pmrem.fromCubemap(rt.texture).texture; }
     finally {
-      scene.remove(cc); rt.dispose(); MIR.cullAll(false);
+      scene.remove(cc); rt.dispose(); MIR.cullAll(false); cues.visible = cuesWere;
       slots.forEach((sl, k) => { sl.turn.visible = turns[k]; });
       S[i].holder.visible = was.vis; S[i].pres.value = was.pres; uCar.value.copy(was.car); uGold.value.copy(was.gold);
       if (was.at >= 0) { MIR.attach(slots[was.at], S[was.at]); const f = was.frame; MIR.setFrame(f.x, f.y, Math.atan2(f.w, f.z)); }
@@ -255,6 +343,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     const i = attachedTo, sl = slots[i], rec = S[i]; if (!sl) return;
     uShadow.value.set(sl.half.value.x * 1.25, sl.half.value.y * 1.12, sl.angle + frames[i].rotY, rec.group ? rec.rise * rec.pres.value : 0);
     MIR.tick(dt, camera, sl, rec);
+    cueTick(dt, i);
     if (rec.pres.value > 0.002) MIR.feedbackStep(dt, camera, sl);
   }
 
@@ -299,7 +388,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   cut(cur);
   await timed('env', async () => { captureEnv(cur); envNode.value = envs[cur]; });
   cleanup(() => { pmrem.dispose(); MIR.dispose(); floorGeo.dispose(); floorMat.dispose(); for (const rec of S) for (const v of rec.vars.values()) { v.up.dispose(); v.dn.dispose(); } for (const t of envs) if (t) t.dispose(); });
-  W.reflection = { frames, S, mir: MIR, envs: () => envs.filter(Boolean).length, compiled: () => S.filter((r) => r.compiled && r.compiled === r.vars).length, at: () => attachedTo, flight: () => (fl ? +fl.s.toFixed(3) : null), info: () => MIR.info() };
+  W.reflection = { frames, S, mir: MIR, envs: () => envs.filter(Boolean).length, compiled: () => S.filter((r) => r.compiled && r.compiled === r.vars).length, at: () => attachedTo, flight: () => (fl ? +fl.s.toFixed(3) : null), info: () => MIR.info(), cues: { floor: CUE_FLOOR, forms: CUE_FORMS ? FORM_N : 0, motes: CUE_MOTES ? MOTE_N : 0 } };
 
   // THE CAR WANDERS (his 18:17: "the car only cycles spinning one way, what if it randomly turned the other way every once and a while, or even drove
   // straight for a bit"): the slow turn's rate is a run of spells, each a turn one way, the other way, or straight, for 4 to 11 s, drawn from a seeded
