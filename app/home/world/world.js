@@ -200,7 +200,8 @@ class T180World extends HTMLElement {
     let chosen = indexOf(st0.choice.car);
     const camera = new THREE.PerspectiveCamera(mod.lens.fov, 16 / 9, mod.lens.near, mod.lens.far);
     const theme = await mod.build({ renderer, scene, camera, cars, N, looks, slot, slots, chosen: () => chosen, NO_LIGHTS, meshReach, slotReach,
-      timed: (name, f) => this._step(name, f), cleanup: (...f) => this._cleanup.push(...f), disposed: () => !!this._disposed, W });
+      timed: (name, f) => this._step(name, f), cleanup: (...f) => this._cleanup.push(...f), disposed: () => !!this._disposed, W,
+      readCoords: (id) => this.invoke('world_read', { path: `${carDir(id)}\\extension\\car_coordinates.lua` }) });   // L361 O: a car's turbines and exhausts (themes/turbine.js)
     if (slots.length !== N) throw new Error(`the world placed ${slots.length} slots for ${N} cars`);
 
     // ---- the cars: read through the cache (one read a car, one a skin, kept for the session), placed in their slots ----
