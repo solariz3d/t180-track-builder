@@ -97,6 +97,9 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
   // the environment: each look's sky made into its PMREM once (envOf), and the node's value swapped at a look change, so no material is rebuilt
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envOf = (th) => th.env || (th.env = pmrem.fromEquirectangular(th.sky).texture);
+  // L361 three (his 01:49, "yes patch it"): the first look's PMREM made async (vendored three, PATCHES.md patch 2), so its pipelines (E's whole lap: equirect,
+  // ggx, integration, about 230 ms in one frame cold) build off the frame; every later look's envOf finds them built
+  if (!t.env) t.env = (await pmrem.fromEquirectangularAsync(t.sky)).texture;
   const envNode = pmremTexture(envOf(t));
   const bgNode = texture(t.sky, equirectUV());
   scene.environmentNode = envNode; scene.backgroundNode = bgNode; scene.environmentIntensity = 0.6; scene.backgroundIntensity = 1;
