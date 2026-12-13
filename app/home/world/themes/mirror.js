@@ -248,8 +248,14 @@ export function mirrorPiece(ctx) {
   // s back and each NEAR_R times the last, out to REACH: dense at the car (~0.8 m apart at its rear), opening out with distance. An echo is drawn
   // only once it has cleared the car's own length (the gate in stepCar, L the car's length), so the first stands at the rear, never on the body.
   // SPACING stays as the age scale the growth, the fade and the depth were tuned on (one echo then = SPACING s now)
-  const NEAR_T0 = 0.12, NEAR_R = 1.14, NEAR_GATE = [1.0, 1.15];   // s; the ratio; the gate's ramp, in car lengths of travel (from the car's middle)
-  const TIMES = Array.from({ length: Math.floor(Math.log(REACH / NEAR_T0) / Math.log(NEAR_R)) + 1 }, (_, k) => +(NEAR_T0 * NEAR_R ** k).toFixed(4)), K = TIMES.length, GROW = 0.012 / SPACING, WAVE = 30;   // GROW: a second of age (0.012 an echo, as before)
+  // L362 near (his 17:16: "the car trail is too far behind, like there is still the gap between real car and the trail, also the trail is too close
+  // to eachother when it starts too compacted"): the gate was [1.0, 1.15], so the first FULL echo stood a sixth of a car clear, behind a fade, and
+  // the first echoes stood 0.6-0.8 m apart, stacked. Now the gate is full at 0.95 of a car (its nose just tucked behind the tail), the first echo
+  // stands there (NEAR_T0 s at SPEED, ~5.4 m from the car's middle), and the GAPS grow geometrically: the first NEAR_G0 s (~1/3 of a car at
+  // SPEED), each NEAR_R times the last, out to REACH, where the gap is ~0.28 s as before (it was ~0.30). 18 echoes (were 24).
+  const NEAR_T0 = 0.155, NEAR_G0 = 0.053, NEAR_R = 1.11, NEAR_GATE = [0.85, 0.95];   // s; s, the first gap; the gaps' ratio; the gate's ramp, in car lengths of travel (from the car's middle)
+  const nearAt = (k) => NEAR_T0 + NEAR_G0 * (NEAR_R ** k - 1) / (NEAR_R - 1);   // echo k's time back
+  const TIMES = Array.from({ length: Math.floor(Math.log(1 + (REACH - NEAR_T0) * (NEAR_R - 1) / NEAR_G0) / Math.log(NEAR_R)) + 1 }, (_, k) => +nearAt(k).toFixed(4)), K = TIMES.length, GROW = 0.012 / SPACING, WAVE = 30;   // GROW: a second of age (0.012 an echo, as before)
   // his 18:06 (his friend's point): the first echo sits on top of the car, so it is not drawn; and the trail fades out over its last part (TAIL) instead
   // of stopping. L361 outline (his 04:28: "remove the first trail outline off [two cars he named] and ALL THE cars"): the hero car kept it, by an
   // FNV-1a hash of its ids, and it read as an outline on that car; no car keeps it now
@@ -262,7 +268,7 @@ export function mirrorPiece(ctx) {
   const ghostMat = (plane, pres, uEA, twin = false) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, side: THREE.FrontSide });
     // L361 near: t is the echo's AGE on the old scale (0 at SPACING s, 1 at the old last echo), so the colour, the opacity and the depth keep their
     // place along the trail now that the echoes stand denser near the car; the nearest (under SPACING s) take the newest's values
-    const OLD_K = Math.round(REACH / SPACING), t = varying(pow(float(NEAR_R), float(instanceIndex)).mul(NEAR_T0 / SPACING).sub(1).div(OLD_K - 1).max(0)), rim = pow(float(1).sub(dot(TSL.normalView, TSL.positionViewDirection).abs()), 1.6);
+    const OLD_K = Math.round(REACH / SPACING), t = varying(pow(float(NEAR_R), float(instanceIndex)).sub(1).mul(NEAR_G0 / (NEAR_R - 1)).add(NEAR_T0).div(SPACING).sub(1).div(OLD_K - 1).max(0)), rim = pow(float(1).sub(dot(TSL.normalView, TSL.positionViewDirection).abs()), 1.6);
     m.colorNode = ramp(t).mul(mix(0.70, 1.10, rim)).mul(twin ? TW_C : 1);
     const ii = varying(float(instanceIndex)); let ea = float(0); uEA.forEach((u, k) => { ea = ea.add(u.mul(float(1).sub(abs(ii.sub(k)).min(1)))); });
     m.opacityNode = mix(0.78, 0.34, t).mul(rim.mul(0.55).add(0.45)).mul(twin ? TW_A : 1).min(1).mul(pres).mul(ea);
