@@ -72,7 +72,7 @@ export function mirrorPiece(ctx) {
   // six round the sky, one of them right over the gold sun, and the water mirrored it. RAY: 'seam' draws them as before; 'none' draws none; 'shaft'
   // draws none and instead one soft, wide shaft of the gold's light through the haze, rising from the gold sun's own bearing (not folded), which the
   // water mirrors and the motes catch (shaftOf, read by reflection.js). Two looks for him to choose from; not landed
-  const RAY = 'seam';    // as on main until he chooses: 'none' is look (a), 'shaft' look (b)
+  const RAY = 'shaft';   // his 06:09 "maybe B?": 'seam' is main's, 'none' look (a), 'shaft' look (b)
   const cSun = vec3(1.0, 0.86, 0.60);
   const bearing = (d) => { const dl = toLocalDir(d); return fract(atan(dl.y, dl.x).sub(PSI).div(2 * Math.PI).add(0.5)).sub(0.5).mul(2 * Math.PI); };   // rad from the gold's, in [-pi, pi]
   const shaft = Fn(([d]) => {
@@ -85,6 +85,25 @@ export function mirrorPiece(ctx) {
   });
   // a mote on the gold's bearing catches its light (scattered forward, toward the eye): a lobe wider than the shaft, as the motes stand near
   const catchOf = Fn(([d]) => { const da = bearing(d); return exp(da.mul(da).div(-0.04)); });
+  // L361 ray, his 06:09 ("i almost wish there was a backdrop like far far away moutains like sky box illusion that never gets closer, would remind me
+  // of an etheral lake or salt flat but its water"): a far range drawn in the sky by direction only, so it never comes nearer. Three layers low on the
+  // horizon (about 0.5 to 5 degrees up), each farther one taller, paler and nearer the haze, their summits soft. Built on the TRUE azimuth (the gold's
+  // bearing, unfolded), so the range runs once round the sky and does not repeat every 60 degrees as the folded sky does; its frequencies are whole
+  // numbers, so it closes on itself behind the camera. A pass in it where the gold stands, so the shaft rises between the peaks. The water mirrors it
+  // (reflection.js's background reads this sky below the horizon). MOUNTAINS = false is look B alone
+  const MOUNTAINS = true;
+  const RANGES = [   // farthest first. base, amp: rad up from the horizon; soft: rad of the summit's blur; f: [whole frequency, phase, weight], weights summing to 1
+    { base: 0.028, amp: 0.060, soft: 0.0040, col: [0.74, 0.755, 0.80], f: [[5, 0.4, 0.40], [11, 2.1, 0.25], [23, 4.0, 0.17], [41, 1.3, 0.10], [79, 5.2, 0.08]] },
+    { base: 0.016, amp: 0.038, soft: 0.0030, col: [0.66, 0.68, 0.745], f: [[7, 3.3, 0.38], [13, 0.9, 0.26], [29, 5.6, 0.17], [53, 2.7, 0.11], [97, 0.2, 0.08]] },
+    { base: 0.007, amp: 0.022, soft: 0.0022, col: [0.585, 0.605, 0.68], f: [[4, 1.8, 0.36], [17, 4.6, 0.27], [37, 0.5, 0.18], [67, 3.9, 0.11], [131, 2.4, 0.08]] },
+  ];
+  const range = (da, el, pass, L) => {   // -> [how much of this layer covers the direction, its tone there]
+    let s = float(0); for (const [n, p, w] of L.f) s = s.add(sin(da.mul(n).add(p)).mul(w));
+    const r = s.mul(0.5).add(0.5), h = r.mul(r).mul(L.amp).add(L.base).mul(pass);                      // r*r: broad valleys, rounded peaks
+    const m = float(1).sub(smoothstep(h.sub(L.soft), h.add(L.soft), el));
+    const tone = mix(vec3(...L.col), cHaze, float(1).sub(smoothstep(0, h, el)).mul(0.35));             // the haze lying on the flat at its foot
+    return [m, tone];
+  };
   const sky = Fn(([d]) => {
     const dl = toLocalDir(d), el = d.y.max(0), ang = acos(el.min(1));
     const az = atan(dl.y, dl.x), x0 = fract(az.sub(PSI).div(W120)).mul(W120), x = x0.min(float(W120).sub(x0));   // x in [0, 60 deg]
@@ -104,6 +123,8 @@ export function mirrorPiece(ctx) {
       col.addAssign(cHue.mul(seam).mul(0.5).mul(smoothstep(0.01, 0.12, el)).mul(float(1).sub(smoothstep(0.5, 0.9, el))));
     }
     if (RAY === 'shaft') col.assign(mix(col, cSun, shaft(d)));
+    if (MOUNTAINS) { const da = bearing(d), pass = float(1).sub(exp(da.mul(da).div(-0.012)).mul(0.75));   // drawn over the shaft: it rises behind them
+      for (const L of RANGES) { const [m, tone] = range(da, el, pass, L); col.assign(mix(col, tone, m)); } }
     col.addAssign(cKey.mul(exp(ang.mul(ang).mul(-70)).mul(16).add(exp(ang.mul(-4.5)).mul(0.45))));   // the key at the zenith
     return mix(col, cKey.mul(1.25), uFlash);
   });
