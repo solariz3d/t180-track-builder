@@ -7,6 +7,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The Reflection Point's trail: no echo on top of the car, a little longer, fading out.** The first echo sat on top of the car; it now shows only on the hero car (the Mach 6, his pick). The trail reaches 2.5 s back and fades out over its last two thirds instead of stopping.
 - **The Reflection Point's trail, cut to a quarter.** He found the cranked trail too long: the echoes now reach 1.875 s back (about 12 of them, same spacing) and the recursive trail lives 4 s, from 7.5 s and 16 s.
 
 ### Removed

@@ -166,9 +166,13 @@ export function mirrorPiece(ctx) {
   // L361 trail (his 17:09 'the trails needs to me more dense, and then like 10x further away'): B's three (0.15, 0.4, 0.75 s) become a dense run,
   // one echo every SPACING seconds out to REACH seconds back (1.875 s, ~38 m at 20 m/s, since his 17:54). His next 'more' or 'less' is one of these two numbers.
   // GROW is the growth an echo, now 0.012 so the last of the 50 is 1.6x, B's growth a second (0.02 at 0.25 s) carried to the new reach.
-  const SPACING = 0.15, REACH = 1.875;   // his 17:54 "too long now, maybe cut it to quarter the amount": 7.5 s -> a quarter
+  const SPACING = 0.15, REACH = 2.5;   // his 18:06: a little past the quarter (was 1.875 s), with the far end fading out (TAIL below)   // his 17:54 "too long now, maybe cut it to quarter the amount": 7.5 s -> a quarter
   const TIMES = Array.from({ length: Math.round(REACH / SPACING) }, (_, k) => +(SPACING * (k + 1)).toFixed(3)), K = TIMES.length, GROW = 0.012, WAVE = 30;
-  const uEA = TIMES.map(() => uniform(1));   // each echo's own fade: one that comes nearer the camera than the car fades, so a long trail cannot tangle over the car facing away
+  const uEA = TIMES.map(() => uniform(1));
+  // his 18:06 (his friend's point): the first echo sits on top of the car, so it is drawn only on the hero car (the Mach 6, his call), matched by an FNV-1a
+  // hash of its ids so no car folder name is in the source; and the trail fades out over its last part (TAIL) instead of stopping
+  const fnv = (t) => { let x = 0x811c9dc5; for (const c of String(t)) { x ^= c.charCodeAt(0); x = Math.imul(x, 0x01000193) >>> 0; } return x.toString(16).padStart(8, '0'); };
+  const HERO = new Set(['3b025fd7', 'd4a18d12']), TAIL = [0.35, 1];   // the hero's two ids (it and its active version); the fade from 35 % of the trail to its end   // each echo's own fade: one that comes nearer the camera than the car fades, so a long trail cannot tangle over the car facing away
   const ghostMat = (plane) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, side: THREE.FrontSide });
     const t = varying(float(instanceIndex)).div(Math.max(1, K - 1)), rim = pow(float(1).sub(dot(TSL.normalView, TSL.positionViewDirection).abs()), 1.6);
     m.colorNode = ramp(t).mul(mix(0.70, 1.10, rim));
@@ -302,11 +306,11 @@ export function mirrorPiece(ctx) {
     if (m && m.echoSets.length) { camera.updateMatrixWorld(); S1.set(0, 0.7, 0).applyMatrix4(slot.sg.matrixWorld); const dCar = S1.distanceTo(camera.position);
       // L361 trail: the fade is lifted. An echo fades where it would tangle, nearer than the car AND over it on screen, or within a few metres of the lens;
       // before, every echo 1.5 m nearer than the car went, which cut a trail running towards the camera a car length back.
-      PC.set(0, 0.7, 0).applyMatrix4(slot.sg.matrixWorld).project(camera); const asp = camera.aspect || 1;
+      PC.set(0, 0.7, 0).applyMatrix4(slot.sg.matrixWorld).project(camera); const asp = camera.aspect || 1, hero = !!(slot.car && HERO.has(fnv(slot.car.id)));
       for (let k = 1; k <= K; k++) { const s = 1 + GROW * k; past(rec, TIMES[k - 1], PS);
         S1.set(PS[1] - tv.x, 0.7, PS[2] - tv.z).applyMatrix4(slot.sg.matrixWorld); const dE = S1.distanceTo(camera.position), near = sm(1.5, 4.5, dCar - dE);
         PE.copy(S1).project(camera); const over = 1 - sm(0.25, 0.5, Math.hypot((PE.x - PC.x) * asp, PE.y - PC.y));
-        uEA[k - 1].value = (1 - near * over) * sm(2, 6, dE);
+        uEA[k - 1].value = (k === 1 && !hero ? 0 : 1) * (1 - sm(TAIL[0], TAIL[1], k / K)) * (1 - near * over) * sm(2, 6, dE);
         M5.makeTranslation(PS[1] - tv.x, 0, PS[2] - tv.z).multiply(RY.makeRotationY(PS[0])).multiply(M4.makeScale(s, s, s)).multiply(OFF.makeTranslation(m.off.x, m.off.y, m.off.z));
         for (const im of m.echoSets) im.setMatrixAt(k - 1, M5); m.uM[k - 1].value.copy(M5); }
       for (const im of m.echoSets) { im.instanceMatrix.needsUpdate = true; im.visible = !capturing; } }
@@ -317,7 +321,7 @@ export function mirrorPiece(ctx) {
   // ---- the FEEDBACK: a screen-space loop. A trail buffer at half size: each frame it takes the last frame's coloured things (the car, its echoes;
   // not the white and grey of the place), and keeps the trail it had, moved with the place's travel, turned a little round the hue circle (towards the
   // cold end) and faded. The frame is laid over the trail: the trail shows only where this frame is not itself coloured ----
-  const ZR = 0, FADE = 4, HUE_RATE = 0.8, FB_AMT = 0.8;   // variant B: no zoom, a 16 s life since L361 trail (his 17:09 '10x further'; B's was 1.6 s, his 16:04 'the recursive trail is too spread out'; C's was 2.6 s); rad/s hue; strength
+  const ZR = 0, FADE = 4, HUE_RATE = 0.8, FB_AMT = 0.8;   // a 4 s life (his 17:54: a quarter of L361 trail's 16 s)
   let fb = null;
   function feedback(scenePass, col) {
     const rt = () => new THREE.RenderTarget(2, 2, { type: THREE.HalfFloatType, depthBuffer: false });
