@@ -32,7 +32,7 @@ const CAP = 1600, SIM_STEP = 1 / 60, SIM_MAX_CATCHUP = 4;
 const CURL_G = 24, CURL_FREQ = 0.35, CURL_STR = 1.7, AIR_TURB = 0.35, WIND = [0.25, 0, 0.10];
 const SLIDE_GAIN = 3.0, SLIDE_TAU = 0.5, SLIDE_MAX = 2.5, INH = 0.62;
 const F = 16;   // floats a puff: x y z vx vy vz buoy drag curl relax age life size0 baseA seed (spare)
-const LEVEL = 0.62, GAIN = 1.8, SIZE = 0.6;   // SIZE: the hub's camera stands nearer the car than Black Box's chase camera, so its puffs are drawn smaller to stay puffs
+const LEVEL = 0.78, SHADOW = 0.3, GAIN = 14, SIZE = 0.75;   // LEVEL, SHADOW: a puff's lit top and its underside, of the sky's own top and haze; SIZE: the hub's camera stands nearer the car than Black Box's chase camera, so its puffs are drawn smaller to stay puffs
 const SHOWN_KMH = 240;   // the speed Black Box's curve is read at: the hub's 20-35 m/s is its display pace, not the speed the car stands for (at 20 m/s the curve gave 7 %, and no smoke showed)   // Black Box lit into an HDR buffer under ACES and fused overlapping puffs in a density pass (not ported); this world is brighter and white: its lit colour scaled to sit beside the streaks, and each puff's alpha raised so the cloud reads without the fusing pass
 
 // ---- the baked assets (Black Box smokesim.js:61-110, as written) ----
@@ -65,7 +65,7 @@ function curlAt(f, wx, wy, wz, out) { const G = CURL_G, m = (v) => (((v * CURL_F
 export function billowsPiece({ THREE, TSL, uP, KEY, HAZE, TOP }) {
   if (!THREE || !TSL || !uP) throw new Error('BILLOWS: THREE, TSL and the presence uniform are needed');
   const { Fn, vec2, vec3, vec4, float, uniform, sin, cos, pow, max, length, smoothstep, mix, sqrt, abs, normalize, dot, positionGeometry, positionWorld,
-    modelWorldMatrixInverse, cameraWorldMatrix, cameraFar, cameraNear, linearDepth, viewportLinearDepth, instancedDynamicBufferAttribute, texture } = TSL;
+    modelWorldMatrixInverse, cameraWorldMatrix, cameraFar, cameraNear, linearDepth, viewportLinearDepth, instancedDynamicBufferAttribute, texture, mrt, If, Discard } = TSL;
   const t0 = performance.now(), curl = bakeCurl(), nTex = new THREE.DataTexture(bakeNoise(), 256, 256, THREE.RGBAFormat);
   nTex.wrapS = nTex.wrapT = THREE.RepeatWrapping; nTex.magFilter = nTex.minFilter = THREE.LinearFilter; nTex.needsUpdate = true;
   const bakeMs = performance.now() - t0;
@@ -91,16 +91,21 @@ export function billowsPiece({ THREE, TSL, uP, KEY, HAZE, TOP }) {
       const e0 = smoothstep(1.0, 0.0, r.add(float(0.5).sub(nz).mul(0.35))), edge = e0.mul(e0);   // a soft blob, its rim carved by the noise
       const dens = edge.mul(float(0.6).add(nz.mul(0.4)));
       const N = normalize(camR.mul(corner.x).add(camU.mul(corner.y)).add(camB.mul(sqrt(max(float(1).sub(r.mul(r)), 0)))));
-      const wrap = pow(max(N.y.mul(sgn).mul(0.5).add(0.5), 0), 2);   // half-Lambert, the key straight above (below, in the image)
-      const amb = mix(vec3(...HAZE).mul(0.55), vec3(...TOP), N.y.mul(sgn).mul(0.5).add(0.5));
-      const vsh = float(0.55).add(corner.y.mul(sgn).mul(0.5).add(0.5).mul(0.45));
-      const col = vec3(0.22).add(amb).add(vec3(...KEY).mul(wrap)).mul(vsh).mul(LEVEL);
+      // L361 billow (his 00:47, "like BILLOWING"): the warm pale colour sat at the white world's own brightness and vanished (the gold trail then took
+      // its hue); grey with its own light and shade reads: lit where it faces the sky above (below, in the image), shadowed beneath, darker where thick
+      const toSky = N.y.mul(sgn).mul(0.5).add(0.5), high = corner.y.mul(sgn).mul(0.5).add(0.5), lit = pow(max(toSky.mul(0.7).add(high.mul(0.3)), 0), 1.4);
+      const col = mix(vec3(...HAZE).mul(SHADOW), vec3(...TOP).mul(LEVEL), lit).mul(float(0.8).add(nz.mul(0.35))).mul(float(1).sub(dens.mul(0.18)));
       const floorFade = smoothstep(0.0, 0.45, abs(positionWorld.y));   // where it meets the water
       const soft = viewportLinearDepth.sub(linearDepth()).mul(cameraFar.sub(cameraNear)).div(0.6).clamp(0, 1);   // where it meets the car
       const a = dens.clamp(0, 1).mul(iB.x).mul(GAIN).min(1).mul(floorFade).mul(soft).mul(uP);
+      If(a.lessThan(0.06), () => { Discard(); });   // a thread of smoke no eye sees: dropped, so every fragment left marks the cover the same (below)
       return vec4(col, a);
     })();
-    m.colorNode = shade.rgb; m.opacityNode = shade.a; m.lights = false; m.fog = false; return m; };
+    m.colorNode = shade.rgb; m.opacityNode = shade.a; m.lights = false; m.fog = false;
+    // the scene pass's other targets (world.js setMRT) take no blending (three r187: only 'output' blends), so the last fragment written wins; this world
+    // reads none of them (reflection.js post: output and depth). refl.b, which no surface writes, is set to 1 by every billow fragment kept: the cover,
+    // whatever order the puffs are drawn in, so MIRROR's trail is not laid over the smoke (its gold took the smoke's place: the L361 billow find)
+    m.mrtNode = mrt({ normal: vec4(0, 0, 0, 0), metalrough: vec4(0, 0, 0, 0), refl: vec4(0, 1, 1, 1) }); return m; };
   const mUp = mat(1), mDn = mat(-1);
   const up = new THREE.InstancedMesh(geo, mUp, CAP), dn = new THREE.InstancedMesh(geo, mDn, CAP), twin = new THREE.Group(); twin.scale.y = -1; twin.add(dn);
   for (const im of [up, dn]) { im.frustumCulled = false; im.count = 0; }

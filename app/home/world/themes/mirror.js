@@ -451,7 +451,8 @@ export function mirrorPiece(ctx) {
     fb = { A, B, prev, prevD, show, quad, mat, uKeep, uHueA, uHIVP, uHCam, uTVP, uTCam, uIVP, uCam, uZ, uPn, uPc, uDel, uRes, kVP: null, kCam: new THREE.Vector3(), n: 0 };
     const tr = show.sample(TSL.screenUV), here = satOf(col.rgb).w, lum = dot(col.rgb, vec3(0.30, 0.59, 0.11));
     const onFloor = !FB_OVER ? float(0) : floorOf(ray(uIVP, uCam, TSL.screenUV), uCam, sceneT(uIVP, uCam, TSL.screenUV));
-    return vec4(mix(col.rgb, tr.rgb.mul(lum.min(1.2)), tr.a.mul(FB_AMT).mul(float(1).sub(here)).mul(uP).mul(float(1).sub(onFloor))), col.a);
+    const cover = (o) => scenePass.getTextureNode('refl').sample(TSL.screenUV.add(o)).b, billow = cover(vec2(0, 0)).mul(0.4).add(cover(vec2(0.003, 0)).add(cover(vec2(-0.003, 0))).add(cover(vec2(0, 0.005))).add(cover(vec2(0, -0.005))).mul(0.15));   // L361 billow (C): the smoke's cover (smoke.js), where the trail is not laid; a cross of taps softens its edge
+    return vec4(mix(col.rgb, tr.rgb.mul(lum.min(1.2)), tr.a.mul(FB_AMT).mul(float(1).sub(here)).mul(uP).mul(float(1).sub(onFloor)).mul(float(1).sub(billow))), col.a);
   }
   const V2 = new THREE.Vector2(), P3 = new THREE.Vector3(), Q3 = new THREE.Vector3(), D3 = new THREE.Vector3(), VPn = new THREE.Matrix4(), CAMn = new THREE.Vector3();
   const FB_STEPS = 24, FB_TEXEL = 0.75;   // the most steps a frame; the longest step, in texels of the trail's buffer
