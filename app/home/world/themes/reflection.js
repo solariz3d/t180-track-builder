@@ -102,7 +102,15 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     const nu = Math.min(w / (2 * Math.PI) / RIP_SLOW, RIP_MAX_HZ), gop = k * (g + 3 * sr * k * k) / (2 * w2);   // drawn Hz; group over phase velocity
     return { k: 2 * Math.PI / lam, vp: lam * nu, cg: lam * nu * gop, w: RIP_W * lam }; };   // drawn: rad/m; the crests' and the front's m/s; the packet's m
   const RIP = ripOf(RIP_LAMBDA);
+  // L361 sea (his 07:02: "the wave mechanics the dark troughs look too neatly in rows"): six fixed plane trains, and one wavenumber in the V, laid
+  // their troughs in straight rows. Each train's phase is now warped by the swell's own slow noise (already there, carried by the travel), a different
+  // mix of it per train, so its crests bend: its direction spreads and its wavelength and phase vary along the crest (SEA_WARP, m of displacement at
+  // the noise's full swing). Its height is patched by a second slow noise (SEA_K, rad/m), again a different mix per train, SEA_AMP each way about
+  // 1, so the mean is kept. The wake's divergent crests and its transverse rows take the same, from a noise fixed in the water (WAKE_NK): their
+  // phase warped (WAKE_WARP, rad) and their height patched (WAKE_PATCH each way about 1, so the V keeps its strength). No shade or cap changes
+  const SEA_WARP = 1.3, SEA_AMP = 0.8, SEA_K = 0.25, WAKE_NK = 0.3, WAKE_WARP = 3.0, WAKE_PATCH = 0.6;
   const WAVE_T = WAVES.map(([lam, deg, a]) => { const k = 2 * Math.PI / lam, r = deg * Math.PI / 180; return { lam, kx: k * Math.cos(r), kz: k * Math.sin(r), dx: Math.cos(r), dz: Math.sin(r), w: k * ripOf(lam).vp, a }; });   // the trains: rad/m, their direction, rad/s
+  const SEA_T = WAVE_T.map((t, i) => { const a = 1.1 + 2.4 * i, b = 0.4 + 1.9 * i; const k = 2 * Math.PI / t.lam; return { wc: k * SEA_WARP * Math.cos(a), ws: k * SEA_WARP * Math.sin(a), ax: Math.cos(b), ay: Math.sin(b) }; });   // L361 sea: rad per unit noise; the patch mix
   // L361 still (his 06:41: "B and yes far water still???"): the far range (mirror.js MOUNTAINS) is mirrored by the background, but just under the
   // horizon the ripples bend the reflected ray by about twice their slope, a few degrees, as tall as the peaks, so the range read only as a band (A,
   // handback p-l361-ray-A §7). In the background's mirror only, the water's own ripples (the ring, the swell, the trains) are calmed toward the
@@ -155,8 +163,9 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
       const u = ad.div(s.mul(tanK).add(0.6)), age = exp(s.div(-WAKE_FADE)).mul(uWake);
       const env = smoothstep(0.3, 0.95, u).mul(float(1).sub(smoothstep(1.0, 1.3, u))).mul(smoothstep(0.5, 4.0, s)).mul(age);
       // the divergent crests make the cusp angle with the path, so each arm reads as a row of short feathers; the transverse ones lie across it
-      const ph = ad.mul(cosC).sub(s.mul(sinC)).mul(WAKE_K), dv = sin(ph).mul(env);
-      const inV = float(1).sub(smoothstep(0.55, 1.0, u)).mul(smoothstep(1.0, 6.0, s)).mul(age), tr = sin(s.mul(WAKE_K * 0.8)).mul(inV).mul(TRANS);
+      const qn = p.add(uFlow).mul(WAKE_NK), tn = uT.mul(0.04), wn = vec2(mx_noise_float(vec3(qn, tn)), mx_noise_float(vec3(qn.add(23.9), tn.add(4.2))));   // L361 sea
+      const ph = ad.mul(cosC).sub(s.mul(sinC)).mul(WAKE_K).add(wn.x.mul(WAKE_WARP)), dv = sin(ph).mul(env).mul(wn.y.mul(WAKE_PATCH).add(1));
+      const inV = float(1).sub(smoothstep(0.55, 1.0, u)).mul(smoothstep(1.0, 6.0, s)).mul(age), tr = sin(s.mul(WAKE_K * 0.8).add(wn.y.mul(WAKE_WARP))).mul(inV).mul(TRANS).mul(wn.x.mul(WAKE_PATCH).add(1));
       const crest = dv.add(tr);
       out.addAssign(vec3(N.mul(cosC).sub(bT.mul(sinC)).mul(dv).add(bT.mul(tr).negate()).mul(WAKE_A), crest.mul(select(crest.greaterThan(0), float(WAKE_LIT), float(WAKE_DIM)))));
       // the tyre wakes (L361 nested): each tyre's line is the path offset by where its wheel sits, turned by the slide's angle there (in a slide the rears
@@ -242,12 +251,14 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     const ring = cos(r.mul(RK).sub(uT.mul(RW))).mul(RA).mul(exp(r.div(-RFALL)));
     const pr = r.sub(uPulse), pulse = exp(pr.mul(pr).mul(-0.35)).mul(pr).mul(uPulseAmp);          // the arrival's ring going out
     const q = p.add(uFlow).mul(AMB_K), tt = uT.mul(0.11);                                           // the water streams past a travelling car
-    const amb = vec2(mx_noise_float(vec3(q, tt)), mx_noise_float(vec3(q.add(31.7), tt.add(9.1)))).mul(AMB);
+    const an = vec2(mx_noise_float(vec3(q, tt)), mx_noise_float(vec3(q.add(31.7), tt.add(9.1)))), amb = an.mul(AMB);   // L361 sea: an also warps the trains
     const fade = float(1).div(dist.mul(0.02).add(1));                                             // far ripples soften: grazing angles magnify them
     // THE WATER (L361): the travelling trains, each its slope where it is over a few pixels
     const fpx = dist.mul(uPx).div(abs(cameraPosition.y).div(dist.max(0.01)).max(0.05)), qw = p.add(uFlow), wav = vec2(0, 0).toVar();
-    for (const t of WAVE_T) { const ph = qw.x.mul(t.kx).add(qw.y.mul(t.kz)).sub(uT.mul(t.w)).add(t.kx * 1.7 + t.kz * 0.9);
-      wav.addAssign(vec2(t.dx, t.dz).mul(cos(ph).mul(exp(sin(ph).sub(1).mul(CREST_Q))).mul(t.a * CREST_N)).mul(smoothstep(FADE_PX[0], FADE_PX[1], float(t.lam).div(fpx.max(1e-4))))); }
+    const sq = qw.mul(SEA_K), sn = vec2(mx_noise_float(vec3(sq.add(17.3), tt.mul(0.7))), mx_noise_float(vec3(sq.sub(41.1), tt.mul(0.7).add(5.3))));   // L361 sea: the height patches
+    for (let i = 0; i < WAVE_T.length; i++) { const t = WAVE_T[i], m = SEA_T[i], ph = qw.x.mul(t.kx).add(qw.y.mul(t.kz)).sub(uT.mul(t.w)).add(t.kx * 1.7 + t.kz * 0.9).add(an.x.mul(m.wc)).add(an.y.mul(m.ws));
+      const am = sn.x.mul(m.ax).add(sn.y.mul(m.ay)).mul(SEA_AMP).add(1).max(0.15);   // L361 sea
+      wav.addAssign(vec2(t.dx, t.dz).mul(cos(ph).mul(exp(sin(ph).sub(1).mul(CREST_Q))).mul(t.a * CREST_N)).mul(am).mul(smoothstep(FADE_PX[0], FADE_PX[1], float(t.lam).div(fpx.max(1e-4))))); }
     const sl = dirr.mul(ring.add(pulse)).add(amb).add(wav).mul(calm).add(w).mul(fade);   // L361 still: calm < 1 only in the background's mirror
     return sl.div(float(1).add(dot(sl, sl).div(SLOPE_CAP * SLOPE_CAP)).sqrt());   // L361 water: the soft cap
   });
