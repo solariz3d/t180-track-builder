@@ -61,7 +61,8 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   //   CUE_FLOOR: a faint patina in the mirror floor that streams past with the travel, so speed and direction read on the water
   //   CUE_FORMS: a few colossal mirror slabs far out in the fog, standing still in the world, so the travel and the turn show as parallax
   //   CUE_MOTES: sparse dim points of light at many depths drifting past, doubled in the mirror
-  const CUE_FLOOR = true, CUE_FORMS = true, CUE_MOTES = true;
+  // his 18:15: "depth in the air, smoke, particles YES 3": the motes are on; the floor and the forms stay built and off unless he asks
+  const CUE_FLOOR = false, CUE_FORMS = false, CUE_MOTES = true;
   const VX = VIEW[0], VZ = VIEW[1], SX = -VZ, SZ = VX;                 // car-local: the view's line, and the line across it
   const along = (a, s, y) => [VX * a + SX * s, y, VZ * a + SZ * s];
 
