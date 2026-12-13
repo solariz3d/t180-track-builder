@@ -27,6 +27,7 @@ import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { RectAreaLightTexturesLib } from '../../../vendor/three/addons/lights/RectAreaLightTexturesLib.js';
 import { CAM_LOCAL, TARGET_LOCAL } from '../ringlayout.js';
 import { mirrorPiece } from './mirror.js';
+import { turbinePiece } from './turbine.js';   // L361 O: the turbine FX
 
 export const FOV = 30;            // deg, at rest (the hub's own camera on a car: ringlayout.js CAM_LOCAL, TARGET_LOCAL)
 export const SEP = 190;           // m between neighbouring cars
@@ -36,7 +37,7 @@ export const lens = { fov: FOV, near: 0.1, far: 12000 };
 // this world has no looks of its own (the page's data-theme is og's): one light
 export async function load() { return {}; }
 
-export async function build({ renderer, scene, camera, N, slot, slots, chosen, timed, cleanup, disposed, W }) {
+export async function build({ renderer, scene, camera, N, slot, slots, chosen, timed, cleanup, disposed, W, readCoords }) {
   const { Fn, If, uniform, vec2, vec3, vec4, float, positionWorldDirection, positionWorld, positionLocal, cameraPosition, modelWorldMatrix, modelWorldMatrixInverse,
     normalize, reflect, dot, length, exp, pow, sin, cos, log, abs, smoothstep, mix, mx_noise_float, screenUV, lights, pmremTexture, normalWorld, instancedDynamicBufferAttribute, select } = TSL;
   THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());   // (og does the same for its own area lights)
@@ -302,6 +303,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     if (i === rigAt) { key.intensity = keyM.intensity = 7.5 * v; gold.intensity = goldM.intensity = 0.35 * v; } };
   const setRise = (i, r) => { const rec = S[i]; rec.rise = r; if (!rec.group) return; const y = rec.baseY - (1 - r) * (rec.height + 0.25), on = r > 0.001;
     rec.group.position.y = y; rec.group.visible = on; if (rec.twinCar) { rec.twinCar.position.y = y; rec.twin.visible = on; } };
+  const TURB = turbinePiece({ THREE, TSL, uT, readCoords, presOf: (i) => S[i].pres, W });   // L361 O: each car's plumes, from its own car_coordinates.lua
 
   // ---- THE HOOK: a car's materials were set (world.js wear, and the rest stream's placement). Each material gets this world's copy (lit by the key
   // and the gold, clipped at the water, its wheels turning), and the car its twin under the water; MIRROR's trail is built once a car group ----
@@ -332,6 +334,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     for (const o of group.children) if (o.isMesh && o.material) { const t = new THREE.Mesh(o.geometry, keep.get(sourceOf.get(o.material)).dn); t.position.copy(o.position); t.quaternion.copy(o.quaternion); t.scale.copy(o.scale); t.renderOrder = 1; car.add(t); }
     sl.turn.add(twin); rec.twin = twin; rec.twinCar = car;
     setRise(sl.i, rec.rise);
+    TURB.wear(sl, group);   // L361 O
   }
 
   // ---- the environment the paint reflects: each car's own place, taken once with no car in it, swapped in the white-out ----
@@ -421,6 +424,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     MIR.tick(dt, camera, sl, rec);
     cueTick(dt, i);
     wakeTick(i, sl, rec);
+    TURB.tick(dt, slots, i);   // L361 O: the shown car's boost; the others idle
     if (rec.pres.value > 0.002) MIR.feedbackStep(dt, camera, sl);
   }
 
@@ -464,7 +468,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
 
   cut(cur);
   await timed('env', async () => { captureEnv(cur); envNode.value = envs[cur]; });
-  cleanup(() => { pmrem.dispose(); MIR.dispose(); floorGeo.dispose(); floorMat.dispose(); for (const rec of S) for (const v of rec.vars.values()) { v.up.dispose(); v.dn.dispose(); } for (const t of envs) if (t) t.dispose(); });
+  cleanup(() => { pmrem.dispose(); MIR.dispose(); TURB.dispose(); floorGeo.dispose(); floorMat.dispose(); for (const rec of S) for (const v of rec.vars.values()) { v.up.dispose(); v.dn.dispose(); } for (const t of envs) if (t) t.dispose(); });
   W.reflection = { frames, S, mir: MIR, envs: () => envs.filter(Boolean).length, compiled: () => S.filter((r) => r.compiled && r.compiled === r.vars).length, at: () => attachedTo, flight: () => (fl ? +fl.s.toFixed(3) : null), info: () => MIR.info(), flow: () => [+uFlow.value.x.toFixed(2), +uFlow.value.y.toFixed(2)], wake: () => ({ on: +uWake.value.toFixed(2), reach: +uWS[NW - 1].value.toFixed(1), track: +uTrack.value.toFixed(2), rec: wakeLast.n }), cues: { floor: CUE_FLOOR, forms: CUE_FORMS ? FORM_N : 0, motes: CUE_MOTES ? MOTE_N : 0 } };
 
   // THE CAR WANDERS (his 18:17: "the car only cycles spinning one way, what if it randomly turned the other way every once and a while, or even drove

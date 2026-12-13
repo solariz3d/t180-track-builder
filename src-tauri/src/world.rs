@@ -8,6 +8,7 @@
 //                       skins/<id>/, whose canonical path lies under <AC root>/content/cars/<one folder>/, that folder a T-180 car by the scan's
 //                       own test (home.rs read_car; L320 E), up to READ_MAX_BYTES. A network path is refused before it is looked up. Anything else is
 //                       refused with an Err string that says why. Off the page's thread: a car's kn5 is up to about 110 MB (D, 2026-12-09).
+//                       L361 turbine: also the car's extension\car_coordinates.lua (its turbines, exhausts and flame; themes/turbine.js reads it).
 //   world_read(path, maxSide) -> as above, a DDS then made at most maxSide a side before it crosses (shrink_dds, L321: a car not chosen wears it).
 //
 // The AC folder is home_scan's (ac.rs root_or_find); with none known, every path is refused.
@@ -60,7 +61,8 @@ pub fn car_files(root: &Path, path: &Path) -> Result<CarFiles, String> {
     Ok(CarFiles { kn5: s(&kn5s[0]), skins })
 }
 
-/// The file world_read may hand over, or why not: the car kn5 of a car folder, or a picture directly in one of its skins/<id>/.
+/// The file world_read may hand over, or why not: the car kn5 of a car folder, a picture directly in one of its skins/<id>/, or its
+/// extension/car_coordinates.lua (L361 turbine).
 pub fn readable(root: &Path, path: &Path) -> Result<PathBuf, String> {
     not_remote(path)?;
     let cars = cars_dir(root)?;
@@ -70,8 +72,9 @@ pub fn readable(root: &Path, path: &Path) -> Result<PathBuf, String> {
     if !md.is_file() { return Err(format!("refused: {} is not a file", path.display())); }
     let depth = p.strip_prefix(&cars).map(|r| r.components().count()).unwrap_or(0);
     let parent_is = |name: &str, up: usize| p.ancestors().nth(up).and_then(|a| a.file_name()).and_then(|n| n.to_str()).map(|n| n.eq_ignore_ascii_case(name)).unwrap_or(false);
-    let ok = (depth == 2 && is_car_kn5(&p)) || (depth == 4 && parent_is("skins", 2) && PICTURE_EXT.contains(&ext_of(&p).as_str()));
-    if !ok { return Err(format!("refused: {} is not a car's kn5 or a skin's picture", path.display())); }
+    let coords = depth == 3 && parent_is("extension", 1) && p.file_name().and_then(|n| n.to_str()).map(|n| n.eq_ignore_ascii_case("car_coordinates.lua")).unwrap_or(false);
+    let ok = (depth == 2 && is_car_kn5(&p)) || (depth == 4 && parent_is("skins", 2) && PICTURE_EXT.contains(&ext_of(&p).as_str())) || coords;
+    if !ok { return Err(format!("refused: {} is not a car's kn5, a skin's picture or its extension\\car_coordinates.lua", path.display())); }
     let car = p.ancestors().find(|a| a.parent() == Some(cars.as_path()));
     let t180 = car.and_then(|c| c.file_name().and_then(|n| n.to_str()).map(|id| crate::home::read_car(c, id, crate::home::PINNED_CARS).is_some()));
     if t180 != Some(true) { return Err(format!("refused: {} is not a T-180 car's file (the scan's test, home.rs read_car)", path.display())); }
@@ -234,6 +237,27 @@ mod tests {
         assert!(readable(&ac, &car.join("skins").join("blue").join("Body.DDS")).is_ok());
         for bad in [car.join("collider.kn5"), car.join("data.acd"), car.join("skins").join("red").join("ui_skin.json"), car.join("skins").join("red"),
                     ac.join("content").join("tracks").join("t").join("t.kn5"), d.join("secret.dds"), car.join("nothing.kn5")] {
+            let e = readable(&ac, &bad).unwrap_err();
+            assert!(e.starts_with("refused:"), "{} gave {e}", bad.display());
+        }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cars_extension_car_coordinates_lua_is_readable_and_nothing_else_beside_it() {
+        // L361 turbine: where a T-180's turbines and exhausts are (the mod's own graphics.lua places its plumes from it)
+        let d = tmp("coords"); let ac = fake(&d); let car = ac.join("content").join("cars").join("t180_x_active");
+        put(&car.join("extension").join("car_coordinates.lua"), b"return {}");
+        put(&car.join("extension").join("ext_config.ini"), b"[X]");
+        put(&car.join("extension").join("graphics.lua"), b"--");
+        put(&car.join("car_coordinates.lua"), b"--");
+        put(&car.join("skins").join("red").join("car_coordinates.lua"), b"--");
+        put(&car.join("extension").join("sub").join("car_coordinates.lua"), b"--");
+        put(&ac.join("content").join("tracks").join("t").join("extension").join("car_coordinates.lua"), b"--");
+        assert!(readable(&ac, &car.join("extension").join("car_coordinates.lua")).is_ok());
+        for bad in [car.join("extension").join("ext_config.ini"), car.join("extension").join("graphics.lua"), car.join("car_coordinates.lua"),
+                    car.join("skins").join("red").join("car_coordinates.lua"), car.join("extension").join("sub").join("car_coordinates.lua"),
+                    ac.join("content").join("tracks").join("t").join("extension").join("car_coordinates.lua"), car.join("extension")] {
             let e = readable(&ac, &bad).unwrap_err();
             assert!(e.starts_with("refused:"), "{} gave {e}", bad.display());
         }
