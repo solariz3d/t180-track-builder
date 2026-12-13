@@ -239,13 +239,16 @@ export function mirrorPiece(ctx) {
   const TAIL = [0.35, 1];   // the fade from 35 % of the trail to its end   // each echo's own fade: one that comes nearer the camera than the car fades, so a long trail cannot tangle over the car facing away
   // L361 two sets (his 01:20: "the first frame on changing cars while it zoomes away, you can see the FX downgrade and its not seemless"): each car's
   // echoes, aura and smoke read ITS OWN presence (rec.pres) and its own echo fades (ea), so the car being left keeps its set and fades only with itself
-  const ghostMat = (plane, pres, uEA) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, side: THREE.FrontSide });
+  // L361 near, ruled in part (13:48Z: the water's image "too faint"): an echo's twin is drawn under the water, which lays its own colour over it, so
+  // the twin is given TW_A more opacity (to 1 at most) and TW_C more colour, to read in the water at about the echo's own strength
+  const TW_A = 1.8, TW_C = 1.3;
+  const ghostMat = (plane, pres, uEA, twin = false) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, side: THREE.FrontSide });
     // L361 near: t is the echo's AGE on the old scale (0 at SPACING s, 1 at the old last echo), so the colour, the opacity and the depth keep their
     // place along the trail now that the echoes stand denser near the car; the nearest (under SPACING s) take the newest's values
     const OLD_K = Math.round(REACH / SPACING), t = varying(pow(float(NEAR_R), float(instanceIndex)).mul(NEAR_T0 / SPACING).sub(1).div(OLD_K - 1).max(0)), rim = pow(float(1).sub(dot(TSL.normalView, TSL.positionViewDirection).abs()), 1.6);
-    m.colorNode = ramp(t).mul(mix(0.70, 1.10, rim));
+    m.colorNode = ramp(t).mul(mix(0.70, 1.10, rim)).mul(twin ? TW_C : 1);
     const ii = varying(float(instanceIndex)); let ea = float(0); uEA.forEach((u, k) => { ea = ea.add(u.mul(float(1).sub(abs(ii.sub(k)).min(1)))); });
-    m.opacityNode = mix(0.78, 0.34, t).mul(rim.mul(0.55).add(0.45)).mul(pres).mul(ea);
+    m.opacityNode = mix(0.78, 0.34, t).mul(rim.mul(0.55).add(0.45)).mul(twin ? TW_A : 1).min(1).mul(pres).mul(ea);
     m.depthNode = behind(t.mul((OLD_K - 1) * 1.5).add(1));   // each echo behind the one newer than it: they stack outward by age, the newest nearest the car
     m.clippingPlanes = plane ? [plane] : null; return m; };
   // the AURA on the present car: a shell a hand's width out, behind it in depth (so a band round its outline), warm, breathing slowly between gold and rose.
@@ -336,7 +339,7 @@ export function mirrorPiece(ctx) {
     // L361 near (his 07:02: "there should be the reflections of the trail and red streaks on the water"): each echo's image under the water, made
     // as the car's twin is (reflection.js wear): mirrored, kept below the water, swaying with the ripple (its wobbleAt), drawn before the floor
     // (renderOrder 2, as the smoke's image), which lays its reflectance over it. It shares the echoes' matrices and fades, and is in echoSets
-    if (wobbleAt) { const ghostD = ghostMat(SMK_BELOW, pres, uEA), echoTw = new THREE.Group(); ghostD.positionNode = wobbleAt(ghostC.positionNode || positionLocal);
+    if (wobbleAt) { const ghostD = ghostMat(SMK_BELOW, pres, uEA, true), echoTw = new THREE.Group(); ghostD.positionNode = wobbleAt(ghostC.positionNode || positionLocal);
       echoTw.scale.y = -1; echo.add(echoTw); carMats.add(ghostD);
       for (const im of echoSets.slice()) { const tw = new THREE.InstancedMesh(im.geometry, ghostD, K); tw.instanceMatrix = im.instanceMatrix; tw.frustumCulled = false; tw.renderOrder = 2; echoTw.add(tw); echoSets.push(tw); } }
     const auraMeshes = []; if (AURA) for (const o of meshes) { const a = new THREE.Mesh(o.geometry, auraC); a.renderOrder = 11; o.add(a); auraMeshes.push(a); }
@@ -593,7 +596,7 @@ export function mirrorPiece(ctx) {
     // hidden where the body stands in front (the far side's, seen through the car). Every other trail texel stays off the car (the afterimage).
     // FB_LEAD (m) is that lead: more than a frame's travel (SPEED / 60, ~0.6 m), so the car's own last frames, laid just in front of it, never
     // ghost its livery onto it (seen at 0.15: the roundel doubled, drag d030)
-    const FB_LEAD = [0.8, 1.2];
+    const FB_LEAD = [0.8, 1.2], FB_FLAT = 0.25;
     const front = smoothstep(FB_LEAD[0], FB_LEAD[1], tN.sub(trD.r)), shown = float(1).sub(onCar.mul(float(1).sub(streak.mul(front))));
     // L361 near (his 07:02: "there should be the reflections of the trail and red streaks on the water"): the trail's image in the water. A pixel of
     // the water (its ray meets y = 0 before the scene's depth) is reflected about the rippled floor's normal there (reflection.js slopeAt, as the
@@ -601,17 +604,22 @@ export function mirrorPiece(ctx) {
     // trail texel the ray's point projects to and move along the ray to that texel's point; a texel whose point is off the ray gives nothing. The car's
     // image covers it as the car covers the trail (its own past never on the twin, a streak's image where it stands in front of the twin's surface).
     // Laid under the trail itself, by uWM of the trail's own weight (a uniform, so one frame can be drawn with it and without). Only on the water's pixels (If), each sample at level 0 (no derivatives there)
-    const uWM = uniform(0.6), mirrored = !slopeAt ? vec4(0, 0, 0, 0) : Fn(() => {
+    const uWM = uniform(1.25), mirrored = !slopeAt ? vec4(0, 0, 0, 0) : Fn(() => {
       const o = vec4(0, 0, 0, 0).toVar(), wOn = waterOf(dN, uCam, tN);
       TSL.If(wOn.greaterThan(0.001), () => {
         const tW = uCam.y.div(dN.y.negate().max(1e-4)), Wp = uCam.add(dN.mul(tW)), sl = slopeAt(Wp.xz, tW, float(1));
         const rW = TSL.reflect(dN, normalize(vec3(sl.x.negate(), 1, sl.y.negate()))), onRay = (s) => toUV(uVP, Wp.add(rW.mul(s)));
+        // ruled in part (13:48Z, too faint): a texel laid over the water took the water's own depth, so its point lay ON the water and had no image
+        // (the trail over the water and the low streaks, the red car's most of all). Such a texel (its point under FB_FLAT m) is taken to stand on
+        // the plane through the car, as a texel with no depth of its own is when it is laid; the streak test still reads its own height
+        const tOf = (q) => { const h = showD.sample(q).level(0).r, d = ray(uIVP, uCam, q), tP = dot(uPn, uPc.sub(uCam)).div(dot(uPn, d)).clamp(0.1, 1e4);
+          return select(uCam.y.add(d.y.mul(h)).lessThan(FB_FLAT), tP, h); };
         let s = dot(uPn, uPc.sub(Wp)).div(dot(uPn, rW).max(0.05)).clamp(0, 80), q = onRay(s);
-        for (let i = 0; i < FB_ITER; i++) { s = dot(uCam.add(ray(uIVP, uCam, q).mul(showD.sample(q).level(0).r)).sub(Wp), rW).clamp(0, 80); q = onRay(s); }
-        const hD = showD.sample(q).level(0), Pq = uCam.add(ray(uIVP, uCam, q).mul(hD.r)), e = length(Pq.sub(Wp.add(rW.mul(s)))), tol = length(Pq.sub(uCam)).mul(0.01).add(0.25);
+        for (let i = 0; i < FB_ITER; i++) { s = dot(uCam.add(ray(uIVP, uCam, q).mul(tOf(q))).sub(Wp), rW).clamp(0, 80); q = onRay(s); }
+        const hD = showD.sample(q).level(0), Pq = uCam.add(ray(uIVP, uCam, q).mul(tOf(q))), e = length(Pq.sub(Wp.add(rW.mul(s)))), tol = length(Pq.sub(uCam)).mul(0.01).add(0.25);
         const ok = float(1).sub(smoothstep(tol, tol.mul(2), e)).mul(smoothstep(0, 0.05, rW.y)).mul(smoothstep(-0.05, 0.05, Pq.y));
         const onTwin = select(skyN, float(0), nearCar(vec3(uPc.x, uPc.y.negate(), uPc.z)));
-        const streakM = float(1).sub(hD.g).mul(float(1).sub(smoothstep(FB_STREAK[0], FB_STREAK[1], Pq.y))), frontM = smoothstep(FB_LEAD[0], FB_LEAD[1], tN.sub(tW.add(s)));
+        const hY = uCam.y.add(ray(uIVP, uCam, q).y.mul(hD.r)), streakM = float(1).sub(hD.g).mul(float(1).sub(smoothstep(FB_STREAK[0], FB_STREAK[1], hY))), frontM = smoothstep(FB_LEAD[0], FB_LEAD[1], tN.sub(tW.add(s)));
         const trM = show.sample(q).level(0);
         o.assign(vec4(trM.rgb, trM.a.mul(ok).mul(wOn).mul(float(1).sub(onTwin.mul(float(1).sub(streakM.mul(frontM)))))));
       });
