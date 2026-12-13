@@ -32,7 +32,8 @@ const CAP = 1600, SIM_STEP = 1 / 60, SIM_MAX_CATCHUP = 4;
 const CURL_G = 24, CURL_FREQ = 0.35, CURL_STR = 1.7, AIR_TURB = 0.35, WIND = [0.25, 0, 0.10];
 const SLIDE_GAIN = 3.0, SLIDE_TAU = 0.5, SLIDE_MAX = 2.5, INH = 0.62;
 const F = 16;   // floats a puff: x y z vx vy vz buoy drag curl relax age life size0 baseA seed (spare)
-const LEVEL = 0.78, SHADOW = 0.3, GAIN = 14, SIZE = 0.75;   // LEVEL, SHADOW: a puff's lit top and its underside, of the sky's own top and haze; SIZE: the hub's camera stands nearer the car than Black Box's chase camera, so its puffs are drawn smaller to stay puffs
+// GAIN 14 -> 7 and a life of 2.4-4.2 s (was 3.4-6): his 01:33
+const LEVEL = 0.78, SHADOW = 0.3, GAIN = 7, SIZE = 0.75;   // LEVEL, SHADOW: a puff's lit top and its underside, of the sky's own top and haze; SIZE: the hub's camera stands nearer the car than Black Box's chase camera, so its puffs are drawn smaller to stay puffs
 const SHOWN_KMH = 240;   // the speed Black Box's curve is read at: the hub's 20-35 m/s is its display pace, not the speed the car stands for (at 20 m/s the curve gave 7 %, and no smoke showed)   // Black Box lit into an HDR buffer under ACES and fused overlapping puffs in a density pass (not ported); this world is brighter and white: its lit colour scaled to sit beside the streaks, and each puff's alpha raised so the cloud reads without the fusing pass
 
 // ---- the baked assets (Black Box smokesim.js:61-110, as written) ----
@@ -120,7 +121,7 @@ export function billowsPiece({ THREE, TSL, uP, KEY, HAZE, TOP }) {
       P[o + 10] = 0; P[o + 11] = life; P[o + 12] = size0; P[o + 13] = baseA; P[o + 14] = rand(); };
     for (let e = 0; e < c; e++) { const t = 1 - rand() * fill, bx = prev[0] + (cur[0] - prev[0]) * t, bz = prev[1] + (cur[1] - prev[1]) * t, ang = rand() * 6.283, jr = rand() * 0.08;
       put(bx + Math.cos(ang) * jr, 0.03, bz + Math.sin(ang) * jr, vx - Math.sin(ang) * swirl * 1.5 + Math.cos(ang) * 0.25, 0.5 + rand() * 0.5, vz + Math.cos(ang) * swirl * 1.5 + Math.sin(ang) * 0.25,
-        3.0, 0.7, CURL_STR * 0.6, 1.4, 3.4 + rand() * 2.6, (0.38 + it * 1.0) * (1 + 0.7 * build), 0.15 + it * 0.32); }
+        3.0, 0.7, CURL_STR * 0.6, 1.4, 2.4 + rand() * 1.8, (0.38 + it * 1.0) * (1 + 0.7 * build), 0.15 + it * 0.32); }
     if (rand() < (0.06 + 0.18 * build) * rearW) { const t = 1 - rand() * fill, bx = prev[0] + (cur[0] - prev[0]) * t, bz = prev[1] + (cur[1] - prev[1]) * t, ang = rand() * 6.283, jr = rand() * 0.22;
       put(bx + Math.cos(ang) * jr, 0.02, bz + Math.sin(ang) * jr, vx * 0.7 + Math.cos(ang) * 0.25, 0.02, vz * 0.7 + Math.sin(ang) * 0.25, 0.05, 0.9, CURL_STR * 0.4, 0.6, 3.5 + rand() * 2.5, 0.8 + build * 1.2, 0.06); }
   }
@@ -160,7 +161,7 @@ export function billowsPiece({ THREE, TSL, uP, KEY, HAZE, TOP }) {
     made++; lastTv = [tv.x, tv.z];
     // the draw: each puff where it is in the water less the travel (the echo group's frame), at Black Box's size and fade
     const A = aC.array, B = aB.array;
-    for (let j = 0; j < n; j++) { const o = j * F, tt = P[o + 10] / P[o + 11], av = Math.min(1, tt / 0.07) * Math.max(0, 1 - Math.max(0, (tt - 0.38) / 0.62));
+    for (let j = 0; j < n; j++) { const o = j * F, tt = P[o + 10] / P[o + 11], av = Math.min(1, tt / 0.07) * Math.pow(1 - tt * tt * (3 - 2 * tt), 1.4);   // his 01:33 (12-13): "a little too thick now and doesnt evaporate naturally quick enough": thins from birth, not held opaque to the end
       A.set([P[o] - tv.x, P[o + 1], P[o + 2] - tv.z, P[o + 12] * (0.5 + P[o + 10] * 2.1) * SIZE], j * 4); B.set([av * P[o + 13], P[o + 14], tt, 0], j * 4); }
     aC.needsUpdate = aB.needsUpdate = true; up.count = dn.count = n; up.visible = dn.visible = !capturing;
   }
