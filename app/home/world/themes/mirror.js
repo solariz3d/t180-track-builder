@@ -186,10 +186,10 @@ export function mirrorPiece(ctx) {
   // GROW is the growth an echo, now 0.012 so the last of the 50 is 1.6x, B's growth a second (0.02 at 0.25 s) carried to the new reach.
   const SPACING = 0.15, REACH = 2.75;   // his 18:16: 10 % longer (was 2.5 s), the same fade (TAIL is a share of the trail, so it stretches with it)   // his 18:06: a little past the quarter (was 1.875 s), with the far end fading out (TAIL below)   // his 17:54 "too long now, maybe cut it to quarter the amount": 7.5 s -> a quarter
   const TIMES = Array.from({ length: Math.round(REACH / SPACING) }, (_, k) => +(SPACING * (k + 1)).toFixed(3)), K = TIMES.length, GROW = 0.012, WAVE = 30;
-  // his 18:06 (his friend's point): the first echo sits on top of the car, so it is drawn only on the hero car (the Mach 6, his call), matched by an FNV-1a
-  // hash of its ids so no car folder name is in the source; and the trail fades out over its last part (TAIL) instead of stopping
-  const fnv = (t) => { let x = 0x811c9dc5; for (const c of String(t)) { x ^= c.charCodeAt(0); x = Math.imul(x, 0x01000193) >>> 0; } return x.toString(16).padStart(8, '0'); };
-  const HERO = new Set(['3b025fd7', 'd4a18d12']), TAIL = [0.35, 1];   // the hero's two ids (it and its active version); the fade from 35 % of the trail to its end   // each echo's own fade: one that comes nearer the camera than the car fades, so a long trail cannot tangle over the car facing away
+  // his 18:06 (his friend's point): the first echo sits on top of the car, so it is not drawn; and the trail fades out over its last part (TAIL) instead
+  // of stopping. L361 outline (his 04:28: "remove the first trail outline off [two cars he named] and ALL THE cars"): the hero car kept it, by an
+  // FNV-1a hash of its ids, and it read as an outline on that car; no car keeps it now
+  const TAIL = [0.35, 1];   // the fade from 35 % of the trail to its end   // each echo's own fade: one that comes nearer the camera than the car fades, so a long trail cannot tangle over the car facing away
   // L361 two sets (his 01:20: "the first frame on changing cars while it zoomes away, you can see the FX downgrade and its not seemless"): each car's
   // echoes, aura and smoke read ITS OWN presence (rec.pres) and its own echo fades (ea), so the car being left keeps its set and fades only with itself
   const ghostMat = (plane, pres, uEA) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, side: THREE.FrontSide });
@@ -410,11 +410,11 @@ export function mirrorPiece(ctx) {
     if (m && m.echoSets.length) { camera.updateMatrixWorld(); S1.set(0, 0.7, 0).applyMatrix4(slot.sg.matrixWorld); const dCar = S1.distanceTo(camera.position);
       // L361 trail: the fade is lifted. An echo fades where it would tangle, nearer than the car AND over it on screen, or within a few metres of the lens;
       // before, every echo 1.5 m nearer than the car went, which cut a trail running towards the camera a car length back.
-      PC.set(0, 0.7, 0).applyMatrix4(slot.sg.matrixWorld).project(camera); const asp = camera.aspect || 1, hero = !!(slot.car && HERO.has(fnv(slot.car.id)));
+      PC.set(0, 0.7, 0).applyMatrix4(slot.sg.matrixWorld).project(camera); const asp = camera.aspect || 1;
       for (let k = 1; k <= K; k++) { const s = 1 + GROW * k; past(rec, TIMES[k - 1], PS);
         S1.set(PS[1] - tv.x, 0.7, PS[2] - tv.z).applyMatrix4(slot.sg.matrixWorld); const dE = S1.distanceTo(camera.position), near = sm(1.5, 4.5, dCar - dE);
         PE.copy(S1).project(camera); const over = 1 - sm(0.25, 0.5, Math.hypot((PE.x - PC.x) * asp, PE.y - PC.y));
-        m.uEA[k - 1].value = (k === 1 && !hero ? 0 : 1) * (1 - sm(TAIL[0], TAIL[1], k / K)) * (1 - near * over) * sm(2, 6, dE);
+        m.uEA[k - 1].value = (k === 1 ? 0 : 1) * (1 - sm(TAIL[0], TAIL[1], k / K)) * (1 - near * over) * sm(2, 6, dE);
         M5.makeTranslation(PS[1] - tv.x, 0, PS[2] - tv.z).multiply(RY.makeRotationY(PS[0])).multiply(M4.makeScale(s, s, s)).multiply(OFF.makeTranslation(m.off.x, m.off.y, m.off.z));
         for (const im of m.echoSets) im.setMatrixAt(k - 1, M5); m.uM[k - 1].value.copy(M5); }
       for (const im of m.echoSets) { im.instanceMatrix.needsUpdate = true; im.visible = !capturing; } }
