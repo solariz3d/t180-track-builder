@@ -18,7 +18,7 @@
 // The puffs live in the water (the travel's frame, mirror.js tv): drawn in the shown car's echo group at their place less the travel, so they stand where
 // they were made as the car goes on. A twin under the water draws their image.
 //
-// billowsPiece({ THREE, TSL, uP, KEY, HAZE, TOP }) -> { step(dt, rec, m, past, tv, capturing), info(), dispose() }
+// billowsPiece({ THREE, TSL, uP, KEY, HAZE, TOP }) -> { step(dt, rec, m, past, tv, capturing), show(v), info(), dispose() }
 //   step: once a frame from mirror.js tick, for the car shown (m = rec.mir); past(rec, ago, o) is mirror.js's pose reader
 
 let latest = null;   // the piece last made, for a bench to read (current())
@@ -164,8 +164,11 @@ export function billowsPiece({ THREE, TSL, uP, KEY, HAZE, TOP }) {
     for (let j = 0; j < n; j++) { const o = j * F, tt = P[o + 10] / P[o + 11], av = Math.min(1, tt / 0.07) * Math.pow(1 - tt * tt * (3 - 2 * tt), 1.4);   // his 01:33 (12-13): "a little too thick now and doesnt evaporate naturally quick enough": thins from birth, not held opaque to the end
       A.set([P[o] - tv.x, P[o + 1], P[o + 2] - tv.z, P[o + 12] * (0.5 + P[o + 10] * 2.1) * SIZE], j * 4); B.set([av * P[o + 13], P[o + 14], tt, 0], j * 4); }
     aC.needsUpdate = aB.needsUpdate = true; up.count = dn.count = n; up.visible = dn.visible = !capturing;
+    if (!capturing) latest = piece;   // L361 two sets: the bench reads the piece last stepped (mirror.js steps the car shown last), not the last made
   }
-  const piece = { step, info: () => ({ puffs: n, cap: CAP, bakeMs: +bakeMs.toFixed(1), build: [...acc].map((v) => +v.toFixed(2)), frames: made }),
+  // L361 two sets: an env capture hides every set, a piece parked empty too (mirror.js cullAll), and shows it again after, so the compile still finds it
+  const show = (v) => { up.visible = dn.visible = v; };
+  const piece = { step, show, info: () => ({ puffs: n, cap: CAP, bakeMs: +bakeMs.toFixed(1), build: [...acc].map((v) => +v.toFixed(2)), frames: made }),
     dispose() { up.removeFromParent(); twin.removeFromParent(); geo.dispose(); mUp.dispose(); mDn.dispose(); nTex.dispose(); if (latest === piece) latest = null; } };
   latest = piece; return piece;
 }

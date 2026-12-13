@@ -21,7 +21,7 @@
 // (attach(slot, rec), called by reflection.js at the flight's white-out, when neither car is shown); each car keeps its own echoes, aura, wheels and
 // past (rec.mir), worn again whenever the core puts another skin or version on it.
 //
-// mirrorPiece(ctx) -> { sky(d), setPresence(v), dress(slot, rec), attach(slot, rec, fresh), prime(slot, rec, rate),
+// mirrorPiece(ctx) -> { sky(d), setPresence(v), dress(slot, rec), attach(slot, rec, fresh, keep), release(), live(rec), leaving(), prime(slot, rec, rate),
 //   setFrame(x, z, rotY), frame(), wear(slot, group, rec) -> spin,
 //   tick(dt, camera, slot, rec), feedback(scenePass, col), feedbackStep(dt, camera, slot), cullAll(on), at(), atSlot(), travel(), info(), dispose() }
 import * as STEER from './wheelsteer.js';   // L361 mirror2: where each wheel points (his 16:13)
@@ -147,17 +147,28 @@ export function mirrorPiece(ctx) {
       seams.forEach(([x, z], k) => seamIm.setMatrixAt(k, M4.makeTranslation(x, 0, z))); seamIm.frustumCulled = false; root.add(seamIm);
     }
   }
-  function dress(slot, rec) { if (!root) build(); rec.mir = null; rec.trail = []; rec.trailT = 0; }
+  function dress(slot, rec) { if (!root) build(); rec.mir = null; rec.trail = []; rec.trailT = 0; rec.tv = { psi: null, x: 0, z: 0 }; }
   // the surround stands at this car: in its holder (shown with its presence), the sky and the glass read in its frame (the caller starts its past
-  // again on an arrival; an environment capture attaches for a moment and keeps it)
-  function attach(slot, rec, fresh = false) {
+  // again on an arrival; an environment capture attaches for a moment and keeps it). L361 two sets: with `keep` (a flight's start), the car left
+  // keeps its own set live (its travel, echoes, aura, smoke, billows) until its presence is gone or the flight ends (release); without it, its set
+  // is hidden at once, as before
+  const leaving = new Map();   // rec -> its slot: the cars being left, each still stepping its own set
+  function attach(slot, rec, fresh = false, keep = false) {
     if (!root) build();
-    if (at && at.mir) at.mir.echo.visible = false;
+    const was = at;
+    if (was && was !== rec && was.mir) { if (keep) leaving.set(was, atSlot); else was.mir.echo.visible = false; }
+    leaving.delete(rec);   // a car flown back to while it was being left: its set is live, and goes on as the car shown
     const sg = slot.sg; rec.holder.add(root); at = rec; atSlot = slot;
     if (rec.mir) rec.mir.echo.visible = true;
     setFrame(sg.position.x, sg.position.z, sg.rotation.y);
-    if (fresh) { rec.trail = []; tv.psi = null; if (rec.mir) rec.mir.thPrev = null; }   // an arrival: the car's past starts here, and its travel from where it points (and its wheels' turn from now)
+    // an arrival: the car's past starts here, and its travel from where it points (and its wheels' turn from now); its travel is its own, from the
+    // place where the last car's stood (so the place streams on with no jump), and the car left keeps its own
+    if (fresh) { const o = was ? tvOf(was) : tvOf(rec); rec.tv = { psi: null, x: o.x, z: o.z }; rec.trail = []; if (rec.mir) rec.mir.thPrev = null; }
+    tv = tvOf(rec);
   }
+  function hideSet(rec) { if (rec.mir) rec.mir.echo.visible = false; const b = bills && bills.find((x) => x.holder === rec); if (b) { b.holder = null; b.piece.step(0, null, null); } }
+  // the flight is over (or a cut): every car left gives up its set
+  function release() { for (const rec of leaving.keys()) hideSet(rec); leaving.clear(); }
   // the frame the sky and the glass are read in (the flight turns it from one car's to the next under the white-out)
   function setFrame(x, z, rotY) { uFrame.value.set(x, z, Math.cos(rotY), Math.sin(rotY)); }
 
@@ -175,26 +186,27 @@ export function mirrorPiece(ctx) {
   // GROW is the growth an echo, now 0.012 so the last of the 50 is 1.6x, B's growth a second (0.02 at 0.25 s) carried to the new reach.
   const SPACING = 0.15, REACH = 2.75;   // his 18:16: 10 % longer (was 2.5 s), the same fade (TAIL is a share of the trail, so it stretches with it)   // his 18:06: a little past the quarter (was 1.875 s), with the far end fading out (TAIL below)   // his 17:54 "too long now, maybe cut it to quarter the amount": 7.5 s -> a quarter
   const TIMES = Array.from({ length: Math.round(REACH / SPACING) }, (_, k) => +(SPACING * (k + 1)).toFixed(3)), K = TIMES.length, GROW = 0.012, WAVE = 30;
-  const uEA = TIMES.map(() => uniform(1));
   // his 18:06 (his friend's point): the first echo sits on top of the car, so it is drawn only on the hero car (the Mach 6, his call), matched by an FNV-1a
   // hash of its ids so no car folder name is in the source; and the trail fades out over its last part (TAIL) instead of stopping
   const fnv = (t) => { let x = 0x811c9dc5; for (const c of String(t)) { x ^= c.charCodeAt(0); x = Math.imul(x, 0x01000193) >>> 0; } return x.toString(16).padStart(8, '0'); };
   const HERO = new Set(['3b025fd7', 'd4a18d12']), TAIL = [0.35, 1];   // the hero's two ids (it and its active version); the fade from 35 % of the trail to its end   // each echo's own fade: one that comes nearer the camera than the car fades, so a long trail cannot tangle over the car facing away
-  const ghostMat = (plane) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, side: THREE.FrontSide });
+  // L361 two sets (his 01:20: "the first frame on changing cars while it zoomes away, you can see the FX downgrade and its not seemless"): each car's
+  // echoes, aura and smoke read ITS OWN presence (rec.pres) and its own echo fades (ea), so the car being left keeps its set and fades only with itself
+  const ghostMat = (plane, pres, uEA) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, side: THREE.FrontSide });
     const t = varying(float(instanceIndex)).div(Math.max(1, K - 1)), rim = pow(float(1).sub(dot(TSL.normalView, TSL.positionViewDirection).abs()), 1.6);
     m.colorNode = ramp(t).mul(mix(0.70, 1.10, rim));
     const ii = varying(float(instanceIndex)); let ea = float(0); uEA.forEach((u, k) => { ea = ea.add(u.mul(float(1).sub(abs(ii.sub(k)).min(1)))); });
-    m.opacityNode = mix(0.78, 0.34, t).mul(rim.mul(0.55).add(0.45)).mul(uP).mul(ea);
+    m.opacityNode = mix(0.78, 0.34, t).mul(rim.mul(0.55).add(0.45)).mul(pres).mul(ea);
     m.depthNode = behind(t.mul(Math.max(1, K - 1) * 1.5).add(1));   // each echo behind the one newer than it: they stack outward by age, the newest nearest the car
     m.clippingPlanes = plane ? [plane] : null; return m; };
-  const ghost = ghostMat(ABOVE);
   // the AURA on the present car: a shell a hand's width out, behind it in depth (so a band round its outline), warm, breathing slowly between gold and rose
   const AURA_W = 0.10;
-  const auraMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true });
-  { const fr = pow(float(1).sub(dot(TSL.normalView, TSL.positionViewDirection).abs()), 1.3), br = sin(uT.mul(0.9)).mul(0.5).add(0.5);
-    auraMat.positionNode = positionLocal.add(normalLocal.mul(AURA_W));
-    auraMat.colorNode = mix(vec3(...AGE[0]), vec3(1.0, 0.36, 0.42), br.mul(0.6)).mul(1.1);
-    auraMat.opacityNode = float(1).sub(pow(fr, 3)).mul(0.62).mul(uP); auraMat.depthNode = behind(); auraMat.clippingPlanes = [ABOVE]; }
+  const auraMatOf = (pres) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true });
+    const fr = pow(float(1).sub(dot(TSL.normalView, TSL.positionViewDirection).abs()), 1.3), br = sin(uT.mul(0.9)).mul(0.5).add(0.5);
+    m.positionNode = positionLocal.add(normalLocal.mul(AURA_W));
+    m.colorNode = mix(vec3(...AGE[0]), vec3(1.0, 0.36, 0.42), br.mul(0.6)).mul(1.1);
+    m.opacityNode = float(1).sub(pow(fr, 3)).mul(0.62).mul(pres); m.depthNode = behind(); m.clippingPlanes = [ABOVE]; return m; };
+  const carMats = new Set();   // every car's own materials, disposed with the piece
 
   // ---- the TYRE SMOKE (L361 smoke; the bench's &mtyre, which stood a curtain off the two rear tyres from the body's drift): one sheet a wheel, off its
   // contact patch along where the patch has been for SMK_AGE s (the trail's reach, so the smoke never runs past it): low and broad, its foot on the
@@ -204,8 +216,8 @@ export function mirrorPiece(ctx) {
   // hub's camera does): it glows in the world's light, not grey fog. Dense at its foot, thinning to its edge and with age ----
   const SMK_AGE = REACH, SMK_N = 40, SMK_RISE = [0.15, 0.7], SMK_SPREAD = [0.3, 1.2], SMK_OP = 0.85;   // s; samples a sheet; m, m/s; m, m/s; the foot's opacity at full slide
   const SMK_GOLD = [1.0, 0.66, 0.16], SMK_SCATTER = 0.55;   // the world's gold (reflection.js GOLD); how much of it the smoke sends on at most
-  let smkUp = null, smkDn = null;
-  const smokeMat = (lightsNode, plane) => { const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 1, metalness: 0 });
+  let smkLit = null; const SMK_BELOW = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+  const smokeMat = (lightsNode, plane, pres) => { const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 1, metalness: 0 });
     const a = TSL.attribute('smk', 'vec2');   // x: how much shows at this vertex; y: its age, 0..1 of SMK_AGE
     // toward the gold light (reflection.js mkGold: from VIEW x 40 m ahead and 9 m under, onto the car), turned from the slot's frame to the world's
     const g = [VIEW[0] * 40, -9.6, VIEW[1] * 40], gl = Math.hypot(...g), L = g.map((v) => v / gl);
@@ -213,11 +225,12 @@ export function mirrorPiece(ctx) {
     const fwd = pow(max(dot(normalize(positionWorld.sub(cameraPosition)), Lw), 0), 6);   // the eye looking through the smoke into the gold
     m.lightsNode = lightsNode; m.clippingPlanes = [plane];
     m.colorNode = vec3(0.96, 0.94, 0.91); m.emissiveNode = vec3(...SMK_GOLD).mul(fwd.mul(SMK_SCATTER).mul(float(1).sub(a.y.mul(0.5)))).add(cKey.mul(0.06));
-    m.opacityNode = a.x.mul(uP); return m; };
+    m.opacityNode = a.x.mul(pres); return m; };
   // the sheets of one car, in its echo group (the slot's frame; shown with the car shown); a corner with no WHEEL_ dummy has none
-  function smokeOf(cs, echo) {
+  function smokeOf(cs, echo, pres) {
     if (typeof lit !== 'function') throw new Error('MIRROR: no light given for the tyre smoke (ctx.lit)');
-    if (!smkUp) { const [up, dn] = lit(); smkUp = smokeMat(up, ABOVE); smkDn = smokeMat(dn, new THREE.Plane(new THREE.Vector3(0, -1, 0), 0)); }
+    if (!smkLit) smkLit = lit();
+    const smkUp = smokeMat(smkLit[0], ABOVE, pres), smkDn = smokeMat(smkLit[1], SMK_BELOW, pres);
     const twin = new THREE.Group(); twin.scale.y = -1; echo.add(twin); const strips = [];   // and its image under the water
     cs.C.forEach((c, q) => { if (!c.from) return;
       const g = new THREE.BufferGeometry(), n2 = SMK_N * 2, dyn = (name, n) => { const b = new THREE.BufferAttribute(new Float32Array(n2 * n), n); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, b); return b; };
@@ -225,10 +238,11 @@ export function mirrorPiece(ctx) {
       for (let i = 0; i < SMK_N - 1; i++) { const o = i * 2; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } g.setIndex(idx);
       const up = new THREE.Mesh(g, smkUp), dn = new THREE.Mesh(g, smkDn); up.frustumCulled = dn.frustumCulled = false; up.renderOrder = 12; dn.renderOrder = 2;
       echo.add(up); twin.add(dn); strips.push({ q, side: Math.sign(c.w[0]) || 1, g, pos, nrm, smk, meshes: [up, dn] }); });
-    return { strips, twin };
+    return { strips, twin, mats: [smkUp, smkDn] };
   }
   // each sheet where its wheel's patch was, SMK_N samples back over SMK_AGE s (the slot's frame: as the echoes stand)
   function smokeStep(rec, m) {
+    const tv = tvOf(rec);
     for (const st of m.smoke.strips) { const w = m.rs[st.q], P = st.pos.array, Nn = st.nrm.array, A = st.smk.array;
       for (let i = 0; i < SMK_N; i++) { const ag = (i / (SMK_N - 1)) * SMK_AGE, u = ag / SMK_AGE; past(rec, ag, PS); const c = Math.cos(PS[0]), s = Math.sin(PS[0]);
         const x = PS[1] - tv.x + w[0] * c + w[1] * s, z = PS[2] - tv.z - w[0] * s + w[1] * c, amt = STEER.smoke(PS[4 + st.q]);
@@ -253,24 +267,26 @@ export function mirrorPiece(ctx) {
     // WHEEL_ dummy's origin (the swivel hinge), so its pieces stay together. A corner with no WHEEL_ dummy stays still, and is named (cs.still); no
     // wheel is guessed from its shape. Each wheel has its own steer and roll (wheelsteer.js; set in tick), read by the car's materials, its twin, echoes and aura
     const cs = cornersOf(group, meshes);
-    let spin = null, uSpin = null, uYaw = null, ghostC = ghost, auraC = auraMat; const uM = TIMES.map(() => uniform(new THREE.Matrix4()));
+    const pres = rec.pres || uP, uEA = TIMES.map(() => uniform(1));   // L361 two sets: this car's own presence and echo fades
+    let spin = null, uSpin = null, uYaw = null; const ghostC = ghostMat(ABOVE, pres, uEA), auraC = auraMatOf(pres), uM = TIMES.map(() => uniform(new THREE.Matrix4()));
     if (cs) {
       uSpin = [0, 1, 2, 3].map(() => uniform(0)); uYaw = [0, 1, 2, 3].map(() => uniform(0));
       spin = wheelFn(cs, uSpin, uYaw);
       // an echo is drawn from the raw position, its wheels moved, then stood by its own matrix: three stands an instance BEFORE a material's position
       // function, so the wheels must be moved first (each of the K matrices is the instance's own, kept in uM by tick)
-      ghostC = ghost.clone(); const ii = float(instanceIndex), raw = spin(TSL.attribute('position', 'vec3'), false);
+      const ii = float(instanceIndex), raw = spin(TSL.attribute('position', 'vec3'), false);
       const stood = uM.map((u) => u.mul(vec4(raw, 1)).xyz);
       ghostC.positionNode = stood.slice(0, -1).reduceRight((acc, p, k) => select(ii.lessThan(k + 0.5), p, acc), stood[stood.length - 1]);
-      auraC = auraMat.clone(); auraC.positionNode = spin(positionLocal.add(normalLocal.mul(AURA_W)));
+      auraC.positionNode = spin(positionLocal.add(normalLocal.mul(AURA_W)));
     }
     // the trail: one instanced mesh per car mesh, K echoes, above the water
-    const echo = new THREE.Group(); echo.visible = rec === at; slot.sg.add(echo); const echoSets = [];
+    const echo = new THREE.Group(); echo.visible = rec === at || leaving.has(rec); slot.sg.add(echo); const echoSets = [];
     for (const o of meshes) { const im = new THREE.InstancedMesh(o.geometry, ghostC, K); im.frustumCulled = false; im.renderOrder = 10; echo.add(im); echoSets.push(im); }
     const auraMeshes = []; for (const o of meshes) { const a = new THREE.Mesh(o.geometry, auraC); a.renderOrder = 11; o.add(a); auraMeshes.push(a); }
     const fwd = cs ? cs.fwd : 1, rs = cs ? cs.C.map((c) => [c.piv[0] + group.position.x, c.piv[1] + group.position.z]) : null;   // each corner's steer axis from the turn's centre
-    const smoke = cs ? smokeOf(cs, echo) : null;   // L361 smoke: off each wheel's patch (a car whose wheels are not found has none)
-    rec.mir = { group, echo, echoSets, auraMeshes, cs, fwd, rs, spin, uSpin, uYaw, uM, ghostC, auraC, smoke, yaws: null, slips: [0, 0, 0, 0], thPrev: null, off: group.position.clone() };
+    const smoke = cs ? smokeOf(cs, echo, pres) : null;   // L361 smoke: off each wheel's patch (a car whose wheels are not found has none)
+    for (const x of [ghostC, auraC, ...(smoke ? smoke.mats : [])]) carMats.add(x);
+    rec.mir = { group, echo, echoSets, auraMeshes, cs, fwd, rs, spin, uSpin, uYaw, uM, uEA, ghostC, auraC, smoke, yaws: null, slips: [0, 0, 0, 0], thPrev: null, off: group.position.clone() };
     rec.trailT = rec.trailT || 0; rec.trail = [];
     return spin;
   }
@@ -310,14 +326,17 @@ export function mirrorPiece(ctx) {
   function unwear(rec) {
     const m = rec.mir; if (!m) return;
     m.echo.removeFromParent(); for (const im of m.echoSets) im.dispose();
-    if (m.ghostC !== ghost) m.ghostC.dispose(); if (m.auraC !== auraMat) m.auraC.dispose();
+    for (const x of [m.ghostC, m.auraC, ...(m.smoke ? m.smoke.mats : [])]) { x.dispose(); carMats.delete(x); }
     for (const a of m.auraMeshes) a.removeFromParent();
     if (m.smoke) for (const st of m.smoke.strips) st.g.dispose();
     rec.mir = null;
   }
 
   // ---- each frame: the travel, the place streamed past, the trail along the path ----
-  const S1 = new THREE.Vector3(), PS = [0, 0, 0, 0, 0, 0, 0, 0], tv = { psi: null, x: 0, z: 0 }, NO_SLIP = [0, 0, 0, 0];   // PS[4..7]: each wheel's slip then
+  const S1 = new THREE.Vector3(), PS = [0, 0, 0, 0, 0, 0, 0, 0], NO_SLIP = [0, 0, 0, 0];   // PS[4..7]: each wheel's slip then
+  // the travel: each car's own (L361 two sets: the car left drives on along its own); tv is the car shown's, which streams the place
+  const tvOf = (rec) => rec.tv || (rec.tv = { psi: null, x: 0, z: 0 });
+  let tv = { psi: null, x: 0, z: 0 };
   const PC = new THREE.Vector3(), PE = new THREE.Vector3(), sm = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
   // the car's state `ago` seconds back, from its own record [t, angle, x, z, travel, the four wheels' slips]; before the record began it went straight on
   const past = (rec, ago, o) => { const h = rec.trail, t = rec.trailT - ago, fw = rec.mir ? rec.mir.fwd : 1;
@@ -331,7 +350,7 @@ export function mirrorPiece(ctx) {
   // each wheel points along the way its own contact patch moves (the travel plus the car's turn, his drag included: omega is the drawn angle's rate),
   // slewed as the servo slews (wheelsteer.js), and rolls at its speed along where it points over its radius, uncapped; a still corner (no WHEEL_ dummy)
   // neither steers nor rolls
-  function steerWheels(m, th, dt) {
+  function steerWheels(m, th, dt, tv) {
     const omega = m.thPrev === null ? 0 : (th - m.thPrev) / dt; m.thPrev = th; const lag = tv.psi - th, ys = m.yaws || [null, null, null, null];
     m.yaws = m.rs.map((r, q) => { if (!m.cs.C[q].from) { m.slips[q] = 0; return null; }
       const t = STEER.target({ speed: SPEED, fwd: m.fwd, lag, omega, r }), y = STEER.slew(ys[q], t.yaw, dt), a = y === null ? 0 : y;
@@ -342,13 +361,13 @@ export function mirrorPiece(ctx) {
   }
   // one step of the car's travel at the drawn angle th: the travel, the wheels, the record (tick's, and prime's before an arrival's first frame)
   function advance(dt, th, rec) {
-    const m = rec.mir, held = !(dt > 0), fw = m ? m.fwd : 1;
+    const m = rec.mir, held = !(dt > 0), fw = m ? m.fwd : 1, tv = tvOf(rec);
     if (tv.psi === null) tv.psi = th;
     // his 00:41 (12-13): a right-drag made "some unnatural backwards turn": the course chased the drawn angle's whole unwound sum, so after a drag of
     // a turn or more it swept round through every heading. The course now turns the SHORT way to where the car points, as a car's does
     if (!held) { let dd = (th - tv.psi) % (2 * Math.PI); if (dd > Math.PI) dd -= 2 * Math.PI; else if (dd < -Math.PI) dd += 2 * Math.PI;
       tv.psi += dd * (1 - Math.exp(-dt / MLAG)); tv.x += SPEED * fw * Math.sin(tv.psi) * dt; tv.z += SPEED * fw * Math.cos(tv.psi) * dt;
-      if (m && m.cs) steerWheels(m, th, dt);
+      if (m && m.cs) steerWheels(m, th, dt, tv);
       rec.trailT += dt; }
     if (!held || !rec.trail.length) { rec.trail.push([rec.trailT, th, tv.x, tv.z, tv.psi, m ? m.slips.slice() : null]); const keep = Math.max(TIMES[K - 1], R_CARS / WAVE, 9.6) + 1;   /* 9.6 s: the wake's oldest age (reflection.js WAKE_AGES, his 00:41) */ while (rec.trail.length > 2 && rec.trail[1][0] < rec.trailT - keep) rec.trail.shift(); }
     else rec.trail[rec.trail.length - 1][1] = th;   // a still: the car stands at the angle it was set to
@@ -362,21 +381,29 @@ export function mirrorPiece(ctx) {
     if (!Number.isFinite(rate)) throw new Error(`MIRROR: prime at a turn rate that is not a number (${rate})`);
     const th1 = slot.angle; if (!Number.isFinite(th1)) throw new Error(`MIRROR: prime a car whose angle is not a number (${th1})`);
     const n = Math.ceil((TIMES[K - 1] + PRIME_MARGIN) / PRIME_DT);
-    rec.trail = []; tv.psi = th1 - rate * (n * PRIME_DT + MLAG); if (rec.mir) rec.mir.thPrev = null;
+    const tv = tvOf(rec); rec.trail = []; tv.psi = th1 - rate * (n * PRIME_DT + MLAG); if (rec.mir) rec.mir.thPrev = null;
     for (let j = n; j >= 0; j--) advance(j === n ? 0 : PRIME_DT, th1 - rate * j * PRIME_DT, rec);
     lastPsi = tv.psi;
   }
-  function tick(dt, camera, slot, rec) {
-    if (!rec || !root || rec !== at) return; uP.value = rec.pres.value; const m = rec.mir;
+  // L361 two sets: the billows are a pool, one set a live car (the car shown, and each car being left), made together on the first frame and parked
+  // empty in the shown car's echo group, so its compile under the intro (reflection.js compileCar) builds every set's pipeline (E's switch hand-back:
+  // a set first drawn in a switch built it in that frame, 264-372 ms). Each set reads its own car's presence. A fourth live car (flown on twice in
+  // one flight) takes the set of the faintest car being left
+  const BILLOWS_N = 3; let bills = null;
+  function billowsOf(rec) {
+    if (!bills) { bills = Array.from({ length: BILLOWS_N }, () => { const pres = uniform(0); return { piece: billowsPiece({ THREE, TSL, uP: pres, KEY, HAZE, TOP }), pres, holder: null }; });
+      for (const b of bills) b.piece.step(0, rec, rec.mir, past, tvOf(rec), capturing); }   // parked empty: hidden in an env capture (its target has no MRT to build against), shown again by cullAll(false) before the compile (a hidden mesh is not compiled)
+    let b = bills.find((x) => x.holder === rec);
+    if (!b && rec === at) { b = bills.find((x) => !x.holder || (x.holder !== at && !leaving.has(x.holder)))
+        || bills.filter((x) => x.holder !== at).sort((p, q) => p.holder.pres.value - q.holder.pres.value)[0];
+      if (b) b.holder = rec; }
+    if (b) b.pres.value = rec.pres ? rec.pres.value : uP.value;
+    return b ? b.piece : null;
+  }
+  // one car's own set, one frame: its travel, its echoes where it was, its smoke and billows
+  function stepCar(dt, camera, slot, rec) {
+    const m = rec.mir, tv = tvOf(rec);
     advance(dt, slot.angle, rec);
-    // the place, streamed: the lattice stands where the travel puts it, modulo its own translations
-    const [xr, zr] = reduce(tv.x, tv.z);
-    root.position.set(-xr, 0, -zr); uShift.value.set(xr, zr);
-    if (uFlow) { const c = Math.cos(slot.sg.rotation.y), s = Math.sin(slot.sg.rotation.y); uFlow.value.set(tv.x * c + tv.z * s, -tv.x * s + tv.z * c); }
-    for (const { im, y0 } of glassIms) { let n = 0;
-      for (const w of glassList) { if (Math.abs(w.off - (w.n[0] * xr + w.n[1] * zr)) > R_GLASS + 8) continue;
-        Qt.setFromAxisAngle(Y, Math.atan2(w.n[0], w.n[1])); M5.compose(V0.set(w.n[0] * w.off, y0, w.n[1] * w.off), Qt, S0.set(w.len, 1, 1)); im.setMatrixAt(n++, M5); }
-      im.count = n; im.instanceMatrix.needsUpdate = true; }
     // the trail: each echo where the car WAS in the place, at the angle it had then
     if (m && m.echoSets.length) { camera.updateMatrixWorld(); S1.set(0, 0.7, 0).applyMatrix4(slot.sg.matrixWorld); const dCar = S1.distanceTo(camera.position);
       // L361 trail: the fade is lifted. An echo fades where it would tangle, nearer than the car AND over it on screen, or within a few metres of the lens;
@@ -385,12 +412,27 @@ export function mirrorPiece(ctx) {
       for (let k = 1; k <= K; k++) { const s = 1 + GROW * k; past(rec, TIMES[k - 1], PS);
         S1.set(PS[1] - tv.x, 0.7, PS[2] - tv.z).applyMatrix4(slot.sg.matrixWorld); const dE = S1.distanceTo(camera.position), near = sm(1.5, 4.5, dCar - dE);
         PE.copy(S1).project(camera); const over = 1 - sm(0.25, 0.5, Math.hypot((PE.x - PC.x) * asp, PE.y - PC.y));
-        uEA[k - 1].value = (k === 1 && !hero ? 0 : 1) * (1 - sm(TAIL[0], TAIL[1], k / K)) * (1 - near * over) * sm(2, 6, dE);
+        m.uEA[k - 1].value = (k === 1 && !hero ? 0 : 1) * (1 - sm(TAIL[0], TAIL[1], k / K)) * (1 - near * over) * sm(2, 6, dE);
         M5.makeTranslation(PS[1] - tv.x, 0, PS[2] - tv.z).multiply(RY.makeRotationY(PS[0])).multiply(M4.makeScale(s, s, s)).multiply(OFF.makeTranslation(m.off.x, m.off.y, m.off.z));
         for (const im of m.echoSets) im.setMatrixAt(k - 1, M5); m.uM[k - 1].value.copy(M5); }
       for (const im of m.echoSets) { im.instanceMatrix.needsUpdate = true; im.visible = !capturing; } }
     if (m && m.smoke) smokeStep(rec, m);
-    if (m) (ctx.billows ||= billowsPiece({ THREE, TSL, uP, KEY, HAZE, TOP })).step(dt, rec, m, past, tv, capturing);   // the billows (smoke.js), gated on each wheel's slip
+    if (m) { const b = billowsOf(rec); if (b) b.step(dt, rec, m, past, tv, capturing); }   // the billows (smoke.js), gated on each wheel's slip
+  }
+  function tick(dt, camera, slot, rec) {
+    if (!rec || !root || rec !== at) return; uP.value = rec.pres.value;
+    // L361 two sets: each car being left steps its own set while it shows, and gives it up when its presence is gone (stepped before the car shown,
+    // so the billows' bench reader, smoke.js current(), reads the shown car's)
+    for (const [lr, ls] of leaving) { if (lr.pres && lr.pres.value > 0.002) stepCar(dt, camera, ls, lr); else { hideSet(lr); leaving.delete(lr); } }
+    stepCar(dt, camera, slot, rec);
+    // the place, streamed: the lattice stands where the travel puts it, modulo its own translations
+    const [xr, zr] = reduce(tv.x, tv.z);
+    root.position.set(-xr, 0, -zr); uShift.value.set(xr, zr);
+    if (uFlow) { const c = Math.cos(slot.sg.rotation.y), s = Math.sin(slot.sg.rotation.y); uFlow.value.set(tv.x * c + tv.z * s, -tv.x * s + tv.z * c); }
+    for (const { im, y0 } of glassIms) { let n = 0;
+      for (const w of glassList) { if (Math.abs(w.off - (w.n[0] * xr + w.n[1] * zr)) > R_GLASS + 8) continue;
+        Qt.setFromAxisAngle(Y, Math.atan2(w.n[0], w.n[1])); M5.compose(V0.set(w.n[0] * w.off, y0, w.n[1] * w.off), Qt, S0.set(w.len, 1, 1)); im.setMatrixAt(n++, M5); }
+      im.count = n; im.instanceMatrix.needsUpdate = true; }
     lastPsi = tv.psi;
   }
   const setPresence = (v) => { wM.value = v; };
@@ -427,6 +469,7 @@ export function mirrorPiece(ctx) {
     // uZ turns the depth buffer's 0..1 into clip z (WebGPU's 0..1, or WebGL's -1..1: set each step from the renderer's backend)
     const uHIVP = M4(), uHCam = V3(), uTVP = M4(), uTCam = V3(), uIVP = M4(), uCam = V3(), uZ = uniform(new THREE.Vector2(1, 0));
     const uPn = uniform(new THREE.Vector3(0, 0, 1)), uPc = V3(), uDel = V3(), uRes = uniform(new THREE.Vector2(2, 2));
+    const uPc2 = uniform(new THREE.Vector3(0, -1e6, 0));   // L361 two sets: the middle of the car being left (far away when none), whose pixels are a car's too
     const ndc = (q) => vec2(q.x.mul(2).sub(1), float(1).sub(q.y.mul(2)));
     const ray = (ivp, cam, q) => { const w = ivp.mul(vec4(ndc(q), 0.5, 1)); return normalize(w.xyz.div(w.w).sub(cam)); };
     const sceneT = (ivp, cam, q) => { const w = ivp.mul(vec4(ndc(q), dep.sample(q).r.mul(uZ.x).add(uZ.y), 1)); return length(w.xyz.div(w.w).sub(cam)); };
@@ -455,7 +498,7 @@ export function mirrorPiece(ctx) {
     const turned = v.mul(c).add(TSL.cross(ax, v).mul(sn)).add(ax.mul(dot(ax, v)).mul(float(1).sub(c))), sN = k.s.div(k.S.hi.max(1e-3)).clamp(0, 1);
     const mat = new THREE.NodeMaterial(); mat.fragmentNode = TSL.mrt({ output: vec4(mix(turned.max(0), sN, k.f), k.na), hdep: vec4(length(k.P.sub(uTCam)), k.nd, 0, 1) });
     const quad = new THREE.QuadMesh(mat);
-    fb = { A, B, prev, prevD, show, showD, quad, mat, uKeep, uHueA, uHIVP, uHCam, uTVP, uTCam, uIVP, uCam, uZ, uPn, uPc, uDel, uRes, kVP: null, kCam: new THREE.Vector3(), n: 0 };
+    fb = { A, B, prev, prevD, show, showD, quad, mat, uKeep, uHueA, uHIVP, uHCam, uTVP, uTCam, uIVP, uCam, uZ, uPn, uPc, uPc2, uDel, uRes, kVP: null, kCam: new THREE.Vector3(), n: 0 };
     const tr = show.sample(TSL.screenUV), here = satOf(col.rgb).w, lum = dot(col.rgb, vec3(0.30, 0.59, 0.11));
     const onFloor = !FB_OVER ? float(0) : floorOf(ray(uIVP, uCam, TSL.screenUV), uCam, sceneT(uIVP, uCam, TSL.screenUV));
     const cover = (o) => scenePass.getTextureNode('refl').sample(TSL.screenUV.add(o)).b, billow = cover(vec2(0, 0)).mul(0.4).add(cover(vec2(0.003, 0)).add(cover(vec2(-0.003, 0))).add(cover(vec2(0, 0.005))).add(cover(vec2(0, -0.005))).mul(0.15));   // L361 billow (C): the smoke's cover (smoke.js), where the trail is not laid; a cross of taps softens its edge
@@ -465,7 +508,9 @@ export function mirrorPiece(ctx) {
     // (behind it is its mirror world's, the car's image, which cut the trail above it into blocks), and the echoes and the aura write theirs pushed
     // back, faded ones too, which cut echo-shaped holes in the trail
     const sUV = TSL.screenUV, trD = showD.sample(sUV), dN = ray(uIVP, uCam, sUV), tN = sceneT(uIVP, uCam, sUV), skyN = dep.sample(sUV).r.greaterThanEqual(FB_SKY);
-    const onCar = select(skyN, float(0), float(1).sub(waterOf(dN, uCam, tN)).mul(float(1).sub(smoothstep(FB_CAR, FB_CAR + 1, length(uCam.add(dN.mul(tN)).sub(uPc))))));
+    // (L361 two sets: the car being left keeps this too: from the flight's first frame uPc is the car reached's, and the trail washed the car left)
+    const pN = uCam.add(dN.mul(tN)), nearCar = (c) => float(1).sub(smoothstep(FB_CAR, FB_CAR + 1, length(pN.sub(c))));
+    const onCar = select(skyN, float(0), float(1).sub(waterOf(dN, uCam, tN)).mul(max(nearCar(uPc), nearCar(uPc2))));
     const hid = smoothstep(-2 * FB_OCC, -FB_OCC, trD.r.add(PUSH).sub(tN)).mul(onCar);
     const shown = float(1).sub(max(hid, trD.g.mul(onCar)));
     return vec4(mix(col.rgb, tr.rgb.mul(lum.min(1.2)), tr.a.mul(FB_AMT).mul(float(1).sub(here)).mul(uP).mul(float(1).sub(onFloor)).mul(float(1).sub(billow)).mul(shown)), col.a);
@@ -477,6 +522,8 @@ export function mirrorPiece(ctx) {
     renderer.getDrawingBufferSize(V2); const w = Math.max(2, V2.x >> 1), h = Math.max(2, V2.y >> 1);
     if (fb.A.width !== w || fb.A.height !== h) { fb.A.setSize(w, h); fb.B.setSize(w, h); } fb.uRes.value.set(w, h);
     P3.set(0, 0.7, 0).applyMatrix4(slot.sg.matrixWorld); fb.uPc.value.copy(P3);
+    { let best = null, bp = 0.002; for (const [lr, ls] of leaving) if (lr.pres && lr.pres.value > bp) { bp = lr.pres.value; best = ls; }
+      if (best) fb.uPc2.value.set(0, 0.7, 0).applyMatrix4(best.sg.matrixWorld); else fb.uPc2.value.set(0, -1e6, 0); }
     camera.updateMatrixWorld(); VPn.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); CAMn.setFromMatrixPosition(camera.matrixWorld);
     fb.uIVP.value.copy(VPn).invert(); fb.uCam.value.copy(CAMn);
     if (!fb.kVP) { fb.kVP = VPn.clone(); fb.kCam.copy(CAMn); }   // the first step: the trail is empty, kept in the eye of now
@@ -499,12 +546,13 @@ export function mirrorPiece(ctx) {
   }
   function dispose() {
     for (const g of geos) g.dispose();
-    for (const m of [glass, steel, crystal, ghost, auraMat, smkUp, smkDn]) if (m) m.dispose();
+    for (const m of [glass, steel, crystal, ...carMats]) if (m) m.dispose(); carMats.clear();
     if (fb) { fb.A.dispose(); fb.B.dispose(); fb.mat.dispose(); }
-    if (ctx.billows) { ctx.billows.dispose(); ctx.billows = null; }
+    if (bills) { for (const b of bills) b.piece.dispose(); bills = null; }
   }
-  return { sky, setPresence, dress, attach, prime, setFrame, frame: () => uFrame.value.clone(), wear, tick, feedback, feedbackStep, dispose, at: () => at, atSlot: () => atSlot,
+  return { sky, setPresence, dress, attach, release, live: (rec) => leaving.has(rec), leaving: () => [...leaving.keys()], prime, setFrame, frame: () => uFrame.value.clone(), wear, tick, feedback, feedbackStep, dispose, at: () => at, atSlot: () => atSlot,
     cullAll: (on) => { capturing = on; if (at && at.mir) { for (const im of at.mir.echoSets) im.visible = !on; for (const a of at.mir.auraMeshes) a.visible = !on;
-      if (at.mir.smoke) for (const st of at.mir.smoke.strips) for (const s of st.meshes) s.visible = !on; } },   // the env capture: the walls, not the trail or the smoke
+      if (at.mir.smoke) for (const st of at.mir.smoke.strips) for (const s of st.meshes) s.visible = !on; }
+      if (bills) for (const b of bills) b.piece.show(!on); },   // the env capture: the walls, not the trail or the smoke (L361 two sets: every billows set, a parked one too)
     travel: () => tv, info: () => ({ travel: { speed: SPEED, lag: MLAG, psi: +(tv.psi || 0).toFixed(3), x: +tv.x.toFixed(1), z: +tv.z.toFixed(1) }, K, grow: GROW, smoke: at && at.mir && at.mir.smoke ? { sheets: at.mir.smoke.strips.length, slipDeg: at.mir.slips.map((s) => +(s * 180 / Math.PI).toFixed(1)) } : null, rIn: R_IN, span: SPAN, H, walls: nWalls, glass: glassIms.map((g) => g.im.count), psiDeg: +(PSI * 180 / Math.PI).toFixed(1) }) };
 }

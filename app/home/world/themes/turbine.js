@@ -218,12 +218,14 @@ export function turbinePiece({ THREE, TSL, uT, readCoords: readFile, presOf, W }
     r = { id, group, sprites: [], nozzles: null, boost: createBoost({ rnd }), lastAngle: null, level: IDLE }; rec.set(sl.i, r);
     coordsOf(id).then((c) => { if (rec.get(sl.i) !== r || !c) { if (rec.get(sl.i) === r) r.nozzles = []; return; } build(r, sl, c); });
   }
-  // each frame: every car's holders follow its group; the shown car's turn drives its boost, the others idle
+  // each frame: every car's holders follow its group; the shown car's turn drives its boost, the others idle. `at` is the car shown, or a list of the
+  // live cars (L361 two sets: a car being left in a flight goes on with its own boost, never dropped to idle under the camera)
   function tick(dt, slots, at) {
+    const live = Array.isArray(at) ? at : [at];
     for (const [i, r] of rec) {
       sync(r); if (!r.u) continue;
       const sl = slots[i];
-      if (i === at && sl) { const a = sl.angle, w = r.lastAngle === null || !(dt > 0) ? 0 : (a - r.lastAngle) / dt; r.lastAngle = a; r.level = r.boost.step(dt, w); }
+      if (live.includes(i) && sl) { const a = sl.angle, w = r.lastAngle === null || !(dt > 0) ? 0 : (a - r.lastAngle) / dt; r.lastAngle = a; r.level = r.boost.step(dt, w); }
       else { r.lastAngle = null; r.level = IDLE; }
       r.u.level.value = r.level;
     }

@@ -284,14 +284,23 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   cleanup(() => { scene.remove(cues); for (const g of cueGeos) g.dispose(); for (const m of cueMats) m.dispose(); });
 
   // ---- the one light set: the key from above and its mirror image (for the twin), the gold's warm light from ahead and under; at the car shown ----
-  const rig = new THREE.Group(); scene.add(rig);
-  const mkKey = (y, rx) => { const l = new THREE.RectAreaLight(new THREE.Color(...KEY), 0, 6.5, 10); l.position.set(0, y, 0); l.rotation.x = rx; rig.add(l); return l; };
-  const key = mkKey(9.5, -Math.PI / 2), keyM = mkKey(-9.5, Math.PI / 2);
-  const mkGold = (sy) => { const l = new THREE.DirectionalLight(new THREE.Color(...GOLD), 0); l.position.set(VX * 40, sy * -9, VZ * 40); const t = new THREE.Object3D(); t.position.set(0, sy * 0.6, 0); rig.add(t, l); l.target = t; return l; };
-  const gold = mkGold(1), goldM = mkGold(-1);
-  const LIT_UP = lights([key, gold]), LIT_DN = lights([keyM, goldM]);
-  let rigAt = -1;
-  const moveRig = (i) => { rigAt = i; const f = frames[i]; rig.position.set(f.x, 0, f.z); rig.rotation.y = f.rotY; rig.updateMatrixWorld(true); };
+  // L361 two sets (his 01:20, the car left stepping down on the flight's first frame): a second set, rig2, stands at the car being left and fades
+  // with it (setPresence), so its light does not go to the car reached at once. Its gold, a directional light, reaches the car reached too, faint
+  // and fading out with the car left; its key falls off with distance
+  const rig = new THREE.Group(), rig2 = new THREE.Group(); scene.add(rig, rig2);
+  const mkKey = (y, rx, p = rig) => { const l = new THREE.RectAreaLight(new THREE.Color(...KEY), 0, 6.5, 10); l.position.set(0, y, 0); l.rotation.x = rx; p.add(l); return l; };
+  const key = mkKey(9.5, -Math.PI / 2), keyM = mkKey(-9.5, Math.PI / 2), key2 = mkKey(9.5, -Math.PI / 2, rig2), keyM2 = mkKey(-9.5, Math.PI / 2, rig2);
+  const mkGold = (sy, p = rig) => { const l = new THREE.DirectionalLight(new THREE.Color(...GOLD), 0); l.position.set(VX * 40, sy * -9, VZ * 40); const t = new THREE.Object3D(); t.position.set(0, sy * 0.6, 0); p.add(t, l); l.target = t; return l; };
+  const gold = mkGold(1), goldM = mkGold(-1), gold2 = mkGold(1, rig2), goldM2 = mkGold(-1, rig2);
+  const LIT_UP = lights([key, gold, key2, gold2]), LIT_DN = lights([keyM, goldM, keyM2, goldM2]);
+  let rigAt = -1, rig2At = -1;
+  const putRig = (g, i) => { const f = frames[i]; g.position.set(f.x, 0, f.z); g.rotation.y = f.rotY; g.updateMatrixWorld(true); };
+  const lightRig2 = (v) => { key2.intensity = keyM2.intensity = 7.5 * v; gold2.intensity = goldM2.intensity = 0.35 * v; };
+  // keep: the car the set stood at keeps the second set (a flight's start; flown back to the car being left, the car reached takes it in turn)
+  const moveRig = (i, keep = false) => { const was = rigAt;
+    if (keep && was >= 0 && was !== i) { rig2At = was; putRig(rig2, was); lightRig2(S[was].pres.value); } else if (!keep) { rig2At = -1; lightRig2(0); }
+    rigAt = i; putRig(rig, i); };
+  const releaseRig2 = () => { rig2At = -1; lightRig2(0); };
 
   // ---- the slots: the core's records, placed on the lap; this world's own record beside each (S) ----
   const S = [];
@@ -301,7 +310,8 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     S.push(rec); MIR.dress(sl, rec);
   }
   const setPresence = (i, v) => { const rec = S[i]; rec.pres.value = v; rec.holder.visible = v > 0.002;
-    if (i === rigAt) { key.intensity = keyM.intensity = 7.5 * v; gold.intensity = goldM.intensity = 0.35 * v; } };
+    if (i === rigAt) { key.intensity = keyM.intensity = 7.5 * v; gold.intensity = goldM.intensity = 0.35 * v; }
+    if (i === rig2At) lightRig2(v); };
   const setRise = (i, r) => { const rec = S[i]; rec.rise = r; if (!rec.group) return; const y = rec.baseY - (1 - r) * (rec.height + 0.25), on = r > 0.001;
     rec.group.position.y = y; rec.group.visible = on; if (rec.twinCar) { rec.twinCar.position.y = y; rec.twin.visible = on; } };
   const TURB = turbinePiece({ THREE, TSL, uT, readCoords, presOf: (i) => S[i].pres, W });   // L361 O: each car's plumes, from its own car_coordinates.lua
@@ -362,13 +372,13 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   }
 
   // ---- the flight (the core wraps i, sets chosen after go, and calls cut instead under reduced motion) ----
-  let cur = chosen(), fl = null, attachedTo = -1;
+  let cur = chosen(), fl = null, attachedTo = -1, floorAt = -1;   // floorAt: the car the floor's shadow and wake stand at (uCar's; it turns at the flight's half)
   const pos = new THREE.Vector3(), tgt = new THREE.Vector3(), vel = new THREE.Vector3(), prev = new THREE.Vector3(); let fov = FOV;
   const SKIM = 0.7;
   const poseOf = (i) => ({ position: V3(toWorld(frames[i], CAM_LOCAL)), target: V3(toWorld(frames[i], TARGET_LOCAL)) });
-  const attach = (i, fresh) => { attachedTo = i; MIR.attach(slots[i], S[i], fresh); moveRig(i); };
+  const attach = (i, fresh, keep) => { attachedTo = i; MIR.attach(slots[i], S[i], fresh, keep); moveRig(i, keep); S[i].lastAngle = slots[i].angle; };
   function cut(i) {
-    attach(i, true);
+    MIR.release(); attach(i, true); floorAt = i;
     for (let k = 0; k < N; k++) { setPresence(k, k === i ? 1 : 0); setRise(k, k === i ? 1 : 0); }
     cur = i; fl = null; const p = poseOf(i); pos.copy(p.position); tgt.copy(p.target); vel.set(0, 0, 0); fov = FOV;
     uCar.value.copy(carAt(i)); uGold.value.copy(goldAt(i)); uFlash.value = 0; uPulse.value = -100; uPulseAmp.value = 0;
@@ -383,7 +393,9 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
       frame0: { x: f0.x, z: f0.y, rot: Math.atan2(f0.w, f0.z) }, frame1: frames[i] };
     // L361 switchfx (his 18:43): the car reached wears its FX from the flight's first frame, its past already run (at the slow turn it is given on
     // arrival, turn.js chose), not attached bare at half way with a trail growing from nothing
-    if (attachedTo !== i) { attach(i, true); MIR.prime(slots[i], S[i], baseTurn(performance.now())); }
+    // L361 two sets (his 01:20, the FX downgrade on the car left): that car keeps its own set live and fades only with itself (MIR.attach keep); a car
+    // flown back to while its set is still live goes on with it, unprimed
+    if (attachedTo !== i) { const live = MIR.live(S[i]); attach(i, !live, true); if (!live) MIR.prime(slots[i], S[i], baseTurn(performance.now())); }
     cur = i;
   }
   const ease = (s, k) => k * s + (10 - 6 * k) * s ** 3 + (-15 + 8 * k) * s ** 4 + (6 - 3 * k) * s ** 5;   // a quintic: speed k at the start, no acceleration at either end, rest at the end
@@ -399,7 +411,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     if (dt > 0) vel.copy(pos).sub(prev).divideScalar(dt);
     fov = FOV + 11 * Math.sin(Math.PI * e) * Math.min(1, fl.span / 60);
     // the light: the place left goes down, the white-out, the place reached comes up as the camera lands
-    if (!fl.swapped && s >= 0.5) { fl.swapped = true; uCar.value.copy(carAt(fl.to)); if (envs[fl.to]) envNode.value = envs[fl.to]; }   // the FX were attached at the start (go)
+    if (!fl.swapped && s >= 0.5) { fl.swapped = true; floorAt = fl.to; uCar.value.copy(carAt(fl.to)); if (envs[fl.to]) envNode.value = envs[fl.to]; }   // the FX were attached at the start (go)
     for (let k = 0; k < N; k++) { const start = fl.pres0[k];
       setPresence(k, k === fl.to ? 1 : start * (1 - sst(0, 0.38, s)));   // his 18:21: the car reached is drawn as normal from the start, never faded in
       setRise(k, k === fl.to ? 1 : fl.rise0[k]); }   // no car sinks into the floor or rises out of it
@@ -408,7 +420,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     uGold.value.lerpVectors(fl.gold0, fl.gold1, e);
     uFlash.value = 0;   // his 18:21: the white-out covered the crossing through the water, which is gone
     if (s > 0.62) { uPulse.value = (s - 0.62) * fl.dur * 7.5; uPulseAmp.value = 0.09 * (1 - sst(0.62, 1, s)); }
-    if (s >= 1) { fl = null; vel.set(0, 0, 0); fov = FOV; uFlash.value = 0; uPulseAmp.value = 0; }
+    if (s >= 1) { fl = null; vel.set(0, 0, 0); fov = FOV; uFlash.value = 0; uPulseAmp.value = 0; MIR.release(); releaseRig2(); }   // L361 two sets: the cars left give up their sets, and their light
   }
 
   // ---- each frame: tick (the core's first call) moves the flight; place (after the core turns the car) puts the camera and streams the place ----
@@ -420,11 +432,17 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     if (Math.abs(camera.fov - fov) > 1e-4) { camera.fov = fov; camera.updateProjectionMatrix(); }
     const dt = reduced.matches ? 0 : pending; pending = 0;   // reduced motion: the place does not stream past (the core's own rule for the car's turn)
     const i = attachedTo, sl = slots[i], rec = S[i]; if (!sl) return;
-    uShadow.value.set(sl.half.value.x * 1.25, sl.half.value.y * 1.12, sl.angle + frames[i].rotY, rec.group ? rec.rise * rec.pres.value : 0);
+    // L361 two sets: each car being left turns on at the rate it had (the core turns only the car chosen), so its travel, wheels and boost go on
+    if (dt > 0) rec.rate = (sl.angle - (rec.lastAngle ?? sl.angle)) / dt; rec.lastAngle = sl.angle;
+    const left = MIR.leaving();
+    for (const lr of left) { const ls = slots[lr.i]; ls.angle += (lr.rate || 0) * dt; ls.turn.rotation.y = ls.angle; lr.lastAngle = ls.angle; }
+    // the floor's shadow and wake are the car's the floor stands at (uCar: the car left until the flight's half), so they fade with that car
+    const fi = floorAt >= 0 ? floorAt : i, fs = slots[fi], fr = S[fi];
+    uShadow.value.set(fs.half.value.x * 1.25, fs.half.value.y * 1.12, fs.angle + frames[fi].rotY, fr.group ? fr.rise * fr.pres.value : 0);
     MIR.tick(dt, camera, sl, rec);
     cueTick(dt, i);
-    wakeTick(i, sl, rec);
-    TURB.tick(dt, slots, i);   // L361 O: the shown car's boost; the others idle
+    if (fi === i || MIR.live(fr)) wakeTick(fi, fs, fr); else uWake.value = 0;
+    TURB.tick(dt, slots, [i, ...left.map((lr) => lr.i)]);   // L361 O: the shown car's boost, and each car being left goes on with its own; the others idle
     if (rec.pres.value > 0.002) MIR.feedbackStep(dt, camera, sl);
   }
 
