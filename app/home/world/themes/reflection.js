@@ -327,10 +327,13 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   if (CUE_MOTES) {
     const g = new THREE.IcosahedronGeometry(1, 1); cueGeos.push(g);
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }); cueMats.push(m);
-    m.colorNode = vec3(...MOTE_COL);
+    // L361 ray (A): with MIRROR's shaft, a mote on the gold's bearing catches its light (light scattered forward, toward the eye): warmer and brighter
+    const inShaft = () => MIR.shaftOf(normalize(vec3(positionWorld.x.sub(cameraPosition.x), 0, positionWorld.z.sub(cameraPosition.z))));
+    m.colorNode = MIR.shaftOf ? mix(vec3(...MOTE_COL), vec3(1.0, 0.85, 0.55), inShaft()) : vec3(...MOTE_COL);
     m.opacityNode = Fn(() => {
       const dc = length(positionWorld.sub(cameraPosition)), e = abs(positionWorld.xz.sub(uMoteC.xz)), edge = e.x.max(e.y);
-      return smoothstep(2.0, 5.0, dc).mul(float(1).sub(smoothstep(MOTE_BOX * 0.36, MOTE_BOX * 0.49, edge))).mul(float(1).sub(smoothstep(0.0, 0.9, uFlash))).mul(MOTE_GAIN);
+      const lit = MIR.shaftOf ? inShaft().mul(2.5).add(1) : float(1);
+      return smoothstep(2.0, 5.0, dc).mul(float(1).sub(smoothstep(MOTE_BOX * 0.36, MOTE_BOX * 0.49, edge))).mul(float(1).sub(smoothstep(0.0, 0.9, uFlash))).mul(MOTE_GAIN).mul(lit);
     })();
     moteIm = new THREE.InstancedMesh(g, m, MOTE_N); moteIm.frustumCulled = false; moteIm.renderOrder = 7; cues.add(moteIm);
     moteTw = twinOf(moteIm); moteTw.renderOrder = 3;
