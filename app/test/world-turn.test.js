@@ -85,3 +85,18 @@ test('the refusals name what is wrong', () => {
   assert.throws(() => t.step(0, Infinity, 0), /dt must be a finite number/);
   assert.throws(() => t.down(undefined, 0), /angle must be a finite number/);
 });
+
+test('baseAt sets the slow turn: with no drag the car turns at baseAt(now), eases between rates, and can go straight or the other way (his 18:17)', () => {
+  let rate = -0.5; const t = createTurn({ baseAt: () => rate });
+  let a = 0, now = 0; for (let i = 0; i < 600; i++) { now += 1000 / 60; a = t.step(a, 1 / 60, now); }
+  assert.ok(Math.abs(t.state().v - -0.5) < 1e-3, `turns the other way at -0.5 rad/s, got ${t.state().v}`);
+  rate = 0; const v0 = t.state().v; now += 1000 / 60; t.step(a, 1 / 60, now);
+  assert.ok(t.state().v > v0 && t.state().v < 0, 'a change of rate eases, it does not snap');
+  for (let i = 0; i < 600; i++) { now += 1000 / 60; a = t.step(a, 1 / 60, now); }
+  assert.ok(Math.abs(t.state().v) < 1e-3, 'and settles straight at 0');
+});
+
+test('baseAt must be a function, and a non-finite rate from it is refused', () => {
+  assert.throws(() => createTurn({ baseAt: 3 }), /baseAt must be a function/);
+  const t = createTurn({ baseAt: () => NaN }); assert.throws(() => t.step(0, 1 / 60, 16), /baseAt gave NaN/);
+});

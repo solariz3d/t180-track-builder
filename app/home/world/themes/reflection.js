@@ -301,5 +301,15 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   cleanup(() => { pmrem.dispose(); MIR.dispose(); floorGeo.dispose(); floorMat.dispose(); for (const rec of S) for (const v of rec.vars.values()) { v.up.dispose(); v.dn.dispose(); } for (const t of envs) if (t) t.dispose(); });
   W.reflection = { frames, S, mir: MIR, envs: () => envs.filter(Boolean).length, compiled: () => S.filter((r) => r.compiled && r.compiled === r.vars).length, at: () => attachedTo, flight: () => (fl ? +fl.s.toFixed(3) : null), info: () => MIR.info() };
 
-  return { standHeight: 0, lit: () => cur, go, cut, gliding: () => !!fl, moving: () => !!fl, tick, place, post, resize() {}, setLook() {}, warm, wear };
+  // THE CAR WANDERS (his 18:17: "the car only cycles spinning one way, what if it randomly turned the other way every once and a while, or even drove
+  // straight for a bit"): the slow turn's rate is a run of spells, each a turn one way, the other way, or straight, for 4 to 11 s, drawn from a seeded
+  // sequence so it is the same every run; the turn eases from one spell to the next by its own TAU (turn.js), so there is no snap
+  const SPELLS = [0.36, 0, -0.36, 0.22, -0.5, 0, 0.5, -0.22], spell = [];
+  let seed = 0x2f6e2b1;
+  const rnd = () => { seed ^= seed << 13; seed >>>= 0; seed ^= seed >>> 17; seed ^= seed << 5; seed >>>= 0; return seed / 4294967296; };
+  const baseTurn = (now) => {
+    const t = now / 1000; while (!spell.length || spell[spell.length - 1].end <= t) { const s0 = spell.length ? spell[spell.length - 1].end : t; spell.push({ end: s0 + 4 + 7 * rnd(), rate: SPELLS[Math.floor(rnd() * SPELLS.length)] }); if (spell.length > 64) spell.shift(); }
+    for (const s of spell) if (t < s.end) return s.rate; return SPELLS[0];
+  };
+  return { standHeight: 0, lit: () => cur, go, cut, gliding: () => !!fl, moving: () => !!fl, tick, place, post, resize() {}, setLook() {}, warm, wear, baseTurn };
 }

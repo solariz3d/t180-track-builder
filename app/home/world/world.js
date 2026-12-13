@@ -320,7 +320,7 @@ class T180World extends HTMLElement {
     };
     // the chosen car's turn: right-drag, a fling easing back to the slow turn (none under reduced motion). L361 (his 14:52): the drag moves a target
     // and the drawn angle eases to it each frame (turn.js), so a one-pixel move is smooth, not a snap
-    const turner = createTurn({ reduced: () => this.reduce.matches });
+    const turner = createTurn({ reduced: () => this.reduce.matches, baseAt: theme.baseTurn || null });   // a world may make the slow turn wander (his 18:17)
     let drag = null, turnPrev = chosen;
     const tick = (dt) => {
       theme.tick(dt);

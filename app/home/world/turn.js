@@ -7,7 +7,8 @@
 // is the target (no easing). The fling on release is read from the DRAWN angle's last 100 ms, so it starts from where the car is drawn: no jump.
 // A release after the mouse has held still for 60 ms or more goes back to the slow turn, as before L361.
 //
-//   const t = createTurn({ reduced })      reduced() true under reduced motion
+//   const t = createTurn({ reduced, baseAt })   reduced() true under reduced motion; baseAt(now) optional: the slow turn's rate (rad/s) at that
+//                                          time, for a world whose car wanders (the Reflection Point, his 18:17); BASE when absent
 //   t.down(angle, now)        a right-drag starts at the drawn angle (now in ms)
 //   t.move(px, now)           the mouse moved px CSS pixels (the target turns px * RAD_PER_PX)
 //   t.up(angle, now)          the drag ends: the fling's speed from the drawn angle's history
@@ -21,10 +22,11 @@
 const TURN = Object.freeze({ BASE: 0.36, TAU: 0.9, RAD_PER_PX: 0.008, TAU_DRAG: 0.04 });
 const FLING_MS = 100, STILL_MS = 60;   // the fling reads the last 100 ms of the drawn angle; a mouse held still 60 ms before release flings nothing
 
-function createTurn({ reduced = () => false } = {}) {
+function createTurn({ reduced = () => false, baseAt = null } = {}) {
   if (typeof reduced !== 'function') throw new Error('WORLD_TURN: reduced must be a function');
+  if (baseAt !== null && typeof baseAt !== 'function') throw new Error('WORLD_TURN: baseAt must be a function or null');
   let dragging = false, target = 0, v = TURN.BASE, hist = [], lastMoveAt = 0;
-  const base = () => (reduced() ? 0 : TURN.BASE);
+  const base = (now) => { if (reduced()) return 0; if (!baseAt) return TURN.BASE; const b = baseAt(now); if (!Number.isFinite(b)) throw new Error(`WORLD_TURN: baseAt gave ${b}`); return b; };
   const num = (x, what) => { if (!Number.isFinite(x)) throw new Error(`WORLD_TURN: ${what} must be a finite number, got ${x}`); return x; };
   const note = (now, angle) => { hist.push([now, angle]); while (hist.length > 2 && now - hist[0][0] > FLING_MS) hist.shift(); };
   return {
@@ -34,7 +36,7 @@ function createTurn({ reduced = () => false } = {}) {
       if (!dragging) return; dragging = false; num(angle, 'angle'); num(now, 'now');
       note(now, angle);
       const h0 = hist[0], dt = (now - h0[0]) / 1000;
-      v = dt > 0.005 && now - lastMoveAt < STILL_MS ? (angle - h0[1]) / dt : base();
+      v = dt > 0.005 && now - lastMoveAt < STILL_MS ? (angle - h0[1]) / dt : base(now);
     },
     step(angle, dt, now) {
       num(angle, 'angle'); num(dt, 'dt'); num(now, 'now');
@@ -42,10 +44,10 @@ function createTurn({ reduced = () => false } = {}) {
         const a = reduced() ? target : angle + (target - angle) * (1 - Math.exp(-dt / TURN.TAU_DRAG));
         note(now, a); return a;
       }
-      const b = base(); v = b + (v - b) * Math.exp(-dt / TURN.TAU);
+      const b = base(now); v = b + (v - b) * Math.exp(-dt / TURN.TAU);
       return angle + v * dt;
     },
-    chose(angle, now) { v = base(); if (dragging) { target = num(angle, 'angle'); hist = [[num(now, 'now'), angle]]; } },
+    chose(angle, now) { v = base(now); if (dragging) { target = num(angle, 'angle'); hist = [[num(now, 'now'), angle]]; } },
     state: () => ({ dragging, target, v }),
   };
 }
