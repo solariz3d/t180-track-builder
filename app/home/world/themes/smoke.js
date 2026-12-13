@@ -20,6 +20,7 @@
 
 let latest = null;   // the piece last made, for a bench to read (current())
 export const current = () => (latest ? latest.info() : null);
+export const COVER_FAR = 64;   // m: the farthest puff distance the cover carries (refl.r, below; mirror.js reads it back)
 export const SMOKE_ON = 9, SMOKE_RANGE = 14;   // deg (Black Box ui/carrender.js:279-280)
 export const speedFac = (kmh) => (kmh <= 100 ? 0.10 * (kmh / 100) : kmh <= 200 ? 0.10 + 0.40 * (kmh - 100) / 100 : kmh <= 400 ? 0.50 + 0.50 * (kmh - 200) / 200 : 1.0);   // Black Box smokesim.js smokeStep
 export const intensity = (slipDeg) => Math.max(0, Math.min(1, (slipDeg - SMOKE_ON) / SMOKE_RANGE));
@@ -83,8 +84,10 @@ export function billowsPiece({ THREE, TSL, uP, KEY, HAZE, TOP }) {
     })();
     m.colorNode = shade.rgb; m.opacityNode = shade.a; m.lights = false; m.fog = false;
     // the scene pass's other targets take no blending (three r187: only 'output' blends); refl.b is set to 1 by every fragment kept, the cover, so
-    // MIRROR's trail is not laid over the spray (as the billows did: the L361 billow find)
-    m.mrtNode = mrt({ normal: vec4(0, 0, 0, 0), metalrough: vec4(0, 0, 0, 0), refl: vec4(0, 1, 1, 1) }); return m; };
+    // MIRROR's trail is not laid over the spray (as the billows did: the L361 billow find). refl.r carries how far the drop stands from the eye, over
+    // COVER_FAR (L361 streaks, A): the trail's tyre streak shows where it stands in front of the spray, and the spray behind it no longer wipes it
+    // (mirror.js feedback). 8 bits: a quarter metre a step
+    m.mrtNode = mrt({ normal: vec4(0, 0, 0, 0), metalrough: vec4(0, 0, 0, 0), refl: vec4(length(positionWorld.sub(TSL.cameraPosition)).div(COVER_FAR).clamp(0, 1), 1, 1, 1) }); return m; };
   const mUp = mat(1), mDn = mat(-1);
   const up = new THREE.InstancedMesh(geo, mUp, CAP), dn = new THREE.InstancedMesh(geo, mDn, CAP), twin = new THREE.Group(); twin.scale.y = -1; twin.add(dn);
   for (const im of [up, dn]) { im.frustumCulled = false; im.count = 0; }

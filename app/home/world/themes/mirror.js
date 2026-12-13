@@ -25,7 +25,7 @@
 //   setFrame(x, z, rotY), frame(), wear(slot, group, rec) -> spin,
 //   tick(dt, camera, slot, rec), feedback(scenePass, col), feedbackStep(dt, camera, slot), cullAll(on), at(), atSlot(), travel(), info(), dispose() }
 import * as STEER from './wheelsteer.js';   // L361 mirror2: where each wheel points (his 16:13)
-import { billowsPiece } from './smoke.js';   // L361 smoke (C): Black Box's billows, beside the lit streaks (his 18:56)
+import { billowsPiece, COVER_FAR } from './smoke.js';   // L361 smoke (C): Black Box's billows, beside the lit streaks (his 18:56)
 
 export function mirrorPiece(ctx) {
   const { THREE, TSL, uT, uFlash, VIEW, GOLD_LOCAL, ABOVE, uFlow, wM, renderer, lit } = ctx;   // lit() -> [lights above the water, under it] (L361 smoke)
@@ -199,8 +199,10 @@ export function mirrorPiece(ctx) {
     m.opacityNode = mix(0.78, 0.34, t).mul(rim.mul(0.55).add(0.45)).mul(pres).mul(ea);
     m.depthNode = behind(t.mul(Math.max(1, K - 1) * 1.5).add(1));   // each echo behind the one newer than it: they stack outward by age, the newest nearest the car
     m.clippingPlanes = plane ? [plane] : null; return m; };
-  // the AURA on the present car: a shell a hand's width out, behind it in depth (so a band round its outline), warm, breathing slowly between gold and rose
-  const AURA_W = 0.10;
+  // the AURA on the present car: a shell a hand's width out, behind it in depth (so a band round its outline), warm, breathing slowly between gold and rose.
+  // Not built (L361 afterimage, his 03:25: "i still dont like how there is a trail after image on top of the cars, like on the same place like an
+  // outline, remove those"): it was that outline, and the trail laid its colour round the car too. AURA true builds it as it was
+  const AURA = false, AURA_W = 0.10;
   const auraMatOf = (pres) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true });
     const fr = pow(float(1).sub(dot(TSL.normalView, TSL.positionViewDirection).abs()), 1.3), br = sin(uT.mul(0.9)).mul(0.5).add(0.5);
     m.positionNode = positionLocal.add(normalLocal.mul(AURA_W));
@@ -282,7 +284,7 @@ export function mirrorPiece(ctx) {
     // the trail: one instanced mesh per car mesh, K echoes, above the water
     const echo = new THREE.Group(); echo.visible = rec === at || leaving.has(rec); slot.sg.add(echo); const echoSets = [];
     for (const o of meshes) { const im = new THREE.InstancedMesh(o.geometry, ghostC, K); im.frustumCulled = false; im.renderOrder = 10; echo.add(im); echoSets.push(im); }
-    const auraMeshes = []; for (const o of meshes) { const a = new THREE.Mesh(o.geometry, auraC); a.renderOrder = 11; o.add(a); auraMeshes.push(a); }
+    const auraMeshes = []; if (AURA) for (const o of meshes) { const a = new THREE.Mesh(o.geometry, auraC); a.renderOrder = 11; o.add(a); auraMeshes.push(a); }
     const fwd = cs ? cs.fwd : 1, rs = cs ? cs.C.map((c) => [c.piv[0] + group.position.x, c.piv[1] + group.position.z]) : null;   // each corner's steer axis from the turn's centre
     const smoke = cs ? smokeOf(cs, echo, pres) : null;   // L361 smoke: off each wheel's patch (a car whose wheels are not found has none)
     for (const x of [ghostC, auraC, ...(smoke ? smoke.mats : [])]) carMats.add(x);
@@ -455,10 +457,10 @@ export function mirrorPiece(ctx) {
   // L361 occlude (his 01:13: "the red streaks sometimes bug out by passing through the other side of the car likes its opaque"): the trail was laid
   // over every pixel of now not itself coloured, with no regard to depth, so the smear behind the car (and the echoes' trail, laid at their pushed
   // depth, well behind it) showed through the car's dark and white paint. Now, on the car's own pixels (those within FB_CAR of the car's middle,
-  // neither sky nor water), the scene's depth is the test: the trail shows there only where it stands FB_OCC in front of the car, and PUSH more, as
+  // neither sky nor water), the scene's depth was the test: the trail showed there only where it stood FB_OCC in front of the car, and PUSH more, as
   // the echoes stand behind it. And a texel laid with no depth of its own (the sky's, so laid on the plane through the car) carries that mark (hdep's
-  // second channel, aged with its colour) and is never laid on the car's pixels
-  const FB_ITER = 2, FLOOR_SOFT = 0.5, FB_FLOOR = true, FB_OVER = false, FB_REJECT = 1.5, FB_SKY = 0.999999, FB_TOP = 3, FB_OCC = 0.15, FB_CAR = 3;   // fixed-point steps; texels: a miss the check forgives; the depth that is the sky; m: the highest a car's FX stands; m: in front by this much, or the scene hides it; m: the car's reach from its middle (a car's own pixels touch it)
+  // second channel, aged with its colour) and was never laid on the car's pixels. Since L361 afterimage no texel is laid on the car's pixels (feedback)
+  const FB_ITER = 2, FLOOR_SOFT = 0.5, FB_FLOOR = true, FB_OVER = false, FB_REJECT = 1.5, FB_SKY = 0.999999, FB_TOP = 3, FB_OCC = 0.15, FB_CAR = 3, FB_STREAK = [0.6, 1.0], FB_FRONT = 0.5;   // (L361 streaks: m off the water, the band a low trail point leaves to the smoke; m, a puff nearer than a streak by this much covers it) fixed-point steps; texels: a miss the check forgives; the depth that is the sky; m: the highest a car's FX stands; m: in front by this much, or the scene hides it; m: the car's reach from its middle (a car's own pixels touch it)
   let fb = null;
   function feedback(scenePass, col) {
     const rt = () => { const t = new THREE.RenderTarget(2, 2, { type: THREE.HalfFloatType, depthBuffer: false, count: 2 }); t.textures[0].name = 'output'; t.textures[1].name = 'hdep'; t.textures[1].minFilter = t.textures[1].magFilter = THREE.NearestFilter; return t; };
@@ -501,18 +503,28 @@ export function mirrorPiece(ctx) {
     fb = { A, B, prev, prevD, show, showD, quad, mat, uKeep, uHueA, uHIVP, uHCam, uTVP, uTCam, uIVP, uCam, uZ, uPn, uPc, uPc2, uDel, uRes, kVP: null, kCam: new THREE.Vector3(), n: 0 };
     const tr = show.sample(TSL.screenUV), here = satOf(col.rgb).w, lum = dot(col.rgb, vec3(0.30, 0.59, 0.11));
     const onFloor = !FB_OVER ? float(0) : floorOf(ray(uIVP, uCam, TSL.screenUV), uCam, sceneT(uIVP, uCam, TSL.screenUV));
-    const cover = (o) => scenePass.getTextureNode('refl').sample(TSL.screenUV.add(o)).b, billow = cover(vec2(0, 0)).mul(0.4).add(cover(vec2(0.003, 0)).add(cover(vec2(-0.003, 0))).add(cover(vec2(0, 0.005))).add(cover(vec2(0, -0.005))).mul(0.15));   // L361 billow (C): the smoke's cover (smoke.js), where the trail is not laid; a cross of taps softens its edge
+    const sUV = TSL.screenUV, trD = showD.sample(sUV), dN = ray(uIVP, uCam, sUV), tN = sceneT(uIVP, uCam, sUV), skyN = dep.sample(sUV).r.greaterThanEqual(FB_SKY);
+    // L361 streaks (his 02:52: "you remove the red streaks from the tires. You're supposed to make it so it doesn't pass through the car itself, not
+    // remove them completely"): the smoke's cover wiped the trail wherever a puff was drawn, the puffs BEHIND the streak too, and the streak off the
+    // tyres runs low through the plume, so none of it was left off the car. Now a trail texel with a depth of its own (not laid on the plane through
+    // the car: nd 0) standing low (its point under FB_STREAK m off the water) is covered only by a puff FB_FRONT nearer the eye than it. The rest of
+    // the trail (the gold field, and anything higher) is covered as before, so the smoke keeps its grey (his 02:51: not the trail through the smoke)
+    const trH = uCam.y.add(dN.y.mul(trD.r)), streak = float(1).sub(trD.g).mul(float(1).sub(smoothstep(FB_STREAK[0], FB_STREAK[1], trH)));
+    const cover = (o) => { const s = scenePass.getTextureNode('refl').sample(sUV.add(o)), behind = float(1).sub(smoothstep(0, 1, trD.r.sub(FB_FRONT).sub(s.r.mul(COVER_FAR))));
+      return s.b.mul(float(1).sub(streak.mul(behind))); };
+    const billow = cover(vec2(0, 0)).mul(0.4).add(cover(vec2(0.003, 0)).add(cover(vec2(-0.003, 0))).add(cover(vec2(0, 0.005))).add(cover(vec2(0, -0.005))).mul(0.15));   // L361 billow (C): the smoke's cover (smoke.js), where the trail is not laid; a cross of taps softens its edge
     // L361 occlude: on the car's own pixels the trail stands PUSH further back than the car, as the echoes do (the car's past is drawn behind it: the
     // past body carried back along the travel stands in front of the present one from some sides, and washed its dark and white paint in the trail's
     // colour), and a trail texel with no depth of its own is never laid there. The test is made on the car's pixels only: the water writes no depth
     // (behind it is its mirror world's, the car's image, which cut the trail above it into blocks), and the echoes and the aura write theirs pushed
     // back, faded ones too, which cut echo-shaped holes in the trail
-    const sUV = TSL.screenUV, trD = showD.sample(sUV), dN = ray(uIVP, uCam, sUV), tN = sceneT(uIVP, uCam, sUV), skyN = dep.sample(sUV).r.greaterThanEqual(FB_SKY);
     // (L361 two sets: the car being left keeps this too: from the flight's first frame uPc is the car reached's, and the trail washed the car left)
     const pN = uCam.add(dN.mul(tN)), nearCar = (c) => float(1).sub(smoothstep(FB_CAR, FB_CAR + 1, length(pN.sub(c))));
     const onCar = select(skyN, float(0), float(1).sub(waterOf(dN, uCam, tN)).mul(max(nearCar(uPc), nearCar(uPc2))));
-    const hid = smoothstep(-2 * FB_OCC, -FB_OCC, trD.r.add(PUSH).sub(tN)).mul(onCar);
-    const shown = float(1).sub(max(hid, trD.g.mul(onCar)));
+    // L361 afterimage (his 03:25: "a trail after image on top of the cars, like on the same place like an outline, remove those"): the trail is not
+    // laid on the car's own pixels at all. It showed there where it stood more than FB_OCC plus PUSH in front, and that was the car's own past (its path
+    // turning toward the eye) laying the car's paint over the car: the red car's livery across its flank, a gold wing over the yellow one's
+    const shown = float(1).sub(onCar);
     return vec4(mix(col.rgb, tr.rgb.mul(lum.min(1.2)), tr.a.mul(FB_AMT).mul(float(1).sub(here)).mul(uP).mul(float(1).sub(onFloor)).mul(float(1).sub(billow)).mul(shown)), col.a);
   }
   const V2 = new THREE.Vector2(), P3 = new THREE.Vector3(), Q3 = new THREE.Vector3(), D3 = new THREE.Vector3(), VPn = new THREE.Matrix4(), CAMn = new THREE.Vector3();
