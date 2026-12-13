@@ -60,3 +60,26 @@ test('a value that is not a number is refused loudly, not turned into an angle',
     assert.throws(() => S.target({ speed: 20, fwd: 1, lag: 0, omega: 0, r: [1, 1], ...bad }), /WHEEL_STEER/, JSON.stringify(bad));
   }
 });
+
+// THE TYRE SMOKE (L361 smoke, his 17:56): a wheel's slide is the angle between the car's own line at that wheel (where it would point rolling true with
+// the body) and where its patch moves, which is where it points (its own steer); rolling straight back is true too. The smoke is a little rolling true
+// and rises with that angle
+test('slip: a wheel\'s own steer off the car\'s line, either side and either way along it, and none with no angle yet', async () => {
+  const S = await load();
+  near(S.slip(0), 0, 'rolling true');
+  near(S.slip(0.3), 0.3, 'turned 0.3 off the line'); near(S.slip(-0.3), 0.3, 'the other side, the same');
+  near(S.slip(Math.PI / 2), Math.PI / 2, 'fully sideways'); near(S.slip(-Math.PI / 2), Math.PI / 2, 'the other side');
+  near(S.slip(Math.PI - 0.2), 0.2, 'rolling nearly straight back is nearly true'); near(S.slip(-Math.PI), 0, 'straight back is true');
+  assert.equal(S.slip(null), 0, 'a wheel with no angle yet');
+  assert.throws(() => S.slip(NaN), /WHEEL_STEER/);
+});
+
+test('smoke: a wheel rolling true makes a little, more the more it slides, and no more than all', async () => {
+  const S = await load();
+  near(S.smoke(0), S.SMOKE_TRUE, 'rolling true');
+  assert.ok(S.SMOKE_TRUE > 0 && S.SMOKE_TRUE < 0.15, 'a little, not none and not much');
+  assert.ok(S.smoke(0.1) < S.smoke(0.25) && S.smoke(0.25) < S.smoke(0.4), 'rises with the slip');
+  near(S.smoke(S.SMOKE_FULL), 1, 'all at SMOKE_FULL');
+  near(S.smoke(S.SMOKE_FULL + 0.5), 1, 'and no more beyond it');
+  assert.throws(() => S.smoke(-0.1), /WHEEL_STEER/); assert.throws(() => S.smoke(NaN), /WHEEL_STEER/);
+});

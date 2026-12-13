@@ -14,8 +14,16 @@
 //   slew(cur, to, dt) -> yaw                                  the servo: from cur toward to, at most SLEW * dt, the short way; cur null takes to at once
 //   step(yaws, { speed, fwd, lag, omega, rs, dt }) -> yaws    all four, each held when it has nowhere to point (rs: the four centres from the turn's)
 //   wrap(a)                                                   a in [-pi, pi)
+//   slip(yaw) -> [0, pi/2]                                    L361 smoke: how far a wheel slides, the angle between the car's line at that wheel (where it
+//                                                             would point rolling true with the body) and where its patch moves (where it points, its own
+//                                                             steer), folded so rolling straight back is true too; 0 with no angle yet. (The order's
+//                                                             "where it points against where its patch moves" is 0 here at every frame: each wheel is
+//                                                             servoed onto its patch, and the hub's drag asks the servo ~80 of its 200 degrees a second)
+//   smoke(slip) -> (0, 1]                                     the tyre smoke that wheel makes: SMOKE_TRUE rolling true, all of it at SMOKE_FULL rad and past
 export const SLEW = 200 * Math.PI / 180;   // rad/s: the servo's slew (as the car's own steering script sets it)
 export const HOLD_SPEED = 0.5;             // m/s: slower than this, a wheel has no way it is going, and keeps its angle
+export const SMOKE_TRUE = 0.06;            // L361 smoke (his 17:56): the smoke a wheel rolling true makes, a little
+export const SMOKE_FULL = Math.PI / 2;     // rad of slip: all of it, fully sideways
 
 export const wrap = (a) => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
 
@@ -34,4 +42,16 @@ export function slew(cur, to, dt) {
 
 export function step(yaws, { speed, fwd, lag, omega, rs, dt }) {
   return rs.map((r, q) => { const t = target({ speed, fwd, lag, omega, r }); return slew(yaws ? yaws[q] : null, t.yaw, dt); });
+}
+
+export function slip(yaw) {
+  if (yaw === null || yaw === undefined) return 0;
+  if (!Number.isFinite(yaw)) throw new Error('WHEEL_STEER: a slip of something that is not an angle');
+  return Math.asin(Math.min(1, Math.abs(Math.sin(yaw))));
+}
+
+export function smoke(s) {
+  if (!Number.isFinite(s) || s < 0) throw new Error('WHEEL_STEER: smoke of a slip that is not a non-negative number');
+  const u = Math.min(1, s / SMOKE_FULL);
+  return SMOKE_TRUE + (1 - SMOKE_TRUE) * u * u * (3 - 2 * u);
 }

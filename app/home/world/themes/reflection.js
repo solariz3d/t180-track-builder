@@ -111,7 +111,8 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   const ABOVE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), BELOW = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
 
   // ---- MIRROR's surround (themes/mirror.js); one of its corridors runs to the gold sun ----
-  const GL = along(GOLD_AHEAD, GOLD_SIDE, 0), MIR = mirrorPiece({ THREE, TSL, uT, uFlash, VIEW, GOLD_LOCAL: [GL[0], GL[2]], wM: uMW, ABOVE, renderer, uFlow });
+  // lit: the one light set below (the tyre smoke takes it, L361 smoke), read when a car is first worn, after it is made
+  const GL = along(GOLD_AHEAD, GOLD_SIDE, 0), MIR = mirrorPiece({ THREE, TSL, uT, uFlash, VIEW, GOLD_LOCAL: [GL[0], GL[2]], wM: uMW, ABOVE, renderer, uFlow, lit: () => [LIT_UP, LIT_DN] });
   // the whole background: above the horizon MIRROR's folded sky; below it that sky mirrored in the rippled floor (the floor plane then weighs it)
   scene.backgroundNode = Fn(() => {
     const d = normalize(positionWorldDirection), dir = vec3(d).toVar();
