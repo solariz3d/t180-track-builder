@@ -66,21 +66,28 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   const WAKE_A = 0.12, WAKE_K = 2.6, WAKE_FADE = 150, KEL = 19.47 * Math.PI / 180;   // crest slope; rad/m across the crests; m it fades over; the Kelvin half-angle
   const WAKE_LIT = 0.6, WAKE_DIM = 0.6;                                // the shade: a crest lightens, a trough darkens
   // L361 ripples (his 02:53: "the tires floating on top of the water, causing like a little ripple too"; his 02:55: "the water from dreamride ... with how
-  // the bass ripples over the water there"): the wheel lines (rough water along each, which he did not see as ripples) are now Dreamride's water
-  // (dreamride/world/src/water.h, shaders/world.hlsl FloorNormal). Each tyre is a source moving along its own line; where it passed, the water rings as a
-  // kick does there: a travelling packet whose front leaves the line at the group velocity of the capillary-gravity dispersion (w^2 = g k + (sigma/rho) k^3),
-  // a Gaussian wide, dying with an e-fold in time, and the 1/sqrt(r) of a spreading ring; its crests move at the phase speed (the bass's
-  // waves there), so they run through the packet as it spreads. Its slope joins the floor's normal, so the Fresnel is the
-  // rippled one. Dreamride's scale: the wavelength drawn RIP_SCALE times its true one, time slowed RIP_SLOW times and held under RIP_MAX_HZ (a 0.5 m
-  // ripple is a 5.6 mm one, 54 Hz, drawn at 10 Hz: crests at 5 m/s, the front at 1.4 times that, capillary). Where a wavelength spans under a few
-  // pixels it fades out instead of shimmering, as there
+  // the bass ripples over the water there"): Dreamride's water (dreamride/world/src/water.h, shaders/world.hlsl FloorNormal): its capillary-gravity
+  // dispersion (w^2 = g k + (sigma/rho) k^3) at its scale (the wavelength drawn RIP_SCALE times its true one, time slowed RIP_SLOW times and held under
+  // RIP_MAX_HZ), its packet (a front at the group velocity, crests at the phase speed, a Gaussian about three crests wide, an e-fold in time, the
+  // 1/sqrt(r) of a spreading ring) for the spray's landings, and its pixel fade (a wave under a few pixels fades instead of shimmering)
   const RIP_LAMBDA = 0.5, RIP_SCALE = 90, RIP_SLOW = 4, RIP_MAX_HZ = 10;   // m drawn; water.h bassWaveScale (the void theme's), kBassTimeScale, kBassMaxVisualHz
-  const RIP_A = 0.05, RIP_W = 1.4, RIP_DECAY = 0.55, RIP_LIT = 0.25;     // slope (Dreamride's rippleAmp); the packet's width in wavelengths (about three crests); s, the e-fold (rippleDecay); crest shade
-  const RIP_LIFE = 1.3;                                                 // s: past this a ripple is under 2% of its start (the e-fold and the spreading): not drawn
+  const RIP_W = 1.4, RIP_LIT = 0.25;                                     // the packet's width in wavelengths (about three crests); crest shade
+  // L361 nested (his 03:37: "but see there is the wake of the car, but then the wheels mini wake in wake lol"): each tyre is its own small moving
+  // source, so each lays its own Kelvin V, at the car's angle (Kelvin's 19.5 deg holds at any size and speed), finer and shorter, nested in the car's
+  const TW_K = 7.5, TW_A = 0.10, TW_FADE = 9, TW_REACH = 24, TW_APEX = 0.15, TW_LIT = 0.6;    // rad/m across its crests; slope; m it fades over; m drawn; its apex's half-width (a tyre's); crest shade
+  const TW_LAMBDA = 2 * Math.PI / TW_K;
+  // THE WATER (his 03:36: "we can go ham with the water making it look sick"): the whole floor carries travelling waves, each a train on Dreamride's
+  // dispersion at its scale, carried past by the travel (uFlow) as the swell is, each faded where it is under a few pixels. [drawn m, deg, slope]
+  const WAVES = [[3.2, 0, 0.022], [2.1, 47, 0.018], [1.45, -38, 0.016], [0.95, 81, 0.013], [0.66, -70, 0.011], [0.45, 24, 0.009]];
   const RIP_SLIDE = 1.2, RIP_PX = (FOV * Math.PI / 180) / 1080;         // a rear tyre's extra in a slide, by the sine of the slide's angle; a pixel's angle
-  const RIP = (() => { const g = 9.81, sr = 0.0728 / 1000, k = 2 * Math.PI * RIP_SCALE / RIP_LAMBDA, w2 = g * k + sr * k ** 3, w = Math.sqrt(w2);   // true scale
+  const ripOf = (lam) => { const g = 9.81, sr = 0.0728 / 1000, k = 2 * Math.PI * RIP_SCALE / lam, w2 = g * k + sr * k ** 3, w = Math.sqrt(w2);   // true scale
     const nu = Math.min(w / (2 * Math.PI) / RIP_SLOW, RIP_MAX_HZ), gop = k * (g + 3 * sr * k * k) / (2 * w2);   // drawn Hz; group over phase velocity
-    return { k: 2 * Math.PI / RIP_LAMBDA, vp: RIP_LAMBDA * nu, cg: RIP_LAMBDA * nu * gop, w: RIP_W * RIP_LAMBDA }; })();   // drawn: rad/m; the crests' and the front's m/s; the packet's m
+    return { k: 2 * Math.PI / lam, vp: lam * nu, cg: lam * nu * gop, w: RIP_W * lam }; };   // drawn: rad/m; the crests' and the front's m/s; the packet's m
+  const RIP = ripOf(RIP_LAMBDA);
+  const WAVE_T = WAVES.map(([lam, deg, a]) => { const k = 2 * Math.PI / lam, r = deg * Math.PI / 180; return { lam, kx: k * Math.cos(r), kz: k * Math.sin(r), dx: Math.cos(r), dz: Math.sin(r), w: k * ripOf(lam).vp, a }; });   // the trains: rad/m, their direction, rad/s
+  // L361 spray (his 03:24, "replace the smoke, for tire wakes"): where a drop of the tyre spray lands (smoke.js, the car's m.splash) the water rings, Dreamride's
+  // kick ring out from that point, finer than the tyre's line (a splash reads smaller than the wake) and quicker to die; SPL_N rings at most
+  const SPL_LAMBDA = 0.3, SPL_A = 0.04, SPL_DECAY = 0.35, SPL_N = 24, SPL = ripOf(SPL_LAMBDA);
   const CUSP = 35.26 * Math.PI / 180, TRANS = 0.45;                     // the crests' angle to the path at the arms; the transverse crests' share, inside the V
   const GOLD = [1.0, 0.66, 0.16], GOLD_AHEAD = 420, GOLD_SIDE = -95, GOLD_DEPTH = 34, GOLD_SH = 62, GOLD_SV = 30;   // the gold sun: hue, m beyond the car, m aside, m under, its half-sizes
   const KEY = [1.0, 0.975, 0.93];
@@ -103,7 +110,8 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   // each floor point, and from it the Kelvin crests and the wheel lines ----
   const NW = WAKE_AGES.length, uWP = WAKE_AGES.map(() => uniform(new THREE.Vector2())), uWS = WAKE_AGES.map((a, k) => uniform(k * 0.001));
   const uWake = uniform(0), uV = uniform(35);
-  const uWB = WAKE_AGES.map(() => uniform(new THREE.Vector2(1, 0))), uRW = [0, 1, 2, 3].map(() => uniform(new THREE.Vector3()));   // L361 ripples: at each point the
+  const uWB = WAKE_AGES.map(() => uniform(new THREE.Vector2(1, 0))), uRW = [0, 1, 2, 3].map(() => uniform(new THREE.Vector3()));
+  const uSP = Array.from({ length: SPL_N }, () => uniform(new THREE.Vector4())), uSPR = uniform(0);   // L361 spray: each ring x, z (from the car), age, strength; the reach of all   // L361 ripples: at each point the
   // slide's angle (cos, sin: the heading off the path); each tyre where it sits (x across, z along, from the turn's centre) and whether it is a rear
   const tanK = Math.tan(KEL), cosC = Math.cos(CUSP), sinC = Math.sin(CUSP);
   const wakeAt = Fn(([p]) => {
@@ -125,22 +133,39 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
       const inV = float(1).sub(smoothstep(0.55, 1.0, u)).mul(smoothstep(1.0, 6.0, s)).mul(age), tr = sin(s.mul(WAKE_K * 0.8)).mul(inV).mul(TRANS);
       const crest = dv.add(tr);
       out.addAssign(vec3(N.mul(cosC).sub(bT.mul(sinC)).mul(dv).add(bT.mul(tr).negate()).mul(WAKE_A), crest.mul(select(crest.greaterThan(0), float(WAKE_LIT), float(WAKE_DIM)))));
-      // the tyre ripples (L361 ripples): each tyre's line is the path offset by where the wheel sits, turned by the slide's angle there (the rears swing
-      // out and the fronts in, so in a slide the four fan apart); its time since it passed, from the path's ages; Dreamride's packet out from that line
+      // the tyre wakes (L361 nested): each tyre's line is the path offset by where its wheel sits, turned by the slide's angle there (in a slide the rears
+      // swing out, so their V's fan wider than the fronts'); along it, the tyre's own V, its apex at the tyre. The slopes add, so where a small V
+      // crosses the big one they interfere
       const R = vec2(bT.y, bT.x.negate()), latR = bd.negate(), cb = bB.x, sb = bB.y, T0 = uWP[0].sub(uWP[1]);
       const ahead = select(bs.lessThan(0.01), dot(rel.sub(uWP[0]), T0.div(length(T0).max(1e-3))).max(0), float(0));   // ahead of the turn's centre
       const dc = length(cameraPosition.sub(vec3(p.x, 0, p.y))), fp = dc.mul(RIP_PX).div(abs(cameraPosition.y).div(dc).max(0.05));   // a pixel's length
-      const fine = smoothstep(2.0, 6.0, float(RIP_LAMBDA).div(fp.max(1e-4))).mul(uWake), rs = vec2(0, 0).toVar(), rh = float(0).toVar();
-      // the budget (his 03:06: 144 frames on most PCs): only where a ripple can be; the rest of the floor skips the four tyres
-      If(fine.greaterThan(0.001).and(bt.lessThan(RIP_LIFE)).and(ad.lessThan(RIP.cg * RIP_LIFE + 4)), () => {
-      for (let q = 0; q < 4; q++) {
-        const w = uRW[q], L = w.x.mul(cb).add(w.y.mul(sb)), A = w.y.mul(cb).sub(w.x.mul(sb)), dq = latR.sub(L), r = abs(dq);
-        const tau = bt.add(A.sub(ahead).div(uV)), ta = tau.max(0), sp = r.sub(ta.mul(RIP.cg)), ph = r.sub(ta.mul(RIP.vp)).mul(RIP.k);
-        const env = exp(ta.div(-RIP_DECAY)).mul(exp(sp.mul(sp).div(-(RIP.w * RIP.w)))).mul(r.div(RIP_LAMBDA).add(1).inverseSqrt()).mul(smoothstep(0.0, 0.04, tau))
-          .mul(float(1).add(w.z.mul(abs(sb)).mul(RIP_SLIDE)));
-        rs.addAssign(R.mul(dq.sign()).mul(cos(ph).mul(env))); rh.addAssign(sin(ph).mul(env));
-      }
-      out.addAssign(vec3(rs.mul(RIP_A).mul(fine), rh.mul(RIP_LIT).mul(fine)));
+      const fine = smoothstep(2.0, 6.0, float(TW_LAMBDA).div(fp.max(1e-4))).mul(uWake);
+      // the budget (his 03:06, and the water's 1.2 ms): only near the tyres' V's
+      If(fine.greaterThan(0.001).and(bs.lessThan(TW_REACH + 2)).and(ad.lessThan(bs.mul(tanK).add(4))), () => {
+        const ts = vec2(0, 0).toVar(), th = float(0).toVar();
+        for (let q = 0; q < 4; q++) {
+          const w = uRW[q], L = w.x.mul(cb).add(w.y.mul(sb)), A = w.y.mul(cb).sub(w.x.mul(sb)), dq = latR.sub(L), aq = abs(dq), sq = bs.add(A).sub(ahead), sp = sq.max(0);
+          const uq = aq.div(sp.mul(tanK).add(TW_APEX)), lift = float(1).add(w.z.mul(abs(sb)).mul(RIP_SLIDE)), gone = exp(sp.div(-TW_FADE)).mul(lift);
+          const env = smoothstep(0.3, 0.95, uq).mul(float(1).sub(smoothstep(1.0, 1.3, uq))).mul(smoothstep(0.0, 0.6, sq)).mul(gone);
+          const ph = aq.mul(cosC).sub(sq.mul(sinC)).mul(TW_K), dv = sin(ph).mul(env);
+          const inV = float(1).sub(smoothstep(0.55, 1.0, uq)).mul(smoothstep(0.3, 2.0, sq)).mul(gone), tr = sin(sq.mul(TW_K * 0.8)).mul(inV).mul(TRANS);
+          ts.addAssign(R.mul(dq.sign()).mul(cosC).sub(bT.mul(sinC)).mul(dv).sub(bT.mul(tr))); th.addAssign(dv.add(tr));
+        }
+        out.addAssign(vec3(ts.mul(TW_A).mul(fine), th.mul(TW_LIT).mul(fine)));
+      });
+      // L361 spray: the landings' rings (the budget: only within the farthest ring's reach, and each ring only within its own)
+      const fineS = smoothstep(2.0, 6.0, float(SPL_LAMBDA).div(fp.max(1e-4))).mul(uWake);
+      If(fineS.greaterThan(0.001).and(length(rel).lessThan(uSPR)), () => {
+        const ss = vec2(0, 0).toVar(), sh = float(0).toVar();
+        for (let i = 0; i < SPL_N; i++) {
+          const c = uSP[i], d = rel.sub(c.xy), r = length(d), ta = c.z;
+          If(c.w.greaterThan(0).and(r.lessThan(ta.mul(SPL.cg).add(SPL.w * 3))), () => {
+            const sp = r.sub(ta.mul(SPL.cg)), ph = r.sub(ta.mul(SPL.vp)).mul(SPL.k);
+            const env = exp(ta.div(-SPL_DECAY)).mul(exp(sp.mul(sp).div(-(SPL.w * SPL.w)))).mul(r.div(SPL_LAMBDA).add(1).inverseSqrt()).mul(c.w);
+            ss.addAssign(d.div(r.max(1e-3)).mul(cos(ph).mul(env))); sh.addAssign(sin(ph).mul(env));
+          });
+        }
+        out.addAssign(vec3(ss.mul(SPL_A).mul(fineS), sh.mul(RIP_LIT).mul(fineS)));
       });
     });
     return out;
@@ -167,6 +192,11 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     uV.value = Math.max(1, sum / WAKE_AGES[NW - 1]);   // the car's speed over the path drawn
     const hx = sl.half.value.x * 0.78, hz = sl.half.value.y * 0.62;   // a car with no corners read: its tyres at its box's
     for (let q = 0; q < 4; q++) { const w = m && m.rs && m.rs[q] ? m.rs[q] : [q % 2 ? -hx : hx, q < 2 ? hz * fw : -hz * fw]; uRW[q].value.set(w[0], w[1], w[1] * fw < 0 ? 1 : 0); }
+    const sp = m && m.splash; let reach = 0;   // L361 spray: each landing's ring (smoke.js), in the water; the trail's last point is the car's travel (mirror.js advance)
+    for (let i = 0; i < SPL_N; i++) { const r = sp && sp[i]; if (!r) { uSP[i].value.set(0, 0, 0, 0); continue; }
+      const dx = r[0] - last[2], dz = r[1] - last[3], wx = dx * c + dz * sn, wz = -dx * sn + dz * c;
+      uSP[i].value.set(wx, wz, r[2], r[3]); reach = Math.max(reach, Math.hypot(wx, wz) + SPL.cg * r[2] + SPL.w * 3); }
+    uSPR.value = reach; wakeLast.rings = sp ? sp.length : 0;
   }
 
   // ---- the ripple's slope at a floor point (the one function the sky's mirror, the floor and the mirrored car all read) ----
@@ -177,7 +207,11 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     const q = p.add(uFlow).mul(AMB_K), tt = uT.mul(0.11);                                           // the water streams past a travelling car
     const amb = vec2(mx_noise_float(vec3(q, tt)), mx_noise_float(vec3(q.add(31.7), tt.add(9.1)))).mul(AMB);
     const fade = float(1).div(dist.mul(0.02).add(1));                                             // far ripples soften: grazing angles magnify them
-    return dirr.mul(ring.add(pulse)).add(amb).add(w).mul(fade);
+    // THE WATER (L361): the travelling trains, each its slope where it is over a few pixels
+    const fpx = dist.mul(RIP_PX).div(abs(cameraPosition.y).div(dist.max(0.01)).max(0.05)), qw = p.add(uFlow), wav = vec2(0, 0).toVar();
+    for (const t of WAVE_T) { const ph = qw.x.mul(t.kx).add(qw.y.mul(t.kz)).sub(uT.mul(t.w)).add(t.kx * 1.7 + t.kz * 0.9);
+      wav.addAssign(vec2(t.dx, t.dz).mul(cos(ph).mul(t.a)).mul(smoothstep(2.0, 6.0, float(t.lam).div(fpx.max(1e-4))))); }
+    return dirr.mul(ring.add(pulse)).add(amb).add(wav).add(w).mul(fade);
   });
   const wakeOf = (p) => (WAKE ? wakeAt(p) : vec3(0, 0, 0));
   const slopeAt = (p, dist) => slopeOf(p, dist, wakeOf(p).xy);
@@ -539,7 +573,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   // and synchronous, so no frame sees its changes; what it drew is discarded and the capture taken again with every pipeline ready
   await timed('env', async () => { await renderer.rehearseAsync(() => captureEnv(cur)); envs[cur].dispose(); envs[cur] = null; captureEnv(cur); envNode.value = envs[cur]; });
   cleanup(() => { pmrem.dispose(); MIR.dispose(); TURB.dispose(); floorGeo.dispose(); floorMat.dispose(); for (const rec of S) for (const v of rec.vars.values()) { v.up.dispose(); v.dn.dispose(); } for (const t of envs) if (t) t.dispose(); });
-  W.reflection = { frames, S, mir: MIR, envs: () => envs.filter(Boolean).length, compiled: () => S.filter((r) => r.compiled && r.compiled === r.vars).length, at: () => attachedTo, flight: () => (fl ? +fl.s.toFixed(3) : null), info: () => MIR.info(), flow: () => [+uFlow.value.x.toFixed(2), +uFlow.value.y.toFixed(2)], wake: () => ({ on: +uWake.value.toFixed(2), reach: +uWS[NW - 1].value.toFixed(1), rip: { k: +RIP.k.toFixed(2), vp: +RIP.vp.toFixed(2), cg: +RIP.cg.toFixed(2), v: +uV.value.toFixed(1) }, rec: wakeLast.n }), cues: { floor: CUE_FLOOR, forms: CUE_FORMS ? FORM_N : 0, motes: CUE_MOTES ? MOTE_N : 0 } };
+  W.reflection = { frames, S, mir: MIR, envs: () => envs.filter(Boolean).length, compiled: () => S.filter((r) => r.compiled && r.compiled === r.vars).length, at: () => attachedTo, flight: () => (fl ? +fl.s.toFixed(3) : null), info: () => MIR.info(), flow: () => [+uFlow.value.x.toFixed(2), +uFlow.value.y.toFixed(2)], wake: () => ({ on: +uWake.value.toFixed(2), reach: +uWS[NW - 1].value.toFixed(1), rip: { k: +RIP.k.toFixed(2), vp: +RIP.vp.toFixed(2), cg: +RIP.cg.toFixed(2), v: +uV.value.toFixed(1) }, rec: wakeLast.n, spl: { k: +SPL.k.toFixed(2), vp: +SPL.vp.toFixed(2), cg: +SPL.cg.toFixed(2), rings: wakeLast.rings || 0, reach: +uSPR.value.toFixed(1) } }), cues: { floor: CUE_FLOOR, forms: CUE_FORMS ? FORM_N : 0, motes: CUE_MOTES ? MOTE_N : 0 } };
 
   // THE CAR WANDERS (his 18:17: "the car only cycles spinning one way, what if it randomly turned the other way every once and a while, or even drove
   // straight for a bit"): the slow turn's rate is a run of spells, each a turn one way, the other way, or straight, for 4 to 11 s, drawn from a seeded
