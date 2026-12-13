@@ -8287,7 +8287,9 @@ class Pipelines extends DataMap {
 	 */
 	updateForRender( renderObject ) {
 
-		this.getForRender( renderObject );
+		// T-180 patch, L361, his yes 2026-12-13 01:49 (app/vendor/three/PATCHES.md, patch 1): inside Renderer.rehearseAsync() a render's
+		// pipeline is created async, its promise kept in the rehearsal's list; the draw waits for it (isReady). Outside it, as before.
+		this.getForRender( renderObject, this.backend.renderer._rehearsalPromises || null );
 
 	}
 
@@ -23516,6 +23518,50 @@ class Renderer {
 		}
 
 		await Promise.all( compilingPipelines );
+
+	}
+
+	// T-180 patch, L361, his yes 2026-12-13 01:49 (app/vendor/three/PATCHES.md, patch 1).
+	// rehearseAsync( fn ): runs fn's renders once, as a rehearsal. Every render pipeline they need is created with
+	// createRenderPipelineAsync from the descriptor the render itself asks for, so the real render finds it in the cache
+	// (compileAsync of a pass's quad builds a different descriptor: E's L361 whole lap, vertex buffers 2 vs 1, depth24plus
+	// vs none). A draw whose pipeline is not ready is skipped, as three already does for a pipeline still compiling, so
+	// what the rehearsal drew is not to be shown: render for real once it resolves. It resolves when every pipeline is
+	// ready. The rehearsal runs under a frame id of its own, so the real render's once-per-frame updates (a pass's scene
+	// render) still run. Nested calls join the outer rehearsal. Compute and mipmap pipelines are not covered.
+	async rehearseAsync( fn ) {
+
+		if ( this._isDeviceLost === true ) return;
+
+		if ( this._initialized === false ) await this.init();
+
+		const outer = this._rehearsalPromises || null;
+		const promises = outer || [];
+		const nodeFrame = this._nodes.nodeFrame;
+		const frameId = nodeFrame.frameId;
+
+		this._rehearsalPromises = promises;
+		if ( outer === null ) nodeFrame.frameId = - ( this._rehearsalCount = ( this._rehearsalCount || 0 ) + 1 );
+
+		try {
+
+			fn();
+
+		} finally {
+
+			this._rehearsalPromises = outer;
+			if ( outer === null ) nodeFrame.frameId = frameId;
+
+		}
+
+		if ( outer === null ) {
+
+			await Promise.all( promises );
+
+			// the scratch texture that stood in for the canvas's (WebGPUBackend._canvasTexture), freed: submitted work that used it still completes
+			if ( this.backend._rehearsalCanvas ) { this.backend._rehearsalCanvas.destroy(); this.backend._rehearsalCanvas = null; }
+
+		}
 
 	}
 
@@ -49065,17 +49111,43 @@ class WebGPUBackend extends Backend {
 
 		const colorAttachment = descriptor.colorAttachments[ 0 ];
 
+		// T-180 patch, L361, his yes 2026-12-13 01:49 (app/vendor/three/PATCHES.md, patch 1): a rehearsal takes no canvas texture (_canvasTexture)
 		if ( samples > 0 ) {
 
-			colorAttachment.resolveTarget = this.context.getCurrentTexture().createView();
+			colorAttachment.resolveTarget = this._canvasTexture().createView();
 
 		} else {
 
-			colorAttachment.view = this.context.getCurrentTexture().createView();
+			colorAttachment.view = this._canvasTexture().createView();
 
 		}
 
 		return descriptor;
+
+	}
+
+	// T-180 patch, L361, his yes 2026-12-13 01:49 (app/vendor/three/PATCHES.md, patch 1): the canvas's texture, except inside Renderer.rehearseAsync().
+	// Taking the canvas's texture presents a frame, and a rehearsal draws nothing to be seen (its draws wait on their pipelines), so there a scratch
+	// texture of the canvas's own format and size stands in. The pipelines it asks for are the same: their descriptor reads the formats from the render
+	// context, never from this texture.
+	_canvasTexture() {
+
+		if ( ! this.renderer._rehearsalPromises ) return this.context.getCurrentTexture();
+
+		const format = this.utils.getPreferredCanvasFormat();   // as the canvas is configured (context.configure, above)
+		const { width, height } = this.context.canvas;
+		const scratch = this._rehearsalCanvas;
+
+		if ( scratch && scratch.format === format && scratch.width === width && scratch.height === height ) return scratch;
+
+		if ( scratch ) scratch.destroy();
+
+		this._rehearsalCanvas = this.device.createTexture( {
+			label: 'T-180 rehearsal canvas', size: [ width, height ], format,
+			usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC
+		} );
+
+		return this._rehearsalCanvas;
 
 	}
 
@@ -51735,7 +51807,7 @@ class WebGPUBackend extends Backend {
 
 			} else {
 
-				sourceGPU = this.context.getCurrentTexture();
+				sourceGPU = this._canvasTexture();   // T-180 patch, L361 (PATCHES.md, patch 1): a rehearsal takes no canvas texture
 
 			}
 

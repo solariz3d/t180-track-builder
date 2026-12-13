@@ -2,7 +2,8 @@
 
 three.js (MIT, the licence is `LICENSE` here) for the hub's world (`app/home/world/`). Written by `tools/vendor-three.cjs`
 from the npm package three@0.187.0: the three ES-module builds and the addons the world imports, with the bare specifiers
-('three', 'three/webgpu', 'three/tsl') rewritten to relative paths (the window's CSP refuses an inline import map). Nothing else is changed.
+('three', 'three/webgpu', 'three/tsl') rewritten to relative paths (the window's CSP refuses an inline import map). Nothing else is changed, except T-180's own
+patches since L361 (2026-12-13): `PATCHES.md` lists each one and the patched files' digests; the digests below are the unpatched copy's.
 
 | file | digest (after the rewrite) |
 |---|---|

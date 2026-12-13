@@ -498,7 +498,10 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   }
 
   cut(cur);
-  await timed('env', async () => { captureEnv(cur); envNode.value = envs[cur]; });
+  // L361 three (his 01:49, "yes patch it"): the first capture rehearsed (vendored three, PATCHES.md patch 1), so its pipelines (the capture's background and
+  // scene, the PMREM's cubemap, ggx and integration: E's whole lap, 587-602 ms in one frame cold) build off the frame. The rehearsal is captureEnv itself, whole
+  // and synchronous, so no frame sees its changes; what it drew is discarded and the capture taken again with every pipeline ready
+  await timed('env', async () => { await renderer.rehearseAsync(() => captureEnv(cur)); envs[cur].dispose(); envs[cur] = null; captureEnv(cur); envNode.value = envs[cur]; });
   cleanup(() => { pmrem.dispose(); MIR.dispose(); TURB.dispose(); floorGeo.dispose(); floorMat.dispose(); for (const rec of S) for (const v of rec.vars.values()) { v.up.dispose(); v.dn.dispose(); } for (const t of envs) if (t) t.dispose(); });
   W.reflection = { frames, S, mir: MIR, envs: () => envs.filter(Boolean).length, compiled: () => S.filter((r) => r.compiled && r.compiled === r.vars).length, at: () => attachedTo, flight: () => (fl ? +fl.s.toFixed(3) : null), info: () => MIR.info(), flow: () => [+uFlow.value.x.toFixed(2), +uFlow.value.y.toFixed(2)], wake: () => ({ on: +uWake.value.toFixed(2), reach: +uWS[NW - 1].value.toFixed(1), track: +uTrack.value.toFixed(2), rec: wakeLast.n }), cues: { floor: CUE_FLOOR, forms: CUE_FORMS ? FORM_N : 0, motes: CUE_MOTES ? MOTE_N : 0 } };
 

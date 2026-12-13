@@ -38034,11 +38034,12 @@ class PMREMGenerator {
 	 */
 	async fromEquirectangularAsync( equirectangular, renderTarget = null ) {
 
-		warnOnce( 'PMREMGenerator: ".fromEquirectangularAsync()" is deprecated. Use "await renderer.init()" instead.' ); // @deprecated r181
+		// T-180 patch, L361, his yes 2026-12-13 01:49 (app/vendor/three/PATCHES.md, patch 2): no longer a deprecated wrapper; its pipelines are
+		// built async (_fromTextureAsync), so no frame waits on them
 
 		await this._renderer.init();
 
-		return this._fromTexture( equirectangular, renderTarget );
+		return this._fromTextureAsync( equirectangular, renderTarget );
 
 	}
 
@@ -38074,11 +38075,11 @@ class PMREMGenerator {
 	 */
 	async fromCubemapAsync( cubemap, renderTarget = null ) {
 
-		warnOnce( 'PMREMGenerator: ".fromCubemapAsync()" is deprecated. Use "await renderer.init()" instead.' ); // @deprecated r181
+		// T-180 patch, L361, his yes 2026-12-13 01:49 (app/vendor/three/PATCHES.md, patch 2): as fromEquirectangularAsync
 
 		await this._renderer.init();
 
-		return this._fromTexture( cubemap, renderTarget );
+		return this._fromTextureAsync( cubemap, renderTarget );
 
 	}
 
@@ -38174,6 +38175,23 @@ class PMREMGenerator {
 		this._applyPMREM( pmremTarget );
 
 		return pmremTarget;
+
+	}
+
+	// T-180 patch, L361, his yes 2026-12-13 01:49 (app/vendor/three/PATCHES.md, patch 2): _fromTexture once as a rehearsal
+	// (Renderer.rehearseAsync, patch 1: its pipelines created async, exactly as these renders ask for them, its draws skipped), then
+	// once for real into the same target, every pipeline ready. The source texture's mipmap pipelines are not covered.
+	async _fromTextureAsync( texture, renderTarget ) {
+
+		let target = renderTarget;
+
+		await this._renderer.rehearseAsync( () => {
+
+			target = this._fromTexture( texture, target );
+
+		} );
+
+		return this._fromTexture( texture, target );
 
 	}
 

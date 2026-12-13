@@ -401,7 +401,9 @@ class T180World extends HTMLElement {
     const carMeshes = slots.flatMap((sl) => (sl.placed ? sl.placed.children : [])), culled = carMeshes.map((m) => m.frustumCulled);
     carMeshes.forEach((m) => { m.frustumCulled = false; });
     try { await this._step('compile', () => scenePass.compileAsync(renderer)); } finally { carMeshes.forEach((m, k) => { m.frustumCulled = culled[k]; }); }
-    await this._step('first frame', async () => { render(); await done(); });
+    // L361 three (his 01:49, "yes patch it"): the first frame rehearsed first (vendored three, PATCHES.md patch 1), so the post chain's pipelines (SSR, copy, blur,
+    // the output pass: E's whole lap, 147 ms in this frame cold; their compileAsync built other descriptors) are built async, as this frame asks for them
+    await this._step('first frame', async () => { await renderer.rehearseAsync(render); render(); await done(); });
     W.firstFrameMs = +(performance.now() - T0).toFixed(1);
     this.dispatchEvent(new CustomEvent('world-ready', { detail: { ms: W.firstFrameMs, cars: cars.length } }));
     this._ready(true);
