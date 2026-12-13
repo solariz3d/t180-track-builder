@@ -410,11 +410,17 @@ export function mirrorPiece(ctx) {
   // was laid in as a slab under the car). A pixel is the floor's where its ray meets the water (y = 0) before the scene's depth: the floor writes no
   // depth, so behind it the depth is its mirror world's or the sky's. FB_FLOOR = false takes the floor's colour again. The trail still passes in front
   // of the water where it stands above it; FB_OVER = true would also keep it off the floor's pixels, which from the usual eye is nearly all of it
-  const FB_ITER = 2, FLOOR_SOFT = 0.5, FB_FLOOR = true, FB_OVER = false, FB_REJECT = 1.5, FB_SKY = 0.999999, FB_TOP = 3;   // fixed-point steps; texels: a miss the check forgives; the depth that is the sky; m: the highest a car's FX stands; m: the floor's edge, behind the water by this much (a car's own pixels touch it)
+  // L361 occlude (his 01:13: "the red streaks sometimes bug out by passing through the other side of the car likes its opaque"): the trail was laid
+  // over every pixel of now not itself coloured, with no regard to depth, so the smear behind the car (and the echoes' trail, laid at their pushed
+  // depth, well behind it) showed through the car's dark and white paint. Now, on the car's own pixels (those within FB_CAR of the car's middle,
+  // neither sky nor water), the scene's depth is the test: the trail shows there only where it stands FB_OCC in front of the car, and PUSH more, as
+  // the echoes stand behind it. And a texel laid with no depth of its own (the sky's, so laid on the plane through the car) carries that mark (hdep's
+  // second channel, aged with its colour) and is never laid on the car's pixels
+  const FB_ITER = 2, FLOOR_SOFT = 0.5, FB_FLOOR = true, FB_OVER = false, FB_REJECT = 1.5, FB_SKY = 0.999999, FB_TOP = 3, FB_OCC = 0.15, FB_CAR = 3;   // fixed-point steps; texels: a miss the check forgives; the depth that is the sky; m: the highest a car's FX stands; m: in front by this much, or the scene hides it; m: the car's reach from its middle (a car's own pixels touch it)
   let fb = null;
   function feedback(scenePass, col) {
     const rt = () => { const t = new THREE.RenderTarget(2, 2, { type: THREE.HalfFloatType, depthBuffer: false, count: 2 }); t.textures[0].name = 'output'; t.textures[1].name = 'hdep'; t.textures[1].minFilter = t.textures[1].magFilter = THREE.NearestFilter; return t; };
-    const A = rt(), B = rt(), prev = TSL.texture(A.textures[0]), prevD = TSL.texture(A.textures[1]), show = TSL.texture(A.textures[0]);
+    const A = rt(), B = rt(), prev = TSL.texture(A.textures[0]), prevD = TSL.texture(A.textures[1]), show = TSL.texture(A.textures[0]), showD = TSL.texture(A.textures[1]);
     const src = TSL.texture(scenePass.getTexture('output')), dep = scenePass.getTextureNode('depth');
     const uKeep = uniform(1), uHueA = uniform(0), M4 = () => uniform(new THREE.Matrix4()), V3 = () => uniform(new THREE.Vector3());
     // the eyes: the kept one (the trail's and the last frame's), the one this step takes the trail to, and now's (the frame the trail is laid over);
@@ -424,7 +430,8 @@ export function mirrorPiece(ctx) {
     const ndc = (q) => vec2(q.x.mul(2).sub(1), float(1).sub(q.y.mul(2)));
     const ray = (ivp, cam, q) => { const w = ivp.mul(vec4(ndc(q), 0.5, 1)); return normalize(w.xyz.div(w.w).sub(cam)); };
     const sceneT = (ivp, cam, q) => { const w = ivp.mul(vec4(ndc(q), dep.sample(q).r.mul(uZ.x).add(uZ.y), 1)); return length(w.xyz.div(w.w).sub(cam)); };
-    const floorOf = (d, cam, tS) => !FB_FLOOR ? float(0) : select(d.y.lessThan(-1e-4), smoothstep(0, FLOOR_SOFT, tS.sub(cam.y.div(d.y.negate().max(1e-4)))), float(0));
+    const waterOf = (d, cam, tS) => select(d.y.lessThan(-1e-4), smoothstep(0, FLOOR_SOFT, tS.sub(cam.y.div(d.y.negate().max(1e-4)))), float(0));
+    const floorOf = (d, cam, tS) => !FB_FLOOR ? float(0) : waterOf(d, cam, tS);
     const toUV = (vp, P) => { const c = vp.mul(vec4(P, 1)); return vec2(c.x.div(c.w).mul(0.5).add(0.5), float(0.5).sub(c.y.div(c.w).mul(0.5))); };
     const satOf = (s) => { const hi = max(s.r, max(s.g, s.b)), lo = min(s.r, min(s.g, s.b)); return { hi, w: smoothstep(0.30, 0.65, float(1).sub(lo.div(hi.max(1e-3)))) }; };
     // the trail at a kept texel q with the last frame's colour laid in: its colour and strength, how much is new, and where its point stands now
@@ -432,13 +439,13 @@ export function mirrorPiece(ctx) {
       const inside = TSL.step(0, q.x).mul(TSL.step(q.x, 1)).mul(TSL.step(0, q.y)).mul(TSL.step(q.y, 1));
       const h = prev.sample(q), d = ray(uHIVP, uHCam, q), s = src.sample(q).rgb, S = satOf(s), tS = sceneT(uHIVP, uHCam, q);
       const wF = S.w.mul(float(1).sub(floorOf(d, uHCam, tS))).mul(inside);
-      const hd = prevD.sample(q).r, tE = dot(uPn, uPc.sub(uHCam)).div(dot(uPn, d)).clamp(0.1, 1e4), tH = select(hd.greaterThan(0.01), hd, tE);
+      const hD = prevD.sample(q), hd = hD.r, tE = dot(uPn, uPc.sub(uHCam)).div(dot(uPn, d)).clamp(0.1, 1e4), tH = select(hd.greaterThan(0.01), hd, tE), nH = select(hd.greaterThan(0.01), hD.g, float(1));
       // a colour with nothing behind it but the sky (the echoes, the aura and the smoke write no depth) is laid on the plane through the car, not at
       // the far plane, where it hung in the sky (read back mid-flight: kept points 12 km out)
       // and what stands higher than FB_TOP off the water is no car's and no car's FX: it is not laid (mid-flight a ghost hung 10 m up)
-      const tL = select(dep.sample(q).r.greaterThanEqual(FB_SKY), tE, tS), wT = float(1).sub(smoothstep(FB_TOP, FB_TOP + 1, uHCam.y.add(d.y.mul(tL))));
+      const skyL = dep.sample(q).r.greaterThanEqual(FB_SKY), tL = select(skyL, tE, tS), wT = float(1).sub(smoothstep(FB_TOP, FB_TOP + 1, uHCam.y.add(d.y.mul(tL))));
       const w = wF.mul(wT), na = max(h.a.mul(uKeep).mul(inside).mul(ok), w), f = w.div(na.max(1e-3)).clamp(0, 1);
-      return { h, s, S, na, f, P: uHCam.add(d.mul(mix(tH, tL, f))).sub(uDel) }; };
+      return { h, s, S, na, f, P: uHCam.add(d.mul(mix(tH, tL, f))).sub(uDel), nd: mix(nH, select(skyL, float(1), float(0)), f) }; };
     const uv = TSL.uv(); let q = uv;
     for (let i = 0; i < FB_ITER; i++) q = q.add(uv.sub(toUV(uTVP, kept(q).P)));
     // the check TAA makes: the kept texel found must land back on this one; where the steps did not meet (across a depth edge, or where the trail
@@ -446,13 +453,22 @@ export function mirrorPiece(ctx) {
     const k0 = kept(q), ok = float(1).sub(smoothstep(FB_REJECT, FB_REJECT * 2, length(uv.sub(toUV(uTVP, k0.P)).mul(uRes))));
     const k = kept(q, ok), ax = vec3(0.57735), c = cos(uHueA), sn = sin(uHueA), v = k.h.rgb;   // the hue turned about the grey axis
     const turned = v.mul(c).add(TSL.cross(ax, v).mul(sn)).add(ax.mul(dot(ax, v)).mul(float(1).sub(c))), sN = k.s.div(k.S.hi.max(1e-3)).clamp(0, 1);
-    const mat = new THREE.NodeMaterial(); mat.fragmentNode = TSL.mrt({ output: vec4(mix(turned.max(0), sN, k.f), k.na), hdep: vec4(length(k.P.sub(uTCam)), 0, 0, 1) });
+    const mat = new THREE.NodeMaterial(); mat.fragmentNode = TSL.mrt({ output: vec4(mix(turned.max(0), sN, k.f), k.na), hdep: vec4(length(k.P.sub(uTCam)), k.nd, 0, 1) });
     const quad = new THREE.QuadMesh(mat);
-    fb = { A, B, prev, prevD, show, quad, mat, uKeep, uHueA, uHIVP, uHCam, uTVP, uTCam, uIVP, uCam, uZ, uPn, uPc, uDel, uRes, kVP: null, kCam: new THREE.Vector3(), n: 0 };
+    fb = { A, B, prev, prevD, show, showD, quad, mat, uKeep, uHueA, uHIVP, uHCam, uTVP, uTCam, uIVP, uCam, uZ, uPn, uPc, uDel, uRes, kVP: null, kCam: new THREE.Vector3(), n: 0 };
     const tr = show.sample(TSL.screenUV), here = satOf(col.rgb).w, lum = dot(col.rgb, vec3(0.30, 0.59, 0.11));
     const onFloor = !FB_OVER ? float(0) : floorOf(ray(uIVP, uCam, TSL.screenUV), uCam, sceneT(uIVP, uCam, TSL.screenUV));
     const cover = (o) => scenePass.getTextureNode('refl').sample(TSL.screenUV.add(o)).b, billow = cover(vec2(0, 0)).mul(0.4).add(cover(vec2(0.003, 0)).add(cover(vec2(-0.003, 0))).add(cover(vec2(0, 0.005))).add(cover(vec2(0, -0.005))).mul(0.15));   // L361 billow (C): the smoke's cover (smoke.js), where the trail is not laid; a cross of taps softens its edge
-    return vec4(mix(col.rgb, tr.rgb.mul(lum.min(1.2)), tr.a.mul(FB_AMT).mul(float(1).sub(here)).mul(uP).mul(float(1).sub(onFloor)).mul(float(1).sub(billow))), col.a);
+    // L361 occlude: on the car's own pixels the trail stands PUSH further back than the car, as the echoes do (the car's past is drawn behind it: the
+    // past body carried back along the travel stands in front of the present one from some sides, and washed its dark and white paint in the trail's
+    // colour), and a trail texel with no depth of its own is never laid there. The test is made on the car's pixels only: the water writes no depth
+    // (behind it is its mirror world's, the car's image, which cut the trail above it into blocks), and the echoes and the aura write theirs pushed
+    // back, faded ones too, which cut echo-shaped holes in the trail
+    const sUV = TSL.screenUV, trD = showD.sample(sUV), dN = ray(uIVP, uCam, sUV), tN = sceneT(uIVP, uCam, sUV), skyN = dep.sample(sUV).r.greaterThanEqual(FB_SKY);
+    const onCar = select(skyN, float(0), float(1).sub(waterOf(dN, uCam, tN)).mul(float(1).sub(smoothstep(FB_CAR, FB_CAR + 1, length(uCam.add(dN.mul(tN)).sub(uPc))))));
+    const hid = smoothstep(-2 * FB_OCC, -FB_OCC, trD.r.add(PUSH).sub(tN)).mul(onCar);
+    const shown = float(1).sub(max(hid, trD.g.mul(onCar)));
+    return vec4(mix(col.rgb, tr.rgb.mul(lum.min(1.2)), tr.a.mul(FB_AMT).mul(float(1).sub(here)).mul(uP).mul(float(1).sub(onFloor)).mul(float(1).sub(billow)).mul(shown)), col.a);
   }
   const V2 = new THREE.Vector2(), P3 = new THREE.Vector3(), Q3 = new THREE.Vector3(), D3 = new THREE.Vector3(), VPn = new THREE.Matrix4(), CAMn = new THREE.Vector3();
   const FB_STEPS = 24, FB_TEXEL = 0.75;   // the most steps a frame; the longest step, in texels of the trail's buffer
@@ -479,7 +495,7 @@ export function mirrorPiece(ctx) {
     const keep = renderer.getRenderTarget(), keepM = renderer.getMRT(); renderer.setMRT(null);
     for (let i = 0; i < n; i++) { const last = i === n - 1; fb.uTVP.value.copy(last ? VPn : fb.kVP); fb.uTCam.value.copy(last ? CAMn : fb.kCam);
       fb.prev.value = fb.A.textures[0]; fb.prevD.value = fb.A.textures[1]; renderer.setRenderTarget(fb.B); fb.quad.render(renderer); const t = fb.A; fb.A = fb.B; fb.B = t; }
-    renderer.setRenderTarget(keep); renderer.setMRT(keepM); fb.show.value = fb.A.textures[0]; fb.kVP.copy(VPn); fb.kCam.copy(CAMn); fb.n += n; fb.steps = n; fb.texels = texels;
+    renderer.setRenderTarget(keep); renderer.setMRT(keepM); fb.show.value = fb.A.textures[0]; fb.showD.value = fb.A.textures[1]; fb.kVP.copy(VPn); fb.kCam.copy(CAMn); fb.n += n; fb.steps = n; fb.texels = texels;
   }
   function dispose() {
     for (const g of geos) g.dispose();
