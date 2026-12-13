@@ -1,7 +1,8 @@
 // app/home/world/themes/mirror.js (L361 A, the port; his pick "i think C is the best?" 07:24): MIRROR's SURROUND for the Reflection Point world
 // (themes/reflection.js). Carried from B's bench, variant C (lighthouse exo_memory/carry/mirror_c_2026-12-12/mirror.js, sha256 0d4527ec8fbcb59c…), with
-// every value at C's defaults. The bench's switches that were off in C (the car's images in the mirrors, the smoke in the mirrors, the tyre smoke, the
+// every value at C's defaults. The bench's switches that were off in C (the car's images in the mirrors, the smoke in the mirrors, the
 // echoes under the water, the mullions, the still place) are not carried; their ids are in the hand-back (handback/p-l361-mirror-A_2026-12-12.md).
+// The tyre smoke (the bench's &mtyre, off in C) is carried since L361 smoke, ON, and per wheel (below).
 //
 //   - THE SURROUND: three mirror walls, 16 m tall, close the arrival space into a triangular well round the car. Three mirrors at 60 degrees tile the
 //     plane, so the walls run on in three families of parallel glass to the horizon, with steel bars along their tops and crystal seams where they meet.
@@ -10,6 +11,10 @@
 //   - THE SKY: the field of light folded by the same three mirrors (a slow pale kaleidoscope, a prismatic seam where the sky meets its reflection).
 //   - THE TRAIL: the car's own past stood where it was, three echoes at 0.15, 0.4 and 0.75 s back (variant B since L361 mirror2), coloured by their age (gold, rose, violet, a cold
 //     blue), and an aura round the present car; a screen-space feedback (no zoom, a 1.6 s life) carries the colour of the car's past on the frame.
+//   - THE TYRE SMOKE (L361 smoke, his 17:56 on the smoke suggestion, "could be good now"; "smoke is how you see a car's line"): a sheet off
+//     each wheel's contact patch along where that patch has been for the trail's reach, rising and leaning out with age, as much as that wheel slides
+//     (wheelsteer.js slip and smoke: its own steer off the car's line, how sideways that corner goes), little rolling true; lit by the world's own
+//     light (ctx.lit).
 //
 // ONE SURROUND FOR THE WORLD, NOT ONE A CAR (the port's one change of shape): the bench stood MIRROR at one piece in three, and its module kept one
 // surround's state. In the hub every car stands in MIRROR, so the walls, the sky's frame and the feedback are built once and stand at the car shown
@@ -21,7 +26,7 @@
 import * as STEER from './wheelsteer.js';   // L361 mirror2: where each wheel points (his 16:13)
 
 export function mirrorPiece(ctx) {
-  const { THREE, TSL, uT, uFlash, VIEW, GOLD_LOCAL, ABOVE, uFlow, wM, renderer } = ctx;
+  const { THREE, TSL, uT, uFlash, VIEW, GOLD_LOCAL, ABOVE, uFlow, wM, renderer, lit } = ctx;   // lit() -> [lights above the water, under it] (L361 smoke)
   const SPEED = 20, MLAG = 3;                                           // m/s; s
   const { Fn, uniform, vec2, vec3, vec4, float, positionWorld, cameraPosition, normalize, dot, length, exp, pow, sin, cos, acos, atan, abs,
     smoothstep, mix, fract, max, min, select, clamp, varying, instanceIndex, positionLocal, normalLocal, positionView, viewZToPerspectiveDepth, cameraNear, cameraFar } = TSL;
@@ -189,6 +194,49 @@ export function mirrorPiece(ctx) {
     auraMat.colorNode = mix(vec3(...AGE[0]), vec3(1.0, 0.36, 0.42), br.mul(0.6)).mul(1.1);
     auraMat.opacityNode = float(1).sub(pow(fr, 3)).mul(0.62).mul(uP); auraMat.depthNode = behind(); auraMat.clippingPlanes = [ABOVE]; }
 
+  // ---- the TYRE SMOKE (L361 smoke; the bench's &mtyre, which stood a curtain off the two rear tyres from the body's drift): one sheet a wheel, off its
+  // contact patch along where the patch has been for SMK_AGE s (the trail's reach, so the smoke never runs past it): low and broad, its foot on the
+  // patch's path and its far edge risen and spread out from the car with age (SMK_RISE, SMK_SPREAD: m, and m a second), each sample as much as that
+  // wheel then slid (STEER.smoke of STEER.slip). A standard material under the world's own lights (the key from above, the gold from under, the place's
+  // environment), so it takes the light it stands in, and it scatters the gold sun's light on toward the eye where the eye looks into that light (the
+  // hub's camera does): it glows in the world's light, not grey fog. Dense at its foot, thinning to its edge and with age ----
+  const SMK_AGE = REACH, SMK_N = 40, SMK_RISE = [0.15, 0.7], SMK_SPREAD = [0.3, 1.2], SMK_OP = 0.85;   // s; samples a sheet; m, m/s; m, m/s; the foot's opacity at full slide
+  const SMK_GOLD = [1.0, 0.66, 0.16], SMK_SCATTER = 0.55;   // the world's gold (reflection.js GOLD); how much of it the smoke sends on at most
+  let smkUp = null, smkDn = null;
+  const smokeMat = (lightsNode, plane) => { const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 1, metalness: 0 });
+    const a = TSL.attribute('smk', 'vec2');   // x: how much shows at this vertex; y: its age, 0..1 of SMK_AGE
+    // toward the gold light (reflection.js mkGold: from VIEW x 40 m ahead and 9 m under, onto the car), turned from the slot's frame to the world's
+    const g = [VIEW[0] * 40, -9.6, VIEW[1] * 40], gl = Math.hypot(...g), L = g.map((v) => v / gl);
+    const Lw = vec3(uFrame.z.mul(L[0]).add(uFrame.w.mul(L[2])), L[1], uFrame.z.mul(L[2]).sub(uFrame.w.mul(L[0])));
+    const fwd = pow(max(dot(normalize(positionWorld.sub(cameraPosition)), Lw), 0), 6);   // the eye looking through the smoke into the gold
+    m.lightsNode = lightsNode; m.clippingPlanes = [plane];
+    m.colorNode = vec3(0.96, 0.94, 0.91); m.emissiveNode = vec3(...SMK_GOLD).mul(fwd.mul(SMK_SCATTER).mul(float(1).sub(a.y.mul(0.5)))).add(cKey.mul(0.06));
+    m.opacityNode = a.x.mul(uP); return m; };
+  // the sheets of one car, in its echo group (the slot's frame; shown with the car shown); a corner with no WHEEL_ dummy has none
+  function smokeOf(cs, echo) {
+    if (typeof lit !== 'function') throw new Error('MIRROR: no light given for the tyre smoke (ctx.lit)');
+    if (!smkUp) { const [up, dn] = lit(); smkUp = smokeMat(up, ABOVE); smkDn = smokeMat(dn, new THREE.Plane(new THREE.Vector3(0, -1, 0), 0)); }
+    const twin = new THREE.Group(); twin.scale.y = -1; echo.add(twin); const strips = [];   // and its image under the water
+    cs.C.forEach((c, q) => { if (!c.from) return;
+      const g = new THREE.BufferGeometry(), n2 = SMK_N * 2, dyn = (name, n) => { const b = new THREE.BufferAttribute(new Float32Array(n2 * n), n); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, b); return b; };
+      const pos = dyn('position', 3), nrm = dyn('normal', 3), smk = dyn('smk', 2), idx = [];
+      for (let i = 0; i < SMK_N - 1; i++) { const o = i * 2; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } g.setIndex(idx);
+      const up = new THREE.Mesh(g, smkUp), dn = new THREE.Mesh(g, smkDn); up.frustumCulled = dn.frustumCulled = false; up.renderOrder = 12; dn.renderOrder = 2;
+      echo.add(up); twin.add(dn); strips.push({ q, side: Math.sign(c.w[0]) || 1, g, pos, nrm, smk, meshes: [up, dn] }); });
+    return { strips, twin };
+  }
+  // each sheet where its wheel's patch was, SMK_N samples back over SMK_AGE s (the slot's frame: as the echoes stand)
+  function smokeStep(rec, m) {
+    for (const st of m.smoke.strips) { const w = m.rs[st.q], P = st.pos.array, Nn = st.nrm.array, A = st.smk.array;
+      for (let i = 0; i < SMK_N; i++) { const ag = (i / (SMK_N - 1)) * SMK_AGE, u = ag / SMK_AGE; past(rec, ag, PS); const c = Math.cos(PS[0]), s = Math.sin(PS[0]);
+        const x = PS[1] - tv.x + w[0] * c + w[1] * s, z = PS[2] - tv.z - w[0] * s + w[1] * c, amt = STEER.smoke(PS[4 + st.q]);
+        const k0 = 1 - Math.exp(-i * 0.8), h = amt * (SMK_RISE[0] + SMK_RISE[1] * ag) * k0, sp = amt * (SMK_SPREAD[0] + SMK_SPREAD[1] * ag) * k0;
+        const ox = st.side * c, oz = -st.side * s, nl = Math.hypot(h, sp) || 1, nx = -h / nl, ny = sp / nl;   // the wheel's outward side then; the sheet's normal
+        P.set([x - ox * sp * 0.25, 0.02, z - oz * sp * 0.25, x + ox * sp, 0.02 + h, z + oz * sp], i * 6); Nn.set([ox * nx, ny, oz * nx, ox * nx, ny, oz * nx], i * 6);
+        A.set([amt * (1 - u) * Math.sqrt(1 - u) * SMK_OP, u, 0, u], i * 4); }
+      st.pos.needsUpdate = st.nrm.needsUpdate = st.smk.needsUpdate = true; for (const s of st.meshes) s.visible = !capturing; }   // shown again each frame, as the echoes are (an env capture's cullAll can end on another car)
+  }
+
   // ---- wear: a car group put on a slot (the core's wear, each skin and version). Its echoes and aura are built once a group; its wheels are found
   // from the car's own node tree. Returns the wheels' turn as a position function for the car's materials (or null) ----
   function wear(slot, group, rec) {
@@ -219,7 +267,8 @@ export function mirrorPiece(ctx) {
     for (const o of meshes) { const im = new THREE.InstancedMesh(o.geometry, ghostC, K); im.frustumCulled = false; im.renderOrder = 10; echo.add(im); echoSets.push(im); }
     const auraMeshes = []; for (const o of meshes) { const a = new THREE.Mesh(o.geometry, auraC); a.renderOrder = 11; o.add(a); auraMeshes.push(a); }
     const fwd = cs ? cs.fwd : 1, rs = cs ? cs.C.map((c) => [c.piv[0] + group.position.x, c.piv[1] + group.position.z]) : null;   // each corner's steer axis from the turn's centre
-    rec.mir = { group, echo, echoSets, auraMeshes, cs, fwd, rs, spin, uSpin, uYaw, uM, ghostC, auraC, yaws: null, thPrev: null, off: group.position.clone() };
+    const smoke = cs ? smokeOf(cs, echo) : null;   // L361 smoke: off each wheel's patch (a car whose wheels are not found has none)
+    rec.mir = { group, echo, echoSets, auraMeshes, cs, fwd, rs, spin, uSpin, uYaw, uM, ghostC, auraC, smoke, yaws: null, slips: [0, 0, 0, 0], thPrev: null, off: group.position.clone() };
     rec.trailT = rec.trailT || 0; rec.trail = [];
     return spin;
   }
@@ -261,17 +310,20 @@ export function mirrorPiece(ctx) {
     m.echo.removeFromParent(); for (const im of m.echoSets) im.dispose();
     if (m.ghostC !== ghost) m.ghostC.dispose(); if (m.auraC !== auraMat) m.auraC.dispose();
     for (const a of m.auraMeshes) a.removeFromParent();
+    if (m.smoke) for (const st of m.smoke.strips) st.g.dispose();
     rec.mir = null;
   }
 
   // ---- each frame: the travel, the place streamed past, the trail along the path ----
-  const S1 = new THREE.Vector3(), PS = [0, 0, 0, 0], tv = { psi: null, x: 0, z: 0 };
+  const S1 = new THREE.Vector3(), PS = [0, 0, 0, 0, 0, 0, 0, 0], tv = { psi: null, x: 0, z: 0 }, NO_SLIP = [0, 0, 0, 0];   // PS[4..7]: each wheel's slip then
   const PC = new THREE.Vector3(), PE = new THREE.Vector3(), sm = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
-  // the car's state `ago` seconds back, from its own record [t, angle, x, z, travel]; before the record began it went straight on
+  // the car's state `ago` seconds back, from its own record [t, angle, x, z, travel, the four wheels' slips]; before the record began it went straight on
   const past = (rec, ago, o) => { const h = rec.trail, t = rec.trailT - ago, fw = rec.mir ? rec.mir.fwd : 1;
-    if (t <= h[0][0]) { const e = h[0], b = e[0] - t; o[0] = e[1]; o[1] = e[2] - SPEED * fw * Math.sin(e[4]) * b; o[2] = e[3] - SPEED * fw * Math.cos(e[4]) * b; o[3] = e[4]; return o; }
+    if (t <= h[0][0]) { const e = h[0], b = e[0] - t, se = e[5] || NO_SLIP; o[0] = e[1]; o[1] = e[2] - SPEED * fw * Math.sin(e[4]) * b; o[2] = e[3] - SPEED * fw * Math.cos(e[4]) * b; o[3] = e[4];
+      for (let k = 0; k < 4; k++) o[4 + k] = se[k]; return o; }
     let lo = 0, hi = h.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (h[m][0] > t) hi = m; else lo = m; }
-    const p = h[lo], q = h[hi], f = q[0] === p[0] ? 1 : Math.min(1, (t - p[0]) / (q[0] - p[0]));
+    const p = h[lo], q = h[hi], f = q[0] === p[0] ? 1 : Math.min(1, (t - p[0]) / (q[0] - p[0])), sp = p[5] || NO_SLIP, sq = q[5] || NO_SLIP;
+    for (let k = 0; k < 4; k++) o[4 + k] = sp[k] + (sq[k] - sp[k]) * f;
     o[0] = p[1] + (q[1] - p[1]) * f; o[1] = p[2] + (q[2] - p[2]) * f; o[2] = p[3] + (q[3] - p[3]) * f; o[3] = p[4] + (q[4] - p[4]) * f; return o; };
   let lastPsi = 0;
   // each wheel points along the way its own contact patch moves (the travel plus the car's turn, his drag included: omega is the drawn angle's rate),
@@ -279,8 +331,9 @@ export function mirrorPiece(ctx) {
   // neither steers nor rolls
   function steerWheels(m, th, dt) {
     const omega = m.thPrev === null ? 0 : (th - m.thPrev) / dt; m.thPrev = th; const lag = tv.psi - th, ys = m.yaws || [null, null, null, null];
-    m.yaws = m.rs.map((r, q) => { if (!m.cs.C[q].from) return null;
+    m.yaws = m.rs.map((r, q) => { if (!m.cs.C[q].from) { m.slips[q] = 0; return null; }
       const t = STEER.target({ speed: SPEED, fwd: m.fwd, lag, omega, r }), y = STEER.slew(ys[q], t.yaw, dt), a = y === null ? 0 : y;
+      m.slips[q] = STEER.slip(y);   // L361 smoke: how far this wheel's own steer is off the car's line (how sideways this corner goes)
       m.uYaw[q].value = a; m.uSpin[q].value += m.fwd * (t.vx * Math.sin(a) + t.vz * Math.cos(a)) / m.cs.C[q].r * dt;
       return y; });
     m.omega = omega;
@@ -292,7 +345,7 @@ export function mirrorPiece(ctx) {
     if (!held) { tv.psi += (th - tv.psi) * (1 - Math.exp(-dt / MLAG)); tv.x += SPEED * fw * Math.sin(tv.psi) * dt; tv.z += SPEED * fw * Math.cos(tv.psi) * dt;
       if (m && m.cs) steerWheels(m, th, dt);
       rec.trailT += dt; }
-    if (!held || !rec.trail.length) { rec.trail.push([rec.trailT, th, tv.x, tv.z, tv.psi]); const keep = Math.max(TIMES[K - 1], R_CARS / WAVE) + 1; while (rec.trail.length > 2 && rec.trail[1][0] < rec.trailT - keep) rec.trail.shift(); }
+    if (!held || !rec.trail.length) { rec.trail.push([rec.trailT, th, tv.x, tv.z, tv.psi, m ? m.slips.slice() : null]); const keep = Math.max(TIMES[K - 1], R_CARS / WAVE) + 1; while (rec.trail.length > 2 && rec.trail[1][0] < rec.trailT - keep) rec.trail.shift(); }
     else rec.trail[rec.trail.length - 1][1] = th;   // a still: the car stands at the angle it was set to
     // the place, streamed: the lattice stands where the travel puts it, modulo its own translations
     const [xr, zr] = reduce(tv.x, tv.z);
@@ -314,6 +367,7 @@ export function mirrorPiece(ctx) {
         M5.makeTranslation(PS[1] - tv.x, 0, PS[2] - tv.z).multiply(RY.makeRotationY(PS[0])).multiply(M4.makeScale(s, s, s)).multiply(OFF.makeTranslation(m.off.x, m.off.y, m.off.z));
         for (const im of m.echoSets) im.setMatrixAt(k - 1, M5); m.uM[k - 1].value.copy(M5); }
       for (const im of m.echoSets) { im.instanceMatrix.needsUpdate = true; im.visible = !capturing; } }
+    if (m && m.smoke) smokeStep(rec, m);
     lastPsi = tv.psi;
   }
   const setPresence = (v) => { wM.value = v; };
@@ -367,10 +421,11 @@ export function mirrorPiece(ctx) {
   }
   function dispose() {
     for (const g of geos) g.dispose();
-    for (const m of [glass, steel, crystal, ghost, auraMat]) m.dispose();
+    for (const m of [glass, steel, crystal, ghost, auraMat, smkUp, smkDn]) if (m) m.dispose();
     if (fb) { fb.A.dispose(); fb.B.dispose(); fb.mat.dispose(); }
   }
   return { sky, setPresence, dress, attach, setFrame, frame: () => uFrame.value.clone(), wear, tick, feedback, feedbackStep, dispose, at: () => at, atSlot: () => atSlot,
-    cullAll: (on) => { capturing = on; if (at && at.mir) { for (const im of at.mir.echoSets) im.visible = !on; for (const a of at.mir.auraMeshes) a.visible = !on; } },   // the env capture: the walls, not the trail
-    travel: () => tv, info: () => ({ travel: { speed: SPEED, lag: MLAG, psi: +(tv.psi || 0).toFixed(3), x: +tv.x.toFixed(1), z: +tv.z.toFixed(1) }, K, grow: GROW, rIn: R_IN, span: SPAN, H, walls: nWalls, glass: glassIms.map((g) => g.im.count), psiDeg: +(PSI * 180 / Math.PI).toFixed(1) }) };
+    cullAll: (on) => { capturing = on; if (at && at.mir) { for (const im of at.mir.echoSets) im.visible = !on; for (const a of at.mir.auraMeshes) a.visible = !on;
+      if (at.mir.smoke) for (const st of at.mir.smoke.strips) for (const s of st.meshes) s.visible = !on; } },   // the env capture: the walls, not the trail or the smoke
+    travel: () => tv, info: () => ({ travel: { speed: SPEED, lag: MLAG, psi: +(tv.psi || 0).toFixed(3), x: +tv.x.toFixed(1), z: +tv.z.toFixed(1) }, K, grow: GROW, smoke: at && at.mir && at.mir.smoke ? { sheets: at.mir.smoke.strips.length, slipDeg: at.mir.slips.map((s) => +(s * 180 / Math.PI).toFixed(1)) } : null, rIn: R_IN, span: SPAN, H, walls: nWalls, glass: glassIms.map((g) => g.im.count), psiDeg: +(PSI * 180 / Math.PI).toFixed(1) }) };
 }
