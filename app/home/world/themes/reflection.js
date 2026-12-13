@@ -92,12 +92,18 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   // reflected ray's rise toward the zenith over flat water's, so flat water gains nothing); the trochoid crest is sharper (CREST_Q)
   const FADE_PX = [1.5, 4.0], CREST_Q = 2.4, SLOPE_CAP = 0.28, TROUGH_MAX = 0.70, DEEP = [0.10, 0.27, 0.56], CREST_LIT = 1.3;
   const TROUGH_K = 6.0, OWN_DEEP = 0.75;   // pass 2: a trough's depth to its share (it was 2), and the share of the water's own light (the gold) a trough gives to the deep blue
+  // L361 chop (his 05:18: "the wakes troughs look too smooth"): the trochoid's troughs are broad and the trough's blue a smooth gradient, where real water
+  // carries fine chop on the long waves. Inside the V, most in its troughs and most where the tyre V's cross, short crossing trains ride the wake (each
+  // on Dreamride's dispersion, carried by the travel as the trains are, faded under FADE_PX), broken into patches by a slow noise, so a trough
+  // breaks the reflection into small facets. Their slope adds to the wake's; their height shades the trough a little either way. [drawn m, deg]
+  const CHOP = [[0.88, 63], [0.62, -29], [0.43, 12], [0.31, -75], [0.22, 40]], CHOP_A = 0.06, CHOP_LIT = 0.16, CHOP_IN = 0.6, CHOP_X = 1.0;   // slope each; shade; inside the V; where tyre V's cross
   const CREST_N = (() => { const q = CREST_Q, sn = (Math.sqrt(1 + 4 * q * q) - 1) / (2 * q); return 1 / (Math.sqrt(1 - sn * sn) * Math.exp(q * (sn - 1))); })();   // the trochoid's slope peak, to 1
   const ripOf = (lam) => { const g = 9.81, sr = 0.0728 / 1000, k = 2 * Math.PI * RIP_SCALE / lam, w2 = g * k + sr * k ** 3, w = Math.sqrt(w2);   // true scale
     const nu = Math.min(w / (2 * Math.PI) / RIP_SLOW, RIP_MAX_HZ), gop = k * (g + 3 * sr * k * k) / (2 * w2);   // drawn Hz; group over phase velocity
     return { k: 2 * Math.PI / lam, vp: lam * nu, cg: lam * nu * gop, w: RIP_W * lam }; };   // drawn: rad/m; the crests' and the front's m/s; the packet's m
   const RIP = ripOf(RIP_LAMBDA);
   const WAVE_T = WAVES.map(([lam, deg, a]) => { const k = 2 * Math.PI / lam, r = deg * Math.PI / 180; return { lam, kx: k * Math.cos(r), kz: k * Math.sin(r), dx: Math.cos(r), dz: Math.sin(r), w: k * ripOf(lam).vp, a }; });   // the trains: rad/m, their direction, rad/s
+  const CHOP_T = CHOP.map(([lam, deg], i) => { const k = 2 * Math.PI / lam, r = deg * Math.PI / 180; return { lam, kx: k * Math.cos(r), kz: k * Math.sin(r), dx: Math.cos(r), dz: Math.sin(r), w: k * ripOf(lam).vp, o: 1.3 + 2.1 * i }; });
   // L361 spray (his 03:24, "replace the smoke, for tire wakes"): where a drop of the tyre spray lands (smoke.js, the car's m.splash) the water rings, Dreamride's
   // kick ring out from that point, finer than the tyre's line (a splash reads smaller than the wake) and quicker to die; SPL_N rings at most
   const SPL_LAMBDA = 0.3, SPL_A = 0.04, SPL_DECAY = 0.35, SPL_N = 24, SPL = ripOf(SPL_LAMBDA);
@@ -155,6 +161,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
       const dc = length(cameraPosition.sub(vec3(p.x, 0, p.y))), fp = dc.mul(uPx).div(abs(cameraPosition.y).div(dc).max(0.05));   // a pixel's length
       const fine = smoothstep(FADE_PX[0], FADE_PX[1], float(TW_LAMBDA).div(fp.max(1e-4))).mul(uWake);
       // the budget (his 03:06, and the water's 1.2 ms): only near the tyres' V's
+      const tp = float(0).toVar();   // L361 chop: the tyre V's presence summed (over 1 where two cross)
       If(fine.greaterThan(0.001).and(bs.lessThan(TW_REACH + 2)).and(ad.lessThan(bs.mul(tanK).add(4))), () => {
         const ts = vec2(0, 0).toVar(), th = float(0).toVar();
         for (let q = 0; q < 4; q++) {
@@ -163,9 +170,19 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
           const env = smoothstep(0.3, 0.95, uq).mul(float(1).sub(smoothstep(1.0, 1.3, uq))).mul(smoothstep(0.0, 0.6, sq)).mul(gone);
           const ph = aq.mul(cosC).sub(sq.mul(sinC)).mul(TW_K), dv = sin(ph).mul(env);
           const inV = float(1).sub(smoothstep(0.55, 1.0, uq)).mul(smoothstep(0.3, 2.0, sq)).mul(gone), tr = sin(sq.mul(TW_K * 0.8)).mul(inV).mul(TRANS);
-          ts.addAssign(R.mul(dq.sign()).mul(cosC).sub(bT.mul(sinC)).mul(dv).sub(bT.mul(tr))); th.addAssign(dv.add(tr));
+          ts.addAssign(R.mul(dq.sign()).mul(cosC).sub(bT.mul(sinC)).mul(dv).sub(bT.mul(tr))); th.addAssign(dv.add(tr)); tp.addAssign(env.add(inV));
         }
         out.addAssign(vec3(ts.mul(TW_A).mul(fine), th.mul(TW_LIT).mul(fine)));
+      });
+      // L361 chop: inside the big V (more in its troughs) and where tyre V's cross; patches by a slow noise carried with the water
+      const tro = float(1).sub(smoothstep(-0.6, 0.0, crest)), inBig = float(1).sub(smoothstep(0.85, 1.25, u)).mul(smoothstep(0.5, 3.0, s)).mul(age);
+      const cenv = inBig.mul(CHOP_IN).mul(tro.mul(0.45).add(0.55)).add(smoothstep(0.8, 1.8, tp).mul(CHOP_X).mul(uWake));
+      If(cenv.greaterThan(0.002), () => {
+        const qc = p.add(uFlow), patch = smoothstep(-0.25, 0.35, mx_noise_float(vec3(qc.mul(0.7), uT.mul(0.15)))).mul(0.65).add(0.35), cs = vec2(0, 0).toVar(), ch = float(0).toVar();
+        for (const t of CHOP_T) { const ph = qc.x.mul(t.kx).add(qc.y.mul(t.kz)).sub(uT.mul(t.w)).add(t.o), f = smoothstep(FADE_PX[0], FADE_PX[1], float(t.lam).div(fp.max(1e-4)));
+          cs.addAssign(vec2(t.dx, t.dz).mul(cos(ph).mul(f))); ch.addAssign(sin(ph).mul(f)); }
+        const ca = cenv.mul(patch);
+        out.addAssign(vec3(cs.mul(ca).mul(CHOP_A), ch.mul(ca).mul(CHOP_LIT)));
       });
       // L361 spray: the landings' rings (the budget: only within the farthest ring's reach, and each ring only within its own)
       const fineS = smoothstep(FADE_PX[0], FADE_PX[1], float(SPL_LAMBDA).div(fp.max(1e-4))).mul(uWake);
