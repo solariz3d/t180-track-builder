@@ -31,7 +31,7 @@
 //     -> { wear(sl, group), tick(dt, slots, at), info(), force(), dispose() }
 
 export const IDLE = 0.2;
-export const BOOST = { omegaStraight: 0.03, straightS: 0.7, chance: 0.6, rampS: 0.3, holdS: [1.5, 3], fallS: 0.6 };
+export const BOOST = { omegaStraight: 0.06, straightS: 0.7, chance: 0.85, rampS: 0.3, holdS: [1.5, 3], fallS: 0.6 };
 export const REAR = [0, 0, -1];
 const KC = 32, KG = 22;   // particles a nozzle: the core, the glow (Black Box's counts)
 const SIZE_REF = 2.75;    // the flame size the Black Box length is set at (the middle of his cars' 2 to 3.5)
