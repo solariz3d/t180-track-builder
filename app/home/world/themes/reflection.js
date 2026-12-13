@@ -87,7 +87,11 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   // slope the reflection sees is capped softly at SLOPE_CAP, so no face turns to the horizon. A trough no longer takes the mirror to black (the
   // shade multiplied both the reflectance and the water's own light, and four tyre V's together took it past zero): it shows the water's deeper body
   // (DEEP) in place of a share of the mirror, at most TROUGH_MAX. The Fresnel is Schlick's fifth power (it was the third), over the mirror's own 0.56
-  const FADE_PX = [1.5, 4.0], CREST_Q = 1.6, SLOPE_CAP = 0.28, TROUGH_MAX = 0.42, DEEP = [0.40, 0.52, 0.64];
+  // Pass 2 (the chair, 10:41Z: the V went quiet, and quiet is the "toned down" he vetoed at 18:58): the V reads by colour and light, not black. The
+  // deeper body is darker and bluer and takes more of a trough (TROUGH_MAX); a face tilted toward the eye catches the overhead key (CREST_LIT, the
+  // reflected ray's rise toward the zenith over flat water's, so flat water gains nothing); the trochoid crest is sharper (CREST_Q)
+  const FADE_PX = [1.5, 4.0], CREST_Q = 2.4, SLOPE_CAP = 0.28, TROUGH_MAX = 0.70, DEEP = [0.10, 0.27, 0.56], CREST_LIT = 1.3;
+  const TROUGH_K = 6.0, OWN_DEEP = 0.75;   // pass 2: a trough's depth to its share (it was 2), and the share of the water's own light (the gold) a trough gives to the deep blue
   const CREST_N = (() => { const q = CREST_Q, sn = (Math.sqrt(1 + 4 * q * q) - 1) / (2 * q); return 1 / (Math.sqrt(1 - sn * sn) * Math.exp(q * (sn - 1))); })();   // the trochoid's slope peak, to 1
   const ripOf = (lam) => { const g = 9.81, sr = 0.0728 / 1000, k = 2 * Math.PI * RIP_SCALE / lam, w2 = g * k + sr * k ** 3, w = Math.sqrt(w2);   // true scale
     const nu = Math.min(w / (2 * Math.PI) / RIP_SLOW, RIP_MAX_HZ), gop = k * (g + 3 * sr * k * k) / (2 * w2);   // drawn Hz; group over phase velocity
@@ -249,7 +253,8 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     const body = vec3(0.62, 0.74, 0.92).mul(float(1).sub(refl)).mul(0.9);
     let keep = float(1).sub(sh);
     const wkF = wk.z.mul(float(1).sub(smoothstep(90, 340, dist)));   // the wake's shade, gone where its crests would alias
-    const dk = float(1).sub(exp(wkF.min(0).mul(2.0))).mul(TROUGH_MAX);   // L361 water: a trough's share of the mirror given to the deeper body
+    const dk = float(1).sub(exp(wkF.min(0).mul(TROUGH_K))).mul(TROUGH_MAX);   // L361 water: a trough's share of the mirror given to the deeper body
+    const lit = smoothstep(0.0, 0.22, reflect(V.negate(), n).y.sub(V.y)).mul(CREST_LIT).mul(keep).mul(float(1).sub(gm.mul(0.4)));   // pass 2: a face catching the key
     if (CUE_FLOOR) {   // a patina 4-5 m across, carried by the travel (uFlow, as the ambient swell is), gone by 90 m where it would alias
       const fq = P.xz.add(uFlow).mul(0.21), pat = mx_noise_float(vec3(fq, uT.mul(0.03)));
       keep = keep.mul(float(1).sub(smoothstep(-0.05, 0.5, pat).mul(FLOOR_PATINA).mul(float(1).sub(smoothstep(30, 90, dist)))));
@@ -258,7 +263,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     // reached the rays just under the horizon toward the light ray, and the sky above has no gold, so the two met in a line. Grazing, the floor
     // is only the sky it mirrors: its own light goes and its reflectance goes to 1 (V.y is the camera's height over the distance)
     const far = float(1).sub(smoothstep(HZ_IN, HZ_OUT, V.y)), gmF = gm.mul(float(1).sub(far));
-    return vec4(body.mul(float(1).sub(gmF)).add(goldCol.mul(gmF)).mul(float(1).sub(far)).mul(keep).add(vec3(...DEEP).mul(refl.mul(float(1).sub(gmF)).mul(keep).mul(dk)).mul(float(1).sub(far))).add(vec3(0.97, 0.98, 1.0).mul(wkF.max(0)).mul(float(1).sub(far))), mix(refl.mul(float(1).sub(gmF)).mul(keep).mul(float(1).sub(dk)), float(1), far));
+    return vec4(body.mul(float(1).sub(gmF)).add(goldCol.mul(gmF)).mul(float(1).sub(far)).mul(keep).mul(float(1).sub(dk.mul(OWN_DEEP))).add(vec3(...DEEP).mul(refl.mul(float(1).sub(gmF)).add(gmF.mul(OWN_DEEP)).mul(keep).mul(dk)).mul(float(1).sub(far))).add(vec3(0.97, 0.98, 1.0).mul(wkF.max(0).mul(1.4)).add(vec3(...KEY).mul(lit)).mul(float(1).sub(far))), mix(refl.mul(float(1).sub(gmF)).mul(keep).mul(float(1).sub(dk)), float(1), far));
   })();
   floorMat.colorNode = floorOut.rgb; floorMat.opacityNode = floorOut.a;
   const floorGeo = new THREE.CircleGeometry(FLOOR_R, 96).rotateX(-Math.PI / 2);
