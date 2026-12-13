@@ -352,7 +352,13 @@ class T180World extends HTMLElement {
       W.size = [w, h]; W.ratio = f.ratio;
     };
     size(); theme.place();
-    const render = () => pp.render();
+    // L361 switch: each frame is drawn to the canvas with no attachments, whatever a compile left set while it awaits (compileInPass here, reflection.js
+    // compileCar: both point the renderer at the scene pass for the whole await), and leaves them as it found them for that compile to read on. Three's
+    // post pipeline sets neither (RenderPipeline.render), so a frame drawn during a compile drew its output into the scene pass's four attachments (E's
+    // L361 whole trace: the output pass rebuilt for them, and the validation errors); the load's gate kept frames out of its compiles, and this keeps them
+    // out of a compile made later, as a car re-worn after the load is (reflection.js wear)
+    const render = () => { const rt = renderer.getRenderTarget(), mrt = renderer.getMRT(); renderer.setRenderTarget(null); renderer.setMRT(null);
+      try { pp.render(); } finally { renderer.setRenderTarget(rt); renderer.setMRT(mrt); } };
     const compileInPass = async (obj) => {   // one object, compiled for the scene pass's target and attachments (as scenePass.compileAsync does for the scene)
       const rt = renderer.getRenderTarget(), m = renderer.getMRT();
       renderer.setRenderTarget(scenePass.renderTarget); renderer.setMRT(scenePass.getMRT());

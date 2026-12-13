@@ -336,6 +336,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     sl.turn.add(twin); rec.twin = twin; rec.twinCar = car;
     setRise(sl.i, rec.rise);
     TURB.wear(sl, group);   // L361 O
+    if (warmed) compileAgain(sl.i);
   }
 
   // ---- the environment the paint reflects: each car's own place, taken once with no car in it, swapped in the white-out ----
@@ -445,6 +446,12 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     const g = new THREE.Group(), tw = new THREE.Group(); tw.scale.y = -1; g.add(tw);
     for (const v of rec.vars.values()) for (const o of rec.group.children) if (o.isMesh && o.material === v.up) {
       const a = new THREE.Mesh(o.geometry, v.up), b = new THREE.Mesh(o.geometry, v.dn); a.frustumCulled = b.frustumCulled = false; g.add(a); tw.add(b); break; }
+    // L361 switch (his 00:48: "i swear the first time swapping cars in reflection point, it stutters"): and MIRROR's for this car, its trail's echoes, their
+    // smoke and its aura (mirror.js wear: each car's own, its wheels in them), first drawn in the flight's first frame: E's trace, the echoes' build and
+    // pipeline in that frame, 264-372 ms on the first switch. Each a copy sharing its geometry and material, mirrored where it is drawn mirrored
+    if (rec.mir) { rec.mir.echo.updateMatrixWorld(true);
+      const add = (o) => { const c = o.clone(false); c.frustumCulled = false; (o.matrixWorld.determinant() < 0 ? tw : g).add(c); };
+      rec.mir.echo.traverse((o) => { if (o.isMesh && o.material) add(o); }); for (const a of rec.mir.auraMeshes) add(a); }
     g.updateMatrixWorld(true);
     // the target stays pointed at the scene pass for the whole await, as world.js's compileInPass does: the pipelines read it after an await too (restoring it at
     // the call, L361, built the background's and the echoes' fragments with no output at all: "structures must have at least one member")
@@ -452,6 +459,12 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     renderer.setRenderTarget(scenePassRef.renderTarget); renderer.setMRT(scenePassRef.getMRT());
     try { await renderer.compileAsync(g, camera, scene); rec.compiled = vars; } finally { renderer.setRenderTarget(rt); renderer.setMRT(m); }
   }
+  // L361 switch: a car worn again after the warm (a glide sharpens its neighbours, world.js sharpen: their full pictures, new copies) is compiled at
+  // once, one at a time, not in the frame that first draws it: E's trace, 20-48 copies built in one frame of the 2nd and 3rd switches, 46-186 ms. A frame
+  // drawn while it compiles draws to the canvas (world.js render)
+  let warmed = false, again = Promise.resolve();
+  const compileAgain = (i) => { again = again.then(async () => { if (!disposed()) await compileCar(i); })
+    .catch((e) => console.error(`the Reflection Point could not make car ${i} ready again: ${e && e.message}`)); };
   async function warm() {
     await idle();
     try { await W.sharpDone; await W.restDone; } catch (e) { /* the core reports its own failures (world-car-failed); the warm goes on */ }
@@ -463,6 +476,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
       catch (e) { console.error(`the Reflection Point could not make car ${i} ready: ${e && e.message}`); }
       await idle();
     }
+    warmed = true;
   }
 
   cut(cur);
