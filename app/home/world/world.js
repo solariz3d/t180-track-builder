@@ -21,7 +21,7 @@
 //     home     the hub's controller (app/home/controller.js): state, subscribe, selectCar
 //     invoke   the native side (window.__TAURI__.core.invoke)
 //     active   optional () -> bool: whether Drive is the page shown (keys and drawing only then); by default body[data-tab="drive"]
-//     world    optional, the world drawn: 'og' (the showroom ring, themes/og.js) by default, or 'reflection' (the Reflection Point, themes/reflection.js);
+//     world    optional, the world drawn: 'og' (the showroom ring, themes/og.js) by default, or 'reflection' (the Reflection Point, themes/reflection.js), or 'solar_louvre' (L362 C, a showroom concept, not for landing);
 //              a name with no world throws WORLD_CONNECT
 //   events     'world-progress' { loaded, total }, 'world-ready' { ms, cars }, 'world-failed' { message } (no WebGPU or WebGL 2, or the world could not
 //              start: the page keeps its placeholder), 'world-car-failed' { car, message } (that slot stays empty; the rest are drawn)
@@ -34,6 +34,7 @@ import { pass, mrt, output, normalView, metalness, roughness, packNormalToRGB, m
 import { lights as lightsOf } from '../../vendor/three/build/three.tsl.js';   // L338: the empty lights node every material but the lit slot's takes
 import * as og from './themes/og.js';   // L353: the showroom ring, the default world
 import * as reflection from './themes/reflection.js';   // L361: the Reflection Point (MIRROR, variant C)
+import * as solar_louvre from './themes/solar_louvre.js';   // L362 C: the Louvred Canopy (a showroom concept, not for landing)
 import './kn5car.js';
 import './carcache.js';
 import './loop.js';
@@ -43,7 +44,7 @@ import './pixels.js';
 const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop } = window.T180WorldLoop, { createTurn } = window.T180WorldTurn, { fit, watchRatio } = window.T180WorldPixels;
 const HERE = (p) => new URL(p, import.meta.url).href;
 
-const WORLDS = { og, reflection };   // connect's `world` names one
+const WORLDS = { og, reflection, solar_louvre };   // connect's `world` names one
 export { GLIDE, STANDBY_GLOW, LIT_KINDS, LIT_FLOOR } from './themes/og.js';   // (L353: they moved with the ring; still exported here, as before, for the harnesses and tests)
 
 export const TURN = window.T180WorldTurn.TURN;   // his 13:42 (view.html): the slow turn, the fling's ease back to it, the drag's rate; L361 the drag's smoothing (turn.js)
