@@ -28,7 +28,7 @@ import * as STEER from './wheelsteer.js';   // L361 mirror2: where each wheel po
 
 export function mirrorPiece(ctx) {
   const { THREE, TSL, uT, uFlash, VIEW, GOLD_LOCAL, ABOVE, uFlow, wM, renderer, lit } = ctx;   // lit() -> [lights above the water, under it] (L361 smoke)
-  const SPEED = 20, MLAG = 3;                                           // m/s; s
+  const SPEED = 35, MLAG = 3;                                           // m/s; s (his 18:41: "it should be faster than 20ms say 35")
   const { Fn, uniform, vec2, vec3, vec4, float, positionWorld, cameraPosition, normalize, dot, length, exp, pow, sin, cos, acos, atan, abs,
     smoothstep, mix, fract, max, min, select, clamp, varying, instanceIndex, positionLocal, normalLocal, positionView, viewZToPerspectiveDepth, cameraNear, cameraFar } = TSL;
   // the trail and the aura stand BEHIND the car in depth (moved along the eye's own ray, so on the screen they are exactly where they stand): the car
