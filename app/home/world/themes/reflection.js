@@ -227,19 +227,19 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     fl.s = Math.min(1, fl.s + dt / fl.dur); const s = fl.s, e = Math.min(1, Math.max(0, ease(s, fl.k)));
     prev.copy(pos);
     pos.lerpVectors(fl.A.position, fl.B.position, e);
-    const low = 1 - Math.abs(2 * e - 1) ** 2.2; pos.y = pos.y + (SKIM - pos.y) * low * Math.min(1, fl.span / 40);   // it comes down to the water, crosses, and rises to the car
+    // his 18:21: no dive to the water and no car rising through it ("it was a cool idea, just not executed well"): the camera flies straight to the car
     tgt.lerpVectors(fl.A.target, fl.B.target, sst(0.05, 0.8, e));
     if (dt > 0) vel.copy(pos).sub(prev).divideScalar(dt);
     fov = FOV + 11 * Math.sin(Math.PI * e) * Math.min(1, fl.span / 60);
     // the light: the place left goes down, the white-out, the place reached comes up as the camera lands
     if (!fl.swapped && s >= 0.5) { fl.swapped = true; attach(fl.to, true); uCar.value.copy(carAt(fl.to)); if (envs[fl.to]) envNode.value = envs[fl.to]; }
     for (let k = 0; k < N; k++) { const start = fl.pres0[k];
-      setPresence(k, k === fl.to ? Math.max(sst(0.55, 0.98, s), start * (1 - sst(0, 0.3, s))) : start * (1 - sst(0, 0.38, s)));
-      setRise(k, k === fl.to ? Math.max(fl.rise0[k] * (1 - sst(0, 0.3, s)), sst(0.5, 0.93, s)) : fl.rise0[k] * (1 - sst(0.0, 0.4, s))); }
+      setPresence(k, k === fl.to ? 1 : start * (1 - sst(0, 0.38, s)));   // his 18:21: the car reached is drawn as normal from the start, never faded in
+      setRise(k, k === fl.to ? 1 : fl.rise0[k]); }   // no car sinks into the floor or rises out of it
     // the sky and the walls are read in the frame of the car reached by the white-out's height (the walls are gone between 0.38 and 0.55)
     { const w = sst(0.2, 0.5, s), a = fl.frame0, b = fl.frame1; MIR.setFrame(a.x + (b.x - a.x) * w, a.z + (b.z - a.z) * w, a.rot + turnTo(a.rot, b.rotY) * w); }
     uGold.value.lerpVectors(fl.gold0, fl.gold1, e);
-    uFlash.value = Math.sin(Math.PI * sst(0.12, 0.88, s)) ** 2 * 0.45 * Math.min(1, fl.span / 60);
+    uFlash.value = 0;   // his 18:21: the white-out covered the crossing through the water, which is gone
     if (s > 0.62) { uPulse.value = (s - 0.62) * fl.dur * 7.5; uPulseAmp.value = 0.09 * (1 - sst(0.62, 1, s)); }
     if (s >= 1) { fl = null; vel.set(0, 0, 0); fov = FOV; uFlash.value = 0; uPulseAmp.value = 0; }
   }
