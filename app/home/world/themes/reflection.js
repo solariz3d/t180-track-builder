@@ -79,7 +79,16 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   // THE WATER (his 03:36: "we can go ham with the water making it look sick"): the whole floor carries travelling waves, each a train on Dreamride's
   // dispersion at its scale, carried past by the travel (uFlow) as the swell is, each faded where it is under a few pixels. [drawn m, deg, slope]
   const WAVES = [[3.2, 0, 0.022], [2.1, 47, 0.018], [1.45, -38, 0.016], [0.95, 81, 0.013], [0.66, -70, 0.011], [0.45, 24, 0.009]];
-  const RIP_SLIDE = 1.2, RIP_PX = (FOV * Math.PI / 180) / 1080;         // a rear tyre's extra in a slide, by the sine of the slide's angle; a pixel's angle
+  const RIP_SLIDE = 1.2;                                                 // a rear tyre's extra in a slide, by the sine of the slide's angle
+  // L361 water (his 04:28: "the water almost looks alright, but its not high enough resolution and the dark sides of the wave look almost too solid
+  // black or something like metalicky in a way idk"). The pixel the fades read is now the drawing buffer's own (uPx, each frame: the camera's fov
+  // over the buffer's rows; it was fixed at 1080 rows, so at his 1333 every wave faded a fifth early), and a wave is kept down to FADE_PX[1] pixels a
+  // wavelength (it was 6). The trains are trochoidal, a sharp crest and a broad trough, as wind water is (CREST_Q; the slope keeps its peak). The
+  // slope the reflection sees is capped softly at SLOPE_CAP, so no face turns to the horizon. A trough no longer takes the mirror to black (the
+  // shade multiplied both the reflectance and the water's own light, and four tyre V's together took it past zero): it shows the water's deeper body
+  // (DEEP) in place of a share of the mirror, at most TROUGH_MAX. The Fresnel is Schlick's fifth power (it was the third), over the mirror's own 0.56
+  const FADE_PX = [1.5, 4.0], CREST_Q = 1.6, SLOPE_CAP = 0.28, TROUGH_MAX = 0.42, DEEP = [0.40, 0.52, 0.64];
+  const CREST_N = (() => { const q = CREST_Q, sn = (Math.sqrt(1 + 4 * q * q) - 1) / (2 * q); return 1 / (Math.sqrt(1 - sn * sn) * Math.exp(q * (sn - 1))); })();   // the trochoid's slope peak, to 1
   const ripOf = (lam) => { const g = 9.81, sr = 0.0728 / 1000, k = 2 * Math.PI * RIP_SCALE / lam, w2 = g * k + sr * k ** 3, w = Math.sqrt(w2);   // true scale
     const nu = Math.min(w / (2 * Math.PI) / RIP_SLOW, RIP_MAX_HZ), gop = k * (g + 3 * sr * k * k) / (2 * w2);   // drawn Hz; group over phase velocity
     return { k: 2 * Math.PI / lam, vp: lam * nu, cg: lam * nu * gop, w: RIP_W * lam }; };   // drawn: rad/m; the crests' and the front's m/s; the packet's m
@@ -105,6 +114,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   const uT = uniform(0), uCar = uniform(new THREE.Vector3()), uGold = uniform(new THREE.Vector3()), uPulse = uniform(-100), uPulseAmp = uniform(0);
   const uFlash = uniform(0), uShadow = uniform(new THREE.Vector4(1, 2.8, 0, 1)), uMW = uniform(1), uFlow = uniform(new THREE.Vector2());
   const cGold = vec3(...GOLD);
+  const uPx = uniform((FOV * Math.PI / 180) / 1080), PXV = new THREE.Vector2();   // L361 water: a pixel's angle (place() sets it from the buffer's rows)
 
   // ---- the wake: the path as a polyline (points relative to the car, on the floor; s, the metres back along it), the nearest segment found for
   // each floor point, and from it the Kelvin crests and the wheel lines ----
@@ -138,8 +148,8 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
       // crosses the big one they interfere
       const R = vec2(bT.y, bT.x.negate()), latR = bd.negate(), cb = bB.x, sb = bB.y, T0 = uWP[0].sub(uWP[1]);
       const ahead = select(bs.lessThan(0.01), dot(rel.sub(uWP[0]), T0.div(length(T0).max(1e-3))).max(0), float(0));   // ahead of the turn's centre
-      const dc = length(cameraPosition.sub(vec3(p.x, 0, p.y))), fp = dc.mul(RIP_PX).div(abs(cameraPosition.y).div(dc).max(0.05));   // a pixel's length
-      const fine = smoothstep(2.0, 6.0, float(TW_LAMBDA).div(fp.max(1e-4))).mul(uWake);
+      const dc = length(cameraPosition.sub(vec3(p.x, 0, p.y))), fp = dc.mul(uPx).div(abs(cameraPosition.y).div(dc).max(0.05));   // a pixel's length
+      const fine = smoothstep(FADE_PX[0], FADE_PX[1], float(TW_LAMBDA).div(fp.max(1e-4))).mul(uWake);
       // the budget (his 03:06, and the water's 1.2 ms): only near the tyres' V's
       If(fine.greaterThan(0.001).and(bs.lessThan(TW_REACH + 2)).and(ad.lessThan(bs.mul(tanK).add(4))), () => {
         const ts = vec2(0, 0).toVar(), th = float(0).toVar();
@@ -154,7 +164,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
         out.addAssign(vec3(ts.mul(TW_A).mul(fine), th.mul(TW_LIT).mul(fine)));
       });
       // L361 spray: the landings' rings (the budget: only within the farthest ring's reach, and each ring only within its own)
-      const fineS = smoothstep(2.0, 6.0, float(SPL_LAMBDA).div(fp.max(1e-4))).mul(uWake);
+      const fineS = smoothstep(FADE_PX[0], FADE_PX[1], float(SPL_LAMBDA).div(fp.max(1e-4))).mul(uWake);
       If(fineS.greaterThan(0.001).and(length(rel).lessThan(uSPR)), () => {
         const ss = vec2(0, 0).toVar(), sh = float(0).toVar();
         for (let i = 0; i < SPL_N; i++) {
@@ -208,10 +218,11 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     const amb = vec2(mx_noise_float(vec3(q, tt)), mx_noise_float(vec3(q.add(31.7), tt.add(9.1)))).mul(AMB);
     const fade = float(1).div(dist.mul(0.02).add(1));                                             // far ripples soften: grazing angles magnify them
     // THE WATER (L361): the travelling trains, each its slope where it is over a few pixels
-    const fpx = dist.mul(RIP_PX).div(abs(cameraPosition.y).div(dist.max(0.01)).max(0.05)), qw = p.add(uFlow), wav = vec2(0, 0).toVar();
+    const fpx = dist.mul(uPx).div(abs(cameraPosition.y).div(dist.max(0.01)).max(0.05)), qw = p.add(uFlow), wav = vec2(0, 0).toVar();
     for (const t of WAVE_T) { const ph = qw.x.mul(t.kx).add(qw.y.mul(t.kz)).sub(uT.mul(t.w)).add(t.kx * 1.7 + t.kz * 0.9);
-      wav.addAssign(vec2(t.dx, t.dz).mul(cos(ph).mul(t.a)).mul(smoothstep(2.0, 6.0, float(t.lam).div(fpx.max(1e-4))))); }
-    return dirr.mul(ring.add(pulse)).add(amb).add(wav).add(w).mul(fade);
+      wav.addAssign(vec2(t.dx, t.dz).mul(cos(ph).mul(exp(sin(ph).sub(1).mul(CREST_Q))).mul(t.a * CREST_N)).mul(smoothstep(FADE_PX[0], FADE_PX[1], float(t.lam).div(fpx.max(1e-4))))); }
+    const sl = dirr.mul(ring.add(pulse)).add(amb).add(wav).add(w).mul(fade);
+    return sl.div(float(1).add(dot(sl, sl).div(SLOPE_CAP * SLOPE_CAP)).sqrt());   // L361 water: the soft cap
   });
   const wakeOf = (p) => (WAKE ? wakeAt(p) : vec3(0, 0, 0));
   const slopeAt = (p, dist) => slopeOf(p, dist, wakeOf(p).xy);
@@ -222,7 +233,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   const floorOut = Fn(() => {
     const P = positionWorld, toCam = cameraPosition.sub(P), dist = length(toCam), V = toCam.div(dist);
     const wk = wakeOf(P.xz), s = slopeOf(P.xz, dist, wk.xy), n = normalize(vec3(s.x.negate(), 1, s.y.negate()));
-    const fres = pow(float(1).sub(dot(n, V).max(0)), 3), refl = mix(0.56, 1.0, fres);
+    const fres = pow(float(1).sub(dot(n, V).max(0)), 5), refl = mix(0.56, 1.0, fres);
     // the gold at depth: the eye's ray goes on under the mirror (bent by the ripple) and passes the gold sun
     const bent = normalize(V.negate().add(vec3(s.x, 0, s.y).mul(0.6))), toG = uGold.sub(P), alongG = dot(toG, bent).max(0), miss = toG.sub(bent.mul(alongG));
     const side = normalize(vec3(bent.z.negate(), 0, bent.x)), mh = dot(miss, side), mvv = miss.y;
@@ -238,7 +249,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     const body = vec3(0.62, 0.74, 0.92).mul(float(1).sub(refl)).mul(0.9);
     let keep = float(1).sub(sh);
     const wkF = wk.z.mul(float(1).sub(smoothstep(90, 340, dist)));   // the wake's shade, gone where its crests would alias
-    keep = keep.mul(float(1).sub(wkF.min(0).negate()));
+    const dk = float(1).sub(exp(wkF.min(0).mul(2.0))).mul(TROUGH_MAX);   // L361 water: a trough's share of the mirror given to the deeper body
     if (CUE_FLOOR) {   // a patina 4-5 m across, carried by the travel (uFlow, as the ambient swell is), gone by 90 m where it would alias
       const fq = P.xz.add(uFlow).mul(0.21), pat = mx_noise_float(vec3(fq, uT.mul(0.03)));
       keep = keep.mul(float(1).sub(smoothstep(-0.05, 0.5, pat).mul(FLOOR_PATINA).mul(float(1).sub(smoothstep(30, 90, dist)))));
@@ -247,7 +258,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     // reached the rays just under the horizon toward the light ray, and the sky above has no gold, so the two met in a line. Grazing, the floor
     // is only the sky it mirrors: its own light goes and its reflectance goes to 1 (V.y is the camera's height over the distance)
     const far = float(1).sub(smoothstep(HZ_IN, HZ_OUT, V.y)), gmF = gm.mul(float(1).sub(far));
-    return vec4(body.mul(float(1).sub(gmF)).add(goldCol.mul(gmF)).mul(float(1).sub(far)).mul(keep).add(vec3(0.97, 0.98, 1.0).mul(wkF.max(0)).mul(float(1).sub(far))), mix(refl.mul(float(1).sub(gmF)).mul(keep), float(1), far));
+    return vec4(body.mul(float(1).sub(gmF)).add(goldCol.mul(gmF)).mul(float(1).sub(far)).mul(keep).add(vec3(...DEEP).mul(refl.mul(float(1).sub(gmF)).mul(keep).mul(dk)).mul(float(1).sub(far))).add(vec3(0.97, 0.98, 1.0).mul(wkF.max(0)).mul(float(1).sub(far))), mix(refl.mul(float(1).sub(gmF)).mul(keep).mul(float(1).sub(dk)), float(1), far));
   })();
   floorMat.colorNode = floorOut.rgb; floorMat.opacityNode = floorOut.a;
   const floorGeo = new THREE.CircleGeometry(FLOOR_R, 96).rotateX(-Math.PI / 2);
@@ -500,6 +511,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   function place() {
     camera.position.copy(pos); camera.lookAt(tgt);
     if (Math.abs(camera.fov - fov) > 1e-4) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    renderer.getDrawingBufferSize(PXV); uPx.value = (camera.fov * Math.PI / 180) / Math.max(1, PXV.y);   // L361 water: the buffer's own rows
     const dt = reduced.matches ? 0 : pending; pending = 0;   // reduced motion: the place does not stream past (the core's own rule for the car's turn)
     const i = attachedTo, sl = slots[i], rec = S[i]; if (!sl) return;
     // L361 two sets: each car being left turns on at the rate it had (the core turns only the car chosen), so its travel, wheels and boost go on
