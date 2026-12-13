@@ -123,22 +123,22 @@ export function mirrorPiece(ctx) {
       col.addAssign(cHue.mul(seam).mul(0.5).mul(smoothstep(0.01, 0.12, el)).mul(float(1).sub(smoothstep(0.5, 0.9, el))));
     }
     // L361 sunset (his 07:02: "perhaps a more prominent and vibrant sunset on the horizon, but still an alien feel"): saturated bands low on the
-    // horizon, risen behind the far range and tallest on the gold's own bearing (the gold is the anchor). Not Earth's order: from the horizon up, gold
+    // horizon, risen behind the far range, as soft on every bearing (his 07:29), with a gold foot on the gold's bearing (the anchor). Not Earth's order: from the horizon up, gold
     // only near the gold, then magenta, violet, and a thin teal band over them before the silver haze. Faint streaks drift across them. Then a second,
     // smaller sun, white with a cold glow, low in the violet to one side, with a thin ring of light round it. All by direction, so the far water mirrors it as it is
     { const da = bearing(d), near = exp(da.mul(da).div(-0.9));                                          // 1 on the gold's bearing, ~0.33 at 60 degrees off
-      const az = near.mul(0.58).add(0.42), hb = near.mul(0.045).add(0.08), tt = el.div(hb);              // every bearing has a sunset; the band's height, rad
+      const az = near.mul(0.06).add(0.44), hb = near.mul(0.007).add(0.083), tt = el.div(hb);             // his 07:29 "the softer view": every bearing as soft as the 90-degree pan
       const streak = float(1).sub(pow(sin(el.mul(170).add(sin(da.mul(3).add(uT.mul(0.015))).mul(2.5)).add(sin(da.mul(11)).mul(0.6))).mul(0.5).add(0.5), 8).mul(0.14));   // thin, sparse
       const g = vec3(1.0, 0.60, 0.20), mg = vec3(0.96, 0.17, 0.58), vi = vec3(0.50, 0.20, 0.92), tl = vec3(0.16, 0.78, 0.72);
       const lo = mix(mg, g, near.mul(near).mul(float(1).sub(smoothstep(0.05, 0.30, tt))));                 // gold at the foot, on the gold's bearing only
       const sc = mix(mix(lo, vi, smoothstep(0.30, 0.62, tt)), tl, smoothstep(0.72, 0.86, tt));
-      const s = az.mul(float(1).sub(smoothstep(0.86, 1.18, tt))).mul(0.88);
+      const s = az.mul(float(1).sub(smoothstep(0.86, 1.18, tt))).mul(0.88).add(near.mul(near).mul(float(1).sub(smoothstep(0.05, 0.30, tt))).mul(0.3));   // + the gold foot, kept clear
       col.assign(mix(col, sc.mul(streak), s));
       const DA2 = 0.42, EL2 = 0.07;                                                                     // the second sun: rad from the gold, rad up
       const dx = da.sub(DA2).mul(cos(el)), dy = el.sub(EL2), r = dx.mul(dx).add(dy.mul(dy)).sqrt();
       const ring = exp(r.sub(0.05).div(0.0030).pow(2).negate());
-      col.addAssign(vec3(0.35, 0.55, 0.75).mul(exp(r.mul(-28)).mul(0.6)).add(vec3(0.55, 0.40, 0.95).mul(ring).mul(0.22)));   // its glow; the ring
-      col.assign(mix(col, vec3(1.15, 1.12, 1.2), float(1).sub(smoothstep(0.0085, 0.0115, r)))); }       // its disc
+      col.addAssign(vec3(0.35, 0.55, 0.75).mul(exp(r.mul(-28)).mul(0.3)).add(vec3(0.55, 0.40, 0.95).mul(ring).mul(0.11)));   // its glow; the ring (softened to the bands)
+      col.assign(mix(col, vec3(1.0, 0.98, 1.05), float(1).sub(smoothstep(0.0085, 0.0115, r)).mul(0.8))); }   // its disc
     if (RAY === 'shaft') col.assign(mix(col, cSun, shaft(d)));
     if (MOUNTAINS) { const da = bearing(d), pass = float(1).sub(exp(da.mul(da).div(-0.012)).mul(0.75));   // drawn over the shaft: it rises behind them
       for (const L of RANGES) { const [m, tone] = range(da, el, pass, L); col.assign(mix(col, tone, m)); } }
