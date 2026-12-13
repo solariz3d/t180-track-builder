@@ -234,7 +234,8 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     for (const [d, b, w, h, dp, yaw] of seed) forms.push({ d0: d, b0: b, w, h, dp, yaw, ax: null, az: 0, vis: 1, out: false });
   }
   // the motes: small warm points, added light, fading near the camera and at the edge of the box they wrap in
-  const MOTE_N = 180, MOTE_BOX = 200, MOTE_GAIN = 0.32, MOTE_COL = [1.0, 0.84, 0.58];
+  // his 00:36 (12-13): "the particles are too big and too far and in between also dont like their color": smaller, nearer, closer together, cool white
+  const MOTE_N = 600, MOTE_BOX = 60, MOTE_GAIN = 0.45, MOTE_COL = [0.82, 0.93, 1.0], MOTE_AHEAD = 12;
   const uMoteC = uniform(new THREE.Vector3());
   let moteIm = null, moteTw = null; const motes = [];
   if (CUE_MOTES) {
@@ -243,13 +244,13 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     m.colorNode = vec3(...MOTE_COL);
     m.opacityNode = Fn(() => {
       const dc = length(positionWorld.sub(cameraPosition)), e = abs(positionWorld.xz.sub(uMoteC.xz)), edge = e.x.max(e.y);
-      return smoothstep(3, 9, dc).mul(float(1).sub(smoothstep(MOTE_BOX * 0.36, MOTE_BOX * 0.49, edge))).mul(float(1).sub(smoothstep(0.0, 0.9, uFlash))).mul(MOTE_GAIN);
+      return smoothstep(2.0, 5.0, dc).mul(float(1).sub(smoothstep(MOTE_BOX * 0.36, MOTE_BOX * 0.49, edge))).mul(float(1).sub(smoothstep(0.0, 0.9, uFlash))).mul(MOTE_GAIN);
     })();
     moteIm = new THREE.InstancedMesh(g, m, MOTE_N); moteIm.frustumCulled = false; moteIm.renderOrder = 7; cues.add(moteIm);
     moteTw = twinOf(moteIm); moteTw.renderOrder = 3;
     let z = 0x2f6b9a1d; const rnd = () => { z ^= z << 13; z ^= z >>> 17; z ^= z << 5; return ((z >>> 0) % 100000) / 100000; };   // fixed, so every still is the same field
-    for (let k = 0; k < MOTE_N; k++) { const y = 0.5 + 34 * rnd() ** 1.6;   // more of them low, over the water
-      motes.push({ x: rnd() * MOTE_BOX, y, z: rnd() * MOTE_BOX, vx: (rnd() - 0.5) * 0.7, vz: (rnd() - 0.5) * 0.7, bob: rnd() * 6.28, r: 0.07 + 0.13 * rnd() }); }
+    for (let k = 0; k < MOTE_N; k++) { const y = 0.2 + 8 * rnd() ** 1.6;   // more of them low, over the water
+      motes.push({ x: rnd() * MOTE_BOX, y, z: rnd() * MOTE_BOX, vx: (rnd() - 0.5) * 0.7, vz: (rnd() - 0.5) * 0.7, bob: rnd() * 6.28, r: 0.018 + 0.03 * rnd() }); }
   }
   const wrap = (v, T) => ((v % T) + T) % T - T / 2;
   // each frame, after MIR.tick has set uFlow for the car shown: dt 0 holds every cue where it is (reduced motion)
@@ -272,7 +273,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
       formIm.instanceMatrix.needsUpdate = true; formVis.needsUpdate = true;
     }
     if (moteIm) {
-      const cx = C.x + vx * 60, cz = C.z + vz * 60; uMoteC.value.set(cx, 0, cz);   // the box sits ahead of the car, where the camera looks
+      const cx = C.x + vx * MOTE_AHEAD, cz = C.z + vz * MOTE_AHEAD; uMoteC.value.set(cx, 0, cz);   // the box sits ahead of the car, where the camera looks
       motes.forEach((o, k) => {
         const x = wrap(o.x + o.vx * cueT - fx - cx, MOTE_BOX), z = wrap(o.z + o.vz * cueT - fz - cz, MOTE_BOX), y = o.y + 0.4 * Math.sin(cueT * 0.3 + o.bob);
         Q.identity(); M.compose(P3.set(cx + x, y, cz + z), Q, S3.set(o.r, o.r, o.r)); moteIm.setMatrixAt(k, M);
