@@ -103,6 +103,12 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     return { k: 2 * Math.PI / lam, vp: lam * nu, cg: lam * nu * gop, w: RIP_W * lam }; };   // drawn: rad/m; the crests' and the front's m/s; the packet's m
   const RIP = ripOf(RIP_LAMBDA);
   const WAVE_T = WAVES.map(([lam, deg, a]) => { const k = 2 * Math.PI / lam, r = deg * Math.PI / 180; return { lam, kx: k * Math.cos(r), kz: k * Math.sin(r), dx: Math.cos(r), dz: Math.sin(r), w: k * ripOf(lam).vp, a }; });   // the trains: rad/m, their direction, rad/s
+  // L361 still (his 06:41: "B and yes far water still???"): the far range (mirror.js MOUNTAINS) is mirrored by the background, but just under the
+  // horizon the ripples bend the reflected ray by about twice their slope, a few degrees, as tall as the peaks, so the range read only as a band (A,
+  // handback p-l361-ray-A §7). In the background's mirror only, the water's own ripples (the ring, the swell, the trains) are calmed toward the
+  // horizon: STILL_AT of them at it, all of them again by STILL_DEG below it. The wake, its chop and the tyre V's keep every ripple, and the floor
+  // plane and the mirrored car are untouched
+  const STILL_AT = 0.15, STILL_DEG = 7;
   const CHOP_T = CHOP.map(([lam, deg], i) => { const k = 2 * Math.PI / lam, r = deg * Math.PI / 180; return { lam, kx: k * Math.cos(r), kz: k * Math.sin(r), dx: Math.cos(r), dz: Math.sin(r), w: k * ripOf(lam).vp, o: 1.3 + 2.1 * i }; });
   // L361 spray (his 03:24, "replace the smoke, for tire wakes"): where a drop of the tyre spray lands (smoke.js, the car's m.splash) the water rings, Dreamride's
   // kick ring out from that point, finer than the tyre's line (a splash reads smaller than the wake) and quicker to die; SPL_N rings at most
@@ -231,7 +237,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   }
 
   // ---- the ripple's slope at a floor point (the one function the sky's mirror, the floor and the mirrored car all read) ----
-  const slopeOf = Fn(([p, dist, w]) => {
+  const slopeOf = Fn(([p, dist, w, calm]) => {
     const rel = p.sub(uCar.xz), r = length(rel).max(0.001), dirr = rel.div(r);
     const ring = cos(r.mul(RK).sub(uT.mul(RW))).mul(RA).mul(exp(r.div(-RFALL)));
     const pr = r.sub(uPulse), pulse = exp(pr.mul(pr).mul(-0.35)).mul(pr).mul(uPulseAmp);          // the arrival's ring going out
@@ -242,18 +248,18 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     const fpx = dist.mul(uPx).div(abs(cameraPosition.y).div(dist.max(0.01)).max(0.05)), qw = p.add(uFlow), wav = vec2(0, 0).toVar();
     for (const t of WAVE_T) { const ph = qw.x.mul(t.kx).add(qw.y.mul(t.kz)).sub(uT.mul(t.w)).add(t.kx * 1.7 + t.kz * 0.9);
       wav.addAssign(vec2(t.dx, t.dz).mul(cos(ph).mul(exp(sin(ph).sub(1).mul(CREST_Q))).mul(t.a * CREST_N)).mul(smoothstep(FADE_PX[0], FADE_PX[1], float(t.lam).div(fpx.max(1e-4))))); }
-    const sl = dirr.mul(ring.add(pulse)).add(amb).add(wav).add(w).mul(fade);
+    const sl = dirr.mul(ring.add(pulse)).add(amb).add(wav).mul(calm).add(w).mul(fade);   // L361 still: calm < 1 only in the background's mirror
     return sl.div(float(1).add(dot(sl, sl).div(SLOPE_CAP * SLOPE_CAP)).sqrt());   // L361 water: the soft cap
   });
   const wakeOf = (p) => (WAKE ? wakeAt(p) : vec3(0, 0, 0));
-  const slopeAt = (p, dist) => slopeOf(p, dist, wakeOf(p).xy);
+  const slopeAt = (p, dist, calm) => slopeOf(p, dist, wakeOf(p).xy, calm);
 
   // ---- the floor: one blended plane. out = under x alpha + own. alpha is the mirror's reflectance; own is the gold and the water's faint body ----
   const floorMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   Object.assign(floorMat, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
   const floorOut = Fn(() => {
     const P = positionWorld, toCam = cameraPosition.sub(P), dist = length(toCam), V = toCam.div(dist);
-    const wk = wakeOf(P.xz), s = slopeOf(P.xz, dist, wk.xy), n = normalize(vec3(s.x.negate(), 1, s.y.negate()));
+    const wk = wakeOf(P.xz), s = slopeOf(P.xz, dist, wk.xy, float(1)), n = normalize(vec3(s.x.negate(), 1, s.y.negate()));
     const fres = pow(float(1).sub(dot(n, V).max(0)), 5), refl = mix(0.56, 1.0, fres);
     // the gold at depth: the eye's ray goes on under the mirror (bent by the ripple) and passes the gold sun
     const bent = normalize(V.negate().add(vec3(s.x, 0, s.y).mul(0.6))), toG = uGold.sub(P), alongG = dot(toG, bent).max(0), miss = toG.sub(bent.mul(alongG));
@@ -304,7 +310,8 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     const d = normalize(positionWorldDirection), dir = vec3(d).toVar();
     If(d.y.lessThan(0), () => {
       const tHit = cameraPosition.y.div(d.y.negate().max(1e-4)), P = cameraPosition.xz.add(d.xz.mul(tHit));
-      const s = slopeAt(P, tHit), n = normalize(vec3(s.x.negate(), 1, s.y.negate())), r = reflect(d, n);
+      const calm = mix(float(STILL_AT), float(1), smoothstep(0.0, Math.sin(STILL_DEG * Math.PI / 180), d.y.negate()));   // L361 still
+      const s = slopeAt(P, tHit, calm), n = normalize(vec3(s.x.negate(), 1, s.y.negate())), r = reflect(d, n);
       dir.assign(normalize(vec3(r.x, abs(r.y).max(0.003), r.z)));
     });
     return MIR.sky(dir);
