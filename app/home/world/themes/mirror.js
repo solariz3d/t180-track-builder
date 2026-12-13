@@ -28,7 +28,7 @@ import * as STEER from './wheelsteer.js';   // L361 mirror2: where each wheel po
 import { billowsPiece, COVER_FAR } from './smoke.js';   // L361 smoke (C): Black Box's billows, beside the lit streaks (his 18:56)
 
 export function mirrorPiece(ctx) {
-  const { THREE, TSL, uT, uFlash, VIEW, GOLD_LOCAL, ABOVE, uFlow, wM, renderer, lit } = ctx;   // lit() -> [lights above the water, under it] (L361 smoke)
+  const { THREE, TSL, uT, uFlash, VIEW, GOLD_LOCAL, ABOVE, uFlow, wM, renderer, lit, wobbleAt, slopeAt } = ctx;   // lit() -> [lights above the water, under it] (L361 smoke)
   const SPEED = 35, MLAG = 3;                                           // m/s; s (his 18:41: "it should be faster than 20ms say 35")
   const { Fn, uniform, vec2, vec3, vec4, float, positionWorld, cameraPosition, normalize, dot, length, exp, pow, sin, cos, acos, atan, abs,
     smoothstep, mix, fract, max, min, select, clamp, varying, instanceIndex, positionLocal, normalLocal, positionView, viewZToPerspectiveDepth, cameraNear, cameraFar } = TSL;
@@ -226,7 +226,13 @@ export function mirrorPiece(ctx) {
   // one echo every SPACING seconds out to REACH seconds back (1.875 s, ~38 m at 20 m/s, since his 17:54). His next 'more' or 'less' is one of these two numbers.
   // GROW is the growth an echo, now 0.012 so the last of the 50 is 1.6x, B's growth a second (0.02 at 0.25 s) carried to the new reach.
   const SPACING = 0.15, REACH = 2.75;   // his 18:16: 10 % longer (was 2.5 s), the same fade (TAIL is a share of the trail, so it stretches with it)   // his 18:06: a little past the quarter (was 1.875 s), with the far end fading out (TAIL below)   // his 17:54 "too long now, maybe cut it to quarter the amount": 7.5 s -> a quarter
-  const TIMES = Array.from({ length: Math.round(REACH / SPACING) }, (_, k) => +(SPACING * (k + 1)).toFixed(3)), K = TIMES.length, GROW = 0.012, WAVE = 30;
+  // L361 near (his 07:02: "it should be more compact the closer it is the car, right now there is a big gap from the car to the first trail"): the
+  // echoes no longer stand every SPACING s (the first drawn was 0.30 s back, ~10 m at SPEED). They stand at times growing geometrically, NEAR_T0
+  // s back and each NEAR_R times the last, out to REACH: dense at the car (~0.8 m apart at its rear), opening out with distance. An echo is drawn
+  // only once it has cleared the car's own length (the gate in stepCar, L the car's length), so the first stands at the rear, never on the body.
+  // SPACING stays as the age scale the growth, the fade and the depth were tuned on (one echo then = SPACING s now)
+  const NEAR_T0 = 0.12, NEAR_R = 1.14, NEAR_GATE = [1.0, 1.15];   // s; the ratio; the gate's ramp, in car lengths of travel (from the car's middle)
+  const TIMES = Array.from({ length: Math.floor(Math.log(REACH / NEAR_T0) / Math.log(NEAR_R)) + 1 }, (_, k) => +(NEAR_T0 * NEAR_R ** k).toFixed(4)), K = TIMES.length, GROW = 0.012 / SPACING, WAVE = 30;   // GROW: a second of age (0.012 an echo, as before)
   // his 18:06 (his friend's point): the first echo sits on top of the car, so it is not drawn; and the trail fades out over its last part (TAIL) instead
   // of stopping. L361 outline (his 04:28: "remove the first trail outline off [two cars he named] and ALL THE cars"): the hero car kept it, by an
   // FNV-1a hash of its ids, and it read as an outline on that car; no car keeps it now
@@ -234,11 +240,13 @@ export function mirrorPiece(ctx) {
   // L361 two sets (his 01:20: "the first frame on changing cars while it zoomes away, you can see the FX downgrade and its not seemless"): each car's
   // echoes, aura and smoke read ITS OWN presence (rec.pres) and its own echo fades (ea), so the car being left keeps its set and fades only with itself
   const ghostMat = (plane, pres, uEA) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, side: THREE.FrontSide });
-    const t = varying(float(instanceIndex)).div(Math.max(1, K - 1)), rim = pow(float(1).sub(dot(TSL.normalView, TSL.positionViewDirection).abs()), 1.6);
+    // L361 near: t is the echo's AGE on the old scale (0 at SPACING s, 1 at the old last echo), so the colour, the opacity and the depth keep their
+    // place along the trail now that the echoes stand denser near the car; the nearest (under SPACING s) take the newest's values
+    const OLD_K = Math.round(REACH / SPACING), t = varying(pow(float(NEAR_R), float(instanceIndex)).mul(NEAR_T0 / SPACING).sub(1).div(OLD_K - 1).max(0)), rim = pow(float(1).sub(dot(TSL.normalView, TSL.positionViewDirection).abs()), 1.6);
     m.colorNode = ramp(t).mul(mix(0.70, 1.10, rim));
     const ii = varying(float(instanceIndex)); let ea = float(0); uEA.forEach((u, k) => { ea = ea.add(u.mul(float(1).sub(abs(ii.sub(k)).min(1)))); });
     m.opacityNode = mix(0.78, 0.34, t).mul(rim.mul(0.55).add(0.45)).mul(pres).mul(ea);
-    m.depthNode = behind(t.mul(Math.max(1, K - 1) * 1.5).add(1));   // each echo behind the one newer than it: they stack outward by age, the newest nearest the car
+    m.depthNode = behind(t.mul((OLD_K - 1) * 1.5).add(1));   // each echo behind the one newer than it: they stack outward by age, the newest nearest the car
     m.clippingPlanes = plane ? [plane] : null; return m; };
   // the AURA on the present car: a shell a hand's width out, behind it in depth (so a band round its outline), warm, breathing slowly between gold and rose.
   // Not built (L361 afterimage, his 03:25: "i still dont like how there is a trail after image on top of the cars, like on the same place like an
@@ -325,11 +333,20 @@ export function mirrorPiece(ctx) {
     // the trail: one instanced mesh per car mesh, K echoes, above the water
     const echo = new THREE.Group(); echo.visible = rec === at || leaving.has(rec); slot.sg.add(echo); const echoSets = [];
     for (const o of meshes) { const im = new THREE.InstancedMesh(o.geometry, ghostC, K); im.frustumCulled = false; im.renderOrder = 10; echo.add(im); echoSets.push(im); }
+    // L361 near (his 07:02: "there should be the reflections of the trail and red streaks on the water"): each echo's image under the water, made
+    // as the car's twin is (reflection.js wear): mirrored, kept below the water, swaying with the ripple (its wobbleAt), drawn before the floor
+    // (renderOrder 2, as the smoke's image), which lays its reflectance over it. It shares the echoes' matrices and fades, and is in echoSets
+    if (wobbleAt) { const ghostD = ghostMat(SMK_BELOW, pres, uEA), echoTw = new THREE.Group(); ghostD.positionNode = wobbleAt(ghostC.positionNode || positionLocal);
+      echoTw.scale.y = -1; echo.add(echoTw); carMats.add(ghostD);
+      for (const im of echoSets.slice()) { const tw = new THREE.InstancedMesh(im.geometry, ghostD, K); tw.instanceMatrix = im.instanceMatrix; tw.frustumCulled = false; tw.renderOrder = 2; echoTw.add(tw); echoSets.push(tw); } }
     const auraMeshes = []; if (AURA) for (const o of meshes) { const a = new THREE.Mesh(o.geometry, auraC); a.renderOrder = 11; o.add(a); auraMeshes.push(a); }
     const fwd = cs ? cs.fwd : 1, rs = cs ? cs.C.map((c) => [c.piv[0] + group.position.x, c.piv[1] + group.position.z]) : null;   // each corner's steer axis from the turn's centre
     const smoke = cs ? smokeOf(cs, echo, pres) : null;   // L361 smoke: off each wheel's patch (a car whose wheels are not found has none)
     for (const x of [ghostC, auraC, ...(smoke ? smoke.mats : [])]) carMats.add(x);
-    rec.mir = { group, echo, echoSets, auraMeshes, cs, fwd, rs, spin, uSpin, uYaw, uM, uEA, ghostC, auraC, smoke, yaws: null, slips: [0, 0, 0, 0], thPrev: null, off: group.position.clone() };
+    // L361 near: the car's length (its longer level side, from its meshes' boxes in the group's frame), for the gate that keeps an echo off the body
+    const bx = new THREE.Box3(), bo = new THREE.Box3(); for (const o of meshes) { o.updateMatrix(); o.geometry.computeBoundingBox(); bx.union(bo.copy(o.geometry.boundingBox).applyMatrix4(o.matrix)); }
+    const len = bx.isEmpty() ? 4.5 : Math.max(bx.max.x - bx.min.x, bx.max.z - bx.min.z);
+    rec.mir = { len, group, echo, echoSets, auraMeshes, cs, fwd, rs, spin, uSpin, uYaw, uM, uEA, ghostC, auraC, smoke, yaws: null, slips: [0, 0, 0, 0], thPrev: null, off: group.position.clone() };
     rec.trailT = rec.trailT || 0; rec.trail = [];
     return spin;
   }
@@ -451,11 +468,15 @@ export function mirrorPiece(ctx) {
     if (m && m.echoSets.length) { camera.updateMatrixWorld(); S1.set(0, 0.7, 0).applyMatrix4(slot.sg.matrixWorld); const dCar = S1.distanceTo(camera.position);
       // L361 trail: the fade is lifted. An echo fades where it would tangle, nearer than the car AND over it on screen, or within a few metres of the lens;
       // before, every echo 1.5 m nearer than the car went, which cut a trail running towards the camera a car length back.
-      PC.set(0, 0.7, 0).applyMatrix4(slot.sg.matrixWorld).project(camera); const asp = camera.aspect || 1;
-      for (let k = 1; k <= K; k++) { const s = 1 + GROW * k; past(rec, TIMES[k - 1], PS);
+      PC.set(0, 0.7, 0).applyMatrix4(slot.sg.matrixWorld).project(camera); const asp = camera.aspect || 1; const tanH = Math.tan((camera.fov || 30) * Math.PI / 360);
+      for (let k = 1; k <= K; k++) { const s = 1 + GROW * TIMES[k - 1]; past(rec, TIMES[k - 1], PS);
         S1.set(PS[1] - tv.x, 0.7, PS[2] - tv.z).applyMatrix4(slot.sg.matrixWorld); const dE = S1.distanceTo(camera.position), near = sm(1.5, 4.5, dCar - dE);
-        PE.copy(S1).project(camera); const over = 1 - sm(0.25, 0.5, Math.hypot((PE.x - PC.x) * asp, PE.y - PC.y));
-        m.uEA[k - 1].value = (k === 1 ? 0 : 1) * (1 - sm(TAIL[0], TAIL[1], k / K)) * (1 - near * over) * sm(2, 6, dE);
+        PE.copy(S1).project(camera); const sd = Math.hypot((PE.x - PC.x) * asp, PE.y - PC.y), rC = m.len * 0.5 / (dCar * tanH), rE = m.len * 0.5 * s / (Math.max(dE, 0.1) * tanH);
+        // L361 near: 'over' is the echo's disc meeting the car's on the screen (each half its length across, at its distance), not only within a
+        // quarter screen of the car's middle: an echo standing in front of the car's end (the drift's nearest, a030) drew over its tyre
+        const over = Math.max(1 - sm(0.25, 0.5, sd), 1 - sm(rC + rE * 0.6, rC + rE * 1.1, sd));
+        const clear = sm(NEAR_GATE[0] * m.len, NEAR_GATE[1] * m.len, Math.hypot(PS[1] - tv.x, PS[2] - tv.z));   // L361 near: clear of the body
+        m.uEA[k - 1].value = clear * (1 - sm(TAIL[0], TAIL[1], TIMES[k - 1] / REACH)) * (1 - near * over) * sm(2, 6, dE);
         M5.makeTranslation(PS[1] - tv.x, 0, PS[2] - tv.z).multiply(RY.makeRotationY(PS[0])).multiply(M4.makeScale(s, s, s)).multiply(OFF.makeTranslation(m.off.x, m.off.y, m.off.z));
         for (const im of m.echoSets) im.setMatrixAt(k - 1, M5); m.uM[k - 1].value.copy(M5); }
       for (const im of m.echoSets) { im.instanceMatrix.needsUpdate = true; im.visible = !capturing; } }
@@ -512,6 +533,7 @@ export function mirrorPiece(ctx) {
     // uZ turns the depth buffer's 0..1 into clip z (WebGPU's 0..1, or WebGL's -1..1: set each step from the renderer's backend)
     const uHIVP = M4(), uHCam = V3(), uTVP = M4(), uTCam = V3(), uIVP = M4(), uCam = V3(), uZ = uniform(new THREE.Vector2(1, 0));
     const uPn = uniform(new THREE.Vector3(0, 0, 1)), uPc = V3(), uDel = V3(), uRes = uniform(new THREE.Vector2(2, 2));
+    const uVP = M4();   // L361 near: now's eye (view-projection), for the trail's image in the water
     const uPc2 = uniform(new THREE.Vector3(0, -1e6, 0));   // L361 two sets: the middle of the car being left (far away when none), whose pixels are a car's too
     const ndc = (q) => vec2(q.x.mul(2).sub(1), float(1).sub(q.y.mul(2)));
     const ray = (ivp, cam, q) => { const w = ivp.mul(vec4(ndc(q), 0.5, 1)); return normalize(w.xyz.div(w.w).sub(cam)); };
@@ -541,7 +563,7 @@ export function mirrorPiece(ctx) {
     const turned = v.mul(c).add(TSL.cross(ax, v).mul(sn)).add(ax.mul(dot(ax, v)).mul(float(1).sub(c))), sN = k.s.div(k.S.hi.max(1e-3)).clamp(0, 1);
     const mat = new THREE.NodeMaterial(); mat.fragmentNode = TSL.mrt({ output: vec4(mix(turned.max(0), sN, k.f), k.na), hdep: vec4(length(k.P.sub(uTCam)), k.nd, 0, 1) });
     const quad = new THREE.QuadMesh(mat);
-    fb = { A, B, prev, prevD, show, showD, quad, mat, uKeep, uHueA, uHIVP, uHCam, uTVP, uTCam, uIVP, uCam, uZ, uPn, uPc, uPc2, uDel, uRes, kVP: null, kCam: new THREE.Vector3(), n: 0 };
+    fb = { uVP, A, B, prev, prevD, show, showD, quad, mat, uKeep, uHueA, uHIVP, uHCam, uTVP, uTCam, uIVP, uCam, uZ, uPn, uPc, uPc2, uDel, uRes, kVP: null, kCam: new THREE.Vector3(), n: 0 };
     const tr = show.sample(TSL.screenUV), here = satOf(col.rgb).w, lum = dot(col.rgb, vec3(0.30, 0.59, 0.11));
     const onFloor = !FB_OVER ? float(0) : floorOf(ray(uIVP, uCam, TSL.screenUV), uCam, sceneT(uIVP, uCam, TSL.screenUV));
     const sUV = TSL.screenUV, trD = showD.sample(sUV), dN = ray(uIVP, uCam, sUV), tN = sceneT(uIVP, uCam, sUV), skyN = dep.sample(sUV).r.greaterThanEqual(FB_SKY);
@@ -565,8 +587,37 @@ export function mirrorPiece(ctx) {
     // L361 afterimage (his 03:25: "a trail after image on top of the cars, like on the same place like an outline, remove those"): the trail is not
     // laid on the car's own pixels at all. It showed there where it stood more than FB_OCC plus PUSH in front, and that was the car's own past (its path
     // turning toward the eye) laying the car's paint over the car: the red car's livery across its flank, a gold wing over the yellow one's
-    const shown = float(1).sub(onCar);
-    return vec4(mix(col.rgb, tr.rgb.mul(lum.min(1.2)), tr.a.mul(FB_AMT).mul(float(1).sub(here)).mul(uP).mul(float(1).sub(onFloor)).mul(float(1).sub(billow)).mul(shown)), col.a);
+    // L361 near (his 07:05: "the red streaks ... dont appear on top of the car where they should be on top, made different so that it isnt visible
+    // from the OTHER side ... its like its under hte body now"): a DEPTH TEST for the streaks on the car's pixels. A streak texel (its own depth, low:
+    // `streak` above) is laid over the body where its point stands FB_OCC nearer the eye than the body's surface there (the near side's tyres), and
+    // hidden where the body stands in front (the far side's, seen through the car). Every other trail texel stays off the car (the afterimage).
+    // FB_LEAD (m) is that lead: more than a frame's travel (SPEED / 60, ~0.6 m), so the car's own last frames, laid just in front of it, never
+    // ghost its livery onto it (seen at 0.15: the roundel doubled, drag d030)
+    const FB_LEAD = [0.8, 1.2];
+    const front = smoothstep(FB_LEAD[0], FB_LEAD[1], tN.sub(trD.r)), shown = float(1).sub(onCar.mul(float(1).sub(streak.mul(front))));
+    // L361 near (his 07:02: "there should be the reflections of the trail and red streaks on the water"): the trail's image in the water. A pixel of
+    // the water (its ray meets y = 0 before the scene's depth) is reflected about the rippled floor's normal there (reflection.js slopeAt, as the
+    // sky's mirror is), and the reflected ray is followed up to the trail: from the plane through the car, FB_ITER fixed-point steps each take the
+    // trail texel the ray's point projects to and move along the ray to that texel's point; a texel whose point is off the ray gives nothing. The car's
+    // image covers it as the car covers the trail (its own past never on the twin, a streak's image where it stands in front of the twin's surface).
+    // Laid under the trail itself, by uWM of the trail's own weight (a uniform, so one frame can be drawn with it and without). Only on the water's pixels (If), each sample at level 0 (no derivatives there)
+    const uWM = uniform(0.6), mirrored = !slopeAt ? vec4(0, 0, 0, 0) : Fn(() => {
+      const o = vec4(0, 0, 0, 0).toVar(), wOn = waterOf(dN, uCam, tN);
+      TSL.If(wOn.greaterThan(0.001), () => {
+        const tW = uCam.y.div(dN.y.negate().max(1e-4)), Wp = uCam.add(dN.mul(tW)), sl = slopeAt(Wp.xz, tW, float(1));
+        const rW = TSL.reflect(dN, normalize(vec3(sl.x.negate(), 1, sl.y.negate()))), onRay = (s) => toUV(uVP, Wp.add(rW.mul(s)));
+        let s = dot(uPn, uPc.sub(Wp)).div(dot(uPn, rW).max(0.05)).clamp(0, 80), q = onRay(s);
+        for (let i = 0; i < FB_ITER; i++) { s = dot(uCam.add(ray(uIVP, uCam, q).mul(showD.sample(q).level(0).r)).sub(Wp), rW).clamp(0, 80); q = onRay(s); }
+        const hD = showD.sample(q).level(0), Pq = uCam.add(ray(uIVP, uCam, q).mul(hD.r)), e = length(Pq.sub(Wp.add(rW.mul(s)))), tol = length(Pq.sub(uCam)).mul(0.01).add(0.25);
+        const ok = float(1).sub(smoothstep(tol, tol.mul(2), e)).mul(smoothstep(0, 0.05, rW.y)).mul(smoothstep(-0.05, 0.05, Pq.y));
+        const onTwin = select(skyN, float(0), nearCar(vec3(uPc.x, uPc.y.negate(), uPc.z)));
+        const streakM = float(1).sub(hD.g).mul(float(1).sub(smoothstep(FB_STREAK[0], FB_STREAK[1], Pq.y))), frontM = smoothstep(FB_LEAD[0], FB_LEAD[1], tN.sub(tW.add(s)));
+        const trM = show.sample(q).level(0);
+        o.assign(vec4(trM.rgb, trM.a.mul(ok).mul(wOn).mul(float(1).sub(onTwin.mul(float(1).sub(streakM.mul(frontM)))))));
+      });
+      return o; })();
+    const under = mix(col.rgb, mirrored.rgb.mul(lum.min(1.2)), mirrored.a.mul(uWM).mul(FB_AMT).mul(float(1).sub(here)).mul(uP));
+    return vec4(mix(under, tr.rgb.mul(lum.min(1.2)), tr.a.mul(FB_AMT).mul(float(1).sub(here)).mul(uP).mul(float(1).sub(onFloor)).mul(float(1).sub(billow)).mul(shown)), col.a);
   }
   const V2 = new THREE.Vector2(), P3 = new THREE.Vector3(), Q3 = new THREE.Vector3(), D3 = new THREE.Vector3(), VPn = new THREE.Matrix4(), CAMn = new THREE.Vector3();
   const FB_STEPS = 24, FB_TEXEL = 0.75;   // the most steps a frame; the longest step, in texels of the trail's buffer
@@ -578,7 +629,7 @@ export function mirrorPiece(ctx) {
     { let best = null, bp = 0.002; for (const [lr, ls] of leaving) if (lr.pres && lr.pres.value > bp) { bp = lr.pres.value; best = ls; }
       if (best) fb.uPc2.value.set(0, 0.7, 0).applyMatrix4(best.sg.matrixWorld); else fb.uPc2.value.set(0, -1e6, 0); }
     camera.updateMatrixWorld(); VPn.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); CAMn.setFromMatrixPosition(camera.matrixWorld);
-    fb.uIVP.value.copy(VPn).invert(); fb.uCam.value.copy(CAMn);
+    fb.uIVP.value.copy(VPn).invert(); fb.uCam.value.copy(CAMn); fb.uVP.value.copy(VPn);
     if (!fb.kVP) { fb.kVP = VPn.clone(); fb.kCam.copy(CAMn); }   // the first step: the trail is empty, kept in the eye of now
     fb.uHIVP.value.copy(fb.kVP).invert(); fb.uHCam.value.copy(fb.kCam);
     fb.uZ.value.set(...(renderer.coordinateSystem === THREE.WebGPUCoordinateSystem ? [1, 0] : [2, -1]));
