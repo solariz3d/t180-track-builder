@@ -315,7 +315,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
 
   // ---- MIRROR's surround (themes/mirror.js); one of its corridors runs to the gold sun ----
   // lit: the one light set below (the tyre smoke takes it, L361 smoke), read when a car is first worn, after it is made
-  const GL = along(GOLD_AHEAD, GOLD_SIDE, 0), MIR = mirrorPiece({ THREE, TSL, uT, uFlash, VIEW, GOLD_LOCAL: [GL[0], GL[2]], wM: uMW, ABOVE, renderer, uFlow, lit: () => [LIT_UP, LIT_DN] });
+  const GL = along(GOLD_AHEAD, GOLD_SIDE, 0), MIR = mirrorPiece({ THREE, TSL, uT, uFlash, VIEW, GOLD_LOCAL: [GL[0], GL[2]], wM: uMW, ABOVE, renderer, uFlow, lit: () => [LIT_UP, LIT_DN], wobbleAt, slopeAt });   // L361 near: the twin's sway and the floor's slope, for the trail's image in the water
   // the whole background: above the horizon MIRROR's folded sky; below it that sky mirrored in the rippled floor (the floor plane then weighs it)
   scene.backgroundNode = Fn(() => {
     const d = normalize(positionWorldDirection), dir = vec3(d).toVar();
