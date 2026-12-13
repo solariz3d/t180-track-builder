@@ -21,7 +21,8 @@
 // (attach(slot, rec), called by reflection.js at the flight's white-out, when neither car is shown); each car keeps its own echoes, aura, wheels and
 // past (rec.mir), worn again whenever the core puts another skin or version on it.
 //
-// mirrorPiece(ctx) -> { sky(d), setPresence(v), dress(slot, rec), attach(slot, rec, fresh), setFrame(x, z, rotY), frame(), wear(slot, group, rec) -> spin,
+// mirrorPiece(ctx) -> { sky(d), setPresence(v), dress(slot, rec), attach(slot, rec, fresh), prime(slot, rec, rate), quiet(v), fbQuiet(),
+//   setFrame(x, z, rotY), frame(), wear(slot, group, rec) -> spin,
 //   tick(dt, camera, slot, rec), feedback(scenePass, col), feedbackStep(dt, camera, slot), cullAll(on), at(), atSlot(), travel(), info(), dispose() }
 import * as STEER from './wheelsteer.js';   // L361 mirror2: where each wheel points (his 16:13)
 
@@ -338,15 +339,32 @@ export function mirrorPiece(ctx) {
       return y; });
     m.omega = omega;
   }
-  function tick(dt, camera, slot, rec) {
-    if (!rec || !root || rec !== at) return; uP.value = rec.pres.value; const m = rec.mir;
-    const held = !(dt > 0), th = slot.angle, fw = m ? m.fwd : 1;
+  // one step of the car's travel at the drawn angle th: the travel, the wheels, the record (tick's, and prime's before an arrival's first frame)
+  function advance(dt, th, rec) {
+    const m = rec.mir, held = !(dt > 0), fw = m ? m.fwd : 1;
     if (tv.psi === null) tv.psi = th;
     if (!held) { tv.psi += (th - tv.psi) * (1 - Math.exp(-dt / MLAG)); tv.x += SPEED * fw * Math.sin(tv.psi) * dt; tv.z += SPEED * fw * Math.cos(tv.psi) * dt;
       if (m && m.cs) steerWheels(m, th, dt);
       rec.trailT += dt; }
     if (!held || !rec.trail.length) { rec.trail.push([rec.trailT, th, tv.x, tv.z, tv.psi, m ? m.slips.slice() : null]); const keep = Math.max(TIMES[K - 1], R_CARS / WAVE) + 1; while (rec.trail.length > 2 && rec.trail[1][0] < rec.trailT - keep) rec.trail.shift(); }
     else rec.trail[rec.trail.length - 1][1] = th;   // a still: the car stands at the angle it was set to
+  }
+  // L361 switchfx (his 18:43: "the FX also do not get put on the car fast enough"): an arrival's past, run before its first frame. The car has
+  // turned at `rate` (rad/s, the slow turn it is given on arrival) for the trail's whole reach and a margin, its travel settled behind it by the
+  // lag that turn holds (MLAG * rate), its wheels slewed onto their patches; so the echoes, the wheels' turn and the record are full at once
+  const PRIME_MARGIN = 0.5, PRIME_DT = 1 / 60;   // s: past the trail's reach (the wheels' servo needs under 1 s to come round); one step
+  function prime(slot, rec, rate) {
+    if (!rec || rec !== at) throw new Error('MIRROR: prime a car that is not the one attached');
+    if (!Number.isFinite(rate)) throw new Error(`MIRROR: prime at a turn rate that is not a number (${rate})`);
+    const th1 = slot.angle; if (!Number.isFinite(th1)) throw new Error(`MIRROR: prime a car whose angle is not a number (${th1})`);
+    const n = Math.ceil((TIMES[K - 1] + PRIME_MARGIN) / PRIME_DT);
+    rec.trail = []; tv.psi = th1 - rate * (n * PRIME_DT + MLAG); if (rec.mir) rec.mir.thPrev = null;
+    for (let j = n; j >= 0; j--) advance(j === n ? 0 : PRIME_DT, th1 - rate * j * PRIME_DT, rec);
+    lastPsi = tv.psi;
+  }
+  function tick(dt, camera, slot, rec) {
+    if (!rec || !root || rec !== at) return; uP.value = rec.pres.value; const m = rec.mir;
+    advance(dt, slot.angle, rec);
     // the place, streamed: the lattice stands where the travel puts it, modulo its own translations
     const [xr, zr] = reduce(tv.x, tv.z);
     root.position.set(-xr, 0, -zr); uShift.value.set(xr, zr);
@@ -376,7 +394,12 @@ export function mirrorPiece(ctx) {
   // not the white and grey of the place), and keeps the trail it had, moved with the place's travel, turned a little round the hue circle (towards the
   // cold end) and faded. The frame is laid over the trail: the trail shows only where this frame is not itself coloured ----
   const ZR = 0, FADE = 4, HUE_RATE = 0.8, FB_AMT = 0.8;   // a 4 s life (his 17:54: a quarter of L361 trail's 16 s)
-  let fb = null;
+  // L361 switchfx (his 18:43: "it isnt consistent from all angles"): QUIET, 0 to 1, is how far the loop is stilled while the camera flies. The trail
+  // buffer is colour with no depth, so a flight's move (tens to hundreds of metres, the turn, the zoom) cannot be taken back out of it: a reprojection
+  // would guess one plane for a trail that spans the place, and smear the rest. Quiet, the loop is not shown and keeps nothing; the echoes, the wheels
+  // and the place, which stand in the world, carry the trail through the flight, and the loop begins again from the car reached as the camera lands
+  let fb = null, fbQ = 0; const uQ = uniform(0);
+  function quiet(v) { if (!Number.isFinite(v) || v < 0 || v > 1) throw new Error(`MIRROR: quiet must be from 0 to 1, got ${v}`); fbQ = v; uQ.value = v; }
   function feedback(scenePass, col) {
     const rt = () => new THREE.RenderTarget(2, 2, { type: THREE.HalfFloatType, depthBuffer: false });
     const A = rt(), B = rt(), prev = TSL.texture(A.texture), src = TSL.texture(scenePass.getTexture('output')), show = TSL.texture(A.texture);
@@ -396,7 +419,7 @@ export function mirrorPiece(ctx) {
     const mat = new THREE.NodeMaterial(); mat.fragmentNode = step; const quad = new THREE.QuadMesh(mat);
     fb = { A, B, prev, show, quad, mat, uZoom, uKeep, uHueA, uC, uVP, uIVP, uCam, uPn, uPc, uDel, n: 0 };
     const tr = show.sample(TSL.screenUV), here = satOf(col.rgb).w, lum = dot(col.rgb, vec3(0.30, 0.59, 0.11));
-    return vec4(mix(col.rgb, tr.rgb.mul(lum.min(1.2)), tr.a.mul(FB_AMT).mul(float(1).sub(here)).mul(uP)), col.a);
+    return vec4(mix(col.rgb, tr.rgb.mul(lum.min(1.2)), tr.a.mul(FB_AMT).mul(float(1).sub(here)).mul(uP).mul(float(1).sub(uQ))), col.a);
   }
   const V2 = new THREE.Vector2(), P3 = new THREE.Vector3(), Q3 = new THREE.Vector3(), D3 = new THREE.Vector3();
   const FB_STEPS = 24, FB_TEXEL = 0.75;   // the most steps a frame; the longest step, in texels of the trail's buffer
@@ -414,7 +437,7 @@ export function mirrorPiece(ctx) {
       D3.set(ux * c + uz * s, 0, -ux * s + uz * c); }
     P3.copy(fb.uPc.value).project(camera); Q3.copy(fb.uPc.value).add(D3).project(camera);
     const texels = Math.hypot((Q3.x - P3.x) * w / 2, (Q3.y - P3.y) * h / 2), n = Math.min(FB_STEPS, Math.max(1, Math.ceil(texels / FB_TEXEL)));
-    fb.uDel.value.copy(D3).divideScalar(n); fb.uZoom.value = Math.exp(-ZR * dt / n); fb.uKeep.value = Math.exp(-dt / n / FADE); fb.uHueA.value = HUE_RATE * dt / n;
+    fb.uDel.value.copy(D3).divideScalar(n); fb.uZoom.value = Math.exp(-ZR * dt / n); fb.uKeep.value = Math.exp(-dt / n / FADE) * (1 - fbQ); fb.uHueA.value = HUE_RATE * dt / n;
     const keep = renderer.getRenderTarget();
     for (let i = 0; i < n; i++) { fb.prev.value = fb.A.texture; renderer.setRenderTarget(fb.B); fb.quad.render(renderer); const t = fb.A; fb.A = fb.B; fb.B = t; }
     renderer.setRenderTarget(keep); fb.show.value = fb.A.texture; fb.n += n; fb.steps = n; fb.texels = texels;
@@ -424,7 +447,7 @@ export function mirrorPiece(ctx) {
     for (const m of [glass, steel, crystal, ghost, auraMat, smkUp, smkDn]) if (m) m.dispose();
     if (fb) { fb.A.dispose(); fb.B.dispose(); fb.mat.dispose(); }
   }
-  return { sky, setPresence, dress, attach, setFrame, frame: () => uFrame.value.clone(), wear, tick, feedback, feedbackStep, dispose, at: () => at, atSlot: () => atSlot,
+  return { sky, setPresence, dress, attach, prime, quiet, fbQuiet: () => fbQ, setFrame, frame: () => uFrame.value.clone(), wear, tick, feedback, feedbackStep, dispose, at: () => at, atSlot: () => atSlot,
     cullAll: (on) => { capturing = on; if (at && at.mir) { for (const im of at.mir.echoSets) im.visible = !on; for (const a of at.mir.auraMeshes) a.visible = !on;
       if (at.mir.smoke) for (const st of at.mir.smoke.strips) for (const s of st.meshes) s.visible = !on; } },   // the env capture: the walls, not the trail or the smoke
     travel: () => tv, info: () => ({ travel: { speed: SPEED, lag: MLAG, psi: +(tv.psi || 0).toFixed(3), x: +tv.x.toFixed(1), z: +tv.z.toFixed(1) }, K, grow: GROW, smoke: at && at.mir && at.mir.smoke ? { sheets: at.mir.smoke.strips.length, slipDeg: at.mir.slips.map((s) => +(s * 180 / Math.PI).toFixed(1)) } : null, rIn: R_IN, span: SPAN, H, walls: nWalls, glass: glassIms.map((g) => g.im.count), psiDeg: +(PSI * 180 / Math.PI).toFixed(1) }) };

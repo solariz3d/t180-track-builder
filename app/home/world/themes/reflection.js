@@ -205,7 +205,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   const poseOf = (i) => ({ position: V3(toWorld(frames[i], CAM_LOCAL)), target: V3(toWorld(frames[i], TARGET_LOCAL)) });
   const attach = (i, fresh) => { attachedTo = i; MIR.attach(slots[i], S[i], fresh); moveRig(i); };
   function cut(i) {
-    attach(i, true);
+    attach(i, true); MIR.quiet(0);
     for (let k = 0; k < N; k++) { setPresence(k, k === i ? 1 : 0); setRise(k, k === i ? 1 : 0); }
     cur = i; fl = null; const p = poseOf(i); pos.copy(p.position); tgt.copy(p.target); vel.set(0, 0, 0); fov = FOV;
     uCar.value.copy(carAt(i)); uGold.value.copy(goldAt(i)); uFlash.value = 0; uPulse.value = -100; uPulseAmp.value = 0;
@@ -217,7 +217,10 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     const dir = B.position.clone().sub(A.position).normalize(), k = span > 1 ? Math.max(0, Math.min(2.5, (vel.dot(dir) * dur) / span)) : 0;   // retarget, never queue: the new flight starts at the speed it has along its new line
     const f0 = MIR.frame();
     fl = { A, B, s: 0, dur, k, to: i, gold0: uGold.value.clone(), gold1: goldAt(i), pres0: S.map((r) => r.pres.value), rise0: S.map((r) => r.rise), swapped: false, span,
-      frame0: { x: f0.x, z: f0.y, rot: Math.atan2(f0.w, f0.z) }, frame1: frames[i] };
+      frame0: { x: f0.x, z: f0.y, rot: Math.atan2(f0.w, f0.z) }, frame1: frames[i], q0: MIR.fbQuiet() };
+    // L361 switchfx (his 18:43): the car reached wears its FX from the flight's first frame, its past already run (at the slow turn it is given on
+    // arrival, turn.js chose), not attached bare at half way with a trail growing from nothing
+    if (attachedTo !== i) { attach(i, true); MIR.prime(slots[i], S[i], baseTurn(performance.now())); }
     cur = i;
   }
   const ease = (s, k) => k * s + (10 - 6 * k) * s ** 3 + (-15 + 8 * k) * s ** 4 + (6 - 3 * k) * s ** 5;   // a quintic: speed k at the start, no acceleration at either end, rest at the end
@@ -233,7 +236,9 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     if (dt > 0) vel.copy(pos).sub(prev).divideScalar(dt);
     fov = FOV + 11 * Math.sin(Math.PI * e) * Math.min(1, fl.span / 60);
     // the light: the place left goes down, the white-out, the place reached comes up as the camera lands
-    if (!fl.swapped && s >= 0.5) { fl.swapped = true; attach(fl.to, true); uCar.value.copy(carAt(fl.to)); if (envs[fl.to]) envNode.value = envs[fl.to]; }
+    if (!fl.swapped && s >= 0.5) { fl.swapped = true; uCar.value.copy(carAt(fl.to)); if (envs[fl.to]) envNode.value = envs[fl.to]; }   // the FX were attached at the start (go)
+    // the screen-space loop is stilled while the camera flies (mirror.js QUIET: it cannot be taken back out of the camera's move) and begins again as it lands
+    MIR.quiet(s >= 1 ? 0 : Math.min(fl.q0 + (1 - fl.q0) * sst(0, 0.06, s), 1 - sst(0.94, 1, s)));
     for (let k = 0; k < N; k++) { const start = fl.pres0[k];
       setPresence(k, k === fl.to ? 1 : start * (1 - sst(0, 0.38, s)));   // his 18:21: the car reached is drawn as normal from the start, never faded in
       setRise(k, k === fl.to ? 1 : fl.rise0[k]); }   // no car sinks into the floor or rises out of it
