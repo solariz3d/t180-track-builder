@@ -38,7 +38,7 @@ export async function load() { return {}; }
 
 export async function build({ renderer, scene, camera, N, slot, slots, chosen, timed, cleanup, disposed, W }) {
   const { Fn, If, uniform, vec2, vec3, vec4, float, positionWorldDirection, positionWorld, positionLocal, cameraPosition, modelWorldMatrix, modelWorldMatrixInverse,
-    normalize, reflect, dot, length, exp, pow, sin, cos, log, abs, smoothstep, mix, mx_noise_float, screenUV, lights, pmremTexture, normalWorld, instancedDynamicBufferAttribute } = TSL;
+    normalize, reflect, dot, length, exp, pow, sin, cos, log, abs, smoothstep, mix, mx_noise_float, screenUV, lights, pmremTexture, normalWorld, instancedDynamicBufferAttribute, select } = TSL;
   THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());   // (og does the same for its own area lights)
   const V3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
@@ -52,8 +52,20 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   const frames = Array.from({ length: N }, (_, i) => frameOf(i));
 
   // ---- the constants ----
+  const HZ_IN = 0.004, HZ_OUT = 0.06;                                // no horizon: the floor is all sky below this grazing slope, all its own above that
   const FLOOR_PATINA = 0.22;                                          // CUE_FLOOR: how much a patch darkens the mirror at its deepest
-  const RK = 2.4, RW = 1.3, RA = 0.055, RFALL = 16, AMB = 0.022;      // the ripple: rad/m, rad/s, slope at the car, its reach (m), the ambient swell
+  // L361 depth, his 18:19 ("the water texture on the ground is static and does not move, while the car supposedly is supposed to be traversing it"):
+  // the swell was already carried by the travel (uFlow), but at 0.022 it lay under the car's own ring (0.055, reaching 16 m), which stands still
+  // round the car, so the water read as static. The swell now leads (0.05, ~5 m across) and the ring is the car's own, smaller and nearer
+  const RK = 2.4, RW = 1.3, RA = 0.03, RFALL = 9, AMB = 0.05, AMB_K = 0.2;   // the ripple: rad/m, rad/s, slope at the car, its reach (m), the swell, its rad/m
+  // THE WAKE (his 18:41: "there is still no frame of reference, imagine if the t-180 made water physics over the water as it drove"): from the car's
+  // own path (its record, rec.trail) the floor carries a Kelvin wake, the V of feathered crests spreading behind at 19.5 deg each side, and a
+  // disturbed track under each wheel line. Both are fixed in the water where the car passed, so they stream away behind as the floor moves
+  const WAKE = true, WAKE_AGES = [0, 0.12, 0.3, 0.55, 0.85, 1.2, 1.65, 2.2, 2.9, 3.8, 4.9, 6.2];   // s back along the path: the polyline's points
+  const WAKE_A = 0.12, WAKE_K = 2.6, WAKE_FADE = 90, KEL = 19.47 * Math.PI / 180;   // crest slope; rad/m across the crests; m it fades over; the Kelvin half-angle
+  const TRACK_A = 0.11, TRACK_W = 0.32, TRACK_FADE = 30;               // the wheel lines: slope; m wide; m they fade over
+  const WAKE_LIT = 0.6, WAKE_DIM = 0.6, TRACK_DIM = 0.55;              // the shade: a crest lightens, a trough and the churned wheel lines darken
+  const CUSP = 35.26 * Math.PI / 180, TRANS = 0.45;                     // the crests' angle to the path at the arms; the transverse crests' share, inside the V
   const GOLD = [1.0, 0.66, 0.16], GOLD_AHEAD = 420, GOLD_SIDE = -95, GOLD_DEPTH = 34, GOLD_SH = 62, GOLD_SV = 30;   // the gold sun: hue, m beyond the car, m aside, m under, its half-sizes
   const KEY = [1.0, 0.975, 0.93];
   // L361 depth (his 18:01: "its hard to tell the car is turning in a void with no frame of reference ... there should be sublt environmental elements
@@ -71,23 +83,74 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   const uFlash = uniform(0), uShadow = uniform(new THREE.Vector4(1, 2.8, 0, 1)), uMW = uniform(1), uFlow = uniform(new THREE.Vector2());
   const cGold = vec3(...GOLD);
 
+  // ---- the wake: the path as a polyline (points relative to the car, on the floor; s, the metres back along it), the nearest segment found for
+  // each floor point, and from it the Kelvin crests and the wheel lines ----
+  const NW = WAKE_AGES.length, uWP = WAKE_AGES.map(() => uniform(new THREE.Vector2())), uWS = WAKE_AGES.map((a, k) => uniform(k * 0.001));
+  const uWake = uniform(0), uTrack = uniform(0.8);
+  const tanK = Math.tan(KEL), cosC = Math.cos(CUSP), sinC = Math.sin(CUSP);
+  const wakeAt = Fn(([p]) => {
+    const out = vec3(0, 0, 0).toVar();
+    const rel = p.sub(uCar.xz);
+    If(uWake.greaterThan(0.001).and(length(rel).lessThan(uWS[NW - 1].add(30))), () => {
+      const best = float(1e9).toVar(), bs = float(0).toVar(), bd = float(0).toVar(), bT = vec2(0, 1).toVar();
+      for (let j = 0; j < NW - 1; j++) {
+        const a = uWP[j], b = uWP[j + 1], ab = b.sub(a), L2 = dot(ab, ab).max(1e-4), t = dot(rel.sub(a), ab).div(L2).clamp(0, 1), e = rel.sub(a.add(ab.mul(t))), d2 = dot(e, e);
+        If(d2.lessThan(best), () => { const T = a.sub(b).div(L2.sqrt()); best.assign(d2); bs.assign(mix(uWS[j], uWS[j + 1], t)); bT.assign(T); bd.assign(dot(e, vec2(T.y.negate(), T.x))); });
+      }
+      const s = bs, ad = abs(bd), sg = bd.sign(), N = vec2(bT.y.negate(), bT.x).mul(sg);
+      // the V: crests parallel to its arms, strongest near them, calm along its middle, gone with the metres behind
+      const u = ad.div(s.mul(tanK).add(0.6)), age = exp(s.div(-WAKE_FADE)).mul(uWake);
+      const env = smoothstep(0.3, 0.95, u).mul(float(1).sub(smoothstep(1.0, 1.3, u))).mul(smoothstep(0.5, 4.0, s)).mul(age);
+      // the divergent crests make the cusp angle with the path, so each arm reads as a row of short feathers; the transverse ones lie across it
+      const ph = ad.mul(cosC).sub(s.mul(sinC)).mul(WAKE_K), dv = sin(ph).mul(env);
+      const inV = float(1).sub(smoothstep(0.55, 1.0, u)).mul(smoothstep(1.0, 6.0, s)).mul(age), tr = sin(s.mul(WAKE_K * 0.8)).mul(inV).mul(TRANS);
+      const crest = dv.add(tr);
+      out.addAssign(vec3(N.mul(cosC).sub(bT.mul(sinC)).mul(dv).add(bT.mul(tr).negate()).mul(WAKE_A), crest.mul(select(crest.greaterThan(0), float(WAKE_LIT), float(WAKE_DIM)))));
+      // the wheel lines: rough water along each, fixed in the water (so it streams), fading behind
+      const band = exp(ad.sub(uTrack).div(TRACK_W).pow(2).negate()).mul(exp(s.div(-TRACK_FADE))).mul(smoothstep(0.3, 2.0, s)).mul(uWake);
+      const n = mx_noise_float(vec3(p.add(uFlow).mul(1.7), uT.mul(0.4)));
+      out.addAssign(vec3(N.add(bT.mul(0.5)).mul(n).mul(band).mul(TRACK_A), band.mul(n.mul(0.6).sub(0.5)).mul(TRACK_DIM)));
+    });
+    return out;
+  });
+  const wakeLast = { n: 0 };
+  // each frame: the car shown's path, from its record ([t, angle, x, z, travel] in its slot's frame), turned to the floor's frame as uFlow is
+  function wakeTick(i, sl, rec) {
+    const h = rec && rec.trail; if (!WAKE || !h || h.length < 2) { uWake.value = 0; return; }
+    const now = rec.trailT, last = h[h.length - 1], c = Math.cos(sl.sg.rotation.y), sn = Math.sin(sl.sg.rotation.y);
+    const e0 = h[0], e1 = h[1], vdt = Math.max(1e-3, e1[0] - e0[0]), vx = (e1[2] - e0[2]) / vdt, vz = (e1[3] - e0[3]) / vdt;
+    let px = 0, pz = 0, sum = 0;
+    WAKE_AGES.forEach((ago, k) => {
+      const t = now - ago; let x, z;
+      if (t <= e0[0]) { x = e0[2] - vx * (e0[0] - t); z = e0[3] - vz * (e0[0] - t); }   // before the record began, it went on as it started
+      else { let lo = 0, hi = h.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (h[m][0] > t) hi = m; else lo = m; }
+        const P = h[lo], Q = h[hi], f = Q[0] === P[0] ? 1 : Math.min(1, (t - P[0]) / (Q[0] - P[0])); x = P[2] + (Q[2] - P[2]) * f; z = P[3] + (Q[3] - P[3]) * f; }
+      const dx = x - last[2], dz = z - last[3], wx = dx * c + dz * sn, wz = -dx * sn + dz * c;
+      if (k > 0) sum += Math.hypot(wx - px, wz - pz); px = wx; pz = wz;
+      uWP[k].value.set(wx, wz); uWS[k].value = sum + k * 0.001;
+    });
+    uWake.value = rec.pres.value; uTrack.value = Math.max(0.5, sl.half.value.x * 0.78); wakeLast.n = h.length;
+  }
+
   // ---- the ripple's slope at a floor point (the one function the sky's mirror, the floor and the mirrored car all read) ----
-  const slopeAt = Fn(([p, dist]) => {
+  const slopeOf = Fn(([p, dist, w]) => {
     const rel = p.sub(uCar.xz), r = length(rel).max(0.001), dirr = rel.div(r);
     const ring = cos(r.mul(RK).sub(uT.mul(RW))).mul(RA).mul(exp(r.div(-RFALL)));
     const pr = r.sub(uPulse), pulse = exp(pr.mul(pr).mul(-0.35)).mul(pr).mul(uPulseAmp);          // the arrival's ring going out
-    const q = p.add(uFlow).mul(0.31), tt = uT.mul(0.11);                                            // the water drifts under a travelling car
+    const q = p.add(uFlow).mul(AMB_K), tt = uT.mul(0.11);                                           // the water streams past a travelling car
     const amb = vec2(mx_noise_float(vec3(q, tt)), mx_noise_float(vec3(q.add(31.7), tt.add(9.1)))).mul(AMB);
     const fade = float(1).div(dist.mul(0.02).add(1));                                             // far ripples soften: grazing angles magnify them
-    return dirr.mul(ring.add(pulse)).add(amb).mul(fade);
+    return dirr.mul(ring.add(pulse)).add(amb).add(w).mul(fade);
   });
+  const wakeOf = (p) => (WAKE ? wakeAt(p) : vec3(0, 0, 0));
+  const slopeAt = (p, dist) => slopeOf(p, dist, wakeOf(p).xy);
 
   // ---- the floor: one blended plane. out = under x alpha + own. alpha is the mirror's reflectance; own is the gold and the water's faint body ----
   const floorMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   Object.assign(floorMat, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
   const floorOut = Fn(() => {
     const P = positionWorld, toCam = cameraPosition.sub(P), dist = length(toCam), V = toCam.div(dist);
-    const s = slopeAt(P.xz, dist), n = normalize(vec3(s.x.negate(), 1, s.y.negate()));
+    const wk = wakeOf(P.xz), s = slopeOf(P.xz, dist, wk.xy), n = normalize(vec3(s.x.negate(), 1, s.y.negate()));
     const fres = pow(float(1).sub(dot(n, V).max(0)), 3), refl = mix(0.56, 1.0, fres);
     // the gold at depth: the eye's ray goes on under the mirror (bent by the ripple) and passes the gold sun
     const bent = normalize(V.negate().add(vec3(s.x, 0, s.y).mul(0.6))), toG = uGold.sub(P), alongG = dot(toG, bent).max(0), miss = toG.sub(bent.mul(alongG));
@@ -103,11 +166,17 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     const e = length(vec2(lx.div(uShadow.x), lz.div(uShadow.y))), sh = float(1).sub(smoothstep(0.35, 1.25, e)).mul(0.5).mul(uShadow.w);
     const body = vec3(0.62, 0.74, 0.92).mul(float(1).sub(refl)).mul(0.9);
     let keep = float(1).sub(sh);
+    const wkF = wk.z.mul(float(1).sub(smoothstep(60, 220, dist)));   // the wake's shade, gone where its crests would alias
+    keep = keep.mul(float(1).sub(wkF.min(0).negate()));
     if (CUE_FLOOR) {   // a patina 4-5 m across, carried by the travel (uFlow, as the ambient swell is), gone by 90 m where it would alias
       const fq = P.xz.add(uFlow).mul(0.21), pat = mx_noise_float(vec3(fq, uT.mul(0.03)));
       keep = keep.mul(float(1).sub(smoothstep(-0.05, 0.5, pat).mul(FLOOR_PATINA).mul(float(1).sub(smoothstep(30, 90, dist)))));
     }
-    return vec4(body.mul(float(1).sub(gm)).add(goldCol.mul(gm)).mul(keep), refl.mul(float(1).sub(gm)).mul(keep));
+    // L361 depth, his 18:20 ("the orange horizon looks like a solid line, you shouldnnt be able to see a horizon at all"): the gold's wide tail
+    // reached the rays just under the horizon toward the light ray, and the sky above has no gold, so the two met in a line. Grazing, the floor
+    // is only the sky it mirrors: its own light goes and its reflectance goes to 1 (V.y is the camera's height over the distance)
+    const far = float(1).sub(smoothstep(HZ_IN, HZ_OUT, V.y)), gmF = gm.mul(float(1).sub(far));
+    return vec4(body.mul(float(1).sub(gmF)).add(goldCol.mul(gmF)).mul(float(1).sub(far)).mul(keep).add(vec3(0.97, 0.98, 1.0).mul(wkF.max(0)).mul(float(1).sub(far))), mix(refl.mul(float(1).sub(gmF)).mul(keep), float(1), far));
   })();
   floorMat.colorNode = floorOut.rgb; floorMat.opacityNode = floorOut.a;
   const floorGeo = new THREE.CircleGeometry(FLOOR_R, 96).rotateX(-Math.PI / 2);
@@ -345,6 +414,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     uShadow.value.set(sl.half.value.x * 1.25, sl.half.value.y * 1.12, sl.angle + frames[i].rotY, rec.group ? rec.rise * rec.pres.value : 0);
     MIR.tick(dt, camera, sl, rec);
     cueTick(dt, i);
+    wakeTick(i, sl, rec);
     if (rec.pres.value > 0.002) MIR.feedbackStep(dt, camera, sl);
   }
 
@@ -389,7 +459,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   cut(cur);
   await timed('env', async () => { captureEnv(cur); envNode.value = envs[cur]; });
   cleanup(() => { pmrem.dispose(); MIR.dispose(); floorGeo.dispose(); floorMat.dispose(); for (const rec of S) for (const v of rec.vars.values()) { v.up.dispose(); v.dn.dispose(); } for (const t of envs) if (t) t.dispose(); });
-  W.reflection = { frames, S, mir: MIR, envs: () => envs.filter(Boolean).length, compiled: () => S.filter((r) => r.compiled && r.compiled === r.vars).length, at: () => attachedTo, flight: () => (fl ? +fl.s.toFixed(3) : null), info: () => MIR.info(), cues: { floor: CUE_FLOOR, forms: CUE_FORMS ? FORM_N : 0, motes: CUE_MOTES ? MOTE_N : 0 } };
+  W.reflection = { frames, S, mir: MIR, envs: () => envs.filter(Boolean).length, compiled: () => S.filter((r) => r.compiled && r.compiled === r.vars).length, at: () => attachedTo, flight: () => (fl ? +fl.s.toFixed(3) : null), info: () => MIR.info(), flow: () => [+uFlow.value.x.toFixed(2), +uFlow.value.y.toFixed(2)], wake: () => ({ on: +uWake.value.toFixed(2), reach: +uWS[NW - 1].value.toFixed(1), track: +uTrack.value.toFixed(2), rec: wakeLast.n }), cues: { floor: CUE_FLOOR, forms: CUE_FORMS ? FORM_N : 0, motes: CUE_MOTES ? MOTE_N : 0 } };
 
   // THE CAR WANDERS (his 18:17: "the car only cycles spinning one way, what if it randomly turned the other way every once and a while, or even drove
   // straight for a bit"): the slow turn's rate is a run of spells, each a turn one way, the other way, or straight, for 4 to 11 s, drawn from a seeded
