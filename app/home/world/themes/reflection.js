@@ -485,8 +485,11 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     MIR.cullAll(true); MIR.attach(slots[i], S[i]); S[i].holder.visible = true; S[i].pres.value = 1; uCar.value.copy(carAt(i)); uGold.value.copy(goldAt(i));
     MIR.tick(0, camera, slots[i], S[i]);
     const rt = new THREE.CubeRenderTarget(256, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(0.1, 9000, rt); cc.position.copy(carAt(i)); cc.position.y = 0.9;
+    // L362 load: a capture taken while compiles hold the scene pass (world.js inPass) draws with no attachments, then gives the hold's back before it returns
+    const rt0 = renderer.getRenderTarget(), m0 = renderer.getMRT(); renderer.setRenderTarget(null); renderer.setMRT(null);
     try { scene.add(cc); cc.update(renderer, scene); envs[i] = pmrem.fromCubemap(rt.texture).texture; }
     finally {
+      renderer.setRenderTarget(rt0); renderer.setMRT(m0);
       scene.remove(cc); rt.dispose(); MIR.cullAll(false); cues.visible = cuesWere;
       slots.forEach((sl, k) => { sl.turn.visible = turns[k]; });
       S[i].holder.visible = was.vis; S[i].pres.value = was.pres; uCar.value.copy(was.car); uGold.value.copy(was.gold);
@@ -598,7 +601,10 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     g.updateMatrixWorld(true);
     // the target stays pointed at the scene pass for the whole await, as world.js's compileInPass does: the pipelines read it after an await too (restoring it at
     // the call, L361, built the background's and the echoes' fragments with no output at all: "structures must have at least one member")
-    const rt = renderer.getRenderTarget(), m = renderer.getMRT(), vars = rec.vars;
+    // L362 load: held through the core's count (world.js inPass), so several cars compile at once and beside the core's stream
+    const vars = rec.vars;
+    if (W.inPass) { await W.inPass(() => renderer.compileAsync(g, camera, scene)); rec.compiled = vars; return; }
+    const rt = renderer.getRenderTarget(), m = renderer.getMRT();
     renderer.setRenderTarget(scenePassRef.renderTarget); renderer.setMRT(scenePassRef.getMRT());
     try { await renderer.compileAsync(g, camera, scene); rec.compiled = vars; } finally { renderer.setRenderTarget(rt); renderer.setMRT(m); }
   }
@@ -608,17 +614,32 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   let warmed = false, again = Promise.resolve();
   const compileAgain = (i) => { again = again.then(async () => { if (!disposed()) await compileCar(i); })
     .catch((e) => console.error(`the Reflection Point could not make car ${i} ready again: ${e && e.message}`)); };
+  // L362 load (his 17:22, "it takes a little too long to load the reflection point"): each car is taken as soon as the core has placed it, not after the
+  // whole stream, and its copies compile beside the others' (world.js inPass holds the scene pass by count): the captures stay one at a time, between them
+  const warmFail = (i) => (e) => console.error(`the Reflection Point could not make car ${i} ready: ${e && e.message}`);
   async function warm() {
     await idle();
-    try { await W.sharpDone; await W.restDone; } catch (e) { /* the core reports its own failures (world-car-failed); the warm goes on */ }
+    try { await W.sharpDone; } catch (e) { /* the core reports its own failures (world-car-failed); the warm goes on */ }
+    let restIn = false; const rest = Promise.resolve(W.restDone).catch(() => null).then(() => { restIn = true; });
     const order = Array.from({ length: N }, (_, d) => ((cur + (d % 2 ? (d + 1) / 2 : -d / 2)) % N + N) % N);   // nearest the car shown first
-    for (const i of order) {
-      if (disposed()) return;
-      while (fl && !disposed()) await new Promise((r) => setTimeout(r, 100));   // never under a flight: its frames come first
-      try { if (!envs[i]) captureEnv(i); if (i === cur && !fl) envNode.value = envs[i]; await compileCar(i); }
-      catch (e) { console.error(`the Reflection Point could not make car ${i} ready: ${e && e.message}`); }
-      await idle();
+    const taken = new Set(), jobs = [];
+    for (;;) {
+      const was = restIn;   // read before the pass: a car placed as the stream ends is still taken by this pass
+      for (const i of order) {
+        if (disposed()) return;
+        if (taken.has(i) || (!S[i].group && !was)) continue;
+        while (fl && !disposed()) await new Promise((r) => setTimeout(r, 100));   // never under a flight: its frames come first
+        taken.add(i);
+        try { if (!envs[i]) captureEnv(i); if (i === cur && !fl) envNode.value = envs[i]; jobs.push(compileCar(i).catch(warmFail(i))); }
+        catch (e) { warmFail(i)(e); }
+        await idle();
+      }
+      if (was || taken.size === N) break;
+      await Promise.race([rest, new Promise((r) => setTimeout(r, 50))]);
     }
+    await Promise.all(jobs); await rest;
+    // a car the core wore again while its copies compiled (a sharpen, a version): compiled again, its new copies (compileCar does nothing for one up to date)
+    await Promise.all(order.map((i) => (disposed() ? null : compileCar(i).catch(warmFail(i)))));
     warmed = true;
   }
 
