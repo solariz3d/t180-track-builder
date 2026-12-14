@@ -363,10 +363,17 @@ class T180World extends HTMLElement {
     // can overlap (the stream's here, a world's own in its warm: reflection.js compileCar, W.inPass): the first in sets them, the last out puts back what it
     // found. Saved and restored per call, two overlapping compiles put the first's saved target back while the second still awaited on it (the reason the
     // Reflection Point's warm waited for the whole stream and compiled one car at a time: E's L362 trace, 4.9 s of the pick's 10.2 s)
-    let inPassN = 0, inPassWas = null;
-    const inPass = async (fn) => {
-      if (inPassN++ === 0) { inPassWas = [renderer.getRenderTarget(), renderer.getMRT()]; renderer.setRenderTarget(scenePass.renderTarget); renderer.setMRT(scenePass.getMRT()); }
-      try { return await fn(); } finally { if (--inPassN === 0) { const [rt, m] = inPassWas; inPassWas = null; renderer.setRenderTarget(rt); renderer.setMRT(m); } }
+    // L362 defer: and ONE AT A TIME. The vendored three's compileAsync keeps its state in one field (Renderer._precompilationState) across its awaits, so
+    // two in flight at once null each other's (E's defer traces: "Cannot destructure property 'useFrameBufferTarget' of 'this._precompilationState' as
+    // it is null", 5-6 far cars a launch). Each call already yields to a frame on a time budget (three's CompileScheduler) and compiles its pipelines
+    // in parallel; the calls queue here, each holding the target while it runs
+    let inPassN = 0, inPassWas = null, inPassQ = Promise.resolve();
+    const inPass = (fn) => {
+      const run = inPassQ.then(async () => {
+        if (inPassN++ === 0) { inPassWas = [renderer.getRenderTarget(), renderer.getMRT()]; renderer.setRenderTarget(scenePass.renderTarget); renderer.setMRT(scenePass.getMRT()); }
+        try { return await fn(); } finally { if (--inPassN === 0) { const [rt, m] = inPassWas; inPassWas = null; renderer.setRenderTarget(rt); renderer.setMRT(m); } }
+      });
+      inPassQ = run.catch(() => null); return run;
     };
     W.inPass = inPass;
     const compileInPass = (obj) => inPass(() => renderer.compileAsync(obj, camera, scene));   // one object, compiled for the scene pass's target and attachments (as scenePass.compileAsync does for the scene)
