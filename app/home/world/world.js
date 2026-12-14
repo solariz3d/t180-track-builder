@@ -34,6 +34,7 @@ import { pass, mrt, output, normalView, metalness, roughness, packNormalToRGB, m
 import { lights as lightsOf } from '../../vendor/three/build/three.tsl.js';   // L338: the empty lights node every material but the lit slot's takes
 import * as og from './themes/og.js';   // L353: the showroom ring, the default world
 import * as reflection from './themes/reflection.js';   // L361: the Reflection Point (MIRROR, variant C)
+import * as solar_heliostat from './themes/solar_heliostat.js';   // L362 E: a showroom concept, the Heliostat Atrium (not for landing)
 import './kn5car.js';
 import './carcache.js';
 import './loop.js';
@@ -43,7 +44,7 @@ import './pixels.js';
 const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop } = window.T180WorldLoop, { createTurn } = window.T180WorldTurn, { fit, watchRatio } = window.T180WorldPixels;
 const HERE = (p) => new URL(p, import.meta.url).href;
 
-const WORLDS = { og, reflection };   // connect's `world` names one
+const WORLDS = { og, reflection, solar_heliostat };   // connect's `world` names one
 export { GLIDE, STANDBY_GLOW, LIT_KINDS, LIT_FLOOR } from './themes/og.js';   // (L353: they moved with the ring; still exported here, as before, for the harnesses and tests)
 
 export const TURN = window.T180WorldTurn.TURN;   // his 13:42 (view.html): the slow turn, the fling's ease back to it, the drag's rate; L361 the drag's smoothing (turn.js)
