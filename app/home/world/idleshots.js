@@ -22,7 +22,7 @@
 (function () {
 'use strict';
 
-const IDLE_S = 30;      // s with no input (his 00:59, "id say 30 seconds"); 0 turns it off
+const IDLE_S = 30;      // s with no input; 0 turns it off
 const ENTRY_S = 1.5;    // s: the ease from the hub's camera into the first shot
 const RETURN_S = 0.5;   // s: any input glides back to the hub's camera in this time (and the exposure with it); the input still does what it does
 const DIP_S = 0.8;      // s: a dip through dark, half out and half in, on a cut marked dip
@@ -32,23 +32,23 @@ const SHOTS = [
   { name: 'the lit bay, established', lens: 24, dur: 8, kind: 'wide', ev: 0, evNight: 0,
     cam: [['bay', 0, 'half-3', 1.6], ['bay', 0, 'half-5', 1.6]], look: [['bay', 0, 'rr', 0.9], ['bay', 0, 'rr', 0.9]] },
   { name: 'out through the planting to the city', lens: 50, dur: 7, kind: 'mid', out: true, ev: -1, evNight: 0.5,
-    cam: [['sun', 165, 'edge-8', 2.4], ['sun', 165, 'edge-7', 2.4]], look: [['sun', 165, 'edge+60', 0.6], ['sun', 165, 'edge+60', 0.6]] },
+    cam: [['room', 71.67, 38.35, 3.2], ['room', 68.88, 39.02, 3.2]], look: [['room', 74.48, 560.45, 24], ['room', 74.28, 560.98, 24]] },   // fixed to the room, between the outer row and the parapet
   { name: 'a capital and the coffers', lens: 85, dur: 6, kind: 'close', ev: 0, evNight: 0,   // a column of the outer grid, 2.6 m in from half (x -16.2, z 27 in the room of seven at 16.13 m)
     cam: [['room', 120.96, 'half-12.6', 1.6], ['room', 120.36, 'half-12.6', 1.6]], look: [['room', 120.96, 'half-2.64', 6.0], ['room', 120.96, 'half-2.64', 6.0]] },
   { name: 'out between the columns', lens: 50, dur: 7, kind: 'mid', out: true, ev: -1, evNight: 0.5,
-    cam: [['sun', 90, 'edge-9', 1.0], ['sun', 95, 'edge-9', 1.0]], look: [['sun', 90, 'edge+80', 2.4], ['sun', 95, 'edge+80', 2.4]] },
+    cam: [['sun', 90, 'edge-7', 3.4], ['sun', 95, 'edge-7', 3.4]], look: [['sun', 90, 'edge+600', 40], ['sun', 95, 'edge+600', 40]] },
   { name: 'the ramp, from the floor', lens: 24, dur: 9, kind: 'wide', ev: 0, evNight: 0,
     cam: [['bay', 160, 'rr-4', 0.6], ['bay', 175, 'rr-4', 0.6]], look: [['room', 0, 0, 4.2], ['room', 0, 0, 4.2]] },
   { name: 'leaves against the sun', lens: 85, dur: 6, kind: 'close', ev: -0.5, evNight: 0,
     cam: [['sun', -20, 'edge-5.5', 1.3], ['sun', -18.5, 'edge-5.5', 1.3]], look: [['sun', -20, 'edge-0.8', 1.7], ['sun', -18.5, 'edge-0.8', 1.7]] },
   { name: 'out: shafts toward the sun', lens: 28, dur: 7, kind: 'wide', out: true, ev: -1, evNight: 0.5,
-    cam: [['sun', 0, 'edge-12', 0.6], ['sun', 0, 'edge-12', 1.3]], look: [['sun', 0, 'edge+40', 2.2], ['sun', 0, 'edge+40', 3.0]] },
+    cam: [['sun', 0, 'edge-10', 2.2], ['sun', 0, 'edge-10', 3.6]], look: [['sun', 0, 'edge+300', 22], ['sun', 0, 'edge+300', 30]] },
   { name: 'up the ramp', lens: 40, dur: 9, kind: 'mid', dip: true, ev: 0, evNight: 0,
     cam: [['room', 100, 'ramp', 'deck+1.5'], ['room', 130, 'ramp', 'deck+1.5']], look: [['room', 135, 'ramp', 'deck+1.0'], ['room', 165, 'ramp', 'deck+1.0']] },
   { name: 'crane over the ring', lens: 24, dur: 8, kind: 'wide', ev: 0, evNight: 0,
     cam: [['bay', 150, 'rampOut+2.5', 1.2], ['bay', 150, 'rampOut+2.5', 3.6]], look: [['bay', 150, 'rr+4', 0.6], ['bay', 150, 'rr+4', 0.2]] },
   { name: 'out: the fins, compressed', lens: 135, dur: 7, kind: 'close', out: true, dip: true, ev: -2, evNight: 0.5,
-    cam: [['sun', -6, 'edge-22', 2.2], ['sun', -3, 'edge-22', 2.2]], look: [['sun', -6, 'edge', 3.8], ['sun', -3, 'edge', 3.8]] },
+    cam: [['room', -41.51, 18.11, 4], ['room', -40.28, 18.56, 4]], look: [['room', -88.89, 700.13, 20], ['room', -88.84, 700.14, 20]] },   // fixed to the room, down the gap between two outer columns and two fins
   { name: 'the ring, low', lens: 35, dur: 6, kind: 'mid', ev: 0, evNight: 0,
     cam: [['bay', 80, 'rr+5', 0.45], ['bay', 70, 'rr+5', 0.45]], look: [['bay', 20, 'rr', 0.7], ['bay', 10, 'rr', 0.7]] },
   { name: 'the lit bay, face on', lens: 40, dur: 7, kind: 'mid', ev: 0, evNight: 0,
