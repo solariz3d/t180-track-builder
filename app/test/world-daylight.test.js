@@ -47,3 +47,20 @@ test('a date that is not a date throws, loudly', () => {
   assert.throws(() => lightAt(new Date('not a date')), /daylight: not a date/);
   assert.throws(() => lightAt('2026-12-14'), /daylight: not a date/);
 });
+
+// (L365 O, addendum 1's fix) the files this stage changed load in the page as ES MODULES (world.js imports them), and a module is parsed whole and
+// strict: b0bf1fa shipped solar_carpark.js with a `//` comment mid-line that swallowed the `}) };` closing W.solar, and the world failed to load
+// ("Unexpected identifier 'place'") while `node --check` on the .js passed. Each is parsed here as the browser parses it (vm.SourceTextModule needs
+// --experimental-vm-modules, so a child node checks a .mjs copy, which node always parses as a module)
+test('the stage\'s world files parse as ES modules, as the page imports them', () => {
+  const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), { spawnSync } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'world-parse-'));
+  try {
+    for (const f of ['solar_carpark.js', 'solar_bake.js', 'daylight.js']) {
+      const copy = path.join(dir, f.replace(/\.js$/, '.mjs'));
+      fs.copyFileSync(path.join(__dirname, '../home/world/themes', f), copy);
+      const r = spawnSync(process.execPath, ['--check', copy], { encoding: 'utf8' });
+      assert.equal(r.status, 0, `${f} does not parse as a module:\n${(r.stderr || '').split('\n').slice(0, 4).join('\n')}`);
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

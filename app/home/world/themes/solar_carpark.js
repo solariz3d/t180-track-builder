@@ -626,7 +626,7 @@ export async function build(ctx) {
     digest: () => { let h = 2166136261 >>> 0; for (const a of [visTex.image.data, plTex.image.data]) for (let k = 0; k < a.length; k++) h = Math.imul(h ^ a[k], 16777619) >>> 0;   // FNV-1a over the maps shown (the parity check)
       return { maps: h.toString(16), bayV: bayV.map((v) => +v.toFixed(4)), fading: !!fade, baking: !!baking }; },
     info: () => ({ rr: +rr.toFixed(2), half: +HALF.toFixed(2), cols: cols.length, fins: fins.length, helix: helix ? HR : 0, ramp: rampM, planters: planters.length, leaves: L.length,
-      bake: { half: +F.HALF.toFixed(2), well: +F.WELL.toFixed(2), bayR: F.bays.map(([x, z]) => +Math.hypot(x, z).toFixed(2)), visN: F.VIS_N, plW: F.PL_W, bounceN: F.BN, bounceR: F.BR, helixR: +(F.HR * 0.8).toFixed(2) },   // what the bakes were sized to (the room's own) bayVis: bayV.map((v) => +v.toFixed(2)), sky: skyInfo() }) };
+      bake: { half: +F.HALF.toFixed(2), well: +F.WELL.toFixed(2), bayR: F.bays.map(([x, z]) => +Math.hypot(x, z).toFixed(2)), visN: F.VIS_N, plW: F.PL_W, bounceN: F.BN, bounceR: F.BR, helixR: +(F.HR * 0.8).toFixed(2) }, bayVis: bayV.map((v) => +v.toFixed(2)), sky: skyInfo() }) };   // bake: what the bakes were sized to (the room's own)
   const place = () => {
     keep();
     w.place(); const i = chosen(); sun.intensity = SUN_CAR * uSunUp.value * (0.25 + 0.75 * (bayV[i] || 0));
