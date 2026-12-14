@@ -28,7 +28,7 @@ import * as og from './og.js';
 import { ringRadius, frameAt, slotPhi, toWorld, buildSlot, CAM_LOCAL, TARGET_LOCAL, R as TT_R, H as TT_H } from '../ringlayout.js';
 const { Fn, If, Loop, Discard, uniform, float, vec2, vec3, uv, positionWorld, cameraPosition, normalize, normalWorld, dot, abs, fract, floor, sin, length,
   smoothstep, mix, pow, texture, hash, mx_noise_float, atan, positionWorldDirection, exp, max, min, select, attribute, screenCoordinate,
-  interleavedGradientNoise, step, positionLocal, lights: lightsOf } = TSL;
+  interleavedGradientNoise, step, positionLocal, fwidth, vec4, lights: lightsOf } = TSL;
 
 export const lens = { ...og.lens };
 export const load = og.load;
@@ -45,6 +45,13 @@ const BOUNCE = 0.5, HAZE_K = 0.005, ENV = 0.7;         // the sunlit floor's war
 const STEPS = 24;                                      // the beams' march
 const HELIX_MAX = 7.5, FTF = CEIL + SLAB_T;            // m: the ramp's outer radius at most; floor to floor
 const VIS_N = 512, PL_W = 1024, PL_H = 128;            // the shadow map's size; the planting map's, per open edge
+// L365 E, the shimmer (his 00:31 go; plan part 2): the scene pass drawn with SAMPLES samples (world.js reads the theme's `samples`), so the leaves' cut
+// is alpha-to-coverage (no hard Discard edge to crawl in a glide) and the room's thin geometry (fins, rods, rails, masts) is anti-aliased with it.
+// 0 is the old hard cut, the leaves' detail still faded by size.
+const SAMPLES = 4;
+// a 1-D line of half-width w at signed distance x, box-filtered over the pixel's footprint f (fwidth of x): its coverage, 0..1, so a line thinner
+// than a pixel fades instead of popping on and off; past a whole period on one pixel (f over 0.5..1 of the period) it tends to its mean, 2w
+const pulse = (x, w, f) => { const h = f.max(1e-5).mul(0.5); return min(x.add(h), w).sub(max(x.sub(h), -w)).max(0).div(h.mul(2)).min(1); };
 const BAY_BAR = 0xe6fff2, BAY_ACC = 0x48d6a0;          // pass 2: the bay's own light, a cool tube white over the car, a leaf green on its blades and rings
 
 const rng = (s) => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -449,7 +456,9 @@ export async function build(ctx) {
       const trowel = mx_noise_float(vec3(P.x.mul(1.6).add(P.z.mul(0.9)), P.z.mul(1.6).sub(P.x.mul(0.9)), 6.1)).mul(0.05), agg = mx_noise_float(vec3(P.xz.mul(9), 8.8)).mul(0.035);
       const stain = smoothstep(0.55, 0.85, mx_noise_float(vec3(P.xz.mul(0.55), 3.9)).mul(0.5).add(0.5)).mul(0.28);   // oil and damp
       const n = float(HALF).sub(max(abs(P.x), abs(P.z))), s = select(abs(P.x).greaterThan(abs(P.z)), P.z, P.x);
-      const stall = step(fract(s.div(2.6)).sub(0.5).abs(), 0.022).mul(smoothstep(1.85, 1.9, n)).mul(fallTo(6.8, 6.85, n)).add(step(abs(n.sub(6.85)), 0.05));
+      // the stall lines (L365: box-filtered, so the far ones fade into the concrete instead of crawling; a hard step before)
+      const sp = s.div(2.6), fs = fwidth(sp), across = mix(pulse(fract(sp).sub(0.5), 0.022, fs), float(0.044), smoothstep(0.5, 1.0, fs));
+      const stall = across.mul(smoothstep(1.85, 1.9, n)).mul(fallTo(6.8, 6.85, n)).add(pulse(n.sub(6.85), 0.05, fwidth(n)));
       const corner = step(HALF - 6, min(abs(P.x), abs(P.z)));
       const paint = stall.mul(float(1).sub(corner)).mul(smoothstep(0.35, 0.6, mx_noise_float(vec3(P.xz.mul(1.3), 5.5)).add(0.6)));
       const conc = vec3(0.34, 0.325, 0.3).mul(tone.add(slab).add(trowel).add(agg)).mul(float(1).sub(tyre.mul(0.12)).sub(stain)).mul(joint);
@@ -470,15 +479,28 @@ export async function build(ctx) {
       X.crossVectors(Y, Z).normalize(); M.makeBasis(X.multiplyScalar(l[9]), Y.multiplyScalar(l[10]), Z).setPosition(P.set(l[0], l[1], l[2])); im.setMatrixAt(i, M);
       at.set([l[11], l[12], Math.min(1, l[13]), r()], i * 4); });
     geo.setAttribute('aLeaf', new THREE.InstancedBufferAttribute(at, 4));
-    im.material.colorNode = Fn(() => {
-      const a = attribute('aLeaf', 'vec4'), kind = a.x, tone = a.y, ao = a.z, sd = a.w, p = uv(), x = p.x.sub(0.5).abs().mul(2), y = p.y;
+    // the cut: > 0 inside the kind's outline and outside its bite (L365: the teeth and the bite fade below what a pixel can show, by the leaf's length
+    // on screen in pixels); built by both the colour (its Discard) and, with SAMPLES, the opacity (its coverage, alpha-to-coverage)
+    const cutOf = () => {
+      const a = attribute('aLeaf', 'vec4'), kind = a.x, sd = a.w, p = uv(), x = p.x.sub(0.5).abs().mul(2), y = p.y;
+      const px = float(1).div(max(fwidth(y), 1e-5));
       const ov = pow(sin(pow(y, float(0.85)).mul(Math.PI)).max(0), float(0.8));
       const strap = smoothstep(0.0, 0.1, y).mul(float(1).sub(pow(y, float(5))));
       const ht = pow(sin(y.mul(0.85).add(0.15).mul(Math.PI)).max(0), float(0.6)).mul(fallTo(0.0, 0.16, y).mul(0.25).add(1)).mul(smoothstep(0.0, 0.1, y.add(x.mul(0.12))));
-      const serr = float(1).sub(abs(sin(y.mul(38).add(sd.mul(20)))).mul(0.07).mul(step(kind, 0.5)));
+      const serr = float(1).sub(abs(sin(y.mul(38).add(sd.mul(20)))).mul(0.07).mul(step(kind, 0.5)).mul(smoothstep(30, 60, px)));
       const wv = select(kind.lessThan(0.5), ov, select(kind.lessThan(1.5), strap, ht)).mul(serr);
-      const bite = step(0.86, sd).mul(step(length(vec2(x.sub(0.9), y.sub(sd.mul(3).fract().mul(0.6).add(0.2)))), 0.22));
-      If(x.greaterThan(wv).or(bite.greaterThan(0.5)), () => { Discard(); });
+      const biteOn = step(0.86, sd).mul(smoothstep(16, 32, px)), bd = length(vec2(x.sub(0.9), y.sub(sd.mul(3).fract().mul(0.6).add(0.2))));
+      return min(wv.sub(x), bd.sub(biteOn.mul(0.22)).add(float(1).sub(biteOn)));
+    };
+    // the pixel's share inside the cut's edge, as a share of the samples the card's own triangle already covers (MSAA counts the card's edge itself:
+    // without the division a small leaf, mostly card edge, was thinned twice, lighter than its 2x-supersampled picture in E's L365 clips)
+    const cardOf = () => { const p = uv(), x = p.x.sub(0.5).abs().mul(2), y = p.y, e1 = (d) => d.div(fwidth(d).max(1e-5)).add(0.5).clamp(0, 1);
+      return e1(float(1).sub(x)).mul(e1(min(y, float(1).sub(y)))).max(0.125); };
+    const covOf = (e) => e.div(fwidth(e).max(1e-5)).add(0.5).clamp(0, 1).div(cardOf()).min(1);
+    if (SAMPLES) { im.material.alphaToCoverage = true; im.material.opacityNode = Fn(() => covOf(cutOf()))(); }
+    im.material.colorNode = Fn(() => {
+      const a = attribute('aLeaf', 'vec4'), tone = a.y, ao = a.z, sd = a.w, kind = a.x, p = uv(), x = p.x.sub(0.5).abs().mul(2), y = p.y, e = cutOf();
+      If(SAMPLES ? covOf(e).lessThanEqual(0) : e.lessThan(0), () => { Discard(); });
       const P = positionWorld, Nn = facing(P);
       const base = mix(mix(vec3(0.012, 0.03, 0.012), vec3(0.04, 0.062, 0.02), tone), vec3(0.07, 0.06, 0.022), step(0.93, tone).mul(0.7));   // dark, low-saturation greens, a few yellowing
       const blue = select(kind.lessThan(1.5), float(1), float(0.85)), vein = float(1).add(fallTo(0.0, 0.06, x).mul(0.35)).add(fallTo(0.0, 0.03, abs(fract(y.mul(7).add(x.mul(2.2))).sub(0.5))).mul(0.08));
@@ -530,5 +552,7 @@ export async function build(ctx) {
     else { camera.position.set(tg[0] + (cam[0] - tg[0]) * 0.42, 2.35, tg[2] + (cam[2] - tg[2]) * 0.42); camera.lookAt(tg[0], 0.55, tg[2]); camera.fov = 32; }
     camera.updateProjectionMatrix();
   };
-  return { ...w, place };
+  // L365: the samples the scene pass is drawn with (world.js), and the frame's alpha held at 1 (alpha-to-coverage leaves an edge's resolved alpha
+  // under 1, which the page's black would show through)
+  return { ...w, place, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
 }
