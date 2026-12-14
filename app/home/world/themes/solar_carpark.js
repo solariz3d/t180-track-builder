@@ -25,12 +25,13 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import * as og from './og.js';
+import { OUT, TODS, todOf, sunTravel, buildOutside } from '../outside/looks.js';   // L365 part 7a (C, scratch c-l365-outside, LOOKS ONLY): the outside's looks, opt-in by ?outside=
 import { ringRadius, frameAt, slotPhi, toWorld, buildSlot, CAM_LOCAL, TARGET_LOCAL, R as TT_R, H as TT_H } from '../ringlayout.js';
 const { Fn, If, Loop, Discard, uniform, float, vec2, vec3, uv, positionWorld, cameraPosition, normalize, normalWorld, dot, abs, fract, floor, sin, length,
   smoothstep, mix, pow, texture, hash, mx_noise_float, atan, positionWorldDirection, exp, max, min, select, attribute, screenCoordinate,
   interleavedGradientNoise, step, positionLocal, lights: lightsOf } = TSL;
 
-export const lens = { ...og.lens };
+export const lens = OUT ? { ...og.lens, far: 12000 } : { ...og.lens };   // a look's outside reaches 9 km
 export const load = og.load;
 
 // ---- the constants ----
@@ -38,10 +39,11 @@ const EDGE_OUT = 18;                                   // m from the ring's circ
 const CEIL = 7.4, EDGE_B = 6.5, SLAB_T = 0.45;         // m: the soffit; the bottom of the edge and grid beams (the opening's top); the slab
 const PAR_H = 1.1, COL_W = 1.05;                      // m: the parapet's top; a column's width (the column grid, GRID, is the slab's: build)
 const FIN_W = 0.6, FIN_D = 1.6, FIN_PITCH = 5.3;       // m: the facade fins, across, deep, and their pitch (rounded to fit an edge)
-const SUN = new THREE.Vector3(0.41, -0.19, 0.89).normalize();   // the sun's travel: about 11 deg up, in through the far (-z) side and a little the -x
-const SUN_COL = [1.0, 0.72, 0.44], SUN_I = 4.0, SUN_AIR = 0.022, SUN_CAR = 1.3;   // its colour; on a face square to it; the air's glow per m; the car's accent
-const AMB = 0.095, OPEN_GAIN = 3.2, OPEN_L = 9;        // the core's sky light; how much more at an open edge; its fall-off inward (m)
-const BOUNCE = 0.5, HAZE_K = 0.005, ENV = 0.7;         // the sunlit floor's warm bounce; the haze per m; the environment's share
+const TODV = todOf();   // L365 part 7a (C, scratch): ?tod=noon|dusk|night sets the sun by hand for the looks' stills (outside/looks.js TODS); without it, as before
+const SUN = TODV ? sunTravel(TODV.el) : new THREE.Vector3(0.41, -0.19, 0.89).normalize();   // the sun's travel: about 11 deg up, in through the far (-z) side and a little the -x
+const SUN_COL = TODV ? TODV.sunCol : [1.0, 0.72, 0.44], SUN_I = TODV ? TODV.I : 4.0, SUN_AIR = TODV ? TODV.air : 0.022, SUN_CAR = TODV ? TODV.car : 1.3;   // its colour; on a face square to it; the air's glow per m; the car's accent
+const AMB = TODV ? TODV.amb : 0.095, OPEN_GAIN = 3.2, OPEN_L = 9;        // the core's sky light; how much more at an open edge; its fall-off inward (m)
+const BOUNCE = 0.5 * (TODV ? TODV.bounce : 1), HAZE_K = 0.005, ENV = 0.7;         // the sunlit floor's warm bounce; the haze per m; the environment's share
 const STEPS = 24;                                      // the beams' march
 const FTF = CEIL + SLAB_T;                             // m: floor to floor
 // L365, THE RAMP A CAR COULD DRIVE (his 00:31: "Too thin and too steep for a car to drive up that"; the plan's "Amended on L" and the local guides it
@@ -319,7 +321,7 @@ export async function build(ctx) {
   const lightOf = (alb, P, Nn) => { const vS = sunVis(P.add(Nn.mul(0.15)));
     return alb.mul(skyLight(P, Nn).add(bounce(P, Nn)).mul(aoAt(P)).add(sunCol.mul(SUN_I).mul(dot(Nn, toSun).max(0)).mul(vS))); };
   // HAZE: the room fades toward a pale air with distance, the open air brighter
-  const hazeCol = vec3(0.16, 0.165, 0.175);
+  const hazeCol = vec3(0.16, 0.165, 0.175).mul(TODV ? TODV.haze : 1);
   const haze = (col, P) => mix(col, hazeCol, float(1).sub(exp(length(P.sub(cameraPosition)).mul(-HAZE_K))));
   const shade = (alb, withAir = true) => Fn(() => { const P = positionWorld, Nn = facing(P), c = haze(lightOf(alb(P, Nn), P, Nn), P); return withAir ? c.add(air(P)) : c; })();
 
@@ -566,6 +568,8 @@ export async function build(ctx) {
     c = select(el.lessThan(band(70, 0.055, -0.004, 3).sub(0.01)), mix(hor, slate.mul(vec3(0.9, 1.05, 0.9)), 0.82), c);
     return c;
   })();
+  // L365 part 7a (C, scratch): a look's outside by ?outside=<look> (outside/looks.js), its sky over the one above; its meshes are in the capture below
+  const outside = OUT ? await buildOutside(OUT, { scene, toSun: SUN.clone().negate(), tod: TODV || TODS.dusk }) : null;
   // THE PAINT REFLECTS THE ROOM: one capture from inside, between the ring and the ramp near slot 0, made a PMREM once (og's MRT meshes hidden: a
   // material with its own mrtNode cannot draw into the capture's one target)
   const hid = []; scene.traverse((o) => { if (o.isMesh && o.visible && o.material && o.material.mrtNode) hid.push(o); });
@@ -578,7 +582,7 @@ export async function build(ctx) {
 
   // ---- the stills' views (W.solar), over the glide's place ----
   let view = null;
-  W.solar = { view: (m) => { view = m || null; }, info: () => ({ rr: +rr.toFixed(2), half: +HALF.toFixed(2), cols: cols.length, fins: fins.length, helix: helix ? HR : 0, ramp: rampM, planters: planters.length, leaves: L.length, bayVis: bayV.map((v) => +v.toFixed(2)) }) };
+  W.solar = { view: (m) => { view = m || null; }, info: () => ({ rr: +rr.toFixed(2), half: +HALF.toFixed(2), cols: cols.length, fins: fins.length, helix: helix ? HR : 0, ramp: rampM, planters: planters.length, leaves: L.length, outside: outside ? outside.info : null, bayVis: bayV.map((v) => +v.toFixed(2)) }) };
   const place = () => {
     w.place(); const i = chosen(); sun.intensity = SUN_CAR * (0.25 + 0.75 * (bayV[i] || 0));
     if (!view) return;
