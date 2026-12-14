@@ -67,6 +67,10 @@ export const SHARP = 1;             // cars either side of the chosen one that w
 export const SMALL_SIDE = 1024;     // px, the small copy's longest side (4096 x 4096 x 32-bit: 67.1 MB -> 4.2 MB)
 const SMALL = '\u0001small';        // a small set's skin id in the cache (carcache.js keys a skin by its id; this byte is in no folder name)
 const DRAWN_WHOLE = 2;        // frames the world draws once its load is whole before the intro may let go (W.drawnWhole)
+// L365 stage 6b (his 04:53, "lets do this right"): three compiles in slices and gives the frame back after each (vendor/three/PATCHES.md, patch 3). Its own
+// 8 ms is right under the intro, where no frame of the world is seen and the load should be quick; once the world is shown, a slice has to fit beside
+// the frame's own work inside one refresh (4.2 ms at 240 Hz), or every frame of a compile is a late one: the stutter at a car change and after the lift
+const COMPILE_SHOWN_MS = 1.5;   // ms a compile works per frame once the world is shown (W.drawnWhole)
 const WHOLE_CAP_MS = 15000;   // ms, the longest the loop waits for the whole load before it draws (intro.js CAP_MS, the intro's own cap)
 
 // ---- textures: a car texture's bytes (DDS from the kn5 or a skin, or a skin's png/jpg) to a three texture, block-compressed where it can ----
@@ -316,9 +320,9 @@ class T180World extends HTMLElement {
 
     const isNear = (i) => { const d = Math.abs(i - chosen) % N; return Math.min(d, N - d) <= SHARP; };
     // the chosen car and SHARP either side in their full pictures: a car wearing its small set (or not placed yet) is read in full and swapped
-    const sharpen = () => {   // the reads' promise: W.sharpDone after the open (the intro covers it, L330); a glide's call need not wait on it
+    const sharpen = (span = SHARP) => {   // the reads' promise: W.sharpDone after the open (the intro covers it, L330); a glide's call need not wait on it
       const reads = [];
-      for (let d = -SHARP; d <= SHARP; d++) {
+      for (let d = -span; d <= span; d++) {
         const sl = slots[((chosen + d) % N + N) % N]; if (!sl.car) continue;
         const skin = sl.placed ? sl.skin : skinFor(sl); if (sl.placed && sl.sharp && sl.skin === skin) continue;
         reads.push(wear(sl, skin, true).catch((e) => failedCar(sl, e)));
@@ -344,10 +348,15 @@ class T180World extends HTMLElement {
     for (const k of ['pointerdown', 'pointermove', 'wheel', 'keydown']) { window.addEventListener(k, heard, heardOpts); this._cleanup.push(() => window.removeEventListener(k, heard, heardOpts)); }
     // every car change (W.go, the pick from the home state below) comes here: an orbited camera goes home first (orb.choose waits, and the tick lets the
     // change through on the frame the orbit reaches 0), so the glide starts from the world's own camera and the pivot never jumps to the new car mid-orbit
+    let sharpDue = 0;   // a glide's neighbours still to sharpen once it lands: ticks counted since the change (L365 stage 6)
     const goNow = (i) => {
       // (sharpen, once chosen is i, places the car if it was not yet, in its full pictures, while the glide runs)
       if (this.reduce.matches) { chosen = i; theme.cut(i); sharpen(); return; }
-      theme.go(i); chosen = i; sharpen();
+      // L365 stage 6 (his 04:17: "when changing cars in reflection point, there is a noticible hitch in frame rate huge ugly stutter"): a glide
+      // sharpens only the car it flies TO, and only if that one is not sharp yet; its NEIGHBOURS wait for the landing (tick, below). A neighbour worn again
+      // is new materials, which a world compiles again (reflection.js compileAgain: 40-100 meshes, 144-367 ms of three's compile in 8 ms slices), and at
+      // the start of the flight that was 12-27 frames of 12-17 ms on a 4.2 ms display (A's trace, p-l365-load-A_2026-12-14.md stage 6)
+      theme.go(i); chosen = i; sharpen(0); sharpDue = 1;
     };
     const go = (i) => {
       idle.input();   // a car chosen from anywhere ends the idle loop, and the glide starts from where its camera is
@@ -363,6 +372,7 @@ class T180World extends HTMLElement {
     const tick = (dt) => {
       const home = orb.step(dt); if (home !== null) goNow(home);   // the orbit reached home: the waiting car change goes now
       theme.tick(dt);
+      if (sharpDue && sharpDue++ > 2 && !theme.moving()) { sharpDue = 0; sharpen(); }   // the glide landed: its neighbours in their full pictures now (goNow)
       const sl = slots[chosen], now = performance.now();
       if (chosen !== turnPrev) { turnPrev = chosen; turner.chose(sl.angle, now); }
       sl.angle = turner.step(sl.angle, dt, now);
@@ -494,6 +504,7 @@ class T180World extends HTMLElement {
     // go 15 ms before the 231 ms it cost), or a second after it is whole where no frame is drawn (a hidden window)
     let whole = false, drawn = 0, drawnDone = null;
     W.drawnWhole = new Promise((r) => { drawnDone = r; });
+    W.drawnWhole.then(() => { renderer.compileYieldInterval = COMPILE_SHOWN_MS; });   // shown from here on: short slices (COMPILE_SHOWN_MS)
     const loop = this._loop = createFrameLoop({ raf: (f) => requestAnimationFrame(f), caf: (i) => cancelAnimationFrame(i), now: () => performance.now(), alive: () => this.isConnected,
       frame: (dt) => { if (whole && this.isActive() && document.visibilityState === 'visible' && this.clientWidth > 0) { tick(dt); render(); if (++drawn === DRAWN_WHOLE) done().then(drawnDone, drawnDone); } } });
     this._stopLoop = () => loop.stop();

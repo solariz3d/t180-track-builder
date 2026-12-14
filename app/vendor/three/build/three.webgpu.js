@@ -22279,6 +22279,8 @@ const _vector4 = /*@__PURE__*/ new Vector4();
 const _shadowSide = { [ FrontSide ]: BackSide, [ BackSide ]: FrontSide, [ DoubleSide ]: DoubleSide };
 
 // The time in milliseconds an async compilation works before it yields to the main thread.
+// T-180 patch, L365, his yes 2026-12-14 04:53 (app/vendor/three/PATCHES.md, patch 3): now only the default of
+// Renderer.compileYieldInterval, which the scheduler reads each time it asks.
 const _compileYieldInterval = 8;
 
 // The maximum number of pipelines an async compilation creates at the same time.
@@ -22294,8 +22296,11 @@ const _maxCompilingPipelines = 16;
  */
 class CompileScheduler {
 
-	constructor() {
+	// T-180 patch, L365, his yes 2026-12-14 04:53 (app/vendor/three/PATCHES.md, patch 3): the renderer whose
+	// compileYieldInterval is the time budget; with none, three's own 8 ms.
+	constructor( renderer = null ) {
 
+		this.renderer = renderer;
 		this.lastYieldTime = performance.now();
 
 	}
@@ -22307,7 +22312,12 @@ class CompileScheduler {
 	 */
 	needsYield() {
 
-		return performance.now() - this.lastYieldTime >= _compileYieldInterval;
+		// T-180 patch, L365, his yes 2026-12-14 04:53 (app/vendor/three/PATCHES.md, patch 3): read at each ask, so a compile already
+		// running follows a change. Anything that is not a number of 0 or more is three's own 8 ms.
+		const own = this.renderer !== null ? this.renderer.compileYieldInterval : undefined;
+		const interval = typeof own === 'number' && own >= 0 ? own : _compileYieldInterval;
+
+		return performance.now() - this.lastYieldTime >= interval;
 
 	}
 
@@ -22989,6 +22999,10 @@ class Renderer {
 		 */
 		this._compilationPromises = null;
 
+		// T-180 patch, L365, his yes 2026-12-14 04:53 (app/vendor/three/PATCHES.md, patch 3): the time in milliseconds an async
+		// compilation (compileAsync, compileComputeAsync) works before it yields to a frame. Set it at any time.
+		this.compileYieldInterval = _compileYieldInterval;
+
 		/**
 		 * The state of the current precompilation in `compileAsync()`.
 		 * `null` when the renderer is not precompiling.
@@ -23428,7 +23442,7 @@ class Renderer {
 		const total = compilationPromises.length;
 		let loaded = 0;
 
-		const scheduler = new CompileScheduler();
+		const scheduler = new CompileScheduler( this );   // T-180 patch, L365 (PATCHES.md, patch 3)
 		const compilingPipelines = new Set();
 
 		const onLoaded = () => {
@@ -23651,7 +23665,7 @@ class Renderer {
 		const total = computeList.length;
 		let loaded = 0;
 
-		const scheduler = new CompileScheduler();
+		const scheduler = new CompileScheduler( this );   // T-180 patch, L365 (PATCHES.md, patch 3)
 		const compilingPipelines = new Set();
 
 		const onLoaded = () => {
