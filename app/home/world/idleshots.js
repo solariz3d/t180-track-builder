@@ -38,7 +38,7 @@ const SHOTS = [
   { name: 'out between the columns', lens: 50, dur: 7, kind: 'mid', out: true, ev: -1, evNight: 0.5,
     cam: [['sun', 90, 'edge-9', 1.0], ['sun', 95, 'edge-9', 1.0]], look: [['sun', 90, 'edge+80', 2.4], ['sun', 95, 'edge+80', 2.4]] },
   { name: 'the ramp, from the floor', lens: 24, dur: 9, kind: 'wide', ev: 0, evNight: 0,
-    cam: [['bay', 192, 'rr-3.5', 0.6], ['bay', 207, 'rr-3.5', 0.6]], look: [['room', 0, 0, 4.2], ['room', 0, 0, 4.2]] },
+    cam: [['bay', 160, 'rr-4', 0.6], ['bay', 175, 'rr-4', 0.6]], look: [['room', 0, 0, 4.2], ['room', 0, 0, 4.2]] },
   { name: 'leaves against the sun', lens: 85, dur: 6, kind: 'close', ev: -0.5, evNight: 0,
     cam: [['sun', -20, 'edge-5.5', 1.3], ['sun', -18.5, 'edge-5.5', 1.3]], look: [['sun', -20, 'edge-0.8', 1.7], ['sun', -18.5, 'edge-0.8', 1.7]] },
   { name: 'out: shafts toward the sun', lens: 28, dur: 7, kind: 'wide', out: true, ev: -1, evNight: 0.5,
