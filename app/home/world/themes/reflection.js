@@ -584,29 +584,37 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     return MIR.feedback(scenePass, col);
   }
 
-  // ---- after the open: every car's place taken (its environment), and every car's copies compiled as the scene pass draws them, one at a time,
-  // once the core's own streaming of the cars is done (its compiles and these must not overlap: both point the renderer at the scene pass) ----
-  const idle = () => new Promise((r) => setTimeout(r, 0));
-  async function compileCar(i) {
-    const rec = S[i]; if (!rec.group || rec.compiled === rec.vars || !scenePassRef) return;
-    const g = new THREE.Group(), tw = new THREE.Group(); tw.scale.y = -1; g.add(tw);
+  // the pieces a car's copies are drawn as: each a copy sharing its geometry and material, mirrored where it is drawn mirrored (m: under the twin's flip)
+  function piecesOf(rec) {
+    const out = [];
     for (const v of rec.vars.values()) for (const o of rec.group.children) if (o.isMesh && o.material === v.up) {
-      const a = new THREE.Mesh(o.geometry, v.up), b = new THREE.Mesh(o.geometry, v.dn); a.frustumCulled = b.frustumCulled = false; g.add(a); tw.add(b); break; }
+      const a = new THREE.Mesh(o.geometry, v.up), b = new THREE.Mesh(o.geometry, v.dn); a.frustumCulled = b.frustumCulled = false; out.push({ o: a, m: false }, { o: b, m: true }); break; }
     // L361 switch (his 00:48: "i swear the first time swapping cars in reflection point, it stutters"): and MIRROR's for this car, its trail's echoes, their
     // smoke and its aura (mirror.js wear: each car's own, its wheels in them), first drawn in the flight's first frame: E's trace, the echoes' build and
-    // pipeline in that frame, 264-372 ms on the first switch. Each a copy sharing its geometry and material, mirrored where it is drawn mirrored
+    // pipeline in that frame, 264-372 ms on the first switch
     if (rec.mir) { rec.mir.echo.updateMatrixWorld(true);
-      const add = (o) => { const c = o.clone(false); c.frustumCulled = false; (o.matrixWorld.determinant() < 0 ? tw : g).add(c); };
+      const add = (o) => { const c = o.clone(false); c.frustumCulled = false; out.push({ o: c, m: o.matrixWorld.determinant() < 0 }); };
       rec.mir.echo.traverse((o) => { if (o.isMesh && o.material) add(o); }); for (const a of rec.mir.auraMeshes) add(a); }
-    g.updateMatrixWorld(true);
+    return out;
+  }
+  const groupOf = (pieces) => { const g = new THREE.Group(), tw = new THREE.Group(); tw.scale.y = -1; g.add(tw); for (const p of pieces) (p.m ? tw : g).add(p.o); g.updateMatrixWorld(true); return g; };
+  // ---- after the open: every car's place taken (its environment), and every car's copies compiled as the scene pass draws them ----
+  const idle = () => new Promise((r) => setTimeout(r, 0));
+  const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  async function compileCar(i) {
+    const rec = S[i]; if (!rec.group || rec.compiled === rec.vars || !scenePassRef) return;
+    const vars = rec.vars, pieces = piecesOf(rec);
     // the target stays pointed at the scene pass for the whole await, as world.js's compileInPass does: the pipelines read it after an await too (restoring it at
     // the call, L361, built the background's and the echoes' fragments with no output at all: "structures must have at least one member")
     // L362 load: held through the core's count (world.js inPass), so several cars compile at once and beside the core's stream
-    const vars = rec.vars;
-    if (W.inPass) { await W.inPass(() => renderer.compileAsync(g, camera, scene)); rec.compiled = vars; return; }
-    const rt = renderer.getRenderTarget(), m = renderer.getMRT();
-    renderer.setRenderTarget(scenePassRef.renderTarget); renderer.setMRT(scenePassRef.getMRT());
-    try { await renderer.compileAsync(g, camera, scene); rec.compiled = vars; } finally { renderer.setRenderTarget(rt); renderer.setMRT(m); }
+    const one = (g) => {
+      if (W.inPass) return W.inPass(() => renderer.compileAsync(g, camera, scene));
+      const rt = renderer.getRenderTarget(), m = renderer.getMRT();
+      renderer.setRenderTarget(scenePassRef.renderTarget); renderer.setMRT(scenePassRef.getMRT());
+      return renderer.compileAsync(g, camera, scene).finally(() => { renderer.setRenderTarget(rt); renderer.setMRT(m); });
+    };
+    // L362 defer: one call for the car, queued behind any other (world.js inPass); three's own scheduler yields to a frame inside it on a time budget
+    await one(groupOf(pieces)); if (rec.vars === vars) rec.compiled = vars;
   }
   // L361 switch: a car worn again after the warm (a glide sharpens its neighbours, world.js sharpen: their full pictures, new copies) is compiled at
   // once, one at a time, not in the frame that first draws it: E's trace, 20-48 copies built in one frame of the 2nd and 3rd switches, 46-186 ms. A frame
@@ -616,16 +624,25 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
     .catch((e) => console.error(`the Reflection Point could not make car ${i} ready again: ${e && e.message}`)); };
   // L362 load (his 17:22, "it takes a little too long to load the reflection point"): each car is taken as soon as the core has placed it, not after the
   // whole stream, and its copies compile beside the others' (world.js inPass holds the scene pass by count): the captures stay one at a time, between them
+  // L362 defer (the chair's 01:28Z, ruled on E's load hand-back section 5): the lift waits only on the cars NEAR the one shown (NEAR either side, as world.js
+  // SHARP), and the far cars are warmed after it (farWarm): one at a time, the one nearest the car now shown or flown to first, a frame between its
+  // capture and its compile (which three's scheduler slices by time), and no capture under a flight (a capture moves the trail's attachment)
+  const NEAR = 1;
+  const ringD = (a, b) => { const d = Math.abs(a - b) % N; return Math.min(d, N - d); };
   const warmFail = (i) => (e) => console.error(`the Reflection Point could not make car ${i} ready: ${e && e.message}`);
+  const isWarm = (i) => !!envs[i] && !!S[i].compiled && S[i].compiled === S[i].vars;
+  let farLeft = null; const farLog = [];
   async function warm() {
     await idle();
     try { await W.sharpDone; } catch (e) { /* the core reports its own failures (world-car-failed); the warm goes on */ }
     let restIn = false; const rest = Promise.resolve(W.restDone).catch(() => null).then(() => { restIn = true; });
-    const order = Array.from({ length: N }, (_, d) => ((cur + (d % 2 ? (d + 1) / 2 : -d / 2)) % N + N) % N);   // nearest the car shown first
+    const c0 = cur, order = Array.from({ length: N }, (_, d) => ((c0 + (d % 2 ? (d + 1) / 2 : -d / 2)) % N + N) % N);   // nearest the car shown first
+    const near = order.filter((i) => ringD(i, c0) <= NEAR);
+    farLeft = new Set(order.filter((i) => ringD(i, c0) > NEAR));
     const taken = new Set(), jobs = [];
     for (;;) {
       const was = restIn;   // read before the pass: a car placed as the stream ends is still taken by this pass
-      for (const i of order) {
+      for (const i of near) {
         if (disposed()) return;
         if (taken.has(i) || (!S[i].group && !was)) continue;
         while (fl && !disposed()) await new Promise((r) => setTimeout(r, 100));   // never under a flight: its frames come first
@@ -634,13 +651,31 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
         catch (e) { warmFail(i)(e); }
         await idle();
       }
-      if (was || taken.size === N) break;
+      if (was || taken.size === near.length) break;
       await Promise.race([rest, new Promise((r) => setTimeout(r, 50))]);
     }
-    await Promise.all(jobs); await rest;
+    await Promise.all(jobs);
     // a car the core wore again while its copies compiled (a sharpen, a version): compiled again, its new copies (compileCar does nothing for one up to date)
-    await Promise.all(order.map((i) => (disposed() ? null : compileCar(i).catch(warmFail(i)))));
+    await Promise.all(near.map((i) => (disposed() ? null : compileCar(i).catch(warmFail(i)))));
     warmed = true;
+    farWarm(rest).catch((e) => console.error(`the Reflection Point could not warm its far cars: ${e && e.message}`));
+  }
+  async function farWarm(rest) {
+    await Promise.resolve(W.drawnWhole).catch(() => null); await rest;   // after the lift (the intro waits on W.drawnWhole), and every car placed
+    while (farLeft.size && !disposed()) {
+      let i = -1; for (const k of farLeft) if (i < 0 || ringD(k, cur) < ringD(i, cur)) i = k;   // in glide order: nearest the car now shown, or flown to
+      farLeft.delete(i);
+      if (!S[i].group || isWarm(i)) continue;
+      const t0 = performance.now();
+      await nextFrame(); while (fl && !disposed()) await nextFrame();
+      if (disposed()) return;
+      if (!envs[i]) { const c0 = performance.now(); try { captureEnv(i); } catch (e) { warmFail(i)(e); } farLog.push({ i, capMs: +(performance.now() - c0).toFixed(1) }); }
+      await nextFrame();
+      await compileCar(i).catch(warmFail(i));
+      farLog.push({ i, carMs: +(performance.now() - t0).toFixed(1) });
+    }
+    // a far car the core wore again meanwhile: compiled again (compileAgain, one at a time, as after the warm)
+    for (let i = 0; i < N; i++) if (!disposed() && S[i].group && !isWarm(i) && envs[i]) compileAgain(i);
   }
 
   cut(cur);
@@ -649,7 +684,7 @@ export async function build({ renderer, scene, camera, N, slot, slots, chosen, t
   // and synchronous, so no frame sees its changes; what it drew is discarded and the capture taken again with every pipeline ready
   await timed('env', async () => { await renderer.rehearseAsync(() => captureEnv(cur)); envs[cur].dispose(); envs[cur] = null; captureEnv(cur); envNode.value = envs[cur]; });
   cleanup(() => { pmrem.dispose(); MIR.dispose(); TURB.dispose(); floorGeo.dispose(); floorMat.dispose(); for (const rec of S) for (const v of rec.vars.values()) { v.up.dispose(); v.dn.dispose(); } for (const t of envs) if (t) t.dispose(); });
-  W.reflection = { frames, S, mir: MIR, envs: () => envs.filter(Boolean).length, compiled: () => S.filter((r) => r.compiled && r.compiled === r.vars).length, at: () => attachedTo, flight: () => (fl ? +fl.s.toFixed(3) : null), info: () => MIR.info(), flow: () => [+uFlow.value.x.toFixed(2), +uFlow.value.y.toFixed(2)], wake: () => ({ on: +uWake.value.toFixed(2), reach: +uWS[NW - 1].value.toFixed(1), rip: { k: +RIP.k.toFixed(2), vp: +RIP.vp.toFixed(2), cg: +RIP.cg.toFixed(2), v: +uV.value.toFixed(1) }, rec: wakeLast.n, spl: { k: +SPL.k.toFixed(2), vp: +SPL.vp.toFixed(2), cg: +SPL.cg.toFixed(2), rings: wakeLast.rings || 0, reach: +uSPR.value.toFixed(1) } }), cues: { floor: CUE_FLOOR, forms: CUE_FORMS ? FORM_N : 0, motes: CUE_MOTES ? MOTE_N : 0 } };
+  W.reflection = { frames, S, mir: MIR, warm: (i) => isWarm(i), far: () => ({ left: farLeft ? farLeft.size : null, log: farLog }), envs: () => envs.filter(Boolean).length, compiled: () => S.filter((r) => r.compiled && r.compiled === r.vars).length, at: () => attachedTo, flight: () => (fl ? +fl.s.toFixed(3) : null), info: () => MIR.info(), flow: () => [+uFlow.value.x.toFixed(2), +uFlow.value.y.toFixed(2)], wake: () => ({ on: +uWake.value.toFixed(2), reach: +uWS[NW - 1].value.toFixed(1), rip: { k: +RIP.k.toFixed(2), vp: +RIP.vp.toFixed(2), cg: +RIP.cg.toFixed(2), v: +uV.value.toFixed(1) }, rec: wakeLast.n, spl: { k: +SPL.k.toFixed(2), vp: +SPL.vp.toFixed(2), cg: +SPL.cg.toFixed(2), rings: wakeLast.rings || 0, reach: +uSPR.value.toFixed(1) } }), cues: { floor: CUE_FLOOR, forms: CUE_FORMS ? FORM_N : 0, motes: CUE_MOTES ? MOTE_N : 0 } };
 
   // THE CAR WANDERS (his 18:17: "the car only cycles spinning one way, what if it randomly turned the other way every once and a while, or even drove
   // straight for a bit"): the slow turn's rate is a run of spells, each a turn one way, the other way, or straight, for 4 to 11 s, drawn from a seeded
