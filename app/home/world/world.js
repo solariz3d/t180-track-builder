@@ -359,11 +359,17 @@ class T180World extends HTMLElement {
     // out of a compile made later, as a car re-worn after the load is (reflection.js wear)
     const render = () => { const rt = renderer.getRenderTarget(), mrt = renderer.getMRT(); renderer.setRenderTarget(null); renderer.setMRT(null);
       try { pp.render(); } finally { renderer.setRenderTarget(rt); renderer.setMRT(mrt); } };
-    const compileInPass = async (obj) => {   // one object, compiled for the scene pass's target and attachments (as scenePass.compileAsync does for the scene)
-      const rt = renderer.getRenderTarget(), m = renderer.getMRT();
-      renderer.setRenderTarget(scenePass.renderTarget); renderer.setMRT(scenePass.getMRT());
-      try { await renderer.compileAsync(obj, camera, scene); } finally { renderer.setRenderTarget(rt); renderer.setMRT(m); }
+    // L362 load (his 17:22, "it takes a little too long to load the reflection point"): the scene pass's target and attachments held by COUNT, so compiles
+    // can overlap (the stream's here, a world's own in its warm: reflection.js compileCar, W.inPass): the first in sets them, the last out puts back what it
+    // found. Saved and restored per call, two overlapping compiles put the first's saved target back while the second still awaited on it (the reason the
+    // Reflection Point's warm waited for the whole stream and compiled one car at a time: E's L362 trace, 4.9 s of the pick's 10.2 s)
+    let inPassN = 0, inPassWas = null;
+    const inPass = async (fn) => {
+      if (inPassN++ === 0) { inPassWas = [renderer.getRenderTarget(), renderer.getMRT()]; renderer.setRenderTarget(scenePass.renderTarget); renderer.setMRT(scenePass.getMRT()); }
+      try { return await fn(); } finally { if (--inPassN === 0) { const [rt, m] = inPassWas; inPassWas = null; renderer.setRenderTarget(rt); renderer.setMRT(m); } }
     };
+    W.inPass = inPass;
+    const compileInPass = (obj) => inPass(() => renderer.compileAsync(obj, camera, scene));   // one object, compiled for the scene pass's target and attachments (as scenePass.compileAsync does for the scene)
 
     // ---- the hub's choice drives the world ----
     let skinShown = home.state.choice.skin;
