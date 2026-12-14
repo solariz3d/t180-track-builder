@@ -74,7 +74,7 @@ export const GLIDE = GLIDE_SETS[GLIDE_PICK];
 export const FINISH_SETS = {
   none: { BLOOM: 0, GRADE: false },
   bloom: { BLOOM: 0.08, GRADE: false },
-  bloomGrade: { BLOOM: 0.076, GRADE: true },   // his pick at 95 % ("the bloom plus grade might look sick, but tune it down like 5%"): 0.08 → 0.076
+  bloomGrade: { BLOOM: 0.076, GRADE: true },   // his pick at 95 %: 0.08 → 0.076
 };
 export const FINISH_PICK = 'bloomGrade';   // his pick: bloom plus grade, at 95 %
 export const FINISH = { ...FINISH_SETS[FINISH_PICK], BLOOM_SCALE: 0.25, BLOOM_W: [0.227027, 0.1945946, 0.1216216, 0.054054, 0.016216],
