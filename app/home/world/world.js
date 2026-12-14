@@ -268,7 +268,7 @@ class T180World extends HTMLElement {
         geo.setIndex(new THREE.BufferAttribute(g.indices, 1)); geos.push(geo);
         if (g.wheel) geo.setAttribute('aWheel', new THREE.BufferAttribute(g.wheel, 1));   // L361: where each vertex hangs in the car's wheel assembly (kn5car.js assemblyOf)
         count.geo += g.positions.length / 3 * 32 + g.indices.length * 4;
-        const mesh = new THREE.Mesh(geo, null); mesh.userData.mat = g.material; group.add(mesh);
+        const mesh = new THREE.Mesh(geo, null); mesh.userData.mat = g.material; mesh.userData.parts = g.parts || null; group.add(mesh);   // L362 outlets: its meshes' names and index runs (kn5car.js mergeByMaterial; themes/turbine.js)
       }
       group.userData.assembly = car.assembly || null;   // L361: the corners, for a world that turns the wheels (themes/mirror.js)
       const lo = car.bounds ? car.bounds.lo : [-1, 0, -2], hi = car.bounds ? car.bounds.hi : [1, 1, 2];

@@ -24,16 +24,20 @@
 // the frame's budget); the flicker is a heat flicker, the whole jet's and each particle's own, from noise, with a shimmer across the jet. And every
 // car has a plume: a car whose file names no nozzle and no turbine position, or cannot be read, gets one at its body's rear (bodyNozzle, BODY_Y), and a plume placed at a turbine's position, inside the body, moves back to the rear face (toRearFace).
 //
+// L362 outlets (E; his 17:18, 12-13): a car whose file gives only a turbine position but names a turbineDamageGlowMesh that is OUTLET_MIN or more open
+// mouths (one car's 8 deck outlets) fires from each mouth instead, up and back, each jet at OUTLET_SIZE (outletsOf, below).
+//
 // THE DRIVE (his 18:48; the chair's numbers): always slightly on (IDLE); once the shown car's turn |omega| has stayed under OMEGA_STRAIGHT for
 // STRAIGHT_S, ONE draw per straight boosts it with chance CHANCE: up to full over RAMP_S, held HOLD_S (a draw in its range), down over FALL_S. The
 // straight ending (a turn, a drag) ends the boost. The wander's spells (reflection.js baseTurn) make the straights; the draws are seeded, the same
 // every run.
 //
-//   readCoords(text) -> { type, turbines: { <name>: { position, direction } }, exhausts: { <name>: [[x, y, z], ...] }, flame }   (pure; throws on no text)
+//   readCoords(text) -> { type, turbines: { <name>: { position, direction } }, exhausts: { <name>: [[x, y, z], ...] }, flame, glowMesh }   (pure; throws on no text)
 //   nozzlesOf(coords) -> [{ group, p: [x, y, z], d: [x, y, z] (unit), fallback }]                                               (pure)
 //   bodyNozzle({ lo, hi }) -> { group: 'body', p, d: REAR, fallback: 'body' } | null                                            (pure; L361 glow)
 //   vivid(rgb, s = SAT) -> rgb pushed from its grey, brightest channel 1                                                         (pure; L361 glow)
 //   toRearFace(nozzle, { lo, hi }) -> the nozzle, a turbine-position one moved back to the rear face                             (pure; L361 glow)
+//   outletsOf(positions, indices, i0, ni) -> [{ group: 'outlet', p, d (unit), r, fallback: 'outlet' }], a mesh's open mouths, one a piece  (pure; L362 outlets)
 //   lookOf(flame) -> { c0, c1, tip0, tip1 (the mouth's and the tip's colours, idle and boost, brightest channel 1), heat0, heat1, bright0, bright1, size }                                                           (pure; flame may be null)
 //   createBoost({ rnd, ...BOOST }) -> { step(dt, omega) -> level, force(), state() }                                              (pure)
 //   turbinePiece({ THREE, TSL, uT, readCoords: (id) -> Promise<ArrayBuffer>, presOf: (i) -> uniform, W })
@@ -46,6 +50,7 @@ const KC = 32, KG = 22;   // particles a nozzle: the core, the glow (Black Box's
 const KH = 8;             // L361 glow: and the halo's
 const SIZE_REF = 2.75;    // the flame size the Black Box length is set at (the middle of his cars' 2 to 3.5)
 export const SAT = 2.0, CORE_HDR = 5.0;   // L361 glow: each colour pushed from its own grey by SAT; the core's light at full, over 1
+export const OUTLET_BACK = 1.0, OUTLET_SIZE = 0.5, OUTLET_MIN = 2;   // L362 outlets: an outlet fires along its mouth's own normal bent back by OUTLET_BACK (1: 45 deg up-and-back), its plume at OUTLET_SIZE of the car's, and a glow mesh makes outlets only with OUTLET_MIN mouths or more
 export const BODY_Y = 0.6, BODY_IN = 0.05;   // L361 glow: a body nozzle's height as a share of the body's (0.6: the median of the seven bench cars that name theirs, 0.40 to 0.74), and how far inside its rear face (m)
 
 // ---- the file: a Lua table constructor's subset (tables, key = value, vec3(), rgb(), rgbm(), numbers, strings, true/false/nil, comments) ----
@@ -92,8 +97,8 @@ export function readCoords(text) {
   let flame = null;
   if (fl && typeof fl === 'object' && !Array.isArray(fl)) flame = { color: col(fl.color), afterburnerColor: col(fl.afterburnerColor), size: num(fl.size, null), temperatureMultiplier: num(fl.temperatureMultiplier, null),
     afterburnerTemperatureMultiplier: num(fl.afterburnerTemperatureMultiplier, null), intensity: num(fl.intensity, null), afterburnerIntensity: num(fl.afterburnerIntensity, null) };
-  const type = at('turbojetType');
-  return { type: typeof type === 'string' ? type : null, turbines, exhausts, flame };
+  const type = at('turbojetType'), glow = at('turbineDamageGlowMesh');
+  return { type: typeof type === 'string' ? type : null, turbines, exhausts, flame, glowMesh: typeof glow === 'string' && glow ? glow : null };   // L362 outlets: glowMesh
 }
 
 const unit = (d) => { const l = d ? Math.hypot(d[0], d[1], d[2]) : 0; return l > 1e-6 ? d.map((x) => x / l) : null; };
@@ -114,6 +119,45 @@ export function bodyNozzle(box) {
 export function toRearFace(n, box) {
   if (!n || n.fallback !== true || !(n.d[2] < -0.9) || !box || !box.lo || !Number.isFinite(box.lo[2]) || n.p[2] <= box.lo[2] + BODY_IN) return n;
   return { ...n, p: [n.p[0], n.p[1], box.lo[2] + BODY_IN] };
+}
+// L362 outlets (his 17:18, 12-13: one car's turbine is its 8 outlets on top of the back, which "shoot fire from the top of the car towards the back"; its
+// plume came "out of the brake light"). That car's file names no nozzle (its exhausts are commented out) but names its turbineDamageGlowMesh, and that
+// mesh is the outlets: 8 separate funnels through the deck. outletsOf takes such a mesh (a run of an indexed triangle list), welds its positions, splits
+// it into its connected pieces, and gives one nozzle a piece at its MOUTH: the piece's widest open edge loop (edges used by one triangle). The nozzle
+// stands at the loop's centre and fires along the loop's plane normal (taken pointing up: an outlet on the body opens upward) bent back by OUTLET_BACK,
+// the air sweeping the fire aft. A piece with no open edge (a closed shape) gives none. positions: [x, y, z, ...]; indices: the triangle list; i0, ni:
+// the run. -> [{ group: 'outlet', p, d (unit), r (the mouth's half-width, m), fallback: 'outlet' }], sorted by x then z
+export function outletsOf(positions, indices, i0 = 0, ni = indices ? indices.length - i0 : 0) {
+  if (!positions || !indices || !(ni >= 3) || i0 < 0 || i0 + ni > indices.length) return [];
+  const key = new Map(), w = new Map(), pt = (v) => [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]];
+  const weld = (v) => { let x = w.get(v); if (x !== undefined) return x; const p = pt(v); if (!p.every(Number.isFinite)) return -1; const kk = p.map((c) => Math.round(c * 1e4)).join(','); x = key.has(kk) ? key.get(kk) : (key.set(kk, v), v); w.set(v, x); return x; };
+  const par = new Map(), fd = (x) => { if (!par.has(x)) par.set(x, x); while (par.get(x) !== x) { par.set(x, par.get(par.get(x))); x = par.get(x); } return x; };
+  const edges = new Map();
+  for (let k = i0; k + 2 < i0 + ni; k += 3) {
+    const a = weld(indices[k]), b = weld(indices[k + 1]), c = weld(indices[k + 2]); if (a < 0 || b < 0 || c < 0) continue;
+    par.set(fd(b), fd(a)); par.set(fd(c), fd(a));
+    for (const [x, y] of [[a, b], [b, c], [c, a]]) { if (x === y) continue; const e = x < y ? x + ':' + y : y + ':' + x; edges.set(e, (edges.get(e) || 0) + 1); }
+  }
+  const adj = new Map(); for (const [e, n] of edges) if (n === 1) { const [x, y] = e.split(':').map(Number); for (const [s, q] of [[x, y], [y, x]]) { if (!adj.has(s)) adj.set(s, []); adj.get(s).push(q); } }
+  const mouths = new Map(), seen = new Set();   // a piece's root -> its widest loop
+  for (const s of adj.keys()) {
+    if (seen.has(s)) continue; const L = [], st = [s];
+    while (st.length) { const x = st.pop(); if (seen.has(x)) continue; seen.add(x); L.push(x); for (const y of adj.get(x)) if (!seen.has(y)) st.push(y); }
+    if (L.length < 3) continue;
+    const q = L.map(pt), c = [0, 1, 2].map((j) => q.reduce((acc, p) => acc + p[j], 0) / q.length), r = Math.max(...q.map((p) => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2])));
+    const root = fd(s), was = mouths.get(root); if (!was || r > was.r) mouths.set(root, { q, c, r });
+  }
+  const out = [];
+  for (const { q, c, r } of mouths.values()) {
+    // the loop's plane normal: the covariance's smallest axis (power iteration on trace - C)
+    const C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; for (const p of q) for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) C[a][b] += (p[a] - c[a]) * (p[b] - c[b]);
+    const tr = C[0][0] + C[1][1] + C[2][2]; let n = [0.31, 0.83, 0.47];
+    for (let it = 0; it < 100; it++) { const m = [0, 1, 2].map((a) => tr * n[a] - (C[a][0] * n[0] + C[a][1] * n[1] + C[a][2] * n[2])), l = Math.hypot(...m); if (!(l > 1e-12)) break; n = m.map((x) => x / l); }
+    if (n[1] < 0) n = n.map((x) => -x);
+    const d = unit([n[0] + REAR[0] * OUTLET_BACK, n[1] + REAR[1] * OUTLET_BACK, n[2] + REAR[2] * OUTLET_BACK]); if (!d || !(r > 0)) continue;
+    out.push({ group: 'outlet', p: c, d, r, fallback: 'outlet' });
+  }
+  return out.sort((a, b) => a.p[0] - b.p[0] || a.p[2] - b.p[2]);
 }
 // L361 glow: a colour pushed from its own grey (Rec. 709 luma) by s, nothing below 0, brightest channel 1
 export function vivid(c, s = SAT) {
@@ -240,11 +284,18 @@ export function turbinePiece({ THREE, TSL, uT, readCoords: readFile, presOf, W }
     for (const o of group.children) if (o.isMesh && o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox;
       for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], b.min.getComponent(a) + o.position.getComponent(a)); hi[a] = Math.max(hi[a], b.max.getComponent(a) + o.position.getComponent(a)); } }
     return { lo, hi }; };
+  // L362 outlets: the glow mesh found among the car's merged meshes (world.js puts each one's parts, kn5car.js mergeByMaterial), its mouths (outletsOf)
+  const glowOutlets = (group, name) => { for (const o of group.children) { const parts = o.isMesh && o.userData && o.userData.parts, g = o.geometry; if (!parts || !g || !g.index) continue;
+    const pt = parts.find((x) => x.name === name); if (pt) return outletsOf(g.attributes.position.array, g.index.array, pt.i0, pt.ni).map((n) => ({ ...n, p: [n.p[0] + o.position.x, n.p[1] + o.position.y, n.p[2] + o.position.z] })); }
+    return []; };
   function build(r, sl, coords) {
-    const box = boxOf(r.group); let nozzles = (coords ? nozzlesOf(coords) : []).map((n) => toRearFace(n, box));   // L361 glow: no plume buried in the body
+    const box = boxOf(r.group); let nozzles = coords ? nozzlesOf(coords) : [], outlet = false;
+    if (coords && coords.glowMesh && nozzles.length && nozzles.every((n) => n.fallback === true)) { const o = glowOutlets(r.group, coords.glowMesh); if (o.length >= OUTLET_MIN) { nozzles = o; outlet = true; } }   // L362 outlets
+    nozzles = nozzles.map((n) => toRearFace(n, box));   // L361 glow: no plume buried in the body
     if (!nozzles.length) { const b = bodyNozzle(box); if (b) nozzles = [b]; }   // L361 glow: every car has a plume
     r.nozzles = nozzles; if (!nozzles.length) { console.warn('TURBINE: a car with no nozzle and no body to place one on'); return; }
-    const { m, u } = material(lookOf(coords ? coords.flame : null), presOf(sl.i)); r.mat = m; r.u = u;
+    const look = lookOf(coords ? coords.flame : null); if (outlet) look.size *= OUTLET_SIZE;   // L362 outlets: many small mouths, each a smaller jet
+    const { m, u } = material(look, presOf(sl.i)); r.mat = m; r.u = u;
     // two holders in the slot's turn, standing where the car group stands (world.js walks the car group's own children, so nothing is added to it):
     // the plume, and its image under the water (the twin's rule, reflection.js wear)
     r.up = new THREE.Group(); r.dn = new THREE.Group(); const mirror = new THREE.Group(); mirror.scale.y = -1; mirror.add(r.dn);

@@ -90,6 +90,7 @@ function skinOverrides(files, used) {
 
 // A car's shown meshes merged by material (one draw a material), in the order each material first appears; each mesh's indices moved past the
 // vertices before it. bounds: the shown vertices' box ({ lo, hi }), null when nothing is shown. The world's worker runs it, off the page's thread.
+// L362 outlets: each group's parts, [{ name, i0, ni }] in its order, is every merged mesh's name and its run of the group's indices.
 function mergeByMaterial(meshes, tagOf) {
   if (tagOf !== undefined && typeof tagOf !== 'function') throw new Kn5Error('mergeByMaterial: tagOf must be a function');
   const by = new Map(); let lo = null, hi = null;
@@ -103,10 +104,11 @@ function mergeByMaterial(meshes, tagOf) {
   const groups = [];
   for (const [material, list] of by) {
     const nv = list.reduce((n, x) => n + x.positions.length / 3, 0), ni = list.reduce((n, x) => n + x.indices.length, 0);
-    const g = { material, positions: new Float32Array(nv * 3), normals: new Float32Array(nv * 3), uvs: new Float32Array(nv * 2), indices: new Uint32Array(ni) };
+    const g = { material, positions: new Float32Array(nv * 3), normals: new Float32Array(nv * 3), uvs: new Float32Array(nv * 2), indices: new Uint32Array(ni), parts: [] };
     if (tagOf) g.wheel = new Float32Array(nv);
     let v = 0, i = 0;
     for (const x of list) {
+      g.parts.push({ name: x.name, i0: i, ni: x.indices.length });   // L362 outlets: each mesh's run of the group's indices, by its name (turbine.js outletsOf)
       g.positions.set(x.positions, v * 3); g.normals.set(x.normals, v * 3); g.uvs.set(x.uvs, v * 2);
       if (tagOf) g.wheel.fill(tagOf(x), v, v + x.positions.length / 3);
       for (let k = 0; k < x.indices.length; k++) g.indices[i + k] = x.indices[k] + v;
