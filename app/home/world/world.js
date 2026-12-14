@@ -44,7 +44,7 @@ import './pixels.js';
 const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop } = window.T180WorldLoop, { createTurn } = window.T180WorldTurn, { fit, watchRatio } = window.T180WorldPixels;
 const HERE = (p) => new URL(p, import.meta.url).href;
 
-const WORLDS = { og, reflection, solar_carpark };   // connect's `world` names one
+const WORLDS = { og: solar_carpark, reflection, solar_carpark };   // connect's `world` names one   // TEST BRANCH ONLY (his 23:0x): the Showroom slot draws the open car park; never for main
 export { GLIDE, STANDBY_GLOW, LIT_KINDS, LIT_FLOOR } from './themes/og.js';   // (L353: they moved with the ring; still exported here, as before, for the harnesses and tests)
 
 export const TURN = window.T180WorldTurn.TURN;   // his 13:42 (view.html): the slow turn, the fling's ease back to it, the drag's rate; L361 the drag's smoothing (turn.js)
