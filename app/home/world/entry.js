@@ -9,7 +9,7 @@
 // world (L354, Settings ▸ The hub ▸ World): which world to draw, handed to connect({ world }) as given; none is connect's own default, the Showroom.
 // A change of world is a new create() after the old one's dispose (page.js switchWorld), never a swap inside one element.
 (function () {
-  const WORLDS_BUILT = Object.freeze(['og', 'reflection']);   // a world's own packet adds its id here when world.js can draw it (plan_hub_themes §5)
+  const WORLDS_BUILT = Object.freeze(['og', 'reflection', 'solar_slit']);   // (L362 A: solar_slit, the Slit Temple concept, on its branch only) a world's own packet adds its id here when world.js can draw it (plan_hub_themes §5)
   const self = document.currentScript && document.currentScript.src;   // read while this script runs: it is null afterwards
   function create(slot, { invoke, home, world } = {}) {
     if (!slot || typeof slot.append !== 'function') throw new Error('T180World.create: needs the world slot');
