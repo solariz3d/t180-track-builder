@@ -3,8 +3,10 @@
 // scraper, windows on all sides, but still has heavy brutalism structure". (1111 Lincoln Road's open concrete decks, Preston bus station's curved
 // parapets, WOHA's Oasia and Kampung Admiralty for the planting on concrete)
 //
-// THE RING IS og.js's, by import: og.build makes the turntables, the fixtures, the one bay light set, the glide and the SSR post, unchanged, and this
-// file builds one floor of a parking tower round it. All made in code (no downloaded model, picture or texture):
+// THE RING'S WORKINGS ARE og.js's, by import: og.build makes the turntables, the fixtures, the one bay light set, the glide and the SSR post, and this
+// file builds one floor of a parking tower round it. Pass 2 (chair 02:24Z, "THE RING IS FREE"): og's fixtures are hidden and each bay is the car
+// park's own (a steel frame of two light bars hung from the soffit, two steel masts carrying the blades, a concrete plinth with a lit groove, a steel
+// turntable), lit in its own colour (BAY_BAR, BAY_ACC) by og's own emitter materials and light set, so og still switches them. All made in code (no downloaded model, picture or texture):
 //   the deck    a square floor plate open to the sky on every side between deep slabs: a coffered soffit of downstand beams, heavy columns with flared
 //               capitals, a curved upstand parapet on every edge with deep fins on it (the "windows"), a helical car ramp round a core at the centre
 //               rising through a hole in the soffit to the floor above, painted bays near the edges, og's floor re-laid as the deck's concrete
@@ -14,7 +16,8 @@
 //               beams in the air are a short ray march of that test from the eye to each surface of the room (the plan's "true volumetric", taken with
 //               the one timing row); on the chosen car the sun is a warm directional accent, scaled by whether its bay is in the sun
 //   the green   instanced leaves of three kinds (ovate, strap, heart), sized, toned and turned one by one: shrub masses and grass in the parapet troughs,
-//               vines spilling over the parapets and hanging from the floor above, small trees in the corners; translucent against the sun
+//               vines spilling over the parapets and hanging from the floor above, small trees in the corners; translucent against the sun. Pass 2:
+//               planters between the outer columns (clear of every bay's camera), green trailing off the ramp's rail, moss in the deck's joints
 //   beyond      a sky with the sun low in it, and a city of three hazy bands of blocks on the horizon, the land below
 // The bay light is og's and wins: the room's environment is its own capture from inside, at ENV, so the paint reflects the soffit and the open sides.
 // W.solar (the measuring surface, for the stills): view('wide' | 'close' | null) moves the camera off the glide's place; info() the room's sizes.
@@ -22,10 +25,10 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import * as og from './og.js';
-import { ringRadius, frameAt, slotPhi, toWorld, CAM_LOCAL, TARGET_LOCAL } from '../ringlayout.js';
+import { ringRadius, frameAt, slotPhi, toWorld, buildSlot, CAM_LOCAL, TARGET_LOCAL, R as TT_R, H as TT_H } from '../ringlayout.js';
 const { Fn, If, Loop, Discard, uniform, float, vec2, vec3, uv, positionWorld, cameraPosition, normalize, normalWorld, dot, abs, fract, floor, sin, length,
   smoothstep, mix, pow, texture, hash, mx_noise_float, atan, positionWorldDirection, exp, max, min, select, attribute, screenCoordinate,
-  interleavedGradientNoise, step } = TSL;
+  interleavedGradientNoise, step, positionLocal, lights: lightsOf } = TSL;
 
 export const lens = { ...og.lens };
 export const load = og.load;
@@ -37,11 +40,12 @@ const PAR_H = 1.1, GRID = 10.8, COL_W = 1.05;          // m: the parapet's top; 
 const FIN_W = 0.6, FIN_D = 1.6, FIN_PITCH = 5.3;       // m: the facade fins, across, deep, and their pitch (rounded to fit an edge)
 const SUN = new THREE.Vector3(0.41, -0.19, 0.89).normalize();   // the sun's travel: about 11 deg up, in through the far (-z) side and a little the -x
 const SUN_COL = [1.0, 0.72, 0.44], SUN_I = 4.0, SUN_AIR = 0.022, SUN_CAR = 1.3;   // its colour; on a face square to it; the air's glow per m; the car's accent
-const AMB = 0.075, OPEN_GAIN = 3.2, OPEN_L = 7;        // the core's sky light; how much more at an open edge; its fall-off inward (m)
+const AMB = 0.095, OPEN_GAIN = 3.2, OPEN_L = 9;        // the core's sky light; how much more at an open edge; its fall-off inward (m)
 const BOUNCE = 0.5, HAZE_K = 0.005, ENV = 0.7;         // the sunlit floor's warm bounce; the haze per m; the environment's share
 const STEPS = 24;                                      // the beams' march
 const HELIX_MAX = 7.5, FTF = CEIL + SLAB_T;            // m: the ramp's outer radius at most; floor to floor
 const VIS_N = 512, PL_W = 1024, PL_H = 128;            // the shadow map's size; the planting map's, per open edge
+const BAY_BAR = 0xe6fff2, BAY_ACC = 0x48d6a0;          // pass 2: the bay's own light, a cool tube white over the car, a leaf green on its blades and rings
 
 const rng = (s) => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -145,6 +149,49 @@ export async function build(ctx) {
       blob(I, V3(Math.cos(a) * rad, 3.7 + r() * 1.5 + (b ? 0 : 0.8), Math.sin(a) * rad), 0.75 + r() * 0.4, 0.5 + r() * 0.3, 0.75 + r() * 0.4, 0, 0.15, 260 + Math.floor(r() * 120), 0); }
   }
 
+  // ---- PASS 2: the green brought inward. Planters between neighbouring outer columns, clear of every bay's camera; green trailing off the ramp's rail ----
+  const cams = Array.from({ length: N }, (_, i) => toWorld(frameAt(slotPhi(i, N), N), CAM_LOCAL));
+  const boxGap = (qx, qz, x, z, ax, az) => Math.hypot(Math.max(0, Math.abs(qx - x) - ax), Math.max(0, Math.abs(qz - z) - az));
+  const planters = [];   // [x, z, half along x, half along z]
+  { const key = (x, z) => `${x.toFixed(2)},${z.toFixed(2)}`, have = new Set(cols.map(([x, z]) => key(x, z)));
+    for (const [x, z] of cols) for (const [dx, dz] of [[GRID, 0], [0, GRID]]) {
+      if (!have.has(key(x + dx, z + dz))) continue;
+      const cx = x + dx / 2, cz = z + dz / 2, ax = dx ? (GRID - COL_W) / 2 - 0.35 : 0.55, az = dz ? (GRID - COL_W) / 2 - 0.35 : 0.55;
+      if (cams.every(([qx, , qz]) => boxGap(qx, qz, cx, cz, ax, az) > 1.2)) planters.push([cx, cz, ax, az]);
+    } }
+  const PLH = 0.8;   // the planters' lip; the soil filled to it
+  planters.forEach(([x, z, ax, az], k) => {
+    const half = Math.max(ax, az) - 0.35, M = new THREE.Matrix4().makeTranslation(x, 0, z); if (az > ax) M.multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2));
+    for (let t = -half; t < half; t += 0.8 + r() * 0.7) {
+      const kind = r() < 0.45 ? 0 : (r() < 0.65 ? 2 : 1);
+      if (kind === 1) { grass(M, V3(t, PLH, (r() - 0.5) * 0.5), 18 + Math.floor(r() * 14)); continue; }
+      const size = kind === 2 ? 0.16 + r() * 0.07 : 0.13 + r() * 0.07, rx = 0.45 + r() * 0.35, ry = 0.35 + r() * 0.45, rz = 0.35 + r() * 0.15;
+      blob(M, V3(t + (r() - 0.5) * 0.3, PLH + 0.15 + r() * 0.25, (r() - 0.5) * 0.2), rx, ry, rz, kind, size, Math.round(34 * rx * ry * 4 / (size * 2.2)), PLH);
+    }
+    for (let t = -half + 0.3; t < half; t += 0.5 + r() * 0.6) for (const side of [-1, 1]) {   // trailing over the planter's lip
+      if (r() < 0.55) continue; const zz = side * 0.56, down = 0.25 + r() * 0.45;
+      strand(M, [V3(t, PLH + 0.02, side * 0.3), V3(t, PLH + 0.04, zz), V3(t + (r() - 0.5) * 0.15, PLH - down, zz + side * 0.06)], 2, 0.1 + r() * 0.04, 0.075);
+    }
+    if (k % 2 === 0 && cams.every(([qx, , qz]) => Math.hypot(qx - x, qz - z) > 4)) {   // a small tree in every other planter
+      tTrees.push(V3(x, 0, z)); const Mt = new THREE.Matrix4().makeTranslation(x, 0, z);
+      for (let b = 0; b < 4; b++) { const a = b * 1.7 + r(), rad = b ? 0.55 + r() * 0.4 : 0;
+        blob(Mt, V3(Math.cos(a) * rad, 2.7 + r() * 1.3 + (b ? 0 : 0.6), Math.sin(a) * rad * 0.8), 0.7 + r() * 0.35, 0.45 + r() * 0.3, 0.55 + r() * 0.3, 0, 0.15, 170 + Math.floor(r() * 80), 0); }
+    }
+  });
+  if (helix) {   // the ramp's rail: low clumps on its cap and strands trailing down its outer face, up to the soffit
+    const a0 = -Math.PI / 2, PH = 1.05, Ro = HR, I0 = new THREE.Matrix4();
+    for (let a = a0 + 0.3; ; a += 0.16 + r() * 0.12) {
+      const yc = (a - a0) / (2 * Math.PI) * FTF + PH; if (yc > CEIL - 0.5) break;
+      const c = Math.cos(a), sn = Math.sin(a);
+      if (r() < 0.55) blob(I0, V3(c * (Ro - 0.12), yc + 0.18, sn * (Ro - 0.12)), 0.32, 0.22, 0.32, r() < 0.5 ? 0 : 2, 0.1 + r() * 0.03, 70, yc - 0.02);
+      for (let q = 1 + Math.floor(r() * 1.6); q > 0; q--) {
+        const da = (r() - 0.5) * 0.08, len = Math.min(yc - 0.15, 0.3 + Math.pow(r(), 1.5) * 1.5), cc = Math.cos(a + da), ss = Math.sin(a + da), o = 0.12 + r() * 0.05;
+        strand(I0, [V3(cc * (Ro - 0.12), yc + 0.05, ss * (Ro - 0.12)), V3(cc * (Ro + 0.06), yc + 0.02, ss * (Ro + 0.06)), V3(cc * (Ro + 0.1), yc - len * 0.5, ss * (Ro + 0.1)),
+          V3(cc * (Ro + o), yc - len, ss * (Ro + o))], r() < 0.6 ? 2 : 0, 0.11 + r() * 0.04, 0.08);
+      }
+    }
+  }
+
   // ---- the shadow map (r: past the columns, fins and ramp; g: the floor's AO; b: the sunlit floor, blurred, for the bounce) ----
   const px = (x) => (x + HALF) / S2 * VIS_N;
   const visCv = new OffscreenCanvas(VIS_N, VIS_N), vg = visCv.getContext('2d');
@@ -162,11 +209,17 @@ export async function build(ctx) {
   if (helix) sweep(circ(0, 0, HR * 0.8));
   for (const [x, z] of trees) sweep(circ(x, z, 0.12));
   for (const p of tTrees) sweep(circ(p.x, p.z, 0.1));
+  const lowCv = new OffscreenCanvas(VIS_N, VIS_N), lg = lowCv.getContext('2d');   // pass 2: what stands low (the planters) shades only near the floor (alpha)
+  lg.fillStyle = '#fff'; lg.fillRect(0, 0, VIS_N, VIS_N); lg.fillStyle = '#000';
+  const sweepLow = (pts, h) => { const Ls = h / tanE, poly = (q) => { lg.beginPath(); lg.moveTo(px(q[0][0]), px(q[0][1])); for (const p of q.slice(1)) lg.lineTo(px(p[0]), px(p[1])); lg.closePath(); lg.fill(); };
+    poly(pts); for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; poly([a, b, [b[0] + hx * Ls, b[1] + hz * Ls], [a[0] + hx * Ls, a[1] + hz * Ls]]); } };
+  for (const [x, z, ax, az] of planters) sweepLow(rect(x, z, ax, az), 1.3);
   const aoCv = new OffscreenCanvas(VIS_N, VIS_N), ag = aoCv.getContext('2d');
   ag.fillStyle = '#fff'; ag.fillRect(0, 0, VIS_N, VIS_N); ag.fillStyle = '#000';
   const aoPoly = (q) => { ag.beginPath(); ag.moveTo(px(q[0][0]), px(q[0][1])); for (const p of q.slice(1)) ag.lineTo(px(p[0]), px(p[1])); ag.closePath(); ag.fill(); };
   for (const [x, z] of cols) aoPoly(rect(x, z, COL_W / 2 + 0.2, COL_W / 2 + 0.2));
   for (const [x, z] of trees) aoPoly(rect(x, z, 1.5, 1.5));
+  for (const [x, z, ax, az] of planters) aoPoly(rect(x, z, ax + 0.3, az + 0.3));
   ag.lineWidth = VIS_N / S2 * 0.5; ag.strokeStyle = '#000'; ag.strokeRect(px(-HALF + 1.6), px(-HALF + 1.6), px(HALF - 1.6) - px(-HALF + 1.6), px(HALF - 1.6) - px(-HALF + 1.6));
   if (helix) { ag.beginPath(); ag.arc(px(0), px(0), HR / S2 * VIS_N + 1, 0, 2 * Math.PI); ag.globalAlpha = 0.6; ag.fill(); ag.globalAlpha = 1; }
   // the planting map: what the leaves at the two sunward edges leave of the opening, by (place along the edge, height where the ray crosses it)
@@ -177,13 +230,15 @@ export async function build(ctx) {
     pg.beginPath(); pg.ellipse((e.s + HALF) / S2 * PL_W, (e.onX ? 0 : PL_H) + e.yE / CEIL * PL_H, Math.max(0.6, l[9] * 0.5 / S2 * PL_W), Math.max(0.6, l[10] * 0.4 / CEIL * PL_H), 0, 0, 2 * Math.PI); pg.fill(); }
   const vis = blurOf(visCv, 0.8).getContext('2d').getImageData(0, 0, VIS_N, VIS_N).data, aod = blurOf(aoCv, 5).getContext('2d').getImageData(0, 0, VIS_N, VIS_N).data;
   const pl = blurOf(plCv, 0.7).getContext('2d').getImageData(0, 0, PL_W, 2 * PL_H).data;
+  const low = blurOf(lowCv, 1.5).getContext('2d').getImageData(0, 0, VIS_N, VIS_N).data;
   const bil = (arr, W_, H_, u, v, ch) => { const x = Math.min(W_ - 1.001, Math.max(0, u * W_ - 0.5)), y = Math.min(H_ - 1.001, Math.max(0, v * H_ - 0.5)), i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
     const at = (a, b) => arr[((b * W_) + a) * 4 + ch] / 255; return (at(i, j) * (1 - fx) + at(i + 1, j) * fx) * (1 - fy) + (at(i, j + 1) * (1 - fx) + at(i + 1, j + 1) * fx) * fy; };
   const cpuVis = (x, y, z, plants = true) => {   // the shader's sunVis, on the CPU
     const e = entry(x, y, z), d = Math.max(0, e.d), yE = y + d * tanE, win = sm(PAR_H, PAR_H + 0.2, yE) * (1 - sm(EDGE_B - 0.12, EDGE_B, yE));
     if (win <= 0 || Math.max(Math.abs(x), Math.abs(z)) > HALF) return 0;
     const pv = plants ? bil(pl, PL_W, 2 * PL_H, (e.s + HALF) / S2, (Math.min(0.999, Math.max(0, yE / CEIL)) * PL_H + (e.onX ? 0 : PL_H)) / (2 * PL_H), 0) : 1;
-    return bil(vis, VIS_N, VIS_N, (x + HALF) / S2, (z + HALF) / S2, 0) * win * pv;
+    const lo = bil(low, VIS_N, VIS_N, (x + HALF) / S2, (z + HALF) / S2, 0);
+    return bil(vis, VIS_N, VIS_N, (x + HALF) / S2, (z + HALF) / S2, 0) * win * pv * (lo + (1 - lo) * sm(0.25, 1.0, y));
   };
   const BN = 64, bArr = new Float32Array(BN * BN);   // the sunlit floor, box-blurred twice over about 4 m
   for (let j = 0; j < BN; j++) for (let i = 0; i < BN; i++) bArr[j * BN + i] = cpuVis(-HALF + (i + 0.5) * S2 / BN, 0.02, -HALF + (j + 0.5) * S2 / BN);
@@ -193,7 +248,7 @@ export async function build(ctx) {
   for (let j = 0; j < VIS_N; j++) for (let i = 0; i < VIS_N; i++) { const k = (j * VIS_N + i) * 4, u = (i + 0.5) / VIS_N * BN - 0.5, v = (j + 0.5) / VIS_N * BN - 0.5;
     const a = Math.min(BN - 1.001, Math.max(0, u)), b = Math.min(BN - 1.001, Math.max(0, v)), ia = Math.floor(a), ib = Math.floor(b), fa = a - ia, fb = b - ib;
     const bv = (bArr[ib * BN + ia] * (1 - fa) + bArr[ib * BN + ia + 1] * fa) * (1 - fb) + (bArr[(ib + 1) * BN + ia] * (1 - fa) + bArr[(ib + 1) * BN + ia + 1] * fa) * fb;
-    visU8[k] = vis[k]; visU8[k + 1] = aod[k]; visU8[k + 2] = Math.round(Math.min(1, bv * 2.5) * 255); visU8[k + 3] = 255; }
+    visU8[k] = vis[k]; visU8[k + 1] = aod[k]; visU8[k + 2] = Math.round(Math.min(1, bv * 2.5) * 255); visU8[k + 3] = low[k]; }
   const plU8 = new Uint8Array(pl.length); plU8.set(pl); for (let k = 3; k < plU8.length; k += 4) plU8[k] = 255;
   const visTex = dataTex(visU8, VIS_N, VIS_N), plTex = dataTex(plU8, PL_W, 2 * PL_H);
 
@@ -206,7 +261,7 @@ export async function build(ctx) {
   const sunVis = (P, plants = true) => {
     const d1 = P.x.add(HALF).div(hx), d2 = P.z.add(HALF).div(hz), onX = d1.lessThan(d2), d = min(d1, d2).max(0), yE = P.y.add(d.mul(tanE));
     const win = smoothstep(PAR_H, PAR_H + 0.2, yE).mul(fallTo(EDGE_B - 0.12, EDGE_B, yE)).mul(step(max(abs(P.x), abs(P.z)), HALF));
-    let v = texture(visTex, mapUV(P)).level(0).r.mul(win);
+    const t4 = texture(visTex, mapUV(P)).level(0); let v = t4.r.mul(win).mul(mix(t4.a, float(1), smoothstep(0.25, 1.0, P.y)));
     if (plants) { const s = select(onX, P.z.sub(d.mul(hz)), P.x.sub(d.mul(hx)));
       v = v.mul(texture(plTex, vec2(s.add(HALF).div(S2), yE.div(CEIL).clamp(0, 0.999).mul(0.5).add(select(onX, float(0), float(0.5))))).level(0).r); }
     return v;
@@ -220,7 +275,7 @@ export async function build(ctx) {
     return sunCol.mul(acc.mul(dt).mul(SUN_AIR).mul(phase));
   };
   const openAt = (P) => exp(float(HALF).sub(max(abs(P.x), abs(P.z))).max(0).mul(-1 / OPEN_L));   // 1 at an open edge, toward 0 in the core
-  const skyLight = (P, Nn) => vec3(0.9, 0.96, 1.06).mul(AMB).mul(openAt(P).mul(OPEN_GAIN).add(1)).mul(Nn.y.mul(0.25).add(0.75));
+  const skyLight = (P, Nn) => vec3(0.9, 0.96, 1.06).mul(AMB).mul(openAt(P).mul(OPEN_GAIN).add(1)).mul(Nn.y.mul(0.1).add(0.9));
   // BOUNCE: the sunlit floor throws a warm light back up (blurred from the shadow map, no lightmap), most onto what faces down
   const bounce = (P, Nn) => sunCol.mul(vec3(0.95, 0.85, 0.75)).mul(BOUNCE).mul(texture(visTex, mapUV(P)).b).mul(Nn.y.mul(-0.35).add(0.65)).mul(fallTo(0, 20, P.y).mul(0.5).add(0.5));
   const aoAt = (P) => mix(texture(visTex, mapUV(P)).g.mul(0.6).add(0.4), float(1), smoothstep(0.0, 1.4, P.y));
@@ -241,6 +296,19 @@ export async function build(ctx) {
     const tu = fract(u.div(1.2)).sub(0.5).mul(1.2), tv = fract(v.div(0.9).add(0.5)).sub(0.5).mul(0.9), hole = smoothstep(0.025, 0.045, length(vec2(tu, tv))).mul(0.6).add(0.4);
     return vec3(0.40, 0.385, 0.36).mul(float(1).add(tone).add(grain).add(mottle).sub(streak)).mul(seam).mul(hole);
   });
+  // PASS 2: the soffit cast on plywood forms: 2.4 x 1.2 m sheets, each its own tone, their seams with a small lip, cone tie-holes in a 1.2 x 0.6 m grid
+  // (a dark core in a paler plug), pale lime bloom bled from the seams, darker damp where water stood, the ply's grain
+  const formply = Fn(([u, v]) => {
+    const su = u.div(2.4), sv = v.div(1.2), fu = fract(su), fv = fract(sv), id = hash(floor(su).mul(7.3).add(floor(sv).mul(13.1)).add(3.0));
+    const e = min(min(fu, float(1).sub(fu)).mul(2.4), min(fv, float(1).sub(fv)).mul(1.2));
+    const seam = smoothstep(0.004, 0.016, e).mul(0.4).add(0.6), lip = fallTo(0.016, 0.05, e).mul(0.07);
+    const grain = mx_noise_float(vec3(u.mul(0.6), v.mul(9), id.mul(40))).mul(0.05), mottle = mx_noise_float(vec3(u.mul(0.35), v.mul(0.35), 1.9)).mul(0.1);
+    const tr = length(vec2(fract(su.mul(2)).sub(0.5).mul(1.2), fract(sv.mul(2)).sub(0.5).mul(0.6)));
+    const tie = smoothstep(0.024, 0.032, tr).mul(0.6).add(0.4).mul(float(1).add(fallTo(0.04, 0.055, tr).mul(smoothstep(0.024, 0.032, tr)).mul(0.22)));
+    const bloom = fallTo(0.0, 0.3, e).mul(smoothstep(0.5, 0.8, mx_noise_float(vec3(u.mul(0.7), v.mul(0.7), 9.1)).mul(0.5).add(0.5))).mul(0.25);
+    const damp = smoothstep(0.55, 0.8, mx_noise_float(vec3(u.mul(0.09), v.mul(0.09), 4.4)).mul(0.5).add(0.5)).mul(0.25);
+    return vec3(0.43, 0.415, 0.39).mul(float(1).add(id.mul(0.16).sub(0.08)).add(grain).add(mottle).add(lip).sub(damp)).mul(seam).mul(tie).add(vec3(0.5, 0.49, 0.45).mul(bloom));
+  });
   // the room's own light is all in its colour: a basic material otherwise multiplies it by the scene's environment (three's BasicLightingModel, combine
   // MultiplyOperation), which darkened or tinted every surface by whatever the capture saw in its mirror direction
   const basic = () => { const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); m.setupEnvironment = () => null; return m; };
@@ -250,7 +318,7 @@ export async function build(ctx) {
 
   // ---- the soffit and its beams ----
   const hole = helix ? HR + 0.7 : 0;
-  { const m = concreteMat((P) => [P.x, P.z], 0.9);
+  { const m = mat((P) => formply(P.x, P.z).mul(1.25));
     const soffit = new THREE.PlaneGeometry(S2 + 1.2, S2 + 1.2, 1, 1).rotateX(Math.PI / 2).translate(0, CEIL, 0), cut = m.colorNode;
     m.colorNode = Fn(() => { If(length(positionWorld.xz).lessThan(hole), () => { Discard(); }); return cut; })();
     room.add(new THREE.Mesh(soffit, m)); }
@@ -286,7 +354,10 @@ export async function build(ctx) {
     room.add(new THREE.Mesh(onEdges(mergeGeometries([pg2, wall, ...finGs].map(strip), false)), concreteMat(byFace)));
     const soil = new THREE.PlaneGeometry(S2, 1.3).rotateX(-Math.PI / 2).translate(0, SOIL, 0.85);
     room.add(new THREE.Mesh(onEdges(soil), mat((P) => vec3(0.05, 0.036, 0.024).mul(mx_noise_float(vec3(P.xz.mul(6), 2.0)).mul(0.4).add(0.8)), false)));
-    const boxes = trees.map(([x, z]) => new THREE.BoxGeometry(2.6, 0.9, 2.6).translate(x, 0.45, z).toNonIndexed());
+    const boxes = trees.map(([x, z]) => new THREE.BoxGeometry(2.6, 0.9, 2.6).translate(x, 0.45, z).toNonIndexed())
+      .concat(planters.map(([x, z, ax, az]) => new THREE.BoxGeometry(2 * ax, PLH, 2 * az).translate(x, PLH / 2, z).toNonIndexed()));
+    if (planters.length) room.add(new THREE.Mesh(mergeGeometries(planters.map(([x, z, ax, az]) => strip(new THREE.PlaneGeometry(2 * ax - 0.24, 2 * az - 0.24).rotateX(-Math.PI / 2).translate(x, PLH + 0.004, z))), false),
+      mat((P) => vec3(0.05, 0.036, 0.024).mul(mx_noise_float(vec3(P.xz.mul(6), 2.0)).mul(0.4).add(0.8)), false)));
     room.add(new THREE.Mesh(mergeGeometries(boxes, false), concreteMat(byFace)));
     const trunks = [];
     for (const p of tTrees) { trunks.push(new THREE.CylinderGeometry(0.06, 0.11, 3.1, 8).translate(p.x, SOIL + 1.55, p.z).toNonIndexed());
@@ -312,6 +383,57 @@ export async function build(ctx) {
     room.add(new THREE.Mesh(mergeGeometries([g, core, upper].map(strip), false), concreteMat((P) => [atan(P.z, P.x).mul(length(P.xz)), P.y], 0.95)));
   }
 
+  // ---- PASS 2: the car park's own bays. og's fixtures (posts, bars, blades, floor ring, the housings and their 12 m hangers) hidden; each bay a steel
+  // ladder frame of two light bars hung on rods from the soffit, two steel masts carrying its blades, a precast plinth round the turntable with a lit
+  // groove, the turntable in turned steel. The emitters wear og's own per-slot materials (og.js slotMats): og's light set still switches them on the
+  // chosen bay only; their colour and the light set's are the car park's ----
+  const { slots, meshReach } = ctx, litNow = w.lit();
+  { let hidden = 0; const shells = [];
+    for (const sl of slots) for (const c of sl.sg.children) { let own = false; c.traverse((o) => { if (o.material === sl.mats.bar) own = true; }); if (own) { c.visible = false; hidden++; } }
+    scene.traverse((o) => { if (o.isMesh && o.parent === scene && o.material && o.material.isMeshPhysicalMaterial && o.material.metalness === 0.6 && o.material.roughness === 0.45) shells.push(o); });
+    if (hidden !== slots.length || shells.length !== 1) throw new Error(`solar_carpark: og's fixtures not as expected (${hidden} slot groups, ${shells.length} housing meshes)`);
+    shells[0].visible = false; }
+  const barCol = new THREE.Color(BAY_BAR), accCol = new THREE.Color(BAY_ACC), rigL = [];
+  scene.traverse((o) => { if (o.isRectAreaLight) { o.color.copy(o.userData.kind === 'bar' ? barCol : accCol); rigL.push(o); } });
+  if (!rigL.length) throw new Error('solar_carpark: og\'s bay light set was not found');
+  const steel = mat((P) => vec3(0.2, 0.205, 0.21).mul(mx_noise_float(vec3(P.xz.mul(3), P.y.mul(3))).mul(0.12).add(0.94)), false);
+  const pIn = TT_R + 0.07, pOut = TT_R + 1.05;
+  const plinthGeo = mergeGeometries([new THREE.RingGeometry(pIn, pOut - 0.04, 160, 1).rotateX(-Math.PI / 2).translate(0, TT_H, 0),
+    new THREE.CylinderGeometry(pOut - 0.04, pOut, TT_H, 160, 1, true).translate(0, TT_H / 2, 0)].map(strip), false);
+  const grooveGeo = new THREE.RingGeometry(pIn + 0.5, pIn + 0.55, 256, 1).rotateX(-Math.PI / 2).translate(0, TT_H + 0.003, 0);
+  const plinthMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.75, metalness: 0 });
+  { const pl = positionLocal, alb = concrete(atan(pl.z, pl.x).mul(length(pl.xz)), length(pl.xz).add(pl.y)).mul(0.78);
+    plinthMat.colorNode = alb; plinthMat.lightsNode = lightsOf(rigL);   // the bay's own light set and nothing else (the sun is in its emissive)
+    plinthMat.emissiveNode = Fn(() => { const P = positionWorld; return haze(lightOf(alb, P, normalize(normalWorld)), P); })(); }
+  const deckStyle = (m) => {   // the turntable: turned steel, eight plates round a hub, an outer band, its sides dark
+    const pl = positionLocal, rad = length(pl.xz), ang = atan(pl.z, pl.x), up = step(0.5, normalWorld.y);
+    const a8 = fract(ang.div(2 * Math.PI / 8)), sd = max(min(a8, float(1).sub(a8)).mul(2 * Math.PI / 8).mul(rad), fallTo(0.54, 0.56, rad));
+    const line = (d) => smoothstep(0.003, 0.01, d);
+    const seams = line(sd).mul(line(abs(rad.sub(TT_R - 0.28)))).mul(line(abs(rad.sub(0.55)))).mul(0.6).add(0.4);
+    const turned = mx_noise_float(vec3(rad.mul(60), ang.mul(0.8), 0.5)).mul(0.07).add(mx_noise_float(vec3(pl.xz.mul(0.8), 2.5)).mul(0.06)).add(1);
+    const alb = mix(vec3(0.16, 0.165, 0.17), vec3(0.42, 0.43, 0.44).mul(turned).mul(seams), up);
+    m.colorNode = alb; m.metalness = 0.8; m.roughness = 0.38; m.clearcoat = 0.25; m.clearcoatRoughness = 0.3;
+    m.emissiveNode = Fn(() => { const P = positionWorld; return haze(lightOf(alb.mul(0.45), P, normalize(normalWorld)), P); })();
+    m.needsUpdate = true; };
+  slots.forEach((sl, i) => { const d = sl.deck; meshReach(d, true); deckStyle(d.material); meshReach(d, false); deckStyle(d.material); meshReach(d, i === litNow); });
+  const tmp = buildSlot(THREE, { housing: steel, dark: steel }), bars = tmp.emitters.bars, blades = tmp.emitters.blades;
+  const bx = Math.abs(bars[0].position.x), by = bars[0].position.y, frame = [];
+  scene.updateMatrixWorld(true);
+  for (const sl of slots) {
+    const add = (g) => frame.push(strip(g).applyMatrix4(sl.sg.matrixWorld));
+    for (const b of bars) add(new THREE.BoxGeometry(0.5, 0.14, 6.7).translate(b.position.x, by + 0.075, 0));   // the bars' channels
+    for (const zz of [-2.7, 2.7]) { add(new THREE.BoxGeometry(2 * bx + 1.0, 0.08, 0.12).translate(0, by + 0.19, zz));   // the ladder's rungs, and its rods to the soffit
+      for (const xx of [-(bx + 0.45), bx + 0.45]) { add(new THREE.CylinderGeometry(0.014, 0.014, CEIL - by - 0.23, 6).translate(xx, (CEIL + by + 0.23) / 2, zz));
+        add(new THREE.BoxGeometry(0.18, 0.03, 0.18).translate(xx, CEIL - 0.015, zz)); } }
+    for (const b of blades) { add(new THREE.BoxGeometry(0.44, CEIL, 0.2).translate(0, 0, -0.13).applyQuaternion(b.quaternion).translate(b.position.x, CEIL / 2, b.position.z));   // a mast, floor to soffit
+      add(new THREE.BoxGeometry(0.8, 0.04, 0.6).applyQuaternion(b.quaternion).translate(b.position.x, 0.02, b.position.z)); }
+    add(new THREE.TorusGeometry(pOut - 0.02, 0.025, 6, 200).rotateX(Math.PI / 2).translate(0, TT_H, 0));   // the plinth's steel edge
+    for (const b of [...bars, ...blades]) { const e = new THREE.Mesh(b.geometry, bars.includes(b) ? sl.mats.bar : sl.mats.blade); e.position.copy(b.position); e.quaternion.copy(b.quaternion); sl.sg.add(e); }
+    sl.sg.add(new THREE.Mesh(grooveGeo, sl.mats.ring), new THREE.Mesh(plinthGeo, plinthMat));
+    sl.mats.bar.emissive.copy(barCol); for (const k of ['blade', 'ring', 'rim']) sl.mats[k].emissive.copy(accCol);
+  }
+  room.add(new THREE.Mesh(mergeGeometries(frame, false), steel));
+
   // ---- the floor (og's): re-laid as the deck's square, its bay light kept, the concrete, painted bays, the sun and its bounce laid over it ----
   let ground = null;
   scene.traverse((o) => { if (o.isMesh && o.geometry.type === 'CircleGeometry' && o.material.alphaMap && o.material.emissiveNode) ground = o; });
@@ -319,16 +441,26 @@ export async function build(ctx) {
   { const gR = rr + 60, F = S2 + 0.7, plane = new THREE.PlaneGeometry(F, F, 1, 1), p = plane.attributes.position, u = plane.attributes.uv;
     for (let i = 0; i < p.count; i++) u.setXY(i, (p.getX(i) / gR + 1) / 2, (p.getY(i) / gR + 1) / 2);   // og's circle's own uv, so its floor picture keeps its scale
     plane.rotateX(-Math.PI / 2); ground.geometry.dispose(); ground.geometry = plane;
-    const m = ground.material, was = m.emissiveNode; m.alphaMap = null; m.transparent = false;
-    const floorAlb = (P) => { const j = fract(P.xz.div(5.4)).sub(0.5).abs().mul(5.4), joint = smoothstep(0.0, 0.03, min(j.x, j.y)).mul(0.25).add(0.75);
-      const tone = mx_noise_float(vec3(P.xz.mul(0.18), 1.7)).mul(0.2).add(0.8), tyre = mx_noise_float(vec3(P.x.mul(0.25), P.z.mul(0.25), 4.2)).mul(0.5).add(0.5);
+    const m = ground.material; m.alphaMap = null; m.transparent = false;   // (og's floor picture and its grid went: the bay's light set lights the concrete)
+    const floorAlb = (P) => {
+      const g = fract(P.xz.div(5.4)), jd = min(min(g.x, float(1).sub(g.x)), min(g.y, float(1).sub(g.y))).mul(5.4), joint = smoothstep(0.004, 0.02, jd).mul(0.45).add(0.55);
+      const tone = mx_noise_float(vec3(P.xz.mul(0.18), 1.7)).mul(0.18).add(0.82), tyre = mx_noise_float(vec3(P.x.mul(0.25), P.z.mul(0.25), 4.2)).mul(0.5).add(0.5);
+      const cell = floor(P.xz.div(5.4)), slab = hash(cell.x.mul(3.1).add(cell.y.mul(17.3)).add(2.0)).mul(0.1).sub(0.05);   // each pour its own tone
+      const trowel = mx_noise_float(vec3(P.x.mul(1.6).add(P.z.mul(0.9)), P.z.mul(1.6).sub(P.x.mul(0.9)), 6.1)).mul(0.05), agg = mx_noise_float(vec3(P.xz.mul(9), 8.8)).mul(0.035);
+      const stain = smoothstep(0.55, 0.85, mx_noise_float(vec3(P.xz.mul(0.55), 3.9)).mul(0.5).add(0.5)).mul(0.28);   // oil and damp
       const n = float(HALF).sub(max(abs(P.x), abs(P.z))), s = select(abs(P.x).greaterThan(abs(P.z)), P.z, P.x);
       const stall = step(fract(s.div(2.6)).sub(0.5).abs(), 0.022).mul(smoothstep(1.85, 1.9, n)).mul(fallTo(6.8, 6.85, n)).add(step(abs(n.sub(6.85)), 0.05));
       const corner = step(HALF - 6, min(abs(P.x), abs(P.z)));
       const paint = stall.mul(float(1).sub(corner)).mul(smoothstep(0.35, 0.6, mx_noise_float(vec3(P.xz.mul(1.3), 5.5)).add(0.6)));
-      return mix(vec3(0.3, 0.29, 0.27).mul(tone).mul(joint).mul(float(1).sub(tyre.mul(0.12))), vec3(0.55, 0.53, 0.47), paint.mul(0.75)); };
+      const conc = vec3(0.34, 0.325, 0.3).mul(tone.add(slab).add(trowel).add(agg)).mul(float(1).sub(tyre.mul(0.12)).sub(stain)).mul(joint);
+      // MOSS: patchy in the joints, and thicker where the floor is sheltered (the floor's AO: walls, columns, planters)
+      const near = float(1).sub(texture(visTex, mapUV(P)).g), mn = mx_noise_float(vec3(P.xz.mul(0.8), 12.3)).mul(0.5).add(0.5), fine = mx_noise_float(vec3(P.xz.mul(7), 2.2)).mul(0.5).add(0.5);
+      const inJoint = fallTo(0.015, mn.mul(0.08).add(0.03), jd).mul(smoothstep(0.35, 0.6, mn));
+      const moss = max(inJoint, near.mul(1.4).clamp(0, 1).mul(smoothstep(0.3, 0.7, mn.mul(0.7).add(fine.mul(0.3))))).mul(smoothstep(0.25, 0.55, fine));
+      return mix(mix(conc, vec3(0.55, 0.53, 0.47), paint.mul(0.75)), mix(vec3(0.03, 0.05, 0.018), vec3(0.075, 0.09, 0.03), fine), moss.mul(0.9)); };
     m.emissiveNode = Fn(() => { const P = positionWorld, Nn = vec3(0, 1, 0);
-      return haze(lightOf(floorAlb(P), P, Nn), P).add(was.mul(0.55)).add(air(P)); })();
+      return haze(lightOf(floorAlb(P), P, Nn), P).add(air(P)); })();
+    m.colorNode = Fn(() => floorAlb(positionWorld))(); m.roughness = 0.78; m.lightsNode = lightsOf(rigL);
     m.needsUpdate = true; }
 
   // ---- the leaves: one instanced card each, cut to its kind's outline in the shader ----
@@ -355,7 +487,7 @@ export async function build(ctx) {
       const front = dot(Nn, toSun).max(0), back = dot(Nn, toSun.negate()).max(0);
       const sunL = sunCol.mul(SUN_I).mul(vis).mul(dap).mul(alb.mul(front).add(alb.mul(vec3(2.2, 3.0, 0.9)).add(vec3(0.012, 0.02, 0.0)).mul(back).mul(0.55)));
       const sheen = pow(float(1).sub(abs(dot(Nn, normalize(cameraPosition.sub(P))))), float(4)).mul(0.03);
-      return haze(alb.mul(skyLight(P, Nn).mul(1.4).add(bounce(P, Nn)).mul(ao)).add(sunL).add(sheen), P);
+      return haze(alb.mul(skyLight(P, Nn).mul(1.4).add(bounce(P, Nn)).add(vec3(0.5, 0.55, 0.5)).mul(ao)).add(sunL).add(sheen), P);   // (+ the room's fill: a leaf in the core's shade still reads green)
     })();
     im.frustumCulled = false; room.add(im); }
 
