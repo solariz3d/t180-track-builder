@@ -5,7 +5,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readCoords, nozzlesOf, lookOf, blackbody, TEMP_K, createBoost, IDLE, BOOST, REAR } = require('../home/world/themes/turbine.js');
+const { readCoords, nozzlesOf, lookOf, blackbody, TEMP_K, createBoost, IDLE, BOOST, REAR, outletsOf, OUTLET_BACK } = require('../home/world/themes/turbine.js');
 
 const FLAME = `flame = {
   color = rgbm(0.8, 0.5, 1, 1),
@@ -166,4 +166,35 @@ test('force boosts at once from idle, for the proof\'s strip', () => {
   const b = createBoost({ rnd: never }); run(b, 0.2, 0.4);
   b.force(); run(b, BOOST.rampS + 0.05, 0.4 * 0);
   assert.equal(b.state().level, 1);
+});
+
+// L362 outlets: made-up funnels through a deck (two rings joined by a band: a wide mouth on top, a narrow throat below), as the one car's 8 are
+function funnel(P, I, cx, cz, y, r0, r1, depth, seg = 16) {   // the mouth ring at y (radius r0), the throat ring depth below (radius r1)
+  const v0 = P.length / 3;
+  for (let k = 0; k < seg; k++) { const a = (2 * Math.PI * k) / seg; P.push(cx + r0 * Math.cos(a), y, cz + r0 * Math.sin(a)); }
+  for (let k = 0; k < seg; k++) { const a = (2 * Math.PI * k) / seg; P.push(cx + r1 * Math.cos(a), y - depth, cz + r1 * Math.sin(a)); }
+  for (let k = 0; k < seg; k++) { const a = v0 + k, b = v0 + ((k + 1) % seg), c = a + seg, d = b + seg; I.push(a, b, c, b, d, c); }
+}
+test('outletsOf: one nozzle a funnel, at its wide mouth, firing up and bent back by OUTLET_BACK', () => {
+  const P = [], I = []; funnel(P, I, 0.2, -1.5, 1.0, 0.15, 0.08, 0.12);
+  const o = outletsOf(P, I);
+  assert.equal(o.length, 1);
+  o[0].p.forEach((x, k) => assert.ok(Math.abs(x - [0.2, 1.0, -1.5][k]) < 1e-6, 'at the mouth ring centre, not the throat'));
+  assert.ok(Math.abs(o[0].r - 0.15) < 1e-6);
+  const want = [0, 1, -OUTLET_BACK], l = Math.hypot(...want);
+  o[0].d.forEach((x, k) => assert.ok(Math.abs(x - want[k] / l) < 1e-6, `d ${o[0].d}`));
+});
+test('outletsOf: each separate piece is one outlet, sorted by x then z; a run picks only its own triangles', () => {
+  const P = [], I = []; funnel(P, I, 0.3, -1, 1, 0.1, 0.05, 0.1); const mid = I.length; funnel(P, I, -0.3, -2, 1, 0.1, 0.05, 0.1);
+  assert.deepEqual(outletsOf(P, I).map((n) => n.p[0].toFixed(2)), ['-0.30', '0.30']);
+  assert.deepEqual(outletsOf(P, I, 0, mid).map((n) => n.p[0].toFixed(2)), ['0.30']);
+});
+test('outletsOf: a closed shape has no mouth, and nothing or a bad run gives none', () => {
+  const P = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], I = [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3];   // a tetrahedron: every edge used twice
+  assert.deepEqual(outletsOf(P, I), []);
+  assert.deepEqual(outletsOf(null, I), []); assert.deepEqual(outletsOf(P, []), []); assert.deepEqual(outletsOf(P, I, 6, 12), []);
+});
+test('readCoords: the turbine glow mesh is read by its name, and is null when absent', () => {
+  assert.equal(readCoords('local config = { turbineDamageGlowMesh = "deck_vents" }\nreturn config').glowMesh, 'deck_vents');
+  assert.equal(readCoords('local config = { turbojetType = "single" }\nreturn config').glowMesh, null);
 });
