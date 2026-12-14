@@ -27,31 +27,58 @@
 // post(scenePass) -> the output node, resize(fit), setLook(k), warm() }. The core wraps i, and cuts under reduced motion (go is never called then).
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import { mrt, normalView, unpackRGBToNormal, materialClearcoat, positionViewDirection, dot, pow, abs, normalWorld, step as stepN, sample, vec2, vec4, float, texture,
-  pmremTexture, positionWorld, positionLocal, uniform, clamp, max, uv, mix, equirectUV, smoothstep, atan, cos, sin, round, length } from '../../../vendor/three/build/three.tsl.js';
+  pmremTexture, positionWorld, positionLocal, uniform, clamp, max, uv, mix, equirectUV, smoothstep, atan, cos, sin, round, length,
+  Fn, vec3, rtt, textureSize, acesFilmicToneMapping, toneMappingExposure, sRGBTransferOETF, sRGBTransferEOTF, screenCoordinate, rand } from '../../../vendor/three/build/three.tsl.js';
 import { ssr } from '../../../vendor/three/addons/tsl/display/SSRNode.js';
 import { RectAreaLightTexturesLib } from '../../../vendor/three/addons/lights/RectAreaLightTexturesLib.js';
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { H, R, ringRadius, frameAt, slotPhi, toWorld, buildSlot, CAM_LOCAL, TARGET_LOCAL, RADIANCE, BAR_HEX } from '../ringlayout.js';
 const HERE = (p) => new URL(p, import.meta.url).href;   // (the looks and their pictures stay beside world.js: ../looks.json, ../bake/)
 
-// ---- the glide (his 13:51; the librarian's spec 19:52Z). Every value a named constant, the same as the prototype's tuned ones ----
-export const GLIDE = {
-  T1: 1.0,            // s, a one-slot move, all in (L328, his 00:41-00:43: slower, "more time to appreciate the animation"; it was 0.5)
-  T_PER_SLOT: 0.08,   // s more per further slot (was 0.05)
-  T_MAX: 1.6,         // s, the longest move (was 0.85)
-  ANTIC: 0.14,        // share of the move spent on the anticipation (starting from rest only)
-  ANTIC_BACK: 0.35,   // m the camera eases back along its view during the anticipation
-  ANTIC_SWING: 0.03,  // share of the move's angle swung the other way during the anticipation
-  EASE: 3.0,          // sharpness of the glide curve w^k / (w^k + (1-w)^k): higher, a faster middle
-  FOV_BASE: 30,       // deg, at rest
-  FOV_PEAK: 40,       // deg, at full speed
-  SPEED_REF: 55,      // m/s of camera speed that gives the full FOV kick
-  FOV_HZ: 5,          // the FOV spring's frequency
-  FOV_DAMP: 0.45,     // its damping ratio: under 1 overshoots on landing (0.45: about 20 % of the drop)
-  LIGHT_OFF: 0.10,    // s, the old slot's lights going down at departure
-  LIGHT_AT: 0.9,      // share of the move at which the new slot's lights start coming on
-  LIGHT_ON: 0.18,     // s, the new slot's lights coming up
+// ---- the glide (his 13:51; the librarian's spec 19:52Z). Every value a named constant ----
+// L365 E (his 02:30: "too quick, needs to be more subtle and elegant flow not brain rot roblox animation"): the glide is one of the constant sets
+// below, picked by GLIDE_PICK; 'current' is the glide as it was (L328), kept so it can be put back by one word. The new sets have no anticipation, no
+// swing and no pull-back; a gentle curve (no sharp middle); the FOV still or a couple of degrees, critically damped (DAMP 1: no overshoot); and
+// longer light fades. Their TIME is set by the camera's arc (LAW 'arc'): T = T1 * (arc / ARC_REF)^T_EXP, at most T_MAX, so a move reads the same
+// speed on any ring; ARC_REF is the camera's one-slot arc on the Showroom's ring with 7 cars (the car park's 21.75 m ring, the camera at 31.78 m:
+// 28.52 m), where a one-slot move takes exactly T1 (home-drive-arrows.test.js row 2 reads it). None is shorter than 'current' (L328, his 00:41-00:43:
+// "more time to appreciate the animation"). The one bay light set lights one slot at a time, so the old slot's lights go out over LIGHT_OFF and the
+// new slot's come up over LIGHT_ON from LIGHT_AT of the move: a sequence, not an overlap of the two.
+//   CURVE  'power' w^k / (w^k + (1-w)^k), k = EASE (3: its middle runs at 3x the mean speed); 'sine' (1 - cos(pi w)) / 2 (the middle at 1.57x);
+//          'minjerk' 10w^3 - 15w^4 + 6w^5, the minimum-jerk path a reaching hand follows (1.88x, and no jolt at either end)
+export const GLIDE_SETS = {
+  current: { LAW: 'slots', T1: 1.0, T_PER_SLOT: 0.08, T_MAX: 1.6, CURVE: 'power', EASE: 3.0, ANTIC: 0.14, ANTIC_BACK: 0.35, ANTIC_SWING: 0.03,
+    FOV_BASE: 30, FOV_PEAK: 40, SPEED_REF: 55, FOV_HZ: 5, FOV_DAMP: 0.45, LIGHT_OFF: 0.10, LIGHT_AT: 0.9, LIGHT_ON: 0.18 },
+  calm: { LAW: 'arc', T1: 1.5, ARC_REF: 28.52, T_EXP: 0.5, T_MAX: 2.6, CURVE: 'sine', EASE: 0, ANTIC: 0, ANTIC_BACK: 0, ANTIC_SWING: 0,
+    FOV_BASE: 30, FOV_PEAK: 30, SPEED_REF: 55, FOV_HZ: 1.2, FOV_DAMP: 1, LIGHT_OFF: 0.45, LIGHT_AT: 0.55, LIGHT_ON: 0.6 },
+  calmer: { LAW: 'arc', T1: 1.9, ARC_REF: 28.52, T_EXP: 0.5, T_MAX: 3.2, CURVE: 'sine', EASE: 0, ANTIC: 0, ANTIC_BACK: 0, ANTIC_SWING: 0,
+    FOV_BASE: 30, FOV_PEAK: 32, SPEED_REF: 30, FOV_HZ: 0.8, FOV_DAMP: 1, LIGHT_OFF: 0.7, LIGHT_AT: 0.45, LIGHT_ON: 0.8 },
+  // E's proposal: the minimum-jerk path, between the two in time, the FOV still, the new lights reaching full as the camera arrives
+  settle: { LAW: 'arc', T1: 1.7, ARC_REF: 28.52, T_EXP: 0.5, T_MAX: 2.9, CURVE: 'minjerk', EASE: 0, ANTIC: 0, ANTIC_BACK: 0, ANTIC_SWING: 0,
+    FOV_BASE: 30, FOV_PEAK: 30, SPEED_REF: 55, FOV_HZ: 1.2, FOV_DAMP: 1, LIGHT_OFF: 0.55, LIGHT_AT: 0.5, LIGHT_ON: 0.85 },
 };
+export const GLIDE_PICK = 'calm';   // his pick goes here (L365: until he picks, the calm set)
+export const GLIDE = GLIDE_SETS[GLIDE_PICK];
+// ---- L365 E part 8, THE FINISH (his 02:31; 02:35 "resonant YES"): after the SSR mix, one output node, picked by FINISH_PICK ('none' is the hub as
+// it was: three's ACES at the renderer's exposure, nothing else).
+//   BLOOM  Resonant's (dev/resonant docs/018-postprocessing.md :57-74, assets/shaders/bloom_blur.wgsl): NO threshold; the whole HDR image downsampled
+//          to BLOOM_SCALE, blurred by a separable 9-tap Gaussian (sigma ~2.5, its weights BLOOM_W), and mixed back by a small share (a lerp, so the
+//          frame's mean brightness holds: Resonant ADDS 0.5 of it, post_pass.rs :49, which would lift the whole hub). The paint and the light blades
+//          glow a little; nothing is bright enough over a dark edge to halo.
+//   GRADE  three parts of DREAMZONE-RT's kTonemapCS (src/main.cpp :2791-2885), after the tonemap: a COOL black lift, quadratic in darkness so the
+//          highlights are untouched (LIFT; DZ's default 0.045 is for a near-black game); a light split-tone, cool shadows and warm highlights (SPLIT;
+//          DZ's 0.40); and the always-on triangular dither of about 1 LSB in display space, two uniform noises summed (it kills 8-bit banding in the
+//          sky and the soft floor). No aberration, no grain, no vignette.
+// With either on, this node tonemaps itself (ACES at the renderer's own exposure, which the idle cameras and the day and night set) and the
+// renderer's own tone mapping is set to none, so the grade comes after the tonemap as DZ's does.
+export const FINISH_SETS = {
+  none: { BLOOM: 0, GRADE: false },
+  bloom: { BLOOM: 0.08, GRADE: false },
+  bloomGrade: { BLOOM: 0.08, GRADE: true },
+};
+export const FINISH_PICK = 'none';   // his pick goes here (L365: none until he picks)
+export const FINISH = { ...FINISH_SETS[FINISH_PICK], BLOOM_SCALE: 0.25, BLOOM_W: [0.227027, 0.1945946, 0.1216216, 0.054054, 0.016216],
+  LIFT: 0.02, LIFT_TINT: [0.55, 0.75, 1.25], SPLIT: 0.15, SHADOW_TINT: [0.82, 0.92, 1.12], HIGH_TINT: [1.08, 1.0, 0.88], SPLIT_LUMA: [0.12, 0.78], DITHER_LSB: 1 };
 export const STANDBY_GLOW = 0;      // the dark slots' emitters at this share of full: OFF until he asks (the plan: "not his yet")
 export const LIT_KINDS = ['bar', 'blade'];   // L338: the area lights the lit slot casts (ringlayout.js areas); the 4 ring quads' went (his 01:28, E's L334)
 export const LIT_FLOOR = true;               // L338: the floor keeps the set's sheen round the lit deck (without it 24 % of the frame darkens; it costs ~0.48 ms at his window)
@@ -204,11 +231,13 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
     if (Math.abs(camera.fov - fov) > 1e-4) { camera.fov = fov; camera.updateProjectionMatrix(); }
   };
   const shortest = (a, b) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
-  const ease = (w, k) => (w <= 0 ? 0 : w >= 1 ? 1 : Math.pow(w, k) / (Math.pow(w, k) + Math.pow(1 - w, k)));
+  const ease = (w, k) => (w <= 0 ? 0 : w >= 1 ? 1 : GLIDE.CURVE === 'sine' ? (1 - Math.cos(Math.PI * w)) / 2
+    : GLIDE.CURVE === 'minjerk' ? w * w * w * (10 - 15 * w + 6 * w * w) : Math.pow(w, k) / (Math.pow(w, k) + Math.pow(1 - w, k)));
   const sin2 = (x) => Math.pow(Math.sin(x), 2);
   const go = (i) => {   // glide to slot i (the core has wrapped i and set chosen after): from rest with the anticipation; mid-glide, a retarget from where and how fast it is
     const target = phi + shortest(phi, slotPhi(i, N)), nSlots = Math.max(1, Math.round(Math.abs(target - phi) / step));
-    const T = Math.min(GLIDE.T_MAX, GLIDE.T1 + GLIDE.T_PER_SLOT * (nSlots - 1)), moving = !!seg;
+    const arc = Math.abs(target - phi) * camR;   // L365: the camera's path, m
+    const T = GLIDE.LAW === 'arc' ? Math.min(GLIDE.T_MAX, GLIDE.T1 * Math.pow(arc / GLIDE.ARC_REF, GLIDE.T_EXP)) : Math.min(GLIDE.T_MAX, GLIDE.T1 + GLIDE.T_PER_SLOT * (nSlots - 1)), moving = !!seg;
     seg = { phi0: phi, phi1: target, v0: moving ? phiVel : 0, T, t: 0, antic: moving ? 0 : GLIDE.ANTIC, dolly0: dolly };
     // the lit slot goes out over LIGHT_OFF on every change, from the power it has now: its clock starts again here (else a change after the first
     // went dark in one frame), and a change while it was still coming up fades from there, never back up; a change while it goes down lets it go on
@@ -243,7 +272,33 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
     const ssrWhere = max(mr.r, float(1 / 1024)).mul(stepN(0.5 / 255, reflT.r));
     ssrPass = ssr(col, dep, sceneNormal, { metalnessNode: ssrWhere, roughnessNode: mr.g, camera, reflectNonMetals: false });
     W.ssr = { pass: ssrPass, scene: scenePass };   // L338, for the measuring surface: the SSR pass and the scene pass it reads (app/test/home-world-light.test.js)
-    return vec4(mix(col.rgb.mul(reflT.g), ssrPass.rgb, clamp(ssrPass.a.mul(reflT.r).mul(1.2), 0, 1)), col.a);
+    const lit = vec4(mix(col.rgb.mul(reflT.g), ssrPass.rgb, clamp(ssrPass.a.mul(reflT.r).mul(1.2), 0, 1)), col.a);
+    if (!FINISH.BLOOM && !FINISH.GRADE) return lit;
+    return finish(lit);
+  };
+  // L365: the finish (FINISH, above): the bloom's three quarter-resolution passes (down, across, up), the tonemap, the grade and the dither
+  const finish = (lit) => {
+    renderer.toneMapping = THREE.NoToneMapping;   // this node tonemaps; the renderer's output transform then only encodes sRGB
+    let c = lit.rgb;
+    if (FINISH.BLOOM) {
+      const at = (t) => { t.setResolutionScale(FINISH.BLOOM_SCALE); return t; }, Wt = FINISH.BLOOM_W;
+      const blur = (src, dx, dy) => at(rtt(Fn(() => {
+        const px = vec2(dx, dy).div(vec2(textureSize(src, 0))), p = uv(); let sum = src.sample(p).rgb.mul(Wt[0]);
+        for (let k = 1; k < Wt.length; k++) sum = sum.add(src.sample(p.add(px.mul(k))).rgb.add(src.sample(p.sub(px.mul(k))).rgb).mul(Wt[k]));
+        return vec4(sum, 1); })()));
+      const glow = blur(blur(at(rtt(vec4(lit.rgb, 1))), 1, 0), 0, 1);
+      c = mix(c, glow.sample(uv()).rgb, FINISH.BLOOM);
+    }
+    c = acesFilmicToneMapping(c, toneMappingExposure);
+    if (FINISH.GRADE) {
+      const inv = vec3(1).sub(c.clamp(0, 1));
+      c = c.add(vec3(...FINISH.LIFT_TINT).mul(FINISH.LIFT).mul(inv.mul(inv)));
+      const luma = dot(c.clamp(0, 1), vec3(0.299, 0.587, 0.114)), tint = mix(vec3(...FINISH.SHADOW_TINT), vec3(...FINISH.HIGH_TINT), smoothstep(FINISH.SPLIT_LUMA[0], FINISH.SPLIT_LUMA[1], luma));
+      c = mix(c, c.mul(tint), FINISH.SPLIT);
+      const q = screenCoordinate.xy, d = rand(q).add(rand(q.add(vec2(13.7, 71.3)))).sub(1).mul(FINISH.DITHER_LSB / 255);
+      c = sRGBTransferEOTF(sRGBTransferOETF(c.clamp(0, 1)).add(d).clamp(0, 1));
+    }
+    return vec4(c, 1);
   };
   const resize = (f) => { ssrPass.resolutionScale = f.ssr; };
 

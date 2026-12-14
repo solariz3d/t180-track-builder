@@ -163,7 +163,10 @@ test('row 3: the world: a second → mid-glide retargets and nothing queues; und
   assert.equal(await chosen(), ids[n - 2], 'the second → chose the car after that one');
   const b = await ev(`return window.__frames(${Math.ceil((G.T_MAX + 2) / FRAME)}, ${FRAME});`), stop = lastMove(b);
   assert.ok(a.every((f) => f.moved) && b.slice(0, stop + 1).every((f) => f.moved), 'the camera never stops between the two keys and the landing');
-  assert.ok((stop + 1) * FRAME <= Math.min(G.T_MAX, G.T1 + G.T_PER_SLOT) + 2 * FRAME, `it lands within the two-slot time after the second key (${((stop + 1) * FRAME).toFixed(3)} s)`);
+  // L365 E (amended, the rule changed: his 02:30, the glide's time is set by the camera's arc, og.js GLIDE_SETS): the two-slot time is the glide's own
+  // law's, T1 + T_PER_SLOT under 'slots', T1 * 2^T_EXP under 'arc' (this page's ring is the reference ring, so two slots are 2 * ARC_REF)
+  const two = G.LAW === 'arc' ? G.T1 * Math.pow(2, G.T_EXP) : G.T1 + G.T_PER_SLOT;
+  assert.ok((stop + 1) * FRAME <= Math.min(G.T_MAX, two) + 2 * FRAME, `it lands within the two-slot time after the second key (${((stop + 1) * FRAME).toFixed(3)} s)`);
   assert.ok(Math.abs(Math.abs(turned(az0, b[b.length - 1].az)) - 2 * STEP(n)) < 1e-3, 'it lands two slots on, at the second car');
   assert.ok(b.length - stop > 60, 'and moves no more for a second after: nothing was queued');
 
