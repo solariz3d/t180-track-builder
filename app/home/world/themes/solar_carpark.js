@@ -600,7 +600,13 @@ export async function build(ctx) {
   const hid = []; scene.traverse((o) => { if (o.isMesh && o.visible && o.material && o.material.mrtNode) hid.push(o); });
   for (const m of hid) m.visible = false;
   const capR = helix ? (HR + rr - 3.6) / 2 : 0;
-  const envRT = new THREE.PMREMGenerator(ctx.renderer).fromScene(scene, 0.03, 0.1, 160, { position: new THREE.Vector3(0, 2.5, capR) });
+  // L365 load (A): the capture REHEARSED first (vendored three, PATCHES.md patch 1; reflection.js's first captureEnv does the same). Its pipelines (every room
+  // material drawn into the capture's own target, and the PMREM's cubemap, blur and ggx: 15) were built at draw, in one frame: 0.4 s when the GPU's shader
+  // cache held them and 2.2-4.4 s when it did not (an open after the Reflection Point, a pick, a first open: p-l365-load-A_2026-12-14.md §3). Rehearsed, they
+  // are built async, off the frame; what the rehearsal drew is discarded and the capture is taken again with every pipeline ready
+  const pmrem = new THREE.PMREMGenerator(ctx.renderer), capture = () => pmrem.fromScene(scene, 0.03, 0.1, 160, { position: new THREE.Vector3(0, 2.5, capR) });
+  await ctx.timed('room capture', async () => { let dry = null; await ctx.renderer.rehearseAsync(() => { dry = capture(); }); if (dry) dry.dispose(); });
+  const envRT = capture();
   for (const m of hid) m.visible = true;
   scene.environmentNode = TSL.pmremTexture(envRT.texture);
   applySky(sky);   // the environment's share (ENV by day), the room's light and the exposure, for the sky now
