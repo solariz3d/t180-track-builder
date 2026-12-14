@@ -458,6 +458,9 @@ export async function build(ctx) {
     const turned = mx_noise_float(vec3(rad.mul(60), ang.mul(0.8), 0.5)).mul(0.07).add(mx_noise_float(vec3(pl.xz.mul(0.8), 2.5)).mul(0.06)).add(1);
     const alb = mix(vec3(0.16, 0.165, 0.17), vec3(0.42, 0.43, 0.44).mul(turned).mul(seams), up);
     m.colorNode = alb; m.metalness = 0.8; m.roughness = 0.38; m.clearcoat = 0.25; m.clearcoatRoughness = 0.3;
+    // L365 7a: the gloss faded over the deck's last 0.4 m (the librarian's ruling on C's §pass2 item 2): the rim had mirrored the bay's masts and the
+    // blades' frames as two dark blocks either side of the car; matte there, the reflection (env and SSR, which follows the clearcoat) is gone
+    const rim = smoothstep(TT_R - 0.4, TT_R, rad); m.roughnessNode = mix(float(0.38), float(0.9), rim); m.clearcoatNode = mix(float(0.25), float(0), rim);
     m.emissiveNode = Fn(() => { const P = positionWorld; return haze(lightOf(alb.mul(0.45), P, normalize(normalWorld)), P); })();
     m.needsUpdate = true; };
   slots.forEach((sl, i) => { const d = sl.deck; meshReach(d, true); deckStyle(d.material); meshReach(d, false); deckStyle(d.material); meshReach(d, i === litNow); });
