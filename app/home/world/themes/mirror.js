@@ -255,6 +255,14 @@ export function mirrorPiece(ctx) {
   // SPEED), each NEAR_R times the last, out to REACH, where the gap is ~0.28 s as before (it was ~0.30). 18 echoes (were 24).
   const NEAR_T0 = 0.155, NEAR_G0 = 0.053, NEAR_R = 1.11, NEAR_GATE = [0.85, 0.95];   // s; s, the first gap; the gaps' ratio; the gate's ramp, in car lengths of travel (from the car's middle)
   const nearAt = (k) => NEAR_T0 + NEAR_G0 * (NEAR_R ** k - 1) / (NEAR_R - 1);   // echo k's time back
+  // L362 gap (his 18:41, 18:44: "half as close as it was"): an echo tb s back is drawn pushed this far behind in depth (ghostMat's depthNode: PUSH and
+  // its age), so the car covers it where they meet until it stands more than this much nearer the eye; the fade for an echo nearer than the car
+  // starts only there. It started 1.5 m nearer, so when the trail swung towards the camera the first echoes went (25 % of the time on train 42) and
+  // the trail began 1.7 to 15 m back
+  const pushOf = (tb) => PUSH + 1 + Math.max(0, tb / SPACING - 1) * 1.5;
+  // and the fade at the lens (m from it): it was 2 to 6, so with the trail running back towards the camera (10 m from the car) the echoes 4 to 8 m
+  // back went, a lens fade 15 to 60 % of the time on train 42; 1.5 to 4 keeps them, and still takes the ones that would fill the frame
+  const LENS = [1.5, 4];
   const TIMES = Array.from({ length: Math.floor(Math.log(1 + (REACH - NEAR_T0) * (NEAR_R - 1) / NEAR_G0) / Math.log(NEAR_R)) + 1 }, (_, k) => +nearAt(k).toFixed(4)), K = TIMES.length, GROW = 0.012 / SPACING, WAVE = 30;   // GROW: a second of age (0.012 an echo, as before)
   // his 18:06 (his friend's point): the first echo sits on top of the car, so it is not drawn; and the trail fades out over its last part (TAIL) instead
   // of stopping. L361 outline (his 04:28: "remove the first trail outline off [two cars he named] and ALL THE cars"): the hero car kept it, by an
@@ -496,13 +504,13 @@ export function mirrorPiece(ctx) {
       // before, every echo 1.5 m nearer than the car went, which cut a trail running towards the camera a car length back.
       PC.set(0, 0.7, 0).applyMatrix4(slot.sg.matrixWorld).project(camera); const asp = camera.aspect || 1; const tanH = Math.tan((camera.fov || 30) * Math.PI / 360);
       for (let k = 1; k <= K; k++) { const s = 1 + GROW * TIMES[k - 1]; past(rec, TIMES[k - 1], PS);
-        S1.set(PS[1] - tv.x, 0.7, PS[2] - tv.z).applyMatrix4(slot.sg.matrixWorld); const dE = S1.distanceTo(camera.position), near = sm(1.5, 4.5, dCar - dE);
+        S1.set(PS[1] - tv.x, 0.7, PS[2] - tv.z).applyMatrix4(slot.sg.matrixWorld); const dE = S1.distanceTo(camera.position), pk = pushOf(TIMES[k - 1]), near = sm(pk - 1, pk + 0.5, dCar - dE);
         PE.copy(S1).project(camera); const sd = Math.hypot((PE.x - PC.x) * asp, PE.y - PC.y), rC = m.len * 0.5 / (dCar * tanH), rE = m.len * 0.5 * s / (Math.max(dE, 0.1) * tanH);
         // L361 near: 'over' is the echo's disc meeting the car's on the screen (each half its length across, at its distance), not only within a
         // quarter screen of the car's middle: an echo standing in front of the car's end (the drift's nearest, a030) drew over its tyre
         const over = Math.max(1 - sm(0.25, 0.5, sd), 1 - sm(rC + rE * 0.6, rC + rE * 1.1, sd));
         const clear = sm(NEAR_GATE[0] * m.len, NEAR_GATE[1] * m.len, Math.hypot(PS[1] - tv.x, PS[2] - tv.z));   // L361 near: clear of the body
-        m.uEA[k - 1].value = clear * (1 - sm(TAIL[0], TAIL[1], TIMES[k - 1] / REACH)) * (1 - near * over) * sm(2, 6, dE);
+        m.uEA[k - 1].value = clear * (1 - sm(TAIL[0], TAIL[1], TIMES[k - 1] / REACH)) * (1 - near * over) * sm(LENS[0], LENS[1], dE);
         M5.makeTranslation(PS[1] - tv.x, 0, PS[2] - tv.z).multiply(RY.makeRotationY(PS[0])).multiply(M4.makeScale(s, s, s)).multiply(OFF.makeTranslation(m.off.x, m.off.y, m.off.z));
         for (const im of m.echoSets) im.setMatrixAt(k - 1, M5); m.uM[k - 1].value.copy(M5); }
       for (const im of m.echoSets) { im.instanceMatrix.needsUpdate = true; im.visible = !capturing; } }
