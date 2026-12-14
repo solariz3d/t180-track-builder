@@ -1,0 +1,114 @@
+// world-idlecam.test.js: node --test app/test/world-idlecam.test.js. The Showroom's idle cameras (L365 B): the director (app/home/world/idlecam.js)
+// driven frame by frame with no DOM and no GPU, and the shot table he edits (app/home/world/idleshots.js) held to the research's rules
+// (exo_memory/research/showroom_idle_cameras_2026-12-13.md): the cut rules, the pan speed per lens, and a loop of 60-90 s, in today's room and the
+// bigger one the plan asks for.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createIdle, checkShots, poseOf, measuresOf } = require('../home/world/idlecam.js');
+const T = require('../home/world/idleshots.js');
+
+const FRAME = 1 / 60;
+const ROOMS = { today: { rr: 16.13, half: 34.13, helix: 7.5 }, bigger: { rr: 21.75, half: 39.75, helix: 13.75, ramp: { rc: 11.2, rin: 8.9, rout: 13.5 } } };
+const SUN = Math.atan2(-0.89, -0.41);   // the car park's sun, toward it (themes/solar_carpark.js SUN)
+const HUB = { pos: [0, 1.7, 26], dir: [0, -0.04, -1], fov: 32 };
+const LENSES = [24, 28, 35, 40, 50, 85, 135];
+const deg = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180 / Math.PI;
+const director = (o = {}) => createIdle({ room: () => ROOMS.today, bay: () => Math.PI / 2, sun: () => SUN, ...o });
+const run = (idle, secs, hub = HUB, ex = 1) => { let r = null; for (let i = 0; i < Math.round(secs / FRAME); i++) r = idle.frame(FRAME, hub, ex); return r; };
+
+test('the shot table as shipped reads with no problems', () => {
+  assert.deepEqual(checkShots(T.SHOTS), []);
+});
+
+test('a mistyped distance names its shot and field, and the idle cameras stay off rather than fly a broken shot', () => {
+  const bad = T.SHOTS.map((s, i) => (i === 2 ? { ...s, cam: [['room', 0, 'hlaf-3', 1], s.cam[1]] } : s));
+  const p = checkShots(bad);
+  assert.equal(p.length, 1); assert.match(p[0], /shot 3 .*cam from.*"hlaf-3" is not a distance/);
+  const err = console.error; let said = ''; console.error = (m) => { said += m; };
+  try { const idle = director({ table: { ...T, SHOTS: bad } }); assert.equal(idle.on, false); idle.start(); assert.equal(run(idle, 1), null); }
+  finally { console.error = err; }
+  assert.match(said, /idle cameras are off/);
+});
+
+test('nothing takes the camera before IDLE_S without input, and the loop starts at IDLE_S', () => {
+  const idle = director();
+  assert.equal(run(idle, T.IDLE_S - 0.5), null);
+  assert.notEqual(run(idle, 1), null);
+});
+
+test('an input before IDLE_S starts the clock again', () => {
+  const idle = director();
+  run(idle, T.IDLE_S - 1); idle.input();
+  assert.equal(run(idle, T.IDLE_S - 1), null);
+});
+
+test('the loop eases in from the hub\'s camera: its first frame stands where the hub\'s camera stood', () => {
+  const idle = director(); idle.start();
+  const r = idle.frame(FRAME, HUB, 1);
+  assert.ok(Math.hypot(...r.pos.map((x, i) => x - HUB.pos[i])) < 0.01, `first frame ${r.pos} vs ${HUB.pos}`);
+});
+
+test('any input glides back to the hub\'s camera and exposure within RETURN_S, then gives the camera back', () => {
+  const idle = director(); idle.start(); run(idle, 20);
+  idle.input();
+  const near = { ...HUB, pos: [...poseOf(T.SHOTS[2], 0.5, { bay: Math.PI / 2, sun: SUN }, measuresOf(ROOMS.today)).pos] };   // a hub pose within CUT_FAR
+  let r = null, n = 0; const last = [];
+  while (n < Math.ceil(T.RETURN_S / FRAME) + 1) { r = idle.frame(FRAME, near, 1); n++; last.push(r); if (idle.state().state === 'wait') break; }
+  assert.equal(idle.state().state, 'wait', `still ${idle.state().state} after ${n} frames`);
+  assert.ok(n * FRAME <= T.RETURN_S + FRAME, `took ${(n * FRAME).toFixed(3)} s`);
+  assert.deepEqual(r.pos, near.pos); assert.equal(r.exposure, 1);
+  assert.equal(idle.frame(FRAME, near, 1), null);
+});
+
+test('a return from further than CUT_FAR cuts in one frame', () => {
+  const idle = director(); idle.start(); run(idle, 20);
+  idle.input();
+  const far = { ...HUB, pos: [500, 2, 500] };
+  const r = idle.frame(FRAME, far, 1);
+  assert.deepEqual(r.pos, far.pos); assert.equal(idle.state().state, 'wait');
+});
+
+test('under reduced motion, or in a world with no room measures, the loop never starts', () => {
+  for (const idle of [director({ reduced: () => true }), director({ room: () => null })]) { idle.start(); assert.equal(run(idle, T.IDLE_S + 5), null); }
+});
+
+test('the loop runs 60-90 s', () => {
+  const total = T.SHOTS.reduce((a, s) => a + s.dur, 0);
+  assert.ok(total >= 60 && total <= 90, `${total} s`);
+});
+
+test('the cut rules: never two wides, two closes or two outward shots in a row, round the loop', () => {
+  const S = T.SHOTS;
+  for (let i = 0; i < S.length; i++) {
+    const a = S[i], b = S[(i + 1) % S.length], at = `${i + 1} -> ${(i + 1) % S.length + 1}`;
+    assert.ok(!(a.kind === 'wide' && b.kind === 'wide'), `${at}: two wides`);
+    assert.ok(!(a.kind === 'close' && b.kind === 'close'), `${at}: two closes`);
+    assert.ok(!(a.out && b.out), `${at}: two outward shots`);
+  }
+});
+
+for (const [name, room] of Object.entries(ROOMS)) {
+  const m = measuresOf(room);
+  test(`every cut turns the view more than 30 degrees or changes the lens two steps or more (${name}'s room, every bay of 7)`, () => {
+    const S = T.SHOTS;
+    for (let b = 0; b < 7; b++) {
+      const ctx = { bay: (2 * Math.PI * b) / 7 + Math.PI / 2, sun: SUN };
+      for (let i = 0; i < S.length; i++) {
+        const a = S[i], c = S[(i + 1) % S.length], turn = deg(poseOf(a, 1, ctx, m).dir, poseOf(c, 0, ctx, m).dir);
+        const steps = Math.abs(LENSES.indexOf(a.lens) - LENSES.indexOf(c.lens));
+        assert.ok(turn > 30 || steps >= 2, `bay ${b}, cut ${i + 1} -> ${(i + 1) % S.length + 1}: turns ${turn.toFixed(1)} deg, ${steps} lens step(s)`);
+      }
+    }
+  });
+  test(`no shot pans faster than one frame width in 7 s for its lens (${name}'s room)`, () => {
+    const ctx = { bay: Math.PI / 2, sun: SUN };
+    for (const s of T.SHOTS) {
+      const ceil = 2 * Math.atan(18 / s.lens) * 180 / Math.PI / 7, n = 40;
+      for (let k = 0; k < n; k++) {
+        const v = deg(poseOf(s, k / n, ctx, m).dir, poseOf(s, (k + 1) / n, ctx, m).dir) / (s.dur / n);
+        assert.ok(v <= ceil, `${s.name}: ${v.toFixed(2)} deg/s against ${ceil.toFixed(2)} at ${s.lens} mm`);
+      }
+    }
+  });
+}
