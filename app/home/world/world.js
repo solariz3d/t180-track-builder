@@ -67,6 +67,10 @@ export const SHARP = 1;             // cars either side of the chosen one that w
 export const SMALL_SIDE = 1024;     // px, the small copy's longest side (4096 x 4096 x 32-bit: 67.1 MB -> 4.2 MB)
 const SMALL = '\u0001small';        // a small set's skin id in the cache (carcache.js keys a skin by its id; this byte is in no folder name)
 const DRAWN_WHOLE = 2;        // frames the world draws once its load is whole before the intro may let go (W.drawnWhole)
+// L365 stage 6b (his 04:53, "lets do this right"): three compiles in slices and gives the frame back after each (vendor/three/PATCHES.md, patch 3). Its own
+// 8 ms is right under the intro, where no frame of the world is seen and the load should be quick; once the world is shown, a slice has to fit beside
+// the frame's own work inside one refresh (4.2 ms at 240 Hz), or every frame of a compile is a late one: the stutter at a car change and after the lift
+const COMPILE_SHOWN_MS = 1.5;   // ms a compile works per frame once the world is shown (W.drawnWhole)
 const WHOLE_CAP_MS = 15000;   // ms, the longest the loop waits for the whole load before it draws (intro.js CAP_MS, the intro's own cap)
 
 // ---- textures: a car texture's bytes (DDS from the kn5 or a skin, or a skin's png/jpg) to a three texture, block-compressed where it can ----
@@ -500,6 +504,7 @@ class T180World extends HTMLElement {
     // go 15 ms before the 231 ms it cost), or a second after it is whole where no frame is drawn (a hidden window)
     let whole = false, drawn = 0, drawnDone = null;
     W.drawnWhole = new Promise((r) => { drawnDone = r; });
+    W.drawnWhole.then(() => { renderer.compileYieldInterval = COMPILE_SHOWN_MS; });   // shown from here on: short slices (COMPILE_SHOWN_MS)
     const loop = this._loop = createFrameLoop({ raf: (f) => requestAnimationFrame(f), caf: (i) => cancelAnimationFrame(i), now: () => performance.now(), alive: () => this.isConnected,
       frame: (dt) => { if (whole && this.isActive() && document.visibilityState === 'visible' && this.clientWidth > 0) { tick(dt); render(); if (++drawn === DRAWN_WHOLE) done().then(drawnDone, drawnDone); } } });
     this._stopLoop = () => loop.stop();
