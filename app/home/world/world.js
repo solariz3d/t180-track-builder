@@ -15,6 +15,8 @@
 // block-compressed (ddstex.js), and kept for the session in memory only (carcache.js). Nothing of a car is in the hub or written by it.
 //
 // It draws at the display's pixel ratio, capped (pixels.js, L325); SSR runs at half resolution above 1080 real rows. Reduced motion: the camera cuts instead of gliding, and the chosen car does not turn by itself.
+// IDLE (L365 B): with no input for idleshots.js's IDLE_S, a world with the room's measures (W.solar) hands the camera to idlecam.js's shots; any input
+// (heard on window, capture, passive: never swallowed), a pad, or a car chosen anywhere glides it back within RETURN_S.
 //
 //   const world = document.createElement('t180-world');   // then put it where the Drive page's world goes, and:
 //   await customElements.whenDefined('t180-world'); world.connect({ home, invoke, active, world })
@@ -41,8 +43,12 @@ import './carcache.js';
 import './loop.js';
 import './turn.js';
 import './pixels.js';
+import './idleshots.js';   // L365 B: the Showroom's idle cameras, the one file to edit (the idle time and the shot table)
+import './idlecam.js';     // L365 B: their director
 
 const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop } = window.T180WorldLoop, { createTurn } = window.T180WorldTurn, { fit, watchRatio } = window.T180WorldPixels;
+const { createIdle } = window.T180IdleCam;
+const PAD_DEAD = 0.25;   // a pad's stick past this, or any button down, is input to the idle clock (L365)
 const HERE = (p) => new URL(p, import.meta.url).href;
 
 const WORLDS = { og: solar_carpark, reflection, og_ring: og, solar_carpark };   // connect's `world` names one. L365 (his 00:31 "yes do all of that"): the Showroom ('og', the id the hub saves) is the open car park; og's own ring stays as 'og_ring', unselected, and 'solar_carpark' names the same car park for the L362 harnesses
@@ -317,7 +323,22 @@ class T180World extends HTMLElement {
     };
 
     // ---- the flight: the world's glide; the core's contract, every world's flight honours it: a retarget mid-flight, never a queue; a cut under reduced motion ----
+    // ---- the idle cameras (L365 B, idlecam.js): only a world with the room's measures has shots (W.solar: the Showroom); any input glides back ----
+    let sunLight;
+    const idle = createIdle({ room: () => (W.solar ? W.solar.info() : null), reduced: () => this.reduce.matches,
+      bay: () => { const p = slots[chosen].sg.position; return Math.atan2(p.z, p.x); },
+      sun: () => { if (sunLight === undefined) { sunLight = null; scene.traverse((o) => { if (!sunLight && o.isDirectionalLight) sunLight = o; }); }
+        return sunLight ? Math.atan2(sunLight.position.z, sunLight.position.x) : null; },
+      night: () => !!(W.solar && W.solar.night && W.solar.night()) });
+    const fwd = new THREE.Vector3();
+    const hubPose = () => { camera.getWorldDirection(fwd); return { pos: camera.position.toArray(), dir: fwd.toArray(), fov: camera.fov }; };
+    const padMoved = () => { const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      for (const p of pads) if (p && (p.buttons.some((b) => b.pressed) || p.axes.some((a) => Math.abs(a) > PAD_DEAD))) return true; return false; };
+    // window, capture, passive: heard before every listener below the window (leftcolumn.js's eat among them), and never stopped or prevented
+    const heard = () => idle.input(), heardOpts = { capture: true, passive: true };
+    for (const k of ['pointerdown', 'pointermove', 'wheel', 'keydown']) { window.addEventListener(k, heard, heardOpts); this._cleanup.push(() => window.removeEventListener(k, heard, heardOpts)); }
     const go = (i) => {
+      idle.input();   // a car chosen from anywhere ends the idle loop, and the glide starts from where its camera is
       i = ((i % N) + N) % N; if (i === chosen && !theme.gliding()) return;
       // (sharpen, once chosen is i, places the car if it was not yet, in its full pictures, while the glide runs)
       if (this.reduce.matches) { chosen = i; theme.cut(i); sharpen(); return; }
@@ -334,6 +355,10 @@ class T180World extends HTMLElement {
       sl.angle = turner.step(sl.angle, dt, now);
       sl.turn.rotation.y = sl.angle;
       theme.place();
+      if (padMoved()) idle.input();
+      const ip = idle.frame(dt, hubPose(), renderer.toneMappingExposure);   // the idle cameras, over the place the world just gave the camera
+      if (ip) { camera.position.set(...ip.pos); camera.lookAt(ip.pos[0] + ip.dir[0], ip.pos[1] + ip.dir[1], ip.pos[2] + ip.dir[2]);
+        if (camera.fov !== ip.fov) { camera.fov = ip.fov; camera.updateProjectionMatrix(); } renderer.toneMappingExposure = ip.exposure; }
     };
     this.addEventListener('pointerdown', (e) => { if (e.button !== 2) return; drag = e.clientX; turner.down(slots[chosen].angle, performance.now()); this.setPointerCapture(e.pointerId); e.preventDefault(); });
     this.addEventListener('pointermove', (e) => { if (drag === null) return; turner.move(e.clientX - drag, performance.now()); drag = e.clientX; });
@@ -486,7 +511,7 @@ class T180World extends HTMLElement {
     Promise.all([W.restDone, W.sharpDone, W.looksWarm].map((p) => Promise.resolve(p).catch(() => null))).then(() => { clearTimeout(loadCap); W.wholeMs = +(performance.now() - T0).toFixed(1); opened(); });
 
     // the measuring surface for the timing table (tools: the scratch harness); nothing in the hub calls it
-    Object.assign(W, { renderer, scene, camera, done, render, tick, go: (i) => go(i), chosen: () => chosen, n: N, loop: () => loop.state(), moving: () => theme.moving(), turn: (a) => { slots[chosen].angle = a; }, setLook: async (k) => { const t0 = performance.now(); document.documentElement.dataset.theme = k; await theme.setLook(k); render(); await done(); return +(performance.now() - t0).toFixed(2); },
+    Object.assign(W, { renderer, scene, camera, done, render, tick, go: (i) => go(i), idle: { start: () => idle.start(), state: () => idle.state(), on: idle.on }, chosen: () => chosen, n: N, loop: () => loop.state(), moving: () => theme.moving(), turn: (a) => { slots[chosen].angle = a; }, setLook: async (k) => { const t0 = performance.now(); document.documentElement.dataset.theme = k; await theme.setLook(k); render(); await done(); return +(performance.now() - t0).toFixed(2); },
       wear: async (skin) => { const t0 = performance.now(); await wear(slots[chosen], skin); render(); await done(); return +(performance.now() - t0).toFixed(2); },
       // L321: the widest picture slot i's materials wear (by default the chosen car's), and whether it wears its full set: the small-skins check
       mapSide: (i = chosen) => { const sl = slots[i]; let w = 0; if (sl && sl.placed) for (const m of sl.placed.children) { const im = m.material && m.material.map && m.material.map.image; if (im && im.width > w) w = im.width; } return { i, side: w, sharp: !!(sl && sl.sharp), skin: !!(sl && sl.skin) }; },
