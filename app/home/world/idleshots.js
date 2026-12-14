@@ -35,8 +35,8 @@ const SHOTS = [
     cam: [['room', 71.67, 38.35, 3.2], ['room', 68.88, 39.02, 3.2]], look: [['room', 74.48, 560.45, 24], ['room', 74.28, 560.98, 24]] },   // fixed to the room, between the outer row and the parapet
   { name: 'a capital and the coffers', lens: 85, dur: 6, kind: 'close', ev: 0, evNight: 0,   // a column of the outer grid, 2.6 m in from half (x -16.2, z 27 in the room of seven at 16.13 m)
     cam: [['room', 120.96, 'half-12.6', 1.6], ['room', 120.36, 'half-12.6', 1.6]], look: [['room', 120.96, 'half-2.64', 6.0], ['room', 120.96, 'half-2.64', 6.0]] },
-  { name: 'out between the columns', lens: 50, dur: 7, kind: 'mid', out: true, ev: -1, evNight: 0.5,
-    cam: [['sun', 90, 'edge-7', 3.4], ['sun', 95, 'edge-7', 3.4]], look: [['sun', 90, 'edge+600', 40], ['sun', 95, 'edge+600', 40]] },
+  { name: 'out between the columns', lens: 40, dur: 7, kind: 'mid', out: true, ev: -1, evNight: 0.5,
+    cam: [['room', -108.33, 38.35, 3.2], ['room', -111.12, 39.02, 3.2]], look: [['room', -105.52, 560.45, 24], ['room', -105.72, 560.98, 24]] },   // fixed to the room: shot 2's place turned 180° round the middle, between the outer row and the parapet
   { name: 'the ramp, from the floor', lens: 24, dur: 9, kind: 'wide', ev: 0, evNight: 0,
     cam: [['bay', 160, 'rr-4', 0.6], ['bay', 175, 'rr-4', 0.6]], look: [['room', 0, 0, 4.2], ['room', 0, 0, 4.2]] },
   { name: 'leaves against the sun', lens: 85, dur: 6, kind: 'close', ev: -0.5, evNight: 0,
