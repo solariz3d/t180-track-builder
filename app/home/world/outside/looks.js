@@ -38,6 +38,8 @@ export const TODS = {
 const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 export const OUT = LOOKS[Q.get('outside')] ? Q.get('outside') : null;
 export const TOD = TODS[Q.get('tod')] ? Q.get('tod') : null;
+// pass 2 (his 02:20, the high desert as the base, elements added one at a time; the ribbons wait for the real tracks): &city=1 adds the far city
+export const CITY = Q.get('city') === '1';
 export const todOf = () => (TOD ? TODS[TOD] : null);
 // the sun's travel for a height, on the room's own bearing (in through the -z side and a little -x, as the room's SUN)
 export function sunTravel(el) { const h = Math.hypot(0.41, 0.89), e = el * Math.PI / 180; return new THREE.Vector3(0.41 / h * Math.cos(e), -Math.sin(e), 0.89 / h * Math.cos(e)); }
@@ -123,7 +125,21 @@ export async function buildOutside(look, { scene, toSun: toSunV, tod }) {
       const r1 = mx_noise_float(vec3(a.mul(3.1), 2.0, 0)).mul(0.5).add(0.5).mul(0.045).add(mx_noise_float(vec3(a.mul(11), 5.0, 0)).mul(0.008)).add(0.004);
       const r2 = mx_noise_float(vec3(a.mul(5.3), 9.0, 0)).mul(0.5).add(0.5).mul(0.028).add(mx_noise_float(vec3(a.mul(19), 3.0, 0)).mul(0.005)).sub(0.002);
       const h = horOf(d), far = mix(h, v3(T.zen), 0.25).mul(night ? 0.4 : 0.82), near = mix(h, vec3(0.32, 0.2, 0.15).mul(T.oSun * 0.25 + 0.15), night ? 0.85 : 0.45);
-      return select(el.lessThan(r2), near, select(el.lessThan(r1), far, c));
+      if (!CITY) return select(el.lessThan(r2), near, select(el.lessThan(r1), far, c));
+      // PASS 2, STEP 3: THE FAR CITY, painted on the horizon past every track (so no track can meet it): two haze layers in two stretches of the
+      // horizon, one opposite the sun and one beside the tower; the far layer taller and paler, the near one lower and darker, grouped by value with
+      // the ranges they replace; no window grid: at dusk and night only points of light, and the city's glow low on the sky over it
+      const sector = (a0, w) => { const da = abs(atan(sin(a.sub(a0)), TSL.cos(a.sub(a0)))); return smoothstep(w, w * 0.55, da); };
+      const m = max(sector(1.31, 0.75), sector(-1.66, 0.42)), prof = pow(m, float(0.7));
+      const kA = floor(a.mul(1400 / (2 * Math.PI)).add(2000)), hA = pow(hash(kA.add(11)), float(2.2)).mul(0.03).add(0.007).mul(prof).mul(step(0.12, hash(kA.add(5))));
+      const kB = floor(a.mul(700 / (2 * Math.PI)).add(2000)), hB = pow(hash(kB.add(29)), float(1.8)).mul(0.016).add(0.003).mul(prof);
+      const cA = mix(h, far, 0.5), cB = mix(h, far, 0.92).mul(0.92);
+      let sky = c.add(vec3(0.34, 0.19, 0.09).mul(m).mul(T.night).mul(exp(el.max(0).mul(-24))).mul(step(0, el)));
+      let out = select(el.lessThan(r2), near, select(el.lessThan(hB.sub(0.001)), cB, select(el.lessThan(hA), cA, select(el.lessThan(r1.mul(float(1).sub(m))), far, sky))));
+      if (T.night > 0) { const pc = floor(vec2(a.mul(16000), el.mul(5200)).add(60000)), on = step(1 - 0.07 * T.night, hash(pc.x.add(hash(pc.y).mul(7919))));
+        const inA = step(el, hA).mul(step(hB.sub(0.001), el)), inB = step(el, hB.sub(0.001)).mul(step(r2, el));
+        out = out.add(vec3(1.0, 0.74, 0.44).mul(on).mul(inA.mul(0.9).add(inB.mul(1.7))).mul(T.night)); }
+      return out;
     }
     const C = 520, k = floor(a.mul(C / (2 * Math.PI)).add(600)), hgt = pow(hash(k.add(7)), float(2.4)).mul(look === 'weave' ? 0.05 : 0.03).add(0.004).mul(step(0.18, hash(k.add(63))));
     const h = horOf(d), body = mix(h, v3(T.zen), 0.15).mul(night ? 0.55 : 0.78);
