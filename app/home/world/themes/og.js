@@ -57,7 +57,7 @@ export const GLIDE_SETS = {
   settle: { LAW: 'arc', T1: 1.7, ARC_REF: 28.52, T_EXP: 0.5, T_MAX: 2.9, CURVE: 'minjerk', EASE: 0, ANTIC: 0, ANTIC_BACK: 0, ANTIC_SWING: 0,
     FOV_BASE: 30, FOV_PEAK: 30, SPEED_REF: 55, FOV_HZ: 1.2, FOV_DAMP: 1, LIGHT_OFF: 0.55, LIGHT_AT: 0.5, LIGHT_ON: 0.85 },
 };
-export const GLIDE_PICK = 'calm';   // his pick goes here (L365: until he picks, the calm set)
+export const GLIDE_PICK = 'calmer';   // his pick
 export const GLIDE = GLIDE_SETS[GLIDE_PICK];
 // ---- L365 E part 8, THE FINISH (his 02:31; 02:35 "resonant YES"): after the SSR mix, one output node, picked by FINISH_PICK ('none' is the hub as
 // it was: three's ACES at the renderer's exposure, nothing else).
