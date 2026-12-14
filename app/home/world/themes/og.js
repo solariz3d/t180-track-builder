@@ -76,7 +76,7 @@ export const FINISH_SETS = {
   bloom: { BLOOM: 0.08, GRADE: false },
   bloomGrade: { BLOOM: 0.076, GRADE: true },   // his pick at 95 %: 0.08 → 0.076
 };
-export const FINISH_PICK = 'bloomGrade';   // his pick: bloom plus grade, at 95 %
+export const FINISH_PICK = 'none';   // his pick: none
 export const FINISH = { ...FINISH_SETS[FINISH_PICK], BLOOM_SCALE: 0.25, BLOOM_W: [0.227027, 0.1945946, 0.1216216, 0.054054, 0.016216],
   LIFT: 0.019, LIFT_TINT: [0.55, 0.75, 1.25], SPLIT: 0.1425,   // his pick at 95 %: LIFT 0.02 → 0.019, SPLIT 0.15 → 0.1425
   SHADOW_TINT: [0.82, 0.92, 1.12], HIGH_TINT: [1.08, 1.0, 0.88], SPLIT_LUMA: [0.12, 0.78], DITHER_LSB: 1 };
