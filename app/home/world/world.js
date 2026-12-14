@@ -342,7 +342,7 @@ class T180World extends HTMLElement {
 
     // ---- the frame: one scene pass with its attachments (fixed: every world's materials write them), then the world's post over it ----
     const pp = new THREE.RenderPipeline(renderer);
-    const scenePass = pass(scene, camera, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    const scenePass = pass(scene, camera, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, samples: theme.samples || 0 });   // L365: a world may ask for MSAA (the car park's leaves: alpha-to-coverage)
     scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView), metalrough: vec2(metalness, roughness),
       refl: vec2(materialClearcoat.mul(float(0.04).add(float(0.96).mul(pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 5)))), 1) }));
     for (const k of ['normal', 'metalrough', 'refl']) scenePass.getTexture(k).type = THREE.UnsignedByteType;
