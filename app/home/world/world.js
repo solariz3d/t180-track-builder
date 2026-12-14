@@ -329,7 +329,8 @@ class T180World extends HTMLElement {
       bay: () => { const p = slots[chosen].sg.position; return Math.atan2(p.z, p.x); },
       sun: () => { if (sunLight === undefined) { sunLight = null; scene.traverse((o) => { if (!sunLight && o.isDirectionalLight) sunLight = o; }); }
         return sunLight ? Math.atan2(sunLight.position.z, sunLight.position.x) : null; },
-      night: () => !!(W.solar && W.solar.night && W.solar.night()) });
+      // night: O's L365 sky (W.solar.sky(): { day, ev }), the contract in its hand-back §3; a world without it is day
+      night: () => !!(W.solar && (W.solar.sky ? W.solar.sky().day < 0.5 : W.solar.night && W.solar.night())) });
     const fwd = new THREE.Vector3();
     const hubPose = () => { camera.getWorldDirection(fwd); return { pos: camera.position.toArray(), dir: fwd.toArray(), fov: camera.fov }; };
     const padMoved = () => { const pads = navigator.getGamepads ? navigator.getGamepads() : [];
