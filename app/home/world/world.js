@@ -21,7 +21,8 @@
 //     home     the hub's controller (app/home/controller.js): state, subscribe, selectCar
 //     invoke   the native side (window.__TAURI__.core.invoke)
 //     active   optional () -> bool: whether Drive is the page shown (keys and drawing only then); by default body[data-tab="drive"]
-//     world    optional, the world drawn: 'og' (the showroom ring, themes/og.js) by default, or 'reflection' (the Reflection Point, themes/reflection.js);
+//     world    optional, the world drawn: 'og' (the Showroom: since L365 the open car park, themes/solar_carpark.js, built over og's ring) by default,
+//              or 'reflection' (the Reflection Point, themes/reflection.js); 'og_ring' is og's own ring look, kept and not offered (entry.js);
 //              a name with no world throws WORLD_CONNECT
 //   events     'world-progress' { loaded, total }, 'world-ready' { ms, cars }, 'world-failed' { message } (no WebGPU or WebGL 2, or the world could not
 //              start: the page keeps its placeholder), 'world-car-failed' { car, message } (that slot stays empty; the rest are drawn)
@@ -44,7 +45,7 @@ import './pixels.js';
 const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop } = window.T180WorldLoop, { createTurn } = window.T180WorldTurn, { fit, watchRatio } = window.T180WorldPixels;
 const HERE = (p) => new URL(p, import.meta.url).href;
 
-const WORLDS = { og: solar_carpark, reflection, solar_carpark };   // connect's `world` names one   // TEST BRANCH ONLY (his 23:0x): the Showroom slot draws the open car park; never for main
+const WORLDS = { og: solar_carpark, reflection, og_ring: og, solar_carpark };   // connect's `world` names one. L365 (his 00:31 "yes do all of that"): the Showroom ('og', the id the hub saves) is the open car park; og's own ring stays as 'og_ring', unselected, and 'solar_carpark' names the same car park for the L362 harnesses
 export { GLIDE, STANDBY_GLOW, LIT_KINDS, LIT_FLOOR } from './themes/og.js';   // (L353: they moved with the ring; still exported here, as before, for the harnesses and tests)
 
 export const TURN = window.T180WorldTurn.TURN;   // his 13:42 (view.html): the slow turn, the fling's ease back to it, the drag's rate; L361 the drag's smoothing (turn.js)

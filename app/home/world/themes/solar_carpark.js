@@ -1,5 +1,5 @@
-// app/home/world/themes/solar_carpark.js (L362 C, the fifth showroom concept: exo_memory/loop/plan_showroom_concepts_2026-12-13.md; NOT for landing): THE
-// OPEN CAR PARK, one world of <t180-world> (world.js), selected by world: 'solar_carpark'. His 19:26: "an eco, solarpunk-brutalist open car park sky
+// app/home/world/themes/solar_carpark.js (L362 C, the fifth showroom concept: exo_memory/loop/plan_showroom_concepts_2026-12-13.md; since L365 THE
+// SHOWROOM, world.js WORLDS 'og', plan_showroom_carpark_build_2026-12-13.md): THE OPEN CAR PARK, one world of <t180-world> (world.js). His 19:26: "an eco, solarpunk-brutalist open car park sky
 // scraper, windows on all sides, but still has heavy brutalism structure". (1111 Lincoln Road's open concrete decks, Preston bus station's curved
 // parapets, WOHA's Oasia and Kampung Admiralty for the planting on concrete)
 //
@@ -8,8 +8,8 @@
 // park's own (a steel frame of two light bars hung from the soffit, two steel masts carrying the blades, a concrete plinth with a lit groove, a steel
 // turntable), lit in its own colour (BAY_BAR, BAY_ACC) by og's own emitter materials and light set, so og still switches them. All made in code (no downloaded model, picture or texture):
 //   the deck    a square floor plate open to the sky on every side between deep slabs: a coffered soffit of downstand beams, heavy columns with flared
-//               capitals, a curved upstand parapet on every edge with deep fins on it (the "windows"), a helical car ramp round a core at the centre
-//               rising through a hole in the soffit to the floor above, painted bays near the edges, og's floor re-laid as the deck's concrete
+//               capitals, a curved upstand parapet on every edge with deep fins on it (the "windows"), a helical car ramp a car could drive (L365:
+//               RAMP_*, one turn a floor at under 12 %) round a planted well at the centre, rising through a hole in the soffit to the floor above, painted bays near the edges, og's floor re-laid as the deck's concrete
 //   the sun     one fixed low sun (SUN, about 11 deg up) raking in SIDEWAYS between the slabs through two open sides. Whether a point is in the sun is
 //               worked from where its ray back to the sun crosses the open edge: above the parapet, below the edge beam, past the fins, columns and the
 //               ramp (a shadow map baked once from their footprints), and through the planting at the edge (a second map baked from the leaves). The
@@ -36,14 +36,21 @@ export const load = og.load;
 // ---- the constants ----
 const EDGE_OUT = 18;                                   // m from the ring's circle to the slab's open edge
 const CEIL = 7.4, EDGE_B = 6.5, SLAB_T = 0.45;         // m: the soffit; the bottom of the edge and grid beams (the opening's top); the slab
-const PAR_H = 1.1, GRID = 10.8, COL_W = 1.05;          // m: the parapet's top; the column grid; a column's width
+const PAR_H = 1.1, COL_W = 1.05;                      // m: the parapet's top; a column's width (the column grid, GRID, is the slab's: build)
 const FIN_W = 0.6, FIN_D = 1.6, FIN_PITCH = 5.3;       // m: the facade fins, across, deep, and their pitch (rounded to fit an edge)
 const SUN = new THREE.Vector3(0.41, -0.19, 0.89).normalize();   // the sun's travel: about 11 deg up, in through the far (-z) side and a little the -x
 const SUN_COL = [1.0, 0.72, 0.44], SUN_I = 4.0, SUN_AIR = 0.022, SUN_CAR = 1.3;   // its colour; on a face square to it; the air's glow per m; the car's accent
 const AMB = 0.095, OPEN_GAIN = 3.2, OPEN_L = 9;        // the core's sky light; how much more at an open edge; its fall-off inward (m)
 const BOUNCE = 0.5, HAZE_K = 0.005, ENV = 0.7;         // the sunlit floor's warm bounce; the haze per m; the environment's share
 const STEPS = 24;                                      // the beams' march
-const HELIX_MAX = 7.5, FTF = CEIL + SLAB_T;            // m: the ramp's outer radius at most; floor to floor
+const FTF = CEIL + SLAB_T;                             // m: floor to floor
+// L365, THE RAMP A CAR COULD DRIVE (his 00:31: "Too thin and too steep for a car to drive up that"; the plan's "Amended on L" and the local guides it
+// cites: inside radius at least 5.5 m, a one-way lane at least 4.57 m, at most 12 %, transitions where it meets a floor). One turn a floor, a lane of
+// RAMP_LANE between a kerb wall inside and the upstand outside, its centre line at RAMP_RC, RAMP_T m at half the grade where it leaves and meets each
+// floor, so the grade between is FTF / (2 pi RAMP_RC - RAMP_T) = 11.76 % at the centre line (O's read: 10.4 m with no transitions is 12.01 %).
+// W.solar.info().ramp reads these back from the deck's own vertices.
+const RAMP_RC = 11.2, RAMP_LANE = 4.6, RAMP_T = 3.6, RAMP_UP = 0.25;   // m: the centre line's radius; the lane; each transition along the centre line; the walls' thickness
+const RING_MIN = 21.75;                                // m: the ring at least this wide, so the ramp, its piers and a walk stand inside it (ringRadius(7) is 16.13)
 const VIS_N = 512, PL_W = 1024, PL_H = 128;            // the shadow map's size; the planting map's, per open edge
 const BAY_BAR = 0xe6fff2, BAY_ACC = 0x48d6a0;          // pass 2: the bay's own light, a cool tube white over the car, a leaf green on its blades and rings
 
@@ -56,9 +63,13 @@ const dataTex = (u8, w, h) => { const t = new THREE.DataTexture(u8, w, h, THREE.
 
 export async function build(ctx) {
   const { scene, camera, N, chosen, W } = ctx;
-  const w = await og.build(ctx);   // the ring, as og draws it
-  const rr = ringRadius(N), HALF = rr + EDGE_OUT, S2 = 2 * HALF;
-  const HR = Math.min(HELIX_MAX, rr - 8.5), helix = HR >= 4, RC = 1.6;   // the ramp only where the ring leaves room for it
+  const rr = Math.max(ringRadius(N), RING_MIN);   // L365: the ring wider than og's spacing rule, never narrower (more cars still spread by the rule)
+  const w = await og.build({ ...ctx, ringR: rr });   // the ring, as og draws it, at this world's radius (og sets W.ringR)
+  const HALF = rr + EDGE_OUT, S2 = 2 * HALF, GRID = (HALF - 7.1) / 2.5;   // GRID: the column grid grown with the slab, its outer row ~7 m in from the edge as before (10.8 m at rr 16.13)
+  const RI = RAMP_RC - RAMP_LANE / 2, RO = RAMP_RC + RAMP_LANE / 2 + RAMP_UP, HR = RO, helix = rr - RO >= 6;   // the lane's inside edge; the upstand's outer face
+  const a0R = -Math.PI / 2, LT = 2 * Math.PI * RAMP_RC, GR = FTF / (LT - RAMP_T);   // the ramp's start angle; one turn along its centre line; the grade between transitions
+  const rampY = (a) => { const s = (a - a0R) * RAMP_RC, k = Math.floor(s / LT), u = s - k * LT, t = RAMP_T;   // the deck's height at angle a: half grade for t m off each floor
+    return k * FTF + (u < t ? GR / 2 * u : u < LT - t ? GR / 2 * t + GR * (u - t) : FTF - GR / 2 * (LT - u)); };
   const hl = Math.hypot(SUN.x, SUN.z), hx = SUN.x / hl, hz = SUN.z / hl, tanE = -SUN.y / hl;
   const room = new THREE.Group(); scene.add(room);
   const r = rng(29);
@@ -78,6 +89,8 @@ export async function build(ctx) {
     if (Math.max(Math.abs(x), Math.abs(z)) > HALF - 3.5) continue;
     if (rad > rr + 8.5 || (helix && rad < rr - 8.5 && rad > HR + 2)) cols.push([x, z]);
   }
+  if (helix && N >= 2) for (let i = 0; i < N; i++) { const a = slotPhi(i, N) + Math.PI / N, rc = HR + 0.7 + COL_W / 2 + 0.15;   // L365: the soffit's hole carried on a column
+    cols.push([rc * Math.cos(a), rc * Math.sin(a)]); }                                                                       // midway between each two bays, clear of both
   const nFin = Math.max(2, Math.round(S2 / FIN_PITCH)), finP = S2 / nFin, fins = [];
   for (const M of EDGES) for (let k = 0; k < nFin; k++) { const p = new THREE.Vector3(-HALF + (k + 0.5) * finP, 0, 0).applyMatrix4(M); fins.push([p.x, p.z, Math.abs(M.elements[0]) > 0.5]); }   // [x, z, runs along x]
 
@@ -150,7 +163,7 @@ export async function build(ctx) {
   }
 
   // ---- PASS 2: the green brought inward. Planters between neighbouring outer columns, clear of every bay's camera; green trailing off the ramp's rail ----
-  const cams = Array.from({ length: N }, (_, i) => toWorld(frameAt(slotPhi(i, N), N), CAM_LOCAL));
+  const cams = Array.from({ length: N }, (_, i) => toWorld(frameAt(slotPhi(i, N), N, rr), CAM_LOCAL));
   const boxGap = (qx, qz, x, z, ax, az) => Math.hypot(Math.max(0, Math.abs(qx - x) - ax), Math.max(0, Math.abs(qz - z) - az));
   const planters = [];   // [x, z, half along x, half along z]
   { const key = (x, z) => `${x.toFixed(2)},${z.toFixed(2)}`, have = new Set(cols.map(([x, z]) => key(x, z)));
@@ -158,10 +171,14 @@ export async function build(ctx) {
       if (!have.has(key(x + dx, z + dz))) continue;
       const cx = x + dx / 2, cz = z + dz / 2, ax = dx ? (GRID - COL_W) / 2 - 0.35 : 0.55, az = dz ? (GRID - COL_W) / 2 - 0.35 : 0.55;
       if (cams.every(([qx, , qz]) => boxGap(qx, qz, cx, cz, ax, az) > 1.2)) planters.push([cx, cz, ax, az]);
-    } }
+    }
+    // L365: the ring between the bays planted (19.5 m of floor between bays at rr 21.75): a long low planter on the circle midway between each two
+    // bays, along it ([.., rot]), its ends clear of the plinths and the bays' masts, and far from every bay's camera
+    if (N >= 2) for (let i = 0; i < N; i++) { const a = slotPhi(i, N) + Math.PI / N, cx = rr * Math.cos(a), cz = rr * Math.sin(a), hl = Math.min(3.2, Math.PI * rr / N - 6.6);
+      if (hl >= 1.2 && cams.every(([qx, , qz]) => Math.hypot(qx - cx, qz - cz) > hl + 2)) planters.push([cx, cz, hl, 0.55, Math.PI / 2 - a]); } }
   const PLH = 0.8;   // the planters' lip; the soil filled to it
-  planters.forEach(([x, z, ax, az], k) => {
-    const half = Math.max(ax, az) - 0.35, M = new THREE.Matrix4().makeTranslation(x, 0, z); if (az > ax) M.multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2));
+  planters.forEach(([x, z, ax, az, rot = 0], k) => {
+    const half = Math.max(ax, az) - 0.35, M = new THREE.Matrix4().makeTranslation(x, 0, z); if (rot || az > ax) M.multiply(new THREE.Matrix4().makeRotationY(rot || Math.PI / 2));
     for (let t = -half; t < half; t += 0.8 + r() * 0.7) {
       const kind = r() < 0.45 ? 0 : (r() < 0.65 ? 2 : 1);
       if (kind === 1) { grass(M, V3(t, PLH, (r() - 0.5) * 0.5), 18 + Math.floor(r() * 14)); continue; }
@@ -172,16 +189,16 @@ export async function build(ctx) {
       if (r() < 0.55) continue; const zz = side * 0.56, down = 0.25 + r() * 0.45;
       strand(M, [V3(t, PLH + 0.02, side * 0.3), V3(t, PLH + 0.04, zz), V3(t + (r() - 0.5) * 0.15, PLH - down, zz + side * 0.06)], 2, 0.1 + r() * 0.04, 0.075);
     }
-    if (k % 2 === 0 && cams.every(([qx, , qz]) => Math.hypot(qx - x, qz - z) > 4)) {   // a small tree in every other planter
+    if (!rot && k % 2 === 0 && cams.every(([qx, , qz]) => Math.hypot(qx - x, qz - z) > 4)) {   // a small tree in every other planter (not the ring's: the bays stay in view)
       tTrees.push(V3(x, 0, z)); const Mt = new THREE.Matrix4().makeTranslation(x, 0, z);
       for (let b = 0; b < 4; b++) { const a = b * 1.7 + r(), rad = b ? 0.55 + r() * 0.4 : 0;
         blob(Mt, V3(Math.cos(a) * rad, 2.7 + r() * 1.3 + (b ? 0 : 0.6), Math.sin(a) * rad * 0.8), 0.7 + r() * 0.35, 0.45 + r() * 0.3, 0.55 + r() * 0.3, 0, 0.15, 170 + Math.floor(r() * 80), 0); }
     }
   });
   if (helix) {   // the ramp's rail: low clumps on its cap and strands trailing down its outer face, up to the soffit
-    const a0 = -Math.PI / 2, PH = 1.05, Ro = HR, I0 = new THREE.Matrix4();
-    for (let a = a0 + 0.3; ; a += 0.16 + r() * 0.12) {
-      const yc = (a - a0) / (2 * Math.PI) * FTF + PH; if (yc > CEIL - 0.5) break;
+    const PH = 1.05, Ro = HR, I0 = new THREE.Matrix4();
+    for (let a = a0R + 0.3; ; a += (0.16 + r() * 0.12) * 7.5 / Ro) {
+      const yc = rampY(a) + PH; if (yc > CEIL - 0.5) break;
       const c = Math.cos(a), sn = Math.sin(a);
       if (r() < 0.55) blob(I0, V3(c * (Ro - 0.12), yc + 0.18, sn * (Ro - 0.12)), 0.32, 0.22, 0.32, r() < 0.5 ? 0 : 2, 0.1 + r() * 0.03, 70, yc - 0.02);
       for (let q = 1 + Math.floor(r() * 1.6); q > 0; q--) {
@@ -189,6 +206,24 @@ export async function build(ctx) {
         strand(I0, [V3(cc * (Ro - 0.12), yc + 0.05, ss * (Ro - 0.12)), V3(cc * (Ro + 0.06), yc + 0.02, ss * (Ro + 0.06)), V3(cc * (Ro + 0.1), yc - len * 0.5, ss * (Ro + 0.1)),
           V3(cc * (Ro + o), yc - len, ss * (Ro + o))], r() < 0.6 ? 2 : 0, 0.11 + r() * 0.04, 0.08);
       }
+    }
+  }
+  // L365: THE WELL inside the ramp planted, the green at the room's centre (his 00:31 "bigger for the center piece"; the plan's "the centre deck still
+  // reads bare"): a round raised bed, shrubs and grass round its lip with green trailing over it, four small trees
+  const WELL = RI - RAMP_UP - 0.9, WH = 0.6, wellTrees = [];   // the bed's outer radius (clear of the piers in the well); its lip
+  if (helix) { const I0 = new THREE.Matrix4();
+    for (let a = 0; a < 2 * Math.PI; a += (0.9 + r() * 0.5) / WELL) {
+      const rad = WELL - 0.6 - r() * 0.5, kind = r() < 0.45 ? 0 : (r() < 0.65 ? 2 : 1), cc = Math.cos(a), ss = Math.sin(a);
+      if (kind === 1) grass(I0, V3(cc * rad, WH, ss * rad), 18 + Math.floor(r() * 14));
+      else { const size = kind === 2 ? 0.16 + r() * 0.07 : 0.13 + r() * 0.07, rx = 0.45 + r() * 0.35, ry = 0.35 + r() * 0.45;
+        blob(I0, V3(cc * rad, WH + 0.15 + r() * 0.25, ss * rad), rx, ry, rx, kind, size, Math.round(34 * rx * ry * 4 / (size * 2.2)), WH); }
+      if (r() < 0.5) { const down = 0.2 + r() * 0.35;
+        strand(I0, [V3(cc * (WELL - 0.3), WH + 0.02, ss * (WELL - 0.3)), V3(cc * (WELL + 0.02), WH + 0.04, ss * (WELL + 0.02)), V3(cc * (WELL + 0.08), WH - down, ss * (WELL + 0.08))], 2, 0.1 + r() * 0.04, 0.075); }
+    }
+    for (const [rad, at, up] of [[0, 0, 1.2], [3.7, 0.4, 0], [3.7, 2.5, 0], [3.7, 4.6, 0]]) {
+      const x = Math.cos(at) * rad, z = Math.sin(at) * rad, I = new THREE.Matrix4().makeTranslation(x, 0, z); wellTrees.push([x, z, WH]);
+      for (let b = 0; b < 5; b++) { const a = b * 1.3 + r(), rb = b ? 0.7 + r() * 0.5 : 0;
+        blob(I, V3(Math.cos(a) * rb, 3.4 + up + r() * 1.5 + (b ? 0 : 0.8), Math.sin(a) * rb), 0.75 + r() * 0.4, 0.5 + r() * 0.3, 0.75 + r() * 0.4, 0, 0.15, 240 + Math.floor(r() * 100), WH); }
     }
   }
 
@@ -202,7 +237,7 @@ export async function build(ctx) {
     poly(pts);
     for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; poly([a, b, [b[0] + hx * Lsw, b[1] + hz * Lsw], [a[0] + hx * Lsw, a[1] + hz * Lsw]]); }
   };
-  const rect = (x, z, ax, az) => [[x - ax, z - az], [x + ax, z - az], [x + ax, z + az], [x - ax, z + az]];
+  const rect = (x, z, ax, az, rot = 0) => [[-ax, -az], [ax, -az], [ax, az], [-ax, az]].map(([u, v]) => [x + u * Math.cos(rot) + v * Math.sin(rot), z - u * Math.sin(rot) + v * Math.cos(rot)]);   // turned as rotateY(rot)
   const circ = (x, z, rad) => Array.from({ length: 24 }, (_, i) => [x + rad * Math.cos(i * Math.PI / 12), z + rad * Math.sin(i * Math.PI / 12)]);
   for (const [x, z] of cols) sweep(rect(x, z, COL_W / 2, COL_W / 2));
   for (const [x, z, alongX] of fins) sweep(alongX ? rect(x, z, FIN_W / 2, FIN_D / 2) : rect(x, z, FIN_D / 2, FIN_W / 2));
@@ -213,15 +248,16 @@ export async function build(ctx) {
   lg.fillStyle = '#fff'; lg.fillRect(0, 0, VIS_N, VIS_N); lg.fillStyle = '#000';
   const sweepLow = (pts, h) => { const Ls = h / tanE, poly = (q) => { lg.beginPath(); lg.moveTo(px(q[0][0]), px(q[0][1])); for (const p of q.slice(1)) lg.lineTo(px(p[0]), px(p[1])); lg.closePath(); lg.fill(); };
     poly(pts); for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; poly([a, b, [b[0] + hx * Ls, b[1] + hz * Ls], [a[0] + hx * Ls, a[1] + hz * Ls]]); } };
-  for (const [x, z, ax, az] of planters) sweepLow(rect(x, z, ax, az), 1.3);
+  for (const [x, z, ax, az, rot] of planters) sweepLow(rect(x, z, ax, az, rot), 1.3);
   const aoCv = new OffscreenCanvas(VIS_N, VIS_N), ag = aoCv.getContext('2d');
   ag.fillStyle = '#fff'; ag.fillRect(0, 0, VIS_N, VIS_N); ag.fillStyle = '#000';
   const aoPoly = (q) => { ag.beginPath(); ag.moveTo(px(q[0][0]), px(q[0][1])); for (const p of q.slice(1)) ag.lineTo(px(p[0]), px(p[1])); ag.closePath(); ag.fill(); };
   for (const [x, z] of cols) aoPoly(rect(x, z, COL_W / 2 + 0.2, COL_W / 2 + 0.2));
   for (const [x, z] of trees) aoPoly(rect(x, z, 1.5, 1.5));
-  for (const [x, z, ax, az] of planters) aoPoly(rect(x, z, ax + 0.3, az + 0.3));
+  for (const [x, z, ax, az, rot] of planters) aoPoly(rect(x, z, ax + 0.3, az + 0.3, rot));
   ag.lineWidth = VIS_N / S2 * 0.5; ag.strokeStyle = '#000'; ag.strokeRect(px(-HALF + 1.6), px(-HALF + 1.6), px(HALF - 1.6) - px(-HALF + 1.6), px(HALF - 1.6) - px(-HALF + 1.6));
-  if (helix) { ag.beginPath(); ag.arc(px(0), px(0), HR / S2 * VIS_N + 1, 0, 2 * Math.PI); ag.globalAlpha = 0.6; ag.fill(); ag.globalAlpha = 1; }
+  if (helix) { ag.beginPath(); ag.arc(px(0), px(0), HR / S2 * VIS_N + 1, 0, 2 * Math.PI); ag.arc(px(0), px(0), (WELL + 0.4) / S2 * VIS_N, 0, 2 * Math.PI, true);   // under the ramp, not its well
+    ag.globalAlpha = 0.6; ag.fill(); ag.globalAlpha = 1; }
   // the planting map: what the leaves at the two sunward edges leave of the opening, by (place along the edge, height where the ray crosses it)
   const plCv = new OffscreenCanvas(PL_W, 2 * PL_H), pg = plCv.getContext('2d');
   pg.fillStyle = '#fff'; pg.fillRect(0, 0, PL_W, 2 * PL_H); pg.fillStyle = '#000'; pg.globalAlpha = 0.45;
@@ -355,32 +391,52 @@ export async function build(ctx) {
     const soil = new THREE.PlaneGeometry(S2, 1.3).rotateX(-Math.PI / 2).translate(0, SOIL, 0.85);
     room.add(new THREE.Mesh(onEdges(soil), mat((P) => vec3(0.05, 0.036, 0.024).mul(mx_noise_float(vec3(P.xz.mul(6), 2.0)).mul(0.4).add(0.8)), false)));
     const boxes = trees.map(([x, z]) => new THREE.BoxGeometry(2.6, 0.9, 2.6).translate(x, 0.45, z).toNonIndexed())
-      .concat(planters.map(([x, z, ax, az]) => new THREE.BoxGeometry(2 * ax, PLH, 2 * az).translate(x, PLH / 2, z).toNonIndexed()));
-    if (planters.length) room.add(new THREE.Mesh(mergeGeometries(planters.map(([x, z, ax, az]) => strip(new THREE.PlaneGeometry(2 * ax - 0.24, 2 * az - 0.24).rotateX(-Math.PI / 2).translate(x, PLH + 0.004, z))), false),
+      .concat(planters.map(([x, z, ax, az, rot = 0]) => new THREE.BoxGeometry(2 * ax, PLH, 2 * az).rotateY(rot).translate(x, PLH / 2, z).toNonIndexed()));
+    if (planters.length) room.add(new THREE.Mesh(mergeGeometries(planters.map(([x, z, ax, az, rot = 0]) => strip(new THREE.PlaneGeometry(2 * ax - 0.24, 2 * az - 0.24).rotateX(-Math.PI / 2).rotateY(rot).translate(x, PLH + 0.004, z))), false),
       mat((P) => vec3(0.05, 0.036, 0.024).mul(mx_noise_float(vec3(P.xz.mul(6), 2.0)).mul(0.4).add(0.8)), false)));
     room.add(new THREE.Mesh(mergeGeometries(boxes, false), concreteMat(byFace)));
     const trunks = [];
     for (const p of tTrees) { trunks.push(new THREE.CylinderGeometry(0.06, 0.11, 3.1, 8).translate(p.x, SOIL + 1.55, p.z).toNonIndexed());
       for (let b = 0; b < 2; b++) trunks.push(new THREE.CylinderGeometry(0.03, 0.05, 1.2, 6).translate(0, 0.6, 0).rotateZ(0.6).rotateY(b * 2.6 + p.x).translate(p.x, 2.2 + b * 0.4, p.z).toNonIndexed()); }
-    for (const [x, z] of trees) { trunks.push(new THREE.CylinderGeometry(0.09, 0.16, 4.2, 10).translate(x, 2.1 + 0.9, z).toNonIndexed());
-      for (let b = 0; b < 3; b++) { const a = b * 2.1; trunks.push(new THREE.CylinderGeometry(0.04, 0.07, 1.6, 7).translate(0, 0.8, 0).rotateZ(0.7).rotateY(a).translate(x, 3.4 + b * 0.35, z).toNonIndexed()); } }
+    for (const [x, z, y0 = 0.9] of [...trees, ...wellTrees]) { trunks.push(new THREE.CylinderGeometry(0.09, 0.16, 4.2, 10).translate(x, 2.1 + y0, z).toNonIndexed());   // (y0: the bed's top)
+      for (let b = 0; b < 3; b++) { const a = b * 2.1; trunks.push(new THREE.CylinderGeometry(0.04, 0.07, 1.6, 7).translate(0, 0.8, 0).rotateZ(0.7).rotateY(a).translate(x, 2.5 + y0 + b * 0.35, z).toNonIndexed()); } }
     room.add(new THREE.Mesh(mergeGeometries(trunks, false), mat((P) => vec3(0.07, 0.058, 0.045).mul(mx_noise_float(vec3(P.xz.mul(9), P.y.mul(3))).mul(0.3).add(0.85)), false))); }
 
-  // ---- the ramp: a helix round a core, up through the soffit's hole to the floor above (and its soffit, seen through the hole) ----
+  // ---- the ramp (L365): one turn a floor (rampY), a lane between a kerb wall inside and the upstand outside, round the planted well, up through the
+  // soffit's hole to the floor above (and its soffit, seen through the hole); round piers beside it, in the well and outside the upstand, carry it ----
+  let rampM = null;
   if (helix) {
-    const turns = 2, segs = 96 * turns, a0 = -Math.PI / 2, rise = FTF, Ri = RC, Ro = HR, T = 0.4, PH = 1.05, pos = [];
-    const P3 = (a, rad, y) => [Math.cos(a) * rad, y, Math.sin(a) * rad], yAt = (a) => (a - a0) / (2 * Math.PI) * rise;
-    const quad = (p, q, s, t) => pos.push(...p, ...q, ...s, ...p, ...s, ...t);
-    for (let k = 0; k < segs; k++) { const a = a0 + k / segs * turns * 2 * Math.PI, b = a0 + (k + 1) / segs * turns * 2 * Math.PI, ya = yAt(a), yb = yAt(b);
-      quad(P3(a, Ri, ya), P3(b, Ri, yb), P3(b, Ro - 0.25, yb), P3(a, Ro - 0.25, ya));             // the deck
-      quad(P3(a, Ri, ya - T), P3(b, Ri, yb - T), P3(b, Ro, yb - T), P3(a, Ro, ya - T));          // its underside
+    const turns = 2, segs = 160 * turns, Ri = RI, Rd = RO - RAMP_UP, Ro = RO, Rk = RI - RAMP_UP, T = 0.4, PH = 1.05, pos = [], deck = [];
+    const P3 = (a, rad, y) => [Math.cos(a) * rad, y, Math.sin(a) * rad];
+    const quad = (p, q, s, t, out = pos) => out.push(...p, ...q, ...s, ...p, ...s, ...t);
+    for (let k = 0; k < segs; k++) { const a = a0R + k / segs * turns * 2 * Math.PI, b = a0R + (k + 1) / segs * turns * 2 * Math.PI, ya = rampY(a), yb = rampY(b);
+      quad(P3(a, Ri, ya), P3(b, Ri, yb), P3(b, Rd, yb), P3(a, Rd, ya), deck);                     // the deck: the lane, Ri to Rd
+      quad(P3(a, Rk, ya - T), P3(b, Rk, yb - T), P3(b, Ro, yb - T), P3(a, Ro, ya - T));          // its underside
       quad(P3(a, Ro, ya - T), P3(b, Ro, yb - T), P3(b, Ro, yb + PH), P3(a, Ro, ya + PH));        // the upstand's outer face
-      quad(P3(a, Ro - 0.25, ya), P3(b, Ro - 0.25, yb), P3(b, Ro - 0.25, yb + PH), P3(a, Ro - 0.25, ya + PH));   // its inner face
-      quad(P3(a, Ro - 0.25, ya + PH), P3(b, Ro - 0.25, yb + PH), P3(b, Ro, yb + PH), P3(a, Ro, ya + PH)); }    // its cap
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-    const core = new THREE.CylinderGeometry(RC, RC, FTF * 2 + CEIL, 48, 1, true).translate(0, (FTF * 2 + CEIL) / 2, 0).toNonIndexed();
+      quad(P3(a, Rd, ya), P3(b, Rd, yb), P3(b, Rd, yb + PH), P3(a, Rd, ya + PH));                // its inner face
+      quad(P3(a, Rd, ya + PH), P3(b, Rd, yb + PH), P3(b, Ro, yb + PH), P3(a, Ro, ya + PH));      // its cap
+      quad(P3(a, Ri, ya), P3(b, Ri, yb), P3(b, Ri, yb + PH), P3(a, Ri, ya + PH));                // the kerb wall's face to the lane
+      quad(P3(a, Rk, ya + PH), P3(b, Rk, yb + PH), P3(b, Ri, yb + PH), P3(a, Ri, ya + PH));      // its cap
+      quad(P3(a, Rk, ya - T), P3(b, Rk, yb - T), P3(b, Rk, yb + PH), P3(a, Rk, ya + PH)); }      // its face to the well
+    // THE RAMP AS BUILT, read back from the deck's own vertices (each quad: p (a, Ri), q (b, Ri), s (b, Rd)): the lane's radii, and the grade at the
+    // centre line and at the inside edge, segment by segment; the transitions are the segments under the grade between
+    { let rin = Infinity, rout = 0; for (let k = 0; k < deck.length; k += 3) { const rad = Math.hypot(deck[k], deck[k + 2]); rin = Math.min(rin, rad); rout = Math.max(rout, rad); }
+      const rc = (rin + rout) / 2, gr = []; let turn = 0;
+      for (let k = 0; k < deck.length; k += 18) { let da = Math.atan2(deck[k + 5], deck[k + 3]) - Math.atan2(deck[k + 2], deck[k]); if (da < -Math.PI) da += 2 * Math.PI; if (da > Math.PI) da -= 2 * Math.PI;
+        gr.push((deck[k + 4] - deck[k + 1]) / da); turn += da; }   // rise per radian
+      const gMax = Math.max(...gr) / rc, trans = gr.filter((g) => g / rc < gMax - 0.005), arcSeg = (turn / gr.length) * rc;
+      rampM = { rc: +rc.toFixed(3), rin: +rin.toFixed(3), rout: +rout.toFixed(3), lane: +(rout - rin).toFixed(3), grade: +(100 * gMax).toFixed(2), gradeIn: +(100 * gMax * rc / rin).toFixed(2),
+        gradeTrans: +(100 * gr[0] / rc).toFixed(2), transM: +(trans.length * arcSeg / (2 * turns)).toFixed(2), risePerTurn: +(Math.max(...deck.filter((_, k) => k % 3 === 1)) / turns).toFixed(3), turns }; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos.concat(deck), 3)); g.computeVertexNormals();
     const upper = new THREE.CircleGeometry(hole + 3, 64).rotateX(Math.PI / 2).translate(0, FTF + CEIL, 0).toNonIndexed();
-    room.add(new THREE.Mesh(mergeGeometries([g, core, upper].map(strip), false), concreteMat((P) => [atan(P.z, P.x).mul(length(P.xz)), P.y], 0.95)));
+    const piers = [];   // ten a side, each up to the top turn's underside beside it
+    for (let j = 0; j < 10; j++) { const a = a0R + (j + 0.5) * 2 * Math.PI / 10, h = rampY(a + 2 * Math.PI) - T;
+      for (const rad of [Rk - 0.3, Ro + 0.3]) piers.push(new THREE.CylinderGeometry(0.28, 0.3, h, 14, 1, true).translate(Math.cos(a) * rad, h / 2, Math.sin(a) * rad).toNonIndexed()); }
+    const bed = [new THREE.CylinderGeometry(WELL, WELL + 0.04, WH, 128, 1, true).translate(0, WH / 2, 0), new THREE.CylinderGeometry(WELL - 0.25, WELL - 0.25, WH, 128, 1, true).translate(0, WH / 2, 0),
+      new THREE.RingGeometry(WELL - 0.25, WELL, 128, 1).rotateX(-Math.PI / 2).translate(0, WH, 0)].map((q) => q.toNonIndexed());   // the well's bed: its wall and lip
+    room.add(new THREE.Mesh(mergeGeometries([g, upper, ...piers, ...bed].map(strip), false), concreteMat((P) => [atan(P.z, P.x).mul(length(P.xz)), P.y], 0.95)));
+    room.add(new THREE.Mesh(new THREE.CircleGeometry(WELL - 0.25, 96).rotateX(-Math.PI / 2).translate(0, WH - 0.06, 0),
+      mat((P) => vec3(0.05, 0.036, 0.024).mul(mx_noise_float(vec3(P.xz.mul(6), 2.0)).mul(0.4).add(0.8)), false)));   // its soil, as the planters'
   }
 
   // ---- PASS 2: the car park's own bays. og's fixtures (posts, bars, blades, floor ring, the housings and their 12 m hangers) hidden; each bay a steel
@@ -429,7 +485,8 @@ export async function build(ctx) {
       add(new THREE.BoxGeometry(0.8, 0.04, 0.6).applyQuaternion(b.quaternion).translate(b.position.x, 0.02, b.position.z)); }
     add(new THREE.TorusGeometry(pOut - 0.02, 0.025, 6, 200).rotateX(Math.PI / 2).translate(0, TT_H, 0));   // the plinth's steel edge
     for (const b of [...bars, ...blades]) { const e = new THREE.Mesh(b.geometry, bars.includes(b) ? sl.mats.bar : sl.mats.blade); e.position.copy(b.position); e.quaternion.copy(b.quaternion); sl.sg.add(e); }
-    sl.sg.add(new THREE.Mesh(grooveGeo, sl.mats.ring), new THREE.Mesh(plinthGeo, plinthMat));
+    const plinth = new THREE.Mesh(plinthGeo, plinthMat); sl.sg.add(new THREE.Mesh(grooveGeo, sl.mats.ring), plinth);
+    sl.reach.push(plinth); meshReach(plinth, sl.i === litNow);   // L365: lit with its slot only (og's L338 rule: the set reaches the lit slot), as the deck
     sl.mats.bar.emissive.copy(barCol); for (const k of ['blade', 'ring', 'rim']) sl.mats[k].emissive.copy(accCol);
   }
   room.add(new THREE.Mesh(mergeGeometries(frame, false), steel));
@@ -493,7 +550,7 @@ export async function build(ctx) {
 
   // ---- the sun on the car: a warm directional accent (it reaches only what og's light set reaches), scaled by whether the chosen bay is in the sun ----
   const sun = new THREE.DirectionalLight(new THREE.Color(...SUN_COL), SUN_CAR); sun.position.set(-SUN.x * 60, -SUN.y * 60, -SUN.z * 60); scene.add(sun, sun.target);
-  const bayVis = (i) => { const f = frameAt(slotPhi(i, N), N); let s = 0; for (const y of [0.4, 0.8, 1.2]) for (const dx of [-1.5, 0, 1.5]) for (const dz of [-1.5, 0, 1.5]) s += cpuVis(f.x + dx, y, f.z + dz); return s / 27; };
+  const bayVis = (i) => { const f = frameAt(slotPhi(i, N), N, rr); let s = 0; for (const y of [0.4, 0.8, 1.2]) for (const dx of [-1.5, 0, 1.5]) for (const dz of [-1.5, 0, 1.5]) s += cpuVis(f.x + dx, y, f.z + dz); return s / 27; };
   const bayV = Array.from({ length: N }, (_, i) => bayVis(i));
   // the sky and the city beyond: the low sun, a warm haze toward it, three bands of blocks on the horizon, the land below
   scene.backgroundNode = Fn(() => {
@@ -521,11 +578,11 @@ export async function build(ctx) {
 
   // ---- the stills' views (W.solar), over the glide's place ----
   let view = null;
-  W.solar = { view: (m) => { view = m || null; }, info: () => ({ rr: +rr.toFixed(2), half: +HALF.toFixed(2), cols: cols.length, fins: fins.length, helix: helix ? HR : 0, leaves: L.length, bayVis: bayV.map((v) => +v.toFixed(2)) }) };
+  W.solar = { view: (m) => { view = m || null; }, info: () => ({ rr: +rr.toFixed(2), half: +HALF.toFixed(2), cols: cols.length, fins: fins.length, helix: helix ? HR : 0, ramp: rampM, planters: planters.length, leaves: L.length, bayVis: bayV.map((v) => +v.toFixed(2)) }) };
   const place = () => {
     w.place(); const i = chosen(); sun.intensity = SUN_CAR * (0.25 + 0.75 * (bayV[i] || 0));
     if (!view) return;
-    const f = frameAt(slotPhi(i, N), N), cam = toWorld(f, CAM_LOCAL), tg = toWorld(f, TARGET_LOCAL), d = new THREE.Vector3(cam[0] - tg[0], 0, cam[2] - tg[2]).normalize();
+    const f = frameAt(slotPhi(i, N), N, rr), cam = toWorld(f, CAM_LOCAL), tg = toWorld(f, TARGET_LOCAL), d = new THREE.Vector3(cam[0] - tg[0], 0, cam[2] - tg[2]).normalize();
     if (view === 'wide') { const back = Math.min(6, HALF - 2.5 - Math.hypot(cam[0], cam[2])); camera.position.set(cam[0] + d.x * back, 4.4, cam[2] + d.z * back); camera.lookAt(tg[0] * 0.3 - 5, 2.3, tg[2] * 0.3); camera.fov = 62; }
     else { camera.position.set(tg[0] + (cam[0] - tg[0]) * 0.42, 2.35, tg[2] + (cam[2] - tg[2]) * 0.42); camera.lookAt(tg[0], 0.55, tg[2]); camera.fov = 32; }
     camera.updateProjectionMatrix();

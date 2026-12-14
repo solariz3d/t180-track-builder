@@ -181,7 +181,7 @@ test('row 4: the world: → brings the car standing to the right on screen, ← 
   const ids = await cars();
   // the chosen car's two neighbours, each projected through the world's own camera at rest: which one stands right of the centre and which left
   const sides = () => ev(`const R = await import('/app/home/world/ringlayout.js'), W = window.__W, n = W.n, c = W.chosen();
-    const x = (i) => { const f = R.frameAt(R.slotPhi(i, n), n); return W.camera.position.clone().set(f.x, 1, f.z).project(W.camera).x; };
+    const x = (i) => { const f = R.frameAt(R.slotPhi(i, n), n, W.ringR); return W.camera.position.clone().set(f.x, 1, f.z).project(W.camera).x; };
     const a = (c + 1) % n, b = (c - 1 + n) % n; return x(a) > x(b) ? { right: a, left: b, xr: x(a), xl: x(b) } : { right: b, left: a, xr: x(b), xl: x(a) };`);
   for (const [how, k, want] of [['key', 'ArrowRight', 'right'], ['key', 'ArrowLeft', 'left']]) {
     await ev(`window.__home.selectCar(${JSON.stringify(ids[2])}); window.__frames(240, ${FRAME}); return true;`);   // at rest on the third car

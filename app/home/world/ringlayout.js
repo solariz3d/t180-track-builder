@@ -18,7 +18,8 @@ const OUT_ANGLE = Math.atan2(CAM_LOCAL[2], CAM_LOCAL[0]);   // the slot-local di
 // the slot frame at ring angle phi (continuous, so the camera's glide is the same frame at in-between angles): its centre on the circle
 // and its turn about y. A turn about y by t moves a direction at angle a (atan2(z, x)) to a - t, so t = OUT_ANGLE - phi points the
 // camera's side of the slot outward, along phi.
-export function frameAt(phi, n) { const rr = ringRadius(n); return { x: rr * Math.cos(phi), z: rr * Math.sin(phi), rotY: OUT_ANGLE - phi }; }
+// rr (L365): a world may stand its ring wider than ringRadius(n) (the car park's, solar_carpark.js RING_MIN); by default the spacing rule's, as before
+export function frameAt(phi, n, rr = ringRadius(n)) { return { x: rr * Math.cos(phi), z: rr * Math.sin(phi), rotY: OUT_ANGLE - phi }; }
 export const slotPhi = (i, n) => (2 * Math.PI * i) / n + Math.PI / 2;   // slot 0 nearest +z
 export function toWorld(f, p) {   // a slot-local point to world, for frame f
   const c = Math.cos(f.rotY), s = Math.sin(f.rotY);

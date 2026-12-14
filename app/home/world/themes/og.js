@@ -74,7 +74,7 @@ export async function load({ timed }) {
   return timed('looks', async () => { const r = await fetch(HERE('../looks.json')); if (!r.ok) throw new Error(`looks.json: ${r.status}`); return r.json(); });
 }
 
-export async function build({ renderer, scene, camera, cars, N, looks, slot, slots, chosen, NO_LIGHTS, meshReach, slotReach, timed, cleanup, disposed, W }) {
+export async function build({ renderer, scene, camera, cars, N, looks, slot, slots, chosen, NO_LIGHTS, meshReach, slotReach, timed, cleanup, disposed, W, ringR }) {
   THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());   // (from the core: this world's area lights)
   const lookOf = () => { const k = document.documentElement.dataset.theme || 'sigil'; return looks[k] ? k : LOOKS_FALLBACK; };
   let look = lookOf();
@@ -93,7 +93,8 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
   for (const k of Object.keys(looks)) if (k !== look) loadLook(k).catch((e) => console.error(`the world's look ${k} did not load: ${e && e.message}`));
 
   // ---- the ring: one slot per car the hub found, in its order (the core made the cars; the ring's size is this world's) ----
-  const rr = ringRadius(N), gR = rr + 60;
+  const rr = ringR ?? ringRadius(N), gR = rr + 60;   // ringR (L365): a world that builds on og may stand the ring wider (the car park); og's own never sets it
+  W.ringR = rr;   // the ring's radius as drawn, for the measuring surface and the tests (ringlayout.frameAt's third argument)
   // the environment: each look's sky made into its PMREM once (envOf), and the node's value swapped at a look change, so no material is rebuilt
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envOf = (th) => th.env || (th.env = pmrem.fromEquirectangular(th.sky).texture);
@@ -139,7 +140,7 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
   };
   const deckGeo = new THREE.CylinderGeometry(R, R + 0.05, H, 160), rimGeo = new THREE.TorusGeometry(R + 0.03, 0.022, 12, 240).rotateX(Math.PI / 2);
   for (let i = 0; i < N; i++) {
-    const rec = slot(i, frameAt(slotPhi(i, N), N)), { sg, turn, half } = rec;   // the core's record: its group placed at the frame, its turn group, the car's footprint
+    const rec = slot(i, frameAt(slotPhi(i, N), N, rr)), { sg, turn, half } = rec;   // the core's record: its group placed at the frame, its turn group, the car's footprint
     const sl = buildSlot(THREE, { housing, dark }); sg.add(sl.group);
     const deck = new THREE.Mesh(deckGeo, deckFor(half)); deck.position.y = H / 2; turn.add(deck);
     // the rim stands still with the slot, not on the turning deck (round, so the turn never showed on it): three's material observer skips a
@@ -185,16 +186,20 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
   setLit(chosen()); setPower(1);
   // L338, for the measuring surface: the light set's kinds, the lit slot, and which slots' car and deck the set reaches (the rest of the scene: `others`)
   const lightKinds = rig.children.map((l) => l.userData.kind);
-  W.light = () => { const on = (m) => !!m && !m.lightsNode, mine = new Set(), others = [];
-    for (const sl of slots) { mine.add(sl.turn.children[0].material); if (sl.placed) for (const mesh of sl.placed.children) mine.add(mesh.material); }
+  // L365: a material takes the set when its lighting model takes direct light (a basic one's never does: three's BasicLightingModel has only the
+  // baked indirect, so the car park's self-lit basic materials are not the set's) and its lights node is not the empty one (a world may give a lit
+  // material the set's own lights node: the car park's floor); a slot's reach (sl.reach: the deck, and a world's own
+  // fixtures lit with it, the car park's plinth) is that slot's, read as `fixtures`
+  W.light = () => { const on = (m) => !!m && m.lights !== false && !m.isMeshBasicNodeMaterial && !m.isMeshBasicMaterial && m.lightsNode !== NO_LIGHTS, mine = new Set(), others = [];
+    for (const sl of slots) { mine.add(sl.turn.children[0].material); for (const m of sl.reach) mine.add(m.material); if (sl.placed) for (const mesh of sl.placed.children) mine.add(mesh.material); }
     scene.traverse((o) => { if (o.isMesh && o.visible && o.material !== groundMat && !mine.has(o.material) && on(o.material)) others.push(o.material.type); });
-    return { kinds: lightKinds, lit: litSlot, floor: on(groundMat), reach: slots.map((sl) => ({ deck: on(sl.turn.children[0].material), car: !!sl.placed && sl.placed.children.some((mesh) => on(mesh.material)), placed: !!sl.placed })), others }; };
+    return { kinds: lightKinds, lit: litSlot, floor: on(groundMat), reach: slots.map((sl) => ({ deck: on(sl.turn.children[0].material), fixtures: sl.reach.some((m) => m !== sl.turn.children[0] && on(m.material)), car: !!sl.placed && sl.placed.children.some((mesh) => on(mesh.material)), placed: !!sl.placed })), others }; };
 
   // ---- the glide (the camera is the core's; its place, its FOV and the glide's state are this world's) ----
   let phi = slotPhi(chosen(), N), dolly = 0, fov = GLIDE.FOV_BASE, fovV = 0, seg = null, phiPrev = phi, phiVel = 0, lightPhase = 'on', lightT = 0, fadeFrom = 1;
-  const camR = Math.hypot(...toWorld(frameAt(0, N), CAM_LOCAL).filter((_, k) => k !== 1)) || 1;
+  const camR = Math.hypot(...toWorld(frameAt(0, N, rr), CAM_LOCAL).filter((_, k) => k !== 1)) || 1;
   const placeCamera = () => {
-    const f = frameAt(phi, N), p = toWorld(f, CAM_LOCAL), tg = toWorld(f, TARGET_LOCAL), d = new THREE.Vector3(p[0] - tg[0], p[1] - tg[1], p[2] - tg[2]).normalize();
+    const f = frameAt(phi, N, rr), p = toWorld(f, CAM_LOCAL), tg = toWorld(f, TARGET_LOCAL), d = new THREE.Vector3(p[0] - tg[0], p[1] - tg[1], p[2] - tg[2]).normalize();
     camera.position.set(p[0] + d.x * dolly, p[1] + d.y * dolly, p[2] + d.z * dolly); camera.lookAt(...tg);
     if (Math.abs(camera.fov - fov) > 1e-4) { camera.fov = fov; camera.updateProjectionMatrix(); }
   };
