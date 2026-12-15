@@ -33,6 +33,7 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import * as og from './og.js';
+import { buildDesert } from '../outside/desert.js';   // the world round the hub
 import './daylight.js';      // self.T180Daylight
 import './solar_bake.js';    // self.T180SolarBake
 import { ringRadius, frameAt, slotPhi, toWorld, buildSlot, CAM_LOCAL, TARGET_LOCAL, R as TT_R, H as TT_H } from '../ringlayout.js';
@@ -40,7 +41,7 @@ const { Fn, If, Loop, Discard, uniform, float, vec2, vec3, uv, positionWorld, ca
   smoothstep, mix, pow, texture, hash, mx_noise_float, atan, positionWorldDirection, exp, max, min, select, attribute, screenCoordinate,
   interleavedGradientNoise, step, positionLocal, fwidth, vec4, lights: lightsOf } = TSL;
 
-export const lens = { ...og.lens };
+export const lens = { ...og.lens, far: 12000 };   // far enough for the desert's mesas (6.4 km) and its ground's edge (9 km)
 export const load = og.load;
 
 // ---- the constants ----
@@ -562,11 +563,14 @@ export async function build(ctx) {
   const applyDir = (t) => { const s = BAKE.sunOf(t); uHx.value = Math.max(1e-4, Math.abs(s.hx)); uHz.value = Math.max(1e-4, Math.abs(s.hz)); uSx.value = s.sx; uSz.value = s.sz; uTanE.value = s.tanE;
     uToSun.value.set(-t.x, -t.y, -t.z).normalize(); sun.position.copy(uToSun.value).multiplyScalar(60); };
   const LOW_COL = new THREE.Color(...SUN_COL);
+  let desert = null;   // the world round the hub; built after the room's sky
   const applySky = (l) => { const lo = sunOver ? 1 : l.low, up = sunOver ? 1 : l.sunUp, day = sunOver ? 1 : l.day;
     uSunCol.value.setRGB(...SUN_HI).lerp(LOW_COL, lo).multiplyScalar(up); uSunUp.value = up; uDay.value = day;
     uAmb.value = AMB * (NIGHT_AMB + (1 - NIGHT_AMB) * day); uFill.value = NIGHT_FILL + (1 - NIGHT_FILL) * day; uHaze.value = NIGHT_HAZE + (1 - NIGHT_HAZE) * day;
     uToMoon.value.set(...l.moon.toMoon); uMoonI.value = l.moon.illum;
-    scene.environmentIntensity = ENV * (NIGHT_ENV + (1 - NIGHT_ENV) * day); ctx.renderer.toneMappingExposure = Math.pow(2, NIGHT_EV * (1 - day)); };
+    scene.environmentIntensity = ENV * (NIGHT_ENV + (1 - NIGHT_ENV) * day); ctx.renderer.toneMappingExposure = Math.pow(2, NIGHT_EV * (1 - day));
+    // the desert follows the same clock; here and not in applyDir, which runs every frame of a crossfade (setSun re-aims every mirror)
+    if (desert) desert.setSun(sunOver ? sunOver.clone().negate() : new THREE.Vector3(...l.toSun)); };
   applyDir(travel); applySky(sky);
   // the sky and the city beyond: the low sun, a warm haze toward it, three bands of blocks on the horizon, the land below
   scene.backgroundNode = Fn(() => {
@@ -595,6 +599,9 @@ export async function build(ctx) {
     c = select(el.lessThan(band(70, 0.055, -0.004, 3).sub(0.01)), mix(mix(hor, slate.mul(vec3(0.9, 1.05, 0.9)), 0.82), cityN(70, 300, 3), night), c);
     return c;
   })();
+  // THE DESERT ROUND THE HUB: its sky and far ranges replace the room's (so no moon and no city bands), built before the paint's capture so it is reflected
+  desert = await ctx.timed('desert', () => buildDesert({ scene, toSun: sunOver ? sunOver.clone().negate() : new THREE.Vector3(...sky.toSun) }));
+  ctx.cleanup(() => desert.dispose());
   // THE PAINT REFLECTS THE ROOM: one capture from inside, between the ring and the ramp near slot 0, made a PMREM once (og's MRT meshes hidden: a
   // material with its own mrtNode cannot draw into the capture's one target)
   const hid = []; scene.traverse((o) => { if (o.isMesh && o.visible && o.material && o.material.mrtNode) hid.push(o); });
