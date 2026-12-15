@@ -32,6 +32,10 @@ export function plantAt() { const a = PLANT.bearing * Math.PI / 180; return { x:
 
 const UP = new THREE.Vector3(0, 1, 0), ZF = new THREE.Vector3(0, 0, 1);
 const elOf = (v) => Math.asin(Math.max(-1, Math.min(1, v.y))) * 180 / Math.PI;
+// one random per CORNER, not per vertex: three.js polyhedra are non-indexed, so a corner shared by several faces is several vertices, and a
+// jitter drawn per vertex tears the faces apart (gaps and spikes). The same position always gets the same draw.
+function cornerJitter(R, lo, span) { const seen = new Map();
+  return (x, y, z) => { const k = `${x.toFixed(5)},${y.toFixed(5)},${z.toFixed(5)}`; if (!seen.has(k)) seen.set(k, lo + R() * span); return seen.get(k); }; }
 
 // a Joshua tree, unit height: a trunk, two to four branches leaning out and up, a spiky head on each. aKind: 0 bark, 1 leaves
 function joshuaGeo(R) {
@@ -54,15 +58,15 @@ function joshuaGeo(R) {
 }
 // a creosote clump, unit size: a low lumpy dome, its vertices pushed in and out
 function shrubGeo(R) {
-  const g = new THREE.IcosahedronGeometry(0.5, 1), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const k = 0.78 + R() * 0.38; p.setXYZ(i, p.getX(i) * k, Math.max(p.getY(i), -0.1) * k, p.getZ(i) * k); }
+  const g = new THREE.IcosahedronGeometry(0.5, 1), p = g.attributes.position, J = cornerJitter(R, 0.78, 0.38);
+  for (let i = 0; i < p.count; i++) { const k = J(p.getX(i), p.getY(i), p.getZ(i)); p.setXYZ(i, p.getX(i) * k, Math.max(p.getY(i), -0.1) * k, p.getZ(i) * k); }
   g.translate(0, 0.1, 0); g.computeBoundingBox(); const b = g.boundingBox; g.scale(1 / (b.max.x - b.min.x), 1 / b.max.y, 1 / (b.max.z - b.min.z)); g.computeVertexNormals();
   return g;
 }
 // a boulder, unit size, sunk a little into the ground
 function rockGeo(R) {
-  const g = new THREE.DodecahedronGeometry(0.5, 0), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const k = 0.85 + R() * 0.3; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
+  const g = new THREE.DodecahedronGeometry(0.5, 0), p = g.attributes.position, J = cornerJitter(R, 0.85, 0.3);
+  for (let i = 0; i < p.count; i++) { const k = J(p.getX(i), p.getY(i), p.getZ(i)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
   g.translate(0, 0.32, 0); g.computeVertexNormals();
   return g;
 }
@@ -179,6 +183,10 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 120,
   // ---- the heliostats: each mirror's normal half way between the sun and the receiver (face up when the sun is down), on its post ----
   const [mW] = S.m('heliostat', 'w'), [mH] = S.m('heliostat', 'h'), [pivot] = S.m('heliostat', 'pivot'), [postD] = S.m('heliostat', 'post');
   const aim = new THREE.Vector3(), sunV = new THREE.Vector3(), Nm = new THREE.Vector3(), recY = y0 + (recBot + recTop) / 2;
+  const Xm = new THREE.Vector3(), Ym = new THREE.Vector3(), Mb = new THREE.Matrix4();
+  // an azimuth-elevation mount: the mirror's width stays level and only its face tilts (setFromUnitVectors alone rolls it into a diamond)
+  const mountTo = (n) => { Xm.crossVectors(UP, n); if (Xm.lengthSq() < 1e-8) return Qn.setFromUnitVectors(ZF, n);
+    Xm.normalize(); Ym.crossVectors(n, Xm); return Qn.setFromRotationMatrix(Mb.makeBasis(Xm, Ym, n)); };
   const mirrorMat = basic();
   mirrorMat.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), V = normalize(P.sub(cameraPosition)), Rv = reflect(V, N);
     const glass = skyOf(vec3(Rv.x, Rv.y.abs(), Rv.z)).mul(0.85).add(C('sunCol').mul(pow(dot(Rv, toSun).max(0), float(60)).mul(U.oSun).mul(2.3)));
@@ -186,7 +194,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 120,
   const mirrorGeo = new THREE.BoxGeometry(1, 1, 1), MIRROR_D = 0.15;   // its face is +z; the panel and its frame 0.15 m deep
   const aimMirror = (i) => { const [x, z] = list.field[i];
     if (elOf(sunV) < STOW_EL) Nm.copy(UP); else { aim.set(plant.x - x, recY - (y0 + pivot), plant.z - z).normalize(); Nm.copy(aim).add(sunV).normalize(); }
-    Qn.setFromUnitVectors(ZF, Nm); Pv.set(x, y0 + pivot, z); Sv.set(mW, mH, MIRROR_D); };
+    mountTo(Nm); Pv.set(x, y0 + pivot, z); Sv.set(mW, mH, MIRROR_D); };
   sunV.copy(toSunV).normalize();
   const mirrors = instanced(mirrorGeo, mirrorMat, list.field.length, aimMirror, 'desert-heliostats');
   const steelMat = basic();
