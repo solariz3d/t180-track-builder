@@ -1,0 +1,89 @@
+// world-desert.test.js: node --test app/test/world-desert.test.js. The high desert round the hub (app/home/world/outside/): the ruler and the
+// props' sizes in it (sizes.js), where the props stand (scatter.js), and the light for a sun height (sky.js). The drawing (desert.js) needs the GPU and
+// is seen in stills, not here.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const S = require('../home/world/outside/sizes.js');
+const { scatter } = require('../home/world/outside/scatter.js');
+const { TODS, ANCHORS, skyAt } = require('../home/world/outside/sky.js');
+
+const FIELD = { x: -833, z: -1708, r: S.m('field', 'outer')[0] };
+const KEEP = 120;
+const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
+
+test('a size in metres is its car lengths times the ruler', () => {
+  assert.equal(S.CL, 5.6);
+  const [lo, hi] = S.m('joshua', 'h');
+  assert.ok(near(lo, S.SIZES.joshua.h[0] * S.CL) && near(hi, S.SIZES.joshua.h[1] * S.CL));
+  assert.ok(near(S.m('tower', 'h')[0], 194.88, 1e-6));
+});
+
+test('every prop size is a [min, max] pair of positive car lengths, min first', () => {
+  for (const [prop, keys] of Object.entries(S.SIZES)) for (const [key, v] of Object.entries(keys)) {
+    if (key === 'src') { assert.equal(typeof v, 'string', `${prop}.src`); continue; }
+    assert.ok(Array.isArray(v) && v.length === 2 && v.every((x) => Number.isFinite(x) && x > 0) && v[0] <= v[1], `${prop}.${key}`);
+  }
+});
+
+test('asking for a size that does not exist throws', () => {
+  assert.throws(() => S.m('palm', 'h'), /no palm\.h/);
+  assert.throws(() => S.m('joshua', 'src'), /no joshua\.src/);
+});
+
+test('the same seed places the same desert, another seed another', () => {
+  const a = scatter({ seed: 51, keep: KEEP, field: FIELD }), b = scatter({ seed: 51, keep: KEEP, field: FIELD }), c = scatter({ seed: 52, keep: KEEP, field: FIELD });
+  assert.deepEqual(a.creosote, b.creosote);
+  assert.deepEqual(a.joshua, b.joshua);
+  assert.notDeepEqual(a.creosote.slice(0, 50), c.creosote.slice(0, 50));
+});
+
+test('nothing stands inside the hub keep, and no plant or rock inside the fence', () => {
+  const d = scatter({ seed: 51, keep: KEEP, field: FIELD }), fenceR = FIELD.r + 25;
+  for (const kind of ['creosote', 'joshua', 'boulder', 'field']) for (const [x, z] of d[kind]) assert.ok(Math.hypot(x, z) >= KEEP, `${kind} at ${Math.hypot(x, z).toFixed(1)} m`);
+  for (const kind of ['creosote', 'joshua', 'boulder']) for (const [x, z] of d[kind]) assert.ok(Math.hypot(x - FIELD.x, z - FIELD.z) >= fenceR, `${kind} inside the fence`);
+  for (const [x, z] of d.field) assert.ok(Math.hypot(x - FIELD.x, z - FIELD.z) <= FIELD.r + 1e-6, 'a mirror outside its field');
+});
+
+test('every placed prop is sized inside its range on the ruler', () => {
+  const d = scatter({ seed: 51, keep: KEEP, field: FIELD });
+  const within = (v, [lo, hi]) => v >= lo - 1e-9 && v <= hi + 1e-9;
+  assert.ok(d.creosote.every(([, , h]) => within(h, S.m('creosote', 'h'))), 'creosote height');
+  assert.ok(d.joshua.every(([, , h]) => within(h, S.m('joshua', 'h'))), 'Joshua tree height');
+  assert.ok(d.boulder.every(([, , h]) => within(h, S.m('boulder', 'h'))), 'boulder height');
+  assert.ok(d.creosote.every(([, , h, w]) => within(w / h, S.SIZES.creosote.wOverH)), 'creosote spread');
+});
+
+test('the heliostat field holds about as many mirrors as the real plant it is sized from', () => {
+  const n = scatter({ seed: 51, keep: KEEP, field: FIELD }).field.length;
+  assert.ok(n > 9500 && n < 11000, `${n} mirrors`);
+});
+
+test('scatter refuses a missing field or a keep that is not a distance', () => {
+  assert.throws(() => scatter({ seed: 51, keep: KEEP }), /field needs/);
+  assert.throws(() => scatter({ seed: 51, keep: KEEP, field: { x: 0, z: NaN, r: 10 } }), /field needs/);
+  assert.throws(() => scatter({ seed: 51, keep: -1, field: FIELD }), /keep must be/);
+});
+
+test('each set time holds exactly at its anchor height', () => {
+  for (const [el, name] of ANCHORS) { const k = skyAt(el); for (const f of ['zen', 'hor', 'oSun', 'night', 'fogK']) assert.deepEqual(k[f], TODS[name][f], `${name}.${f}`); }
+});
+
+test('beyond the anchors the light holds at night or noon', () => {
+  assert.deepEqual(skyAt(-40).zen, TODS.night.zen);
+  assert.equal(skyAt(-40).oSun, 0);
+  assert.deepEqual(skyAt(70).zen, TODS.noon.zen);
+  assert.equal(skyAt(70).oSun, TODS.noon.oSun);
+});
+
+test('between two anchors the light is a straight blend, with no jump', () => {
+  const mid = (3 + 20) / 2;
+  assert.ok(near(skyAt(mid).oSun, (TODS.dusk.oSun + TODS.noon.oSun) / 2, 1e-12));
+  let prev = skyAt(-12).oSun;
+  for (let el = -12; el <= 30; el += 0.25) { const o = skyAt(el).oSun; assert.ok(o >= prev - 1e-12 && o - prev < 0.05, `oSun at ${el}`); prev = o; }
+});
+
+test('a sun height that is not a number throws', () => {
+  assert.throws(() => skyAt(NaN), /finite number/);
+  assert.throws(() => skyAt(undefined), /finite number/);
+});

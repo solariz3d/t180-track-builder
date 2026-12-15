@@ -1,0 +1,33 @@
+// app/home/world/outside/sky.js: THE DESERT'S SKY AND LIGHT FOR A SUN HEIGHT. Pure (no GPU), so node can check it; desert.js turns it into uniforms.
+//
+//   TODS     three set times for stills and checks: noon (22 deg, mid December at latitude 45), dusk (3 deg), night (-15 deg)
+//   skyAt(el)  the outside's light for a sun height in degrees: night at or below -8, dusk at 3, noon at or above 20, a straight blend between
+//            (so the world follows the hub's clock as the room does, with no jump at a re-bake)
+//
+// Each entry: zen, hor, horSun (the sky's zenith, its horizon, and its horizon toward the sun), glow and disc (the sun's glow and disc), fogK (the fog
+// per m), oSun (the sun's strength on the ground), oAmb (the sky's light), cLit and cShade (the clouds' lit and shaded colour), night (0 day to 1 night).
+export const TODS = {
+  noon: { el: 22, zen: [0.13, 0.27, 0.62], hor: [0.55, 0.65, 0.8], horSun: [0.85, 0.82, 0.76], glow: [1, 0.92, 0.8], disc: 30, fogK: 0.00032,
+    oSun: 2.6, oAmb: [0.42, 0.48, 0.58], cLit: [1.05, 1.03, 1.0], cShade: [0.52, 0.58, 0.7], night: 0 },
+  dusk: { el: 3, zen: [0.06, 0.1, 0.25], hor: [0.32, 0.28, 0.4], horSun: [1.0, 0.42, 0.16], glow: [1, 0.5, 0.22], disc: 22, fogK: 0.00038,
+    oSun: 1.5, oAmb: [0.2, 0.19, 0.27], cLit: [1.1, 0.55, 0.3], cShade: [0.24, 0.2, 0.3], night: 0.45 },
+  night: { el: -15, zen: [0.0025, 0.004, 0.011], hor: [0.018, 0.02, 0.032], horSun: [0.018, 0.02, 0.032], glow: [0, 0, 0], disc: 0, fogK: 0.00036,
+    oSun: 0, oAmb: [0.018, 0.02, 0.03], cLit: [0, 0, 0], cShade: [0, 0, 0], night: 1 },
+};
+export const ANCHORS = [[-8, 'night'], [3, 'dusk'], [20, 'noon']];   // deg: where each set time holds exactly
+const FIELDS = ['zen', 'hor', 'horSun', 'glow', 'disc', 'fogK', 'oSun', 'oAmb', 'cLit', 'cShade', 'night'];
+// the sun's colour on the ground for a height: warm and low, pale and high (its strength is oSun)
+export const SUN_LOW = [1.0, 0.5, 0.24], SUN_HIGH = [1.0, 0.9, 0.78];
+
+const lerp = (a, b, t) => (Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * t) : a + (b - a) * t);
+
+export function skyAt(el) {
+  if (!Number.isFinite(el)) throw new Error(`sky: the sun's height must be a finite number of degrees (${el})`);
+  let i = 0; while (i < ANCHORS.length - 1 && el > ANCHORS[i + 1][0]) i++;
+  const [e0, k0] = ANCHORS[i], [e1, k1] = ANCHORS[Math.min(i + 1, ANCHORS.length - 1)];
+  const t = e1 === e0 ? 0 : Math.min(1, Math.max(0, (el - e0) / (e1 - e0)));
+  const out = { el };
+  for (const f of FIELDS) out[f] = lerp(TODS[k0][f], TODS[k1][f], t);
+  out.sunCol = lerp(SUN_LOW, SUN_HIGH, Math.min(1, Math.max(0, (el - 3) / 17)));
+  return out;
+}
