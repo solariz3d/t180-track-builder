@@ -27,6 +27,23 @@ export const BANDS = [
   { r0: 700, r1: 2200, creosote: 12000, boulder: 1400, joshua: 600 },
 ];
 
+// THE TILES the desert is culled by: polar round the hub, TILE_SECTORS equal sectors, split into two rings at the first band's edge (BANDS[0].r1).
+// The camera stands at the hub, so a sector behind it falls wholly outside its view, and the ring split keeps each tile's bounds tight.
+//   tilesOf(points)  points: [[x, z, ...], ...]  ->  the tiles, each a list of indices into points, in order; every index in exactly one, none empty
+export const TILE_SECTORS = 8;
+export function tilesOf(points, sectors = TILE_SECTORS, edge = BANDS[0].r1) {
+  if (!Array.isArray(points)) throw new Error('tilesOf: needs a list of [x, z, ...] points');
+  if (!(Number.isInteger(sectors) && sectors >= 1)) throw new Error(`tilesOf: sectors must be a whole number of at least 1 (${sectors})`);
+  const tiles = new Map();
+  points.forEach((p, i) => {
+    const x = p && p[0], z = p && p[1];
+    if (!Number.isFinite(x) || !Number.isFinite(z)) throw new Error(`tilesOf: point ${i} has no finite x and z`);
+    const s = Math.min(sectors - 1, Math.floor(((Math.atan2(z, x) / (2 * Math.PI)) + 1) % 1 * sectors)), key = (Math.hypot(x, z) >= edge ? sectors : 0) + s;
+    if (!tiles.has(key)) tiles.set(key, []); tiles.get(key).push(i);
+  });
+  return [...tiles.keys()].sort((a, b) => a - b).map((k) => tiles.get(k));
+}
+
 export function scatter({ seed = 51, keep = 120, field } = {}) {
   if (!(keep >= 0)) throw new Error(`scatter: keep must be a distance in m (${keep})`);
   if (!field || ![field.x, field.z, field.r].every(Number.isFinite)) throw new Error('scatter: field needs a finite x, z and r');

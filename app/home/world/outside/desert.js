@@ -16,11 +16,11 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import * as S from './sizes.js';
-import { scatter, rng } from './scatter.js';
+import { scatter, rng, tilesOf } from './scatter.js';
 import { TODS, skyAt } from './sky.js';
 export { TODS, skyAt };
 const { Fn, float, vec2, vec3, uniform, positionWorld, positionWorldDirection, cameraPosition, normalize, normalWorld, normalLocal, dot, abs, floor, length,
-  smoothstep, mix, pow, hash, mx_noise_float, atan, exp, max, select, attribute, step, instanceIndex, reflect } = TSL;
+  smoothstep, mix, pow, hash, mx_noise_float, atan, exp, max, select, attribute, step, reflect } = TSL;
 
 // the sun's travel for a height, on the room's old bearing (in through the -z side and a little the -x): for stills at a set time
 export function sunTravel(el) { const h = Math.hypot(0.41, 0.89), e = el * Math.PI / 180; return new THREE.Vector3(0.41 / h * Math.cos(e), -Math.sin(e), 0.89 / h * Math.cos(e)); }
@@ -116,7 +116,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 120,
     return mix(c, horOf(d).mul(mix(float(0.92), float(1.0), nK)), float(1).sub(exp(dist.mul(U.fogK.negate()).mul(hK)))); };
   const lit = (alb, N) => alb.mul(C('oAmb').mul(N.y.mul(0.35).add(0.65)).add(C('sunCol').mul(U.oSun).mul(dot(N, toSun).max(0))));
   const basic = () => { const m = new THREE.MeshBasicNodeMaterial(); m.setupEnvironment = () => null; owned.push(m); return m; };
-  const tone = () => hash(instanceIndex.add(seed * 131));   // one random per instance, in [0, 1]
+  const tone = () => hash(attribute('aIdx', 'uint').add(seed * 131));   // one random per instance, in [0, 1], by its index in its whole set
 
   // ---- the ground: sand with a slow tone, wind ripples, darker gravel patches; the fine grit fades in only within about 60 m of the eye ----
   const groundMat = basic();
@@ -132,14 +132,23 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 120,
   const groundGeo = new THREE.CircleGeometry(9000, 96).rotateX(-Math.PI / 2);
   const ground = new THREE.Mesh(groundGeo, groundMat); ground.position.y = -0.3; ground.renderOrder = -1; ground.name = 'desert-ground'; group.add(ground);
 
-  // ---- instancing: one InstancedMesh per geometry, from a list of matrices ----
+  // ---- instancing: each set split into polar tiles round the hub (scatter.js tilesOf), one InstancedMesh per tile, culled by its own bounds, so
+  // the sectors outside the camera's view are not drawn. Each tile's geometry shares its shape's buffers and adds aIdx, every instance's index in
+  // its whole set, so its tone is the same in any tile. All the tiles of a material share one shader and pipeline; three's compileAsync culls as
+  // a frame does, so the smallest tile of each material is never culled (tiles, below), and the hub's compile builds every material's pipeline
+  // whichever way its camera faces at the open ----
   const M4 = new THREE.Matrix4(), Qn = new THREE.Quaternion(), E = new THREE.Euler(), Pv = new THREE.Vector3(), Sv = new THREE.Vector3();
-  const geos = [groundGeo];
-  const fill = (im, n, set) => { for (let i = 0; i < n; i++) { set(i); im.setMatrixAt(i, M4.compose(Pv, Qn, Sv)); } im.instanceMatrix.needsUpdate = true; };
-  const instanced = (geo, mat, n, set, name) => {
+  const geos = [groundGeo], tiles = [];
+  const fill = (set, { im, idx }) => { for (let j = 0; j < idx.length; j++) { set(idx[j]); im.setMatrixAt(j, M4.compose(Pv, Qn, Sv)); }
+    im.instanceMatrix.needsUpdate = true; im.boundingSphere = null; im.boundingBox = null; };   // the bounds follow the matrices
+  const instanced = (geo, mat, pts, set, name) => {
     if (!geos.includes(geo)) geos.push(geo);
-    const im = new THREE.InstancedMesh(geo, mat, Math.max(1, n)); fill(im, n, set);
-    im.count = n; im.frustumCulled = false; im.name = name; group.add(im); return im;
+    return tilesOf(pts).map((idx, t) => {
+      const g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(geo.attributes)) g.setAttribute(k, a); if (geo.index) g.setIndex(geo.index);
+      g.setAttribute('aIdx', new THREE.InstancedBufferAttribute(Uint32Array.from(idx), 1)); geos.push(g);
+      const tile = { im: new THREE.InstancedMesh(g, mat, idx.length), idx }; fill(set, tile);
+      tile.im.name = `${name}-${t}`; group.add(tile.im); tiles.push(tile); return tile;
+    });
   };
   const yawOnly = (y) => Qn.setFromEuler(E.set(0, y, 0));
   const y0 = -0.3;
@@ -150,7 +159,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 120,
     const alb = mix(vec3(0.2, 0.22, 0.1), vec3(0.32, 0.33, 0.17), t).mul(normalLocal.y.mul(0.3).add(0.75));
     return fog(lit(alb, N), P); })();
   [shrubGeo(R), shrubGeo(R), shrubGeo(R)].forEach((g, k) => { const L = list.creosote.filter((_, i) => i % 3 === k);
-    instanced(g, shrubMat, L.length, (i) => { const [x, z, h, w, yaw] = L[i]; Pv.set(x, y0, z); yawOnly(yaw); Sv.set(w, h, w * (0.8 + 0.4 * ((i * 0.618) % 1))); }, `desert-creosote-${k}`); });
+    instanced(g, shrubMat, L, (i) => { const [x, z, h, w, yaw] = L[i]; Pv.set(x, y0, z); yawOnly(yaw); Sv.set(w, h, w * (0.8 + 0.4 * ((i * 0.618) % 1))); }, `desert-creosote-${k}`); });
 
   // ---- boulders: two shapes, weathered tan to grey ----
   const rockMat = basic();
@@ -158,7 +167,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 120,
     const alb = mix(vec3(0.42, 0.33, 0.26), vec3(0.55, 0.47, 0.39), t).mul(mx_noise_float(P.mul(1.7)).mul(0.12).add(0.94));
     return fog(lit(alb, N), P); })();
   [rockGeo(R), rockGeo(R)].forEach((g, k) => { const L = list.boulder.filter((_, i) => i % 2 === k);
-    instanced(g, rockMat, L.length, (i) => { const [x, z, h, w, d, yaw] = L[i]; Pv.set(x, y0, z); yawOnly(yaw); Sv.set(w, h, d); }, `desert-boulder-${k}`); });
+    instanced(g, rockMat, L, (i) => { const [x, z, h, w, d, yaw] = L[i]; Pv.set(x, y0, z); yawOnly(yaw); Sv.set(w, h, d); }, `desert-boulder-${k}`); });
 
   // ---- Joshua trees: four shapes; bark grey-brown, the heads dark olive ----
   const joshMat = basic();
@@ -166,7 +175,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 120,
     const alb = mix(mix(vec3(0.3, 0.26, 0.2), vec3(0.38, 0.33, 0.26), t), mix(vec3(0.2, 0.25, 0.1), vec3(0.28, 0.32, 0.14), t), leaf);
     return fog(lit(alb, N), P); })();
   [joshuaGeo(R), joshuaGeo(R), joshuaGeo(R), joshuaGeo(R)].forEach((g, k) => { const L = list.joshua.filter((j) => j[4] % 4 === k);
-    instanced(g, joshMat, L.length, (i) => { const [x, z, h, yaw] = L[i]; Pv.set(x, y0, z); yawOnly(yaw); Sv.set(h, h, h); }, `desert-joshua-${k}`); });
+    instanced(g, joshMat, L, (i) => { const [x, z, h, yaw] = L[i]; Pv.set(x, y0, z); yawOnly(yaw); Sv.set(h, h, h); }, `desert-joshua-${k}`); });
 
   // ---- the plant: the tower, the receiver near its top (bright while the sun is up), a red light over it by night ----
   const [towerH] = S.m('tower', 'h'), [recH] = S.m('tower', 'receiver'), [footR] = S.m('tower', 'foot'), [topR] = S.m('tower', 'top');
@@ -196,14 +205,14 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 120,
     if (elOf(sunV) < STOW_EL) Nm.copy(UP); else { aim.set(plant.x - x, recY - (y0 + pivot), plant.z - z).normalize(); Nm.copy(aim).add(sunV).normalize(); }
     mountTo(Nm); Pv.set(x, y0 + pivot, z); Sv.set(mW, mH, MIRROR_D); };
   sunV.copy(toSunV).normalize();
-  const mirrors = instanced(mirrorGeo, mirrorMat, list.field.length, aimMirror, 'desert-heliostats');
+  const mirrors = instanced(mirrorGeo, mirrorMat, list.field, aimMirror, 'desert-heliostats');
   const steelMat = basic();
   steelMat.colorNode = Fn(() => fog(lit(vec3(0.42, 0.42, 0.44), normalize(normalWorld)), positionWorld))();
   const postGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 6, 1).translate(0, 0.5, 0);
-  instanced(postGeo, steelMat, list.field.length, (i) => { const [x, z] = list.field[i]; Pv.set(x, y0, z); Qn.identity(); Sv.set(postD, pivot, postD); }, 'desert-posts');
+  instanced(postGeo, steelMat, list.field, (i) => { const [x, z] = list.field[i]; Pv.set(x, y0, z); Qn.identity(); Sv.set(postD, pivot, postD); }, 'desert-posts');
   // the plant's fence: its posts (the wire is left out: a strand a few mm thick would only flicker at these distances)
   const fenceGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 5, 1).translate(0, 0.5, 0), [fpH] = S.m('fencePost', 'h');
-  instanced(fenceGeo, steelMat, list.fence.length, (i) => { const [x, z] = list.fence[i]; Pv.set(x, y0, z); Qn.identity(); Sv.set(0.1, fpH, 0.1); }, 'desert-fence');
+  instanced(fenceGeo, steelMat, list.fence, (i) => { const [x, z] = list.fence[i]; Pv.set(x, y0, z); Qn.identity(); Sv.set(0.1, fpH, 0.1); }, 'desert-fence');
 
   // ---- the mesas: layered red rock, 2.6-6.4 km out, flat tops a little darker ----
   const mesaMat = basic();
@@ -213,7 +222,11 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 120,
   const mesaGeo = new THREE.CylinderGeometry(0.42, 0.5, 1, 9, 1).translate(0, 0.5, 0), mesas = [];
   for (let i = 0; i < 26; i++) { const a = R() * Math.PI * 2, r = 2600 + R() * 3800, w = S.pick('mesa', 'w', R()), h = S.pick('mesa', 'h', R());
     mesas.push([r * Math.cos(a), r * Math.sin(a), w, h, w * (0.6 + R() * 0.8), R() * 3]); }
-  instanced(mesaGeo, mesaMat, mesas.length, (i) => { const [x, z, w, h, d, yaw] = mesas[i]; Pv.set(x, y0, z); yawOnly(yaw); Sv.set(w, h, d); }, 'desert-mesas');
+  instanced(mesaGeo, mesaMat, mesas, (i) => { const [x, z, w, h, d, yaw] = mesas[i]; Pv.set(x, y0, z); yawOnly(yaw); Sv.set(w, h, d); }, 'desert-mesas');
+
+  // the never-culled tile of each material (instancing, above): its smallest
+  const least = new Map(); for (const t of tiles) { const b = least.get(t.im.material); if (!b || t.idx.length < b.idx.length) least.set(t.im.material, t); }
+  for (const t of tiles) t.im.frustumCulled = least.get(t.im.material) !== t;
 
   // ---- the sun: the uniforms from skyAt, the mirrors re-aimed ----
   let lastEl = null;
@@ -223,7 +236,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 120,
     U.toSun.value.copy(sunV); U.sunCol.value.setRGB(...k.sunCol);
     for (const f of ['zen', 'hor', 'horSun', 'glow', 'oAmb', 'cLit', 'cShade']) U[f].value.setRGB(...k[f]);
     for (const f of ['disc', 'fogK', 'oSun', 'night']) U[f].value = k[f];
-    fill(mirrors, list.field.length, aimMirror); lastEl = el;
+    mirrors.forEach((t) => fill(aimMirror, t)); lastEl = el;
     return +el.toFixed(2);
   };
   setSun(toSunV);

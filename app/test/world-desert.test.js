@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const S = require('../home/world/outside/sizes.js');
-const { scatter } = require('../home/world/outside/scatter.js');
+const { scatter, tilesOf, TILE_SECTORS, BANDS } = require('../home/world/outside/scatter.js');
 const { TODS, ANCHORS, skyAt } = require('../home/world/outside/sky.js');
 
 const FIELD = { x: -833, z: -1708, r: S.m('field', 'outer')[0] };
@@ -63,6 +63,28 @@ test('scatter refuses a missing field or a keep that is not a distance', () => {
   assert.throws(() => scatter({ seed: 51, keep: KEEP }), /field needs/);
   assert.throws(() => scatter({ seed: 51, keep: KEEP, field: { x: 0, z: NaN, r: 10 } }), /field needs/);
   assert.throws(() => scatter({ seed: 51, keep: -1, field: FIELD }), /keep must be/);
+});
+
+test('the cull tiles hold every prop exactly once, each tile one sector of one ring', () => {
+  const list = scatter({ seed: 51, keep: KEEP, field: FIELD });
+  for (const pts of [list.creosote, list.boulder, list.joshua, list.field, list.fence]) {
+    const tiles = tilesOf(pts), seen = new Array(pts.length).fill(0);
+    assert.ok(tiles.length > 1 && tiles.length <= 2 * TILE_SECTORS, `${tiles.length} tiles`);
+    for (const t of tiles) {
+      assert.ok(t.length > 0, 'no empty tile');
+      const sec = (i) => Math.floor(((Math.atan2(pts[i][1], pts[i][0]) / (2 * Math.PI)) + 1) % 1 * TILE_SECTORS), out = (i) => Math.hypot(pts[i][0], pts[i][1]) >= BANDS[0].r1;
+      for (const i of t) { seen[i]++; assert.equal(sec(i), sec(t[0])); assert.equal(out(i), out(t[0])); }
+    }
+    assert.ok(seen.every((n) => n === 1), 'every index in exactly one tile');
+  }
+});
+
+test('tiling nothing gives no tiles, and a point with no finite place throws', () => {
+  assert.deepEqual(tilesOf([]), []);
+  assert.throws(() => tilesOf([[0, NaN]]), /no finite x and z/);
+  assert.throws(() => tilesOf([null]), /no finite x and z/);
+  assert.throws(() => tilesOf('x'), /needs a list/);
+  assert.throws(() => tilesOf([[1, 1]], 0), /sectors must be/);
 });
 
 test('each set time holds exactly at its anchor height', () => {
