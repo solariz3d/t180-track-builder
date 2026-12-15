@@ -19,7 +19,10 @@ const FIELDS = ['zen', 'hor', 'horSun', 'glow', 'disc', 'fogK', 'oSun', 'oAmb', 
 // the sun's colour on the ground for a height: warm and low, pale and high (its strength is oSun)
 export const SUN_LOW = [1.0, 0.5, 0.24], SUN_HIGH = [1.0, 0.9, 0.78];
 
-const lerp = (a, b, t) => (Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * t) : a + (b - a) * t);
+// The two-weight form, a(1-t) + bt, lands exactly on a at t = 0 and on b at t = 1; a + (b - a)t does not in floats (1 + (0.45 - 1) is 0.44999999999999996),
+// and an anchor must hold its set time exactly.
+const mix = (a, b, t) => a * (1 - t) + b * t;
+const lerp = (a, b, t) => (Array.isArray(a) ? a.map((v, i) => mix(v, b[i], t)) : mix(a, b, t));
 
 export function skyAt(el) {
   if (!Number.isFinite(el)) throw new Error(`sky: the sun's height must be a finite number of degrees (${el})`);
