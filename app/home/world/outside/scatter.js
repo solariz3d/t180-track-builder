@@ -1,0 +1,74 @@
+// app/home/world/outside/scatter.js: WHERE THE DESERT'S PROPS STAND. Pure: a seed and the keep-outs in, lists of positions and sizes out; no GPU,
+// so node can count and check them. Sizes come from sizes.js (the ruler); desert.js draws the lists as instanced meshes.
+//
+//   scatter({ seed, keep, field })
+//     keep     m: nothing stands closer to the hub than this (the room and its apron)
+//     field    { x, z, r }: the heliostat field's centre and outer radius; the shrubs keep out of it and its fence, the fence rings it
+//   returns { creosote, joshua, boulder, fence, field: heliostats, stat }
+//     creosote [x, z, h, w, yaw]     joshua [x, z, h, yaw, seed]     boulder [x, z, h, w, d, yaw]     fence [x, z, yaw]
+//     field    [x, z, yaw]  (yaw faces the mirror's post toward the tower)
+//
+// The near ground is dense and the far ground sparse: a driver reads speed off what is near, and beyond about 2 km the ground's own texture and the
+// far ranges carry it.
+import * as S from './sizes.js';
+
+export function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+// a smooth 2D value noise in [0, 1] for groves and bare patches (its own hash, so the lists depend on the seed alone)
+function noise2(seed) {
+  const h = (i, j) => { let t = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(seed, 982451653); t = Math.imul(t ^ (t >>> 13), 1274126177); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
+  const f = (t) => t * t * (3 - 2 * t);
+  return (x, z) => { const i = Math.floor(x), j = Math.floor(z), u = f(x - i), v = f(z - j);
+    return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v; };
+}
+
+// the counts, by band of distance from the hub (m): the near band dense, then thinning
+export const BANDS = [
+  { r0: 0, r1: 700, creosote: 16000, boulder: 2200, joshua: 700 },
+  { r0: 700, r1: 2200, creosote: 12000, boulder: 1400, joshua: 600 },
+];
+
+export function scatter({ seed = 51, keep = 120, field } = {}) {
+  if (!(keep >= 0)) throw new Error(`scatter: keep must be a distance in m (${keep})`);
+  if (!field || ![field.x, field.z, field.r].every(Number.isFinite)) throw new Error('scatter: field needs a finite x, z and r');
+  const R = rng(seed), grove = noise2(seed + 1), bare = noise2(seed + 2);
+  const [fpH] = S.m('fencePost', 'h'), [fpGap] = S.m('fencePost', 'spacing'), fenceR = field.r + 25;
+  const clear = (x, z, pad) => Math.hypot(x, z) >= keep + pad && Math.hypot(x - field.x, z - field.z) >= fenceR + pad;
+  const out = { creosote: [], joshua: [], boulder: [], fence: [], field: [], stat: { tries: 0 } };
+  // a point uniform over the band's annulus
+  const inBand = (b) => { const a = R() * Math.PI * 2, r = Math.sqrt(b.r0 * b.r0 + R() * (b.r1 * b.r1 - b.r0 * b.r0)); return [r * Math.cos(a), r * Math.sin(a)]; };
+  for (const b of BANDS) {
+    for (let i = 0, n = 0; n < b.creosote && i < b.creosote * 6; i++) {
+      const [x, z] = inBand(b); out.stat.tries++;
+      if (!clear(x, z, 2) || bare(x / 90, z / 90) < 0.22) continue;   // bare patches: the wash and the pan between the stands
+      const h = S.pick('creosote', 'h', Math.pow(R(), 1.6)), w = h * S.pick('creosote', 'wOverH', R()) / S.CL;   // most of them low, as in a sparse stand
+      out.creosote.push([x, z, h, w, R() * Math.PI * 2]); n++;
+    }
+    for (let i = 0, n = 0; n < b.joshua && i < b.joshua * 30; i++) {
+      const [x, z] = inBand(b);
+      if (!clear(x, z, 4) || grove(x / 260, z / 260) < 0.58) continue;   // Joshua trees in groves, not spread evenly
+      out.joshua.push([x, z, S.pick('joshua', 'h', R()), R() * Math.PI * 2, Math.floor(R() * 1e6)]); n++;
+    }
+    for (let i = 0, n = 0; n < b.boulder && i < b.boulder * 6; i++) {
+      const [x, z] = inBand(b);
+      if (!clear(x, z, 2)) continue;
+      const h = S.pick('boulder', 'h', Math.pow(R(), 2.2));
+      out.boulder.push([x, z, h, h * (1.1 + R() * 0.9), h * (0.9 + R() * 0.8), R() * Math.PI * 2]); n++;
+    }
+  }
+  // the fence round the plant, a post every spacing
+  const posts = Math.round(2 * Math.PI * fenceR / fpGap);
+  for (let k = 0; k < posts; k++) { const a = k / posts * Math.PI * 2; out.fence.push([field.x + fenceR * Math.cos(a), field.z + fenceR * Math.sin(a), -a]); }
+  // the heliostats: rings round the tower, staggered ring to ring, none inside the hub's keep
+  const [sp] = S.m('field', 'spacing'), [step] = S.m('field', 'ringStep'), [r0] = S.m('field', 'inner');
+  for (let rr = r0, ring = 0; rr <= field.r; rr += step, ring++) {
+    const n = Math.floor(2 * Math.PI * rr / sp);
+    for (let i = 0; i < n; i++) {
+      const a = (i + (ring % 2) * 0.5) / n * Math.PI * 2, x = field.x + rr * Math.cos(a), z = field.z + rr * Math.sin(a);
+      if (Math.hypot(x, z) < keep + 60) continue;
+      out.field.push([x, z, Math.atan2(field.x - x, field.z - z)]);
+    }
+  }
+  out.stat = { ...out.stat, creosote: out.creosote.length, joshua: out.joshua.length, boulder: out.boulder.length, fence: out.fence.length, heliostats: out.field.length, fencePostH: +fpH.toFixed(2) };
+  return out;
+}
+
