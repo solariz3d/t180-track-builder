@@ -51,8 +51,10 @@ fail: that is how the test was first seen red.
   more than 6% within the car's 3.43 m wheelbase.
 - The helix's 12% is its centre line's. The same rise over the shorter inside edge is 19.5%, and over the outside 8.7%.
 - Passing a seam, the surface comes up at most 63 mm toward the underbody box (the crest where the helix ends, at a
-  30° drift) and 51 mm on the ramp's crests. The car's ride height is not stated anywhere, so the room that leaves is
-  an inference (`clearance.js` says how), and the drive is the test of it.
+  30° drift) and 51 mm on the ramp's crests. The car's ride height is not stated anywhere, so the room that leaves
+  (about 220 to 290 mm) is an inference (`clearance.js` says how), and the drive is the test of it.
+- The cars' drawn bodies are much lower than that box: 60 to 198 mm off the ground at rest. On a crest the drawn belly
+  of the lowest cars can be seen to meet the surface with no collider touching.
 
 ## What is not here
 

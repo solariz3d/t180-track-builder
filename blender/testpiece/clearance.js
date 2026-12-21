@@ -7,17 +7,23 @@
 // THE MODEL: the four wheels are points standing on the surface, the car's underside is parallel to the plane through them, and a row's RISE is the
 // most the surface comes up above that plane under the footprint (+ toward the car, - away), over every place the car's middle takes within half a
 // car of the seam. Tyre radius, springs and speed are not in it: it is the shape's own demand, the same for any ride height.
-// THE ROOM ON THE LEVEL IS NOT KNOWN. The car states no ride height, and the two readings of its suspension's BASEY (-0.06) that modders give put
-// its origin at tyre radius 0.395 + BASEY or 0.395 - BASEY above the ground: 0.335 or 0.455 m. With the box's centre 0.2 m above the origin and its
-// underside 0.25 m below that, the room under the box on the level is 0.285 or 0.405 m (ROOM_M). Both are INFERRED, and so is the box being measured
-// from that origin. The drive is what tests it: a car that touches at a seam whose row leaves room has less than these lines assume.
+// THE ROOM ON THE LEVEL IS INFERRED: the car states no ride height. The box is measured from the car's centre of gravity (the car's colliders.ini
+// says so in a comment), and its underside is 0.05 m below that (centre 0.2, half its height 0.25). Two readings of where the centre of gravity
+// stands (ROOM_M):
+//   0.285 m of room   the suspension's BASEY (-0.06) read literally: tyre radius 0.395 + BASEY = 0.335 m up;
+//   0.350 m of room   the car's own model placement: its GRAPHICS_OFFSET (0, -0.4, 0) puts the centre of gravity 0.400 m over the model's ground,
+//                     where the model's wheel centres stand one tyre radius up.
+// Neither has the springs' sag in it. The drive is what tests it: a car that touches at a seam whose row leaves room has less than these assume.
+// THE BODY AS DRAWN IS NOT A COLLIDER, AND IT IS LOW. Measured on the 14 installed cars' models, the drawn underside at rest is 0.060 to 0.198 m off
+// the ground (nine of them under 0.080 m), and lowest under the middle. So a BODY RISE of 50 mm or more can show the drawn belly meeting the surface
+// with nothing touching: the car's second collider, its collision mesh, starts 0.485 m up in its own frame.
 'use strict';
 const fs = require('fs'), path = require('path');
 const { sceneFromGlb } = require('./glbscene.js');
 const { flattenForAc } = require('../../src/export/acready.js');
 const { checkTestpiece, clearance, CAR } = require('./measure.js');
 
-const ROOM_M = [0.395 - 0.06 + 0.2 - 0.25, 0.395 + 0.06 + 0.2 - 0.25];
+const ROOM_M = [0.395 - 0.06 + 0.2 - 0.25, 0.400 + 0.2 - 0.25];
 const file = process.argv[2] || path.join(__dirname, '..', '..', 'test', 'fixtures', 'blender_testpiece', 'testpiece.glb');
 const bytes = fs.readFileSync(file), scene = flattenForAc(sceneFromGlb(bytes));
 const { findings, figures } = checkTestpiece(scene), rows = clearance(scene);
