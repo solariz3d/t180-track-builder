@@ -183,5 +183,6 @@ texture tile), `test-fast.cjs` (the suite minus the mutation harnesses and the f
 ## Tests
 
 `test/` tests the core and the export, `app/test/` the app's modules, mostly headless against the real shell. Some app tests drive
-the real page in headless Chrome (`app/test/soundrender.js` `chromePath`, `launchChrome`); some are mutation harnesses
+the real page in headless Chrome (`app/test/soundrender.js` `chromePath`, `launchChrome`: it attaches only to the browser it started, the spawned pid or, on
+Windows, a re-parented child on the launch's own profile folder, and `killLaunch` ends that whole tree); some are mutation harnesses
 (`*_mutation.test.js`) that change the code in a temporary copy and check that a named test notices. See `CLAUDE.md` for how to run them.
