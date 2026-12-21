@@ -12,10 +12,15 @@ His word for them: "yes patch it lol" (2026-12-13 01:49), on the load's stalls u
 For patch 3: "dont worry about usage, lets do this right" (2026-12-14 04:53), after he was told the car-change stutter could be moved but not removed without
 a third patch here. The librarian read that as his yes (`exo_memory/handback/p-l365-load-A_2026-12-14.md`, stage 6 and 6b).
 
-| file | digest with the patches |
-|---|---|
-| `build/three.tsl.js` | sha256 `1c4cefbf0b3f597dcafa20c7c65dee69292cc3396518fce45e9c7a2cf59df850` |
-| `build/three.webgpu.js` | sha256 `05e18fa7e10c782c736833a6719fda5408c4c721f5e9190d625f1547b302da53` |
+The digests with the patches, in both byte forms of each file. The **git blob (LF)** is what git stores, and what a checkout writes with
+`core.autocrlf=false` or off Windows; it is the form `README.md`'s digests are in. The **checkout (CRLF)** is what a Windows checkout writes with
+`core.autocrlf=true` (git's default there), and so what the installed app ships when it is built from such a checkout. They are the same content:
+the blob has no CR, and its CRLF form is every LF made CRLF. `test/vendor_patches_digest.test.js` reads each file as it is on disk and checks both.
+
+| file | git blob (LF) | checkout (CRLF) |
+|---|---|---|
+| `build/three.tsl.js` | sha256 `f7de45020c7a84f3d627c7d7407cb7a7642ddfbecdc7b5e733e3f43090c23536` | sha256 `1c4cefbf0b3f597dcafa20c7c65dee69292cc3396518fce45e9c7a2cf59df850` |
+| `build/three.webgpu.js` | sha256 `f992404f460d9d4b87073481f5c106fa6a9103d63d0d63b35e0aee937ae3d94f` | sha256 `05e18fa7e10c782c736833a6719fda5408c4c721f5e9190d625f1547b302da53` |
 
 ## Patch 1: `Renderer.rehearseAsync( fn )`, a frame's pipelines built async with its own descriptors (`build/three.webgpu.js`)
 

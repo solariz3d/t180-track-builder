@@ -732,7 +732,10 @@ test('no water: the panel has no Water section, the shell no pour and no water s
   // the whole app: not one file (the tests aside) names the water, its pour, or the overlay it was drawn on
   // AMENDED (L319 landing, P): app/vendor is skipped like the tests. It holds third-party code (three.js, vendored by L319 A), whose "Watertight
   // Ray/Triangle Intersection" comment is not the water; the rule of this row, no file of the app's own names the water, is unchanged
-  const app = path.resolve(__dirname, '..'), found = [], walk = (d) => { for (const n of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, n.name); if (n.isDirectory()) { if (n.name !== 'test' && n.name !== 'node_modules' && !(d === app && n.name === 'vendor')) walk(p); } else if (/\.(js|html|md|json)$/.test(n.name)) { const t = fs.readFileSync(p, 'utf8'); if (/water|\bpour\b|setOverlay|t180:overlay/i.test(t)) found.push(path.relative(app, p)); } } };
+  // AMENDED: app/home/world is skipped too. It is the hub's 3D world, whose looks stand on a sea (a floor of water, the cars' twins under it,
+  // the tyre spray thrown off it, a concrete pour), a feature of its own and not the builder's water simulation this row is about; the rule of
+  // this row, no file of the builder names the water, is unchanged, and the rest of app/home is still walked
+  const app = path.resolve(__dirname, '..'), found = [], walk = (d) => { for (const n of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, n.name); if (n.isDirectory()) { if (n.name !== 'test' && n.name !== 'node_modules' && !(d === app && n.name === 'vendor') && path.relative(app, p) !== path.join('home', 'world')) walk(p); } else if (/\.(js|html|md|json)$/.test(n.name)) { const t = fs.readFileSync(p, 'utf8'); if (/water|\bpour\b|setOverlay|t180:overlay/i.test(t)) found.push(path.relative(app, p)); } } };
   walk(app); assert.deepEqual(found, [], `files of the app that still name the water: ${found.join(', ')}`);
 });
 
