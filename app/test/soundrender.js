@@ -15,7 +15,7 @@
 //   lufs(clip)                      integrated loudness, ITU-R BS.1770-4 (K-weighting, 400 ms blocks with 75% overlap, gates at -70 LUFS and -10 LU)
 //   CLIPS                           the nine sounds as one hears them: a single tick, a drag on each handle, a place, four places, four undos, the loop close
 'use strict';
-const { spawn } = require('child_process'), fs = require('fs'), path = require('path'), os = require('os'), net = require('net');
+const { spawn, spawnSync } = require('child_process'), fs = require('fs'), path = require('path'), os = require('os'), net = require('net');
 
 const CLIPS = Object.freeze({
   tick_single: [1.0, 'at(0.05, () => E.tick({ midi: M.MEL128[0] }));'],
@@ -106,10 +106,30 @@ async function takeSlot({ dir = SLOT_DIR, n = slotCount(), waitLogMs = 30000, ma
   }
 }
 
+// A CHROME THAT HANDS ITS BROWSER ROLE TO A CHILD. On Windows the spawned chrome.exe can start a child on the same profile and exit, and the child becomes the
+// browser (seen once in a full suite run: the spawned pid gone, its child the browser with 7 processes under it). Comparing the one spawned pid then refused the
+// test's own browser, and killing that pid (already gone) left the whole tree running: 8 chrome.exe after the run. The profile folder is made here for this one
+// launch, so a process whose command line names it is this launch's, whichever pid it has.
+/** Windows: the pids of every process whose command line names `dir` (one PowerShell call); null on other systems. A failed read throws. */
+function profilePids(dir) {
+  if (process.platform !== 'win32') return null;
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Where-Object { $_.CommandLine } | ForEach-Object { "$($_.ProcessId)`t$($_.CommandLine)" }'], { encoding: 'utf8', windowsHide: true, timeout: 60000, maxBuffer: 64 << 20 });
+  if (r.error || r.status !== 0) throw new Error(`could not read the process list: ${r.error ? r.error.message : (r.stderr || '').trim().slice(0, 300)}`);
+  const want = dir.toLowerCase(), out = [];
+  for (const line of r.stdout.split(/\r?\n/)) { const tab = line.indexOf('\t'); if (tab > 0 && line.slice(tab + 1).toLowerCase().includes(want)) out.push(Number(line.slice(0, tab))); }
+  return out.filter((p) => Number.isInteger(p) && p > 0 && p !== process.pid);
+}
+/** End this launch: the spawned Chrome, and on Windows every process on its profile folder with its tree (taskkill /T), so a re-parented browser goes too. */
+function killLaunch(ch, dir) {
+  try { ch.kill(); } catch (e) { /* already gone */ }
+  let pids; try { pids = profilePids(dir); } catch (e) { console.error(`t180: ${e.message}; a Chrome on ${dir} may be left`); return; }
+  if (pids && pids.length) spawnSync('taskkill', ['/F', '/T', ...pids.flatMap((p) => ['/PID', String(p)])], { stdio: 'ignore', windowsHide: true });   // one already gone by now is no failure
+}
 /**
  * Start headless Chrome on a free port with its own profile folder, and attach only if that port's browser is this Chrome: the browser names its own pid
- * (SystemInfo.getProcessInfo, type "browser"), and it must be the pid spawned here, as prove_render.js's checkOwner refuses a port another process holds.
- * -> { ch, dir, port, tgt } (tgt = its first page target). On any failure this Chrome is killed and the error thrown.
+ * (SystemInfo.getProcessInfo, type "browser"), and it must be the pid spawned here, as prove_render.js's checkOwner refuses a port another process holds, or
+ * (on Windows) a process on this launch's own profile folder, when the spawned Chrome handed the browser role to a child; then ch.kill() ends that browser's
+ * tree as well. -> { ch, dir, port, tgt } (tgt = its first page target). On any failure this launch's processes are killed and the error thrown.
  */
 async function launchChrome(exe, args, prefix) {
   const release = await takeSlot();   // one of the machine's N browser slots, given back when this Chrome exits
@@ -125,12 +145,16 @@ async function launchChrome(exe, args, prefix) {
     if (!ver) throw new Error(`headless Chrome did not answer on port ${port}`);
     const b = await connect(ver.webSocketDebuggerUrl);
     let owner; try { owner = ((await b.send('SystemInfo.getProcessInfo')).result.processInfo.find((p) => p.type === 'browser') || {}).id; } finally { b.ws.close(); }
-    if (owner !== ch.pid) throw new Error(`the DevTools port ${port} answers for pid ${owner}, not the Chrome this test started (pid ${ch.pid}): refusing to attach`);
+    if (owner !== ch.pid) {
+      const ours = Number.isInteger(owner) && (profilePids(dir) || []).includes(owner);   // the spawned Chrome's child on this launch's profile is this launch's browser
+      if (!ours) throw new Error(`the DevTools port ${port} answers for pid ${owner}, not the Chrome this test started (pid ${ch.pid}): refusing to attach`);
+      const kill = ch.kill.bind(ch); ch.kill = (sig) => { const r = kill(sig); killLaunch({ kill() {} }, dir); return r; };   // the caller's ch.kill() takes the real browser's tree too
+    }
     let tgt; for (let i = 0; i < 50 && !tgt; i++) { try { tgt = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch (e) { /* not listed yet */ } if (!tgt) await sleep(200); }
     if (!tgt) throw new Error(`headless Chrome on port ${port} has no page target`);
     return { ch, dir, port, tgt };
   } catch (e) {
-    ch.kill(); await sleep(300); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (x) { /* Chrome may still hold it */ }
+    killLaunch(ch, dir); await sleep(300); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (x) { /* Chrome may still hold it */ }
     throw e;
   }
 }
