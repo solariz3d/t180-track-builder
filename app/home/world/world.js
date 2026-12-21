@@ -546,9 +546,11 @@ class T180World extends HTMLElement {
     // L335: every placed car compiled, IN VIEW OR NOT. compileAsync culls like a frame (three's Renderer project(): a mesh outside the camera's frustum is
     // skipped), so a car part out of view at the open (a physical material with a normal map, measured) was first compiled by the frame that turned to it,
     // synchronously: the first glide's 481-704 ms stall (E's L327). Culling is off only for this compile
-    const carMeshes = slots.flatMap((sl) => (sl.placed ? sl.placed.children : [])), culled = carMeshes.map((m) => m.frustumCulled);
-    carMeshes.forEach((m) => { m.frustumCulled = false; });
-    try { await this._step('compile', () => scenePass.compileAsync(renderer)); } finally { carMeshes.forEach((m, k) => { m.frustumCulled = culled[k]; }); }
+    // And the world's own pieces the same way, not only the cars: the desert's tower (a plain culled mesh 1.9 km out) sits at the open view's edge, so a
+    // window narrower than 16:9 left it out of this compile and the first turn towards the plant built its pipeline in that frame
+    const unculled = []; scene.traverse((o) => { if (o.frustumCulled) unculled.push(o); });
+    unculled.forEach((o) => { o.frustumCulled = false; });
+    try { await this._step('compile', () => scenePass.compileAsync(renderer)); } finally { unculled.forEach((o) => { o.frustumCulled = true; }); }
     // L361 three (his 01:49, "yes patch it"): the first frame rehearsed first (vendored three, PATCHES.md patch 1), so the post chain's pipelines (SSR, copy, blur,
     // the output pass: E's whole lap, 147 ms in this frame cold; their compileAsync built other descriptors) are built async, as this frame asks for them
     await this._step('first frame', async () => { await renderer.rehearseAsync(render); render(); await done(); });
