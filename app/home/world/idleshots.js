@@ -36,13 +36,13 @@ const SHOTS = [
   { name: 'a capital and the coffers', lens: 85, dur: 6, kind: 'close', ev: 0, evNight: 0,   // a column of the outer grid, 2.6 m in from half (x -16.2, z 27 in the room of seven at 16.13 m)
     cam: [['room', 120.96, 'half-12.6', 1.6], ['room', 120.36, 'half-12.6', 1.6]], look: [['room', 120.96, 'half-2.64', 6.0], ['room', 120.96, 'half-2.64', 6.0]] },
   { name: 'out between the columns', lens: 40, dur: 7, kind: 'mid', out: true, ev: -1, evNight: 0.5,
-    cam: [['room', -160.5, 'edge-2.33', 2.6], ['room', -163.3, 'edge-2.33', 2.6]], look: [['room', -160.5, 560, 24], ['room', -163.3, 560, 24]] },   // fixed to the room (C, L365 7a): 2.2 m in from the open side, outside the outer row, clear of columns and planting
+    cam: [['room', -160.5, 'edge-2.33', 2.6], ['room', -163.3, 'edge-2.33', 2.6]], look: [['room', -160.5, 560, 24], ['room', -163.3, 560, 24]] },   // fixed to the room: 2.2 m in from the open side, outside the outer row, clear of columns and planting
   { name: 'the ramp, from the floor', lens: 24, dur: 9, kind: 'wide', ev: 0, evNight: 0,
     cam: [['bay', 160, 'rr-4', 0.6], ['bay', 175, 'rr-4', 0.6]], look: [['room', 0, 0, 4.2], ['room', 0, 0, 4.2]] },
   { name: 'leaves against the sun', lens: 85, dur: 6, kind: 'close', ev: -0.5, evNight: 0,
     cam: [['sun', -20, 'edge-5.5', 1.3], ['sun', -18.5, 'edge-5.5', 1.3]], look: [['sun', -20, 'edge-0.8', 1.7], ['sun', -18.5, 'edge-0.8', 1.7]] },
   { name: 'out: shafts toward the sun', lens: 28, dur: 7, kind: 'wide', out: true, ev: -1, evNight: 0.5,
-    cam: [['room', -70.5, 'edge-2.33', 2.2], ['room', -70.5, 'edge-2.33', 3.6]], look: [['room', -76.5, 'edge+300', 22], ['room', -76.5, 'edge+300', 30]] },   // fixed to the room (C, L365 7a): toward the noon sun (-78°), 2.2 m in from the open side, clear of the column row
+    cam: [['room', -70.5, 'edge-2.33', 2.2], ['room', -70.5, 'edge-2.33', 3.6]], look: [['room', -76.5, 'edge+300', 22], ['room', -76.5, 'edge+300', 30]] },   // fixed to the room: toward the noon sun (-78°), 2.2 m in from the open side, clear of the column row
   { name: 'up the ramp', lens: 40, dur: 9, kind: 'mid', dip: true, ev: 0, evNight: 0,
     cam: [['room', 100, 'ramp', 'deck+1.5'], ['room', 130, 'ramp', 'deck+1.5']], look: [['room', 135, 'ramp', 'deck+1.0'], ['room', 165, 'ramp', 'deck+1.0']] },
   { name: 'crane over the ring', lens: 24, dur: 8, kind: 'wide', ev: 0, evNight: 0,

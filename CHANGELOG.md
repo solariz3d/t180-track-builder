@@ -131,6 +131,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Two of the hub's idle camera shots stand on clear spots at every hour.** "Out: shafts toward the sun" was placed by the sun's bearing, so it moved round the showroom with the time of day and at some hours began on an outer column; "out between the columns" stood between the outer row and the parapet. Both are now fixed to the showroom itself (`app/home/world/idleshots.js`), 2.2 m in from the open side, outside the outer row and clear of the columns and planting; the shafts shot still faces the noon sun.
+
 - **The patched three.js files' digests say which byte form they are, and a test checks them.** `app/vendor/three/PATCHES.md` recorded one digest per patched file, the CRLF form a Windows checkout writes, without saying so, while the vendored copy's `README.md` records the git blob's LF form; and no test read either, so a tree checked out with LF (`core.autocrlf=false`, or off Windows) shipped other bytes with nothing to say whether they were the patched copy. The table now names both forms for each file, and `test/vendor_patches_digest.test.js` reads each patched file as it is on disk, in either form, and checks both digests and that the table lists every patched file. Nothing in the app changes.
 
 - **The test that the builder's water simulation is gone passes again.** Its walk over the app's files also read the hub's 3D world (`app/home/world/`), whose looks stand on a sea, so it failed on five theme files that have nothing to do with the builder's water. The walk now skips `app/home/world/`, as it already skipped the vendored three.js; every other file of the app, the rest of `app/home` included, is still read.
