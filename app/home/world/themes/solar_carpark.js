@@ -39,7 +39,7 @@ import './solar_bake.js';    // self.T180SolarBake
 import { ringRadius, frameAt, slotPhi, toWorld, buildSlot, CAM_LOCAL, TARGET_LOCAL, R as TT_R, H as TT_H } from '../ringlayout.js';
 const { Fn, If, Loop, Discard, uniform, float, vec2, vec3, uv, positionWorld, cameraPosition, normalize, normalWorld, dot, abs, fract, floor, sin, length,
   smoothstep, mix, pow, texture, hash, mx_noise_float, atan, positionWorldDirection, exp, max, min, select, attribute, screenCoordinate,
-  interleavedGradientNoise, step, positionLocal, fwidth, vec4, lights: lightsOf } = TSL;
+  interleavedGradientNoise, step, positionLocal, fwidth, vec4, lights: lightsOf, normalView, positionViewDirection } = TSL;
 
 export const lens = { ...og.lens, far: 12000 };   // far enough for the desert's mesas (6.4 km) and its ground's edge (9 km)
 export const load = og.load;
@@ -79,6 +79,9 @@ const pulse = (x, w, f) => { const h = f.max(1e-5).mul(0.5); return min(x.add(h)
 // blurred 4 cells): build sets VIS_N, PL_W, BN and BR from S2, each map's width a multiple of 64 and never thinner than that
 const VIS_PER_M = 512 / 68.26, PL_PER_M = 1024 / 68.26, PL_H = 128, BOUNCE_M = 68.26 / 64, BOUNCE_R_M = 4 * 68.26 / 64;   // texels a metre; the planting map's rows per edge; a bounce cell; its blur
 const BAY_BAR = 0xe6fff2, BAY_ACC = 0x48d6a0;          // pass 2: the bay's own light, a cool tube white over the car, a leaf green on its blades and rings
+// the turntable's steel in og's mirror (og.js MIRROR): the cars mirrored by the steel's own Fresnel (its F0 the albedo at its metalness) times K,
+// none on the matte outer band, blurred to a mip level BLUR of the mirror for the steel's roughness
+const DECK_MIRROR = { K: 1.0, BLUR: 1.5 };
 
 const rng = (s) => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -464,7 +467,12 @@ export async function build(ctx) {
     // so the gloss goes over 0.3 m and the deck is matte from TT_R - 0.5 out (the reflection there, env and SSR, which follows the clearcoat, gone)
     const rim = smoothstep(TT_R - 0.8, TT_R - 0.5, rad); m.roughnessNode = mix(float(0.38), float(0.9), rim); m.clearcoatNode = mix(float(0.25), float(0), rim);
     m.emissiveNode = Fn(() => { const P = positionWorld; return haze(lightOf(alb.mul(0.45), P, normalize(normalWorld)), P); })();
+    if (w.mirror) {   // the cars in the top, as the steel reflects (og.js MIRROR; og's clearcoat weight replaced)
+      const f0 = mix(float(0.04), dot(alb, vec3(0.2126, 0.7152, 0.0722)), m.metalness), nv = abs(dot(normalView, positionViewDirection));
+      m.outputNode = w.mirror.out(f0.add(float(1).sub(f0).mul(pow(float(1).sub(nv), 5))).mul(float(1).sub(rim)).mul(up).mul(DECK_MIRROR.K));
+    }
     m.needsUpdate = true; };
+  if (w.mirror) w.mirror.blur(DECK_MIRROR.BLUR);
   slots.forEach((sl, i) => { const d = sl.deck; meshReach(d, true); deckStyle(d.material); meshReach(d, false); deckStyle(d.material); meshReach(d, i === litNow); });
   const tmp = buildSlot(THREE, { housing: steel, dark: steel }), bars = tmp.emitters.bars, blades = tmp.emitters.blades;
   const bx = Math.abs(bars[0].position.x), by = bars[0].position.y, frame = [];

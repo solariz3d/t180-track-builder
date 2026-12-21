@@ -28,7 +28,8 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import { mrt, normalView, unpackRGBToNormal, materialClearcoat, positionViewDirection, dot, pow, abs, normalWorld, step as stepN, sample, vec2, vec4, float, texture,
   pmremTexture, positionWorld, positionLocal, uniform, clamp, max, uv, mix, equirectUV, smoothstep, atan, cos, sin, round, length,
-  Fn, vec3, rtt, textureSize, acesFilmicToneMapping, toneMappingExposure, sRGBTransferOETF, sRGBTransferEOTF, screenCoordinate, rand } from '../../../vendor/three/build/three.tsl.js';
+  Fn, vec3, rtt, textureSize, acesFilmicToneMapping, toneMappingExposure, sRGBTransferOETF, sRGBTransferEOTF, screenCoordinate, rand,
+  reflector, output } from '../../../vendor/three/build/three.tsl.js';
 import { ssr } from '../../../vendor/three/addons/tsl/display/SSRNode.js';
 import { RectAreaLightTexturesLib } from '../../../vendor/three/addons/lights/RectAreaLightTexturesLib.js';
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
@@ -84,6 +85,72 @@ export const STANDBY_GLOW = 0;      // the dark slots' emitters at this share of
 export const LIT_KINDS = ['bar', 'blade'];   // L338: the area lights the lit slot casts (ringlayout.js areas); the 4 ring quads' went (his 01:28, E's L334)
 export const LIT_FLOOR = true;               // L338: the floor keeps the set's sheen round the lit deck (without it 24 % of the frame darkens; it costs ~0.48 ms at his window)
 const LOOKS_FALLBACK = 'hub';
+// ---- THE MIRROR: the cars' reflection in the turntable tops, a planar reflector ----
+// SSR (the post, below) mirrors only what is on the screen and within its reach of the deck, so the car's own reflection on its turntable was a short
+// band under it, cut hard where the march ran out at the car's silhouette, and all but gone with the car end-on to the camera (toward it or away).
+// Every turntable top is one level plane (y = H), so ONE planar reflector (three's TSL reflector(): the scene drawn again from the camera mirrored in
+// that plane, its near plane clipped to it) serves every deck. It draws only the cars (MIRROR.LAYER), under the same lights, at MIRROR.SCALE of the
+// frame, on a target cleared to transparent black with no sky (the deck keeps its own environment where no car is): so its colour is the cars
+// premultiplied by their cover (its alpha), and a blurred mip level fades a car's edge to nothing, not to the sky. A deck mixes it in through its
+// outputNode, over itself by the cover, by the deck's own weight (og's: the clearcoat's Fresnel; a world restyling the deck gives its own, mirror.out),
+// blurred to the world's gloss (mirror.blur: a mip level of the mirror). SSR still runs on the decks: where it hits, it finds the same car.
+// No frame compiles for it: a car's material joins the mirror (its mesh put in the layer) only once compiled for the mirror's target, in both of
+// its forms (lit, and the unlit copy the core gives it out of the lit slot); until then that mesh is not in the mirror.
+export const MIRROR = { ON: true, LAYER: 9, SCALE: 0.5, BLUR: 0.5 };
+
+// the mirror for a world drawn on og's decks: { out(k) -> a deck's outputNode, blur(level), tick(), warm(), state() }. ctx: the core's (og.build's)
+function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
+  const node = reflector({ resolutionScale: MIRROR.SCALE, generateMipmaps: true, bounces: false });
+  node.target.rotateX(-Math.PI / 2); node.target.position.y = y; scene.add(node.target); node.target.updateMatrixWorld(true);   // its normal (local +z) up
+  const base = node.reflector, vcam = base.getVirtualCamera(camera), rt = base.getRenderTarget(vcam);
+  vcam.layers.set(MIRROR.LAYER);   // the mirror draws the layer alone: the cars, and the lights (tagLights) so they are lit as in the frame
+  node.value = rt.texture;   // its own target from the start
+  const level = uniform(MIRROR.BLUR); node.levelNode = level;
+  // over the deck by the cover: what the deck shows of itself goes as k x cover, and the car comes in as k x its premultiplied colour
+  const out = (k) => { const kk = clamp(k, 0, 1); return vec4(output.rgb.mul(float(1).sub(kk.mul(node.a))).add(node.rgb.mul(kk)), output.a); };
+  // the mirror's draw with no sky and a transparent clear, each put back after (the reflector draws the frame's scene with its background)
+  const drawMirror = base.updateBefore, clearWas = new THREE.Color();
+  base.updateBefore = function (frame) {
+    const s = frame.scene, bg = s.backgroundNode, bgTex = s.background, a = renderer.getClearAlpha(); renderer.getClearColor(clearWas);
+    s.backgroundNode = null; s.background = null; renderer.setClearColor(0x000000, 0);
+    try { return drawMirror.call(this, frame); } finally { s.backgroundNode = bg; s.background = bgTex; renderer.setClearColor(clearWas, a); }
+  };
+
+  const ready = new WeakSet(), queued = new WeakSet();
+  let pending = [], running = null, tagged = false, joined = 0, failed = 0;
+  const tagLights = () => { if (tagged) return; tagged = true; scene.traverse((o) => { if (o.isLight) o.layers.enable(MIRROR.LAYER); }); };
+  // both forms of a car mesh's material (the core's meshReach gives the lit one and its unlit copy); the mesh left wearing the one it wore
+  const forms = (mesh) => { const was = mesh.material; meshReach(mesh, true); const a = mesh.material; meshReach(mesh, false); const b = mesh.material; mesh.material = was; return a === b ? [a] : [a, b]; };
+  const compile = () => {   // the queued materials compiled for the mirror's target, one batch at a time, through the core's compile queue (W.inPass)
+    if (running || !pending.length) return running;
+    if (!W.inPass) throw new Error('the turntables\' mirror: the core has no compile queue (W.inPass)');
+    const batch = pending; pending = [];
+    running = W.inPass(async () => {
+      renderer.setRenderTarget(rt); renderer.setMRT(null);   // (W.inPass puts back what was set)
+      const g = new THREE.Group();
+      for (const [geo, m] of batch) { const x = new THREE.Mesh(geo, m); x.frustumCulled = false; x.layers.set(MIRROR.LAYER); g.add(x); }
+      g.updateMatrixWorld(true);
+      await renderer.compileAsync(g, vcam, scene);
+    }).then(() => { for (const [, m] of batch) ready.add(m); joined += batch.length; },
+      (e) => { failed += batch.length; console.error(`the turntables' mirror could not make ${batch.length} car materials ready: ${e && e.message}`); })
+      .then(() => { running = null; return compile(); });
+    return running;
+  };
+  const visit = () => {   // each car mesh in the mirror's layer once its material is ready for it, out of it until then
+    for (const sl of slots) if (sl.placed) for (const mesh of sl.placed.children) {
+      if (!mesh.isMesh) continue;
+      if (ready.has(mesh.material)) { mesh.layers.enable(MIRROR.LAYER); continue; }
+      mesh.layers.disable(MIRROR.LAYER);
+      if (queued.has(mesh.material)) continue;
+      for (const m of forms(mesh)) if (!queued.has(m)) { queued.add(m); pending.push([mesh.geometry, m]); }
+    }
+  };
+  const tick = () => { tagLights(); visit(); compile(); };
+  const warm = async () => { tagLights(); if (W.restDone) await W.restDone; visit(); while (pending.length || running) await compile(); visit(); };
+  const state = () => { let cars = 0, inMirror = 0; for (const sl of slots) if (sl.placed) for (const mesh of sl.placed.children) if (mesh.isMesh) { cars++; if (mesh.layers.isEnabled(MIRROR.LAYER)) inMirror++; }
+    return { layer: MIRROR.LAYER, scale: MIRROR.SCALE, blur: level.value, cars, inMirror, joined, failed, pending: pending.length, size: [rt.width, rt.height], drawn: base.hasOutput }; };
+  return { out, blur: (l) => { level.value = l; }, tick, warm, state };
+}
 
 const lin = (c) => c.map((x) => Math.pow(x, 2.2));
 function groundTexture(look) {   // the look's floor: its fog colour with its grid, as the builder's ground
@@ -156,6 +223,8 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
   const slotMats = () => { const e = (col) => new THREE.MeshStandardMaterial({ color: 0x16181d, emissive: col.clone(), emissiveIntensity: 0, roughness: 0.5, side: THREE.DoubleSide });
     return { bar: e(new THREE.Color(BAR_HEX)), blade: e(t.accent), ring: e(t.accent), rim: e(t.rimAccent) }; };
   const deckAlbedo = uniform(t.deck.clone());
+  const mirror = MIRROR.ON ? makeMirror({ renderer, scene, camera, slots, meshReach, W, y: H }) : null;   // (THE MIRROR, above)
+  W.mirror = mirror ? { state: mirror.state, blur: mirror.blur } : null;   // for the measuring surface and the tests
   // the deck: the floor light split as the prototype's (sky x AO, the pool's x AO), the AO from the car's footprint (a soft rounded box), no picture
   const deckFor = (half) => {
     const q = abs(vec2(positionLocal.x, positionLocal.z)).sub(half).add(0.4), d = length(max(q, vec2(0, 0))).sub(0.4);
@@ -163,7 +232,9 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
     const m = new THREE.MeshPhysicalNodeMaterial({ color: 0x000000, roughness: 0.32, metalness: 0.2, clearcoat: 0.6, clearcoatRoughness: 0.1 });
     const up = stepN(0.5, normalWorld.y);
     m.colorNode = deckAlbedo.mul(float(1).sub(up)); m.emissiveNode = deckAlbedo.mul(Esky.add(Efix)).mul(up).mul(0.8).mul(mix(float(1), ao, up));
-    m.mrtNode = mrt({ refl: vec2(materialClearcoat.mul(float(0.04).add(float(0.96).mul(pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 5)))), mix(float(1), ao, up)) });
+    const coatF = materialClearcoat.mul(float(0.04).add(float(0.96).mul(pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 5))));
+    m.mrtNode = mrt({ refl: vec2(coatF, mix(float(1), ao, up)) });
+    if (mirror) m.outputNode = mirror.out(coatF.mul(up));   // the cars mirrored in the top, by the clearcoat's Fresnel (a world restyling the deck sets its own)
     return m;
   };
   const deckGeo = new THREE.CylinderGeometry(R, R + 0.05, H, 160), rimGeo = new THREE.TorusGeometry(R + 0.03, 0.022, 12, 240).rotateX(Math.PI / 2);
@@ -246,6 +317,7 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
   };
   const cut = (i) => { phi = slotPhi(i, N); seg = null; dolly = 0; setLit(i); setPower(1); lightPhase = 'on'; };   // reduced motion: there at once, lit (the core set chosen)
   const tick = (dt) => {   // the glide, the FOV spring and the lights; the core turns the car, then place() puts the camera
+    if (mirror) mirror.tick();   // the cars made ready since the last frame join the mirror
     if (seg) {
       seg.t += dt; const u = Math.min(1, seg.t / seg.T), A = seg.antic, D = seg.phi1 - seg.phi0, w = A > 0 ? Math.max(0, (u - A) / (1 - A)) : u;
       const swing = A > 0 ? -GLIDE.ANTIC_SWING * D * sin2(Math.PI * Math.min(1, u / (2 * A))) : 0;
@@ -322,7 +394,9 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
       catch (e) { console.error(`the world's look ${k} was not made ready: ${e && e.message}`); }
       await new Promise((r) => setTimeout(r, 0));
     }
+    // the mirror: every car the load placed made ready for it (after the core's stream, W.restDone, which the core sets after it calls this), before the intro lets go
+    if (mirror && !disposed()) await mirror.warm().catch((e) => console.error(`the turntables' mirror was not made ready: ${e && e.message}`));
   };
 
-  return { standHeight: H, lit: () => litSlot, go, cut, gliding: () => !!seg, moving: () => !!seg || lightPhase !== 'on', tick, place: placeCamera, post, resize, setLook, warm };
+  return { standHeight: H, mirror, lit: () => litSlot, go, cut, gliding: () => !!seg, moving: () => !!seg || lightPhase !== 'on', tick, place: placeCamera, post, resize, setLook, warm };
 }
