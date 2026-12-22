@@ -34,10 +34,10 @@ export const SUN_I = 4.0, SKY = 0.4 / 0.095;           // the light on a face sq
 const REDRAW = 0.1;                                    // deg: how far the sun moves before its shadows are taken again (about 24 s)
 const NIGHT_AMB = 0.2, NIGHT_FILL = 0.12, NIGHT_ENV = 0.3, NIGHT_HAZE = 0.15, NIGHT_EV = 1.0;   // at night, the share kept of: the room's sky light, the
                                                        // leaves' fill, the environment, the haze; and the exposure raised NIGHT_EV stops
-const SUN_AIR = 0.03, SUN_CAR = 1.3;                  // the air's glow per m; the car's accent
+const SUN_AIR = 0.025, SUN_CAR = 1.3;                  // the air's glow per m; the car's accent
 const AMB = 0.115, OPEN_L = 9;                         // the core's sky light; its fall-off inward from the open side (m)
 const BOUNCE = 1.05, HAZE_K = 0.005, ENV = 0.7;        // the sunlit floor's warm bounce; the room's haze per m; the environment's share
-const STEPS = 24;                                      // the beams' march
+const STEPS = 40;                                      // the beams' march
 const FIELD = 160, FIELD_TAPS = 72, FIELD_R = 5.2, NEAR_R = 1.7;   // the floor's small picture: texels a side, readings a texel, the blur and the bay's reach (m)
 const AO_PER_M = 7.5;                                  // texels a metre of the floor's dark at the foot of things
 // 1 below a, 0 above b
@@ -101,9 +101,9 @@ export function createSun(ctx, S) {
     return mix(mix(max(side, well), low, smoothstep(edge - 0.6, edge + 0.6, r)), high, smoothstep(ceil + 0.15, deckY - 0.05, P.y)); };
   const skyLight = (P, Nn) => { const o = outness(P), up = mix(Nn.y.mul(0.1).add(0.9), Nn.y.mul(0.3).add(0.7), o); return vec3(0.9, 0.96, 1.06).mul(mix(float(uRoom), float(uAmb), o)).mul(openAt(P).mul(SKY - 1).add(1)).mul(up); };
   // BOUNCE: the sunlit floor throws a warm light back up, most onto what faces down; outside, the sunlit sand does
-  const field = texture(fieldRT.texture), warm = vec3(0.95, 0.82, 0.70), sand = vec3(0.95, 0.74, 0.55);
+  const field = texture(fieldRT.texture), warm = vec3(0.95, 0.82, 0.70), sand = vec3(0.95, 0.83, 0.70);
   const bounce = (P, Nn) => { const o = outness(P), room = warm.mul(BOUNCE).mul(field.sample(mapUV(P)).level(0).r).mul(Nn.y.mul(-0.35).add(0.65)).mul(fallTo(0, 20, P.y).mul(0.5).add(0.5));
-    return sunCol.mul(mix(room, sand.mul(toSun.y.max(0)).mul(Nn.y.mul(-0.5).add(0.5)).mul(0.8), o)); };
+    return sunCol.mul(mix(room, sand.mul(toSun.y.max(0)).mul(Nn.y.mul(-0.5).add(0.5)).mul(1.3), o)); };
   const aoMap = (P) => aoTex.sample(mapUV(P)).level(0).r;
   const aoAt = (P) => mix(aoMap(P).mul(0.6).add(0.4), float(1), smoothstep(0.0, 1.4, P.y));
   const facing = (P) => { const Nn = normalize(normalWorld); return select(dot(Nn, cameraPosition.sub(P)).greaterThan(0), Nn, Nn.negate()); };
@@ -130,9 +130,9 @@ export function createSun(ctx, S) {
   let sky = lightNow(), key = keyAt(sky), desert = null, drawn = null, lastSky = performance.now();
   const dirNow = () => new THREE.Vector3(...key.dir).normalize();
   // the pictures taken again for the light as it stands; nothing to take when it is dark or lies along the ground
+  const take = (d) => { shadow.draw(renderer, d); const was = renderer.getRenderTarget(), mrt = renderer.getMRT(); renderer.setRenderTarget(fieldRT); renderer.setMRT(null); try { quad.render(renderer); } finally { renderer.setRenderTarget(was); renderer.setMRT(mrt); } };
   const redraw = () => { const d = dirNow(); uToSun.value.copy(d); sun.position.copy(d).multiplyScalar(60); drawn = d; if (d.y < 0.004 || Math.max(...key.col) < 1e-4) { bayV = bayV.map(() => 0); return Promise.resolve(); }
-    shadow.draw(renderer, d); const was = renderer.getRenderTarget(), mrt = renderer.getMRT(); renderer.setRenderTarget(fieldRT); renderer.setMRT(null); try { quad.render(renderer); } finally { renderer.setRenderTarget(was); renderer.setMRT(mrt); }
-    return readBays().catch((e) => console.error(`the bays' share of the sun was not read: ${e && e.message}`)); };
+    take(d); return readBays().catch((e) => console.error(`the bays' share of the sun was not read: ${e && e.message}`)); };
   const applySky = () => { const day = sky.day, k = skyAt(sky.elev), glow = Math.max(...key.col) / Math.max(...MOON), lum = (k.oAmb[0] + k.oAmb[1] + k.oAmb[2]) / 3;
     uSunCol.value.setRGB(...key.col).multiplyScalar(1 / SUN_I); uSunUp.value = sky.sunUp; uDay.value = day; uNight.value = k.night;
     uAmb.value = (lum + (key.moon ? 0.016 * glow : 0)) / SKY; uRoom.value = AMB * (NIGHT_AMB + (1 - NIGHT_AMB) * day); uFill.value = NIGHT_FILL + (1 - NIGHT_FILL) * day; uHaze.value = NIGHT_HAZE + (1 - NIGHT_HAZE) * day;
@@ -142,7 +142,7 @@ export function createSun(ctx, S) {
     if (desert) desert.setSun(new THREE.Vector3(...sky.toSun), key.moon ? key : null); };   // (the second: the moon, once it is the light)
     // everything that throws shadow is in: the floor's map made, the pictures taken. Their pipelines are built off the frame first
   const start = async () => { aoTex.value = bakeAO(prints, HALF); scene.add(sun, sun.target); applySky();
-    if (key.dir[1] >= 0.004) await renderer.rehearseAsync(() => { redraw(); }); await redraw(); };
+    await renderer.rehearseAsync(() => take(new THREE.Vector3(0, 1, 0))); await redraw(); };   // rehearsed whatever the hour, or a hub opened in the dark would build them in a frame at sunrise
   // THE CLOCK KEPT, each frame: every 10 s the light follows the clock (values only); the pictures when it has moved REDRAW
   const keep = () => { const now = performance.now(); if (now - lastSky < 10000) return; lastSky = now; if (clockOver || sunOver) return; sky = lightNow(); key = keyAt(sky); applySky();
     if (!drawn || drawn.dot(dirNow()) < Math.cos(REDRAW * Math.PI / 180)) redraw(); };
@@ -162,9 +162,9 @@ export function createSun(ctx, S) {
     return vec3(bg).add(vec3(0.85, 0.88, 0.95).mul(lit.mul(seas).mul(1.7).add(0.02)).mul(disc).add(vec3(0.42, 0.5, 0.7).mul(pow(cm.max(0), float(1400)).mul(0.22).add(pow(cm.max(0), float(60)).mul(0.02))).mul(uMoonI).mul(float(1).sub(disc))).mul(up)); })();
   // THE BUILDING'S SHADOW ON THE SAND, for ground that does not ask sunAt itself: a flat sheet just over it that keeps the ground's own colour and takes the sun's part away
   const groundShadow = (y, r1 = 170) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, blending: THREE.MultiplyBlending, premultipliedAlpha: true });
-    m.setupEnvironment = () => null; m.colorNode = Fn(() => { const P = positionWorld, sunE = sunCol.mul(SUN_I).mul(toSun.y.max(0)), amb = vec3(0.9, 0.96, 1.06).mul(uAmb).mul(SKY), far = fallTo(r1 * 0.75, r1, rOf(P)), foot = mix(float(0.55), float(1), smoothstep(edge + 1, lower.r1 + 5, rOf(P)));
-      return mix(vec3(1), amb.div(amb.add(sunE)), float(1).sub(shadow.at(P)).mul(far)).mul(mix(float(1), foot, amb.div(amb.add(sunE)).y.mul(0.8).add(0.2))); })();
-    const o = new THREE.Mesh(new THREE.RingGeometry(edge + 0.3, r1, 160, 1).rotateX(-Math.PI / 2).translate(0, y, 0), m); o.name = 'hub-shadow-on-sand'; o.renderOrder = 1; o.userData.noShadow = true; return o; };
+    m.setupEnvironment = () => null; m.colorNode = Fn(() => { const P = positionWorld, sunE = sunCol.mul(SUN_I).mul(toSun.y.max(0)), amb = vec3(0.9, 0.96, 1.06).mul(uAmb).mul(SKY), far = fallTo(r1 * 0.75, r1, rOf(P)), foot = mix(float(0.75), float(1), smoothstep(lower.foot[1], lower.r1 + 5, rOf(P)));
+      return mix(vec3(1), amb.div(amb.add(sunE)), float(1).sub(shadow.at(P)).mul(far).mul(uSunUp)).mul(mix(float(1), foot, amb.div(amb.add(sunE)).y.mul(0.8).add(0.2))); })();
+    const o = new THREE.Mesh(new THREE.RingGeometry(lower.foot[1] + 0.85, r1, 160, 1).rotateX(-Math.PI / 2).translate(0, y, 0), m); o.name = 'hub-shadow-on-sand'; o.renderOrder = 1; o.userData.noShadow = true; return o; };
 
   return { toSun, sunCol, uAmb, uFill, uDay, uSunUp, sunAt, sunVis, air, openAt, skyLight, bounce, aoAt, aoMap, facing, lightOf, haze, shade,
     cast, start, keep, moonOn, groundShadow, clock: setClock, sunTo, rebake: () => redraw().then(() => true), info: skyInfo, bayVis: () => bayV.map((v) => +v.toFixed(2)),

@@ -19,8 +19,9 @@ test('a night with no moon has no light that throws a shadow', () => {
   const l = lightAt(new Date(2026, 11, 9, 0, 30)); assert.ok(l.moon.illum < 0.05); assert.ok(most(K.keyAt(l).col) < 0.005);
 });
 test('the light changes hands in the dark: over any evening and morning, no minute jumps in strength, and the direction only turns while it is black', () => {
-  for (const day of [3, 14, 21, 24, 29]) { let was = null;   // (a sunrise goes from nothing to 2 in about half an hour, so 0.07 a minute is its own pace)
+  const most1 = most(K.keyAt(lightAt(at(12))).col) / 10;   // a minute's change under a tenth of noon: a sunrise takes about half an hour, a jump would take none
+  for (const day of [3, 14, 21, 24, 29]) { let was = null;
     for (let m = 0; m < 1440; m++) { const k = K.keyAt(lightAt(at(0, m, day))), v = most(k.col); assert.ok(k.col.every(Number.isFinite));
-      if (was) { assert.ok(Math.abs(v - was.v) < 0.15, `day ${day}, minute ${m}: ${was.v} to ${v}`); if (k.moon !== was.moon) assert.ok(v < 0.002 && was.v < 0.002, `day ${day}, minute ${m}: the light turned at ${v}`); }
+      if (was) { assert.ok(Math.abs(v - was.v) < most1, `day ${day}, minute ${m}: ${was.v} to ${v}`); if (k.moon !== was.moon) assert.ok(v < 0.002 && was.v < 0.002, `day ${day}, minute ${m}: the light turned at ${v}`); }
       was = { v, moon: k.moon }; } }
 });
