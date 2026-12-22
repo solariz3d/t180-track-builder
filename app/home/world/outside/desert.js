@@ -9,7 +9,9 @@
 //     land     the baked land's ArrayBuffer (land.bin); without it the file beside this one is fetched
 //     world    the hub's own record of its world (world.js W: inPass, drawnWhole, camera); without it the page's <t180-world> is asked
 //     areas    false leaves the nine areas (areas/index.js) out
-//   returns { group, info, setSun(toSun), dispose, sunAt(P), areas }      sunAt: the share of the sun the rock lets through at a point (a node); areas: the loader
+//     hubSun   hubSun(P, N): the share of the sun the hub's own building lets through at a point (a node). Given, the ground near the hub takes the building's true
+//              shadow from it; left out, a plain round one stands in
+//   returns { group, info, setSun(toSun, moon), dispose, sunAt(P), areas, takesHubSun }      sunAt: the share of the sun the rock lets through at a point (a node); areas: the loader
 //     setSun   moves the sun: the sky, the fog and the light follow, and every mirror is re-aimed (call it when the room's clock moves its sun)
 //
 // What is in it, near to far: THE LAND (land.js: level where the hub stands, then gentle ground with dry washes, free-standing buttes, and from 1.5 km the
@@ -36,6 +38,7 @@ const { Fn, float, vec2, vec3, uniform, positionWorld, positionWorldDirection, c
 export function sunTravel(el) { const h = Math.hypot(0.41, 0.89), e = el * Math.PI / 180; return new THREE.Vector3(0.41 / h * Math.cos(e), -Math.sin(e), 0.89 / h * Math.cos(e)); }
 export const SPRAY_R = 230;   // m from the hub: inside it a bush is drawn in sprays, outside it as a clump of a few faces
 export const HAZE_H = 620, HAZE = 0.52;   // m: how fast the haze thins with height; and how much of the sky table's own there is (dry air: three kilometres still show)
+export const HUB_NEAR = 170, HUB_FAR = 210;   // m
 export const STOW_EL = 1;   // deg: under this sun height the mirrors lie face up
 
 export { PLANT, plantAt };
@@ -98,7 +101,7 @@ function rockGeo(R) {
   return g;
 }
 
-export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, sky: ownSky = true, land: landBuf = null, world = null, areas: wantAreas = true } = {}) {
+export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, sky: ownSky = true, land: landBuf = null, world = null, areas: wantAreas = true, hubSun = null } = {}) {
   if (!scene || !scene.isScene) throw new Error('desert: needs the scene');
   if (!toSunV || ![toSunV.x, toSunV.y, toSunV.z].every(Number.isFinite)) throw new Error('desert: needs toSun, a finite vector');
   const t0 = performance.now(), R = rng(seed + 7), group = new THREE.Group(); group.name = 'desert';
@@ -130,8 +133,8 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     const clDay = mix(C('cShade'), C('cLit'), cs.mul(0.6).add(0.4)).add(C('glow').mul(edge).mul(0.8)), clNight = vec3(0.05, 0.035, 0.03).mul(0.9).add(0.004);
     c = mix(c, mix(clDay, clNight, nK), cover);
     const clear = float(1).sub(cover).mul(nK);
-    const g = floor(d.mul(380).add(1000)), h1 = hash(g.x.add(hash(g.y.add(hash(g.z).mul(977))).mul(1213))), tw = hash(g.x.mul(3).add(g.z).add(91));
-    c = c.add(vec3(0.9, 0.92, 1.0).mul(step(0.9965, h1).mul(tw.mul(0.9).add(0.1)).mul(smoothstep(0.03, 0.25, el)).mul(clear)));
+    const g = floor(d.mul(820).add(2000)), h1 = hash(g.x.add(hash(g.y.add(hash(g.z).mul(977))).mul(1213))), tw = hash(g.x.mul(3).add(g.z).add(91));
+    c = c.add(vec3(0.9, 0.92, 1.0).mul(step(0.9972, h1).mul(pow(tw, float(3)).mul(1.5).add(0.12)).mul(smoothstep(0.03, 0.25, el)).mul(clear)));
     const band = exp(abs(dot(d, normalize(vec3(0.3, 0.55, -0.78)))).mul(-9)).mul(mx_noise_float(d.mul(9)).mul(0.5).add(0.6));
     return c.add(vec3(0.05, 0.05, 0.065).mul(band).mul(smoothstep(0.02, 0.3, el)).mul(clear));
   });
@@ -153,11 +156,13 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     return float(1).sub(exp(dist.mul(U.fogK.negate()).mul(hK))); };
   const fog = (c, P) => mix(c, horOf(normalize(P.sub(cameraPosition))).mul(mix(float(0.92), float(1.0), nK)), haze(P));
   // the land's own shade (landdraw.js): the rock's shadow for this sun, and how much sky a place sees. The hub throws its own on the ground round it
-  const shade = makeShade(land, [{ x: 0, z: 0, r: 52, top: 13 }]), shadeOf = shade.of;
+  const shade = makeShade(land, hubSun ? [] : [{ x: 0, z: 0, r: 52, top: 13 }]), shadeOf = shade.of;
+  // the building's own shadow, asked of the building: whole to HUB_NEAR, gone by HUB_FAR
+  const underHub = (P, N) => (hubSun ? mix(hubSun(P, N), float(1), smoothstep(HUB_NEAR, HUB_FAR, length(P.xz))) : float(1));
   const lit = (alb, N, P = positionWorld, s = shadeOf(P)) => {
     // the ambient: the open sky, and the warm light the sunlit rock throws back where the sky is hidden
     const bounce = vec3(0.30, 0.15, 0.08).mul(U.oSun).mul(float(1).sub(s.y)).mul(0.9);
-    return alb.mul(C('oAmb').mul(N.y.mul(0.35).add(0.65)).mul(s.y).add(bounce).add(C('sunCol').mul(U.oSun).mul(dot(N, toSun).max(0)).mul(s.x))); };
+    return alb.mul(C('oAmb').mul(N.y.mul(0.35).add(0.65)).mul(s.y).add(bounce).add(C('sunCol').mul(U.oSun).mul(dot(N, toSun).max(0)).mul(s.x).mul(underHub(P, N)))); };
   const basic = () => { const m = new THREE.MeshBasicNodeMaterial(); m.setupEnvironment = () => null; owned.push(m); return m; };
   const tone = () => hash(attribute('aIdx', 'uint').add(seed * 131));   // one random per instance, in [0, 1], by its index in its whole set
 
@@ -304,7 +309,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const towerMat = basic();
   towerMat.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), y = P.y.sub(y0);
     const conc = vec3(0.45, 0.43, 0.4).mul(float(0.9).add(mx_noise_float(P.mul(0.07)).mul(0.08)));
-    const rec = smoothstep(recBot - 1, recBot + 1, y).mul(step(y, recTop)), hot = vec3(4.0, 3.4, 2.4).mul(mix(float(0.08), float(1.4), smoothstep(0, 0.3, U.oSun)));
+    const rec = smoothstep(recBot - 1, recBot + 1, y).mul(step(y, recTop)), hot = vec3(4.0, 3.4, 2.4).mul(mix(float(0.08), float(1.4), smoothstep(0, 0.3, U.oSun).mul(float(1).sub(nK))));
     const beacon = step(towerH - 1.5, y).mul(step(0.3, U.night));
     return fog(lit(conc, N).add(hot.mul(rec)).add(vec3(3, 0.15, 0.08).mul(beacon)), P); })();
   const towerGeo = new THREE.CylinderGeometry(topR, footR, towerH, 24, 1).translate(0, towerH / 2, 0); geos.push(towerGeo);
@@ -345,14 +350,19 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   // ---- the sun: the uniforms from skyAt, the mirrors re-aimed ----
   let lastEl = null, loader = null, kit = null;
   const sunNow = () => ({ dir: sunV.clone(), el: lastEl ?? elOf(sunV), night: U.night.value });
-  const setSun = (v) => {
+  // the one light that throws shadows: the sun, and after dark the moon if it is given ({ dir: [x, y, z], col: [r, g, b] }, its light on a face square to it).
+  // It is handed on in the sun's own uniforms, so the land, the kit's pieces and their shadows all take it; the mirrors and trackers keep the sun
+  const keyV = new THREE.Vector3();
+  const setSun = (v, moon = null) => {
+    if (moon && !(Array.isArray(moon.dir) && Array.isArray(moon.col) && [...moon.dir, ...moon.col].every(Number.isFinite) && Math.hypot(...moon.dir) > 0)) throw new Error('desert: the moon needs a finite dir and col');
     if (!v || ![v.x, v.y, v.z].every(Number.isFinite) || v.lengthSq() === 0) throw new Error('desert: setSun needs a finite, non-zero vector');
     sunV.copy(v).normalize(); const el = elOf(sunV), k = skyAt(el);
-    shade.setSun(sunV); U.sunEl.value = el;
-    U.toSun.value.copy(sunV); U.sunCol.value.setRGB(...k.sunCol);
+    const lum = moon ? Math.max(...moon.col) : 0, byMoon = lum > 0; if (byMoon) keyV.set(...moon.dir).normalize(); else keyV.copy(sunV);
+    shade.setSun(keyV); U.sunEl.value = el;
+    U.toSun.value.copy(keyV); U.sunCol.value.setRGB(...(byMoon ? moon.col.map((c) => c / lum) : k.sunCol));
     for (const f of ['zen', 'hor', 'horSun', 'glow', 'oAmb', 'cLit', 'cShade']) U[f].value.setRGB(...k[f]);
     for (const f of ['disc', 'fogK', 'oSun', 'night']) U[f].value = k[f];
-    if (oldShown) mirrors.forEach((t) => fill(aimMirror, t)); lastEl = el; if (loader) loader.setSun(sunNow()); if (kit) kit.setSun(sunV);
+    if (oldShown) mirrors.forEach((t) => fill(aimMirror, t)); lastEl = el; if (byMoon) U.oSun.value = lum; if (loader) loader.setSun(sunNow()); if (kit) kit.setSun(keyV);
     return +el.toFixed(2);
   };
   setSun(toSunV);
@@ -364,7 +374,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const frame = () => new Promise((r) => (document.visibilityState === 'visible' ? requestAnimationFrame(() => r()) : setTimeout(r, 30)));
   const startAreas = async (renderer) => { const W = host(); if (W && W.drawnWhole) await W.drawnWhole; else for (let k = 0; k < 40; k++) await frame(); if (gone) return;
     // the shared kit, where the hub has one
-    try { const K = await import('../kit/index.js'); kit = await K.openKit({ renderer, toSun: sunV, uniforms: U, shadeOf, haze }); } catch (e) { kit = null; console.error(`the areas' kit did not open: ${e && e.message}`); }
+    try { const K = await import('../kit/index.js'); kit = await K.openKit({ renderer, toSun: keyV, uniforms: U, shadeOf, haze }); } catch (e) { kit = null; console.error(`the areas' kit did not open: ${e && e.message}`); }
     if (gone) { if (kit) kit.dispose(); return; }
     const eye = (W && W.camera) || camNow, compile = (obj) => { const run = () => renderer.compileAsync(obj, eye, scene), cull = []; obj.traverse((o) => { if (o.frustumCulled) { cull.push(o); o.frustumCulled = false; } }); return (W && W.inPass ? W.inPass(run) : run()).finally(() => cull.forEach((o) => { o.frustumCulled = true; })); };
     const ctx = { THREE, TSL, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },
@@ -385,5 +395,5 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     heliostats: list.field.length, towerM: +towerH.toFixed(1), mirrorM: [+mW.toFixed(1), +mH.toFixed(1)], tris: Math.round(tris),
     plant: { x: Math.round(plant.x), z: Math.round(plant.z), r: Math.round(plant.r) }, ms: +(performance.now() - t0).toFixed(1) };
   const dispose = () => { gone = true; if (loader) loader.dispose(); if (kit) kit.dispose(); scene.onBeforeRender = was; drawn.dispose(); shade.dispose(); group.removeFromParent(); geos.forEach((g) => g.dispose()); owned.forEach((m) => m.dispose()); if (ownSky) scene.backgroundNode = prevBg || null; };
-  return { group, areas, land, sunAt: (P) => shadeOf(P).x, info: () => ({ ...info, landTris: drawn.tris(), sunEl: lastEl === null ? null : +lastEl.toFixed(2) }), setSun, dispose };
+  return { group, areas, land, takesHubSun: !!hubSun, sunAt: (P) => shadeOf(P).x, info: () => ({ ...info, landTris: drawn.tris(), sunEl: lastEl === null ? null : +lastEl.toFixed(2) }), setSun, dispose };
 }
