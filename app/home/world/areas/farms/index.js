@@ -6,9 +6,10 @@ import { yawOf, toWorld } from '../plan.js';
 import { Mesher, rng, smooth } from '../aqueduct/mesh.js';
 import { stripWater, GLASS } from '../aqueduct/index.js';
 import { whiteWater, leaf } from '../aqueduct/water.js';
-import { axis, stepLines, plots } from './lines.js';
+import { axis, stepLines, plots, BED, BACK } from './lines.js';
+import { plants } from './plants.js';
 
-const LOW = 2.35, BED = 3.0, BACK = 3.6;   // m: the lower wall's height; the narrow bed's depth; how far the earth behind the upper wall reaches over the cut
+const LOW = 2.35;   // m: the lower wall's height
 const CROP = { alfalfa: { gap: 1.5, h: 0.62, w: 1.25, c: [0.115, 0.215, 0.045] }, maize: { gap: 1.7, h: 2.1, w: 0.95, c: [0.165, 0.25, 0.06] }, vines: { gap: 2.9, h: 1.55, w: 0.8, c: [0.13, 0.20, 0.055] }, beans: { gap: 1.9, h: 0.95, w: 0.95, c: [0.10, 0.19, 0.06] }, straw: { gap: 1.3, h: 0.75, w: 0.8, c: [0.50, 0.36, 0.15] }, shade: { gap: 1.4, h: 0.5, w: 1.0, c: [0.12, 0.235, 0.075] }, fallow: null };
 const FLUMES = [-196, -20, 158];           // z of the flumes that bring the water down
 
@@ -17,8 +18,8 @@ export async function build(ctx, place, kit) {
   const ground = ctx.land.local(place), T = place.terraces, L = stepLines({ T, ground }), { zs } = L, rnd = rng(23), base = (n, z) => axis(z) + T.rise * n + 0.12, W = (x, y, z) => { const [a, b] = toWorld(place, x, z); return [a, place.y + y, b]; };
   await ctx.breathe();
   const lampZ = [-240, -150, -60, 30, 120, 210, 285], S = kit.shadow({ center: W(0, 20, 0), radius: 455, size: 2048, lamps: lampZ.map((z, i) => ({ at: W((i % 2 ? 1 : -1) * 41, axis(z) + 5.6, z), power: 5, reach: 34 })) });
-  const [works, plants, dam] = await Promise.all([kit.load('farms/works.glb'), kit.load('farms/plants.glb'), kit.load('dam/works.glb')]), stats = { tris: 0 };
-  const stone = { sandstone: { streak: 0.25, dust: 0.55, low: [0.5, 0.4], tint: [0.92, 0.95, 0.95], relief: 1.35 }, concrete: { stain: 'water', streak: 0.5 } }, add = (m, name, o = {}) => { stats.tris += m.tris; return put(kit.one(m.part(kit, name), { shadow: S, wear: stone, ...o })); };
+  const [works, dam] = await Promise.all([kit.load('farms/works.glb'), kit.load('dam/works.glb')]), trees = plants(kit), stats = { tris: 0 };
+  const stone = { sandstone: { streak: 0.2, dust: 0.25, low: [0.5, 0.4], tint: [0.80, 0.80, 0.82], relief: 1.5, scale: 0.6 }, concrete: { stain: 'water', streak: 0.5 } }, add = (m, name, o = {}) => { stats.tris += m.tris; return put(kit.one(m.part(kit, name), { shadow: S, wear: stone, ...o })); };
   const xAt = (s, n, z) => { const k = Math.min(zs.length - 1.001, Math.max(0, (z - zs[0]) / (zs[1] - zs[0]))), i = Math.floor(k), r = L.x[s][n]; return r[i] + (r[i + 1] - r[i]) * (k - i); };
 
   // ---- the walls: courses of rough stone, leaning back a little, each length a little out of line; a coping; the beds' earth behind them ----
@@ -61,16 +62,16 @@ export async function build(ctx, place, kit) {
   // ---- trees: palms by the drains and the top channel, fruit trees at the walls' feet ----
   const palms = []; for (const g of [-1, 1]) for (let z = -284; z < 290; z += 11 + rnd() * 7) { if (rnd() < 0.86) palms.push({ x: g * (47 + rnd() * 2.2), y: axis(z), z, yaw: rnd() * 6.3, scale: 0.75 + rnd() * 0.55 }); if (rnd() < 0.5) palms.push({ x: g * (T.to + 11 + rnd() * 5), y: base(T.steps, z), z: z + 4, yaw: rnd() * 6.3, scale: 0.7 + rnd() * 0.5 }); }
   const leafWear = (tint) => ({ painted: { tint, rust: 0, wear: 0, streak: 0, metal: 0, dust: 0.12, low: [0, 0], twoSided: true, rough: 0.2, relief: 0.2 } });
-  for (const [kind, where, tint] of [['palm', palms, [0.30, 0.42, 0.14]], ['tree', fruit, [0.22, 0.36, 0.10]]]) { put(kit.many(plants[`${kind}_trunk`], where, { far: plants[`${kind}_trunk_far`] || null, farAt: 170, tile: 150, shadow: S })); put(kit.many(plants[`${kind}_leaf`], where, { far: plants[`${kind}_leaf_far`] || null, farAt: 170, tile: 150, shadow: S, wear: leafWear(tint) })); }
+  for (const [kind, where, tint] of [['palm', palms, [0.30, 0.42, 0.14]], ['tree', fruit, [0.22, 0.36, 0.10]]]) { put(kit.many(trees[`${kind}_trunk`], where, { far: trees[`${kind}_trunk_far`] || null, farAt: 170, tile: 150, shadow: S })); put(kit.many(trees[`${kind}_leaf`], where, { far: trees[`${kind}_leaf_far`] || null, farAt: 170, tile: 150, shadow: S, wear: leafWear(tint) })); }
 
   // ---- what people built among it ----
   const at = (n, s, z, off = 0) => { const g = s ? 1 : -1; return { x: g * ((n ? xAt(s, n - 1, z) + BED + BACK : 58) + 3 + off), y: base(n, z), z }; }, one = (part, q, o = {}) => part && put(kit.one(works[part], { at: [q.x, q.y, q.z], yaw: q.yaw || 0, far: works[`${part}_far`], farAt: o.farAt || 220, shadow: S, ...o }));
   const many = (part, places, o = {}) => put(kit.many(works[part], places, { far: works[`${part}_far`], farAt: 170, tile: 150, shadow: S, ...o })), solar = { painted: { metal: 0.4, rust: 0.15 } };
-  one('pumphouse', { x: -34, y: 7.4 - place.y, z: 262, yaw: Math.PI / 2 }, { farAt: 320 }); for (const [g, z] of [[-1, -262], [1, -240], [1, 60]]) one('tank', { x: g * (T.to + 16), y: base(T.steps, z), z }, { farAt: 420 });
+  one('pumphouse', { x: -34, y: 7.4 - place.y, z: 262, yaw: Math.PI / 2 }, { farAt: 320, wear: { sandstone: stone.sandstone, painted: { rust: 0.15, tint: [0.30, 0.42, 0.44] } } }); for (const [g, z] of [[-1, -262], [1, -240], [1, 60]]) one('tank', { x: g * (T.to + 16), y: base(T.steps, z), z }, { farAt: 420 });
   const sheds = [[1, 0, -110], [3, 1, 72], [5, 0, 118], [6, 1, -140], [8, 0, -60], [0, 1, 236], [9, 1, 214]].map(([n, s, z]) => ({ ...at(n, s, z), yaw: s ? -Math.PI / 2 : Math.PI / 2 })); many('shed', sheds); many('crates', sheds.map((q) => ({ ...q, z: q.z + 4.6, yaw: q.yaw + 0.4 })).concat([{ x: -26, y: 7.4 - place.y, z: 270, yaw: 0.8 }]));
-  many('sluice', sluices, { farAt: 120 }); many('shade', shadeAt, { farAt: 200, wear: { painted: { tint: [0.10, 0.12, 0.16], rough: -0.3, rust: 0, wear: 0.1, dust: 0.3 }, steel: { as: 'painted', metal: 0.4, rust: 0.2 } } });
+  many('sluice', sluices, { farAt: 120 }); many('shade', shadeAt, { farAt: 200, wear: { painted: { tint: [0.20, 0.23, 0.30], rough: -0.3, rust: 0, wear: 0.1, dust: 0.5 }, steel: { as: 'painted', metal: 0.4, rust: 0.2 } } });
   if (dam.lamp) { const where = lampZ.map((z, i) => ({ x: (i % 2 ? 1 : -1) * 41, y: axis(z), z, yaw: i % 2 ? -Math.PI / 2 : Math.PI / 2 })); put(kit.many(dam.lamp, where, { far: dam.lamp_far, farAt: 220, tile: 300, wear: { steel: { as: 'painted', metal: 0.4, rust: 0.15 } } })); if (dam.lamp_glass) for (const q of where) { const m = new THREE.Mesh(dam.lamp_glass.prims[0].geometry, kit.glow([1, 0.74, 0.45], { power: 9 })); m.position.set(q.x, q.y, q.z); m.rotation.y = q.yaw; m.userData.noShadow = true; put(m); } }
 
-  const lay = (o) => { ctx.scene.add(o); loose.push(o); }; lay(S.ground(ctx.land.floorAt, kit.light, { step: 5, lift: 0.15 })); lay(S.pools(ctx.land.floorAt, kit.light, { step: 6 }));
+  const lay = (o) => { ctx.scene.add(o); loose.push(o); }; for (const [name, x, z, r, o] of [['gravel', -34, 262, 30, { tint: [0.80, 0.62, 0.50] }], ['sand', 0, 250, 60], ['sand', 0, 60, 60]]) { const [a, b] = toWorld(place, x, z); lay(kit.apron(name, { x: a, z: b, r, heightAt: ctx.land.floorAt, ...o })); } lay(S.ground(ctx.land.floorAt, kit.light, { step: 5, lift: 0.15 })); lay(S.pools(ctx.land.floorAt, kit.light, { step: 6 }));
   return { group, footprints: [{ x: 0, z: 0, w: 900, d: 640 }], tick: null, stats: { ...stats, palms: palms.length, trees: fruit.length, shades: shadeAt.length }, dispose() { loose.forEach((o) => o.removeFromParent()); owned.forEach((o) => o.dispose()); } };
 }

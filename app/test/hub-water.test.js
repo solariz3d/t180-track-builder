@@ -30,3 +30,8 @@ test('ground without the terraces is refused, not built on', () => { assert.thro
 test('plots fill a step from end to end without overlapping, whatever the seed', () => {
   for (const seed of [1, 2, 3]) { let s = seed; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, p = F.plots(rnd, -100, 100); for (let i = 1; i < p.length; i++) assert.ok(p[i].z0 > p[i - 1].z1); assert.ok(p[0].z0 < -98 && p[p.length - 1].z1 > 85); assert.ok(p.every((q) => F.CROPS.includes(q.crop))); }
 });
+
+test('the land stays under the beds between the walls, and is up behind them', () => {
+  const g = own(farms); lines.x.forEach((side, s) => side.forEach((row, n) => { let through = 0, hollow = 0; row.forEach((x, k) => { const b = F.axis(lines.zs[k]) + T.rise * n, at = (d) => g((s ? 1 : -1) * (x + d), lines.zs[k]) - b; if (Math.max(at(0.8), at(1.8), at(2.8)) > 2.3) through++; if (at(F.BED + F.BACK) < T.rise - 0.5) hollow++; });
+    assert.ok(through <= 1 && hollow <= 1, `side ${s} step ${n}: through ${through}, hollow ${hollow} of ${row.length}`); }));
+});

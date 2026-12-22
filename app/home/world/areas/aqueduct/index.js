@@ -1,7 +1,7 @@
 // app/home/world/areas/aqueduct/index.js: WATER CARRIED ON ARCHES. One maker for all the raised channels: the aqueduct from the dam's foot over the farms and the
 // open ground to the hub, and the two lighter ones that run high along the canyon to the farms' top steps. The dam's area calls it; the route is links.js's.
 //
-//   raised({ ctx, kit, path, w, span, pier, arch, tag, toOwn }) -> { group, tris, piers }
+//   raised({ kit, path, floor, w, span, blade, solar, shadow }) -> { group, tris, piers, water, pts }
 //     path  [[x, y, z], ...] the water's level, own metres of whatever group it goes in     floor(x, z)  the ground there, same metres
 // A span is a trough with a thick lip on an arch as thin as concrete goes, between two leaning blades; 24 m apart and higher than ten over the open ground, so there is
 // room between any two of them, and under, for a road at full speed.
@@ -24,6 +24,8 @@ export function raised({ kit, path, floor, w = 5.2, span = 24, blade = 1.7, lip 
       for (let k = 0; k < N; k++) { const t0 = joint + (1 - 2 * joint) * k / N, t1 = joint + (1 - 2 * joint) * (k + 1) / N, u0 = under(k / N), u1 = under((k + 1) / N), wet = (t) => Math.pow(Math.abs(t * 2 - 1), 9);
         for (const m of [1, -1]) { const S = half * m, q = [at(t0, S, u0), at(t1, S, u1), at(t1, S, 0.62), at(t0, S, 0.62)]; if (m < 0) near.quad('concrete', q[1], q[0], q[3], q[2], { r: [0.7, 0.7, 1, 1], g: [0.35, 0.35, 0.5, 0.5], b: [wet(t1) * 0.5, wet(t0) * 0.5, wet(t0), wet(t1)] }); else near.quad('concrete', ...q, { r: [0.7, 0.7, 1, 1], g: [0.35, 0.35, 0.5, 0.5], b: [wet(t0) * 0.5, wet(t1) * 0.5, wet(t1), wet(t0)] }); }
         near.quad('concrete', at(t0, -half, u0), at(t1, -half, u1), at(t1, half, u1), at(t0, half, u0), { r: 0.42, g: 0.05, b: Math.max(wet(t0), wet(t1)) * 0.7 }); }
+      if (i > 0) { const yaw = Math.atan2(dx, dz), fill = (side, y0, y1, wide) => { const q = at(0, side, (y0 + y1) / 2); near.box('concrete', q, [wide, y1 - y0, 0.3], { yaw, r: 0.12, g: 0, b: 0.8 }); };   // the seal behind the gap, or the sky shows through it
+        fill(0, under(0) + 0.05, -0.75, half * 2 - 0.16); for (const m of [1, -1]) fill(m * (W + lip / 2), -0.8, 0.54, lip - 0.16); }
       const t0 = joint, t1 = 1 - joint;   // the trough: lips, inner walls and bed; and a drip edge proud of the side
       for (const m of [1, -1]) { const o = half * m, n = W * m, lipTop = [at(t0, n, 0.62), at(t0, o, 0.62), at(t1, o, 0.62), at(t1, n, 0.62)], wall = [at(t0, n, -deep + 0.4), at(t0, n, 0.62), at(t1, n, 0.62), at(t1, n, -deep + 0.4)]; near.quad('concrete', ...(m > 0 ? lipTop : [...lipTop].reverse()), { g: 0.6 }); near.quad('concrete', ...(m > 0 ? wall : [...wall].reverse()), { r: 0.6, b: 0.5 });
         const rib = [[0, -0.55], [0.22, -0.47], [0.22, -0.25], [0, -0.17]].map(([out, up]) => [o + out * m, up]); for (let k = 0; k < 3; k++) { const A = at(t0, ...rib[k]), B = at(t1, ...rib[k]), C = at(t1, ...rib[k + 1]), D = at(t0, ...rib[k + 1]); near.quad('concrete', ...(m < 0 ? [B, A, D, C] : [A, B, C, D]), { r: k === 0 ? 0.5 : 1, g: 0.4 }); } }

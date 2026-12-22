@@ -20,7 +20,7 @@ export function jet(ctx, from, to, { r0 = 1.1, r1 = 5, rise = 14, n = 44, sides 
 
 export function leaf({ THREE, TSL, light }, { shadow = null, ragged = 0.5, far = 260 } = {}) {
   const { Fn, vec3, float, attribute, positionWorld, normalWorld, normalize, cameraPosition, length, smoothstep, mx_noise_float, uv, mix } = TSL, m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); m.setupEnvironment = () => null;
-  m.colorNode = Fn(() => { const P = positionWorld, c = attribute('color', 'vec4'), d = length(P.sub(cameraPosition)), near = smoothstep(far, far * 0.25, d), a = mx_noise_float(P.mul(vec3(2.3, 3.1, 2.3))), b = mx_noise_float(P.mul(7.3)), k = a.mul(0.6).add(b.mul(0.5).mul(near));
+  m.colorNode = Fn(() => { const P = positionWorld, c = attribute('color', 'vec4'), d = length(P.sub(cameraPosition)), near = smoothstep(far, far * 0.25, d), close = smoothstep(70, 12, d), a = mx_noise_float(P.mul(vec3(2.3, 3.1, 2.3))), b = mx_noise_float(P.mul(vec3(9, 5, 9))), e = mx_noise_float(P.mul(vec3(31, 13, 31))), k = a.mul(0.22).add(b.mul(0.42).mul(near)).add(e.mul(0.6).mul(close));   // clumps, leaves, blades: the finer the nearer
     TSL.Discard(k.add(0.62).lessThan(uv().y.mul(ragged).mul(near).add(uv().y.mul(0.12))));   // uv.y: 0 at the root, 1 at the top edge
     const alb = c.xyz.mul(k.mul(0.75).add(1)).mul(mix(float(0.5), float(1.15), uv().y)), N = normalize(normalWorld.add(vec3(a.mul(0.5), 0.35, b.mul(0.5))));
     const s = light.shadeOf(P), lit = shadow ? shadow.at(P, vec3(0, 1, 0)) : float(1); return light.fog(light.lit(alb, N, P, TSL.vec2(s.x.mul(lit), s.y)), P); })(); return m; }
