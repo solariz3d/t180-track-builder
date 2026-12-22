@@ -1,0 +1,8 @@
+{
+  "area": "base",
+  "caps": {"fileBytes":5000000,"videoBytes":5000000},
+  "files": [
+    {"file":"buildings.glb","source":"tools/blender/base/","licence":"own","author":"T-180"},
+    {"file":"yard.glb","source":"tools/blender/base/","licence":"own","author":"T-180"}
+  ]
+}

@@ -2,6 +2,7 @@
   "area": "grandstand",
   "caps": {"fileBytes":5000000,"videoBytes":5000000},
   "files": [
-    {"file":"stand.glb","source":"tools/blender/grandstand/","licence":"own","author":"T-180"}
+    {"file":"stand.glb","source":"tools/blender/grandstand/","licence":"own","author":"T-180"},
+    {"file":"track.glb","source":"tools/blender/grandstand/","licence":"own","author":"T-180"}
   ]
 }

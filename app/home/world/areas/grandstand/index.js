@@ -1,30 +1,30 @@
 // app/home/world/areas/grandstand/index.js: THE GRANDSTAND: rows cut up the sunlit side of a butte, 24 bays of 14 m, under a long thin roof that comes out of the
-// cliff. The shapes are tools/blender/grandstand/*.py's; this file sets them down. What build() is given and returns: ../index.js. Where it stands: ../plan.js.
+// cliff; its tower, masts, tunnels and trackside; and, beyond the land's edge, the far city. The shapes are tools/blender/grandstand/*.py's, the places
+// layout.js's; this file sets them down. What build() is given and returns: ../index.js. Where it stands: ../plan.js.
 import { placer } from './dress.js';
+import { buildCity } from './city.js';
+import { XS, END, DOORS, PLACES } from './layout.js';
 
-export const BAY = 14, BAYS = 24, DOORS = [2, 6, 10, 13, 17, 21];   // m; how many; the bays whose walks have tunnels into the rock
-const xs = Array.from({ length: BAYS }, (_, i) => (i - (BAYS - 1) / 2) * BAY), END = BAYS * BAY / 2;
+const FAR_AT = { tower: 520, mast: 300, portal: 160, kiosk: 160, gantry: 260, marshal: 120, barrier: 90, bench: 70 };
 
 export async function build(ctx, place, kit) {
-  const group = new ctx.THREE.Group(); if (!kit) return { group, footprints: [], tick: null, dispose() {}, stats: { tris: 0, draws: 0, bytes: 0 } };
-  const P = placer(ctx, place, kit, group), stand = await kit.load('grandstand/stand.glb');
-  const at = (list) => list.map((x) => ({ x, y: 0, z: 0 }));
+  const { THREE } = ctx, group = new THREE.Group(); if (!kit) return { group, footprints: [], tick: null, dispose() {}, stats: { tris: 0, draws: 0, bytes: 0 } };
+  const P = placer(ctx, place, kit, group), [stand, track] = await Promise.all([kit.load('grandstand/stand.glb'), kit.load('grandstand/track.glb')]), city = buildCity(ctx); P.inWorld(city.group);
+  for (const n of Object.keys(PLACES)) if (!track[n]) throw new Error(`grandstand: no part "${n}" in the file`);
+  const at = (list) => list.map((x) => ({ x, y: 0, z: 0 })), ends = [{ x: END + 0.3, y: 0, z: 0 }, { x: -END - 0.3, y: 0, z: 0 }];
 
-  const far = new ctx.THREE.Group();
-  far.add(P.many(stand.bay_far, at(xs), { tile: 1000 }), P.many(stand.roof_far, at(xs), { tile: 1000 }), P.many(stand.wing_far, [{ x: END, y: 0, z: 0 }, { x: -END, y: 0, z: 0 }], { tile: 1000 }), P.one(stand.box_far));
+  const far = new THREE.Group();
+  far.add(P.many(stand.bay_far, at(XS), { tile: 1000 }), P.many(stand.roof_far, at(XS), { tile: 1000 }), P.many(stand.wing_far, ends, { tile: 1000 }), P.one(stand.box_far));
+  for (const n of ['tower', 'mast', 'gantry']) far.add(P.many(track[n + '_far'], PLACES[n], { tile: 4000 }));
 
   const near = async () => {
-    const g = new ctx.THREE.Group(), S = kit.shadow({ center: P.world(0, 45, 70), radius: 215, size: 2048 });
-    const plain = xs.filter((_, i) => !DOORS.includes(i)), doors = xs.filter((_, i) => DOORS.includes(i));
+    const g = new THREE.Group(), S = kit.shadow({ center: P.world(0, 45, 95), radius: 245, size: 2048, lamps: P.lamps([{ at: [-222, 12, 166], colour: [1, 0.8, 0.55], power: 7, reach: 36 }, ...[-120, -40, 40, 120].map((x) => ({ at: [x, 15, 141], colour: [1, 0.78, 0.5], power: 7, reach: 40 }))]) });
+    const plain = XS.filter((_, i) => !DOORS.includes(i)), doors = XS.filter((_, i) => DOORS.includes(i));
     g.add(P.many(stand.bay, at(plain), { far: stand.bay_far, farAt: 330, tile: 56, shadow: S }), P.many(stand.bay_door, at(doors), { far: stand.bay_far, farAt: 330, tile: 56, shadow: S }));
-    g.add(P.many(stand.roof, at(xs), { far: stand.roof_far, farAt: 420, tile: 112, shadow: S }), P.one(stand.box, { far: stand.box_far, farAt: 500, shadow: S }));
-    for (const s of [-1, 1]) g.add(P.one(stand.wing, { at: [s * (END + 0.3), 0, 0], far: stand.wing_far, farAt: 600, shadow: S }));
-    group.add(g); g.visible = false;
-    P.inWorld(S.ground(ctx.land.at, kit.light, { step: 3 }));
-    await kit.ready();
-    return g; };
+    g.add(P.many(stand.roof, at(XS), { far: stand.roof_far, farAt: 420, tile: 112, shadow: S }), P.one(stand.box, { far: stand.box_far, farAt: 500, shadow: S }), P.many(stand.wing, ends, { far: stand.wing_far, farAt: 600, tile: 60, shadow: S }));
+    for (const [n, list] of Object.entries(PLACES)) g.add(P.many(track[n], list, { far: track[n + '_far'], farAt: FAR_AT[n], tile: 60, shadow: S }));
+    g.visible = false; group.add(g); P.inWorld(S.ground(ctx.land.at, kit.light, { step: 3 })); await kit.ready(); return g; };
 
-  const tris = (p, n = 1) => p.tris * n;
-  return { group, far, near, footprints: [{ x: 0, z: 70, w: 350, d: 190 }], tick: null, dispose() {},
-    stats: { tris: tris(stand.bay, BAYS) + tris(stand.roof, BAYS) + tris(stand.wing, 2) + tris(stand.box), farTris: tris(stand.bay_far, BAYS) + tris(stand.roof_far, BAYS), draws: 60, bytes: 1.6e6 } };
+  const n = XS.length, tris = city.tris + n * (stand.bay.tris + stand.roof.tris) + 2 * stand.wing.tris + stand.box.tris + Object.entries(PLACES).reduce((s, [k, l]) => s + track[k].tris * l.length, 0);
+  return { group, far, near, footprints: [{ x: 0, z: 90, w: 360, d: 270 }, { x: -222, z: 166, w: 50, d: 40 }], tick: null, dispose() { city.dispose(); }, stats: { tris, draws: 110, bytes: 3.6e6 } };
 }
