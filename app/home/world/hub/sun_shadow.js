@@ -1,0 +1,47 @@
+// app/home/world/hub/sun_shadow.js: THE BUILDING'S SHADOW, one depth picture of everything that stands in the hub, taken from the sun (or the moon). It is taken
+// again only when the light has moved, so a frame only reads it. The shapes themselves throw it: an arch, a rib, a leaf or a panel needs no sum of its own.
+//
+//   makeSunShadow({ radius, top, size })   radius, top: the casters stand inside this circle round the centre and below this height, metres; size: texels a side
+//     .add(object)          its meshes and instanced meshes throw shadow from now on; call it once they are placed. On a mesh:
+//                             userData.noShadow   true: it throws none             userData.shadowCut   () -> node, above 0 where the card is solid (a leaf)
+//     .draw(renderer, dir)  takes the picture for a light from dir (a unit Vector3 toward it)
+//     .tap(P)               TSL: 0..1, one filtered reading: for a march through the air
+//     .at(P)                TSL: 0..1, nine readings: for a surface. Step P off the surface first (sun.js sunAt does)
+//   A point outside the picture is lit. One behind it (sand far down the shadow) is still in the shadow: only its place across the light counts.
+import * as THREE from '../../../vendor/three/build/three.webgpu.js';
+import * as TSL from '../../../vendor/three/build/three.tsl.js';
+const { Fn, If, Discard, float, vec2, vec3, vec4, uniform, texture, step } = TSL;
+
+export function makeSunShadow({ radius, top, size = 4096 }) {
+  if (!(radius > 0) || !(top > 0)) throw new Error(`sun shadow: needs a radius and a height above 0 (${radius}, ${top})`);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); cam.coordinateSystem = THREE.WebGPUCoordinateSystem;
+  const depth = new THREE.DepthTexture(size, size, THREE.FloatType); depth.compareFunction = THREE.LessEqualCompare; depth.magFilter = depth.minFilter = THREE.LinearFilter;
+  const rt = new THREE.RenderTarget(size, size, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: depth, generateMipmaps: false });
+  const scene = new THREE.Scene(), solid = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), cuts = new Map(), M = uniform(new THREE.Matrix4()); solid.colorNode = vec3(0);
+  const matOf = (cut) => { if (!cut) return solid; if (!cuts.has(cut)) { const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); m.colorNode = Fn(() => { If(cut().lessThan(0), () => { Discard(); }); return vec3(0); })(); cuts.set(cut, m); } return cuts.get(cut); };
+
+  const add = (obj) => { obj.updateWorldMatrix(true, true);
+    obj.traverse((o) => { if (!o.isMesh || o.userData.noShadow) return; const m = matOf(o.userData.shadowCut); let p;
+      if (o.isInstancedMesh) { p = new THREE.InstancedMesh(o.geometry, m, o.count); p.instanceMatrix = o.instanceMatrix; } else p = new THREE.Mesh(o.geometry, m);
+      p.matrixAutoUpdate = false; p.matrix.copy(o.matrixWorld); p.frustumCulled = false; scene.add(p); }); };
+
+  // the picture fitted to the casters' cylinder as the light sees it: a low sun sees it as a thin band, so its texels go where they count
+  const at0 = new THREE.Vector3(0, top / 2, 0), up = new THREE.Vector3(), info = { texel: [0, 0], draws: 0 };
+  const draw = (renderer, dir) => {
+    const s = Math.min(1, Math.abs(dir.y)), c = Math.sqrt(1 - s * s), w = radius, h = radius * s + top / 2 * c + 0.5, d = radius * c + top / 2 * s + 0.5;
+    cam.left = -w; cam.right = w; cam.top = h; cam.bottom = -h; cam.near = 0; cam.far = 2 * d; cam.updateProjectionMatrix();
+    cam.position.copy(at0).addScaledVector(dir, d); cam.up.copy(s > 0.999 ? up.set(0, 0, 1) : up.set(0, 1, 0)); cam.lookAt(at0); cam.updateMatrixWorld(true);
+    M.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); info.texel = [2 * w / size, 2 * h / size]; info.draws++;
+    const was = renderer.getRenderTarget(), mrt = renderer.getMRT(); renderer.setRenderTarget(rt); renderer.setMRT(null);
+    try { renderer.render(scene, cam); } finally { renderer.setRenderTarget(was); renderer.setMRT(mrt); } };
+
+  const place = (P) => { const k = M.mul(vec4(P, 1)); return vec3(k.x.mul(0.5).add(0.5), float(0.5).sub(k.y.mul(0.5)), k.z.sub(0.0004).min(0.99999)); };
+  const inside = (q) => { const e = q.xy.sub(0.5).abs(); return step(e.x.max(e.y), 0.4985).mul(step(0, q.z)); };
+  const read = (uv, z) => texture(depth, uv).compare(z);
+  const tap = (P) => { const q = place(P); return float(1).sub(float(1).sub(read(q.xy, q.z)).mul(inside(q))); };
+  const at = (P) => { const q = place(P).toVar(), R = 1.4 / size; let sum = float(0);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) sum = sum.add(read(q.xy.add(vec2(i * R, j * R)), q.z).mul((2 - Math.abs(i)) * (2 - Math.abs(j)) / 16));
+    return float(1).sub(float(1).sub(sum).mul(inside(q))); };
+  return { add, draw, tap, at, info: () => ({ size, texel: info.texel.map((t) => +t.toFixed(4)), draws: info.draws, casters: scene.children.length }),
+    dispose: () => { rt.dispose(); depth.dispose(); solid.dispose(); for (const m of cuts.values()) m.dispose(); } };
+}

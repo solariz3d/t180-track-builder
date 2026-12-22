@@ -60,7 +60,7 @@ const choose = async (i) => { await ev(`window.__home.selectCar(window.__home.st
   await until(`(() => { const W = document.querySelector('t180-world').W; return W.chosen() === ${i} && !W.moving(); })()`, `the glide to slot ${i}`); await sleep(300); };
 // the brightest pixel (luma) in a box round slot k's turntable, where the page draws it now (the world's own place on the page added: it starts under the tabs)
 async function brightest(k) {
-  const c = await ev(`const L = await import('/app/home/world/ringlayout.js'), W = document.querySelector('t180-world').W, f = L.frameAt(L.slotPhi(${k}, W.n), W.n, W.ringR);
+  const c = await ev(`const L = await import('/app/home/world/ringlayout.js'), W = document.querySelector('t180-world').W, f = L.frameAt(L.slotPhi(${k}, W.n, W.bays), W.n, W.ringR);
     const v = new (W.camera.position.constructor)(f.x, 0, f.z); v.project(W.camera); const [w, h] = W.size, r = document.querySelector('t180-world').getBoundingClientRect();
     return { x: r.left + (v.x + 1) / 2 * w, y: r.top + (1 - v.y) / 2 * h, inFront: v.z < 1, w: innerWidth, h: innerHeight };`);
   const hw = Math.round(c.w * 0.1), hh = Math.round(c.h * 0.02), x0 = Math.round(c.x) - hw, y0 = Math.round(c.y) - hh;
@@ -128,7 +128,7 @@ test('after a car change the old slot draws as dark as a slot never lit: no fixt
 // GPU's). FADE is the in-page tracer: choose(i) as the panel does, then step until the glide and its lights settle, recording slot w's ring each frame.
 const FADE = `const el = document.querySelector('t180-world'), W = el.W, L = await import('/app/home/world/ringlayout.js'), M = await import('/app/home/world/world.js');
   el.show(false); const DT = 1 / 120, P = new (W.camera.position.constructor)();
-  const ring = (k) => { const f = L.frameAt(L.slotPhi(k, W.n), W.n, W.ringR); let m = null; W.scene.traverse((o) => { if (o.isMesh && o.geometry.type === 'RingGeometry') { o.getWorldPosition(P); if (Math.hypot(P.x - f.x, P.z - f.z) < 1) m = o; } }); return m; };
+  const ring = (k) => { const f = L.frameAt(L.slotPhi(k, W.n, W.bays), W.n, W.ringR); let m = null; W.scene.traverse((o) => { if (o.isMesh && o.geometry.type === 'RingGeometry') { o.getWorldPosition(P); if (Math.hypot(P.x - f.x, P.z - f.z) < 1) m = o; } }); return m; };
   const lit = (k) => ring(k).material.emissiveIntensity;
   const pick = (i) => window.__home.selectCar(window.__home.state.cars[i].id);
   const step = (w, until = () => !W.moving(), max = 2000) => { const rows = []; for (let k = 0; k < max; k++) { W.tick(DT); rows.push(lit(w)); if (until()) break; } return rows; };

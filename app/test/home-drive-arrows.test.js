@@ -133,20 +133,22 @@ async function loadWorld(reduce = false) {
   return true;
 }
 const STEP = (n) => (2 * Math.PI) / n;
+// the glide's own law for a turn of so many slots on the ring as it stands (og.js go: the time follows the camera's path when the law is 'arc')
+const glideTime = async (G, n, slots) => (G.LAW !== 'arc' ? G.T1 + G.T_PER_SLOT * (slots - 1) : Math.min(G.T_MAX, G.T1 * Math.pow(slots * STEP(n) * await ev(`const p = window.__W.camera.position; return Math.hypot(p.x, p.z);`) / G.ARC_REF, G.T_EXP)));
 const turned = (a, b) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
 const lastMove = (fr) => { let k = -1; fr.forEach((f, i) => { if (f.moved) k = i; }); return k; };   // the index of the last frame the camera moved in
 
 test('row 2: the world: → glides for GLIDE\'s one-slot time, not a cut', { skip }, async (t) => {
   if (!(await loadWorld())) { t.skip(worldWhy); return; }
-  const G = await ev('return window.__GLIDE;'), n = (await cars()).length;
+  const G = await ev('return window.__GLIDE;'), n = (await cars()).length, T = await glideTime(G, n, 1);
   for (const how of ['key']) {
     const az0 = await ev(`return window.__frames(1, ${FRAME})[0].az;`);
     await key('ArrowRight');
     assert.equal(await chosen(), (await cars())[n - 1], `${how}: the car standing to the right is chosen`);
-    const fr = await ev(`return window.__frames(${Math.ceil((G.T1 + 1) / FRAME)}, ${FRAME});`);
+    const fr = await ev(`return window.__frames(${Math.ceil((T + 1) / FRAME)}, ${FRAME});`);
     const end = (lastMove(fr) + 1) * FRAME;
-    assert.ok(Math.abs(end - G.T1) <= 2 * FRAME, `${how}: the camera moved for ${end.toFixed(3)} s, GLIDE.T1 is ${G.T1} s`);
-    const half = fr[Math.round(G.T1 / 2 / FRAME)].az;
+    assert.ok(Math.abs(end - T) <= 2 * FRAME, `${how}: the camera moved for ${end.toFixed(3)} s, GLIDE's time for this ring is ${T.toFixed(3)} s`);
+    const half = fr[Math.round(T / 2 / FRAME)].az;
     assert.ok(Math.abs(turned(az0, half)) > 0.05 * STEP(n) && Math.abs(turned(half, fr[fr.length - 1].az)) > 0.05 * STEP(n), `${how}: half way through it is between the cars, not cut`);
     assert.ok(Math.abs(Math.abs(turned(az0, fr[fr.length - 1].az)) - STEP(n)) < 1e-3, `${how}: it lands one slot on`);
   }
@@ -155,7 +157,7 @@ test('row 2: the world: → glides for GLIDE\'s one-slot time, not a cut', { ski
 
 test('row 3: the world: a second → mid-glide retargets and nothing queues; under reduced motion a key cuts', { skip }, async (t) => {
   if (!(await loadWorld())) { t.skip(worldWhy); return; }
-  const G = await ev('return window.__GLIDE;'), ids = await cars(), n = ids.length;
+  const G = await ev('return window.__GLIDE;'), ids = await cars(), n = ids.length, two = await glideTime(G, n, 2);
   const az0 = await ev(`return window.__frames(1, ${FRAME})[0].az;`);
   await key('ArrowRight');
   const a = await ev(`return window.__frames(${Math.round(0.3 * G.T1 / FRAME)}, ${FRAME});`);
@@ -164,8 +166,7 @@ test('row 3: the world: a second → mid-glide retargets and nothing queues; und
   const b = await ev(`return window.__frames(${Math.ceil((G.T_MAX + 2) / FRAME)}, ${FRAME});`), stop = lastMove(b);
   assert.ok(a.every((f) => f.moved) && b.slice(0, stop + 1).every((f) => f.moved), 'the camera never stops between the two keys and the landing');
   // L365 E (amended, the rule changed: his 02:30, the glide's time is set by the camera's arc, og.js GLIDE_SETS): the two-slot time is the glide's own
-  // law's, T1 + T_PER_SLOT under 'slots', T1 * 2^T_EXP under 'arc' (this page's ring is the reference ring, so two slots are 2 * ARC_REF)
-  const two = G.LAW === 'arc' ? G.T1 * Math.pow(2, G.T_EXP) : G.T1 + G.T_PER_SLOT;
+  // law's for this ring (glideTime)
   assert.ok((stop + 1) * FRAME <= Math.min(G.T_MAX, two) + 2 * FRAME, `it lands within the two-slot time after the second key (${((stop + 1) * FRAME).toFixed(3)} s)`);
   assert.ok(Math.abs(Math.abs(turned(az0, b[b.length - 1].az)) - 2 * STEP(n)) < 1e-3, 'it lands two slots on, at the second car');
   assert.ok(b.length - stop > 60, 'and moves no more for a second after: nothing was queued');
@@ -184,7 +185,7 @@ test('row 4: the world: → brings the car standing to the right on screen, ← 
   const ids = await cars();
   // the chosen car's two neighbours, each projected through the world's own camera at rest: which one stands right of the centre and which left
   const sides = () => ev(`const R = await import('/app/home/world/ringlayout.js'), W = window.__W, n = W.n, c = W.chosen();
-    const x = (i) => { const f = R.frameAt(R.slotPhi(i, n), n, W.ringR); return W.camera.position.clone().set(f.x, 1, f.z).project(W.camera).x; };
+    const x = (i) => { const f = R.frameAt(R.slotPhi(i, n, W.bays), n, W.ringR); return W.camera.position.clone().set(f.x, 1, f.z).project(W.camera).x; };
     const a = (c + 1) % n, b = (c - 1 + n) % n; return x(a) > x(b) ? { right: a, left: b, xr: x(a), xl: x(b) } : { right: b, left: a, xr: x(b), xl: x(a) };`);
   for (const [how, k, want] of [['key', 'ArrowRight', 'right'], ['key', 'ArrowLeft', 'left']]) {
     await ev(`window.__home.selectCar(${JSON.stringify(ids[2])}); window.__frames(240, ${FRAME}); return true;`);   // at rest on the third car

@@ -14,7 +14,7 @@ const BAY_BAR = 0xe6fff2, BAY_ACC = 0x48d6a0;          // the bay's own light, a
 const DECK_MIRROR = { K: 1.0, BLUR: 1.5 };
 
 export function dressBays(ctx, S, mats, room, w) {
-  const { scene } = ctx, { CEIL } = S, { concrete, sun: { haze, lightOf } } = mats;
+  const { scene } = ctx, { ceil: CEIL } = S, { concrete, sun: { haze, lightOf } } = mats;
   // ---- the car park's own bays. og's fixtures (posts, bars, blades, floor ring, the housings and their 12 m hangers) hidden; each bay a steel
   // ladder frame of two light bars hung on rods from the soffit, two steel masts carrying its blades, a precast plinth round the turntable with a lit
   // groove, the turntable in turned steel. The emitters wear og's own per-slot materials (og.js slotMats): og's light set still switches them on the
