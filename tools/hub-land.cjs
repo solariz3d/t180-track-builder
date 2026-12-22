@@ -149,11 +149,12 @@ function ground(x, z, h) {
   for (const p of ORDER) { if (!inReach(p, x, z, 330)) continue; const a = toLocal(p, x, z), [lx, lz] = a;
     if (p.name === 'solartower') h = mix(p.y, h, ss(1453 + 8, 1453 + 230, Math.hypot(lx, lz)));
     if (p.name === 'dam') {   // the canyon's floor climbs to the dam's foot; the lake's bed behind it
-      const across = Math.abs(lx), bed = 22 + 4 * noise(x / 40, z / 40); h = mix(bed, h, Math.max(ss(92, 150, across), ss(230, 320, Math.abs(lz - 40)))); }
+      const across = Math.abs(lx), bed = 22 + 4 * noise(x / 40, z / 40); const side = ss(165, 215, across), end = ss(230, 330, Math.abs(lz - 40)); h = mix(mix(bed, Math.max(bed, h), side), h, end); }   // never lower beside the foot than at it
     if (p.name === 'farms') {
       const T = p.terraces, axis = p.y - 0.0226 * lz, wide = (T.to - T.from) / T.steps, e = Math.abs(lx) - T.from + 9 * noise(x / 90 + 5, z / 90) + 3 * noise(x / 27, z / 27);
       const k = Math.min(T.steps, Math.max(0, e / wide)), n = Math.floor(k), f = k - n, y = axis + T.rise * (n + ss(0.83, 1, f)) + (e > 0 ? 0.25 * f : 0);
-      h = mix(y, h, Math.max(ss(p.footprint.w / 2 - 8, p.footprint.w / 2 + 30, Math.abs(lx)), ss(300, 420, Math.abs(lz)))); }
+      const top = Math.abs(lx) > T.to - 6 ? Math.max(y, h) : y;   // the last step runs back to the rock
+      h = mix(top, h, Math.max(ss(500, 560, Math.abs(lx)), ss(300, 400, Math.abs(lz)))); }
     if (p.name === 'cliffs') h = mix(mix(p.y - 0.3, 6.5, ss(20, 225, lz)) + 1.2 * noise(x / 21, z / 21), h, Math.max(ss(150, 290, Math.abs(lx)), lz < 0 ? ss(0, -30, lz) : ss(215, 300, lz)));
     if (p.shelf) {   // the rock over a mouth: a clean face at z = 0, a few metres rough, and a top the mouth's roof can trust
       const q = p.shelf, side = ss(q.w / 2, q.w / 2 + 70, Math.abs(lx) + 14 * noise(x / 40, z / 40)), rough = Math.abs(lx) < p.opening.w / 2 + 14 ? 0 : 5 * noise(x / 19, z / 19) + 4 * crack(x, z, 31);

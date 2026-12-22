@@ -64,10 +64,10 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
     if (typeof mod.build !== 'function') throw new Error('its index.js exports no build()');
     const r = await mod.build(ctx, place, kit);
     if (!r || !r.group || !r.group.isObject3D) throw new Error('build() returned no group');
-    if (kit && kit.ready) await kit.ready();   // its pictures in and its shadows drawn, before anything of the area is seen
     if (closed) { if (r.dispose) r.dispose(); return; }
     const rec = { name, place, r, side: null, near: null, asked: false, swap: r.swap || place.swap };
     const g = r.group; g.name = g.name || `area-${name}`; g.position.set(place.x, place.y, place.z); g.rotation.set(0, yawOf(place), 0); g.updateMatrixWorld(true);
+    if (kit && kit.ready) await kit.ready();   // standing where it belongs: its pictures in and its shadows drawn, before anything of it is seen
     try {
       await ready(rec, g);
       if (r.far) { g.add(r.far); await ready(rec, r.far); rec.side = 'far'; }
