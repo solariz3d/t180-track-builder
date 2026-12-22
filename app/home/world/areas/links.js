@@ -25,9 +25,9 @@ const track = []; for (let r = PATH.r0; r <= PATH.r1; r += 14) { const a = pathA
 export const ROADS = [
   { name: 'gate track', w: 2 * PATH.half, kind: 'dirt', crosses: true, p: track },
   // the rim road: round the edge of the clear ground, from the solar tower's gate past every way out to the east gap
-  { name: 'rim road', w: 7, kind: 'dirt', p: curve(rim(-116, 153)) },
-  { name: 'to the nuclear plant', w: 8, kind: 'paved', p: curve([polar(20, rimR), polar(23.5, 1850), polar(26.5, 2350), polar(24, 2900), ...own('nuclear', [[-30, 640]])]) },
-  { name: 'to the solar farm', w: 7, kind: 'dirt', p: curve([polar(153, rimR), polar(153.5, 1900), polar(154, 2450), polar(160, 2850), ...own('solarfarm', [[0, 612]])]) },
+  { name: 'rim road', w: 7, kind: 'dirt', p: curve(rim(-116, 158)) },
+  { name: 'to the nuclear plant', w: 8, kind: 'paved', p: curve([polar(19, rimR), polar(21, 1850), polar(23.4, 2350), polar(23.6, 2850), ...own('nuclear', [[-30, 640]])]) },
+  { name: 'to the solar farm', w: 7, kind: 'dirt', p: curve([polar(158, rimR), polar(159.5, 1900), polar(160.5, 2450), polar(162.5, 2850), ...own('solarfarm', [[0, 612]])]) },
   { name: 'the narrow way', w: 7, kind: 'paved', p: curve([polar(-60, rimR), polar(-57.5, 1850), [1290, -1800], ...own('cave', [[40, 74], [-150, 92]]), [2330, -2010], [2800, -1990], ...own('base', [[-120, 660]])]) },
   { name: 'to the dam', w: 6, kind: 'dirt', p: curve([polar(DAM_AXIS - 0.4, rimR), ...own('farms', [[14, 300], [16, 0], [10, -300]]), ...own('dam', [[-14, 260], [-20, 170]])]) },
   { name: 'to the dwellings', w: 4.5, kind: 'dirt', p: curve([polar(82, rimR), ...own('cliffs', [[60, 196], [128, 150], [96, 112], [-60, 82], [-138, 56], [-116, 34], [-98, 12], [-84, 10]])]) },
@@ -40,9 +40,9 @@ export const AQUEDUCT = { w: 5.2, crosses: true, p: (() => { const p = curve([..
 export const SUBSTATION = { ...(([x, z]) => ({ x, z }))(polar(-38, 1600)), y: 5, w: 130, d: 80, heading: 142 };
 const arc = (a, b, r) => { const n = Math.max(1, Math.round(Math.abs(b - a) / 9)), out = []; for (let i = 0; i <= n; i++) out.push(polar(a + (b - a) * i / n, r)); return out; };
 export const LINES = [
-  { name: 'solar farm to solar tower', span: 180, p: [...own('solarfarm', [[120, 600]]), polar(158, 2700), polar(155.5, 2350), polar(156, 1640), ...arc(166, 238, 1575), polar(-117.5, 1560)] },
+  { name: 'solar farm to solar tower', span: 180, p: [...own('solarfarm', [[120, 600]]), polar(163.5, 2750), polar(163.4, 2350), polar(163, 1640), ...arc(166, 238, 1575), polar(-117.5, 1560)] },
   { name: 'solar tower to substation', span: 180, p: [polar(-114.5, 1560), ...arc(-106, -46, 1575), polar(-40, 1580)] },
-  { name: 'nuclear plant to substation', span: 200, p: [...own('nuclear', [[130, 640]]), polar(26, 2850), polar(28.4, 2350), polar(25.5, 1800), polar(18, 1590), ...arc(8, -30, 1575), polar(-36, 1580)] },
+  { name: 'nuclear plant to substation', span: 200, p: [...own('nuclear', [[130, 640]]), polar(25, 2850), polar(25.4, 2350), polar(24.6, 1800), polar(18, 1590), ...arc(8, -30, 1575), polar(-36, 1580)] },
   { name: 'substation to hub', span: 170, crosses: true, p: [polar(-38, 1555), polar(-38, 150)] },
 ];
 export const PIPE = { d: 1.8, p: [polar(41, 4200), polar(34.5, 4060), ...own('nuclear', [[560, 380], [520, 420]])] };

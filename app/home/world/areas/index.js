@@ -7,7 +7,7 @@
 //   ctx     THREE, TSL       the hub's own three
 //           land             the ground: land.floorAt(x, z) its height in the world (inside a mouth in the rock: the floor of it), land.at, land.normalAt,
 //                            land.local(place) -> (x, z) => the height in the area's own frame, ready for a position's y
-//           light            the one sun and haze: light.lit(albedo, normal, P) and light.fog(colour, P) for a node material that lights itself, light.sunAt(P)
+//           light            the one sun and haze: light.lit(albedo, normal, P) and light.fog(colour, P) for a node material that lights itself, light.haze(P), light.sunAt(P)
 //                            the share of the sun that gets past the rock, light.U the uniforms (toSun, sunCol, oSun, night, ...)
 //           water(opts)      a node material for a sheet of still or slow water that mirrors this sky: { colour, ripple, clear }
 //           sun()            { dir: Vector3 toward the sun, el: degrees, night: 0 to 1 }, now

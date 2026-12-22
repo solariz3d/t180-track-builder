@@ -63,6 +63,15 @@ test('no road is too steep for its kind', () => {
   for (const r of K.ROADS) { const lim = r.w < 5 ? 0.2 : 0.13; let run = 0, a = r.p[0], ya = land.at(...a); for (let i = 1; i < r.p.length; i++) { run += Math.hypot(r.p[i][0] - r.p[i - 1][0], r.p[i][1] - r.p[i - 1][1]); if (run < 40) continue; const y = land.at(...r.p[i]); assert.ok(Math.abs(y - ya) / run < lim, `${r.name}: ${(100 * Math.abs(y - ya) / run).toFixed(0)} % near ${r.p[i].map((v) => v.toFixed(0))}`); run = 0; ya = y; } }
 });
 
+// what the plan says is seen from the hub is: the share of points across a thing, `up` m over its ground, that a line from the gate's height reaches over the land
+const seen = (pts) => pts.filter(([x, y, z]) => { const d = Math.hypot(x, z), n = Math.ceil(d / 12); for (let i = Math.ceil(120 / 12); i < n - 5; i++) { const t = i / n; if (land.at(x * t, z * t) > 6 + (y - 6) * t) return false; } return true; }).length / pts.length;
+const across = (a, w, up, z = 0) => Array.from({ length: 21 }, (_, i) => { const [x, q] = P.toWorld(a, (i / 20 - 0.5) * w, z); return [x, a.y + up, q]; });
+test('from the hub the dam, the stands, the dwellings, the tower, both other plants and the far city are in view, and the base and the cave are not', () => {
+  const s = { dam: seen(across(A.dam, 180, 90)), grandstand: seen(across(A.grandstand, 340, 60, 40)), cliffs: seen(across(A.cliffs, 180, 25, 6)), solartower: seen(across(A.solartower, 14, 180)), farms: seen([...across(A.farms, 740, 45)]), nuclear: seen(across(A.nuclear, 900, 55)), solarfarm: seen(across(A.solarfarm, 1500, 5, 560)), city: seen(across({ ...P.FAR_CITY, heading: P.FAR_CITY.bearing - 180 }, 300, 330)) };
+  for (const [n, least] of Object.entries({ dam: 0.8, grandstand: 0.7, cliffs: 0.9, solartower: 1, farms: 0.5, nuclear: 0.3, solarfarm: 0.15, city: 0.5 })) assert.ok(s[n] >= least, `${n}: ${(100 * s[n]).toFixed(0)} % in view`);
+  assert.equal(seen(across(A.base, 2600, 30)), 0); assert.equal(seen(across(A.cave, 100, 20, 4)), 0);
+});
+
 test('own metres and world metres turn into each other, and +z is the way the area faces', () => {
   for (const a of all) { const [x, z] = P.toLocal(a, ...P.toWorld(a, 37, -81)); assert.ok(Math.abs(x - 37) < 1e-6 && Math.abs(z + 81) < 1e-6); const [u, v] = P.toWorld(a, 0, 1); assert.ok(Math.abs(Math.atan2(v - a.z, u - a.x) - Math.atan2(Math.sin(a.heading * Math.PI / 180), Math.cos(a.heading * Math.PI / 180))) < 1e-6); }
 });

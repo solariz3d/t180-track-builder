@@ -35,7 +35,7 @@ const { Fn, float, vec2, vec3, uniform, positionWorld, positionWorldDirection, c
 // the sun's travel for a height, on the room's old bearing (in through the -z side and a little the -x): for stills at a set time
 export function sunTravel(el) { const h = Math.hypot(0.41, 0.89), e = el * Math.PI / 180; return new THREE.Vector3(0.41 / h * Math.cos(e), -Math.sin(e), 0.89 / h * Math.cos(e)); }
 export const SPRAY_R = 230;   // m from the hub: inside it a bush is drawn in sprays, outside it as a clump of a few faces
-export const HAZE_H = 620, HAZE = 0.62;   // m: how fast the haze thins with height; and how much of the sky table's own there is (dry air: three kilometres still show)
+export const HAZE_H = 620, HAZE = 0.52;   // m: how fast the haze thins with height; and how much of the sky table's own there is (dry air: three kilometres still show)
 export const STOW_EL = 1;   // deg: under this sun height the mirrors lie face up
 
 export { PLANT, plantAt };
@@ -149,8 +149,9 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   if (ownSky) scene.backgroundNode = Fn(() => { const d = normalize(positionWorldDirection); return farBand(d, skyOf(d)); })();
 
   // THE FOG: toward the horizon's colour in the eye's direction, the air's own thickness summed from the eye to the point (it thins with height); THE LIGHT: the sun as a Lambert term, the sky as an ambient
-  const fog = (c, P) => { const v = P.sub(cameraPosition), dist = length(v), d = v.div(dist), y0 = cameraPosition.y.max(0).div(HAZE_H), y1 = P.y.max(0).div(HAZE_H), dy = y1.sub(y0), hK = select(abs(dy).lessThan(0.01), exp(y0.negate()), exp(y0.negate()).sub(exp(y1.negate())).div(select(abs(dy).lessThan(0.01), float(1), dy))).mul(HAZE);
-    return mix(c, horOf(d).mul(mix(float(0.92), float(1.0), nK)), float(1).sub(exp(dist.mul(U.fogK.negate()).mul(hK)))); };
+  const haze = (P) => { const dist = length(P.sub(cameraPosition)), y0 = cameraPosition.y.max(0).div(HAZE_H), y1 = P.y.max(0).div(HAZE_H), dy = y1.sub(y0), hK = select(abs(dy).lessThan(0.01), exp(y0.negate()), exp(y0.negate()).sub(exp(y1.negate())).div(select(abs(dy).lessThan(0.01), float(1), dy))).mul(HAZE);
+    return float(1).sub(exp(dist.mul(U.fogK.negate()).mul(hK))); };
+  const fog = (c, P) => mix(c, horOf(normalize(P.sub(cameraPosition))).mul(mix(float(0.92), float(1.0), nK)), haze(P));
   // the land's own shade (landdraw.js): the rock's shadow for this sun, and how much sky a place sees. The hub throws its own on the ground round it
   const shade = makeShade(land, [{ x: 0, z: 0, r: 52, top: 13 }]), shadeOf = shade.of;
   const lit = (alb, N, P = positionWorld, s = shadeOf(P)) => {
@@ -362,11 +363,11 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const frame = () => new Promise((r) => (document.visibilityState === 'visible' ? requestAnimationFrame(() => r()) : setTimeout(r, 30)));
   const startAreas = async (renderer) => { const W = host(); if (W && W.drawnWhole) await W.drawnWhole; else for (let k = 0; k < 40; k++) await frame(); if (gone) return;
     // the shared kit, where the hub has one
-    try { const K = await import('../kit/index.js'); kit = await K.openKit({ renderer, toSun: sunV, uniforms: U, shadeOf, fog }); } catch (e) { kit = null; console.error(`the areas' kit did not open: ${e && e.message}`); }
+    try { const K = await import('../kit/index.js'); kit = await K.openKit({ renderer, toSun: sunV, uniforms: U, shadeOf, haze }); } catch (e) { kit = null; console.error(`the areas' kit did not open: ${e && e.message}`); }
     if (gone) { if (kit) kit.dispose(); return; }
     const eye = (W && W.camera) || camNow, compile = (obj) => { const run = () => renderer.compileAsync(obj, eye, scene), cull = []; obj.traverse((o) => { if (o.frustumCulled) { cull.push(o); o.frustumCulled = false; } }); return (W && W.inPass ? W.inPass(run) : run()).finally(() => cull.forEach((o) => { o.frustumCulled = true; })); };
     const ctx = { THREE, TSL, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },
-      light: { lit, fog, U, skyOf, shadeOf, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast };
+      light: { lit, fog, haze, U, skyOf, shadeOf, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast };
     loader = loadAreas({ ctx, parent: group, compile, kit, onArea: (rec) => clearUnder(rec) }); await loader.done; };
   // what an area built on is cleared of bushes and stones
   const clearUnder = ({ place, r }) => { if (!r.footprints || !r.footprints.length) return; const o = new THREE.Matrix4().makeScale(0, 0, 0);

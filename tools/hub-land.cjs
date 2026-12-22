@@ -28,7 +28,8 @@ const FLOORS = [['solartower', 90], ['solarfarm', 120], ['nuclear', 110], ['farm
 FLOORS.push({ p: AREAS.base, f: { w: 2800, d: 1160, cx: 0, cz: 105 }, m: 28, ragged: 1.5 });
 const B = (x, z) => toWorld(AREAS.base, x, z);
 const GAPS = [   // polylines, each with half its width (m) and how rough its sides are (1 as the walls)
-  { w: 150, p: [at(18, 1300), at(27, 2300), at(24, 3300)] }, { w: 140, p: [at(155, 1300), at(152.5, 2300), at(163, 3300)] },
+  // three run straight out from the hub, so what stands at the end of each is seen from it: the nuclear plant, the solar farm, the stands with the far city beside them
+  { w: 165, rough: 0.6, p: [at(21, 1300), at(22.5, 3300)] }, { w: 165, rough: 0.6, p: [at(160, 1300), at(162, 3300)] }, { w: 150, rough: 0.5, p: [at(105, 1300), at(105, 3000)] }, { w: 105, rough: 0.5, p: [at(99.4, 1300), at(99.4, 3000)] },
   { w: 118, p: [at(-61, 1300), at(-58, 1850), [1290, -1800], [1790, -1955], [2330, -2010], [2800, -1990], B(-120, 640)] },
   { w: 150, rough: 0.5, p: [at(P_.DAM_AXIS, 1300), at(P_.DAM_AXIS, 2320)] }, { w: 112, rough: 0.12, p: [at(P_.DAM_AXIS, 2280), at(P_.DAM_AXIS, 2960)] },
   ...LAKE.arms.map((a) => ({ w: a.w, rough: 0.8, p: a.p, bend: true })),
@@ -90,7 +91,7 @@ function floorAt(x, z, r) {
 }
 const buttes = L.BUTTES.map((b) => ({ ...b, x: at(b.a, b.d)[0], z: at(b.a, b.d)[1] }));
 // rocks out on the floors, for the far view through the gaps
-for (const [a, d, r, h] of [[30.5, 2820, 60, 170], [158.5, 2560, 52, 185], [24, 4850, 150, 285], [-114, 4850, 190, 270]]) buttes.push({ a, d, r, h, foot: 90, x: at(a, d)[0], z: at(a, d)[1] });
+for (const [a, d, r, h] of [[30.5, 2820, 60, 170], [153, 2350, 52, 185], [24, 4850, 150, 285], [-114, 4850, 190, 270], [164.5, 4980, 290, 300]]) buttes.push({ a, d, r, h, foot: 90, x: at(a, d)[0], z: at(a, d)[1] });
 function butteAt(x, z, h) {
   for (const b of buttes) { const q = Math.hypot(x - b.x, z - b.z); if (q > b.r + b.foot + 80) continue;
     const d = b.r * (1 + 0.32 * fbm(x / (b.r * 1.5) + b.a, z / (b.r * 1.5), 2)) - q + 5 * noise(x / 24, z / 24) + 2.5 * noise(x / 13, z / 13) - Math.min(16, b.r * 0.22) * crack(x + b.a * 9, z, Math.max(26, b.r * 0.7));
