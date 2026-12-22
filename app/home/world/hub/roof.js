@@ -1,149 +1,112 @@
-// app/home/world/hub/roof.js: THE OPEN ROOF AND THE UPPER RING. The roof's deck with its painted bays, the planter wall and rail round the opening over
-// the spiral, the solar panels fanned over that opening, and the ring that stands over the bays on its own even pillars.
+// app/home/world/hub/roof.js: THE OPEN ROOF AND THE UPPER RING. The deck with its painted bays and lane, the planter wall and rail round the opening over
+// the spiral, the solar panels fanned over that opening, the ring that stands over the bays on its own even pillars, and the terrace outside it.
 //
-//   build(ctx, S, mats) -> { group, footprints, dispose, troughs, sunOn, info }
-//     footprints   the solid things seen from above: { kind: 'disc'|'ring'|'panel', ... }, for the sun's maps
-//     troughs      where the green goes: { r0, r1, y, arc: null | [a0, a1] } (soil level y; arc: the part that is planted, null all round)
-//     sunOn(P)     a node: 0..1, whether the point P is in the sun past the ring, its pillars and the panels. Worked from the shapes themselves, no map
-//
-// The sun up here is not the room's: the room's test asks whether a ray leaves by the open sides under the slab, and everything over the slab fails it.
+//   build(ctx, S, mats) -> { group, footprints, dispose, troughs, sunOn, look, info }        (the contract is sizes.js's)
+//     troughs      where the green goes: { name, r0, r1, y, arcs: null | [[a0, a1], ...] } (soil level y; arcs: the parts that are planted, null all round)
+//     sunOn(P)     a node: 0..1, whether the point P is in the sun past the ring, its pillars and the panels
+//     look         roof_light.js roofLight: the light above the slab, for whatever else stands up here or outside
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
-import { roofPlan, TAU, WALL, WALL_H, wrap } from './roof_plan.js';
-const { Fn, float, vec2, vec3, positionWorld, positionLocal, normalWorld, cameraPosition, normalize, dot, abs, sin, floor, fract, length, smoothstep, mix, max, min, step, select,
-  sqrt, atan, hash, fwidth, mx_noise_float, pow } = TSL;
+import { roofPlan, TAU, WALL, WALL_H, inArc } from './roof_plan.js';
+import { revolve, strip, pillarGeo, around, kerbBar, Marks, number, arrow } from './roof_parts.js';
+import { roofLight, fallTo, SAND, SKY } from './roof_light.js';
+const { Fn, float, vec2, vec3, positionWorld, positionLocal, cameraPosition, normalize, dot, abs, floor, fract, length, smoothstep, mix, max, min, step, atan, hash, fwidth, mx_noise_float, pow } = TSL;
 
-const SUN_I = 4.0, SKY = 0.4 / 0.095;                 // as the room's: the sun on a face square to it; the open sky's light over the core's
-const SAND = [0.46, 0.27, 0.17];                      // the desert's dust, blown into the corners
-
-const fallTo = (a, b, x) => float(1).sub(smoothstep(a, b, x));
 const pulse = (x, w, f) => { const h = f.max(1e-5).mul(0.5); return min(x.add(h), w).sub(max(x.sub(h), -w)).max(0).div(h.mul(2)).min(1); };   // a line's coverage of a pixel
-
-// a profile [[r, y], ...] swept round the centre from a0 to a1: smooth round the circle, sharp at every corner of the profile. Capped at its ends if it
-// is not a whole turn and the profile is closed
-function revolve(prof, n, a0 = 0, a1 = TAU, closed = true) {
-  const pos = [], nor = [], m = prof.length, at = (r, a) => [Math.cos(a) * r, Math.sin(a) * r];
-  const tri = (p, q) => { pos.push(...p); nor.push(...q); };
-  for (let j = 0; j < (closed ? m : m - 1); j++) { const [r0, y0] = prof[j], [r1, y1] = prof[(j + 1) % m], L = Math.hypot(r1 - r0, y1 - y0); if (L < 1e-6) continue;
-    const nr = (y1 - y0) / L, ny = -(r1 - r0) / L;   // outward for a profile that runs anticlockwise in (r, y)
-    for (let i = 0; i < n; i++) { const a = a0 + (a1 - a0) * i / n, b = a0 + (a1 - a0) * (i + 1) / n, V = (r, y, t) => { const [x, z] = at(r, t); return [x, y, z]; }, N = (t) => [Math.cos(t) * nr, ny, Math.sin(t) * nr];
-      const A = V(r0, y0, a), B = V(r1, y1, a), C = V(r1, y1, b), D = V(r0, y0, b);
-      tri(A, N(a)); tri(B, N(a)); tri(C, N(b)); tri(A, N(a)); tri(C, N(b)); tri(D, N(b)); } }
-  if (closed && a1 - a0 < TAU - 1e-6) for (const [a, s] of [[a0, -1], [a1, 1]]) { const sh = new THREE.Shape(prof.map(([r, y]) => new THREE.Vector2(r, y))), g = new THREE.ShapeGeometry(sh).toNonIndexed(), p = g.attributes.position;
-    for (let k = 0; k < p.count; k++) { const [x, z] = at(p.getX(k), a); tri([x, p.getY(k), z], [-Math.sin(a) * s, 0, Math.cos(a) * s]); } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return g;
-}
-const strip = (g) => { g = g.index ? g.toNonIndexed() : g; if (g.attributes.uv) g.deleteAttribute('uv'); return g; };
-
-// a pillar, x outward along its own radius, y up from the deck: slim at the foot, its two sides curving apart until the head carries the ring's whole
-// width, chamfered so its edges catch the light. outline: optional, (t 0..1 up the pillar) -> [x inside, x outside, half thickness], to match another's
-export function pillarGeo({ h, inX, outX, foot = 0.85, outline }, levels = 28) {
-  const f = outline || ((t) => { const k = Math.pow(Math.max(0, (t - 0.28) / 0.72), 2.6), lean = 0.12 * t; return [-foot + lean - (-inX - foot + 0.12) * k, foot + lean + (outX - foot - 0.12) * k, 0.24 + 0.14 * k]; });
-  const loop = (t) => { const [a, b, w] = f(t), c = Math.min(0.09, w * 0.4), y = t * h; return [[a + c, y, -w], [b - c, y, -w], [b, y, -w + c], [b, y, w - c], [b - c, y, w], [a + c, y, w], [a, y, w - c], [a, y, -w + c]]; };
-  const pos = []; let p = loop(0);
-  for (let i = 1; i <= levels; i++) { const q = loop(i / levels); for (let j = 0; j < 8; j++) { const k = (j + 1) % 8; pos.push(...p[j], ...q[j], ...q[k], ...p[j], ...q[k], ...p[k]); } p = q; }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
-}
-
-const around = (geo, mat, angles, r = 0, y = 0) => {   // one instance at each angle, its x along the radius
-  const im = new THREE.InstancedMesh(geo, mat, angles.length), M = new THREE.Matrix4(), T = new THREE.Matrix4();
-  angles.forEach((a, i) => im.setMatrixAt(i, M.makeRotationY(-a).setPosition(Math.cos(a) * r, y, Math.sin(a) * r)));
-  im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); return im; };
-
-// whether P is in the sun: its ray to the sun against the ring (a flat hoop, met at three heights), the pillars (a circle of short walls) and the panels
-export function sunTest(plan, toSun) {
-  const { ring: R, panels: V } = plan, up = max(toSun.y, 0.02), dir = vec2(toSun.x, toSun.z).div(up);   // metres along the ground for each metre up
-  const n = R.n, st = TAU / n, cell = TAU / V.n;
-  return Fn(([P]) => {
-    const hit = (y) => vec2(P.x, P.z).add(dir.mul(max(y.sub(P.y), 0)));
-    let v = float(1);
-    const band = (y) => { const q = length(hit(float(y))), soft = float(0.03).add(max(float(y).sub(P.y), 0).mul(0.012)); return smoothstep(soft.negate(), soft, q.sub(R.r0)).mul(fallTo(soft.negate(), soft, q.sub(R.r1))).mul(step(P.y.add(0.02), y)); };
-    v = v.mul(float(1).sub(max(max(band(R.y0 + 0.1), band(R.y0 + 0.8)), band(R.y0 + R.h).mul(smoothstep(R.r1 - 0.9, R.r1 - 0.4, length(hit(float(R.y0 + R.h))))))));
-    // the pillars: where the ray's track over the ground crosses their circle, and how high it is there
-    const hl = max(length(dir), 1e-4), d = dir.div(hl), p2 = vec2(P.x, P.z), b = dot(p2, d), disc = b.mul(b).sub(dot(p2, p2)).add(R.pillarR * R.pillarR), root = sqrt(max(disc, 0));
-    const pier = (s) => { const q = p2.add(d.mul(s)), a = atan(q.y, q.x), y = P.y.add(s.div(hl)), er = q.div(R.pillarR), cr = max(abs(dot(d, er)), 0.15), ct = abs(d.x.mul(er.y).sub(d.y.mul(er.x)));
-      const t = y.sub(plan.deckY).div(R.y0 - plan.deckY).clamp(0, 1), half = float(0.85).add(pow(max(t.sub(0.28), 0).div(0.72), float(2.6)).mul(2.6));
-      const off = abs(fract(a.sub(R.a0).div(st).add(0.5)).sub(0.5)).mul(st * R.pillarR), w = float(0.27).add(half.mul(ct).div(cr)), soft = float(0.03).add(s.mul(0.008));
-      return fallTo(w.sub(soft), w.add(soft), off).mul(step(0.05, s)).mul(step(y, R.y0)).mul(step(0, disc)); };
-    v = v.mul(float(1).sub(max(pier(root.sub(b)), pier(root.negate().sub(b)))));
-    // the panels: their height at the radius where the ray meets them, found in two goes
-    const yAt = (r) => r.sub(V.r0).div(V.r1 - V.r0).clamp(0, 1).mul(V.tilt).add(V.y), q1 = hit(float(V.y + V.tilt / 2)), y2 = yAt(length(q1)), q = hit(y2), r = length(q);
-    const off = abs(fract(atan(q.y, q.x).div(cell)).sub(0.5)).mul(cell).mul(r), w = r.mul(cell * V.cover / 2), soft = float(0.03).add(max(y2.sub(P.y), 0).mul(0.008));
-    v = v.mul(float(1).sub(fallTo(w.sub(soft), w.add(soft), off).mul(smoothstep(V.r0 - 0.05, V.r0 + 0.05, r)).mul(fallTo(V.r1 - 0.05, V.r1 + 0.05, r)).mul(step(P.y.add(0.1), y2))));
-    return v;
-  });
-}
+const edgeOf = (u) => min(u, float(1).sub(u));                                                                                               // 0 at either end of 0..1
 
 export function build(ctx, S, mats) {
-  const plan = roofPlan(S), { ring: R, deckY, openR, edgeR, wallR, panels: V, landing } = plan, { toSun, sunCol, uAmb, uDay, haze, concrete, basic } = mats;
-  const group = new THREE.Group(); group.name = 'roof';
-  const test = sunTest(plan, toSun);
-  const night = float(1).sub(uDay);
-
-  // ---- the light up here: the open sky, the sun past the ring and the panels, the sunlit deck's warm light thrown up ----
-  const facing = (P) => { const N = normalize(normalWorld); return select(dot(N, cameraPosition.sub(P)).greaterThan(0), N, N.negate()); };
-  const under = (P) => { const r = length(P.xz); return smoothstep(R.r0 - 3, R.r0 + 2, r).mul(fallTo(R.r1 - 2, R.r1 + 3, r)).mul(step(P.y, R.y0 + 0.05)); };   // how far under the ring
-  const LAMP = vec3(1.0, 0.78, 0.5);
-  const light = (alb, P, N) => {
-    const open = float(1).sub(under(P).mul(0.5)), sky = vec3(0.9, 0.96, 1.06).mul(uAmb).mul(SKY).mul(N.y.mul(0.3).add(0.7)).mul(open);
-    const warm = sunCol.mul(vec3(0.95, 0.72, 0.52)).mul(max(toSun.y, 0)).mul(N.y.mul(-0.5).add(0.5)).mul(0.62);
-    const lamp = LAMP.mul(under(P)).mul(night).mul(0.35).mul(N.y.mul(0.35).add(0.65));   // the light line under the ring, after dark
-    return alb.mul(sky.add(warm).add(lamp).add(sunCol.mul(SUN_I).mul(dot(N, toSun).max(0)).mul(test(P.add(N.mul(0.06))))));
-  };
-  const mat = (alb) => { const m = basic(); m.colorNode = Fn(() => { const P = positionWorld, N = facing(P); return haze(light(alb(P, N), P, N), P); })(); return m; };
-  const arc = (P) => { const r = length(P.xz); return atan(P.z, P.x).mul(r); };
-  const cast = (k = 1) => mat((P, N) => { const flat = step(0.75, abs(N.y)), r = length(P.xz), c = concrete(arc(P), mix(P.y, r, flat));
-    // the pours: a joint at every pillar, rain streaks below the lip, the dust that has settled on what faces up
-    const j = abs(fract(atan(P.z, P.x).sub(R.a0).div(R.step)).sub(0.5)).sub(0.5).abs().mul(R.step).mul(r), joint = smoothstep(0.012, 0.03, j).mul(0.45).add(0.55);
-    const rain = smoothstep(0.1, 0.7, mx_noise_float(vec3(arc(P).mul(1.7), P.y.mul(0.12), 4.0))).mul(float(1).sub(flat)).mul(0.22);
-    return mix(c.mul(joint).mul(float(1).sub(rain)), vec3(...SAND).mul(0.8), max(N.y, 0).mul(0.28)).mul(k); });
-  const conc = cast(1.05), steel = mat((P) => vec3(0.2, 0.205, 0.21));
-  const soilM = mat((P) => vec3(0.05, 0.036, 0.024).mul(mx_noise_float(vec3(P.xz.mul(6), 2.0)).mul(0.4).add(0.8)));
+  const plan = roofPlan(S), { ring: R, deckY, openR, edgeR, wallR, panels: V, landing, lane, rows, terrace: E } = plan, { toSun, sunCol, uAmb, uDay, haze, basic } = mats;
+  const group = new THREE.Group(); group.name = 'hub-roof';
+  const look = roofLight(plan, mats), { mat, light, facing, steel, soil, timber, LAMP } = look, conc = look.cast(1.05);
   const glow = basic(); glow.colorNode = LAMP.mul(mix(3.2, 0.5, uDay));
   const add = (g, m) => { const o = g.isObject3D ? g : new THREE.Mesh(g, m); group.add(o); return o; };
+  const box = (w, h, d, x = 0, y = 0, z = 0) => strip(new THREE.BoxGeometry(w, h, d).translate(x, y, z));
 
-  // ---- the deck: poured concrete with its bays painted on. The paint is in the shader, each line filtered over its pixel, so it neither crawls far off
-  // nor fights the deck for depth ----
+  // ---- the deck. Its joints, wear and long lines are in the shader, each filtered over its pixel, so they neither crawl far off nor fight the deck for
+  // depth. Inside the pillars it is broom-finished concrete; outside them a terrace of ground pavers ----
   { const deck = new THREE.RingGeometry(openR, edgeR, 240, 1).rotateX(-Math.PI / 2).translate(0, deckY, 0); deck.deleteAttribute('uv');
-    const gone = landing ? [landing[0], wrap(landing[1] - landing[0])] : null;
+    const way = S.spiral ? { rc: S.spiral.rc, half: S.spiral.width / 2, a: S.spiral.landing.a } : null;
     add(deck, mat((P) => {
-      const r = length(P.xz), a = atan(P.z, P.x), fr = fwidth(r), N = vec3(P.xz, 0);
-      const st = fract(a.sub(R.a0).div(R.step)), jr = min(st, float(1).sub(st)).mul(R.step).mul(r), rf = r.sub(openR).div(5.2), jc = min(fract(rf), float(1).sub(fract(rf))).mul(5.2), jd = min(jr, jc);
-      const pour = hash(floor(rf).mul(31).add(floor(a.sub(R.a0).add(4 * Math.PI).div(R.step))).add(5)).mul(0.12).sub(0.06);
-      const tone = mx_noise_float(vec3(N.xy.mul(0.16), 1.7)).mul(0.17).add(0.86), grit = mx_noise_float(vec3(N.xy.mul(7), 8.8)).mul(0.05), stain = smoothstep(0.55, 0.85, mx_noise_float(vec3(N.xy.mul(0.5), 3.9)).mul(0.5).add(0.5)).mul(0.22);
-      const mid = (plan.lane[0] + plan.lane[1]) / 2, tyre = pulse(abs(r.sub(mid)).sub(0.95), 0.34, max(fr, 0.5)).mul(mx_noise_float(vec3(r.mul(3), a.mul(9), 2)).mul(0.25).add(0.6)).mul(0.2);   // where the lane is worn
-      let c = vec3(0.38, 0.36, 0.33).mul(tone.add(pour).add(grit)).mul(float(1).sub(stain)).mul(float(1).sub(tyre)).mul(smoothstep(0.006, 0.03, jd).mul(0.4).add(0.6));
+      const r = length(P.xz), a = atan(P.z, P.x), fr = fwidth(r), f = fwidth(P.xz.x).add(fwidth(P.xz.y)), q = P.xz, far = fallTo(0.004, 0.02, f);
+      // the pours: a joint at every pillar and every 5.2 m out, each pour its own tone
+      const st = fract(a.sub(R.a0).div(R.step)), rf = r.sub(openR).div(5.2), jd = min(edgeOf(st).mul(R.step).mul(r), edgeOf(fract(rf)).mul(5.2)), pid = floor(rf).mul(31).add(floor(a.sub(R.a0).add(4 * Math.PI).div(R.step)));
+      const joint = float(1).sub(pulse(jd, 0.008, f).mul(0.75)), tone = hash(pid.add(5)).mul(0.13).sub(0.065).add(mx_noise_float(vec3(q.mul(0.11), 1.7)).mul(0.1)).add(0.95);
+      // the broom's fine lines run out from the centre; sand grains; cracks that wander, thin and few, filled with dust
+      const broom = mx_noise_float(vec3(a.mul(r).mul(42), r.mul(1.1), 2)).mul(0.055).mul(far), grit = mx_noise_float(vec3(q.mul(24), 8.8)).mul(0.07).mul(far).add(mx_noise_float(vec3(q.mul(3.1), 1.2)).mul(0.045));
+      const cw = mx_noise_float(vec3(q.mul(0.23), 21)).add(mx_noise_float(vec3(q.mul(1.3), 5)).mul(0.18)), crack = pulse(cw.div(fwidth(cw).max(1e-5)).mul(f), 0.004, f).mul(smoothstep(0.12, 0.4, mx_noise_float(vec3(q.mul(0.07), 33)))).mul(0.55);
+      let c = vec3(0.37, 0.352, 0.325).mul(tone.add(broom).add(grit)).mul(look.grain(q)).mul(joint).mul(float(1).sub(crack));
+      // the lane: tyres have darkened two tracks and polished them; a drain slot along its outer side
+      const mid = (lane[0] + lane[1]) / 2, wander = mx_noise_float(vec3(a.mul(6), 1, 2)).mul(0.5), off = abs(abs(r.sub(mid).add(wander)).sub(0.95));
+      const tyre = fallTo(0.05, 0.42, off).mul(mx_noise_float(vec3(r.mul(5), a.mul(14), 2)).mul(0.3).add(0.7)).mul(0.3);
+      const slotR = abs(r.sub(lane[1] - 0.55)), bars = step(0.42, fract(a.mul(r).div(0.05))).mul(far).add(float(0.55).mul(float(1).sub(far)));
+      c = mix(c.mul(float(1).sub(tyre)), vec3(0.07, 0.07, 0.072).mul(bars.mul(1.6).add(0.4)), pulse(slotR, 0.09, fr));
+      // oil in the middle of the bays, darker where cars have stood longest
       let paint = float(0);
-      for (const w of plan.rows) { const s = fract(a.sub(w.a0).div(w.da)).sub(0.5), off = float(0.5).sub(abs(s)).mul(w.da).mul(r), f = fwidth(P.xz.x).add(fwidth(P.xz.y));
-        const inRow = smoothstep(w.r0 - 0.03, w.r0 + 0.03, r).mul(fallTo(w.r1 - 0.03, w.r1 + 0.03, r));
-        const keep = w.open.length < w.n && gone ? step(gone[1] + 1.5 * w.da, fract(a.sub(gone[0] - 1.0 * w.da).div(TAU)).mul(TAU)) : float(1);
-        const head = w === plan.rows[0] ? w.r1 : w.r0;
-        paint = max(paint, max(pulse(off, 0.055, f).mul(inRow), pulse(r.sub(head), 0.055, fr)).mul(keep)); }
-      const worn = smoothstep(0.25, 0.6, mx_noise_float(vec3(N.xy.mul(1.4), 5.5)).add(0.62));
-      c = mix(c, vec3(0.62, 0.6, 0.54), paint.mul(worn).mul(0.85));
-      const drift = max(fallTo(0.1, 1.8, r.sub(wallR)), fallTo(0.1, 2.4, float(edgeR).sub(r))).mul(smoothstep(0.35, 0.75, mx_noise_float(vec3(N.xy.mul(0.7), 11)).mul(0.5).add(0.55)));   // sand against the walls
-      return mix(c, vec3(...SAND), drift.mul(0.6)); })); }
+      for (const w of rows) { const u = a.sub(w.a0).div(w.da), s = fract(u).sub(0.5), id = floor(u), across = s.mul(w.da).mul(r), offL = float(0.5).sub(abs(s)).mul(w.da).mul(r), inR = smoothstep(w.r0 - 0.03, w.r0 + 0.03, r).mul(fallTo(w.r1 - 0.03, w.r1 + 0.03, r));
+        const keep = w.gap ? step(w.gap[1] - w.gap[0] - 0.003, fract(a.sub(w.gap[0] + 0.001).div(TAU)).mul(TAU)) : float(1);
+        const spot = length(vec2(across.add(hash(id.add(11)).sub(0.5).mul(0.5)), r.sub((w.r0 + w.r1) / 2 + (w === rows[0] ? 0.9 : -0.9)))).add(mx_noise_float(vec3(q.mul(3), 6)).mul(0.22));
+        c = c.mul(float(1).sub(fallTo(0.1, 0.5, spot).mul(step(0.45, hash(id.add(77)))).mul(keep).mul(0.42)));
+        paint = max(paint, max(pulse(offL, 0.055, f).mul(inR), pulse(r.sub(w === rows[0] ? w.r1 : w.r0), 0.055, fr)).mul(keep)); }
+      // the lane off the spiral: its two edge lines out to the lane round the roof, and the broken line where it gives way
+      if (way) { const ca = Math.cos(way.a), sa = Math.sin(way.a), ac = q.x.mul(ca).add(q.y.mul(sa)), al = q.y.mul(ca).sub(q.x.mul(sa)), on = step(0, al).mul(step(r, lane[0] + 0.1)), inside = step(abs(ac.sub(way.rc)), way.half - 0.1);
+        paint = paint.mul(float(1).sub(inside.mul(on))); paint = max(paint, pulse(abs(ac.sub(way.rc)).sub(way.half - 0.2), 0.06, f).mul(on));
+        paint = max(paint, pulse(r.sub(lane[0] + 0.05), 0.1, fr).mul(step(abs(ac.sub(way.rc)), way.half - 0.2)).mul(step(0, al)).mul(step(0.45, fract(a.mul(r).div(1.0))))); }
+      const worn = smoothstep(-0.32, 0.12, mx_noise_float(vec3(q.mul(1.4), 5.5)).add(mx_noise_float(vec3(q.mul(17), 3)).mul(0.35).mul(far))).mul(float(1).sub(tyre.mul(1.8)));
+      c = mix(c, vec3(0.66, 0.64, 0.58), paint.mul(worn.mul(0.75).add(0.15)));
+      // the terrace: ground pavers in courses round the circle, 0.6 m deep and about 1.2 m long, joints broken from course to course
+      const row = r.sub(E.r0).div(0.6), rid = floor(row), n = float(R.n * E.per), pu = a.sub(R.a0).div(TAU).mul(n).add(rid.mul(0.5)), pd = min(edgeOf(fract(row)).mul(0.6), edgeOf(fract(pu)).mul(TAU).div(n).mul(r));
+      const chip = mx_noise_float(vec3(q.mul(38), 4)).mul(0.22).mul(far), pt = hash(rid.mul(57).add(floor(pu)).add(900)).mul(0.22).add(0.86), pv = vec3(0.40, 0.335, 0.27).mul(pt.add(chip).mul(look.grain(q.mul(1.7))).add(mx_noise_float(vec3(q.mul(0.3), 9)).mul(0.1))).mul(float(1).sub(pulse(pd, 0.007, f).mul(0.65)));
+      c = mix(c, pv, smoothstep(-0.01, 0.01, r.sub(E.r0)));
+      c = c.mul(float(1).sub(pulse(r.sub(E.r0), 0.02, fr).mul(0.6)));
+      // sand, blown against the walls and the pillars' lee
+      const nz = mx_noise_float(vec3(q.mul(0.7), 11)).mul(0.5).add(0.55), drift = max(max(fallTo(0.05, 1.5, r.sub(wallR)), fallTo(0.05, 1.9, float(edgeR).sub(r))).mul(smoothstep(0.35, 0.75, nz)), smoothstep(0.72, 1.0, nz).mul(0.35));
+      return mix(c, vec3(...SAND).mul(grit.mul(1.5).add(1)), drift.mul(0.62)); })); }
+
+  // ---- paint in shapes: a number at the mouth of every bay, arrows round the lane ----
+  { const k = new Marks(deckY + 0.006); let n = 1;
+    rows.forEach((w, i) => { for (const a of w.open) number(k, n++, i ? w.r1 - 0.3 : w.r0 + 0.3, a, 0, 0.62, i === 1); });
+    const nA = Math.max(6, Math.round(TAU * plan.mid / 24)); for (let i = 0; i < nA; i++) arrow(k, plan.mid, (landing ? landing[1] : 0) + (i + 0.6) * TAU / nA, 3.2);
+    const m = mat((P) => mix(vec3(0.37, 0.352, 0.325), vec3(0.66, 0.64, 0.58), smoothstep(-0.35, 0.1, mx_noise_float(vec3(P.xz.mul(2.1), 5.5)).add(mx_noise_float(vec3(P.xz.mul(19), 3)).mul(0.35))).mul(0.8).add(0.1)));
+    m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -4; add(k.geometry(), m); }
+
+  // ---- what stands in the bays: a stop for the wheels, and a charging post between every second pair, under the ring that carries the panels' cable ----
+  { const stop = kerbBar(1.7, 0.17, 0.11, 0.11);
+    const rubber = mat((P) => mix(vec3(0.045), vec3(0.5, 0.36, 0.05), step(0.5, fract(look.arcOf(P).div(0.5))).mul(0.85)));
+    rows.forEach((w, i) => add(around(stop, rubber, w.open, i ? w.r0 + 0.75 : w.r1 - 0.75, deckY)));
+    const shell = mat((P) => vec3(0.52, 0.53, 0.53).mul(mx_noise_float(P.mul(3)).mul(0.08).add(0.96))), dark = mat(() => vec3(0.03, 0.032, 0.036)), live = basic(); live.colorNode = vec3(0.15, 1.0, 0.72).mul(mix(1.6, 0.55, uDay));
+    const cable = strip(new THREE.TorusGeometry(0.2, 0.017, 6, 20, Math.PI).rotateZ(Math.PI).translate(0, 0.86, 0).rotateY(Math.PI / 2));
+    for (const [g, m] of [[mergeGeometries([box(0.24, 1.42, 0.4, 0, 0.77, 0), box(0.34, 0.06, 0.5, 0, 0.03, 0)]), shell], [mergeGeometries([box(0.02, 0.34, 0.26, -0.125, 1.18, 0), cable.clone().translate(-0.15, 0, 0), box(0.08, 0.16, 0.07, -0.16, 0.84, 0.2)]), dark], [mergeGeometries([box(0.02, 0.03, 0.4, -0.125, 1.44, 0), box(0.02, 0.6, 0.025, -0.125, 0.55, -0.17)]), live]])
+      add(around(g, m, plan.posts, rows[0].r1 + 0.28, deckY)); }
 
   // ---- the opening: a planter wall with a steel rail on its inside, left open where the spiral comes out ----
   const wallArc = landing ? [landing[1], landing[0] + (landing[0] < landing[1] ? TAU : 0)] : [0, TAU], wa = [wallArc[0], wallArc[1], landing ? 200 : 240];
   { const r0 = openR, r1 = wallR, y = deckY, h = WALL_H, t = 0.2, sweep = (p, closed) => revolve(p, wa[2], wa[0], wa[1], closed);
-    add(sweep([[r0, y], [r1 + 0.06, y], [r1, y + h - 0.06], [r1 - 0.05, y + h], [r1 - t, y + h], [r1 - t, y + h - 0.18], [r0 + t, y + h - 0.18], [r0 + t, y + h], [r0, y + h]]), conc);
-    add(new THREE.RingGeometry(r0 + t, r1 - t, wa[2], 1, wa[0], wa[1] - wa[0]).scale(1, -1, 1).rotateX(-Math.PI / 2).scale(1, 1, 1).translate(0, y + h - 0.16, 0), soilM).material.side = THREE.DoubleSide;
+    add(sweep([[r0, y], [r1 - 0.06, y], [r1 - 0.06, y + 0.09], [r1, y + 0.13], [r1, y + h - 0.05], [r1 - 0.05, y + h], [r1 - t, y + h], [r1 - t, y + h - 0.18], [r0 + t, y + h - 0.18], [r0 + t, y + h], [r0 + 0.04, y + h], [r0, y + h - 0.04]]), conc);
+    add(sweep([[r1 - 0.05, y + 0.035], [r1 - 0.05, y + 0.085]], false), glow);   // the light at its foot
+    add(new THREE.RingGeometry(r0 + t, r1 - t, wa[2], 1, -wa[1], wa[1] - wa[0]).rotateX(-Math.PI / 2).translate(0, y + h - 0.16, 0), soil);
     const tube = (r, yy, k) => sweep([[r - k, yy - k], [r + k, yy - k], [r + k, yy + k], [r - k, yy + k]]), rr = r0 + 0.08;
-    add(mergeGeometries([tube(rr, y + h + 0.42, 0.028), tube(rr, y + h + 0.22, 0.01)].map(strip)), steel);
+    add(mergeGeometries([tube(rr, y + h + 0.42, 0.028), tube(rr, y + h + 0.28, 0.008), tube(rr, y + h + 0.14, 0.008)].map(strip)), steel);
     const nP = Math.round((wa[1] - wa[0]) * rr / 1.8), posts = Array.from({ length: nP + 1 }, (_, i) => wa[0] + (wa[1] - wa[0]) * i / nP).slice(0, landing ? nP + 1 : nP);
-    add(around(strip(new THREE.BoxGeometry(0.05, 0.44, 0.02).translate(0, 0.22, 0)), steel, posts, rr, y + h)); }
+    add(around(box(0.05, 0.44, 0.02, 0, 0.22, 0), steel, posts, rr, y + h)); }
 
   // ---- the upper ring: a deep band with a planted trough at each edge, a flat underside the pillars open into, a light line in a groove under its lip ----
-  { const { r0, r1, y0, h } = R, lip = y0 + h, bed = y0 + h - 0.45, roof = y0 + 1.0, n = 288;
-    add(revolve([[r0 + 0.35, y0], [r1 - 1.35, y0], [r1 - 1.35, y0 + 0.07], [r1 - 1.15, y0 + 0.07], [r1 - 1.15, y0], [r1 - 0.45, y0 + 0.02], [r1, y0 + 0.42], [r1, lip - 0.05], [r1 - 0.05, lip], [r1 - 0.38, lip], [r1 - 0.38, bed], [r1 - 2.0, bed],
-      [r1 - 2.0, bed + 0.18], [r1 - 2.25, bed + 0.18], [r1 - 2.25, roof], [r0 + 1.55, roof], [r0 + 1.55, roof + 0.4], [r0 + 1.35, roof + 0.4], [r0 + 1.35, roof + 0.25], [r0 + 0.25, roof + 0.25], [r0 + 0.25, roof + 0.45], [r0, roof + 0.45], [r0, y0 + 0.3]], n), conc);
+  { const { r0, r1, y0, h } = R, lip = y0 + h, bed = lip - 0.45, roof = y0 + 1.0, n = 288;
+    add(revolve([[r0 + 0.35, y0], [r1 - 1.35, y0], [r1 - 1.35, y0 + 0.07], [r1 - 1.15, y0 + 0.07], [r1 - 1.15, y0], [r1 - 0.45, y0 + 0.02], [r1 - 0.05, y0 + 0.36], [r1, y0 + 0.46], [r1, y0 + 0.92], [r1 - 0.04, y0 + 0.94], [r1 - 0.04, y0 + 0.985], [r1, y0 + 1.005], [r1, lip - 0.05], [r1 - 0.05, lip], [r1 - 0.38, lip], [r1 - 0.38, bed], [r1 - 2.0, bed],
+      [r1 - 2.0, bed + 0.18], [r1 - 2.25, bed + 0.18], [r1 - 2.25, roof], [r0 + 1.55, roof], [r0 + 1.55, roof + 0.4], [r0 + 1.35, roof + 0.4], [r0 + 1.35, roof + 0.25], [r0 + 0.25, roof + 0.25], [r0 + 0.25, roof + 0.45], [r0 + 0.04, roof + 0.45], [r0, roof + 0.41], [r0, y0 + 0.3]], n), conc);
     add(revolve([[r1 - 1.34, y0 + 0.055], [r1 - 1.16, y0 + 0.055]], n, 0, TAU, false), glow);
-    const soil = (a, b, y) => new THREE.RingGeometry(a, b, 240, 1).rotateX(-Math.PI / 2).translate(0, y, 0);
-    add(mergeGeometries([soil(r1 - 2.0, r1 - 0.38, bed + 0.02), soil(r0 + 0.25, r0 + 1.35, roof + 0.27)].map(strip)), soilM);
-    const g = pillarGeo({ h: y0 - deckY + 0.03, inX: r0 + 0.5 - R.pillarR, outX: r1 - 1.6 - R.pillarR, outline: S.pillarOutline });
-    add(around(g, conc, plan.pillars, R.pillarR, deckY)); }
+    const bedOf = (a, b, y) => new THREE.RingGeometry(a, b, 240, 1).rotateX(-Math.PI / 2).translate(0, y, 0);
+    add(mergeGeometries([bedOf(r1 - 2.0, r1 - 0.38, bed + 0.02), bedOf(r0 + 0.25, r0 + 1.35, roof + 0.27)].map(strip)), soil);
+    add(around(pillarGeo(y0 - deckY, r0 + 0.5 - R.pillarR, r1 - 1.6 - R.pillarR), conc, plan.pillars, R.pillarR, deckY)); }
+
+  // ---- the terrace outside the ring: a raised bed opposite every gap between pillars, a timber bench along its inner side, looking out past the rim ----
+  { const { b0, b1, h, half } = E, y = deckY, t = 0.16, n = 14, bed = revolve([[b0, y], [b1, y], [b1, y + h - 0.04], [b1 - 0.04, y + h], [b1 - t, y + h], [b1 - t, y + h - 0.14], [b0 + t, y + h - 0.14], [b0 + t, y + h], [b0 + 0.04, y + h], [b0, y + h - 0.04]], n, -half, half);
+    add(around(strip(bed), conc, plan.beds), conc);
+    add(around(strip(new THREE.RingGeometry(b0 + t, b1 - t, n, 1, -half + t / b0, 2 * half - 2 * t / b0).rotateX(-Math.PI / 2).translate(0, y + h - 0.12, 0)), soil, plan.beds));
+    const bh = half * 0.82, seat = revolve([[b0 - 0.56, y + 0.38], [b0 - 0.03, y + 0.38], [b0 - 0.03, y + 0.45], [b0 - 0.56, y + 0.45]], n, -bh, bh);
+    add(around(strip(seat), timber, plan.beds));
+    const legs = [-0.86, -0.3, 0.3, 0.86].map((k) => strip(new THREE.BoxGeometry(0.44, 0.38, 0.07).translate(b0 - 0.3, y + 0.19, 0).rotateY(-bh * k))); add(around(mergeGeometries(legs), steel, plan.beds)); }
 
   // ---- the panels: a fan of blades over the opening, each on its own beam, carried by raking posts off the planter wall and tied by a hoop at each end ----
   { const cell = TAU / V.n, len = V.r1 - V.r0, half = (x) => (V.r0 + x) * cell * V.cover / 2, yy = (x) => x / len * V.tilt, th = 0.05, pos = [], tri = (...p) => p.forEach((q) => pos.push(...q));
@@ -151,27 +114,30 @@ export function build(ctx, S, mats) {
     quad(c(0, -1, th), c(0, 1, th), c(len, 1, th), c(len, -1, th)); quad(c(0, -1, 0), c(len, -1, 0), c(len, 1, 0), c(0, 1, 0));
     quad(c(0, 1, 0), c(len, 1, 0), c(len, 1, th), c(0, 1, th)); quad(c(0, -1, 0), c(0, -1, th), c(len, -1, th), c(len, -1, 0)); quad(c(len, -1, 0), c(len, -1, th), c(len, 1, th), c(len, 1, 0)); quad(c(0, -1, 0), c(0, 1, 0), c(0, 1, th), c(0, -1, th));
     const blade = new THREE.BufferGeometry(); blade.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); blade.computeVertexNormals();
-    // glass over dark cells: a module every 1.05 m along the blade, six cells across it, thin silver between; it mirrors the sky more the flatter it is seen
+    // glass over dark cells: a module every 1.05 m along the blade, thin silver between the cells; it mirrors the sky more the flatter it is seen. Dust lies
+    // along each module's lower edge, where the rain leaves it
     const pv = basic(); pv.colorNode = Fn(() => { const P = positionWorld, N = facing(P), l = positionLocal, x = l.x, w = x.add(V.r0).mul(cell * V.cover / 2), z = l.z.div(w), f = fwidth(x).add(fwidth(l.z));
       const near = (u, p) => { const k = fract(u.div(p)); return min(k, float(1).sub(k)).mul(p); }, cells = max(pulse(near(x, 0.175), 0.004, f), pulse(near(l.z, 0.175), 0.004, f)), frame = max(pulse(near(x, 1.05), 0.022, f), pulse(float(1).sub(abs(z)).mul(w), 0.045, f));
-      const topSide = step(0, N.y), tint = hash(floor(x.div(1.05)).add(20)).mul(0.25).add(0.9), alb = mix(mix(vec3(0.012, 0.02, 0.045).mul(tint), vec3(0.16, 0.17, 0.18), cells.mul(0.5)), vec3(0.4, 0.41, 0.42), frame);
+      const topSide = step(0, N.y), tint = hash(floor(x.div(1.05)).add(20)).mul(0.25).add(0.9), dust = fallTo(0.0, 0.3, fract(x.div(1.05))).mul(0.5).add(0.14).mul(mx_noise_float(vec3(P.xz.mul(2.2), 3)).mul(0.5).add(0.6)).mul(topSide);
+      const alb = mix(mix(mix(vec3(0.012, 0.02, 0.045).mul(tint), vec3(0.16, 0.17, 0.18), cells.mul(0.5)), vec3(0.4, 0.41, 0.42), frame), vec3(...SAND), dust.mul(0.3));
       const view = normalize(P.sub(cameraPosition)), ref = view.sub(N.mul(dot(view, N).mul(2))), F = pow(float(1).sub(abs(dot(view, N))), float(5)).mul(0.9).add(0.045);
       const skyR = mix(vec3(0.62, 0.66, 0.72), vec3(0.2, 0.34, 0.6), smoothstep(0, 0.6, ref.y)).mul(uAmb.mul(SKY * 1.5)), sunR = sunCol.mul(pow(max(dot(ref, toSun), 0), float(900)).mul(60));
       const through = sunCol.mul(vec3(0.5, 0.62, 0.8)).mul(max(toSun.y, 0)).mul(float(1).sub(topSide)).mul(cells.mul(0.5).add(0.06));   // from below: the light between the cells
       return haze(light(alb, P, N).add(skyR.add(sunR).mul(F).mul(topSide)).add(through), P); })();
     add(around(blade, pv, V.angles, V.r0, V.y));
-    const rake = Math.atan2(V.tilt, len), beam = new THREE.BoxGeometry(Math.hypot(len, V.tilt), 0.2, 0.09).translate(Math.hypot(len, V.tilt) / 2, -0.12, 0).rotateZ(rake);
-    add(around(strip(beam), steel, V.angles, V.r0, V.y));
+    const rake = Math.atan2(V.tilt, len), L0 = Math.hypot(len, V.tilt), beam = new THREE.BoxGeometry(L0, 0.2, 0.09).translate(L0 / 2, -0.12, 0).rotateZ(rake);
+    const cross = Array.from({ length: Math.floor(len / 2.1) }, (_, i) => { const x = (i + 0.5) * len / Math.floor(len / 2.1); return new THREE.BoxGeometry(0.06, 0.07, 2 * half(x) - 0.1).translate(x, yy(x) - 0.035, 0); });
+    add(around(mergeGeometries([beam, ...cross].map(strip)), steel, V.angles, V.r0, V.y));
     const hoop = (r, y, k) => revolve([[r - k, y - k], [r + k, y - k], [r + k, y + k], [r - k, y + k]], 192), post = openR + WALL / 2, foot = deckY + WALL_H - 0.2, onX = post - V.r0;
     add(mergeGeometries([hoop(V.r0 + 0.12, V.y - 0.14, 0.1), hoop(post - 1.3, V.y + yy(onX - 1.3) - 0.3, 0.08)].map(strip)), steel);
-    // the posts: one to every other blade, none in the landing; where the landing takes them the hoops carry on
-    const legs = V.angles.filter((a, i) => i % 2 === 0 && !(landing && wrap(a - landing[0] + 0.06) < wrap(landing[1] - landing[0]) + 0.12)), top = V.y + yy(onX - 1.3) - 0.3 - foot, L = Math.hypot(1.3, top);
+    // the posts: one to every other blade, none in the landing; there the hoops carry on
+    const legs = V.angles.filter((a, i) => i % 2 === 0 && !(landing && inArc(a, landing, 0.06))), top = V.y + yy(onX - 1.3) - 0.3 - foot, L = Math.hypot(1.3, top);
     add(around(strip(new THREE.CylinderGeometry(0.06, 0.085, L, 10).translate(0, L / 2, 0).rotateZ(Math.atan2(1.3, top))), steel, legs, post, foot)); }
 
-  const troughs = [{ name: 'opening', r0: openR + 0.2, r1: wallR - 0.2, y: deckY + WALL_H - 0.16, arc: landing ? wallArc : null }, { name: 'ring out', r0: R.r1 - 2.0, r1: R.r1 - 0.38, y: R.y0 + R.h - 0.43, arc: null },
-    { name: 'ring in', r0: R.r0 + 0.25, r1: R.r0 + 1.35, y: R.y0 + 1.27, arc: null }];
-  const footprints = [{ kind: 'ring', r0: R.r0, r1: R.r1, y0: R.y0, y1: R.y0 + R.h }, ...plan.pillars.map((a) => ({ kind: 'disc', x: R.pillarR * Math.cos(a), z: R.pillarR * Math.sin(a), r: 0.85, y0: deckY, y1: R.y0 })),
+  const troughs = [{ name: 'opening', r0: openR + 0.2, r1: wallR - 0.2, y: deckY + WALL_H - 0.16, arcs: landing ? [wallArc] : null }, { name: 'ring out', r0: R.r1 - 2.0, r1: R.r1 - 0.38, y: R.y0 + R.h - 0.43, arcs: null },
+    { name: 'ring in', r0: R.r0 + 0.25, r1: R.r0 + 1.35, y: R.y0 + 1.27, arcs: null }, { name: 'terrace', r0: E.b0 + 0.16, r1: E.b1 - 0.16, y: deckY + E.h - 0.12, arcs: plan.beds.map((a) => [a - E.half + 0.01, a + E.half - 0.01]) }];
+  const footprints = [{ kind: 'ring', r0: R.r0, r1: R.r1, y0: R.y0, y1: R.y0 + R.h }, ...plan.pillars.map((a) => ({ kind: 'box', x: R.pillarR * Math.cos(a), z: R.pillarR * Math.sin(a), hr: 0.8, ht: 0.25, a, y0: deckY, y1: R.y0 })),
     ...V.angles.map((a) => ({ kind: 'panel', a, r0: V.r0, r1: V.r1, half: TAU / V.n * V.cover / 2, y0: V.y, y1: V.y + V.tilt }))];
-  const seen = new Set(), dispose = () => group.traverse((o) => { if (o.isMesh) for (const x of [o.geometry, o.material]) if (!seen.has(x)) { seen.add(x); x.dispose(); } if (o.isInstancedMesh) o.dispose(); });
-  return { group, footprints, dispose, troughs, sunOn: (P) => test(P), info: { pillars: plan.pillars.length, bays: plan.rows.map((w) => w.open.length), panels: V.n } };
+  const dispose = () => { const seen = new Set(); group.traverse((o) => { if (!o.isMesh) return; for (const x of [o.geometry, o.material]) if (!seen.has(x)) { seen.add(x); x.dispose(); } if (o.isInstancedMesh) o.dispose(); }); };
+  return { group, footprints, dispose, troughs, sunOn: look.sunOn, look, info: { pillars: plan.pillars.length, bays: rows.map((w) => w.open.length), panels: V.n, posts: plan.posts.length, beds: plan.beds.length } };
 }
