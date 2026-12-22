@@ -1,0 +1,99 @@
+// app/home/world/areas/index.js: THE NINE AREAS, loaded one after another once the hub is up and drawing, so the open is no longer and no frame waits for them.
+// The plan of where they stand is plan.js; the ground under them is outside/land.js; what runs between them is links.js.
+//
+// AN AREA is areas/<name>/index.js with one export:
+//   export async function build(ctx, place, kit)  ->  { group, footprints, tick, dispose, stats }      (and, if it wants them: near, far, swap, setSun)
+//
+//   ctx     THREE, TSL       the hub's own three
+//           land             the ground: land.floorAt(x, z) its height in the world (inside a mouth in the rock: the floor of it), land.at, land.normalAt,
+//                            land.local(place) -> (x, z) => the height in the area's own frame, ready for a position's y
+//           light            the one sun and haze: light.lit(albedo, normal, P) and light.fog(colour, P) for a node material that lights itself, light.sunAt(P)
+//                            the share of the sun that gets past the rock, light.U the uniforms (toSun, sunCol, oSun, night, ...)
+//           water(opts)      a node material for a sheet of still or slow water that mirrors this sky: { colour, ripple, clear }
+//           sun()            { dir: Vector3 toward the sun, el: degrees, night: 0 to 1 }, now
+//           breathe()        await it inside any loop that runs longer than about 4 ms: it hands the frame back
+//           alive()          false once the hub is closed: stop
+//           others           what the areas before this one returned, by name
+//   place   the area's row in plan.js, whole
+//   kit     the shared kit (surfaces, loading, far versions), or null where there is none
+//
+//   group       everything, in the AREA'S OWN FRAME: the loader stands it on place (x, y, z) and turns its +z to the heading. Build round 0
+//   footprints  [{ x, z, w, d } or { x, z, r }] of what stands on the ground, own frame: the desert keeps its bushes and stones off them
+//   tick(dt, { camera, dist, sun })   each frame while the area is in reach; optional work only, well under a millisecond
+//   setSun(sun)   when the clock moves the sun (about once a minute): trackers, mirrors, lamps
+//   dispose()   frees what it made
+//   stats       { tris, draws, bytes } and whatever else its builder wants to read
+//
+// FAR AND NEAR. Leave `near` and `far` out and `group` is always shown. Otherwise put in `group` what every distance needs, and
+//   far     an Object3D: the cheap version, shown beyond `swap` metres from the footprint's middle (the plan's `swap` unless the area returns its own)
+//   near    an Object3D, or an async function that returns one: the full version, shown inside `swap`. A function is called the first time the camera comes
+//           within 1.35 x swap, so a hub that nobody leaves never pays for it. The far version stays until the near one is compiled and ready, and the
+//           way back out is 8 % further than the way in, so a camera on the line does not flicker.
+// Both are children the loader adds to `group`; do not add them yourself. Keep the two the same size and the same colour at the swap.
+//
+// AN AREA THAT FAILS (its file, its build or its compile) is left out with one console error that names it; the others and the hub carry on.
+import { AREAS, NAMES, yawOf } from './plan.js';
+export { NAMES };
+
+const HYST = 1.08, AHEAD = 1.35;
+
+// the areas' modules, named so a missing one fails alone
+const MODULES = {
+  solartower: () => import('./solartower/index.js'), solarfarm: () => import('./solarfarm/index.js'), nuclear: () => import('./nuclear/index.js'), base: () => import('./base/index.js'),
+  cave: () => import('./cave/index.js'), dam: () => import('./dam/index.js'), cliffs: () => import('./cliffs/index.js'), farms: () => import('./farms/index.js'), grandstand: () => import('./grandstand/index.js'),
+};
+// the order they come in: what the hub's own cameras see first
+export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'solarfarm', 'nuclear', 'cave', 'base'];
+
+// near, far or neither, for a distance: `was` is what is shown now ('near' or 'far')
+export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap * HYST : swap) ? 'near' : 'far'; }
+
+// loadAreas({ ctx, parent, compile, order, modules, kit }) -> { done, areas, settled(), tick(dt, camera), setSun(sun), dispose(), info() }
+//   compile(object)  makes an object's pipelines off-frame before it is shown; done resolves when every area is in or left out
+export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODULES, kit = null, plan = AREAS, onArea = null }) {
+  const areas = {}, failed = {}, pending = new Set();
+  let closed = false;
+  const fail = (name, e) => { if (closed) return; failed[name] = String(e && e.message || e); console.error(`the area "${name}" is left out: ${e && e.stack || e}`); };
+  // compiled before it is in the scene: parented for its place, but not visible to a frame
+  const ready = async (rec, obj) => { obj.visible = true; obj.updateMatrixWorld(true); await compile(obj); };
+
+  const one = async (name) => {
+    const place = plan[name]; if (!place) throw new Error(`no such place in the plan`);
+    const mod = await modules[name](); if (closed) return;
+    if (typeof mod.build !== 'function') throw new Error('its index.js exports no build()');
+    const r = await mod.build(ctx, place, kit);
+    if (!r || !r.group || !r.group.isObject3D) throw new Error('build() returned no group');
+    if (closed) { if (r.dispose) r.dispose(); return; }
+    const rec = { name, place, r, side: null, near: null, asked: false, swap: r.swap || place.swap };
+    const g = r.group; g.name = g.name || `area-${name}`; g.position.set(place.x, place.y, place.z); g.rotation.set(0, yawOf(place), 0); g.updateMatrixWorld(true);
+    try {
+      await ready(rec, g);
+      if (r.far) { g.add(r.far); await ready(rec, r.far); rec.side = 'far'; }
+      if (r.near && typeof r.near !== 'function') { g.add(r.near); await ready(rec, r.near); rec.near = r.near; r.near.visible = !r.far; rec.side = r.far ? 'far' : 'near'; }
+    } catch (e) { if (r.dispose) r.dispose(); throw e; }
+    if (closed) { if (r.dispose) r.dispose(); return; }
+    if (r.setSun) r.setSun(ctx.sun());
+    parent.add(g); areas[name] = rec; if (ctx.others) ctx.others[name] = r; if (onArea) onArea(rec);
+  };
+
+  const askNear = (rec) => { rec.asked = true;
+    const p = (async () => { try { const n = await rec.r.near(); if (closed || !n) return; n.visible = false; rec.r.group.add(n); n.updateMatrixWorld(true); await ready(rec, n); n.visible = false; rec.near = n; if (rec.r.setSun) rec.r.setSun(ctx.sun()); }
+      catch (e) { fail(`${rec.name} (near)`, e); } finally { pending.delete(p); } })();
+    pending.add(p); };
+
+  const done = (async () => { for (const name of order) { if (closed) return; try { await one(name); } catch (e) { fail(name, e); } await ctx.breathe(); } })();
+  const mid = new ctx.THREE.Vector3(), eye = new ctx.THREE.Vector3();
+  const tick = (dt, camera) => {
+    if (closed) return; eye.setFromMatrixPosition(camera.matrixWorld); const sun = ctx.sun();
+    for (const name in areas) { const rec = areas[name], { r, place } = rec, f = place.footprint; mid.set(f.cx || 0, 0, f.cz || 0).applyMatrix4(r.group.matrixWorld);
+      const dist = eye.distanceTo(mid); rec.dist = dist;
+      if (typeof r.near === 'function' && !rec.asked && dist < rec.swap * AHEAD) askNear(rec);
+      if (r.far || r.near) { let side = pickSide(dist, rec.swap, rec.side); if (side === 'near' && !rec.near) side = 'far'; if (side === 'far' && !r.far) side = rec.near ? 'near' : 'far';
+        rec.side = side; if (r.far) r.far.visible = side === 'far'; if (rec.near) rec.near.visible = side === 'near'; }
+      if (r.tick && !rec.dead) { try { r.tick(dt, { camera, dist, sun }); } catch (e) { rec.dead = true; console.error(`the area "${name}" stopped moving: ${e && e.stack || e}`); } } } };
+  const settled = async () => { await done; while (pending.size) await Promise.all([...pending]); };
+  const setSun = (sun) => { for (const name in areas) { const { r } = areas[name]; if (r.setSun) try { r.setSun(sun); } catch (e) { console.error(`the area "${name}" could not follow the sun: ${e && e.stack || e}`); } } };
+  const dispose = () => { closed = true; for (const name in areas) { const { r } = areas[name]; r.group.removeFromParent(); if (r.dispose) try { r.dispose(); } catch (e) { console.error(`the area "${name}" was not freed: ${e && e.stack || e}`); } delete areas[name]; } };
+  const info = () => ({ failed: { ...failed }, areas: Object.fromEntries(Object.entries(areas).map(([n, a]) => [n, { side: a.side, near: !!a.near, dist: a.dist && Math.round(a.dist), ...(a.r.stats || {}) }])) });
+  return { done, areas, settled, tick, setSun, dispose, info };
+}
