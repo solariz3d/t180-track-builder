@@ -169,7 +169,7 @@ export async function load({ timed }) {
   return timed('looks', async () => { const r = await fetch(HERE('../looks.json')); if (!r.ok) throw new Error(`looks.json: ${r.status}`); return r.json(); });
 }
 
-export async function build({ renderer, scene, camera, cars, N, looks, slot, slots, chosen, NO_LIGHTS, meshReach, slotReach, timed, cleanup, disposed, W, ringR }) {
+export async function build({ renderer, scene, camera, cars, N, looks, slot, slots, chosen, NO_LIGHTS, meshReach, slotReach, timed, cleanup, disposed, W, ringR, bays = null }) {
   THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());   // (from the core: this world's area lights)
   const lookOf = () => { const k = document.documentElement.dataset.theme || 'sigil'; return looks[k] ? k : LOOKS_FALLBACK; };
   let look = lookOf();
@@ -189,7 +189,7 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
 
   // ---- the ring: one slot per car the hub found, in its order (the core made the cars; the ring's size is this world's) ----
   const rr = ringR ?? ringRadius(N), gR = rr + 60;   // ringR (L365): a world that builds on og may stand the ring wider (the car park); og's own never sets it
-  W.ringR = rr;   // the ring's radius as drawn, for the measuring surface and the tests (ringlayout.frameAt's third argument)
+  W.ringR = rr; W.bays = bays;   // the ring's radius as drawn and its slots' own angles (null: evenly spaced), for the measuring surface and the tests (ringlayout.frameAt's and slotPhi's third argument)
   // the environment: each look's sky made into its PMREM once (envOf), and the node's value swapped at a look change, so no material is rebuilt
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envOf = (th) => th.env || (th.env = pmrem.fromEquirectangular(th.sky).texture);
@@ -239,7 +239,7 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
   };
   const deckGeo = new THREE.CylinderGeometry(R, R + 0.05, H, 160), rimGeo = new THREE.TorusGeometry(R + 0.03, 0.022, 12, 240).rotateX(Math.PI / 2);
   for (let i = 0; i < N; i++) {
-    const rec = slot(i, frameAt(slotPhi(i, N), N, rr)), { sg, turn, half } = rec;   // the core's record: its group placed at the frame, its turn group, the car's footprint
+    const rec = slot(i, frameAt(slotPhi(i, N, bays), N, rr)), { sg, turn, half } = rec;   // the core's record: its group placed at the frame, its turn group, the car's footprint
     const sl = buildSlot(THREE, { housing, dark }); sg.add(sl.group);
     const deck = new THREE.Mesh(deckGeo, deckFor(half)); deck.position.y = H / 2; turn.add(deck);
     // the rim stands still with the slot, not on the turning deck (round, so the turn never showed on it): three's material observer skips a
@@ -295,7 +295,7 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
     return { kinds: lightKinds, lit: litSlot, floor: on(groundMat), reach: slots.map((sl) => ({ deck: on(sl.turn.children[0].material), fixtures: sl.reach.some((m) => m !== sl.turn.children[0] && on(m.material)), car: !!sl.placed && sl.placed.children.some((mesh) => on(mesh.material)), placed: !!sl.placed })), others }; };
 
   // ---- the glide (the camera is the core's; its place, its FOV and the glide's state are this world's) ----
-  let phi = slotPhi(chosen(), N), dolly = 0, fov = GLIDE.FOV_BASE, fovV = 0, seg = null, phiPrev = phi, phiVel = 0, lightPhase = 'on', lightT = 0, fadeFrom = 1;
+  let phi = slotPhi(chosen(), N, bays), dolly = 0, fov = GLIDE.FOV_BASE, fovV = 0, seg = null, phiPrev = phi, phiVel = 0, lightPhase = 'on', lightT = 0, fadeFrom = 1;
   const camR = Math.hypot(...toWorld(frameAt(0, N, rr), CAM_LOCAL).filter((_, k) => k !== 1)) || 1;
   const placeCamera = () => {
     const f = frameAt(phi, N, rr), p = toWorld(f, CAM_LOCAL), tg = toWorld(f, TARGET_LOCAL), d = new THREE.Vector3(p[0] - tg[0], p[1] - tg[1], p[2] - tg[2]).normalize();
@@ -307,7 +307,7 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
     : GLIDE.CURVE === 'minjerk' ? w * w * w * (10 - 15 * w + 6 * w * w) : Math.pow(w, k) / (Math.pow(w, k) + Math.pow(1 - w, k)));
   const sin2 = (x) => Math.pow(Math.sin(x), 2);
   const go = (i) => {   // glide to slot i (the core has wrapped i and set chosen after): from rest with the anticipation; mid-glide, a retarget from where and how fast it is
-    const target = phi + shortest(phi, slotPhi(i, N)), nSlots = Math.max(1, Math.round(Math.abs(target - phi) / step));
+    const target = phi + shortest(phi, slotPhi(i, N, bays)), nSlots = Math.max(1, Math.round(Math.abs(target - phi) / step));
     const arc = Math.abs(target - phi) * camR;   // L365: the camera's path, m
     const T = GLIDE.LAW === 'arc' ? Math.min(GLIDE.T_MAX, GLIDE.T1 * Math.pow(arc / GLIDE.ARC_REF, GLIDE.T_EXP)) : Math.min(GLIDE.T_MAX, GLIDE.T1 + GLIDE.T_PER_SLOT * (nSlots - 1)), moving = !!seg;
     seg = { phi0: phi, phi1: target, v0: moving ? phiVel : 0, T, t: 0, antic: moving ? 0 : GLIDE.ANTIC, dolly0: dolly };
@@ -315,7 +315,7 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
     // went dark in one frame), and a change while it was still coming up fades from there, never back up; a change while it goes down lets it go on
     if (lightPhase === 'on' || lightPhase === 'up') { lightPhase = 'down'; lightT = 0; fadeFrom = power.value; }
   };
-  const cut = (i) => { phi = slotPhi(i, N); seg = null; dolly = 0; setLit(i); setPower(1); lightPhase = 'on'; };   // reduced motion: there at once, lit (the core set chosen)
+  const cut = (i) => { phi = slotPhi(i, N, bays); seg = null; dolly = 0; setLit(i); setPower(1); lightPhase = 'on'; };   // reduced motion: there at once, lit (the core set chosen)
   const tick = (dt) => {   // the glide, the FOV spring and the lights; the core turns the car, then place() puts the camera
     if (mirror) mirror.tick();   // the cars made ready since the last frame join the mirror
     if (seg) {
