@@ -1,0 +1,28 @@
+{
+  "area": "kit",
+  "caps": {"fileBytes":30000000,"videoBytes":30000000},
+  "files": [
+    {"file":"surfaces.json","source":"made here","licence":"own","author":"T-180"},
+    {"file":"sandstone_c.dds","source":"https://ambientcg.com/a/Rock029","licence":"CC0-1.0","author":"ambientCG"},
+    {"file":"sandstone_n.dds","source":"https://ambientcg.com/a/Rock029","licence":"CC0-1.0","author":"ambientCG"},
+    {"file":"sand_c.dds","source":"https://polyhaven.com/a/red_sand","licence":"CC0-1.0","author":"Rohit Seervi"},
+    {"file":"sand_n.dds","source":"https://polyhaven.com/a/red_sand","licence":"CC0-1.0","author":"Rohit Seervi"},
+    {"file":"gravel_c.dds","source":"https://polyhaven.com/a/gravelly_sand","licence":"CC0-1.0","author":"Dario Barresi"},
+    {"file":"gravel_n.dds","source":"https://polyhaven.com/a/gravelly_sand","licence":"CC0-1.0","author":"Dario Barresi"},
+    {"file":"clay_c.dds","source":"https://polyhaven.com/a/mud_cracked_dry_03","licence":"CC0-1.0","author":"Dario Barresi, Dimitrios Savva"},
+    {"file":"clay_n.dds","source":"https://polyhaven.com/a/mud_cracked_dry_03","licence":"CC0-1.0","author":"Dario Barresi, Dimitrios Savva"},
+    {"file":"concrete_c.dds","source":"https://polyhaven.com/a/wood_textured_concrete","licence":"CC0-1.0","author":"Dimitrios Savva"},
+    {"file":"concrete_n.dds","source":"https://polyhaven.com/a/wood_textured_concrete","licence":"CC0-1.0","author":"Dimitrios Savva"},
+    {"file":"steel_c.dds","source":"https://ambientcg.com/a/Rust007","licence":"CC0-1.0","author":"ambientCG"},
+    {"file":"steel_n.dds","source":"https://ambientcg.com/a/Rust007","licence":"CC0-1.0","author":"ambientCG"},
+    {"file":"painted_c.dds","source":"https://polyhaven.com/a/green_metal_rust","licence":"CC0-1.0","author":"Rob Tuytel"},
+    {"file":"painted_n.dds","source":"https://polyhaven.com/a/green_metal_rust","licence":"CC0-1.0","author":"Rob Tuytel"},
+    {"file":"asphalt_c.dds","source":"https://polyhaven.com/a/asphalt_01","licence":"CC0-1.0","author":"Dario Barresi, Charlotte Baglioni"},
+    {"file":"asphalt_n.dds","source":"https://polyhaven.com/a/asphalt_01","licence":"CC0-1.0","author":"Dario Barresi, Charlotte Baglioni"},
+    {"file":"adobe_c.dds","source":"https://polyhaven.com/a/clay_plaster","licence":"CC0-1.0","author":"Amal Kumar"},
+    {"file":"adobe_n.dds","source":"https://polyhaven.com/a/clay_plaster","licence":"CC0-1.0","author":"Amal Kumar"},
+    {"file":"timber_c.dds","source":"https://polyhaven.com/a/old_planks_02","licence":"CC0-1.0","author":"Rob Tuytel"},
+    {"file":"timber_n.dds","source":"https://polyhaven.com/a/old_planks_02","licence":"CC0-1.0","author":"Rob Tuytel"},
+    {"file":"tank.glb","source":"tools/blender/kit/","licence":"own","author":"T-180"}
+  ]
+}
