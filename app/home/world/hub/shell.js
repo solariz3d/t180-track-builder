@@ -59,7 +59,8 @@ export function build(ctx, S, mats) {
     const deep = under.mul(smoothstep(0, 6, float(R.r1).sub(r))), shut = float(1).sub(under.mul(0.3)).sub(deep.mul(0.32)).mul(float(1).sub(under.mul(fallTo(0, 0.9, float(R.y0).sub(P.y))).mul(0.3)));   // how much of the sky the overhang takes
     const sky = vec3(0.9, 0.96, 1.06).mul(uAmb).mul(SKY).mul(N.y.mul(0.3).add(0.7)).mul(shut);
     const sand = sunCol.mul(vec3(0.95, 0.78, 0.62)).mul(max(toSun.y, 0)).mul(N.y.mul(-0.5).add(0.5)).mul(0.7).mul(float(1).sub(deep.mul(0.5)));
-    const gx = P.x.mul(Math.cos(G.a)).add(P.z.mul(Math.sin(G.a))), gz = abs(P.z.mul(Math.cos(G.a)).sub(P.x.mul(Math.sin(G.a)))), door = smoothstep(S.edge - 3, S.edge + 2, gx).mul(fallTo(7, 9, gz));
+    const gx = P.x.mul(Math.cos(G.a)).add(P.z.mul(Math.sin(G.a))), gz = abs(P.z.mul(Math.cos(G.a)).sub(P.x.mul(Math.sin(G.a)))), out = N.x.mul(Math.cos(G.a)).add(N.z.mul(Math.sin(G.a)));
+    const door = smoothstep(S.edge - 3, S.edge + 2, gx).mul(fallTo(7, 7.4, gz)).mul(fallTo(G.lintelY0 + 0.1, G.lintelY0 + 0.3, P.y)).mul(fallTo(0.1, 0.6, out));   // the lintel's line lights the way through, not the faces turned to the desert
     const lamp = vec3(...LAMP).mul(under.mul(pow(max(float(1).sub(float(R.y0).sub(P.y).div(5.5)), 0), float(2))).mul(0.8).add(door.mul(0.5))).mul(night).mul(0.6).mul(N.y.mul(0.2).add(0.8));
     return alb.mul(sky.add(sand).add(lamp).add(sunCol.mul(SUN_I).mul(max(dot(N, toSun), 0)).mul(sunAt(P.add(N.mul(0.05)))))); };
   const outside = (alb) => { const m = own(basic()); m.colorNode = Fn(() => { const P = positionWorld, N = facing(P); return haze(light(alb(P, N), P, N), P); })(); return m; };
