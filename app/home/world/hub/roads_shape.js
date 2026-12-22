@@ -1,12 +1,14 @@
 // app/home/world/hub/roads_shape.js: THE DRIVE'S SHAPE, for any hubSizes(N). No three.js and no DOM: app/test/hub-roads.test.js reads it back in node.
 //
-//   roadShape(S) -> { drive, concrete, rail, light, fins, outline }
+//   roadShape(S) -> { drive, concrete, rail, light, fins, corners, outline }
 //     drive      THE DRIVEN SURFACE, one mesh whose neighbours share their vertices from the sand to the roof: the path, the gate's mouth, the loop, the way
 //                in's mouth, the S-bend, the spiral, the landing. { pos, nor, lane, idx } (y up, every triangle faces up). lane, four numbers a point, for the paint: metres to the
 //                nearest edge, metres off the lane's middle, metres along it, and 1 where it is one lane and 0 where two meet
 //     concrete   what holds it: the kerbs and walls, the spiral's soffit, its foot down to the floor, the fins under it. { pos, nor, uv, idx }; uv in metres
 //     rail       the handrail on the spiral's walls and its posts; light: the lit line at the walls' foot, on the lane's side. { pos, nor, idx }
 //     fins       [{ a, r, hr, ht, y1 }]: the uprights under the spiral, as sizes.js's footprint boxes have them
+//     corners    the mouths' four rounded corners, exactly: [{ x, z, R, rim: [x, z], lane: [x, z] }], the circle's middle and radius, and the unit vectors from it to
+//                where the corner leaves the loop's rim and where it meets the lane's edge
 //     outline    the drive's two edges as lines of points [x, y, z]: `outer` (the path's two sides and the loop's rim between them) and `inner` (the rest).
 //                Each is closed by the drive's end: the path's in the sand, the landing's on the opening's edge
 //
@@ -19,7 +21,7 @@ import { TAU, wrap } from './sizes.js';
 const K = 13, KR = 9;                            // points across a lane; across the loop
 const DS = 0.3, DS_RIM = 0.6, DS_PATH = 2.5, FIRST = 0.6;     // m between rows: on a bend or the spiral, along the loop's rim, along the path in the desert
 const R_OUT = 4.4, R_IN = 4.55;                  // m: the mouths' corners, at the gate and at the way in: a turn of 8 m on the centre line leaves them
-export const RUN = 20;                           // m: the path comes down from the hub's floor to the sand over its last RUN metres
+export const FALL = { from: 2, over: 20 };       // m: the path comes down from the hub's floor to the sand from this far outside the gate, over this length; then it lies in the sand
 export const SLAB = 0.32;                        // m: the spiral's thickness
 export const KERB_H = 0.12, FLUSH = 0.015;       // m: a kerb; the flush band along the bays' side of the loop, which cars roll over
 export const WALL_H = 0.9, RAIL_UP = 0.22;       // m: the spiral's walls; the rail above them
@@ -54,6 +56,9 @@ export function roadShape(S) {
   };
   const gm = mouth(gate.a, loop.r1, gate.pathHalf, R_OUT, 1), wm = mouth(wayIn.a, loop.r0, wayIn.half, R_IN, -1);
 
+  const rounds = [[gm, gate.a, loop.r1, gate.pathHalf, R_OUT, 1], [wm, wayIn.a, loop.r0, wayIn.half, R_IN, -1]].flatMap(([m, a, r, half, R, out]) => [-1, 1].map((s) => { const [x, z] = at(a, m.along, s * (half + R)), l = Math.hypot(x, z);
+    return { x, z, R, rim: [-out * x / l, -out * z / l], lane: at(a, 0, -s) }; }));
+
   // the loop: rows at every angle a mouth has a point on, and between them no more than DS_RIM apart
   // (inside a mouth the rim has the mouth's points and no others: one more would lie on the mouth's edge with nothing to join it)
   const marks = [...gm.rim, ...wm.rim].map((a) => wrap(a - gate.a)).sort((p, q) => p - q), angles = [], inMouth = (d) => [gm, wm].some((m, i) => { const o = wrap(gate.a + d - (i ? wayIn.a : gate.a) + Math.PI) - Math.PI; return Math.abs(o) < m.beta; });
@@ -61,16 +66,17 @@ export function roadShape(S) {
   // the metres from a point to the nearest corner of either mouth (its lane's two edges and the rim on both sides of it)
   const corners = [[gm, gate.a, 1], [wm, wayIn.a, -1]].map(([m, a, out]) => { const e = [m.rows.map((q) => q[0]), m.rows.map((q) => q[K - 1])]; for (const [i, s] of [[0, -1], [1, 1]]) { const r = out > 0 ? loop.r1 : loop.r0;
     for (let j = 0; j <= 12; j++) { const w = a + s * (m.beta + j * 0.5 / r); e[i].push([r * Math.cos(w), r * Math.sin(w)]); }
-    for (let j = 1; j <= 12; j++) e[i].push(at(a, m.along + out * j * 0.5, s * (out > 0 ? gate.pathHalf : wayIn.half))); } return e.flat(); });
-  const toCorner = (i, x, z) => Math.min(...corners[i].map((q) => Math.hypot(q[0] - x, q[1] - z)));
+    for (let j = 1; j <= 12; j++) e[i].push(at(a, m.along + out * j * 0.5, s * (out > 0 ? gate.pathHalf : wayIn.half))); } return [[...e[0].slice(m.rows.length, -12).reverse(), ...e[0].slice(0, m.rows.length), ...e[0].slice(-12)], [...e[1].slice(m.rows.length, -12).reverse(), ...e[1].slice(0, m.rows.length), ...e[1].slice(-12)]]; });
+  const toCorner = (i, x, z) => { let best = Infinity; for (const e of corners[i]) for (let j = 0; j + 1 < e.length; j++) { const [p, q] = [e[j], e[j + 1]], dx = q[0] - p[0], dz = q[1] - p[1], t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz)));
+    best = Math.min(best, Math.hypot(p[0] + t * dx - x, p[1] + t * dz - z)); } return best; };
   const mouthOf = (d) => [gm, wm].findIndex((m, i) => Math.abs(wrap(gate.a + d - (i ? wayIn.a : gate.a) + Math.PI) - Math.PI) < m.beta + 1e-9);
   const ring = angles.map((d) => { const a = gate.a + d, c = Math.cos(a), s = Math.sin(a); return Array.from({ length: KR }, (_, k) => { const r = loop.r0 + loop.width * k / (KR - 1), m = mouthOf(d), far = m === 0 ? r - loop.r0 : m === 1 ? loop.r1 - r : Math.min(r - loop.r0, loop.r1 - r);
     return put(r * c, 0, r * s, undefined, [m < 0 ? far : Math.min(far, toCorner(m, r * c, r * s)), r - loop.rc, wrap(d) * loop.rc, m < 0 ? 1 : 0]); }); });
   ring.forEach((row, i) => join(row, ring[(i + 1) % ring.length]));
   const rimIds = (list, k) => list.map((a) => { const d = wrap(a - gate.a), i = angles.findIndex((x) => Math.abs(x - d) < 1e-12 || Math.abs(x - d) > TAU - 1e-12); if (i < 0) throw new Error('roads: a mouth point is not on the rim'); return ring[i][k]; });
 
-  // from the gate's mouth out along the path, the last RUN metres down to the sand
-  const pathY = (d) => S.sand * smooth((d - (S.flatR - RUN)) / RUN), pathN = (d) => { const g = (pathY(d + 0.01) - pathY(d - 0.01)) / 0.02, l = Math.hypot(1, g); return [-g * Math.cos(gate.a) / l, 1 / l, -g * Math.sin(gate.a) / l]; };
+  // from the gate's mouth out along the path, down to the sand just outside the gate
+  const pathY = (d) => S.sand * smooth((d - gate.r1 - FALL.from) / FALL.over), pathN = (d) => { const g = (pathY(d + 0.01) - pathY(d - 0.01)) / 0.02, l = Math.hypot(1, g); return [-g * Math.cos(gate.a) / l, 1 / l, -g * Math.sin(gate.a) / l]; };
   const gateRows = [rimIds(gm.rim, KR - 1), ...gm.rows.map((row, i) => row.map(([x, z], k) => put(x, 0, z, undefined, [toCorner(0, x, z), us[k] * gate.pathHalf, gm.along, (i + 1) / gm.rows.length])))];
   { const len = S.flatR - gm.along, n = Math.ceil(len / DS_PATH); for (let i = 1; i <= n; i++) { const d = gm.along + len * i / n; gateRows.push(us.map((u) => put(...((q) => [q[0], pathY(d), q[1]])(at(gate.a, d, u * gate.pathHalf)), pathN(d), [(1 - Math.abs(u)) * gate.pathHalf, u * gate.pathHalf, d, 1]))); } }
   for (let i = 0; i + 1 < gateRows.length; i++) join(gateRows[i], gateRows[i + 1]);
@@ -114,7 +120,7 @@ export function roadShape(S) {
   /** A kerb or wall along an edge: rises H[i] over it, `kerb` wide, its top's inner corner eased, its outer face down to low[i]. */
   const along = (pts, away, H, low) => {
     const N = sides(pts, away), run = [0]; for (let i = 1; i < pts.length; i++) run.push(run[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]));
-    const line = (out, up, n, v) => pts.map((p, i) => { const e = Math.min(0.03, H[i] / 2), o = out === 'e' ? e : out, y = p[1] + (up === 'top' ? H[i] : up === 'ease' ? H[i] - e : up); const m = N[i];
+    const line = (out, up, n, v) => pts.map((p, i) => { const e = Math.max(0.002, Math.min(0.03, H[i] / 2)), o = out === 'e' ? e : out, y = p[1] + (up === 'top' ? H[i] : up === 'ease' ? H[i] - e : up); const m = N[i];
       return { p: [p[0] + m[0] * o, up === 'low' ? low[i] : y, p[2] + m[2] * o], n: n(m), uv: [run[i], v === undefined ? (up === 'low' ? low[i] : y) : v] }; });
     const inn = (m) => [-m[0], 0, -m[2]], up = () => [0, 1, 0], ease = (m) => [-m[0] * Math.SQRT1_2, Math.SQRT1_2, -m[2] * Math.SQRT1_2], out = (m) => m;
     strip(C, line(0, -0.02, inn), line(0, 'ease', inn)); strip(C, line(0, 'ease', ease), line('e', 'top', ease));
@@ -126,7 +132,7 @@ export function roadShape(S) {
   const under = S.sand - 0.02, flat = (pts) => pts.map(() => under);
 
   // the outer edge: a kerb round the loop and through the gate, sinking into the ground a little outside it
-  { const rOut = gate.r1 + 3, keep = outline.outer.filter((p) => Math.hypot(p[0], p[2]) <= rOut + 6), H = keep.map((p) => FLUSH + (KERB_H - FLUSH) * smooth((rOut + 5 - Math.hypot(p[0], p[2])) / 4)); along(keep, 1, H, flat(keep)); }
+  { const end = gate.r1 + FALL.over - 4, keep = outline.outer.filter((p) => Math.hypot(p[0], p[2]) <= end), H = keep.map((p) => -0.02 + (KERB_H + 0.02) * smooth((end - 2 - Math.hypot(p[0], p[2])) / 8)); along(keep, 1, H, flat(keep)); }
   // the bays' side of the loop: a flush band; it rises to a kerb round the way in's corners, and on to the spiral's walls
   const wallH = (s) => KERB_H + (WALL_H - KERB_H) * smooth((s + 1) / 7);              // from a kerb at the spiral's foot to a wall where the lane is half a metre up
   const nearIn = (p) => Math.hypot(p[0], p[2]) < loop.r0 - 0.6;
@@ -172,5 +178,5 @@ export function roadShape(S) {
     const foot = rowS.findIndex((s) => s !== null && wallH(s) > 0.3), lit = (up) => w.pts.slice(foot).map((p, i) => { const m = w.N[foot + i]; return { p: [p[0] - m[0] * 0.006, p[1] + up, p[2] - m[2] * 0.006], n: [-m[0], 0, -m[2]] }; });
     strip(G, lit(0.10), lit(0.135));
   }
-  return { drive: { pos, nor, lane, idx }, concrete: C, rail: R, light: G, fins, outline };
+  return { drive: { pos, nor, lane, idx }, concrete: C, rail: R, light: G, fins, corners: rounds, outline };
 }

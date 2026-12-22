@@ -31,7 +31,7 @@ function reader(m) {
 /** The whole way from the desert to the roof, every 0.1 m of it: [x, z, heading, height it should have]. */
 function theWay(S) {
   const a0 = S.gate.loopA, a1 = S.wayIn.loopA, arc = (r, p, q) => ({ kind: 'arc', x: 0, z: 0, r, a0: p, a1: q }), P = S.spiral, l = P.landing.path[0];
-  const legs = [[S.gate.path, (x, z) => (Math.hypot(x, z) > S.flatR - R.RUN ? null : 0)], [[arc(S.loop.rc, a0, a0 + Z.wrap(a1 - a0))], () => 0], [S.wayIn.path, () => 0],
+  const legs = [[S.gate.path, (x, z) => (Math.hypot(x, z) > S.gate.r1 + R.FALL.from ? null : 0)], [[arc(S.loop.rc, a0, a0 + Z.wrap(a1 - a0))], () => 0], [S.wayIn.path, () => 0],
     [[arc(P.rc, S.wayIn.footA, P.landing.a)], null], [[l], () => S.deckY]], out = [];
   for (const [path, y] of legs) for (const [x, z, h] of Z.laneAt(path, 0.1)) out.push([x, z, h, y ? y(x, z) : P.y]);
   // the spiral's height goes by the distance along it, not by the place (its start and its end stand one over the other)
@@ -102,4 +102,12 @@ test('kerbs, walls and fins: none in a lane or a bay, and head room under all of
       if (r < S.loop.r0 - 5 && inWay(x, z) < half - 0.002) assert.fail(`${n} cars: concrete in the way in at ${[x, y, z]}`);
       for (const b of S.bays) assert.ok(Math.hypot(x - S.rr * Math.cos(b), z - S.rr * Math.sin(b)) > Z.BAY.floorR, `${n} cars: concrete on a bay's floor at ${[x, y, z]}`); }
     assert.ok(fins.length > 8, `${n} cars: ${fins.length} fins`); }
+});
+test('the part builds to its contract: a group, footprints the sun\'s maps can read, and a dispose', async () => {
+  const T = await import('../vendor/three/build/three.tsl.js'), THREE = await import('../vendor/three/build/three.webgpu.js'), { build } = await import('../home/world/hub/roads.js'), v = T.vec3(1, 1, 1), one = T.float(1);
+  const mats = { toSun: v, sunCol: v, uAmb: one, uDay: one, haze: (c) => c, concrete: () => v, basic: () => new THREE.MeshBasicNodeMaterial(), sun: { lightOf: (a) => a, air: () => v, facing: () => v } };   // the light is the room's; here only its shape
+  const S = Z.hubSizes(7), b = build({}, S, mats), num = (o, ks) => ks.every((k) => Number.isFinite(o[k])); assert.ok(b.group.isGroup && b.group.children.length >= 4);
+  assert.ok(b.footprints.length > 20); for (const f of b.footprints) { assert.ok(num(f, ['y0', 'y1']) && f.y1 > f.y0, JSON.stringify(f)); assert.ok(f.kind === 'ring' ? num(f, ['r0', 'r1', 'a0', 'a1']) : f.kind === 'box' && num(f, ['x', 'z', 'hr', 'ht', 'a']), JSON.stringify(f)); }
+  for (const o of b.group.children) for (const [k, a] of Object.entries(o.geometry.attributes)) assert.ok(a.array.every(Number.isFinite), `${o.name}: a ${k} that is not a number`);
+  let freed = 0; for (const o of b.group.children) o.geometry.addEventListener('dispose', () => freed++); b.dispose(); assert.equal(freed, b.group.children.length);
 });
