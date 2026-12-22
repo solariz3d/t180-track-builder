@@ -1,52 +1,40 @@
-// hub-roads-probe.cjs (work in progress): node tools/hub-roads-probe.cjs. One turn of the hub's spiral through src/geom's own path and mesh code:
-// does it fold, does it climb one floor, and how fast does the grade change within a wheelbase?
-// Read so far (centre line 16.2 m, lane 6.9 m, one floor 7.85 m, ends 3.6 m): 0 folds, least margin 0.787, grade 7.995%, inside edge 10.16%.
-// Ends as one smooth curve (kind 'one') change the grade 3.73% in a 3.43 m wheelbase, half-grade ends 4.00%, for the same height. The smooth curve is
-// the choice; it runs 1.8 m past the turn at each end.
-// NEXT, not laid yet: the S-bend from the loop to the spiral's foot (two 8 m centre-line radii by sums, ring of cars at 30 m and at the radii for 14 and 18
-// cars); the landing on to the roof; then roads.js, the flat junctions sharing their edge vertices with the ribbons.
+// hub-roads-probe.cjs: node tools/hub-roads-probe.cjs [N ...]. The hub's drive (off the loop, the S-bend, the spiral, the landing) laid through the
+// builder's own path and mesh code, from hub/sizes.js: does it fold, where does it end, how steep is it? app/test/hub-roads.test.js reads the same lay.
 'use strict';
-const R = '../src/geom/';
-const { buildPath } = require(R + 'path.js');
-const { buildMesh } = require(R + 'mesh.js');
-const LANE = 6.9, FLOOR = 7.85, WB = 3.43;
-const prof = (w) => ({ font: 'flat', u: [-w / 2, 0, w / 2], psi: [0, 0, 0], material: 'ROAD' });
+const path = require('path'), { pathToFileURL } = require('url');
+const { buildPath } = require('../src/geom/path.js');
+const { buildMesh } = require('../src/geom/mesh.js');
 
-// grade changes are [plan centre along the turn, from, to, plan length]; between them the grade holds. A curve inside the turn is cut into short
-// pieces, because k runs straight between a piece's ends while a circle in plan needs k = cos(pitch) / rc
-function segs(rc, g, e, c, kind) {
-  const turn = 2 * Math.PI * rc, G = Math.atan(g), H = Math.atan(g / 2);
-  const ch = kind === 'half'
-    ? [[0, 0, H, c], [e, H, G, c], [turn - e, G, H, c], [turn, H, 0, c]]
-    : [[e / 2, 0, G, 2 * e], [turn - e / 2, G, 0, 2 * e]];
-  const out = []; let x = -8, id = 0;
-  const push = (plan, a, b) => {
-    const cosAvg = Math.abs(b - a) < 1e-12 ? Math.cos(a) : (Math.sin(b) - Math.sin(a)) / (b - a), length = plan / cosAvg;
-    out.push({ id: 's' + id++, kind: 'road', length, k0: Math.cos(a) / rc, k1: Math.cos(b) / rc, kp0: (b - a) / length, kp1: (b - a) / length, profile: prof(LANE) });
-  };
-  for (const [at, a, b, len] of ch) {
-    push(at - len / 2 - x, a, a); const n = 8;
-    for (let i = 0; i < n; i++) push(len / n, a + (b - a) * i / n, a + (b - a) * (i + 1) / n);
-    x = at + len / 2;
-  }
-  push(turn + 8 - x, 0, 0);
-  return out;
+/** The drive's centre line as the builder's segments: { segs, start: [x, z], heading } from the loop's centre line to the opening's edge. */
+function segments(S) {
+  const W = S.spiral.width, prof = { font: 'flat', u: [-W / 2, 0, W / 2], psi: [0, 0, 0], material: 'ROAD' }, segs = [], rc = S.spiral.rc;
+  const push = (length, k0, k1 = k0, kp = 0) => segs.push({ id: 's' + segs.length, kind: 'road', length, k0, k1, kp0: kp, kp1: kp, profile: prof });
+  const [off, straight, on] = S.wayIn.path, arcLen = (a) => a.r * Math.abs(a.a1 - a.a0);
+  // seen from above with x to the right and z down, the drive turns the way the angle grows, which is a turn to the RIGHT in the builder's frame (+k is left)
+  push(arcLen(off), -1 / off.r); push(Math.hypot(straight.x1 - straight.x0, straight.z1 - straight.z0), 0); push(arcLen(on), 1 / on.r);
+  const s0 = (S.wayIn.footA - S.spiral.a0) * rc, s1 = (S.spiral.landing.a - S.spiral.a0) * rc, turn = S.spiral.turn, y = S.spiral.y;
+  const g = (s) => Math.atan((y(s + 1e-5) - y(s - 1e-5)) / 2e-5), { before: b, after: c } = S.spiral;
+  const cuts = [s0, -b, ...Array.from({ length: 16 }, (_, i) => -b + (b + c) * (i + 1) / 16), ...Array.from({ length: 17 }, (_, i) => turn - c + (b + c) * i / 16), s1];
+  for (let i = 0; i + 1 < cuts.length; i++) { const p = g(cuts[i]), q = g(cuts[i + 1]), plan = cuts[i + 1] - cuts[i]; if (plan < 1e-9) continue;
+    const L = plan / (Math.abs(q - p) < 1e-9 ? Math.cos(p) : (Math.sin(q) - Math.sin(p)) / (q - p)); push(L, -Math.cos(p) / rc, -Math.cos(q) / rc, (q - p) / L); }
+  const l = S.spiral.landing.path[0]; push(Math.hypot(l.x1 - l.x0, l.z1 - l.z0), 0);
+  const a = off.a0, start = [off.x + off.r * Math.cos(a), off.z + off.r * Math.sin(a)];
+  return { segs, start, heading: a + Math.PI / 2 };
 }
-const riseOf = (...a) => { const s = buildPath(segs(...a), { step: 0.25 }).samples; return s[s.length - 1].pos[1] - s[0].pos[1]; };
-function solve(rc, e, c, kind) { let lo = 0.03, hi = 0.2; for (let i = 0; i < 45; i++) { const m = (lo + hi) / 2; riseOf(rc, m, e, c, kind) < FLOOR ? lo = m : hi = m; } return (lo + hi) / 2; }
-const p = (x) => (100 * x).toFixed(4) + '%';
-if (require.main === module) {
-  for (const [rc, e, c, kind] of [[16.2, 3.6, 1, 'half'], [16.2, 3.6, 1, 'one'], [16.2, 4.0, 1, 'half']]) {
-    const g = solve(rc, e, c, kind), S = segs(rc, g, e, c, kind), path = buildPath(S, { step: 0.25 }), sm = path.samples;
-    const m = buildMesh(path, S, { chordErr: 0.001, maxAcross: 0.9 });
-    let least = Infinity, drift = 0; const x0 = sm[0].pos;
-    // centre of the turn from the first sample: L is the left of the direction of travel, and the turn is to the left
-    const C = [x0[0] + sm[0].L[0] * rc, x0[2] + sm[0].L[2] * rc];
-    for (const q of sm) { least = Math.min(least, 1 - (q.kvec[0] * q.L[0] + q.kvec[1] * q.L[1] + q.kvec[2] * q.L[2]) * LANE / 2); drift = Math.max(drift, Math.abs(Math.hypot(q.pos[0] - C[0], q.pos[2] - C[1]) - rc)); }
-    const y = [], st = []; let run = 0; sm.forEach((q, i) => { if (i) run += Math.hypot(q.pos[0] - sm[i - 1].pos[0], q.pos[2] - sm[i - 1].pos[2]); st.push(run); y.push(Math.tan(Math.asin(q.T[1]))); });
-    let ch = 0, gm = 0; for (let i = 0; i < st.length; i++) { gm = Math.max(gm, y[i]); for (let j = i; j < st.length && st[j] - st[i] <= WB; j++) ch = Math.max(ch, Math.abs(y[j] - y[i])); }
-    const folds = (m.report && m.report.folds) || m.folds;
-    console.log(JSON.stringify({ rc, end: e, kind, grade: p(g), maxGrade: p(gm), changePerWheelbase: p(ch), insideEdgeGrade: p(g * rc / (rc - LANE / 2)), folds: folds && folds.length, leastMargin: least.toFixed(4), planDriftMm: (drift * 1000).toFixed(4), rise: riseOf(rc, g, e, c, kind).toFixed(6), stations: sm.length, meshKeys: Object.keys(m) }));
-  }
+/** The same drive laid: the path's samples in the hub's own axes, the mesh's fold list, the least fold margin. */
+function lay(S) {
+  const { segs, start, heading } = segments(S), P = buildPath(segs, { step: 0.25 }), m = buildMesh(P, segs, { chordErr: 0.001, maxAcross: 0.9 });
+  // the builder starts at the origin going +z with left = +x: turned so +z lies along the heading and right lies the way the angle grows
+  const f = [Math.cos(heading), Math.sin(heading)], o = P.samples[0].pos, right = [-f[1], f[0]];
+  const at = P.samples.map((q) => { const F = q.pos[2] - o[2], R = -(q.pos[0] - o[0]); return [start[0] + f[0] * F + right[0] * R, q.pos[1] - o[1], start[1] + f[1] * F + right[1] * R]; });
+  let margin = Infinity; const h = S.spiral.width / 2;
+  for (const q of P.samples) { const c = q.kvec[0] * q.L[0] + q.kvec[1] * q.L[1] + q.kvec[2] * q.L[2]; margin = Math.min(margin, 1 - Math.abs(c) * h); }
+  return { at, folds: m.folds, margin, grade: Math.max(...P.samples.map((q) => Math.tan(Math.asin(q.T[1])))) };
 }
-module.exports = { segs, solve };
+if (require.main === module) import(pathToFileURL(path.join(__dirname, '../app/home/world/hub/sizes.js'))).then(({ hubSizes }) => {
+  for (const N of (process.argv.slice(2).length ? process.argv.slice(2).map(Number) : [1, 2, 7, 14, 18, 24, 40])) {
+    const S = hubSizes(N), r = lay(S), e = r.at[r.at.length - 1], l = S.spiral.landing.path[0];
+    console.log(`N ${N}: folds ${r.folds.length}, least margin ${r.margin.toFixed(3)}, steepest ${(100 * r.grade).toFixed(3)} %, ends ${(1000 * Math.hypot(e[0] - l.x1, e[2] - l.z1)).toFixed(2)} mm off in plan, ${(1000 * (e[1] - S.deckY)).toFixed(2)} mm in height, ${r.at.length} stations`);
+  }
+});
+module.exports = { segments, lay };
