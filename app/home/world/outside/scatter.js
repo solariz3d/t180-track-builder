@@ -5,7 +5,7 @@
 //     keep     m: nothing stands closer to the hub than this (the room and its apron)
 //     field    { x, z, r }: the heliostat field's centre and outer radius; the shrubs keep out of it and its fence, the fence rings it
 //     land     optional { normalAt(x, z), pathOff(x, z), pathHalf, pathEnd } (land.js): nothing grows on a cliff or on the track, and the fallen rock lies on the
-//              rubble slopes; without it the ground is taken as flat and there is no fallen rock
+//              rubble slopes; taken(x, z), if given, says where something else stands; without it the ground is taken as flat and there is no fallen rock
 //   returns { creosote, joshua, boulder, rubble, fence, field: heliostats, stat }     rubble [x, z, h, w, d, yaw]
 //     creosote [x, z, h, w, yaw]     joshua [x, z, h, yaw, seed]     boulder [x, z, h, w, d, yaw]     fence [x, z, yaw]
 //     field    [x, z, yaw]  (yaw faces the mirror's post toward the tower)
@@ -53,7 +53,7 @@ export function scatter({ seed = 51, keep = 90, field, land = null } = {}) {
   if (!field || ![field.x, field.z, field.r].every(Number.isFinite)) throw new Error('scatter: field needs a finite x, z and r');
   const R = rng(seed), grove = noise2(seed + 1), bare = noise2(seed + 2);
   const [fpH] = S.m('fencePost', 'h'), [fpGap] = S.m('fencePost', 'spacing'), fenceR = field.r + 25;
-  const offPath = (x, z) => !land || Math.hypot(x, z) > land.pathEnd || Math.abs(land.pathOff(x, z)) > land.pathHalf + 2.5, stands = (x, z) => !land || (offPath(x, z) && land.normalAt(x, z)[1] > 0.9);
+  const offPath = (x, z) => !land || Math.hypot(x, z) > land.pathEnd || Math.abs(land.pathOff(x, z)) > land.pathHalf + 2.5, free = (x, z) => !land || !land.taken || !land.taken(x, z), stands = (x, z) => !land || (offPath(x, z) && land.normalAt(x, z)[1] > 0.9 && free(x, z));
   const clear = (x, z, pad) => Math.hypot(x, z) >= keep + pad && Math.hypot(x - field.x, z - field.z) >= fenceR + pad;
   const out = { creosote: [], joshua: [], boulder: [], rubble: [], fence: [], field: [], stat: { tries: 0 } };
   // a point uniform over the band's annulus
@@ -80,7 +80,7 @@ export function scatter({ seed = 51, keep = 90, field, land = null } = {}) {
   // the fallen rock: on the slopes at the foot of the walls and buttes, where the land is steep but not a face
   if (land) for (let i = 0; i < RUBBLE.tries && out.rubble.length < RUBBLE.n; i++) {
     const a = R() * Math.PI * 2, r = RUBBLE.r0 + R() * (RUBBLE.r1 - RUBBLE.r0), x = r * Math.cos(a), z = r * Math.sin(a), ny = land.normalAt(x, z)[1];
-    if (ny > 0.93 || ny < 0.72 || !clear(x, z, 4) || !offPath(x, z)) continue;
+    if (ny > 0.93 || ny < 0.72 || !clear(x, z, 4) || !offPath(x, z) || !free(x, z)) continue;
     const h = S.pick('rubble', 'h', Math.pow(R(), 3)); out.rubble.push([x, z, h, h * (1.0 + R() * 0.9), h * (0.9 + R() * 0.8), R() * Math.PI * 2]);
   }
   // the fence round the plant, a post every spacing

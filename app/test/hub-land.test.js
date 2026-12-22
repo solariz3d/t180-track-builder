@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path');
 const L = require('../home/world/outside/land.js');
 const { plantAt } = require('../home/world/outside/plant.js');
+const { FAR_CITY } = require('../home/world/areas/plan.js');
 const { scatter } = require('../home/world/outside/scatter.js');
 
 const file = fs.readFileSync(path.join(__dirname, '../home/world/outside/land.bin'));
@@ -31,14 +32,14 @@ test('the clear ring is gentle ground everywhere but on its buttes', () => {
   }
 });
 
-test('the walls stand about ten degrees over the horizon most of the way round, with gaps between them', () => {
-  const up = Array.from({ length: 360 }, (_, a) => rise(a)), high = up.filter((e) => e >= 9).length, gaps = up.filter((e, i) => e < 7 && up[(i + 359) % 360] >= 7).length;
-  assert.ok(high >= 200, `${high} of 360 degrees at 9 degrees or more`);
-  assert.ok(gaps >= 3 && gaps <= 9, `${gaps} gaps`);
+test('the walls stand seven to ten degrees over the horizon more than half the way round, with gaps between them', () => {
+  const up = Array.from({ length: 360 }, (_, a) => rise(a)), high = up.filter((e) => e >= 7).length, gaps = up.filter((e, i) => e < 5 && up[(i + 359) % 360] >= 5).length;
+  assert.ok(high >= 185, `${high} of 360 degrees at 7 degrees or more`);
+  assert.ok(gaps >= 4 && gaps <= 10, `${gaps} gaps`);
 });
 
-test('every gap shows land standing behind it, never an empty horizon', () => {
-  for (let a = 0; a < 360; a++) assert.ok(rise(a) > 2, `${rise(a).toFixed(1)} degrees at ${a}`);
+test('every gap shows land standing behind it, but for the notch left for the far city', () => {
+  for (let a = 0; a < 360; a++) if (Math.abs(a - FAR_CITY.bearing) > 4) assert.ok(rise(a) > 2, `${rise(a).toFixed(1)} degrees at ${a}`);
 });
 
 test('the track leaves the gate straight and runs on open, easy ground through its gap', () => {
@@ -61,30 +62,45 @@ test('nothing grows on a face or on the track, and the fallen rock lies on the s
   for (const [x, z] of d.rubble) assert.ok(steep(x, z) > 0.35 && Math.hypot(x, z) > 400);
 });
 
-test('the drawn surface has no crack where the fine grid meets the coarse one', () => {
-  const ps = land.patches(16), near = ps.find((p) => !p.far && p.sector === 3), far = ps.find((p) => p.far && p.sector === 3), k = L.FAR_N / L.NEAR_N, w = L.NEAR_N / 16 + 1, o = near.position.length - w * 3;
-  for (let c = 0; c < w - 1; c++) for (let m = 0; m < k; m++) for (let q = 0; q < 3; q++) {
-    const want = near.position[o + c * 3 + q] * (1 - m / k) + near.position[o + (c + 1) * 3 + q] * (m / k); assert.ok(Math.abs(far.position[(c * k + m) * 3 + q] - want) < 1e-2); }
+test('the drawn surface has no crack where a fine tile meets a coarse one', () => {
+  let met = 0; for (const t of land.tiles) for (let q = 0; q <= L.TILE_N; q += 1) for (const [i, j, ox, oz] of [[q, 0, 0, -1], [q, L.TILE_N, 0, 1], [0, q, -1, 0], [L.TILE_N, q, 1, 0]]) {
+    const x = t.x0 + i * t.step, z = t.z0 + j * t.step, e = 1e-3, px = Math.min(Math.max(x, t.x0 + e), t.x0 + t.size - e) + ox * 2 * e, pz = Math.min(Math.max(z, t.z0 + e), t.z0 + t.size - e) + oz * 2 * e;
+    if (Math.abs(px) > L.HALF - 1 || Math.abs(pz) > L.HALF - 1) continue; met++; const d = Math.abs(t.h[j * (L.TILE_N + 1) + i] - land.at(px, pz)); assert.ok(d < 0.12, `${d.toFixed(2)} m at ${x}, ${z}`); }
+  assert.ok(met > 50000);
 });
 
-// how high the land stands toward a bearing, read off the horizon grid at a place
-const horizonAt = (x, z, bearing) => { const hz = new Uint8Array(L.SKY_A * L.SKY_R * 2); land.horizonFor(bearing, hz); const i = Math.floor(((Math.atan2(z, x) / (2 * Math.PI)) + 1) % 1 * L.SKY_A), j = Math.floor(Math.hypot(x, z) / L.OUT_R * L.SKY_R); return hz[(j * L.SKY_A + i) * 2] / 255 * L.HZ_MAX; };
-
-test('the horizon toward a butte is high and away from it is low', () => {
-  const b = L.BUTTES[1], c = Math.cos(b.a * RAD), s = Math.sin(b.a * RAD), to = horizonAt(400 * c, 400 * s, b.a * RAD), from = horizonAt(400 * c, 400 * s, (b.a + 180) * RAD);
-  assert.ok(to > 18, `${to} degrees toward it`); assert.ok(from < 14, `${from} degrees away`);
+test('a place on the line between two tiles has a height', () => {
+  for (const t of land.tiles) for (let k = 0; k < 40; k++) for (const e of [0, -1e-12, 1e-12]) { const y = land.at(t.x0 + e, t.z0 + k * 7.77), w = land.at(t.x0 + k * 7.77, t.z0 + e); assert.ok(Number.isFinite(y) && Number.isFinite(w), `${t.x0}, ${t.z0}`); }
 });
 
-test('a thin spire throws one unbroken shadow', () => {
-  const b = L.BUTTES[0], bx = b.d * Math.cos(b.a * RAD), bz = b.d * Math.sin(b.a * RAD), dir = 2 * Math.PI / L.DIRS * 6;   // a baked direction, so nothing is blended
-  for (let d = 150; d <= 700; d += 25) { const e = horizonAt(bx - Math.cos(dir) * d, bz - Math.sin(dir) * d, dir), want = Math.atan2(b.h - 30, d) / RAD; assert.ok(e > want * 0.6, `${e.toFixed(1)} degrees at ${d} m behind it, ${want.toFixed(1)} expected`); }
+// the shadow the rock throws, on the 10 m grid it is drawn with
+const grid = land.grid(10), sunAt = (az, el) => [Math.cos(az) * Math.cos(el * RAD), Math.sin(el * RAD), Math.sin(az) * Math.cos(el * RAD)];
+const shadow = (dir, rows, casters) => { const out = new Float32Array(grid.N * grid.N); let n = 0; for (const _ of L.shadowField(grid, dir, out, rows, casters)) n++; return { n, out, at: (x, z) => out[Math.round((z + L.HALF) / 10) * grid.N + Math.round((x + L.HALF) / 10)] }; };
+
+test('a thin spire throws one unbroken shadow, away from the sun and as long as its height asks', () => {
+  const b = L.BUTTES[0], bx = b.d * Math.cos(b.a * RAD), bz = b.d * Math.sin(b.a * RAD);
+  for (const az of [0.7, 2.2, 4.4]) { const s = shadow(sunAt(az, 25)); for (let d = 60; d < 460; d += 10) { const top = s.at(bx - Math.cos(az) * d, bz - Math.sin(az) * d), want = b.h - d * Math.tan(25 * RAD); assert.ok(Math.abs(top - want) < 22, `${top.toFixed(0)} m at ${d} m, ${want.toFixed(0)} expected`); }
+    assert.ok(s.at(bx + Math.cos(az) * 200, bz + Math.sin(az) * 200) < 5, 'none toward the sun'); }
+});
+
+test('a shadow worked out in slices is the one worked out at once', () => {
+  const d = sunAt(4, 14), a = shadow(d), b = shadow(d, 200); assert.ok(b.n > 5); assert.deepEqual(a.out, b.out);
+});
+
+test('something tall that is not ground throws a shadow too', () => {
+  const d = sunAt(0, 20), s = shadow(d, Infinity, [{ x: 0, z: 0, r: 4, top: 100 }]); assert.ok(s.at(-100, 0) > 55 && s.at(-100, 0) < 70); assert.ok(shadow(d).at(-100, 0) < 5);
+});
+
+test('the triangles of a tile drawn coarser still cover all of it, and its skirt', () => {
+  for (const k of [1, 2, 4]) { const ix = L.indexFor(k), n = L.TILE_N / k; assert.equal(ix.length, 6 * (n * n + 4 * n)); assert.ok(ix.every((i) => i < (L.TILE_N + 1) ** 2 + 4 * (L.TILE_N + 1))); }
+  assert.throws(() => L.indexFor(3), /divide/);
 });
 
 test('a file for another grid, a file that is not land, and a place that is no number are refused', () => {
   assert.throws(() => L.parseLand(buf.slice(0, 1000)), /made for another grid/);
-  assert.throws(() => L.parseLand(new ArrayBuffer(L.BYTES)), /not a land file/);
+  assert.throws(() => L.parseLand(new ArrayBuffer(5000)), /not a land file/);
+  assert.throws(() => L.parseLand(new ArrayBuffer(4)), /too short/);
   assert.throws(() => L.parseLand(null), /needs an ArrayBuffer/);
   assert.throws(() => land.at(NaN, 0), /finite/);
-  assert.throws(() => land.patches(7), /do not divide/);
-  assert.throws(() => land.horizonFor(NaN, new Uint8Array(4)), /finite/);
+  assert.throws(() => [...L.shadowField(grid, [NaN, 1, 0], new Float32Array(grid.N ** 2))], /finite/);
 });

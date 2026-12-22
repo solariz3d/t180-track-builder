@@ -52,8 +52,8 @@ export const AREAS = {
     sees: 'only its own walls', seenFrom: 'the rims and the air', road: 'the narrow way, past the cave',
   },
   cave: {
-    x: 1790, z: -2078, bearing: Math.atan2(-2078, 1790) / D2R, dist: Math.hypot(1790, 2078), heading: 80, y: 3, footprint: { w: 250, d: 250, cx: 0, cz: -75 },
-    pads: [{ x: 0, z: 22, w: 200, d: 56, y: 3, blend: 40 }],
+    x: 1790, z: -2078, bearing: Math.atan2(-2078, 1790) / D2R, dist: Math.hypot(1790, 2078), heading: 80, y: 5, footprint: { w: 250, d: 250, cx: 0, cz: -75 },
+    pads: [{ x: 0, z: 22, w: 200, d: 56, y: 5, blend: 40 }],
     opening: { w: 96, h: 40, depth: 170, arch: 0.55 }, shaft: { x: -14, z: -112, r: 15, top: 74 }, shelf: { w: 330, d: 270, top: 74 },
     neighbours: ['base'], swap: 700,
     why: 'In the shaded wall of the narrow way: the mouth faces north, so the one beam of sun comes down the hole the craft made in the roof. The base keeps watch on the only road to it.',
@@ -67,8 +67,8 @@ export const AREAS = {
     sees: 'the farms, the hub', seenFrom: 'the hub, the farms, the west half of the clear ground', water: 'the lake (LAKE); the aqueduct leaves from its foot', road: 'up through the farms',
   },
   farms: {
-    ...at(DAM_AXIS, 1990), heading: DAM_AXIS - 180, y: 12, footprint: { w: 780, d: 620, cx: 0, cz: 0 },
-    pads: [{ x: -34, z: 262, w: 60, d: 44, y: 9.4, blend: 26 }], terraces: { from: 62, to: 385, steps: 11, rise: 4.6 },
+    ...at(DAM_AXIS, 1990), heading: DAM_AXIS - 180, y: 13, footprint: { w: 780, d: 620, cx: 0, cz: 0 },
+    pads: [{ x: -34, z: 262, w: 60, d: 44, y: 7.4, blend: 26 }], terraces: { from: 62, to: 385, steps: 11, rise: 4.6 },
     neighbours: ['dam', 'cliffs'], swap: 900,
     why: 'On both sides of the canyon\'s mouth, below the dam: water comes down by itself, the steps face the sun, and the green stops where the channels stop.',
     sees: 'the hub, the dam', seenFrom: 'the hub: green steps either side of the dam', water: 'the aqueduct', road: 'the road up the middle to the dam',

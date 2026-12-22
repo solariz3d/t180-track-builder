@@ -1,15 +1,18 @@
 // app/home/world/outside/land.js: THE SHAPE OF THE LAND, 12 km of it round the hub, as a baked height file (land.bin) and the sums that read it. Pure: no
 // GPU and no imports, so node can check the heights; desert.js draws it and tools/hub-land.cjs makes the file (node tools/hub-land.cjs, about a minute).
 //
-//   what is baked   the height on a polar grid round the hub (fine on the buttes and the walls, coarse far off), and for a coarser grid how high the land
-//                   stands above the horizon in DIRS directions, so the rock throws its shadow for any sun without a shadow map
-//   parseLand(buf)  an ArrayBuffer of land.bin -> { at(x, z), normalAt(x, z), patches(sectors), horizonFor(bearing, out), sky }
+//   what is baked   square tiles of TILE_N x TILE_N quads. A tile's points stand 20, 10, 5 or 2.5 m apart: close where the land is steep, near the hub, or
+//                   built on; wide on far high ground. Where a fine tile meets a coarse one its edge follows the coarse one's, so there is no crack.
+//                   Also how much sky each place sees, on a 20 m grid. The sun's shadows are NOT baked: shadowField works them out for any sun
+//   parseLand(buf)  an ArrayBuffer of land.bin -> { at(x, z), normalAt(x, z), floorAt(x, z), tiles, sky, grid() }
+//                   at: the height of the surface as drawn. floorAt: the same, but inside a mouth in the rock the floor of it
+//   meshOf(tile)    one tile's { position, normal, cover } with a skirt; indexFor(k) the triangles for every k-th point (1, 2, 4), shared by all the tiles
+//   shadowField     the height the rock's shadow reaches at every point, for one sun: a thing is lit where it stands above it
 //   PATH            the track from the gate to the gap in the wall; pathAngle(r) its bearing at a distance r, pathOff(x, z) the metres to its middle.
 //                   PATH.gate is baked into the land (the gap stands on the path): change it, then run the tool again.
 export const FLAT = { r: 130, y: -0.05 };   // m: dead level out to r, a little under the hub's floor (0)
 export const CLEAR_R = 1500, OUT_R = 6200;  // m: no wall inside the first; the baked land ends at the second
-export const PATH = { gate: 105, r0: 130, r1: 3500, half: 3.6, bend: 85, wave: 1900 };   // deg; m: its ends, half its width, how far it swings and over what length
-
+export const PATH = { gate: 105, r0: 130, r1: 3080, half: 3.6, bend: 85, wave: 1900 };   // deg; m: its ends, half its width, how far it swings and over what length
 export function pathAngle(r) {
   const t = Math.max(0, r - PATH.r0), s = Math.sin(t / PATH.wave * Math.PI);
   return PATH.gate * Math.PI / 180 + PATH.bend * s * s * Math.sign(Math.cos(t / PATH.wave * Math.PI / 2)) / Math.max(r, 1);
@@ -27,95 +30,106 @@ export const BUTTES = [
   { a: 176, d: 900, r: 96, h: 164, foot: 110 },
 ];
 
-// ---- the grid ----
-export const NEAR_N = 384, FAR_N = 1536;   // points round a ring, inside and outside NEAR_R
-export const NEAR_R = 460;
-export const RINGS = (() => {
-  const near = [], far = [];
-  for (let r = FLAT.r; r < NEAR_R - 1e-6; r += 5) near.push(r);
-  near.push(NEAR_R);
-  const run = (to, step, grow = 1, cap = Infinity) => { let r = far[far.length - 1]; while (r < to - 1e-6) { r = Math.min(to, r + step); far.push(r); step = Math.min(cap, step * grow); } };
-  far.push(NEAR_R); run(1080, 5); run(1500, 10); run(2700, 6.5); run(OUT_R, 8, 1.02, 40);
-  return { near, far };
-})();
-export const SKY_A = 640, SKY_R = 320, DIRS = 24, HZ_MAX = 60;   // the horizon grid: round, outward, directions; a byte's full value in degrees
-export const H_LO = -30, H_STEP = 0.0075;                        // m: a stored height is H_LO + n * H_STEP, n a 16-bit whole number
-const MAGIC = 0x314c5448;   // 'HTL1'
-export const BYTES = 8 + 2 * (RINGS.near.length * NEAR_N + RINGS.far.length * FAR_N) + SKY_A * SKY_R * DIRS;
+// ---- the file ----
+export const HALF = 6400, TILE_N = 128, STEPS = [20, 10, 5, 2.5];   // m: the square the tiles cover; quads along a tile; how far apart a tile's points may stand
+export const H_LO = -40, H_STEP = 0.0075;                           // m: a stored height is H_LO + n * H_STEP, n a 16-bit whole number
+export const SKY_CELL = 20, SKY_N = 2 * HALF / SKY_CELL + 1;        // the grid of the open sky, a byte a point
+export const COVER = 2;                                            // bytes a point: how pale (a dry lake, a line on rock), how moist
+const MAGIC = 0x324c5448, V = TILE_N + 1, VV = V * V, MIN_TILE = TILE_N * STEPS[STEPS.length - 1], MAP_N = 2 * HALF / MIN_TILE, HEAD = 16, ROW = 16;   // 'HTL2'
 
-// heights: Float32Array near then far; horizon: Uint8Array [dir][ring][round]
-export function packLand(heights, horizon) {
-  const nH = RINGS.near.length * NEAR_N + RINGS.far.length * FAR_N;
-  if (heights.length !== nH || horizon.length !== SKY_A * SKY_R * DIRS) throw new Error('land: the arrays do not fit the grid');
-  const buf = new ArrayBuffer(BYTES), v = new DataView(buf); v.setUint32(0, MAGIC, true); v.setUint32(4, nH, true);
-  for (let i = 0; i < nH; i++) { const n = Math.round((heights[i] - H_LO) / H_STEP); if (!(n >= 0 && n <= 65535)) throw new Error(`land: a height of ${heights[i]} m does not fit the file`); v.setUint16(8 + 2 * i, n, true); }
-  new Uint8Array(buf, 8 + 2 * nH).set(horizon);
-  return buf;
+// tiles: [{ x0, z0, step, heights: Float32Array(VV), cover: Uint8Array(VV * COVER) or null }]; sky: Uint8Array(SKY_N * SKY_N)
+export function packLand(tiles, sky) {
+  if (sky.length !== SKY_N * SKY_N) throw new Error('land: the sky does not fit its grid');
+  const nc = tiles.filter((t) => t.cover).length, buf = new ArrayBuffer(HEAD + tiles.length * (ROW + 2 * VV) + nc * VV * COVER + sky.length), v = new DataView(buf);
+  v.setUint32(0, MAGIC, true); v.setUint32(4, tiles.length, true); v.setUint32(8, TILE_N, true); v.setUint32(12, nc, true);
+  let o = HEAD + tiles.length * ROW, c = o + tiles.length * 2 * VV;
+  tiles.forEach((t, k) => { const r = HEAD + k * ROW; if (t.heights.length !== VV) throw new Error('land: a tile does not fit its grid');
+    v.setFloat32(r, t.x0, true); v.setFloat32(r + 4, t.z0, true); v.setFloat32(r + 8, t.step, true); v.setUint32(r + 12, t.cover ? 1 : 0, true);
+    for (let i = 0; i < VV; i++, o += 2) { const n = Math.round((t.heights[i] - H_LO) / H_STEP); if (!(n >= 0 && n <= 65535)) throw new Error(`land: a height of ${t.heights[i]} m does not fit the file`); v.setUint16(o, n, true); }
+    if (t.cover) { new Uint8Array(buf, c, VV * COVER).set(t.cover); c += VV * COVER; } });
+  new Uint8Array(buf, c).set(sky); return buf;
 }
 
-export function parseLand(buf) {
+// places, for floorAt: [{ inside(x, z) -> true on the floor of a mouth in the rock, y }] (desert.js and the checks give it the plan's; without it floorAt is at)
+export function parseLand(buf, mouths = []) {
   if (!(buf instanceof ArrayBuffer)) throw new Error('land: needs an ArrayBuffer');
-  if (buf.byteLength !== BYTES) throw new Error(`land: ${buf.byteLength} bytes, not ${BYTES}: made for another grid? run tools/hub-land.cjs`);
-  const head = new DataView(buf); if (head.getUint32(0, true) !== MAGIC) throw new Error('land: not a land file');
-  const nNear = RINGS.near.length * NEAR_N, nH = nNear + RINGS.far.length * FAR_N, raw = new Uint16Array(buf, 8, nH), H = new Float32Array(nH);
-  for (let i = 0; i < nH; i++) H[i] = H_LO + raw[i] * H_STEP;
-  const hz = new Uint8Array(buf, 8 + 2 * nH);
-  // the seam: the outer grid's first ring lies on the inner grid's last, edge for edge, so no crack opens between them
-  const k = FAR_N / NEAR_N, last = (RINGS.near.length - 1) * NEAR_N;
-  for (let i = 0; i < FAR_N; i++) { const a = Math.floor(i / k), t = i / k - a; H[nNear + i] = H[last + a] * (1 - t) + H[last + (a + 1) % NEAR_N] * t; }
-  const grid = (far) => (far ? { R: RINGS.far, N: FAR_N, o: nNear } : { R: RINGS.near, N: NEAR_N, o: 0 });
+  if (buf.byteLength < HEAD) throw new Error(`land: ${buf.byteLength} bytes, too short for a land file`);
+  const v = new DataView(buf); if (v.getUint32(0, true) !== MAGIC) throw new Error('land: not a land file, or one of an older kind: run tools/hub-land.cjs');
+  const n = v.getUint32(4, true), nc = v.getUint32(12, true), want = HEAD + n * (ROW + 2 * VV) + nc * VV * COVER + SKY_N * SKY_N;
+  if (v.getUint32(8, true) !== TILE_N || buf.byteLength !== want) throw new Error(`land: ${buf.byteLength} bytes, not ${want}: made for another grid? run tools/hub-land.cjs`);
+  const tiles = [], map = new Int16Array(MAP_N * MAP_N).fill(-1); let c = HEAD + n * (ROW + 2 * VV);
+  for (let k = 0; k < n; k++) {
+    const r = HEAD + k * ROW, x0 = v.getFloat32(r, true), z0 = v.getFloat32(r + 4, true), step = v.getFloat32(r + 8, true), raw = new Uint16Array(buf, HEAD + n * ROW + k * 2 * VV, VV), h = new Float32Array(VV);
+    let lo = Infinity, hi = -Infinity; for (let i = 0; i < VV; i++) { const y = H_LO + raw[i] * H_STEP; h[i] = y; if (y < lo) lo = y; if (y > hi) hi = y; }
+    let cover = null; if (v.getUint32(r + 12, true)) { cover = new Uint8Array(buf, c, VV * COVER); c += VV * COVER; }
+    const i0 = Math.round((x0 + HALF) / MIN_TILE), j0 = Math.round((z0 + HALF) / MIN_TILE), m = Math.round(step * TILE_N / MIN_TILE);
+    for (let j = j0; j < j0 + m; j++) for (let i = i0; i < i0 + m; i++) map[j * MAP_N + i] = k;
+    tiles.push({ x0, z0, step, size: step * TILE_N, h, cover, lo, hi });
+  }
+  if (map.includes(-1)) throw new Error('land: the tiles leave a hole');
+  const sky = new Uint8Array(buf, c, SKY_N * SKY_N);
+
+  // the surface as drawn: each quad is two triangles, split from its (0, 1) corner to its (1, 0) corner (indexFor)
   const at = (x, z) => {
-    const r = Math.hypot(x, z); if (!Number.isFinite(r)) throw new Error('land: needs a finite x and z');
-    if (r <= FLAT.r) return FLAT.y;
-    const { R, N, o } = grid(r >= NEAR_R); if (r >= R[R.length - 1]) return H[o + (R.length - 1) * N];
-    let lo = 0, hi = R.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (R[m] <= r) lo = m; else hi = m; }
-    const v = (r - R[lo]) / (R[hi] - R[lo]), u = ((Math.atan2(z, x) / (2 * Math.PI)) + 1) % 1 * N, i = Math.floor(u) % N, j = (i + 1) % N, t = u - Math.floor(u);
-    return (H[o + lo * N + i] * (1 - t) + H[o + lo * N + j] * t) * (1 - v) + (H[o + hi * N + i] * (1 - t) + H[o + hi * N + j] * t) * v;
+    if (!Number.isFinite(x) || !Number.isFinite(z)) throw new Error('land: needs a finite x and z');
+    const X = Math.min(HALF - 1e-6, Math.max(-HALF, x)), Z = Math.min(HALF - 1e-6, Math.max(-HALF, z)), t = tiles[map[Math.floor((Z + HALF) / MIN_TILE) * MAP_N + Math.floor((X + HALF) / MIN_TILE)]];
+    const px = (X - t.x0) / t.step, pz = (Z - t.z0) / t.step, i = Math.min(TILE_N - 1, Math.max(0, Math.floor(px))), j = Math.min(TILE_N - 1, Math.max(0, Math.floor(pz))), u = px - i, w = pz - j, k = j * V + i, h = t.h, b = h[k + 1], d = h[k + V];
+    return u + w <= 1 ? h[k] + (b - h[k]) * u + (d - h[k]) * w : h[k + V + 1] + (d - h[k + V + 1]) * (1 - u) + (b - h[k + V + 1]) * (1 - w);
   };
   const normalAt = (x, z, e = 3) => { const gx = (at(x + e, z) - at(x - e, z)) / (2 * e), gz = (at(x, z + e) - at(x, z - e)) / (2 * e), l = Math.hypot(gx, 1, gz); return [-gx / l, 1 / l, -gz / l]; };
+  const floorAt = (x, z) => { for (const m of mouths) if (m.inside(x, z)) return m.y; return at(x, z); };
 
-  // the drawn surface, split into sectors (a sector behind the camera is not drawn) and into the inner and outer grid: { position, normal, index } each
-  const patches = (sectors = 16) => {
-    if (!(Number.isInteger(sectors) && sectors >= 1 && NEAR_N % sectors === 0)) throw new Error(`land: ${sectors} sectors do not divide the grid`);
-    const out = [];
-    for (const far of [false, true]) {
-      const { R, N, o } = grid(far), nr = R.length, w = N / sectors + 1, cos = new Float64Array(N), sin = new Float64Array(N);
-      for (let i = 0; i < N; i++) { cos[i] = Math.cos(i / N * 2 * Math.PI); sin[i] = Math.sin(i / N * 2 * Math.PI); }
-      for (let s = 0; s < sectors; s++) {
-        const position = new Float32Array(nr * w * 3), normal = new Float32Array(nr * w * 3), index = new Uint32Array((nr - 1) * (w - 1) * 6);
-        for (let j = 0, p = 0; j < nr; j++) {
-          const r = R[j], j0 = Math.max(0, j - 1), j1 = Math.min(nr - 1, j + 1), dr = R[j1] - R[j0], da = 4 * Math.PI / N * r;
-          for (let c = 0; c < w; c++, p += 3) {
-            const i = (s * (w - 1) + c) % N, h = H[o + j * N + i], hr = (H[o + j1 * N + i] - H[o + j0 * N + i]) / dr, ha = (H[o + j * N + (i + 1) % N] - H[o + j * N + (i + N - 1) % N]) / da;
-            position[p] = r * cos[i]; position[p + 1] = h; position[p + 2] = r * sin[i];
-            const nx = -hr * cos[i] + ha * sin[i], nz = -hr * sin[i] - ha * cos[i], l = 1 / Math.sqrt(nx * nx + 1 + nz * nz);
-            normal[p] = nx * l; normal[p + 1] = l; normal[p + 2] = nz * l;
-          }
-        }
-        if (far) for (let c = 0; c < w; c++) { const m = c % k; if (!m) continue;   // the seam's points stand on the inner ring's straight edge
-          const a = (c - m) * 3, b = a + k * 3; for (const q of [0, 2]) position[c * 3 + q] = position[a + q] * (1 - m / k) + position[b + q] * (m / k); }
-        // each cell cut along its flatter diagonal, so a cliff's edge does not come out as a saw
-        for (let j = 0, q = 0; j < nr - 1; j++) for (let c = 0; c < w - 1; c++) {
-          const a = j * w + c, b = a + 1, d = a + w, e = d + 1, y = (v) => position[v * 3 + 1];
-          const t = Math.abs(y(a) - y(e)) <= Math.abs(y(b) - y(d)) ? [a, b, e, a, e, d] : [a, b, d, b, e, d];
-          for (const v of t) index[q++] = v;
-        }
-        out.push({ far, sector: s, position, normal, index });
-      }
+  // one tile as it is drawn, in its own metres (its corner at 0): V x V points, then a skirt, the edge again a little lower, that hides the gap between two
+  // tiles drawn at different detail
+  const meshOf = (t) => {
+    const total = VV + 4 * V, position = new Float32Array(total * 3), normal = new Int8Array(total * 4), cover = new Uint8Array(total * 4), { h, step } = t;
+    for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) {
+      const x = t.x0 + i * step, z = t.z0 + j * step, y = h[k];
+      const gx = i > 0 && i < TILE_N ? h[k + 1] - h[k - 1] : at(x + step, z) - at(x - step, z), gz = j > 0 && j < TILE_N ? h[k + V] - h[k - V] : at(x, z + step) - at(x, z - step), l = 127 / Math.hypot(gx, 2 * step, gz);
+      position[3 * k] = i * step; position[3 * k + 1] = y; position[3 * k + 2] = j * step; normal[4 * k] = -gx * l; normal[4 * k + 1] = 2 * step * l; normal[4 * k + 2] = -gz * l;
+      if (t.cover) { cover[4 * k] = t.cover[2 * k]; cover[4 * k + 1] = t.cover[2 * k + 1]; }
     }
-    return out;
+    const drop = 1.5 + step * 1.6; let o = VV;
+    for (const e of EDGES) for (let q = 0; q < V; q++, o++) { const k = e(q); for (let a = 0; a < 3; a++) position[3 * o + a] = position[3 * k + a]; position[3 * o + 1] -= drop; for (let a = 0; a < 4; a++) { normal[4 * o + a] = normal[4 * k + a]; cover[4 * o + a] = cover[4 * k + a]; } }
+    return { position, normal, cover, lo: t.lo - drop, hi: t.hi };
   };
 
-  // how high the land stands toward one bearing (radians, atan2(z, x)), for every point of the horizon grid: written into every second byte of out
-  const cells = SKY_A * SKY_R;
-  const horizonFor = (bearing, out) => {
-    if (!Number.isFinite(bearing)) throw new Error('land: the bearing must be finite');
-    const u = ((bearing / (2 * Math.PI)) % 1 + 1) % 1 * DIRS, a = Math.floor(u) % DIRS, b = (a + 1) % DIRS, t = u - Math.floor(u);
-    for (let i = 0; i < cells; i++) out[i * 2] = hz[a * cells + i] * (1 - t) + hz[b * cells + i] * t;
-    return out;
-  };
-  // the share of the sky each point sees, a byte (into the odd bytes)
-  const openSky = (out) => { const f = Float32Array.from({ length: 256 }, (_, n) => { const c = Math.cos(n / 255 * HZ_MAX * Math.PI / 180); return c * c / DIRS * 255; });
-    for (let i = 0; i < cells; i++) { let s = 0; for (let d = 0; d < DIRS; d++) s += f[hz[d * cells + i]]; out[i * 2 + 1] = Math.min(255, s); } return out; };
-  return { at, normalAt, patches, horizonFor, openSky, heights: H };
+  // the heights on one square grid, `cell` m apart (10 by default), for shadowField
+  const grid = (cell = 10) => { const N = 2 * HALF / cell + 1, H = new Float32Array(N * N);
+    for (const t of tiles) { const i0 = Math.round((t.x0 + HALF) / cell), j0 = Math.round((t.z0 + HALF) / cell), m = Math.round(t.size / cell), k = cell / t.step;
+      for (let j = 0; j <= m; j++) for (let i = 0; i <= m; i++) { const px = i * k, pz = j * k, a = Math.min(TILE_N - 1, Math.floor(px)), b = Math.min(TILE_N - 1, Math.floor(pz)), u = px - a, w = pz - b, q = b * V + a;
+        H[(j0 + j) * N + i0 + i] = k >= 1 ? t.h[pz * V + px] : (t.h[q] * (1 - u) + t.h[q + 1] * u) * (1 - w) + (t.h[q + V] * (1 - u) + t.h[q + V + 1] * u) * w; } }
+    return { H, N, cell }; };
+  return { at, normalAt, floorAt, tiles, meshOf, sky, grid };
+}
+const EDGES = [(q) => q, (q) => TILE_N * V + q, (q) => q * V, (q) => q * V + TILE_N];
+
+// the triangles of a tile drawn with every k-th point, its skirt with it: the same for every tile
+export function indexFor(k = 1) {
+  if (!(Number.isInteger(k) && k >= 1 && TILE_N % k === 0)) throw new Error(`land: every ${k}-th point does not divide a tile`);
+  const out = [];
+  for (let j = 0; j < TILE_N; j += k) for (let i = 0; i < TILE_N; i += k) { const a = j * V + i, b = a + k, c = a + k * V, d = c + k; out.push(a, c, b, b, c, d); }
+  EDGES.forEach((e, n) => { const s = VV + n * V; for (let q = 0; q < TILE_N; q += k) { const a = e(q), b = e(q + k), c = s + q, d = s + q + k; if (n === 0 || n === 3) out.push(a, b, c, b, d, c); else out.push(a, c, b, b, c, d); } });
+  return new Uint16Array(out);
+}
+
+// THE SHADOW. For a sun `dir` ([x, y, z] toward it, unit), out[i] is the height below which the point is in the rock's shadow (far under the ground where nothing
+// stands between it and the sun). Walked away from the sun along lines that keep to the grid's own points, so a thin rock's shadow stays as sharp far off as near.
+// A generator: it yields every `rows` lines, so a new sun can be worked out over several frames; run it to its end for the whole.
+//   casters  optional [{ x, z, r, top }]: tall things that are not the ground, as round posts
+export function* shadowField({ H, N, cell }, dir, out, rows = Infinity, casters = null) {
+  const h = Math.hypot(dir[0], dir[2]); if (![...dir].every(Number.isFinite)) throw new Error('land: the sun needs a finite direction');
+  if (out.length < N * N) throw new Error('land: the shadow needs a value a point');
+  if (h < 1e-4) { out.fill(-1e4); return; }
+  let top = H;
+  if (casters && casters.length) { top = Float32Array.from(H); for (const c of casters) { const i0 = Math.max(0, Math.ceil((c.x - c.r + HALF) / cell)), i1 = Math.min(N - 1, Math.floor((c.x + c.r + HALF) / cell)), j0 = Math.max(0, Math.ceil((c.z - c.r + HALF) / cell)), j1 = Math.min(N - 1, Math.floor((c.z + c.r + HALF) / cell));
+    let any = false; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (Math.hypot(i * cell - HALF - c.x, j * cell - HALF - c.z) <= c.r) { top[j * N + i] = Math.max(top[j * N + i], c.top); any = true; }
+    if (!any) { const k = Math.round((c.z + HALF) / cell) * N + Math.round((c.x + HALF) / cell); if (k >= 0 && k < top.length) top[k] = Math.max(top[k], c.top); } } }
+  const alongX = Math.abs(dir[0]) >= Math.abs(dir[2]), maj = alongX ? dir[0] : dir[2], min = alongX ? dir[2] : dir[0], t = min / Math.abs(maj), from = maj > 0 ? N - 1 : 0, go = maj > 0 ? -1 : 1;
+  const drop = cell * Math.sqrt(1 + t * t) * Math.max(dir[1], 0) / h, mStep = alongX ? go : go * N, mFrom = alongX ? from : from * N, qStep = alongX ? N : 1, reach = Math.ceil(Math.abs(t) * (N - 1)), shift = new Int32Array(N);
+  for (let k = 0; k < N; k++) shift[k] = Math.round(-t * k);   // stepping away from the sun, the line slides against the sun's side
+  let count = 0;
+  for (let q0 = -reach; q0 < N + reach; q0++) { let s = -1e4;
+    for (let k = 0; k < N; k++) { const q = q0 + shift[k]; if (q < 0 || q >= N) { if (s > -1e4) s = -1e4; continue; } const i = mFrom + k * mStep + q * qStep; out[i] = s; s = (top[i] > s ? top[i] : s) - drop; }
+    if (++count >= rows) { count = 0; yield; } }
 }
