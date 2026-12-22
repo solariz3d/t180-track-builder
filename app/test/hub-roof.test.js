@@ -38,8 +38,8 @@ test('a size that is missing or not a number is refused by name', async () => {
   assert.throws(() => roofPlan({ ...S, openR: undefined }), /openR/); assert.throws(() => roofPlan({ ...S, ring: { ...S.ring, h: NaN } }), /ring\.h/); assert.throws(() => roofPlan({ ...S, ring: null }), /ring/); });
 
 test('a pillar reaches from the deck to the ring, slim at the foot and as wide as the ring\'s underside at the head', async () => {
-  const { hubSizes } = await at('sizes.js'), { pillarGeo } = await at('roof_parts.js'), R = hubSizes(14).ring, h = 5.45, inX = R.r0 + 0.5 - R.pillarR, outX = R.r1 - 1.6 - R.pillarR;
-  const p = pillarGeo(h, inX, outX).attributes.position, span = (y0, y1) => { let a = Infinity, b = -Infinity; for (let i = 0; i < p.count; i++) if (p.getY(i) >= y0 && p.getY(i) <= y1) { a = Math.min(a, p.getX(i)); b = Math.max(b, p.getX(i)); } return [a, b]; };
+  const { hubSizes } = await at('sizes.js'), { pillarGeo, pillarOutline } = await at('shell_geo.js'), R = hubSizes(14).ring, h = 5.45, inX = R.r0 + 0.5 - R.pillarR, outX = R.r1 - 1.6 - R.pillarR;
+  const p = pillarGeo(h, pillarOutline(inX, outX), -0.02).attributes.position, span = (y0, y1) => { let a = Infinity, b = -Infinity; for (let i = 0; i < p.count; i++) if (p.getY(i) >= y0 && p.getY(i) <= y1) { a = Math.min(a, p.getX(i)); b = Math.max(b, p.getX(i)); } return [a, b]; };
   const foot = span(-0.1, 0.1), head = span(h - 0.1, h - 0.06), all = span(-1, 9);
   assert.ok(foot[1] - foot[0] < 1.4 && foot[1] - foot[0] > 1.2, `foot ${foot}`); assert.ok(head[0] < inX + 0.3 && head[1] > outX - 0.3, `head ${head}, asked ${inX} ${outX}`); assert.ok(all[0] >= inX - 0.01 && all[1] <= outX + 0.01, `${all}`);
   let top = -Infinity; for (let i = 0; i < p.count; i++) top = Math.max(top, p.getY(i)); assert.ok(top >= h, `top ${top}`); });

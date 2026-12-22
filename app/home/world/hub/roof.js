@@ -9,7 +9,8 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { roofPlan, TAU, WALL, WALL_H, inArc } from './roof_plan.js';
-import { revolve, strip, pillarGeo, around, kerbBar, Marks, number, arrow } from './roof_parts.js';
+import { revolve, strip, around, kerbBar, Marks, number, arrow } from './roof_parts.js';
+import { pillarGeo, pillarOutline } from './shell_geo.js';
 import { roofLight, fallTo, SAND, SKY } from './roof_light.js';
 const { Fn, float, vec2, vec3, positionWorld, positionLocal, cameraPosition, normalize, dot, abs, floor, fract, length, smoothstep, mix, max, min, step, atan, hash, fwidth, mx_noise_float, pow } = TSL;
 
@@ -17,7 +18,7 @@ const pulse = (x, w, f) => { const h = f.max(1e-5).mul(0.5); return min(x.add(h)
 const edgeOf = (u) => min(u, float(1).sub(u));                                                                                               // 0 at either end of 0..1
 
 export function build(ctx, S, mats) {
-  const plan = roofPlan(S), { ring: R, deckY, openR, edgeR, wallR, panels: V, landing, lane, rows, terrace: E } = plan, { toSun, sunCol, uAmb, uDay, haze, basic } = mats;
+  const plan = roofPlan(S), { ring: R, deckY, openR, edgeR, wallR, panels: V, landing, lane, rows, terrace: E } = plan, { toSun, sunCol, uAmb, uDay, basic } = mats;
   const group = new THREE.Group(); group.name = 'hub-roof';
   const look = roofLight(plan, mats), { mat, light, facing, steel, soil, timber, LAMP } = look, conc = look.cast(1.05);
   const glow = basic(); glow.colorNode = LAMP.mul(mix(3.2, 0.5, uDay));
@@ -36,7 +37,7 @@ export function build(ctx, S, mats) {
       // the broom's fine lines run out from the centre; sand grains; cracks that wander, thin and few, filled with dust
       const broom = mx_noise_float(vec3(a.mul(r).mul(42), r.mul(1.1), 2)).mul(0.055).mul(far), grit = mx_noise_float(vec3(q.mul(24), 8.8)).mul(0.07).mul(far).add(mx_noise_float(vec3(q.mul(3.1), 1.2)).mul(0.045));
       const cw = mx_noise_float(vec3(q.mul(0.23), 21)).add(mx_noise_float(vec3(q.mul(1.3), 5)).mul(0.18)), crack = pulse(cw.div(fwidth(cw).max(1e-5)).mul(f), 0.004, f).mul(smoothstep(0.12, 0.4, mx_noise_float(vec3(q.mul(0.07), 33)))).mul(0.55);
-      let c = vec3(0.37, 0.352, 0.325).mul(tone.add(broom).add(grit)).mul(look.grain(q)).mul(joint).mul(float(1).sub(crack));
+      let c = vec3(0.37, 0.352, 0.325).mul(tone.add(broom).add(grit)).mul(look.grain(q, 0.5)).mul(joint).mul(float(1).sub(crack));
       // the lane: tyres have darkened two tracks and polished them; a drain slot along its outer side
       const mid = (lane[0] + lane[1]) / 2, wander = mx_noise_float(vec3(a.mul(6), 1, 2)).mul(0.5), off = abs(abs(r.sub(mid).add(wander)).sub(0.95));
       const tyre = fallTo(0.05, 0.42, off).mul(mx_noise_float(vec3(r.mul(5), a.mul(14), 2)).mul(0.3).add(0.7)).mul(0.3);
@@ -57,7 +58,7 @@ export function build(ctx, S, mats) {
       c = mix(c, vec3(0.66, 0.64, 0.58), paint.mul(worn.mul(0.75).add(0.15)));
       // the terrace: ground pavers in courses round the circle, 0.6 m deep and about 1.2 m long, joints broken from course to course
       const row = r.sub(E.r0).div(0.6), rid = floor(row), n = float(R.n * E.per), pu = a.sub(R.a0).div(TAU).mul(n).add(rid.mul(0.5)), pd = min(edgeOf(fract(row)).mul(0.6), edgeOf(fract(pu)).mul(TAU).div(n).mul(r));
-      const chip = mx_noise_float(vec3(q.mul(38), 4)).mul(0.22).mul(far), pt = hash(rid.mul(57).add(floor(pu)).add(900)).mul(0.22).add(0.86), pv = vec3(0.40, 0.335, 0.27).mul(pt.add(chip).mul(look.grain(q.mul(1.7))).add(mx_noise_float(vec3(q.mul(0.3), 9)).mul(0.1))).mul(float(1).sub(pulse(pd, 0.007, f).mul(0.65)));
+      const chip = mx_noise_float(vec3(q.mul(38), 4)).mul(0.22).mul(far), pt = hash(rid.mul(57).add(floor(pu)).add(900)).mul(0.22).add(0.86), pv = vec3(0.40, 0.335, 0.27).mul(pt.add(chip).mul(look.grain(q.mul(1.7), 0.8)).add(mx_noise_float(vec3(q.mul(0.3), 9)).mul(0.1))).mul(float(1).sub(pulse(pd, 0.007, f).mul(0.65)));
       c = mix(c, pv, smoothstep(-0.01, 0.01, r.sub(E.r0)));
       c = c.mul(float(1).sub(pulse(r.sub(E.r0), 0.02, fr).mul(0.6)));
       // sand, blown against the walls and the pillars' lee
@@ -98,7 +99,7 @@ export function build(ctx, S, mats) {
     add(revolve([[r1 - 1.34, y0 + 0.055], [r1 - 1.16, y0 + 0.055]], n, 0, TAU, false), glow);
     const bedOf = (a, b, y) => new THREE.RingGeometry(a, b, 240, 1).rotateX(-Math.PI / 2).translate(0, y, 0);
     add(mergeGeometries([bedOf(r1 - 2.0, r1 - 0.38, bed + 0.02), bedOf(r0 + 0.25, r0 + 1.35, roof + 0.27)].map(strip)), soil);
-    add(around(pillarGeo(y0 - deckY, r0 + 0.5 - R.pillarR, r1 - 1.6 - R.pillarR), conc, plan.pillars, R.pillarR, deckY)); }
+    add(around(strip(pillarGeo(y0 - deckY, pillarOutline(r0 + 0.5 - R.pillarR, r1 - 1.6 - R.pillarR), -0.02)), conc, plan.pillars, R.pillarR, deckY)); }
 
   // ---- the terrace outside the ring: a raised bed opposite every gap between pillars, a timber bench along its inner side, looking out past the rim ----
   { const { b0, b1, h, half } = E, y = deckY, t = 0.16, n = 14, bed = revolve([[b0, y], [b1, y], [b1, y + h - 0.04], [b1 - 0.04, y + h], [b1 - t, y + h], [b1 - t, y + h - 0.14], [b0 + t, y + h - 0.14], [b0 + t, y + h], [b0 + 0.04, y + h], [b0, y + h - 0.04]], n, -half, half);
@@ -123,7 +124,7 @@ export function build(ctx, S, mats) {
       const view = normalize(P.sub(cameraPosition)), ref = view.sub(N.mul(dot(view, N).mul(2))), F = pow(float(1).sub(abs(dot(view, N))), float(5)).mul(0.9).add(0.045);
       const skyR = mix(vec3(0.62, 0.66, 0.72), vec3(0.2, 0.34, 0.6), smoothstep(0, 0.6, ref.y)).mul(uAmb.mul(SKY * 1.5)), sunR = sunCol.mul(pow(max(dot(ref, toSun), 0), float(900)).mul(60));
       const through = sunCol.mul(vec3(0.5, 0.62, 0.8)).mul(max(toSun.y, 0)).mul(float(1).sub(topSide)).mul(cells.mul(0.5).add(0.06));   // from below: the light between the cells
-      return haze(light(alb, P, N).add(skyR.add(sunR).mul(F).mul(topSide)).add(through), P); })();
+      return light(alb, P, N).add(skyR.add(sunR).mul(F).mul(topSide)).add(through); })();
     add(around(blade, pv, V.angles, V.r0, V.y));
     const rake = Math.atan2(V.tilt, len), L0 = Math.hypot(len, V.tilt), beam = new THREE.BoxGeometry(L0, 0.2, 0.09).translate(L0 / 2, -0.12, 0).rotateZ(rake);
     const cross = Array.from({ length: Math.floor(len / 2.1) }, (_, i) => { const x = (i + 0.5) * len / Math.floor(len / 2.1); return new THREE.BoxGeometry(0.06, 0.07, 2 * half(x) - 0.1).translate(x, yy(x) - 0.035, 0); });

@@ -18,17 +18,6 @@ export function revolve(prof, n, a0 = 0, a1 = TAU, closed = true) {
 }
 export const strip = (g) => { g = g.index ? g.toNonIndexed() : g; if (g.attributes.uv) g.deleteAttribute('uv'); return g; };
 
-// a pillar, x outward along its own radius, y up from the deck: slim at the foot and leaning out, then opening both ways in one curve until its head carries
-// the ring. The same outline as the lower ring's pillars. inX, outX: how far in (negative) and out the head reaches. A recess under the ring, a line of shadow
-const NECK = 0.07;
-export const pillarOutline = (inX, outX) => (t) => { const k = Math.pow(Math.max(0, (t - 0.22) / 0.78), 2.8), lean = 0.5 * t; return [-0.92 + lean + (inX + 0.42) * k, 0.4 + lean + (outX - 0.9) * k, 0.2 + 0.05 * t + 0.13 * k]; };
-export function pillarGeo(h, inX, outX, levels = 36) {
-  const f = pillarOutline(inX, outX), loop = (t, y, off = 0) => { let [a, b, w] = f(t); a += off; b -= off; w -= off; const c = Math.min(0.06, w * 0.35); return [[a + c, y, -w], [b - c, y, -w], [b, y, -w + c], [b, y, w - c], [b - c, y, w], [a + c, y, w], [a, y, w - c], [a, y, -w + c]]; };
-  const rows = [loop(0, -0.02)]; for (let i = 0; i <= levels; i++) rows.push(loop(i / levels, (h - NECK) * i / levels)); rows.push(loop(1, h - NECK, 0.12), loop(1, h + 0.02, 0.12));
-  const pos = []; for (let i = 1; i < rows.length; i++) for (let j = 0; j < 8; j++) { const p = rows[i - 1], q = rows[i], k = (j + 1) % 8; pos.push(...p[j], ...q[j], ...q[k], ...p[j], ...q[k], ...p[k]); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
-}
-
 export const around = (geo, mat, angles, r = 0, y = 0) => {   // one instance at each angle, its x along the radius
   const im = new THREE.InstancedMesh(geo, mat, angles.length), M = new THREE.Matrix4(), T = new THREE.Matrix4();
   angles.forEach((a, i) => im.setMatrixAt(i, M.makeRotationY(-a).setPosition(Math.cos(a) * r, y, Math.sin(a) * r)));
