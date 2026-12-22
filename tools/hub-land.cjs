@@ -25,7 +25,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 const at = polar, PATHA = (r) => { const a = L.pathAngle(r); return [r * Math.cos(a), r * Math.sin(a)]; };
 // a floor is the footprint and `m` metres more; an area that stands IN the rock (a mouth, a dam) has none of its own
 const FLOORS = [['solartower', 90], ['solarfarm', 120], ['nuclear', 110], ['farms', 14], ['grandstand', 60]].map(([n, m]) => ({ p: AREAS[n], f: AREAS[n].footprint, m }));
-FLOORS.push({ p: AREAS.base, f: { w: 2800, d: 1160, cx: 0, cz: 105 }, m: 20 });
+FLOORS.push({ p: AREAS.base, f: { w: 2800, d: 1160, cx: 0, cz: 105 }, m: 28, ragged: 1.5 });
 const B = (x, z) => toWorld(AREAS.base, x, z);
 const GAPS = [   // polylines, each with half its width (m) and how rough its sides are (1 as the walls)
   { w: 150, p: [at(18, 1300), at(27, 2300), at(24, 3300)] }, { w: 140, p: [at(155, 1300), at(152.5, 2300), at(163, 3300)] },
@@ -56,7 +56,7 @@ function inland(x, z, r) {
   const notch = ss(0.80, 0.98, 1 - Math.abs(noise(x / 620 + 9, z / 620 - 4))) * 210;   // side canyons
   let d = Math.min(r - 1575 - 210 * n1 - rough - notch, (r - L.CLEAR_R) * 1.0);
   const bays = 620 * ss(-0.05, 0.62, fbm(x / 760 + 11, z / 760 - 7, 2)) + 150 * ss(0, 0.6, fbm(x / 260 - 3, z / 260, 2));
-  for (const { p, f, m } of FLOORS) { const q = Math.hypot(x - p.x, z - p.z); if (q > 3200) continue; const loose = m > 30; d = Math.min(d, outside(f, ...toLocal(p, x, z)) - m - (loose ? Math.abs(rough) + bays : Math.abs(rough) * 0.25)); }
+  for (const { p, f, m, ragged = 0.25 } of FLOORS) { const q = Math.hypot(x - p.x, z - p.z); if (q > 3200) continue; const loose = m > 30; d = Math.min(d, outside(f, ...toLocal(p, x, z)) - m - (loose ? Math.abs(rough) + bays : Math.abs(rough) * ragged)); }
   const wx = x + 95 * noise(x / 430 + 3, z / 430) + 26 * noise(x / 120, z / 120), wz = z + 95 * noise(x / 430 - 8, z / 430 + 4) + 26 * noise(x / 120 + 7, z / 120);   // so no canyon runs straight
   for (const g of SIDE) { if (x < g.x0 || x > g.x1 || z < g.z0 || z > g.z1) continue; for (let k = 0; k + 1 < g.p.length; k++) d = Math.min(d, seg(wx, wz, g.p[k], g.p[k + 1]) - mix(g.w, 16, (k + 0.5) / g.p.length) - 0.35 * Math.abs(rough)); }
   for (const g of GAPS) for (let k = 0; k + 1 < g.p.length; k++) d = Math.min(d, (g.bend && k ? seg(wx, wz, g.p[k], g.p[k + 1]) : seg(x, z, g.p[k], g.p[k + 1])) - g.w - 0.6 * rough * (g.rough ?? 1));
@@ -194,7 +194,7 @@ const G = (x, z) => Math.hypot(x, z) <= L.FLAT.r ? L.FLAT.y : withRoads(x, z, ba
 const lakeAt = (x, z) => { let d = 1e9; for (const a of LAKE.arms) for (let k = 0; k + 1 < a.p.length; k++) d = Math.min(d, seg(x, z, a.p[k], a.p[k + 1]) - a.w); return d; };
 function coverAt(x, z, h, out, k) {
   let pale = 0, moist = 0; const b = AREAS.base, n = AREAS.nuclear, f = AREAS.farms, d = AREAS.dam;
-  if (inReach(b, x, z, 200)) { const a = toLocal(b, x, z), e = outside(b.pads[0], ...a) + 60 * fbm(x / 210, z / 210, 3); pale = ss(30, -70, e); }
+  if (inReach(b, x, z, 200)) { const a = toLocal(b, x, z), f = b.footprint, q = Math.pow(Math.pow(Math.abs(a[0]) / 1390, 2.6) + Math.pow(Math.abs(a[1] - 95) / 560, 2.6), 1 / 2.6), e = (q - 1) * 560 + 190 * fbm(x / 420, z / 420, 3) + 40 * fbm(x / 90, z / 90, 2); pale = ss(10, -130, e); }
   if (inReach(f, x, z, 60)) { const [lx, lz] = toLocal(f, x, z), T = f.terraces, e = Math.abs(lx) + 16 * noise(x / 60, z / 60); moist = ss(T.from - 8, T.from + 6, Math.abs(lx)) * ss(T.to + 4, T.to - 22, e) * ss(318, 262, Math.abs(lz) + 34 * noise(x / 70 + 4, z / 70)) * (0.8 + 0.2 * noise(x / 33, z / 33)); }
   if (inReach(n, x, z, 0)) { const a = toLocal(n, x, z); for (const q of n.basins) moist = Math.max(moist, 0.85 * ss(16, 2, outside(q, ...a))); }
   if (inReach(d, x, z, 0)) { const [lx, lz] = toLocal(d, x, z); moist = Math.max(moist, 0.6 * ss(40, 14, Math.abs(lx + 8 * noise(x / 30, z / 30))) * ss(60, 90, lz)); }

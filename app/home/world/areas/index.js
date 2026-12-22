@@ -15,7 +15,8 @@
 //           alive()          false once the hub is closed: stop
 //           others           what the areas before this one returned, by name
 //   place   the area's row in plan.js, whole
-//   kit     the shared kit (surfaces, loading, far versions), or null where there is none
+//   kit     the shared kit (kit/index.js: surfaces, loading, far versions), one for all the areas, already lit by the desert's sun; or null where there is
+//           none. The loader awaits kit.ready() after each build and calls kit.setSun: an area does neither
 //
 //   group       everything, in the AREA'S OWN FRAME: the loader stands it on place (x, y, z) and turns its +z to the heading. Build round 0
 //   footprints  [{ x, z, w, d } or { x, z, r }] of what stands on the ground, own frame: the desert keeps its bushes and stones off them
@@ -63,6 +64,7 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
     if (typeof mod.build !== 'function') throw new Error('its index.js exports no build()');
     const r = await mod.build(ctx, place, kit);
     if (!r || !r.group || !r.group.isObject3D) throw new Error('build() returned no group');
+    if (kit && kit.ready) await kit.ready();   // its pictures in and its shadows drawn, before anything of the area is seen
     if (closed) { if (r.dispose) r.dispose(); return; }
     const rec = { name, place, r, side: null, near: null, asked: false, swap: r.swap || place.swap };
     const g = r.group; g.name = g.name || `area-${name}`; g.position.set(place.x, place.y, place.z); g.rotation.set(0, yawOf(place), 0); g.updateMatrixWorld(true);

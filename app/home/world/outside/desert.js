@@ -35,6 +35,7 @@ const { Fn, float, vec2, vec3, uniform, positionWorld, positionWorldDirection, c
 // the sun's travel for a height, on the room's old bearing (in through the -z side and a little the -x): for stills at a set time
 export function sunTravel(el) { const h = Math.hypot(0.41, 0.89), e = el * Math.PI / 180; return new THREE.Vector3(0.41 / h * Math.cos(e), -Math.sin(e), 0.89 / h * Math.cos(e)); }
 export const SPRAY_R = 230;   // m from the hub: inside it a bush is drawn in sprays, outside it as a clump of a few faces
+export const HAZE_H = 620, HAZE = 0.62;   // m: how fast the haze thins with height; and how much of the sky table's own there is (dry air: three kilometres still show)
 export const STOW_EL = 1;   // deg: under this sun height the mirrors lie face up
 
 export { PLANT, plantAt };
@@ -140,13 +141,15 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     const r1 = mx_noise_float(vec3(a.mul(3.1), 2.0, 0)).mul(0.5).add(0.5).mul(0.045).add(mx_noise_float(vec3(a.mul(11), 5.0, 0)).mul(0.008)).add(0.004);
     const r2 = mx_noise_float(vec3(a.mul(5.3), 9.0, 0)).mul(0.5).add(0.5).mul(0.028).add(mx_noise_float(vec3(a.mul(19), 3.0, 0)).mul(0.005)).sub(0.002);
     const h = horOf(d), far = mix(h, C('zen'), 0.25).mul(mix(float(0.82), float(0.4), nK)), near = mix(h, vec3(0.32, 0.2, 0.15).mul(U.oSun.mul(0.25).add(0.15)), mix(float(0.45), float(0.85), nK));
-    return select(el.lessThan(r2), near, select(el.lessThan(r1), far, c));
+    // from high up the ranges sink into the haze, and under the horizon there is only haze
+    const low = smoothstep(700, 200, cameraPosition.y), ranged = select(el.lessThan(r2), near, select(el.lessThan(r1), far, c));
+    return mix(mix(c, h, smoothstep(0.012, 0.0, el)), ranged, low);
   });
   const prevBg = scene.backgroundNode;
   if (ownSky) scene.backgroundNode = Fn(() => { const d = normalize(positionWorldDirection); return farBand(d, skyOf(d)); })();
 
-  // THE FOG: toward the horizon's colour in the eye's direction, thinner with height; THE LIGHT: the sun as a Lambert term, the sky as an ambient
-  const fog = (c, P) => { const v = P.sub(cameraPosition), dist = length(v), d = v.div(dist), hK = exp(max(P.y, cameraPosition.y).max(0).mul(-1 / 260));
+  // THE FOG: toward the horizon's colour in the eye's direction, the air's own thickness summed from the eye to the point (it thins with height); THE LIGHT: the sun as a Lambert term, the sky as an ambient
+  const fog = (c, P) => { const v = P.sub(cameraPosition), dist = length(v), d = v.div(dist), y0 = cameraPosition.y.max(0).div(HAZE_H), y1 = P.y.max(0).div(HAZE_H), dy = y1.sub(y0), hK = select(abs(dy).lessThan(0.01), exp(y0.negate()), exp(y0.negate()).sub(exp(y1.negate())).div(select(abs(dy).lessThan(0.01), float(1), dy))).mul(HAZE);
     return mix(c, horOf(d).mul(mix(float(0.92), float(1.0), nK)), float(1).sub(exp(dist.mul(U.fogK.negate()).mul(hK)))); };
   // the land's own shade (landdraw.js): the rock's shadow for this sun, and how much sky a place sees. The hub throws its own on the ground round it
   const shade = makeShade(land, [{ x: 0, z: 0, r: 52, top: 13 }]), shadeOf = shade.of;
@@ -169,7 +172,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     const peb = smoothstep(0.5, 0.66, mx_noise_float(vec3(P.xz.mul(6.1), 21))).mul(smoothstep(45, 8, dCam)).mul(0.28);
     let sand = mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), n).add(n2.mul(0.05)).add(rip).mul(float(1).sub(gravel)).mul(float(1).add(mid).add(grit).sub(peb));
     // a dry lake: pale clay, drier and whiter in wide patches, cracked where the eye is near; and moist soil, darker
-    const crackle = abs(mx_noise_float(vec3(P.xz.mul(0.55), 41))).min(abs(mx_noise_float(vec3(P.xz.mul(0.42).add(9), 43)))), clay = mix(vec3(0.66, 0.52, 0.40), vec3(0.80, 0.70, 0.58), smoothstep(-0.3, 0.35, n2.add(n.sub(0.5)))).mul(float(1).add(grit.mul(0.5)).sub(smoothstep(0.045, 0.0, crackle).mul(smoothstep(120, 25, dCam)).mul(0.3)));
+    const crackle = abs(mx_noise_float(vec3(P.xz.mul(0.55), 41))).min(abs(mx_noise_float(vec3(P.xz.mul(0.42).add(9), 43)))), clay = mix(vec3(0.67, 0.515, 0.385), vec3(0.76, 0.635, 0.505), smoothstep(-0.7, 0.8, n2.mul(0.5).add(n.sub(0.5).mul(1.6)))).mul(float(1).add(grit.mul(0.5)).sub(smoothstep(0.045, 0.0, crackle).mul(smoothstep(120, 25, dCam)).mul(0.3)));
     sand = mix(sand, clay, cover.x); sand = mix(sand, vec3(0.19, 0.115, 0.065).mul(float(1).add(mid.mul(2)).add(grit)), cover.y.mul(0.8));
     // the rock: beds by height, thick ones and thin ones, some pale; dark streaks down the steep faces
     const wob = mx_noise_float(vec3(P.xz.mul(0.006), 2)).mul(5).add(mx_noise_float(vec3(P.xz.mul(0.03), 4)).mul(1.1));
@@ -211,7 +214,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     const rut = smoothstep(0.75, 0.25, abs(off.sub(1.35).add(mx_noise_float(vec3(R.y.mul(0.03), 1, 1)).mul(0.25)))).mul(smoothstep(700, 160, k.dCam));
     const dirt = vec3(0.50, 0.315, 0.205).mul(float(1).add(k.mid.mul(1.4)).add(k.grit.mul(0.8))).mul(float(1).add(rut.mul(0.2)));
     const patch = smoothstep(0.25, 0.32, mx_noise_float(vec3(R.x.mul(0.16), R.y.mul(0.05), 7))).mul(0.16), seal = smoothstep(0.035, 0.0, abs(mx_noise_float(vec3(R.x.mul(0.33), R.y.mul(0.12), 3)))).mul(smoothstep(140, 30, k.dCam)).mul(0.4);
-    const tar = vec3(0.215, 0.185, 0.165).mul(float(1).add(rut.mul(-0.16)).sub(patch).sub(seal).add(k.grit.mul(1.2))), blown = smoothstep(0.5, 0.05, edge.div(R.z)).mul(0.75).add(smoothstep(0.1, 0.5, mx_noise_float(vec3(P.xz.mul(0.045), 12))).mul(0.5)).min(0.92);
+    const tar = vec3(0.315, 0.27, 0.235).mul(float(1).add(rut.mul(-0.16)).sub(patch).sub(seal).add(k.grit.mul(1.2))), blown = smoothstep(0.5, 0.05, edge.div(R.z)).mul(0.75).add(smoothstep(0.1, 0.5, mx_noise_float(vec3(P.xz.mul(0.045), 12))).mul(0.5)).min(0.92);
     const alb = mix(k.alb, mix(dirt, mix(tar, k.alb, blown), paved), smoothstep(-0.4, 0.5, edge));
     return fog(lit(alb, Ng, P), P);
   })();
@@ -359,7 +362,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const frame = () => new Promise((r) => (document.visibilityState === 'visible' ? requestAnimationFrame(() => r()) : setTimeout(r, 30)));
   const startAreas = async (renderer) => { const W = host(); if (W && W.drawnWhole) await W.drawnWhole; else for (let k = 0; k < 40; k++) await frame(); if (gone) return;
     // the shared kit, where the hub has one
-    try { const K = await import('../kit/index.js'); kit = await K.openKit({ renderer, toSun: sunV, uniforms: U, shadeOf }); } catch (e) { kit = null; console.error(`the areas' kit did not open: ${e && e.message}`); }
+    try { const K = await import('../kit/index.js'); kit = await K.openKit({ renderer, toSun: sunV, uniforms: U, shadeOf, fog }); } catch (e) { kit = null; console.error(`the areas' kit did not open: ${e && e.message}`); }
     if (gone) { if (kit) kit.dispose(); return; }
     const eye = (W && W.camera) || camNow, compile = (obj) => { const run = () => renderer.compileAsync(obj, eye, scene), cull = []; obj.traverse((o) => { if (o.frustumCulled) { cull.push(o); o.frustumCulled = false; } }); return (W && W.inPass ? W.inPass(run) : run()).finally(() => cull.forEach((o) => { o.frustumCulled = true; })); };
     const ctx = { THREE, TSL, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },

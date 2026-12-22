@@ -19,14 +19,17 @@ export function makeShade(land, hub = []) {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = i * k, z = j * k, a = Math.min(LAND.SKY_N - 2, x | 0), b = Math.min(LAND.SKY_N - 2, z | 0), u = x - a, w = z - b, q = b * LAND.SKY_N + a, s = land.sky; data[2 * (j * N + i) + 1] = half(((s[q] * (1 - u) + s[q + 1] * u) * (1 - w) + (s[q + LAND.SKY_N] * (1 - u) + s[q + LAND.SKY_N + 1] * u) * w) / 255); }
   const tex = new THREE.DataTexture(data, N, N, THREE.RGFormat, THREE.HalfFloatType); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
   let casters = [...hub], job = null, shown = null;
-  const write = () => { for (let i = 0; i < S.length; i++) data[2 * i] = half(Math.max(-1000, S[i])); tex.needsUpdate = true; };
+  const FLOOR = 7;   // m: where nothing shades a place the shadow is held this little under the ground, so an edge between two points is a slope and not a saw
+  const put = (i) => { data[2 * i] = half(Math.max(g.H[i] - FLOOR, S[i])); };
+  const write = () => { for (let i = 0; i < S.length; i++) put(i); tex.needsUpdate = true; };
   const setSun = (d, now = false) => { const dir = [d.x, Math.max(d.y, 0.004), d.z], jump = !shown || shown[0] * dir[0] + shown[1] * dir[1] + shown[2] * dir[2] < Math.cos(2 * Math.PI / 180); shown = dir;
     job = { it: LAND.shadowField(g, dir, S, jump || now ? Infinity : SLICE, casters), at: -1 }; if (jump || now) { while (!job.it.next().done); write(); job = null; } };
   const step = () => { if (!job) return; if (job.at < 0) { if (job.it.next().done) job.at = 0; return; }
-    const to = Math.min(S.length, job.at + 420000); for (let i = job.at; i < to; i++) data[2 * i] = half(Math.max(-1000, S[i])); job.at = to; if (to === S.length) { tex.needsUpdate = true; job = null; } };
+    const to = Math.min(S.length, job.at + 420000); for (let i = job.at; i < to; i++) put(i); job.at = to; if (to === S.length) { tex.needsUpdate = true; job = null; } };
   const cast = (list) => { casters = casters.concat(list); if (shown) { const d = shown; job = { it: LAND.shadowField(g, d, S, SLICE, casters), at: -1 }; } };
-  const of = (P) => { const s = texture(tex, P.xz.add(LAND.HALF).div(CELL).add(0.5).div(N)).level(0), out = max(abs(P.x), abs(P.z)).greaterThan(LAND.HALF - 12);
-    return select(out, vec2(1, 1), vec2(smoothstep(-2.2, 1.6, P.y.sub(s.x)), s.y)); };
+  const of = Fn(([P]) => { const q = P.xz.add(LAND.HALF).div(CELL).add(0.5), tap = (x, z) => texture(tex, q.add(vec2(x, z)).div(N)).level(0), a = tap(0.42, 0.14), b = tap(-0.14, 0.42), c = tap(-0.42, -0.14), d = tap(0.14, -0.42);
+    const on = (s) => smoothstep(-2.6, 1.4, P.y.sub(s.x)), k = smoothstep(LAND.HALF - 60, LAND.HALF - 500, max(abs(P.x), abs(P.z)));   // past the land's own square nothing is known: full sun, met gently
+    return TSL.mix(vec2(1, 1), vec2(on(a).add(on(b)).add(on(c)).add(on(d)).mul(0.25), a.y.add(c.y).mul(0.5)), k); });
   return { tex, of, setSun, step, cast, dispose: () => tex.dispose() };
 }
 
@@ -109,6 +112,8 @@ export function drawRoom({ mouth, mat }) {
   for (let j = 0; j <= ND; j++) { const t = Math.pow(j / ND, 1.15), z = -0.8 - t * (o.depth - 0.8), [W, H] = mouth.size(t), one = { w: W, h: H, arch: o.arch + (1 - o.arch) * t };
     for (let i = 0; i <= n; i++) { let x, y; if (i <= NR) { const a = i / NR * Math.PI; x = Math.cos(a) * W / 2 * Math.min(1, 1 / Math.max(0.55, Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)) * 0.9))); x = Math.max(-W / 2, Math.min(W / 2, x)); y = archAt(one, x) * (i === 0 || i === NR ? 0 : 1); } else { x = -W / 2 + W * (i - NR) / NF; y = 0; }
       const k = Math.min(1, j / 5) * (i > NR || i === 0 || i === NR ? 0 : 1), v = wob(x, y, z) * k; pos.set([x * (1 + 0.012 * v), y > 0 ? y + 0.9 * v : 0, z + 0.8 * v], 3 * (j * (n + 1) + i)); }
+    // the room's front edge lies just behind the land's own leaning face (tools/hub-land.cjs: z 0 at the sill, -7 at the shelf's top)
+    if (j < 7) for (let i = 0; i <= n; i++) { const o = 3 * (j * (n + 1) + i) + 2, f = Math.min(1, pos[o - 1] / (p.shelf.top - p.y)); let a = 0, b = 1; for (let k = 0; k < 14; k++) { const m = (a + b) / 2; if (m * m * (3 - 2 * m) < f) a = m; else b = m; } pos[o] -= (7 * a + (pos[o - 1] > 0 ? 0.7 : 0)) * (1 - j / 7); }
     if (j) for (let i = 0; i < n; i++) { const a = (j - 1) * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; ix.push(a, b, c, b, d, c); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals();
   const m = new THREE.Mesh(g, mat); m.name = `desert-room-${p.name}`; const group = new THREE.Group(); group.name = m.name; group.add(m);
