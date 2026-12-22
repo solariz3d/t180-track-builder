@@ -20,10 +20,10 @@ import * as roof from '../hub/roof.js';
 import * as roads from '../hub/roads.js';
 import { createSun } from '../hub/sun.js';
 import { createMaterials } from '../hub/materials.js';
-import { SAMPLES } from '../hub/garden.js';
+import * as garden from '../hub/garden.js';
+import { SAMPLES } from '../hub/garden_leaf.js';
 import { dressBays } from '../hub/bays.js';
 import { layFloor } from '../hub/floor.js';
-import { greenRound } from './solar_green.js';
 import { frameAt, slotPhi, toWorld, CAM_LOCAL, TARGET_LOCAL } from '../ringlayout.js';
 const { vec4 } = TSL;
 export { OLD_SUN } from '../hub/sun.js';
@@ -42,11 +42,11 @@ export async function build(ctx) {
   for (const [name, part] of Object.entries({ shell, roof, roads })) { const p = parts[name] = part.build(ctx, S, mats); scene.add(p.group); ctx.cleanup(() => { p.group.removeFromParent(); p.dispose(); }); }
   const rigL = dressBays(ctx, S, mats, room, w);   // og's bay lights, in this room's colours
   layFloor(ctx, S, mats, rigL);
-  const green = greenRound(ctx, S); green.wood(room, mats); green.leaves(room, mats);
+  const green = parts.garden = garden.build(ctx, S, mats, [...parts.shell.troughs, ...parts.roof.troughs]); scene.add(green.group); ctx.cleanup(() => { green.group.removeFromParent(); green.dispose(); });
 
   // ---- the sun: everything that stands throws its shadow, the turntables' plinths with it ----
   for (const p of Object.values(parts)) sun.cast(p.group, p.footprints);
-  sun.cast(room, green.footprints);
+  sun.cast(room);
   await ctx.timed('the sun\'s shadow', () => sun.start());
 
   // THE DESERT ROUND THE HUB, its sky with the moon over it, built before the paint's capture so it is reflected
@@ -75,7 +75,7 @@ export async function build(ctx) {
   W.solar = { view: (m) => { view = m || null; }, clock: sun.clock, rebake: sun.rebake, sky: sun.info, sunTo: sun.sunTo, digest: sun.digest,
     // round: the open side is `edge` on every bearing; half is the same figure, for whatever still reads the old name. gate: its bearing (rad)
     info: () => ({ round: true, rr: +rr.toFixed(2), half: +edge.toFixed(2), edge: +edge.toFixed(2), gate: S.gate.a, bays: bays.map((a) => +a.toFixed(4)), openR: S.openR, cols: S.columns.length, helix: P.wallR,
-      ramp: { rc: P.rc, rin: P.r0, rout: P.r1, lane: P.width, grade: +(100 * P.grade).toFixed(2), a0: P.a0, a1: P.a1, rise: S.deckY, turns: 1 }, leaves: green.count, bayVis: sun.bayVis(), sky: sun.info() }) };
+      ramp: { rc: P.rc, rin: P.r0, rout: P.r1, lane: P.width, grade: +(100 * P.grade).toFixed(2), a0: P.a0, a1: P.a1, rise: S.deckY, turns: 1 }, leaves: green.info.leaves, bayVis: sun.bayVis(), sky: sun.info() }) };
   const place = () => {
     sun.keep();
     w.place(); const i = chosen(); sun.carLight(i);

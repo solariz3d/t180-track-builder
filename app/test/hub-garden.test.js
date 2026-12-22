@@ -1,10 +1,10 @@
-// hub-garden.test.js: node --test app/test/hub-garden.test.js. The green of the round hub (app/home/world/hub/garden_round.js), leaf by leaf: none reaches into a
+// hub-garden.test.js: node --test app/test/hub-garden.test.js. The green of the round hub (app/home/world/hub/garden.js), leaf by leaf: none reaches into a
 // lane or stands between a bay's camera and its car, none floats, and the solid beds keep out of the lanes and the bays too.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
 const NS = [1, 7, 13, 14, 18], TAU = 2 * Math.PI, made = new Map();
 let Z, A, L;
-test.before(async () => { globalThis.self = globalThis; Z = await import('../home/world/hub/sizes.js'); A = await import('../home/world/hub/garden_round.js'); L = await import('../home/world/ringlayout.js'); });
+test.before(async () => { globalThis.self = globalThis; Z = await import('../home/world/hub/sizes.js'); A = await import('../home/world/hub/garden.js'); L = await import('../home/world/ringlayout.js'); });
 const each = (f) => { for (const n of NS) { if (!made.has(n)) { const S = Z.hubSizes(n); made.set(n, [A.greenRound({ N: n }, S), S]); } f(...made.get(n), n); } };
 const leaves = function* (g) { for (const [name, rows] of g.groups) for (const l of rows) { const t = Math.hypot(l[6], l[7], l[8]) || 1; yield [name, l[0], l[1], l[2]]; yield [name, l[0] + l[6] / t * l[10] * 0.8, l[1] + l[7] / t * l[10] * 0.8, l[2] + l[8] / t * l[10] * 0.8]; } };   // a leaf's foot and most of the way to its tip
 
