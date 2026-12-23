@@ -2,7 +2,7 @@
 // built by their own builders (areas/<name>/index.js, hub/*.js) with a renderer that draws nothing, so the answer follows the buildings when they change.
 //
 //   const W = await openSolids()                       the land and the area builders (under a second)
-//   await W.area(name)     -> a list of pieces          an area as it stands near to, its far versions left out; .mid and .swap: its middle, and how near a
+//   await W.area(name)     -> a list of pieces          an area (or 'lines', the power lines) as it stands near to, its far versions left out; .mid and .swap: its middle, and how near a
 //                                                      camera must be to be shown it so (areas/index.js); .built: what the area's build() returned
 //   await W.hub(N)         -> a list of pieces          the hub for N cars: walls, columns, roof, roads, plants. No cars
 //   await W.wild()         -> a list of pieces          the bushes, trees and stones of the open desert; .built: what buildDesert() returned
@@ -90,7 +90,7 @@ async function openSolids() {
   const renderer = new Proxy({}, { get: () => () => null });   // draws nothing
   const kit = await KIT.openKit({ renderer, toSun: noon, uniforms: U, shadeOf: light.shadeOf, haze: light.haze }), nearest = makeNearest(THREE), within = makeWithin(THREE), areas = new Map(), hubs = new Map();
   const buildArea = async (name) => {
-    const place = PLAN.AREAS[name], ctx = { THREE, TSL, renderer, scene: new THREE.Scene(), light, water: basic, sun: () => ({ dir: noon.clone(), el: 50, night: 0 }), breathe: async () => {}, alive: () => true, others: {}, rooms: { [name]: new THREE.Group() }, dropPlant() {}, cast() {},
+    const place = PLAN.AREAS[name] || PLAN.BESIDE[name], ctx = { THREE, TSL, renderer, scene: new THREE.Scene(), light, water: basic, sun: () => ({ dir: noon.clone(), el: 50, night: 0 }), breathe: async () => {}, alive: () => true, others: {}, rooms: { [name]: new THREE.Group() }, dropPlant() {}, cast() {},
       land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } } };
     const r = await (await import(`../home/world/areas/${name}/index.js`)).build(ctx, place, kit), g = r.group, near = typeof r.near === 'function' ? await r.near() : r.near;
     if (r.far) r.far.removeFromParent(); if (near && near !== g) g.add(near);

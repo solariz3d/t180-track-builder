@@ -91,6 +91,8 @@ export const AREAS = {
   },
 };
 for (const [name, p] of Object.entries(AREAS)) p.name = name;
+// what the areas' loader brings in beside the nine: no ground of its own is cut, so it stands at the hub's 0 in the world's metres (heading 90: not turned)
+export const BESIDE = { lines: { name: 'lines', x: 0, y: 0, z: 0, heading: 90, footprint: { r: MAP_R }, why: 'The power lines of the whole map, the substation and the hub\'s vents: they run past every area, so they belong to none.' } };
 export const NAMES = ['solartower', 'solarfarm', 'nuclear', 'base', 'cave', 'dam', 'cliffs', 'farms', 'grandstand'];
 
 // the lake behind the dam: its level, and the canyons it fills (each a line with half its width); the line on the rock stands `pale` m over the water
