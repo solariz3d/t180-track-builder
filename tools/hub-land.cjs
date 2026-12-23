@@ -149,7 +149,10 @@ function ground(x, z, h) {
   for (const p of ORDER) { if (!inReach(p, x, z, 330)) continue; const a = toLocal(p, x, z), [lx, lz] = a;
     if (p.name === 'solartower') h = mix(p.y, h, ss(1453 + 8, 1453 + 230, Math.hypot(lx, lz)));
     if (p.name === 'dam') {   // the canyon's floor climbs to the dam's foot; the lake's bed behind it
-      const across = Math.abs(lx), bed = 22 + 4 * noise(x / 40, z / 40); const side = ss(165, 215, across), end = ss(230, 330, Math.abs(lz - 40)); h = mix(mix(bed, Math.max(bed, h), side), h, end); }   // never lower beside the foot than at it
+      const across = Math.abs(lx), bed = 22 + 4 * noise(x / 40, z / 40); const side = ss(165, 215, across), end = ss(230, 330, Math.abs(lz - 40)); h = mix(mix(bed, Math.max(bed, h), side), h, end);   // never lower beside the foot than at it
+      // between the foot and the farms the canyon had a hollow: the floor runs on as one, a little lower along its middle, climbing to the walls
+      const f = AREAS.farms, far = f.y - 0.0226 * (lz - 760), open = ss(200, 260, lz) * ss(490, 430, lz);
+      if (open > 0) { const y = mix(bed, far, ss(210, 420, lz)) + 0.5 * noise(x / 33, z / 33) + 9 * ss(55, 170, across + 14 * noise(x / 70, z / 70)); h = mix(h, mix(y, Math.max(h, y), ss(110, 190, across)), open); } }
     if (p.name === 'farms') {
       const T = p.terraces, axis = p.y - 0.0226 * lz, wide = (T.to - T.from) / T.steps, e = Math.abs(lx) - T.from + 9 * noise(x / 90 + 5, z / 90) + 3 * noise(x / 27, z / 27);
       const k = Math.min(T.steps, Math.max(0, e / wide)), n = Math.floor(k), f = k - n, past = ss(294, 314, Math.abs(lz)), y = axis + T.rise * mix(n + ss(0.83, 1, f), k, past) + (e > 0 ? 0.25 * f * (1 - past) : 0);   // past the last walls the steps end in a plain slope

@@ -28,7 +28,7 @@ export const ROADS = [
   { name: 'rim road', w: 7, kind: 'dirt', p: curve(rim(-116, 158)) },
   { name: 'to the nuclear plant', w: 8, kind: 'paved', p: curve([polar(19, rimR), polar(21, 1850), polar(23.4, 2350), polar(23.6, 2850), ...own('nuclear', [[-30, 640]])]) },
   { name: 'to the solar farm', w: 7, kind: 'dirt', p: curve([polar(158, rimR), polar(159.5, 1900), polar(160.5, 2450), polar(162.5, 2850), ...own('solarfarm', [[0, 612]])]) },
-  { name: 'the narrow way', w: 7, kind: 'paved', p: curve([polar(-60, rimR), polar(-57.5, 1850), [1290, -1800], ...own('cave', [[40, 74], [-150, 92]]), [2330, -2010], [2800, -1990], ...own('base', [[-120, 660]])]) },
+  { name: 'the narrow way', w: 7, kind: 'paved', p: curve([polar(-60, rimR), polar(-57.5, 1850), [1290, -1800], ...own('cave', [[-150, 92], [40, 74]]), [2330, -2010], [2800, -1990], ...own('base', [[-120, 660]])]) },
   { name: 'to the dam', w: 6, kind: 'dirt', p: curve([polar(DAM_AXIS - 0.4, rimR), ...own('farms', [[14, 300], [16, 0], [10, -300]]), ...own('dam', [[-14, 260], [-20, 170]])]) },
   { name: 'to the dwellings', w: 4.5, kind: 'dirt', p: curve([polar(82, rimR), ...own('cliffs', [[60, 196], [128, 150], [96, 112], [-60, 82], [-138, 56], [-116, 34], [-98, 12], [-84, 10]])]) },
   { name: 'behind the stands', w: 6, kind: 'dirt', p: curve(own('grandstand', [[-300, 190], [-345, 60], [-340, -140], [-240, -272], [0, -292], [240, -272], [340, -140], [345, 60], [300, 190]])) },

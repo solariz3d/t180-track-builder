@@ -47,7 +47,7 @@ export function makeSkin({ pics }) {
     const grit = dot(s1.c, vec3(0.33)).sub(1).mul(0.6).mul(near);
     // stones lie in drifts: where water last ran, and on the crowns the wind keeps bare
     const stones = smoothstep(0.56, 0.72, b.b.mul(0.55).add(a.g.mul(0.45))).mul(smoothstep(190, 60, dCam)).mul(0.85);
-    let sand = mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), n).mul(about(a.r).mul(0.09).add(about(b.r).mul(0.05)).add(1));
+    let sand = mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), n).mul(about(a.r).mul(0.05).add(about(nz(vec2(q.y,q.x).div(1730).add(0.2)).g).mul(0.08)).add(about(b.r).mul(0.05)).add(1));
     sand = sand.mul(ease(s2.c, smoothstep(900, 120, dCam).mul(0.55))).mul(mix(ease(s1.c, near.mul(0.7)), ease(g1.c, 0.9).mul(vec3(0.92, 0.84, 0.79)), stones));
     // a dry lake: pale clay, drier and whiter in wide patches, cracked where the eye is near; and moist soil, darker
     const crackle = abs(mx_noise_float(vec3(q.mul(0.55), 41))).min(abs(mx_noise_float(vec3(q.mul(0.42).add(9), 43)))), clay = mix(vec3(0.67, 0.515, 0.385), vec3(0.76, 0.635, 0.505), smoothstep(0.2, 0.8, a.a)).mul(float(1).add(grit.mul(0.5)).sub(smoothstep(0.045, 0.0, crackle).mul(smoothstep(160, 25, dCam)).mul(0.3)));
