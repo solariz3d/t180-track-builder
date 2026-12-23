@@ -1,6 +1,6 @@
 // app/home/world/idleshots.js: THE SHOWROOM'S IDLE CAMERAS, the one file to edit (L365 B). The idle time and the shot table; idlecam.js runs them.
 // His 23:11 (12-13): "camera angles that take over and show the whole car park when idle? like a dozen different angles" / "that cycle through";
-// his 00:31 (12-14): the whole showroom, not the chosen car. Shots from exo_memory/research/showroom_idle_cameras_2026-12-13.md, every one fixed in the
+// his 00:31 (12-14): the whole showroom, not the chosen car. Every shot is fixed in the
 // room or to a place on the map; the ramp is the centrepiece the loop comes back to (5 and 8); the first and the last frame the chosen car's lit bay.
 //
 // EDITING
