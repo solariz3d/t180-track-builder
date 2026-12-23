@@ -114,12 +114,13 @@ test('the loop refuses what it needs and was not given, by name', () => {
   assert.throws(() => createFrameLoop(), /WORLD_LOOP: needs raf\(\)/);
 });
 
-test('one clock: over uneven frames three\'s time moves exactly as far as the world, and every pass of a frame reads one time', async () => {
+test('one clock: over uneven frames three\'s time is where the world is while the frame is drawn, not a frame behind', async () => {
   const { NodeFrame } = await import('../vendor/three/build/three.webgpu.js');
   const frame = new NodeFrame(), clock = holdClock(frame), b = browser(); let world = 0;
-  const loop = createFrameLoop({ raf: b.raf, caf: b.caf, now: b.now, frame: (dt) => { world += dt; clock.tick(dt); frame.update(); const first = frame.time; for (const until = performance.now() + 1; performance.now() < until;); frame.update(); assert.equal(frame.time, first); } });
+  const own = () => { frame.update(); b.raf(own); }; b.raf(own);   // three's own frame callback, asked for first
+  const loop = createFrameLoop({ raf: b.raf, caf: b.caf, now: b.now, frame: (dt) => { world += dt; clock.tick(dt); near(frame.time, world); near(frame.deltaTime, dt); } });
   loop.start(); let t = 0; for (const gap of [7, 3, 12, 2.8, 40, 5, 300, 7]) { t += gap; b.flush(t); near(frame.time, world); }
-  assert.ok(world > 0.1); assert.equal(frame.frameId, 16, 'each pass still counts');
+  assert.ok(world > 0.1); assert.equal(frame.frameId, 8, 'three still counts its frames');
 });
 
 test('one clock: a three that keeps its clock elsewhere is refused, not left on its own time', () => {

@@ -21,9 +21,8 @@ const MAX_DT = 0.1;   // s: the longest step a frame takes (a slow frame moves t
 
 function holdClock(nodeFrame) {
   if (!nodeFrame || typeof nodeFrame.update !== 'function') throw new Error('WORLD_LOOP: three keeps its clock somewhere else, so water and steam cannot be given the world\'s time');
-  let time = nodeFrame.time || 0, delta = 0;
-  nodeFrame.update = function () { this.frameId++; this.time = time; this.deltaTime = delta; };   // called at each pass: a frame's passes share one time
-  return { tick(dt) { time += dt; delta = dt; } };
+  nodeFrame.update = function () { this.frameId++; };   // three calls it once a browser frame, before the world's own: a time set there would come a frame late
+  return { tick(dt) { nodeFrame.time += dt; nodeFrame.deltaTime = dt; } };
 }
 
 function createFrameLoop({ raf, caf, now, frame, alive = () => true } = {}) {
