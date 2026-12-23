@@ -53,7 +53,7 @@ export function build(ctx, S, mats) {
   add('drive', { ...D, idx: home }, road); add('path', { ...D, idx: far }, out);
 
   // ---- the kerbs, walls, soffit and fins: the building's board-formed concrete, a little dust on what faces up, damp at the foot ----
-  const cast = mat((P, N) => { const c = concrete(uv().x, uv().y), foot = smoothstep(0.5, 0.0, P.y).mul(0.22);
+  const cast = mat((P, N) => { const c = concrete(uv().x, uv().y).mul(vec3(0.76, 0.725, 0.665)), foot = smoothstep(0.5, 0.0, P.y).mul(0.22);
     return mix(c.mul(float(1).sub(foot)), vec3(0.42, 0.37, 0.31), max(N.y, 0).mul(0.3)); });
   add('concrete', shape.concrete, cast);
   add('rail', shape.rail, mat(() => vec3(0.16, 0.165, 0.17)));
