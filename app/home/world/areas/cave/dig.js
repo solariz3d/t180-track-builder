@@ -17,7 +17,7 @@ export const onWay = (x, z, r = 0) => { const u = (x - WAY.x) / WAY.a, v = (z - 
 const MASTS = [[-39, -40, 0.7], [41, -20, -0.9], [47, -62, -1.5], [-46, -94, 1.4], [16, -84, 2.4]];
 const aim = [[-10, 0, -62], [6, 0, -42], [6, 2, -66], [-24, 12, -118], [-10, 14, -112]];
 export const LAMPS = [...MASTS.map(([x, z], i) => ({ at: [x, 9.2, z], to: aim[i], power: i > 2 ? 400 : 290, reach: 84, colour: [1, 0.9, 0.76], soft: 10, wide: 0.35 })),
-  { at: [-31, 1.6, -108], to: [-22, 12, -118], power: 60, reach: 34, colour: [1, 0.74, 0.44] }, { at: [3.5, 1.6, -113], to: [-6, 12, -118], power: 60, reach: 34, colour: [1, 0.74, 0.44] }, { at: [4, 5, -62], to: [4, 0, -62], power: 40, reach: 24, colour: [1, 0.7, 0.4] },
+  { at: [-31, 1.6, -108], to: [-22, 12, -118], power: 210, reach: 44, colour: [1, 0.74, 0.44] }, { at: [3.5, 1.6, -113], to: [-6, 12, -118], power: 210, reach: 44, colour: [1, 0.74, 0.44] }, { at: [4, 5, -62], to: [4, 0, -62], power: 40, reach: 24, colour: [1, 0.7, 0.4] },
   { at: [-52, 3.2, 10], to: null, power: 14, reach: 22, colour: [1, 0.7, 0.4], night: true }, { at: [-55, 0.8, -58], to: [-62, 30, -84], power: 330, reach: 66, colour: [1, 0.78, 0.54], wide: 0.2 }, { at: [57, 0.8, -88], to: [58, 32, -112], power: 330, reach: 66, colour: [1, 0.78, 0.54], wide: 0.2 },
   { at: [-14, 12, -118], to: null, power: 12, reach: 26, colour: [0.5, 0.95, 1], soft: 20 }];
 

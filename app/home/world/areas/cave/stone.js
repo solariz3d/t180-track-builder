@@ -39,7 +39,7 @@ export async function openStone({ ctx, kit, mouth, lean = 0.07 }) {
       let alb = mix(r.alb, r.alb.mul(1.22).add(vec3(0.09, 0.05, 0.035)), k.g.mul(wear));   // where a slab came off lately: cleaner, paler
       alb = mix(alb, alb.mul(floor ? vec3(0.62, 0.56, 0.52) : vec3(0.36, 0.33, 0.31)), k.b.mul(some.mul(0.5).add(0.6)).min(1));
       if (!floor) { const lies = smoothstep(0.62, 0.92, r.N.y).mul(dust).max(smoothstep(float(low[0]).mul(some.add(0.4)), 0, q.y).mul(smoothstep(-0.5, 0.2, Ng.y)).mul(low[1])); alb = mix(alb, vec3(0.6, 0.345, 0.2), lies); }
-      const inside = K.lit({ P, N: r.N, alb, rough: float(0.94), ao: k.r.mul(r.ao), metal: float(0), shadow: L.at(P, Ng) }).add(L.lampsOn(P, r.N).mul(alb).mul(r.ao)), open = ctx.light.lit(alb, r.N, P).mul(k.r.div(L.dim).min(1).mul(0.5).add(0.5).mul(r.ao));
+      const lamps = L.lit(P, r.N).toVar(), inside = K.lit({ P, N: r.N, alb, rough: float(0.94), ao: k.r.mul(r.ao), metal: float(0), shadow: L.at(P, Ng) }).add(L.lampsOn(P, r.N, null, lamps).mul(alb).mul(r.ao)), open = ctx.light.lit(alb, r.N, P).mul(k.r.div(L.dim).min(1).mul(0.5).add(0.5).mul(r.ao)).add(lamps.mul(alb).mul(r.ao).mul(smoothstep(13, 5, q.z)));   // the room's lamps reach a little way out over the sill
       return K.fog(mix(open, inside, smoothstep(0.8, -4.5, q.z.add(q.y.mul(lean)))), P); })(); return m; };
   return { rock, material, dispose() { own.forEach((o) => o.dispose()); drop(); } };
 }

@@ -129,15 +129,18 @@ export function inRoom(part, dim) { for (const p of part.prims) { const c = p.ge
 export function roomLight({ TSL, THREE, ctx, mouth, S, dim, sun, sky, extra = null, lamps = [] }) {
   const { vec3, float, dot, normalize, length, smoothstep, attribute, mix } = TSL, U = ctx.light.U, p = mouth.place, a = (90 - p.heading) * Math.PI / 180, M = new THREE.Matrix4().makeRotationY(a).setPosition(p.x, p.y, p.z), W = (q) => new THREE.Vector3(...q).applyMatrix4(M);
   const list = lamps.map((l) => { const at = W(l.at), to = l.to ? W(l.to).sub(at).normalize() : null; return { ...l, at, to }; });
-  const lampsOn = (P, N) => {
+  const lampsOn = (P, N, _, known = null) => {   // known: the lamps' share, where it is worked out already
     const ao = attribute('color', 'vec4').x.div(dim).min(1), open = sky(P, N), day = vec3(U.oAmb).add(vec3(0.29, 0.18, 0.12).mul(U.oSun).mul(1.05));
     let sum = day.mul(open).mul(ao);
     const s = sun(P); sum = sum.add(vec3(U.sunCol).mul(U.oSun).mul(dot(N, vec3(U.toSun)).max(0)).mul(s).mul(S ? S.at(P, N) : float(1)));
     if (extra) sum = sum.add(extra(P, N, ao));
+    return sum.add(known || lit(P, N, ao)); };
+  // the lamps alone
+  const lit = (P, N, ao = attribute('color', 'vec4').x.div(dim).min(1)) => { let sum = vec3(0);
     for (const l of list) { const v = vec3(l.at.x, l.at.y, l.at.z).sub(P), d = length(v), L = v.div(d.max(0.05)), k = smoothstep(l.reach, l.reach * 0.25, d); let q = vec3(...(l.colour || [1, 0.78, 0.5])).mul(l.power).mul(k).mul(dot(N, L).mul(0.88).add(0.12).max(0)).div(d.mul(d).add(l.soft || 6));
       if (l.to) { const c = dot(L.negate(), vec3(l.to.x, l.to.y, l.to.z)); q = q.mul(smoothstep(l.wide ?? 0.45, 0.92, c).mul(0.94).add(0.06)); }
       if (l.night) q = q.mul(smoothstep(0.35, 0.8, U.night)); sum = sum.add(q.mul(ao.mul(0.6).add(0.4))); }
     return sum; };
-  const o = { dim, at: (P, N) => (S ? S.at(P, N) : float(1)), lampsOn, lamps: list };
+  const o = { dim, at: (P, N) => (S ? S.at(P, N) : float(1)), lampsOn, lit, lamps: list };
   if (S) Object.defineProperty(o, 'later', { get: () => S.later, set: (v) => { S.later = v; } }); return o;
 }
