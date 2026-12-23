@@ -89,3 +89,4 @@ export function makeMany(part, farPart, places, { dress, dressFar = dress, at = 
     one.position.copy(c); root.add(one); }
   return root;
 }
+

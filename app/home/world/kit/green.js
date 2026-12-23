@@ -50,6 +50,20 @@ export function leafed(src, { seed = 7, wood = src.userData.wood || 0 } = {}) {
   made.set(src, g); return g;
 }
 
+// A WHOLE PLANT AS ONE SHAPE: its trunk and each kind of its leaves in one buffer, told apart by aSkin (xyz a colour, w which skin: surface.js's surfaces()).
+// parts: [{ geometry, leaf, skin: [r, g, b, k] }]. Each kind of leaf keeps the order, the ranks and the middle leafed() gave it, so it thins exactly as it did alone;
+// all of them stand in one order by rank after the trunk, so any first part of the shape is still every leaf that is due
+export function joined(parts) {
+  const KEEP = [['position', 3], ['normal', 3], ['uv', 2], ['color', 4], ['aLeafAt', 4], ['aLeafIn', 4]], stride = 24, tris = [], counts = []; let wood = 0, reach = 0;
+  for (const { geometry, leaf, skin } of parts) { const g = leaf ? leafed(geometry) : geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3; if (leaf) { counts.push(g.userData.leaves); reach = Math.max(reach, g.userData.reach); } else wood += n;
+    for (let t = 0; t < n; t++) tris.push({ g, v: [0, 1, 2].map((k) => (g.index ? g.index.getX(t * 3 + k) : t * 3 + k)), rank: leaf ? g.attributes.aLeafAt.getW(t * 3) : -1, skin }); }
+  tris.sort((a, b) => a.rank - b.rank);
+  const f = new Float32Array(tris.length * 3 * stride), data = new THREE.InterleavedBuffer(f, stride), out = new THREE.BufferGeometry(); let o = 0;
+  for (const { g, v, rank, skin } of tris) for (const i of v) { let at = o; for (const [k, size] of KEEP) { const a = g.attributes[k]; for (let q = 0; q < size; q++) f[at + q] = a ? a.getComponent(i, q) : k === 'aLeafAt' && q === 3 ? rank : 0; at += size; } f.set(skin, at); o += stride; }
+  let at = 0; for (const [k, size] of [...KEEP, ['aSkin', 4]]) { out.setAttribute(k, new THREE.InterleavedBufferAttribute(data, size, at)); at += size; }
+  out.computeBoundingBox(); out.computeBoundingSphere(); Object.assign(out.userData, { counts, wood, reach, leaves: counts.reduce((a, b) => a + b, 0) }); return out;
+}
+
 // a matrix's three axes, each with its share of where the plant stands in w: twelve numbers a plant, one buffer
 export function plantsOf(n) {
   const data = new THREE.InstancedInterleavedBuffer(new Float32Array(n * 12), 12, 1);
@@ -78,6 +92,23 @@ export function manyLeafed(shape, material, matrices, { name = 'leafed', full = 
   matrices.forEach((m, i) => { im.setMatrixAt(i, m); plants.put(i, m.elements); grown = Math.max(grown, M.copy(m).getMaxScaleOnAxis()); });
   im.computeBoundingBox(); im.computeBoundingSphere(); const ball = im.boundingSphere, near = ball.radius; ball.radius += shape.userData.reach * grown * (1 / Math.sqrt(LEAST) - 1);   // as far as a grown leaf could reach
   im.onBeforeRender = (_r, _s, camera) => { C.copy(ball.center).applyMatrix4(im.matrixWorld); g.setDrawRange(0, 3 * leavesAt(g, E.setFromMatrixPosition(camera.matrixWorld).distanceTo(C) - near * im.matrixWorld.getMaxScaleOnAxis(), full)); };
+  im.onAfterRender = () => g.setDrawRange(0, Infinity);
+  im.userData.leafed = g; return im;
+}
+
+// EVERY COPY OF A KIND AS ONE LIST: one shape from joined(), one material, one draw, wherever they stand. tones: each copy's own, an attribute (pack.js).
+// A thing with no leaf in it is drawn whole.
+// The bound is all of them together, so the list is drawn when any of them may be seen, and how many leaves by the distance of the nearest plant itself, asked of
+// each: to go by the whole bound would draw every leaf of every plant from anywhere inside it
+export function listLeafed(shape, material, matrices, tones, { name = 'list', full = FULL } = {}) {
+  const g = new THREE.BufferGeometry(), n = matrices.length, plants = plantsOf(n), at = new Float32Array(n * 4), own = shape.boundingSphere; for (const [k, a] of Object.entries(shape.attributes)) g.setAttribute(k, a);
+  g.boundingBox = shape.boundingBox; g.boundingSphere = own; Object.assign(g.userData, shape.userData); plants.on(g); g.setAttribute('aTone', tones);
+  const im = new THREE.InstancedMesh(g, material, n), inv = new THREE.Matrix4(); im.name = name; let grown = 0;
+  matrices.forEach((m, i) => { im.setMatrixAt(i, m); plants.put(i, m.elements); const s = m.getMaxScaleOnAxis(); grown = Math.max(grown, s); C.copy(own.center).applyMatrix4(m); at.set([C.x, C.y, C.z, own.radius * s], i * 4); });
+  im.computeBoundingBox(); im.computeBoundingSphere(); im.boundingSphere.radius += shape.userData.reach * grown * (1 / Math.sqrt(LEAST) - 1);
+  if (shape.userData.leaves) im.onBeforeRender = (_r, _s, camera) => { E.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv.copy(im.matrixWorld).invert()); let d = Infinity;
+    for (let i = 0; i < at.length; i += 4) { const x = E.x - at[i], y = E.y - at[i + 1], z = E.z - at[i + 2], q = Math.sqrt(x * x + y * y + z * z) - at[i + 3]; if (q < d) d = q; }
+    g.setDrawRange(0, 3 * (g.userData.wood + g.userData.counts.reduce((s, c) => s + countAt(c, d * im.matrixWorld.getMaxScaleOnAxis(), full), 0))); };
   im.onAfterRender = () => g.setDrawRange(0, Infinity);
   im.userData.leafed = g; return im;
 }
