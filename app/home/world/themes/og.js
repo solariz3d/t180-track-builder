@@ -117,7 +117,7 @@ function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
   const others = (s) => {   // the top groups the mirror need not walk: looked up again when the scene's top changes, and now and then
     if (short && shortAt === s.children.length && ++shortN < 600) return short;
     shortAt = s.children.length; shortN = 0;
-    short = s.children.filter((c) => { if (c === node.target || c.isCamera || slots.some((sl) => sl.sg === c)) return false; let need = false; c.traverse((o) => { if (o.isLight) need = true; }); return !need; });
+    short = s.children.filter((c) => { if (c === node.target || c.isCamera || slots.some((sl) => sl.sg === c)) return false; let need = false; c.traverse((o) => { if (o.isLight || o.layers.isEnabled(MIRROR.LAYER)) need = true; }); return !need; });   // (and nothing that is in the mirror's own layer)
     return short;
   };
   const drawMirror = base.updateBefore, clearWas = new THREE.Color();
