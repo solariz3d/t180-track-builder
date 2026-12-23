@@ -8,19 +8,12 @@
 //               floor: ground and not rock, so what lies flat is the land's own sand, inside as outside.
 //               masks (vertex colour): r open sky, g freshly broken, b stained dark. sand: what lies on it and against its foot
 import { fetchDds } from '../../kit/surface.js';
-import { openPictures, makeSkin } from '../../outside/landskin.js';
 const BASE = new URL('../../assets/rock/', import.meta.url);
-// the land's skin: the one it draws itself with where it hands that on (ctx.light.rock), else one of our own for both places, let go with the last of them
-const skins = new WeakMap();
-async function skinOf(light, vec2) {
-  if (light.rock) return { wall: light.rock, drop() {} };
-  let e = skins.get(light); if (!e) { e = { n: 0, pics: openPictures() }; skins.set(light, e); e.pics.catch(() => skins.delete(light)); } e.n++;
-  const pics = await e.pics, skin = makeSkin({ pics }); return { wall: (P, N) => skin(P, N, vec2(0, 0)), drop() { if (--e.n === 0) { skins.delete(light); pics.dispose(); } } };
-}
 
 export async function openStone({ ctx, kit, mouth, lean = 0.07 }) {
   const { THREE, TSL } = ctx, { Fn, vec2, vec3, float, positionWorld, normalWorld, normalize, attribute, texture, mix, smoothstep, abs, dot, mx_noise_float } = TSL, own = [];
-  const [{ wall, drop }, info, c0, n0] = await Promise.all([skinOf(ctx.light, vec2), fetch(new URL('surfaces.json', BASE)).then((r) => { if (!r.ok) throw new Error(`the rock: surfaces.json answered ${r.status}`); return r.json(); }), fetchDds(new URL('blocks_c.dds', BASE), true), fetchDds(new URL('blocks_n.dds', BASE), false)]);
+  const wall = (P, N) => ctx.light.skin(P, N, vec2(0, 0));   // the skin the land draws itself with
+  const [info, c0, n0] = await Promise.all([fetch(new URL('surfaces.json', BASE)).then((r) => { if (!r.ok) throw new Error(`the rock: surfaces.json answered ${r.status}`); return r.json(); }), fetchDds(new URL('blocks_c.dds', BASE), true), fetchDds(new URL('blocks_n.dds', BASE), false)]);
   const picture = (d) => { const t = new THREE.CompressedTexture(d.mips, d.w, d.h, d.format); t.colorSpace = d.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; t.generateMipmaps = false; t.needsUpdate = true; own.push(t); return t; };
   const blocks = { ...info.blocks, c: picture(c0), n: picture(n0) };
   const a = (90 - mouth.place.heading) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), out = (d) => vec3(d.x.mul(ca).add(d.z.mul(sa)), d.y, d.z.mul(ca).sub(d.x.mul(sa)));
@@ -41,5 +34,5 @@ export async function openStone({ ctx, kit, mouth, lean = 0.07 }) {
       if (!floor) { const lies = smoothstep(0.62, 0.92, r.N.y).mul(dust).max(smoothstep(float(low[0]).mul(some.add(0.4)), 0, q.y).mul(smoothstep(-0.5, 0.2, Ng.y)).mul(low[1])); alb = mix(alb, vec3(0.6, 0.345, 0.2), lies); }
       const lamps = L.lit(P, r.N).toVar(), inside = K.lit({ P, N: r.N, alb, rough: float(0.94), ao: k.r.mul(r.ao), metal: float(0), shadow: L.at(P, Ng) }).add(L.lampsOn(P, r.N, null, lamps).mul(alb).mul(r.ao)), open = ctx.light.lit(alb, r.N, P).mul(k.r.div(L.dim).min(1).mul(0.5).add(0.5).mul(r.ao)).add(lamps.mul(alb).mul(r.ao).mul(smoothstep(13, 5, q.z)));   // the room's lamps reach a little way out over the sill
       return K.fog(mix(open, inside, smoothstep(0.8, -4.5, q.z.add(q.y.mul(lean)))), P); })(); return m; };
-  return { rock, material, dispose() { own.forEach((o) => o.dispose()); drop(); } };
+  return { rock, material, dispose() { own.forEach((o) => o.dispose()); } };
 }

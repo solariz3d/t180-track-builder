@@ -3,10 +3,9 @@
 // eye and a large one far off, so a face has beds, cracks and grain at five metres and at a thousand, and no size is ever seen to repeat alone.
 //
 //   openPictures()            -> the scans, read once: { cliff, sand, gravel }, each { c, n, mean }, and dispose()
-//   makeSkin({ pics })        -> skin(P, Ng, cover, level) -> { alb, N, ao, dCam, mid, grit, midK }     nodes
+//   makeSkin({ pics })        -> skin(P, Ng, cover, level) -> { alb, N, ao, dCam }     nodes
 //     cover   vec2: how pale (a dry lake; the line old water left on rock), how moist
 //     level   ground that is flat everywhere: the rock is left out of the shader
-//     mid, grit, midK   small drifts of tone and the reach they show in, for what is laid over the sand (the roads)
 //   rockMean                  the rock's own mean colour, linear, for what must match it
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
@@ -55,7 +54,7 @@ export function makeSkin({ pics }) {
     // what the eye reads as sand is mostly its slopes: ripples and small stones near, long low waves farther off. In a scan, up the picture is -z
     const sl = mix(s1.s.mul(0.42), g1.s.mul(0.8), stones).mul(near).add(vec2(s2.s.y.negate(), s2.s.x).mul(0.38).mul(smoothstep(520, 90, dCam))).mul(float(1).sub(cover.x.mul(0.75)));
     const Ns = normalize(Ng.add(vec3(sl.x, 0, sl.y.negate())));
-    if (level) return { alb: sand, N: Ns, ao: float(1), mid, grit, midK, dCam };
+    if (level) return { alb: sand, N: Ns, ao: float(1), dCam };
 
     // ---- the rock. Its beds wander: they follow the slow tilt the land was cut with, and dip and lift along a face, so no line runs level round the canyon ----
     const face = Ng.xz.abs(), kx = smoothstep(0.42, 0.58, face.x.div(face.x.add(face.y).max(1e-3))), along = mix(q.x, q.y, kx);   // which way the face looks, and the metres along it
@@ -81,6 +80,6 @@ export function makeSkin({ pics }) {
     const N = normalize(mix(Ng.add(relief), Ns, loose));
     // under a ledge and down a crack no sky gets in
     const dark = mix(smoothstep(0.35, 1.0, dot(w2.c, vec3(0.33))).mul(0.5).add(0.5), float(1), loose.max(float(1).sub(k2c)));
-    return { alb, N, ao: dark, mid, grit, midK, dCam };
+    return { alb, N, ao: dark, dCam };
   };
 }

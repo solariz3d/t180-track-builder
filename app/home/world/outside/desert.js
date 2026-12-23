@@ -20,7 +20,6 @@
 // and the receiver, stowed face up when the sun is down, and the plant's fence); the far ranges and the sky painted past them.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
-import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import * as S from './sizes.js';
 import { scatter, rng, tilesOf } from './scatter.js';
 import { makeShade, drawTiles, drawRoads, roadLift, drawLake, drawRoom, mouthsOf } from './landdraw.js';
@@ -39,7 +38,6 @@ const { Fn, float, vec2, vec3, uniform, positionWorld, positionWorldDirection, c
 
 // the sun's travel for a height, on the room's old bearing (in through the -z side and a little the -x): for stills at a set time
 export function sunTravel(el) { const h = Math.hypot(0.41, 0.89), e = el * Math.PI / 180; return new THREE.Vector3(0.41 / h * Math.cos(e), -Math.sin(e), 0.89 / h * Math.cos(e)); }
-export const SPRAY_R = 230;   // m from the hub: inside it a bush is drawn in sprays, outside it as a clump of a few faces
 export const HAZE_H = 620, HAZE = 0.52;   // m: how fast the haze thins with height; and how much of the sky table's own there is (dry air: three kilometres still show)
 export const HUB_NEAR = 170, HUB_FAR = 210;   // m
 export const STOW_EL = 1;   // deg: under this sun height the mirrors lie face up
@@ -48,62 +46,6 @@ export { PLANT, plantAt };
 
 const UP = new THREE.Vector3(0, 1, 0), ZF = new THREE.Vector3(0, 0, 1);
 const elOf = (v) => Math.asin(Math.max(-1, Math.min(1, v.y))) * 180 / Math.PI;
-// one random per CORNER, not per vertex: three.js polyhedra are non-indexed, so a corner shared by several faces is several vertices, and a
-// jitter drawn per vertex tears the faces apart (gaps and spikes). The same position always gets the same draw.
-function cornerJitter(R, lo, span) { const seen = new Map();
-  return (x, y, z) => { const k = `${x.toFixed(5)},${y.toFixed(5)},${z.toFixed(5)}`; if (!seen.has(k)) seen.set(k, lo + R() * span); return seen.get(k); }; }
-
-// a Joshua tree, unit height: a trunk, two to four branches leaning out and up, a spiky head on each. aKind: 0 bark, 1 leaves
-function joshuaGeo(R) {
-  const parts = [], M = new THREE.Matrix4(), Qb = new THREE.Quaternion(), tip = new THREE.Vector3();
-  const tag = (g, k) => { const n = g.attributes.position.count; g.setAttribute('aKind', new THREE.Float32BufferAttribute(new Float32Array(n).fill(k), 1)); return g; };
-  const trunkH = 0.42 + R() * 0.16;
-  parts.push(tag(new THREE.CylinderGeometry(0.03, 0.05, trunkH, 6).translate(0, trunkH / 2, 0).toNonIndexed(), 0));
-  const nB = 2 + Math.floor(R() * 3);
-  for (let i = 0; i < nB; i++) {
-    const a = i / nB * Math.PI * 2 + R() * 0.7, lean = 0.45 + R() * 0.45, len = 0.26 + R() * 0.24;
-    Qb.setFromEuler(new THREE.Euler(0, a, lean, 'YXZ'));
-    M.compose(new THREE.Vector3(0, trunkH * (0.82 + R() * 0.16), 0), Qb, new THREE.Vector3(1, 1, 1));
-    parts.push(tag(new THREE.CylinderGeometry(0.02, 0.028, len, 5).translate(0, len / 2, 0).applyMatrix4(M).toNonIndexed(), 0));
-    tip.set(0, len, 0).applyMatrix4(M);
-    parts.push(tag(new THREE.IcosahedronGeometry(0.075, 0).scale(1, 1.35, 1).translate(tip.x, tip.y + 0.04, tip.z), 1));
-  }
-  const g = mergeGeometries(parts); if (!g) throw new Error('desert: a Joshua tree did not merge');
-  g.computeBoundingBox(); const s = 1 / g.boundingBox.max.y; g.scale(s, s, s); g.computeVertexNormals();
-  return g;
-}
-// the same bush as it is seen from beside it, unit size: thin sprays of leaf fanning out of one root, each a narrow diamond. A spray's normal is the dome's
-// there, not its own, so the bush is lit as one round thing
-function sprayGeo(R) {
-  const pos = [], nor = [], d = new THREE.Vector3(), side = new THREE.Vector3(), q = new THREE.Vector3(), out = new THREE.Vector3();
-  const tri = (...p) => { for (const v of p) { pos.push(v.x, Math.max(0, v.y), v.z); out.set(v.x, v.y * 0.7 + 0.12, v.z).normalize(); nor.push(out.x, out.y, out.z); } };
-  // a creosote bush is a vase of thin bare stems from one root, leaning out and bending up, with small leaves in loose tufts over their outer half
-  for (let i = 0, n = 21; i < n; i++) {
-    const a = i * 2.399963 + R() * 0.7, lean = 0.12 + 0.55 * Math.sqrt((i + R()) / n), len = 0.72 + R() * 0.3, at = (t) => new THREE.Vector3(Math.cos(a) * lean * t * (1.25 - 0.25 * t) * 0.9, len * t * (0.78 + 0.22 * t), Math.sin(a) * lean * t * (1.25 - 0.25 * t) * 0.9);
-    side.set(-Math.sin(a), 0, Math.cos(a)); const b = at(0), m = at(0.55), e = at(1), w = 0.009;
-    tri(b.clone().addScaledVector(side, -w), b.clone().addScaledVector(side, w), m); tri(m.clone().addScaledVector(side, -w), m.clone().addScaledVector(side, w), e);
-    for (let k = 0; k < 8; k++) { const t = 0.42 + 0.6 * (k + R()) / 8, c = at(t), s = 0.045 + R() * 0.035; c.x += (R() - 0.5) * 0.13; c.y += (R() - 0.5) * 0.09; c.z += (R() - 0.5) * 0.13;
-      d.set(R() - 0.5, 0.35 + R() * 0.6, R() - 0.5).normalize(); q.set(R() - 0.5, (R() - 0.5) * 0.5, R() - 0.5).normalize(); tri(c.clone().addScaledVector(d, s), c.clone().addScaledVector(q, s * 0.75), c.clone().addScaledVector(q, -s * 0.75)); }
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  return g;
-}
-// a creosote clump from far off, unit size: a loose tuft of large leaves that lets the ground through
-function shrubGeo(R) {
-  const pos = [], nor = [], n = 34, c = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3(), q = new THREE.Vector3();
-  for (let i = 0; i < n; i++) { const a = i * 2.399963, up = 0.16 + 0.84 * (i + 0.5) / n, h = Math.sqrt(1 - up * up) * 0.42 + 0.06, k = 0.7 + R() * 0.3; c.set(Math.cos(a) * h * k, up * k * 0.86, Math.sin(a) * h * k);
-    u.set(R() - 0.5, R() * 0.6 + 0.2, R() - 0.5).normalize().multiplyScalar(0.17); v.set(-Math.sin(a), (R() - 0.5) * 0.6, Math.cos(a)).normalize().multiplyScalar(0.12);
-    for (const [s, t] of [[1, 0], [-0.7, 1], [-0.7, -1]]) { q.copy(c).addScaledVector(u, s).addScaledVector(v, t); pos.push(q.x, Math.max(0, q.y), q.z); q.set(c.x, c.y * 0.6 + 0.2, c.z).normalize(); nor.push(q.x, q.y, q.z); } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return g;
-}
-// a boulder, unit size, sunk a little into the ground
-function rockGeo(R) {
-  const g = new THREE.DodecahedronGeometry(0.5, 0), p = g.attributes.position, J = cornerJitter(R, 0.85, 0.3);
-  for (let i = 0; i < p.count; i++) { const k = J(p.getX(i), p.getY(i), p.getZ(i)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
-  g.translate(0, 0.32, 0); g.computeVertexNormals();
-  return g;
-}
-
 export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, sky: ownSky = true, land: landBuf = null, world = null, areas: wantAreas = true, hubSun = null } = {}) {
   if (!scene || !scene.isScene) throw new Error('desert: needs the scene');
   if (!toSunV || ![toSunV.x, toSunV.y, toSunV.z].every(Number.isFinite)) throw new Error('desert: needs toSun, a finite vector');
