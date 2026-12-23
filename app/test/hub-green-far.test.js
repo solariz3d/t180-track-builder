@@ -32,14 +32,24 @@ test('a trunk at the head of the shape stays first, whole and unshuffled, and on
   assert.deepEqual(x.slice(0, 10), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]); for (let i = 0; i < 10; i++) assert.equal(a.getW(i * 3), -1); assert.ok(Math.abs(a.getW(30) - 0.5 / 90) < 1e-6); assert.equal(g.userData.leaves, 90);
   assert.equal(G.leavesAt(g, 50), 100); assert.equal(G.leavesAt(g, 5000), 10 + T.countAt(90, 5000)); assert.throws(() => G.leafed(strip(5, false), { wood: 5 }), /wood/); });
 
+test('a shape made in code says how much of it is trunk where it is made, and the limbs after the trunk thin as leaves do', () => {
+  const src = strip(40, true); src.userData.wood = 6; const g = G.leafed(src), a = g.attributes.aLeafAt;
+  assert.equal(g.userData.wood, 6); assert.equal(g.userData.leaves, 34); assert.equal(a.getW(15), -1); assert.ok(a.getW(18) > 0); assert.equal(G.leavesAt(g, 5000), 6 + T.countAt(34, 5000)); });
+
 test('a pipeline takes eight vertex buffers: a leafed plant and its places need three', () => {
   const src = strip(30, false); src.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(270), 3)); src.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(360), 4));
   const im = G.manyLeafed(G.leafed(src), mat(), [new THREE.Matrix4()]), buffers = new Set(Object.values(im.geometry.attributes).map((a) => a.data || a)); assert.equal(buffers.size + 1, 3); });
 
 test('the shader is given each plant\'s own matrix, so a leaf\'s middle stands where the plant stands', () => {
   const g = G.leafed(strip(20, false)), M = new THREE.Matrix4().compose(new THREE.Vector3(30, 2, -7), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.2, 1.1, -0.3)), new THREE.Vector3(1.7, 1.7, 1.7));
-  const im = G.manyLeafed(g, mat(), [new THREE.Matrix4(), M]), q = im.geometry.attributes, col = (k) => new THREE.Vector3().fromBufferAttribute(q[k], 1);
-  for (const c of middles(g)) { const want = new THREE.Vector3(...c).applyMatrix4(M), got = col('aPlantX').multiplyScalar(c[0]).add(col('aPlantY').multiplyScalar(c[1])).add(col('aPlantZ').multiplyScalar(c[2])).add(col('aPlantAt')); assert.ok(want.distanceTo(got) < 1e-4); } });
+  const im = G.manyLeafed(g, mat(), [new THREE.Matrix4(), M]), q = im.geometry.attributes, col = (k) => new THREE.Vector3().fromBufferAttribute(q[k], 1), at = new THREE.Vector3(q.aPlantX.getW(1), q.aPlantY.getW(1), q.aPlantZ.getW(1));
+  for (const c of middles(g)) { const want = new THREE.Vector3(...c).applyMatrix4(M), got = col('aPlantX').multiplyScalar(c[0]).add(col('aPlantY').multiplyScalar(c[1])).add(col('aPlantZ').multiplyScalar(c[2])).add(at); assert.ok(want.distanceTo(got) < 1e-4); } });
+
+test('every leaf knows the way to the middle of its plant, and how large it is beside the plant, so a grown one can be drawn in', () => {
+  const g = G.leafed(strip(60, false)), a = g.attributes.aLeafIn, mid = middles(g), M = g.userData.middle, mean = [0, 1, 2].map((k) => mid.reduce((s, c) => s + c[k], 0) / mid.length);
+  assert.ok(Math.hypot(M[0] - mean[0], M[1] - mean[1], M[2] - mean[2]) < 1e-4);
+  for (let i = 0; i < 60; i++) for (let k = 0; k < 3; k++) { const v = i * 3 + k; assert.ok(Math.hypot(mid[i][0] + a.getX(v) - M[0], mid[i][1] + a.getY(v) - M[1], mid[i][2] + a.getZ(v) - M[2]) < 1e-4); assert.ok(a.getW(v) > 0 && a.getW(v) <= 1); }
+  const wooded = G.leafed(strip(30, true), { wood: 4 }).attributes.aLeafIn; for (let v = 0; v < 12; v++) assert.equal(Math.abs(wooded.getX(v)) + Math.abs(wooded.getY(v)) + Math.abs(wooded.getZ(v)) + wooded.getW(v), 0); });
 
 test('near, every triangle is drawn; far, as many as the rule leaves the nearest plant; and it is whole again after each draw', () => {
   const g = G.leafed(strip(400, false)), im = G.manyLeafed(g, mat(), [new THREE.Matrix4(), new THREE.Matrix4().makeTranslation(0, 0, 40)]), drawn = (c) => { im.onBeforeRender(null, null, c); return im.geometry.drawRange.count / 3; };
