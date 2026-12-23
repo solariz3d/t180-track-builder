@@ -7,13 +7,24 @@
 // last frame before the pause): the world is back within one frame, where it was. A frame that throws is not caught here: the loop ends with it, as
 // the world's own loop did before this file.
 //
+// ONE CLOCK (holdClock): three's own time, which moves water, steam and leaves, ran on performance.now() at each pass of a frame, while the world moves by
+// the browser's frame time; it is handed the world's time instead, one for the whole frame.
+//
 //   const loop = createFrameLoop({ raf, caf, now, frame, alive })   raf/caf the browser's requestAnimationFrame/cancelAnimationFrame, now() in ms,
 //                                                                    frame(dt) one frame (dt in s, 0..MAX_DT), alive() false ends the loop
 //   loop.start()  loop.stop()  loop.show(on)  loop.state() -> { running, shown, asked, frames, lastDt }
+//   const clock = holdClock(nodeFrame)   clock.tick(dt) once a frame, before it is drawn
 (function () {
 'use strict';
 
 const MAX_DT = 0.1;   // s: the longest step a frame takes (a slow frame moves the world 0.1 s at most, as before L322)
+
+function holdClock(nodeFrame) {
+  if (!nodeFrame || typeof nodeFrame.update !== 'function') throw new Error('WORLD_LOOP: three keeps its clock somewhere else, so water and steam cannot be given the world\'s time');
+  let time = nodeFrame.time || 0, delta = 0;
+  nodeFrame.update = function () { this.frameId++; this.time = time; this.deltaTime = delta; };   // called at each pass: a frame's passes share one time
+  return { tick(dt) { time += dt; delta = dt; } };
+}
 
 function createFrameLoop({ raf, caf, now, frame, alive = () => true } = {}) {
   for (const [k, f] of Object.entries({ raf, caf, now, frame, alive })) if (typeof f !== 'function') throw new Error(`WORLD_LOOP: needs ${k}()`);
@@ -36,7 +47,7 @@ function createFrameLoop({ raf, caf, now, frame, alive = () => true } = {}) {
   };
 }
 
-const api = { createFrameLoop, MAX_DT };
+const api = { createFrameLoop, holdClock, MAX_DT };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof window !== 'undefined') window.T180WorldLoop = api;
 })();
