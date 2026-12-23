@@ -52,9 +52,9 @@ def head():
     return out
 
 
-def post(sides=14, small=True):
+def post(sides=10, small=True):
     out = [hk.lathe([(.95, -.2), (.95, .22, .03), (.62, .25), (.62, .3), (.46, .32), (.46, 5.1), (.6, 5.14), (.6, 5.3), (0, 5.32)], sides, 'painted', nowear=True)]
-    out.append(hk.box((1.0, .95, 1.1), .06, 'painted', T((0, .1, 5.75))))
+    out.append(hk.lathe([(0, 5.38), (.4, 5.38, .02), (.4, 6.3, .03), (0, 6.32)], sides, 'painted', nowear=True))      # the turning head: round and small, so the glass clears it whichever way it faces
     if small:
         out.append(hk.box((.62, .3, .95), .03, 'painted', T((0, -.62, 1.45)))); out.append(hk.box((.12, .05, .16), .01, 'painted', T((.12, -.79, 1.6))))
         out.append(hk.tube([(.22, -.52, .9), (.24, -.6, .3), (.3, -1.0, .02)], .035, 6, 'timber')); out.append(hk.tube([(-.1, -.5, 1.95), (-.12, -.49, 4.6), (-.2, -.5, 5.3), (-.4, -.35, 5.75)], .03, 6, 'timber'))
@@ -71,13 +71,18 @@ def tuft(n, wide):
     return hk.mesh([tuple(p) for p in v], f, 'painted')
 
 
+def open_up(ob, least):
+    """A bar's corners lie inside the bars it meets, so the rays find no sky there and the whole bar comes out black: give every corner at least this much."""
+    for c in ob.data.color_attributes[hk.MASKS].data: v = c.color; c.color = (least + (1 - least) * v[0], v[1], v[2], v[3])
+
+
 out = hk.args()[0]
 hk.reset()
-near = hk.join('head', head()); hk.bake_masks(near, ground=False, rays=48, reach=2.0)
+near = hk.join('head', head()); hk.bake_masks(near, ground=False, rays=48, reach=2.0); open_up(near, .55)
 mid = [slab(0, 0, W, H, FRONT, FRONT + .05, 'mirror'), bar((-3.3, 0, 0), (3.3, 0, 0), .6)] + [slab(x, 0, .08, 10.4, FRONT + .1, -.3, 'painted') for x in (-3.7, -2.2, 0, 2.2, 3.7)] + [bar((-W / 2 + .2, FRONT + .1, z), (W / 2 - .2, FRONT + .1, z), .1) for z in (-4.5, -2.25, 2.25, 4.5)]
-mid = hk.join('head_mid', mid); hk.bake_masks(mid, ground=False, rays=32, reach=2.0)
+mid = hk.join('head_mid', mid); hk.bake_masks(mid, ground=False, rays=32, reach=2.0); open_up(mid, .55)
 p = hk.join('post', post()); hk.shade(p); hk.bake_masks(p, rays=48)
-q = hk.join('post_mid', [hk.lathe([(.46, 0), (.46, 5.3)], 6, 'painted', nowear=True), hk.box((1.0, .95, 1.1), 0, 'painted', T((0, .1, 5.75)))]); hk.shade(q); hk.bake_masks(q, rays=16)
+q = hk.join('post_mid', [hk.lathe([(.46, 0), (.46, 5.3), (.4, 5.4), (.4, 6.3)], 6, 'painted', nowear=True)]); hk.shade(q); hk.bake_masks(q, rays=16)
 t = [hk.join(n, [tuft(c, w)]) for n, c, w in (('tuft', 34, .012), ('tuft_far', 6, .05))]
 for o in t: hk.bake_masks(o, rays=16, reach=.6)
 hk.export_glb([near, mid, p, q, *t], out + '/heliostat.glb')
