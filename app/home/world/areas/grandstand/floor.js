@@ -24,7 +24,7 @@ function wheels() {
 }
 
 export function buildFloor(ctx, place, here, G) {
-  const { THREE, TSL } = ctx, { vec2, vec3, float, mix, smoothstep, abs, dot, fract, step, length, attribute, uv, fwidth, mx_noise_float, positionWorld: P, positionLocal, normalWorld, normalize, sin } = TSL, L = ctx.light, U = L.U, group = new THREE.Group(), owned = []; let tris = 0;
+  const { THREE, TSL } = ctx, { vec2, vec3, float, mix, smoothstep, abs, dot, fract, step, length, attribute, uv, fwidth, mx_noise_float, cameraPosition, positionWorld: P, positionLocal, normalWorld, normalize, sin } = TSL, L = ctx.light, U = L.U, group = new THREE.Group(), owned = []; let tris = 0;
   const to = areaPoint(ctx, place), A = to.point(P), a = A.xz, sun = to.turn(vec3(U.toSun)), across = sun.xz.div(length(sun.xz).max(0.05));
   const n = (f, k, q = a) => mx_noise_float(vec3(q.mul(f), k)), wide = fwidth(a.x).max(fwidth(a.y)), fine = (f) => smoothstep(0.7, 0.25, wide.mul(f)), lum = (c) => dot(c, vec3(1 / 3)), up = vec3(0, 1, 0);
   // a scan lying flat, its stones lit from the sun's side
@@ -36,18 +36,18 @@ export function buildFloor(ctx, place, here, G) {
 
   // ---- the worn ground: one sheet. `use` is how much a place was driven over; hard ground where it is high, thrown stones at its rim, bare land where it is low
   { const pos = [], ix = [], X = 44, Z = 34; for (let j = 0; j <= Z; j++) for (let i = 0; i <= X; i++) { const x = -440 + 20 * i, z = 126 + (j < 8 ? j * 8 : 56 + (j - 7) * 19); pos.push(x, here(x, z) + 0.03, z); if (i && j) { const q = j * (X + 1) + i, r = q - X - 1; ix.push(r - 1, q - 1, r, r, q - 1, q); } }
-    const big = n(0.012, 1).add(n(0.034, 2).mul(0.6)), mid = n(0.16, 3), small = n(1.1, 4).mul(fine(1.1)), tiny = n(8, 5).mul(fine(8));
+    const high = smoothstep(120, 520, length(P.sub(cameraPosition))), big = n(0.012, 1).add(n(0.034, 2).mul(0.6)), mid = n(0.16, 3), small = n(1.1, 4).mul(fine(1.1)), tiny = n(8, 5).mul(fine(8));
     const front = smoothstep(130, 20, abs(A.z.sub(262))).mul(smoothstep(330, 170, abs(A.x))).max(smoothstep(430, 560, A.z).mul(smoothstep(150, 40, abs(A.x))).mul(0.75)), use = big.mul(0.85).add(mid.mul(0.42)).add(small.mul(0.13)).add(tiny.mul(0.07)).add(front.mul(0.3)).add(0.13);
-    const rim = smoothstep(440, 330, abs(A.x).add(big.mul(60))).mul(smoothstep(690, 610, A.z.add(big.mul(50)))).mul(smoothstep(126, 160, A.z)), e = wide.mul(0.12).add(0.012);
-    const hard = smoothstep(0, e, use.sub(0.2)), core = smoothstep(0.2, 0.75, use), stones = lying(G.gravel, 0.62), clay = mix(lying(G.clay, 0.62, 0.5).pow(vec3(0.7)), vec3(1), core.mul(0.45)), sand = lying(G.sand, 0.8, 0.7);
+    const rim = smoothstep(440, 330, abs(A.x).add(big.mul(60))).mul(smoothstep(690, 610, A.z.add(big.mul(50)))).mul(smoothstep(126, 160, A.z)), e = wide.mul(0.12).add(0.012).add(high.mul(0.55));   // from the air no edge of it is sharp
+    const hard = smoothstep(high.mul(-0.2), e, use.sub(0.2)), core = smoothstep(0.2, 0.75, use), stones = lying(G.gravel, 0.62), clay = mix(lying(G.clay, 0.62, 0.5).pow(vec3(0.7)), vec3(1), core.mul(0.45)), sand = lying(G.sand, 0.8, 0.7);
     // swept along the way things drive past the stand, and across it where they turn
     const swept = n(1, 6, vec2(a.x.mul(0.035), a.y.mul(1.3))).mul(fine(1.3)).add(n(1, 7, vec2(a.x.mul(0.5).add(a.y.mul(0.3)), a.y.mul(0.03).sub(a.x.mul(0.02)))).mul(0.8));
     // stones lie one by one: the scan's own bright ones stand first, more of them the nearer the rim
     const thick = smoothstep(0.17, 0, abs(use.sub(0.17))).mul(0.8).add(smoothstep(0.2, 0.5, mid.add(small.mul(0.5))).mul(0.45)), shown = smoothstep(0, 0.16, lum(stones).sub(float(1.8).sub(thick.mul(1.45)))), pebbled = mix(thick.mul(0.5), shown, fine(4));
     // sand lies back over the hard ground in thin tongues
-    const veil = smoothstep(0.02, 0.07, n(1, 8, vec2(a.x.mul(0.05), a.y.mul(0.19))).add(small.mul(0.2)).add(tiny.mul(0.09)).sub(0.12));
+    const veil = smoothstep(high.mul(-0.22).add(0.02), high.mul(0.25).add(0.07), n(1, 8, vec2(a.x.mul(0.05), a.y.mul(0.19))).add(small.mul(0.2)).add(tiny.mul(0.09)).sub(0.12));
     const ground = mix(land.mul(vec3(0.78, 0.84, 0.92)), land.mul(vec3(0.54, 0.60, 0.68)), core).mul(clay).mul(swept.mul(0.2).add(1)), loose = land.mul(sand).mul(1.03), rock = land.mul(vec3(0.60, 0.68, 0.78)).mul(stones.min(vec3(2.4)).pow(vec3(0.6)));   // no stone here is as white as the scan's
-    const body = mix(ground, loose, veil.mul(0.85)), alpha = hard.mul(core.mul(0.25).add(0.7)).max(fine(6).mul(0.62)).max(pebbled.mul(0.92)).mul(rim);
+    const body = mix(ground, loose, veil.mul(0.85)), alpha = hard.mul(core.mul(0.25).add(0.7)).max(fine(6).mul(0.62)).max(pebbled.mul(0.92)).mul(rim).mul(high.mul(-0.4).add(1));
     group.add(put(geom(pos, ix), plain(ctx, shine(mix(mix(loose, body, hard), rock, pebbled)), { transparent: true, alpha, offset: 4 }), 'stand-worn')); }
 
   // ---- marks on it: ribbons with uv in metres along and across, and aM = (kind, seed, strength, dark). Kinds: 0 a pair of tyres, 1 oil, 2 the gravel service road

@@ -1,7 +1,7 @@
 // app/home/world/areas/grandstand/index.js: THE GRANDSTAND: rows cut up the sunlit side of a butte, 24 bays of 14 m, under a long thin roof that comes out of the
 // cliff; its tower, masts, tunnels and trackside; and, beyond the land's edge, the far city. The shapes are tools/blender/grandstand/*.py's, the places
 // layout.js's; this file sets them down. What build() is given and returns: ../index.js. Where it stands: ../plan.js.
-import { placer, grains, standWear, rockFace } from './dress.js';
+import { placer, grains, standWear, rockFace, farLamps } from './dress.js';
 import { buildCity } from './city.js';
 import { XS, END, DOORS, PLACES, GREEN, STRIPS, NIGHT } from './layout.js';
 import { buildFloor } from './floor.js';
@@ -17,7 +17,7 @@ export async function build(ctx, place, kit) {
   const far = new THREE.Group();
   far.add(P.many(stand.bay_far, at(XS), { tile: 1000 }), P.many(stand.roof_far, at(XS), { tile: 1000 }), P.many(stand.wing_far, ends, { tile: 1000 }), P.one(stand.box_far));
   for (const n of ['tower', 'mast', 'gantry']) far.add(P.many(track[n + '_far'], PLACES[n], { tile: 4000 }));
-  own.on(far, null);
+  own.on(far, null); const dark = farLamps(ctx, far, P.lamps(NIGHT)); far.add(P.many(stand.strip, STRIPS, { tile: 4000, cast: false }));
 
   const near = async () => {
     const g = new THREE.Group(), S = kit.shadow({ center: P.world(0, 45, 95), radius: 245, size: 2048, lamps: P.lamps(NIGHT) });
@@ -30,5 +30,5 @@ export async function build(ctx, place, kit) {
     g.visible = false; group.add(g); P.inWorld(S.ground(ctx.land.at, kit.light, { step: 3 })); await kit.ready(); return g; };
 
   const n = XS.length, tris = city.tris + n * (stand.bay.tris + stand.roof.tris) + 2 * stand.wing.tris + stand.box.tris + Object.entries(PLACES).reduce((s, [k, l]) => s + track[k].tris * l.length, 0);
-  return { group, far, near, footprints: [{ x: 0, z: 90, w: 360, d: 270 }, { x: -222, z: 166, w: 50, d: 40 }], tick: null, dispose() { city.dispose(); floor.dispose(); own.dispose(); for (const k in G) G[k].dispose(); }, stats: { tris, draws: 110, bytes: 3.6e6 } };
+  return { group, far, near, footprints: [{ x: 0, z: 90, w: 360, d: 270 }, { x: -222, z: 166, w: 50, d: 40 }], tick: null, dispose() { city.dispose(); floor.dispose(); dark(); own.dispose(); for (const k in G) G[k].dispose(); }, stats: { tris, draws: 110, bytes: 3.6e6 } };
 }
