@@ -14,9 +14,9 @@ export const onWay = (x, z, r = 0) => { const u = (x - WAY.x) / WAY.a, v = (z - 
 
 const MASTS = [[-39, -40, 0.7], [41, -20, -0.9], [47, -62, -1.5], [-46, -94, 1.4], [16, -84, 2.4]];
 const aim = [[-10, 0, -62], [6, 0, -42], [6, 2, -66], [-24, 12, -118], [-10, 14, -112]];
-export const LAMPS = [...MASTS.map(([x, z], i) => ({ at: [x, 9.2, z], to: aim[i], power: i > 2 ? 300 : 210, reach: 74, colour: [1, 0.86, 0.66], soft: 10, wide: 0.35 })),
+export const LAMPS = [...MASTS.map(([x, z], i) => ({ at: [x, 9.2, z], to: aim[i], power: i > 2 ? 400 : 290, reach: 84, colour: [1, 0.9, 0.76], soft: 10, wide: 0.35 })),
   { at: [-31, 1.6, -108], to: [-22, 12, -118], power: 60, reach: 34, colour: [1, 0.74, 0.44] }, { at: [3.5, 1.6, -113], to: [-6, 12, -118], power: 60, reach: 34, colour: [1, 0.74, 0.44] }, { at: [4, 5, -62], to: [4, 0, -62], power: 40, reach: 24, colour: [1, 0.7, 0.4] },
-  { at: [-52, 3.2, 10], to: null, power: 14, reach: 22, colour: [1, 0.7, 0.4], night: true }, { at: [-55, 0.8, -58], to: [-62, 30, -84], power: 210, reach: 60, colour: [1, 0.72, 0.42], wide: 0.2 }, { at: [57, 0.8, -88], to: [58, 32, -112], power: 210, reach: 60, colour: [1, 0.72, 0.42], wide: 0.2 },
+  { at: [-52, 3.2, 10], to: null, power: 14, reach: 22, colour: [1, 0.7, 0.4], night: true }, { at: [-55, 0.8, -58], to: [-62, 30, -84], power: 330, reach: 66, colour: [1, 0.78, 0.54], wide: 0.2 }, { at: [57, 0.8, -88], to: [58, 32, -112], power: 330, reach: 66, colour: [1, 0.78, 0.54], wide: 0.2 },
   { at: [-14, 12, -118], to: null, power: 12, reach: 26, colour: [0.5, 0.95, 1], soft: 20 }];
 
 // [name, x, z, yaw, scale]. y is the floor's
@@ -41,7 +41,7 @@ SET.push(...line('duct', 17, (i) => [-55 - 3.4 * Math.sin(i / 16 * Math.PI) , -9
 // what is not on the floor or lies tilted: [name, x, y, z, yaw, tilt]
 const CONVEYOR = Array.from({ length: 9 }, (_, i) => ({ x: 45.5, y: 0.4 + i * 0.32, z: -44 + i * 5.98 }));
 
-export async function furnish({ ctx, kit, g, L, S, DIM, place, h, floor, own, beamPower, toW }) {
+export async function furnish({ ctx, kit, g, L, S, DIM, place, h, floor, own, beamPower, toW, stone }) {
   const { THREE, TSL } = ctx, { Fn, vec3, float, positionWorld, normalWorld, normalize, cameraPosition, dot, abs, mix, smoothstep, attribute, mx_noise_float, uv, pow, length } = TSL, M = makers({ ctx, kit, L }), K = kit.light; own.push({ dispose: M.dispose });
   const yAt = (x, z) => (z < 2 ? floor.at(x, z) : h(x, z));
 
@@ -58,8 +58,8 @@ export async function furnish({ ctx, kit, g, L, S, DIM, place, h, floor, own, be
 
   const steel = { as: 'steel', low: [0, 0], stain: 'rust' }, table = {
     hull: skin({ colour: [0.27, 0.262, 0.25], rough: 0.17, metal: 0.92 }), hullburnt: skin({ colour: [0.2, 0.17, 0.15], rough: 0.55, metal: 0.4, burn: 1.6 }), ribs: M.matte([0.2, 0.185, 0.16], { rough: 0.5, metal: 0.5, dust: 0.6 }), cells: M.matte([0.27, 0.22, 0.17], { rough: 0.8 }), core: M.matte([0.03, 0.028, 0.03], { rough: 0.6 }), glow: null,
-    paint: { as: 'painted', tint: [1.35, 0.78, 0.2], rust: 0.5 }, paint2: { as: 'painted', tint: [0.62, 0.72, 0.68], rust: 0.45 }, steel, zinc: { as: 'painted', metal: 0.5, rust: 0.18, low: [0, 0] }, timber: { as: 'timber', tint: [1.3, 1.05, 0.82], low: [0, 0] }, concrete: { as: 'concrete', tint: [1.3, 1.08, 0.95], streak: 0.5 },
-    canvas: M.matte([0.47, 0.39, 0.27], { rough: 0.95, twoSided: true, thin: 0.3, vary: 0.35, dust: 0.6 }), rubber: M.matte([0.028, 0.026, 0.025], { rough: 0.7, dust: 0.5 }), earth: { as: 'gravel', tint: [1.02, 0.78, 0.64], scale: 1.2 }, rock: { as: 'sandstone', wear: 0.8, wearCol: [0.68, 0.37, 0.22], low: [0, 0], relief: 0.8 },
+    paint: { as: 'painted', tint: [1.35, 0.78, 0.2], rust: 0.5 }, paint2: { as: 'painted', tint: [0.62, 0.72, 0.68], rust: 0.45 }, steel, zinc: { as: 'painted', metal: 0.5, rust: 0.18, low: [0, 0] }, timber: { as: 'timber', tint: [1.3, 1.05, 0.82], low: [0, 0] }, concrete: { as: 'concrete', tint: [1.12, 1.08, 1.06], streak: 0.3, stain: 'water', wear: 0.15, scale: 0.7 },
+    canvas: M.matte([0.47, 0.39, 0.27], { rough: 0.95, twoSided: true, thin: 0.3, vary: 0.35, dust: 0.6 }), rubber: M.matte([0.028, 0.026, 0.025], { rough: 0.7, dust: 0.5 }), earth: { as: 'gravel', tint: [1.02, 0.78, 0.64], scale: 1.2 }, rock: stone,
     lampglass: kit.glow([1, 0.86, 0.62], { power: 7, night: false }), glass: M.glass({ see: 0.55 }), mirror: M.mirror(),
   };
   // the strips that still shine: slowly, not together, some dead

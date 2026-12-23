@@ -37,7 +37,8 @@ export async function build(ctx, place, kit) {
   const S = kit.shadow({ center: toW([0, 14, -12]), radius: 108, size: 2048 });
   const sun = (P) => mouth.sun(P, vec3(U.toSun)).mul(ctx.light.sunAt(P.add(v3(out3.clone().multiplyScalar(45))))).mul(float(1).sub(ctx.light.sunAt(P)));
   const sky = (P, N) => { const q = mouth.local(P), v = v3(C).sub(P), d = length(v), f = float(5200 / Math.PI).div(d.mul(d).add(260)), inside = f.div(f.add(1)).mul(dot(N, v.div(d)).mul(0.5).add(0.5)).mul(float(1).div(q.z.negate().max(0).div(30).pow(2).add(1))); return mix(inside.add(0.03), N.y.mul(0.3).add(0.6), smoothstep(-5, 4, q.z)); };
-  const lamps = [[-81, 11], [-61, 7], [-46, 6], [-30, 11], [-12, 4]].map(([x, y]) => ({ at: [x, y, 1], colour: [1, 0.62, 0.32], power: 26, reach: 26, soft: 14, night: true })).concat([{ at: [-46, 6, -31], colour: [1, 0.7, 0.42], power: 34, reach: 34, night: true }, { at: [-78, 6, -31], colour: [1, 0.7, 0.42], power: 34, reach: 34, night: true }]);
+  const lamps = [[-81, 11], [-61, 7], [-46, 6], [-30, 11], [-12, 4]].map(([x, y]) => ({ at: [x, y, 1], colour: [1, 0.62, 0.32], power: 26, reach: 26, soft: 14, night: true })).concat([{ at: [-46, 6, -31], colour: [1, 0.7, 0.42], power: 34, reach: 34, night: true }, { at: [-78, 6, -31], colour: [1, 0.7, 0.42], power: 34, reach: 34, night: true }],
+    [[10, 26], [40, 40], [72, 74]].map(([x, to]) => ({ at: [x, 0.7, 1.5], to: [to, 13, -28], colour: [1, 0.74, 0.48], power: 95, reach: 62, soft: 30, wide: 0.3, night: true })));   // low lights on the ledge, washing up the old walls: it is looked at from out here
   // the ledge and the slope in front of it, when the sun is on them, light the shaded walls from below and in front
   const fill = (P, N, ao) => { const q = mouth.local(P), far = ctx.light.sunAt(P.add(v3(out3.clone().multiplyScalar(45)))); return vec3(U.sunCol).mul(vec3(0.62, 0.36, 0.22)).mul(U.oSun).mul(U.toSun.y.max(0).add(0.12)).mul(far).mul(float(0.62).sub(N.y.mul(0.38))).mul(float(1).div(q.z.negate().max(0).div(26).pow(2).add(1))).mul(smoothstep(3, -4, q.z)).mul(0.62).mul(ao); };
   const L = roomLight({ TSL, THREE, ctx, mouth, S, dim: DIM, sun, sky, lamps, extra: fill }), dimmed = (g) => { const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setX(i, c.getX(i) * DIM); own.push(g); return g; };
@@ -50,19 +51,19 @@ export async function build(ctx, place, kit) {
   const pale = { at: (x, y, z) => (y > 9 ? 0.45 + 0.5 * noise3(x * 0.05, y * 0.05, z * 0.05) : 0.1) };   // under the brow no rain comes: clean, pale rock where slabs fell
   const shell = makeShell(THREE, { mouth, depth: DEPTH, na: 290, nd: 62, fresh: pale, dark, seed: 23, lean: 11 }), back = makeBack(THREE, { mouth, depth: DEPTH, fresh: pale, dark, seed: 31, cell: 1.5 }); await ctx.breathe();
   const floor = makeFloor(THREE, { mouth, depth: DEPTH, relief: 0.18, scree: 2.2, front: 14, seed: 12, worn: null });
-  const stone = await openStone({ ctx, kit, mouth, lean: 0.06 }), rockM = stone.material({ L }), rock2 = stone.material({ L, twoSided: true }); own.push(stone);
+  const stone = await openStone({ ctx, kit, mouth, lean: 0.06 }), rockM = stone.material({ L }), rock2 = stone.material({ L, twoSided: true }), ground = stone.material({ L, floor: true }); own.push(stone);
   const lip = makeLip(THREE, { place, faceAt: (x, z) => { const q = toW([x, 0, z]); return ctx.land.at(q.x, q.z) - place.y; }, dark, seed: 41, reach: 8, swell: 2.2, fold: 10 }); await ctx.breathe();
   const add = (g, mat, name) => { const m = new THREE.Mesh(dimmed(g), mat); m.name = name; m.userData.noShadow = true; group.add(m); return m; };
-  add(shell.geometry, rock2, 'cliffs-rock'); add(back, rockM, 'cliffs-back'); add(lip, rock2, 'cliffs-lip'); add(floor.geometry, kit.surface('sand', { shadow: L, tint: [0.955, 0.84, 0.745] }), 'cliffs-floor');
-  { const b = makeBench(THREE, { line: [[-1.5, -45], [-1.8, -30], [-1.6, -17], [1.5, -11.5], [10, -10.2], [24, -9.4], [38, -10.6], [52, -9.2], [66, -10.4], [80, -9.6], [92, -10.8], [104, -10]], back: -46, h: VILLAGE.y - 0.1 }); add(b.face, rock2, 'cliffs-bench'); add(b.top, kit.surface('sand', { shadow: L, tint: [0.9, 0.78, 0.69] }), 'cliffs-bench-top'); }
+  add(shell.geometry, rock2, 'cliffs-rock'); add(back, rockM, 'cliffs-back'); add(lip, rock2, 'cliffs-lip'); add(floor.geometry, ground, 'cliffs-floor');
+  { const b = makeBench(THREE, { line: [[-1.5, -45], [-1.8, -30], [-2.4, -17], [0.5, -10.5], [8, -9.4], [19, -6.8], [27, -9.6], [38, -9.8], [47, -6.2], [57, -8.6], [66, -9.8], [76, -6.6], [84, -9.4], [93, -8.2], [104, -10]], back: -46, h: VILLAGE.y + 0.12 }); add(b.face, rock2, 'cliffs-bench'); add(b.top, ground, 'cliffs-bench-top'); }
 
   // ---- the shapes ----
-  const cast = { as: 'concrete', tint: [1.34, 1.08, 0.94], streak: 0.45, stain: 'water', dust: 0.4 };
+  const cast = { as: 'concrete', tint: [1.24, 1.1, 1.0], streak: 0.3, scale: 0.7, stain: 'water', dust: 0.4 };
   const table = {
     concrete: cast, floor: { as: 'concrete', tint: [1.08, 0.88, 0.78], streak: 0, dust: 0.6, low: [0, 0] }, glass: M.glass(), frame: M.matte([0.05, 0.035, 0.026], { rough: 0.45, metal: 0.4 }), timber: { as: 'timber', tint: [1.25, 1, 0.8], low: [0, 0] }, zinc: { as: 'painted', metal: 0.5, rust: 0.12, low: [0, 0] },
     sail: M.matte([0.02, 0.026, 0.05], { rough: 0.32, twoSided: true, pattern: (u) => { const k = TSL.fract(u.mul(2.2)), e = TSL.smoothstep(0.02, 0.06, k.x.min(k.y)); return e.mul(0.8).add(0.45).add(float(1).sub(e).mul(2.5)); } }), hem: M.matte([0.55, 0.45, 0.34], { twoSided: true, thin: 0.35 }),
     soil: { as: 'gravel', tint: [0.4, 0.33, 0.28] }, leaf_a: M.matte([0.082, 0.108, 0.046], { twoSided: true, thin: 0.35, vary: 0.75, dust: 0.25 }), leaf_b: M.matte([0.2, 0.19, 0.105], { twoSided: true, thin: 0.3, vary: 0.6, dust: 0.3 }), warm: null, lampglass: kit.glow([1, 0.72, 0.42], { power: 5 }), dark: M.matte([0.02, 0.014, 0.01], { rough: 1 }),
-    masonry: { as: 'adobe', own: true, colour: [0.47, 0.215, 0.118], low: [0.5, 0.3], dust: 0.35, streak: 0.12, wear: 0.35, wearCol: [0.62, 0.36, 0.22], stain: 'water', relief: 1.1 }, plaster: { as: 'adobe', colour: [0.5, 0.25, 0.145], dust: 0.2, stain: 'water', streak: 0.15 }, rock: { as: 'sandstone', stain: 'water', wear: 0.4, low: [0.3, 0.3] }, earth: { as: 'sand', tint: [0.9, 0.78, 0.7] },
+    masonry: { as: 'adobe', own: true, colour: [0.47, 0.215, 0.118], low: [0.5, 0.3], dust: 0.35, streak: 0.12, wear: 0.35, wearCol: [0.62, 0.36, 0.22], stain: 'water', relief: 1.1 }, plaster: { as: 'adobe', colour: [0.5, 0.25, 0.145], dust: 0.2, stain: 'water', streak: 0.15 }, rock: rockM, earth: ground,
   };
   { const m = M.basic({}); m.colorNode = TSL.Fn(() => { const P = TSL.positionWorld, N = TSL.normalize(TSL.normalWorld), k = TSL.hash(TSL.instanceIndex.add(31)), on = smoothstep(0.25, 0.7, U.night).mul(TSL.step(0.3, k)); return kit.light.fog(M.shine({ P, N, alb: vec3(0.55, 0.36, 0.23), rough: float(0.9), ao: TSL.attribute('color', 'vec4').x }).add(vec3(1, 0.47, 0.17).mul(on).mul(0.36)), P); })(); table.warm = m; }
   const O = outfit({ kit, L, S, dim: DIM, table, sheets }), put = (o) => { group.add(o); return o; };
@@ -86,9 +87,11 @@ export async function build(ctx, place, kit) {
   }
   await ctx.breathe();
   if (V.village_1) {
+    // what fell from the brow long ago lies on the slope in front, half in the sand, thickest under the two ends
+    const lie = ctx.land.local(place), fallen = (k) => Array.from({ length: 13 }, (_, i) => { const q = (n) => 0.5 + 0.5 * noise3(i * 3.7 + n * 1.9, k * 5 + n, 8), e = i < 9 ? (i % 2 ? 1 : -1) * (72 + 46 * q(1)) : -60 + 120 * q(1), z = 24 + 34 * q(2), s = 0.3 + 0.75 * q(3) ** 2; return { x: e, y: lie(e, z) - 1.1 * s, z, yaw: i * 2.4 + k, scale: s }; });
     for (let k = 1; k <= 5; k++) put(O.one(V[`village_${k}`], { at: [VILLAGE.x, VILLAGE.y, VILLAGE.z], far: V[`village_${k}_far`], farAt: 330 }));
-    if (V.slab_a) put(O.many(V.slab_a, [{ x: -3, y: -0.4, z: -33, yaw: 0.6 }, { x: 98, y: -0.5, z: 1, yaw: 2.1, scale: 1.2 }, { x: -99, y: -0.6, z: 0.5, yaw: 0.9, scale: 1.3 }, { x: -101, y: 2, z: -2, yaw: 2.6, scale: 1 }, { x: 88, y: -1.5, z: 11, yaw: 4, scale: 0.9 }]));
-    if (V.slab_b) put(O.many(V.slab_b, [{ x: 3, y: -0.5, z: -38, yaw: 2.4, scale: 1.1 }, { x: 62, y: -1.6, z: 13, yaw: 1.2, scale: 0.8 }, { x: 30, y: -1.7, z: 14, yaw: 5.2, scale: 0.7 }]));
+    if (V.slab_a) put(O.many(V.slab_a, [{ x: -3, y: -0.4, z: -33, yaw: 0.6 }, { x: 98, y: -0.5, z: 1, yaw: 2.1, scale: 1.2 }, { x: -99, y: -0.6, z: 0.5, yaw: 0.9, scale: 1.3 }, { x: -101, y: 2, z: -2, yaw: 2.6, scale: 1 }, { x: 88, y: -1.5, z: 11, yaw: 4, scale: 0.9 }, { x: -104, y: -0.8, z: 7, yaw: 5.1, scale: 1.1 }, { x: 103, y: -0.6, z: 7, yaw: 0.4, scale: 1.4 }, { x: 94, y: -0.9, z: 7.5, yaw: 3.3, scale: 0.8 }, { x: 13, y: -0.7, z: -3.6, yaw: 2.9, scale: 0.6 }, { x: 70, y: -0.8, z: -3.4, yaw: 1.4, scale: 0.7 }, ...fallen(0)]));
+    if (V.slab_b) put(O.many(V.slab_b, [{ x: 3, y: -0.5, z: -38, yaw: 2.4, scale: 1.1 }, { x: 62, y: -1.6, z: 13, yaw: 1.2, scale: 0.8 }, { x: 30, y: -1.7, z: 14, yaw: 5.2, scale: 0.7 }, { x: -96, y: -1.2, z: 6, yaw: 0.2, scale: 0.8 }, { x: 98, y: -1, z: 9, yaw: 2, scale: 1 }, { x: 34, y: -1.2, z: -5.2, yaw: 3.7, scale: 0.55 }, { x: 88, y: -1.1, z: -4.5, yaw: 0.9, scale: 0.7 }, ...fallen(1)]));
     if (V.rubble) put(O.many(V.rubble, Array.from({ length: 34 }, (_, i) => ({ x: 4 + i * 2.75, y: 0.12, z: -6 + 7 * Math.abs(noise3(i * 0.7, 3, 1)) + (i % 3) * 3, yaw: i * 1.7, scale: 0.7 + 0.6 * Math.abs(noise3(i, 8, 2)) }))));
   }
   await sheets.ready(); await kit.ready(); ctx.rooms.cliffs.visible = false;

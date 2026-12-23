@@ -99,7 +99,7 @@ export function makeFloor(THREE, { mouth, depth, cell = 1.6, relief = 0.25, scre
 export function makeBench(THREE, { line, back, h, seed = 7, cell = 0.7 }) {
   const curve = new THREE.CatmullRomCurve3(line.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal'), n = Math.ceil(curve.getLength() / cell), P = curve.getSpacedPoints(n), up = Math.ceil((h + 0.8) / 0.45), rows = up + 4, V = rows + 1, pos = [], col = [], uv = [], ix = [];
   P.forEach((p, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(n, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l, u = i * cell, top = h + 0.35 * noise3(u * 0.12, 4, seed);
-    for (let j = 0; j <= rows; j++) { const t = Math.min(1, j / up), y = -0.8 + (top + 0.8) * t, d = crag(u, y + 3, seed) * 0.75 - 0.5 - 0.9 * t * t, inn = j > up ? [0, 0.5, 1.4, 2.8, 4.6][j - up] : 0, k = d - inn; pos.push(p.x + nx * k, j > up ? top - 0.05 * (j - up) + 0.08 * noise3(u * 0.5, j, seed) : y, p.z + nz * k); uv.push(u, y); col.push(clamp(0.5 + 0.5 * t - (j < up ? (0.9 - d) * 0.12 : 0), 0.2, 1), j === up || j === up - 1 ? 0.75 : 0.15, 0, 1); } });
+    for (let j = 0; j <= rows; j++) { const t = Math.min(1, j / up), y = -0.8 + (top + 0.8) * t, d = crag(u, y + 3, seed) * 1.25 - 0.9 - 0.8 * t * t + 1.1 * noise3(u * 0.11, 2, seed) - (t > 0.8 ? 0.9 * Math.max(0, noise3(u * 0.35, 9, seed)) : 0), inn = j > up ? [0, 0.5, 1.4, 2.8, 4.6][j - up] : 0, k = d - inn; pos.push(p.x + nx * k, j > up ? top - 0.05 * (j - up) + 0.08 * noise3(u * 0.5, j, seed) : y, p.z + nz * k); uv.push(u, y); col.push(clamp(0.5 + 0.5 * t - (j < up ? (0.9 - d) * 0.12 : 0), 0.2, 1), j === up || j === up - 1 ? 0.3 : 0.05, Math.max(0, 0.5 * noise3(u * 0.3, y * 0.05, seed)), 1); } });
   for (let i = 0; i < n; i++) for (let j = 0; j < rows; j++) { const a = i * V + j, b = a + 1, c = a + V, d = c + 1; ix.push(a, b, c, b, d, c); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(ix); g.computeVertexNormals();
   const m = (n >> 1) * V + rows; if (g.attributes.normal.getY(m) < 0) { g.index.array.reverse(); g.computeVertexNormals(); }
@@ -128,7 +128,7 @@ export function roomLight({ TSL, THREE, ctx, mouth, S, dim, sun, sky, extra = nu
   const { vec3, float, dot, normalize, length, smoothstep, attribute, mix } = TSL, U = ctx.light.U, p = mouth.place, a = (90 - p.heading) * Math.PI / 180, M = new THREE.Matrix4().makeRotationY(a).setPosition(p.x, p.y, p.z), W = (q) => new THREE.Vector3(...q).applyMatrix4(M);
   const list = lamps.map((l) => { const at = W(l.at), to = l.to ? W(l.to).sub(at).normalize() : null; return { ...l, at, to }; });
   const lampsOn = (P, N) => {
-    const ao = attribute('color', 'vec4').x.div(dim).min(1), open = sky(P, N), day = vec3(U.oAmb).add(vec3(0.30, 0.15, 0.08).mul(U.oSun).mul(0.75));
+    const ao = attribute('color', 'vec4').x.div(dim).min(1), open = sky(P, N), day = vec3(U.oAmb).add(vec3(0.29, 0.18, 0.12).mul(U.oSun).mul(1.05));
     let sum = day.mul(open).mul(ao);
     const s = sun(P); sum = sum.add(vec3(U.sunCol).mul(U.oSun).mul(dot(N, vec3(U.toSun)).max(0)).mul(s).mul(S ? S.at(P, N) : float(1)));
     if (extra) sum = sum.add(extra(P, N, ao));
