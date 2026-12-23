@@ -19,6 +19,8 @@ test('a mirror throws the sun at the receiver, at any hour and from anywhere in 
   const t = -(x * out[0] + z * out[2]) / (out[0] ** 2 + out[2] ** 2), y = L.MIRROR.pivot + t * out[1], off = Math.hypot(x + t * out[0], z + t * out[2]);   // where the ray passes the tower's middle line
   assert.ok(t > 0 && off < 0.5 && y > L.TOWER.bottom && y < L.TOWER.top, `sun ${el}, ${az}, mirror ${x}, ${z}: passes ${off} m off at ${y} m`); } } });
 
+test('the way in is open: no bay of the fence stands within 8 m of the road\'s middle, and none on the spot kept clear outside', () => { const f = L.fence(); assert.ok(f.length > 100); for (const b of f) { assert.ok(Math.abs(b.x) - 1.6 > 8, `${b.x}`); for (const c of L.CLEAR) assert.ok(Math.hypot(b.x - c.x, b.z - c.z) > c.r); } });
+
 test('with the sun down every mirror lies face up', () => { for (const el of [-40, -1, 1]) assert.deepEqual(L.normalOf(300, -200, sunAt(el, 30)), [0, 1, 0]); });
 
 // a piece's four corners; two pieces overlap unless some side of one has the whole of the other beyond it. The tanks are round: their corners are cut

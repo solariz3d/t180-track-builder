@@ -9,7 +9,7 @@
 import { Lod } from '../../kit/place.js';
 import { MIRROR, normalOf, STOW } from './layout.js';
 
-const TILE = 130, FULL = 175, PLAIN = 560;   // m: a tile's side; how far the real frames and the plain ones are drawn
+const TILE = 130, FULL = 230, PLAIN = 560;   // m: a tile's side; how far the real frames and the plain ones are drawn
 
 export function makeField({ ctx, kit, shapes, places }) {
   const { THREE, TSL } = ctx, { light } = ctx, { Fn, float, vec2, vec3, uniform, positionWorld, positionLocal, positionGeometry, normalGeometry, normalWorld, cameraPosition, normalize, reflect, dot, pow, mix, smoothstep, select, floor, fract, abs, max, hash, length, mx_noise_float, instanceIndex } = TSL;

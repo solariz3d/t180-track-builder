@@ -2,7 +2,7 @@
 // the fans that turn the steam back to water, the yard the current leaves by, and what people leave standing about.
 //
 //   makeBlock({ ctx, kit, shadow, tower }) -> { group, tick(dt, eyeOwn), dispose }      tower: tower.glb's parts (its `bush` plants the roofs)
-import { BLOCK, LAMPS, headOf } from './layout.js';
+import { BLOCK, LAMPS, GATE, FENCE, fence, headOf } from './layout.js';
 import { geo } from '../../kit/place.js';
 
 export async function makeBlock({ ctx, kit, shadow, tower, pane }) {
@@ -40,6 +40,10 @@ export async function makeBlock({ ctx, kit, shadow, tower, pane }) {
     ['cable_drum', [{ x: 48, z: -84, yaw: 0.4 }, { x: 50.8, z: -82.4, yaw: 1.4 }, { x: -33, z: -66, yaw: 0.9 }], pale], ['skip', [{ x: 60, z: -66, yaw: 0.2 }], car(0.5, 0.75, 0.8)], ['pallet_stack', [{ x: -42, z: 82, yaw: 0.5 }, { x: -45, z: 80, yaw: 0.9 }, { x: 57, z: 41, yaw: 0.1 }], pale], ['portable_loo', [{ x: 60, z: 36, yaw: -1.2 }, { x: 61.6, z: 37.6, yaw: -1.2 }], car(0.4, 0.8, 0.9)],
     ['bollard', Array.from({ length: 16 }, (_, i) => { const a = (i + 0.5) / 16 * 2 * Math.PI; return { x: 23.3 * Math.cos(a), y: 0.3, z: 23.3 * Math.sin(a) }; }).filter((p) => !(p.z > 0 && Math.abs(p.x) < 5.5)), car(2.2, 1.5, 0.25)], ['sign_blank', [{ x: 7.4, z: 121, yaw: 0 }, { x: -7.4, z: 60, yaw: 0 }], pale]];
   for (const [name, places, wear] of few) if (smalls[name]) many(smalls, name, places, wear, 130);
+
+  // the way in: the fence, open where the road goes through, a sign and a lamp to either side
+  many(smalls, 'fence_bay', fence(), pale, 200); many(smalls, 'sign_blank', [{ x: GATE.half + 1.5, z: FENCE + 3, yaw: 0 }], pale); many(smalls, 'yard_lamp', [-1, 1].map((s) => ({ x: s * (GATE.half - 1), z: FENCE - 3, yaw: -s * Math.PI / 2 })), pale);
+  many(smalls, 'bollard', [-1, 1].flatMap((s) => [0, 1, 2].map((k) => ({ x: s * (GATE.half - 0.6), z: FENCE + 1.5 - k * 1.5 }))), car(2.2, 1.5, 0.25));
 
   // the fans, turning while there is steam to cool
   const spin = [], C = new THREE.Matrix4().makeRotationY(BLOCK.cooling.yaw).setPosition(BLOCK.cooling.x, 0, BLOCK.cooling.z), M = new THREE.Matrix4(); let angle = 0;

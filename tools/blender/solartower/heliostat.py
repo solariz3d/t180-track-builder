@@ -74,7 +74,7 @@ def tuft(n, wide):
 out = hk.args()[0]
 hk.reset()
 near = hk.join('head', head()); hk.bake_masks(near, ground=False, rays=48, reach=2.0)
-mid = [slab(0, 0, W, H, FRONT, FRONT + .05, 'mirror'), bar((-3.3, 0, 0), (3.3, 0, 0), .6)] + [slab(x, 0, .1, 10.4, FRONT + .1, .1, 'painted') for x in (-3.7, -2.2, 0, 2.2, 3.7)] + [bar((-W / 2 + .2, FRONT + .1, z), (W / 2 - .2, FRONT + .1, z), .1) for z in (-4.5, -2.25, 2.25, 4.5)]
+mid = [slab(0, 0, W, H, FRONT, FRONT + .05, 'mirror'), bar((-3.3, 0, 0), (3.3, 0, 0), .6)] + [slab(x, 0, .08, 10.4, FRONT + .1, -.3, 'painted') for x in (-3.7, -2.2, 0, 2.2, 3.7)] + [bar((-W / 2 + .2, FRONT + .1, z), (W / 2 - .2, FRONT + .1, z), .1) for z in (-4.5, -2.25, 2.25, 4.5)]
 mid = hk.join('head_mid', mid); hk.bake_masks(mid, ground=False, rays=32, reach=2.0)
 p = hk.join('post', post()); hk.shade(p); hk.bake_masks(p, rays=48)
 q = hk.join('post_mid', [hk.lathe([(.46, 0), (.46, 5.3)], 6, 'painted', nowear=True), hk.box((1.0, .95, 1.1), 0, 'painted', T((0, .1, 5.75)))]); hk.shade(q); hk.bake_masks(q, rays=16)

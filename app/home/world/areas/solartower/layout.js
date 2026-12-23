@@ -4,6 +4,7 @@
 //   SPOKES   the ways that run straight out from the power block: { a: bearing in the own frame, atan2(z, x), half: metres clear to either side, paved }
 //   RINGS    the round ways between the zones of mirrors: { r, half }
 //   BLOCK    the power block's pieces: { name: { x, z, yaw, w, d } }, all inside R_BLOCK
+//   GATE, fence()   the opening in the fence, and the fence's bays
 //   LAMPS    the yard's lamps; headOf(lamp) where its light hangs
 //   mirrors()   [[x, z, yaw], ...]   every mirror's post; yaw turns its box away from the tower
 //   normalOf(x, z, toSun, out)   the way a mirror at x, z must face to throw that sun at the receiver
@@ -27,6 +28,9 @@ export const LAMP = { y: 7.7, arm: 1.15 };
 export const LAMPS = (() => { const out = []; for (let i = 0; i < 14; i++) { const a = (i + 0.5) / 14 * 2 * Math.PI, r = R_BLOCK - 16.5; if (Math.abs(Math.cos(a) * r) < 9 && Math.sin(a) > 0) continue; out.push({ x: r * Math.cos(a), z: r * Math.sin(a), yaw: -a - Math.PI / 2 }); }
   for (const [x, z] of [[6.2, 38], [-6.2, 72], [6.2, 106], [-27, 46], [24, -31], [-28, -62], [56, 30]]) out.push({ x, z, yaw: x > 0 ? -Math.PI / 2 : Math.PI / 2 }); return out; })();
 export const headOf = (l) => [l.x + LAMP.arm * Math.sin(l.yaw), LAMP.y, l.z + LAMP.arm * Math.cos(l.yaw)];
+// the fence either side of the way in, as far as a driver sees it: bays of 3 m, and an opening nobody has to stop at
+export const GATE = { half: 10, bays: 75 };
+export const fence = () => { const out = [], step = 3 / FENCE; for (const s of [-1, 1]) for (let i = 0; i < GATE.bays; i++) { const a = Math.PI / 2 + s * (Math.asin(GATE.half / FENCE) + (i + 0.5) * step); out.push({ x: FENCE * Math.cos(a), z: FENCE * Math.sin(a), yaw: Math.PI / 2 - a }); } return out; };
 export const gapTo = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 // metres from a point to the nearest open way's edge (negative: on it)

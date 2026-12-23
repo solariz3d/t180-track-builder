@@ -43,5 +43,5 @@ export async function build(ctx, place, kit) {
   const setSun = (sun) => { own.copy(sun.dir).applyAxisAngle(UP, -yaw); field.setSun(own, sun.el); glow.setSun(sun.el); };
   const tick = (dt, { camera }) => { eye.setFromMatrixPosition(camera.matrixWorld); group.worldToLocal(eye); field.tick(eye); ground.tick(eye); block.tick(dt, eye); };
   const dispose = () => { field.dispose(); glow.dispose(); ground.dispose(); block.dispose(); pane.dispose(); };
-  return { group, far: field.far, near: async () => field.near, footprints: [{ x: 0, z: 0, r: place.footprint.r }], tick, setSun, dispose, stats: field.stats };
+  return { group, far: field.far, near: async () => field.near, swap: 1750, footprints: [{ x: 0, z: 0, r: place.footprint.r }], tick, setSun, dispose, stats: field.stats };
 }
