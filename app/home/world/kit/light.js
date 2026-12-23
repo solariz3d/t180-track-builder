@@ -30,7 +30,7 @@ export function makeLight({ toSun, uniforms = null, shadeOf = null, haze: landHa
 
   // the sky in a direction, without its clouds: what a surface mirrors
   const air = airNodes(TSL, U), horOf = air.hor;
-  const skyOf = (d) => mix(air.plain(d), C('zen'), pow(smoothstep(0.0, 0.55, d.y), float(0.7))).add(C('glow').mul(pow(dot(d, sunDir).max(0), float(9)).mul(0.55)));   // (its hottest core left out: lit() adds the sun's own glint)
+  const skyOf = (d) => mix(air.plain(d), C('zen'), pow(smoothstep(0.0, 0.55, d.y), float(0.7))).add(C('glow').mul(pow(dot(d, vec3(U.toSky || U.toSun)).max(0), float(9)).mul(0.55)));   // (its hottest core left out: lit() adds the sun's own glint)
   // the haze between the eye and a point, 0 to 1, and a colour seen through it
   const haze = landHaze || ((P) => { const v = P.sub(cameraPosition), hK = exp(max(P.y, cameraPosition.y).max(0).mul(-1 / 260)); return float(1).sub(exp(length(v).mul(U.fogK.negate()).mul(hK))); });
   const fog = (c, P) => mix(c, horOf(normalize(P.sub(cameraPosition))), haze(P));

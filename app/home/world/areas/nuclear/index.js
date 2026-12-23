@@ -6,7 +6,7 @@ import * as L from './layout.js';
 import { mirrorWater, fallingWater } from './water.js';
 import { steam } from './steam.js';
 import { greenPlaces, plants, GREEN_WEAR } from './green.js';
-import { buildLines, special, meshMaterial, windowMaterial, panelMaterial, WEAR } from '../lines/index.js';
+import { buildLines, special, meshMaterial, windowMaterial, panelMaterial, cabMaterial, WEAR } from '../lines/index.js';
 import { PIPE } from '../links.js';
 
 export async function build(ctx, place, kit) {
@@ -24,13 +24,16 @@ export async function build(ctx, place, kit) {
   const lamps = [...L.UNITS.flatMap((x) => [{ p: [x - 10, 11, 138], power: 62, reach: 130 }, { p: [x + 12, 11, 138], power: 62, reach: 130 }]), ...L.UNITS.map((x) => ({ p: [x, 12, -52], power: 40, reach: 75 })),
     { p: [L.GATE.x, 7, L.GATE.z - 4], power: 10, reach: 44 }, { p: [L.YARD.x - 20, 9, L.YARD.z + 60], power: 9, reach: 60 }, { p: [L.YARD.x - 20, 9, L.YARD.z - 40], power: 9, reach: 60 }];
   const S = kit.shadow({ center: W(-10, 10, 20), radius: 760, size: 3072, lamps: lamps.map((l) => ({ at: W(...l.p), power: l.power, reach: l.reach })) });
-  const red = kit.glow([1, 0.03, 0.01], { power: 3 }), warm = kit.glow([1, 0.72, 0.42], { power: 9 }), chain = own(meshMaterial(ctx)), panes = own(windowMaterial(ctx)), wear = { ...WEAR, concrete: { streak: 0.7, low: [1.4, 0.6] }, white: { ...WEAR.white, low: [0.5, 0.3] }, painted: { ...WEAR.painted, tint: [0.98, 0.9, 0.76], metal: 0.12 } }, grid = { ...WEAR, concrete: wear.concrete },
+  const red = kit.glow([1, 0.03, 0.01], { power: 3 }), warm = kit.glow([1, 0.72, 0.42], { power: 9 }), chain = own(meshMaterial(ctx)), panes = own(windowMaterial(ctx)), cab = own(cabMaterial(ctx)), wear = { ...WEAR, concrete: { streak: 0.7, low: [1.4, 0.6] }, white: { ...WEAR.white, low: [0.5, 0.3] }, painted: { ...WEAR.painted, tint: [0.98, 0.9, 0.76], metal: 0.12 } }, grid = { ...WEAR, concrete: wear.concrete },
     kept = { ...wear, painted: { ...wear.painted, wear: 0.1 }, white: { ...WEAR.white, wear: 0.06, streak: 0.15, rough: -0.3 }, steel: { ...WEAR.steel, wear: 0.14 }, sheet: { ...WEAR.sheet, colour: [0.44, 0.47, 0.48], wear: 0.1 }, concrete: { streak: 0.5, low: [0.5, 0.35], dust: 0.25 }, truckpaint: { ...WEAR.truckpaint, wear: 0.08 } };   // machines in use
+  // the car roofs from below: the light that comes up everywhere is red sand's, and grey gravel lies under these, so their paint is a cool one, and their own lamps
+  // (Sroof) are the warmer for it, or it would show blue at night
+  const roofs = { ...kept, sheet: { ...kept.sheet, colour: [0.3, 0.43, 0.57], metal: 0, wear: 0.05, stain: 'water' } };
   // two places with lamps of their own (the shadow is the plant's, a lamp only reaches what is given it): the fan towers, lit up their fronts from the ground, and the cars under their roofs
   const lit = (list) => ({ ...S, lampsOn: lampSet(TSL, list.map((l) => ({ ...l, at: W(...l.p) }))) });
-  const Sfan = lit(L.FANS.map((f) => ({ p: [f.x, 1.2, f.z + L.FAN.r + 10], power: 11, reach: 58, colour: [1, 0.8, 0.56] }))), Scar = lit([...L.CAR_LAMPS.map((p) => ({ p, power: 1.5, reach: 13, colour: [1, 0.86, 0.68] })), { p: [66, 6, 212], power: 7, reach: 34 }]);
+  const Sfan = lit(L.FANS.map((f) => ({ p: [f.x, 1.2, f.z + L.FAN.r + 10], power: 11, reach: 58, colour: [1, 0.8, 0.56] }))), carLamps = (colour) => lit([...L.CAR_LAMPS.map((p) => ({ p, power: 1.5, reach: 13, colour })), { p: [66, 6, 212], power: 7, reach: 34 }]), Scar = carLamps([1, 0.86, 0.68]), Sroof = carLamps([1, 0.74, 0.52]);
   const pv = own(panelMaterial(ctx, kit.light, Scar));
-  const dress = (o, lamp = warm) => special({ ...ctx, kit }, o, { lamp, mesh: chain, glass: panes, panel: pv }), row = (src, n, places, o = {}) => { const { lamp, by = null, ...rest } = o; if (!src[n]) throw new Error(`the plant's shape "${n}" is missing`); const m = dress(kit.many(src[n], places, { far: src[`${n}_far`], farAt: 260, tile: 240, shadow: by || S, wear, ...(by ? { cast: false } : {}), ...rest }), lamp); if (by && rest.cast !== false) (S.later = S.later || []).push(m); group.add(m); return m; };
+  const dress = (o, lamp = warm) => special({ ...ctx, kit }, o, { lamp, mesh: chain, glass: panes, panel: pv, cab }), row = (src, n, places, o = {}) => { const { lamp, by = null, ...rest } = o; if (!src[n]) throw new Error(`the plant's shape "${n}" is missing`); const m = dress(kit.many(src[n], places, { far: src[`${n}_far`], farAt: 260, tile: 240, shadow: by || S, wear, ...(by ? { cast: false } : {}), ...rest }), lamp); if (by && rest.cast !== false) (S.later = S.later || []).push(m); group.add(m); return m; };
 
   const yard = (n, places, o) => row(Y, n, places, { ...o, wear: grid });
 
@@ -44,7 +47,7 @@ export async function build(ctx, place, kit) {
   row(C, 'intake', L.INTAKES); row(C, 'spillway', L.SPILLS); row(C, 'clarifier', L.CLARIFIERS);
   { const n = Math.round((L.RACK.x1 - L.RACK.x0) / L.RACK.step), at = Array.from({ length: n + 1 }, (_, i) => ({ x: L.RACK.x0 + i * L.RACK.step, z: L.RACK.z })); row(C, 'rack', at, { farAt: 170, tile: 200 }); } await ctx.breathe();
   // what runs it: sheds, stores, machines, drains
-  const atCars = (p) => Math.hypot(p.x - 124, p.z - 184) < 45; for (const [n, all] of Object.entries(L.SITE)) for (const near of [true, false]) { const places = all.filter((p) => (n === 'office' || atCars(p)) === near); if (places.length) row(M, n, places, { by: near ? Scar : null, farAt: { workshop: 300, office: 300, mast: 300, crane: 220, drain: 110, barrier: 90, pickup: 120 }[n] || 160, wear: kept, tile: n === 'drain' ? 200 : 240 }); }
+  const atCars = (p) => Math.hypot(p.x - 124, p.z - 184) < 45; for (const [n, all] of Object.entries(L.SITE)) for (const near of [true, false]) { const places = all.filter((p) => (n === 'office' || atCars(p)) === near); if (places.length) row(M, n, places, { by: near ? (n === 'carport' ? Sroof : Scar) : null, farAt: { workshop: 300, office: 300, mast: 300, crane: 220, drain: 110, barrier: 90, pickup: 120 }[n] || 160, wear: n === 'carport' ? roofs : kept, tile: n === 'drain' ? 200 : 240 }); }
   await ctx.breathe();
   // the switchyard: three bays, a transformer to each generator behind its hall, and the line out
   const T = L.YARD, bay = [-55, 0, 55], turn = Math.PI / 2;

@@ -22,7 +22,7 @@
 'use strict';
 
 const D2R = Math.PI / 180;
-const REFS = new Set(['bay', 'sun', 'room', 'ramp', 'gate', 'col', 'across', 'gap']), KINDS = new Set(['wide', 'mid', 'close']), NAMES = ['rampOut', 'ramp', 'half', 'edge', 'rr'];
+const REFS = new Set(['car', 'bay', 'sun', 'room', 'ramp', 'gate', 'col', 'across', 'gap']), KINDS = new Set(['wide', 'mid', 'close']), NAMES = ['rampOut', 'ramp', 'half', 'edge', 'rr'];
 const DIST = /^(rampOut|ramp|half|edge|rr)\s*(?:([+-])\s*(\d+(?:\.\d+)?))?$/, DECK = /^deck\s*(?:([+-])\s*(\d+(?:\.\d+)?))?$/;
 
 // the room's measures, from W.solar.info(): rr; edge, the open side; ramp { rc, rout, a0, rise } (rc its lane's middle, a0 the bearing it starts at, rise metres in its one
@@ -55,6 +55,9 @@ const refOf = (ref, ctx, m) => (ref === 'bay' ? ctx.bay : ref === 'sun' ? ctx.su
 const polar = (p, ctx, m) => { const a = p[0] === 'gap' ? gapAt(p[1] * D2R, m) : refOf(p[0], ctx, m) + p[1] * D2R; return { a, r: distOf(p[2], m), h: heightOf(p[3]) }; };
 // the two ends of a move, at u in [0, 1], evenly round the centre (an orbit stays an orbit, a push along a line stays on it)
 function pointAt(pair, u, ctx, m) {
+  // round the chosen car itself: its bearing 0 runs straight out of the ring, and an orbit is an orbit of the car
+  if (pair[0][0] === 'car') { const [a, b] = pair.map((p) => ({ a: ctx.bay + p[1] * D2R, r: distOf(p[2], m), h: heightOf(p[3]).h })), t = lerp(a.a, b.a, u), r = lerp(a.r, b.r, u);
+    return [m.rr * Math.cos(ctx.bay) + r * Math.cos(t), lerp(a.h, b.h, u), m.rr * Math.sin(ctx.bay) + r * Math.sin(t)]; }
   const p = polar(pair[0], ctx, m), q = polar(pair[1], ctx, m), a = p.a + (q.a - p.a) * u, r = p.r + (q.r - p.r) * u;
   const h = p.h.h + (q.h.h - p.h.h) * u + (p.h.deck || q.h.deck ? deckAt(a, m) : 0);
   return [r * Math.cos(a), h, r * Math.sin(a)];
@@ -90,6 +93,7 @@ function checkShots(shots) {
         try { distOf(p[2], dummy); } catch (e) { bad.push(`${where}: ${e.message} (a number, or ${NAMES.join(', ')} plus or minus metres)`); }
         try { heightOf(p[3]); } catch (e) { bad.push(`${where}: ${e.message} (a number, or deck plus or minus metres)`); }
       });
+      if (s[k].filter((p) => Array.isArray(p) && p[0] === 'car').length === 1) bad.push(`${at}: ${k} goes from the car to a place that is not the car's`);
     }
   });
   return bad;

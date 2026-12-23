@@ -94,10 +94,12 @@ window.__frames = (n, dt) => { for (let k = 0; k < n; k++) window.__W.tick(dt); 
 // the chosen car's meshes, and its screen box and its mirror image's (y -> 2 x the deck top - y), each as [x0, y0, x1, y1] in 0..1 of the view
 window.__carBox = async () => {
   const THREE = await import('/app/vendor/three/build/three.webgpu.js'), W = window.__W, cam = W.camera, cp = new THREE.Vector3(); W.scene.updateMatrixWorld(true); cam.updateMatrixWorld(); cam.getWorldPosition(cp);
-  let best = null, bd = 1e9; W.scene.traverse((o) => { if (o.isMesh && o.visible && 'mat' in o.userData) { const b = new THREE.Box3().setFromObject(o), d = b.getCenter(new THREE.Vector3()).distanceTo(cp); if (d < bd) { bd = d; best = b; } } });
+  let best = null, bd = 1e9; W.scene.traverse((o) => { if (o.isMesh && o.visible && 'mat' in o.userData) { const d = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()).distanceTo(cp); if (d < bd) { bd = d; best = o; } } });
   if (!best) return null;
-  const y0 = best.min.y, rect = (mir) => { const xs = [], ys = []; for (const x of [best.min.x, best.max.x]) for (const y of [best.min.y, best.max.y]) for (const z of [best.min.z, best.max.z]) {
-    const v = new THREE.Vector3(x, mir ? 2 * y0 - y : y, z).project(cam); xs.push((v.x + 1) / 2); ys.push((1 - v.y) / 2); } return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
+  // the car's own box, turned as the car is: a box along the world's axes round a car in a bay that is not square to them takes in bare deck beside it
+  best.geometry.computeBoundingBox(); const L = best.geometry.boundingBox, at = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(best.matrixWorld);
+  const y0 = at(L.min.x, L.min.y, L.min.z).y, rect = (mir) => { const xs = [], ys = []; for (const x of [L.min.x, L.max.x]) for (const y of [L.min.y, L.max.y]) for (const z of [L.min.z, L.max.z]) {
+    const v = at(x, y, z); if (mir) v.y = 2 * y0 - v.y; v.project(cam); xs.push((v.x + 1) / 2); ys.push((1 - v.y) / 2); } return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
   return { car: rect(false), mirror: rect(true) };
 };
 // turn the chosen car so its +z points at the camera, then by rel (radians) more

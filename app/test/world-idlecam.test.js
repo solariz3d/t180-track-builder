@@ -115,16 +115,27 @@ for (const n of [7, 14]) {
   });
 }
 
-test('no idle camera passes through a column, a bay\'s mast, the spiral\'s wall or the room\'s edge, for 1 to 24 cars and every bay', () => {
+test('no idle camera passes through a column, a bay\'s mast, a turning car, the spiral\'s wall or the building\'s edge, for 1 to 24 cars and every bay', () => {
   const bad = new Set();
   for (let n = 1; n <= 24; n++) { const R = hubSizes(n), m = measuresOf(infoOf(R));
     for (const bay of R.bays) for (const s of T.SHOTS) for (let k = 0; k <= 8; k++) {
       const [x, y, z] = pointAt(s.cam, k / 8, { bay, sun: SUN }, m), r = Math.hypot(x, z), onRamp = String(s.cam[0][3]).startsWith('deck');
+      if (s.out && r > R.lower.r1 + 10) continue;   // out on the land, clear of the building: held to the ground by the next test
+      for (const b of R.bays) { const d = Math.hypot(x - R.rr * Math.cos(b), z - R.rr * Math.sin(b)); if (y < 2 && d < 3.4) bad.add(`${n} cars, ${s.name}: ${d.toFixed(2)} m from the middle of a car that turns`); }
       if (r > R.edge || (!onRamp && r < R.spiral.wallR + 0.5)) bad.add(`${n} cars, ${s.name}: ${r.toFixed(1)} m out`);
       for (const b of R.bays) for (const side of [-1, 1]) { const br = R.rr - 5.7, ba = b + side * 5.2 / br, d = Math.hypot(x - br * Math.cos(ba), z - br * Math.sin(ba)); if (d < 0.8) bad.add(`${n} cars, ${s.name}: ${d.toFixed(2)} m from a bay's mast`); }   // ringlayout.js buildSlot's blades
-      for (const c of R.columns) if (Math.hypot(x - c.x, z - c.z) < R.colR + 0.5) bad.add(`${n} cars, ${s.name}: ${Math.hypot(x - c.x, z - c.z).toFixed(2)} m from a ${c.ring} column, ${y.toFixed(1)} m up`);
+      for (const c of y < R.deckY ? R.columns : []) if (Math.hypot(x - c.x, z - c.z) < R.colR + 0.5) bad.add(`${n} cars, ${s.name}: ${Math.hypot(x - c.x, z - c.z).toFixed(2)} m from a ${c.ring} column, ${y.toFixed(1)} m up`);
     } }
   assert.deepEqual([...bad].slice(0, 40), []);
+});
+
+test('an idle camera out on the land stands clear of the ground by a metre and a half, and sees the hub over it where the hub is what it looks at', async () => {
+  const L = await import('../home/world/outside/land.js'), f = require('node:fs').readFileSync(require('node:path').join(__dirname, '../home/world/outside/land.bin')), land = L.parseLand(f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength));
+  const R = hubSizes(14), m = measuresOf(infoOf(R)), ctx = { bay: R.bays[0], sun: SUN }, bad = []; let n = 0;
+  for (const s of T.SHOTS.filter((q) => q.out)) for (let k = 0; k <= 8; k++) { const [x, y, z] = pointAt(s.cam, k / 8, ctx, m); if (Math.hypot(x, z) < R.lower.r1 + 10) continue; n++;
+    const up = y - land.at(x, z); if (up < 1.5) bad.push(`${s.name}: ${up.toFixed(1)} m over the ground`);
+    for (let t = 0.02; t < 1; t += 0.01) { const d = 1 - t; if (Math.hypot(x * d, z * d) < 130) break; const over = y * d + 12 * t - land.at(x * d, z * d); if (over < 0) { bad.push(`${s.name}: the land stands ${(-over).toFixed(1)} m over the line to the hub, ${Math.round(Math.hypot(x * d, z * d))} m out`); break; } } }
+  assert.ok(n > 0, 'some shot stands out on the land'); assert.deepEqual(bad, []);
 });
 
 test('a room that does not give a measure is refused by that measure\'s name', () => {
