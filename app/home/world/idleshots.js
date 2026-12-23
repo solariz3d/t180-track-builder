@@ -12,7 +12,8 @@
 //     ev        exposure in stops by day (-1 is half as bright)        evNight the same at night
 //     cam, look a point where the camera starts and ends, and the point it looks at; the camera moves at an even speed from one to the other
 //   a point     [from, degrees, distance, height], measured round the room's centre (the middle of the ramp), in metres
-//     from      'bay': turned from the chosen car's bay (0 is the bay's own line); 'sun': from the sun's side; 'room': a bearing on the
+//     from      'car': round the chosen car itself: degrees from straight out of the ring, and the distance from the car's middle;
+//               'bay': turned from the chosen car's bay (0 is the bay's own line); 'sun': from the sun's side; 'room': a bearing on the
 //               map (0 west, 90 north, -90 south); 'ramp': from the ramp's start, climbing as the degrees grow; 'gate': from the gateway's middle;
 //               'col': from the first line of columns past the chosen bay; 'across': from the line of columns
 //               nearest the room's far side from it;
@@ -31,31 +32,32 @@ const RETURN_S = 0.5;   // s: any input glides back to the hub's camera in this 
 const DIP_S = 0.8;      // s: a dip through dark, half out and half in, on a cut marked dip
 const CUT_FAR = 15;     // m: a return from further than this cuts instead of gliding
 
+// The car is in every shot of the hub; the shots of the map stand out on the land with the hub in them, or its canyon
 const SHOTS = [
-  { name: 'the lit bay, established', lens: 24, dur: 8, kind: 'wide', ev: 0, evNight: 0,
+  { name: 'the lit bay, established', lens: 24, dur: 7, kind: 'wide', ev: 0, evNight: 0,
     cam: [['bay', 0, 'half-3', 1.6], ['bay', 0, 'half-5', 1.6]], look: [['bay', 0, 'rr', 0.9], ['bay', 0, 'rr', 0.9]] },
-  { name: 'out through the planting to the dam', lens: 40, dur: 7, kind: 'mid', out: true, ev: -1, evNight: 0.5,
-    cam: [['gap', 60, 'edge-1.8', 3.0], ['gap', 60, 'edge-1.8', 3.5]], look: [['room', 60, 2750, 70], ['room', 60, 2750, 70]] },   // the dam closes the canyon on this bearing (areas/plan.js)
-  { name: 'a column\'s head and the ribs', lens: 85, dur: 6, kind: 'close', ev: 0, evNight: 0,
-    cam: [['col', -19, 'edge-9', 1.6], ['col', -17.5, 'edge-9', 1.6]], look: [['col', 0, 'edge-4.5', 5.3], ['col', 0, 'edge-4.5', 5.3]] },   // the outer column, from the loop
-  { name: 'out between the columns', lens: 40, dur: 7, kind: 'mid', out: true, ev: -1, evNight: 0.5,
-    cam: [['gap', 22, 'edge-1.8', 2.2], ['gap', 22, 'edge-1.8', 2.8]], look: [['room', 21, 3750, 60], ['room', 23, 3750, 60]] },   // toward the west gap
-  { name: 'the ramp, from the floor', lens: 24, dur: 9, kind: 'wide', ev: 0, evNight: 0,
-    cam: [['across', 3.5, 'rr+4.5', 1.5], ['across', 1.5, 'rr+4.5', 1.5]], look: [['room', 0, 0, 4.2], ['room', 0, 0, 4.2]] },
-  { name: 'leaves against the sun', lens: 85, dur: 6, kind: 'close', ev: -0.5, evNight: 0,
-    cam: [['sun', -20, 'edge-5.5', 1.3], ['sun', -18.5, 'edge-5.5', 1.3]], look: [['sun', -20, 'edge-0.8', 1.7], ['sun', -18.5, 'edge-0.8', 1.7]] },
-  { name: 'out: shafts toward the sun', lens: 28, dur: 7, kind: 'wide', out: true, ev: -1, evNight: 0.5,
-    cam: [['gap', -94, 'edge-1.8', 2.2], ['gap', -94, 'edge-1.8', 3.6]], look: [['room', -100, 'edge+300', 22], ['room', -100, 'edge+300', 30]] },   // toward the noon sun (-90)
-  { name: 'up the ramp', lens: 40, dur: 9, kind: 'mid', dip: true, ev: 0, evNight: 0,
-    cam: [['ramp', 190, 'ramp', 'deck+1.5'], ['ramp', 220, 'ramp', 'deck+1.5']], look: [['ramp', 225, 'ramp', 'deck+1.0'], ['ramp', 255, 'ramp', 'deck+1.0']] },
-  { name: 'crane over the ring', lens: 24, dur: 8, kind: 'wide', ev: 0, evNight: 0,
-    cam: [['bay', 150, 'rampOut+1.1', 1.2], ['bay', 150, 'rampOut+1.1', 3.6]], look: [['bay', 150, 'rr+4', 0.6], ['bay', 150, 'rr+4', 0.2]] },
-  { name: 'out: down the road from the gate', lens: 135, dur: 7, kind: 'close', out: true, dip: true, ev: -1, evNight: 0.5,
-    cam: [['gate', 1.5, 'rr+7', 2.4], ['gate', -1.5, 'rr+7', 2.4]], look: [['gate', 0, 3600, 40], ['gate', 0, 3600, 40]] },   // the gate's piers, the road, and the stands at its end
-  { name: 'the ring, low', lens: 35, dur: 6, kind: 'mid', ev: 0, evNight: 0,
+  { name: 'low past a wheel, to the ribs', lens: 28, dur: 7, kind: 'mid', ev: 0, evNight: 0,
+    cam: [['car', 62, 4.6, 0.42], ['car', 44, 4.6, 0.55]], look: [['car', 200, 3, 1.9], ['car', 190, 3, 2.1]] },
+  { name: 'over a car to the gate', lens: 40, dur: 7, kind: 'mid', out: true, ev: -0.6, evNight: 0.3,
+    cam: [['gate', 7, 'rr-9', 2.3], ['gate', 4, 'rr-9', 2.6]], look: [['gate', 0, 'edge', 1.7], ['gate', 0, 'edge', 1.7]] },   // a car stands on the gate's own bearing
+  { name: 'along the flank', lens: 85, dur: 6, kind: 'close', ev: 0, evNight: 0,
+    cam: [['car', 82, 8.5, 0.9], ['car', 74, 8.5, 0.9]], look: [['car', 0, 0.6, 0.6], ['car', 0, 0.6, 0.6]] },
+  { name: 'out: the hub from the canyon floor', lens: 28, dur: 7, kind: 'wide', out: true, dip: true, ev: -1, evNight: 0.5,
+    cam: [['room', 134, 138, 2.6], ['room', 126, 132, 2.6]], look: [['room', 0, 0, 13], ['room', 0, 0, 13]] },
+  { name: 'the ring against the sun', lens: 50, dur: 7, kind: 'mid', dip: true, ev: 0.2, evNight: 0,
+    cam: [['sun', 48, 'rr+7', 0.8], ['sun', 42, 'rr+7', 0.8]], look: [['sun', 14, 'rr+1', 1.2], ['sun', 10, 'rr+1', 1.2]] },
+  { name: 'from the roof, down on the ring', lens: 40, dur: 7, kind: 'wide', ev: 0, evNight: 0,
+    cam: [['ramp', 126, 'rampOut+1.6', 10.2], ['ramp', 122, 'rampOut+1.6', 10.2]], look: [['ramp', 31, 'rr', 1.2], ['ramp', 26, 'rr', 1.2]] },   // through the opening, past the trees
+  { name: 'out: the hub and the aqueduct', lens: 85, dur: 6, kind: 'close', out: true, dip: true, ev: -1, evNight: 0.5,
+    cam: [['room', 101, 980, 34], ['room', 100, 980, 36]], look: [['room', 60, 25, 12], ['room', 60, 25, 12]] },
+  { name: 'a crane round the car', lens: 35, dur: 7, kind: 'mid', dip: true, ev: 0, evNight: 0,
+    cam: [['car', 38, 7.6, 3.0], ['car', 14, 7.0, 2.2]], look: [['car', 0, 0, 0.7], ['car', 0, 0, 0.9]] },
+  { name: 'out: over the map', lens: 24, dur: 8, kind: 'wide', out: true, dip: true, ev: -1, evNight: 0.5,
+    cam: [['room', 236, 420, 120], ['room', 230, 440, 130]], look: [['room', 60, 700, 0], ['room', 58, 700, 0]] },   // the hub near, the farms, the aqueduct and the dam behind it
+  { name: 'the ring, low', lens: 35, dur: 7, kind: 'mid', dip: true, ev: 0, evNight: 0,
     cam: [['bay', 50, 'rr+7', 0.6], ['bay', 42, 'rr+7', 0.6]], look: [['bay', 12, 'rr+1', 1.0], ['bay', 4, 'rr+1', 1.0]] },
-  { name: 'the lit bay, face on', lens: 40, dur: 7, kind: 'mid', ev: 0, evNight: 0,
-    cam: [['bay', 0, 'rr+7', 0.9], ['bay', 0, 'rr+5.25', 0.9]], look: [['bay', 0, 'rr', 0.7], ['bay', 0, 'rr', 0.7]] },
+  { name: 'the lit bay, face on', lens: 50, dur: 7, kind: 'mid', ev: 0, evNight: 0,
+    cam: [['car', 0, 7, 0.9], ['car', 0, 5.6, 0.9]], look: [['car', 0, 0, 0.7], ['car', 0, 0, 0.7]] },
 ];
 
 const api = { IDLE_S, ENTRY_S, RETURN_S, DIP_S, CUT_FAR, SHOTS };
