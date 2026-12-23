@@ -15,11 +15,23 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 const { Fn, float, vec2, vec3, uniform, texture, positionWorld, normalWorld, normalize, dot, smoothstep, mix, step, length } = TSL;
 
-// a square of the land's own heights round a point, lifted clear of it, its uv in metres
+// the points of a square round a place that fall on the land's own: its points stand 20, 10, 5 or 2.5 m apart, counted from the middle of the world, so a step is
+// rounded down to one of those or a half, a quarter of the last. Where the step is no wider than the land's there, a sheet on these points lies along the land
+// exactly. On any others the land stands over it between them, and close to the eye the sheet is cut off there.
+export function patchGrid(cx, cz, radius, cell) {
+  if (!(cell > 0 && radius > 0)) throw new Error(`kit: a patch ${radius} m wide in steps of ${cell} m`);
+  const step = 20 / 2 ** Math.max(0, Math.ceil(Math.log2(20 / cell) - 1e-9)), lo = (c) => Math.floor((c - radius) / step), x0 = lo(cx), z0 = lo(cz);
+  return { step, x0: x0 * step, z0: z0 * step, nx: Math.ceil((cx + radius) / step) - x0, nz: Math.ceil((cz + radius) / step) - z0 };
+}
+// a square of the land's own heights round a point, lifted clear of it, its uv in metres. Its quads are split the way the land's are
 export function landPatch(heightAt, cx, cz, radius, cell, lift) {
-  const n = Math.max(1, Math.ceil(2 * radius / cell)), g = new THREE.PlaneGeometry(2 * radius, 2 * radius, n, n).rotateX(-Math.PI / 2), p = g.attributes.position, u = g.attributes.uv;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i) + cx, z = p.getZ(i) + cz, y = heightAt(x, z); if (!Number.isFinite(y)) throw new Error(`kit: the land has no height at ${x}, ${z}`); p.setXYZ(i, x, y + lift, z); u.setXY(i, x, -z); }
-  g.computeVertexNormals(); g.computeBoundingSphere(); return g;
+  const { step, x0, z0, nx, nz } = patchGrid(cx, cz, radius, cell), V = nx + 1, count = V * (nz + 1), pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), uv = new Float32Array(count * 2), ix = new Uint32Array(nx * nz * 6), g = new THREE.BufferGeometry();
+  for (let i = 0; i < count; i++) { const x = x0 + (i % V) * step, z = z0 + Math.floor(i / V) * step, y = heightAt(x, z); if (!Number.isFinite(y)) throw new Error(`kit: the land has no height at ${x}, ${z}`); pos[3 * i] = x; pos[3 * i + 1] = y + lift; pos[3 * i + 2] = z; uv[2 * i] = x; uv[2 * i + 1] = -z; }
+  for (let j = 0, i = 0, o = 0; j <= nz; j++) for (let k = 0; k <= nx; k++, i++) {
+    const a = k ? i - 1 : i, b = k < nx ? i + 1 : i, c = j ? i - V : i, d = j < nz ? i + V : i, gx = (pos[3 * b + 1] - pos[3 * a + 1]) / ((b - a) * step), gz = (pos[3 * d + 1] - pos[3 * c + 1]) / ((d - c) / V * step), l = Math.sqrt(gx * gx + 1 + gz * gz);
+    nor[3 * i] = -gx / l; nor[3 * i + 1] = 1 / l; nor[3 * i + 2] = -gz / l;
+    if (k < nx && j < nz) { ix[o++] = i; ix[o++] = i + V; ix[o++] = i + 1; ix[o++] = i + V; ix[o++] = i + V + 1; ix[o++] = i + 1; } }
+  for (const [n, a, size] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2]]) g.setAttribute(n, new THREE.BufferAttribute(a, size)); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.computeBoundingSphere(); return g;
 }
 
 const SLICE = { tris: 400e3, draws: 40 };   // at most this much of a new picture in one frame (one piece may be more)

@@ -167,6 +167,11 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Shade, lamplight and roads no longer vanish close to the camera.** Each is a sheet laid just over the land, and most had their points at other places than the
+  land has its own, so a bump between them stood through the sheet. Far off, an offset that grows with the distance hid it; close to, the sheet was cut off along a straight line that
+  moved with the camera. The sheets now use the land's own points, and a road is raised where a bump would cover it. A test holds it for every place on the map.
+  `app/home/world/kit/shadow.js`, `app/home/world/outside/landdraw.js`.
+
 - **The road out of the gate no longer disappears as the camera comes near.** It was laid 2.5 mm under the sand, and only a small depth offset, which fades close to,
   brought it out on top. The land's heights are stored in steps, and the step nearest the path's height is a little above it. The path now lies 2 cm over the sand. `hub/roads_shape.js`.
 

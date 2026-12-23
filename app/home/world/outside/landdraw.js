@@ -56,16 +56,20 @@ export function drawTiles({ land, mat, mouthMat, mouths }) {
 }
 
 // ---- the roads: a strip laid on the ground cut for it, a little over the land the farther it is, so the two never flicker. aRoad: metres from the middle, metres
-// along, half its width, 1 where it is paved ----
+// along, half its width, 1 where it is paved. Where the land would stand over it between its own points, the points round there are raised by as much ----
 export function drawRoads({ land, roads, mat }) {
-  const group = new THREE.Group(); group.name = 'desert-roads'; const cols = [-1, -0.62, -0.3, 0, 0.3, 0.62, 1], EDGE = 2.2;
+  const group = new THREE.Group(); group.name = 'desert-roads'; const cols = [-1, -0.62, -0.3, 0, 0.3, 0.62, 1], EDGE = 2.2, IN = [1 / 6, 1 / 2, 5 / 6], WITHIN = IN.flatMap((u) => IN.map((v) => (u + v <= 1 ? [1 - u - v, u, v, 0] : [0, 1 - v, 1 - u, u + v - 1])));   // nine places in a quad, as shares of its corners
   roads.forEach((R, n) => {
-    const p = [], step = 5; for (let i = 0; i + 1 < R.p.length; i++) { const a = R.p[i], b = R.p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.round(l / step)); for (let k = 0; k < m; k++) p.push([a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m]); } p.push(R.p[R.p.length - 1]);
+    const p = [], step = 2.5; for (let i = 0; i + 1 < R.p.length; i++) { const a = R.p[i], b = R.p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.round(l / step)); for (let k = 0; k < m; k++) p.push([a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m]); } p.push(R.p[R.p.length - 1]);
     const nc = cols.length, pos = new Float32Array(p.length * nc * 3), nor = new Float32Array(p.length * nc * 3), road = new Float32Array(p.length * nc * 4), half = R.w / 2 + EDGE; let s = 0;
     p.forEach(([x, z], i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l; if (i) s += Math.hypot(x - p[i - 1][0], z - p[i - 1][1]);
       cols.forEach((c, q) => { const o = i * nc + q, X = x - tz * c * half, Z = z + tx * c * half; pos.set([X, land.at(X, Z), Z], 3 * o); nor.set(land.normalAt(X, Z, 4), 3 * o); road.set([c * half, s, R.w / 2, R.kind === 'paved' ? 1 : 0], 4 * o); }); });
+    const up = new Float32Array(p.length * nc); for (let i = 0; i + 1 < p.length; i++) for (let q = 0; q + 1 < nc; q++) { const a = 3 * (i * nc + q), b = a + 3, c = a + 3 * nc, d = c + 3; let most = 0;
+      for (const [s, t, u, v] of WITHIN) most = Math.max(most, land.at(s * pos[a] + t * pos[b] + u * pos[c] + v * pos[d], s * pos[a + 2] + t * pos[b + 2] + u * pos[c + 2] + v * pos[d + 2]) - s * pos[a + 1] - t * pos[b + 1] - u * pos[c + 1] - v * pos[d + 1]);
+      for (const o of [a, b, c, d]) up[o / 3] = Math.max(up[o / 3], most); }
+    for (let o = 0; o < up.length; o++) pos[3 * o + 1] += up[o];
     // in lengths, so what is behind the eye is not drawn
-    const CUT = 90; for (let i0 = 0; i0 + 1 < p.length; i0 += CUT) { const i1 = Math.min(p.length - 1, i0 + CUT), ix = [], g = new THREE.BufferGeometry(); for (let i = i0; i < i1; i++) for (let q = 0; q + 1 < nc; q++) { const a = (i - i0) * nc + q, b = a + 1, c = a + nc, d = c + 1; ix.push(a, b, c, b, d, c); }
+    const CUT = 180; for (let i0 = 0; i0 + 1 < p.length; i0 += CUT) { const i1 = Math.min(p.length - 1, i0 + CUT), ix = [], g = new THREE.BufferGeometry(); for (let i = i0; i < i1; i++) for (let q = 0; q + 1 < nc; q++) { const a = (i - i0) * nc + q, b = a + 1, c = a + nc, d = c + 1; ix.push(a, b, c, b, d, c); }
       const sub = (A, k) => new THREE.BufferAttribute(A.slice(i0 * nc * k, (i1 + 1) * nc * k), k); g.setAttribute('position', sub(pos, 3)); g.setAttribute('normal', sub(nor, 3)); g.setAttribute('aRoad', sub(road, 4)); g.setIndex(ix); g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat); m.renderOrder = -0.9 + n * 0.01; m.name = `desert-road-${n}`; group.add(m); } });
   return group;

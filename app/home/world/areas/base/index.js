@@ -6,6 +6,7 @@ import { buildFace, FACE_Z } from './face.js';
 import { doorSkin, DOOR_WEAR } from './doors.js';
 import { buildGround } from './ground.js';
 import { PLACES } from './layout.js';
+import { toLocal } from '../plan.js';
 import { grainOf } from '../../kit/surface.js';
 
 const BIG = ['hangar', 'hangar_room', 'hangar_shut', 'hangar_doors', 'leaf_back', 'leaf_front', 'ctower', 'radar', 'watertank', 'bunker'], SHOW = [...BIG, 'tanks', 'mast', 'gatehouse', 'hut'];   // SHOW: what is still drawn from beyond the swap
@@ -42,6 +43,8 @@ export async function build(ctx, place, kit) {
       ...[-63, 183].map((x) => ({ at: [x, 3, FACE_Z + 22], colour: [1, 0.62, 0.32], power: 26, reach: 95 }))]) });
     for (const [n, list] of Object.entries(PLACES)) g.add(P.many(parts[n], list, { far: parts[n + '_far'], farAt: FAR_AT[n] || 60, tile: BIG.includes(n) ? 400 : 90, shadow: S, wear: n === 'inside' ? SHEET : DOOR.test(n) ? DOOR_WEAR : null }));
     doors.on(g); face.light(S, place.y);
-    P.inWorld(S.ground(ctx.land.at, kit.light, { step: 4 })); g.visible = false; group.add(g); await kit.ready(); return g; };
+    // the shade on the land goes well under the floor of the open vault (76 m wide, from its door line to 60 m in): a hair under it, it would show through from a few metres off
+    const roomed = (x, z) => { const [a, b] = toLocal(place, x, z); return PLACES.hangar_room.some((q) => Math.abs(a - q.x) < 38 && b < q.z + 28 && b > q.z - 60); };
+    P.inWorld(S.ground((x, z) => ctx.land.at(x, z) - (roomed(x, z) ? 0.5 : 0), kit.light, { step: 5 })); g.visible = false; group.add(g); await kit.ready(); return g; };
   return { group, far, near, footprints, tick: null, dispose, stats: { ...stats, draws: 140, bytes: 8.6e6 } };
 }
