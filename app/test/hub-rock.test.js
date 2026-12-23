@@ -14,8 +14,13 @@ test('nothing in the cave stands on the way kept clear round it', () => {
 test('the way through the cave is inside its walls, all the way round', () => {
   for (let i = 0; i < 72; i++) { const a = i / 72 * 2 * Math.PI, k = 1 + DIG.WAY.half / DIG.WAY.a, x = DIG.WAY.x + DIG.WAY.a * k * Math.cos(a), z = DIG.WAY.z + (DIG.WAY.b + DIG.WAY.half) * Math.sin(a); if (z > -2) continue; const half = ROCK.sizeAt(P.AREAS.cave, -z / DIG.DEPTH)[0] / 2; assert.ok(Math.abs(x) < half - 6, `at ${x.toFixed(0)}, ${z.toFixed(0)} the wall is ${(half - Math.abs(x)).toFixed(1)} m away`); }
 });
-test('the craft\'s raised rim stands at least 6 m over the way under it', () => {
-  const [, y, z] = DIG.CRAFT.at, t = DIG.CRAFT.tilt * Math.PI / 180; for (const zz of [-104, -107, -110]) { const along = (zz - z) / Math.cos(t), under = y + along * Math.sin(t) - 3.4 * (1 - (along / DIG.CRAFT.r) ** 2); assert.ok(under > 6, `${under.toFixed(1)} m at z ${zz}`); }
+test('the craft, with all that hangs from it, stands at least 5.5 m over the way under it', () => {
+  // the shape itself, turned and tilted as the cave turns it: Rx(-tilt), then Ry(yaw)
+  const { json, bin } = require('../../tools/hub-assets.cjs').readGlb(require('fs').readFileSync(require('path').join(__dirname, '../home/world/assets/cave/craft.glb'))), node = json.nodes.find((n) => n.name === 'craft'), t = -DIG.CRAFT.tilt * Math.PI / 180, w = DIG.CRAFT.yaw, [X, Y, Z] = DIG.CRAFT.at; let low = Infinity, at = null, seen = 0;
+  assert.ok(!node.rotation && !node.scale && !node.translation && !node.matrix, 'the file turns its own node');
+  for (const p of json.meshes[node.mesh].primitives) { const acc = json.accessors[p.attributes.POSITION], v = json.bufferViews[acc.bufferView], step = v.byteStride || 12, o = (v.byteOffset || 0) + (acc.byteOffset || 0);
+    for (let i = 0; i < acc.count; i++) { const x = bin.readFloatLE(o + i * step), y = bin.readFloatLE(o + i * step + 4), z = bin.readFloatLE(o + i * step + 8), y1 = y * Math.cos(t) - z * Math.sin(t), z1 = y * Math.sin(t) + z * Math.cos(t), wx = X + x * Math.cos(w) + z1 * Math.sin(w), wz = Z - x * Math.sin(w) + z1 * Math.cos(w); if (!DIG.onWay(wx, wz)) continue; seen++; if (Y + y1 < low) { low = Y + y1; at = [wx, wz]; } } }
+  assert.ok(seen > 1000, 'the craft does not reach over the way at all'); assert.ok(low >= 5.5, `${low.toFixed(2)} m at ${at.map((q) => q.toFixed(1))}`);
 });
 test('the homes stand under the roof of the alcove and leave 12 m behind them, 9 m high', () => {
   const A = P.AREAS.cliffs, all = CL.homes(); let n = 0;

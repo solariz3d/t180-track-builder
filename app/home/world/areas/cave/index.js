@@ -7,7 +7,7 @@
 //
 // The hub cannot see this place, so nothing of it is loaded until someone comes within reach (near); until then the land's own bare room stands behind the mouth.
 import { makeShell, makeBack, makeFloor, makeShaft, roomLight, noise3 } from './rock.js';
-import { DEPTH, CRAFT, MIRROR, HELIO, LAMPS, furnish } from './dig.js';
+import { DEPTH, WAY, CRAFT, MIRROR, HELIO, LAMPS, furnish } from './dig.js';
 
 export async function build(ctx, place, kit) {
   const { THREE, TSL } = ctx, group = new THREE.Group(), stats = { tris: 0 }, D2R = Math.PI / 180, yaw = (90 - place.heading) * D2R; let made = null, tick = null, aim = null;
@@ -19,8 +19,8 @@ export async function build(ctx, place, kit) {
     const g = new THREE.Group(), mouth = ctx.light.mouth('cave'), h = ctx.land.local(place), sh = place.shaft; g.visible = false; group.add(g);
     // ---- the light: the mouth's daylight, the sky in the hole, the mirror's beam and what it lights up, the lamps ----
     const { vec2, vec3, float, dot, length, smoothstep } = TSL, U = ctx.light.U, C = toW([0, 17, 3]), H = toW([sh.x, 60, sh.z]), A = toW(MIRROR.at), HE = toW([HELIO.x, 0, HELIO.z]), top = new THREE.Vector3(HE.x, ctx.land.at(HE.x, HE.z) + HELIO.up, HE.z), B = toW(MIRROR.to), ax = B.clone().sub(A).normalize(), v3 = (v) => vec3(v.x, v.y, v.z);
-    const S = kit.shadow({ center: toW([0, 12, -50]), radius: 112, size: 1024 });
-    const sky = (P, N) => { const part = (c, area, turn) => { const v = v3(c).sub(P), d = length(v), f = float(area / Math.PI).div(d.mul(d).add(1)); return f.div(f.add(1)).mul(dot(N, v.div(d)).mul(turn).add(1 - turn).max(0)); }; return part(C, 2600, 0.6).mul(1.15).add(part(H, 620, 0.6)).add(0.006); };
+    const outward = toW([0, 0, 30]).sub(toW([0, 0, 0])), S = kit.shadow({ center: toW([0, 12, -50]), radius: 112, size: 1024 });
+    const sky = (P, N) => { const part = (c, area, turn) => { const v = v3(c).sub(P), d = length(v), f = float(area / Math.PI).div(d.mul(d).add(1)); return f.div(f.add(1)).mul(dot(N, v.div(d)).mul(turn).add(1 - turn).max(0)); }; const z = mouth.local(P).z, open = ctx.light.shadeOf(P.add(v3(outward))).y.mul(N.y.mul(0.3).add(0.62)); return TSL.mix(part(C, 2600, 0.6).mul(1.15).add(part(H, 620, 0.6)).add(0.008), open, smoothstep(-4, 5, z)); };   // in the yard before the mouth: the canyon's own open sky
     const lit = ctx.light.sunAt(v3(top)), beamAt = (P) => { const v = P.sub(v3(A)), along = dot(v, v3(ax)), off = length(v.sub(v3(ax).mul(along))); return smoothstep(MIRROR.r + 0.5, MIRROR.r - 0.35, off).mul(smoothstep(0, 3, along)); };
     const beam = vec3(U.sunCol).mul(U.oSun).mul(lit).mul(0.9);
     const extra = (P, N, ao) => { const v = v3(B).add(vec3(0, 3, 0)).sub(P), d = length(v); return beam.mul(beamAt(P)).mul(dot(N, v3(ax).negate()).max(0)).add(beam.mul(vec3(1, 0.86, 0.72)).mul(dot(N, v.div(d)).mul(0.6).add(0.4).max(0)).mul(26).div(d.mul(d).add(90)).mul(ao)); };
@@ -34,11 +34,11 @@ export async function build(ctx, place, kit) {
     const fresh = { hole, at: (x, y, z) => { const d = Math.hypot(x - sh.x, z - sh.z); return Math.max(y > 24 ? 1.15 - (d - sh.r) / 11 + 0.35 * noise3(x * 0.2, y * 0.2, z * 0.2) : 0, z < -DEPTH + 9 ? 1.5 - Math.hypot((x - CRAFT.at[0]) / 27, (y - 6) / 15) * 1.1 + 0.3 * noise3(x * 0.15, y * 0.15, 3) : 0); } };
     const dark = (x, y, z, n) => Math.max(0.75 * Math.max(0, n(x * 0.16, y * 0.012, z * 0.16) - 0.12) * Math.min(1, y / 12), Math.abs(x - 47) < 4 + 2 * n(1, y * 0.1, 3) && z < -96 && z > -108 ? 0.95 : 0, y > 30 ? 0.25 * n(x * 0.05, 1, z * 0.05) : 0);
     const shell = makeShell(THREE, { mouth, depth: DEPTH, fresh, dark, seed: 11 }); await ctx.breathe(); if (!ctx.alive()) return null;
-    const floor = makeFloor(THREE, { mouth, depth: DEPTH, worn: (x, z, n) => { const l = Math.abs(Math.hypot((x - 4) / 1.05, (z + 58) / 1.5) - 30); return Math.max(0, 0.75 - Math.abs(l - 2.2) * 0.8) * (0.7 + 0.5 * n(x * 0.2, z * 0.2, 1)); } });
+    const floor = makeFloor(THREE, { mouth, depth: DEPTH, worn: (x, z, n) => { const ring = Math.abs(Math.hypot(x - WAY.x, (z - WAY.z) * WAY.a / WAY.b) - WAY.a), l = z > -14 ? Math.min(ring, Math.abs(x - 4)) : ring; return Math.max(0, 1 - Math.abs(l - 1.5) * 0.9) * (0.75 + 0.5 * n(x * 0.2, z * 0.2, 1)); } });
     const shaft = makeShaft(THREE, { shaft: sh, roofAt: shell.roofAt, land: (x, z) => { const q = toW([x, 0, z]); return ctx.land.at(q.x, q.z) - place.y; } }), back = makeBack(THREE, { mouth, depth: DEPTH, fresh, dark, seed: 4 });
-    const rockLook = { shadow: L, wear: 0.85, wearCol: [0.66, 0.34, 0.2], stain: 'water', low: [2.2, 0.5], dust: 0.55, streak: 0.35, relief: 0.42, scale: 3.4 };
+    const rockLook = { shadow: L, wear: 0.85, wearCol: [0.66, 0.34, 0.2], stain: 'water', low: [2.2, 0.5], dust: 0.55, streak: 0.35, relief: 0.32, scale: 3.4 };
     const add = (geo, mat, name) => { const m = new THREE.Mesh(dimmed(geo), mat); m.name = name; m.userData.noShadow = true; g.add(m); return m; };
-    add(shell.geometry, kit.surface('sandstone', rockLook), 'cave-rock'); add(back, kit.surface('sandstone', rockLook), 'cave-back'); add(shaft, kit.surface('sandstone', { ...rockLook, twoSided: true }), 'cave-hole'); add(floor.geometry, kit.surface('gravel', { shadow: L, stain: 'water', tint: [1.05, 0.86, 0.74], scale: 1.4 }), 'cave-floor');
+    add(shell.geometry, kit.surface('sandstone', { ...rockLook, twoSided: true }), 'cave-rock'); add(back, kit.surface('sandstone', rockLook), 'cave-back'); add(shaft, kit.surface('sandstone', { ...rockLook, twoSided: true }), 'cave-hole'); add(floor.geometry, kit.surface('gravel', { shadow: L, stain: 'water', tint: [1.05, 0.86, 0.74], scale: 1.4 }), 'cave-floor');
     ctx.rooms.cave.visible = false;
 
     const D = await furnish({ ctx, kit, g, L, S, DIM, place, h, floor, shell, own, beamPower: beam, toW }); if (!D || !ctx.alive()) return null;

@@ -5,7 +5,7 @@ import { outfit, makers } from './wear.js';
 import { noise3 } from './rock.js';
 
 export const DEPTH = 142;
-export const CRAFT = { at: [-14, 9.5, -124], tilt: 21, r: 22 };   // tilt: degrees, its front rim up
+export const CRAFT = { at: [-14, 9.5, -124], tilt: 21, yaw: 0.12, r: 22 };   // tilt: degrees, its front rim up
 export const MIRROR = { at: [-14, 80, -97.5], to: [-14, 9, -121], r: 5 };
 export const HELIO = { x: 70, z: -350, up: 10 };   // the first mirror, on the high wall's edge: sun at every winter hour, and the hole in plain view
 // the clear way: a ring round WAY.x, WAY.z, open to the mouth
@@ -57,7 +57,7 @@ export async function furnish({ ctx, kit, g, L, S, DIM, place, h, floor, own, be
     return c.mul(alb.mul(1.5).add(0.1)); };
 
   const steel = { as: 'steel', low: [0, 0], stain: 'rust' }, table = {
-    hull: skin({ colour: [0.36, 0.35, 0.33], rough: 0.2, metal: 0.88 }), hullburnt: skin({ colour: [0.2, 0.17, 0.15], rough: 0.55, metal: 0.4, burn: 1.6 }), ribs: M.matte([0.2, 0.185, 0.16], { rough: 0.5, metal: 0.5, dust: 0.6 }), cells: M.matte([0.27, 0.22, 0.17], { rough: 0.8 }), core: M.matte([0.03, 0.028, 0.03], { rough: 0.6 }), glow: null,
+    hull: skin({ colour: [0.27, 0.262, 0.25], rough: 0.17, metal: 0.92 }), hullburnt: skin({ colour: [0.2, 0.17, 0.15], rough: 0.55, metal: 0.4, burn: 1.6 }), ribs: M.matte([0.2, 0.185, 0.16], { rough: 0.5, metal: 0.5, dust: 0.6 }), cells: M.matte([0.27, 0.22, 0.17], { rough: 0.8 }), core: M.matte([0.03, 0.028, 0.03], { rough: 0.6 }), glow: null,
     paint: { as: 'painted', tint: [1.35, 0.78, 0.2], rust: 0.5 }, paint2: { as: 'painted', tint: [0.62, 0.72, 0.68], rust: 0.45 }, steel, zinc: { as: 'painted', metal: 0.5, rust: 0.18, low: [0, 0] }, timber: { as: 'timber', tint: [1.3, 1.05, 0.82], low: [0, 0] }, concrete: { as: 'concrete', tint: [1.3, 1.08, 0.95], streak: 0.5 },
     canvas: M.matte([0.47, 0.39, 0.27], { rough: 0.95, twoSided: true, thin: 0.3, vary: 0.35, dust: 0.6 }), rubber: M.matte([0.028, 0.026, 0.025], { rough: 0.7, dust: 0.5 }), earth: { as: 'gravel', tint: [1.02, 0.78, 0.64], scale: 1.2 }, rock: { as: 'sandstone', wear: 0.8, wearCol: [0.68, 0.37, 0.22], low: [0, 0], relief: 0.8 },
     lampglass: kit.glow([1, 0.86, 0.62], { power: 7, night: false }), glass: M.glass({ see: 0.55 }), mirror: M.mirror(),
@@ -70,7 +70,7 @@ export async function furnish({ ctx, kit, g, L, S, DIM, place, h, floor, own, be
 
   if (C.craft) {
     // Blender's -y is the file's +z, which looks out of the mouth; the tilt lifts that edge
-    put(O.one(C.craft, { at: CRAFT.at, yaw: 0.12, tilt: -CRAFT.tilt * Math.PI / 180 }));
+    put(O.one(C.craft, { at: CRAFT.at, yaw: CRAFT.yaw, tilt: -CRAFT.tilt * Math.PI / 180 }));
     for (const [n, x, z, yaw, tilt] of [['plate_a', 20, -108, 0.7, 0.1], ['plate_b', -40, -101, 2.4, -0.2], ['plate_c', -33, -118, 4.1, 0.15], ['plate_c', 24, -92, 1.2, 0], ['plate_b', 10, -115, 5.2, 0.25]]) if (C[n] && !onWay(x, z, 1.5)) put(O.one(C[n], { at: [x, yAt(x, z) - 0.05, z], yaw, tilt }));
   }
   if (D.gantry) {
@@ -85,6 +85,8 @@ export async function furnish({ ctx, kit, g, L, S, DIM, place, h, floor, own, be
     // broken roof: slabs under the hole and round the walls, and a torn rim on top
     const rocks = { rock_a: [], rock_b: [], rock_c: [] }, names = Object.keys(rocks), R = (i, j) => { const q = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453; return q - Math.floor(q); };
     for (let i = 0; i < 150; i++) { const a = R(i, 1) * 6.283, under = i < 60, r = under ? 6 + 22 * Math.sqrt(R(i, 2)) : 0, side = R(i, 3) < 0.5 ? -1 : 1, z = under ? -113 + r * Math.sin(a) * 0.7 : -6 - 128 * R(i, 4), x = under ? -14 + r * Math.cos(a) : side * (floor.half(z) - 1 - 7 * R(i, 5) ** 1.6), s = (0.25 + 0.95 * R(i, 6) ** 2.2) * (under ? 1.15 : 0.9); if (onWay(x, z, 1.8 * s + 0.4) || SET.some((q) => Math.hypot(q[1] - x, q[2] - z) < 3.5)) continue; rocks[names[i % 3]].push({ x, y: yAt(x, z) - 0.3 * s, z, yaw: a * 3, scale: s }); }
+    // at both feet of the mouth, where the land's face and the room's edge do not quite meet
+    for (const s of [-1, 1]) rocks.rock_a.push({ x: s * 47.5, y: -0.6, z: 0.5, yaw: s, scale: 1.7 }, { x: s * 50, y: -0.5, z: 3.5, yaw: 2 * s, scale: 1.2 }), rocks.rock_b.push({ x: s * 48.5, y: 1.6, z: -1.5, yaw: 1 + s, scale: 1.8 }, { x: s * 46, y: -0.4, z: 4.5, yaw: 3 + s, scale: 0.9 });
     for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283 + 0.1 * R(i, 9), r = place.shaft.r + 1.6 + 3.2 * R(i, 8), x = place.shaft.x + r * Math.cos(a), z = place.shaft.z + r * Math.sin(a), q = toW([x, 0, z]); if (Math.abs(x - MIRROR.at[0]) < 4 && z > place.shaft.z) continue; rocks[names[i % 3]].push({ x, y: ctx.land.at(q.x, q.z) - place.y - 0.25, z, yaw: a * 5, scale: 0.35 + 0.55 * R(i, 7) }); }
     for (const n of names) if (D[n]) put(O.many(D[n], rocks[n], { far: D[n + '_far'] || null, farAt: 120, tile: 80 }));
     // the mirror over the hole
@@ -101,7 +103,7 @@ export async function furnish({ ctx, kit, g, L, S, DIM, place, h, floor, own, be
 
   // ---- the beam: dust in the light, thicker along its edge than a clean light would be ----
   { const a = new THREE.Vector3(...MIRROR.at), b = new THREE.Vector3(...MIRROR.to), d = b.clone().sub(a), top = 0.12; for (const [r, k] of [[MIRROR.r, 1], [MIRROR.r * 0.62, 0.8]]) { const c = new THREE.CylinderGeometry(r, r, d.length() * (1 - top), 40, 1, true), m = M.basic({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }); own.push(c);
-      m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), V = normalize(cameraPosition.sub(P)), t = TSL.time.mul(0.05), dust = mx_noise_float(P.mul(0.16).add(vec3(0, t.mul(1.4), t))).mul(0.55).add(mx_noise_float(P.mul(0.7).add(vec3(t, t.mul(3), 0))).mul(0.25)).add(0.75).max(0); return beamPower.mul(pow(abs(dot(N, V)), float(2.2))).mul(dust).mul(0.075 * k).mul(float(1).sub(K.haze(P))); })();
+      m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), V = normalize(cameraPosition.sub(P)), t = TSL.time.mul(0.05), dust = mx_noise_float(P.mul(0.16).add(vec3(0, t.mul(1.4), t))).mul(0.55).add(mx_noise_float(P.mul(0.7).add(vec3(t, t.mul(3), 0))).mul(0.25)).add(0.75).max(0); return beamPower.mul(pow(abs(dot(N, V)), float(3.4))).mul(dust).mul(vec3(1, 0.8, 0.6)).mul(0.042 * k).mul(float(1).sub(K.haze(P))); })();
       const mesh = new THREE.Mesh(c, m); mesh.position.copy(a).addScaledVector(d, 0.5 + top / 2); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), d.clone().normalize()); mesh.name = 'cave-beam'; mesh.userData.noShadow = true; mesh.renderOrder = 3; g.add(mesh); } }
 
   // the upper face stands halfway between the sun and the lower one; at night it lies flat

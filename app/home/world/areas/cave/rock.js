@@ -29,7 +29,7 @@ export const sizeAt = (p, t) => { const o = p.opening; return p.shaft ? [o.w * (
 // a level bed's own set-back, with soft edges: one number per bed
 const bed = (y, thick, seed) => { const q = y / thick, i = Math.floor(q), f = q - i, a = hash(i, 7, seed), b = hash(i + 1, 7, seed); return a + (b - a) * step(0.78, 1, f); };
 
-export function makeShell(THREE, { mouth, depth = mouth.place.opening.depth, na = 168, nd = 120, fresh = null, dark = null, seed = 1, rough = 1 }) {
+export function makeShell(THREE, { mouth, depth = mouth.place.opening.depth, na = 168, nd = 120, fresh = null, dark = null, seed = 1, rough = 1, lean = 1.5 }) {
   const p = mouth.place, o = p.opening, W1 = na + 1, count = W1 * (nd + 1), pos = new Float32Array(count * 3), uv = new Float32Array(count * 2), dent = new Float32Array(count), ix = [];
   const archOf = (h, w, arch, x) => { const t = Math.abs(x) / (w / 2); if (t >= 1) return 0; const k = Math.max(0, (t - (1 - arch)) / arch); return h * Math.sqrt(1 - k * k); };
   const ring = []; // each depth's section at even steps of its own length, so no triangle is a sliver
@@ -59,7 +59,11 @@ export function makeShell(THREE, { mouth, depth = mouth.place.opening.depth, na 
   for (let j = 0; j <= nd; j++) for (let i = 0; i <= na; i++) { const k = j * W1 + i; let mean = 0, m = 0; for (let a = -4; a <= 4; a += 2) for (let b = -4; b <= 4; b += 2) { const r = j + a, s = i + b; if (r < 0 || r > nd || s < 0 || s > na) continue; mean += dent[r * W1 + s]; m++; }
     const x = pos[3 * k], y = pos[3 * k + 1], z = pos[3 * k + 2], hollow = dent[k] - mean / m, ao = clamp(0.84 - hollow * 0.6, 0.15, 1) * (0.55 + 0.45 * step(0, 3.5, y));
     col.set([ao, fresh ? clamp(fresh.at(x, y, z)) : 0, dark ? clamp(dark(x, y, z, noise3)) : 0, 1], 4 * k); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 4)); g.setIndex(ix); g.computeVertexNormals();
+  // a flange round the front edge, sloping back behind the land's own face: no sky shows where the two do not quite meet. lean: metres it falls back, more where the land's face does
+  const all = (a, more) => { const o = new Float32Array(a.length + more.length); o.set(a); o.set(more, a.length); return o; }, fp = [], fu = [], fc = [];
+  for (let i = 0; i <= na; i++) { const x = pos[3 * i], y = pos[3 * i + 1], l = Math.hypot(x, y - 6) || 1, side = i < na / 2 ? 1 : -1, low = y < 6; fp.push(x + (low ? side : x / l) * 8, y + (low ? 0 : (y - 6) / l * 8), pos[3 * i + 2] - lean); fu.push(uv[2 * i] - 8, uv[2 * i + 1]); fc.push(0.12, 0, 1, 1); }
+  for (let i = 0; i < na; i++) { const a = count + i, b = a + 1, c = i, d = c + 1; ix.push(a, b, c, b, d, c); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(all(pos, fp), 3)); g.setAttribute('uv', new THREE.BufferAttribute(all(uv, fu), 2)); g.setAttribute('color', new THREE.BufferAttribute(all(col, fc), 4)); g.setIndex(ix); g.computeVertexNormals();
   // which way the triangles face: into the room
   const N = g.attributes.normal, mid = (nd >> 1) * W1 + (na >> 1); if (N.getY(mid) > 0) { g.index.array.reverse(); g.computeVertexNormals(); }
   const roofAt = (x, z) => { const t = clamp((-z - 0.8) / (depth - 0.8)), j = Math.min(nd, Math.round(Math.pow(t, 1 / 1.1) * nd)); let y = 0, best = 1e9; for (let i = 0; i <= na; i++) { const k = 3 * (j * W1 + i), d = Math.abs(pos[k] - x) + (pos[k + 1] < 6 ? 50 : 0); if (d < best) { best = d; y = pos[k + 1]; } } return y; };
@@ -78,7 +82,7 @@ export function makeBack(THREE, { mouth, depth, fresh = null, dark = null, seed 
 
 export function makeFloor(THREE, { mouth, depth, cell = 1.6, relief = 0.25, scree = 2.6, worn = null, seed = 5, front = 3.2 }) {
   const half = (z) => sizeAt(mouth.place, clamp(-z / depth))[0] / 2, nz = Math.ceil((depth + front) / cell), nx = 72, pos = [], uv = [], col = [], ix = [];
-  const at = (x, z) => { if (z > -1) return 0.29 * step(3, 0.2, z) + 0.05 - 0.12 * step(front - 2.5, front, z) + (z < 3 ? 0.05 : 0.02) * noise3(x * 0.3, z * 0.3, seed); const e = half(z) - Math.abs(x), back = depth + z, m = Math.min(e, back), in4 = step(0, 9, -z), fan = scree * (0.65 + 0.5 * noise3(x * 0.07, z * 0.07, seed)) * Math.pow(clamp(1 - m / 9), 2);
+  const at = (x, z) => { if (z > -1) return 0.29 * step(3, 0.2, z) + 0.05 - 0.12 * step(front - 2.5, front, z + 2.4 * noise3(x * 0.13, 7, seed) + 0.8 * noise3(x * 0.6, 3, seed)) + (z < 3 ? 0.05 : 0.02) * noise3(x * 0.3, z * 0.3, seed); const e = half(z) - Math.abs(x), back = depth + z, m = Math.min(e, back), in4 = step(0, 9, -z), fan = scree * (0.65 + 0.5 * noise3(x * 0.07, z * 0.07, seed)) * Math.pow(clamp(1 - m / 9), 2);
     return 0.3 + in4 * (relief * (noise3(x * 0.09, z * 0.09, seed) + 0.4 * noise3(x * 0.4, z * 0.4, seed + 1) + 0.6) * step(1, 8, m + 4) + fan); };
   for (let j = 0; j <= nz; j++) { const z = front - j / nz * (depth + front - 0.5), w = half(z) + 1.2; for (let i = 0; i <= nx; i++) { const x = -w + 2 * w * i / nx, y = at(x, z), m = Math.min(w - Math.abs(x), depth + z); pos.push(x, y, z); uv.push(x, -z); col.push(clamp(0.35 + 0.65 * step(-1, 7, m)), 0, worn ? clamp(worn(x, z, noise3)) : 0, 1); } }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; ix.push(a, b, c, b, d, c); }

@@ -46,21 +46,21 @@ export async function build(ctx, place, kit) {
   const soot = (x, y, z) => (x > 6 && z < -22 && y > 5 && y < 26 ? Math.max(0, 0.75 - y / 34 - Math.abs(noise3(x * 0.11, 2, 7)) * 0.7) : 0);
   const dark = (x, y, z, n) => Math.max(0.6 * Math.max(0, n(x * 0.15, y * 0.012, z * 0.15) - 0.15), soot(x, y, z), Math.abs(x + 4 - 2 * n(1, y * 0.09, 3)) < 2.2 && z < -30 ? 0.9 : 0);
   const pale = { at: (x, y, z) => (y > 9 ? 0.45 + 0.5 * noise3(x * 0.05, y * 0.05, z * 0.05) : 0.1) };   // under the brow no rain comes: clean, pale rock where slabs fell
-  const shell = makeShell(THREE, { mouth, depth: DEPTH, na: 190, nd: 56, fresh: pale, dark, seed: 23 }), back = makeBack(THREE, { mouth, depth: DEPTH, fresh: pale, dark, seed: 31, cell: 1.5 }); await ctx.breathe();
+  const shell = makeShell(THREE, { mouth, depth: DEPTH, na: 190, nd: 56, fresh: pale, dark, seed: 23, lean: 11 }), back = makeBack(THREE, { mouth, depth: DEPTH, fresh: pale, dark, seed: 31, cell: 1.5 }); await ctx.breathe();
   const floor = makeFloor(THREE, { mouth, depth: DEPTH, relief: 0.18, scree: 2.2, front: 14, seed: 12, worn: null });
-  const look = { shadow: L, wear: 0.7, wearCol: [0.72, 0.4, 0.24], stain: 'water', low: [1.6, 0.4], dust: 0.5, streak: 0.3, relief: 0.42, scale: 3.2 };
+  const look = { shadow: L, wear: 0.7, wearCol: [0.72, 0.4, 0.24], stain: 'water', low: [1.6, 0.4], dust: 0.5, streak: 0.3, relief: 0.34, scale: 3.2 };
   const add = (g, mat, name) => { const m = new THREE.Mesh(dimmed(g), mat); m.name = name; m.userData.noShadow = true; group.add(m); return m; };
-  add(shell.geometry, kit.surface('sandstone', look), 'cliffs-rock'); add(back, kit.surface('sandstone', look), 'cliffs-back'); add(floor.geometry, kit.surface('sand', { shadow: L, tint: [1.02, 0.9, 0.8] }), 'cliffs-floor');
+  add(shell.geometry, kit.surface('sandstone', { ...look, twoSided: true }), 'cliffs-rock'); add(back, kit.surface('sandstone', look), 'cliffs-back'); add(floor.geometry, kit.surface('sand', { shadow: L, tint: [0.955, 0.84, 0.745] }), 'cliffs-floor');
 
   // ---- the shapes ----
   const cast = { as: 'concrete', tint: [1.34, 1.08, 0.94], streak: 0.45, stain: 'water', dust: 0.4 };
   const table = {
     concrete: cast, floor: { as: 'concrete', tint: [1.08, 0.88, 0.78], streak: 0, dust: 0.6, low: [0, 0] }, glass: M.glass(), frame: M.matte([0.05, 0.035, 0.026], { rough: 0.45, metal: 0.4 }), timber: { as: 'timber', tint: [1.25, 1, 0.8], low: [0, 0] }, zinc: { as: 'painted', metal: 0.5, rust: 0.12, low: [0, 0] },
     sail: M.matte([0.02, 0.026, 0.05], { rough: 0.32, twoSided: true, pattern: (u) => { const k = TSL.fract(u.mul(2.2)), e = TSL.smoothstep(0.02, 0.06, k.x.min(k.y)); return e.mul(0.8).add(0.45).add(float(1).sub(e).mul(2.5)); } }), hem: M.matte([0.55, 0.45, 0.34], { twoSided: true, thin: 0.35 }),
-    soil: { as: 'gravel', tint: [0.4, 0.33, 0.28] }, leaf_a: M.matte([0.105, 0.17, 0.05], { twoSided: true, thin: 0.45, vary: 0.5 }), leaf_b: M.matte([0.25, 0.27, 0.13], { twoSided: true, thin: 0.35, vary: 0.4 }), warm: null, lampglass: kit.glow([1, 0.72, 0.42], { power: 5 }), dark: M.matte([0.02, 0.014, 0.01], { rough: 1 }),
+    soil: { as: 'gravel', tint: [0.4, 0.33, 0.28] }, leaf_a: M.matte([0.082, 0.108, 0.046], { twoSided: true, thin: 0.35, vary: 0.75, dust: 0.25 }), leaf_b: M.matte([0.2, 0.19, 0.105], { twoSided: true, thin: 0.3, vary: 0.6, dust: 0.3 }), warm: null, lampglass: kit.glow([1, 0.72, 0.42], { power: 5 }), dark: M.matte([0.02, 0.014, 0.01], { rough: 1 }),
     masonry: { as: 'adobe', own: true, colour: [0.47, 0.215, 0.118], low: [0.5, 0.3], dust: 0.35, streak: 0.12, wear: 0.35, wearCol: [0.62, 0.36, 0.22], stain: 'water', relief: 1.1 }, plaster: { as: 'adobe', colour: [0.5, 0.25, 0.145], dust: 0.2, stain: 'water', streak: 0.15 }, rock: { as: 'sandstone', stain: 'water', wear: 0.4, low: [0.3, 0.3] }, earth: { as: 'sand', tint: [0.9, 0.78, 0.7] },
   };
-  { const m = M.basic({}); m.colorNode = TSL.Fn(() => { const P = TSL.positionWorld, N = TSL.normalize(TSL.normalWorld), k = TSL.hash(TSL.instanceIndex.add(31)), on = smoothstep(0.25, 0.7, U.night).mul(TSL.step(0.3, k)); return kit.light.fog(M.shine({ P, N, alb: vec3(0.55, 0.36, 0.23), rough: float(0.9), ao: TSL.attribute('color', 'vec4').x }).add(vec3(1, 0.56, 0.25).mul(on).mul(0.75)), P); })(); table.warm = m; }
+  { const m = M.basic({}); m.colorNode = TSL.Fn(() => { const P = TSL.positionWorld, N = TSL.normalize(TSL.normalWorld), k = TSL.hash(TSL.instanceIndex.add(31)), on = smoothstep(0.25, 0.7, U.night).mul(TSL.step(0.3, k)); return kit.light.fog(M.shine({ P, N, alb: vec3(0.55, 0.36, 0.23), rough: float(0.9), ao: TSL.attribute('color', 'vec4').x }).add(vec3(1, 0.47, 0.17).mul(on).mul(0.36)), P); })(); table.warm = m; }
   const O = outfit({ kit, L, S, dim: DIM, table, sheets }), put = (o) => { group.add(o); return o; };
   const need = async (rel) => { try { return await kit.load(rel); } catch (e) { console.error(`the dwellings: ${rel} is not there (${e.message})`); return {}; } };
   const [N, V] = await Promise.all([need('cliffs/homes.glb'), need('cliffs/village.glb')]); await ctx.breathe(); if (!ctx.alive()) return { group, footprints: [], tick: null, dispose() {}, stats };
