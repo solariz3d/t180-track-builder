@@ -48,14 +48,14 @@ export async function build(ctx, place, kit) {
     const lip = makeLip(THREE, { place, faceAt: (x, z) => { const q = toW([x, 0, z]); return ctx.land.at(q.x, q.z) - place.y; }, dark, seed: 17, reach: 7, swell: 1.9, fold: 12 }); await ctx.breathe();
     const add = (geo, mat, name) => { const m = new THREE.Mesh(dimmed(geo), mat); m.name = name; m.userData.noShadow = true; g.add(m); return m; };
     add(shell.geometry, rock2, 'cave-rock'); add(back, rockM, 'cave-back'); add(shaft, rock2, 'cave-hole'); add(lip, rock2, 'cave-lip'); const ground = floorDress({ ctx, kit, mouth, stone, L, geometry: floor.geometry }); own.push(ground); add(floor.geometry, ground, 'cave-floor');
-    ctx.rooms.cave.visible = false;
 
     const D = await furnish({ ctx, kit, g, L, S, DIM, place, h, floor, shell, own, beamPower: beam, toW, stone: rockM }); if (!D || !ctx.alive()) return null;
     aim = D.aim; aim(ctx.sun()); tick = D.tick; await kit.ready();
     g.traverse((o) => { if (o.isMesh) stats.tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); }); stats.tris = Math.round(stats.tris);
     made = g; return g; };
 
-  return { group, near, swap: 750, footprints: [{ x: 0, z: 24, w: 190, d: 54 }], tick: (dt, s) => { if (tick) tick(dt, s); }, setSun: (s) => { if (aim) aim(s); },
+  return { group, near, swap: 750, footprints: [{ x: 0, z: 24, w: 190, d: 54 }], tick: (dt, s) => { if (made && ctx.rooms.cave) ctx.rooms.cave.visible = !(made.parent === group && made.visible);   // the plain room stays until the full one is shown
+    if (tick) tick(dt, s); }, setSun: (s) => { if (aim) aim(s); },
     dispose() { if (made && ctx.rooms.cave) ctx.rooms.cave.visible = true; own.forEach((o) => o.dispose()); }, stats };
 }
 
