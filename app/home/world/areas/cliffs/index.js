@@ -1,5 +1,93 @@
-// app/home/world/areas/cliffs/index.js: empty until it is built. What build() is given and what it returns: ../index.js. Where it stands and why: ../plan.js.
+// app/home/world/areas/cliffs/index.js: THE DWELLINGS IN THE ALCOVE. On the right, seen from in front, an old village of the cliff's own stone, left as it was
+// found; on the left the new homes, cast from the same sand, planted, facing the winter sun. Between them a gap 14 m wide, and behind the homes a way as wide
+// and 9 m high under the rock: room for a road, which is somebody else's to draw. No way leads into the old village.
+// What build() is given and what it returns: ../index.js. Where it stands and why: ../plan.js. Rock and light: ../cave/rock.js. Dress: ../cave/wear.js.
+import { makeShell, makeBack, makeFloor, roomLight, noise3 } from '../cave/rock.js';
+import { outfit, makers } from '../cave/wear.js';
+import { makeSurfaces } from '../../kit/surface.js';
+import { geo, partOf } from '../../kit/index.js';
+
+const DEPTH = 45, DIM = 0.25, ASSETS = new URL('../../assets/cliffs/', import.meta.url);
+const VILLAGE = { x: 49, z: -37 };   // its own origin: the middle of its back edge
+
+// THE NEW HOMES. Two tiers on the ledge, then a row of walls 9.4 m high with nothing but shade between them, and on those walls the upper tiers, each set back
+// from the one below so its roof is the next one's garden. col: [x, tiers in front, tiers above, kinds]
+const T1 = -5.5, WALLS = -16.5, UP = 9.4, H = 3.6;
+const COLS = [[-86, 1, 1, 'a'], [-76.6, 2, 2, 'c'], [-66.4, 1, 3, 'b'], [-56.2, 2, 2, 'a'], [-35.4, 2, 3, 'b'], [-25.2, 1, 3, 'c'], [-16.4, 2, 1, 'a']];
+const WIDE = { a: 8.4, b: 11.2, c: 8.4 };
+export function homes() {
+  const out = { home_a: [], home_b: [], home_c: [], wall: [], roofs: [] }, other = { a: 'c', b: 'b', c: 'a' };
+  COLS.forEach(([x, front, up, k], n) => { const shift = ((n * 37) % 5 - 2) * 0.35;
+    for (let t = 0; t < front; t++) { const z = T1 - t * 3.1 + shift; out['home_' + (t % 2 ? other[k] : k)].push({ x, y: 0.3 + t * H, z }); if (t === front - 1) out.roofs.push({ x, y: 0.3 + (t + 1) * H, z, w: WIDE[k], low: true }); }
+    for (const s of [-1, 1]) { const wx = x + s * (WIDE[k] / 2 - 0.75); out.wall.push({ x: wx, y: 0.25, z: WALLS }); }
+    for (let t = 0; t < up; t++) { const z = WALLS + 1.6 - t * 2.4 + shift, kind = t % 2 ? other[k] : k; out['home_' + kind].push({ x: x + (t === 2 ? 0.8 : 0), y: 0.25 + UP + t * H, z }); if (t === up - 1) out.roofs.push({ x, y: 0.25 + UP + (t + 1) * H, z, w: WIDE[kind] }); } });
+  return out;
+}
+
 export async function build(ctx, place, kit) {
-  const group = new ctx.THREE.Group();
-  return { group, footprints: [], tick: null, dispose() {}, stats: { tris: 0, draws: 0, bytes: 0 } };
+  const { THREE, TSL } = ctx, group = new THREE.Group(), stats = { tris: 0 }, D2R = Math.PI / 180;
+  group.position.set(place.x, place.y, place.z); group.rotation.y = (90 - place.heading) * D2R; group.updateMatrixWorld(true);
+  if (!kit) return { group, footprints: [], tick: null, dispose() {}, stats };
+  const own = [], toW = (q) => new THREE.Vector3(...q).applyMatrix4(group.matrixWorld), mouth = ctx.light.mouth('cliffs'), out3 = toW([0, 0, 1]).sub(toW([0, 0, 0])), U = ctx.light.U;
+
+  // ---- the light: the sun over the brow, what the land in front lets through of it, the open sky before the ledge, lamps after dusk ----
+  const { vec3, float, dot, length, smoothstep, mix } = TSL, C = toW([0, 18, 2]), v3 = (v) => vec3(v.x, v.y, v.z);
+  const S = kit.shadow({ center: toW([0, 14, -12]), radius: 108, size: 2048 });
+  const sun = (P) => mouth.sun(P, vec3(U.toSun)).mul(ctx.light.sunAt(P.add(v3(out3.clone().multiplyScalar(45))))).mul(float(1).sub(ctx.light.sunAt(P)));
+  const sky = (P, N) => { const q = mouth.local(P), v = v3(C).sub(P), d = length(v), f = float(5200 / Math.PI).div(d.mul(d).add(260)), inside = f.div(f.add(1)).mul(dot(N, v.div(d)).mul(0.5).add(0.5)).mul(float(1).div(q.z.negate().max(0).div(30).pow(2).add(1))); return mix(inside.add(0.03), N.y.mul(0.3).add(0.6), smoothstep(-5, 4, q.z)); };
+  const lamps = [[-81, 11], [-61, 7], [-46, 6], [-30, 11], [-12, 4]].map(([x, y]) => ({ at: [x, y, 1], colour: [1, 0.62, 0.32], power: 26, reach: 26, soft: 14, night: true })).concat([{ at: [-46, 6, -31], colour: [1, 0.7, 0.42], power: 34, reach: 34, night: true }, { at: [-78, 6, -31], colour: [1, 0.7, 0.42], power: 34, reach: 34, night: true }]);
+  // the ledge and the slope in front of it, when the sun is on them, light the shaded walls from below and in front
+  const fill = (P, N, ao) => { const q = mouth.local(P), far = ctx.light.sunAt(P.add(v3(out3.clone().multiplyScalar(45)))); return vec3(U.sunCol).mul(vec3(0.62, 0.36, 0.22)).mul(U.oSun).mul(U.toSun.y.max(0).add(0.12)).mul(far).mul(float(0.62).sub(N.y.mul(0.38))).mul(float(1).div(q.z.negate().max(0).div(26).pow(2).add(1))).mul(smoothstep(3, -4, q.z)).mul(0.62).mul(ao); };
+  const L = roomLight({ TSL, THREE, ctx, mouth, S, dim: DIM, sun, sky, lamps, extra: fill }), dimmed = (g) => { const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setX(i, c.getX(i) * DIM); own.push(g); return g; };
+  // the rock in front lights the ledge back: warm, from below, when the sun is on it
+  const M = makers({ ctx, kit, L }), sheets = makeSurfaces({ base: ASSETS, table: { adobe: (await (await fetch(new URL('surfaces.json', ASSETS))).json()).adobe }, light: kit.light });
+
+  // ---- the rock ----
+  const soot = (x, y, z) => (x > 6 && z < -22 && y > 5 && y < 26 ? Math.max(0, 0.75 - y / 34 - Math.abs(noise3(x * 0.11, 2, 7)) * 0.7) : 0);
+  const dark = (x, y, z, n) => Math.max(0.6 * Math.max(0, n(x * 0.15, y * 0.012, z * 0.15) - 0.15), soot(x, y, z), Math.abs(x + 4 - 2 * n(1, y * 0.09, 3)) < 2.2 && z < -30 ? 0.9 : 0);
+  const pale = { at: (x, y, z) => (y > 9 ? 0.45 + 0.5 * noise3(x * 0.05, y * 0.05, z * 0.05) : 0.1) };   // under the brow no rain comes: clean, pale rock where slabs fell
+  const shell = makeShell(THREE, { mouth, depth: DEPTH, na: 190, nd: 56, fresh: pale, dark, seed: 23, lean: 11 }), back = makeBack(THREE, { mouth, depth: DEPTH, fresh: pale, dark, seed: 31, cell: 1.5 }); await ctx.breathe();
+  const floor = makeFloor(THREE, { mouth, depth: DEPTH, relief: 0.18, scree: 2.2, front: 14, seed: 12, worn: null });
+  const look = { shadow: L, wear: 0.7, wearCol: [0.72, 0.4, 0.24], stain: 'water', low: [1.6, 0.4], dust: 0.5, streak: 0.3, relief: 0.34, scale: 3.2 };
+  const add = (g, mat, name) => { const m = new THREE.Mesh(dimmed(g), mat); m.name = name; m.userData.noShadow = true; group.add(m); return m; };
+  add(shell.geometry, kit.surface('sandstone', { ...look, twoSided: true }), 'cliffs-rock'); add(back, kit.surface('sandstone', look), 'cliffs-back'); add(floor.geometry, kit.surface('sand', { shadow: L, tint: [0.955, 0.84, 0.745] }), 'cliffs-floor');
+
+  // ---- the shapes ----
+  const cast = { as: 'concrete', tint: [1.34, 1.08, 0.94], streak: 0.45, stain: 'water', dust: 0.4 };
+  const table = {
+    concrete: cast, floor: { as: 'concrete', tint: [1.08, 0.88, 0.78], streak: 0, dust: 0.6, low: [0, 0] }, glass: M.glass(), frame: M.matte([0.05, 0.035, 0.026], { rough: 0.45, metal: 0.4 }), timber: { as: 'timber', tint: [1.25, 1, 0.8], low: [0, 0] }, zinc: { as: 'painted', metal: 0.5, rust: 0.12, low: [0, 0] },
+    sail: M.matte([0.02, 0.026, 0.05], { rough: 0.32, twoSided: true, pattern: (u) => { const k = TSL.fract(u.mul(2.2)), e = TSL.smoothstep(0.02, 0.06, k.x.min(k.y)); return e.mul(0.8).add(0.45).add(float(1).sub(e).mul(2.5)); } }), hem: M.matte([0.55, 0.45, 0.34], { twoSided: true, thin: 0.35 }),
+    soil: { as: 'gravel', tint: [0.4, 0.33, 0.28] }, leaf_a: M.matte([0.082, 0.108, 0.046], { twoSided: true, thin: 0.35, vary: 0.75, dust: 0.25 }), leaf_b: M.matte([0.2, 0.19, 0.105], { twoSided: true, thin: 0.3, vary: 0.6, dust: 0.3 }), warm: null, lampglass: kit.glow([1, 0.72, 0.42], { power: 5 }), dark: M.matte([0.02, 0.014, 0.01], { rough: 1 }),
+    masonry: { as: 'adobe', own: true, colour: [0.47, 0.215, 0.118], low: [0.5, 0.3], dust: 0.35, streak: 0.12, wear: 0.35, wearCol: [0.62, 0.36, 0.22], stain: 'water', relief: 1.1 }, plaster: { as: 'adobe', colour: [0.5, 0.25, 0.145], dust: 0.2, stain: 'water', streak: 0.15 }, rock: { as: 'sandstone', stain: 'water', wear: 0.4, low: [0.3, 0.3] }, earth: { as: 'sand', tint: [0.9, 0.78, 0.7] },
+  };
+  { const m = M.basic({}); m.colorNode = TSL.Fn(() => { const P = TSL.positionWorld, N = TSL.normalize(TSL.normalWorld), k = TSL.hash(TSL.instanceIndex.add(31)), on = smoothstep(0.25, 0.7, U.night).mul(TSL.step(0.3, k)); return kit.light.fog(M.shine({ P, N, alb: vec3(0.55, 0.36, 0.23), rough: float(0.9), ao: TSL.attribute('color', 'vec4').x }).add(vec3(1, 0.47, 0.17).mul(on).mul(0.36)), P); })(); table.warm = m; }
+  const O = outfit({ kit, L, S, dim: DIM, table, sheets }), put = (o) => { group.add(o); return o; };
+  const need = async (rel) => { try { return await kit.load(rel); } catch (e) { console.error(`the dwellings: ${rel} is not there (${e.message})`); return {}; } };
+  const [N, V] = await Promise.all([need('cliffs/homes.glb'), need('cliffs/village.glb')]); await ctx.breathe(); if (!ctx.alive()) return { group, footprints: [], tick: null, dispose() {}, stats };
+
+  const plan = homes(), feet = [{ x: 0, z: 8, w: 214, d: 20 }];
+  if (N.home_a) {
+    for (const k of ['home_a', 'home_b', 'home_c']) put(O.many(N[k], plan[k], { far: N[k + '_far'], farAt: 190, tile: 40 })); await ctx.breathe();
+    put(O.many(N.wall, plan.wall, { far: N.wall_far, farAt: 260, tile: 60 }));
+    const rnd = (i, j) => { const q = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return q - Math.floor(q); }, sails = [], pots = [], benches = [], tanks = [], posts = [], stairs = [];
+    plan.roofs.forEach((r, i) => { if (i % 3 !== 1) sails.push({ x: r.x, y: r.y, z: r.z + (r.low ? -0.4 : 0.2), yaw: (rnd(i, 1) - 0.5) * 0.25 }); else tanks.push({ x: r.x + r.w * 0.22, y: r.y + 0.25, z: r.z - 1.2, scale: 0.72 }); pots.push({ x: r.x - r.w * 0.33, y: r.y, z: r.z - 1.9, scale: 0.7 + 0.4 * rnd(i, 2) }, { x: r.x + r.w * 0.36, y: r.y, z: r.z + 1.1, scale: 0.6 + 0.3 * rnd(i, 3) }); benches.push({ x: r.x, y: r.y, z: r.z + 1.2 }); });
+    for (let x = -88; x < -12; x += 8.4) { if (x > -52 && x < -40) continue; pots.push({ x: x + 2 * rnd(x, 4), y: 0.3, z: 2.4 + rnd(x, 5), scale: 0.8 + 0.6 * rnd(x, 6) }); posts.push({ x: x + 4, y: 0.25, z: 4.6 }); }
+    for (const [x, y, z, yaw] of [[-91.1, 0.3, -1, 0], [-51.1, 0.3, -1, 0], [-41.9, 0.3, -1, 0], [-11.3, 0.3, -1, 0]]) stairs.push({ x, y, z, yaw });
+    put(O.many(N.sail, sails, { far: N.sail_far, farAt: 260, tile: 60 })); put(O.many(N.planter, pots, { tile: 40 })); put(O.many(N.bench, benches, { tile: 60 })); put(O.many(N.tank, tanks)); put(O.many(N.lamp, posts, { tile: 60 })); put(O.many(N.stair, stairs, { tile: 60 }));
+    put(O.one(N.bridge, { at: [-45.8, 0.25 + UP, WALLS + 2.6] })); put(O.one(N.bridge, { at: [-45.8, 0.25 + UP + H, WALLS + 0.4] }));
+    // the water: a channel from the farms along the front of the homes, over a step into a long pool
+    const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d, Math.ceil(w / 1.2), Math.max(1, Math.round(h / 0.4)), 1).translate(x, y, z), run = [];
+    for (const [x0, x1] of [[-97, -53.5], [-39, -10]]) { const w = x1 - x0, m = (x0 + x1) / 2; run.push(box(w, 0.62, 0.22, m, 0.42, 6.1), box(w, 0.62, 0.22, m, 0.42, 8.5), box(0.22, 0.62, 2.2, x0, 0.42, 7.3), box(0.22, 0.62, 2.2, x1, 0.42, 7.3)); const w2 = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.2, 2.2).rotateX(-Math.PI / 2), ctx.water({ ripple: 0.35 })); w2.position.set(m, 0.58, 7.3); w2.userData.noShadow = true; own.push(w2.geometry); group.add(w2); }
+    const kerb = partOf('kerb', run.map((g) => { own.push(g); return { geometry: geo(g, { box: true }), surface: 'concrete' }; })); put(O.one(kerb));
+  }
+  await ctx.breathe();
+  if (V.village_1) {
+    for (let k = 1; k <= 5; k++) put(O.one(V[`village_${k}`], { at: [VILLAGE.x, 0.3, VILLAGE.z], far: V[`village_${k}_far`], farAt: 330 }));
+    if (V.slab_a) put(O.many(V.slab_a, [{ x: -3, y: -0.4, z: -33, yaw: 0.6 }, { x: 98, y: -0.5, z: 1, yaw: 2.1, scale: 1.2 }, { x: -99, y: -0.6, z: 0.5, yaw: 0.9, scale: 1.3 }, { x: -101, y: 2, z: -2, yaw: 2.6, scale: 1 }, { x: 88, y: -1.5, z: 11, yaw: 4, scale: 0.9 }]));
+    if (V.slab_b) put(O.many(V.slab_b, [{ x: 3, y: -0.5, z: -38, yaw: 2.4, scale: 1.1 }, { x: 62, y: -1.6, z: 13, yaw: 1.2, scale: 0.8 }, { x: 30, y: -1.7, z: 14, yaw: 5.2, scale: 0.7 }]));
+    if (V.rubble) put(O.many(V.rubble, Array.from({ length: 34 }, (_, i) => ({ x: 4 + i * 2.75, y: 0.12, z: -6 + 7 * Math.abs(noise3(i * 0.7, 3, 1)) + (i % 3) * 3, yaw: i * 1.7, scale: 0.7 + 0.6 * Math.abs(noise3(i, 8, 2)) }))));
+  }
+  await sheets.ready(); await kit.ready(); ctx.rooms.cliffs.visible = false;
+  group.traverse((o) => { if (o.isMesh) stats.tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); }); stats.tris = Math.round(stats.tris);
+  return { group, footprints: feet, tick: null, stats, dispose() { if (ctx.rooms.cliffs) ctx.rooms.cliffs.visible = true; own.forEach((o) => o.dispose()); M.dispose(); sheets.dispose(); } };
 }

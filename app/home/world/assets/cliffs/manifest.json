@@ -1,0 +1,11 @@
+{
+  "area": "cliffs",
+  "caps": {"fileBytes":8000000,"videoBytes":8000000},
+  "files": [
+    {"file":"adobe_c.dds","source":"https://polyhaven.com/a/sandstone_blocks_05","licence":"CC0-1.0","author":"Rob Tuytel"},
+    {"file":"adobe_n.dds","source":"https://polyhaven.com/a/sandstone_blocks_05","licence":"CC0-1.0","author":"Rob Tuytel"},
+    {"file":"surfaces.json","source":"tools/blender/cliffs/","licence":"own","author":"T-180"},
+    {"file":"homes.glb","source":"tools/blender/cliffs/","licence":"own","author":"T-180"},
+    {"file":"village.glb","source":"tools/blender/cliffs/","licence":"own","author":"T-180"}
+  ]
+}
