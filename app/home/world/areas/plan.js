@@ -1,0 +1,123 @@
+// app/home/world/areas/plan.js: THE PLAN OF THE MAP: where each area stands, which way it faces, how much ground it has and why it is there. Plain data and
+// a few sums, no imports: node reads it for the checks, tools/hub-land.cjs cuts the ground to it, areas/index.js places each area by it.
+// Change a place, a pad, an opening or a basin here, then run `node tools/hub-land.cjs`: the ground follows.
+//
+// THE FRAME. Metres, the hub at 0, y up. The compass (themes/daylight.js): south -z, west +x, north +z, east -x. A bearing is degrees from +x toward +z, so
+// north is 90 and south is -90. The winter sun stands at -90 at noon and near -47, low, at three; it never stands in the north.
+// AN AREA'S OWN FRAME, which its builder works in: the origin is the place (x, y, z), +z is the way the area faces (`heading`, a bearing), +x is to the
+// LEFT of someone standing in the area and looking out the way it faces (to the right, seen from in front). toWorld and toLocal turn one into the other.
+//
+//   y          the level its group stands on
+//   footprint  { w, d, cx, cz } a rectangle in its own frame (its middle at cx, cz), or { r } a circle. Everything it builds stands inside
+//   pads       [{ x, z, w, d | r, y, blend, cut }] level ground, own frame, y in the WORLD's metres. blend: how far the ground takes to meet the land round it;
+//              cut: the land beside it is rock, cut back to a clean face
+//   basins     [{ x, z, w, d, depth }] a pool dug in a pad, with sloped sides: the area brings the water
+//   opening    { w, h, depth, arch } a mouth in the rock at z = 0: the land's own face is left out there, land.js gives the arch, and a plain rock room
+//              stands behind it (floor, back, roof) until the area builds its own
+//   arch       { r, zc } the dam's upstream face, a circle about (0, zc): the lake stops there
+//   shaft      { x, z, r, top } a hole in the rock over the opening, open to the sky
+//   sees, seenFrom, why, water, power, road   in words, for the builder
+const D2R = Math.PI / 180;
+export const polar = (deg, d) => [d * Math.cos(deg * D2R), d * Math.sin(deg * D2R)];
+const at = (deg, d) => { const [x, z] = polar(deg, d); return { bearing: deg, dist: d, x, z }; };
+
+export const MAP_R = 6200, CLEAR_R = 1500;   // m: the land's edge; the ground kept clear round the hub
+// what may cross the clear ground, and nothing else: see links.js (`crosses`)
+export const DAM_AXIS = 60;                  // deg: the side canyon runs straight out from the hub on this bearing, so the dam stands at the end of the view
+
+export const AREAS = {
+  solartower: {
+    ...at(-116, 3000), heading: 64, y: -0.3, footprint: { r: 1453 }, pads: [{ x: 0, z: 0, r: 1453, y: -0.3, blend: 230 }],
+    neighbours: ['solarfarm'], swap: 1500,
+    why: 'South of the hub on the widest floor: nothing stands between ten thousand mirrors and the winter sun, and the low sun falls behind the tower.',
+    sees: 'the hub, the spire and the broad butte', seenFrom: 'the hub, the spire, every rim: the tallest thing on the map', road: 'the rim road to its gate at own x 0, z 1453', power: 'its line meets the farm\'s and the nuclear plant\'s at the substation',
+  },
+  solarfarm: {
+    ...at(168, 3750), heading: -12, y: 12, footprint: { w: 1640, d: 1240, cx: 0, cz: 0 }, pads: [{ x: 0, z: 0, w: 1600, d: 1200, y: 12, blend: 160 }],
+    neighbours: ['solartower'], swap: 1300,
+    why: 'East, on a wide shelf twelve metres up with no wall near its south side, so no row loses its winter sun. Its cable runs one canyon over to the tower\'s switchyard.',
+    sees: 'the hub through its gap', seenFrom: 'the hub through the east gap: a dark sheet that turns through the day', road: 'the east gap', power: 'to the tower\'s switchyard',
+  },
+  nuclear: {
+    ...at(22, 3750), heading: -158, y: 7, footprint: { w: 1500, d: 1300, cx: 0, cz: 0 }, pads: [{ x: 0, z: 0, w: 1460, d: 1260, y: 7, blend: 170 }],
+    basins: [{ x: -390, z: 400, w: 520, d: 300, depth: 4 }, { x: 330, z: 430, w: 400, d: 240, depth: 4 }],
+    neighbours: ['dam'], swap: 1300,
+    why: 'West, on its own floor beside the lake\'s arm: a pipe through the rock fills its reservoirs. The reservoirs lie in front, so the halls stand double from the gap.',
+    sees: 'the hub through the west gap', seenFrom: 'the hub through the west gap', water: 'the lake\'s south arm, by pipe', road: 'the west gap', power: 'its line runs out of the gap to the substation',
+  },
+  base: {
+    ...at(-30, 4400), heading: 150, y: -12, footprint: { w: 2800, d: 1330, cx: 0, cz: 20 },
+    pads: [{ x: 0, z: 90, w: 2760, d: 1140, y: -12, blend: 90 }, { x: 60, z: -540, w: 760, d: 170, y: -12, blend: 5, cut: true }],
+    neighbours: ['cave'], swap: 1500,
+    why: 'South-west and apart: a dry lake long enough for a runway, sunk below the canyon, reached only by the narrow way behind the broad butte. The hub cannot see it. Its hangars go into the rock cut at the back.',
+    sees: 'only its own walls', seenFrom: 'the rims and the air', road: 'the narrow way, past the cave',
+  },
+  cave: {
+    x: 1790, z: -2078, bearing: Math.atan2(-2078, 1790) / D2R, dist: Math.hypot(1790, 2078), heading: 80, y: 5, footprint: { w: 250, d: 250, cx: 0, cz: -75 },
+    pads: [{ x: 0, z: 22, w: 200, d: 56, y: 5, blend: 40 }],
+    opening: { w: 96, h: 40, depth: 170, arch: 0.55 }, shaft: { x: -14, z: -112, r: 15, top: 74 }, shelf: { w: 330, d: 270, top: 74 },
+    neighbours: ['base'], swap: 700,
+    why: 'In the shaded wall of the narrow way: the mouth faces north, so the one beam of sun comes down the hole the craft made in the roof. The base keeps watch on the only road to it.',
+    sees: 'the narrow way', seenFrom: 'the road to the base', road: 'the narrow way',
+  },
+  dam: {
+    ...at(DAM_AXIS, 2750), heading: DAM_AXIS - 180, y: 22, footprint: { w: 480, d: 470, cx: 0, cz: 10 },
+    pads: [{ x: 0, z: 90, w: 230, d: 270, y: 22, blend: 26 }], arch: { r: 429, zc: 367 }, basins: [{ x: 0, z: 118, w: 96, d: 56, depth: 4 }], crest: 130, lake: 122,
+    neighbours: ['farms', 'nuclear'], swap: 1000,
+    why: 'Where a side canyon narrows, with a long lake behind. The canyon runs straight at the hub, so the wall, lit from the south all day, closes the view over the farms.',
+    sees: 'the farms, the hub', seenFrom: 'the hub, the farms, the west half of the clear ground', water: 'the lake (LAKE); the aqueduct leaves from its foot', road: 'up through the farms',
+  },
+  farms: {
+    ...at(DAM_AXIS, 1990), heading: DAM_AXIS - 180, y: 13, footprint: { w: 780, d: 620, cx: 0, cz: 0 },
+    pads: [{ x: -34, z: 262, w: 60, d: 44, y: 7.4, blend: 26 }], terraces: { from: 62, to: 385, steps: 11, rise: 4.6 },
+    neighbours: ['dam', 'cliffs'], swap: 900,
+    why: 'On both sides of the canyon\'s mouth, below the dam: water comes down by itself, the steps face the sun, and the green stops where the channels stop.',
+    sees: 'the hub, the dam', seenFrom: 'the hub: green steps either side of the dam', water: 'the aqueduct', road: 'the road up the middle to the dam',
+  },
+  cliffs: {
+    ...at(85.5, 1772), heading: -94.5, y: 34, footprint: { w: 360, d: 170, cx: 0, cz: 15 },
+    pads: [{ x: 0, z: 9, w: 214, d: 20, y: 34, blend: 26 }],
+    opening: { w: 200, h: 44, depth: 46, arch: 0.42 }, shelf: { w: 420, d: 150, top: 150 },
+    neighbours: ['farms', 'grandstand'], swap: 700,
+    why: 'A long alcove in a south wall, a short walk from the farms: the rock over it shades it from the high summer sun and lets the low winter sun to the back.',
+    sees: 'the hub and all the clear ground', seenFrom: 'the hub, right of the gate\'s road', water: 'a channel from the farms', road: 'a track up the rubble from the rim road',
+  },
+  grandstand: {
+    ...at(105, 3600), heading: -75, y: 3, footprint: { w: 2620, d: 1220, cx: 0, cz: 290 },
+    pads: [{ x: 0, z: 520, w: 2540, d: 700, y: 3, blend: 90 }], butte: { w: 520, d: 330, top: 101 }, rake: { w: 350, z0: 132, z1: 6, y0: 14, y1: 78 },
+    neighbours: ['cliffs'], swap: 1300,
+    why: 'At the end of the road that leaves the hub\'s gate: a butte with its rows cut in the sunlit side, over the longest level floor on the map, looking back down the road at the hub.',
+    sees: 'the long floor, and the hub through the north gap', seenFrom: 'the gate, straight down the road', road: 'the track from the gate',
+  },
+};
+for (const [name, p] of Object.entries(AREAS)) p.name = name;
+export const NAMES = ['solartower', 'solarfarm', 'nuclear', 'base', 'cave', 'dam', 'cliffs', 'farms', 'grandstand'];
+
+// the lake behind the dam: its level, and the canyons it fills (each a line with half its width); the line on the rock stands `pale` m over the water
+export const LAKE = { level: 122, pale: 9, arms: [
+  { w: 250, p: [polar(DAM_AXIS, 2960), polar(59, 3450), polar(65, 4150), polar(61, 4750)] },
+  { w: 170, p: [polar(59, 3450), polar(47, 3900), polar(41, 4250)] } ] };
+// the far city's rock, beyond the land's edge, seen from the gate through a notch in the far wall, left of the stands
+export const FAR_CITY = { ...at(99.4, 8200), y: -2, r: 420, h: 330 };
+
+// ---- the sums ----
+const yawOf = (p) => (90 - p.heading) * D2R;   // a group's rotation.y that turns its own +z to the heading
+export { yawOf };
+export function toWorld(p, x, z) { const h = p.heading * D2R, c = Math.cos(h), s = Math.sin(h); return [p.x + x * s + z * c, p.z - x * c + z * s]; }
+export function toLocal(p, wx, wz) { const h = p.heading * D2R, c = Math.cos(h), s = Math.sin(h), dx = wx - p.x, dz = wz - p.z; return [dx * s - dz * c, dx * c + dz * s]; }
+// metres outside a shape { x|cx, z|cz, w, d } or { r } in own-frame metres, negative inside
+export function outside(shape, x, z) {
+  const ox = shape.cx ?? shape.x ?? 0, oz = shape.cz ?? shape.z ?? 0, dx = x - ox, dz = z - oz;
+  if (shape.r) return Math.hypot(dx, dz) - shape.r;
+  const a = Math.abs(dx) - shape.w / 2, b = Math.abs(dz) - shape.d / 2; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0);
+}
+// points round the edge of a footprint, in the world
+export function outline(p, n = 24) {
+  const f = p.footprint, out = [];
+  if (f.r) for (let i = 0; i < n * 4; i++) { const a = i / (n * 4) * 2 * Math.PI; out.push(toWorld(p, f.r * Math.cos(a), f.r * Math.sin(a))); }
+  else { const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; for (let k = 0; k < 4; k++) for (let i = 0; i < n; i++) { const t = i / n, a = q[k], b = q[(k + 1) % 4];
+    out.push(toWorld(p, (f.cx || 0) + f.w / 2 * (a[0] + (b[0] - a[0]) * t), (f.cz || 0) + f.d / 2 * (a[1] + (b[1] - a[1]) * t))); } }
+  return out;
+}
+// how high the mouth of an opening stands over its sill, x m from its middle: 0 at its ends, `h` over most of it. arch: the share of the half width that curves
+export function archAt(o, x) { const t = Math.abs(x) / (o.w / 2); if (t >= 1) return 0; const k = Math.max(0, (t - (1 - o.arch)) / o.arch); return o.h * Math.sqrt(1 - k * k); }

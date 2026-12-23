@@ -56,9 +56,9 @@ test('the stage\'s world files parse as ES modules, as the page imports them', (
   const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), { spawnSync } = require('node:child_process');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'world-parse-'));
   try {
-    for (const f of ['solar_carpark.js', 'solar_bake.js', 'daylight.js']) {
-      const copy = path.join(dir, f.replace(/\.js$/, '.mjs'));
-      fs.copyFileSync(path.join(__dirname, '../home/world/themes', f), copy);
+    for (const f of ['themes/solar_carpark.js', 'themes/daylight.js', 'hub/sun.js', 'hub/materials.js', 'hub/garden.js', 'hub/floor.js', 'hub/bays.js', 'hub/sun_shadow.js', 'hub/garden_leaf.js']) {
+      const copy = path.join(dir, path.basename(f, '.js') + '.mjs');
+      fs.copyFileSync(path.join(__dirname, '../home/world', f), copy);
       const r = spawnSync(process.execPath, ['--check', copy], { encoding: 'utf8' });
       assert.equal(r.status, 0, `${f} does not parse as a module:\n${(r.stderr || '').split('\n').slice(0, 4).join('\n')}`);
     }

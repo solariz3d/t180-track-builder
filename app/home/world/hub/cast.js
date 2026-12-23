@@ -1,0 +1,43 @@
+// app/home/world/hub/cast.js: THE HUB'S CONCRETE, one pattern for all of it: ribs, rings, pillars, the spiral's walls. A colour, no light.
+//
+//   cast(u, v, P, N, opts) -> vec3     u, v: metres along and across the boards it was cast on; P, N: the place and its normal, for what does not follow the boards
+//     lift   m from one pour's top to the next, 0 for none      stand   the boards stand, so down is along them      bay    m along from one upright joint to the next, 0 for none
+//
+// The eye should find a wall first and its boards only close to: read from across a room, a board with an outline is a plank. So no board has a line round it. Their
+// marks are a faint change of tone and the grain they left, and the clear lines are where one pour stood on the last. Then what a pour leaves: a tone of its own, clouds
+// where the mix was wet or dry, lime bled under a joint, air holes, a filled crack here and there; and one form tie to a panel, plugged. Every line and hole is filtered
+// over the pixel it falls on, so far off it fades to its mean instead of crawling as the camera moves.
+import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { TIE } from './shell_geo.js';
+const { float, vec2, vec3, abs, fract, floor, length, smoothstep, mix, max, min, step, hash, fwidth, mx_noise_float } = TSL;
+const fallTo = (a, b, x) => float(1).sub(smoothstep(a, b, x));
+const line = (d, w, f) => { const h = f.max(1e-4).mul(0.5); return min(d.add(h), w).sub(max(d.sub(h), -w)).max(0).div(h.mul(2)).min(1); };
+const disc = (d, r, f) => r.sub(d).div(f.max(1e-4)).add(0.5).clamp(0, 1).mul(r.mul(r).mul(4).div(f.mul(f).add(r.mul(r).mul(4))));
+const WIDE = 0.15, PANEL = [2 * TIE.u, 2 * TIE.v];   // m: a board; a panel of the form, which has one tie
+
+export function cast(u, v, P, N, { lift = 1.85, stand = false, bay = 0 } = {}) {
+  const fv = fwidth(v), fu = fwidth(u), f = max(fu, fv), near = fallTo(0.04, 0.22, f), close = fallTo(0.003, 0.018, f), wall = float(1).sub(abs(N.y));
+  const big = mx_noise_float(P.mul(0.3).add(3.3)), mid = mx_noise_float(P.mul(1.15).add(11)), cloud = mx_noise_float(P.mul(5.7).add(5)), fleck = mx_noise_float(P.mul(41)).mul(close);
+  // the boards: a tone each, close to none, and their grain. The seam shows in short lengths, where the grout ran
+  const q = v.div(WIDE), id = floor(q).add(500), si = floor(q.add(0.5)).add(500);
+  const tone = hash(id.mul(7)).sub(0.5).mul(0.05).mul(near), grain = mx_noise_float(vec3(u.mul(1.6), v.mul(30), 2)).mul(0.03).mul(close);
+  const seam = line(abs(fract(q.add(0.5)).sub(0.5)).mul(WIDE), 0.002, fv).mul(smoothstep(0.12, 0.6, mx_noise_float(vec3(u.mul(0.5), si.mul(3.7), 1.3)))).mul(0.3);
+  // the ties
+  const tu = fract(u.div(PANEL[0])).sub(0.5).mul(PANEL[0]), tv = fract(v.sub(TIE.at).div(PANEL[1]).add(0.5)).sub(0.5).mul(PANEL[1]), tr = length(vec2(tu, tv)), ti = floor(u.div(PANEL[0])).add(400).mul(211).add(floor(v.sub(TIE.at).div(PANEL[1]).add(0.5)).add(40));
+  const down = (stand ? tu : tv).negate(), off = abs(stand ? tv : tu), plug = disc(tr, float(0.018), f), hole = disc(tr, float(0.022), f), shade = smoothstep(0.012, -0.016, down).mul(0.2).add(0.05);
+  const run = step(0.6, hash(ti)).mul(step(0, down)).mul(fallTo(0.05, 0.6, down)).mul(fallTo(0.004, 0.03, off.add(mid.mul(0.006)))).mul(wall).mul(near).mul(0.1);
+  // the pours: a joint that is never quite level, the first concrete over it a little darker and rougher, the last under it washed pale
+  const ly = lift ? P.y.add(mid.mul(0.03)).div(lift) : float(0.5), lf = fract(ly), up = lf.mul(lift || 1), under = float(1).sub(lf).mul(lift || 1);
+  const ld = lift ? line(min(lf, float(1).sub(lf)).mul(lift), 0.004, fwidth(P.y)).mul(wall).mul(smoothstep(-0.6, 0.3, big.add(mid)).mul(0.6).add(0.4)) : float(0);
+  const pour = lift ? hash(floor(ly).add(31)).sub(0.5).mul(0.15).mul(wall).sub(fallTo(0, 0.3, up.add(cloud.mul(0.12))).mul(0.07).mul(wall)) : float(0);
+  const lime = lift ? under.div(-0.3).exp().mul(smoothstep(-0.1, 0.5, mx_noise_float(vec3(P.x.mul(4), P.y.mul(0.5), P.z.mul(4))))).mul(wall).mul(0.14) : float(0);
+  const stop = bay ? line(abs(fract(u.div(bay).add(0.5)).sub(0.5)).mul(bay), 0.005, fu).mul(wall) : float(0), part = bay ? hash(floor(u.div(bay)).add(77)).sub(0.5).mul(0.07) : float(0);
+  // air caught against the form: small dark pits, more of them in some places
+  const c = 0.05, a = vec2(u, v).div(c), ci = floor(a).add(8192), h = hash(ci.x.mod(512).mul(1024).add(ci.y.mod(1024))), h2 = fract(h.mul(173)), h3 = fract(h.mul(977));
+  const pit = disc(length(fract(a).sub(vec2(h2.mul(0.6).add(0.2), h3.mul(0.6).add(0.2)))).mul(c), h2.mul(h3).mul(h3).mul(0.004).add(0.001), f).mul(step(float(0.8).sub(mid.mul(0.4)), h)).mul(0.5);
+  const way = mx_noise_float(P.mul(0.62).add(27)).add(mid.mul(0.12)), torn = smoothstep(0.34, 0.5, big.negate()).mul(near), crack = line(abs(way), 0.0022, fwidth(way)).mul(torn).mul(0.2), fill = fallTo(0.006, 0.016, abs(way)).mul(torn).mul(0.06);
+  // wet and dry of the mix: broad clouds with a soft edge, not an even noise
+  const wet = smoothstep(0.02, 0.42, big.add(mid.mul(0.55)).add(cloud.mul(0.2))).mul(0.15), k = float(1).add(tone).add(grain).add(big.mul(0.1)).add(mid.mul(0.08)).add(cloud.mul(0.05)).add(fleck.mul(0.05)).add(pour).add(part).add(lime).add(fill).sub(wet);
+  return mix(vec3(0.40, 0.391, 0.374), vec3(0.385, 0.372, 0.35), wet.mul(5)).mul(k)
+    .mul(float(1).sub(seam)).mul(float(1).sub(max(ld, stop).mul(0.5))).mul(float(1).sub(pit)).mul(float(1).sub(crack)).mul(float(1).sub(run)).mul(float(1).sub(max(hole.sub(plug).max(0).mul(0.45), plug.mul(shade))));
+}

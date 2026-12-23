@@ -101,8 +101,9 @@ test('beyond the anchors the light holds at night or noon', () => {
 test('between two anchors the light is a straight blend, with no jump', () => {
   const mid = (3 + 20) / 2;
   assert.ok(near(skyAt(mid).oSun, (TODS.dusk.oSun + TODS.noon.oSun) / 2, 1e-12));
+  const steep = Math.max((TODS.dusk.oSun - TODS.night.oSun) / 11, (TODS.noon.oSun - TODS.dusk.oSun) / 17) * 0.25;   // a quarter degree's step on the steeper of the two lines
   let prev = skyAt(-12).oSun;
-  for (let el = -12; el <= 30; el += 0.25) { const o = skyAt(el).oSun; assert.ok(o >= prev - 1e-12 && o - prev < 0.05, `oSun at ${el}`); prev = o; }
+  for (let el = -12; el <= 30; el += 0.25) { const o = skyAt(el).oSun; assert.ok(o >= prev - 1e-12 && o - prev < 1.4 * steep, `oSun at ${el}`); prev = o; }
 });
 
 test('a sun height that is not a number throws', () => {
