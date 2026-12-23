@@ -27,8 +27,8 @@ export const SIZES = {
   boulder: { h: [0.05, 0.3], src: 'inferred' },
   // a ranch fence: posts about 1.2 m, 3-6 m apart (farm and ranch fencing practice). Here it marks the plant's boundary
   fencePost: { h: [0.21, 0.21], spacing: [0.65, 0.65], src: 'inferred: common ranch fencing' },
-  // mesas and buttes on the far ground (inferred: a desert butte's 60-200 m relief; they stand 3-7 km out, where only their outline matters)
-  mesa: { h: [11, 36], w: [29, 105], src: 'inferred' },
+  // blocks fallen from the walls, from a car's length up to a small house (inferred: a sandstone cliff's talus)
+  rubble: { h: [0.25, 1.6], src: 'inferred' },
 };
 
 // metres for one size key: m('creosote', 'h') -> [min, max] in metres

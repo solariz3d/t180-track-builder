@@ -5,6 +5,10 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A kit for building the land round the hub.** `app/home/world/kit/` gives every area the same start: ten scanned CC0 surfaces at true size in metres with dirt, rust, streaks and dust, shapes made in Blender, a sun shadow per place, lamps after dusk, and cheap far versions, all lit by the desert's own sky and haze. three's GLTFLoader is vendored for it. `node tools/hub-assets.cjs <area>` rebuilds an area's files with one command, and `app/test/hub-assets.test.js` fails on a file with no licence row, a licence that is not CC0 or our own, a web address, or a passed size cap. Nothing in the Showroom uses it yet.
+
 ### Changed
 
 - **The high desert draws only what the camera can see.** Every desert prop set (creosote, boulders, Joshua trees, the mirrors, their posts, the fence, the mesas) was one instanced mesh that was never culled, so about 3.0 million triangles were drawn every frame, those behind the camera included. Each set is now split into tiles round the hub (`outside/scatter.js` `tilesOf`: 8 sectors, in two rings split at 700 m, where the scatter thins out), one instanced mesh per tile, culled by its own bounds. Each instance carries its index in its whole set (`aIdx`), so its colour is the same in any tile. All the tiles of a material share one shader and pipeline; three's `compileAsync` culls as a frame does, so the smallest tile of each material is never culled, and the hub's compile step still builds every material's pipeline whichever way the camera faces at the open. Measured headless, one render per view: the driver's view from 3,007,157 triangles to 1,071,129, near a Joshua grove to 1,154,041, the field's edge to 744,713, the aerial view to 2,020,117; draw calls rise from 18 to 49-102 a view. The 12 stills (4 views at noon, dusk and night) are pixel-identical before and after. To undo: revert this commit.
