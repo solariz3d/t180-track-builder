@@ -29,7 +29,7 @@ import '../themes/daylight.js';      // self.T180Daylight
 import { skyAt, keyAt, airNodes, MOON } from '../outside/sky.js';
 import { HAZE_H, HAZE } from '../outside/desert.js';   // the land's own air, so the building fades no faster than the sand it stands on
 import { makeSunShadow } from './sun_shadow.js';
-const { Fn, Loop, uniform, float, vec2, vec3, vec4, uv, cameraPosition, normalize, normalWorld, positionWorld, positionWorldDirection, dot, length, sqrt,
+const { Fn, If, Loop, uniform, float, vec2, vec3, vec4, uv, cameraPosition, normalize, normalWorld, positionWorld, positionWorldDirection, dot, length, sqrt,
   smoothstep, mix, pow, texture, exp, max, min, select, screenCoordinate, interleavedGradientNoise, step, cos, sin } = TSL;
 
 export const OLD_SUN = [0.41, -0.19, 0.89];            // the fixed low sun of the first build, for W.solar.sunTo
@@ -94,7 +94,8 @@ export function createSun(ctx, S) {
   const air = (P) => {
     const ro = cameraPosition, seg = P.sub(ro), Lr = length(seg), rd = seg.div(Lr), t = inRoom(P).toVar(), len = t.y.sub(t.x).mul(Lr), dt = len.div(STEPS), from = t.x.mul(Lr), j = interleavedGradientNoise(screenCoordinate);
     const acc = float(0).toVar();
-    Loop(STEPS, ({ i }) => { acc.addAssign(shadow.tap(ro.add(rd.mul(from.add(i.toFloat().add(j).mul(dt)))))); });
+    // where no part of the way is in the room, or no light is up, the sum below is multiplied by nought: it is not made
+    If(len.greaterThan(0).and(max(sunCol.r, max(sunCol.g, sunCol.b)).greaterThan(0)), () => { Loop(STEPS, ({ i }) => { acc.addAssign(shadow.tap(ro.add(rd.mul(from.add(i.toFloat().add(j).mul(dt)))))); }); });
     const c = dot(rd, toSun).max(0), phase = float(0.35).add(c.mul(0.6)).add(pow(c, float(6)).mul(1.6));
     return sunCol.mul(acc.mul(dt).mul(SUN_AIR).mul(phase));
   };

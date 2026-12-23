@@ -1,36 +1,40 @@
 // app/home/world/outside/landdraw.js: THE LAND AS IT IS DRAWN: the tiles near and far, the rock's shadow by the clock, the roads on it, the lake, and the rooms
 // behind the mouths in the rock. land.js holds the heights, desert.js the light and the colours, and it calls this once.
 //
-//   makeShade(land, casters)        { tex, of(P) -> vec2(sun 0..1, open sky 0..1), setSun(dir, now), step(), cast(list), dispose }
+//   makeShade(land, casters)        { tex, of(P) -> vec2(sun 0..1, open sky 0..1), setSun(dir, { now, dark }), step(renderer), cast(list), dispose }
 //   drawTiles({ land, mat, mouthMat, mouths })   { group, look(eye), dispose }
 //   drawRoads({ land, roads, mat }), drawLake({ mat, lake, dam }), drawRoom({ mouth, mat })   meshes
 //   mouthsOf(areas)                 the plan's openings as sums: { local(P) nodes, inside(x, z), hole(P), sun(P, toSun), ... }
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import * as LAND from './land.js';
+import { makeShadeWork, ROWS } from './shade.js';
 import { AREAS, toLocal, toWorld, archAt } from '../areas/plan.js';
 const { Fn, float, vec2, vec3, length, smoothstep, texture, abs, max, min, sqrt, select, attribute, positionLocal, cameraPosition, modelWorldMatrix, vec4 } = TSL;
 
 // ---- the shade: for each point of a 10 m grid the height the rock's shadow reaches (red) and how much sky it leaves (green). A thing is in the sun where it stands
-// above the shadow, whatever it is: sand, a pylon's top, an arch. Worked out at once the first time and after a jump; as the clock moves, a slice a frame ----
-const CELL = 10, SLICE = 220;
+// above the shadow, whatever it is: sand, a pylon's top, an arch. Worked out at once the first time and after a jump; as the clock moves, a little a frame (shade.js) ----
+const CELL = 10;
 export function makeShade(land, hub = []) {
-  const g = land.grid(CELL), N = g.N, S = new Float32Array(N * N), data = new Uint16Array(N * N * 2), half = THREE.DataUtils.toHalfFloat, k = CELL / LAND.SKY_CELL;
+  const g = land.grid(CELL), N = g.N, data = new Uint16Array(N * N * 2), half = THREE.DataUtils.toHalfFloat, k = CELL / LAND.SKY_CELL;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = i * k, z = j * k, a = Math.min(LAND.SKY_N - 2, x | 0), b = Math.min(LAND.SKY_N - 2, z | 0), u = x - a, w = z - b, q = b * LAND.SKY_N + a, s = land.sky; data[2 * (j * N + i) + 1] = half(((s[q] * (1 - u) + s[q + 1] * u) * (1 - w) + (s[q + LAND.SKY_N] * (1 - u) + s[q + LAND.SKY_N + 1] * u) * w) / 255); }
   const tex = new THREE.DataTexture(data, N, N, THREE.RGFormat, THREE.HalfFloatType); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
-  let casters = [...hub], job = null, shown = null;
   const FLOOR = 7;   // m: where nothing shades a place the shadow is held this little under the ground, so an edge between two points is a slope and not a saw
-  const put = (i) => { data[2 * i] = half(Math.max(g.H[i] - FLOOR, S[i])); };
-  const write = () => { for (let i = 0; i < S.length; i++) put(i); tex.needsUpdate = true; };
-  const setSun = (d, now = false) => { const dir = [d.x, Math.max(d.y, 0.004), d.z], jump = !shown || shown[0] * dir[0] + shown[1] * dir[1] + shown[2] * dir[2] < Math.cos(2 * Math.PI / 180); shown = dir;
-    job = { it: LAND.shadowField(g, dir, S, jump || now ? Infinity : SLICE, casters), at: -1 }; if (jump || now) { while (!job.it.next().done); write(); job = null; } };
-  const step = () => { if (!job) return; if (job.at < 0) { if (job.it.next().done) job.at = 0; return; }
-    const to = Math.min(S.length, job.at + 420000); for (let i = job.at; i < to; i++) put(i); job.at = to; if (to === S.length) { tex.needsUpdate = true; job = null; } };
-  const cast = (list) => { casters = casters.concat(list); if (shown) { const d = shown; job = { it: LAND.shadowField(g, d, S, SLICE, casters), at: -1 }; } };
+  const write = (j0, j1, S) => { for (let i = j0 * N; i < j1 * N; i++) data[2 * i] = half(Math.max(g.H[i] - FLOOR, S[i])); };
+  // a new shade goes to the card some rows a frame, into a picture nobody reads; whole, the card copies it over the one the land reads (the same one always, so
+  // no material is touched)
+  let band = null, back = null, card = null; const box = new THREE.Box2(), to = new THREE.Vector2();
+  const pic = (d, rows) => { const t = new THREE.DataTexture(d, N, rows, THREE.RGFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
+  const send = (j0, j1) => { if (!band) { band = pic(new Uint16Array(N * ROWS * 2), ROWS); back = pic(null, N); back.source.dataReady = false; } band.image.data.set(data.subarray(2 * j0 * N, 2 * j1 * N)); band.needsUpdate = true;
+    box.min.set(0, 0); box.max.set(N, j1 - j0); card.copyTextureToTexture(band, back, box, to.set(0, j0)); };
+  const show = () => card.copyTextureToTexture(back, tex);
+  const work = makeShadeWork({ grid: g, write, send, show, casters: hub });
+  const setSun = (d, how) => { if (work.set(d, how)) tex.needsUpdate = true; };
+  const step = (renderer) => { card = renderer; work.step(); }, cast = work.cast;
   const of = Fn(([P]) => { const q = P.xz.add(LAND.HALF).div(CELL).add(0.5), tap = (x, z) => texture(tex, q.add(vec2(x, z)).div(N)).level(0), a = tap(0.42, 0.14), b = tap(-0.14, 0.42), c = tap(-0.42, -0.14), d = tap(0.14, -0.42);
     const on = (s) => smoothstep(-2.6, 1.4, P.y.sub(s.x)), k = smoothstep(LAND.HALF - 60, LAND.HALF - 500, max(abs(P.x), abs(P.z)));   // past the land's own square nothing is known: full sun, met gently
     return TSL.mix(vec2(1, 1), vec2(on(a).add(on(b)).add(on(c)).add(on(d)).mul(0.25), a.y.add(c.y).mul(0.5)), k); });
-  return { tex, of, setSun, step, cast, dispose: () => tex.dispose() };
+  return { tex, of, busy: work.busy, setSun, step, cast, dispose: () => { tex.dispose(); if (band) { band.dispose(); back.dispose(); } } };
 }
 
 // ---- the tiles: each drawn with all its points, every second or every fourth, by how far the eye is. All of a tile's versions share its points ----
