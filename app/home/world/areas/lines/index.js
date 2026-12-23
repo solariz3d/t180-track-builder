@@ -1,10 +1,13 @@
 // app/home/world/areas/lines/index.js: THE POWER LINES OF THE WHOLE MAP: the pylons and wires along links.js LINES, the substation where they meet, and the vent
-// stacks where the hub's own services come up. Not an area of the plan: the nuclear plant's build calls it, since its line is one of them.
+// stacks where the hub's own services come up. A place of its own beside the nine areas (plan.js BESIDE), in the world's metres. The nuclear plant's yard hangs on
+// its line: the pylons there are worked out here from the plant's layout, so they stand whether the plant is in or not.
 //
+//   build(ctx, place, kit)              what the areas' loader calls (../index.js)
 //   buildLines({ ctx, kit, before })  ->  { group, dispose, stats }     group in the WORLD's metres
 //   before  { line's name: [{ x, y, z, yaw, turn }] }: pylons that stand before a line's first one, strung to it
 import { LINES, SUBSTATION } from '../links.js';
-import { polar } from '../plan.js';
+import { AREAS, polar, toWorld } from '../plan.js';
+import { YARD_LINE } from '../nuclear/layout.js';
 import { LIVE, EARTH, hooks, wires } from './wires.js';
 import { route } from './route.js';
 
@@ -43,7 +46,13 @@ export const WEAR = {
 };
 // lamps' glass shines and a fence's mesh is seen through: the shapes' own materials changed after the kit has placed them
 export function special({ THREE, TSL, light, kit }, o, { lamp = kit.glow([1, 0.72, 0.42], { power: 9 }), mesh = null, glass = null, panel = null, cab = null } = {}) {
-  o.traverse((m) => { if (!m.isMesh) return; if (/-lampglass$/.test(m.name)) { m.material = lamp; m.userData.noShadow = true; } if (glass && /-glass$/.test(m.name)) m.material = glass; if (cab && /-cabglass$/.test(m.name)) { m.material = cab; m.userData.noShadow = true; m.renderOrder = 2; } if (panel && /-panel$/.test(m.name)) m.material = panel; if (/-mesh$/.test(m.name)) { m.material = mesh; m.userData.noShadow = true; } }); return o; }
+  o.traverse((m) => { if (!m.isMesh) return; if (/-lampglass$/.test(m.name)) { m.material = lamp; m.userData.noShadow = true; } if (glass && /-glass$/.test(m.name)) m.material = glass; if (cab && /-cabglass$/.test(m.name)) { m.material = cab; m.userData.noShadow = true; m.renderOrder = 2; } if (panel && /-panel$/.test(m.name)) m.material = panel; if (/-mesh$/.test(m.name)) { m.material = mesh; m.userData.noShadow = true; } }); if (mesh && mesh.userData.gone) dropPast(o, mesh); return o; }
+// what has faded out is not drawn: a see-through sheet with two sides is two draws a tile, however clear it is. A tile's sheets go once the nearest point of them is
+// past the fade. While a piece shows both its versions (the kit's first looks, which build the shaders) they stay
+export function dropPast(o, mat) {
+  o.traverse((l) => { if (!l.isLOD) return; const sheets = []; let reach = 0; l.traverse((m) => { if (!m.isMesh || m.material !== mat) return; if (!m.boundingSphere && !m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); const s = m.boundingSphere || m.geometry.boundingSphere; sheets.push(m); reach = Math.max(reach, s.center.length() + s.radius); });
+    if (!sheets.length) return; const update = l.update;
+    l.update = function (camera) { update.call(this, camera); const a = camera.matrixWorld.elements, b = this.matrixWorld.elements, shown = this.levels.every((v) => v.object.visible) || Math.hypot(a[12] - b[12], a[13] - b[13], a[14] - b[14]) < mat.userData.gone + reach; for (const m of sheets) m.visible = shown; }; }); }
 // windows: dark glass with the sky in it by day; after dusk most are lit from inside, no two bays alike, and some are left dark
 export function windowMaterial({ THREE, TSL, light }) {
   const { Fn, float, vec3, uv, positionWorld, cameraPosition, normalWorld, normalize, reflect, dot, pow, floor, fract, sin, smoothstep, mix } = TSL, U = light.U, m = new THREE.MeshBasicNodeMaterial(); m.name = 'windows'; m.setupEnvironment = () => null;
@@ -65,15 +74,29 @@ export function panelMaterial({ THREE, TSL }, kitLight, shadow) {
     const film = mx_noise_float(vec3(uv().mul(0.9), 3)).mul(0.35).add(mx_noise_float(vec3(uv().x.mul(9), uv().y.mul(1.6), 5)).mul(0.3)).add(0.5).clamp(0, 1).mul(0.16).add(0.05);
     const alb = mix(mix(vec3(0.011, 0.016, 0.034).mul(tone), vec3(0.16, 0.17, 0.18), line.mul(0.5)), vec3(0.5, 0.33, 0.22), film);
     return kitLight.fog(kitLight.lit({ P, N, alb, rough: film.mul(1.1).add(0.12), shadow: shadow.at(P, N) }).add(shadow.lampsOn(P, N, kitLight.U).mul(alb)), P); })(); return m; }
+export const FADE = [250, 900];   // m: a fence's mesh thins from the first and is gone at the second
 export function meshMaterial({ THREE, TSL, light }) {
-  const { Fn, float, vec3, uv, positionWorld, cameraPosition, normalWorld, normalize, length, smoothstep, abs, fract, mix } = TSL, m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }); m.name = 'chain-link'; m.setupEnvironment = () => null;
+  const { Fn, float, vec3, uv, positionWorld, cameraPosition, normalWorld, normalize, length, smoothstep, abs, fract, mix } = TSL, m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }); m.name = 'chain-link'; m.userData.gone = FADE[1]; m.setupEnvironment = () => null;
   m.colorNode = Fn(() => light.fog(light.lit(vec3(0.3, 0.29, 0.27), normalize(normalWorld), positionWorld), positionWorld))();
   // the diamonds near, their mean further off
-  m.opacityNode = Fn(() => { const u = uv().div(0.075), a = abs(fract(u.x.add(u.y)).sub(0.5)), b = abs(fract(u.x.sub(u.y)).sub(0.5)), wire = smoothstep(0.40, 0.47, a.max(b)), d = length(positionWorld.sub(cameraPosition)); return mix(wire, float(0.14), smoothstep(5, 18, d)).mul(smoothstep(900, 250, d)); })();
+  m.opacityNode = Fn(() => { const u = uv().div(0.075), a = abs(fract(u.x.add(u.y)).sub(0.5)), b = abs(fract(u.x.sub(u.y)).sub(0.5)), wire = smoothstep(0.40, 0.47, a.max(b)), d = length(positionWorld.sub(cameraPosition)); return mix(wire, float(0.14), smoothstep(5, 18, d)).mul(smoothstep(FADE[1], FADE[0], d)); })();
   return m; }
 
+// the pylons between the plant's yard and where the plan's own line begins (its last point, left to route.js)
+export function yardPylons(land) {
+  const p = AREAS.nuclear, pts = YARD_LINE.map(([x, z]) => toWorld(p, x, z)), dir = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]);
+  return pts.slice(0, -1).map(([x, z], i) => ({ x, y: land.at(x, z), z, yaw: dir(pts[Math.max(0, i - 1)], pts[i + 1]), turn: 90 }));
+}
+
+export async function build(ctx, place, kit) {
+  if (!kit) throw new Error('the power lines need the kit');
+  const { group, dispose, stats } = await buildLines({ ctx, kit, before: { 'nuclear plant to substation': yardPylons(ctx.land) } });
+  let tris = 0, draws = 0; group.traverse((o) => { if (o.isMesh) { const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); draws++; } });
+  return { group, tick: null, dispose, stats: { tris: Math.round(tris), draws, ...stats } };
+}
+
 export async function buildLines({ ctx, kit, before = {} }) {
-  const { THREE, TSL, light, land } = ctx, group = new THREE.Group(), owned = []; group.name = 'power-lines';
+  const { THREE, TSL, light, land } = ctx, group = new THREE.Group(), owned = [];
   const P = await kit.load('lines/pylons.glb'), Y = await kit.load('lines/yard.glb'), chain = meshMaterial(ctx), red = kit.glow([1, 0.03, 0.01], { power: 3 }), warm = kit.glow([1, 0.72, 0.42], { power: 9 }), panes = windowMaterial(ctx), dress = (o) => special({ ...ctx, kit }, o, { lamp: warm, mesh: chain, glass: panes }); owned.push(chain, panes);
   await ctx.breathe();
   const all = LINES.map((l) => { const r = route(l, land), b = before[l.name] || []; return { name: l.name, spots: [...b, ...r.spots], sags: [...b.map(() => 0.02), ...r.sags] }; }), light1 = [], stout = [], lamps = [], spans = [];

@@ -16,7 +16,7 @@ function covered(g, m, lift = 0) {
   return { share: under / all, worst };
 }
 
-for (const name of ['dam', 'farms', 'nuclear', 'base', 'grandstand', 'solarfarm', 'solartower']) test(`the light and shade laid round the ${name} are nowhere under the land`, async () => {
+for (const name of ['dam', 'farms', 'nuclear', 'lines', 'base', 'grandstand', 'solarfarm', 'solartower']) test(`the light and shade laid round the ${name} are nowhere under the land`, async () => {
   const sheets = (await W.area(name)).filter((q) => SHEET.test(q.what)); assert.ok(sheets.length, 'no sheet found: has its name changed?');
   for (const q of sheets) { const { share, worst } = covered(q.g, q.m); assert.ok(share < 0.002, `${q.what}: ${(100 * share).toFixed(1)} % of it is under the land, by up to ${(1000 * worst).toFixed(0)} mm`); }
 });

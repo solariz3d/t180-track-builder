@@ -24,6 +24,21 @@ test('the water is held on every side: the bank stands over its level', () => {
   for (const b of N.BASINS) for (let t = -1; t <= 1; t += 0.05) for (const [x, z] of [[b.x + t * b.w / 2, b.z - b.d / 2 - 3], [b.x + t * b.w / 2, b.z + b.d / 2 + 3], [b.x - b.w / 2 - 3, b.z + t * b.d / 2], [b.x + b.w / 2 + 3, b.z + t * b.d / 2]]) assert.ok(land.at(...P.toWorld(A, x, z)) - A.y > N.WATER_Y + 0.3, `${x.toFixed(0)}, ${z.toFixed(0)}`);
 });
 test('the yard\'s line ends where the plan\'s line begins', () => { const a = P.toWorld(A, ...N.YARD_LINE[N.YARD_LINE.length - 1]), b = K.LINES.find((l) => l.name === 'nuclear plant to substation').p[0]; assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 1); });
+test('the pylons in the plant\'s yard are worked out without the plant, and lead to where the plan\'s line begins', async () => {
+  const { yardPylons } = await import('../home/world/areas/lines/index.js'), y = yardPylons(land), first = T.route(K.LINES.find((l) => l.name === 'nuclear plant to substation'), land).spots[0]; assert.equal(y.length, N.YARD_LINE.length - 1);
+  y.forEach((p, i) => { const [x, z] = P.toWorld(A, ...N.YARD_LINE[i]); assert.ok(Math.hypot(p.x - x, p.z - z) < 0.01 && Number.isFinite(p.yaw)); assert.equal(p.y, land.at(p.x, p.z)); });
+  const last = y[y.length - 1]; assert.ok(Math.hypot(last.x - first.x, last.z - first.z) < 260); assert.ok(Math.abs(Math.atan2(first.x - y[y.length - 2].x, first.z - y[y.length - 2].z) - last.yaw) < 1e-6, 'its arms stand across the way to the plan\'s first pylon');
+});
+test('a fence\'s mesh is drawn wherever any of it is nearer than its fade, and not at all past it', async () => {
+  const THREE = await import('../vendor/three/build/three.webgpu.js'), { makeMany, partOf } = await import('../home/world/kit/place.js'), { special, FADE } = await import('../home/world/areas/lines/index.js');
+  const mesh = Object.assign(new THREE.MeshBasicMaterial(), { userData: { gone: FADE[1] } }), part = (n) => partOf(n, ['steel', 'mesh'].map((surface) => ({ geometry: new THREE.BoxGeometry(12, 3, 0.1).translate(0, 1.5, 0), surface })));
+  const o = special({ THREE, kit: { glow: () => new THREE.MeshBasicMaterial() } }, makeMany(part('fence'), part('fence_far'), Array.from({ length: 10 }, (_, i) => ({ x: 6 + i * 12, z: 5, yaw: 0 })), { dress: () => new THREE.MeshBasicMaterial(), at: 130, tile: 200 }), { mesh });
+  const lod = o.children[0], cam = new THREE.PerspectiveCamera(), sheets = []; assert.equal(o.children.length, 1); o.traverse((m) => { if (m.material === mesh) sheets.push(m); }); assert.equal(sheets.length, 2); o.updateMatrixWorld(true);
+  const drawnAt = (x) => { cam.position.set(x, 1.5, 5); cam.updateMatrixWorld(true); lod.update(cam); return { mesh: sheets.some((m) => m.visible && m.parent.visible), steel: o.children[0].levels.some((l) => l.object.visible && l.object.children.some((c) => /steel/.test(c.name) && c.visible)) }; };
+  assert.ok(drawnAt(5000).mesh, 'the first looks show it, so its shader is built'); for (let i = 0; i < 6; i++) drawnAt(5000);
+  // the row ends at x 120: its nearest point is x - 120 away
+  for (const near of [5, 400, 890, 899]) assert.ok(drawnAt(120 + near).mesh, near + ' m off'); const far = drawnAt(120 + 1030); assert.ok(!far.mesh); assert.ok(far.steel, 'its posts stay'); assert.ok(drawnAt(120 + 100).mesh, 'and it comes back');
+});
 test('the fence is open at the gate and nowhere else', () => {
   const f = N.fencePlaces(); assert.ok(f.every((p) => Math.abs(p.z - N.GATE.z) > 1 || Math.abs(p.x - N.GATE.x) > N.GATE.half)); const per = 2 * (N.FENCE.x1 - N.FENCE.x0 + N.FENCE.z1 - N.FENCE.z0); assert.ok(Math.abs(f.length * 12 + 2 * N.GATE.half - per) < 40, `${f.length} lengths`);
 });

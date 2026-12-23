@@ -1,4 +1,4 @@
-// app/home/world/areas/index.js: THE NINE AREAS, loaded one after another once the hub is up and drawing, so the open is no longer and no frame waits for them.
+// app/home/world/areas/index.js: THE NINE AREAS and the power lines, loaded one after another once the hub is up and drawing, so the open is no longer and no frame waits for them.
 // The plan of where they stand is plan.js; the ground under them is outside/land.js; what runs between them is links.js.
 //
 // AN AREA is areas/<name>/index.js with one export:
@@ -33,7 +33,7 @@
 // Both are children the loader adds to `group`; do not add them yourself. Keep the two the same size and the same colour at the swap.
 //
 // AN AREA THAT FAILS (its file, its build or its compile) is left out with one console error that names it; the others and the hub carry on.
-import { AREAS, NAMES, yawOf } from './plan.js';
+import { AREAS, BESIDE, NAMES, yawOf } from './plan.js';
 import { freeze, freezeBut, stand } from '../still.js';
 export { NAMES };
 
@@ -47,9 +47,10 @@ export const MOVES = {};
 const MODULES = {
   solartower: () => import('./solartower/index.js'), solarfarm: () => import('./solarfarm/index.js'), nuclear: () => import('./nuclear/index.js'), base: () => import('./base/index.js'),
   cave: () => import('./cave/index.js'), dam: () => import('./dam/index.js'), cliffs: () => import('./cliffs/index.js'), farms: () => import('./farms/index.js'), grandstand: () => import('./grandstand/index.js'),
+  lines: () => import('./lines/index.js'),   // not an area: plan.js BESIDE
 };
 // the order they come in: what the hub's own cameras see first
-export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'solarfarm', 'nuclear', 'cave', 'base'];
+export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'solarfarm', 'lines', 'nuclear', 'cave', 'base'];
 
 // near, far or neither, for a distance: `was` is what is shown now ('near' or 'far')
 export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap * HYST : swap) ? 'near' : 'far'; }
@@ -57,7 +58,7 @@ export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap
 // loadAreas({ ctx, parent, compile, order, modules, kit, onArea }) -> { done, areas, settled(), near(name, ask), tick(dt, camera), setSun(sun), dispose(), info() }
 //   compile(object)  makes an object's pipelines off-frame before it is shown; done resolves when every area is in or left out
 //   onArea(rec)      awaited when an area is ready, just before it is shown: the desert clears its plants from under it
-export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODULES, kit = null, plan = AREAS, onArea = null, moves = MOVES }) {
+export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODULES, kit = null, plan = { ...AREAS, ...BESIDE }, onArea = null, moves = MOVES }) {
   const areas = {}, failed = {}, pending = new Set();
   let closed = false;
   const fail = (name, e) => { if (closed) return; failed[name] = String(e && e.message || e); console.error(`the area "${name}" is left out: ${e && e.stack || e}`); };

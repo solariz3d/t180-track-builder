@@ -1,12 +1,12 @@
 // app/home/world/areas/nuclear/index.js: THE NUCLEAR PLANT: three domed concrete halls behind the water that doubles them. Where things stand is layout.js; the
 // shapes are assets/nuclear/unit.glb and cooling.glb (tools/blender/nuclear) and the switchyard's from assets/lines; the water is water.js, the steam steam.js,
-// what grows green.js. It also brings in the power lines of the whole map (../lines), since one of them is its own.
+// what grows green.js. The line out of its yard is ../lines, a place of its own that reads this one's layout.
 import { yawOf, toWorld } from '../plan.js';
 import * as L from './layout.js';
 import { mirrorWater, fallingWater } from './water.js';
 import { steam } from './steam.js';
 import { greenPlaces, plants, GREEN_WEAR, LEAVES } from './green.js';
-import { buildLines, special, meshMaterial, windowMaterial, panelMaterial, cabMaterial, WEAR } from '../lines/index.js';
+import { special, meshMaterial, windowMaterial, panelMaterial, cabMaterial, WEAR } from '../lines/index.js';
 import { PIPE } from '../links.js';
 
 export async function build(ctx, place, kit) {
@@ -91,14 +91,10 @@ export async function build(ctx, place, kit) {
   const spill = own(lampPools(ctx, [...L.lampPlaces().map(({ x, z, yaw }) => ({ x: x + 1.75 * Math.sin(yaw), z: z + 1.75 * Math.cos(yaw), r: 15, k: 0.24 })), ...L.SITE.mast.map(({ x, z }) => ({ x, z, r: 58, k: 0.085 })), ...L.FANS.map((f) => ({ x: f.x, z: f.z + L.FAN.r + 7, r: 26, k: 0.12 })),
     ...L.CAR_LAMPS.map(([x, , z]) => ({ x, z, r: 8, k: 0.2 })), ...Array.from({ length: 47 }, (_, i) => ({ x: L.RACK.x0 + 6 + i * 24, z: L.RACK.z, r: 9, k: 0.12 }))])); group.add(spill.mesh);
 
-  // the line from the yard to where the plan's own line begins
-  const pts = L.YARD_LINE.slice(0, -1).map(([x, z]) => toWorld(place, x, z)), dir = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]), spots = pts.map(([x, z], i) => { const a = pts[Math.max(0, i - 1)], b = pts[i + 1] || toWorld(place, ...L.YARD_LINE[L.YARD_LINE.length - 1]); return { x, y: land.at(x, z), z, yaw: dir(a, b), turn: 90 }; });
-  const lines = own(await buildLines({ ctx, kit, before: { 'nuclear plant to substation': spots } })); world.add(lines.group);
-
   let tris = 0, draws = 0; group.traverse((o) => { if (o.isMesh) { const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); draws++; } });
   const b = (x, z, w, d) => ({ x, z, w, d });
   return { group, footprints: [b(0, -100, 1420, 660), ...L.BASINS.map((q) => b(q.x, q.z, q.w + 44, q.d + 44)), b(-30, 390, 80, 480), b(612, 380, 60, 440), b(480, 596, 260, 20)], tick: null,
-    dispose() { owned.forEach((o) => o.dispose()); }, stats: { tris: Math.round(tris), draws, bytes: S.bytes, ...lines.stats } };
+    dispose() { owned.forEach((o) => o.dispose()); }, stats: { tris: Math.round(tris), draws, bytes: S.bytes } };
 }
 
 // the lining of a basin: a ring of slabs down the slope the land was dug to (tools/hub-land.cjs: a smooth step, depth x 2.2 wide), a hand above it. The blue of
