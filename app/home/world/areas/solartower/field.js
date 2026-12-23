@@ -2,18 +2,25 @@
 //
 //   makeField({ ctx, kit, shapes, places }) -> { near, far, shade, setSun(sunOwn, el), tick(eyeOwn), dispose, stats }
 //     shapes   heliostat.glb's parts        places   layout.js mirrors()
-//     near     tiles, each with its own three versions by distance (real frames, plain frames, a slab), 
-//     shade    what every mirror lays on the ground, in one draw, for both
+//     near     for the view from inside: real frames to FULL, plain frames to PLAIN, slabs on posts past it. Each kind of part is ONE draw for the whole field:
+//              the mirrors near the eye are picked out again whenever the eye has moved STEP metres, and the slab's own shader leaves those out
+//     shade    what every mirror lays on the ground, soft at the edge, for both
 //     far      all of them in one draw, slabs only, for the view from the hub
 //     sunOwn   toward the sun, in the area's own frame
-import { Lod } from '../../kit/place.js';
-import { MIRROR, normalOf, STOW } from './layout.js';
+import { geo } from '../../kit/place.js';
+import { MIRROR, normalOf } from './layout.js';
 
-const TILE = 130, FULL = 230, PLAIN = 560;   // m: a tile's side; how far the real frames and the plain ones are drawn
+const FULL = 95, PLAIN = 320, STEP = 5;       // m: how far the real frames and the plain ones are drawn; how far the eye goes before they are picked again
+const STONES = 75, GRASS = 90, GRASS_FAR = 260, SOFT = 240;   // m: how far the stones, the real grass, the plain grass and the soft edge of the shade are drawn
+const ROOM = 2048;                             // more mirrors than can stand within PLAIN of any point (they are over 15.4 m apart: 1700)
+const FACE = 0.6;                              // m: the glass in front of the pivot
 
 export function makeField({ ctx, kit, shapes, places }) {
-  const { THREE, TSL } = ctx, { light } = ctx, { Fn, float, vec2, vec3, uniform, positionWorld, positionLocal, positionGeometry, normalGeometry, normalWorld, cameraPosition, normalize, reflect, dot, pow, mix, smoothstep, select, floor, fract, abs, max, hash, length, mx_noise_float, instanceIndex } = TSL;
+  const { THREE, TSL } = ctx, { light } = ctx, { Fn, float, vec2, vec3, vec4, uniform, attribute, varying, positionWorld, positionLocal, positionGeometry, normalGeometry, normalWorld, modelWorldMatrix, cameraPosition, cameraWorldMatrix, cameraProjectionMatrix, cameraProjectionMatrixInverse, screenUV, normalize, cross, reflect, dot, pow, mix, smoothstep, select, floor, fract, abs, hash, length, mx_noise_float } = TSL;
   const U = light.U, C = (k) => vec3(U[k]), toSun = vec3(U.toSun), n = places.length, mats = [], geos = [];
+  // each mirror's own numbers, beside its matrix: aMir where its post stands and its number, aNor the way it faces. The number keeps its dirt its own, whichever version is drawn
+  const mir = attribute('aMir', 'vec3'), nor = attribute('aNor', 'vec3'), uAt = uniform(new THREE.Vector3(0, 1e6, 0)), uCut = uniform(0);
+  const off = length(vec3(mir.x, MIRROR.pivot, mir.y).sub(uAt));   // from where the near ones were last picked
 
   // THE GLASS. It shows what stands where it looks: the sky, the sun's own disc, the canyon's wall low down, the sand below. Every facet is set a hair off its
   // neighbours, so the picture breaks along the joints. Dust lies in a film, thicker low on each facet, and old drops have run down it
@@ -26,51 +33,101 @@ export function makeField({ ctx, kit, shapes, places }) {
     const film = mx_noise_float(vec3(uvM.mul(0.6), id)).mul(0.5).add(0.5).mul(0.09).add(smoothstep(0.35, 0, q.y).mul(0.10)).add(smoothstep(0.55, 0.9, mx_noise_float(vec3(uvM.x.mul(7), uvM.y.mul(0.5), id.mul(1.7)))).mul(0.10)).add(0.03);
     const joint = smoothstep(0.012, 0.028, q.x.min(float(1).sub(q.x))).mul(smoothstep(0.009, 0.02, q.y.min(float(1).sub(q.y))));
     return mix(seen.mul(0.88).add(sun), light.lit(vec3(0.62, 0.44, 0.31), N, P), film).mul(joint.mul(0.75).add(0.25)); });
-  const mirror = (plain) => { const m = new THREE.MeshBasicNodeMaterial(); m.name = plain ? 'heliostat-slab' : 'heliostat-glass'; m.setupEnvironment = () => null; mats.push(m);
-    m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), p = positionGeometry;
-      // behind: grey-coated steel, and on the slab the trusses that a far one has no shape for
-      let back = vec3(0.30, 0.30, 0.29); if (plain) { const x = abs(p.x), bars = smoothstep(0.24, 0.08, abs(x.sub(3.7))).add(smoothstep(0.24, 0.08, abs(x.sub(2.2)))).add(smoothstep(0.24, 0.08, x)).add(smoothstep(0.45, 0.25, abs(p.y)).mul(1.3)).min(1); back = mix(vec3(0.135, 0.13, 0.125), vec3(0.42, 0.42, 0.40), bars); }
-      return light.fog(select(normalGeometry.z.greaterThan(0.5), glass(N, P, p.xy, float(instanceIndex)), light.lit(back, N, P)), P); })();
+  // BEHIND. Grey-coated steel pans, one to a facet, each with a folded rim; dust along each pan's foot and in blotches, and runs down from old rain. A back never
+  // sees the sun: it is lit by the sky and by what the sunlit sand throws up. The sand close behind lies in the mirror's own shade, so its foot gets less
+  const thrown = (alb, N, P) => { const E = C('sunCol').mul(U.oSun).mul(toSun.y.max(0)).mul(light.sunAt(P)).mul(smoothstep(1, 0.6, U.night)).add(C('oAmb').mul(0.6));
+    return light.lit(alb, N, P).add(alb.mul(vec3(0.60, 0.42, 0.31)).mul(E).mul(float(0.5).sub(N.y.mul(0.5))).mul(smoothstep(-2, 9, P.y).mul(0.45).add(0.5))); };
+  const back = (N, P, p, id, slab) => { const cell = vec2(p.x.div(MIRROR.w).add(0.5).mul(7), p.y.div(MIRROR.h).add(0.5).mul(5)), f = floor(cell), q = fract(cell), h = hash(f.x.add(f.y.mul(7)).add(id.mul(35)).add(3));
+    const e = q.x.min(float(1).sub(q.x)).mul(MIRROR.w / 7).min(q.y.min(float(1).sub(q.y)).mul(MIRROR.h / 5)), far = length(P.sub(cameraPosition)), close = smoothstep(190, 40, far);   // e: metres from the pan's rim
+    const blot = mx_noise_float(vec3(p.mul(0.5), id.mul(3.1))), grain = mx_noise_float(vec3(p.mul(5), id)).mul(close);
+    const run = smoothstep(0.08, 0.55, mx_noise_float(vec3(p.x.mul(4.6), p.y.mul(0.28), id.mul(1.7)))).mul(q.y.mul(0.6).add(0.4)), dust = smoothstep(0.34, 0.0, q.y).mul(0.36).add(smoothstep(0.05, 0.6, blot).mul(0.16)).add(0.02);
+    let alb = mix(vec3(0.405, 0.43, 0.45), vec3(0.475, 0.50, 0.515), h).mul(blot.mul(0.06).add(grain.mul(0.03)).add(1)); alb = mix(alb, vec3(0.56, 0.385, 0.265), dust).mul(float(1).sub(run.mul(0.34)));
+    alb = alb.mul(mix(float(1), smoothstep(0.03, 0.16, e).mul(0.26).add(0.74), close.mul(0.7).add(0.3))); alb = mix(alb, vec3(0.62, 0.61, 0.585), smoothstep(0.075, 0.05, e).mul(close).mul(0.6)).mul(mix(float(0.93), smoothstep(0.012, 0.034, e).mul(0.6).add(0.4), close));
+    // on the slab, the trusses and the tube that a far one has no shape for
+    if (slab) { const x = abs(p.x), bar = smoothstep(0.22, 0.05, abs(x.sub(3.7))).add(smoothstep(0.22, 0.05, abs(x.sub(2.2)))).add(smoothstep(0.22, 0.05, x)).min(1), tube = smoothstep(0.42, 0.28, abs(p.y)).mul(smoothstep(3.5, 3.3, x)); alb = mix(alb, vec3(0.36, 0.34, 0.32), bar.mul(0.55)); alb = mix(alb, vec3(0.40, 0.38, 0.35), tube); }
+    return thrown(alb, N, P); };
+  const mirror = (slab) => { const m = new THREE.MeshBasicNodeMaterial(); m.name = slab ? 'heliostat-slab' : 'heliostat-glass'; m.setupEnvironment = () => null; mats.push(m);
+    m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), p = positionGeometry, id = floor(varying(mir.z).add(0.5));
+      return light.fog(select(normalGeometry.z.greaterThan(0.5), glass(N, P, p.xy, id), back(N, P, p.xy, id, slab)), P); })();
+    if (slab) m.positionNode = Fn(() => select(off.lessThan(uCut), vec3(mir.x, -9, mir.y), positionLocal))();   // the near ones have a shape of their own: this one is folded to a point
     return m; };
-  const glassMat = mirror(false), slabMat = mirror(true), frame = { painted: { tint: [0.78, 0.8, 0.8], metal: 0.45, rust: 0, dust: 0.3, low: [0, 0], streak: 0.1 } }, foot = { painted: { tint: [0.8, 0.8, 0.78], metal: 0.35, rust: 0.04, streak: 0.45, low: [0.9, 0.6] } };
-  const dress = (wear, far) => (name) => (name === 'mirror' ? glassMat : kit.surface(name, { ...wear[name], ...(far ? { far: true } : {}) }));
-  const slab = new THREE.BoxGeometry(MIRROR.w, MIRROR.h, 0.2).translate(0, 0, 0.52); geos.push(slab);
+  // the shade a mirror throws on its own frame, post and grass, for the kit's surfaces: is the glass between this point and the sun?
+  const own = { lampsOn: () => vec3(0), at: (P) => { const N = varying(modelWorldMatrix.mul(vec4(nor, 0)).xyz), piv = varying(modelWorldMatrix.mul(vec4(mir.x, MIRROR.pivot, mir.y, 1)).xyz), X = normalize(vec3(N.z.add(1e-4), 0, N.x.negate())), Y = cross(N, X), d = P.sub(piv);
+    const t = float(FACE).sub(dot(d, N)).div(dot(toSun, N).max(0.02)), h = d.add(toSun.mul(t)), e = float(MIRROR.w / 2).sub(abs(dot(h, X))).min(float(MIRROR.h / 2).sub(abs(dot(h, Y))));
+    return float(1).sub(smoothstep(-0.03, 0.06, e).mul(smoothstep(-0.02, 0, t))); } };
+  const small = { ...own, at: (P) => own.at(P).mul(0.65).add(0.35) };   // grass and stones are small: light gets round them
+  const glassMat = mirror(false), slabMat = mirror(true), frame = { painted: { tint: [1.0, 1.02, 1.02], metal: 0.15, rust: 0, dust: 0.3, low: [0, 0], streak: 0.1 } }, foot = { painted: { tint: [0.8, 0.8, 0.78], metal: 0.35, rust: 0.04, streak: 0.45, low: [0.9, 0.6] } };
+  // vary 0: a tone taken from the place in the draw would jump each time the near ones are picked again
+  const dress = (wear, far, shadow = own) => (name) => (name === 'mirror' ? glassMat : kit.surface(name, { ...wear[name], vary: 0, shadow, ...(far ? { far: true } : {}) }));
 
-  // ---- where they stand: sorted into tiles, so a tile is a run of neighbours ----
-  const by = new Map(); places.forEach((p) => { const k = `${Math.floor(p[0] / TILE)},${Math.floor(p[1] / TILE)}`; if (!by.has(k)) by.set(k, []); by.get(k).push(p); });
-  const near = new THREE.Group(), tiles = [], order = []; near.name = 'heliostats';
-  const inst = (g, m, count) => { const im = new THREE.InstancedMesh(g, m, count); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); return im; };
-  const M = new THREE.Matrix4(), all = inst(slab, slabMat, n); all.name = 'heliostats-far'; all.frustumCulled = false;
-  for (const list of by.values()) { const c = [0, 0]; for (const p of list) { c[0] += p[0] / list.length; c[1] += p[1] / list.length; }
-    const l = new Lod(), heads = [], level = (parts, far, useSlab) => { const g = new THREE.Group();
-      for (const { part, wear, turns } of parts) for (const q of part.prims) { const im = inst(q.geometry, dress(wear, far)(q.surface), list.length); if (turns) heads.push(im); else { list.forEach((p, i) => im.setMatrixAt(i, M.makeRotationY(p[2]).setPosition(p[0] - c[0], 0, p[1] - c[1]))); } g.add(im); }
-      if (useSlab) { const im = inst(slab, slabMat, list.length); heads.push(im); g.add(im); } return g; };
-    l.addLevel(level([{ part: shapes.head, wear: frame, turns: true }, { part: shapes.post, wear: foot }], false), 0);
-    l.addLevel(level([{ part: shapes.head_mid, wear: frame, turns: true }, { part: shapes.post_mid, wear: foot }], true), FULL, 0.05);
-    l.addLevel(level([{ part: shapes.post_mid, wear: foot }], true, true), PLAIN, 0.05);
-    const ball = new THREE.Sphere(new THREE.Vector3(0, 6, 0), Math.max(...list.map((p) => Math.hypot(p[0] - c[0], p[1] - c[1]))) + 9); l.traverse((o) => { if (o.isInstancedMesh) o.boundingSphere = ball; });
-    l.position.set(c[0], 0, c[1]); near.add(l); tiles.push({ c, heads, from: order.length, count: list.length }); order.push(...list); }
+  // ---- where they stand, and what each kind of part is drawn with ----
+  const per = (a, w, live = true) => { const b = new THREE.InstancedBufferAttribute(a, w); if (live) b.setUsage(THREE.DynamicDrawUsage); return b; };
+  const mirA = new Float32Array(n * 3), aMirAll = per(mirA, 3, false), aNorAll = per(new Float32Array(n * 3), 3), norA = aNorAll.array, posts = per(new Float32Array(n * 16), 16), M = new THREE.Matrix4();
+  places.forEach((p, i) => { mirA.set([p[0], p[1], i], i * 3); M.makeRotationY(p[2]).setPosition(p[0], 0, p[1]).toArray(posts.array, i * 16); });
+  const slab = new THREE.BufferGeometry(); { const w = MIRROR.w / 2, h = MIRROR.h / 2, q = [[-w, -h], [w, -h], [w, h], [-w, h]]; slab.setAttribute('position', new THREE.Float32BufferAttribute([...q, ...q].flatMap(([x, y]) => [x, y, FACE]), 3)); slab.setAttribute('normal', new THREE.Float32BufferAttribute([1, 1, 1, 1, -1, -1, -1, -1].flatMap((z) => [0, 0, z]), 3)); slab.setIndex([0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6]); }   // a glass and a back, no sides
+  slab.setAttribute('aMir', aMirAll); slab.setAttribute('aNor', aNorAll); geos.push(slab);
+  const many = (g, m, matrices, name) => { const im = new THREE.InstancedMesh(g, m, 1); im.instanceMatrix = matrices; im.count = matrices.count; im.frustumCulled = false; im.name = name; return im; };
+  const near = new THREE.Group(), heads = per(new Float32Array(n * 16), 16), all = many(slab, slabMat, heads, 'heliostats-far'); near.name = 'heliostats'; near.add(many(slab, slabMat, heads, 'heliostats-slabs'));
+  // a far one's post: three sides, one plain colour
+  { const g = new THREE.CylinderGeometry(0.5, 0.5, 5.8, 3, 1, true).translate(0, 2.9, 0), m = new THREE.MeshBasicNodeMaterial(); g.setAttribute('aMir', aMirAll); geos.push(g); mats.push(m); m.name = 'heliostat-post-far'; m.setupEnvironment = () => null;
+    m.positionNode = Fn(() => select(off.lessThan(uCut), vec3(mir.x, -9, mir.y), positionLocal))(); m.colorNode = Fn(() => light.fog(thrown(vec3(0.40, 0.37, 0.33), normalize(normalWorld), positionWorld).mul(0.8), positionWorld))(); near.add(many(g, m, posts, 'heliostats-posts')); }
+  // a set: the mirrors within some distance of the eye, one draw for each surface of each part. put(i) takes mirror i in; a set that turns has the head's matrices, the others their own
+  const sets = [], set = (name) => { const s = { mir: per(new Float32Array(ROOM * 3), 3), nor: per(new Float32Array(ROOM * 3), 3), by: [], draws: [], n: 0 }; sets.push(s);
+    s.wear = (part, dressing, from) => { let b = s.by.find((q) => q.from === from); if (!b) { b = { from, to: per(new Float32Array(ROOM * 16), 16) }; s.by.push(b); }
+      for (const q of part.prims) { const g = q.geometry.clone(); g.setAttribute('aMir', s.mir); g.setAttribute('aNor', s.nor); geos.push(g); const im = many(g, dressing(q.surface), b.to, `${name}-${q.surface}`); im.count = 1; s.draws.push(im); near.add(im); } return s; };
+    s.put = (i, j = i) => { const k = s.n; if (k >= ROOM) return; s.n++; for (let c = 0; c < 3; c++) { s.mir.array[k * 3 + c] = mirA[i * 3 + c]; s.nor.array[k * 3 + c] = norA[i * 3 + c]; } for (const b of s.by) { const A = b.from.array, B = b.to.array; for (let c = 0; c < 16; c++) B[k * 16 + c] = A[j * 16 + c]; } };
+    s.done = () => { if (!s.n) for (const b of s.by) b.to.array.fill(0, 0, 16); s.mir.needsUpdate = s.nor.needsUpdate = true; for (const b of s.by) b.to.needsUpdate = true; for (const d of s.draws) { if (d.isInstancedMesh) d.count = Math.max(1, s.n); else d.geometry.instanceCount = Math.max(1, s.n); } }; return s; };
+  const full = set('heliostat').wear(shapes.head, dress(frame), heads).wear(shapes.post, dress(foot), posts), plain = set('heliostat-plain').wear(shapes.head_mid, dress(frame, true), heads).wear(shapes.post_mid, dress(foot, true), posts);
 
-  // ---- the shade on the ground: each mirror laid flat along the sun. It never overlaps itself (the same height everywhere, and only the first is kept) ----
-  const uS = uniform(new THREE.Vector3(0, 1, 0)), uShade = uniform(0), sheet = new THREE.PlaneGeometry(MIRROR.w, MIRROR.h).translate(0, 0, 0.6), sm = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); geos.push(sheet); mats.push(sm);
-  sm.name = 'heliostat-shade'; sm.setupEnvironment = () => null; sm.depthFunc = THREE.LessDepth; const away = (p) => length(p.sub(vec3(uEye))), uEye = uniform(new THREE.Vector3());
-  sm.positionNode = Fn(() => { const p = positionLocal, f = p.sub(uS.mul(p.y.div(uS.y.max(0.05)))), d = away(f); return vec3(f.x, d.mul(0.0012).min(2.4).add(0.04), f.z); })();
-  // what the ground keeps when its sun is taken: its sky light over all its light. Laid on by multiplying, so the ground's own grain stays
-  sm.colorNode = Fn(() => { const P = positionWorld, amb = C('oAmb').mul(0.85), all = C('oAmb').add(C('sunCol').mul(U.oSun).mul(toSun.y.max(0))); return mix(vec3(1), amb.div(all.max(1e-4)), light.sunAt(P).mul(uShade).mul(float(1).sub(light.haze(P)))); })();
-  const shade = new THREE.InstancedMesh(sheet, sm, n); shade.instanceMatrix = all.instanceMatrix; shade.frustumCulled = false; shade.name = 'heliostats-shade'; shade.renderOrder = 1;
+  // dry grass where the wash water runs off the glass, most of it in a clump or two at the damp side; and small stones, turned up when the footing was dug
+  const rnd = (i, k) => Math.abs(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1, E = new THREE.Euler(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Z = new THREE.Vector3();
+  const strew = (each, make) => { const at = new Uint32Array(n + 1), list = []; places.forEach((p, i) => { for (let k = 0; k < each; k++) { const m = make(p, i, k); if (m) list.push(m.toArray()); } at[i + 1] = list.length; }); return { at, m: per(new Float32Array(list.flat()), 16) }; };
+  const grass = strew(5, (p, i, k) => { const h = rnd(i, k), g = rnd(i, k + 9), l = Math.hypot(p[0], p[1]); if (h > 0.45) return null; const out = -1.1 - 1.3 * g + (k === 3 ? 2.6 : 0), side = (rnd(i, 21) - 0.5) * 7 + (h - 0.22) * 4, x = p[0] / l, z = p[1] / l;
+    return new THREE.Matrix4().compose(V.set(p[0] + x * out - z * side, 0, p[1] + z * out + x * side), Q.setFromEuler(E.set(0, h * 40, 0)), Z.setScalar(0.55 + g * 1.25)); });
+  const stones = strew(18, (p, i, k) => { const h = rnd(i, k + 31), g = rnd(i, k + 47), a = h * 60, r = 1.3 + 11 * g ** 1.3, s = 0.035 + 0.16 * h ** 4; return new THREE.Matrix4().compose(V.set(p[0] + r * Math.cos(a), s * 0.25, p[1] + r * Math.sin(a)), Q.setFromEuler(E.set(g * 0.5, h * 9, h * 0.4)), Z.set(s * 1.5, s * 0.85, s * (1 + g * 0.5))); });
+  const rock = new THREE.IcosahedronGeometry(1, 1); { const p = rock.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.2 * Math.sin(x * 3.1 + z * 2.3) - 0.16 * Math.abs(Math.sin(y * 4 + x * 2)); p.setXYZ(i, x * k, y * k, z * k); } rock.computeVertexNormals(); geo(rock, { box: true }); geos.push(rock); }
+  const straw = { painted: { tint: [0.86, 0.66, 0.36], rust: 0, wear: 0, dust: 0, streak: 0, low: [0, 0], twoSided: true } }, bits = { painted: { tint: [0.60, 0.39, 0.27], rust: 0, wear: 0, dust: 0.3, streak: 0, low: [0, 0] } };
+  const turf = set('heliostat-grass').wear(shapes.tuft, dress(straw, false, small), grass.m), turfFar = set('heliostat-grass-far').wear(shapes.tuft_far, dress(straw, true, small), grass.m), rubble = set('heliostat-stones').wear({ prims: [{ geometry: rock, surface: 'painted' }] }, dress(bits, true, { ...own, at: (P) => own.at(P).mul(0.9).add(0.1) }), stones.m);
 
-  // dry grass where the wash water runs off the glass
-  const tufts = []; places.forEach((p, i) => { for (let k = 0; k < 2; k++) { const h = Math.abs(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1, a = h * 40 + k, r = 0.8 + 5 * h * h; if (h > 0.62) continue; tufts.push({ x: p[0] + r * Math.cos(a), y: 0, z: p[1] + r * Math.sin(a), yaw: a, scale: 0.7 + h * 1.6 }); } });
-  near.add(kit.many(shapes.tuft, tufts, { far: shapes.tuft_far, farAt: 90, tile: 110, wear: { painted: { tint: [0.86, 0.66, 0.36], rust: 0, wear: 0, dust: 0, streak: 0, low: [0, 0], twoSided: true, vary: 0.3 } } }));
+  // ---- THE SHADE ON THE GROUND: each mirror laid flat along the sun, in two draws. First the core, all of it dark; then a rim round it that fades out. The rim is
+  // as wide as the sun's own disc makes it: nothing where the glass is near the ground, wider the farther the light has come. Both take their sun away by
+  // multiplying, so where two mirrors shade one spot only one may count. That is done by depth, and the depth is worked out from the PIXEL, not from the
+  // shape: two shapes on one spot then have the very same depth, and the second is never less than the first. (Taken from the shapes the two depths
+  // differ, since each is bent up with distance over its own corners, and the sand under two mirrors came out black.)
+  const uS = uniform(new THREE.Vector3(0, 1, 0)), uShade = uniform(0), uEye = uniform(new THREE.Vector3()), LIFT = 0.0012, soft = set('heliostats-shade-rim');
+  const shadeOf = (rim) => { const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: !rim, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); mats.push(m);
+    m.name = rim ? 'heliostat-shade-rim' : 'heliostat-shade'; m.setupEnvironment = () => null; m.depthFunc = THREE.LessDepth;
+    m.positionNode = Fn(() => { const c = positionGeometry, X = normalize(vec3(nor.z.add(1e-4), 0, nor.x.negate())), Y = cross(nor, X), piv = vec3(mir.x, MIRROR.pivot, mir.y).add(nor.mul(FACE)), sy = uS.y.max(0.05);
+      const b = piv.y.add(Y.y.mul(c.y).mul(MIRROR.h / 2)).max(0).div(sy).mul(0.013).min(1.6).mul(smoothstep(SOFT, SOFT * 0.7, off)), g = c.z.sub(0.5).mul(b);    // g: metres out from the glass's true edge
+      const p = piv.add(X.mul(c.x.mul(g.add(MIRROR.w / 2)))).add(Y.mul(c.y.mul(g.add(MIRROR.h / 2)))), f = p.sub(uS.mul(p.y.div(sy))); return vec3(f.x, length(f.sub(uEye)).mul(LIFT).min(2.4).add(0.04), f.z); })();
+    m.depthNode = Fn(() => { const v = cameraProjectionMatrixInverse.mul(vec4(screenUV.x.mul(2).sub(1), float(1).sub(screenUV.y.mul(2)), 0.5, 1)), d = normalize(v.xyz.div(v.w)), dy = cameraWorldMatrix.mul(vec4(d, 0)).y, y0 = modelWorldMatrix.mul(vec4(0, 0.04, 0, 1)).y;
+      // in the camera's own frame: worked through the world's large numbers it was too coarse, and the land came through in specks from the air
+      const h = cameraPosition.y.sub(y0), t = h.div(h.max(0).div(100).add(1).mul(LIFT).sub(dy).max(1e-5)).clamp(0, 9000), c = cameraProjectionMatrix.mul(vec4(d.mul(t), 1)); return c.z.div(c.w); })();
+    // what the ground keeps when its sun is taken: its sky light over all its light. The ground's own grain stays
+    const k = varying(positionGeometry.z);
+    m.colorNode = Fn(() => { const P = positionWorld, amb = C('oAmb').mul(0.9).add(vec3(0.030, 0.018, 0.010).mul(U.oSun)), whole = C('oAmb').add(C('sunCol').mul(U.oSun).mul(toSun.y.max(0))), s = light.sunAt(P).mul(uShade).mul(float(1).sub(light.haze(P))); return mix(vec3(1), amb.div(whole.max(1e-4)).min(1), rim ? s.mul(smoothstep(1, 0, k)) : s); })();
+    return m; };
+  const shade = new THREE.Group(); shade.name = 'heliostats-shade';
+  const lay = (corners, index, a, b, m) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(corners, 3)); g.setIndex(index); g.setAttribute('aMir', a); g.setAttribute('aNor', b); g.instanceCount = n; geos.push(g); const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.name = m.name; shade.add(o); return o; };
+  const ring4 = [[-1, -1], [1, -1], [1, 1], [-1, 1]], core = lay(ring4.flatMap(([x, y]) => [x, y, 0]), [0, 1, 2, 0, 2, 3], aMirAll, aNorAll, shadeOf(false)); core.renderOrder = 1;
+  const edge = lay([0, 1].flatMap((t) => ring4.flatMap(([x, y]) => [x, y, t])), [0, 1, 2, 3].flatMap((i) => { const j = (i + 1) % 4; return [i, 4 + i, 4 + j, i, 4 + j, j]; }), soft.mir, soft.nor, shadeOf(true)); edge.renderOrder = 1.1; edge.geometry.instanceCount = 1; soft.draws.push(edge);
+
+  // which mirrors are near: gone through again when the eye has moved, or the sun
+  let stale = true; const last = uAt.value;
+  const pick = (eye) => { for (const s of sets) s.n = 0; const h = (eye.y - MIRROR.pivot) ** 2, F = FULL ** 2, P = (PLAIN + 0.05) ** 2, S = STONES ** 2, G = GRASS ** 2, G2 = GRASS_FAR ** 2, R = SOFT ** 2;
+    for (let i = 0; i < n; i++) { const x = mirA[i * 3] - eye.x, z = mirA[i * 3 + 1] - eye.z, d = x * x + z * z + h; if (d > P) continue; (d < F ? full : plain).put(i); if (d < R) soft.put(i);
+      if (d < G2) { const t = d < G ? turf : turfFar; for (let j = grass.at[i]; j < grass.at[i + 1]; j++) t.put(i, j); } if (d < S) for (let j = stones.at[i]; j < stones.at[i + 1]; j++) rubble.put(i, j); }
+    for (const s of sets) s.done(); last.copy(eye); stale = false; };
 
   const N = [0, 1, 0];
-  const setSun = (s, el) => { const A = all.instanceMatrix.array;
-    for (const t of tiles) { for (let i = 0; i < t.count; i++) { const p = order[t.from + i]; normalOf(p[0], p[1], s, N);
-        let xx = N[2], xz = -N[0], l = Math.hypot(xx, xz); if (l < 1e-4) { xx = Math.cos(p[2]); xz = -Math.sin(p[2]); l = 1; } xx /= l; xz /= l;      // the width stays level; only the face tilts
-        const yx = N[1] * xz, yy = N[2] * xx - N[0] * xz, yz = -N[1] * xx, j = (t.from + i) * 16;
-        A[j] = xx; A[j + 1] = 0; A[j + 2] = xz; A[j + 3] = 0; A[j + 4] = yx; A[j + 5] = yy; A[j + 6] = yz; A[j + 7] = 0; A[j + 8] = N[0]; A[j + 9] = N[1]; A[j + 10] = N[2]; A[j + 11] = 0; A[j + 12] = p[0]; A[j + 13] = MIRROR.pivot; A[j + 14] = p[1]; A[j + 15] = 1; }
-      for (const im of t.heads) { const B = im.instanceMatrix.array; B.set(A.subarray(t.from * 16, (t.from + t.count) * 16)); for (let i = 0; i < t.count; i++) { B[i * 16 + 12] -= t.c[0]; B[i * 16 + 14] -= t.c[1]; } im.instanceMatrix.needsUpdate = true; } }
-    all.instanceMatrix.needsUpdate = true; uS.value.set(s.x, s.y, s.z); uShade.value = Math.max(0, Math.min(1, (el - 2.5) / 3)); };
+  const setSun = (s, el) => { const A = heads.array;
+    for (let i = 0; i < n; i++) { const p = places[i]; normalOf(p[0], p[1], s, N); norA[i * 3] = N[0]; norA[i * 3 + 1] = N[1]; norA[i * 3 + 2] = N[2];
+      let xx = N[2], xz = -N[0], l = Math.hypot(xx, xz); if (l < 1e-4) { xx = Math.cos(p[2]); xz = -Math.sin(p[2]); l = 1; } xx /= l; xz /= l;      // the width stays level; only the face tilts
+      const yx = N[1] * xz, yy = N[2] * xx - N[0] * xz, yz = -N[1] * xx, j = i * 16;
+      A[j] = xx; A[j + 1] = 0; A[j + 2] = xz; A[j + 3] = 0; A[j + 4] = yx; A[j + 5] = yy; A[j + 6] = yz; A[j + 7] = 0; A[j + 8] = N[0]; A[j + 9] = N[1]; A[j + 10] = N[2]; A[j + 11] = 0; A[j + 12] = p[0]; A[j + 13] = MIRROR.pivot; A[j + 14] = p[1]; A[j + 15] = 1; }
+    heads.needsUpdate = true; aNorAll.needsUpdate = true; stale = true; uS.value.set(s.x, s.y, s.z); uShade.value = Math.max(0, Math.min(1, (el - 2.5) / 3)); };
   const dispose = () => { near.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); all.dispose(); mats.forEach((m) => m.dispose()); geos.forEach((g) => g.dispose()); };
-  return { near, far: all, shade, setSun, tick: (eye) => { uEye.value.copy(eye); shade.visible = uShade.value > 0 && (eye.y > 40 || Math.hypot(eye.x, eye.z) < 1900); }, dispose, stats: { mirrors: n, tiles: tiles.length, headTris: shapes.head.tris, slabTris: n * 12 } };
+  const tick = (eye) => { uEye.value.copy(eye); shade.visible = uShade.value > 0 && (eye.y > 40 || Math.hypot(eye.x, eye.z) < 1900); const inside = near.visible && !!near.parent; edge.visible = inside; uCut.value = inside ? PLAIN : 0;
+    if (inside && (stale || last.distanceToSquared(eye) > STEP * STEP)) pick(eye); else if (!inside) { last.set(0, 1e6, 0); stale = true; } };
+  return { near, far: all, shade, setSun, tick, dispose, stats: { mirrors: n, headTris: shapes.head.tris, slabTris: n * 4 } };
 }

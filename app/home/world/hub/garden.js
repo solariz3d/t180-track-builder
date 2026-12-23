@@ -21,6 +21,7 @@ import { troughs as shellTroughs } from './shell_geo.js';
 import { roofPlan, WALL_H } from './roof_plan.js';
 import { frameAt, toWorld, CAM_LOCAL } from '../ringlayout.js';
 import { grower, place, leafMaterial, leafMeshes, thinOf } from './garden_leaf.js';
+import { hubEndsAt } from './garden_wild_grow.js';
 const { Fn, float, vec3, positionWorld, cameraPosition, normalize, dot, length, atan, mix, pow, max, smoothstep, mx_noise_float, time } = TSL;
 
 export const WELL = { out: 11.5, wall: 0.24, h: 0.6, pool: [3.3, 6.1], water: 0.42, inner: 6.4 };   // the well's bed: its outer radius, wall and lip; the pool's two edges and its water; where the bed round it begins
@@ -52,7 +53,7 @@ export function greenRound(ctx, S, troughs = [...shellTroughs(S), ...roofTroughs
       blob(M, V3((r() - 0.5) * 0.9, (0.35 + r() * 0.5) * high, (r() - 0.5) * Math.max(0, w - rz) * 1.4), rx, ry, rz, kind, size, Math.round(60 * rx * ry * 4 / (size * 2.2) / big * dense), 0, tone); } }); };
   // vines from a bed over a lip at radius Rl, height yl, and down its face, up to `bunch` side by side; out: +1 on the far side from the centre, -1 toward it. len(a): how far each may hang
   const hang = (group, t, { Rl, yl, out, step, len, size = 0.12, from, thin = 0, bunch = 1 }) => walk(t, Rl, () => step * (0.7 + r() * 0.65), (a, s) => { if (r() > lush(s * 0.8 + 3 + out) - thin) return; const most = len(a); if (most < 0.25) return;
-    into(group(a)); const M = place(a, Rl, 0), z = -out; for (let q = 1 + Math.floor(r() * bunch); q > 0; q--) { const l = Math.max(0.25, most * (q === 1 ? 1 : 0.35 + r() * 0.6)), o = q === 1 ? 0 : (r() - 0.5) * 0.7, w = (r() - 0.5) * 0.25, pts = [V3(o, from, z * -0.45), V3(o, yl + 0.05, z * -0.12), V3(o + w * 0.3, yl - 0.02, z * 0.07)]; for (let k = 1; k <= 4; k++) pts.push(V3(o + w * (0.3 + k * 0.25) + (r() - 0.5) * 0.08, yl - l * k / 4, z * (0.08 + 0.02 * k * r())));
+    into(group(a)); const M = place(a, Rl, 0), z = -out; for (let q = 1 + Math.floor(r() * bunch); q > 0; q--) { const l = Math.max(0.25, most * (q === 1 ? 1 : 0.35 + r() * 0.6)), o = q === 1 ? 0 : (r() - 0.5) * 0.42, w = (r() - 0.5) * 0.3, pts = [V3(o, from, z * -0.45), V3(o, yl + 0.05, z * -0.12), V3(o + w * 0.3, yl - 0.02, z * 0.07)]; for (let k = 1; k <= 4; k++) pts.push(V3(o + w * (0.3 + k * 0.25) + (r() - 0.5) * 0.08, yl - l * k / 4, z * (0.08 + 0.02 * k * r())));
     strand(M, pts, r() < 0.65 ? 2 : 0, size * (0.9 + r() * 0.4), size * 0.7); } });
   const long = (most, pw = 1.3) => 0.35 + Math.pow(r(), pw) * most;
 
@@ -109,11 +110,11 @@ export function greenRound(ctx, S, troughs = [...shellTroughs(S), ...roofTroughs
     t.arcs.forEach(([a0, a1], i) => { if (i % 2) return; const a = (a0 + a1) / 2 + (r() - 0.5) * (a1 - a0) * 0.4, R = (t.r0 + t.r1) / 2; into(n(a)); tree(place(a, R, t.y), V3(0, 0, 0), { h: 2.8 + r() * 0.9, spread: 1.4 + r() * 0.4, girth: 0.1, limbs: 6, leaves: 1000, size: 0.18 }); });
     const o = bed('opening'), under = (a) => { const s = wrap(a - P.a0) * P.rc; return S.deckY + 0.3 - P.y(Math.min(s, P.turn)) - 1.35; };   // down to a little over the spiral's wall below it
     shrubs(n, o, { step: 1.35, dense: 0.75, high: 0.62 });
-    hang(n, o, { Rl: S.openR, yl: S.deckY + WALL_H, out: -1, step: 0.5, len: (a) => Math.min(long(3.6, 1.4), under(a) + WALL_H - 0.3), from: o.y + 0.05, size: 0.14 });
+    hang(n, o, { Rl: S.openR, yl: S.deckY + WALL_H, out: -1, step: 0.5, len: (a) => Math.min(long(3.6, 1.4), under(a) + WALL_H - 0.3), from: o.y + 0.05, size: 0.125, bunch: 5 });
     hang(n, o, { Rl: S.openR + 1.6, yl: S.deckY + WALL_H, out: 1, step: 1.2, len: () => long(0.4), from: o.y + 0.05, size: 0.12, thin: 0.1 }); }
   { const t = bed('ring out'), i = bed('ring in'), R = S.ring, lip = R.y0 + R.h, n = (a) => `ring-${sector(a)}`; shrubs(n, t, { big: 1.3, dense: 0.8 }); shrubs(n, i, { big: 1.2, dense: 0.6, high: 0.6, step: 1.9 });
     hang((a) => `drape-top-${sector(a)}`, t, { Rl: R.r1, yl: lip, out: 1, step: 0.8, len: () => long(2.6, 1.3), from: t.y + 0.05, size: 0.185, bunch: 5 });
-    hang(n, i, { Rl: R.r0, yl: R.y0 + 1.45, out: -1, step: 0.8, len: () => long(1.7, 1.5), from: i.y + 0.05, size: 0.14, thin: 0.05 });
+    hang(n, i, { Rl: R.r0, yl: R.y0 + 1.45, out: -1, step: 0.8, len: () => long(1.7, 1.5), from: i.y + 0.05, size: 0.125, thin: 0.05, bunch: 4 });
     walk(t, (t.r0 + t.r1) / 2, () => 11 + r() * 11, (a) => { into(n(a)); tree(place(a, (t.r0 + t.r1) / 2, t.y), V3(0, 0, 0), { h: 2.2 + r() * 1.1, spread: 1.15 + r() * 0.4, girth: 0.085, limbs: 6, leaves: 720, size: 0.2 }); }); }
 
   // ---- the sand: what the building's water leaves round its foot, thick against the wall and gone 24 m out; dry colours, tougher shapes ----
@@ -150,11 +151,12 @@ export function greenRound(ctx, S, troughs = [...shellTroughs(S), ...roofTroughs
       const deep = mix(vec3(0.012, 0.026, 0.022), vec3(0.03, 0.05, 0.036), mx_noise_float(vec3(Q.xz.mul(0.8), 3)).mul(0.5).add(0.5)).mul(uAmb.mul(4.2).mul(openAt(Q).mul(0.6).add(0.4)).add(sunCol.mul(1.2).mul(sunVis(Q, false))));
       return haze(deep.add(sky.mul(F)).add(sun), Q); })();
     add(flat(W.pool[0], W.pool[1], W.water, 0, TAU, 96), m, 'hub-pool').userData.noShadow = true; };
-  const leaves = (room, mats) => { const m = leafMaterial(mats); for (const o of leafMeshes(g.groups, m, r, FAR)) room.add(o); };
+  const spots = [['ground', 1], ['rim', 1], ['terrace', 0.8], ['opening', 0.7], ['ring out', 1], ['ring in', 0.5]].map(([n, k]) => { const t = bed(n); return { r: (t.r0 + t.r1) / 2, y: t.y, k }; }).concat({ r: 8, y: WELL.h, k: 0.9 }, { r: rr + 14.9, y: PLANTER.h, k: 0.9 });
+  const leaves = (room, mats) => { const m = leafMaterial(mats, spots); for (const o of leafMeshes(g.groups, m, r, FAR)) room.add(o); };
   return { wood, leaves, solids, count, get far() { return [...g.groups].reduce((n, [k, l]) => n + Math.ceil(l.length / (thinOf(k)?.one || 1)), 0); }, groups: g.groups, planters, edgeTrees };
 }
 
-export function build(ctx, S, mats, troughs) {
+export function build(ctx, S, mats, troughs) { hubEndsAt(S.lower.r1);   // the desert's plants keep off the building, whatever its size
   const g = greenRound(ctx, S, troughs), group = new THREE.Group(); group.name = 'hub-garden'; g.wood(group, mats); g.leaves(group, mats);
   const dispose = () => { const seen = new Set(); group.traverse((o) => { if (!o.isMesh) return; for (const x of [o.geometry, o.material]) if (!seen.has(x)) { seen.add(x); x.dispose(); } if (o.isInstancedMesh) o.dispose(); }); };
   return { group, footprints: g.solids, dispose, info: { leaves: g.count, far: g.far, planters: g.planters.length, edgeTrees: g.edgeTrees } };

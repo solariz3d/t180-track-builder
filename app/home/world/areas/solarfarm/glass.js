@@ -5,14 +5,15 @@
 //     o   { chord, pitch: metres; axis: m from the ground to the turning axis; long: a table's length; full: the share of that length that is glass }
 //
 // EVERY SHAPE carries aPart (x: 1 it turns with the table, 0 it stands; y: on metal what it is made of, KIND; on glass a number of its own) and every table aTab
-// (x, z: its middle in own metres, y: the axis' height, w: its number, and after the point how much dust the road throws on it; below
-// 0 for a table that is held turned to the west for washing). A shape is written with x along the
+// (x, z: its middle in own metres, y: the axis' height, w: its number + STATE * its state (layout.js), and after
+// the point how much dust lies on it). A shape is written with x along the
 // row (south), y up from the axis, z west. The row frame is the world's own compass: south is world -z, west is world +x.
 //
 // NOTHING HERE SHIMMERS because no line is drawn thinner than a pixel: a line is given the share of the pixel it covers, and a pattern finer than two pixels its mean.
-import { A, B, MODULE, HELD } from './layout.js';
+import { A, B, MODULE, HELD, LAG, STOW } from './layout.js';
 
 export const KIND = { galvanised: 0, aluminium: 1, back: 2, black: 3, edge: 4, painted: 5 };
+export const STATE = 16384;  // the state's place in aTab.w: a 32-bit number keeps the dust to a hundredth up to state 3
 export const LIFT = 0.15;   // m: the glass over the turning axis
 
 // four seamless noises in one small picture, with its mips: far off it runs to its mean, so it cannot flicker either
@@ -33,7 +34,7 @@ export function makeStuff({ ctx, kit }) {
   const own = (u, y, v) => vec3(tab.x.add(u.mul(A[0])).add(v.mul(B[0])), y, tab.z.add(u.mul(A[1])).add(v.mul(B[1])));   // row metres round a table's middle -> own metres
 
   // no two trackers stop at quite the same turn: half a degree either way
-  const num = abs(tab.w), turnOf = select(tab.w.lessThan(0), float(HELD), tilt.add(hash(floor(num).add(11)).sub(0.5).mul(0.016))), turnV = varying(turnOf), cT = cos(turnOf), sT = sin(turnOf);
+  const num = tab.w, state = floor(num.div(STATE)), turnOf = select(state.greaterThan(2.5), float(STOW), select(state.greaterThan(1.5), float(LAG), select(state.greaterThan(0.5), float(HELD), tilt))).add(hash(floor(num).add(11)).sub(0.5).mul(0.016)), turnV = varying(turnOf), cT = cos(turnOf), sT = sin(turnOf);
   const place = Fn(() => { const p = positionGeometry, k = part.x, y = mix(p.y, p.y.mul(cT).sub(p.z.mul(sT)), k), z = mix(p.z, p.y.mul(sT).add(p.z.mul(cT)), k); return own(p.x, tab.y.add(y), z); });
   const nOf = varying(Fn(() => { const n = normalGeometry, k = part.x, y = mix(n.y, n.y.mul(cT).sub(n.z.mul(sT)), k), z = mix(n.z, n.y.mul(sT).add(n.z.mul(cT)), k); return vec3(z, y, n.x.negate()); })());
 
@@ -46,7 +47,7 @@ export function makeStuff({ ctx, kit }) {
     const seen = mix(mix(wall, C('hor'), 0.35), sky, smoothstep(0.03, 0.085, R.y.add(nz(vec2(R.x, R.z).mul(1.1)).g.sub(0.5).mul(0.05))));
     const H = normalize(V.add(toSun)), nh = dot(N, H).max(0), vh = dot(V, H).max(0), nl = dot(N, toSun).max(0), a2 = float(0.0081), q = nh.mul(nh).mul(a2.sub(1)).add(1), D = a2.div(q.mul(q)), k = 0.05;
     const sun = D.mul(float(0.25).div(nl.mul(1 - k).add(k).mul(face.mul(1 - k).add(k)))).mul(float(0.022).add(pow(float(1).sub(vh), float(5)).mul(0.9))).mul(nl).min(9);
-    return { env: seen.mul(F).mul(float(1).sub(dust.mul(0.9))), sun: C('sunCol').mul(U.oSun).mul(sun).mul(float(1).sub(dust.mul(0.7))) }; };
+    return { env: seen.mul(F).mul(float(1).sub(dust.mul(0.4))), sun: C('sunCol').mul(U.oSun).mul(sun).mul(float(1).sub(dust.mul(0.7))) }; };
 
   // ---- THE GLASS. q: metres (along the half table, up the module); id: the table's own number. Under the glass: 6 x 24 half cells, near black and blue, no two quite
   // alike; pale gaps, the cut corners' small diamonds, ten thin wires down each cell; the frame's lip round it. On it: a film of dust, thicker along the low edge
@@ -66,7 +67,7 @@ export function makeStuff({ ctx, kit }) {
     const lipX = every(x.sub(MODULE.w / 2 - MODULE.step / 2), MODULE.step, 0.036, f.x), dy = min(y, float(MODULE.l).sub(y)), lipY = float(0.012).add(f.y.mul(0.5)).sub(dy).div(f.y).clamp(0, 1).mul(float(0.012).div(f.y).min(1)), lip = max(lipX, lipY);
     const gapDark = every(x.sub((MODULE.w + MODULE.step) / 2), MODULE.step, 0.012, f.x);
     // the dust
-    const e1 = float(MODULE.l).sub(y), film = float(0.006).add(dirt.mul(0.06)).add(nz(q.mul(vec2(0.23, 0.31)).add(h.mul(0.37))).r.mul(0.034)).add(h2.mul(0.02));
+    const e1 = float(MODULE.l).sub(y), film = float(0.004).add(dirt.mul(0.52)).add(nz(q.mul(vec2(0.23, 0.31)).add(h.mul(0.37))).r.mul(0.034)).add(h2.mul(0.02));
     const edge = exp(e1.div(-0.045)).mul(0.62).add(exp(e1.div(-0.26)).mul(0.13)).add(exp(y.div(-0.03)).mul(0.36)).add(exp(min(x, float(MODULE.w).sub(x)).max(0).div(-0.018)).mul(0.22)).mul(nz(vec2(q.x.mul(1.7), id.mul(0.13))).b.mul(0.8).add(0.55));
     const near = smoothstep(0.03, 0.005, fm), w1 = nz(q.mul(0.83).add(vec2(id.mul(0.31), h))), w2 = nz(vec2(q.x.mul(1.9).add(h), q.y.mul(0.07).add(id.mul(0.17)))), w3 = nz(q.mul(0.37).add(id.mul(0.71)));
     const drop = nz(q.mul(0.92).add(vec2(h, id.mul(0.43)))).a, rings = smoothstep(0.11, 0.0, abs(drop.sub(0.60))).mul(0.7).add(smoothstep(0.55, 0.8, drop).mul(0.35)).mul(smoothstep(0.42, 0.72, w3.g)), runs = smoothstep(0.42, 0.85, w2.g.mul(0.55).add(w2.a.mul(0.45))).mul(smoothstep(0.05, 1.0, y.div(MODULE.l))).mul(smoothstep(0.25, 0.7, w3.r));
@@ -88,7 +89,7 @@ export function makeStuff({ ctx, kit }) {
     m.colorNode = Fn(() => { const P = positionWorld, N = normalize(nOf), l = byLamps(o, P, N), c = face(P, N, uv(), id.mul(4).add(k), dirt), lip = smoothstep(0.02, 0.012, min(uv().y, float(MODULE.l).sub(uv().y))); return ctx.light.fog(c.add(l.mul(mix(vec3(0.07, 0.07, 0.08), vec3(0.45), lip))), P); })(); return m; };
 
   // ---- the metal: aluminium, dulled galvanised steel, the modules' pale backs, black plastic, grey paint; the pile brown where it meets the ground ----
-  const metal = (o) => { const m = basic('metal'); m.positionNode = place(); const kind = varying(part.y), low = varying(Fn(() => tab.y.add(mix(positionGeometry.y, float(9), part.x)))()), rel = varying(Fn(() => { const p = positionGeometry; return vec2(mix(p.z, p.y.mul(sT).add(p.z.mul(cT)), part.x), mix(p.y, p.y.mul(cT).sub(p.z.mul(sT)), part.x)); })()), under = varying(smoothstep(0.156, 0.147, positionGeometry.y).max(float(1).sub(part.x)));
+  const metal = (o) => { const m = basic('metal'); m.positionNode = place(); const kind = varying(part.y), low = varying(Fn(() => mix(positionGeometry.y, float(9), part.x).add(o.axis))()), rel = varying(Fn(() => { const p = positionGeometry; return vec2(mix(p.z, p.y.mul(sT).add(p.z.mul(cT)), part.x), mix(p.y, p.y.mul(cT).sub(p.z.mul(sT)), part.x)); })()), under = varying(smoothstep(0.156, 0.147, positionGeometry.y).max(float(1).sub(part.x)));
     m.colorNode = Fn(() => { const P = positionWorld, N = normalize(nOf), is = (v) => step(abs(kind.sub(v)), 0.5), q = uv(), n = nz(q.mul(0.9)), n2 = nz(q.mul(6)), ao = attribute('color', 'vec4').r.mul(0.6).add(0.4);
       let alb = mix(vec3(0.33, 0.335, 0.34), vec3(0.44, 0.445, 0.45), n2.b).mul(n.r.mul(0.3).add(0.85)); alb = mix(alb, vec3(0.56, 0.565, 0.57), is(1)); alb = mix(alb, vec3(0.37, 0.48, 0.60).mul(n.r.mul(0.12).add(0.94)), is(2)); alb = mix(alb, vec3(0.022), is(3)); alb = mix(mix(alb, vec3(0.55, 0.55, 0.52), is(5)), vec3(0.16, 0.165, 0.175), is(4));
       alb = mix(alb, vec3(0.26, 0.105, 0.05), smoothstep(0.62, 0.78, n.g.add(n2.b.mul(0.2))).mul(0.45).mul(is(0)));   // rust, where the zinc has gone
@@ -111,7 +112,7 @@ export function makeStuff({ ctx, kit }) {
       const lightNow = amb.mul(air).add(sunE.mul(float(1).sub(cov))).add(sunE.mul(cov).mul(vec3(0.13, 0.095, 0.075))).div(amb.add(sunE).max(1e-4));
       const n = nz(P.xz.mul(0.043)), n2 = nz(P.xz.mul(0.31)), drip = every(v.sub(o.chord / 2 + 0.05), o.pitch, 0.5, f).add(every(v.add(o.chord / 2 + 0.05), o.pitch, 0.5, f)), green = drip.mul(step(0.45, hash(floor(id.abs()).add(41)))).mul(smoothstep(0.40, 0.66, nz(P.xz.mul(0.017)).a)).mul(smoothstep(0.46, 0.68, n.g.mul(0.5).add(n2.b.mul(0.55)))).min(1).mul(0.6);
       const scrub = smoothstep(0.50, 0.72, n.r.mul(0.5).add(n2.g.mul(0.5))).mul(0.34), wheel = every(v.sub(o.pitch / 2 + 0.85), o.pitch, 0.34, f).add(every(v.sub(o.pitch / 2 - 0.85), o.pitch, 0.34, f));
-      let tint = mix(vec3(1), vec3(0.62, 0.72, 0.84), smoothstep(0.03, 0.45, f)).mul(mix(vec3(1), vec3(0.66, 0.80, 0.60), green)); tint = tint.mul(mix(vec3(1), vec3(0.74, 0.93, 0.76), scrub.mul(float(1).sub(wheel)))).mul(float(1).add(wheel.mul(n2.g.mul(0.09))));
+      let tint = mix(vec3(1), vec3(0.62, 0.72, 0.84), smoothstep(0.03, 0.45, f)).mul(mix(vec3(1), vec3(0.76, 0.82, 0.70), green)); tint = tint.mul(mix(vec3(1), vec3(0.80, 0.88, 0.76), scrub.mul(float(1).sub(wheel)))).mul(float(1).add(wheel.mul(n2.g.mul(0.09))));
       return mix(vec3(1), lightNow.mul(tint), float(1).sub(ctx.light.haze(P))); })(); return m; };
 
   // ---- MANY ROWS SEEN FROM HIGH UP, where a row is no wider than a pixel or two and real ones would crawl. A level sheet over the row and half the aisle either side; at
@@ -120,7 +121,7 @@ export function makeStuff({ ctx, kit }) {
   const sheet = (o) => { const m = basic('sheet', { transparent: true, depthWrite: false }), P = positionWorld, id = varying(floor(num)), dirt = varying(fract(num)), at = varying(positionGeometry.x);
     m.positionNode = Fn(() => { const p = positionGeometry, q = own(p.x.mul(o.long), float(0), p.z.mul(o.pitch).add(sT.mul(LIFT))); return vec3(q.x, tab.y.add(cT.mul(LIFT)).max(eyeLift(q, 4).add(0.3)), q.z); })();
     const sees = Fn(() => { const d = P.sub(cameraPosition), sl = d.x.div(d.y.min(-0.001)), v = P.x.sub(ctx.place.x).sub(sin(turnV).mul(LIFT)); return vec2(share(v, halfOf(sl, o), o, max(fwidth(P.x), 1e-3)), cos(turnV).add(sin(turnV).mul(sl))); })();
-    m.colorNode = Fn(() => { const N = vec3(sin(turnV), cos(turnV), 0), V = normalize(cameraPosition.sub(P)), land = ctx.light.shadeOf(P), dust = float(0.082).add(dirt.mul(0.06)), r = mirror(N, V, dust);
+    m.colorNode = Fn(() => { const N = vec3(sin(turnV), cos(turnV), 0), V = normalize(cameraPosition.sub(P)), land = ctx.light.shadeOf(P), dust = float(0.045).add(dirt.mul(0.52)), r = mirror(N, V, dust);
       const lum = C('oAmb').mul(land.y).mul(N.y.mul(0.35).add(0.65)).add(C('sunCol').mul(U.oSun).mul(land.x).mul(dot(N, toSun).max(0))), alb = mix(vec3(0.031, 0.038, 0.066), vec3(0.50, 0.42, 0.35), dust), top = mix(alb.mul(lum).add(r.env).add(r.sun.mul(land.x)), vec3(0.47).mul(lum), 0.036).mul(0.99), back = vec3(0.2, 0.25, 0.3).mul(C('oAmb').mul(0.5).add(C('sunCol').mul(U.oSun).mul(toSun.y.max(0)).mul(vec3(0.2, 0.11, 0.063))));
       return ctx.light.fog(select(sees.y.greaterThan(0), top, back), P); })();
     m.opacityNode = sees.x.mul(o.full); return m; };

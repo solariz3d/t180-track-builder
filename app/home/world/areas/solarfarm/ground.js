@@ -12,22 +12,36 @@ export function makeGround({ ctx, kit, stuff }) {
   // the desert's own drifting sand (outside/desert.js), for what is made of it
   const sandOf = (P) => mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), TSL.mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5));
 
-  // ---- the ways: packed earth, two darker wheel lines each side of a paler crown; the main way broader and stonier. On the wash truck's rounds the tyres' print and the
-  // wet it left. aWay: metres from the middle, metres along, half the width, 1 on the main way ----
-  const wayMat = stuff.basic('way', { transparent: true, depthWrite: false }), w = attribute('aWay', 'vec4');
+  // ---- the ways: earth packed by years of wheels, darker where the service trucks go most, the main way stonier. On it a handful of passes, each a pair of wheels with a
+  // line of its own that wanders, crosses the others and fades out; sand has blown over them in sheets, and the tread's print is left only where a soft patch took it.
+  // aWay: metres from the middle, metres along, half the width, 1 on the main way. aSide: the way's left hand in the world (x, z), its own tone, where its noise starts ----
+  // a pass: how fast its line wanders, its row in the noise, how far it strays (share of the room there is), how deep it is
+  const PASSES = [[0.0023, 0.13, 0.26, 1], [0.0031, 0.41, 0.36, 0.9], [0.0019, 0.77, 0.7, 0.75], [0.0037, 0.59, 0.6, 0.65], [0.0052, 0.93, 1.0, 0.55]];
+  const wayMat = stuff.basic('way', { transparent: true, depthWrite: false }), w = attribute('aWay', 'vec4'), side = attribute('aSide', 'vec4');
   wayMat.positionNode = Fn(() => { const p = positionGeometry; return vec3(p.x, stuff.eyeLift(p, 1.0).add(p.y), p.z); })();
-  wayMat.colorNode = Fn(() => { const P = positionWorld, x = w.x, s = w.y, near = smoothstep(0.25, 0.04, fwidth(x)), wob = nz(vec2(s.mul(0.006), 0.3)).r.sub(0.5).mul(1.1), rut = (at, wide) => smoothstep(wide, wide * 0.3, abs(abs(x.sub(wob)).sub(at)));
-    const worn = max(rut(1.05, 0.5), rut(3.1, 0.55).mul(0.65).mul(step(5, w.z))).mul(nz(vec2(x.mul(0.2), s.mul(0.02))).g.mul(0.5).add(0.6)), stones = nz(P.xz.mul(1.1)).b, fine = nz(P.xz.mul(4.3)).b;
-    let alb = mix(vec3(0.60, 0.40, 0.27), vec3(0.47, 0.30, 0.195), worn.mul(0.8)).mul(stones.mul(0.16).add(0.92)).mul(mix(float(1), fine.mul(0.3).add(0.85), near));
-    alb = mix(alb, vec3(0.53, 0.43, 0.335).mul(stones.mul(0.3).add(0.85)), w.w.mul(float(0.75).sub(worn.mul(0.5))));
-    const tread = step(0.5, fract(s.mul(6.2).add(abs(x.sub(wob)).mul(5)))).mul(rut(1.05, 0.22)).mul(smoothstep(0.05, 0.012, fwidth(s))), wet = smoothstep(0.56, 0.72, nz(vec2(x.mul(0.07), s.mul(0.013))).r).mul(0.22);
-    return light.fog(light.lit(alb.mul(float(1).sub(tread.mul(0.10)).sub(wet)), vec3(0, 1, 0), P), P); })();
-  wayMat.opacityNode = Fn(() => smoothstep(1.0, 0.76, abs(w.x).div(w.z).add(nz(vec2(w.x.mul(0.05), w.y.mul(0.021))).b.sub(0.5).mul(0.34))).mul(0.94))();
-  { const pos = [], at = [], ix = []; for (const q of WAYS) { if (q.h || q.name === 'yard loop') continue; const [[ax, az], [bx, bz]] = q.p, l = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / l, tz = (bz - az) / l, half = q.w / 2 + 0.9, n = Math.max(1, Math.round(l / 40));
-      for (let i = 0; i <= n; i++) for (const c of [-1, 0, 1]) { pos.push(ax + tx * l * i / n - tz * c * half, 0.045, az + tz * l * i / n + tx * c * half); at.push(c * half, l * i / n, half, q.kind === 'main' ? 1 : 0); if (i && c < 1) { const o = pos.length / 3 - 1; ix.push(o - 3, o - 2, o, o - 2, o + 1, o); } } }
+  wayMat.colorNode = Fn(() => { const P = positionWorld, x = w.x, s = w.y, px = max(fwidth(x), 1e-3), near = smoothstep(0.25, 0.04, px), room = w.z.sub(1.9), wide = max(px.mul(0.8), 0.13), thin = float(0.13).div(wide);
+    const stones = nz(P.xz.mul(1.1)).b, fine = nz(P.xz.mul(4.3)).b, broad = nz(P.xz.mul(0.037)), loose = nz(P.xz.mul(0.19));
+    const blown = smoothstep(0.44, 0.66, nz(vec2(x.mul(0.055), s.mul(0.021).add(side.w))).b.mul(0.62).add(loose.g.mul(0.38)));
+    let dark = float(0), lean = float(0), heap = float(0), print = float(0);
+    PASSES.forEach(([f, row, stray, deep], k) => { const n = nz(vec2(s.mul(f).add(side.w), row)), mid = n.r.sub(0.5).mul(stray * 2).mul(room), off = x.sub(mid), d = abs(off).sub(0.84).add(loose.r.sub(0.5).mul(0.05)).add(fine.sub(0.5).mul(0.03)), q = d.div(wide), on = smoothstep(0.30, 0.52, nz(vec2(s.mul(f * 5).add(side.w), row + 0.21)).g).mul(deep).toVar(), e = exp(q.mul(q).mul(q).mul(q).mul(q.mul(q)).negate()).mul(thin).mul(on).toVar();
+      dark = dark.add(e); const lip = abs(q).sub(1.35).mul(3.2); heap = heap.add(exp(lip.mul(lip).negate()).mul(thin).mul(on)); lean = lean.add(q.mul(e).mul(off.sign()));
+      if (k < 3) print = print.add(e.mul(smoothstep(0.36, 0.64, abs(fract(s.mul([6.3, 7.1, 5.6][k]).add(abs(d).mul(k === 1 ? -5 : 5)).add(fine.mul(0.35))).sub(0.5)).mul(2)).sub(0.5))); });
+    const keep = float(1).sub(blown.mul(0.85)), soft = smoothstep(0.42, 0.56, nz(P.xz.mul(0.083)).r).mul(smoothstep(0.085, 0.03, fwidth(s)));
+    // where most wheels have gone the crust is packed and a little darker, out to a ragged edge
+    const packed = smoothstep(1.0, 0.25, abs(x.add(broad.r.sub(0.5).mul(3))).div(w.z)).mul(broad.g.mul(0.7).add(0.45)).mul(float(1).sub(blown.mul(0.6)));
+    let alb = mix(sandOf(P).mul(vec3(1.0, 1.02, 1.05)), vec3(0.505, 0.335, 0.225), packed.mul(0.95)); alb = mix(alb, vec3(0.53, 0.43, 0.335).mul(stones.mul(0.3).add(0.85)), w.w.mul(0.62).mul(float(1).sub(blown.mul(0.7))));
+    alb = alb.mul(stones.mul(0.18).add(0.91)).mul(mix(float(1), fine.mul(0.3).add(0.85), near)).mul(side.z);
+    alb = alb.mul(float(1).sub(dark.min(1.5).mul(0.15).mul(keep))).mul(float(1).add(heap.min(1).mul(0.16).mul(keep))).mul(float(1).add(print.mul(0.36).mul(soft).mul(keep)));
+    // the rut's own sides take the low sun or lose it
+    const tip = lean.mul(-0.30).mul(keep).mul(near), N = normalize(vec3(side.x.mul(tip), 1, side.y.mul(tip)));
+    return light.fog(light.lit(alb, N, P), P); })();
+  wayMat.opacityNode = Fn(() => smoothstep(1.0, 0.7, abs(w.x).div(w.z).add(nz(vec2(w.x.mul(0.05), w.y.mul(0.021).add(side.w))).b.sub(0.5).mul(0.4)).add(nz(positionWorld.xz.mul(0.31)).g.sub(0.5).mul(0.22))).mul(0.94))();
+  { const pos = [], at = [], by = [], ix = [], turn = ctx.place.heading * Math.PI / 180, hand = (tx, tz) => { const x = -tz, z = tx; return [x * Math.sin(turn) + z * Math.cos(turn), -x * Math.cos(turn) + z * Math.sin(turn)]; };
+    WAYS.forEach((q, k) => { q.tone = q.kind === 'main' ? 1 : /^perimeter/.test(q.name) ? 0.8 : 0.60 + (k * 0.618 % 1) * 0.16; }); for (const q of WAYS) { if (q.h || q.name === 'yard loop') continue; const [[ax, az], [bx, bz]] = q.p, l = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / l, tz = (bz - az) / l, half = q.w / 2 + 0.9, n = Math.max(1, Math.round(l / 40)), own = [...hand(tx, tz), q.tone, (WAYS.indexOf(q) * 0.381) % 1];
+      for (let i = 0; i <= n; i++) for (const c of [-1, 0, 1]) { pos.push(ax + tx * l * i / n - tz * c * half, 0.045, az + tz * l * i / n + tx * c * half); at.push(c * half, l * i / n, half, q.kind === 'main' ? 1 : 0); by.push(...own); if (i && c < 1) { const o = pos.length / 3 - 1; ix.push(o - 3, o - 2, o, o - 2, o + 1, o); } } }
     // the way up to the gate follows the land
-    { const land = ctx.land.local(ctx.place), half = APPROACH.w / 2 + 0.9, C = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]; let s = 0, first = true; APPROACH.p.forEach(([x, z], i) => { if (!i) return; const [u, v] = APPROACH.p[i - 1], l = Math.hypot(x - u, z - v), tx = (x - u) / l, tz = (z - v) / l, n = Math.ceil(l / 1.5); for (let k = first ? 0 : 1; k <= n; k++) { const px = u + (x - u) * k / n, pz = v + (z - v) * k / n; C.forEach((c, j) => { const X = px - tz * c * half, Z = pz + tx * c * half; pos.push(X, Math.max(land(X, Z), land(X, Z + 0.8), land(X, Z - 0.8)) + 0.07, Z); at.push(c * half, s + l * k / n, half, 0); if (!(first && !k) && j) { const o = pos.length / 3 - 1; ix.push(o - 10, o - 9, o - 1, o - 9, o, o - 1); } }); } first = false; s += l; }); }
-    const g = keep(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aWay', new THREE.Float32BufferAttribute(at, 4)); g.setIndex(ix); wayMat.side = THREE.DoubleSide;
+    { const land = ctx.land.local(ctx.place), half = APPROACH.w / 2 + 0.9, C = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]; let s = 0, first = true; APPROACH.p.forEach(([x, z], i) => { if (!i) return; const [u, v] = APPROACH.p[i - 1], l = Math.hypot(x - u, z - v), tx = (x - u) / l, tz = (z - v) / l, n = Math.ceil(l / 1.5); for (let k = first ? 0 : 1; k <= n; k++) { const px = u + (x - u) * k / n, pz = v + (z - v) * k / n; C.forEach((c, j) => { const X = px - tz * c * half, Z = pz + tx * c * half; pos.push(X, Math.max(land(X, Z), land(X, Z + 0.8), land(X, Z - 0.8)) + 0.07, Z); at.push(c * half, s + l * k / n, half, 0); by.push(...hand(tx, tz), 1, 0.07); if (!(first && !k) && j) { const o = pos.length / 3 - 1; ix.push(o - 10, o - 9, o - 1, o - 9, o, o - 1); } }); } first = false; s += l; }); }
+    const g = keep(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aWay', new THREE.Float32BufferAttribute(at, 4)); g.setAttribute('aSide', new THREE.Float32BufferAttribute(by, 4)); g.setIndex(ix); wayMat.side = THREE.DoubleSide;
     const m = new THREE.Mesh(g, wayMat); m.name = 'solarfarm-ways'; m.renderOrder = 0.3; m.frustumCulled = false; group.add(m); }
 
   // ---- gravel, in real stones: the yard's pale, the court's warmer ----

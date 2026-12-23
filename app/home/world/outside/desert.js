@@ -32,6 +32,7 @@ import { TODS, skyAt } from './sky.js';
 import * as LAND from './land.js';
 import { openPictures, makeSkin } from './landskin.js';
 import { PLANT, plantAt } from './plant.js';
+import { wildPlants } from '../hub/garden_wild.js';
 export { TODS, skyAt };
 const { Fn, float, vec2, vec3, uniform, positionWorld, positionWorldDirection, cameraPosition, normalize, normalWorld, normalLocal, normalGeometry, positionGeometry, dot, abs, floor, length,
   smoothstep, mix, pow, sin, sign, texture, hash, mx_noise_float, atan, exp, max, select, attribute, step, reflect } = TSL;
@@ -235,39 +236,9 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const yawOnly = (y) => Qn.setFromEuler(E.set(0, y, 0));
   const y0 = plant.y;   // the plant's level ground; everything else stands on the land's own height
 
-  // ---- creosote, olive to grey-green, darker toward the root ----
-  const shrubMat = basic(); shrubMat.side = THREE.DoubleSide;
-  shrubMat.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalGeometry), t = tone();
-    const alb = mix(vec3(0.24, 0.235, 0.115), vec3(0.38, 0.355, 0.19), t).mul(positionGeometry.y.mul(0.5).add(0.6));
-    return fog(lit(alb, N), P); })();
-  // near the hub the bush in sprays (never turned, so its own normals are the world's: a two-sided material would flip normalWorld on the backs)
-  const sprayMat = basic(); sprayMat.side = THREE.DoubleSide;
-  sprayMat.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalGeometry), t = tone(), y = positionGeometry.y;
-    const alb = mix(vec3(0.21, 0.23, 0.09), vec3(0.36, 0.36, 0.17), t).mul(length(positionGeometry).mul(0.95).add(0.3)).mul(y.mul(0.25).add(0.85));
-    return fog(lit(alb, N), P); })();
-  const isNear = (p) => Math.hypot(p[0], p[1]) < SPRAY_R, nearBush = list.creosote.filter(isNear), farBush = list.creosote.filter((p) => !isNear(p));
-  [sprayGeo(R), sprayGeo(R), sprayGeo(R), sprayGeo(R)].forEach((g, k) => { const L = nearBush.filter((_, i) => i % 4 === k);
-    if (L.length) instanced(g, sprayMat, L, (i) => { const [x, z, h, w] = L[i]; Pv.set(x, yAt(x, z) - 0.04, z); Qn.identity(); Sv.set(w, h, w); }, `desert-bush-${k}`); });
-  [shrubGeo(R), shrubGeo(R), shrubGeo(R)].forEach((g, k) => { const L = farBush.filter((_, i) => i % 3 === k);
-    instanced(g, shrubMat, L, (i) => { const [x, z, h, w, yaw] = L[i]; Pv.set(x, yAt(x, z) - 0.04, z); Qn.identity(); Sv.set(w, h, w * (0.8 + 0.4 * ((i * 0.618) % 1))); }, `desert-creosote-${k}`); });
-
-  // ---- boulders: two shapes, the walls' red rock, weathered; and the fallen blocks at the walls' feet ----
-  const rockMat = basic();
-  rockMat.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), t = tone();
-    const alb = mix(vec3(0.44, 0.19, 0.10), vec3(0.62, 0.34, 0.21), t).mul(mx_noise_float(P.mul(1.7)).mul(0.12).add(0.94));
-    return fog(lit(alb, N), P); })();
-  [rockGeo(R), rockGeo(R)].forEach((g, k) => { const L = list.boulder.filter((_, i) => i % 2 === k);
-    instanced(g, rockMat, L, (i) => { const [x, z, h, w, d, yaw] = L[i]; Pv.set(x, yAt(x, z) - 0.04, z); yawOnly(yaw); Sv.set(w, h, d); }, `desert-boulder-${k}`);
-    const F = list.rubble.filter((_, i) => i % 2 === k);
-    instanced(g, rockMat, F, (i) => { const [x, z, h, w, d, yaw] = F[i]; Pv.set(x, yAt(x, z) - h * 0.2, z); yawOnly(yaw); Sv.set(w, h, d); }, `desert-rubble-${k}`); });
-
-  // ---- Joshua trees: four shapes; bark grey-brown, the heads dark olive ----
-  const joshMat = basic();
-  joshMat.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), t = tone(), leaf = attribute('aKind', 'float');
-    const alb = mix(mix(vec3(0.3, 0.26, 0.2), vec3(0.38, 0.33, 0.26), t), mix(vec3(0.2, 0.25, 0.1), vec3(0.28, 0.32, 0.14), t), leaf);
-    return fog(lit(alb, N), P); })();
-  [joshuaGeo(R), joshuaGeo(R), joshuaGeo(R), joshuaGeo(R)].forEach((g, k) => { const L = list.joshua.filter((j) => j[4] % 4 === k);
-    instanced(g, joshMat, L, (i) => { const [x, z, h, yaw] = L[i]; Pv.set(x, yAt(x, z) - 0.05, z); yawOnly(yaw); Sv.set(h, h, h); }, `desert-joshua-${k}`); });
+  // ---- the wild plants, the stones and the fallen rock (hub/garden_wild.js) ----
+  const inFence = (x, z) => Math.hypot(x - plant.x, z - plant.z) < plant.r + 27, stands = (x, z) => !inFence(x, z) && (Math.hypot(x, z) > LAND.PATH.r1 || Math.abs(LAND.pathOff(x, z)) > LAND.PATH.half + 1.5) && land.normalAt(x, z)[1] > 0.9 && !taken(x, z);
+  wildPlants({ seed, keep, list, stands, land, yAt, light: { U, lit, fog, shadeOf }, basic, group, tiles, geos, owned });
 
   // ---- the plant: the tower, the receiver near its top (bright while the sun is up), a red light over it by night ----
   const [towerH] = S.m('tower', 'h'), [recH] = S.m('tower', 'receiver'), [footR] = S.m('tower', 'foot'), [topR] = S.m('tower', 'top');

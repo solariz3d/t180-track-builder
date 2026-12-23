@@ -1,0 +1,103 @@
+// app/home/world/hub/garden_wild.js: THE DESERT'S OWN PLANTS AND STONES, drawn: creosote, bursage and dry grass in stands with bare ground between, a few
+// Joshua trees, stones in drifts and the fallen blocks at the walls' feet. Their places and shapes are garden_wild_grow.js's.
+//
+//   wildPlants({ seed, keep, list, stands, land, yAt, light, basic, group, tiles, geos, owned })
+//     list      outside/scatter.js's lists      stands(x, z)  may something grow here      land.normalAt, yAt(x, z)  the ground
+//     light     { U, lit(albedo, normal, P), fog(colour, P), shadeOf(P) }, the desert's own            basic()  a node material without an environment
+//     group     takes every mesh; tiles takes the far tiles ({ im, idx }), which the desert culls and clears under what is built; geos and owned take what to dispose
+//
+// NEAR AND FAR. Every plant and stone stands in the far tiles, a few cuttings each. Within NEAR metres of the eye the far one folds away and a full one stands in its
+// place, out of one mesh to a kind that is filled again as the eye moves; over the last BLEND metres the two fade through each other, so nothing jumps. The full
+// ones also throw shade on the sand. Pebbles are drawn near only.
+import * as THREE from '../../../vendor/three/build/three.webgpu.js';
+import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { rng, tilesOf } from '../outside/scatter.js';
+import { grainOf } from '../kit/surface.js';
+import { sites, atlas, scrubShape, joshuaShape, rockShape } from './garden_wild_grow.js';
+const { Fn, float, vec2, vec3, uv, texture, attribute, positionWorld, positionLocal, positionGeometry, cameraPosition, normalWorld, normalWorldGeometry, normalize, dot, abs, length, smoothstep, mix, pow, select, mx_noise_float } = TSL;
+
+export const NEAR = 175, BLEND = 22, STEP = 12, CELL = 48;   // m: the full plants' reach; how long the change takes; how far the eye goes before they are gathered again; the side of the squares they are looked up by
+export const SANDSTONE = { size: 2.5, mean: [0.1946, 0.0869, 0.0379] };   // its row in assets/kit/surfaces.json
+
+export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, light, basic, group, tiles, geos, owned }) {
+  const { U, lit, fog, shadeOf } = light, C = (k) => vec3(U[k]), toSun = vec3(U.toSun), at = sites({ seed, list, keep, stands }), R = rng(seed + 402);
+  const cut = atlas(), pic = new THREE.DataTexture(cut.data, cut.size, cut.size, THREE.RGBAFormat, THREE.UnsignedByteType); pic.mipmaps = cut.mips; pic.generateMipmaps = false; pic.magFilter = THREE.LinearFilter; pic.minFilter = THREE.LinearMipmapLinearFilter; pic.anisotropy = 4; pic.needsUpdate = true; owned.push(pic);
+  const grain = grainOf({ base: new URL('../assets/kit/', import.meta.url), table: { sandstone: SANDSTONE }, name: 'sandstone' }); owned.push(grain); grain.ready.catch((e) => console.error(`the desert's stones keep a plain colour: ${e.message}`));
+
+  // aSeat: where the plant stands, and its own tone. What it is asked: how far off, from the eye that draws
+  const seat = attribute('aSeat', 'vec4'), off = length(seat.xyz.sub(cameraPosition)), nearK = smoothstep(NEAR, NEAR - BLEND, off);
+  const dress = (m, near) => { m.alphaToCoverage = true; if (!near) m.positionNode = Fn(() => select(off.lessThan(NEAR - BLEND), vec3(0, -1e5, 0), positionLocal))(); return near ? nearK : float(1).sub(nearK); };
+
+  // ---- leaf, twig and blade: cut from the picture, lit as one round bush, darker inside, warm where the sun comes through ----
+  const leafMat = (near) => { const m = basic(), k = dress(m, near), q = uv(), solid = q.x.lessThan(0); m.side = THREE.DoubleSide; m.name = near ? 'wild-green-near' : 'wild-green-far';
+    const t4 = texture(pic, q.max(0)); m.opacityNode = Fn(() => select(solid, float(1), t4.a).mul(k))();
+    m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorldGeometry), t = seat.w, B = attribute('aBark', 'vec4'), L = attribute('aLeaf', 'vec3');
+      const aged = mix(vec3(0.86, 0.9, 0.86), vec3(1.16, 1.06, 0.98), t), own = select(solid, L, mix(B.xyz, L, t4.r).mul(t4.g.mul(0.75).add(0.42))).mul(aged), dusty = mix(own, vec3(0.5, 0.33, 0.21), smoothstep(0.2, 0.0, positionGeometry.y).mul(0.18));
+      const through = pow(dot(normalize(P.sub(cameraPosition)), toSun).max(0), float(3)).mul(t4.r).mul(select(solid, float(0), float(0.4)));
+      return fog(lit(dusty, normalize(N.add(toSun.mul(0.45)))).mul(B.w.mul(0.72).add(0.34)).add(lit(own.mul(vec3(1.3, 1.15, 0.6)), toSun).mul(through)), P); })(); return m; };
+  // ---- stone: the walls' own sandstone, laid on from three sides, crusted dark on top, sand gathered at its foot ----
+  const stoneMat = (near) => { const m = basic(), k = dress(m, near); m.name = near ? 'wild-stone-near' : 'wild-stone-far'; m.opacityNode = k;
+    m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), t = seat.w, w0 = pow(abs(N), vec3(4)), w = w0.div(w0.x.add(w0.y).add(w0.z)), g = near ? grain.at(P.zy).mul(w.x).add(grain.at(P.xz).mul(w.y)).add(grain.at(P.xy).mul(w.z)) : vec3(1);
+      const n = mx_noise_float(P.mul(2.3)), fine = near ? mx_noise_float(P.mul(9)) : float(0), bed = mx_noise_float(vec3(3, P.y.mul(7).add(n.mul(0.6)), t.mul(40)));
+      let alb = mix(vec3(0.42, 0.18, 0.10), vec3(0.58, 0.29, 0.17), t).mul(g).mul(n.mul(0.16).add(bed.mul(0.12)).add(1)); alb = mix(alb, vec3(0.25, 0.115, 0.075), smoothstep(-0.1, 0.5, n.add(fine.mul(0.3))).mul(smoothstep(-0.2, 0.6, N.y)).mul(0.45));
+      alb = mix(alb, vec3(0.60, 0.33, 0.20), smoothstep(0.3, 0.02, positionGeometry.y.add(n.mul(0.12))).mul(0.75)); alb = mix(alb, vec3(0.62, 0.36, 0.22), smoothstep(0.8, 1.0, N.y).mul(smoothstep(0, 0.4, fine.sub(n))).mul(0.5));
+      const thrown = alb.mul(vec3(0.5, 0.27, 0.16)).mul(C('sunCol')).mul(U.oSun).mul(toSun.y.max(0)).mul(shadeOf(P).x).mul(N.y.negate().mul(0.5).add(0.5)).mul(0.45);   // the sunlit sand lights what faces it
+      return fog(thrown.add(lit(alb, normalize(N.add(vec3(fine, bed.mul(0.5), n).mul(near ? 0.16 : 0))))).mul(smoothstep(-0.05, 0.35, positionGeometry.y).mul(0.35).add(0.65)), P); })(); return m; };
+  const green = [leafMat(false), leafMat(true)], stone = [stoneMat(false), stoneMat(true)];
+
+  const kinds = [
+    { name: 'creosote', rows: at.creosote, mat: green, far: scrubShape('creosote', R, 7), near: [0, 1, 2].map(() => scrubShape('creosote', R, 26)), sink: 0.03, shade: 0.62 },
+    { name: 'bursage', rows: at.bursage, mat: green, far: scrubShape('bursage', R, 5), near: [0, 1, 2].map(() => scrubShape('bursage', R, 30)), sink: 0.03, shade: 0.85 },
+    { name: 'grass', rows: at.grass, mat: green, far: scrubShape('grass', R, 3), near: [0, 1].map(() => scrubShape('grass', R, 8)), sink: 0.02, shade: 0.4 },
+    { name: 'joshua', rows: at.joshua, mat: green, far: joshuaShape(R, false), near: null, sink: 0.05, shade: 0.75, thin: 0.55 },
+    { name: 'stone', rows: [...at.boulder, ...at.rubble.map((r) => ({ ...r, deep: true }))], mat: stone, far: rockShape(R, 1), near: [0, 1, 2].map(() => rockShape(R, 9)), sink: 0, shade: 1 },
+    { name: 'pebble', rows: at.pebble, mat: stone, far: null, near: [0, 1].map(() => rockShape(R, 3)), sink: 0, shade: 0.9 },
+  ];
+  // a near tree and its far one must be the same tree, so each is grown twice from one seed
+  { const j = kinds[3], one = (s, near) => joshuaShape(rng(s), near), seeds = [seed + 500, seed + 501, seed + 502, seed + 503]; j.near = seeds.map((s) => one(s, true)); j.fars = seeds.map((s) => one(s, false)); }
+
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), T = new THREE.Quaternion(), P0 = new THREE.Vector3(), S0 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), N0 = new THREE.Vector3();
+  const near = [], cells = new Map(), key = (i, j) => i * 100003 + j;
+  const seatOf = (r) => { const y = yAt(r.x, r.z) - (r.deep ? r.h * 0.12 : 0); r.y = y; return y; };
+  for (const k of kinds) { k.rows.forEach((r) => { const y = seatOf(r); N0.set(...land.normalAt(r.x, r.z)); r.gx = -N0.x / N0.y; r.gz = -N0.z / N0.y; Q.setFromAxisAngle(UP, r.yaw); if (k.mat === stone) Q.premultiply(T.setFromUnitVectors(UP, N0)); r.m = M.compose(P0.set(r.x, y - k.sink, r.z), Q, S0.set(r.w, r.h, r.d)).clone(); });
+    // the far tiles, in as many shapes as the near ones where they must match
+    const shapes = k.fars || (k.far ? [k.far] : []); if (k.fars && k.far) k.far.dispose();
+    shapes.forEach((shape, s) => { const rows = shapes.length > 1 ? k.rows.filter((_, i) => i % shapes.length === s) : k.rows; geos.push(shape); if (!rows.length) return;
+      tilesOf(rows.map((r) => [r.x, r.z])).forEach((idx, t) => { const g = new THREE.BufferGeometry(), a = new Float32Array(idx.length * 4); for (const [n, q] of Object.entries(shape.attributes)) g.setAttribute(n, q); if (shape.index) g.setIndex(shape.index); geos.push(g);
+        const im = new THREE.InstancedMesh(g, k.mat[0], idx.length); idx.forEach((i, j) => { const r = rows[i]; im.setMatrixAt(j, r.m); a.set([r.x, r.y, r.z, r.tone], j * 4); r.im = im; r.j = j; }); g.setAttribute('aSeat', new THREE.InstancedBufferAttribute(a, 4)); im.name = `wild-${k.name}-${s}-${t}`; group.add(im); tiles.push({ im, idx }); }); });
+    // the near ones: a mesh to a shape, as large as the fullest place could need
+    k.near.forEach((shape, s) => { const e = { k, shape, rows: k.rows.filter((_, i) => i % k.near.length === s), by: new Map() }; e.rows.forEach((r) => { const c = key(Math.floor(r.x / CELL), Math.floor(r.z / CELL)); if (!e.by.has(c)) e.by.set(c, []); e.by.get(c).push(r); }); near.push(e); }); }
+  const reach = NEAR + STEP, span = Math.ceil(reach / CELL);
+  for (const e of near) { let most = 1; const full = [...e.by].map(([c, l]) => [Math.round(c / 100003), c - 100003 * Math.round(c / 100003), l.length]), n = new Map(full.map(([i, j, q]) => [key(i, j), q]));
+    for (const [i, j] of full) { let q = 0; for (let a = -span; a <= span; a++) for (let b = -span; b <= span; b++) q += n.get(key(i + a, j + b)) || 0; most = Math.max(most, q); }
+    const g = e.shape; geos.push(g); e.cap = most; e.seat = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4); e.seat.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aSeat', e.seat);
+    e.im = new THREE.InstancedMesh(g, e.k.mat[1], most); e.im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); e.im.instanceMatrix.array.fill(0); e.im.count = 1; e.im.frustumCulled = false; e.im.name = `wild-near-${e.k.name}`; group.add(e.im); }
+
+  // ---- their shade on the sand: a sheet from each foot away from the sun, ragged as the bush is, laid on by multiplying so the sand's own grain stays ----
+  const total = near.reduce((n, e) => n + e.cap, 0), sheet = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), size = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4), lean = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4), foot = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4); geos.push(sheet);
+  for (const [n, a] of [['aSeat', foot], ['aSize', size], ['aLean', lean]]) { a.setUsage(THREE.DynamicDrawUsage); sheet.setAttribute(n, a); }   // aSize: width, height, how dark, which kind (1 stone); aLean: the ground's slope in x and z, and a random
+  const sm = basic(); Object.assign(sm, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, side: THREE.DoubleSide, name: 'wild-shade' });
+  const Z = attribute('aSize', 'vec4'), G = attribute('aLean', 'vec4'), flat = length(toSun.xz).max(1e-3), run = Z.y.mul(flat.div(toSun.y.max(0.02))).min(Z.y.mul(6)), long = run.add(Z.x), q0 = positionGeometry.xz.add(0.5);   // q0.x across, q0.y from the sunny side to the far one
+  sm.positionNode = Fn(() => { const d = toSun.xz.div(flat).negate(), s = vec2(d.y.negate(), d.x), h = s.mul(q0.x.sub(0.5).mul(Z.x).mul(1.3)).add(d.mul(q0.y.mul(long).sub(Z.x.mul(0.5)))); return vec3(seat.x.add(h.x), seat.y.add(h.x.mul(G.x)).add(h.y.mul(G.y)).add(off.mul(0.0014)).add(0.025), seat.z.add(h.y)); })();
+  sm.colorNode = Fn(() => { const P = positionWorld, along = q0.y.mul(long), side = q0.x.sub(0.5).mul(2.6), half = Z.x.mul(0.5), e = max0(along.sub(half)).sub(max0(along.sub(half).sub(run))), past = along.sub(half).sub(e).div(half), body = length(vec2(side, past)), far = e.div(run.max(0.01));
+    const holes = mx_noise_float(vec3(P.xz.mul(9), G.z.mul(50))).mul(0.5).add(mx_noise_float(vec3(P.xz.mul(23), 3)).mul(0.35)), soft = mix(float(0.12), float(0.5), far), edge = select(Z.w.greaterThan(0.5), body, body.add(holes.mul(0.75)));
+    const k = smoothstep(float(1).add(soft.mul(0.4)), float(1).sub(soft), edge).mul(Z.z).mul(mix(float(1), float(0.6), far)).mul(smoothstep(0.01, 0.07, toSun.y)), under = smoothstep(0.75, 0.1, length(vec2(side, along.sub(half).div(half)))).mul(0.3).mul(Z.z);
+    const all = lit(vec3(1), vec3(0, 1, 0), P), amb = C('oAmb').mul(shadeOf(P).y).mul(0.95);   // the light left over the light there: under the rock or the building, where the sun is gone already, nothing is taken twice
+    return mix(vec3(1), amb.div(all.max(1e-4)).min(1), k.mul(nearK)).mul(float(1).sub(under.mul(nearK))); })();
+  function max0(x) { return x.max(0); }
+  const shade = new THREE.InstancedMesh(sheet, sm, total); shade.frustumCulled = false; shade.count = 1; shade.name = 'wild-shade'; shade.renderOrder = 1; group.add(shade);
+
+  // ---- the near set follows the eye. Asked by the shade's own draw, whichever camera draws it; a small picture's camera (a mirror's, a shadow's) is not followed ----
+  let last = null; const seen = (camera) => { if (!camera || !camera.isPerspectiveCamera || (camera.parent && camera.parent.isCubeCamera)) return; const e = camera.matrixWorld.elements, x = e[12], z = e[14]; if (last && Math.hypot(x - last[0], z - last[1]) < STEP) return; last = [x, z]; gather(x, z); };
+  const gather = (x, z) => { let n = 0; const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);
+    for (const e of near) { let c = 0; const A = e.im.instanceMatrix.array, B = e.seat.array;
+      for (let i = ci - span; i <= ci + span; i++) for (let j = cj - span; j <= cj + span; j++) for (const r of e.by.get(key(i, j)) || []) { if (Math.hypot(r.x - x, r.z - z) > reach || c >= e.cap) continue;
+        if (r.im && r.im.instanceMatrix.array[r.j * 16 + 5] === 0 && r.im.instanceMatrix.array[r.j * 16] === 0) continue;   // cleared under something built
+        A.set(r.m.elements, c * 16); B[c * 4] = r.x; B[c * 4 + 1] = r.y; B[c * 4 + 2] = r.z; B[c * 4 + 3] = r.tone; c++;
+        foot.array.set([r.x, r.y, r.z, r.tone], n * 4); size.array.set([Math.max(r.w, r.d) * (e.k.thin || 0.95), r.h, e.k.shade, e.k.mat === stone ? 1 : 0], n * 4); lean.array.set([r.gx, r.gz, r.tone, 0], n * 4); n++; }
+      e.im.count = Math.max(1, c); if (!c) A.fill(0, 0, 16); e.im.instanceMatrix.needsUpdate = true; e.seat.needsUpdate = true; }
+    if (!n) size.array.fill(0, 0, 4); shade.count = Math.max(1, n); foot.needsUpdate = size.needsUpdate = lean.needsUpdate = true; };
+  near[0].im.onBeforeRender = (_r, _s, camera) => seen(camera); gather(0, 0); last = null;
+  const tri = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
+  return { counts: Object.fromEntries(Object.entries(at).map(([k, l]) => [k, l.length])), farTris: Math.round(kinds.reduce((n, k) => n + (k.fars || (k.far ? [k.far] : [])).reduce((m, g, _, a) => m + tri(g) * k.rows.length / a.length, 0), 0)), nearTris: Math.round(near.reduce((n, e) => n + tri(e.shape) * e.cap, 0)) };
+}

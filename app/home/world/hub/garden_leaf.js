@@ -6,12 +6,13 @@
 //     G.groups                  Map name -> rows; a row is one leaf: x y z, normal, tip, width, length, kind (0 ovate, 1 strap, 2 heart), tone (over 1: a dry country's, 1 dark to 2 pale), open (0 deep in the bush, 1 at its skin)
 //     G.wood                    the trees' limbs: { a, b, r0, r1 } from a to b, thick to thin
 //   place(a, R, y)              the frame standing at angle a, R from the centre, y up
-//   leafMaterial(mats)          cut to its outline in the shader, lit by the room's sun and sky from both sides
+//   leafMaterial(mats, spots)   cut to its outline in the shader, lit by the room's sun and sky from both sides; spots: [{ r, y, k }] the beds (radius, height) with
+//                               small lamps in them after dark, k how strong
 //   leafMeshes(groups, mat)     a THREE.LOD to each group: every leaf near to, fewer and bigger ones past `far` metres (thinOf: how many, by the group's name)
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { SUN_I, fallTo } from './sun.js';
-const { Fn, If, Discard, float, vec2, vec3, uv, positionWorld, cameraPosition, normalize, dot, abs, fract, sin, length, smoothstep, mix, pow, hash, max, min, select, attribute, step, fwidth } = TSL;
+const { Fn, If, Discard, float, vec2, vec3, uv, positionWorld, cameraPosition, normalize, dot, abs, fract, sin, length, smoothstep, mix, pow, hash, max, min, select, attribute, step, fwidth, atan, mx_noise_float } = TSL;
 
 // Against shimmer: the scene pass is drawn with SAMPLES samples (world.js reads the theme's `samples`), so a leaf's cut is alpha-to-coverage, with no hard
 // edge to crawl in a glide. 0 is a hard cut
@@ -37,13 +38,13 @@ export function grower(seed) {
   const grass = (M, c, n, len = 1, tone = [0.3, 1]) => { for (let i = 0; i < n; i++) {
     const d = V3((r() - 0.5) * 1.3, 1 + r() * 0.7, (r() - 0.5) * 1.3).normalize(), ln = (0.35 + r() * 0.45) * len, p = V3(c.x + (r() - 0.5) * 0.15, c.y, c.z + (r() - 0.5) * 0.15), nrm = d.clone().cross(V3(r() - 0.5, 0, r() - 0.5)).normalize();
     leaf(p.applyMatrix4(M), nrm.transformDirection(M), d.transformDirection(M), (0.03 + r() * 0.025) * Math.sqrt(len), ln, 1, tone[0] + r() * (tone[1] - tone[0]), 0.5 + r() * 0.5); } };
-  // a vine along a polyline, leaves alternating along it, smaller toward its end
+  // a vine along a polyline: leaves to either side in twos and threes, a tangle where it leaves the bed, thinning and smaller toward its end
   const strand = (M, pts, kind, size, gap) => {
     let tot = 0; const seg = []; for (let i = 1; i < pts.length; i++) { const l = pts[i].distanceTo(pts[i - 1]); seg.push(l); tot += l; }
-    for (let a = 0, k = 0; a < tot; a += gap * (0.7 + r() * 0.6), k++) {
+    for (let a = 0, k = 0; a < tot; a += gap * (0.7 + r() * 0.6), k++) for (let q = 1 + Math.floor(r() * (2.7 - 1.7 * a / tot)); q > 0; q--) {
       let s = a, i = 0; while (i < seg.length - 1 && s > seg[i]) s -= seg[i++];
       const p = pts[i].clone().lerp(pts[i + 1], Math.min(1, s / seg[i])), dir = pts[i + 1].clone().sub(pts[i]).normalize(), side = V3(dir.z, 0, -dir.x).multiplyScalar(k % 2 ? 1 : -1).add(rnd3(0.6)), ln = size * (1 - 0.5 * a / tot) * (0.75 + r() * 0.5);
-      leaf(p.add(side.clone().multiplyScalar(0.05)).applyMatrix4(M), V3(0, 0, k % 3 ? -1 : 1).add(rnd3(1.6)).transformDirection(M), side.add(V3(0, -0.6, 0)).transformDirection(M), ln * (kind === 2 ? 0.85 : 0.6), ln, kind, r(), 0.55 + r() * 0.45); } };
+      leaf(p.add(side.clone().multiplyScalar(0.03 + r() * (0.1 - 0.06 * a / tot))).applyMatrix4(M), V3(0, 0, k % 3 ? -1 : 1).add(rnd3(1.6)).transformDirection(M), side.add(V3(0, -0.6, 0)).transformDirection(M), ln * (kind === 2 ? 0.85 : 0.6), ln, kind, r(), 0.55 + r() * 0.45); } };
   // a dry country's rosette: stiff blades from one point, the outer ones lying lower
   const rosette = (M, c, n, len, tone = [1, 2]) => { for (let i = 0; i < n; i++) { const a = i * 2.39996 + r() * 0.3, k = Math.sqrt((i + 0.5) / n), up = 1.25 - 1.05 * k, d = V3(Math.cos(a), up, Math.sin(a)).normalize(), across = V3(-Math.sin(a), 0, Math.cos(a));
     leaf(V3(c.x, c.y, c.z).applyMatrix4(M), d.clone().cross(across).add(rnd3(0.2)).transformDirection(M), d.transformDirection(M), len * (0.055 + r() * 0.025), len * (0.75 + r() * 0.4), 1, tone[0] + r() * (tone[1] - tone[0]), 0.55 + 0.45 * k); } };
@@ -72,21 +73,25 @@ const covOf = (e) => e.div(fwidth(e).max(1e-5)).add(0.5).clamp(0, 1).div(cardOf(
 // a leaf's shadow is its oval, not its card (the sun's picture reads userData.shadowCut)
 const shadowCut = () => { const p = uv(), x = p.x.sub(0.5).abs().mul(2); return pow(sin(p.y.mul(Math.PI)).max(0), float(0.8)).sub(x); };
 
-export function leafMaterial(mats) {
-  const { sun, basic } = mats, { sunVis, facing, haze, skyLight, bounce, sunCol, toSun, uFill } = sun, m = basic();
+export function leafMaterial(mats, spots = []) {
+  const { sun, basic } = mats, { sunVis, facing, haze, skyLight, bounce, sunCol, toSun, uFill, uDay } = sun, m = basic();
   if (SAMPLES) { m.alphaToCoverage = true; m.opacityNode = Fn(() => covOf(cutOf()))(); }
   m.colorNode = Fn(() => {
     const a = attribute('aLeaf', 'vec4'), tone = a.y, ao = a.z, sd = a.w, kind = a.x, p = uv(), x = p.x.sub(0.5).abs().mul(2), y = p.y, e = cutOf();
     If(SAMPLES ? covOf(e).lessThanEqual(0) : e.lessThan(0), () => { Discard(); });
     const P = positionWorld, Nn = facing(P);
-    const base = mix(mix(vec3(0.012, 0.03, 0.012), vec3(0.04, 0.062, 0.02), tone), vec3(0.07, 0.06, 0.022), step(0.93, tone).mul(0.7)),   // dark, low-saturation greens, a few yellowing
+    const kin = mx_noise_float(vec3(P.x.mul(0.42), P.y.mul(0.5), P.z.mul(0.42))), dusty = mx_noise_float(P.mul(vec3(9, 9, 9))).mul(0.5).add(0.5);   // one bush is olive, the next grey, the next deep green
+    const base0 = mix(mix(vec3(0.012, 0.03, 0.012), vec3(0.04, 0.062, 0.02), tone), vec3(0.07, 0.06, 0.022), step(0.93, tone).mul(0.7)), base = mix(base0, vec3(dot(base0, vec3(0.3, 0.6, 0.1))).mul(mix(vec3(1.25, 1.1, 0.55), vec3(0.98, 1.06, 0.86), smoothstep(-0.3, 0.3, kin))), smoothstep(0.05, 0.4, abs(kin)).mul(0.5).add(0.22)),   // dark, low-saturation greens, a few yellowing
       dry = mix(vec3(0.075, 0.088, 0.042), vec3(0.2, 0.2, 0.105), tone.sub(1).clamp(0, 1));   // and the desert's own: grey, pale, half straw
-    const blue = select(kind.lessThan(1.5), float(1), float(0.85)), vein = float(1).add(fallTo(0.0, 0.06, x).mul(0.35)).add(fallTo(0.0, 0.03, abs(fract(y.mul(7).add(x.mul(2.2))).sub(0.5))).mul(0.08));
-    const alb = select(tone.greaterThan(1), dry, base).mul(vein).mul(mix(0.6, 1.0, y)).mul(vec3(1, 1, blue)), vis = sunVis(P, false), dap = smoothstep(0.35, 0.75, ao.add(hash(sd.mul(91)).sub(0.5).mul(0.6)));
+    const blue = select(kind.lessThan(1.5), float(1), float(0.85)), vein = float(1).add(fallTo(0.0, 0.05, x).mul(0.35)).add(fallTo(0.0, 0.07, abs(fract(y.mul(7).sub(x.mul(1.7))).sub(0.5))).mul(0.14)).mul(dusty.mul(0.24).add(0.88));
+    const alb = mix(select(tone.greaterThan(1), dry, base).mul(vein).mul(mix(0.6, 1.0, y)).mul(vec3(1, 1, blue)), vec3(0.17, 0.125, 0.085), Nn.y.max(0).mul(dusty).mul(0.16)), vis = sunVis(P, false), dap = smoothstep(0.35, 0.75, ao.add(hash(sd.mul(91)).sub(0.5).mul(0.6)));
     const front = dot(Nn, toSun).max(0), back = dot(Nn, toSun.negate()).max(0);
-    const sunL = sunCol.mul(SUN_I).mul(vis).mul(dap).mul(alb.mul(front).add(alb.mul(vec3(2.2, 3.0, 0.9)).add(vec3(0.012, 0.02, 0.0)).mul(back).mul(0.55)));
+    const sunL = sunCol.mul(SUN_I).mul(vis).mul(dap).mul(alb.mul(front).add(alb.mul(select(tone.greaterThan(1), vec3(1.25, 1.15, 0.7), vec3(2.0, 2.35, 0.8))).add(vec3(0.010, 0.013, 0.0)).mul(back).mul(0.55)));
     const sheen = pow(float(1).sub(abs(dot(Nn, normalize(cameraPosition.sub(P))))), float(4)).mul(0.03).mul(uFill);
-    return haze(alb.mul(skyLight(P, Nn).mul(1.4).add(bounce(P, Nn)).add(vec3(0.5, 0.55, 0.5).mul(uFill)).mul(ao)).add(sunL).add(sheen), P);   // (+ the room's fill: a leaf in the core's shade still reads green)
+    // after dark: small lamps set in the beds, warm, every few metres, brightest low in the bush and through the leaves over them
+    const R = length(P.xz), arc = atan(P.z, P.x).mul(R); let spot = float(0); for (const q of spots) spot = spot.add(R.sub(q.r).div(1.5).pow(2).negate().exp().mul(smoothstep(-2.6, 0.1, P.y.sub(q.y))).mul(P.y.sub(q.y).max(0).div(1.5).negate().exp()).mul(q.k));
+    const lampL = vec3(1.0, 0.8, 0.56).mul(spot).mul(pow(abs(sin(arc.mul(Math.PI / 4.6))), float(4)).mul(0.72).add(0.28)).mul(float(1).sub(uDay)).mul(ao.mul(0.6).add(0.4)).mul(Nn.y.negate().mul(0.35).add(0.75));
+    return haze(alb.mul(lampL.mul(8.5)).add(alb.mul(skyLight(P, Nn).mul(1.4).add(bounce(P, Nn)).add(vec3(0.5, 0.55, 0.5).mul(uFill)).mul(ao))).add(sunL).add(sheen), P);   // (+ the room's fill: a leaf in the core's shade still reads green)
   })();
   return m;
 }
