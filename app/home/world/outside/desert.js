@@ -62,14 +62,14 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
 
   // THE LIGHT AS UNIFORMS: setSun writes them from skyAt, so the world follows the clock without a rebuild
   const col = () => uniform(new THREE.Color());
-  const U = { toSun: uniform(new THREE.Vector3(0, 1, 0)), sunCol: col(), zen: col(), hor: col(), horSun: col(), glow: col(), oAmb: col(), cLit: col(), cShade: col(),
+  const U = { toSun: uniform(new THREE.Vector3(0, 1, 0)), toSky: uniform(new THREE.Vector3(0, 1, 0)), sunCol: col(), zen: col(), hor: col(), horSun: col(), glow: col(), oAmb: col(), cLit: col(), cShade: col(),
     disc: uniform(0), fogK: uniform(0), oSun: uniform(0), night: uniform(0), sunEl: uniform(0) };
-  const C = (k) => vec3(U[k]), toSun = vec3(U.toSun), nK = smoothstep(0.6, 1, U.night);
+  const C = (k) => vec3(U[k]), toSun = vec3(U.toSun), toSky = vec3(U.toSky), nK = smoothstep(0.6, 1, U.night);
 
   // THE SKY: zenith to horizon, warmer toward the sun, its glow and disc; a thin cloud dome; by night the stars and the Milky Way's band
   const air = airNodes(TSL, U), horOf = air.hor;   // the horizon with the sun's glow in it: sky, ranges and haze all fade to the one colour
   const skyOf = Fn(([d]) => {
-    const el = d.y, cs = dot(d, toSun).max(0);
+    const el = d.y, cs = dot(d, toSky).max(0);
     let c = mix(air.plain(d), C('zen'), pow(smoothstep(0.0, 0.55, el), float(0.7)));
     c = c.add(air.glow(d)).add(C('glow').mul(smoothstep(0.99975, 0.9999, cs).mul(U.disc)));
     const q = vec2(d.x, d.z).div(el.max(0.0).add(0.09)).mul(0.55), n = mx_noise_float(vec3(q.mul(1.1), 1.7)).mul(0.55).add(mx_noise_float(vec3(q.mul(2.7), 4.1)).mul(0.3)).add(mx_noise_float(vec3(q.mul(6.3), 8.3)).mul(0.15));
@@ -235,7 +235,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     sunV.copy(v).normalize(); const el = elOf(sunV), k = skyAt(el);
     const lum = moon ? Math.max(...moon.col) : 0, byMoon = lum > 0; if (byMoon) keyV.set(...moon.dir).normalize(); else keyV.copy(sunV);
     shade.setSun(keyV); U.sunEl.value = el;
-    U.toSun.value.copy(keyV); U.sunCol.value.setRGB(...(byMoon ? moon.col.map((c) => c / lum) : k.sunCol));
+    U.toSun.value.copy(keyV); U.toSky.value.copy(sunV); U.sunCol.value.setRGB(...(byMoon ? moon.col.map((c) => c / lum) : k.sunCol));
     for (const f of ['zen', 'hor', 'horSun', 'glow', 'oAmb', 'cLit', 'cShade']) U[f].value.setRGB(...k[f]);
     for (const f of ['disc', 'fogK', 'oSun', 'night']) U[f].value = k[f];
     if (oldShown) mirrors.forEach((t) => fill(aimMirror, t)); lastEl = el; if (byMoon) U.oSun.value = lum; if (loader) loader.setSun(sunNow()); if (kit) kit.setSun(keyV);
