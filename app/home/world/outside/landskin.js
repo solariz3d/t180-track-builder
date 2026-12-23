@@ -80,11 +80,13 @@ export function makeSkin({ pics }) {
     const steepK = smoothstep(0.75, 0.35, Ng.y), run = nz(vec2(along.div(46), P.y.div(620))).g.mul(0.62).add(nz(vec2(along.div(13), P.y.div(170))).b.mul(0.38)), crust = smoothstep(0.50, 0.74, run.add(about(lost.g).mul(0.16))).mul(steepK);
     rock = mix(rock, rock.mul(vec3(0.40, 0.36, 0.40)), crust.mul(0.72));
     rock = mix(rock, vec3(0.80, 0.72, 0.62).mul(ease(w2.c, 0.5)).mul(float(1).sub(crust.mul(0.2))), cover.x.mul(smoothstep(0.25, 0.6, run.add(0.18))).mul(0.86));   // the line the water left, broken where it ran
-    const rubble = mix(vec3(0.50, 0.24, 0.13), vec3(0.62, 0.36, 0.22), b.a).mul(ease(lay(pics.gravel, q.div(11.7)).c, smoothstep(700, 90, dCam))).mul(ease(g1.c, near)).mul(about(a.b).mul(0.12).add(0.95));
+    // the slopes at the walls' feet: what fell off them, blocks and all, the scan laid flat at two sizes; sand between
+    const s4 = lay(pics.cliff, vec2(q.x.mul(0.8).add(q.y.mul(0.6)), q.y.mul(0.8).sub(q.x.mul(0.6))).div(21)), s5 = lay(pics.cliff, vec2(q.y, q.x).div(97).add(0.41));
+    const rubble = mix(vec3(0.44, 0.185, 0.10), vec3(0.60, 0.33, 0.195), b.a.mul(0.5).add(a.g.mul(0.5))).mul(ease(s4.c, smoothstep(1500, 200, dCam).mul(0.9))).mul(ease(s5.c, 0.6)).mul(ease(lay(pics.gravel, q.div(11.7)).c, smoothstep(700, 90, dCam))).mul(ease(g1.c, near)).mul(about(a.b).mul(0.12).add(0.95));
     // the scans say where a slope is loose: sand lies in the hollows first
-    const steep = Ng.y.add(about(b.b).mul(0.05)).add(w2.c.x.sub(1).mul(-0.05).mul(k2)), flat = smoothstep(0.86, 0.97, steep), loose = smoothstep(0.62, 0.74, steep);
+    const steep = Ng.y.add(about(b.b).mul(0.05)).add(w2.c.x.sub(1).mul(-0.05).mul(k2)), flat = smoothstep(0.88, 0.965, steep.add(about(a.a).mul(0.035)).sub(s5.c.y.sub(1).mul(0.05))), loose = smoothstep(0.62, 0.74, steep);
     // THE TOPS are bare: the wind keeps no sand on them but in the hollows and the joints. High benches half so. The scan lies flat here, at two sizes
-    const s4 = lay(pics.cliff, vec2(q.x.mul(0.8).add(q.y.mul(0.6)), q.y.mul(0.8).sub(q.x.mul(0.6))).div(21)), s5 = lay(pics.cliff, vec2(q.y, q.x).div(97).add(0.41)), jw = about(nz(q.div(210)).b).mul(0.12);
+    const jw = about(nz(q.div(210)).b).mul(0.12);
     const j1 = abs(about(nz(vec2(q.x.mul(0.94).add(q.y.mul(0.34)).div(64).add(jw), q.y.mul(0.94).sub(q.x.mul(0.34)).div(720))).g)), j2 = abs(about(nz(vec2(q.x.mul(0.94).add(q.y.mul(0.34)).div(560), q.y.mul(0.94).sub(q.x.mul(0.34)).div(83).add(jw))).b));
     const joint = smoothstep(0.075, 0.015, j1).max(smoothstep(0.06, 0.01, j2)).mul(smoothstep(2600, 700, dCam).mul(0.75).add(0.25));
     const pit = b.b.mul(0.55).add(nz(q.div(131).add(0.7)).r.mul(0.45)).sub(s5.c.y.sub(1).mul(0.22)), bare = smoothstep(0.60, 0.47, pit).max(smoothstep(0.975, 0.90, Ng.y)), high = smoothstep(105, 165, P.y).mul(0.45).add(smoothstep(215, 265, P.y).mul(0.55)), cap = high.mul(bare).mul(float(1).sub(joint.mul(0.55))).mul(float(1).sub(cover.x));
@@ -92,7 +94,7 @@ export function makeSkin({ pics }) {
     const alb = mix(rock, mix(mix(mix(rubble, clay, cover.x.mul(0.7)), sand, flat), slab, cap), loose);
     const relief = w1.d.mul(k1.mul(0.8)).add(w2.d.mul(k2c.mul(1.2))).add(w3.d.mul(k3.mul(1.1)));
     const sf = s4.s.mul(smoothstep(500, 60, dCam).mul(0.8)).add(vec2(s5.s.y.negate(), s5.s.x).mul(smoothstep(2200, 500, dCam).mul(0.7)));
-    const N = normalize(mix(Ng.add(relief), mix(Ns, normalize(Ng.add(vec3(sf.x, 0, sf.y.negate()))), cap), loose));
+    const N = normalize(mix(Ng.add(relief), mix(Ns, normalize(Ng.add(vec3(sf.x, 0, sf.y.negate()))), cap.max(float(1).sub(flat))), loose));
     // under a ledge and down a crack no sky gets in
     const dark = mix(smoothstep(0.35, 1.0, dot(w2.c, vec3(0.33))).mul(0.5).add(0.5), float(1), loose.max(float(1).sub(k2c)));
     return { alb, N, ao: dark, dCam };
