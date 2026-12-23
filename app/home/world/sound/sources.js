@@ -1,6 +1,6 @@
 // app/home/world/sound/sources.js: THE HUB AS A ROOM FOR SOUND. Whatever sounds in it has a place; the listener walks and turns, and the thing stays where it stands.
 //
-//   makeSoundscape(ctx, S, { placeAt, echo, near = 'HRTF' })  -> { out, add(source), listen(listener), quiet(on), volume(v), dispose() }
+//   makeSoundscape(ctx, S, { placeAt, echo, near = 'HRTF' })  -> { out, add(source), listen(listener), quiet(on), volume(v), echoed(on), dispose() }
 //     S         hubSizes(N): where the concrete is
 //     placeAt   places.js; echo: a node that takes one channel and gives two, told the place by echo.port.postMessage (echo.js, 'hub-echo')
 //     source    { at: [x, y, z], forward: [x, y, z] | null, out: AudioNode, reach = 4, box = false }   reach: m inside which it is not louder; box: a loudspeaker's own limits
@@ -72,5 +72,6 @@ export function makeSoundscape(ctx, S, { placeAt, echo, near = 'HRTF' }) {
     tellRoom(t, far > CUT); };
   const quiet = (on) => glide(hush.gain, on ? 0 : 1, ctx.currentTime, 0.03);   // 0.1 s to nothing, on the sound's own clock: no frame of the picture is needed
   const volume = (v) => { if (!(v >= 0 && v <= 1)) throw new Error(`soundscape: a volume is 0 to 1 (${v})`); vol = v; glide(out.gain, vol * vol, ctx.currentTime, 0.03); };
-  return { out, add, listen, quiet, volume, dispose: () => { for (const s of [...list]) { list.delete(s); for (const n of [s.into, ...s.made, s.dull, s.level, s.pan, s.send, ...s.early.flatMap((e) => [e.delay, e.tone, e.gain, e.pan])]) n.disconnect(); } for (const n of [send, echo, wet, dry, hush, top, out]) n.disconnect(); } };
+  const echoed = (on) => glide(wet.gain, on ? 1 : 0, ctx.currentTime, 0.05);
+  return { out, add, listen, quiet, volume, echoed, dispose: () => { echo.port.postMessage(null); for (const s of [...list]) { list.delete(s); for (const n of [s.into, ...s.made, s.dull, s.level, s.pan, s.send, ...s.early.flatMap((e) => [e.delay, e.tone, e.gain, e.pan])]) n.disconnect(); } for (const n of [send, echo, wet, dry, hush, top, out]) n.disconnect(); } };
 }
