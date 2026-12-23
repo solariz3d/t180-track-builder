@@ -10,6 +10,7 @@
 .hs-note:empty { display: none; }
 .hs-row { grid-template-columns: minmax(160px, 260px) minmax(0, 1fr); }
 .hs-row.hs-dirty > span { color: var(--accent); }
+.hs-row [role="radiogroup"] .ck { margin-right: 14px; }
 .hs-level { display: grid; grid-template-columns: minmax(0, 1fr) 56px; gap: 10px; align-items: center; }
 .hs-level output { text-align: right; font-family: var(--mono); }
 .hs-ro { display: grid; grid-template-columns: minmax(160px, 320px) minmax(0, 1fr); gap: 4px 12px; margin: 8px 0; }

@@ -7,6 +7,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The hub's Settings have the theme too.** It could only be chosen in the builder's Settings, so a theme picked there long ago made the hub look like an older
+  version, with nothing in the hub to say why. The same eight themes are now on the hub's Settings page, worn at once. It is one setting: a choice in either place
+  is worn by both. `app/home/boot.js`, `app/home/settings/page.js`.
+
 - **An area's close version can be asked for before the camera is there.** A camera that cuts straight to an area showed its far version first. The areas' loader and the
   desert's `areas` now answer `near(name, ask)`, so a shot can have the close version ready before its cut (`app/home/world/areas/index.js`).
 

@@ -90,13 +90,25 @@ function mount(el, { invoke, home, drive } = {}) {
         ` ${w.name}`, w.built ? null : h('span', { class: 'dim' }, ' (not built yet)'), ' '))));
   }
 
+  // THE THEME: the one setting the builder's Settings ▸ Theme saves, offered here too (boot.js T180HubLook), worn at once. Nothing chosen ticks nothing
+  function themeRow() {
+    const L = window.T180HubLook;
+    if (!L) return null;
+    const cur = L.saved();
+    const pick = (v, label) => { note.textContent = L.choose(v) ? '' : `Theme: ${label} could not be saved, so it lasts until T-180 is closed`; };
+    return h('div', { class: 'picker hs-row' }, h('span', { id: 'hs-theme-label' }, 'Theme'),
+      h('div', { role: 'radiogroup', 'aria-labelledby': 'hs-theme-label', 'data-k': 'theme' }, L.NAMES.map(([v, label]) => h('label', { class: 'ck', title: v === 'music' ? 'the builder picks a look and its melody at each start; the hub wears Hub' : undefined },
+        h('input', { type: 'radio', name: 'hs-theme', value: v, checked: v === cur, onchange: (e) => { if (e.target.checked) pick(v, label); } }), ` ${label}`, ' '))));
+  }
+
   function hubPane() {
     const fx = home && home.state ? !!home.state.fx : true;
     return h('div', { class: 'card' }, h('div', { class: 'lab' }, 'The hub'),
       worldRow(),
+      themeRow(),
       h('div', { class: 'picker hs-row' }, h('span', {}, 'Racing FX'),
         h('label', { class: 'ck' }, h('input', { type: 'checkbox', checked: fx, disabled: !home, onchange: (e) => home && home.setFx(e.target.checked) }), ' start lights, wipes, sweeps and the tach')),
-      h('p', { class: 'dim' }, 'The hub\'s look is the builder\'s Settings ▸ Theme. Custom Shaders Patch stays in Content Manager.'));
+      h('p', { class: 'dim' }, 'The hub and the builder wear the same theme, chosen here or in the builder\'s Settings ▸ Theme. Until one is chosen, the hub wears Hub and the builder Sigil. Custom Shaders Patch stays in Content Manager.'));
   }
 
   // the assists profile: T-180's one assist set with his fuel usage and tyre wear, as CM's Assists preset

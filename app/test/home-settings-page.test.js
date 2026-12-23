@@ -5,6 +5,8 @@
 //   1  A SLIDER SHOWS WHAT THE FILE HOLDS (L320; P's L315 landing on D: Saturation showed 0.982 of his value). CM's sliders carry a TickFrequency (the
 //      schema's `step`), which in CM only draws tick marks: nothing snaps (AcSettingsVideo.xaml:293, no IsSnapToTickEnabled). A range input whose
 //      step is that spacing snaps the value the browser shows. Every slider is given a file value off its tick grid, and each must show it unchanged.
+//   2  THE THEME IS CHOSEN HERE TOO. It was only in the builder's Settings, so a theme picked there long ago read as an old hub. A choice on this page is worn
+//      at once and is the builder's own saved setting; nothing chosen ticks nothing.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -32,7 +34,7 @@ for (const r of SLIDERS) {
 
 const PAGE = `<!doctype html><html lang="en" data-theme="hub"><head><meta charset="utf-8"><title>zz-headless-test</title>
 <link rel="stylesheet" href="/app/lib/tokens.css"><link rel="stylesheet" href="/app/lib/chrome.css"><link rel="stylesheet" href="/app/home/home.css">
-<link rel="stylesheet" href="/app/home/settings/settings.css"><link rel="stylesheet" href="/app/themes/hub.css"></head>
+<link rel="stylesheet" href="/app/home/settings/settings.css"><link rel="stylesheet" href="/app/themes/hub.css"><script src="/app/home/boot.js"></script></head>
 <body><div id="hub-settings"></div>
 <script src="/app/home/settings/schema.js"></script><script src="/app/home/settings/controller.js"></script><script src="/app/home/settings/page.js"></script>
 <script>
@@ -91,4 +93,21 @@ test('row 1: every slider shows the value its file holds, off CM\'s tick grid to
   assert.deepEqual(off.map((r) => `${r.tab} · ${r.label} (${r.key}): file ${r.want}, slider ${r.shown}, readout ${r.out}`), [], 'no slider snaps its value');
   // and the controller read each file value as the page values offGrid gave (so the page, not the reading, is what is tested)
   for (const r of SLIDERS) assert.equal(fromIni(r, READ.files[r.file].values[r.section][r.key]), offGrid(r), `${r.label}: the file value reads back`);
+});
+
+test('row 2: the hub\'s Settings choose the theme: worn at once, and saved as the builder\'s own setting', { skip }, async () => {
+  const seen = await ev(`
+    [...document.querySelectorAll('.hs-nav button')].find((b) => b.textContent === 'The hub').click();
+    const radios = () => [...document.querySelectorAll('.hs-body input[name=hs-theme]')];
+    const now = () => ({ ticked: radios().filter((r) => r.checked).map((r) => r.value), worn: document.documentElement.getAttribute('data-theme'), saved: localStorage.getItem('t180.settings.theme') });
+    const out = { n: radios().length, start: now() };
+    for (const v of ['glass', 'sigil', 'music', 'hub']) { const r = radios().find((x) => x.value === v); if (r) r.click(); out[v] = now(); }
+    return out;`);
+  assert.deepEqual(errors, [], 'no script error on the page');
+  assert.equal(seen.n, 8, 'every theme is offered');
+  assert.deepEqual(seen.start, { ticked: [], worn: 'hub', saved: null }, 'nothing chosen yet: the hub\'s own look');
+  assert.deepEqual(seen.glass, { ticked: ['glass'], worn: 'glass', saved: '"glass"' });
+  assert.deepEqual(seen.sigil, { ticked: ['sigil'], worn: null, saved: '"sigil"' });
+  assert.deepEqual(seen.music, { ticked: ['music'], worn: 'hub', saved: '"music"' }, 'Random is the builder\'s; the hub wears its own look');
+  assert.deepEqual(seen.hub, { ticked: ['hub'], worn: 'hub', saved: '"hub"' });
 });
