@@ -7,6 +7,7 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import { TAU } from './sizes.js';
 
 export const RIB = { y: 6.5, lessY: 6.88, half: 0.24, lessHalf: 0.16, reach: 3.2, spring: 3.7, colHalf: 0.4, chamfer: 0.12 };   // a rib's underside, half its width; how far a column opens into it, and from what height
+export const TIE = { u: 1.35, v: 0.75, at: 0.225 };   // m: the grid of the form's ties on the boards: one every u along, on the lines v apart that start at `at`. A strip that should have none stays between two lines
 const CREASE = Math.cos(38 * Math.PI / 180);
 
 class Skin {
@@ -29,7 +30,9 @@ class Skin {
 // a profile [[r, y], ...] swept round the centre from a0 to a1, sharp at its corners; closed: its last point joins its first, and a part turn gets end caps
 function sweep(skin, prof, n, a0 = 0, a1 = TAU, closed = true) {
   const q = closed ? [...prof, prof[0]] : prof, len = [0]; for (let j = 1; j < q.length; j++) len.push(len[j - 1] + Math.hypot(q[j][0] - q[j - 1][0], q[j][1] - q[j - 1][1]));
-  const rows = []; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, c = Math.cos(a), s = Math.sin(a); rows.push(q.map(([r, y], j) => [r * c, y, r * s, a * r, len[j]])); }
+  // one length along for the whole profile, or the pattern would shear where it runs flat; a whole turn holds a whole number of ties, so its ends meet
+  const R = Math.max(...prof.map((e) => e[0])), along = Math.max(1, Math.round(TAU * R / TIE.u)) * TIE.u / TAU;
+  const rows = []; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, c = Math.cos(a), s = Math.sin(a); rows.push(q.map(([r, y], j) => [r * c, y, r * s, a * along, len[j]])); }
   skin.strip(rows);
   if (closed && a1 - a0 < TAU - 1e-6) for (const [a, sg] of [[a0, 1], [a1, -1]]) { const c = Math.cos(a), s = Math.sin(a);
     for (const f of THREE.ShapeUtils.triangulateShape(prof.map(([r, y]) => new THREE.Vector2(r, y)), [])) for (const k of f) { const [r, y] = prof[k]; skin.p.push(r * c, y, r * s); skin.n.push(s * sg, 0, -c * sg); skin.b.push(r, y); } }
@@ -54,11 +57,13 @@ function rib(skin, to, { s0, s1, cols = [], y0, half, wide = RIB.colHalf, top, f
     if (c !== undefined && p[1] < RIB.spring + 1e-6) return [c + Math.sign(p[0] - c) * (C - ch), p[1]];
     let dx = b[0] - a[0], dy = b[1] - a[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l; return [p[0] - dy * ch, p[1] + dx * ch]; });
   let L = 0; const lens = path.map((p, i) => (L += i ? Math.hypot(p[0] - path[i - 1][0], p[1] - path[i - 1][1]) : 0));
+  const span = cols.length > 1 ? cols[cols.length - 1] - cols[0] : TIE.u, fit = Math.max(1, Math.round(span / TIE.u)) * TIE.u / span, tie = (s) => (s - (cols[0] || 0)) * fit + TIE.u * 0.5;
   const v = (s, x, y, u, w) => [...to(s, x, y), u, w], up = top - 0.3, flare = [[0, 0], [0.04, 0.14], [0.13, 0.24], [0.3, 0.3]];   // a cove where the side meets the soffit
-  skin.strip(path.map((p, i) => { const w = hw(p[0]) - ch; return [v(p[0], -w, p[1], lens[i], 0.45 - w), v(p[0], w, p[1], lens[i], 0.45 + w)]; }));   // a whole board down the middle, the holes off it
-  for (const g of [-1, 1]) { skin.strip(path.map((p, i) => { const q = inn[i]; return [v(p[0], g * (hw(p[0]) - ch), p[1], lens[i], 0.42), v(q[0], g * hw(q[0]), q[1], lens[i], 0.56)]; }));
-    skin.strip(path.map((p, i) => { const q = inn[i], w = hw(q[0]);
-    return [v(q[0], g * w, q[1], q[0], q[1]), ...flare.map(([o, h]) => v(q[0], g * (w + o), up + h, q[0], up + h))]; })); }
+  skin.strip(path.map((p, i) => { const w = hw(p[0]) - ch; return [v(p[0], -w, p[1], lens[i], 0.6 - w), v(p[0], w, p[1], lens[i], 0.6 + w)]; }));   // between two lines of ties
+  for (const g of [-1, 1]) { skin.strip(path.map((p, i) => { const q = inn[i]; return [v(p[0], g * (hw(p[0]) - ch), p[1], lens[i], 0.62), v(q[0], g * hw(q[0]), q[1], lens[i], 0.74)]; }));
+    // the side: a column's boards stand up to the spring, where its pour ended, and the rib's run along above it. The ties are laid out from the columns' middles
+    skin.strip(path.map((p, i) => { const q = inn[i], w = hw(q[0]), m = Math.max(q[1], RIB.spring), c = cols.length ? cols.reduce((a, b) => (Math.abs(b - q[0]) < Math.abs(a - q[0]) ? b : a)) : 0, u = tie(q[0]);
+    return [v(q[0], g * w, q[1], q[1], 0.6 + q[0] - c), v(q[0], g * w, m, m, 0.6 + q[0] - c), v(q[0], g * w, m, u, m), ...flare.map(([o, h]) => v(q[0], g * (w + o), up + h, u, up + h))]; })); }
   return skin;
 }
 
@@ -96,8 +101,10 @@ const NECK = 0.07;   // m: the recess between a pillar's head and what it carrie
 export function pillarGeo(h, outline, foot = -0.3, levels = 40) {
   const k = new Skin(), at = (t, y, off = 0) => { let [a, b, w] = outline(t); a += off; b -= off; w -= off; const c = Math.min(0.06, w * 0.35);
     const ring = [[a + c, -w], [b - c, -w], [b, -w + c], [b, w - c], [b - c, w], [a + c, w], [a, w - c], [a, -w + c]]; ring.push(ring[0]); return ring.map(([x, z]) => [x, y, z, y, 0]); };
-  // the boards stand: across them, x on the two long sides, z on the narrow ones, and the chamfers one board's middle
-  const skinOf = (R) => { for (let j = 0; j < 8; j++) k.strip(R.map((q) => [0, 1].map((e) => { const p = q[j + e]; return [p[0], p[1], p[2], p[3], j % 2 ? 0.42 + 0.1 * e : j % 4 ? 0.45 + p[2] : p[0]]; }))); };
+  // the boards stand. The long sides are flat, so x and y are true metres there; the narrow ones and the chamfers lean, so they are measured along the lean.
+  // Ties run through the thin way: the long sides have their holes, the rest stays between two lines of them
+  const skinOf = (R) => { const up = [2, 6].map((j) => { let L = 0; return R.map((q, i) => (L += i ? Math.hypot(q[j][0] - R[i - 1][j][0], q[j][1] - R[i - 1][j][1]) : q[j][1])); });   // [the outer edge, the inner]
+    for (let j = 0; j < 8; j++) k.strip(R.map((q, i) => [0, 1].map((e) => { const p = q[j + e]; return [p[0], p[1], p[2], j % 4 ? up[j < 4 ? 0 : 1][i] : p[1], j % 2 ? 0.62 + 0.08 * e : j % 4 ? 0.6 + p[2] : p[0]]; }))); };
   const rows = [at(0, foot)]; for (let i = 0; i <= levels; i++) rows.push(at(i / levels, (h - NECK) * i / levels)); skinOf(rows);
   k.strip([at(1, h - NECK), at(1, h - NECK, 0.12)]); k.strip([at(1, h - NECK, 0.12), at(1, h + 0.02, 0.12)]);
   return k.geometry();
@@ -127,9 +134,10 @@ export function gateGeo(S) {
   const side = [[G.r0, -0.3], [r1 - 1.5, -0.3], [r1 - 1.28, 2.2], [r1 - 0.92, 4.2], [r1 - 0.45, 5.8], [r1 - 0.08, 6.9], [r1, 7.5], [r1, G.y1], [S.edgeR + 0.05, G.y1], [S.edgeR + 0.05, 6.9], [G.r0, 6.9]];
   const pull = side.map((p, i) => { const a = side[(i + side.length - 1) % side.length], b = side[(i + 1) % side.length], n = (q, r) => { const l = Math.hypot(r[0] - q[0], r[1] - q[1]); return [-(r[1] - q[1]) / l, (r[0] - q[0]) / l]; };   // each corner in by the chamfer
     const m = n(a, p), o = n(p, b), d = 1 + m[0] * o[0] + m[1] * o[1]; return [p[0] + (m[0] + o[0]) * c / d, p[1] + (m[1] + o[1]) * c / d]; });
-  for (const g of [-1, 1]) { const x0 = g * (G.pierAt - G.pierW / 2), x1 = g * (G.pierAt + G.pierW / 2), ins = g * c, P = (q, x, face) => [...to(q[0], x, q[1]), q[1], face ? x : q[0]];
-    const mid = (x0 + x1) / 2, j = 0.04;   // a joint down the middle of each long face
-    k.strip([...side.keys(), 0].map((i) => [P(pull[i], x0), P(side[i], x0 + ins, 1), P(side[i], mid - g * j, 1), P(pull[i], mid - g * j, 1), P(pull[i], mid + g * j, 1), P(side[i], mid + g * j, 1), P(side[i], x1 - ins, 1), P(pull[i], x1)]));
+  let L = -0.3; const up = [...side, side[0]].map((p, i) => (L += i ? Math.hypot(p[0] - side[i - 1][0], p[1] - side[i - 1][1]) : 0));   // the way round it, for the boards of the faces that lean
+  for (const g of [-1, 1]) { const x0 = g * (G.pierAt - G.pierW / 2), x1 = g * (G.pierAt + G.pierW / 2), ins = g * c, mid = (x0 + x1) / 2, P = (q, x, face, i) => [...to(q[0], x, q[1]), up[i], face ? 0.6 + x - mid : q[0]];
+    const j = 0.04;   // a joint down the middle of each long face
+    k.strip([...side.keys(), 0].map((i, n) => [P(pull[i], x0, 0, n), P(side[i], x0 + ins, 1, n), P(side[i], mid - g * j, 1, n), P(pull[i], mid - g * j, 1, n), P(pull[i], mid + g * j, 1, n), P(side[i], mid + g * j, 1, n), P(side[i], x1 - ins, 1, n), P(pull[i], x1, 0, n)]));
     for (const x of [x0, x1]) for (const f of THREE.ShapeUtils.triangulateShape(pull.map((q) => new THREE.Vector2(...q)), [])) for (const i of f) { const q = pull[i], w = to(q[0], x, q[1]); k.p.push(...w); k.b.push(q[1], q[0]);
       const s = x === x0 ? -g : g, nrm = to(0, s, 0); k.n.push(...nrm); } }
   return k.geometry();
@@ -137,3 +145,30 @@ export function gateGeo(S) {
 // the lines of light: in the groove under the ring's lip, and under the lintel
 export function glowGeo(S) { const k = new Skin(), r1 = S.lower.r1, y = S.lower.y0 + 0.055, G = S.gate, d = Math.asin((G.clear / 2 + 1.4) / r1), e = Math.asin(G.clear / 2 / r1);
   sweep(k, [[r1 - 1.33, y], [r1 - 1.17, y]], 320, G.a + d, G.a + TAU - d, false); sweep(k, [[r1 + 0.12, G.lintelY0 + 0.065], [r1 + 0.32, G.lintelY0 + 0.065]], 40, G.a - e, G.a + e, false); return k.geometry(); }
+
+// THE SAND THE WIND HAS LEFT against the wall round the planting, round the pillars' feet and the piers', and in tongues over the paving between them: one low
+// sheet with `thick`, metres of sand over what lies under it (none or less: nothing there), so its edge is where the sand runs out and not where the mesh ends
+export function driftGeo(S) {
+  const G = S.gate, R = S.lower, e = S.edge, w1 = e + 0.4, paved = R.foot[1] + 0.77, hash = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
+  const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v; };
+  const ease = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const box = (x, z, x0, x1, hz) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(Math.abs(z) - hz, 0));   // m from a foot's outline
+  const cg = Math.cos(G.a), sg = Math.sin(G.a), feet = R.pillars.map((a, i) => ({ c: Math.cos(a), s: Math.sin(a), h: 0.09 + 0.17 * hash(i, 5), lee: hash(i, 9) - 0.5 }));
+  const thick = (r, a) => { const x = r * Math.cos(a), z = r * Math.sin(a), g = x * cg + z * sg, side = -x * sg + z * cg, t = Math.abs(side), n = noise(x * 0.22, z * 0.22), m = noise(x * 0.9 + 40, z * 0.9), f = noise(x * 2.6, z * 2.6 + 70);
+    const h = [(0.1 + 0.3 * n * n + 0.1 * m) * Math.exp(-Math.max(0, r - w1) / (0.4 + 0.5 * n)), 0.02 + 0.07 * m * Math.exp(-(((r - paved - 0.1) / 0.5) ** 2))];   // in the wall's corner; banked over the paving's edge
+    for (const p of feet) { const u = x * p.c + z * p.s - R.pillarR, w = -x * p.s + z * p.c; if (Math.abs(w) > 3 || u < -5) continue; const d = box(u, w, -0.92, 0.42, 0.2), long = 0.3 + 0.25 * m + 0.35 * Math.max(0, Math.sign(w) * p.lee); h.push(p.h * (0.7 + 0.6 * m) * Math.exp(-d / long)); }
+    h.push((0.12 + 0.16 * n) * (0.7 + 0.6 * m) * Math.exp(-box(g, t - G.pierAt, G.r0, G.r1 - 1.5, G.pierW / 2) / (0.35 + 0.3 * m)));
+    const sum = Math.cbrt(h.reduce((q, v) => q + v * v * v, 0)), bare = 0.05 - 0.035 * n;
+    return (sum + (f - 0.5) * 0.022 - bare) * ease(6.3, 7.3, t) - 0.03 * (1 - ease(6.3, 7, t)) - 0.05 * ease(paved + 0.3, paved + 1.7, r); };
+  // across the circle the rows stand close where the feet are; round it so do the columns
+  const rs = [-0.03, 0.06, 0.16, 0.28, 0.44, 0.65, 0.9, 1.25, 1.6, 1.9, 2.1, 2.23, 2.36, 2.6, 2.9, 3.2, 3.42, 3.57, 3.7, 3.86, 4.05, 4.3, 4.5, 4.64, 4.74, 4.9, 5.15, 5.45, 5.85, 6.3, 6.45, 6.65, 7, 7.4, 8].map((d) => w1 + d);
+  const ts = [], pr = R.pillarR; for (let t = 6.2; t < 10.4; t += 0.17) ts.push(Math.asin(t / pr) + G.a);
+  R.pillars.forEach((a) => { for (const o of [0, 0.1, 0.2, 0.28, 0.38, 0.52, 0.7, 0.95, 1.3, 1.75, 2.2]) for (const q of o ? [-1, 1] : [1]) ts.push(a + q * o / pr); ts.push(a + R.step / 2); });
+  for (let t = 6.2; t < 10.4; t += 0.17) ts.push(G.a + TAU - Math.asin(t / pr));
+  ts.sort((a, b) => a - b); const as = ts.filter((a, i) => !i || a - ts[i - 1] > 0.03 / pr);
+  const p = [], n = [], k = [], ix = [], under = (r) => -0.05 * ease(paved - 0.1, paved + 0.3, r), y = (r, a) => under(r) + thick(r, a);
+  as.forEach((a, i) => rs.forEach((r, j) => { const c = Math.cos(a), s = Math.sin(a), d = 0.05, q = thick(r, a), gr = (y(r + d, a) - y(r - d, a)) / (2 * d), ga = (y(r, a + d / r) - y(r, a - d / r)) / (2 * d), l = Math.hypot(gr, 1, ga);
+    p.push(r * c, under(r) + q, r * s); n.push((-gr * c + ga * s) / l, 1 / l, (-gr * s - ga * c) / l); k.push(q);
+    if (i && j) { const w = rs.length, e1 = i * w + j, e0 = e1 - w; if (Math.max(q, k[e1 - 1], k[e0], k[e0 - 1]) > 0) ix.push(e0 - 1, e1 - 1, e1, e0 - 1, e1, e0); } }));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('thick', new THREE.Float32BufferAttribute(k, 1)); g.setIndex(ix); return g;
+}

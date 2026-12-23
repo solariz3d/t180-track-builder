@@ -58,6 +58,8 @@ export function makeShell(THREE, { mouth, depth = mouth.place.opening.depth, na 
   // metres of rock along both ways of the surface
   for (let j = 0; j <= nd; j++) for (let i = 0; i <= na; i++) { const k = j * W1 + i, q = 2 * k, D = (a, b) => Math.hypot(pos[3 * a] - pos[3 * b], pos[3 * a + 1] - pos[3 * b + 1], pos[3 * a + 2] - pos[3 * b + 2]); uv[q + 1] = P(i, j)[3]; uv[q] = j ? uv[2 * (k - W1)] + D(k, k - W1) : 0; }
   for (let j = 1; j <= nd; j++) { let m = 0; for (let i = 0; i <= na; i++) m += uv[2 * (j * W1 + i)]; m /= W1; for (let i = 0; i <= na; i++) { const q = 2 * (j * W1 + i); uv[q] = uv[q] * 0.35 + m * 0.65; } }
+  // the points beside a hole are drawn onto its rim, or its edge would be a stair of whole squares
+  if (fresh && fresh.rim) for (let k = 0; k < count; k++) if (pos[3 * k + 1] > 20) { const q = fresh.rim(pos[3 * k], pos[3 * k + 2]); if (q) { pos[3 * k] = q[0]; pos[3 * k + 2] = q[1]; } }
   const inHole = (x, z) => fresh && fresh.hole && fresh.hole(x, z);
   for (let j = 0; j < nd; j++) for (let i = 0; i < na; i++) { const a = j * W1 + i, b = a + 1, c = a + W1, d = c + 1, mx = (pos[3 * a] + pos[3 * d]) / 2, my = (pos[3 * a + 1] + pos[3 * d + 1]) / 2, mz = (pos[3 * a + 2] + pos[3 * d + 2]) / 2; if (my > 20 && inHole(mx, mz)) continue; ix.push(a, b, c, b, d, c); }
   const col = new Float32Array(count * 4);

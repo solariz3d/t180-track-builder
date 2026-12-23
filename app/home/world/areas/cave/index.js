@@ -9,6 +9,7 @@
 import { makeShell, makeBack, makeFloor, makeShaft, roomLight, noise3 } from './rock.js';
 import { openStone } from './stone.js';
 import { makeLip } from './lip.js';
+import { beamShape } from './beam.js';
 import { DEPTH, WAY, CRAFT, MIRROR, HELIO, LAMPS, furnish } from './dig.js';
 
 export async function build(ctx, place, kit) {
@@ -23,9 +24,9 @@ export async function build(ctx, place, kit) {
     const { vec2, vec3, float, dot, length, smoothstep } = TSL, U = ctx.light.U, C = toW([0, 17, 3]), H = toW([sh.x, 60, sh.z]), A = toW(MIRROR.at), HE = toW([HELIO.x, 0, HELIO.z]), top = new THREE.Vector3(HE.x, ctx.land.at(HE.x, HE.z) + HELIO.up, HE.z), B = toW(MIRROR.to), ax = B.clone().sub(A).normalize(), v3 = (v) => vec3(v.x, v.y, v.z);
     const outward = toW([0, 0, 30]).sub(toW([0, 0, 0])), S = kit.shadow({ center: toW([0, 12, -50]), radius: 112, size: 1024 });
     const sky = (P, N) => { const part = (c, area, turn) => { const v = v3(c).sub(P), d = length(v), f = float(area / Math.PI).div(d.mul(d).add(1)); return f.div(f.add(1)).mul(dot(N, v.div(d)).mul(turn).add(1 - turn).max(0)); }; const z = mouth.local(P).z, open = ctx.light.shadeOf(P.add(v3(outward))).y.mul(N.y.mul(0.3).add(0.62)); return TSL.mix(part(C, 2600, 0.6).mul(1.15).add(part(H, 620, 0.6)).add(0.008), open, smoothstep(-4, 5, z)); };   // in the yard before the mouth: the canyon's own open sky
-    const lit = ctx.light.sunAt(v3(top)), beamAt = (P) => { const v = P.sub(v3(A)), along = dot(v, v3(ax)), off = length(v.sub(v3(ax).mul(along))); return smoothstep(MIRROR.r + 0.5, MIRROR.r - 0.35, off).mul(smoothstep(0, 3, along)); };
+    const lit = ctx.light.sunAt(v3(top)), shape = beamShape({ TSL, THREE, toW, MIRROR }), beamAt = shape.at;
     const beam = vec3(U.sunCol).mul(U.oSun).mul(lit).mul(0.9);
-    const extra = (P, N, ao) => { const v = v3(B).add(vec3(0, 3, 0)).sub(P), d = length(v); return beam.mul(beamAt(P)).mul(dot(N, v3(ax).negate()).max(0)).add(beam.mul(vec3(1, 0.86, 0.72)).mul(dot(N, v.div(d)).mul(0.6).add(0.4).max(0)).mul(26).div(d.mul(d).add(90)).mul(ao)); };
+    const extra = (P, N, ao) => { const v = v3(B).add(vec3(0, 3, 0)).sub(P), d = length(v); return beam.mul(0.5).mul(beamAt(P)).mul(dot(N, v3(ax).negate()).max(0)).add(beam.mul(vec3(1, 0.86, 0.72)).mul(dot(N, v.div(d)).mul(0.6).add(0.4).max(0)).mul(26).div(d.mul(d).add(90)).mul(ao).mul(smoothstep(8, 1, shape.past(shape.local(P))))); };
     const sun = (P) => { const q = mouth.local(P), y = U.toSun.y.max(0.03), a = (90 - place.heading) * D2R, dx = U.toSun.x.mul(Math.cos(a)).sub(U.toSun.z.mul(Math.sin(a))), dz = U.toSun.x.mul(Math.sin(a)).add(U.toSun.z.mul(Math.cos(a)));
       const pass = (top, r) => { const t = float(top).sub(q.y).div(y).max(0); return smoothstep(r + 0.7, r - 0.7, length(vec2(q.x.add(dx.mul(t)).sub(sh.x), q.z.add(dz.mul(t)).sub(sh.z)))); }; return pass(sh.top - place.y, sh.r).mul(pass(52, sh.r + 4)); };
     const DIM = 0.1, L = roomLight({ TSL, THREE, ctx, mouth, S, dim: DIM, sun, sky, extra, lamps: LAMPS });
@@ -33,7 +34,7 @@ export async function build(ctx, place, kit) {
 
     // ---- the rock ----
     const hole = (x, z) => Math.hypot(x - sh.x, z - sh.z) < sh.r + 3 + 1.6 * noise3(x * 0.3, z * 0.3, 2);
-    const fresh = { hole, at: (x, y, z) => { const d = Math.hypot(x - sh.x, z - sh.z); return Math.max(y > 24 ? 1.15 - (d - sh.r) / 11 + 0.35 * noise3(x * 0.2, y * 0.2, z * 0.2) : 0, z < -DEPTH + 9 ? 1.5 - Math.hypot((x - CRAFT.at[0]) / 27, (y - 6) / 15) * 1.1 + 0.3 * noise3(x * 0.15, y * 0.15, 3) : 0); } };
+    const fresh = { hole, rim: (x, z) => { const r = Math.hypot(x - sh.x, z - sh.z) || 1e-6, k = (sh.r + 3 + 1.6 * noise3(x * 0.3, z * 0.3, 2)) / r; return Math.abs(k * r - r) < 0.85 ? [sh.x + (x - sh.x) * k, sh.z + (z - sh.z) * k] : null; }, at: (x, y, z) => { const d = Math.hypot(x - sh.x, z - sh.z); return Math.max(y > 24 ? 1.15 - (d - sh.r) / 11 + 0.35 * noise3(x * 0.2, y * 0.2, z * 0.2) : 0, z < -DEPTH + 9 ? 1.5 - Math.hypot((x - CRAFT.at[0]) / 27, (y - 6) / 15) * 1.1 + 0.3 * noise3(x * 0.15, y * 0.15, 3) : 0); } };
     const dark = (x, y, z, n) => Math.max(0.75 * Math.max(0, n(x * 0.16, y * 0.012, z * 0.16) - 0.12) * Math.min(1, y / 12), Math.abs(x - 47) < 4 + 2 * n(1, y * 0.1, 3) && z < -96 && z > -108 ? 0.95 : 0, y > 30 ? 0.25 * n(x * 0.05, 1, z * 0.05) : 0);
     const shell = makeShell(THREE, { mouth, depth: DEPTH, fresh, dark, seed: 11 }); await ctx.breathe(); if (!ctx.alive()) return null;
     const floor = makeFloor(THREE, { mouth, depth: DEPTH, worn: (x, z, n) => { const ring = Math.abs(Math.hypot(x - WAY.x, (z - WAY.z) * WAY.a / WAY.b) - WAY.a), l = z > -14 ? Math.min(ring, Math.abs(x - 4)) : ring; return Math.max(0, 1 - Math.abs(l - 1.5) * 0.9) * (0.75 + 0.5 * n(x * 0.2, z * 0.2, 1)); } });

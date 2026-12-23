@@ -33,7 +33,7 @@ export function makeLip(THREE, { place, faceAt, dark = null, seed = 1, cell = 0.
   const W = M + 1, pos = new Float32Array((na + 1) * W * 3), col = new Float32Array((na + 1) * W * 4), uv = new Float32Array((na + 1) * W * 2), dents = new Float32Array((na + 1) * W), ix = [], zs = [];
   for (let i = 0; i <= na; i++) { const p = A[i], b = inset[i] - 0.7, R = reach * (0.75 + 0.5 * noise3(p.u * 0.06, seed, 2)) , puff = swell * (0.8 + 0.5 * noise3(p.u * 0.09, 5, seed)); 
     for (let j = 0; j <= M; j++) { const t = rows[j]; let r, z, x, y;
-      if (t < 0.55) { const g = t / 0.55; r = R + (b - R) * g; z = -1.1 + (puff + 1.1) * Math.pow(Math.sin(Math.min(1, g * 1.25) * Math.PI / 2), 0.8); }
+      if (t < 0.55) { const g = t / 0.55; r = R + (b - R) * g; z = -1.1 + (puff + 1.1) * Math.pow(Math.sin(Math.min(1, g * 1.25) * Math.PI / 2), 0.8) - 6 * Math.max(0, 1 - g * 5) ** 2; }   // its root goes deep: the face folds back in places
       else if (t < 0.72) { const g = (t - 0.55) / 0.17 * Math.PI / 2; r = b - 0.9 * Math.sin(g) ; z = puff * Math.cos(g) * 1.0 - 1.2 * Math.sin(g); }
       else { const g = (t - 0.72) / 0.28; r = (b - 0.9) + (1.4 - (b - 0.9)) * g * g; z = -1.2 - (fold - 1.2) * g; }
       x = p.x + p.nx * r; y = p.y + p.ny * r; pos.set([x, y, z], 3 * (i * W + j)); } }
