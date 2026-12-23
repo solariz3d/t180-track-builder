@@ -34,6 +34,14 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The hub opens in about half the time.** Most of the wait was shaders being built, and the hub's noise was most of each one. The noise gives the same numbers in a form that compiles quickly. `app/home/world/hub/noise.js`
+
+- **The places' plants need far fewer shaders.** Every group of plants built one of its own; now all the groups of a kind share one, so they come in with less work. `app/home/world/kit/green.js`
+
+- **Water, steam and leaves move by the world's own clock.** It ticks once a frame, so they no longer drift from the rest in uneven frames or jump after a pause. `app/home/world/loop.js`
+
+- **The hub's power lines load by themselves.** They came with the nuclear plant and depended on it. Fences too far off to see are no longer drawn, for fewer draws over the map. `app/home/world/areas/index.js`, `areas/lines/index.js`
+
 - **The hub leaves still things alone.** Every frame worked out the place of every object twice, thousands of them, and nearly none ever move. Groups that never move are now passed by, in the hub, the desert and the areas that have nothing moving in them, and the floor's mirror looks only through the cars. The places' clock now runs once every frame; at a high frame rate it used to skip some. `still.js`, `themes/og.js`, `outside/desert.js`, `areas/index.js`
 
 - **Only what changed goes to the graphics card.** The lists of plants, stones and mirrors were sent again every frame, changed or not. Each now goes when it changes. Two long pieces of the solar tower's and the solar farm's loading are cut into slices, so neither holds a frame for long. `hub/garden_wild.js`, `kit/green.js`, `areas/solartower/`, `areas/solarfarm/`
@@ -179,6 +187,10 @@ All notable changes to this project are recorded here. The format follows
 - **Race mode: the hub lets go of the 3D world while you race.** Once the race is handed to Content Manager and the loading screen covers the hub (after the start lights and the wipe; at once with the racing effects off), the 3D world is closed and its GPU memory given back (about 1.7 GB on the test machine), so the GPU is left to Assetto Corsa. When the race ends, the world is loaded again from disk, the same as when the hub opens: it is back about 1.4 seconds after the hub notices the race has ended, which can itself take up to 3 seconds, and the car's turntable starts again from its first angle. The loading screen stays over the hub until that new world has drawn its first frame, so the way back never shows an empty stage (it used to, for about a second after every race).
 
 ### Fixed
+
+- **Flying over the map no longer freezes for seconds the first time a place comes near.** Its full version was compiled in a way no frame could use, so the first frame to show it built it all again. It is now compiled as it will be drawn, before it is shown. `app/home/world/world.js`, `areas/index.js`
+
+- **Black patches no longer appear in the hollows of a car's paint** as it turns or the camera moves. `app/home/world/themes/og.js`
 
 - **Dotted dark lines no longer run across the plain.** Seen from high up, they followed the borders where the land's pieces meet: each piece hangs a small skirt there to hide gaps, and the skirt was drawn over the ground it starts from. The ground now wins, and nearly all of the lines are gone. `outside/landdraw.js`
 
