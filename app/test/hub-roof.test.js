@@ -5,8 +5,8 @@ const test = require('node:test'), assert = require('node:assert/strict'), path 
 const at = (f) => import(pathToFileURL(path.join(__dirname, '../home/world/hub', f)).href);
 const COUNTS = [1, 2, 3, 7, 8, 9, 13, 14, 18, 24, 40];
 const each = async (f) => { const { hubSizes } = await at('sizes.js'), P = await at('roof_plan.js'); for (const n of COUNTS) f(P.roofPlan(hubSizes(n)), hubSizes(n), n, P); };
-// how far the point (r, a) stands to the side of the way off the spiral, and how far along it
-const offWay = (S, r, a) => { const d = a - S.spiral.landing.a; return [r * Math.cos(d) - S.spiral.rc, r * Math.sin(d)]; };
+// how far the point (r, a) stands to the side of the way off the spiral, and how far along it (less than 0: not beside it at all). The way is an arc about a point of its own
+const offWay = (S, r, a) => { const p = S.spiral.landing.path[0], x = r * Math.cos(a) - p.x, z = r * Math.sin(a) - p.z, t = Math.atan2(z, x) - p.a0, turn = ((t % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return [Math.hypot(x, z) - p.r, turn < p.a1 - p.a0 ? turn * p.r : -1]; };
 
 test('the lane round the roof is wide enough for two cars to pass at every count', () => each((p, S, n) => {
   assert.ok(p.lane[1] - p.lane[0] >= 7, `${n} cars: ${p.lane[1] - p.lane[0]} m`); }));
@@ -61,17 +61,22 @@ test('the roof builds to the parts\' contract: footprints with heights and known
     b.group.updateMatrixWorld(true); b.group.traverse((o) => { if (!o.isMesh) return; const box = new THREE.Box3().setFromObject(o); assert.ok(box.min.y > S.deckY - 0.05, `${n}: something at ${box.min.y}`); assert.ok(Math.max(box.max.x, box.max.z, -box.min.x, -box.min.z) <= S.edgeR + 0.01, `${n}: something at ${box.max.x}`); });
     b.dispose(); } });
 
-test('the wall round the opening starts where the spiral\'s inner wall ends, with no hole between them, and stays out of the lane', async () => {
-  const { hubSizes } = await at('sizes.js'), roof = await at('roof.js'), THREE = await import('../vendor/three/build/three.webgpu.js'), { uniform, vec3, float } = await import('../vendor/three/build/three.tsl.js');
+test('a wall stands all the way round the drop: the lane\'s own and the planter\'s meet, and neither stands in the lane', async () => {
+  const { hubSizes } = await at('sizes.js'), roof = await at('roof.js'), { roadShape } = await at('roads_shape.js'), THREE = await import('../vendor/three/build/three.webgpu.js'), { uniform, vec3, float } = await import('../vendor/three/build/three.tsl.js');
   const mats = { basic: () => new THREE.MeshBasicNodeMaterial(), concrete: () => vec3(0.4), haze: (c) => c, toSun: uniform(new THREE.Vector3(0, 1, 0)), sunCol: uniform(new THREE.Vector3(1, 1, 1)), uAmb: uniform(0.1), uDay: uniform(1), uSunUp: float(1) };
-  for (const n of [1, 14, 24]) { const S = Object.freeze(hubSizes(n)), P = S.spiral, half = P.width / 2, b = roof.build({}, S, mats), wallR = S.openR + 1.6; b.group.updateMatrixWorld(true);
-    const near = [], box = new THREE.Box3(); b.group.traverse((o) => { if (!o.isMesh || o.isInstancedMesh) return; box.setFromObject(o); if (box.min.y < S.deckY + 0.5 && box.max.y > S.deckY + 0.5 && box.max.x < wallR + 0.1) near.push(o); });
-    // looked at from the opening's middle, half a metre over the deck: the wall stands at every step along the edge, from where the spiral's own walls end
-    const ray = new THREE.Raycaster(), held = (a) => { ray.set(new THREE.Vector3(0, S.deckY + 0.5, 0), new THREE.Vector3(Math.cos(a), 0, Math.sin(a))); return ray.intersectObjects(near, false).some((h) => h.distance > S.openR - 0.01 && h.distance < wallR + 0.01); };
-    const edge = (d) => P.landing.a + Math.acos(d / S.openR), step = 0.02 / S.openR;
-    let open = 0; for (let i = 1; i <= 150; i++) if (!held(edge(P.rc - half) + i * step)) open += 0.02;
+  for (const n of [1, 14, 24]) { const S = Object.freeze(hubSizes(n)), P = S.spiral, half = P.width / 2, b = roof.build({}, S, mats), wallR = S.openR + 1.6, eye = S.deckY + 0.5; b.group.updateMatrixWorld(true);
+    const road = roadShape(S).concrete, walls = new THREE.Mesh(new THREE.BufferGeometry()), near = [walls], box = new THREE.Box3(), dir = new THREE.Vector3(), from = new THREE.Vector3(0, eye, 0), ray = new THREE.Raycaster();
+    walls.geometry.setAttribute('position', new THREE.Float32BufferAttribute(road.pos, 3)); { const y = (k) => road.pos[3 * k + 1], idx = []; for (let k = 0; k < road.idx.length; k += 3) { const t = road.idx.slice(k, k + 3); if (Math.max(...t.map(y)) > eye) idx.push(...t); } walls.geometry.setIndex(idx); }
+    b.group.traverse((o) => { if (!o.isMesh || o.isInstancedMesh) return; box.setFromObject(o); if (box.min.y < eye && box.max.y > eye && box.max.x < wallR + 0.1) near.push(o); });
+    // looked at from the opening's middle, half a metre over the deck: some wall in every direction, none further off than the planter's own
+    let open = 0; for (let a = 0; a < 2 * Math.PI; a += 0.04 / S.openR) { ray.set(from, dir.set(Math.cos(a), 0, Math.sin(a))); if (!ray.intersectObjects(near, false).some((h) => h.distance < wallR + 0.01)) open += 0.04; }
     assert.ok(open < 0.05, `${n} cars: ${open.toFixed(2)} m of the opening's edge has no wall`);
-    // and no part of it stands in the lane
-    for (const o of near) { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z); if (y < S.deckY + 0.05 || r < S.openR - 0.01 || r > wallR + 0.01) continue;
-      const [off, along] = offWay(S, r, Math.atan2(z, x)); assert.ok(along < 0 || Math.abs(off) > half - 1e-4, `${n} cars: the wall stands ${(half - Math.abs(off)).toFixed(2)} m into the lane`); } }
+    for (const o of near) { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z); if (y < S.deckY + 0.05 || r > wallR + 0.5) continue;
+      const [off, along] = offWay(S, r, Math.atan2(z, x)); assert.ok(along < 0.01 || Math.abs(off) > half - 1e-4, `${n} cars: a wall stands ${(half - Math.abs(off)).toFixed(2)} m into the lane`); } }
     b.dispose(); } });
+
+test('the planter keeps behind the lane\'s own walls where its ends taper', async () => {
+  const { hubSizes } = await at('sizes.js'), { revolve } = await at('roof_parts.js'), S = hubSizes(14), L = S.spiral.landing, d = S.spiral.width / 2 + S.spiral.wallT, r0 = S.openR, r1 = r0 + 1.6;
+  const g = revolve(Array.from({ length: 5 }, (_, i) => [r0 + (r1 - r0) * i / 4, 0]), 200, (r) => L.angleAt(-d, r), (r) => L.angleAt(d, r) + 2 * Math.PI, false), p = g.attributes.position; let into = 0;
+  for (let t = 0; t < p.count; t += 3) for (const [i, j] of [[0, 1], [1, 2], [2, 0]]) for (const u of [0, 0.25, 0.5, 0.75]) { const x = p.getX(t + i) * (1 - u) + p.getX(t + j) * u, z = p.getZ(t + i) * (1 - u) + p.getZ(t + j) * u, [off, along] = offWay(S, Math.hypot(x, z), Math.atan2(z, x)); if (along > 0) into = Math.max(into, d - Math.abs(off)); }
+  assert.ok(into < S.spiral.wallT / 2, `it reaches ${into.toFixed(2)} m into a wall ${S.spiral.wallT} m thick`); });

@@ -27,6 +27,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The hub's ramp curves out on to the roof.** It left the spiral on a straight line and met the roof's lane almost square on. It now goes on turning the same way on one wider circle and half a turn later lies along the lane, with its walls, rails and lit lines beside it until the opening is past. The arrows round the roof show both directions, so a car can turn off to go down. The roof has eleven fewer bays, where the ramp passes. `hub/sizes.js` holds the curve; `hub/roads_shape.js`, `hub/roof.js`.
+
 - **The areas come in without freezing the picture.** One frame of about 0.6 s was the farms painting their leaves in one go, and every area that arrived made every other's shadow picture be drawn again. The leaves are painted in slices, only new pieces are drawn into the shadows, one slice a frame, and two long loops (the solar farm's roadside rows, the mirror field's stones) do the same work in a fraction of the time. `kit/index.js`, `kit/shadow.js`, `areas/farms/`, `areas/solarfarm/layout.js`, `areas/solartower/field.js`.
 
 - **`world-reflect.test.js` measures the car's own box.** It drew the box along the world's axes. The round hub's first bay is not square to them, so bare deck was averaged in and the test failed on a deck that does mirror the car. The bar is unchanged, and with the mirror off all its rows still fail.
