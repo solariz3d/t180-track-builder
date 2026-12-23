@@ -272,7 +272,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     drawn.look(eyeNow.setFromMatrixPosition(camera.matrixWorld)); shade.step(); if (loader) loader.tick(dt, camera);
     if (wantAreas && !areasDone) areasDone = startAreas(renderer).catch((e) => console.error(`the areas could not be loaded: ${e && e.stack || e}`)); };
   scene.onBeforeRender = beat;
-  const areas = { get done() { return areasDone; }, settled: async () => { while (!areasDone) await frame(); await areasDone; if (loader) await loader.settled(); }, info: () => (loader ? loader.info() : null), get kit() { return kit; } };
+  const areas = { get done() { return areasDone; }, settled: async () => { while (!areasDone) await frame(); await areasDone; if (loader) await loader.settled(); }, info: () => (loader ? loader.info() : null), near: (name, ask) => (loader ? loader.near(name, ask) : null), get kit() { return kit; } };
   let tris = 0; group.traverse((o) => { if (!o.isMesh) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3; tris += t * (o.isInstancedMesh ? o.count : 1); });
   const info = { seed, keep, CL: S.CL, creosote: list.creosote.length, joshua: list.joshua.length, boulders: list.boulder.length, rubble: list.rubble.length, fence: list.fence.length,
     heliostats: list.field.length, towerM: +towerH.toFixed(1), mirrorM: [+mW.toFixed(1), +mH.toFixed(1)], tris: Math.round(tris),

@@ -93,6 +93,13 @@ test('the full version is asked for only as the eye comes near, and shown only o
   await h.settled(); h.tick(0.01, cam(90)); assert.ok(near.visible && !far.visible); h.tick(0.01, cam(105)); assert.ok(near.visible, 'a little past the line it stays'); h.tick(0.01, cam(120)); assert.ok(far.visible && !near.visible);
 });
 
+test('the full version can be asked for from afar, once, and the loader says when it is in', async () => {
+  let asked = 0; const far = new Obj(), near = new Obj(), { h, cam } = start({ a: async () => ({ group: new Obj(), far, near: async () => { asked++; return near; } }), plain: async () => ({ group: new Obj() }) }); await h.done;
+  h.tick(0.01, cam(500)); assert.equal(h.near('nowhere'), null); assert.equal(h.near('plain'), true); assert.equal(h.near('a'), false); assert.equal(asked, 0, 'to ask how it stands asks for nothing');
+  assert.equal(h.near('a', true), false); assert.equal(h.near('a', true), false); assert.equal(asked, 1);
+  await h.settled(); assert.equal(h.near('a'), true); h.tick(0.01, cam(500)); assert.ok(far.visible && !near.visible, 'from afar the far one is still what is shown'); h.tick(0.01, cam(90)); assert.ok(near.visible && !far.visible);
+});
+
 test('a hub closed while an area is being built frees it and adds nothing', async () => {
   let freed = 0, go; const gate = new Promise((r) => { go = r; }), { h, parent } = start({ slow: async () => { await gate; return { group: new Obj(), dispose: () => { freed++; } }; }, next: async () => { throw new Error('must not be asked'); } });
   await new Promise((r) => setTimeout(r, 5)); h.dispose(); go(); await h.done; assert.equal(freed, 1); assert.equal(parent.children.length, 0); assert.deepEqual(h.info().failed, {});

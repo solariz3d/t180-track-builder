@@ -24,7 +24,7 @@ export async function build(ctx, place, kit) {
     const plain = XS.filter((_, i) => !DOORS.includes(i)), doors = XS.filter((_, i) => DOORS.includes(i));
     g.add(P.many(stand.bay, at(plain), { far: stand.bay_far, farAt: 330, tile: 56, shadow: S }), P.many(stand.bay_door, at(doors), { far: stand.bay_far, farAt: 330, tile: 56, shadow: S }));
     g.add(P.many(stand.roof, at(XS), { far: stand.roof_far, farAt: 420, tile: 112, shadow: S }), P.one(stand.box, { far: stand.box_far, farAt: 500, shadow: S }), P.many(stand.wing, ends, { far: stand.wing_far, farAt: 600, tile: 60, shadow: S }));
-    g.add(P.many(stand.tuft, GREEN, { far: stand.tuft_far, farAt: 45, tile: 40, shadow: S }));
+    g.add(P.many(stand.tuft, GREEN, { thin: true, tile: 40, shadow: S }));   // no far tuft: its blades thin with the distance
     for (const [n, list] of Object.entries(PLACES)) g.add(P.many(track[n], list, { far: track[n + '_far'], farAt: FAR_AT[n], tile: 60, shadow: S }));
     g.add(P.many(stand.strip, STRIPS, { tile: 400, cast: false }), rockFace(ctx, own.face(S))); own.on(g, S); g.add(floor.solids(S, kit)); P.inWorld(S.pools(ctx.land.at, kit.light, { step: 5 }));
     g.visible = false; group.add(g); P.inWorld(S.ground(ctx.land.at, kit.light, { step: 3 })); await kit.ready(); return g; };

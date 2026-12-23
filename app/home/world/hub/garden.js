@@ -1,11 +1,11 @@
 // app/home/world/hub/garden.js: THE OASIS: the green of the round hub, on the building and in the well. What grows on the sand round it is the desert's own (garden_wild.js).
 //
 //   build(ctx, S, mats, troughs) -> { group, footprints, dispose, info }      the garden standing, as the other parts give theirs (the contract is sizes.js's)
-//   greenRound(ctx, S, troughs) -> { wood(room, mats), leaves(room, mats), count, far, groups, solids, planters }
+//   greenRound(ctx, S, troughs) -> { wood(room, mats), leaves(room, mats), count, groups, solids, planters }
 //     S          sizes.js hubSizes(N)
 //     troughs    optional: the beds the parts give (shell.build().troughs, roof.build().troughs); without them they are read from the same sizes
-//     wood       the beds' walls and soil, the pool, trunks and limbs            leaves   every leaf (garden_leaf.js): a THREE.LOD to a group
-//     count      leaves drawn near to; far: once every group stands past its distance
+//     wood       the beds' walls and soil, the pool, trunks and limbs            leaves   every leaf (garden_leaf.js): one mesh to a group
+//     count      the leaves, all of them drawn up to ../kit/thin.js's FULL metres, fewer and fewer past it
 //     solids     what the walls are made of, for a check: { kind: 'ring' | 'box', ... } as the footprints
 //
 // WHERE IT GROWS, from the ground up: the bed round the floor (open at the gate); planters between the outer columns, open on every bay's own line; planters
@@ -19,12 +19,12 @@ import { TAU, wrap } from './sizes.js';
 import { troughs as shellTroughs } from './shell_geo.js';
 import { roofPlan, WALL_H } from './roof_plan.js';
 import { frameAt, toWorld, CAM_LOCAL } from '../ringlayout.js';
-import { grower, place, leafMaterial, leafMeshes, thinOf } from './garden_leaf.js';
+import { grower, place, leafMaterial, leafMeshes } from './garden_leaf.js';
 import { hubEndsAt } from './garden_wild_grow.js';
 const { Fn, float, vec3, positionWorld, cameraPosition, normalize, dot, length, atan, mix, pow, max, smoothstep, mx_noise_float, time } = TSL;
 
 export const WELL = { out: 11.5, wall: 0.24, h: 0.6, pool: [3.3, 6.1], water: 0.42, inner: 6.4 };   // the well's bed: its outer radius, wall and lip; the pool's two edges and its water; where the bed round it begins
-const SECTORS = 8, FAR = 55, PLANTER = { half: 0.55, h: 0.8 };
+const SECTORS = 8, PLANTER = { half: 0.55, h: 0.8 };
 const turnTo = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));                                // from b to a, -pi..pi
 
 // the beds on the roof, from its own plan
@@ -146,12 +146,12 @@ export function greenRound(ctx, S, troughs = [...shellTroughs(S), ...roofTroughs
       return haze(deep.add(sky.mul(F)).add(sun), Q); })();
     add(flat(W.pool[0], W.pool[1], W.water, 0, TAU, 96), m, 'hub-pool').userData.noShadow = true; };
   const spots = [['ground', 1], ['rim', 1], ['terrace', 0.8], ['opening', 0.7], ['ring out', 1], ['ring in', 0.5]].map(([n, k]) => { const t = bed(n); return { r: (t.r0 + t.r1) / 2, y: t.y, k }; }).concat({ r: 8, y: WELL.h, k: 0.9 }, { r: rr + 14.9, y: PLANTER.h, k: 0.9 });
-  const leaves = (room, mats) => { const m = leafMaterial(mats, spots); for (const o of leafMeshes(g.groups, m, r, FAR)) room.add(o); };
-  return { wood, leaves, solids, count, get far() { return [...g.groups].reduce((n, [k, l]) => n + Math.ceil(l.length / (thinOf(k)?.one || 1)), 0); }, groups: g.groups, planters, edgeTrees };
+  const leaves = (room, mats) => { const m = leafMaterial(mats, spots); for (const o of leafMeshes(g.groups, m, r)) room.add(o); };
+  return { wood, leaves, solids, count, groups: g.groups, planters, edgeTrees };
 }
 
 export function build(ctx, S, mats, troughs) { hubEndsAt(S.lower.r1);   // the desert's plants keep off the building, whatever its size
   const g = greenRound(ctx, S, troughs), group = new THREE.Group(); group.name = 'hub-garden'; g.wood(group, mats); g.leaves(group, mats);
   const dispose = () => { const seen = new Set(); group.traverse((o) => { if (!o.isMesh) return; for (const x of [o.geometry, o.material]) if (!seen.has(x)) { seen.add(x); x.dispose(); } if (o.isInstancedMesh) o.dispose(); }); };
-  return { group, footprints: g.solids, dispose, info: { leaves: g.count, far: g.far, planters: g.planters.length, edgeTrees: g.edgeTrees } };
+  return { group, footprints: g.solids, dispose, info: { leaves: g.count, planters: g.planters.length, edgeTrees: g.edgeTrees } };
 }

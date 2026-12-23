@@ -40,3 +40,15 @@ test('both rings are green all the way round: no stretch of 9 m without a leaf',
 test('the same count of cars grows the same garden', () => { const a = A.greenRound({ N: 7 }, Z.hubSizes(7)), b = A.greenRound({ N: 7 }, Z.hubSizes(7)); assert.equal(a.count, b.count); assert.deepEqual([...a.groups.values()][3][10], [...b.groups.values()][3][10]); });
 
 test('a bed the parts do not give is named', () => assert.throws(() => A.greenRound({ N: 7 }, Z.hubSizes(7), []), /ground/));
+
+// ---- far off: the leaves are drawn by the one rule of kit/thin.js ----
+const seenFrom = async (d) => { const { leafMeshes } = await import('../home/world/hub/garden_leaf.js'), THREE = await import('../vendor/three/build/three.webgpu.js'), S = Z.hubSizes(7), g = A.greenRound({ N: 7 }, S), out = leafMeshes(g.groups, new THREE.MeshBasicNodeMaterial(), Math.random), eye = new THREE.PerspectiveCamera();
+  eye.position.set(S.lower.r1 + d, 10, 0); eye.updateMatrixWorld(); const whole = out.reduce((n, o) => n + o.count, 0); for (const o of out) { o.updateMatrixWorld(true); o.onBeforeRender(null, null, eye); } return { out, g, whole, drawn: out.reduce((n, o) => n + o.count, 0) }; };
+
+test('every leaf of the hub is drawn from 45 m outside its wall, where no leaf within sight is 160 m off', async () => { const { out, g, whole, drawn } = await seenFrom(45); assert.equal(whole, g.count); assert.ok(out.every((o) => o.name.startsWith('hub-green-'))); assert.equal(drawn, g.count); });
+
+test('far off fewer are drawn, and a group\'s seats name each leaf\'s own middle and its place in the order', async () => { const { out, whole, drawn } = await seenFrom(400); assert.ok(drawn < whole / 5, `${drawn} of ${whole}`);
+  const o = out[0], s = o.geometry.attributes.aSeat, n = s.count, M = o.instanceMatrix.array; for (const i of [0, 7, n - 1]) { assert.ok(Math.abs(s.getW(i) - (i + 0.5) / n) < 1e-6); for (let k = 0; k < 3; k++) assert.ok(Math.abs(s.getComponent(i, k) - (M[i * 16 + 12 + k] + M[i * 16 + 4 + k] / 2)) < 1e-4); } });
+
+test('the sun\'s picture keeps every leaf while the eye is far off', async () => { const { makeSunShadow } = await import('../home/world/hub/sun_shadow.js'), { out } = await seenFrom(0), THREE = await import('../vendor/three/build/three.webgpu.js'), n = out[0].count, sun = makeSunShadow({ radius: 70, top: 30, size: 64 }), eye = new THREE.PerspectiveCamera(); sun.add(out[0]);
+  let taken = null; sun.draw({ getRenderTarget() {}, getMRT() {}, setRenderTarget() {}, setMRT() {}, render: (scene) => { eye.position.set(900, 10, 0); eye.updateMatrixWorld(); out[0].onBeforeRender(null, null, eye); taken = scene.children[0].count; } }, new THREE.Vector3(0, 1, 0)); assert.ok(out[0].count < n / 5); assert.equal(taken, n); });

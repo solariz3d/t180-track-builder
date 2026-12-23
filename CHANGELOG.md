@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **An area's close version can be asked for before the camera is there.** A camera that cuts straight to an area showed its far version first. The areas' loader and the
+  desert's `areas` now answer `near(name, ask)`, so a shot can have the close version ready before its cut (`app/home/world/areas/index.js`).
+
 - **The canyon has nine places in it, each with its own set piece.** A dam with an aqueduct and terraced farms, a grandstand, an airfield hidden in the rock, a solar tower, a solar farm, a nuclear plant with its power lines, a cave with a crashed craft, and homes in an alcove. Each stands where water, power, rock or road gives it a reason to, and each leaves room for a road to go through, under and round it. They load after the hub is up, have a cheap version for afar, and one that fails is left out. Rock, sand, plants and stones come from CC0 scans and one shared surface, so the places look like one land. `app/home/world/areas/`, `outside/landskin.js`, `hub/garden_wild.js`; tests `hub-*.test.js`.
 
 - **The hub and its land follow the clock through dusk and night.** The sky glows where the sun went down and not round the moon, lamps come on in the beds, the bays and every place on the map, and a car whose own lamps are off can still be seen. `outside/sky.js`, `hub/sun.js`, `hub/bays.js`.
@@ -154,6 +157,13 @@ All notable changes to this project are recorded here. The format follows
 - **Race mode: the hub lets go of the 3D world while you race.** Once the race is handed to Content Manager and the loading screen covers the hub (after the start lights and the wipe; at once with the racing effects off), the 3D world is closed and its GPU memory given back (about 1.7 GB on the test machine), so the GPU is left to Assetto Corsa. When the race ends, the world is loaded again from disk, the same as when the hub opens: it is back about 1.4 seconds after the hub notices the race has ended, which can itself take up to 3 seconds, and the car's turntable starts again from its first angle. The loading screen stays over the hub until that new world has drawn its first frame, so the way back never shows an empty stage (it used to, for about a second after every race).
 
 ### Fixed
+
+- **Plants no longer change shape in front of you as you fly away.** Every plant on the map had a full shape and a cheap one, and swapped them in one frame at a set
+  distance: the hub's beds and vines some 20 to 30 m outside its wall, the grandstand's tufts at 45 m, the palms and fruit trees at 170 m. From a slow flight out you
+  could point at each swap. Now there is one shape and one rule (`app/home/world/kit/thin.js`): every leaf is drawn out to 160 m, and past that fewer are drawn, a few
+  at a time, while those left grow to cover as much. Trunks stay whole, shadows keep every leaf. The areas' and the desert's plants follow it through
+  `kit/green.js`. The cost is more triangles between about 50 m and 600 m from a plant, fewer beyond; `FULL` in `thin.js` is the one number that trades them.
+  Stones, the farms' crops and each area's own near and far versions still switch as before.
 
 - **Two of the hub's idle camera shots stand on clear spots at every hour.** "Out: shafts toward the sun" was placed by the sun's bearing, so it moved round the showroom with the time of day and at some hours began on an outer column; "out between the columns" stood between the outer row and the parapet. Both are now fixed to the showroom itself (`app/home/world/idleshots.js`), 2.2 m in from the open side, outside the outer row and clear of the columns and planting; the shafts shot still faces the noon sun.
 
