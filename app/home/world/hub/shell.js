@@ -10,43 +10,14 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { TAU } from './sizes.js';
-import { frameGeo, soffitGeo, ringGeo, soilGeo, gateGeo, glowGeo, driftGeo, pillarGeo, pillarOutline, troughs, RIB, TIE } from './shell_geo.js';
+import { frameGeo, soffitGeo, ringGeo, soilGeo, gateGeo, glowGeo, driftGeo, pillarGeo, pillarOutline, troughs, RIB } from './shell_geo.js';
+import { cast } from './cast.js';
 export { pillarOutline };
 const { Fn, float, vec2, vec3, positionWorld, normalWorld, cameraPosition, attribute, normalize, dot, abs, fract, length, smoothstep, mix, max, min, step, select, pow, atan, hash, floor, fwidth, mx_noise_float } = TSL;
 
 const SAND = [0.46, 0.27, 0.17], CAST = [1.04, 1.0, 0.955];   // the desert's dust; the outside's concrete, a little warmer than the room's
-const LAMP = [1.0, 0.78, 0.5];
+const LAMP = [1.0, 0.78, 0.5], WORN = [0.76, 0.725, 0.665];
 const fallTo = (a, b, x) => float(1).sub(smoothstep(a, b, x));
-
-// BOARD-MARKED CONCRETE. Short boards with butt joints that miss their neighbours', each board its own tone; seams that come and go; tie holes with a set-back
-// plug on a wide grid (shell_geo.js TIE) and a run of damp under some; and what the pours left: a tone to each lift, a line where one stood on the last with lime
-// bled under it, clouds, air holes close to, here and there a crack that was filled. Every line and hole is filtered over the pixel it falls on, so far off it
-// fades to its mean instead of breaking into dashes that crawl as the camera moves.
-//   u, v    metres along and across the boards       P, N   the place and its normal, for what does not follow the boards
-//   wide, long   a board's size       lift   m from one pour's top to the next, 0 for none       stand   the boards stand, so down is along them
-const line = (d, w, f) => { const h = f.max(1e-4).mul(0.5); return min(d.add(h), w).sub(max(d.sub(h), -w)).max(0).div(h.mul(2)).min(1); };
-const disc = (d, r, f) => r.sub(d).div(f.max(1e-4)).add(0.5).clamp(0, 1).mul(r.mul(r).mul(4).div(f.mul(f).add(r.mul(r).mul(4))));
-const cast = (u, v, P, N, { wide = 0.15, long = 2.4, lift = 1.85, stand = false } = {}) => {
-  const fv = fwidth(v), fu = fwidth(u), f = max(fu, fv), near = fallTo(0.04, 0.22, f), close = fallTo(0.003, 0.018, f), wall = float(1).sub(abs(N.y));
-  const big = mx_noise_float(P.mul(0.34).add(3.3)), mid = mx_noise_float(P.mul(1.7).add(11)), cloud = mx_noise_float(P.mul(8.3)).mul(close);
-  // the boards
-  const q = v.div(wide), bi = floor(q).add(500), w = u.div(long).add(hash(bi.mul(7).add(3))), id = bi.mul(613).add(floor(w)).add(300), si = floor(q.add(0.5)).add(500);
-  const tone = hash(id).sub(0.5).mul(0.15).add(fract(q).sub(0.5).mul(hash(id.add(91)).sub(0.5)).mul(0.12)).mul(near), grain = mx_noise_float(vec3(u.mul(2.2), v.mul(34), id.mul(0.37))).mul(0.035).mul(close);
-  const strong = smoothstep(-0.3, 0.5, mx_noise_float(vec3(u.mul(0.55), si.mul(3.7), 1.3))).mul(hash(si.mul(5)).mul(0.6).add(0.15));
-  const seam = line(abs(fract(q.add(0.5)).sub(0.5)).mul(wide), 0.003, fv).mul(strong).mul(0.7), butt = line(abs(fract(w.add(0.5)).sub(0.5)).mul(long), 0.0025, fu).mul(hash(id.add(7)).mul(0.35).add(0.15));
-  // the ties
-  const tu = fract(u.div(TIE.u)).sub(0.5).mul(TIE.u), tv = fract(v.sub(TIE.at).div(TIE.v).add(0.5)).sub(0.5).mul(TIE.v), tr = length(vec2(tu, tv)), ti = floor(u.div(TIE.u)).add(400).mul(211).add(floor(v.sub(TIE.at).div(TIE.v).add(0.5)).add(40));
-  const down = (stand ? tu : tv).negate(), off = abs(stand ? tv : tu), plug = disc(tr, float(0.021), f), hole = disc(tr, float(0.027), f), shade = smoothstep(0.012, -0.016, down).mul(0.35).add(0.12);
-  const run = step(0.55, hash(ti)).mul(step(0, down)).mul(fallTo(0.1, 0.55, down)).mul(fallTo(0.006, 0.026, off.add(mid.mul(0.006)))).mul(wall).mul(near).mul(0.17);
-  // the pours
-  const ly = lift ? P.y.add(mid.mul(0.025)).div(lift) : float(0.5), lf = fract(ly), up = float(1).sub(lf).mul(lift || 1), ld = lift ? line(min(lf, float(1).sub(lf)).mul(lift), 0.003, fwidth(P.y)).mul(wall).mul(smoothstep(-0.5, 0.4, big.add(mid)).mul(0.7).add(0.3)) : float(0);
-  const step1 = lift ? hash(floor(ly).add(31)).sub(0.5).mul(0.17).mul(wall) : float(0), lime = lift ? up.div(-0.22).exp().mul(smoothstep(-0.1, 0.55, mx_noise_float(vec3(P.x.mul(5), P.y.mul(0.5), P.z.mul(5))))).mul(wall).mul(0.13) : float(0);
-  // air caught against the form: small dark pits, more of them in some places
-  const c = 0.05, a = vec2(u, v).div(c), ci = floor(a).add(8192), h = hash(ci.x.mod(512).mul(1024).add(ci.y.mod(1024))), h2 = fract(h.mul(173)), h3 = fract(h.mul(977));
-  const pit = disc(length(fract(a).sub(vec2(h2.mul(0.6).add(0.2), h3.mul(0.6).add(0.2)))).mul(c), h2.mul(h3).mul(h3).mul(0.004).add(0.001), f).mul(step(float(0.8).sub(mid.mul(0.4)), h)).mul(0.5);
-  const way = mx_noise_float(P.mul(0.62).add(27)).add(mid.mul(0.12)), torn = smoothstep(0.34, 0.5, big.negate()).mul(near), crack = line(abs(way), 0.0022, fwidth(way)).mul(torn).mul(0.24), fill = fallTo(0.006, 0.016, abs(way)).mul(torn).mul(0.07);
-  return vec3(0.40, 0.392, 0.375).mul(float(1).add(tone).add(grain).add(big.mul(0.17)).add(mid.mul(0.09)).add(cloud.mul(0.06)).add(step1).add(lime).add(fill))
-    .mul(float(1).sub(seam)).mul(float(1).sub(butt)).mul(float(1).sub(ld.mul(0.4))).mul(float(1).sub(pit)).mul(float(1).sub(crack)).mul(float(1).sub(run)).mul(float(1).sub(max(hole.sub(plug).max(0).mul(0.55), plug.mul(shade)))); };
 
 // the desert's own sand: the broad drift of its colour (outside/landskin.js), so the two meet without a line, with grain of its own close to
 const sandOf = (P) => { const far = length(P.sub(cameraPosition)), at = (k, w) => mx_noise_float(vec3(P.xz.mul(k), w));
@@ -60,7 +31,9 @@ export function build(ctx, S, mats) {
 
   // ---- under the slab: the room's light ----
   const frame = own(mat((P, N) => { const damp = smoothstep(0.3, 0.75, mx_noise_float(vec3(P.xz.mul(0.35), P.y.mul(0.5)))).mul(0.12), worn = fallTo(0.05, 0.7, P.y).mul(0.3);   // scuffed and dusty at the foot
-    return cast(board.x, board.y, P, N).mul(1.12).mul(float(1).sub(damp).sub(worn)); }));
+    // the opening's lip stands in the sun and the rain with the ring above it, and has their weathered tone; the rest is the room's
+    const open = fallTo(S.openR + 0.06, S.openR + 0.16, length(P.xz)), below = float(S.deckY).sub(P.y).max(0), n = mx_noise_float(vec3(P.x.mul(1.9), 3, P.z.mul(1.9))).add(mx_noise_float(vec3(P.x.mul(6.3), 8, P.z.mul(6.3))).mul(0.6)), wet = smoothstep(0, 0.4, n).mul(fallTo(0.1, 1, below.div(n.max(0.02).mul(5)))).mul(0.3);
+    return cast(board.x, board.y, P, N).mul(mix(vec3(1.12), vec3(...WORN).mul(float(1).sub(wet)), open)).mul(float(1).sub(damp).sub(worn)); }));
   add(new THREE.Mesh(frameGeo(S), frame), 'ribs and columns');
   const sheets = Math.round(TAU * S.rr / 1.2) * 1.2 / TAU;   // the soffit's ply laid round the centre, a whole number of sheets to the circle
   add(new THREE.Mesh(soffitGeo(S), own(mat((P) => formply(length(P.xz), atan(P.z, P.x).mul(sheets)).mul(mx_noise_float(P.mul(0.31).add(5)).mul(0.17).add(1.25))))), 'soffit');
@@ -75,18 +48,21 @@ export function build(ctx, S, mats) {
       .mul(mix(float(1), fallTo(R.foot[0] - 1.5, R.foot[1] + 0.4, r), step(0.5, N.y).mul(step(P.y, 0.6))));   // on the ground it is spent before the open sand, which takes none of it
     return mats.lightOf(alb, P, N).add(alb.mul(lamp)); };
   const outside = (alb) => { const m = own(basic()); m.colorNode = Fn(() => { const P = positionWorld, N = facing(P); return haze(light(alb(P, N), P, N), P); })(); return m; };
-  // cast concrete out in the weather: rain runs dark below the lips (rain: how much of it reaches this part) and leaves the foot damp where it ends; dust lies on what
-  // faces up; and over the sand's edge a splashed band, thick low down and speckled out above
-  const weather = (c, P, N, rain = 1) => { const up = max(N.y, 0), wall = float(1).sub(abs(N.y)), at = (k, y, w) => mx_noise_float(vec3(P.x.mul(k), P.y.mul(y).add(w), P.z.mul(k)));
-    const drip = smoothstep(0.05, 0.6, at(1.9, 0.1, 4)), run = drip.mul(0.24).add(smoothstep(0.2, 0.7, at(6.5, 0.25, 9)).mul(0.1)).mul(wall).mul(rain);
+  // cast concrete out in the weather. Rain comes over the top edge and runs dark down the face, in tails of uneven length, thick where it starts; the edges are rubbed
+  // and washed pale; dust lies on what faces up; and over the sand's edge a splashed band, thick low down and speckled out above. top: the height of the edge the water
+  // comes over; rain: how much of it reaches this part; edges: heights of the corners that show pale
+  const weather = (c, P, N, { rain = 1, top, edges = [] }) => { const up = max(N.y, 0), wall = float(1).sub(abs(N.y)), at = (k, y, w) => mx_noise_float(vec3(P.x.mul(k), P.y.mul(y).add(w), P.z.mul(k))), below = float(top).sub(P.y).max(0);
+    const drip = smoothstep(0.05, 0.6, at(1.9, 0.1, 4)), tail = (k, w, long) => { const n = at(k, 0.06, w); return smoothstep(0, 0.3, n).mul(fallTo(0.15, 1, below.div(n.max(0.02).mul(long)))); };
+    const run = tail(1.3, 21, 9).mul(0.34).add(tail(4.7, 9, 6).mul(0.36)).add(tail(11, 33, 4).mul(0.22)).add(fallTo(0, 0.6, below.add(drip.mul(0.2))).mul(0.18)).min(0.85).mul(smoothstep(0.35, 0.8, wall)).mul(rain);
+    let pale = float(0); for (const y of edges) pale = pale.max(fallTo(0.03, 0.14, abs(P.y.sub(y)).add(at(5, 5, 2).mul(0.025))));
     const edge = at(0.9, 0, 2), high = P.y.sub(edge.mul(0.22)), speck = smoothstep(-0.25, 0.45, at(26, 26, 0)), foot = fallTo(0.1, 0.45, high).mul(0.6).add(fallTo(0.25, 1.05, high).mul(speck.mul(0.8).add(0.2)).mul(0.36)).mul(wall);
     const damp = fallTo(0.1, 1.1, P.y.sub(drip.mul(0.5))).mul(drip.mul(0.2).add(0.14)).mul(wall);
-    return mix(c.mul(vec3(...CAST)).mul(float(1).sub(run)), vec3(...SAND).mul(0.85), max(up.mul(fallTo(0, 0.4, P.y).mul(0.35).add(0.35)), foot)).mul(float(1).sub(damp)); };
+    return mix(c.mul(vec3(...CAST)).mul(mix(vec3(1), vec3(0.42, 0.4, 0.4), run)).mul(pale.mul(0.5).add(1)), vec3(...SAND).mul(0.85), max(up.mul(fallTo(0, 0.4, P.y).mul(0.35).add(0.35)), foot)).mul(float(1).sub(damp)); };
   const joint = (P) => { const r = length(P.xz), j = abs(fract(atan(P.z, P.x).sub(G.a).div(R.step)).sub(0.5)).sub(0.5).abs().mul(R.step).mul(r); return smoothstep(0.012, 0.028, j).mul(0.5).add(0.5); };   // a joint in the ring over every bay between pillars
-  const ringM = outside((P, N) => weather(mix(cast(board.x, board.y, P, N, { lift: 0 }), vec3(0.39, 0.38, 0.36).mul(mx_noise_float(P.mul(2.3)).mul(0.12).add(1)), step(0.9, N.y).mul(step(P.y, 0.2))).mul(joint(P)).mul(hash(floor(atan(P.z, P.x).sub(G.a).div(R.step).add(100.5))).sub(0.5).mul(0.12).add(1)), P, N));   // each bay a pour of its own; the paving at its foot was floated, not cast on boards
+  const lip = R.y0 + R.h, ringM = outside((P, N) => weather(mix(cast(board.x, board.y, P, N, { lift: 0 }), vec3(0.39, 0.38, 0.36).mul(mx_noise_float(P.mul(2.3)).mul(0.12).add(1)), step(0.9, N.y).mul(step(P.y, 0.2))).mul(joint(P)).mul(hash(floor(atan(P.z, P.x).sub(G.a).div(R.step).add(100.5))).sub(0.5).mul(0.16).add(1)), P, N, { top: lip, edges: [lip, R.y0 + 0.4] }));   // each bay a pour of its own; the paving at its foot was floated, not cast on boards
   add(new THREE.Mesh(ringGeo(S), ringM), 'lower ring');
-  const plain = outside((P, N) => weather(cast(board.x, board.y, P, N, { long: 1.7, lift: 2.3, stand: true }), P, N, 0.45));   // standing boards, under the ring's shelter
-  add(new THREE.Mesh(gateGeo(S), plain), 'gate');
+  const stood = (o) => outside((P, N) => weather(cast(board.x, board.y, P, N, { lift: 2.3, stand: true }), P, N, o)), plain = stood({ rain: 0.6, top: R.y0 });   // standing boards; the pillars are under the ring's shelter
+  add(new THREE.Mesh(gateGeo(S), stood({ top: G.y1, edges: [G.y1] })), 'gate');
   { const im = new THREE.InstancedMesh(pillarGeo(R.y0, pillarOutline(headIn, headOut)), plain, R.pillars.length), M = new THREE.Matrix4();
     R.pillars.forEach((a, i) => im.setMatrixAt(i, M.makeRotationY(-a).setPosition(Math.cos(a) * R.pillarR, 0, Math.sin(a) * R.pillarR)));
     im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); add(im, 'pillars'); }
