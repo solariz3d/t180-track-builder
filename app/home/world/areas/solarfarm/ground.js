@@ -4,6 +4,7 @@
 //   makeGround({ ctx, kit, stuff }) -> { group, raise(eye in own metres), dispose }
 // Flat things are lifted a little with the eye's distance: far off the depth picture cannot tell a hand's breadth from nothing.
 import { geo } from '../../kit/index.js';
+import { openRoads } from '../../hub/roads_surface.js';
 import { WAYS, FENCE, YARD, COURT, FORECOURT, CANOPY, HUTS, HUT, LAMPS, APPROACH } from './layout.js';
 
 export function makeGround({ ctx, kit, stuff }) {
@@ -12,30 +13,38 @@ export function makeGround({ ctx, kit, stuff }) {
   // the desert's own drifting sand (outside/desert.js), for what is made of it
   const sandOf = (P) => mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), TSL.mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5));
 
-  // ---- the ways: earth packed by years of wheels, darker where the service trucks go most, the main way stonier. On it a handful of passes, each a pair of wheels with a
-  // line of its own that wanders, crosses the others and fades out; sand has blown over them in sheets, and the tread's print is left only where a soft patch took it.
-  // aWay: metres from the middle, metres along, half the width, 1 on the main way. aSide: the way's left hand in the world (x, z), its own tone, where its noise starts ----
-  // a pass: how fast its line wanders, its row in the noise, how far it strays (share of the room there is), how deep it is
-  const PASSES = [[0.0023, 0.13, 0.26, 1], [0.0031, 0.41, 0.36, 0.9], [0.0019, 0.77, 0.7, 0.75], [0.0037, 0.59, 0.6, 0.65], [0.0052, 0.93, 1.0, 0.55]];
-  const wayMat = stuff.basic('way', { transparent: true, depthWrite: false }), w = attribute('aWay', 'vec4'), side = attribute('aSide', 'vec4');
+  // ---- the ways. Their earth, stones and blown sand are the canyon's own dirt road (hub/roads_surface.js). Pressed into it, and into the sand where that lies over it, a few
+  // pairs of ruts that run the whole length: a flat floor between two crisp edges, a crumbled lip, the tread's print in the fresh ones. A sheet of sand fills a rut most of
+  // the way and never ends it; the two oldest pairs lie nearly full for long stretches. WHERE ONLY SAND LIES NOTHING IS PAINTED OVER THE LAND: a rut darkens or lights what is there, so no colour here has to match it.
+  // aWay: metres from the middle, metres along, half the width, 1 on the main way. aSide: the way's left hand in the world (x, z), its own tone, where its lines start ----
+  // a pair: its two wave lengths, m, and where they start; how far it strays (share of the room there is); how deep, m; from one tread block to the next, m (0: worn off)
+  const PASSES = [[263, 83, 0.0, 0.10, 0.024, 0.046], [337, 97, 2.1, 0.22, 0.019, 0.038], [307, 89, 5.6, 0.46, 0.021, 0.042], [389, 113, 1.2, 0.34, 0.012, 0], [283, 79, 3.3, 0.62, 0.011, 0]], TYRE = 0.12, TRACK = 0.83;   // half a tyre's width, half the way from wheel to wheel
+  const wayMat = stuff.basic('way', { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }), w = attribute('aWay', 'vec4'), side = attribute('aSide', 'vec4'), roads = openRoads();
   wayMat.positionNode = Fn(() => { const p = positionGeometry; return vec3(p.x, stuff.eyeLift(p, 1.0).add(p.y), p.z); })();
-  wayMat.colorNode = Fn(() => { const P = positionWorld, x = w.x, s = w.y, px = max(fwidth(x), 1e-3), near = smoothstep(0.25, 0.04, px), room = w.z.sub(1.9), wide = max(px.mul(0.8), 0.13), thin = float(0.13).div(wide);
-    const stones = nz(P.xz.mul(1.1)).b, fine = nz(P.xz.mul(4.3)).b, broad = nz(P.xz.mul(0.037)), loose = nz(P.xz.mul(0.19));
-    const blown = smoothstep(0.44, 0.66, nz(vec2(x.mul(0.055), s.mul(0.021).add(side.w))).b.mul(0.62).add(loose.g.mul(0.38)));
-    let dark = float(0), lean = float(0), heap = float(0), print = float(0);
-    PASSES.forEach(([f, row, stray, deep], k) => { const n = nz(vec2(s.mul(f).add(side.w), row)), mid = n.r.sub(0.5).mul(stray * 2).mul(room), off = x.sub(mid), d = abs(off).sub(0.84).add(loose.r.sub(0.5).mul(0.05)).add(fine.sub(0.5).mul(0.03)), q = d.div(wide), on = smoothstep(0.30, 0.52, nz(vec2(s.mul(f * 5).add(side.w), row + 0.21)).g).mul(deep).toVar(), e = exp(q.mul(q).mul(q).mul(q).mul(q.mul(q)).negate()).mul(thin).mul(on).toVar();
-      dark = dark.add(e); const lip = abs(q).sub(1.35).mul(3.2); heap = heap.add(exp(lip.mul(lip).negate()).mul(thin).mul(on)); lean = lean.add(q.mul(e).mul(off.sign()));
-      if (k < 3) print = print.add(e.mul(smoothstep(0.36, 0.64, abs(fract(s.mul([6.3, 7.1, 5.6][k]).add(abs(d).mul(k === 1 ? -5 : 5)).add(fine.mul(0.35))).sub(0.5)).mul(2)).sub(0.5))); });
-    const keep = float(1).sub(blown.mul(0.85)), soft = smoothstep(0.42, 0.56, nz(P.xz.mul(0.083)).r).mul(smoothstep(0.085, 0.03, fwidth(s)));
-    // where most wheels have gone the crust is packed and a little darker, out to a ragged edge
-    const packed = smoothstep(1.0, 0.25, abs(x.add(broad.r.sub(0.5).mul(3))).div(w.z)).mul(broad.g.mul(0.7).add(0.45)).mul(float(1).sub(blown.mul(0.6)));
-    let alb = mix(sandOf(P).mul(vec3(1.0, 1.02, 1.05)), vec3(0.505, 0.335, 0.225), packed.mul(0.95)); alb = mix(alb, vec3(0.53, 0.43, 0.335).mul(stones.mul(0.3).add(0.85)), w.w.mul(0.62).mul(float(1).sub(blown.mul(0.7))));
-    alb = alb.mul(stones.mul(0.18).add(0.91)).mul(mix(float(1), fine.mul(0.3).add(0.85), near)).mul(side.z);
-    alb = alb.mul(float(1).sub(dark.min(1.5).mul(0.15).mul(keep))).mul(float(1).add(heap.min(1).mul(0.16).mul(keep))).mul(float(1).add(print.mul(0.36).mul(soft).mul(keep)));
-    // the rut's own sides take the low sun or lose it
-    const tip = lean.mul(-0.30).mul(keep).mul(near), N = normalize(vec3(side.x.mul(tip), 1, side.y.mul(tip)));
-    return light.fog(light.lit(alb, N, P), P); })();
-  wayMat.opacityNode = Fn(() => smoothstep(1.0, 0.7, abs(w.x).div(w.z).add(nz(vec2(w.x.mul(0.05), w.y.mul(0.021).add(side.w))).b.sub(0.5).mul(0.4)).add(nz(positionWorld.xz.mul(0.31)).g.sub(0.5).mul(0.22))).mul(0.94))();
+  wayMat.colorNode = Fn(() => { const P = positionWorld, x = w.x, s = w.y, px = max(fwidth(x), 1e-3), ps = fwidth(s), up = vec3(0, 1, 0), room = w.z.sub(1.9), sun = vec3(U.toSun), land = light.shadeOf(P);
+    const k = roads.look({ P, N: up, v: x, s, half: w.z.sub(0.9), paved: false }), crumb = nz(P.xz.mul(1.1)), fine = nz(P.xz.mul(4.3)), loose = nz(P.xz.mul(0.19)), blown = smoothstep(0.38, 0.70, nz(vec2(x.mul(0.055), s.mul(0.021).add(side.w))).b.mul(0.62).add(loose.g.mul(0.38)));
+    // how the sun lies across the way: a rut's own edge shades its floor this many metres for each metre of depth
+    const low = sun.x.mul(side.x).add(sun.z.mul(side.y)).div(sun.y.max(0.08)), rag = crumb.b.sub(0.5).mul(0.024).add(fine.b.sub(0.5).mul(0.010)).mul(smoothstep(0.07, 0.02, ps)).add(loose.r.sub(0.5).mul(0.03)), seen = smoothstep(0.045, 0.018, max(ps, px));
+    let lean = float(0), roll = float(0), floorOf = float(0), rim = float(0), dim = float(0), nook = float(0), print = float(0);
+    PASSES.forEach(([l1, l2, from, stray, deep, block], n) => { const start = side.w.mul(41).add(from), mid = sin(s.mul(6.2832 / l1).add(start)).add(sin(s.mul(6.2832 / l2).add(start.mul(2.7))).mul(0.2)).mul(room.mul(stray)), off = x.sub(mid), hand = off.sign(), t = abs(off).sub(TRACK), r = t.add(rag.mul(block ? 1 : 1.7)), d = float(TYRE).sub(abs(r));
+      const full = float(1).sub(blown.mul(block ? 0.55 : 0.45)).mul(sin(s.mul(6.2832 / (l2 * 1.7)).add(from)).mul(0.14).add(0.86)).mul(block ? 1 : smoothstep(-0.3, 0.6, sin(s.mul(6.2832 / 149).add(start.mul(1.3)))).mul(0.62).add(0.38)).toVar(), e = max(px.mul(0.7), blown.mul(0.022).add(block ? 0.013 : 0.032)), i = smoothstep(e.negate(), e, d).toVar(), g = d.div(e).mul(0.5).add(0.5).clamp(0, 1), thin = float(TYRE * 2).div(px.mul(1.4)).min(1), h = full.mul(deep).mul(thin).toVar();
+      // the lip: what the tyre pushed out, broken into crumbs
+      const wide = max(px.mul(0.8), 0.024), q = d.add(0.032).div(wide), lip = exp(q.mul(q).negate()).mul(smoothstep(0.3, 0.7, crumb.b.mul(0.6).add(fine.b.mul(0.4)))).toVar();
+      lean = lean.add(g.mul(float(1).sub(g)).mul(3).div(e).add(lip.mul(q).mul(0.6).div(wide)).mul(h).mul(r.sign()).mul(hand));
+      const throwLen = h.mul(1.3).mul(abs(low)), toEdge = float(TYRE).sub(r.mul(hand).mul(low.sign())); dim = max(dim, i.mul(smoothstep(throwLen.add(e), throwLen.sub(e), toEdge)).mul(smoothstep(0.004, 0.03, throwLen)).mul(thin));
+      nook = max(nook, i.mul(exp(d.max(0).mul(-26))).mul(h).mul(1 / 0.024));   // the corner at a wall's foot sees half the sky, sun or no sun
+      floorOf = max(floorOf, i.mul(full).mul(thin).mul(deep / 0.024)); rim = max(rim, lip.mul(full).mul(thin).mul(block ? 1 : 0.4));
+      // the print: slanting blocks a hand's width long with a groove each side of the middle; the sand stands up where the tread is open
+      if (block) { const c = fract(s.div(block).add(abs(r).mul(n === 1 ? -11 : 11))).sub(0.5), y = abs(c).mul(2), a = y.sub(0.5).div(0.26).clamp(0, 1), kept = i.mul(seen).mul(full).mul(smoothstep(0.27, 0.45, loose.a.mul(0.7).add(crumb.a.mul(0.3)))).mul(float(1).sub(blown)), rib = smoothstep(0.012, 0.005, abs(abs(r).sub(0.045)));
+        roll = roll.add(a.mul(float(1).sub(a)).mul(6 * 2 / 0.26 / block * 0.0045).mul(c.sign()).mul(kept).mul(float(1).sub(rib))); print = print.add(max(a.mul(a).mul(float(3).sub(a.mul(2))), rib).sub(0.45).mul(kept)); } });
+    lean = lean.clamp(-0.85, 0.85);   // sand stands no steeper, and a high moon would draw a steeper side as a crack
+    // the slope of it all, along the way's left hand and along the way itself
+    const tip = vec3(side.x.mul(lean).add(side.y.mul(roll)), 0, side.y.mul(lean).sub(side.x.mul(roll))).negate(), tone = float(1).sub(floorOf.mul(0.10)).add(rim.mul(0.10)).add(print.mul(0.24)), open = vec2(land.x.mul(float(1).sub(dim.mul(loose.g.mul(0.3).add(0.34)))), land.y.mul(float(1).sub(floorOf.mul(0.12)).sub(nook.min(1).mul(0.32))));
+    const earth = k.alb.mul(mix(vec3(1), vec3(1.07, 1.14, 1.2), w.w)).mul(side.z), road = light.fog(light.lit(earth.mul(tone), normalize(k.N.add(tip)), P, open), P);
+    // on bare sand: what the rut leaves of the light, and what it adds to it
+    const sand = sandOf(P), flat = light.lit(sand, up, P, land), now = light.lit(sand.mul(tone), normalize(up.add(tip)), P, open), part = now.div(flat.max(1e-5)), left = min(part.x, min(part.y, part.z)).min(1), clear = float(1).sub(light.haze(P)), bare = float(1).sub(k.alpha);
+    const ends = smoothstep(1.0, 0.86, abs(x).div(w.z)), cover = k.alpha.mul(ends), rest = bare.mul(clear).mul(ends);
+    return TSL.vec4(road.mul(cover).add(now.sub(flat.mul(left)).mul(rest)), cover.add(float(1).sub(left).mul(rest))); })();
   { const pos = [], at = [], by = [], ix = [], turn = ctx.place.heading * Math.PI / 180, hand = (tx, tz) => { const x = -tz, z = tx; return [x * Math.sin(turn) + z * Math.cos(turn), -x * Math.cos(turn) + z * Math.sin(turn)]; };
     WAYS.forEach((q, k) => { q.tone = q.kind === 'main' ? 1 : /^perimeter/.test(q.name) ? 0.8 : 0.60 + (k * 0.618 % 1) * 0.16; }); for (const q of WAYS) { if (q.h || q.name === 'yard loop') continue; const [[ax, az], [bx, bz]] = q.p, l = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / l, tz = (bz - az) / l, half = q.w / 2 + 0.9, n = Math.max(1, Math.round(l / 40)), own = [...hand(tx, tz), q.tone, (WAYS.indexOf(q) * 0.381) % 1];
       for (let i = 0; i <= n; i++) for (const c of [-1, 0, 1]) { pos.push(ax + tx * l * i / n - tz * c * half, 0.045, az + tz * l * i / n + tx * c * half); at.push(c * half, l * i / n, half, q.kind === 'main' ? 1 : 0); by.push(...own); if (i && c < 1) { const o = pos.length / 3 - 1; ix.push(o - 3, o - 2, o, o - 2, o + 1, o); } } }
@@ -89,5 +98,5 @@ export function makeGround({ ctx, kit, stuff }) {
   spots(LAMPS.slice(0, HUTS.length), pool, [['aAt', 4, ([x, z]) => [x, z, 0, 0]]], 'solarfarm-pools', 2);
 
   const raise = (d) => { floor.position.y = Math.min(1.0, d * 0.0012, d * d * 5e-6); };
-  return { group, raise, sandOf, dispose: () => { geos.forEach((g) => g.dispose()); edge.dispose(); } };
+  return { group, raise, sandOf, dispose: () => { geos.forEach((g) => g.dispose()); edge.dispose(); roads.dispose(); } };
 }
