@@ -588,33 +588,402 @@ def crane_far():
     return out
 
 
+# ---- the parts of a road vehicle ---------------------------------------------------------------------------------------------------------------------
+# A skin is made of panels with their edges turned in, so a door's gap is a real gap; behind it lies a dark strip. Everything is drawn once, on the -y side, and `twin` gives the other.
+
+def lerp(a, b, t): return a + (b - a) * t
+
+
+def table(rows, z):
+    """A value read off rows of (z, value)."""
+    for (a, p), (b, q) in zip(rows, rows[1:]):
+        if z <= b: return lerp(p, q, max(0, (z - a) / (b - a)))
+    return rows[-1][1]
+
+
+def twin(parts):
+    """The parts and their mirror images across the middle."""
+    out = list(parts)
+    for p in parts:
+        ob = p.copy(); ob.data = p.data.copy(); hk.bpy.context.scene.collection.objects.link(ob)
+        ob.data.transform(Matrix.Scale(-1, 4, (0, 1, 0))); ob.data.flip_normals(); out.append(ob)
+    return out
+
+
+def grid(rows, mat, plane=None, wrap=False, soft=False):
+    """Rows of points, left to right and the next row above, as the outside sees them. `mat` is a surface or a function of (row, column); None leaves a hole. Points that
+    fall together become one. `plane` ('xz', 'yz', 'xy') lays one unbroken uv over it all: fewer points in the file."""
+    key, verts, ids = {}, [], []
+    for r in rows:
+        ids.append([])
+        for p in r:
+            k = tuple(round(c, 4) for c in p)
+            if k not in key: key[k] = len(verts); verts.append(tuple(p))
+            ids[-1].append(key[k])
+    n, faces, names = len(rows[0]), [], []
+    for j in range(len(rows) - 1):
+        for i in range(n if wrap else n - 1):
+            name = mat if isinstance(mat, str) else mat(j, i)
+            q = (ids[j][i], ids[j][(i + 1) % n], ids[j + 1][(i + 1) % n], ids[j + 1][i])
+            f = [v for k, v in enumerate(q) if v != q[k - 1]]
+            if name and len(set(f)) > 2: faces.append(f); names.append(name)
+    kinds = list(dict.fromkeys(names))
+    a, b = ('xyz'.index(c) for c in plane) if plane else (0, 0)
+    ob = part(verts, faces, kinds[0], nowear=soft, uv=[(verts[v][a], verts[v][b]) for f in faces for v in f] if plane else None)
+    for k in kinds[1:]: ob.data.materials.append(hk.material(k))
+    ob.data.polygons.foreach_set('material_index', [kinds.index(k) for k in names])
+    return ob
+
+
+def panel(us, vs, at, mat, plane, lip=.012):
+    """A pressed panel at(u, v, depth) with its four edges turned in by `lip`. `vs` may depend on u (a wheel arch bites into it)."""
+    vs = vs if callable(vs) else lambda u, v=vs: v
+    cols = [(u, lip) for u in us[:1]] + [(u, 0) for u in us] + [(u, lip) for u in us[-1:]]
+    m = len(vs(us[0]))
+    return grid([[at(u, vs(u)[min(max(j, 0), m - 1)], max(d, 0 if 0 <= j < m else lip)) for u, d in cols] for j in range(-1, m + 1)], mat, plane)
+
+
+def rquad(q, inset=0.0, rad=0.0, n=2, mid=1):
+    """A four-cornered outline, counter-clockwise, drawn in by `inset`, its corners rounded; `mid` points along each side. The count of points never changes."""
+    q, out = [Vector(p) for p in q], []
+    for i, p in enumerate(q):
+        a, b = (p - q[i - 1]).normalized(), (q[(i + 1) % 4] - p).normalized()
+        na, nb = Vector((-a.y, a.x)), Vector((-b.y, b.x))
+        c = p + (na + nb) * inset / (1 + na.dot(nb))
+        t = min(rad * math.tan(a.angle(b) / 2), .4 * min((p - q[i - 1]).length, (q[(i + 1) % 4] - p).length)) if rad else 0
+        out.append([(c - a * t) * (1 - k / n) ** 2 + c * 2 * (k / n) * (1 - k / n) + (c + b * t) * (k / n) ** 2 for k in range(n + 1)])
+    return [p for i in range(4) for p in out[i] + [out[i][-1].lerp(out[(i + 1) % 4][0], k / (mid + 1)) for k in range(1, mid + 1)]]
+
+
+def chain(q, at, steps, plane, fill=False, n=2, mid=1, soft=False):
+    """Outlines one inside the next, joined up: a window's frame, a lamp's bowl, a grille's mouth. `steps` are (inset, corner radius, depth, surface from here to the next)."""
+    rows = [[at(p.x, p.y, d) for p in rquad(q, i, r, n, mid)] for i, r, d, _ in steps]
+    if fill:
+        c = sum((Vector(p) for p in rows[-1]), Vector()) / len(rows[-1])
+        rows.append([c] * len(rows[-1]))
+    return grid(rows, lambda j, i: steps[j][3], plane, wrap=True, soft=soft)
+
+
+def sheet_in(q, at, inset, depth, mat, plane, nu=2, nv=1):
+    """A flat or bowed sheet set in an outline: a pane, a lens."""
+    a, b, c, d = rquad(q, inset, 0, 1, 0)[::2]
+    return grid([[at(*a.lerp(b, i / nu).lerp(d.lerp(c, i / nu), j / nv), depth) for i in range(nu + 1)] for j in range(nv + 1)], mat, plane, soft=True)
+
+
+def road_wheel(x, y, side, r, w, hub, rim=.62, holes=7, dish=.03, dual=False, sides=24, nuts=5):
+    """A tyre standing on a flat with a bulge over it, blocks over its shoulder; a pressed wheel whose holes go through to the dark drum. `y` is the outer face."""
+    m = T((x, y, r - .014)) @ hk.turned(x=-90 * side) @ hk.turned(z=x * 37)
+    out, rr = [], r * rim
+    for k in range(2 if dual else 1):
+        o, w1 = -k * (w - .25), .25 if dual else w
+        prof = [(r * .8, -w1), (r, .04 - w1), (r, -.04), (r * .9, 0), (r * .7, -.01)] if k else \
+               [(rr, .02 - w1), (r * .9, -w1), (r, .035 - w1), (r, -.034), (r * .955, -.012), (r * .9, -.002), (r * .83, .004), (r * .818, -.003), (rr + .008, -.012)]
+        n = 12 if k else sides
+        t = hk.lathe([(a, b + o) for a, b in prof], n, 'tyre', None, nowear=bool(k))
+        lug = []
+        for i in range(0 if k else n):                     # a block to each side of the turning polygon hides its corners
+            a, b = math.tau * (i + .16) / n, math.tau * (i + .74) / n
+            put = lambda c, f, h: (f * math.cos(c), f * math.sin(c), h)
+            row = lambda c, up: [put(c, r * .925, -.004 + up * .006), put(c, r * (.992 + up * .012), -.024 + up * .008), put(c, r * (.985 + up * .02), -w1 * .3)]
+            lug.append(grid([row(a, 0), row(a, 1), row(b, 1), row(b, 0)], 'tyre', 'xy', soft=True))
+        t = hk.join('t', [t, *lug])
+        t.data.transform(m)
+        for v in t.data.vertices:
+            if v.co.z < .07: v.co.y += (.016 if (v.co.y - y) * side > o - w1 / 2 else -.012) * side * (1 - max(0, v.co.z) / .07)
+            v.co.z = max(v.co.z, .004)
+        out.append(t)
+    d = -dish
+    out.append(hk.lathe([(rr + .01, -.014), (rr - .002, .003), (rr - .018, -.01), (rr - .026, d - .035)], sides, hub, m, nowear=True))
+    # the disc: one cell to a hole
+    ra, rb, step = rr * .52, rr - .026, math.tau / holes
+    at = lambda a, b, c: tuple(m @ Vector((b * math.cos(-a), b * math.sin(-a), d - .035 * (b - ra) / (rb - ra) - c)))
+    for k in range(holes):
+        a = step * (k + .5); q = [(a - step / 2, ra), (a + step / 2, ra), (a + step / 2, rb), (a - step / 2, rb)]
+        g = .024 / rb
+        hole = [(a - step / 2 + g * 1.7, ra + .02), (a + step / 2 - g * 1.7, ra + .02), (a + step / 2 - g, rb - .016), (a - step / 2 + g, rb - .016)]
+        cut = lambda t: [p for i, c in enumerate(hole) for p in ((lerp(c[0], hole[i - 1][0], t), lerp(c[1], hole[i - 1][1], t)), (lerp(c[0], hole[(i + 1) % 4][0], t), lerp(c[1], hole[(i + 1) % 4][1], t)))]
+        out.append(grid([[at(*c, 0) for c in q for _ in (0, 1)], [at(*c, 0) for c in cut(.26)], [at(*c, .02) for c in cut(.26)]], hub, None, wrap=True, soft=True))
+    out.append(hk.lathe([(rb + .004, d - .06), (ra * .8, d - .055)], 12, 'dark', m, nowear=True))
+    out.append(hk.lathe([(ra, d), (ra * .86, d + .012), (ra * .62, d + .012), (ra * .55, d + .03 + dish * .5), (ra * .4, d + .036 + dish * .6), (0, d + .036 + dish * .6)], 10, hub, m, nowear=True))
+    for k in range(nuts): out.append(hk.lathe([(.013, 0), (.012, .016), (0, .017)], 5, 'steel', m @ hk.turned(z=360 / nuts * k) @ T((ra * .74, 0, d + .011)), nowear=True))
+    return out
+
+
+def arch_xs(x, r, drop=.07, n=10):
+    """Columns for a panel with a wheel opening cut in it; `drop` is how far its foot stands above the middle of the circle."""
+    a = math.asin(drop / r)
+    return [x - r * math.cos(lerp(a, math.pi - a, k / n)) for k in range(n + 1)]
+
+
+def arch_lip(x, z, r, skin, mat, drop=.07, n=16, back=.62, out_to=.875):
+    """The rolled edge round a wheel opening, and the dark housing behind it. `skin(x, z)` is the panel's half width."""
+    prof = ((.012, -.001), (-.002, .012), (-.016, .015), (-.026, .006), (-.028, -.05))
+    ring = lambda a, dr, o: (x - (r + dr) * math.cos(a), -(skin(x - (r + dr) * math.cos(a), z + (r + dr) * math.sin(a)) + o), z + (r + dr) * math.sin(a))
+    a0 = math.asin(drop / r); angles = [lerp(a0, math.pi - a0, k / n) for k in range(n + 1)]
+    out = [grid([[ring(a, *p) for a in angles] for p in prof[::-1]], mat, 'xz', soft=True)]
+    few = [lerp(a0, math.pi - a0, k / 8) for k in range(9)]
+    g = r - .022
+    out.append(grid([[(x - g * math.cos(a), -y, z + g * math.sin(a)) for a in few] for y in (back, out_to)], 'dark', None, soft=True))
+    out.append(part([(x - r * math.cos(a), -back, z + r * math.sin(a)) for a in few], [tuple(range(9))[::-1]], 'dark', nowear=True))
+    return out
+
+
+def seat(x, y, z, w=.5, h=.56, cushion=True):
+    """A seat of worn cloth: cushion, back, headrest on two pins. `x` is where the back meets the cushion."""
+    m = T((x, y, z)) @ hk.turned(y=-13)
+    return ([hk.box((.5, w, .15), .045, 'seat', T((x + .27, y, z + .06)) @ hk.turned(y=-5))] if cushion else []) + [hk.box((.13, w, h), .045, 'seat', m @ T((0, 0, h / 2 + .06))), hk.box((.09, .27, .17), .035, 'seat', m @ T((.01, 0, h + .2))),
+            *[bar(m @ Vector((0, q, h + .04)), m @ Vector((0, q, h + .15)), .008, 3, 'steel') for q in (-.06, .06)]]
+
+
+def helm(x, y, z, r=.185, tilt=-62):
+    """The steering wheel: rim, boss, three spokes, column."""
+    m = T((x, y, z)) @ hk.turned(y=tilt)
+    return [hk.lathe([(r, -.013), (r + .013, 0), (r, .013), (r - .013, 0), (r, -.013)], 16, 'dark', m, nowear=True), hk.box((.11, .12, .04), .012, 'dark', m),
+            *[bar(m @ Vector((0, 0, 0)), m @ Vector((r * math.cos(a), r * math.sin(a), 0)), .012, 3, 'dark') for a in (math.pi, math.pi / 2, -math.pi / 2)], bar(m @ Vector((0, 0, 0)), m @ Vector((0, 0, -.35)), .03, 5, 'dark')]
+
+
+def cabin(paint, z, front, rear, half, bow=.07, post=.05, rise=.07, back=(.12, .12)):
+    """A hollow cab from the belt up: side frames with the door's gap in them, screens, posts, a crowned roof over a lining. Pairs are (belt, roof): heights, the nose of the
+    screen, the back wall, half the width. `bow` is how far the screen bends back at its sides."""
+    zb, zt = z
+    pick = lambda pair: lambda q: lerp(pair[0], pair[1], (q - zb) / (zt - zb))
+    nose, tail, wide = pick(front), pick(rear), pick(half)
+    L = math.hypot(front[0] - front[1], zt - zb); nx, nz = (zt - zb) / L, (front[0] - front[1]) / L
+    side = lambda x, q, d: (x, d - wide(q), q)
+    screen = lambda y, q, d: (nose(q) - bow * (y / wide(q)) ** 2 - d * nx, y, q - d * nz)
+    hind = lambda a, q, d: (tail(q) + d, -a, q)
+    fore = lambda q: nose(q) - bow - post                  # where the flank ends and the post begins to turn
+    edge = lambda q: wide(q) - post * .6
+    flank = [(tail(zb) + post, zb), (fore(zb), zb), (fore(zt), zt), (tail(zt) + post, zt)]
+    face = [(-edge(zb), zb), (edge(zb), zb), (edge(zt), zt), (-edge(zt), zt)]
+    rump = [(post - wide(zb), zb), (wide(zb) - post, zb), (wide(zt) - post, zt), (post - wide(zt), zt)]
+    P, D = paint, 'dark'
+    one = [chain(flank, side, [(0, 0, 0, P), (.036, .07, 0, P), (.037, .07, .011, D), (.045, .065, .011, P), (.046, .065, 0, P), (.066, .055, 0, P), (.071, .05, .012, D), (.083, .045, .014, D), (.083, .045, .05, D), (0, 0, .05, D)], 'xz'),
+           sheet_in(flank, side, .07, .02, 'cabglass', 'xz')]
+    turn = lambda a, c, b: Vector(a) * .25 + Vector(c) * .5 + Vector(b) * .25
+    zs = (zb, (zb + zt) / 2, zt)
+    one.append(grid([[a, turn(a, (nose(q) - bow, -wide(q), q), b), b] for q in zs for a, b in ((side(fore(q), q, 0), screen(-edge(q), q, 0)),)], P, 'xz'))
+    one.append(grid([[a, turn(a, (tail(q), -wide(q), q), b), b] for q in zs for a, b in ((hind(wide(q) - post, q, 0), side(tail(q) + post, q, 0)),)], P, 'xz'))
+    out = twin(one)
+    out += [chain(face, screen, [(0, 0, 0, P), (.022, .06, 0, D), (.028, .06, -.005, D), (.05, .05, .006, D), (.05, .05, .05, D), (0, 0, .05, D)], 'yz', mid=3), sheet_in(face, screen, .035, .012, 'cabglass', 'yz', 8)]
+    q = [(rump[0][0] + back[0], zb + back[1] * .5), (rump[1][0] - back[0], zb + back[1] * .5), (rump[2][0] - back[0], zt - back[1] * .6), (rump[3][0] + back[0], zt - back[1] * .6)]
+    out += [grid([[hind(*p, 0) for p in rquad(rump, 0, 0)], [hind(*p, 0) for p in rquad(q, 0, .05)], [hind(*p, -.006) for p in rquad(q, .006, .05)], [hind(*p, .004) for p in rquad(q, .03, .04)], [hind(*p, .05) for p in rquad(q, .03, .04)], [hind(*p, .05) for p in rquad(rump, 0, 0)]], lambda j, i: D if j else P, 'yz', wrap=True),
+            sheet_in(q, hind, .01, .012, 'cabglass', 'yz')]
+    # the roof: a gutter, a rolled edge, a crown
+    ys = [edge(zt) * k / 3 for k in range(-3, 4)]
+    x0, x1 = tail(zt), fore(zt)
+    low = [(lerp(x0 + post, x1, k / 3), -wide(zt)) for k in range(4)]; tip = turn(side(x1, zt, 0), (nose(zt) - bow, -wide(zt), zt), screen(-edge(zt), zt, 0))
+    plan = low + [(tip.x, tip.y)] + [screen(y, zt, 0)[:2] for y in ys] + [(tip.x, -tip.y)] + [(x, -y) for x, y in low[::-1]] + [(x0, wide(zt) - post), (x0, 0), (x0, post - wide(zt))]
+    cx, hx = (x0 + nose(zt)) / 2, (nose(zt) - x0) / 2
+    draw = lambda i, dz: [(cx + (x - cx) * (1 - i / hx), y * (1 - i / wide(zt)), zt + dz) for x, y in plan]
+    rows = [draw(-.003, -.008), draw(-.009, -.004), draw(-.009, .008), draw(.006, .010), draw(.012, .022), draw(.035, rise * .6), draw(.1, rise * .8), draw(.3, rise * .97)]
+    out.append(grid(rows + [[(cx, 0, zt + rise)] * len(plan)], P, 'xy', wrap=True))
+    out.append(part(draw(.05, -.03), [tuple(range(len(plan)))[::-1]], 'seat', nowear=True))
+    return out, dict(side=side, screen=screen, hind=hind, wide=wide, edge=edge, fore=fore)
+
+
+def wiper(screen, y0, y1, z0, z1):
+    """An arm from the scuttle and its blade lying along the glass."""
+    a, b = Vector(screen(y0, z0, -.01)), Vector(screen(y1, z1, -.022))
+    blade = [Vector(screen(y1 + t * (y0 - y1) * .9 - t * .02, z1 + (z0 - z1) * t * .75 + .012, -.01)) for t in (-.12, .4, .9)]
+    return [bar(a, b, .007, 3, 'dark'), hk.tube(blade, .008, 3, 'dark', cap=False)]
+
+
+def handle(x, y, z):
+    """A pull over its dark cup, on the -y flank."""
+    return [part([(x + a, y - .002, z + b) for a, b in ((-.09, -.03), (.09, -.03), (.1, .025), (-.1, .025))], [(0, 1, 2, 3)], 'dark', nowear=True), hk.box((.17, .016, .026), .006, 'dark', T((x, y - .03, z + .006))),
+            *[slab(x + a - .012, x + a + .012, y - .03, y, z - .004, z + .016, 'dark', None, 'k') for a in (-.07, .07)]]
+
+
+def headlamp(q, front, bulb, amber=None):
+    """A lens over a bright bowl with a bulb in it, set in a painted surround; `amber` = (y0, y1, z0, z1), the turning light behind the same lens."""
+    P = q[1]
+    out = [chain(q[0], front, [(0, 0, 0, P), (.016, .035, 0, P), (.02, .035, .014, 'dark'), (.03, .035, .014, 'reflector'), (.05, .05, .05, 'reflector'), (.09, .05, .07, 'reflector')], 'yz', fill=True), sheet_in(q[0], front, .022, .008, 'cabglass', 'yz', 3),
+           hk.lathe([(.034, 0), (.03, .03), (0, .04)], 8, 'reflector', T(front(*bulb, .07)) @ hk.turned(y=90), nowear=True)]
+    return out + ([grid([[front(y, z, .012) for y in amber[:2]] for z in amber[2:]], 'yellow', 'yz', soft=True)] if amber else [])
+
+
+# ---- the pickup
+
+SECTION = [(.36, .85), (.43, .876), (.575, .914), (.595, .921), (.74, .923), (.885, .924), (.905, .929), (.925, .938), (.942, .919), (1.07, .897)]
+P_R, P_A, P_B, P_ARCH = .37, 1.66, -1.58, .485
+
+
+def p_skin(x, z): return table(SECTION, z) - .17 * max(0, x - 1.75) ** 2 - .05 * max(0, -1.9 - x) ** 2
+def p_top(x): return 1.07 - .078 * (max(0, x - 1.1) / 1.33) ** 1.6
+def p_nose(y): return 2.545 - .09 * (abs(y) / .85) ** 2.4
+def p_lid(y): return .022 + .034 * (1 - (y / .73) ** 2) + .009 * min(1, max(0, (.4 - abs(y)) / .05))
+
+
+def pickup():
+    P, D, out = 'white', 'dark', []
+    A, B, R, arch_z = P_A, P_B, P_ARCH, P_R - .01
+    flank = lambda x, z, d: (x, d - p_skin(x, z), z)
+    def rows(axle, top=lambda x: 1.07, base=.43):
+        def f(x):
+            c = R * R - (x - axle) ** 2
+            b = max(base, arch_z + math.sqrt(max(0, c))) if c > -1e-9 else base
+            return [b, lerp(b, .885, .319), lerp(b, .885, .363), lerp(b, .885, .7), .885, .905, .925, .942, lerp(.942, top(x), .5), top(x)]
+        return f
+    one = []
+    for axle in (A, B): one += road_wheel(axle, -.905, -1, P_R, .24, 'sheet') + arch_lip(axle, arch_z, R, p_skin, P)
+    door = [.43, .5, .575, .595, .74, .885, .905, .925, .942, 1.0, 1.07]
+    one += [panel([.985, 1.07, *arch_xs(A, R), 2.24, 2.34, 2.43], rows(A, p_top), flank, P, 'xz'), panel(spread(-.35, .975, .26), door, flank, P, 'xz'), panel([-.6, -.48, -.36], door, flank, P, 'xz'),
+            panel([-.6, -.1, .4, .985, 1.15], [.35, .39, .42], flank, P, 'xz'), panel([-2.47, -2.3, *arch_xs(B, R), -.9, -.64], rows(B), flank, P, 'xz')]
+    one += [grid([[flank(x + e, z, .02) for e in (-.03, .03)] for z in (.4, .7, .93, 1.075)], D, 'xz', soft=True) for x in (-.355, .98)] + [grid([[flank(x, z, .02) for x in (-.6, 1.15)] for z in (.39, .46)], D, 'xz', soft=True)]
+    # over the front wheel: the wing's top, then the bonnet's gap
+    xs = [.985, 1.12, 1.35, 1.6, 1.85, 2.1, 2.3, 2.43]
+    wing = lambda x: [(p_skin(x, p_top(x)), 0), (p_skin(x, p_top(x)) - .01, .012), (p_skin(x, p_top(x)) - .045, .02), (.742, .021), (.738, -.02)]
+    one.append(grid([[(max(x, p_nose(wing(x)[j][0]) - .04) if x > 2.4 else x, -wing(x)[j][0], p_top(x) + wing(x)[j][1]) for x in xs[1:]] for j in range(5)], P, 'xy'))
+    # the front corner, the lamp
+    front = lambda y, z, d: (p_nose(y) - .1 * max(0, z - .6) ** 1.3 - d, y, z)
+    tip = lambda z: [flank(2.43, z, 0), (p_nose(.83) - .008 - .1 * max(0, z - .6) ** 1.3, -p_skin(2.43, z) + .004, z), front(-.83, z, 0)]
+    one.append(grid([tip(z) for z in (.43, .6, .885, .925, .942, 1.0)], P, 'xz'))
+    lamp = [(-.83, .6), (-.49, .6), (-.49, .895), (-.83, .895)]
+    one += headlamp((lamp, P), front, (-.63, .748), (-.79, -.735, .645, .85))
+    # doors' furniture: handle, mirror on its arm, the strip under the glass, a step bar
+    one += handle(-.2, -p_skin(-.2, .85), .85) + [beam((.93, -.87, 1.1), (.9, -.99, 1.15), .03, .05, D), hk.box((.1, .17, .2), .032, D, T((.9, -1.0, 1.2)) @ hk.turned(z=6)), part([(.846, y, z) for y, z in ((-.935, 1.125), (-1.065, 1.125), (-1.065, 1.275), (-.935, 1.275))], [(0, 1, 2, 3)], 'glass', nowear=True)]
+    one += [slab(-.35, .96, -.904, -.885, 1.066, 1.082, D, None, 'k'), hk.tube(hk.fillet([(-.52, -.8, .33), (-.45, -.92, .33), (.93, -.92, .33), (1.0, -.8, .33)], .05, 2), .028, 6, D)] + [beam((x, -.6, .37), (x, -.9, .33), .05, .02, D) for x in (-.3, .3, .9)]
+    # the bed's near side: rail, inner wall, wheel box, rear post, lamp, flap
+    bx = [-2.47, -2.07, -1.58, -1.1, -.64]
+    one.append(grid([[(x, -(p_skin(x, 1.07) - o), z) for x in bx] for o, z in ((0, 1.07), (.008, 1.082), (.09, 1.082), (.1, 1.07), (.1, .85), (.1, .62))], P, 'xz'))
+    one += [slab(B - .44, B + .44, -.8, -.6, .62, .875, P, None, 'bf'), grid([[(-2.505, -.8, z), (-2.505, -.865, z), (-2.495, -.888, z), flank(-2.47, z, 0)] for z in (.43, .6, .905, .935, 1.082)], P, 'yz'),
+            hk.box((.05, .105, .3), .012, 'valvered', T((-2.503, -.85, .775))), slab(-2.532, -2.527, -.892, -.808, .72, .775, 'white', None, 'r'), hk.box((.03, .12, .315), .008, D, T((-2.495, -.85, .775))), slab(B - .5, B - .475, -.9, -.68, .17, .5, 'tyre'), slab(A - .52, A - .495, -.9, -.68, .19, .45, 'tyre')]
+    one.append(slab(-2.507, -2.466, -.9, -.79, 1.07, 1.0815, P, None, 'b'))
+    out += twin(one)
+    # bonnet, header, grille
+    lid = lambda u, y, d: (lerp(1.22 - .055 * (y / .73) ** 2, p_nose(y) - .05, u), y, p_top(lerp(1.22, 2.5, u)) + p_lid(y) - d)
+    out.append(panel([0, .12, .3, .5, .7, .86, 1], [-.728, -.6, -.41, -.35, -.18, 0, .18, .35, .41, .6, .728], lid, P, 'xy', .02))
+    out.append(grid([[(x, y, p_top(x) + p_lid(y) - .03) for x, y in ((lerp(1.2, p_nose(y) - .02, u), y) for u in (0, .5, 1))] for y in (-.76, -.4, 0, .4, .76)], D, 'xy', soft=True))
+    ys = [-.83, -.728, -.6, -.41, -.35, -.18, 0, .18, .35, .41, .6, .728, .83]
+    brow = lambda y: lid(1, max(-.728, min(.728, y)), 0)[2]
+    out.append(grid([[(front(y, .89, 0)[0] - b, y, lerp(.907, brow(y), t)) for y in ys] for t, b in ((0, .014), (0, 0), (.45, .004), (.82, .014), (1, .034), (.8, .036))], P, 'yz'))
+    mouth = [(-.49, .6), (.49, .6), (.49, .895), (-.49, .895)]
+    out += [chain(mouth, front, [(0, 0, 0, P), (.016, .035, 0, P), (.02, .035, .012, D), (.034, .03, .012, D), (.04, .03, .085, D)], 'yz', fill=True, mid=3), grid([[front(y, z, .02) for y in ys] for z in (.42, .6)], D, 'yz', soft=True), grid([[front(y, z, .03) for y in ys[1:-1]] for z in (.88, .97)], D, 'yz', soft=True)]
+    for z, h, m in ((.662, .016, D), (.704, .016, D), (.748, .03, 'sheet'), (.792, .016, D), (.834, .016, D)): out.append(grid([[front(y, z + a, b) for y in (-.455, -.2, 0, .2, .455)] for a, b in ((-h / 2, .04), (-h / 2, .016), (h / 2, .012), (h / 2, .04))], m, 'yz', soft=True))
+    out += [slab(2.485, 2.51, y - .006, y + .006, .63, .865, D) for y in (-.3, -.15, .15, .3)]
+    # the scuttle and the cab
+    shell, c = cabin(P, (1.07, 1.62), (1.165, .53), (-.6, -.55), (.897, .765))
+    out += shell + [grid([[(x, y, z) for y in (-.88, -.4, 0, .4, .88)] for x, z in ((1.26, 1.04), (1.14, 1.062), (1.02, 1.08))], D, 'xy', soft=True)]
+    for y0, y1 in ((-.1, -.62), (.52, .02)): out += wiper(c['screen'], y0, y1, 1.085, 1.14)
+    # inside
+    out += [slab(-.56, 1.12, -.84, .84, .44, .5, D), slab(-.56, 1.1, -.14, .14, .5, .6, D, None, 'b'), prism([(.7, .72), (1.1, .72), (1.1, 1.06), (.76, 1.065), (.66, 1.0)], .83, D, bev=.02), hk.box((.18, .36, .1), .03, D, T((.72, .4, 1.075))), hk.box((.03, .2, .06), .01, D, T((.5, 0, 1.56))), slab(-.58, -.55, -.85, .85, .5, 1.08, D), slab(1.08, 1.1, -.85, .85, .45, 1.06, D)]
+    out += twin([grid([[(x, -.845, z) for x in (.75, .1, -.56)] for z in (.5, .8, 1.08)], D, 'xz', soft=True), hk.box((.6, .07, .06), .02, 'seat', T((.15, -.815, .86)))]) + seat(-.33, .4, .68) + seat(-.33, -.4, .68) + helm(.5, .4, 1.06) + [bar((.42, 0, .58), (.36, .0, .84), .012, 4, D), hk.box((.05, .05, .06), .015, D, T((.36, 0, .85)))]
+    # the bed: ribbed floor, front wall, tailgate
+    zs = [q for k in range(9) for q in ((-.8 + .178 * k, .62), (-.8 + .178 * k + .1, .62), (-.8 + .178 * k + .115, .636), (-.8 + .178 * k + .163, .636))]
+    out += [grid([[(x, y, z) for x in (-2.47, -1.58, -.66)] for y, z in zs], P, 'xy', soft=True), slab(-.69, -.64, -.85, .85, .48, 1.082, P, None, 'b'), slab(-2.5, -2.46, -.79, .79, .52, 1.07, P, None, 'l')]
+    rear = lambda a, z, d: (-2.51 + d, -a, z)
+    gate = [(-.79, .5), (.79, .5), (.79, 1.075), (-.79, 1.075)]
+    out += [chain(gate, rear, [(0, .01, .02, P), (0, .01, 0, P), (.075, .04, 0, P), (.088, .04, .013, P), (.2, .03, .013, P)], 'yz', fill=True, mid=3), hk.hollow(slab(-2.514, -2.505, -.12, .12, .93, .99, D)), hk.box((.02, .2, .03), .008, D, T((-2.518, 0, .965))), slab(-2.48, -2.46, -.86, .86, .43, .52, D)]
+    # bumpers, blank plates, hitch
+    sec = lambda t, h: [(-t, .02 - h), (.02 - t, -h), (t - .015, -h), (t, .02 - h), (t, h - .02), (t - .02, h), (.02 - t, h), (-t, h - .02)]
+    out.append(hk.sweep([(2.26, -.91, .475), (2.44, -.88, .475), (2.53, -.7, .475), (2.568, -.35, .475), (2.572, 0, .475), (2.568, .35, .475), (2.53, .7, .475), (2.44, .88, .475), (2.26, .91, .475)], sec(.045, .105), D, up=(0, 0, 1)))
+    out += [hk.box((.01, .32, .11), .003, 'sheet', T((2.616, 0, .485))), hk.box((.12, 1.72, .15), .018, 'steel', T((-2.578, 0, .455))), slab(-2.625, -2.54, -.36, .36, .531, .537, D), hk.box((.008, .32, .11), .003, 'sheet', T((-2.638, 0, .455)))]
+    out += [hk.sweep([(-2.3, 0, .335), (-2.6, 0, .335)], [(-.035, -.035), (.035, -.035), (.035, .035), (-.035, .035)], D, up=(0, 0, 1)), hk.lathe([(.02, 0), (.014, .03), (.026, .05), (.02, .075), (0, .08)], 8, 'steel', T((-2.6, 0, .37)))]
+    # what it stands on
+    out += [slab(-2.45, 2.35, s * .42 - .04, s * .42 + .04, .34, .46, D) for s in (-1, 1)] + [slab(-.6, 1.15, -.84, .84, .41, .42, D, None, 't'), slab(1.1, 2.4, -.5, .5, .36, .6, D)] + [bar((x, -.7, .355), (x, .7, .355), .045, 6, D) for x in (A, B)] + [hk.lathe([(0, -.16), (.13, -.1), (.13, .1), (0, .16)], 8, D, T((B, 0, .355)) @ hk.turned(x=90), nowear=True)]
+    out += twin([hk.sweep([(B - .55, -.52, .42), (B, -.52, .31), (B + .55, -.52, .42)], [(-.03, -.02), (.03, -.02), (.03, .02), (-.03, .02)], D, up=(0, 0, 1))]) + [hk.tube([(.8, -.25, .36), (-1.2, -.25, .36), (-1.7, -.6, .5), (-2.3, -.62, .4), (-2.62, -.62, .37)], .03, 6, 'steel')]
+    # a rack over cab and bed, a locker behind the cab, a beacon, a coil of hose, a whip aerial
+    for x in (-2.42, -.78): out += [hk.tube(hk.fillet([(x, -.85, 1.08), (x, -.8, 1.76), (x, .8, 1.76), (x, .85, 1.08)], .08, 2), .025, 5, 'steel')] + [hk.box((.1, .08, .012), .003, 'steel', T((x, s * .85, 1.088))) for s in (-1, 1)]
+    out += [bar((-2.6, y, 1.777), (.42, y, 1.777), .022, 5, 'steel', True) for y in (-.62, .62)] + [bar((.3, y, 1.777), (.3, y, 1.66), .016, 4) for y in (-.62, .62)] + [bar((.35, -.62, 1.777), (.35, .62, 1.777), .02, 5)]
+    out += [hk.box((.5, 1.56, .38), .012, 'sheet', T((-.98, 0, .83))), hk.box((.53, 1.6, .05), .012, 'sheet', T((-.98, 0, 1.05)))] + [slab(-1.25, -1.236, y - .03, y + .03, .96, 1.05, D) for y in (-.45, .45)]
+    out += [hk.lathe([(.085, 1.685), (.085, 1.7)], 10, D, T((-.1, 0, 0)), nowear=True), hk.lathe([(.07, 1.7), (.066, 1.775), (.05, 1.79), (0, 1.795)], 10, 'yellow', T((-.1, 0, 0)), nowear=True), bar((1.25, .8, 1.07), (1.08, .82, 1.72), .004, 3, D)]
+    out += [hk.lathe([(r + .032 * math.cos(a), .032 * math.sin(a) + z) for a in [math.tau * k / 6 - math.pi / 2 for k in range(7)]], 12, 'copper', T((-1.95, .25, .665)) @ hk.turned(z=20 * r, y=60 * (r - .2)), nowear=True) for r, z in ((.2, 0), (.235, .05), (.19, .09))]
+    r = random.Random(3)
+    for ob in out:
+        if len(ob.data.vertices) > 8 and ob.data.materials[0].name == P: hk.roughen(ob, .0035, .42)
+    for s in (-1, 1):
+        mark('pickup', (2.6, s * .9, .36), .09, 12, .4, dir=(-1, 0, 0))
+        for x in (A - .5, B - .5): mark('pickup', (x, s * .92, .4), .2, 1.2, .6, dir=(-1, 0, .1))
+        for x in (-.36, .98, -.62): mark('pickup', (x + r.uniform(-.01, .01), s * .92, .9), .03, r.uniform(.3, .5), .5)
+    return out
+
+
+def pickup_far():
+    P, out = 'white', []
+    for x in (P_A, P_B): out += [hk.lathe([(0, -.93), (.37, -.93), (.37, .93), (0, .93)], 8, 'tyre', T((x, 0, .36)) @ hk.turned(x=90), nowear=True)] + [part([(x + .22 * math.cos(math.tau * k / 6), s * .935, .36 + .22 * math.sin(math.tau * k / 6)) for k in range(6)][::-s], [tuple(range(6))], 'sheet', nowear=True) for s in (-1, 1)]
+    out += [prism([(-2.6, .42), (2.6, .42), (2.5, .97), (1.15, 1.09), (-.6, 1.07), (-.6, .7), (-2.5, .7), (-2.6, .7)], .9, P), prism([(-.6, 1.04), (1.14, 1.04), (.5, 1.69), (-.6, 1.69)], lambda x, z: .88 - (z - 1.04) * .22, P), slab(-2.55, -2.45, -.9, .9, .7, 1.07, P, None, 'b')] + [slab(-2.5, -.6, *sorted((s * .92, s * .83)), .7, 1.07, P, None, 'b') for s in (-1, 1)]
+    out += [part([(2.61, -.45, .6), (2.61, .45, .6), (2.555, .45, .87), (2.555, -.45, .87)], [(0, 1, 2, 3)], 'dark', nowear=True), slab(2.52, 2.62, -.9, .9, .37, .58, 'dark', None, 'bl'), slab(-2.64, -2.55, -.86, .86, .38, .53, 'steel', None, 'br')]
+    out += pane([(1.14 - .64 * t, y * .8, 1.04 + .65 * t) for t, y in ((.09, -1), (.09, 1), (.88, 1), (.88, -1))], rubber=None)
+    for s in (-1, 1): out += side_pane([(-.42, 1.13), (.93, 1.13), (.46, 1.57), (-.42, 1.57)], lambda x, z: .88 - (z - 1.04) * .22, s, rubber=None)
+    return out
+
+
+# ---- the flatbed lorry
+
+T_SECTION = [(.82, 1.06), (.96, 1.084), (1.5, 1.099), (1.615, 1.108), (1.64, 1.094), (1.84, 1.09)]
+T_A, T_ARCH, T_Z = 3.62, .64, .51
+
+
+def t_skin(x, z): return table(T_SECTION, z)
+def t_wing(x, z): return table([(.8, 1.146), (.95, 1.164), (1.2, 1.166), (1.3, 1.155)], z) - .2 * max(0, x - 4.25) ** 2
+def t_crest(x): return 1.27 - .06 * (max(0, x - 4.2) / .45) ** 2
+
+
+def lorry_cab():
+    """Everything ahead of the bed: cab, bonnet, wings, lamps, bumper."""
+    P, D, A, R = 'truckpaint', 'dark', T_A, T_ARCH
+    flank = lambda x, z, d: (x, d - t_skin(x, z), z)
+    wing = lambda x, z, d: (x, d - t_wing(x, z), z)
+    def rows(x):
+        c = R * R - (x - A) ** 2
+        b = max(.8, T_Z + math.sqrt(c)) if c > 0 else .8
+        return [b, lerp(b, 1.18, .4), 1.18, lerp(1.18, t_crest(x), .6), t_crest(x)]
+    drop = .8 - T_Z
+    one = [panel([1.72, 1.8, 1.875], [.95, 1.2, 1.5, 1.615, 1.64, 1.84], flank, P, 'xz'), panel([1.885, 2.25, 2.62, 2.965], [.95, 1.2, 1.5, 1.615, 1.64, 1.84], flank, P, 'xz'), panel([1.72, 2.3, 3.03], [.82, .88, .94], flank, P, 'xz'), panel([2.975, 3.03], [.95, 1.5, 1.615, 1.64, 1.84], flank, P, 'xz')]
+    one += [grid([[flank(x + e, z, .02) for e in (-.03, .03)] for z in (.9, 1.3, 1.615, 1.85)], D, 'xz', soft=True) for x in (1.88, 2.97)] + [grid([[flank(x, z, .02) for x in (1.72, 3.03)] for z in (.92, .97)], D, 'xz', soft=True)]
+    wall = lambda y: 3.08 - .06 * (y / 1.09) ** 2
+    one += [grid([[(3.03, -t_skin(0, z), z), (wall(1.05) - .008, -t_skin(0, z) + .006, z), (wall(1.03), -1.03, z), (wall(.6), -.6, z)] for z in (.82, 1.3, 1.615, 1.64, 1.84)], P, 'xz')]
+    one += handle(2.06, -1.1, 1.53) + [slab(1.9, 2.94, -1.1, -1.08, 1.834, 1.852, D, None, 'k')]
+    one += [bar((2.9, -1.07, 1.87), (3.06, -1.29, 1.98), .013, 4, D), bar((2.76, -1.01, 2.4), (3.06, -1.29, 2.24), .013, 4, D), hk.box((.06, .19, .4), .014, D, T((3.06, -1.31, 2.11)))] + [part([(3.028, y, z) for y, z in ((-1.225, 1.93), (-1.395, 1.93), (-1.395, 2.29), (-1.225, 2.29))], [(0, 1, 2, 3)], 'glass', nowear=True)]
+    # the wing: a skin with the wheel's opening in it, a rolled top, a lamp in its face
+    one += road_wheel(A, -1.12, -1, .52, .28, 'white', .57, 8, .04, sides=20, nuts=6) + arch_lip(A, T_Z, R, t_wing, P, drop, 12, .66, 1.12)
+    one.append(panel([3.04, *arch_xs(A, R, drop), 4.4, 4.52, 4.62], rows, wing, P, 'xz'))
+    top = lambda x: [(t_wing(x, t_crest(x)), 0), (t_wing(x, t_crest(x)) - .014, .018), (t_wing(x, t_crest(x)) - .06, .03), (.86, .036), (.7, .03)]
+    one.append(grid([[(x, -top(x)[j][0], t_crest(x) + top(x)[j][1]) for x in (3.04, 3.5, 4.0, 4.19, 4.4, 4.52, 4.62)] for j in range(5)], P, 'xy'))
+    front = lambda y, z, d: (4.7 - .16 * max(0, abs(y) - .74) ** 2 - .25 * max(0, z - 1.1) ** 1.5 - d, y, z)
+    one.append(grid([[wing(4.62, z, 0), (front(-1.08, z, 0)[0] - .01, -t_wing(4.62, z) + .006, z), front(-1.075, z, 0)] for z in (.8, .95, 1.17, 1.215)], P, 'xz'))
+    one.append(grid([[(4.618, -1.141, 1.21), (4.668, -1.135, 1.21), (4.673, -1.07, 1.2)], [(4.618, -1.127, 1.237), (4.656, -1.118, 1.231), (4.66, -1.06, 1.238)], [(4.618, -1.07, 1.25), (4.636, -1.07, 1.249), (4.64, -1.05, 1.25)]], P, 'xy'))
+    lamp = [(-1.075, .84), (-.72, .84), (-.72, 1.17), (-1.075, 1.17)]
+    one += headlamp((lamp, P), front, (-.86, 1.01), (-1.035, -.98, .89, 1.12))
+    one += [grid([[(front(y, z, 0)[0] - b, y, z) for y in (-1.1, -.9, -.7)] for z, b in ((1.17, 0), (1.208, 0), (1.236, .014), (1.251, .055))], P, 'yz'), slab(4.6, 4.69, -1.05, -.7, .8, .84, P, None, 'lk'), part([(4.6, -1.09, .82), (4.6, -.6, .82), (4.6, -.6, 1.2), (4.6, -1.09, 1.2)], [(3, 2, 1, 0)], D, nowear=True)]
+    # the bonnet: fixed sides with a breather in them, a lid over the top
+    crown = lambda x: 1.86 - .13 * (max(0, x - 3.1) / 1.6) ** 1.5
+    slim = lambda x: 1 - .05 * (x - 3.1) / 1.6
+    cheek = lambda x, z, d: (x, d - .735 * slim(x), z)
+    one += [chain([(3.02, 1.24), (4.69, 1.24), (4.69, 1.5), (3.02, 1.5)], cheek, [(0, 0, .014, P), (0, 0, 0, P), (.055, .03, 0, P), (.06, .03, .02, D), (.07, .03, .025, D)], 'xz', fill=True)] + [grid([[cheek(x, z, d) for x in (3.1, 4.62)] for z, d in ((q, .022), (q + .016, .002), (q + .03, .004))], P, 'xz', soft=True) for q in (1.31, 1.355, 1.4)]
+    ribs = [(.735, 0), (.728, .22), (.69, .56), (.6, .8), (.4, .93), (.34, .985), (.14, 1.0)]
+    ribs = [(-a, f) for a, f in ribs] + [(a, f) for a, f in ribs[::-1]]
+    lid = lambda x, k, d: (x, (abs(ribs[k][0]) * slim(x) - d) * (1 if ribs[k][0] > 0 else -1), lerp(1.512, crown(x), ribs[k][1]) - d * ribs[k][1])
+    out = twin(one) + [panel([3.09, 3.4, 3.8, 4.2, 4.5, 4.64], list(range(len(ribs))), lid, P, 'xy', .016), grid([[(x, y, z) for x in (3.0, 4.7)] for y, z in ((-.66, 1.46), (-.6, 1.56), (.6, 1.56), (.66, 1.46))], D, 'xy', soft=True)]
+    nose = lambda y, z, d: (4.765 - .03 * (y / .7) ** 2 - .1 * max(0, z - 1.0) ** 1.4 - d, y, z)
+    n = len(ribs)
+    edge = [lid(4.64, k, 0) for k in range(n)]
+    out.append(grid([[nose(y, 1.5, 0) for x, y, z in edge], [(nose(y, 1.5, 0)[0], y, lerp(1.505, z, .5)) for x, y, z in edge], [(nose(y, 1.5, 0)[0] - .012, y, z - .02 * (z - 1.5) / .2) for x, y, z in edge], [(4.655, y, z + .001) for x, y, z in edge], [(4.654, y * .97, z - .03) for x, y, z in edge]], P, 'yz'))
+    mouth = [(-.69, .86), (.69, .86), (.695, 1.497), (-.695, 1.497)]
+    out += [chain(mouth, nose, [(0, .01, .05, P), (0, .01, 0, P), (.045, .05, 0, P), (.05, .05, .014, D), (.07, .05, .1, D)], 'yz', fill=True)]
+    out += [grid([[nose(y, z + a, b) for y in (-.63, -.2, .2, .63)] for a, b in ((-.02, .05), (-.02, .014), (.014, .004), (.02, .05))], 'sheet', 'yz', soft=True) for z in spread(.96, 1.4, .088)]
+    out += [slab(4.62, 4.68, y - .008, y + .008, .92, 1.44, D) for y in (-.32, .32)]
+    # bumper, tow hooks, a blank plate
+    sec = [(-.06, -.12), (.045, -.12), (.07, -.095), (.07, .095), (.045, .12), (-.06, .12)]
+    out += [hk.sweep([(4.72, -1.16, .7), (4.86, -1.1, .7), (4.93, -.8, .7), (4.93, .8, .7), (4.86, 1.1, .7), (4.72, 1.16, .7)], sec, 'steel', up=(0, 0, 1)), hk.box((.01, .36, .12), .003, 'sheet', T((5.0, 0, .7)))]
+    out += [slab(4.6, 4.88, y - .05, y + .05, .6, .8, D) for y in (-.42, .42)] + [hk.tube([(4.95, y - .05, .62), (5.0, y - .05, .59), (5.0, y + .05, .59), (4.95, y + .05, .62)], .014, 5, D, cap=False) for y in (-.6, .6)]
+    # the cab and what is in it
+    shell, c = cabin(P, (1.84, 2.6), (3.08, 2.8), (1.72, 1.74), (1.09, 1.0), .06, .05, .08, (.3, .14))
+    out += shell + [hk.box((.17, 1.84, .018), .005, D, T((2.85, 0, 2.6)) @ hk.turned(y=14)), slab(1.72, 1.76, -1.05, 1.05, .82, 1.85, P, None, 'r')] + [q for y0, y1 in ((-.1, -.72), (.72, .1)) for q in wiper(c['screen'], y0, y1, 1.86, 1.95)]
+    out += [slab(1.74, 3.04, -1.04, 1.04, .9, .96, D), prism([(2.72, 1.42), (2.99, 1.42), (2.99, 1.835), (2.78, 1.85), (2.68, 1.76)], 1.02, D), slab(2.7, 2.86, .24, .66, 1.8, 1.91, D, None, 'b'), slab(1.77, 1.79, -1.04, 1.04, .95, 1.86, D, None, 'l')]
+    out += twin([grid([[(x, -1.04, z) for x in (3.0, 2.4, 1.76)] for z in (.95, 1.4, 1.85)], D, 'xz', soft=True)]) + seat(1.99, .45, 1.41, .54, .62, False) + seat(1.99, -.45, 1.41, .54, .62, False) + helm(2.56, .45, 1.86, .215, -42) + [slab(1.85, 2.45, y - .22, y + .22, .95, 1.3, D, None, 'b') for y in (-.45, .45)]
+    return out
+
+
 def flatbed():
     P, out = 'truckpaint', []
     R = .52
-    for x in (3.62, -2.35, -3.55):
-        for s in (-1, 1): out += wheel(x, s * (1.16 if x > 0 else 1.2), s, R, .3 if x > 0 else .56, 14 if x > 0 else 12, 'white')
+    out += lorry_cab()
+    for x in (-2.35, -3.55): out += twin(road_wheel(x, -1.2, -1, R, .56, 'white', .57, 5, .15, True, 16, 0))
     out += [slab(-4.8, 4.7, s * .42 - .06, s * .42 + .06, .68, .98, 'dark') for s in (-1, 1)] + [bar((x, -1, R), (x, 1, R), .09, 6, 'dark') for x in (3.62, -2.35, -3.55)] + [hk.lathe([(0, -.2), (.2, -.12), (.2, .12), (0, .2)], 8, 'dark', T((x, 0, R)) @ hk.turned(x=90)) for x in (-2.35, -3.55)]
     out += [bar((2.6, 0, .75), (-3.0, 0, .62), .06, 6, 'dark'), slab(2.0, 4.3, -.35, .35, .5, 1.0, 'dark')]
-    # the bonnet and its guards
-    nose = lambda x, z: .74 - max(0, x - 3) * .05 - max(0, z - 1.4) * .12
-    out.append(prism([(3.0, .95), (4.72, .95), (4.8, 1.02), (4.76, 1.6), (4.6, 1.74), (3.0, 1.9)], nose, P, bev=.05))
-    for s in (-1, 1):
-        o, i = arc(3.62, R, .72, 172, 12, 7), arc(3.62, R, .66, 12, 172, 7)
-        g = prism((o + i)[::-1], .25, P, yc=s * .93, bev=0); out.append(g)
-        out += [part([(p[0], s * .7, p[1]) for p in arc(3.62, R, .67, 172, 12, 7)], [tuple(range(7, -1, -1)) if s < 0 else tuple(range(8))], 'dark', nowear=True)]
-        out += [*louvre(3.3, 4.3, 1.42, 1.66, T((0, s * (nose(3.8, 1.5) - .005), 0)) @ hk.turned(z=0 if s < 0 else 180) @ T((0 if s < 0 else -7.6, 0, 0)), .08, .02, out=.0, mat='dark', posts=2)]
-        out += lamp_disc(4.79, s * .5, 1.18, .1)
-    out += [part([(4.808, -.36, 1.02), (4.808, .36, 1.02), (4.79, .36, 1.52), (4.79, -.36, 1.52)], [(0, 1, 2, 3)], 'dark', nowear=True)] + [slab(4.79, 4.83, y - .015, y + .015, 1.02, 1.52, 'steel') for y in spread(-.3, .3, .12)]
-    out += [hk.box((.16, 2.3, .26), .025, 'steel', T((4.92, 0, .72))), *[slab(4.7, 4.86, y - .05, y + .05, .66, .84, 'dark') for y in (-.42, .42)], *[slab(4.98, 4.998, y - .05, y + .05, .66, .74, 'yellow') for y in (-.9, .9)]]
-    # the cab
-    half = lambda x, z: 1.1 - max(0, z - 1.75) * .1
-    out.append(prism([(1.72, .82), (3.08, .82), (3.08, 1.84), (2.78, 2.6), (2.66, 2.68), (1.8, 2.68), (1.72, 2.6)], half, P, bev=.04))
-    out += pane([(3.08 - .3 * t, y * half(0, 1.84 + .76 * t) * .92, 1.84 + .76 * t) for t, y in ((.07, -1), (.07, 1), (.95, 1), (.95, -1))]) + pane([(1.72, y * .7, z) for y, z in ((.7, 1.95), (-.7, 1.95), (-.7, 2.45), (.7, 2.45))])
-    for s in (-1, 1):
-        out += side_pane([(1.9, 1.82), (2.94, 1.82), (2.7, 2.5), (1.9, 2.5)], half, s)
-        out += [slab(x - .008, x + .008, *sorted((s * 1.098, s * 1.106)), .92, 1.8, 'dark') for x in (1.85, 2.98)] + [slab(1.95, 2.12, *sorted((s * 1.1, s * 1.13)), 1.6, 1.64, 'dark'), slab(1.8, 3.0, *sorted((s * .75, s * 1.18)), .48, .53, 'steel'), slab(1.85, 1.9, *sorted((s * .9, s * .95)), .5, .85, 'dark')]
-        out += mirror(3.0, s * 1.06, 1.95, s, .4)
-    out += [slab(2.72, 3.0, -.95, .95, 2.6, 2.64, 'dark')]
+    for s in (-1, 1): out += [slab(1.9, 2.95, *sorted((s * .8, s * 1.16)), z, z + .04, 'steel') for z in (.42, .68)] + [slab(x - .02, x + .02, *sorted((s * .84, s * .9)), .42, .84, 'dark', None, 'bt') for x in (1.95, 2.9)]
     out += [bar((1.55, 1.0, .8), (1.55, 1.0, 2.96), .06, 7, 'steel', True), hk.lathe([(.09, 1.3), (.1, 1.32), (.1, 2.2), (.09, 2.22)], 7, 'steel', T((1.55, 1.0, 0)))]
     # the bed: loose old boards in a steel frame, cross bearers, pockets for stakes
     r = random.Random(4)
@@ -624,65 +993,27 @@ def flatbed():
     out += [slab(-4.95, 1.45, *sorted((s * 1.13, s * 1.22)), 1.06, 1.32, 'steel') for s in (-1, 1)] + [slab(-5.0, -4.92, -1.22, 1.22, 1.06, 1.32, 'steel')] + [slab(x - .04, x + .04, -1.13, 1.13, 1.0, 1.2, 'steel', None, 't') for x in spread(-4.6, 1.1, 1.4)]
     out += [slab(x - .05, x + .05, *sorted((s * 1.22, s * 1.25)), 1.1, 1.3, 'dark') for s in (-1, 1) for x in spread(-4.5, 1.0, 1.1)]
     # headboard, spare wheel, tank, lockers, flaps, tail lights, what was left on it
-    out += [beam((1.45, y, 1.2), (1.45, y, 2.98), .08, .08) for y in (-1.15, -.4, .4, 1.15)] + [beam((1.45, -1.19, z), (1.45, 1.19, z), .06, .08) for z in (1.75, 2.35, 2.95)]
+    out += [slab(1.41, 1.49, y - .04, y + .04, 1.2, 2.98, 'steel') for y in (-1.15, -.4, .4, 1.15)] + [beam((1.45, -1.19, z), (1.45, 1.19, z), .06, .08) for z in (1.75, 2.35, 2.95)]
     out += [hk.lathe([(.3, -.42), (.32, -.4), (.32, .4), (.3, .42), (0, .42)], 10, 'steel', T((.75, -.86, .78)) @ hk.turned(y=90)), hk.lathe([(0, 0), (.3, 0)], 10, 'steel', T((.33, -.86, .78)) @ hk.turned(y=90)), *[slab(x - .03, x + .03, -1.2, -.52, .44, .47, 'dark') for x in (.5, 1.0)], hk.box((1.1, .5, .5), .02, P, T((-.9, -.88, .76))), hk.box((1.3, .5, .5), .02, 'dark', T((.2, .88, .76)))]
     out += [slab(-4.32, -4.29, *sorted((s * .66, s * 1.2)), .3, 1.02, 'tyre') for s in (-1, 1)] + [slab(-4.98, -4.9, *sorted((s * .7, s * 1.1)), .82, .96, 'valvered') for s in (-1, 1)] + [slab(-4.94, -4.84, -1.0, 1.0, .6, .7, 'dark')]
     out += [hk.box((.2, 2.1, .2), .012, 'timber', T((.95 - .24 * k, .04 * k, 1.405)) @ hk.turned(z=3 * k - 2)) for k in range(3)] + [hk.box((.2, 2.0, .2), .012, 'timber', T((.8, 0, 1.605)) @ hk.turned(z=5))]
     out += [hk.lathe([(.32, -.09), (.5, -.13), (.53, 0), (.5, .13), (.32, .09), (.32, -.09)], 12, 'tyre', T((-.35, .45, 1.43)) @ hk.turned(z=10), nowear=True)]
+    r = random.Random(5)
+    for ob in out:
+        if len(ob.data.vertices) > 8 and ob.data.materials[0].name == P: hk.roughen(ob, .004, .5)
+    for s in (-1, 1):
+        mark('flatbed', (3.1, s * 1.1, .85), .09, 6, .4, dir=(-1, 0, 0))
+        for x in (1.88, 2.97, 3.1, 4.5): mark('flatbed', (x, s * 1.12, 1.6), .035, r.uniform(.4, .7), .5)
     for x in spread(-4.6, 1.2, 1.1): mark('flatbed', (x, -1.22, 1.3), .12, .3, .8); mark('flatbed', (x, 1.22, 1.3), .12, .3, .8)
     return out
 
 
 def flatbed_far():
     P, out = 'truckpaint', []
-    for x in (3.62, -2.35, -3.55): out.append(hk.lathe([(0, -1.18), (.52, -1.18), (.52, 1.18), (0, 1.18)], 7, 'tyre', T((x, 0, .51)) @ hk.turned(x=90), nowear=True))
-    out += [slab(-5, 1.45, -1.22, 1.22, 1.06, 1.32, 'timber'), slab(-4.8, 4.9, -.45, .45, .6, 1.05, 'dark'), prism([(3, .95), (4.8, .95), (4.7, 1.7), (3, 1.9)], .72, P), slab(4.84, 5, -1.15, 1.15, .6, .85, 'steel'), prism([(2.9, 1.15), (4.33, 1.15), (4.0, 1.24), (3.2, 1.24)], 1.17, P)]
-    out += [prism([(1.72, .82), (3.08, .82), (3.08, 1.84), (2.78, 2.68), (1.72, 2.68)], 1.08, P), slab(1.41, 1.49, -1.19, 1.19, 1.9, 2.98, 'steel')] + pane([(3.08 - .3 * t, y, 1.84 + .84 * t) for t, y in ((.07, -1), (.07, 1), (.9, 1), (.9, -1))], rubber=None)
-    for s in (-1, 1): out += side_pane([(1.9, 1.82), (2.94, 1.82), (2.7, 2.5), (1.9, 2.5)], lambda x, z: 1.08, s, rubber=None)
-    return out
-
-
-def pickup():
-    P, out = 'white', []
-    R, A, B = .37, 1.66, -1.58
-    for x in (A, B):
-        for s in (-1, 1): out += wheel(x, s * .9, s, R, .24, 14)
-    # the body: one outline with the front arch cut out of it, doors and bonnet drawn on
-    half = lambda x, z: .925 - max(0, x - 1.9) * .1 - max(0, .55 - z) * .15 - max(0, z - .85) * .12
-    low = [(-.6, .34), *arc(A, .37, .47, 184, -4, 8), (2.42, .4), (2.52, .55), (2.52, .82), (2.42, .95), (1.02, 1.08), (-.6, 1.08)]
-    body = prism(low, half, P, bev=.03)
-    out.append(u.recolour(body, 'dark', lambda f: f.normal.z < -.35 or abs(f.normal.y) < .3 and f.center.x > A - .5 and f.center.x < A + .5 and f.center.z < .87))
-    top = lambda x, z: .89 - max(0, z - 1.05) * .24
-    out.append(prism([(-.6, 1.04), (1.14, 1.04), (.5, 1.62), (.34, 1.69), (-.48, 1.69), (-.6, 1.62)], top, P, bev=.03))
-    out += pane([(1.14 - .64 * t, y * top(0, 1.04 + .58 * t) * .93, 1.04 + .58 * t) for t, y in ((.09, -1), (.09, 1), (.95, 1), (.95, -1))]) + pane([(-.6, y, z) for y, z in ((.62, 1.16), (-.62, 1.16), (-.58, 1.56), (.58, 1.56))])
-    for s in (-1, 1):
-        out += side_pane([(-.42, 1.13), (.93, 1.13), (.46, 1.57), (-.42, 1.57)], top, s, gap=.03)
-        out += [slab(x - .006, x + .006, *sorted((s * .9, s * .932)), .42, 1.02, 'dark') for x in (-.5, .72)] + [slab(-.38, -.2, *sorted((s * .92, s * .945)), .9, .93, 'dark'), slab(-.5, 1.1, *sorted((s * .86, s * .945)), .3, .35, 'dark')]
-        out += [hk.box((.12, .19, .15), .03, 'dark', T((.86, s * .99, 1.17)))]
-        # the bed's side, its arch, black lips over both arches
-        q = [(-2.5, .4), *arc(B, .37, .47, 184, -4, 8), (-.68, .36), (-.68, 1.05), (-2.5, 1.05)]
-        out.append(u.recolour(prism(q, .045, P, yc=s * .875, bev=.012), 'dark', lambda f: abs(f.normal.y) < .3 and abs(f.center.x - B) < .48 and f.center.z < .88))
-        for x in (A, B):
-            o = arc(x, .37, .54, 0, 180, 8); i = arc(x, .37, .465, 0, 180, 8); w = half(x, .7) if x > 0 else .92
-            out.append(part([(p[0], s * (w + .022), p[1]) for p in o + i] + [(p[0], s * (w - .03), p[1]) for p in o + i], [f if s < 0 else f[::-1] for k in range(8) for f in ((k, k + 1, 10 + k, 9 + k), (18 + k, 19 + k, k + 1, k), (9 + k, 10 + k, 28 + k, 27 + k))], 'dark', nowear=True))
-            out.append(part([(p[0], s * .62, p[1]) for p in arc(x, .37, .47, 0, 180, 6)], [tuple(range(7)) if s < 0 else tuple(range(6, -1, -1))], 'dark', nowear=True))
-        out.append(slab(-2.52, -2.46, *sorted((s * .74, s * .92)), .62, .9, 'valvered'))
-        out += [slab(2.36, 2.505, *sorted((s * .56, s * .8)), .64, .8, 'glass'), slab(B - .42, B + .42, *sorted((s * .62, s * .84)), .6, .82, 'dark', None, 'b')]
-    out += [slab(-2.5, -.66, -.84, .84, .56, .62, 'dark'), slab(-2.52, -2.45, -.84, .84, .52, 1.04, P), slab(-.7, -.62, -.84, .84, .5, 1.05, P), slab(-2.54, -2.52, -.12, .12, .88, .93, 'dark'), slab(-2.0, 2.2, -.6, .6, .3, .5, 'dark'), hk.box((.12, 1.75, .17), .03, 'dark', T((-2.58, 0, .46))), hk.box((.14, 1.8, .24), .035, 'dark', T((2.55, 0, .47)))]
-    out += [slab(2.49, 2.53, -.5, .5, .63, .81, 'dark')] + [slab(2.52, 2.54, -.5, .5, z, z + .025, 'steel') for z in (.68, .74)]
-    # a rack over cab and bed, a locker behind the cab, a beacon, a coil of hose
-    for x in (-2.42, -.78): out += [hk.tube(hk.fillet([(x, -.87, 1.05), (x, -.8, 1.76), (x, .8, 1.76), (x, .87, 1.05)], .08, 1), .025, 5, 'steel')]
-    out += [bar((-2.6, y, 1.775), (.45, y, 1.775), .022, 4, 'steel', True) for y in (-.62, .62)] + [bar((.3, y, 1.775), (.3, y, 1.66), .018) for y in (-.62, .62)] + [bar((.35, -.62, 1.775), (.35, .62, 1.775), .02, 4)]
-    out += [hk.box((.5, 1.6, .42), .02, 'steel', T((-1.0, 0, .86))), hk.lathe([(.075, 1.68), (.075, 1.78), (0, 1.8)], 8, 'yellow', T((-.1, 0, 0))), hk.lathe([(.14, 0), (.27, .0), (.3, .08), (.27, .16), (.14, .16), (.14, 0)], 10, 'copper', T((-1.95, .3, .63)))]
-    return out
-
-
-def pickup_far():
-    P, out = 'white', []
-    for x in (1.66, -1.58): out.append(hk.lathe([(0, -.93), (.37, -.93), (.37, .93), (0, .93)], 7, 'tyre', T((x, 0, .36)) @ hk.turned(x=90), nowear=True))
-    out += [prism([(-2.6, .42), (2.6, .42), (2.5, .92), (1.1, 1.08), (-.6, 1.08), (-.6, .7), (-2.5, .7), (-2.6, .7)], .9, P), prism([(-.6, 1.04), (1.14, 1.04), (.5, 1.69), (-.6, 1.69)], lambda x, z: .88 - (z - 1.04) * .22, P), slab(-2.55, -2.45, -.9, .9, .7, 1.05, P, None, 'b')] + [slab(-2.5, -.6, *sorted((s * .92, s * .83)), .7, 1.05, P, None, 'b') for s in (-1, 1)]
-    out += pane([(1.14 - .64 * t, y * .8, 1.04 + .65 * t) for t, y in ((.09, -1), (.09, 1), (.88, 1), (.88, -1))], rubber=None)
-    for s in (-1, 1): out += side_pane([(-.42, 1.13), (.93, 1.13), (.46, 1.57), (-.42, 1.57)], lambda x, z: .88 - (z - 1.04) * .22, s, rubber=None)
+    for x, o in ((T_A, 1.12), (-2.35, 1.18), (-3.55, 1.18)): out += [hk.lathe([(0, -o), (.52, -o), (.52, o), (0, o)], 8, 'tyre', T((x, 0, .51)) @ hk.turned(x=90), nowear=True)] + [part([(x + .29 * math.cos(math.tau * k / 6), s * (o + .005), .51 + .29 * math.sin(math.tau * k / 6)) for k in range(6)][::-s], [tuple(range(6))], 'white', nowear=True) for s in (-1, 1)]
+    out += [slab(-5, 1.45, -1.22, 1.22, 1.06, 1.32, 'timber'), slab(-4.8, 4.7, -.45, .45, .6, 1.05, 'dark'), prism([(3, .95), (4.74, .95), (4.7, 1.72), (3, 1.86)], .7, P), slab(4.84, 5, -1.15, 1.15, .58, .82, 'steel'), prism([(3.02, .82), (3.1, 1.1), (4.15, 1.1), (4.25, .8), (4.68, .8), (4.66, 1.24), (4.3, 1.29), (3.02, 1.29)], 1.15, P)]
+    out += [prism([(1.72, .82), (3.06, .82), (3.06, 1.84), (2.78, 2.68), (1.72, 2.68)], 1.07, P), *[slab(1.41, 1.49, y - .05, y + .05, 1.3, 2.98, 'steel', None, 'tb') for y in (-1.14, -.4, .4, 1.14)], *[slab(1.41, 1.49, -1.19, 1.19, z - .05, z + .05, 'steel', None, 'lr') for z in (2.35, 2.93)], part([(4.75, -.62, .92), (4.75, .62, .92), (4.73, .62, 1.46), (4.73, -.62, 1.46)], [(0, 1, 2, 3)], 'dark', nowear=True)] + pane([(3.06 - .28 * t, y, 1.84 + .84 * t) for t, y in ((.07, -1), (.07, 1), (.9, 1), (.9, -1))], rubber=None)
+    for s in (-1, 1): out += side_pane([(1.86, 1.9), (2.9, 1.9), (2.68, 2.52), (1.86, 2.52)], lambda x, z: 1.07, s, rubber=None)
     return out
 
 
@@ -881,7 +1212,16 @@ def even(ob, least, area):
             if c[0] < k: col[i].color = (k, c[1], c[2], 1)
 
 
-FLOORS = dict(container=(.8, .05), crane=(.68, .1), flatbed=(.68, .1), pickup=(.74, .02))
+def silver(ob):
+    """A lamp's bowl gathers light where the rays see only a hole: hold it bright. Seats stand in light the panes let in."""
+    me, col = ob.data, ob.data.color_attributes[hk.MASKS].data
+    for f in me.polygons:
+        least = dict(reflector=.8, seat=.5, yellow=.65).get(me.materials[f.material_index].name)
+        if least:
+            for i in f.loop_indices: col[i].color = (max(least, col[i].color[0]), 0, 0, 1)
+
+
+FLOORS = dict(container=(.8, .05), crane=(.68, .1), flatbed=(.6, .2), pickup=(.6, .2))
 
 
 def main():
@@ -899,6 +1239,7 @@ def main():
             settle(ob)
             if name == 'drain': sink(ob)
             if name in FLOORS: even(ob, *FLOORS[name])
+            if name in ('pickup', 'flatbed'): silver(ob)
             done.append(ob)
     hk.export_glb(done, os.path.join(out, 'site.glb'))
 

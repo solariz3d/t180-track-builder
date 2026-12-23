@@ -38,17 +38,25 @@ export const WEAR = {
   boxpaint: { as: 'painted', colour: [0.36, 0.13, 0.07], rust: 0, vary: 0.4 }, pipecoat: { as: 'painted', colour: [0.1, 0.24, 0.21], rust: 0 }, valvered: { as: 'painted', colour: [0.42, 0.05, 0.03], rust: 0 }, damp: { as: 'concrete', colour: [0.12, 0.1, 0.08], streak: 0, low: [0, 0], dust: 0.1, wear: 0 },
   concretepale: { as: 'concrete', tint: [1.18, 1.17, 1.14] }, roof: { as: 'gravel', colour: [0.3, 0.26, 0.21], dust: 0.4 },
   patch: { as: 'concrete', tint: [1.35, 1.35, 1.38], streak: 0.2 }, panel: { as: 'painted', colour: [0.012, 0.016, 0.03], rough: -0.45, rust: 0, wear: 0, streak: 0, dust: 0.3 },
-  yellow: { as: 'painted', colour: [0.62, 0.36, 0.04], rust: 0, wear: 0.25 }, white: { as: 'painted', colour: [0.62, 0.6, 0.55], rust: 0, wear: 0.15 }, louvre: { as: 'concrete', tint: [0.72, 0.72, 0.72], stain: 'water' }, mesh: { as: 'painted' }, lampglass: { as: 'painted' },
+  yellow: { as: 'painted', colour: [0.62, 0.36, 0.04], rust: 0, wear: 0.25 }, white: { as: 'painted', colour: [0.62, 0.6, 0.55], rust: 0, wear: 0.15 }, louvre: { as: 'concrete', tint: [0.72, 0.72, 0.72], stain: 'water' }, mesh: { as: 'painted' }, lampglass: { as: 'painted' }, cabglass: { as: 'painted' },
+  seat: { as: 'painted', colour: [0.16, 0.13, 0.1], rough: 0.5, rust: 0, wear: 0, streak: 0 }, reflector: { as: 'painted', colour: [0.75, 0.76, 0.76], metal: 0.8, rough: -0.35, rust: 0, wear: 0, streak: 0, dust: 0, low: [0, 0] },
 };
 // lamps' glass shines and a fence's mesh is seen through: the shapes' own materials changed after the kit has placed them
-export function special({ THREE, TSL, light, kit }, o, { lamp = kit.glow([1, 0.72, 0.42], { power: 9 }), mesh = null, glass = null, panel = null } = {}) {
-  o.traverse((m) => { if (!m.isMesh) return; if (/-lampglass$/.test(m.name)) { m.material = lamp; m.userData.noShadow = true; } if (glass && /-glass$/.test(m.name)) m.material = glass; if (panel && /-panel$/.test(m.name)) m.material = panel; if (/-mesh$/.test(m.name)) { m.material = mesh; m.userData.noShadow = true; } }); return o; }
+export function special({ THREE, TSL, light, kit }, o, { lamp = kit.glow([1, 0.72, 0.42], { power: 9 }), mesh = null, glass = null, panel = null, cab = null } = {}) {
+  o.traverse((m) => { if (!m.isMesh) return; if (/-lampglass$/.test(m.name)) { m.material = lamp; m.userData.noShadow = true; } if (glass && /-glass$/.test(m.name)) m.material = glass; if (cab && /-cabglass$/.test(m.name)) { m.material = cab; m.userData.noShadow = true; m.renderOrder = 2; } if (panel && /-panel$/.test(m.name)) m.material = panel; if (/-mesh$/.test(m.name)) { m.material = mesh; m.userData.noShadow = true; } }); return o; }
 // windows: dark glass with the sky in it by day; after dusk most are lit from inside, no two bays alike, and some are left dark
 export function windowMaterial({ THREE, TSL, light }) {
   const { Fn, float, vec3, uv, positionWorld, cameraPosition, normalWorld, normalize, reflect, dot, pow, floor, fract, sin, smoothstep, mix } = TSL, U = light.U, m = new THREE.MeshBasicNodeMaterial(); m.name = 'windows'; m.setupEnvironment = () => null;
   m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), v = normalize(P.sub(cameraPosition)), r = reflect(v, N), f = float(0.05).add(pow(float(1).sub(dot(v.negate(), N).max(0)), float(5)).mul(0.9)), bay = floor(uv().x.div(4)), k = fract(sin(bay.mul(12.99).add(floor(uv().y.div(5)).mul(78.2))).mul(43758.5));
     const inside = vec3(1, 0.66, 0.34).mul(smoothstep(0.25, 0.9, k)).mul(smoothstep(0.35, 0.8, U.night)).mul(1.5).mul(float(1).sub(fract(uv().y.div(4)).mul(0.35)));
     return light.fog(mix(vec3(0.012, 0.016, 0.018), light.skyOf(vec3(r.x, r.y.abs(), r.z)), f).add(inside), P); })(); return m; }
+// a vehicle's glass: clear and a little green looked straight through, a mirror of the sky at a slant, with a film of dust
+export function cabMaterial({ THREE, TSL, light }) {
+  const { Fn, float, vec3, uv, positionWorld, cameraPosition, normalWorld, normalize, reflect, dot, pow, mix, mx_noise_float } = TSL, m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }); m.name = 'cab-glass'; m.setupEnvironment = () => null;
+  const parts = () => { const P = positionWorld, N = normalize(normalWorld), v = normalize(P.sub(cameraPosition)), f = float(0.05).add(pow(float(1).sub(dot(v.negate(), N).max(0)), float(5)).mul(0.9)), dust = mx_noise_float(vec3(uv().mul(3), 4)).mul(0.5).add(0.5).mul(0.1).add(0.05); return { P, N, r: reflect(v, N), f, dust }; };
+  const cover = ({ f, dust }) => f.add(dust).add(0.2).min(1);
+  m.opacityNode = Fn(() => cover(parts()))();
+  m.colorNode = Fn(() => { const k = parts(), lit = light.lit(vec3(0.45, 0.33, 0.24), k.N, k.P); return light.fog(light.skyOf(vec3(k.r.x, k.r.y.abs(), k.r.z)).mul(k.f).add(lit.mul(k.dust)).add(vec3(0.006, 0.009, 0.008)).div(cover(k)), k.P); })(); return m; }
 // solar glass: dark blue cells, a hair of pale line between them, the sky in it, and dust as it dries on glass: a thin even film, thicker in small runs
 export function panelMaterial({ THREE, TSL }, kitLight, shadow) {
   const { Fn, float, vec3, uv, positionWorld, normalWorld, normalize, abs, fract, min, fwidth, smoothstep, mix, hash, floor, mx_noise_float } = TSL, m = new THREE.MeshBasicNodeMaterial(); m.name = 'solar-glass'; m.setupEnvironment = () => null;
