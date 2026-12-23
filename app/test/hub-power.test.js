@@ -41,6 +41,19 @@ test('wires keep to their own side from pylon to pylon', () => {
 test('a line keeps its two ends, and only the one that may crosses the clear ground', () => {
   for (const l of K.LINES) { const s = T.route(l, land).spots, e = l.p[l.p.length - 1]; assert.ok(Math.hypot(s[0].x - l.p[0][0], s[0].z - l.p[0][1]) < 1 && Math.hypot(s[s.length - 1].x - e[0], s[s.length - 1].z - e[1]) < 1, l.name); if (!l.crosses) assert.ok(s.every((q) => Math.hypot(q.x, q.z) > P.CLEAR_R), l.name); }
 });
+// the lines painted under one car roof, from the model: each line's x, and how far it runs from the wheel stop to its open end
+const painted = () => { const { json, bin } = require('../../tools/hub-assets.cjs').readGlb(fs.readFileSync(path.join(__dirname, '../home/world/assets/nuclear/site.glb'))), mesh = json.meshes[json.nodes.find((n) => n.name === 'carport').mesh], pts = (name) => { const a = json.accessors[mesh.primitives.find((p) => json.materials[p.material].name === name).attributes.POSITION], v = json.bufferViews[a.bufferView], at = (v.byteOffset || 0) + (a.byteOffset || 0); return Array.from({ length: a.count }, (_, i) => [0, 4, 8].map((o) => bin.readFloatLE(at + i * (v.byteStride || 12) + o))); };
+  const low = pts('white').filter((p) => p[1] < 0.05), xs = [...new Set(low.map((p) => Math.round(p[0] * 10) / 10))].sort((p, q) => p - q), lines = []; for (const x of xs) if (!lines.length || x - lines[lines.length - 1] > 0.3) lines.push(x + 0.05); else lines[lines.length - 1] = (lines[lines.length - 1] - 0.05 + x) / 2;
+  const stop = Math.max(...pts('concrete').filter((p) => p[1] > 0.1 && p[1] < 0.13).map((p) => p[2])); return { lines, long: Math.max(...low.map((p) => p[2])) - stop }; };
+test('a bay in the plant\'s car park holds the longest T-180, and two side by side stand 1.5 m apart', () => {
+  const { T180 } = require('../../src/markers/layout.js'), { lines, long } = painted(); assert.ok(lines.length >= 4, `${lines.length} lines`); assert.ok(long >= T180.lengthM, `${long.toFixed(2)} m long`);
+  for (let i = 1; i < lines.length; i++) assert.ok(lines[i] - lines[i - 1] - T180.widthM >= 1.5, `${(lines[i] - lines[i - 1]).toFixed(2)} m wide`);
+});
+test('a truck parked under a car roof stands inside one bay', () => {
+  const { lines } = painted(), half = N.SITE_SIZE.pickup[1]; let n = 0;
+  for (const c of N.SITE.carport) for (const p of N.SITE.pickup) { if (Math.abs(p.x - c.x) > N.SITE_SIZE.carport[0] || Math.abs(p.z - c.z) > N.SITE_SIZE.carport[1]) continue; n++; const x = (p.x - c.x) * Math.cos(c.yaw); assert.ok(lines.some((l, i) => i && x - half > lines[i - 1] && x + half < l), `the truck at ${p.x}, ${p.z}`); }
+  assert.ok(n >= 5, `${n} trucks under the roofs`);
+});
 test('every part of every shape has a surface, and every shape has its far version', () => {
   const { readGlb } = require('../../tools/hub-assets.cjs'), { WEAR } = require('../home/world/areas/lines/index.js'), KIT = fs.readFileSync(path.join(__dirname, '../home/world/kit/surface.js'), 'utf8').match(/export const NAMES = \[([^\]]*)\]/)[1];
   for (const file of ['nuclear/unit.glb', 'nuclear/cooling.glb', 'nuclear/site.glb', 'lines/pylons.glb', 'lines/yard.glb']) { const { json } = readGlb(fs.readFileSync(path.join(__dirname, '../home/world/assets', file))), names = json.nodes.map((n) => n.name);
