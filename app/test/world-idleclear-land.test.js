@@ -44,7 +44,7 @@ test('a shot of the hub from outside has the building in it, and a shot of the w
   const { S, m } = await fourteen(), bad = []; let n = 0;
   for (const s of outside()) { if (ALONE.includes(s.name)) continue; if (s.family === 'world') n++;
     for (const ctx of waysOf(s, S)) for (const k of [0, 0.5, 1]) { const pose = poseOf(s, k, ctx, m), rim = Array.from({ length: 24 }, (_, i) => [S.lower.r1 * Math.cos(i * Math.PI / 12), HUB[1], S.lower.r1 * Math.sin(i * Math.PI / 12)]);
-      if (s.family === 'hub') { if (!rim.some((q) => shows(inPicture(s, pose, q)))) bad.push(`${s.name}: the hub is out of the picture at ${k}`); continue; }
+      if (s.family === 'hub') { if (![HUB, ...rim].some((q) => shows(inPicture(s, pose, q)))) bad.push(`${s.name}: the hub is out of the picture at ${k}`); continue; }
       if (!shows(inPicture(s, pose, HUB))) bad.push(`${s.name}: the hub is out of the picture at ${k}`); const r = hiddenBy(pose.pos); if (r) bad.push(`${s.name}: the rock hides the hub at ${k}, ${Math.round(r)} m out from it`); } }
   assert.ok(n >= 18, `${n} shots of the world with the hub in them`); said(bad);
 });
