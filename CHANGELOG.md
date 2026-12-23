@@ -42,6 +42,11 @@ All notable changes to this project are recorded here. The format follows
 
 - **The cliff homes' rock is made a few milliseconds a frame while they load,** where it was made in two long pieces. The rock is the same. `areas/cliffs/`, `areas/cave/rock.js`, `areas/cave/lip.js`
 
+- **The nuclear plant's car park has bays for a T-180.** Sixteen bays of 3 by 4.9 m under its two car roofs are now eight, 5.25 by 6.9 m, one between each two posts, so a car as long as the T-180
+  stands inside its lines. `tools/blender/nuclear/site.py`, `app/home/world/areas/nuclear/layout.js`.
+- **The hub's roof has parking bays for a T-180.** They were painted for a road car, 5.6 m long, so the longest T-180 stood a metre out into the lane. A bay is now 6.9 m long and
+  at least 4.2 m wide, which leaves 1.5 m or more between two cars. With fourteen cars in the hub the roof has 62, and the lane between the rows is still 7 m. `app/home/world/hub/roof_plan.js`.
+
 - **The idle cameras keep their distance from the cars.** Four of the fourteen car shots showed only a fifth of the car, too close to tell what it was, and three
   stood within about a metre of it. At least half the car now fits in every one, from 1.2 m away or more, and a test holds it. `app/home/world/idleshots.js`.
 

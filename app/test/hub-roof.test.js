@@ -2,6 +2,7 @@
 // The open roof (home/world/hub/roof_plan.js, roof_parts.js) held to its rules for any number of cars: nothing stands in the lane, on the way off the spiral or
 // in a bay; the ring is even all the way round; the shapes stand where the plan says.
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), { pathToFileURL } = require('node:url');
+const { T180 } = require('../../src/markers/layout.js');
 const at = (f) => import(pathToFileURL(path.join(__dirname, '../home/world/hub', f)).href);
 const COUNTS = [1, 2, 3, 7, 8, 9, 13, 14, 18, 24, 40];
 const each = async (f) => { const { hubSizes } = await at('sizes.js'), P = await at('roof_plan.js'); for (const n of COUNTS) f(P.roofPlan(hubSizes(n)), hubSizes(n), n, P); };
@@ -27,8 +28,11 @@ test('the ring\'s pillars are even all the way round, and none is left out', () 
 test('every pillar stands on a line between two bays', () => each((p, S, n) => {
   const w = p.rows[0]; for (const a of p.pillars) { const u = (a - w.a0) / w.da; assert.ok(Math.abs(u - Math.round(u)) < 1e-6, `${n}`); } }));
 
-test('a bay holds a car: 2.36 m wide with its doors, 5.6 m long', () => each((p, S, n) => {
-  for (const w of p.rows) { assert.ok(w.da * w.r0 >= 2.6 - 1e-9, `${n}: ${w.da * w.r0}`); assert.ok(w.r1 - w.r0 >= 5.6 - 1e-9); } }));
+test('a bay holds the longest T-180, and two side by side stand 1.5 m apart', () => each((p, S, n) => {
+  for (const w of p.rows) { const wide = 2 * w.r0 * Math.sin(w.da / 2); assert.ok(wide - T180.widthM >= 1.5, `${n}: ${(wide - T180.widthM).toFixed(2)} m between two cars`); assert.ok(w.r1 - w.r0 >= T180.lengthM, `${n}: ${w.r1 - w.r0} m long`); } }));
+
+test('the roof has room for a dozen cars and more at every count', () => each((p, S, n) => {
+  const all = p.rows.reduce((s, w) => s + w.open.length, 0); assert.ok(all >= 12, `${n}: ${all}`); assert.ok(p.posts.length > 0, `${n}: no charging post`); }));
 
 test('the terrace keeps a walk on both sides of its beds and stays inside the rim', () => each((p, S, n) => {
   assert.ok(p.terrace.b0 - 0.56 - p.terrace.r0 >= 2, `${n}: inside`); assert.ok(S.edgeR - p.terrace.b1 >= 1.5, `${n}: outside`); assert.ok(2 * p.terrace.half < p.ring.step, `${n}: two beds meet`); }));

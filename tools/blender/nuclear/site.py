@@ -357,8 +357,9 @@ def carport():
                 beam((x, 1.5, 1.6), under(x, .1, -.3), .07, .07), hk.lathe([(.27, -.05), (.27, .2), (.22, .24), (0, .24)], 8, 'concrete', T((*foot, 0)))]
         out += [slab(x - .16, x + .16, 1.34, 1.66, .24, .27, 'steel', None, 'b')]
         if k: mark('carport', under(x, 1.4, -.5), .2, 1.4, .7)
-    for i in range(8): out.append(run([(1.94, 0), (1.97, .12), (2.09, .12), (2.12, 0)], (-11.4 + 3 * i, -9.6 + 3 * i), 'concrete', 'lr')[0])
-    out += [level((x - .05, x + .05), (-2.95, 1.9), .012, 'white') for x in spread(-11.9, 11.9, 3)]
+    # a bay between each two posts, for the T-180 (src/markers/layout.js: 2.67 m wide, the longest 6.67 m): 5.25 m wide and 6.9 m from the stop, so its lines run out past the roof
+    for x in (-7.875, -2.625, 2.625, 7.875): out.append(run([(1.94, 0), (1.97, .12), (2.09, .12), (2.12, 0)], (x - .9, x + .9), 'concrete', 'lr')[0])
+    out += [level((x - .05, x + .05), (-4.96, 1.9), .012, 'white') for x in (-10.5, -5.25, 0, 5.25, 10.5)]
     out += [slab(5.0, 5.5, 1.62, 1.86, 1.1, 1.8, 'white'), bar((5.25, 1.7, 1.8), (5.25, 1.7, 2.35), .025, 4), *[slab(x - .6, x + .6, -.3, -.2, -.24, -.19, 'lampglass', m) for x in (-7.8, 0, 7.8)]]
     return out
 
