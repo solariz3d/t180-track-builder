@@ -27,7 +27,7 @@ import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { FULL, LEAST, countAt, thinned } from './thin.js';
 export { FULL };
 
-const { Fn, attribute, vec3, vec4, select, smoothstep, length, positionLocal, modelWorldMatrix, cameraPosition } = TSL, made = new WeakMap(), COLUMNS = ['aPlantX', 'aPlantY', 'aPlantZ'], MORE = 8;
+const { Fn, attribute, vec3, vec4, select, smoothstep, length, positionLocal, normalLocal, transformNormal, referenceAttribute, modelWorldMatrix, cameraPosition } = TSL, made = new WeakMap(), COLUMNS = ['aPlantX', 'aPlantY', 'aPlantZ'], MORE = 8;
 const rng = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 export function leafed(src, { seed = 7, wood = src.userData.wood || 0 } = {}) {
@@ -69,12 +69,23 @@ export const thinLeavesTo = (reach, full = FULL) => Fn(() => { const s = seatOfL
   return s.xyz.add(placed(s, full).sub(s.xyz).mul(k)); })();
 export const leavesAt = (g, d, full = FULL) => g.userData.wood + countAt(g.userData.leaves, d, full);
 
+// ONE SHADER FOR EVERY GROUP. three counts the names of a shape's attributes, not its buffers, and a leafed shape has more than the seven it allows: it then writes
+// the count of each mesh's matrices into a shader of that mesh's own, built and compiled one by one. So for a leafed mesh the matrices are taken here, as three
+// itself takes them for a shape with fewer names: each mesh's own list, read as an attribute. Anything else that wears the material is left to three
+const shares = new WeakSet();
+function shared(material) {
+  if (shares.has(material)) return; shares.add(material); const rest = material.setupPosition;
+  material.setupPosition = (builder) => { const { object, geometry } = builder; if (!object.isInstancedMesh || !object.userData.leafed || Object.keys(geometry.attributes).length + 4 > 16) return rest.call(material, builder);
+    const at = referenceAttribute('instanceMatrix', 'mat4'); positionLocal.assign(at.mul(positionLocal).xyz); if (geometry.attributes.normal) normalLocal.assign(transformNormal(normalLocal, at)); return rest.call(material, { object: {}, geometry }); };
+}
+
 const C = new THREE.Vector3(), E = new THREE.Vector3(), M = new THREE.Matrix4();
 export function manyLeafed(shape, material, matrices, { name = 'leafed', full = FULL } = {}) {
   if (!shape.userData.leaves || !shape.attributes.aLeafAt) throw new Error('kit: manyLeafed() needs a geometry from leafed()');
   const g = new THREE.BufferGeometry(), plants = plantsOf(matrices.length); for (const [k, a] of Object.entries(shape.attributes)) g.setAttribute(k, a);
   g.boundingBox = shape.boundingBox; g.boundingSphere = shape.boundingSphere; Object.assign(g.userData, shape.userData); plants.on(g);
-  const im = new THREE.InstancedMesh(g, material, matrices.length); im.name = name; let grown = 0;
+  const im = new THREE.InstancedMesh(g, material, matrices.length); im.name = name; let grown = 0, worn = material; shared(worn);
+  Object.defineProperty(im, 'material', { get: () => worn, set: (m) => { worn = m; if (m) shared(m); }, enumerable: true, configurable: true });   // a place may dress its plants after they are made: that material shares too
   matrices.forEach((m, i) => { im.setMatrixAt(i, m); plants.put(i, m.elements); grown = Math.max(grown, M.copy(m).getMaxScaleOnAxis()); });
   im.computeBoundingBox(); im.computeBoundingSphere(); const ball = im.boundingSphere, near = ball.radius; ball.radius += shape.userData.reach * grown * (1 / Math.sqrt(LEAST) - 1);   // as far as a grown leaf could reach
   im.onBeforeRender = (_r, _s, camera) => { C.copy(ball.center).applyMatrix4(im.matrixWorld); g.setDrawRange(0, 3 * leavesAt(g, E.setFromMatrixPosition(camera.matrixWorld).distanceTo(C) - near * im.matrixWorld.getMaxScaleOnAxis(), full)); };
