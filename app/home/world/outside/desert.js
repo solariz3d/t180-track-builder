@@ -168,7 +168,8 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
 
   // ---- the land: sand where it lies flat, banded rock where it is steep. The beds follow the height (and the same slow tilt the land was cut with), so a
   // band runs level round every wall and butte; fine grit and small stones fade in only near the eye, so nothing shimmers far off ----
-  const landAlb = (P, Ng, cover) => {
+  // level: ground that is flat everywhere, so all of it is sand; the rock is left out of its shader, which is most of what the shader takes to build
+  const landAlb = (P, Ng, cover, level = false) => {
     const dCam = length(P.sub(cameraPosition));
     // the sand
     const n = mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5), n2 = mx_noise_float(vec3(P.xz.mul(0.021), 5)), rip = mx_noise_float(vec3(P.x.mul(0.05), P.z.mul(0.012), 3)).mul(0.05);
@@ -180,6 +181,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     // a dry lake: pale clay, drier and whiter in wide patches, cracked where the eye is near; and moist soil, darker
     const crackle = abs(mx_noise_float(vec3(P.xz.mul(0.55), 41))).min(abs(mx_noise_float(vec3(P.xz.mul(0.42).add(9), 43)))), clay = mix(vec3(0.67, 0.515, 0.385), vec3(0.76, 0.635, 0.505), smoothstep(-0.7, 0.8, n2.mul(0.5).add(n.sub(0.5).mul(1.6)))).mul(float(1).add(grit.mul(0.5)).sub(smoothstep(0.045, 0.0, crackle).mul(smoothstep(120, 25, dCam)).mul(0.3)));
     sand = mix(sand, clay, cover.x); sand = mix(sand, vec3(0.19, 0.115, 0.065).mul(float(1).add(mid.mul(2)).add(grit)), cover.y.mul(0.8));
+    if (level) return { alb: sand, N: Ng, mid, grit, midK, dCam };
     // the rock: beds by height, thick ones and thin ones, some pale; dark streaks down the steep faces
     const wob = mx_noise_float(vec3(P.xz.mul(0.006), 2)).mul(5).add(mx_noise_float(vec3(P.xz.mul(0.03), 4)).mul(1.1));
     const y = P.y.sub(sin(P.x.div(1900).add(0.7)).mul(9)).sub(sin(P.z.div(1500).sub(0.4)).mul(7)).add(wob);
@@ -208,13 +210,13 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const mouthMat = basic(); mouthMat.colorNode = Fn(() => { const P = positionWorld; for (const m of mouths) TSL.Discard(m.hole(P)); return landColour(); })();
   const drawn = drawTiles({ land, mat: landMat, mouthMat, mouths }), geos = [], ground = drawn.group; group.add(ground);
   // past the tiles the plain runs on to the haze
-  const farMat = basic(); farMat.colorNode = Fn(() => { const P = positionWorld, k = landAlb(P, vec3(0, 1, 0), vec2(0, 0)); return fog(lit(k.alb, vec3(0, 1, 0), P, vec2(1, 1)), P); })();
+  const farMat = basic(); farMat.colorNode = Fn(() => { const P = positionWorld, k = landAlb(P, vec3(0, 1, 0), vec2(0, 0), true); return fog(lit(k.alb, vec3(0, 1, 0), P, vec2(1, 1)), P); })();
   { const sh = new THREE.Shape(), H = LAND.HALF - 4; sh.absarc(0, 0, 11000, 0, 2 * Math.PI); sh.holes.push(new THREE.Path([[-H, -H], [-H, H], [H, H], [H, -H]].map((q) => new THREE.Vector2(...q)))); const g = new THREE.ShapeGeometry(sh, 48).rotateX(-Math.PI / 2); geos.push(g); const m = new THREE.Mesh(g, farMat); m.position.y = -1.5; m.renderOrder = -1; m.name = 'desert-ground-far'; ground.add(m); }
 
   // ---- the roads: packed earth with two paler wheel lines and an edge the sand has broken, or old asphalt, bleached, its edges ragged and sanded over ----
   const roadMat = basic(); roadMat.positionNode = roadLift();
   roadMat.colorNode = Fn(() => {
-    const P = positionWorld, Ng = normalize(normalWorld), k = landAlb(P, Ng, vec2(0, 0)), R = attribute('aRoad', 'vec4'), off = abs(R.x), paved = R.w;
+    const P = positionWorld, Ng = normalize(normalWorld), k = landAlb(P, Ng, vec2(0, 0), true), R = attribute('aRoad', 'vec4'), off = abs(R.x), paved = R.w;
     const rag = mx_noise_float(vec3(P.xz.mul(0.35), 31)).mul(0.9).add(mx_noise_float(vec3(P.xz.mul(1.9), 33)).mul(0.35)).mul(k.midK), edge = R.z.sub(off).add(rag);
     TSL.Discard(edge.lessThan(-0.45));
     const rut = smoothstep(0.75, 0.25, abs(off.sub(1.35).add(mx_noise_float(vec3(R.y.mul(0.03), 1, 1)).mul(0.25)))).mul(smoothstep(700, 160, k.dCam));
@@ -246,6 +248,14 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
       const inSun = m.sun(P, toSun), open = m.sky(P), bounce = vec3(0.30, 0.15, 0.08).mul(U.oSun).mul(open).mul(0.55);
       return fog(k.alb.mul(C('oAmb').mul(open).add(bounce).add(C('sunCol').mul(U.oSun).mul(dot(k.N, toSun).max(0)).mul(inSun))), P); })();
     const g = drawRoom({ mouth: m, mat }); g.traverse((o) => { if (o.isMesh) geos.push(o.geometry); }); group.add(g); rooms[m.place.name] = g; }
+
+  // THE MOUTHS OPEN LATE. The nearest is 1.8 km from the hub, and their shaders and their rooms' are among the longest to build, so the hub opens with plain rock
+  // in them; startAreas builds the shaders off the frame and then opens them
+  const mouthTiles = []; ground.traverse((o) => { if (o.material === mouthMat) mouthTiles.push(o); });
+  for (const o of mouthTiles) o.material = landMat; for (const n in rooms) rooms[n].removeFromParent();
+  const openMouths = async (compile) => { const t = new THREE.Group(); for (const o of mouthTiles) { const c = new THREE.Mesh(o.geometry, mouthMat); c.position.copy(o.position); t.add(c); } t.updateMatrixWorld(true); await compile(t);
+    for (const n in rooms) { rooms[n].updateMatrixWorld(true); await compile(rooms[n]); } if (gone) return;   // out of the scene while they build, as the areas are
+    for (const o of mouthTiles) o.material = mouthMat; for (const n in rooms) group.add(rooms[n]); };
 
   // ---- instancing: each set split into polar tiles round the hub (scatter.js tilesOf), one InstancedMesh per tile, culled by its own bounds, so
   // the sectors outside the camera's view are not drawn. Each tile's geometry shares its shape's buffers and adds aIdx, every instance's index in
@@ -371,11 +381,16 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   // ---- each frame: the land's detail by where the eye is, a slice of the shadow if the clock moved; and, once the hub is drawing, the nine areas (areas/index.js) ----
   let gone = false, last = 0; const was = scene.onBeforeRender, host = () => world || (typeof document !== 'undefined' && (document.querySelector('t180-world') || {}).W) || null, eyeNow = new THREE.Vector3();
   const frame = () => new Promise((r) => (document.visibilityState === 'visible' ? requestAnimationFrame(() => r()) : setTimeout(r, 30)));
-  const startAreas = async (renderer) => { const W = host(); if (W && W.drawnWhole) await W.drawnWhole; else for (let k = 0; k < 40; k++) await frame(); if (gone) return;
+  const startAreas = async (renderer) => { const W = host();
+    // the first call comes from a render inside the hub's own opening, before the world has made drawnWhole: wait for that too, or the areas load on top of it
+    if (W && W.steps) { while (!W.drawnWhole && !gone) await frame(); await W.drawnWhole; } else for (let k = 0; k < 40; k++) await frame();
+    if (gone) return;
     // the shared kit, where the hub has one
     try { const K = await import('../kit/index.js'); kit = await K.openKit({ renderer, toSun: keyV, uniforms: U, shadeOf, haze }); } catch (e) { kit = null; console.error(`the areas' kit did not open: ${e && e.message}`); }
     if (gone) { if (kit) kit.dispose(); return; }
     const eye = (W && W.camera) || camNow, compile = (obj) => { const run = () => renderer.compileAsync(obj, eye, scene), cull = []; obj.traverse((o) => { if (o.frustumCulled) { cull.push(o); o.frustumCulled = false; } }); return (W && W.inPass ? W.inPass(run) : run()).finally(() => cull.forEach((o) => { o.frustumCulled = true; })); };
+    try { await openMouths(compile); } catch (e) { console.error(`the mouths in the rock stay closed: ${e && e.stack || e}`); }
+    if (gone) { if (kit) kit.dispose(); return; }
     const ctx = { THREE, TSL, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },
       light: { lit, fog, haze, U, skyOf, shadeOf, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast };
     loader = loadAreas({ ctx, parent: group, compile, kit, onArea: (rec) => clearUnder(rec) }); await loader.done; };
@@ -394,5 +409,9 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     heliostats: list.field.length, towerM: +towerH.toFixed(1), mirrorM: [+mW.toFixed(1), +mH.toFixed(1)], tris: Math.round(tris),
     plant: { x: Math.round(plant.x), z: Math.round(plant.z), r: Math.round(plant.r) }, ms: +(performance.now() - t0).toFixed(1) };
   const dispose = () => { gone = true; if (loader) loader.dispose(); if (kit) kit.dispose(); scene.onBeforeRender = was; drawn.dispose(); shade.dispose(); group.removeFromParent(); geos.forEach((g) => g.dispose()); owned.forEach((m) => m.dispose()); if (ownSky) scene.backgroundNode = prevBg || null; };
-  return { group, areas, land, takesHubSun: !!hubSun, sunAt: (P) => shadeOf(P).x, info: () => ({ ...info, landTris: drawn.tris(), sunEl: lastEl === null ? null : +lastEl.toFixed(2) }), setSun, dispose };
+  // the land for a small picture from inside the hub (the paint's reflection): without the roads, which cannot be made out in it, so their shader is not built
+  // a second time for that. Returns what puts them back
+  const plain = () => { roads.visible = false; return () => { roads.visible = true; }; };
+
+  return { group, areas, land, plain, takesHubSun: !!hubSun, sunAt: (P) => shadeOf(P).x, info: () => ({ ...info, landTris: drawn.tris(), sunEl: lastEl === null ? null : +lastEl.toFixed(2) }), setSun, dispose };
 }

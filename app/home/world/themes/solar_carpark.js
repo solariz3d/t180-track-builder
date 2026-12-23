@@ -64,6 +64,7 @@ export async function build(ctx) {
   // material with its own mrtNode cannot draw into the capture's one target)
   const hid = []; scene.traverse((o) => { if (o.isMesh && o.visible && o.material && o.material.mrtNode) hid.push(o); });
   for (const m of hid) m.visible = false;
+  const landBack = desert.plain();
   const capR = (S.spiral.wallR + rr - 3.6) / 2, capA = bays[0];
   // The capture is REHEARSED first (vendored three, PATCHES.md patch 1; reflection.js's first captureEnv does the same): its pipelines (every room material
   // drawn into the capture's own target, and the PMREM's) would otherwise build at draw, in one frame of up to 4 s when the GPU's shader cache holds none.
@@ -72,6 +73,7 @@ export async function build(ctx) {
   await ctx.timed('room capture', async () => { let dry = null; await ctx.renderer.rehearseAsync(() => { dry = capture(); }); if (dry) dry.dispose(); });
   const envRT = capture();
   for (const m of hid) m.visible = true;
+  landBack();
   scene.environmentNode = TSL.pmremTexture(envRT.texture);
   sun.apply();   // the environment's share, the room's light and the exposure, for the sky now
 
