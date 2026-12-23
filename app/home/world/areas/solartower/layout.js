@@ -1,0 +1,56 @@
+// app/home/world/areas/solartower/layout.js: WHERE THE SOLAR TOWER'S THINGS STAND, in the area's own metres (../plan.js: the tower at 0, 0, +z toward the hub).
+// Plain sums, no imports: node reads it for the checks (app/test/hub-solartower.test.js), index.js builds from it.
+//
+//   SPOKES   the ways that run straight out from the power block: { a: bearing in the own frame, atan2(z, x), half: metres clear to either side, paved }
+//   RINGS    the round ways between the zones of mirrors: { r, half }
+//   BLOCK    the power block's pieces: { name: { x, z, yaw, r } }, all inside R_BLOCK
+//   mirrors()   [[x, z, yaw], ...]   every mirror's post; yaw turns its box away from the tower
+//   normalOf(x, z, toSun, out)   the way a mirror at x, z must face to throw that sun at the receiver
+export const R_BLOCK = 140, R_IN = 156, R_OUT = 1405, FENCE = 1446;
+export const MIRROR = { w: 10.3, h: 11.23, pivot: 6, reach: 7.7 };       // reach: half its diagonal, the circle it can sweep
+export const TOWER = { r: 8.4, bottom: 160.5, top: 188.5, h: 197 };      // the receiver's radius and its two ends; the tower's top
+export const STOW = 1.5;                                                 // degrees: with the sun lower than this the mirrors lie face up
+const D = Math.PI / 180;
+export const SPOKES = [{ a: 90 * D, half: 12, paved: true }, { a: 210 * D, half: 7, paved: false }, { a: 330 * D, half: 7, paved: false }];
+export const RINGS = [{ r: 148, half: 5 }, { r: 545, half: 8 }, { r: 1425, half: 8 }];
+export const CLEAR = [{ x: 60, z: 420, r: 13 }, { x: 4, z: 1500, r: 16 }];   // spots kept open to stand in
+
+// r: the circle each piece fits in. Hot salt comes down the tower to the hot tank, goes through the steam frame to the cold one and up again; the steam goes to
+// the hall, from the hall to the fans, and the current out to the yard behind
+export const BLOCK = {
+  hot: { x: -49, z: 31, yaw: 1.9, r: 21 }, cold: { x: -53, z: -25, yaw: 1.2, r: 21 }, steam: { x: -12, z: -46, yaw: 0, r: 17 }, hall: { x: 34, z: -52, yaw: 0, r: 26 },
+  cooling: { x: 84, z: -26, yaw: Math.PI / 2, r: 35 }, switchyard: { x: 22, z: -97, yaw: 0, r: 26 }, pond: { x: -66, z: -84, yaw: 0.72, r: 19, w: 32, d: 20, h: 1.1 }, hut: { x: 50, z: 50, yaw: -0.8, r: 6 },
+};
+export const gapTo = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+
+// metres from a point to the nearest open way's edge (negative: on it)
+export function toWay(x, z) {
+  const r = Math.hypot(x, z), a = Math.atan2(z, x); let d = Infinity;
+  for (const s of SPOKES) { const g = gapTo(a, s.a); if (Math.abs(g) < Math.PI / 2) d = Math.min(d, Math.abs(r * Math.sin(g)) - s.half); }
+  for (const q of RINGS) d = Math.min(d, Math.abs(r - q.r) - q.half);
+  for (const c of CLEAR) d = Math.min(d, Math.hypot(x - c.x, z - c.z) - c.r);
+  return d;
+}
+
+// Rings of mirrors, each a half step round from the last, so every mirror looks between two in front of it. Inside a zone every ring has the same count, so
+// the mirrors also stand in straight rays; when the gap between neighbours has grown by half, the next zone starts again closer.
+export function mirrors() {
+  const out = []; let r = R_IN + MIRROR.reach, tight = 16.6;
+  while (r < R_OUT) {
+    const n = Math.floor(2 * Math.PI * r / tight), r0 = r; let k = 0;
+    for (; r < R_OUT && 2 * Math.PI * r / n < tight * 1.42; k++) {
+      for (let i = 0; i < n; i++) { const a = (i + (k % 2) / 2) / n * 2 * Math.PI, x = r * Math.cos(a), z = r * Math.sin(a);
+        if (toWay(x, z) < MIRROR.reach + 0.4) continue;
+        if (r > 1180 && Math.sin(a * 5 + 1) + Math.sin(a * 11) > 2.3 - (r - 1180) / 300) continue;     // the outermost rows are left out where they would earn least
+        out.push([x, z, Math.PI / 2 - a]); }
+      r += 17.2 + 15.5 * ((r - R_IN) / (R_OUT - R_IN)) ** 0.8; }
+    if (r === r0) throw new Error('solar tower: a zone with no ring'); r += 4;
+  }
+  return out;
+}
+
+export function normalOf(x, z, toSun, out = [0, 0, 0]) {
+  const el = Math.asin(Math.max(-1, Math.min(1, toSun.y))) / D; if (!(el >= STOW)) { out[0] = 0; out[1] = 1; out[2] = 0; return out; }
+  const y = (TOWER.bottom + TOWER.top) / 2 - MIRROR.pivot, l = Math.hypot(x, y, z), ax = -x / l + toSun.x, ay = y / l + toSun.y, az = -z / l + toSun.z, m = Math.hypot(ax, ay, az);
+  out[0] = ax / m; out[1] = ay / m; out[2] = az / m; return out;
+}

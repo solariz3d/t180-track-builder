@@ -1,0 +1,8 @@
+{
+  "area": "solartower",
+  "caps": {"fileBytes":5000000,"videoBytes":5000000},
+  "files": [
+    {"file":"heliostat.glb","source":"tools/blender/solartower/","licence":"own","author":"T-180"},
+    {"file":"tower.glb","source":"tools/blender/solartower/","licence":"own","author":"T-180"}
+  ]
+}
