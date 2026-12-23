@@ -508,7 +508,10 @@ class T180World extends HTMLElement {
     const inPass = (fn) => {
       const run = inPassQ.then(async () => {
         if (inPassN++ === 0) { inPassWas = [renderer.getRenderTarget(), renderer.getMRT()]; renderer.setRenderTarget(scenePass.renderTarget); renderer.setMRT(scenePass.getMRT()); }
-        try { return await fn(); } finally { if (--inPassN === 0) { const [rt, m] = inPassWas; inPassWas = null; renderer.setRenderTarget(rt); renderer.setMRT(m); } }
+        // three keeps a context for each depth of calls, and the scene pass is drawn one call deep (Renderer._callDepth, a private field: look here again at an
+        // upgrade). A compile asked for from outside is for depth 0, a context no frame draws with, so every frame wrote its shaders again. Added and taken away
+        // round the call's own first stretch, never set: other calls may be under way
+        try { let p; renderer._callDepth += 1; try { p = fn(); } finally { renderer._callDepth -= 1; } return await p; } finally { if (--inPassN === 0) { const [rt, m] = inPassWas; inPassWas = null; renderer.setRenderTarget(rt); renderer.setMRT(m); } }
       });
       inPassQ = run.catch(() => null); return run;
     };
