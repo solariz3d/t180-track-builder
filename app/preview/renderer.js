@@ -25,6 +25,9 @@
 //   extras.edge = { batches, materialOf, far }   THE EDGE: the export's apron, join and underside skin as app/preview/edgelayer.js hands them (world space, merged
 //                   as the kn5 holds them), drawn after the placed road, each batch its own chunk, whole and without road lines, where its box is nearer than `far`
 //                   to the eye (none beyond; no `far`, all). In the 'ac' look edge.materialOf(batch) gives its exported material; in 'words', the batch's colour
+//   extras.world = { tiles: [{ positions, indices, model, lo, hi }] }   ANOTHER CANVAS UNDER THIS ONE draws a land and its sky (app/preview/worldview.js): this one is cleared to nothing,
+//                   draws no sky, vignette or fog of its own, and lays the tiles' surface down as DEPTH ONLY first, so rock hides the road and the road hides rock. Left out, every
+//                   call is as before. `lo` and `hi` are a tile's box in the world: one outside the view is passed over, its buffers kept
 //   extras.time = seconds, for the sky's drift (the preview hands 0 under prefers-reduced-motion)
 //   r.stats()  -> { uploads, buffers, draws, lines, acDraws, textures, chunks, coarse, triangles }      uploads = bufferData + texImage2D calls;
 //                 chunks = the placed track's merged chunks drawn last frame (CHUNKS below); coarse = how many of the draws were thinned (LOD_NEAR below);
@@ -361,7 +364,7 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
   const surf = program(VS, FS), line = program(LVS, LFS);
   line.fade = gl.getUniformLocation(line.p, 'uFade');
   const buffers = new Map();   // typed array → { buf, gen }
-  let gen = 0, uploads = 0, draws = 0, lines = 0, chunkCount = 0, coarse = 0, tris = 0, edgeCount = 0;
+  let gen = 0, uploads = 0, draws = 0, lines = 0, chunkCount = 0, coarse = 0, tris = 0, edgeCount = 0, landDraws = 0;
   function bufferFor(arr, target) {
     let e = buffers.get(arr);
     if (!e) { const buf = gl.createBuffer(); gl.bindBuffer(target, buf); gl.bufferData(target, arr, gl.STATIC_DRAW); uploads++; e = { buf, gen }; buffers.set(arr, e); }
@@ -454,7 +457,10 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
     if (acLook) drawAc(near, vp, pose, images, false); else drawSurfaces(near, vp, 1, null, null);
     edgeCount = near.length;
   }
-  const use = (pr, vp) => { gl.useProgram(pr.p); gl.uniformMatrix4fv(pr.vp, false, vp); gl.uniform3f(pr.fog, fog[0], fog[1], fog[2]); gl.uniform1f(pr.fogD, fogDensity); };
+  let under = false;   // this frame lies over another canvas (extras.world)
+  // see-through things over what is drawn: on a clear canvas the ALPHA adds up too, or the page would show through them (the colour's own factors are the same)
+  const over = () => (under ? gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA) : gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA));
+  const use = (pr, vp) => { gl.useProgram(pr.p); gl.uniformMatrix4fv(pr.vp, false, vp); gl.uniform3f(pr.fog, fog[0], fog[1], fog[2]); gl.uniform1f(pr.fogD, under ? 0 : fogDensity); };
   function drawSurfaces(chunks, vp, alpha, tint, eye = null) {
     use(surf, vp); gl.uniform1f(surf.alpha, alpha);
     gl.enableVertexAttribArray(surf.pos); gl.enableVertexAttribArray(surf.nrm);
@@ -476,9 +482,31 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
     bufferFor(arr, gl.ARRAY_BUFFER); gl.vertexAttribPointer(line.pos, 3, gl.FLOAT, false, 0, 0);
     gl.drawArrays(gl.LINES, 0, arr.length / 3); lines++;
   }
+  // the land another canvas shows, as depth only: no colour is written. Its arrays live as long as the land does, so a tile out of view keeps its buffers
+  const outOfView = (t, vp) => {   // every corner of its box past one and the same side of the view
+    let all = 63;
+    for (let k = 0; k < 8 && all; k++) {
+      const c = M.apply(vp, [k & 1 ? t.hi[0] : t.lo[0], k & 2 ? t.hi[1] : t.lo[1], k & 4 ? t.hi[2] : t.lo[2]]);
+      all &= (c[0] < -c[3] ? 1 : 0) | (c[0] > c[3] ? 2 : 0) | (c[1] < -c[3] ? 4 : 0) | (c[1] > c[3] ? 8 : 0) | (c[2] < -c[3] ? 16 : 0) | (c[2] > c[3] ? 32 : 0);
+    }
+    return all !== 0;
+  };
+  function drawLandDepth(tiles, vp) {
+    const keep = (arr) => { const e = buffers.get(arr); if (e) e.gen = gen; };
+    use(surf, vp); gl.uniform1f(surf.alpha, 1); gl.colorMask(false, false, false, false);
+    gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);   // one-sided, as the land is drawn: seen from below it hides nothing
+    gl.enableVertexAttribArray(surf.pos); gl.disableVertexAttribArray(surf.nrm);
+    for (const t of tiles) {
+      if (outOfView(t, vp)) { keep(t.positions); keep(t.indices); continue; }
+      bufferFor(t.positions, gl.ARRAY_BUFFER); gl.vertexAttribPointer(surf.pos, 3, gl.FLOAT, false, 0, 0);
+      bufferFor(t.indices, gl.ELEMENT_ARRAY_BUFFER); gl.uniformMatrix4fv(surf.model, false, t.model);
+      gl.drawElements(gl.TRIANGLES, t.indices.length, gl.UNSIGNED_SHORT, 0); landDraws++;
+    }
+    gl.disable(gl.CULL_FACE); gl.colorMask(true, true, true, true);
+  }
   function drawReference(ref, vp) {
     const model = new Float32Array(ref.model || IDENTITY), c = ref.colour || referenceColour;
-    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    gl.enable(gl.BLEND); over(); gl.depthMask(false);
     // no fog on the shadow: it is a guide, like the grid, and from an overhead 2-3 km up the fog left about 5 % of its colour (seen in the first pictures)
     use(surf, vp); gl.uniform1f(surf.fogD, 0); gl.uniform1f(surf.alpha, ref.alpha === undefined ? REFERENCE.alpha : ref.alpha);
     gl.enableVertexAttribArray(surf.pos); gl.enableVertexAttribArray(surf.nrm);
@@ -496,7 +524,7 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
   function drawRoadLines(chunks, vp, alpha, blending = false, eye = null) {
     use(line, vp); gl.enableVertexAttribArray(line.pos);
     // the ties fade with distance, which needs blending; the ghost pass has it on already
-    if (!blending) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
+    if (!blending) { gl.enable(gl.BLEND); over(); }
     for (const c of chunks) {
       const L = chunkLines(c); if (!L) continue;
       const IDENTITY = chunkModel(c);   // the chunk's own matrix (the identity, or a moved road's xform); named so, the line below keeps the words a mutation harness anchors on
@@ -573,17 +601,19 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
     },
     draw(batches, pose, { width, height }, extras = {}) {
       if (!(width > 0 && height > 0)) throw new Error('renderer: the canvas has no size');
-      gen++; draws = 0; lines = 0; acDraws = 0; chunkCount = 0; coarse = 0; tris = 0; edgeCount = 0;
+      gen++; draws = 0; lines = 0; acDraws = 0; chunkCount = 0; coarse = 0; tris = 0; edgeCount = 0; landDraws = 0; under = !!extras.world;
       const lodEye = extras.lod ? pose.eye : null;   // the coarse road far away, for the placed track only (LOD_NEAR above)
       const look = extras.look || 'ac';
       if (look !== 'ac' && look !== 'words') throw new Error(`renderer: unknown look ${look}`);
       gl.viewport(0, 0, width, height);
-      gl.clearColor(clear[0], clear[1], clear[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      if (under) gl.clearColor(0, 0, 0, 0); else gl.clearColor(clear[0], clear[1], clear[2], 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.depthMask(true);
       const time = extras.time === undefined ? 0 : extras.time;
       if (!Number.isFinite(time)) throw new Error(`renderer: the sky's time is a number of seconds, got ${String(time)}`);
-      if (skyProg) drawSky(skyBasis(pose, width / height), time, width, height); else if (vigProg) drawBackdrop(width, height);
+      if (under) { /* the canvas under this one has its own sky */ } else if (skyProg) drawSky(skyBasis(pose, width / height), time, width, height); else if (vigProg) drawBackdrop(width, height);
       const vp = new Float32Array(M.viewProj(pose, width / height));
+      if (under) drawLandDepth(extras.world.tiles, vp);
       if (extras.grid) { use(line, vp); gl.enableVertexAttribArray(line.pos); drawLines(extras.grid.positions, IDENTITY, gridColour, 1); }
       // another track's road goes down BEFORE the user's: it writes no depth, so the user's road is drawn over it wherever they overlap (the user's road in front)
       if (extras.reference && extras.reference.batches && extras.reference.batches.length) drawReference(extras.reference, vp);
@@ -598,14 +628,14 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
       if (extras.edge && extras.edge.batches && extras.edge.batches.length) drawEdge(extras.edge, look === 'ac' && typeof extras.materialOf === 'function', vp, pose, extras.textures);
       if (extras.ghost && extras.ghost.length) {       // see-through, over the placed track, without writing depth
         const ghost = chunksOf(extras.ghost, () => 'ghost', 'ghost');
-        gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+        gl.enable(gl.BLEND); over(); gl.depthMask(false);
         drawSurfaces(ghost, vp, GHOST_ALPHA, COLOURS.ghost);
         drawRoadLines(ghost, vp, 0.8, true);
         gl.depthMask(true); gl.disable(gl.BLEND);
       }
       // (app/preview/guides.js) the 3D grid's lattice and the symmetry axes, faint blended lines that the track hides where it is nearer: depth-tested, no depth written
       if (extras.depthLines && extras.depthLines.length) {
-        gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); use(line, vp); gl.enableVertexAttribArray(line.pos);
+        gl.enable(gl.BLEND); over(); gl.depthMask(false); use(line, vp); gl.enableVertexAttribArray(line.pos);
         for (const o of extras.depthLines) drawLines(o.positions, IDENTITY, o.colour, o.alpha === undefined ? 1 : o.alpha);
         gl.depthMask(true); gl.disable(gl.BLEND);
       }
@@ -614,17 +644,17 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
       if (extras.overlay && extras.overlay.length) {
         gl.disable(gl.DEPTH_TEST); use(line, vp); gl.enableVertexAttribArray(line.pos);
         for (const o of extras.overlay) {
-          if (o.blend) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }   // the sculpt wash and hatch are see-through (`blend`); the guides' entries are drawn as before
+          if (o.blend || under) { gl.enable(gl.BLEND); over(); }   // the sculpt wash and hatch are see-through (`blend`); the guides' entries are drawn as before
           drawLines(o.positions, o.model || IDENTITY, o.colour, o.alpha === undefined ? 1 : o.alpha);   // `model`, a line list moved with the road it lies on
-          if (o.blend) gl.disable(gl.BLEND);
+          if (o.blend || under) gl.disable(gl.BLEND);
         }
         gl.enable(gl.DEPTH_TEST);
       }
-      if (vigProg) drawVignette(width, height);   // over the road and what else was drawn on the background (THE VIGNETTE above)
+      if (vigProg && !under) drawVignette(width, height);   // over the road and what else was drawn on the background (THE VIGNETTE above)
       for (const [arr, e] of buffers) if (e.gen !== gen) { gl.deleteBuffer(e.buf); buffers.delete(arr); }   // no longer drawn
       for (const [arr, e] of texes) if (e.gen !== gen) { gl.deleteTexture(e.t); texes.delete(arr); }
     },
-    stats: () => ({ uploads, buffers: buffers.size, draws, lines, acDraws, textures: texes.size, chunks: chunkCount, coarse, triangles: tris, edge: edgeCount }),
+    stats: () => ({ uploads, buffers: buffers.size, draws, lines, acDraws, textures: texes.size, chunks: chunkCount, coarse, triangles: tris, edge: edgeCount, land: landDraws }),
     dispose() {
       for (const e of buffers.values()) gl.deleteBuffer(e.buf); buffers.clear();
       for (const e of texes.values()) gl.deleteTexture(e.t); texes.clear(); if (white) gl.deleteTexture(white);

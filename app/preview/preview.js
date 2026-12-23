@@ -11,6 +11,8 @@
 //   p.setTextureSet(set)    the texture set (src/texture/set.js; the textures panel sends it as 't180:textures'), or null
 //   p.setTextureSet(set, kind)   with the surface the panel has CHOSEN: 'asphalt' or 'solid' draw the SIGIL surface (below), 'image' (the user's picture) draws the set;
 //                           with no kind (a set handed over by anything else) the set is drawn as before
+//   p.setWorld(world, note?)   a land under the road (app/preview/worldview.js: { draw(pose, w, h), depthTiles(), dispose() }), drawn each frame from this view's own pose on the canvas
+//                           below this one, or null for none; `note` is said in the HUD. A world that throws is taken away, the HUD says why, and the builder goes on
 //   p.pick(x, y)            the track station under a canvas point (css px): { s, pos, px } or null (the brush)
 //   p.setLook('ac' | 'words')   'ac' (the default): the AC shaders with the exported materials and textures
 //                               (app/preview/aclook.js, acshaders.js); 'words': the colour per placed word
@@ -135,6 +137,10 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
   // A REFERENCE TRACK: another track's road (src/reference/ribbon.js), drawn see-through under the user's, never picked, never in the document,
   // a save or an export. Its start sits on the placed track's start, facing the same way (the origin facing +z with no track), moved by the nudge; never scaled.
   let refShown = null;   // { ribbon, nudge } or null
+  let world = null, worldNote = null;   // the land under the road (setWorld), and what the HUD says of it
+  const setWorld = (w, note = null) => { const was = world; world = w || null; worldNote = note; if (was && was !== world) was.dispose(); };
+  // the land first, then the depth of the very tiles it has just shown; null where there is none
+  const worldFrame = (pose, w, h) => { if (!world) return null; try { world.draw(pose, w, h); return { tiles: world.depthTiles() }; } catch (e) { console.error(e); setWorld(null, `the world stopped: ${e && e.message || e}`); return null; } };
   const refAnchor = () => { const p = track && track.path; if (!p || !p.samples || !p.samples.length) return { pos: [0, 0, 0], T: [0, 0, 1] }; const m = sampleAt(p, 0); return { pos: m.pos.slice(), T: m.T.slice() }; };
   const referenceNow = () => (refShown ? { batches: refShown.ribbon.batches, edges: refShown.ribbon.edges, model: placeAt(refShown.ribbon, refAnchor(), refShown.nudge) } : null);
   const referenceInfo = () => { if (!refShown) return null; const r = refShown.ribbon, M = placeAt(r, refAnchor(), refShown.nudge), at = moveOf(r, M); return { lengthM: r.lengthM, width: { ...r.width }, closed: r.closed, points: r.points, nudge: { ...refShown.nudge }, start: at.pos, forward: at.T, anchor: refAnchor() }; };
@@ -458,10 +464,10 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
       renderer.draw(batchesFor(track), shownPose, { width: w, height: h }, { grid, marker: headMarker(c.head, markerSize(shownPose, c.head), clearanceAtHead(track && track.path ? track.segments : ghost && ghost.segments)), ghost: ghost ? ghost.batches : null, overlay: overlayOf(plan, track, withReds(sculptCues(track, hoverNow(), startMovedOf(shell.getState())), redMarks(track, reds))), depthLines: plan ? plan.depth : null,
         reference: referenceNow(),   // another track's road, see-through under the user's (renderer.js drawReference)
         look, materialOf: L ? L.materialOf : null, textures: L ? L.textures : null, lod: true,
-        edge: edgeLayer ? { batches: edgeLayer.batches(), materialOf: L ? edgeMaterialOf(L) : null, far: LOD_FAR } : null, time: skyTime(t) });   // lod: the placed road is drawn coarser far from the eye (renderer.js LOD_NEAR); the export, the checker and the readouts never see it
+        edge: edgeLayer ? { batches: edgeLayer.batches(), materialOf: L ? edgeMaterialOf(L) : null, far: LOD_FAR } : null, time: skyTime(t), world: worldFrame(shownPose, w, h) });   // lod: the placed road is drawn coarser far from the eye (renderer.js LOD_NEAR); the export, the checker and the readouts never see it
       if (layer) layer.update({ plan, pose: shownPose, aspect: w / h, cssWidth: canvas.clientWidth, cssHeight: canvas.clientHeight });
     }
-    if (hud) hud.textContent = `${rig.mode.charAt(0).toUpperCase()}${rig.mode.slice(1)} view · ${look === 'ac' ? (sigil ? 'plain road' : 'AC look') : 'word colours'} (L)${rig.fov !== rig.fovDefault ? ` · fov ${Math.round(rig.fov * 180 / Math.PI)}°` : ''}${err ? ` · ${err}` : ''}${edgeLayer && edgeLayer.state().error ? ` · apron not shown: ${edgeLayer.state().error}` : ''}${lane.text ? ` · ${lane.text}` : ''}${exactJob && exactJob.building ? ' · building the road…' : ''}${edgeLayer && edgeLayer.state().building ? ' · building the apron…' : ''}${lateShown && t < lateShown.until ? ` · ${lateShown.rec.type === 'keyup' ? 'key-up' : 'key-down'} ${lateShown.rec.code} came ${(lateShown.rec.lateMs / 1000).toFixed(1)} s late (${lateShown.rec.cause})` : ''}`;
+    if (hud) hud.textContent = `${rig.mode.charAt(0).toUpperCase()}${rig.mode.slice(1)} view · ${look === 'ac' ? (sigil ? 'plain road' : 'AC look') : 'word colours'} (L)${rig.fov !== rig.fovDefault ? ` · fov ${Math.round(rig.fov * 180 / Math.PI)}°` : ''}${err ? ` · ${err}` : ''}${edgeLayer && edgeLayer.state().error ? ` · apron not shown: ${edgeLayer.state().error}` : ''}${lane.text ? ` · ${lane.text}` : ''}${worldNote ? ` · ${worldNote}` : ''}${exactJob && exactJob.building ? ' · building the road…' : ''}${edgeLayer && edgeLayer.state().building ? ' · building the apron…' : ''}${lateShown && t < lateShown.until ? ` · ${lateShown.rec.type === 'keyup' ? 'key-up' : 'key-down'} ${lateShown.rec.code} came ${(lateShown.rec.lateMs / 1000).toFixed(1)} s late (${lateShown.rec.cause})` : ''}`;
   }
   raf = win.requestAnimationFrame(frame);
   said();
@@ -476,6 +482,7 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
     lookNow: () => (track && track.mesh ? lookFor(track.mesh.scene) : null),
     // the edge is laid with the set whatever surface is drawn (the export always writes the set: the underside the page's Export writes)
     setTextureSet(s, kind) { set = s || null; sigil = kind === 'asphalt' || kind === 'solid'; images = set && !sigil ? previewTextures(set) : []; resolvedFor = null; if (edgeLayer) edgeLayer.setTextures(set); return images.length; },
+    setWorld,
     get surface() { return sigil ? 'sigil' : 'textures'; },
     setLook(l) { if (l !== 'ac' && l !== 'words') throw new Error(`preview: unknown look ${l}`); look = l; return look; },
     /** The grid mode, the mirror and the centre of the symmetry guides (each optional): grid auto | ground | 3d | off, mirror off | x | z | both, centre { x, z } or null for the box's middle. */
@@ -544,7 +551,7 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
       if (win.document) { win.document.removeEventListener('visibilitychange', onVis); win.document.removeEventListener('pointerlockchange', onLockChange); }
       canvas.removeEventListener('mousedown', onDown); win.removeEventListener('mousemove', onMove); win.removeEventListener('mouseup', onRelease); win.removeEventListener('mousedown', onAnyDown, true); win.removeEventListener('pointerdown', onAnyDown, true); win.removeEventListener('pointerup', onAnyUp, true);
       canvas.removeEventListener('contextmenu', noMenu); canvas.removeEventListener('wheel', onWheel); win.removeEventListener('contextmenu', onMenu, true);
-      renderer.dispose();
+      setWorld(null); renderer.dispose();
     },
   };
 }
