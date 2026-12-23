@@ -83,9 +83,17 @@ export async function build(ctx) {
     // round: the open side is `edge` on every bearing; half is the same figure, for whatever still reads the old name. gate: its bearing (rad)
     info: () => ({ round: true, rr: +rr.toFixed(2), half: +edge.toFixed(2), edge: +edge.toFixed(2), gate: S.gate.a, gapStep: S.lower.step, trees: green.info.edgeTrees.map((a) => +a.toFixed(4)), cols: S.ribs.filter((r) => r.on.length).map((r) => +r.a.toFixed(4)), bays: bays.map((a) => +a.toFixed(4)), openR: S.openR, columns: S.columns.length, helix: P.wallR,
       ramp: { rc: P.rc, rin: P.r0, rout: P.r1, lane: P.width, grade: +(100 * P.grade).toFixed(2), a0: P.a0, a1: P.a1, rise: S.deckY, turns: 1 }, leaves: green.info.leaves, bayVis: sun.bayVis(), sky: sun.info() }) };
+  // an idle shot about another car (the core's stage): the bay lights and the sun's share on a car go to slot i, or back to the chosen car (null)
+  let litFor = null;
+  const light = (i, rise) => { litFor = i; w.light(i === null ? chosen() : i, rise); };
+  // an area's close version: null when the world has no such area, true when it is in, false while it is not; ask: have it made now, wherever the camera stands
+  const near = (name, ask) => { const A = desert.areas; if (typeof A.near === 'function') return A.near(name, ask); const all = A.info(), a = all && all.areas[name]; return a ? !!a.near : null; };
+  // the places outside all stand (they come in one by one for about a minute after the hub opens)
+  let landHere = false, landAsked = false;
+  const landIn = () => { const d = desert.areas.done; if (d && !landAsked) { landAsked = true; d.then(() => { landHere = true; }); } return landHere; };
   const place = () => {
     sun.keep();
-    w.place(); const i = chosen(); sun.carLight(i);
+    w.place(); const i = chosen(); sun.carLight(litFor === null ? i : litFor);
     if (!view) return;
     const f = frameAt(slotPhi(i, N, bays), N, rr), cam = toWorld(f, CAM_LOCAL), tg = toWorld(f, TARGET_LOCAL), d = new THREE.Vector3(cam[0] - tg[0], 0, cam[2] - tg[2]).normalize();
     if (view === 'wide') { const back = Math.min(6, edge - 2.5 - Math.hypot(cam[0], cam[2])); camera.position.set(cam[0] + d.x * back, 4.4, cam[2] + d.z * back); camera.lookAt(tg[0] * 0.3 - 5, 2.3, tg[2] * 0.3); camera.fov = 62; }
@@ -94,5 +102,5 @@ export async function build(ctx) {
   };
   // the samples the scene pass is drawn with (world.js), and the frame's alpha held at 1 (alpha-to-coverage leaves an edge's resolved alpha
   // under 1, which the page's black would show through)
-  return { ...w, place, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
+  return { ...w, place, light, near, landIn, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
 }

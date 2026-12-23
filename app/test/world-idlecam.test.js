@@ -1,31 +1,125 @@
-// world-idlecam.test.js: node --test app/test/world-idlecam.test.js. The Showroom's idle cameras (L365 B): the director (app/home/world/idlecam.js)
-// driven frame by frame with no DOM and no GPU, and the shot table he edits (app/home/world/idleshots.js) held to the research's rules
-// (exo_memory/research/showroom_idle_cameras_2026-12-13.md): the cut rules, the pan speed per lens, and a loop of 60-90 s, in the round room of 7 and
-// of 14 cars, as hub/sizes.js gives it.
+// world-idlecam.test.js: node --test app/test/world-idlecam.test.js. The Showroom's idle cameras: the director (app/home/world/idlecam.js)
+// driven frame by frame with no DOM and no GPU, and its picker held to the cut rules on every pick, over made-up tables and the one shipped.
+// The shot table's own rules, and where a shot's camera stands, are world-idleshots.test.js.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createIdle, checkShots, poseOf, pointAt, measuresOf } = require('../home/world/idlecam.js');
+const { createIdle, rollPicks, LENSES } = require('../home/world/idlecam.js');
+const { checkShots, poseOf, measuresOf } = require('../home/world/idleplace.js');
 const T = require('../home/world/idleshots.js');
 
 const FRAME = 1 / 60;
-const ROOMS = {}; let hubSizes;
+const ROOMS = {}; let hubSizes, CARS;
 // what W.solar.info() gives the cameras (themes/solar_carpark.js)
 const infoOf = (S) => ({ rr: S.rr, edge: S.edge, gate: S.gate.a, gapStep: S.lower.step, trees: [1.05, 0.38, -1.64], cols: S.ribs.filter((r) => r.on.length).map((r) => r.a), ramp: { rc: S.spiral.rc, rout: S.spiral.r1, a0: S.spiral.a0, rise: S.deckY } });
-test.before(async () => { ({ hubSizes } = await import('../home/world/hub/sizes.js')); for (const n of [7, 14]) ROOMS[n] = infoOf(hubSizes(n)); });
+test.before(async () => { ({ hubSizes } = await import('../home/world/hub/sizes.js')); ROOMS[7] = infoOf(hubSizes(7));
+  CARS = hubSizes(7).bays.map((bay, i) => ({ bay, nose: bay + 0.6 + i, len: 4.2 + 0.2 * i, wid: 1.9, hgt: 1.2 })); });
 const SUN = Math.atan2(-0.89, -0.41);   // the car park's sun, toward it (themes/solar_carpark.js SUN)
 const HUB = { pos: [0, 1.7, 26], dir: [0, -0.04, -1], fov: 32 };
-const LENSES = [24, 28, 35, 40, 50, 85, 135];
-const deg = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180 / Math.PI;
-const director = (o = {}) => createIdle({ room: () => ROOMS[7], bay: () => Math.PI / 2, sun: () => SUN, ...o });
-const run = (idle, secs, hub = HUB, ex = 1) => { let r = null; for (let i = 0; i < Math.round(secs / FRAME); i++) r = idle.frame(FRAME, hub, ex); return r; };
 
-test('the shot table as shipped reads with no problems', () => {
-  assert.deepEqual(checkShots(T.SHOTS), []);
+// ---- made-up tables: every field a shot of the table carries, in the five families ----
+const lcg = (seed) => { let a = seed >>> 0; return () => { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; return a / 4294967296; }; };
+const made = (n, seed, more = []) => { const r = lcg(seed), of = (a) => a[Math.floor(r() * a.length)], S = [];
+  for (let k = 0; k < n; k++) { const family = ['car', 'cars', 'inside', 'hub', 'world'][k % 5], out = family === 'hub' || family === 'world', a = Math.round(r() * 360), b = a + (r() < 0.5 ? -4 : 4);
+    const cam = family === 'car' ? [['car', a, 6 + 3 * r(), 0.6 + r()], ['car', b, 7, 1]] : out ? [['room', a, 150 + 600 * r(), 30], ['room', b, 400, 30]] : [['bay', a, 'rr+6', 1.6], ['bay', b, 'rr+6', 1.6]];
+    const look = family === 'car' ? [['car', 0, 0, 0.7], ['car', 0, 0, 0.7]] : out ? [['room', 0, 0, 12], ['room', 0, 0, 12]] : [['bay', a + 150, 'rr', 1], ['bay', b + 150, 'rr', 1]];
+    S.push({ name: `made ${k}`, family, lens: of(LENSES), dur: 6 + Math.floor(r() * 3), kind: of(['wide', 'mid', 'mid', 'close']), out, dip: out, ev: 0, evNight: 0, cam, look, needs: [] }); }
+  return { ...T, SHOTS: [...S, ...more] }; };
+const MADE = made(30, 7), NEAR = { name: 'near the hub camera', family: 'inside', lens: 35, dur: 6, kind: 'mid', out: false, dip: false, ev: 0, evNight: 0, cam: [['room', 90, 24, 1.7], ['room', 90, 23, 1.7]], look: [['room', 90, 0, 1], ['room', 90, 0, 1]], needs: [] };
+const director = (o = {}) => createIdle({ room: () => ROOMS[7], bay: () => Math.PI / 2, sun: () => SUN, table: MADE, seed: 11, ...o });
+const run = (idle, secs, hub = HUB, ex = 1, each = null) => { let r = null; for (let i = 0; i < Math.round(secs / FRAME); i++) { r = idle.frame(FRAME, hub, ex); if (each) each(r, idle.state()); } return r; };
+
+// ---- the rules, counted here from a run's picks and not from the picker's own word ----
+const deg = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180 / Math.PI;
+const rank = (lens) => { let b = 0; LENSES.forEach((L, k) => { if (Math.abs(Math.log(lens / L)) < Math.abs(Math.log(lens / LENSES[b]))) b = k; }); return b; };
+function breaksOf(seq, m, shown) {
+  const bad = [], most = shown > 1 ? Math.floor((shown - 1) / 2) + 1 : 0, at = new Map();
+  seq.forEach((b, k) => {
+    if (k) { const a = seq[k - 1], turn = deg(poseOf(a.shot, 1, a.ctx, m).dir, poseOf(b.shot, 0, b.ctx, m).dir), steps = Math.abs(rank(a.shot.lens) - rank(b.shot.lens));
+      if (a.shot.kind === 'wide' && b.shot.kind === 'wide') bad.push(`pick ${k}: two wides`);
+      if (a.shot.kind === 'close' && b.shot.kind === 'close') bad.push(`pick ${k}: two closes`);
+      if (!(turn > 30 || steps >= 2)) bad.push(`pick ${k}: turns ${turn.toFixed(1)} deg, ${steps} lens step(s)`); }
+    if (at.has(b.index)) { const others = new Set(seq.slice(at.get(b.index) + 1, k).map((x) => x.index)).size; if (others < most) bad.push(`pick ${k}: "${b.shot.name}" again after ${others} of the others, under ${most}`); }
+    at.set(b.index, k);
+  });
+  return bad;
+}
+const roll = (table, o = {}) => rollPicks({ table, room: ROOMS[7], cars: CARS, chosen: 2, sun: SUN, seed: 5, picks: 10000, ...o });
+
+test('the made-up tables read with no problems', () => {
+  for (const t of [MADE, made(12, 3), made(60, 9)]) assert.deepEqual(checkShots(t.SHOTS), []);
 });
 
+for (const [name, n, seed] of [['30 made-up shots', 30, 7], ['12 made-up shots', 12, 3], ['60 made-up shots', 60, 9]]) {
+  test(`10,000 picks over ${name}: no cut rule broken and no shot again before most of the others`, () => {
+    const table = made(n, seed), R = roll(table), bad = breaksOf(R.seq, measuresOf(ROOMS[7]), n);
+    assert.equal(R.seq.length, 10000); assert.deepEqual(bad.slice(0, 8), []); assert.deepEqual([R.early, R.broken], [0, 0]);
+  });
+}
+
+test('10,000 picks over the table as shipped: no cut rule broken and no shot again before most of the others', () => {
+  const R = roll(T), bad = breaksOf(R.seq, measuresOf(ROOMS[7]), T.SHOTS.length);
+  assert.equal(R.seq.length, 10000); assert.deepEqual(bad.slice(0, 8), []); assert.deepEqual([R.early, R.broken], [0, 0]);
+});
+
+test('the count is not blind: a plain dice roll over the same table breaks every one of the rules', () => {
+  const r = lcg(1), ctx = { bay: CARS[2].bay, sun: SUN, car: CARS[2] };
+  const seq = [...Array(2000)].map(() => { const index = Math.floor(r() * MADE.SHOTS.length); return { index, shot: MADE.SHOTS[index], car: null, ctx }; });
+  const bad = breaksOf(seq, measuresOf(ROOMS[7]), MADE.SHOTS.length).join('\n');
+  for (const what of ['two wides', 'two closes', 'lens step', 'again after']) assert.match(bad, new RegExp(what));
+});
+
+test('every shot of the table comes up, and what follows a shot is not one fixed shot', () => {
+  const R = roll(MADE), after = new Map();
+  R.seq.forEach((p, k) => { if (k) { const a = R.seq[k - 1].index; after.set(a, (after.get(a) || new Set()).add(p.index)); } });
+  assert.equal(new Set(R.seq.map((p) => p.index)).size, MADE.SHOTS.length);
+  assert.ok([...after.values()].every((s) => s.size >= 4), `fewest different shots after one: ${Math.min(...[...after.values()].map((s) => s.size))}`);
+});
+
+test('the chosen car comes back: every three car shots in a row hold one of it, and other cars come up too', () => {
+  const R = roll(MADE), cars = R.seq.filter((p) => p.shot.family === 'car').map((p) => p.car);
+  assert.ok(cars.length > 1000, `${cars.length} car shots`);
+  for (let k = 2; k < cars.length; k++) assert.ok(cars[k] === 2 || cars[k - 1] === 2 || cars[k - 2] === 2, `car shots ${k - 2} to ${k}: ${cars.slice(k - 2, k + 1)}`);
+  assert.equal(new Set(cars).size, CARS.length);
+});
+
+test('a shot of another family is about no car, and stands by the chosen one', () => {
+  const R = roll(MADE, { picks: 300 });
+  for (const p of R.seq.filter((q) => q.shot.family !== 'car')) { assert.equal(p.car, null); assert.equal(p.ctx.bay, CARS[2].bay); }
+});
+
+test('a car shot stands by the car it is about: its bay, nose and size', () => {
+  const R = roll(MADE, { picks: 300 }), away = R.seq.filter((p) => p.shot.family === 'car' && p.car !== 2);
+  assert.ok(away.length > 0);
+  for (const p of away) { assert.equal(p.ctx.bay, CARS[p.car].bay); assert.deepEqual(p.ctx.car, CARS[p.car]); }
+});
+
+test('a shot that needs a place the world does not have is never picked, and every other rule still holds', () => {
+  const lost = { ...NEAR, name: 'needs nowhere', needs: ['nowhere'] }, table = made(30, 7, [lost]);
+  const R = roll(table, { has: (n) => n !== 'nowhere' }), bad = breaksOf(R.seq, measuresOf(ROOMS[7]), 30);
+  assert.equal(R.seq.length, 10000); assert.equal(R.seq.filter((p) => p.shot === lost).length, 0);
+  assert.deepEqual(bad.slice(0, 8), []); assert.deepEqual([R.early, R.broken], [0, 0]);
+});
+
+test('the same shot is picked once the world has its place', () => {
+  const lost = { ...NEAR, name: 'needs somewhere', needs: ['somewhere'] }, R = roll(made(30, 7, [lost]), { picks: 400 });
+  assert.ok(R.seq.some((p) => p.shot === lost));
+});
+
+test('a shot that asks for more cars than the ring holds is left out, and comes up once it holds them', () => {
+  const row = { ...NEAR, name: 'a row of cars', least: 8 }, n = (t) => roll(t, { picks: 400 }).seq.filter((p) => p.shot.name === 'a row of cars').length;
+  assert.equal(n(made(30, 7, [row])), 0); assert.ok(n(made(30, 7, [{ ...row, least: 7 }])) > 0);
+});
+
+test('the same seed gives the same run, and another seed another', () => {
+  const key = (R) => R.seq.map((p) => `${p.index}:${p.car}`).join(' ');
+  assert.equal(key(roll(MADE, { picks: 200 })), key(roll(MADE, { picks: 200 })));
+  assert.notEqual(key(roll(MADE, { picks: 200 })), key(roll(MADE, { picks: 200, seed: 6 })));
+});
+
+// ---- the director ----
 test('a mistyped distance names its shot and field, and the idle cameras stay off rather than fly a broken shot', () => {
-  const bad = T.SHOTS.map((s, i) => (i === 2 ? { ...s, cam: [['room', 0, 'hlaf-3', 1], s.cam[1]] } : s));
+  const bad = MADE.SHOTS.map((s, i) => (i === 2 ? { ...s, cam: [['room', 0, 'hlaf-3', 1], ['room', 4, 100, 1]] } : s));   // a made-up row, both its points: the shipped table's rows change
   const p = checkShots(bad);
   assert.equal(p.length, 1); assert.match(p[0], /shot 3 .*cam from.*"hlaf-3" is not a distance/);
   const err = console.error; let said = ''; console.error = (m) => { said += m; };
@@ -34,7 +128,7 @@ test('a mistyped distance names its shot and field, and the idle cameras stay of
   assert.match(said, /idle cameras are off/);
 });
 
-test('nothing takes the camera before IDLE_S without input, and the loop starts at IDLE_S', () => {
+test('nothing takes the camera before IDLE_S without input, and the run starts at IDLE_S', () => {
   const idle = director();
   assert.equal(run(idle, T.IDLE_S - 0.5), null);
   assert.notEqual(run(idle, 1), null);
@@ -46,18 +140,27 @@ test('an input before IDLE_S starts the clock again', () => {
   assert.equal(run(idle, T.IDLE_S - 1), null);
 });
 
-test('the loop eases in from the hub\'s camera: its first frame stands where the hub\'s camera stood', () => {
-  const idle = director(); idle.start();
+test('the run eases in from the hub\'s camera: its first frame stands where the hub\'s camera stood, in a shot that starts near it', () => {
+  const idle = director({ table: made(30, 7, [NEAR]) }); idle.start();
   const r = idle.frame(FRAME, HUB, 1);
   assert.ok(Math.hypot(...r.pos.map((x, i) => x - HUB.pos[i])) < 0.01, `first frame ${r.pos} vs ${HUB.pos}`);
+  const own = poseOf(MADE.SHOTS.concat(NEAR)[idle.state().index], 0, { bay: Math.PI / 2, sun: SUN }, measuresOf(ROOMS[7])).pos;
+  assert.ok(Math.hypot(...own.map((x, i) => x - HUB.pos[i])) <= T.CUT_FAR, `the first shot starts ${Math.hypot(...own.map((x, i) => x - HUB.pos[i])).toFixed(1)} m from the hub's camera`);
+});
+
+test('with no shot near the hub\'s camera the run cuts in through dark, from the shot\'s own place', () => {
+  const far = made(10, 4).SHOTS.filter((s) => s.out).map((s) => ({ ...s, out: false, dip: false })), idle = director({ table: { ...T, SHOTS: far } }); idle.start();
+  const r = idle.frame(FRAME, HUB, 1), s = far[idle.state().index];
+  assert.deepEqual(r.pos, poseOf(s, 0, { bay: Math.PI / 2, sun: SUN }, measuresOf(ROOMS[7])).pos); assert.ok(r.exposure < 0.05, `exposure ${r.exposure}`);
+  assert.ok(run(idle, 1).exposure > 0.99);
 });
 
 test('any input glides back to the hub\'s camera and exposure within RETURN_S, then gives the camera back', () => {
-  const idle = director(); idle.start(); run(idle, 20);
+  const idle = director(); idle.start(); const at = run(idle, 20);
   idle.input();
-  const near = { ...HUB, pos: [...poseOf(T.SHOTS[2], 0.5, { bay: Math.PI / 2, sun: SUN }, measuresOf(ROOMS[7])).pos] };   // a hub pose within CUT_FAR
-  let r = null, n = 0; const last = [];
-  while (n < Math.ceil(T.RETURN_S / FRAME) + 1) { r = idle.frame(FRAME, near, 1); n++; last.push(r); if (idle.state().state === 'wait') break; }
+  const near = { ...HUB, pos: at.pos.map((x, i) => x + (i === 0 ? 3 : 0)) };   // a hub pose within CUT_FAR
+  let r = null, n = 0;
+  while (n < Math.ceil(T.RETURN_S / FRAME) + 1) { r = idle.frame(FRAME, near, 1); n++; if (idle.state().state === 'wait') break; }
   assert.equal(idle.state().state, 'wait', `still ${idle.state().state} after ${n} frames`);
   assert.ok(n * FRAME <= T.RETURN_S + FRAME, `took ${(n * FRAME).toFixed(3)} s`);
   assert.deepEqual(r.pos, near.pos); assert.equal(r.exposure, 1);
@@ -67,78 +170,93 @@ test('any input glides back to the hub\'s camera and exposure within RETURN_S, t
 test('a return from further than CUT_FAR cuts in one frame', () => {
   const idle = director(); idle.start(); run(idle, 20);
   idle.input();
-  const far = { ...HUB, pos: [500, 2, 500] };
+  const far = { ...HUB, pos: [5000, 2, 5000] };
   const r = idle.frame(FRAME, far, 1);
   assert.deepEqual(r.pos, far.pos); assert.equal(idle.state().state, 'wait');
 });
 
-test('under reduced motion, or in a world with no room measures, the loop never starts', () => {
+test('under reduced motion, or in a world with no room measures, the run never starts', () => {
   for (const idle of [director({ reduced: () => true }), director({ room: () => null })]) { idle.start(); assert.equal(run(idle, T.IDLE_S + 5), null); }
 });
 
-test('the loop runs 60-90 s', () => {
-  const total = T.SHOTS.reduce((a, s) => a + s.dur, 0);
-  assert.ok(total >= 60 && total <= 90, `${total} s`);
+test('ten minutes of the director break no rule and pass no shot over', () => {
+  const idle = director(); idle.start(); run(idle, 600);
+  const st = idle.state();
+  assert.ok(st.picks > 70, `${st.picks} shots`); assert.deepEqual([st.early, st.broken, st.swapped], [0, 0, 0]);
 });
 
-test('the cut rules: never two wides, two closes or two outward shots in a row, round the loop', () => {
-  const S = T.SHOTS;
-  for (let i = 0; i < S.length; i++) {
-    const a = S[i], b = S[(i + 1) % S.length], at = `${i + 1} -> ${(i + 1) % S.length + 1}`;
-    assert.ok(!(a.kind === 'wide' && b.kind === 'wide'), `${at}: two wides`);
-    assert.ok(!(a.kind === 'close' && b.kind === 'close'), `${at}: two closes`);
-    assert.ok(!(a.out && b.out), `${at}: two outward shots`);
-  }
+test('a cut into a shot that asks a dip goes through dark, and a cut into one that does not stays lit', () => {
+  const idle = director(), low = []; idle.start(); let was = -1, dark = 1;
+  run(idle, 300, HUB, 1, (r, st) => { if (st.picks !== was) { if (was >= 0) low.push({ dip: !!MADE.SHOTS[st.index].dip, dark }); was = st.picks; dark = 1; } if (st.t > 1) dark = Math.min(dark, r.exposure); });
+  const dips = low.filter((x) => x.dip), cuts = low.filter((x) => !x.dip);
+  assert.ok(dips.length > 3 && cuts.length > 3, `${dips.length} dips, ${cuts.length} plain cuts`);
+  assert.ok(dips.every((x) => x.dark < 0.05), `darkest before a dip: ${Math.max(...dips.map((x) => x.dark))}`); assert.ok(cuts.every((x) => x.dark === 1));
 });
 
-for (const n of [7, 14]) {
-  test(`every cut turns the view more than 30 degrees or changes the lens two steps or more (the room of ${n}, from every bay)`, () => {
-    const S = T.SHOTS, m = measuresOf(ROOMS[n]), bays = hubSizes(n).bays;
-    for (let b = 0; b < n; b++) {
-      const ctx = { bay: bays[b], sun: SUN };
-      for (let i = 0; i < S.length; i++) {
-        const a = S[i], c = S[(i + 1) % S.length], turn = deg(poseOf(a, 1, ctx, m).dir, poseOf(c, 0, ctx, m).dir);
-        const steps = Math.abs(LENSES.indexOf(a.lens) - LENSES.indexOf(c.lens));
-        assert.ok(turn > 30 || steps >= 2, `bay ${b}, cut ${i + 1} -> ${(i + 1) % S.length + 1}: turns ${turn.toFixed(1)} deg, ${steps} lens step(s)`);
-      }
-    }
-  });
-  test(`no shot pans faster than one frame width in 7 s for its lens (the room of ${n})`, () => {
-    const m = measuresOf(ROOMS[n]), ctx = { bay: hubSizes(n).bays[0], sun: SUN };
-    for (const s of T.SHOTS) {
-      const ceil = 2 * Math.atan(18 / s.lens) * 180 / Math.PI / 7, n = 40;
-      for (let k = 0; k < n; k++) {
-        const v = deg(poseOf(s, k / n, ctx, m).dir, poseOf(s, (k + 1) / n, ctx, m).dir) / (s.dur / n);
-        assert.ok(v <= ceil, `${s.name}: ${v.toFixed(2)} deg/s against ${ceil.toFixed(2)} at ${s.lens} mm`);
-      }
-    }
-  });
-}
-
-test('no idle camera passes through a column, a bay\'s mast, a turning car, the spiral\'s wall or the building\'s edge, for 1 to 24 cars and every bay', () => {
-  const bad = new Set();
-  for (let n = 1; n <= 24; n++) { const R = hubSizes(n), m = measuresOf(infoOf(R));
-    for (const bay of R.bays) for (const s of T.SHOTS) for (let k = 0; k <= 8; k++) {
-      const [x, y, z] = pointAt(s.cam, k / 8, { bay, sun: SUN }, m), r = Math.hypot(x, z), onRamp = String(s.cam[0][3]).startsWith('deck');
-      if (s.out && r > R.lower.r1 + 10) continue;   // out on the land, clear of the building: held to the ground by the next test
-      for (const b of R.bays) { const d = Math.hypot(x - R.rr * Math.cos(b), z - R.rr * Math.sin(b)); if (y < 2 && d < 3.4) bad.add(`${n} cars, ${s.name}: ${d.toFixed(2)} m from the middle of a car that turns`); }
-      if (r > R.edge || (!onRamp && r < R.spiral.wallR + 0.5)) bad.add(`${n} cars, ${s.name}: ${r.toFixed(1)} m out`);
-      for (const b of R.bays) for (const side of [-1, 1]) { const br = R.rr - 5.7, ba = b + side * 5.2 / br, d = Math.hypot(x - br * Math.cos(ba), z - br * Math.sin(ba)); if (d < 0.8) bad.add(`${n} cars, ${s.name}: ${d.toFixed(2)} m from a bay's mast`); }   // ringlayout.js buildSlot's blades
-      for (const c of y < R.deckY ? R.columns : []) if (Math.hypot(x - c.x, z - c.z) < R.colR + 0.5) bad.add(`${n} cars, ${s.name}: ${Math.hypot(x - c.x, z - c.z).toFixed(2)} m from a ${c.ring} column, ${y.toFixed(1)} m up`);
-    } }
-  assert.deepEqual([...bad].slice(0, 40), []);
+test('state().shot counts the shots shown and starts again at the table\'s length', () => {
+  const idle = director({ table: made(10, 4) }), seen = []; idle.start();
+  run(idle, 100, HUB, 1, (r, st) => { if (seen[seen.length - 1] !== st.shot) seen.push(st.shot); });
+  assert.deepEqual(seen.slice(0, 12), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1]);
 });
 
-test('an idle camera out on the land stands clear of the ground by a metre and a half, and sees the hub over it where the hub is what it looks at', async () => {
-  const L = await import('../home/world/outside/land.js'), f = require('node:fs').readFileSync(require('node:path').join(__dirname, '../home/world/outside/land.bin')), land = L.parseLand(f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength));
-  const R = hubSizes(14), m = measuresOf(infoOf(R)), ctx = { bay: R.bays[0], sun: SUN }, bad = []; let n = 0;
-  for (const s of T.SHOTS.filter((q) => q.out)) for (let k = 0; k <= 8; k++) { const [x, y, z] = pointAt(s.cam, k / 8, ctx, m); if (Math.hypot(x, z) < R.lower.r1 + 10) continue; n++;
-    const up = y - land.at(x, z); if (up < 1.5) bad.push(`${s.name}: ${up.toFixed(1)} m over the ground`);
-    for (let t = 0.02; t < 1; t += 0.01) { const d = 1 - t; if (Math.hypot(x * d, z * d) < 130) break; const over = y * d + 12 * t - land.at(x * d, z * d); if (over < 0) { bad.push(`${s.name}: the land stands ${(-over).toFixed(1)} m over the line to the hub, ${Math.round(Math.hypot(x * d, z * d))} m out`); break; } } }
-  assert.ok(n > 0, 'some shot stands out on the land'); assert.deepEqual(bad, []);
+test('start(seed) makes a run repeatable', () => {
+  const rows = (seed) => { const idle = director({ seed: undefined }), seen = []; idle.start(seed); run(idle, 120, HUB, 1, (r, st) => { if (seen[seen.length - 1] !== st.index) seen.push(st.index); }); return seen.join(' '); };
+  assert.equal(rows(42), rows(42)); assert.notEqual(rows(42), rows(43));
 });
 
-test('a room that does not give a measure is refused by that measure\'s name', () => {
-  const { gate, ...rest } = ROOMS[7]; assert.ok(Number.isFinite(gate));
-  assert.throws(() => measuresOf(rest), /does not give its gate/);
+// ---- one ahead: the stage ----
+const stageOf = (o = {}) => { const log = [], made = new Map(), S = { log, made,
+  has: () => true, ready: () => true,
+  make(p) { log.push(['make', p.index, p.car]); made.set(p, (made.get(p) || 0) + 1); },
+  show(p) { log.push(['show', p ? p.index : null, p ? p.car : null]); },
+  drop(p) { log.push(['drop', p.index, p.car]); made.set(p, (made.get(p) || 0) - 1); }, ...o }; return S; };
+const CARS_API = { chosen: () => 2, others: () => [0, 1, 3, 4, 5, 6], at: (i) => CARS[i] };
+
+test('the next shot is picked and handed to the stage as the one before it starts, a whole shot ahead of its cut', () => {
+  const S = stageOf(), idle = director({ stage: S, cars: CARS_API }); idle.start(); idle.frame(FRAME, HUB, 1);
+  const st = idle.state(), makes = S.log.filter((e) => e[0] === 'make').map((e) => e[1]);
+  assert.deepEqual(makes, [st.index, st.next]); assert.notEqual(st.next, -1);
+});
+
+test('a shot is shown to the stage at its own cut, with the car it is about', () => {
+  const S = stageOf(), idle = director({ stage: S, cars: CARS_API }), cuts = []; idle.start(); let was = -1;
+  run(idle, 200, HUB, 1, (r, st) => { if (st.picks !== was) { was = st.picks; cuts.push([st.index, st.car]); } });
+  assert.deepEqual(S.log.filter((e) => e[0] === 'show').map((e) => [e[1], e[2]]), cuts);
+  assert.ok(cuts.some((c) => c[1] !== null && c[1] !== 2), 'a car that is not the chosen one was shown');
+});
+
+test('a shot that is not ready in time is passed over for one that is, and is never on screen', () => {
+  const slow = (p) => p.car !== null && p.car !== 2, S = stageOf({ ready: (p) => !slow(p) }), idle = director({ stage: S, cars: CARS_API }), cars = new Set(); idle.start();
+  run(idle, 600, HUB, 1, (r, st) => cars.add(st.car));
+  const st = idle.state();
+  assert.ok(st.swapped > 5, `${st.swapped} passed over`); assert.deepEqual([...cars].filter((c) => c !== null), [2]); assert.ok(slow(st.late), `the last passed over: ${JSON.stringify(st.late)}`);
+  assert.deepEqual([st.early, st.broken], [0, 0]);
+});
+
+test('no outdoor shot is shown while the places outside are still coming in, and they are shown again once all of them stand', () => {
+  for (const table of [MADE, T]) { let inYet = false; const S = stageOf({ landIn: () => inYet }), idle = director({ stage: S, cars: CARS_API, table }), out = []; idle.start();
+    const look = (r, st) => { if (st.index >= 0) out.push(!!table.SHOTS[st.index].out); };
+    run(idle, 90, HUB, 1, look); assert.ok(out.length && !out.includes(true), 'an outdoor shot before the land was in'); assert.deepEqual([idle.state().early, idle.state().broken], [0, 0]);
+    inYet = true; out.length = 0; run(idle, 60, HUB, 1, look); assert.ok(out.includes(true), 'none after it'); }
+});
+
+test('everything the stage made is dropped once: a shot at its end, a passed-over one at once, the rest at an input', () => {
+  const slow = (p) => p.car === 4, S = stageOf({ ready: (p) => !slow(p) }), idle = director({ stage: S, cars: CARS_API }); idle.start();
+  run(idle, 300); idle.input();
+  assert.ok(S.made.size > 30); assert.deepEqual([...S.made.values()].filter((n) => n !== 0), []);
+  assert.deepEqual(S.log[S.log.length - 3], ['show', null, null]);
+});
+
+test('with nothing ready the shot holds its last frame, then the camera goes back', () => {
+  let open = true; const S = stageOf({ ready: () => open }), idle = director({ stage: S }); idle.start(); idle.frame(FRAME, HUB, 1); open = false;
+  const s = MADE.SHOTS[idle.state().index], end = poseOf(s, 1, { bay: Math.PI / 2, sun: SUN }, measuresOf(ROOMS[7])).pos;
+  const held = run(idle, s.dur + 1.5); assert.equal(idle.state().state, 'run'); assert.deepEqual(held.pos, end);
+  run(idle, 3); assert.notEqual(idle.state().state, 'run');
+});
+
+test('a car\'s nose is asked for when its shot is picked, for the moment of its cut, and not again while the shot plays', () => {
+  const asks = [], cars = { ...CARS_API, at: (i, ahead) => { asks.push(ahead); return CARS[i]; } }, idle = director({ cars }); idle.start(); idle.frame(FRAME, HUB, 1);
+  const s = MADE.SHOTS[idle.state().index], n = asks.length;
+  assert.ok(asks.some((a) => Math.abs(a - s.dur) < 0.05), `asked for ${[...new Set(asks.map((a) => +a.toFixed(2)))]} s ahead, the shot runs ${s.dur} s`);
+  run(idle, s.dur - 1); assert.equal(asks.length, n);
 });
