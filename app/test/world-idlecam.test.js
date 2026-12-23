@@ -120,7 +120,7 @@ test('the same seed gives the same run, and another seed another', () => {
 
 // ---- the director ----
 test('a mistyped distance names its shot and field, and the idle cameras stay off rather than fly a broken shot', () => {
-  const bad = T.SHOTS.map((s, i) => (i === 2 ? { ...s, cam: [['room', 0, 'hlaf-3', 1], s.cam[1]] } : s));
+  const bad = MADE.SHOTS.map((s, i) => (i === 2 ? { ...s, cam: [['room', 0, 'hlaf-3', 1], ['room', 4, 100, 1]] } : s));   // a made-up row, both its points: the shipped table's rows change
   const p = checkShots(bad);
   assert.equal(p.length, 1); assert.match(p[0], /shot 3 .*cam from.*"hlaf-3" is not a distance/);
   const err = console.error; let said = ''; console.error = (m) => { said += m; };
