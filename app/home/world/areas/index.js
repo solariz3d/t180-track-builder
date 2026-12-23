@@ -49,8 +49,9 @@ export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'sol
 // near, far or neither, for a distance: `was` is what is shown now ('near' or 'far')
 export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap * HYST : swap) ? 'near' : 'far'; }
 
-// loadAreas({ ctx, parent, compile, order, modules, kit }) -> { done, areas, settled(), tick(dt, camera), setSun(sun), dispose(), info() }
+// loadAreas({ ctx, parent, compile, order, modules, kit, onArea }) -> { done, areas, settled(), tick(dt, camera), setSun(sun), dispose(), info() }
 //   compile(object)  makes an object's pipelines off-frame before it is shown; done resolves when every area is in or left out
+//   onArea(rec)      awaited when an area is ready, just before it is shown: the desert clears its plants from under it
 export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODULES, kit = null, plan = AREAS, onArea = null }) {
   const areas = {}, failed = {}, pending = new Set();
   let closed = false;
@@ -75,7 +76,8 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
     } catch (e) { if (r.dispose) r.dispose(); throw e; }
     if (closed) { if (r.dispose) r.dispose(); return; }
     if (r.setSun) r.setSun(ctx.sun());
-    parent.add(g); areas[name] = rec; if (ctx.others) ctx.others[name] = r; if (onArea) onArea(rec);
+    if (onArea) { await onArea(rec); if (closed) { if (r.dispose) r.dispose(); return; } }
+    parent.add(g); areas[name] = rec; if (ctx.others) ctx.others[name] = r;
   };
 
   const askNear = (rec) => { rec.asked = true;

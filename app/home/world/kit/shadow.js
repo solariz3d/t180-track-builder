@@ -6,7 +6,9 @@
 //     .pools(heightAt, light)   the lamps' light on the land itself
 //     .add(object)    its meshes and instanced meshes throw shadow (the near level only of a piece with two); call it once the object is placed
 //     .at(P, N)       TSL: 1 in the sun, 0 in shadow
-//     .draw(renderer, toSun)   takes the picture; the kit calls it (index.js), never inside a frame
+//     .draw(renderer, toSun)   takes the whole picture; the kit calls it (index.js), never inside a frame
+//     .drawNew(renderer, toSun)   one slice (SLICE) of what was added since: it goes into the picture that is there, or begins one. async: its pipelines are built
+//                      first. .fresh() says whether there is any left. So an area that comes in is drawn over several frames, and nothing else is drawn again for it
 //     .ground(heightAt, light, { feet }) a mesh laid over the land that darkens it where the shadow falls: the land's own material need not know of the place;
 //                      feet: what stands on it, darkened round (a contact shadow)
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
@@ -20,6 +22,9 @@ export function landPatch(heightAt, cx, cz, radius, cell, lift) {
   g.computeVertexNormals(); g.computeBoundingSphere(); return g;
 }
 
+const SLICE = { tris: 400e3, draws: 40 };   // at most this much of a new picture in one frame (one piece may be more)
+const trisOf = (o) => { const g = o.geometry, n = g.index ? g.index.count : g.attributes.position.count; return n / 3 * (o.isInstancedMesh ? o.count : 1); };
+
 export function makeShadow({ center, radius, size = 2048, lamps = [] }) {
   if (lamps.length > 12) throw new Error(`kit shadow: ${lamps.length} lamps in one place (12 at most: split the place, or let the far ones only glow)`);
   const c = Array.isArray(center) ? new THREE.Vector3(...center) : center.clone();
@@ -30,13 +35,14 @@ export function makeShadow({ center, radius, size = 2048, lamps = [] }) {
   const rt = new THREE.RenderTarget(size, size, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: depth, generateMipmaps: false });
   const scene = new THREE.Scene(), mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); mat.colorNode = vec3(0);
   const M = uniform(new THREE.Matrix4()), on = uniform(0), toSun = uniform(new THREE.Vector3(0, 1, 0)), texel = 2 * radius / size;
+  let fresh = [], begun = false;   // the pieces not in the picture yet; whether there is a picture
 
   const add = (obj) => { obj.updateWorldMatrix(true, true);
     const walk = (o) => {
       if (o.isLOD) { if (o.levels[0]) walk(o.levels[0].object); return; }
       if (o.isMesh && !o.userData.noShadow) { let p;
         if (o.isInstancedMesh) { p = new THREE.InstancedMesh(o.geometry, mat, o.count); p.instanceMatrix = o.instanceMatrix; } else p = new THREE.Mesh(o.geometry, mat);
-        p.matrixAutoUpdate = false; p.matrix.copy(o.matrixWorld); p.frustumCulled = false; scene.add(p); }
+        p.matrixAutoUpdate = false; p.matrix.copy(o.matrixWorld); p.frustumCulled = false; scene.add(p); fresh.push(p); }
       o.children.forEach(walk); };
     walk(obj); };
 
@@ -49,12 +55,17 @@ export function makeShadow({ center, radius, size = 2048, lamps = [] }) {
     const e = p.sub(0.5).abs(), inside = step(e.x.max(e.y), 0.495).mul(step(k.z, 1)).mul(step(0, k.z));
     return mix(float(1), sum.div(9), inside.mul(on)); };
 
-  const draw = (renderer, sun) => {
-    toSun.value.copy(sun); on.value = sun.y > -0.02 ? 1 : 0; if (!on.value) return;
+  const take = (renderer, clear) => { const was = renderer.getRenderTarget(), mrt = renderer.getMRT(), auto = renderer.autoClear; renderer.setRenderTarget(rt); renderer.setMRT(null); renderer.autoClear = clear;
+    try { renderer.render(scene, cam); } finally { renderer.setRenderTarget(was); renderer.setMRT(mrt); renderer.autoClear = auto; } };
+  // the camera to the sun; false where the sun is down and there is nothing to draw
+  const aim = (sun) => { toSun.value.copy(sun); on.value = sun.y > -0.02 ? 1 : 0; if (!on.value) return false;
     cam.position.copy(c).addScaledVector(sun, radius); cam.up.set(0, Math.abs(sun.y) > 0.99 ? 0 : 1, Math.abs(sun.y) > 0.99 ? 1 : 0); cam.lookAt(c); cam.updateMatrixWorld(true);
-    M.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-    const was = renderer.getRenderTarget(), mrt = renderer.getMRT(); renderer.setRenderTarget(rt); renderer.setMRT(null);
-    try { renderer.render(scene, cam); } finally { renderer.setRenderTarget(was); renderer.setMRT(mrt); } };
+    M.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); return true; };
+  const draw = (renderer, sun) => { fresh = []; begun = aim(sun); if (begun) take(renderer, true); };
+  const drawNew = async (renderer, sun) => { const first = !begun; if (first && !aim(sun)) { fresh = []; return; }
+    const part = []; let tris = 0; while (fresh.length && part.length < SLICE.draws && (!part.length || tris + trisOf(fresh[0]) <= SLICE.tris)) { tris += trisOf(fresh[0]); part.push(fresh.shift()); }
+    const only = () => { for (const o of scene.children) o.visible = false; for (const o of part) o.visible = true; try { take(renderer, first); } finally { for (const o of scene.children) o.visible = true; } };
+    begun = true; if (renderer.rehearseAsync) await renderer.rehearseAsync(only); only(); };
 
   // the lamps: on as the sky darkens (night 0.35 to 0.8), falling off to nothing at their reach
   const lampsOn = (P, N, U) => { let sum = vec3(0); if (!lamps.length) return sum;
@@ -82,5 +93,5 @@ export function makeShadow({ center, radius, size = 2048, lamps = [] }) {
     const mesh = new THREE.Mesh(g, m); mesh.name = 'kit-shadow-on-land'; mesh.renderOrder = 1; mesh.userData.noShadow = true; owned.push(g, m); return mesh; };
 
   const dispose = () => { rt.dispose(); depth.dispose(); mat.dispose(); owned.forEach((o) => o.dispose()); };
-  return { add, at, draw, ground, pools, lampsOn, lamps, dispose, center: c, radius, texel, bytes: size * size * 5 };
+  return { add, at, draw, drawNew, fresh: () => fresh.length > 0, ground, pools, lampsOn, lamps, dispose, center: c, radius, texel, bytes: size * size * 5 };
 }
