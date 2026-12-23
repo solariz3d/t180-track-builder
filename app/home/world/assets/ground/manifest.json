@@ -1,0 +1,9 @@
+{
+  "area": "ground",
+  "caps": {"fileBytes":5000000,"videoBytes":5000000},
+  "files": [
+    {"file":"cliff_c.dds","source":"https://polyhaven.com/a/cliff_side","licence":"CC0-1.0","author":"James Ray Cock, Jenelle van Heerden, Dario Barresi"},
+    {"file":"cliff_n.dds","source":"https://polyhaven.com/a/cliff_side","licence":"CC0-1.0","author":"James Ray Cock, Jenelle van Heerden, Dario Barresi"},
+    {"file":"surfaces.json","source":"tools/blender/ground/","licence":"own","author":"T-180"}
+  ]
+}

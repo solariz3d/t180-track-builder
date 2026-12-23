@@ -29,6 +29,7 @@ import { AREAS, LAKE, toLocal, outside } from '../areas/plan.js';
 import { loadAreas } from '../areas/index.js';
 import { TODS, skyAt } from './sky.js';
 import * as LAND from './land.js';
+import { openPictures, makeSkin } from './landskin.js';
 import { PLANT, plantAt } from './plant.js';
 export { TODS, skyAt };
 const { Fn, float, vec2, vec3, uniform, positionWorld, positionWorldDirection, cameraPosition, normalize, normalWorld, normalLocal, normalGeometry, positionGeometry, dot, abs, floor, length,
@@ -105,7 +106,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   if (!scene || !scene.isScene) throw new Error('desert: needs the scene');
   if (!toSunV || ![toSunV.x, toSunV.y, toSunV.z].every(Number.isFinite)) throw new Error('desert: needs toSun, a finite vector');
   const t0 = performance.now(), R = rng(seed + 7), group = new THREE.Group(); group.name = 'desert';
-  const buf = landBuf || await fetch(new URL('./land.bin', import.meta.url)).then((r) => { if (!r.ok) throw new Error(`desert: land.bin answered ${r.status}`); return r.arrayBuffer(); });
+  const [buf, pics] = await Promise.all([landBuf || fetch(new URL('./land.bin', import.meta.url)).then((r) => { if (!r.ok) throw new Error(`desert: land.bin answered ${r.status}`); return r.arrayBuffer(); }), openPictures()]);
   const mouths = mouthsOf(), land = LAND.parseLand(buf, mouths), plant = plantAt(), owned = [];
   // nothing wild grows on a road, on ground that was levelled for something, or in a mouth in the rock
   const roadPts = new Map(); for (const r of ROADS) for (const [x, z] of r.p) { const k = `${Math.round(x / 20)},${Math.round(z / 20)}`; roadPts.set(k, Math.max(roadPts.get(k) || 0, r.w / 2)); }
@@ -166,51 +167,14 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const basic = () => { const m = new THREE.MeshBasicNodeMaterial(); m.setupEnvironment = () => null; owned.push(m); return m; };
   const tone = () => hash(attribute('aIdx', 'uint').add(seed * 131));   // one random per instance, in [0, 1], by its index in its whole set
 
-  // ---- the land: sand where it lies flat, banded rock where it is steep. The beds follow the height (and the same slow tilt the land was cut with), so a
-  // band runs level round every wall and butte; fine grit and small stones fade in only near the eye, so nothing shimmers far off ----
-  // level: ground that is flat everywhere, so all of it is sand; the rock is left out of its shader, which is most of what the shader takes to build
-  const landAlb = (P, Ng, cover, level = false) => {
-    const dCam = length(P.sub(cameraPosition));
-    // the sand
-    const n = mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5), n2 = mx_noise_float(vec3(P.xz.mul(0.021), 5)), rip = mx_noise_float(vec3(P.x.mul(0.05), P.z.mul(0.012), 3)).mul(0.05);
-    const gravel = smoothstep(0.05, 0.75, mx_noise_float(vec3(P.xz.mul(0.02), 7)).add(mx_noise_float(vec3(P.xz.mul(0.17), 9)).mul(0.6))).mul(0.13);
-    const nearK = smoothstep(70, 10, dCam), midK = smoothstep(420, 40, dCam);
-    const mid = mx_noise_float(vec3(P.xz.mul(0.8), 11)).mul(0.08).mul(midK), grit = mx_noise_float(vec3(P.xz.mul(7), 13)).mul(0.07).add(mx_noise_float(vec3(P.xz.mul(23), 17)).mul(0.09).mul(smoothstep(22, 5, dCam))).mul(nearK);
-    const peb = smoothstep(0.5, 0.66, mx_noise_float(vec3(P.xz.mul(6.1), 21))).mul(smoothstep(45, 8, dCam)).mul(0.28);
-    let sand = mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), n).add(n2.mul(0.05)).add(rip).mul(float(1).sub(gravel)).mul(float(1).add(mid).add(grit).sub(peb));
-    // a dry lake: pale clay, drier and whiter in wide patches, cracked where the eye is near; and moist soil, darker
-    const crackle = abs(mx_noise_float(vec3(P.xz.mul(0.55), 41))).min(abs(mx_noise_float(vec3(P.xz.mul(0.42).add(9), 43)))), clay = mix(vec3(0.67, 0.515, 0.385), vec3(0.76, 0.635, 0.505), smoothstep(-0.7, 0.8, n2.mul(0.5).add(n.sub(0.5).mul(1.6)))).mul(float(1).add(grit.mul(0.5)).sub(smoothstep(0.045, 0.0, crackle).mul(smoothstep(120, 25, dCam)).mul(0.3)));
-    sand = mix(sand, clay, cover.x); sand = mix(sand, vec3(0.19, 0.115, 0.065).mul(float(1).add(mid.mul(2)).add(grit)), cover.y.mul(0.8));
-    if (level) return { alb: sand, N: Ng, mid, grit, midK, dCam };
-    // the rock: beds by height, thick ones and thin ones, some pale; dark streaks down the steep faces
-    const wob = mx_noise_float(vec3(P.xz.mul(0.006), 2)).mul(5).add(mx_noise_float(vec3(P.xz.mul(0.03), 4)).mul(1.1));
-    const y = P.y.sub(sin(P.x.div(1900).add(0.7)).mul(9)).sub(sin(P.z.div(1500).sub(0.4)).mul(7)).add(wob);
-    const thick = mx_noise_float(vec3(0.5, y.mul(0.062), 0.5)), thin = mx_noise_float(vec3(7.5, y.mul(0.26), 0.5)), fine = mx_noise_float(vec3(3.5, y.mul(0.95), 0.5)).mul(smoothstep(2600, 700, dCam));
-    // the beds are quiet, and none runs unbroken round the whole canyon: a pale one shows in places and is lost in others, under the dark crust that old rock wears
-    const lost = mx_noise_float(vec3(P.x.mul(0.0052), y.mul(0.012), P.z.mul(0.0052))), crust = smoothstep(-0.12, 0.42, mx_noise_float(vec3(P.x.mul(0.017), P.y.mul(0.008), P.z.mul(0.017))).add(mx_noise_float(vec3(P.x.mul(0.06), P.y.mul(0.02), P.z.mul(0.06))).mul(0.4)));
-    let rock = mix(vec3(0.43, 0.165, 0.09), vec3(0.60, 0.275, 0.155), smoothstep(-0.55, 0.55, thick.add(thin.mul(0.18)).add(lost.mul(0.35))));
-    rock = mix(rock, vec3(0.70, 0.445, 0.30), smoothstep(0.22, 0.5, thin.mul(0.7).add(thick.mul(0.4))).mul(smoothstep(-0.05, 0.4, lost)).mul(0.62));
-    rock = rock.mul(float(1).add(fine.mul(0.15))); rock = mix(rock, vec3(0.255, 0.105, 0.07), crust.mul(smoothstep(0.7, 0.3, Ng.y)).mul(0.42));
-    // near a face: its grain, and blotches where the crust has come away
-    const rn = smoothstep(260, 30, dCam); rock = rock.mul(float(1).add(mx_noise_float(P.mul(vec3(0.9, 2.6, 0.9))).mul(0.16).add(mx_noise_float(P.mul(vec3(4.1, 9, 4.1))).mul(0.12).mul(smoothstep(60, 12, dCam))).mul(rn)));
-    const streak = smoothstep(0.1, 0.6, mx_noise_float(vec3(P.x.mul(0.07), P.y.mul(0.006), P.z.mul(0.07)))).mul(smoothstep(0.75, 0.35, Ng.y));
-    rock = rock.mul(float(1).sub(streak.mul(0.38)));
-    // joints: the faces stand in columns, each a little lighter or darker than the next
-    rock = rock.mul(float(1).add(mx_noise_float(vec3(P.x.mul(0.041), P.y.mul(0.0015), P.z.mul(0.041))).mul(0.22).mul(smoothstep(0.75, 0.35, Ng.y))));
-    rock = mix(rock, vec3(0.80, 0.72, 0.62).mul(float(1).add(fine.mul(0.2)).sub(streak.mul(0.15))), cover.x.mul(0.86));   // the line the water left
-    const rubble = mix(vec3(0.50, 0.24, 0.13), vec3(0.62, 0.36, 0.22), mx_noise_float(P.mul(0.11)).mul(0.5).add(0.5)).mul(mx_noise_float(P.mul(0.35)).mul(0.2).mul(smoothstep(2200, 500, dCam)).add(0.95));
-    const steep = Ng.y.add(n2.mul(0.05)), flat = smoothstep(0.86, 0.97, steep);
-    const alb = mix(rock, mix(mix(rubble, clay, cover.x.mul(0.7)), sand, flat), smoothstep(0.60, 0.76, steep));
-    // small relief the mesh does not hold: the beds stand out and undercut on the faces
-    const N = normalize(Ng.add(vec3(0, thin.mul(0.5).add(fine.mul(0.5)).mul(smoothstep(0.8, 0.5, Ng.y)), 0)));
-    return { alb, N, mid, grit, midK, dCam };
-  };
-  const cover = attribute('aCover', 'vec4').xy, landColour = () => { const P = positionWorld, k = landAlb(P, normalize(attribute('aNor', 'vec4').xyz), cover); return fog(lit(k.alb, k.N, P), P); };
+  // ---- the land: sand, rubble and bedded rock from scans (landskin.js) ----
+  const landAlb = makeSkin({ pics });
+  const cover = attribute('aCover', 'vec4').xy, landColour = () => { const P = positionWorld, k = landAlb(P, normalize(attribute('aNor', 'vec4').xyz), cover); return fog(lit(k.alb.mul(k.ao), k.N, P), P); };
   const landMat = basic(); landMat.colorNode = Fn(() => landColour())();
   const mouthMat = basic(); mouthMat.colorNode = Fn(() => { const P = positionWorld; for (const m of mouths) TSL.Discard(m.hole(P)); return landColour(); })();
   const drawn = drawTiles({ land, mat: landMat, mouthMat, mouths }), geos = [], ground = drawn.group; group.add(ground);
   // past the tiles the plain runs on to the haze
-  const farMat = basic(); farMat.colorNode = Fn(() => { const P = positionWorld, k = landAlb(P, vec3(0, 1, 0), vec2(0, 0), true); return fog(lit(k.alb, vec3(0, 1, 0), P, vec2(1, 1)), P); })();
+  const farMat = basic(); farMat.colorNode = Fn(() => { const P = positionWorld, k = landAlb(P, vec3(0, 1, 0), vec2(0, 0), true); return fog(lit(k.alb, k.N, P, vec2(1, 1)), P); })();
   { const sh = new THREE.Shape(), H = LAND.HALF - 4; sh.absarc(0, 0, 11000, 0, 2 * Math.PI); sh.holes.push(new THREE.Path([[-H, -H], [-H, H], [H, H], [H, -H]].map((q) => new THREE.Vector2(...q)))); const g = new THREE.ShapeGeometry(sh, 48).rotateX(-Math.PI / 2); geos.push(g); const m = new THREE.Mesh(g, farMat); m.position.y = -1.5; m.renderOrder = -1; m.name = 'desert-ground-far'; ground.add(m); }
 
   // ---- the roads: packed earth with two paler wheel lines and an edge the sand has broken, or old asphalt, bleached, its edges ragged and sanded over ----
@@ -409,7 +373,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const info = { seed, keep, CL: S.CL, creosote: list.creosote.length, joshua: list.joshua.length, boulders: list.boulder.length, rubble: list.rubble.length, fence: list.fence.length,
     heliostats: list.field.length, towerM: +towerH.toFixed(1), mirrorM: [+mW.toFixed(1), +mH.toFixed(1)], tris: Math.round(tris),
     plant: { x: Math.round(plant.x), z: Math.round(plant.z), r: Math.round(plant.r) }, ms: +(performance.now() - t0).toFixed(1) };
-  const dispose = () => { gone = true; if (loader) loader.dispose(); if (kit) kit.dispose(); scene.onBeforeRender = was; drawn.dispose(); shade.dispose(); group.removeFromParent(); geos.forEach((g) => g.dispose()); owned.forEach((m) => m.dispose()); if (ownSky) scene.backgroundNode = prevBg || null; };
+  const dispose = () => { gone = true; if (loader) loader.dispose(); if (kit) kit.dispose(); scene.onBeforeRender = was; drawn.dispose(); shade.dispose(); pics.dispose(); group.removeFromParent(); geos.forEach((g) => g.dispose()); owned.forEach((m) => m.dispose()); if (ownSky) scene.backgroundNode = prevBg || null; };
   // the land for a small picture from inside the hub (the paint's reflection): without the roads, which cannot be made out in it, so their shader is not built
   // a second time for that. Returns what puts them back
   const plain = () => { roads.visible = false; return () => { roads.visible = true; }; };
