@@ -508,7 +508,7 @@ class T180World extends HTMLElement {
     const inPass = (fn) => {
       const run = inPassQ.then(async () => {
         if (inPassN++ === 0) { inPassWas = [renderer.getRenderTarget(), renderer.getMRT()]; renderer.setRenderTarget(scenePass.renderTarget); renderer.setMRT(scenePass.getMRT()); }
-        try { return await fn(); } finally { if (--inPassN === 0) { const [rt, m] = inPassWas; inPassWas = null; renderer.setRenderTarget(rt); renderer.setMRT(m); } }
+        try { let p; renderer._callDepth += 1; try { p = fn(); } finally { renderer._callDepth -= 1; } return await p; } finally { if (--inPassN === 0) { const [rt, m] = inPassWas; inPassWas = null; renderer.setRenderTarget(rt); renderer.setMRT(m); } }
       });
       inPassQ = run.catch(() => null); return run;
     };
