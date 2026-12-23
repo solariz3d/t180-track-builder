@@ -34,9 +34,14 @@
 //
 // AN AREA THAT FAILS (its file, its build or its compile) is left out with one console error that names it; the others and the hub carry on.
 import { AREAS, NAMES, yawOf } from './plan.js';
+import { freeze, freezeBut, stand } from '../still.js';
 export { NAMES };
 
 const HYST = 1.08, AHEAD = 1.35;
+// STILL THINGS (still.js). An area with no tick of its own moves nothing between two suns, so it is frozen whole once it stands, and worked out once
+// more after each setSun. An area that ticks may move anything in any frame: it is left to three's walk, all of it, unless MOVES names what its
+// tick moves (found in flight, with the clock run through a day); then the rest of it is frozen. MOVES: { <area>: (object) => true for a mover }
+export const MOVES = {};
 
 // the areas' modules, named so a missing one fails alone
 const MODULES = {
@@ -52,7 +57,7 @@ export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap
 // loadAreas({ ctx, parent, compile, order, modules, kit, onArea }) -> { done, areas, settled(), near(name, ask), tick(dt, camera), setSun(sun), dispose(), info() }
 //   compile(object)  makes an object's pipelines off-frame before it is shown; done resolves when every area is in or left out
 //   onArea(rec)      awaited when an area is ready, just before it is shown: the desert clears its plants from under it
-export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODULES, kit = null, plan = AREAS, onArea = null }) {
+export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODULES, kit = null, plan = AREAS, onArea = null, moves = MOVES }) {
   const areas = {}, failed = {}, pending = new Set();
   let closed = false;
   const fail = (name, e) => { if (closed) return; failed[name] = String(e && e.message || e); console.error(`the area "${name}" is left out: ${e && e.stack || e}`); };
@@ -77,11 +82,13 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
     if (closed) { if (r.dispose) r.dispose(); return; }
     if (r.setSun) r.setSun(ctx.sun());
     if (onArea) { await onArea(rec); if (closed) { if (r.dispose) r.dispose(); return; } }
-    parent.add(g); areas[name] = rec; if (ctx.others) ctx.others[name] = r;
+    parent.add(g); areas[name] = rec; if (ctx.others) ctx.others[name] = r; settle(rec, g);
   };
+  const settle = (rec, o) => { if (!rec.r.tick) freeze(o); else if (moves[rec.name]) freezeBut(o, moves[rec.name]); };
 
   const askNear = (rec) => { rec.asked = true;
-    const p = (async () => { try { const n = await rec.r.near(); if (closed || !n) return; n.visible = false; rec.r.group.add(n); n.updateMatrixWorld(true); await ready(rec, n); n.visible = false; rec.near = n; if (rec.r.setSun) rec.r.setSun(ctx.sun()); }
+    const p = (async () => { try { const n = await rec.r.near(); if (closed || !n) return; n.visible = false; rec.r.group.add(n); n.updateMatrixWorld(true); await ready(rec, n); n.visible = false; rec.near = n; if (rec.r.setSun) rec.r.setSun(ctx.sun());
+        if (rec.r.tick) settle(rec, n); else stand(n); }   // under a frozen area it stands with it; in one that ticks it is frozen by the same rule as the rest
       catch (e) { fail(`${rec.name} (near)`, e); } finally { pending.delete(p); } })();
     pending.add(p); };
   // how an area's full version stands. null: no such area in the world (yet); true: it is in, or the area has one version only; false: not in yet, and with
@@ -99,7 +106,7 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
         rec.side = side; if (r.far) r.far.visible = side === 'far'; if (rec.near) rec.near.visible = side === 'near'; }
       if (r.tick && !rec.dead) { try { r.tick(dt, { camera, dist, sun }); } catch (e) { rec.dead = true; console.error(`the area "${name}" stopped moving: ${e && e.stack || e}`); } } } };
   const settled = async () => { await done; while (pending.size) await Promise.all([...pending]); };
-  const setSun = (sun) => { for (const name in areas) { const { r } = areas[name]; if (r.setSun) try { r.setSun(sun); } catch (e) { console.error(`the area "${name}" could not follow the sun: ${e && e.stack || e}`); } } };
+  const setSun = (sun) => { for (const name in areas) { const { r } = areas[name]; if (r.setSun) try { r.setSun(sun); if (!r.tick) stand(r.group); } catch (e) { console.error(`the area "${name}" could not follow the sun: ${e && e.stack || e}`); } } };
   const dispose = () => { closed = true; for (const name in areas) { const { r } = areas[name]; r.group.removeFromParent(); if (r.dispose) try { r.dispose(); } catch (e) { console.error(`the area "${name}" was not freed: ${e && e.stack || e}`); } delete areas[name]; } };
   const info = () => ({ failed: { ...failed }, areas: Object.fromEntries(Object.entries(areas).map(([n, a]) => [n, { side: a.side, near: !!a.near, dist: a.dist && Math.round(a.dist), ...(a.r.stats || {}) }])) });
   return { done, areas, settled, near, tick, setSun, dispose, info };

@@ -109,11 +109,22 @@ function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
   // over the deck by the cover: what the deck shows of itself goes as k x cover, and the car comes in as k x its premultiplied colour
   const out = (k) => { const kk = clamp(k, 0, 1); return vec4(output.rgb.mul(float(1).sub(kk.mul(node.a))).add(node.rgb.mul(kk)), output.a); };
   // the mirror's draw with no sky and a transparent clear, each put back after (the reflector draws the frame's scene with its background)
+  // THE MIRROR'S SHORT LIST. It draws the cars alone, but three walks the whole scene to find them, and works every place out a second time on the
+  // way. Neither is needed: the frame's own drawing has just worked the places out, and nothing but the cars' own groups is in the mirror's layer. So
+  // for its draw the scene's walk of places is switched off, and every top group that is not a car's and holds no light is hidden (the lights stay
+  // in: a light set that differs from the frame's would build the cars' shaders anew). lean(false) is the measuring surface's: the old way
+  let lean = true, short = null, shortAt = -1, shortN = 0;
+  const others = (s) => {   // the top groups the mirror need not walk: looked up again when the scene's top changes, and now and then
+    if (short && shortAt === s.children.length && ++shortN < 600) return short;
+    shortAt = s.children.length; shortN = 0;
+    short = s.children.filter((c) => { if (c === node.target || c.isCamera || slots.some((sl) => sl.sg === c)) return false; let need = false; c.traverse((o) => { if (o.isLight || o.layers.isEnabled(MIRROR.LAYER)) need = true; }); return !need; });   // (and nothing that is in the mirror's own layer)
+    return short;
+  };
   const drawMirror = base.updateBefore, clearWas = new THREE.Color();
   base.updateBefore = function (frame) {
-    const s = frame.scene, bg = s.backgroundNode, bgTex = s.background, a = renderer.getClearAlpha(); renderer.getClearColor(clearWas);
-    s.backgroundNode = null; s.background = null; renderer.setClearColor(0x000000, 0);
-    try { return drawMirror.call(this, frame); } finally { s.backgroundNode = bg; s.background = bgTex; renderer.setClearColor(clearWas, a); }
+    const s = frame.scene, bg = s.backgroundNode, bgTex = s.background, a = renderer.getClearAlpha(), walk = s.matrixWorldAutoUpdate, hid = lean ? others(s).filter((o) => o.visible) : []; renderer.getClearColor(clearWas);
+    s.backgroundNode = null; s.background = null; renderer.setClearColor(0x000000, 0); if (lean) s.matrixWorldAutoUpdate = false; for (const o of hid) o.visible = false;
+    try { return drawMirror.call(this, frame); } finally { for (const o of hid) o.visible = true; s.matrixWorldAutoUpdate = walk; s.backgroundNode = bg; s.background = bgTex; renderer.setClearColor(clearWas, a); }
   };
 
   const ready = new WeakSet(), queued = new WeakSet();
@@ -150,8 +161,8 @@ function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
   const make = (pairs) => { tagLights(); for (const [geo, m] of pairs) if (!queued.has(m)) { queued.add(m); pending.push([geo, m]); } return Promise.resolve(compile()).then(() => pairs.every(([, m]) => ready.has(m))); };
   const warm = async () => { tagLights(); if (W.restDone) await W.restDone; visit(); while (pending.length || running) await compile(); visit(); };
   const state = () => { let cars = 0, inMirror = 0; for (const sl of slots) if (sl.placed) for (const mesh of sl.placed.children) if (mesh.isMesh) { cars++; if (mesh.layers.isEnabled(MIRROR.LAYER)) inMirror++; }
-    return { layer: MIRROR.LAYER, scale: MIRROR.SCALE, blur: level.value, cars, inMirror, joined, failed, pending: pending.length, size: [rt.width, rt.height], drawn: base.hasOutput }; };
-  return { out, blur: (l) => { level.value = l; }, tick, warm, state, make };
+    return { layer: MIRROR.LAYER, scale: MIRROR.SCALE, blur: level.value, lean, passed: short ? short.map((o) => o.name || o.type) : null, cars, inMirror, joined, failed, pending: pending.length, size: [rt.width, rt.height], drawn: base.hasOutput }; };
+  return { out, blur: (l) => { level.value = l; }, tick, warm, state, make, lean: (yes) => { if (yes !== undefined) lean = !!yes; return lean; } };
 }
 
 const lin = (c) => c.map((x) => Math.pow(x, 2.2));
@@ -226,7 +237,7 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
     return { bar: e(new THREE.Color(BAR_HEX)), blade: e(t.accent), ring: e(t.accent), rim: e(t.rimAccent) }; };
   const deckAlbedo = uniform(t.deck.clone());
   const mirror = MIRROR.ON ? makeMirror({ renderer, scene, camera, slots, meshReach, W, y: H }) : null;   // (THE MIRROR, above)
-  W.mirror = mirror ? { state: mirror.state, blur: mirror.blur } : null;   // for the measuring surface and the tests
+  W.mirror = mirror ? { state: mirror.state, blur: mirror.blur, lean: mirror.lean } : null;   // for the measuring surface and the tests
   // the deck: the floor light split as the prototype's (sky x AO, the pool's x AO), the AO from the car's footprint (a soft rounded box), no picture
   const deckFor = (half) => {
     const q = abs(vec2(positionLocal.x, positionLocal.z)).sub(half).add(0.4), d = length(max(q, vec2(0, 0))).sub(0.4);
