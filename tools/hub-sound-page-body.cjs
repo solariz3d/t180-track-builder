@@ -37,7 +37,8 @@ const speakers = [pick(-1), pick(1)].map((c) => { const p = at(c.a, c.r - 0.9, 3
 
 // ---- the one graph, for the ears and for the measuring alike ----
 async function build(ctx, { random } = {}) {
-  const url = URL.createObjectURL(new Blob([DATA.echo], { type: 'text/javascript' })); try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+  // (a page opened from disk has no origin of its own, and a worklet is refused from a blob there; the text itself as the address is not)
+  await ctx.audioWorklet.addModule('data:text/javascript;charset=utf-8,' + encodeURIComponent(DATA.echo));
   const echo = new AudioWorkletNode(ctx, 'hub-echo', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }), scape = makeSoundscape(ctx, S, { placeAt, echo }), pcm = DATA.car.pcm.map(open);
   // the bank's own engine event names no starter; the sample used is one its turbine carries, and whether it belongs here is for the ear
   const engine = makeEngine(ctx, { layers: DATA.car.layers, pcm: (i) => pcm[i], range: DATA.car.range, starter: DATA.car.starters.length ? DATA.car.starters.at(-1) : null, stop: null, ...(random ? { random } : {}) });
@@ -62,7 +63,7 @@ const WALK = (() => { const p = [], g = S.bays[0], P = S.spiral, add = (x, y, z)
 window.__hub = { S, carAt, speakers, WALK, placeAt, build, DATA, render: async ({ seconds, rate = 48000, step = 1 / 30, poseOf, todo = () => {}, solo = null }) => {
   const ctx = new OfflineAudioContext(2, Math.round(seconds * rate), rate); let s = 5; const G = await build(ctx, { random: () => (s = (s * 16807) % 2147483647) / 2147483647 }); if (solo === 'car') G.music.gain.value = 0; if (solo === 'music') G.engine.out.gain.value = 0; todo(G, ctx);
   const trace = G.engine.trace(); G.scape.volume(1); G.scape.listen(poseOf(0), 0); G.engine.pump(0.2); let page = 0, n = 0;
-  for (let t = step; t < seconds; t += step) ctx.suspend(t).then(() => { const t0 = performance.now(); G.scape.listen(poseOf(ctx.currentTime)); G.engine.pump(ctx.currentTime + 0.14); page += performance.now() - t0; n++; ctx.resume(); });
+  for (let t = step; t < seconds - step / 2; t += step) ctx.suspend(t).then(() => { const t0 = performance.now(); G.scape.listen(poseOf(ctx.currentTime)); G.engine.pump(ctx.currentTime + 0.14); page += performance.now() - t0; n++; ctx.resume(); });
   await new Promise((r) => setTimeout(r, 50)); const t0 = performance.now(), b = await ctx.startRendering(); return { left: b.getChannelData(0), right: b.getChannelData(1), rate, trace, worked: (performance.now() - t0) / 1000, pageMs: page / n }; } };
 
 // ---- the page ----

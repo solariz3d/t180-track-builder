@@ -4,7 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { revs, curveAt, layerAt } = require('../home/world/sound/engine.js');
-const { reachOf, side, blocked } = require('../home/world/sound/sources.js');
+const { reachOf, side, blocked, earsOf } = require('../home/world/sound/sources.js');
 const { hubSizes } = require('../home/world/hub/sizes.js');
 
 const RANGE = { idle: 1500, top: 9000 }, seeded = (s = 7) => () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -31,6 +31,10 @@ test('a layer sounds inside its box, not outside, and its pitch follows the revs
 test('a curve is straight between its points and flat outside them', () => { const p = [[0, 0], [10, 1]]; assert.equal(curveAt(p, -5), 0); assert.equal(curveAt(p, 5), 0.5); assert.equal(curveAt(p, 50), 1); assert.equal(curveAt([], 3), 1); });
 
 test('farther is quieter, and close by it does not blow up', () => { assert.equal(reachOf(0), 1); assert.equal(reachOf(4), 1); assert.equal(reachOf(8), 0.5); assert.equal(reachOf(40), 0.1); });
+test('a thing to the right comes to the right ear first, louder and brighter; and to the left the other way', () => {
+  const me = { at: [0, 1.7, 0], forward: [0, 0, -1] }, R = earsOf([10, 1.7, 0], me), L = earsOf([-10, 1.7, 0], me); assert.ok(R.right > 0.99 && L.right < -0.99); for (const [near, far] of [[R.ears[1], R.ears[0]], [L.ears[0], L.ears[1]]]) { assert.ok(near.late < far.late && near.gain > far.gain && near.hz > far.hz); assert.ok(far.late - near.late > 0.0005 && far.late - near.late < 0.0008); }
+  const B = earsOf([0, 1.7, 10], me), F = earsOf([0, 1.7, -10], me); assert.ok(F.ahead > 0.99 && B.ahead < -0.99 && B.ears[0].hz < F.ears[0].hz); assert.equal(F.ears[0].late, F.ears[1].late); });
+test('the ears have no step in them as one turns or walks past', () => { let was = null, most = 0; for (let k = 0; k <= 3600; k++) { const a = k / 1800 * Math.PI, e = earsOf([7, 1.7, 3], { at: [0, 1.7, 0], forward: [Math.cos(a), 0, Math.sin(a)] }).ears; if (was) e.forEach((x, i) => { assert.ok(x.late >= 0); most = Math.max(most, Math.abs(x.gain - was[i].gain), Math.abs(x.late - was[i].late) * 1000, Math.abs(Math.log(x.hz / was[i].hz))); }); was = e; } assert.ok(most < 0.01, `${most}`); });
 test('a thing with a front is louder before it than behind it', () => { assert.equal(side([0, 1, 0], [1, 0, 0], [5, 1, 0]), 1); assert.equal(side([0, 1, 0], [1, 0, 0], [-5, 1, 0]), 0); assert.equal(side([0, 1, 0], null, [-5, 1, 0]), 1); });
 for (const n of [1, 14, 30]) test(`the slab hides the room from the roof, but not through its opening, with ${n} cars`, () => {
   const S = hubSizes(n), car = [S.rr, 1, 0], roof = S.deckY + 1.7; assert.equal(blocked(car, [S.rr, roof, 0], S), 1); assert.equal(blocked([0, 1, 0], [0, roof, 0], S), 0); assert.equal(blocked(car, [0, 1.7, 0], S), 0); assert.equal(blocked(car, [S.lower.r1 + 60, 1.7, 0], S), 0);
