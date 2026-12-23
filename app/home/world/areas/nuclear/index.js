@@ -82,7 +82,9 @@ export async function build(ctx, place, kit) {
   // what grows
   const G = plants({ THREE, partOf, geo }), at = greenPlaces(); G.made.forEach(own);
   // leaf, frond, reed and twig thin with the distance (the kit's green.js). No plant has a far version: a trunk and its stems are drawn whole wherever the plant is
-  for (const [n, tile] of [['palm', 150], ['tree', 150], ['reed', 120], ['bush', 150]]) group.add(kit.many(G[n], at[n], { tile, thin: LEAVES, shadow: S, wear: GREEN_WEAR, cast: n === 'palm' || n === 'tree' ? undefined : false }));
+  // the palms are one list: one shape, one material, one draw
+  group.add(kit.list(G.palm, at.palm, { tile: 150, thin: LEAVES, shadow: S, wear: GREEN_WEAR }));
+  for (const [n, tile] of [['tree', 150], ['reed', 120], ['bush', 150]]) group.add(kit.many(G[n], at[n], { tile, thin: LEAVES, shadow: S, wear: GREEN_WEAR, cast: n === 'palm' || n === 'tree' ? undefined : false }));
   await ctx.breathe();
 
   const veil = own(steam({ THREE, TSL, light, towers: L.FANS.map((f) => { const [x, y, z] = W(f.x, L.FAN.h + 2, f.z); return { x, y, z }; }) })); world.add(veil.mesh);

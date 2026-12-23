@@ -14,7 +14,7 @@ import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { makeLight } from './light.js';
 import { makeShadow, landPatch } from './shadow.js';
 import { makeSurfaces, NAMES } from './surface.js';
-import { readShapes, geo, partOf, makeOne, makeFar, makeMany } from './place.js';
+import { readShapes, geo, partOf, makeOne, makeFar, makeMany, makeList } from './place.js';
 import { FULL } from './green.js';
 export { NAMES, geo, partOf, makeOne, makeFar, makeMany, readShapes };
 
@@ -41,6 +41,12 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
     const o = makeMany(part, far, places, { dress: dressWith(shadow, wear), dressFar: dressWith(shadow, wear, true), at: farAt, tile, thin: leaves }); if (leaves) o.traverse((q) => { if (q.userData.leafed) ground.push(q.userData.leafed); });
     return throwOn(o, shadow, cast); };
 
+  // a plant that repeats, as one list: one draw for all of it. Surfaces that differ only in their colour share a skin
+  const list = (part, places, { tile = 160, shadow = null, wear = {}, cast, thin }) => { const skins = [];
+    for (const { surface } of part.prims) { const { as = surface, colour, ...o } = wear[surface] || {}, key = JSON.stringify([as, Object.entries(o).sort()]), s = skins.find((q) => q.key === key && !!q.base === !!colour); if (s) s.of.push(surface); else skins.push({ key, name: as, opts: { ...o, ...(colour ? { colour } : {}) }, base: colour, of: [surface] }); }
+    const o = makeList(part, places, { tile, full: FULL, isLeaf: (s) => thin.includes(s), material: sheets.surfaces(skins, { shadow, thin: FULL }), skins: skins.map((s) => ({ of: s.of, colour: (n) => (s.base ? wear[n].colour.map((v, i) => v / s.base[i]) : [1, 1, 1]) })) });
+    ground.push(o.geometry); return throwOn(o, shadow, cast); };
+
   // the land dressed in a scanned surface round a piece, running out into the bare land at its rim. The place's shadow.ground() and pools() light it with the land
   const apron = (name, { x, z, r, heightAt, cell = Math.max(0.5, r / 40), ...o }) => { const g = geo(landPatch(heightAt, x, z, r, cell, 0.02)); ground.push(g);
     const m = new THREE.Mesh(g, sheets.surface(name, { ...o, edge: { x, z, r } })); m.name = `kit-apron-${name}`; m.userData.noShadow = true; return m; };
@@ -66,5 +72,5 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
 
   const info = () => ({ pictureBytes: sheets.bytes(), shadowBytes: shadows.reduce((s, x) => s + x.bytes, 0), shadows: shadows.length, sunY: +light.sun.y.toFixed(4) });
   const dispose = () => { closed = true; sheets.dispose(); ground.forEach((g) => g.dispose()); shadows.forEach((s) => s.dispose()); for (const s of shapes) for (const p of Object.values(s)) p.prims.forEach((x) => x.geometry.dispose()); };
-  return { light, surface: (name, o) => sheets.surface(name, o), load, one, many, apron, glow, shadow, ready, setSun, info, dispose, THREE };
+  return { light, surface: (name, o) => sheets.surface(name, o), load, one, many, list, apron, glow, shadow, ready, setSun, info, dispose, THREE };
 }

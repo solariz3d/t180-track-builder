@@ -10,7 +10,7 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from '../../../vendor/three/addons/loaders/GLTFLoader.js';
-import { leafed, manyLeafed } from './green.js';
+import { leafed, manyLeafed, joined, listLeafed } from './green.js';
 
 // The hub's compile sees only what is shown, so a far version hidden at the open would build its pipeline in the frame that first needs it: a stutter.
 // For its first SHOWN looks (the compile, its rehearsal, the first frames, all behind the intro) a piece shows both versions; after that, one.
@@ -88,4 +88,13 @@ export function makeMany(part, farPart, places, { dress, dressFar = dress, at = 
     for (const p of part.prims.filter(isLeaf)) one.add(manyLeafed(leafed(p.geometry), thin.dress(p.surface), own, { name: `${part.name}-${p.surface}`, full: thin.full }));
     one.position.copy(c); root.add(one); }
   return root;
+}
+
+// a plant that repeats, as ONE LIST (green.js): one shape, one material, every spot it stands. skins: [{ of: [surface names], colour(surface) -> [r, g, b] }], the skins of its one
+// material in order; tile: the squares its copies were numbered in when they were drawn by tiles, so each keeps the shade it had
+export function makeList(part, places, { material, skins, isLeaf, tile = 160, full }) {
+  const tiles = new Map(), all = places.map(matrixOf); for (const m of all) { const k = `${Math.floor(m.elements[12] / tile)},${Math.floor(m.elements[14] / tile)}`; if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(m); }
+  const matrices = [...tiles.values()].flat(), tones = [...tiles.values()].flatMap((l) => l.map((_, i) => i)), c = new THREE.Vector3(); for (const m of matrices) c.add(V.setFromMatrixPosition(m)); c.divideScalar(matrices.length);
+  const shape = joined(part.prims.map((p) => { const k = skins.findIndex((s) => s.of.includes(p.surface)); if (k < 0) throw new Error(`kit: no skin for ${p.surface}`); return { geometry: p.geometry, leaf: isLeaf(p.surface), skin: [...skins[k].colour(p.surface), k] }; }));
+  const im = listLeafed(shape, material, matrices.map((m) => m.clone().premultiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z))), tones, { name: `${part.name}-list`, full }); im.position.copy(c); return im;
 }
