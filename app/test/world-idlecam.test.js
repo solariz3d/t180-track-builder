@@ -234,6 +234,13 @@ test('a shot that is not ready in time is passed over for one that is, and is ne
   assert.deepEqual([st.early, st.broken], [0, 0]);
 });
 
+test('no outdoor shot is shown while the places outside are still coming in, and they are shown again once all of them stand', () => {
+  for (const table of [MADE, T]) { let inYet = false; const S = stageOf({ landIn: () => inYet }), idle = director({ stage: S, cars: CARS_API, table }), out = []; idle.start();
+    const look = (r, st) => { if (st.index >= 0) out.push(!!table.SHOTS[st.index].out); };
+    run(idle, 90, HUB, 1, look); assert.ok(out.length && !out.includes(true), 'an outdoor shot before the land was in'); assert.deepEqual([idle.state().early, idle.state().broken], [0, 0]);
+    inYet = true; out.length = 0; run(idle, 60, HUB, 1, look); assert.ok(out.includes(true), 'none after it'); }
+});
+
 test('everything the stage made is dropped once: a shot at its end, a passed-over one at once, the rest at an input', () => {
   const slow = (p) => p.car === 4, S = stageOf({ ready: (p) => !slow(p) }), idle = director({ stage: S, cars: CARS_API }); idle.start();
   run(idle, 300); idle.input();

@@ -30,6 +30,7 @@
 //                  show(pick)   on screen from this frame: its car lit, and    see belongs here too, when there is one.)
 //                               held as pick.ctx.car.nose has it;  drop(pick)   done with, shown or not: what was made for it alone is let go
 //                               null: the hub's own again
+//                  landIn()     every place outside stands: no outdoor shot before it, or a place would appear in the middle of one
 //     seed       a number: the same seed gives the same runs
 //   idle.input()                     an input: the clock starts again, or the run glides back
 //   idle.frame(dt, hub, exposure)    -> null, or { pos, dir, fov, exposure }
@@ -119,7 +120,8 @@ function createIdle({ room, bay, sun, night = () => false, reduced = () => false
   const shots = T.SHOTS, problems = checkShots(shots);
   if (problems.length) console.error(`the idle cameras are off: idleshots.js has ${problems.length} problem(s):\n  ${problems.join('\n  ')}`);
   const on = !problems.length && T.IDLE_S > 0;
-  const S = { has: () => true, make() {}, ready: () => true, show() {}, drop() {}, ...(stage || {}) };
+  const S = { has: () => true, make() {}, ready: () => true, landIn: () => true, show() {}, drop() {}, ...(stage || {}) };
+  const isReady = (p) => S.ready(p) && (!p.shot.out || S.landIn());
   const C = cars || { chosen: () => 0, others: () => [], at: () => ({ bay: bay(), nose: bay(), len: 4.6, wid: 1.9, hgt: 1.3 }) };
   const seeds = rng(Number.isFinite(seed) ? seed : (Date.now() ^ (Math.random() * 4294967296)) >>> 0);
   let state = 'wait', clock = 0, t = 0, tRun = 0, from = null, last = null, base = 1, m = null, cut = false, forced = false;
@@ -142,7 +144,7 @@ function createIdle({ room, bay, sun, night = () => false, reduced = () => false
   };
   const plan = () => { ahead = Math.max(0, cur.shot.dur - t); nxt = picker.next(cur); decided = false; if (nxt) { dirOf(nxt, 0); S.make(nxt); } };
   const begin = (hub) => {   // the first shot: one that is ready now, about the chosen car if it is a car's, and near the hub's camera if any is
-    ahead = 0; const ready = (p) => S.ready(p), near = (p) => ready(p) && Math.hypot(...poseOf(p.shot, 0, p.ctx || (p.ctx = ctxOf(p.car, 0)), m).pos.map((x, i) => x - hub.pos[i])) <= T.CUT_FAR;
+    ahead = 0; const ready = isReady, near = (p) => ready(p) && Math.hypot(...poseOf(p.shot, 0, p.ctx || (p.ctx = ctxOf(p.car, 0)), m).pos.map((x, i) => x - hub.pos[i])) <= T.CUT_FAR;
     let p = picker.next(null, { own: true, only: near }); eased = !!p;
     if (!p) p = picker.next(null, { own: true, only: ready });
     if (!p) return false;
@@ -162,9 +164,9 @@ function createIdle({ room, bay, sun, night = () => false, reduced = () => false
     if (state === 'run') {
       t += dt; tRun += dt;
       if (!decided && t >= cur.shot.dur - T.DIP_S / 2) {   // the next shot is fixed from here (a dip, if it asks one, starts now): ready, or another that is
-        if (nxt && S.ready(nxt)) decided = true;
+        if (nxt && isReady(nxt)) decided = true;
         else { if (nxt) { S.drop(nxt); swapped++; late = { index: nxt.index, name: nxt.shot.name, car: nxt.car }; }
-          ahead = Math.max(0, cur.shot.dur - t); nxt = picker.next(cur, { own: true, only: (p) => S.ready(p) });
+          ahead = Math.max(0, cur.shot.dur - t); nxt = picker.next(cur, { own: true, only: isReady });
           if (nxt) { dirOf(nxt, 0); S.make(nxt); decided = true; } }
       }
       if (t >= cur.shot.dur && nxt) { const was = cur; t -= was.shot.dur; cur = nxt; cur.dipIn = !!cur.shot.dip; picker.took(cur); S.show(cur); S.drop(was); plan(); }

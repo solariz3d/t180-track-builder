@@ -376,7 +376,7 @@ class T180World extends HTMLElement {
     this._cleanup.push(() => { for (const x of extras.values()) { x.gone = true; if (x.state !== 'making') freeExtra(x); } extras.clear(); });
     const nearArea = (name, ask) => (theme.near ? theme.near(name, ask) : null);   // an area's close version (the world's: themes/solar_carpark.js near)
     const idleStage = {
-      has: (name) => nearArea(name, false) !== null,
+      has: (name) => nearArea(name, false) !== null, landIn: () => !theme.landIn || theme.landIn(),
       make: (p) => { for (const n of p.needs) nearArea(n, true); if (p.car !== null && p.car !== chosen) holdCar(p.car); },
       ready: (p) => p.needs.every((n) => nearArea(n, false) === true) && (p.car === null || p.car === chosen || carReady(p.car)),
       show: (p) => { const i = p && p.car !== null && p.car !== chosen ? p.car : null;

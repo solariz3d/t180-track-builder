@@ -88,6 +88,9 @@ export async function build(ctx) {
   const light = (i, rise) => { litFor = i; w.light(i === null ? chosen() : i, rise); };
   // an area's close version: null when the world has no such area, true when it is in, false while it is not; ask: have it made now, wherever the camera stands
   const near = (name, ask) => { const A = desert.areas; if (typeof A.near === 'function') return A.near(name, ask); const all = A.info(), a = all && all.areas[name]; return a ? !!a.near : null; };
+  // the places outside all stand (they come in one by one for about a minute after the hub opens)
+  let landHere = false, landAsked = false;
+  const landIn = () => { const d = desert.areas.done; if (d && !landAsked) { landAsked = true; d.then(() => { landHere = true; }); } return landHere; };
   const place = () => {
     sun.keep();
     w.place(); const i = chosen(); sun.carLight(litFor === null ? i : litFor);
@@ -99,5 +102,5 @@ export async function build(ctx) {
   };
   // the samples the scene pass is drawn with (world.js), and the frame's alpha held at 1 (alpha-to-coverage leaves an edge's resolved alpha
   // under 1, which the page's black would show through)
-  return { ...w, place, light, near, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
+  return { ...w, place, light, near, landIn, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
 }
