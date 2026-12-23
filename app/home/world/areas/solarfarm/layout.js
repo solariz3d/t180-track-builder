@@ -6,11 +6,14 @@
 // own x: the ends of every column of tables are cut on own z and stand in line, and the front and the back step back one table at a time.
 //
 //   rowOf(x, z) -> [u, v], ownOf(u, v) -> [x, z]
-//   TABLES     [{ x, z, k, col, end }]    one tracker each: its middle, its row, its column (-12 to 12, no 0), end: -1 or 1, the side its cable box stands on
+//   TABLES     [{ x, z, k, col, end }]    one tracker each: its middle, its row, its column (-12 to 12, no 0), end: -1 or 1, the side its cable box stands on;
+//                                         state: 0 in step, 1 held to the west (HELD), 2 lagging (LAG), 3 lying flat (STOW)
+//   ROADSIDE   [{ x, z, k, n, length, state }] the short trackers outside the fence, on the ground's own height; ENTRY the two ways they leave open
 //   WAYS       [{ name, w, p: [[x, z], [x, z]], h }]   what stays open: w metres across, straight, h metres of height where something passes over it
 //   SOLIDS     [{ name, x, z, w, d, yaw, h }]          everything else that stands, as boxes (yaw a group's rotation.y)
 //   tiltOf(dir, el)  the trackers' turn in radians for a sun: + leans the glass west
-import { AREAS } from '../plan.js';
+import { AREAS, toLocal } from '../plan.js';
+import { ROADS, LINES, pylons } from '../links.js';
 
 const P = AREAS.solarfarm, D2R = Math.PI / 180, h = P.heading * D2R;
 export const A = [Math.cos(h), -Math.sin(h)], B = [Math.sin(h), Math.cos(h)];   // the row frame's u and v in own metres
@@ -91,6 +94,18 @@ export const GATEHOUSE = { x: 15.5, z: 573, yaw: Math.PI };
 export const LAMPS = [...HUTS.map((q) => { const s = Math.sin(q.yaw), c = Math.cos(q.yaw), a = 7.6, b = 2.2; return [q.x + a * c + b * s, q.z - a * s + b * c]; }), [18, 416.5], [73, 416.5], [127, 416.5], [18, 452], [127.6, 452], [62, 510], [93, 538], [-10.6, 577.5], [10.6, 577.5], [-20, 218], [-52, 576], [-46, 556.5]];
 // the way up from the road below to the gate, outside the fence and off the pad: only loose things stand by it. [x, z] from the gate out
 export const APPROACH = { w: 7, p: [[0, 584], [0, 604], [-1, 622], [-1, 650], [0, 690], [1, 735]] };
+// ---- the rows by the road: short trackers on the slope outside the fence, so a driver comes in between glass. They stand along the slope's own level lines, each row a
+// little higher than the last. Each stretch of row is filled from the end by the way; what the approach, the road from the gap and the line's pylons need stays bare.
+// half: m, half the way; bank: m beyond it that stay free, the road's cut bank or the approach's marker posts ----
+export const SHORT = [{ n: 26, posts: 5 }, { n: 14, posts: 3 }]; for (const s of SHORT) s.length = s.n * MODULE.step + TABLE.gap;   // the half table, and the one that fills what is left
+export const ENTRY = [{ name: 'approach', half: APPROACH.w / 2 + 0.9, bank: 3.7, p: APPROACH.p }, (() => { const r = ROADS.find((q) => q.name === 'to the solar farm'); return { name: 'road from the gap', half: r.w / 2, bank: 10.5, p: r.p.map(([x, z]) => toLocal(P, x, z)) }; })()];
+export const offLine = (p, x, z) => { let d = Infinity; for (let i = 1; i < p.length; i++) { const [a, b] = p[i - 1], u = p[i][0] - a, v = p[i][1] - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v))); d = Math.min(d, Math.hypot(x - a - u * t, z - b - v * t)); } return d; };
+export const PYLONS = LINES.filter((l) => l.name.startsWith('solar farm')).flatMap((l) => pylons(l, { at: () => 0 }).map((q) => toLocal(P, q.x, q.z))).filter(([x, z]) => Math.abs(x) < 300 && z < 1000);
+export const ROADSIDE = []; { const Z0 = FENCE.z + 12, Z1 = 712, X0 = -104, X1 = 106, STEP = 0.25;
+  const open = (x, z) => z > Z0 && z < Z1 && ENTRY.every((w) => offLine(w.p, x, z) > w.half + w.bank) && PYLONS.every(([a, b]) => Math.hypot(x - a, z - b) > 10);
+  for (let k = Math.floor(Z0 / TABLE.pitch) - 8; k < Z1 / TABLE.pitch + 8; k++) { const v = k * TABLE.pitch, runs = []; let from = null;
+    for (let x = X0; x <= X1 + STEP; x += STEP) { const z = zAt(x, v), ok = x <= X1 && open(x, z - 1.2) && open(x, z + 1.2); if (ok && from === null) from = x; if (!ok && from !== null) { runs.push([from, x - STEP]); from = null; } }
+    for (const [a, b] of runs) { const right = a > 0; let left = b - a; for (;;) { const s = SHORT.find((q) => q.length * A[0] <= left); if (!s) break; const long = s.length * A[0], x = right ? b - left + long / 2 : a + left - long / 2; ROADSIDE.push({ x, z: zAt(x, v), k, n: s.n, length: s.length, state: 0 }); left -= long + 0.6; } } } }
 export const SIGNS = [[-15.4, 592.2, 0, 'shock'], [15.4, 592.2, 0, 'slow'], [17.2, 470, -Math.PI / 2, 'shock'], [17.2, 530, -Math.PI / 2, 'shock'], [-11.4, 306, 0, 'slow'], [11.6, 128, 0, 'slow'], [-16, 201.2, Math.PI / 2, 'shock']];
 
 export const SOLIDS = [
@@ -109,8 +124,15 @@ export const SOLIDS = [
 
 // ---- the trackers' turn. dir: toward the sun, in the world; el: its height in degrees. The glass faces the sun as near as an axis lying north-south allows, to 60 deg
 // at most; when the sun is so low that a row would shade the next, it leans back just so far that its shadow ends at the next row's foot; at night it lies near flat ----
-export const MOST = 60 * D2R, STOW = 3 * D2R, HELD = 40 * D2R;   // HELD: the two tables by the forecourt that stand turned for washing
-for (const col of [-1, -2]) TABLES.filter((t) => t.col === col).sort((a, b) => b.k - a.k)[0].held = true;
+export const MOST = 60 * D2R, STOW = 3 * D2R, HELD = 40 * D2R;   // HELD: turned west for washing, as the two by the forecourt are
+export const LAG = -24 * D2R;   // a drive that stopped in the morning
+for (const col of [-1, -2]) TABLES.filter((t) => t.col === col).sort((a, b) => b.k - a.k)[0].state = 1;
+// out of step: two crews at work, each on a few rows side by side, and here and there one drive that has stopped. Never a table a robot rides
+{ const crew = [[7, 8, 78, 84, 1], [-6, -5, 40, 43, 3], [3, 4, 30, 34, 2]], ridden = new Set(ROBOTS.map((r) => r.table));
+  TABLES.forEach((t, i) => { if (ridden.has(i)) t.state = 0; if (t.state !== undefined) return; const c = crew.find(([a, b, e, f]) => t.col >= a && t.col <= b && t.k >= e && t.k <= f), r = Math.sin(t.k * 12.9898 + t.col * 78.233) * 43758.5453, u = r - Math.floor(r); t.state = c ? c[4] : u < 0.006 ? 1 + Math.floor(u / 0.002) : 0; }); }
+// by the road three rows on either hand are turned to the driver, the water truck's work of the day
+ROADSIDE.forEach((t) => { if (t.x > 0 ? t.x < 40 && t.z > 636 && t.z < 651 : t.x > -80 && t.z > 612 && t.z < 634) t.state = 1; });
+export const turnOf = (state, tilt) => [tilt, HELD, LAG, STOW][state];   // a table's own turn
 export function tiltOf(dir, el) {
   if (!(el > 0.5)) return STOW;
   let t = Math.atan2(dir.x, Math.max(dir.y, 1e-4)); const c = Math.cos(t) * TABLE.pitch / TABLE.chord;

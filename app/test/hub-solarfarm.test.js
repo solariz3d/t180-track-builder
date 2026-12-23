@@ -47,6 +47,17 @@ test('no two buildings stand in each other', () => {
   const b = L.SOLIDS.filter((s) => !/fence|robot|lamp|sign/.test(s.name)); for (const s of b) if (s.name !== 'table') for (const o of b) if (o !== s) for (const [x, z] of points(s, 1)) assert.ok(inside(o, x, z) > 0.2, `${s.name} in ${o.name} at ${x.toFixed(0)}, ${z.toFixed(0)}`);
 });
 
+test('the rows by the road leave both ways, the fence, the line and the camera clear, and lie on ground that is nearly level along them', async () => {
+  const fs = require('fs'), path = require('path'), { parseLand } = await import('../home/world/outside/land.js'), b = fs.readFileSync(path.join(__dirname, '../home/world/outside/land.bin')), land = parseLand(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+  assert.ok(L.ROADSIDE.length > 40); assert.ok(L.ENTRY.length === 2 && L.ENTRY[0].half * 2 >= 8.8 && L.ENTRY[1].half * 2 >= 7);
+  const box = (t) => ({ x: t.x, z: t.z, w: t.length, d: L.TABLE.chord, yaw: L.YAW });
+  for (const t of L.ROADSIDE) { let lo = Infinity, hi = -Infinity;
+    for (const [x, z] of points(box(t), 1.5)) { for (const w of L.ENTRY) assert.ok(L.offLine(w.p, x, z) > w.half + 2.9, `${w.name} at ${x.toFixed(0)}, ${z.toFixed(0)}`); assert.ok(z > L.FENCE.z + 8);
+      const y = land.at(...P.toWorld(place, x, z)); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+    assert.ok(hi - lo < 1.1, `${(hi - lo).toFixed(2)} m of fall along the row at ${t.x.toFixed(0)}, ${t.z.toFixed(0)}`); for (const [x, z] of [...L.CAMERAS, ...L.PYLONS]) assert.ok(inside(box(t), x, z) > 4);
+    for (const o of L.ROADSIDE) if (o !== t) for (const [x, z] of points(box(o), 3)) assert.ok(inside(box(t), x, z) > 0.2, 'two rows touch'); }
+});
+
 // a sun at a height and a bearing (plan.js: south -90, west 0)
 const sun = (el, az) => ({ x: Math.cos(el * D) * Math.cos(az * D), y: Math.sin(el * D), z: Math.cos(el * D) * Math.sin(az * D) }), tilt = (el, az) => L.tiltOf(sun(el, az), el) / D;
 test('the trackers follow the sun from east to west, flat at noon, and lie down at night', () => {
@@ -54,7 +65,10 @@ test('the trackers follow the sun from east to west, flat at noon, and lie down 
   assert.ok(tilt(10, -133) < -5 && tilt(10, -47) > 5); for (let el = -40; el < 90; el += 3) for (let az = 0; az < 360; az += 15) assert.ok(Math.abs(tilt(el, az)) <= 60 + 1e-9);
   for (const el of [-1, -8, -40]) assert.ok(Math.abs(tilt(el, 0)) <= 5, 'stowed');
 });
-test('only the two tables held for washing are out of step', () => assert.equal(L.TABLES.filter((t) => t.held).length, 2));
+test('nearly every table is in step; the few that are not are never a robot\'s', () => {
+  const out = L.TABLES.filter((t) => t.state); assert.ok(out.length > 2 && out.length < L.TABLES.length * 0.02, `${out.length} out of step`); for (const c of [-1, -2]) assert.equal(L.TABLES.filter((t) => t.col === c).sort((a, b) => b.k - a.k)[0].state, 1, 'the front ones are held for washing');
+  for (const r of L.ROBOTS) assert.equal(L.TABLES[r.table].state, 0); for (const s of [0, 1, 2, 3]) assert.ok(Math.abs(L.turnOf(s, 0.1)) <= L.MOST);
+});
 test('no row shades the next, however low the sun', () => {
   const w = L.TABLE.chord / 2; for (let el = 1; el < 80; el += 2) for (let az = -180; az < 180; az += 10) { const s = sun(el, az), t = L.tiltOf(s, el), half = Math.abs(w * (Math.cos(t) + Math.sin(t) * s.x / s.y)); assert.ok(half <= L.TABLE.pitch / 2 + 1e-6, `el ${el}, az ${az}: ${half}`); }
 });
