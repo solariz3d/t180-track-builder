@@ -1,12 +1,12 @@
 // app/home/world/sound/sources.js: THE HUB AS A ROOM FOR SOUND. Whatever sounds in it has a place; the listener walks and turns, and the thing stays where it stands.
 //
-//   makeSoundscape(ctx, S, { placeAt, echo, near = 'HRTF' })  -> { out, add(source), listen(listener), quiet(on), volume(v), echoed(on), dispose() }
+//   makeSoundscape(ctx, S, { placeAt, echo })  -> { out, add(source), listen(listener), quiet(on), volume(v), echoed(on), dispose() }
 //     S         hubSizes(N): where the concrete is
 //     placeAt   places.js; echo: a node that takes one channel and gives two, told the place by echo.port.postMessage (echo.js, 'hub-echo')
 //     source    { at: [x, y, z], forward: [x, y, z] | null, out: AudioNode, reach = 4, box = false }   reach: m inside which it is not louder; box: a loudspeaker's own limits
 //     add       -> { move(at, forward), remove() }
 //     listener  { at, forward }
-//   reachOf(d, reach), side(at, forward, to), blocked(a, b, S)    the sums, no sound: hub-sound-sources.test.js
+//   reachOf(d, reach), side(at, forward, to), blocked(a, b, S), earsOf(at, me)    the sums, no sound: hub-sound-sources.test.js
 //
 // A SOURCE GOES THREE WAYS. Straight: quieter by the way's length, duller off to its side and behind concrete, and from where it stands. Early: once off the floor and
 // once off the slab over it, each from where it struck. Late: into the one echo, whose level hardly falls with the way; that balance is what says how far off a thing is.
@@ -29,7 +29,17 @@ export function blocked(a, b, S) {
   return smooth(S.openR - 1.5, S.openR + 1.5, r) * (1 - smooth(S.lower.r1 - 1.5, S.lower.r1 + 1.5, r)) * smooth(0, 0.5, Math.min(Math.abs(da), Math.abs(db)));
 }
 
-export function makeSoundscape(ctx, S, { placeAt, echo, near = 'HRTF' }) {
+// WHERE A THING IS HEARD, for two ears: how much later and how much duller and quieter it comes to the ear turned away. right: 1 to the listener's right, -1 to the left;
+// ahead: 1 before them, -1 behind. The browser's own ears (HRTF) step from one stored shape to the next as one moves, and each step was a tick 14 to 21 dB under a
+// steady tone; these glide. They cannot tell above from below
+const HEAD = 0.0875 / 343, LATE = 0.0004;   // s: half a head's width; the wait both ears have, so the nearer one can be early
+export function earsOf(at, me) {
+  const v = [at[0] - me.at[0], at[1] - me.at[1], at[2] - me.at[2]], l = Math.hypot(...v), f = me.forward, F = Math.hypot(f[0], f[2]) || 1; if (l < 0.3) return { right: 0, ahead: 1, ears: [{ late: LATE, gain: 1, hz: 18000 }, { late: LATE, gain: 1, hz: 18000 }] };
+  const right = clamp((-v[0] * f[2] + v[2] * f[0]) / (l * F), -1, 1), ahead = clamp((v[0] * f[0] + v[2] * f[2]) / (l * F), -1, 1), a = Math.asin(right), way = HEAD * (a + right), back = 1 - 0.45 * smooth(0, 1, -ahead);
+  return { right, ahead, ears: [-1, 1].map((e) => { const off = Math.max(0, -e * right); return { late: LATE - e * way / 2, gain: 1 - 0.55 * off, hz: 18000 * Math.pow(0.16, off) * back }; }) };
+}
+
+export function makeSoundscape(ctx, S, { placeAt, echo }) {
   const out = ctx.createGain(), hush = ctx.createGain(), dry = ctx.createGain(), send = ctx.createGain(), wet = ctx.createGain(), top = ctx.createDynamicsCompressor(), list = new Set();
   send.channelCount = 1; send.channelCountMode = 'explicit'; send.channelInterpretation = 'speakers';
   top.threshold.value = -4; top.knee.value = 3; top.ratio.value = 16; top.attack.value = 0.003; top.release.value = 0.12;   // the last guard, not a tone
@@ -42,21 +52,24 @@ export function makeSoundscape(ctx, S, { placeAt, echo, near = 'HRTF' }) {
   // where each way of a source ends up for the listener as they stand
   const aim = (s, t, tc) => { const { at, forward } = s, d = Math.hypot(at[0] - me.at[0], at[1] - me.at[1], at[2] - me.at[2]), wall = blocked(at, me.at, S), front = side(at, forward, me.at);
     glide(s.level.gain, reachOf(d, s.reach) * (0.4 + 0.6 * front) * (1 - 0.8 * wall), t, tc);
-    glide(s.dull.frequency, Math.exp(Math.log(OPEN_HZ) + (Math.log(SHUT_HZ) - Math.log(OPEN_HZ)) * wall) * (0.3 + 0.7 * front), t, tc); put(s.pan, at, t, tc);
+    earsOf(at, me).ears.forEach((e, i) => { const h = s.heads[i]; glide(h.wait.delayTime, e.late, t, tc); glide(h.gain.gain, e.gain, t, tc); glide(h.dull.frequency, e.hz, t, tc); });
+    glide(s.dull.frequency, Math.exp(Math.log(OPEN_HZ) + (Math.log(SHUT_HZ) - Math.log(OPEN_HZ)) * wall) * (0.3 + 0.7 * front), t, tc);
     // the floor's and the slab's bounce: the source seen in the mirror of each. Only where both stand in the same storey
     const inRoom = Math.hypot(me.at[0], me.at[2]) < S.edge && Math.hypot(at[0], at[2]) < S.edge && me.at[1] < S.ceil && at[1] < S.ceil;
     for (const e of s.early) { const m = [at[0], 2 * e.plane - at[1], at[2]], D = Math.hypot(m[0] - me.at[0], m[1] - me.at[1], m[2] - me.at[2]);
-      glide(e.gain.gain, (e.always || inRoom ? 1 : 0) * 0.5 * reachOf(D, s.reach) * (1 - wall), t, tc); glide(e.delay.delayTime, clamp((D - d) / C, 0, 0.09), t, Math.max(tc, 0.06)); put(e.pan, m, t, tc); } };
+      glide(e.gain.gain, (e.always || inRoom ? 1 : 0) * 0.5 * reachOf(D, s.reach) * (1 - wall), t, tc); glide(e.delay.delayTime, clamp((D - d) / C, 0, 0.09), t, tc < GLIDE ? tc : 0.06); put(e.pan, m, t, tc); } };
   const ears = (t, tc) => { if (L.positionX) { glide(L.positionX, me.at[0], t, tc); glide(L.positionY, me.at[1], t, tc); glide(L.positionZ, me.at[2], t, tc); glide(L.forwardX, me.forward[0], t, tc); glide(L.forwardY, me.forward[1], t, tc); glide(L.forwardZ, me.forward[2], t, tc); }
     else { L.setPosition(...me.at); L.setOrientation(...me.forward, 0, 1, 0); } };
   const tellRoom = (t, force) => { if (!force && t - toldAt < 0.05) return; const p = placeAt(me.at, S), key = JSON.stringify(p); toldAt = t; if (key === told) return; told = key; echo.port.postMessage(p); };
 
   const add = ({ at, forward = null, out: from, reach = 4, box = false }) => {
     if (!at || !at.every(Number.isFinite)) throw new Error('soundscape: a source needs a place');
-    const s = { at: [...at], forward: forward && [...forward], reach, level: ctx.createGain(), dull: node('lowpass', (n) => { n.Q.value = 0.5; }), pan: panner(near), into: ctx.createGain(), send: ctx.createGain(), made: [] };
-    s.level.gain.value = 0; s.send.gain.value = 0.5; let head = s.into;
+    const s = { at: [...at], forward: forward && [...forward], reach, level: ctx.createGain(), dull: node('lowpass', (n) => { n.Q.value = 0.5; }), pan: ctx.createChannelMerger(2), into: ctx.createGain(), send: ctx.createGain(), made: [] };
+    s.level.gain.value = 0; s.send.gain.value = 0.5; s.into.channelCount = 1; s.into.channelCountMode = 'explicit'; let head = s.into;
     if (box) { const lo = node('highpass', (n) => { n.frequency.value = 65; n.Q.value = 0.7; }), hi = node('lowpass', (n) => { n.frequency.value = 13000; n.Q.value = 0.6; }); s.into.connect(lo); lo.connect(hi); head = hi; s.made.push(lo, hi); }
-    from.connect(s.into); head.connect(s.dull); s.dull.connect(s.level); s.level.connect(s.pan); s.pan.connect(dry); head.connect(s.send); s.send.connect(send);
+    from.connect(s.into); head.connect(s.dull); s.dull.connect(s.level);
+    s.heads = [0, 1].map((i) => { const h = { wait: ctx.createDelay(0.01), gain: ctx.createGain(), dull: node('lowpass', (n) => { n.frequency.value = 18000; n.Q.value = 0.4; }) }; h.wait.delayTime.value = LATE; s.level.connect(h.wait); h.wait.connect(h.dull); h.dull.connect(h.gain); h.gain.connect(s.pan, 0, i); s.made.push(h.wait, h.gain, h.dull); return h; });
+    s.pan.connect(dry); head.connect(s.send); s.send.connect(send);
     s.early = [{ plane: S.floor, always: false }, { plane: S.ceil, always: false }].map((e) => { const n = { ...e, delay: ctx.createDelay(0.1), gain: ctx.createGain(), tone: node('lowpass', (f) => { f.frequency.value = 6000; f.Q.value = 0.5; }), pan: panner('equalpower') }; n.gain.gain.value = 0;
       head.connect(n.delay); n.delay.connect(n.tone); n.tone.connect(n.gain); n.gain.connect(n.pan); n.pan.connect(dry); return n; });
     list.add(s); aim(s, ctx.currentTime, GLIDE);

@@ -55,20 +55,20 @@ export function layerAt(L, at) {
 }
 
 // ---- the engine as sound ----
-export function makeEngine(ctx, { layers, pcm, range, starter = null, stop = null, level = 0.11, random = Math.random }) {
+export function makeEngine(ctx, { layers, pcm, range, starter = null, stop = null, level = 0.24, random = Math.random }) {
   if (!layers || !layers.length) throw new Error('engine: no layers to play');
   const out = ctx.createGain(), body = ctx.createGain(), sums = revs(range, random), voices = [], loose = new Set(); body.gain.value = 0; body.connect(out);
   const bufferOf = (i) => { const s = pcm(i), b = ctx.createBuffer(s.chans.length, s.chans[0].length, s.freq); s.chans.forEach((c, k) => b.copyToChannel(c, k)); return b; };
   for (const L of layers) { const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = bufferOf(L.sample); src.loop = true; g.gain.value = 0; src.connect(g); g.connect(body); src.start(0, random() * src.buffer.duration); voices.push({ L, src, g }); }
   const shot = (i, t, gain) => { const s = ctx.createBufferSource(), g = ctx.createGain(), d = (s.buffer = bufferOf(i)).duration, e = Math.min(0.03, d / 4); s.connect(g); g.connect(out);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + e); g.gain.setValueAtTime(gain, Math.max(t + e, t + d - e)); g.gain.linearRampToValueAtTime(0, t + d); s.start(t); s.stop(t + d + 0.01); loose.add(s); s.onended = () => { loose.delete(s); g.disconnect(); }; return d; };
+    g.gain.value = 0; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + e); g.gain.setValueAtTime(gain, Math.max(t + e, t + d - e)); g.gain.linearRampToValueAtTime(0, t + d); s.start(t); s.stop(t + d + 0.01); loose.add(s); s.onended = () => { loose.delete(s); g.disconnect(); }; return d; };
   let cursor = null, timer = null, asked = [], trace = null;
   // the curves from where they end now to `until`, a point every STEP; what was asked since is taken at the first of them
   const pump = (until) => {
     if (cursor === null || cursor < ctx.currentTime) { cursor = ctx.currentTime + 0.005; for (const v of voices) { v.g.gain.setValueAtTime(v.last ? v.last.gain : 0, cursor); v.src.playbackRate.setValueAtTime(v.last ? v.last.rate : 1, cursor); } body.gain.setValueAtTime(body.last || 0, cursor); }
     while (cursor < until) { cursor += STEP;
       while (asked.length && (asked[0].at === null || asked[0].at <= cursor)) asked.shift().what(cursor);
-      sums.step(STEP); const at = { rpms: sums.rpm, rpm: sums.rpm, throttle: sums.throttle, boost: sums.throttle, speed: 0, drivetrain_speed: 0, inflation: 1, suspension_damage: 0, air_pressure: 0, 'Event Cone Angle': 180 };   // (heard from behind, where it is loudest: which way it points is the room's to say)
+      sums.step(STEP); const at = { rpms: sums.rpm, rpm: sums.rpm, throttle: sums.throttle, boost: sums.throttle, speed: 0, drivetrain_speed: 0, inflation: 1, suspension_damage: 0, air_pressure: 0, 'Event Cone Angle': 90 };   // (heard from the side: which way it points is the room's to say, and from behind the bank's own hiss covers the idle)
       for (const v of voices) { const a = layerAt(v.L, at); a.gain *= level; if (!v.last || Math.abs(a.gain - v.last.gain) > 1e-6 || v.moving) v.g.gain.linearRampToValueAtTime(a.gain, cursor); v.moving = !v.last || Math.abs(a.gain - v.last.gain) > 1e-6; v.src.playbackRate.linearRampToValueAtTime(a.rate, cursor); v.last = a; }
       // an engine that turns without firing is quiet: the starter covers it, and at the end it dies away under its own weight
       const b = sums.state === 'still' ? 0 : sums.state === 'cranking' ? 0.12 : sums.state === 'stopping' ? clamp(sums.rpm / (range.idle * 0.8), 0, 1) : clamp((body.last || 0) + STEP / 0.09, 0, 1);
