@@ -3,8 +3,9 @@
 // returns it), whose sheen it keeps. The lanes are drawn over it by roads.js.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
 import { fallTo } from './sun.js';
-const { Fn, float, vec3, positionWorld, fract, floor, length, atan, smoothstep, mix, hash, mx_noise_float, max, min, fwidth, lights: lightsOf } = TSL;
+const { Fn, float, vec3, positionWorld, fract, floor, length, atan, smoothstep, mix, hash, max, min, fwidth, lights: lightsOf } = TSL;
 
 // a 1-D line of half-width w at signed distance x, box-filtered over the pixel's footprint f (fwidth of x): its coverage, 0..1, so a line thinner
 // than a pixel fades instead of popping on and off; past a whole period on one pixel (f over 0.5..1 of the period) it tends to its mean, 2w

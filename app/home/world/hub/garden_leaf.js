@@ -11,9 +11,10 @@
 //   leafMeshes(groups, mat, r)  an InstancedMesh to each group, all its leaves in one shuffled order: how many are drawn, and how big, is ../kit/thin.js's
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
 import { SUN_I, fallTo } from './sun.js';
 import { thinned, thinDraws } from '../kit/thin.js';
-const { Fn, If, Discard, float, vec2, vec3, uv, positionWorld, cameraPosition, normalize, dot, abs, fract, sin, length, smoothstep, mix, pow, hash, max, min, select, attribute, step, fwidth, atan, mx_noise_float } = TSL;
+const { Fn, If, Discard, float, vec2, vec3, uv, positionWorld, cameraPosition, normalize, dot, abs, fract, sin, length, smoothstep, mix, pow, hash, max, min, select, attribute, step, fwidth, atan } = TSL;
 
 // Against shimmer: the scene pass is drawn with SAMPLES samples (world.js reads the theme's `samples`), so a leaf's cut is alpha-to-coverage, with no hard
 // edge to crawl in a glide. 0 is a hard cut

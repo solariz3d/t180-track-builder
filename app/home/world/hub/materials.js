@@ -16,9 +16,10 @@
 // strip(geometry)         one set of attributes (position, normal; no index), so any geometries can be merged
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
 import { fallTo } from './sun.js';
 import { cast } from './cast.js';
-const { Fn, float, vec2, vec3, abs, fract, floor, length, smoothstep, hash, mx_noise_float, min, select, positionWorld, normalWorld, normalize } = TSL;
+const { Fn, float, vec2, vec3, abs, fract, floor, length, smoothstep, hash, min, select, positionWorld, normalWorld, normalize } = TSL;
 
 export const strip = (g) => { g = g.index ? g.toNonIndexed() : g; if (g.attributes.uv) g.deleteAttribute('uv'); if (!g.attributes.normal) g.computeVertexNormals(); return g; };   // one attribute set for a merge
 
