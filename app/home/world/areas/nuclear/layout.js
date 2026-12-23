@@ -57,6 +57,8 @@ export const SITE = (() => {
   // each on top of the paving it stands on
   for (const l of Object.values(out)) for (const p of l) p.y = (p.y || 0) + topAt(p.x, p.z);
   return out; })();
+// the strip lights under the two car roofs: [x, y, z]
+export const CAR_LAMPS = SITE.carport.flatMap((p) => [-7.8, 0, 7.8].map((d) => [p.x + d, 2.7, p.z + 0.25]));
 // how much ground each takes before it is turned: half its width (x) and half its depth (z). A vehicle's nose is at its own +x
 export const SITE_SIZE = { workshop: [27, 11], office: [23, 7], carport: [12, 3], valves: [4.5, 2.5], crane: [6.4, 1.6], flatbed: [5, 1.4], pickup: [2.7, 1.1], pipes: [6, 2.5], container: [3.05, 1.22], drums: [3, 3], mast: [1, 1] };
 

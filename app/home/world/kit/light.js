@@ -44,7 +44,8 @@ export function makeLight({ toSun, uniforms = null, shadeOf = null, haze: landHa
     const a = rough.mul(rough).max(0.02), a2 = a.mul(a), q = nh.mul(nh).mul(a2.sub(1)).add(1);
     const D = a2.div(q.mul(q)), k = a.mul(0.5), Vis = float(0.25).div(nl.mul(float(1).sub(k)).add(k).mul(nv.mul(float(1).sub(k)).add(k)));   // the light is stored over pi, so is D
     const spec = F0.add(float(1).sub(F0).mul(pow(float(1).sub(vh), float(5)))).mul(D.mul(Vis)).min(vec3(40));
-    const amb = air.amb(N, land).mul(ao), below = air.amb(vec3(0, -1, 0), land);
+    // in a piece's own shadow much of the ground close by is in it too, so less comes back up
+    const open = vec2(land.x.mul(shadow.mul(0.65).add(0.35)), land.y), amb = air.amb(N, open).mul(ao), below = air.amb(vec3(0, -1, 0), open);
     // the mirrored sky, dulled toward the ambient as the surface roughens (Karis's fit of the split sum)
     const R = reflect(V.negate(), N), env = mix(mix(below, skyOf(R).mul(land.y), smoothstep(-0.1, 0.1, R.y)), amb, rough).mul(ao);
     const r0 = float(1).sub(rough), a004 = r0.mul(r0).min(pow(float(2), nv.mul(-9.28))).mul(r0).add(rough.mul(-0.0275).add(0.0425));

@@ -29,24 +29,34 @@ export function yardPlaces() {
 export function boxFence(w, d) { const out = [], side = (ax, az, bx, bz, skip) => { const L = Math.hypot(bx - ax, bz - az), n = Math.round(L / 12), yaw = Math.atan2(-(bz - az), bx - ax); for (let i = 0; i < n; i++) if (i !== skip) out.push({ x: ax + (bx - ax) * (i + 0.5) / n, z: az + (bz - az) * (i + 0.5) / n, yaw }); };
   side(-w / 2, d / 2, w / 2, d / 2, 0); side(w / 2, d / 2, w / 2, -d / 2); side(w / 2, -d / 2, -w / 2, -d / 2); side(-w / 2, -d / 2, -w / 2, d / 2); return out; }
 
-export const WEAR = {   // the shapes' part names, as surfaces
-  steel: { as: 'painted', tint: [0.8, 0.8, 0.79], metal: 0.45, rust: 0.18 }, painted: { tint: [0.92, 0.9, 0.84], rust: 0.2, metal: 0.3, low: [0.6, 0.4] }, insulator: { as: 'painted', colour: [0.06, 0.045, 0.035], rust: 0, wear: 0, rough: -0.45, dust: 0.25 },
-  copper: { as: 'painted', colour: [0.42, 0.2, 0.1], metal: 0.6, rust: 0.1, stain: 'water' }, dark: { as: 'painted', colour: [0.03, 0.03, 0.03], rust: 0 }, glass: { as: 'painted', colour: [0.03, 0.04, 0.045], rough: -0.5, rust: 0, wear: 0, dust: 0.15 },
-  sheet: { as: 'painted', colour: [0.5, 0.48, 0.43], metal: 0.4, rust: 0.18 }, tyre: { as: 'painted', colour: [0.028, 0.026, 0.024], rust: 0, wear: 0, rough: 0.2 }, truckpaint: { as: 'painted', colour: [0.17, 0.27, 0.26], rust: 0.08, rough: -0.2, vary: 0.25 },
-  boxpaint: { as: 'painted', colour: [0.36, 0.13, 0.07], rust: 0.3, vary: 0.4 }, pipecoat: { as: 'painted', colour: [0.1, 0.24, 0.21], rust: 0.12 }, valvered: { as: 'painted', colour: [0.42, 0.05, 0.03], rust: 0.12 }, damp: { as: 'concrete', colour: [0.12, 0.1, 0.08], streak: 0, low: [0, 0], dust: 0.1, wear: 0 },
+// The shapes' part names, as surfaces. A plant that runs is a painted one: its rust sits on worn edges, bolts and feet (wear, and the masks' blue), so the
+// kit's own patches of it are left at 0. Any more than that covers a third of a face, however little is asked for
+export const WEAR = {
+  steel: { as: 'painted', tint: [0.8, 0.8, 0.79], metal: 0.45, rust: 0, wear: 0.28 }, painted: { tint: [0.92, 0.9, 0.84], rust: 0, wear: 0.22, metal: 0.3, low: [0.6, 0.4] }, insulator: { as: 'painted', colour: [0.06, 0.045, 0.035], rust: 0, wear: 0, rough: -0.45, dust: 0.25 },
+  copper: { as: 'painted', colour: [0.42, 0.2, 0.1], metal: 0.6, rust: 0, stain: 'water' }, dark: { as: 'painted', colour: [0.03, 0.03, 0.03], rust: 0, wear: 0 }, glass: { as: 'painted', colour: [0.03, 0.04, 0.045], rough: -0.5, rust: 0, wear: 0, dust: 0.15 },
+  sheet: { as: 'painted', colour: [0.5, 0.48, 0.43], metal: 0.4, rust: 0 }, tyre: { as: 'painted', colour: [0.028, 0.026, 0.024], rust: 0, wear: 0, rough: 0.2 }, truckpaint: { as: 'painted', colour: [0.17, 0.27, 0.26], rust: 0, wear: 0.15, rough: -0.2, vary: 0.25 },
+  boxpaint: { as: 'painted', colour: [0.36, 0.13, 0.07], rust: 0, vary: 0.4 }, pipecoat: { as: 'painted', colour: [0.1, 0.24, 0.21], rust: 0 }, valvered: { as: 'painted', colour: [0.42, 0.05, 0.03], rust: 0 }, damp: { as: 'concrete', colour: [0.12, 0.1, 0.08], streak: 0, low: [0, 0], dust: 0.1, wear: 0 },
   concretepale: { as: 'concrete', tint: [1.18, 1.17, 1.14] }, roof: { as: 'gravel', colour: [0.3, 0.26, 0.21], dust: 0.4 },
   patch: { as: 'concrete', tint: [1.35, 1.35, 1.38], streak: 0.2 }, panel: { as: 'painted', colour: [0.012, 0.016, 0.03], rough: -0.45, rust: 0, wear: 0, streak: 0, dust: 0.3 },
-  yellow: { as: 'painted', colour: [0.62, 0.36, 0.04], rust: 0.25 }, white: { as: 'painted', colour: [0.62, 0.6, 0.55], rust: 0.12 }, louvre: { as: 'concrete', tint: [0.72, 0.72, 0.72], stain: 'water' }, mesh: { as: 'painted' }, lampglass: { as: 'painted' },
+  yellow: { as: 'painted', colour: [0.62, 0.36, 0.04], rust: 0, wear: 0.25 }, white: { as: 'painted', colour: [0.62, 0.6, 0.55], rust: 0, wear: 0.15 }, louvre: { as: 'concrete', tint: [0.72, 0.72, 0.72], stain: 'water' }, mesh: { as: 'painted' }, lampglass: { as: 'painted' },
 };
 // lamps' glass shines and a fence's mesh is seen through: the shapes' own materials changed after the kit has placed them
-export function special({ THREE, TSL, light, kit }, o, { lamp = kit.glow([1, 0.72, 0.42], { power: 9 }), mesh = null, glass = null } = {}) {
-  o.traverse((m) => { if (!m.isMesh) return; if (/-lampglass$/.test(m.name)) { m.material = lamp; m.userData.noShadow = true; } if (glass && /-glass$/.test(m.name)) m.material = glass; if (/-mesh$/.test(m.name)) { m.material = mesh; m.userData.noShadow = true; } }); return o; }
+export function special({ THREE, TSL, light, kit }, o, { lamp = kit.glow([1, 0.72, 0.42], { power: 9 }), mesh = null, glass = null, panel = null } = {}) {
+  o.traverse((m) => { if (!m.isMesh) return; if (/-lampglass$/.test(m.name)) { m.material = lamp; m.userData.noShadow = true; } if (glass && /-glass$/.test(m.name)) m.material = glass; if (panel && /-panel$/.test(m.name)) m.material = panel; if (/-mesh$/.test(m.name)) { m.material = mesh; m.userData.noShadow = true; } }); return o; }
 // windows: dark glass with the sky in it by day; after dusk most are lit from inside, no two bays alike, and some are left dark
 export function windowMaterial({ THREE, TSL, light }) {
   const { Fn, float, vec3, uv, positionWorld, cameraPosition, normalWorld, normalize, reflect, dot, pow, floor, fract, sin, smoothstep, mix } = TSL, U = light.U, m = new THREE.MeshBasicNodeMaterial(); m.name = 'windows'; m.setupEnvironment = () => null;
   m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), v = normalize(P.sub(cameraPosition)), r = reflect(v, N), f = float(0.05).add(pow(float(1).sub(dot(v.negate(), N).max(0)), float(5)).mul(0.9)), bay = floor(uv().x.div(4)), k = fract(sin(bay.mul(12.99).add(floor(uv().y.div(5)).mul(78.2))).mul(43758.5));
     const inside = vec3(1, 0.66, 0.34).mul(smoothstep(0.25, 0.9, k)).mul(smoothstep(0.35, 0.8, U.night)).mul(1.5).mul(float(1).sub(fract(uv().y.div(4)).mul(0.35)));
     return light.fog(mix(vec3(0.012, 0.016, 0.018), light.skyOf(vec3(r.x, r.y.abs(), r.z)), f).add(inside), P); })(); return m; }
+// solar glass: dark blue cells, a hair of pale line between them, the sky in it, and dust as it dries on glass: a thin even film, thicker in small runs
+export function panelMaterial({ THREE, TSL }, kitLight, shadow) {
+  const { Fn, float, vec3, uv, positionWorld, normalWorld, normalize, abs, fract, min, fwidth, smoothstep, mix, hash, floor, mx_noise_float } = TSL, m = new THREE.MeshBasicNodeMaterial(); m.name = 'solar-glass'; m.setupEnvironment = () => null;
+  m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), q = uv().div(0.166), e = min(abs(fract(q.x).sub(0.5)), abs(fract(q.y).sub(0.5))), f = fwidth(q.x).max(fwidth(q.y)), near = smoothstep(0.7, 0.15, f);
+    const line = smoothstep(0.012, 0.0, abs(fract(q.x.add(0.5)).sub(0.5)).min(abs(fract(q.y.add(0.5)).sub(0.5))).sub(f.mul(0.5))).mul(near), tone = hash(floor(q.x).add(floor(q.y).mul(57))).mul(0.3).add(0.85);
+    const film = mx_noise_float(vec3(uv().mul(0.9), 3)).mul(0.35).add(mx_noise_float(vec3(uv().x.mul(9), uv().y.mul(1.6), 5)).mul(0.3)).add(0.5).clamp(0, 1).mul(0.16).add(0.05);
+    const alb = mix(mix(vec3(0.011, 0.016, 0.034).mul(tone), vec3(0.16, 0.17, 0.18), line.mul(0.5)), vec3(0.5, 0.33, 0.22), film);
+    return kitLight.fog(kitLight.lit({ P, N, alb, rough: film.mul(1.1).add(0.12), shadow: shadow.at(P, N) }).add(shadow.lampsOn(P, N, kitLight.U).mul(alb)), P); })(); return m; }
 export function meshMaterial({ THREE, TSL, light }) {
   const { Fn, float, vec3, uv, positionWorld, cameraPosition, normalWorld, normalize, length, smoothstep, abs, fract, mix } = TSL, m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }); m.name = 'chain-link'; m.setupEnvironment = () => null;
   m.colorNode = Fn(() => light.fog(light.lit(vec3(0.3, 0.29, 0.27), normalize(normalWorld), positionWorld), positionWorld))();
@@ -63,7 +73,7 @@ export async function buildLines({ ctx, kit, before = {} }) {
     for (let i = 1; i < spots.length; i++) for (const [pts, d] of [[LIVE, 0.075], [EARTH, 0.03]]) { const live = pts === LIVE, a = hooks(spots[i - 1], pts, live && bend[i - 1] ? STRING : 0), b = hooks(spots[i], pts, live && bend[i] ? -STRING : 0); a.forEach((q, k) => spans.push({ a: q, b: b[k], d, sag: sags[i - 1] })); } }
   // each on its own feet: the ground's height at the lowest of the four, so none floats on a slope
   const seat = (s) => ({ x: s.x, z: s.z, yaw: s.yaw, y: Math.min(...[[-7, -4], [7, -4], [7, 4], [-7, 4]].map(([a, b]) => land.at(s.x + a * Math.cos(s.yaw) + b * Math.sin(s.yaw), s.z - a * Math.sin(s.yaw) + b * Math.cos(s.yaw)))) });
-  for (const [list, n] of [[light1, 'pylon'], [stout, 'pylon_corner']]) if (list.length) group.add(kit.many(P[n], list.map(seat), { far: P[`${n}_far`], farAt: 420, tile: 700, wear: { ...WEAR, steel: { rust: 0.3, metal: 0.05 }, painted: { ...WEAR.painted, tint: [1.12, 1.08, 1.0], rust: 0.1 } } }));
+  for (const [list, n] of [[light1, 'pylon'], [stout, 'pylon_corner']]) if (list.length) group.add(kit.many(P[n], list.map(seat), { far: P[`${n}_far`], farAt: 420, tile: 700, wear: { ...WEAR, steel: { rust: 0.3, wear: 0.25, metal: 0.05 }, painted: { ...WEAR.painted, tint: [1.12, 1.08, 1.0], rust: 0.1 } } }));
 
   // the substation
   const S = SUBSTATION, h = Math.PI / 2 - S.heading * Math.PI / 180, c = Math.cos(h), s = Math.sin(h), W = ([x, y, z]) => [S.x + x * c + z * s, S.y + y, S.z - x * s + z * c], put = (l) => l.map((p) => { const [x, y, z] = W([p.x, 0, p.z]); return { x, y, z, yaw: h + (p.yaw || 0) }; });

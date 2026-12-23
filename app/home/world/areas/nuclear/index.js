@@ -6,7 +6,7 @@ import * as L from './layout.js';
 import { mirrorWater, fallingWater } from './water.js';
 import { steam } from './steam.js';
 import { greenPlaces, plants, GREEN_WEAR } from './green.js';
-import { buildLines, special, meshMaterial, windowMaterial, WEAR } from '../lines/index.js';
+import { buildLines, special, meshMaterial, windowMaterial, panelMaterial, WEAR } from '../lines/index.js';
 import { PIPE } from '../links.js';
 
 export async function build(ctx, place, kit) {
@@ -19,12 +19,18 @@ export async function build(ctx, place, kit) {
   const world = new THREE.Group(); world.name = 'world-metres'; world.matrixAutoUpdate = false; world.matrix.copy(group.matrixWorld).invert(); group.add(world);
 
   const [U, C, Y, M] = await Promise.all(['nuclear/unit.glb', 'nuclear/cooling.glb', 'lines/yard.glb', 'nuclear/site.glb'].map((f) => kit.load(f))); await ctx.breathe();
+  // a face its neighbours all but close in still gets some light by way of them: the open-sky mask never falls to nothing
+  for (const part of Object.values(M)) for (const { geometry } of part.prims) { const c = geometry.attributes.color; for (let i = 0; i < c.count; i++) c.setX(i, 0.3 + 0.7 * c.getX(i)); }
   const lamps = [...L.UNITS.flatMap((x) => [{ p: [x - 10, 11, 138], power: 85, reach: 130 }, { p: [x + 12, 11, 138], power: 85, reach: 130 }]), ...L.UNITS.map((x) => ({ p: [x, 12, -52], power: 40, reach: 75 })),
     { p: [L.GATE.x, 7, L.GATE.z - 4], power: 10, reach: 44 }, { p: [L.YARD.x - 20, 9, L.YARD.z + 60], power: 9, reach: 60 }, { p: [L.YARD.x - 20, 9, L.YARD.z - 40], power: 9, reach: 60 }];
   const S = kit.shadow({ center: W(-10, 10, 20), radius: 760, size: 3072, lamps: lamps.map((l) => ({ at: W(...l.p), power: l.power, reach: l.reach })) });
-  const red = kit.glow([1, 0.03, 0.01], { power: 3 }), warm = kit.glow([1, 0.72, 0.42], { power: 9 }), chain = own(meshMaterial(ctx)), panes = own(windowMaterial(ctx)), wear = { ...WEAR, concrete: { streak: 0.7, low: [1.4, 0.6] }, white: { ...WEAR.white, low: [0.5, 0.3] }, painted: { ...WEAR.painted, tint: [0.98, 0.9, 0.76], metal: 0.12, rust: 0.12 } }, grid = { ...WEAR, concrete: wear.concrete },
-    kept = { ...wear, painted: { ...wear.painted, rust: 0.04, wear: 0.12 }, white: { ...WEAR.white, rust: 0.02, wear: 0.08 }, yellow: { ...WEAR.yellow, rust: 0.1 }, truckpaint: { ...WEAR.truckpaint, rust: 0.02, wear: 0.12 } };   // machines in use
-  const dress = (o, lamp = warm) => special({ ...ctx, kit }, o, { lamp, mesh: chain, glass: panes }), row = (src, n, places, o = {}) => { const { lamp, ...rest } = o; if (!src[n]) throw new Error(`the plant's shape "${n}" is missing`); const m = dress(kit.many(src[n], places, { far: src[`${n}_far`], farAt: 260, tile: 240, shadow: S, wear, ...rest }), lamp); group.add(m); return m; };
+  const red = kit.glow([1, 0.03, 0.01], { power: 3 }), warm = kit.glow([1, 0.72, 0.42], { power: 9 }), chain = own(meshMaterial(ctx)), panes = own(windowMaterial(ctx)), wear = { ...WEAR, concrete: { streak: 0.7, low: [1.4, 0.6] }, white: { ...WEAR.white, low: [0.5, 0.3] }, painted: { ...WEAR.painted, tint: [0.98, 0.9, 0.76], metal: 0.12 } }, grid = { ...WEAR, concrete: wear.concrete },
+    kept = { ...wear, painted: { ...wear.painted, wear: 0.1 }, white: { ...WEAR.white, wear: 0.06, streak: 0.15, rough: -0.3 }, steel: { ...WEAR.steel, wear: 0.14 }, sheet: { ...WEAR.sheet, colour: [0.44, 0.47, 0.48], wear: 0.1 }, concrete: { streak: 0.5, low: [0.5, 0.35], dust: 0.25 }, truckpaint: { ...WEAR.truckpaint, wear: 0.08 } };   // machines in use
+  // two places with lamps of their own (the shadow is the plant's, a lamp only reaches what is given it): the fan towers, lit up their fronts from the ground, and the cars under their roofs
+  const lit = (list) => ({ ...S, lampsOn: lampSet(TSL, list.map((l) => ({ ...l, at: W(...l.p) }))) });
+  const Sfan = lit(L.FANS.map((f) => ({ p: [f.x, 1.2, f.z + L.FAN.r + 10], power: 11, reach: 58, colour: [1, 0.8, 0.56] }))), Scar = lit([...L.CAR_LAMPS.map((p) => ({ p, power: 2.4, reach: 13, colour: [1, 0.86, 0.68] })), { p: [66, 6, 212], power: 7, reach: 34 }]);
+  const pv = own(panelMaterial(ctx, kit.light, Scar));
+  const dress = (o, lamp = warm) => special({ ...ctx, kit }, o, { lamp, mesh: chain, glass: panes, panel: pv }), row = (src, n, places, o = {}) => { const { lamp, by = null, ...rest } = o; if (!src[n]) throw new Error(`the plant's shape "${n}" is missing`); const m = dress(kit.many(src[n], places, { far: src[`${n}_far`], farAt: 260, tile: 240, shadow: by || S, wear, ...(by ? { cast: false } : {}), ...rest }), lamp); if (by && rest.cast !== false) (S.later = S.later || []).push(m); group.add(m); return m; };
 
   const yard = (n, places, o) => row(Y, n, places, { ...o, wear: grid });
 
@@ -33,12 +39,12 @@ export async function build(ctx, place, kit) {
   row(U, 'hall', L.UNITS.map((x) => ({ x, z: L.HALL.z })), { farAt: 520 }); row(U, 'steam', L.UNITS.map((x) => ({ x, z: L.STEAM_Z })), { farAt: 260 });
   row(U, 'stack', L.STACKS, { farAt: 520, lamp: red }); await ctx.breathe();
   // cooling and water
-  row(C, 'fantower', L.FANS, { farAt: 330 });
+  row(C, 'fantower', L.FANS, { farAt: 330, by: Sfan });
   row(C, 'spray', L.SPRAY, { farAt: 260 }); row(C, 'canopy', L.SPRAY.flatMap((p) => [-36, -12, 12, 36].map((d) => ({ x: p.x, z: p.z + d }))), { farAt: 220 });
   row(C, 'intake', L.INTAKES); row(C, 'spillway', L.SPILLS); row(C, 'clarifier', L.CLARIFIERS);
   { const n = Math.round((L.RACK.x1 - L.RACK.x0) / L.RACK.step), at = Array.from({ length: n + 1 }, (_, i) => ({ x: L.RACK.x0 + i * L.RACK.step, z: L.RACK.z })); row(C, 'rack', at, { farAt: 170, tile: 200 }); } await ctx.breathe();
   // what runs it: sheds, stores, machines, drains
-  for (const [n, places] of Object.entries(L.SITE)) row(M, n, places, { farAt: { workshop: 300, office: 300, mast: 300, crane: 220, drain: 110, barrier: 90, pickup: 120 }[n] || 160, wear: kept, tile: n === 'drain' ? 200 : 240 });
+  const atCars = (p) => Math.hypot(p.x - 124, p.z - 184) < 45; for (const [n, all] of Object.entries(L.SITE)) for (const near of [true, false]) { const places = all.filter((p) => (n === 'office' || atCars(p)) === near); if (places.length) row(M, n, places, { by: near ? Scar : null, farAt: { workshop: 300, office: 300, mast: 300, crane: 220, drain: 110, barrier: 90, pickup: 120 }[n] || 160, wear: kept, tile: n === 'drain' ? 200 : 240 }); }
   await ctx.breathe();
   // the switchyard: three bays, a transformer to each generator behind its hall, and the line out
   const T = L.YARD, bay = [-55, 0, 55], turn = Math.PI / 2;
@@ -53,7 +59,8 @@ export async function build(ctx, place, kit) {
   flat.painted = L.MARKS.map(([xa, xb, za, zb]) => ({ geometry: geo(own(new THREE.PlaneGeometry(xb - xa, zb - za).rotateX(-Math.PI / 2).translate((xa + xb) / 2, 0.186, (za + zb) / 2)), { box: true }), surface: 'painted' })); flat.painted = [{ geometry: own(mergeGeometries(flat.painted.map((p) => p.geometry))), surface: 'painted' }];
   // seen from the air a hand's height is nothing: each layer is also pulled a pixel or so toward the eye, by its slope only: more, and it would eat the buildings' feet
   Object.entries(flat).forEach(([name, prims]) => { const o = kit.one(partOf(`ground-${name}`, prims), { shadow: S, cast: false, wear: { gravel: { colour: [0.36, 0.285, 0.225], dust: 0.1, vary: 0.011 }, asphalt: { colour: [0.105, 0.095, 0.085], dust: 0.05, vary: 0.012 }, concrete: { dust: 0.12, streak: 0, wear: 0, low: [0, 0], vary: 0.013 }, painted: { colour: [0.6, 0.56, 0.48], rust: 0, wear: 0, streak: 0, low: [0, 0], dust: 0.2, vary: 0.014 } } }), k = { gravel: 1, asphalt: 2, concrete: 3, painted: 4 }[name];
-    o.traverse((m) => { if (m.isMesh) Object.assign(m.material, { polygonOffset: true, polygonOffsetFactor: -0.6 * k, polygonOffsetUnits: 0 }); }); group.add(o); });
+    o.traverse((m) => { if (m.isMesh) Object.assign(m.material, { polygonOffset: true, polygonOffsetFactor: -0.6 * k, polygonOffsetUnits: 0 }); });
+    if (name === 'gravel') o.traverse((m) => { if (m.isMesh) { m.renderOrder = 0.5; Object.assign(m.material, { transparent: true, alphaTest: 0.02, opacityNode: rim(TSL) }); } }); group.add(o); });
 
   const used = own(groundWear(ctx, S)); group.add(used.mesh);
 
@@ -77,7 +84,8 @@ export async function build(ctx, place, kit) {
   const veil = own(steam({ THREE, TSL, light, towers: L.FANS.map((f) => { const [x, y, z] = W(f.x, L.FAN.h + 2, f.z); return { x, y, z }; }) })); world.add(veil.mesh);
   const heightAt = (x, z) => land.at(x, z); world.add(S.ground(heightAt, kit.light, { step: 13, lift: 0.03 }));
 
-  const spill = own(lampPools(ctx, L.lampPlaces())); group.add(spill.mesh);
+  const spill = own(lampPools(ctx, [...L.lampPlaces().map(({ x, z, yaw }) => ({ x: x + 1.75 * Math.sin(yaw), z: z + 1.75 * Math.cos(yaw), r: 15, k: 0.24 })), ...L.SITE.mast.map(({ x, z }) => ({ x, z, r: 58, k: 0.085 })), ...L.FANS.map((f) => ({ x: f.x, z: f.z + L.FAN.r + 7, r: 26, k: 0.12 })),
+    ...L.CAR_LAMPS.map(([x, , z]) => ({ x, z, r: 8, k: 0.2 })), ...Array.from({ length: 47 }, (_, i) => ({ x: L.RACK.x0 + 6 + i * 24, z: L.RACK.z, r: 9, k: 0.12 }))])); group.add(spill.mesh);
 
   // the line from the yard to where the plan's own line begins
   const pts = L.YARD_LINE.slice(0, -1).map(([x, z]) => toWorld(place, x, z)), dir = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]), spots = pts.map(([x, z], i) => { const a = pts[Math.max(0, i - 1)], b = pts[i + 1] || toWorld(place, ...L.YARD_LINE[L.YARD_LINE.length - 1]); return { x, y: land.at(x, z), z, yaw: dir(a, b), turn: 90 }; });
@@ -102,12 +110,20 @@ function lining(THREE, b) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 
-// the light each lamp post lays on the ground after dusk: a soft round, one draw for all of them
+// lamps for surfaces, as the kit's shadow has them (../../kit/shadow.js lampsOn): on as the sky darkens, gone at their reach
+function lampSet({ vec3, float, dot, length, smoothstep }, lamps) {
+  return (P, N, U) => { let sum = vec3(0); for (const l of lamps) { const v = vec3(...l.at).sub(P), d = length(v), k = smoothstep(l.reach, 0, d); sum = sum.add(vec3(...(l.colour || [1, 0.72, 0.42])).mul(l.power).mul(k.mul(k)).mul(dot(N, v.div(d.max(0.01))).mul(0.8).add(0.2).max(0)).div(d.mul(d).mul(0.06).add(1))); }
+    return sum.mul(smoothstep(0.35, 0.8, U.night)); }; }
+// how much of the gravel is left toward the rim of the pad: it thins into the sand in tongues and islands, over 10 to 40 m
+const rim = ({ Fn, vec3, positionGeometry, min, smoothstep, mx_noise_float }) => Fn(() => { const [, x0, x1, z0, z1] = L.PAVING[0], q = positionGeometry.xz, d = min(min(q.x.sub(x0), q.x.negate().add(x1)), min(q.y.sub(z0), q.y.negate().add(z1)));
+  return smoothstep(0, 9, d.sub(17).add(mx_noise_float(vec3(q.mul(0.014), 2)).mul(20)).add(mx_noise_float(vec3(q.mul(0.06), 5)).mul(9)).add(mx_noise_float(vec3(q.mul(0.37), 8)).mul(4))); })();
+
+// the light each lamp lays on the ground after dusk: a soft round, one draw for all of them. places: [{ x, z, r: m, k: how strong }]
 function lampPools({ THREE, TSL, light }, places) {
-  const { Fn, float, vec3, uv, positionWorld, length, smoothstep } = TSL, p = [], t = [], idx = [], r = 15; places.forEach(({ x, z, yaw }, i) => { const cx = x + 1.75 * Math.sin(yaw), cz = z + 1.75 * Math.cos(yaw); for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push(cx + u * r, 0.27, cz + v * r); t.push(u, v); } const k = i * 4; idx.push(k, k + 2, k + 1, k, k + 3, k + 2); });
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(t, 2)); g.setIndex(idx);
+  const { Fn, float, vec3, uv, positionWorld, length, smoothstep, attribute, cameraPosition, mx_noise_float } = TSL, p = [], t = [], ks = [], idx = []; places.forEach(({ x: cx, z: cz, r, k: power }, i) => { for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push(cx + u * r, 0.27, cz + v * r); t.push(u, v); ks.push(power); } const k = i * 4; idx.push(k, k + 2, k + 1, k, k + 3, k + 2); });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(t, 2)); g.setAttribute('aPower', new THREE.Float32BufferAttribute(ks, 1)); g.setIndex(idx);
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }); m.name = 'lamp-pools'; m.setupEnvironment = () => null;
-  m.colorNode = Fn(() => { const d = length(uv()), k = smoothstep(1, 0, d); return vec3(1, 0.66, 0.36).mul(k.mul(k).mul(0.16)).mul(smoothstep(0.35, 0.8, light.U.night)).mul(float(1).sub(light.haze(positionWorld))); })();
+  m.colorNode = Fn(() => { const d = length(uv()), k = smoothstep(1, 0, d), P = positionWorld, near = smoothstep(45, 6, length(P.sub(cameraPosition))), grain = float(1).add(mx_noise_float(vec3(P.xz.mul(6), 2)).mul(0.35).add(mx_noise_float(vec3(P.xz.mul(21), 4)).mul(0.6)).mul(near)); return vec3(1, 0.66, 0.36).mul(grain).mul(k.mul(k).mul(attribute('aPower', 'float'))).mul(smoothstep(0.35, 0.8, light.U.night)).mul(float(1).sub(light.haze(positionWorld))); })();
   const mesh = new THREE.Mesh(g, m); mesh.name = 'lamp-pools'; mesh.renderOrder = 3; mesh.userData.noShadow = true; return { mesh, dispose() { g.dispose(); m.dispose(); } };
 }
 
@@ -116,11 +132,11 @@ function groundWear({ THREE, TSL, light }, shadow) {
   const { Fn, float, vec2, vec3, uv, positionWorld, abs, clamp, dot, length, mix, max, smoothstep, mx_noise_float } = TSL, [, x0, x1, z0, z1, top] = L.PAVING[0];
   const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, top + 0.012, (z0 + z1) / 2), p = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, p.getX(i), p.getZ(i));
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -0.9 }); m.name = 'yard-wear'; m.setupEnvironment = () => null;
-  const marks = Fn(() => { const q = uv(), bend = vec2(mx_noise_float(vec3(q.mul(0.021), 1)), mx_noise_float(vec3(q.mul(0.021), 7))).mul(5), e = q.add(bend); let ruts = float(0);
+  const edge = rim(TSL), marks = Fn(() => { const q = uv(), bend = vec2(mx_noise_float(vec3(q.mul(0.021), 1)), mx_noise_float(vec3(q.mul(0.021), 7))).mul(5), e = q.add(bend); let ruts = float(0);
     for (const [ax, az, bx, bz] of L.TRACKS) { const dx = bx - ax, dz = bz - az, LL = dx * dx + dz * dz, a = e.sub(vec2(ax, az)), t = clamp(dot(a, vec2(dx, dz)).div(LL), 0, 1), d = length(a.sub(vec2(dx, dz).mul(t))); ruts = max(ruts, smoothstep(0.55, 0.15, abs(d.sub(1.1)).min(abs(d.sub(3.1)).add(0.12)))); ruts = max(ruts, smoothstep(5, 0, d).mul(0.35)); }
     const oil = smoothstep(0.42, 0.62, mx_noise_float(vec3(q.mul(0.13), 3)).add(mx_noise_float(vec3(q.mul(0.6), 4)).mul(0.25))).mul(smoothstep(0.0, 0.4, mx_noise_float(vec3(q.mul(0.013), 9)))), sand = smoothstep(0.1, 0.6, mx_noise_float(vec3(q.x.mul(0.011), q.y.mul(0.024), 5)).add(mx_noise_float(vec3(q.mul(0.09), 6)).mul(0.3)));
     return vec3(ruts.mul(mx_noise_float(vec3(q.mul(0.3), 2)).mul(0.4).add(0.75)), oil, sand); });
   m.colorNode = Fn(() => { const k = marks(), P = positionWorld, alb = mix(mix(vec3(0.52, 0.33, 0.21), vec3(0.23, 0.18, 0.14), k.x), vec3(0.06, 0.05, 0.045), k.y), N = vec3(0, 1, 0), s = shadow.at(P, N); const U = light.U, lampy = shadow.lampsOn(P, N, U).mul(alb); const sky = light.shadeOf(P); return light.fog(alb.mul(vec3(U.oAmb).mul(sky.y).add(vec3(U.sunCol).mul(U.oSun).mul(vec3(U.toSun).y.max(0)).mul(sky.x).mul(s))).add(lampy), P); })();
-  m.opacityNode = Fn(() => { const k = marks(); return max(max(k.x.mul(0.62), k.y.mul(0.6)), k.z.mul(0.42)); })();
+  m.opacityNode = Fn(() => { const k = marks(); return max(max(k.x.mul(0.62), k.y.mul(0.6)), k.z.mul(0.42)).mul(edge); })();
   const mesh = new THREE.Mesh(g, m); mesh.name = 'yard-wear'; mesh.renderOrder = 1; mesh.userData.noShadow = true; return { mesh, dispose() { g.dispose(); m.dispose(); } };
 }
