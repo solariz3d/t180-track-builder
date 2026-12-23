@@ -47,6 +47,7 @@ import './loop.js';
 import './turn.js';
 import './pixels.js';
 import './idleshots.js';   // L365 B: the Showroom's idle cameras, the one file to edit (the idle time and the shot table)
+import './idleplace.js';   // where a shot's camera stands: the room's measures, the points, a shot's pose
 import './idlecam.js';     // L365 B: their director
 import './orbit.js';       // the left-drag orbit's state: it rests where left, and goes home before a car change
 import './noclip.js';      // F7, the free camera (a dev tool): its keys and flight, over the builder's own free camera (app/camera/cameras.js)
