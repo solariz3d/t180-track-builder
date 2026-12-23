@@ -34,7 +34,14 @@ export function crag(u, y, seed) { const [a, ea] = blocks(u + 0.8 * noise3(u * 0
 // a roof comes away in slabs: the bowls in steps, each with its own sharp rim
 const slabs = (k, n = 5) => { const q = k * n, i = Math.floor(q); return (i + step(0.72, 1, q - i)) / n; };
 
-export function makeShell(THREE, { mouth, depth = mouth.place.opening.depth, na = 230, nd = 165, fresh = null, dark = null, seed = 1, rough = 1, lean = 1.5 }) {
+// The shell is the long one (a sixteenth of a second for the dwellings'), so it is written to be made a row at a time: each `yield` is a place to stop.
+// makeShell runs it through in one go; makeShellInSteps awaits rest() at every stop, so a loader can hand the frame back. The rock is the same either way
+// (the lip, cave/lip.js, is made the same two ways)
+export const whole = (steps) => { let r = steps.next(); while (!r.done) r = steps.next(); return r.value; };
+export async function inSteps(steps, rest) { let r = steps.next(); while (!r.done) { await rest(); r = steps.next(); } return r.value; }
+export function makeShell(THREE, o) { return whole(shellSteps(THREE, o)); }
+export const makeShellInSteps = (THREE, o, rest) => inSteps(shellSteps(THREE, o), rest);
+function* shellSteps(THREE, { mouth, depth = mouth.place.opening.depth, na = 230, nd = 165, fresh = null, dark = null, seed = 1, rough = 1, lean = 1.5 }) {
   const p = mouth.place, o = p.opening, W1 = na + 1, count = W1 * (nd + 1), pos = new Float32Array(count * 3), uv = new Float32Array(count * 2), dent = new Float32Array(count), ix = [];
   const archOf = (h, w, arch, x) => { const t = Math.abs(x) / (w / 2); if (t >= 1) return 0; const k = Math.max(0, (t - (1 - arch)) / arch); return h * Math.sqrt(1 - k * k); };
   const ring = []; // each depth's section at even steps of its own length, so no triangle is a sliver
@@ -45,6 +52,7 @@ export function makeShell(THREE, { mouth, depth = mouth.place.opening.depth, na 
     ring.push({ row, W, H }); }
   const P = (i, j) => ring[j].row[i];
   for (let j = 0; j <= nd; j++) for (let i = 0; i <= na; i++) {
+    if (i === 0) yield;
     const c = P(i, j), a = P(Math.max(0, i - 1), j), b = P(Math.min(na, i + 1), j), e = P(i, Math.max(0, j - 1)), f = P(i, Math.min(nd, j + 1)), T = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], D = [f[0] - e[0], f[1] - e[1], f[2] - e[2]];
     let n = [T[1] * D[2] - T[2] * D[1], T[2] * D[0] - T[0] * D[2], T[0] * D[1] - T[1] * D[0]]; const l = Math.hypot(...n) || 1; n = n.map((v) => v / l); if (n[0] * c[0] + n[1] * (c[1] - ring[j].H * 0.3) + n[2] * (-(depth * 0.5) - c[2]) * -0.2 < 0) n = n.map((v) => -v);   // out of the room
     // how far the rock is set back here: big shells, small ones, the beds on the walls, grain
@@ -63,13 +71,14 @@ export function makeShell(THREE, { mouth, depth = mouth.place.opening.depth, na 
   const inHole = (x, z) => fresh && fresh.hole && fresh.hole(x, z);
   for (let j = 0; j < nd; j++) for (let i = 0; i < na; i++) { const a = j * W1 + i, b = a + 1, c = a + W1, d = c + 1, mx = (pos[3 * a] + pos[3 * d]) / 2, my = (pos[3 * a + 1] + pos[3 * d + 1]) / 2, mz = (pos[3 * a + 2] + pos[3 * d + 2]) / 2; if (my > 20 && inHole(mx, mz)) continue; ix.push(a, b, c, b, d, c); }
   const col = new Float32Array(count * 4);
-  for (let j = 0; j <= nd; j++) for (let i = 0; i <= na; i++) { const k = j * W1 + i; let mean = 0, m = 0; for (let a = -4; a <= 4; a += 2) for (let b = -4; b <= 4; b += 2) { const r = j + a, s = i + b; if (r < 0 || r > nd || s < 0 || s > na) continue; mean += dent[r * W1 + s]; m++; }
+  for (let j = 0; j <= nd; j++) for (let i = 0; i <= na; i++) { if (i === 0) yield; const k = j * W1 + i; let mean = 0, m = 0; for (let a = -4; a <= 4; a += 2) for (let b = -4; b <= 4; b += 2) { const r = j + a, s = i + b; if (r < 0 || r > nd || s < 0 || s > na) continue; mean += dent[r * W1 + s]; m++; }
     const x = pos[3 * k], y = pos[3 * k + 1], z = pos[3 * k + 2], hollow = dent[k] - mean / m, ao = clamp(0.84 - hollow * 0.6, 0.15, 1) * (0.55 + 0.45 * step(0, 3.5, y));
     col.set([ao, fresh ? clamp(fresh.at(x, y, z)) : 0, dark ? clamp(dark(x, y, z, noise3)) : 0, 1], 4 * k); }
   // a flange round the front edge, sloping back behind the land's own face: no sky shows where the two do not quite meet. lean: metres it falls back, more where the land's face does
   const all = (a, more) => { const o = new Float32Array(a.length + more.length); o.set(a); o.set(more, a.length); return o; }, fp = [], fu = [], fc = [];
   for (let i = 0; i <= na; i++) { const x = pos[3 * i], y = pos[3 * i + 1], l = Math.hypot(x, y - 6) || 1, side = i < na / 2 ? 1 : -1, low = y < 6; fp.push(x + (low ? side : x / l) * 8, y + (low ? 0 : (y - 6) / l * 8), pos[3 * i + 2] - lean); fu.push(uv[2 * i] - 8, uv[2 * i + 1]); fc.push(0.12, 0, 1, 1); }
   for (let i = 0; i < na; i++) { const a = count + i, b = a + 1, c = i, d = c + 1; ix.push(a, b, c, b, d, c); }
+  yield;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(all(pos, fp), 3)); g.setAttribute('uv', new THREE.BufferAttribute(all(uv, fu), 2)); g.setAttribute('color', new THREE.BufferAttribute(all(col, fc), 4)); g.setIndex(ix); g.computeVertexNormals();
   // which way the triangles face: into the room
   const N = g.attributes.normal, mid = (nd >> 1) * W1 + (na >> 1); if (N.getY(mid) > 0) { g.index.array.reverse(); g.computeVertexNormals(); }

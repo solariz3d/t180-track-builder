@@ -34,7 +34,7 @@ export async function build(ctx, place, kit) {
   group.add(kit.many(towers.bush, bushes, { tile: 60, shadow: S, wear: { painted: { tint: [0.14, 0.24, 0.07], rust: 0, wear: 0, dust: 0.12, streak: 0, low: [0, 0], twoSided: true, vary: 0.25 } } }));
 
   // ---- the mirrors ----
-  const places = mirrors(), field = makeField({ ctx, kit, shapes: helio, places }); await ctx.breathe();
+  const places = mirrors(), field = await makeField({ ctx, kit, shapes: helio, places }); await ctx.breathe();
   group.add(field.shade);
   if (ctx.cast) { const [x, z] = toWorld(place, 0, 0); ctx.cast([{ x, z, r: 7.5, top: place.y + 150 }, { x, z, r: 11, top: place.y + TOWER.h }]); }
   if (ctx.dropPlant) ctx.dropPlant();

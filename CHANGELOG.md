@@ -30,6 +30,14 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The hub leaves still things alone.** Every frame worked out the place of every object twice, thousands of them, and nearly none ever move. Groups that never move are now passed by, in the hub, the desert and the areas that have nothing moving in them, and the floor's mirror looks only through the cars. The places' clock now runs once every frame; at a high frame rate it used to skip some. `still.js`, `themes/og.js`, `outside/desert.js`, `areas/index.js`
+
+- **Only what changed goes to the graphics card.** The lists of plants, stones and mirrors were sent again every frame, changed or not. Each now goes when it changes. Two long pieces of the solar tower's and the solar farm's loading are cut into slices, so neither holds a frame for long. `hub/garden_wild.js`, `kit/green.js`, `areas/solartower/`, `areas/solarfarm/`
+
+- **The land is drawn after what stands on it.** It was drawn first, so ground that a building then covered had been worked out for nothing, and the land is the dearest thing there is to shade. Where the land and a solid thing are equally far, the solid thing still wins. `outside/landdraw.js`
+
+- **The cliff homes' rock is made a few milliseconds a frame while they load,** where it was made in two long pieces. The rock is the same. `areas/cliffs/`, `areas/cave/rock.js`, `areas/cave/lip.js`
+
 - **The idle cameras have 63 shots, in no fixed order.** There were twelve in one loop, so after two rounds you knew what came next, and only the chosen car was ever shown. The shots now come in five kinds: one car, many cars, the building inside, the hub from outside, and the world with the hub in it. Each cut is drawn under rules (never two wides or two closes in a row, no shot again until most of the others have been), and a car shot can be about any car in the room; the chosen one comes back in at least one of every three, and the choice itself never changes. The next shot is picked early and made ready before its cut: that car's full pictures and lights, or the place's close version. If it is not ready another shot is taken. No outdoor shot is shown until every place outside stands, about a minute after the hub opens, or a place would appear in the middle of one. Every camera is checked against the real shapes of the building, the plants and the nine places. `idleshots.js` (the table), `idleplace.js` (where a camera stands), `idlecam.js` (the picker). Tests: `world-idlecam`, `world-idleshots`, `world-idleclear-hub`, `world-idleclear-land`, `world-solids`.
 
 - **The areas come in without freezing the picture.** One frame of about 0.6 s was the farms painting their leaves in one go, and every area that arrived made every other's shadow picture be drawn again. The leaves are painted in slices, only new pieces are drawn into the shadows, one slice a frame, and two long loops (the solar farm's roadside rows, the mirror field's stones) do the same work in a fraction of the time. `kit/index.js`, `kit/shadow.js`, `areas/farms/`, `areas/solarfarm/layout.js`, `areas/solartower/field.js`.
@@ -159,6 +167,8 @@ All notable changes to this project are recorded here. The format follows
 - **Race mode: the hub lets go of the 3D world while you race.** Once the race is handed to Content Manager and the loading screen covers the hub (after the start lights and the wipe; at once with the racing effects off), the 3D world is closed and its GPU memory given back (about 1.7 GB on the test machine), so the GPU is left to Assetto Corsa. When the race ends, the world is loaded again from disk, the same as when the hub opens: it is back about 1.4 seconds after the hub notices the race has ended, which can itself take up to 3 seconds, and the car's turntable starts again from its first angle. The loading screen stays over the hub until that new world has drawn its first frame, so the way back never shows an empty stage (it used to, for about a second after every race).
 
 ### Fixed
+
+- **Dotted dark lines no longer run across the plain.** Seen from high up, they followed the borders where the land's pieces meet: each piece hangs a small skirt there to hide gaps, and the skirt was drawn over the ground it starts from. The ground now wins, and nearly all of the lines are gone. `outside/landdraw.js`
 
 - **Plants no longer change shape in front of you as you fly away.** Every plant on the map had a full shape and a cheap one, and swapped them in one frame at a set
   distance: the hub's beds and vines some 20 to 30 m outside its wall, the grandstand's tufts at 45 m, the palms and fruit trees at 170 m. From a slow flight out you

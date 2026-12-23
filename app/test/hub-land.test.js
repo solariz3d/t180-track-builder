@@ -104,3 +104,11 @@ test('a file for another grid, a file that is not land, and a place that is no n
   assert.throws(() => land.at(NaN, 0), /finite/);
   assert.throws(() => [...L.shadowField(grid, [NaN, 1, 0], new Float32Array(grid.N ** 2))], /finite/);
 });
+
+test('the land is drawn after the solid things that stand on it, and under the lowest sheet that lies on it', async () => {
+  const THREE = await import('../vendor/three/build/three.webgpu.js'), LD = await import('../home/world/outside/landdraw.js'), mat = new THREE.MeshBasicNodeMaterial();
+  assert.ok(LD.LAND_ORDER > 0 && LD.LAND_ORDER < 0.3, `${LD.LAND_ORDER}`);
+  const d = LD.drawTiles({ land: { tiles: land.tiles.slice(0, 2), meshOf: (t) => land.meshOf(t), at: land.at }, mat, mouthMat: mat, mouths: [] });
+  assert.ok(d.group.children.length >= 2); for (const o of d.group.children) assert.equal(o.renderOrder, LD.LAND_ORDER, o.name);
+  assert.equal(mat.depthFunc, THREE.LessDepth, 'where the land and a solid thing are equally far, the solid thing stays'); d.dispose();
+});

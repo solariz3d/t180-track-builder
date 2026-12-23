@@ -36,6 +36,7 @@ export async function makeThings({ ctx, kit, stuff, rows, S, shapes }) {
     for (const [c, l] of by) both(hut[`d${c}`], null, l, 1, { painted: PAINT.letter }, shadow, 4000); };
   huts(rest, null); huts([...court], S.canopy); huts([{ ...SUB.house, number: 0 }], S.yard);
 
+  await ctx.breathe();   // here and before the plants: the whole of it at once is a frame too long to miss
   // ---- the power yard ----
   const yw = { painted: PAINT.white, concrete: WALL, steel: PAINT.zinc, asphalt: BLACK }, grey = { ...yw, painted: { tint: [0.86, 0.95, 0.94], rust: 0, wear: 0.25, dust: 0.45, streak: 0.5, metal: 0.05 } };
   both(yard.battery, yard.battery_far, CELLS.map((q) => at(q)), 120, yw, S.yard); both(yard.transformer, yard.transformer_far, SUB.transformers.map((q) => at(q)), 170, grey, S.yard);
@@ -79,6 +80,7 @@ export async function makeThings({ ctx, kit, stuff, rows, S, shapes }) {
   // the glove lies on its back, half filled: a palm, four fingers a little apart and bent, a thumb, a knitted cuff
   { const finger = (x, z, l, r, turn, up) => new THREE.CapsuleGeometry(r, l, 3, 8).rotateX(Math.PI / 2).translate(0, 0, -l / 2).rotateX(up).rotateY(turn).translate(x, 0.022, z), hide = [new THREE.SphereGeometry(1, 14, 10).scale(0.056, 0.024, 0.066).translate(0, 0.02, 0), finger(-0.038, -0.045, 0.058, 0.0115, 0.2, 0.12), finger(-0.013, -0.055, 0.07, 0.0125, 0.05, 0.3), finger(0.013, -0.053, 0.066, 0.0125, -0.08, 0.22), finger(0.038, -0.043, 0.05, 0.0115, -0.3, 0.05), finger(0.046, 0.022, 0.055, 0.014, -0.85, 0.1)].map((geometry) => ({ geometry: geo(geometry), surface: 'painted' }));
     const { x, z, y } = LEFT.glove; add(kit.one(partOf('glove', laid([...hide, { geometry: geo(new THREE.CylinderGeometry(0.043, 0.047, 0.07, 14, 1, true).rotateX(Math.PI / 2).scale(1, 0.5, 1).translate(0, 0.022, 0.085)), surface: 'cuff' }], -0.004)), { at: [x, land(x, z) + y, z], yaw: 0.9, shadow: S.glove, wear: { painted: { tint: [1.25, 0.86, 0.42], rust: 0, wear: 0.1, dust: 0.35, low: [0, 0], rough: 0.2 }, cuff: { as: 'painted', tint: [0.16, 0.2, 0.3], rust: 0, wear: 0, dust: 0.3, low: [0, 0], rough: 0.2 } } })); }
+  await ctx.breathe();
   // every plant here is one shape whose blades and leaves thin with the distance by the kit's one rule (green.js). A tile of them is put away past its reach and
   // AWAY more; over the last of that each plant draws into the ground, and the tile goes only when the nearest of it has
   const P = plants(THREE, geos), leaves = new Map(), leafTo = (reach) => { if (!leaves.has(reach)) { const m = foliage(ctx, stuff); m.positionNode = thinLeavesTo(reach + AWAY); leaves.set(reach, m); } return leaves.get(reach); };
