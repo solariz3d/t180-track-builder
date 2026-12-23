@@ -39,8 +39,9 @@ export function makeField({ ctx, kit, shapes, places }) {
     return light.lit(alb, N, P).add(alb.mul(vec3(0.60, 0.42, 0.31)).mul(E).mul(float(0.5).sub(N.y.mul(0.5))).mul(smoothstep(-2, 9, P.y).mul(0.45).add(0.5))); };
   const back = (N, P, p, id, slab) => { const cell = vec2(p.x.div(MIRROR.w).add(0.5).mul(7), p.y.div(MIRROR.h).add(0.5).mul(5)), f = floor(cell), q = fract(cell), h = hash(f.x.add(f.y.mul(7)).add(id.mul(35)).add(3));
     const e = q.x.min(float(1).sub(q.x)).mul(MIRROR.w / 7).min(q.y.min(float(1).sub(q.y)).mul(MIRROR.h / 5)), far = length(P.sub(cameraPosition)), close = smoothstep(190, 40, far);   // e: metres from the pan's rim
-    const blot = mx_noise_float(vec3(p.mul(0.5), id.mul(3.1))), grain = mx_noise_float(vec3(p.mul(5), id)).mul(close);
-    const run = smoothstep(0.08, 0.55, mx_noise_float(vec3(p.x.mul(4.6), p.y.mul(0.28), id.mul(1.7)))).mul(q.y.mul(0.6).add(0.4)), dust = smoothstep(0.34, 0.0, q.y).mul(0.36).add(smoothstep(0.05, 0.6, blot).mul(0.16)).add(0.02);
+    // every mirror's dirt is its own: taken from a different spot of the noise, and some have been out in far more weather than others
+    const own = vec2(hash(id.add(11)), hash(id.add(5003))).mul(300), foul = hash(id.add(9001)), blot = mx_noise_float(vec3(p.mul(0.5).add(own), 3)), grain = mx_noise_float(vec3(p.mul(5), id)).mul(close);
+    const run = smoothstep(0.08, 0.55, mx_noise_float(vec3(p.x.mul(4.6).add(own.x), p.y.mul(0.28).add(own.y), 7))).mul(q.y.mul(0.6).add(0.4)).mul(foul.mul(1.5).add(0.3)), dust = smoothstep(0.34, 0.0, q.y).mul(0.36).mul(foul.mul(0.9).add(0.45)).add(smoothstep(0.05, 0.6, blot).mul(0.24)).add(0.02);
     let alb = mix(vec3(0.405, 0.43, 0.45), vec3(0.475, 0.50, 0.515), h).mul(blot.mul(0.06).add(grain.mul(0.03)).add(1)); alb = mix(alb, vec3(0.56, 0.385, 0.265), dust).mul(float(1).sub(run.mul(0.34)));
     alb = alb.mul(mix(float(1), smoothstep(0.03, 0.16, e).mul(0.26).add(0.74), close.mul(0.7).add(0.3))); alb = mix(alb, vec3(0.62, 0.61, 0.585), smoothstep(0.075, 0.05, e).mul(close).mul(0.6)).mul(mix(float(0.93), smoothstep(0.012, 0.034, e).mul(0.6).add(0.4), close));
     // on the slab, the trusses and the tube that a far one has no shape for

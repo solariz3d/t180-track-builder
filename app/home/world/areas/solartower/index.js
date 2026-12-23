@@ -28,7 +28,7 @@ export async function build(ctx, place, kit) {
   { const { Fn, vec3, positionWorld, normalWorld, normalize, reflect, cameraPosition, smoothstep, hash, floor } = ctx.TSL, L = ctx.light;
     pane.colorNode = Fn(() => { const P = positionWorld, R = reflect(normalize(P.sub(cameraPosition)), normalize(normalWorld)), on = hash(floor(P.y.div(7.6))).mul(0.6).add(0.4); return L.fog(L.skyOf(vec3(R.x, R.y.abs(), R.z)).mul(0.35).add(0.01).add(vec3(1, 0.72, 0.4).mul(1.6).mul(on).mul(smoothstep(0.3, 0.8, L.U.night))), P); })(); }
   for (const q of towers.tower_glass.prims) { const m = new THREE.Mesh(q.geometry, pane); m.name = 'tower-lift-glass'; group.add(m); }
-  const block = await makeBlock({ ctx, kit, shadow: S, tower: towers, pane }); group.add(block.group); await ctx.breathe();
+  const block = await makeBlock({ ctx, kit, shadow: S, tower: towers, pane, wp, tuft: helio.tuft, tuftFar: helio.tuft_far }); group.add(block.group); await ctx.breathe();
   // the terrace's planting: a trough all the way round, thick, some of it over the lip
   const bushes = []; for (let i = 0; i < 78; i++) { const a = i / 78 * 2 * Math.PI, k = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1, r = 11.3 + (k - 0.4) * 0.9; bushes.push({ x: r * Math.cos(a), y: 147.65 - (k > 0.75 ? 0.7 : 0), z: r * Math.sin(a), yaw: i * 2.4, scale: 0.75 + k * 0.7 + (k > 0.75 ? 0.3 : 0) }); }
   group.add(kit.many(towers.bush, bushes, { tile: 60, shadow: S, wear: { painted: { tint: [0.14, 0.24, 0.07], rust: 0, wear: 0, dust: 0.12, streak: 0, low: [0, 0], twoSided: true, vary: 0.25 } } }));

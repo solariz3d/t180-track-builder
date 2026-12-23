@@ -10,13 +10,18 @@ test('the small things keep off ground that is taken, and clear of the hub', () 
   const free = (x, z) => Math.abs(z) > 12, l = list(), s = G.sites({ list: l, keep: 90, stands: free });
   // what the scatter placed itself was checked against the land there; what is added here must ask again
   const given = new Set([...l.creosote, ...l.boulder, ...l.joshua].map(([x, z]) => `${x},${z}`)); let added = 0;
-  for (const rows of Object.values(s)) for (const r of rows) { if (given.has(`${r.x},${r.z}`)) continue; added++; assert.ok(free(r.x, r.z) && Math.hypot(r.x, r.z) >= 68, `${r.x}, ${r.z}`); }
+  for (const rows of Object.values(s)) for (const r of rows) { if (given.has(`${r.x},${r.z}`)) continue; added++; assert.ok(free(r.x, r.z) && Math.hypot(r.x, r.z) >= 58 + G.CLEAR, `${r.x}, ${r.z}`); }
   assert.ok(added > 5000, `${added} were added`);
 });
 
 test('nothing wild stands in or against the building, however many cars it holds', async () => {
   const Z = await import('../home/world/hub/sizes.js'), l = list();
   for (const n of [1, 14, 24, 40]) { const r1 = Z.hubSizes(n).lower.r1, s = G.sites({ list: l, inner: r1 + G.CLEAR }); for (const [k, rows] of Object.entries(s)) for (const r of rows) assert.ok(Math.hypot(r.x, r.z) >= r1 + G.CLEAR, `${n} cars: ${k} at ${Math.hypot(r.x, r.z)}`); }
+});
+
+test('the green round the building thins from the wall to the sand', async () => {
+  const Z = await import('../home/world/hub/sizes.js'), l = list();
+  for (const n of [1, 14, 40]) { const inner = Z.hubSizes(n).lower.r1 + G.CLEAR, s = G.sites({ list: l, inner }), band = [0, 0, 0]; for (const k of ['creosote', 'bursage', 'grass']) for (const r of s[k]) { const d = Math.hypot(r.x, r.z) - inner; if (d < 21) band[Math.floor(d / 7)] += r.w * r.h; } assert.ok(band[0] > 2 * band[1] && band[1] > 0 && band[2] > 0, `${n} cars: ${band.map((b) => b.toFixed(1))}`); }
 });
 
 test('the same seed grows the same desert', () => { const a = G.sites({ list: list() }), b = G.sites({ list: list() }); assert.deepEqual(a, b); });
