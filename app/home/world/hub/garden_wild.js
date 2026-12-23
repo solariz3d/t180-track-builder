@@ -19,7 +19,7 @@ import { rng, tilesOf } from '../outside/scatter.js';
 import { grainOf } from '../kit/surface.js';
 import { leafed, plantsOf, thinLeaves, leavesAt, FULL } from '../kit/green.js';
 import { sites, atlas, scrubShape, joshuaShape, rockShape } from './garden_wild_grow.js';
-const { Fn, float, vec2, vec3, uv, texture, attribute, positionWorld, positionLocal, positionGeometry, cameraPosition, normalWorld, normalWorldGeometry, normalize, dot, abs, length, smoothstep, mix, pow, select } = TSL;
+const { Fn, float, vec2, vec3, uv, texture, attribute, positionWorld, positionLocal, positionGeometry, cameraPosition, normalWorld, normalLocal, normalWorldGeometry, transformNormal, referenceAttribute, normalize, dot, abs, length, smoothstep, mix, pow, select } = TSL;
 
 export const NEAR = 175, BLEND = 22, STEP = 12, CELL = 48, SHADE = 480;   // m: the full plants' reach; how long the change takes; how far the eye goes before they are gathered again; the side of the squares they are looked up by; how far off a large one still has its shade, without which it would float
 export const GREEN = 300;   // m: how far a plant has a mesh of its own with every leaf to hand; past it its far tile draws what the rule leaves of it
@@ -34,7 +34,11 @@ export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, ligh
   const seat = attribute('aSeat', 'vec4'), off = length(seat.xyz.sub(cameraPosition)), nearK = smoothstep(NEAR, NEAR - BLEND, off);
   const dress = (m, near) => { m.alphaToCoverage = true; if (!near) m.positionNode = Fn(() => select(off.lessThan(NEAR - BLEND), vec3(0, -1e5, 0), positionLocal))(); return near ? nearK : float(1).sub(nearK); };
   // a plant: thinned by the rule in both; inside GREEN the tile's one folds away, outside it the plant's own does. Never both, never neither, and no fade
-  const grown = (m, near) => { m.alphaToCoverage = true; m.positionNode = Fn(() => select(near ? off.greaterThanEqual(GREEN) : off.lessThan(GREEN), vec3(0, -1e5, 0), thinLeaves()))(); return float(1); };
+  // One shader for every tile. three counts the names of a shape's attributes, not its buffers, and a leafed shape has more than the seven it allows: it then writes
+  // the count of each mesh's matrices into a shader of that mesh's own, some 120 of them, built and compiled one by one. So the matrices are taken here, as three
+  // itself takes them for a shape with fewer names, each mesh's own list read as an attribute. A leafed shape with them is four buffers and fifteen attributes
+  const stood = (m) => { const rest = m.setupPosition; m.setupPosition = (builder) => { const M = referenceAttribute('instanceMatrix', 'mat4'); positionLocal.assign(M.mul(positionLocal).xyz); normalLocal.assign(transformNormal(normalLocal, M)); return rest.call(m, { object: {}, geometry: builder.geometry }); }; };
+  const grown = (m, near) => { stood(m); m.alphaToCoverage = true; m.positionNode = Fn(() => select(near ? off.greaterThanEqual(GREEN) : off.lessThan(GREEN), vec3(0, -1e5, 0), thinLeaves()))(); return float(1); };
 
   // ---- leaf, twig and blade: cut from the picture, lit as one round bush, darker inside, warm where the sun comes through ----
   const leafMat = (near) => { const m = basic(), k = grown(m, near), q = uv(), solid = q.x.lessThan(0); m.side = THREE.DoubleSide; m.name = near ? 'wild-green-near' : 'wild-green-far';
