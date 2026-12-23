@@ -13,6 +13,7 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import * as og from './og.js';
+import { grainOf } from '../kit/surface.js';
 import { buildDesert } from '../outside/desert.js';   // the world round the hub
 import { hubSizes } from '../hub/sizes.js';
 import * as shell from '../hub/shell.js';
@@ -37,6 +38,10 @@ export async function build(ctx) {
   const room = new THREE.Group(); room.name = 'hub-room'; scene.add(room);
   const sun = createSun(ctx, S), mats = createMaterials(sun), parts = {};
   ctx.cleanup(() => sun.dispose());
+  // a real slab's grain on the cast concrete in the open: a scanned picture, on hand before anything is drawn
+  const kitDir = new URL('../assets/kit/', import.meta.url), scan = await ctx.timed('the concrete\'s grain', async () => { const r = await fetch(new URL('surfaces.json', kitDir)); if (!r.ok) throw new Error(`surfaces.json answered ${r.status}`);
+    const g = grainOf({ base: kitDir, table: await r.json(), name: 'concrete' }); await g.ready; return g; });
+  ctx.cleanup(() => scan.dispose()); mats.scan = { concrete: scan.at };
 
   // ---- the building ----
   for (const [name, part] of Object.entries({ shell, roof, roads })) { const p = parts[name] = part.build(ctx, S, mats); scene.add(p.group); ctx.cleanup(() => { p.group.removeFromParent(); p.dispose(); }); }
@@ -74,7 +79,7 @@ export async function build(ctx) {
   let view = null; const P = S.spiral;
   W.solar = { view: (m) => { view = m || null; }, clock: sun.clock, rebake: sun.rebake, sky: sun.info, sunTo: sun.sunTo, digest: sun.digest,
     // round: the open side is `edge` on every bearing; half is the same figure, for whatever still reads the old name. gate: its bearing (rad)
-    info: () => ({ round: true, rr: +rr.toFixed(2), half: +edge.toFixed(2), edge: +edge.toFixed(2), gate: S.gate.a, bays: bays.map((a) => +a.toFixed(4)), openR: S.openR, cols: S.columns.length, helix: P.wallR,
+    info: () => ({ round: true, rr: +rr.toFixed(2), half: +edge.toFixed(2), edge: +edge.toFixed(2), gate: S.gate.a, cols: S.ribs.filter((r) => r.on.length).map((r) => +r.a.toFixed(4)), bays: bays.map((a) => +a.toFixed(4)), openR: S.openR, columns: S.columns.length, helix: P.wallR,
       ramp: { rc: P.rc, rin: P.r0, rout: P.r1, lane: P.width, grade: +(100 * P.grade).toFixed(2), a0: P.a0, a1: P.a1, rise: S.deckY, turns: 1 }, leaves: green.info.leaves, bayVis: sun.bayVis(), sky: sun.info() }) };
   const place = () => {
     sun.keep();

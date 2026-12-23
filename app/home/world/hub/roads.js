@@ -4,32 +4,25 @@
 //
 // The shape is roads_shape.js's (no three.js, held by app/test/hub-roads.test.js). This file gives it its surfaces. The lanes lie AT the floor's height (0), so
 // a car rolls from a bay on to the loop with no edge; where the floor is drawn under them the depth offset below lets the lane win.
-// THE LIGHT: under the ceiling, the room's (mats.sun.lightOf and its air); in the open (the path outside, the top of the spiral) the sky's and the sun's own.
-// One surface passes from one to the other, so the two are mixed by place (openness, below), never switched.
+// THE LIGHT is the one that is right anywhere (mats.sun.lightOf and its air): one surface runs from the desert through the room to the roof.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { roadShape, FALL } from './roads_shape.js';
-const { Fn, float, vec2, vec3, uv, attribute, positionWorld, abs, fract, floor, length, smoothstep, mix, hash, mx_noise_float, max, min, dot, fwidth, step } = TSL;
+const { Fn, float, vec2, vec3, uv, attribute, positionWorld, abs, fract, floor, length, smoothstep, mix, hash, mx_noise_float, max, min, fwidth, step } = TSL;
 
-const SUN_I = 4.0, SKY = 2.4;                    // the sun on a face square to it (sun.js SUN_I); the open sky beside the room's own light
 const EARTH = [0.47, 0.30, 0.20];                // the track in the desert, which the path turns into
 const LAMP = [1.0, 0.78, 0.5];                   // the lit line on the spiral's walls
 const line = (x, w, f) => { const h = max(f, 1e-5).mul(0.5); return min(x.add(h), w).sub(max(x.sub(h), -w)).max(0).div(h.mul(2)).min(1); };   // a line half w wide at x, filtered over its pixel
 
 export function build(ctx, S, mats) {
-  const group = new THREE.Group(), { toSun, sunCol, uAmb, uDay, haze, concrete, basic } = mats, { lightOf, air, facing } = mats.sun, shape = roadShape(S), made = [];
+  const group = new THREE.Group(), { uDay, haze, concrete, basic } = mats, { lightOf, air, facing } = mats.sun, shape = roadShape(S), made = [];
   group.name = 'hub-roads';
   const add = (name, m, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(m.nor, 3));
     if (m.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(m.uv, 2)); if (m.lane) g.setAttribute('lane', new THREE.Float32BufferAttribute(m.lane, 4)); g.setIndex(m.idx);
     const o = new THREE.Mesh(g, mat); o.name = 'hub-roads-' + name; group.add(o); made.push(g, mat); return o; };
 
   // ---- the light ----
-  const outside = (P) => smoothstep(S.edge - 4, S.lower.r1 + 2, length(P.xz)), above = (P) => smoothstep(S.ceil - 3.2, S.deckY, P.y);   // past the pillars; up through the opening
-  const lit = (alb) => Fn(() => { const P = positionWorld, N = facing(P), a = alb(P, N), o = max(outside(P), above(P));
-    const sky = vec3(0.9, 0.96, 1.06).mul(uAmb).mul(SKY).mul(N.y.mul(0.3).add(0.7)), warm = sunCol.mul(vec3(0.95, 0.72, 0.52)).mul(max(toSun.y, 0)).mul(N.y.mul(-0.5).add(0.5)).mul(0.6);
-    const open = a.mul(sky.add(warm).add(sunCol.mul(SUN_I).mul(dot(N, toSun).max(0))));
-    const room = lightOf(a, P, N).add(0);
-    return haze(mix(room, open, o), P).add(air(P).mul(float(1).sub(outside(P)))); })();
+  const lit = (alb) => Fn(() => { const P = positionWorld, N = facing(P), a = alb(P, N); return haze(lightOf(a, P, N), P).add(air(P)); })();
   const mat = (alb, glow = null) => { const m = basic(); m.colorNode = glow ? lit(alb).add(Fn(() => glow(positionWorld))()) : lit(alb); return m; };
 
   // ---- the lanes: fine dark concrete, floated smooth; a joint every 6 m, two worn wheel lines, a pale edge line. Outside it gathers sand until, where it

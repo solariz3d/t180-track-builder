@@ -1,9 +1,8 @@
 // app/home/world/hub/roof.js: THE OPEN ROOF AND THE UPPER RING. The deck with its painted bays and lane, the planter wall and rail round the opening over
 // the spiral, the solar panels fanned over that opening, the ring that stands over the bays on its own even pillars, and the terrace outside it.
 //
-//   build(ctx, S, mats) -> { group, footprints, dispose, troughs, sunOn, look, info }        (the contract is sizes.js's)
+//   build(ctx, S, mats) -> { group, footprints, dispose, troughs, look, info }        (the contract is sizes.js's)
 //     troughs      where the green goes: { name, r0, r1, y, arcs: null | [[a0, a1], ...] } (soil level y; arcs: the parts that are planted, null all round)
-//     sunOn(P)     a node: 0..1, whether the point P is in the sun past the ring, its pillars and the panels
 //     look         roof_light.js roofLight: the light above the slab, for whatever else stands up here or outside
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
@@ -140,5 +139,5 @@ export function build(ctx, S, mats) {
   const footprints = [{ kind: 'ring', r0: R.r0, r1: R.r1, y0: R.y0, y1: R.y0 + R.h }, ...plan.pillars.map((a) => ({ kind: 'box', x: R.pillarR * Math.cos(a), z: R.pillarR * Math.sin(a), hr: 0.8, ht: 0.25, a, y0: deckY, y1: R.y0 })),
     ...V.angles.map((a) => ({ kind: 'panel', a, r0: V.r0, r1: V.r1, half: TAU / V.n * V.cover / 2, y0: V.y, y1: V.y + V.tilt }))];
   const dispose = () => { const seen = new Set(); group.traverse((o) => { if (!o.isMesh) return; for (const x of [o.geometry, o.material]) if (!seen.has(x)) { seen.add(x); x.dispose(); } if (o.isInstancedMesh) o.dispose(); }); };
-  return { group, footprints, dispose, troughs, sunOn: look.sunOn, look, info: { pillars: plan.pillars.length, bays: rows.map((w) => w.open.length), panels: V.n, posts: plan.posts.length, beds: plan.beds.length } };
+  return { group, footprints, dispose, troughs, look, info: { pillars: plan.pillars.length, bays: rows.map((w) => w.open.length), panels: V.n, posts: plan.posts.length, beds: plan.beds.length } };
 }

@@ -25,6 +25,7 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import '../themes/daylight.js';      // self.T180Daylight
 import { skyAt, keyAt, MOON } from '../outside/sky.js';
+import { HAZE_H, HAZE } from '../outside/desert.js';   // the land's own air, so the building fades no faster than the sand it stands on
 import { makeSunShadow } from './sun_shadow.js';
 const { Fn, Loop, uniform, float, vec2, vec3, vec4, uv, cameraPosition, normalize, normalWorld, positionWorld, positionWorldDirection, dot, length, sqrt,
   smoothstep, mix, pow, texture, exp, max, min, select, screenCoordinate, interleavedGradientNoise, step, cos, sin } = TSL;
@@ -111,7 +112,7 @@ export function createSun(ctx, S) {
   // HAZE: the room's part of the way fades toward a pale air, the rest toward the horizon's colour as the desert's own does (outside/desert.js fog)
   const hazeCol = vec3(0.16, 0.165, 0.175).mul(uHaze);
   const horizon = (d) => mix(vec3(uHor), vec3(uHorSun), pow(dot(d, vec3(uSky)).mul(0.5).add(0.5), float(4))).add(vec3(0.05, 0.035, 0.03).mul(uNight).mul(exp(d.y.max(0).mul(-14))));
-  const haze = (col, P) => { const v = P.sub(cameraPosition), L = length(v), t = inRoom(P), room = t.y.sub(t.x).mul(L), hK = exp(max(P.y, cameraPosition.y).max(0).mul(-1 / 260));
+  const haze = (col, P) => { const v = P.sub(cameraPosition), L = length(v), t = inRoom(P), room = t.y.sub(t.x).mul(L), hK = exp(max(P.y, cameraPosition.y).max(0).mul(-1 / HAZE_H)).mul(HAZE);
     return mix(mix(col, hazeCol, float(1).sub(exp(room.mul(-HAZE_K)))), horizon(v.div(L.max(1e-3))).mul(0.94), float(1).sub(exp(L.sub(room).mul(hK).mul(float(uFog).negate())))); };
   const shade = (alb, withAir = true) => Fn(() => { const P = positionWorld, Nn = facing(P), c = haze(lightOf(alb(P, Nn), P, Nn), P); return withAir ? c.add(air(P)) : c; })();
 

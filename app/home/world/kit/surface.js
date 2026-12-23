@@ -62,6 +62,14 @@ function pending(srgb, fill, format) {
   t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
 
+// one scan's colour over its own mean, near 1, for a surface that has its own colour: { at(uv in metres) -> vec3, ready, dispose() }. at() reads 1 until ready
+export function grainOf({ base, table, name }) {
+  const info = table[name]; if (!info) throw new Error(`kit: surfaces.json has no ${name}`);
+  const t = pending(true, new Uint8Array(16), BC.bc7), on = TSL.uniform(0);
+  const ready = fetchDds(new URL(`${name}_c.dds`, base), true).then((d) => { t.mipmaps = d.mips; t.image = { width: d.w, height: d.h }; t.format = d.format; t.dispose(); t.needsUpdate = true; on.value = 1; });
+  return { at: (q) => mix(vec3(1), texture(t, q.div(info.size)).rgb.div(vec3(...info.mean)), on), ready, dispose: () => t.dispose() };
+}
+
 export function makeSurfaces({ base, table, light }) {
   const pics = new Map(), mats = new Map(), waits = []; let bytes = 0;
   const pic = (name) => {
