@@ -46,7 +46,7 @@ export function build(ctx, S, mats) {
   // ---- outside: old tar that breaks up the further out it is, on the packed earth it was laid over, and the land's own sand over both (roads_surface.js) ----
   const look = openRoads(), out = basic(), JOINT = S.gate.r1 + 3; made.push(look); out.transparent = true; out.depthWrite = false; out.polygonOffset = true; out.polygonOffsetFactor = -1; out.polygonOffsetUnits = -4;
   out.colorNode = Fn(() => { const P = positionWorld, N = facing(P), q = attribute('lane', 'vec4'), r = length(P.xz), at = { P, N, v: q.y, s: q.z, half: S.gate.pathHalf };
-    const T = look.look({ ...at, paved: true, end: smoothstep(JOINT + 14, S.flatR - 22, r).mul(0.98).add(0.02) }), D = look.look({ ...at, paved: false }), seam = smoothstep(0.06, 0.02, abs(r.sub(JOINT + 0.6))).mul(0.7), t = T.alpha, d = D.alpha.mul(float(1).sub(t)), all = t.add(d);
+    const T = look.look({ ...at, paved: true, end: smoothstep(JOINT + 24, S.flatR - 24, r).mul(0.98).add(0.02) }), D = look.look({ ...at, paved: false }), seam = smoothstep(0.06, 0.02, abs(r.sub(JOINT + 0.6))).mul(0.7), t = T.alpha, d = D.alpha.mul(float(1).sub(t)), all = t.add(d);
     const alb = T.alb.mul(t).add(D.alb.mul(d)).div(all.max(1e-3)).mul(float(1).sub(seam)), n = TSL.normalize(mix(D.N, T.N, t)); return TSL.vec4(haze(lightOf(alb, P, n), P).add(air(P)), all); })();
   // the one surface in two draws: every triangle past the joint is the outside's
   const far = [], home = [], D = shape.drive, rOf = (i) => Math.hypot(D.pos[3 * i], D.pos[3 * i + 2]); for (let i = 0; i < D.idx.length; i += 3) { const t = D.idx.slice(i, i + 3); (t.every((k) => rOf(k) > JOINT) ? far : home).push(...t); }

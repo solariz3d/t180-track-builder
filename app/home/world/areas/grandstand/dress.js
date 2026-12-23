@@ -6,6 +6,7 @@
 //     .inWorld(object)      hangs something made in the world's own metres (the kit's shadow on the land) in the area's turned group
 //     .world(x, y, z)       a point of the area in the world
 //     .lamps(list)          the kit's lamp list from the area's own metres
+//   farLamps(ctx, object, lamps)   lights a far copy with the place's lamps -> dispose
 //   grains(names)           the kit's scans over their own mean, by name
 //   areaPoint(ctx, place)   .point(P) a world point in the area's own metres, .turn(d) a direction, both TSL
 //   standWear(ctx, place, kit, G)   the stand's own surfaces, which know where along it they are, so no bay is another's twin: .on(object, S) puts them on what is
@@ -55,6 +56,16 @@ export function placer(ctx, place, kit, group) {
     inWorld: (o) => { back.add(o); return o; }, lamps: (list) => list.map(({ at, ...l }) => ({ at: world(...at), ...l })) };
 }
 
+// the same lamps on a place's far copy, which has no shadow to carry them: a stand lit after dark is seen from the hub, kilometres before its near one is built.
+// Falls off as kit/shadow.js's lampsOn does, so nothing jumps at the swap. lamps: as placer's lamps() gives them. Gives back its dispose
+export function farLamps(ctx, object, lamps) {
+  const { Fn, vec3, float, dot, length, smoothstep, normalize, positionWorld, normalWorld } = ctx.TSL, L = ctx.light, made = new Map();
+  const glow = Fn(() => { const P = positionWorld, N = normalize(normalWorld); let sum = vec3(0); for (const l of lamps) { const v = vec3(...l.at).sub(P), d = length(v), k = smoothstep(l.reach, 0, d); sum = sum.add(vec3(...l.colour).mul(l.power).mul(k.mul(k)).mul(dot(N, v.div(d.max(0.01))).mul(0.8).add(0.2).max(0)).div(d.mul(d).mul(0.06).add(1))); }
+    return sum.mul(smoothstep(0.35, 0.8, L.U.night)).mul(vec3(0.26, 0.17, 0.105)).mul(float(1).sub(L.haze(P))); });
+  const lit = (b) => { if (!made.has(b)) { const m = plain(ctx, b.colorNode.add(glow())); m.side = b.side; if (b.maskNode) m.maskNode = b.maskNode; made.set(b, m); } return made.get(b); };
+  object.traverse((m) => { if (m.isMesh && m.material.colorNode && !m.userData.noShadow) m.material = lit(m.material); }); return () => made.forEach((m) => m.dispose());
+}
+
 const SCANS = new URL('../../assets/kit/', import.meta.url);
 export async function grains(names) {
   const r = await fetch(new URL('surfaces.json', SCANS)); if (!r.ok) throw new Error(`the scans' table answered ${r.status}`); const table = await r.json(), out = {};
@@ -71,6 +82,8 @@ export function standWear(ctx, place, kit, G) {
   const to = areaPoint(ctx, place), A = to.point(P), N = normalize(normalWorld), M = attribute('color', 'vec4'), lum = (c) => dot(c, vec3(1 / 3)), DUST = vec3(0.60, 0.36, 0.22);
   const n = (x, y, z) => mx_noise_float(vec3(x, y, z)), rnd = (x, y) => fract(sin(x.mul(12.9898).add(y.mul(78.233))).mul(43758.5453));
   const wide = fwidth(A.x).max(fwidth(A.y)).max(fwidth(A.z)), fine = (f) => smoothstep(0.7, 0.25, wide.mul(f)), wall = smoothstep(0.7, 0.4, N.y.abs());
+  // far off no plank or bed is seen for itself: the rows settle to the one tone weather gives them all. And a seat is open to the sky before it, whatever its corners say
+  const away = P.sub(TSL.cameraPosition).length(), settled = smoothstep(150, 620, away).mul(0.9), open = M.r.mul(0.65).add(0.35);
   const lit = (alb, nor, rough, S, ao = M.r) => { const c = K.lit({ P, N: nor, alb, rough: float(rough), ao, shadow: S ? S.at(P, N) : float(1) }); return K.fog(S ? c.add(S.lampsOn(P, nor, K.U).mul(alb)) : c, P); };
   // where on the rows a point is: its tier, its row in the tier, how far back on the tread (0 the front edge, 1 the next riser), metres from its bay's middle, its bay
   const tier = select(A.z.greaterThan(ROWS[1].z + 0.05), float(0), select(A.z.greaterThan(ROWS[2].z + 0.05), float(1), float(2))), z0 = select(tier.lessThan(0.5), float(ROWS[0].z), select(tier.lessThan(1.5), float(ROWS[1].z), float(ROWS[2].z)));
@@ -87,8 +100,8 @@ export function standWear(ctx, place, kit, G) {
     // the cut face of a step is rougher and darker than its top; the tops are trodden pale beside the stairs, and dust lies at the back of every tread that is not walked
     c = c.mul(mix(float(1), n(A.x.mul(2.6), A.y.mul(1.1), A.z).mul(0.35).mul(fine(2.6)).add(0.8), wall)); c = mix(c, vec3(0.60, 0.44, 0.33).mul(lum(g).mul(0.35).add(0.65)), way.mul(float(1).sub(wall.mul(0.5))).mul(0.6));
     const lies = smoothstep(0.42, 0.62, back.add(small.mul(0.35)).add(slow.mul(0.5)).sub(way.mul(0.35))).mul(float(1).sub(wall)); c = mix(c, DUST.mul(lum(G.sand.at(q.mul(1.2)))), lies.mul(0.85));
-    c = c.mul(mix(vec3(1), vec3(0.36, 0.34, 0.34), wet.mul(0.9)));
-    return plain(ctx, lit(c, N, 0.93, S)); };
+    c = mix(c.mul(mix(vec3(1), vec3(0.36, 0.34, 0.34), wet.mul(0.9))), vec3(0.42, 0.325, 0.265).mul(slow.mul(0.16).add(1)), settled);
+    return plain(ctx, lit(c, N, 0.93, S, open)); };
 
   const planks = (S) => {
     const px = bx.add(6.3).div(4.2), k = floor(px), id = bay.mul(3).add(k), r1 = rnd(id, row.add(tier.mul(41))), r2 = rnd(row.add(tier.mul(41)).add(7), id), r3 = rnd(id.add(31), row.mul(3)), lot = rnd(bay.add(floor(row.div(7)).mul(37)), tier.add(3)), lot2 = rnd(bay.mul(5).add(k), floor(row.div(4)).add(tier.mul(13)));
@@ -99,9 +112,9 @@ export function standWear(ctx, place, kit, G) {
     const along = A.x, over = A.z.add(A.y), g = G.timber.at(vec2(over.add(r1.mul(1.7)), along.add(r2.mul(1.9))).mul(1.25)), check = smoothstep(0.09, 0.03, abs(n(along.mul(0.9), over.mul(17), r1.mul(50)))).mul(fine(17)).mul(smoothstep(-0.1, 0.3, n(along.mul(0.5), over.mul(3), r2.mul(40))));
     c = c.mul(mix(vec3(1), vec3(lum(g)), 0.8)).mul(float(1).sub(check.mul(0.6)));
     const end = fract(px).sub(0.5).abs().mul(-4.2).add(2.1), nail = smoothstep(0.05, 0.02, vec2(end.sub(0.16), abs(back.mul(0.9).sub(0.21)).sub(0.1)).length()).mul(fine(12)), bleed = smoothstep(0.16, 0.03, abs(end.sub(0.16))).mul(smoothstep(0.1, 0.4, small.add(r3.sub(0.5)))).mul(fine(4)); c = mix(c, vec3(0.17, 0.08, 0.045), nail.max(bleed.mul(0.45)));
-    const sat = smoothstep(0.1, 0.45, small.add(way.mul(0.5)).sub(0.1)).mul(0.2), blown = smoothstep(0.15, 0.5, n(A.x.mul(0.6), up.mul(1.3), 12).add(slow.mul(0.6)).add(small.mul(0.4))); c = mix(c.mul(sat.add(1)), DUST, blown.mul(0.55).mul(smoothstep(0.6, 0.9, N.y))); c = c.mul(mix(vec3(1), vec3(0.5, 0.47, 0.45), wet.mul(0.7)));
+    const sat = smoothstep(0.1, 0.45, small.add(way.mul(0.5)).sub(0.1)).mul(0.2), blown = smoothstep(0.15, 0.5, n(A.x.mul(0.6), up.mul(1.3), 12).add(slow.mul(0.6)).add(small.mul(0.4))); c = mix(c.mul(sat.add(1)), DUST, blown.mul(0.55).mul(smoothstep(0.6, 0.9, N.y))); c = mix(c.mul(mix(vec3(1), vec3(0.5, 0.47, 0.45), wet.mul(0.7))), vec3(0.41, 0.375, 0.33).mul(slow.mul(0.16).add(1)), settled);
     // the gaps: one lost now and then, more together where a lot was pulled up and never put back
-    const m = plain(ctx, lit(c, N, 0.8, S)); m.maskNode = r3.greaterThan(select(lot.greaterThan(0.955), float(0.72), float(0.022))); return m; };
+    const m = plain(ctx, lit(c, N, 0.8, S, open)); m.maskNode = r3.greaterThan(select(lot.greaterThan(0.955), float(0.72), float(0.022))); return m; };
 
   // the undersides: the kit's cast boards, each pour its own tone, a darker line where one day's work met the next, water marks along it, white salts below a crack
   const pours = (base) => { const under = step(A.y, 40), w = select(under.greaterThan(0.5), float(4.67), float(4.67)), d = select(under.greaterThan(0.5), float(7.2), float(6.6)), u = A.x.div(w).add(0.5), v = A.z.div(d).add(n(A.x.mul(0.3), 2, 4).mul(0.004)), day = rnd(floor(u).add(200), floor(v).add(under.mul(60))), set = rnd(floor(u.div(3)).add(90), floor(v)), jx = fract(u.add(0.5)).sub(0.5).abs().mul(w), jz = fract(v.add(0.5)).sub(0.5).abs().mul(d), e = small.mul(0.05).add(0.05);

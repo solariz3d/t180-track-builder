@@ -1,7 +1,7 @@
 // app/home/world/areas/grandstand/rock.js: ROCK THAT MATCHES THE LAND, for shapes the land's height sheet cannot hold: a face with rooms cut in it, a far butte.
 //   noise(x, y, z)                       smooth, -1 to 1
 //   sheet(THREE, nu, nv, at, skip)       a surface from at(i, j) -> [x, y, z], triangles left out where skip(i, j) says so
-//   rockMaterial(ctx, { pale, coarse })  the land's beds by height, its streaks and joints, in the land's own light and air. pale: 0..1 how freshly cut
+//   rockMaterial(ctx, { pale, coarse, lamps })  the land's beds by height, its streaks and joints, in the land's own light and air. pale: 0..1 how freshly cut
 //                                        where the desert hands on its skin (ctx.light.skin) and it is not coarse, that is the rock
 //   plain(ctx, node, opts)               a material whose colour node is already lit
 const hash = (i, j, k) => { let t = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1440662683); t = Math.imul(t ^ (t >>> 13), 1274126177); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
@@ -24,8 +24,8 @@ export function plain(ctx, node, { transparent = false, alpha = null, offset = 0
   return m;
 }
 
-export function rockMaterial(ctx, { pale = 0, coarse = false } = {}) {
-  if (!coarse && ctx.light.skin) return landRock(ctx, pale);
+export function rockMaterial(ctx, { pale = 0, coarse = false, lamps = null } = {}) {   // lamps: a place's shadow (kit/shadow.js), whose lamps light it after dark
+  if (!coarse && ctx.light.skin) return landRock(ctx, pale, lamps);
   const { vec3, float, mix, smoothstep, mx_noise_float, positionWorld: P, normalWorld, cameraPosition, length, normalize } = ctx.TSL, L = ctx.light, N = normalize(normalWorld);
   const near = smoothstep(420, 40, length(P.sub(cameraPosition))), n = (x, y, z) => mx_noise_float(vec3(x, y, z)), y = P.y.add(n(P.x.mul(0.006), 2, P.z.mul(0.006)).mul(5)).add(n(P.x.mul(0.03), 4, P.z.mul(0.03)));
   const thick = n(0.5, y.mul(0.062), 0.5), thin = n(7.5, y.mul(0.26), 0.5), fine = n(3.5, y.mul(0.95), 0.5), steep = smoothstep(0.75, 0.35, N.y);
@@ -38,7 +38,7 @@ export function rockMaterial(ctx, { pale = 0, coarse = false } = {}) {
 }
 
 // the land's own skin (outside/landskin.js), so the two rocks are one where they meet; fresh-cut rock is a little lighter and less red
-function landRock(ctx, pale) {
+function landRock(ctx, pale, lamps) {
   const { Fn, vec2, vec3, mix, positionWorld: P, normalWorld, normalize } = ctx.TSL, L = ctx.light;
-  return plain(ctx, Fn(() => { const k = L.skin(P, normalize(normalWorld), vec2(0, 0)), cut = mix(vec3(1), vec3(1.16, 1.26, 1.3), pale); return L.fog(L.lit(k.alb.mul(k.ao).mul(cut), k.N, P), P); })());
+  return plain(ctx, Fn(() => { const k = L.skin(P, normalize(normalWorld), vec2(0, 0)), cut = mix(vec3(1), vec3(1.16, 1.26, 1.3), pale), alb = k.alb.mul(k.ao).mul(cut), c = L.lit(alb, k.N, P); return L.fog(lamps ? c.add(lamps.lampsOn(P, k.N, L.U).mul(alb)) : c, P); })());
 }
