@@ -8,7 +8,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 
-const ADDONS = ['tsl/display/SSRNode.js', 'lights/RectAreaLightTexturesLib.js', 'utils/BufferGeometryUtils.js'];
+const ADDONS = ['tsl/display/SSRNode.js', 'lights/RectAreaLightTexturesLib.js', 'utils/BufferGeometryUtils.js', 'loaders/GLTFLoader.js'];
 const BUILDS = ['three.core.js', 'three.tsl.js', 'three.webgpu.js'];
 
 function main(src) {

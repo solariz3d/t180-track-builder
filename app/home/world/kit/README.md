@@ -1,0 +1,73 @@
+# The kit: how a piece of the map is made
+
+Shapes come from Blender (or code), surfaces from ten scanned materials, light from the desert's own sky. You name a surface; the kit gives it true size, wear, haze and shadow.
+
+## The shortest whole area
+
+```js
+// app/home/world/areas/pump/index.js
+export async function build({ kit, scene, heightAt }) {
+  const x = 900, z = -300, y = heightAt(x, z);
+  const S = kit.shadow({ center: [x, y, z], radius: 60, lamps: [{ at: [x + 6, y + 5, z], power: 3, reach: 14 }] });
+  const shapes = await kit.load('pump/house.glb');
+  scene.add(kit.one(shapes.house, { at: [x, y, z], yaw: 0.4, far: shapes.house_far, farAt: 180, shadow: S, wear: { painted: { tint: [0.4, 0.55, 0.6], rust: 0.6 } } }));
+  scene.add(kit.apron('sand', { x, z, r: 45, heightAt }), kit.apron('gravel', { x, z, r: 14, heightAt }));
+  scene.add(S.ground(heightAt, kit.light, { feet: [{ x, z, w: 9, d: 6, yaw: 0.4 }] }), S.pools(heightAt, kit.light));
+}
+```
+
+Whoever opens the world opens one kit, `await openKit({ renderer, toSun, uniforms, shadeOf })` (the last two are the desert's own light and the canyon walls' shade; without them a piece stays lit when the wall behind it has taken the sun), builds the areas, calls `await kit.ready()` once, and `kit.setSun(v)` whenever the clock moves the sun.
+
+## Calls
+
+| call | what it does |
+|---|---|
+| `kit.load('dam/gate.glb')` | the shapes in a file under `assets/`, by node name: `{ gate, gate_far }`. Loaded once |
+| `kit.one(part, { at, yaw, scale, far, farAt, shadow, wear, cast })` | one piece; `far` is drawn past `farAt` metres; `cast: false` throws no shadow |
+| `kit.many(part, places, { far, farAt, tile, shadow, wear })` | the same piece many times (`places`: `{ x, y, z, yaw, scale }`). Split into `tile` m squares, each culled and switched to `far` on its own. Use it from three copies up |
+| `kit.surface(name, options)` | the material alone, for your own mesh |
+| `geo(geometry, { box })`, `partOf(name, [{ geometry, surface }])` | (exported) a shape made in code, made ready: uv in metres, wear masks. `box: true` lays the uv on from six sides |
+| `kit.shadow({ center, radius, size, lamps })` | one place's own sun shadow, taken again only when the sun moves. Up to 12 lamps, lit after dusk |
+| `S.ground(heightAt, kit.light, { feet })` | that shadow on the land, darker round the `feet` (`{x,z,r}` or `{x,z,w,d,yaw}`): without it a piece floats |
+| `S.pools(heightAt, kit.light)` | the lamps' light on the land |
+| `kit.apron(name, { x, z, r, heightAt })` | the land in a scanned surface round a piece, its rim broken up. `sand` takes the land's own colour. `S.ground()` and `S.pools()` lie over it and light it as they do the land |
+| `kit.glow([r, g, b], { power, night })` | a lamp's glass, a sign, a mast light |
+
+## Surfaces
+
+`sandstone sand gravel clay concrete steel painted asphalt adobe timber`. Each has its usual wear; say only what differs.
+
+| option | meaning |
+|---|---|
+| `tint: [r, g, b]` | multiplies the colour (linear). `painted` is a neutral grey made to be tinted |
+| `low: [metres, 0..1]` | dirt from the ground up: how high, how much |
+| `dust`, `streak`, `wear`, `rust` | 0..1: on tops, down walls, at edges, in patches |
+| `stain: 'water' or 'rust'` | what the shape's blue mask draws (under a spout, a bracket) |
+| `metal`, `rough`, `relief`, `scale` | 0..1; plus or minus; bump strength; size of the scan (1 is true size) |
+| `as: 'painted'` | in `wear` only: dress this part in another surface |
+
+Old pipework reads best as `steel: { as: 'painted', rust: 0.6, tint: [0.72, 0.66, 0.56] }`; galvanised rails as `painted: { metal: 0.5, rust: 0.12 }`.
+`low` counts from the shape's own zero: put a piece's origin on the ground. Heights in a wall that starts elsewhere: `base`.
+
+## From Blender
+
+- A script is `tools/blender/<area>/<name>.py`, run by `node tools/hub-assets.cjs <area> [name]`; it gets the output folder as its first argument, the downloads folder as its second. Start from `kit/tank.py` and `tools/blender/hubkit.py`, whose header has a whole example.
+- **Material name = surface name.** Nothing else in a material is read.
+- UV in metres, v up. Vertex colour: red open sky (occlusion), green worn edge, blue stain. `hk.bake_masks()` makes all three; a flat grey piece usually lacks them.
+- A cheap version is a second node called `<name>_far`. `hk.far_copy()` makes one; a hand-made one of a few big shapes reads better.
+- `<name>_still.py` is a picture for the eye and is never run by the command.
+- Give a wall enough rows (about every 0.35 m) for the masks to show.
+
+## Files, licences, caps
+
+- One folder and one `manifest.json` per area, written by the command: 5 MB of files and of video memory each (8 at most, if you raise it and say why); the kit 30; the whole 90. `node tools/hub-assets.cjs <area> --check` says where you stand.
+- Anything you did not make needs its row by hand: source page, `CC0-1.0`, author. Poly Haven and ambientCG only.
+- A picture of your own ships as `.dds` with mips, never inside the `.glb` (the app's content policy refuses those). Ask first whether a kit surface with a tint does it.
+- A shadow picture is 20 MB of video memory at `size: 2048` and 5 at 1024; it is not in the caps. One per place, 1024 for a small one.
+
+## What to know
+
+- Everything is drawn in `outside/sky.js`'s light. Do not brighten a surface to suit one hour; look at noon, low sun and night.
+- A shadow reaches only as far as its `radius`. At low sun a tall piece throws one several times its height: take the radius for that, or accept that it fades out.
+- For its first four frames a piece shows both versions, so both are compiled behind the intro and the switch does not stutter.
+- Do not make a new material per piece: the same name and options give the same material.
