@@ -5,7 +5,7 @@ import { yawOf, toWorld } from '../plan.js';
 import * as L from './layout.js';
 import { mirrorWater, fallingWater } from './water.js';
 import { steam } from './steam.js';
-import { greenPlaces, plants, GREEN_WEAR } from './green.js';
+import { greenPlaces, plants, GREEN_WEAR, LEAVES } from './green.js';
 import { buildLines, special, meshMaterial, windowMaterial, panelMaterial, cabMaterial, WEAR } from '../lines/index.js';
 import { PIPE } from '../links.js';
 
@@ -81,7 +81,8 @@ export async function build(ctx, place, kit) {
 
   // what grows
   const G = plants({ THREE, partOf, geo }), at = greenPlaces(); G.made.forEach(own);
-  for (const [n, farAt, tile] of [['palm', 170, 150], ['tree', 110, 150], ['reed', 70, 120], ['bush', 70, 150]]) group.add(kit.many(G[n], at[n], { far: G[`${n}_far`], farAt, tile, shadow: S, wear: GREEN_WEAR, cast: n === 'palm' || n === 'tree' ? undefined : false }));
+  // leaf, frond, reed and twig thin with the distance (the kit's green.js); only the wood still has a far version
+  for (const [n, farAt, tile] of [['palm', 170, 150], ['tree', 110, 150], ['reed', 70, 120], ['bush', 70, 150]]) group.add(kit.many(G[n], at[n], { far: G[`${n}_far`], farAt, tile, thin: LEAVES, shadow: S, wear: GREEN_WEAR, cast: n === 'palm' || n === 'tree' ? undefined : false }));
   await ctx.breathe();
 
   const veil = own(steam({ THREE, TSL, light, towers: L.FANS.map((f) => { const [x, y, z] = W(f.x, L.FAN.h + 2, f.z); return { x, y, z }; }) })); world.add(veil.mesh);

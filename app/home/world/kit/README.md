@@ -25,6 +25,7 @@ Whoever opens the world opens one kit, `await openKit({ renderer, toSun, uniform
 | `kit.load('dam/gate.glb')` | the shapes in a file under `assets/`, by node name: `{ gate, gate_far }`. Loaded once |
 | `kit.one(part, { at, yaw, scale, far, farAt, shadow, wear, cast })` | one piece; `far` is drawn past `farAt` metres; `cast: false` throws no shadow |
 | `kit.many(part, places, { far, farAt, tile, shadow, wear })` | the same piece many times (`places`: `{ x, y, z, yaw, scale }`). Split into `tile` m squares, each culled and switched to `far` on its own. Use it from three copies up |
+| `kit.many(part, places, { thin: true })` | a plant. No `far`: every triangle of it is a leaf, and with the distance fewer are drawn and those left grow (`green.js`, by the one rule of `thin.js`). `thin: ['leaf', 'frond']` names the leaves' surfaces when the part has wood too; the wood keeps its `far` |
 | `kit.surface(name, options)` | the material alone, for your own mesh |
 | `geo(geometry, { box })`, `partOf(name, [{ geometry, surface }])` | (exported) a shape made in code, made ready: uv in metres, wear masks. `box: true` lays the uv on from six sides |
 | `kit.shadow({ center, radius, size, lamps })` | one place's own sun shadow, taken again only when the sun moves. Up to 12 lamps, lit after dusk |
@@ -71,3 +72,5 @@ Old pipework reads best as `steel: { as: 'painted', rust: 0.6, tint: [0.72, 0.66
 - A shadow reaches only as far as its `radius`. At low sun a tall piece throws one several times its height: take the radius for that, or accept that it fades out.
 - For its first four frames a piece shows both versions, so both are compiled behind the intro and the switch does not stutter.
 - Do not make a new material per piece: the same name and options give the same material.
+- A plant never has a far shape that takes over in one frame. Give it `thin`; a plant drawn by your own code takes `leafed()` and `thinLeaves()` from `green.js` (the desert's bushes and the tower's field grass do).
+- A pipeline takes eight vertex buffers. A leafed shape keeps a vertex's every number in one, and its places are one more; count yours before adding an attribute.

@@ -7,7 +7,7 @@
 //     -> { creosote, bursage, grass, joshua, boulder, rubble, pebble }: rows { x, z, h, w, d, yaw, tone }, metres; tone 0..1
 //   atlas()     { data, mips, size }   four cuttings in one picture, RGBA: r leaf (0 bark), g light and dark, a cover. Cells: 0 creosote, 1 bursage, 2 dry grass, 3 a Joshua tree's head
 //   scrubShape(kind, R, cards)    one bush, unit size, of `cards` cuttings: fine from beside, cheap far off
-//   joshuaShape(R, near)          one tree, unit height: near with every blade, far with cut-out heads
+//   joshuaShape(R, near)          one tree, unit height: near with every blade, far with cut-out heads. userData.wood: how many of its first triangles are trunk and limb
 //   rockShape(R, detail)          one stone, unit size: a block split off along its joints and beds, its edges worn, the soft beds in it cut back
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import { mergeVertices } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
@@ -95,7 +95,7 @@ function builder(kind) {
   const card = (root, up, side, w, len, sag, normalAt, openAt) => { const P = (t, s) => root.clone().addScaledVector(up, len * t).addScaledVector(side, w * s).add(V3(0, -sag * len * t * t, 0)), N = 2;
     for (let i = 0; i < N; i++) { const a = i / N, b = (i + 1) / N, q = [[a, -0.5], [a, 0.5], [b, 0.5], [a, -0.5], [b, 0.5], [b, -0.5]]; for (const [t, s] of q) { const p = P(t, s); v(p, normalAt(p), s + 0.5, t, openAt(p)); } } };
   const done = () => { const g = new THREE.BufferGeometry(), f = (a, n) => new THREE.Float32BufferAttribute(a, n); g.setAttribute('position', f(pos, 3)); g.setAttribute('normal', f(nor, 3)); g.setAttribute('uv', f(uv, 2)); g.setAttribute('aLeaf', f(leaf, 3)); g.setAttribute('aBark', f(bark, 4)); return g; };
-  return { v, card, done };
+  return { v, card, done, tris: () => pos.length / 9 };
 }
 const perp = (up, R) => { const s = V3(R() - 0.5, (R() - 0.5) * 0.4, R() - 0.5).cross(up); return s.lengthSq() < 1e-6 ? V3(1, 0, 0) : s.normalize(); };
 const domed = (p) => V3(p.x * 1.4, p.y * 0.8 + 0.25, p.z * 1.4).normalize();
@@ -121,12 +121,13 @@ export function joshuaShape(R, near = true) {
     if (deep <= 0 || (deep < 2 && R() < 0.35)) { heads.push([e, bend, 0.095 + R() * 0.03]); return; }
     const n = 2 + (R() < 0.35 ? 1 : 0), a0 = R() * TAU; for (let i = 0; i < n; i++) { const t = a0 + i / n * TAU + (R() - 0.5) * 0.6, out = 0.65 + R() * 0.55; limb(e.clone(), V3(Math.cos(t) * out, 0.75 + R() * 0.4, Math.sin(t) * out).normalize(), len * (0.55 + R() * 0.25), r * 0.72, deep - 1); } };
   limb(V3(0, -0.02, 0), V3((R() - 0.5) * 0.16, 1, (R() - 0.5) * 0.16).normalize(), 0.36 + R() * 0.12, 0.042, R() < 0.4 ? 3 : 2);
+  const wood = b.tris();   // the trunk and limbs come first: what follows is blade and head
   const blade = (p, d, len, w, open, dead) => { const s = perp(d, R).multiplyScalar(w), n = d.clone().multiplyScalar(0.8).add(V3(0, 0.45, 0)).normalize(), L = dead ? COL.joshua[1].map((c) => c * (0.8 + R() * 0.55)) : COL.joshua[0].map((c) => c * (0.7 + R() * 0.6)); b.v(p.clone().sub(s), n, -1, 0, open, L); b.v(p.clone().add(s), n, -1, 0, open, L); b.v(p.clone().addScaledVector(d, len), n, -1, 0, 1, L); };
   for (const [e, d, r] of heads) { if (near) { const n = 95; for (let i = 0; i < n; i++) { const c = 1 - 1.75 * (i + 0.5) / n, a = i * GOLD + R() * 0.4, X = perp(d, () => 0.31), Z = X.clone().cross(d), q = X.clone().multiplyScalar(Math.cos(a)).addScaledVector(Z, Math.sin(a)).multiplyScalar(Math.sqrt(1 - c * c)).addScaledVector(d, c).normalize(); blade(e.clone().addScaledVector(d, r * 0.1), q, r * (0.8 + R() * 0.35), r * 0.052, 0.45 + 0.3 * (c + 1) / 2, c < -0.35); } }
     else for (let i = 0; i < 3; i++) { const a = i * TAU / 6 + R() * 0.4, side = V3(Math.cos(a), 0, Math.sin(a)); b.card(e.clone().add(V3(0, -r * 1.12, 0)), V3(0, 1, 0), side, r * 2.5, r * 2.5, 0, (p) => p.clone().sub(e).add(V3(0, r * 0.6, 0)).normalize(), () => 0.8); } }
   // dead leaves hang down the limbs
   if (near) for (const [a, c, r] of shag) { const d = c.clone().sub(a), n = Math.round(d.length() * 330), dn = d.clone().normalize(); for (let i = 0; i < n; i++) { const q = perp(dn, R), p = a.clone().addScaledVector(d, R()).addScaledVector(q, r * 0.8); if (p.y < 0.13) continue; blade(p, q.clone().multiplyScalar(0.55).addScaledVector(dn, -0.8).normalize(), 0.03 + R() * 0.02, 0.0035, 0.6, true); } }
-  const g = b.done(); g.computeBoundingBox(); const s = 1 / g.boundingBox.max.y; g.scale(s, s, s); return g;
+  const g = b.done(); g.computeBoundingBox(); const s = 1 / g.boundingBox.max.y; g.scale(s, s, s); g.userData.wood = wood; return g;
 }
 
 export function rockShape(R, detail) {

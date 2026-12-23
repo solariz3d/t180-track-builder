@@ -6,17 +6,22 @@
 //     light     { U, lit(albedo, normal, P), fog(colour, P), shadeOf(P), skin(P, normal, cover) }, the desert's own            basic()  a node material without an environment
 //     group     takes every mesh; tiles takes the far tiles ({ im, idx }), which the desert culls and clears under what is built; geos and owned take what to dispose
 //
-// NEAR AND FAR. Every plant and stone stands in the far tiles, a few cuttings each. Within NEAR metres of the eye the far one folds away and a full one stands in its
-// place, out of one mesh to a kind that is filled again as the eye moves; over the last BLEND metres the two fade through each other, so nothing jumps. The full
-// ones also throw shade on the sand, the large ones as far as SHADE. Pebbles are drawn near only.
+// NEAR AND FAR. Every plant and stone stands in the far tiles. A STONE there is a plain block; within NEAR metres of the eye it folds away and a full one stands in
+// its place, out of one mesh to a kind that is filled again as the eye moves, and over the last BLEND metres the two fade through each other. A PLANT is one shape at
+// every distance, every triangle of it a leaf that the kit's one rule thins (kit/green.js, kit/thin.js): all of them to 160 m, then fewer and larger. Its far tile
+// draws the same shape with only as many leaves as the rule leaves at GREEN metres, and past GREEN the rule shows no others, so where the tile takes over from the
+// plant's own mesh the two are the same picture and nothing fades or steps. The near ones also throw shade on the sand, a small plant's fading out toward GREEN, the
+// large ones as far as SHADE. Pebbles are drawn near only.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { rng, tilesOf } from '../outside/scatter.js';
 import { grainOf } from '../kit/surface.js';
+import { leafed, plantsOf, thinLeaves, leavesAt, FULL } from '../kit/green.js';
 import { sites, atlas, scrubShape, joshuaShape, rockShape } from './garden_wild_grow.js';
 const { Fn, float, vec2, vec3, uv, texture, attribute, positionWorld, positionLocal, positionGeometry, cameraPosition, normalWorld, normalWorldGeometry, normalize, dot, abs, length, smoothstep, mix, pow, select, mx_noise_float } = TSL;
 
 export const NEAR = 175, BLEND = 22, STEP = 12, CELL = 48, SHADE = 480;   // m: the full plants' reach; how long the change takes; how far the eye goes before they are gathered again; the side of the squares they are looked up by; how far off a large one still has its shade, without which it would float
+export const GREEN = 300;   // m: how far a plant has a mesh of its own with every leaf to hand; past it its far tile draws what the rule leaves of it
 export const SANDSTONE = { size: 2.5, mean: [0.1946, 0.0869, 0.0379] };   // its row in assets/kit/surfaces.json
 
 export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, light, basic, group, tiles, geos, owned }) {
@@ -27,9 +32,11 @@ export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, ligh
   // aSeat: where the plant stands, and its own tone. What it is asked: how far off, from the eye that draws
   const seat = attribute('aSeat', 'vec4'), off = length(seat.xyz.sub(cameraPosition)), nearK = smoothstep(NEAR, NEAR - BLEND, off);
   const dress = (m, near) => { m.alphaToCoverage = true; if (!near) m.positionNode = Fn(() => select(off.lessThan(NEAR - BLEND), vec3(0, -1e5, 0), positionLocal))(); return near ? nearK : float(1).sub(nearK); };
+  // a plant: thinned by the rule in both; inside GREEN the tile's one folds away, outside it the plant's own does. Never both, never neither, and no fade
+  const grown = (m, near) => { m.alphaToCoverage = true; m.positionNode = Fn(() => select(near ? off.greaterThanEqual(GREEN) : off.lessThan(GREEN), vec3(0, -1e5, 0), thinLeaves()))(); return float(1); };
 
   // ---- leaf, twig and blade: cut from the picture, lit as one round bush, darker inside, warm where the sun comes through ----
-  const leafMat = (near) => { const m = basic(), k = dress(m, near), q = uv(), solid = q.x.lessThan(0); m.side = THREE.DoubleSide; m.name = near ? 'wild-green-near' : 'wild-green-far';
+  const leafMat = (near) => { const m = basic(), k = grown(m, near), q = uv(), solid = q.x.lessThan(0); m.side = THREE.DoubleSide; m.name = near ? 'wild-green-near' : 'wild-green-far';
     const t4 = texture(pic, q.max(0)); m.opacityNode = Fn(() => select(solid, float(1), t4.a).mul(k))();
     m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorldGeometry), t = seat.w, B = attribute('aBark', 'vec4'), L = attribute('aLeaf', 'vec3');
       const aged = mix(mix(vec3(0.84, 0.86, 0.72), vec3(1.14, 1.0, 0.86), smoothstep(0, 0.7, t)), vec3(1.75, 1.38, 1.02), smoothstep(0.72, 0.95, t).mul(select(solid.or(q.x.greaterThan(0.5).and(q.y.greaterThan(0.5))), float(0.1), float(1)))),   // one is green, the next olive, one in five gone to straw (a tree never)
@@ -56,31 +63,36 @@ export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, ligh
     { name: 'stone', rows: [...at.boulder, ...at.rubble.map((r) => ({ ...r, deep: true }))], mat: stone, far: rockShape(R, 2), near: [0, 1, 2, 3].map(() => rockShape(R, 9)), sink: 0, shade: 1 },
     { name: 'pebble', rows: at.pebble, mat: stone, far: null, near: [0, 1].map(() => rockShape(R, 3)), sink: 0, shade: 0.9 },
   ];
-  // a near tree and its far one must be the same tree, so each is grown twice from one seed
-  { const j = kinds[3], one = (s, near) => joshuaShape(rng(s), near), seeds = [seed + 500, seed + 501, seed + 502, seed + 503]; j.near = seeds.map((s) => one(s, true)); j.fars = seeds.map((s) => one(s, false)); }
+  // four trees, each from a seed of its own
+  { const j = kinds[3], seeds = [seed + 500, seed + 501, seed + 502, seed + 503]; j.near = seeds.map((s) => joshuaShape(rng(s), true)); }
+  // A PLANT IS ITS NEAR SHAPE AT EVERY DISTANCE, each triangle a leaf of its own, a tree's wood left whole. The far shapes above are still grown and then let
+  // go, so the dice fall as they did and every bush is the bush it was
+  for (const k of kinds) if (k.mat === green) { if (k.far) k.far.dispose(); k.far = null; k.green = true; k.near = k.near.map((g, s) => { const l = leafed(g, { seed: 31 + s, wood: g.userData.wood || 0 }); g.dispose(); return l; }); }
+  const sharing = (shape) => { const g = new THREE.BufferGeometry(); for (const [n, q] of Object.entries(shape.attributes)) g.setAttribute(n, q); if (shape.index) g.setIndex(shape.index); Object.assign(g.userData, shape.userData); return g; }, EYE = new THREE.Vector3();
 
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), T = new THREE.Quaternion(), P0 = new THREE.Vector3(), S0 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), N0 = new THREE.Vector3();
   const near = [], cells = new Map(), key = (i, j) => i * 100003 + j;
   const seatOf = (r) => { const y = yAt(r.x, r.z) - (r.deep ? r.h * 0.12 : 0); r.y = y; return y; };
   for (const k of kinds) { k.rows.forEach((r) => { const y = seatOf(r); N0.set(...land.normalAt(r.x, r.z)); r.gx = -N0.x / N0.y; r.gz = -N0.z / N0.y; Q.setFromAxisAngle(UP, r.yaw); if (k.mat === stone) Q.premultiply(T.setFromUnitVectors(UP, N0)); r.m = M.compose(P0.set(r.x, y - k.sink, r.z), Q, S0.set(r.w, r.h, r.d)).clone(); });
     // the far tiles, in as many shapes as the near ones where they must match
-    const shapes = k.fars || (k.far ? [k.far] : []); if (k.fars && k.far) k.far.dispose();
+    const shapes = k.green ? k.near : k.far ? [k.far] : [];
     shapes.forEach((shape, s) => { const rows = shapes.length > 1 ? k.rows.filter((_, i) => i % shapes.length === s) : k.rows; geos.push(shape); if (!rows.length) return;
-      tilesOf(rows.map((r) => [r.x, r.z])).forEach((idx, t) => { const g = new THREE.BufferGeometry(), a = new Float32Array(idx.length * 4); for (const [n, q] of Object.entries(shape.attributes)) g.setAttribute(n, q); if (shape.index) g.setIndex(shape.index); geos.push(g);
-        const im = new THREE.InstancedMesh(g, k.mat[0], idx.length); idx.forEach((i, j) => { const r = rows[i]; im.setMatrixAt(j, r.m); a.set([r.x, r.y, r.z, r.tone], j * 4); r.im = im; r.j = j; }); g.setAttribute('aSeat', new THREE.InstancedBufferAttribute(a, 4)); im.name = `wild-${k.name}-${s}-${t}`; group.add(im); tiles.push({ im, idx }); }); });
+      tilesOf(rows.map((r) => [r.x, r.z])).forEach((idx, t) => { const g = sharing(shape), a = new Float32Array(idx.length * 4), plants = k.green ? plantsOf(idx.length) : null; if (plants) plants.on(g); geos.push(g);
+        const im = new THREE.InstancedMesh(g, k.mat[0], idx.length); idx.forEach((i, j) => { const r = rows[i]; im.setMatrixAt(j, r.m); if (plants) plants.put(j, r.m.elements); a.set([r.x, r.y, r.z, r.tone], j * 4); r.im = im; r.j = j; }); g.setAttribute('aSeat', new THREE.InstancedBufferAttribute(a, 4)); im.name = `wild-${k.name}-${s}-${t}`; group.add(im); tiles.push({ im, idx });
+        // a tile of plants draws no more leaves than the rule leaves its nearest one, and never more than it leaves at GREEN, asked anew by each camera
+        if (k.green) { const most = leavesAt(shape, GREEN); im.onBeforeRender = (_r, _s, camera) => { if (!im.boundingSphere) im.computeBoundingSphere(); g.setDrawRange(0, 3 * Math.min(most, leavesAt(shape, EYE.setFromMatrixPosition(camera.matrixWorld).distanceTo(im.boundingSphere.center) - im.boundingSphere.radius))); }; } }); });
     // the near ones: a mesh to a shape, as large as the fullest place could need
-    k.near.forEach((shape, s) => { const e = { k, shape, rows: k.rows.filter((_, i) => i % k.near.length === s), by: new Map() }; e.rows.forEach((r) => { const c = key(Math.floor(r.x / CELL), Math.floor(r.z / CELL)); if (!e.by.has(c)) e.by.set(c, []); e.by.get(c).push(r); }); near.push(e); }); }
-  const reach = NEAR + STEP, span = Math.ceil(reach / CELL);
-  for (const e of near) { let most = 1; const full = [...e.by].map(([c, l]) => [Math.round(c / 100003), c - 100003 * Math.round(c / 100003), l.length]), n = new Map(full.map(([i, j, q]) => [key(i, j), q]));
+    k.near.forEach((shape, s) => { const e = { k, shape, rows: k.rows.filter((_, i) => i % k.near.length === s), by: new Map(), reach: (k.green ? GREEN : NEAR) + STEP }; e.span = Math.ceil(e.reach / CELL); e.rows.forEach((r) => { const c = key(Math.floor(r.x / CELL), Math.floor(r.z / CELL)); if (!e.by.has(c)) e.by.set(c, []); e.by.get(c).push(r); }); near.push(e); }); }
+  for (const e of near) { let most = 1; const { span } = e, full = [...e.by].map(([c, l]) => [Math.round(c / 100003), c - 100003 * Math.round(c / 100003), l.length]), n = new Map(full.map(([i, j, q]) => [key(i, j), q]));
     for (const [i, j] of full) { let q = 0; for (let a = -span; a <= span; a++) for (let b = -span; b <= span; b++) q += n.get(key(i + a, j + b)) || 0; most = Math.max(most, q); }
-    const g = e.shape; geos.push(g); e.cap = most; e.seat = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4); e.seat.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aSeat', e.seat);
+    const g = e.k.green ? sharing(e.shape) : e.shape; geos.push(g); e.cap = most; e.seat = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4); e.seat.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aSeat', e.seat); if (e.k.green) { e.plants = plantsOf(most, true); e.plants.on(g); }
     e.im = new THREE.InstancedMesh(g, e.k.mat[1], most); e.im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); e.im.instanceMatrix.array.fill(0); e.im.count = 1; e.im.frustumCulled = false; e.im.name = `wild-near-${e.k.name}`; group.add(e.im); }
 
   // ---- their shade on the sand: a sheet from each foot away from the sun, ragged as the bush is, laid on by multiplying so the sand's own grain stays ----
   const large = (e, r) => r.h > 0.7 && (e.k.mat === stone || e.k.name === 'creosote'), total = near.reduce((n, e) => n + e.cap + e.rows.filter((r) => large(e, r)).length, 0), sheet = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), size = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4), lean = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4), foot = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4); geos.push(sheet);
   for (const [n, a] of [['aSeat', foot], ['aSize', size], ['aLean', lean]]) { a.setUsage(THREE.DynamicDrawUsage); sheet.setAttribute(n, a); }   // aSize: width, height, how dark, which kind (1 stone, 0 plant, and 2 more for one whose shade is seen from far); aLean: the ground's slope in x and z, and a random
   const sm = basic(); Object.assign(sm, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, side: THREE.DoubleSide, name: 'wild-shade' });
-  const Z = attribute('aSize', 'vec4'), G = attribute('aLean', 'vec4'), flat = length(toSun.xz).max(1e-3), isStone = Z.w.mod(2).greaterThan(0.5), seenK = select(Z.w.greaterThan(1.5), smoothstep(SHADE, SHADE * 0.7, off), nearK), run = Z.y.mul(flat.div(toSun.y.max(0.02))).min(Z.y.mul(6)), long = run.add(Z.x), q0 = positionGeometry.xz.add(0.5);   // q0.x across, q0.y from the sunny side to the far one
+  const Z = attribute('aSize', 'vec4'), G = attribute('aLean', 'vec4'), flat = length(toSun.xz).max(1e-3), isStone = Z.w.mod(2).greaterThan(0.5), seenK = select(Z.w.greaterThan(1.5), smoothstep(SHADE, SHADE * 0.7, off), select(isStone, nearK, smoothstep(GREEN, FULL, off))), run = Z.y.mul(flat.div(toSun.y.max(0.02))).min(Z.y.mul(6)), long = run.add(Z.x), q0 = positionGeometry.xz.add(0.5);   // q0.x across, q0.y from the sunny side to the far one
   sm.positionNode = Fn(() => { const d = toSun.xz.div(flat).negate(), s = vec2(d.y.negate(), d.x), h = s.mul(q0.x.sub(0.5).mul(Z.x).mul(1.3)).add(d.mul(q0.y.mul(long).sub(Z.x.mul(0.5)))); return vec3(seat.x.add(h.x), seat.y.add(h.x.mul(G.x)).add(h.y.mul(G.y)).add(off.mul(0.0014)).add(0.025), seat.z.add(h.y)); })();
   sm.colorNode = Fn(() => { const P = positionWorld, along = q0.y.mul(long), side = q0.x.sub(0.5).mul(2.6), half = Z.x.mul(0.5), e = max0(along.sub(half)).sub(max0(along.sub(half).sub(run))), past = along.sub(half).sub(e).div(half), body = length(vec2(side, past)), far = e.div(run.max(0.01));
     const holes = mx_noise_float(vec3(P.xz.mul(9), G.z.mul(50))).mul(0.5).add(mx_noise_float(vec3(P.xz.mul(23), 3)).mul(0.35)), soft = mix(float(0.12), float(0.5), far), edge = select(isStone, body, body.add(holes.mul(0.75)));
@@ -95,15 +107,15 @@ export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, ligh
   const put = (e, r, n) => { foot.array.set([r.x, r.y, r.z, r.tone], n * 4); size.array.set([Math.max(r.w, r.d) * (e.k.thin || 0.95), r.h, e.k.shade, (e.k.mat === stone ? 1 : 0) + (large(e, r) ? 2 : 0)], n * 4); lean.array.set([r.gx, r.gz, r.tone, 0], n * 4); };
   const gone = (r) => r.im && r.im.instanceMatrix.array[r.j * 16 + 5] === 0 && r.im.instanceMatrix.array[r.j * 16] === 0, wide = Math.ceil(SHADE / CELL);   // cleared under something built
   const gather = (x, z) => { let n = 0; const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);
-    for (const e of near) { let c = 0; const A = e.im.instanceMatrix.array, B = e.seat.array;
+    for (const e of near) { let c = 0; const A = e.im.instanceMatrix.array, B = e.seat.array, { span, reach } = e;
       for (let i = ci - span; i <= ci + span; i++) for (let j = cj - span; j <= cj + span; j++) for (const r of e.by.get(key(i, j)) || []) { if (Math.hypot(r.x - x, r.z - z) > reach || c >= e.cap) continue;
         if (gone(r)) continue;
-        A.set(r.m.elements, c * 16); B[c * 4] = r.x; B[c * 4 + 1] = r.y; B[c * 4 + 2] = r.z; B[c * 4 + 3] = r.tone; c++;
+        if (e.plants) e.plants.put(c, r.m.elements); A.set(r.m.elements, c * 16); B[c * 4] = r.x; B[c * 4 + 1] = r.y; B[c * 4 + 2] = r.z; B[c * 4 + 3] = r.tone; c++;
         put(e, r, n++); }
       if (e.k.mat === stone || e.k.name === 'creosote') for (let i = ci - wide; i <= ci + wide; i++) for (let j = cj - wide; j <= cj + wide; j++) for (const r of e.by.get(key(i, j)) || []) { if (!large(e, r)) continue; const d = Math.hypot(r.x - x, r.z - z); if (d > reach && d < SHADE + STEP && !gone(r)) put(e, r, n++); }
-      e.im.count = Math.max(1, c); if (!c) A.fill(0, 0, 16); e.im.instanceMatrix.needsUpdate = true; e.seat.needsUpdate = true; }
+      e.im.count = Math.max(1, c); if (!c) { A.fill(0, 0, 16); if (e.plants) e.plants.data.array.fill(0, 0, 12); } e.im.instanceMatrix.needsUpdate = true; e.seat.needsUpdate = true; if (e.plants) e.plants.data.needsUpdate = true; }
     if (!n) size.array.fill(0, 0, 4); shade.count = Math.max(1, n); foot.needsUpdate = size.needsUpdate = lean.needsUpdate = true; };
   near[0].im.onBeforeRender = (_r, _s, camera) => seen(camera); gather(0, 0); last = null;
   const tri = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
-  return { counts: Object.fromEntries(Object.entries(at).map(([k, l]) => [k, l.length])), farTris: Math.round(kinds.reduce((n, k) => n + (k.fars || (k.far ? [k.far] : [])).reduce((m, g, _, a) => m + tri(g) * k.rows.length / a.length, 0), 0)), nearTris: Math.round(near.reduce((n, e) => n + tri(e.shape) * e.cap, 0)) };
+  return { counts: Object.fromEntries(Object.entries(at).map(([k, l]) => [k, l.length])), farTris: Math.round(kinds.reduce((n, k) => n + (k.green ? k.near : k.far ? [k.far] : []).reduce((m, g, _, a) => m + (k.green ? leavesAt(g, GREEN) : tri(g)) * k.rows.length / a.length, 0), 0)), nearTris: Math.round(near.reduce((n, e) => n + tri(e.shape) * e.cap, 0)) };
 }

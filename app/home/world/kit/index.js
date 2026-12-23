@@ -5,6 +5,7 @@
 //   const shapes = await kit.load('dam/gate.glb')           a file under assets/
 //   scene.add(kit.one(shapes.gate, { at: [x, y, z], yaw, far: shapes.gate_far, farAt: 200, shadow: S, wear: { concrete: { streak: 0.8 } } }))
 //   scene.add(kit.many(shapes.post, places, { far: shapes.post_far, farAt: 80, shadow: S }))
+//   scene.add(kit.many(shapes.bush, places, { thin: true, shadow: S }))        a plant: no far version, its leaves thin with the distance (green.js)
 //   scene.add(kit.apron('gravel', { x, z, r: 14, heightAt }), S.ground(heightAt, kit.light, { feet: [{ x, z, r: 4.6 }] }))
 //   await kit.ready()                                       every picture in, every shadow drawn
 //   kit.setSun(v)                                           the clock moved
@@ -14,6 +15,7 @@ import { makeLight } from './light.js';
 import { makeShadow, landPatch } from './shadow.js';
 import { makeSurfaces, NAMES } from './surface.js';
 import { readShapes, geo, partOf, makeOne, makeFar, makeMany } from './place.js';
+import { FULL } from './green.js';
 export { NAMES, geo, partOf, makeOne, makeFar, makeMany, readShapes };
 
 const ASSETS = new URL('../assets/', import.meta.url), REDRAW = Math.cos(0.15 * Math.PI / 180);   // a shadow is taken again when the sun has moved 0.15 deg
@@ -25,7 +27,7 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
   const files = new Map(), shadows = [], shapes = [], ground = [];
 
   const load = (rel) => { if (!files.has(rel)) files.set(rel, get(rel, 'arrayBuffer').then((b) => readShapes(b, rel)).then((s) => { shapes.push(s); return s; })); return files.get(rel); };
-  const dressWith = (shadow, wear, far) => (name) => { const w = (wear && wear[name]) || {}, { as = name, ...o } = w; return sheets.surface(as, { ...o, ...(far ? { far: true } : {}), ...(shadow ? { shadow } : {}) }); };
+  const dressWith = (shadow, wear, far, thin) => (name) => { const w = (wear && wear[name]) || {}, { as = name, ...o } = w; return sheets.surface(as, { ...o, ...(far ? { far: true } : {}), ...(thin ? { thin } : {}), ...(shadow ? { shadow } : {}) }); };
   const throwOn = (o, shadow, cast) => { if (shadow && cast !== false) (shadow.later = shadow.later || []).push(o); return o; };
 
   // one piece. wear: options per surface name (surface.js), and `as` to dress a part in another surface
@@ -33,9 +35,11 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
     if (!part || !part.prims) throw new Error('kit: one() needs a part (from load() or partOf())');
     const near = makeOne(part, dressWith(shadow, wear)), o = far ? makeFar(near, makeOne(far, dressWith(shadow, wear, true)), farAt) : near;
     o.position.set(...at); o.rotation.y = yaw; o.scale.setScalar(scale); return throwOn(o, shadow, cast); };
-  // the same piece many times
-  const many = (part, places, { far = null, farAt = 120, tile = 160, shadow = null, wear = null, cast } = {}) =>
-    throwOn(makeMany(part, far, places, { dress: dressWith(shadow, wear), dressFar: dressWith(shadow, wear, true), at: farAt, tile }), shadow, cast);
+  // the same piece many times. thin: true (the whole part is leaves) or the names of its leaves' surfaces: those have no far version and thin with the distance
+  const many = (part, places, { far = null, farAt = 120, tile = 160, shadow = null, wear = null, cast, thin = null } = {}) => {
+    const leaves = thin ? { on: (s) => thin === true || thin.includes(s), dress: dressWith(shadow, wear, false, FULL), full: FULL } : null;
+    const o = makeMany(part, far, places, { dress: dressWith(shadow, wear), dressFar: dressWith(shadow, wear, true), at: farAt, tile, thin: leaves }); if (leaves) o.traverse((q) => { if (q.userData.leafed) ground.push(q.userData.leafed); });
+    return throwOn(o, shadow, cast); };
 
   // the land dressed in a scanned surface round a piece, running out into the bare land at its rim. The place's shadow.ground() and pools() light it with the land
   const apron = (name, { x, z, r, heightAt, cell = Math.max(0.5, r / 40), ...o }) => { const g = geo(landPatch(heightAt, x, z, r, cell, 0.02)); ground.push(g);
