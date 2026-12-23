@@ -133,7 +133,7 @@ def bay(name, door, seed):
     # the promenade: its floor, its edge, a planter along it, the rail
     parts.append(floor(Y0, DECK, Z0))
     parts.append(grid([across(q, DECK, [-HALF, -3.5, 0, 3.5, HALF]) for q in (Y0 - .9, Y0 - .45, Y0)], 'concrete'))
-    parts.append(grid([across(Y0 - .9, z, [-HALF, -3.5, 0, 3.5, HALF]) for z in (Z0 - 8, Z0 + 4, Z0 + 12, DECK)], 'concrete'))      # its underside
+    parts.append(grid([across(Y0 - .9, z, [-HALF, -3.5, 0, 3.5, HALF]) for z in (Z0 - 8, Z0 + 4, Z0 + 12, DECK)], 'boards'))      # its underside
     for z0, z1, h in ((DECK - .35, DECK - .5, .75), (DECK - 1.45, DECK - 1.6, .6)): parts.append(hk.box((BAY, abs(z0 - z1), h), .02, 'concrete', hk.Matrix.Translation(S(0, Y0 + h / 2, (z0 + z1) / 2))))
     parts.append(grid([across(Y0 + .5, DECK - .5, [-HALF, 0, HALF]), across(Y0 + .5, DECK - 1.45, [-HALF, 0, HALF])], 'sand'))
     parts += rail(Y0, DECK - .2)
@@ -179,7 +179,7 @@ def bay_far():
             t, a, b = y + k * RISE, z - k * ROW, z - (k + 1) * ROW
             m = bed(t) if i else 'concrete'
             parts.append(grid([across(t + .045, a + .03, [-AISLE, AISLE]), across(t + .045, a - .37, [-AISLE, AISLE])], 'timber'))
-            parts.append(grid([across(t, a - .37, [-AISLE, AISLE]), across(t, b, [-AISLE, AISLE])] + ([across(t + RISE, b, [-AISLE, AISLE])] if k < n - 1 else []), m))
+            parts.append(grid([across(t, a, [-AISLE, AISLE]), across(t, b, [-AISLE, AISLE])] + ([across(t + RISE, b, [-AISLE, AISLE])] if k < n - 1 else []), m))
         for s in (-1, 1): parts.append(grid([across(y + .1, z, sorted((s * AISLE, s * HALF))), across(y + (n - 1) * RISE + .1, z - n * ROW, sorted((s * AISLE, s * HALF)))], 'concrete'))
         y, z = y + (n - 1) * RISE, z - n * ROW
         deep = WALK if i < 2 else 5.2
@@ -208,8 +208,8 @@ def roof(name='roof'):
     rib = [(13.2, floor_y - .3), (16.6, floor_y - .3), (17.0, floor_y + 2.5)] + front + [(b, ROOF_Y - .5), (b, ROOF_Y - 4.5), (4, ROOF_Y - 5.5), (12.2, floor_y + 7)]
     parts.append(fin(rib, 0, .3))
     for z in (30, 44, 57): parts.append(hk.box((BAY, .3, .55), .02, 'concrete', hk.Matrix.Translation(S(0, ys(z) - .2, z))))
-    # two lines of light under it, and the cells on top, tipped to the sun, on low frames
-    for z in (22.0, 50.5): parts.append(hk.box((5.4, .12, .09), 0, 'lamp', hk.Matrix.Translation(S(-3.4, ys(z) - .1, z)))); parts.append(hk.box((5.4, .12, .09), 0, 'lamp', hk.Matrix.Translation(S(3.4, ys(z) - .1, z))))
+    # two lines of tubes under it, long dead (the few that burn are set over them: strip), and the cells on top, tipped to the sun, on low frames
+    for z in (22.0, 50.5): parts += [hk.box((5.4, .12, .09), 0, 'deadlamp', hk.Matrix.Translation(S(x, ys(z) - .1, z))) for x in (-3.4, 3.4)]
     for r in range(9):
         z = 58 - r * 5.4
         for x in (-4.72, -2.36, 0, 2.36, 4.72):
@@ -226,6 +226,11 @@ def roof(name='roof'):
     for r in range(9): z = 58 - r * 5.4; far.append(hk.box((11.7, 2.9, .05), 0, 'solar', hk.Matrix.Translation(S(0, ROOF_Y + .75, z)) @ hk.turned(x=24)))
     far = hk.join(name + '_far', far)
     return [ob, hk.bake_masks(hk.shade(far, 40), ground=False, reach=9.0, rays=24)]
+
+
+def strip():
+    """One tube that still burns, drawn over a dead one."""
+    return hk.bake_masks(hk.shade(hk.join('strip', [hk.box((5.44, .15, .12), 0, 'warmlamp')])), ground=False, rays=8)
 
 
 def section(up=0.0):
@@ -277,7 +282,7 @@ def box():
         parts.append(hk.sweep([S(x, f + .2, front - .46), S(x, f + h - .15, front - .46 + lean)], [(-.03, -.07), (.03, -.07), (.03, .07), (-.03, .07)], 'painted'))
     for s in (-1, 1): parts.append(grid([[(s * (w / 2 - .2), f + .22, back + 7), (s * (w / 2 - .2), f + .22, front - .5)][::s], [(s * (w / 2 - .2), f + h - .17, back + 7), (s * (w / 2 - .2), f + h - .17, front - .5 + lean)][::s]], 'glass'))
     for x in (-HALF, HALF): parts.append(fin([(z1 - .4, y1 - WALL), (z1 + 1.2, y1 - WALL)] + curve((z1 + 1.2, y1 - .3), (front - .6, f - .2), 0) + [(back + 1, f - .2), (z1 - 1, y1 + 1)], x, .3))
-    for x in (-15, -9, -3, 3, 9, 15): parts.append(hk.box((3.4, .14, .08), 0, 'lamp', T(x, f + h - .25, front - 3)))
+    for x in (-15, -9, -3, 3, 9, 15): parts.append(hk.box((3.4, .14, .08), 0, 'warmlamp' if abs(x) == 3 else 'deadlamp', T(x, f + h - .25, front - 3)))
     for i, x in enumerate((-16, -12.5, 11, 15.5)): parts.append(hk.box((1.8, 1.1, .9), .04, 'painted', T(x, f + h + .62, back + 3 + (i % 2) * 1.6)))
     ob = hk.join('box', parts)
     hk.shade(ob, 40)
@@ -301,5 +306,5 @@ def tuft(name, blades, seed):
 
 
 hk.reset()
-nodes = [tuft('tuft', 80, 4), tuft('tuft_far', 14, 4), bay('bay', False, 3), bay('bay_door', True, 8), bay_far(), *roof(), *wing(), *box()]
+nodes = [tuft('tuft', 80, 4), tuft('tuft_far', 14, 4), bay('bay', False, 3), bay('bay_door', True, 8), bay_far(), *roof(), strip(), *wing(), *box()]
 hk.export_glb(nodes, os.path.join(hk.args()[0], 'stand.glb'))
