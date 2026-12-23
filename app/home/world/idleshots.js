@@ -31,6 +31,7 @@
 //               metres: '1+2.2' is 2.2 m past the nose, '-1-2' 2 m behind the tail
 //   and this one anywhere on the map:
 //     'map'     ['map', x, z, y], the world's metres: +x west, +z north, y over the hub's floor
+// HOW CLOSE a car shot may come: at least half the car's length across the picture where it looks, and the camera 1.2 m or more from the car.
 // A move stays round one middle: its two ends are both 'map', or both 'own', and so on.
 //
 // AFTER AN EDIT   node --test app/test/world-idle*.test.js: the points read; the pan is slow enough for the lens; no camera comes near a wall, a leaf, a car or the ground,
@@ -48,10 +49,10 @@ const SHOTS = [
   // ---- ONE CAR: told by the car itself, its nose and its size, so each works on any car in any bay ----
   { name: 'low, off the front corner', family: 'car', lens: 35, dur: 8, kind: 'mid', ev: 0, evNight: 0,
     cam: [['nose', -40, 'len+3.1', 0.5], ['nose', -26, 'len+2.9', 0.55]], look: [['own', 0.28, 0, 0.42], ['own', 0.28, 0, 0.42]] },
-  { name: 'the lamp, then the nose', family: 'car', lens: 85, dur: 7, kind: 'close', ev: 0, evNight: 0,
-    cam: [['own', '1+1.7', '1+0.9', 0.75], ['own', '1+1.9', '1+0.3', 0.7]], look: [['own', 0.86, 0.72, 0.5], ['own', 0.95, 0.3, 0.42]] },
-  { name: 'the front wheel', family: 'car', lens: 50, dur: 7, kind: 'close', ev: 0, evNight: 0,
-    cam: [['own', '1+0.7', '1+1.2', 0.2], ['own', '1+0.2', '1+1.35', 0.22]], look: [['own', 0.62, 0.95, 0.36], ['own', 0.62, 0.95, 0.36]] },
+  { name: 'the lamp, then the nose', family: 'car', lens: 50, dur: 7, kind: 'close', ev: 0, evNight: 0,
+    cam: [['own', '1+3.7', '1+1.6', 0.85], ['own', '1+4.0', '1+0.6', 0.8]], look: [['own', 0.86, 0.72, 0.5], ['own', 0.95, 0.3, 0.42]] },
+  { name: 'the front wheel', family: 'car', lens: 35, dur: 7, kind: 'close', ev: 0, evNight: 0,
+    cam: [['own', '1+1.2', '1+2.6', 0.3], ['own', '1+0.6', '1+2.9', 0.32]], look: [['own', 0.62, 0.95, 0.36], ['own', 0.62, 0.95, 0.36]] },
   { name: 'low, off the rear corner', family: 'car', lens: 35, dur: 8, kind: 'mid', ev: 0, evNight: 0,
     cam: [['nose', 142, 'len+3.1', 0.6], ['nose', 156, 'len+2.9', 0.55]], look: [['own', -0.3, 0, 0.48], ['own', -0.3, 0, 0.48]] },
   { name: 'up over the bonnet', family: 'car', lens: 24, dur: 8, kind: 'wide', ev: 0, evNight: 0,
@@ -61,19 +62,19 @@ const SHOTS = [
   { name: 'in profile, sliding by', family: 'car', lens: 28, dur: 8, kind: 'wide', ev: 0, evNight: 0,
     cam: [['own', -0.7, '1+5.1', 0.55], ['own', 0.5, '1+5.1', 0.55]], look: [['own', -0.6, 0, 0.55], ['own', 0.4, 0, 0.55]] },
   { name: 'along its flank', family: 'car', lens: 50, dur: 7, kind: 'close', ev: 0, evNight: 0,
-    cam: [['own', '-1-1.4', '1+0.75', 0.6], ['own', '-1-0.5', '1+0.7', 0.62]], look: [['own', 0.7, 0.75, 0.5], ['own', 0.9, 0.75, 0.5]] },
-  { name: 'the tail and its lamps', family: 'car', lens: 50, dur: 7, kind: 'close', ev: 0, evNight: 0,
-    cam: [['own', '-1-1.9', -0.9, 0.7], ['own', '-1-1.9', 0.3, 0.7]], look: [['own', -0.95, -0.35, 0.42], ['own', -0.95, 0.15, 0.42]] },
+    cam: [['own', '-1-1.8', '1+1.4', 0.7], ['own', '-1-0.9', '1+1.35', 0.72]], look: [['own', 0.7, 0.75, 0.5], ['own', 0.9, 0.75, 0.5]] },
+  { name: 'the tail and its lamps', family: 'car', lens: 35, dur: 7, kind: 'close', ev: 0, evNight: 0,
+    cam: [['own', '-1-3.0', -0.9, 0.8], ['own', '-1-3.0', 0.3, 0.8]], look: [['own', -0.95, -0.35, 0.42], ['own', -0.95, 0.15, 0.42]] },
   { name: 'over its tail, into the room', family: 'car', lens: 28, dur: 8, kind: 'mid', ev: 0, evNight: 0,
-    cam: [['own', '-1-1.5', 0.7, '1+0.45'], ['own', '-1-1.0', 0.45, '1+0.6']], look: [['own', 0.9, -0.1, 0.55], ['own', 0.9, -0.1, 0.55]] },
-  { name: 'the glass', family: 'car', lens: 85, dur: 7, kind: 'close', ev: 0, evNight: 0,
-    cam: [['own', 0.75, '1+1.9', '1+0.35'], ['own', 0.45, '1+2.0', '1+0.45']], look: [['own', 0, 0.1, 0.82], ['own', 0, 0.1, 0.82]] },
+    cam: [['own', '-1-1.8', 0.7, '1+0.5'], ['own', '-1-1.4', 0.45, '1+0.65']], look: [['own', 0.9, -0.1, 0.55], ['own', 0.9, -0.1, 0.55]] },
+  { name: 'the glass', family: 'car', lens: 50, dur: 7, kind: 'close', ev: 0, evNight: 0,
+    cam: [['own', 0.75, '1+3.3', '1+0.6'], ['own', 0.45, '1+3.6', '1+0.7']], look: [['own', 0, 0.1, 0.82], ['own', 0, 0.1, 0.82]] },
   { name: 'turning on its table', family: 'car', lens: 40, dur: 8, kind: 'mid', ev: 0, evNight: 0, spin: 18,
     cam: [['car', 24, 7, 1.9], ['car', 18, 6.8, 1.75]], look: [['car', 0, 0, 0.72], ['car', 0, 0, 0.72]] },
   { name: 'down on it from the lights', family: 'car', lens: 35, dur: 8, kind: 'mid', ev: 0, evNight: 0,
     cam: [['nose', 62, 'len+3.4', 3.35], ['nose', 44, 'len+3.0', 2.95]], look: [['own', 0, 0, 0.5], ['own', 0, 0, 0.5]] },
   { name: 'the deck, a car over it', family: 'car', lens: 24, dur: 7, kind: 'wide', ev: 0, evNight: 0,
-    cam: [['own', '1+0.9', 0.75, 0.16], ['own', '1+0.7', 0.35, 0.16]], look: [['own', 0, 0, 0.75], ['own', 0, 0, 0.75]] },
+    cam: [['own', '1+1.7', 0.75, 0.2], ['own', '1+1.4', 0.35, 0.2]], look: [['own', 0, 0, 0.75], ['own', 0, 0, 0.75]] },
   // ---- MANY CARS ----
   { name: 'the lit bay from the loop', family: 'cars', lens: 24, dur: 8, kind: 'wide', ev: 0, evNight: 0,
     cam: [['bay', 0, 'rr+10', 0.7], ['bay', 0, 'rr+8.2', 0.7]], look: [['bay', 0, 'rr', 1.7], ['bay', 0, 'rr', 1.7]] },

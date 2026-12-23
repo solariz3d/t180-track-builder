@@ -5,6 +5,7 @@
 // a lamp or a lit window at most of the sheds (night.js). Nothing here holds a frame long: every loop that could awaits rest(). Where it stands and why: ../plan.js; where each wall runs: lines.js.
 import { yawOf, toWorld } from '../plan.js';
 import { thinLeaves } from '../../kit/green.js';
+import { patchGrid } from '../../kit/shadow.js';
 import { Mesher, rng, smooth } from '../aqueduct/mesh.js';
 import { whiteWater } from '../aqueduct/water.js';
 import { axis, stepLinesSoon, plots, vigour, patchy, BED, BACK } from './lines.js';
@@ -92,7 +93,7 @@ export async function build(ctx, place, kit) {
   put(kit.many(lampPost(Mesher).part(kit, 'farm-lamp'), sheds.filter((q) => q.lamp !== undefined), { far: null, tile: 1000, shadow: S, wear: { painted: { tint: [0.42, 0.46, 0.40], rust: 0.2, twoSided: true }, timber: { tint: [0.8, 0.72, 0.64] } } })); put(bulbs(own(new THREE.SphereGeometry(0.062, 10, 7)), sheds.filter((q) => q.lamp).map((q) => { const [x, y, z] = from(q, BULB); return { x, y, z }; }), 5)); await ctx.breathe();
   put(own2(rooms(ctx, kit, sheds.map((q) => ({ x: q.x, y: q.y, z: q.z, yaw: q.yaw, on: q.room || 0, turn: group.rotation.y })))));
 
-  const lay = (o) => world.add(o), floor = await heights(ctx.land.floorAt, S.center, 455, 5, rest); for (const [name, x, z, r, o] of [['gravel', -34, 262, 30, { tint: [0.80, 0.62, 0.50] }]]) { const [a, b] = toWorld(place, x, z); lay(kit.apron(name, { x: a, z: b, r, heightAt: ctx.land.floorAt, ...o })); } await ctx.breathe(); lay(S.ground(floor, kit.light, { step: 5, lift: 0.15 })); await ctx.breathe();
+  const lay = (o) => world.add(o), floor = await heights(ctx.land.floorAt, S.center, 455, 2.5, rest); for (const [name, x, z, r, o] of [['gravel', -34, 262, 30, { tint: [0.80, 0.62, 0.50] }]]) { const [a, b] = toWorld(place, x, z); lay(kit.apron(name, { x: a, z: b, r, heightAt: ctx.land.floorAt, ...o })); } await ctx.breathe(); lay(S.ground(floor, kit.light, { step: 2.5, lift: 0.15 })); await ctx.breathe();
   lay(own2(await poolsOn(ctx, kit.light, lamps.map((l) => ({ ...l, cell: l.reach > 20 ? 3 : 1.25 })).concat(sheds.filter((q) => q.room).map((q) => { const [x, y, z] = from(q, [-0.3, 1.62, -0.35]), [X, , Z] = W(q.x, 0, q.z); return { at: W(x, y, z), power: 1.5 * q.room, reach: 11, colour: WARM, cell: 1, door: { x: X, y: place.y + q.y, z: Z, yaw: q.yaw + group.rotation.y } }; })), ctx.land.floorAt, rest)));
   // ---- close to: near.js's plants, single stones and tilled earth, built when somebody first comes near; its materials' pictures are asked for now ----
   // relief: these stones have their own shape. At the scan's full strength its bumps turned half of every flat coping stone away from a low sun, in dark slashes across the wall's top
@@ -115,8 +116,8 @@ export async function build(ctx, place, kit) {
 }
 
 // the land's heights at the points a square of it round `c` will be asked for (kit/shadow.js landPatch), read a few ms at a time beforehand
-async function heights(floorAt, c, r, cell, rest) { const n = Math.ceil(2 * r / cell), h = new Float64Array((n + 1) * (n + 1)), at = (x, z) => [Math.round((x - c.x + r) / (2 * r) * n), Math.round((z - c.z + r) / (2 * r) * n)]; for (let j = 0; j <= n; j++) { for (let i = 0; i <= n; i++) h[j * (n + 1) + i] = floorAt(c.x - r + 2 * r * i / n, c.z - r + 2 * r * j / n); await rest(); }
-  return (x, z) => { const [i, j] = at(x, z); return h[j * (n + 1) + i]; }; }
+async function heights(floorAt, c, r, cell, rest) { const { step, x0, z0, nx, nz } = patchGrid(c.x, c.z, r, cell), h = new Float64Array((nx + 1) * (nz + 1)); for (let j = 0; j <= nz; j++) { for (let i = 0; i <= nx; i++) h[j * (nx + 1) + i] = floorAt(x0 + i * step, z0 + j * step); await rest(); }
+  return (x, z) => h[Math.round((z - z0) / step) * (nx + 1) + Math.round((x - x0) / step)]; }
 
 // the channels' water: silt-brown and green looked down into, the sky's only at a low angle, dark along the walls, with what floats gathered there. run: [a, b, sx, sz, half the width]
 function channelWater(ctx, run, S) { const { THREE, TSL, light } = ctx, { Fn, vec3, vec2, float, uv, attribute, positionWorld, cameraPosition, normalize, smoothstep, mix, mx_noise_float, time } = TSL, q = { p: [], n: [], u: [], w: [], ix: [] }; let d = 0;

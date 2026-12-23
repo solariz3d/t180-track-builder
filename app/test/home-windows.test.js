@@ -11,6 +11,7 @@ const vm = require('vm');
 const closer = require('../closer.js');
 const { toBuilder, makeLeave, BUILDER_FROM_HUB, HUB_FROM_BUILDER } = require('../home/nav.js');
 const { mountBar } = require('../menubar/menubar.js');
+const { settingsItems } = require('../menubar/items.js');
 const TH = require('../lib/theme.js');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -188,6 +189,24 @@ test('the hub wears its own look unless a look is chosen by name: a chosen look 
   for (const look of TH.LOOKS) assert.equal(boot(JSON.stringify(look)), look);
   assert.equal(boot('"sigil"'), null);
   assert.equal(new Set(TH.CHOICES.filter((c) => c !== 'music' && c !== 'sigil')).size, TH.LOOKS.length, 'boot.js knows every look the builder can save');
+});
+test('the hub offers the builder\'s themes: the same names in the same order as the builder\'s Settings ▸ Theme', () => {
+  const win = { localStorage: { getItem: () => null }, document: { documentElement: { setAttribute() {}, removeAttribute() {} } } };
+  vm.runInNewContext(read(HOME, 'boot.js'), { window: win });
+  const menu = settingsItems({ settings: { get: (k, d) => d, set() {} } }), at = menu.findIndex((it) => it.section === 'Theme');
+  const rows = menu.slice(at + 1, at + 1 + menu.slice(at + 1).findIndex((it) => it.section));
+  assert.equal(rows.length, TH.CHOICES.length, 'the menu\'s Theme section was found whole');
+  assert.deepEqual(Array.from(win.T180HubLook.NAMES).map((n) => n[1]), rows.map((it) => it.label));
+  assert.deepEqual(Array.from(win.T180HubLook.NAMES).map((n) => n[0]).sort(), [...TH.CHOICES].sort());
+});
+test('a theme chosen in the hub where storage is blocked is worn for the session, and says it was not saved', () => {
+  const attrs = {}, blocked = () => { throw new Error('blocked'); };
+  const win = { localStorage: { getItem: blocked, setItem: blocked }, document: { documentElement: { setAttribute: (k, v) => { attrs[k] = v; }, removeAttribute: (k) => { delete attrs[k]; } } } };
+  vm.runInNewContext(read(HOME, 'boot.js'), { window: win });
+  assert.equal(win.T180HubLook.choose('glass'), false);
+  assert.deepEqual([attrs['data-theme'], win.T180HubLook.saved()], ['glass', 'glass']);
+  assert.throws(() => win.T180HubLook.choose('neon'), /HUB_THEME/);
+  assert.equal(attrs['data-theme'], 'glass', 'a name that is no theme changes nothing');
 });
 
 // AMENDED (addendum 5): the r2 layout makes the car large, side by side with the track, so the slot is no longer 480 x 270: it fills its card's picture frame,

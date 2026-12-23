@@ -21,7 +21,8 @@ import { TAU, wrap } from './sizes.js';
 const K = 13, KR = 9;                            // points across a lane; across the loop
 const DS = 0.3, DS_RIM = 0.6, DS_PATH = 2.5, FIRST = 0.6;     // m between rows: on a bend or the spiral, along the loop's rim, along the path in the desert
 const R_OUT = 4.4, R_IN = 4.55;                  // m: the mouths' corners, at the gate and at the way in: a turn of 8 m on the centre line leaves them
-export const FALL = { from: 2, over: 20 };       // m: the path comes down from the hub's floor to the sand from this far outside the gate, over this length; then it lies in the sand
+export const FALL = { from: 2, over: 20 };       // m: the path comes down from the hub's floor to the sand from this far outside the gate, over this length; then it lies on the sand
+export const LIE = 0.02;                         // m: how far over the sand it lies. The land's heights are stored in steps of 7.5 mm, so a path at the sand's own height came out under it and was lost from sight close to
 export const SLAB = 0.32;                        // m: the spiral's thickness
 export const KERB_H = 0.12, FLUSH = 0.015;       // m: a kerb; the flush band along the bays' side of the loop, which cars roll over
 export const WALL_H = 0.9, RAIL_UP = 0.22;       // m: the spiral's walls; the rail above them
@@ -76,7 +77,7 @@ export function roadShape(S) {
   const rimIds = (list, k) => list.map((a) => { const d = wrap(a - gate.a), i = angles.findIndex((x) => Math.abs(x - d) < 1e-12 || Math.abs(x - d) > TAU - 1e-12); if (i < 0) throw new Error('roads: a mouth point is not on the rim'); return ring[i][k]; });
 
   // from the gate's mouth out along the path, down to the sand just outside the gate
-  const pathY = (d) => S.sand * smooth((d - gate.r1 - FALL.from) / FALL.over), pathN = (d) => { const g = (pathY(d + 0.01) - pathY(d - 0.01)) / 0.02, l = Math.hypot(1, g); return [-g * Math.cos(gate.a) / l, 1 / l, -g * Math.sin(gate.a) / l]; };
+  const pathY = (d) => (S.sand + LIE) * smooth((d - gate.r1 - FALL.from) / FALL.over), pathN = (d) => { const g = (pathY(d + 0.01) - pathY(d - 0.01)) / 0.02, l = Math.hypot(1, g); return [-g * Math.cos(gate.a) / l, 1 / l, -g * Math.sin(gate.a) / l]; };
   const gateRows = [rimIds(gm.rim, KR - 1), ...gm.rows.map((row, i) => row.map(([x, z], k) => put(x, 0, z, undefined, [toCorner(0, x, z), us[k] * gate.pathHalf, gm.along, (i + 1) / gm.rows.length])))];
   { const len = S.flatR - gm.along, n = Math.ceil(len / DS_PATH); for (let i = 1; i <= n; i++) { const d = gm.along + len * i / n; gateRows.push(us.map((u) => put(...((q) => [q[0], pathY(d), q[1]])(at(gate.a, d, u * gate.pathHalf)), pathN(d), [(1 - Math.abs(u)) * gate.pathHalf, u * gate.pathHalf, d, 1]))); } }
   for (let i = 0; i + 1 < gateRows.length; i++) join(gateRows[i], gateRows[i + 1]);

@@ -74,6 +74,14 @@ test('a car shot stands clear of its car, the cars beside it, the masts, the lam
   assert.deepEqual([...bad].slice(0, 20), []);
 });
 
+test('no car shot comes too close: at least half the car\'s length fits across the picture where it looks, and the camera is 1.2 m or more from the car', () => {
+  const bad = new Set(), S = hubSizes(14), m = measuresOf(infoOf(S)), bay = S.bays[3], nose = 0.7, cx = S.rr * Math.cos(bay), cz = S.rr * Math.sin(bay), out = (v, half) => Math.max(0, Math.abs(v) - half);
+  for (const car of CARS) for (const s of ONE) for (let k = 0; k <= 8; k++) { const ctx = ctxOf(bay, nose, car), p = pointAt(s.cam, k / 8, ctx, m), l = pointAt(s.look, k / 8, ctx, m), across = Math.hypot(p[0] - l[0], p[1] - l[1], p[2] - l[2]) * 36 / s.lens;
+    const dx = p[0] - cx, dz = p[2] - cz, d = Math.hypot(out(dx * Math.cos(nose) + dz * Math.sin(nose), car.len / 2), out(dx * Math.sin(nose) - dz * Math.cos(nose), car.wid / 2), Math.max(0, p[1] - 0.16 - car.hgt));
+    if (across < car.len / 2) bad.add(`${s.name}: ${across.toFixed(1)} m of a car of ${car.len} m`); if (d < 1.2) bad.add(`${s.name}: ${d.toFixed(2)} m from a car of ${car.len} m`); }
+  assert.deepEqual([...bad], []);
+});
+
 test('a car shot that is not a close one keeps its car in the picture and lets it fill a good part of it, whatever the car', () => {
   const bad = new Set(), S = hubSizes(14), m = measuresOf(infoOf(S)), bay = S.bays[3];
   for (const car of CARS) for (const s of ONE.filter((q) => q.kind !== 'close')) for (const k of [0, 0.5, 1]) { const ctx = ctxOf(bay, 0.7, car), { pos, dir } = poseOf(s, k, ctx, m), h = Math.hypot(dir[0], dir[2]), r = [-dir[2] / h, 0, dir[0] / h], u = [-dir[1] * dir[0] / h, h, -dir[1] * dir[2] / h];

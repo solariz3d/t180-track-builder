@@ -7,6 +7,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The hub's Settings have the theme too.** It could only be chosen in the builder's Settings, so a theme picked there long ago made the hub look like an older
+  version, with nothing in the hub to say why. The same eight themes are now on the hub's Settings page, worn at once. It is one setting: a choice in either place
+  is worn by both. `app/home/boot.js`, `app/home/settings/page.js`.
+
 - **An area's close version can be asked for before the camera is there.** A camera that cuts straight to an area showed its far version first. The areas' loader and the
   desert's `areas` now answer `near(name, ask)`, so a shot can have the close version ready before its cut (`app/home/world/areas/index.js`).
 
@@ -37,6 +41,9 @@ All notable changes to this project are recorded here. The format follows
 - **The land is drawn after what stands on it.** It was drawn first, so ground that a building then covered had been worked out for nothing, and the land is the dearest thing there is to shade. Where the land and a solid thing are equally far, the solid thing still wins. `outside/landdraw.js`
 
 - **The cliff homes' rock is made a few milliseconds a frame while they load,** where it was made in two long pieces. The rock is the same. `areas/cliffs/`, `areas/cave/rock.js`, `areas/cave/lip.js`
+
+- **The idle cameras keep their distance from the cars.** Four of the fourteen car shots showed only a fifth of the car, too close to tell what it was, and three
+  stood within about a metre of it. At least half the car now fits in every one, from 1.2 m away or more, and a test holds it. `app/home/world/idleshots.js`.
 
 - **The idle cameras have 63 shots, in no fixed order.** There were twelve in one loop, so after two rounds you knew what came next, and only the chosen car was ever shown. The shots now come in five kinds: one car, many cars, the building inside, the hub from outside, and the world with the hub in it. Each cut is drawn under rules (never two wides or two closes in a row, no shot again until most of the others have been), and a car shot can be about any car in the room; the chosen one comes back in at least one of every three, and the choice itself never changes. The next shot is picked early and made ready before its cut: that car's full pictures and lights, or the place's close version. If it is not ready another shot is taken. No outdoor shot is shown until every place outside stands, about a minute after the hub opens, or a place would appear in the middle of one. Every camera is checked against the real shapes of the building, the plants and the nine places. `idleshots.js` (the table), `idleplace.js` (where a camera stands), `idlecam.js` (the picker). Tests: `world-idlecam`, `world-idleshots`, `world-idleclear-hub`, `world-idleclear-land`, `world-solids`.
 
@@ -169,6 +176,14 @@ All notable changes to this project are recorded here. The format follows
 ### Fixed
 
 - **Dotted dark lines no longer run across the plain.** Seen from high up, they followed the borders where the land's pieces meet: each piece hangs a small skirt there to hide gaps, and the skirt was drawn over the ground it starts from. The ground now wins, and nearly all of the lines are gone. `outside/landdraw.js`
+
+- **Shade, lamplight and roads no longer vanish close to the camera.** Each is a sheet laid just over the land, and most had their points at other places than the
+  land has its own, so a bump between them stood through the sheet. Far off, an offset that grows with the distance hid it; close to, the sheet was cut off along a straight line that
+  moved with the camera. The sheets now use the land's own points, and a road is raised where a bump would cover it. A test holds it for every place on the map.
+  `app/home/world/kit/shadow.js`, `app/home/world/outside/landdraw.js`.
+
+- **The road out of the gate no longer disappears as the camera comes near.** It was laid 2.5 mm under the sand, and only a small depth offset, which fades close to,
+  brought it out on top. The land's heights are stored in steps, and the step nearest the path's height is a little above it. The path now lies 2 cm over the sand. `hub/roads_shape.js`.
 
 - **Plants no longer change shape in front of you as you fly away.** Every plant on the map had a full shape and a cheap one, and swapped them in one frame at a set
   distance: the hub's beds and vines some 20 to 30 m outside its wall, the grandstand's tufts at 45 m, the palms and fruit trees at 170 m. From a slow flight out you
