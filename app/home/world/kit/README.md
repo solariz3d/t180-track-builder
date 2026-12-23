@@ -26,6 +26,9 @@ Whoever opens the world opens one kit, `await openKit({ renderer, toSun, uniform
 | `kit.one(part, { at, yaw, scale, far, farAt, shadow, wear, cast })` | one piece; `far` is drawn past `farAt` metres; `cast: false` throws no shadow |
 | `kit.many(part, places, { far, farAt, tile, shadow, wear })` | the same piece many times (`places`: `{ x, y, z, yaw, scale }`). Split into `tile` m squares, each culled and switched to `far` on its own. Use it from three copies up |
 | `kit.many(part, places, { thin: true })` | a plant. No `far`: every triangle of it is a leaf, and with the distance fewer are drawn and those left grow (`green.js`, by the one rule of `thin.js`). `thin: ['leaf', 'frond']` names the leaves' surfaces when the part has wood too; that wood is drawn whole, and swaps to a `far` only if you give one. A shape made in code can say `geometry.userData.wood = n`: its first n triangles (the trunk) stay whole and the rest (limbs) thin with the leaves |
+| `listOf({ post: places, tree: { places, tile } })` | (exported) where many things stand, as plain rows: which master, spot, turn, size, tone (`list.js`). It can be saved, and read by anything |
+| `kit.list(list, { tree: { part, thin, lists } }, { shadow, wear })` | the rows of each master drawn as one list: one draw, or `lists` of them by place. For plants, and for small things near to |
+| `kit.join(list, { post: { part, far, at, tile } }, { shadow, wear })` | every far copy of everything in the list joined into one piece a surface. Nearer than `at` metres each square of `tile` m is drawn as `part` close to |
 | `kit.surface(name, options)` | the material alone, for your own mesh |
 | `geo(geometry, { box })`, `partOf(name, [{ geometry, surface }])` | (exported) a shape made in code, made ready: uv in metres, wear masks. `box: true` lays the uv on from six sides |
 | `kit.shadow({ center, radius, size, lamps })` | one place's own sun shadow, taken again only when the sun moves. Up to 12 lamps, lit after dusk |
@@ -33,6 +36,22 @@ Whoever opens the world opens one kit, `await openKit({ renderer, toSun, uniform
 | `S.pools(heightAt, kit.light)` | the lamps' light on the land |
 | `kit.apron(name, { x, z, r, heightAt })` | the land in a scanned surface round a piece, its rim broken up. `sand` takes the land's own colour. `S.ground()` and `S.pools()` lie over it and light it as they do the land |
 | `kit.glow([r, g, b], { power, night })` | a lamp's glass, a sign, a mast light |
+
+## Many things, few draws
+
+```js
+const L = listOf({ post: { places: posts, tile: 200 }, rack: { places: racks, tile: 200 }, palm: { places: palms, tile: 150 } });
+const only = (of) => ({ masters: L.masters, rows: L.rows.filter((r) => r.of === of) });
+scene.add(kit.join({ masters: L.masters, rows: L.rows.filter((r) => r.of !== 'palm') }, { post: { part: Y.post, far: Y.post_far, at: 130, tile: 200 }, rack: { part: C.rack, far: C.rack_far, at: 170, tile: 200 } }, { shadow: S, wear }));
+scene.add(kit.list(only('palm'), { palm: { part: G.palm, lists: 3, thin: ['leaf', 'straw'] } }, { shadow: S, wear: GREEN_WEAR }));
+```
+
+- What is said for one master (`wear`, `shadow`, `cast`, `at`) goes before what is said for all of them. Pieces that end up in the same material are one draw, whichever master they came from: the fewer kinds of `wear`, the fewer draws.
+- **The tone is in the row.** Give the list the `tile` that `kit.many()` had, and every copy keeps the shade it had. A copy left out changes no other.
+- **Mirrored copies** need a mirrored master, a model of its own with `mirrored: true`; any other is refused, since it would show its faces inside out.
+- `dress(surface, isFar)` gives a part a material of your own (a window, a chain-link), `null` leaves it out: a mesh nobody can see from `at` metres should not be joined. Your material reads its copy's tone from `toneOf()`, and one that is joined past a distance must have `positionNode = handedOver()`.
+- A joined piece is always drawn whole, and holds every point of every copy (72 bytes each): join far shapes, not near ones. `lists` cuts it by place.
+- `rise` in a place: metres up for a metre along, for a length of wall on a slope.
 
 ## Surfaces
 

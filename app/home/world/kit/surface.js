@@ -12,6 +12,7 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import '../ddstex.js';
 import { thinLeaves, FULL } from './green.js';
+import { toneOf, handedOver } from './pack.js';
 const { Fn, float, vec2, vec3, texture, attribute, uv, positionWorld, positionGeometry, normalWorld, normalize, cross, dot, sign, smoothstep, mix, dFdx, dFdy, inverseSqrt, sqrt, max, length, hash, instanceIndex, mx_noise_float } = TSL;
 
 export const NAMES = ['sandstone', 'sand', 'gravel', 'clay', 'concrete', 'steel', 'painted', 'asphalt', 'adobe', 'timber'];
@@ -31,7 +32,7 @@ const LOOK = {
   adobe: { colour: [0.48, 0.285, 0.18], low: [0.7, 0.55], dust: 0.35, streak: 0.4, wear: 0.3, wearCol: [0.62, 0.42, 0.28], relief: 1 },
   timber: { colour: [0.25, 0.2, 0.155], low: [0.4, 0.4], dust: 0.25, streak: 0.25, wear: 0.3, wearCol: [0.5, 0.44, 0.37], relief: 1 },
 };
-const OPTS = new Set(['colour', 'tint', 'rough', 'metal', 'low', 'dust', 'streak', 'wear', 'wearCol', 'rust', 'relief', 'stain', 'scale', 'far', 'shadow', 'base', 'twoSided', 'vary', 'emissive', 'edge', 'thin']);
+const OPTS = new Set(['colour', 'tint', 'rough', 'metal', 'low', 'dust', 'streak', 'wear', 'wearCol', 'rust', 'relief', 'stain', 'scale', 'far', 'shadow', 'base', 'twoSided', 'vary', 'emissive', 'edge', 'thin', 'copies']);   // copies: how the thing that wears it is repeated (pack.js): 'list', its tone from the list; 'joined', its height in its own shape and where it gives way to the near one as well
 
 // four seamless noises in one small picture (r broad, g middle, b fine, a another broad), made here: no file
 let noiseTex = null;
@@ -80,17 +81,9 @@ export function makeSurfaces({ base, table, light }) {
     waits.push(Promise.all([fetchDds(new URL(`${name}_c.dds`, base), true), fetchDds(new URL(`${name}_n.dds`, base), false)]).then(([a, b]) => { put(c, a); put(n, b); }));
     return e; };
 
-  const surface = (name, opts = {}) => {
-    if (!NAMES.includes(name)) throw new Error(`kit: no surface "${name}" (${NAMES.join(' ')})`);
-    for (const k of Object.keys(opts)) if (!OPTS.has(k)) throw new Error(`kit: ${name} has no option "${k}" (${[...OPTS].join(' ')})`);
-    const { shadow = null, ...plain } = opts, key = JSON.stringify([name, Object.entries(plain).sort()]);
-    if (!mats.has(shadow)) mats.set(shadow, new Map()); const have = mats.get(shadow); if (have.has(key)) return have.get(key);
-    const o = { tint: [1, 1, 1], scale: 1, vary: 0.06, metal: 0, ...LOOK[name], ...plain }, info = table[name]; if (!info) throw new Error(`kit: surfaces.json has no ${name}`);
-    const size = info.size * o.scale, m = new THREE.MeshBasicNodeMaterial({ side: o.twoSided ? THREE.DoubleSide : THREE.FrontSide }); m.name = `kit-${name}${o.far ? '-far' : ''}`; m.setupEnvironment = () => null;
-    const nz = (p) => texture(noise(), p), t = o.far ? null : pic(name);
-
-    m.colorNode = Fn(() => {
-      const P = positionWorld, Ng = normalize(normalWorld), U = uv(), masks = attribute('color', 'vec4'), y = positionGeometry.y.sub(o.base || 0);
+  // what a face is made of, before any light: { alb, rough, N, ao, metal }. tone(): the number of the copy its shade is drawn by. tint: a colour the shape carries
+  const skinOf = (name, o, { tone = o.copies ? () => toneOf().add(0.5).toUint() : () => instanceIndex, tint = null } = {}) => { const info = table[name], size = info.size * o.scale, nz = (p) => texture(noise(), p), t = o.far ? null : pic(name); return () => {
+      const P = positionWorld, Ng = normalize(normalWorld), U = uv(), masks = attribute('color', 'vec4'), y = (o.copies === 'joined' ? attribute('aOwnY', 'float') : positionGeometry.y).sub(o.base || 0);
       const big = nz(U.div(23)), mid = nz(U.div(5.3).add(0.37));
       let alb, rough, N = Ng;
       if (o.far) { alb = vec3(...info.mean); rough = float(info.rough); }
@@ -108,7 +101,8 @@ export function makeSurfaces({ base, table, light }) {
       // a sand apron takes the bare land's own drifting colour (outside/desert.js), so its rim does not show (0.86: the scan also mirrors a little sky, which the bare land does not)
       if (o.edge && name === 'sand') { const L = mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5)); alb = alb.div(vec3(...info.mean)).mul(L).mul(0.86).mul(vec3(...o.tint)); } else
       alb = alb.mul(vec3(...o.tint.map((v, i) => v * o.colour[i] / info.mean[i]))).mul(big.r.sub(0.5).mul(0.26).add(1)).mul(mid.g.sub(0.5).mul(0.14).add(1));
-      if (o.vary) alb = alb.mul(hash(instanceIndex.add(17)).sub(0.5).mul(2 * o.vary).add(1));
+      if (tint) alb = alb.mul(tint);
+      if (o.vary) alb = alb.mul(hash(tone().add(17)).sub(0.5).mul(2 * o.vary).add(1));
       const wall = smoothstep(0.75, 0.35, Ng.y.abs()), fine = nz(U.div(1.1)).b;
       if (o.wear) { const e = smoothstep(0.35, 0.75, masks.g.add(fine.sub(0.5).mul(0.7))).mul(o.wear); alb = mix(alb, vec3(...(o.wearCol || [0.6, 0.5, 0.42])), e); }
       if (o.streak) { // long thin runs, some reaching far, some not
@@ -121,10 +115,39 @@ export function makeSurfaces({ base, table, light }) {
       if (o.low && o.low[1]) { const d = smoothstep(float(o.low[0]).mul(mid.r.mul(1.3).add(0.35)), float(0), y).mul(o.low[1]); alb = mix(alb, vec3(...DUST).mul(0.8), d); rough = mix(rough, float(0.95), d); }
       if (o.dust) { const d = smoothstep(0.55, 0.95, Ng.y).mul(smoothstep(0.15, 0.75, mid.g.add(fine.mul(0.35)))).mul(o.dust); alb = mix(alb, vec3(...DUST), d); rough = mix(rough, float(0.95), d); }
       if (o.rough) rough = rough.add(o.rough);
-      const c = light.lit({ P, N, alb, rough: rough.clamp(0.06, 1), ao: masks.r, metal: float(o.metal), shadow: shadow ? shadow.at(P, Ng) : float(1) }).add(shadow ? shadow.lampsOn(P, N, light.U).mul(alb) : vec3(0));
+      return { alb, rough: rough.clamp(0.06, 1), N, ao: masks.r, metal: o.metal }; }; };
+  const optsOf = (name, opts) => { if (!NAMES.includes(name)) throw new Error(`kit: no surface "${name}" (${NAMES.join(' ')})`);
+    for (const k of Object.keys(opts)) if (!OPTS.has(k)) throw new Error(`kit: ${name} has no option "${k}" (${[...OPTS].join(' ')})`);
+    if (!table[name]) throw new Error(`kit: surfaces.json has no ${name}`); const { shadow, ...plain } = opts; return { tint: [1, 1, 1], scale: 1, vary: 0.06, metal: 0, ...LOOK[name], ...plain }; };
+  // one material that wears several surfaces, for a shape made by green.js's joined(): its aSkin says which (w) and in what colour (xyz, a share of the skin's own).
+  // skins: [{ name, opts }]. The light is worked out once, whatever the number of skins. The copy's shade goes by aTone, its number, and not by its place in the list
+  const surfaces = (skins, { shadow = null, thin = null } = {}) => {
+    for (const { name, opts = {} } of skins) for (const k of ['emissive', 'edge']) if (opts[k]) throw new Error(`kit: ${name} with "${k}" cannot share a material: give it one of its own (dress)`);
+    const all = skins.map(({ name, opts = {} }) => ({ name, o: optsOf(name, opts) })), key = JSON.stringify(['several', all, thin]); if (!mats.has(shadow)) mats.set(shadow, new Map()); const have = mats.get(shadow); if (have.has(key)) return have.get(key);
+    const m = new THREE.MeshBasicNodeMaterial({ side: all.some((s) => s.o.twoSided) ? THREE.DoubleSide : THREE.FrontSide }); m.name = `kit-${all.map((s) => s.name).join('-')}`; m.setupEnvironment = () => null;
+    const skin = attribute('aSkin', 'vec4'), fns = all.map((s) => skinOf(s.name, s.o, { tone: () => toneOf().add(0.5).toUint(), tint: skin.xyz }));
+    m.colorNode = Fn(() => { const P = positionWorld, Ng = normalize(normalWorld); let { alb, rough, N, ao, metal } = fns[0](); metal = float(metal);
+      for (let i = 1; i < fns.length; i++) { const s = fns[i](), k = TSL.step(i - 0.5, skin.w); alb = mix(alb, s.alb, k); rough = mix(rough, s.rough, k); N = mix(N, s.N, k); metal = mix(metal, float(s.metal), k); }
+      const c = light.lit({ P, N, alb, rough, ao, metal, shadow: shadow ? shadow.at(P, Ng) : float(1) }).add(shadow ? shadow.lampsOn(P, N, light.U).mul(alb) : vec3(0)); return light.fog(c, P); })();
+    if (thin) m.positionNode = thinLeaves(thin === true ? FULL : thin);
+    have.set(key, m); return m; };
+
+  const surface = (name, opts = {}) => {
+    if (!NAMES.includes(name)) throw new Error(`kit: no surface "${name}" (${NAMES.join(' ')})`);
+    for (const k of Object.keys(opts)) if (!OPTS.has(k)) throw new Error(`kit: ${name} has no option "${k}" (${[...OPTS].join(' ')})`);
+    const { shadow = null, ...plain } = opts, key = JSON.stringify([name, Object.entries(plain).sort()]);
+    if (!mats.has(shadow)) mats.set(shadow, new Map()); const have = mats.get(shadow); if (have.has(key)) return have.get(key);
+    const o = { tint: [1, 1, 1], scale: 1, vary: 0.06, metal: 0, ...LOOK[name], ...plain }, info = table[name]; if (!info) throw new Error(`kit: surfaces.json has no ${name}`);
+    const skin = skinOf(name, o), m = new THREE.MeshBasicNodeMaterial({ side: o.twoSided ? THREE.DoubleSide : THREE.FrontSide }); m.name = `kit-${name}${o.far ? '-far' : ''}`; m.setupEnvironment = () => null;
+    const nz = (p) => texture(noise(), p);
+
+    m.colorNode = Fn(() => {
+      const { alb, rough, N, ao, metal } = skin(), P = positionWorld, Ng = normalize(normalWorld);
+      const c = light.lit({ P, N, alb, rough, ao, metal: float(metal), shadow: shadow ? shadow.at(P, Ng) : float(1) }).add(shadow ? shadow.lampsOn(P, N, light.U).mul(alb) : vec3(0));
       return light.fog(o.emissive ? c.add(vec3(...o.emissive)) : c, P);
     })();
     if (o.thin) m.positionNode = thinLeaves(o.thin === true ? FULL : o.thin);   // a plant's leaves, thinned with the distance: for a geometry from green.js's leafed() only
+    if (o.copies === 'joined') { if (o.thin) throw new Error(`kit: ${name}: leaves that thin are drawn as a list, not joined`); m.positionNode = handedOver(); }
     if (o.edge) { // a patch of ground that runs out into the land: { x, z, r } solid to about 0.7 r, its rim broken up
       const { x, z, r } = o.edge; m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2;
       m.opacityNode = Fn(() => { const q = positionWorld.xz.sub(vec2(x, z)), n = nz(q.div(37)).r.mul(0.6).add(nz(q.div(9)).g.mul(0.4)); return smoothstep(1, 0.62, length(q).div(r).add(n.sub(0.5).mul(0.7))); })(); }
@@ -132,5 +155,5 @@ export function makeSurfaces({ base, table, light }) {
 
   const ready = async () => { while (waits.length) await Promise.all(waits.splice(0)); };
   const dispose = () => { for (const h of mats.values()) for (const m of h.values()) m.dispose(); for (const { c, n } of pics.values()) { c.dispose(); n.dispose(); } mats.clear(); pics.clear(); };
-  return { surface, ready, bytes: () => bytes, dispose };
+  return { surface, surfaces, ready, bytes: () => bytes, dispose };
 }
