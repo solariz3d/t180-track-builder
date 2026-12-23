@@ -43,7 +43,7 @@ const BOUNCE = 1.05, HAZE_K = 0.005, ENV = 0.7;        // the sunlit floor's war
 const STEPS = 40;                                      // the beams' march
 const FIELD = 160, FIELD_TAPS = 72, FIELD_R = 5.2, NEAR_R = 1.7;   // the floor's small picture: texels a side, readings a texel, the blur and the bay's reach (m)
 const AO_PER_M = 7.5;                                  // texels a metre of the floor's dark at the foot of things
-export const RING = { y: 3.86, half: 0.05, L: 9, col: [1, 0.84, 0.66] };   // the night ring: m over the floor, half its width, its brightness once it is dark
+export const RING = { y: 3.86, half: 0.05, L: 9, col: [1, 0.84, 0.66], car: 1.8 };   // the night ring: m over the floor, half its width, its brightness once it is dark, and how much more of it the cars are given than the room
 // 1 below a, 0 above b
 export const fallTo = (a, b, x) => float(1).sub(smoothstep(a, b, x));
 
@@ -109,7 +109,7 @@ export function createSun(ctx, S) {
     return ringCol.mul(RING.half * 4 / Math.PI).mul(dot(Nn, v.div(d)).max(0).mul(0.85).add(0.15)).div(d.add(0.3)).mul(float(1).sub(outness(P))); };
   const ringEnv = () => Fn((builder) => { const k = builder.context, d = vec3(k.getUV(null, builder)), rough = float(k.getTextureLevel ? k.getTextureLevel(null) : 1), P = positionWorld, t = float(RING.y).sub(P.y).div(d.y.max(0.02));
     const s = rough.mul(t).mul(0.45).add(0.02), x = rOf(P.add(d.mul(t))).sub(rr).div(s.add(RING.half)), line = ringCol.mul(float(RING.half).div(s.add(RING.half))).mul(exp(x.mul(x).negate())).mul(smoothstep(0.02, 0.12, d.y));
-    return mix(line, ringOn(P, d), smoothstep(0.4, 0.9, rough)).div(uEnvI); })();
+    return mix(line, ringOn(P, d), smoothstep(0.4, 0.9, rough)).mul(RING.car).div(uEnvI); })();
   const skyLight = (P, Nn) => { const o = outness(P), up = mix(Nn.y.mul(0.1).add(0.9), Nn.y.mul(0.3).add(0.7), o); return ringOn(P, Nn).add(vec3(0.9, 0.96, 1.06).mul(mix(float(uRoom), float(uAmb), o)).mul(openAt(P).mul(SKY - 1).add(1)).mul(up)); };
   // BOUNCE: the sunlit floor throws a warm light back up, most onto what faces down; outside, the sunlit sand does
   const field = texture(fieldRT.texture), warm = vec3(0.95, 0.82, 0.70), sand = vec3(0.95, 0.83, 0.70);
