@@ -1,134 +1,176 @@
-// app/home/world/idlecam.js: THE IDLE DIRECTOR (L365 B), the Showroom's idle cameras run over the hub's camera, with no DOM and no GPU.
-// node --test app/test/world-idlecam.test.js. The shot table and the idle time are idleshots.js, the one file to edit.
+// app/home/world/idlecam.js: THE IDLE DIRECTOR, the Showroom's idle cameras run over the hub's camera, with no DOM and no GPU.
+// node --test app/test/world-idlecam.test.js. The shot table and the idle time are idleshots.js; where a shot's camera stands is idleplace.js.
 //
-// The core (world.js) hears every input on window, in the capture phase and passive, so it swallows nothing (O's L365 read, §3), and calls
-// input(); its go() calls it too, so a car chosen anywhere ends the loop. Each frame, after the world has placed its own camera, the core hands
-// frame() that pose; frame() returns null while the hub's camera stands, or the pose to draw in its place:
+// The core (world.js) hears every input on window, in the capture phase and passive, so it swallows nothing, and calls input(); its go() calls it
+// too, so a car chosen anywhere ends the run. Each frame, after the world has placed its own camera, the core hands frame() that pose; frame()
+// returns null while the hub's camera stands, or the pose to draw in its place:
 //   wait   the idle clock runs (only while the world is drawn: the core's tick); at IDLE_S it starts, unless the world has no room measures
 //          (W.solar: the Showroom alone has the shots) or reduced motion is asked for
-//   run    an ease from the hub's camera into the first shot over ENTRY_S, then the shots in turn, hard cuts, a dip through dark where a shot asks
+//   run    an ease from the hub's camera into the first shot over ENTRY_S, then shot after shot IN NO FIXED ORDER (the picker, below), hard cuts,
+//          a dip through dark where the incoming shot asks
 //   back   any input: from the pose drawn to the hub's camera over RETURN_S, the exposure with it (a cut when more than CUT_FAR away), then wait
 // A pose is { pos: [x, y, z], dir: [x, y, z] (unit), fov (vertical, deg) }, plus the exposure (the renderer's toneMappingExposure).
 //
-//   const idle = createIdle({ room, bay, sun, night, reduced, table })
-//     room()     the room's measures (W.solar.info()) or null       bay()  the chosen car's bay angle (rad)    sun()  the sun's azimuth (rad) or null
+// THE PICKER holds the cut rules on every pick: never two wides, two closes or two outside shots in a row; each cut turns the view more than
+// TURN_DEG or moves LENS_STEPS lenses; no shot again until more than half of the others have shown; a shot whose `needs` names a place the world
+// does not have is left out, with no error and no wait, and so is one that asks for more cars (`least`) than the ring holds. A shot of family 'car' is about one car: the chosen one at least once in OWN_EVERY car
+// shots, else another car of the ring. The chosen car itself never changes.
+// ONE AHEAD: as a shot starts the next is picked and the stage is told to make it ready; DIP_S / 2 before the cut it must be ready, or another
+// shot that is ready now is taken in its place. Nothing ready at all: the shot holds its last frame, and after HOLD_S the camera goes back.
+//
+//   const idle = createIdle({ room, bay, sun, night, reduced, table, cars, stage, seed })
+//     room()     the room's measures (W.solar.info()) or null       sun()  the sun's azimuth (rad) or null
 //     night()    true at night (the shots' evNight)                   reduced() true under reduced motion       table  idleshots.js's api (default)
-//   idle.input()                     an input: the clock starts again, or the loop glides back
+//     cars       { chosen() -> slot, others() -> the other slots that hold a car, at(slot, ahead) -> { bay, nose, len, wid, hgt } }: a car's bay
+//                and the way its nose points (rad, as atan2(z, x)) `ahead` seconds from now, its length, width and height (m).
+//                Left out: one car at bay() (the tests')
+//     stage      what the world does for a pick { index, shot, car (a slot, or null), needs }; left out, everything is always ready:
+//                  has(name)    the world has this place          make(pick)   start making it ready: its car's full pictures and both its lit
+//                  ready(pick)  ready now; starts nothing                      forms, its areas' close versions. (The list of what the shot can
+//                  show(pick)   on screen from this frame: its car lit, and    see belongs here too, when there is one.)
+//                               held as pick.ctx.car.nose has it;  drop(pick)   done with, shown or not: what was made for it alone is let go
+//                               null: the hub's own again
+//     seed       a number: the same seed gives the same runs
+//   idle.input()                     an input: the clock starts again, or the run glides back
 //   idle.frame(dt, hub, exposure)    -> null, or { pos, dir, fov, exposure }
-//   idle.start()                     the harness's: the loop starts on the next frame, whatever the clock says
-//   idle.state()                     { state, shot, t, clock }
-//   checkShots(shots) -> problems (strings); pointAt, poseOf, vfov: for the tests
+//   idle.start(seed)                 the harness's: the run starts on the next frame, whatever the clock says; with a number, from that seed
+//   idle.state()                     { state, shot, t, clock, index, name, car, next, picks, swapped, late, early, broken, seed }: shot counts the shots
+//                                    shown this run, modulo the table's length; index is the table's row; swapped counts the picks passed over as not
+//                                    ready, and late is the last of them { index, name, car }
+//   createPicker, rollPicks, cutBreaks, LENSES: the picker alone, for the tests and for a table's own check
 (function () {
 'use strict';
 
-const D2R = Math.PI / 180;
-const REFS = new Set(['car', 'bay', 'sun', 'room', 'ramp', 'gate', 'col', 'across', 'gap']), KINDS = new Set(['wide', 'mid', 'close']), NAMES = ['rampOut', 'ramp', 'half', 'edge', 'rr'];
-const DIST = /^(rampOut|ramp|half|edge|rr)\s*(?:([+-])\s*(\d+(?:\.\d+)?))?$/, DECK = /^deck\s*(?:([+-])\s*(\d+(?:\.\d+)?))?$/;
-
-// the room's measures, from W.solar.info(): rr; edge, the open side; ramp { rc, rout, a0, rise } (rc its lane's middle, a0 the bearing it starts at, rise metres in its one
-// turn; its eased ends put the deck within about 0.2 m of an even climb); gate, the gateway's bearing; gapStep, from one opening between the ring's
-// pillars to the next (the gateway's middle is one); trees, the bearings of the trees on the planted edge; cols, the bearings of the lines of columns
-function measuresOf(info) {
-  const r = info.ramp, m = { rr: +info.rr, half: +info.edge, rampOut: +r.rout, ramp: +r.rc, a0: +r.a0, rise: +r.rise, gate: +info.gate, gapStep: +info.gapStep, trees: [...info.trees], cols: [...info.cols] };
-  for (const [k, v] of Object.entries(m)) if (Array.isArray(v) ? !v.every(Number.isFinite) || (k === 'cols' && !v.length) : !Number.isFinite(v)) throw new Error(`the idle cameras: the room does not give its ${k}`);
-  return m;
-}
-// a distance at bearing a: metres, or a measure plus or minus metres; the room is round, so edge and half are the same open side on every bearing
-const distOf = (v, m) => { if (typeof v === 'number') return v; const x = DIST.exec(String(v).trim()); if (!x) throw new Error(`"${v}" is not a distance`);
-  const base = m[x[1] === 'edge' ? 'half' : x[1]];
-  return base + (x[2] ? (x[2] === '-' ? -1 : 1) * +x[3] : 0); };
-const deckAt = (a, m) => ((((a - m.a0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * m.rise;
-// a height: metres, or 'deck+n' (n m above the ramp's deck at angle a); -> { deck: bool, h }
-const heightOf = (v) => { if (typeof v === 'number') return { deck: false, h: v }; const x = DECK.exec(String(v).trim()); if (!x) throw new Error(`"${v}" is not a height`);
-  return { deck: true, h: x[1] ? (x[1] === '-' ? -1 : 1) * +x[2] : 0 }; };
-const on = (a) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-// the middle of the opening between two pillars nearest bearing a that has no tree standing in it
-const TREE_R = 1.7, apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
-const gapAt = (a, m) => { const k0 = Math.round((a - m.gate) / m.gapStep), open = (g) => m.trees.every((t) => apart(t, g) * m.half > TREE_R);
-  for (let j = 0; j < 12; j++) for (const k of [k0 + j, k0 - j]) { const g = m.gate + k * m.gapStep; if (open(g)) return g; }
-  return m.gate + k0 * m.gapStep; };
-const refOf = (ref, ctx, m) => (ref === 'bay' ? ctx.bay : ref === 'sun' ? ctx.sun : ref === 'ramp' ? m.a0 : ref === 'gate' ? m.gate
-  : ref === 'col' ? m.cols.reduce((b, c) => (on(c - ctx.bay) < on(b - ctx.bay) ? c : b))
-  : ref === 'across' ? m.cols.reduce((b, c) => (apart(c, ctx.bay + Math.PI) < apart(b, ctx.bay + Math.PI) ? c : b)) : 0);   // col: the first line of columns past the chosen bay; across: the one nearest its far side
-
-// a point of the table, resolved in the room's polar terms: { a (rad), r, h: { deck, h } }
-const polar = (p, ctx, m) => { const a = p[0] === 'gap' ? gapAt(p[1] * D2R, m) : refOf(p[0], ctx, m) + p[1] * D2R; return { a, r: distOf(p[2], m), h: heightOf(p[3]) }; };
-// the two ends of a move, at u in [0, 1], evenly round the centre (an orbit stays an orbit, a push along a line stays on it)
-function pointAt(pair, u, ctx, m) {
-  // round the chosen car itself: its bearing 0 runs straight out of the ring, and an orbit is an orbit of the car
-  if (pair[0][0] === 'car') { const [a, b] = pair.map((p) => ({ a: ctx.bay + p[1] * D2R, r: distOf(p[2], m), h: heightOf(p[3]).h })), t = lerp(a.a, b.a, u), r = lerp(a.r, b.r, u);
-    return [m.rr * Math.cos(ctx.bay) + r * Math.cos(t), lerp(a.h, b.h, u), m.rr * Math.sin(ctx.bay) + r * Math.sin(t)]; }
-  const p = polar(pair[0], ctx, m), q = polar(pair[1], ctx, m), a = p.a + (q.a - p.a) * u, r = p.r + (q.r - p.r) * u;
-  const h = p.h.h + (q.h.h - p.h.h) * u + (p.h.deck || q.h.deck ? deckAt(a, m) : 0);
-  return [r * Math.cos(a), h, r * Math.sin(a)];
-}
-const vfov = (lens) => 2 * Math.atan(10.125 / lens) / D2R;   // a 36 x 20.25 mm frame (the research's table)
+const { checkShots, poseOf, measuresOf } = typeof module !== 'undefined' && module.exports ? require('./idleplace.js') : window.T180IdlePlace;
 const unit = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
-function poseOf(shot, u, ctx, m) {
-  const pos = pointAt(shot.cam, u, ctx, m), at = pointAt(shot.look, u, ctx, m);
-  return { pos, dir: unit([at[0] - pos[0], at[1] - pos[1], at[2] - pos[2]]), fov: vfov(shot.lens) };
-}
 const lerp = (a, b, w) => a + (b - a) * w;
 const blend = (p, q, w) => ({ pos: p.pos.map((x, i) => lerp(x, q.pos[i], w)), dir: unit(p.dir.map((x, i) => lerp(x, q.dir[i], w))), fov: lerp(p.fov, q.fov, w) });
 const ease = (w) => (w <= 0 ? 0 : w >= 1 ? 1 : w * w * (3 - 2 * w));
 
-// what is wrong with a table, one line each (an empty list: it runs)
-function checkShots(shots) {
-  const bad = [], dummy = { rr: 30, half: 48, rampOut: 19.65, ramp: 16.2, a0: 0, rise: 7.85, gate: 0, gapStep: 0.1, trees: [], cols: [0] };
-  if (!Array.isArray(shots) || !shots.length) return ['SHOTS is not a list of shots'];
-  shots.forEach((s, i) => {
-    const at = `shot ${i + 1} (${(s && s.name) || 'no name'})`;
-    if (!s || typeof s !== 'object') { bad.push(`${at}: not a shot`); return; }
-    if (!(s.lens > 0)) bad.push(`${at}: lens ${s.lens} is not a length in mm`);
-    if (!(s.dur > 0)) bad.push(`${at}: dur ${s.dur} is not a time in s`);
-    if (!KINDS.has(s.kind)) bad.push(`${at}: kind "${s.kind}" is not wide, mid or close`);
-    for (const k of ['ev', 'evNight']) if (s[k] !== undefined && !Number.isFinite(s[k])) bad.push(`${at}: ${k} ${s[k]} is not a number of stops`);
-    for (const k of ['cam', 'look']) {
-      if (!Array.isArray(s[k]) || s[k].length !== 2) { bad.push(`${at}: ${k} is not [from, to]`); continue; }
-      s[k].forEach((p, e) => {
-        const where = `${at}: ${k} ${e ? 'to' : 'from'}`;
-        if (!Array.isArray(p) || p.length !== 4) { bad.push(`${where} is not [from, degrees, distance, height]`); return; }
-        if (!REFS.has(p[0])) bad.push(`${where}: "${p[0]}" is not ${[...REFS].join(', ')}`);
-        if (!Number.isFinite(p[1])) bad.push(`${where}: ${p[1]} is not degrees`);
-        try { distOf(p[2], dummy); } catch (e) { bad.push(`${where}: ${e.message} (a number, or ${NAMES.join(', ')} plus or minus metres)`); }
-        try { heightOf(p[3]); } catch (e) { bad.push(`${where}: ${e.message} (a number, or deck plus or minus metres)`); }
-      });
-      if (s[k].filter((p) => Array.isArray(p) && p[0] === 'car').length === 1) bad.push(`${at}: ${k} goes from the car to a place that is not the car's`);
-    }
-  });
+// ---- the picker ----
+const LENSES = [24, 28, 35, 40, 50, 85, 135];   // the lenses "two lenses" is counted on; another lens counts as the nearest of these
+const TURN_DEG = 30, LENS_STEPS = 2;            // a cut turns the view more than this, or moves this many lenses
+const OWN_EVERY = 3, OWN_SHARE = 0.4;           // the chosen car: at least one car shot in this many; else by this chance
+const LEADS = 3;                                // a pick leaves this many good cuts after it, where one does
+const HOLD_S = 3;                               // s a shot may hold its last frame with nothing ready before the camera goes back
+const rankOf = (lens) => LENSES.reduce((b, L, k) => (Math.abs(Math.log(lens / L)) < Math.abs(Math.log(lens / LENSES[b])) ? k : b), 0);
+const degBetween = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180 / Math.PI;
+const rng = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+const needsOf = (s) => (Array.isArray(s.needs) ? s.needs : []);
+
+// what a cut from pick a to pick b breaks, by name (an empty list: a good cut). dirOf(pick, u): the way its camera looks at u (0 first frame, 1 last)
+function cutBreaks(a, b, dirOf) {
+  const bad = [], p = a.shot, q = b.shot;
+  if (p.kind === 'wide' && q.kind === 'wide') bad.push('two wides');
+  if (p.kind === 'close' && q.kind === 'close') bad.push('two closes');
+  if (p.out && q.out) bad.push('two outside');
+  if (Math.abs(rankOf(p.lens) - rankOf(q.lens)) < LENS_STEPS && !(degBetween(dirOf(a, 1), dirOf(b, 0)) > TURN_DEG)) bad.push('no turn');
   return bad;
 }
 
-function createIdle({ room, bay, sun, night = () => false, reduced = () => false, table } = {}) {
+//   const p = createPicker({ shots, seed, has, cars, dirOf })     cars() -> { chosen, others }
+//   p.next(prev, { only, own }) -> a pick { index, shot, car, needs }, or null when nothing can be shown. prev: the pick on screen (null: the first).
+//                                 only(pick): leave out the picks it refuses; own: a car shot is about the chosen car. It counts nothing as shown
+//   p.took(pick)                  the pick is the one shown next: it counts
+//   p.stats()                     { picks, early (shown before most of the others had), broken (a cut rule broken: nothing else could be shown) }
+function createPicker({ shots, seed = 1, has = () => true, cars = () => ({ chosen: 0, others: [] }), dirOf }) {
+  const rnd = rng(seed), last = shots.map(() => -1), one = (list) => list[Math.floor(rnd() * list.length)];
+  let picks = 0, early = 0, broken = 0, away = 0, lastOther = -1;
+  const since = (i) => { if (last[i] < 0) return Infinity; let n = 0; for (let j = 0; j < last.length; j++) if (j !== i && last[j] > last[i]) n++; return n; };   // the other shots shown since shot i was
+  const oldest = (list) => { let best = [], top = -1; for (const x of list) { const n = since(x.index); if (n > top) { top = n; best = [x]; } else if (n === top) best.push(x); } return one(best); };
+  function next(prev, { only = null, own = false } = {}) {
+    const c = cars(), others = c.others.filter((i) => i !== c.chosen), bag = [];
+    for (let i = 0; i < shots.length; i++) if (needsOf(shots[i]).every((n) => has(n)) && !(shots[i].least > 1 + others.length)) bag.push(i);
+    const most = bag.length > 1 ? Math.floor((bag.length - 1) / 2) + 1 : 0;   // more than half of the others
+    const car = own || !others.length || away >= OWN_EVERY - 1 || rnd() < OWN_SHARE ? c.chosen : one(others.length > 1 ? others.filter((i) => i !== lastOther) : others);
+    const cands = bag.map((i) => ({ index: i, shot: shots[i], car: shots[i].family === 'car' ? car : null, needs: needsOf(shots[i]) })).filter((x) => !only || only(x));
+    if (!cands.length) return null;
+    const rest = prev ? cands.filter((x) => x.index !== prev.index) : cands, good = prev ? rest.filter((x) => !cutBreaks(prev, x, dirOf).length) : rest;
+    const fresh = good.filter((x) => since(x.index) >= most);
+    // one that leaves LEADS good cuts after it, where there is one (else the one that leaves the most): a pick that few of the rest can follow
+    // runs a small or lopsided table into an early repeat
+    const after = (x, y) => since(y.index) + (last[y.index] >= 0 && !(last[x.index] > last[y.index]) ? 1 : 0);
+    const leads = (x) => { let n = 0; for (const y of cands) if (y.index !== x.index && after(x, y) >= most && !cutBreaks(x, y, dirOf).length && ++n >= LEADS) break; return n; };
+    let best = null, top = -1;
+    for (let pool = fresh; pool.length;) { const x = one(pool), n = leads(x); if (n >= LEADS) return x; if (n > top) { top = n; best = x; } pool = pool.filter((y) => y !== x); }
+    if (best) return best;
+    if (good.length) return { ...oldest(good), early: true };          // a good cut, but none that most of the others have shown since: the one shown longest ago
+    return { ...oldest(rest.length ? rest : cands), broke: true };     // no good cut at all
+  }
+  function took(pick) {
+    last[pick.index] = picks++; if (pick.early) early++; if (pick.broke) broken++;
+    if (pick.shot.family === 'car') { if (pick.car === cars().chosen) away = 0; else { away++; lastOther = pick.car; } }
+  }
+  return { next, took, stats: () => ({ picks, early, broken }) };
+}
+
+// the picker run over a table with no director, each pick made as the director makes it: -> { seq: [pick, with its ctx], early, broken }
+//   room: the room's measures (W.solar.info()); cars: [{ bay, nose, len, wid, hgt }] by slot; chosen: a slot; has(name); seed; picks
+function rollPicks({ table, room, cars: list, chosen = 0, sun = -Math.PI / 2, has = () => true, seed = 1, picks = 1000 }) {
+  const m = measuresOf(room), ctxOf = (car) => { const c = list[car === null ? chosen : car]; return { bay: c.bay, sun, car: c }; };
+  const dirOf = (p, u) => poseOf(p.shot, u, p.ctx || (p.ctx = ctxOf(p.car)), m).dir;
+  const p = createPicker({ shots: table.SHOTS, seed, has, dirOf, cars: () => ({ chosen, others: list.map((_, i) => i).filter((i) => i !== chosen) }) }), seq = [];
+  for (let k = 0, prev = null; k < picks; k++) { const x = p.next(prev, { own: !prev }); if (!x) break; dirOf(x, 0); p.took(x); seq.push(x); prev = x; }
+  return { seq, ...p.stats() };
+}
+
+function createIdle({ room, bay, sun, night = () => false, reduced = () => false, table, cars = null, stage = null, seed } = {}) {
   const T = table || (typeof module !== 'undefined' && module.exports ? require('./idleshots.js') : window.T180IdleShots);
   const shots = T.SHOTS, problems = checkShots(shots);
   if (problems.length) console.error(`the idle cameras are off: idleshots.js has ${problems.length} problem(s):\n  ${problems.join('\n  ')}`);
   const on = !problems.length && T.IDLE_S > 0;
-  let state = 'wait', clock = 0, k = 0, t = 0, tRun = 0, from = null, last = null, base = 1, m = null, cut = false, forced = false;
-  const ctxNow = () => { const s = sun(); return { bay: bay(), sun: Number.isFinite(s) ? s : -Math.PI / 2 }; };
+  const S = { has: () => true, make() {}, ready: () => true, show() {}, drop() {}, ...(stage || {}) };
+  const C = cars || { chosen: () => 0, others: () => [], at: () => ({ bay: bay(), nose: bay(), len: 4.6, wid: 1.9, hgt: 1.3 }) };
+  const seeds = rng(Number.isFinite(seed) ? seed : (Date.now() ^ (Math.random() * 4294967296)) >>> 0);
+  let state = 'wait', clock = 0, t = 0, tRun = 0, from = null, last = null, base = 1, m = null, cut = false, forced = false;
+  let picker = null, cur = null, nxt = null, decided = false, eased = true, ahead = 0, swapped = 0, late = null, runSeed = null, seedNext = null;
+  // what a pick's camera stands by: the car it is about (a car shot's), else the chosen car; `secs` from now, when its cut comes
+  const ctxOf = (car, secs) => { const s = sun(), c = C.at(car === null ? C.chosen() : car, secs); return { bay: c.bay, sun: Number.isFinite(s) ? s : -Math.PI / 2, car: c }; };
+  const ctxNow = () => ctxOf(null, 0);
+  const dirOf = (p, u) => poseOf(p.shot, u, p.ctx || (p.ctx = ctxOf(p.car, ahead)), m).dir;   // a pick keeps the place it was picked for: its camera does not follow a turning car
   const evOf = (s) => ((night() ? s.evNight : s.ev) || 0);
-  const dipOf = (i, tt) => {   // the dip's factor at time tt into shot i: down over the last DIP_S/2 before a dip cut, up over its first DIP_S/2
-    const half = T.DIP_S / 2, nx = shots[(i + 1) % shots.length]; let f = 1;
-    if (shots[i].dip && tt < half && tRun > T.ENTRY_S) f = Math.min(f, ease(tt / half));
-    if (nx.dip && shots[i].dur - tt < half) f = Math.min(f, ease((shots[i].dur - tt) / half));
+  const dipOf = (tt) => {   // the dip's factor at time tt into the shot: up over its first DIP_S/2 where it came in through dark, down over its last DIP_S/2 before a cut that asks one
+    const half = T.DIP_S / 2, s = cur.shot; let f = 1;
+    if (cur.dipIn && tt < half) f = Math.min(f, ease(tt / half));
+    if (decided && nxt && nxt.shot.dip && s.dur - tt < half) f = Math.min(f, ease((s.dur - tt) / half));
     return f;
   };
+  const leave = () => { S.show(null); if (nxt) S.drop(nxt); if (cur) S.drop(cur); nxt = null; };
   const input = () => {
     if (state === 'wait') { clock = 0; forced = false; return; }
-    if (state === 'run') { state = 'back'; t = 0; cut = false; }
+    if (state === 'run') { state = 'back'; t = 0; cut = false; leave(); }
+  };
+  const plan = () => { ahead = Math.max(0, cur.shot.dur - t); nxt = picker.next(cur); decided = false; if (nxt) { dirOf(nxt, 0); S.make(nxt); } };
+  const begin = (hub) => {   // the first shot: one that is ready now, about the chosen car if it is a car's, and near the hub's camera if any is
+    ahead = 0; const ready = (p) => S.ready(p), near = (p) => ready(p) && Math.hypot(...poseOf(p.shot, 0, p.ctx || (p.ctx = ctxOf(p.car, 0)), m).pos.map((x, i) => x - hub.pos[i])) <= T.CUT_FAR;
+    let p = picker.next(null, { own: true, only: near }); eased = !!p;
+    if (!p) p = picker.next(null, { own: true, only: ready });
+    if (!p) return false;
+    dirOf(p, 0); cur = p; cur.dipIn = !eased; picker.took(cur); S.make(cur); S.show(cur); return true;
   };
   const frame = (dt, hub, exposure) => {
     if (state === 'wait') {
       clock += dt;
       if (!on || !(forced || clock >= T.IDLE_S) || reduced()) return null;
       const info = room(); if (!info) return null;
-      m = measuresOf(info); base = exposure; from = hub; k = 0; t = 0; tRun = 0; state = 'run'; forced = false; dt = 0;
+      m = measuresOf(info); runSeed = seedNext === null ? (seeds() * 4294967296) >>> 0 : seedNext;
+      picker = createPicker({ shots, seed: runSeed, has: (n) => S.has(n), dirOf, cars: () => ({ chosen: C.chosen(), others: C.others() }) });
+      cur = nxt = null; t = 0;
+      if (!begin(hub)) return null;   // nothing can be shown yet: the hub's camera stands, and the next frame asks again
+      base = exposure; from = hub; tRun = 0; swapped = 0; late = null; state = 'run'; forced = false; seedNext = null; dt = 0; plan();
     }
     if (state === 'run') {
       t += dt; tRun += dt;
-      while (t >= shots[k].dur) { t -= shots[k].dur; k = (k + 1) % shots.length; }
-      const s = shots[k]; let pose = poseOf(s, t / s.dur, ctxNow(), m), ex = base * Math.pow(2, evOf(s)) * dipOf(k, t);
-      if (tRun < T.ENTRY_S) { const w = ease(tRun / T.ENTRY_S); pose = blend(from, pose, w); ex = lerp(base, ex, w); }
+      if (!decided && t >= cur.shot.dur - T.DIP_S / 2) {   // the next shot is fixed from here (a dip, if it asks one, starts now): ready, or another that is
+        if (nxt && S.ready(nxt)) decided = true;
+        else { if (nxt) { S.drop(nxt); swapped++; late = { index: nxt.index, name: nxt.shot.name, car: nxt.car }; }
+          ahead = Math.max(0, cur.shot.dur - t); nxt = picker.next(cur, { own: true, only: (p) => S.ready(p) });
+          if (nxt) { dirOf(nxt, 0); S.make(nxt); decided = true; } }
+      }
+      if (t >= cur.shot.dur && nxt) { const was = cur; t -= was.shot.dur; cur = nxt; cur.dipIn = !!cur.shot.dip; picker.took(cur); S.show(cur); S.drop(was); plan(); }
+      else if (t >= cur.shot.dur + HOLD_S) { input(); return frame(0, hub, exposure); }   // nothing became ready: the camera goes back
+      const s = cur.shot; let pose = poseOf(s, Math.min(1, t / s.dur), cur.ctx, m), ex = base * Math.pow(2, evOf(s)) * dipOf(t);
+      if (eased && tRun < T.ENTRY_S) { const w = ease(tRun / T.ENTRY_S); pose = blend(from, pose, w); ex = lerp(base, ex, w); }
       last = { ...pose, exposure: ex }; return last;
     }
     // back
@@ -137,10 +179,13 @@ function createIdle({ room, bay, sun, night = () => false, reduced = () => false
     if (w >= 1) { state = 'wait'; clock = 0; return { ...hub, exposure: base }; }
     return { ...pose, exposure: lerp(last.exposure, base, w) };
   };
-  return { input, frame, start: () => { if (state === 'wait') forced = true; }, state: () => ({ state, shot: k, t: +t.toFixed(3), clock: +clock.toFixed(3) }), on };
+  const stateNow = () => { const st = picker ? picker.stats() : { picks: 0, early: 0, broken: 0 }, run = state === 'run' && cur;
+    return { state, shot: st.picks ? (st.picks - 1) % shots.length : 0, t: +t.toFixed(3), clock: +clock.toFixed(3), index: run ? cur.index : -1, name: run ? cur.shot.name : null,
+      car: run ? cur.car : null, next: run && nxt ? nxt.index : -1, picks: st.picks, swapped, late, early: st.early, broken: st.broken, seed: runSeed }; };
+  return { input, frame, start: (sd) => { if (state === 'wait') { forced = true; if (Number.isFinite(sd)) seedNext = sd >>> 0; } }, state: stateNow, on };
 }
 
-const api = { createIdle, checkShots, pointAt, poseOf, measuresOf, vfov, deckAt };
+const api = { createIdle, createPicker, rollPicks, cutBreaks, LENSES };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof window !== 'undefined') window.T180IdleCam = api;
 })();

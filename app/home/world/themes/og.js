@@ -146,10 +146,12 @@ function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
     }
   };
   const tick = () => { tagLights(); visit(); compile(); };
+  // materials made ready for the mirror before any mesh wears them (a car's full pictures, ahead of an idle shot): [geometry, material] pairs -> true once all are
+  const make = (pairs) => { tagLights(); for (const [geo, m] of pairs) if (!queued.has(m)) { queued.add(m); pending.push([geo, m]); } return Promise.resolve(compile()).then(() => pairs.every(([, m]) => ready.has(m))); };
   const warm = async () => { tagLights(); if (W.restDone) await W.restDone; visit(); while (pending.length || running) await compile(); visit(); };
   const state = () => { let cars = 0, inMirror = 0; for (const sl of slots) if (sl.placed) for (const mesh of sl.placed.children) if (mesh.isMesh) { cars++; if (mesh.layers.isEnabled(MIRROR.LAYER)) inMirror++; }
     return { layer: MIRROR.LAYER, scale: MIRROR.SCALE, blur: level.value, cars, inMirror, joined, failed, pending: pending.length, size: [rt.width, rt.height], drawn: base.hasOutput }; };
-  return { out, blur: (l) => { level.value = l; }, tick, warm, state };
+  return { out, blur: (l) => { level.value = l; }, tick, warm, state, make };
 }
 
 const lin = (c) => c.map((x) => Math.pow(x, 2.2));
@@ -316,6 +318,9 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
     if (lightPhase === 'on' || lightPhase === 'up') { lightPhase = 'down'; lightT = 0; fadeFrom = power.value; }
   };
   const cut = (i) => { phi = slotPhi(i, N, bays); seg = null; dolly = 0; setLit(i); setPower(1); lightPhase = 'on'; };   // reduced motion: there at once, lit (the core set chosen)
+  // the light set moved to slot i with the camera and the chosen car left as they are (an idle shot about another car, and back after it): there at once,
+  // or coming up over LIGHT_ON (rise). Not during a glide, which moves the light itself
+  const light = (i, rise = false) => { if (seg || (!rise && i === litSlot && lightPhase === 'on')) return; setLit(i); if (rise) { setPower(0); lightPhase = 'up'; lightT = 0; } else { setPower(1); lightPhase = 'on'; } };
   const tick = (dt) => {   // the glide, the FOV spring and the lights; the core turns the car, then place() puts the camera
     if (mirror) mirror.tick();   // the cars made ready since the last frame join the mirror
     if (seg) {
@@ -398,5 +403,5 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
     if (mirror && !disposed()) await mirror.warm().catch((e) => console.error(`the turntables' mirror was not made ready: ${e && e.message}`));
   };
 
-  return { standHeight: H, mirror, lit: () => litSlot, go, cut, gliding: () => !!seg, moving: () => !!seg || lightPhase !== 'on', tick, place: placeCamera, post, resize, setLook, warm };
+  return { standHeight: H, mirror, lit: () => litSlot, light, go, cut, gliding: () => !!seg, moving: () => !!seg || lightPhase !== 'on', tick, place: placeCamera, post, resize, setLook, warm };
 }
