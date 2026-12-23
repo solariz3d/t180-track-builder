@@ -22,14 +22,15 @@
 'use strict';
 
 const D2R = Math.PI / 180;
-const REFS = new Set(['bay', 'sun', 'room', 'ramp', 'gate', 'col']), KINDS = new Set(['wide', 'mid', 'close']), NAMES = ['rampOut', 'ramp', 'half', 'edge', 'rr'];
+const REFS = new Set(['bay', 'sun', 'room', 'ramp', 'gate', 'col', 'across', 'gap']), KINDS = new Set(['wide', 'mid', 'close']), NAMES = ['rampOut', 'ramp', 'half', 'edge', 'rr'];
 const DIST = /^(rampOut|ramp|half|edge|rr)\s*(?:([+-])\s*(\d+(?:\.\d+)?))?$/, DECK = /^deck\s*(?:([+-])\s*(\d+(?:\.\d+)?))?$/;
 
 // the room's measures, from W.solar.info(): rr; edge, the open side; ramp { rc, rout, a0, rise } (rc its lane's middle, a0 the bearing it starts at, rise metres in its one
-// turn; its eased ends put the deck within about 0.2 m of an even climb); gate, the gateway's bearing; cols, the bearings of the lines of columns
+// turn; its eased ends put the deck within about 0.2 m of an even climb); gate, the gateway's bearing; gapStep, from one opening between the ring's
+// pillars to the next (the gateway's middle is one); trees, the bearings of the trees on the planted edge; cols, the bearings of the lines of columns
 function measuresOf(info) {
-  const r = info.ramp, m = { rr: +info.rr, half: +info.edge, rampOut: +r.rout, ramp: +r.rc, a0: +r.a0, rise: +r.rise, gate: +info.gate, cols: [...info.cols] };
-  for (const [k, v] of Object.entries(m)) if (k === 'cols' ? !v.length || !v.every(Number.isFinite) : !Number.isFinite(v)) throw new Error(`the idle cameras: the room does not give its ${k}`);
+  const r = info.ramp, m = { rr: +info.rr, half: +info.edge, rampOut: +r.rout, ramp: +r.rc, a0: +r.a0, rise: +r.rise, gate: +info.gate, gapStep: +info.gapStep, trees: [...info.trees], cols: [...info.cols] };
+  for (const [k, v] of Object.entries(m)) if (Array.isArray(v) ? !v.every(Number.isFinite) || (k === 'cols' && !v.length) : !Number.isFinite(v)) throw new Error(`the idle cameras: the room does not give its ${k}`);
   return m;
 }
 // a distance at bearing a: metres, or a measure plus or minus metres; the room is round, so edge and half are the same open side on every bearing
@@ -41,11 +42,17 @@ const deckAt = (a, m) => ((((a - m.a0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Ma
 const heightOf = (v) => { if (typeof v === 'number') return { deck: false, h: v }; const x = DECK.exec(String(v).trim()); if (!x) throw new Error(`"${v}" is not a height`);
   return { deck: true, h: x[1] ? (x[1] === '-' ? -1 : 1) * +x[2] : 0 }; };
 const on = (a) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+// the middle of the opening between two pillars nearest bearing a that has no tree standing in it
+const TREE_R = 1.7, apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+const gapAt = (a, m) => { const k0 = Math.round((a - m.gate) / m.gapStep), open = (g) => m.trees.every((t) => apart(t, g) * m.half > TREE_R);
+  for (let j = 0; j < 12; j++) for (const k of [k0 + j, k0 - j]) { const g = m.gate + k * m.gapStep; if (open(g)) return g; }
+  return m.gate + k0 * m.gapStep; };
 const refOf = (ref, ctx, m) => (ref === 'bay' ? ctx.bay : ref === 'sun' ? ctx.sun : ref === 'ramp' ? m.a0 : ref === 'gate' ? m.gate
-  : ref === 'col' ? m.cols.reduce((b, c) => (on(c - ctx.bay) < on(b - ctx.bay) ? c : b)) : 0);   // col: the first line of columns past the chosen bay
+  : ref === 'col' ? m.cols.reduce((b, c) => (on(c - ctx.bay) < on(b - ctx.bay) ? c : b))
+  : ref === 'across' ? m.cols.reduce((b, c) => (apart(c, ctx.bay + Math.PI) < apart(b, ctx.bay + Math.PI) ? c : b)) : 0);   // col: the first line of columns past the chosen bay; across: the one nearest its far side
 
 // a point of the table, resolved in the room's polar terms: { a (rad), r, h: { deck, h } }
-const polar = (p, ctx, m) => { const a = refOf(p[0], ctx, m) + p[1] * D2R; return { a, r: distOf(p[2], m), h: heightOf(p[3]) }; };
+const polar = (p, ctx, m) => { const a = p[0] === 'gap' ? gapAt(p[1] * D2R, m) : refOf(p[0], ctx, m) + p[1] * D2R; return { a, r: distOf(p[2], m), h: heightOf(p[3]) }; };
 // the two ends of a move, at u in [0, 1], evenly round the centre (an orbit stays an orbit, a push along a line stays on it)
 function pointAt(pair, u, ctx, m) {
   const p = polar(pair[0], ctx, m), q = polar(pair[1], ctx, m), a = p.a + (q.a - p.a) * u, r = p.r + (q.r - p.r) * u;
@@ -64,7 +71,7 @@ const ease = (w) => (w <= 0 ? 0 : w >= 1 ? 1 : w * w * (3 - 2 * w));
 
 // what is wrong with a table, one line each (an empty list: it runs)
 function checkShots(shots) {
-  const bad = [], dummy = { rr: 30, half: 48, rampOut: 19.65, ramp: 16.2, a0: 0, rise: 7.85, gate: 0, cols: [0] };
+  const bad = [], dummy = { rr: 30, half: 48, rampOut: 19.65, ramp: 16.2, a0: 0, rise: 7.85, gate: 0, gapStep: 0.1, trees: [], cols: [0] };
   if (!Array.isArray(shots) || !shots.length) return ['SHOTS is not a list of shots'];
   shots.forEach((s, i) => {
     const at = `shot ${i + 1} (${(s && s.name) || 'no name'})`;

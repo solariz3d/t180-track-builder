@@ -61,7 +61,8 @@ export function greenRound(ctx, S, troughs = [...shellTroughs(S), ...roofTroughs
   shrubs(edgeOf, ground);
   hang(edgeOf, ground, { Rl: S.edge + 0.4, yl: 0.76, out: 1, step: 0.75, len: () => long(0.45), from: ground.y + 0.05 });
   hang(edgeOf, ground, { Rl: S.edge - 1.2, yl: 0.76, out: -1, step: 1.5, len: () => long(0.4), from: ground.y + 0.05, thin: 0.15 });
-  { walk(ground, S.edge - 0.4, () => 9 + r() * 5, (a) => { into(edgeOf(a)); tree(place(a, S.edge - 0.4, ground.y), V3(0, 0, 0), { h: 2.9 + r() * 0.8, spread: 1.15 + r() * 0.35, girth: 0.085, limbs: 5, leaves: 900 + r() * 260, size: 0.15 }); }); }
+  const edgeTrees = [];
+  { walk(ground, S.edge - 0.4, () => 9 + r() * 5, (a) => { edgeTrees.push(a); into(edgeOf(a)); tree(place(a, S.edge - 0.4, ground.y), V3(0, 0, 0), { h: 2.9 + r() * 0.8, spread: 1.15 + r() * 0.35, girth: 0.085, limbs: 5, leaves: 900 + r() * 260, size: 0.15 }); }); }
   // vines hanging in the open side, from the slab's edge beam
   { const y = 6.44, R = S.edge + 0.32, t = { arcs: ground.arcs }; walk(t, R, () => 0.22 + r() * 0.36, (a, s) => { if (r() > lush(s * 0.8 + 9) + 0.1) return; into(edgeOf(a)); const l = 0.4 + Math.pow(r(), 1.4) * 3.0, w = (r() - 0.5) * 0.4, pts = [V3(0, y, 0)];
       for (let k = 1; k <= 5; k++) pts.push(V3(w * k / 5 + (r() - 0.5) * 0.08, y - l * k / 5, -0.04 * k * r())); strand(place(a, R, 0), pts, r() < 0.7 ? 2 : 0, 0.13 + r() * 0.05, 0.09); }); }
@@ -150,11 +151,11 @@ export function greenRound(ctx, S, troughs = [...shellTroughs(S), ...roofTroughs
       return haze(deep.add(sky.mul(F)).add(sun), Q); })();
     add(flat(W.pool[0], W.pool[1], W.water, 0, TAU, 96), m, 'hub-pool').userData.noShadow = true; };
   const leaves = (room, mats) => { const m = leafMaterial(mats); for (const o of leafMeshes(g.groups, m, r, FAR)) room.add(o); };
-  return { wood, leaves, solids, count, get far() { return [...g.groups].reduce((n, [k, l]) => n + Math.ceil(l.length / (thinOf(k)?.one || 1)), 0); }, groups: g.groups, planters };
+  return { wood, leaves, solids, count, get far() { return [...g.groups].reduce((n, [k, l]) => n + Math.ceil(l.length / (thinOf(k)?.one || 1)), 0); }, groups: g.groups, planters, edgeTrees };
 }
 
 export function build(ctx, S, mats, troughs) {
   const g = greenRound(ctx, S, troughs), group = new THREE.Group(); group.name = 'hub-garden'; g.wood(group, mats); g.leaves(group, mats);
   const dispose = () => { const seen = new Set(); group.traverse((o) => { if (!o.isMesh) return; for (const x of [o.geometry, o.material]) if (!seen.has(x)) { seen.add(x); x.dispose(); } if (o.isInstancedMesh) o.dispose(); }); };
-  return { group, footprints: g.solids, dispose, info: { leaves: g.count, far: g.far, planters: g.planters.length } };
+  return { group, footprints: g.solids, dispose, info: { leaves: g.count, far: g.far, planters: g.planters.length, edgeTrees: g.edgeTrees } };
 }

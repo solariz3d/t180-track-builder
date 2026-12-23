@@ -10,7 +10,7 @@ import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { roadShape, FALL } from './roads_shape.js';
 const { Fn, float, vec2, vec3, uv, attribute, positionWorld, abs, fract, floor, length, smoothstep, mix, hash, mx_noise_float, max, min, fwidth, step } = TSL;
 
-const EARTH = [0.47, 0.30, 0.20];                // the track in the desert, which the path turns into
+const EARTH = [0.50, 0.315, 0.205], SAND = [0.625, 0.33, 0.19];   // the track in the desert, which the path turns into, and the loose sand over its edges (outside/desert.js roadMat, landAlb)
 const LAMP = [1.0, 0.78, 0.5];                   // the lit line on the spiral's walls
 const line = (x, w, f) => { const h = max(f, 1e-5).mul(0.5); return min(x.add(h), w).sub(max(x.sub(h), -w)).max(0).div(h.mul(2)).min(1); };   // a line half w wide at x, filtered over its pixel
 
@@ -41,9 +41,12 @@ export function build(ctx, S, mats) {
     c = mix(c, vec3(0.6, 0.585, 0.54), line(edge.sub(0.32), 0.055, f).mul(worn).mul(0.8).mul(inHub));
     // the desert: sand drifted in from the edges, further in the further out, and the earth track at its end
     const far = smoothstep(S.gate.r1 - 4, S.flatR - 14, r), n = mx_noise_float(vec3(P.xz.mul(0.35), 31)).mul(0.5).add(mx_noise_float(vec3(P.xz.mul(1.9), 9)).mul(0.22));
-    const sand = smoothstep(0.35, -0.35, edge.sub(far.mul(2.6)).add(n.mul(1.5))).mul(smoothstep(0, 0.12, far)), earth = vec3(...EARTH).mul(mx_noise_float(vec3(P.xz.mul(0.9), 3)).mul(0.14).add(0.95));
+    const bank = edge.sub(far.mul(0.9)).add(n.mul(1.3)), out = smoothstep(0, 0.12, far);   // metres in from the edge the sand has left
+    TSL.Discard(bank.lessThan(out.mul(0.5).sub(0.5)).and(out.greaterThan(0.02)));   // past it the land itself shows, so the path has no ruled edge
+    const sand = smoothstep(1.1, 0.0, bank).mul(out), earth = vec3(...EARTH).mul(mx_noise_float(vec3(P.xz.mul(0.9), 3)).mul(0.14).add(0.95));
     const rut = smoothstep(0.75, 0.25, abs(abs(off).sub(1.35))), dusty = earth.mul(rut.mul(0.2).add(1));
-    c = mix(c, dusty, max(sand.mul(0.9), smoothstep(S.gate.r1 + FALL.over, S.flatR - 4, r)));
+    c = mix(c, dusty, smoothstep(S.gate.r1 + 4, S.gate.r1 + FALL.over + 22, r.add(n.mul(9))));
+    c = mix(c, vec3(...SAND).mul(mx_noise_float(vec3(P.xz.mul(0.7), 8)).mul(0.1).add(1)), sand);
     return c;
   }, (P) => { const e = attribute('lane', 'vec4').x;                               // after dark the walls' lit line falls on the lane beside it
     return vec3(...LAMP).mul(float(1).sub(uDay)).mul(e.mul(-1.5).exp().mul(0.05).add(e.mul(-0.5).exp().mul(0.012))).mul(smoothstep(0.12, 0.6, P.y)); });

@@ -11,7 +11,7 @@ const T = require('../home/world/idleshots.js');
 const FRAME = 1 / 60;
 const ROOMS = {}; let hubSizes;
 // what W.solar.info() gives the cameras (themes/solar_carpark.js)
-const infoOf = (S) => ({ rr: S.rr, edge: S.edge, gate: S.gate.a, cols: S.ribs.filter((r) => r.on.length).map((r) => r.a), ramp: { rc: S.spiral.rc, rout: S.spiral.r1, a0: S.spiral.a0, rise: S.deckY } });
+const infoOf = (S) => ({ rr: S.rr, edge: S.edge, gate: S.gate.a, gapStep: S.lower.step, trees: [1.05, 0.38, -1.64], cols: S.ribs.filter((r) => r.on.length).map((r) => r.a), ramp: { rc: S.spiral.rc, rout: S.spiral.r1, a0: S.spiral.a0, rise: S.deckY } });
 test.before(async () => { ({ hubSizes } = await import('../home/world/hub/sizes.js')); for (const n of [7, 14]) ROOMS[n] = infoOf(hubSizes(n)); });
 const SUN = Math.atan2(-0.89, -0.41);   // the car park's sun, toward it (themes/solar_carpark.js SUN)
 const HUB = { pos: [0, 1.7, 26], dir: [0, -0.04, -1], fov: 32 };
@@ -115,12 +115,13 @@ for (const n of [7, 14]) {
   });
 }
 
-test('no idle camera passes through a column, the spiral\'s wall or the room\'s edge, for 1 to 24 cars and every bay', () => {
+test('no idle camera passes through a column, a bay\'s mast, the spiral\'s wall or the room\'s edge, for 1 to 24 cars and every bay', () => {
   const bad = new Set();
   for (let n = 1; n <= 24; n++) { const R = hubSizes(n), m = measuresOf(infoOf(R));
     for (const bay of R.bays) for (const s of T.SHOTS) for (let k = 0; k <= 8; k++) {
       const [x, y, z] = pointAt(s.cam, k / 8, { bay, sun: SUN }, m), r = Math.hypot(x, z), onRamp = String(s.cam[0][3]).startsWith('deck');
       if (r > R.edge || (!onRamp && r < R.spiral.wallR + 0.5)) bad.add(`${n} cars, ${s.name}: ${r.toFixed(1)} m out`);
+      for (const b of R.bays) for (const side of [-1, 1]) { const br = R.rr - 5.7, ba = b + side * 5.2 / br, d = Math.hypot(x - br * Math.cos(ba), z - br * Math.sin(ba)); if (d < 0.8) bad.add(`${n} cars, ${s.name}: ${d.toFixed(2)} m from a bay's mast`); }   // ringlayout.js buildSlot's blades
       for (const c of R.columns) if (Math.hypot(x - c.x, z - c.z) < R.colR + 0.5) bad.add(`${n} cars, ${s.name}: ${Math.hypot(x - c.x, z - c.z).toFixed(2)} m from a ${c.ring} column, ${y.toFixed(1)} m up`);
     } }
   assert.deepEqual([...bad].slice(0, 40), []);
