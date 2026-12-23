@@ -51,6 +51,7 @@ const ease = (w) => (w <= 0 ? 0 : w >= 1 ? 1 : w * w * (3 - 2 * w));
 const LENSES = [24, 28, 35, 40, 50, 85, 135];   // the lenses "two lenses" is counted on; another lens counts as the nearest of these
 const TURN_DEG = 30, LENS_STEPS = 2;            // a cut turns the view more than this, or moves this many lenses
 const OWN_EVERY = 3, OWN_SHARE = 0.4;           // the chosen car: at least one car shot in this many; else by this chance
+const LEADS = 3;                                // a pick leaves this many good cuts after it, where one does
 const HOLD_S = 3;                               // s a shot may hold its last frame with nothing ready before the camera goes back
 const rankOf = (lens) => LENSES.reduce((b, L, k) => (Math.abs(Math.log(lens / L)) < Math.abs(Math.log(lens / LENSES[b])) ? k : b), 0);
 const degBetween = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180 / Math.PI;
@@ -86,10 +87,13 @@ function createPicker({ shots, seed = 1, has = () => true, cars = () => ({ chose
     if (!cands.length) return null;
     const rest = prev ? cands.filter((x) => x.index !== prev.index) : cands, good = prev ? rest.filter((x) => !cutBreaks(prev, x, dirOf).length) : rest;
     const fresh = good.filter((x) => since(x.index) >= most);
-    // one that leaves a good cut after it too, where there is one: a pick that most of the others could not follow would force an early repeat
+    // one that leaves LEADS good cuts after it, where there is one (else the one that leaves the most): a pick that few of the rest can follow
+    // runs a small or lopsided table into an early repeat
     const after = (x, y) => since(y.index) + (last[y.index] >= 0 && !(last[x.index] > last[y.index]) ? 1 : 0);
-    const leads = (x) => cands.some((y) => y.index !== x.index && after(x, y) >= most && !cutBreaks(x, y, dirOf).length);
-    for (let pool = fresh; pool.length;) { const x = one(pool); if (pool.length === 1 || leads(x)) return x; pool = pool.filter((y) => y !== x); }
+    const leads = (x) => { let n = 0; for (const y of cands) if (y.index !== x.index && after(x, y) >= most && !cutBreaks(x, y, dirOf).length && ++n >= LEADS) break; return n; };
+    let best = null, top = -1;
+    for (let pool = fresh; pool.length;) { const x = one(pool), n = leads(x); if (n >= LEADS) return x; if (n > top) { top = n; best = x; } pool = pool.filter((y) => y !== x); }
+    if (best) return best;
     if (good.length) return { ...oldest(good), early: true };          // a good cut, but none that most of the others have shown since: the one shown longest ago
     return { ...oldest(rest.length ? rest : cands), broke: true };     // no good cut at all
   }
