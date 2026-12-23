@@ -33,6 +33,7 @@ import * as LAND from './land.js';
 import { openPictures, makeSkin, drawnNormal } from './landskin.js';
 import { PLANT, plantAt } from './plant.js';
 import { wildPlants } from '../hub/garden_wild.js';
+import { openStars } from './stars_draw.js';
 export { TODS, skyAt };
 const { Fn, float, vec2, vec3, uniform, positionWorld, positionWorldDirection, cameraPosition, normalize, normalWorld, normalLocal, normalGeometry, positionGeometry, dot, abs, floor, length,
   smoothstep, mix, pow, sin, sign, texture, hash, mx_noise_float, atan, exp, max, select, attribute, step, reflect } = TSL;
@@ -67,22 +68,22 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     disc: uniform(0), fogK: uniform(0), oSun: uniform(0), night: uniform(0), sunEl: uniform(0) };
   const C = (k) => vec3(U[k]), toSun = vec3(U.toSun), toSky = vec3(U.toSky), nK = smoothstep(0.6, 1, U.night);
 
-  // THE SKY: zenith to horizon, warmer toward the sun, its glow and disc; a thin cloud dome; by night the stars and the Milky Way's band
+  // THE SKY: zenith to horizon, warmer toward the sun, its glow and disc; a thin cloud dome; by night the stars and the Milky Way (stars_draw.js)
   const air = airNodes(TSL, U), horOf = air.hor;   // the horizon with the sun's glow in it: sky, ranges and haze all fade to the one colour
-  const skyOf = Fn(([d]) => {
+  const coverOf = (n, el) => smoothstep(0.38, 0.62, n).mul(smoothstep(0.01, 0.12, el)).mul(0.85);
+  const thinOf = (d) => { const q = vec2(d.x, d.z).div(d.y.max(0.0).add(0.09)).mul(0.55); return mx_noise_float(vec3(q.mul(1.1), 1.7)).mul(0.55).add(mx_noise_float(vec3(q.mul(2.7), 4.1)).mul(0.3)).add(mx_noise_float(vec3(q.mul(6.3), 8.3)).mul(0.15)); };
+  const stars = await openStars({ bodyAt: toSun, clearOf: (d) => float(1).sub(coverOf(thinOf(d), d.y)).mul(nK) }); owned.push(stars);
+  const skyWith = (lights) => Fn(([d]) => {
     const el = d.y, cs = dot(d, toSky).max(0);
     let c = mix(air.plain(d), C('zen'), pow(smoothstep(0.0, 0.55, el), float(0.7)));
     c = c.add(air.glow(d)).add(C('glow').mul(smoothstep(0.99975, 0.9999, cs).mul(U.disc)));
-    const q = vec2(d.x, d.z).div(el.max(0.0).add(0.09)).mul(0.55), n = mx_noise_float(vec3(q.mul(1.1), 1.7)).mul(0.55).add(mx_noise_float(vec3(q.mul(2.7), 4.1)).mul(0.3)).add(mx_noise_float(vec3(q.mul(6.3), 8.3)).mul(0.15));
-    const cover = smoothstep(0.38, 0.62, n).mul(smoothstep(0.01, 0.12, el)).mul(0.85), edge = smoothstep(0.5, 0.2, n).mul(pow(cs, float(3)));
+    const n = thinOf(d), cover = coverOf(n, el), edge = smoothstep(0.5, 0.2, n).mul(pow(cs, float(3)));
     const clDay = mix(C('cShade'), C('cLit'), cs.mul(0.6).add(0.4)).add(C('glow').mul(edge).mul(0.8)), clNight = vec3(0.05, 0.035, 0.03).mul(0.9).add(0.004);
     c = mix(c, mix(clDay, clNight, nK), cover);
     const clear = float(1).sub(cover).mul(nK);
-    const g = floor(d.mul(820).add(2000)), h1 = hash(g.x.add(hash(g.y.add(hash(g.z).mul(977))).mul(1213))), tw = hash(g.x.mul(3).add(g.z).add(91));
-    c = c.add(vec3(0.9, 0.92, 1.0).mul(step(0.9972, h1).mul(pow(tw, float(3)).mul(1.5).add(0.12)).mul(smoothstep(0.03, 0.25, el)).mul(clear)));
-    const band = exp(abs(dot(d, normalize(vec3(0.3, 0.55, -0.78)))).mul(-9)).mul(mx_noise_float(d.mul(9)).mul(0.5).add(0.6));
-    return c.add(vec3(0.05, 0.05, 0.065).mul(band).mul(smoothstep(0.02, 0.3, el)).mul(clear));
+    return c.add(lights(d).mul(smoothstep(0.02, 0.3, el)).mul(clear));
   });
+  const skyOf = skyWith(stars.soft), skyBehind = skyWith(stars.milky);   // the sky as water and glass mirror it, its stars soft; and the sky itself, whose stars are drawn over it
   // the far ranges, painted on the horizon in two layers, the far one paler
   const farBand = Fn(([d, c]) => {
     const el = d.y, a = atan(d.z, d.x);
@@ -94,7 +95,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     return mix(mix(c, h, smoothstep(0.012, 0.0, el)), ranged, low);
   });
   const prevBg = scene.backgroundNode;
-  if (ownSky) scene.backgroundNode = Fn(() => { const d = normalize(positionWorldDirection); return farBand(d, skyOf(d)); })();
+  if (ownSky) scene.backgroundNode = Fn(() => { const d = normalize(positionWorldDirection); return farBand(d, skyBehind(d)); })();
 
   // THE FOG: toward the horizon's colour in the eye's direction, the air's own thickness summed from the eye to the point (it thins with height); THE LIGHT: the sun as a Lambert term, the sky as an ambient
   const haze = (P) => { const dist = length(P.sub(cameraPosition)), y0 = cameraPosition.y.max(0).div(HAZE_H), y1 = P.y.max(0).div(HAZE_H), dy = y1.sub(y0), hK = select(abs(dy).lessThan(0.01), exp(y0.negate()), exp(y0.negate()).sub(exp(y1.negate())).div(select(abs(dy).lessThan(0.01), float(1), dy))).mul(HAZE);
@@ -225,7 +226,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   for (const t of tiles) t.im.frustumCulled = least.get(t.im.material) !== t;
 
   // ---- the sun: the uniforms from skyAt, the mirrors re-aimed ----
-  let lastEl = null, loader = null, kit = null;
+  let lastEl = null, loader = null, kit = null, askAt = 0, heldAt = null;
   const sunNow = () => ({ dir: sunV.clone(), el: lastEl ?? elOf(sunV), night: U.night.value });
   // the one light that throws shadows: the sun, and after dark the moon if it is given ({ dir: [x, y, z], col: [r, g, b] }, its light on a face square to it).
   // It is handed on in the sun's own uniforms, so the land, the kit's pieces and their shadows all take it; the mirrors and trackers keep the sun
@@ -235,7 +236,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     if (!v || ![v.x, v.y, v.z].every(Number.isFinite) || v.lengthSq() === 0) throw new Error('desert: setSun needs a finite, non-zero vector');
     sunV.copy(v).normalize(); const el = elOf(sunV), k = skyAt(el);
     const lum = moon ? Math.max(...moon.col) : 0, byMoon = lum > 0; if (byMoon) keyV.set(...moon.dir).normalize(); else keyV.copy(sunV);
-    shade.setSun(keyV); U.sunEl.value = el;
+    shade.setSun(keyV); U.sunEl.value = el; askAt = 0;
     U.toSun.value.copy(keyV); U.toSky.value.copy(sunV); U.sunCol.value.setRGB(...(byMoon ? moon.col.map((c) => c / lum) : k.sunCol));
     for (const f of ['zen', 'hor', 'horSun', 'glow', 'oAmb', 'cLit', 'cShade']) U[f].value.setRGB(...k[f]);
     for (const f of ['disc', 'fogK', 'oSun', 'night']) U[f].value = k[f];
@@ -243,7 +244,12 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     return +el.toFixed(2);
   };
   setSun(toSunV);
+  // the stars turn by the hub's clock, which is the PC's unless it is held at a date (W.solar.clock): asked once a second, and at once when the light changes
+  const turnStars = (now) => {
+    if (now >= askAt) { askAt = now + 1000; const W = host(), t = W && W.solar && W.solar.sky ? Date.parse(W.solar.sky().clock) : NaN; heldAt = Number.isFinite(t) && Math.abs(t - Date.now()) > 5000 ? t : null; }
+    stars.show(U.night.value > 0.6); if (stars.mesh.visible) stars.turnTo(new Date(heldAt ?? Date.now())); };
 
+  if (ownSky) group.add(stars.mesh);
   scene.add(group);
   // STILL THINGS (still.js): what the desert itself stands on the land never moves (found in flight, with the clock run through a day), so three's
   // walk of places passes it by: the roads, the lake, the tower, the tiles of plants and stones. Left to the walk: the land, whose tiles come and go
@@ -276,7 +282,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const beat = function (renderer, sc, camera, ...rest) { if (typeof was === 'function') was.call(this, renderer, sc, camera, ...rest); if (gone) return; const W = host(), main = W && W.camera; if (main && camera !== main) return; camNow = camera;
     // once a frame, by the core's own count of frames where it keeps one: a test by time skipped every second frame once a frame took under 4 ms
     const now = performance.now(), f = W ? W.frames : undefined; if (f === undefined ? now - last < 4 : f === lastF) return; lastF = f; const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    drawn.look(eyeNow.setFromMatrixPosition(camera.matrixWorld)); shade.step(); if (loader) loader.tick(dt, camera);
+    drawn.look(eyeNow.setFromMatrixPosition(camera.matrixWorld)); shade.step(); turnStars(now); if (loader) loader.tick(dt, camera);
     if (wantAreas && !areasDone) areasDone = startAreas(renderer).catch((e) => console.error(`the areas could not be loaded: ${e && e.stack || e}`)); };
   scene.onBeforeRender = beat;
   const areas = { get done() { return areasDone; }, settled: async () => { while (!areasDone) await frame(); await areasDone; if (loader) await loader.settled(); }, info: () => (loader ? loader.info() : null), near: (name, ask) => (loader ? loader.near(name, ask) : null), get kit() { return kit; } };
@@ -285,9 +291,9 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     heliostats: list.field.length, towerM: +towerH.toFixed(1), mirrorM: [+mW.toFixed(1), +mH.toFixed(1)], tris: Math.round(tris),
     plant: { x: Math.round(plant.x), z: Math.round(plant.z), r: Math.round(plant.r) }, ms: +(performance.now() - t0).toFixed(1) };
   const dispose = () => { gone = true; if (loader) loader.dispose(); if (kit) kit.dispose(); scene.onBeforeRender = was; drawn.dispose(); shade.dispose(); pics.dispose(); group.removeFromParent(); geos.forEach((g) => g.dispose()); owned.forEach((m) => m.dispose()); if (ownSky) scene.backgroundNode = prevBg || null; };
-  // the land for a small picture from inside the hub (the paint's reflection): without the roads, which cannot be made out in it, so their shader is not built
+  // the land for a small picture from inside the hub (the paint's reflection): without the stars, whose dots are sized for the window, and without the roads, which cannot be made out in it, so their shader is not built
   // a second time for that. Returns what puts them back
-  const plain = () => { roads.visible = false; return () => { roads.visible = true; }; };
+  const plain = () => { roads.visible = false; stars.mesh.removeFromParent(); return () => { roads.visible = true; if (ownSky) group.add(stars.mesh); }; };
 
   return { group, areas, land, plain, takesHubSun: !!hubSun, sunAt: (P) => shadeOf(P).x, info: () => ({ ...info, landTris: drawn.tris(), sunEl: lastEl === null ? null : +lastEl.toFixed(2) }), setSun, dispose };
 }
