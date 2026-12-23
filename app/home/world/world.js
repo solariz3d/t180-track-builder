@@ -53,7 +53,7 @@ import './orbit.js';       // the left-drag orbit's state: it rests where left, 
 import './noclip.js';      // F7, the free camera (a dev tool): its keys and flight, over the builder's own free camera (app/camera/cameras.js)
 import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
 
-const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop } = window.T180WorldLoop, { createTurn } = window.T180WorldTurn, { fit, watchRatio } = window.T180WorldPixels;
+const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop, holdClock } = window.T180WorldLoop, { createTurn } = window.T180WorldTurn, { fit, watchRatio } = window.T180WorldPixels;
 const { createIdle } = window.T180IdleCam, { createOrbit } = window.T180Orbit, { createNoclip } = window.T180Noclip;
 const ORBIT_START_PX = 4;   // a left press moved this far becomes an orbit (L365); less is a click
 const PAD_DEAD = 0.25;   // a pad's stick past this, or any button down, is input to the idle clock (L365)
@@ -430,9 +430,11 @@ class T180World extends HTMLElement {
     let drag = null, turnPrev = chosen;
     const orb = createOrbit({ reduced: () => this.reduce.matches });   // the left-drag orbit (below): its angle rests where a drag leaves it
     const orbitQ = new THREE.Quaternion(), orbitV = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+    const clock = holdClock(renderer._nodes && renderer._nodes.nodeFrame);   // water, steam and leaves move by the world's own time (loop.js)
+    W.dt = 0;       // the time this frame moved by, in seconds
     W.frames = 0;   // frames ticked: what runs once a frame (the places' clock, outside/desert.js) goes by this, not by time
     const tick = (dt) => {
-      W.frames++;
+      W.frames++; W.dt = dt; clock.tick(dt);
       const home = orb.step(dt); if (home !== null) goNow(home);   // the orbit reached home: the waiting car change goes now
       theme.tick(dt);
       if (sharpDue && sharpDue++ > 2 && !theme.moving()) { sharpDue = 0; sharpen(); }   // the glide landed: its neighbours in their full pictures now (goNow)
@@ -633,7 +635,9 @@ class T180World extends HTMLElement {
     W.drawnWhole = new Promise((r) => { drawnDone = r; });
     W.drawnWhole.then(() => { renderer.compileYieldInterval = COMPILE_SHOWN_MS; });   // shown from here on: short slices (COMPILE_SHOWN_MS)
     const loop = this._loop = createFrameLoop({ raf: (f) => requestAnimationFrame(f), caf: (i) => cancelAnimationFrame(i), now: () => performance.now(), alive: () => this.isConnected,
-      frame: (dt) => { if (whole && this.isActive() && document.visibilityState === 'visible' && this.clientWidth > 0) { tick(dt); render(); if (++drawn === DRAWN_WHOLE) done().then(drawnDone, drawnDone); } } });
+      frame: (dt) => { if (!whole || !this.isActive() || document.visibilityState !== 'visible' || !(this.clientWidth > 0)) return false;
+        tick(dt); render(); if (++drawn === DRAWN_WHOLE) done().then(drawnDone, drawnDone); return true; } });
+    W.pace = loop.pace;   // the step frames are held to, and how many missed it
     this._stopLoop = () => loop.stop();
     this.show(this._shown); loop.start();
     const sizeWatch = new ResizeObserver(size); sizeWatch.observe(this); this._cleanup.push(() => sizeWatch.disconnect(), () => cache.keep([]));
