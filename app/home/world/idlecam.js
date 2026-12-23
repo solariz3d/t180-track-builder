@@ -11,7 +11,7 @@
 //   back   any input: from the pose drawn to the hub's camera over RETURN_S, the exposure with it (a cut when more than CUT_FAR away), then wait
 // A pose is { pos: [x, y, z], dir: [x, y, z] (unit), fov (vertical, deg) }, plus the exposure (the renderer's toneMappingExposure).
 //
-// THE PICKER holds the cut rules on every pick: never two wides, two closes or two outside shots in a row; each cut turns the view more than
+// THE PICKER holds the cut rules on every pick: never two wides or two closes in a row; each cut turns the view more than
 // TURN_DEG or moves LENS_STEPS lenses; no shot again until more than half of the others have shown; a shot whose `needs` names a place the world
 // does not have is left out, with no error and no wait, and so is one that asks for more cars (`least`) than the ring holds. A shot of family 'car' is about one car: the chosen one at least once in OWN_EVERY car
 // shots, else another car of the ring. The chosen car itself never changes.
@@ -64,7 +64,6 @@ function cutBreaks(a, b, dirOf) {
   const bad = [], p = a.shot, q = b.shot;
   if (p.kind === 'wide' && q.kind === 'wide') bad.push('two wides');
   if (p.kind === 'close' && q.kind === 'close') bad.push('two closes');
-  if (p.out && q.out) bad.push('two outside');
   if (Math.abs(rankOf(p.lens) - rankOf(q.lens)) < LENS_STEPS && !(degBetween(dirOf(a, 1), dirOf(b, 0)) > TURN_DEG)) bad.push('no turn');
   return bad;
 }

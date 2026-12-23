@@ -10,7 +10,7 @@
 //   IDLE_S      seconds with no input before the cameras start; 0 turns them off
 //   a shot      { name, family, lens, dur, kind, ev, evNight, cam: [from, to], look: [from, to] } and, where it has them, out, dip, needs, least, spin
 //     lens      mm on a 36 mm wide frame: one of 24, 28, 35, 40, 50, 85, 135        dur     seconds on screen
-//     kind      'wide' | 'mid' | 'close'            out     true when it looks out of the building (never two wides, two closes or two of these in a row)
+//     kind      'wide' | 'mid' | 'close'            out     true when it looks out of the building (never two wides or two closes in a row)
 //     ev        exposure in stops by day (-1 is half as bright)                      evNight the same at night
 //     dip       true: the cut into it goes through dark (big jumps)
 //     needs     the areas of the map it shows near to, by name (areas/plan.js): made ready before the cut. A name the world does not have leaves the shot out
@@ -166,8 +166,6 @@ const SHOTS = [
     cam: [['room', 26, 4300, 150], ['room', 25.5, 4250, 146]], look: [['room', 21, 1500, 20], ['room', 21, 1500, 20]] },
   { name: 'the reactors behind the hub', family: 'world', lens: 135, dur: 9, kind: 'close', ev: -1, evNight: 0.5, out: true, dip: true,
     cam: [['room', -158, 900, 70], ['room', -157, 900, 72]], look: [['room', 22, 1500, 46], ['room', 22, 1500, 46]] },
-  { name: 'the craft in its cave', family: 'world', lens: 28, dur: 9, kind: 'wide', ev: 0.4, evNight: 0.4, out: true, dip: true, needs: ['cave'],
-    cam: [['map', 1800, -2100, 11], ['map', 1796, -2112, 12]], look: [['map', 1756, -2186, 15], ['map', 1758, -2186, 15]] },
   { name: 'down the lane of the farms', family: 'world', lens: 50, dur: 9, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true, needs: ['dam', 'farms'],
     cam: [['room', 60.6, 2120, 19], ['room', 60.6, 2080, 18]], look: [['room', 0, 0, 14], ['room', 0, 0, 14]] },
   { name: 'over the broad butte', family: 'world', lens: 28, dur: 9, kind: 'wide', ev: -1, evNight: 0.5, out: true, dip: true,

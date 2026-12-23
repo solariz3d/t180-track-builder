@@ -87,3 +87,8 @@ test('a room that does not give a measure is refused by that measure\'s name', (
   const { gate, ...rest } = infoOf(hubSizes(7)); assert.ok(Number.isFinite(gate));
   assert.throws(() => measuresOf(rest), /does not give its gate/);
 });
+
+// `needs` lists every area a shot shows close to: held by world-idleclear-land.test.js
+test('no shot gives away what lies in the cave', () => {
+  assert.deepEqual(T.SHOTS.filter((s) => (s.needs || []).includes('cave')).map((s) => s.name), []);
+});

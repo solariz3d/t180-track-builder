@@ -31,11 +31,9 @@ test('no camera out on the land comes within a metre of the ground, of a tree, a
 const inPicture = (s, { pos, dir }, q) => { const h = Math.hypot(dir[0], dir[2]), r = [-dir[2] / h, 0, dir[0] / h], u = [-dir[1] * dir[0] / h, h, -dir[1] * dir[2] / h], v = q.map((x, i) => x - pos[i]), z = v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2]; return z <= 0 ? null : [(v[0] * r[0] + v[2] * r[2]) / z * s.lens / 18, (v[0] * u[0] + v[1] * u[1] + v[2] * u[2]) / z * s.lens / 10.125]; };
 const shows = (p) => !!p && Math.abs(p[0]) <= 1 && Math.abs(p[1]) <= 1;
 const HUB = [0, 8, 0], hiddenBy = ([x, y, z]) => { const d = Math.hypot(x, z); for (let r = d - 4; r > 130; r -= 4) { const t = r / d; if (W.land.floorAt(x * t, z * t) > HUB[1] + (y - HUB[1]) * t) return r; } return 0; };
-// a place the hub cannot be seen from, shown for itself
-const ALONE = ['the craft in its cave'];
 test('a shot of the hub from outside has the building in it, and a shot of the world has the hub\'s middle in it with no rock between, from the first frame to the last', async () => {
   const { S, m } = await fourteen(), bad = []; let n = 0;
-  for (const s of outside()) { if (ALONE.includes(s.name)) continue; if (s.family === 'world') n++;
+  for (const s of outside()) { if (s.family === 'world') n++;
     for (const ctx of waysOf(s, S)) for (const k of [0, 0.5, 1]) { const pose = poseOf(s, k, ctx, m), rim = Array.from({ length: 24 }, (_, i) => [S.lower.r1 * Math.cos(i * Math.PI / 12), HUB[1], S.lower.r1 * Math.sin(i * Math.PI / 12)]);
       if (s.family === 'hub') { if (![HUB, ...rim].some((q) => shows(inPicture(s, pose, q)))) bad.push(`${s.name}: the hub is out of the picture at ${k}`); continue; }
       if (!shows(inPicture(s, pose, HUB))) bad.push(`${s.name}: the hub is out of the picture at ${k}`); const r = hiddenBy(pose.pos); if (r) bad.push(`${s.name}: the rock hides the hub at ${k}, ${Math.round(r)} m out from it`); } }

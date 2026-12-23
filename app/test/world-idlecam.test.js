@@ -38,7 +38,6 @@ function breaksOf(seq, m, shown) {
     if (k) { const a = seq[k - 1], turn = deg(poseOf(a.shot, 1, a.ctx, m).dir, poseOf(b.shot, 0, b.ctx, m).dir), steps = Math.abs(rank(a.shot.lens) - rank(b.shot.lens));
       if (a.shot.kind === 'wide' && b.shot.kind === 'wide') bad.push(`pick ${k}: two wides`);
       if (a.shot.kind === 'close' && b.shot.kind === 'close') bad.push(`pick ${k}: two closes`);
-      if (a.shot.out && b.shot.out) bad.push(`pick ${k}: two outside shots`);
       if (!(turn > 30 || steps >= 2)) bad.push(`pick ${k}: turns ${turn.toFixed(1)} deg, ${steps} lens step(s)`); }
     if (at.has(b.index)) { const others = new Set(seq.slice(at.get(b.index) + 1, k).map((x) => x.index)).size; if (others < most) bad.push(`pick ${k}: "${b.shot.name}" again after ${others} of the others, under ${most}`); }
     at.set(b.index, k);
@@ -67,7 +66,7 @@ test('the count is not blind: a plain dice roll over the same table breaks every
   const r = lcg(1), ctx = { bay: CARS[2].bay, sun: SUN, car: CARS[2] };
   const seq = [...Array(2000)].map(() => { const index = Math.floor(r() * MADE.SHOTS.length); return { index, shot: MADE.SHOTS[index], car: null, ctx }; });
   const bad = breaksOf(seq, measuresOf(ROOMS[7]), MADE.SHOTS.length).join('\n');
-  for (const what of ['two wides', 'two closes', 'two outside shots', 'lens step', 'again after']) assert.match(bad, new RegExp(what));
+  for (const what of ['two wides', 'two closes', 'lens step', 'again after']) assert.match(bad, new RegExp(what));
 });
 
 test('every shot of the table comes up, and what follows a shot is not one fixed shot', () => {
