@@ -1,5 +1,6 @@
 // app/home/world/areas/cliffs/index.js: THE DWELLINGS IN THE ALCOVE. On the right, seen from in front, an old village of the cliff's own stone, left as it was
-// found; on the left the new homes, cast from the same sand, planted, facing the winter sun. Between them a gap 14 m wide, and behind the homes a way as wide
+// found; on the left the new homes, their walls rammed from the same sand (earth.js), planted, facing the winter sun, with water before them (pool.js) and the ways
+// people wear in the sand (ground.js). Between them a gap 14 m wide, and behind the homes a way as wide
 // and 9 m high under the rock: room for a road, which is somebody else's to draw. No way leads into the old village.
 // What build() is given and what it returns: ../index.js. Where it stands and why: ../plan.js. Rock and light: ../cave/rock.js. Dress: ../cave/wear.js.
 import { makeShell, makeBack, makeFloor, makeBench, roomLight, noise3 } from '../cave/rock.js';
@@ -8,6 +9,10 @@ import { makeLip } from '../cave/lip.js';
 import { outfit, makers } from '../cave/wear.js';
 import { makeSurfaces } from '../../kit/surface.js';
 import { geo, partOf } from '../../kit/index.js';
+import { mergeGeometries } from '../../../../vendor/three/addons/utils/BufferGeometryUtils.js';
+import { openEarth, parted } from './earth.js';
+import { POOLS, Y, poolParts, poolLooks, bankAt, bankSheet } from './pool.js';
+import { buildGround } from './ground.js';
 
 const DEPTH = 45, DIM = 0.25, ASSETS = new URL('../../assets/cliffs/', import.meta.url);
 const VILLAGE = { x: 49, y: 3.8, z: -37 };   // its own origin: the middle of its back edge. It stands on a bench of rock, clear of the ledge that hid it from the road
@@ -49,41 +54,57 @@ export async function build(ctx, place, kit) {
   const soot = (x, y, z) => (x > 6 && z < -22 && y > 5 && y < 26 ? Math.max(0, 0.75 - y / 34 - Math.abs(noise3(x * 0.11, 2, 7)) * 0.7) : 0);
   const dark = (x, y, z, n) => Math.max(0.6 * Math.max(0, n(x * 0.15, y * 0.012, z * 0.15) - 0.15), soot(x, y, z), Math.abs(x + 4 - 2 * n(1, y * 0.09, 3)) < 2.2 && z < -30 ? 0.9 : 0);
   const pale = { at: (x, y, z) => (y > 9 ? 0.45 + 0.5 * noise3(x * 0.05, y * 0.05, z * 0.05) : 0.1) };   // under the brow no rain comes: clean, pale rock where slabs fell
-  const shell = makeShell(THREE, { mouth, depth: DEPTH, na: 290, nd: 62, fresh: pale, dark, seed: 23, lean: 11 }), back = makeBack(THREE, { mouth, depth: DEPTH, fresh: pale, dark, seed: 31, cell: 1.5 }); await ctx.breathe();
+  const shell = makeShell(THREE, { mouth, depth: DEPTH, na: 290, nd: 62, fresh: pale, dark, seed: 23, lean: 11 }), back = makeBack(THREE, { mouth, depth: DEPTH, fresh: pale, dark, seed: 31, cell: 1.5, knit: 1 }); await ctx.breathe();
   const floor = makeFloor(THREE, { mouth, depth: DEPTH, relief: 0.18, scree: 2.2, front: 14, seed: 12, worn: null });
+  const pool = poolParts(THREE), fp = floor.geometry.attributes.position; for (let i = 0; i < fp.count; i++) if (pool.inside(fp.getX(i), fp.getZ(i))) fp.setY(i, -0.15);   // the floor lies under the water, not over it
+  const lie = ctx.land.local(place), W1 = 73, nz = fp.count / W1 - 1, z0 = fp.getZ(0), dz = (z0 - fp.getZ(nz * W1)) / nz, on = (x, z) => { const v = Math.max(0, Math.min(nz - 1e-6, (z0 - z) / dz)), j = Math.floor(v), row = (r) => { const a = fp.getX(r * W1), b = fp.getX(r * W1 + 72), u = Math.max(0, Math.min(71.999, (x - a) / (b - a) * 72)), i = Math.floor(u), k = r * W1 + i; return fp.getY(k) + (fp.getY(k + 1) - fp.getY(k)) * (u - i); }; return row(j) + (row(j + 1) - row(j)) * (v - j); };
+  const at = (x, z) => Math.max(z > z0 ? lie(x, z) : z < 3 ? on(x, z) : Math.max(lie(x, z), on(x, z)), bankAt(noise3, x, z) ?? -9);   // the ground as it is drawn
   const stone = await openStone({ ctx, kit, mouth, lean: 0.06 }), rockM = stone.material({ L }), rock2 = stone.material({ L, twoSided: true }), ground = stone.material({ L, floor: true }); own.push(stone);
   const lip = makeLip(THREE, { place, faceAt: (x, z) => { const q = toW([x, 0, z]); return ctx.land.at(q.x, q.z) - place.y; }, dark, seed: 41, reach: 8, swell: 2.2, fold: 10 }); await ctx.breathe();
   const add = (g, mat, name) => { const m = new THREE.Mesh(dimmed(g), mat); m.name = name; m.userData.noShadow = true; group.add(m); return m; };
-  add(shell.geometry, rock2, 'cliffs-rock'); add(back, rockM, 'cliffs-back'); add(lip, rock2, 'cliffs-lip'); add(floor.geometry, ground, 'cliffs-floor');
+  add(shell.geometry, rock2, 'cliffs-rock'); add(back, rockM, 'cliffs-back'); add(lip, rock2, 'cliffs-lip'); add(floor.geometry, ground, 'cliffs-floor'); add(geo(bankSheet(THREE, noise3)), ground, 'cliffs-bank');
   { const b = makeBench(THREE, { line: [[-1.5, -45], [-1.8, -30], [-2.4, -17], [0.5, -10.5], [8, -9.4], [19, -6.8], [27, -9.6], [38, -9.8], [47, -6.2], [57, -8.6], [66, -9.8], [76, -6.6], [84, -9.4], [93, -8.2], [104, -10]], back: -46, h: VILLAGE.y + 0.12 }); add(b.face, rock2, 'cliffs-bench'); add(b.top, ground, 'cliffs-bench-top'); }
 
   // ---- the shapes ----
-  const cast = { as: 'concrete', tint: [1.24, 1.1, 1.0], streak: 0.3, scale: 0.7, stain: 'water', dust: 0.4 };
+  const E = await openEarth({ ctx, kit, mouth, M }); own.push(E);
   const table = {
-    concrete: cast, floor: { as: 'concrete', tint: [1.08, 0.88, 0.78], streak: 0, dust: 0.6, low: [0, 0] }, glass: M.glass(), frame: M.matte([0.05, 0.035, 0.026], { rough: 0.45, metal: 0.4 }), timber: { as: 'timber', tint: [1.25, 1, 0.8], low: [0, 0] }, zinc: { as: 'painted', metal: 0.5, rust: 0.12, low: [0, 0] },
+    concrete: E.cast, earth: E.earth, floor: { as: 'concrete', tint: [1.08, 0.88, 0.78], streak: 0, dust: 0.6, low: [0, 0] }, glass: M.glass(), frame: M.matte([0.05, 0.035, 0.026], { rough: 0.45, metal: 0.4 }), timber: { as: 'timber', tint: [1.25, 1, 0.8], low: [0, 0] }, zinc: { as: 'painted', metal: 0.5, rust: 0.12, low: [0, 0] },
     sail: M.matte([0.02, 0.026, 0.05], { rough: 0.32, twoSided: true, pattern: (u) => { const k = TSL.fract(u.mul(2.2)), e = TSL.smoothstep(0.02, 0.06, k.x.min(k.y)); return e.mul(0.8).add(0.45).add(float(1).sub(e).mul(2.5)); } }), hem: M.matte([0.55, 0.45, 0.34], { twoSided: true, thin: 0.35 }),
     soil: { as: 'gravel', tint: [0.4, 0.33, 0.28] }, leaf_a: M.matte([0.082, 0.108, 0.046], { twoSided: true, thin: 0.35, vary: 0.75, dust: 0.25 }), leaf_b: M.matte([0.2, 0.19, 0.105], { twoSided: true, thin: 0.3, vary: 0.6, dust: 0.3 }), warm: null, lampglass: kit.glow([1, 0.72, 0.42], { power: 5 }), dark: M.matte([0.02, 0.014, 0.01], { rough: 1 }),
-    masonry: { as: 'adobe', own: true, colour: [0.47, 0.215, 0.118], low: [0.5, 0.3], dust: 0.35, streak: 0.12, wear: 0.35, wearCol: [0.62, 0.36, 0.22], stain: 'water', relief: 1.1 }, plaster: { as: 'adobe', colour: [0.5, 0.25, 0.145], dust: 0.2, stain: 'water', streak: 0.15 }, rock: rockM, earth: ground,
+    masonry: { as: 'adobe', own: true, colour: [0.47, 0.215, 0.118], low: [0.5, 0.3], dust: 0.35, streak: 0.12, wear: 0.35, wearCol: [0.62, 0.36, 0.22], stain: 'water', relief: 1.1 }, plaster: { as: 'adobe', colour: [0.5, 0.25, 0.145], dust: 0.2, stain: 'water', streak: 0.15 }, rock: rockM,
   };
   { const m = M.basic({}); m.colorNode = TSL.Fn(() => { const P = TSL.positionWorld, N = TSL.normalize(TSL.normalWorld), k = TSL.hash(TSL.instanceIndex.add(31)), on = smoothstep(0.25, 0.7, U.night).mul(TSL.step(0.3, k)); return kit.light.fog(M.shine({ P, N, alb: vec3(0.55, 0.36, 0.23), rough: float(0.9), ao: TSL.attribute('color', 'vec4').x }).add(vec3(1, 0.47, 0.17).mul(on).mul(0.36)), P); })(); table.warm = m; }
   const O = outfit({ kit, L, S, dim: DIM, table, sheets }), put = (o) => { group.add(o); return o; };
   const need = async (rel) => { try { return await kit.load(rel); } catch (e) { console.error(`the dwellings: ${rel} is not there (${e.message})`); return {}; } };
-  const [N, V] = await Promise.all([need('cliffs/homes.glb'), need('cliffs/village.glb')]); await ctx.breathe(); if (!ctx.alive()) return { group, footprints: [], tick: null, dispose() {}, stats };
+  const [N0, V] = await Promise.all([need('cliffs/homes.glb'), need('cliffs/village.glb')]); await ctx.breathe(); if (!ctx.alive()) return { group, footprints: [], tick: null, dispose() {}, stats };
 
-  const plan = homes(), feet = [{ x: 0, z: 8, w: 214, d: 20 }];
+  const N = { ...N0 }, plan = homes(), feet = [{ x: 0, z: 8, w: 214, d: 20 }];
   if (N.home_a) {
+    // the side walls and the back are earth, what spans is concrete; the tall walls are earth between their foot and their head
+    for (const [k, w] of Object.entries(WIDE)) for (const e of ['', '_far']) N[`home_${k}${e}`] = parted(THREE, N[`home_${k}${e}`], ([x, y, z]) => y < H - 0.42 && (Math.abs(x) > w / 2 - 0.5 || (z < -3.2 && z > -3.52)));
+    for (const e of ['', '_far']) N[`wall${e}`] = parted(THREE, N[`wall${e}`], ([, y]) => y < UP - 0.52);
     for (const k of ['home_a', 'home_b', 'home_c']) put(O.many(N[k], plan[k], { far: N[k + '_far'], farAt: 190, tile: 40 })); await ctx.breathe();
     put(O.many(N.wall, plan.wall, { far: N.wall_far, farAt: 260, tile: 60 }));
     const rnd = (i, j) => { const q = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return q - Math.floor(q); }, sails = [], pots = [], benches = [], tanks = [], posts = [], stairs = [];
     plan.roofs.forEach((r, i) => { if (i % 3 !== 1) sails.push({ x: r.x, y: r.y, z: r.z + (r.low ? -0.4 : 0.2), yaw: (rnd(i, 1) - 0.5) * 0.25 }); else tanks.push({ x: r.x + r.w * 0.22, y: r.y + 0.25, z: r.z - 1.2, scale: 0.72 }); pots.push({ x: r.x - r.w * 0.33, y: r.y, z: r.z - 1.9, scale: 0.7 + 0.4 * rnd(i, 2) }, { x: r.x + r.w * 0.36, y: r.y, z: r.z + 1.1, scale: 0.6 + 0.3 * rnd(i, 3) }); benches.push({ x: r.x, y: r.y, z: r.z + 1.2 }); });
-    for (let x = -88; x < -12; x += 8.4) { if (x > -52 && x < -40) continue; pots.push({ x: x + 2 * rnd(x, 4), y: 0.3, z: 2.4 + rnd(x, 5), scale: 0.8 + 0.6 * rnd(x, 6) }); posts.push({ x: x + 4, y: 0.25, z: 4.6 }); }
+    for (let x = -88; x < -12; x += 8.4) { if (x > -52 && x < -40) continue; { const px = x + 2 * rnd(x, 4), pz = 2 + rnd(x, 5); pots.push({ x: px, y: at(px, pz) - 0.03, z: pz, scale: 0.8 + 0.6 * rnd(x, 6) }); } posts.push({ x: x + 4, y: Y.flags, z: 4.7 }); }
     for (const [x, y, z, yaw] of [[-91.1, 0.3, -1, 0], [-51.1, 0.3, -1, 0], [-41.9, 0.3, -1, 0], [-11.3, 0.3, -1, 0]]) stairs.push({ x, y, z, yaw });
     put(O.many(N.sail, sails, { far: N.sail_far, farAt: 260, tile: 60 })); put(O.many(N.planter, pots, { tile: 40 })); put(O.many(N.bench, benches, { tile: 60 })); put(O.many(N.tank, tanks)); put(O.many(N.lamp, posts, { tile: 60 })); put(O.many(N.stair, stairs, { tile: 60 }));
     put(O.one(N.bridge, { at: [-45.8, 0.25 + UP, WALLS + 2.6] })); put(O.one(N.bridge, { at: [-45.8, 0.25 + UP + H, WALLS + 0.4] }));
-    // the water: a channel from the farms along the front of the homes, over a step into a long pool
-    const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d, Math.ceil(w / 1.2), Math.max(1, Math.round(h / 0.4)), 1).translate(x, y, z), run = [];
-    for (const [x0, x1] of [[-97, -53.5], [-39, -10]]) { const w = x1 - x0, m = (x0 + x1) / 2; run.push(box(w, 0.62, 0.22, m, 0.42, 6.1), box(w, 0.62, 0.22, m, 0.42, 8.5), box(0.22, 0.62, 2.2, x0, 0.42, 7.3), box(0.22, 0.62, 2.2, x1, 0.42, 7.3)); const w2 = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.2, 2.2).rotateX(-Math.PI / 2), ctx.water({ ripple: 0.35 })); w2.position.set(m, 0.58, 7.3); w2.userData.noShadow = true; own.push(w2.geometry); group.add(w2); }
-    const kerb = partOf('kerb', run.map((g) => { own.push(g); return { geometry: geo(g, { box: true }), surface: 'concrete' }; })); put(O.one(kerb));
+    // the water, and reeds and grass where it ends
+    const looks = poolLooks({ ctx, kit, mouth, M, S }), whole = (gs) => { const g = mergeGeometries(gs); gs.forEach((q) => q.dispose()); return g; };
+    const slab = whole(pool.stone.map(([g, kind]) => { const p = g.attributes.position, n = p.count, rim = new Float32Array(n); for (let i = 0; i < n; i++) rim[i] = kind < 2 ? 9 : Math.max(0, Math.min(18 - p.getZ(i), p.getZ(i) - 3.7, ...POOLS.map(([x0, x1]) => Math.abs(p.getX(i) - (x0 + x1) / 2)).map((d, j) => (d < (POOLS[j][1] - POOLS[j][0]) / 2 + 3 ? (POOLS[j][1] - POOLS[j][0]) / 2 + 2.2 - d : 9)))); g.setAttribute('aRim', new THREE.BufferAttribute(rim, 1)); g.setAttribute('aKind', new THREE.BufferAttribute(new Float32Array(n).fill(kind), 1)); return geo(g); }));
+    add(slab, looks.stone, 'cliffs-pool-stone'); const sheet = whole(pool.water), wet = new THREE.Mesh(sheet, looks.water); wet.name = 'cliffs-pool'; wet.userData.noShadow = true; own.push(sheet); group.add(wet);
+    const reeds = partOf('reeds', N.planter.prims.filter((p) => p.surface.startsWith('leaf'))), bed = [];
+    for (const [x0, x1] of POOLS) { for (let i = 0; i < 9; i++) bed.push({ x: x0 + 0.7 + 1.5 * rnd(i, x0), y: Y.water - 0.75, z: 6.8 + i * 0.95, yaw: i * 2.1, scale: 0.75 + 0.4 * rnd(i, 7) }); for (let i = 0; i < 4; i++) bed.push({ x: x1 - 0.7 - i * 0.95, y: Y.water - 0.55, z: 6.7 + 0.5 * rnd(i, 9), yaw: i * 1.3, scale: 0.55 + 0.25 * rnd(i, 8) }); }
+    put(O.many(reeds, bed, { tile: 40 }));
+    // left out: benches by the water, mats to sit on, jars by the stair
+    const turn = (p) => own.push(p) && geo(p), clay = M.matte([0.42, 0.17, 0.09], { vary: 0.35 }), cloth = (a, b) => M.matte(a, { twoSided: true, vary: 0.3, pattern: (u) => mix(vec3(...b), vec3(1), smoothstep(0.32, 0.36, TSL.fract(u.y.mul(3.4)).sub(0.5).abs())) });
+    const jar = turn(new THREE.LatheGeometry([[0, 0], [0.13, 0], [0.24, 0.16], [0.27, 0.33], [0.2, 0.5], [0.1, 0.57], [0.13, 0.64], [0.11, 0.64], [0.08, 0.56]].map((q) => new THREE.Vector2(...q)), 20)); table.clay = clay; table.mat_a = cloth([0.5, 0.33, 0.2], [0.34, 0.3, 0.36]); table.mat_b = cloth([0.24, 0.2, 0.19], [1.7, 1.35, 1.1]);
+    put(O.many(partOf('jar', [{ geometry: jar, surface: 'clay' }]), [[-14.2, 3.1, 1.1], [-14.9, 3.4, 0.8], [-14.5, 3.8, 0.6], [-43.3, 3.2, 1.2], [-42.7, 3.7, 0.8], [-28.9, 5, 0.7]].map(([x, z, scale], i) => ({ x, y: z > 4.1 ? Y.flags : at(x, z) - 0.02, z, yaw: i, scale }))));
+    const rug = (w, d, k) => { const g = new THREE.PlaneGeometry(w, d, 12, 8).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, 0.025 + 0.03 * Math.abs(noise3(p.getX(i) * 1.7, k, p.getZ(i) * 1.7))); g.computeVertexNormals(); return turn(g); };
+    put(O.one(partOf('rug-a', [{ geometry: rug(2.6, 1.5, 1), surface: 'mat_a' }]), { at: [-20.5, at(-20.5, 17.3) + 0.015, 17.3], yaw: 0.06, cast: false })); put(O.one(partOf('rug-b', [{ geometry: rug(2.1, 1.3, 2), surface: 'mat_b' }]), { at: [-32.6, at(-32.6, 17.3) + 0.015, 17.25], yaw: -0.1, cast: false }));
+    put(O.many(N.bench, [{ x: -35.6, y: Y.flags, z: 17.4, yaw: 0.04 }, { x: -58, y: Y.flags, z: 17.4 }, { x: -69, y: Y.flags, z: 17.4 }], { tile: 60 }));
   }
   await ctx.breathe();
   if (V.village_1) {
@@ -94,7 +115,9 @@ export async function build(ctx, place, kit) {
     if (V.slab_b) put(O.many(V.slab_b, [{ x: 3, y: -0.5, z: -38, yaw: 2.4, scale: 1.1 }, { x: 62, y: -1.6, z: 13, yaw: 1.2, scale: 0.8 }, { x: 30, y: -1.7, z: 14, yaw: 5.2, scale: 0.7 }, { x: -96, y: -1.2, z: 6, yaw: 0.2, scale: 0.8 }, { x: 98, y: -1, z: 9, yaw: 2, scale: 1 }, { x: 34, y: -1.2, z: -5.2, yaw: 3.7, scale: 0.55 }, { x: 88, y: -1.1, z: -4.5, yaw: 0.9, scale: 0.7 }, ...fallen(1)]));
     if (V.rubble) put(O.many(V.rubble, Array.from({ length: 34 }, (_, i) => ({ x: 4 + i * 2.75, y: 0.12, z: -6 + 7 * Math.abs(noise3(i * 0.7, 3, 1)) + (i % 3) * 3, yaw: i * 1.7, scale: 0.7 + 0.6 * Math.abs(noise3(i, 8, 2)) }))));
   }
-  await sheets.ready(); await kit.ready(); ctx.rooms.cliffs.visible = false;
+  // ---- where people walk. On the ledge the floor is a sheet of its own, read as it is drawn; past it the land is
+  { const walks = buildGround({ ctx, place, at }); own.push(walks); group.add(walks.group); }
+  await E.ready; await sheets.ready(); await kit.ready(); ctx.rooms.cliffs.visible = false;
   group.traverse((o) => { if (o.isMesh) stats.tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); }); stats.tris = Math.round(stats.tris);
   return { group, footprints: feet, tick: null, stats, dispose() { if (ctx.rooms.cliffs) ctx.rooms.cliffs.visible = true; own.forEach((o) => o.dispose()); M.dispose(); sheets.dispose(); } };
 }

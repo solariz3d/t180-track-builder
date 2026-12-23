@@ -9,7 +9,7 @@
 //   mats.mat(albedo(P, N), withAir = true)          any colour of your own under the room's light
 //   mats.basic()          a bare double-sided material: set its colorNode, and light it yourself
 // Patterns, as nodes that return a colour (u, v in metres):
-//   mats.concrete(u, v)   boards 0.3 m, grain, tie-holes, streaks          mats.formply(u, v)   2.4 x 1.2 m plywood sheets, seams, cone holes
+//   mats.concrete(u, v)   the shell's concrete (cast.js), without pours           mats.formply(u, v)   2.4 x 1.2 m plywood sheets, seams, cone holes
 // The light they stand in, straight from sun.js (what each is: its header):
 //   mats.sun              all of it; and by name: toSun, sunCol, uAmb, uDay, uSunUp, haze(col, P), sunAt(P, N), lightOf(albedo, P, N)
 // The room's light (mat, concreteMat and the rest) is right anywhere: under the slab, on the roof, under either ring and outside (sun.js lightOf).
@@ -17,23 +17,15 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { fallTo } from './sun.js';
-const { Fn, float, vec2, vec3, abs, fract, floor, length, smoothstep, hash, mx_noise_float, max, min, select, fwidth } = TSL;
+import { cast } from './cast.js';
+const { Fn, float, vec2, vec3, abs, fract, floor, length, smoothstep, hash, mx_noise_float, min, select, positionWorld, normalWorld, normalize } = TSL;
 
 export const strip = (g) => { g = g.index ? g.toNonIndexed() : g; if (g.attributes.uv) g.deleteAttribute('uv'); if (!g.attributes.normal) g.computeVertexNormals(); return g; };   // one attribute set for a merge
 
 export function createMaterials(sun) {
   const { shade } = sun;
-  // ---- board-formed concrete: boards 0.3 m, their seams, grain and tone, tie-holes, a slow mottle, weather streaks. Every line and hole is filtered over the
-  // pixel it falls on, so far off it fades to its mean instead of breaking into dashes that crawl as the camera moves ----
-  const line = (d, w, f) => { const h = f.max(1e-4).mul(0.5); return min(d.add(h), w).sub(max(d.sub(h), -w)).max(0).div(h.mul(2)).min(1); };
-  const concrete = Fn(([u, v]) => {
-    const q = v.div(0.3), bi = floor(q), fv = fwidth(v), fu = fwidth(u), f = max(fu, fv), near = fallTo(0.05, 0.3, f);
-    const seam = float(1).sub(line(abs(fract(q.add(0.5)).sub(0.5)).mul(0.3), 0.007, fv).mul(0.42));
-    const tone = hash(bi.add(17.0)).mul(0.1).sub(0.05).mul(near), grain = mx_noise_float(vec3(u.mul(0.9), v.mul(11), bi.mul(1.7))).mul(0.06).mul(near);
-    const mottle = mx_noise_float(vec3(u.mul(0.13), v.mul(0.13), 3.3)).mul(0.14), streak = mx_noise_float(vec3(u.mul(2.3), v.mul(0.08), 7.1)).mul(0.08).mul(fallTo(0.1, 0.5, fu));
-    const tu = fract(u.div(1.2)).sub(0.5).mul(1.2), tv = fract(v.div(0.9).add(0.5)).sub(0.5).mul(0.9), hole = float(1).sub(fallTo(float(0.024), float(0.04).add(f), length(vec2(tu, tv))).mul(0.6).mul(float(0.06).div(f.add(0.06))));
-    return vec3(0.40, 0.385, 0.36).mul(float(1).add(tone).add(grain).add(mottle).sub(streak)).mul(seam).mul(hole);
-  });
+  // the shell's own concrete (cast.js) for whoever has only metres along and up: no level joints, which would cut across a wall that climbs, but an upright one to every bay
+  const concrete = (u, v) => cast(float(u), float(v), positionWorld, normalize(normalWorld), { lift: 0, bay: 5.4 });
   // the soffit cast on plywood forms: 2.4 x 1.2 m sheets, each its own tone, their seams with a small lip, cone tie-holes in a 1.2 x 0.6 m grid
   // (a dark core in a paler plug), pale lime bloom bled from the seams, darker damp where water stood, the ply's grain
   const formply = Fn(([u, v]) => {

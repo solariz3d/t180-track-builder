@@ -14,24 +14,24 @@ export const HELIO = { x: 70, z: -350, up: 10 };   // the first mirror, on the h
 export const WAY = { x: 4, z: -58, a: 31.5, b: 46, half: 7 };
 export const onWay = (x, z, r = 0) => { const u = (x - WAY.x) / WAY.a, v = (z - WAY.z) / WAY.b, l = Math.hypot(u, v) || 1e-6, k = Math.hypot((x - WAY.x) * (1 - 1 / l), (z - WAY.z) * (1 - 1 / l)); return k < WAY.half + r || (z > -20 && z < 50 && x > -6 - r && x < 14 + r); };
 
-const MASTS = [[-39, -40, 0.7], [41, -20, -0.9], [47, -62, -1.5], [-46, -94, 1.4], [16, -84, 2.4]];
-const aim = [[-10, 0, -62], [6, 0, -42], [6, 2, -66], [-24, 12, -118], [-10, 14, -112]];
-export const LAMPS = [...MASTS.map(([x, z], i) => ({ at: [x, 9.2, z], to: aim[i], power: i > 2 ? 400 : 290, reach: 84, colour: [1, 0.9, 0.76], soft: 10, wide: 0.35 })),
+const MASTS = [[-39, -40, 0.7], [41, -20, -0.9], [47, -62, -1.5], [-46, -94, 1.4], [16, -84, 2.4], [38, -101, 0.95]];   // the last lights the far right corner, for whoever carries spoil and scaffold there
+const aim = [[-10, 0, -62], [6, 0, -42], [6, 2, -66], [-24, 12, -118], [-10, 14, -112], [57, 11, -128]];
+export const LAMPS = [...MASTS.map(([x, z], i) => ({ at: [x, 9.2, z], to: aim[i], power: i === 5 ? 500 : i > 2 ? 400 : 290, reach: 84, colour: [1, 0.9, 0.76], soft: 10, wide: 0.35 })),
   { at: [-31, 1.6, -108], to: [-22, 12, -118], power: 210, reach: 44, colour: [1, 0.74, 0.44] }, { at: [3.5, 1.6, -113], to: [-6, 12, -118], power: 210, reach: 44, colour: [1, 0.74, 0.44] }, { at: [4, 5, -62], to: [4, 0, -62], power: 40, reach: 24, colour: [1, 0.7, 0.4] },
-  { at: [-52, 3.2, 10], to: null, power: 14, reach: 22, colour: [1, 0.7, 0.4], night: true }, { at: [-55, 0.8, -58], to: [-62, 30, -84], power: 330, reach: 66, colour: [1, 0.78, 0.54], wide: 0.2 }, { at: [57, 0.8, -88], to: [58, 32, -112], power: 330, reach: 66, colour: [1, 0.78, 0.54], wide: 0.2 },
+  { at: [-52, 3.2, 10], to: null, power: 14, reach: 22, colour: [1, 0.7, 0.4], night: true }, { at: [-55, 0.8, -58], to: [-62, 30, -84], power: 330, reach: 66, colour: [1, 0.78, 0.54], wide: 0.2 },
   { at: [-14, 12, -118], to: null, power: 12, reach: 26, colour: [0.5, 0.95, 1], soft: 20 }];
 
 // [name, x, z, yaw, scale]. y is the floor's
 export const SET = [
   // the middle: the dig squares under the gantry, their spoil, the row of ribs that holds the roof where it broke
-  ['trench', 4, -62, 0], ['gantry', 4, -63, 0], ['heap_small', 6, -38, 1], ['heap_small', -4, -44, 2.2, 0.8], ['sieve', 11, -42, 0.4], ['sieve', 13.5, -44.5, 0.9], ['table', 1, -48, 0.1], ['barrow', 9, -46, 2], ['bucket', 7, -47.5, 0], ['bucket', 2.4, -49, 0], ['bucket', -1.6, -55.5, 0], ['stake_line', 4, -51.6, 0], ['duckboard', -4, -52, 1.57], ['duckboard', -4, -54.4, 1.57], ['crate', 14.6, -50, 0.2], ['crate_open', 15.2, -52, 1.1],
+  ['trench', 4, -62, 0], ['gantry', 4, -63, 0], ['heap_small', 6, -38, 1], ['heap_small', -4, -44, 2.2, 0.8], ['sieve', 11, -42, 0.4], ['sieve', 13.5, -44.5, 0.9], ['table', 1, -48, 0.1], ['barrow', 9, -46, 2], ['bucket', 7, -47.5, 0], ['crate', 16.4, -34.6, 0.5], ['bucket', 15.1, -34.2, 0], ['jerry', 15.3, -35.1, 0.7], ['bucket', 2.4, -49, 0], ['bucket', -1.6, -55.5, 0], ['stake_line', 4, -51.6, 0], ['duckboard', -4, -52, 1.57], ['duckboard', -4, -54.4, 1.57], ['crate', 14.6, -50, 0.2], ['crate_open', 15.2, -52, 1.1],
   ['generator', 14, -76, 0.4], ['jerry', 12.2, -76.6, 1], ['jerry', 11.8, -76.1, 2], ['drum', 9.6, -78, 0.8], ['barrel', 16.4, -72, 0], ['barrel', 17.1, -72.6, 0],
   // the left wall: huts, tents, the air
   ['cabin', -46, -22, 1.35], ['cabin', -47.5, -29.5, 1.42], ['tent', -45, -50, 1.7], ['tent', -46, -58, 1.5], ['tent', -52, -68, 1.2], ['crate', -39, -55, 0.5], ['crate', -39.4, -56.3, 0.1], ['crate', -39.2, -55.6, 0.9], ['barrel', -40, -47, 0], ['drum', -41, -78, 1.9], ['drum', -43.4, -80, 0.3], ['duct_fan', -56, -4, 1.57],
   // the right wall: sorting, and the way the spoil goes out
   ['shade', 49, -34, 0.1], ['table', 48, -33, 1.5], ['table', 51, -35.5, 1.6], ['crate', 45, -38, 0.3], ['crate', 46.4, -38.3, 0], ['crate', 45.6, -39.8, 1.2], ['crate_open', 53.4, -31, 0.6], ['heap', 52, -80, 0.7], ['heap_small', 45, -74, 2], ['cart', 43.4, -52, 1.57], ['barrow', 47, -45, 4], ['generator', 55, -52, 1.6], ['drum', 52, -57, 0],
   // round the craft
-  ['props_row', -20, -127, 0], ['props_row', -9, -127.4, 0.08], ['crate', 12, -112, 0.4], ['crate_open', 13.6, -113, 1.3], ['barrel', -36, -110, 0], ['duckboard', -34.5, -112, 0.2], ['cone', -30, -104.8, 0], ['cone', -14, -103.8, 0], ['cone', 2, -105, 0], ['lamp', -31, -108, 2.6], ['lamp', 3.5, -113, 3.6], ['lamp', 12, -70, 4.2], ['lamp', -5, -52, 2.2],
+  ['props_row', -20, -127, 0], ['props_row', -9, -127.4, 0.08], ['crate', 12, -112, 0.4], ['crate_open', 13.6, -113, 1.3], ['barrel', -36, -110, 0], ['duckboard', -34.5, -112, 0.2], ['cone', -30, -104.8, 0], ['cone', -14, -103.8, 0], ['cone', 2, -105, 0], ['lamp', -31, -108, 2.6], ['lamp', 3.5, -113, 3.6], ['lamp', 12, -70, 4.2], ['lamp', -5, -52, 2.2], ['lamp', -55, -57.4, 3.4],
   // the yard outside
   ['cabin', -66, 16, 0.12], ['cabin', -74.5, 17.5, 0.12], ['cabin', -60, 27, 1.62], ['generator', -50, 24, 0.2], ['generator', -50, 28, 0.2], ['jerry', -47.6, 26, 0], ['drum', -44, 30, 0.6], ['shade', -80, 30, 0.2], ['table', -80, 30, 0], ['watch', -13, 12, 3.14], ['fence', -45.5, 6, 0], ['fence', -42, 6.2, 0.06], ['fence', -38.5, 6.2, -0.05], ['fence', -35, 6, 0.03], ['fence', -31.5, 6, 0], ['fence', -28, 6.4, -0.12], ['fence', 23, 7, 0], ['fence', 26.5, 7, 0.04], ['fence', 30, 7.3, 0.1],
   ['heap', 60, 24, 0.4, 1.25], ['heap', 73, 31, 2.1, 1.1], ['heap', 84, 20, 4, 1], ['heap_small', 49, 32, 1], ['barrow', 46, 26, 1], ['barrel', -57.6, 13, 0], ['barrel', -57, 13.7, 0], ['crate', -48, 15, 0.2], ['crate', -46.5, 15.4, 1.3], ['cone', -8, 14, 0], ['cone', 16, 14, 0],
@@ -50,15 +50,19 @@ export async function furnish({ ctx, kit, g, L, S, DIM, place, h, floor, own, be
   // ---- the craft's skin: hull.js. The beam that falls on it: beam.js ----
   const beam = beamShape({ TSL, THREE, toW, MIRROR }), skin = hullSkin({ ctx, kit, L, M, toW, place, depth: DEPTH, craft: CRAFT, DIM, beam, beamPower });
 
-  const steel = { as: 'steel', low: [0, 0], stain: 'rust' }, table = {
-    hull: skin({ colour: [0.55, 0.585, 0.61], rough: 0.13, metal: 0.96 }), hullburnt: skin({ colour: [0.26, 0.22, 0.19], rough: 0.42, metal: 0.6, burn: 1.6 }), ribs: M.matte([0.2, 0.185, 0.16], { rough: 0.5, metal: 0.5, dust: 0.6 }), cells: M.matte([0.27, 0.22, 0.17], { rough: 0.8 }), core: M.matte([0.03, 0.028, 0.03], { rough: 0.6 }), glow: null,
-    paint: { as: 'painted', tint: [1.35, 0.78, 0.2], rust: 0.5 }, paint2: { as: 'painted', tint: [0.62, 0.72, 0.68], rust: 0.45 }, steel, zinc: { as: 'painted', metal: 0.5, rust: 0.18, low: [0, 0] }, timber: { as: 'timber', tint: [1.3, 1.05, 0.82], low: [0, 0] }, concrete: { as: 'concrete', tint: [1.12, 1.08, 1.06], streak: 0.3, stain: 'water', wear: 0.15, scale: 0.7 },
+  const steel = { as: 'steel', low: [0, 0], stain: 'rust' };
+  // no rust in patches (the kit's cover a third of a face however little is asked for, which is camouflage): rust sits at chipped edges and runs down from bolts and joints
+  const paint = { as: 'painted', tint: [1.18, 0.8, 0.3], rust: 0, wear: 0.55, streak: 0.9, dust: 0.75, low: [0.8, 0.5] }, paint2 = { ...paint, tint: [0.62, 0.72, 0.68] }, table = {
+    hull: skin({ colour: [0.55, 0.585, 0.61], rough: 0.13, metal: 0.96 }), hullburnt: skin({ colour: [0.26, 0.22, 0.19], rough: 0.42, metal: 0.6, burn: 1.6 }), ribs: M.matte([0.2, 0.185, 0.16], { rough: 0.5, metal: 0.5, dust: 0.6 }), cells: M.matte([0.27, 0.22, 0.17], { rough: 0.8 }), core: M.matte([0.03, 0.028, 0.03], { rough: 0.6 }), glow: null, joint: M.basic({}),
+    paint, paint2, steel, zinc: { as: 'painted', metal: 0.5, rust: 0, wear: 0.25, low: [0, 0] }, timber: { as: 'timber', tint: [1.3, 1.05, 0.82], low: [0, 0] }, concrete: { as: 'concrete', tint: [1.12, 1.08, 1.06], streak: 0.3, stain: 'water', wear: 0.15, scale: 0.7 },
     canvas: M.matte([0.47, 0.39, 0.27], { rough: 0.95, twoSided: true, thin: 0.3, vary: 0.35, dust: 0.6 }), rubber: M.matte([0.028, 0.026, 0.025], { rough: 0.7, dust: 0.5 }), earth: { as: 'gravel', tint: [1.02, 0.78, 0.64], scale: 1.2 }, rock: stone,
     lampglass: kit.glow([1, 0.86, 0.62], { power: 7, night: false }), glass: M.glass({ see: 0.55 }), mirror: M.mirror(),
   };
+  // the arches' joints: some open and dark, some packed nearly full, so no two run alike. Held under the shaded concrete's own tone, or the slot's one side that faces a lamp draws a white line
+  { const { mix, normalize, normalWorld } = TSL; table.joint.colorNode = Fn(() => { const P = positionWorld, full = smoothstep(-0.35, 0.3, mx_noise_float(P.mul(0.19)).add(mx_noise_float(P.mul(1.3)).mul(0.45))); return K.fog(vec3(0.006).add(L.lampsOn(P, normalize(normalWorld)).mul(mix(vec3(0.012), vec3(0.15, 0.135, 0.115), full)).min(vec3(0.02, 0.018, 0.015))), P); })(); }
   // the strips that still shine: slowly, not together, some dead
   { const m = M.basic({}); m.colorNode = Fn(() => { const P = positionWorld, k = smoothstep(-0.15, 0.35, mx_noise_float(P.mul(0.22))), breath = TSL.sin(TSL.time.mul(0.5).add(P.x.mul(0.13))).mul(0.25).add(0.75); return K.fog(vec3(0.32, 0.86, 1).mul(k.mul(breath).mul(1.5).add(0.02)), P); })(); table.glow = m; }
-  const O = outfit({ kit, L, S, dim: DIM, table }), put = (o) => { g.add(o); return o; };
+  const O = outfit({ kit, L, S, dim: DIM, table }), tall = outfit({ kit, L, S, dim: DIM, table: { ...table, paint: { ...paint, low: [5, 0.7] } } }), hut = outfit({ kit, L, S, dim: DIM, table: { ...table, paint: { ...paint, tint: [0.98, 0.9, 0.7], streak: 0.35, wear: 0.3, stain: 'water' } } }), put = (o) => { g.add(o); return o; };   // tall: the crane, dirty as high as a digger throws it. hut: the cabins and the watch, a pale paint of their own
   const need = async (rel) => { try { return await kit.load(rel); } catch (e) { console.error(`the cave: ${rel} is not there (${e.message})`); return {}; } };
   const [C, D] = await Promise.all([need('cave/craft.glb'), need('cave/dig.glb')]); await ctx.breathe(); if (!ctx.alive()) return null;
 
@@ -69,7 +73,7 @@ export async function furnish({ ctx, kit, g, L, S, DIM, place, h, floor, own, be
   }
   if (D.gantry) {
     const by = new Map(); for (const [n, x, z, yaw, scale = 1] of SET) { if (!by.has(n)) by.set(n, []); by.get(n).push({ x, y: yAt(x, z) + (LIFT[n] || 0), z, yaw, scale }); }
-    for (const [n, list] of by) { if (!D[n]) { console.error(`the cave: no ${n} in the dig's file`); continue; } put(O.many(D[n], list, { far: D[n + '_far'] || null, farAt: /gantry|cabin|heap|trench/.test(n) ? 260 : 95, tile: 90 })); } await ctx.breathe();
+    for (const [n, list] of by) { if (!D[n]) { console.error(`the cave: no ${n} in the dig's file`); continue; } put((n === 'gantry' ? tall : /cabin|watch/.test(n) ? hut : O).many(D[n], list, { far: D[n + '_far'] || null, farAt: /gantry|cabin|heap|trench/.test(n) ? 260 : 95, tile: 90 })); } await ctx.breathe();
     put(O.many(D.mast, MASTS.map(([x, z, yaw]) => ({ x, y: yAt(x, z), z, yaw })), { far: D.mast_far, farAt: 220 }));
     put(O.many(D.rib, [[-14, -73], [-14, -84], [-14, -95]].map(([x, z], i) => ({ x, y: yAt(x, z) - 0.3, z, yaw: (i - 1) * 0.015, scale: 1.86 })), { far: D.rib_far, farAt: 260 }));
     // scaffold: a tower on each side of the craft, up to its torn back
@@ -92,8 +96,11 @@ export async function furnish({ ctx, kit, g, L, S, DIM, place, h, floor, own, be
     face = put(O.one(D.mirror_face, { at: upper.toArray(), scale: 1.6, cast: false })); put(O.one(D.mirror_base, { at: [HELIO.x, hy - 0.3, HELIO.z], scale: (HELIO.up + 0.3) / 6 })); }
 
   // ---- cables on the floor, from the generators to every mast, hut and tent: slack, never straight ----
-  { const cab = (a, b, n) => { const pts = []; for (let i = 0; i <= 16; i++) { const t = i / 16, w = Math.sin(t * Math.PI) * (1.6 + noise3(n, 1, 2)), x = a[0] + (b[0] - a[0]) * t + w * noise3(t * 4, n, 5), z = a[1] + (b[1] - a[1]) * t + w * noise3(t * 4, n, 9); pts.push(new THREE.Vector3(x, yAt(x, z) + 0.03, z)); } const t = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.032, 5); own.push(t); const c = new Float32Array(t.attributes.position.count * 4); for (let i = 0; i < c.length; i += 4) c.set([DIM, 0, 0, 1], i); t.setAttribute('color', new THREE.BufferAttribute(c, 4)); const m = new THREE.Mesh(t, table.rubber); m.name = 'cave-cable'; m.userData.noShadow = true; g.add(m); };
-    [[[14, -76], [16, -84]], [[14, -76], [12, -70]], [[14, -76], [3.5, -113]], [[14, -76], [9.6, -121]], [[55, -52], [47, -62]], [[55, -52], [49, -34]], [[55, -52], [41, -20]], [[-46, -94], [-43, -80]], [[-43, -80], [-39, -40]], [[-46, -94], [-31, -108]], [[-46, -94], [-47, -120]], [[-39, -40], [-46, -24]], [[-50, 24], [-56, -4]], [[-50, 26], [-60, 27]], [[-50, 25], [-39, -10]], [[-39, -10], [-39, -40]]].forEach(([a, b], n) => cab(a, b, n * 3.7)); }
+  { const cab = (a, b, n) => { const pts = []; for (let i = 0; i <= 16; i++) { const t = i / 16, w = Math.sin(t * Math.PI) * (1.6 + noise3(n, 1, 2)), x = a[0] + (b[0] - a[0]) * t + w * noise3(t * 4, n, 5), z = a[1] + (b[1] - a[1]) * t + w * noise3(t * 4, n, 9); pts.push(new THREE.Vector3(x, yAt(x, z) + 0.03, z)); } tubeOf(pts, 48, 0.032); };
+    function tubeOf(pts, n, r) { const t = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, r, 5); own.push(t); const c = new Float32Array(t.attributes.position.count * 4); for (let i = 0; i < c.length; i += 4) c.set([DIM, 0, 0, 1], i); t.setAttribute('color', new THREE.BufferAttribute(c, 4)); const m = new THREE.Mesh(t, table.rubber); m.name = 'cave-cable'; m.userData.noShadow = true; g.add(m); }
+    // a coil of it dropped by the crates, its end run to the crates by the squares
+    { const pts = Array.from({ length: 98 }, (_, i) => { const t = i / 12, r = 0.46 + 0.06 * noise3(i * 0.3, 2, 5), run = Math.max(0, i - 60), x = 18.2 + r * Math.cos(t * 6.283) * (run ? Math.max(0, 1 - run / 3) : 1) - run * 0.085 + 0.25 * Math.sin(run * 0.5), z = -34.4 + r * Math.sin(t * 6.283) * (run ? Math.max(0, 1 - run / 3) : 1) - run * 0.45; return new THREE.Vector3(x, yAt(x, z) + 0.03 + (run ? 0 : 0.028 * (i / 12 % 3)), z); }); tubeOf(pts, 340, 0.024); }
+    [[[14, -76], [16, -84]], [[14, -76], [12, -70]], [[14, -76], [3.5, -113]], [[14, -76], [9.6, -121]], [[14, -76], [38, -101]], [[55, -52], [47, -62]], [[55, -52], [49, -34]], [[55, -52], [41, -20]], [[-46, -94], [-43, -80]], [[-43, -80], [-39, -40]], [[-46, -94], [-31, -108]], [[-46, -94], [-47, -120]], [[-39, -40], [-46, -24]], [[-50, 24], [-56, -4]], [[-50, 26], [-60, 27]], [[-50, 25], [-39, -10]], [[-39, -10], [-39, -40]]].forEach(([a, b], n) => cab(a, b, n * 3.7)); }
 
   // ---- the beam ----
   { const o = makeBeam({ ctx, kit, M, shape: beam, beamPower, from: MIRROR.at, to: MIRROR.to }); own.push(o.geometry); g.add(o); }
