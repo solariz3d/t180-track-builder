@@ -34,6 +34,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The hub's roof has parking bays for a T-180.** They were painted for a road car, 5.6 m long, so the longest T-180 stood a metre out into the lane. A bay is now 6.9 m long and
+  at least 4.2 m wide, which leaves 1.5 m or more between two cars. With fourteen cars in the hub the roof has 62, and the lane between the rows is still 7 m. `app/home/world/hub/roof_plan.js`.
+
 - **The idle cameras keep their distance from the cars.** Four of the fourteen car shots showed only a fifth of the car, too close to tell what it was, and three
   stood within about a metre of it. At least half the car now fits in every one, from 1.2 m away or more, and a test holds it. `app/home/world/idleshots.js`.
 
