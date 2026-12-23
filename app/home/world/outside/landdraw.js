@@ -9,6 +9,7 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import * as LAND from './land.js';
 import { AREAS, toLocal, toWorld, archAt } from '../areas/plan.js';
+import { SHORE, HOLES } from './lake_shore.js';
 const { Fn, float, vec2, vec3, length, smoothstep, texture, abs, max, min, sqrt, select, attribute, positionLocal, cameraPosition, modelWorldMatrix, vec4 } = TSL;
 
 // ---- the shade: for each point of a 10 m grid the height the rock's shadow reaches (red) and how much sky it leaves (green). A thing is in the sun where it stands
@@ -83,11 +84,14 @@ export function drawRoads({ land, roads, mat }) {
 // a road's points lifted toward the eye with distance: a hand's breadth close to, a metre two kilometres off
 export const roadLift = () => { const w = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz; return positionLocal.add(vec3(0, length(w.sub(cameraPosition)).mul(0.0006).add(0.04), 0)); };
 
-// ---- the lake: one flat sheet over its canyons, wider than the water so the rock itself draws the shore, and none in front of the dam ----
+// ---- the lake: one flat sheet cut to its own shore (lake_shore.js): a little way under the rock all along, so the rock itself draws the water's edge, and never to
+// other ground that lies as low, which is dry. In front of the dam the water's own material cuts it ----
 export function drawLake({ lake, mat }) {
-  const pos = [], disc = (x, z, r) => { for (let k = 0; k < 28; k++) { const a = k / 28 * 2 * Math.PI, b = (k + 1) / 28 * 2 * Math.PI; pos.push(x, 0, z, x + r * Math.cos(b), 0, z + r * Math.sin(b), x + r * Math.cos(a), 0, z + r * Math.sin(a)); } };
-  for (const a of lake.arms) { const r = a.w + 230; a.p.forEach(([x, z], i) => { disc(x, z, r); if (!i) return; const [u, v] = a.p[i - 1], l = Math.hypot(x - u, z - v), nx = -(z - v) / l * r, nz = (x - u) / l * r; pos.push(u + nx, 0, v + nz, x + nx, 0, z + nz, u - nx, 0, v - nz, x + nx, 0, z + nz, x - nx, 0, z - nz, u - nx, 0, v - nz); }); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.position.y = lake.level; m.name = 'desert-lake'; return m;
+  const ring = (r) => Array.from({ length: r.length / 2 }, (_, i) => new THREE.Vector2(r[2 * i], r[2 * i + 1])), shore = ring(SHORE), holes = HOLES.map(ring), faces = THREE.ShapeUtils.triangulateShape(shore, holes), all = [shore, ...holes].flat(), pos = new Float32Array(all.length * 3), nor = new Float32Array(all.length * 3);
+  all.forEach((p, i) => { pos.set([p.x, 0, p.y], 3 * i); nor[3 * i + 1] = 1; });
+  // every face turned up, whichever way round its ring was given
+  const ix = faces.flatMap(([a, b, c]) => { const p = all[a], q = all[b], r = all[c]; return (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x) < 0 ? [a, b, c] : [a, c, b]; });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(ix); const m = new THREE.Mesh(g, mat); m.position.y = lake.level; m.name = 'desert-lake'; return m;
 }
 
 // ---- the mouths in the rock. A height file cannot hold a roof over a floor, so the land's own face is left undrawn inside the arch (hole), and a room stands
