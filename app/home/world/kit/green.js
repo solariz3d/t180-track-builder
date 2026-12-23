@@ -11,7 +11,8 @@
 //                                  first triangles are not leaves (a trunk): they stay first, whole, at their own size. Unsaid, it is the
 //                                  geometry's userData.wood, so a shape made in code can say it where it is made. What follows the trunk in the same
 //                                  shape (limbs, the stubs on a palm) thins as the leaves do: wood that only a near tree shows is never swapped away
-//   plantsOf(n, live)              the plants' own matrices once more, for the shader: { data, on(geometry), put(i, elements, from) }. live: they change
+//   plantsOf(n)                    the plants' own matrices once more, for the shader: { data, on(geometry), put(i, elements, from) }. After a put to
+//                                  plants already drawn: data.needsUpdate = true, or the card keeps the old ones
 //   seatOfLeaf()                   TSL: a leaf's middle in the mesh's own frame, and its rank: what thin.js's thinned() asks for
 //   thinLeaves(full)               TSL, a material's positionNode for such a plant
 //   thinLeavesTo(reach, full)      the same for a plant that ends at `reach` metres: there it has drawn into the ground
@@ -50,8 +51,8 @@ export function leafed(src, { seed = 7, wood = src.userData.wood || 0 } = {}) {
 }
 
 // a matrix's three axes, each with its share of where the plant stands in w: twelve numbers a plant, one buffer
-export function plantsOf(n, live = false) {
-  const data = new THREE.InstancedInterleavedBuffer(new Float32Array(n * 12), 12, 1); if (live) data.setUsage(THREE.DynamicDrawUsage);
+export function plantsOf(n) {
+  const data = new THREE.InstancedInterleavedBuffer(new Float32Array(n * 12), 12, 1);
   return { data, on: (g) => { COLUMNS.forEach((k, c) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(data, 4, c * 4))); return g; },
     put: (i, e, from = 0) => { for (let c = 0; c < 3; c++) { for (let r = 0; r < 3; r++) data.array[i * 12 + c * 4 + r] = e[from + c * 4 + r]; data.array[i * 12 + c * 4 + 3] = e[from + 12 + c]; } } };
 }

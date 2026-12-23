@@ -3,9 +3,9 @@
 //
 //   const W = await openSolids()                       the land and the area builders (under a second)
 //   await W.area(name)     -> a list of pieces          an area as it stands near to, its far versions left out; .mid and .swap: its middle, and how near a
-//                                                      camera must be to be shown it so (areas/index.js)
+//                                                      camera must be to be shown it so (areas/index.js); .built: what the area's build() returned
 //   await W.hub(N)         -> a list of pieces          the hub for N cars: walls, columns, roof, roads, plants. No cars
-//   await W.wild()         -> a list of pieces          the bushes, trees and stones of the open desert
+//   await W.wild()         -> a list of pieces          the bushes, trees and stones of the open desert; .built: what buildDesert() returned
 //   nearest(pieces, points, reach) -> [{ d, what }]   for each [x, y, z]: metres to the nearest face within reach (Infinity: none), and whose it is
 //   within(pieces, points) -> [what or null]           the solid thing a point stands inside of: nearly every way it looks, the first face it meets is a back
 //   W.land                 the ground: at(x, z), floorAt(x, z)
@@ -95,7 +95,7 @@ async function openSolids() {
     const r = await (await import(`../home/world/areas/${name}/index.js`)).build(ctx, place, kit), g = r.group, near = typeof r.near === 'function' ? await r.near() : r.near;
     if (r.far) r.far.removeFromParent(); if (near && near !== g) g.add(near);
     g.position.set(place.x, place.y, place.z); g.rotation.set(0, PLAN.yawOf(place), 0); const f = place.footprint, mid = new THREE.Vector3(f.cx || 0, 0, f.cz || 0).applyMatrix4((g.updateMatrixWorld(true), g.matrixWorld));
-    return Object.assign(piecesOf(THREE, g, name), { swap: r.swap || place.swap, mid: mid.toArray() }); };
+    return Object.assign(piecesOf(THREE, g, name), { swap: r.swap || place.swap, mid: mid.toArray(), built: r }); };
   // the hub: its concrete, its roof, its roads and its green. The bays' own masts and lamps are told by ringlayout.js and are not here
   const buildHub = async (N) => {
     const S = (await import('../home/world/hub/sizes.js')).hubSizes(N), num = () => float(1), some = () => vec3(1, 1, 1), sun = new Proxy({ lightOf: (a) => vec3(a), haze: (c) => vec3(c), air: (c) => vec3(c), toSun: vec3(0, 1, 0), sunCol: vec3(1), uAmb: uniform(1), uDay: uniform(1), uFill: uniform(1), uSunUp: uniform(1) }, { get: (o, k) => (k in o ? o[k] : /vis|open|bounce|fill|share|at$/i.test(String(k)) ? num : some) });
@@ -105,7 +105,7 @@ async function openSolids() {
   // what grows and lies on the open land, put there by the desert's own builder: every bush, tree and stone. The ground itself is `land`; the plain first tower and
   // its field go when the solar tower's area comes, so they are left out
   const buildWild = async () => { const { buildDesert } = await import('../home/world/outside/desert.js'), d = await buildDesert({ scene: new THREE.Scene(), toSun: noon.clone(), areas: false, hubSun: () => float(1), land: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }), wild = new THREE.Group();
-    for (const o of [...d.group.children]) { let many = false; o.traverse((c) => { if (c.isInstancedMesh) many = true; }); if (many && !/^desert-(tower|heliostats|posts|fence)/.test(o.name)) wild.add(o); } return piecesOf(THREE, wild, 'the desert'); };
+    for (const o of [...d.group.children]) { let many = false; o.traverse((c) => { if (c.isInstancedMesh) many = true; }); if (many && !/^desert-(tower|heliostats|posts|fence)/.test(o.name)) wild.add(o); } return Object.assign(piecesOf(THREE, wild, 'the desert'), { built: { group: wild } }); };
   let wild = null;
   return { THREE, land, nearest, within, names: PLAN.NAMES, wild: () => (wild = wild || buildWild()), hub: (N) => { if (!hubs.has(N)) hubs.set(N, buildHub(N)); return hubs.get(N); }, area: (name) => { if (!areas.has(name)) areas.set(name, buildArea(name)); return areas.get(name); } };
 }

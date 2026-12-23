@@ -1,7 +1,7 @@
 // app/home/world/areas/solarfarm/glass.js: WHAT THE TRACKERS ARE MADE OF: the glass with its cells, the metal under it, the shade they throw, and one sheet that stands
 // for many rows seen from far up. All of them turn by one number, so the clock moves four thousand trackers without touching one of them.
 //
-//   makeStuff({ ctx, kit }) -> { tilt (a uniform, radians), glass(o), metal(o), shade(o), sheet(o), noise, dispose }
+//   await makeStuff({ ctx, kit }) -> { tilt (a uniform, radians), glass(o), metal(o), shade(o), sheet(o), noise, dispose }
 //     o   { chord, pitch: metres; axis: m from the ground to the turning axis; long: a table's length; full: the share of that length that is glass }
 //
 // EVERY SHAPE carries aPart (x: 1 it turns with the table, 0 it stands; y: on metal what it is made of, KIND; on glass a number of its own) and every table aTab
@@ -10,25 +10,26 @@
 // row (south), y up from the axis, z west. The row frame is the world's own compass: south is world -z, west is world +x.
 //
 // NOTHING HERE SHIMMERS because no line is drawn thinner than a pixel: a line is given the share of the pixel it covers, and a pattern finer than two pixels its mean.
+import { pace } from '../aqueduct/mesh.js';
 import { A, B, MODULE, HELD, LAG, STOW } from './layout.js';
 
 export const KIND = { galvanised: 0, aluminium: 1, back: 2, black: 3, edge: 4, painted: 5 };
 export const STATE = 16384;  // the state's place in aTab.w: a 32-bit number keeps the dust to a hundredth up to state 3
 export const LIFT = 0.15;   // m: the glass over the turning axis
 
-// four seamless noises in one small picture, with its mips: far off it runs to its mean, so it cannot flicker either
-function noisePicture(THREE) {
+// four seamless noises in one small picture, with its mips: far off it runs to its mean, so it cannot flicker either. Painted a few milliseconds at a time (rest)
+async function noisePicture(THREE, rest) {
   const S = 256, d = new Uint8Array(S * S * 4), h = (i, j, s) => { let t = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 982451653); t = Math.imul(t ^ (t >>> 13), 1274126177); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; }, f = (t) => t * t * (3 - 2 * t);
-  [[4, 3], [8, 5], [32, 7], [16, 9]].forEach(([per, seed], c) => { const v = new Float32Array(S * S); let lo = 9, hi = -9;
-    for (let o = 0, n = per, amp = 1; o < 3 && n <= 128; o++, n *= 2, amp *= 0.5) for (let y = 0; y < S; y++) { const gy = y / S * n, j = Math.floor(gy), b = f(gy - j), j1 = (j + 1) % n;
+  for (const [c, [per, seed]] of [[4, 3], [8, 5], [32, 7], [16, 9]].entries()) { const v = new Float32Array(S * S); let lo = 9, hi = -9;
+    for (let o = 0, n = per, amp = 1; o < 3 && n <= 128; o++, n *= 2, amp *= 0.5) for (let y = 0; y < S; y++) { if (!(y & 7)) await rest(); const gy = y / S * n, j = Math.floor(gy), b = f(gy - j), j1 = (j + 1) % n;
       for (let x = 0; x < S; x++) { const gx = x / S * n, i = Math.floor(gx), a = f(gx - i), i1 = (i + 1) % n; v[y * S + x] += amp * ((h(i, j, seed + o) * (1 - a) + h(i1, j, seed + o) * a) * (1 - b) + (h(i, j1, seed + o) * (1 - a) + h(i1, j1, seed + o) * a) * b); } }
-    for (const q of v) { lo = Math.min(lo, q); hi = Math.max(hi, q); } for (let i = 0; i < v.length; i++) d[i * 4 + c] = Math.round((v[i] - lo) / (hi - lo) * 255); });
+    for (const q of v) { lo = Math.min(lo, q); hi = Math.max(hi, q); } for (let i = 0; i < v.length; i++) d[i * 4 + c] = Math.round((v[i] - lo) / (hi - lo) * 255); }
   const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat, THREE.UnsignedByteType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
 
-export function makeStuff({ ctx, kit }) {
+export async function makeStuff({ ctx, kit }) {
   const { THREE, TSL } = ctx, { Fn, float, vec2, vec3, uniform, attribute, uv, varying, texture, positionGeometry, normalGeometry, positionWorld, cameraPosition, modelWorldMatrix, vec4, normalize, dot, reflect, floor, fract, abs, sin, cos, min, max, mix, smoothstep, select, exp, pow, fwidth, hash, length, step } = TSL;
-  const U = ctx.light.U, C = (k) => vec3(U[k]), toSun = vec3(U.toSun), owned = [], pic = noisePicture(THREE), nz = (p) => texture(pic, p), tilt = uniform(0);
+  const U = ctx.light.U, C = (k) => vec3(U[k]), toSun = vec3(U.toSun), owned = [], pic = await noisePicture(THREE, pace(ctx.breathe)), nz = (p) => texture(pic, p), tilt = uniform(0);
   const basic = (name, o = {}) => { const m = new THREE.MeshBasicNodeMaterial(o); m.name = `solarfarm-${name}`; m.setupEnvironment = () => null; owned.push(m); return m; };
   const tab = attribute('aTab', 'vec4'), part = attribute('aPart', 'vec2');
   const own = (u, y, v) => vec3(tab.x.add(u.mul(A[0])).add(v.mul(B[0])), y, tab.z.add(u.mul(A[1])).add(v.mul(B[1])));   // row metres round a table's middle -> own metres
