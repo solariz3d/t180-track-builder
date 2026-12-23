@@ -3,9 +3,10 @@
 // people wear in the sand (ground.js). Between them a gap 14 m wide, and behind the homes a way as wide
 // and 9 m high under the rock: room for a road, which is somebody else's to draw. No way leads into the old village.
 // What build() is given and what it returns: ../index.js. Where it stands and why: ../plan.js. Rock and light: ../cave/rock.js. Dress: ../cave/wear.js.
-import { makeShell, makeBack, makeFloor, makeBench, roomLight, noise3 } from '../cave/rock.js';
+import { makeShellInSteps, makeBack, makeFloor, makeBench, roomLight, noise3 } from '../cave/rock.js';
+import { pace } from '../aqueduct/mesh.js';
 import { openStone } from '../cave/stone.js';
-import { makeLip } from '../cave/lip.js';
+import { makeLipInSteps } from '../cave/lip.js';
 import { outfit, makers } from '../cave/wear.js';
 import { makeSurfaces } from '../../kit/surface.js';
 import { geo, partOf } from '../../kit/index.js';
@@ -54,13 +55,15 @@ export async function build(ctx, place, kit) {
   const soot = (x, y, z) => (x > 6 && z < -22 && y > 5 && y < 26 ? Math.max(0, 0.75 - y / 34 - Math.abs(noise3(x * 0.11, 2, 7)) * 0.7) : 0);
   const dark = (x, y, z, n) => Math.max(0.6 * Math.max(0, n(x * 0.15, y * 0.012, z * 0.15) - 0.15), soot(x, y, z), Math.abs(x + 4 - 2 * n(1, y * 0.09, 3)) < 2.2 && z < -30 ? 0.9 : 0);
   const pale = { at: (x, y, z) => (y > 9 ? 0.45 + 0.5 * noise3(x * 0.05, y * 0.05, z * 0.05) : 0.1) };   // under the brow no rain comes: clean, pale rock where slabs fell
-  const shell = makeShell(THREE, { mouth, depth: DEPTH, na: 290, nd: 62, fresh: pale, dark, seed: 23, lean: 11 }), back = makeBack(THREE, { mouth, depth: DEPTH, fresh: pale, dark, seed: 31, cell: 1.5, knit: 1 }); await ctx.breathe();
+  // the rock is the longest script of this build: the shell and the lip are made a few milliseconds a frame, the back wall and the floor each in a frame of its own
+  await ctx.breathe(); const shell = await makeShellInSteps(THREE, { mouth, depth: DEPTH, na: 290, nd: 62, fresh: pale, dark, seed: 23, lean: 11 }, pace(ctx.breathe, 4)); await ctx.breathe();
+  const back = makeBack(THREE, { mouth, depth: DEPTH, fresh: pale, dark, seed: 31, cell: 1.5, knit: 1 }); await ctx.breathe();
   const floor = makeFloor(THREE, { mouth, depth: DEPTH, relief: 0.18, scree: 2.2, front: 14, seed: 12, worn: null });
   const pool = poolParts(THREE), fp = floor.geometry.attributes.position; for (let i = 0; i < fp.count; i++) if (pool.inside(fp.getX(i), fp.getZ(i))) fp.setY(i, -0.15);   // the floor lies under the water, not over it
   const lie = ctx.land.local(place), W1 = 73, nz = fp.count / W1 - 1, z0 = fp.getZ(0), dz = (z0 - fp.getZ(nz * W1)) / nz, on = (x, z) => { const v = Math.max(0, Math.min(nz - 1e-6, (z0 - z) / dz)), j = Math.floor(v), row = (r) => { const a = fp.getX(r * W1), b = fp.getX(r * W1 + 72), u = Math.max(0, Math.min(71.999, (x - a) / (b - a) * 72)), i = Math.floor(u), k = r * W1 + i; return fp.getY(k) + (fp.getY(k + 1) - fp.getY(k)) * (u - i); }; return row(j) + (row(j + 1) - row(j)) * (v - j); };
   const at = (x, z) => Math.max(z > z0 ? lie(x, z) : z < 3 ? on(x, z) : Math.max(lie(x, z), on(x, z)), bankAt(noise3, x, z) ?? -9);   // the ground as it is drawn
   const stone = await openStone({ ctx, kit, mouth, lean: 0.06 }), rockM = stone.material({ L }), rock2 = stone.material({ L, twoSided: true }), ground = stone.material({ L, floor: true }); own.push(stone);
-  const lip = makeLip(THREE, { place, faceAt: (x, z) => { const q = toW([x, 0, z]); return ctx.land.at(q.x, q.z) - place.y; }, dark, seed: 41, reach: 8, swell: 2.2, fold: 10 }); await ctx.breathe();
+  await ctx.breathe(); const lip = await makeLipInSteps(THREE, { place, faceAt: (x, z) => { const q = toW([x, 0, z]); return ctx.land.at(q.x, q.z) - place.y; }, dark, seed: 41, reach: 8, swell: 2.2, fold: 10 }, pace(ctx.breathe, 4)); await ctx.breathe();
   const add = (g, mat, name) => { const m = new THREE.Mesh(dimmed(g), mat); m.name = name; m.userData.noShadow = true; group.add(m); return m; };
   add(shell.geometry, rock2, 'cliffs-rock'); add(back, rockM, 'cliffs-back'); add(lip, rock2, 'cliffs-lip'); add(floor.geometry, ground, 'cliffs-floor'); add(geo(bankSheet(THREE, noise3)), ground, 'cliffs-bank');
   { const b = makeBench(THREE, { line: [[-1.5, -45], [-1.8, -30], [-2.4, -17], [0.5, -10.5], [8, -9.4], [19, -6.8], [27, -9.6], [38, -9.8], [47, -6.2], [57, -8.6], [66, -9.8], [76, -6.6], [84, -9.4], [93, -8.2], [104, -10]], back: -46, h: VILLAGE.y + 0.12 }); add(b.face, rock2, 'cliffs-bench'); add(b.top, ground, 'cliffs-bench-top'); }

@@ -40,3 +40,18 @@ test('the lip of a mouth works out the edge of the hole with the same sums as th
   for (const name of ['cave', 'cliffs']) { const p = P.AREAS[name], o = p.opening; assert.equal(LIP.edgeAt(p, 0, 2, 0), true, 'the middle of the mouth is open'); assert.equal(LIP.edgeAt(p, 0, o.h + 1, 0), false); assert.equal(LIP.edgeAt(p, o.w / 2 + 1, 2, 0), false);
     const g = LIP.makeLip(THREE, { place: p, faceAt: (x, z) => (z > 0 ? 0 : -z * 12), cell: 4 }); for (const k of ['position', 'normal', 'color']) assert.ok(g.attributes[k].array.every(Number.isFinite), `${name}: a ${k} of the lip is not a number`); }
 });
+
+test('the shell made a row at a time is the same rock as the shell made in one go, and it stops between the rows', async () => {
+  for (const [name, depth] of [['cave', DIG.DEPTH], ['cliffs', 45]]) { const o = { mouth: mouth(name), depth, na: 60, nd: 40, seed: 3, dark: (x, y, z, n) => n(x, y, z) }; let stops = 0;
+    const a = ROCK.makeShell(THREE, o), b = await ROCK.makeShellInSteps(THREE, o, async () => { stops++; }); assert.ok(stops > 2 * 40, `${name}: ${stops} stops`);
+    for (const k of ['position', 'uv', 'color', 'normal']) assert.deepEqual(b.geometry.attributes[k].array, a.geometry.attributes[k].array, `${name}: ${k}`);
+    assert.deepEqual(b.geometry.index.array, a.geometry.index.array); assert.equal(b.roofAt(3, -20), a.roofAt(3, -20)); assert.equal(b.halfAt(-10), a.halfAt(-10)); }
+});
+
+test('the lip made a piece at a time is the same lip as the lip made in one go, and it stops along the way', async () => {
+  const LIP = await import('../home/world/areas/cave/lip.js');
+  for (const name of ['cave', 'cliffs']) { const o = { place: mouth(name).place, faceAt: (x, z) => (z > 0 ? 0 : -z * 12), cell: 4, seed: 5, dark: (x, y, z, n) => n(x, y, z) }; let stops = 0;
+    const a = LIP.makeLip(THREE, o), b = await LIP.makeLipInSteps(THREE, o, async () => { stops++; }); assert.ok(stops > 50, `${name}: ${stops} stops`);
+    for (const k of ['position', 'uv', 'color', 'normal']) assert.deepEqual(b.attributes[k].array, a.attributes[k].array, `${name}: ${k}`);
+    assert.deepEqual(b.index.array, a.index.array); }
+});
