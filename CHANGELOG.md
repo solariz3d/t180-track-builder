@@ -168,6 +168,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Dotted dark lines no longer run across the plain.** Seen from high up, they followed the borders where the land's pieces meet: each piece hangs a small skirt there to hide gaps, and the skirt was drawn over the ground it starts from. The ground now wins, and nearly all of the lines are gone. `outside/landdraw.js`
+
 - **Plants no longer change shape in front of you as you fly away.** Every plant on the map had a full shape and a cheap one, and swapped them in one frame at a set
   distance: the hub's beds and vines some 20 to 30 m outside its wall, the grandstand's tufts at 45 m, the palms and fruit trees at 170 m. From a slow flight out you
   could point at each swap. Now there is one shape and one rule (`app/home/world/kit/thin.js`): every leaf is drawn out to 160 m, and past that fewer are drawn, a few
