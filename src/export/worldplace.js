@@ -1,0 +1,227 @@
+// worldplace.js: THE HUB'S NINE PLACES AS PLAIN MESHES. A place (app/home/world/areas/<name>) is built by its own builder with a renderer that draws nothing, its
+// shapes are read off in the world's metres, near and far, and joined into meshes the kn5 writer takes (src/export/scene.js).
+//
+//   openPlace(name)   -> { name, swap, middle: [x, y, z], near: [piece], far: [piece], materials, leftOut }
+//     piece     { positions, normals, uvs, indices (Uint32Array), materialKey, what, both, clear }     the world's metres, Y up, counter-clockwise from outside.
+//               One piece is one mesh of the place with all its instances in it. both: seen from both sides. clear: its own picture has holes or a soft edge
+//     materials { materialKey: { colour: [r, g, b] linear or 'unknown', from } }
+//     leftOut   [{ what, why, triangles }] what shapes alone do not carry: glow, shade, steam, water, glass. openPlace(name, { panes: true }) keeps the glass, as shapes
+//   countPlaces()     -> [{ name, swap, near: { meshes, materials, triangles, points, instances, keys }, far: the same or null }]
+//   meshesOf(pieces, { limit, cell, palette })  -> pieces joined by material, and by ground cell of `cell` metres; none over `limit` points; indices Uint16Array
+//   paletteOf(materials, keys)  -> one small picture that holds many plain colours, for meshesOf's `palette`: { size, pixels, at: { materialKey: [u, v] } }
+//
+// WHAT IS NEAR AND FAR. Near: the nearest version of every part. Far: what the place shows from beyond its swap: its own far group and the farthest version of what
+// it always shows. far is null (empty) where a place shows nothing from there. Where a place chooses by the eye (mirrors, trackers) the eye stands in its middle
+// for near and 1.2 x swap out, toward the hub, for far.
+//
+// THE STAND-INS are the least the builders ask of a page: self, frames, fetch for their own files, a sun and a light that answer white. The kit is the real one.
+const fs = require('node:fs'), path = require('node:path'), { fileURLToPath } = require('node:url');
+const WORLD = '../../app/home/world', HOME = path.join(__dirname, WORLD), LIMIT = 32768;
+
+// ---- the colours that can be read. A surface of the kit has its own mean colour (kit/surface.js LOOK) times the tint the place gives it. The rest is read in the
+// place's own source, where the shader names a colour; a mix of two is given as its middle. What has none is 'unknown', never guessed ----
+const half = (a, b) => a.map((v, i) => +((v + b[i]) / 2).toFixed(4));
+const READ = [
+  [/^heliostat-mirror$/, 'unknown', 'solartower/field.js:29 the glass shows the sky, the land and the sun: it has no colour of its own'],
+  [/^heliostat-back$/, half([0.405, 0.43, 0.45], [0.475, 0.5, 0.515]), 'solartower/field.js:47'],
+  [/^heliostat-post-far$/, [0.32, 0.296, 0.264], 'solartower/field.js:77, 0.8 of it as there'],
+  [/^receiver-tubes$/, [0.085, 0.08, 0.078], 'solartower/glow.js:18, cold; by day it glows'],
+  [/^(solartower-way|solarfarm-way)$/, half([0.4, 0.225, 0.135], [0.55, 0.335, 0.21]), 'hub/roads_surface.js:76'],
+  [/^(solartower-road|base-road)$/, half([0.19, 0.158, 0.128], [0.275, 0.228, 0.18]), 'hub/roads_surface.js:58'],
+  [/^solartower-sign$/, [0.62, 0.61, 0.57], 'solartower/block.js:57, its ground; the drawing on it is made by code'],
+  [/^solarfarm-glass$/, [0.031, 0.038, 0.066], 'solarfarm/glass.js:130'],
+  [/^solarfarm-metal-galvanised$/, half([0.33, 0.335, 0.34], [0.44, 0.445, 0.45]), 'solarfarm/glass.js:95'], [/^solarfarm-metal-aluminium$/, [0.56, 0.565, 0.57], 'solarfarm/glass.js:95'],
+  [/^solarfarm-metal-back$/, [0.37, 0.48, 0.6], 'solarfarm/glass.js:95'], [/^solarfarm-metal-black$/, [0.022, 0.022, 0.022], 'solarfarm/glass.js:95'],
+  [/^solarfarm-metal-edge$/, [0.16, 0.165, 0.175], 'solarfarm/glass.js:95'], [/^solarfarm-metal-painted$/, [0.55, 0.55, 0.52], 'solarfarm/glass.js:95'],
+  [/^solarfarm-mesh$/, [0.36, 0.35, 0.335], 'solarfarm/ground.js:67'], [/^solarfarm-drift$/, half([0.55, 0.255, 0.135], [0.7, 0.405, 0.24]), 'solarfarm/ground.js:14'],
+  [/^wire$/, [0.27, 0.265, 0.26], 'grandstand/dress.js:42'],
+  [/^cast-concrete$/, [0.32, 0.285, 0.24], 'aqueduct/cast.js:47, without the tint'], [/^cast-(sand|tracks)$/, half([0.55, 0.255, 0.135], [0.7, 0.405, 0.24]), 'aqueduct/cast.js:38'],
+  [/^chain-link$/, [0.3, 0.29, 0.27], 'lines/index.js:70'], [/^solar-glass$/, [0.075, 0.057, 0.058], 'lines/index.js:66, its cells under the mean film of dust'],
+  [/^dam-face$/, [0.362, 0.318, 0.262], 'dam/wall.js:54'], [/^rammed-earth$/, half([0.41, 0.2, 0.122], [0.7, 0.5, 0.36]), 'cliffs/earth.js:34, between its darkest and its palest'], [/^plain-cast$/, [0.45, 0.375, 0.3], 'cliffs/earth.js:49'], [/^pool-stone$/, half([0.2, 0.115, 0.082], [0.33, 0.2, 0.145]), 'cliffs/pool.js:49'],
+  [/^bay-rock$/, [0.42, 0.325, 0.265], 'grandstand/dress.js:103, the tone the rows settle to far off'], [/^bay-timber$/, [0.41, 0.375, 0.33], 'grandstand/dress.js:115, the tone the planks settle to far off'],
+  [/^base-lakebed$/, half([0.67, 0.515, 0.385], [0.76, 0.635, 0.505]), 'base/ground.js:28'], [/^base-runway$/, half([0.2, 0.185, 0.17], [0.3, 0.27, 0.24]), 'base/ground.js:142'],
+  [/^base-(taxiway|apron)$/, half([0.44, 0.4, 0.35], [0.54, 0.49, 0.43]), 'base/ground.js:105'],
+  [/^cliffs:masonry$/, [0.47, 0.215, 0.118], 'cliffs/index.js:77'],
+];
+
+let looks = null;   // each surface's mean colour, read out of kit/surface.js, so that a change there is a change here
+function looksOf() {
+  if (looks) return looks; looks = {}; const text = fs.readFileSync(path.join(HOME, 'kit/surface.js'), 'utf8');
+  for (const m of text.matchAll(/^ {2}(\w+): \{ colour: \[([\d., ]+)\]/gm)) looks[m[1]] = m[2].split(',').map(Number);
+  if (!looks.concrete || !looks.painted) throw new Error('worldplace: kit/surface.js no longer says its colours the way this file reads them');
+  return looks;
+}
+const srgb = (v) => { const c = Math.max(0, Math.min(1, v)); return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)); };
+const hex = (c) => c.map((v) => srgb(v).toString(16).padStart(2, '0')).join('');
+
+// ---- the world, opened once ----
+let world = null;
+function shims() {
+  globalThis.self = globalThis.self || globalThis; if (!globalThis.requestAnimationFrame) globalThis.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 0);
+  globalThis.T180WorldDds = globalThis.T180WorldDds || require(`${WORLD}/ddstex.js`); globalThis.T180Daylight = globalThis.T180Daylight || require(`${WORLD}/themes/daylight.js`);
+  const real = globalThis.fetch; if (real.forFiles) return;
+  globalThis.fetch = Object.assign(async (u, o) => { const s = String(u); if (!s.startsWith('file:')) return real(u, o); const f = fileURLToPath(s); return fs.existsSync(f) ? new Response(fs.readFileSync(f)) : new Response(null, { status: 404 }); }, { forFiles: true });
+}
+function openWorld() { return (world = world || open()); }
+async function open() {
+  shims();
+  const THREE = await import('../../app/vendor/three/build/three.webgpu.js'), TSL = await import('../../app/vendor/three/build/three.tsl.js'), PLAN = await import('../../app/home/world/areas/plan.js'), LAND = await import('../../app/home/world/outside/land.js');
+  const KIT = await import('../../app/home/world/kit/index.js'), THIN = await import('../../app/home/world/kit/thin.js'), ROWS = await import('../../app/home/world/areas/solarfarm/layout.js'), GLASS = await import('../../app/home/world/areas/solarfarm/glass.js');
+  const { mouthsOf } = await import('../../app/home/world/outside/landdraw.js'), mouths = mouthsOf(), b = fs.readFileSync(path.join(HOME, 'outside/land.bin')), land = LAND.parseLand(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), mouths);
+  const { uniform, vec3, vec4, float } = TSL, one = () => vec3(1, 1, 1), noon = new THREE.Vector3(0.3, 0.8, -0.5).normalize();
+  const U = { toSun: uniform(noon.clone()), toSky: uniform(noon.clone()), disc: uniform(0), fogK: uniform(0), oSun: uniform(0), night: uniform(0), sunEl: uniform(0) }; for (const k of ['sunCol', 'zen', 'hor', 'horSun', 'glow', 'oAmb', 'cLit', 'cShade']) U[k] = uniform(new THREE.Color());
+  const light = { lit: one, fog: (c) => vec3(c), haze: () => float(0), U, skyOf: one, shadeOf: () => vec4(1, 1, 1, 1), skin: one, sunAt: () => float(1), mouth: (name) => mouths.find((m) => m.place.name === name) || null };
+  const renderer = new Proxy({}, { get: () => () => null });   // draws nothing
+  const real = await KIT.openKit({ renderer, toSun: noon, uniforms: U, shadeOf: light.shadeOf, haze: light.haze });
+  // the kit, and beside each mesh and material it gives the surface asked for: the material itself does not say its tint
+  const wearing = (name, wear) => { const { as = name, ...o } = (wear && wear[name]) || {}; return { name, as, o }; };
+  const told = (o, parts, wear) => { const names = [...new Set(parts.filter(Boolean).flatMap((p) => p.prims.map((q) => q.surface)))].sort((x, y) => y.length - x.length);
+    o.traverse((m) => { if (!m.isMesh) return; const s = names.find((n) => m.name.endsWith(`-${n}`)); if (s) m.userData.wears = wearing(s, wear); }); return o; };
+  const kit = { ...real, one: (part, o = {}) => told(real.one(part, o), [part, o.far], o.wear), many: (part, places, o = {}) => told(real.many(part, places, o), [part, o.far], o.wear),
+    surface: (as, o = {}) => { const m = real.surface(as, o); m.userData.wears = { name: as, as, o }; return m; }, apron: (as, o) => { const m = real.apron(as, o); m.userData.wears = { name: as, as, o: {} }; return m; } };
+  const water = () => { const m = new THREE.MeshBasicNodeMaterial(); m.name = 'water'; return m; };
+  return { THREE, TSL, PLAN, THIN, ROWS, GLASS, land, light, renderer, kit, water, sun: () => ({ dir: noon.clone(), el: 50, night: 0 }) };
+}
+
+// ---- one place, built and stood where it belongs. Its far side is read first: the near one, once asked for, stays in the group ----
+async function build(name, { panes = false } = {}) {
+  const W = await openWorld(), { THREE, TSL, PLAN, land, light, renderer, kit, water, sun } = W, place = PLAN.AREAS[name]; if (!place) throw new Error(`worldplace: no place "${name}" (${PLAN.NAMES.join(' ')})`);
+  const ctx = { THREE, TSL, renderer, scene: new THREE.Scene(), light, water, sun, breathe: async () => {}, alive: () => true, others: {}, rooms: { [name]: new THREE.Group() }, dropPlant() {}, cast() {},
+    land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } } };
+  const r = await (await import(`../../app/home/world/areas/${name}/index.js`)).build(ctx, place, kit), g = r.group, swap = r.swap || place.swap, f = place.footprint;
+  g.position.set(place.x, place.y, place.z); g.rotation.set(0, PLAN.yawOf(place), 0); g.updateMatrixWorld(true); if (r.setSun) r.setSun(sun());
+  const middle = new THREE.Vector3(f.cx || 0, 0, f.cz || 0).applyMatrix4(g.matrixWorld), home = Math.hypot(middle.x, middle.z) || 1, out = 1.2 * swap, table = {}, leftOut = [];
+  // an eye that sees all round it: whatever chooses by what is in view leaves nothing out
+  const eye = new THREE.OrthographicCamera(-2e4, 2e4, 2e4, -2e4, -2e4, 2e4); eye.fov = 50; eye.updateProjectionMatrix();
+  const look = (x, y, z) => { eye.position.set(x, y, z); eye.lookAt(x, y, z - 1); eye.updateMatrixWorld(true); if (r.tick) for (let i = 0; i < 9; i++) r.tick(0.016, { camera: eye, dist: eye.position.distanceTo(middle), sun: sun() }); };   // 9: some show all they have for the first few frames
+  const side = (far) => { g.updateMatrixWorld(true); return drawsOf(W, g, { name, far, d: out, panes, table, leftOut }); };
+  if (r.far) { g.add(r.far); r.far.visible = true; } look(middle.x - middle.x / home * out, middle.y + 30, middle.z - middle.z / home * out); const far = side(true); if (r.far) r.far.removeFromParent();
+  const n = typeof r.near === 'function' ? await r.near() : r.near; if (n && n !== g) { if (!n.parent) g.add(n); n.visible = true; if (r.setSun) r.setSun(sun()); }
+  look(middle.x, middle.y + 2, middle.z); const near = side(false);
+  return { name, swap, middle: middle.toArray(), near, far, materials: table, leftOut };
+}
+
+// ---- which meshes of a group are drawn, where, and in what. A draw: { shape, runs: [{ at: [Matrix4], pick: [triangles] or null, key }], what, both, clear } ----
+// A part of the kit's is told by what it wears, not by its name: a steam house is no steam and a water tank no water. (At the dam and on the farms only the water has no name at all: aqueduct/water.js gives it none)
+const GLOW =/glow|beam|halo|steam|smoke|flare|lamps?-light|-lamps$|-air$|beacon|lamp-pools|^farm-rooms$/i, WET = /water|-fall$|^cliffs-pool$|^dam-lake/i, PANE = /(^|-)(glass|panes?|windows?)$/i, NOT_PANE = /^(heliostat|solarfarm-glass|solar-glass)/;
+// what a mesh wears of the kit: what its material was asked for as, or the mesh itself, unless the place has since put a named material of its own on it
+const wearsOf = (o, m) => m.userData.wears || (!m.name || /^kit-/.test(m.name) ? o.userData.wears : null);
+function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = false, table = {}, leftOut = [] } = {}) {
+  const { THREE } = W, out = [], plainName = (s) => s.replace(/^kit-/, '');
+  const drop = (what, why, tris) => { const k = `${what}|${why}`; let e = leftOut.find((q) => q.k === k); if (!e) leftOut.push(e = Object.defineProperty({ what, why, triangles: 0 }, 'k', { value: k })); e.triangles = Math.max(e.triangles, tris); };
+  const keyOf = (o, m, both, clear) => {
+    const wears = wearsOf(o, m), tail = o.name.slice(o.name.lastIndexOf('-') + 1); let key, colour, from; const known = (k) => READ.find(([re]) => re.test(k));
+    if (wears && wears.name === 'mesh') key = 'wire';
+    else if (place === 'grandstand' && /^bay/.test(o.name) && /^(sandstone|rockpale|rockdark)$/.test(tail)) key = 'bay-rock';
+    else if (place === 'grandstand' && /^bay/.test(o.name) && tail === 'timber') key = 'bay-timber';
+    else if (wears) { const tint = wears.o.tint || [1, 1, 1], own = wears.o.colour || looksOf()[wears.as]; colour = own.map((v, i) => +(v * tint[i]).toFixed(4)); from = `kit/surface.js ${wears.as}${wears.o.colour ? ', the colour the place gives it' : ''}${wears.o.tint ? ', times the place\'s tint' : ''}`; key = `${wears.as}-${hex(colour)}`; }
+    else if (m.name === 'heliostat-glass' || m.name === 'heliostat-slab') key = 'heliostat';
+    else key = m.name ? plainName(m.name) : known(o.name) ? o.name : `${place}:${o.name.includes('-') ? tail : o.name || 'unnamed'}`;
+    const mark = `${both ? '+both' : ''}${clear ? '+clear' : ''}`;
+    const tell = (k) => { const full = k + mark; if (!table[full]) { const q = known(k); table[full] = colour ? { colour, from } : q ? { colour: q[1], from: q[2] } : { colour: 'unknown', from: `${o.name || m.name || 'a mesh with no name'}: its shader says no one colour` }; } return full; };
+    return { key, tell }; };
+  const nearMirrors = new Set(); if (!far) group.traverse((o) => { const a = o.isInstancedMesh && o.geometry.attributes.aMir; if (a && /^heliostat(-plain)?-(?!grass|stones)/.test(o.name)) for (let i = 0; i < o.count; i++) nearMirrors.add(a.getZ(i)); });
+  const take = (o) => {
+    const g = o.geometry, m = Array.isArray(o.material) ? o.material[0] : o.material, many = g.isInstancedBufferGeometry, count = o.isInstancedMesh ? o.count : many ? g.instanceCount : 1, what = `${place ? `${place}: ` : ''}${o.name || m.name || 'a piece'}`;
+    if (!g.attributes.position || !count) return; const wears = wearsOf(o, m), names = wears ? [m.name || ''] : [o.name, m.name || ''], tris = Math.floor((g.index ? g.index.count : g.attributes.position.count) / 3) * count;
+    const softly = m.blending === THREE.CustomBlending && m.blendSrc === THREE.OneFactor && m.blendDst === THREE.OneMinusSrcAlphaFactor;
+    if (m.blending !== THREE.NormalBlending && !softly) return drop(what, m.blending === THREE.AdditiveBlending ? 'light laid over what is there' : 'shade laid over what is there', tris);
+    if (names.some((n) => GLOW.test(n))) return drop(what, 'glow or vapour', tris);
+    if (names.some((n) => WET.test(n)) || (/^(dam|farms)$/.test(place) && !wears && !o.name && !m.name)) return drop(what, 'water', tris);
+    if (!panes && (names.some((n) => PANE.test(n) && !NOT_PANE.test(n)) || (wears && wears.name === 'glass'))) return drop(what, 'glass', tris);
+    if (many && !g.attributes.aTab) return drop(what, 'stood round the eye by its own shader', tris); if (o.name === 'tracker-sheet') return drop(what, 'a picture of rows seen from high up', tris);
+    const both = m.side === THREE.DoubleSide, clear = !!m.transparent, { key, tell } = keyOf(o, m, both, clear), shape = shapeOf(W, g, far ? d : 0), runs = [];
+    const at = []; if (o.isInstancedMesh) for (let i = 0; i < count; i++) { if (nearMirrors.size && /^heliostats-(slabs|posts)$/.test(o.name) && nearMirrors.has(i)) continue; const q = new THREE.Matrix4(); o.getMatrixAt(i, q); if (q.determinant() !== 0) at.push(q.premultiply(o.matrixWorld)); } else if (!many) at.push(o.matrixWorld.clone());
+    if (many) runs.push(...trackers(W, o, g, count, key, tell));
+    else if (key === 'heliostat') { const front = [], back = []; for (let t = 0; t < shape.tris; t++) (shape.nor[3 * shape.ix[3 * t] + 2] > 0.5 ? front : back).push(t); for (const [k, pick] of [['heliostat-mirror', front], ['heliostat-back', back]]) if (pick.length) runs.push({ at, pick, key: tell(k) }); }
+    else runs.push({ at, pick: null, key: tell(key) });
+    out.push({ shape, runs: runs.filter((q) => q.at.length), what, both, clear }); };
+  const walk = (o, chosen = false) => {
+    if (!o.visible && !chosen) return;
+    if (o.isLOD) { if (o.levels.length) walk(o.levels[far ? o.levels.length - 1 : 0].object, true); return; }
+    if (o.isSprite) drop(`${place}: ${o.name || o.material.name || 'a card'}`, 'glow or vapour', 2); else if (o.isLine) drop(`${place}: ${o.name || o.material.name || 'lines'}`, 'lines, which have no face', 0); else if (o.isMesh) take(o);
+    for (const c of o.children) walk(c); };
+  group.updateMatrixWorld(true); walk(group); return out;
+}
+
+// the solar farm's tables: aTab says where each stands and how it is turned, aPart what turns with it and what it is made of (solarfarm/glass.js)
+function trackers({ THREE, ROWS: { A, B, HELD, LAG, STOW, tiltOf }, GLASS: { KIND, STATE }, sun }, o, g, count, key, tell) {
+  const tab = g.attributes.aTab, part = g.attributes.aPart, ix = g.index, kinds = Object.entries(KIND), metal = /metal$/.test(key), s = sun(), tilt = tiltOf(s.dir, s.el), stand = [], turned = [], by = new Map();
+  for (let i = 0; i < count; i++) { const state = Math.floor(tab.getW(i) / STATE), m = new THREE.Matrix4().set(A[0], 0, B[0], tab.getX(i), 0, 1, 0, tab.getY(i), A[1], 0, B[1], tab.getZ(i), 0, 0, 0, 1).premultiply(o.matrixWorld); stand.push(m); turned.push(m.clone().multiply(new THREE.Matrix4().makeRotationX([tilt, HELD, LAG, STOW][state]))); }
+  for (let t = 0; t < ix.count / 3; t++) { const v = ix.getX(3 * t), turns = part.getX(v) > 0.5, k = metal ? `${key}-${kinds.find(([, n]) => n === part.getY(v))[0]}` : key, id = `${k}|${turns}`; if (!by.has(id)) by.set(id, { at: turns ? turned : stand, pick: [], key: tell(k) }); by.get(id).pick.push(t); }
+  return [...by.values()];
+}
+
+// a geometry laid out plainly: { pos, nor, uv, ix, tris, made }. A plant's leaves are thinned and grown for the distance d as the kit does it (kit/thin.js, kit/green.js)
+const shapes = new WeakMap();
+function shapeOf({ THIN }, g, d) {
+  const leafed = g.userData.leaves > 0 && g.attributes.aLeafAt && d > 0, k = leafed ? d : 0; let kept = shapes.get(g); if (!kept) shapes.set(g, kept = new Map()); if (kept.has(k)) return kept.get(k);
+  const read = (a, n) => { const f = new Float32Array(a.count * n); for (let i = 0; i < a.count; i++) for (let c = 0; c < n; c++) f[i * n + c] = a.getComponent(i, c); return f; };
+  const P = g.attributes.position, pos = read(P, 3), nv = P.count; let ix = g.index ? Uint32Array.from(g.index.array) : Uint32Array.from({ length: nv - nv % 3 }, (_, i) => i);
+  if (leafed) { const at = g.attributes.aLeafAt, to = g.attributes.aLeafIn; ix = ix.slice(0, 3 * (g.userData.wood + THIN.countAt(g.userData.leaves, d)));
+    for (const v of ix) { const rank = at.getW(v); if (rank < 0) continue; const s = THIN.sizeAt(d, rank), pull = Math.max(0, Math.min(1, to.getW(v) * (s - 1))); for (let c = 0; c < 3; c++) { const m = at.getComponent(v, c); pos[3 * v + c] = m + (pos[3 * v + c] - m) * s + to.getComponent(v, c) * pull; } } }
+  const made = !g.attributes.normal, nor = made ? facesOf(pos, ix) : read(g.attributes.normal, 3); let uv;
+  if (g.attributes.uv) uv = read(g.attributes.uv, 2); else { uv = new Float32Array(nv * 2); for (let i = 0; i < nv; i++) { const [nx, ny, nz] = [nor[3 * i], nor[3 * i + 1], nor[3 * i + 2]], [x, y, z] = [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]], [ax, ay, az] = [nx, ny, nz].map(Math.abs); uv.set(ay >= ax && ay >= az ? [x, -z] : ax >= az ? [-z * Math.sign(nx), y] : [x * Math.sign(nz), y], 2 * i); } }   // in metres, laid on from six sides, as kit/place.js geo() does
+  const s = { pos, nor, uv, ix, tris: ix.length / 3, made }; kept.set(k, s); return s;
+}
+function cross(p, a, b, c) { const x1 = p[b] - p[a], y1 = p[b + 1] - p[a + 1], z1 = p[b + 2] - p[a + 2], x2 = p[c] - p[a], y2 = p[c + 1] - p[a + 1], z2 = p[c + 2] - p[a + 2]; return [y1 * z2 - z1 * y2, z1 * x2 - x1 * z2, x1 * y2 - y1 * x2]; }
+function facesOf(pos, ix) { const n = new Float32Array(pos.length); for (let t = 0; t < ix.length; t += 3) { const q = cross(pos, 3 * ix[t], 3 * ix[t + 1], 3 * ix[t + 2]); for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) n[3 * ix[t + k] + c] += q[c]; } return n; }
+
+// ---- a draw's runs as pieces, every instance stood in the world ----
+function piecesOf(draws) {
+  const out = [];
+  for (const { shape: { pos, nor, uv, ix, tris, made }, runs, what, both, clear } of draws) for (const { at, pick, key } of runs) {
+    // only the points this run uses
+    const nt = pick ? pick.length : tris, id = new Map(), local = new Uint32Array(nt * 3); for (let i = 0; i < nt * 3; i++) { const v = ix[pick ? 3 * pick[(i / 3) | 0] + i % 3 : i]; let k = id.get(v); if (k === undefined) id.set(v, k = id.size); local[i] = k; }
+    const vs = [...id.keys()], nv = vs.length, n = at.length, positions = new Float32Array(3 * nv * n), normals = new Float32Array(3 * nv * n), uvs = new Float32Array(2 * nv * n), indices = new Uint32Array(3 * nt * n);
+    at.forEach((m, j) => { const e = m.elements, p0 = j * nv, mirrored = m.determinant() < 0, N = m.clone().invert().transpose().elements;
+      vs.forEach((v, i) => { const x = pos[3 * v], y = pos[3 * v + 1], z = pos[3 * v + 2], a = nor[3 * v], b = nor[3 * v + 1], c = nor[3 * v + 2], o = 3 * (p0 + i); let q = [N[0] * a + N[4] * b + N[8] * c, N[1] * a + N[5] * b + N[9] * c, N[2] * a + N[6] * b + N[10] * c], l = Math.hypot(...q); if (!(l > 1e-20)) { q = [0, 1, 0]; l = 1; }
+        for (let k = 0; k < 3; k++) { positions[o + k] = e[k] * x + e[4 + k] * y + e[8 + k] * z + e[12 + k]; normals[o + k] = q[k] / l; } uvs[2 * (p0 + i)] = uv[2 * v]; uvs[2 * (p0 + i) + 1] = uv[2 * v + 1]; });
+      for (let t = 0, o = 3 * nt * j; t < nt; t++, o += 3) { const [a, b, c] = [p0 + local[3 * t], p0 + local[3 * t + 1], p0 + local[3 * t + 2]]; let turn = mirrored;
+        // seen from both sides, a triangle has no outside of its own: it is turned the way its normals look, and a sheet with none of its own looks up
+        if (both) { const q = cross(positions, 3 * a, 3 * b, 3 * c); let s = 0; if (made) s = q[1]; else for (const v of [a, b, c]) for (let k = 0; k < 3; k++) s += q[k] * normals[3 * v + k]; turn = s < 0; }
+        indices[o] = a; indices[o + 1] = turn ? c : b; indices[o + 2] = turn ? b : c; } });
+    if (both && made) for (let i = 0; i < normals.length; i += 3) if (normals[i + 1] < 0) for (let k = 0; k < 3; k++) normals[i + k] *= -1;
+    out.push({ positions, normals, uvs, indices, materialKey: key, what, both, clear }); }
+  return out;
+}
+
+async function openPlace(name, opts = {}) { const { near, far, ...r } = await build(name, opts); return { ...r, near: piecesOf(near), far: piecesOf(far) }; }
+
+function sumOf(draws) {
+  const keys = new Set(), s = { meshes: draws.length, materials: 0, triangles: 0, points: 0, instances: 0 };
+  for (const { shape, runs } of draws) { s.instances += Math.max(...runs.map((r) => r.at.length), 0); for (const { at, pick, key } of runs) { keys.add(key); const ix = pick ? pick.flatMap((t) => [shape.ix[3 * t], shape.ix[3 * t + 1], shape.ix[3 * t + 2]]) : shape.ix; s.triangles += ix.length / 3 * at.length; s.points += new Set(ix).size * at.length; } }
+  s.materials = keys.size; s.keys = [...keys]; return s;
+}
+// each: called with a place's draws and its counts, before they are let go
+async function countPlaces({ names = null, each = null } = {}) {
+  const { PLAN } = await openWorld(), out = [];
+  for (const name of names || PLAN.NAMES) { const r = await build(name), row = { name, swap: r.swap, near: sumOf(r.near), far: r.far.length ? sumOf(r.far) : null }; if (each) await each(r, row); out.push(row); }
+  return out;
+}
+
+// ---- joined: by material, by ground cell (a triangle goes by its middle), and cut where a mesh is full ----
+function meshesOf(pieces, { limit = LIMIT, cell = Infinity, palette = null } = {}) {
+  if (!(limit >= 3 && limit <= 65535)) throw new Error(`worldplace: a limit of ${limit} points (3 to 65535)`); if (!(cell > 0)) throw new Error(`worldplace: a cell of ${cell} m`);
+  const groups = new Map(), out = [];
+  for (const p of pieces) { const P = p.positions, I = p.indices, spot = palette && palette.at[p.materialKey], key = spot ? `palette${p.both ? '+both' : ''}` : p.materialKey;
+    const inOne = new Map(), put = (id, t) => { let l = inOne.get(id); if (!l) { inOne.set(id, l = []); let g = groups.get(id); if (!g) groups.set(id, g = { key, both: !!p.both, clear: !!p.clear, cell: id.slice(key.length + 1), parts: [] }); g.parts.push({ p, spot, list: l }); } l.push(t); };
+    for (let t = 0; t < I.length; t += 3) put(cell === Infinity ? `${key}|` : `${key}|${[0, 2].map((k) => Math.floor((P[3 * I[t] + k] + P[3 * I[t + 1] + k] + P[3 * I[t + 2] + k]) / 3 / cell)).join(',')}`, t); }
+  for (const g of groups.values()) {
+    let m = null; const close = () => { if (m && m.ix.length) out.push({ positions: new Float32Array(m.p), normals: new Float32Array(m.n), uvs: new Float32Array(m.u), indices: new Uint16Array(m.ix), materialKey: g.key, what: `${g.key}${g.cell ? ` at ${g.cell}` : ''}`, both: g.both, clear: g.clear }); m = { p: [], n: [], u: [], ix: [], count: 0 }; }; close();
+    for (const { p, spot, list } of g.parts) { let id = new Map(); const I = p.indices;
+      for (const t of list) { const v = [I[t], I[t + 1], I[t + 2]], fresh = new Set(v.filter((q) => !id.has(q))).size; if (m.count + fresh > limit) { close(); id = new Map(); }
+        for (const q of v) { let k = id.get(q); if (k === undefined) { k = m.count++; id.set(q, k); for (let c = 0; c < 3; c++) { m.p.push(p.positions[3 * q + c]); m.n.push(p.normals[3 * q + c]); } if (spot) m.u.push(spot[0], spot[1]); else m.u.push(p.uvs[2 * q], p.uvs[2 * q + 1]); } m.ix.push(k); } } }
+    close(); }
+  return out;
+}
+
+// one small picture for all the plain colours: a square of 8 x 8 texels each, read in its middle. pixels: RGB, sRGB, the top row first; at: uv, v = 0 at the bottom.
+// What is unknown, or has holes of its own, is not in it. The smaller copies of the picture (mips) past the third run the squares together: keep three
+function paletteOf(materials, keys = Object.keys(materials)) {
+  const T = 8, list = keys.filter((k) => materials[k] && Array.isArray(materials[k].colour) && !/\+clear/.test(k)), n = 2 ** Math.ceil(Math.log2(Math.max(1, Math.ceil(Math.sqrt(list.length))))), size = n * T, pixels = new Uint8Array(size * size * 3), at = {};
+  list.forEach((k, i) => { const cx = i % n, cy = Math.floor(i / n), c = materials[k].colour.map(srgb); for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) pixels.set(c, 3 * ((cy * T + y) * size + cx * T + x)); at[k] = [(cx + 0.5) / n, 1 - (cy + 0.5) / n]; });
+  return { size, pixels, at };
+}
+
+module.exports = { countPlaces, openPlace, meshesOf, paletteOf, openWorld, drawsOf, piecesOf, LIMIT };

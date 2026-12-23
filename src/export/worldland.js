@@ -9,10 +9,10 @@
 //                are meshes of their own, for a shader that goes by the mesh's own coordinates.
 //
 //   sheetsOf(land)                    -> { y0, rowH, sheets: [{ name, x0, z0 }] }; refuses a land higher than a strip
-//   tileMeshes(land, tile, S, opt)    -> { near: [mesh], far: [mesh], hit: mesh }; a mesh is scene.js's, without its material: `skin` says 'floor' | 'wall' | 'far' | 'hit', `sheet` which
+//   tileMeshes(land, tile, S, opt)    -> { near: [mesh], mid: [mesh], far: [mesh], hit: mesh }; a mesh is scene.js's, without its material: `skin` says 'floor' | 'wall' | 'far' | 'hit', `sheet` which
 //   painter(land, tiles, S, sheet, n) -> at(u, v): the point of the land that dot shows, { x, y, z, n, cover }, or null where no face uses it (n: dots along the sheet)
 // `land` is what outside/land.js parseLand gives, with that module's indexFor and TILE_N handed in as land.indexFor, land.TILE_N (it is an ES module; this one is not).
-const SPAN = 6400, DEEP = 3200, HALF = 6400, ROWS = 6, WALL_NY = Math.cos(50 * Math.PI / 180), HIT_EVERY = 2, FAR_EVERY = 4, FAR_END = 20000;
+const SPAN = 6400, DEEP = 3200, HALF = 6400, ROWS = 6, WALL_NY = Math.cos(50 * Math.PI / 180), HIT_EVERY = 2, FAR_END = 20000;
 const BAND_Z = DEEP / 3, BAND_X = SPAN / 6;
 
 function sheetsOf(land) {
@@ -27,10 +27,11 @@ function sheetsOf(land) {
 const inside = (v, n) => Math.min(n - 1, Math.max(0, Math.floor(v)));
 const sheetAt = (x, z) => inside((z + HALF) / DEEP, 4) * 2 + inside((x + HALF) / SPAN, 2);
 
-// the strip a face lies in, from the way it looks and where its middle stands: { row, u0 }
+// the strip a face lies in, from the way it looks and where its middle stands: { row, u0, wide }. back: its u runs against the world's own way, so that seen from outside
+// it always runs to the right. A kn5 does not say which way round a picture lies, so on a mirrored one the relief would be inside out
 function stripOf(sh, alongZ, x, z) {
-  if (!alongZ) return { row: inside((z - sh.z0) / BAND_Z, 3), u0: 0 };
-  const b = inside((x - sh.x0) / BAND_X, 6); return { row: 3 + b % 3, u0: b < 3 ? 0 : 0.5 };
+  if (!alongZ) return { row: inside((z - sh.z0) / BAND_Z, 3), u0: 0, wide: 1 };
+  const b = inside((x - sh.x0) / BAND_X, 6); return { row: 3 + b % 3, u0: b < 3 ? 0 : 0.5, wide: 0.5 };
 }
 
 // every k-th point's triangles, sorted by sheet and by how they are laid. to(sheet, wall) names the mesh a triangle goes to; null leaves it out
@@ -43,13 +44,14 @@ function cut(land, t, k, S, to, skirts = true) {
     const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n);
     if (!(l > 0)) continue;
     const in_ = skirt ? 1e-3 : 0, mx = (a[0] + b[0] + c[0]) / 3 * (1 - in_) + (t.x0 + t.size / 2) * in_, mz = (a[2] + b[2] + c[2]) / 3 * (1 - in_) + (t.z0 + t.size / 2) * in_, si = sheetAt(mx, mz), sh = S.sheets[si], wall = !skirt && n[1] / l < WALL_NY, key = to(si, wall); if (key === null) continue;
-    const alongZ = Math.abs(n[0]) > Math.abs(n[2]), st = wall ? stripOf(sh, alongZ, mx, mz) : null, lay = wall ? `${si}/${st.row}/${st.u0}` : `${si}/floor`;
+    const alongZ = Math.abs(n[0]) > Math.abs(n[2]), back = alongZ ? n[0] > 0 : n[2] < 0, st = wall ? stripOf(sh, alongZ, mx, mz) : null, lay = wall ? `${si}/${st.row}/${st.u0}/${back}` : `${si}/floor`;
     if (!out.has(key)) out.set(key, { sheet: si, seen: new Map(), p: [], n: [], uv: [], i: [], c: [] });
     const g = out.get(key);
     [a, b, c].forEach((w, j) => { const q = tri[j], id = `${q}|${lay}`; let v = g.seen.get(id);
       if (v === undefined) { v = g.p.length / 3; g.seen.set(id, v); g.p.push(...w);
         const nl = Math.hypot(N[4 * q], N[4 * q + 1], N[4 * q + 2]) || 1; g.n.push(N[4 * q] / nl, N[4 * q + 1] / nl, N[4 * q + 2] / nl); g.c.push(m.cover[4 * q] / 255, m.cover[4 * q + 1] / 255);
-        if (wall) g.uv.push(st.u0 + (alongZ ? w[2] - sh.z0 : w[0] - sh.x0) / SPAN, (st.row * S.rowH + w[1] - S.y0) / SPAN); else g.uv.push((w[0] - sh.x0) / SPAN, 0.5 + (w[2] - sh.z0) / SPAN); }
+        const m_ = (alongZ ? w[2] - sh.z0 : w[0] - sh.x0) / SPAN;
+        if (wall) g.uv.push(st.u0 + (back ? st.wide - m_ : m_), (st.row * S.rowH + w[1] - S.y0) / SPAN); else g.uv.push((w[0] - sh.x0) / SPAN, 0.5 + (w[2] - sh.z0) / SPAN); }
       g.i.push(v); });
   }
   return out;
@@ -57,13 +59,19 @@ function cut(land, t, k, S, to, skirts = true) {
 const mesh = (name, g, skin, more) => ({ type: 'mesh', name, skin, sheet: g.sheet, positions: new Float32Array(g.p), normals: new Float32Array(g.n), uvs: new Float32Array(g.uv), indices: new Uint16Array(g.i),
   castShadows: false, visible: true, transparent: false, renderable: true, ...more });
 
-// swap: metres at which near gives way to far, measured by the game from the mesh; a tile's own half diagonal is added, so its near edge is never far while the eye stands by it
-function tileMeshes(land, t, S, { name = `x${t.x0}_z${t.z0}`, swap = 500 } = {}) {
-  const at = Math.round(swap + t.size * Math.SQRT1_2), near = [], far = [];
-  for (const [key, g] of cut(land, t, 1, S, (s, wall) => `${wall ? 'wall' : 'floor'}_${s}`)) near.push(mesh(`LAND_${name}_${key}`, g, key.split('_')[0], { castShadows: true, lodIn: 0, lodOut: at }));
-  for (const [key, g] of cut(land, t, FAR_EVERY, S, (s) => `far_${s}`)) far.push(mesh(`LAND_${name}_${key}`, g, 'far', { lodIn: at, lodOut: FAR_END }));
+// The detail goes by distance as in the hub (outside/landdraw.js NEAR_K): all the points of a tile whose points stand 5 m apart inside 1,500 m, every second to 3,600 m,
+// every fourth beyond; other tiles by the size of their own step, and the widest keep all of theirs. reach: 1 as the hub, less to draw less. The hub measures to a
+// tile's edge, the game from the mesh: a tile's half diagonal is added
+const DETAIL = [[1, 1500], [2, 3600], [4, Infinity]], WIDEST = 20;
+function stepsOf(t, reach = 1) {
+  if (!(reach > 0)) throw new Error(`worldland: a reach of ${reach}`); if (t.step >= WIDEST) return [{ k: 1, from: 0, to: FAR_END }];
+  const out = []; let from = 0; for (const [k, m] of DETAIL) { const to = Math.min(FAR_END, m === Infinity ? FAR_END : Math.round(m * reach * t.step / 5 + t.size * Math.SQRT1_2)); if (to > from) out.push({ k, from, to }); from = to; } return out;
+}
+function tileMeshes(land, t, S, { name = `x${t.x0}_z${t.z0}`, reach = 1 } = {}) {
+  const steps = stepsOf(t, reach).map(({ k, from, to }, i) => { const lod = { castShadows: i === 0, lodIn: from, lodOut: to };
+    return i === 0 ? [...cut(land, t, k, S, (s, wall) => `${wall ? 'wall' : 'floor'}_${s}`)].map(([key, g]) => mesh(`LAND_${name}_${key}`, g, key.split('_')[0], lod)) : [...cut(land, t, k, S, (s) => `far_${s}`)].map(([key, g]) => mesh(`LAND_${name}_${key}_${k}`, g, 'far', lod)); });
   const g = cut(land, t, HIT_EVERY, S, () => 'hit', false).get('hit');
-  return { near, far, hit: mesh(`1SAND_LAND_${name}`, g, 'hit', { visible: false, renderable: false }) };
+  return { near: steps[0], mid: steps.length > 2 ? steps[1] : [], far: steps.length > 1 ? steps[steps.length - 1] : [], hit: mesh(`1SAND_LAND_${name}`, g, 'hit', { visible: false, renderable: false }) };
 }
 
 function painter(land, tiles, S, sheet, n) {
@@ -89,4 +97,4 @@ function drawn(N, g, q) {
   return r.map((v) => v / rl);
 }
 
-module.exports = { SPAN, WALL_NY, sheetsOf, tileMeshes, painter };
+module.exports = { SPAN, WALL_NY, sheetsOf, stepsOf, tileMeshes, painter };
