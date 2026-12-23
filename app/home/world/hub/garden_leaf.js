@@ -8,18 +8,16 @@
 //   place(a, R, y)              the frame standing at angle a, R from the centre, y up
 //   leafMaterial(mats, spots)   cut to its outline in the shader, lit by the room's sun and sky from both sides; spots: [{ r, y, k }] the beds (radius, height) with
 //                               small lamps in them after dark, k how strong
-//   leafMeshes(groups, mat)     a THREE.LOD to each group: every leaf near to, fewer and bigger ones past `far` metres (thinOf: how many, by the group's name)
+//   leafMeshes(groups, mat, r)  an InstancedMesh to each group, all its leaves in one shuffled order: how many are drawn, and how big, is ../kit/thin.js's
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { SUN_I, fallTo } from './sun.js';
+import { thinned, thinDraws } from '../kit/thin.js';
 const { Fn, If, Discard, float, vec2, vec3, uv, positionWorld, cameraPosition, normalize, dot, abs, fract, sin, length, smoothstep, mix, pow, hash, max, min, select, attribute, step, fwidth, atan, mx_noise_float } = TSL;
 
 // Against shimmer: the scene pass is drawn with SAMPLES samples (world.js reads the theme's `samples`), so a leaf's cut is alpha-to-coverage, with no hard
 // edge to crawl in a glide. 0 is a hard cut
 export const SAMPLES = 4;
-// past its distance a group draws one leaf in `one`, `size` times as big: the same cover, near enough. Hanging green is a leaf wide, so it is thinned less, or it
-// falls apart into dots
-export const thinOf = (name) => (name.startsWith('drape') ? { one: 3, size: 1.6 } : { one: 4, size: 1.8 });
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const rng = (s) => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 export const place = (a, R, y = 0) => { const c = Math.cos(a), s = Math.sin(a); return new THREE.Matrix4().makeBasis(V3(-s, 0, c), V3(0, 1, 0), V3(-c, 0, -s)).setPosition(R * c, y, R * s); };
@@ -74,7 +72,7 @@ const covOf = (e) => e.div(fwidth(e).max(1e-5)).add(0.5).clamp(0, 1).div(cardOf(
 const shadowCut = () => { const p = uv(), x = p.x.sub(0.5).abs().mul(2); return pow(sin(p.y.mul(Math.PI)).max(0), float(0.8)).sub(x); };
 
 export function leafMaterial(mats, spots = []) {
-  const { sun, basic } = mats, { sunVis, facing, haze, skyLight, bounce, sunCol, toSun, uFill, uDay } = sun, m = basic();
+  const { sun, basic } = mats, { sunVis, facing, haze, skyLight, bounce, sunCol, toSun, uFill, uDay } = sun, m = basic(); m.positionNode = thinned(attribute('aSeat', 'vec4'));
   if (SAMPLES) { m.alphaToCoverage = true; m.opacityNode = Fn(() => covOf(cutOf()))(); }
   m.colorNode = Fn(() => {
     const a = attribute('aLeaf', 'vec4'), tone = a.y, ao = a.z, sd = a.w, kind = a.x, p = uv(), x = p.x.sub(0.5).abs().mul(2), y = p.y, e = cutOf();
@@ -96,17 +94,15 @@ export function leafMaterial(mats, spots = []) {
   return m;
 }
 
-export function leafMeshes(groups, mat, r, farAt) {
+export function leafMeshes(groups, mat, r) {
   const out = [], X = V3(), Y = V3(), Z = V3(), P = V3(), M = new THREE.Matrix4(), C = V3();
   for (const [name, rows] of groups) { if (!rows.length) continue;
     for (let i = rows.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [rows[i], rows[j]] = [rows[j], rows[i]]; }   // shuffled, so any first part of them is a fair sample
     C.set(0, 0, 0); for (const l of rows) C.add(P.set(l[0], l[1], l[2])); C.divideScalar(rows.length);
-    const mesh = (n, k) => { const geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), im = new THREE.InstancedMesh(geo, mat, n), at = new Float32Array(n * 4);
-      for (let i = 0; i < n; i++) { const l = rows[i]; Z.set(l[3], l[4], l[5]); Y.set(l[6], l[7], l[8]); Y.addScaledVector(Z, -Y.dot(Z)); if (Y.lengthSq() < 1e-6) Y.set(0, 1, 0).cross(Z); Y.normalize();
-        X.crossVectors(Y, Z).normalize(); im.setMatrixAt(i, M.makeBasis(X.multiplyScalar(l[9] * k), Y.multiplyScalar(l[10] * k), Z).setPosition(P.set(l[0], l[1], l[2]).sub(C))); at.set([l[11], l[12], Math.min(1, l[13]), r()], i * 4); }
-      geo.setAttribute('aLeaf', new THREE.InstancedBufferAttribute(at, 4)); im.computeBoundingSphere(); im.userData.shadowCut = shadowCut; im.name = `hub-leaves-${name}`; return im; };
-    const lod = new THREE.LOD(), near = mesh(rows.length, 1), t = thinOf(name); lod.name = `hub-green-${name}`; lod.addLevel(near, 0);
-    if (t) { const far = mesh(Math.ceil(rows.length / t.one), t.size); far.userData.noShadow = true; lod.addLevel(far, farAt + near.boundingSphere.radius, 0.05); }
-    lod.position.copy(C); out.push(lod); }
+    // aSeat: the middle of the leaf, which it grows and shrinks about, and its place in the order
+    const n = rows.length, geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), im = new THREE.InstancedMesh(geo, mat, n), at = new Float32Array(n * 4), seat = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) { const l = rows[i]; Z.set(l[3], l[4], l[5]); Y.set(l[6], l[7], l[8]); Y.addScaledVector(Z, -Y.dot(Z)); if (Y.lengthSq() < 1e-6) Y.set(0, 1, 0).cross(Z); Y.normalize();
+      X.crossVectors(Y, Z).normalize(); im.setMatrixAt(i, M.makeBasis(X.multiplyScalar(l[9]), Y.multiplyScalar(l[10]), Z).setPosition(P.set(l[0], l[1], l[2]).sub(C))); at.set([l[11], l[12], Math.min(1, l[13]), r()], i * 4); P.addScaledVector(Y, 0.5); seat.set([P.x, P.y, P.z, (i + 0.5) / n], i * 4); }
+    geo.setAttribute('aLeaf', new THREE.InstancedBufferAttribute(at, 4)); geo.setAttribute('aSeat', new THREE.InstancedBufferAttribute(seat, 4)); im.computeBoundingSphere(); im.userData.shadowCut = shadowCut; im.name = `hub-green-${name}`; im.position.copy(C); out.push(thinDraws(im)); }
   return out;
 }
