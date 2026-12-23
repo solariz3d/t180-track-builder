@@ -90,7 +90,9 @@ export function parseLand(buf, mouths = []) {
       if (t.cover) { cover[4 * k] = t.cover[2 * k]; cover[4 * k + 1] = t.cover[2 * k + 1]; }
     }
     const drop = 1.5 + step * 1.6; let o = VV;
-    for (const e of EDGES) for (let q = 0; q < V; q++, o++) { const k = e(q); for (let a = 0; a < 3; a++) position[3 * o + a] = position[3 * k + a]; position[3 * o + 1] -= drop; for (let a = 0; a < 4; a++) { normal[4 * o + a] = normal[4 * k + a]; cover[4 * o + a] = cover[4 * k + a]; } }
+    for (const e of EDGES) for (let q = 0; q < V; q++, o++) { const k = e(q); for (let a = 0; a < 3; a++) position[3 * o + a] = position[3 * k + a]; position[3 * o + 1] -= drop; for (let a = 0; a < 4; a++) cover[4 * o + a] = cover[4 * k + a];
+      // it hangs straight down, so its own face says nothing of the ground: it wears the slope of the ground round it, and says so (the normal's fourth)
+      const n = normalAt(t.x0 + (k % V) * step, t.z0 + Math.floor(k / V) * step, step * 2); for (let a = 0; a < 3; a++) normal[4 * o + a] = n[a] * 127; normal[4 * o + 3] = 127; }
     return { position, normal, cover, lo: t.lo - drop, hi: t.hi };
   };
 

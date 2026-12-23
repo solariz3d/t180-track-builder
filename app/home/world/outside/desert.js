@@ -29,7 +29,7 @@ import { AREAS, LAKE, toLocal, outside } from '../areas/plan.js';
 import { loadAreas } from '../areas/index.js';
 import { TODS, skyAt, airNodes } from './sky.js';
 import * as LAND from './land.js';
-import { openPictures, makeSkin } from './landskin.js';
+import { openPictures, makeSkin, drawnNormal } from './landskin.js';
 import { PLANT, plantAt } from './plant.js';
 import { wildPlants } from '../hub/garden_wild.js';
 export { TODS, skyAt };
@@ -110,12 +110,12 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
 
   // ---- the land: sand, rubble and bedded rock from scans (landskin.js) ----
   const landAlb = makeSkin({ pics });
-  const cover = attribute('aCover', 'vec4').xy, landColour = () => { const P = positionWorld, k = landAlb(P, normalize(attribute('aNor', 'vec4').xyz), cover); return fog(lit(k.alb.mul(k.ao), k.N, P), P); };
+  const cover = attribute('aCover', 'vec4').xy, landColour = () => { const P = positionWorld, k = landAlb(P, drawnNormal(normalize(attribute('aNor', 'vec4').xyz), attribute('aNor', 'vec4').w), cover); return fog(lit(k.alb.mul(k.ao), k.N, P), P); };
   const landMat = basic(); landMat.colorNode = Fn(() => landColour())();
   const mouthMat = basic(); mouthMat.colorNode = Fn(() => { const P = positionWorld; for (const m of mouths) TSL.Discard(m.hole(P)); return landColour(); })();
   const drawn = drawTiles({ land, mat: landMat, mouthMat, mouths }), geos = [], ground = drawn.group; group.add(ground);
   // past the tiles the plain runs on to the haze
-  const farMat = basic(); farMat.colorNode = Fn(() => { const P = positionWorld, k = landAlb(P, vec3(0, 1, 0), vec2(0, 0), true); return fog(lit(k.alb, k.N, P, vec2(1, 1)), P); })();
+  const farMat = basic(); farMat.colorNode = Fn(() => { const P = positionWorld, k = landAlb(P, vec3(0, 1, 0), vec2(0, 0), true); return fog(lit(k.alb.mul(mix(float(1), float(0.42), nK.mul(smoothstep(5600, 9500, length(P.xz))))), k.N, P, vec2(1, 1)), P); })();   // by night it sinks toward the dark ranges behind it
   { const sh = new THREE.Shape(), H = LAND.HALF - 4; sh.absarc(0, 0, 11000, 0, 2 * Math.PI); sh.holes.push(new THREE.Path([[-H, -H], [-H, H], [H, H], [H, -H]].map((q) => new THREE.Vector2(...q)))); const g = new THREE.ShapeGeometry(sh, 48).rotateX(-Math.PI / 2); geos.push(g); const m = new THREE.Mesh(g, farMat); m.position.y = -1.5; m.renderOrder = -1; m.name = 'desert-ground-far'; ground.add(m); }
 
   // ---- the roads: old tar and packed earth, in the surface every road here has (hub/roads_surface.js). See-through where sand lies on them, so the land shows ----
@@ -261,9 +261,11 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     const ctx = { THREE, TSL, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },
       light: { lit, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast };
     loader = loadAreas({ ctx, parent: group, compile, kit, onArea: (rec) => clearUnder(rec) }); await loader.done; };
-  // what an area built on is cleared of bushes and stones
-  const clearUnder = ({ place, r }) => { if (!r.footprints || !r.footprints.length) return; const o = new THREE.Matrix4().makeScale(0, 0, 0);
-    for (const t of tiles) { if (oldPlant.includes(t.im)) continue; let hit = false; for (let j = 0; j < t.im.count; j++) { t.im.getMatrixAt(j, M4); const a = toLocal(place, M4.elements[12], M4.elements[14]); if (r.footprints.some((f) => outside(f, ...a) < 0.6)) { t.im.setMatrixAt(j, o); hit = true; } } if (hit) t.im.instanceMatrix.needsUpdate = true; } };
+  // what an area built on is cleared of bushes and stones: a few thousand of them looked at in a frame, and only those within the area's own reach
+  const clearUnder = async ({ place, r }) => { if (!r.footprints || !r.footprints.length) return; const o = new THREE.Matrix4().makeScale(0, 0, 0), reach = Math.max(...r.footprints.map((f) => Math.hypot(f.cx ?? f.x ?? 0, f.cz ?? f.z ?? 0) + (f.r || Math.hypot(f.w, f.d) / 2))) + 2; let t0 = performance.now(), seen = 0;
+    for (const t of tiles) { if (oldPlant.includes(t.im)) continue; let hit = false; const m = t.im.instanceMatrix.array;
+      for (let j = 0; j < t.im.count; j++) { const x = m[16 * j + 12], z = m[16 * j + 14]; if (Math.abs(x - place.x) > reach || Math.abs(z - place.z) > reach) continue; const a = toLocal(place, x, z); if (r.footprints.some((f) => outside(f, ...a) < 0.6)) { t.im.setMatrixAt(j, o); hit = true; }
+        if (++seen % 64 === 0 && performance.now() - t0 > 4) { await frame(); if (gone) return; t0 = performance.now(); } } if (hit) t.im.instanceMatrix.needsUpdate = true; } };
   let camNow = null, areasDone = null;
   const beat = function (renderer, sc, camera, ...rest) { if (typeof was === 'function') was.call(this, renderer, sc, camera, ...rest); if (gone) return; const W = host(), main = W && W.camera; if (main && camera !== main) return; camNow = camera;
     const now = performance.now(); if (now - last < 4) return; const dt = Math.min(0.1, (now - last) / 1000); last = now;

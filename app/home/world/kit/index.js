@@ -46,13 +46,21 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
     const on = night ? TSL.smoothstep(0.35, 0.8, light.U.night) : TSL.float(1), c = TSL.vec3(...colour); m.colorNode = c.mul(on.mul(power)).add(c.mul(TSL.vec3(light.U.oAmb)).mul(0.6)); return m; };
 
   const shadow = (o) => { const s = makeShadow(o); s.drawn = null; shadows.push(s); return s; };
-  const drawShadows = (force) => { for (const s of shadows) { if (!force && s.drawn && s.drawn.dot(light.sun) > REDRAW) continue; s.draw(renderer, light.sun); s.drawn = light.sun.clone(); } };
+  // THE PICTURES ARE TAKEN A STEP A FRAME, one queue for all the places: a whole one where the sun has moved, else a slice of what is new in one. Nothing that is
+  // in a picture already is drawn again because another place came in. ready() resolves when none is left
+  let closed = false, busy = null;
+  const nextFrame = () => new Promise((r) => (typeof document === 'undefined' || document.visibilityState === 'visible' ? requestAnimationFrame(() => r()) : setTimeout(r, 30)));
+  const stale = (s) => s.drawn && s.drawn.dot(light.sun) <= REDRAW, waiting = (s) => !s.drawn || s.fresh();
+  const work = async () => { for (let s; !closed && (s = shadows.find(stale) || shadows.find((q) => q.asked && waiting(q)));) {
+    if (stale(s)) { s.drawn = light.sun.clone(); s.draw(renderer, s.drawn); } else { if (!s.drawn) s.drawn = light.sun.clone(); await s.drawNew(renderer, s.drawn); }
+    await nextFrame(); } };
+  const drawShadows = () => { if (!busy) busy = work().finally(() => { busy = null; }); return busy; };
   const ready = async () => { await sheets.ready();
-    for (const s of shadows) { (s.later || []).forEach((o) => s.add(o)); s.later = []; }
-    if (renderer.rehearseAsync) await renderer.rehearseAsync(() => drawShadows(true)); drawShadows(true); };
-  const setSun = (v) => { light.setSun(v); drawShadows(false); };
+    for (const s of shadows) { (s.later || []).forEach((o) => s.add(o)); s.later = []; s.asked = true; }
+    while (!closed && shadows.some((s) => stale(s) || (s.asked && waiting(s)))) await drawShadows(); };
+  const setSun = (v) => { light.setSun(v); if (shadows.some(stale)) drawShadows().catch((e) => console.error(`the kit's shadows could not follow the sun: ${e && e.stack || e}`)); };
 
   const info = () => ({ pictureBytes: sheets.bytes(), shadowBytes: shadows.reduce((s, x) => s + x.bytes, 0), shadows: shadows.length, sunY: +light.sun.y.toFixed(4) });
-  const dispose = () => { sheets.dispose(); ground.forEach((g) => g.dispose()); shadows.forEach((s) => s.dispose()); for (const s of shapes) for (const p of Object.values(s)) p.prims.forEach((x) => x.geometry.dispose()); };
+  const dispose = () => { closed = true; sheets.dispose(); ground.forEach((g) => g.dispose()); shadows.forEach((s) => s.dispose()); for (const s of shapes) for (const p of Object.values(s)) p.prims.forEach((x) => x.geometry.dispose()); };
   return { light, surface: (name, o) => sheets.surface(name, o), load, one, many, apron, glow, shadow, ready, setSun, info, dispose, THREE };
 }

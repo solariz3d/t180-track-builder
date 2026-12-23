@@ -75,10 +75,12 @@ function ledges(d, x, z) {
   const steps = [[wt, tal], [13, 134], [12 + 95 * b1 * b1, 146], [11, 216], [10 + 110 * b2 * b2, 230], [12, 300], [240, 318]];
   let d0 = 0, h0 = 0;
   for (let i = 0; i < steps.length; i++) { const [w, h] = steps[i]; if (d < d0 + w) { const t = (d - d0) / w; return i === 0 ? h * Math.pow(t, 1.35) : h0 + (h - h0) * t; } d0 += w; h0 = h; }
-  const top = ss(0, 60, d - d0), rise = noise(x / 700 - 20, z / 700) + 0.12 * noise(x / 90, z / 90);
+  // the top is bare rock: beds a few metres thick, each worn back from the one under it and broken off short, split by long joints
+  const top = ss(0, 60, d - d0), rise = noise(x / 700 - 20, z / 700) + 0.12 * noise(x / 90, z / 90) + 0.035 * noise(x / 27, z / 27), beds = bed(9 * fbm(x / 230, z / 230, 2) + 1.7 * noise(x / 52, z / 52) + 0.9 * noise(x / 23, z / 23), 3.1);
   const crown = 46 * ss(2750, 2050, Math.hypot(x, z)) * ss(20, 150, d - d0);   // the rock nearest the hub stands a bed higher: it is the hub's horizon
-  return h0 + crown + top * (14 * ss(0.05, 0.12, rise) + 14 * ss(0.32, 0.39, rise) + 8 * fbm(x / 160, z / 160, 3) - 9 * crack(x, z + 900, 260));
+  return h0 + crown + top * (14 * ss(0.05, 0.075, rise) + 14 * ss(0.32, 0.345, rise) + beds - 7 * crack(x, z + 900, 260) - 3.5 * crack(x * 0.45 + z * 0.2 + 77, z - x * 0.3, 74));
 }
+const bed = (v, s) => { const k = Math.floor(v / s); return s * (k + ss(0.80, 1, v / s - k)); };   // a height cut into beds s metres thick
 const SWELLS = [[142, 880, 330, -10], [28, 930, 300, 11], [8, 1150, 260, -8], [122, 1230, 230, 9], [-18, 760, 280, -9], [-150, 1050, 300, 10], [78, 1130, 250, -7], [-108, 1080, 260, 8]].map(([a, d, R, m]) => [...polar(a, d), R, m]);
 function floorAt(x, z, r) {
   const grow = ss(L.FLAT.r + 6, 620, r), roll = 5.5 * fbm(x / 420, z / 420 + 30, 3), low = 0.35 * fbm(x / 46, z / 46, 2);
@@ -158,7 +160,8 @@ function ground(x, z, h) {
       const k = Math.min(T.steps, Math.max(0, e / wide)), n = Math.floor(k), f = k - n, past = ss(294, 314, Math.abs(lz)), y = axis + T.rise * mix(n + ss(0.83, 1, f), k, past) + (e > 0 ? 0.25 * f * (1 - past) : 0);   // past the last walls the steps end in a plain slope
       const top = Math.abs(lx) > T.to - 6 ? Math.max(y, h) : y;   // the last step runs back to the rock
       h = mix(top, h, Math.max(ss(500, 560, Math.abs(lx)), ss(300, 400, Math.abs(lz)))); }
-    if (p.name === 'cliffs') h = mix(mix(p.y - 0.3, 6.5, ss(20, 225, lz)) + 1.2 * noise(x / 21, z / 21), h, Math.max(ss(150, 290, Math.abs(lx)), lz < 0 ? ss(0, -30, lz) : ss(215, 300, lz)));
+    // hollow, so from the road below the village shows to its foot; the side the track comes in by keeps its shoulder
+    if (p.name === 'cliffs') h = mix(mix(p.y - 0.3, 6.5, 1 - (1 - Math.min(1, Math.max(0, (lz - 14 - 46 * ss(-55, -95, lx)) / 211))) ** 1.4) + 1.2 * noise(x / 21, z / 21) * ss(14, 90, lz), h, Math.max(ss(150, 290, Math.abs(lx)), lz < 0 ? ss(0, -30, lz) : ss(215, 300, lz)));
     if (p.shelf) {   // the rock over a mouth: a clean face at z = 0, a few metres rough, and a top the mouth's roof can trust
       const q = p.shelf, side = ss(q.w / 2, q.w / 2 + 70, Math.abs(lx) + 14 * noise(x / 40, z / 40)), rough = Math.abs(lx) < p.opening.w / 2 + 14 ? 0 : 5 * noise(x / 19, z / 19) + 4 * crack(x, z, 31);
       if (lz < 1 && lz > -q.d - 90) { const top = q.top + (p.shaft ? 1.5 * noise(x / 30, z / 30) : 6 * noise(x / 60, z / 60)), face = mix(p.y, top, ss(0, -7, lz + rough * ss(0, -3, lz)));
