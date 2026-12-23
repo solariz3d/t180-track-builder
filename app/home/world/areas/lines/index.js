@@ -71,9 +71,10 @@ export async function buildLines({ ctx, kit, before = {} }) {
   const all = LINES.map((l) => { const r = route(l, land), b = before[l.name] || []; return { name: l.name, spots: [...b, ...r.spots], sags: [...b.map(() => 0.02), ...r.sags] }; }), light1 = [], stout = [], lamps = [], spans = [];
   for (const { spots, sags } of all) { const bend = spots.map((s, i) => Math.abs(s.turn || 0) > CORNER || !i || i === spots.length - 1); spots.forEach((s, i) => { (bend[i] ? stout : light1).push(s); if (i % 2 === 0) lamps.push(s); });
     for (let i = 1; i < spots.length; i++) for (const [pts, d] of [[LIVE, 0.075], [EARTH, 0.03]]) { const live = pts === LIVE, a = hooks(spots[i - 1], pts, live && bend[i - 1] ? STRING : 0), b = hooks(spots[i], pts, live && bend[i] ? -STRING : 0); a.forEach((q, k) => spans.push({ a: q, b: b[k], d, sag: sags[i - 1] })); } }
+  // the arms a mid grey: pale ones are the colour of the far rock in haze, and only the legs were left of a pylon seen from the hub
   // each on its own feet: the ground's height at the lowest of the four, so none floats on a slope
   const seat = (s) => ({ x: s.x, z: s.z, yaw: s.yaw, y: Math.min(...[[-7, -4], [7, -4], [7, 4], [-7, 4]].map(([a, b]) => land.at(s.x + a * Math.cos(s.yaw) + b * Math.sin(s.yaw), s.z - a * Math.sin(s.yaw) + b * Math.cos(s.yaw)))) });
-  for (const [list, n] of [[light1, 'pylon'], [stout, 'pylon_corner']]) if (list.length) group.add(kit.many(P[n], list.map(seat), { far: P[`${n}_far`], farAt: 420, tile: 700, wear: { ...WEAR, steel: { rust: 0.3, wear: 0.25, metal: 0.05 }, painted: { ...WEAR.painted, tint: [1.12, 1.08, 1.0], rust: 0.1 } } }));
+  for (const [list, n] of [[light1, 'pylon'], [stout, 'pylon_corner']]) if (list.length) group.add(kit.many(P[n], list.map(seat), { far: P[`${n}_far`], farAt: 420, tile: 700, wear: { ...WEAR, steel: { rust: 0.3, wear: 0.25, metal: 0.05 }, painted: { ...WEAR.painted, tint: [0.42, 0.43, 0.44], rust: 0 } } }));
 
   // the substation
   const S = SUBSTATION, h = Math.PI / 2 - S.heading * Math.PI / 180, c = Math.cos(h), s = Math.sin(h), W = ([x, y, z]) => [S.x + x * c + z * s, S.y + y, S.z - x * s + z * c], put = (l) => l.map((p) => { const [x, y, z] = W([p.x, 0, p.z]); return { x, y, z, yaw: h + (p.yaw || 0) }; });

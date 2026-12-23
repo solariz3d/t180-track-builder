@@ -1,5 +1,5 @@
 # tools/blender/lines/pylons.py: THE POWER LINE. A lyre 42 m high: two weathered legs, each split in two like a wishbone, lean in to a waist and part again
-# as pale horns; a drawn bow lies across them and carries the wires.
+# as grey horns; a drawn bow lies across them and carries the wires.
 #   blender -b --factory-startup -P tools/blender/lines/pylons.py -- app/home/world/assets/lines
 # Writes pylons.glb: `pylon`, `pylon_corner`, `beacon` and their `_far`. The line runs along z (Blender y), the bow along x. What the file carries is told in hubkit.py.
 # THE WIRES (file x, y): live (-11.5, 26.5) (0, 30.5) (11.5, 26.5), earth (-8, 40.5) (8, 40.5), at z = 0. At a corner the live ones end at z = -3.5 and 3.5.
@@ -335,9 +335,10 @@ def near(c):
 # ---- far ---------------------------------------------------------------------------------------------------------------------------------------------
 
 def far(c):
-    """The same lines with few points, and no bar under 0.28 m, so it does not flicker."""
+    """The same lines with few points, and no thin bar: a leg is two bars side by side, but the bow and the horns are one each, so from the hub's distance
+    they went first and left bare legs standing. Here they are drawn nearly as stout as a leg."""
     g, out = Lines(c), []
-    fat = lambda ab: tuple(max(.14, v) for v in ab)
+    fat, stout = [lambda ab, least=k: tuple(max(least, v) for v in ab) for k in (.2, .34)]
     m, w = c['merge'], g.waist
     for s in (-1, 1):
         for e in (-1, 1):
@@ -347,12 +348,12 @@ def far(c):
         hs = [m - .3, (m + w) / 2, w]
         out.append(loft([(s * g.x(h), 0, h) for h in hs], [fat(g.high(h)) for h in hs], SQUARE, 'steel', cap=False))
         hs = [w, w + (42 - w) * .34, w + (42 - w) * .66, 40.7, TIP[1]]
-        out.append(loft([(s * g.x(h), 0, h) for h in hs], [fat(g.high(h)) for h in hs], SQUARE, 'painted', cap=False))
+        out.append(loft([(s * g.x(h), 0, h) for h in hs], [stout(g.high(h)) for h in hs], SQUARE, 'painted', cap=False))
     xs = [-13.3, -11.5, -8, -4.2, 0, 4.2, 8, 11.5, 13.3]
-    out.append(loft([(x, 0, g.y(x)) for x in xs], [fat(g.girder(x)) for x in xs], SQUARE, 'painted', cap=False))
+    out.append(loft([(x, 0, g.y(x)) for x in xs], [stout(g.girder(x)) for x in xs], SQUARE, 'painted', cap=False))
     for x, y in LIVE:
         for p, q in (((x, -STRING, y), (x, STRING, y)),) if c['drop'] else (((x, 0, y), (x, 0, y + STRING)),):
-            out.append(hk.sweep([p, q], [(.16, -.16), (.16, .16), (-.16, .16), (-.16, -.16)], 'insulator', cap=False))
+            out.append(hk.sweep([p, q], [(.2, -.2), (.2, .2), (-.2, .2), (-.2, -.2)], 'insulator', cap=False))
     ob = hk.join(c['name'] + '_far', out)
     shade(ob)
     return lift(hk.bake_masks(ob, rays=RAYS), .6)
