@@ -1,0 +1,9 @@
+{
+  "area": "sky",
+  "caps": {"fileBytes":5000000,"videoBytes":5000000},
+  "files": [
+    {"file":"stars.bin","source":"https://www.wikidata.org/wiki/Wikidata:Licensing","licence":"CC0-1.0","author":"the contributors of Wikidata"},
+    {"file":"milkyway.dds","source":"https://www.eso.org/public/images/eso0932a/","licence":"CC-BY-4.0","author":"ESO/S. Brunier","credit":"ESO/S. Brunier","changes":"its stars and planets taken out, turned to right ascension and declination, made smaller"},
+    {"file":"soft.dds","source":"https://www.eso.org/public/images/eso0932a/","licence":"CC-BY-4.0","author":"ESO/S. Brunier","credit":"ESO/S. Brunier","changes":"the same, softened, with soft stars from stars.bin added"}
+  ]
+}

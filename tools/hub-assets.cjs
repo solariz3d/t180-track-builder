@@ -18,6 +18,9 @@ const HOSTS = /^https:\/\/(dl\.polyhaven\.org|ambientcg\.com)\//;
 // at most a picture or two of its own: the kit's surfaces are already paid for.
 const CAPS = { whole: { fileBytes: 90e6, videoBytes: 90e6 }, area: { fileBytes: 5e6, videoBytes: 5e6 }, most: { fileBytes: 8e6, videoBytes: 8e6 }, kit: { fileBytes: 30e6, videoBytes: 30e6 } };
 const LICENCES = ['CC0-1.0', 'own'];
+// CC BY 4.0 as well, but only with its page, its credit line and what was changed in the row, and the credit in README.md, where whoever takes the program reads it
+const credited = (r, readme) => r.licence === 'CC-BY-4.0' && /^https:\/\//.test(r.source || '') && !!r.credit && !!r.changes && readme().includes(r.credit);
+const readmeText = () => fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
 
 function readGlb(b) {
   if (b.length < 20 || b.readUInt32LE(0) !== 0x46546c67) throw new Error('not a .glb file');
@@ -64,7 +67,7 @@ function checkArea(dir, area) {
   const walk = (d, rel = '') => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name), `${rel}${e.name}/`) : [rel + e.name])), files = walk(dir).filter((f) => f !== 'manifest.json');
   for (const f of files) { const b = fs.readFileSync(path.join(dir, f)), r = rows.get(f); out.fileBytes += b.length; out.files.push({ file: f, bytes: b.length });
     if (!r) say(`${f} has no row in the manifest`);
-    else { if (!LICENCES.includes(r.licence)) say(`${f}: its licence is "${r.licence}" (${LICENCES.join(' or ')})`); if (!r.source || !r.author) say(`${f}: its row lacks a source or an author`); if (r.licence === 'CC0-1.0' && !/^https:\/\//.test(r.source)) say(`${f}: a CC0 file names the page it came from`); }
+    else { if (!LICENCES.includes(r.licence) && !credited(r, readmeText)) say(`${f}: its licence is "${r.licence}" (${LICENCES.join(' or ')}, or CC-BY-4.0 with its page, credit and changes in the row and the credit in README.md)`); if (!r.source || !r.author) say(`${f}: its row lacks a source or an author`); if (r.licence === 'CC0-1.0' && !/^https:\/\//.test(r.source)) say(`${f}: a CC0 file names the page it came from`); }
     if (/\.glb$/i.test(f)) { try { const { json, bin } = readGlb(b); out.videoBytes += bin.length; if ((json.images || []).length || /"uri"/.test(JSON.stringify(json))) say(`${f} carries a picture or reaches for another file`); if (/https?:/i.test(JSON.stringify(json))) say(`${f} holds a web address`); } catch (e) { say(`${f}: ${e.message}`); } }
     else if (/\.dds$/i.test(f)) out.videoBytes += b.length;
     else if (/\.(png|jpe?g|webp)$/i.test(f)) say(`${f}: pictures ship as .dds, which the graphics card keeps small`);

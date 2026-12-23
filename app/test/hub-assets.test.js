@@ -36,6 +36,10 @@ test('a clean area has nothing wrong', (t) => assert.deepEqual(planted(t, { file
 test('a file with no row is named', (t) => assert.match(planted(t, { files: { 'a.bin': 'x' }, rows: [] }).join(), /a\.bin has no row/));
 test('a row with no file is named', (t) => assert.match(planted(t, { rows: [{ file: 'gone.dds', source: 'x', licence: 'own', author: 'y' }] }).join(), /gone\.dds, which is not there/));
 test('a licence that is not CC0 or our own is refused', (t) => assert.match(planted(t, { files: { 'a.bin': 'x' }, rows: [{ file: 'a.bin', source: 'https://x', licence: 'CC-BY-4.0', author: 'y' }] }).join(), /its licence is "CC-BY-4\.0"/));
+const CREDITED = { file: 'a.bin', source: 'https://www.eso.org/public/images/eso0932a/', licence: 'CC-BY-4.0', author: 'y', credit: 'ESO/S. Brunier', changes: 'made smaller' };
+test('a CC-BY-4.0 file passes with its page, its credit, its changes and the credit in README.md', (t) => assert.deepEqual(planted(t, { files: { 'a.bin': 'x' }, rows: [CREDITED] }), []));
+for (const [lacks, part] of [['its credit', { credit: undefined }], ['its page', { source: 'somewhere' }], ['what was changed', { changes: undefined }], ['its credit in README.md', { credit: 'somebody README.md does not name' }]])
+  test(`a CC-BY-4.0 file without ${lacks} is refused`, (t) => assert.match(planted(t, { files: { 'a.bin': 'x' }, rows: [{ ...CREDITED, ...part }] }).join(), /its licence is "CC-BY-4\.0"/));
 test('a CC0 file must name its page', (t) => assert.match(planted(t, { files: { 'a.bin': 'x' }, rows: [{ file: 'a.bin', source: 'somewhere', licence: 'CC0-1.0', author: 'y' }] }).join(), /names the page it came from/));
 test('a web address inside a loaded file is refused', (t) => assert.match(planted(t, { files: { 'a.json': '{"at":"https://example.com/x.png"}' } }).join(), /holds a web address/));
 test('an area over its own cap is refused', (t) => assert.match(planted(t, { files: { 'a.bin': 'x'.repeat(1001) } }).join(), /fileBytes 1001 is over its cap 1000/));
