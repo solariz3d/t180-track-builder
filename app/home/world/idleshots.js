@@ -1,64 +1,204 @@
-// app/home/world/idleshots.js: THE SHOWROOM'S IDLE CAMERAS, the one file to edit (L365 B). The idle time and the shot table; idlecam.js runs them.
-// His 23:11 (12-13): "camera angles that take over and show the whole car park when idle? like a dozen different angles" / "that cycle through";
-// his 00:31 (12-14): the whole showroom, not the chosen car. Every shot is fixed in the
-// room or to a place on the map; the ramp is the centrepiece the loop comes back to (5 and 8); the first and the last frame the chosen car's lit bay.
+// app/home/world/idleshots.js: THE SHOWROOM'S IDLE CAMERAS, the one file to edit: the idle time and the table of shots. idlecam.js picks and runs them, in no
+// fixed order; idleplace.js works out where each camera stands.
+//
+// FIVE FAMILIES
+//   'car'       one car, chosen or not. Told by the car itself, its nose and its size, so a shot written once is right for every car in every bay
+//   'cars'      many cars in their ring        'inside'  the building from within        'hub'  the building from outside
+//   'world'     a place on the map, the hub behind it
 //
 // EDITING
-//   IDLE_S      seconds with no input before the loop starts; 0 turns the idle cameras off
-//   a shot      { name, lens, dur, kind, out, ev, evNight, dip, cam: [from, to], look: [from, to] }
-//     lens      mm on a 36 mm wide frame (24 wide ... 135 long)        dur     seconds on screen
-//     kind      'wide' | 'mid' | 'close' (the cut rules: never two wides, two closes or two outward shots in a row)
-//     out       true when it looks out through the open sides         dip     true: the cut into it goes through dark (big jumps)
-//     ev        exposure in stops by day (-1 is half as bright)        evNight the same at night
-//     cam, look a point where the camera starts and ends, and the point it looks at; the camera moves at an even speed from one to the other
-//   a point     [from, degrees, distance, height], measured round the room's centre (the middle of the ramp), in metres
-//     from      'car': round the chosen car itself: degrees from straight out of the ring, and the distance from the car's middle;
-//               'bay': turned from the chosen car's bay (0 is the bay's own line); 'sun': from the sun's side; 'room': a bearing on the
-//               map (0 west, 90 north, -90 south); 'ramp': from the ramp's start, climbing as the degrees grow; 'gate': from the gateway's middle;
-//               'col': from the first line of columns past the chosen bay; 'across': from the line of columns
-//               nearest the room's far side from it;
-//               'gap': the opening between two of the ring's pillars nearest that bearing on the map, with no tree in it
-//     distance  metres from the centre, or a measure of the room plus or minus metres: 'rr' the ring the bays stand on, 'edge' (or 'half') the room's open side,
-//               'ramp' the ramp's middle lane, 'rampOut' its outer edge ('half-3' is 3 m inside the open side)
-//     height    metres above the floor, or 'deck+1.5': 1.5 m above the ramp's deck at that point
-// The measures are the room's own (W.solar.info()), so the shots follow the room when it grows. node --test app/test/world-idlecam.test.js checks
-// an edit: the points read, the cut rules, the pan speeds per lens, and a loop of 60-90 s.
+//   IDLE_S      seconds with no input before the cameras start; 0 turns them off
+//   a shot      { name, family, lens, dur, kind, ev, evNight, cam: [from, to], look: [from, to] } and, where it has them, out, dip, needs, least, spin
+//     lens      mm on a 36 mm wide frame: one of 24, 28, 35, 40, 50, 85, 135        dur     seconds on screen
+//     kind      'wide' | 'mid' | 'close'            out     true when it looks out of the building (never two wides, two closes or two of these in a row)
+//     ev        exposure in stops by day (-1 is half as bright)                      evNight the same at night
+//     dip       true: the cut into it goes through dark (big jumps)
+//     needs     the areas of the map it shows near to, by name (areas/plan.js): made ready before the cut. A name the world does not have leaves the shot out
+//     least     how many cars the ring must hold for it (1 if not given)
+//     spin      degrees a second the car's table turns while it runs. Not given, the car stands still: a close camera would lose a car that turns
+//     cam, look the point the camera moves from and to, and the point it looks at from and to, both at an even speed
+//   a point     [from, degrees, distance, height], in metres. These are measured round the middle of the room (the middle of the ramp):
+//     'room'    a bearing on the map (0 west, 90 north, -90 south)         'gate'  from the gateway's middle        'sun'  from the sun's side (the moon's by night)
+//     'bay'     from the chosen car's bay (0 is the bay's own line)        'ramp'  from the ramp's start, climbing as the degrees grow
+//     'col'     from the first line of columns past the chosen bay         'across' from the line of columns nearest the room's far side from it
+//     'gap'     the opening between two of the ring's pillars nearest that bearing on the map, with no tree in it
+//               distance: metres, or a measure of the room plus or minus metres: 'rr' the ring the bays stand on, 'edge' (or 'half') the room's open side, 'ramp' the
+//               ramp's middle lane, 'rampOut' its outer edge ('edge-3' is 3 m inside the open side). height: metres over the floor, or 'deck+1.5' over the ramp's deck
+//   these round the car a car shot is about (in any other shot, 'car' is the chosen one):
+//     'car'     degrees from straight out of the ring, metres from the car's middle, metres over the floor
+//     'nose'    degrees from where its nose points. distance: metres from its middle, or 'len+2', 2 m past half its length. height: metres, or 'top+0.4' over its roof
+//     'own'     ['own', along, across, up], shares of the car: along 1 is the nose's tip and -1 the tail, across 1 its left side, up 1 its roof; each may add
+//               metres: '1+2.2' is 2.2 m past the nose, '-1-2' 2 m behind the tail
+//   and this one anywhere on the map:
+//     'map'     ['map', x, z, y], the world's metres: +x west, +z north, y over the hub's floor
+// A move stays round one middle: its two ends are both 'map', or both 'own', and so on.
+//
+// AFTER AN EDIT   node --test app/test/world-idle*.test.js: the points read; the pan is slow enough for the lens; no camera comes near a wall, a leaf, a car or the ground,
+// in rooms of 1 to 24 cars; the hub is in sight behind every shot of the world; needs names the right areas.
 (function () {
 'use strict';
 
 const IDLE_S = 30;      // s with no input; 0 turns it off
-const ENTRY_S = 1.5;    // s: the ease from the hub's camera into the first shot
+const ENTRY_S = 1.5;    // s: the ease from the hub's own camera into the first shot
 const RETURN_S = 0.5;   // s: any input glides back to the hub's camera in this time (and the exposure with it); the input still does what it does
 const DIP_S = 0.8;      // s: a dip through dark, half out and half in, on a cut marked dip
 const CUT_FAR = 15;     // m: a return from further than this cuts instead of gliding
 
-// The car is in every shot of the hub; the shots of the map stand out on the land with the hub in them, or its canyon
 const SHOTS = [
-  { name: 'the lit bay, established', lens: 24, dur: 7, kind: 'wide', ev: 0, evNight: 0,
-    cam: [['bay', 0, 'half-3', 1.6], ['bay', 0, 'half-5', 1.6]], look: [['bay', 0, 'rr', 0.9], ['bay', 0, 'rr', 0.9]] },
-  { name: 'low past a wheel, to the ribs', lens: 28, dur: 7, kind: 'mid', ev: 0, evNight: 0,
-    cam: [['car', 62, 4.6, 0.42], ['car', 44, 4.6, 0.55]], look: [['car', 200, 3, 1.9], ['car', 190, 3, 2.1]] },
-  { name: 'over a car to the gate', lens: 40, dur: 7, kind: 'mid', out: true, ev: -0.6, evNight: 0.3,
-    cam: [['gate', 7, 'rr-9', 2.3], ['gate', 4, 'rr-9', 2.6]], look: [['gate', 0, 'edge', 1.7], ['gate', 0, 'edge', 1.7]] },   // a car stands on the gate's own bearing
-  { name: 'along the flank', lens: 85, dur: 6, kind: 'close', ev: 0, evNight: 0,
-    cam: [['car', 82, 8.5, 0.9], ['car', 74, 8.5, 0.9]], look: [['car', 0, 0.6, 0.6], ['car', 0, 0.6, 0.6]] },
-  { name: 'out: the hub from the canyon floor', lens: 28, dur: 7, kind: 'wide', out: true, dip: true, ev: -1, evNight: 0.5,
-    cam: [['room', 134, 138, 2.6], ['room', 126, 132, 2.6]], look: [['room', 0, 0, 13], ['room', 0, 0, 13]] },
-  { name: 'the ring against the sun', lens: 50, dur: 7, kind: 'mid', dip: true, ev: 0.2, evNight: 0,
+  // ---- ONE CAR: told by the car itself, its nose and its size, so each works on any car in any bay ----
+  { name: 'low, off the front corner', family: 'car', lens: 35, dur: 8, kind: 'mid', ev: 0, evNight: 0,
+    cam: [['nose', -40, 'len+3.1', 0.5], ['nose', -26, 'len+2.9', 0.55]], look: [['own', 0.28, 0, 0.42], ['own', 0.28, 0, 0.42]] },
+  { name: 'the lamp, then the nose', family: 'car', lens: 85, dur: 7, kind: 'close', ev: 0, evNight: 0,
+    cam: [['own', '1+1.7', '1+0.9', 0.75], ['own', '1+1.9', '1+0.3', 0.7]], look: [['own', 0.86, 0.72, 0.5], ['own', 0.95, 0.3, 0.42]] },
+  { name: 'the front wheel', family: 'car', lens: 50, dur: 7, kind: 'close', ev: 0, evNight: 0,
+    cam: [['own', '1+0.7', '1+1.2', 0.2], ['own', '1+0.2', '1+1.35', 0.22]], look: [['own', 0.62, 0.95, 0.36], ['own', 0.62, 0.95, 0.36]] },
+  { name: 'low, off the rear corner', family: 'car', lens: 35, dur: 8, kind: 'mid', ev: 0, evNight: 0,
+    cam: [['nose', 142, 'len+3.1', 0.6], ['nose', 156, 'len+2.9', 0.55]], look: [['own', -0.3, 0, 0.48], ['own', -0.3, 0, 0.48]] },
+  { name: 'up over the bonnet', family: 'car', lens: 24, dur: 8, kind: 'wide', ev: 0, evNight: 0,
+    cam: [['own', '1+1.6', 0.2, '1-0.1'], ['own', '1+0.7', 0.1, '1+1.3']], look: [['own', 0.3, 0, 0.6], ['own', 0, 0, 0.5]] },
+  { name: 'head on', family: 'car', lens: 50, dur: 8, kind: 'mid', ev: 0, evNight: 0,
+    cam: [['own', '1+4.4', 0, 0.62], ['own', '1+3.3', 0, 0.58]], look: [['own', 0.4, 0, 0.48], ['own', 0.4, 0, 0.48]] },
+  { name: 'in profile, sliding by', family: 'car', lens: 28, dur: 8, kind: 'wide', ev: 0, evNight: 0,
+    cam: [['own', -0.7, '1+5.1', 0.55], ['own', 0.5, '1+5.1', 0.55]], look: [['own', -0.6, 0, 0.55], ['own', 0.4, 0, 0.55]] },
+  { name: 'along its flank', family: 'car', lens: 50, dur: 7, kind: 'close', ev: 0, evNight: 0,
+    cam: [['own', '-1-1.4', '1+0.75', 0.6], ['own', '-1-0.5', '1+0.7', 0.62]], look: [['own', 0.7, 0.75, 0.5], ['own', 0.9, 0.75, 0.5]] },
+  { name: 'the tail and its lamps', family: 'car', lens: 50, dur: 7, kind: 'close', ev: 0, evNight: 0,
+    cam: [['own', '-1-1.9', -0.9, 0.7], ['own', '-1-1.9', 0.3, 0.7]], look: [['own', -0.95, -0.35, 0.42], ['own', -0.95, 0.15, 0.42]] },
+  { name: 'over its tail, into the room', family: 'car', lens: 28, dur: 8, kind: 'mid', ev: 0, evNight: 0,
+    cam: [['own', '-1-1.5', 0.7, '1+0.45'], ['own', '-1-1.0', 0.45, '1+0.6']], look: [['own', 0.9, -0.1, 0.55], ['own', 0.9, -0.1, 0.55]] },
+  { name: 'the glass', family: 'car', lens: 85, dur: 7, kind: 'close', ev: 0, evNight: 0,
+    cam: [['own', 0.75, '1+1.9', '1+0.35'], ['own', 0.45, '1+2.0', '1+0.45']], look: [['own', 0, 0.1, 0.82], ['own', 0, 0.1, 0.82]] },
+  { name: 'turning on its table', family: 'car', lens: 40, dur: 8, kind: 'mid', ev: 0, evNight: 0, spin: 18,
+    cam: [['car', 24, 7, 1.9], ['car', 18, 6.8, 1.75]], look: [['car', 0, 0, 0.72], ['car', 0, 0, 0.72]] },
+  { name: 'down on it from the lights', family: 'car', lens: 35, dur: 8, kind: 'mid', ev: 0, evNight: 0,
+    cam: [['nose', 62, 'len+3.4', 3.35], ['nose', 44, 'len+3.0', 2.95]], look: [['own', 0, 0, 0.5], ['own', 0, 0, 0.5]] },
+  { name: 'the deck, a car over it', family: 'car', lens: 24, dur: 7, kind: 'wide', ev: 0, evNight: 0,
+    cam: [['own', '1+0.9', 0.75, 0.16], ['own', '1+0.7', 0.35, 0.16]], look: [['own', 0, 0, 0.75], ['own', 0, 0, 0.75]] },
+  // ---- MANY CARS ----
+  { name: 'the lit bay from the loop', family: 'cars', lens: 24, dur: 8, kind: 'wide', ev: 0, evNight: 0,
+    cam: [['bay', 0, 'rr+10', 0.7], ['bay', 0, 'rr+8.2', 0.7]], look: [['bay', 0, 'rr', 1.7], ['bay', 0, 'rr', 1.7]] },
+  { name: 'over a car to the gate', family: 'cars', lens: 40, dur: 8, kind: 'mid', ev: -0.6, evNight: 0.3, out: true,
+    cam: [['gate', 7, 'rr-9', 2.3], ['gate', 4, 'rr-9', 2.6]], look: [['gate', 0, 'edge', 1.7], ['gate', 0, 'edge', 1.7]] },
+  { name: 'the ring against the sun', family: 'cars', lens: 50, dur: 8, kind: 'mid', ev: 0.2, evNight: 0, least: 5,
     cam: [['sun', 48, 'rr+7', 0.8], ['sun', 42, 'rr+7', 0.8]], look: [['sun', 14, 'rr+1', 1.2], ['sun', 10, 'rr+1', 1.2]] },
-  { name: 'from the roof, down on the ring', lens: 40, dur: 7, kind: 'wide', ev: 0, evNight: 0,
-    cam: [['ramp', 126, 'rampOut+1.6', 10.2], ['ramp', 122, 'rampOut+1.6', 10.2]], look: [['ramp', 31, 'rr', 1.2], ['ramp', 26, 'rr', 1.2]] },   // through the opening, past the trees
-  { name: 'out: the hub and the aqueduct', lens: 85, dur: 6, kind: 'close', out: true, dip: true, ev: -1, evNight: 0.5,
+  { name: 'from the roof, down on the ring', family: 'cars', lens: 40, dur: 8, kind: 'wide', ev: 0, evNight: 0, least: 3,
+    cam: [['ramp', 126, 'rampOut+1.6', 10.2], ['ramp', 122, 'rampOut+1.6', 10.2]], look: [['ramp', 31, 'rr', 1.2], ['ramp', 26, 'rr', 1.2]] },
+  { name: 'in at the gate', family: 'cars', lens: 40, dur: 8, kind: 'mid', ev: -0.4, evNight: 0.3, out: true,
+    cam: [['gate', 0, 'edge+30', 1.7], ['gate', 0, 'edge+23', 1.7]], look: [['gate', 0, 'rr', 2.6], ['gate', 0, 'rr', 2.6]] },
+  { name: 'round the loop', family: 'cars', lens: 24, dur: 8, kind: 'wide', ev: 0, evNight: 0, least: 3,
+    cam: [['gate', 200, 'rr+9.5', 1], ['gate', 214, 'rr+9.5', 1]], look: [['gate', 245, 'rr+5', 1.4], ['gate', 259, 'rr+5', 1.4]] },
+  { name: 'the line of light over the cars', family: 'cars', lens: 50, dur: 8, kind: 'mid', ev: 0, evNight: 0, least: 3,
+    cam: [['room', 20, 'rr+6.5', 1.1], ['room', 26, 'rr+6.5', 1.1]], look: [['room', 58, 'rr', 2.5], ['room', 64, 'rr', 2.5]] },
+  { name: 'over the ring, under the ceiling', family: 'cars', lens: 28, dur: 8, kind: 'wide', ev: 0, evNight: 0, least: 3,
+    cam: [['room', 200, 'rr+12', 4.2], ['room', 208, 'rr+12', 4.2]], look: [['room', 240, 'rr', 0.8], ['room', 248, 'rr', 0.8]] },
+  { name: 'from behind the cars, out to the rock', family: 'cars', lens: 35, dur: 8, kind: 'mid', ev: -0.5, evNight: 0.2,
+    cam: [['gate', 25, 'rr-8.4', 1.3], ['gate', 18, 'rr-8.4', 1.3]], look: [['gate', 3, 'rr+6', 1.4], ['gate', -4, 'rr+6', 1.4]] },
+  { name: 'a row of noses, low', family: 'cars', lens: 85, dur: 8, kind: 'close', ev: 0, evNight: 0, least: 5,
+    cam: [['bay', -34, 'rr+6.5', 0.5], ['bay', -30, 'rr+6.5', 0.5]], look: [['bay', 10, 'rr+1', 0.7], ['bay', 14, 'rr+1', 0.7]] },
+  // ---- THE BUILDING FROM INSIDE ----
+  { name: 'the foot of the spiral', family: 'inside', lens: 28, dur: 8, kind: 'wide', ev: 0, evNight: 0,
+    cam: [['ramp', -22, 'ramp+7', 1.4], ['ramp', -14, 'ramp+7', 1.6]], look: [['ramp', 60, 'ramp', 3.6], ['ramp', 66, 'ramp', 3.8]] },
+  { name: 'up the spiral', family: 'inside', lens: 24, dur: 8, kind: 'wide', ev: 0, evNight: 0,
+    cam: [['ramp', 120, 'ramp', 'deck+1.5'], ['ramp', 146, 'ramp', 'deck+1.5']], look: [['ramp', 178, 'ramp', 'deck+1.9'], ['ramp', 204, 'ramp', 'deck+1.9']] },
+  { name: 'the ribs of the ceiling', family: 'inside', lens: 24, dur: 8, kind: 'wide', ev: 0, evNight: 0,
+    cam: [['room', 160, 'rr+9', 0.7], ['room', 166, 'rr+9', 0.7]], look: [['room', 178, 'rr-2', 7], ['room', 184, 'rr-2', 7]] },
+  { name: 'along the planted edge', family: 'inside', lens: 85, dur: 8, kind: 'close', ev: 0, evNight: 0,
+    cam: [['sun', -62, 'rr+12.2', 1.3], ['sun', -59, 'rr+12.2', 1.3]], look: [['sun', -8, 'edge', 2.3], ['sun', -4, 'edge', 2.3]] },
+  { name: 'the arches in the sun', family: 'inside', lens: 40, dur: 8, kind: 'mid', ev: -0.8, evNight: 0.3, out: true,
+    cam: [['sun', 22, 'rr+8', 1.4], ['sun', 14, 'rr+8', 1.4]], look: [['sun', 4, 'edge+3', 2.8], ['sun', -4, 'edge+3', 2.8]] },
+  { name: 'the gate, from the floor', family: 'inside', lens: 35, dur: 8, kind: 'mid', ev: -0.8, evNight: 0.3, out: true,
+    cam: [['gate', 0, 'rr+6', 1.2], ['gate', 0, 'rr+9', 1.2]], look: [['gate', 0, 'edge+7', 2.2], ['gate', 0, 'edge+7', 2.2]] },
+  { name: 'up through the opening', family: 'inside', lens: 24, dur: 8, kind: 'wide', ev: 0, evNight: 0,
+    cam: [['room', -30, 4.7, 1.1], ['room', -8, 4.7, 1.1]], look: [['room', 150, 5, 12], ['room', 172, 5, 12]] },
+  { name: 'the roof under its ring', family: 'inside', lens: 28, dur: 8, kind: 'wide', ev: -0.9, evNight: 0.4, out: true,
+    cam: [['room', 40, 'edge-14', 9.4], ['room', 48, 'edge-14', 9.4]], look: [['room', 90, 'edge-9', 10.6], ['room', 98, 'edge-9', 10.6]] },
+  { name: 'the panels over the opening', family: 'inside', lens: 40, dur: 8, kind: 'mid', ev: -0.8, evNight: 0.4, out: true,
+    cam: [['room', 130, 'edge-16', 9.2], ['room', 138, 'edge-16', 9.2]], look: [['room', -40, 8, 13.4], ['room', -32, 8, 13.4]] },
+  { name: 'up off the spiral, to the sky', family: 'inside', lens: 28, dur: 8, kind: 'wide', ev: -0.5, evNight: 0.3,
+    cam: [['ramp', 296, 'ramp', 'deck+1.4'], ['ramp', 320, 'ramp', 'deck+1.4']], look: [['ramp', 346, 'ramp+3', 9.4], ['ramp', 366, 'ramp+3', 10]] },
+  { name: 'between the columns', family: 'inside', lens: 50, dur: 8, kind: 'mid', ev: 0, evNight: 0,
+    cam: [['across', 6, 'rr+9', 1.7], ['across', 2, 'rr+9', 1.7]], look: [['across', 60, 'rr+13', 2.6], ['across', 56, 'rr+13', 2.6]] },
+  { name: 'the terrace and its pillars', family: 'inside', lens: 50, dur: 8, kind: 'mid', ev: -0.9, evNight: 0.4, out: true,
+    cam: [['room', -30, 'edge-1', 9.5], ['room', -24, 'edge-1', 9.5]], look: [['room', 14, 'edge-2', 10.4], ['room', 20, 'edge-2', 10.4]] },
+  // ---- THE HUB FROM OUTSIDE ----
+  { name: 'the hub from the canyon floor', family: 'hub', lens: 28, dur: 8, kind: 'wide', ev: -1, evNight: 0.5, out: true, dip: true,
+    cam: [['room', -36, 138, 2.6], ['room', -44, 132, 2.6]], look: [['room', 0, 0, 12], ['room', 0, 0, 12]] },
+  { name: 'the hub and the aqueduct', family: 'hub', lens: 85, dur: 8, kind: 'close', ev: -1, evNight: 0.5, out: true, dip: true,
     cam: [['room', 101, 980, 34], ['room', 100, 980, 36]], look: [['room', 60, 25, 12], ['room', 60, 25, 12]] },
-  { name: 'a crane round the car', lens: 35, dur: 7, kind: 'mid', dip: true, ev: 0, evNight: 0,
-    cam: [['car', 38, 7.6, 3.0], ['car', 14, 7.0, 2.2]], look: [['car', 0, 0, 0.7], ['car', 0, 0, 0.9]] },
-  { name: 'out: over the map', lens: 24, dur: 8, kind: 'wide', out: true, dip: true, ev: -1, evNight: 0.5,
-    cam: [['room', 236, 420, 120], ['room', 230, 440, 130]], look: [['room', 60, 700, 0], ['room', 58, 700, 0]] },   // the hub near, the farms, the aqueduct and the dam behind it
-  { name: 'the ring, low', lens: 35, dur: 7, kind: 'mid', dip: true, ev: 0, evNight: 0,
-    cam: [['bay', 50, 'rr+7', 0.6], ['bay', 42, 'rr+7', 0.6]], look: [['bay', 12, 'rr+1', 1.0], ['bay', 4, 'rr+1', 1.0]] },
-  { name: 'the lit bay, face on', lens: 50, dur: 7, kind: 'mid', ev: 0, evNight: 0,
-    cam: [['car', 0, 7, 0.9], ['car', 0, 5.6, 0.9]], look: [['car', 0, 0, 0.7], ['car', 0, 0, 0.7]] },
+  { name: 'in by the gate road', family: 'hub', lens: 28, dur: 8, kind: 'wide', ev: -1, evNight: 0.5, out: true, dip: true,
+    cam: [['room', 105, 250, 1.5], ['room', 105, 128, 1.4]], look: [['room', 0, 0, 10], ['room', 0, 0, 10]] },
+  { name: 'round it, low in the air', family: 'hub', lens: 35, dur: 9, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true,
+    cam: [['room', -20, 170, 42], ['room', 2, 165, 38]], look: [['room', 0, 0, 5], ['room', 0, 0, 5]] },
+  { name: 'its rings from above', family: 'hub', lens: 28, dur: 8, kind: 'wide', ev: -1, evNight: 0.5, out: true, dip: true,
+    cam: [['room', 200, 70, 150], ['room', 216, 60, 140]], look: [['room', 0, 0, 5], ['room', 0, 0, 5]] },
+  { name: 'through an arch of the aqueduct', family: 'hub', lens: 40, dur: 8, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true,
+    cam: [['room', 66, 330, 6], ['room', 70, 320, 6]], look: [['room', 0, 0, 9], ['room', 0, 0, 9]] },
+  { name: 'the arches, close', family: 'hub', lens: 50, dur: 8, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true,
+    cam: [['sun', 30, 'edge+30', 2], ['sun', 24, 'edge+30', 2]], look: [['sun', 8, 'edge+4', 5], ['sun', 2, 'edge+4', 5]] },
+  { name: 'the green on its rings', family: 'hub', lens: 85, dur: 8, kind: 'close', ev: -1, evNight: 0.5, out: true, dip: true,
+    cam: [['room', -100, 190, 16], ['room', -94, 190, 17]], look: [['room', -97, 40, 11.5], ['room', -93, 40, 11.5]] },
+  { name: 'the sun behind its rings', family: 'hub', lens: 35, dur: 8, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true,
+    cam: [['sun', 184, 122, 2.6], ['sun', 178, 118, 2.6]], look: [['room', 0, 0, 14], ['room', 0, 0, 14]] },
+  { name: 'the spire over the hub', family: 'hub', lens: 135, dur: 8, kind: 'close', ev: -1, evNight: 0.5, out: true, dip: true,
+    cam: [['room', 97.6, 1200, 14], ['room', 96.6, 1200, 16]], look: [['room', -83, 100, 58], ['room', -83, 100, 58]] },
+  { name: 'skimming the roof', family: 'hub', lens: 24, dur: 8, kind: 'wide', ev: -1, evNight: 0.5, out: true, dip: true,
+    cam: [['room', 60, 'edge+30', 19], ['room', 60, 'edge+14', 18]], look: [['room', -120, 10, 9], ['room', -120, 10, 9]] },
+  { name: 'where the water comes down', family: 'hub', lens: 40, dur: 8, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true,
+    cam: [['room', 86, 200, 3.4], ['room', 84, 192, 3.4]], look: [['room', 70, 120, 13], ['room', 70, 120, 13]] },
+  // ---- THE WORLD, the hub behind it ----
+  { name: 'over the map', family: 'world', lens: 24, dur: 9, kind: 'wide', ev: -1, evNight: 0.5, out: true, dip: true, needs: [],
+    cam: [['room', 236, 420, 120], ['room', 230, 440, 130]], look: [['room', 60, 700, 0], ['room', 58, 700, 0]] },
+  { name: 'the dam behind the hub', family: 'world', lens: 135, dur: 9, kind: 'close', ev: -1, evNight: 0.5, out: true, dip: true, needs: [],
+    cam: [['room', -121, 900, 60], ['room', -119.5, 900, 64]], look: [['room', 60, 1500, 46], ['room', 60, 1500, 46]] },
+  { name: 'over the crest of the dam', family: 'world', lens: 35, dur: 9, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true, needs: ['dam'],
+    cam: [['map', 1500, 2560, 168], ['map', 1470, 2530, 160]], look: [['room', 60, 1500, 40], ['room', 60, 1500, 40]] },
+  { name: 'down the lake', family: 'world', lens: 35, dur: 9, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true, needs: ['dam'],
+    cam: [['room', 59.4, 3420, 178], ['room', 59.6, 3330, 175]], look: [['room', 60, 1000, 64], ['room', 60, 1000, 64]] },
+  { name: 'the steps of the farms', family: 'world', lens: 35, dur: 9, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true, needs: ['dam', 'farms'],
+    cam: [['room', 65, 2230, 96], ['room', 64, 2230, 96]], look: [['room', 60, 1300, 8], ['room', 60, 1300, 8]] },
+  { name: 'along the water', family: 'world', lens: 28, dur: 9, kind: 'wide', ev: -1, evNight: 0.5, out: true, dip: true, needs: [],
+    cam: [['room', 63.6, 1180, 36], ['room', 64.6, 1080, 35]], look: [['room', 72, 160, 24], ['room', 72, 160, 24]] },
+  { name: 'out of the alcove', family: 'world', lens: 28, dur: 9, kind: 'wide', ev: -1, evNight: 0.5, out: true, dip: true, needs: ['cliffs'],
+    cam: [['map', 144, 1797, 40], ['map', 138, 1789, 40]], look: [['room', 0, 0, 24], ['room', 0, 0, 24]] },
+  { name: 'the cliff homes over the hub', family: 'world', lens: 135, dur: 9, kind: 'close', ev: -1, evNight: 0.5, out: true, dip: true, needs: [],
+    cam: [['room', -94, 900, 40], ['room', -95.5, 900, 44]], look: [['room', 85.5, 900, 36], ['room', 85.5, 900, 36]] },
+  { name: 'over the roof of the stands', family: 'world', lens: 35, dur: 9, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true, needs: ['grandstand'],
+    cam: [['map', -775, 3565, 158], ['map', -800, 3545, 152]], look: [['room', 105, 2500, -40], ['room', 105, 2500, -40]] },
+  { name: 'the stands down the road', family: 'world', lens: 135, dur: 9, kind: 'close', ev: -1, evNight: 0.5, out: true, dip: true, needs: [],
+    cam: [['room', -75, 760, 64], ['room', -73.8, 760, 66]], look: [['room', 105, 1500, -27], ['room', 105, 1500, -27]] },
+  { name: 'the solar tower and the hub', family: 'world', lens: 35, dur: 9, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true, needs: ['solartower'],
+    cam: [['map', -1420, -3230, 150], ['map', -1400, -3200, 156]], look: [['room', -112, 1500, 70], ['room', -112, 1500, 70]] },
+  { name: 'over the mirrors', family: 'world', lens: 28, dur: 9, kind: 'wide', ev: -1, evNight: 0.5, out: true, dip: true, needs: ['solartower'],
+    cam: [['room', -106, 2300, 26], ['room', -106, 2210, 24]], look: [['room', 0, 0, 30], ['room', 0, 0, 30]] },
+  { name: 'the tower over the hub', family: 'world', lens: 135, dur: 9, kind: 'close', ev: -1, evNight: 0.5, out: true, dip: true, needs: [],
+    cam: [['room', 64, 900, 50], ['room', 65, 900, 52]], look: [['room', -116, 1200, 35], ['room', -116, 1200, 35]] },
+  { name: 'from the head of the tower', family: 'world', lens: 28, dur: 9, kind: 'wide', ev: -1, evNight: 0.5, out: true, dip: true, needs: ['solartower'],
+    cam: [['room', -115.2, 3060, 236], ['room', -115.4, 3030, 234]], look: [['room', -116, 1200, 40], ['room', -116, 1200, 40]] },
+  { name: 'the rows, and the gap to the hub', family: 'world', lens: 35, dur: 9, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true, needs: ['solarfarm'],
+    cam: [['room', 161.8, 4330, 62], ['room', 161.6, 4280, 60]], look: [['room', 161, 1500, 24], ['room', 161, 1500, 24]] },
+  { name: 'low over the glass', family: 'world', lens: 85, dur: 9, kind: 'close', ev: -1, evNight: 0.5, out: true, dip: true, needs: ['solarfarm'],
+    cam: [['room', 162.6, 3780, 18], ['room', 162.4, 3730, 18]], look: [['room', 0, 0, 18], ['room', 0, 0, 18]] },
+  { name: 'the reactors and the gap', family: 'world', lens: 35, dur: 9, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true, needs: ['nuclear'],
+    cam: [['room', 26, 4300, 150], ['room', 25.5, 4250, 146]], look: [['room', 21, 1500, 20], ['room', 21, 1500, 20]] },
+  { name: 'the reactors behind the hub', family: 'world', lens: 135, dur: 9, kind: 'close', ev: -1, evNight: 0.5, out: true, dip: true, needs: [],
+    cam: [['room', -158, 900, 70], ['room', -157, 900, 72]], look: [['room', 22, 1500, 46], ['room', 22, 1500, 46]] },
+  { name: 'high over the runway', family: 'world', lens: 35, dur: 9, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true, needs: ['base'],
+    cam: [['room', -23.6, 5050, 575], ['room', -23.9, 5000, 570]], look: [['room', -25, 2600, 40], ['room', -25, 2600, 40]] },
+  { name: 'the craft in its cave', family: 'world', lens: 28, dur: 9, kind: 'wide', ev: 0.4, evNight: 0.4, out: true, dip: true, needs: ['cave'],
+    cam: [['map', 1800, -2100, 11], ['map', 1796, -2112, 12]], look: [['map', 1756, -2186, 15], ['map', 1758, -2186, 15]] },
+  { name: 'down the lane of the farms', family: 'world', lens: 50, dur: 9, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true, needs: ['dam', 'farms'],
+    cam: [['room', 60.6, 2120, 19], ['room', 60.6, 2080, 18]], look: [['room', 0, 0, 14], ['room', 0, 0, 14]] },
+  { name: 'over the broad butte', family: 'world', lens: 28, dur: 9, kind: 'wide', ev: -1, evNight: 0.5, out: true, dip: true, needs: [],
+    cam: [['room', -58, 1060, 262], ['room', -57, 1040, 258]], look: [['room', -56, 200, 30], ['room', -56, 200, 30]] },
+  { name: 'past the spire', family: 'world', lens: 28, dur: 9, kind: 'wide', ev: -1, evNight: 0.5, out: true, dip: true, needs: [],
+    cam: [['room', -74, 820, 40], ['room', -72, 800, 44]], look: [['room', -86, 200, 60], ['room', -86, 200, 60]] },
+  { name: 'the line of pylons', family: 'world', lens: 85, dur: 9, kind: 'close', ev: -1, evNight: 0.5, out: true, dip: true, needs: [],
+    cam: [['room', -36.6, 1420, 30], ['room', -36.9, 1380, 30]], look: [['room', 0, 0, 20], ['room', 0, 0, 20]] },
+  { name: 'from the rim over the cliff homes', family: 'world', lens: 24, dur: 9, kind: 'wide', ev: -1, evNight: 0.5, out: true, dip: true, needs: [],
+    cam: [['room', 82, 1880, 352], ['room', 81, 1870, 350]], look: [['room', 80, 300, 0], ['room', 80, 300, 0]] },
 ];
+
+for (const s of SHOTS) for (const [k, x] of Object.entries({ needs: [], least: 1, spin: 0, out: false, dip: false })) if (s[k] === undefined) s[k] = x;   // what a shot does not say
 
 const api = { IDLE_S, ENTRY_S, RETURN_S, DIP_S, CUT_FAR, SHOTS };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
