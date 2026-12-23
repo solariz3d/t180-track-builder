@@ -33,8 +33,9 @@
 //   idle.input()                     an input: the clock starts again, or the run glides back
 //   idle.frame(dt, hub, exposure)    -> null, or { pos, dir, fov, exposure }
 //   idle.start(seed)                 the harness's: the run starts on the next frame, whatever the clock says; with a number, from that seed
-//   idle.state()                     { state, shot, t, clock, index, name, car, next, picks, swapped, early, broken, seed }: shot counts the shots
-//                                    shown this run, modulo the table's length; index is the table's row
+//   idle.state()                     { state, shot, t, clock, index, name, car, next, picks, swapped, late, early, broken, seed }: shot counts the shots
+//                                    shown this run, modulo the table's length; index is the table's row; swapped counts the picks passed over as not
+//                                    ready, and late is the last of them { index, name, car }
 //   createPicker, rollPicks, cutBreaks, LENSES: the picker alone, for the tests and for a table's own check
 (function () {
 'use strict';
@@ -117,7 +118,7 @@ function createIdle({ room, bay, sun, night = () => false, reduced = () => false
   const C = cars || { chosen: () => 0, others: () => [], at: () => ({ bay: bay(), nose: bay(), len: 4.6, wid: 1.9, hgt: 1.3 }) };
   const seeds = rng(Number.isFinite(seed) ? seed : (Date.now() ^ (Math.random() * 4294967296)) >>> 0);
   let state = 'wait', clock = 0, t = 0, tRun = 0, from = null, last = null, base = 1, m = null, cut = false, forced = false;
-  let picker = null, cur = null, nxt = null, decided = false, eased = true, ahead = 0, swapped = 0, runSeed = null, seedNext = null;
+  let picker = null, cur = null, nxt = null, decided = false, eased = true, ahead = 0, swapped = 0, late = null, runSeed = null, seedNext = null;
   // what a pick's camera stands by: the car it is about (a car shot's), else the chosen car; `secs` from now, when its cut comes
   const ctxOf = (car, secs) => { const s = sun(), c = C.at(car === null ? C.chosen() : car, secs); return { bay: c.bay, sun: Number.isFinite(s) ? s : -Math.PI / 2, car: c }; };
   const ctxNow = () => ctxOf(null, 0);
@@ -151,13 +152,13 @@ function createIdle({ room, bay, sun, night = () => false, reduced = () => false
       picker = createPicker({ shots, seed: runSeed, has: (n) => S.has(n), dirOf, cars: () => ({ chosen: C.chosen(), others: C.others() }) });
       cur = nxt = null; t = 0;
       if (!begin(hub)) return null;   // nothing can be shown yet: the hub's camera stands, and the next frame asks again
-      base = exposure; from = hub; tRun = 0; swapped = 0; state = 'run'; forced = false; seedNext = null; dt = 0; plan();
+      base = exposure; from = hub; tRun = 0; swapped = 0; late = null; state = 'run'; forced = false; seedNext = null; dt = 0; plan();
     }
     if (state === 'run') {
       t += dt; tRun += dt;
       if (!decided && t >= cur.shot.dur - T.DIP_S / 2) {   // the next shot is fixed from here (a dip, if it asks one, starts now): ready, or another that is
         if (nxt && S.ready(nxt)) decided = true;
-        else { if (nxt) { S.drop(nxt); swapped++; }
+        else { if (nxt) { S.drop(nxt); swapped++; late = { index: nxt.index, name: nxt.shot.name, car: nxt.car }; }
           ahead = Math.max(0, cur.shot.dur - t); nxt = picker.next(cur, { own: true, only: (p) => S.ready(p) });
           if (nxt) { dirOf(nxt, 0); S.make(nxt); decided = true; } }
       }
@@ -175,7 +176,7 @@ function createIdle({ room, bay, sun, night = () => false, reduced = () => false
   };
   const stateNow = () => { const st = picker ? picker.stats() : { picks: 0, early: 0, broken: 0 }, run = state === 'run' && cur;
     return { state, shot: st.picks ? (st.picks - 1) % shots.length : 0, t: +t.toFixed(3), clock: +clock.toFixed(3), index: run ? cur.index : -1, name: run ? cur.shot.name : null,
-      car: run ? cur.car : null, next: run && nxt ? nxt.index : -1, picks: st.picks, swapped, early: st.early, broken: st.broken, seed: runSeed }; };
+      car: run ? cur.car : null, next: run && nxt ? nxt.index : -1, picks: st.picks, swapped, late, early: st.early, broken: st.broken, seed: runSeed }; };
   return { input, frame, start: (sd) => { if (state === 'wait') { forced = true; if (Number.isFinite(sd)) seedNext = sd >>> 0; } }, state: stateNow, on };
 }
 

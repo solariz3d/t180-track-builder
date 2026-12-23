@@ -63,6 +63,13 @@ test('10,000 picks over the table as shipped: no cut rule broken and no shot aga
   assert.equal(R.seq.length, 10000); assert.deepEqual(bad.slice(0, 8), []); assert.deepEqual([R.early, R.broken], [0, 0]);
 });
 
+test('the count is not blind: a plain dice roll over the same table breaks every one of the rules', () => {
+  const r = lcg(1), ctx = { bay: CARS[2].bay, sun: SUN, car: CARS[2] };
+  const seq = [...Array(2000)].map(() => { const index = Math.floor(r() * MADE.SHOTS.length); return { index, shot: MADE.SHOTS[index], car: null, ctx }; });
+  const bad = breaksOf(seq, measuresOf(ROOMS[7]), MADE.SHOTS.length).join('\n');
+  for (const what of ['two wides', 'two closes', 'two outside shots', 'lens step', 'again after']) assert.match(bad, new RegExp(what));
+});
+
 test('every shot of the table comes up, and what follows a shot is not one fixed shot', () => {
   const R = roll(MADE), after = new Map();
   R.seq.forEach((p, k) => { if (k) { const a = R.seq[k - 1].index; after.set(a, (after.get(a) || new Set()).add(p.index)); } });
@@ -218,7 +225,7 @@ test('a shot that is not ready in time is passed over for one that is, and is ne
   const slow = (p) => p.car !== null && p.car !== 2, S = stageOf({ ready: (p) => !slow(p) }), idle = director({ stage: S, cars: CARS_API }), cars = new Set(); idle.start();
   run(idle, 600, HUB, 1, (r, st) => cars.add(st.car));
   const st = idle.state();
-  assert.ok(st.swapped > 5, `${st.swapped} passed over`); assert.deepEqual([...cars].filter((c) => c !== null), [2]);
+  assert.ok(st.swapped > 5, `${st.swapped} passed over`); assert.deepEqual([...cars].filter((c) => c !== null), [2]); assert.ok(slow(st.late), `the last passed over: ${JSON.stringify(st.late)}`);
   assert.deepEqual([st.early, st.broken], [0, 0]);
 });
 

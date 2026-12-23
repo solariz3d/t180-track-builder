@@ -240,8 +240,7 @@ class T180World extends HTMLElement {
       const buf = await this.invoke('world_read', small ? { path, maxSide: SMALL_SIDE } : { path }), b = new Uint8Array(buf);
       return isDds(b) ? texFromPlan((await parse('tex', buf)).plan, srgb, count) : texFromImage(b, srgb, count);
     };
-    const cache = createCarCache({
-      root: st0.scan.acRoot,
+    const carReads = {   // by name, so an idle shot's car can be read and let go apart from the cache (the idle shots' stage, below)
       read: async (kind, id, skin) => {
         if (kind === 'model') {
           const listing = await this.invoke('world_car', { path: carDir(id) }); files.set(id, listing);
@@ -267,7 +266,8 @@ class T180World extends HTMLElement {
         return { materials: model.materials.map((m) => pbrFor(m, tex)), textures: [...local.values()] };
       },
       onDrop: (v) => { if (v.dispose) v.dispose(); else { for (const m of v.materials || []) { m.dispose(); const u = unlitOf.get(m); if (u) u.dispose(); } for (const x of v.textures || []) x.dispose(); } },   // (L338: and each material's unlit copy)
-    });
+    };
+    const cache = createCarCache({ root: st0.scan.acRoot, ...carReads });
     function buildModel(car) {   // the worker's answer: materials, meshes merged by material, their bounds, each texture planned
       const used = new Set(car.materials.flatMap((m) => m.samplers.map((s) => s.texture.toLowerCase())));
       const byName = new Map(car.textures.map((x) => [x.name.toLowerCase(), x]));
@@ -293,11 +293,15 @@ class T180World extends HTMLElement {
       group.userData.assembly = car.assembly || null;   // L361: the corners, for a world that turns the wheels (themes/mirror.js)
       const lo = car.bounds ? car.bounds.lo : [-1, 0, -2], hi = car.bounds ? car.bounds.hi : [1, 1, 2];
       group.position.set(-(lo[0] + hi[0]) / 2, -lo[1] + theme.standHeight, -(lo[2] + hi[2]) / 2);
-      const model = { group, used, materials: car.materials, half: [(hi[0] - lo[0]) / 2, (hi[2] - lo[2]) / 2], tris: geos.reduce((n, g) => n + g.index.count / 3, 0),
+      // which end the nose is: the front wheels' side (as themes/mirror.js cornersOf reads the corners: LF, RF, LR, RR), +z where the car has no wheels to tell by
+      const axle = (ks) => { const w = ks.map((k) => Array.isArray(car.assembly) && car.assembly[k] && car.assembly[k].wheel).filter(Boolean); return w.length ? w.reduce((a, x) => a + x.o[2], 0) / w.length : null; }, zf = axle([0, 1]), zr = axle([2, 3]);
+      const model = { group, used, materials: car.materials, half: [(hi[0] - lo[0]) / 2, (hi[2] - lo[2]) / 2], high: hi[1] - lo[1], fwd: zf === null || zr === null || zf >= zr ? 1 : -1, tris: geos.reduce((n, g) => n + g.index.count / 3, 0),
         kn5Tex: (name, srgb) => mine.get(name.toLowerCase() + (srgb ? '|s' : '|l')) || null,
         dispose() { for (const g of geos) g.dispose(); for (const x of mine.values()) if (x) x.dispose(); } };
       return Promise.all(waits).then(() => model);
     }
+    // a slot's car, measured as it is placed: its footprint for the deck, and its size and nose end for a camera that stands by it (the idle shots)
+    const sized = (sl, model) => { sl.half.value.set(model.half[0], model.half[1]); sl.size = { len: 2 * model.half[1], wid: 2 * model.half[0], hgt: model.high, fwd: model.fwd }; };
     const skinFor = (sl) => { const st = home.state; return sl.car.id === st.choice.car && st.choice.skin ? st.choice.skin : sl.car.skins[0] || null; };
     const failedCar = (sl, e) => { const message = (e && e.message) || String(e); console.error(`the world could not show ${sl.car.id}: ${message}`); this.dispatchEvent(new CustomEvent('world-car-failed', { detail: { car: sl.car.id, message } })); };
     // wear a skin: its material set from the cache; with no skin folder, the kn5's own textures
@@ -314,7 +318,7 @@ class T180World extends HTMLElement {
       if (ask !== sl.asks && sl.placed) return;
       upload(set.materials);
       // a slot first placed, or now wearing another version (L361): that version's own model, in place of the one it wore
-      if (!sl.placed || sl.placedId !== sl.car.id) { const g = model.group.clone(); if (sl.placed) sl.placed.removeFromParent(); sl.turn.add(g); sl.placed = g; sl.placedId = sl.car.id; sl.half.value.set(model.half[0], model.half[1]); }
+      if (!sl.placed || sl.placedId !== sl.car.id) { const g = model.group.clone(); if (sl.placed) sl.placed.removeFromParent(); sl.turn.add(g); sl.placed = g; sl.placedId = sl.car.id; sized(sl, model); }
       for (const mesh of sl.placed.children) mesh.material = set.materials[mesh.userData.mat] || carDark;
       slotReach(sl, sl.i === theme.lit());   // L338: a set put on takes the light set only in the lit slot
       if (theme.wear) theme.wear(sl, sl.placed);   // L361, THE HOOK (plan_hub_themes section 5): a world that dresses a car's materials its own way (reflection.js) is told each time they are set
@@ -336,9 +340,56 @@ class T180World extends HTMLElement {
 
     // ---- the flight: the world's glide; the core's contract, every world's flight honours it: a retarget mid-flight, never a queue; a cut under reduced motion ----
     // ---- the idle cameras (L365 B, idlecam.js): only a world with the room's measures has shots (W.solar: the Showroom); any input glides back ----
+    // THE STAGE: what a shot needs made ready before its cut, its car lit while it shows, and what was made for it let go after.
+    // A car shot may be about a car that wears its small pictures and stands unlit. Its full set is read apart from the cache (carReads.read), sent to
+    // the GPU a picture at a time, and compiled in both its forms for the frame and for the mirror, all while the shot before it plays. At the cut the
+    // meshes are handed the set and the light set is moved to the car (theme.light): no read and no compile, nothing that frame waits on. When its
+    // shot is over the car is handed back what it wore and the set is freed, so at most two cars' extra pictures are held at a time.
+    const extras = new Map(), pause = () => new Promise((r) => setTimeout(r, 0));   // slot -> { uses, state: 'making' | 'ready' | 'failed', set, on, was, gone }
+    const freeExtra = (x) => { if (x.set && !x.freed) { x.freed = true; carReads.onDrop(x.set); } };
+    const holdCar = (i) => {
+      let x = extras.get(i); if (x) { x.uses++; return; }
+      const sl = slots[i]; if (!sl.placed || sl.sharp || !sl.skin) return;   // it wears its full pictures already, or is not there to show (carReady says which)
+      x = { uses: 1, state: 'making', set: null, on: false, was: null, gone: false, t0: performance.now(), ms: null }; extras.set(i, x);
+      const id = sl.car.id, skin = sl.skin, placed = sl.placed;
+      (async () => {
+        x.set = await carReads.read('skin', id, skin); if (x.gone) return;
+        for (const m of x.set.materials) for (const k of ['map', 'normalMap']) if (m[k] && m[k].image) { renderer.initTexture(m[k]); await pause(); if (x.gone) return; }
+        const pairs = []; for (const mesh of placed.children) { const b = x.set.materials[mesh.userData.mat]; if (b) pairs.push([mesh.geometry, b], [mesh.geometry, unlit(b)]); }
+        const g = new THREE.Group(); for (const [geo, mat] of pairs) { const q = new THREE.Mesh(geo, mat); q.frustumCulled = false; g.add(q); } g.updateMatrixWorld(true);
+        await compileInPass(g); if (x.gone) return;
+        const mirrored = theme.mirror && theme.mirror.make ? await theme.mirror.make(pairs) : true; if (x.gone) return;
+        x.state = mirrored && sl.placed === placed && sl.car.id === id && sl.skin === skin ? 'ready' : 'failed'; x.ms = Math.round(performance.now() - x.t0);
+      })().catch((e) => { x.state = 'failed'; console.error(`the world could not make car ${i} ready for an idle shot: ${e && e.message}`); }).finally(() => { if (x.gone) freeExtra(x); });
+    };
+    const carReady = (i) => { const sl = slots[i], x = extras.get(i); return !!sl.placed && (x ? x.state === 'ready' : !!sl.sharp); };
+    const putOn = (i) => { const x = extras.get(i), sl = slots[i]; if (!x || x.state !== 'ready' || x.on) return; x.on = true;
+      x.was = sl.placed.children.map((mesh) => baseOf(mesh));
+      for (const mesh of sl.placed.children) { const b = x.set.materials[mesh.userData.mat]; if (b) mesh.material = b; }
+      slotReach(sl, sl.i === theme.lit()); };
+    const takeOff = (i) => { const x = extras.get(i), sl = slots[i]; if (!x || !x.on) return; x.on = false; if (!sl.placed) return;
+      sl.placed.children.forEach((mesh, k) => { if (x.was[k] && x.set.materials.includes(baseOf(mesh))) mesh.material = x.was[k]; });   // only where it still wears the set
+      slotReach(sl, sl.i === theme.lit()); };
+    const letGo = (i) => { const x = extras.get(i); if (!x || --x.uses > 0) return; takeOff(i); extras.delete(i); x.gone = true; if (x.state !== 'making') setTimeout(() => freeExtra(x), 100); };
+    this._cleanup.push(() => { for (const x of extras.values()) { x.gone = true; if (x.state !== 'making') freeExtra(x); } extras.clear(); });
+    const nearArea = (name, ask) => (theme.near ? theme.near(name, ask) : null);   // an area's close version (the world's: themes/solar_carpark.js near)
+    const idleStage = {
+      has: (name) => nearArea(name, false) !== null,
+      make: (p) => { for (const n of p.needs) nearArea(n, true); if (p.car !== null && p.car !== chosen) holdCar(p.car); },
+      ready: (p) => p.needs.every((n) => nearArea(n, false) === true) && (p.car === null || p.car === chosen || carReady(p.car)),
+      show: (p) => { const i = p && p.car !== null && p.car !== chosen ? p.car : null;
+        for (const j of [...extras.keys()]) if (j !== i) takeOff(j);
+        if (i !== null) putOn(i);
+        if (theme.light) theme.light(i, !p); },   // (leaving the shots: the chosen car's light comes back up)
+      drop: (p) => { if (p.car !== null) letGo(p.car); },
+      // (the list of what a shot can see, so that the rest is not drawn, is made ready here too when there is one)
+    };
+    const idleCars = { chosen: () => chosen, others: () => slots.filter((sl) => sl.placed && sl.i !== chosen).map((sl) => sl.i),
+      // a car's bay, the way its nose points `ahead` s from now (the chosen car turns; a turn about y by t takes a bearing a to a - t), and its size
+      at: (i, ahead = 0) => { const sl = slots[i], p = sl.sg.position, z = sl.size || { len: 4.6, wid: 1.9, hgt: 1.3, fwd: 1 };
+        return { bay: Math.atan2(p.z, p.x), nose: z.fwd * Math.PI / 2 - (sl.sg.rotation.y + sl.angle + (i === chosen && !this.reduce.matches ? TURN.BASE * ahead : 0)), len: z.len, wid: z.wid, hgt: z.hgt }; } };
     let sunLight;
-    const idle = createIdle({ room: () => (W.solar ? W.solar.info() : null), reduced: () => this.reduce.matches,
-      bay: () => { const p = slots[chosen].sg.position; return Math.atan2(p.z, p.x); },
+    const idle = createIdle({ room: () => (W.solar ? W.solar.info() : null), reduced: () => this.reduce.matches, cars: idleCars, stage: idleStage,
       sun: () => { if (sunLight === undefined) { sunLight = null; scene.traverse((o) => { if (!sunLight && o.isDirectionalLight) sunLight = o; }); }
         return sunLight ? Math.atan2(sunLight.position.z, sunLight.position.x) : null; },
       // night: O's L365 sky (W.solar.sky(): { day, ev }), the contract in its hand-back §3; a world without it is day
@@ -597,7 +648,7 @@ class T180World extends HTMLElement {
           const culled = g.children.map((m) => m.frustumCulled); g.children.forEach((m) => { m.frustumCulled = false; }); g.updateMatrixWorld(true);
           try { await compileInPass(g); } finally { g.children.forEach((m, k) => { m.frustumCulled = culled[k]; }); }
           sl.turn.add(g);
-          if (!sl.placed) { sl.placed = g; sl.placedId = sl.car.id; sl.half.value.set(model.half[0], model.half[1]); sl.skin = skin; sl.sharp = sharp || !skin; if (theme.wear) theme.wear(sl, g); } else g.removeFromParent();
+          if (!sl.placed) { sl.placed = g; sl.placedId = sl.car.id; sized(sl, model); sl.skin = skin; sl.sharp = sharp || !skin; if (theme.wear) theme.wear(sl, g); } else g.removeFromParent();
         } catch (e) { failedCar(sl, e); }
         loaded++; progress();
       }
@@ -623,7 +674,7 @@ class T180World extends HTMLElement {
     Promise.all([W.restDone, W.sharpDone, W.looksWarm].map((p) => Promise.resolve(p).catch(() => null))).then(() => { clearTimeout(loadCap); W.wholeMs = +(performance.now() - T0).toFixed(1); opened(); });
 
     // the measuring surface for the timing table (tools: the scratch harness); nothing in the hub calls it
-    Object.assign(W, { renderer, scene, camera, done, render, tick, go: (i) => go(i), idle: { start: () => idle.start(), state: () => idle.state(), on: idle.on }, orbit: () => orb.angle(), flying: () => flying, chosen: () => chosen, n: N, loop: () => loop.state(), moving: () => theme.moving(), turn: (a) => { slots[chosen].angle = a; }, setLook: async (k) => { const t0 = performance.now(); document.documentElement.dataset.theme = k; await theme.setLook(k); render(); await done(); return +(performance.now() - t0).toFixed(2); },
+    Object.assign(W, { renderer, scene, camera, done, render, tick, go: (i) => go(i), idle: { start: (seed) => idle.start(seed), state: () => idle.state(), on: idle.on, extras: () => [...extras].map(([car, x]) => ({ car, state: x.state, on: x.on, uses: x.uses, ms: x.ms })) }, orbit: () => orb.angle(), flying: () => flying, chosen: () => chosen, n: N, loop: () => loop.state(), moving: () => theme.moving(), turn: (a) => { slots[chosen].angle = a; }, setLook: async (k) => { const t0 = performance.now(); document.documentElement.dataset.theme = k; await theme.setLook(k); render(); await done(); return +(performance.now() - t0).toFixed(2); },
       wear: async (skin) => { const t0 = performance.now(); await wear(slots[chosen], skin); render(); await done(); return +(performance.now() - t0).toFixed(2); },
       // L321: the widest picture slot i's materials wear (by default the chosen car's), and whether it wears its full set: the small-skins check
       mapSide: (i = chosen) => { const sl = slots[i]; let w = 0; if (sl && sl.placed) for (const m of sl.placed.children) { const im = m.material && m.material.map && m.material.map.image; if (im && im.width > w) w = im.width; } return { i, side: w, sharp: !!(sl && sl.sharp), skin: !!(sl && sl.skin) }; },
