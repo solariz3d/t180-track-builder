@@ -37,9 +37,6 @@ test('the well\'s bed stands clear of the spiral above it', () => each((g, S, n)
 test('both rings are green all the way round: no stretch of 9 m without a leaf', () => each((g, S, n) => { for (const [zone, R] of [['rim', S.lower.r1], ['ring', S.ring.r1]]) { const m = Math.floor(TAU * R / 9), seen = new Set();
   for (const [name, rows] of g.groups) if (name.startsWith(zone + '-')) for (const l of rows) seen.add(Math.floor(Z.wrap(Math.atan2(l[2], l[0])) / TAU * m)); assert.equal(seen.size, m, `${n}: ${zone} ${seen.size} of ${m}`); } }));
 
-test('the green thins from the wall to the sand', () => each((g, S, n) => { const near = [0, 0, 0], R0 = S.lower.foot[1]; for (const [name, rows] of g.groups) if (name.startsWith('sand')) for (const l of rows) near[Math.min(2, Math.floor((Math.hypot(l[0], l[2]) - R0) / 9))]++;
-  assert.ok(near[0] > 1.8 * near[1] && near[1] > near[2] && near[2] > 0, `${n}: ${near}`); }));
-
 test('the same count of cars grows the same garden', () => { const a = A.greenRound({ N: 7 }, Z.hubSizes(7)), b = A.greenRound({ N: 7 }, Z.hubSizes(7)); assert.equal(a.count, b.count); assert.deepEqual([...a.groups.values()][3][10], [...b.groups.values()][3][10]); });
 
 test('a bed the parts do not give is named', () => assert.throws(() => A.greenRound({ N: 7 }, Z.hubSizes(7), []), /ground/));

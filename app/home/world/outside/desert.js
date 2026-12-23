@@ -177,7 +177,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
 
   // ---- the wild plants, the stones and the fallen rock (hub/garden_wild.js) ----
   const inFence = (x, z) => Math.hypot(x - plant.x, z - plant.z) < plant.r + 27, stands = (x, z) => !inFence(x, z) && (Math.hypot(x, z) > LAND.PATH.r1 || Math.abs(LAND.pathOff(x, z)) > LAND.PATH.half + 1.5) && land.normalAt(x, z)[1] > 0.9 && !taken(x, z);
-  wildPlants({ seed, keep, list, stands, land, yAt, light: { U, lit, fog, shadeOf }, basic, group, tiles, geos, owned });
+  wildPlants({ seed, keep, list, stands, land, yAt, light: { U, lit, fog, shadeOf, skin: landAlb }, basic, group, tiles, geos, owned });
 
   // ---- the plant: the tower, the receiver near its top (bright while the sun is up), a red light over it by night ----
   const [towerH] = S.m('tower', 'h'), [recH] = S.m('tower', 'receiver'), [footR] = S.m('tower', 'foot'), [topR] = S.m('tower', 'top');

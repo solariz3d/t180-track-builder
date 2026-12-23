@@ -8,7 +8,7 @@
 //   atlas()     { data, mips, size }   four cuttings in one picture, RGBA: r leaf (0 bark), g light and dark, a cover. Cells: 0 creosote, 1 bursage, 2 dry grass, 3 a Joshua tree's head
 //   scrubShape(kind, R, cards)    one bush, unit size, of `cards` cuttings: fine from beside, cheap far off
 //   joshuaShape(R, near)          one tree, unit height: near with every blade, far with cut-out heads
-//   rockShape(R, detail)          one stone, unit size: a lump broken along flat faces, its edges a little worn
+//   rockShape(R, detail)          one stone, unit size: a block split off along its joints and beds, its edges worn, the soft beds in it cut back
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import { mergeVertices } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../outside/scatter.js';
@@ -22,21 +22,26 @@ function noise2(seed) {
 
 export const NEAR_GROUND = 700;   // m from the hub: inside it a stand has all its small things, outside it one or two
 // The hub grows with its cars and the desert is not told, so the garden, which is built first and knows, says where the building ends. Nothing wild stands inside that and CLEAR more
-export const CLEAR = 10; let wall = 58; export const hubEndsAt = (r) => { if (!(r > 0)) throw new Error(`garden_wild: the hub cannot end at ${r}`); wall = r; };
+export const CLEAR = 1.2, FOOT = 22;   // FOOT m: how far out the water that runs off the building feeds what grows
+let wall = 58; export const hubEndsAt = (r) => { if (!(r > 0)) throw new Error(`garden_wild: the hub cannot end at ${r}`); wall = r; };
 export function sites({ seed = 51, list, keep = 90, stands: may = () => true, inner = wall + CLEAR }) {
   if (!list || !list.creosote || !list.boulder || !list.rubble || !list.joshua) throw new Error('garden_wild: needs the desert\'s scatter lists');
   const R = rng(seed + 401), small = noise2(seed + 11), broad = noise2(seed + 12), out = { creosote: [], bursage: [], grass: [], joshua: [], boulder: [], rubble: [], pebble: [] };
   const stands = (x, z) => Math.hypot(x, z) >= inner && may(x, z);
-  const thick = (x, z) => small(x / 31, z / 31) * 0.62 + broad(x / 140, z / 140) * 0.38;   // 0 bare to 1 the middle of a stand
+  // 0 bare to 1 the middle of a stand. Stands follow the old runs of water, long one way; between them the ground is bare for a hundred metres and more
+  const thick = (x, z) => { const u = x * 0.8 + z * 0.6, v = z * 0.8 - x * 0.6; return broad(u / 190, v / 84) * 0.46 + small(u / 58, v / 31) * 0.36 + small(x / 15 + 60, z / 15) * 0.18; };
   const put = (name, x, z, h, w, d = w) => out[name].push({ x, z, h, w, d, yaw: R() * TAU, tone: R() });
   // round a big thing: n small ones, nearer more often; only where ground is free
   const round = (x, z, r0, r1, n, f) => { for (let i = 0; i < n; i++) { const a = R() * TAU, r = r0 + (r1 - r0) * R() * R(), px = x + r * Math.cos(a), pz = z + r * Math.sin(a); if (stands(px, pz)) f(px, pz); } };
   const low = (x, z) => { const h = 0.32 + 0.42 * R(); put('bursage', x, z, h, h * (1.35 + R() * 0.6)); }, straw = (x, z) => { const h = 0.24 + 0.4 * R(); put('grass', x, z, h, h * (0.9 + R() * 0.5)); }, bit = (x, z) => { const h = 0.05 + 0.2 * Math.pow(R(), 2.5); put('pebble', x, z, h, h * (1.2 + R()), h * (1 + R() * 0.8)); };
-  // the scatter leaves the hub's own circle bare; past the building's foot and its planting the desert comes in to meet it
-  const come = []; if (list.creosote.length && inner < keep) for (let i = 0; i < 260; i++) { const a = R() * TAU, r = Math.sqrt(inner * inner + R() * (keep * keep - inner * inner)), x = r * Math.cos(a), z = r * Math.sin(a), h = 0.8 + 0.9 * R() * R(); if (stands(x, z)) come.push([x, z, h, h * (1 + R() * 0.4)]); }
-  for (const [x, z, h, w] of [...come, ...list.creosote]) { const t = thick(x, z); if (t < 0.47 || Math.hypot(x, z) < inner) continue; const near = Math.hypot(x, z) < NEAR_GROUND, big = R() < 0.3 + (t - 0.47) * 1.6;
+  // round the building's foot, where its rain runs off: thick against the wall in clumps with gaps, thinner by the metre
+  if (list.creosote.length) for (let i = 0, n = Math.round(TAU * inner * 1.5); i < n; i++) { const a = R() * TAU, d = FOOT * R() * R(), r = inner + d, x = r * Math.cos(a), z = r * Math.sin(a); if (!stands(x, z) || small(a * inner / 7.5, 9 + d / 5) < 0.46) continue;
+    const h = 0.45 + 0.6 * R() * R(), k = R(); if (k < 0.34) put('creosote', x, z, h, h * (1 + R() * 0.4)); else if (k < 0.7) low(x, z); else straw(x, z); round(x, z, 0.3, 1.8, Math.floor(R() * 5), (p, q) => { const g = R(); if (g < 0.35) low(p, q); else if (g < 0.8) straw(p, q); else bit(p, q); }); }
+  // the scatter leaves the hub's own circle bare; past that the desert comes in to meet it
+  const come = []; if (list.creosote.length && inner < keep) for (let i = 0; i < 760; i++) { const a = R() * TAU, r = Math.sqrt(inner * inner + R() * (keep * keep - inner * inner)), x = r * Math.cos(a), z = r * Math.sin(a), h = 0.8 + 0.9 * R() * R(); if (stands(x, z)) come.push([x, z, h, h * (1 + R() * 0.4)]); }
+  for (const [x, z, h, w] of [...come, ...list.creosote]) { const t = thick(x, z); if (t < 0.495 + 0.05 * R() || Math.hypot(x, z) < inner) continue; const near = Math.hypot(x, z) < NEAR_GROUND, big = R() < 0.26 + (t - 0.5) * 1.8;
     if (big) put('creosote', x, z, h, w * (0.85 + R() * 0.3)); else low(x, z);
-    round(x, z, w * 0.45, 2 + 5 * t, near ? Math.floor(R() * 14 * (t - 0.40)) : R() < 0.4 ? 1 : 0, (a, b) => { const k = R(); if (k < 0.55) low(a, b); else if (k < 0.86) straw(a, b); else if (near) bit(a, b); }); }
+    round(x, z, w * 0.45, 2 + 5 * t, near ? Math.floor(R() * 22 * (t - 0.42)) : R() < 0.7 ? 1 : 0, (a, b) => { const k = R(); if (k < 0.42) low(a, b); else if (k < 0.88) straw(a, b); else if (near) bit(a, b); }); }
   // few trees: a third of the scatter's, the groves kept
   for (const [x, z, h] of list.joshua) if (R() < 0.3 && Math.hypot(x, z) >= inner) put('joshua', x, z, h, h);
   // stones lie in drifts, a large one with its own chips round it
@@ -81,7 +86,7 @@ export function atlas(seed = 7) {
 }
 
 // ---- the shapes. Every vertex: position, normal, uv (in the cuttings; x under 0: solid), aLeaf and aBark (its two colours, linear; aBark.w how open it lies to the sky, 0..1) ----
-const COL = { creosote: [[0.108, 0.112, 0.054], [0.085, 0.062, 0.046]], bursage: [[0.205, 0.183, 0.112], [0.125, 0.095, 0.07]], grass: [[0.47, 0.345, 0.175], [0.33, 0.225, 0.12]], joshua: [[0.15, 0.175, 0.082], [0.245, 0.185, 0.125]] };
+const COL = { creosote: [[0.168, 0.152, 0.082], [0.125, 0.092, 0.066]], bursage: [[0.225, 0.195, 0.125], [0.125, 0.095, 0.07]], grass: [[0.47, 0.345, 0.175], [0.33, 0.225, 0.12]], joshua: [[0.128, 0.132, 0.068], [0.245, 0.185, 0.125]] };
 const CELLS = { creosote: [0, 0], bursage: [0.5, 0], grass: [0, 0.5], joshua: [0.5, 0.5] };
 function builder(kind) {
   const pos = [], nor = [], uv = [], leaf = [], bark = [], [LC, BC] = COL[kind], [cu, cv] = CELLS[kind];
@@ -103,6 +108,8 @@ export function scrubShape(kind, R, cards) {
     // most cuttings lie across their own lean, so the bush closes over its middle; the rest stand any way round
     const side = i % 3 ? V3(-Math.sin(a), 0, Math.cos(a)).addScaledVector(perp(up, R), 0.5).normalize() : perp(up, R);
     b.card(foot, up, side, how.w * wide * (0.8 + R() * 0.35) * 0.72, how.len * (kind === 'creosote' ? 0.66 + R() * 0.45 : kind === 'bursage' ? (1 - 0.42 * k * k) * (0.72 + R() * 0.38) : 0.78 + R() * 0.26), how.sag * (0.5 + k), domed, (p) => Math.min(1, 0.2 + Math.hypot(p.x, p.y * 0.85, p.z) * 1.05)); }
+  // far off a bush of few cuttings is a cup on a stalk: a low skirt closes it to the ground
+  if (cards < 12 && kind === 'creosote') for (let i = 0; i < 3; i++) { const a = i * TAU / 3 + R(), out = V3(Math.cos(a), 0, Math.sin(a)); b.card(out.clone().multiplyScalar(0.12), out.clone().multiplyScalar(0.45).add(V3(0, 1, 0)).normalize(), V3(-Math.sin(a), 0, Math.cos(a)), 1.0, 0.52, 0.1, domed, (p) => 0.25 + Math.hypot(p.x, p.y, p.z) * 0.7); }
   return b.done();
 }
 
@@ -124,7 +131,14 @@ export function joshuaShape(R, near = true) {
 
 export function rockShape(R, detail) {
   let g = new THREE.IcosahedronGeometry(0.5, detail); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4);
-  const cuts = Array.from({ length: 11 }, (_, i) => { const y = 1 - 2 * (i + 0.5) / 11, a = i * GOLD + R(), s = Math.sqrt(1 - y * y); return [V3(s * Math.cos(a) + (R() - 0.5) * 0.5, y + (R() - 0.5) * 0.5, s * Math.sin(a) + (R() - 0.5) * 0.5).normalize(), 0.17 + R() * 0.2]; }), p = g.attributes.position, q = V3();
-  for (let i = 0; i < p.count; i++) { q.fromBufferAttribute(p, i); for (const [n, d] of cuts) { const o = q.dot(n) - d; if (o > 0) q.addScaledVector(n, -o * 0.98); } p.setXYZ(i, q.x, q.y, q.z); }
-  g.computeBoundingBox(); const { min, max } = g.boundingBox; g.translate(0, -min.y - (max.y - min.y) * 0.22, 0); g.scale(1 / (max.x - min.x), 1 / ((max.y - min.y) * 0.78), 1 / (max.z - min.z)); if (detail < 5) g = g.toNonIndexed(); g.computeVertexNormals(); return g;   // a fifth of it is under the sand; a coarse one shows its faces flat
+  // the joints: three pairs of nearly square faces, then a few corners knocked off
+  const lean = () => (R() - 0.5) * 0.6, turn = R() * 1.5, faces = []; for (let i = 0; i < 4; i++) { const a = turn + i * Math.PI / 2 + lean(); faces.push([V3(Math.cos(a), 0.05 + R() * 0.5, Math.sin(a)).normalize(), 0.25 + R() * 0.11]); } for (const s of [1, -1]) faces.push([V3(lean(), s, lean()).normalize(), 0.27 + R() * 0.05]);
+  for (let i = 0; i < 9; i++) { const y = R() * 1.3 - 0.3, a = R() * TAU, s = Math.sqrt(Math.max(0.1, 1 - y * y)); faces.push([V3(s * Math.cos(a), y, s * Math.sin(a)).normalize(), 0.27 + R() * 0.1]); }
+  // the beds: each a hard band set a little in or out of the next, a soft seam between them
+  const beds = []; for (let y = -0.4; y < 0.5; y += 0.1 + R() * 0.13) beds.push([y, (R() - 0.5) * 0.05, (R() - 0.5) * 0.05]); const wear = noise2(Math.floor(R() * 1e6)), p = g.attributes.position, q = V3(), fine = Math.min(1, detail / 7);
+  for (let i = 0; i < p.count; i++) { q.fromBufferAttribute(p, i).multiplyScalar(1.5); for (const [n, d] of faces) { const o = q.dot(n) - d; if (o > 0) q.addScaledVector(n, -o * 0.97); }
+    let b = 0; while (b < beds.length - 1 && beds[b + 1][0] < q.y) b++; const seam = Math.min(Math.abs(q.y - beds[b][0]), b + 1 < beds.length ? Math.abs(beds[b + 1][0] - q.y) : 1), a = Math.atan2(q.z, q.x), cut = 1 - fine * 0.07 * Math.exp(-((seam / 0.02) ** 2)) - 0.09 * (wear(a * 1.6 + 20, q.y * 5 + 9) - 0.5) - fine * 0.05 * (wear(a * 5 + 50, q.y * 17 + 40) - 0.5);
+    p.setXYZ(i, q.x * cut + beds[b][1] * fine, q.y + 0.035 * (wear(q.x * 7 + 30, q.z * 7 + 30) - 0.5), q.z * cut + beds[b][2] * fine); }
+  g.rotateX((R() - 0.5) * 0.9); g.rotateZ((R() - 0.5) * 0.9);   // it lies as it fell, its beds no longer level
+  g.computeBoundingBox(); const { min, max } = g.boundingBox; g.translate(-(min.x + max.x) / 2, -min.y - (max.y - min.y) * 0.22, -(min.z + max.z) / 2); g.scale(1 / (max.x - min.x), 1 / ((max.y - min.y) * 0.78), 1 / (max.z - min.z)); g.computeVertexNormals(); return g;   // a fifth of it is under the sand
 }

@@ -1,4 +1,4 @@
-// app/home/world/hub/garden.js: THE OASIS: the green of the round hub, thick round the building and in the well, thinning to scrub on the sand.
+// app/home/world/hub/garden.js: THE OASIS: the green of the round hub, on the building and in the well. What grows on the sand round it is the desert's own (garden_wild.js).
 //
 //   build(ctx, S, mats, troughs) -> { group, footprints, dispose, info }      the garden standing, as the other parts give theirs (the contract is sizes.js's)
 //   greenRound(ctx, S, troughs) -> { wood(room, mats), leaves(room, mats), count, far, groups, solids, planters }
@@ -10,8 +10,7 @@
 //
 // WHERE IT GROWS, from the ground up: the bed round the floor (open at the gate); planters between the outer columns, open on every bay's own line; planters
 // between bays that stand far apart; the well inside the spiral, a pool round an island with the tall tree, more trees round it, up through the opening; the
-// spiral's walls; the lower ring's rim, and vines from the slab's edge; the terrace's beds, the opening's wall and both edges of the upper ring; dry clumps
-// round the building's foot.
+// spiral's walls; the lower ring's rim, and vines from the slab's edge; the terrace's beds, the opening's wall and both edges of the upper ring.
 // NOTHING IN A LANE: every vine and every bush is kept off the loop, the way in, the gate and the spiral up to HEAD (app/test/hub-garden.test.js).
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
@@ -116,11 +115,6 @@ export function greenRound(ctx, S, troughs = [...shellTroughs(S), ...roofTroughs
     hang((a) => `drape-top-${sector(a)}`, t, { Rl: R.r1, yl: lip, out: 1, step: 0.8, len: () => long(2.6, 1.3), from: t.y + 0.05, size: 0.185, bunch: 5 });
     hang(n, i, { Rl: R.r0, yl: R.y0 + 1.45, out: -1, step: 0.8, len: () => long(1.7, 1.5), from: i.y + 0.05, size: 0.125, thin: 0.05, bunch: 4 });
     walk(t, (t.r0 + t.r1) / 2, () => 11 + r() * 11, (a) => { into(n(a)); tree(place(a, (t.r0 + t.r1) / 2, t.y), V3(0, 0, 0), { h: 2.2 + r() * 1.1, spread: 1.15 + r() * 0.4, girth: 0.085, limbs: 6, leaves: 720, size: 0.2 }); }); }
-
-  // ---- the sand: what the building's water leaves round its foot, thick against the wall and gone 24 m out; dry colours, tougher shapes ----
-  { const R0 = B.foot[1] + 1.0, reach = 24, n = Math.round(TAU * R0 * 1.35); for (let i = 0; i < n; i++) { const a = i * 2.39996 + r() * 0.4, d = reach * Math.pow(r(), 2.7), R = R0 + d, x = R * Math.cos(turnTo(a, G.a)), side = Math.abs(R * Math.sin(turnTo(a, G.a)));
-      if (x > 0 && side < G.pathHalf + 1.6 + d * 0.12) continue; into(`sand-${sector(a)}`); const M = place(a, R, S.sand), k = r(), near = 1 - d / reach, big = 0.65 + 0.6 * r() + near * near * 0.65;
-      if (k < 0.34) rosette(M, V3(0, 0, 0), 48, 0.6 * big); else if (k < 0.72) grass(M, V3(0, 0, 0), 44, 0.85 * big, [1.2, 2]); else blob(M, V3(0, 0.22 * big, 0), 0.5 * big, 0.36 * big, 0.5 * big, 0, 0.075, 190, 0, [1, 1.7]); } }
 
   const count = [...g.groups.values()].reduce((n, l) => n + l.length, 0), solids = [{ kind: 'ring', r0: WELL.out - WELL.wall, r1: WELL.out, y0: 0, y1: WELL.h },
     ...planters.map((q) => ({ kind: 'box', x: q.R * Math.cos(q.a), z: q.R * Math.sin(q.a), hr: PLANTER.half, ht: q.hl, a: q.a, y0: 0, y1: PLANTER.h }))];

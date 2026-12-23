@@ -18,8 +18,8 @@ const { Fn, If, Discard, float, vec2, vec3, uv, positionWorld, cameraPosition, n
 // edge to crawl in a glide. 0 is a hard cut
 export const SAMPLES = 4;
 // past its distance a group draws one leaf in `one`, `size` times as big: the same cover, near enough. Hanging green is a leaf wide, so it is thinned less, or it
-// falls apart into dots; the scrub on the sand is few leaves and long ones, so it is never thinned
-export const thinOf = (name) => (name.startsWith('sand') ? null : name.startsWith('drape') ? { one: 3, size: 1.6 } : { one: 4, size: 1.8 });
+// falls apart into dots
+export const thinOf = (name) => (name.startsWith('drape') ? { one: 3, size: 1.6 } : { one: 4, size: 1.8 });
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const rng = (s) => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 export const place = (a, R, y = 0) => { const c = Math.cos(a), s = Math.sin(a); return new THREE.Matrix4().makeBasis(V3(-s, 0, c), V3(0, 1, 0), V3(-c, 0, -s)).setPosition(R * c, y, R * s); };
