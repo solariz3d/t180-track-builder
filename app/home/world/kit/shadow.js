@@ -67,14 +67,14 @@ export function makeShadow({ center, radius, size = 2048, lamps = [] }) {
     const only = () => { for (const o of scene.children) o.visible = false; for (const o of part) o.visible = true; try { take(renderer, first); } finally { for (const o of scene.children) o.visible = true; } };
     begun = true; if (renderer.rehearseAsync) await renderer.rehearseAsync(only); only(); };
 
-  // the lamps: on as the sky darkens (night 0.35 to 0.8), falling off to nothing at their reach
-  const lampsOn = (P, N, U) => { let sum = vec3(0); if (!lamps.length) return sum;
-    for (const l of lamps) { const v = vec3(...l.at).sub(P), d = length(v), k = smoothstep(l.reach, 0, d); sum = sum.add(vec3(...(l.colour || [1, 0.72, 0.42])).mul(l.power || 1).mul(k.mul(k)).mul(dot(N, v.div(d.max(0.01))).mul(0.8).add(0.2).max(0)).div(d.mul(d).mul(0.06).add(1))); }
+  // the lamps: on as the sky darkens (night 0.35 to 0.8), falling off to nothing at their reach. land: the share of its power a lamp gives the ground, for one turned at a wall
+  const lampsOn = (P, N, U, onLand = false) => { let sum = vec3(0); if (!lamps.length) return sum;
+    for (const l of lamps) { const v = vec3(...l.at).sub(P), d = length(v), k = smoothstep(l.reach, 0, d); sum = sum.add(vec3(...(l.colour || [1, 0.72, 0.42])).mul((l.power || 1) * (onLand ? l.land ?? 1 : 1)).mul(k.mul(k)).mul(dot(N, v.div(d.max(0.01))).mul(0.8).add(0.2).max(0)).div(d.mul(d).mul(0.06).add(1))); }
     return sum.mul(smoothstep(0.35, 0.8, U.night)); };
   const owned = [];
   const pools = (heightAt, light, { step: cell = Math.max(0.5, radius / 48) } = {}) => {
     const g = landPatch(heightAt, c.x, c.z, radius, cell, 0.05), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, blending: THREE.AdditiveBlending });
-    m.setupEnvironment = () => null; m.colorNode = Fn(() => lampsOn(positionWorld, normalize(normalWorld), light.U).mul(vec3(0.6, 0.33, 0.19)).mul(float(1).sub(light.haze(positionWorld))))();
+    m.setupEnvironment = () => null; m.colorNode = Fn(() => lampsOn(positionWorld, normalize(normalWorld), light.U, true).mul(smoothstep(0.6, 0.85, normalize(normalWorld).y)).mul(vec3(0.6, 0.33, 0.19)).mul(float(1).sub(light.haze(positionWorld))))();
     const mesh = new THREE.Mesh(g, m); mesh.name = 'kit-lamps-on-land'; mesh.renderOrder = 2; mesh.userData.noShadow = true; owned.push(g, m); return mesh; };
 
   const ground = (heightAt, light, { step: cell = Math.max(0.5, radius / 48), lift = 0.04, fade = 0.8, feet = [] } = {}) => {

@@ -22,7 +22,7 @@ export function buildCity(ctx) {
   const L = ctx.light, W = normalize(normalWorld), cell = floor(P.div(vec3(9, 7, 9))), on = step(0.72, hash(cell.x.add(cell.y.mul(57)).add(cell.z.mul(131)))).mul(attribute('aLamp', 'float')).mul(step(0.4, fract(P.y.div(7)))), band = step(0.45, fract(P.y.div(7))).mul(attribute('aLamp', 'float'));
   const wall = mix(vec3(0.60, 0.53, 0.45), vec3(0.24, 0.24, 0.25), band.mul(0.6));
   // some 4 km of lit dust stand before it: by day it goes to the blue the ranges behind it have, by night only its lamps carry
-  const veiled = (c) => { const sky = L.fog(vec3(0), P).div(L.haze(P).max(0.05)); return mix(c, sky.mul(vec3(0.70, 0.79, 0.90)), float(0.68).mul(L.U.night.oneMinus())); }, bare = rock.material.colorNode; rock.material.colorNode = Fn(() => veiled(bare))();
+  const veiled = (c) => { const sky = L.fog(vec3(0), P).div(L.haze(P).max(0.05)); const foot = TSL.smoothstep(top, 0, P.y.sub(C.y)); return mix(c, sky.mul(mix(vec3(0.70, 0.79, 0.90), vec3(0.94, 0.96, 0.98), foot)), foot.mul(0.24).add(0.68).mul(L.U.night.oneMinus())); }, bare = rock.material.colorNode; rock.material.colorNode = Fn(() => veiled(bare))();
   const towers = new THREE.Mesh(g, plain(ctx, Fn(() => veiled(L.fog(L.lit(wall, W, P).add(vec3(1.0, 0.62, 0.3).mul(on).mul(L.U.night).mul(float(1.6))), P)))()));
   rock.name = 'far-city-rock'; towers.name = 'far-city-towers'; group.add(rock, towers);
   return { group, tris: rock.geometry.index.count / 3 + ix.length / 3, dispose() { for (const m of [rock, towers]) { m.geometry.dispose(); m.material.dispose(); } } };

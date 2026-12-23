@@ -71,10 +71,11 @@ function lookOf({ tar, stones, noise }, { P, N, v, s, half: h, paved, end = null
   const rut = wheelAt(0.86, 0.46), pass = wheelAt(mix(float(1.7), float(2.35), wide), 0.5).mul(smoothstep(0.4, 0.62, big.g)).mul(mix(float(0.4), float(0.75), wide)), worn = max(rut, pass);
   const x = av.sub(half.mul(0.86)), berm = smoothstep(0.75, 0.1, abs(x)).mul(mid.r.mul(0.8).add(0.3)), e = half.sub(av).add(gnaw.mul(1.2)).add(fine.r.sub(0.5).mul(0.5)).sub(end ? float(end).mul(half).mul(1.4) : float(0));
   const loose = cut(berm.mul(0.75).add(float(1).sub(worn).mul(0.28)).add(heap).add(mid.b.sub(0.5).mul(0.8)).sub(0.42), 0.06).mul(smoothstep(-0.7, 0.1, e)), press = max(worn.mul(0.95), smoothstep(0.1, 1.3, e).mul(0.7));
-  const depth = tongue.add(side.mul(0.12)).sub(worn.mul(0.12)).sub(0.64), sand = cut(depth.add(fine.g.sub(0.5).mul(0.08)).add(heap.mul(-0.08)), 0.02).mul(0.92);
+  // from afar the sand's rim is not seen as a line: cut hard there, its tongues stand across the road like the teeth of a comb
+  const depth = tongue.add(side.mul(0.12)).sub(worn.mul(0.12)).sub(0.64), sand = cut(depth.add(fine.g.sub(0.5).mul(0.08)).add(heap.mul(-0.08)), mix(float(0.02), float(0.22), smoothstep(12, 80, far))).mul(0.92);
   const earth = mix(vec3(0.40, 0.225, 0.135), vec3(0.55, 0.335, 0.21), worn.mul(0.75).add(big.r.mul(0.25))).mul(mix(vec3(1), G.rgb, float(0.62).sub(worn.mul(0.34)))).mul(fine.b.sub(0.5).mul(0.16).add(1)), rock = vec3(0.415, 0.245, 0.155).mul(G.rgb);
   // a rut's sides, from the slope of its own pressing
   const u = v.sub(roam), dip = (c) => { const y = abs(u).sub(c); return y.div(0.3).mul(smoothstep(0.55, 0.1, abs(y))).mul(u.sign()); }, sides = dip(0.86).mul(-0.16).add(x.mul(smoothstep(0.7, 0.1, abs(x))).mul(v.sign()).mul(0.55));
   const cover = max(press.mul(cut(e.add(heap.mul(0.8)).sub(0.12), 0.08)), loose);
-  return { alb: mix(earth, rock, loose), N: tip(G.slope.mul(mix(float(0.35), float(1), loose)).mul(near.mul(0.8).add(0.2)).add(aside.mul(sides.mul(near)))), alpha: cover.mul(float(1).sub(sand)) };
+  return { alb: mix(earth, rock, loose), N: tip(G.slope.mul(mix(float(0.35), float(1), loose)).mul(near.mul(0.8).add(0.2)).add(aside.mul(sides.mul(near)))), alpha: cover.mul(float(1).sub(sand)).mul(mix(float(1), float(0.6), smoothstep(80, 500, far))) };
 }

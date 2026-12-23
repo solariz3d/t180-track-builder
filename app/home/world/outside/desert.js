@@ -87,7 +87,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     const el = d.y, a = atan(d.z, d.x);
     const r1 = mx_noise_float(vec3(a.mul(3.1), 2.0, 0)).mul(0.5).add(0.5).mul(0.045).add(mx_noise_float(vec3(a.mul(11), 5.0, 0)).mul(0.008)).add(0.004);
     const r2 = mx_noise_float(vec3(a.mul(5.3), 9.0, 0)).mul(0.5).add(0.5).mul(0.028).add(mx_noise_float(vec3(a.mul(19), 3.0, 0)).mul(0.005)).sub(0.002);
-    const h = horOf(d), far = mix(h, C('zen'), 0.25).mul(mix(float(0.82), float(0.4), nK)), near = mix(h, vec3(0.32, 0.2, 0.15).mul(U.oSun.mul(0.25).add(0.15)), mix(float(0.45), float(0.85), nK));
+    const h = horOf(d), foot = smoothstep(0.045, 0.0, el).mul(0.6), far = mix(mix(h, C('zen'), 0.25).mul(mix(float(0.86), float(0.72), nK)), h, foot), near = mix(mix(h, vec3(0.32, 0.2, 0.15).mul(U.oSun.mul(0.25).add(0.15)), mix(float(0.45), float(0.5), nK)), h, foot);
     // from high up the ranges sink into the haze, and under the horizon there is only haze
     const low = smoothstep(700, 200, cameraPosition.y), ranged = select(el.lessThan(r2), near, select(el.lessThan(r1), far, c));
     return mix(mix(c, h, smoothstep(0.012, 0.0, el)), ranged, low);

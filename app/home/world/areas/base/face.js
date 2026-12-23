@@ -31,5 +31,5 @@ export function faceGeometry(THREE) {
 
 export function buildFace(ctx) {
   const geo = faceGeometry(ctx.THREE), mesh = new ctx.THREE.Mesh(geo, rockMaterial(ctx, { pale: 0.35 })); mesh.name = 'base-face';
-  return { mesh, tris: geo.index.count / 3, light: (S) => { mesh.material.dispose(); mesh.material = rockMaterial(ctx, { pale: 0.35, lamps: S }); } };   // light: once the place's lamps are known
+  return { mesh, tris: geo.index.count / 3, light: (S, y) => { mesh.material.dispose(); mesh.material = rockMaterial(ctx, { pale: 0.35, lamps: S, lampTop: [y + 12, y + 46] }); } };   // light: once the place's lamps are known; y: the place's height in the world
 }

@@ -24,8 +24,8 @@ export function plain(ctx, node, { transparent = false, alpha = null, offset = 0
   return m;
 }
 
-export function rockMaterial(ctx, { pale = 0, coarse = false, lamps = null } = {}) {   // lamps: a place's shadow (kit/shadow.js), whose lamps light it after dark
-  if (!coarse && ctx.light.skin) return landRock(ctx, pale, lamps);
+export function rockMaterial(ctx, { pale = 0, coarse = false, lamps = null, lampTop = null } = {}) {   // lamps: a place's shadow (kit/shadow.js), whose lamps light it after dark; lampTop: [from, to] m in the world, where that light runs out, below the edge of the piece
+  if (!coarse && ctx.light.skin) return landRock(ctx, pale, lamps, lampTop);
   const { vec3, float, mix, smoothstep, mx_noise_float, positionWorld: P, normalWorld, cameraPosition, length, normalize } = ctx.TSL, L = ctx.light, N = normalize(normalWorld);
   const near = smoothstep(420, 40, length(P.sub(cameraPosition))), n = (x, y, z) => mx_noise_float(vec3(x, y, z)), y = P.y.add(n(P.x.mul(0.006), 2, P.z.mul(0.006)).mul(5)).add(n(P.x.mul(0.03), 4, P.z.mul(0.03)));
   const thick = n(0.5, y.mul(0.062), 0.5), thin = n(7.5, y.mul(0.26), 0.5), fine = n(3.5, y.mul(0.95), 0.5), steep = smoothstep(0.75, 0.35, N.y);
@@ -38,7 +38,7 @@ export function rockMaterial(ctx, { pale = 0, coarse = false, lamps = null } = {
 }
 
 // the land's own skin (outside/landskin.js), so the two rocks are one where they meet; fresh-cut rock is a little lighter and less red
-function landRock(ctx, pale, lamps) {
+function landRock(ctx, pale, lamps, lampTop) {
   const { Fn, vec2, vec3, mix, positionWorld: P, normalWorld, normalize } = ctx.TSL, L = ctx.light;
-  return plain(ctx, Fn(() => { const k = L.skin(P, normalize(normalWorld), vec2(0, 0)), cut = mix(vec3(1), vec3(1.16, 1.26, 1.3), pale), alb = k.alb.mul(k.ao).mul(cut), c = L.lit(alb, k.N, P); return L.fog(lamps ? c.add(lamps.lampsOn(P, k.N, L.U).mul(alb)) : c, P); })());
+  return plain(ctx, Fn(() => { const k = L.skin(P, normalize(normalWorld), vec2(0, 0)), cut = mix(vec3(1), vec3(1.16, 1.26, 1.3), pale), alb = k.alb.mul(k.ao).mul(cut), c = L.lit(alb, k.N, P); return L.fog(lamps ? c.add(lamps.lampsOn(P, k.N, L.U).mul(alb).mul(lampTop ? ctx.TSL.smoothstep(lampTop[1], lampTop[0], P.y) : 1)) : c, P); })());
 }

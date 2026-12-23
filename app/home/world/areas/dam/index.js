@@ -24,7 +24,7 @@ export async function build(ctx, place, kit) {
   const ground = ctx.land.local(place), put = (o) => { group.add(o); return o; }, own = (o) => { owned.push(o); return o; }, rnd = rng(7), rest = pace(ctx.breathe);
   const W = (x, y, z) => { const [a, b] = toWorld(place, x, z); return [a, place.y + y, b]; };
   const lampsAt = [[78, 9, 92], [-52, 6, 96], [-52, 6, 150], [58, 8, 196], [0, 6, 60], [30, 6, 60]];
-  const S = kit.shadow({ center: W(0, 40, 60), radius: 285, size: 2048, lamps: lampsAt.map(([x, y, z]) => ({ at: W(x, y, z), power: 5, reach: 42 })).concat([-150, -52, 52, 150].map((x) => ({ at: W(x, 9, face(x, 9) + 34), colour: [1, 0.80, 0.56], power: 62, reach: 150 }))) });   // and four floods that wash the wall from its foot
+  const S = kit.shadow({ center: W(0, 40, 60), radius: 285, size: 2048, lamps: lampsAt.map(([x, y, z]) => ({ at: W(x, y, z), power: 5, reach: 42 })).concat([-150, -52, 52, 150].map((x) => ({ at: W(x, 9, face(x, 9) + 34), colour: [1, 0.80, 0.56], power: 62, reach: 150, land: 0.12 }))) });   // and four floods that wash the wall from its foot
   const [props, works] = await Promise.all([kit.load('dam/works.glb'), kit.load('farms/works.glb')]), stats = { tris: 0 }, add = (m, name, o = {}) => { stats.tris += m.tris; return put(kit.one(m.part(kit, name), { shadow: S, ...o })); };
   // the pool, and what its water does to the concrete round it: soaked under the jets and where they are thrown, a black line where it stands, lime over that
   const PX = 48, PZ = 28, pz = 118, SHELF = 5.2, WATER = -1.1, LAND = [[-11.2, 114], [11.2, 114]];

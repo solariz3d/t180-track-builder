@@ -41,7 +41,7 @@ export async function build(ctx, place, kit) {
       // two old yard lamps left turned to the rock between the vaults
       ...[-63, 183].map((x) => ({ at: [x, 3, FACE_Z + 22], colour: [1, 0.62, 0.32], power: 26, reach: 95 }))]) });
     for (const [n, list] of Object.entries(PLACES)) g.add(P.many(parts[n], list, { far: parts[n + '_far'], farAt: FAR_AT[n] || 60, tile: BIG.includes(n) ? 400 : 90, shadow: S, wear: n === 'inside' ? SHEET : DOOR.test(n) ? DOOR_WEAR : null }));
-    doors.on(g); face.light(S);
+    doors.on(g); face.light(S, place.y);
     P.inWorld(S.ground(ctx.land.at, kit.light, { step: 4 })); g.visible = false; group.add(g); await kit.ready(); return g; };
   return { group, far, near, footprints, tick: null, dispose, stats: { ...stats, draws: 140, bytes: 8.6e6 } };
 }
