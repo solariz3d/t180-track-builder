@@ -25,6 +25,8 @@ function lookOf({ tar, stones, noise }, { P, N, v, s, half: h, paved, end = null
   // 0 to 1 as x passes 0, over a pixel and a little
   const cut = (x, soft = 0.02) => { const w = fwidth(x).mul(0.8).add(soft); return smoothstep(w.negate(), w, x); };
   const big = nz(q.div(41)), mid = nz(q.div(7.3)), fine = nz(q.div(1.45)), near = smoothstep(90, 25, far);
+  // what bites the edges: two sizes with no common measure, turned off the grid, or a road running along the picture's repeat is pinched like a string of beads
+  const aslant = vec2(q.x.mul(0.79).add(q.y.mul(0.61)), q.y.mul(0.79).sub(q.x.mul(0.61))), gnaw = nz(aslant.div(31.7)).b.sub(0.5).mul(1.1).add(nz(aslant.yx.div(12.9).add(0.17)).a.sub(0.5).mul(0.55));
   const wind = vec2(q.x.mul(WIND[0]).add(q.y.mul(WIND[1])), q.y.mul(WIND[0]).sub(q.x.mul(WIND[1])));
   const G = stones.at(q, smoothstep(0.42, 0.58, mid.b)), heap = G.rgb.g.sub(1).mul(0.5).clamp(-0.4, 0.5);    // heap: which stones stand up, roughly their lightness
   // which way the road's middle lies, on the ground: from how v runs across the screen
@@ -33,14 +35,16 @@ function lookOf({ tar, stones, noise }, { P, N, v, s, half: h, paved, end = null
   // the wheels' two lines, wandering a little, and where two cars have passed each other
   const roam = nz(vec2(s.div(160), 0.31)).r.sub(0.5).mul(1.1), wheelAt = (c, w) => { const x = abs(v.sub(roam)).sub(c); return smoothstep(w, w * 0.25, abs(x)); };
   // sand lies in tongues down the wind, deepest at the sides, thinnest where the wheels go; its rim is ragged by the grain it lies on
-  const tongue = nz(vec2(wind.x.div(46), wind.y.div(13))).g.mul(0.62).add(nz(vec2(wind.x.div(11), wind.y.div(3.1)).add(0.4)).b.mul(0.38)), side = smoothstep(half.mul(0.5), half, av);
+  // a road may run square across the wind for kilometres, so nothing here may come round again soon: three sizes with no common measure, bent by a slow drift
+  const drift = nz(q.div(211)).a.mul(60).add(nz(q.div(83).add(0.6)).r.mul(17)), lie = wind.y.add(drift), run = wind.x.add(drift.mul(0.4));
+  const tongue = nz(vec2(run.div(163), lie.div(71))).g.mul(0.5).add(nz(vec2(run.div(59), lie.div(18.7)).add(0.4)).b.mul(0.32)).add(nz(vec2(run.div(13.3), lie.div(4.1)).add(0.7)).r.mul(0.18)), side = smoothstep(half.mul(0.5), half, av);
 
   if (paved) {
     const wheels = wheelAt(0.84, 0.5), T = tar.at(q, smoothstep(0.42, 0.58, mid.a));
     // the edge: bitten by the metre, crumbled by the hand
-    const bite = mid.r.sub(0.5).mul(0.75).add(fine.r.sub(0.5).mul(0.34)).sub(smoothstep(0.62, 0.72, big.b).mul(0.5)), e = half.sub(av).add(bite).sub(0.25);
+    const bite = gnaw.mul(0.8).add(fine.r.sub(0.5).mul(0.34)).sub(smoothstep(0.62, 0.72, big.b).mul(0.5)), e = half.sub(av).add(bite).sub(0.25);
     // where it goes to pieces: holes first, then islands, then nothing
-    const gone = end ? float(end).mul(1.25).sub(mid.g.mul(0.62).add(fine.g.mul(0.38))) : float(-1), pot = big.a.mul(0.5).add(mid.b.mul(0.5)).sub(0.79);
+    const gone = end ? float(end).mul(1.25).sub(mid.g.mul(0.62).add(fine.g.mul(0.38))) : float(-1), pot = big.a.mul(0.5).add(mid.b.mul(0.5)).sub(0.79).mul(3);
     const solid = max(max(e.negate(), gone), pot), whole = cut(solid.negate(), 0.012), lip = smoothstep(-0.09, 0.0, solid).mul(near.mul(0.7).add(0.1));
     // cracks across it every few lengths and down its middle, some sealed with a black line; whole squares cut out and laid again
     const line = (x, w) => { const f = fwidth(x).add(0.004); return smoothstep(f.add(w), f.mul(0.2).add(w * 0.4), abs(x)).mul(smoothstep(0.35, 0.05, f)); }, jag = fine.b.sub(0.5).mul(0.5).add(mid.g.sub(0.5).mul(1.5));
@@ -55,14 +59,14 @@ function lookOf({ tar, stones, noise }, { P, N, v, s, half: h, paved, end = null
     const depth = tongue.add(side.mul(0.17)).sub(wheels.mul(0.1)).add(end ? float(end).mul(0.22) : float(0)).sub(0.715), pits = T.rgb.g.sub(1).mul(-0.06), sand = cut(depth.add(pits).add(fine.g.sub(0.5).mul(0.05)), 0.012), dusty = smoothstep(-0.2, 0.0, depth).mul(0.42).add(0.08);
     c = mix(c, vec3(0.50, 0.315, 0.205).mul(mix(vec3(1), T.rgb, 0.45)), dusty); c = c.mul(float(1).sub(lip.mul(0.6)));
     // off the edge: the stones it was laid on, spilled out and thinning
-    const spill = cut(float(0.55).sub(max(e.negate(), gone.mul(2.2).max(pot.mul(6))).mul(0.75)).add(heap).add(mid.b.sub(0.5).mul(0.7)).sub(0.12), 0.05).mul(float(1).sub(cut(depth.add(0.03), 0.02)));
+    const spill = cut(float(0.55).sub(max(e.negate(), gone.mul(2.2).max(pot.mul(2))).mul(0.75)).add(heap).add(mid.b.sub(0.5).mul(0.7)).sub(0.12), 0.05).mul(float(1).sub(cut(depth.add(0.03), 0.02)));
     const base = vec3(0.40, 0.29, 0.215).mul(G.rgb);
     return { alb: mix(base, c, whole), N: tip(mix(G.slope.mul(0.9), T.slope.mul(0.7), whole).add(aside.mul(lip.mul(0.25)).mul(select(v.greaterThan(0), float(1), float(-1)))).mul(near.mul(0.8).add(0.2))), alpha: mix(spill, float(1).sub(sand), whole) };
   }
 
   // packed earth: two pale smooth ruts pressed into it, loose stones on the crown and thrown out along the sides, sand over all of it here and there
   const rut = wheelAt(0.86, 0.46), pass = wheelAt(mix(float(1.7), float(2.35), wide), 0.5).mul(smoothstep(0.4, 0.62, big.g)).mul(mix(float(0.4), float(0.75), wide)), worn = max(rut, pass);
-  const x = av.sub(half.mul(0.86)), berm = smoothstep(0.75, 0.1, abs(x)).mul(mid.r.mul(0.8).add(0.3)), e = half.sub(av).add(mid.r.sub(0.5).mul(1.5)).add(fine.r.sub(0.5).mul(0.5)).sub(end ? float(end).mul(half).mul(1.4) : float(0));
+  const x = av.sub(half.mul(0.86)), berm = smoothstep(0.75, 0.1, abs(x)).mul(mid.r.mul(0.8).add(0.3)), e = half.sub(av).add(gnaw.mul(1.2)).add(fine.r.sub(0.5).mul(0.5)).sub(end ? float(end).mul(half).mul(1.4) : float(0));
   const loose = cut(berm.mul(0.75).add(float(1).sub(worn).mul(0.28)).add(heap).add(mid.b.sub(0.5).mul(0.8)).sub(0.42), 0.06).mul(smoothstep(-0.7, 0.1, e)), press = max(worn.mul(0.95), smoothstep(0.1, 1.3, e).mul(0.7));
   const depth = tongue.add(side.mul(0.12)).sub(worn.mul(0.12)).sub(0.64), sand = cut(depth.add(fine.g.sub(0.5).mul(0.08)).add(heap.mul(-0.08)), 0.02).mul(0.92);
   const earth = mix(vec3(0.415, 0.255, 0.165), vec3(0.545, 0.365, 0.25), worn.mul(0.75).add(big.r.mul(0.25))).mul(mix(vec3(1), G.rgb, float(0.62).sub(worn.mul(0.34)))).mul(fine.b.sub(0.5).mul(0.16).add(1)), rock = vec3(0.43, 0.285, 0.195).mul(G.rgb);
