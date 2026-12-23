@@ -82,7 +82,8 @@ export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, ligh
   sm.colorNode = Fn(() => { const P = positionWorld, along = q0.y.mul(long), side = q0.x.sub(0.5).mul(2.6), half = Z.x.mul(0.5), e = max0(along.sub(half)).sub(max0(along.sub(half).sub(run))), past = along.sub(half).sub(e).div(half), body = length(vec2(side, past)), far = e.div(run.max(0.01));
     const holes = mx_noise_float(vec3(P.xz.mul(9), G.z.mul(50))).mul(0.5).add(mx_noise_float(vec3(P.xz.mul(23), 3)).mul(0.35)), soft = mix(float(0.12), float(0.5), far), edge = select(Z.w.greaterThan(0.5), body, body.add(holes.mul(0.75)));
     const k = smoothstep(float(1).add(soft.mul(0.4)), float(1).sub(soft), edge).mul(Z.z).mul(mix(float(1), float(0.6), far)).mul(smoothstep(0.01, 0.07, toSun.y)), under = smoothstep(0.75, 0.1, length(vec2(side, along.sub(half).div(half)))).mul(0.3).mul(Z.z);
-    const amb = C('oAmb').mul(0.9), all = C('oAmb').add(C('sunCol').mul(U.oSun).mul(toSun.y.max(0))), sun = shadeOf(P).x; return mix(vec3(1), amb.div(all.max(1e-4)), k.mul(sun).mul(nearK)).mul(float(1).sub(under.mul(nearK))); })();
+    const all = lit(vec3(1), vec3(0, 1, 0), P), amb = C('oAmb').mul(shadeOf(P).y).mul(0.95);   // the light left over the light there: under the rock or the building, where the sun is gone already, nothing is taken twice
+    return mix(vec3(1), amb.div(all.max(1e-4)).min(1), k.mul(nearK)).mul(float(1).sub(under.mul(nearK))); })();
   function max0(x) { return x.max(0); }
   const shade = new THREE.InstancedMesh(sheet, sm, total); shade.frustumCulled = false; shade.count = 1; shade.name = 'wild-shade'; shade.renderOrder = 1; group.add(shade);
 
