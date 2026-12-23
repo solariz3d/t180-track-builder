@@ -57,6 +57,12 @@ test('near, every triangle is drawn; far, as many as the rule leaves the nearest
   let was = 400; for (let z = 150; z < 1500; z += 1) { const n = drawn(eye(200, 0, z)); assert.ok(n <= was && was - n <= 8, `${was} to ${n} at ${z} m`); was = n; }   // fewer little by little: a metre further off takes at most one leaf in fifty
   im.onAfterRender(); assert.equal(im.geometry.drawRange.count, Infinity); });
 
+test('a mesh cut to the count for a distance shows, from there on out, all that the whole plant would: no leaf past the count has any size', () => {
+  const g = G.leafed(strip(120, false), { wood: 0 }), a = g.attributes.aLeafAt;
+  for (const at of [300, 640]) { const n = G.leavesAt(g, at); assert.ok(n > 0 && n < 120, `${n} of 120 at ${at} m`);
+    for (let i = n; i < 120; i++) for (const d of [at, at + 0.01, at * 1.5, at * 4]) assert.equal(T.sizeAt(d, a.getW(i * 3)), 0, `leaf ${i} at ${d} m`);
+    assert.ok(T.sizeAt(at, a.getW((n - 2) * 3)) > 0, 'and the count is not short: the last but one still has a size'); } });
+
 test('a tile is not culled while a grown leaf of it can still be in view', () => {
   const g = G.leafed(strip(40, false)), plain = new THREE.InstancedMesh(g, mat(), 1); plain.setMatrixAt(0, new THREE.Matrix4()); plain.computeBoundingSphere();
   assert.ok(G.manyLeafed(g, mat(), [new THREE.Matrix4()]).boundingSphere.radius >= plain.boundingSphere.radius + g.userData.reach * 3 - 1e-6); });
