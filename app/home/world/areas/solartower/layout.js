@@ -4,6 +4,7 @@
 //   SPOKES   the ways that run straight out from the power block: { a: bearing in the own frame, atan2(z, x), half: metres clear to either side, paved }
 //   RINGS    the round ways between the zones of mirrors: { r, half }
 //   BLOCK    the power block's pieces: { name: { x, z, yaw, w, d } }, all inside R_BLOCK
+//   LAMPS    the yard's lamps; headOf(lamp) where its light hangs
 //   mirrors()   [[x, z, yaw], ...]   every mirror's post; yaw turns its box away from the tower
 //   normalOf(x, z, toSun, out)   the way a mirror at x, z must face to throw that sun at the receiver
 export const R_BLOCK = 140, R_IN = 156, R_OUT = 1405, FENCE = 1446;
@@ -15,12 +16,17 @@ export const SPOKES = [{ a: 90 * D, half: 12, paved: true }, { a: 210 * D, half:
 export const RINGS = [{ r: 148, half: 5 }, { r: 545, half: 8 }, { r: 1425, half: 8 }];
 export const CLEAR = [{ x: 60, z: 420, r: 13 }, { x: 4, z: 1500, r: 16 }];   // spots kept open to stand in
 
-// w, d: the ground each piece takes, along its own x and z before it is turned. Hot salt comes down the tower to the hot tank, goes through the steam frame to the cold one and up again; the steam goes to
+// w, d: the ground each piece takes, along its own x and z before it is turned (rails: the hall's crane runs out over them). Hot salt comes down the tower to the hot tank, goes through the steam frame to the cold one and up again; the steam goes to
 // the hall, from the hall to the fans, and the current out to the yard behind
 export const BLOCK = {
-  hot: { x: -49, z: 31, yaw: 1.9, w: 42, d: 42 }, cold: { x: -53, z: -25, yaw: 1.2, w: 42, d: 42 }, steam: { x: -12, z: -46, yaw: 0, w: 30, d: 14 }, hall: { x: 34, z: -52, yaw: 0, w: 45, d: 27 },
-  cooling: { x: 84, z: -26, yaw: Math.PI / 2, w: 65, d: 26 }, switchyard: { x: 22, z: -97, yaw: 0, w: 60, d: 28 }, pond: { x: -66, z: -84, yaw: 0.72, w: 32, d: 20, h: 1.1 }, hut: { x: 50, z: 50, yaw: -0.8, w: 9, d: 7 },
+  hot: { x: -49, z: 31, yaw: 1.9, w: 42, d: 42 }, cold: { x: -53, z: -25, yaw: 1.2, w: 42, d: 42 }, steam: { x: -14, z: -46, yaw: 0, w: 30, d: 14 }, hall: { x: 33, z: -52, yaw: 0, w: 45, d: 27 }, rails: { x: 64, z: -52, yaw: 0, w: 18, d: 27 },
+  cooling: { x: 90, z: -26, yaw: Math.PI / 2, w: 65, d: 26 }, switchyard: { x: 22, z: -97, yaw: 0, w: 60, d: 28 }, pond: { x: -66, z: -84, yaw: 0.72, w: 32, d: 20, h: 1.1 }, hut: { x: 50, z: 50, yaw: -0.8, w: 9, d: 7 },
 };
+// the yard's lamps: posts round the loop and down the way in, each with its arm toward its own +z
+export const LAMP = { y: 7.7, arm: 1.15 };
+export const LAMPS = (() => { const out = []; for (let i = 0; i < 14; i++) { const a = (i + 0.5) / 14 * 2 * Math.PI, r = R_BLOCK - 16.5; if (Math.abs(Math.cos(a) * r) < 9 && Math.sin(a) > 0) continue; out.push({ x: r * Math.cos(a), z: r * Math.sin(a), yaw: -a - Math.PI / 2 }); }
+  for (const [x, z] of [[6.2, 38], [-6.2, 72], [6.2, 106], [-27, 46], [24, -31], [-28, -62], [56, 30]]) out.push({ x, z, yaw: x > 0 ? -Math.PI / 2 : Math.PI / 2 }); return out; })();
+export const headOf = (l) => [l.x + LAMP.arm * Math.sin(l.yaw), LAMP.y, l.z + LAMP.arm * Math.cos(l.yaw)];
 export const gapTo = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 // metres from a point to the nearest open way's edge (negative: on it)

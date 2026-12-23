@@ -32,7 +32,7 @@ export function makeField({ ctx, kit, shapes, places }) {
       let back = vec3(0.30, 0.30, 0.29); if (plain) { const x = abs(p.x), bars = smoothstep(0.24, 0.08, abs(x.sub(3.7))).add(smoothstep(0.24, 0.08, abs(x.sub(2.2)))).add(smoothstep(0.24, 0.08, x)).add(smoothstep(0.45, 0.25, abs(p.y)).mul(1.3)).min(1); back = mix(vec3(0.135, 0.13, 0.125), vec3(0.42, 0.42, 0.40), bars); }
       return light.fog(select(normalGeometry.z.greaterThan(0.5), glass(N, P, p.xy, float(instanceIndex)), light.lit(back, N, P)), P); })();
     return m; };
-  const glassMat = mirror(false), slabMat = mirror(true), frame = { painted: { tint: [0.78, 0.8, 0.8], metal: 0.45, rust: 0.12, dust: 0.3, low: [0, 0], streak: 0.1 } }, foot = { painted: { tint: [0.8, 0.8, 0.78], metal: 0.35, rust: 0.2, low: [0.9, 0.6] } };
+  const glassMat = mirror(false), slabMat = mirror(true), frame = { painted: { tint: [0.78, 0.8, 0.8], metal: 0.45, rust: 0, dust: 0.3, low: [0, 0], streak: 0.1 } }, foot = { painted: { tint: [0.8, 0.8, 0.78], metal: 0.35, rust: 0.04, streak: 0.45, low: [0.9, 0.6] } };
   const dress = (wear, far) => (name) => (name === 'mirror' ? glassMat : kit.surface(name, { ...wear[name], ...(far ? { far: true } : {}) }));
   const slab = new THREE.BoxGeometry(MIRROR.w, MIRROR.h, 0.2).translate(0, 0, 0.52); geos.push(slab);
 
@@ -52,11 +52,11 @@ export function makeField({ ctx, kit, shapes, places }) {
     l.position.set(c[0], 0, c[1]); near.add(l); tiles.push({ c, heads, from: order.length, count: list.length }); order.push(...list); }
 
   // ---- the shade on the ground: each mirror laid flat along the sun. It never overlaps itself (the same height everywhere, and only the first is kept) ----
-  const uS = uniform(new THREE.Vector3(0, 1, 0)), uShade = uniform(0), sheet = new THREE.PlaneGeometry(MIRROR.w, MIRROR.h).translate(0, 0, 0.6), sm = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: true }); geos.push(sheet); mats.push(sm);
+  const uS = uniform(new THREE.Vector3(0, 1, 0)), uShade = uniform(0), sheet = new THREE.PlaneGeometry(MIRROR.w, MIRROR.h).translate(0, 0, 0.6), sm = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); geos.push(sheet); mats.push(sm);
   sm.name = 'heliostat-shade'; sm.setupEnvironment = () => null; sm.depthFunc = THREE.LessDepth; const away = (p) => length(p.sub(vec3(uEye))), uEye = uniform(new THREE.Vector3());
   sm.positionNode = Fn(() => { const p = positionLocal, f = p.sub(uS.mul(p.y.div(uS.y.max(0.05)))), d = away(f); return vec3(f.x, d.mul(0.0012).min(2.4).add(0.04), f.z); })();
-  sm.colorNode = Fn(() => light.fog(C('oAmb').mul(vec3(0.62, 0.36, 0.215)).mul(0.8), positionWorld))();
-  sm.opacityNode = Fn(() => light.sunAt(positionWorld).mul(uShade).mul(0.93))();
+  // what the ground keeps when its sun is taken: its sky light over all its light. Laid on by multiplying, so the ground's own grain stays
+  sm.colorNode = Fn(() => { const P = positionWorld, amb = C('oAmb').mul(0.85), all = C('oAmb').add(C('sunCol').mul(U.oSun).mul(toSun.y.max(0))); return mix(vec3(1), amb.div(all.max(1e-4)), light.sunAt(P).mul(uShade).mul(float(1).sub(light.haze(P)))); })();
   const shade = new THREE.InstancedMesh(sheet, sm, n); shade.instanceMatrix = all.instanceMatrix; shade.frustumCulled = false; shade.name = 'heliostats-shade'; shade.renderOrder = 1;
 
   // dry grass where the wash water runs off the glass

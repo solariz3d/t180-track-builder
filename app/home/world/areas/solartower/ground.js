@@ -30,12 +30,12 @@ export function makeGround({ ctx, kit, shadow }) {
   // ---- the power block's floor, real surfaces with the place's own shadow on them; raised as one with distance ----
   const floor = new THREE.Group(); floor.name = 'solartower-floor'; group.add(floor);
   const disc = (r0, r1, y, name, o, seg = 128) => { const g = keep(geo(new THREE.RingGeometry(r0, r1, seg, Math.max(1, Math.round((r1 - r0) / 12))).rotateX(-Math.PI / 2), { box: true })), m = new THREE.Mesh(g, kit.surface(name, { shadow, ...o })); m.position.y = y; floor.add(m); return m; };
-  for (const [a, b] of [[0, R_BLOCK - 14], [R_BLOCK - 6, R_BLOCK + 5]]) disc(a, b, 0.04, 'gravel', { tint: [1.12, 1.1, 1.06] });
+  for (const [a, b] of [[0, R_BLOCK - 14], [R_BLOCK - 6, R_BLOCK + 5]]) disc(a, b, 0.04, 'gravel', { tint: [1.0, 1.14, 1.34], dust: 0.15 });
   disc(0, 24, 0.3, 'concrete', { low: [0, 0], dust: 0.6 });
   const rim = new THREE.Mesh(keep(geo(new THREE.CylinderGeometry(24, 24, 0.3, 128, 1, true).translate(0, 0.15, 0), { box: true })), kit.surface('concrete', { shadow, low: [0, 0] })); floor.add(rim);
-  const road = (w, x, z0, z1, y = 0.17) => { const g = keep(geo(new THREE.PlaneGeometry(w, z1 - z0, 2, Math.ceil((z1 - z0) / 40)).rotateX(-Math.PI / 2).translate(x, 0, (z0 + z1) / 2), { box: true })), m = new THREE.Mesh(g, kit.surface('asphalt', { shadow, dust: 0.75, tint: [1.5, 1.45, 1.35] })); m.position.y = y; floor.add(m); };
+  const road = (w, x, z0, z1, y = 0.17) => { const g = keep(geo(new THREE.PlaneGeometry(w, z1 - z0, 2, Math.ceil((z1 - z0) / 40)).rotateX(-Math.PI / 2).translate(x, 0, (z0 + z1) / 2), { box: true })), m = new THREE.Mesh(g, kit.surface('asphalt', { shadow, dust: 0.06, tint: [1.7, 1.6, 1.45] })); m.position.y = y; floor.add(m); };
   road(8, 0, 23, 1452);
-  const loop = disc(R_BLOCK - 14, R_BLOCK - 6, 0.1, 'asphalt', { dust: 0.75, tint: [1.5, 1.45, 1.35] }); loop.name = 'solartower-loop';
+  const loop = disc(R_BLOCK - 14, R_BLOCK - 6, 0.1, 'asphalt', { dust: 0.06, tint: [1.7, 1.6, 1.45] }); loop.name = 'solartower-loop';
 
   const tick = (eye) => { const d = eye.length(); floor.position.y = Math.min(2.4, d * 0.0012); };
   return { group, tick, dispose: () => own.forEach((x) => x.dispose()) };

@@ -1,8 +1,15 @@
 {
   "area": "solartower",
-  "caps": {"fileBytes":5000000,"videoBytes":5000000},
+  "caps": {"fileBytes":6000000,"videoBytes":6000000},
   "files": [
     {"file":"heliostat.glb","source":"tools/blender/solartower/","licence":"own","author":"T-180"},
-    {"file":"tower.glb","source":"tools/blender/solartower/","licence":"own","author":"T-180"}
+    {"file":"tower.glb","source":"tools/blender/solartower/","licence":"own","author":"T-180"},
+    {"file":"tank.glb","source":"tools/blender/solartower/","licence":"own","author":"T-180"},
+    {"file":"hall.glb","source":"tools/blender/solartower/","licence":"own","author":"T-180"},
+    {"file":"cooling.glb","source":"tools/blender/solartower/","licence":"own","author":"T-180"},
+    {"file":"cooling.json","source":"tools/blender/solartower/","licence":"own","author":"T-180"},
+    {"file":"steam.glb","source":"tools/blender/solartower/","licence":"own","author":"T-180"},
+    {"file":"smalls.glb","source":"tools/blender/solartower/","licence":"own","author":"T-180"},
+    {"file":"yard.glb","source":"tools/blender/solartower/","licence":"own","author":"T-180"}
   ]
 }
