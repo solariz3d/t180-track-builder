@@ -53,7 +53,7 @@ export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, ligh
     { name: 'bursage', rows: at.bursage, mat: green, far: scrubShape('bursage', R, 5), near: [0, 1, 2].map(() => scrubShape('bursage', R, 30)), sink: 0.03, shade: 0.85 },
     { name: 'grass', rows: at.grass, mat: green, far: scrubShape('grass', R, 3), near: [0, 1].map(() => scrubShape('grass', R, 8)), sink: 0.02, shade: 0.4 },
     { name: 'joshua', rows: at.joshua, mat: green, far: joshuaShape(R, false), near: null, sink: 0.05, shade: 0.75, thin: 0.55 },
-    { name: 'stone', rows: [...at.boulder, ...at.rubble.map((r) => ({ ...r, deep: true }))], mat: stone, far: rockShape(R, 3), near: [0, 1, 2, 3].map(() => rockShape(R, 11)), sink: 0, shade: 1 },
+    { name: 'stone', rows: [...at.boulder, ...at.rubble.map((r) => ({ ...r, deep: true }))], mat: stone, far: rockShape(R, 2), near: [0, 1, 2, 3].map(() => rockShape(R, 9)), sink: 0, shade: 1 },
     { name: 'pebble', rows: at.pebble, mat: stone, far: null, near: [0, 1].map(() => rockShape(R, 3)), sink: 0, shade: 0.9 },
   ];
   // a near tree and its far one must be the same tree, so each is grown twice from one seed
