@@ -2,13 +2,15 @@
 // found; on the left the new homes, cast from the same sand, planted, facing the winter sun. Between them a gap 14 m wide, and behind the homes a way as wide
 // and 9 m high under the rock: room for a road, which is somebody else's to draw. No way leads into the old village.
 // What build() is given and what it returns: ../index.js. Where it stands and why: ../plan.js. Rock and light: ../cave/rock.js. Dress: ../cave/wear.js.
-import { makeShell, makeBack, makeFloor, roomLight, noise3 } from '../cave/rock.js';
+import { makeShell, makeBack, makeFloor, makeBench, roomLight, noise3 } from '../cave/rock.js';
+import { openStone } from '../cave/stone.js';
+import { makeLip } from '../cave/lip.js';
 import { outfit, makers } from '../cave/wear.js';
 import { makeSurfaces } from '../../kit/surface.js';
 import { geo, partOf } from '../../kit/index.js';
 
 const DEPTH = 45, DIM = 0.25, ASSETS = new URL('../../assets/cliffs/', import.meta.url);
-const VILLAGE = { x: 49, z: -37 };   // its own origin: the middle of its back edge
+const VILLAGE = { x: 49, y: 3.8, z: -37 };   // its own origin: the middle of its back edge. It stands on a bench of rock, clear of the ledge that hid it from the road
 
 // THE NEW HOMES. Two tiers on the ledge, then a row of walls 9.4 m high with nothing but shade between them, and on those walls the upper tiers, each set back
 // from the one below so its roof is the next one's garden. col: [x, tiers in front, tiers above, kinds]
@@ -46,11 +48,13 @@ export async function build(ctx, place, kit) {
   const soot = (x, y, z) => (x > 6 && z < -22 && y > 5 && y < 26 ? Math.max(0, 0.75 - y / 34 - Math.abs(noise3(x * 0.11, 2, 7)) * 0.7) : 0);
   const dark = (x, y, z, n) => Math.max(0.6 * Math.max(0, n(x * 0.15, y * 0.012, z * 0.15) - 0.15), soot(x, y, z), Math.abs(x + 4 - 2 * n(1, y * 0.09, 3)) < 2.2 && z < -30 ? 0.9 : 0);
   const pale = { at: (x, y, z) => (y > 9 ? 0.45 + 0.5 * noise3(x * 0.05, y * 0.05, z * 0.05) : 0.1) };   // under the brow no rain comes: clean, pale rock where slabs fell
-  const shell = makeShell(THREE, { mouth, depth: DEPTH, na: 190, nd: 56, fresh: pale, dark, seed: 23, lean: 11 }), back = makeBack(THREE, { mouth, depth: DEPTH, fresh: pale, dark, seed: 31, cell: 1.5 }); await ctx.breathe();
+  const shell = makeShell(THREE, { mouth, depth: DEPTH, na: 290, nd: 62, fresh: pale, dark, seed: 23, lean: 11 }), back = makeBack(THREE, { mouth, depth: DEPTH, fresh: pale, dark, seed: 31, cell: 1.5 }); await ctx.breathe();
   const floor = makeFloor(THREE, { mouth, depth: DEPTH, relief: 0.18, scree: 2.2, front: 14, seed: 12, worn: null });
-  const look = { shadow: L, wear: 0.7, wearCol: [0.72, 0.4, 0.24], stain: 'water', low: [1.6, 0.4], dust: 0.5, streak: 0.3, relief: 0.34, scale: 3.2 };
+  const stone = await openStone({ ctx, kit, mouth, lean: 0.06 }), rockM = stone.material({ L }), rock2 = stone.material({ L, twoSided: true }); own.push(stone);
+  const lip = makeLip(THREE, { place, faceAt: (x, z) => { const q = toW([x, 0, z]); return ctx.land.at(q.x, q.z) - place.y; }, dark, seed: 41, reach: 8, swell: 2.2, fold: 10 }); await ctx.breathe();
   const add = (g, mat, name) => { const m = new THREE.Mesh(dimmed(g), mat); m.name = name; m.userData.noShadow = true; group.add(m); return m; };
-  add(shell.geometry, kit.surface('sandstone', { ...look, twoSided: true }), 'cliffs-rock'); add(back, kit.surface('sandstone', look), 'cliffs-back'); add(floor.geometry, kit.surface('sand', { shadow: L, tint: [0.955, 0.84, 0.745] }), 'cliffs-floor');
+  add(shell.geometry, rock2, 'cliffs-rock'); add(back, rockM, 'cliffs-back'); add(lip, rock2, 'cliffs-lip'); add(floor.geometry, kit.surface('sand', { shadow: L, tint: [0.955, 0.84, 0.745] }), 'cliffs-floor');
+  { const b = makeBench(THREE, { line: [[-1.5, -45], [-1.8, -30], [-1.6, -17], [1.5, -11.5], [10, -10.2], [24, -9.4], [38, -10.6], [52, -9.2], [66, -10.4], [80, -9.6], [92, -10.8], [104, -10]], back: -46, h: VILLAGE.y - 0.1 }); add(b.face, rock2, 'cliffs-bench'); add(b.top, kit.surface('sand', { shadow: L, tint: [0.9, 0.78, 0.69] }), 'cliffs-bench-top'); }
 
   // ---- the shapes ----
   const cast = { as: 'concrete', tint: [1.34, 1.08, 0.94], streak: 0.45, stain: 'water', dust: 0.4 };
@@ -82,7 +86,7 @@ export async function build(ctx, place, kit) {
   }
   await ctx.breathe();
   if (V.village_1) {
-    for (let k = 1; k <= 5; k++) put(O.one(V[`village_${k}`], { at: [VILLAGE.x, 0.3, VILLAGE.z], far: V[`village_${k}_far`], farAt: 330 }));
+    for (let k = 1; k <= 5; k++) put(O.one(V[`village_${k}`], { at: [VILLAGE.x, VILLAGE.y, VILLAGE.z], far: V[`village_${k}_far`], farAt: 330 }));
     if (V.slab_a) put(O.many(V.slab_a, [{ x: -3, y: -0.4, z: -33, yaw: 0.6 }, { x: 98, y: -0.5, z: 1, yaw: 2.1, scale: 1.2 }, { x: -99, y: -0.6, z: 0.5, yaw: 0.9, scale: 1.3 }, { x: -101, y: 2, z: -2, yaw: 2.6, scale: 1 }, { x: 88, y: -1.5, z: 11, yaw: 4, scale: 0.9 }]));
     if (V.slab_b) put(O.many(V.slab_b, [{ x: 3, y: -0.5, z: -38, yaw: 2.4, scale: 1.1 }, { x: 62, y: -1.6, z: 13, yaw: 1.2, scale: 0.8 }, { x: 30, y: -1.7, z: 14, yaw: 5.2, scale: 0.7 }]));
     if (V.rubble) put(O.many(V.rubble, Array.from({ length: 34 }, (_, i) => ({ x: 4 + i * 2.75, y: 0.12, z: -6 + 7 * Math.abs(noise3(i * 0.7, 3, 1)) + (i % 3) * 3, yaw: i * 1.7, scale: 0.7 + 0.6 * Math.abs(noise3(i, 8, 2)) }))));

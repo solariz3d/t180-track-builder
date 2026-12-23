@@ -7,6 +7,8 @@
 //
 // The hub cannot see this place, so nothing of it is loaded until someone comes within reach (near); until then the land's own bare room stands behind the mouth.
 import { makeShell, makeBack, makeFloor, makeShaft, roomLight, noise3 } from './rock.js';
+import { openStone } from './stone.js';
+import { makeLip } from './lip.js';
 import { DEPTH, WAY, CRAFT, MIRROR, HELIO, LAMPS, furnish } from './dig.js';
 
 export async function build(ctx, place, kit) {
@@ -36,9 +38,10 @@ export async function build(ctx, place, kit) {
     const shell = makeShell(THREE, { mouth, depth: DEPTH, fresh, dark, seed: 11 }); await ctx.breathe(); if (!ctx.alive()) return null;
     const floor = makeFloor(THREE, { mouth, depth: DEPTH, worn: (x, z, n) => { const ring = Math.abs(Math.hypot(x - WAY.x, (z - WAY.z) * WAY.a / WAY.b) - WAY.a), l = z > -14 ? Math.min(ring, Math.abs(x - 4)) : ring; return Math.max(0, 1 - Math.abs(l - 1.5) * 0.9) * (0.75 + 0.5 * n(x * 0.2, z * 0.2, 1)); } });
     const shaft = makeShaft(THREE, { shaft: sh, roofAt: shell.roofAt, land: (x, z) => { const q = toW([x, 0, z]); return ctx.land.at(q.x, q.z) - place.y; } }), back = makeBack(THREE, { mouth, depth: DEPTH, fresh, dark, seed: 4 });
-    const rockLook = { shadow: L, wear: 0.85, wearCol: [0.66, 0.34, 0.2], stain: 'water', low: [2.2, 0.5], dust: 0.55, streak: 0.35, relief: 0.32, scale: 3.4 };
+    const stone = await openStone({ ctx, kit, mouth, lean: 0.085 }), rockM = stone.material({ L }), rock2 = stone.material({ L, twoSided: true }); own.push(stone); if (!ctx.alive()) return null;
+    const lip = makeLip(THREE, { place, faceAt: (x, z) => { const q = toW([x, 0, z]); return ctx.land.at(q.x, q.z) - place.y; }, dark, seed: 17, reach: 7, swell: 1.9, fold: 12 }); await ctx.breathe();
     const add = (geo, mat, name) => { const m = new THREE.Mesh(dimmed(geo), mat); m.name = name; m.userData.noShadow = true; g.add(m); return m; };
-    add(shell.geometry, kit.surface('sandstone', { ...rockLook, twoSided: true }), 'cave-rock'); add(back, kit.surface('sandstone', rockLook), 'cave-back'); add(shaft, kit.surface('sandstone', { ...rockLook, twoSided: true }), 'cave-hole'); add(floor.geometry, kit.surface('gravel', { shadow: L, stain: 'water', tint: [1.05, 0.86, 0.74], scale: 1.4 }), 'cave-floor');
+    add(shell.geometry, rock2, 'cave-rock'); add(back, rockM, 'cave-back'); add(shaft, rock2, 'cave-hole'); add(lip, rock2, 'cave-lip'); add(floor.geometry, kit.surface('gravel', { shadow: L, stain: 'water', tint: [1.05, 0.86, 0.74], scale: 1.4 }), 'cave-floor');
     ctx.rooms.cave.visible = false;
 
     const D = await furnish({ ctx, kit, g, L, S, DIM, place, h, floor, shell, own, beamPower: beam, toW }); if (!D || !ctx.alive()) return null;
