@@ -22,8 +22,11 @@ test('a rev asked of an engine that is off does nothing', () => { const E = revs
 test('revs that make no sense are refused', () => { assert.throws(() => revs({ idle: 0, top: 9000 }), /idle/); assert.throws(() => revs({ idle: 3000, top: 2000 }), /top/); });
 
 test('a layer sounds inside its box, not outside, and its pitch follows the revs', () => {
-  const L = { sample: 0, over: 'rpms', from: 2000, to: 4000, gainDb: 0, root: 3000, curves: [{ over: 'throttle', points: [[0, 0.5], [1, 1]] }] }, at = (rpms, throttle = 1) => layerAt(L, { rpms, throttle });
+  const L = { sample: 0, over: 'rpms', from: 2000, to: 4000, gainDb: 0, semitones: 0, pitch: [], bus: [], pick: null, root: 3000, curves: [{ over: 'throttle', points: [[0, 0.5], [1, 1]] }] }, at = (rpms, throttle = 1) => layerAt(L, { rpms, throttle });
   assert.deepEqual(at(3000), { gain: 1, rate: 1 }); assert.equal(at(3000, 0).gain, 0.5); assert.equal(at(3900).rate, 1.3); assert.equal(at(1500).gain, 0); assert.equal(at(4500).gain, 0); assert.equal(layerAt({ ...L, over: 'unknown' }, { rpms: 3000 }).gain, 0);
+  // the foot's own curve stands on the layer's group: one that is for a lifted foot is not heard with it down
+  const lifted = { ...L, curves: [], bus: [{ over: 'throttle', points: [[0, 1], [1, 0]] }] }; assert.equal(layerAt(lifted, { rpms: 3000, throttle: 1 }).gain, 0); assert.equal(layerAt(lifted, { rpms: 3000, throttle: 0 }).gain, 1);
+  assert.equal(layerAt({ ...L, semitones: -12 }, { rpms: 3000, throttle: 1 }).rate, 0.5);
   let most = 0; for (let r = 1000, was = 0; r < 5000; r += 5) { const g = at(r).gain; most = Math.max(most, Math.abs(g - was)); was = g; } assert.ok(most < 0.2, `a gate of ${most}`); });
 test('a curve is straight between its points and flat outside them', () => { const p = [[0, 0], [10, 1]]; assert.equal(curveAt(p, -5), 0); assert.equal(curveAt(p, 5), 0.5); assert.equal(curveAt(p, 50), 1); assert.equal(curveAt([], 3), 1); });
 

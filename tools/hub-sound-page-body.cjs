@@ -1,0 +1,96 @@
+// hub-sound-page-body.cjs: the page hub-sound-page.cjs fills in, as it stands (text in a comment, so nothing in it needs escaping). It must hold no end of a comment.
+module.exports = (() => {/*
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>The hub, to listen to</title><link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; } * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #14110f; color: #e9e2da; font: 16px/1.45 system-ui, sans-serif; display: grid; grid-template-columns: minmax(280px, 340px) 1fr; }
+  aside { padding: 24px; display: flex; flex-direction: column; gap: 14px; } h1 { font-size: 20px; font-weight: 600; margin: 0; } p { margin: 0; color: #b8aca0; }
+  button { font: inherit; color: inherit; background: #2a2420; border: 1px solid #4a4038; border-radius: 8px; padding: 11px 14px; cursor: pointer; text-align: left; } button:hover:enabled { background: #372f29; } button:disabled { opacity: .4; cursor: default; }
+  button:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid #f0a35c; outline-offset: 2px; } #on { background: #b9582a; border-color: #d87a47; font-weight: 600; } .row { display: flex; gap: 8px; } .row button { flex: 1; text-align: center; }
+  label { display: block; } input[type=range] { width: 100%; accent-color: #d87a47; } canvas { width: 100%; height: 100vh; display: block; touch-action: none; } #say { min-height: 3em; }
+  @media (max-width: 760px) { body { grid-template-columns: 1fr; } canvas { height: 70vh; } }
+</style></head><body>
+<aside>
+  <h1>The hub, to listen to</h1>
+  <p>Headphones work best. Nothing sounds until you press this.</p>
+  <button id="on">Turn the sound on</button>
+  <label>Volume <input id="vol" type="range" min="0" max="100" value="35"></label>
+  <div class="row"><button id="start" disabled>Start the car</button><button id="off" disabled>Switch it off</button></div>
+  <button id="rev" disabled>Rev it (hold for longer)</button>
+  <div class="row"><button id="music" disabled>Music: on</button><button id="echo" disabled>Echo: on</button></div>
+  <button id="walk" disabled>Walk me round: ring, spiral, roof, outside</button>
+  <p>Or drag yourself on the plan. W, A, S, D walk, the left and right arrows turn. Click a place to jump there.</p>
+  <p id="say" role="status"></p>
+</aside>
+<canvas id="plan" tabindex="0" aria-label="Plan of the hub, seen from above"></canvas>
+<script type="module">
+//THE FILES//
+//THE DATA//
+const { hubSizes, GATE_A } = M['sizes.js'], { placeAt } = M['places.js'], { makeEngine } = M['engine.js'], { makeSoundscape } = M['sources.js'], S = hubSizes(DATA.cars), $ = (id) => document.getElementById(id);
+const open = ({ rate, chans, b64 }) => { const s = atob(b64), n = s.length / 2 / chans, out = Array.from({ length: chans }, () => new Float32Array(n)); for (let i = 0, k = 0; i < n; i++) for (let c = 0; c < chans; c++, k += 2) { const v = s.charCodeAt(k) | s.charCodeAt(k + 1) << 8; out[c][i] = (v > 32767 ? v - 65536 : v) / 32768; } return { freq: rate, chans: out }; };
+const at = (a, r, y) => [r * Math.cos(a), y, r * Math.sin(a)], EAR = 1.7;
+// the car in its bay at the gate, its exhaust outward; a speaker on the two outer columns to each side of it, both turned to the car
+const carAt = at(S.bays[0], S.rr + 2.4, 0.6), carOut = [Math.cos(S.bays[0]), 0, Math.sin(S.bays[0])];
+const outer = S.columns.filter((c) => c.ring === 'outer').map((c) => ({ ...c, d: Math.atan2(Math.sin(c.a - S.bays[0]), Math.cos(c.a - S.bays[0])) })), pick = (side) => outer.filter((c) => c.d * side > 0.3).sort((a, b) => Math.abs(a.d) - Math.abs(b.d))[0] || outer[side > 0 ? 0 : outer.length - 1];
+const speakers = [pick(-1), pick(1)].map((c) => { const p = at(c.a, c.r - 0.9, 3.4), to = at(S.bays[0], S.rr - 6, 1.5); return { at: p, forward: [to[0] - p[0], to[1] - p[1], to[2] - p[2]] }; });
+
+// ---- the one graph, for the ears and for the measuring alike ----
+async function build(ctx, { random } = {}) {
+  const url = URL.createObjectURL(new Blob([DATA.echo], { type: 'text/javascript' })); try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+  const echo = new AudioWorkletNode(ctx, 'hub-echo', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }), scape = makeSoundscape(ctx, S, { placeAt, echo }), pcm = DATA.car.pcm.map(open);
+  // the bank's own engine event names no starter; the sample used is one its turbine carries, and whether it belongs here is for the ear
+  const engine = makeEngine(ctx, { layers: DATA.car.layers, pcm: (i) => pcm[i], range: DATA.car.range, starter: DATA.car.starters.length ? DATA.car.starters.at(-1) : null, stop: null, ...(random ? { random } : {}) });
+  scape.add({ at: carAt, forward: carOut, out: engine.out, reach: 5 });
+  const t = open(DATA.track), b = ctx.createBuffer(1, t.chans[0].length, t.freq), src = ctx.createBufferSource(), music = ctx.createGain(); b.copyToChannel(t.chans[0], 0); src.buffer = b; src.loop = true; music.gain.value = 0.5; src.connect(music); src.start();
+  for (const p of speakers) scape.add({ ...p, out: music, reach: 4, box: true });
+  return { scape, engine, music, echo };
+}
+
+// ---- a walk: from between the speakers past the car, to the spiral's foot, up it, over the roof and out on to the sand ----
+const WALK = (() => { const p = [], g = S.bays[0], P = S.spiral, add = (x, y, z) => p.push([x, y + EAR, z]);
+  for (let k = 0; k <= 60; k++) add(...at(g - 0.7 + 1.0 * k / 60, S.rr - 7.5, 0)); const a1 = Math.atan2(p.at(-1)[2], p.at(-1)[0]), turnTo = P.a0 + 2 * Math.PI * Math.ceil((a1 - P.a0) / (2 * Math.PI));
+  for (let k = 1; k <= 60; k++) { const u = k / 60; add(...at(a1 + (turnTo - a1) * u, S.rr - 7.5 + (P.rc - S.rr + 7.5) * u, 0)); }
+  for (let k = 1; k <= 200; k++) { const s = P.turn * k / 200; add(...at(turnTo + s / P.rc, P.rc, P.y(s))); } const a2 = turnTo + 2 * Math.PI;
+  for (let k = 1; k <= 80; k++) add(...at(a2 + 0.6 * k / 80, P.rc + (S.edgeR - 3 - P.rc) * k / 80, S.deckY)); const a3 = a2 + 0.6, r3 = S.edgeR - 3;
+  for (let k = 1; k <= 60; k++) { const u = k / 60; add(...at(a3, r3 + (S.lower.r1 + 45 - r3) * u, S.deckY * Math.max(0, 1 - Math.max(0, u - 0.15) / 0.3))); }
+  const L = [0]; for (let i = 1; i < p.length; i++) L.push(L[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1], p[i][2] - p[i - 1][2]));
+  const spot = (m) => { let i = 1; while (i < L.length - 1 && L[i] < m) i++; const u = Math.min(1, Math.max(0, (m - L[i - 1]) / (L[i] - L[i - 1] || 1))), a = p[i - 1], b = p[i]; return a.map((v, k) => v + (b[k] - v) * u); };
+  return { length: L.at(-1), pose: (m) => { const a = spot(m), b = spot(m + 1.5), c = spot(m - 1.5), f = [b[0] - c[0], 0, b[2] - c[2]], l = Math.hypot(f[0], f[2]) || 1; return { at: a, forward: [f[0] / l, 0, f[2] / l] }; } }; })();
+
+// ---- for the measuring: the same graph worked out into numbers, no loudspeaker touched. poseOf(t) and todo are given as text by whoever measures ----
+window.__hub = { S, carAt, speakers, WALK, placeAt, build, DATA, render: async ({ seconds, rate = 48000, step = 1 / 30, poseOf, todo = () => {}, solo = null }) => {
+  const ctx = new OfflineAudioContext(2, Math.round(seconds * rate), rate); let s = 5; const G = await build(ctx, { random: () => (s = (s * 16807) % 2147483647) / 2147483647 }); if (solo === 'car') G.music.gain.value = 0; if (solo === 'music') G.engine.out.gain.value = 0; todo(G, ctx);
+  const trace = G.engine.trace(); G.scape.volume(1); G.scape.listen(poseOf(0), 0); G.engine.pump(0.2); let page = 0, n = 0;
+  for (let t = step; t < seconds; t += step) ctx.suspend(t).then(() => { const t0 = performance.now(); G.scape.listen(poseOf(ctx.currentTime)); G.engine.pump(ctx.currentTime + 0.14); page += performance.now() - t0; n++; ctx.resume(); });
+  await new Promise((r) => setTimeout(r, 50)); const t0 = performance.now(), b = await ctx.startRendering(); return { left: b.getChannelData(0), right: b.getChannelData(1), rate, trace, worked: (performance.now() - t0) / 1000, pageMs: page / n }; } };
+
+// ---- the page ----
+let ctx = null, G = null, me = { ...WALK.pose(0) }, going = null, musicOn = true, echoOn = true; const keys = new Set(), say = (t) => { $('say').textContent = t; };
+const where = () => { const r = Math.hypot(me.at[0], me.at[2]), y = me.at[1] - EAR; return y > S.ceil - 1 ? 'on the roof' : r > S.lower.r1 ? 'outside' : y > 0.6 ? 'on the spiral' : r < S.openR ? 'under the opening' : 'in the ring'; };
+$('on').onclick = async () => { $('on').disabled = true; try { ctx = new AudioContext(); G = await build(ctx); G.scape.volume($('vol').value / 100); G.scape.listen(me); G.engine.run(); await ctx.resume(); $('on').textContent = 'The sound is on'; for (const id of ['start', 'off', 'rev', 'music', 'echo', 'walk']) $(id).disabled = false; say('The music plays from two speakers, marked on the plan.'); } catch (e) { $('on').disabled = false; say('The sound did not start: ' + e.message); } };
+$('vol').oninput = () => { if (G) G.scape.volume($('vol').value / 100); };
+$('start').onclick = () => G.engine.start(); $('off').onclick = () => G.engine.off();
+{ let t0 = 0; const down = () => { t0 = performance.now(); G.engine.rev(0.85, 30); }, up = () => { if (!t0) return; const held = (performance.now() - t0) / 1000; t0 = 0; G.engine.rev(0.85, Math.max(0.02, 0.22 - held)); }; $('rev').onpointerdown = down; $('rev').onpointerup = $('rev').onpointerleave = up; $('rev').onkeydown = (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) down(); }; $('rev').onkeyup = up; }
+$('music').onclick = () => { musicOn = !musicOn; G.music.gain.setTargetAtTime(musicOn ? 0.5 : 0, ctx.currentTime, 0.05); $('music').textContent = 'Music: ' + (musicOn ? 'on' : 'off'); };
+$('echo').onclick = () => { echoOn = !echoOn; G.scape.echoed(echoOn); $('echo').textContent = 'Echo: ' + (echoOn ? 'on' : 'off'); };
+$('walk').onclick = () => { going = going === null ? 0 : null; $('walk').textContent = going === null ? 'Walk me round: ring, spiral, roof, outside' : 'Stop here'; };
+document.addEventListener('visibilitychange', () => { if (G) G.scape.quiet(document.hidden); });
+const plan = $('plan'), g = plan.getContext('2d'); let k = 1;
+const size = () => { const d = devicePixelRatio || 1; plan.width = plan.clientWidth * d; plan.height = plan.clientHeight * d; k = Math.min(plan.width, plan.height) / (2 * (S.lower.r1 + 50)); }; new ResizeObserver(size).observe(plan); size();
+const X = (x) => plan.width / 2 + x * k, Z = (z) => plan.height / 2 + z * k, back = (e) => { const b = plan.getBoundingClientRect(), d = plan.width / b.width; return [((e.clientX - b.left) * d - plan.width / 2) / k, ((e.clientY - b.top) * d - plan.height / 2) / k]; };
+const go = (x, z) => { me = { at: [x, me.at[1], z], forward: me.forward }; const r = Math.hypot(x, z); if (me.at[1] - EAR > 0.1 && (r > S.lower.r1 || me.at[1] - EAR < S.deckY - 0.1)) me.at[1] = EAR; }; let held = false;
+plan.onpointerdown = (e) => { held = true; plan.setPointerCapture(e.pointerId); if (going !== null) $('walk').click(); go(...back(e)); }; plan.onpointermove = (e) => { if (held) go(...back(e)); }; plan.onpointerup = plan.onpointercancel = () => { held = false; };
+addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; const c = e.key.toLowerCase(); if ('wasd'.includes(c) || c === 'arrowleft' || c === 'arrowright') { keys.add(c); if (going !== null) $('walk').click(); e.preventDefault(); } }); addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear());
+let last = performance.now(), said = '';
+const frame = (now) => { const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (going !== null) { going += dt * 5; me = WALK.pose(going); if (going >= WALK.length) $('walk').click(); }
+  else { const f = me.forward, turn = (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0), a = Math.atan2(f[2], f[0]) + turn * dt * 1.8, F = [Math.cos(a), 0, Math.sin(a)], w = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), s = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0); me = { at: me.at, forward: F }; if (w || s) go(me.at[0] + (F[0] * w - F[2] * s) * dt * 5, me.at[2] + (F[2] * w + F[0] * s) * dt * 5); }
+  if (G) { G.scape.listen(me); const w = `You are ${where()}.`; if (w !== said) { said = w; say(w); } }
+  const ring = (r, c, w = 1) => { g.beginPath(); g.arc(X(0), Z(0), r * k, 0, 2 * Math.PI); g.strokeStyle = c; g.lineWidth = w * (devicePixelRatio || 1); g.stroke(); }, dot = (x, z, r, c) => { g.beginPath(); g.arc(X(x), Z(z), r * k, 0, 2 * Math.PI); g.fillStyle = c; g.fill(); };
+  g.fillStyle = '#1b1613'; g.fillRect(0, 0, plan.width, plan.height); ring(S.lower.r1, '#6b5c4f', 2); ring(S.edge, '#4a4038'); ring(S.openR, '#6b5c4f'); ring(S.spiral.wallR, '#4a4038'); for (const c of S.columns) dot(c.x, c.z, 0.7, '#5d5045'); S.bays.forEach((a, i) => dot(...[S.rr * Math.cos(a), S.rr * Math.sin(a)], 1.6, i ? '#3b332d' : '#d87a47'));
+  for (const p of speakers) dot(p.at[0], p.at[2], 1.3, '#e8c27a'); g.fillStyle = '#e9e2da'; g.font = `${13 * (devicePixelRatio || 1)}px system-ui`; g.fillText('car', X(carAt[0]) + 10, Z(carAt[2])); for (const p of speakers) g.fillText('speaker', X(p.at[0]) + 10, Z(p.at[2]));
+  { const [x, , z] = me.at, f = me.forward, r = 3; g.beginPath(); g.moveTo(X(x + f[0] * r * 1.6), Z(z + f[2] * r * 1.6)); g.lineTo(X(x - f[0] * r - f[2] * r), Z(z - f[2] * r + f[0] * r)); g.lineTo(X(x - f[0] * r + f[2] * r), Z(z - f[2] * r - f[0] * r)); g.closePath(); g.fillStyle = '#fff'; g.fill(); }
+  requestAnimationFrame(frame); }; requestAnimationFrame(frame);
+</script></body></html>
+*/}).toString().replace(/\r\n/g, '\n').replace(/^[^\n]*\n/, '').replace(/\*\/\}$/, '');

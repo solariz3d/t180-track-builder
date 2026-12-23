@@ -11,6 +11,7 @@
 // WHAT KEEPS IT FROM SOUNDING LIKE A LOOP: every layer the bank names for these revs sounds at once, each from its own place in its sample; the throttle leads and the
 // revs follow with weight, up faster than down and a little under idle before they settle; and the idle never stands quite still.
 // All of it is written ahead on the sound's own clock (pump), so a slow frame of the picture is never heard.
+import { levelAt } from './recipe.js';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const STEP = 0.02, AHEAD = 0.14, EVERY = 45;   // s between two points of a curve; s written ahead; ms between two writings
 const CRANK = 0.9;                              // s the starter turns where there is no sample of one
@@ -45,12 +46,12 @@ export function curveAt(points, x) {
   for (let i = 1; i < n; i++) if (x <= points[i][0]) { const [a, p] = points[i - 1], [b, q] = points[i]; return p + (q - p) * (x - a) / Math.max(1e-9, b - a); }
   return points[n - 1][1];
 }
-// what the bank asks of one layer at these revs: how loud, and how fast its sample runs. The way in and out of its box is a short slope: a gate would be a click
+// what the bank asks of one layer at these revs: how loud (its own curves and its group's: the foot on the throttle is there), and how fast its sample runs. The way in and out of its box is a short slope: a gate would be a click
 export function layerAt(L, at) {
   const x = at[L.over]; if (!Number.isFinite(x)) return { gain: 0, rate: 1 };
   const span = Math.max(1, (L.to - L.from) * 0.015), box = clamp((x - L.from) / span + 1, 0, 1) * clamp((L.to - x) / span + 1, 0, 1);
-  let gain = box * Math.pow(10, (L.gainDb || 0) / 20); if (gain > 0) for (const c of L.curves || []) { const y = at[c.over]; if (Number.isFinite(y)) gain *= curveAt(c.points, y); }
-  return { gain, rate: L.root > 1 ? clamp(x / L.root, 0.15, 4) : 1 };
+  let shift = L.semitones || 0; for (const c of L.pitch || []) if (Number.isFinite(at[c.over])) shift += curveAt(c.points, at[c.over]);
+  return { gain: box > 0 ? box * levelAt(L, { ...at, [L.over]: clamp(x, L.from, L.to) }) : 0, rate: (L.root > 1 ? clamp(x / L.root, 0.15, 4) : 1) * Math.pow(2, shift / 12) };
 }
 
 // ---- the engine as sound ----
@@ -67,7 +68,7 @@ export function makeEngine(ctx, { layers, pcm, range, starter = null, stop = nul
     if (cursor === null || cursor < ctx.currentTime) { cursor = ctx.currentTime + 0.005; for (const v of voices) { v.g.gain.setValueAtTime(v.last ? v.last.gain : 0, cursor); v.src.playbackRate.setValueAtTime(v.last ? v.last.rate : 1, cursor); } body.gain.setValueAtTime(body.last || 0, cursor); }
     while (cursor < until) { cursor += STEP;
       while (asked.length && (asked[0].at === null || asked[0].at <= cursor)) asked.shift().what(cursor);
-      sums.step(STEP); const at = { rpms: sums.rpm, rpm: sums.rpm, throttle: sums.throttle, boost: sums.throttle, speed: 0, drivetrain_speed: 0, inflation: 1, suspension_damage: 0, air_pressure: 0 };
+      sums.step(STEP); const at = { rpms: sums.rpm, rpm: sums.rpm, throttle: sums.throttle, boost: sums.throttle, speed: 0, drivetrain_speed: 0, inflation: 1, suspension_damage: 0, air_pressure: 0, 'Event Cone Angle': 180 };   // (heard from behind, where it is loudest: which way it points is the room's to say)
       for (const v of voices) { const a = layerAt(v.L, at); a.gain *= level; if (!v.last || Math.abs(a.gain - v.last.gain) > 1e-6 || v.moving) v.g.gain.linearRampToValueAtTime(a.gain, cursor); v.moving = !v.last || Math.abs(a.gain - v.last.gain) > 1e-6; v.src.playbackRate.linearRampToValueAtTime(a.rate, cursor); v.last = a; }
       // an engine that turns without firing is quiet: the starter covers it, and at the end it dies away under its own weight
       const b = sums.state === 'still' ? 0 : sums.state === 'cranking' ? 0.12 : sums.state === 'stopping' ? clamp(sums.rpm / (range.idle * 0.8), 0, 1) : clamp((body.last || 0) + STEP / 0.09, 0, 1);
