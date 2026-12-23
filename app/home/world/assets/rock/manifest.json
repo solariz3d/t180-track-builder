@@ -1,0 +1,9 @@
+{
+  "area": "rock",
+  "caps": {"fileBytes":4000000,"videoBytes":4000000},
+  "files": [
+    {"file":"blocks_c.dds","source":"https://polyhaven.com/a/marble_cliff_03","licence":"CC0-1.0","author":"Amal Kumar"},
+    {"file":"blocks_n.dds","source":"https://polyhaven.com/a/marble_cliff_03","licence":"CC0-1.0","author":"Amal Kumar"},
+    {"file":"surfaces.json","source":"tools/blender/rock/","licence":"own","author":"T-180"}
+  ]
+}
