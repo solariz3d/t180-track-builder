@@ -31,11 +31,11 @@ export function buildGround(ctx) {
   const dust = (half) => smoothstep(0.1, 0.75, big.mul(0.6).add(mid.mul(0.45)).add(smoothstep(half * 0.62, half, abs(v)).mul(0.55)));
 
   // the lake's own skin, laid over the land's: clay in plates that curl a little at the rim, giant plates faint under them, salt where water stood last
-  const px = fwidth(xz.x).max(fwidth(xz.y)), warp = vec2(n(xz.x.mul(0.9), xz.y.mul(0.9), 41), n(xz.x.mul(0.9), xz.y.mul(0.9), 42)).mul(0.16), plate = (size, off) => { const d = TSL.mx_worley_noise_vec2(vec2(xz.add(off)).div(size).add(warp)); return d.y.sub(d.x); };
-  const small = plate(0.62, 3), giant = plate(27, 7), nearS = smoothstep(0.09, 0.015, px), crack = smoothstep(0.075, 0.015, small).mul(nearS), rimS = smoothstep(0.3, 0.09, small).mul(nearS), crackG = smoothstep(px.div(27).add(0.016), 0.002, giant).mul(smoothstep(2.2, 0.4, px));
+  const px = fwidth(xz.x).max(fwidth(xz.y)), warp = vec2(n(xz.x.mul(0.9), xz.y.mul(0.9), 41), n(xz.x.mul(0.9), xz.y.mul(0.9), 42)).mul(0.16), sway = vec2(n(xz.x.mul(0.07), xz.y.mul(0.07), 44), n(xz.x.mul(0.07), xz.y.mul(0.07), 45)).mul(0.14), plate = (size, off, bend) => { const d = TSL.mx_worley_noise_vec2(vec2(xz.add(off)).div(size).add(bend)); return d.y.sub(d.x); };
+  const small = plate(0.62, 3, warp), giant = plate(27, 7, sway), nearS = smoothstep(0.09, 0.015, px), crack = smoothstep(0.075, 0.015, small).mul(nearS), rimS = smoothstep(0.3, 0.09, small).mul(nearS), crackG = smoothstep(px.div(27).add(0.016), 0.002, giant).mul(smoothstep(2.2, 0.4, px));
   const salt = smoothstep(0.05, 0.7, n(xz.x.mul(0.011), xz.y.mul(0.017), 43).add(mid.mul(0.2))), bed = mix(clay, vec3(0.82, 0.74, 0.645), salt.mul(0.55)).mul(grit.mul(0.06).add(mid.mul(0.06)).add(big.mul(0.05)).add(1)).mul(rimS.mul(0.07).add(1)).mul(float(1).sub(crack.mul(0.52))).mul(float(1).sub(crackG.mul(0.28)));
   const shore = smoothstep(0, 90, float(1350).sub(abs(u.sub(1350))).add(big.mul(34))).mul(smoothstep(0, 70, float(505).sub(abs(v)).add(big.mul(30))));
-  ribbon([[-1350, 105], [0, 105], [1350, 105]], 1010, 0.03, done(bed, shore, 2), 'base-lakebed', -1);
+  ribbon([[-1350, 105], [0, 105], [1350, 105]], 1010, 0.012, done(bed, shore, 1), 'base-lakebed', -1);
 
   const LEN = RUNWAY.x1 - RUNWAY.x0, e = abs(u.sub(LEN / 2)).mul(-1).add(LEN / 2), av = abs(v), H = RUNWAY.w / 2;   // e: metres from the nearer end
   const white = max(max(band(fract(u.div(61)).mul(61), 0, 36.6).mul(band(av, -1, 0.46)).mul(band(e, 75, 9999)), band(av, H - 2.6, H - 1.7)), max(band(fract(av.div(3.5)).mul(3.5), 0.85, 2.6).mul(band(av, -1, H - 4)).mul(band(e, 9, 55)), band(e, 305, 351).mul(band(av, 5, 11))));
