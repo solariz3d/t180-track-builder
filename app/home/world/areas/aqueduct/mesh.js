@@ -1,5 +1,5 @@
 // app/home/world/areas/aqueduct/mesh.js: SHAPES MADE IN CODE for the dam, the aqueduct and the farms, ready for the kit's surfaces: uv in metres (v up a wall),
-// normals, and the wear masks in the vertex colour (r open sky, g worn edge, b stain). A Mesher gathers quads per surface name and gives one part.
+// normals, and the wear masks in the vertex colour (r open sky, g worn edge, b stain; a is 1 unless given, and only cast.js reads it). A Mesher gathers quads per surface name and gives one part.
 //
 //   const m = new Mesher();  m.quad('concrete', a, b, c, d, { r, g, b })            a, b, c, d anticlockwise seen from outside; masks one for all or four
 //   m.sheet('concrete', nu, nv, (i, j) => ({ p: [x, y, z], u, v, r, g, b }), flip)  a grid, smooth
@@ -12,17 +12,17 @@ import { partOf } from '../../kit/index.js';
 export class Mesher {
   constructor() { this.sets = new Map(); this.tris = 0; }
   set(name) { if (!this.sets.has(name)) this.sets.set(name, { p: [], n: [], u: [], c: [], ix: [] }); return this.sets.get(name); }
-  quad(name, a, b, c, d, { r = 1, g = 0, b: bl = 0, uv = null } = {}) {
+  quad(name, a, b, c, d, { r = 1, g = 0, b: bl = 0, a: al = 1, uv = null } = {}) {
     const s = this.set(name), o = s.p.length / 3, e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
     let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]; let l = Math.hypot(...n);
     if (l < 1e-9) { const f = [c[0] - b[0], c[1] - b[1], c[2] - b[2]]; n = [e1[1] * f[2] - e1[2] * f[1], e1[2] * f[0] - e1[0] * f[2], e1[0] * f[1] - e1[1] * f[0]]; l = Math.hypot(...n); if (l < 1e-9) return this; }
-    n = n.map((v) => v / l); [a, b, c, d].forEach((q, k) => { s.p.push(...q); s.n.push(...n); s.u.push(...(uv ? uv[k] : lay(q, n))); const at = (m) => (Array.isArray(m) ? m[k] : m); s.c.push(at(r), at(g), at(bl), 1); });
+    n = n.map((v) => v / l); [a, b, c, d].forEach((q, k) => { s.p.push(...q); s.n.push(...n); s.u.push(...(uv ? uv[k] : lay(q, n))); const at = (m) => (Array.isArray(m) ? m[k] : m); s.c.push(at(r), at(g), at(bl), at(al)); });
     s.ix.push(o, o + 1, o + 2, o, o + 2, o + 3); this.tris += 2; return this; }
   sheet(name, nu, nv, f, flip = false) {
     const s = this.set(name), o = s.p.length / 3, W = nu + 1, P = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) P.push(f(i, j));
     const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
     P.forEach((q, k) => { const i = k % W, j = (k - i) / W, a = sub(P[j * W + Math.min(nu, i + 1)].p, P[j * W + Math.max(0, i - 1)].p), b = sub(P[Math.min(nv, j + 1) * W + i].p, P[Math.max(0, j - 1) * W + i].p);
-      let n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; const l = (Math.hypot(...n) || 1) * (flip ? -1 : 1); n = q.n || n.map((v) => v / l); s.p.push(...q.p); s.n.push(...n); s.u.push(...(q.u === undefined ? lay(q.p, n) : [q.u, q.v])); s.c.push(q.r ?? 1, q.g ?? 0, q.b ?? 0, 1); });
+      let n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; const l = (Math.hypot(...n) || 1) * (flip ? -1 : 1); n = q.n || n.map((v) => v / l); s.p.push(...q.p); s.n.push(...n); s.u.push(...(q.u === undefined ? lay(q.p, n) : [q.u, q.v])); s.c.push(q.r ?? 1, q.g ?? 0, q.b ?? 0, q.a ?? 1); });
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = o + j * W + i, b = a + 1, c = a + W, d = c + 1; if (flip) s.ix.push(a, c, b, b, c, d); else s.ix.push(a, b, c, b, d, c); this.tris += 2; } return this; }
   box(name, [cx, cy, cz], [w, h, d], { yaw = 0, r = 1, g = 0.12, b = 0, skip = '', foot = 1 } = {}) {
     const c = Math.cos(yaw), s = Math.sin(yaw), P = (x, y, z) => [cx + x * c + z * s, cy + y, cz - x * s + z * c], X = w / 2, Y = h / 2, Z = d / 2, V = (sx, sy, sz) => P(sx * X * (sy < 0 ? foot : 1), sy * Y, sz * Z * (sy < 0 ? foot : 1)), o = { r, g, b };
