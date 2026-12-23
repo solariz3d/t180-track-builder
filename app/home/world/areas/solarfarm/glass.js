@@ -103,17 +103,21 @@ export function makeStuff({ ctx, kit }) {
   // night's dew and the wash water drip off the two edges, thin scrub, a paler pair of wheel lines down every aisle ----
   // how far a flat thing is lifted: next to nothing close by (or it would lie over the feet of what stands on it), a hand at 140 m, more beyond
   const eyeLift = (p, most) => { const w = modelWorldMatrix.mul(vec4(p, 1)).xyz, d = length(w.sub(cameraPosition)); return min(d.mul(d).mul(5e-6), d.mul(0.0012)).min(most); };
-  const shade = (o) => { const m = basic('shade', { transparent: true, depthWrite: false, blending: THREE.MultiplyBlending, premultipliedAlpha: true }), high = o.axis + LIFT;
+  // covers: the sun other things leave a point (index.js), for tables that stand by them. THE SUN CAN BE TAKEN ONCE: where the canopy has it already a row takes only sky
+  const shade = (o, covers = []) => { const m = basic('shade', { transparent: true, depthWrite: false, blending: THREE.MultiplyBlending, premultipliedAlpha: true }), high = o.axis + LIFT;
     const sv = sunSlope, su = toSun.z.negate().div(toSun.y.max(0.04)), move = (s) => s.mul(o.axis).clamp(-24, 24);
     m.positionNode = Fn(() => { const p = positionGeometry, v = p.z.mul(o.pitch).sub(move(sv)).add(sT.mul(LIFT)), q = own(p.x.mul(o.long).sub(move(su)), float(0), v); return vec3(q.x, eyeLift(q, 1.1).add(0.015), q.z); })();
     const mid = varying(tab.xz), id = varying(tab.w), P = positionWorld;
-    m.colorNode = Fn(() => { const f = max(fwidth(P.x), 1e-3), origin = float(ctx.place.x), v = P.x.sub(origin), land = ctx.light.shadeOf(P), amb = C('oAmb').mul(land.y), sunE = C('sunCol').mul(U.oSun).mul(land.x).mul(toSun.y.max(0));
+    m.colorNode = Fn(() => { const f = max(fwidth(P.x), 1e-3), origin = float(ctx.place.x), v = P.x.sub(origin), land = ctx.light.shadeOf(P), amb = C('oAmb').mul(land.y), sunE = covers.reduce((v, f) => v.mul(f(P)), C('sunCol').mul(U.oSun).mul(land.x).mul(toSun.y.max(0)));
       const cov = share(v.add(sv.mul(o.axis)).sub(sin(turnV).mul(LIFT)), halfOf(sv, o), o, f), roof = share(v, float(o.chord * 0.62), o, max(f, 1.6)), air = float(1).sub(roof.mul(0.26)).sub(0.05);
       const lightNow = amb.mul(air).add(sunE.mul(float(1).sub(cov))).add(sunE.mul(cov).mul(vec3(0.13, 0.095, 0.075))).div(amb.add(sunE).max(1e-4));
       const n = nz(P.xz.mul(0.043)), n2 = nz(P.xz.mul(0.31)), drip = every(v.sub(o.chord / 2 + 0.05), o.pitch, 0.5, f).add(every(v.add(o.chord / 2 + 0.05), o.pitch, 0.5, f)), green = drip.mul(step(0.45, hash(floor(id.abs()).add(41)))).mul(smoothstep(0.40, 0.66, nz(P.xz.mul(0.017)).a)).mul(smoothstep(0.46, 0.68, n.g.mul(0.5).add(n2.b.mul(0.55)))).min(1).mul(0.6);
       const scrub = smoothstep(0.50, 0.72, n.r.mul(0.5).add(n2.g.mul(0.5))).mul(0.34), wheel = every(v.sub(o.pitch / 2 + 0.85), o.pitch, 0.34, f).add(every(v.sub(o.pitch / 2 - 0.85), o.pitch, 0.34, f));
       let tint = mix(vec3(1), vec3(0.62, 0.72, 0.84), smoothstep(0.03, 0.45, f)).mul(mix(vec3(1), vec3(0.76, 0.82, 0.70), green)); tint = tint.mul(mix(vec3(1), vec3(0.80, 0.88, 0.76), scrub.mul(float(1).sub(wheel)))).mul(float(1).add(wheel.mul(n2.g.mul(0.09))));
       return mix(vec3(1), lightNow.mul(tint), float(1).sub(ctx.light.haze(P))); })(); return m; };
+
+  // the sun a row leaves a small thing that stands `up` metres over the ground beside it
+  const sunBy = (o, P, up) => float(1).sub(share(P.x.sub(ctx.place.x).add(sunSlope.mul(float(o.axis).sub(up))).sub(sin(turnV).mul(LIFT)), halfOf(sunSlope, o), o, float(0.03)));
 
   // ---- MANY ROWS SEEN FROM HIGH UP, where a row is no wider than a pixel or two and real ones would crawl. A level sheet over the row and half the aisle either side; at
   // each point the ray is followed and the share of glass it meets is worked out, so the sheet has just the colour the rows would have, and the shaded ground shows
@@ -126,5 +130,5 @@ export function makeStuff({ ctx, kit }) {
       return ctx.light.fog(select(sees.y.greaterThan(0), top, back), P); })();
     m.opacityNode = sees.x.mul(o.full); return m; };
 
-  return { tilt, glass, metal, shade, sheet, basic, placeStill: () => own, nz, eyeLift, own: owned, dispose: () => { owned.forEach((m) => m.dispose()); pic.dispose(); } };
+  return { tilt, glass, metal, shade, sheet, sunBy, basic, placeStill: () => own, nz, eyeLift, own: owned, dispose: () => { owned.forEach((m) => m.dispose()); pic.dispose(); } };
 }

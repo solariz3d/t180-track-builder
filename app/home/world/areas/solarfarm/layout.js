@@ -94,6 +94,8 @@ export const GATEHOUSE = { x: 15.5, z: 573, yaw: Math.PI };
 export const LAMPS = [...HUTS.map((q) => { const s = Math.sin(q.yaw), c = Math.cos(q.yaw), a = 7.6, b = 2.2; return [q.x + a * c + b * s, q.z - a * s + b * c]; }), [18, 416.5], [73, 416.5], [127, 416.5], [18, 452], [127.6, 452], [62, 510], [93, 538], [-10.6, 577.5], [10.6, 577.5], [-20, 218], [-52, 576], [-46, 556.5]];
 // the way up from the road below to the gate, outside the fence and off the pad: only loose things stand by it. [x, z] from the gate out
 export const APPROACH = { w: 7, p: [[0, 584], [0, 604], [-1, 622], [-1, 650], [0, 690], [1, 735]] };
+// what somebody left by the way in, near enough to a driver to be seen: a cone the wind laid down, a glove. How high the ground's own cover lies there, m
+export const LEFT = { cone: { x: 5.2, z: 677, y: 0, r: 2.4 }, glove: { x: -2.75, z: 683.4, y: 0.14, r: 0.7 } };
 // ---- the rows by the road: short trackers on the slope outside the fence, so a driver comes in between glass. They stand along the slope's own level lines, each row a
 // little higher than the last. Each stretch of row is filled from the end by the way; what the approach, the road from the gap and the line's pylons need stays bare.
 // half: m, half the way; bank: m beyond it that stay free, the road's cut bank or the approach's marker posts ----
