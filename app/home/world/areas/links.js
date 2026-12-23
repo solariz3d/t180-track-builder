@@ -34,7 +34,7 @@ export const ROADS = [
   { name: 'behind the stands', w: 6, kind: 'dirt', p: curve(own('grandstand', [[-300, 190], [-345, 60], [-340, -140], [-240, -272], [0, -292], [240, -272], [340, -140], [345, 60], [300, 190]])) },
 ];
 
-export const AQUEDUCT = { w: 5.2, crosses: true, p: (() => { const p = curve([...own('dam', [[62, 84], [58, 210]]), ...own('farms', [[44, -290], [40, 0], [40, 300]]), polar(DAM_AXIS - 0.5, 1100), polar(DAM_AXIS, 600), polar(DAM_AXIS, 136)], 24);
+export const AQUEDUCT = { w: 5.2, crosses: true, p: (() => { const p = curve([...own('dam', [[62, 84], [58, 210]]), ...own('farms', [[44, -290], [40, 0], [40, 300]]), polar(DAM_AXIS + 3.5, 1200), polar(DAM_AXIS + 8, 640), polar(DAM_AXIS + 16, 136)], 24);
   let s = 0; return p.map(([x, z], i) => { if (i) s += Math.hypot(x - p[i - 1][0], z - p[i - 1][1]); return [x, 34 - 0.005 * s, z]; }); })() };
 
 export const SUBSTATION = { ...(([x, z]) => ({ x, z }))(polar(-38, 1600)), y: 5, w: 130, d: 80, heading: 142 };

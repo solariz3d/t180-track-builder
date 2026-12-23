@@ -40,3 +40,7 @@ test('a sheet is drawn from the side its normal points to, flipped or not', () =
   const { Mesher } = require('../home/world/areas/aqueduct/mesh.js'); for (const flip of [false, true]) { const m = new Mesher(); m.sheet('concrete', 1, 1, (i, j) => ({ p: [0, j, i] }), flip); const s = m.set('concrete'), at = (k) => s.p.slice(k * 3, k * 3 + 3), [a, b, c] = s.ix.slice(0, 3).map(at), u = b.map((v, k) => v - a[k]), w = c.map((v, k) => v - a[k]), nx = u[1] * w[2] - u[2] * w[1];
     assert.ok(nx * s.n[0] > 0); assert.equal(Math.sign(nx), flip ? 1 : -1); }   // along +z and up: it looks to -x, and to +x when flipped. The farms' +x flank looks to -x, unflipped
 });
+
+test('nothing of the aqueduct stands between the hub and the dam', () => {
+  const { AQUEDUCT } = require('../home/world/areas/links.js'), half = Math.atan2(dam.footprint.w / 2, dam.dist) * 180 / Math.PI + 1; for (const [x, , z] of AQUEDUCT.p) { const r = Math.hypot(x, z); if (r > 700) continue; const off = Math.abs(Math.atan2(z, x) * 180 / Math.PI - dam.bearing), wide = Math.atan2(5, r) * 180 / Math.PI; assert.ok(off - wide > half, `${off.toFixed(1)} degrees off at ${r.toFixed(0)} m; ${(half + wide).toFixed(1)} needed`); }
+});
