@@ -1,0 +1,92 @@
+// worldland.js: the hub's land as meshes a kn5 can hold, near, far and what a car hits, and where each of their points finds its colour.
+//
+//   THE SHEETS   the land is 12.8 km square. One square picture serves 6,400 m by 3,200 m of it, so 8 serve it all, and near and far wear the same one. A dot is
+//                the same number of metres everywhere on it: SPAN metres from edge to edge, both ways.
+//                The upper half (v 0.5 to 1) is the ground from above. The lower half is the steep faces, laid from the side in ROWS strips, each as high as the land:
+//                three for faces that look along z, by how far in z they stand, three for faces that look along x, two bands side by side. Faces that stand behind
+//                each other within one band share their dots.
+//   WHY WALLS    the game's layered ground shader lays its scans down from above by the place in the world, so on a wall they smear. Faces steeper than WALL_NY
+//                are meshes of their own, for a shader that goes by the mesh's own coordinates.
+//
+//   sheetsOf(land)                    -> { y0, rowH, sheets: [{ name, x0, z0 }] }; refuses a land higher than a strip
+//   tileMeshes(land, tile, S, opt)    -> { near: [mesh], far: [mesh], hit: mesh }; a mesh is scene.js's, without its material: `skin` says 'floor' | 'wall' | 'far' | 'hit', `sheet` which
+//   painter(land, tiles, S, sheet, n) -> at(u, v): the point of the land that dot shows, { x, y, z, n, cover }, or null where no face uses it (n: dots along the sheet)
+// `land` is what outside/land.js parseLand gives, with that module's indexFor and TILE_N handed in as land.indexFor, land.TILE_N (it is an ES module; this one is not).
+const SPAN = 6400, DEEP = 3200, HALF = 6400, ROWS = 6, WALL_NY = Math.cos(50 * Math.PI / 180), HIT_EVERY = 2, FAR_EVERY = 4, FAR_END = 20000;
+const BAND_Z = DEEP / 3, BAND_X = SPAN / 6;
+
+function sheetsOf(land) {
+  let lo = Infinity, hi = -Infinity;
+  for (const t of land.tiles) { const drop = 1.5 + t.step * 1.6; lo = Math.min(lo, t.lo - drop); hi = Math.max(hi, t.hi); }
+  const rowH = DEEP / ROWS;
+  if (!(hi - lo <= rowH)) throw new Error(`worldland: the land is ${(hi - lo).toFixed(1)} m from its lowest to its highest; a strip holds ${rowH.toFixed(1)}`);
+  const sheets = [];
+  for (let z0 = -HALF; z0 < HALF; z0 += DEEP) for (let x0 = -HALF; x0 < HALF; x0 += SPAN) sheets.push({ name: `land_${sheets.length}`, x0, z0 });
+  return { y0: lo - (rowH - (hi - lo)) / 2, rowH, sheets };
+}
+const inside = (v, n) => Math.min(n - 1, Math.max(0, Math.floor(v)));
+const sheetAt = (x, z) => inside((z + HALF) / DEEP, 4) * 2 + inside((x + HALF) / SPAN, 2);
+
+// the strip a face lies in, from the way it looks and where its middle stands: { row, u0 }
+function stripOf(sh, alongZ, x, z) {
+  if (!alongZ) return { row: inside((z - sh.z0) / BAND_Z, 3), u0: 0 };
+  const b = inside((x - sh.x0) / BAND_X, 6); return { row: 3 + b % 3, u0: b < 3 ? 0 : 0.5 };
+}
+
+// every k-th point's triangles, sorted by sheet and by how they are laid. to(sheet, wall) names the mesh a triangle goes to; null leaves it out
+function cut(land, t, k, S, to, skirts = true) {
+  const m = land.meshOf(t), index = land.indexFor(k), top = (land.TILE_N + 1) ** 2, P = m.position, N = m.normal, out = new Map();
+  for (let i = 0; i < index.length; i += 3) {
+    const tri = [index[i], index[i + 1], index[i + 2]], skirt = tri.some((q) => q >= top); if (skirt && !skirts) continue;
+    const [a, b, c] = tri.map((q) => [P[3 * q] + t.x0, P[3 * q + 1], P[3 * q + 2] + t.z0]);
+    // a skirt can hang exactly on the line between two sheets: it goes with its own tile, not with the next one
+    const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n);
+    if (!(l > 0)) continue;
+    const in_ = skirt ? 1e-3 : 0, mx = (a[0] + b[0] + c[0]) / 3 * (1 - in_) + (t.x0 + t.size / 2) * in_, mz = (a[2] + b[2] + c[2]) / 3 * (1 - in_) + (t.z0 + t.size / 2) * in_, si = sheetAt(mx, mz), sh = S.sheets[si], wall = !skirt && n[1] / l < WALL_NY, key = to(si, wall); if (key === null) continue;
+    const alongZ = Math.abs(n[0]) > Math.abs(n[2]), st = wall ? stripOf(sh, alongZ, mx, mz) : null, lay = wall ? `${si}/${st.row}/${st.u0}` : `${si}/floor`;
+    if (!out.has(key)) out.set(key, { sheet: si, seen: new Map(), p: [], n: [], uv: [], i: [], c: [] });
+    const g = out.get(key);
+    [a, b, c].forEach((w, j) => { const q = tri[j], id = `${q}|${lay}`; let v = g.seen.get(id);
+      if (v === undefined) { v = g.p.length / 3; g.seen.set(id, v); g.p.push(...w);
+        const nl = Math.hypot(N[4 * q], N[4 * q + 1], N[4 * q + 2]) || 1; g.n.push(N[4 * q] / nl, N[4 * q + 1] / nl, N[4 * q + 2] / nl); g.c.push(m.cover[4 * q] / 255, m.cover[4 * q + 1] / 255);
+        if (wall) g.uv.push(st.u0 + (alongZ ? w[2] - sh.z0 : w[0] - sh.x0) / SPAN, (st.row * S.rowH + w[1] - S.y0) / SPAN); else g.uv.push((w[0] - sh.x0) / SPAN, 0.5 + (w[2] - sh.z0) / SPAN); }
+      g.i.push(v); });
+  }
+  return out;
+}
+const mesh = (name, g, skin, more) => ({ type: 'mesh', name, skin, sheet: g.sheet, positions: new Float32Array(g.p), normals: new Float32Array(g.n), uvs: new Float32Array(g.uv), indices: new Uint16Array(g.i),
+  castShadows: false, visible: true, transparent: false, renderable: true, ...more });
+
+// swap: metres at which near gives way to far, measured by the game from the mesh; a tile's own half diagonal is added, so its near edge is never far while the eye stands by it
+function tileMeshes(land, t, S, { name = `x${t.x0}_z${t.z0}`, swap = 500 } = {}) {
+  const at = Math.round(swap + t.size * Math.SQRT1_2), near = [], far = [];
+  for (const [key, g] of cut(land, t, 1, S, (s, wall) => `${wall ? 'wall' : 'floor'}_${s}`)) near.push(mesh(`LAND_${name}_${key}`, g, key.split('_')[0], { castShadows: true, lodIn: 0, lodOut: at }));
+  for (const [key, g] of cut(land, t, FAR_EVERY, S, (s) => `far_${s}`)) far.push(mesh(`LAND_${name}_${key}`, g, 'far', { lodIn: at, lodOut: FAR_END }));
+  const g = cut(land, t, HIT_EVERY, S, () => 'hit', false).get('hit');
+  return { near, far, hit: mesh(`1SAND_LAND_${name}`, g, 'hit', { visible: false, renderable: false }) };
+}
+
+function painter(land, tiles, S, sheet, n) {
+  const own = new Int32Array(n * n).fill(-1), tris = [];   // which triangle each dot shows
+  for (const t of tiles) for (const g of cut(land, t, 1, S, (s) => (s === sheet ? 'all' : null)).values()) for (let i = 0; i < g.i.length; i += 3) {
+    const q = [g.i[i], g.i[i + 1], g.i[i + 2]], T = tris.length, U = q.map((v) => g.uv[2 * v] * n - 0.5), W = q.map((v) => g.uv[2 * v + 1] * n - 0.5), d = (U[1] - U[0]) * (W[2] - W[0]) - (U[2] - U[0]) * (W[1] - W[0]);
+    if (Math.abs(d) < 1e-9) continue;
+    tris.push({ g, q, U, W, d });
+    for (let y = Math.max(0, Math.ceil(Math.min(...W))); y <= Math.min(n - 1, Math.max(...W)); y++) for (let x = Math.max(0, Math.ceil(Math.min(...U))); x <= Math.min(n - 1, Math.max(...U)); x++) if (weights(tris[T], x, y).every((w) => w >= -1e-6)) own[y * n + x] = T;
+  }
+  return (u, v) => { const x = inside(u * n, n), y = inside(v * n, n), T = own[y * n + x]; if (T < 0) return null;
+    const { g, q } = tris[T], w = weights(tris[T], x, y), of = (a, size, k) => w[0] * a[size * q[0] + k] + w[1] * a[size * q[1] + k] + w[2] * a[size * q[2] + k];
+    return { x: of(g.p, 3, 0), y: of(g.p, 3, 1), z: of(g.p, 3, 2), n: drawn([0, 1, 2].map((k) => of(g.n, 3, k)), g, q), cover: [of(g.c, 2, 0), of(g.c, 2, 1)] }; };
+}
+function weights({ U, W, d }, x, y) { const b = ((x - U[0]) * (W[2] - W[0]) - (U[2] - U[0]) * (y - W[0])) / d, c = ((U[1] - U[0]) * (y - W[0]) - (x - U[0]) * (W[1] - W[0])) / d; return [1 - b - c, b, c]; }
+
+// the hub's rule (outside/landskin.js drawnNormal): a face much steeper than its corners say is believed over them, or sand would hang down a cliff from its edge
+function drawn(N, g, q) {
+  const l = Math.hypot(...N) || 1, n = N.map((v) => v / l), p = q.map((v) => [g.p[3 * v], g.p[3 * v + 1], g.p[3 * v + 2]]), e = p[1].map((v, k) => v - p[0][k]), f = p[2].map((v, k) => v - p[0][k]);
+  const c = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], cl = Math.hypot(...c) || 1, T = c.map((v) => v / cl); if (T[1] < 0) for (let k = 0; k < 3; k++) T[k] = -T[k];
+  const s = Math.min(1, Math.max(0, (n[1] - T[1] - 0.20) / 0.25)), k = s * s * (3 - 2 * s); if (!k) return n;
+  const sx = n[0] * 6 + T[0], sz = n[2] * 6 + T[2], sl = Math.max(Math.hypot(sx, sz), 1e-4), h = Math.sqrt(Math.max(0, 1 - T[1] * T[1])), r = [n[0] + (sx / sl * h - n[0]) * k, n[1] + (T[1] - n[1]) * k, n[2] + (sz / sl * h - n[2]) * k], rl = Math.hypot(...r);
+  return r.map((v) => v / rl);
+}
+
+module.exports = { SPAN, WALL_NY, sheetsOf, tileMeshes, painter };
