@@ -19,10 +19,11 @@ export async function build(ctx, place, kit) {
   const world = new THREE.Group(); world.name = 'world-metres'; world.matrixAutoUpdate = false; world.matrix.copy(group.matrixWorld).invert(); group.add(world);
 
   const [U, C, Y, M] = await Promise.all(['nuclear/unit.glb', 'nuclear/cooling.glb', 'lines/yard.glb', 'nuclear/site.glb'].map((f) => kit.load(f))); await ctx.breathe();
-  const lamps = [...L.UNITS.flatMap((x) => [{ p: [x - 10, 3, 134], power: 105, reach: 125 }, { p: [x + 12, 3, 134], power: 105, reach: 125 }]), ...L.UNITS.map((x) => ({ p: [x, 12, -52], power: 40, reach: 75 })),
+  const lamps = [...L.UNITS.flatMap((x) => [{ p: [x - 10, 11, 138], power: 85, reach: 130 }, { p: [x + 12, 11, 138], power: 85, reach: 130 }]), ...L.UNITS.map((x) => ({ p: [x, 12, -52], power: 40, reach: 75 })),
     { p: [L.GATE.x, 7, L.GATE.z - 4], power: 10, reach: 44 }, { p: [L.YARD.x - 20, 9, L.YARD.z + 60], power: 9, reach: 60 }, { p: [L.YARD.x - 20, 9, L.YARD.z - 40], power: 9, reach: 60 }];
   const S = kit.shadow({ center: W(-10, 10, 20), radius: 760, size: 3072, lamps: lamps.map((l) => ({ at: W(...l.p), power: l.power, reach: l.reach })) });
-  const red = kit.glow([1, 0.03, 0.01], { power: 3 }), warm = kit.glow([1, 0.72, 0.42], { power: 9 }), chain = own(meshMaterial(ctx)), panes = own(windowMaterial(ctx)), wear = { ...WEAR, concrete: { streak: 0.7, low: [1.4, 0.6] }, white: { ...WEAR.white, low: [0.5, 0.3] }, painted: { ...WEAR.painted, tint: [0.98, 0.9, 0.76], metal: 0.12, rust: 0.12 } }, grid = { ...WEAR, concrete: wear.concrete };
+  const red = kit.glow([1, 0.03, 0.01], { power: 3 }), warm = kit.glow([1, 0.72, 0.42], { power: 9 }), chain = own(meshMaterial(ctx)), panes = own(windowMaterial(ctx)), wear = { ...WEAR, concrete: { streak: 0.7, low: [1.4, 0.6] }, white: { ...WEAR.white, low: [0.5, 0.3] }, painted: { ...WEAR.painted, tint: [0.98, 0.9, 0.76], metal: 0.12, rust: 0.12 } }, grid = { ...WEAR, concrete: wear.concrete },
+    kept = { ...wear, painted: { ...wear.painted, rust: 0.04, wear: 0.12 }, white: { ...WEAR.white, rust: 0.02, wear: 0.08 }, yellow: { ...WEAR.yellow, rust: 0.1 }, truckpaint: { ...WEAR.truckpaint, rust: 0.02, wear: 0.12 } };   // machines in use
   const dress = (o, lamp = warm) => special({ ...ctx, kit }, o, { lamp, mesh: chain, glass: panes }), row = (src, n, places, o = {}) => { const { lamp, ...rest } = o; if (!src[n]) throw new Error(`the plant's shape "${n}" is missing`); const m = dress(kit.many(src[n], places, { far: src[`${n}_far`], farAt: 260, tile: 240, shadow: S, wear, ...rest }), lamp); group.add(m); return m; };
 
   const yard = (n, places, o) => row(Y, n, places, { ...o, wear: grid });
@@ -37,7 +38,7 @@ export async function build(ctx, place, kit) {
   row(C, 'intake', L.INTAKES); row(C, 'spillway', L.SPILLS); row(C, 'clarifier', L.CLARIFIERS);
   { const n = Math.round((L.RACK.x1 - L.RACK.x0) / L.RACK.step), at = Array.from({ length: n + 1 }, (_, i) => ({ x: L.RACK.x0 + i * L.RACK.step, z: L.RACK.z })); row(C, 'rack', at, { farAt: 170, tile: 200 }); } await ctx.breathe();
   // what runs it: sheds, stores, machines, drains
-  for (const [n, places] of Object.entries(L.SITE)) row(M, n, places, { farAt: { workshop: 300, office: 300, mast: 300, crane: 220, drain: 110, barrier: 90, pickup: 120 }[n] || 160, tile: n === 'drain' ? 200 : 240 });
+  for (const [n, places] of Object.entries(L.SITE)) row(M, n, places, { farAt: { workshop: 300, office: 300, mast: 300, crane: 220, drain: 110, barrier: 90, pickup: 120 }[n] || 160, wear: kept, tile: n === 'drain' ? 200 : 240 });
   await ctx.breathe();
   // the switchyard: three bays, a transformer to each generator behind its hall, and the line out
   const T = L.YARD, bay = [-55, 0, 55], turn = Math.PI / 2;
@@ -53,6 +54,8 @@ export async function build(ctx, place, kit) {
   // seen from the air a hand's height is nothing: each layer is also pulled a pixel or so toward the eye, by its slope only: more, and it would eat the buildings' feet
   Object.entries(flat).forEach(([name, prims]) => { const o = kit.one(partOf(`ground-${name}`, prims), { shadow: S, cast: false, wear: { gravel: { colour: [0.36, 0.285, 0.225], dust: 0.1, vary: 0.011 }, asphalt: { colour: [0.105, 0.095, 0.085], dust: 0.05, vary: 0.012 }, concrete: { dust: 0.12, streak: 0, wear: 0, low: [0, 0], vary: 0.013 }, painted: { colour: [0.6, 0.56, 0.48], rust: 0, wear: 0, streak: 0, low: [0, 0], dust: 0.2, vary: 0.014 } } }), k = { gravel: 1, asphalt: 2, concrete: 3, painted: 4 }[name];
     o.traverse((m) => { if (m.isMesh) Object.assign(m.material, { polygonOffset: true, polygonOffsetFactor: -0.6 * k, polygonOffsetUnits: 0 }); }); group.add(o); });
+
+  const used = own(groundWear(ctx, S)); group.add(used.mesh);
 
   // the reservoirs: a concrete lining that follows the dug slope down past the water, a kerb and a crest one can drive; then the water
   const still = own(mirrorWater({ THREE, TSL, light, kitLight: kit.light, shadow: S, place })), pool = own(mirrorWater({ THREE, TSL, light, kitLight: kit.light, shadow: S, place, solids: [], colour: [0.03, 0.16, 0.14], calm: 2.4 }));
@@ -106,4 +109,18 @@ function lampPools({ THREE, TSL, light }, places) {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }); m.name = 'lamp-pools'; m.setupEnvironment = () => null;
   m.colorNode = Fn(() => { const d = length(uv()), k = smoothstep(1, 0, d); return vec3(1, 0.66, 0.36).mul(k.mul(k).mul(0.16)).mul(smoothstep(0.35, 0.8, light.U.night)).mul(float(1).sub(light.haze(positionWorld))); })();
   const mesh = new THREE.Mesh(g, m); mesh.name = 'lamp-pools'; mesh.renderOrder = 3; mesh.userData.noShadow = true; return { mesh, dispose() { g.dispose(); m.dispose(); } };
+}
+
+// what use has done to the gravel: pairs of wheel lines between the roads, oil where things stand, paler places swept by wind. One sheet, a finger above it
+function groundWear({ THREE, TSL, light }, shadow) {
+  const { Fn, float, vec2, vec3, uv, positionWorld, abs, clamp, dot, length, mix, max, smoothstep, mx_noise_float } = TSL, [, x0, x1, z0, z1, top] = L.PAVING[0];
+  const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, top + 0.012, (z0 + z1) / 2), p = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, p.getX(i), p.getZ(i));
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -0.9 }); m.name = 'yard-wear'; m.setupEnvironment = () => null;
+  const marks = Fn(() => { const q = uv(), bend = vec2(mx_noise_float(vec3(q.mul(0.021), 1)), mx_noise_float(vec3(q.mul(0.021), 7))).mul(5), e = q.add(bend); let ruts = float(0);
+    for (const [ax, az, bx, bz] of L.TRACKS) { const dx = bx - ax, dz = bz - az, LL = dx * dx + dz * dz, a = e.sub(vec2(ax, az)), t = clamp(dot(a, vec2(dx, dz)).div(LL), 0, 1), d = length(a.sub(vec2(dx, dz).mul(t))); ruts = max(ruts, smoothstep(0.55, 0.15, abs(d.sub(1.1)).min(abs(d.sub(3.1)).add(0.12)))); ruts = max(ruts, smoothstep(5, 0, d).mul(0.35)); }
+    const oil = smoothstep(0.42, 0.62, mx_noise_float(vec3(q.mul(0.13), 3)).add(mx_noise_float(vec3(q.mul(0.6), 4)).mul(0.25))).mul(smoothstep(0.0, 0.4, mx_noise_float(vec3(q.mul(0.013), 9)))), sand = smoothstep(0.1, 0.6, mx_noise_float(vec3(q.x.mul(0.011), q.y.mul(0.024), 5)).add(mx_noise_float(vec3(q.mul(0.09), 6)).mul(0.3)));
+    return vec3(ruts.mul(mx_noise_float(vec3(q.mul(0.3), 2)).mul(0.4).add(0.75)), oil, sand); });
+  m.colorNode = Fn(() => { const k = marks(), P = positionWorld, alb = mix(mix(vec3(0.52, 0.33, 0.21), vec3(0.23, 0.18, 0.14), k.x), vec3(0.06, 0.05, 0.045), k.y), N = vec3(0, 1, 0), s = shadow.at(P, N); const U = light.U, lampy = shadow.lampsOn(P, N, U).mul(alb); const sky = light.shadeOf(P); return light.fog(alb.mul(vec3(U.oAmb).mul(sky.y).add(vec3(U.sunCol).mul(U.oSun).mul(vec3(U.toSun).y.max(0)).mul(sky.x).mul(s))).add(lampy), P); })();
+  m.opacityNode = Fn(() => { const k = marks(); return max(max(k.x.mul(0.62), k.y.mul(0.6)), k.z.mul(0.42)); })();
+  const mesh = new THREE.Mesh(g, m); mesh.name = 'yard-wear'; mesh.renderOrder = 1; mesh.userData.noShadow = true; return { mesh, dispose() { g.dispose(); m.dispose(); } };
 }

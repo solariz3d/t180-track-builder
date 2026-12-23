@@ -77,7 +77,7 @@ export async function buildLines({ ctx, kit, before = {} }) {
   ends.forEach(({ e }, i) => { const bay = GANTRY.map(([x, y]) => W([BAYS[Math.min(i, 2)] + x, y, 30])), from = hooks(e, LIVE), flip = Math.hypot(from[0][0] - bay[0][0], from[0][2] - bay[0][2]) > Math.hypot(from[2][0] - bay[0][0], from[2][2] - bay[0][2]); from.forEach((q, k) => spans.push({ a: q, b: bay[flip ? 2 - k : k], d: 0.06, sag: 0.02 })); });
   const heightAt = (x, z) => land.at(x, z);
   // rock stands close behind the yard: what is laid on the ground stops at its foot, it does not climb
-  const level = (x, z) => { const y = land.at(x, z); return y > S.y + 3 ? S.y - 4 : y; };
+  const level = (x, z) => { const y = land.at(x, z); return y > S.y + 1.3 || y < S.y - 1.5 ? S.y - 4 : y; };
   group.add(kit.apron('gravel', { x: S.x, z: S.z, r: 88, heightAt: level, cell: 2.5, dust: 0.1, colour: [0.36, 0.285, 0.225] }), sh.ground(level, kit.light, { step: 2.5 }), sh.pools(level, kit.light, { step: 2.5 }));
 
   // the hub's vents, a little off its side of the line's end, and the small house where the cable goes under

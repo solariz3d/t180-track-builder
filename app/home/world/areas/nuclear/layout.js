@@ -64,6 +64,9 @@ export const SITE_SIZE = { workshop: [27, 11], office: [23, 7], carport: [12, 3]
 export const MARKS = (() => { const out = [], along = (x0, x1, z, h) => { for (const e of [-h, h]) out.push([x0, x1, z + e - 0.07, z + e + 0.07]); for (let x = x0 + 4; x < x1 - 4; x += 12) out.push([x, x + 4, z - 0.07, z + 0.07]); }, up = (x, z0, z1, h) => { for (const e of [-h, h]) out.push([x + e - 0.07, x + e + 0.07, z0, z1]); for (let z = z0 + 4; z < z1 - 4; z += 12) out.push([x - 0.07, x + 0.07, z, z + 4]); };
   along(-690, -38, 139, 5.4); along(-22, 520, 139, 5.4); along(-688, 519, -173, 4.5); up(-30, 147, 604, 5.4); for (let k = 0; k < 6; k++) out.push([-35 + k * 1.8, -34.1 + k * 1.8, 145.5, 149]); return out; })();
 
+// where wheels have run over the gravel between the roads: [x, z, x, z]
+export const TRACKS = [[-640, 134, -640, -8], [-690, 30, -604, -6], [-584, -54, -584, -150], [-505, 134, -496, -168], [-490, -168, -452, -300], [-390, -178, -390, -290], [-30, -178, -30, -290], [330, -178, 330, -290], [-216, -66, -204, -168], [150, -66, 158, -168], [420, 134, 440, 74], [500, 134, 492, -54], [492, 20, 424, -10], [540, 134, 576, 140], [440, -66, 420, -168], [60, 145, 96, 184], [96, 184, 160, 184], [-300, -300, 240, -318], [240, -318, 470, -200], [576, 140, 690, 60]];
+
 // a fence as 12 m lengths: { x, z, yaw }, left open at the gate
 export function fencePlaces(f = FENCE, gate = GATE) {
   const out = [], run = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 12)), yaw = Math.atan2(-(bz - az), bx - ax);
