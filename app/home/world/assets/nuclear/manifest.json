@@ -1,0 +1,9 @@
+{
+  "area": "nuclear",
+  "caps": {"fileBytes":6500000,"videoBytes":6500000},
+  "files": [
+    {"file":"cooling.glb","source":"tools/blender/nuclear/","licence":"own","author":"T-180"},
+    {"file":"unit.glb","source":"tools/blender/nuclear/","licence":"own","author":"T-180"},
+    {"file":"site.glb","source":"tools/blender/nuclear/","licence":"own","author":"T-180"}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "area": "lines",
+  "caps": {"fileBytes":5000000,"videoBytes":5000000},
+  "files": [
+    {"file":"pylons.glb","source":"tools/blender/lines/","licence":"own","author":"T-180"},
+    {"file":"yard.glb","source":"tools/blender/lines/","licence":"own","author":"T-180"}
+  ]
+}

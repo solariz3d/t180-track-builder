@@ -1,5 +1,109 @@
-// app/home/world/areas/nuclear/index.js: empty until it is built. What build() is given and what it returns: ../index.js. Where it stands and why: ../plan.js.
+// app/home/world/areas/nuclear/index.js: THE NUCLEAR PLANT: three domed concrete halls behind the water that doubles them. Where things stand is layout.js; the
+// shapes are assets/nuclear/unit.glb and cooling.glb (tools/blender/nuclear) and the switchyard's from assets/lines; the water is water.js, the steam steam.js,
+// what grows green.js. It also brings in the power lines of the whole map (../lines), since one of them is its own.
+import { yawOf, toWorld } from '../plan.js';
+import * as L from './layout.js';
+import { mirrorWater, fallingWater } from './water.js';
+import { steam } from './steam.js';
+import { greenPlaces, plants, GREEN_WEAR } from './green.js';
+import { buildLines, special, meshMaterial, windowMaterial, WEAR } from '../lines/index.js';
+import { PIPE } from '../links.js';
+
 export async function build(ctx, place, kit) {
-  const group = new ctx.THREE.Group();
-  return { group, footprints: [], tick: null, dispose() {}, stats: { tris: 0, draws: 0, bytes: 0 } };
+  if (!kit) throw new Error('the nuclear plant needs the kit');
+  const { THREE, TSL, land, light } = ctx, { partOf, geo } = await import('../../kit/index.js'), { mergeGeometries } = await import('../../../../vendor/three/addons/utils/BufferGeometryUtils.js'), owned = [], own = (x) => { owned.push(x); return x; };
+  const group = new THREE.Group(), y0 = place.y, W = (x, y, z) => { const [a, b] = toWorld(place, x, z); return [a, y0 + y, b]; };
+  // stood in its place now and not by the loader, so the shadow picture is taken of it there
+  group.position.set(place.x, place.y, place.z); group.rotation.y = yawOf(place); group.updateMatrixWorld(true);
+  // a child that works in the world's metres
+  const world = new THREE.Group(); world.name = 'world-metres'; world.matrixAutoUpdate = false; world.matrix.copy(group.matrixWorld).invert(); group.add(world);
+
+  const [U, C, Y, M] = await Promise.all(['nuclear/unit.glb', 'nuclear/cooling.glb', 'lines/yard.glb', 'nuclear/site.glb'].map((f) => kit.load(f))); await ctx.breathe();
+  const lamps = [...L.UNITS.flatMap((x) => [{ p: [x - 10, 3, 134], power: 105, reach: 125 }, { p: [x + 12, 3, 134], power: 105, reach: 125 }]), ...L.UNITS.map((x) => ({ p: [x, 12, -52], power: 40, reach: 75 })),
+    { p: [L.GATE.x, 7, L.GATE.z - 4], power: 10, reach: 44 }, { p: [L.YARD.x - 20, 9, L.YARD.z + 60], power: 9, reach: 60 }, { p: [L.YARD.x - 20, 9, L.YARD.z - 40], power: 9, reach: 60 }];
+  const S = kit.shadow({ center: W(-10, 10, 20), radius: 760, size: 3072, lamps: lamps.map((l) => ({ at: W(...l.p), power: l.power, reach: l.reach })) });
+  const red = kit.glow([1, 0.03, 0.01], { power: 3 }), warm = kit.glow([1, 0.72, 0.42], { power: 9 }), chain = own(meshMaterial(ctx)), panes = own(windowMaterial(ctx)), wear = { ...WEAR, concrete: { streak: 0.7, low: [1.4, 0.6] }, white: { ...WEAR.white, low: [0.5, 0.3] }, painted: { ...WEAR.painted, tint: [0.98, 0.9, 0.76], metal: 0.12, rust: 0.12 } }, grid = { ...WEAR, concrete: wear.concrete };
+  const dress = (o, lamp = warm) => special({ ...ctx, kit }, o, { lamp, mesh: chain, glass: panes }), row = (src, n, places, o = {}) => { const { lamp, ...rest } = o; if (!src[n]) throw new Error(`the plant's shape "${n}" is missing`); const m = dress(kit.many(src[n], places, { far: src[`${n}_far`], farAt: 260, tile: 240, shadow: S, wear, ...rest }), lamp); group.add(m); return m; };
+
+  const yard = (n, places, o) => row(Y, n, places, { ...o, wear: grid });
+
+  // the three units
+  row(U, 'dome', L.UNITS.map((x) => ({ x, z: L.DOME.z })), { farAt: 620, lamp: red }); row(U, 'aux', L.UNITS.map((x) => ({ x, z: L.DOME.z })), { farAt: 420 });
+  row(U, 'hall', L.UNITS.map((x) => ({ x, z: L.HALL.z })), { farAt: 520 }); row(U, 'steam', L.UNITS.map((x) => ({ x, z: L.STEAM_Z })), { farAt: 260 });
+  row(U, 'stack', L.STACKS, { farAt: 520, lamp: red }); await ctx.breathe();
+  // cooling and water
+  row(C, 'fantower', L.FANS, { farAt: 330 });
+  row(C, 'spray', L.SPRAY, { farAt: 260 }); row(C, 'canopy', L.SPRAY.flatMap((p) => [-36, -12, 12, 36].map((d) => ({ x: p.x, z: p.z + d }))), { farAt: 220 });
+  row(C, 'intake', L.INTAKES); row(C, 'spillway', L.SPILLS); row(C, 'clarifier', L.CLARIFIERS);
+  { const n = Math.round((L.RACK.x1 - L.RACK.x0) / L.RACK.step), at = Array.from({ length: n + 1 }, (_, i) => ({ x: L.RACK.x0 + i * L.RACK.step, z: L.RACK.z })); row(C, 'rack', at, { farAt: 170, tile: 200 }); } await ctx.breathe();
+  // what runs it: sheds, stores, machines, drains
+  for (const [n, places] of Object.entries(L.SITE)) row(M, n, places, { farAt: { workshop: 300, office: 300, mast: 300, crane: 220, drain: 110, barrier: 90, pickup: 120 }[n] || 160, tile: n === 'drain' ? 200 : 240 });
+  await ctx.breathe();
+  // the switchyard: three bays, a transformer to each generator behind its hall, and the line out
+  const T = L.YARD, bay = [-55, 0, 55], turn = Math.PI / 2;
+  yard('transformer', [...L.TRANSFORMERS, ...bay.map((d) => ({ x: T.x - 40, z: T.z + d, yaw: -turn }))]);
+  yard('gantry', bay.flatMap((d) => [{ x: T.x - 22, z: T.z + d, yaw: turn }, { x: T.x + 40, z: T.z + d, yaw: turn }])); yard('breaker', bay.flatMap((d) => [{ x: T.x - 6, z: T.z + d, yaw: turn }, { x: T.x + 22, z: T.z + d, yaw: turn }]));
+  yard('post', bay.flatMap((d) => [-9, 0, 9].flatMap((e) => [6, 14, 31].map((a) => ({ x: T.x + a, z: T.z + d + e })))), { farAt: 130 }); yard('house', [{ x: T.x + 58, z: T.z + 92, yaw: -turn }]);
+  yard('fence', L.fencePlaces(), { farAt: 130, tile: 200, cast: false }); yard('lamp', L.lampPlaces(), { farAt: 160, tile: 260 }); yard('gatehouse', [{ x: L.GATE.x - 7, z: L.GATE.z - 4 }]);
+  await ctx.breathe();
+
+  // the ground: gravel, roads, aprons, each a slab with its top a hand higher than the last
+  const flat = {}; for (const [name, xa, xb, za, zb, top] of L.PAVING) { const g = new THREE.BoxGeometry(xb - xa, 0.3, zb - za).translate((xa + xb) / 2, top - 0.15, (za + zb) / 2); own(g); (flat[name] = flat[name] || []).push({ geometry: geo(g, { box: true }), surface: name }); }
+  flat.painted = L.MARKS.map(([xa, xb, za, zb]) => ({ geometry: geo(own(new THREE.PlaneGeometry(xb - xa, zb - za).rotateX(-Math.PI / 2).translate((xa + xb) / 2, 0.186, (za + zb) / 2)), { box: true }), surface: 'painted' })); flat.painted = [{ geometry: own(mergeGeometries(flat.painted.map((p) => p.geometry))), surface: 'painted' }];
+  // seen from the air a hand's height is nothing: each layer is also pulled a pixel or so toward the eye, by its slope only: more, and it would eat the buildings' feet
+  Object.entries(flat).forEach(([name, prims]) => { const o = kit.one(partOf(`ground-${name}`, prims), { shadow: S, cast: false, wear: { gravel: { colour: [0.36, 0.285, 0.225], dust: 0.1, vary: 0.011 }, asphalt: { colour: [0.105, 0.095, 0.085], dust: 0.05, vary: 0.012 }, concrete: { dust: 0.12, streak: 0, wear: 0, low: [0, 0], vary: 0.013 }, painted: { colour: [0.6, 0.56, 0.48], rust: 0, wear: 0, streak: 0, low: [0, 0], dust: 0.2, vary: 0.014 } } }), k = { gravel: 1, asphalt: 2, concrete: 3, painted: 4 }[name];
+    o.traverse((m) => { if (m.isMesh) Object.assign(m.material, { polygonOffset: true, polygonOffsetFactor: -0.6 * k, polygonOffsetUnits: 0 }); }); group.add(o); });
+
+  // the reservoirs: a concrete lining that follows the dug slope down past the water, a kerb and a crest one can drive; then the water
+  const still = own(mirrorWater({ THREE, TSL, light, kitLight: kit.light, shadow: S, place })), pool = own(mirrorWater({ THREE, TSL, light, kitLight: kit.light, shadow: S, place, solids: [], colour: [0.03, 0.16, 0.14], calm: 2.4 }));
+  const sheet = (x, z, w, d, y, mat, r = 0) => { const g = own(r ? new THREE.CircleGeometry(r, 40) : new THREE.PlaneGeometry(w, d)); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.userData.noShadow = true; m.name = 'plant-water'; group.add(m); return m; };
+  for (const b of L.BASINS) { const part = own(lining(THREE, b)); group.add(kit.one(partOf('lining', [{ geometry: geo(part), surface: 'concrete' }]), { shadow: S, cast: false, wear: { concrete: { stain: 'water', streak: 0.4, low: [0, 0], dust: 0.14 } } })); sheet(b.x, b.z, b.w - 0.4, b.d - 0.4, L.WATER_Y, still); }
+  for (const p of L.SPRAY) sheet(p.x, p.z, p.w - 1.1, p.d - 1.1, p.y, pool); for (const c of L.CLARIFIERS) sheet(c.x, c.z, 0, 0, c.y, pool, c.r);
+
+  { const f = own(fallingWater(ctx, L.FALL)); for (const p of L.SPILLS) { const m = new THREE.Mesh(f.geometry, f.material); m.position.set(p.x, 0, p.z); m.rotation.y = p.yaw; m.userData.noShadow = true; m.name = 'plant-fall'; group.add(m); } }
+
+  // the pipe from the lake: out of the rock, over the pad on saddles, to the head of the fall
+  { const p = own(new THREE.CylinderGeometry(PIPE.d / 2, PIPE.d / 2, 176, 20, 24, true).rotateZ(Math.PI / 2).translate(547 + 88, 2.1, 420)), sad = Array.from({ length: 14 }, (_, i) => ({ x: 554 + i * 12.8, z: 420 })), b = own(new THREE.BoxGeometry(0.7, 1.7, 2.6).translate(0, 0.6, 0));
+    group.add(kit.one(partOf('lake-pipe', [{ geometry: geo(p, { box: true }), surface: 'steel' }]), { shadow: S, wear }), kit.many(partOf('saddle', [{ geometry: geo(b, { box: true }), surface: 'concrete' }]), sad, { shadow: S, wear })); }
+
+  // what grows
+  const G = plants({ THREE, partOf, geo }), at = greenPlaces(); G.made.forEach(own);
+  for (const [n, farAt, tile] of [['palm', 170, 150], ['tree', 110, 150], ['reed', 70, 120], ['bush', 70, 150]]) group.add(kit.many(G[n], at[n], { far: G[`${n}_far`], farAt, tile, shadow: S, wear: GREEN_WEAR, cast: n === 'palm' || n === 'tree' ? undefined : false }));
+  await ctx.breathe();
+
+  const veil = own(steam({ THREE, TSL, light, towers: L.FANS.map((f) => { const [x, y, z] = W(f.x, L.FAN.h + 2, f.z); return { x, y, z }; }) })); world.add(veil.mesh);
+  const heightAt = (x, z) => land.at(x, z); world.add(S.ground(heightAt, kit.light, { step: 13, lift: 0.03 }));
+
+  const spill = own(lampPools(ctx, L.lampPlaces())); group.add(spill.mesh);
+
+  // the line from the yard to where the plan's own line begins
+  const pts = L.YARD_LINE.slice(0, -1).map(([x, z]) => toWorld(place, x, z)), dir = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]), spots = pts.map(([x, z], i) => { const a = pts[Math.max(0, i - 1)], b = pts[i + 1] || toWorld(place, ...L.YARD_LINE[L.YARD_LINE.length - 1]); return { x, y: land.at(x, z), z, yaw: dir(a, b), turn: 90 }; });
+  const lines = own(await buildLines({ ctx, kit, before: { 'nuclear plant to substation': spots } })); world.add(lines.group);
+
+  let tris = 0, draws = 0; group.traverse((o) => { if (o.isMesh) { const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); draws++; } });
+  const b = (x, z, w, d) => ({ x, z, w, d });
+  return { group, footprints: [b(0, -100, 1420, 660), ...L.BASINS.map((q) => b(q.x, q.z, q.w + 44, q.d + 44)), b(-30, 390, 80, 480), b(612, 380, 60, 440), b(480, 596, 260, 20)], tick: null,
+    dispose() { owned.forEach((o) => o.dispose()); }, stats: { tris: Math.round(tris), draws, bytes: S.bytes, ...lines.stats } };
+}
+
+// the lining of a basin: a ring of slabs down the slope the land was dug to (tools/hub-land.cjs: a smooth step, depth x 2.2 wide), a hand above it. The blue of
+// the masks stains it from a little over the water down
+// It is left out where a spillway or a pump house stands in the bank
+function lining(THREE, b) {
+  const open = [...L.SPILLS.map((p) => ({ ...p, half: 13 })), ...L.INTAKES.map((p) => ({ ...p, half: 17 }))];
+  const W = b.depth * 2.2, ss = (t) => t * t * (3 - 2 * t), prof = [[11, 0.02], [10.8, 0.16], [1.0, 0.16], [0.9, 0.55], [0.2, 0.55], [0.1, 0.2], ...[0.12, 0.25, 0.36, 0.44, 0.52, 0.66, 0.85].map((t) => [-W * t, -b.depth * ss(t) + 0.22])];
+  const pos = [], uv = [], col = [], idx = [], sides = [[1, 0, 0, 1], [0, 1, -1, 0], [-1, 0, 0, -1], [0, -1, 1, 0]]; let run = 0;   // out x, out z, along x, along z
+  for (const [ox, oz, ax, az] of sides) { const half = (ox ? b.w : b.d) / 2, len = (ox ? b.d : b.w) / 2, n = Math.ceil(2 * len / 3), base = pos.length / 3; let v = 0;
+    prof.forEach(([o, y], j) => { if (j) v += Math.hypot(o - prof[j - 1][0], y - prof[j - 1][1]); for (let i = 0; i <= n; i++) { const a = (i / n * 2 - 1) * (len + o); pos.push(b.x + ox * (half + o) + ax * a, y, b.z + oz * (half + o) + az * a); uv.push(run + a, -v); const wet = y < -0.3 && y > -2.2 ? 1 - 0.55 * Math.abs(y + 0.9) : 0; col.push(y < 0.1 ? 0.85 : 1, 0, Math.max(0, wet), 1); } });
+    for (let j = 0; j + 1 < prof.length; j++) for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n * 2 - 1) * len, mx = b.x + ox * half + ax * a, mz = b.z + oz * half + az * a; if (open.some((q) => Math.abs(q.x - mx) < (oz ? q.half : 12) && Math.abs(q.z - mz) < (oz ? 12 : q.half))) continue; const p = base + j * (n + 1) + i, q = p + n + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); } run += 2 * len + 7; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+
+// the light each lamp post lays on the ground after dusk: a soft round, one draw for all of them
+function lampPools({ THREE, TSL, light }, places) {
+  const { Fn, float, vec3, uv, positionWorld, length, smoothstep } = TSL, p = [], t = [], idx = [], r = 15; places.forEach(({ x, z, yaw }, i) => { const cx = x + 1.75 * Math.sin(yaw), cz = z + 1.75 * Math.cos(yaw); for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push(cx + u * r, 0.27, cz + v * r); t.push(u, v); } const k = i * 4; idx.push(k, k + 2, k + 1, k, k + 3, k + 2); });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(t, 2)); g.setIndex(idx);
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }); m.name = 'lamp-pools'; m.setupEnvironment = () => null;
+  m.colorNode = Fn(() => { const d = length(uv()), k = smoothstep(1, 0, d); return vec3(1, 0.66, 0.36).mul(k.mul(k).mul(0.16)).mul(smoothstep(0.35, 0.8, light.U.night)).mul(float(1).sub(light.haze(positionWorld))); })();
+  const mesh = new THREE.Mesh(g, m); mesh.name = 'lamp-pools'; mesh.renderOrder = 3; mesh.userData.noShadow = true; return { mesh, dispose() { g.dispose(); m.dispose(); } };
 }
