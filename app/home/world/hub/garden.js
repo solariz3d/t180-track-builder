@@ -14,6 +14,7 @@
 // NOTHING IN A LANE: every vine and every bush is kept off the loop, the way in, the gate and the spiral up to HEAD (app/test/hub-garden.test.js).
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { TAU, wrap } from './sizes.js';
 import { troughs as shellTroughs } from './shell_geo.js';
@@ -21,7 +22,7 @@ import { roofPlan, WALL_H } from './roof_plan.js';
 import { frameAt, toWorld, CAM_LOCAL } from '../ringlayout.js';
 import { grower, place, leafMaterial, leafMeshes } from './garden_leaf.js';
 import { hubEndsAt } from './garden_wild_grow.js';
-const { Fn, float, vec3, positionWorld, cameraPosition, normalize, dot, length, atan, mix, pow, max, smoothstep, mx_noise_float, time } = TSL;
+const { Fn, float, vec3, positionWorld, cameraPosition, normalize, dot, length, atan, mix, pow, max, smoothstep, time } = TSL;
 
 export const WELL = { out: 11.5, wall: 0.24, h: 0.6, pool: [3.3, 6.1], water: 0.42, inner: 6.4 };   // the well's bed: its outer radius, wall and lip; the pool's two edges and its water; where the bed round it begins
 const SECTORS = 8, PLANTER = { half: 0.55, h: 0.8 };

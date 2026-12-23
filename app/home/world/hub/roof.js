@@ -6,12 +6,13 @@
 //     look         roof_light.js roofLight: the light above the slab, for whatever else stands up here or outside
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { roofPlan, TAU, WALL, WALL_H, inArc } from './roof_plan.js';
 import { revolve, strip, around, kerbBar, Marks, number, arrow } from './roof_parts.js';
 import { pillarGeo, pillarOutline } from './shell_geo.js';
 import { roofLight, fallTo, SAND, SKY } from './roof_light.js';
-const { Fn, float, vec2, vec3, positionWorld, positionLocal, cameraPosition, normalize, dot, abs, floor, fract, length, smoothstep, mix, max, min, step, atan, hash, fwidth, mx_noise_float, pow } = TSL;
+const { Fn, float, vec2, vec3, positionWorld, positionLocal, cameraPosition, normalize, dot, abs, floor, fract, length, smoothstep, mix, max, min, step, atan, hash, fwidth, pow } = TSL;
 
 const pulse = (x, w, f) => { const h = f.max(1e-5).mul(0.5); return min(x.add(h), w).sub(max(x.sub(h), -w)).max(0).div(h.mul(2)).min(1); };   // a line's coverage of a pixel
 const edgeOf = (u) => min(u, float(1).sub(u));                                                                                               // 0 at either end of 0..1
