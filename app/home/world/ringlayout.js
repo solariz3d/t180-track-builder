@@ -20,7 +20,8 @@ const OUT_ANGLE = Math.atan2(CAM_LOCAL[2], CAM_LOCAL[0]);   // the slot-local di
 // camera's side of the slot outward, along phi.
 // rr (L365): a world may stand its ring wider than ringRadius(n) (the car park's, solar_carpark.js RING_MIN); by default the spacing rule's, as before
 export function frameAt(phi, n, rr = ringRadius(n)) { return { x: rr * Math.cos(phi), z: rr * Math.sin(phi), rotY: OUT_ANGLE - phi }; }
-export const slotPhi = (i, n) => (2 * Math.PI * i) / n + Math.PI / 2;   // slot 0 nearest +z
+// slot i's angle: evenly spaced, slot 0 nearest +z; or bays[i], the angles of a world that sets its own (the hub's, hub/sizes.js: og.build's `bays`)
+export const slotPhi = (i, n, bays = null) => (bays ? bays[i] : (2 * Math.PI * i) / n + Math.PI / 2);
 export function toWorld(f, p) {   // a slot-local point to world, for frame f
   const c = Math.cos(f.rotY), s = Math.sin(f.rotY);
   return [f.x + p[0] * c + p[2] * s, p[1], f.z - p[0] * s + p[2] * c];
