@@ -49,7 +49,7 @@ export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'sol
 // near, far or neither, for a distance: `was` is what is shown now ('near' or 'far')
 export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap * HYST : swap) ? 'near' : 'far'; }
 
-// loadAreas({ ctx, parent, compile, order, modules, kit, onArea }) -> { done, areas, settled(), tick(dt, camera), setSun(sun), dispose(), info() }
+// loadAreas({ ctx, parent, compile, order, modules, kit, onArea }) -> { done, areas, settled(), near(name, ask), tick(dt, camera), setSun(sun), dispose(), info() }
 //   compile(object)  makes an object's pipelines off-frame before it is shown; done resolves when every area is in or left out
 //   onArea(rec)      awaited when an area is ready, just before it is shown: the desert clears its plants from under it
 export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODULES, kit = null, plan = AREAS, onArea = null }) {
@@ -84,8 +84,11 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
     const p = (async () => { try { const n = await rec.r.near(); if (closed || !n) return; n.visible = false; rec.r.group.add(n); n.updateMatrixWorld(true); await ready(rec, n); n.visible = false; rec.near = n; if (rec.r.setSun) rec.r.setSun(ctx.sun()); }
       catch (e) { fail(`${rec.name} (near)`, e); } finally { pending.delete(p); } })();
     pending.add(p); };
+  // how an area's full version stands. null: no such area in the world (yet); true: it is in, or the area has one version only; false: not in yet, and with
+  // `ask` it is asked for now, wherever the eye stands (a camera about to cut there). It is still shown only inside `swap`
+  const near = (name, ask = false) => { const rec = areas[name]; if (!rec) return null; if (typeof rec.r.near !== 'function' || rec.near) return true; if (ask && !rec.asked) askNear(rec); return false; };
 
-  const done = (async () => { for (const name of order) { if (closed) return; try { await one(name); } catch (e) { fail(name, e); } await ctx.breathe(); } })();
+  const done =(async () => { for (const name of order) { if (closed) return; try { await one(name); } catch (e) { fail(name, e); } await ctx.breathe(); } })();
   const mid = new ctx.THREE.Vector3(), eye = new ctx.THREE.Vector3();
   const tick = (dt, camera) => {
     if (closed) return; eye.setFromMatrixPosition(camera.matrixWorld); const sun = ctx.sun();
@@ -99,5 +102,5 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   const setSun = (sun) => { for (const name in areas) { const { r } = areas[name]; if (r.setSun) try { r.setSun(sun); } catch (e) { console.error(`the area "${name}" could not follow the sun: ${e && e.stack || e}`); } } };
   const dispose = () => { closed = true; for (const name in areas) { const { r } = areas[name]; r.group.removeFromParent(); if (r.dispose) try { r.dispose(); } catch (e) { console.error(`the area "${name}" was not freed: ${e && e.stack || e}`); } delete areas[name]; } };
   const info = () => ({ failed: { ...failed }, areas: Object.fromEntries(Object.entries(areas).map(([n, a]) => [n, { side: a.side, near: !!a.near, dist: a.dist && Math.round(a.dist), ...(a.r.stats || {}) }])) });
-  return { done, areas, settled, tick, setSun, dispose, info };
+  return { done, areas, settled, near, tick, setSun, dispose, info };
 }

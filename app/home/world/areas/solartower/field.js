@@ -8,10 +8,11 @@
 //     far      all of them in one draw, slabs only, for the view from the hub
 //     sunOwn   toward the sun, in the area's own frame
 import { geo } from '../../kit/place.js';
+import { leafed, plantsOf, thinLeavesTo, FULL as WHOLE } from '../../kit/green.js';
 import { MIRROR, normalOf } from './layout.js';
 
 const FULL = 95, PLAIN = 320, STEP = 5;       // m: how far the real frames and the plain ones are drawn; how far the eye goes before they are picked again
-const STONES = 75, GRASS = 90, GRASS_FAR = 260, SOFT = 240;   // m: how far the stones, the real grass, the plain grass and the soft edge of the shade are drawn
+const STONES = 75, GRASS = 260, SOFT = 240;   // m: how far the stones, the grass and the soft edge of the shade are drawn. The grass has no plain version: its blades thin with the distance (the kit's thin.js)
 const ROOM = 2048;                             // more mirrors than can stand within PLAIN of any point (they are over 15.4 m apart: 1700)
 const FACE = 0.6;                              // m: the glass in front of the pivot
 
@@ -73,11 +74,11 @@ export function makeField({ ctx, kit, shapes, places }) {
   { const g = new THREE.CylinderGeometry(0.5, 0.5, 5.8, 3, 1, true).translate(0, 2.9, 0), m = new THREE.MeshBasicNodeMaterial(); g.setAttribute('aMir', aMirAll); geos.push(g); mats.push(m); m.name = 'heliostat-post-far'; m.setupEnvironment = () => null;
     m.positionNode = Fn(() => select(off.lessThan(uCut), vec3(mir.x, -9, mir.y), positionLocal))(); m.colorNode = Fn(() => light.fog(thrown(vec3(0.40, 0.37, 0.33), normalize(normalWorld), positionWorld).mul(0.8), positionWorld))(); near.add(many(g, m, posts, 'heliostats-posts')); }
   // a set: the mirrors within some distance of the eye, one draw for each surface of each part. put(i) takes mirror i in; a set that turns has the head's matrices, the others their own
-  const sets = [], set = (name) => { const s = { mir: per(new Float32Array(ROOM * 3), 3), nor: per(new Float32Array(ROOM * 3), 3), by: [], draws: [], n: 0 }; sets.push(s);
-    s.wear = (part, dressing, from) => { let b = s.by.find((q) => q.from === from); if (!b) { b = { from, to: per(new Float32Array(ROOM * 16), 16) }; s.by.push(b); }
-      for (const q of part.prims) { const g = q.geometry.clone(); g.setAttribute('aMir', s.mir); g.setAttribute('aNor', s.nor); geos.push(g); const im = many(g, dressing(q.surface), b.to, `${name}-${q.surface}`); im.count = 1; s.draws.push(im); near.add(im); } return s; };
-    s.put = (i, j = i) => { const k = s.n; if (k >= ROOM) return; s.n++; for (let c = 0; c < 3; c++) { s.mir.array[k * 3 + c] = mirA[i * 3 + c]; s.nor.array[k * 3 + c] = norA[i * 3 + c]; } for (const b of s.by) { const A = b.from.array, B = b.to.array; for (let c = 0; c < 16; c++) B[k * 16 + c] = A[j * 16 + c]; } };
-    s.done = () => { if (!s.n) for (const b of s.by) b.to.array.fill(0, 0, 16); s.mir.needsUpdate = s.nor.needsUpdate = true; for (const b of s.by) b.to.needsUpdate = true; for (const d of s.draws) { if (d.isInstancedMesh) d.count = Math.max(1, s.n); else d.geometry.instanceCount = Math.max(1, s.n); } }; return s; };
+  const sets = [], set = (name, room = ROOM) => { const s = { mir: per(new Float32Array(room * 3), 3), nor: per(new Float32Array(room * 3), 3), by: [], draws: [], n: 0 }; sets.push(s);
+    s.wear = (part, dressing, from, leaves = false) => { let b = s.by.find((q) => q.from === from); if (!b) { b = { from, to: per(new Float32Array(room * 16), 16), cols: leaves ? plantsOf(room, true) : null }; s.by.push(b); }   // leaves: a plant that thins; its matrix goes to the shader a second time (green.js)
+      for (const q of part.prims) { const g = (leaves ? leafed(q.geometry) : q.geometry).clone(); g.setAttribute('aMir', s.mir); g.setAttribute('aNor', s.nor); if (leaves) b.cols.on(g); geos.push(g); const im = many(g, dressing(q.surface), b.to, `${name}-${q.surface}`); im.count = 1; s.draws.push(im); near.add(im); } return s; };
+    s.put = (i, j = i) => { const k = s.n; if (k >= room) return; s.n++; for (let c = 0; c < 3; c++) { s.mir.array[k * 3 + c] = mirA[i * 3 + c]; s.nor.array[k * 3 + c] = norA[i * 3 + c]; } for (const b of s.by) { const A = b.from.array, B = b.to.array; for (let c = 0; c < 16; c++) B[k * 16 + c] = A[j * 16 + c]; if (b.cols) b.cols.put(k, A, j * 16); } };
+    s.done = () => { if (!s.n) for (const b of s.by) { b.to.array.fill(0, 0, 16); if (b.cols) b.cols.data.array.fill(0, 0, 12); } s.mir.needsUpdate = s.nor.needsUpdate = true; for (const b of s.by) { b.to.needsUpdate = true; if (b.cols) b.cols.data.needsUpdate = true; } for (const d of s.draws) { if (d.isInstancedMesh) d.count = Math.max(1, s.n); else d.geometry.instanceCount = Math.max(1, s.n); } }; return s; };
   const full = set('heliostat').wear(shapes.head, dress(frame), heads).wear(shapes.post, dress(foot), posts), plain = set('heliostat-plain').wear(shapes.head_mid, dress(frame, true), heads).wear(shapes.post_mid, dress(foot, true), posts);
 
   // dry grass where the wash water runs off the glass, most of it in a clump or two at the damp side; and small stones, turned up when the footing was dug
@@ -88,7 +89,9 @@ export function makeField({ ctx, kit, shapes, places }) {
   const stones = strew(18, (p, i, k) => { const h = rnd(i, k + 31), g = rnd(i, k + 47), a = h * 60, r = 1.3 + 11 * g ** 1.3, s = 0.035 + 0.16 * h ** 4; return new THREE.Matrix4().compose(V.set(p[0] + r * Math.cos(a), s * 0.25, p[1] + r * Math.sin(a)), Q.setFromEuler(E.set(g * 0.5, h * 9, h * 0.4)), Z.set(s * 1.5, s * 0.85, s * (1 + g * 0.5))); });
   const rock = new THREE.IcosahedronGeometry(1, 1); { const p = rock.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.2 * Math.sin(x * 3.1 + z * 2.3) - 0.16 * Math.abs(Math.sin(y * 4 + x * 2)); p.setXYZ(i, x * k, y * k, z * k); } rock.computeVertexNormals(); geo(rock, { box: true }); geos.push(rock); }
   const straw = { painted: { tint: [0.86, 0.66, 0.36], rust: 0, wear: 0, dust: 0, streak: 0, low: [0, 0], twoSided: true } }, bits = { painted: { tint: [0.60, 0.39, 0.27], rust: 0, wear: 0, dust: 0.3, streak: 0, low: [0, 0] } };
-  const turf = set('heliostat-grass').wear(shapes.tuft, dress(straw, false, small), grass.m), turfFar = set('heliostat-grass-far').wear(shapes.tuft_far, dress(straw, true, small), grass.m), rubble = set('heliostat-stones').wear({ prims: [{ geometry: rock, surface: 'painted' }] }, dress(bits, true, { ...own, at: (P) => own.at(P).mul(0.9).add(0.1) }), stones.m);
+  // every blade to WHOLE metres, then fewer and larger by the one rule; over the last of its reach a tuft draws into the ground, so none comes or goes in one frame
+  const blades = (name) => { const m = kit.surface(name, { ...straw[name], vary: 0, shadow: small, thin: WHOLE }); m.positionNode = thinLeavesTo(GRASS - 10, WHOLE); return m; };   // 10 m: a tuft stands a little way from its mirror, and the eye has moved since they were picked
+  const turf = set('heliostat-grass', 2 * ROOM).wear(shapes.tuft, blades, grass.m, true), rubble = set('heliostat-stones').wear({ prims: [{ geometry: rock, surface: 'painted' }] }, dress(bits, true, { ...own, at: (P) => own.at(P).mul(0.9).add(0.1) }), stones.m);
 
   // ---- THE SHADE ON THE GROUND: each mirror laid flat along the sun, in two draws. First the core, all of it dark; then a rim round it that fades out. The rim is
   // as wide as the sun's own disc makes it: nothing where the glass is near the ground, wider the farther the light has come. Both take their sun away by
@@ -115,9 +118,9 @@ export function makeField({ ctx, kit, shapes, places }) {
 
   // which mirrors are near: gone through again when the eye has moved, or the sun
   let stale = true; const last = uAt.value;
-  const pick = (eye) => { for (const s of sets) s.n = 0; const h = (eye.y - MIRROR.pivot) ** 2, F = FULL ** 2, P = (PLAIN + 0.05) ** 2, S = STONES ** 2, G = GRASS ** 2, G2 = GRASS_FAR ** 2, R = SOFT ** 2;
+  const pick = (eye) => { for (const s of sets) s.n = 0; const h = (eye.y - MIRROR.pivot) ** 2, F = FULL ** 2, P = (PLAIN + 0.05) ** 2, S = STONES ** 2, G = GRASS ** 2, R = SOFT ** 2;
     for (let i = 0; i < n; i++) { const x = mirA[i * 3] - eye.x, z = mirA[i * 3 + 1] - eye.z, d = x * x + z * z + h; if (d > P) continue; (d < F ? full : plain).put(i); if (d < R) soft.put(i);
-      if (d < G2) { const t = d < G ? turf : turfFar; for (let j = grass.at[i]; j < grass.at[i + 1]; j++) t.put(i, j); } if (d < S) for (let j = stones.at[i]; j < stones.at[i + 1]; j++) rubble.put(i, j); }
+      if (d < G) for (let j = grass.at[i]; j < grass.at[i + 1]; j++) turf.put(i, j); if (d < S) for (let j = stones.at[i]; j < stones.at[i + 1]; j++) rubble.put(i, j); }
     for (const s of sets) s.done(); last.copy(eye); stale = false; };
 
   const N = [0, 1, 0];

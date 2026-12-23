@@ -5,11 +5,12 @@
 //   partOf(name, [{ geometry, surface }])   a part made in code
 //   makeOne(part, dress)            a plain group of meshes, dress(surface name) giving each its material
 //   makeFar(near, far, metres)      one piece with two versions, the far one drawn past `metres`
-//   makeMany(part, farPart, places, { dress, dressFar, at, tile })   the same piece many times: split into square tiles, each culled by its own bounds and
-//                                   each with its own near and far version. places: [{ x, y, z, yaw, scale }] or Matrix4s
+//   makeMany(part, farPart, places, { dress, dressFar, at, tile, thin })   the same piece many times: split into square tiles, each culled by its own bounds and
+//                                   each with its own near and far version. places: [{ x, y, z, yaw, scale }] or Matrix4s. thin: its leaves thin instead (below)
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from '../../../vendor/three/addons/loaders/GLTFLoader.js';
+import { leafed, manyLeafed } from './green.js';
 
 // The hub's compile sees only what is shown, so a far version hidden at the open would build its pipeline in the frame that first needs it: a stutter.
 // For its first SHOWN looks (the compile, its rehearsal, the first frames, all behind the intro) a piece shows both versions; after that, one.
@@ -70,14 +71,21 @@ export function makeFar(near, far, metres) {
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), S = new THREE.Vector3(), V = new THREE.Vector3();
 const matrixOf = (p) => { if (p.isMatrix4) return p.clone(); const { x, y = 0, z, yaw = 0, scale = 1 } = p; if (![x, y, z, yaw, scale].every(Number.isFinite)) throw new Error('kit: a place needs a finite x, y, z, yaw and scale');
   return new THREE.Matrix4().compose(V.set(x, y, z), Q.setFromAxisAngle(UP, yaw), S.setScalar(scale)); };
-export function makeMany(part, farPart, places, { dress, dressFar = dress, at = 120, tile = 160 }) {
-  const root = new THREE.Group(), tiles = new Map(); root.name = `${part.name}-many`;
+// thin: { on(surface) -> is this part of the plant its leaves, dress(surface) -> their material (it carries green.js's thinLeaves), full }. A part's leaves then have no
+// far version: they thin with the distance (green.js). What is not leaf (a trunk) keeps its near and far as before
+export function makeMany(part, farPart, places, { dress, dressFar = dress, at = 120, tile = 160, thin = null }) {
+  const root = new THREE.Group(), tiles = new Map(), isLeaf = (p) => !!thin && thin.on(p.surface), wood = (pt) => ({ name: pt.name, prims: pt.prims.filter((p) => !isLeaf(p)) }); root.name = `${part.name}-many`;
   places.forEach((p) => { const m = matrixOf(p), k = `${Math.floor(m.elements[12] / tile)},${Math.floor(m.elements[14] / tile)}`; if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(m); });
   for (const list of tiles.values()) { const c = new THREE.Vector3(); for (const m of list) c.add(V.setFromMatrixPosition(m)); c.divideScalar(list.length);
+    const own = list.map((m) => M.copy(m).premultiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z)).clone());
     const make = (pt, dr) => { const g = new THREE.Group(); g.name = pt.name;
       for (const p of pt.prims) { const im = new THREE.InstancedMesh(p.geometry, dr(p.surface), list.length); im.name = `${pt.name}-${p.surface}`;
-        list.forEach((m, i) => im.setMatrixAt(i, M.copy(m).premultiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z)))); im.computeBoundingSphere(); im.computeBoundingBox(); g.add(im); }
+        own.forEach((m, i) => im.setMatrixAt(i, m)); im.computeBoundingSphere(); im.computeBoundingBox(); g.add(im); }
       return g; };
-    const near = make(part, dress), one = farPart ? makeFar(near, make(farPart, dressFar), at) : near; one.position.copy(c); root.add(one); }
+    if (!thin) { const near = make(part, dress), one = farPart ? makeFar(near, make(farPart, dressFar), at) : near; one.position.copy(c); root.add(one); continue; }
+    const one = new THREE.Group(), stiff = wood(part), stiffFar = farPart ? wood(farPart) : null; one.name = part.name;
+    if (stiff.prims.length) { const near = make(stiff, dress); one.add(stiffFar && stiffFar.prims.length ? makeFar(near, make(stiffFar, dressFar), at) : near); }
+    for (const p of part.prims.filter(isLeaf)) one.add(manyLeafed(leafed(p.geometry), thin.dress(p.surface), own, { name: `${part.name}-${p.surface}`, full: thin.full }));
+    one.position.copy(c); root.add(one); }
   return root;
 }

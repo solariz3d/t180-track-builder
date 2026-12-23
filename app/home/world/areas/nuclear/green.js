@@ -52,4 +52,5 @@ export function plants({ THREE, partOf, geo }) {
     bush: partOf('bush', [{ geometry: tuft(120, 1.25, 0.05, 1.0, 21, 0.75), surface: 'scrub' }]), bush_far: partOf('bush_far', [{ geometry: tuft(48, 1.15, 0.08, 1.0, 22, 0.72), surface: 'scrub' }]) };
 }
 const leafy = (colour) => ({ as: 'painted', colour, rust: 0, wear: 0, streak: 0, metal: 0, relief: 0.2, rough: 0.2, low: [0, 0], dust: 0.12, vary: 0.2, twoSided: true });
+export const LEAVES = ['leaf', 'straw', 'reed', 'feather', 'scrub'];   // the surfaces that are leaves: these thin with the distance, the bark does not
 export const GREEN_WEAR = { leaf: leafy([0.085, 0.13, 0.045]), straw: leafy([0.3, 0.21, 0.11]), reed: leafy([0.15, 0.19, 0.06]), feather: leafy([0.14, 0.17, 0.075]), scrub: leafy([0.25, 0.235, 0.13]), bark: { as: 'timber', colour: [0.2, 0.14, 0.095], low: [0.5, 0.4] } };

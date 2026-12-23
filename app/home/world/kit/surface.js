@@ -11,6 +11,7 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import '../ddstex.js';
+import { thinLeaves, FULL } from './green.js';
 const { Fn, float, vec2, vec3, texture, attribute, uv, positionWorld, positionGeometry, normalWorld, normalize, cross, dot, sign, smoothstep, mix, dFdx, dFdy, inverseSqrt, sqrt, max, length, hash, instanceIndex, mx_noise_float } = TSL;
 
 export const NAMES = ['sandstone', 'sand', 'gravel', 'clay', 'concrete', 'steel', 'painted', 'asphalt', 'adobe', 'timber'];
@@ -30,7 +31,7 @@ const LOOK = {
   adobe: { colour: [0.48, 0.285, 0.18], low: [0.7, 0.55], dust: 0.35, streak: 0.4, wear: 0.3, wearCol: [0.62, 0.42, 0.28], relief: 1 },
   timber: { colour: [0.25, 0.2, 0.155], low: [0.4, 0.4], dust: 0.25, streak: 0.25, wear: 0.3, wearCol: [0.5, 0.44, 0.37], relief: 1 },
 };
-const OPTS = new Set(['colour', 'tint', 'rough', 'metal', 'low', 'dust', 'streak', 'wear', 'wearCol', 'rust', 'relief', 'stain', 'scale', 'far', 'shadow', 'base', 'twoSided', 'vary', 'emissive', 'edge']);
+const OPTS = new Set(['colour', 'tint', 'rough', 'metal', 'low', 'dust', 'streak', 'wear', 'wearCol', 'rust', 'relief', 'stain', 'scale', 'far', 'shadow', 'base', 'twoSided', 'vary', 'emissive', 'edge', 'thin']);
 
 // four seamless noises in one small picture (r broad, g middle, b fine, a another broad), made here: no file
 let noiseTex = null;
@@ -123,6 +124,7 @@ export function makeSurfaces({ base, table, light }) {
       const c = light.lit({ P, N, alb, rough: rough.clamp(0.06, 1), ao: masks.r, metal: float(o.metal), shadow: shadow ? shadow.at(P, Ng) : float(1) }).add(shadow ? shadow.lampsOn(P, N, light.U).mul(alb) : vec3(0));
       return light.fog(o.emissive ? c.add(vec3(...o.emissive)) : c, P);
     })();
+    if (o.thin) m.positionNode = thinLeaves(o.thin === true ? FULL : o.thin);   // a plant's leaves, thinned with the distance: for a geometry from green.js's leafed() only
     if (o.edge) { // a patch of ground that runs out into the land: { x, z, r } solid to about 0.7 r, its rim broken up
       const { x, z, r } = o.edge; m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2;
       m.opacityNode = Fn(() => { const q = positionWorld.xz.sub(vec2(x, z)), n = nz(q.div(37)).r.mul(0.6).add(nz(q.div(9)).g.mul(0.4)); return smoothstep(1, 0.62, length(q).div(r).add(n.sub(0.5).mul(0.7))); })(); }

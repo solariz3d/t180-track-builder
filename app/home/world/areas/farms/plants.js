@@ -39,5 +39,7 @@ export async function plants(kit, rest) {
     for (const t of tips) { await rest(); const big = 0.37 + R() * 0.15, n = 13 + Math.floor(R() * 5), hue = 0.88 + R() * 0.24, lit = (p) => un(p.map((v, k) => (v - t[k]) * 1.6 + (v - mid[k]) * 0.8 + (k === 1 ? 0.25 : 0))), open = (p) => Math.max(0.2, Math.min(1, 0.36 + 0.34 * Math.hypot(p[0] - mid[0], p[2] - mid[2]) + 0.42 * (p[1] - mid[1]) + 0.5 * (p[1] - t[1])));
       for (let i = 0; i < n; i++) { const a = i * 2.4 + R(), d = un([Math.cos(a), -0.45 + 1.4 * (i + 0.5) / n, Math.sin(a)]); g.card(OLIVE, t.map((v, k) => v + d[k] * big * 0.25 * R()), d, [j(1), j(0.6), j(1)], big * (1.5 + R() * 0.7), big * 1.5, [0.112, 0.124, 0.074].map((v) => v * hue * (0.88 + R() * 0.24)), lit, open, 0.05 + R() * 0.12); } }
     out.tree_trunk = m.part(kit, 'tree_trunk'); out.tree_leaf = g.part(kit, 'tree_leaf'); }
+  // the wood thins with the leaves (the kit's green.js): the trunk itself, first in its shape, stays whole at every distance; the limbs and the stubs after it thin
+  for (const [name, whole] of [['palm_trunk', 8 * 9 * 2], ['tree_trunk', 9 * 3 * 2]]) { const [p, more] = out[name].prims; if (more || p.geometry.index.count / 3 <= whole) throw new Error(`farms: ${name} is not one shape with its trunk first`); p.geometry.userData.wood = whole; }
   return out;
 }
