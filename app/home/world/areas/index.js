@@ -62,8 +62,11 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   const areas = {}, failed = {}, pending = new Set();
   let closed = false;
   const fail = (name, e) => { if (closed) return; failed[name] = String(e && e.message || e); console.error(`the area "${name}" is left out: ${e && e.stack || e}`); };
-  // compiled before it is in the scene: parented for its place, but not visible to a frame
-  const ready = async (rec, obj) => { obj.visible = true; obj.updateMatrixWorld(true); await compile(obj); };
+  // compiled before it is in the scene: standing at its place, but where no frame draws it. What is hidden inside it for now (a level for another
+  // distance, a crowd with nobody in it yet) is compiled with the rest: three passes hidden things by, and the first frame that shows one would build it
+  const ready = async (rec, obj) => { const put = []; obj.visible = true; obj.updateMatrixWorld(true);
+    if (obj.traverse) obj.traverse((o) => { if (o.isLOD) { put.push([o, 'autoUpdate', o.autoUpdate]); o.autoUpdate = false; } if (!o.visible) { put.push([o, 'visible', false]); o.visible = true; } });
+    try { await compile(obj); } finally { for (const [o, k, was] of put) o[k] = was; } };
 
   const one = async (name) => {
     const place = plan[name]; if (!place) throw new Error(`no such place in the plan`);
@@ -88,7 +91,9 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   const settle = (rec, o) => { if (!rec.r.tick) freeze(o); else if (moves[rec.name]) freezeBut(o, moves[rec.name]); };
 
   const askNear = (rec) => { rec.asked = true;
-    const p = (async () => { try { const n = await rec.r.near(); if (closed || !n) return; n.visible = false; rec.r.group.add(n); n.updateMatrixWorld(true); await ready(rec, n); n.visible = false; rec.near = n; if (rec.r.setSun) rec.r.setSun(ctx.sun());
+    const p = (async () => { try { const n = await rec.r.near(); if (closed || !n) return;
+        n.removeFromParent(); n.parent = rec.r.group;   // it knows its place, but the group does not hold it yet: a frame drawn while it compiles would build the rest of it at once
+        await ready(rec, n); if (closed) return; n.visible = false; rec.r.group.add(n); rec.near = n; if (rec.r.setSun) rec.r.setSun(ctx.sun());
         if (rec.r.tick) settle(rec, n); else stand(n); }   // under a frozen area it stands with it; in one that ticks it is frozen by the same rule as the rest
       catch (e) { fail(`${rec.name} (near)`, e); } finally { pending.delete(p); } })();
     pending.add(p); };

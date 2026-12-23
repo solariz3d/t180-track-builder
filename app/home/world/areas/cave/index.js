@@ -6,10 +6,11 @@
 // the cave. High summer sun comes in by itself.
 //
 // The hub cannot see this place, so nothing of it is loaded until someone comes within reach (near); until then the land's own bare room stands behind the mouth.
-import { makeShell, makeBack, makeFloor, makeShaft, roomLight, noise3 } from './rock.js';
+import { makeShellInSteps, makeBack, makeFloor, makeShaft, roomLight, noise3 } from './rock.js';
 import { openStone } from './stone.js';
-import { makeLip } from './lip.js';
+import { makeLipInSteps } from './lip.js';
 import { beamShape } from './beam.js';
+import { pace } from '../aqueduct/mesh.js';
 import { DEPTH, WAY, CRAFT, MIRROR, HELIO, LAMPS, furnish } from './dig.js';
 
 export async function build(ctx, place, kit) {
@@ -41,21 +42,21 @@ export async function build(ctx, place, kit) {
     // water finds one joint of the right wall: three runs of it, uneven, each as wide as a man is tall, and the rock between them dry
     const damp = (x, y, z, n) => { if (x < 34) return 0; const s = z + 102 + 2.4 * n(y * 0.09, 4, 3); let k = 0; for (const [c, w, a] of [[-3.8, 1.2, 0.7], [0, 1.9, 0.95], [5, 1, 0.6]]) k = Math.max(k, a * Math.exp(-(((s - c) / (w * (1 + 0.5 * n(y * 0.2, c, 8)))) ** 2))); return k * Math.min(1, (x - 34) / 6) * (0.8 + 0.5 * n(x * 0.4, y * 0.22, z * 0.4)); };
     const dark = (x, y, z, n) => Math.max(0.75 * Math.max(0, n(x * 0.16, y * 0.012, z * 0.16) - 0.12) * Math.min(1, y / 12), damp(x, y, z, n), y > 30 ? 0.25 * n(x * 0.05, 1, z * 0.05) : 0);
-    const shell = makeShell(THREE, { mouth, depth: DEPTH, fresh, dark, seed: 11 }); await ctx.breathe(); if (!ctx.alive()) return null;
+    const rest = pace(ctx.breathe, 4), shell = await makeShellInSteps(THREE, { mouth, depth: DEPTH, fresh, dark, seed: 11 }, rest); await ctx.breathe(); if (!ctx.alive()) return null;
     const floor = makeFloor(THREE, { mouth, depth: DEPTH, worn: (x, z, n) => { const ring = Math.abs(Math.hypot(x - WAY.x, (z - WAY.z) * WAY.a / WAY.b) - WAY.a), l = z > -14 ? Math.min(ring, Math.abs(x - 4)) : ring; return Math.max(0, 1 - Math.abs(l - 1.5) * 0.9) * (0.75 + 0.5 * n(x * 0.2, z * 0.2, 1)); } });
     const shaft = makeShaft(THREE, { shaft: sh, roofAt: shell.roofAt, land: (x, z) => { const q = toW([x, 0, z]); return ctx.land.at(q.x, q.z) - place.y; } }), back = makeBack(THREE, { mouth, depth: DEPTH, fresh, dark, seed: 4 });
     const stone = await openStone({ ctx, kit, mouth, lean: 0.085 }), rockM = stone.material({ L }), rock2 = stone.material({ L, twoSided: true }); own.push(stone); if (!ctx.alive()) return null;
-    const lip = makeLip(THREE, { place, faceAt: (x, z) => { const q = toW([x, 0, z]); return ctx.land.at(q.x, q.z) - place.y; }, dark, seed: 17, reach: 7, swell: 1.9, fold: 12 }); await ctx.breathe();
+    const lip = await makeLipInSteps(THREE, { place, faceAt: (x, z) => { const q = toW([x, 0, z]); return ctx.land.at(q.x, q.z) - place.y; }, dark, seed: 17, reach: 7, swell: 1.9, fold: 12 }, rest); await ctx.breathe(); if (!ctx.alive()) return null;
     const add = (geo, mat, name) => { const m = new THREE.Mesh(dimmed(geo), mat); m.name = name; m.userData.noShadow = true; g.add(m); return m; };
     add(shell.geometry, rock2, 'cave-rock'); add(back, rockM, 'cave-back'); add(shaft, rock2, 'cave-hole'); add(lip, rock2, 'cave-lip'); const ground = floorDress({ ctx, kit, mouth, stone, L, geometry: floor.geometry }); own.push(ground); add(floor.geometry, ground, 'cave-floor');
-    ctx.rooms.cave.visible = false;
 
     const D = await furnish({ ctx, kit, g, L, S, DIM, place, h, floor, shell, own, beamPower: beam, toW, stone: rockM }); if (!D || !ctx.alive()) return null;
     aim = D.aim; aim(ctx.sun()); tick = D.tick; await kit.ready();
     g.traverse((o) => { if (o.isMesh) stats.tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); }); stats.tris = Math.round(stats.tris);
     made = g; return g; };
 
-  return { group, near, swap: 750, footprints: [{ x: 0, z: 24, w: 190, d: 54 }], tick: (dt, s) => { if (tick) tick(dt, s); }, setSun: (s) => { if (aim) aim(s); },
+  return { group, near, swap: 750, footprints: [{ x: 0, z: 24, w: 190, d: 54 }], tick: (dt, s) => { if (made && ctx.rooms.cave) ctx.rooms.cave.visible = !(made.visible && group.children.includes(made));   // the plain room stays until the full one is shown, and for good if that one fails: while it is made ready the group does not hold it
+    if (tick) tick(dt, s); }, setSun: (s) => { if (aim) aim(s); },
     dispose() { if (made && ctx.rooms.cave) ctx.rooms.cave.visible = true; own.forEach((o) => o.dispose()); }, stats };
 }
 
