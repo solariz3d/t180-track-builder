@@ -60,3 +60,18 @@ test('the roof builds to the parts\' contract: footprints with heights and known
     // nothing drawn reaches out of the building or under the roof's own top
     b.group.updateMatrixWorld(true); b.group.traverse((o) => { if (!o.isMesh) return; const box = new THREE.Box3().setFromObject(o); assert.ok(box.min.y > S.deckY - 0.05, `${n}: something at ${box.min.y}`); assert.ok(Math.max(box.max.x, box.max.z, -box.min.x, -box.min.z) <= S.edgeR + 0.01, `${n}: something at ${box.max.x}`); });
     b.dispose(); } });
+
+test('the wall round the opening starts where the spiral\'s inner wall ends, with no hole between them, and stays out of the lane', async () => {
+  const { hubSizes } = await at('sizes.js'), roof = await at('roof.js'), THREE = await import('../vendor/three/build/three.webgpu.js'), { uniform, vec3, float } = await import('../vendor/three/build/three.tsl.js');
+  const mats = { basic: () => new THREE.MeshBasicNodeMaterial(), concrete: () => vec3(0.4), haze: (c) => c, toSun: uniform(new THREE.Vector3(0, 1, 0)), sunCol: uniform(new THREE.Vector3(1, 1, 1)), uAmb: uniform(0.1), uDay: uniform(1), uSunUp: float(1) };
+  for (const n of [1, 14, 24]) { const S = Object.freeze(hubSizes(n)), P = S.spiral, half = P.width / 2, b = roof.build({}, S, mats), wallR = S.openR + 1.6; b.group.updateMatrixWorld(true);
+    const near = [], box = new THREE.Box3(); b.group.traverse((o) => { if (!o.isMesh || o.isInstancedMesh) return; box.setFromObject(o); if (box.min.y < S.deckY + 0.5 && box.max.y > S.deckY + 0.5 && box.max.x < wallR + 0.1) near.push(o); });
+    // looked at from the opening's middle, half a metre over the deck: the wall stands at every step along the edge, from where the spiral's own walls end
+    const ray = new THREE.Raycaster(), held = (a) => { ray.set(new THREE.Vector3(0, S.deckY + 0.5, 0), new THREE.Vector3(Math.cos(a), 0, Math.sin(a))); return ray.intersectObjects(near, false).some((h) => h.distance > S.openR - 0.01 && h.distance < wallR + 0.01); };
+    const edge = (d) => P.landing.a + Math.acos(d / S.openR), step = 0.02 / S.openR;
+    let open = 0; for (let i = 1; i <= 150; i++) if (!held(edge(P.rc - half) + i * step)) open += 0.02;
+    assert.ok(open < 0.05, `${n} cars: ${open.toFixed(2)} m of the opening's edge has no wall`);
+    // and no part of it stands in the lane
+    for (const o of near) { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z); if (y < S.deckY + 0.05 || r < S.openR - 0.01 || r > wallR + 0.01) continue;
+      const [off, along] = offWay(S, r, Math.atan2(z, x)); assert.ok(along < 0 || Math.abs(off) > half - 1e-4, `${n} cars: the wall stands ${(half - Math.abs(off)).toFixed(2)} m into the lane`); } }
+    b.dispose(); } });

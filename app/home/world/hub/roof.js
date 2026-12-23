@@ -81,14 +81,16 @@ export function build(ctx, S, mats) {
       add(around(g, m, plan.posts, rows[0].r1 + 0.28, deckY)); }
 
   // ---- the opening: a planter wall with a steel rail on its inside, left open where the spiral comes out ----
-  const wallArc = landing ? [landing[1], landing[0] + (landing[0] < landing[1] ? TAU : 0)] : [0, TAU], wa = [wallArc[0], wallArc[1], landing ? 200 : 240];
-  { const r0 = openR, r1 = wallR, y = deckY, h = WALL_H, t = 0.2, sweep = (p, closed) => revolve(p, wa[2], wa[0], wa[1], closed);
+  const wallArc = landing ? [landing[1], landing[0] + (landing[0] < landing[1] ? TAU : 0)] : [0, TAU], turns = landing ? 200 : 240;
+  // the lane crosses the wall at a slant: on its inner side the wall ends along the lane's own line, against the end of the spiral's wall. Cut straight, it left a hole there
+  const P = landing && S.spiral, ends = [P ? (r) => P.landing.a + Math.acos(Math.min(1, (P.rc - P.width / 2) / r)) : () => wallArc[0], () => wallArc[1]];
+  { const r0 = openR, r1 = wallR, y = deckY, h = WALL_H, t = 0.2, sweep = (p, closed) => revolve(p, turns, ...ends, closed);
     add(sweep([[r0, y], [r1 - 0.06, y], [r1 - 0.06, y + 0.09], [r1, y + 0.13], [r1, y + h - 0.05], [r1 - 0.05, y + h], [r1 - t, y + h], [r1 - t, y + h - 0.18], [r0 + t, y + h - 0.18], [r0 + t, y + h], [r0 + 0.04, y + h], [r0, y + h - 0.04]]), conc);
     add(sweep([[r1 - 0.05, y + 0.035], [r1 - 0.05, y + 0.085]], false), glow);   // the light at its foot
-    add(new THREE.RingGeometry(r0 + t, r1 - t, wa[2], 1, -wa[1], wa[1] - wa[0]).rotateX(-Math.PI / 2).translate(0, y + h - 0.16, 0), soil);
+    add(sweep([[r1 - t, y + h - 0.16], [r0 + t, y + h - 0.16]], false), soil);
     const tube = (r, yy, k) => sweep([[r - k, yy - k], [r + k, yy - k], [r + k, yy + k], [r - k, yy + k]]), rr = r0 + 0.08;
     add(mergeGeometries([tube(rr, y + h + 0.42, 0.028), tube(rr, y + h + 0.28, 0.008), tube(rr, y + h + 0.14, 0.008)].map(strip)), steel);
-    const nP = Math.round((wa[1] - wa[0]) * rr / 1.8), posts = Array.from({ length: nP + 1 }, (_, i) => wa[0] + (wa[1] - wa[0]) * i / nP).slice(0, landing ? nP + 1 : nP);
+    const p0 = ends[0](rr), p1 = ends[1](rr), nP = Math.round((p1 - p0) * rr / 1.8), posts = Array.from({ length: nP + 1 }, (_, i) => p0 + (p1 - p0) * i / nP).slice(0, landing ? nP + 1 : nP);
     add(around(box(0.05, 0.44, 0.02, 0, 0.22, 0), steel, posts, rr, y + h)); }
 
   // ---- the upper ring: a deep band with a planted trough at each edge, a flat underside the pillars open into, a light line in a groove under its lip ----
