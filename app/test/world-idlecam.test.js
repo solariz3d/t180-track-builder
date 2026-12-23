@@ -1,20 +1,23 @@
 // world-idlecam.test.js: node --test app/test/world-idlecam.test.js. The Showroom's idle cameras (L365 B): the director (app/home/world/idlecam.js)
 // driven frame by frame with no DOM and no GPU, and the shot table he edits (app/home/world/idleshots.js) held to the research's rules
-// (exo_memory/research/showroom_idle_cameras_2026-12-13.md): the cut rules, the pan speed per lens, and a loop of 60-90 s, in today's room and the
-// bigger one the plan asks for.
+// (exo_memory/research/showroom_idle_cameras_2026-12-13.md): the cut rules, the pan speed per lens, and a loop of 60-90 s, in the round room of 7 and
+// of 14 cars, as hub/sizes.js gives it.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createIdle, checkShots, poseOf, measuresOf } = require('../home/world/idlecam.js');
+const { createIdle, checkShots, poseOf, pointAt, measuresOf } = require('../home/world/idlecam.js');
 const T = require('../home/world/idleshots.js');
 
 const FRAME = 1 / 60;
-const ROOMS = { today: { rr: 16.13, half: 34.13, helix: 7.5 }, bigger: { rr: 21.75, half: 39.75, helix: 13.75, ramp: { rc: 11.2, rin: 8.9, rout: 13.5 } } };
+const ROOMS = {}; let hubSizes;
+// what W.solar.info() gives the cameras (themes/solar_carpark.js)
+const infoOf = (S) => ({ rr: S.rr, edge: S.edge, gate: S.gate.a, cols: S.ribs.filter((r) => r.on.length).map((r) => r.a), ramp: { rc: S.spiral.rc, rout: S.spiral.r1, a0: S.spiral.a0, rise: S.deckY } });
+test.before(async () => { ({ hubSizes } = await import('../home/world/hub/sizes.js')); for (const n of [7, 14]) ROOMS[n] = infoOf(hubSizes(n)); });
 const SUN = Math.atan2(-0.89, -0.41);   // the car park's sun, toward it (themes/solar_carpark.js SUN)
 const HUB = { pos: [0, 1.7, 26], dir: [0, -0.04, -1], fov: 32 };
 const LENSES = [24, 28, 35, 40, 50, 85, 135];
 const deg = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180 / Math.PI;
-const director = (o = {}) => createIdle({ room: () => ROOMS.today, bay: () => Math.PI / 2, sun: () => SUN, ...o });
+const director = (o = {}) => createIdle({ room: () => ROOMS[7], bay: () => Math.PI / 2, sun: () => SUN, ...o });
 const run = (idle, secs, hub = HUB, ex = 1) => { let r = null; for (let i = 0; i < Math.round(secs / FRAME); i++) r = idle.frame(FRAME, hub, ex); return r; };
 
 test('the shot table as shipped reads with no problems', () => {
@@ -52,7 +55,7 @@ test('the loop eases in from the hub\'s camera: its first frame stands where the
 test('any input glides back to the hub\'s camera and exposure within RETURN_S, then gives the camera back', () => {
   const idle = director(); idle.start(); run(idle, 20);
   idle.input();
-  const near = { ...HUB, pos: [...poseOf(T.SHOTS[2], 0.5, { bay: Math.PI / 2, sun: SUN }, measuresOf(ROOMS.today)).pos] };   // a hub pose within CUT_FAR
+  const near = { ...HUB, pos: [...poseOf(T.SHOTS[2], 0.5, { bay: Math.PI / 2, sun: SUN }, measuresOf(ROOMS[7])).pos] };   // a hub pose within CUT_FAR
   let r = null, n = 0; const last = [];
   while (n < Math.ceil(T.RETURN_S / FRAME) + 1) { r = idle.frame(FRAME, near, 1); n++; last.push(r); if (idle.state().state === 'wait') break; }
   assert.equal(idle.state().state, 'wait', `still ${idle.state().state} after ${n} frames`);
@@ -88,12 +91,11 @@ test('the cut rules: never two wides, two closes or two outward shots in a row, 
   }
 });
 
-for (const [name, room] of Object.entries(ROOMS)) {
-  const m = measuresOf(room);
-  test(`every cut turns the view more than 30 degrees or changes the lens two steps or more (${name}'s room, every bay of 7)`, () => {
-    const S = T.SHOTS;
-    for (let b = 0; b < 7; b++) {
-      const ctx = { bay: (2 * Math.PI * b) / 7 + Math.PI / 2, sun: SUN };
+for (const n of [7, 14]) {
+  test(`every cut turns the view more than 30 degrees or changes the lens two steps or more (the room of ${n}, from every bay)`, () => {
+    const S = T.SHOTS, m = measuresOf(ROOMS[n]), bays = hubSizes(n).bays;
+    for (let b = 0; b < n; b++) {
+      const ctx = { bay: bays[b], sun: SUN };
       for (let i = 0; i < S.length; i++) {
         const a = S[i], c = S[(i + 1) % S.length], turn = deg(poseOf(a, 1, ctx, m).dir, poseOf(c, 0, ctx, m).dir);
         const steps = Math.abs(LENSES.indexOf(a.lens) - LENSES.indexOf(c.lens));
@@ -101,8 +103,8 @@ for (const [name, room] of Object.entries(ROOMS)) {
       }
     }
   });
-  test(`no shot pans faster than one frame width in 7 s for its lens (${name}'s room)`, () => {
-    const ctx = { bay: Math.PI / 2, sun: SUN };
+  test(`no shot pans faster than one frame width in 7 s for its lens (the room of ${n})`, () => {
+    const m = measuresOf(ROOMS[n]), ctx = { bay: hubSizes(n).bays[0], sun: SUN };
     for (const s of T.SHOTS) {
       const ceil = 2 * Math.atan(18 / s.lens) * 180 / Math.PI / 7, n = 40;
       for (let k = 0; k < n; k++) {
@@ -112,3 +114,19 @@ for (const [name, room] of Object.entries(ROOMS)) {
     }
   });
 }
+
+test('no idle camera passes through a column, the spiral\'s wall or the room\'s edge, for 1 to 24 cars and every bay', () => {
+  const bad = new Set();
+  for (let n = 1; n <= 24; n++) { const R = hubSizes(n), m = measuresOf(infoOf(R));
+    for (const bay of R.bays) for (const s of T.SHOTS) for (let k = 0; k <= 8; k++) {
+      const [x, y, z] = pointAt(s.cam, k / 8, { bay, sun: SUN }, m), r = Math.hypot(x, z), onRamp = String(s.cam[0][3]).startsWith('deck');
+      if (r > R.edge || (!onRamp && r < R.spiral.wallR + 0.5)) bad.add(`${n} cars, ${s.name}: ${r.toFixed(1)} m out`);
+      for (const c of R.columns) if (Math.hypot(x - c.x, z - c.z) < R.colR + 0.5) bad.add(`${n} cars, ${s.name}: ${Math.hypot(x - c.x, z - c.z).toFixed(2)} m from a ${c.ring} column, ${y.toFixed(1)} m up`);
+    } }
+  assert.deepEqual([...bad].slice(0, 40), []);
+});
+
+test('a room that does not give a measure is refused by that measure\'s name', () => {
+  const { gate, ...rest } = ROOMS[7]; assert.ok(Number.isFinite(gate));
+  assert.throws(() => measuresOf(rest), /does not give its gate/);
+});

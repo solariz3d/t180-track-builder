@@ -22,30 +22,30 @@
 'use strict';
 
 const D2R = Math.PI / 180;
-const RAMP_A0 = -Math.PI / 2, RAMP_RISE = 7.85, LANE_IN = 2.3;   // the ramp's start and rise per turn, and its lane's middle inside its outer edge,
-                                                                  // where the room's measures do not give them (themes/solar_carpark.js :371)
-const REFS = new Set(['bay', 'sun', 'room']), KINDS = new Set(['wide', 'mid', 'close']), NAMES = ['rampOut', 'ramp', 'half', 'edge', 'rr'];
+const REFS = new Set(['bay', 'sun', 'room', 'ramp', 'gate', 'col']), KINDS = new Set(['wide', 'mid', 'close']), NAMES = ['rampOut', 'ramp', 'half', 'edge', 'rr'];
 const DIST = /^(rampOut|ramp|half|edge|rr)\s*(?:([+-])\s*(\d+(?:\.\d+)?))?$/, DECK = /^deck\s*(?:([+-])\s*(\d+(?:\.\d+)?))?$/;
 
-// the room's measures, from W.solar.info(): rr, half, helix (the ramp's outer face); ramp { rc, rin, rout } when the room measures its ramp (C's
-// L365 drivable ramp: the lane's middle is rc); otherwise the lane's middle is LANE_IN inside the outer face. The deck climbs evenly from RAMP_A0, RAMP_RISE a
-// turn (the drivable ramp's half-grade transitions put its deck within about 0.2 m of that)
+// the room's measures, from W.solar.info(): rr; edge, the open side; ramp { rc, rout, a0, rise } (rc its lane's middle, a0 the bearing it starts at, rise metres in its one
+// turn; its eased ends put the deck within about 0.2 m of an even climb); gate, the gateway's bearing; cols, the bearings of the lines of columns
 function measuresOf(info) {
-  const r = info.ramp && typeof info.ramp === 'object' ? info.ramp : null, rampOut = +info.helix || (r && Number.isFinite(r.rout) ? r.rout : 0);
-  return { rr: +info.rr, half: +info.half, rampOut, ramp: r && Number.isFinite(r.rc) ? r.rc : Math.max(0, rampOut - LANE_IN), a0: RAMP_A0, rise: RAMP_RISE };
+  const r = info.ramp, m = { rr: +info.rr, half: +info.edge, rampOut: +r.rout, ramp: +r.rc, a0: +r.a0, rise: +r.rise, gate: +info.gate, cols: [...info.cols] };
+  for (const [k, v] of Object.entries(m)) if (k === 'cols' ? !v.length || !v.every(Number.isFinite) : !Number.isFinite(v)) throw new Error(`the idle cameras: the room does not give its ${k}`);
+  return m;
 }
-// a distance at bearing a: metres, or a measure plus or minus metres; edge is the open side on that bearing (the slab is square, half a side)
-const distOf = (v, m, a = 0) => { if (typeof v === 'number') return v; const x = DIST.exec(String(v).trim()); if (!x) throw new Error(`"${v}" is not a distance`);
-  const base = x[1] === 'edge' ? m.half / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) : m[x[1]];
+// a distance at bearing a: metres, or a measure plus or minus metres; the room is round, so edge and half are the same open side on every bearing
+const distOf = (v, m) => { if (typeof v === 'number') return v; const x = DIST.exec(String(v).trim()); if (!x) throw new Error(`"${v}" is not a distance`);
+  const base = m[x[1] === 'edge' ? 'half' : x[1]];
   return base + (x[2] ? (x[2] === '-' ? -1 : 1) * +x[3] : 0); };
 const deckAt = (a, m) => ((((a - m.a0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * m.rise;
 // a height: metres, or 'deck+n' (n m above the ramp's deck at angle a); -> { deck: bool, h }
 const heightOf = (v) => { if (typeof v === 'number') return { deck: false, h: v }; const x = DECK.exec(String(v).trim()); if (!x) throw new Error(`"${v}" is not a height`);
   return { deck: true, h: x[1] ? (x[1] === '-' ? -1 : 1) * +x[2] : 0 }; };
-const refOf = (ref, ctx) => (ref === 'bay' ? ctx.bay : ref === 'sun' ? ctx.sun : 0);
+const on = (a) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+const refOf = (ref, ctx, m) => (ref === 'bay' ? ctx.bay : ref === 'sun' ? ctx.sun : ref === 'ramp' ? m.a0 : ref === 'gate' ? m.gate
+  : ref === 'col' ? m.cols.reduce((b, c) => (on(c - ctx.bay) < on(b - ctx.bay) ? c : b)) : 0);   // col: the first line of columns past the chosen bay
 
 // a point of the table, resolved in the room's polar terms: { a (rad), r, h: { deck, h } }
-const polar = (p, ctx, m) => { const a = refOf(p[0], ctx) + p[1] * D2R; return { a, r: distOf(p[2], m, a), h: heightOf(p[3]) }; };
+const polar = (p, ctx, m) => { const a = refOf(p[0], ctx, m) + p[1] * D2R; return { a, r: distOf(p[2], m), h: heightOf(p[3]) }; };
 // the two ends of a move, at u in [0, 1], evenly round the centre (an orbit stays an orbit, a push along a line stays on it)
 function pointAt(pair, u, ctx, m) {
   const p = polar(pair[0], ctx, m), q = polar(pair[1], ctx, m), a = p.a + (q.a - p.a) * u, r = p.r + (q.r - p.r) * u;
@@ -64,7 +64,7 @@ const ease = (w) => (w <= 0 ? 0 : w >= 1 ? 1 : w * w * (3 - 2 * w));
 
 // what is wrong with a table, one line each (an empty list: it runs)
 function checkShots(shots) {
-  const bad = [], dummy = { rr: 20, half: 38, rampOut: 12, ramp: 10, a0: RAMP_A0, rise: RAMP_RISE };
+  const bad = [], dummy = { rr: 30, half: 48, rampOut: 19.65, ramp: 16.2, a0: 0, rise: 7.85, gate: 0, cols: [0] };
   if (!Array.isArray(shots) || !shots.length) return ['SHOTS is not a list of shots'];
   shots.forEach((s, i) => {
     const at = `shot ${i + 1} (${(s && s.name) || 'no name'})`;
@@ -78,7 +78,7 @@ function checkShots(shots) {
       s[k].forEach((p, e) => {
         const where = `${at}: ${k} ${e ? 'to' : 'from'}`;
         if (!Array.isArray(p) || p.length !== 4) { bad.push(`${where} is not [from, degrees, distance, height]`); return; }
-        if (!REFS.has(p[0])) bad.push(`${where}: "${p[0]}" is not bay, sun or room`);
+        if (!REFS.has(p[0])) bad.push(`${where}: "${p[0]}" is not ${[...REFS].join(', ')}`);
         if (!Number.isFinite(p[1])) bad.push(`${where}: ${p[1]} is not degrees`);
         try { distOf(p[2], dummy); } catch (e) { bad.push(`${where}: ${e.message} (a number, or ${NAMES.join(', ')} plus or minus metres)`); }
         try { heightOf(p[3]); } catch (e) { bad.push(`${where}: ${e.message} (a number, or deck plus or minus metres)`); }
