@@ -47,3 +47,9 @@ test('every part of every shape has a surface, and every shape has its far versi
     for (const m of json.materials) { const w = WEAR[m.name]; assert.ok(KIT.includes(`'${m.name}'`) || (w && w.as), `${file}: "${m.name}" has no surface`); }
     for (const n of names) if (!n.endsWith('_far')) assert.ok(names.includes(n + '_far'), `${file}: ${n} has no far version`); }
 });
+test('what grows is no bigger than it is in life', () => {
+  const g = G.greenPlaces(), most = { palm: 10.6, tree: 8.4, reed: 2.8, bush: 1.2 }; for (const n of Object.keys(most)) for (const p of g[n]) assert.ok(p.scale * G.SIZE[n] <= most[n], `${n}: ${(p.scale * G.SIZE[n]).toFixed(1)} m`);
+});
+test('from the hub no pylon stands before the plant\'s middle dome', () => {
+  for (const l of K.LINES) for (const q of T.route(l, land).spots) assert.ok(T.offView(q.x, q.z) > 1, `${l.name}: ${T.offView(q.x, q.z).toFixed(2)} deg off`);
+});

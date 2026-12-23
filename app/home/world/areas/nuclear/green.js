@@ -4,23 +4,25 @@ import { BASINS, INTAKES, SPILLS, GATE, YARD_LINE, SITE } from './layout.js';
 
 export const rng = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
+// Heights are true beside a car 1.27 m high: palms 6 to 10.5 m, the small trees under 8, reeds near 2, scrub to the door. SIZE says how tall each stands at scale 1
+export const SIZE = { palm: 8.9, tree: 7.2, reed: 2.9, bush: 1.25 };
 // where: { palm, tree, reed, bush }, each [{ x, y, z, yaw, scale }], own frame
 export function greenPlaces(seed = 7) {
   const R = rng(seed), palm = [], tree = [], reed = [], bush = [], far = (list, x, z, d) => list.every((p) => Math.hypot(p.x - x, p.z - z) > d), clear = (x, z) => ![...INTAKES, ...SPILLS].some((p) => Math.hypot(p.x - x, p.z - z) < 26) && !YARD_LINE.some(([a, b]) => Math.hypot(a - x, b - z) < 11) && ![...SITE.office, ...SITE.carport].some((p) => Math.abs(p.x - x) < 30 && Math.abs(p.z - z) < 15);
   const add = (list, x, z, lo, hi, y = 0) => { if (clear(x, z)) list.push({ x, y, z, yaw: R() * 6.283, scale: lo + (hi - lo) * R() }); };
   // the road from the gate: a row each side, not quite even
-  for (let z = 172; z < GATE.z - 24; z += 15) for (const x of [-52, -8]) if (R() > 0.06) add(palm, x + (R() - 0.5) * 1.6, z + (R() - 0.5) * 3, 1.15, 1.5);
+  for (let z = 172; z < GATE.z - 24; z += 15) for (const x of [-52, -8]) if (R() > 0.06) add(palm, x + (R() - 0.5) * 1.6, z + (R() - 0.5) * 6, 0.98, 1.18);
   for (const b of BASINS) { const hx = b.w / 2, hz = b.d / 2;
     // the banks: palms in loose groups on the two sides away from the units, so the water before them stays open
     for (let k = 0; k < 300; k++) { const side = Math.floor(R() * 3), off = 15 + R() * 16, t = R() * 2 - 1, g = Math.sin(t * 9 + side * 2 + b.x) > -0.1; if (!g) continue;
       const [x, z] = side === 0 ? [b.x + t * hx, b.z + hz + off] : side === 1 ? [b.x - hx - off, b.z + t * hz] : [b.x + hx + off, b.z + t * hz];
-      if (Math.abs(x + 30) < 24 || Math.abs(x) > 700 || z > 603 || !far(palm, x, z, 6.5) || !far(tree, x, z, 7)) continue; if (R() < 0.42) add(tree, x, z, 0.7, 1.45); else add(palm, x, z, 0.7, 1.6); }
+      if (Math.abs(x + 30) < 24 || Math.abs(x) > 700 || z > 603 || !far(palm, x, z, 6.5) || !far(tree, x, z, 7)) continue; if (R() < 0.42) add(tree, x, z, 0.6, 1.08); else add(palm, x, z, 0.66, 1.15); }
     // reeds stand in the shallow edge, in beds with open water between
     const L = 2 * (b.w + b.d); for (let s = 0; s < L; s += 1.5) { const on = Math.sin(s * 0.021 + b.x) + 0.7 * Math.sin(s * 0.063 + 2) > 0.35; if (!on || R() < 0.25) continue; const e = 2.1 + R() * 2.0; let x, z;
       if (s < b.w) { x = b.x - hx + s; z = b.z + hz - e; } else if (s < b.w + b.d) { x = b.x + hx - e; z = b.z + hz - (s - b.w); } else if (s < 2 * b.w + b.d) { x = b.x + hx - (s - b.w - b.d); z = b.z - hz + e; if (Math.abs(x - b.x) < hx * 0.55) continue; } else { x = b.x - hx + e; z = b.z - hz + (s - 2 * b.w - b.d); }
-      add(reed, x, z, 0.7, 1.35, -1.2); }
+      add(reed, x, z, 0.6, 0.95, -1.0); }
     for (let k = 0; k < 900; k++) { const t = R() * L, off = 13 + R() * R() * 30; let x, z; if (t < b.w) { x = b.x - hx + t; z = b.z + hz + off; } else if (t < b.w + b.d) { x = b.x + hx + off; z = b.z - hz + t - b.w; } else if (t < 2 * b.w + b.d) { x = b.x - hx + t - b.w - b.d; z = b.z - hz - off; } else { x = b.x - hx - off; z = b.z - hz + t - 2 * b.w - b.d; }
-      if (Math.abs(x + 30) < 12 || Math.abs(x) > 706 || z > 606 || z < 155) continue; add(bush, x, z, 0.5, 1.5); } }
+      if (Math.abs(x + 30) < 12 || Math.abs(x) > 706 || z > 606 || z < 155) continue; add(bush, x, z, 0.35, 0.9); } }
   return { palm, tree, reed, bush };
 }
 
