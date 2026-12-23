@@ -7,6 +7,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The hub's land can lie under the track in the builder,** behind `?world=1` in the page's address, for a first look. Without it nothing changes. `app/preview/worldview.js`.
+
 - **The hub's Settings have the theme too.** It could only be chosen in the builder's Settings, so a theme picked there long ago made the hub look like an older
   version, with nothing in the hub to say why. The same eight themes are now on the hub's Settings page, worn at once. It is one setting: a choice in either place
   is worn by both. `app/home/boot.js`, `app/home/settings/page.js`.
