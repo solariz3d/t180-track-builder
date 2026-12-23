@@ -182,7 +182,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const roadLook = openRoads(), roads = new THREE.Group(); roads.name = 'desert-roads'; group.add(roads); owned.push(roadLook);
   for (const paved of [false, true]) { const m = basic(); m.positionNode = roadLift(); m.transparent = true; m.depthWrite = false;
     m.colorNode = Fn(() => { const P = positionWorld, R = attribute('aRoad', 'vec4'), k = roadLook.look({ P, N: normalize(normalWorld), v: R.x, s: R.y, half: R.z, paved, end: smoothstep(5, 0, R.w) }); return TSL.vec4(fog(lit(k.alb, k.N, P), P), k.alpha); })();
-    const some = markEnds(drawRoads({ land, roads: [...ROADS, ...JOINS].filter((r) => (r.kind === 'paved') === paved), mat: m })); some.children.forEach((o) => geos.push(o.geometry)); roads.add(some); }
+    const some = markEnds(drawRoads({ land, roads: [...ROADS, ...JOINS].filter((r) => (r.kind === 'paved') === paved), mat: m })); some.children.forEach((o) => { geos.push(o.geometry); o.renderOrder = 0.95 + 0.5 * (o.renderOrder - 0.05); }); roads.add(some); }   // over an area's scanned ground (0), under its shadows (1)
 
   // ---- water: this sky in it, broken by small ripples that flatten out far off, over its own colour. For the lake here and for the areas' pools and channels ----
   const wave = TSL.time.mul(0.35);
@@ -349,7 +349,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     try { await openMouths(compile); } catch (e) { console.error(`the mouths in the rock stay closed: ${e && e.stack || e}`); }
     if (gone) { if (kit) kit.dispose(); return; }
     const ctx = { THREE, TSL, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },
-      light: { lit, fog, haze, U, skyOf, shadeOf, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast };
+      light: { lit, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast };
     loader = loadAreas({ ctx, parent: group, compile, kit, onArea: (rec) => clearUnder(rec) }); await loader.done; };
   // what an area built on is cleared of bushes and stones
   const clearUnder = ({ place, r }) => { if (!r.footprints || !r.footprints.length) return; const o = new THREE.Matrix4().makeScale(0, 0, 0);
