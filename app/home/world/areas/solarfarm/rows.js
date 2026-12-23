@@ -1,18 +1,19 @@
 // app/home/world/areas/solarfarm/rows.js: THE TRACKER ROWS. Every table stands in exactly one of five versions, picked again as the eye moves: whole (each module's frame,
 // boxes, leads and rail), plain (one plate, its tube and piles), slab and piles, slab, or the sheet that glass.js draws for rows seen from high up and far.
 //
-//   makeRows({ ctx, stuff, shapes, lamps, covers }) -> { group, tick(camera), dispose, stats, tableOf(o), mats }
+//   await makeRows({ ctx, stuff, shapes, lamps, covers }) -> { group, tick(camera), dispose, stats, tableOf(o), mats }
 //     shapes   tracker.glb's parts; lamps: the light of the lamps at the gate at a point (kit/shadow.js lampsOn), or nothing
 //     covers   [{ x, z, r, sun(P) }]: what else throws a shade over the rows, where (own metres), and the sun it leaves a point
 //   tableOf(o)   the canopy and the rows by the road use it too: { glass, metal } geometries of one tracker. mats: what they wear
 import { mergeGeometries } from '../../../../vendor/three/addons/utils/BufferGeometryUtils.js';
+import { pace } from '../aqueduct/mesh.js';
 import { TABLES, TABLE, MODULE, A, WAYS, LANES } from './layout.js';
 import { KIND, LIFT, STATE } from './glass.js';
 
 const WHOLE = 58, PLAIN = 230, PILES = 700;   // m from the eye to a table's nearest point
 
-export function makeRows({ ctx, stuff, shapes, lamps = null, covers = [] }) {
-  const { THREE } = ctx, group = new THREE.Group(), geos = []; group.name = 'tracker-rows';
+export async function makeRows({ ctx, stuff, shapes, lamps = null, covers = [] }) {
+  const { THREE } = ctx, group = new THREE.Group(), geos = [], rest = pace(ctx.breathe); group.name = 'tracker-rows';
 
   // ---- shapes made ready: aPart written, moved into place ----
   const M = new THREE.Matrix4(), fit = (g, turns, kind, m) => { const c = g.clone(); if (m) c.applyMatrix4(m); const n = c.attributes.position.count, a = new Float32Array(n * 2); for (let i = 0; i < n; i++) { a[2 * i] = turns; a[2 * i + 1] = kind; } c.setAttribute('aPart', new THREE.BufferAttribute(a, 2)); if (!c.index) c.setIndex([...Array(n).keys()]);
@@ -43,18 +44,18 @@ export function makeRows({ ctx, stuff, shapes, lamps = null, covers = [] }) {
   // the piles, the drive's in the middle
   const span = TABLE.length - 1.8, posts = Array.from({ length: TABLE.posts }, (_, i) => (i / (TABLE.posts - 1) - 0.5) * span);
   const table = { chord: TABLE.chord, pitch: TABLE.pitch, axis: TABLE.axis, long: TABLE.length, full: TABLE.n * MODULE.w / TABLE.length, lamps };
-  const whole = tableOf({ detail: 2, posts, foot: 2, box: true }), plain = tableOf({ detail: 1, posts, foot: 1.6, box: true }), slab = tableOf({ detail: 0, posts: [], foot: 1, sides: KIND.edge }), piles = tableOf({ detail: 0, posts, foot: 1.4, sides: KIND.edge });
+  await rest(); const whole = tableOf({ detail: 2, posts, foot: 2, box: true }); await rest(); const plain = tableOf({ detail: 1, posts, foot: 1.6, box: true }), slab = tableOf({ detail: 0, posts: [], foot: 1, sides: KIND.edge }), piles = tableOf({ detail: 0, posts, foot: 1.4, sides: KIND.edge });
   const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); geos.push(flat);
   // under a table close by: straw, and grey-green where it drips, in clumps along the two edges; a few in the aisle
-  const weeds = merge(weedsOf(THREE, fit));
+  await rest(); const weeds = merge(await weedsOf(THREE, fit, rest));
 
   // ---- how dusty a table is. The ways throw it up; the water truck does one block after another, so each has the dust of its own weeks, and in some a run of rows has just
   // been washed ----
   const draw = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
-  const dirt = TABLES.map((t) => { const pair = Math.sign(t.col) * Math.ceil(Math.abs(t.col) / 2), lane = LANES.filter((l) => l > t.k).length, age = draw(pair, lane), first = LANES[lane] + 4 + Math.floor(draw(pair, lane + 20) * 14), washed = draw(pair + 9, lane) < 0.4 && t.k >= first && t.k < first + 5 + Math.floor(age * 8);
-    if (washed || t.state === 1) return 0.02; const lies = 0.04 + age * age * 0.72 + draw(t.k, t.col) * 0.07; let d = 99; for (const w of WAYS) { const [[ax, az], [bx, bz]] = w.p, l = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / l, tz = (bz - az) / l; for (const e of [-26, 0, 26]) { const x = t.x + e * A[0] - ax, z = t.z + e * A[1] - az, s = x * tx + z * tz; if (s < 0 || s > l) continue; d = Math.min(d, Math.abs(x * tz - z * tx)); } } return Math.min(0.96, Math.exp(-Math.max(0, d - 6) / 11) * 0.12 + lies); });
+  const dirtOf = (t) => { const pair = Math.sign(t.col) * Math.ceil(Math.abs(t.col) / 2), lane = LANES.filter((l) => l > t.k).length, age = draw(pair, lane), first = LANES[lane] + 4 + Math.floor(draw(pair, lane + 20) * 14), washed = draw(pair + 9, lane) < 0.4 && t.k >= first && t.k < first + 5 + Math.floor(age * 8);
+    if (washed || t.state === 1) return 0.02; const lies = 0.04 + age * age * 0.72 + draw(t.k, t.col) * 0.07; let d = 99; for (const w of WAYS) { const [[ax, az], [bx, bz]] = w.p, l = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / l, tz = (bz - az) / l; for (const e of [-26, 0, 26]) { const x = t.x + e * A[0] - ax, z = t.z + e * A[1] - az, s = x * tx + z * tz; if (s < 0 || s > l) continue; d = Math.min(d, Math.abs(x * tz - z * tx)); } } return Math.min(0.96, Math.exp(-Math.max(0, d - 6) / 11) * 0.12 + lies); }, dirt = []; for (const t of TABLES) { if (!(dirt.length & 63)) await rest(); dirt.push(dirtOf(t)); }
   const N = TABLES.length, mats = { glass: stuff.glass(table), metal: stuff.metal(table), shade: stuff.shade(table), sheet: stuff.sheet(table), weeds: weedStuff(ctx, stuff, table, covers) };
-  const level = (name, parts, order = 0) => { const data = new Float32Array(N * 4), at = new THREE.InstancedBufferAttribute(data, 4); at.setUsage(THREE.DynamicDrawUsage);
+  const level = (name, parts, order = 0) => { const data = new Float32Array(N * 4), at = new THREE.InstancedBufferAttribute(data, 4);   // not marked as changing (DynamicDrawUsage): three would send all of it every frame. send() says when it changed, and how much of it
     const meshes = parts.map(([g, m]) => { const i = new THREE.InstancedBufferGeometry(); i.setIndex(g.index); for (const k in g.attributes) i.setAttribute(k, g.attributes[k]); i.setAttribute('aTab', at); i.instanceCount = 1; geos.push(i); const o = new THREE.Mesh(i, m); o.frustumCulled = false; o.name = `tracker-${name}`; o.renderOrder = order; group.add(o); return o; });
     return { name, data, at, meshes, n: 0, tris: parts.reduce((s, [g]) => s + g.index.count / 3, 0), sum: -1 }; };
   const levels = [level('whole', [[whole.glass, mats.glass], [whole.metal, mats.metal]]), level('plain', [[plain.glass, mats.glass], [plain.metal, mats.metal]]), level('piles', [[piles.glass, mats.glass], [piles.metal, mats.metal]]), level('slab', [[slab.glass, mats.glass], [slab.metal, mats.metal]]), level('sheet', [[flat, mats.sheet]], 1.2)];
@@ -84,10 +85,10 @@ export function makeRows({ ctx, stuff, shapes, lamps = null, covers = [] }) {
 
 // ---- the strip that drinks what drips: fine blades in clumps along both edges with bare ground between, a few in the aisle, one set for every table, its half hidden by
 // the table's number ----
-function weedsOf(THREE, fit) {
+async function weedsOf(THREE, fit, rest) {
   let s = 7; const R = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }, out = [];
   const spots = Array.from({ length: 17 }, () => (R() - 0.5) * (TABLE.length - 3));
-  for (let i = 0; i < 170; i++) { const edge = R() < 0.85, x = edge ? spots[Math.floor(R() * spots.length)] + (R() + R() + R() - 1.5) * 1.1 : (R() - 0.5) * (TABLE.length - 1), z = edge ? (R() < 0.6 ? 1 : -1) * (TABLE.chord / 2 + (R() - 0.35) * 0.45) : 1.5 + R() * 1.6, tall = (edge ? 0.07 : 0.05) + R() * R() * 0.24, n = 8 + Math.floor(R() * 5), pos = [], nor = [], up = [];
+  for (let i = 0; i < 170; i++) { if (!(i & 7)) await rest(); const edge = R() < 0.85, x = edge ? spots[Math.floor(R() * spots.length)] + (R() + R() + R() - 1.5) * 1.1 : (R() - 0.5) * (TABLE.length - 1), z = edge ? (R() < 0.6 ? 1 : -1) * (TABLE.chord / 2 + (R() - 0.35) * 0.45) : 1.5 + R() * 1.6, tall = (edge ? 0.07 : 0.05) + R() * R() * 0.24, n = 8 + Math.floor(R() * 5), pos = [], nor = [], up = [];
     for (let k = 0; k < n; k++) { const a = R() * 6.283, r = 0.03 + R() * 0.05, lean = 0.4 + R() * 0.9, h = tall * (0.6 + R() * 0.5), w = 0.003 + R() * 0.004, cx = Math.cos(a), cz = Math.sin(a), bx = x + cx * r, bz = z + cz * r;
       const P = [[bx - cz * w, 0, bz + cx * w], [bx + cz * w, 0, bz - cx * w], [bx + cx * lean * h, h, bz + cz * lean * h]]; for (const p of P) { pos.push(p[0], p[1] - TABLE.axis, p[2]); nor.push(cx * 0.4, 0.9, cz * 0.4); up.push(p[1] ? 1 : 0, i); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(up, 2)); out.push(fit(g, 0, edge ? 1 : 0)); }

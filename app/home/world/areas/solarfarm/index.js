@@ -28,7 +28,7 @@ export async function build(outer, place, kit) {
   for (const n in LEFT) { const q = LEFT[n], [x, z] = toWorld(place, q.x, q.z); S[n] = kit.shadow({ center: [x, ctx.land.at(x, z) + q.y, z], radius: q.r, size: 384 }); }
   // what the canopies leave of the sun, faded at the rim as the kit fades it on the land
   const covers = [S.gate, S.canopy].map((s) => { const [x, z] = toLocal(place, s.center.x, s.center.z), { vec2, vec3, length, smoothstep, float } = ctx.TSL; return { x, z, r: s.radius, sun: (P) => float(1).sub(float(1).sub(s.at(P, vec3(0, 1, 0))).mul(smoothstep(s.radius, s.radius * 0.8, length(P.xz.sub(vec2(s.center.x, s.center.z)))))) }; });
-  const stuff = makeStuff({ ctx, kit }), rows = makeRows({ ctx, stuff, shapes: tracker, lamps: S.gate.lampsOn, covers }); await ctx.breathe(); if (!ctx.alive()) { rows.dispose(); stuff.dispose(); return { group }; }
+  const stuff = await makeStuff({ ctx, kit }), rows = await makeRows({ ctx, stuff, shapes: tracker, lamps: S.gate.lampsOn, covers }); await ctx.breathe(); if (!ctx.alive()) { rows.dispose(); stuff.dispose(); return { group }; }
   const ground = makeGround({ ctx, kit, stuff }); await ctx.breathe(); const things = await makeThings({ ctx, kit, stuff, rows, S, shapes: { canopy, hut, yard, bits, tank } });
   const roadside = makeRoadside({ ctx, rows, shadow: S.road }); group.add(rows.group, roadside.group, ground.group, things.group);
 

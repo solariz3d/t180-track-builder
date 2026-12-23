@@ -1,6 +1,6 @@
 // app/home/world/areas/solartower/field.js: THE MIRRORS: some ten thousand, each turned so the sun it takes goes to the receiver, face up when the sun is down.
 //
-//   makeField({ ctx, kit, shapes, places }) -> { near, far, shade, setSun(sunOwn, el), tick(eyeOwn), dispose, stats }
+//   await makeField({ ctx, kit, shapes, places }) -> { near, far, shade, setSun(sunOwn, el), tick(eyeOwn), dispose, stats }
 //     shapes   heliostat.glb's parts        places   layout.js mirrors()
 //     near     for the view from inside: real frames to FULL, plain frames to PLAIN, slabs on posts past it. Each kind of part is ONE draw for the whole field:
 //              the mirrors near the eye are picked out again whenever the eye has moved STEP metres, and the slab's own shader leaves those out
@@ -9,6 +9,7 @@
 //     sunOwn   toward the sun, in the area's own frame
 import { geo } from '../../kit/place.js';
 import { leafed, plantsOf, thinLeavesTo, FULL as WHOLE } from '../../kit/green.js';
+import { pace } from '../aqueduct/mesh.js';
 import { MIRROR, normalOf } from './layout.js';
 
 const FULL = 95, PLAIN = 320, STEP = 5;       // m: how far the real frames and the plain ones are drawn; how far the eye goes before they are picked again
@@ -16,7 +17,7 @@ const STONES = 75, GRASS = 260, SOFT = 240;   // m: how far the stones, the gras
 const ROOM = 2048;                             // more mirrors than can stand within PLAIN of any point (they are over 15.4 m apart: 1700)
 const FACE = 0.6;                              // m: the glass in front of the pivot
 
-export function makeField({ ctx, kit, shapes, places }) {
+export async function makeField({ ctx, kit, shapes, places }) {
   const { THREE, TSL } = ctx, { light } = ctx, { Fn, float, vec2, vec3, vec4, uniform, attribute, varying, positionWorld, positionLocal, positionGeometry, normalGeometry, normalWorld, modelWorldMatrix, cameraPosition, cameraWorldMatrix, cameraProjectionMatrix, cameraProjectionMatrixInverse, screenUV, normalize, cross, reflect, dot, pow, mix, smoothstep, select, floor, fract, abs, hash, length, mx_noise_float } = TSL;
   const U = light.U, C = (k) => vec3(U[k]), toSun = vec3(U.toSun), n = places.length, mats = [], geos = [];
   // each mirror's own numbers, beside its matrix: aMir where its post stands and its number, aNor the way it faces. The number keeps its dirt its own, whichever version is drawn
@@ -63,8 +64,9 @@ export function makeField({ ctx, kit, shapes, places }) {
   const dress = (wear, far, shadow = own) => (name) => (name === 'mirror' ? glassMat : kit.surface(name, { ...wear[name], vary: 0, shadow, ...(far ? { far: true } : {}) }));
 
   // ---- where they stand, and what each kind of part is drawn with ----
-  const per = (a, w, live = true) => { const b = new THREE.InstancedBufferAttribute(a, w); if (live) b.setUsage(THREE.DynamicDrawUsage); return b; };
-  const mirA = new Float32Array(n * 3), aMirAll = per(mirA, 3, false), aNorAll = per(new Float32Array(n * 3), 3), norA = aNorAll.array, posts = per(new Float32Array(n * 16), 16), M = new THREE.Matrix4();
+  // none is marked as changing (DynamicDrawUsage): three sends a marked list again every frame, changed or not. Whoever writes one says so (needsUpdate), and it goes then
+  const per = (a, w) => new THREE.InstancedBufferAttribute(a, w);
+  const mirA = new Float32Array(n * 3), aMirAll = per(mirA, 3), aNorAll = per(new Float32Array(n * 3), 3), norA = aNorAll.array, posts = per(new Float32Array(n * 16), 16), M = new THREE.Matrix4();
   places.forEach((p, i) => { mirA.set([p[0], p[1], i], i * 3); M.makeRotationY(p[2]).setPosition(p[0], 0, p[1]).toArray(posts.array, i * 16); });
   const slab = new THREE.BufferGeometry(); { const w = MIRROR.w / 2, h = MIRROR.h / 2, q = [[-w, -h], [w, -h], [w, h], [-w, h]]; slab.setAttribute('position', new THREE.Float32BufferAttribute([...q, ...q].flatMap(([x, y]) => [x, y, FACE]), 3)); slab.setAttribute('normal', new THREE.Float32BufferAttribute([1, 1, 1, 1, -1, -1, -1, -1].flatMap((z) => [0, 0, z]), 3)); slab.setIndex([0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6]); }   // a glass and a back, no sides
   slab.setAttribute('aMir', aMirAll); slab.setAttribute('aNor', aNorAll); geos.push(slab);
@@ -75,7 +77,7 @@ export function makeField({ ctx, kit, shapes, places }) {
     m.positionNode = Fn(() => select(off.lessThan(uCut), vec3(mir.x, -9, mir.y), positionLocal))(); m.colorNode = Fn(() => light.fog(thrown(vec3(0.40, 0.37, 0.33), normalize(normalWorld), positionWorld).mul(0.8), positionWorld))(); near.add(many(g, m, posts, 'heliostats-posts')); }
   // a set: the mirrors within some distance of the eye, one draw for each surface of each part. put(i) takes mirror i in; a set that turns has the head's matrices, the others their own
   const sets = [], set = (name, room = ROOM) => { const s = { mir: per(new Float32Array(room * 3), 3), nor: per(new Float32Array(room * 3), 3), by: [], draws: [], n: 0 }; sets.push(s);
-    s.wear = (part, dressing, from, leaves = false) => { let b = s.by.find((q) => q.from === from); if (!b) { b = { from, to: per(new Float32Array(room * 16), 16), cols: leaves ? plantsOf(room, true) : null }; s.by.push(b); }   // leaves: a plant that thins; its matrix goes to the shader a second time (green.js)
+    s.wear = (part, dressing, from, leaves = false) => { let b = s.by.find((q) => q.from === from); if (!b) { b = { from, to: per(new Float32Array(room * 16), 16), cols: leaves ? plantsOf(room) : null }; s.by.push(b); }   // leaves: a plant that thins; its matrix goes to the shader a second time (green.js)
       for (const q of part.prims) { const g = (leaves ? leafed(q.geometry) : q.geometry).clone(); g.setAttribute('aMir', s.mir); g.setAttribute('aNor', s.nor); if (leaves) b.cols.on(g); geos.push(g); const im = many(g, dressing(q.surface), b.to, `${name}-${q.surface}`); im.count = 1; s.draws.push(im); near.add(im); } return s; };
     s.put = (i, j = i) => { const k = s.n; if (k >= room) return; s.n++; for (let c = 0; c < 3; c++) { s.mir.array[k * 3 + c] = mirA[i * 3 + c]; s.nor.array[k * 3 + c] = norA[i * 3 + c]; } for (const b of s.by) { const A = b.from.array, B = b.to.array; for (let c = 0; c < 16; c++) B[k * 16 + c] = A[j * 16 + c]; if (b.cols) b.cols.put(k, A, j * 16); } };
     s.done = () => { if (!s.n) for (const b of s.by) { b.to.array.fill(0, 0, 16); if (b.cols) b.cols.data.array.fill(0, 0, 12); } s.mir.needsUpdate = s.nor.needsUpdate = true; for (const b of s.by) { b.to.needsUpdate = true; if (b.cols) b.cols.data.needsUpdate = true; } for (const d of s.draws) { if (d.isInstancedMesh) d.count = Math.max(1, s.n); else d.geometry.instanceCount = Math.max(1, s.n); } }; return s; };
@@ -83,10 +85,11 @@ export function makeField({ ctx, kit, shapes, places }) {
 
   // dry grass where the wash water runs off the glass, most of it in a clump or two at the damp side; and small stones, turned up when the footing was dug
   const rnd = (i, k) => Math.abs(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1, E = new THREE.Euler(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Z = new THREE.Vector3();
-  const strew = (each, make) => { const at = new Uint32Array(n + 1), all = new Float32Array(n * each * 16); let c = 0; places.forEach((p, i) => { for (let k = 0; k < each; k++) { const m = make(p, i, k); if (m) m.toArray(all, 16 * c++); } at[i + 1] = c; }); return { at, m: per(all.slice(0, 16 * c), 16) }; };
-  const grass = strew(5, (p, i, k) => { const h = rnd(i, k), g = rnd(i, k + 9), l = Math.hypot(p[0], p[1]); if (h > 0.45) return null; const out = -1.1 - 1.3 * g + (k === 3 ? 2.6 : 0), side = (rnd(i, 21) - 0.5) * 7 + (h - 0.22) * 4, x = p[0] / l, z = p[1] / l;
-    return new THREE.Matrix4().compose(V.set(p[0] + x * out - z * side, 0, p[1] + z * out + x * side), Q.setFromEuler(E.set(0, h * 40, 0)), Z.setScalar(0.55 + g * 1.25)); });
-  const stones = strew(18, (p, i, k) => { const h = rnd(i, k + 31), g = rnd(i, k + 47), a = h * 60, r = 1.3 + 11 * g ** 1.3, s = 0.035 + 0.16 * h ** 4; return new THREE.Matrix4().compose(V.set(p[0] + r * Math.cos(a), s * 0.25, p[1] + r * Math.sin(a)), Q.setFromEuler(E.set(g * 0.5, h * 9, h * 0.4)), Z.set(s * 1.5, s * 0.85, s * (1 + g * 0.5))); });
+  // a quarter of a million places: worked out a few milliseconds at a time, a frame between. make() answers in M, or null for none here
+  const rest = pace(ctx.breathe), strew = async (each, make) => { const at = new Uint32Array(n + 1), all = new Float32Array(n * each * 16); let c = 0; for (let i = 0; i < n; i++) { for (let k = 0; k < each; k++) { const m = make(places[i], i, k); if (m) m.toArray(all, 16 * c++); } at[i + 1] = c; if (!(i & 63)) await rest(); } return { at, m: per(all.slice(0, 16 * c), 16) }; };
+  const grass = await strew(5, (p, i, k) => { const h = rnd(i, k), g = rnd(i, k + 9), l = Math.hypot(p[0], p[1]); if (h > 0.45) return null; const out = -1.1 - 1.3 * g + (k === 3 ? 2.6 : 0), side = (rnd(i, 21) - 0.5) * 7 + (h - 0.22) * 4, x = p[0] / l, z = p[1] / l;
+    return M.compose(V.set(p[0] + x * out - z * side, 0, p[1] + z * out + x * side), Q.setFromEuler(E.set(0, h * 40, 0)), Z.setScalar(0.55 + g * 1.25)); });
+  const stones = await strew(18, (p, i, k) => { const h = rnd(i, k + 31), g = rnd(i, k + 47), a = h * 60, r = 1.3 + 11 * g ** 1.3, s = 0.035 + 0.16 * h ** 4; return M.compose(V.set(p[0] + r * Math.cos(a), s * 0.25, p[1] + r * Math.sin(a)), Q.setFromEuler(E.set(g * 0.5, h * 9, h * 0.4)), Z.set(s * 1.5, s * 0.85, s * (1 + g * 0.5))); });
   const rock = new THREE.IcosahedronGeometry(1, 1); { const p = rock.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.2 * Math.sin(x * 3.1 + z * 2.3) - 0.16 * Math.abs(Math.sin(y * 4 + x * 2)); p.setXYZ(i, x * k, y * k, z * k); } rock.computeVertexNormals(); geo(rock, { box: true }); geos.push(rock); }
   const straw = { painted: { tint: [0.86, 0.66, 0.36], rust: 0, wear: 0, dust: 0, streak: 0, low: [0, 0], twoSided: true } }, bits = { painted: { tint: [0.60, 0.39, 0.27], rust: 0, wear: 0, dust: 0.3, streak: 0, low: [0, 0] } };
   // every blade to WHOLE metres, then fewer and larger by the one rule; over the last of its reach a tuft draws into the ground, so none comes or goes in one frame

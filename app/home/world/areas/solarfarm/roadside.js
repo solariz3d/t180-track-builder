@@ -16,7 +16,7 @@ export function makeRoadside({ ctx, rows, shadow }) {
   const dust = ROADSIDE.map((t, i) => (t.state === 1 ? 0.04 : Math.min(0.9, 0.3 + 0.4 * Math.exp(-Math.max(0, offLine(ENTRY[0].p, t.x, t.z) - t.length / 2 - 5) / 20) + (i * 0.618 % 1) * 0.12)));   // the ones being washed are nearly clean
   const postsOf = (s) => Array.from({ length: s.posts }, (_, i) => (i / (s.posts - 1) - 0.5) * (s.length - 1.8)), kindOf = (t) => SHORT.findIndex((s) => s.n === t.n);
   // two lengths, each whole close by and plain further off
-  const sets = SHORT.flatMap((s) => [2, 1].map((detail) => { const posts = postsOf(s), g = rows.tableOf({ n: s.n, detail, posts, foot: 2, box: true }), at = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); at.setUsage(THREE.DynamicDrawUsage);
+  const sets = SHORT.flatMap((s) => [2, 1].map((detail) => { const posts = postsOf(s), g = rows.tableOf({ n: s.n, detail, posts, foot: 2, box: true }), at = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4);   // not marked as changing: send() says when it did
     const meshes = [[g.glass, rows.mats.glass], [g.metal, rows.mats.metal]].map(([src, m]) => { const i = new THREE.InstancedBufferGeometry(); i.setIndex(src.index); for (const k in src.attributes) i.setAttribute(k, src.attributes[k]); i.setAttribute('aTab', at); i.instanceCount = N; geos.push(i); const o = new THREE.Mesh(i, m); o.frustumCulled = false; o.name = `roadside-${detail}`; group.add(o); return o; });
     return { at, meshes, n: 0 }; }));
   const put = (s, i) => { const t = ROADSIDE[i]; s.at.array.set([t.x, axis[i], t.z, 12000 + i + dust[i] + STATE * t.state], 4 * s.n++); };
