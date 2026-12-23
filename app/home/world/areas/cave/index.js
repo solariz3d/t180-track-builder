@@ -54,7 +54,7 @@ export async function build(ctx, place, kit) {
     g.traverse((o) => { if (o.isMesh) stats.tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); }); stats.tris = Math.round(stats.tris);
     made = g; return g; };
 
-  return { group, near, swap: 750, footprints: [{ x: 0, z: 24, w: 190, d: 54 }], tick: (dt, s) => { if (made && ctx.rooms.cave) ctx.rooms.cave.visible = !(made.parent === group && made.visible);   // the plain room stays until the full one is shown
+  return { group, near, swap: 750, footprints: [{ x: 0, z: 24, w: 190, d: 54 }], tick: (dt, s) => { if (made && ctx.rooms.cave) ctx.rooms.cave.visible = !(made.visible && group.children.includes(made));   // the plain room stays until the full one is shown, and for good if that one fails: while it is made ready the group does not hold it
     if (tick) tick(dt, s); }, setSun: (s) => { if (aim) aim(s); },
     dispose() { if (made && ctx.rooms.cave) ctx.rooms.cave.visible = true; own.forEach((o) => o.dispose()); }, stats };
 }
