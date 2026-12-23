@@ -356,12 +356,13 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
   const post = (scenePass) => {
     const col = scenePass.getTextureNode('output'), nrm = scenePass.getTextureNode('normal'), dep = scenePass.getTextureNode('depth'), mr = scenePass.getTextureNode('metalrough');
     const reflT = scenePass.getTextureNode('refl'), sceneNormal = sample((u) => unpackRGBToNormal(nrm.sample(u)));
-    // L338: SSR traced only where the frame mixes it in (refl.r, the clearcoat's Fresnel: the decks' tops and the cars' paint); every other pixel is
-    // discarded before its march (reflectNonMetals false: SSRNode discards metalness 0). Its result there was multiplied by 0, so the look stays.
-    const ssrWhere = max(mr.r, float(1 / 1024)).mul(stepN(0.5 / 255, reflT.r));
+    // SSR traced and mixed in only on metal with a clearcoat (the decks' tops); every other pixel is discarded before its march (reflectNonMetals
+    // false: SSRNode discards metalness 0). Not the cars' paint: SSRNode multiplies what it finds by the metalness, and paint has none, so a hit there
+    // was mixed in as black, in the hollows of a body seen at a slant. The paint shines by the environment and the lamps.
+    const metal = stepN(0.5 / 255, mr.r), ssrWhere = mr.r.mul(stepN(0.5 / 255, reflT.r));
     ssrPass = ssr(col, dep, sceneNormal, { metalnessNode: ssrWhere, roughnessNode: mr.g, camera, reflectNonMetals: false });
     W.ssr = { pass: ssrPass, scene: scenePass };   // L338, for the measuring surface: the SSR pass and the scene pass it reads (app/test/home-world-light.test.js)
-    const lit = vec4(mix(col.rgb.mul(reflT.g), ssrPass.rgb, clamp(ssrPass.a.mul(reflT.r).mul(1.2), 0, 1)), col.a);
+    const lit = vec4(mix(col.rgb.mul(reflT.g), ssrPass.rgb, clamp(ssrPass.a.mul(reflT.r).mul(metal).mul(1.2), 0, 1)), col.a);
     if (!FINISH.BLOOM && !FINISH.GRADE) return lit;
     return finish(lit);
   };
