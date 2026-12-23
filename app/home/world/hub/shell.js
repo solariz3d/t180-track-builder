@@ -9,11 +9,12 @@
 // right anywhere (mats.lightOf). After dark the line of light under the lip lights the pillars' heads, and that is added here.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
 import { TAU } from './sizes.js';
 import { frameGeo, soffitGeo, ringGeo, soilGeo, gateGeo, glowGeo, driftGeo, pillarGeo, pillarOutline, troughs, RIB } from './shell_geo.js';
 import { cast } from './cast.js';
 export { pillarOutline };
-const { Fn, float, vec2, vec3, positionWorld, normalWorld, cameraPosition, attribute, normalize, dot, abs, fract, length, smoothstep, mix, max, min, step, select, pow, atan, hash, floor, fwidth, mx_noise_float } = TSL;
+const { Fn, float, vec2, vec3, positionWorld, normalWorld, cameraPosition, attribute, normalize, dot, abs, fract, length, smoothstep, mix, max, min, step, select, pow, atan, hash, floor, fwidth } = TSL;
 
 const SAND = [0.46, 0.27, 0.17], CAST = [1.04, 1.0, 0.955];   // the desert's dust; the outside's concrete, a little warmer than the room's
 const LAMP = [1.0, 0.78, 0.5], WORN = [0.76, 0.725, 0.665];

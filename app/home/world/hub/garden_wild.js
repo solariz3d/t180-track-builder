@@ -14,11 +14,12 @@
 // large ones as far as SHADE. Pebbles are drawn near only.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
 import { rng, tilesOf } from '../outside/scatter.js';
 import { grainOf } from '../kit/surface.js';
 import { leafed, plantsOf, thinLeaves, leavesAt, FULL } from '../kit/green.js';
 import { sites, atlas, scrubShape, joshuaShape, rockShape } from './garden_wild_grow.js';
-const { Fn, float, vec2, vec3, uv, texture, attribute, positionWorld, positionLocal, positionGeometry, cameraPosition, normalWorld, normalWorldGeometry, normalize, dot, abs, length, smoothstep, mix, pow, select, mx_noise_float } = TSL;
+const { Fn, float, vec2, vec3, uv, texture, attribute, positionWorld, positionLocal, positionGeometry, cameraPosition, normalWorld, normalWorldGeometry, normalize, dot, abs, length, smoothstep, mix, pow, select } = TSL;
 
 export const NEAR = 175, BLEND = 22, STEP = 12, CELL = 48, SHADE = 480;   // m: the full plants' reach; how long the change takes; how far the eye goes before they are gathered again; the side of the squares they are looked up by; how far off a large one still has its shade, without which it would float
 export const GREEN = 300;   // m: how far a plant has a mesh of its own with every leaf to hand; past it its far tile draws what the rule leaves of it

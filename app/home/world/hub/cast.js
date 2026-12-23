@@ -8,8 +8,9 @@
 // where the mix was wet or dry, lime bled under a joint, air holes, a filled crack here and there; and one form tie to a panel, plugged. Every line and hole is filtered
 // over the pixel it falls on, so far off it fades to its mean instead of crawling as the camera moves.
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
 import { TIE } from './shell_geo.js';
-const { float, vec2, vec3, abs, fract, floor, length, smoothstep, mix, max, min, step, hash, fwidth, mx_noise_float } = TSL;
+const { float, vec2, vec3, abs, fract, floor, length, smoothstep, mix, max, min, step, hash, fwidth } = TSL;
 const fallTo = (a, b, x) => float(1).sub(smoothstep(a, b, x));
 const line = (d, w, f) => { const h = f.max(1e-4).mul(0.5); return min(d.add(h), w).sub(max(d.sub(h), -w)).max(0).div(h.mul(2)).min(1); };
 const disc = (d, r, f) => r.sub(d).div(f.max(1e-4)).add(0.5).clamp(0, 1).mul(r.mul(r).mul(4).div(f.mul(f).add(r.mul(r).mul(4))));
