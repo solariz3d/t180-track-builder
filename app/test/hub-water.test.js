@@ -35,3 +35,8 @@ test('the land stays under the beds between the walls, and is up behind them', (
   const g = own(farms); lines.x.forEach((side, s) => side.forEach((row, n) => { let through = 0, hollow = 0; row.forEach((x, k) => { const b = F.axis(lines.zs[k]) + T.rise * n, at = (d) => g((s ? 1 : -1) * (x + d), lines.zs[k]) - b; if (Math.max(at(0.8), at(1.8), at(2.8)) > 2.3) through++; if (at(F.BED + F.BACK) < T.rise - 0.5) hollow++; });
     assert.ok(through <= 1 && hollow <= 1, `side ${s} step ${n}: through ${through}, hollow ${hollow} of ${row.length}`); }));
 });
+
+test('a sheet is drawn from the side its normal points to, flipped or not', () => {
+  const { Mesher } = require('../home/world/areas/aqueduct/mesh.js'); for (const flip of [false, true]) { const m = new Mesher(); m.sheet('concrete', 1, 1, (i, j) => ({ p: [0, j, i] }), flip); const s = m.set('concrete'), at = (k) => s.p.slice(k * 3, k * 3 + 3), [a, b, c] = s.ix.slice(0, 3).map(at), u = b.map((v, k) => v - a[k]), w = c.map((v, k) => v - a[k]), nx = u[1] * w[2] - u[2] * w[1];
+    assert.ok(nx * s.n[0] > 0); assert.equal(Math.sign(nx), flip ? 1 : -1); }   // along +z and up: it looks to -x, and to +x when flipped. The farms' +x flank looks to -x, unflipped
+});
