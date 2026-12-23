@@ -3,7 +3,7 @@
 //
 //   noise3(x, y, z)                  smooth, -1 to 1
 //   makeShell(THREE, { mouth, land, depth, na, nd, fresh, dark, seed })   -> { geometry, roofAt(x, z), wallAt(z) }     walls, roof and back in one surface
-//   makeBack(THREE, { mouth, depth, fresh, dark, seed })                  the face at the back
+//   makeBack(THREE, { mouth, depth, fresh, dark, seed, knit })            the face at the back. knit: its head runs on up through the roof in buttresses; without it the top edge hangs free under a roof as low as the dwellings'
 //   makeFloor(THREE, { mouth, depth, step, relief, scree, worn })         -> { geometry, at(x, z) }
 //   makeShaft(THREE, { shaft, roofAt, land, seed })                       the sides of the hole, from the roof up to the ground above
 //   roomLight({ TSL, ctx, kit, mouth, S, dim, sun, sky, lamps })          what a kit surface takes as its `shadow`: S's own shadow, and the light of the room
@@ -78,10 +78,12 @@ export function makeShell(THREE, { mouth, depth = mouth.place.opening.depth, na 
 }
 
 // the back wall: a rough face with its corners drawn in toward the room, so it meets walls and roof in rock and not in a line
-export function makeBack(THREE, { mouth, depth, fresh = null, dark = null, seed = 1, cell = 1.1 }) {
-  const [W, H] = sizeAt(mouth.place, 1), w = W + 10, h = H + 9, nx = Math.ceil(w / cell), ny = Math.ceil(h / cell), V = nx + 1, pos = [], uv = [], col = [], ix = [], dent = [];
-  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const x = -w / 2 + w * i / nx, y = -0.6 + h * j / ny, r = Math.max(Math.abs(x) / (w / 2), y / h) + 0.13 * noise3(x * 0.07, y * 0.07, seed + 8) + 0.05 * noise3(x * 0.21, y * 0.21, seed), d = bowls(x + 4 * noise3(x * 0.06, y * 0.06, seed), y, 19, seed + 3) * 3.4 + bowls(x, y + 30, 7, seed + 5) * 0.9 + (1.2 - crag(x, y + noise3(x * 0.04, 1, 1), seed + 2)) + 0.2 * noise3(x * 0.5, y * 0.9, 4);
-    dent.push(d); pos.push(x, y, -depth - d + 1.5 + 3.5 * noise3(x * 0.045, y * 0.05, seed + 2) + 13 * Math.pow(clamp((r - 0.45) / 0.55), 2)); uv.push(x, y); }
+export function makeBack(THREE, { mouth, depth, fresh = null, dark = null, seed = 1, cell = 1.1, knit = 0 }) {
+  const [W, H] = sizeAt(mouth.place, 1), w = W + 10, h = H + 9, tall = h + 11 * knit, nx = Math.ceil(w / cell), ny = Math.ceil(tall / cell), V = nx + 1, pos = [], uv = [], col = [], ix = [], dent = [];
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const x = -w / 2 + w * i / nx, y = -0.6 + tall * j / ny, r = Math.max(Math.abs(x) / (w / 2), knit ? 0 : y / h) + 0.13 * noise3(x * 0.07, y * 0.07, seed + 8) + 0.05 * noise3(x * 0.21, y * 0.21, seed), d = bowls(x + 4 * noise3(x * 0.06, y * 0.06, seed), y, 19, seed + 3) * 3.4 + bowls(x, y + 30, 7, seed + 5) * 0.9 + (1.2 - crag(x, y + noise3(x * 0.04, 1, 1), seed + 2)) + 0.2 * noise3(x * 0.5, y * 0.9, 4);
+    let z = -depth - d + 1.5 + 3.5 * noise3(x * 0.045, y * 0.05, seed + 2) + 13 * Math.pow(clamp((r - 0.45) / 0.55), 2);
+    if (knit) { const up = step(H * 0.3, H * 0.85, y), out = 2.6 + 5.5 * noise3(x * 0.06, y * 0.03, seed + 11) + 3 * noise3(x * 0.19, y * 0.1, seed + 12); z += knit * up * out; z = Math.max(z, -depth + 1.2 - (1 - up) * 9); }   // never behind the roof's own last edge
+    dent.push(d); pos.push(x, y, z); uv.push(x, y); }
   for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const k = j * V + i; let m = 0, c = 0; for (let a = -4; a <= 4; a += 2) for (let b = -4; b <= 4; b += 2) { const r = j + a, s = i + b; if (r < 0 || r > ny || s < 0 || s > nx) continue; m += dent[r * V + s]; c++; } const [x, y, z] = pos.slice(3 * k, 3 * k + 3); col.push(clamp(0.86 - (dent[k] - m / c) * 0.42, 0.22, 1) * (0.55 + 0.45 * step(0, 3.5, y)), fresh ? clamp(fresh.at(x, y, z)) : 0, dark ? clamp(dark(x, y, z, noise3)) : 0, 1); }
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * V + i, b = a + 1, c = a + V, d = c + 1; ix.push(a, b, c, b, d, c); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(ix); g.computeVertexNormals(); return g;
@@ -113,11 +115,14 @@ export function makeBench(THREE, { line, back, h, seed = 7, cell = 0.7 }) {
 // the sides of the hole: torn wide where the roof gave way, and up to the ground, whose own edge is a circle of radius shaft.r. land(x, z): the ground's height
 export function makeShaft(THREE, { shaft, roofAt, land, seed = 3, flare = 5 }) {
   const n = 72, m = 14, pos = [], uv = [], col = [], ix = [];
-  for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const a = (i % n) / n * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a), top = land(shaft.x + (shaft.r + 1.2) * c, shaft.z + (shaft.r + 1.2) * s) + 0.12, t = j / m;
+  // row 0 is a skirt: out over the torn roof, so no sky shows between the roof's ragged edge and the hole's own
+  for (let j = -1; j <= m; j++) for (let i = 0; i <= n; i++) { const a = (i % n) / n * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a);
+    if (j < 0) { const r = shaft.r + flare + 7, y = roofAt(shaft.x + (shaft.r + flare) * c, shaft.z + (shaft.r + flare) * s) + 3.5; pos.push(shaft.x + r * c, y, shaft.z + r * s); uv.push(a * shaft.r, y); col.push(0.35, 0.4, 0.7, 1); continue; }
+    const top = land(shaft.x + (shaft.r + 1.2) * c, shaft.z + (shaft.r + 1.2) * s) + 0.12, t = j / m;
     const wild = noise3(c * 2.2 + 5, s * 2.2, t * 2.5 + seed) * 1.9 + noise3(c * 6, s * 6, t * 7 + seed) * 0.8, r = shaft.r + 0.9 + (flare * Math.pow(1 - t, 1.6)) + Math.abs(wild) * Math.sin(Math.PI * Math.min(1, t * 1.08)) + (t > 0.98 ? 1.6 : 0);
     const low = roofAt(shaft.x + (shaft.r + flare) * c, shaft.z + (shaft.r + flare) * s) - 1.2, y = low + (top - low) * Math.min(1, t * 1.04);
     pos.push(shaft.x + r * c, y, shaft.z + r * s); uv.push(a * shaft.r, y); col.push(0.75 + 0.25 * t, 0.9, clamp(0.55 - t * 0.8 + 0.3 * noise3(c * 3, s * 3, 9)), 1); }
-  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; ix.push(a, b, c, b, d, c); }
+  for (let j = 0; j <= m; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; ix.push(a, b, c, b, d, c); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(ix); g.computeVertexNormals(); return g;
 }
 
