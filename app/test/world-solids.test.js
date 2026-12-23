@@ -1,4 +1,4 @@
-// app/test/world-solids.js: WHAT STANDS IN THE WORLD, as real triangles in node, so a test can ask how near a camera comes to it. The nine areas and the hub are
+// app/test/world-solids.test.js: WHAT STANDS IN THE WORLD, as real triangles in node, so a test can ask how near a camera comes to it. The nine areas and the hub are
 // built by their own builders (areas/<name>/index.js, hub/*.js) with a renderer that draws nothing, so the answer follows the buildings when they change.
 //
 //   const W = await openSolids()                       the land and the area builders (under a second)
@@ -110,3 +110,15 @@ async function openSolids() {
   return { THREE, land, nearest, within, names: PLAN.NAMES, wild: () => (wild = wild || buildWild()), hub: (N) => { if (!hubs.has(N)) hubs.set(N, buildHub(N)); return hubs.get(N); }, area: (name) => { if (!areas.has(name)) areas.set(name, buildArea(name)); return areas.get(name); } };
 }
 module.exports = { openSolids };
+
+// its own check, run when this file is the one being tested and not when another test opens it
+if (require.main === module) {
+  const test = require('node:test'), assert = require('node:assert/strict'); let W, P;
+  test.before(async () => { W = await openSolids(); P = await import('../home/world/areas/plan.js'); });
+  test('the check knows a wall from the air beside it: a camera put inside a thing of each area is found, one beside it is not', async () => {
+    const at = (n, x, y, z) => { const [a, b] = P.toWorld(P.AREAS[n], x, z); return [a, P.AREAS[n].y + y, b]; };
+    for (const [n, inside, beside] of [['dam', [0, 60, -58], [0, 60, -30]], ['solartower', [0, 60, 0], [40, 60, 0]], ['nuclear', [0, 20, 0], [0, 90, 0]], ['base', [-214, 8, -292], [-214, 90, -292]]]) { const a = await W.area(n); assert.ok(W.within(a, [at(n, ...inside)])[0], `${n}: a point in its concrete is taken for air`); assert.equal(W.within(a, [at(n, ...beside)])[0], null, `${n}: open air is taken for concrete`); }
+    // and at the face of a thing in every area, whatever it is made of
+    for (const n of W.names) { const a = await W.area(n), q = a.find((x) => x.g.attributes.position.count > 20 && x.r > 1), p = q.g.attributes.position, v = new W.THREE.Vector3().fromBufferAttribute(p, 0).applyMatrix4(q.m); assert.ok(W.nearest(a, [[v.x, v.y + 0.1, v.z]], 1)[0].d <= 0.1 + 1e-6, n); }
+  });
+}

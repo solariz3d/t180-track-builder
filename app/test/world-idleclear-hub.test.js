@@ -1,10 +1,10 @@
 // world-idleclear-hub.test.js: node --test app/test/world-idleclear-hub.test.js. No idle camera in or near the hub inside a wall, a
-// leaf, a lamp or a car, through its whole move, against the real triangles of the building (world-solids.js builds it with its own builders), for small rooms and
+// leaf, a lamp or a car, through its whole move, against the real triangles of the building (world-solids.test.js builds it with its own builders), for small rooms and
 // large, every bay chosen, and a sun or a moon on any side. The land and the areas: world-idleclear-land.test.js. The table and the car shots: world-idleshots.test.js.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { openSolids } = require('./world-solids.js');
+const { openSolids } = require('./world-solids.test.js');
 const { poseOf, measuresOf } = require('../home/world/idleplace.js');
 const T = require('../home/world/idleshots.js');
 

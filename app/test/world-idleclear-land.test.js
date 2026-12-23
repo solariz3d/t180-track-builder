@@ -1,28 +1,21 @@
 // world-idleclear-land.test.js: node --test app/test/world-idleclear-land.test.js. No idle camera out on the land inside a rock, a wall,
-// a tree or the ground, through its whole move, against the real triangles of the nine areas (world-solids.js builds them with their own builders); the hub in clear
+// a tree or the ground, through its whole move, against the real triangles of the nine areas (world-solids.test.js builds them with their own builders); the hub in clear
 // sight behind every shot of the world; and each shot's `needs` the areas it shows near to. Inside the hub: world-idleclear-hub.test.js.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { openSolids } = require('./world-solids.js');
+const { openSolids } = require('./world-solids.test.js');
 const { poseOf, measuresOf } = require('../home/world/idleplace.js');
 const T = require('../home/world/idleshots.js');
 
-let W, hubSizes, P; const CLEAR = 1;   // m of air round a camera
-test.before(async () => { W = await openSolids(); ({ hubSizes } = await import('../home/world/hub/sizes.js')); P = await import('../home/world/areas/plan.js'); });
+let W, hubSizes; const CLEAR = 1;   // m of air round a camera
+test.before(async () => { W = await openSolids(); ({ hubSizes } = await import('../home/world/hub/sizes.js')); });
 const infoOf = (S, trees) => ({ rr: S.rr, edge: S.edge, gate: S.gate.a, gapStep: S.lower.step, trees, cols: S.ribs.filter((r) => r.on.length).map((r) => r.a), ramp: { rc: S.spiral.rc, rout: S.spiral.r1, a0: S.spiral.a0, rise: S.deckY } });
 const uses = (s, ref) => [...s.cam, ...s.look].some((p) => p[0] === ref), SUNS = Array.from({ length: 24 }, (_, i) => i * Math.PI / 12 - Math.PI), NOON = -Math.PI / 2;
 // the camera's places through a move, no two further apart than the air it is owed; every way the shot can stand: from each bay, for a sun on any side
 const pathOf = (s, ctx, m) => { const a = poseOf(s, 0, ctx, m).pos, b = poseOf(s, 0.5, ctx, m).pos, c = poseOf(s, 1, ctx, m).pos, L = Math.hypot(...a.map((x, i) => x - b[i])) + Math.hypot(...b.map((x, i) => x - c[i])), n = Math.max(4, Math.ceil(L / (1.6 * CLEAR))); return Array.from({ length: n + 1 }, (_, k) => poseOf(s, k / n, ctx, m)); };
 const waysOf = (s, S) => { const bays = uses(s, 'bay') || uses(s, 'across') || uses(s, 'col') ? S.bays : [S.bays[0]], suns = uses(s, 'sun') ? SUNS : [NOON]; return bays.flatMap((bay) => suns.map((sun) => ({ bay, sun }))); };
 const said = (list) => assert.deepEqual([...new Set(list)].slice(0, 20), []);
-
-test('the check knows a wall from the air beside it: a camera put inside a thing of each area is found, one beside it is not', async () => {
-  const at = (n, x, y, z) => { const [a, b] = P.toWorld(P.AREAS[n], x, z); return [a, P.AREAS[n].y + y, b]; };
-  for (const [n, inside, beside] of [['dam', [0, 60, -58], [0, 60, -30]], ['solartower', [0, 60, 0], [40, 60, 0]], ['nuclear', [0, 20, 0], [0, 90, 0]], ['base', [-214, 8, -292], [-214, 90, -292]]]) { const a = await W.area(n); assert.ok(W.within(a, [at(n, ...inside)])[0], `${n}: a point in its concrete is taken for air`); assert.equal(W.within(a, [at(n, ...beside)])[0], null, `${n}: open air is taken for concrete`); }
-  // and at the face of a thing in every area, whatever it is made of
-  for (const n of W.names) { const a = await W.area(n), q = a.find((x) => x.g.attributes.position.count > 20 && x.r > 1), p = q.g.attributes.position, v = new W.THREE.Vector3().fromBufferAttribute(p, 0).applyMatrix4(q.m); assert.ok(W.nearest(a, [[v.x, v.y + 0.1, v.z]], 1)[0].d <= 0.1 + 1e-6, n); }
-});
 
 const outside = () => T.SHOTS.filter((s) => s.family === 'hub' || s.family === 'world'), fourteen = async () => { const S = hubSizes(14); return { S, m: measuresOf(infoOf(S, (await W.hub(14)).trees)) }; };
 test('no camera out on the land comes within a metre of the ground, of a tree, a bush or a stone, or of anything that stands in an area, through its whole move', async () => {
