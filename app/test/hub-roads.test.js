@@ -58,6 +58,13 @@ function faults(S, m) {
   return { out: Object.fromEntries(out), top, change };
 }
 
+for (const n of NS) test(`${n} cars: the path lies on the sand and never in it, so no part of it goes out of sight as the camera comes near`, () => {
+  const L = require('../home/world/outside/land.js'), b = require('fs').readFileSync(require('path').join(__dirname, '../home/world/outside/land.bin')), land = L.parseLand(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+  const { S, shape } = hub(n), p = Float32Array.from(shape.drive.pos), over = []; for (let i = 0; i < p.length; i += 3) if (Math.hypot(p[i], p[i + 2]) > S.gate.r1 + R.FALL.from + R.FALL.over) over.push(p[i + 1] - land.at(p[i], p[i + 2]));
+  assert.ok(over.length > 100, `${over.length} points`); const lo = Math.min(...over), hi = Math.max(...over);
+  assert.ok(lo >= 0.01 && hi <= 0.04, `from ${(1000 * lo).toFixed(1)} to ${(1000 * hi).toFixed(1)} mm over the sand`);
+});
+
 for (const n of NS) test(`${n} cars: one surface from the desert to the roof, with no gap and no step, at 8 % or less`, () => {
   const { S, shape } = hub(n), f = faults(S, copy(shape.drive));
   assert.deepEqual(f.out, {}); assert.ok(f.top > 0.0795, `the walk went up the spiral: ${f.top}`);

@@ -160,6 +160,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The road out of the gate no longer disappears as the camera comes near.** It was laid 2.5 mm under the sand, and only a small depth offset, which fades close to,
+  brought it out on top. The land's heights are stored in steps, and the step nearest the path's height is a little above it. The path now lies 2 cm over the sand. `hub/roads_shape.js`.
+
 - **Plants no longer change shape in front of you as you fly away.** Every plant on the map had a full shape and a cheap one, and swapped them in one frame at a set
   distance: the hub's beds and vines some 20 to 30 m outside its wall, the grandstand's tufts at 45 m, the palms and fruit trees at 170 m. From a slow flight out you
   could point at each swap. Now there is one shape and one rule (`app/home/world/kit/thin.js`): every leaf is drawn out to 160 m, and past that fewer are drawn, a few
