@@ -1,0 +1,34 @@
+// hub-sound-sources.test.js: node --test app/test/hub-sound-sources.test.js. The sums behind the hub's sound: the engine's revs, what its layers are asked for, and what
+// of a source reaches a listener. What it sounds like is not here: that is for an ear.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { revs, curveAt, layerAt } = require('../home/world/sound/engine.js');
+const { reachOf, side, blocked } = require('../home/world/sound/sources.js');
+const { hubSizes } = require('../home/world/hub/sizes.js');
+
+const RANGE = { idle: 1500, top: 9000 }, seeded = (s = 7) => () => (s = (s * 16807) % 2147483647) / 2147483647;
+const go = (E, s, dt = 0.02) => { const out = []; for (let t = 0; t < s; t += dt) { E.step(dt); out.push(E.rpm); } return out; };
+const running = () => { const E = revs(RANGE, seeded()); E.start(); go(E, 6); assert.equal(E.state, 'running'); return E; };
+
+test('a started engine turns over slowly, flares, and settles at its idle', () => {
+  const E = revs(RANGE, seeded()); E.start(); const turning = go(E, 0.8); assert.ok(Math.max(...turning) < RANGE.idle * 0.4); const flare = go(E, 1.5); assert.ok(Math.max(...flare) > RANGE.idle * 1.15, `${Math.max(...flare)}`); go(E, 4); const calm = go(E, 3); assert.ok(calm.every((r) => Math.abs(r / RANGE.idle - 1) < 0.06), `${Math.min(...calm)} to ${Math.max(...calm)}`); });
+test('the idle is never quite still', () => { const r = go(running(), 10), mean = r.reduce((a, b) => a + b) / r.length, sd = Math.sqrt(r.reduce((s, x) => s + (x - mean) ** 2, 0) / r.length); assert.ok(sd / mean > 0.0005 && sd / mean < 0.03, `${sd / mean}`); });
+test('the throttle leads and the revs follow, faster up than down', () => {
+  const E = running(); E.rev(1, 0.6); E.step(0.02); const lead = E.throttle, moved = (E.rpm - RANGE.idle) / (RANGE.top - RANGE.idle); assert.ok(lead > 2 * moved, `${lead} ${moved}`);
+  const r = go(E, 5), peak = Math.max(...r), k = r.indexOf(peak), half = RANGE.idle + (peak - RANGE.idle) / 2, up = r.findIndex((x) => x > half), down = r.findIndex((x, i) => i > k && x < half) - k; assert.ok(peak > RANGE.idle * 2.5); assert.ok(down > up, `${up} steps up, ${down} down`); });
+test('no step of the revs is a jump, through start, revs and off', () => { const E = revs(RANGE, seeded()); let was = 0, most = 0; const watch = (s) => { for (const r of go(E, s)) { most = Math.max(most, Math.abs(r - was)); was = r; } }; E.start(); watch(4); E.rev(1, 0.5); watch(3); E.rev(0.6, 0.2); watch(3); E.off(); watch(6); assert.equal(E.state, 'still'); assert.equal(E.rpm, 0); assert.ok(most < (RANGE.top - RANGE.idle) * 0.12, `${most}`); });
+test('a rev asked of an engine that is off does nothing', () => { const E = revs(RANGE); E.rev(1, 1); go(E, 1); assert.equal(E.rpm, 0); });
+test('revs that make no sense are refused', () => { assert.throws(() => revs({ idle: 0, top: 9000 }), /idle/); assert.throws(() => revs({ idle: 3000, top: 2000 }), /top/); });
+
+test('a layer sounds inside its box, not outside, and its pitch follows the revs', () => {
+  const L = { sample: 0, over: 'rpms', from: 2000, to: 4000, gainDb: 0, root: 3000, curves: [{ over: 'throttle', points: [[0, 0.5], [1, 1]] }] }, at = (rpms, throttle = 1) => layerAt(L, { rpms, throttle });
+  assert.deepEqual(at(3000), { gain: 1, rate: 1 }); assert.equal(at(3000, 0).gain, 0.5); assert.equal(at(3900).rate, 1.3); assert.equal(at(1500).gain, 0); assert.equal(at(4500).gain, 0); assert.equal(layerAt({ ...L, over: 'unknown' }, { rpms: 3000 }).gain, 0);
+  let most = 0; for (let r = 1000, was = 0; r < 5000; r += 5) { const g = at(r).gain; most = Math.max(most, Math.abs(g - was)); was = g; } assert.ok(most < 0.2, `a gate of ${most}`); });
+test('a curve is straight between its points and flat outside them', () => { const p = [[0, 0], [10, 1]]; assert.equal(curveAt(p, -5), 0); assert.equal(curveAt(p, 5), 0.5); assert.equal(curveAt(p, 50), 1); assert.equal(curveAt([], 3), 1); });
+
+test('farther is quieter, and close by it does not blow up', () => { assert.equal(reachOf(0), 1); assert.equal(reachOf(4), 1); assert.equal(reachOf(8), 0.5); assert.equal(reachOf(40), 0.1); });
+test('a thing with a front is louder before it than behind it', () => { assert.equal(side([0, 1, 0], [1, 0, 0], [5, 1, 0]), 1); assert.equal(side([0, 1, 0], [1, 0, 0], [-5, 1, 0]), 0); assert.equal(side([0, 1, 0], null, [-5, 1, 0]), 1); });
+for (const n of [1, 14, 30]) test(`the slab hides the room from the roof, but not through its opening, with ${n} cars`, () => {
+  const S = hubSizes(n), car = [S.rr, 1, 0], roof = S.deckY + 1.7; assert.equal(blocked(car, [S.rr, roof, 0], S), 1); assert.equal(blocked([0, 1, 0], [0, roof, 0], S), 0); assert.equal(blocked(car, [0, 1.7, 0], S), 0); assert.equal(blocked(car, [S.lower.r1 + 60, 1.7, 0], S), 0);
+  let was = null, most = 0; const P = S.spiral; for (let s = 0; s <= P.turn; s += 0.1) { const a = P.a0 + s / P.rc, b = blocked(car, [P.rc * Math.cos(a), P.y(s) + 1.7, P.rc * Math.sin(a)], S); if (was !== null) most = Math.max(most, Math.abs(b - was)); was = b; } assert.ok(most < 0.1, `a step of ${most} on the way up`); });
