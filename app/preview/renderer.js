@@ -491,15 +491,16 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
     }
     return all !== 0;
   };
-  function drawLandDepth(tiles, vp) {
+  // `pr`: surf, the land where it is; or line, the land pulled toward the eye by the road lines' own LINE_BIAS, for the lines to be tested against
+  function drawLandDepth(tiles, vp, pr = surf) {
     const keep = (arr) => { const e = buffers.get(arr); if (e) e.gen = gen; };
-    use(surf, vp); gl.uniform1f(surf.alpha, 1); gl.colorMask(false, false, false, false);
+    use(pr, vp); gl.uniform1f(pr.alpha, 1); gl.colorMask(false, false, false, false);
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);   // one-sided, as the land is drawn: seen from below it hides nothing
-    gl.enableVertexAttribArray(surf.pos); gl.disableVertexAttribArray(surf.nrm);
+    gl.enableVertexAttribArray(pr.pos); if (pr.nrm >= 0) gl.disableVertexAttribArray(pr.nrm);
     for (const t of tiles) {
       if (outOfView(t, vp)) { keep(t.positions); keep(t.indices); continue; }
-      bufferFor(t.positions, gl.ARRAY_BUFFER); gl.vertexAttribPointer(surf.pos, 3, gl.FLOAT, false, 0, 0);
-      bufferFor(t.indices, gl.ELEMENT_ARRAY_BUFFER); gl.uniformMatrix4fv(surf.model, false, t.model);
+      bufferFor(t.positions, gl.ARRAY_BUFFER); gl.vertexAttribPointer(pr.pos, 3, gl.FLOAT, false, 0, 0);
+      bufferFor(t.indices, gl.ELEMENT_ARRAY_BUFFER); gl.uniformMatrix4fv(pr.model, false, t.model);
       gl.drawElements(gl.TRIANGLES, t.indices.length, gl.UNSIGNED_SHORT, 0); landDraws++;
     }
     gl.disable(gl.CULL_FACE); gl.colorMask(true, true, true, true);
@@ -624,12 +625,19 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
         drawAc(chunks, vp, pose, extras.textures, !!lodEye);
       } else { chunks = chunksOf(batches, colourKey, 'colour'); drawSurfaces(chunks, vp, 1, null, lodEye); }
       chunkCount = chunks.length;
+      const edgePass = () => { if (extras.edge && extras.edge.batches && extras.edge.batches.length) drawEdge(extras.edge, look === 'ac' && typeof extras.materialOf === 'function', vp, pose, extras.textures); };
+      const ghost = extras.ghost && extras.ghost.length ? chunksOf(extras.ghost, () => 'ghost', 'ghost') : null;
+      const ghostSurfaces = () => { gl.enable(gl.BLEND); over(); gl.depthMask(false); drawSurfaces(ghost, vp, GHOST_ALPHA, COLOURS.ghost); };
+      if (under) {
+        // LINES AND ROCK: a line is pulled toward the eye (LINE_BIAS: 20 m at 1 km), so against the land as it is it would show through that much rock. Every surface goes
+        // down first, against the true land; then the land once more, pulled by as much as the lines are, and the lines are hidden just where their road is
+        edgePass(); if (ghost) { ghostSurfaces(); gl.depthMask(true); gl.disable(gl.BLEND); }
+        drawLandDepth(extras.world.tiles, vp, line);
+      }
       if (extras.lines !== false) drawRoadLines(chunks, vp, 1, false, lodEye);
-      if (extras.edge && extras.edge.batches && extras.edge.batches.length) drawEdge(extras.edge, look === 'ac' && typeof extras.materialOf === 'function', vp, pose, extras.textures);
+      if (!under) edgePass();
       if (extras.ghost && extras.ghost.length) {       // see-through, over the placed track, without writing depth
-        const ghost = chunksOf(extras.ghost, () => 'ghost', 'ghost');
-        gl.enable(gl.BLEND); over(); gl.depthMask(false);
-        drawSurfaces(ghost, vp, GHOST_ALPHA, COLOURS.ghost);
+        if (under) { gl.enable(gl.BLEND); over(); gl.depthMask(false); } else ghostSurfaces();
         drawRoadLines(ghost, vp, 0.8, true);
         gl.depthMask(true); gl.disable(gl.BLEND);
       }
