@@ -1,0 +1,7 @@
+{
+  "area": "farms",
+  "caps": {"fileBytes":5000000,"videoBytes":5000000},
+  "files": [
+    {"file":"works.glb","source":"tools/blender/farms/","licence":"own","author":"T-180"}
+  ]
+}

@@ -239,7 +239,8 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
       const mirror = mix(skyOf(up), wall, low).add(C('sunCol').mul(U.oSun).mul(pow(dot(up, toSun).max(0), float(420))).mul(5).mul(sh.x));
       const deep = vec3(...colour).mul(C('oAmb').mul(sh.y).mul(1.3).add(C('sunCol').mul(U.oSun).mul(sh.x).mul(toSun.y.max(0)).mul(0.6)));
       return fog(mix(deep, mirror, face), P); })(); return m; };
-  const damPlace = AREAS.dam, damFace = (P) => { const h = damPlace.heading * Math.PI / 180; return P.x.sub(damPlace.x).mul(Math.cos(h)).add(P.z.sub(damPlace.z).mul(Math.sin(h))).greaterThan(-6); };
+  const damPlace = AREAS.dam, damFace = (P) => { const h = damPlace.heading * Math.PI / 180, x = P.x.sub(damPlace.x), z = P.z.sub(damPlace.z), out = x.mul(Math.cos(h)).add(z.mul(Math.sin(h))), side = x.mul(Math.sin(h)).sub(z.mul(Math.cos(h)));
+    return out.greaterThan(-70).and(length(vec2(side, out.sub(damPlace.arch.zc))).lessThan(damPlace.arch.r - 1)); };   // it ends at the dam's own face
   const lake = drawLake({ lake: LAKE, mat: water({ clip: damFace }) }); geos.push(lake.geometry); group.add(lake);
 
   // ---- the rooms behind the mouths: the land's own rock, lit by what comes in at the mouth or down the shaft ----

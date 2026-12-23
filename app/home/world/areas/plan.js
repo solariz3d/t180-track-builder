@@ -14,6 +14,7 @@
 //   basins     [{ x, z, w, d, depth }] a pool dug in a pad, with sloped sides: the area brings the water
 //   opening    { w, h, depth, arch } a mouth in the rock at z = 0: the land's own face is left out there, land.js gives the arch, and a plain rock room
 //              stands behind it (floor, back, roof) until the area builds its own
+//   arch       { r, zc } the dam's upstream face, a circle about (0, zc): the lake stops there
 //   shaft      { x, z, r, top } a hole in the rock over the opening, open to the sky
 //   sees, seenFrom, why, water, power, road   in words, for the builder
 const D2R = Math.PI / 180;
@@ -61,7 +62,7 @@ export const AREAS = {
   },
   dam: {
     ...at(DAM_AXIS, 2750), heading: DAM_AXIS - 180, y: 22, footprint: { w: 480, d: 470, cx: 0, cz: 10 },
-    pads: [{ x: 0, z: 150, w: 190, d: 130, y: 22, blend: 40 }], crest: 130, lake: 122,
+    pads: [{ x: 0, z: 90, w: 230, d: 270, y: 22, blend: 26 }], arch: { r: 429, zc: 367 }, basins: [{ x: 0, z: 118, w: 96, d: 56, depth: 4 }], crest: 130, lake: 122,
     neighbours: ['farms', 'nuclear'], swap: 1000,
     why: 'Where a side canyon narrows, with a long lake behind. The canyon runs straight at the hub, so the wall, lit from the south all day, closes the view over the farms.',
     sees: 'the farms, the hub', seenFrom: 'the hub, the farms, the west half of the clear ground', water: 'the lake (LAKE); the aqueduct leaves from its foot', road: 'up through the farms',
