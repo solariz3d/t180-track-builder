@@ -7,13 +7,15 @@ import { RUNWAY } from './ground.js';
 
 let seed = 5; const R = () => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8 & 0xffff) / 65536; };
 const at = (x, z, yaw = 0, o = {}) => ({ x, y: 0, z, yaw, ...o }), row = (a, b, step, f) => { const out = []; for (let q = a; q <= b + 1e-6; q += step) out.push(f(q)); return out; };
+const VAULTS = (kind = null, slid = 0) => HANGARS.filter((h) => !kind || h.kind === kind).map((h) => at(h.x + slid, FACE_Z));
 const GATE = -120, FENCE = [548, 562];
 const fence = FENCE.flatMap((z) => row(-1287, 1287, 6, (x) => at(x, z)).filter((p) => Math.abs(p.x - GATE) > 10));
 const heap = (part, x, z, n, r) => Array.from({ length: n }, () => { const a = R() * 6.283, q = r * Math.sqrt(R()); return at(x + q * Math.cos(a), z + q * Math.sin(a), R() * 6.283); });
 
 export const PLACES = {
-  hangar: HANGARS.filter((h) => h.kind === 'open').map((h) => at(h.x, FACE_Z)), hangar_doors: HANGARS.filter((h) => h.kind === 'open').map((h) => at(h.x, FACE_Z)), inside: HANGARS.filter((h) => h.kind === 'open').map((h) => at(h.x, FACE_Z)),
-  hangar_shut: HANGARS.filter((h) => h.kind === 'shut').map((h) => at(h.x, FACE_Z)),
+  hangar: VAULTS(), hangar_room: VAULTS('open'), hangar_shut: VAULTS('shut'), inside: VAULTS('open'), hangar_doors: VAULTS(),
+  // the two leaves that slide: one goes behind its neighbour to the left, one in front of its neighbour to the right, and 11 m stand open between
+  leaf_back: [...VAULTS('open', -7.35), ...VAULTS('shut')], leaf_front: [...VAULTS('open', 3.25), ...VAULTS('shut')],
   ctower: [at(-214, -292)], radar: [at(566, -322, 0.2)], watertank: [at(-424, -336, 0.4)], bunker: [at(700, -372), at(752, -376, -0.03), at(804, -374, 0.02), at(856, -372)],
   tanks: [at(-556, -326)], mast: [at(474, -372, 0.7)], hut: [at(-486, -424), at(-512, -424, 0.01), at(-538, -423), at(-564, -424, -0.01)].map((p, i) => ({ ...p, x: -478 - 27 * i })),
   gatehouse: [at(GATE, 548)], fence,

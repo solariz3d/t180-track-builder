@@ -1,7 +1,7 @@
 # tools/blender/base/buildings.py: THE AIRFIELD'S BUILDINGS. A concrete vault half in the rock (open, shut, its door leaves, what is inside), the control tower,
 # the radar ball, a storage bunker and the water tank on legs.
 #   blender -b --factory-startup -P tools/blender/base/buildings.py -- app/home/world/assets/base
-# Writes buildings.glb: `hangar`, `hangar_shut`, `hangar_doors`, `inside`, `ctower`, `radar`, `bunker`, `watertank`, each with its `_far`.
+# Writes buildings.glb: `hangar` (the shell), `hangar_room`, `hangar_shut`, `hangar_doors`, `leaf_back`, `leaf_front`, `inside`, `ctower`, `radar`, `bunker`, `watertank`, each with its `_far`.
 # Work frame: front is -Y, the rock's face is y = 0 for the hangars. What the file carries is told in hubkit.py. Every builder takes `far` and makes both versions.
 import math, os, random, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -221,7 +221,7 @@ def finish(name, parts, stains=(), reach=6.0, rays=48, ground=True):
 A, H, POW, SHELL = 39.0, 23.4, 2.7, .6          # half width and height of the shell's outside; the ribs bring the crown to 24
 IN, OUT_Y, FACE, FACE_IN, BACK = 31.0, -34.0, -28.6, -28.1, 60.0      # half the opening; the lip at the crown; the end wall; the back wall
 DOOR_H = 17.0
-RAILS = (-27.75, -27.2)                         # the two tracks the leaves run in
+RAILS = (-27.75, -26.85)                        # the two tracks the leaves run in
 LEAF = 7.75
 RIBS = [-27.2 + 3.55 * k for k in range(8)]
 
@@ -335,7 +335,7 @@ def opening_frame(far):
     # a slim level slab above the lintel throws a line of shade; short brackets under it
     out.append(beam((-24, -30.4, DOOR_H + 1.62), (24, -30.4, DOOR_H + 1.62), 3.6, .24, step=4, ch=.03))
     # the track box behind the lintel, and drip stains' own edge under it
-    out += [B(-29.6, 29.6, -28.15, -26.95, DOOR_H - .1, DOOR_H + .8, 'steel'), B(-30.9, 30.9, -28.15, -26.95, DOOR_H - .12, DOOR_H + .05, 'steel')]
+    out += [B(-29.6, 29.6, -28.15, -26.5, DOOR_H - .1, DOOR_H + .8, 'steel'), B(-30.9, 30.9, -28.15, -26.5, DOOR_H - .12, DOOR_H + .05, 'steel')]
     return out
 
 
@@ -360,7 +360,7 @@ top, low = (lambda x: height(x, -SHELL + .25)), (lambda x: min(DOOR_H + 1.2, hei
 
 
 def outside(far, room):
-    """What `hangar` and `hangar_shut` share: shell, ribs, collar, end wall with windows, frame, sand. `room`: there is one behind it."""
+    """The shell all three vaults share: ribs, collar, end wall with windows, frame, tracks, sand. `room`: there is one behind it in at least one of them."""
     n = 18 if far else 40
     out = []
     # the shell: its outside from the lip to the rock, the lip's edge, and the soffit in front of the doors
@@ -418,46 +418,85 @@ def outside(far, room):
     out += person_door(-35.4, FACE - .02) + lamp_box(-35.4, FACE - .3, 3.0, .35, .22, .2)
     out += [B(-34.2, -33.6, FACE - .24, FACE, 1.0, 1.9, 'painted', .02), hk.tube([(-33.9, FACE - .07, 1.9), (-33.9, FACE - .07, 14.5)], .04, 5, 'painted', cap=False), B(-34.08, -33.72, FACE - .3, FACE, 2.6, 2.75, 'steel')]
     out += [hk.tube([(34.6, FACE - .14, 15.2), (34.6, FACE - .14, .35), (34.6, FACE - .6, .12)], .11, 7, 'steel')] + [B(34.42, 34.78, FACE - .2, FACE, z, z + .06, 'steel') for z in (2, 5.5, 9, 12.5)]
-    if not room: out.append(B(-33, 33, -35.5, -27, -.3, .04))          # the slab before the doors; the open one's floor runs out this far
     # the rails the leaves run on
-    out += [B(-IN - .4, IN + .4, y - .045, y + .045, .0, .075, 'steel') for y in RAILS]
+    out += [B(-IN - .4, IN + .4, y - .045, y + .045, .0, .09, 'steel') for y in RAILS] + [B(-IN - .4, IN + .4, y + o - .03, y + o + .03, .0, .06, 'steel') for y in RAILS for o in (-.2, .2)]
+    # sand in the tracks, banked against the rail that stops it; ground thin where leaves are pushed over it, and gone from the way in
+    for t, y in enumerate(RAILS):
+        P = []
+        for x in np.arange(-IN - .3, IN + .4, .55):
+            swept = room and GAP[0] - .5 < x < GAP[1] + .3
+            h = (.02 if swept else .055) + (.02 if swept else .13) * max(0, noise.noise((x * .33, t * 5, 2.2)) + .25) + .02 * noise.noise((x * 1.9, t, 7))
+            w = .28 + 1.6 * h + .12 * noise.noise((x * .8, t * 3, 4))
+            P.append([(x, y - w - (.35 if t == 0 else .05) * h * 6, .0), (x, y - w * .45, .05 + h * .75), (x, y - .06, .05 + h), (x, y + .1, .05 + h * .8), (x, y + w * .8, .0)])
+        out.append(skin(P, 'sand'))
     # what the wind left at the foot of the piers
     out += [drift(-36.4, -30.2, 3.4, 2.0, .5, 1), drift(36.2, -30.0, 4.2, 2.6, .8, 2), drift(33.6, -31.6, 2.2, 1.1, .28, 3)]
     return out
 
 
+RIB, SILL = .56, .44                           # the pitch of the ribs pressed into the sheets; how high a leaf hangs over its rollers
+GIRTS = (2.1, 4.3, 6.6, 8.9, 11.2, 13.4, 15.2)
+
+
 def leaf(x0, y, seed, far, high=DOOR_H - .1):
-    """One door leaf, its left edge at x0, in the track at y: sheets in a steel frame, patched over the years, ribs across, rubber down its edges."""
+    """One door leaf, its left edge at x0, in the track at y: ribbed sheets lapped one over the next on a steel frame, pushed in where something backed into it, on rollers."""
     rnd = random.Random(seed)
-    x1, y0, out = x0 + LEAF + .1, y - .16, []
-    out.append(front(x0 + .05, x1 - .05, y0 + .03, y, .12, high - .05, 'steel', ''))        # what is seen through the gaps between sheets
-    cols = [x0, x1] if far else [x0 + .16 + (LEAF - .22) * k / 3 for k in range(4)]
-    lay = rnd.choice((0, 0, .8))
-    rows = [.14, 6, 11, high - .1] if far else [.14, 2.9 + lay, 6.2, 9.2 + lay, 12.4 + lay, high - .1]
+    x1, y0, out = x0 + LEAF + .1, y - .1, []
+    cols = [x0, x1] if far else [x0 + .22 + (LEAF - .34) * k / 3 for k in range(4)]
+    lay = rnd.choice((0, 0, .5))
+    rows = [SILL, 6, 11, high - .1] if far else [SILL + .1, 3.2 + lay, 6.6, 9.9 + lay, 13.4 + lay * .5, high - .1]
+    # knocks low down, from what is towed in and out; the wind's own long bow over the whole
+    knocks = [(rnd.uniform(1, 6.8), rnd.choice((1.1, 1.5, 2.4)), rnd.uniform(.5, 1.1), rnd.uniform(.08, .2)) for _ in range(rnd.choice((1, 2, 3)))] + [(rnd.uniform(1, 6.8), rnd.uniform(5, 14), 1.4, .06)]
+    bow = lambda x, z: sum(d * math.exp(-((x - x0 - kx) ** 2 + (z - kz) ** 2) / (r * r)) for kx, kz, r, d in knocks) + .025 * noise.noise((x * .5, z * .4, seed * 3.7))
     last = {}
     for i, (a, b) in enumerate(zip(cols, cols[1:])):
         for j, (c, d) in enumerate(zip(rows, rows[1:])):
-            # sheets go together: a rusted one mostly has another under it, and most of the door is still painted
-            r = rnd.random() - (.06 if j < 2 else 0)
-            mat = 'rust' if r < (.5 if last.get(i) == 'rust' else .11) else 'steel' if r > .95 else 'painted'
+            r = rnd.random()
+            mat = 'rust' if r < (.25 if last.get(i) == 'rust' else .035) else 'white' if r > .93 else 'steel' if r > .91 else 'painted'
             last[i] = mat
-            n, m = (1, 1) if far else (2, 3 if j == 0 else 2)
-            t0, t1, t2 = (0, 0, 0) if far else (rnd.uniform(0, .03) for _ in range(3))
-            P = [[(a + (b - a) * u / n, y0 - (t0 * (1 - u / n) + t1 * v / m + t2 * (u == 1 and 0 < v < m)), c + (d - c) * v / m) for v in range(m + 1)] for u in range(n + 1)]
-            o = rnd.uniform(0, 3), rnd.uniform(0, 3)
-            out.append(skin(P, mat, us=[p[0][0] + o[0] for p in P], vs=[p[2] + o[1] for p in P[0]]))
-    out.append(wall([x0, x1] if far else lines(x0, x1, 2.7), [.1, high] if far else [.1, 3, 8, 13, high], y + .12, mat='painted', back=True))
-    if far: return out + [front(x0, x1, y0 - .06, y0, z, z + .22, 'painted', '') for z in (6, 11)]
-    for a, b in ((x0, x0 + .2), (x1 - .2, x1)): out.append(B(a, b, y0 - .15, y + .12, .08, high, 'painted'))
-    for z in (.1, high - .24): out.append(front(x0 + .2, x1 - .2, y0 - .13, y0 + .04, z, z + .24, 'painted', 'z'))
-    for k, z in enumerate((1.5, 2.9 + lay, 4.6 + lay * .5, 6.2, 7.7 + lay * .5, 9.2 + lay, 10.8 + lay, 12.4 + lay, 14.6 + lay * .5)):
-        dent = rnd.uniform(-.025, .02)
-        P = [[(x, yy, zz + dent * (x > x0 + 1)) for yy, zz in ((y0 + .02, z - .11), (y0 - .13, z - .06), (y0 - .13, z + .04), (y0 + .02, z + .11))] for x in (x0 + .2, x1 - .2)]
-        out.append(skin(P, 'rust' if rnd.random() < .12 else 'painted'))
-    out.append(front(x1 - .02, x1 + .05, y - .1, y + .06, .1, high, 'rubber', 'x'))
-    for x in (x0 + 1, x1 - 1): out.append(B(x - .45, x + .45, y0 - .2, y + .16, .05, .4, 'steel'))        # wheel boxes
-    x = x0 + (.6 if seed % 2 else LEAF - .6)
-    return out + [hk.tube([(x, y0 - .1, .95), (x, y0 - .24, .95), (x, y0 - .24, 1.5), (x, y0 - .1, 1.5)], .022, 5, 'steel')]
+            if far: out.append(hk.mesh([(a, y0, c), (b, y0, c), (b, y0, d), (a, y0, d)], [(0, 1, 2, 3)], mat, [(a, c), (b, c), (b, d), (a, d)])); continue
+            # each sheet laps the one under it and stands a little proud there; one in a few has come loose at a corner
+            zs = [c, (c + d) / 2, d] if j else [c, c + .6, c + 1.2, c + 1.9, d]
+            loose, lift, n = rnd.random() < .16, rnd.uniform(.05, .16), max(2, round((b - a) / RIB))
+            P, us = [], []
+            for k in range(n):
+                for q, deep in ((0, 0), (.42, 0), (.56, 1), (.86, 1)):
+                    x = a + (b - a) * (k + q) / n
+                    us.append(x + seed * 3.3 + i * 1.7)
+                    P.append([(x, y0 + deep * .075 + bow(x, z) - (.035 if z == c else 0) - (lift * ((x - a) / (b - a)) ** 3 if loose and z == c else 0), z - (.05 if z == c else 0)) for z in zs])
+            x = b + .03; us.append(x + seed * 3.3 + i * 1.7); P.append([(x, y0 - .02 + bow(x, z) - (lift if loose and z == c else 0), z - (.05 if z == c else 0)) for z in zs])
+            out.append(skin(P, mat, us=us, vs=[z + seed * 2.1 for z in zs]))
+    out.append(wall([x0, x1] if far else lines(x0, x1, 2.7), [SILL, high] if far else [SILL, 3, 8, 13, high], y + .14, mat='painted', back=True))
+    if far: return out + [front(x0, x1, y0 - .16, y0, z, z + .2, 'painted', '') for z in (6.6, 11.2)] + [B(x0, x1, y0, y + .14, .1, SILL, 'rubber')] + [B(x0, x0 + .24, y0 - .26, y0 + .1, .3, high, 'painted')]
+    # the frame: deep stiles, a heavy foot and head, girts of angle iron that have sagged, and a diagonal between two of them
+    for a, b in ((x0, x0 + .24), (x1 - .24, x1)): out.append(B(a, b, y0 - .26, y + .14, SILL - .12, high, 'painted', .015))
+    for z, h, deep in ((SILL - .1, .3, .22), (high - .3, .3, .2)): out.append(B(x0 + .24, x1 - .24, y0 - deep, y0 + .06, z, z + h, 'painted'))
+    for k, z in enumerate(GIRTS):
+        n, sag, hit = 6, rnd.uniform(0, .05), max(0, bow((x0 + x1) / 2, z) - .02)
+        P = []
+        for q in range(n + 1):
+            x = x0 + .24 + (x1 - x0 - .48) * q / n
+            zz, yy = z - sag * math.sin(math.pi * q / n) + rnd.uniform(-.006, .006), y0 + bow(x, z) * .8
+            P.append([(x, yy + .02, zz + .02), (x, yy - .17, zz + .02), (x, yy - .17, zz - .11), (x, yy + .02, zz - .06)])      # nothing thinner: from the apron it would only glitter
+        out.append(skin(P, 'steel' if rnd.random() < .2 else 'painted', flip=True))
+    k = rnd.randrange(1, 5); a, b = (x0 + .3, x1 - .3) if seed % 2 else (x1 - .3, x0 + .3)
+    out.append(beam((a, y0 - .1, GIRTS[k] + .05), (b, y0 - .1, GIRTS[k + 1] - .06), .08, .12, 'painted', ch=0))
+    out.append(front(x1 - .02, x1 + .06, y - .12, y + .08, SILL, high, 'rubber', 'x'))
+    # four rollers in pairs under the foot, each pair in its cheek plates; between them a rubber skirt, torn
+    for xc in (x0 + 1.25, x1 - 1.25):
+        out += [hk.lathe([(0, -.06), (.27, -.06), (.27, .035), (.31, .04), (.31, .06), (0, .06)], 14, 'steel', T((xc + o, y, .31)) @ hk.turned(x=90)) for o in (-.36, .36)]
+        out += [plate([(xc - .62, yy, SILL + .12), (xc + .62, yy, SILL + .12), (xc + .5, yy, .3), (xc - .5, yy, .3)], (0, .025, 0), 'painted') for yy in (y - .13, y + .1)]
+        out += [hk.lathe([(0, 0), (.055, 0), (.055, .05), (0, .05)], 6, 'steel', T((xc + o, y - .13, .37)) @ hk.turned(x=90)) for o in (-.36, .36)]
+    x = x0 + .1
+    while x < x1 - .1:
+        w = min(rnd.uniform(.25, .7), x1 - .06 - x)
+        if rnd.random() > .3 and not any(abs(x + w / 2 - xc) < .75 for xc in (x0 + 1.25, x1 - 1.25)): out.append(hk.mesh([(x, y0 - .03, SILL + .05), (x + w, y0 - .03, SILL + .05), (x + w - .02, y0 - .03 - rnd.uniform(0, .09), rnd.uniform(.08, .2)), (x + .01, y0 - .03 - rnd.uniform(0, .09), rnd.uniform(.08, .2))], [(3, 2, 1, 0)], 'rubber'))
+        x += w
+    # a door for people in one of them, and by that a man's height to judge the rest by; elsewhere a pull handle
+    if seed == 5:
+        m = x0 + 3.9; out += [B(m - .55, m + .55, y0 - .13, y0 + .02, SILL + .2, SILL + 2.4, 'white', .02), B(m - .63, m - .55, y0 - .17, y0 + .02, SILL + .12, SILL + 2.5, 'steel'), B(m + .55, m + .63, y0 - .17, y0 + .02, SILL + .12, SILL + 2.5, 'steel'), B(m - .63, m + .63, y0 - .17, y0 + .02, SILL + 2.4, SILL + 2.5, 'steel'), B(m - .5, m + .5, y0 - .75, y0 - .05, .02, .3, 'steel', .02)]
+    x = x0 + (.75 if seed % 2 else LEAF - .75)
+    return out + [hk.tube([(x, y0 - .05, 1.15), (x, y0 - .24, 1.15), (x, y0 - .24, 1.75), (x, y0 - .05, 1.75)], .026, 5, 'steel')]
 
 
 def leaf_stains(x0, y, seed):
@@ -529,7 +568,7 @@ def room(far):
 
 def on_leaf(p):
     """Is this a place on the leaves' faces?"""
-    return -28.2 < p.y < -27.3 and abs(p.x) < IN + .2 and .09 < p.z < DOOR_H - .05
+    return -28.4 < p.y < -26.65 and abs(p.x) < IN + .2 and .09 < p.z < DOOR_H - .05
 
 
 def even(ob):
@@ -537,7 +576,13 @@ def even(ob):
     me = ob.data
     n = len(me.loops)
     vi = np.zeros(n, np.int64); me.loops.foreach_get('vertex_index', vi)
-    k = np.array([.88 - .5 * smooth((v.co.z - 8.5) / 8.5) - .22 * (1 - smooth(v.co.z / 1.3)) + .1 * noise.noise(v.co * .5) if on_leaf(v.co) else 0 for v in me.vertices])
+    def sky(p, nor):
+        if not on_leaf(p): return 0
+        y0 = RAILS[0] - .1 if p.y < -27.45 else RAILS[1] - .1
+        k = .92 - .5 * smooth((p.z - 9.5) / 7.5) - .25 * (1 - smooth(p.z / 1.3)) + .1 * noise.noise(p * .5)
+        # the leaves in the back track look out past the ones in front; the troughs between ribs see half of what the crests do; a girt keeps the light off what is under it
+        return k * (1 if y0 < -27.45 else .74) * (1 - .42 * smooth((p.y - y0 - .015) / .05)) * (1 if nor.z > -.5 else .5)
+    k = np.array([sky(v.co, v.normal) for v in me.vertices])
     att = me.color_attributes[hk.MASKS]
     col = np.zeros(n * 4, np.float32); att.data.foreach_get('color', col)
     col = col.reshape(-1, 4); col[:, 0] = np.maximum(col[:, 0], k[vi])
@@ -545,38 +590,83 @@ def even(ob):
     return ob
 
 
-GAP = (-IN + LEAF, -IN + LEAF + 11)      # the leaves stand 11 m apart here, left of the middle, in line with the marked lane
-SLID = [(-IN, 0), (GAP[1], 1), (GAP[1] + 5.6, 0), (GAP[1] + 11.0, 1), (GAP[1] + 17.4, 0), (GAP[1] + 22.9, 1), (GAP[1] + 29.4, 0), (IN - LEAF, 1)]
+def daylight(ob, least=.62):
+    """The outside of the shell stands in the open under a whole sky: between its ribs it is dim, not black."""
+    me = ob.data; n = len(me.loops)
+    vi = np.zeros(n, np.int64); me.loops.foreach_get('vertex_index', vi)
+    k = np.array([least if v.co.y < .7 and (v.co.z > height(v.co.x, -.15) or abs(v.co.x) > half(v.co.z, -.15)) else 0 for v in me.vertices])
+    att = me.color_attributes[hk.MASKS]; col = np.zeros(n * 4, np.float32); att.data.foreach_get('color', col)
+    col[0::4] = np.maximum(col[0::4], k[vi] * (1 - .3 * (1 - col[0::4]))); att.data.foreach_set('color', col)
+    return ob
+
+
+GAP = (-IN + LEAF, -IN + LEAF + 11)      # the open vault's leaves stand 11 m apart here, left of the middle, in line with the marked lane
 
 
 # ---- what stands in the room ------------------------------------------------------------------------------------------------------------------------
 
-SHAPE, TURN = (4.6, 18.5), math.radians(-9)          # the middle of what is under the sheet, and how it stands
+SHAPE, TURN = (-4.0, 14.0), math.radians(-40)          # the middle of what is under the sheet, and how it stands: seen from the gap, its nose and one long side
+PLAN = [(0, -10.8), (.6, -9.8), (1.1, -5.4), (1.6, -3.0), (7.3, 3.4), (7.6, 5.0), (2.0, 6.0), (3.7, 9.0), (3.6, 10.3), (0, 10.6)]      # half its outline from above
 
 
-def sheet_z(u, v):
-    """Height of the covered form at u, v (-1..1 across and along): a long back that rises to a crest, low wide shoulders held out level."""
-    crest = .95 + 3.3 * smooth((v + 1.0) / .75) * (1 - .62 * smooth((v - .02) / .8))
-    back = crest * max(0, 1 - (abs(u) / .42) ** 1.7) ** .8 if abs(u) < .42 else 0
-    arms = 2.35 * (1 - .22 * abs(u)) * smooth((v + .46 + .12 * abs(u)) / .15) * (1 - smooth((v - .72) / .3))
-    post = 1.25 * math.exp(-((abs(u) - .36) / .1) ** 2 - ((v - .62) / .13) ** 2)
-    return max((back ** 4 + arms ** 4) ** .25 + post, .95)
+def rim_of():
+    """How far the outline is from the middle, by angle: the cloth cuts the inside corners, it does not follow them."""
+    ring = [Vector((x, y - 1.5)) for x, y in PLAN] + [Vector((-x, y - 1.5)) for x, y in reversed(PLAN[1:-1])]
+    tight = [ring[i] for i in (0, 1, 4, 5, 8, 10, 13, 14, 17)]
+    def reach(poly, d):
+        best = 0
+        for p, q in zip(poly, poly[1:] + poly[:1]):
+            e = q - p; den = d.x * e.y - d.y * e.x
+            if abs(den) < 1e-9: continue
+            t, k = (p.x * e.y - p.y * e.x) / den, (p.x * d.y - p.y * d.x) / den
+            if t > 0 and -1e-6 <= k <= 1 + 1e-6: best = max(best, t)
+        return best
+    table = []
+    for i in range(720):
+        d = Vector((math.cos(math.tau * i / 720), math.sin(math.tau * i / 720)))
+        a = reach(ring, d); table.append(a + (max(a, reach(tight, d)) - a) * .2 + .16)
+    return table
+
+
+RIM = rim_of()
+
+
+def spine(y):
+    """The height of its back along its length: a low nose, a raised hood, a long level back."""
+    pts = ((-10.8, 1.5), (-9.4, 1.85), (-7.2, 2.35), (-5.9, 3.2), (-4.7, 3.55), (-3.2, 3.3), (-.5, 3.0), (6.4, 2.85), (10.8, 2.5))
+    for (a, h), (b, k) in zip(pts, pts[1:]):
+        if y <= b: return h + (k - h) * smooth((y - a) / (b - a))
+    return pts[-1][1]
+
+
+def sheet_z(x, y, edge):
+    """Height of the cloth over the thing: drawn straight and hollow from every ridge down to the next hard edge, never round like a heap."""
+    back = edge + max(0, spine(y) - edge) * math.exp(-max(0, abs(x) - .3) / (.5 + .035 * (y + 10)))
+    # the fin: a thin edge that climbs from the back and stops short, and the cloth steep on both sides of it
+    fin = 2.1 * smooth((y - 4.9) / 3.6) ** 1.2 * (1 - smooth((y - 9.3) / 1.0)) * math.exp(-abs(x) / .42)
+    # what the wing carries, felt through the cloth, and the sag between its ribs
+    over = .17 * math.exp(-((abs(x) - 3.7) / .15) ** 2) * smooth((y - .6) / .8) * (1 - smooth((y - 4.9) / .8))
+    return back + fin + over - .035 * (1 + math.cos(abs(x) * 5.2)) * smooth((abs(x) - 1.6) / .6)
 
 
 def sheet_point(a, t):
-    """The dust sheet at angle a, t from the middle (0) to the hem (1): drawn tight over what holds it up, hanging in folds from the edge to the floor."""
+    """The dust sheet at angle a, t from the middle (0) to the hem (1): taut over what is under it, then hanging in folds from the hard edge."""
     c, s = math.cos(a), math.sin(a)
-    k = (abs(c) ** 3 + abs(s) ** 3) ** (-1 / 3)
-    f = math.sin(a * 17 + 2.2 * math.sin(a * 5)) * .62 + math.sin(a * 29 + 1.7 * math.sin(a * 3)) * .38
-    inner = min(1, t / .86)                       # the top ends here and the sheet turns down
-    fall = smooth((t - .83) / .13)
-    r = k * (inner * .95 + .05 * smooth((t - .84) / .16)) * (1 + .05 * f * fall)
-    v = r * s
-    u = r * c * (.5 + .5 * smooth((v + 1.05) / .95))          # narrow toward one end
-    z = sheet_z(k * inner * .9 * c, k * inner * .9 * s)
-    z = z * (1 - fall) + .05 + .1 * f * smooth((t - .3) / .5) * (1 - fall) - .015 * smooth((t - .96) / .04)
-    z -= .16 * (1 - fall) * (.5 + .5 * math.cos(v * 21)) * smooth(abs(u) / .3)         # it sags between the ribs below
-    x, y = u * 7, v * 13
+    i = (a / math.tau * 720) % 720
+    R = RIM[int(i)] + (RIM[(int(i) + 1) % 720] - RIM[int(i)]) * (i - int(i))
+    f = math.sin(a * 23 + 2.6 * math.sin(a * 5)) * .6 + math.sin(a * 41 + 1.9 * math.sin(a * 7)) * .4
+    f = math.copysign(abs(f) ** .7, f)
+    inner, fall = min(1, t / .84), min(1, max(0, (t - .84) / .16))
+    r = R * inner + .05 * smooth(fall * 4) + .1 * fall + .15 * f * fall
+    x, y = r * c, 1.5 + r * s
+    edge = 2.05 - .45 * smooth((-y - 4) / 5) + .1 * abs(x) / 7
+    z = sheet_z(R * inner * c, 1.5 + R * inner * s, edge)
+    # creases run out from what holds it up
+    for hx, hy, k in ((0, -4.7, .05), (0, 8.2, .06), (3.7, 3, .03), (-3.7, 3, .03)):
+        d = math.hypot(x - hx, y - hy); z += k * math.sin(9 * math.atan2(y - hy, x - hx) + hx) * math.exp(-((d - 1.3) / 1.1) ** 2)
+    # the hem hangs clear of the floor, lower at the nose and where a corner has slipped, so its wheels show
+    hang = .68 + .22 * math.sin(a * 3 + 1.1) * math.sin(a * 2) + .1 * f + .45 * smooth((-y - 6) / 3)
+    z = max(.05, z - hang * fall + .035 * f * smooth((inner - .6) / .4) * (1 - fall))
     return (SHAPE[0] + x * math.cos(TURN) - y * math.sin(TURN), SHAPE[1] + x * math.sin(TURN) + y * math.cos(TURN), z)
 
 
@@ -649,8 +739,8 @@ def inside(far):
         # the driver's pendant on its cable
         out += [hk.tube([(4, 34, 13), (4.1, 34, 1.7)], .018, 3, 'rubber', cap=False), B(4.0, 4.2, 33.92, 34.08, 1.2, 1.7, 'rubber', .02)]
     # the sheet
-    n = 28 if far else 106
-    ts = [0, .3, .6, .82, .9, 1] if far else [0, .12, .24, .35, .46, .56, .65, .73, .8, .85, .885, .92, .96, 1]
+    n = 44 if far else 168
+    ts = [0, .3, .6, .82, .9, 1] if far else [0, .07, .15, .23, .32, .42, .52, .62, .72, .79, .84, .865, .91, .96, 1]
     out.append(skin([[sheet_point(math.tau * i / n, max(.004, t)) for t in ts] for i in range(n + 1)], 'canvas', flip=True))
     if far: return out + [B(28, 31, y, y + 4, 0, 1.7, 'painted') for y in (0, 9, 18)]
     # ropes over it, each made fast to a pair of sandbags
@@ -658,26 +748,24 @@ def inside(far):
     from mathutils.bvhtree import BVHTree
     s = out[-1].data
     ropes = BVHTree.FromPolygons([v.co for v in s.vertices], [f.vertices for f in s.polygons])
-    for k, y in enumerate((11, 16.4, 21.2, 26)):
-        pts = []
-        for j in range(41):
-            x = SHAPE[0] - 9.4 + 18.8 * j / 40
-            p = top(x, y + .5 * math.sin(j * .3 + k))
-            if p: pts.append(p)
-        # a taut line rides over the hollows: the upper hull of the points
-        hull = []
-        for p in pts:
-            while len(hull) > 1 and (hull[-1].z - hull[-2].z) * (p.x - hull[-2].x) <= (p.z - hull[-2].z) * (hull[-1].x - hull[-2].x): hull.pop()
-            hull.append(p)
-        hull = [p + Vector((0, 0, .04)) for p in hull]
-        hull = [Vector((hull[0].x - 1.3, hull[0].y, .1))] + hull + [Vector((hull[-1].x + 1.3, hull[-1].y, .1))]
-        out.append(hk.tube(hull, .03, 4, 'timber'))
-        for p, d in ((hull[0], -1), (hull[-1], 1)): out += [sandbag((p.x + d * .15, p.y + o, z), 90 + rnd.uniform(-25, 25), rnd) for o, z in ((-.2, .16), (.22, .18))]
-    for a in (.9, 2.3, 3.6, 4.4, 5.2):
-        p = sheet_point(a, 1.0); out.append(sandbag((p[0], p[1], .17), math.degrees(a) + 90, rnd))
-    out += platform(-6.6, 17.0, 2.0, 96, 1) + platform(15.6, 22.0, 3.0, 78, 2)
+    place = lambda x, y: (SHAPE[0] + x * math.cos(TURN) - y * math.sin(TURN), SHAPE[1] + x * math.sin(TURN) + y * math.cos(TURN))
+    for k, (y, w) in enumerate(((-7.2, 1.5), (-3.4, 2.4), (3.9, 8.4), (7.0, 3.6))):
+        pts = [p + Vector((0, 0, .025)) for p in (top(*place(-w + 2 * w * q / 60, y + .12 * math.sin(q * .3 + k))) for q in range(61)) if p and p.z > 1.0]
+        ends = []
+        for e, d in ((pts[0], -1), (pts[-1], 1)):      # over the edge and straight down to a bag that holds it
+            q = place(d * .12, 0); q = Vector((e.x + q[0] - SHAPE[0], e.y + q[1] - SHAPE[1], .3)); ends.append(q)
+            out.append(sandbag((q.x, q.y, .17), math.degrees(TURN) + rnd.uniform(-30, 30), rnd))
+        out.append(hk.tube([ends[0]] + pts + [ends[1]], .022, 4, 'timber'))
+    # what it stands on: a leg and a pair of wheels under the nose, one of each under either side, and its dark belly
+    turn = T((SHAPE[0], SHAPE[1], .04)) @ hk.turned(z=math.degrees(TURN))
+    for x, y, r in ((0, -6.6, .3), (-2.1, 2.4, .42), (2.1, 2.4, .42)):
+        out += [hk.lathe([(0, -.11), (r * .92, -.11), (r, -.06), (r, .06), (r * .92, .11), (0, .11)], 14, 'rubber', turn @ T((x + o, y, r)) @ hk.turned(y=90)) for o in ((-.17, .17) if not x else (0,))]
+        out += [hk.tube([turn @ Vector((x, y, r)), turn @ Vector((x * .92, y - .1, 1.9))], .075, 7, 'steel', cap=False), hk.tube([turn @ Vector((x, y, .75)), turn @ Vector((x * .8, y - 1.1, 1.7))], .04, 5, 'steel', cap=False)]
+        for o in (-1, 1): out.append(hk.mesh([turn @ Vector(q) for q in ((x + .3, y + o * (r + .12), 0), (x - .3, y + o * (r + .12), 0), (x - .3, y + o * (r - .06), .2), (x + .3, y + o * (r - .06), .2), (x - .3, y + o * (r + .12), .2), (x + .3, y + o * (r + .12), .2))], [(3, 2, 1, 0) if o < 0 else (0, 1, 2, 3), (5, 4, 1, 0), (2, 4, 5, 3)], 'timber'))
+    out.append(hk.mesh([turn @ Vector(q) for q in ((-.8, -8.6, 1.3), (.8, -8.6, 1.3), (1.4, 8.6, 1.35), (-1.4, 8.6, 1.35), (6.6, 3.8, 1.85), (6.6, 4.8, 1.85), (1.3, 5.2, 1.5), (1.1, -2.2, 1.4), (-6.6, 3.8, 1.85), (-6.6, 4.8, 1.85), (-1.3, 5.2, 1.5), (-1.1, -2.2, 1.4))], [(3, 2, 1, 0), (7, 6, 5, 4), (8, 9, 10, 11)], 'steel'))
+    out += platform(-14.0, 21.0, 2.0, 60, 1) + platform(9.0, 19.0, 3.0, 128, 2)
     for k, (y, w, h) in enumerate(((-6, 1.2, 1.0), (-4.4, 1.2, 1.5), (9, 1.5, 1.9), (10.8, 1.5, 1.9))): out += cabinet(35, y, -90 + rnd.uniform(-3, 3), w, h, k)
-    for k, (x, y, a) in enumerate(((-5.6, 9.4, 62), (-7.6, 24.5, 100))): out += cabinet(x, y, a, 1.1, .95, 20 + k)
+    for k, (x, y, a) in enumerate(((-15.6, 12.0, 52), (-3.6, 25.6, 160))): out += cabinet(x, y, a, 1.1, .95, 20 + k)
     # a long bench with a vice, drums, a ground power cart and its cable
     out += [B(33.4, 34.6, 26, 33, .9, .98, 'timber', .01), B(33.5, 34.5, 26.2, 32.8, .35, .4, 'steel')] + [B(a, a + .08, b, b + .08, .04, .9, 'steel') for a in (33.5, 34.4) for b in (26.1, 29.4, 32.8)] 
     for k, (x, y) in enumerate(((32, 41), (32.7, 41.2), (32.2, 41.8), (-34.6, 20))): out.append(hk.lathe([(0, 0), (.29, 0), (.29, .29), (.31, .3), (.29, .31), (.29, .88), (0, .87)], 9, 'rust' if k in (1, 4) else 'painted', T((x, y, .04))))
@@ -1019,18 +1107,19 @@ def main():
             ob = finish(name + ('_far' if far else ''), make(far), [dict(s, width=s['width'] * 1.6) for s in stains] if far else stains, **kw)
             if after: after(ob)
             nodes.append(ob)
-    leaves = lambda set_: lambda far: sum((leaf(x, RAILS[t], k, far) for k, (x, t) in enumerate(set_)), [])
-    shut = [(-IN + LEAF * k, k % 2) for k in range(8)]
-    runs = lambda set_: sum((leaf_stains(x, RAILS[t], k) for k, (x, t) in enumerate(set_)), [])
-    if not want or 'hangar' in want:
+    leaves = lambda which: lambda far: sum((leaf(-IN + LEAF * k, RAILS[k % 2], k, far) for k in which), [])
+    runs = lambda which: sum((leaf_stains(-IN + LEAF * k, RAILS[k % 2], k) for k in which), [])
+    add('hangar', lambda far: outside(far, True), front_stains(), daylight)
+    if not want or 'hangar_room' in want:
         for far in (False, True):
-            slab, inner = room(far)
-            shell = finish('hangar' + ('_far' if far else ''), outside(far, True) + [slab], front_stains())
+            slab, inner = room(far); name = 'hangar_room' + ('_far' if far else '')
             # the room is baked by itself, without the sky or the ground: only its corners and undersides are dark
-            nodes.append(hk.join(shell.name, [shell, finish('room', inner, reach=3.0, ground=False)]))
-    add('hangar_shut', lambda far: outside(far, False) + leaves(shut)(far) + [front(-31.2, 31.2, -26.9, -26.8, .04, 16.6, 'steel', '')],      # a dark board: no daylight between the leaves
-        front_stains() + runs(shut), even)
-    add('hangar_doors', leaves(SLID), runs(SLID), even)
+            nodes.append(hk.join(name, [finish('slab', [slab]), finish('room', inner, reach=3.0, ground=False)]))
+    add('hangar_shut', lambda far: [B(-33, 33, -35.5, -27, -.3, .04), front(-31.2, 31.2, -26.5, -26.4, .04, 16.6, 'steel', '')])      # a slab, and a dark board: no daylight between the leaves
+    # the doors: six leaves that stay where they are, and the two that slide (layout.js says how far)
+    add('hangar_doors', leaves((0, 3, 4, 5, 6, 7)), runs((0, 3, 4, 5, 6, 7)), even)
+    add('leaf_back', leaves((1,)), runs((1,)), even)
+    add('leaf_front', leaves((2,)), runs((2,)), even)
     add('inside', lambda far: indoors(inside(far)), reach=3.0, ground=False)
     add('ctower', ctower, tower_stains(), reach=4.0)
     if not want or 'radar' in want:

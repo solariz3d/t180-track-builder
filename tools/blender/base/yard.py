@@ -479,12 +479,15 @@ def tug():
             m = T((s * .98, -2.36, .8)) @ turned(x=90)
             o += [hk.lathe([(.085, -.02), (.085, .035), (.07, .035)], 10, 'steel', m), hk.lathe([(.072, .034), (0, .05)], 10, 'lamp', m), box(s * .95, 2.38, .82, .2, .04, .07, 'redlamp', .008)]
             o += [box(s * 1.0, .2, .668, .36, 1.1, .02, 'steel')]
-        # a hoop behind the seats with the turning lamp
-        o += [tube(hk.fillet([(-.7, .86, .9), (-.7, .86, 1.42), (.7, .86, 1.42), (.7, .86, .9)], .1, 2), .026, 6, 'painted')]
-        o += [hk.lathe([(.06, 1.43), (.05, 1.53), (0, 1.55)], 8, 'lamp', T((.45, .86, 0))), tube([(.5, 1.75, .9), (.5, 1.75, 1.16), (.5, 1.86, 1.2)], .035, 6, 'steel')]
+        # an upright cab of flat sheet and flat glass, a turning lamp on its roof: a machine for pulling, not for driving about in
+        o += [bar((x, y0, .9), (x * .97, y1, 1.98), .07, .07) for x in (-.76, .76) for y0, y1 in ((-.62, -.5), (.9, .86))] + [box(0, .18, 2.0, 1.72, 1.62, .07, 'painted', .025), box(0, .88, 1.2, 1.5, .04, .62, 'painted', .01), box(0, -.62, 1.02, 1.5, .05, .26, 'painted', .01)]
+        o += [box(0, .87, 1.72, 1.42, .015, .42, 'glass'), box(0, -.555, 1.55, 1.42, .015, .8, 'glass', rot=(-6.5, 0, 0))] + [box(s * .75, .55, 1.3, .035, .62, .85, 'painted', .01) for s in (-1, 1)] + [bar((s * .8, -.62, 1.5), (s * 1.02, -.7, 1.55), .02, .02, 'steel') for s in (-1, 1)] + [box(s * 1.05, -.7, 1.58, .16, .03, .24, 'rubber') for s in (-1, 1)]
+        o += [hk.lathe([(.09, 2.03), (.08, 2.17), (0, 2.2)], 8, 'lamp', T((.5, .5, 0))), tube([(.62, 1.35, .9), (.62, 1.35, 1.95), (.62, 1.43, 2.02)], .045, 6, 'steel')]
+        # a chain hung on the hook
+        o += [tube([(.12, 2.62, .42), (.3, 2.6, .2), (.62, 2.58, .16), (.9, 2.5, .4)], .022, 4, 'steel')]
         # weights on the tail
         return o + [box(x, 1.6, .985, .4, .95, .1, 'steel', .02, rot=(-1.5, 0, x * 3)) for x in (-.46, 0)]
-    out += near(parts) or [box(0, 0, .52, 2.4, 5.05, .3, 'steel'), box(0, .66, 1.0, 1.2, .15, .5, 'canvas'), box(-.36, -.52, 1.03, .62, .3, .22, 'painted'), box(0, .86, 1.41, 1.4, .05, .05, 'painted')]
+    out += near(parts) or [box(0, 0, .52, 2.4, 5.05, .3, 'steel'), box(0, .66, 1.0, 1.2, .15, .5, 'canvas'), box(-.36, -.52, 1.03, .62, .3, .22, 'painted'), box(0, .18, 2.0, 1.72, 1.62, .08, 'painted'), box(0, .2, 1.45, 1.4, 1.35, .95, 'glass')]
     return out, [run(s * 1.19, y, .95, .25, .5, .7) for s in (-1, 1) for y in (-2, -.9, .9, 2.1)] + [run(-.2, 2.0, .97, .3, 1, .8, (0, -1, 0))], 1.6
 
 
