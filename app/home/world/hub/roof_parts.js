@@ -3,17 +3,19 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import { TAU } from './roof_plan.js';
 
 // a profile [[r, y], ...] swept round the centre from a0 to a1: smooth round the circle, sharp at every corner of the profile. Capped at its ends if it
-// is not a whole turn and the profile is closed
+// is not a whole turn and the profile is closed. An end that is not cut straight at the centre is given as its angle at each radius: a0(r), a1(r)
 export function revolve(prof, n, a0 = 0, a1 = TAU, closed = true) {
-  const pos = [], nor = [], m = prof.length, at = (r, a) => [Math.cos(a) * r, Math.sin(a) * r];
+  const pos = [], nor = [], m = prof.length, at = (r, a) => [Math.cos(a) * r, Math.sin(a) * r], from = typeof a0 === 'function' ? a0 : () => a0, to = typeof a1 === 'function' ? a1 : () => a1;
   const tri = (p, q) => { pos.push(...p); nor.push(...q); };
   for (let j = 0; j < (closed ? m : m - 1); j++) { const [r0, y0] = prof[j], [r1, y1] = prof[(j + 1) % m], L = Math.hypot(r1 - r0, y1 - y0); if (L < 1e-6) continue;
     const nr = (y1 - y0) / L, ny = -(r1 - r0) / L;   // outward for a profile that runs anticlockwise in (r, y)
-    for (let i = 0; i < n; i++) { const a = a0 + (a1 - a0) * i / n, b = a0 + (a1 - a0) * (i + 1) / n, V = (r, y, t) => { const [x, z] = at(r, t); return [x, y, z]; }, N = (t) => [Math.cos(t) * nr, ny, Math.sin(t) * nr];
-      const A = V(r0, y0, a), B = V(r1, y1, a), C = V(r1, y1, b), D = V(r0, y0, b);
-      tri(A, N(a)); tri(B, N(a)); tri(C, N(b)); tri(A, N(a)); tri(C, N(b)); tri(D, N(b)); } }
-  if (closed && a1 - a0 < TAU - 1e-6) for (const [a, s] of [[a0, -1], [a1, 1]]) { const sh = new THREE.Shape(prof.map(([r, y]) => new THREE.Vector2(r, y))), g = new THREE.ShapeGeometry(sh).toNonIndexed(), p = g.attributes.position;
-    for (let k = 0; k < p.count; k++) { const [x, z] = at(p.getX(k), a); tri([x, p.getY(k), z], [-Math.sin(a) * s, 0, Math.cos(a) * s]); } }
+    const f0 = from(r0), f1 = from(r1), s0 = to(r0) - f0, s1 = to(r1) - f1;
+    for (let i = 0; i < n; i++) { const a = f0 + s0 * i / n, b = f0 + s0 * (i + 1) / n, c = f1 + s1 * i / n, d = f1 + s1 * (i + 1) / n, V = (r, y, t) => { const [x, z] = at(r, t); return [x, y, z]; }, N = (t) => [Math.cos(t) * nr, ny, Math.sin(t) * nr];
+      const A = V(r0, y0, a), B = V(r1, y1, c), C = V(r1, y1, d), D = V(r0, y0, b);
+      tri(A, N(a)); tri(B, N(c)); tri(C, N(d)); tri(A, N(a)); tri(C, N(d)); tri(D, N(b)); } }
+  const rs = prof.map((q) => q[0]), lo = Math.min(...rs), hi = Math.max(...rs);
+  if (closed && to(lo) - from(lo) < TAU - 1e-6) for (const [end, s] of [[from, -1], [to, 1]]) { const p0 = at(lo, end(lo)), p1 = at(hi, end(hi)), l = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1, out = [(p0[1] - p1[1]) / l * s, 0, (p1[0] - p0[0]) / l * s], sh = new THREE.Shape(prof.map(([r, y]) => new THREE.Vector2(r, y))), g = new THREE.ShapeGeometry(sh).toNonIndexed(), p = g.attributes.position;
+    for (let k = 0; k < p.count; k++) { const [x, z] = at(p.getX(k), end(p.getX(k))); tri([x, p.getY(k), z], out); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return g;
 }
 export const strip = (g) => { g = g.index ? g.toNonIndexed() : g; if (g.attributes.uv) g.deleteAttribute('uv'); return g; };
