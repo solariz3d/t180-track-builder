@@ -1,0 +1,8 @@
+{
+  "area": "cave",
+  "caps": {"fileBytes":8000000,"videoBytes":8000000},
+  "files": [
+    {"file":"craft.glb","source":"tools/blender/cave/","licence":"own","author":"T-180"},
+    {"file":"dig.glb","source":"tools/blender/cave/","licence":"own","author":"T-180"}
+  ]
+}
