@@ -3,7 +3,7 @@
 //
 //   SPOKES   the ways that run straight out from the power block: { a: bearing in the own frame, atan2(z, x), half: metres clear to either side, paved }
 //   RINGS    the round ways between the zones of mirrors: { r, half }
-//   BLOCK    the power block's pieces: { name: { x, z, yaw, r } }, all inside R_BLOCK
+//   BLOCK    the power block's pieces: { name: { x, z, yaw, w, d } }, all inside R_BLOCK
 //   mirrors()   [[x, z, yaw], ...]   every mirror's post; yaw turns its box away from the tower
 //   normalOf(x, z, toSun, out)   the way a mirror at x, z must face to throw that sun at the receiver
 export const R_BLOCK = 140, R_IN = 156, R_OUT = 1405, FENCE = 1446;
@@ -15,11 +15,11 @@ export const SPOKES = [{ a: 90 * D, half: 12, paved: true }, { a: 210 * D, half:
 export const RINGS = [{ r: 148, half: 5 }, { r: 545, half: 8 }, { r: 1425, half: 8 }];
 export const CLEAR = [{ x: 60, z: 420, r: 13 }, { x: 4, z: 1500, r: 16 }];   // spots kept open to stand in
 
-// r: the circle each piece fits in. Hot salt comes down the tower to the hot tank, goes through the steam frame to the cold one and up again; the steam goes to
+// w, d: the ground each piece takes, along its own x and z before it is turned. Hot salt comes down the tower to the hot tank, goes through the steam frame to the cold one and up again; the steam goes to
 // the hall, from the hall to the fans, and the current out to the yard behind
 export const BLOCK = {
-  hot: { x: -49, z: 31, yaw: 1.9, r: 21 }, cold: { x: -53, z: -25, yaw: 1.2, r: 21 }, steam: { x: -12, z: -46, yaw: 0, r: 17 }, hall: { x: 34, z: -52, yaw: 0, r: 26 },
-  cooling: { x: 84, z: -26, yaw: Math.PI / 2, r: 35 }, switchyard: { x: 22, z: -97, yaw: 0, r: 26 }, pond: { x: -66, z: -84, yaw: 0.72, r: 19, w: 32, d: 20, h: 1.1 }, hut: { x: 50, z: 50, yaw: -0.8, r: 6 },
+  hot: { x: -49, z: 31, yaw: 1.9, w: 42, d: 42 }, cold: { x: -53, z: -25, yaw: 1.2, w: 42, d: 42 }, steam: { x: -12, z: -46, yaw: 0, w: 30, d: 14 }, hall: { x: 34, z: -52, yaw: 0, w: 45, d: 27 },
+  cooling: { x: 84, z: -26, yaw: Math.PI / 2, w: 65, d: 26 }, switchyard: { x: 22, z: -97, yaw: 0, w: 60, d: 28 }, pond: { x: -66, z: -84, yaw: 0.72, w: 32, d: 20, h: 1.1 }, hut: { x: 50, z: 50, yaw: -0.8, w: 9, d: 7 },
 };
 export const gapTo = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 

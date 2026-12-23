@@ -21,5 +21,9 @@ test('a mirror throws the sun at the receiver, at any hour and from anywhere in 
 
 test('with the sun down every mirror lies face up', () => { for (const el of [-40, -1, 1]) assert.deepEqual(L.normalOf(300, -200, sunAt(el, 30)), [0, 1, 0]); });
 
-test('the power block\'s pieces stand inside its loop and off the paved way', () => { for (const [name, b] of Object.entries(L.BLOCK)) { const r = b.r; assert.ok(Math.hypot(b.x, b.z) + r < L.R_BLOCK - 14 + 0.01, name); assert.ok(!(b.z > 0) || Math.abs(b.x) - r > 4, name); }
-  const all = Object.entries(L.BLOCK); for (const [n, a] of all) for (const [m, b] of all) if (n < m && !(n === 'cooling' && m === 'hall') && !(n === 'hall' && m === 'steam')) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > a.r + b.r - 2, `${n} and ${m}`); });
+// a piece's four corners; two pieces overlap unless some side of one has the whole of the other beyond it. The tanks are round: their corners are cut
+const corners = (b) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw), out = []; for (let i = 0; i < 16; i++) { const a = i / 16 * 2 * Math.PI + Math.PI / 16, q = b.w === b.d ? 1 : Math.SQRT2, x = Math.max(-1, Math.min(1, Math.cos(a) * q)) * b.w / 2, z = Math.max(-1, Math.min(1, Math.sin(a) * q)) * b.d / 2; out.push([b.x + x * c + z * s, b.z - x * s + z * c]); } return out; };
+const gap = (a, b) => { const A = corners(a), B = corners(b); let most = -Infinity; for (let i = 0; i < 90; i++) { const c = Math.cos(i * D * 4), s = Math.sin(i * D * 4), f = (p) => p[0] * c + p[1] * s; most = Math.max(most, Math.min(...B.map(f)) - Math.max(...A.map(f))); } return most; };
+test('the power block\'s pieces stand inside its loop, off the paved way, and a truck\'s width apart', () => { const all = Object.entries(L.BLOCK);
+  for (const [name, b] of all) for (const [x, z] of corners(b)) { assert.ok(Math.hypot(x, z) < L.R_BLOCK - 14, `${name}: ${Math.hypot(x, z)}`); assert.ok(z < 0 || Math.abs(x) > 5, name); assert.ok(Math.hypot(x, z) > 15.8, `${name} at the tower's fins`); }
+  for (const [n, a] of all) for (const [m, b] of all) if (n < m) assert.ok(gap(a, b) >= 3.5, `${n} and ${m}: ${gap(a, b).toFixed(1)} m`); });
