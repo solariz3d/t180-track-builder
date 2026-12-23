@@ -1,13 +1,14 @@
 // app/home/world/areas/aqueduct/cast.js: WHAT THE WATERWORKS ARE MADE OF, CLOSE TO: concrete cast against panels, the sand that has blown against it, and the
 // marks of wheels. The kit's `concrete` is a scan of concrete poured against boards: right for a wall seen across a canyon, timber when it is a pier at arm's length.
 //
-//   const cast = await castOf({ kit, THREE, TSL, light })          light: the desert's own (ctx.light), so sand lies in the light the land has
+//   const cast = await castOf({ kit, THREE, TSL, light, rest })    light: the desert's own (ctx.light), so sand lies in the light the land has
 //     cast.concrete({ tint, shadow, wet })   panels 1.2 m wide and 2.4 m high, a pour line at every lift, tie holes, runs of old rain under a lip. uv in metres:
 //                                      v counts up from the ground on what stands on it, and from LIFT (a whole number of lifts far from it) on what hangs from a
 //                                      lip. Masks: r open sky, g worn or limed, b damp, and alpha how far under the nearest lip (LIP metres is 0; none is 1).
 //                                      wet: (P) => vec3(wet, limed, under water), each 0..1, for a place that has its own water
 //     cast.sand({ shadow })            a drift lying on the land in the land's own colour. r shade at its foot, g limed crust, b damp, alpha where it is
 //     cast.tracks({ shadow })          wheel marks: uv.x metres from the middle of the track, uv.y metres along it, alpha how worn
+//     cast.grain                       the noises, scans and line drawing it is made with, for a material of the same family (../dam/wall.js)
 //     dressIn(object, 'concrete', material, order)   puts a material on one named surface of what kit.one() gave, on its near version only
 import { grainOf, fetchDds } from '../../kit/surface.js';
 
@@ -19,17 +20,17 @@ export const OVER = { sand: 1.4, tracks: 1.5 };
 export function dressIn(o, surface, material, order = 0) { (o.isLOD ? o.levels[0].object : o).traverse((m) => { if (m.isMesh && m.name.endsWith(`-${surface}`)) { m.material = material; if (order) { m.renderOrder = order; m.userData.noShadow = true; } } }); return o; }
 
 // four seamless noises in one small picture, coarse to fine: r 5, g 11, b 29 and a 64 lumps to the side
-function noiseOf(THREE) {
+async function noiseOf(THREE, rest) {
   const S = 256, d = new Uint8Array(S * S * 4), h = (i, j, s) => { let t = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 982451653); t = Math.imul(t ^ (t >>> 13), 1274126177); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; }, f = (t) => t * t * (3 - 2 * t);
-  [[5, 3], [11, 19], [29, 31], [64, 47]].forEach(([per, seed], c) => { const v = new Float32Array(S * S); let lo = 1e9, hi = -1e9;
-    for (let o = 0, n = per, amp = 1; o < 3 && n <= 128; o++, n *= 2, amp *= 0.5) for (let y = 0; y < S; y++) { const gy = y / S * n, j = Math.floor(gy), b = f(gy - j), j1 = (j + 1) % n; for (let x = 0; x < S; x++) { const gx = x / S * n, i = Math.floor(gx), a = f(gx - i), i1 = (i + 1) % n; v[y * S + x] += amp * ((h(i, j, seed + o) * (1 - a) + h(i1, j, seed + o) * a) * (1 - b) + (h(i, j1, seed + o) * (1 - a) + h(i1, j1, seed + o) * a) * b); } }
-    for (const q of v) { if (q < lo) lo = q; if (q > hi) hi = q; } for (let i = 0; i < v.length; i++) d[i * 4 + c] = Math.round((v[i] - lo) / (hi - lo) * 255); });
+  for (const [c, [per, seed]] of [[5, 3], [11, 19], [29, 31], [64, 47]].entries()) { const v = new Float32Array(S * S); let lo = 1e9, hi = -1e9;
+    for (let o = 0, n = per, amp = 1; o < 3 && n <= 128; o++, n *= 2, amp *= 0.5) for (let y = 0; y < S; y++) { if (y % 32 === 0) await rest(); const gy = y / S * n, j = Math.floor(gy), b = f(gy - j), j1 = (j + 1) % n; for (let x = 0; x < S; x++) { const gx = x / S * n, i = Math.floor(gx), a = f(gx - i), i1 = (i + 1) % n; v[y * S + x] += amp * ((h(i, j, seed + o) * (1 - a) + h(i1, j, seed + o) * a) * (1 - b) + (h(i, j1, seed + o) * (1 - a) + h(i1, j1, seed + o) * a) * b); } }
+    for (const q of v) { if (q < lo) lo = q; if (q > hi) hi = q; } for (let i = 0; i < v.length; i++) d[i * 4 + c] = Math.round((v[i] - lo) / (hi - lo) * 255); }
   const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat, THREE.UnsignedByteType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t; }
 
-export async function castOf({ kit, THREE, TSL, light: air }) {
+export async function castOf({ kit, THREE, TSL, light: air, rest = async () => {} }) {
   const { Fn, float, vec2, vec3, uv, attribute, texture, positionWorld, normalWorld, normalize, smoothstep, mix, fract, floor, fwidth, hash, length, exp, sign, dot, cross, dFdx, dFdy, inverseSqrt, max, mx_noise_float, cameraPosition } = TSL, light = kit.light;
   const r = await fetch(new URL('surfaces.json', KIT)); if (!r.ok) throw new Error(`cast: surfaces.json answered ${r.status}`); const table = await r.json(), plaster = grainOf({ base: KIT, table, name: 'adobe' }), grit = grainOf({ base: KIT, table, name: 'asphalt' }), sandy = grainOf({ base: KIT, table, name: 'sand' }); const slope = async () => { const d = await fetchDds(new URL('sand_n.dds', KIT), false), t = new THREE.CompressedTexture(d.mips, d.w, d.h, d.format); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.flipY = false; t.generateMipmaps = false; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; t.needsUpdate = true; return t; }, [grains] = await Promise.all([slope(), plaster.ready, grit.ready, sandy.ready]);
-  const tex = noiseOf(THREE), nz = (p) => texture(tex, p), owned = [plaster, grit, sandy, tex, grains], grey = (c) => dot(c, vec3(0.33, 0.4, 0.27)), basic = (name, o) => { const m = new THREE.MeshBasicNodeMaterial(o); m.name = name; m.setupEnvironment = () => null; owned.push(m); return m; };
+  const tex = await noiseOf(THREE, rest), nz = (p) => texture(tex, p), owned = [plaster, grit, sandy, tex, grains], grey = (c) => dot(c, vec3(0.33, 0.4, 0.27)), basic = (name, o) => { const m = new THREE.MeshBasicNodeMaterial(o); m.name = name; m.setupEnvironment = () => null; owned.push(m); return m; };
   // how far a metre value is from the nearest whole number of steps; a line of half width w there, no thinner than a pixel but fainter for it
   const off = (x, step) => fract(x.div(step).sub(0.5)).sub(0.5).abs().mul(step), line = (d, w, px) => smoothstep(float(w).add(px), float(w).mul(0.3), d).mul(float(w).mul(1.6).div(px.max(1e-5)).min(1));
   // which way a surface's own u runs in the world
@@ -84,18 +85,18 @@ export async function castOf({ kit, THREE, TSL, light: air }) {
       const alb = land(P).mul(float(1).sub(rut.mul(0.11)).add(ridge.mul(0.10))).mul(float(1).sub(bar.mul(rut).mul(near).mul(0.12))).mul(f.b.sub(0.5).mul(0.12).add(1)); return light.fog(onLand(shadow, alb, N, P).mul(float(1).sub(rut.mul(0.16))), P); })();
     m.opacityNode = Fn(() => { const { s, rut, ridge, worn } = shape(); return rut.mul(0.9).max(ridge.mul(0.5)).max(smoothstep(1.75, 0.9, s.abs()).mul(0.34)).mul(worn); })(); return m; };
 
-  return { concrete, sand, tracks, dispose() { owned.forEach((o) => o.dispose()); } };
+  return { concrete, sand, tracks, grain: { nz, plaster, grit, line, off }, dispose() { owned.forEach((o) => o.dispose()); } };
 }
 
 // SAND BLOWN AGAINST WHAT STANDS: a skirt round a rectangle, high at one side and nearly gone at another, its rim lying on the land.
 //   skirt(mesher, { x, z, w, d, yaw, high, reach, ground, rnd, damp, base, over })   high m at most against the wall; ground (x, z) => y; damp (a, b) => 0..1, metres from the
-//   middle of the rectangle, across it and along it; over: how far it lies in over the top of a low footing; grain: metres between its points
-export function skirt(m, { x, z, w, d, yaw = 0, high = 0.7, reach = 4, ground, rnd, damp = null, over = 0, grain = 1.2 }) {
+//   middle of the rectangle, across it and along it; over: how far it lies in over the top of a low footing; grain: metres between its points; swept (a, b) => 0..1: where feet or a broom keep it off
+export function skirt(m, { x, z, w, d, yaw = 0, high = 0.7, reach = 4, ground, rnd, damp = null, over = 0, grain = 1.2, swept = null }) {
   const c = Math.cos(yaw), s = Math.sin(yaw), P = (a, b) => [x + a * c + b * s, z - a * s + b * c], pts = [], X = w / 2, Z = d / 2, walk = [[-X, Z, 1, 0, w, 0, 1], [X, Z, 0, -1, d, 1, 0], [X, -Z, -1, 0, w, 0, -1], [-X, -Z, 0, 1, d, -1, 0]];
   for (const [a, b, dx, dz, l, nx, nz] of walk) { const n = Math.max(2, Math.round(l / grain)); for (let i = 0; i < n; i++) { const t = i / n * l; pts.push([a + dx * t, b + dz * t, nx, nz, !i]); } }
   // a corner looks out along its diagonal
   pts.forEach((p) => { if (p[4]) { p[2] = Math.sign(p[0]) * 0.707; p[3] = Math.sign(p[1]) * 0.707; } });
-  const N = pts.length, k1 = rnd() * 6.3, k2 = rnd() * 6.3, wind = rnd() * 0.5, bank = pts.map(([a, b], i) => { const t = i / N * 2 * Math.PI; return Math.max(0.06, Math.min(1, 0.42 + 0.42 * Math.cos(t - 0.8 - wind) + 0.20 * Math.sin(2 * t + k1) + 0.09 * Math.sin(5 * t + k2))); }), rings = [...(over ? [-over] : []), 0, 0.10, 0.28, 0.55, 1];
+  const N = pts.length, k1 = rnd() * 6.3, k2 = rnd() * 6.3, wind = rnd() * 0.5, bank = pts.map(([a, b], i) => { const t = i / N * 2 * Math.PI; return Math.max(0.06, Math.min(1, 0.42 + 0.42 * Math.cos(t - 0.8 - wind) + 0.20 * Math.sin(2 * t + k1) + 0.09 * Math.sin(5 * t + k2))) * (swept ? 1 - swept(a, b) : 1); }), rings = [...(over ? [-over] : []), 0, 0.10, 0.28, 0.55, 1];
   m.sheet('drift', N, rings.length - 1, (i, j) => { const [a, b, nx, nz] = pts[i % N], q = rings[j], out = q < 0 ? q : q * reach * (0.55 + 0.6 * bank[i % N]), A = a + nx * out, B = b + nz * out, [wx, wz] = P(A, B), e = Math.max(0, q), rise = high * bank[i % N] * Math.pow(1 - e, 2.1), h = q < 0 ? high * bank[i % N] - 0.10 : rise;
     return { p: [wx, ground(wx, wz) + 0.03 + h, wz], u: wx, v: -wz, r: 0.50 + 0.5 * smoothT(0, 0.45, e), g: 0, b: damp ? damp(A, B) : 0, a: 1 - Math.pow(e, 1.6) }; }, true);
   return m; }

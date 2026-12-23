@@ -1,5 +1,5 @@
 // app/home/world/areas/aqueduct/water.js: WATER THAT MOVES, AND WHAT GROWS BY IT: materials of the dam and the farms in the desert's own light.
-//   whiteWater(ctx, { speed, along })   falling or rushing water: white threads over grey-green, torn at its edges (uv.x across 0..1, uv.y metres along)
+//   whiteWater(ctx, { speed, long })   falling or rushing water: white threads over grey-green, torn at its edges (uv.x across 0..1, uv.y metres along); long: how much its threads are drawn out
 //   jet(ctx, from, to, { r0, r1, rise, past })   a thrown jet as a mesh, thin and glassy where it leaves, white and wide where it lands. past: how much farther
 //                                    it is drawn, as a share of its way, so that its open end is under the water it falls in
 //   poolWater(ctx, { w, d, at, jets, edge, toWall })   a pool that jets fall in: churned white where they land, foam in cells and streaks drifting off, grey-green water.
@@ -8,9 +8,9 @@
 // Give ctx a `lamps` (a kit shadow) and the water takes its lamps' light after dark.
 //   leaf(ctx, { shadow })   a crop or hedge strip: colour from the vertex colour, broken into leaves by a noise that also cuts its edge
 const lampLight = (S, alb, P, N, light, TSL) => (S ? alb.mul(S.lampsOn(P, N, light.U)) : TSL.vec3(0));
-export function whiteWater({ THREE, TSL, light, lamps = null }, { speed = 6, soft = true, shadow = null, amount = 1 } = {}) {
+export function whiteWater({ THREE, TSL, light, lamps = null }, { speed = 6, soft = true, shadow = null, amount = 1, long = 1 } = {}) {
   const { Fn, vec2, vec3, float, uv, positionWorld, normalWorld, normalize, smoothstep, mix, mx_noise_float, time } = TSL, m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }); m.setupEnvironment = () => null;
-  const run = () => { const u = uv(), y = u.y.sub(time.mul(speed)), a = mx_noise_float(vec3(u.x.mul(9), y.mul(0.16), 1)), b = mx_noise_float(vec3(u.x.mul(27), y.mul(0.5), 4)); return a.mul(0.6).add(b.mul(0.5)).add(0.5); };
+  const run = () => { const u = uv(), y = u.y.sub(time.mul(speed)), a = mx_noise_float(vec3(u.x.mul(9), y.mul(0.16 / long), 1)), b = mx_noise_float(vec3(u.x.mul(27), y.mul(0.5 / long), 4)); return a.mul(0.6).add(b.mul(0.5)).add(0.5); };
   m.colorNode = Fn(() => { const P = positionWorld, k = run().clamp(0, 1), alb = mix(vec3(0.30, 0.36, 0.36), vec3(0.86, 0.90, 0.92), smoothstep(0.25, 0.7, k)); const N = normalize(normalWorld.add(vec3(0, 0.8, 0))); return light.fog(light.lit(alb, N, P).add(lampLight(lamps, alb, P, N, light, TSL)), P); })();
   m.opacityNode = Fn(() => { const u = uv(), k = run(), e = soft ? smoothstep(0, 0.22, u.x).mul(smoothstep(1, 0.78, u.x)) : float(1); return smoothstep(0.12, 0.62, k.add(e.mul(0.35)).sub(0.12)).mul(e).mul(amount); })(); return m; }
 
