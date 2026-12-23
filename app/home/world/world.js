@@ -345,6 +345,8 @@ class T180World extends HTMLElement {
     // the GPU a picture at a time, and compiled in both its forms for the frame and for the mirror, all while the shot before it plays. At the cut the
     // meshes are handed the set and the light set is moved to the car (theme.light): no read and no compile, nothing that frame waits on. When its
     // shot is over the car is handed back what it wore and the set is freed, so at most two cars' extra pictures are held at a time.
+    let held = null;   // the car an idle shot is about, and the rate it turns at while the shot plays (rad/s): { i, rate }
+    const turnOf = (i) => (held && held.i === i ? held.rate : i === chosen && !this.reduce.matches ? TURN.BASE : 0);   // a car's turn now, rad/s (no drag or fling runs under an idle shot)
     const extras = new Map(), pause = () => new Promise((r) => setTimeout(r, 0));   // slot -> { uses, state: 'making' | 'ready' | 'failed', set, on, was, gone }
     const freeExtra = (x) => { if (x.set && !x.freed) { x.freed = true; carReads.onDrop(x.set); } };
     const holdCar = (i) => {
@@ -378,6 +380,9 @@ class T180World extends HTMLElement {
       make: (p) => { for (const n of p.needs) nearArea(n, true); if (p.car !== null && p.car !== chosen) holdCar(p.car); },
       ready: (p) => p.needs.every((n) => nearArea(n, false) === true) && (p.car === null || p.car === chosen || carReady(p.car)),
       show: (p) => { const i = p && p.car !== null && p.car !== chosen ? p.car : null;
+        // a car shot's car stands as the shot was placed by (its nose where the pick has it) and turns only by the shot's own spin (deg/s, else not at all)
+        held = p && p.car !== null ? { i: p.car, rate: (Number(p.shot.spin) || 0) * Math.PI / 180 } : null;
+        if (held && p.ctx && p.ctx.car && Number.isFinite(p.ctx.car.nose)) { const sl = slots[held.i]; sl.angle = ((sl.size && sl.size.fwd) || 1) * Math.PI / 2 - sl.sg.rotation.y - p.ctx.car.nose; sl.turn.rotation.y = sl.angle; }
         for (const j of [...extras.keys()]) if (j !== i) takeOff(j);
         if (i !== null) putOn(i);
         if (theme.light) theme.light(i, !p); },   // (leaving the shots: the chosen car's light comes back up)
@@ -387,7 +392,7 @@ class T180World extends HTMLElement {
     const idleCars = { chosen: () => chosen, others: () => slots.filter((sl) => sl.placed && sl.i !== chosen).map((sl) => sl.i),
       // a car's bay, the way its nose points `ahead` s from now (the chosen car turns; a turn about y by t takes a bearing a to a - t), and its size
       at: (i, ahead = 0) => { const sl = slots[i], p = sl.sg.position, z = sl.size || { len: 4.6, wid: 1.9, hgt: 1.3, fwd: 1 };
-        return { bay: Math.atan2(p.z, p.x), nose: z.fwd * Math.PI / 2 - (sl.sg.rotation.y + sl.angle + (i === chosen && !this.reduce.matches ? TURN.BASE * ahead : 0)), len: z.len, wid: z.wid, hgt: z.hgt }; } };
+        return { bay: Math.atan2(p.z, p.x), nose: z.fwd * Math.PI / 2 - (sl.sg.rotation.y + sl.angle + turnOf(i) * ahead), len: z.len, wid: z.wid, hgt: z.hgt }; } };
     let sunLight;
     const idle = createIdle({ room: () => (W.solar ? W.solar.info() : null), reduced: () => this.reduce.matches, cars: idleCars, stage: idleStage,
       sun: () => { if (sunLight === undefined) { sunLight = null; scene.traverse((o) => { if (!sunLight && o.isDirectionalLight) sunLight = o; }); }
@@ -430,8 +435,9 @@ class T180World extends HTMLElement {
       if (sharpDue && sharpDue++ > 2 && !theme.moving()) { sharpDue = 0; sharpen(); }   // the glide landed: its neighbours in their full pictures now (goNow)
       const sl = slots[chosen], now = performance.now();
       if (chosen !== turnPrev) { turnPrev = chosen; turner.chose(sl.angle, now); }
-      sl.angle = turner.step(sl.angle, dt, now);
-      sl.turn.rotation.y = sl.angle;
+      if (!held || held.i !== chosen) sl.angle = turner.step(sl.angle, dt, now);
+      if (held) slots[held.i].angle += held.rate * dt;   // an idle car shot's car: held, or turning at the shot's own rate
+      sl.turn.rotation.y = sl.angle; if (held) slots[held.i].turn.rotation.y = slots[held.i].angle;
       theme.place();
       const orbit = orb.angle();
       if (orbit) {   // the hub camera turned round the chosen car's vertical axis, its look with it: the car and the world stay put

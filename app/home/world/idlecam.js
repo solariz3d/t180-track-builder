@@ -13,7 +13,7 @@
 //
 // THE PICKER holds the cut rules on every pick: never two wides, two closes or two outside shots in a row; each cut turns the view more than
 // TURN_DEG or moves LENS_STEPS lenses; no shot again until more than half of the others have shown; a shot whose `needs` names a place the world
-// does not have is left out, with no error and no wait. A shot of family 'car' is about one car: the chosen one at least once in OWN_EVERY car
+// does not have is left out, with no error and no wait, and so is one that asks for more cars (`least`) than the ring holds. A shot of family 'car' is about one car: the chosen one at least once in OWN_EVERY car
 // shots, else another car of the ring. The chosen car itself never changes.
 // ONE AHEAD: as a shot starts the next is picked and the stage is told to make it ready; DIP_S / 2 before the cut it must be ready, or another
 // shot that is ready now is taken in its place. Nothing ready at all: the shot holds its last frame, and after HOLD_S the camera goes back.
@@ -27,8 +27,9 @@
 //     stage      what the world does for a pick { index, shot, car (a slot, or null), needs }; left out, everything is always ready:
 //                  has(name)    the world has this place          make(pick)   start making it ready: its car's full pictures and both its lit
 //                  ready(pick)  ready now; starts nothing                      forms, its areas' close versions. (The list of what the shot can
-//                  show(pick)   on screen from this frame: its car lit;        see belongs here too, when there is one.)
-//                               null: the hub's own again          drop(pick)   done with, shown or not: what was made for it alone is let go
+//                  show(pick)   on screen from this frame: its car lit, and    see belongs here too, when there is one.)
+//                               held as pick.ctx.car.nose has it;  drop(pick)   done with, shown or not: what was made for it alone is let go
+//                               null: the hub's own again
 //     seed       a number: the same seed gives the same runs
 //   idle.input()                     an input: the clock starts again, or the run glides back
 //   idle.frame(dt, hub, exposure)    -> null, or { pos, dir, fov, exposure }
@@ -77,9 +78,9 @@ function createPicker({ shots, seed = 1, has = () => true, cars = () => ({ chose
   const since = (i) => { if (last[i] < 0) return Infinity; let n = 0; for (let j = 0; j < last.length; j++) if (j !== i && last[j] > last[i]) n++; return n; };   // the other shots shown since shot i was
   const oldest = (list) => { let best = [], top = -1; for (const x of list) { const n = since(x.index); if (n > top) { top = n; best = [x]; } else if (n === top) best.push(x); } return one(best); };
   function next(prev, { only = null, own = false } = {}) {
-    const bag = []; for (let i = 0; i < shots.length; i++) if (needsOf(shots[i]).every((n) => has(n))) bag.push(i);
+    const c = cars(), others = c.others.filter((i) => i !== c.chosen), bag = [];
+    for (let i = 0; i < shots.length; i++) if (needsOf(shots[i]).every((n) => has(n)) && !(shots[i].least > 1 + others.length)) bag.push(i);
     const most = bag.length > 1 ? Math.floor((bag.length - 1) / 2) + 1 : 0;   // more than half of the others
-    const c = cars(), others = c.others.filter((i) => i !== c.chosen);
     const car = own || !others.length || away >= OWN_EVERY - 1 || rnd() < OWN_SHARE ? c.chosen : one(others.length > 1 ? others.filter((i) => i !== lastOther) : others);
     const cands = bag.map((i) => ({ index: i, shot: shots[i], car: shots[i].family === 'car' ? car : null, needs: needsOf(shots[i]) })).filter((x) => !only || only(x));
     if (!cands.length) return null;

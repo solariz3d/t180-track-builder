@@ -107,6 +107,11 @@ test('the same shot is picked once the world has its place', () => {
   assert.ok(R.seq.some((p) => p.shot === lost));
 });
 
+test('a shot that asks for more cars than the ring holds is left out, and comes up once it holds them', () => {
+  const row = { ...NEAR, name: 'a row of cars', least: 8 }, n = (t) => roll(t, { picks: 400 }).seq.filter((p) => p.shot.name === 'a row of cars').length;
+  assert.equal(n(made(30, 7, [row])), 0); assert.ok(n(made(30, 7, [{ ...row, least: 7 }])) > 0);
+});
+
 test('the same seed gives the same run, and another seed another', () => {
   const key = (R) => R.seq.map((p) => `${p.index}:${p.car}`).join(' ');
   assert.equal(key(roll(MADE, { picks: 200 })), key(roll(MADE, { picks: 200 })));
