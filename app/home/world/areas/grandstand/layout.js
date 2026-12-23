@@ -8,6 +8,12 @@ const at = (x, z, yaw = 0, o = {}) => ({ x, y: 0, z, yaw, ...o }), row = (a, b, 
 // the floors and back walls of the two walks and the concourse (tools/blender/grandstand/stand.py works them out from its rows)
 export const WALKS = [{ y: 34.1, z: 91.6 }, { y: 55.24, z: 49.6 }, { y: 74.54, z: 12.0 }], DECK = { y: 18, z: 152 };
 
+let seed = 9; const R = () => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8 & 0xffff) / 65536; };
+// scrub in the promenade's trough and in the troughs that climb the two end walls (stand.py's TIERS, ROW, RISE)
+const CLIMB = [[36, 18, 130], [40, 37.3, 91.6], [36, 58.44, 49.6]].flatMap(([n, y, z]) => { const out = []; for (let k = 1; k < n - 5; k += 8) out.push([y + k * 0.46 + 1.8, z - k * 0.9 - 3]); return out; });
+export const GREEN = [...row(-166, 166, 1.5, (x) => at(x + R(), DECK.z - 0.97, R() * 6.28, { y: DECK.y + 0.48, scale: 0.7 + 0.6 * R(), up: true })).filter(() => R() > 0.2),
+  ...CLIMB.flatMap(([y, z]) => [-1, 1].flatMap((s) => [-2, -0.7, 0.7, 2].map((d) => at(s * END + 0.3 * s + 1.35, z + d, R() * 6.28, { y, scale: 0.9 + 0.7 * R(), up: true }))))];
+
 export const PLACES = {
   tower: [at(-222, 166)],
   mast: [at(-300, 262, Math.PI), at(-100, 262, Math.PI), at(100, 262, Math.PI), at(300, 262, Math.PI), at(204, 160)],

@@ -73,7 +73,11 @@ def tier(y, z, count, carved, rnd):
         # the stair beside the seats, half of it in this bay and half in the next: two steps to a row, and the seats' cut end above it
         for s in (-1, 1):
             e = [s * AISLE, s * HALF] if s > 0 else [-HALF, -AISLE]
-            out.append(grid([across(t, a, e), across(t, a - ROW / 2, e), across(t + RISE / 2, a - ROW / 2, e), across(t + RISE / 2, b, e)] + ([across(t + RISE, b, e)] if i < count - 1 else []), 'concrete'))
+            if i == count - 1: out.append(grid([across(t, a, e), across(t, b, e)], 'concrete')); continue       # the top row is the walk's own floor
+            out.append(grid([across(t, a, e), across(t, a - ROW / 2, e), across(t + RISE / 2, a - ROW / 2, e), across(t + RISE / 2, b, e), across(t + RISE, b, e)], 'concrete'))
+            # the half step's cheek, where it stands over the row's floor
+            c = [S(s * AISLE, t, a - ROW / 2), S(s * AISLE, t, b), S(s * AISLE, t + RISE / 2, b), S(s * AISLE, t + RISE / 2, a - ROW / 2)]
+            out.append(hk.mesh(c, [(3, 2, 1, 0) if s > 0 else (0, 1, 2, 3)], 'concrete'))
     return out, y + (count - 1) * RISE, z - count * ROW
 
 
@@ -281,6 +285,21 @@ def box():
     return [ob, hk.far_copy(ob, 500, 'box_far')]
 
 
+def tuft(name, blades, seed):
+    """A clump of dry bunch grass, some 0.9 m across: thin bent blades from one root."""
+    rnd, v, f = random.Random(seed), [], []
+    for _ in range(blades):
+        a, out, h, w = rnd.uniform(0, math.tau), rnd.uniform(.08, .46), rnd.uniform(.25, .7), 5 / blades * rnd.uniform(.16, .32)
+        c, s, r = math.cos(a), math.sin(a), rnd.uniform(0, .1)
+        k = len(v)
+        for t, wide in ((0, .5), (.55, 1), (1, .15)):
+            q, y = r + out * t * t, h * t * (1.25 - .25 * t)
+            v += [(c * q - s * w * wide, s * q + c * w * wide, y), (c * q + s * w * wide, s * q - c * w * wide, y)]
+        f += [(k, k + 1, k + 3, k + 2), (k + 2, k + 3, k + 5, k + 4)]
+    ob = hk.join(name, [hk.mesh(v, f, 'leaf')])
+    return hk.bake_masks(hk.shade(ob, 80), reach=.6, rays=16)
+
+
 hk.reset()
-nodes = [bay('bay', False, 3), bay('bay_door', True, 8), bay_far(), *roof(), *wing(), *box()]
+nodes = [tuft('tuft', 80, 4), tuft('tuft_far', 14, 4), bay('bay', False, 3), bay('bay_door', True, 8), bay_far(), *roof(), *wing(), *box()]
 hk.export_glb(nodes, os.path.join(hk.args()[0], 'stand.glb'))

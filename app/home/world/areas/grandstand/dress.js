@@ -19,19 +19,20 @@ export const WEAR = {
   glass: { as: 'painted', low: [0, 0], tint: [0.05, 0.075, 0.08], rough: -0.55, metal: 0.55, rust: 0, wear: 0, streak: 0.2, dust: 0, relief: 0.05 },
   white: { as: 'painted', low: [0, 0], tint: [1.45, 1.42, 1.36], rust: 0.12, streak: 0.55 }, rust: { as: 'steel', low: [0, 0], tint: [1.7, 1.35, 1.1] },
   canvas: { as: 'adobe', low: [0, 0], tint: [0.62, 0.86, 0.9], relief: 0.4, streak: 0.2 }, rubber: { as: 'asphalt', tint: [0.55, 0.55, 0.55], dust: 0.5 },
+  leaf: { as: 'adobe', low: [0, 0], tint: [0.86, 1.02, 0.72], relief: 0.3, streak: 0, dust: 0.25, twoSided: true },
   scrub: { as: 'adobe', low: [0, 0], tint: [0.42, 0.72, 0.5], relief: 0.6, streak: 0 },
   redpaint: { as: 'painted', low: [0, 0], tint: [1.1, 0.2, 0.13], rust: 0.3 },
   signface: { as: 'painted', low: [0, 0], tint: [1.5, 1.2, 0.35], rust: 0.3 }, mesh: { as: 'painted', low: [0, 0], metal: 0.4, twoSided: true },
   gravel: { low: [0, 0] }, asphalt: { low: [0, 0] }, adobe: { low: [0, 0] }, lamp: { as: 'painted' }, redlamp: { as: 'painted' }, roomlamp: { as: 'painted' },
   // the lit room of the open hangar: its lamps burn by day too, so its surfaces carry their light with them
-  room: { as: 'concrete', low: [0, 0], dust: 0, streak: 0.3, emissive: [0.20, 0.135, 0.075] }, roomfloor: { as: 'concrete', low: [0, 0], dust: 0.2, tint: [0.8, 0.8, 0.8], emissive: [0.34, 0.235, 0.135] },
-  roomsteel: { as: 'painted', low: [0, 0], tint: [0.75, 0.6, 0.3], emissive: [0.10, 0.065, 0.03] }, roomcanvas: { as: 'adobe', low: [0, 0], tint: [0.62, 0.86, 0.9], emissive: [0.24, 0.175, 0.11] },
+  room: { as: 'concrete', low: [0, 0], dust: 0, streak: 0.3, emissive: [0.115, 0.074, 0.038] }, roomfloor: { as: 'concrete', low: [0, 0], dust: 0.2, tint: [0.8, 0.8, 0.8], emissive: [0.19, 0.125, 0.068] },
+  roomsteel: { as: 'painted', low: [0, 0], tint: [0.75, 0.6, 0.3], emissive: [0.045, 0.028, 0.012] }, roomcanvas: { as: 'adobe', low: [0, 0], tint: [0.62, 0.86, 0.9], emissive: [0.13, 0.092, 0.056] },
 };
 
 // woven wire: its own diamonds near by, a grey veil from where a pixel is wider than they are
 function wire(ctx) {
   const { vec3, float, abs, fract, max, mix, smoothstep, fwidth, uv, positionWorld: P, normalWorld, normalize } = ctx.TSL, L = ctx.light, cell = 0.07, a = uv().x.add(uv().y).div(cell), b = uv().x.sub(uv().y).div(cell);
-  const w = fwidth(uv().x).max(fwidth(uv().y)).div(cell), line = (q) => smoothstep(w.add(0.07), w.mul(0.3), abs(fract(q).sub(0.5))), m = plain(ctx, L.fog(L.lit(vec3(0.36, 0.35, 0.33), normalize(normalWorld), P), P), { transparent: true, alpha: mix(max(line(a), line(b)), float(0.2), smoothstep(0.25, 0.7, w)) });
+  const w = fwidth(uv().x).max(fwidth(uv().y)).div(cell), line = (q) => smoothstep(w.add(0.07), w.mul(0.3), abs(fract(q).sub(0.5))), m = plain(ctx, L.fog(L.lit(vec3(0.27, 0.265, 0.26), normalize(normalWorld), P), P), { transparent: true, alpha: mix(max(line(a), line(b)), float(0.36), smoothstep(0.25, 0.7, w)) });
   m.side = ctx.THREE.DoubleSide; return m;
 }
 

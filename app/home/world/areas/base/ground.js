@@ -22,13 +22,20 @@ export function buildGround(ctx) {
   // 1 between a and b, its edges as wide as a pixel
   const band = (x, a, b) => { const w = fwidth(x).max(0.02); return smoothstep(float(a).sub(w), float(a).add(w), x).mul(smoothstep(float(b).add(w), float(b).sub(w), x)); };
   const up = vec3(0, 1, 0), done = (alb, alpha, offset, glow = null) => plain(ctx, L.fog(glow ? L.lit(alb, up, P).add(alb.mul(glow)) : L.lit(alb, up, P), P), { transparent: true, alpha, offset });
-  const u = uv().x, v = uv().y, big = n(xz.x.mul(0.05), xz.y.mul(0.05), 5), mid = n(xz.x.mul(0.4), xz.y.mul(0.4), 6), grit = n(xz.x.mul(5), xz.y.mul(5), 7);
+  const u = uv().x, v = uv().y, big = n(xz.x.mul(0.05), xz.y.mul(0.05), 5), mid = n(xz.x.mul(0.4), xz.y.mul(0.4), 6).mul(smoothstep(2.2, 0.5, fwidth(xz.x).max(fwidth(xz.y)))), grit = n(xz.x.mul(5), xz.y.mul(5), 7);
   // cracks that run across and along, broken off here and there, sealed with tar; gone where a pixel is wider than they are
   const fine = smoothstep(0.5, 0.05, fwidth(v).max(fwidth(u))), crackAt = (q, w, k) => smoothstep(0.05, 0.015, abs(fract(q.div(w).add(n(xz.x.mul(0.35), xz.y.mul(0.35), k).mul(0.055)).add(n(xz.x.mul(2.1), xz.y.mul(2.1), k).mul(0.006))).sub(0.5)).mul(w)).mul(smoothstep(0.02, 0.2, n(xz.x.mul(0.07), xz.y.mul(0.07), k + 20)));
   const cracked = max(crackAt(u, 23, 11), max(crackAt(v, 9.5, 12), crackAt(u.add(v.mul(0.6)), 41, 13))).mul(fine).mul(0.5), patch = smoothstep(0.42, 0.44, n(TSL.floor(u.div(7.6)).mul(0.77), TSL.floor(v.div(7.6)).mul(0.91), 31)).mul(0.22), ragged = (half, soft) => smoothstep(float(half), float(half).sub(soft), abs(v).add(mid.mul(soft * 0.8)).add(big.mul(soft * 0.6)));
   const blot = n(xz.x.mul(1.3), xz.y.mul(1.3), 14).mul(0.07).add(n(xz.x.mul(17), xz.y.mul(17), 15).mul(0.11).mul(smoothstep(0.12, 0.02, fwidth(v)))).add(1);
   const slab = (cell, dark) => { const j = (q) => { const f = abs(fract(q.div(cell)).sub(0.5)).mul(-1).add(0.5).mul(cell), w = fwidth(q).max(0.02); return smoothstep(w.add(0.03), 0.0, f).mul(smoothstep(1.2, 0.1, w)); }; return max(j(u), j(v)).mul(dark); };
   const dust = (half) => smoothstep(0.1, 0.75, big.mul(0.6).add(mid.mul(0.45)).add(smoothstep(half * 0.62, half, abs(v)).mul(0.55)));
+
+  // the lake's own skin, laid over the land's: clay in plates that curl a little at the rim, giant plates faint under them, salt where water stood last
+  const px = fwidth(xz.x).max(fwidth(xz.y)), warp = vec2(n(xz.x.mul(0.9), xz.y.mul(0.9), 41), n(xz.x.mul(0.9), xz.y.mul(0.9), 42)).mul(0.16), plate = (size, off) => { const d = TSL.mx_worley_noise_vec2(vec2(xz.add(off)).div(size).add(warp)); return d.y.sub(d.x); };
+  const small = plate(0.62, 3), giant = plate(27, 7), nearS = smoothstep(0.09, 0.015, px), crack = smoothstep(0.075, 0.015, small).mul(nearS), rimS = smoothstep(0.3, 0.09, small).mul(nearS), crackG = smoothstep(px.div(27).add(0.016), 0.002, giant).mul(smoothstep(2.2, 0.4, px));
+  const salt = smoothstep(0.05, 0.7, n(xz.x.mul(0.011), xz.y.mul(0.017), 43).add(mid.mul(0.2))), bed = mix(clay, vec3(0.82, 0.74, 0.645), salt.mul(0.55)).mul(grit.mul(0.06).add(mid.mul(0.06)).add(big.mul(0.05)).add(1)).mul(rimS.mul(0.07).add(1)).mul(float(1).sub(crack.mul(0.52))).mul(float(1).sub(crackG.mul(0.28)));
+  const shore = smoothstep(0, 90, float(1350).sub(abs(u.sub(1350))).add(big.mul(34))).mul(smoothstep(0, 70, float(505).sub(abs(v)).add(big.mul(30))));
+  ribbon([[-1350, 105], [0, 105], [1350, 105]], 1010, 0.03, done(bed, shore, 2), 'base-lakebed', -1);
 
   const LEN = RUNWAY.x1 - RUNWAY.x0, e = abs(u.sub(LEN / 2)).mul(-1).add(LEN / 2), av = abs(v), H = RUNWAY.w / 2;   // e: metres from the nearer end
   const white = max(max(band(fract(u.div(61)).mul(61), 0, 36.6).mul(band(av, -1, 0.46)).mul(band(e, 75, 9999)), band(av, H - 2.6, H - 1.7)), max(band(fract(av.div(3.5)).mul(3.5), 0.85, 2.6).mul(band(av, -1, H - 4)).mul(band(e, 9, 55)), band(e, 305, 351).mul(band(av, 5, 11))));
@@ -41,7 +48,7 @@ export function buildGround(ctx) {
   const taxi = done(mix(mix(poured, vec3(0.62, 0.45, 0.12), yellow.mul(0.7)), clay, dust(9).mul(0.75)), ragged(9.6, 0.5), 5);
   TAXI.forEach((p) => ribbon(smooth(p, 24), 20, 0.07, taxi, 'base-taxiway', 2));
   // the light that falls out through the door left ajar: a fan on the concrete, from the gap (x 37 to 48, z -527) outward
-  const out = v.add(61), side = abs(u.sub(292.5)), fan = smoothstep(out.mul(0.42).add(6.5), out.mul(0.2).add(3.5), side).mul(smoothstep(-1.5, 0.5, out)).div(out.max(0).mul(0.055).add(1)).mul(smoothstep(75, 30, out));
+  const out = v.add(66), side = abs(u.sub(292.5)), fan = smoothstep(out.mul(0.42).add(6.5), out.mul(0.2).add(3.5), side).mul(smoothstep(-1.5, 0.5, out)).div(out.max(0).mul(0.055).add(1)).mul(smoothstep(75, 30, out));
   ribbon([[-250, -466], [60, -466], [370, -466]], 136, 0.06, done(mix(poured.mul(float(1).sub(oil)), clay, dust(68).mul(0.6)), ragged(67.4, 1.4), 4, vec3(1, 0.72, 0.42).mul(fan).mul(0.75)), 'base-apron', 1);
   const wheel = smoothstep(0.75, 0.2, abs(av.sub(1.55))).mul(0.18), roadAlb = mix(vec3(0.24, 0.215, 0.19), vec3(0.33, 0.29, 0.25), big.mul(0.5).add(0.5)).mul(grit.mul(0.12).add(1)).mul(float(1).sub(wheel).sub(cracked));
   ribbon(smooth(ROAD, 12), 8, 0.075, done(mix(roadAlb, clay, dust(3.6).mul(0.8)), ragged(3.8, 0.5), 5), 'base-road', 2);
