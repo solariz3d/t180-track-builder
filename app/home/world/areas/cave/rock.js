@@ -113,11 +113,14 @@ export function makeBench(THREE, { line, back, h, seed = 7, cell = 0.7 }) {
 // the sides of the hole: torn wide where the roof gave way, and up to the ground, whose own edge is a circle of radius shaft.r. land(x, z): the ground's height
 export function makeShaft(THREE, { shaft, roofAt, land, seed = 3, flare = 5 }) {
   const n = 72, m = 14, pos = [], uv = [], col = [], ix = [];
-  for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const a = (i % n) / n * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a), top = land(shaft.x + (shaft.r + 1.2) * c, shaft.z + (shaft.r + 1.2) * s) + 0.12, t = j / m;
+  // row 0 is a skirt: out over the torn roof, so no sky shows between the roof's ragged edge and the hole's own
+  for (let j = -1; j <= m; j++) for (let i = 0; i <= n; i++) { const a = (i % n) / n * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a);
+    if (j < 0) { const r = shaft.r + flare + 7, y = roofAt(shaft.x + (shaft.r + flare) * c, shaft.z + (shaft.r + flare) * s) + 3.5; pos.push(shaft.x + r * c, y, shaft.z + r * s); uv.push(a * shaft.r, y); col.push(0.35, 0.4, 0.7, 1); continue; }
+    const top = land(shaft.x + (shaft.r + 1.2) * c, shaft.z + (shaft.r + 1.2) * s) + 0.12, t = j / m;
     const wild = noise3(c * 2.2 + 5, s * 2.2, t * 2.5 + seed) * 1.9 + noise3(c * 6, s * 6, t * 7 + seed) * 0.8, r = shaft.r + 0.9 + (flare * Math.pow(1 - t, 1.6)) + Math.abs(wild) * Math.sin(Math.PI * Math.min(1, t * 1.08)) + (t > 0.98 ? 1.6 : 0);
     const low = roofAt(shaft.x + (shaft.r + flare) * c, shaft.z + (shaft.r + flare) * s) - 1.2, y = low + (top - low) * Math.min(1, t * 1.04);
     pos.push(shaft.x + r * c, y, shaft.z + r * s); uv.push(a * shaft.r, y); col.push(0.75 + 0.25 * t, 0.9, clamp(0.55 - t * 0.8 + 0.3 * noise3(c * 3, s * 3, 9)), 1); }
-  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; ix.push(a, b, c, b, d, c); }
+  for (let j = 0; j <= m; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; ix.push(a, b, c, b, d, c); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(ix); g.computeVertexNormals(); return g;
 }
 

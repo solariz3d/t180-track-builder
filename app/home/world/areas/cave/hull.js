@@ -26,7 +26,7 @@ export function hullSkin({ ctx, kit, L, M, toW, place, depth, craft, DIM, beam, 
     const onFloor = smoothstep(soft(t).mul(1.2), 0, h.y.sub(0.55)).toVar(), wallN = normalize(h.sub(vec3(...MID)).div(e.mul(e)).negate()), n = normalize(mix(tb.lessThan(tw).select(vec3(0, 0, 1), wallN), vec3(0, 1, 0), onFloor));
     // the rock's beds on the walls, the ribs that hold the roof, the floor with the craft's own dark under it
     const beds = mx_noise_float(vec3(h.x.mul(0.05), h.y.mul(0.42), h.z.mul(0.05))).mul(0.5).add(mx_noise_float(h.mul(0.17)).mul(0.5)); let rock = vec3(0.38, 0.165, 0.09).mul(beds.mul(0.75).add(0.95).max(0.2)); let rib = float(0); for (const z of RIBS) rib = rib.max(smoothstep(soft(t).add(2), float(1.8).sub(soft(t)).max(0), abs(h.z.sub(z)))); rock = mix(rock, vec3(0.34, 0.31, 0.27), rib.mul(0.9));
-    const under = smoothstep(7, 27, length(h.xz.sub(vec2(craft.at[0], craft.at[2] + 3)))).mul(0.72).add(0.28), ground = vec3(0.47, 0.27, 0.18).mul(beds.mul(0.7).add(1)).mul(under);
+    const under = smoothstep(7, 27, length(h.xz.sub(vec2(craft.at[0], craft.at[2] + 3)))).mul(0.6).add(0.4), ground = vec3(0.5, 0.385, 0.3).mul(beds.mul(0.5).add(1)).mul(under).mul(vec3(U.oAmb).y.mul(1.4).add(1));   // by day the pale floor and the hull throw the mouth's light to and fro between them
     let c0 = L.lampsOn(out(h).add(v3(O0)), out(n)).mul(mix(rock, ground, onFloor));
     // the hole: the sides of it, then sky
     const q = length(h.xz.sub(vec2(sh.x, sh.z))), up = smoothstep(18, 26, h.y); c0 = mix(c0, vec3(0.4, 0.2, 0.12).mul(vec3(U.oAmb)).mul(0.7), smoothstep(soft(t).add(sh.r + 2), sh.r + 1, q).mul(up)); c0 = mix(c0, K.skyOf(D), smoothstep(soft(t).add(sh.r - 5), sh.r - 6, q).mul(up));

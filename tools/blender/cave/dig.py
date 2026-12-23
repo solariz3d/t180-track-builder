@@ -871,7 +871,7 @@ def gantry():
     for gy in (-1.0, 1.0):
         for fy in (gy - .32, gy + .32):
             outer = abs(fy) > 1
-            out += [beam((-END, fy, z), (END, fy, z), .15, .15, 'paint', None, 0, 7) for z in (Z0, Z1)]
+            out += [beam((-END, fy, z), (END, fy, z), .15, .15, 'paint', None, 0, 14) for z in (Z0, Z1)]
             for k in range(N):
                 a, b = (Z0, Z1) if k % 2 else (Z1, Z0)
                 if FAR and not outer: continue
@@ -954,7 +954,7 @@ def rib_line():
     marks = {0.0: 0, span: 0}
     joints = [3.0 * k for k in range(1, int(span / 3) + 1)]
     if not FAR:
-        for j in joints: marks |= {j - .035: 0, j: 1, j + .035: 0}
+        for j in joints: marks |= {j - .013: 0, j: 1, j + .013: 0}
         for a, b in zip([0] + joints, joints + [span]): marks |= {a + (b - a) * q: 0 for q in ((1 / 3, 2 / 3) if a < 8 else (.5,))}
     else: marks |= {span * k / 6: 0 for k in range(1, 6)}
     out = []
@@ -981,11 +981,14 @@ def rib():
         for x, z, nx, nz, s, groove in line:
             d, w = rib_depth(s), rib_width(s) / 2
             if s == span: nx, nz = 0, 1 / nz                                           # the halves meet on a plumb face
-            g = .028 if groove else 0
+            g = .04 if groove else 0
             i, o, e = g, d - g, w - g                                                  # inner face, outer face, side
             ring = [(i, -e + c), (i, 0), (i, e - c), (i + c, e), (d / 2, e), (o - c, e), (o, e - c), (o, 0), (o, -e + c), (o - c, -e), (d / 2, -e), (i + c, -e)] if not FAR else [(i, -e), (i, e), (o, e), (o, -e)]
             rows.append([V((sx * (x + nx * a), b, z + nz * a)) for a, b in ring])
         g = grid(rows, 'concrete', wrap=True, flip=sx > 0)
+        if not FAR:   # a joint is a dark slot: in the concrete's own dress its two lips count as worn edges, and they caught the lamps as white lines
+            g.data.materials.append(hk.material('joint')); per = 2 * len(rows[0])
+            for f in g.data.polygons: f.material_index = int(line[f.index // per][5] or line[f.index // per + 1][5])
         out.append(hk.roughen(g, .02, 1.6, lambda p: min(1, abs(p.x) / .6)))
         # the holes where the shutters were tied
         edges = [0] + joints + [span]
@@ -1409,8 +1412,10 @@ def gantry_stains():
     for sx in (-1, 1):
         for sy in (-1, 1):
             d = V((0, sy * 3, -14.6)).normalized()
-            for z, l in ((6.3, 2.2), (11.3, 3), (16.2, 3.4)): out.append(drip(sx * 13, sy * (4.3 - 3 * (z - 1.8) / 14.6), z, .4, l, .75, tuple(d)))
+            for z, l in ((6.3, 3.2), (11.3, 3.6), (16.2, 3.4)): out.append(drip(sx * 13, sy * (4.3 - 3 * (z - 1.8) / 14.6), z, .6, l, 1, tuple(d)))
+            for z, l in ((9.2, 1.6), (13.6, 1.8)): out.append(drip(sx * 13.2, sy * (4.3 - 3 * (z - 1.8) / 14.6), z, .16, l, .9, tuple(d)))
             out += [drip(sx * 13, sy * y, 1.8, .22, .8, .7) for y in (5.0, 3.6, 1.8)] + [drip(sx * 13, sy * 4.3, .12, .9, 1.0, .7, (0, 1, 0)), drip(sx * 13, sy * 4.3, .12, .9, 1.0, .7, (0, -1, 0))]
+        for k in range(1, 14): out += [drip(-15.4 + 2.2 * k, sx * 1.4, z, .16, .5, .55 + .4 * (k * 7 % 5) / 5) for z in (17.16, 19.18)]   # under the plates of the girder's outer faces
     return out
 
 
@@ -1487,6 +1492,13 @@ def make(name):
         if hk.triangles(ob) > (far_t if FAR else near_t): print(f'DIG {ob.name}: {hk.triangles(ob)} triangles, {far_t if FAR else near_t} asked')
         shade(ob, 47)                                                               # over 45: chamfers and eight-sided tubes stay smooth
         hk.bake_masks(ob, ground=name != 'mirror_face', stains=stains() if stains else (), reach=reach, rays=48 if FAR else 80)
+        if name == 'gantry':   # old water and mud from the ground up: all of the sill, and up the legs until it gives out
+            me = ob.data; paint = [m.name for m in me.materials].index('paint'); col = me.color_attributes[hk.MASKS].data
+            for f in me.polygons:
+                if f.material_index == paint:
+                    for li in f.loop_indices:
+                        c, z = col[li].color, me.vertices[me.loops[li].vertex_index].co.z
+                        col[li].color = (c[0], c[1], max(c[2], .62 * max(0, 1 - z / 6.5)), 1)
         if name == 'trench':
             me = ob.data; co = [dark_beds(v.co) for v in me.vertices]; earth = [m.name for m in me.materials].index('earth')
             col = me.color_attributes[hk.MASKS].data
