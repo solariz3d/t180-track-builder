@@ -4,7 +4,7 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { buildSlot, R as TT_R, H as TT_H } from '../ringlayout.js';
-import { fallTo } from './sun.js';
+import { fallTo, RING } from './sun.js';
 import { strip } from './materials.js';
 const { Fn, float, vec3, positionWorld, normalize, normalWorld, abs, fract, length, smoothstep, mix, mx_noise_float, atan, max, min, step, positionLocal, dot, pow, normalView, positionViewDirection, lights: lightsOf } = TSL;
 
@@ -74,6 +74,11 @@ export function dressBays(ctx, S, mats, room, w) {
     sl.reach.push(plinth); meshReach(plinth, sl.i === litNow);   // lit with its slot only (og's rule: the light set reaches the lit slot), as the deck
     sl.mats.bar.emissive.copy(barCol); for (const k of ['blade', 'ring', 'rim']) sl.mats[k].emissive.copy(accCol);
   }
+  // THE NIGHT RING (sun.js RING): one steel channel round the whole circle, resting on every bay's frame and hung between them, its underside the light
+  { const { rr } = S, h = RING.half + 0.02, y = RING.y, ring = (a, b) => new THREE.LatheGeometry([a, b].map(([r, q]) => new THREE.Vector2(r, q)), 240), rods = Math.max(12, Math.round(2 * Math.PI * rr / 3.5));
+    for (const [a, b] of [[[rr - h, y - 0.012], [rr - h, y + 0.07]], [[rr - h, y + 0.07], [rr + h, y + 0.07]], [[rr + h, y + 0.07], [rr + h, y - 0.012]]]) frame.push(strip(ring(a, b)));
+    for (let i = 0; i < rods; i++) { const a = (i + 0.5) / rods * 2 * Math.PI; frame.push(strip(new THREE.CylinderGeometry(0.007, 0.007, CEIL - y - 0.07, 5).translate(rr * Math.cos(a), (CEIL + y + 0.07) / 2, rr * Math.sin(a)))); }
+    const glass = mats.basic(); glass.colorNode = Fn(() => haze(mats.sun.ringLit(vec3(0.3, 0.3, 0.29).mul(mats.sun.uAmb)), positionWorld))(); const o = new THREE.Mesh(new THREE.RingGeometry(rr - RING.half, rr + RING.half, 240, 1).rotateX(Math.PI / 2).translate(0, y, 0), glass); o.name = 'night-ring'; o.userData.noShadow = true; room.add(o); }
   room.add(new THREE.Mesh(mergeGeometries(frame, false), steel));
   return rigL;
 }

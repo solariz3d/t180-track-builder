@@ -6,6 +6,11 @@
 //   keyAt(light)  the one light that throws shadows, for daylight.js lightAt(date): { dir, col, moon }. The sun while it is up; well after sunset the moon,
 //            as strong as its phase and height make it. col is the light on a face square to it, colour and strength in one; the change from one to the
 //            other falls where both are dark, so nothing jumps
+//   airNodes(TSL, U)  the same air as shader nodes, for whatever draws in it (desert.js, ../kit/light.js, ../hub/sun.js): U the uniforms skyAt is written to, TSL
+//            three's own, handed in so this file stays free of it. { glow(d), hor(d), amb(N, s) }:
+//              hor   the colour the far air has in a direction, the sun's glow in it, so haze and sky meet without a line; glow is that share alone
+//              amb   all the light on a surface but the sun's own, for a normal and s = vec2(sun, open sky), each 0..1: the sky from above, the lit ground from
+//                    below, and where rock hides the sky, what the sunlit rock across the way throws back. One rule for land and buildings
 //
 // Each entry: zen, hor, horSun (the sky's zenith, its horizon, and its horizon toward the sun), glow and disc (the sun's glow and disc), fogK (the fog
 // per m), oSun (the sun's strength on the ground), oAmb (the sky's light), cLit and cShade (the clouds' lit and shaded colour), night (0 day to 1 night).
@@ -44,4 +49,16 @@ export function keyAt(l) {
   if (l.elev > -1) { const k = skyAt(l.elev); return { dir: l.toSun, col: k.sunCol.map((c) => c * k.oSun * l.sunUp), moon: false }; }
   const s = l.moon.illum * ramp(0, 10, l.moon.elev) * ramp(-1, -8, l.elev);
   return { dir: l.moon.toMoon, col: MOON.map((c) => c * s), moon: true };
+}
+
+// the light that comes back up from the sand and across from the rock, as shares of what falls on them; SPILL: how much of the ground round a shaded place still lies in the sun
+const GROUND = [0.45, 0.25, 0.145], ROCK = [0.21, 0.115, 0.072], SPILL = 0.3;
+export function airNodes({ float, vec3, dot, pow, exp, mix }, U) {
+  const C = (k) => vec3(U[k]), toSun = vec3(U.toSun);
+  const glow = (d) => { const cs = dot(d, toSun).max(0); return C('glow').mul(pow(cs, float(9)).mul(0.55).add(pow(cs, float(90)).mul(1.4))); };
+  const plain = (d) => mix(C('hor'), C('horSun'), pow(dot(d, toSun).mul(0.5).add(0.5), float(4))).add(vec3(0.05, 0.035, 0.03).mul(U.night).mul(exp(d.y.max(0).mul(-14))));
+  const amb = (N, s) => { const sky = C('oAmb').mul(s.y), sun = C('sunCol').mul(U.oSun);
+    const floor = vec3(...GROUND).mul(sun.mul(toSun.y.max(0)).mul(mix(float(SPILL), float(1), s.x)).add(sky));
+    return mix(floor, sky, N.y.mul(0.5).add(0.5)).add(vec3(...ROCK).mul(sun).mul(float(1).sub(s.y))); };
+  return { glow, plain, hor: (d) => plain(d).add(glow(d)), amb };
 }

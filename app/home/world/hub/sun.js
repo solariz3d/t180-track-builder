@@ -14,6 +14,8 @@
 //   uFill        the leaves' share of the room's fill (float)   sunVis(P, plants = true)   sunAt without a normal; plants false: for a leaf, which would shade itself
 //   air(P)       the light the room's air scatters between the eye and P (add it last)
 //   skyLight(P, N), bounce(P, N), aoAt(P), aoMap(P)   the sky's share, the sunlit floor's warm share, the dark at the foot of things (aoMap: the floor's map itself)
+//   RING         the night ring, a line of light over the whole circle of cars (bays.js hangs it): { y, half, ringLit(col) its glass, ringOn(P, N) what it lays on a surface
+//                (skyLight has it in already), ringEnv() the same for a material that takes an environment: its line in the paint }
 //   openAt(P)    0..1, the share of the open sky P sees         facing(P)  the surface's normal, turned to the eye
 //   shade(albedo(P, N), withAir = true)   a whole colorNode
 // For the room itself: cast(object, footprints), start(), follow(desert), desertSun(), moonOn(sky), groundShadow(y, r), apply(), keep(), carLight(i), clock(), sunTo(), rebake(),
@@ -24,7 +26,7 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import '../themes/daylight.js';      // self.T180Daylight
-import { skyAt, keyAt, MOON } from '../outside/sky.js';
+import { skyAt, keyAt, airNodes, MOON } from '../outside/sky.js';
 import { HAZE_H, HAZE } from '../outside/desert.js';   // the land's own air, so the building fades no faster than the sand it stands on
 import { makeSunShadow } from './sun_shadow.js';
 const { Fn, Loop, uniform, float, vec2, vec3, vec4, uv, cameraPosition, normalize, normalWorld, positionWorld, positionWorldDirection, dot, length, sqrt,
@@ -33,7 +35,7 @@ const { Fn, Loop, uniform, float, vec2, vec3, vec4, uv, cameraPosition, normaliz
 export const OLD_SUN = [0.41, -0.19, 0.89];            // the fixed low sun of the first build, for W.solar.sunTo
 export const SUN_I = 4.0, SKY = 0.4 / 0.095;           // the light on a face square to the sun, over sunCol; the open sky's light, over uAmb
 const REDRAW = 0.1;                                    // deg: how far the sun moves before its shadows are taken again (about 24 s)
-const NIGHT_AMB = 0.2, NIGHT_FILL = 0.12, NIGHT_ENV = 0.3, NIGHT_HAZE = 0.15, NIGHT_EV = 1.0;   // at night, the share kept of: the room's sky light, the
+const NIGHT_AMB = 0.2, NIGHT_FILL = 0.3, NIGHT_ENV = 0.3, NIGHT_HAZE = 0.15, NIGHT_EV = 1.0;   // at night, the share kept of: the room's sky light, the
                                                        // leaves' fill, the environment, the haze; and the exposure raised NIGHT_EV stops
 const SUN_AIR = 0.025, SUN_CAR = 1.3;                  // the air's glow per m; the car's accent
 const AMB = 0.115, OPEN_L = 9;                         // the core's sky light; its fall-off inward from the open side (m)
@@ -41,6 +43,7 @@ const BOUNCE = 1.05, HAZE_K = 0.005, ENV = 0.7;        // the sunlit floor's war
 const STEPS = 40;                                      // the beams' march
 const FIELD = 160, FIELD_TAPS = 72, FIELD_R = 5.2, NEAR_R = 1.7;   // the floor's small picture: texels a side, readings a texel, the blur and the bay's reach (m)
 const AO_PER_M = 7.5;                                  // texels a metre of the floor's dark at the foot of things
+export const RING = { y: 3.86, half: 0.05, L: 9, col: [1, 0.84, 0.66], car: 1.8 };   // the night ring: m over the floor, half its width, its brightness once it is dark, and how much more of it the cars are given than the room
 // 1 below a, 0 above b
 export const fallTo = (a, b, x) => float(1).sub(smoothstep(a, b, x));
 
@@ -76,7 +79,7 @@ export function createSun(ctx, S) {
 
   // ---- the light, in the shaders ----
   const uToSun = uniform(new THREE.Vector3(0, 1, 0)), uSunCol = uniform(new THREE.Color(0, 0, 0)), uToMoon = uniform(new THREE.Vector3(0, 1, 0)), uMoonI = uniform(0);
-  const uAmb = uniform(AMB), uRoom = uniform(AMB), uFill = uniform(1), uHaze = uniform(1), uDay = uniform(1), uSunUp = uniform(1), uNight = uniform(0), uFog = uniform(0), uHor = uniform(new THREE.Color()), uHorSun = uniform(new THREE.Color()), uSky = uniform(new THREE.Vector3(0, 1, 0));
+  const uAmb = uniform(AMB), uRoom = uniform(AMB), uFill = uniform(1), uHaze = uniform(1), uDay = uniform(1), uSunUp = uniform(1), uNight = uniform(0), uFog = uniform(0), uHor = uniform(new THREE.Color()), uHorSun = uniform(new THREE.Color()), uGlow = uniform(new THREE.Color()), uSky = uniform(new THREE.Vector3(0, 1, 0));
   const sunCol = vec3(uSunCol), toSun = vec3(uToSun), rOf = (P) => length(P.xz);
   // 1 past the building's side or above its slab, 0 in the room; one metre from one to the other
   const outness = (P) => max(smoothstep(edge - 0.6, edge + 0.6, rOf(P)), smoothstep(ceil + 0.15, deckY - 0.05, P.y));
@@ -100,7 +103,14 @@ export function createSun(ctx, S) {
     const under = mix(float(0.62), float(1), smoothstep(lower.r1 - 3, lower.r1 + 2.5, r)), low = mix(float(1), under, fallTo(lower.y0, lower.y0 + 0.3, P.y));
     const shade = smoothstep(ring.r0 - 3, ring.r0 + 2, r).mul(fallTo(ring.r1 - 2, ring.r1 + 3, r)).mul(fallTo(ring.y0, ring.y0 + 0.3, P.y)), high = float(1).sub(shade.mul(0.5));
     return mix(mix(max(side, well), low, smoothstep(edge - 0.6, edge + 0.6, r)), high, smoothstep(ceil + 0.15, deckY - 0.05, P.y)); };
-  const skyLight = (P, Nn) => { const o = outness(P), up = mix(Nn.y.mul(0.1).add(0.9), Nn.y.mul(0.3).add(0.7), o); return vec3(0.9, 0.96, 1.06).mul(mix(float(uRoom), float(uAmb), o)).mul(openAt(P).mul(SKY - 1).add(1)).mul(up); };
+  // THE NIGHT RING: as the day goes, one thin line of light over every car. A long line's light falls off with the distance and not its square; the nearest point of it stands for all
+  const uRing = uniform(0), uEnvI = uniform(ENV), ringCol = vec3(...RING.col).mul(RING.L).mul(uRing);
+  const ringOn = (P, Nn) => { const r = rOf(P).max(0.01), v = vec3(P.x.mul(rr).div(r), RING.y, P.z.mul(rr).div(r)).sub(P), d = length(v).max(0.05);
+    return ringCol.mul(RING.half * 4 / Math.PI).mul(dot(Nn, v.div(d)).max(0).mul(0.85).add(0.15)).div(d.add(0.3)).mul(float(1).sub(outness(P))); };
+  const ringEnv = () => Fn((builder) => { const k = builder.context, d = vec3(k.getUV(null, builder)), rough = float(k.getTextureLevel ? k.getTextureLevel(null) : 1), P = positionWorld, t = float(RING.y).sub(P.y).div(d.y.max(0.02));
+    const s = rough.mul(t).mul(0.45).add(0.02), x = rOf(P.add(d.mul(t))).sub(rr).div(s.add(RING.half)), line = ringCol.mul(float(RING.half).div(s.add(RING.half))).mul(exp(x.mul(x).negate())).mul(smoothstep(0.02, 0.12, d.y));
+    return mix(line, ringOn(P, d), smoothstep(0.4, 0.9, rough)).mul(RING.car).div(uEnvI); })();
+  const skyLight = (P, Nn) => { const o = outness(P), up = mix(Nn.y.mul(0.1).add(0.9), Nn.y.mul(0.3).add(0.7), o); return ringOn(P, Nn).add(vec3(0.9, 0.96, 1.06).mul(mix(float(uRoom), float(uAmb), o)).mul(openAt(P).mul(SKY - 1).add(1)).mul(up)); };
   // BOUNCE: the sunlit floor throws a warm light back up, most onto what faces down; outside, the sunlit sand does
   const field = texture(fieldRT.texture), warm = vec3(0.95, 0.82, 0.70), sand = vec3(0.95, 0.83, 0.70);
   const bounce = (P, Nn) => { const o = outness(P), room = warm.mul(BOUNCE).mul(field.sample(mapUV(P)).level(0).r).mul(Nn.y.mul(-0.35).add(0.65)).mul(fallTo(0, 20, P.y).mul(0.5).add(0.5));
@@ -111,9 +121,9 @@ export function createSun(ctx, S) {
   const lightOf = (alb, P, Nn) => alb.mul(skyLight(P, Nn).add(bounce(P, Nn)).mul(aoAt(P)).add(sunCol.mul(SUN_I).mul(dot(Nn, toSun).max(0)).mul(sunAt(P, Nn))));
   // HAZE: the room's part of the way fades toward a pale air, the rest toward the horizon's colour as the desert's own does (outside/desert.js fog)
   const hazeCol = vec3(0.16, 0.165, 0.175).mul(uHaze);
-  const horizon = (d) => mix(vec3(uHor), vec3(uHorSun), pow(dot(d, vec3(uSky)).mul(0.5).add(0.5), float(4))).add(vec3(0.05, 0.035, 0.03).mul(uNight).mul(exp(d.y.max(0).mul(-14))));
+  const horizon = airNodes(TSL, { hor: uHor, horSun: uHorSun, glow: uGlow, toSun: uSky, night: uNight }).hor;
   const haze = (col, P) => { const v = P.sub(cameraPosition), L = length(v), t = inRoom(P), room = t.y.sub(t.x).mul(L), hK = exp(max(P.y, cameraPosition.y).max(0).mul(-1 / HAZE_H)).mul(HAZE);
-    return mix(mix(col, hazeCol, float(1).sub(exp(room.mul(-HAZE_K)))), horizon(v.div(L.max(1e-3))).mul(0.94), float(1).sub(exp(L.sub(room).mul(hK).mul(float(uFog).negate())))); };
+    return mix(mix(col, hazeCol, float(1).sub(exp(room.mul(-HAZE_K)))), horizon(v.div(L.max(1e-3))), float(1).sub(exp(L.sub(room).mul(hK).mul(float(uFog).negate())))); };
   const shade = (alb, withAir = true) => Fn(() => { const P = positionWorld, Nn = facing(P), c = haze(lightOf(alb(P, Nn), P, Nn), P); return withAir ? c.add(air(P)) : c; })();
 
   // ---- the floor's small picture: how much sun falls round each place (r: over FIELD_R, for the bounce; g: near, at a car's height, for the bays) ----
@@ -137,9 +147,9 @@ export function createSun(ctx, S) {
   const applySky = () => { const day = sky.day, k = skyAt(sky.elev), glow = Math.max(...key.col) / Math.max(...MOON), lum = (k.oAmb[0] + k.oAmb[1] + k.oAmb[2]) / 3;
     uSunCol.value.setRGB(...key.col).multiplyScalar(1 / SUN_I); uSunUp.value = sky.sunUp; uDay.value = day; uNight.value = k.night;
     uAmb.value = (lum + (key.moon ? 0.016 * glow : 0)) / SKY; uRoom.value = AMB * (NIGHT_AMB + (1 - NIGHT_AMB) * day); uFill.value = NIGHT_FILL + (1 - NIGHT_FILL) * day; uHaze.value = NIGHT_HAZE + (1 - NIGHT_HAZE) * day;
-    uFog.value = k.fogK; uHor.value.setRGB(...k.hor); uHorSun.value.setRGB(...k.horSun); uSky.value.set(...sky.toSun); uToMoon.value.set(...sky.moon.toMoon); uMoonI.value = sky.moon.illum;
+    uFog.value = k.fogK; uHor.value.setRGB(...k.hor); uHorSun.value.setRGB(...k.horSun); uGlow.value.setRGB(...k.glow); uSky.value.set(...sky.toSun); uToMoon.value.set(...sky.moon.toMoon); uMoonI.value = sky.moon.illum;
     const m = Math.max(...key.col, 1e-6); sun.color.setRGB(...key.col.map((c) => c / m)); sun.userData.up = key.moon ? 0.05 * glow : sky.sunUp;
-    scene.environmentIntensity = ENV * (NIGHT_ENV + (1 - NIGHT_ENV) * day); renderer.toneMappingExposure = Math.pow(2, NIGHT_EV * (1 - day));
+    uRing.value = 1 - day; uEnvI.value = scene.environmentIntensity = ENV * (NIGHT_ENV + (1 - NIGHT_ENV) * day); renderer.toneMappingExposure = Math.pow(2, NIGHT_EV * (1 - day));
     if (desert) desert.setSun(new THREE.Vector3(...sky.toSun), key.moon ? key : null); };   // (the second: the moon, once it is the light)
     // everything that throws shadow is in: the floor's map made, the pictures taken. Their pipelines are built off the frame first
   const start = async () => { aoTex.value = bakeAO(prints, HALF); scene.add(sun, sun.target); applySky();
@@ -167,7 +177,7 @@ export function createSun(ctx, S) {
       return mix(vec3(1), amb.div(amb.add(sunE)), float(1).sub(shadow.at(P)).mul(far).mul(uSunUp)).mul(mix(float(1), foot, amb.div(amb.add(sunE)).y.mul(0.8).add(0.2))); })();
     const o = new THREE.Mesh(new THREE.RingGeometry(lower.foot[1] + 0.85, r1, 160, 1).rotateX(-Math.PI / 2).translate(0, y, 0), m); o.name = 'hub-shadow-on-sand'; o.renderOrder = 1; o.userData.noShadow = true; return o; };
 
-  return { toSun, sunCol, uAmb, uFill, uDay, uSunUp, sunAt, sunVis, air, openAt, skyLight, bounce, aoAt, aoMap, facing, lightOf, haze, shade,
+  return { toSun, sunCol, uAmb, uFill, uDay, uSunUp, sunAt, sunVis, air, openAt, skyLight, bounce, aoAt, aoMap, facing, lightOf, haze, shade, ringEnv, ringLit: (dark) => mix(dark, ringCol, uRing),
     cast, start, keep, moonOn, groundShadow, clock: setClock, sunTo, rebake: () => redraw().then(() => true), info: skyInfo, bayVis: () => bayV.map((v) => +v.toFixed(2)),
     digest: () => ({ dir: uToSun.value.toArray().map((v) => +v.toFixed(5)), bayV: bayV.map((v) => +v.toFixed(4)), draws: shadow.info().draws }),
     apply: applySky, follow: (d) => { desert = d; }, desertSun: () => new THREE.Vector3(...sky.toSun),

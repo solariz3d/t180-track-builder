@@ -74,7 +74,7 @@ export async function build(ctx) {
   const envRT = capture();
   for (const m of hid) m.visible = true;
   landBack();
-  scene.environmentNode = TSL.pmremTexture(envRT.texture);
+  scene.environmentNode = TSL.pmremTexture(envRT.texture).add(sun.ringEnv());   // and after dark the line of light over the cars, which the capture may not have seen lit
   sun.apply();   // the environment's share, the room's light and the exposure, for the sky now
 
   // ---- the stills' views (W.solar), over the glide's place ----

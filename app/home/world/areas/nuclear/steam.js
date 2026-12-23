@@ -15,7 +15,7 @@ export function steam({ THREE, TSL, light, towers, wind = [0.82, -0.57], per = 1
   const q = uvw.xy, rag = mx_noise_float(vec3(q.mul(1.4).add(uvw.z.mul(7)), time.mul(0.12))).mul(0.55).add(mx_noise_float(vec3(q.mul(3.6).add(uvw.z.mul(3)), time.mul(0.2))).mul(0.3));
   m.opacityNode = Fn(() => smoothstep(1.0, 0.1, length(q).add(rag.mul(0.6))).mul(smoothstep(0, 0.12, life)).mul(pow(float(1).sub(life), float(1.6))).mul(0.13).mul(float(1).sub(light.haze(centre))))();
   // lit from all round, brighter against the sun
-  m.colorNode = Fn(() => { const v = normalize(centre.sub(cameraPosition)), fwd = pow(dot(v, vec3(U.toSun)).max(0), float(6)), sun = vec3(U.sunCol).mul(U.oSun).mul(light.shadeOf(centre).x); return vec3(0.82).mul(vec3(U.oAmb).mul(1.1).add(sun.mul(fwd.mul(0.9).add(0.42)))).add(vec3(1, 0.7, 0.42).mul(0.02).mul(U.night)); })();
+  m.colorNode = Fn(() => { const v = normalize(centre.sub(cameraPosition)), fwd = pow(dot(v, vec3(U.toSun)).max(0), float(6)), sun = vec3(U.sunCol).mul(U.oSun).mul(light.shadeOf(centre).x); return vec3(0.82).mul(vec3(U.oAmb).mul(1.1).add(sun.mul(fwd.mul(0.9).add(0.42)))).add(vec3(1, 0.74, 0.5).mul(pow(float(1).sub(life), float(3)).mul(0.07).add(0.012)).mul(U.night)); })();
   const mesh = new THREE.Mesh(g, m); mesh.name = 'plant-steam'; mesh.renderOrder = 5; mesh.userData.noShadow = true;
   return { mesh, dispose() { g.dispose(); m.dispose(); } };
 }
