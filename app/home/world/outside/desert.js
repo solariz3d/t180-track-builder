@@ -27,6 +27,7 @@ import { ROADS, SUBSTATION } from '../areas/links.js';
 import { openRoads, JOINS, markEnds } from '../hub/roads_joins.js';
 import { AREAS, LAKE, toLocal, outside } from '../areas/plan.js';
 import { loadAreas } from '../areas/index.js';
+import { freeze } from '../still.js';   // still things left alone: three's walk of places passes them by
 import { TODS, skyAt, airNodes } from './sky.js';
 import * as LAND from './land.js';
 import { openPictures, makeSkin, drawnNormal } from './landskin.js';
@@ -244,9 +245,14 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   setSun(toSunV);
 
   scene.add(group);
+  // STILL THINGS (still.js): what the desert itself stands on the land never moves (found in flight, with the clock run through a day), so three's
+  // walk of places passes it by: the roads, the lake, the tower, the tiles of plants and stones. Left to the walk: the land, whose tiles come and go
+  // with the eye, the plants kept near the eye, the rooms in the rock (an area may aim a thing in one), and the areas, which the loader settles one by one
+  const stays = (o) => o !== ground && !/^wild-near-/.test(o.name || '');
+  for (const o of group.children) if (stays(o)) freeze(o);
 
   // ---- each frame: the land's detail by where the eye is, a slice of the shadow if the clock moved; and, once the hub is drawing, the nine areas (areas/index.js) ----
-  let gone = false, last = 0; const was = scene.onBeforeRender, host = () => world || (typeof document !== 'undefined' && (document.querySelector('t180-world') || {}).W) || null, eyeNow = new THREE.Vector3();
+  let gone = false, last = 0, lastF = -1; const was = scene.onBeforeRender, host = () => world || (typeof document !== 'undefined' && (document.querySelector('t180-world') || {}).W) || null, eyeNow = new THREE.Vector3();
   const frame = () => new Promise((r) => (document.visibilityState === 'visible' ? requestAnimationFrame(() => r()) : setTimeout(r, 30)));
   const startAreas = async (renderer) => { const W = host();
     // the first call comes from a render inside the hub's own opening, before the world has made drawnWhole: wait for that too, or the areas load on top of it
@@ -268,7 +274,8 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
         if (++seen % 64 === 0 && performance.now() - t0 > 4) { await frame(); if (gone) return; t0 = performance.now(); } } if (hit) t.im.instanceMatrix.needsUpdate = true; } };
   let camNow = null, areasDone = null;
   const beat = function (renderer, sc, camera, ...rest) { if (typeof was === 'function') was.call(this, renderer, sc, camera, ...rest); if (gone) return; const W = host(), main = W && W.camera; if (main && camera !== main) return; camNow = camera;
-    const now = performance.now(); if (now - last < 4) return; const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    // once a frame, by the core's own count of frames where it keeps one: a test by time skipped every second frame once a frame took under 4 ms
+    const now = performance.now(), f = W ? W.frames : undefined; if (f === undefined ? now - last < 4 : f === lastF) return; lastF = f; const dt = Math.min(0.1, (now - last) / 1000); last = now;
     drawn.look(eyeNow.setFromMatrixPosition(camera.matrixWorld)); shade.step(); if (loader) loader.tick(dt, camera);
     if (wantAreas && !areasDone) areasDone = startAreas(renderer).catch((e) => console.error(`the areas could not be loaded: ${e && e.stack || e}`)); };
   scene.onBeforeRender = beat;

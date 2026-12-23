@@ -51,6 +51,7 @@ import './idleplace.js';   // where a shot's camera stands: the room's measures,
 import './idlecam.js';     // L365 B: their director
 import './orbit.js';       // the left-drag orbit's state: it rests where left, and goes home before a car change
 import './noclip.js';      // F7, the free camera (a dev tool): its keys and flight, over the builder's own free camera (app/camera/cameras.js)
+import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
 
 const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop } = window.T180WorldLoop, { createTurn } = window.T180WorldTurn, { fit, watchRatio } = window.T180WorldPixels;
 const { createIdle } = window.T180IdleCam, { createOrbit } = window.T180Orbit, { createNoclip } = window.T180Noclip;
@@ -429,7 +430,9 @@ class T180World extends HTMLElement {
     let drag = null, turnPrev = chosen;
     const orb = createOrbit({ reduced: () => this.reduce.matches });   // the left-drag orbit (below): its angle rests where a drag leaves it
     const orbitQ = new THREE.Quaternion(), orbitV = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+    W.frames = 0;   // frames ticked: what runs once a frame (the places' clock, outside/desert.js) goes by this, not by time
     const tick = (dt) => {
+      W.frames++;
       const home = orb.step(dt); if (home !== null) goNow(home);   // the orbit reached home: the waiting car change goes now
       theme.tick(dt);
       if (sharpDue && sharpDue++ > 2 && !theme.moving()) { sharpDue = 0; sharpen(); }   // the glide landed: its neighbours in their full pictures now (goNow)
@@ -675,12 +678,14 @@ class T180World extends HTMLElement {
       }
       W.restMs = +(performance.now() - t1).toFixed(1);
     })();
-    const opened = () => { whole = true; const t = setTimeout(drawnDone, 1000); this._cleanup.push(() => clearTimeout(t)); };
+    // the hub's own groups never move once the load is whole (found in flight, with the clock run through a day): three's walk passes them by.
+    // The cars' groups, the lights and the camera are left to it
+    const opened = () => { for (const c of scene.children) if (/^hub-/.test(c.name)) freeze(c); whole = true; const t = setTimeout(drawnDone, 1000); this._cleanup.push(() => clearTimeout(t)); };
     const loadCap = setTimeout(() => opened(), WHOLE_CAP_MS); this._cleanup.push(() => clearTimeout(loadCap));
     Promise.all([W.restDone, W.sharpDone, W.looksWarm].map((p) => Promise.resolve(p).catch(() => null))).then(() => { clearTimeout(loadCap); W.wholeMs = +(performance.now() - T0).toFixed(1); opened(); });
 
     // the measuring surface for the timing table (tools: the scratch harness); nothing in the hub calls it
-    Object.assign(W, { renderer, scene, camera, done, render, tick, go: (i) => go(i), idle: { start: (seed) => idle.start(seed), state: () => idle.state(), on: idle.on, extras: () => [...extras].map(([car, x]) => ({ car, state: x.state, on: x.on, uses: x.uses, ms: x.ms })) }, orbit: () => orb.angle(), flying: () => flying, chosen: () => chosen, n: N, loop: () => loop.state(), moving: () => theme.moving(), turn: (a) => { slots[chosen].angle = a; }, setLook: async (k) => { const t0 = performance.now(); document.documentElement.dataset.theme = k; await theme.setLook(k); render(); await done(); return +(performance.now() - t0).toFixed(2); },
+    Object.assign(W, { renderer, scene, camera, done, render, tick, go: (i) => go(i), still: (yes) => still.on(yes), idle: { start: (seed) => idle.start(seed), state: () => idle.state(), on: idle.on, extras: () => [...extras].map(([car, x]) => ({ car, state: x.state, on: x.on, uses: x.uses, ms: x.ms })) }, orbit: () => orb.angle(), flying: () => flying, chosen: () => chosen, n: N, loop: () => loop.state(), moving: () => theme.moving(), turn: (a) => { slots[chosen].angle = a; }, setLook: async (k) => { const t0 = performance.now(); document.documentElement.dataset.theme = k; await theme.setLook(k); render(); await done(); return +(performance.now() - t0).toFixed(2); },
       wear: async (skin) => { const t0 = performance.now(); await wear(slots[chosen], skin); render(); await done(); return +(performance.now() - t0).toFixed(2); },
       // L321: the widest picture slot i's materials wear (by default the chosen car's), and whether it wears its full set: the small-skins check
       mapSide: (i = chosen) => { const sl = slots[i]; let w = 0; if (sl && sl.placed) for (const m of sl.placed.children) { const im = m.material && m.material.map && m.material.map.image; if (im && im.width > w) w = im.width; } return { i, side: w, sharp: !!(sl && sl.sharp), skin: !!(sl && sl.skin) }; },
