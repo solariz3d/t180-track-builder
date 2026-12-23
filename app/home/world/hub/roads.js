@@ -7,10 +7,10 @@
 // THE LIGHT is the one that is right anywhere (mats.sun.lightOf and its air): one surface runs from the desert through the room to the roof.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
-import { roadShape, FALL } from './roads_shape.js';
+import { roadShape } from './roads_shape.js';
+import { openRoads } from './roads_surface.js';
 const { Fn, float, vec2, vec3, uv, attribute, positionWorld, abs, fract, floor, length, smoothstep, mix, hash, mx_noise_float, max, min, fwidth, step } = TSL;
 
-const EARTH = [0.50, 0.315, 0.205], SAND = [0.625, 0.33, 0.19];   // the track in the desert, which the path turns into, and the loose sand over its edges (outside/desert.js roadMat, landAlb)
 const LAMP = [1.0, 0.78, 0.5];                   // the lit line on the spiral's walls
 const line = (x, w, f) => { const h = max(f, 1e-5).mul(0.5); return min(x.add(h), w).sub(max(x.sub(h), -w)).max(0).div(h.mul(2)).min(1); };   // a line half w wide at x, filtered over its pixel
 
@@ -25,33 +25,32 @@ export function build(ctx, S, mats) {
   const lit = (alb) => Fn(() => { const P = positionWorld, N = facing(P), a = alb(P, N); return haze(lightOf(a, P, N), P).add(air(P)); })();
   const mat = (alb, glow = null) => { const m = basic(); m.colorNode = glow ? lit(alb).add(Fn(() => glow(positionWorld))()) : lit(alb); return m; };
 
-  // ---- the lanes: fine dark concrete, floated smooth; a joint every 6 m, two worn wheel lines, a pale edge line. Outside it gathers sand until, where it
-  // reaches the desert's track, it is the track ----
+  // ---- the lanes: fine dark concrete, floated smooth; a joint every 6 m, two worn wheel lines, a pale edge line. It stops at a
+  // joint outside the gate; from there it is the canyon's own road (below) ----
   // the metres to the lane's edge: the mesh carries them, straight between its points; round the mouths' corners they are taken from the corner's own circle
   const edgeAt = (d, P) => shape.corners.reduce((e, c) => { const v = P.xz.sub(vec2(c.x, c.z)), k = c.rim[0] * c.lane[1] - c.rim[1] * c.lane[0], a = v.x.mul(c.lane[1]).sub(v.y.mul(c.lane[0])).div(k), b = v.y.mul(c.rim[0]).sub(v.x.mul(c.rim[1])).div(k);
     const near = step(0, a).mul(step(0, b)).mul(step(length(v), c.R + 1.2)).mul(step(P.y, 1)); return mix(e, length(v).sub(c.R), near); }, d);
   const road = mat((P) => {
-    const q = attribute('lane', 'vec4'), edge = edgeAt(q.x, P), off = q.y, run = q.z, one = smoothstep(0.55, 1.0, q.w), f = max(fwidth(edge), 0.002), r = length(P.xz), up = P.y;
+    const q = attribute('lane', 'vec4'), edge = edgeAt(q.x, P), off = q.y, run = q.z, one = smoothstep(0.55, 1.0, q.w), f = max(fwidth(edge), 0.002), up = P.y;
     const tone = mx_noise_float(vec3(P.xz.mul(0.16), up.mul(0.4).add(1.7))).mul(0.16).add(0.9), grit = mx_noise_float(vec3(P.xz.mul(11), up)).mul(0.07), drag = mx_noise_float(vec3(off.mul(9), run.mul(0.35), 4.4)).mul(0.05);
     const pour = hash(floor(run.div(6)).add(11)).mul(0.1).sub(0.05).mul(one), joint = line(abs(fract(run.div(6)).sub(0.5)).sub(0.5).mul(6), 0.008, fwidth(run)).mul(one).mul(0.5);
     const wheel = smoothstep(0.42, 0.1, abs(abs(off).sub(0.82))).mul(one).mul(mx_noise_float(vec3(off.mul(3), run.mul(0.22), 2.0)).mul(0.3).add(0.7));
     const stain = smoothstep(0.58, 0.86, mx_noise_float(vec3(P.xz.mul(0.6), up.add(3.9))).mul(0.5).add(0.5)).mul(0.25), damp = smoothstep(0.5, 0.0, edge).mul(0.16);
     let c = vec3(0.175, 0.176, 0.18).mul(tone.add(grit).add(drag).add(pour)).mul(float(1).sub(wheel.mul(0.3))).mul(float(1).sub(stain)).mul(float(1).sub(damp)).mul(float(1).sub(joint));
-    const worn = smoothstep(0.2, 0.55, mx_noise_float(vec3(P.xz.mul(1.5), up.add(5.5))).add(0.66)).mul(0.5).add(0.5), inHub = smoothstep(S.gate.r1 + 9, S.gate.r1 + 2, r);
-    c = mix(c, vec3(0.6, 0.585, 0.54), line(edge.sub(0.32), 0.055, f).mul(worn).mul(0.8).mul(inHub));
-    // the desert: sand drifted in from the edges, further in the further out, and the earth track at its end
-    const far = smoothstep(S.gate.r1 - 4, S.flatR - 14, r), n = mx_noise_float(vec3(P.xz.mul(0.35), 31)).mul(0.5).add(mx_noise_float(vec3(P.xz.mul(1.9), 9)).mul(0.22));
-    const bank = edge.sub(far.mul(0.9)).add(n.mul(1.3)), out = smoothstep(0, 0.12, far);   // metres in from the edge the sand has left
-    TSL.Discard(bank.lessThan(out.mul(0.5).sub(0.5)).and(out.greaterThan(0.02)));   // past it the land itself shows, so the path has no ruled edge
-    const sand = smoothstep(1.1, 0.0, bank).mul(out), earth = vec3(...EARTH).mul(mx_noise_float(vec3(P.xz.mul(0.9), 3)).mul(0.14).add(0.95));
-    const rut = smoothstep(0.75, 0.25, abs(abs(off).sub(1.35))), dusty = earth.mul(rut.mul(0.2).add(1));
-    c = mix(c, dusty, smoothstep(S.gate.r1 + 4, S.gate.r1 + FALL.over + 22, r.add(n.mul(9))));
-    c = mix(c, vec3(...SAND).mul(mx_noise_float(vec3(P.xz.mul(0.7), 8)).mul(0.1).add(1)), sand);
+    const worn = smoothstep(0.2, 0.55, mx_noise_float(vec3(P.xz.mul(1.5), up.add(5.5))).add(0.66)).mul(0.5).add(0.5);
+    c = mix(c, vec3(0.6, 0.585, 0.54), line(edge.sub(0.32), 0.055, f).mul(worn).mul(0.8));
     return c;
   }, (P) => { const e = attribute('lane', 'vec4').x;                               // after dark the walls' lit line falls on the lane beside it
     return vec3(...LAMP).mul(float(1).sub(uDay)).mul(e.mul(-1.5).exp().mul(0.05).add(e.mul(-0.5).exp().mul(0.012))).mul(smoothstep(0.12, 0.6, P.y)); });
   road.polygonOffset = true; road.polygonOffsetFactor = -1; road.polygonOffsetUnits = -4;
-  add('drive', shape.drive, road);
+  // ---- outside: old tar that breaks up the further out it is, on the packed earth it was laid over, and the land's own sand over both (roads_surface.js) ----
+  const look = openRoads(), out = basic(), JOINT = S.gate.r1 + 3; made.push(look); out.transparent = true; out.depthWrite = false; out.polygonOffset = true; out.polygonOffsetFactor = -1; out.polygonOffsetUnits = -4;
+  out.colorNode = Fn(() => { const P = positionWorld, N = facing(P), q = attribute('lane', 'vec4'), r = length(P.xz), at = { P, N, v: q.y, s: q.z, half: S.gate.pathHalf };
+    const T = look.look({ ...at, paved: true, end: smoothstep(JOINT + 14, S.flatR - 22, r).mul(0.98).add(0.02) }), D = look.look({ ...at, paved: false }), seam = smoothstep(0.06, 0.02, abs(r.sub(JOINT + 0.6))).mul(0.7), t = T.alpha, d = D.alpha.mul(float(1).sub(t)), all = t.add(d);
+    const alb = T.alb.mul(t).add(D.alb.mul(d)).div(all.max(1e-3)).mul(float(1).sub(seam)), n = TSL.normalize(mix(D.N, T.N, t)); return TSL.vec4(haze(lightOf(alb, P, n), P).add(air(P)), all); })();
+  // the one surface in two draws: every triangle past the joint is the outside's
+  const far = [], home = [], D = shape.drive, rOf = (i) => Math.hypot(D.pos[3 * i], D.pos[3 * i + 2]); for (let i = 0; i < D.idx.length; i += 3) { const t = D.idx.slice(i, i + 3); (t.every((k) => rOf(k) > JOINT) ? far : home).push(...t); }
+  add('drive', { ...D, idx: home }, road); add('path', { ...D, idx: far }, out);
 
   // ---- the kerbs, walls, soffit and fins: the building's board-formed concrete, a little dust on what faces up, damp at the foot ----
   const cast = mat((P, N) => { const c = concrete(uv().x, uv().y), foot = smoothstep(0.5, 0.0, P.y).mul(0.22);

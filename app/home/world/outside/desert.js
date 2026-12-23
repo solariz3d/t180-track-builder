@@ -25,6 +25,7 @@ import * as S from './sizes.js';
 import { scatter, rng, tilesOf } from './scatter.js';
 import { makeShade, drawTiles, drawRoads, roadLift, drawLake, drawRoom, mouthsOf } from './landdraw.js';
 import { ROADS, SUBSTATION } from '../areas/links.js';
+import { openRoads, JOINS, markEnds } from '../hub/roads_joins.js';
 import { AREAS, LAKE, toLocal, outside } from '../areas/plan.js';
 import { loadAreas } from '../areas/index.js';
 import { TODS, skyAt } from './sky.js';
@@ -213,20 +214,11 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const farMat = basic(); farMat.colorNode = Fn(() => { const P = positionWorld, k = landAlb(P, vec3(0, 1, 0), vec2(0, 0), true); return fog(lit(k.alb, vec3(0, 1, 0), P, vec2(1, 1)), P); })();
   { const sh = new THREE.Shape(), H = LAND.HALF - 4; sh.absarc(0, 0, 11000, 0, 2 * Math.PI); sh.holes.push(new THREE.Path([[-H, -H], [-H, H], [H, H], [H, -H]].map((q) => new THREE.Vector2(...q)))); const g = new THREE.ShapeGeometry(sh, 48).rotateX(-Math.PI / 2); geos.push(g); const m = new THREE.Mesh(g, farMat); m.position.y = -1.5; m.renderOrder = -1; m.name = 'desert-ground-far'; ground.add(m); }
 
-  // ---- the roads: packed earth with two paler wheel lines and an edge the sand has broken, or old asphalt, bleached, its edges ragged and sanded over ----
-  const roadMat = basic(); roadMat.positionNode = roadLift();
-  roadMat.colorNode = Fn(() => {
-    const P = positionWorld, Ng = normalize(normalWorld), k = landAlb(P, Ng, vec2(0, 0), true), R = attribute('aRoad', 'vec4'), off = abs(R.x), paved = R.w;
-    const rag = mx_noise_float(vec3(P.xz.mul(0.35), 31)).mul(0.9).add(mx_noise_float(vec3(P.xz.mul(1.9), 33)).mul(0.35)).mul(k.midK), edge = R.z.sub(off).add(rag);
-    TSL.Discard(edge.lessThan(-0.45));
-    const rut = smoothstep(0.75, 0.25, abs(off.sub(1.35).add(mx_noise_float(vec3(R.y.mul(0.03), 1, 1)).mul(0.25)))).mul(smoothstep(700, 160, k.dCam));
-    const dirt = vec3(0.50, 0.315, 0.205).mul(float(1).add(k.mid.mul(1.4)).add(k.grit.mul(0.8))).mul(float(1).add(rut.mul(0.2)));
-    const patch = smoothstep(0.25, 0.32, mx_noise_float(vec3(R.x.mul(0.16), R.y.mul(0.05), 7))).mul(0.16), seal = smoothstep(0.035, 0.0, abs(mx_noise_float(vec3(R.x.mul(0.33), R.y.mul(0.12), 3)))).mul(smoothstep(140, 30, k.dCam)).mul(0.4);
-    const tar = vec3(0.315, 0.27, 0.235).mul(float(1).add(rut.mul(-0.16)).sub(patch).sub(seal).add(k.grit.mul(1.2))), blown = smoothstep(0.5, 0.05, edge.div(R.z)).mul(0.75).add(smoothstep(0.1, 0.5, mx_noise_float(vec3(P.xz.mul(0.045), 12))).mul(0.5)).min(0.92);
-    const alb = mix(k.alb, mix(dirt, mix(tar, k.alb, blown), paved), smoothstep(-0.4, 0.5, edge));
-    return fog(lit(alb, Ng, P), P);
-  })();
-  const roads = drawRoads({ land, roads: ROADS, mat: roadMat }); roads.children.forEach((m) => geos.push(m.geometry)); group.add(roads);
+  // ---- the roads: old tar and packed earth, in the surface every road here has (hub/roads_surface.js). See-through where sand lies on them, so the land shows ----
+  const roadLook = openRoads(), roads = new THREE.Group(); roads.name = 'desert-roads'; group.add(roads); owned.push(roadLook);
+  for (const paved of [false, true]) { const m = basic(); m.positionNode = roadLift(); m.transparent = true; m.depthWrite = false;
+    m.colorNode = Fn(() => { const P = positionWorld, R = attribute('aRoad', 'vec4'), k = roadLook.look({ P, N: normalize(normalWorld), v: R.x, s: R.y, half: R.z, paved, end: smoothstep(5, 0, R.w) }); return TSL.vec4(fog(lit(k.alb, k.N, P), P), k.alpha); })();
+    const some = markEnds(drawRoads({ land, roads: [...ROADS, ...JOINS].filter((r) => (r.kind === 'paved') === paved), mat: m })); some.children.forEach((o) => geos.push(o.geometry)); roads.add(some); }
 
   // ---- water: this sky in it, broken by small ripples that flatten out far off, over its own colour. For the lake here and for the areas' pools and channels ----
   const wave = TSL.time.mul(0.35);
