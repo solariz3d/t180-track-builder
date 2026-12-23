@@ -1,0 +1,11 @@
+{
+  "area": "solarfarm",
+  "caps": {"fileBytes":5000000,"videoBytes":5000000},
+  "files": [
+    {"file":"bits.glb","source":"tools/blender/solarfarm/","licence":"own","author":"T-180"},
+    {"file":"canopy.glb","source":"tools/blender/solarfarm/","licence":"own","author":"T-180"},
+    {"file":"hut.glb","source":"tools/blender/solarfarm/","licence":"own","author":"T-180"},
+    {"file":"tracker.glb","source":"tools/blender/solarfarm/","licence":"own","author":"T-180"},
+    {"file":"yard.glb","source":"tools/blender/solarfarm/","licence":"own","author":"T-180"}
+  ]
+}
