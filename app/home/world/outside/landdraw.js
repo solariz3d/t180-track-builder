@@ -34,15 +34,21 @@ export function makeShade(land, hub = []) {
 }
 
 // ---- the tiles: each drawn with all its points, every second or every fourth, by how far the eye is. All of a tile's versions share its points ----
+export const LAND_ORDER = 0.1;   // the land's place in the order of drawing
 const NEAR_K = [[1, 1500], [2, 3600], [4, Infinity]];   // every k-th point inside this many metres of a 5 m tile; others by the size of their own step
 export function drawTiles({ land, mat, mouthMat, mouths }) {
   const group = new THREE.Group(), idx = NEAR_K.map(([k]) => new THREE.BufferAttribute(LAND.indexFor(k), 1)), geos = [], list = [];
   group.name = 'desert-land';
+  // drawn after the solid things (LAND_ORDER), the land must also yield where the two are equally far: a rock's foot, a wall's base. A tie went to what was
+  // drawn later, which was the solid thing when the land came first; drawn last, the land asks to be strictly nearer, and the picture is as it was
+  for (const m of new Set([mat, mouthMat])) m.depthFunc = THREE.LessDepth;
   for (const t of land.tiles) {
     const m = land.meshOf(t), pos = new THREE.BufferAttribute(m.position, 3), nor = new THREE.BufferAttribute(m.normal, 4, true), cov = new THREE.BufferAttribute(m.cover, 4, true);
     const box = new THREE.Box3(new THREE.Vector3(0, m.lo, 0), new THREE.Vector3(t.size, m.hi, t.size)), ball = box.getBoundingSphere(new THREE.Sphere()), open = mouths.some((o) => o.touches(t));
     const meshes = idx.map((ix, n) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', pos); g.setAttribute('aNor', nor); g.setAttribute('aCover', cov); g.setIndex(ix); g.boundingBox = box; g.boundingSphere = ball; geos.push(g);
-      const o = new THREE.Mesh(g, open ? mouthMat : mat); o.position.set(t.x0, 0, t.z0); o.renderOrder = -1; o.name = `desert-land-${t.x0}_${t.z0}-${n}`; o.visible = false; group.add(o);
+      // drawn after every solid thing that stands on it (those are 0): ground a building hides is then never worked out. What lies on the land is see-through and
+      // comes in the later pass whatever this is; keep it under 0.3, the lowest of those
+      const o = new THREE.Mesh(g, open ? mouthMat : mat); o.position.set(t.x0, 0, t.z0); o.renderOrder = LAND_ORDER; o.name = `desert-land-${t.x0}_${t.z0}-${n}`; o.visible = false; group.add(o);
       // a ray (the stills' and the camera's) reads the heights themselves
       o.raycast = function (ray, hits) { if (!this.visible || ray.ray.direction.y > -0.999) return; const p = ray.ray.origin, x = p.x, z = p.z; if (x < t.x0 || x >= t.x0 + t.size || z < t.z0 || z >= t.z0 + t.size) return; const y = land.at(x, z); if (y <= p.y) hits.push({ distance: p.y - y, point: new THREE.Vector3(x, y, z), object: this }); };
       return o; });
