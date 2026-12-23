@@ -1,6 +1,6 @@
 // app/home/world/kit/index.js: THE KIT every area of the map is made with. README.md here is the page to read; this is the one door.
 //
-//   const kit = await openKit({ renderer, toSun, uniforms, shadeOf })
+//   const kit = await openKit({ renderer, toSun, uniforms, shadeOf, haze })
 //   const S = kit.shadow({ center, radius })                the place's own sun shadow
 //   const shapes = await kit.load('dam/gate.glb')           a file under assets/
 //   scene.add(kit.one(shapes.gate, { at: [x, y, z], yaw, far: shapes.gate_far, farAt: 200, shadow: S, wear: { concrete: { streak: 0.8 } } }))
@@ -18,10 +18,10 @@ export { NAMES, geo, partOf, makeOne, makeFar, makeMany, readShapes };
 
 const ASSETS = new URL('../assets/', import.meta.url), REDRAW = Math.cos(0.15 * Math.PI / 180);   // a shadow is taken again when the sun has moved 0.15 deg
 
-export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null } = {}) {
+export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null, haze = null } = {}) {
   if (!renderer) throw new Error('kit: needs the renderer');
   const get = async (rel, how) => { if (/^[a-z]+:|\.\.|^\//i.test(rel)) throw new Error(`kit: "${rel}" is not a file under assets/`); const r = await fetch(new URL(rel, ASSETS)); if (!r.ok) throw new Error(`kit: ${rel} answered ${r.status}`); return r[how](); };
-  const light = makeLight({ toSun, uniforms, shadeOf }), sheets = makeSurfaces({ base: new URL('kit/', ASSETS), table: await get('kit/surfaces.json', 'json'), light });
+  const light = makeLight({ toSun, uniforms, shadeOf, haze }), sheets = makeSurfaces({ base: new URL('kit/', ASSETS), table: await get('kit/surfaces.json', 'json'), light });
   const files = new Map(), shadows = [], shapes = [], ground = [];
 
   const load = (rel) => { if (!files.has(rel)) files.set(rel, get(rel, 'arrayBuffer').then((b) => readShapes(b, rel)).then((s) => { shapes.push(s); return s; })); return files.get(rel); };
