@@ -17,6 +17,7 @@ import { WIND } from '../../hub/roads_surface.js';
 import { LINE, DASH } from './kept.js';
 import { TOWN_RANKS } from '../../outside/town_line.js';
 import { GOOSE_RANKS } from '../../outside/gooseneck_line.js';
+import { GATE_RANKS } from '../../outside/gates_line.js';
 const { float, vec2, abs, floor, max, mix, smoothstep, fwidth, attribute } = TSL;
 
 export const GIVE = 6, OPEN = 1000;   // m
@@ -31,7 +32,7 @@ export const RANKS = {
   'the hidden canyon': [[0, 1], [250, 1.2], [690, 1.9]], 'canyon, the fork': [[0, 2.9], [110, 2], [230, 2], [360, 2.9]], 'canyon, first loop': [[0, 1.5], [110, 2], [220, 1.5]], 'canyon, second loop': [[0, 1.6], [90, 2.1], [180, 1.6]],
   'the mountain road': [[0, 1], [260, 1], [900, 1.7]], 'lookout, the way back': 1.7, 'to the west climb': [[0, 1.6], [900, 2]], 'the west climb': [[0, 2], [400, 2], [2300, 2.4]], 'to the east climb': [[0, 1], [300, 1.3], [2600, 2]], 'the east climb': [[0, 2], [400, 2], [2300, 2.4]], 'to the dam': [[0, 1], [220, 1], [560, 2]], 'to the nuclear plant': out(1080), 'the west valley': [[0, 1], [300, 1.3], [1900, 1.6]], 'the south loop': [[0, 1], [500, 1.15], [13540, 1.15], [14075, 1]], 'the narrow way': out(1150),
   ...Object.fromEntries([1, 2, 3, 4].map((k) => [`town, side street ${k}`, street(340)])), 'town, west lane': 2, 'town, east lane': 2,
-  ...Object.fromEntries(['station west', 'station town', 'station east', 'motel', 'drive-in'].flatMap((n) => ['first', 'second'].map((k) => [`${n}, ${k} way in`, off(45)]))), ...TOWN_RANKS, ...GOOSE_RANKS,
+  ...Object.fromEntries(['station west', 'station town', 'station east', 'motel', 'drive-in'].flatMap((n) => ['first', 'second'].map((k) => [`${n}, ${k} way in`, off(45)]))), ...TOWN_RANKS, ...GOOSE_RANKS, ...GATE_RANKS,
 };
 const ORDER = Object.keys(RANKS), at = (table, x) => { let i = 1; while (i < table.length - 1 && table[i][0] < x) i++; const [a, u] = table[i - 1], [b, v] = table[i], t = Math.min(1, Math.max(0, (x - a) / (b - a))); return u + (v - u) * t * t * (3 - 2 * t); };
 export function rankOf(name) { const r = RANKS[name]; if (r === undefined) throw new Error(`ranks: ${name} has none`); return typeof r === 'number' ? () => r : (s) => at(r, s); }
@@ -59,7 +60,7 @@ export function rankRoads(group, roads) {
   const about = (name, bed) => { if (known.has(name)) return known.get(name); const road = of.get(name); if (!road) throw new Error(`ranks: ${name} is not among the roads`);
     const rows = bed.rows, order = ORDER.indexOf(name), last = rows[rows.length - 1], lies = (r) => !!road.closed || !RANKS[name] || tar(r.x, r.z, (q) => q.name !== name) < ENDS;
     const every = 4, line = road.wall ? lineOf(rows.filter((_, i) => i % every === 0).map((r) => [r.x, r.z]), road.w / 2 - 1.7) : null;
-    const decks = rows.filter((r) => r.deck).map((r) => r.s), it = { road, order, rank: rankOf(name), long: last.s, on: [lies(rows[0]), lies(last)], line: line && ((i) => { const k = Math.min(line.length - 1, i / every), a = Math.floor(k), b = Math.min(line.length - 1, a + 1); return line[a] + (line[b] - line[a]) * (k - a); }),
+    const decks = rows.filter((r) => r.deck).map((r) => r.s), it = { road, order, rank: rankOf(name), long: last.s, on: [lies(rows[0]), !!road.runsOn || lies(last)], line: line && ((i) => { const k = Math.min(line.length - 1, i / every), a = Math.floor(k), b = Math.min(line.length - 1, a + 1); return line[a] + (line[b] - line[a]) * (k - a); }),
       dry: (s) => { let d = DECK; for (const q of decks) d = Math.min(d, Math.abs(q - s)); return d / DECK; } }; known.set(name, it); return it; };
   for (const o of group.children) {
     // a mouth goes over from the one road's tar to the other's round its corners, and lies on both

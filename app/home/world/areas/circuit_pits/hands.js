@@ -90,8 +90,8 @@ const PLAIN = { asphalt: { colour: [0.066, 0.064, 0.063], dust: 0, relief: 0.45,
   concrete: { tint: [1.3, 1.3, 1.3], streak: 0.1, wear: 0.06, low: [0.25, 0.22], dust: 0.25 }, slab: { as: 'concrete', tint: [1.05, 1.0, 0.92], streak: 0.5, wear: 0.2, low: [0.6, 0.4], dust: 0.35 },
   gravel: { dust: 0.2 }, timber: { tint: [1.15, 1.05, 0.95], wear: 0.1 }, sandstone: { tint: [1.1, 1.15, 1.2], low: [0.3, 0.2] }, steel: { as: 'painted', metal: 0.5, rust: 0.14, tint: [0.72, 0.72, 0.70] }, rusty: { as: 'painted', rust: 0.6, tint: [0.72, 0.66, 0.56] } };
 const FLAT = { asphalt: [0.066, 0.064, 0.063], tar: [0.115, 0.108, 0.10], concrete: [0.42, 0.39, 0.34], slab: [0.36, 0.33, 0.28], gravel: [0.42, 0.26, 0.17], timber: [0.26, 0.2, 0.15], sandstone: [0.5, 0.25, 0.14], steel: [0.36, 0.36, 0.35], rusty: [0.30, 0.2, 0.14], glass: [0.03, 0.04, 0.045], roomglass: [0.03, 0.04, 0.045] };
-// what shines: [colour, power by night]. A coloured light is kept low: much over this and every colour burns to white
-export const SHINES = { tubewhite: [[1, 0.9, 0.72], 2.4], ceiling: [[1, 0.95, 0.86], 5], bulb: [[1, 0.74, 0.42], 8], flood: [[1, 0.96, 0.88], 9], board: [[1, 0.55, 0.08], 2.6], lampred: [[1, 0.06, 0.02], 2], lampgreen: [[0.05, 1, 0.2], 1.6], lampamber: [[1, 0.42, 0.03], 2], screen: [[0.30, 0.45, 0.9], 1.1] };
+// what shines: [colour, power by night, whether it burns by day too]. A coloured light is kept low: much over this and every colour burns to white
+export const SHINES = { tubewhite: [[1, 0.9, 0.72], 2.4], ceiling: [[1, 0.95, 0.86], 5], tunnel: [[1, 0.93, 0.8], 2.6, true], bulb: [[1, 0.74, 0.42], 8], flood: [[1, 0.96, 0.88], 9], board: [[1, 0.55, 0.08], 2.6], lampred: [[1, 0.06, 0.02], 2], lampgreen: [[0.05, 1, 0.2], 1.6], lampamber: [[1, 0.42, 0.03], 2], screen: [[0.30, 0.45, 0.9], 1.1] };
 
 const { Fn, float, vec3, uv, floor, fract, smoothstep, mix, hash, positionWorld, cameraPosition, normalWorld, normalize, reflect, dot, pow } = TSL;
 const basic = (name) => { const m = new THREE.MeshBasicNodeMaterial(); m.name = name; m.setupEnvironment = () => null; return m; };
@@ -114,7 +114,7 @@ export function dress(w, kit, S, { far = false, name = 'circuit', places = null,
   const add = (g, mat) => { const m = stand(g, mat); m.name = `${name}-${mat.name}`; own.push(g); if (!mat.name.startsWith('kit')) own.push(mat); m.userData.noShadow = true; group.add(m); };
   for (const [s, list] of w.of) { if (!list.length) continue;
     if (s.includes('/')) { const [tube, on] = s.split('/'); if (!SHINES[tube] || !PAINT[on]) throw new Error(`circuit: nothing is called "${s}"`); add(merged(list), neonOn(light, shade, SHINES[tube], PAINT[on])); continue; }
-    if (SHINES[s]) { const [c, power] = SHINES[s]; add(merged(list), kit.glow(c, { power })); continue; }
+    if (SHINES[s]) { const [c, power, always] = SHINES[s]; add(merged(list), kit.glow(c, { power, night: !always })); continue; }
     if ((s === 'glass' || s === 'roomglass') && !far) { add(merged(list), glass(light, s === 'glass' ? 1 : 0.55)); continue; }
     const geometry = merged(list.map((g) => (far ? g.clone() : g))); own.push(geometry); if (far) { const c = PAINT[s] || SHINY[s] || FLAT[s]; if (!c) throw new Error(`circuit: nothing is called "${s}"`); paint.push([s, geometry, c]); } else if (PAINT[s]) paint.push([s, geometry, PAINT[s]]); else if (SHINY[s]) shiny.push([s, geometry, SHINY[s]]); else if (PLAIN[s]) plain.push([s, geometry]); else throw new Error(`circuit: nothing is called "${s}"`); }
   for (const [set, look, n] of [[paint, MATT, 'paint'], [shiny, GLOSS, 'gloss']]) if (set.length) group.add(kit.list(listOf({ [n]: { places: spots, tile: 4000 } }), { [n]: { part: partOf(`${name}-${n}`, set.map(([surface, geometry]) => ({ surface, geometry }))), lists, wear: Object.fromEntries(set.map(([s, , colour]) => [s, { ...look, colour }])) } }, { shadow: S || null, ...(far || !cast ? { cast: false } : {}), name: `${name}-${n}` }));

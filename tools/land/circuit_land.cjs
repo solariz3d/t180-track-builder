@@ -18,9 +18,10 @@ const UNDER = (() => { let at = 0, d = 1e9; ROAD.p.forEach(([x, z], i) => { cons
 const within = (a, b) => (_, i) => ROAD.s[i] >= UNDER + a && ROAD.s[i] <= UNDER + b, DIVE = ROAD.p.map(([x, z], i) => [x, z, ROAD.y[i]]).filter(within(-252, 324)).filter((_, i) => i % 6 === 0), EACH = 24;
 // the hill under the slow part, and the low back on the way home: these metres of the lap, where the ground between the bends follows the road's heights and dies away into the floor HILL metres out
 const SOFT = [[850, 4310], [10180, 11620]], HILL = 310;
-// the pits' level place and the lorries' ramp in it, in the pits' own frame (areas/circuit_pits/layout.js PAD, TUNNEL): x the way the cars race, z toward the pits, from the start line. The ramp is dug wider
+// the pits' level place and the lorries' ramp in it, in the pits' own frame (areas/circuit_pits/layout.js PAD, TUNNEL): x the way the cars race, z toward the pits, from the start line. It goes down on the stand's side
+// (in, low), on level under the track, and up into the paddock (foot, z1); what lies over it is built. It is dug wider
 // than it is built: the paving beside it lies over the rest. sink: the ground lies so far under the place's own floors, or from a kilometre off it shimmers through them
-const PAD = { x0: -540, x1: 500, z0: -160, z1: 224, sink: 1.2, ease: 62 }, RAMP = { x: -290, half: 13, z0: 20.4, foot: 27.5, z1: 93.5, deep: 6.5, sink: 0.45 };
+const PAD = { x0: -540, x1: 500, z0: -160, z1: 224, sink: 1.2, ease: 62 }, RAMP = { x: -290, half: 13, in: -88, low: -21.5, foot: 27.5, z1: 93.5, deep: 6.5, sink: 0.45 };
 const PITS = (() => { const l = Math.hypot(START.toward[0] - START.x, START.toward[1] - START.z), t = [(START.toward[0] - START.x) / l, (START.toward[1] - START.z) / l]; return { own: (x, z) => { const a = x - START.x, b = z - START.z; return [a * t[0] + b * t[1], -a * t[1] + b * t[0]]; }, world: (x, z) => [START.x + x * t[0] - z * t[1], START.z + x * t[1] + z * t[0]] }; })();
 const LEDGE = 5.2;   // m from one bed of rock to the next, where they show
 // spines and beds, from the cliff outward: [x, z, height]. No two lie equally far apart, or are equally high or deep. What the road does not reach is higher at the cliff and lower at the lip
@@ -88,10 +89,10 @@ module.exports = ({ noise, ss, mix }) => {
     const c0 = Math.cos(BRIDGE.way * Math.PI / 180), s0 = Math.sin(BRIDGE.way * Math.PI / 180), u = Math.abs((x - BRIDGE.x) * c0 + (z - BRIDGE.z) * s0), v = Math.abs((z - BRIDGE.z) * c0 - (x - BRIDGE.x) * s0); if (v < 34) y = Math.max(y, h - 1.5 * Math.max(0, BRIDGE.ends + 2.5 * noise(x / 16, z / 16) - u) - 60 * ss(13, 34, v));   // no bay eats the ground the bridge's ends lie on
     return Math.max(y, road - 0.45 * Math.max(0, e)); }   // and where the ground lies lower than the road, a bank carries it
   // the lorries' ramp at the pits
-  const ramp = (x, z, h) => { const [a, b] = PITS.own(x, z); return Math.abs(a - RAMP.x) > RAMP.half || b < RAMP.z0 || b > RAMP.z1 ? h : Math.min(h, START.y - RAMP.sink - RAMP.deep * Math.min(1, (RAMP.z1 - b) / (RAMP.z1 - RAMP.foot))); };
+  const ramp = (x, z, h) => { const [a, b] = PITS.own(x, z); return Math.abs(a - RAMP.x) > RAMP.half || b < RAMP.in || b > RAMP.z1 ? h : Math.min(h, START.y - RAMP.sink - RAMP.deep * Math.min(1, (RAMP.z1 - b) / (RAMP.z1 - RAMP.foot), (b - RAMP.in) / (RAMP.low - RAMP.in))); };
   const late = (x, z, h) => { const l = lap(x, z, h, true); return ramp(x, z, dive(x, z, l ? l.y : h)); };
   const EDGES = ROAD.p.flatMap(([x, z], i) => { if (i % 3 || i === LAST || Math.abs(ROAD.s[i] - UNDER) < 330) return []; const a = ROAD.p[Math.max(0, i - 1)], b = ROAD.p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; return [-ROAD.w[i] / 2, -4, 0, 4, ROAD.w[i] / 2, ...(ROAD.crest[i] ? [16.5 * Math.sign(ROAD.lean[i])] : [])].map((v) => [x + nx * v, z + nz * v]); });
-  const DUG = [RAMP.z0, 45, 70, RAMP.z1].flatMap((b) => [-1, 0, 1].map((k) => PITS.world(RAMP.x + k * RAMP.half, b)));
+  const DUG = [RAMP.in, -65, -42, RAMP.low, 3, RAMP.foot, 45, 70, RAMP.z1].flatMap((b) => [-1, 0, 1].map((k) => PITS.world(RAMP.x + k * RAMP.half, b)));
   const CUT = DIVE.filter((_, i) => i % 2 === 0), NEAR = [[-2620, -6500], [-2900, -6500], [-2620, -6720]];   // NEAR: the lip beside the cutting, for the 5 m grid
   return { top, valley, lap, late, LAP, HOLLOWS, CUT, NEAR, RAMP: DUG, EDGES };
 };
