@@ -104,6 +104,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The land's skin works out only the ground that shows:** rock where a face shows, sand where it lies flat, and each scan only as near as it is seen. The picture is the
+  same. `app/home/world/outside/landskin.js`.
 - **Shadows ask less of the graphics card.** Every surface read its shadow nine times for a soft edge; four readings now draw it, and in the hub places no light can reach
   read nothing. `app/home/world/kit/shadow.js`, `hub/sun_shadow.js`, `hub/sun.js`.
 - **The hub's beams of light ask less of the graphics card.** The air's light was gathered in 40 steps for every pixel, also under the roof where none can fall and at hours
