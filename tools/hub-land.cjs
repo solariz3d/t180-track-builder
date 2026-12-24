@@ -216,7 +216,7 @@ say(`the shape: ${N} x ${N}, ${SIDE.length} side canyons`);
 const bend = (q, r) => (q <= 0 ? 0 : q < r ? q * q / (2 * r) : q - r / 2);
 const CLIMB = 3.2, VERGE = 1.6, SINK = 0.15, SHOULDER = 1, ROUND = 1.5, FOOT = 0.2, spans = (R) => NET.BRIDGES.filter((b) => b.road === R.name);   // SINK: the ground lies so far under a road
 // what the limits are, how the rock is made to them, and the mountain's own ground before any road (rock): tools/land/mountain.cjs
-const KIT = { NET, toLocal, outside, HALF, noise, ss, mix, flutes, bend, CLIMB, VERGE, SINK, FOOT, ROUND }, FRONT = require('./land/mountain.cjs')(KIT), ROCK = { 'the west climb': require('./land/westrim.cjs')(KIT) };
+const KIT = { NET, toLocal, outside, HALF, noise, ss, mix, flutes, bend, CLIMB, VERGE, SINK, FOOT, ROUND }, FRONT = require('./land/mountain.cjs')(KIT), ROCK = { 'the west climb': require('./land/westrim.cjs')(KIT), 'the east climb': require('./land/eastrim.cjs')(KIT) };
 // each road with a wall has its limits and its rock from its own wall's kit: the west climb's is tools/land/westrim.cjs, any other's the front mesa's
 const HILL = NET.ROADS.filter((R) => R.wall === true), WALLED = NET.ROADS.filter((R) => R.wall), wallsAt = (step) => HILL.map((R) => { const kit = ROCK[R.name] || FRONT, lim = kit.wallRoad(R, step); lim.onWall = kit.onWall; lim.rock = kit.rock; return lim; });   // a road that lies in another's rock is cut with that one
 const wall5 = wallsAt(() => 2.5), firstSoft = Float32Array.from(soft);

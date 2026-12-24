@@ -9,9 +9,10 @@
 //   westrim(kit) -> { wallRoad, onWall }   as stack.cjs gives them; kit is what hub-land.cjs hands that one
 const BACK = 2, FACE = [3, 3], KEEP = 3;   // up to 1 across; m; m under the fall's own height that ground may stand and still be left alone
 const OVER = [1.5, 14, 9];   // over a cut the loose rock lies back at 1.5 up to 1 for 14 m; past that only what stands steeper than 9 up to 1 is touched, so the canyon's own cliffs stay
-module.exports = function westrim(kit) {
+// fall: the name under which outside/network.js gives the fall's height, for another road on another fall (tools/land/eastrim.cjs)
+module.exports = function westrim(kit, fall = 'rockfallAt') {
   const { NET, noise } = kit, rock = require('./stack.cjs')({ ...kit, CLIMB: BACK, SITE: { up: [1, 0], face: FACE, over: OVER } });
-  const fallen = (x, z, h) => { const t = NET.rockfallAt(x, z); if (h >= t - KEEP) return h;
+  const fallen = (x, z, h) => { const t = NET[fall](x, z); if (h >= t - KEEP) return h;
     return t + 1.5 * noise(x / 11, z / 11 + 7) + 0.8 * noise(x / 4.5 + 3, z / 4.5) + 6 * Math.max(0, noise(x / 23 + 4, z / 23) - 0.5); };
   return { wallRoad: rock.wallRoad, onWall: (lim, x, z, h) => rock.onWall(lim, x, z, fallen(x, z, h)) };
 };

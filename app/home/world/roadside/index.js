@@ -34,7 +34,7 @@ import * as Signs from './signs.js';
 import * as Broken from './broken.js';
 const { Fn, float, vec3, vec4, attribute, positionLocal, positionWorld, cameraPosition, modelWorldMatrix, normalWorld, normalize, length, smoothstep } = TSL;
 
-export const TILE = 960, SECTOR = 5760, PATCH = 240, CLOSE = 60, LIT = 320;   // m: PATCH, the squares of small things nobody sees past CLOSE: drain holes, grates; LIT, those of the light on the ground, which lies in the land's own fine triangles
+export const TILE = 960, SECTOR = 5760, FEW = 400, PATCH = 240, CLOSE = 60, LIT = 320;   // m: FEW, triangles: a sector with fewer from afar is drawn with the one beside it; PATCH, the squares of small things nobody sees past CLOSE: drain holes, grates; LIT, those of the light on the ground, which lies in the land's own fine triangles
 // m from a square's own things: where near gives way to far, or to nothing; and where the far ones go too
 export const NEAR = { steel: 200, lens: 200, stone: 400, concrete: 400, land: 400, net: 150, sheet: 200, light: Glow.SPILL.far, shade: BridgeShade.SEEN }, GONE = { sheet: Signs.FAR.sign.gone };
 const POWER = 2.6, POLE = 0.5, ORDER = { land: LAND_ORDER, light: 0.4, shade: 0.9 }, NIGHTLY = ['light'];   // the lamps' strength; how much darker a pole is than a rail
@@ -121,8 +121,11 @@ export function* standing({ bags, halos }, mats) {
   for (const b of [...bags].sort((p, q) => p.key - q.key)) {
     const close = b.level === 'close', k = `${b.mat} ${close ? 'close ' : ''}${b.key}`, m = yield* joining(b.list); if (!squares.has(k)) squares.set(k, { mat: b.mat, most: close ? CLOSE : NEAR[b.mat], box: new THREE.Box3(), near: null, far: null, at: '' }); const q = squares.get(k);
     if (b.level !== 'far') { q.near = mesh(yield* geometry(m), b.mat, `${k} near`); q.near.visible = false; q.box.union(q.near.geometry.boundingBox); }
-    else { const side = SECTOR / TILE, s = `${b.mat} ${Math.floor((Math.floor(b.key / 1024) - 512) / side + 0.5)} ${Math.floor((b.key % 1024 - 512) / side + 0.5)}`; if (!sectors.has(s)) sectors.set(s, { mat: b.mat, name: s, list: [], squares: [] }); const S = sectors.get(s); S.list.push(m); S.squares.push(q); q.box.union(new THREE.Box3().setFromArray(m.position)); }
+    else { const side = SECTOR / TILE, at = [Math.floor((Math.floor(b.key / 1024) - 512) / side + 0.5), Math.floor((b.key % 1024 - 512) / side + 0.5)], s = `${b.mat} ${at.join(' ')}`; if (!sectors.has(s)) sectors.set(s, { mat: b.mat, name: s, at, size: 0, list: [], squares: [] }); const S = sectors.get(s); S.size += m.index.length / 3; S.list.push(m); S.squares.push(q); q.box.union(new THREE.Box3().setFromArray(m.position)); }
   }
+  // a draw for a handful of triangles costs as much as one for thousands: a sector with few is joined to the largest beside it that has more
+  for (const S of [...sectors.values()].sort((a, b) => a.size - b.size)) { if (S.size >= FEW) break; let to = null; for (const o of sectors.values()) if (o !== S && o.mat === S.mat && o.size >= S.size && Math.max(Math.abs(o.at[0] - S.at[0]), Math.abs(o.at[1] - S.at[1])) <= 1 && (!to || o.size > to.size)) to = o;
+    if (to) { to.list.push(...S.list); to.squares.push(...S.squares); to.size += S.size; sectors.delete(S.name); } }
   for (const S of sectors.values()) { S.mesh = mesh(yield* geometry(yield* joining(S.list)), S.mat, `${S.name} far`); S.mesh.visible = false; const all = S.mesh.geometry.index.array.slice(); let o = 0; S.squares.forEach((q, i) => { q.far = { of: S, index: all.subarray(o, o += S.list[i].index.length) }; q.listed = true; }); S.stale = true; delete S.list; }
   const h = Glow.halos(halos), glow = halos.length ? mesh(yield* geometry({ position: h.position, corner: h.corner, power: h.power, index: h.index }), 'halo', 'glow') : null; if (glow) { glow.frustumCulled = false; glow.renderOrder = 5; }
 

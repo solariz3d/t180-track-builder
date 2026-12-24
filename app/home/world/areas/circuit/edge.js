@@ -2,7 +2,7 @@
 // that goes straight on needs, or as much as the land gives; gravel in the deep rooms; tyres where a car would meet the wall at more than a glancing angle; braking boards, marshal posts, a service road.
 // Sums only, no three: beside.js draws what comes out and node reads it for the checks. The line is outside/circuit_line.js's. The ground is asked for and never changed.
 //
-//   await edgeOf(Q, at, rest) -> { blocks, rails, tyres, boards, posts, beds, service, footprints, room, why, speed }
+//   await edgeOf(Q, at, rest) -> { blocks, rails, tyres, boards, posts, beds, service, gates, aprons, footprints, room, why, speed }
 //     Q        the lap as layCircuit(layRoad) lays it        at(x, z)  the land's height        rest()  awaited inside every loop: it hands the frame back
 //     blocks, rails    [{ x, y, z, yaw, rise }]   4 m of concrete wall, 4 m of three-rail guardrail: places as kit.many takes them
 //     tyres            the same: a 2 m pack of stacks standing just before the wall
@@ -10,6 +10,8 @@
 //     posts            [{ x, y, z, yaw }]         a marshal post behind the wall
 //     beds, service    [{ cols, rows, pos }]      gravel beds and the service road as sheets on the land: point (r, c) at pos[(r * cols + c) * 3], columns from the track side outward.
 //                                                 The triangle (r, c), (r, c + 1), (r + 1, c) faces up in every sheet: on the lap's left the rows run against the lap
+//     gates            [{ x, y, z, yaw }]         the two leaves of the gate in the guardrail where a road comes in (outside/gates_line.js GATE), each at its end of the wall, standing open
+//     aprons           as beds                    the paving from the tar to where that road ends
 //     footprints       [{ x, z, r }]              the beds, for the desert to keep its bushes off
 //     room             [left, right]: metres from the tar's edge to the wall at every point of the lap, NaN where no wall stands
 //     why              [left, right]: what ended the room there. 0 it is as deep as wanted, 1 the ground falls away, 2 rock, 3 the top of a bank of earth
@@ -20,6 +22,7 @@
 // THE ROOM. From every other point of the lap a car goes straight on at the speed it has there. Where it leaves the tar at more than a glance it needs ground until it is slow enough to meet a wall; the
 // deepest of those ways is the room wanted, no deeper than the bend's kind allows. The land then has its say: the room ends where the ground falls away, at rock, or on top of a bank.
 import { tarAt } from '../../outside/circuit_line.js';
+import { GATE } from '../../outside/gates_line.js';
 
 export const SIZES = { piece: 4, pack: 2, verge: 6, tight: 3.2, bed: { from: 4, back: 3, room: 13 }, post: 240, road: { off: 5, half: 2, each: 6, least: 120 } };   // m
 const LAT = 17, BRAKE = 13, PUSH = 6, TOP = 82;   // as ribbon.js drives it: m/s2 in a bend, braking, pulling away; m/s at most
@@ -86,6 +89,15 @@ export async function edgeOf(Q, at, rest = async () => {}) {
   for (const D of room) { const low = D.map((d, i) => (fin(d) ? Math.min(d, ...[-2, -1, 1, 2].map((q) => D[I(i + q)]).filter(fin)) : d));
     for (let t = 0; t < 2; t++) { for (let i = 0; i < n; i++) { const a = low[I(i - 1)]; if (fin(low[i]) && fin(a)) low[i] = Math.min(low[i], a + FLARE * step(i - 1)); } for (let i = n - 1; i >= 0; i--) { const b = low[I(i + 1)]; if (fin(low[i]) && fin(b)) low[i] = Math.min(low[i], b + FLARE * step(i)); } }
     D.set(low); }
+  // THE GATE: no wall at the one point of the lap where the back road comes in, so the wall ends a piece short of it on each side, and with it the tyres and the gravel
+  const gateAt = (() => { let k = 0, d = 1e9; for (let i = 0; i < n; i++) { const e = Math.hypot(P[i][0] - GATE.at[0], P[i][1] - GATE.at[1]); if (e < d) { d = e; k = i; } } return d < 4 ? k : -1; })(), gateSide = GATE.side > 0 ? 1 : 0, gates = [], aprons = [];
+  if (gateAt >= 0) { const D = room[gateSide], g = GATE.side, i = gateAt, h = half(i); D[i] = NaN;
+    for (const q of [-1, 1]) { const k = I(i + q); if (fin(D[k])) { const [x, z] = out(k, g * (half(k) + D[k])); gates.push({ x, y: at(x, z), z, yaw: yawOf(i, g) }); } }
+    // the paving: as wide as the road at the wall, and wider toward the tar, so a car turns on to it without leaving it; from the tar's own height to the road's
+    const cols = 8, rows = 9, pos = new Float32Array(cols * rows * 3), up = (Q.y[I(i + 1)] - Q.y[I(i - 1)]) / (step(i) + step(i - 1)), [ex, ez] = out(i, g * (h + GATE.out)), far = at(ex, ez) + 0.15;
+    for (let c = 0; c < cols; c++) { const d = GATE.out * c / (cols - 1), wide = GATE.half + 5.5 * Math.max(0, 1 - d / 11) ** 2, t = d / GATE.out, k = t * t * (3 - 2 * t);
+      for (let r = 0; r < rows; r++) { const u = g * wide * (2 * r / (rows - 1) - 1), [x, z] = out(i, g * (h + d)), px = x + T[i][0] * u, pz = z + T[i][1] * u; pos.set([px, (tarAt(Q, i, g * h) + up * u) * (1 - k) + far * k - 0.03, pz], (r * cols + c) * 3); } }
+    aprons.push({ cols, rows, pos }); }
   await rest();
 
   // THE WALL, in pieces of 4 m: guardrail, and concrete where it stands right at the tar for some way
@@ -107,7 +119,7 @@ export async function edgeOf(Q, at, rest = async () => {}) {
 
   // GRAVEL in the deep rooms, from a verge's width off the kerb to a walking strip before the wall; none on a bank
   const beds = [], footprints = [];
-  for (const side of [0, 1]) { const g = side ? 1 : -1, D = room[side], B = S.bed, deep = (i) => fin(D[i]) && D[i] >= B.room && why[side][i] !== 3;
+  for (const side of [0, 1]) { const g = side ? 1 : -1, D = room[side], B = S.bed, deep = (i) => fin(D[i]) && D[i] >= B.room && why[side][i] !== 3 && !(side === gateSide && gateAt >= 0 && Math.abs(i - gateAt) < 2);
     if (!D.some((_, i) => deep(i))) continue; for (const [a, b] of runs(n, deep)) { if (b - a < 4) continue; const ix = []; for (let q = a; q <= b; q += 2) ix.push(I(q)); if (ix[ix.length - 1] !== I(b)) ix.push(I(b)); if (g < 0) ix.reverse();
       const wide = Math.max(...ix.map((i) => D[i])) - B.from - B.back, cols = Math.min(15, Math.max(3, Math.ceil(wide / 6) + 1)), pos = new Float32Array(ix.length * cols * 3); let put = null;
       ix.forEach((i, r) => { const w = D[i] - B.from - B.back; for (let c = 0; c < cols; c++) { const [x, z] = out(i, g * (half(i) + B.from + w * c / (cols - 1))); pos.set([x, at(x, z), z], (r * cols + c) * 3); }
@@ -145,5 +157,5 @@ export async function edgeOf(Q, at, rest = async () => {}) {
       service.push({ cols: 3, rows: mid.length, pos }); }
     await rest(); }
 
-  return { blocks, rails, tyres, boards, posts, beds, service, footprints, room, why, speed: v };
+  return { blocks, rails, tyres, boards, posts, beds, service, gates, aprons, footprints, room, why, speed: v };
 }

@@ -24,9 +24,11 @@ export const STAND = { x0: -100, x1: 80, z0: -21.5, z1: -39.5, rows: 22, first: 
 export const WALK = { z0: -39.5, z1: -69.5 }, FOOD = { z0: -69.5, z1: -79.5 }, PLAZA = { z0: -79.5, z1: -142.5, x0: -180, x1: 160 };
 export const BRIDGE = { x: 150, z0: -24, z1: 34, clear: 6, deck: 5.5 };   // the footbridge over track and pit exit, stairs at both ends
 export const PADDOCK = { x0: -420, x1: 200, apron: [51.5, 63.5], lorries: [63.5, 83.5], road: [83.5, 93.5], awnings: [93.5, 113.5], road2: [113.5, 121.5], sheds: [121.5, 141.5], paved: 125.5, gravel: 211.5, fence: 219.5 };
-export const MEDICAL = { x: -330, z: 104, w: 25, d: 15 }, HELIPAD = { x: -374, z: 104, r: 12.5 }, TUNNEL = { x: -290, z0: 27.5, z1: 93.5, w: 11, clear: 5, deep: 6.5 }, FUEL = { x: -395, z: 160 }, SCREEN = { x: -40, z: 205, w: 26, h: 9 };
-// TUNNEL: the lorries' way in under the track. Its ramp runs down from the paddock's road at z1 to a mouth under the pit lane at z0, `deep` under the floor there; the
-// land has to be dug for it (a ramp w + 1 wide between those two lines), or the level ground fills it.
+export const MEDICAL = { x: -330, z: 104, w: 25, d: 15 }, HELIPAD = { x: -374, z: 104, r: 12.5 }, TUNNEL = { x: -290, in: -88, low: -21.5, z0: 27.5, z1: 93.5, w: 11, clear: 5, deep: 6.5 }, FUEL = { x: -395, z: 160 }, SCREEN = { x: -40, z: 205, w: 26, h: 9 };
+// TUNNEL: the way in under the track, open from end to end. On the stand's side a ramp goes down from `in` to a mouth at `low`, `deep` under the floor there; it runs level under the front walk, the
+// track and the pit lane to z0, and up to the paddock's road at z1. The land has to be dug for it (w + 1 wide from `in` to z1: tools/land/circuit_land.cjs RAMP), or the level ground fills it.
+// WAYS: the floors that lead in from the south loop's roads (outside/gates_line.js), which end on the pad's edge at z = PAD.z0: the lane along the front joins the main gate, both car parks and the tunnel
+export const WAYS = { gate: 0, half: 5, lane: [-156, -148], x1: 330, court: 36, hut: -120 };
 // the level ground the whole place needs, for whoever shapes the land: this frame's rectangle, its top at the plan row's y
 export const PAD = { x0: -540, x1: 500, z0: -160, z1: 224 };
 // how far off the full version comes in, and what the place's own shadow covers

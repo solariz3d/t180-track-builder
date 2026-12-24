@@ -7,6 +7,7 @@
 //   SHAPES.board(m, lite, n)     a braking board, 1.0 x 0.7 with its foot 0.8 up on two legs, and n on it in bars (BOARDS: 300, 200, 100, 50)
 //   SHAPES.post(m, lite)         a marshal post: a deck of 3 x 2 under a roof on four legs, open toward the track, an orange panel on its front rail, a blank number board under the eave,
 //                                and a light panel on a pole beside it, facing the track
+//   SHAPES.gate(m, lite)         one leaf of the gate in the guardrail, its post at the origin, standing open: it reaches 3.9 m away from the track
 //   m: a Mesher (../aqueduct/mesh.js). lite: the same outline in a few faces and one surface, for afar
 //
 // THE FRAME of every one: the origin is the middle of its foot, on the ground; +x runs along the wall; the face at -z is the one seen from the track (a board's: by the car coming toward it).
@@ -61,6 +62,15 @@ export const SHAPES = {
     const BAR = { a: [0, h - s, w, h], b: [w - s, h / 2, w, h], c: [w - s, 0, w, h / 2], d: [0, 0, w, s], e: [0, 0, s, h / 2], f: [0, h / 2, s, h], g: [0, (h - s) / 2, w, (h + s) / 2] }, LIT = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 5: 'afgcd' };
     [...text].forEach((ch, i) => { if (!LIT[ch]) throw new Error(`a braking board cannot show ${n}: it has no bars for "${ch}"`); const u = -all / 2 + i * (w + gap), v = mid - h / 2;
       for (const k of LIT[ch]) { const [u0, v0, u1, v1] = BAR[k]; m.quad('black', [-(u + u0), v + v0, z], [-(u + u1), v + v0, z], [-(u + u1), v + v1, z], [-(u + u0), v + v1, z]); } });
+  },
+
+  gate(m, lite = false) {
+    const L = 3.9;
+    m.box('orange', [0, (1.5 - DOWN) / 2, 0.05], [0.16, 1.5 + DOWN, 0.16], { skip: 'b' });
+    if (lite) { m.box('zinc', [0, 0.75, L / 2], [0.05, 0.8, L]); return; }
+    for (const y of [0.35, 0.75, 1.15]) m.box('zinc', [0, y, L / 2 + 0.13], [0.06, 0.08, L]);
+    for (let i = 0; i <= 6; i++) m.box('zinc', [0, 0.75, 0.16 + i * (L - 0.06) / 6], [0.045, 0.82, 0.045]);
+    m.box('orange', [0, 0.75, L * 0.55], [0.07, 0.3, 0.9]);
   },
 
   post(m, lite = false) {
