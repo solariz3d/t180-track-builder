@@ -23,8 +23,9 @@
 // deepest of those ways is the room wanted, no deeper than the bend's kind allows. The land then has its say: the room ends where the ground falls away, at rock, or on top of a bank.
 import { tarAt } from '../../outside/circuit_line.js';
 import { GATE } from '../../outside/gates_line.js';
+import { needleOf, WALL as PARAPET, BARE as ARCH } from '../circuit_needle/shape.js';
 
-export const SIZES = { piece: 4, pack: 2, verge: 6, tight: 3.2, bed: { from: 4, back: 3, room: 13 }, post: 240, road: { off: 5, half: 2, each: 6, least: 120 } };   // m
+export const SIZES = { piece: 4, pack: 2, verge: 6, tight: 3.2, drop: 5, bed: { from: 4, back: 3, room: 13 }, post: 240, road: { off: 5, half: 2, each: 6, least: 120 } };   // m
 const LAT = 17, BRAKE = 13, PUSH = 6, TOP = 82;   // as ribbon.js drives it: m/s2 in a bend, braking, pulling away; m/s at most
 const SLOW = 6.9, COAST = 4, HIT = 60 / 3.6, HARD = 80 / 3.6;   // m/s2 lost off the tar (0.7 g), and on it by a car going straight on; a wall may be met at 60 km/h, and from 80 it wants tyres
 const FAR = 460, BARE = 12, FLARE = 0.4, LOSE = 12, COS6 = Math.cos(6 * Math.PI / 180), COS20 = Math.cos(20 * Math.PI / 180), fin = Number.isFinite;
@@ -44,6 +45,8 @@ export async function edgeOf(Q, at, rest = async () => {}) {
   const T = Array.from({ length: n }, (_, i) => { const a = P[I(i - 1)], b = P[I(i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; });
   const out = (i, v) => [P[i][0] - T[i][1] * v, P[i][1] + T[i][0] * v], gone = (i, k) => { const d = Q.s[k] - Q.s[i]; return d < 0 ? d + all : d; };   // out: v metres to the right of the middle. gone: metres of the lap from i on to k
   const bare = (i) => { const s = Q.s[i]; return Q.pits.some(([a, b]) => s >= a && s <= b) || (s > Q.deck.from - BARE && s < Q.deck.to + BARE); };   // the pits' own place, and the bridge: nothing of this stands there
+  // the stone arch: the ground is a road's height and more below it, and it carries a parapet of its own. Its walls go on where the parapet ends, so the room there is the parapet's
+  const needle = needleOf(Q), arch = (i) => !!needle && Math.abs(Q.s[i] - Q.s[needle.up]) < ARCH;
   const pointAt = (m) => I(Math.round(m / all * n)), yawOf = (i, g) => (g > 0 ? Math.atan2(-T[i][1], T[i][0]) : Math.atan2(T[i][1], -T[i][0]));
 
   // how fast a quick car is: what the bend allows, no faster than it can still brake for what comes, no faster than it can have got
@@ -73,10 +76,15 @@ export async function edgeOf(Q, at, rest = async () => {}) {
 
   // WHAT THE LAND GIVES: from the kerb outward in steps of 3 m, as long as the ground is a place to drive on
   const reach = [new Float64Array(n), new Float64Array(n)], why = [new Uint8Array(n), new Uint8Array(n)];
-  for (let i = 0; i < n; i++) { if (i % 96 === 0) await rest(); if (bare(i)) continue;
-    for (const side of [0, 1]) { const g = side ? 1 : -1, h = half(i), e = tarAt(Q, i, g * h), far = Math.min(want[side][i], Math.max(0, lim[side][i])) + 3; let good = 0, was = e, last = 0, top = -1e9, topAt = 0, cause = 0;
+  for (let i = 0; i < n; i++) { if (i % 96 === 0) await rest(); if (bare(i) || arch(i)) continue;
+    for (const side of [0, 1]) { const g = side ? 1 : -1, h = half(i), e = tarAt(Q, i, g * h);
+      // outside a banked bend the earth goes up to a crest and down behind it: the wall stands on the crest, however steep the way up
+      if (Q.crest && Q.crest[i] > 0.6 && Math.sign(Q.lean[i]) === g) { let top = -1e9, topAt = 0, behind = 1e9; for (let d = 6; d <= 33; d += 1.5) { const y = at(...out(i, g * (h + d))); if (y > top) { top = y; topAt = d; behind = 1e9; } else behind = Math.min(behind, y); }
+        if (top > e + 0.5 && top < e + Q.crest[i] + 1.5 && behind < top - 0.25) { reach[side][i] = topAt; why[side][i] = 3; continue; } }
+      const low = Math.sign(Q.lean[i]) === -g ? Math.min(0.5, 2 * Math.abs(Q.lean[i])) : 0;   // on the low side of a bank the ground lies a step under the tar: that is no lip
+      const far = Math.min(want[side][i], Math.max(0, lim[side][i])) + 3; let good = 0, was = e, last = 0, top = -1e9, topAt = 0, cause = 0;
       for (let d = 1.5; ; d = d < 3 ? 3 : d + 3) { const [x, z] = out(i, g * (h + d)), y = at(x, z);
-        if (y < e - 0.45 - 0.06 * d) { cause = 1; break; }                                   // it falls away: a fill's side, a lip
+        if (y < e - 0.45 - low - 0.06 * d) { cause = 1; break; }                                   // it falls away: a fill's side, a lip
         if ((y - was) / (d - last) > 0.45 && y > e + 0.6) { cause = 2; break; }              // rock, or a cutting's side
         if (y > top) { top = y; topAt = d; } else if (top > e + 0.5 && y < top - 0.25) { cause = 3; good = topAt; break; }   // over the top of a bank: the wall stands on it
         good = d; was = y; last = d; if (d >= far) break; }
@@ -84,11 +92,11 @@ export async function edgeOf(Q, at, rest = async () => {}) {
 
   // THE ROOM: the least of what is wanted, what another leg leaves and what the land gives; then no narrower than its neighbours' and opening no faster than FLARE
   // On the inside of a bend the room ends well short of the bend's own middle: past it a wall's line and a bed's rows would cross themselves
-  const room = [0, 1].map((side) => Float64Array.from({ length: n }, (_, i) => { if (bare(i)) return NaN; const r = reach[side][i], c = why[side][i], turn = Q.bend[i] * (side ? 1 : -1), inner = turn > 1e-4 ? Math.max(1.6, 0.8 / turn - half(i)) : 1e9; if (c === 2 && r < 2.2) return NaN; if (c === 3) return Math.min(r, inner, Math.max(0, lim[side][i]));
+  const room = [0, 1].map((side) => Float64Array.from({ length: n }, (_, i) => { if (bare(i)) return NaN; if (arch(i)) return PARAPET - half(i); const r = reach[side][i], c = why[side][i], turn = Q.bend[i] * (side ? 1 : -1), inner = turn > 1e-4 ? Math.max(1.6, 0.8 / turn - half(i)) : 1e9; if (c === 2 && r < 2.2) return NaN; if (c === 3) return Math.min(r, inner, Math.max(0, lim[side][i]));
     const d = Math.min(want[side][i], lim[side][i], inner, c ? r - 0.6 : r); return d < 1.6 ? (c === 1 && lim[side][i] > 1.6 ? 1.6 : NaN) : d; }));
   for (const D of room) { const low = D.map((d, i) => (fin(d) ? Math.min(d, ...[-2, -1, 1, 2].map((q) => D[I(i + q)]).filter(fin)) : d));
     for (let t = 0; t < 2; t++) { for (let i = 0; i < n; i++) { const a = low[I(i - 1)]; if (fin(low[i]) && fin(a)) low[i] = Math.min(low[i], a + FLARE * step(i - 1)); } for (let i = n - 1; i >= 0; i--) { const b = low[I(i + 1)]; if (fin(low[i]) && fin(b)) low[i] = Math.min(low[i], b + FLARE * step(i)); } }
-    D.set(low); }
+    D.set(low.map((d, i) => (arch(i) ? NaN : d))); }
   // THE GATE: no wall at the one point of the lap where the back road comes in, so the wall ends a piece short of it on each side, and with it the tyres and the gravel
   const gateAt = (() => { let k = 0, d = 1e9; for (let i = 0; i < n; i++) { const e = Math.hypot(P[i][0] - GATE.at[0], P[i][1] - GATE.at[1]); if (e < d) { d = e; k = i; } } return d < 4 ? k : -1; })(), gateSide = GATE.side > 0 ? 1 : 0, gates = [], aprons = [];
   if (gateAt >= 0) { const D = room[gateSide], g = GATE.side, i = gateAt, h = half(i); D[i] = NaN;
@@ -100,10 +108,16 @@ export async function edgeOf(Q, at, rest = async () => {}) {
     aprons.push({ cols, rows, pos }); }
   await rest();
 
-  // THE WALL, in pieces of 4 m: guardrail, and concrete where it stands right at the tar for some way
+  // THE WALL, in pieces of 4 m: guardrail, and concrete where it stands right at the tar for some way, and round the Needle where the ground falls away behind it, as on the arch
+  const atNeedle = (i) => !!needle && i >= needle.from && i <= needle.to;
   const blocks = [], rails = [];
   for (const side of [0, 1]) { const g = side ? 1 : -1, D = room[side]; for (const [a, b] of runs(n, (i) => fin(D[i]))) { const pts = []; for (let q = a; q <= b; q++) { const i = I(q), [x, z] = out(i, g * (half(i) + D[i])); pts.push([x, z, at(x, z)]); }
-    const pieces = walked(pts, S.piece), m = pieces.length; if (m < 3) continue; const tight = pieces.map((_, q) => D[I(a + Math.round((q + 0.5) / m * (b - a)))] <= S.tight);
+    // up to the very end of the arch's parapet, which lies between two points of the lap
+    const meet = (i, q) => { const k = I(i + q); if (!arch(k)) return null; const t = (Math.abs(Q.s[i] - Q.s[needle.up]) - ARCH) / Math.abs(Q.s[k] - Q.s[i]), [x0, z0] = out(i, g * PARAPET), [x1, z1] = out(k, g * PARAPET), x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t; return [x, z, at(x, z)]; };
+    const first = meet(I(a), -1), end = meet(I(b), 1); if (first) pts.unshift(first); if (end) pts.push(end);
+    const pieces = walked(pts, S.piece), m = pieces.length; if (m < 3) continue;
+    const tight = pieces.map((_, q) => { const i = I(a + Math.round((q + 0.5) / m * (b - a))); return D[i] <= S.tight || (atNeedle(i) && [0, 4, 10].some((d) => { const [x, z] = out(i, g * (half(i) + D[i])), [fx, fz] = out(i, g * (half(i) + D[i] + d)); return at(fx, fz) < at(x, z) - S.drop; })); });
+    for (let q = 1; q < m; q++) if (!tight[q] && tight[q - 1]) { let e = q; while (e < m && !tight[e]) e++; if (e < m && e - q < 8) for (let k = q; k < e; k++) tight[k] = true; }
     for (let q = 0; q < m; q++) { if (!tight[q]) continue; let e = q; while (e + 1 < m && tight[e + 1]) e++; if (e - q < 5) for (let k = q; k <= e; k++) tight[k] = false; q = e; }
     pieces.forEach((piece, q) => (tight[q] ? blocks : rails).push(stand(piece, g))); await rest(); } }
 
@@ -130,7 +144,7 @@ export async function edgeOf(Q, at, rest = async () => {}) {
   const boards = [];
   for (let i = 0; i < n; i++) { if (!(v[I(i - 1)] > v[i] && v[I(i + 1)] >= v[i])) continue; let a = i; while (gone(a, i) < 700 && v[I(a - 1)] > v[a]) a = I(a - 1); if (v[a] - v[i] < LOSE) continue;
     let c = i; while (c !== a && Math.abs(Q.bend[c]) > 1 / 500) c = I(c - 1); const g = -Math.sign(Q.bend[i]) || 1, side = g > 0 ? 1 : 0, zone = gone(a, c);
-    for (const m of [300, 200, 100, 50]) { if (m > 100 && m > 1.5 * zone + 60) continue; const k = pointAt(Q.s[c] - m); if (bare(k)) continue; const D = room[side][k], d = fin(D) ? Math.min(2.4, Math.max(0.9, D - 0.9)) : 2.4, [x, z] = out(k, g * (half(k) + d)); boards.push({ x, y: at(x, z), z, yaw: Math.atan2(T[k][0], T[k][1]), n: m }); } }
+    for (const m of [300, 200, 100, 50]) { if (m > 100 && m > 1.5 * zone + 60) continue; const k = pointAt(Q.s[c] - m); if (bare(k)) continue; const D = arch(k) ? PARAPET - half(k) : room[side][k], d = fin(D) ? Math.min(2.4, Math.max(0.9, D - 0.9)) : 2.4, [x, z] = out(k, g * (half(k) + d)); boards.push({ x, y: arch(k) ? tarAt(Q, k, g * half(k)) - 0.3 : at(x, z), z, yaw: Math.atan2(T[k][0], T[k][1]), n: m }); } }
 
   // MARSHAL POSTS, one every S.post metres or a little off it: behind the wall on the inside of a bend, where no car goes off, else on the lap's right
   const posts = [];
