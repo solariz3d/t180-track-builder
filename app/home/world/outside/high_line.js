@@ -1,11 +1,13 @@
 // app/home/world/outside/high_line.js: THE KIT FOR A ROAD HIGH IN THE ROCK, and where the roads of the north-east heights meet. A road gives its corners, its heights and
 // what the rock does beside it (spur_line.js, north_line.js, northfoot_line.js); this lays it, and tools/land/highrock.cjs makes the rock to it. Pure, no imports.
 //
-//   highLine({ via, hold?, wide?, fan? }, { curve, even, runs }) -> { p, y, bend, s, fan, top, hold, turn }     a number for each point, as stackLine gives them (stack_line.js)
+//   highLine({ via, hold?, wide?, fan?, joins? }, { curve, even, runs }) -> { p, y, bend, s, fan, top, hold, turn }     a number for each point, as stackLine gives them (stack_line.js)
 //     via      [[x, z], [x, z, y], ...]: the places the road goes through, in order, and its height at those where a hand has chosen one (the first and the last at least).
 //              Between two heights it climbs evenly, but in a tight bend only EASY as much
 //     hold, wide, fan    [[k, v], ...], k the number of a place in via, straight between two, or one number for the road. hold: 1 the rock under the road is held upright, 0 it
 //              lies as a spill (left out: 1); wide: 1 a hairpin's extra bed, more a place to stop (a bend under 40 m of radius has 1 by itself); fan: 1 where it comes over open ground
+//     joins    [{ road, end, bed? }]: where it meets another of these roads, end 0 its first point or 1 its last: over its last `bed` metres (left out: BED) it lies at that road's own height, for the ground there is
+//              that road's bed, and what it is off by there it takes up over JOIN
 //   uTurn(from, to, way?)   the points of a half circle from one place to another, without those two: a hairpin. way: 1 it bulges to the right of from -> to, else -1
 //   heapAt(heap, x, z)   how high a FALL OF ROCK stands at a place, before its roughness; far below any ground where there is none
 //     heap { edge, slope, behind? }   edge: [[x, z, top], ...] its upper edge, lying against the face; the fall lies on the side to the right of the way the list runs (-tz, tx).
@@ -20,11 +22,14 @@ export const MEETS = {
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const along = (t, s) => { if (!Array.isArray(t)) return t; if (s <= t[0][0]) return t[0][1]; for (let i = 1; i < t.length; i++) if (s < t[i][0]) return t[i - 1][1] + (t[i][1] - t[i - 1][1]) * (s - t[i - 1][0]) / (t[i][0] - t[i - 1][0]); return t[t.length - 1][1]; };
 
-const EASY = 0.55;
+const EASY = 0.55, BED = 15, JOIN = 300;   // JOIN: m
 
 export function uTurn([ax, az], [bx, bz], way = 1) { const c = [(ax + bx) / 2, (az + bz) / 2], u = [ax - c[0], az - c[1]], w = [u[1] * way, -u[0] * way], out = []; for (let i = 1; i < 6; i++) { const t = Math.PI * i / 6; out.push([c[0] + u[0] * Math.cos(t) + w[0] * Math.sin(t), c[1] + u[1] * Math.cos(t) + w[1] * Math.sin(t)]); } return out; }
 
-export function highLine({ via, hold = 1, wide = 0, fan = 0 }, { curve, even, runs }) {
+// a road's height at the place on it nearest to a point
+function beside(road, [x, z]) { let best = 1e9, y = 0; for (let i = 1; i < road.p.length; i++) { const [ax, az] = road.p[i - 1], [bx, bz] = road.p[i], dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = Math.hypot(x - ax - dx * t, z - az - dz * t); if (d < best) { best = d; y = road.y[i - 1] + (road.y[i] - road.y[i - 1]) * t; } } return y; }
+
+export function highLine({ via, hold = 1, wide = 0, fan = 0, joins = [] }, { curve, even, runs }) {
   const mean = (a, m) => a.map((_, i) => { const k = Math.min(m, i, a.length - 1 - i); let t = 0; for (let o = -k; o <= k; o++) t += a[i + o]; return t / (2 * k + 1); });   // the ends stay
   const p = even(curve(via.map((v) => [v[0], v[1]]), 6), 4, 4), s = runs(p), n = p.length;
   // the place in via each point has come to: the nearest further on, so a line that comes back past itself is not mistaken
@@ -32,7 +37,12 @@ export function highLine({ via, hold = 1, wide = 0, fan = 0 }, { curve, even, ru
   const count = p.map((_, i) => { let k = 0; while (k < mark.length - 2 && mark[k + 1] <= i) k++; return k + clamp((i - mark[k]) / Math.max(1, mark[k + 1] - mark[k]), 0, 1); });
   const raw = p.map((b, i) => { if (!i || i === n - 1) return 0; const a = p[i - 1], c = p[i + 1], l1 = s[i] - s[i - 1], l2 = s[i + 1] - s[i]; return ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) / (l1 * l2) / (0.5 * (l1 + l2)); }), bend = mean(raw, 2);
   const tight = bend.map((b) => (Math.abs(b) > 1 / 40 ? 1 : 0)), turned = mean(tight, 6), rise = [0]; for (let i = 1; i < n; i++) rise.push(rise[i - 1] + (s[i] - s[i - 1]) * (1 - (1 - EASY) * turned[i]));
-  const pins = via.map((v, k) => [mark[k], v[2]]).filter((v) => v[1] !== undefined); let y = p.map((_, i) => { let k = 0; while (k < pins.length - 2 && pins[k + 1][0] <= i) k++; const [a, ya] = pins[k], [b, yb] = pins[k + 1]; return ya + (yb - ya) * (rise[i] - rise[a]) / (rise[b] - rise[a]); }); y = mean(mean(y, 8), 6);
+  const pins = via.map((v, k) => [mark[k], v[2]]).filter((v) => v[1] !== undefined); 
+  // where it joins another, it climbs to that road's height at the edge of its bed, and lies in it from there
+  const meets = joins.map(({ road, end, bed = BED }) => { const from = (i) => (end ? s[n - 1] - s[i] : s[i]); let last = end ? n - 1 : 0; while (from(last + (end ? -1 : 1)) <= bed) last += end ? -1 : 1; pins[end ? pins.length - 1 : 0] = [last, beside(road, p[last])]; return { road, from, last, bed }; }), within = (i) => meets.find((m) => m.from(i) <= m.bed);
+  let y = p.map((_, i) => { const m = within(i); if (m) return beside(m.road, p[i]); let k = 0; while (k < pins.length - 2 && pins[k + 1][0] <= i) k++; const [a, ya] = pins[k], [b, yb] = pins[k + 1]; return ya + (yb - ya) * (rise[i] - rise[a]) / (rise[b] - rise[a]); }); y = mean(mean(y, 8), 6);
+  for (const { road, from, last, bed } of meets) { const off = beside(road, p[last]) - y[last];   // what the softening took there is given back over JOIN
+    y = y.map((v, i) => { const d = from(i), t = clamp((d - bed) / (JOIN - bed), 0, 1); return d <= bed ? beside(road, p[i]) : v + off * (1 - t * t * (3 - 2 * t)); }); }
   const at = (t) => count.map((k) => along(t, k));
   return { p, y, bend, s, fan: at(fan), top: s.map(() => 0), hold: at(hold), turn: turned.map((v, i) => Math.max(v, along(wide, count[i]))) };
 }
