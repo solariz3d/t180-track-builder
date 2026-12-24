@@ -42,7 +42,7 @@ const HYST = 1.08, AHEAD = 1.35;
 // STILL THINGS (still.js). An area with no tick of its own moves nothing between two suns, so it is frozen whole once it stands, and worked out once
 // more after each setSun. An area that ticks may move anything in any frame: it is left to three's walk, all of it, unless MOVES names what its
 // tick moves (found in flight, with the clock run through a day); then the rest of it is frozen. MOVES: { <area>: (object) => true for a mover }
-export const MOVES = {};
+export const MOVES = { drift_hall: () => false };   // its tick only puts it away far off
 
 // the areas' modules, named so a missing one fails alone
 const MODULES = {
@@ -58,10 +58,11 @@ const MODULES = {
   circuit_bridge: () => import('./circuit_bridge/index.js'),   // nor is this
   circuit_needle: () => import('./circuit_needle/index.js'),   // nor is this: the arch at the Needle, and the tower's light
   circuit_view: () => import('./circuit_view/index.js'),   // nor is this
+  drift_hall: () => import('./drift_hall/index.js'),   // nor is this: the hall in the cliff the drift track runs through, and its needle of rock
   drift: () => import('./drift/index.js'),   // nor is this: the drift track's tar
 };
 // the order they come in: what the hub's own cameras see first
-export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'solarfarm', 'lines', 'nuclear', 'cave', 'base', 'hidden', 'town_streets', 'lookout', 'goose_gate', 'goose_boat', 'goose_plane', 'loop_bridge', 'circuit_pits', 'circuit', 'circuit_bridge', 'circuit_needle', 'circuit_view', 'drift'];   // the circuit after its pits: it asks each frame whether they lay the tar along them
+export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'solarfarm', 'lines', 'nuclear', 'cave', 'base', 'hidden', 'town_streets', 'lookout', 'goose_gate', 'goose_boat', 'goose_plane', 'loop_bridge', 'circuit_pits', 'circuit', 'circuit_bridge', 'circuit_needle', 'circuit_view', 'drift', 'drift_hall'];   // the circuit after its pits: it asks each frame whether they lay the tar along them
 
 // near, far or neither, for a distance: `was` is what is shown now ('near' or 'far')
 export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap * HYST : swap) ? 'near' : 'far'; }

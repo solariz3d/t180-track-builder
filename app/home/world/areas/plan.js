@@ -126,6 +126,8 @@ export const BESIDE = {
     sees: 'the tower, the arch from its side, the pits across the basin', seenFrom: 'the road round the tower, the main stand', road: 'stairs up from the canyon floor (circuit_view/layout.js WAY)',
   },
   // the drift track's own tar, made about this middle from outside/drift_line.js; no ground is cut for it here (tools/land/drift.cjs)
+  // the sweep of the drift track that runs in the foot of the cliff, and the rock in its skid circle: about the sweep's own middle (outside/drift_line.js HALL)
+  drift_hall: { name: 'drift_hall', x: -4225.33, y: 0, z: 1846.67, heading: 90, footprint: { r: 172 }, swap: 620, why: 'The drift track\'s Hall and Spire: the big sweep under the sheer east wall, in one long hall cut in the rock and open to the bowl by arches, lit from inside by night; and a needle of rock 57 m high in the skid circle.' },
   drift: { name: 'drift', x: -3860, y: 0, z: 1840, heading: 90, footprint: { r: 480 }, why: 'The drift track in the bowl of cliffs north of the solar farm: 3.2 km over hills of earth, four ways off it, and a skid circle.' },
 };
 export const NAMES = ['solartower', 'solarfarm', 'nuclear', 'base', 'cave', 'dam', 'cliffs', 'farms', 'grandstand'];

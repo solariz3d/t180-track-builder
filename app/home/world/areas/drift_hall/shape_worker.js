@@ -1,0 +1,3 @@
+// app/home/world/areas/drift_hall/shape_worker.js: works the Hall and the Spire out, beside the page and not in it. Started and read by index.js; asked with { lite, ground }, it answers { hall, spire }, or { error }.
+import { hallOf, spireOf } from './shape.js';
+self.onmessage = (e) => { try { const { lite, ground } = e.data, all = { hall: hallOf({ cell: lite ? 2.6 : 1.25, ground }), spire: spireOf({ lite }) }; self.postMessage(all, Object.values(all).flatMap((q) => [q.position, q.normal, q.room, q.index].map((a) => a.buffer))); } catch (err) { self.postMessage({ error: String(err && err.stack || err) }); throw err; } };
