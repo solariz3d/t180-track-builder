@@ -1,5 +1,5 @@
 // app/home/world/areas/plan.js: THE PLAN OF THE MAP: where each area stands, which way it faces, how much ground it has and why it is there. Plain data and
-// a few sums, and no import but the rows of the town at the top and of the gooseneck's stops: node reads it for the checks, tools/hub-land.cjs cuts the ground to it, areas/index.js places each area by it.
+// a few sums, and no import but the rows of the town at the top and of the gooseneck's stops, and one stand's pad: node reads it for the checks, tools/hub-land.cjs cuts the ground to it, areas/index.js places each area by it.
 // Change a place, a pad, an opening or a basin here, then run `node tools/hub-land.cjs`: the ground follows.
 //
 // THE FRAME. Metres, the hub at 0, y up. The compass (themes/daylight.js): south -z, west +x, north +z, east -x. A bearing is degrees from +x toward +z, so
@@ -20,6 +20,7 @@
 import { PLACE as TOP_TOWN } from '../outside/town_line.js';
 import { PARK } from '../outside/mountain_line.js';
 import { GOOSE_PLACES } from '../outside/gooseneck_line.js';
+import { PAD as VIEW_PAD } from './circuit_view/layout.js';
 const D2R = Math.PI / 180;
 export const polar = (deg, d) => [d * Math.cos(deg * D2R), d * Math.sin(deg * D2R)];
 const at = (deg, d) => { const [x, z] = polar(deg, d); return { bearing: deg, dist: d, x, z }; };
@@ -112,6 +113,12 @@ export const BESIDE = {
   circuit_bridge: {
     name: 'circuit_bridge', x: -2484.9, y: 64.596, z: -6622, heading: 5.08, footprint: { w: 21, d: 104, cx: 0, cz: 0 }, swap: 900, grade: -0.00446,
     why: 'The circuit runs along the lip of the shelf and over its own way down: a steel arch 27 m above the cutting, seen from the floor, from the dive and from the deck.',
+  },
+  // the stand that looks at the tower the race circuit winds down round (its middle is at -1480, -6480): the front row's middle, the floor's height, and the way the seats look. circuit_view/layout.js has the rest
+  circuit_view: {
+    name: 'circuit_view', x: -1650, y: 56, z: -6559, heading: 26, footprint: { w: 170, d: 130, cx: -50, cz: 30 }, swap: 420, pads: [VIEW_PAD],
+    why: 'On the western shoulder of the shelf, where the rock falls away toward the tower: from here one sees a car over the arch, half of its way round, and out under the arch again. No road is crossed to reach it.',
+    sees: 'the tower, the arch from its side, the pits across the basin', seenFrom: 'the road round the tower, the main stand', road: 'stairs up from the canyon floor (circuit_view/layout.js WAY)',
   },
 };
 export const NAMES = ['solartower', 'solarfarm', 'nuclear', 'base', 'cave', 'dam', 'cliffs', 'farms', 'grandstand'];
