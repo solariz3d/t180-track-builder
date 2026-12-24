@@ -245,6 +245,11 @@ test('the racing FX run only when the system does not ask for reduced motion and
   assert.equal(h.fxOn(false), false);
 });
 
+test('how loud the hub\'s cars are starts low, is kept between openings, and stays between 0 and 1', () => {
+  const m = new Map(), store = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v) }, open = () => createHomeController({ invoke: mock().invoke, store });
+  const h = open(); assert.equal(h.state.sound, 0.35); h.setSound(0.6); assert.equal(open().state.sound, 0.6); h.setSound(7); assert.equal(h.state.sound, 1); h.setSound(NaN); assert.equal(h.state.sound, 1); h.setSound(0); assert.equal(open().state.sound, 0);
+});
+
 test('the car slot\'s still follows the skin, falls back to the car\'s, and the choice does not depend on it', async () => {
   const h = createHomeController({ invoke: mock().invoke });
   await h.scan();
