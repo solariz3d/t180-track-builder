@@ -48,7 +48,7 @@ function skyLast(sky) {
 
 export async function build(ctx) {
   const { scene, camera, N, chosen, W } = ctx, S = hubSizes(N), { rr, bays, edge } = S;
-  const w = await og.build({ ...ctx, ringR: rr, bays });   // the ring, as og draws it, at this world's radius and angles (og sets W.ringR, W.bays)
+  const w = await og.build({ ...ctx, ringR: rr, bays, ownSky: true });   // the ring, as og draws it, at this world's radius and angles (og sets W.ringR, W.bays)
   const room = new THREE.Group(); room.name = 'hub-room'; scene.add(room);
   const sun = createSun(ctx, S), mats = createMaterials(sun), parts = {};
   ctx.cleanup(() => sun.dispose());
@@ -90,6 +90,7 @@ export async function build(ctx) {
   const envRT = capture();
   for (const m of hid) m.visible = true;
   landBack();
+  pmrem.dispose(); w.dropSky();
   scene.environmentNode = TSL.pmremTexture(envRT.texture).add(sun.ringEnv());   // and after dark the line of light over the cars, which the capture may not have seen lit
   sun.apply();   // the environment's share, the room's light and the exposure, for the sky now
 
