@@ -136,3 +136,4 @@ export function dress(w, kit, S, { far = false, name = 'stop' } = {}) {
   if (plain.length) group.add(kit.one(partOf(`${name}-plain`, plain.map(([surface, geometry]) => ({ surface, geometry }))), { shadow: S, wear: PLAIN }));
   return { group, own };
 }
+export { MATT, GLOSS, PAINT, SHINY, PLAIN };   // the same paints for things drawn as one list of copies (../../props/index.js)
