@@ -8,6 +8,9 @@
 //   hollow(line, s, side)   how much the hill beside a place is a gully (up to 1) or a nose (down to -1), read off the road, which goes round both
 //   noise(seed), dice(seed)  a smooth line of chance along the road, 0 to 1; and one number for one place
 // Uphill a wall stands in the gullies, where loose stones gather; round a nose the rock stands by itself. Downhill the outside of a sharp turn always has its rail.
+import { RAIL } from './place.js';
+
+export const MOUTH = 12;   // m: from where a place to stop begins to where its wall does (broken.js)
 const WALLED = 0.3, SHORT = 16, LONG = 52, SHARP = 1 / 36, PART = [26, 62], MOST = 90, STOP = 1;   // the share of a hill with a wall; m: the shortest and the longest wall; a turn a car would leave outward; how long one kind of guard goes on, and a rail at the most; over this `turn` says a place to stop
 
 export const dice = (seed) => (i, j = 0) => { let t = Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul(seed | 0, 982451653); t = Math.imul(t ^ (t >>> 13), 1274126177); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
@@ -22,6 +25,9 @@ export function share(line, spots) {
   let k = 0; for (const run of spots.rails) { const cuts = stop && stop.side === run.side ? [[run.from, Math.min(run.to, stop.from)]] : [[run.from, run.to]];
     for (const [a, b] of cuts) for (let s = a, last = '', railed = 0; s < b - 1;) { let long = PART[0] + (PART[1] - PART[0]) * d(k, 1); if (b - s - long < PART[0] * 0.7) long = b - s; const to = Math.min(b, s + long); let sharp = false; for (let q = s; q <= to; q += 3) if (line.at(Math.min(L, q)).bend * -run.side > SHARP) sharp = true;
       const one = d(k++, 2), kind = sharp && railed + to - s < MOST ? 'rail' : last === 'rail' ? (one < 0.7 ? 'lip' : 'row') : one < 0.8 ? 'rail' : last === 'lip' ? 'row' : 'lip'; railed = kind === 'rail' ? railed + to - s : 0; (kind === 'rail' ? rails : kind === 'lip' ? lips : rows).push({ side: run.side, from: s, to }); last = kind; s = to; } }
+  // the lookout's own wall begins some way in: where a rail ends there and the land beside the tar still falls, it goes on until the land does not, or the wall takes over
+  const last = stop && rails.find((r) => r.side === stop.side && Math.abs(r.to - stop.from) < 1e-6), k1 = stop && stop.side < 0 ? 1 : 0;
+  if (last) for (const q of line.stations) { if (q.s <= stop.from) continue; if (q.s > stop.from + MOUTH || q.bridge || !q.open[k1] || q.drop[k1][1] <= RAIL.fall) break; last.to = q.s; }
   // no lamp stands where cars turn in
   return { ...spots, walls, rails, lips, rows, banks: spots.walls, stop, lamps: spots.lamps.map((l) => (stop && l.side === stop.side && l.s > stop.from - 4 && l.s < stop.to + 4 ? { ...l, side: -l.side } : l)) };
 }

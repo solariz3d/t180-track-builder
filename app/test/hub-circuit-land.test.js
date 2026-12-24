@@ -15,8 +15,18 @@ const crossing = (() => {
     if (t >= 0 && t < 1 && u >= 0 && u < 1) return { x: a[0] + r[0] * t, z: a[1] + r[1] * t, over: mix(a[2], b[2], t), under: mix(c[2], d[2], u), way: Math.atan2(r[1], r[0]) * 180 / Math.PI };
   } return null; })();
 
-test('the ground lies just under the circuit\'s line all the way, but for the gap the bridge spans', () => {
-  for (const [x, z, y] of LAP) { if (Math.abs(y - place.y) < 1 && Math.hypot(x - place.x, z - place.z) < size.end) continue; const e = y - land.at(x, z); assert.ok(e > 0.1 && e < 2, `${e.toFixed(2)} m under the road at ${x}, ${z}`); } });
+// the lorries' tunnel under the track: the land is dug 13 m to each side of its middle (circuit_land.cjs RAMP), and the sides of the digging take 2 m more
+const pits = P.BESIDE.circuit_pits, TUNNEL = require('../home/world/areas/circuit_pits/layout.js').TUNNEL, DUG = 13 + 2, inDigging = (x, z) => { const [a, b] = P.toLocal(pits, x, z); return Math.abs(a - TUNNEL.x) < DUG && Math.abs(b) < 7.5; };
+
+test('the ground lies just under the circuit\'s line all the way, but for the gap the bridge spans and the tunnel under the straight', () => {
+  for (const [x, z, y] of LAP) { if (inDigging(x, z)) continue; if (Math.abs(y - place.y) < 1 && Math.hypot(x - place.x, z - place.z) < size.end) continue; const e = y - land.at(x, z); assert.ok(e > 0.1 && e < 2, `${e.toFixed(2)} m under the road at ${x}, ${z}`); } });
+
+test('over the tunnel the track\'s tar has no hole, from edge to edge, and a piece left out is found', async () => {
+  const R = require('../home/world/areas/circuit/ribbon.js'), Q = require('../home/world/outside/circuit_line.js').layCircuit(require('../home/world/outside/roadline.js').layRoad), pieces = R.lengths(Q, await R.wearOf(Q));
+  const over = ({ pos: V, index: I }, x, z) => { for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [I[t], I[t + 1], I[t + 2]].map((i) => [V[3 * i], V[3 * i + 2], V[3 * i + 1]]), d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]); if (!d) continue;
+    const l = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (z - c[1])) / d, m = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (z - c[1])) / d; if (l > -1e-6 && m > -1e-6 && l + m < 1 + 1e-6 && Math.abs(l * a[2] + m * b[2] + (1 - l - m) * c[2] - pits.y) < 0.02) return true; } return false; };
+  const bare = (list) => { let n = 0; for (let x = TUNNEL.x - DUG; x <= TUNNEL.x + DUG; x++) for (let z = -7.4; z < 7.5; z += 0.74) { const w = P.toWorld(pits, x, z); if (!list.some((q) => over(q, w[0], w[1]))) n++; } return n; };
+  const mid = P.toWorld(pits, TUNNEL.x, 0); assert.equal(bare(pieces), 0); assert.ok(bare(pieces.filter((q) => !over(q, mid[0], mid[1]))) > 100); });
 
 // the lowest height water must reach to get from a place down to the floor (under 8 m), going the best way there is, on a grid of 8 m
 function toFloor(x0, z0) { const S = 8, seen = new Set(), heap = [[land.at(x0, z0), 0, 0]], put = (e) => { let i = heap.push(e) - 1; while (i && heap[(i - 1) >> 1][0] > e[0]) { heap[i] = heap[(i - 1) >> 1]; i = (i - 1) >> 1; } heap[i] = e; };

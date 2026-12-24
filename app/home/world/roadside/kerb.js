@@ -10,7 +10,7 @@ import { DRIVE, runs } from '../outside/network.js';
 import { stripping, inSteps, whole as through, JUST } from './lay.js';
 
 export const KERBED = ['the drive', 'round the fountain', 'the round place'], WIDE = 0.4, HIGH = 0.14;
-const LOW = 1.2, AFAR = 400, POOL = DRIVE.fountain.r + 1.1, FINE = 0.25;   // m: how long it takes to go down; far from here; the fountain's pool and its wall, which stand at the tar themselves; how fine the way along is looked at
+const LOW = 1.2, AFAR = 400, STEP = 4, POOL = DRIVE.fountain.r + 1.1, FINE = 0.25;   // m: how long it takes to go down; far from here; between the far kerb's rows (it is less than a pixel high from there); the fountain's pool and its wall, which stand at the tar themselves; how fine the way along is looked at
 export const hasKerb = (road) => road.kerb === true || KERBED.includes(road.name);
 
 // how far a place is from a road's tar, less than 0 on it. An open end is cut square
@@ -36,9 +36,9 @@ export function* making(line, spots, tools = {}) {
     for (const { from, to, a, b } of list) { if (to - from < 0.2) continue; const whole = closed && to - from > L - 1e-6, long = to - from > 2 * LOW + 1, down = [!whole && long && a === 'low', !whole && long && b === 'low'];
       const high = (s) => { const d = s >= from - 1e-6 ? s : s + L; return HIGH * Math.min(down[0] ? (d - from) / LOW : 1, down[1] ? (to - d) / LOW : 1, 1); };
       const near = (st) => { const h = high(st.s), e = Math.min(0.02, h); return [[0, 0], [0, h - e], [0.02, h], [WIDE, h], [WIDE, -0.3, 'land']]; }, far = (st) => { const h = high(st.s); return [[0, 0], [0, h], [WIDE, h]]; };
-      const cuts = [from, ...(down[0] ? [from + LOW] : []), ...(down[1] ? [to - LOW] : []), to], lay = function* (section) { const parts = []; for (let i = 0; i + 1 < cuts.length; i++) { const off = cuts[i] < L || !closed ? 0 : L; parts.push(...yield* strip(line, cuts[i] - off, cuts[i + 1] - off, section, { side })); } return parts; };
+      const cuts = [from, ...(down[0] ? [from + LOW] : []), ...(down[1] ? [to - LOW] : []), to], lay = function* (section, every = 0) { const parts = []; for (let i = 0; i + 1 < cuts.length; i++) { const off = cuts[i] < L || !closed ? 0 : L; parts.push(...yield* strip(line, cuts[i] - off, cuts[i + 1] - off, section, { side, every })); } return parts; };
       const parts = yield* lay(near); if (!whole) { if (!down[0]) parts.push(face(line, from, side, near, -1)); if (!down[1]) parts.push(face(line, to, side, near, 1)); }
-      strips.push({ name: 'kerb', mat: 'stone', seen: [0, AFAR], side, parts }, { name: 'kerb, far', mat: 'stone', seen: [AFAR, Infinity], side, parts: yield* lay(far) }); }
+      strips.push({ name: 'kerb', mat: 'stone', seen: [0, AFAR], side, parts }, { name: 'kerb, far', mat: 'stone', seen: [AFAR, Infinity], side, parts: yield* lay(far, STEP) }); }
   }
   return { strips, copies: [] };
 }
