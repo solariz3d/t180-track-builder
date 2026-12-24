@@ -61,9 +61,10 @@ const MODULES = {
   drift: () => import('./drift/index.js'),   // nor is this: the drift track's tar, and what stands beside it
   drift_paddock: () => import('./drift_paddock/index.js'),   // nor is this
   drift_hall: () => import('./drift_hall/index.js'),   // nor is this: the hall in the cliff the drift track runs through, and its needle of rock
+  garden: () => import('./garden/index.js'),   // nor is this: old panels, and what grows under them
 };
 // the order they come in: what the hub's own cameras see first
-export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'solarfarm', 'lines', 'nuclear', 'cave', 'base', 'hidden', 'town_streets', 'lookout', 'goose_gate', 'goose_boat', 'goose_plane', 'loop_bridge', 'circuit_pits', 'circuit', 'circuit_bridge', 'circuit_needle', 'circuit_view', 'drift', 'drift_hall', 'drift_paddock'];   // the circuit after its pits: it asks each frame whether they lay the tar along them
+export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'solarfarm', 'lines', 'nuclear', 'cave', 'base', 'hidden', 'town_streets', 'lookout', 'goose_gate', 'goose_boat', 'goose_plane', 'loop_bridge', 'circuit_pits', 'circuit', 'circuit_bridge', 'circuit_needle', 'circuit_view', 'drift', 'drift_hall', 'drift_paddock', 'garden'];   // the circuit after its pits: it asks each frame whether they lay the tar along them
 
 // near, far or neither, for a distance: `was` is what is shown now ('near' or 'far')
 export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap * HYST : swap) ? 'near' : 'far'; }

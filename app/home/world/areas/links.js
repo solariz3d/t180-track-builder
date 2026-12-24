@@ -6,6 +6,7 @@
 //   AQUEDUCT    { p: [[x, y, z], ...], w }        y: the water's level, falling all the way
 //   LINES       [{ name, span, p, crosses }]      pylons(line, land) gives where each stands and which way its arms point
 //   SUBSTATION  { x, z, y, w, d, heading }        where the lines meet
+//   TOWN_YARD   the same for the small yard by the town, where the dam's line is brought down to what the wooden poles carry (lines/poles.js)
 //   PIPE        { p, d }                          the lake to the nuclear plant's reservoirs; the first leg is inside the rock
 //   crosses     true for what may cross the clear ground round the hub: the gate's track, one power line and the aqueduct
 import { AREAS as A, polar, toWorld, DAM_AXIS } from './plan.js';
@@ -25,7 +26,10 @@ export const LINES = [
   { name: 'solar tower to substation', span: 180, p: [polar(-114.5, 1560), ...arc(-106, -46, 1575), polar(-40, 1580)] },
   { name: 'nuclear plant to substation', span: 200, p: [...own('nuclear', [[130, 640]]), polar(25, 2850), polar(25.4, 2350), polar(24.6, 1800), polar(18, 1590), ...arc(8, -30, 1575), polar(-36, 1580)] },
   { name: 'substation to hub', span: 170, crosses: true, p: [polar(-38, 1555), polar(-38, 150)] },
+  // from the dam's own floor over the river to the bench above the farms' steps, along it, and down its end
+  { name: 'dam to town', span: 190, p: [...own('dam', [[-58, 310]]), [930, 2135], [760, 2065], [648, 1950], [610, 1860], [580, 1760], [604, 1640], [648, 1512]] },
 ];
+export const TOWN_YARD = { x: 625, z: 1462, y: 4, w: 46, d: 42, heading: 64 };
 export const PIPE = { d: 1.8, p: [polar(41, 4200), polar(34.5, 4060), ...own('nuclear', [[560, 380], [520, 420]])] };
 
 export const lengthOf = (p) => { let s = 0; for (let i = 1; i < p.length; i++) s += Math.hypot(...p[i].map((v, k) => v - p[i - 1][k])); return s; };
