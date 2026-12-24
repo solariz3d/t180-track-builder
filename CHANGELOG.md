@@ -14,6 +14,8 @@ All notable changes to this project are recorded here. The format follows
 - **The motel and the truck stop have something to drive out for.** They stood alone on bare courts. The motel's sundial tells the right time by its shadow, and by a line of
   light after dusk, among a pool with a slide, a fire, a cactus garden and a small golf course; the truck stop has a giant with a wheel, a lorry wash one drives through and
   rigs parked for the night. `app/home/world/areas/stops/motel_more.js`, `west_more.js`.
+- **HALO has something to drive out for.** The station stood alone on a bare court. A car wash of ten glowing rings now leads from the pumps to the way out, a ring of light
+  in the floor marks a place to stop for a picture, and a round drive-in counter with stalls stands on the other side. `app/home/world/areas/stops/east_more.js`.
 - **A bridge throws a shadow,** on the ground and the water by it and through its arches, and it is dim under its deck. Bridges stood on the river as if pasted there: the
   land's own shadow is kept on a 10 m grid, too coarse for one. `app/home/world/roadside/bridgeshade.js`.
 - **The street lamps' light on the ground is worked out by distance and angle.** It stopped at a level line across the rock, and showed a straight edge half way between two
