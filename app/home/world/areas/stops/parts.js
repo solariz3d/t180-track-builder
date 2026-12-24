@@ -42,14 +42,19 @@ export class Works {
   outline(pts, holes = []) { const sh = new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b))); for (const h of holes) sh.holes.push(new THREE.Path(h.map(([a, b]) => new THREE.Vector2(a, b)))); return sh; }
   plan(s, pts, h, y = 0, holes = []) { const flip = (l) => l.map(([x, z]) => [x, -z]); return this.put(s, new THREE.ExtrudeGeometry(this.outline(flip(pts), holes.map(flip)), { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, y, 0)); }
   side(s, pts, d, x = 0, y = 0, z = 0, { ry = 0 } = {}) { const g = new THREE.ExtrudeGeometry(this.outline(pts), { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2); if (ry) g.rotateY(ry); return this.put(s, g.translate(x, y, z)); }
-  plate(s, four, t) { const top = four.map(V), n = top[1].clone().sub(top[0]).cross(top[3].clone().sub(top[0])); if (n.y < 0) top.reverse(); const low = top.map((p) => p.clone().setY(p.y - t)), tri = [], quad = (a, b, c, d) => tri.push(a, b, c, a, c, d);
+  // under: what its lower face wears, if not the same
+  plate(s, four, t, under = s) { if (under !== s) { const up = four.map(V), n = up[1].clone().sub(up[0]).cross(up[3].clone().sub(up[0])); if (n.y < 0) up.reverse(); const [a, b, c, d] = up.map((p) => p.clone().setY(p.y - t - 0.012)), g = new THREE.BufferGeometry().setFromPoints([d, c, b, d, b, a]); g.computeVertexNormals(); this.put(under, g); }
+    const top = four.map(V), n = top[1].clone().sub(top[0]).cross(top[3].clone().sub(top[0])); if (n.y < 0) top.reverse(); const low = top.map((p) => p.clone().setY(p.y - t)), tri = [], quad = (a, b, c, d) => tri.push(a, b, c, a, c, d);
     quad(...top); quad(low[3], low[2], low[1], low[0]); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; quad(low[i], low[j], top[j], top[i]); }
     const g = new THREE.BufferGeometry().setFromPoints(tri); g.computeVertexNormals(); return this.put(s, g); }
   tube(s, pts, r, seg = 7) { const up = new THREE.Vector3(0, 1, 0); for (let i = 0; i + 1 < pts.length; i++) { const a = V(pts[i]), b = V(pts[i + 1]), d = b.clone().sub(a), L = d.length(); if (L < 1e-5) continue;
       this.put(s, new THREE.CylinderGeometry(r, r, L + r * 0.9, seg).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d.normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2)); } return this; }
   bars(s, text, h, x, y, z, { t = h * 0.15, d = 0.06 } = {}) { for (const l of strokes(text, h).lines) for (let i = 0; i + 1 < l.length; i++) { const [a, b] = l[i], [c, e] = l[i + 1], L = Math.hypot(c - a, e - b);
-      this.put(s, new THREE.BoxGeometry(L + t * 0.92, t, d).rotateZ(Math.atan2(e - b, c - a)).translate(x + (a + c) / 2, y + (b + e) / 2, z)); } return this; }
+      this.put(s, new THREE.BoxGeometry(L, t, d).rotateZ(Math.atan2(e - b, c - a)).translate(x + (a + c) / 2, y + (b + e) / 2, z));   // round where two bars meet and where one ends
+      for (const [p, q] of i ? [[c, e]] : [[a, b], [c, e]]) this.put(s, new THREE.CylinderGeometry(t / 2, t / 2, d * 0.98, 14).rotateX(Math.PI / 2).translate(x + p, y + q, z)); } return this; }
   neon(s, text, h, x, y, z, r = h * 0.045) { for (const l of strokes(text, h).lines) this.tube(s, l.map(([a, b]) => [x + a, y + b, z]), r, 6); return this; }
+  // a word on a board whose face is at z: flat letters, and the same word bent from tube lying on them. Unlit, a tube has its letter's own colour, so by day it is one word
+  sign(paint, tube, text, h, x, y, z, { t = h * 0.17, r = h * 0.03 } = {}) { this.bars(paint, text, h, x, y, z + 0.012, { t, d: 0.03 }); return this.neon(`${tube}/${paint}`, text, h, x, y, z + 0.027 + r * 0.5, r); }
   // a car's bays: n of them side by side along x from x0, their backs at z, opening toward +z (or -z with d < 0)
   bays(n, x0, z, d = 6.9, wide = 4.2, s = 'white') { for (let i = 0; i <= n; i++) this.box(s, 0.12, 0.012, Math.abs(d), x0 + i * wide, 0.062, z + d / 2); this.box(s, n * wide + 0.12, 0.012, 0.12, x0 + n * wide / 2, 0.062, z); return this; }
   // a palm: a leaning ringed trunk and a head of folded fronds
@@ -67,10 +72,11 @@ const MATT = { as: 'painted', rust: 0, wear: 0.04, streak: 0.05, dust: 0.2, low:
 const PAINT = { white: [0.70, 0.68, 0.62], cream: [0.66, 0.55, 0.39], ochre: [0.60, 0.31, 0.055], orange: [0.60, 0.145, 0.03], brown: [0.115, 0.045, 0.022], teal: [0.028, 0.235, 0.235], mint: [0.33, 0.55, 0.47], coral: [0.62, 0.19, 0.125], mustard: [0.60, 0.35, 0.06], red: [0.46, 0.04, 0.026],
   green: [0.045, 0.15, 0.075], sky: [0.24, 0.44, 0.54], black: [0.022, 0.021, 0.02], grey: [0.26, 0.255, 0.24], stucco: [0.68, 0.46, 0.35], tin: [0.30, 0.115, 0.075], trunk: [0.23, 0.165, 0.11], straw: [0.36, 0.25, 0.13] };
 const SHINY = { chrome: [0.60, 0.60, 0.58], enamel: [0.76, 0.75, 0.70], redgloss: [0.50, 0.035, 0.022], tealgloss: [0.03, 0.27, 0.27], orangegloss: [0.62, 0.15, 0.03], cell: [0.012, 0.018, 0.04], glasspane: [0.03, 0.04, 0.045] };
-const PLAIN = { asphalt: { dust: 0.22 }, concrete: { tint: [1.3, 1.3, 1.3], streak: 0.08, wear: 0.05, low: [0.2, 0.2], dust: 0.25 }, gravel: { dust: 0.2 }, timber: { tint: [1.15, 1.05, 0.95], wear: 0.1 }, sandstone: { tint: [1.1, 1.15, 1.2], low: [0.3, 0.2] }, leaf: { as: 'painted', colour: [0.115, 0.165, 0.05], twoSided: true, rust: 0, wear: 0, streak: 0, dust: 0.12, low: [0, 0], relief: 0, rough: 0.1 } };
-const FLAT = { asphalt: [0.09, 0.08, 0.072], concrete: [0.38, 0.35, 0.30], gravel: [0.42, 0.26, 0.17], timber: [0.26, 0.2, 0.15], sandstone: [0.5, 0.25, 0.14], leaf: [0.10, 0.14, 0.05], brick: [0.27, 0.10, 0.06] };
-// what shines: [colour, power by night]
-const SHINES = { tubewhite: [[1, 0.93, 0.8], 5], ceiling: [[1, 0.95, 0.86], 2.1], tubeteal: [[0.12, 0.95, 0.85], 5], tubecoral: [[1, 0.2, 0.1], 5.5], tubegold: [[1, 0.55, 0.12], 5.5], bulb: [[1, 0.74, 0.42], 8], globe: [[1, 0.86, 0.6], 3.2] };
+// (the tar is swept: dust is what lies in patches)
+const PLAIN = { asphalt: { colour: [0.066, 0.064, 0.063], dust: 0, relief: 0.45, rough: 0.08, vary: 0 }, concrete: { tint: [1.3, 1.3, 1.3], streak: 0.08, wear: 0.05, low: [0.2, 0.2], dust: 0.25 }, gravel: { dust: 0.2 }, timber: { tint: [1.15, 1.05, 0.95], wear: 0.1 }, sandstone: { tint: [1.1, 1.15, 1.2], low: [0.3, 0.2] }, leaf: { as: 'painted', colour: [0.115, 0.165, 0.05], twoSided: true, rust: 0, wear: 0, streak: 0, dust: 0.12, low: [0, 0], relief: 0, rough: 0.1 } };
+const FLAT = { soffit: [0.7, 0.69, 0.66], asphalt: [0.066, 0.064, 0.063], concrete: [0.38, 0.35, 0.30], gravel: [0.42, 0.26, 0.17], timber: [0.26, 0.2, 0.15], sandstone: [0.5, 0.25, 0.14], leaf: [0.10, 0.14, 0.05], brick: [0.27, 0.10, 0.06] };
+// what shines: [colour, power by night]. A coloured tube is kept low: much over this and every colour burns to white
+const SHINES = { tubewhite: [[1, 0.9, 0.72], 2.4], ceiling: [[1, 0.95, 0.86], 5], tubeteal: [[0.02, 0.9, 0.75], 1.4], tubecoral: [[1, 0.1, 0.04], 1.7], tubegold: [[1, 0.28, 0.04], 1.7], bulb: [[1, 0.74, 0.42], 8], globe: [[1, 0.86, 0.6], 3.2] };
 
 const { Fn, float, vec2, vec3, uv, floor, fract, mod, smoothstep, mix, hash, positionWorld, cameraPosition, normalWorld, normalize, reflect, dot, pow, sin, mx_noise_float } = TSL;
 const basic = (name) => { const m = new THREE.MeshBasicNodeMaterial(); m.name = name; m.setupEnvironment = () => null; return m; };
@@ -78,8 +84,14 @@ const basic = (name) => { const m = new THREE.MeshBasicNodeMaterial(); m.name = 
 function brick(light, S) { const m = basic('stops-brick'); m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), q = uv(), row = floor(q.y.div(0.078)), c = vec2(q.x.div(0.235).add(mod(row, 2).mul(0.5)), q.y.div(0.078)), id = floor(c), f = fract(c), px = TSL.fwidth(q.y).div(0.078), near = smoothstep(0.75, 0.2, px);
     const joint = smoothstep(0.0, 0.05, f.x).mul(smoothstep(1, 0.95, f.x)).mul(smoothstep(0.0, 0.13, f.y)).mul(smoothstep(1, 0.87, f.y)), h = hash(id.x.add(id.y.mul(131)).add(4000)), tone = mix(vec3(0.20, 0.062, 0.036), vec3(0.37, 0.145, 0.078), h);
     const alb = mix(vec3(0.27, 0.10, 0.06), mix(vec3(0.42, 0.35, 0.27), tone, joint), near).mul(mx_noise_float(vec3(q.mul(0.7), 2)).mul(0.12).add(1)); return light.fog(light.lit({ P, N, alb, rough: float(0.92), shadow: S.at(P, N) }).add(S.lampsOn(P, N, light.U).mul(alb)), P); })(); return m; }
+// a tube lying on its painted letter: the letter's colour by day, its own light after dusk
+function neonOn(light, S, [colour, power], paint) { const m = basic('stops-neon'); m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), k = smoothstep(0.35, 0.8, light.U.night);
+    return light.fog(light.lit({ P, N, alb: vec3(...paint), rough: float(0.6), shadow: S.at(P, N) }).add(vec3(...colour).mul(power).mul(k)), P); })(); return m; }
+// the white underside of a roof: what comes up to it is from the court below, which is grey, not from the red land, so most of the ground's colour is taken out of its light
+function soffit(light, S) { const m = basic('stops-soffit'); m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), c = light.lit({ P, N, alb: vec3(0.8), rough: float(0.95), shadow: S.at(P, N) }), grey = dot(c, vec3(0.3, 0.5, 0.2));
+    return light.fog(mix(vec3(1, 0.985, 0.95).mul(grey), c, 0.12).mul(2.1).add(S.lampsOn(P, N, light.U).mul(0.3)), P); })(); return m; }
 // a window: the sky in dark glass by day; by night a lit room behind it. share: how many of the rooms are lit (a room is 4.2 m wide)
-function glass(light, share, colour = [1, 0.7, 0.38], power = 1.7) { const m = basic('stops-glass'); m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), v = normalize(P.sub(cameraPosition)), r = reflect(v, N), f = float(0.06).add(pow(float(1).sub(dot(v.negate(), N).max(0)), float(5)).mul(0.9)), room = hash(floor(uv().x.div(4.2)).add(700));
+function glass(light, share, colour = [1, 0.7, 0.38], power = 0.6) { const m = basic('stops-glass'); m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), v = normalize(P.sub(cameraPosition)), r = reflect(v, N), f = float(0.06).add(pow(float(1).sub(dot(v.negate(), N).max(0)), float(5)).mul(0.9)), room = hash(floor(uv().x.div(4.2)).add(700));
     const inside = vec3(...colour).mul(smoothstep(0.35, 0.8, light.U.night)).mul(power).mul(TSL.step(room, share)).mul(mix(float(0.55), float(1), fract(uv().y.div(3)))); return light.fog(mix(vec3(0.02, 0.026, 0.028), light.skyOf(vec3(r.x, r.y.abs(), r.z)), f).add(inside), P); })(); return m; }
 // a swimming pool: pale blue floor through clear water, a net of light on it, the sky in it at a slant, and its own lamps by night
 function pool(light, S) { const m = basic('stops-pool'); m.colorNode = Fn(() => { const P = positionWorld, t = TSL.time.mul(0.35), v = normalize(P.sub(cameraPosition)), q = P.xz, nx = mx_noise_float(vec3(q.mul(0.9), t)), nz = mx_noise_float(vec3(q.mul(0.9).add(23), t)), N = normalize(vec3(nx.mul(0.05), 1, nz.mul(0.05)));
@@ -91,8 +103,10 @@ const merged = (list) => { const g = list.length > 1 ? mergeGeometries(list) : l
 export function dress(w, kit, S, { far = false, name = 'stop' } = {}) {
   const group = new THREE.Group(), own = [], paint = [], shiny = [], plain = [], light = kit.light; group.name = `${name}-${far ? 'far' : 'near'}`;
   const add = (g, mat, cast) => { const m = new THREE.Mesh(g, mat); m.name = `${name}-${mat.name}`; own.push(g); if (!mat.name.startsWith('kit')) own.push(mat); if (!cast) m.userData.noShadow = true; else (S.later = S.later || []).push(m); group.add(m); };
-  for (const [s, list] of w.of) { if (SHINES[s]) { const [c, power] = SHINES[s]; add(merged(list), kit.glow(c, { power }), false); continue; }
+  for (const [s, list] of w.of) { if (s.includes('/')) { const [tube, on] = s.split('/'); add(merged(list), neonOn(light, S, SHINES[tube], PAINT[on]), false); continue; }
+    if (SHINES[s]) { const [c, power] = SHINES[s]; add(merged(list), kit.glow(c, { power }), false); continue; }
     if (s === 'glass' || s === 'roomglass') { add(merged(list), glass(light, s === 'glass' ? 1 : 0.55), false); continue; } if (s === 'pool') { add(merged(list), pool(light, S), false); continue; }
+    if (s === 'soffit' && !far) { add(merged(list), soffit(light, S), false); continue; }
     if (s === 'brick' && !far) { add(merged(list), brick(light, S), true); continue; }
     const geometry = merged(list.map((g) => (far ? g.clone() : g))); own.push(geometry); if (far) paint.push([s, geometry, PAINT[s] || SHINY[s] || FLAT[s]]); else if (PAINT[s]) paint.push([s, geometry, PAINT[s]]); else if (SHINY[s]) shiny.push([s, geometry, SHINY[s]]); else if (PLAIN[s]) plain.push([s, geometry]); else throw new Error(`stops: nothing is called "${s}"`); }
   for (const [set, look, n] of [[paint, MATT, 'paint'], [shiny, GLOSS, 'gloss']]) if (set.length) group.add(kit.list(listOf({ [n]: { places: [{ x: 0, y: 0, z: 0 }] } }), { [n]: { part: partOf(`${name}-${n}`, set.map(([surface, geometry]) => ({ surface, geometry }))), wear: Object.fromEntries(set.map(([s, , colour]) => [s, { ...look, colour }])) } }, { shadow: S, ...(far ? { cast: false } : {}), name: `${name}-${n}` }));
