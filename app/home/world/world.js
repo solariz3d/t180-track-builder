@@ -667,7 +667,7 @@ class T180World extends HTMLElement {
     // go 15 ms before the 231 ms it cost), or a second after it is whole where no frame is drawn (a hidden window)
     let whole = false, drawn = 0, drawnDone = null;
     // what the frame record is told of each drawn frame: one object, filled again. The sun's step, every 10 s, shows in the light's own numbers
-    const fr = { began: 0, tick: 0, render: 0, shot: false, x: 0, y: 0, z: 0, shaders: 0, places: false }; let lamp = null, lampWas = 0, placesIn = false;
+    const fr = { tick: 0, render: 0, shot: false, x: 0, y: 0, z: 0, shaders: 0, places: false }; let lamp = null, lampWas = 0, placesIn = false;
     const whereNow = () => { const s = window.screen; record.screen(`${s.width}x${s.height} at ${s.availLeft || 0},${s.availTop || 0}`); };
     const tellFrame = () => {
       const p = camera.position, q = renderer._pipelines; fr.shot = shot; fr.x = p.x; fr.y = p.y; fr.z = p.z; fr.shaders = q ? q.caches.size : 0;
@@ -682,7 +682,7 @@ class T180World extends HTMLElement {
     const loop = this._loop = createFrameLoop({ raf: (f) => requestAnimationFrame(f), caf: (i) => cancelAnimationFrame(i), now: () => performance.now(), alive: () => this.isConnected,
       frame: (dt) => { record.beat(document.timeline.currentTime);
         if (whole && this.isActive() && document.visibilityState === 'visible' && this.clientWidth > 0) {
-          const t0 = fr.began = performance.now(); tick(dt); const t1 = performance.now(); render(); fr.render = performance.now() - t1; fr.tick = t1 - t0; tellFrame();
+          const t0 = performance.now(); tick(dt); const t1 = performance.now(); render(); fr.render = performance.now() - t1; fr.tick = t1 - t0; tellFrame();
           if (++drawn === DRAWN_WHOLE) done().then(drawnDone, drawnDone); } } });
     this._stopLoop = () => loop.stop();
     this.show(this._shown); loop.start();

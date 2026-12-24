@@ -7,6 +7,14 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The hub writes down how its frames ran.** Small hitches could be felt and nothing said what they were. Each drawn frame is now counted against the step of the screen
+  the window is on, and a line goes to `input-late.log` in the app's data folder when the walk ends, the window gains or loses the focus, an idle shot comes or goes, or after
+  60 s: how many frames came late, and for the longest ones when they were and what filled them. No car is named, only its place in the ring. The file keeps its cap of 256 KB,
+  so a long evening pushes out its oldest lines, late keys among them. `app/home/world/walk/record.js`, `app/home/world/world.js`.
+
+- **A car you walk up to no longer holds a frame while its big pictures go to the graphics card.** Each went whole, up to 15 ms in one frame; now 2 MB a frame, and the car puts
+  them on once all of them are there. An idle shot's car the same. `app/home/world/upload.js`, `app/home/world/world.js`.
+
 - **You can walk round the hub.** Walk around, on Drive, puts you on your feet beside the chosen car: walk, jog, crouch, jump and slide, up the spiral and out on the roof. Esc brings
   the showroom back as it was. A car you walk up to puts on its full pictures before you are close enough to see it. `app/home/world/walk/`, `app/home/world/world.js`,
   `app/home/drive/layer.js`.

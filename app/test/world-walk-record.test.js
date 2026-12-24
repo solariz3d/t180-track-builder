@@ -5,22 +5,23 @@ const assert = require('node:assert/strict');
 let R;
 test.before(async () => { R = await import('../home/world/walk/record.js'); });
 
-// a hub whose frames come when told. next(ms, o): one frame `ms` after the last; o: { tick, render, wait, shot, x, y, z, shaders, places, blank (nothing drawn), during() } of the frame it starts
+// a hub whose frames come when told. next(ms, o): one frame, stamped by the browser `ms` after the last and begun then, or as soon as the page is free; o: { tick, render, shot, x, y, z,
+// shaders, places, blank (nothing drawn), busy (ms the page is held after it), during() } of the frame it starts
 function hub({ step = 1000 / 360, every, write } = {}) {
   let clock = 1000, t = 1000; const texts = [], jobs = [], errors = [], f = { shaders: 0, places: true, x: 0, y: 0, z: 0 };
   const rec = R.createRecord({ write: write || ((s) => { texts.push(s); return Promise.resolve(); }), now: () => clock, schedule: (g) => jobs.push(g), stamp: () => 'then', onError: (e) => errors.push(e), ...(every ? { every } : {}) });
   const next = (ms = step, o = {}) => { t += ms; clock = Math.max(clock, t); rec.beat(t); if (o.blank) return;
-    Object.assign(f, { tick: 0.5, render: 1, shot: false }, o); clock += o.wait || 0; f.began = clock; if (o.during) o.during((d) => { clock += d; }); clock += f.tick + f.render; rec.drawn(f); };
+    Object.assign(f, { tick: 0.5, render: 1, shot: false }, o); if (o.during) o.during((d) => { clock += d; }); clock += f.tick + f.render; rec.drawn(f); clock += o.busy || 0; };
   const run = (n, ms, o) => { for (let k = 0; k < n; k++) next(ms, o); };
   const tell = async () => { while (jobs.length) jobs.shift()(); await new Promise((r) => setImmediate(r)); return texts.join('').split('\n').filter(Boolean).map((l) => JSON.parse(l)); };
   return { rec, next, run, tell, errors, texts, jobs, spend: (d) => { clock += d; }, step };
 }
 const lineOf = async (H) => { H.rec.end(); const l = await H.tell(); return l[l.length - 1]; };
 
-test('a wait of 20 ms planted in one frame is the longest, by its cause, whether in the tick, the render or before the frame', async () => {
-  for (const [where, why] of [['tick', 'tick'], ['render', 'render'], ['wait', 'the page, before the frame']]) {
-    const H = hub(); H.run(400); H.next(H.step, { [where]: 20 }); H.next(8 * H.step); H.run(400);
-    const l = await lineOf(H); assert.equal(l.long.length, 1); assert.equal(l.long[0].why, why); assert.equal(l.long[0].ms, 22.2); assert.ok(l.long[0][where] >= 20); assert.equal(l.longest, 22.2);
+for (const [name, after] of [['the browser stamps the next frame a step later and hands it over late', 1], ['the browser stamps the next frame when it can be begun', 8]]) test(`a stall of 20 ms in one frame is the longest wait, by its cause, when ${name}`, async () => {
+  for (const [where, why] of [['tick', 'tick'], ['render', 'render'], ['busy', 'the page, between frames']]) {
+    const H = hub(); H.run(400); H.next(H.step, { [where]: 20 }); H.next(after * H.step); H.run(7 - after + 1); H.run(400);
+    const l = await lineOf(H); assert.equal(l.long.length, 1, JSON.stringify(l.long)); assert.ok(l.longest >= 20 && l.longest < 23, String(l.longest)); assert.equal(l.long[0].ms, l.longest); if (where !== 'busy' || after === 1) assert.equal(l.long[0].why, why); if (where !== 'busy') assert.ok(l.long[0][where] >= 20);
   }
 });
 test('a long wait in which the page did nothing long is said to be not the page', async () => {
