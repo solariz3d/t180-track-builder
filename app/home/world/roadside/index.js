@@ -34,9 +34,9 @@ import * as Signs from './signs.js';
 import * as Broken from './broken.js';
 const { Fn, float, vec3, vec4, attribute, positionLocal, positionWorld, cameraPosition, modelWorldMatrix, normalWorld, normalize, length, smoothstep } = TSL;
 
-export const TILE = 960, SECTOR = 5760, FEW = 400, PATCH = 240, CLOSE = 60, LIT = 320;   // m: FEW, triangles: a sector with fewer from afar is drawn with the one beside it; PATCH, the squares of small things nobody sees past CLOSE: drain holes, grates; LIT, those of the light on the ground, which lies in the land's own fine triangles
+export const TILE = 480, SECTOR = 5760, FEW = 2000, PATCH = 240, CLOSE = 60, STREWN = 200, LIT = 320;   // m: TILE, small enough that a climb's upper bends are not all drawn from its foot; FEW, triangles: a sector with fewer from afar is drawn with the one beside it; PATCH, the squares of small things nobody sees past CLOSE: drain holes, grates; STREWN, how far the loose stones are seen, which lie in such squares too; LIT, those of the light on the ground, which lies in the land's own fine triangles
 // m from a square's own things: where near gives way to far, or to nothing; and where the far ones go too
-export const NEAR = { steel: 200, lens: 200, stone: 400, concrete: 400, land: 400, net: 150, sheet: 200, light: Glow.SPILL.far, shade: BridgeShade.SEEN }, GONE = { sheet: Signs.FAR.sign.gone };
+export const NEAR = { steel: 200, lens: 200, stone: 400, concrete: 400, land: 400, net: 150, sheet: 200, light: Glow.SPILL.far, shade: BridgeShade.SEEN }, GONE = { sheet: Signs.FAR.sign.gone, steel: 2000, land: 2000 };   // at 2 km a rail is a fifth of a dot high, and the rock beside a road is lost in the wall behind it
 const POWER = 2.6, POLE = 0.5, ORDER = { land: LAND_ORDER, light: 0.4, shade: 0.9 }, NIGHTLY = ['light'];   // the lamps' strength; how much darker a pole is than a rail
 const SPELL = 3, SEND = 2e6, MOST = 4;   // ms of work before a frame is let through, over which the last step may run on a little; bytes the card is sent at a frame for things not seen before, and how many of them
 
@@ -119,7 +119,7 @@ export function* standing({ bags, halos }, mats) {
   const group = new THREE.Group(), squares = new Map(), sectors = new Map(), geos = []; group.name = 'desert-roadside';
   const mesh = (g, mat, name) => { if (!mats[mat]) throw new Error(`roadside: no material for ${mat}`); const o = new THREE.Mesh(g, mats[mat]); o.renderOrder = ORDER[mat] || 0; o.name = `roadside-${name}`; geos.push(g); group.add(o); return o; };
   for (const b of [...bags].sort((p, q) => p.key - q.key)) {
-    const close = b.level === 'close', k = `${b.mat} ${close ? 'close ' : ''}${b.key}`, m = yield* joining(b.list); if (!squares.has(k)) squares.set(k, { mat: b.mat, most: close ? CLOSE : NEAR[b.mat], box: new THREE.Box3(), near: null, far: null, at: '' }); const q = squares.get(k);
+    const close = b.level === 'close', k = `${b.mat} ${close ? 'close ' : ''}${b.key}`, m = yield* joining(b.list); if (!squares.has(k)) squares.set(k, { mat: b.mat, most: close ? (b.mat === 'land' ? STREWN : CLOSE) : NEAR[b.mat], box: new THREE.Box3(), near: null, far: null, at: '' }); const q = squares.get(k);
     if (b.level !== 'far') { q.near = mesh(yield* geometry(m), b.mat, `${k} near`); q.near.visible = false; q.box.union(q.near.geometry.boundingBox); }
     else { const side = SECTOR / TILE, at = [Math.floor((Math.floor(b.key / 1024) - 512) / side + 0.5), Math.floor((b.key % 1024 - 512) / side + 0.5)], s = `${b.mat} ${at.join(' ')}`; if (!sectors.has(s)) sectors.set(s, { mat: b.mat, name: s, at, size: 0, list: [], squares: [] }); const S = sectors.get(s); S.size += m.index.length / 3; S.list.push(m); S.squares.push(q); q.box.union(new THREE.Box3().setFromArray(m.position)); }
   }

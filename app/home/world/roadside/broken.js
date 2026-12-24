@@ -6,6 +6,7 @@
 //     stones: what has come to rest in the bays, the rows of blocks in a rail's place, the lookout's few big ones      the lookout: a low wall at the drop, ground worn by tyres
 // A piece may carry `cover`, four bytes a point as the land's own has: how pale, how dark with wear.
 import { stripping, inSteps, whole } from './lay.js';
+import { RAIL } from './place.js';
 import { rock, fromTop } from './wall.js';
 import { dice, noise, seedOf, hollow, MOUTH } from './rough.js';
 import { rockShape } from '../hub/garden_wild_grow.js';
@@ -64,7 +65,9 @@ export function* making(line, spots, tools = {}) {
   const sizes = () => 0.14 + 0.75 * R() ** 3.2;   // many small, few large
   for (const [a, b, side] of bays) for (let s = a + 1; s < b - 1; s += 0.9) { if (parts.length % 24 === 23) yield 'stones in a bay'; const room = toeAt(s, side), full = ss(1.7, 4, room); if (R() < 0.75 * full) { const z = sizes(); stone(s + R(), side, Math.max(0.55 + z / 2, room - (room - 0.6) * R() ** 2.4), z); } if (R() < 0.05) stone(s, side, room + 3 + 4 * R(), 0.7 + 1.1 * R()); }
   const guard = [...spots.rails, ...spots.rows]; for (const { side, from, to } of guard) for (let s = from; s < to; s += 1.1) { if (R() < 0.42 * wide(s / 12 + 80)) stone(s, side, 1.3 + 4.2 * R(), sizes()); if (R() < 0.05) stone(s, side, 2.6 + 2.6 * R(), 0.8 + 0.8 * R()); }
-  for (const { side, from, to } of spots.rows) for (let s = from + 1.2; s < to - 0.8; s += 2.2 + 0.7 * R()) { if (R() < 0.08 && s > from + 3 && s < to - 4) continue; const q = line.at(s), o = 0.95 + 0.22 * R(), low = Math.max(0, -ground(s, side, o)); stone(s, side, o, [1.15 + 0.35 * R(), 0.62 + 0.22 * R() + low, 0.62 + 0.15 * R()], Math.atan2(-q.t[1], q.t[0]) + 0.3 * (R() - 0.5)); }
+  // a row of blocks. One is missing here and there, but never where the land falls: the gap is wide enough for a car. Nor may the row stop short of the rail that goes on from it
+  const block = (s, side, r) => { const q = line.at(s), o = 0.95 + 0.22 * r(), low = Math.max(0, -ground(s, side, o)); stone(s, side, o, [1.15 + 0.35 * r(), 0.62 + 0.22 * r() + low, 0.62 + 0.15 * r()], Math.atan2(-q.t[1], q.t[0]) + 0.3 * (r() - 0.5)); }, falls = (s, side) => line.at(s).drop[K(side)][1] > RAIL.fall, even = () => 0.5;
+  for (const { side, from, to } of spots.rows) { let last = from; for (let s = from + 1.2; s < to - 0.8; s += 2.2 + 0.7 * R()) { if (R() < 0.08 && s > from + 3 && s < to - 4) { if (falls(s, side)) { block(s, side, even); last = s; } continue; } block(s, side, R); last = s; } if (to - last > 1.8 && falls(to, side)) block(to - 0.6, side, even); }
 
   // ---- the lookout: a low wall along the drop with a big block at each end, a few more where the ground runs out, and the ground worn dark where cars turn in
   if (spots.stop) { yield 'the lookout'; const { side, from, to } = spots.stop, a = from + MOUTH, b = to - 22, raw = along(a, b, 2).map((s) => { let o = 2; while (o < 18 && ground(s, side, o + 0.5) > -0.75) o += 0.5; return o - 0.4; }), n = raw.length, even = raw.map((_, i) => { let t = 0, c = 0; for (let j = Math.max(0, i - 4); j <= Math.min(n - 1, i + 4); j++) { t += raw[j]; c++; } return t / c; });
@@ -79,6 +82,6 @@ export function* making(line, spots, tools = {}) {
       worn.push(cols.map((o) => { const reach = 7.5 * ss(from - 8, from + 14, s) * ss(to, to - 16, s) + 2.6 * (mid(s / 5) - 0.5), arc = Math.abs(((s - from) * 0.33 + o * 1.1 + 1.6 * wide(s / 15)) % 7 - 3.5); return Math.max(0, Math.min(1, ss(reach + 1.6, reach - 2.4, o) * (0.62 + 0.5 * small(s * 0.8 + o * 3.1)) + 0.34 * ss(0.9, 0.3, arc) * ss(11, 7, o))); })); }
     const m = faces(rows, side), cover = new Uint8Array(4 * m.position.length / 3); let q = 0; for (let i = 0; i + 1 < rows.length; i++) for (let c = 0; c + 1 < W; c++) { const A = worn[i][c], B = worn[i][c + 1], C = worn[i + 1][c], D = worn[i + 1][c + 1]; for (const w of side > 0 ? [A, B, C, B, D, C] : [A, C, B, B, C, D]) { cover[4 * q + 1] = Math.round(255 * w); q++; } } m.cover = cover;
     strips.push({ name: 'worn ground', mat: 'land', seen: [0, AFAR], side, parts: [m] }); }
-  if (parts.length) strips.push({ name: 'stones', mat: 'land', seen: [0, AFAR], side: 0, parts });
+  if (parts.length) strips.push({ name: 'stones', mat: 'land', level: 'close', seen: [0, 200], side: 0, parts });
   return { strips, copies: [] };
 }

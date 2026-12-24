@@ -89,7 +89,7 @@ export function parseLand(buf, mouths = []) {
       position[3 * k] = i * step; position[3 * k + 1] = y; position[3 * k + 2] = j * step; normal[4 * k] = -gx * l; normal[4 * k + 1] = 2 * step * l; normal[4 * k + 2] = -gz * l;
       if (t.cover) { cover[4 * k] = t.cover[2 * k]; cover[4 * k + 1] = t.cover[2 * k + 1]; }
     }
-    const drop = 1.5 + step * 1.6, by = Math.max(8, 40 / step); let o = VV;   // by: so many points to either side a coarser neighbour's straight edge may span
+    const drop = 1.5 + step * 1.6, by = Math.max(8, 80 / step); let o = VV;   // by: so many points to either side a coarser neighbour's straight edge may span: 80 m, every fourth point of the coarsest
     for (const e of EDGES) for (let q = 0; q < V; q++, o++) { const k = e(q); for (let a = 0; a < 3; a++) position[3 * o + a] = position[3 * k + a]; let low = h[k]; for (let j = Math.max(0, q - by); j <= Math.min(TILE_N, q + by); j++) low = Math.min(low, h[e(j)]); position[3 * o + 1] = low - drop; for (let a = 0; a < 4; a++) cover[4 * o + a] = cover[4 * k + a];
       // it hangs straight down, so its own face says nothing of the ground: it wears the slope of the ground round it, and says so (the normal's fourth)
       const n = normalAt(t.x0 + (k % V) * step, t.z0 + Math.floor(k / V) * step, step * 2); for (let a = 0; a < 3; a++) normal[4 * o + a] = n[a] * 127; normal[4 * o + 3] = 127; }
