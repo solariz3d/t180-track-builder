@@ -1,4 +1,4 @@
-// app/home/world/areas/stops/index.js: THE STOPS ALONG THE RIM ROAD: three filling stations and a motel, each on the flat ground the network cut for it (outside/network.js FLATS).
+// app/home/world/areas/stops/index.js: THE STOPS ALONG THE RIM ROAD: three filling stations and a motel, each on the flat ground the network cut for it (outside/network.js FLATS), and VISITORS on the narrow way.
 // Nobody goes inside; one drives in at one mouth, round, and out at the other. The shapes are west.js, town.js, east.js and motel.js, put together by parts.js.
 // They come in by the areas' own loader (../index.js) as a second list, after the areas: STOPS is their plan, ORDER the order, MODULES what builds each.
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
@@ -9,25 +9,30 @@ import { Works, dress } from './parts.js';
 const NAMED = { gaswest: 'station west', gastown: 'station town', gaseast: 'station east', motel: 'motel' };
 export const STOPS = Object.fromEntries(Object.entries(NAMED).map(([key, name]) => { const f = FLATS.find((q) => q.name === name); if (!f) throw new Error(`the network has no flat ground called "${name}"`);
   return [key, { x: f.x, z: f.z, y: f.y, heading: f.heading, w: f.w, d: f.d, footprint: { w: f.w, d: f.d, cx: 0, cz: 0 }, swap: 420 }]; }));
-export const ORDER = Object.keys(NAMED);
+// VISITORS, on the narrow way between the rim road and the cave: level ground close beside that road (0.44 m of rise in 90 x 60 m). The network has no flat of its own for it yet: this row
+// stands until the roads are laid anew and the ground is cut for it, and then it goes into NAMED with the rest. Its floor is thick enough to stand on the sand as it lies
+STOPS.visitors = { x: 1375, z: -1794, y: 5.05, heading: -116.5, w: 90, d: 60, footprint: { w: 90, d: 60, cx: 0, cz: 0 }, swap: 420 };
+export const ORDER = Object.keys(STOPS);
 
 // WHAT STANDS ROUND A STOP is a file of its own beside it (west_more.js and so on): more(works, ground) puts it down in the same metres, on the court or past its edge, and returns
 //   { lamps, paved, feet, live }   ground(x, z): the land's height there, over the court's. paved [{ x, z, w, d }]: a floor laid over the land. feet [{ x, z, w, d }]: ground it stands on past the flat, kept clear of bushes and stones.
 //   live: async (kit, S) => ({ group, tick(dt), own })   for what moves; it stands in the stop's own frame and is only there near by. A place can hold 12 lamps in all.
-// make(works) puts the place down and returns { lamps: [{ at, power, reach, colour }], paved: [{ x, z, w, d }] } in its own metres: its lights, and the floors it lays over the land
+// make() may also return feet and live; fine: a second Works, for what only the full version has; stand(kit, S, { far }) => ({ group, own }): pieces with materials of their own, asked for once for each version
+// make(works, ground) puts the place down and returns { lamps: [{ at, power, reach, colour }], paved: [{ x, z, w, d }] } in its own metres: its lights, and the floors it lays over the land
 const build = (key, load, fill) => async (ctx, place, kit) => {
   const group = new THREE.Group(), feet = [{ x: 0, z: 0, w: place.w, d: place.d }]; if (!kit) return { group, footprints: [], tick: null, dispose() {} };
-  const { make } = await load(), { more } = await fill(), w = new Works(), { lamps = [], paved = [] } = make(w); await ctx.breathe();
-  const set = more(w, (x, z) => { const q = toWorld(place, x, z); return ctx.land.at(q[0], q[1]) - place.y; }); lamps.push(...(set.lamps || [])); paved.push(...(set.paved || [])); feet.push(...(set.feet || [])); let move = null; await ctx.breathe();
+  const { make } = await load(), { more } = fill ? await fill() : { more: () => ({}) }, w = new Works(), high = (x, z) => { const q = toWorld(place, x, z); return ctx.land.at(q[0], q[1]) - place.y; }, made = make(w, high), { lamps = [], paved = [] } = made; await ctx.breathe();
+  const set = { live: made.live, ...more(w, high) }; feet.push(...(made.feet || [])); lamps.push(...(set.lamps || [])); paved.push(...(set.paved || [])); feet.push(...(set.feet || [])); let move = null; await ctx.breathe();
   const world = (x, y, z) => { const q = toWorld(place, x, z); return [q[0], place.y + y, q[1]]; }, S = kit.shadow({ center: world(0, 4, 0), radius: Math.max(...feet.map((f) => Math.hypot(Math.abs(f.x) + f.w / 2, Math.abs(f.z) + f.d / 2))) + 4, size: 2048, lamps: lamps.map(({ at, ...l }) => ({ at: world(...at), ...l })) });
-  const own = [], away = dress(w, kit, S, { far: true, name: key }); own.push(...away.own); group.add(away.group); await ctx.breathe();
-  const near = async () => { const g = new THREE.Group(), n = dress(w, kit, S, { name: key }); own.push(...n.own); g.add(n.group); await ctx.breathe(); if (set.live) { const l = await set.live(kit, S); g.add(l.group); own.push(...(l.own || [])); move = l.tick; }
+  const own = [], away = dress(w, kit, S, { far: true, name: key }); own.push(...away.own); group.add(away.group); if (made.stand) { const t = made.stand(kit, S, { far: true }); own.push(...t.own); away.group.add(t.group); } await ctx.breathe();
+  const near = async () => { const g = new THREE.Group(), n = dress(w, kit, S, { name: key }); own.push(...n.own); g.add(n.group); if (made.fine) { const q = dress(made.fine, kit, S, { name: `${key}-fine` }); own.push(...q.own); g.add(q.group); } if (made.stand) { const t = made.stand(kit, S); own.push(...t.own); g.add(t.group); (S.later = S.later || []).push(t.group); } await ctx.breathe(); if (set.live) { const l = await set.live(kit, S); g.add(l.group); own.push(...(l.own || [])); move = l.tick; }
     const back = new THREE.Group(); back.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(place.x, place.y, place.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawOf(place)), new THREE.Vector3(1, 1, 1)).invert()); g.add(back);
     // what is paved takes the shadow and the lamps itself, so the sheets that lay them on the land go down under it, sinking from its edge inward
     const a = place.heading * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), under = (x, z) => { const dx = x - place.x, dz = z - place.z, u = dx * s - dz * c, v = dx * c + dz * s; let deep = 0;
       for (const r of paved) deep = Math.max(deep, Math.min(r.w / 2 - Math.abs(u - r.x), r.d / 2 - Math.abs(v - r.z))); return ctx.land.at(x, z) - Math.min(1, deep / 1.5) * 0.7; };
-    back.add(S.ground(under, kit.light, { step: 1.25 })); if (lamps.length) back.add(S.pools(under, kit.light, { step: 1.25 })); g.visible = false; group.add(g); await kit.ready(); return g; };
-  return { group, far: away.group, near, footprints: feet, tick: set.live ? (dt) => { if (move) move(dt); } : null, dispose() { own.forEach((o) => o.dispose()); }, stats: { tris: Math.round([...w.of.values()].flat().reduce((s, q) => s + q.attributes.position.count / 3, 0)) } };
+    back.add(S.ground(under, kit.light, { step: 1.25 })); if (lamps.length) back.add(S.pools(under, kit.light, { step: 1.25 })); g.visible = false; group.add(g);
+    for (const o of S.later || []) S.add(o); S.later = null; await kit.ready(); return g; };   // what wears a material of its own throws a shadow too, once it stands
+  return { group, far: away.group, near, footprints: feet, tick: set.live ? (dt) => { if (move) move(dt); } : null, dispose() { own.forEach((o) => o.dispose()); }, stats: { tris: Math.round([...w.of.values(), ...(made.fine ? made.fine.of.values() : [])].flat().reduce((s, q) => s + q.attributes.position.count / 3, 0)) } };
 };
 export const MODULES = Object.fromEntries(Object.entries({ gaswest: [() => import('./west.js'), () => import('./west_more.js')], gastown: [() => import('./town.js'), () => import('./town_more.js')],
-  gaseast: [() => import('./east.js'), () => import('./east_more.js')], motel: [() => import('./motel.js'), () => import('./motel_more.js')] }).map(([k, [load, fill]]) => [k, async () => ({ build: build(k, load, fill) })]));
+  gaseast: [() => import('./east.js'), () => import('./east_more.js')], motel: [() => import('./motel.js'), () => import('./motel_more.js')], visitors: [() => import('./visitors.js')] }).map(([k, [load, fill]]) => [k, async () => ({ build: build(k, load, fill) })]));
