@@ -45,8 +45,8 @@ export function wires(w, pts, { high = 7.5, arms = 1, sag = 0.7, down = [], seed
   for (let i = 0; i + 1 < tops.length; i++) for (let k = 0; k < hang.length; k++) { const a = tops[i][k].clone().applyMatrix4(back), b = tops[i + 1][k].clone().applyMatrix4(back), line = Array.from({ length: 9 }, (_, j) => { const t = j / 8, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; return [x, Math.max(G(x, z) + 0.03, a.y + (b.y - a.y) * t - sag * 4 * t * (1 - t)), z]; }); w.fine(() => w.tube('black', line, 0.012, 3)); } return w; }
 
 // ---- what the shapes wear, beside the stops' paints ----
-const AGED = { as: 'painted', rust: 0.55, wear: 0.5, wearCol: [0.24, 0.10, 0.05], streak: 0.35, dust: 0.45, low: [0.35, 0.5], relief: 0.6, rough: 0.12 };
-const MINE = { zinc: { ...AGED, rust: 0.4, metal: 0.45, wear: 0.3, rough: 0, colour: [0.40, 0.40, 0.385] }, rusted: { ...AGED, rust: 0.8, streak: 0.2, colour: [0.20, 0.085, 0.045] } };
+const AGED = { as: 'painted', rust: 0.3, wear: 0.4, wearCol: [0.24, 0.10, 0.05], streak: 0.35, dust: 0.45, low: [0.35, 0.5], relief: 0.6, rough: 0.12 };
+const MINE = { zinc: { ...AGED, rust: 0.26, metal: 0.45, wear: 0.3, rough: 0, colour: [0.40, 0.40, 0.385] }, rusted: { ...AGED, rust: 0.8, streak: 0.2, colour: [0.20, 0.085, 0.045] } };
 const FAR = { zinc: 'grey', rusted: 'tin' };   // from afar each is the nearest plain paint, so the far version stays one material
 const aged = (s) => MINE[s] || (s.startsWith('old ') && PAINT[s.slice(4)] ? { ...AGED, colour: PAINT[s.slice(4)].map((v, i) => v * 0.78 + [0.09, 0.07, 0.05][i]) } : null);
 const wearOf = (s) => aged(s) || (PAINT[s] ? { ...MATT, colour: PAINT[s] } : SHINY[s] ? { ...GLOSS, colour: SHINY[s] } : PLAIN[s] || (() => { throw new Error(`props: nothing is called "${s}"`); })());

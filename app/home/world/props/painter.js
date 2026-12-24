@@ -28,5 +28,5 @@ async function take(kit) { if (!sheet) { const mine = sheet = { users: 0, t: nul
 
 export async function paintings(w, kit, S) { const group = new THREE.Group(); if (!w.pictures) return { group, own: [] };
   const s = await take(kit), K = kit.light, g = mergeGeometries(w.pictures.map((q) => (q.index ? q.toNonIndexed() : q))), m = new THREE.MeshBasicNodeMaterial({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, alphaTest: 0.5 }); m.name = 'props-painter'; m.setupEnvironment = () => null;
-  m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), c = texture(s.t, uv()), alb = c.rgb; return TSL.vec4(K.fog(K.lit({ P, N, alb, rough: float(0.92), shadow: S.at(P, N) }).add(S.lampsOn(P, N, K.U).mul(alb)), P), c.a); })();
+  m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), c = texture(s.t, uv()), alb = c.rgb.mul(0.72); return TSL.vec4(K.fog(K.lit({ P, N, alb, rough: float(0.92), shadow: S.at(P, N) }).add(S.lampsOn(P, N, K.U).mul(alb)), P), c.a); })();
   const mesh = new THREE.Mesh(g, m); mesh.name = 'props-paintings'; mesh.userData.noShadow = true; group.add(mesh); return { group, own: [g, m, s] }; }
