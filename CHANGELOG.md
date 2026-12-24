@@ -104,6 +104,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The hub's leaves ask the card only for what shows.** Each pixel of a leaf worked out its whole light and its outline twice, and four in ten of the leaves were drawn
+  behind the slab. What is one over a leaf is now worked out at its corners, and a leaf behind the slab or off the picture is folded away first.
+  `app/home/world/hub/garden_leaf.js`.
 - **The land's skin works out only the ground that shows:** rock where a face shows, sand where it lies flat, and each scan only as near as it is seen. The picture is the
   same. `app/home/world/outside/landskin.js`.
 - **Shadows ask less of the graphics card.** Every surface read its shadow nine times for a soft edge; four readings now draw it, and in the hub places no light can reach
