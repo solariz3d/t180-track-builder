@@ -77,7 +77,7 @@ function awning(roof, edge) { const w = new Works(), a = 5, b = 7, h = 3.0, top 
   for (const x of [-a - 0.3, a + 0.3]) w.box(edge, 0.03, 0.42, 2 * b + 0.6, x, h - 0.42, 0); w.sky = 0.45; w.box('grey', 1.8, 0.75, 0.8, -2.6, 0, -4.5); w.box('redgloss', 0.9, 1.0, 0.5, 3.4, 0, -5.4); w.box('timber', 2.2, 0.06, 0.9, 2.2, 0.78, 3.6);
   for (const x of [1.3, 3.1]) for (const z of [3.25, 3.95]) w.box('silver', 0.05, 0.78, 0.05, x, 0, z); w.sky = 1; return w; }
 // four tyres on top of each other
-function tyres() { const w = new Works(); for (let i = 0; i < 4; i++) { w.cyl('tyre', 0.33, 0.33, 0.25, (i % 2) * 0.03, i * 0.26, (i % 3) * 0.02, { seg: 10 }); } return w; }
+export function tyres() { const w = new Works(); for (let i = 0; i < 4; i++) { w.cyl('tyre', 0.33, 0.33, 0.25, (i % 2) * 0.03, i * 0.26, (i % 3) * 0.02, { seg: 10 }); } return w; }
 // a mast: a steel pole 22 m high on a block, two banks of lamps back to back at its head
 function mast() { const w = new Works(); w.box('slab', 1.4, 0.6, 1.4, 0, 0, 0); w.cyl('steel', 0.3, 0.14, 21.4, 0, 0.6, 0, { seg: 8 }); w.box('steel', 3.4, 0.12, 0.12, 0, 21.2, 0); w.box('steel', 3.4, 0.12, 0.12, 0, 22.3, 0);
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { w.box('dark', 0.7, 0.5, 0.3, -1.2 + i * 0.8, 21.3 + (i % 2) * 0.62, s * 0.28, { rx: s * 0.5 }); w.box('flood', 0.56, 0.38, 0.04, -1.2 + i * 0.8, 21.28 + (i % 2) * 0.62, s * 0.47, { rx: s * 0.5 }); } return w; }

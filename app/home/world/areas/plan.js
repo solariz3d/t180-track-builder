@@ -127,6 +127,8 @@ export const BESIDE = {
   },
   // the drift track's own tar, made about this middle from outside/drift_line.js; no ground is cut for it here (tools/land/drift.cjs)
   drift: { name: 'drift', x: -3860, y: 0, z: 1840, heading: 90, footprint: { r: 480 }, why: 'The drift track in the bowl of cliffs north of the solar farm: 3.2 km over hills of earth, four ways off it, and a skid circle.' },
+  // its paddock, on the level place the land is cut to (outside/drift_line.js LEVEL.paddock); own +x and +z are the map's
+  drift_paddock: { name: 'drift_paddock', x: -3452, y: 8.4, z: 1692, heading: 90, footprint: { w: 60, d: 28, cx: 0, cz: 0 }, swap: 420, why: 'Where one arrives at the drift track, at the foot of the east climb\'s rock: six garages with a clubhouse over them, a timing tower, a tyre shop and a shaded car park, between the way in and the last bend of the lap.' },
 };
 export const NAMES = ['solartower', 'solarfarm', 'nuclear', 'base', 'cave', 'dam', 'cliffs', 'farms', 'grandstand'];
 

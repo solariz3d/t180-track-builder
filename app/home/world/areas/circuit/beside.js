@@ -30,7 +30,7 @@ const KINDS = { block: { tile: 250, far: 330, reach: 1600 }, rail: { tile: 250, 
 const EACH = 400, LIFT = 0.04, RISE = 0.0005;   // m: a sheet is cut into such lengths; it lies so far over the land, and so much more for each metre past 60 from the eye
 // the kerbs' own red and cream (laid.js), so the tyres belong to the same place
 const RED = [0.44, 0.035, 0.028], CREAM = [0.62, 0.57, 0.46], paint = (colour) => ({ as: 'painted', colour, rust: 0, wear: 0.3, wearCol: [0.05, 0.05, 0.052], streak: 0.1, relief: 0.3 });
-const WEAR = {
+export const WEAR = {
   concrete: { low: [0.5, 0.5], streak: 0.35 },
   zinc: { as: 'painted', metal: 0.5, rust: 0.12 },
   rubber: { as: 'painted', colour: [0.028, 0.028, 0.03], rust: 0, wear: 0.12, wearCol: [0.09, 0.085, 0.08], streak: 0, relief: 0.3, rough: 0.3 },
