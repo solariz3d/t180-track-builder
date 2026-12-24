@@ -19,6 +19,9 @@
 // draws the same shape with only as many leaves as the rule leaves at GREEN metres, and past GREEN the rule shows no others, so where the tile takes over from the
 // plant's own mesh the two are the same picture and nothing fades or steps. The near ones also throw shade on the sand, a small plant's fading out toward GREEN, the
 // large ones as far as SHADE. Pebbles are drawn near only.
+// WHAT THE CARD IS HANDED. A plant the camera cannot see still costs its corners, so the near lists hold what lies ahead of the eye first, square by square (needOf), and each
+// camera draws a list only as far as it can see round (sideOf): right for any camera at any time, and shortest for one that looks the way the list was gathered. A far tile
+// draws the leaves of the nearest plant it really draws, and no more.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
@@ -32,6 +35,8 @@ const { Fn, float, vec2, vec3, uv, texture, attribute, positionWorld, positionLo
 
 export const NEAR = 175, BLEND = 22, STEP = 12, CELL = 48, SHADE = 480;   // m: the full plants' reach; how long the change takes; how far the eye goes before they are gathered again; the side of the squares they are looked up by; how far off a large one still has its shade, without which it would float
 export const GREEN = 300;   // m: how far a plant has a mesh of its own with every leaf to hand; past it its far tile draws what the rule leaves of it
+export const RINGS = 500;   // m from the hub: where the far tiles of plants are cut into an inner and an outer ring
+export const TURNED = 0.35, RESTED = 200;   // rad, ms: a camera that has turned this far from the way the near lists were gathered, and then held still this long, has them gathered again
 export const SANDSTONE = { size: 2.5, mean: [0.1946, 0.0869, 0.0379] };   // its row in assets/kit/surfaces.json
 export const MASTERS = 5;   // how many master stones the desert is dealt from at the least: stones made here fill up to it
 // WHICH MASTERS ARE DRAWN. Of the stones in assets/stones/ only the scanned ones, SCANS. A stone of rocks.js's SMALL metres and over is one of the GREAT ones alone:
@@ -59,6 +64,22 @@ function ownStone(seed, s) {
   const [a, b, c] = OWN[s % OWN.length], make = (detail) => { const g = rockShape(rng(seed + 410 + s), detail); g.scale(a, b, c); g.computeBoundingBox(); const m = g.boundingBox.getCenter(new THREE.Vector3()); g.translate(-m.x, -m.y, -m.z); g.computeVertexNormals(); return g; }, near = make(9);
   return { id: `own${s}`, near, mid: make(3), far: make(2), lays: laysOf(near.attributes.position.array, TURNS) };
 }
+
+// how far to each side of straight ahead a camera sees over the ground, rad: PI when it sees straight up or down, or is no perspective camera. A camera's corners bound it, whichever way it is tipped
+export function sideOf(camera) {
+  if (!camera || !camera.isPerspectiveCamera) return Math.PI;
+  const m = camera.matrixWorld.elements, p = camera.projectionMatrix.elements, tx = (1 + Math.abs(p[8])) / p[0], ty = (1 + Math.abs(p[9])) / p[5], up = Math.abs(m[9]);   // m: right 0-2, up 4-6, back 8-10
+  if (Math.abs(m[1]) <= up * tx && Math.abs(m[5]) <= up * ty) return Math.PI;
+  const fx = -m[8], fz = -m[10]; let most = 0;
+  for (const a of [-tx, tx]) for (const b of [-ty, ty]) { const x = fx + a * m[0] + b * m[4], z = fz + a * m[2] + b * m[6]; most = Math.max(most, Math.abs(Math.atan2(fx * z - fz * x, fx * x + fz * z))); }
+  return most;
+}
+export const aheadOf = (camera) => Math.atan2(-camera.matrixWorld.elements[10], -camera.matrixWorld.elements[8]);
+export const between = (a, b) => { const d = Math.abs(a - b) % (2 * Math.PI); return d > Math.PI ? 2 * Math.PI - d : d; };
+// the least a camera must see to that side for anything of a square to be in its picture: the square's middle stands at (dx, dz) from where the list was gathered, and
+// the eye may since have gone STEP from there. ROUND: half the square's diagonal, that step, and the reach of the widest plant
+const ROUND = CELL * Math.SQRT1_2 + STEP + 6;
+export const needOf = (dx, dz, ahead) => { const d = Math.hypot(dx, dz); return d <= ROUND ? 0 : Math.max(0, between(Math.atan2(dz, dx), ahead) - Math.asin(ROUND / d)); };
 
 export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, light, basic, group, tiles, geos, owned, stones = null }) {
   const { U, lit, fog, shadeOf, skin } = light, C = (k) => vec3(U[k]), toSun = vec3(U.toSun), at = sites({ seed, list, keep, stands }), R = rng(seed + 402);
@@ -129,16 +150,21 @@ export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, ligh
   const sharing = (shape) => { const g = new THREE.BufferGeometry(); for (const [n, q] of Object.entries(shape.attributes)) g.setAttribute(n, q); if (shape.index) g.setIndex(shape.index); Object.assign(g.userData, shape.userData); return g; }, EYE = new THREE.Vector3();
 
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P0 = new THREE.Vector3(), S0 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), N0 = new THREE.Vector3();
-  const near = [], cells = new Map(), key = (i, j) => i * 100003 + j;
+  const ASK = 2 /* m */, WAYS = 48, SLACK = Math.PI / WAYS + 0.05 /* rad: half a way, and a plant's own width with the eye's ASK, at GREEN or farther; straight above one side is all round */, near = [], cells = new Map(), key = (i, j) => i * 100003 + j;
   const footOf = (r) => [r.g, r.gx, r.gz, r.h], part = (k, n, s) => (r, i) => (k.pick ? k.pick(r) : i % n) === s;   // footOf: a stone's aFoot. part: is this row drawn by shape s of n: a stone by its master, a plant by its number
   for (const k of kinds) { if (!k.laid) k.rows.forEach((r) => { const y = r.y = yAt(r.x, r.z); N0.set(...land.normalAt(r.x, r.z)); r.gx = -N0.x / N0.y; r.gz = -N0.z / N0.y; r.m = M.compose(P0.set(r.x, y - k.sink, r.z), Q.setFromAxisAngle(UP, r.yaw), S0.set(r.w, r.h, r.d)).clone(); });
     // the far tiles, in as many shapes as the near ones where they must match. A master's far copies are one list, not cut into tiles: it is drawn whole or not at all
     const shapes = k.green ? k.near : k.far || [], fars = k.farRows ? k.rows.filter(k.farRows) : k.rows;
     shapes.forEach((shape, s) => { const rows = shapes.length > 1 ? fars.filter(part(k, shapes.length, s)) : fars; geos.push(shape); if (!rows.length) return;
-      (k.laid ? [rows.map((_, i) => i)] : tilesOf(rows.map((r) => [r.x, r.z]))).forEach((idx, t) => { const g = sharing(shape), a = new Float32Array(idx.length * 4), plants = k.green ? plantsOf(idx.length) : null; if (plants) plants.on(g); geos.push(g);
+      (k.laid ? [rows.map((_, i) => i)] : tilesOf(rows.map((r) => [r.x, r.z]), undefined, RINGS)).forEach((idx, t) => { const g = sharing(shape), a = new Float32Array(idx.length * 4), plants = k.green ? plantsOf(idx.length) : null; if (plants) plants.on(g); geos.push(g);
         const im = new THREE.InstancedMesh(g, k.mat[0], idx.length); idx.forEach((i, j) => { const r = rows[i]; im.setMatrixAt(j, r.mf || r.m); if (plants) plants.put(j, r.m.elements); a.set([r.x, r.y, r.z, r.tone], j * 4); r.im = im; r.j = j; }); g.setAttribute('aSeat', new THREE.InstancedBufferAttribute(a, 4)); if (k.mat === stone) { const f = new Float32Array(idx.length * 4); idx.forEach((i, j) => f.set(footOf(rows[i]), j * 4)); g.setAttribute('aFoot', new THREE.InstancedBufferAttribute(f, 4)); } im.name = `wild-${k.name}-${s}-${t}`; group.add(im); tiles.push({ im, idx });
-        // a tile of plants draws no more leaves than the rule leaves its nearest one, and never more than it leaves at GREEN, asked anew by each camera
-        if (k.green) { const most = leavesAt(shape, GREEN); im.onBeforeRender = (_r, _s, camera) => { if (!im.boundingSphere) im.computeBoundingSphere(); g.setDrawRange(0, 3 * Math.min(most, leavesAt(shape, EYE.setFromMatrixPosition(camera.matrixWorld).distanceTo(im.boundingSphere.center) - im.boundingSphere.radius))); }; } }); });
+        // a tile of plants draws no more leaves than the rule leaves the nearest one it draws, and none when it draws none: those inside GREEN are folded away here, and those
+        // off to the side are not in the picture. nearest: how near the nearest one stands in each of WAYS directions round the eye, asked again when an eye has moved ASK m
+        if (k.green) { const tall = idx.reduce((m, i) => Math.max(m, rows[i].h, rows[i].w), 0) * 1.5 + ASK, asked = new THREE.Vector3(Infinity, 0, 0), nearest = new Float32Array(WAYS);
+          im.onBeforeRender = (_r, _s, camera) => { EYE.setFromMatrixPosition(camera.matrixWorld); if (!(asked.distanceToSquared(EYE) < ASK * ASK)) { asked.copy(EYE); nearest.fill(Infinity);
+            for (let j = 0; j < a.length; j += 4) { const x = a[j] - EYE.x, y = a[j + 1] - EYE.y, z = a[j + 2] - EYE.z, q = Math.sqrt(x * x + y * y + z * z); if (q < GREEN - ASK) continue; const w = Math.floor((Math.atan2(z, x) / (2 * Math.PI) + 1) * WAYS) % WAYS; if (q < nearest[w]) nearest[w] = q; } }
+            const side = sideOf(camera) + SLACK, ahead = aheadOf(camera); let d = Infinity; for (let w = 0; w < WAYS; w++) if (nearest[w] < d && between((w + 0.5) * 2 * Math.PI / WAYS, ahead) < side) d = nearest[w];
+            g.setDrawRange(0, d === Infinity ? 0 : 3 * leavesAt(shape, Math.max(1, d - tall))); }; } }); });
     // the near ones: a mesh to a shape, as large as the fullest place could need
     k.near.forEach((shape, s) => { const e = { k, shape, rows: k.rows.filter(part(k, k.near.length, s)), by: new Map(), reach: (k.green ? GREEN : NEAR) + STEP }; e.span = Math.ceil(e.reach / CELL); e.rows.forEach((r) => { const c = key(Math.floor(r.x / CELL), Math.floor(r.z / CELL)); if (!e.by.has(c)) e.by.set(c, []); e.by.get(c).push(r); }); near.push(e); }); }
   for (const e of near) { let most = 1; const { span } = e, full = [...e.by].map(([c, l]) => [Math.round(c / 100003), c - 100003 * Math.round(c / 100003), l.length]), n = new Map(full.map(([i, j, q]) => [key(i, j), q]));
@@ -178,24 +204,28 @@ export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, ligh
     const S = spread.array; if (e.k.laid) { S[o] = r.w * LIE / 2; S[o + 1] = r.d * LIE / 2; S[o + 2] = Math.cos(r.yaw); S[o + 3] = Math.sin(r.yaw); } else { S[o] = S[o + 1] = Z[o] / 2; S[o + 2] = 1; S[o + 3] = 0; } };
   const gone = (r) => { if (!r.im) return false; const A = r.im.instanceMatrix.array, o = r.j * 16; return A[o] === 0 && A[o + 1] === 0 && A[o + 2] === 0; }, wide = Math.ceil(SHADE / CELL);   // cleared under something built: its matrix has no first column (a stone on its side can have a 0 in any one place)
   const sent = (a, n) => { a.addUpdateRange(0, n); a.needsUpdate = true; };
-  // one gathering, for an eye at (x, z): it hands back after each row of squares, and after each kind's lists are marked to go
-  function* gathering(x, z) { let n = 0; const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);
+  // one gathering, for an eye at (x, z) that looks the way `ahead`: it hands back after every few squares, and after each kind's lists are marked to go
+  function* gathering(x, z, ahead) { let n = 0; const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL), needs = new Map(), need = (i, j) => { const k = key(i, j); if (!needs.has(k)) needs.set(k, needOf((i + 0.5) * CELL - x, (j + 0.5) * CELL - z, ahead)); return needs.get(k); };
     for (const e of near) { let c = 0; const A = e.im.instanceMatrix.array, B = e.seat.array, { span, reach } = e;
-      for (let i = ci - span; i <= ci + span; i++) { for (let j = cj - span; j <= cj + span; j++) for (const r of e.by.get(key(i, j)) || []) { if (Math.hypot(r.x - x, r.z - z) > reach || c >= e.cap) continue;
+      const squares = [], ends = []; for (let i = ci - span; i <= ci + span; i++) for (let j = cj - span; j <= cj + span; j++) { const l = e.by.get(key(i, j)); if (l) squares.push([need(i, j), l]); } squares.sort((p, q) => p[0] - q[0]);   // ends: [need, how long the list is with this square in it]
+      for (let s = 0; s < squares.length; s++) { for (const r of squares[s][1]) { if (Math.hypot(r.x - x, r.z - z) > reach || c >= e.cap) continue;
           if (gone(r)) continue;
           if (e.plants) e.plants.put(c, r.m.elements); A.set(r.m.elements, c * 16); B[c * 4] = r.x; B[c * 4 + 1] = r.y; B[c * 4 + 2] = r.z; B[c * 4 + 3] = r.tone; if (e.lie) e.lie.array.set(footOf(r), c * 4); c++;
-          put(e, r, n++); } yield; }
+          put(e, r, n++); } ends.push([squares[s][0], c]); if (s % 8 === 7) yield; }
       if (e.k.mat === stone || e.k.name === 'creosote') for (let i = ci - wide; i <= ci + wide; i++) { for (let j = cj - wide; j <= cj + wide; j++) for (const r of e.by.get(key(i, j)) || []) { if (!large(e, r)) continue; const d = Math.hypot(r.x - x, r.z - z); if (d > reach && d < SHADE + STEP && !gone(r)) put(e, r, n++); } yield; }
-      const m = Math.max(1, c); e.im.count = m; if (!c) { A.fill(0, 0, 16); if (e.plants) e.plants.data.array.fill(0, 0, 12); } sent(e.im.instanceMatrix, m * 16); sent(e.seat, m * 4); if (e.lie) sent(e.lie, m * 4); if (e.plants) sent(e.plants.data, m * 12); yield; }
+      const m = Math.max(1, c); e.im.count = m; e.ahead = ahead; e.ends = ends; if (!c) { A.fill(0, 0, 16); if (e.plants) e.plants.data.array.fill(0, 0, 12); } sent(e.im.instanceMatrix, m * 16); sent(e.seat, m * 4); if (e.lie) sent(e.lie, m * 4); if (e.plants) sent(e.plants.data, m * 12); yield; }
     const m = Math.max(1, n); if (!n) { size.array.fill(0, 0, 4); spread.array.set([1, 1, 1, 0], 0); } shade.count = m; sent(foot, m * 4); sent(size, m * 4); sent(lean, m * 4); sent(spread, m * 4); }
   // job: the gathering under way; last: where it was begun (or the last whole one, with none under way); held: where the one before it was, while the card still draws that one
-  let job = null, last = null, held = null;
+  let job = null, last = null, held = null, way = 0, turned = 0, looked = 0;   // way: which way the last one was gathered for; looked: which way the eye last looked, since when (turned)
   const work = (whole) => { const t0 = performance.now(); while (!job.next().done) if (!whole && performance.now() - t0 > SPEND) return; job = null; };
   const seen = (camera) => { if (!camera || !camera.isPerspectiveCamera || (camera.parent && camera.parent.isCubeCamera)) return; const e = camera.matrixWorld.elements, x = e[12], z = e[14], d = last ? Math.hypot(x - last[0], z - last[1]) : Infinity;
     if (job && d < STEP) { work(!held || Math.hypot(x - held[0], z - held[1]) >= STEP); return; }   // on with it: in pieces while the one before still holds
-    if (!job && d < STEP - EARLY) return;
-    const early = !job && d < STEP; held = early ? last : null; last = [x, z]; job = gathering(x, z); work(!early); };   // (one left behind unfinished is begun again from here, whole)
-  near[0].im.onBeforeRender = (_r, _s, camera) => seen(camera); job = gathering(0, 0); work(true); last = null;
+    const ahead = aheadOf(camera), now = performance.now(); if (between(ahead, looked) > 0.01) { looked = ahead; turned = now; }
+    if (!job && d < STEP - EARLY && !(between(ahead, way) > TURNED && now - turned > RESTED)) return;
+    const early = !job && d < STEP; held = early ? last : null; last = [x, z]; way = ahead; job = gathering(x, z, ahead); work(!early); };   // (one left behind unfinished is begun again from here, whole)
+  // a list as far as this camera sees round: its squares stand in the order of what each needs
+  const upTo = (e, camera) => { const all = sideOf(camera), side = all < Math.PI ? all + between(aheadOf(camera), e.ahead) : all; let n = 0; for (const [need, end] of e.ends) { if (need > side) break; n = end; } e.im.count = Math.max(1, n); };
+  for (const e of near) e.im.onBeforeRender = (_r, _s, camera) => { if (e === near[0]) seen(camera); upTo(e, camera); }; job = gathering(0, 0, 0); work(true); last = null;
   const tri = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
   return { counts: Object.fromEntries(Object.entries(at).map(([k, l]) => [k, l.length])), farTris: Math.round(kinds.reduce((n, k) => n + (k.green ? k.near : k.far || []).reduce((m, g, _, a) => m + (k.green ? leavesAt(g, GREEN) : tri(g)) * (k.farRows ? k.rows.filter(k.farRows) : k.rows).length / a.length, 0), 0)), nearTris: Math.round(near.reduce((n, e) => n + tri(e.shape) * e.cap, 0)),
     stones: { masters: masters.map((m) => m.id), breaks: dealt.breaks, draws: group.children.filter((o) => o.material === stone[0] || o.material === stone[1]).length } };
