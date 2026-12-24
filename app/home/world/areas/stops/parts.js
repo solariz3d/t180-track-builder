@@ -1,0 +1,101 @@
+// app/home/world/areas/stops/parts.js: THE BUILDER'S HANDS for the stops along the rim road: boxes, tubes, plates, letters. Everything put down is merged by what it wears,
+// so a whole place is a handful of draws. Shapes are made in code, in the place's own metres: +z looks at the road, +x is to the right seen from the road.
+//
+//   const w = new Works()
+//   w.box(wears, w, h, d, x, y, z, { ry, rz, rx })   y is its underside             w.cyl(wears, r0, r1, h, x, y, z, { axis, seg })
+//   w.plan(wears, [[x, z]...], h, y)   a floor plan pulled up                        w.side(wears, [[x, y]...], d, x, y, z)   an outline pulled out along z, its middle at z
+//   w.plate(wears, [a, b, c, d], t)    a sheet over four points                      w.tube(wears, [[x, y, z]...], r)
+//   w.bars(wears, 'TEXT', h, x, y, z)  letters of flat bars                          w.neon(wears, 'TEXT', h, x, y, z, r)     the same letters bent from tube
+//   w.at(x, y, z, turn, () => ...)     all of that in a turned frame                 w.sky = 0..1   how much open sky what follows can see
+import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
+import * as TSL from '../../../../vendor/three/build/three.tsl.js';
+import { mergeGeometries } from '../../../../vendor/three/addons/utils/BufferGeometryUtils.js';
+import { geo, partOf, listOf } from '../../kit/index.js';
+
+const E = new THREE.Euler(), Q = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), V = (a) => new THREE.Vector3(...a);
+
+// letters as strokes on a grid 4 wide and 6 high
+const O = [[1, 0], [0, 1], [0, 5], [1, 6], [3, 6], [4, 5], [4, 1], [3, 0], [1, 0]];
+const GLYPH = {
+  A: [[[0, 0], [2, 6], [4, 0]], [[0.75, 2.1], [3.25, 2.1]]], C: [[[4, 5], [3, 6], [1, 6], [0, 5], [0, 1], [1, 0], [3, 0], [4, 1]]], D: [[[0, 0], [0, 6], [2.7, 6], [4, 4.7], [4, 1.3], [2.7, 0], [0, 0]]],
+  E: [[[4, 0], [0, 0], [0, 6], [4, 6]], [[0, 3], [3.2, 3]]], F: [[[0, 0], [0, 6], [4, 6]], [[0, 3], [3.2, 3]]], G: [[[4, 5], [3, 6], [1, 6], [0, 5], [0, 1], [1, 0], [3, 0], [4, 1], [4, 2.8], [2.4, 2.8]]],
+  H: [[[0, 0], [0, 6]], [[4, 0], [4, 6]], [[0, 3], [4, 3]]], I: [[[0, 0], [0, 6]]], L: [[[0, 6], [0, 0], [3.7, 0]]], M: [[[0, 0], [0, 6], [2.3, 2.4], [4.6, 6], [4.6, 0]]], N: [[[0, 0], [0, 6], [4, 0], [4, 6]]],
+  O: [O], P: [[[0, 0], [0, 6], [3, 6], [4, 5.2], [4, 3.6], [3, 2.8], [0, 2.8]]], R: [[[0, 0], [0, 6], [3, 6], [4, 5.2], [4, 3.6], [3, 2.8], [0, 2.8]], [[2, 2.8], [4, 0]]],
+  S: [[[4, 5], [3, 6], [1, 6], [0, 5], [0, 4], [1, 3.15], [3, 2.85], [4, 2], [4, 1], [3, 0], [1, 0], [0, 1]]], T: [[[0, 6], [4, 6]], [[2, 6], [2, 0]]], U: [[[0, 6], [0, 1], [1, 0], [3, 0], [4, 1], [4, 6]]],
+  V: [[[0, 6], [2, 0], [4, 6]]], Y: [[[0, 6], [2, 3], [4, 6]], [[2, 3], [2, 0]]], ' ': [],
+};
+const WIDE = { I: 0, M: 4.6, L: 3.7, ' ': 1.6 };
+export function strokes(text, h) { const k = h / 6, out = []; let x = 0;
+  for (const c of text) { if (!GLYPH[c]) throw new Error(`stops: no letter "${c}"`); for (const line of GLYPH[c]) out.push(line.map(([a, b]) => [(x + a) * k, b * k])); x += (WIDE[c] ?? 4) + 1.9; }
+  const wide = (x - 1.9) * k; return { wide, lines: out.map((l) => l.map(([a, b]) => [a - wide / 2, b])) }; }
+
+export class Works {
+  constructor() { this.m = new THREE.Matrix4(); this.sky = 1; this.of = new Map(); }
+  put(wears, g) { if (g.index) g = g.toNonIndexed(); for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    g.applyMatrix4(this.m); geo(g, { box: true }); if (this.sky < 1) { const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setX(i, this.sky); }
+    if (!this.of.has(wears)) this.of.set(wears, []); this.of.get(wears).push(g); return this; }
+  at(x, y, z, turn, fn) { const was = this.m.clone(), { ry = 0, rx = 0, rz = 0 } = typeof turn === 'number' ? { ry: turn } : turn || {}; this.m.multiply(new THREE.Matrix4().compose(V([x, y, z]), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')).clone(), ONE)); fn(this); this.m.copy(was); return this; }
+  box(s, w, h, d, x = 0, y = 0, z = 0, { ry = 0, rx = 0, rz = 0 } = {}) { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); if (ry) g.rotateY(ry); return this.put(s, g.translate(x, y + h / 2, z)); }
+  cyl(s, r0, r1, h, x = 0, y = 0, z = 0, { axis = 'y', seg = 18, open = false } = {}) { const g = new THREE.CylinderGeometry(r1, r0, h, seg, 1, open); if (axis === 'x') g.rotateZ(Math.PI / 2); if (axis === 'z') g.rotateX(Math.PI / 2); return this.put(s, g.translate(x, axis === 'y' ? y + h / 2 : y, z)); }
+  ball(s, r, x, y, z, detail = 2) { return this.put(s, new THREE.IcosahedronGeometry(r, detail).translate(x, y, z)); }
+  ring(s, R, r, x, y, z, { rx = 0, ry = 0, seg = 40, arc = Math.PI * 2 } = {}) { return this.put(s, new THREE.TorusGeometry(R, r, 8, seg, arc).rotateX(rx).rotateY(ry).translate(x, y, z)); }
+  outline(pts, holes = []) { const sh = new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b))); for (const h of holes) sh.holes.push(new THREE.Path(h.map(([a, b]) => new THREE.Vector2(a, b)))); return sh; }
+  plan(s, pts, h, y = 0, holes = []) { const flip = (l) => l.map(([x, z]) => [x, -z]); return this.put(s, new THREE.ExtrudeGeometry(this.outline(flip(pts), holes.map(flip)), { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, y, 0)); }
+  side(s, pts, d, x = 0, y = 0, z = 0, { ry = 0 } = {}) { const g = new THREE.ExtrudeGeometry(this.outline(pts), { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2); if (ry) g.rotateY(ry); return this.put(s, g.translate(x, y, z)); }
+  plate(s, four, t) { const top = four.map(V), n = top[1].clone().sub(top[0]).cross(top[3].clone().sub(top[0])); if (n.y < 0) top.reverse(); const low = top.map((p) => p.clone().setY(p.y - t)), tri = [], quad = (a, b, c, d) => tri.push(a, b, c, a, c, d);
+    quad(...top); quad(low[3], low[2], low[1], low[0]); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; quad(low[i], low[j], top[j], top[i]); }
+    const g = new THREE.BufferGeometry().setFromPoints(tri); g.computeVertexNormals(); return this.put(s, g); }
+  tube(s, pts, r, seg = 7) { const up = new THREE.Vector3(0, 1, 0); for (let i = 0; i + 1 < pts.length; i++) { const a = V(pts[i]), b = V(pts[i + 1]), d = b.clone().sub(a), L = d.length(); if (L < 1e-5) continue;
+      this.put(s, new THREE.CylinderGeometry(r, r, L + r * 0.9, seg).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d.normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2)); } return this; }
+  bars(s, text, h, x, y, z, { t = h * 0.15, d = 0.06 } = {}) { for (const l of strokes(text, h).lines) for (let i = 0; i + 1 < l.length; i++) { const [a, b] = l[i], [c, e] = l[i + 1], L = Math.hypot(c - a, e - b);
+      this.put(s, new THREE.BoxGeometry(L + t * 0.92, t, d).rotateZ(Math.atan2(e - b, c - a)).translate(x + (a + c) / 2, y + (b + e) / 2, z)); } return this; }
+  neon(s, text, h, x, y, z, r = h * 0.045) { for (const l of strokes(text, h).lines) this.tube(s, l.map(([a, b]) => [x + a, y + b, z]), r, 6); return this; }
+  // a car's bays: n of them side by side along x from x0, their backs at z, opening toward +z (or -z with d < 0)
+  bays(n, x0, z, d = 6.9, wide = 4.2, s = 'white') { for (let i = 0; i <= n; i++) this.box(s, 0.12, 0.012, Math.abs(d), x0 + i * wide, 0.062, z + d / 2); this.box(s, n * wide + 0.12, 0.012, 0.12, x0 + n * wide / 2, 0.062, z); return this; }
+  // a palm: a leaning ringed trunk and a head of folded fronds
+  palm(x, z, h, turn = 0, lean = 0.5, y = 0) { let px = x, pz = z, py = y; const N = 9; for (let i = 0; i < N; i++) { const f = i / N, nx = x + Math.cos(turn) * lean * (f + 1 / N) ** 1.8, nz = z + Math.sin(turn) * lean * (f + 1 / N) ** 1.8, ny = y + h * (i + 1) / N; this.tube('trunk', [[px, py, pz], [nx, ny, nz]], 0.19 - 0.07 * f, 9); this.cyl('trunk', 0.22 - 0.07 * f, 0.2 - 0.07 * f, 0.05, nx, ny - 0.1, nz, { seg: 9 }); px = nx; py = ny; pz = nz; }
+    this.ball('straw', 0.34, px, py - 0.18, pz, 1); const M = 22;
+    for (let k = 0; k < M; k++) { const a = turn + k * 2.39996, up = 1.05 - 1.75 * (k / M), L = 2.5 + 0.5 * Math.sin(k * 7.3), S = 7, rib = []; let u = 0, v = 0, g = up; for (let i = 0; i <= S; i++) { rib.push([u, v]); u += L / S * Math.cos(g); v += L / S * Math.sin(g); g -= 0.24 + 0.05 * (k % 3); }
+      const tri = [], P = (i, side) => { const [r, q] = rib[i], f = i / S, wd = side * 0.42 * Math.sin(Math.PI * Math.min(1, 0.12 + f * 0.9)) ** 0.7; return new THREE.Vector3(px + Math.cos(a) * r - Math.sin(a) * wd, py + q - Math.abs(wd) * 0.55, pz + Math.sin(a) * r + Math.cos(a) * wd); };
+      for (let i = 0; i < S; i++) for (const sd of [-1, 1]) { // the leaf is cut into fingers: every second strip is left narrow
+        const a0 = P(i, 0), a1 = P(i + 1, 0), b0 = P(i, sd), b1 = P(i + 1, sd), mid = a0.clone().lerp(a1, 0.62), tip = b0.clone().lerp(b1, 0.75); sd < 0 ? tri.push(a0, mid, tip, a0, tip, b0.clone().lerp(a0, 0.35)) : tri.push(a0, tip, mid, a0, b0.clone().lerp(a0, 0.35), tip); }
+      const geom = new THREE.BufferGeometry().setFromPoints(tri); geom.computeVertexNormals(); this.put('leaf', geom); } return this; }
+}
+
+// ---- what things wear. Everything painted is one material whatever its colour ----
+const MATT = { as: 'painted', rust: 0, wear: 0.04, streak: 0.05, dust: 0.2, low: [0.25, 0.22], relief: 0.3, rough: 0.05 }, GLOSS = { as: 'painted', rust: 0, wear: 0.02, streak: 0, dust: 0.08, low: [0.15, 0.12], relief: 0.15, rough: -0.34, metal: 0.2 };
+const PAINT = { white: [0.70, 0.68, 0.62], cream: [0.66, 0.55, 0.39], ochre: [0.60, 0.31, 0.055], orange: [0.60, 0.145, 0.03], brown: [0.115, 0.045, 0.022], teal: [0.028, 0.235, 0.235], mint: [0.33, 0.55, 0.47], coral: [0.62, 0.19, 0.125], mustard: [0.60, 0.35, 0.06], red: [0.46, 0.04, 0.026],
+  green: [0.045, 0.15, 0.075], sky: [0.24, 0.44, 0.54], black: [0.022, 0.021, 0.02], grey: [0.26, 0.255, 0.24], stucco: [0.68, 0.46, 0.35], tin: [0.30, 0.115, 0.075], trunk: [0.23, 0.165, 0.11], straw: [0.36, 0.25, 0.13] };
+const SHINY = { chrome: [0.60, 0.60, 0.58], enamel: [0.76, 0.75, 0.70], redgloss: [0.50, 0.035, 0.022], tealgloss: [0.03, 0.27, 0.27], orangegloss: [0.62, 0.15, 0.03], cell: [0.012, 0.018, 0.04], glasspane: [0.03, 0.04, 0.045] };
+const PLAIN = { asphalt: { dust: 0.22 }, concrete: { tint: [1.3, 1.3, 1.3], streak: 0.08, wear: 0.05, low: [0.2, 0.2], dust: 0.25 }, gravel: { dust: 0.2 }, timber: { tint: [1.15, 1.05, 0.95], wear: 0.1 }, sandstone: { tint: [1.1, 1.15, 1.2], low: [0.3, 0.2] }, leaf: { as: 'painted', colour: [0.115, 0.165, 0.05], twoSided: true, rust: 0, wear: 0, streak: 0, dust: 0.12, low: [0, 0], relief: 0, rough: 0.1 } };
+const FLAT = { asphalt: [0.09, 0.08, 0.072], concrete: [0.38, 0.35, 0.30], gravel: [0.42, 0.26, 0.17], timber: [0.26, 0.2, 0.15], sandstone: [0.5, 0.25, 0.14], leaf: [0.10, 0.14, 0.05], brick: [0.27, 0.10, 0.06] };
+// what shines: [colour, power by night]
+const SHINES = { tubewhite: [[1, 0.93, 0.8], 5], ceiling: [[1, 0.95, 0.86], 2.1], tubeteal: [[0.12, 0.95, 0.85], 5], tubecoral: [[1, 0.2, 0.1], 5.5], tubegold: [[1, 0.55, 0.12], 5.5], bulb: [[1, 0.74, 0.42], 8], globe: [[1, 0.86, 0.6], 3.2] };
+
+const { Fn, float, vec2, vec3, uv, floor, fract, mod, smoothstep, mix, hash, positionWorld, cameraPosition, normalWorld, normalize, reflect, dot, pow, sin, mx_noise_float } = TSL;
+const basic = (name) => { const m = new THREE.MeshBasicNodeMaterial(); m.name = name; m.setupEnvironment = () => null; return m; };
+// bricks in a running bond, each burnt a little differently, pale joints; past the distance where a joint is under a pixel only the mean is left
+function brick(light, S) { const m = basic('stops-brick'); m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), q = uv(), row = floor(q.y.div(0.078)), c = vec2(q.x.div(0.235).add(mod(row, 2).mul(0.5)), q.y.div(0.078)), id = floor(c), f = fract(c), px = TSL.fwidth(q.y).div(0.078), near = smoothstep(0.75, 0.2, px);
+    const joint = smoothstep(0.0, 0.05, f.x).mul(smoothstep(1, 0.95, f.x)).mul(smoothstep(0.0, 0.13, f.y)).mul(smoothstep(1, 0.87, f.y)), h = hash(id.x.add(id.y.mul(131)).add(4000)), tone = mix(vec3(0.20, 0.062, 0.036), vec3(0.37, 0.145, 0.078), h);
+    const alb = mix(vec3(0.27, 0.10, 0.06), mix(vec3(0.42, 0.35, 0.27), tone, joint), near).mul(mx_noise_float(vec3(q.mul(0.7), 2)).mul(0.12).add(1)); return light.fog(light.lit({ P, N, alb, rough: float(0.92), shadow: S.at(P, N) }).add(S.lampsOn(P, N, light.U).mul(alb)), P); })(); return m; }
+// a window: the sky in dark glass by day; by night a lit room behind it. share: how many of the rooms are lit (a room is 4.2 m wide)
+function glass(light, share, colour = [1, 0.7, 0.38], power = 1.7) { const m = basic('stops-glass'); m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), v = normalize(P.sub(cameraPosition)), r = reflect(v, N), f = float(0.06).add(pow(float(1).sub(dot(v.negate(), N).max(0)), float(5)).mul(0.9)), room = hash(floor(uv().x.div(4.2)).add(700));
+    const inside = vec3(...colour).mul(smoothstep(0.35, 0.8, light.U.night)).mul(power).mul(TSL.step(room, share)).mul(mix(float(0.55), float(1), fract(uv().y.div(3)))); return light.fog(mix(vec3(0.02, 0.026, 0.028), light.skyOf(vec3(r.x, r.y.abs(), r.z)), f).add(inside), P); })(); return m; }
+// a swimming pool: pale blue floor through clear water, a net of light on it, the sky in it at a slant, and its own lamps by night
+function pool(light, S) { const m = basic('stops-pool'); m.colorNode = Fn(() => { const P = positionWorld, t = TSL.time.mul(0.35), v = normalize(P.sub(cameraPosition)), q = P.xz, nx = mx_noise_float(vec3(q.mul(0.9), t)), nz = mx_noise_float(vec3(q.mul(0.9).add(23), t)), N = normalize(vec3(nx.mul(0.05), 1, nz.mul(0.05)));
+    const net = pow(float(1).sub(mx_noise_float(vec3(q.mul(1.15).add(vec2(nx, nz).mul(0.5)), t.mul(1.3))).abs()), float(9)), alb = mix(vec3(0.05, 0.36, 0.42), vec3(0.32, 0.75, 0.74), net.mul(0.55)), f = float(0.03).add(pow(float(1).sub(dot(v.negate(), N).max(0)), float(5)).mul(0.95)), r = reflect(v, N);
+    const c = light.lit({ P, N: vec3(0, 1, 0), alb, rough: float(1), shadow: S.at(P, vec3(0, 1, 0)) }).add(vec3(0.05, 0.62, 0.68).mul(net.mul(0.8).add(0.55)).mul(smoothstep(0.35, 0.8, light.U.night)).mul(0.85)); return light.fog(mix(c, light.skyOf(vec3(r.x, r.y.abs(), r.z)), f), P); })(); return m; }
+
+const merged = (list) => { const g = list.length > 1 ? mergeGeometries(list) : list[0]; if (!g) throw new Error('stops: the shapes do not merge'); g.computeBoundingSphere(); return g; };
+// what was put down, as meshes. far: everything solid in one paint, for a kilometre away
+export function dress(w, kit, S, { far = false, name = 'stop' } = {}) {
+  const group = new THREE.Group(), own = [], paint = [], shiny = [], plain = [], light = kit.light; group.name = `${name}-${far ? 'far' : 'near'}`;
+  const add = (g, mat, cast) => { const m = new THREE.Mesh(g, mat); m.name = `${name}-${mat.name}`; own.push(g); if (!mat.name.startsWith('kit')) own.push(mat); if (!cast) m.userData.noShadow = true; else (S.later = S.later || []).push(m); group.add(m); };
+  for (const [s, list] of w.of) { if (SHINES[s]) { const [c, power] = SHINES[s]; add(merged(list), kit.glow(c, { power }), false); continue; }
+    if (s === 'glass' || s === 'roomglass') { add(merged(list), glass(light, s === 'glass' ? 1 : 0.55), false); continue; } if (s === 'pool') { add(merged(list), pool(light, S), false); continue; }
+    if (s === 'brick' && !far) { add(merged(list), brick(light, S), true); continue; }
+    const geometry = merged(list.map((g) => (far ? g.clone() : g))); own.push(geometry); if (far) paint.push([s, geometry, PAINT[s] || SHINY[s] || FLAT[s]]); else if (PAINT[s]) paint.push([s, geometry, PAINT[s]]); else if (SHINY[s]) shiny.push([s, geometry, SHINY[s]]); else if (PLAIN[s]) plain.push([s, geometry]); else throw new Error(`stops: nothing is called "${s}"`); }
+  for (const [set, look, n] of [[paint, MATT, 'paint'], [shiny, GLOSS, 'gloss']]) if (set.length) group.add(kit.list(listOf({ [n]: { places: [{ x: 0, y: 0, z: 0 }] } }), { [n]: { part: partOf(`${name}-${n}`, set.map(([surface, geometry]) => ({ surface, geometry }))), wear: Object.fromEntries(set.map(([s, , colour]) => [s, { ...look, colour }])) } }, { shadow: S, ...(far ? { cast: false } : {}), name: `${name}-${n}` }));
+  if (plain.length) group.add(kit.one(partOf(`${name}-plain`, plain.map(([surface, geometry]) => ({ surface, geometry }))), { shadow: S, wear: PLAIN }));
+  return { group, own };
+}

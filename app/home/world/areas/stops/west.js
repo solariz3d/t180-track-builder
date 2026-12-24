@@ -1,0 +1,27 @@
+// app/home/world/areas/stops/west.js: LONG HAUL, where the road to the nuclear plant leaves the rim road: a haulage stop of the seventies. One great flat canopy whose whole
+// ceiling is a sheet of light, four islands under it, a glass counter house behind, bays for lorries, and a sign one reads from a kilometre off.
+import { court, island, pump, lorry, tyre, bench } from './things.js';
+export function make(w) {
+  court(w, 106, 56, 41);
+  // the canopy: 44 x 14.6, its underside at 5.5
+  const Z = 5, bands = [['brown', 0.34], ['orange', 0.3], ['ochre', 0.3], ['cream', 0.34]]; w.box('white', 43.6, 1.1, 14.2, 0, 5.56, Z); let y = 5.42; for (const [c, h] of bands) { w.box(c, 44, h, 14.6, 0, y, Z); y += h; } w.box('brown', 44.3, 0.1, 14.9, 0, y, Z);
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 3; j++) w.box('ceiling', 4.5, 0.05, 4.4, (i - 4) * 4.76, 5.385, Z + (j - 1) * 4.72);
+  for (const k of [-1, 1]) { w.at(0, 0, Z, k > 0 ? 0 : Math.PI, () => { w.box('brown', 13.4, 1.55, 0.16, 0, 5.5, 7.42); w.bars('cream', 'LONG HAUL', 0.95, 0, 5.8, 7.54, { t: 0.15 }); w.neon('tubegold', 'LONG HAUL', 0.95, 0, 5.8, 7.6, 0.028); }); }
+  for (const [i, x] of [-16.5, -5.5, 5.5, 16.5].entries()) { island(w, 9.6, x, Z, Math.PI / 2); for (const k of [-1, 1]) { w.box('ochre', 0.62, 5.3, 0.62, x, 0.15, Z + k * 3.7); w.box('brown', 0.7, 0.7, 0.7, x, 0.15, Z + k * 3.7); pump(w, x, Z + k * 1.5, i % 2 ? 'orangegloss' : 'redgloss', Math.PI / 2); } w.box('orange', 0.5, 0.75, 0.4, x, 0.22, Z); }
+  // the counter house: glass on three sides under a deep flat roof
+  w.at(-10, 0, -17.6, 0, () => { w.box('concrete', 19, 0.2, 8, 0, 0, 0.6); w.box('sandstone', 18, 0.7, 6, 0, 0.2, 0); w.box('glass', 17.8, 2.1, 5.8, 0, 0.9, 0); w.box('sandstone', 5, 3.3, 6.3, -6.7, 0.2, 0); for (let i = 0; i < 8; i++) w.box('brown', 0.09, 2.1, 0.09, -3.6 + i * 1.75, 0.9, 2.92); w.box('brown', 20, 0.24, 9, 0, 3.12, 0.8); w.box('orange', 20.1, 0.2, 9.1, 0, 3.36, 0.8); w.box('ochre', 20.2, 0.2, 9.2, 0, 3.56, 0.8);
+    w.box('chrome', 1.9, 2.2, 0.08, 1.7, 0.3, 2.98); w.box('glass', 1.7, 2.0, 0.1, 1.7, 0.4, 2.98); w.neon('tubecoral', 'OPEN', 0.42, 5.2, 2.2, 3.05, 0.02); w.bars('cream', 'DIESEL', 0.62, -6.7, 1.9, 3.2); for (let i = 0; i < 3; i++) w.box('grey', 1.6, 0.8, 1.6, -5 + i * 4.4, 3.76, -0.6); bench(w, -6.6, 4.0, 'orange'); w.box('red', 0.9, 1.75, 0.7, 7.9, 0.2, 3.5); w.box('tubewhite', 0.7, 0.9, 0.02, 7.9, 0.85, 3.86); });
+  for (let k = 0; k < 2; k++) for (let i = 0; i < 4 - k; i++) tyre(w, 2.4 + k * 0.95, 0.2 + i * 0.27, -14.2); w.cyl('ochre', 0.24, 0.24, 1.7, 5.4, 0, -14.2, { seg: 12 }); w.ball('ochre', 0.26, 5.4, 1.7, -14.2); w.ring('black', 0.3, 0.035, 5.4, 0.95, -13.93, { seg: 20 }); w.bars('cream', 'AIR', 0.24, 5.4, 1.3, -13.94, { d: 0.03 });
+  // the tanks behind, side by side in their own low wall
+  for (const x of [-46.5, -42.5, -38.5]) { w.cyl('white', 1.45, 1.45, 8, x, 2.1, -20.4, { axis: 'z', seg: 24 }); for (const k of [-1, 1]) { w.ball('white', 1.45, x, 2.1, -20.4 + k * 3.55); w.box('concrete', 2.2, 1.1, 0.5, x, 0, -20.4 + k * 2.4); } w.cyl('orange', 1.47, 1.47, 0.7, x, 2.1, -20.4, { axis: 'z', seg: 24 }); w.cyl('grey', 0.06, 0.06, 1.6, x, 3.4, -21.6, { seg: 8 }); }
+  for (const [a, b, c, d] of [[13.4, 0.3, -42.5, -14.8], [13.4, 0.3, -42.5, -26]]) w.box('concrete', a, 0.8, b, c, 0, d); for (const x of [-49.2, -35.8]) w.box('concrete', 0.3, 0.8, 11.5, x, 0, -20.4);
+  // where one stops: six bays for cars, three for lorries, a weigh plate beside them
+  w.bays(6, 5, -26.4, 6.9); w.bays(3, 34, -26.4, 19, 5.2); lorry(w, 41.8, -18.6, 'orange', 'ochre'); w.box('grey', 4.2, 0.02, 17, 30.2 - 0.6, 0.06, -9.6 + 0.6); w.box('ochre', 4.5, 0.012, 17.3, 29.6, 0.06, -9);
+  // lanes: arrows in at one mouth and out at the other
+  for (const [x, dir] of [[-41, -1], [41, 1]]) w.at(x, 0.062, 19, dir > 0 ? Math.PI : 0, () => { w.box('white', 0.24, 0.012, 2.6, 0, 0, 0.6); w.plan('white', [[-0.75, -0.6], [0.75, -0.6], [0, -2.1]], 0.012); });
+  // the sign: two posts and four slabs of colour, 19 m
+  w.at(24, 0, 23.4, -0.5, () => { for (const k of [-1, 1]) w.box('brown', 0.55, 13.5, 0.55, k * 3.4, 0, 0); w.box('concrete', 9, 0.6, 1.8, 0, 0, 0); let t = 11.4; for (const [c, h] of [['brown', 1.1], ['orange', 1.1], ['ochre', 1.1]]) { w.box(c, 11.6, h, 0.9, 0, t, 0); t += h; } w.box('cream', 11.6, 4.1, 0.9, 0, t, 0);
+    for (const r of [0, Math.PI]) w.at(0, 0, 0, r, () => { w.bars('brown', 'LONG', 1.45, 0, 16.9, 0.48, { t: 0.27 }); w.bars('brown', 'HAUL', 1.45, 0, 15.0, 0.48, { t: 0.27 }); w.neon('tubegold', 'LONG', 1.45, 0, 16.9, 0.58, 0.05); w.neon('tubegold', 'HAUL', 1.45, 0, 15.0, 0.58, 0.05); w.box('brown', 5.6, 1.5, 0.5, 0, 8.6, 0); w.bars('cream', 'DIESEL', 0.8, 0, 8.95, 0.28); w.neon('tubewhite', 'DIESEL', 0.8, 0, 8.95, 0.34, 0.03); w.tube('tubegold', [[-5.75, 11.45, 0.5], [5.75, 11.45, 0.5]], 0.05); }); });
+  const L = []; for (const x of [-16.5, -5.5, 5.5, 16.5]) for (const z of [0.6, 9.4]) L.push({ at: [x, 5.0, z], power: 7, reach: 19, colour: [1, 0.93, 0.8] });
+  return { lamps: [...L, { at: [-8, 2.7, -12.5], power: 3, reach: 13 }, { at: [40, 7.5, -8], power: 7, reach: 22, colour: [1, 0.86, 0.64] }, { at: [24, 9, 27], power: 4, reach: 17 }, { at: [18, 6.5, -16], power: 5, reach: 18, colour: [1, 0.86, 0.64] }] };
+}
