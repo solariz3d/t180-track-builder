@@ -6,18 +6,24 @@
 //   valley(x, z)           how high the ground may be at most where a hollow runs out through the shelf's lip and the shoulder to the floor; Infinity elsewhere
 //   lap(x, z, g)           { y, on } or null: the ground g with the hill, the pits' level place, the road's bed and its banks in it, and how much of it no rain may cut
 //   late(x, z, h)          the cutting the road drops through, and the ramp the lorries go down at the pits, at whatever detail they are asked for: a rock face lost in a 5 m grid would be a slot
+//   ARCH                   { x, z, arch }: the Needle's crossing, and how far to each side of it the upper road has no ground under it
+//   TOWER                  { FINE, NEAR }: needle.cjs's points for the 1.25 m grid and the 2.5 m one
 //   LAP, HOLLOWS, CUT, NEAR, RAMP, EDGES   the road's middle line [x, z, its height]; the beds of the side valleys; points that want the finest grid, and the next; the ramp's; and the lap's own, which want a
 //                          finer grid only where a coarse one would come through the tar or fall away beside it
 // All metres, x west, z north, heights over the sea.
-const { layRoad, fallAt } = require('../../app/home/world/outside/roadline.js'), { layCircuit, START, SINK } = require('../../app/home/world/outside/circuit_line.js');
+const { layRoad, fallAt } = require('../../app/home/world/outside/roadline.js'), { layCircuit, START, SINK } = require('../../app/home/world/outside/circuit_line.js'), needle = require('./needle.cjs');
 const ROAD = layCircuit(layRoad), LAST = ROAD.p.length - 1, LAP = ROAD.p.map(([x, z], i) => [x, z, ROAD.y[i]]).filter((_, i) => i % 3 === 0);
 
 // where the road crosses its own way down on a bridge (app/home/world/areas/plan.js circuit_bridge): the middle, the way it runs (degrees), and how far off the ground must carry the deck's ends
 const BRIDGE = { x: -2484.9, z: -6622, way: 5.08, ends: 46 };
 const UNDER = (() => { let at = 0, d = 1e9; ROAD.p.forEach(([x, z], i) => { const e = Math.hypot(x - BRIDGE.x, z - BRIDGE.z); if (ROAD.y[i] < 50 && e < d) { d = e; at = i; } }); return ROAD.s[at]; })();   // the metre of the lap that lies under it
-const within = (a, b) => (_, i) => ROAD.s[i] >= UNDER + a && ROAD.s[i] <= UNDER + b, DIVE = ROAD.p.map(([x, z], i) => [x, z, ROAD.y[i]]).filter(within(-252, 324)).filter((_, i) => i % 6 === 0), EACH = 24;
-// the hill under the slow part, and the low back on the way home: these metres of the lap, where the ground between the bends follows the road's heights and dies away into the floor HILL metres out
-const SOFT = [[850, 4310], [10180, 11620]], HILL = 310;
+const within = (a, b) => (_, i) => ROAD.s[i] >= UNDER + a && ROAD.s[i] <= UNDER + b, DIVE = ROAD.p.map(([x, z], i) => [x, z, ROAD.y[i]]).filter(within(-252, 324)).filter((_, i) => i % 6 === 0), EACH = 6 * ROAD.s[1];
+// THE NEEDLE, where the lap goes out over a stone arch to a tower of rock and comes back in through it, 34 m lower. Its ground is needle.cjs's, asked last; ARCH: the crossing, and how far to each side of it the
+// upper road lies on the arch and not on the ground
+const ARCH = { x: -1420, z: -6527.4, arch: 28 };
+// the hill under the slow part, and the low back on the way home: from the one place on the lap to the other the ground between the bends follows the road's heights and dies away into the floor HILL metres out
+const metreAt = ([x, z]) => { let d = 1e9, m = 0; ROAD.p.forEach((q, i) => { const e = Math.hypot(q[0] - x, q[1] - z); if (e < d) { d = e; m = ROAD.s[i]; } }); return m; };
+const SOFT = [[[-2716, -5730], [-4209, -5218]], [[-2385, -6369], [-1206, -6042]]].map((q) => q.map(metreAt)), HILL = 310;
 // the pits' level place and the lorries' ramp in it, in the pits' own frame (areas/circuit_pits/layout.js PAD, TUNNEL): x the way the cars race, z toward the pits, from the start line. It goes down on the stand's side
 // (in, low), on level under the track, and up into the paddock (foot, z1); what lies over it is built. It is dug wider
 // than it is built: the paving beside it lies over the rest. sink: the ground lies so far under the place's own floors, or from a kilometre off it shimmers through them
@@ -26,23 +32,24 @@ const PITS = (() => { const l = Math.hypot(START.toward[0] - START.x, START.towa
 const LEDGE = 5.2;   // m from one bed of rock to the next, where they show
 // spines and beds, from the cliff outward: [x, z, height]. No two lie equally far apart, or are equally high or deep. What the road does not reach is higher at the cliff and lower at the lip
 const BACKS = [
-  [[-4330, -6760, 78], [-4215, -6570, 56]],
-  [[-3870, -6900, 90], [-3800, -6770, 69], [-3775, -6640, 67], [-3800, -6470, 61]],
-  [[-3470, -6940, 96], [-3490, -6790, 81], [-3510, -6645, 70.5], [-3565, -6500, 68]],
-  [[-3100, -6950, 82], [-3145, -6790, 74], [-3170, -6640, 68], [-3205, -6555, 62]],
-  [[-2740, -6950, 92], [-2785, -6790, 73], [-2800, -6658, 66], [-2780, -6555, 63]],
-  [[-2480, -6980, 80], [-2450, -6865, 66.5], [-2410, -6800, 65]],
+  [[-4330, -6760, 78], [-4170, -6580, 60]],
+  [[-3870, -6900, 90], [-3800, -6770, 72], [-3775, -6640, 67], [-3800, -6470, 61]],
+  [[-3470, -6940, 96], [-3490, -6790, 81], [-3510, -6645, 72.5], [-3565, -6500, 68]],
+  [[-3100, -6950, 82], [-3145, -6790, 74], [-3170, -6640, 70.5], [-3205, -6555, 62]],
+  [[-2740, -6950, 92], [-2785, -6790, 73], [-2800, -6658, 68], [-2780, -6555, 63]],
+  [[-2480, -6980, 80], [-2450, -6865, 68.5], [-2410, -6800, 65]],
   [[-2620, -6636, 65], [-2420, -6616, 64.5], [-2260, -6594, 65.3], [-2100, -6566, 68]],
   [[-1975, -6960, 94], [-1995, -6838, 73.5], [-1970, -6690, 73], [-1950, -6550, 70], [-1930, -6500, 67]],
-  [[-1400, -6930, 92], [-1450, -6790, 78], [-1420, -6660, 69], [-1500, -6560, 60]],
+  [[-1400, -6930, 92], [-1450, -6790, 78], [-1440, -6680, 66], [-1424, -6610, 63]],
 ];
 const HOLLOWS = [
-  [[-4030, -6790, 66], [-3995, -6650, 57], [-3973, -6540, 52], [-3950, -6375, 34], [-3938, -6320, 19], [-3925, -6235, 5]],
-  [[-3660, -6900, 72], [-3643, -6702, 62], [-3655, -6590, 55], [-3640, -6480, 42], [-3628, -6430, 25], [-3620, -6365, 5]],
-  [[-3300, -6920, 73], [-3335, -6712, 62.5], [-3352, -6610, 57.5], [-3376, -6532, 50], [-3388, -6485, 29], [-3392, -6415, 5]],
-  [[-2940, -6960, 66], [-2972, -6812, 58], [-3002, -6690, 47], [-2985, -6570, 31], [-2972, -6515, 17], [-2958, -6435, 5]],
-  [[-2205, -6980, 72], [-2255, -6888, 63.5], [-2300, -6790, 57], [-2385, -6728, 51], [-2470, -6700, 45]],
-  [[-1720, -6970, 74], [-1735, -6780, 62], [-1638, -6640, 58], [-1480, -6555, 43], [-1330, -6470, 28], [-1225, -6360, 15], [-1130, -6235, 5]],
+  [[-4030, -6790, 66], [-3995, -6650, 53], [-3973, -6540, 46], [-3950, -6375, 31], [-3938, -6320, 19], [-3925, -6235, 5]],
+  [[-3660, -6900, 72], [-3643, -6702, 61], [-3655, -6590, 55], [-3640, -6480, 42], [-3628, -6430, 25], [-3620, -6365, 5]],
+  [[-3300, -6920, 73], [-3335, -6712, 59.5], [-3352, -6610, 54.5], [-3376, -6532, 47], [-3388, -6485, 29], [-3392, -6415, 5]],
+  [[-2940, -6960, 66], [-2972, -6812, 54], [-3002, -6690, 45], [-2985, -6570, 31], [-2972, -6515, 17], [-2958, -6435, 5]],
+  [[-2205, -6980, 72], [-2255, -6888, 60], [-2300, -6790, 55], [-2385, -6728, 51], [-2470, -6700, 45]],
+  [[-1720, -6970, 74], [-1735, -6800, 64.5], [-1665, -6700, 62.5], [-1622, -6630, 61], [-1634, -6560, 46], [-1628, -6480, 29], [-1590, -6390, 15], [-1530, -6300, 6]],   // behind the tower, so it stands free of the cliff
+  [[-1475, -6550, 31], [-1400, -6530, 26.5], [-1320, -6470, 21], [-1225, -6360, 12], [-1130, -6235, 5]],   // and before it, out from under the arch
 ];
 
 // knolls of bare rock, most of them inside a bend, so the road beyond is not seen before one is round: [x, z, half its width, height]
@@ -50,6 +57,7 @@ const KNOLLS = [[-3842, -6562, 34, 14], [-3685, -6838, 44, 19], [-3598, -6588, 2
 const MEAN = 64, MORE = 1.35;   // away from the road the hills are higher and the hollows deeper than beside it
 
 module.exports = ({ noise, ss, mix }) => {
+  const TOWER = needle({ noise, ss, mix, ROAD }), ours = (m) => m < TOWER.from || m > TOWER.to;   // ours: the metres of the lap whose bed is made here
   // the nearest place on a line of [x, z, height]: how far off, how high there, how far along (in pieces)
   const onto = (x, z, p) => { let best = 1e18, y = 0, s = 0; for (let i = 0; i + 1 < p.length; i++) { const a = p[i], b = p[i + 1], ux = b[0] - a[0], uz = b[1] - a[1], t = Math.min(1, Math.max(0, ((x - a[0]) * ux + (z - a[1]) * uz) / (ux * ux + uz * uz))), d = (x - a[0] - ux * t) ** 2 + (z - a[1] - uz * t) ** 2; if (d < best) { best = d; y = mix(a[2], b[2], t); s = i + t; } } return { d: Math.sqrt(best), y, s }; };
   // every spine and every bed has its say, the nearer the more: round backs, round beds, no edge between two of them
@@ -63,18 +71,21 @@ module.exports = ({ noise, ss, mix }) => {
   // THE ROAD'S BED round a place: the height of the tar there, leaning as it leans and level past its edge; how far off the road is; its half width; how high the bank outside it goes, and how much of a bank
   // there is. Every point of the road near by has its say, the nearer the more, so two legs of a hairpin share the ground between them without a step
   const BIN = 40, binned = (keep) => { const m = new Map(); ROAD.p.forEach(([x, z], i) => { if (!keep(ROAD.s[i])) return; const a = ROAD.p[Math.max(0, i - 1)], b = ROAD.p[Math.min(LAST, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.floor(x / BIN) * 10000 + Math.floor(z / BIN); if (!m.has(k)) m.set(k, []); m.get(k).push({ x, z, y: ROAD.y[i], lean: ROAD.lean[i], half: ROAD.w[i] / 2, crest: ROAD.crest[i], tx: (b[0] - a[0]) / l, tz: (b[1] - a[1]) / l }); }); return m; };
-  const ABOVE = binned((m) => m < UNDER - 108 || m > UNDER + 108), BELOW = binned((m) => m > UNDER - 276 && m < UNDER + 348);   // over the cutting the shelf stays whole, and the cutting is taken out of it
-  function bed(x, z, bins, reach) { let w = 0, y = 0, half = 0, rise = 0, bank = 0, d = 1e9; const n = Math.ceil(reach / BIN), a = Math.floor(x / BIN), b = Math.floor(z / BIN), crown = 16.5 + 2 * noise(x / 31 + 6, z / 31);
+  const ABOVE = binned((m) => (m < UNDER - 108 || m > UNDER + 108) && ours(m)), BELOW = binned((m) => m > UNDER - 430 && m < UNDER + 500);   // over the cutting the shelf stays whole, and the cutting is taken out of it. BELOW runs on past both ends of the dive as far as a bed looks, or the ground there takes the height of its last point and comes through the tar
+  function bed(x, z, bins, reach) { let w = 0, y = 0, half = 0, rise = 0, bank = 0, wide = 0, d = 1e9; const n = Math.ceil(reach / BIN), a = Math.floor(x / BIN), b = Math.floor(z / BIN), crown = 16.5 + 2 * noise(x / 31 + 6, z / 31);
     for (let i = a - n; i <= a + n; i++) for (let j = b - n; j <= b + n; j++) for (const p of bins.get(i * 10000 + j) || []) { const dx = x - p.x, dz = z - p.z, q = dx * dx + dz * dz; if (q > reach * reach) continue; const v = -dx * p.tz + dz * p.tx, e = p.half + 1.5, k = 1 / (q + 40) ** 3; d = Math.min(d, q); w += k; half += k * p.half; y += k * (p.y + fallAt(p.lean, Math.max(-e, Math.min(e, v))));
-      const out = v * Math.sign(p.lean); if (p.crest && out > 0) { bank += k * Math.min(1, p.crest / 0.8); rise += k * p.crest * ss(p.half + 1.2, crown, out); } }
-    return w ? { y: y / w, half: half / w, rise: rise / w, bank: bank / w, d: Math.sqrt(d) } : null; }
+      const out = v * Math.sign(p.lean); if (p.crest && out > 0) { bank += k * Math.min(1, p.crest / 0.8); const m = 4.6 * Math.max(0, p.crest - 2.5); wide += k * m; rise += k * p.crest * ss(p.half + 1.2, crown + m, out); } }
+    return w ? { y: y / w, half: half / w, rise: rise / w, bank: bank / w, wide: wide / w, d: Math.sqrt(d) } : null; }
   // one low hill, not a road on a dam: the mean of the road's heights round a place, the nearer the more, with some life of its own
   const SLOW = SOFT.map(([from, to]) => ROAD.p.map(([x, z], i) => [x, z, ROAD.y[i], ROAD.s[i]]).filter((q, i) => i % 3 === 0 && q[3] >= from && q[3] <= to)).map((p) => ({ p, x0: Math.min(...p.map((q) => q[0])) - HILL, x1: Math.max(...p.map((q) => q[0])) + HILL, z0: Math.min(...p.map((q) => q[1])) - HILL, z1: Math.max(...p.map((q) => q[1])) + HILL }));
   function hill(x, z, g) { for (const { p, x0, x1, z0, z1 } of SLOW) { if (x < x0 || x > x1 || z < z0 || z > z1) continue; let w = 0, y = 0, d = 1e9; for (const q of p) { const e = (x - q[0]) ** 2 + (z - q[1]) ** 2, k = 1 / (e * e + 9e5); w += k; y += k * q[2]; if (e < d) d = e; } d = Math.sqrt(d); if (d > HILL) continue; g = mix(g, y / w - 0.5 + (1.5 * noise(x / 95 + 2, z / 95) + 0.8 * noise(x / 37, z / 37 + 8)) * ss(12, 60, d), ss(HILL, 40, d + 30 * noise(x / 160, z / 160 + 3))); } return g; }
   const pad = (x, z, g) => { const [a, b] = PITS.own(x, z), d = Math.hypot(Math.max(PAD.x0 - a, 0, a - PAD.x1), Math.max(PAD.z0 - b, 0, b - PAD.z1)); const deep = (PAD.sink - SINK) * ss(9, 0, d); return d < PAD.ease ? { y: mix(g, START.y - SINK - deep, ss(PAD.ease, 0, d)), on: ss(PAD.ease, 0, d), deep } : { y: g, on: 0, deep: 0 }; };   // deep: only under the place itself; its own bank covers the step
+  // where a side valley's bed crosses the road the earth outside a bank leaves a gap, or it would dam the valley
+  const gap = (x, z) => ss(8, 26, Math.min(...HOLLOWS.map((p) => onto(x, z, p).d)) + 3 * noise(x / 19, z / 19 + 2));
+  // A bank is earth and has to look it: past 0.4 across a slope is painted as rock (outside/landskin.js), so the higher a bank stands the wider are its face to the road (wide) and its back.
   // again: the second time, over ground that is shaped already and has been rained on. The rain carries sand down on to the bed, so the bed is laid once more, as every road's is; a wall beside it stays
   function lap(x, z, g, again = false) { if (x > -500 || x < -4760 || z > -4720 || z < -7100) return null; const flat = pad(x, z, again ? g : hill(x, z, g)), b = bed(x, z, ABOVE, 170); let y = flat.y, on = flat.on;
-    if (b) { const to = b.y - SINK - flat.deep + b.rise, off = Math.abs(to - y), from = mix(21, 18, b.bank), past = mix((24 + Math.min(118, 3.6 * off)) * (1 + 0.28 * noise(x / 44 + 3, z / 44)), 19 + 3 * noise(x / 27, z / 27 + 5), b.bank), k = ss(from + past, from, b.d - 0.3) * (1 - flat.on * ss(22, 40, b.d)), k1 = again ? k * ss(14, 6, y - to) : k; y = mix(y, to, k1); on = Math.max(on, k1); }
+    if (b) { const to = b.y - SINK - flat.deep + (b.rise > 0 ? b.rise * gap(x, z) : 0), off = Math.abs(to - y), from = mix(21, 18, b.bank) + b.wide, past = mix((24 + Math.min(118, 3.6 * off)) * (1 + 0.28 * noise(x / 44 + 3, z / 44)), Math.max(19, 4.2 * off) + 3 * noise(x / 27, z / 27 + 5), b.bank), k = ss(from + past, from, b.d - 0.3) * (1 - flat.on * ss(22, 40, b.d)), k1 = again ? k * ss(14, 6, y - to) : k; y = mix(y, to, k1); on = Math.max(on, k1); }
     return { y, on }; }
   // THE CUTTING. Its floor carries the road, a verge and the stones that fall; it opens toward the floor below. The faces go up in lifts: the beds of rock lie level, so the ledges between them are level too,
   // and the road falls through them. Each side has a mind of its own: here it stands steep in a nose, there it has broken back into a bay with a heap at its foot, and gullies come down between
@@ -90,9 +101,9 @@ module.exports = ({ noise, ss, mix }) => {
     return Math.max(y, road - 0.45 * Math.max(0, e)); }   // and where the ground lies lower than the road, a bank carries it
   // the lorries' ramp at the pits
   const ramp = (x, z, h) => { const [a, b] = PITS.own(x, z); return Math.abs(a - RAMP.x) > RAMP.half || b < RAMP.in || b > RAMP.z1 ? h : Math.min(h, START.y - RAMP.sink - RAMP.deep * Math.min(1, (RAMP.z1 - b) / (RAMP.z1 - RAMP.foot), (b - RAMP.in) / (RAMP.low - RAMP.in))); };
-  const late = (x, z, h) => { const l = lap(x, z, h, true); return ramp(x, z, dive(x, z, l ? l.y : h)); };
-  const EDGES = ROAD.p.flatMap(([x, z], i) => { if (i % 3 || i === LAST || Math.abs(ROAD.s[i] - UNDER) < 330) return []; const a = ROAD.p[Math.max(0, i - 1)], b = ROAD.p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; return [-ROAD.w[i] / 2, -4, 0, 4, ROAD.w[i] / 2, ...(ROAD.crest[i] ? [16.5 * Math.sign(ROAD.lean[i])] : [])].map((v) => [x + nx * v, z + nz * v]); });
+  const late = (x, z, h) => { const l = lap(x, z, h, true); return TOWER.late(x, z, ramp(x, z, dive(x, z, l ? l.y : h))); };
+  const EDGES = ROAD.p.flatMap(([x, z], i) => { if (i % 3 || i === LAST || Math.abs(ROAD.s[i] - UNDER) < 330 || !ours(ROAD.s[i])) return []; const a = ROAD.p[Math.max(0, i - 1)], b = ROAD.p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; return [-ROAD.w[i] / 2, -4, 0, 4, ROAD.w[i] / 2, ...(ROAD.crest[i] ? [16.5 * Math.sign(ROAD.lean[i])] : [])].map((v) => [x + nx * v, z + nz * v]); });
   const DUG = [RAMP.in, -65, -42, RAMP.low, 3, RAMP.foot, 45, 70, RAMP.z1].flatMap((b) => [-1, 0, 1].map((k) => PITS.world(RAMP.x + k * RAMP.half, b)));
   const CUT = DIVE.filter((_, i) => i % 2 === 0), NEAR = [[-2620, -6500], [-2900, -6500], [-2620, -6720]];   // NEAR: the lip beside the cutting, for the 5 m grid
-  return { top, valley, lap, late, LAP, HOLLOWS, CUT, NEAR, RAMP: DUG, EDGES };
+  return { top, valley, lap, late, LAP, ARCH, TOWER, HOLLOWS, CUT, NEAR, RAMP: DUG, EDGES };
 };

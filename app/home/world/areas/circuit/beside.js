@@ -2,7 +2,8 @@
 // gravel, and the service road behind the wall. Where each stands: edge.js. What each is: parts.js. Started by index.js here, which is the tar's.
 //
 //   await besideOf(ctx, kit, Q)   ctx as an area's build() gets it (../index.js), the kit, and the lap as outside/circuit_line.js's layCircuit returns it
-//     -> { group, footprints, tick(eye), dispose(), stats }
+//     -> { group, footprints, tick(eye), dispose(), stats, tar }
+//        tar          the lamps' light (lights.js) for the tar to wear, or null where the lamps could not be made: then everything here stands unlit and one error says why
 //        group        in the world's metres, as the tar is: add it where nothing turns or moves it
 //        footprints   edge.js's own, handed on
 //        tick(eye)    each frame, with where the eye is ({ x, y, z }): what lies further off than REACH is put away, a square of ground or a sheet at a time; from the hub the whole of it, in one test
@@ -20,11 +21,12 @@ import { freeze } from '../../still.js';
 import { Mesher } from '../aqueduct/mesh.js';
 import { edgeOf } from './edge.js';
 import { SHAPES, BOARDS } from './parts.js';
+import { lampsOf, lightsOf } from './lights.js';
 const { vec3, vec4, length, positionLocal, modelWorldMatrix, cameraPosition } = TSL;
 
 const REACH = 2600;   // m: the gravel and the service road, which are seen as patches from a rim road; the copies have a shorter reach of their own (KINDS)
 // tile: the square's side. far: past this the far version. reach: past this nothing of it is drawn; a rail is a metre high, and from 1600 m that is under a pixel
-const KINDS = { block: { tile: 250, far: 330, reach: 1600 }, rail: { tile: 250, far: 330, reach: 1600 }, tyres: { tile: 80, far: 100, reach: 1600 }, board: { tile: 800, far: 700, reach: 1000 }, post: { tile: 800, far: 700, reach: 1400 }, gate: { tile: 800, far: 700, reach: 1400 } };   // m
+const KINDS = { block: { tile: 250, far: 330, reach: 1600 }, rail: { tile: 250, far: 330, reach: 1600 }, tyres: { tile: 80, far: 100, reach: 1600 }, board: { tile: 800, far: 700, reach: 1000 }, post: { tile: 800, far: 700, reach: 1400 }, gate: { tile: 800, far: 700, reach: 1400 }, mast: { tile: 800, far: 700, reach: 1600 }, bracket: { tile: 800, far: 700, reach: 1000 } };   // m
 const EACH = 400, LIFT = 0.04, RISE = 0.0005;   // m: a sheet is cut into such lengths; it lies so far over the land, and so much more for each metre past 60 from the eye
 // the kerbs' own red and cream (laid.js), so the tyres belong to the same place
 const RED = [0.44, 0.035, 0.028], CREAM = [0.62, 0.57, 0.46], paint = (colour) => ({ as: 'painted', colour, rust: 0, wear: 0.3, wearCol: [0.05, 0.05, 0.052], streak: 0.1, relief: 0.3 });
@@ -36,6 +38,8 @@ const WEAR = {
   black: { as: 'painted', colour: [0.02, 0.02, 0.021], rust: 0, wear: 0.05, low: [0, 0], dust: 0.1, streak: 0 },
   hut: { as: 'painted', colour: [0.4, 0.44, 0.4], rust: 0.1, wear: 0.3 },
   orange: { as: 'painted', colour: [0.85, 0.24, 0.03], rust: 0, wear: 0.08, low: [0, 0], dust: 0.1, streak: 0.1 },
+  red: { as: 'painted', colour: [0.5, 0.03, 0.025], rust: 0, wear: 0.06, low: [0, 0], dust: 0.1, streak: 0 },
+  yellow: { as: 'painted', colour: [0.8, 0.52, 0.03], rust: 0, wear: 0.05, low: [0, 0], dust: 0.1, streak: 0 },
   dark: { as: 'painted', colour: [0.03, 0.03, 0.035], rust: 0, wear: 0.1, low: [0, 0] },
 };
 const GRAVEL = { colour: [0.36, 0.3, 0.24], dust: 0.2, relief: 1 }, ROAD = { colour: [0.4, 0.245, 0.16], dust: 0.2, relief: 0.5 }, TAR = { colour: [0.115, 0.108, 0.10], dust: 0.2, relief: 0.4, rough: 0.1 };   // grey-brown stone, darker and duller than the sand, so a bed reads as stones and not as a slab; beaten earth, a shade darker than the desert
@@ -62,12 +66,16 @@ export async function besideOf(ctx, kit, Q) {
   for (const k of ['blocks', 'rails', 'tyres', 'boards', 'posts', 'beds', 'gates', 'aprons']) if (!E || !Array.isArray(E[k])) fail(`edge.js gave no list of ${k}`);
   const odd = E.boards.find((b) => !BOARDS.includes(b.n)); if (odd) fail(`a braking board says ${odd.n}, and there are boards for ${BOARDS.join(', ')} only`);
 
+  // the lamps first: everything after them is dressed in their light
+  const L = await lampsOf(Q, E, ctx.land.at, ctx.breathe).catch((e) => { console.error(`the race circuit's lamps are left out: ${e && e.stack || e}`); return { masts: [], brackets: [], lamps: [] }; }), lights = L.lamps.length ? await lightsOf(ctx, kit, L, E, Q).catch((e) => { console.error(`the race circuit's light is left out: ${e && e.stack || e}`); return null; }) : null, S = lights && lights.S;
+  if (lights) { group.add(lights.group); stats.lights = lights.stats; }
+
   // a place as a matrix: turned by its yaw, and rising along its own x by `rise` while its ends stay upright, as the kit's lists read that word
   const spot = (what) => ({ x, y, z, yaw = 0, rise = 0 }, i) => { if (![x, y, z, yaw, rise].every(Number.isFinite)) fail(`${what} ${i} has no finite place`); const c = Math.cos(yaw), s = Math.sin(yaw); return new THREE.Matrix4().set(c, 0, s, x, rise, 1, 0, y, -s, 0, c, z, 0, 0, 0, 1); };
   const stand = async (kind, name, places, wear, ...more) => { if (!places.length) return;
     const part = (lite) => { const m = new Mesher(); SHAPES[kind](m, lite, ...more); return m.part(kit, `circuit-${name}${lite ? '-far' : ''}`); }, near = part(false), far = part(true), { tile, far: farAt } = KINDS[kind];
     own.push(...near.prims.map((p) => p.geometry), ...far.prims.map((p) => p.geometry));
-    const root = kit.many(near, places.map(spot(name)), { far, farAt, tile, wear, cast: false }), squares = root.children.length; root.traverse((o) => { o.userData.noShadow = true; }); group.add(root);
+    const root = kit.many(near, places.map(spot(name)), { far, farAt, tile, wear, shadow: S, cast: false }), squares = root.children.length; root.traverse((o) => { o.userData.noShadow = true; }); group.add(root);
     for (const o of root.children) things.push({ o, x: o.position.x, y: o.position.y, z: o.position.z, r: tile, reach: KINDS[kind].reach });
     stats.copies += places.length; stats.near.tris += near.tris * places.length; stats.near.draws += near.prims.length * squares; stats.far.tris += far.tris * places.length; stats.far.draws += far.prims.length * squares;
     await ctx.breathe(); };
@@ -79,10 +87,12 @@ export async function besideOf(ctx, kit, Q) {
   for (const n of BOARDS) await stand('board', `board-${n}`, E.boards.filter((b) => b.n === n), WEAR, n);
   await stand('post', 'marshal-post', E.posts, WEAR);
   await stand('gate', 'gate', E.gates, WEAR);
+  await stand('mast', 'lamp-mast', L.masts, WEAR);
+  await stand('bracket', 'lamp-bracket', L.brackets, WEAR);
 
   // the sheets: the kit's surface for the look, in a material of this file's own for the lift
   const lifted = positionLocal.add(vec3(0, length(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz.sub(cameraPosition)).sub(60).max(0).mul(RISE).add(LIFT), 0));
-  const draped = (name, look, as) => { const m = new THREE.MeshBasicNodeMaterial(); m.name = `circuit-${name}`; m.setupEnvironment = () => null; m.colorNode = kit.surface(as, look).colorNode; m.positionNode = lifted; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; own.push(m); return m; };
+  const draped = (name, look, as) => { const m = new THREE.MeshBasicNodeMaterial(); m.name = `circuit-${name}`; m.setupEnvironment = () => null; m.colorNode = kit.surface(as, S ? { ...look, shadow: S } : look).colorNode; m.positionNode = lifted; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; own.push(m); return m; };
   const lay = async (name, sheets, look, as = 'gravel') => { if (!sheets.length) return; const material = draped(name, look, as);
     for (const [k, sheet] of sheets.entries()) { for (const g of lengthsOf(THREE, sheet, `${name} ${k}`)) { const o = new THREE.Mesh(g, material), b = g.boundingSphere; o.name = `circuit-${name}-${k}`; o.userData.noShadow = true; own.push(g); group.add(o);
         things.push({ o, x: b.center.x, y: b.center.y, z: b.center.z, r: b.radius, reach: REACH }); stats.sheets.tris += g.index.count / 3; stats.sheets.draws++; } await ctx.breathe(); } };
@@ -95,9 +105,9 @@ export async function besideOf(ctx, kit, Q) {
   const all = { x: 0, y: 0, z: 0, r: 0 }, span = (k) => { let a = Infinity, b = -Infinity; for (const t of things) { a = Math.min(a, t[k]); b = Math.max(b, t[k]); } return (a + b) / 2; };
   if (things.length) { all.x = span('x'); all.y = span('y'); all.z = span('z'); for (const t of things) all.r = Math.max(all.r, Math.hypot(t.x - all.x, t.y - all.y, t.z - all.z) + t.r); }
   let still = false;
-  return { group, footprints: E.footprints || [], stats,
+  return { group, footprints: E.footprints || [], stats, tar: lights && lights.tar,
     tick(eye) { if (!things.length) return; if (!still) { freeze(group); still = true; }
       if (Math.hypot(eye.x - all.x, eye.y - all.y, eye.z - all.z) - all.r > REACH) { if (group.visible) { group.visible = false; stats.shown = 0; } return; }
-      group.visible = true; let n = 0; for (const t of things) { const on = Math.hypot(eye.x - t.x, eye.y - t.y, eye.z - t.z) - t.r < t.reach; if (t.o.visible !== on) t.o.visible = on; if (on) n++; } stats.shown = n; },
-    dispose() { group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); for (const q of own) q.dispose(); } };
+      group.visible = true; if (lights) lights.tick(eye); let n = 0; for (const t of things) { const on = Math.hypot(eye.x - t.x, eye.y - t.y, eye.z - t.z) - t.r < t.reach; if (t.o.visible !== on) t.o.visible = on; if (on) n++; } stats.shown = n; },
+    dispose() { group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); for (const q of own) q.dispose(); if (lights) lights.dispose(); } };
 }
