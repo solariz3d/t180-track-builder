@@ -294,6 +294,15 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const frame = () => new Promise((r) => (document.visibilityState === 'visible' ? requestAnimationFrame(() => r()) : setTimeout(r, 30)));
   // how long a piece of a place's own work may take before it asks for a frame, ms: short while the eye moves or turns, when a late frame is seen; as long as the place likes once it has RESTED
   const RESTED = 500 /* ms */, eyeWas = new THREE.Matrix4(); let stirred = 0; frame.spell = () => (performance.now() - stirred < RESTED ? 1 : Infinity);
+  // A PLACE'S SHADERS ARE BUILT A FEW AT A TIME. three asks for sixteen at once, each takes a processor of the PC while it is built, and with none left over the page stands still, for up to
+  // a third of a second with nothing of its own to do. So the meshes go to the compile in turns of FEW new looks (a material on a shape of one make). What waits is passed by through its
+  // layers, not by being hidden: a hidden thing hides what hangs under it. Nothing given to this is in a frame yet, so none of it is seen to go
+  const FEW = Math.max(1, Math.min(4, Math.floor(((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4) / 4)));
+  const inTurns = (compile) => async (obj) => { const turns = [], looks = new Set(), was = []; let some = null, fresh = 0;
+    obj.traverse((o) => { if (!(o.isMesh || o.isLine || o.isPoints || o.isSprite)) return; const g = o.geometry, make = g ? Object.keys(g.attributes).sort().join() : '', mine = [o.material].flat().map((m) => `${m && m.uuid} ${make} ${!!o.isInstancedMesh}`).filter((k) => !looks.has(k));
+      if (!some || (mine.length && fresh >= FEW)) { turns.push(some = []); fresh = 0; } mine.forEach((k) => looks.add(k)); fresh += mine.length; some.push(o); was.push([o, o.layers.mask]); });
+    if (turns.length < 2) return compile(obj);
+    try { for (const turn of turns) { if (gone) return; const now = new Set(turn); for (const [o, mask] of was) o.layers.mask = now.has(o) ? mask : 0; await compile(obj); } } finally { for (const [o, mask] of was) o.layers.mask = mask; } };
   const startAreas = async (renderer) => { const W = host();
     // the first call comes from a render inside the hub's own opening, before the world has made drawnWhole: wait for that too, or the areas load on top of it
     if (W && W.steps) { while (!W.drawnWhole && !gone) await frame(); await W.drawnWhole; } else for (let k = 0; k < 40; k++) await frame();
@@ -301,7 +310,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     // the shared kit, where the hub has one
     try { const K = await import('../kit/index.js'); kit = await K.openKit({ renderer, toSun: keyV, uniforms: U, shadeOf, haze }); } catch (e) { kit = null; console.error(`the areas' kit did not open: ${e && e.message}`); }
     if (gone) { if (kit) kit.dispose(); return; }
-    const eye = (W && W.camera) || camNow, compile = (obj) => { const run = () => renderer.compileAsync(obj, eye, scene), cull = []; obj.traverse((o) => { if (o.frustumCulled) { cull.push(o); o.frustumCulled = false; } }); return (W && W.inPass ? W.inPass(run) : run()).finally(() => cull.forEach((o) => { o.frustumCulled = true; })); };
+    const eye = (W && W.camera) || camNow, compile = inTurns((obj) => { const run = () => renderer.compileAsync(obj, eye, scene), cull = []; obj.traverse((o) => { if (o.frustumCulled) { cull.push(o); o.frustumCulled = false; } }); return (W && W.inPass ? W.inPass(run) : run()).finally(() => cull.forEach((o) => { o.frustumCulled = true; })); });
     try { await beside.build({ breathe: frame, compile, tar: roads.children, ...(kit ? { send: kit.send } : {}) }); group.add(beside.group); } catch (e) { if (!gone) console.error(`the roads stay bare: ${e && e.stack || e}`); }
     // the Ring's three cars are the player's own, handed out by the world where it has them (world.js W.carShape); what became of each is left on W.ringCars
     const cars = W && typeof W.carShape === 'function' && typeof W.carList === 'function' ? { list: W.carList(), shape: W.carShape, note: (o) => { W.ringCars = o; } } : null;
