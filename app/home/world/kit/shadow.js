@@ -3,7 +3,8 @@
 //
 //   makeShadow({ center, radius, size })   center a Vector3 or [x, y, z], radius m: everything that throws or takes this shadow stands inside; size texels a side
 //                    lamps [{ at: [x, y, z], colour: [r, g, b], power, reach m }], up to 12: they light the place's surfaces after dusk, without shadows
-//     .pools(heightAt, light)   the lamps' light on the land itself
+//     .pools(heightAt, light, { skip })   the lamps' light on the land itself. skip [{ x, z, w, d, yaw }], for this and for .ground: floors laid over the land, in the
+//                      world, which take the lamps and the shadow themselves: the sheet lays nothing on them. heightAt is the land's own height, under a floor too
 //     .add(object)    its meshes and instanced meshes throw shadow (the near level only of a piece with two); call it once the object is placed
 //     .at(P, N)       TSL: 1 in the sun, 0 in shadow
 //     .draw(renderer, toSun)   takes the whole picture; the kit calls it (index.js), never inside a frame
@@ -97,12 +98,14 @@ export function makeShadow({ center, radius, size = 2048, lamps = [] }) {
     for (const l of lamps) { const v = vec3(...l.at).sub(P), d = length(v), k = smoothstep(l.reach, 0, d); sum = sum.add(vec3(...(l.colour || [1, 0.72, 0.42])).mul((l.power || 1) * (onLand ? l.land ?? 1 : 1)).mul(k.mul(k)).mul(dot(N, v.div(d.max(0.01))).mul(0.8).add(0.2).max(0)).div(d.mul(d).mul(0.06).add(1))); }
     return sum.mul(smoothstep(0.35, 0.8, U.night)); };
   const owned = [];
-  const pools = (heightAt, light, { step: cell = Math.max(0.5, radius / 48) } = {}) => {
+  // 1 on the land, 0 on a floor laid over it: skip [{ x, z, w, d, yaw }] in the world, a floor's own x turned from the world's by yaw as a foot's is (ground, below)
+  const clearOf = (P, skip) => { let k = float(1); for (const f of skip) { const q = P.xz.sub(vec2(f.x, f.z)), sa = Math.sin(f.yaw || 0), ka = Math.cos(f.yaw || 0); k = k.mul(smoothstep(-0.02, 0, q.x.mul(ka).sub(q.y.mul(sa)).abs().sub(f.w / 2).max(q.x.mul(sa).add(q.y.mul(ka)).abs().sub(f.d / 2)))); } return k; };
+  const pools = (heightAt, light, { step: cell = Math.max(0.5, radius / 48), skip = [] } = {}) => {
     const g = landPatch(heightAt, c.x, c.z, radius, cell, 0.05), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, blending: THREE.AdditiveBlending });
-    m.setupEnvironment = () => null; m.colorNode = Fn(() => lampsOn(positionWorld, normalize(normalWorld), light.U, true).mul(smoothstep(0.6, 0.85, normalize(normalWorld).y)).mul(vec3(0.6, 0.33, 0.19)).mul(float(1).sub(light.haze(positionWorld))))();
+    m.setupEnvironment = () => null; m.colorNode = Fn(() => { const on = lampsOn(positionWorld, normalize(normalWorld), light.U, true).mul(smoothstep(0.6, 0.85, normalize(normalWorld).y)).mul(vec3(0.6, 0.33, 0.19)).mul(float(1).sub(light.haze(positionWorld))); return skip.length ? on.mul(clearOf(positionWorld, skip)) : on; })();
     const mesh = new THREE.Mesh(g, m); mesh.name = 'kit-lamps-on-land'; mesh.renderOrder = 2; mesh.userData.noShadow = true; owned.push(g, m); return mesh; };
 
-  const ground = (heightAt, light, { step: cell = Math.max(0.5, radius / 48), lift = 0.04, fade = 0.8, feet = [], afar = false } = {}) => {
+  const ground = (heightAt, light, { step: cell = Math.max(0.5, radius / 48), lift = 0.04, fade = 0.8, feet = [], afar = false, skip = [] } = {}) => {
     const g = landPatch(heightAt, c.x, c.z, radius, cell, lift);
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, blending: THREE.MultiplyBlending, premultipliedAlpha: true });
     m.setupEnvironment = () => null;
@@ -110,13 +113,13 @@ export function makeShadow({ center, radius, size = 2048, lamps = [] }) {
       // what the ground keeps when its sun is taken: its sky light over all its light
       const amb = vec3(U.oAmb).mul(land.y), sunE = vec3(U.sunCol).mul(U.oSun).mul(dot(N, vec3(U.toSun)).max(0)).mul(land.x), keep = amb.div(amb.add(sunE).max(0.0001));
       const cast = float(1).sub(at(P, N)).mul(smoothstep(radius, radius * fade, length(P.xz.sub(vec2(c.x, c.z)))));
-      if (afar) { const clear = vec3(0.44, 0.31, 0.24).mul(float(1).sub(light.haze(P))), air = light.fog(vec3(0), P); return mix(vec3(1), amb.mul(clear).add(air).div(amb.add(sunE).mul(clear).add(air).max(0.0001)), cast); }   // (the sunlit rock's own colour, about)
+      if (afar) { const clear = vec3(0.44, 0.31, 0.24).mul(float(1).sub(light.haze(P))), air = light.fog(vec3(0), P); return mix(vec3(1), amb.mul(clear).add(air).div(amb.add(sunE).mul(clear).add(air).max(0.0001)), skip.length ? cast.mul(clearOf(P, skip)) : cast); }   // (the sunlit rock's own colour, about)
       const off = cast.mul(float(1).sub(light.haze(P)));
       // where a piece meets the ground the sky is half hidden: feet [{ x, z, r }] round, or [{ x, z, w, d, yaw }] a box
       let open = float(1); for (const f of feet) { const q = P.xz.sub(vec2(f.x, f.z)); let d;
         if (f.r) d = length(q).sub(f.r); else { const s = Math.sin(f.yaw || 0), k = Math.cos(f.yaw || 0), e = vec2(q.x.mul(k).sub(q.y.mul(s)).abs().sub(f.w / 2), q.x.mul(s).add(q.y.mul(k)).abs().sub(f.d / 2)); d = length(e.max(0)); }
         open = open.mul(float(1).sub(TSL.exp(d.max(0).mul(-1 / (f.reach || 0.7))).mul(0.5))); }
-      return mix(vec3(1), keep, off).mul(mix(float(1), open, float(1).sub(light.haze(P)))); })();
+      const dark = mix(vec3(1), keep, off).mul(mix(float(1), open, float(1).sub(light.haze(P)))); return skip.length ? mix(vec3(1), dark, clearOf(P, skip)) : dark; })();
     const mesh = new THREE.Mesh(g, m); mesh.name = 'kit-shadow-on-land'; mesh.renderOrder = 1; mesh.userData.noShadow = true; owned.push(g, m); return mesh; };
 
   const dispose = () => { gone = true; rt.dispose(); depth.dispose(); mat.dispose(); bare.forEach((b) => b.dispose()); owned.forEach((o) => o.dispose()); };
