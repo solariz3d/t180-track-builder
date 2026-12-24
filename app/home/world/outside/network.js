@@ -27,6 +27,8 @@ import { townRoads, roadNorth, SITE } from './town_line.js';
 import { MESA, PARK, mountainLine } from './mountain_line.js';
 import { gooseneckRoads, GOOSE_FLATS } from './gooseneck_line.js';
 import { ROCKFALL, rockfallAt, westLine } from './westrim_line.js';
+import { EASTFALL, eastfallAt, eastLine } from './eastrim_line.js';
+import { eastlinkLine } from './eastlink_line.js';
 
 const D2R = Math.PI / 180, mix = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -114,6 +116,9 @@ const FAR_WEST = {
 // bands (outside/westrim_line.js, which heaps the fall too: ROCKFALL, rockfallAt). WESTRIM: that line whole ----
 export { ROCKFALL, rockfallAt };
 export const WESTRIM = westLine({ curve, even, runs });
+// the east climb, the same way on a fall of its own against the mesa north of the solar farm (outside/eastrim_line.js: EASTFALL, eastfallAt). EASTRIM: that line whole
+export { EASTFALL, eastfallAt };
+export const EASTRIM = eastLine({ curve, even, runs });
 
 // ---- the flat ground. Each car park is cut for BAY and ROW: rows of bays with a lane between ----
 export const FLATS = [
@@ -149,6 +154,7 @@ const track = []; for (let r = 620; r <= PATH.r1; r += 12) { const a = pathAngle
 const trackLine = smoothRoad([out(ROUND_OUT + DRIVE.round.r), out(ROUND_OUT + 60, 2), ...track], 2), NORTH = roadNorth({ rimAt, ring: RING.p, track: trackLine, crossings });   // the old track; where the road north lies it is that road
 const level = (p, y) => p.map(() => y);
 export const DAM_ROAD = own('dam', [[77.5, 330], [77.5, 262]]);   // where the road reaches the power station's floor
+const EASTLINK = eastlinkLine({ layRoad, from: rimAt(156.6), to: EASTRIM }), FARM_FORK = EASTLINK.p.reduce((b, q) => (dist(q, [-1790, 690]) < dist(b, [-1790, 690]) ? q : b));   // where the dirt road to the solar farm leaves the one to the east climb
 export const ROADS = [
   { name: 'the drive', kind: 'paved', w: DRIVE.w, crosses: true, p: drive.map((d) => out(d)), y: drive.map(deckAt) },
   { name: 'round the fountain', kind: 'paved', w: DRIVE.circle.w, crosses: true, closed: true, p: circle(DRIVE.fountain.at, DRIVE.circle.r), y: level(circle(DRIVE.fountain.at, DRIVE.circle.r), 0.03) },
@@ -162,7 +168,7 @@ export const ROADS = [
   { name: 'the west valley', kind: 'paved', ...VALLEY, ...layRoad(WEST) },
   { name: 'to the west climb', kind: 'paved', ...VALLEY, grid: 5, runsOn: true, ...layRoad(FAR_WEST) },
   ...HIDDEN,   // the side canyon in the south-west: its lines are in hidden_line.js
-  { name: 'to the solar farm', kind: 'dirt', w: 7, p: curve([rimAt(158), polar(159.5, 1900), polar(160.5, 2450), polar(162.5, 2850), ...own('solarfarm', [[0, 612]])]) },
+  { name: 'to the solar farm', kind: 'dirt', w: 7, p: curve([FARM_FORK, [-1880, 684], [-2060, 735], polar(160.5, 2450), polar(162.5, 2850), ...own('solarfarm', [[0, 612]])]) },
   { name: 'the narrow way', kind: 'paved', w: 7, p: curve([rimAt(-60), polar(-57.5, 1850), [1290, -1800], ...own('cave', [[-150, 92], [40, 74]]), [2330, -2010], [2800, -1990], ...own('base', [[-120, 660]])]) },
   { name: 'to the dam', kind: 'paved', w: 7, crosses: true, p: curve([rimAt(DAM_AXIS - 0.4), ...own('farms', [[14, 300], [16, 0], [10, -300]]), ...DAM_ROAD]) },
   { name: 'to the dwellings', kind: 'dirt', w: 4.5, p: curve([rimAt(82), ...own('cliffs', [[52, 200], [112, 178], [140, 146], [112, 114], [50, 104], [-60, 84], [-124, 74], [-150, 48], [-124, 24], [-84, 12]])], 10) },
@@ -170,6 +176,8 @@ export const ROADS = [
   { name: 'the mountain road', kind: 'paved', w: 8.6, shoulder: 0.7, gravel: 1.2, wall: true, ...MOUNTAIN.up }, { name: 'lookout, the way back', kind: 'paved', w: 8.6, shoulder: 0.7, gravel: 1.2, wall: 'the mountain road', ...MOUNTAIN.back },
   { name: 'the south loop', kind: 'paved', ...LOOP_ROAD, ...fast(layRoad(LOOP)) },   // (loop_line.js)
   { name: 'the west climb', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, p: WESTRIM.p, y: WESTRIM.y, fan: WESTRIM.fan, top: WESTRIM.top, hold: WESTRIM.hold, turn: WESTRIM.turn },
+  { name: 'to the east climb', kind: 'paved', ...VALLEY, grid: 5, runsOn: true, ...EASTLINK },   // (eastlink_line.js)
+  { name: 'the east climb', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, p: EASTRIM.p, y: EASTRIM.y, fan: EASTRIM.fan, top: EASTRIM.top, hold: EASTRIM.hold, turn: EASTRIM.turn },
   ...ways, ...streets, ...topTown, ...gooseneckRoads(),
   { name: 'the tower way', kind: 'paved', w: 11, crosses: true, ...((p) => ({ p, y: p.map((q) => { const e = p[p.length - 1]; return mix(0.6, A.solartower.y + 0.15, ss(5, 50, Math.hypot(q[0] - e[0], q[1] - e[1]))); }) }))(even([...own('solartower', [[0, 134]]), rimAt(-116)], 10)) },   // from the solar tower's yard out through its gate, level with the plain, then up to the ring's edge, 0.6 there
 ];

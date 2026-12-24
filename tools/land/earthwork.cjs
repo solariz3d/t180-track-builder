@@ -5,7 +5,7 @@
 //     shape    the height there; h is the ground as every other road left it, and comes back untouched, to the bit, where no digging reached
 //     reach    m from the nearest such road's middle; Infinity past RANGE or past a road's end
 //     wants    [[x, z], ...] where the land needs its finest grid: the middle, both ditch lines, both outer edges of the work
-//     cover    0..1, how freshly dug: 1 on the graded strip and on cut faces, less on a bank
+//     cover    0..1, how freshly dug: 1 on the graded strip and on cut faces, less on a bank; gone by the end of a road that runs on into rock of another make
 //
 // HOW IT IS MADE. Each point of a road holds one cross-section for each side: what the old ground does there decides the slopes, and these are then eased along the road, so
 // cuts and banks fade into each other. A section is two surfaces that leave the road's edge together: LOW, the bank, which goes on falling, and HIGH, the foreslope, the ditch and
@@ -135,7 +135,7 @@ function makeEarthwork({ roads, before, noise, sink = 0.15 }) {
     return w >= 1 ? y : mix(h, y, w);
   }
   const reach = (x, z) => (find(x, z) ? Math.abs(V) : Infinity);
-  const cover = (x, z) => { if (!find(x, z)) return 0; const w = weight(); if (w <= 0) return 0; const d = Math.abs(V) - G.line.half; if (d <= 0) return w; fill(); const strip = ss(7, 3, d), dug = own[PALE] * ss(own[OUT] + 1.5, own[OUT] - 1.5, d + 0.8 * noise(x / 6, z / 6)); return w * Math.max(strip, dug); };
+  const cover = (x, z) => { if (!find(x, z)) return 0; const { run, long, R } = G.line, w = weight() * (R.runsOn ? ss(0, 60, long - mix(run[G.i], run[G.i + 1], T)) : 1); if (w <= 0) return 0; const d = Math.abs(V) - G.line.half; if (d <= 0) return w; fill(); const strip = ss(7, 3, d), dug = own[PALE] * ss(own[OUT] + 1.5, own[OUT] - 1.5, d + 0.8 * noise(x / 6, z / 6)); return w * Math.max(strip, dug); };
   return { shape, reach, wants, rough: [...rough], cover };
 }
 module.exports = { makeEarthwork, RANGE };
