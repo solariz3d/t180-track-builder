@@ -155,6 +155,17 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The hub holds far less memory.** One open hub took about 5.7 GB of the graphics card's memory, more than many cards have, and takes about 3.2 GB now. Small buffers share pages, the skies the hub
+  never shows are not loaded, and what the card already has is not kept a second time in the page. The picture is the same. `app/home/world/cardpool.js`, `letgo.js`.
+- **The first minute in the hub catches far less.** While places come in, their shaders are built a few at a time, so the hub keeps a processor to draw with. When the clock moves the sun, the
+  mirrors, places and shadows follow a piece a frame; a walking eye asks a few tiles of the land at a time; and a place's own work takes a shorter slice while the eye moves. The first run over the
+  main road has about half the longest waits it had. `app/home/world/outside/desert.js`, `outside/landdraw.js`, `areas/index.js`, `areas/aqueduct/mesh.js`, `areas/farms/leaves.js`, `hub/sun.js`, `kit/`.
+  - **What it costs:** every place in the canyon stands after 125 to 135 seconds, where it took 78 to 85. On a second run over the same road a few frames are longer than before: the longest was 15 to
+    20 ms, where it was 6 to 7. Both are still to be mended.
+- **The drive up to the hub is quicker to draw.** The cars' reflection in the turntables is no longer drawn from so far off that it cannot be seen. Beside the hub nothing changes, and the view from
+  the middle of the hub is no quicker than before. `app/home/world/themes/og.js`.
+- **Cars far off cost the hub less.** Each was drawn in full, some fifteen pieces, where it is a few points long. The hub now makes a light copy of each as it runs and shows it only from far off;
+  near, nothing changes. At the drive a frame takes 4.2 ms where it took 4.9. `app/home/world/farcars.js`.
 - **The race circuit is 13.5 km long now and has hills and banks:** hollows are banked up to 18 degrees and hold the car, crests lie nearly flat and let it go. Before, every corner up on the rock
   leaned the same few degrees. The ground follows: high banks stand as wide slopes of earth, side valleys keep their way out under the road, and where the lap crosses itself each road has its own
   ground. The land's files are 1.24 MB larger for it. `app/home/world/outside/circuit_line.js`, `tools/land/circuit_land.cjs`.
