@@ -38,7 +38,7 @@ export const TILE = 960, SECTOR = 5760, FEW = 400, PATCH = 240, CLOSE = 60, LIT 
 // m from a square's own things: where near gives way to far, or to nothing; and where the far ones go too
 export const NEAR = { steel: 200, lens: 200, stone: 400, concrete: 400, land: 400, net: 150, sheet: 200, light: Glow.SPILL.far, shade: BridgeShade.SEEN }, GONE = { sheet: Signs.FAR.sign.gone };
 const POWER = 2.6, POLE = 0.5, ORDER = { land: LAND_ORDER, light: 0.4, shade: 0.9 }, NIGHTLY = ['light'];   // the lamps' strength; how much darker a pole is than a rail
-const SPELL = 3, SEND = 2e6, MOST = 4;   // ms of work before a frame is let through, over which the last step may run on a little; bytes the card is sent at a frame for things not seen before, and how many of them
+const SPELL = 3, SEND = 2e6, MOST = 4;   // ms of work before a frame is let through (less where the loader's own slice, breathe.spell, is shorter), over which the last step may run on a little; bytes the card is sent at a frame for things not seen before, and how many of them
 
 // ---- arrays: put where they stand, cut by squares, joined ----
 const WIDTH = { position: 3, normal: 3, uv: 2, aLamp: 4, aMark: 4, aNor: 4, aCover: 4, head: 4, head2: 4, aSpan: 4, aDeck: 4, aUnder: 4, aLie: 2, out: 1, corner: 2, power: 1 };
@@ -175,7 +175,7 @@ export function openRoadside({ land, roads, basic, light, landMat, pics = null, 
     const t0 = performance.now(), { openSkins, markOf = null } = typeof skins === 'function' ? { openSkins: skins } : skins, longest = { ms: 0, at: '' }; let from = t0;
     // the time runs from one frame let through to the next, over however many steps that is
     const rest = async (at) => { const ms = performance.now() - from; if (ms > longest.ms) Object.assign(longest, { ms, at }); await breathe(); halfway(); from = performance.now(); };
-    const go = async (steps) => { for (;;) { const step = steps.next(); if (step.done) return step.value; if (performance.now() - from > SPELL) await rest(step.value); } };
+    const go = async (steps) => { for (;;) { const step = steps.next(); if (step.done) return step.value; if (performance.now() - from > Math.min(SPELL, breathe.spell ? breathe.spell() : SPELL)) await rest(step.value); } };
     const beds = new Map(); for (const g of tar) for (const { userData: u } of g.children) if (u.bed) { beds.set(u.road, u.bed); delete u.bed; }
     const got = await go(gather({ land, roads, mark: markOf, beds })); await rest('the last road'); const mats = materials(openSkins); await rest('the skins'); if (coat.ready) await (typeof coat.ready === 'function' ? coat.ready() : coat.ready); if (coat.pics) await send(coat.pics); await breathe(); halfway(); from = performance.now();
     const made = await go(standing(got, mats)); it = made; await rest('the last mesh');
