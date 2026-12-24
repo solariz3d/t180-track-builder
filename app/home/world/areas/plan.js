@@ -125,6 +125,9 @@ export const BESIDE = {
     why: 'On the western shoulder of the shelf, where the rock falls away toward the tower: from here one sees a car over the arch, half of its way round, and out under the arch again. No road is crossed to reach it.',
     sees: 'the tower, the arch from its side, the pits across the basin', seenFrom: 'the road round the tower, the main stand', road: 'stairs up from the canyon floor (circuit_view/layout.js WAY)',
   },
+  // the two between the places: what is left of a race nobody remembers, in the mouth of the gap by the road to the west climb; and the drive-in cinema on the flat of that name (outside/network.js FLATS)
+  old_race: { name: 'old_race', x: 3165, y: 4.1, z: 345, heading: 90, footprint: { r: 74 }, swap: 480, pads: [], why: 'A banked bend of old concrete, half under the sand, with a leaning arch before it: seen from the road to the west climb where it swings by the gap.' },
+  cinema: { name: 'cinema', x: -1126.08, y: 3.8, z: -848.56, heading: 37, footprint: { w: 180, d: 130, cx: 0, cz: 0 }, swap: 480, pads: [], why: 'A drive-in cinema where the south loop meets the rim road: its lit screen stands before whoever comes up the loop by night, and the hub sees the painting on its back.' },
 };
 export const NAMES = ['solartower', 'solarfarm', 'nuclear', 'base', 'cave', 'dam', 'cliffs', 'farms', 'grandstand'];
 
