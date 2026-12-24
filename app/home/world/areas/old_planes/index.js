@@ -27,7 +27,7 @@ export function make(w, ground) {
   put(w, 'car', 37, 12, 2.5, { kind: 'pickup', paint: 'mustard' });
 
   const h = home(w, ...HOME); sock(w, ...SOCK); const [sx, sz, sw, sd] = STOP; apron(w, 'gravel', sx, sz, sw, sd);
-  put(w, 'sign', 88, 47, 0.95, { w: 3.6, h: 1.6, text: ['ALL FLIGHTS', 'CANCELLED'], ink: 'red', paint: 'cream' }); put(w, 'sign', 31, 38, 0.2, { w: 2.2, h: 0.9, foot: 0.6, text: 'PARTS', arrow: 'left', ink: 'brown', paint: 'mustard' });
+  put(w, 'sign', 88, 47, 0.95, { w: 3.6, h: 1.6, text: ['ALL FLIGHTS', 'CANCELLED'], ink: 'red', paint: 'cream' }); put(w, 'sign', 31, 38, 0.2, { w: 2.2, h: 0.9, foot: 0.6, text: 'PARTS', ink: 'brown', paint: 'mustard' });
   fence(w, [[-108, 40], [-60, 41], [-10, 41], [22, 40]], { gone: 0.14, seed: 9 });
   return { lamps: h.lamps, paved: [{ x: sx, z: sz, w: sw * 1.86, d: sd * 1.86 }], feet: [{ x: sx, z: sz, w: sw * 2 + 2, d: sd * 2 + 2 }, { x: HOME[0], z: HOME[1] + 2, w: 24, d: 16 }] };
 }
