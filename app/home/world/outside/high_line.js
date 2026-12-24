@@ -1,0 +1,47 @@
+// app/home/world/outside/high_line.js: THE KIT FOR A ROAD HIGH IN THE ROCK, and where the roads of the north-east heights meet. A road gives its corners, its heights and
+// what the rock does beside it (spur_line.js, north_line.js, northfoot_line.js); this lays it, and tools/land/highrock.cjs makes the rock to it. Pure, no imports.
+//
+//   highLine({ via, hold?, wide?, fan? }, { curve, even, runs }) -> { p, y, bend, s, fan, top, hold, turn }     a number for each point, as stackLine gives them (stack_line.js)
+//     via      [[x, z], [x, z, y], ...]: the places the road goes through, in order, and its height at those where a hand has chosen one (the first and the last at least).
+//              Between two heights it climbs evenly, but in a tight bend only EASY as much
+//     hold, wide, fan    [[k, v], ...], k the number of a place in via, straight between two, or one number for the road. hold: 1 the rock under the road is held upright, 0 it
+//              lies as a spill (left out: 1); wide: 1 a hairpin's extra bed, more a place to stop (a bend under 40 m of radius has 1 by itself); fan: 1 where it comes over open ground
+//   uTurn(from, to, way?)   the points of a half circle from one place to another, without those two: a hairpin. way: 1 it bulges to the right of from -> to, else -1
+//   heapAt(heap, x, z)   how high a FALL OF ROCK stands at a place, before its roughness; far below any ground where there is none
+//     heap { edge, slope, behind? }   edge: [[x, z, top], ...] its upper edge, lying against the face; the fall lies on the side to the right of the way the list runs (-tz, tx).
+//                        slope: m down for each metre away. behind: m its level top runs back from the edge into the rock (left out: 30)
+//   MEETS                { name: [x, z, y] }: where two of these roads meet, one place and one height for both
+export const MEETS = {
+  saddle: [-3984, 2657, 240],     // the north rim, in the ridge between two canyons
+  spurTop: [-3712, 2664, 217],    // the spur road comes on to the north rim
+  mesa: [-3030, 3824, 400],       // the north descent leaves the north rim
+  spurFoot: [-3353, 2865, 5.5],   // the side canyon's floor, where the way in ends and the spur road begins
+};
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const along = (t, s) => { if (!Array.isArray(t)) return t; if (s <= t[0][0]) return t[0][1]; for (let i = 1; i < t.length; i++) if (s < t[i][0]) return t[i - 1][1] + (t[i][1] - t[i - 1][1]) * (s - t[i - 1][0]) / (t[i][0] - t[i - 1][0]); return t[t.length - 1][1]; };
+
+const EASY = 0.55;
+
+export function uTurn([ax, az], [bx, bz], way = 1) { const c = [(ax + bx) / 2, (az + bz) / 2], u = [ax - c[0], az - c[1]], w = [u[1] * way, -u[0] * way], out = []; for (let i = 1; i < 6; i++) { const t = Math.PI * i / 6; out.push([c[0] + u[0] * Math.cos(t) + w[0] * Math.sin(t), c[1] + u[1] * Math.cos(t) + w[1] * Math.sin(t)]); } return out; }
+
+export function highLine({ via, hold = 1, wide = 0, fan = 0 }, { curve, even, runs }) {
+  const mean = (a, m) => a.map((_, i) => { const k = Math.min(m, i, a.length - 1 - i); let t = 0; for (let o = -k; o <= k; o++) t += a[i + o]; return t / (2 * k + 1); });   // the ends stay
+  const p = even(curve(via.map((v) => [v[0], v[1]]), 6), 4, 4), s = runs(p), n = p.length;
+  // the place in via each point has come to: the nearest further on, so a line that comes back past itself is not mistaken
+  const mark = []; let from = 0; via.forEach((v, k) => { let best = from, d = 1e9; const to = k === via.length - 1 ? n - 1 : n - 1, room = k ? 2.2 * Math.hypot(v[0] - via[k - 1][0], v[1] - via[k - 1][1]) + 30 : 0; for (let i = from; i <= to && s[i] - s[from] <= room; i++) { const e = Math.hypot(p[i][0] - v[0], p[i][1] - v[1]); if (e < d) { d = e; best = i; } } from = k === via.length - 1 ? n - 1 : best; mark.push(from); });
+  const count = p.map((_, i) => { let k = 0; while (k < mark.length - 2 && mark[k + 1] <= i) k++; return k + clamp((i - mark[k]) / Math.max(1, mark[k + 1] - mark[k]), 0, 1); });
+  const raw = p.map((b, i) => { if (!i || i === n - 1) return 0; const a = p[i - 1], c = p[i + 1], l1 = s[i] - s[i - 1], l2 = s[i + 1] - s[i]; return ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) / (l1 * l2) / (0.5 * (l1 + l2)); }), bend = mean(raw, 2);
+  const tight = bend.map((b) => (Math.abs(b) > 1 / 40 ? 1 : 0)), turned = mean(tight, 6), rise = [0]; for (let i = 1; i < n; i++) rise.push(rise[i - 1] + (s[i] - s[i - 1]) * (1 - (1 - EASY) * turned[i]));
+  const pins = via.map((v, k) => [mark[k], v[2]]).filter((v) => v[1] !== undefined); let y = p.map((_, i) => { let k = 0; while (k < pins.length - 2 && pins[k + 1][0] <= i) k++; const [a, ya] = pins[k], [b, yb] = pins[k + 1]; return ya + (yb - ya) * (rise[i] - rise[a]) / (rise[b] - rise[a]); }); y = mean(mean(y, 8), 6);
+  const at = (t) => count.map((k) => along(t, k));
+  return { p, y, bend, s, fan: at(fan), top: s.map(() => 0), hold: at(hold), turn: turned.map((v, i) => Math.max(v, along(wide, count[i]))) };
+}
+
+export function heapAt({ edge, slope, behind = 30 }, x, z) {
+  let best = 1e9, run = 0, at = 0, top = 0, side = 1;
+  for (let i = 1; i < edge.length; i++) { const [ax, az, at0] = edge[i - 1], [bx, bz, at1] = edge[i], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz), raw = ((x - ax) * dx + (z - az) * dz) / (l * l), t = clamp(raw, 0, 1), d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+    // past either end the fall goes on round it as a cone: there is no behind there
+    if (d < best) { const past = (i === 1 && raw < 0) || (i === edge.length - 1 && raw > 1); best = d; at = run + (past ? raw : t) * l; top = at0 + (at1 - at0) * t; side = past ? 1 : Math.sign(-dz * (x - ax) + dx * (z - az)) || 1; } run += l; }
+  const nose = Math.sin(at / 62 - 1.25) + 0.6 * Math.sin(at / 27 - 0.83); if (side < 0) return best > behind ? -1e9 : top + 3 * nose;
+  return top - slope * best + clamp(0.06 * best, 3, 9) * nose;
+}
