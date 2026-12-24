@@ -56,6 +56,8 @@ import { createSender } from './upload.js';       // a car's big pictures sent t
 import { poolSmall } from './cardpool.js';
 import { createLetGo, createPicturesGo } from './letgo.js';
 import './noclip.js';      // F7, the free camera (a dev tool): its keys and flight, over the builder's own free camera (app/camera/cameras.js)
+import { createFarCars } from './farcars.js';   // each car's light copy, worn from far off
+import { MIRROR } from './themes/og.js';
 import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
 
 const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop, holdClock } = window.T180WorldLoop, { createTurn } = window.T180WorldTurn, { fit, watchRatio } = window.T180WorldPixels;
@@ -221,7 +223,7 @@ class T180World extends HTMLElement {
     const baseOf = (mesh) => { const m = mesh.material, b = mesh.userData.lit; if (b && (m === b || unlitOf.get(b) === m)) return b; mesh.userData.lit = m; return m; };
     const carDark = new THREE.MeshPhysicalMaterial({ color: 0x16181d, roughness: 0.5, metalness: 0, side: THREE.DoubleSide }); carDark.lightsNode = NO_LIGHTS;
     const meshReach = (mesh, on) => { const b = baseOf(mesh); mesh.material = on || b === carDark ? b : unlit(b); };
-    const slotReach = (sl, on) => { for (const m of sl.reach) meshReach(m, on); if (sl.placed) for (const mesh of sl.placed.children) meshReach(mesh, on); };
+    const slotReach = (sl, on) => { for (const m of sl.reach) meshReach(m, on); if (sl.placed) for (const mesh of sl.placed.children) meshReach(mesh, on); if (sl.far) meshReach(sl.far, on); };
     const slots = [];
     const slot = (i, f) => {   // a slot's record, made as the world places it: its group at the frame, in the scene; its turn group; the car's footprint
       const sg = new THREE.Group(); sg.position.set(f.x, 0, f.z); sg.rotation.y = f.rotY; scene.add(sg); sg.updateMatrixWorld(true);
@@ -512,6 +514,7 @@ class T180World extends HTMLElement {
       shot = !!ip; if (ip) { camera.position.set(...ip.pos); camera.lookAt(ip.pos[0] + ip.dir[0], ip.pos[1] + ip.dir[1], ip.pos[2] + ip.dir[2]);
         if (camera.fov !== ip.fov) { camera.fov = ip.fov; camera.updateProjectionMatrix(); } renderer.toneMappingExposure = ip.exposure; }
       if (flying) { const fp = pilot.frame(dt); camera.position.set(...fp.eye); camera.lookAt(...fp.target); if (fp.fov && camera.fov !== fp.fov) { camera.fov = fp.fov; camera.updateProjectionMatrix(); } if (pilot === walk) walkCars(fp.eye); }   // F7 or on foot: the free pose over the hub's (the next frame after it ends is the hub's again: the world places the camera each frame)
+      if (farCars) farCars.frame();   // the camera is where this frame has it: which cars are far enough off for their copies
     };
     let flying = false, nc = null, pilot = null;   // F7, the free camera, or the walk (below): pilot is the one that has the camera and the keys
     const walk = createWalk();
@@ -578,6 +581,11 @@ class T180World extends HTMLElement {
     };
     W.inPass = inPass;
     const compileInPass = (obj) => inPass(() => renderer.compileAsync(obj, camera, scene));   // one object, compiled for the scene pass's target and attachments (as scenePass.compileAsync does for the scene)
+
+    // a world that dresses the cars its own way (theme.wear) keeps them whole
+    const farCars = theme.wear ? null : createFarCars({ renderer, slots, camera, meshReach, lit: () => theme.lit(), compile: compileInPass, mirror: theme.mirror, layer: MIRROR.LAYER });
+    if (farCars) this._cleanup.push(() => farCars.dispose());
+    W.farCars = farCars;   // for the measuring surface
 
     // ---- the hub's choice drives the world ----
     let skinShown = home.state.choice.skin;
@@ -745,6 +753,7 @@ class T180World extends HTMLElement {
     const landCopies = pool ? createLetGo({ renderer, roots: () => { const land = scene.getObjectByName('desert-land'); return land ? land.children.filter((o) => /^desert-land-/.test(o.name)) : []; } }) : null;
     if (landCopies) { const again = setInterval(() => { landCopies.sweep(1024); carPictures.sweep(); }, 2000); this._cleanup.push(() => clearInterval(again)); }
     W.memory = () => ({ small: pool ? pool.info() : null, letGo: landCopies ? landCopies.bytes() : 0, pictures: carPictures ? carPictures.info() : null });   // for the measuring surface
+    if (farCars) farCars.warm().catch((e) => console.error(`the cars' small pictures were not made ready: ${e && e.message}`));
     W.looksWarm = theme.warm();   // every look made ready in the idle time after the open (the world's own: og.js warm)
     // the rest, streamed: each car read, then compiled against the scene before it is shown, so no frame waits on it
     const rest = slots.filter((sl) => sl.car && !sl.placed && !first.includes(sl.i));
@@ -786,7 +795,7 @@ class T180World extends HTMLElement {
     })();
     // the hub's own groups never move once the load is whole (found in flight, with the clock run through a day): three's walk passes them by.
     // The cars' groups, the lights and the camera are left to it
-    const opened = () => { for (const c of scene.children) if (/^hub-/.test(c.name)) freeze(c); whole = true; const t = setTimeout(drawnDone, 1000); this._cleanup.push(() => clearTimeout(t)); };
+    const opened = () => { for (const c of scene.children) if (/^hub-/.test(c.name)) freeze(c); whole = true; if (farCars) farCars.start(); const t = setTimeout(drawnDone, 1000); this._cleanup.push(() => clearTimeout(t)); };
     const loadCap = setTimeout(() => opened(), WHOLE_CAP_MS); this._cleanup.push(() => clearTimeout(loadCap));
     Promise.all([W.restDone, W.sharpDone, W.looksWarm].map((p) => Promise.resolve(p).catch(() => null))).then(() => { clearTimeout(loadCap); W.wholeMs = +(performance.now() - T0).toFixed(1); opened(); });
 

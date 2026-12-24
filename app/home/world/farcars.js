@@ -1,0 +1,96 @@
+// app/home/world/farcars.js: THE CARS FROM FAR OFF. A car in the hub is some fifteen meshes, and all of them were drawn from hundreds of metres away, where it is a few
+// points long. Here each car has a light copy, one mesh of one draw, and wears it while it is shorter on the screen than FAR.PX.
+//
+// A copy is made from the car as it stands in its slot, after the hub is whole and one car at a time: its pictures are drawn small on the card and read back (the page's
+// own bytes of them are let go once the card has them, letgo.js), and a worker gathers the shape (farcars_cut.js). Nothing of a car is written anywhere. Until its copy
+// is ready, or if it cannot be made, a car is drawn whole, as before. A car that changes its version or its skin is drawn whole again at once, and copied anew.
+//
+//   const far = createFarCars({ renderer, slots, camera, meshReach, lit, compile, mirror, layer, note })
+//     meshReach, lit    the world's light on a car's mesh, and the slot that has it (world.js). compile(object) -> Promise, for the scene's pass
+//     mirror, layer     the turntables' mirror, if there is one ({ make }), and its layer: a copy is in it too
+//   far.warm()     the small pictures' own shader, built while the hub loads      far.start()   from here on copies are made
+//   far.frame()    once a frame, the camera in its place: which cars wear their copies        far.on(yes)   false: every car whole (the measuring surface)
+//   far.state()    { on, made, shown, failed, cars: [{ i, shown, tris, was, cell, ms, bytes }] }
+import * as THREE from '../../vendor/three/build/three.webgpu.js';
+import { attribute, texture, screenUV, vec4, sqrt } from '../../vendor/three/build/three.tsl.js';
+
+export const FAR = { PX: 40, BACK: 1.15, PICTURE: 128, SLICE: 1 };   // PX: a car's length on the screen under which it wears its copy, and BACK times that at which it is whole again, so standing at the distance changes nothing; PICTURE: points a side of a picture read back; SLICE: ms of a frame the copying may take
+
+/** which form a car wears: far on the screen under PX, and once far, until it is over PX x BACK */
+export const isFar = (px, was) => px < (was ? FAR.PX * FAR.BACK : FAR.PX);
+
+export function createFarCars({ renderer, slots, camera, meshReach, lit, compile, mirror = null, layer = 0, note = () => {} }) {
+  if (!renderer.backend || !renderer.backend.isWebGPUBackend) return null;   // read back row by row as WebGPU stores it
+  const copies = new Map(), failed = new Map(), buffer = new THREE.Vector2(); let started = false, on = true, busy = false, gone = false, worker = null, asks = 0; const waits = new Map();
+  const same = (c, sl) => c.placed === sl.placed && c.skin === sl.skin;
+
+  // one material for every copy: what a point wears is in the shape. (No outputs of its own: the mirror's target has not got the scene pass's)
+  const surface = attribute('aSurface', 'vec3'), mat = new THREE.MeshPhysicalNodeMaterial({ clearcoat: 1, clearcoatRoughness: 0.04 });
+  mat.colorNode = attribute('aColor', 'vec3'); mat.roughnessNode = surface.x; mat.metalnessNode = surface.y; mat.clearcoatNode = surface.z;
+
+  // ---- a picture, small, from the card ----
+  const blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); blank.needsUpdate = true;
+  const node = texture(blank, screenUV), quadMat = new THREE.NodeMaterial(); quadMat.fragmentNode = vec4(sqrt(node.rgb), node.a); quadMat.depthTest = quadMat.depthWrite = false;
+  const quad = new THREE.QuadMesh(quadMat), target = new THREE.RenderTarget(FAR.PICTURE, FAR.PICTURE, { depthBuffer: false, type: THREE.UnsignedByteType });
+  const small = (map) => {
+    const rt = renderer.getRenderTarget(), m = renderer.getMRT(); node.value = map; renderer.setRenderTarget(target); renderer.setMRT(null);
+    try { quad.render(renderer); } finally { renderer.setRenderTarget(rt); renderer.setMRT(m); node.value = blank; }
+    return renderer.readRenderTargetPixelsAsync(target, 0, 0, FAR.PICTURE, FAR.PICTURE).then((d) => ({ side: FAR.PICTURE, data: new Uint8Array(d) }));
+  };
+
+  const cut = (car, how) => new Promise((res, rej) => {
+    if (!worker) { worker = new Worker(new URL('./farcars_worker.js', import.meta.url), { type: 'module' });
+      worker.onmessage = (e) => { const w = waits.get(e.data.id); if (!w) return; waits.delete(e.data.id); if (e.data.ok) w.res(e.data.shape); else w.rej(new Error(e.data.message)); };
+      worker.onerror = (e) => { const err = new Error(`the gatherer did not run: ${(e && e.message) || 'no message'}`); for (const w of waits.values()) w.rej(err); waits.clear(); }; }
+    const id = ++asks; waits.set(id, { res, rej }); worker.postMessage({ id, car, how }, [...car.groups.flatMap((g) => [g.positions.buffer, g.normals.buffer, g.uvs.buffer, g.indices.buffer]), ...car.pictures.map((p) => p.data.buffer)]);
+  });
+  const frame1 = () => new Promise((r) => setTimeout(() => requestAnimationFrame(() => setTimeout(r, 0)), 0));   // after the next frame is drawn
+
+  const drop = (sl) => { const c = copies.get(sl); if (!c) return; copies.delete(sl); c.mesh.removeFromParent(); c.mesh.geometry.dispose(); c.placed.visible = true; sl.far = null; };
+  const make = async (sl) => {
+    const t0 = performance.now(), placed = sl.placed, skin = sl.skin, ask = { placed, skin }, still = () => !gone && same(ask, sl);
+    const groups = [], maps = [], reads = []; let t = performance.now();
+    for (const mesh of placed.children) {
+      if (performance.now() - t > FAR.SLICE) { await frame1(); if (!still()) return; t = performance.now(); }
+      const m = mesh.material, g = mesh.geometry, a = g.attributes; if (!mesh.isMesh || !g.index || !a.uv) continue;
+      let picture = -1; if (m.map) { picture = maps.indexOf(m.map); if (picture < 0) { picture = maps.push(m.map) - 1; reads.push(small(m.map)); } }
+      groups.push({ positions: a.position.array.slice(), normals: a.normal.array.slice(), uvs: a.uv.array.slice(), indices: g.index.array.slice(), picture, color: m.color.toArray(), roughness: m.roughness, metalness: m.metalness, clearcoat: m.clearcoat || 0, blend: !!m.transparent, cut: m.alphaTest || 0 });
+    }
+    const pictures = await Promise.all(reads); if (!still()) return;
+    const s = await cut({ groups, pictures }); if (!still()) return;
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(s.position, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(s.normal, 3));
+    geo.setAttribute('aColor', new THREE.BufferAttribute(s.color, 3)); geo.setAttribute('aSurface', new THREE.BufferAttribute(s.surface, 3)); geo.setIndex(new THREE.BufferAttribute(s.index, 1)); geo.computeBoundingSphere();
+    // both its forms made ready for the scene's pass and for the mirror before any frame draws it
+    const mesh = new THREE.Mesh(geo, mat); mesh.name = 'car-far'; mesh.position.copy(placed.position); meshReach(mesh, false); const forms = [mat, mesh.material];
+    const g = new THREE.Group(); for (const f of forms) { const q = new THREE.Mesh(geo, f); q.frustumCulled = false; g.add(q); } g.updateMatrixWorld(true);
+    await compile(g); const mirrored = mirror && mirror.make ? await mirror.make(forms.map((f) => [geo, f])) : false;
+    if (!still()) { geo.dispose(); return; }
+    if (mirrored) mesh.layers.enable(layer);
+    meshReach(mesh, sl.i === lit()); mesh.visible = false; sl.turn.add(mesh); sl.far = mesh;
+    const bytes = [s.position, s.normal, s.color, s.surface, s.index].reduce((n, x) => n + x.byteLength, 0);
+    copies.set(sl, { placed, skin, mesh, shown: false, tris: s.index.length / 3, was: s.was, cell: s.cell, ms: Math.round(performance.now() - t0), bytes }); note(sl.i);
+  };
+  const next = () => {
+    if (!started || busy || gone) return;
+    const sl = slots.find((x) => x.placed && x.size && !copies.has(x) && !(failed.has(x) && same(failed.get(x), x))); if (!sl) return;
+    busy = true; const { placed, skin } = sl;
+    make(sl).catch((e) => { failed.set(sl, { placed, skin }); console.error(`car ${sl.i} has no copy for far off, and is drawn whole: ${e && e.message}`); }).then(frame1).then(() => { busy = false; });
+  };
+
+  return {
+    warm() { return small(blank); },
+    start() { started = true; },
+    frame() {
+      const px = renderer.getDrawingBufferSize(buffer).y / 2 * Math.abs(camera.projectionMatrix.elements[5]);
+      for (const [sl, c] of copies) {
+        if (!same(c, sl)) { drop(sl); continue; }
+        const far = on && isFar(sl.size.len * px / Math.max(0.1, camera.position.distanceTo(sl.sg.position)), c.shown);
+        if (far !== c.shown) { c.shown = far; c.mesh.visible = far; c.placed.visible = !far; }
+      }
+      next();
+    },
+    on(yes) { if (yes !== undefined) on = !!yes; return on; },
+    state: () => ({ on, made: copies.size, shown: [...copies.values()].filter((c) => c.shown).length, failed: failed.size, cars: [...copies].map(([sl, c]) => ({ i: sl.i, shown: c.shown, tris: c.tris, was: c.was, cell: +c.cell.toFixed(3), ms: c.ms, bytes: c.bytes })) }),
+    dispose() { gone = true; for (const sl of [...copies.keys()]) drop(sl); if (worker) worker.terminate(); target.dispose(); blank.dispose(); quadMat.dispose(); mat.dispose(); },
+  };
+}
