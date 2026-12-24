@@ -56,9 +56,10 @@ const MODULES = {
   loop_bridge: () => import('./loop_bridge/index.js'),   // nor is this
   circuit: () => import('./circuit/index.js'),   // nor is this: the race circuit's tar
   circuit_bridge: () => import('./circuit_bridge/index.js'),   // nor is this
+  circuit_needle: () => import('./circuit_needle/index.js'),   // nor is this: the arch at the Needle, and the tower's light
 };
 // the order they come in: what the hub's own cameras see first
-export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'solarfarm', 'lines', 'nuclear', 'cave', 'base', 'hidden', 'town_streets', 'lookout', 'goose_gate', 'goose_boat', 'goose_plane', 'loop_bridge', 'circuit_pits', 'circuit', 'circuit_bridge'];   // the circuit after its pits: it asks each frame whether they lay the tar along them
+export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'solarfarm', 'lines', 'nuclear', 'cave', 'base', 'hidden', 'town_streets', 'lookout', 'goose_gate', 'goose_boat', 'goose_plane', 'loop_bridge', 'circuit_pits', 'circuit', 'circuit_bridge', 'circuit_needle'];   // the circuit after its pits: it asks each frame whether they lay the tar along them
 
 // near, far or neither, for a distance: `was` is what is shown now ('near' or 'far')
 export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap * HYST : swap) ? 'near' : 'far'; }

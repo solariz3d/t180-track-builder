@@ -113,6 +113,11 @@ export const BESIDE = {
     name: 'circuit_bridge', x: -2484.9, y: 64.596, z: -6622, heading: 5.08, footprint: { w: 21, d: 104, cx: 0, cz: 0 }, swap: 900, grade: -0.00446,
     why: 'The circuit runs along the lip of the shelf and over its own way down: a steel arch 27 m above the cutting, seen from the floor, from the dive and from the deck.',
   },
+  // where the race circuit comes back in under the arch it went out over (areas/circuit_needle/shape.js finds the place on the lap, and will not build where the two disagree): the crossing, on the lower tar
+  circuit_needle: {
+    name: 'circuit_needle', x: -1420, y: 27.93, z: -6526, heading: 90, footprint: { w: 34, d: 74, cx: 0, cz: 0 }, swap: 800,
+    why: 'The circuit goes out over a natural arch of the canyon\'s rock to a tower that stands free before the cliff, winds down round it and comes back in under the arch, 34 m below. The tower is lit from the ledge by night.',
+  },
 };
 export const NAMES = ['solartower', 'solarfarm', 'nuclear', 'base', 'cave', 'dam', 'cliffs', 'farms', 'grandstand'];
 
