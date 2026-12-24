@@ -20,11 +20,11 @@ const { Fn, If, float, vec2, vec3, uniform, texture, positionWorld, normalWorld,
 // ONE READING of a depth picture at uv: 0..1, how much of the four texels round it lies no nearer the light than z. three writes textureSampleCompare, which WGSL allows only
 // where every pixel goes the same way; a picture has one level, so the read that names it gives the same number, and may stand in a branch or a loop
 export const readDepth = (depth, uv, z) => { const t = texture(depth, uv).compare(z), write = t.generateSnippet; t.generateSnippet = function (...a) { return write.apply(this, a).replace('textureSampleCompare(', 'textureSampleCompareLevel('); }; return t; };
-// A SOFT EDGE IN FOUR READINGS, for a picture size texels a side; call it inside a Fn. Each reading is set between two texels so that the card's own mixing gives them their shares: along
-// a side the four texels round the place count (1 - s2, 1 - s + s2, 1 - s + s2, 2s - s2) / 3, s the way from the second to the third and s2 its square. They add up to one, their middle is the
-// place itself, and none comes in or goes out but from nought: so the edge neither steps nor crawls. It is about one texel's spread each way, as nine readings 1.25 to 1.4 texels apart give
-export const softDepth = (depth, size, uv, z) => { const t = uv.mul(size).sub(0.5).toVar(), s = fract(t).toVar(), b = floor(t).toVar();
-  const p0 = b.sub(0.5).add(s.mul(s).sub(s).add(1).div(s.negate().add(2))).div(size).toVar(), p1 = b.add(1.5).add(s.mul(s.negate().add(2)).div(s.add(1))).div(size).toVar(), w = s.add(1).div(3).toVar();
+// A SOFT EDGE IN FOUR READINGS, for a picture size texels a side; call it inside a Fn. Each reading is set between two texels so that the card's own mixing gives them their shares: along a side
+// the four texels round the place count (1 - s, 1, 1, s) / 3, s the way from the second to the third. They add up to one, their middle is the place itself and each comes in from nought, so nothing
+// steps or crawls. Nine readings 1.25 to 1.4 texels apart made the edge 2.9 texels wide, this makes it 2.4. Do not widen it by other shares: what these four texels lose too fast shows as teeth
+export const softDepth = (depth, size, uv, z) => { const t = uv.mul(size).sub(0.5).toVar(), s = fract(t).toVar(), b = floor(t).toVar(), w = s.add(1).div(3).toVar();
+  const p0 = b.sub(0.5).add(float(1).div(s.negate().add(2))).div(size).toVar(), p1 = b.add(1.5).add(s.div(s.add(1))).div(size).toVar();
   return mix(mix(readDepth(depth, p0, z), readDepth(depth, vec2(p1.x, p0.y), z), w.x), mix(readDepth(depth, vec2(p0.x, p1.y), z), readDepth(depth, p1, z), w.x), w.y); };
 
 // the points of a square round a place that fall on the land's own: its points stand 20, 10, 5 or 2.5 m apart, counted from the middle of the world, so a step is
