@@ -133,6 +133,15 @@ export const BESIDE = {
   drift: { name: 'drift', x: -3860, y: 0, z: 1840, heading: 90, footprint: { r: 480 }, why: 'The drift track in the bowl of cliffs north of the solar farm: 3.2 km over hills of earth, four ways off it, and a skid circle.' },
   // its paddock, on the level place the land is cut to (outside/drift_line.js LEVEL.paddock); own +x and +z are the map's
   drift_paddock: { name: 'drift_paddock', x: -3452, y: 8.4, z: 1692, heading: 90, footprint: { w: 60, d: 28, cx: 0, cz: 0 }, swap: 420, why: 'Where one arrives at the drift track, at the foot of the east climb\'s rock: six garages with a clubhouse over them, a timing tower, a tyre shop and a shaded car park, between the way in and the last bend of the lap.' },
+  // the two between the places: what is left of a race nobody remembers, in the mouth of the gap by the road to the west climb; and the drive-in cinema on the flat of that name (outside/network.js FLATS)
+  old_race: { name: 'old_race', x: 3165, y: 4.1, z: 345, heading: 90, footprint: { r: 74 }, swap: 480, pads: [], why: 'A banked bend of old concrete, half under the sand, with a leaning arch before it: seen from the road to the west climb where it swings by the gap.' },
+  cinema: { name: 'cinema', x: -1126.08, y: 3.8, z: -848.56, heading: 37, footprint: { w: 180, d: 130, cx: 0, cz: 0 }, swap: 480, pads: [], why: 'A drive-in cinema where the south loop meets the rim road: its lit screen stands before whoever comes up the loop by night, and the hub sees the painting on its back.' },
+  // the open sand between all of them: one small thing each, far apart, and nothing else near it (open_sand/index.js). +z looks at the road
+  sand_sofa: { name: 'sand_sofa', x: -1535, y: 5.09, z: 261, heading: -6, footprint: { r: 26 }, swap: 240, pads: [], why: 'A sofa beside the rim road, facing the winter sunset with the hub before it. Its lamp burns at night.' },
+  sand_letterbox: { name: 'sand_letterbox', x: 2112, y: 7.41, z: 959, heading: -61, footprint: { r: 42 }, swap: 240, pads: [], why: 'A letter box by the road to the nuclear plant, full; behind it, far out, three steps with no house.' },
+  sand_tree: { name: 'sand_tree', x: -588, y: 4.77, z: -5085, heading: -167, footprint: { r: 24 }, swap: 240, pads: [], why: 'A dead tree on a straight of the south loop, hung with shoes.' },
+  sand_fence: { name: 'sand_fence', x: -4251, y: 4.9, z: -4256, heading: 108, footprint: { r: 90 }, swap: 320, pads: [], why: 'A long fence on the south loop that keeps nothing from nothing, its gate open.' },
+  sand_phone: { name: 'sand_phone', x: 945, y: 7.08, z: -6154, heading: 74, footprint: { r: 36 }, swap: 240, pads: [], why: 'A telephone box by the gooseneck road, lit at night, its line down.' },
 };
 export const NAMES = ['solartower', 'solarfarm', 'nuclear', 'base', 'cave', 'dam', 'cliffs', 'farms', 'grandstand'];
 
