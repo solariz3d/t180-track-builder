@@ -2,7 +2,7 @@
 // floor, through the gap in the rock by the side canyon's narrows, along the flat north of the solar farm, and round in one hairpin on to the climb. Pure.
 //
 //   eastlinkLine({ layRoad, from, to }) -> what layRoad gives (outside/roadline.js)     from: the ring's middle where the road leaves it; to: the climb's line, { p, y }: the
-//                     road ends on its first point, in its direction, at its height and at its grade, so no edge shows where the climb begins
+//                     road ends on its first point, in its direction, at its height and at its grade, and names it (into), so no edge shows where the climb begins
 // The flat ground outside the hairpin, x under -3475 and z 1600 to 1740, is left free: the way into the bowl of cliffs behind it, and its car park, belong there.
 
 // where the straights would meet, and each bend's radius. The first lies square out from the ring: at a slant the rows across this road would cut through the edge of the ring's leaning tar
@@ -14,5 +14,5 @@ const HEIGHTS = [[90, 5.6, 80], [274, 6.3, 80], [454, 5.7, 80], [634, 6.1, 80], 
 export function eastlinkLine({ layRoad, from, to }) {
   const [a, b] = to.p, l = Math.hypot(b[0] - a[0], b[1] - a[1]), dir = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], grade = (to.y[1] - to.y[0]) / l;
   const corners = [from, ...CORNERS, [a[0] - IN * dir[0], a[1] - IN * dir[1], 90], [...a]], all = layRoad({ corners, heights: [[0, 0], ['end', 0]] }).s.at(-1);
-  return layRoad({ corners, heights: [[0, 5.3], ...HEIGHTS, [all - 70, 7.4, 50], [all - RISE, to.y[0] - RISE * grade, 2 * RISE], ['end', to.y[0]]] });
+  return { into: 'the east climb', ...layRoad({ corners, heights: [[0, 5.3], ...HEIGHTS, [all - 70, 7.4, 50], [all - RISE, to.y[0] - RISE * grade, 2 * RISE], ['end', to.y[0]]] }) };
 }
