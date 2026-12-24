@@ -292,6 +292,8 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   // ---- each frame: the land's detail by where the eye is, a slice of the shadow if the clock moved; and, once the hub is drawing, the nine areas (areas/index.js) ----
   let gone = false, last = 0, lastF = -1; const was = scene.onBeforeRender, host = () => world || (typeof document !== 'undefined' && (document.querySelector('t180-world') || {}).W) || null, eyeNow = new THREE.Vector3();
   const frame = () => new Promise((r) => (document.visibilityState === 'visible' ? requestAnimationFrame(() => r()) : setTimeout(r, 30)));
+  // how long a piece of a place's own work may take before it asks for a frame, ms: short while the eye moves or turns, when a late frame is seen; as long as the place likes once it has RESTED
+  const RESTED = 500 /* ms */, eyeWas = new THREE.Matrix4(); let stirred = 0; frame.spell = () => (performance.now() - stirred < RESTED ? 1 : Infinity);
   const startAreas = async (renderer) => { const W = host();
     // the first call comes from a render inside the hub's own opening, before the world has made drawnWhole: wait for that too, or the areas load on top of it
     if (W && W.steps) { while (!W.drawnWhole && !gone) await frame(); await W.drawnWhole; } else for (let k = 0; k < 40; k++) await frame();
@@ -325,7 +327,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   let camNow = null, areasDone = null;
   const beat = function (renderer, sc, camera, ...rest) { if (typeof was === 'function') was.call(this, renderer, sc, camera, ...rest); if (gone) return; const W = host(), main = W && W.camera; if (main && camera !== main) return; camNow = camera;
     // once a frame, by the core's own count of frames where it keeps one: a test by time skipped every second frame once a frame took under 4 ms
-    const now = performance.now(), f = W ? W.frames : undefined; if (f === undefined ? now - last < 4 : f === lastF) return; lastF = f; const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    const now = performance.now(), f = W ? W.frames : undefined; if (f === undefined ? now - last < 4 : f === lastF) return; lastF = f; const dt = Math.min(0.1, (now - last) / 1000); last = now; if (!eyeWas.equals(camera.matrixWorld)) { eyeWas.copy(camera.matrixWorld); stirred = now; }
     drawn.look(eyeNow.setFromMatrixPosition(camera.matrixWorld)); beside.look(eyeNow); ring.look(eyeNow); beyond.look(eyeNow); shade.step(renderer); turnStars(now); follow(); if (loader) loader.tick(dt, camera); if (stops) stops.tick(dt, camera);
     if (wantAreas && !areasDone) areasDone = startAreas(renderer).catch((e) => console.error(`the areas could not be loaded: ${e && e.stack || e}`)); };
   scene.onBeforeRender = beat;

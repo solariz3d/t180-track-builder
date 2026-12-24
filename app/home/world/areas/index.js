@@ -12,7 +12,7 @@
 //           water(opts)      a node material for a sheet of still or slow water that mirrors this sky: { colour, ripple, clear }
 //           sun()            { dir: Vector3 toward the sun, el: degrees, night: 0 to 1 }, now
 //           breathe()        await it inside any loop that runs longer than about 1 ms: it hands the frame back. The hub is already being walked in, and one
-//                            frame of a fast screen is 3 to 4 ms in all (some areas still ask only every 4 to 5 ms: too seldom)
+//                            frame of a fast screen is 3 to 4 ms in all. breathe.spell(), where there is one: the ms a piece of work may take just now, 1 while the eye moves
 //           alive()          false once the hub is closed: stop
 //           others           what the areas before this one returned, by name
 //   place   the area's row in plan.js, whole
