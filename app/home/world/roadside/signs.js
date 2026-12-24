@@ -23,7 +23,7 @@ export function wordsOf(name) {
 }
 
 // ---- the sheet: rows of plates, as many side by side as fit, and a row of small cells. Its size is fixed by the words, so the arrays and the picture agree without a canvas ----
-const ROW = 96, WIDE = 1024, HIGH = 2048, GAP = 6, WORDS = ['Hub', 'Fountain', 'Town', 'Upper river', 'Lower river', 'Lookout', 'Solar tower', 'Cliff houses', 'Rim road', 'Gate track', 'Nuclear plant', 'Solar farm', 'Narrow way', 'Dam', 'Motel', 'Drive-in', 'Fuel', 'West valley', 'Gooseneck', 'South loop', 'West climb', 'Road north', 'East climb', 'Race circuit'];
+const ROW = 96, WIDE = 1024, HIGH = 2048, GAP = 6, WORDS = ['Hub', 'Fountain', 'Town', 'Upper river', 'Lower river', 'Lookout', 'Solar tower', 'Cliff houses', 'Rim road', 'Gate track', 'Nuclear plant', 'Solar farm', 'Narrow way', 'Dam', 'Motel', 'Drive-in', 'Fuel', 'West valley', 'Gooseneck', 'South loop', 'West climb', 'Road north', 'East climb', 'Race circuit', 'Drift track'];
 const SMALL = { left: [0, ROW], right: [ROW + GAP, ROW], steel: [2 * (ROW + GAP), 24], marker: [3 * (ROW + GAP), 24], board: [4 * (ROW + GAP), 144] };   // x, width; all from the top of the first two rows
 const PLATE = '#2c5c55', CREAM = '#efe6cf', YELLOW = '#e2a21c', INK = '#17150f';
 export function sheet() {

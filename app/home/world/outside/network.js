@@ -30,6 +30,7 @@ import { ROCKFALL, rockfallAt, westLine } from './westrim_line.js';
 import { EASTFALL, eastfallAt, eastLine } from './eastrim_line.js';
 import { eastlinkLine } from './eastlink_line.js';
 import { gateRoads } from './gates_line.js';
+import { GATE as DRIFT_GATE } from './drift_line.js';
 
 const D2R = Math.PI / 180, mix = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -181,6 +182,7 @@ export const ROADS = [
   { name: 'the east climb', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, p: EASTRIM.p, y: EASTRIM.y, fan: EASTRIM.fan, top: EASTRIM.top, hold: EASTRIM.hold, turn: EASTRIM.turn },
   ...ways, ...streets, ...topTown, ...gooseneckRoads(),
   ...gateRoads(),   // the three ways into the race circuit, off the south loop (gates_line.js)
+  DRIFT_GATE,   // off the road to the east climb to the drift track (drift_line.js)
   { name: 'the tower way', kind: 'paved', w: 11, crosses: true, ...((p) => ({ p, y: p.map((q) => { const e = p[p.length - 1]; return mix(0.6, A.solartower.y + 0.15, ss(5, 50, Math.hypot(q[0] - e[0], q[1] - e[1]))); }) }))(even([...own('solartower', [[0, 134]]), rimAt(-116)], 10)) },   // from the solar tower's yard out through its gate, level with the plain, then up to the ring's edge, 0.6 there
 ];
 const road = (name) => ROADS.find((r) => r.name === name);

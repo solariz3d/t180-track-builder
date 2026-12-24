@@ -125,6 +125,8 @@ export const BESIDE = {
     why: 'On the western shoulder of the shelf, where the rock falls away toward the tower: from here one sees a car over the arch, half of its way round, and out under the arch again. No road is crossed to reach it.',
     sees: 'the tower, the arch from its side, the pits across the basin', seenFrom: 'the road round the tower, the main stand', road: 'stairs up from the canyon floor (circuit_view/layout.js WAY)',
   },
+  // the drift track's own tar, made about this middle from outside/drift_line.js; no ground is cut for it here (tools/land/drift.cjs)
+  drift: { name: 'drift', x: -3860, y: 0, z: 1840, heading: 90, footprint: { r: 480 }, why: 'The drift track in the bowl of cliffs north of the solar farm: 3.2 km over hills of earth, four ways off it, and a skid circle.' },
 };
 export const NAMES = ['solartower', 'solarfarm', 'nuclear', 'base', 'cave', 'dam', 'cliffs', 'farms', 'grandstand'];
 
