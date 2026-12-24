@@ -33,6 +33,19 @@ export { OLD_SUN } from '../hub/sun.js';
 export const lens = { ...og.lens, far: 12000 };   // far enough for the desert's far walls and its ground's edge
 export const load = og.load;
 
+// THE SKY IS DRAWN LAST. As the scene's background, three draws it first, over every pixel and with no depth test, and the building, the garden and the land then
+// cover most of what was worked out. So it is a sphere of our own with the same picture, set on the far plane as three sets its own, and drawn after everything
+// solid: the card works the sky out only where nothing stands before it. What is see-through (the stars among it) is still drawn after it, as before.
+// The mirror under the cars draws its own layer alone, so it has no sky, as before; the room's capture draws this sphere as it drew the background
+const SKY_ORDER = 1000;   // after every solid thing in the world
+function skyLast(sky) {
+  const { cameraProjectionMatrix, modelViewMatrix, positionLocal } = TSL, m = new THREE.NodeMaterial(); m.name = 'sky';
+  const at = cameraProjectionMatrix.mul(vec4(modelViewMatrix.mul(vec4(positionLocal, 0)).xyz, 1));   // turned with the eye, never moved with it
+  Object.assign(m, { side: THREE.BackSide, depthWrite: false, fog: false, lights: false, vertexNode: at.setZ(at.w), colorNode: vec4(sky) });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 32), m); mesh.name = 'sky'; mesh.frustumCulled = false; mesh.renderOrder = SKY_ORDER; mesh.userData.noShadow = true; mesh.raycast = () => {};
+  return mesh;
+}
+
 export async function build(ctx) {
   const { scene, camera, N, chosen, W } = ctx, S = hubSizes(N), { rr, bays, edge } = S;
   const w = await og.build({ ...ctx, ringR: rr, bays });   // the ring, as og draws it, at this world's radius and angles (og sets W.ringR, W.bays)
@@ -57,7 +70,9 @@ export async function build(ctx) {
 
   // THE DESERT ROUND THE HUB, its sky with the moon over it, built before the paint's capture so it is reflected
   const desert = await ctx.timed('desert', () => buildDesert({ scene, toSun: sun.desertSun(), hubSun: sun.sunAt, hubLight: sun.spillOn }));
-  sun.follow(desert); scene.backgroundNode = sun.moonOn(scene.backgroundNode);
+  sun.follow(desert);
+  const sky = skyLast(sun.moonOn(scene.backgroundNode)); scene.backgroundNode = null; scene.add(sky);   // (THE SKY IS DRAWN LAST, above)
+  ctx.cleanup(() => { sky.removeFromParent(); sky.geometry.dispose(); sky.material.dispose(); });
   ctx.cleanup(() => desert.dispose());
   if (!desert.takesHubSun) { const s = sun.groundShadow(S.sand); scene.add(s); ctx.cleanup(() => { s.removeFromParent(); s.geometry.dispose(); s.material.dispose(); }); }   // a desert that asks hubSun(P) for itself needs no sheet
 
