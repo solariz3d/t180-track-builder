@@ -6,14 +6,18 @@
 //   SHAPES.tyres(m, lite)        a 2 m pack of tyres: two rows of three stacks, five tyres high, 1.3 deep. The row toward the track is painted, the one behind it bare rubber
 //   SHAPES.board(m, lite, n)     a braking board, 1.0 x 0.7 with its foot 0.8 up on two legs, and n on it in bars (BOARDS: 300, 200, 100, 50)
 //   SHAPES.post(m, lite)         a marshal post: a deck of 3 x 2 under a roof on four legs, open toward the track, an orange panel on its front rail, a blank number board under the eave,
-//                                and a light panel on a pole beside it, facing the track
+//                                and a light panel on a pole beside it, facing the track. Inside, near by: a lamp's shade under the roof, flags rolled in their rack, two extinguishers, a broom, a stool
+//   SHAPES.mast(m, lite)         a lamp's mast, 10 m, its arm reaching 2.6 m toward the track
+//   SHAPES.bracket(m, lite)      a lamp on a short arm out of a face of rock; its origin is where the arm leaves the rock
+//   HEAD, POST                   where the glass of those two lamps is, and a post's panel and lamp: lights.js makes them shine
 //   SHAPES.gate(m, lite)         one leaf of the gate in the guardrail, its post at the origin, standing open: it reaches 3.9 m away from the track
 //   m: a Mesher (../aqueduct/mesh.js). lite: the same outline in a few faces and one surface, for afar
 //
 // THE FRAME of every one: the origin is the middle of its foot, on the ground; +x runs along the wall; the face at -z is the one seen from the track (a board's: by the car coming toward it).
 // Everything goes DOWN under its zero, so a foot on ground a little lower than was said still stands in it.
-// THE SURFACES are names of this file's own, and beside.js says what each is: concrete, zinc (galvanised steel), paint (a pack's colour), rubber, white, black, hut, orange, dark.
+// THE SURFACES are names of this file's own, and beside.js says what each is: concrete, zinc (galvanised steel), paint (a pack's colour), rubber, white, black, hut, orange, red, yellow, dark.
 export const DOWN = 0.6, BOARDS = [300, 200, 100, 50];   // m
+export const HEAD = { mast: [0, 9.9, -2.75], bracket: [0, -0.12, -1.5] }, POST = { panel: [-2.25, 2.62, -0.9], bulb: [0, 2.36, -0.15] };   // m, each in its own thing's frame
 
 const along = (a, b) => [[a, 0, 0], [b, 0, 0]];
 // an end face square to x, in bands from the foot up: [half its width, height]. way: +1 looks along +x, -1 back along it
@@ -73,6 +77,19 @@ export const SHAPES = {
     m.box('orange', [0, 0.75, L * 0.55], [0.07, 0.3, 0.9]);
   },
 
+  mast(m, lite = false) {
+    const [, y, z] = HEAD.mast, top = y + 0.12;
+    if (!lite) m.box('concrete', [0, (0.35 - DOWN) / 2, 0], [0.6, 0.35 + DOWN, 0.6], { skip: 'b' });
+    for (const [a, b, w] of lite ? [[-DOWN, top, 0.16]] : [[0.35, 4.2, 0.2], [4.2, top, 0.14]]) m.box('zinc', [0, (a + b) / 2, 0], [w, b - a, w], { skip: 'b' });
+    m.box('zinc', [0, top + 0.03, z / 2], [0.09, 0.09, -z]); m.box('dark', [0, y + 0.08, z], [0.74, 0.14, 0.42]);
+  },
+
+  bracket(m, lite = false) {
+    const [, y, z] = HEAD.bracket;
+    m.box('zinc', [0, 0.05, z / 2 + 0.3], [0.09, 0.09, 0.6 - z]); m.box('dark', [0, y + 0.08, z], [0.74, 0.14, 0.42]);
+    if (!lite) m.box('zinc', [0, -0.05, 0.02], [0.4, 0.5, 0.08]);
+  },
+
   post(m, lite = false) {
     const W = 3, D = 2, FLOOR = 0.25, ROOF = 2.45, wall = ROOF - FLOOR, back = D / 2 - 0.06;
     m.box('hut', [0, ROOF + 0.04, 0], [W + 0.3, 0.08, D + 0.3]);
@@ -85,6 +102,13 @@ export const SHAPES = {
     m.box('orange', [0.55, FLOOR + 0.76, -back - 0.04], [1.2, 0.5, 0.02]);
     m.box('white', [-1.05, ROOF - 0.2, -(D / 2 + 0.16)], [0.4, 0.3, 0.02]);   // its number's board, blank
     const pole = -(W / 2 + 0.75); m.box('hut', [pole, (ROOF - 0.1 - DOWN) / 2, -(D / 2 - 0.1)], [0.07, ROOF - 0.1 + DOWN, 0.07], { skip: 'b' });
-    m.box('dark', [pole, ROOF + 0.17, -(D / 2 - 0.1)], [0.82, 0.55, 0.06]);   // the light panel, unlit
+    m.box('dark', [pole, ROOF + 0.17, -(D / 2 - 0.1)], [0.82, 0.55, 0.06]);   // the light panel's case
+    // what a post keeps at hand: a lamp's shade, the rack with four rolled flags, two extinguishers by the way out, a broom, a stool
+    m.box('dark', [POST.bulb[0], POST.bulb[1] + 0.04, POST.bulb[2]], [1, 0.05, 0.16]);
+    m.box('dark', [-1.1, FLOOR + 0.3, -back + 0.2], [0.62, 0.1, 0.16]);
+    ['yellow', 'red', 'white', 'yellow'].forEach((c, i) => { const x = -1.34 + i * 0.16; m.box('white', [x, FLOOR + 0.62, -back + 0.2], [0.025, 1.24, 0.025], { skip: 'b' }); m.box(c, [x, FLOOR + 0.98, -back + 0.2], [0.08, 0.5, 0.08]); });
+    for (const x of [1.0, 1.24]) { m.box('red', [x, FLOOR + 0.27, 0.62], [0.16, 0.54, 0.16], { skip: 'b' }); m.box('dark', [x, FLOOR + 0.6, 0.6], [0.06, 0.12, 0.14]); }
+    m.box('white', [-1.36, FLOOR + 0.75, 0.7], [0.03, 1.4, 0.03]); m.box('orange', [-1.36, FLOOR + 0.05, 0.7], [0.08, 0.1, 0.4], { skip: 'b' });
+    m.box('orange', [0.3, FLOOR + 0.46, 0.35], [0.36, 0.05, 0.36]); for (const x of [0.16, 0.44]) for (const z of [0.21, 0.49]) m.box('dark', [x, FLOOR + 0.22, z], [0.035, 0.44, 0.035], { skip: 'tb' });
   },
 };
