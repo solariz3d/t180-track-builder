@@ -14,7 +14,12 @@
 // THE PICKER holds the cut rules on every pick: never two wides or two closes in a row; each cut turns the view more than
 // TURN_DEG or moves LENS_STEPS lenses; no shot again until more than half of the others have shown; a shot whose `needs` names a place the world
 // does not have is left out, with no error and no wait, and so is one that asks for more cars (`least`) than the ring holds. A shot of family 'car' is about one car: the chosen one at least once in OWN_EVERY car
-// shots, else another car of the ring. The chosen car itself never changes.
+// shots, and first of all after it changed, else another car of the ring. The chosen car itself never changes.
+// Those never bend for what follows, which holds wherever something else is left (`bent` counts where nothing was): not a subject (`about`; a shot without
+// one is its own) that any of the last SUBJECTS shots had; not a third shot of one family running; not the same car in two car shots running, in a ring
+// of 3 or more (a shot taken in place of one that is not ready may show the chosen car again, once SUBJECTS shots have passed).
+// IT REMEMBERS: one picker serves every run for as long as the world stands, so a run goes on from what the runs before it showed. The first shot is near the
+// hub's camera and not lately shown; else any that is not lately shown, in through dark; else any at all.
 // ONE AHEAD: as a shot starts the next is picked and the stage is told to make it ready; DIP_S / 2 before the cut it must be ready, or another
 // shot that is ready now is taken in its place. Nothing ready at all: the shot holds its last frame, and after HOLD_S the camera goes back.
 //
@@ -34,10 +39,12 @@
 //     seed       a number: the same seed gives the same runs
 //   idle.input()                     an input: the clock starts again, or the run glides back
 //   idle.frame(dt, hub, exposure)    -> null, or { pos, dir, fov, exposure }
-//   idle.start(seed)                 the harness's: the run starts on the next frame, whatever the clock says; with a number, from that seed
-//   idle.state()                     { state, shot, t, clock, index, name, car, next, picks, swapped, late, early, broken, seed }: shot counts the shots
-//                                    shown this run, modulo the table's length; index is the table's row; swapped counts the picks passed over as not
-//                                    ready, and late is the last of them { index, name, car }
+//   idle.start(seed)                 the harness's: the run starts on the next frame, whatever the clock says; with a number, from that seed and
+//                                    with nothing remembered, so that it repeats
+//   idle.state()                     { state, shot, t, clock, index, name, car, next, picks, swapped, late, early, broken, bent, seed }: shot counts the shots
+//                                    shown this run, modulo the table's length, and picks, early, broken and bent are this run's too; index is the
+//                                    table's row; swapped counts the picks passed over as not ready, and late is the last of them { index, name, car };
+//                                    seed is the one the memory began from
 //   createPicker, rollPicks, cutBreaks, LENSES: the picker alone, for the tests and for a table's own check
 (function () {
 'use strict';
@@ -53,6 +60,7 @@ const LENSES = [24, 28, 35, 40, 50, 85, 135];   // the lenses "two lenses" is co
 const TURN_DEG = 30, LENS_STEPS = 2;            // a cut turns the view more than this, or moves this many lenses
 const OWN_EVERY = 3, OWN_SHARE = 0.4;           // the chosen car: at least one car shot in this many; else by this chance
 const LEADS = 3;                                // a pick leaves this many good cuts after it, where one does
+const SUBJECTS = 3;                             // a subject rests for this many shots
 const HOLD_S = 3;                               // s a shot may hold its last frame with nothing ready before the camera goes back
 const rankOf = (lens) => LENSES.reduce((b, L, k) => (Math.abs(Math.log(lens / L)) < Math.abs(Math.log(lens / LENSES[b])) ? k : b), 0);
 const degBetween = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180 / Math.PI;
@@ -69,20 +77,27 @@ function cutBreaks(a, b, dirOf) {
 }
 
 //   const p = createPicker({ shots, seed, has, cars, dirOf })     cars() -> { chosen, others }
-//   p.next(prev, { only, own }) -> a pick { index, shot, car, needs }, or null when nothing can be shown. prev: the pick on screen (null: the first).
-//                                 only(pick): leave out the picks it refuses; own: a car shot is about the chosen car. It counts nothing as shown
+//   p.next(prev, { only, own, fresh }) -> a pick { index, shot, car, needs }, or null when nothing can be shown. prev: the pick on screen (null: the
+//                                 first of a run). only(pick): leave out the picks it refuses; own: a car shot is about the chosen car; fresh: null
+//                                 rather than a shot lately shown. It counts nothing as shown
 //   p.took(pick)                  the pick is the one shown next: it counts
-//   p.stats()                     { picks, early (shown before most of the others had), broken (a cut rule broken: nothing else could be shown) }
+//   p.stats()                     { picks, early (shown before most of the others had), broken (a cut rule broken: nothing else could be shown),
+//                                 bent (a subject, a family or a car too soon: nothing else could be shown) }
 function createPicker({ shots, seed = 1, has = () => true, cars = () => ({ chosen: 0, others: [] }), dirOf }) {
   const rnd = rng(seed), last = shots.map(() => -1), one = (list) => list[Math.floor(rnd() * list.length)];
-  let picks = 0, early = 0, broken = 0, away = 0, lastOther = -1;
+  const recent = [];   // the last SUBJECTS shots shown, the newest first: { about, family, car }
+  let picks = 0, early = 0, broken = 0, bent = 0, away = 0, lastCar = null, own0 = null;
   const since = (i) => { if (last[i] < 0) return Infinity; let n = 0; for (let j = 0; j < last.length; j++) if (j !== i && last[j] > last[i]) n++; return n; };   // the other shots shown since shot i was
   const oldest = (list) => { let best = [], top = -1; for (const x of list) { const n = since(x.index); if (n > top) { top = n; best = [x]; } else if (n === top) best.push(x); } return one(best); };
-  function next(prev, { only = null, own = false } = {}) {
-    const c = cars(), others = c.others.filter((i) => i !== c.chosen), bag = [];
+  const soon = (x, many) => (x.shot.about !== undefined && recent.some((r) => r.about === x.shot.about))
+    || (x.shot.family !== undefined && recent.length > 1 && recent[0].family === x.shot.family && recent[1].family === x.shot.family)
+    || (many && x.car !== null && x.car === lastCar && recent.some((r) => r.car === lastCar));   // (only `own` can ask for lastCar again: next() gives no other shot that car)
+  function next(prev, { only = null, own = false, fresh: newOnly = false } = {}) {
+    const c = cars(), others = c.others.filter((i) => i !== c.chosen), many = others.length > 1, bag = [];
     for (let i = 0; i < shots.length; i++) if (needsOf(shots[i]).every((n) => has(n)) && !(shots[i].least > 1 + others.length)) bag.push(i);
     const most = bag.length > 1 ? Math.floor((bag.length - 1) / 2) + 1 : 0;   // more than half of the others
-    const car = own || !others.length || away >= OWN_EVERY - 1 || rnd() < OWN_SHARE ? c.chosen : one(others.length > 1 ? others.filter((i) => i !== lastOther) : others);
+    const due = c.chosen !== own0 || away >= OWN_EVERY - 1, rest3 = many && lastCar === c.chosen;   // due: the chosen car's turn. rest3: it had the last car shot
+    const car = own || !others.length || due || (!rest3 && rnd() < OWN_SHARE) ? c.chosen : one(many ? others.filter((i) => i !== lastCar) : others);
     const cands = bag.map((i) => ({ index: i, shot: shots[i], car: shots[i].family === 'car' ? car : null, needs: needsOf(shots[i]) })).filter((x) => !only || only(x));
     if (!cands.length) return null;
     const rest = prev ? cands.filter((x) => x.index !== prev.index) : cands, good = prev ? rest.filter((x) => !cutBreaks(prev, x, dirOf).length) : rest;
@@ -91,20 +106,25 @@ function createPicker({ shots, seed = 1, has = () => true, cars = () => ({ chose
     // runs a small or lopsided table into an early repeat
     const after = (x, y) => since(y.index) + (last[y.index] >= 0 && !(last[x.index] > last[y.index]) ? 1 : 0);
     const leads = (x) => { let n = 0; for (const y of cands) if (y.index !== x.index && after(x, y) >= most && !cutBreaks(x, y, dirOf).length && ++n >= LEADS) break; return n; };
+    // first among those whose subject, family and car are not too soon; the others only where none of the first leaves a good cut after it
     let best = null, top = -1;
-    for (let pool = fresh; pool.length;) { const x = one(pool), n = leads(x); if (n >= LEADS) return x; if (n > top) { top = n; best = x; } pool = pool.filter((y) => y !== x); }
+    for (const bends of [false, true]) {
+      for (let pool = fresh.filter((x) => soon(x, many) === bends); pool.length;) { const x = one(pool), n = leads(x); if (n > top) { top = n; best = bends ? { ...x, bent: true } : x; } if (n >= LEADS) break; pool = pool.filter((y) => y !== x); }
+      if (top > 0) break; }
     if (best) return best;
+    if (newOnly) return null;
     if (good.length) return { ...oldest(good), early: true };          // a good cut, but none that most of the others have shown since: the one shown longest ago
     return { ...oldest(rest.length ? rest : cands), broke: true };     // no good cut at all
   }
   function took(pick) {
-    last[pick.index] = picks++; if (pick.early) early++; if (pick.broke) broken++;
-    if (pick.shot.family === 'car') { if (pick.car === cars().chosen) away = 0; else { away++; lastOther = pick.car; } }
+    last[pick.index] = picks++; if (pick.early) early++; if (pick.broke) broken++; if (pick.bent) bent++;
+    recent.unshift({ about: pick.shot.about, family: pick.shot.family, car: pick.car }); recent.length = Math.min(recent.length, SUBJECTS);
+    if (pick.shot.family === 'car') { lastCar = pick.car; if (pick.car === cars().chosen) { away = 0; own0 = pick.car; } else away++; }
   }
-  return { next, took, stats: () => ({ picks, early, broken }) };
+  return { next, took, stats: () => ({ picks, early, broken, bent }) };
 }
 
-// the picker run over a table with no director, each pick made as the director makes it: -> { seq: [pick, with its ctx], early, broken }
+// the picker run over a table with no director, each pick made as the director makes it: -> { seq: [pick, with its ctx], early, broken, bent }
 //   room: the room's measures (W.solar.info()); cars: [{ bay, nose, len, wid, hgt }] by slot; chosen: a slot; has(name); seed; picks
 function rollPicks({ table, room, cars: list, chosen = 0, sun = -Math.PI / 2, has = () => true, seed = 1, picks = 1000 }) {
   const m = measuresOf(room), ctxOf = (car) => { const c = list[car === null ? chosen : car]; return { bay: c.bay, sun, car: c }; };
@@ -124,7 +144,7 @@ function createIdle({ room, bay, sun, night = () => false, reduced = () => false
   const C = cars || { chosen: () => 0, others: () => [], at: () => ({ bay: bay(), nose: bay(), len: 4.6, wid: 1.9, hgt: 1.3 }) };
   const seeds = rng(Number.isFinite(seed) ? seed : (Date.now() ^ (Math.random() * 4294967296)) >>> 0);
   let state = 'wait', clock = 0, t = 0, tRun = 0, from = null, last = null, base = 1, m = null, cut = false, forced = false;
-  let picker = null, cur = null, nxt = null, decided = false, eased = true, ahead = 0, swapped = 0, late = null, runSeed = null, seedNext = null;
+  let picker = null, cur = null, nxt = null, decided = false, eased = true, ahead = 0, swapped = 0, late = null, runSeed = null, seedNext = null, before = { picks: 0, early: 0, broken: 0, bent: 0 };   // before: the picker's counts as this run began
   // what a pick's camera stands by: the car it is about (a car shot's), else the chosen car; `secs` from now, when its cut comes
   const ctxOf = (car, secs) => { const s = sun(), c = C.at(car === null ? C.chosen() : car, secs); return { bay: c.bay, sun: Number.isFinite(s) ? s : -Math.PI / 2, car: c }; };
   const ctxNow = () => ctxOf(null, 0);
@@ -142,10 +162,10 @@ function createIdle({ room, bay, sun, night = () => false, reduced = () => false
     if (state === 'run') { state = 'back'; t = 0; cut = false; leave(); }
   };
   const plan = () => { ahead = Math.max(0, cur.shot.dur - t); nxt = picker.next(cur); decided = false; if (nxt) { dirOf(nxt, 0); S.make(nxt); } };
-  const begin = (hub) => {   // the first shot: one that is ready now, about the chosen car if it is a car's, and near the hub's camera if any is
+  const begin = (hub) => {   // the first shot: one that is ready now, about the chosen car if it is a car's, near the hub's camera if any is, and not lately shown
     ahead = 0; const ready = isReady, near = (p) => ready(p) && Math.hypot(...poseOf(p.shot, 0, p.ctx || (p.ctx = ctxOf(p.car, 0)), m).pos.map((x, i) => x - hub.pos[i])) <= T.CUT_FAR;
-    let p = picker.next(null, { own: true, only: near }); eased = !!p;
-    if (!p) p = picker.next(null, { own: true, only: ready });
+    let p = picker.next(null, { own: true, only: near, fresh: true }); eased = !!p;
+    if (!p) p = picker.next(null, { own: true, only: ready, fresh: true }) || picker.next(null, { own: true, only: ready });
     if (!p) return false;
     dirOf(p, 0); cur = p; cur.dipIn = !eased; picker.took(cur); S.make(cur); S.show(cur); return true;
   };
@@ -154,11 +174,11 @@ function createIdle({ room, bay, sun, night = () => false, reduced = () => false
       clock += dt;
       if (!on || !(forced || clock >= T.IDLE_S) || reduced()) return null;
       const info = room(); if (!info) return null;
-      m = measuresOf(info); runSeed = seedNext === null ? (seeds() * 4294967296) >>> 0 : seedNext;
-      picker = createPicker({ shots, seed: runSeed, has: (n) => S.has(n), dirOf, cars: () => ({ chosen: C.chosen(), others: C.others() }) });
-      cur = nxt = null; t = 0;
+      m = measuresOf(info);
+      if (!picker || seedNext !== null) { runSeed = seedNext === null ? (seeds() * 4294967296) >>> 0 : seedNext; seedNext = null; picker = createPicker({ shots, seed: runSeed, has: (n) => S.has(n), dirOf, cars: () => ({ chosen: C.chosen(), others: C.others() }) }); }
+      before = picker.stats(); cur = nxt = null; t = 0;
       if (!begin(hub)) return null;   // nothing can be shown yet: the hub's camera stands, and the next frame asks again
-      base = exposure; from = hub; tRun = 0; swapped = 0; late = null; state = 'run'; forced = false; seedNext = null; dt = 0; plan();
+      base = exposure; from = hub; tRun = 0; swapped = 0; late = null; state = 'run'; forced = false; dt = 0; plan();
     }
     if (state === 'run') {
       t += dt; tRun += dt;
@@ -180,9 +200,9 @@ function createIdle({ room, bay, sun, night = () => false, reduced = () => false
     if (w >= 1) { state = 'wait'; clock = 0; return { ...hub, exposure: base }; }
     return { ...pose, exposure: lerp(last.exposure, base, w) };
   };
-  const stateNow = () => { const st = picker ? picker.stats() : { picks: 0, early: 0, broken: 0 }, run = state === 'run' && cur;
+  const stateNow = () => { const now = picker ? picker.stats() : before, st = {}, run = state === 'run' && cur; for (const k of Object.keys(before)) st[k] = now[k] - before[k];
     return { state, shot: st.picks ? (st.picks - 1) % shots.length : 0, t: +t.toFixed(3), clock: +clock.toFixed(3), index: run ? cur.index : -1, name: run ? cur.shot.name : null,
-      car: run ? cur.car : null, next: run && nxt ? nxt.index : -1, picks: st.picks, swapped, late, early: st.early, broken: st.broken, seed: runSeed }; };
+      car: run ? cur.car : null, next: run && nxt ? nxt.index : -1, picks: st.picks, swapped, late, early: st.early, broken: st.broken, bent: st.bent, seed: runSeed }; };
   return { input, frame, start: (sd) => { if (state === 'wait') { forced = true; if (Number.isFinite(sd)) seedNext = sd >>> 0; } }, state: stateNow, on };
 }
 
