@@ -53,11 +53,11 @@ const SLICE = { ms: 1, tris: 100e3, draws: 16 };
 const BLACK = vec3(0);   // one node for every shadow's material, so that they can share a shader
 const trisOf = (o) => { const g = o.geometry, n = g.index ? g.index.count : g.attributes.position.count; return n / 3 * (o.isInstancedMesh ? o.count : 1); };
 
-export function makeShadow({ center, radius, size = 2048, lamps = [] }) {
+export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }) {   // back, m: how much further toward the sun than its radius a thing may stand and still throw into it (a tall one beside a small picture, a low sun)
   if (lamps.length > 12) throw new Error(`kit shadow: ${lamps.length} lamps in one place (12 at most: split the place, or let the far ones only glow)`);
   const c = Array.isArray(center) ? new THREE.Vector3(...center) : center.clone();
   if (![c.x, c.y, c.z, radius].every(Number.isFinite) || !(radius > 0)) throw new Error('kit shadow: needs a finite centre and a radius above 0');
-  const cam = new THREE.OrthographicCamera(-radius, radius, radius, -radius, 0, radius * 2);
+  const cam = new THREE.OrthographicCamera(-radius, radius, radius, -radius, -back, radius * 2);
   cam.coordinateSystem = THREE.WebGPUCoordinateSystem; cam.updateProjectionMatrix();
   const depth = new THREE.DepthTexture(size, size, THREE.FloatType); depth.compareFunction = THREE.LessEqualCompare; depth.magFilter = depth.minFilter = THREE.LinearFilter;
   const rt = new THREE.RenderTarget(size, size, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: depth, generateMipmaps: false });
@@ -78,12 +78,13 @@ export function makeShadow({ center, radius, size = 2048, lamps = [] }) {
       o.children.forEach(walk); };
     walk(obj); };
 
-  const at = (P, N) => Fn(() => {
+  // other: what is read where this picture ends, a function; so of several pictures, the finest first, a dot reads one
+  const at = (P, N, other = null) => Fn(() => {
     // stepped off the surface along its normal, more where the sun grazes it, so a face does not shade itself in stripes
     const nl = dot(N, toSun).max(0), Q = P.add(N.mul(float(1).sub(nl).mul(1.6).add(0.5).mul(texel))), k = M.mul(TSL.vec4(Q, 1)).toVar();
     const p = vec2(k.x.mul(0.5).add(0.5), float(0.5).sub(k.y.mul(0.5))).toVar(), z = k.z.sub(0.0004);
     const e = p.sub(0.5).abs(), inside = step(e.x.max(e.y), 0.495).mul(step(k.z, 1)).mul(step(0, k.z)), v = float(1).toVar();
-    If(inside.mul(on).greaterThan(0), () => { v.assign(softDepth(depth, size, p, z)); });   // outside the picture, or with no sun, there is nothing to read
+    const read = If(inside.mul(on).greaterThan(0), () => { v.assign(softDepth(depth, size, p, z)); }); if (other) read.Else(() => { v.assign(other()); });   // outside the picture, or with no sun, there is nothing to read
     return v; })();
 
   const take = (renderer, clear) => { const was = renderer.getRenderTarget(), mrt = renderer.getMRT(), auto = renderer.autoClear; renderer.setRenderTarget(rt); renderer.setMRT(null); renderer.autoClear = clear;

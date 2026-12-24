@@ -17,7 +17,7 @@
 import { DRIVE } from '../../outside/network.js';
 import { PATH } from '../../outside/land.js';
 import { AREAS } from '../../areas/plan.js';
-import { listOf } from '../../kit/list.js';
+import { listOf, matrixOf } from '../../kit/list.js';
 import { LAMP } from '../place.js';
 import { COLOUR } from '../glow.js';
 
@@ -109,16 +109,18 @@ async function plantsFor({ kit, TSL, breathe, shadow, lamps }) {
 function letGo({ kit, shadow }) { const have = made.get(kit), h = have && have.get(shadow); if (!h || --h.users) return; have.delete(shadow); h.it.then((p) => p.dispose()); }
 
 export async function stand(places, tools, { name = 'green' } = {}) {
-  const { kit, shadow = null, lamps = [] } = tools, { parts, wear } = await plantsFor({ ...tools, shadow, lamps }), kinds = Object.keys(places).filter((k) => places[k].length), tall = kinds.filter((k) => TALL.includes(k)), group = new kit.THREE.Group(); group.name = name; let both = null, few = null;
+  const { kit, shadow = null, lamps = [] } = tools, { parts, wear } = await plantsFor({ ...tools, shadow, lamps }), kinds = Object.keys(places).filter((k) => places[k].length), tall = kinds.filter((k) => TALL.includes(k)), group = new kit.THREE.Group(); group.name = name; let both = null, few = null; const thrown = [];
   const lit = (list) => list.map((p) => { let at = [DARK, DARK], best = REACH; for (const { x, z } of lamps) { const d = Math.hypot(x - p.x, z - p.z); if (d < best) { best = d; at = [x, z]; } } return { ...p, tone: [...p.tone, ...at] }; });
   if (tall.length) { const rows = listOf(Object.fromEntries(tall.map((k) => [k, lit(places[k])]))), masters = Object.fromEntries(tall.map((k) => [k, { part: parts[k], far: parts[`${k}_mid`], dress: (_s, isFar) => (isFar ? wear.simple : wear[k]) }]));
     few = kit.join(rows, Object.fromEntries(tall.map((k) => [k, { part: parts[`${k}_far`] }])), { dress: () => wear.simple, name: `${name}-away` }); few.visible = false; group.add(few);
     both = kit.join(rows, masters, { ...NEAR, name: `${name}-tall`, shadow: SIMPLE_SHADE ? null : shadow }); group.add(both);
     // the shadow: the kit lets a thing with a near version throw by that one, so the joined piece is handed over here. The shadow's own material does not fold it away
-    if (SIMPLE_SHADE && shadow) both.traverse((o) => { if (o.isMesh && o.material === wear.simple) { o.userData.noShadow = false; shadow.add(o); } });
+    if (SIMPLE_SHADE && shadow) both.traverse((o) => { if (o.isMesh && o.material === wear.simple) { o.userData.noShadow = false; (shadow.wide || shadow.add)(o); } });
+    // where the shadow has finer pictures too, the palms throw their whole fronds into those, each palm the same shape stood again; an olive is a ball of leaf in either
+    if (shadow && shadow.fine) for (const k of tall) { const own = rows.rows.filter((r) => r.of === k && shadow.takes(r.at[0], r.at[2])); if (!own.length) continue; const [prim] = parts[k === 'palm' ? 'palm' : `${k}_mid`].prims, im = new kit.THREE.InstancedMesh(prim.geometry, wear.simple, own.length); own.forEach((r, i) => im.setMatrixAt(i, new kit.THREE.Matrix4().fromArray(matrixOf(r)))); im.name = `${name}-${k}-shade`; shadow.fine(im); thrown.push(im); }
     if (tools.breathe) await tools.breathe(); }
   for (const kind of kinds) { if (tall.includes(kind)) continue; group.add(kit.list(listOf({ [kind]: lit(places[kind]) }), { [kind]: { part: parts[kind], thin: ['leaf'], dress: () => wear.herb, shadow } }, { name: `${name}-${kind}` })); if (tools.breathe) await tools.breathe(); }
-  return { group, places, away(yes) { if (few) { few.visible = yes; both.visible = !yes; } }, dispose() { group.removeFromParent(); group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); letGo({ kit, shadow }); } };
+  return { group, places, away(yes) { if (few) { few.visible = yes; both.visible = !yes; } }, dispose() { group.removeFromParent(); group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); thrown.forEach((o) => o.dispose()); letGo({ kit, shadow }); } };
 }
 
 // the long pools glow after dusk, and with them what stands beside them

@@ -29,6 +29,7 @@ import { ROADS, SUBSTATION } from '../areas/links.js';
 import { openRoads, JOINS, markEnds } from '../hub/roads_joins.js';
 import { openRoadside, bare } from '../roadside/index.js';
 import * as roadSkins from '../roadside/skins.js';
+import { openRing } from '../roadside/ring/index.js';
 import { keptAt, paintOn, startsAt, lightOn, GLOW } from '../roadside/ring/kept.js';
 import { rankRoads, linesOn, gives } from '../roadside/ring/ranks.js';
 import { layRiver, drawRiver, inRiver, riverLook } from './riverwater.js';
@@ -119,11 +120,12 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     return float(1).sub(exp(dist.mul(U.fogK.negate()).mul(hK))); };
   const fog = (c, P) => mix(c, horOf(normalize(P.sub(cameraPosition))), haze(P));
   // the land's own shade (landdraw.js): the rock's shadow for this sun, and how much sky a place sees. The hub throws its own on the ground round it
-  const shade = makeShade(land, hubSun ? [] : [{ x: 0, z: 0, r: 52, top: 13 }]), ring = { group: { visible: true }, over: (of) => of, build: async () => {}, look() {}, dispose() {} }, clouds = cloudShade(pics), underAll = ring.over(shade.of, U), shadeOf = (P) => { const s = underAll(P); return vec2(s.x.mul(clouds(P)), s.y); };   // the Ring (roadside/ring/) is not put up: an empty stand-in takes its place here, so every call to it below stays as it is. The clouds throw their shadow
+  const shade = makeShade(land, hubSun ? [] : [{ x: 0, z: 0, r: 52, top: 13 }]), ring = openRing({ land, hubEdge }), clouds = cloudShade(pics), underAll = ring.over(shade.of, U), shadeOf = (P) => { const s = underAll(P); return vec2(s.x.mul(clouds(P)), s.y); };   // the loop over the drive throws its own shadow (roadside/ring/), and the clouds theirs
   // the building's own shadow, asked of the building: whole to HUB_NEAR, gone by HUB_FAR
   const underHub = (P, N) => (hubSun ? mix(hubSun(P, N), float(1), smoothstep(HUB_NEAR, HUB_FAR, length(P.xz))) : float(1));
-  const lit = (alb, N, P = positionWorld, s = shadeOf(P)) => {
-    return alb.mul(air.amb(N, s).add(C('sunCol').mul(U.oSun).mul(dot(N, toSun).max(0)).mul(s.x).mul(underHub(P, N))).add(hubLight ? hubLight(P, N) : vec3(0))); };
+  const litBy = (dim) => (alb, N, P = positionWorld, s = shadeOf(P)) => {
+    return alb.mul(air.amb(N, s).mul(dim(P)).add(C('sunCol').mul(U.oSun).mul(dot(N, toSun).max(0)).mul(s.x).mul(underHub(P, N))).add(hubLight ? hubLight(P, N) : vec3(0))); };
+  const lit = litBy(ring.dim), litBare = litBy(() => float(1));   // the second for the Ring itself: its own points keep how dark they are
   const basic = () => { const m = new THREE.MeshBasicNodeMaterial(); m.setupEnvironment = () => null; owned.push(m); return m; };
   const tone = () => hash(attribute('aIdx', 'uint').add(seed * 131));   // one random per instance, in [0, 1], by its index in its whole set
 
@@ -294,7 +296,9 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     if (gone) { if (kit) kit.dispose(); return; }
     const eye = (W && W.camera) || camNow, compile = (obj) => { const run = () => renderer.compileAsync(obj, eye, scene), cull = []; obj.traverse((o) => { if (o.frustumCulled) { cull.push(o); o.frustumCulled = false; } }); return (W && W.inPass ? W.inPass(run) : run()).finally(() => cull.forEach((o) => { o.frustumCulled = true; })); };
     try { await beside.build({ breathe: frame, compile, tar: roads.children, ...(kit ? { send: kit.send } : {}) }); group.add(beside.group); } catch (e) { if (!gone) console.error(`the roads stay bare: ${e && e.stack || e}`); }
-    try { if (!gone) await ring.build({ kit, heads: beside.heads, light: { U, lit, fog, shadeOf: shade.of, skyOf }, compile, breathe: frame, clear: clearUnder, parent: group }); } catch (e) { if (!gone) console.error(`the Ring is not whole: ${e && e.stack || e}`); }
+    // the Ring's three cars are the player's own, handed out by the world where it has them (world.js W.carShape); what became of each is left on W.ringCars
+    const cars = W && typeof W.carShape === 'function' && typeof W.carList === 'function' ? { list: W.carList(), shape: W.carShape, note: (o) => { W.ringCars = o; } } : null;
+    try { if (!gone) await ring.build({ kit, heads: beside.heads, light: { U, lit: litBare, fog, shadeOf: shade.of, skyOf }, compile, breathe: frame, clear: clearUnder, parent: group, cars }); } catch (e) { if (!gone) console.error(`the Ring is not whole: ${e && e.stack || e}`); }
     if (gone) { if (kit) kit.dispose(); return; }
     try { await compile(beyond.mesh); if (!gone) ground.add(beyond.mesh); } catch (e) { if (!gone) console.error(`the desert past the land is not drawn: ${e && e.stack || e}`); }
     if (gone) { if (kit) kit.dispose(); return; }

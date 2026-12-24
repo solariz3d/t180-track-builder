@@ -17,7 +17,8 @@ import { airNodes } from '../outside/sky.js';
 import { sheet as signSheet, SHINE } from './signs.js';
 import { COLOUR } from './glow.js';
 import { LAMP } from './place.js';
-import { keptAt, lampIn, GLOW } from './ring/kept.js';
+import { keptAt, lampIn, washOn, GLOW } from './ring/kept.js';
+import { FAIR, turned } from './ring/marble.js';
 import { whole } from './lay.js';
 const { Fn, float, vec2, vec3, vec4, attribute, uv, texture, positionWorld, normalWorld, cameraPosition, normalize, length, dot, cross, sign, abs, floor, fract, hash, mix, min, max, pow, select, step, smoothstep, fwidth, dFdx, dFdy, inverseSqrt, reflect } = TSL;
 
@@ -93,7 +94,7 @@ export function openSkins({ basic, light: { U, lit, fog, shadeOf }, lamp, place,
     c = mix(c, mix(vec3(0.44, 0.375, 0.30), vec3(0.57, 0.50, 0.41), hash(floor(kerbX).add(40))), kerb); c = c.mul(ease(T.c, k.mul(0.45).add(0.4).mul(mix(float(1), float(0.55), own2)))).mul(mid.g.sub(0.5).mul(0.24).add(1));
     // along the drive the kerb is cut from the fountain's own marble, and swept
     const mq = P.xz.add(nz(P.xz.div(9.1)).rg.sub(0.5).mul(3.4)), vein = (t, w) => smoothstep(w, 0, abs(t.sub(0.5))), grey = vein(nz(mq.div(6.3)).b, 0.10).mul(0.55).add(vein(nz(mq.yx.div(2.1)).g, 0.05).mul(0.4)).clamp(0, 1);
-    c = mix(c, mix(vec3(0.70, 0.69, 0.665), vec3(0.42, 0.425, 0.44), grey).mul(hash(floor(kerbX).add(40)).mul(0.06).add(0.95)), keep);
+    c = mix(c, mix(vec3(0.76, 0.76, 0.755), vec3(0.42, 0.425, 0.44), grey).mul(hash(floor(kerbX).add(40)).mul(0.06).add(0.95)), keep);
     // the joints: lime and blown sand, mostly washed back; between two slabs hardly deeper than the stone. Under the slabs less light comes in
     c = mix(mix(mix(vec3(0.42, 0.28, 0.19), vec3(0.24, 0.145, 0.10), smoothstep(0.35, 0.65, big.b)).mul(0.85), c.mul(0.66), max(cap, keep)), c, joint);
     c = c.mul(mix(float(1), smoothstep(-0.34, -0.19, V.y).mul(-0.42).add(1), float(1).sub(cap).mul(float(1).sub(kerb)).mul(smoothstep(0.7, 0.3, N.y))));
@@ -103,7 +104,9 @@ export function openSkins({ basic, light: { U, lit, fog, shadeOf }, lamp, place,
     c = mix(c, vec3(0.57, 0.33, 0.20), dust.min(0.85));
     // each stone lies a little out of line and is worn round at its edges
     const round = (d) => smoothstep(0.075, 0.0, d), near = float(1).sub(far).mul(float(1).sub(cap)).mul(float(1).sub(kerb)), slope = vec2(select(left.lessThan(right), round(left).negate(), round(right)), select(lowY.lessThan(highY), round(lowY).negate(), round(highY))).mul(0.42).add(vec2(r, e2).sub(0.5).mul(0.2)).mul(near).add(T.s.mul(k.mul(0.75)).mul(float(1).sub(keep)));
-    return shown(c, tipped(P, V, N, slope), P, vec3(...GLOW).mul(lampIn(K, y.sub(0.03))).mul(keep).mul(dusk)); });
+    // the drive's kerb takes the light as the fountain's marble does: white by day and without the sand's pink on its shaded side, grey and not blue under the moon, and washed by the low lamps set in it
+    const washed = c.mul(washOn(K, y.sub(0.03), turned(N))).mul(1.1), aside = smoothstep(0.15, 0, TSL.dot(N, vec3(U.toSun))), fair = c.mul(mix(vec3(1), mix(mix(vec3(...FAIR).mul(0.46), vec3(0.62, 0.80, 1.04), aside), vec3(1.6, 0.98, 0.60), dusk), keep));
+    return shown(fair, tipped(P, V, N, slope), P, vec3(...GLOW).mul(lampIn(K, y.sub(0.03))).add(washed).mul(keep).mul(dusk)); });
 
   // ---- STEEL: old zinc gone dull, rust from its laps, its lower lip and its scratches, dust on what looks up. It mirrors a sky with no star or cloud in it
   make('steel', (P, N, V) => {
