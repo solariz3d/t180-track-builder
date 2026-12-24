@@ -145,7 +145,7 @@ file in both places.
   - `sizes.js`: `hubSizes(N)`, every shared size for any number of cars, no three.js; its header is the contract each part's `build(ctx, S, mats)` keeps. Test `hub-sizes.test.js`.
   - `shell.js`, `shell_geo.js`: ribs, columns, soffit, the lower ring, its pillars, the gate. Test `hub-shell.test.js`.
   - `roof.js`, `roof_plan.js` (numbers only), `roof_parts.js`, `roof_light.js`: the open roof, its bays and panels, the upper ring, the terrace. Test `hub-roof.test.js`.
-  - `roads.js`, `roads_shape.js` (points and triangles only): the drive from the desert through the gate, the loop, the spiral, to the roof. `tools/hub-roads-probe.cjs` lays the same drive through `src/geom`. Test `hub-roads.test.js`.
+  - `roads.js`, `roads_shape.js` (points and triangles only): the drive from the desert through the gate, the loop, the spiral, and one curve on to the roof's lane (`hubSizes(N).spiral.landing`; `walk/feet.js` lays the same curve underfoot). `tools/hub-roads-probe.cjs` lays the same drive through `src/geom`. Test `hub-roads.test.js`.
   - `garden.js`, `garden_leaf.js`: all planting from one seeded random in order, so an early change moves every later leaf; `info.edgeTrees` gives the bearings the outward cameras keep clear of. Test `hub-garden.test.js`.
   - `cast.js`: the hub's concrete, one pattern for ribs, rings, pillars and the spiral's walls. `scans.js`: the kit's scans and a noise picture, for a surface that mixes its own.
   - `roads_surface.js`: what every road is made of, here and in the canyon: tar and packed earth, see-through where sand lies. `roads_joins.js`: short pieces that fill gaps, and each road's ends.

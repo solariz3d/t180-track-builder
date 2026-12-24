@@ -52,6 +52,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The hub's ramp curves out on to the roof.** It left the spiral on a straight line and met the roof's lane almost square on. It now goes on turning the same way on one wider circle and half a turn later lies along the lane, with its walls, rails and lit lines beside it until the opening is past. The arrows round the roof show both directions, so a car can turn off to go down. On foot you follow the same curve, up and down. With fourteen cars the roof has 53 bays, nine fewer, where the ramp passes. `hub/sizes.js` holds the curve; `hub/roads_shape.js`, `hub/roof.js`, `walk/feet.js`.
+
 - **The solar farm is light to draw from afar.** From across the canyon the hub still drew every fence post, cable tray and hut of it one by one. Past 700 m from its
   nearest edge it is now one joined group and one plate a tracker: 35 draws in place of some 430. The trackers go on turning with the sun, and close by nothing changes.
   `app/home/world/areas/solarfarm/far.js`.
@@ -75,7 +77,7 @@ All notable changes to this project are recorded here. The format follows
 - **The nuclear plant's car park has bays for a T-180.** Sixteen bays of 3 by 4.9 m under its two car roofs are now eight, 5.25 by 6.9 m, one between each two posts, so a car as long as the T-180
   stands inside its lines. `tools/blender/nuclear/site.py`, `app/home/world/areas/nuclear/layout.js`.
 - **The hub's roof has parking bays for a T-180.** They were painted for a road car, 5.6 m long, so the longest T-180 stood a metre out into the lane. A bay is now 6.9 m long and
-  at least 4.2 m wide, which leaves 1.5 m or more between two cars. With fourteen cars in the hub the roof has 62, and the lane between the rows is still 7 m. `app/home/world/hub/roof_plan.js`.
+  at least 4.2 m wide, which leaves 1.5 m or more between two cars. The lane between the rows is still 7 m. `app/home/world/hub/roof_plan.js`.
 
 - **The idle cameras keep their distance from the cars.** Four of the fourteen car shots showed only a fifth of the car, too close to tell what it was, and three
   stood within about a metre of it. At least half the car now fits in every one, from 1.2 m away or more, and a test holds it. `app/home/world/idleshots.js`.

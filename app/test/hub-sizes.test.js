@@ -5,8 +5,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const NS = Array.from({ length: 40 }, (_, i) => i + 1), TAU = 2 * Math.PI;
-let Z, L, THREE;
-test.before(async () => { Z = await import('../home/world/hub/sizes.js'); L = await import('../home/world/ringlayout.js'); THREE = await import('../vendor/three/build/three.webgpu.js'); });
+let Z, L, R, THREE;
+test.before(async () => { Z = await import('../home/world/hub/sizes.js'); R = await import('../home/world/hub/roof_plan.js'); L = await import('../home/world/ringlayout.js'); THREE = await import('../vendor/three/build/three.webgpu.js'); });
 
 const each = (f) => { for (const n of NS) f(Z.hubSizes(n), n); };
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} is not ${b}`);
@@ -117,14 +117,21 @@ test('the gate is 14 m clear, and the pillars keep one rhythm past it', () => ea
   assert.ok(P.r1 + 5 < S.flatR, 'the building stands on the flat ground');
 }));
 
+test('the lane off the spiral never runs straight and never turns back, and ends along the lane round the roof', () => each((S, n) => {
+  const pts = Z.laneAt(S.spiral.landing.path, 0.5), [lane0, lane1] = R.roofPlan(S).lane;   // between the bays the roof really has
+  let was = 1 / S.spiral.rc; for (let i = 1; i < pts.length; i++) { const k = angle(pts[i][2], pts[i - 1][2]) / Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); assert.ok(k > 1 / 40 && k < was + 1e-3, `${n} cars: it turns ${k.toFixed(4)} a metre at ${i}`); was = k; }
+  const [x, z, h] = pts.at(-1), r = Math.hypot(x, z); near(angle(h, Math.atan2(z, x) + Math.PI / 2), 0, 1e-9, 'its end lies along the circle');
+  assert.ok(r - S.spiral.width / 2 >= lane0 && r + S.spiral.width / 2 <= lane1, `${n} cars: its end is not in the lane, ${r}`);
+}));
+
 test('the lane off the spiral is clear of the opening\'s wall and the upper ring\'s pillars', () => each((S, n) => {
   const P = S.spiral, out = P.landing.outline, arcOf = (r) => S.landingArc(r, r);
   for (const [x, z] of out) assert.ok(Math.hypot(x, z) <= S.openR + 1e-9, 'the landing stays in the opening');
   assert.ok(out.filter(([x, z]) => Math.abs(Math.hypot(x, z) - S.openR) < 1e-9).length > 10, 'the landing meets the opening\'s edge');
   // both kerbs of the lane, walked out across a wall 1.6 m wide: always inside the angles left clear
-  for (const d of [P.rc - P.width / 2 - 0.25, P.rc + P.width / 2 + 0.25]) for (let s = 0; s < 30; s += 0.1) { const r = Math.hypot(d, s), a = P.landing.a + Math.atan2(s, d);
+  for (const d of [-P.width / 2 - 0.25, P.width / 2 + 0.25]) for (const [cx, cz, h] of Z.laneAt(P.landing.path, 0.1)) { const x = cx + d * Math.sin(h), z = cz - d * Math.cos(h), r = Math.hypot(x, z), a = P.landing.a + Z.wrap(Math.atan2(z, x) - P.landing.a);
     if (r >= S.openR && r <= S.openR + 1.6) assert.ok(a >= S.landing[0] && a <= S.landing[1], `${n} cars: a kerb at ${r.toFixed(2)} m is in the wall`);
-    if (r > S.openR) { const [p, q] = arcOf(r); assert.ok(a > p - 1e-9 && a < q + 1e-9); } }
+    if (r > S.openR) { const [p, q] = arcOf(r); assert.ok(a > p - 1e-7 && a < q + 1e-7); } }
   assert.ok(S.ring.pillarR - 2 - (S.openR + 1.6) > 7, 'a lane between the wall and the upper ring\'s pillars');
   assert.ok(S.ring.r1 < S.edgeR && S.ring.n * 2 === S.lower.n);
 }));

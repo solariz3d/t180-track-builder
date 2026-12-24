@@ -5,7 +5,7 @@ const path = require('path'), { pathToFileURL } = require('url');
 const { buildPath } = require('../src/geom/path.js');
 const { buildMesh } = require('../src/geom/mesh.js');
 
-/** The drive's centre line as the builder's segments: { segs, start: [x, z], heading } from the loop's centre line to the opening's edge. */
+/** The drive's centre line as the builder's segments: { segs, start: [x, z], heading } from the loop's centre line to its end, on the roof's lane. */
 function segments(S) {
   const W = S.spiral.width, prof = { font: 'flat', u: [-W / 2, 0, W / 2], psi: [0, 0, 0], material: 'ROAD' }, segs = [], rc = S.spiral.rc;
   const push = (length, k0, k1 = k0, kp = 0) => segs.push({ id: 's' + segs.length, kind: 'road', length, k0, k1, kp0: kp, kp1: kp, profile: prof });
@@ -17,7 +17,7 @@ function segments(S) {
   const cuts = [s0, -b, ...Array.from({ length: 16 }, (_, i) => -b + (b + c) * (i + 1) / 16), ...Array.from({ length: 17 }, (_, i) => turn - c + (b + c) * i / 16), s1];
   for (let i = 0; i + 1 < cuts.length; i++) { const p = g(cuts[i]), q = g(cuts[i + 1]), plan = cuts[i + 1] - cuts[i]; if (plan < 1e-9) continue;
     const L = plan / (Math.abs(q - p) < 1e-9 ? Math.cos(p) : (Math.sin(q) - Math.sin(p)) / (q - p)); push(L, -Math.cos(p) / rc, -Math.cos(q) / rc, (q - p) / L); }
-  const l = S.spiral.landing.path[0]; push(Math.hypot(l.x1 - l.x0, l.z1 - l.z0), 0);
+  const l = S.spiral.landing.path[0]; push(arcLen(l), -1 / l.r);
   const a = off.a0, start = [off.x + off.r * Math.cos(a), off.z + off.r * Math.sin(a)];
   return { segs, start, heading: a + Math.PI / 2 };
 }
@@ -33,8 +33,8 @@ function lay(S) {
 }
 if (require.main === module) import(pathToFileURL(path.join(__dirname, '../app/home/world/hub/sizes.js'))).then(({ hubSizes }) => {
   for (const N of (process.argv.slice(2).length ? process.argv.slice(2).map(Number) : [1, 2, 7, 14, 18, 24, 40])) {
-    const S = hubSizes(N), r = lay(S), e = r.at[r.at.length - 1], l = S.spiral.landing.path[0];
-    console.log(`N ${N}: folds ${r.folds.length}, least margin ${r.margin.toFixed(3)}, steepest ${(100 * r.grade).toFixed(3)} %, ends ${(1000 * Math.hypot(e[0] - l.x1, e[2] - l.z1)).toFixed(2)} mm off in plan, ${(1000 * (e[1] - S.deckY)).toFixed(2)} mm in height, ${r.at.length} stations`);
+    const S = hubSizes(N), r = lay(S), e = r.at[r.at.length - 1], l = S.spiral.landing, [x1, z1] = l.point(Math.PI, 0);
+    console.log(`N ${N}: folds ${r.folds.length}, least margin ${r.margin.toFixed(3)}, steepest ${(100 * r.grade).toFixed(3)} %, ends ${(1000 * Math.hypot(e[0] - x1, e[2] - z1)).toFixed(2)} mm off in plan, ${(1000 * (e[1] - S.deckY)).toFixed(2)} mm in height, ${r.at.length} stations`);
   }
 });
 module.exports = { segments, lay };
