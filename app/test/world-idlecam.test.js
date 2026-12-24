@@ -83,6 +83,16 @@ test('the chosen car comes back: every three car shots in a row hold one of it, 
   assert.equal(new Set(cars).size, CARS.length);
 });
 
+test('a subject rests for three shots, no family has three shots running, and no car two car shots running', () => {
+  const table = made(60, 9); table.SHOTS.forEach((s, i) => { s.about = `subject ${i % 20}`; });
+  const R = roll(table), n = { subject: 0, family: 0, car: 0 }; let car = null;
+  R.seq.forEach((p, k) => { const was = R.seq.slice(Math.max(0, k - 3), k);
+    if (was.some((q) => q.shot.about === p.shot.about)) n.subject++;
+    if (k > 1 && was.slice(-2).every((q) => q.shot.family === p.shot.family)) n.family++;
+    if (p.car !== null) { if (p.car === car) n.car++; car = p.car; } });
+  assert.deepEqual([n, R.bent], [{ subject: 0, family: 0, car: 0 }, 0]);
+});
+
 test('a shot of another family is about no car, and stands by the chosen one', () => {
   const R = roll(MADE, { picks: 300 });
   for (const p of R.seq.filter((q) => q.shot.family !== 'car')) { assert.equal(p.car, null); assert.equal(p.ctx.bay, CARS[2].bay); }
@@ -197,6 +207,13 @@ test('state().shot counts the shots shown and starts again at the table\'s lengt
   const idle = director({ table: made(10, 4) }), seen = []; idle.start();
   run(idle, 100, HUB, 1, (r, st) => { if (seen[seen.length - 1] !== st.shot) seen.push(st.shot); });
   assert.deepEqual(seen.slice(0, 12), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1]);
+});
+
+test('a run goes on from what the runs before it showed: no shot again before most of the others, over twenty short runs', () => {
+  const idle = director(), seen = []; let was = -1;
+  for (let k = 0; k < 20; k++) { idle.start(); was = -1; run(idle, 25, HUB, 1, (r, st) => { if (st.picks !== was) { was = st.picks; seen.push(st.index); } }); idle.input(); run(idle, T.RETURN_S + 0.1); assert.equal(idle.state().state, 'wait'); }
+  assert.ok(seen.length > 60, `${seen.length} shots`);
+  seen.forEach((i, k) => { const at = seen.lastIndexOf(i, k - 1); if (k && at >= 0) assert.ok(new Set(seen.slice(at + 1, k)).size >= 15, `shot ${i} again after ${new Set(seen.slice(at + 1, k)).size} others`); });
 });
 
 test('start(seed) makes a run repeatable', () => {
