@@ -82,18 +82,35 @@ function fit(dots, stars) {
 const linear = Float32Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 function boxBlur(a, r) { let from = a; for (const across of [true, false]) { const o = new Float32Array(W * H), n = 2 * r + 1; if (across) for (let y = 0; y < H; y++) { let s = 0; for (let k = -r; k <= r; k++) s += from[y * W + (k + W) % W]; for (let x = 0; x < W; x++) { o[y * W + x] = s / n; s += from[y * W + (x + r + 1) % W] - from[y * W + (x - r + W) % W]; } }
   else for (let x = 0; x < W; x++) { const at = (y) => from[Math.min(H - 1, Math.max(0, y)) * W + x]; let s = 0; for (let k = -r; k <= r; k++) s += at(k); for (let y = 0; y < H; y++) { o[y * W + x] = s / n; s += at(y + r + 1) - at(y - r); } } from = o; } return from; }
+// what is missing (have < 0) takes the light round it, however wide it is: the picture is halved until every part of it has some, and on the way back each step
+// gives only what the finer one lacks. So a filled place has no edge, and none is left empty (black, it stood in the sky as a dark oval). trust: how much a part counts
+function fill(have, trust) {
+  const steps = [{ w: W, h: H, v: have, g: Float32Array.from(have, (x) => (x < 0 ? 0 : 1)), t: trust }];
+  for (let s = steps[0]; s.h > 1; s = steps[steps.length - 1]) { const w = s.w / 2, h = s.h / 2, [v, g, t] = [0, 1, 2].map(() => new Float32Array(w * h));
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let a = 0, n = 0, q = 0; for (let k = 0; k < 4; k++) { const i = (2 * y + (k >> 1)) * s.w + 2 * x + (k & 1), c = s.g[i] * s.t[i]; a += s.v[i] * c; q += c; n += s.g[i]; } if (n) { v[y * w + x] = a / q; t[y * w + x] = q / n; g[y * w + x] = Math.min(1, n); } } steps.push({ w, h, v, g, t }); }
+  for (let k = steps.length - 2; k >= 0; k--) { const s = steps[k], c = steps[k + 1];
+    for (let y = 0; y < s.h; y++) { const b = (y - 0.5) / 2, j = Math.floor(b), q = b - j, y0 = Math.max(0, j) * c.w, y1 = Math.min(c.h - 1, j + 1) * c.w;
+      for (let x = 0; x < s.w; x++) { const i = y * s.w + x, g = s.g[i]; if (g === 1) continue; const a = (x - 0.5) / 2, m = Math.floor(a), p = a - m, x0 = (m + c.w) % c.w, x1 = (m + 1) % c.w;
+        s.v[i] = (g ? s.v[i] * g : 0) + (1 - g) * ((c.v[y0 + x0] * (1 - p) + c.v[y0 + x1] * p) * (1 - q) + (c.v[y1 + x0] * (1 - p) + c.v[y1 + x1] * p) * q); } } }
+  return steps[0].v;
+}
 function starless(rgb, dots, M, stars) {
   const ch = [0, 1, 2].map((c) => { const o = new Float32Array(W * H); for (let i = 0; i < o.length; i++) o[i] = linear[rgb[3 * i + c]]; return o; }), lum = new Float32Array(W * H); for (let i = 0; i < lum.length; i++) lum[i] = (ch[0][i] + ch[1][i] + ch[2][i]) / 3;
   const good = new Float32Array(W * H).fill(1), hole = (x, y, r) => { const wide = Math.min(W / 2, Math.ceil(r / Math.max(0.02, Math.sin(Math.PI * y / H)))); for (let j = -r; j <= r; j++) { const Y = Math.round(y) + j; if (Y < 0 || Y >= H) continue; const w = Math.round(wide * Math.sqrt(1 - (j / (r + 0.5)) ** 2)); for (let i = -w; i <= w; i++) good[Y * W + (Math.round(x) + i + 2 * W) % W] = 0; } };
   const known = new Uint8Array(W * H); for (const s of stars) if (s.V < 5.5) { const [x, y] = spotOf(M, s.v); if (s.V < 3.5) hole(x, y, Math.round(17 - 3 * Math.max(0, s.V))); for (let j = -8; j <= 8; j++) for (let i = -12; i <= 12; i++) known[Math.min(H - 1, Math.max(0, Math.round(y) + j)) * W + (Math.round(x) + i + W) % W] = 1; }
-  // a bright dot that is not in the list (a planet of that night, a star too faint for it)
-  let planets = 0; for (let y = 12; y < H - 12; y++) for (let x = 0; x < W; x++) if (dots[y * W + x] > 90 && !known[y * W + x] && good[y * W + x] && Math.abs(y - H / 2) > 130) { hole(x, y, 18); planets++; }
+  // a bright dot that is not in the list (a planet of that night, a star too faint for it); one that is burnt out has a wide glow round it, so its hole is wider
+  let planets = 0; for (let y = 12; y < H - 12; y++) for (let x = 0; x < W; x++) { const i = y * W + x, burnt = Math.min(rgb[3 * i], rgb[3 * i + 1], rgb[3 * i + 2]) > 235; if ((burnt || dots[i] > 90) && !known[i] && good[i] && Math.abs(y - H / 2) > 130) { hole(x, y, burnt ? 30 : 18); planets++; } }
   // the small ones: what stands over its surroundings, with a rim round it
   const mean = boxBlur(lum, 7), small = new Float32Array(W * H); for (let i = 0; i < lum.length; i++) small[i] = lum[i] > mean[i] * 1.12 + 0.0008 ? 1 : 0; const rim = boxBlur(small, 1); for (let i = 0; i < rim.length; i++) if (rim[i] > 0.2) good[i] = 0;
-  const out = ch.map((a) => { const m = Float32Array.from(a, (v, i) => v * good[i]); let have = null; for (const r of [2, 5, 14, 40]) { const v = boxBlur(boxBlur(m, r), r), g = boxBlur(boxBlur(good, r), r); if (!have) { have = new Float32Array(W * H).fill(-1); } for (let i = 0; i < v.length; i++) if (have[i] < 0 && g[i] > 0.18) have[i] = v[i] / g[i]; } for (let i = 0; i < have.length; i++) if (have[i] < 0) have[i] = 0; return boxBlur(have, 1); });
-  // the empty sky's own grey (film, air) goes: the hub's night has its own
-  for (const a of out) { const far = []; for (let y = 200; y < 500; y += 7) for (let x = 0; x < W; x += 13) far.push(a[y * W + x]); far.sort((p, q) => p - q); const floor = far[far.length >> 1]; for (let i = 0; i < a.length; i++) a[i] = Math.max(0, a[i] - floor); }
-  console.log(`the panorama: ${planets} bright dots that are not in the list taken out`); return out;
+  const share = boxBlur(boxBlur(good, 2), 2), seen = ch.map((a) => boxBlur(boxBlur(a.map((v, i) => v * good[i]), 2), 2).map((v, i) => (share[i] > 0.18 ? v / share[i] : -1)));
+  // the darker counts for more: what is left of a star or its glow at a hole's rim would else fill all of it
+  const light = share.map((g, i) => (g > 0.18 ? (seen[0][i] + seen[1][i] + seen[2][i]) / 3 : 0)), trust = share.map((g, i) => (g > 0.18 ? 1 / (0.001 + light[i]) ** 2 : 0));
+  // off the Milky Way, a lone speck unlike the sky round it is what is left of a star: it is missing too
+  const near = boxBlur(boxBlur(good, 5), 5), sum = boxBlur(boxBlur(trust, 80), 80), sky = boxBlur(boxBlur(light.map((v, i) => v * trust[i]), 80), 80); let specks = 0;
+  for (let i = 0; i < light.length; i++) if (trust[i] && near[i] < 0.25 && Math.abs(Math.floor(i / W) - H / 2) > 130 && (light[i] * sum[i] > 1.8 * sky[i] || 1.8 * light[i] * sum[i] < sky[i])) { trust[i] = 0; specks++; for (const a of seen) a[i] = -1; }
+  const out = seen.map((a) => boxBlur(fill(a, trust), 1));
+  // the empty sky's own faint grey (film, air) stays in: the hub's night (outside/sky.js) is set with it there
+  console.log(`the panorama: ${planets} bright dots that are not in the list taken out, and ${(100 * specks / light.length).toFixed(2)} % of it as specks`); return out;
 }
 // the picture laid out by right ascension and declination (J2000): u = ra / 360, v = (90 - dec) / 180
 function onSky(ch, M, w, h) {

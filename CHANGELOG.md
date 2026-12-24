@@ -290,6 +290,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **No dark patches in the night sky.** The Milky Way's picture had black holes with hard edges where its stars had been taken out; they now hold the faint light round them. `tools/hub-stars.cjs`, `app/home/world/assets/sky/`.
+
 - **The lake behind the dam ends at its own shore.** Its sheet ran on past the shore and came out as water in dry canyons behind the walls. It is now cut to the shore of the land as it is, dam and all, and must be cut
   again when the land changes. `app/home/world/outside/landdraw.js`, `lake_shore.js`, `tools/hub-lake.cjs`.
 
