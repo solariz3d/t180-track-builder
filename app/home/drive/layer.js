@@ -132,6 +132,7 @@ const MARKUP = `
   <div class="hint"><span data-k="drive-hint"></span><span>Ctrl+G</span></div>
 </section>
 <div class="dm-keys">W A S D walk · Shift jog · Space jump · Ctrl crouch, at a jog slide · Esc back</div>
+<div class="dm-take" data-k="take" role="status"></div>
 <div class="dm-state" data-k="state" hidden><div class="card">
   <div class="lab" data-k="ds-lab"></div><span class="disp big" data-k="ds-title"></span>
   <p class="why" data-k="ds-why"></p><p data-k="ds-text"></p><code data-k="ds-code"></code>
@@ -165,7 +166,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   const root = el('div', 'dm'); root.dataset.layer = 'mode'; root.innerHTML = MARKUP;
   if (!world) host.append(slot);
   // on foot round the hub: the world says when it can be walked and when he walks (world.js 'world-walk'); the mode is out of the way meanwhile
-  let walker = null; const onWalk = (e) => { walker = e.detail.can ? e.target : null; $('walk').hidden = !walker; root.classList.toggle('dm-away', !!e.detail.on); };
+  let walker = null; const onWalk = (e) => { walker = e.detail.can ? e.target : null; $('walk').hidden = !walker; root.classList.toggle('dm-away', !!e.detail.on); const c = e.detail.on && e.detail.car; $('take').textContent = c === 'other' ? 'E · choose this car' : c === 'chosen' ? 'E · back to the menu' : ''; };
   slot.addEventListener('world-walk', onWalk);
   host.append(root);
   const $ = (k) => root.querySelector(`[data-k="${k}"]`);
