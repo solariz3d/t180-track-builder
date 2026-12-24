@@ -1,7 +1,7 @@
 // app/home/world/sound/hand.js: HIS HAND ON A CAR of the hub: beside one, F starts it and switches it off, and R or the left mouse button held is the foot: longer is further
 // down. For world.js, which gives it the keys and the frame. Nothing is loaded, read or opened before the first F.
 //
-//   makeHand({ N, read, car, volume, say })  -> { key(code, i, repeat), lift(code), mouse(down, i), line(i), frame(eye, dir, i), volume(v), sounding(), leave(), hush(), dispose() }
+//   makeHand({ N, read, car, volume, say })  -> { key(code, i, repeat), lift(code), mouse(down, i), line(i), frame(eye, dir, i), volume(v), sounding(), revving(), leave(), hush(), dispose() }
 //     N       how many cars the hub stands for (its size); read(id, from, len) -> Promise<{ total, bytes }>, a piece of that car's own bank
 //     car(i)  -> { id, at: [x, y, z], turn, len }; volume() -> 0 to 1; say(): what line() gives has changed
 //     key     true where the key was his hand's; i is the car he stands at, or null
@@ -55,7 +55,7 @@ export function makeHand({ N, read, car, volume, say = () => {} }) {
       if (now - looked < 100) return; looked = now; cars.tidy(); for (const [own, k] of places) { const p = stands(k), a = own.last; if (!a || Math.hypot(p.at[0] - a[0], p.at[2] - a[2]) > 0.02) { own.last = p.at; own.s.move(p.at, p.forward); } }
       const l = hand.line(i); if (l !== told) { told = l; say(); } },
     volume: (v) => { if (R) R.scape.volume(v); },
-    sounding: () => places.size > 0,
+    sounding: () => places.size > 0, revving: () => held !== null,
     leave: () => { hand.letGo(); cars.leave(); },
     hush: () => { held = by = null; cars.hush(); },
     dispose: () => { over = true; hand.hush(); if (worker) { worker.terminate(); worker = null; } jobs.clear(); voices.clear(); if (R) { const r = R; R = null; setTimeout(() => { r.scape.dispose(); r.ctx.close(); }, 150); } },

@@ -46,6 +46,11 @@
 //   home.poll()                launch_result while waiting; the page calls it on a timer
 //   home.stopWaiting()         stop waiting for a result (the result, if it comes later, is not read)
 //   home.setSound(v)          how loud the hub's cars are, 0 to 1 (Settings ▸ The hub ▸ Sound), saved beside fx
+//   home.setMusic(v)          how loud the player's own music is in the hub, 0 to 1, saved beside fx
+//   home.readTunes() / pickTunes()   the folder of their own music and the songs in it (src-tauri/src/music.rs), read; or picked in the system's dialog, which starts nothing
+//   home.playTunes() / stopTunes() / nextTune()   whether it plays, and which: state.tunes { status: 'unread' | 'reading' | 'ready' | 'failed', folder, base, files, why, on, at, turn }.
+//                              It is never saved as on, and a race puts it off. home.tuneFailed(turn, why): that song does not play; it is named in the log, and the next is tried
+//   home.song()                { name, url, turn } while it is on, else null (world/sound/music.js plays it)
 //   home.fxOn(reducedMotion)   the racing FX run only when the system does not ask for reduced motion AND the hub's switch is on
 //   home.setCmPath(path)       set_cm_path (B's, launch.rs: Content Manager.exe, remembered), then a rescan; -> { ok } | { ok: false, message } (L320)
 //   home.welcomed()            the first run's panel is read: state.firstRun goes false, and is saved (L320)
@@ -59,7 +64,7 @@ const MODES = Object.freeze(['practice', 'hotlap', 'race']);
 const TIME_MIN = 8 * 60, TIME_MAX = 18 * 60, TIME_STEP = 5;   // AC's sun runs 08:00 to 18:00 (inferred from CM's Quick Drive slider)
 const AI_DEFAULT_MAX = 23;   // when a layout does not say its pit boxes; a layout's own count wins (one box is the player's)
 const LIMITS = Object.freeze({ laps: [1, 99], minutes: [1, 240], aiLevel: [70, 100] });   // aiLevel: launch.rs refuses under 70, CM's floor (L318 B §5.1, b-l318-launch acec523)
-const DEFAULTS = Object.freeze({ mode: 'practice', time: '14:00', ai: 5, laps: 5, minutes: 15, aiLevel: 95, weather: '3_clear', fx: true, world: 'og', sound: 0.35 });   // 95: launch.rs's default, his CM's strongest (B §4); 3_clear: B's
+const DEFAULTS = Object.freeze({ mode: 'practice', time: '14:00', ai: 5, laps: 5, minutes: 15, aiLevel: 95, weather: '3_clear', fx: true, world: 'og', sound: 0.35, music: 0.3 });   // 95: launch.rs's default, his CM's strongest (B §4); 3_clear: B's
 /** THE HUB'S WORLDS (L354; his 02:38 "three themes for the hub itself" and 02:4x "World: Showroom / Reflection Point / Garage", brief t180_home_launcher.md
  *  :376-384): the 3D world behind the Drive page, in his order and with his names. The ids are the world module's (connect({ world }), 'og' its default).
  *  Only a BUILT world can be chosen: the Showroom always, the others once the world module lists them (`built`); an unbuilt one is shown as not built
@@ -206,6 +211,8 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
     },
     fx: typeof saved.fx === 'boolean' ? saved.fx : DEFAULTS.fx,
     sound: Number.isFinite(saved.sound) ? Math.min(1, Math.max(0, saved.sound)) : DEFAULTS.sound,
+    music: Number.isFinite(saved.music) ? Math.min(1, Math.max(0, saved.music)) : DEFAULTS.music,
+    tunes: { status: 'unread', folder: null, base: '', files: [], why: null, on: false, at: 0, turn: 0 },
     world: isBuilt(saved.world) ? saved.world : DEFAULTS.world,
     launch: { status: 'idle', error: null, handedAt: null, spec: null },
     last: null,   // { at, summary } the last result read, kept until the next replaces it
@@ -215,7 +222,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   function persist() {
     if (!store) return;
     const c = state.choice, r = state.race;
-    try { store.setItem(STORE_KEY, JSON.stringify({ car: c.car || pick.car, skin: c.skin || pick.skin, track: c.track || pick.track, layout: c.track ? c.layout : pick.layout, ...r, fx: state.fx, world: state.world, sound: state.sound })); } catch (e) { /* a blocked store: the session keeps it */ }
+    try { store.setItem(STORE_KEY, JSON.stringify({ car: c.car || pick.car, skin: c.skin || pick.skin, track: c.track || pick.track, layout: c.track ? c.layout : pick.layout, ...r, fx: state.fx, world: state.world, sound: state.sound, music: state.music })); } catch (e) { /* a blocked store: the session keeps it */ }
   }
   function set(patch, save = true) {
     state = { ...state, ...patch };
@@ -328,6 +335,34 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   function setWeather(id) { return WEATHERS.some((w) => w.id === id) ? set({ race: { ...state.race, weather: id } }) : state; }
   function setFx(on) { return set({ fx: !!on }); }
   function setSound(v) { return Number.isFinite(v) ? set({ sound: Math.min(1, Math.max(0, v)) }) : state; }
+  function setMusic(v) { return Number.isFinite(v) ? set({ music: Math.min(1, Math.max(0, v)) }) : state; }
+  // THE PLAYER'S OWN MUSIC. asked: each press outdates the one before it, so a stop pressed while the folder is being read holds
+  let asked = 0; const noTune = new Set();   // the songs that did not play since the last press of play
+  const tune = (patch) => set({ tunes: { ...state.tunes, ...patch } }, false);
+  function tookTunes(r, on) {
+    const files = r && Array.isArray(r.files) ? r.files.filter((f) => typeof f === 'string' && f) : [], was = state.tunes, had = was.files[was.at], at = files.indexOf(had), folder = r ? str(r.folder) : null;
+    for (const s of (r && Array.isArray(r.skipped) ? r.skipped : [])) console.warn(`the hub's music: ${s.name} is left out: ${s.why}`);
+    const why = (r && str(r.why)) || (folder && !files.length ? 'there is no music in this folder that can be played' : null), go = on && files.length > 0;
+    return tune({ status: 'ready', folder, base: (r && str(r.base)) || '', files, why, on: go, at: Math.max(0, at), turn: go && !(was.on && at >= 0) ? was.turn + 1 : was.turn });
+  }
+  async function lookTunes(cmd, then) {
+    const n = ++asked, was = state.tunes.status; tune({ status: 'reading' });
+    let r; try { r = await invoke(cmd); } catch (e) { return n === asked ? tune({ status: 'failed', why: (e && e.message) || String(e), on: false }) : state; }
+    if (n !== asked) return state;
+    if (r === null && cmd === 'music_pick') return tune({ status: was === 'reading' ? 'unread' : was });   // the dialog closed with nothing picked
+    return then(r);
+  }
+  const readTunes = () => { const on = state.tunes.on; return lookTunes('music_folder', (r) => tookTunes(r, on)); };
+  const pickTunes = () => lookTunes('music_pick', (r) => { noTune.clear(); tune({ files: [], at: 0, on: false }); return tookTunes(r, false); });
+  const playTunes = () => { if (state.tunes.on) return Promise.resolve(state); noTune.clear(); return lookTunes('music_folder', (r) => tookTunes(r, true)); };
+  function stopTunes() { asked++; const t = state.tunes; return tune({ on: false, status: t.status === 'reading' ? 'unread' : t.status }); }
+  function nextTune() { const t = state.tunes; if (!t.files.length) return state; let at = t.at; for (let k = 0; k < t.files.length; k++) { at = (at + 1) % t.files.length; if (!noTune.has(t.files[at])) break; } return tune({ at, turn: t.turn + 1 }); }
+  function tuneFailed(turn, why) {
+    const t = state.tunes; if (!t.on || turn !== t.turn) return state;
+    const name = t.files[t.at]; console.warn(`the hub's music: ${name} is skipped: ${why}`); noTune.add(name);
+    return t.files.every((f) => noTune.has(f)) ? tune({ on: false, why: 'none of the music in this folder could be played' }) : nextTune();
+  }
+  const song = () => { const t = state.tunes, name = t.files[t.at]; return t.on && name ? { name, url: t.base + encodeURIComponent(name), turn: t.turn } : null; };
   function setWorld(id) { return isBuilt(id) ? set({ world: id }) : state; }
   const worlds = () => WORLDS.map((w) => ({ ...w, built: isBuilt(w.id) }));
   async function setCmPath(path) {
@@ -370,7 +405,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
     if (!base) return state.launch;
     if (over != null && (typeof over !== 'object' || Array.isArray(over))) throw new Error('HOME_DRIVE: drive(over) takes an object of RaceSpec fields');
     const s = over ? { ...base, ...over } : base;
-    set({ launch: { status: 'starting', error: null, handedAt: null, spec: s } }, false);
+    asked++; set({ launch: { status: 'starting', error: null, handedAt: null, spec: s }, tunes: { ...state.tunes, on: false } }, false);   // a race: no music goes on behind it, nor comes back after it by itself
     let r;
     try { r = await invoke('launch_race', { spec: s }); } catch (e) { set({ launch: { status: 'error', error: errorOf(e), handedAt: null, spec: s } }, false); return state.launch; }
     if (r && r.ok === true) { set({ launch: { status: 'waiting', error: null, handedAt: now(), spec: s } }, false); return state.launch; }
@@ -460,7 +495,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   return {
     get state() { return state; },
     subscribe(fn) { if (typeof fn !== 'function') throw new Error('HOME_SUBSCRIBE: needs a function'); subs.add(fn); return () => subs.delete(fn); },
-    scan, media, selectCar, stepCar, selectSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx, setSound, setWorld, worlds,
+    scan, media, selectCar, stepCar, selectSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx, setSound, setMusic, readTunes, pickTunes, playTunes, stopTunes, nextTune, tuneFailed, song, setWorld, worlds,
     blocked, spec, drive, poll, stopWaiting, setCmPath, welcomed, carView, trackView, trackLabel, grid, image, imageError, preferShownTrack,
     car: () => car(), track: () => track(), layout, aiMax,
     findCar: (id) => car(id), carEntry: (id = state.choice.car) => entryOf(id), shownVariant,

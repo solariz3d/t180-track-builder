@@ -145,4 +145,4 @@ test('every rib has its columns under it, all the way round', () => each((S, n) 
 
 test('a count that is not a whole number of cars is refused by name', () => { for (const bad of [0, -1, 2.5, NaN, undefined, '7']) assert.throws(() => Z.hubSizes(bad), /number of cars/); });
 
-test('each of the three parts exports build', async () => { for (const p of ['shell', 'roof', 'roads']) assert.equal(typeof (await import(`../home/world/hub/${p}.js`)).build, 'function', p); });
+test('each of the parts exports build', async () => { for (const p of ['shell', 'roof', 'roads', 'speakers']) assert.equal(typeof (await import(`../home/world/hub/${p}.js`)).build, 'function', p); });

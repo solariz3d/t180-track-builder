@@ -34,6 +34,7 @@ mod cm_wait;
 mod stats;
 mod settings;
 mod world;
+mod music;
 mod replays;
 mod profiles;
 
@@ -963,6 +964,7 @@ fn see_it_in_assetto(app: tauri::AppHandle, track: String, layout: String) -> Re
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .register_asynchronous_uri_scheme_protocol(music::SCHEME, |ctx, q, done| music::serve(ctx.app_handle().clone(), q, done))   // the player's own songs, by the piece
         .manage(Staged::default())   // the slot a long export's body is staged in (stage_files)
         // The window is created hidden (tauri.conf.json "visible": false) and the page shows it once it has painted (app/titlebar.js revealWindow).
         // If the page never runs at all, the window is shown here after a few seconds, so a broken page is never an invisible app
@@ -989,6 +991,7 @@ pub fn run() {
             stats::home_stats,
             settings::settings_read, settings::settings_write, settings::settings_cm_values, settings::settings_open_cm,
             world::world_car, world::world_read,
+            music::music_folder, music::music_pick,
             replays::replays_list, replays::replay_play, replays::replay_keep, replays::replay_rename, replays::replay_delete, replays::replay_show, profiles::profiles_list, profiles::profiles_save, profiles::profiles_load
         ])
         .build(tauri::generate_context!())
