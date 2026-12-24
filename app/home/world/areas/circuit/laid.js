@@ -10,16 +10,24 @@ import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { noise } from '../../hub/noise.js';
 import { KERB } from './ribbon.js';
-const { Fn, float, vec3, attribute, positionWorld, positionLocal, normalWorld, cameraPosition, modelWorldMatrix, vec4, normalize, length, smoothstep, mix, exp, floor, fract, hash, fwidth, sin, select, step } = TSL;
+const { Fn, float, vec3, attribute, positionWorld, positionLocal, normalWorld, cameraPosition, modelWorldMatrix, vec4, normalize, length, smoothstep, mix, exp, floor, fract, hash, fwidth, sin, select, step, dot, sign, sqrt } = TSL;
 
 let once = null;
 export const laid = () => (once ||= new Promise((done, fail) => { const w = new Worker(new URL('./lay_worker.js', import.meta.url), { type: 'module' }); w.onmessage = (e) => { w.terminate(); done(e.data); }; w.onerror = (e) => { w.terminate(); once = null; fail(new Error(`the race circuit's tar was not worked out: ${e.message || 'its worker did not start'}`)); }; }));
 
 const LINE = { from: 0.1, wide: 0.15 };   // m: the white line, from the tar's edge inward
+const THIN = 0.0013;   // of its distance: no thinner than this does the strip stand to the eye, a pixel and a half of a screen 1080 high
 export function tarOf(kit, S = null) {
   const m = new THREE.MeshBasicNodeMaterial(), { light } = kit; m.name = 'circuit-tar'; m.setupEnvironment = () => null;
-  // from afar it is lifted a little toward the eye, as the hub's roads are: the land out there is drawn in fewer points and would come through it. Close by it lies where it lies
-  m.positionNode = positionLocal.add(vec3(0, length(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz.sub(cameraPosition)).sub(60).max(0).mul(0.0006), 0));
+  // from afar it is lifted a little toward the eye, as the hub's roads are: the land out there is drawn in fewer points and would come through it. Close by it lies where it lies.
+  // And from afar, where it runs across the view and is seen nearly edge on, twelve metres of tar are thinner than a pixel and come out as a broken line or as none. Its far side is then raised, by what
+  // keeps the strip THIN of its distance thick to the eye and no more: the kerb and the verge on that side go up with it. Nothing moves within 150 m, nor where it runs away from the eye, nor seen from above
+  m.positionNode = Fn(() => {
+    const to = cameraPosition.sub(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz), d = length(to), A = attribute('aLap', 'vec4'), across = dot(attribute('aSide', 'vec2'), to.xz.div(length(to.xz).max(0.001)));   // across: 1 where its right edge is the nearer one
+    const down = to.y.div(d).clamp(0, 0.95), seen = A.z.mul(2).mul(across.abs()).mul(down), far = A.x.div(A.z).mul(sign(across)).negate().clamp(0, 1);   // seen: how thick the tar stands to the eye, m; far: 1 at its far edge and beyond, 0 from its middle to the near one
+    const raise = d.mul(THIN).sub(seen).max(0).div(sqrt(float(1).sub(down.mul(down)))).mul(smoothstep(0.15, 0.5, across.abs())).mul(smoothstep(150, 400, d)).mul(far);
+    return positionLocal.add(vec3(0, d.sub(60).max(0).mul(0.0006).add(raise), 0));
+  })();
   m.colorNode = Fn(() => {
     const P = positionWorld, N = normalize(normalWorld), A = attribute('aLap', 'vec4'), W = attribute('aWear', 'vec4'), v = A.x, s = A.y, half = A.z, near = smoothstep(30, 4, length(P.sub(cameraPosition))), wide = fwidth(v).max(0.004);
     const off = v.sub(A.w), broad = noise(vec3(P.x.mul(0.17), P.z.mul(0.17), 3)), grain = noise(vec3(P.x.mul(46), P.z.mul(46), 5)).mul(near), drawn = noise(vec3(v.mul(1.9), s.mul(0.035), 9));   // drawn: long and thin, the way the cars go
@@ -38,6 +46,9 @@ export function tarOf(kit, S = null) {
   return m;
 }
 export function meshOf(piece, material) {
-  const g = new THREE.BufferGeometry(); for (const [name, a, n] of [['position', piece.pos, 3], ['normal', piece.nor, 3], ['aLap', piece.lap, 4], ['aWear', piece.wear, 4]]) g.setAttribute(name, new THREE.BufferAttribute(a, n));
+  // which way is across, for every point of a row: ribbon.js lays nine points a row, the tar's own two edges its fourth and its sixth
+  const rows = piece.pos.length / 27, side = new Float32Array(rows * 18); if (!Number.isInteger(rows)) throw new Error('the race circuit\'s tar: a piece is not laid in rows of nine points');
+  for (let i = 0; i < rows; i++) { const o = i * 27, x = piece.pos[o + 15] - piece.pos[o + 9], z = piece.pos[o + 17] - piece.pos[o + 11], l = Math.hypot(x, z) || 1; for (let q = 0; q < 9; q++) side.set([x / l, z / l], (i * 9 + q) * 2); }
+  const g = new THREE.BufferGeometry(); for (const [name, a, n] of [['position', piece.pos, 3], ['normal', piece.nor, 3], ['aLap', piece.lap, 4], ['aWear', piece.wear, 4], ['aSide', side, 2]]) g.setAttribute(name, new THREE.BufferAttribute(a, n));
   g.setIndex(new THREE.BufferAttribute(piece.index, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(...piece.middle), piece.radius); const m = new THREE.Mesh(g, material); m.name = `circuit-tar-${Math.round(piece.from)}`; m.userData.noShadow = true; return m;
 }

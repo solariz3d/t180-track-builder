@@ -37,6 +37,14 @@ All notable changes to this project are recorded here. The format follows
   banked up outside the corners that lean, and level ground for the pits. The hairpins are one round bend each; laid as two corners they went straight in the middle.
 - The race circuit is a race track: 12.4 km of smooth dark tar in one strip, over its own bridge as well, with white edges, the black line the cars have driven, streaks where they
   brake, and red and cream kerbs. It is no row of the road network, so no lamps, posts or old cracks come with it. The land is 15.4 km across instead of 12.8. `tools/land/south.cjs`, `tools/hub-land.cjs`, `app/home/world/outside/rivergate.js`.
+- Beside the race circuit's tar stands what a circuit has: guardrail on both sides that stops only in the pits and on the bridge, beds of gravel in the deep run-offs, red and cream
+  tyre packs where a car that went straight on would still meet the wall fast, braking boards counted back from every hard stop, a marshal post about every 240 m, and a service
+  road behind the wall. Where each stands is worked out from the line and the land as they are (`areas/circuit/edge.js`), so a bend that is moved takes its edge with it. All of it
+  is copies of a few shapes; the gravel and the service road are put away beyond 2.6 km and the copies sooner (a rail is under a pixel from 1.6 km), so the hub draws none of it.
+- From a rim road the race circuit's tar is one line and no longer a broken one. Seen nearly edge on from two kilometres, twelve metres of tar stood thinner than a pixel and were
+  drawn in pieces or not at all; it was never under the land. Where it runs across the view its far edge is now raised just enough to keep the strip a pixel and a half thick,
+  kerb and verge with it. Nothing moves within 150 m of the eye, where the tar runs away from the eye, or seen from above.
+- The timing tower's board shows laps of about four minutes, which is what a quick GT car needs for 12.4 km; it showed 1:35.
 - **A bridge throws a shadow,** on the ground and the water by it and through its arches, and it is dim under its deck. Bridges stood on the river as if pasted there: the
   land's own shadow is kept on a 10 m grid, too coarse for one. `app/home/world/roadside/bridgeshade.js`.
 - **The street lamps' light on the ground is worked out by distance and angle.** It stopped at a level line across the rock, and showed a straight edge half way between two

@@ -172,7 +172,7 @@ function finish(w) { const half = L.TRACK.half - 0.2, D = L.LINE.deep, cols = 32
 // ---- the timing tower ----
 const BOARD = { y0: 8.6, y1: 20.8, half: 5.35 }, DECK = 21.4, DRUM = [23.6, 29.4], R = 4.1, spreadAt = (y) => 4.6 - 1.5 * y / DECK;
 // place, the car's number, its best lap
-const TIMES = [[12, '1:35.204'], [7, '1:35.371'], [31, '1:35.590'], [4, '1:35.948'], [22, '1:36.127'], [58, '1:36.402'], [9, '1:36.815'], [16, '1:37.063']];
+const TIMES = [[12, '3:58.204'], [7, '3:58.371'], [31, '3:58.590'], [4, '3:58.948'], [22, '3:59.127'], [58, '3:59.402'], [9, '3:59.815'], [16, '4:00.063']];   // a quick GT car round 12.4 km
 // one face of the board, read from +z of its own frame: black sheet on a steel frame, a heading in white paint, eight rows of lamps
 function board() { const w = new Works(), B = BOARD, high = B.y1 - B.y0; w.box('dark', 2 * B.half, high, 0.22, 0, B.y0, 0); w.box('blackgloss', 2 * B.half - 0.5, high - 1.75, 0.04, 0, B.y0 + 0.25, 0.12); w.box('teal', 2 * B.half, 1.3, 0.06, 0, B.y1 - 1.3, 0.13);
   w.brush('white', 'LAP TIMES', 0.8, 0, B.y1 - 1.05, 0.17, { t: 0.14 }); for (const y of [B.y0, B.y1 - 0.12]) w.box('ochre', 2 * B.half + 0.1, 0.12, 0.3, 0, y, 0.02);

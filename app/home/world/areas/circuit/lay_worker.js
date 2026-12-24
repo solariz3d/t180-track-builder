@@ -6,5 +6,5 @@ import { wearOf, lengths } from './ribbon.js';
 
 (async () => {
   const Q = layCircuit(layRoad), pieces = lengths(Q, await wearOf(Q)).map((l) => ({ ...l, index: Uint16Array.from(l.index) }));
-  postMessage({ pieces, lap: { p: Q.p, y: Q.y, s: Q.s, w: Q.w, deck: Q.deck, pits: Q.pits } }, pieces.flatMap((l) => [l.pos.buffer, l.nor.buffer, l.lap.buffer, l.wear.buffer, l.index.buffer]));
+  postMessage({ pieces, lap: { p: Q.p, y: Q.y, s: Q.s, w: Q.w, deck: Q.deck, pits: Q.pits, lean: Q.lean, bend: Q.bend, crown: Q.crown, crest: Q.crest } }, pieces.flatMap((l) => [l.pos.buffer, l.nor.buffer, l.lap.buffer, l.wear.buffer, l.index.buffer]));
 })();
