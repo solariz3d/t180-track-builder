@@ -1,9 +1,11 @@
 // app/home/world/sound/sources.js: THE HUB AS A ROOM FOR SOUND. Whatever sounds in it has a place; the listener walks and turns, and the thing stays where it stands.
 //
-//   makeSoundscape(ctx, S, { placeAt, echo })  -> { out, add(source), listen(listener), quiet(on), volume(v), echoed(on), dispose() }
+//   makeSoundscape(ctx, S, { placeAt, echo, hides })  -> { out, hall, add(source), listen(listener), quiet(on), volume(v), echoed(on), dispose() }
 //     S         hubSizes(N): where the concrete is
 //     placeAt   places.js; echo: a node that takes one channel and gives two, told the place by echo.port.postMessage (echo.js, 'hub-echo')
-//     source    { at: [x, y, z], forward: [x, y, z] | null, out: AudioNode, reach = 4, box = false }   reach: m inside which it is not louder; box: a loudspeaker's own limits
+//     hides     (a, b, S) -> 0..1, how much concrete stands between two points; `blocked`, unless another is given. hall: the way into the echo, for what is to be in it once
+//     source    { at: [x, y, z], forward: [x, y, z] | null, out: AudioNode, reach = 4, box = false, share = 0.5, early = null }   reach: m inside which it is not louder; box: a loudspeaker's
+//               own limits; share: how much of it the echo gets; early: [s, s], the waits of its two bounces held fixed (a tune's: one that changes as one walks is a swirl)
 //     add       -> { move(at, forward), remove() }
 //     listener  { at, forward }
 //   reachOf(d, reach), side(at, forward, to), blocked(a, b, S), earsOf(at, me)    the sums, no sound: hub-sound-sources.test.js
@@ -39,7 +41,7 @@ export function earsOf(at, me) {
   return { right, ahead, ears: [-1, 1].map((e) => { const off = Math.max(0, -e * right); return { late: LATE - e * way / 2, gain: 1 - 0.55 * off, hz: 18000 * Math.pow(0.16, off) * back }; }) };
 }
 
-export function makeSoundscape(ctx, S, { placeAt, echo }) {
+export function makeSoundscape(ctx, S, { placeAt, echo, hides = blocked }) {
   const out = ctx.createGain(), hush = ctx.createGain(), dry = ctx.createGain(), send = ctx.createGain(), wet = ctx.createGain(), top = ctx.createDynamicsCompressor(), list = new Set();
   send.channelCount = 1; send.channelCountMode = 'explicit'; send.channelInterpretation = 'speakers';
   top.threshold.value = -4; top.knee.value = 3; top.ratio.value = 16; top.attack.value = 0.003; top.release.value = 0.12;   // the last guard, not a tone
@@ -50,27 +52,27 @@ export function makeSoundscape(ctx, S, { placeAt, echo }) {
   const put = (p, at, t, tc) => { glide(p.positionX, at[0], t, tc); glide(p.positionY, at[1], t, tc); glide(p.positionZ, at[2], t, tc); };
 
   // where each way of a source ends up for the listener as they stand
-  const aim = (s, t, tc) => { const { at, forward } = s, d = Math.hypot(at[0] - me.at[0], at[1] - me.at[1], at[2] - me.at[2]), wall = blocked(at, me.at, S), front = side(at, forward, me.at);
+  const aim = (s, t, tc) => { const { at, forward } = s, d = Math.hypot(at[0] - me.at[0], at[1] - me.at[1], at[2] - me.at[2]), wall = hides(at, me.at, S), front = side(at, forward, me.at);
     glide(s.level.gain, reachOf(d, s.reach) * (0.4 + 0.6 * front) * (1 - 0.8 * wall), t, tc);
     earsOf(at, me).ears.forEach((e, i) => { const h = s.heads[i]; glide(h.wait.delayTime, e.late, t, tc); glide(h.gain.gain, e.gain, t, tc); glide(h.dull.frequency, e.hz, t, tc); });
     glide(s.dull.frequency, Math.exp(Math.log(OPEN_HZ) + (Math.log(SHUT_HZ) - Math.log(OPEN_HZ)) * wall) * (0.3 + 0.7 * front), t, tc);
     // the floor's and the slab's bounce: the source seen in the mirror of each. Only where both stand in the same storey
     const inRoom = Math.hypot(me.at[0], me.at[2]) < S.edge && Math.hypot(at[0], at[2]) < S.edge && me.at[1] < S.ceil && at[1] < S.ceil;
     for (const e of s.early) { const m = [at[0], 2 * e.plane - at[1], at[2]], D = Math.hypot(m[0] - me.at[0], m[1] - me.at[1], m[2] - me.at[2]);
-      glide(e.gain.gain, (e.always || inRoom ? 1 : 0) * 0.5 * reachOf(D, s.reach) * (1 - wall), t, tc); glide(e.delay.delayTime, clamp((D - d) / C, 0, 0.09), t, tc < GLIDE ? tc : 0.06); put(e.pan, m, t, tc); } };
+      glide(e.gain.gain, (e.always || inRoom ? 1 : 0) * 0.5 * reachOf(D, s.reach) * (1 - wall), t, tc); if (e.late === null) glide(e.delay.delayTime, clamp((D - d) / C, 0, 0.09), t, tc < GLIDE ? tc : 0.06); put(e.pan, m, t, tc); } };
   const ears = (t, tc) => { if (L.positionX) { glide(L.positionX, me.at[0], t, tc); glide(L.positionY, me.at[1], t, tc); glide(L.positionZ, me.at[2], t, tc); glide(L.forwardX, me.forward[0], t, tc); glide(L.forwardY, me.forward[1], t, tc); glide(L.forwardZ, me.forward[2], t, tc); }
     else { L.setPosition(...me.at); L.setOrientation(...me.forward, 0, 1, 0); } };
   const tellRoom = (t, force) => { if (!force && t - toldAt < 0.05) return; const p = placeAt(me.at, S), key = JSON.stringify(p); toldAt = t; if (key === told) return; told = key; echo.port.postMessage(p); };
 
-  const add = ({ at, forward = null, out: from, reach = 4, box = false }) => {
+  const add = ({ at, forward = null, out: from, reach = 4, box = false, share = 0.5, early = null }) => {
     if (!at || !at.every(Number.isFinite)) throw new Error('soundscape: a source needs a place');
     const s = { at: [...at], forward: forward && [...forward], reach, level: ctx.createGain(), dull: node('lowpass', (n) => { n.Q.value = 0.5; }), pan: ctx.createChannelMerger(2), into: ctx.createGain(), send: ctx.createGain(), made: [] };
-    s.level.gain.value = 0; s.send.gain.value = 0.5; s.into.channelCount = 1; s.into.channelCountMode = 'explicit'; let head = s.into;
+    s.level.gain.value = 0; s.send.gain.value = share; s.into.channelCount = 1; s.into.channelCountMode = 'explicit'; let head = s.into;
     if (box) { const lo = node('highpass', (n) => { n.frequency.value = 65; n.Q.value = 0.7; }), hi = node('lowpass', (n) => { n.frequency.value = 13000; n.Q.value = 0.6; }); s.into.connect(lo); lo.connect(hi); head = hi; s.made.push(lo, hi); }
     from.connect(s.into); head.connect(s.dull); s.dull.connect(s.level);
     s.heads = [0, 1].map((i) => { const h = { wait: ctx.createDelay(0.01), gain: ctx.createGain(), dull: node('lowpass', (n) => { n.frequency.value = 18000; n.Q.value = 0.4; }) }; h.wait.delayTime.value = LATE; s.level.connect(h.wait); h.wait.connect(h.dull); h.dull.connect(h.gain); h.gain.connect(s.pan, 0, i); s.made.push(h.wait, h.gain, h.dull); return h; });
     s.pan.connect(dry); head.connect(s.send); s.send.connect(send);
-    s.early = [{ plane: S.floor, always: false }, { plane: S.ceil, always: false }].map((e) => { const n = { ...e, delay: ctx.createDelay(0.1), gain: ctx.createGain(), tone: node('lowpass', (f) => { f.frequency.value = 6000; f.Q.value = 0.5; }), pan: panner('equalpower') }; n.gain.gain.value = 0;
+    s.early = [{ plane: S.floor, always: false }, { plane: S.ceil, always: false }].map((e, i) => { const n = { ...e, late: early ? early[i] : null, delay: ctx.createDelay(0.1), gain: ctx.createGain(), tone: node('lowpass', (f) => { f.frequency.value = 6000; f.Q.value = 0.5; }), pan: panner('equalpower') }; n.gain.gain.value = 0; if (n.late !== null) n.delay.delayTime.value = n.late;
       head.connect(n.delay); n.delay.connect(n.tone); n.tone.connect(n.gain); n.gain.connect(n.pan); n.pan.connect(dry); return n; });
     list.add(s); aim(s, ctx.currentTime, GLIDE);
     return { move: (p, f = s.forward) => { s.at = [...p]; s.forward = f && [...f]; aim(s, ctx.currentTime, GLIDE); },
@@ -86,5 +88,5 @@ export function makeSoundscape(ctx, S, { placeAt, echo }) {
   const quiet = (on) => glide(hush.gain, on ? 0 : 1, ctx.currentTime, 0.03);   // 0.1 s to nothing, on the sound's own clock: no frame of the picture is needed
   const volume = (v) => { if (!(v >= 0 && v <= 1)) throw new Error(`soundscape: a volume is 0 to 1 (${v})`); vol = v; glide(out.gain, vol * vol, ctx.currentTime, 0.03); };
   const echoed = (on) => glide(wet.gain, on ? 1 : 0, ctx.currentTime, 0.05);
-  return { out, add, listen, quiet, volume, echoed, dispose: () => { echo.port.postMessage(null); for (const s of [...list]) { list.delete(s); for (const n of [s.into, ...s.made, s.dull, s.level, s.pan, s.send, ...s.early.flatMap((e) => [e.delay, e.tone, e.gain, e.pan])]) n.disconnect(); } for (const n of [send, echo, wet, dry, hush, top, out]) n.disconnect(); } };
+  return { out, hall: send, add, listen, quiet, volume, echoed, dispose: () => { echo.port.postMessage(null); for (const s of [...list]) { list.delete(s); for (const n of [s.into, ...s.made, s.dull, s.level, s.pan, s.send, ...s.early.flatMap((e) => [e.delay, e.tone, e.gain, e.pan])]) n.disconnect(); } for (const n of [send, echo, wet, dry, hush, top, out]) n.disconnect(); } };
 }

@@ -17,6 +17,7 @@
 // against the walls, a pillar's opening head, bushes and vines, and every tree whose place is drawn by lot (garden.js).
 import { TAU, wrap, BAY } from '../hub/sizes.js';
 import { roofPlan, WALL_H as BED_H, inArc } from '../hub/roof_plan.js';
+import { speakerSpots, CAB } from '../hub/speakers_plan.js';
 import { roadShape, FALL, LIE, SLAB, KERB_H, FLUSH, WALL_H, RAIL_UP } from '../hub/roads_shape.js';
 import { R as DECK_R, H as DECK_H, frameAt, toWorld, CAM_LOCAL } from '../ringlayout.js';
 
@@ -128,6 +129,7 @@ export function hubSolids(S, { road = roadShape(S) } = {}) {
     for (const s of [-1, 1]) { const d = Math.atan2(s * BAY.bladeSide, -BAY.bladeIn), q = Math.hypot(BAY.bladeIn, BAY.bladeSide) + K.mast.back, a = phi + d; box('mast', x + q * Math.cos(a), z + q * Math.sin(a), K.mast.half, K.mast.wide, a, DOWN, ceil); } }
   for (const q of S.columns) box('column', q.x, q.z, K.column, K.column, q.a, DOWN, ceil);
   for (const q of planterRows(S)) ring('planter', q.R - K.planter.half, q.R + K.planter.half, DOWN, K.planter.h - 0.02, q.a - q.hl / q.R, 2 * q.hl / q.R);   // between its wall's top and its soil, 5 cm down
+  for (const q of speakerSpots(S)) { out1('speaker', q.r, q.a, CAB.deep, CAB.half, DOWN, CAB.h, { stand: false }); out1('speaker foot', q.r, q.a, CAB.deep + CAB.foot.out, CAB.half + CAB.foot.out, DOWN, CAB.foot.h, { stand: false }); }
   { const F = K.frame, r0 = openR + F.from, r1 = edge - F.to; for (const q of S.ribs) { const on = q.on.length > 0; out1('rib', (r0 + r1) / 2, q.a, (r1 - r0) / 2, on ? K.rib.half : K.rib.lessHalf, on ? K.rib.y : K.rib.lessY, ceil); }
     ring('opening lip', openR, openR + F.lip, F.lipY, deckY); ring('edge beam', edge - F.beam[0], edge + F.beam[1], F.beamY, ceil);
     const well = S.columns.find((q) => q.ring === 'well'), [y, w, low, wide] = K.hoops, [cars, inner, outer] = K.hoopAt.map((d) => rr + d), hoop = (r, y0, half) => ring('hoop', r - half, r + half, y0, ceil);

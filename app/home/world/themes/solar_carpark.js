@@ -4,6 +4,7 @@
 //   roads.js      the path in, the loop, the spiral                                     garden.js  planters, trees, leaves, vines
 //   floor.js      the floor                                                             bays.js    the fixtures round each car
 //   materials.js  concrete, steel, soil and the rest, under plain names                 sun.js     the one sun by the clock, its shadow, the air, the light on a surface
+//   speakers.js   the speakers by the wall
 // THE RING'S WORKINGS ARE og.js's, by import: og.build makes the turntables, the fixtures, the one bay light set, the glide and the SSR post, and this world
 // is built round it; og still switches the bays' lights. All made in code (no downloaded model, picture or texture).
 // THE PAINT REFLECTS THE ROOM: its environment is one capture of this room from inside, taken at the open; its share follows the day.
@@ -19,6 +20,7 @@ import { hubSizes } from '../hub/sizes.js';
 import * as shell from '../hub/shell.js';
 import * as roof from '../hub/roof.js';
 import * as roads from '../hub/roads.js';
+import * as speakers from '../hub/speakers.js';
 import { createSun } from '../hub/sun.js';
 import { createMaterials } from '../hub/materials.js';
 import * as garden from '../hub/garden.js';
@@ -58,7 +60,7 @@ export async function build(ctx) {
   ctx.cleanup(() => scan.dispose()); mats.scan = { concrete: scan.at };
 
   // ---- the building ----
-  for (const [name, part] of Object.entries({ shell, roof, roads })) { const p = parts[name] = part.build(ctx, S, mats); scene.add(p.group); ctx.cleanup(() => { p.group.removeFromParent(); p.dispose(); }); }
+  for (const [name, part] of Object.entries({ shell, roof, roads, speakers })) { const p = parts[name] = part.build(ctx, S, mats); scene.add(p.group); ctx.cleanup(() => { p.group.removeFromParent(); p.dispose(); }); }
   const rigL = dressBays(ctx, S, mats, room, w);   // og's bay lights, in this room's colours
   layFloor(ctx, S, mats, rigL);
   const green = parts.garden = garden.build(ctx, S, mats, [...parts.shell.troughs, ...parts.roof.troughs]); scene.add(green.group); ctx.cleanup(() => { green.group.removeFromParent(); green.dispose(); });

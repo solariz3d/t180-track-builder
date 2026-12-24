@@ -110,7 +110,24 @@ function mount(el, { invoke, home, drive } = {}) {
         h('label', { class: 'ck' }, h('input', { type: 'checkbox', checked: fx, disabled: !home, onchange: (e) => home && home.setFx(e.target.checked) }), ' start lights, wipes, sweeps and the tach')),
       h('div', { class: 'picker hs-row' }, h('span', { id: 'hs-sound-label' }, 'Sound'),
         h('label', { class: 'ck' }, h('input', { type: 'range', min: 0, max: 100, step: 1, value: Math.round(100 * (home && home.state ? home.state.sound : 0)), disabled: !home, 'aria-labelledby': 'hs-sound-label', 'data-k': 'sound', oninput: (e) => home && home.setSound(Number(e.target.value) / 100) }), ' the cars you start in the hub')),
+      musicRow(),
       h('p', { class: 'dim' }, 'The hub and the builder wear the same theme, chosen here or in the builder\'s Settings ▸ Theme. Until one is chosen, the hub wears Hub and the builder Sigil. Custom Shaders Patch stays in Content Manager.'));
+  }
+
+  // THE PLAYER'S OWN MUSIC, from the speakers in the hub (world/sound/music.js). The row keeps itself up to date, for a song may change while the page is open
+  let musicOff = null;
+  function musicRow() {
+    if (!home || typeof home.playTunes !== 'function') return null;
+    if (musicOff) musicOff();
+    const folder = h('span', { class: 'dim', 'data-k': 'music-folder' }), now = h('span', { class: 'dim', role: 'status', 'data-k': 'music-now' }), bare = (n) => String(n || '').replace(/\.[^.]+$/, '');
+    const pick = h('button', { 'data-k': 'music-pick', onclick: () => home.pickTunes() }, 'Choose folder…'), play = h('button', { 'data-k': 'music-play', onclick: () => (home.state.tunes.on ? home.stopTunes() : home.playTunes()) }), next = h('button', { 'data-k': 'music-next', onclick: () => home.nextTune() }, 'Next');
+    const tell = (st) => { const t = st.tunes, n = t.files.length;
+      folder.textContent = t.folder ? `${t.folder} · ${n} song${n === 1 ? '' : 's'}` : 'no folder chosen'; folder.title = t.folder || ''; play.textContent = t.on ? 'Stop' : 'Play'; play.disabled = !t.folder || t.status === 'reading'; next.disabled = !t.on || n < 2; pick.disabled = t.status === 'reading';
+      now.textContent = t.on ? `${bare(t.files[t.at])}, when you are in the hub` : t.why || ''; };
+    let last = null; tell(home.state); musicOff = home.subscribe((st) => { if (st.tunes !== last) { last = st.tunes; tell(st); } }); if (home.state.tunes.status === 'unread') home.readTunes();
+    return h('div', { class: 'picker hs-row' }, h('span', { id: 'hs-music-label' }, 'Your music'),
+      h('div', {}, h('label', { class: 'ck dim' }, h('input', { type: 'range', min: 0, max: 100, step: 1, value: Math.round(100 * home.state.music), 'aria-labelledby': 'hs-music-label', 'data-k': 'music', oninput: (e) => home.setMusic(Number(e.target.value) / 100) }), ' the speakers that stand in the hub'),
+        h('div', { class: 'hs-music' }, pick, ' ', play, ' ', next, ' ', folder), now));
   }
 
   // the assists profile: T-180's one assist set with his fuel usage and tyre wear, as CM's Assists preset

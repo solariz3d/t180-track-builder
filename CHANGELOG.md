@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **Your own music in the hub.** The hub was silent but for its cars. Speakers now stand round the hall and play the music in a folder you choose in Settings ▸ The hub ▸ Your music: louder as you
+  walk up to one, with the hall's echo round it, quieter under a revving engine, and off when you leave. The folder is only read, and nothing plays until you press Play. On foot, M plays and stops
+  and N goes to the next song. `app/home/world/sound/music.js`, `src-tauri/src/music.rs`.
 - **The hub's cars start and rev.** They stood silent. On foot beside a car, F starts it and switches it off, and R or the left mouse button held revs it, with the sound of your own installed car
   and the hub's echo round it. Settings ▸ The hub ▸ Sound sets how loud. `app/home/world/sound/`.
 - **The race circuit's Needle.** The lap had no part of its own to be remembered by. It now runs out over a natural stone arch to a free tower of rock, winds down it on a ledge, comes back in under

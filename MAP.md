@@ -210,6 +210,13 @@ file in both places.
   - `app/test/hub-sound-echo.test.js` the echo falls as the place says, with no step on the way.
   - `app/test/hub-sound-page.test.js` the page packs whole and is never written inside a checkout.
   - `app/test/hub-sound-sources.test.js` the engine's revs, its layers, and what of a source reaches the ear.
+- THE PLAYER'S OWN MUSIC IN THE HUB: from speakers that stand in the hall; nothing is opened until he presses Play.
+  - `src-tauri/src/music.rs` the player's own music folder: picked in the system's dialog, listed, and handed over by the piece at the `hubmusic` address (let through by `media-src` in `src-tauri/tauri.conf.json`); nothing outside it.
+  - `app/home/world/hub/speakers_plan.js` where the hub's speakers stand, for the drawing, the walk and the sound. Pure.
+  - `app/home/world/hub/speakers.js` draws them, three meshes for all.
+  - `app/home/world/sound/speakers.js` what the speakers make of a tune: the box, the dip under the revs, the hall's share, what the spiral and the slab hide.
+  - `app/home/world/sound/music.js` the player: one song streamed to all the speakers, and none once the player has left the hub. Which song is `app/home/controller.js` (`tunes`).
+  - `app/test/hub-sound-music.test.js` no music plays once the hub is left, whatever was on its way.
 - WHAT THE HUB HOLDS IN MEMORY: `app/home/world/cardpool.js`: three's small buffers side by side in shared pages, under the device's own calls (`poolSmall`); `W.memory()` says how many.
   - `app/home/world/letgo.js`: the page's copy of a shape or a picture let go once the card has it (`createLetGo` for the land's tiles, `createPicturesGo` for the cars' pictures); which shapes must not be, its header says.
   - `app/home/world/kit/reads.js`: a shape's numbers read straight from their arrays: `rowsOf(attribute)`, `bound(geometry)` (its box and sphere, the numbers three makes).

@@ -1,4 +1,4 @@
-/* hub-sound-page.cjs: one page to hear the hub's cars by, away from the hub: each different car of the player's own game that starts and revs, two speakers playing one track, and
+/* hub-sound-page.cjs: one page to hear the hub's cars by, away from the hub: each different car of the player's own game that starts and revs, the hub's speakers playing one track, and
  * a plan of the hub to walk about in. It opens from disk and is silent until its button is pressed.
  *
  *   node tools/hub-sound-page.cjs <game folder> <out folder> [cars in the hub, else 14]
@@ -9,7 +9,7 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const HOME = path.join(__dirname, '../app/home/world');
 
 // ---- the hub's files as one script: each in a room of its own, its exports handed to those that ask ----
-const FILES = ['hub/roof_plan.js', 'hub/sizes.js', 'sound/bank.js', 'sound/recipe.js', 'sound/places.js', 'sound/engine.js', 'sound/sources.js'];
+const FILES = ['hub/roof_plan.js', 'hub/sizes.js', 'hub/speakers_plan.js', 'sound/bank.js', 'sound/recipe.js', 'sound/places.js', 'sound/engine.js', 'sound/sources.js', 'sound/speakers.js'];
 function pack() {
   const out = ['const M = {};'];
   for (const f of FILES) { const names = []; let s = fs.readFileSync(path.join(HOME, f), 'utf8').replace(/\r\n/g, '\n');
