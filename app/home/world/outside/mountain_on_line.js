@@ -8,12 +8,12 @@
 //     grid      m: how fine the land has to be there: fine on the ledge, coarse on the shelf and the top
 const mix = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 //                 cut fall open flat grid
-const KIND = { shelf: [2.9, 5, 0, 0, 5], river: [3.4, 5, 1, 0, 1.25], top: [0.3, 3, 0, 0, 10] };
+const KIND = { shelf: [2.9, 1.2, 0, 0, 5], fin: [2.9, 5, 0, 0, 1.25], river: [3.4, 5, 1, 0, 1.25], top: [0.3, 3, 0, 0, 10] };
 export const REACHES = [1085, 2130];   // m along: where the rock opens over the river, and where the cliff's edge leaves the road and it goes on up through a draw to the top
 const FULL = 0.07, STEP = 1.5;
 // the wall over the river has fins and draws, and the road goes with them: [m along the drawn line, m out from it toward the river, m of height it gains there]
-const FINS = [[1085, 0, 0], [1138, -14, 0], [1190, -12, 0], [1240, -25, -0.4], [1330, 14, 0.4], [1430, -20, -0.4], [1515, -24, -0.2], [1595, -30, -0.3], [1695, 10, 0.4], [1780, -16, -0.4], [1850, -6, 0], [1905, -8, 0], [1985, 14, 0.3], [2060, -4, -0.2], [2130, 0, 0]];
-const BEHIND = [[1120, 1152], [1488, 1540], [1562, 1622], [1862, 1934]];   // m along the drawn line: here a fin stands far out, and the road goes behind it; its rock is left standing toward the river
+const FINS = [[1085, 0, 0], [1150, -3, 0], [1240, -25, -0.4], [1330, 14, 0.4], [1430, -20, -0.4], [1515, -24, -0.2], [1595, -30, -0.3], [1695, 10, 0.4], [1780, -16, -0.4], [1850, -6, 0], [1905, -8, 0], [1985, 14, 0.3], [2060, -4, -0.2], [2130, 0, 0]];
+const BEHIND = [[1488, 1540], [1562, 1622], [1862, 1934]];   // m along the drawn line: here a fin stands far out, and the road goes behind it; its rock is left standing toward the river
 // [x, z, height], some 48 m apart
 const WAY = [
   [-2106, -877, 253.3], [-2153, -885, 256.9], [-2201, -885, 260.5], [-2245, -902, 264.1], [-2291, -917, 267.7], [-2338, -924, 271.3], [-2383, -941, 274.9], [-2424, -965, 278.5],
@@ -50,7 +50,7 @@ export function onLine(host, { curve, even, runs }) {
   const heads = (a) => Math.atan2(a[5][1] - a[0][1], a[5][0] - a[0][0]), near0 = host.p.reduce((b, v, i) => (Math.hypot(v[0] - p[0][0], v[1] - p[0][1]) < Math.hypot(host.p[b][0] - p[0][0], host.p[b][1] - p[0][1]) ? i : b), 0), same = Math.cos(heads(p) - heads(host.p.slice(Math.min(near0, host.p.length - 6)))) > 0 ? 1 : -1, tilt = same * side(p[0])[2];   // the first road's bank, seen the way this one runs
   const with0 = p.slice(0, s.findIndex((d) => d > 18)).map((q) => { const [, h, lean, v] = side(q); return h + lean * Math.max(-6, Math.min(6, v)); }), k0 = with0.length - 1, falls = (with0[k0] - with0[k0 - 6]) / (s[k0] - s[k0 - 6]), beside = (i) => (i <= k0 ? with0[i] : with0[k0] + falls * (s[i] - s[k0]));
   let y = soft(soft(s.map(given), 40), 30); y = y.map((v, i) => mix(beside(i), v - LAG * (1 - ss(50, 1000, s[i])), ss(12, 70, s[i])) + swing(2)(drawn[i]));
-  const kindAt = (d) => (d < REACHES[0] || BEHIND.some(([a, b]) => d > a && d < b) ? 'shelf' : d < REACHES[1] ? 'river' : 'top'), kind = drawn.map(kindAt), of = (c, m = 20) => soft(kind.map((k) => KIND[k][c]), m);
+  const kindAt = (d) => (d < REACHES[0] ? 'shelf' : BEHIND.some(([a, b]) => d > a && d < b) ? 'fin' : d < REACHES[1] ? 'river' : 'top'), kind = drawn.map(kindAt), of = (c, m = 20) => soft(kind.map((k) => KIND[k][c]), m);
   const bend = soft(p.map((b, i) => { if (i < 6 || i > n - 7) return 0; const a = p[i - 6], c = p[i + 6], l1 = Math.hypot(b[0] - a[0], b[1] - a[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]); return Math.asin(Math.min(1, Math.max(-1, ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) / (l1 * l2)))) / ((l1 + l2) / 2); }), 6);
   const lean = soft(bend.map((b, i) => -Math.sign(b) * FULL * Math.min(1, Math.abs(b) * 45) * ss(20, 60, s[i])), 14).map((v, i) => mix(tilt, v, ss(14, 44, s[i])));
   const line = even(p, 4), all = { y, bend, lean, cut: of(0), fall: of(1), open: of(2), flat: of(3), wider: s.map(() => 0) }, L = s[n - 1], k = (i) => L * i / (line.length - 1);
