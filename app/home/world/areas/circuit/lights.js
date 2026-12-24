@@ -18,7 +18,7 @@ import { HEAD, POST } from './parts.js';
 import { needleOf } from '../circuit_needle/shape.js';
 
 const HARD = 18, HARDER = 25, HAIRPIN = 30, EARLY = 70, OUT = 34, APART = 38, LEDGE = { first: 14, each: 56 };   // m/s lost before a bend that gets lamps; and for one more, EARLY m before it; a bend this tight has one at its way out too, OUT m on; no two nearer along the lap, m; round the Needle one every so many m, each halfway between two of the lamps that light the tower
-const BACK = 1.3, DEEP = 16, ROCK = { reach: 14, up: 5.2, each: 55, least: 60 };   // m: a mast behind the wall; the most room before it, or its light falls short; how near rock counts, how high a lamp hangs on it, how far apart they hang, the least way between two walls
+const BACK = 1.3, DEEP = 16, ROCK = { reach: 14, over: 26, up: 5.2, each: 55, least: 60 };   // m: a mast behind the wall; the most room before it, or its light falls short; how near rock counts, and how near on the side across from it, which may lean back; how high a lamp hangs on it, how far apart they hang, the least way between two walls
 const MAST = { h: 10, reach: 36, k: 0.7 }, SMALL = { h: 2.1, reach: 9, k: 0.5 };   // h: at this distance, straight under it, the light is k
 const WARM = [1, 0.88, 0.70], BULB = [1, 0.70, 0.40], GREEN = [0.06, 1, 0.24], CELL = 6;
 const LAND = { step: 2.5, tile: 800, reach: 1300, wide: 34, sand: [0.45, 0.25, 0.145], rock: [0.2, 0.09, 0.05] }, SHEEN = 4;   // m; the colours the light falls on; how much more of it a driver gets back from tar than its dull colour says, for he sees it nearly edge on
@@ -32,7 +32,7 @@ export async function lampsOf(Q, E, at, rest = async () => {}) {
   const pits = (i) => (Q.pits || []).some(([a, b]) => Q.s[i] >= a && Q.s[i] <= b);
   // clear: no leg of the lap has its tar or its run-off there. Two legs more than 9 m apart in height do not share ground
   const clear = (x, z, i) => { for (let k = 0; k < n; k++) { if (Math.abs(Q.y[k] - Q.y[i]) > 9) continue; const dx = x - P[k][0], dz = z - P[k][1]; if (dx * dx + dz * dz > 4900 || Math.abs(dx * T[k][0] + dz * T[k][1]) > 3) continue; const lat = dz * T[k][0] - dx * T[k][1], r = E.room[lat > 0 ? 1 : 0][k]; if (Math.abs(lat) < half(k) + (fin(r) ? r + 0.8 : 1.2)) return false; } return true; };
-  const rock = (i, g) => { for (let d = 1; d <= ROCK.reach; d += 0.5) { const [x, z] = out(i, g * (half(i) + d)); if (at(x, z) > Q.y[i] + ROCK.up + 0.4) return d; } return NaN; };
+  const rock = (i, g, reach = ROCK.reach) => { for (let d = 1; d <= reach; d += 0.5) { const [x, z] = out(i, g * (half(i) + d)); if (at(x, z) > Q.y[i] + ROCK.up + 0.4) return d; } return NaN; };
 
   // THE PLACES that want light, the ones that matter most first
   const want = [], masts = [], brackets = [], lamps = [], put = [];
@@ -46,7 +46,7 @@ export async function lampsOf(Q, E, at, rest = async () => {}) {
   // round the Needle, all the way down: the tower takes the moon from the road there, and it is the part that is watched
   const needle = needleOf(Q); if (needle) for (let m = Q.s[needle.round] + LEDGE.first; m < Q.s[needle.low] - 60; m += LEDGE.each) want.push([0, walk(needle.round, m - Q.s[needle.round])]);
   // a way between two walls of rock
-  const cut = []; for (let i = 0; i < n; i++) { if (i % 128 === 0) await rest(); cut.push(!pits(i) && fin(rock(i, 1)) && fin(rock(i, -1))); }
+  const cut = []; for (let i = 0; i < n; i++) { if (i % 128 === 0) await rest(); cut.push(!pits(i) && ((fin(rock(i, 1)) && fin(rock(i, -1, ROCK.over))) || (fin(rock(i, -1)) && fin(rock(i, 1, ROCK.over))))); }
   for (let i = 0; i < n; i++) { if (!cut[i] || cut[I(i - 1)]) continue; let e = i; while (cut[I(e + 1)] && e - i < n) e++; const long = on(i, I(e)); if (long < ROCK.least) continue; const m = Math.max(1, Math.round(long / ROCK.each)); for (let q = 0; q < m; q++) want.push([1, walk(i, long * (q + 0.5) / m), true]); }
 
   want.sort((a, b) => a[0] - b[0]); let turn = 1;
