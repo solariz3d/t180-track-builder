@@ -7,7 +7,7 @@
 import { Works } from './hands.js';
 import * as L from './layout.js';
 
-const PI = Math.PI, P = L.PADDOCK, T = L.TRACK, U = L.TUNNEL, UA = U.x - U.w / 2 - 0.5, UB = U.x + U.w / 2 + 0.5;   // UA to UB: the tunnel's ramp with its two walls
+const PI = Math.PI, P = L.PADDOCK, T = L.TRACK, U = L.TUNNEL, UA = U.x - U.w / 2 - 0.5, UB = U.x + U.w / 2 + 0.5, G = L.WAYS;   // UA to UB: the tunnel's ramps with their two walls
 const rnd = (seed) => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 // a floor: a slab whose top is the level of the place
 const floor = (w, s, x0, x1, z0, z1, top = L.FLOOR, t = 0.4) => w.box(s, x1 - x0, t, z1 - z0, (x0 + x1) / 2, top - t, (z0 + z1) / 2);
@@ -25,7 +25,10 @@ const FLOORS = [
   ['tar', T.x0, T.x1, -21.5, L.VERGE.out],                                                // the front walk and the outer service road
   ['slab', L.PLAZA.x0, L.PLAZA.x1, L.WALK.z1, -21.5],                                     // under the stand and the walk behind it
   ['concrete', L.PLAZA.x0, L.PLAZA.x1, L.PLAZA.z1, L.WALK.z1],                            // the food row and the plaza
+  ['tar', UA, UB, L.PAD.z0, U.in],                                                        // the lorries' way in, down to the tunnel's ramp
+  ['tar', G.gate - G.half, G.gate + G.half, L.PAD.z0, G.lane[0]], ['tar', UB, G.x1, ...G.lane], ['tar', -G.court, G.court, G.lane[1], L.PLAZA.z1],   // the main gate's, the lane along the front, and where one is set down at the gate
 ];
+const RAMPS = [[UA, UB, U.in, U.low], [UA, UB, U.z0, U.z1]];
 const WHOLE = FLOORS.length;   // so many are whole floors; what follows is the paving's broken edge, which nobody sees from afar
 // where the paving ends it breaks up: lengths of old tar run out into the gravel, each as far as it has lasted, no kerb and no straight edge
 { const r = rnd(7); for (let x = P.x0; x < P.x1 - 1;) { const wd = Math.min(P.x1 - x, 9 + r() * 24), dp = r() < 0.3 ? 0 : 2 + r() * 15; if (dp) FLOORS.push(['tar', x, x + wd, P.paved, P.paved + dp]); x += wd; } }
@@ -34,21 +37,31 @@ const minus = (rects, [x0, x1, z0, z1]) => rects.flatMap(([a, b, c, d]) => (x1 <
   : [[a, b, c, Math.max(c, z0)], [a, b, Math.min(d, z1), d], [a, Math.max(a, x0), Math.max(c, z0), Math.min(d, z1)], [Math.min(b, x1), b, Math.max(c, z0), Math.min(d, z1)]].filter(([p, q, s, t]) => q - p > 1e-6 && t - s > 1e-6)));
 function ground(w, far) {
   // every floor's top is the one level, and no floor lies on another (two floors a few centimetres apart flicker from across the place). The pad's raked gravel is
-  // whatever of it the floors and the tunnel's ramp leave. From afar: the whole floors only, each as its upper face, and the ramp paved over
-  const A = L.PAD, floors = far ? [...FLOORS.slice(0, WHOLE), ['tar', UA, UB, U.z0, U.z1]] : FLOORS, bare = [...floors.map(([, ...r]) => r), [UA, UB, U.z0, U.z1]].reduce(minus, [[A.x0, A.x1, A.z0, A.z1]]);
+  // whatever of it the floors and the tunnel's two ramps leave. From afar: the whole floors only, each as its upper face, and the ramps paved over
+  const A = L.PAD, floors = far ? [...FLOORS.slice(0, WHOLE), ...RAMPS.map((r) => ['tar', ...r])] : FLOORS, bare = [...floors.map(([, ...r]) => r), ...RAMPS].reduce(minus, [[A.x0, A.x1, A.z0, A.z1]]);
   const lay = far ? (s, x0, x1, z0, z1) => w.face(s, [[x0, 0, z0], [x0, 0, z1], [x1, 0, z1], [x1, 0, z0]]) : (s, ...r) => floor(w, s, ...r);
   for (const r of bare) lay('gravel', ...r); for (const [s, ...r] of floors) if (s) lay(s, ...r);
   // the bank: from the pad's edge down into the land, one in five
   const out = 55, drop = 11, y = -0.04, c = [[A.x0, A.z0], [A.x1, A.z0], [A.x1, A.z1], [A.x0, A.z1]], o = [[A.x0 - out, A.z0 - out], [A.x1 + out, A.z0 - out], [A.x1 + out, A.z1 + out], [A.x0 - out, A.z1 + out]];
   for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; w.plate('gravel', [[c[i][0], y, c[i][1]], [c[j][0], y, c[j][1]], [o[j][0], y - drop, o[j][1]], [o[i][0], y - drop, o[i][1]]], 0.3); }
 }
-// the lorry tunnel's mouth: lorries reach the paddock under the track. An open ramp between two walls runs down from the paddock's road to a dark mouth under the
-// pit lane, with a bar over its top that tells a lorry its height. (The land has to be dug for it, layout.js TUNNEL: level ground fills the ramp.)
+// the tunnel: lorries, and whoever comes in by the lorry gate, reach the paddock under the track, and from there the pit lane and the track. On each side an open ramp between two walls, with a bar over
+// its top that tells a lorry its height; between the two mouths a concrete box 49 m long under the front walk, the track and the lane. (The land has to be dug for it, layout.js TUNNEL.)
 function tunnel(w) { const a = U.w / 2, top = 1.1; w.at(U.x, 0, 0, 0, () => {
-  w.plate('tar', [[-a, 0, U.z1], [a, 0, U.z1], [a, -U.deep, U.z0], [-a, -U.deep, U.z0]], 0.3);
-  for (const s of [-1, 1]) { w.side('slab', [[U.z0, -U.deep - 0.3], [U.z1, -0.3], [U.z1, top], [U.z0, top]], 0.5, s * (a + 0.25), 0, 0, { ry: -PI / 2 }); w.box('yellow', 0.52, 0.1, U.z1 - U.z0, s * (a + 0.25), top, (U.z0 + U.z1) / 2); }
-  w.box('slab', U.w + 1, top + U.deep - U.clear, 0.6, 0, U.clear - U.deep, U.z0 - 0.3); w.box('black', U.w, U.clear, 0.2, 0, -U.deep, U.z0 + 0.1);                  // the wall over the mouth, and the dark of it
-  for (const s of [-1, 1]) w.box('yellow', 0.3, 5.4, 0.3, s * (a + 0.9), 0, U.z1 + 3); w.box('yellow', U.w + 2.1, 0.5, 0.2, 0, 4.9, U.z1 + 3); w.brush('black', '4.5 M', 0.34, 0, 4.98, U.z1 + 3.11, { t: 0.06 }); }); }
+  for (const [foot, up, out] of [[U.z0, U.z1, 1], [U.low, U.in, -1]]) {   // each ramp: from its mouth to its top, and the way out of it
+    w.plate('tar', [[-a, 0, up], [a, 0, up], [a, -U.deep, foot], [-a, -U.deep, foot]], 0.3);
+    for (const s of [-1, 1]) { w.side('slab', [[foot, -U.deep - 0.3], [up, -0.3], [up, top], [foot, top]], 0.5, s * (a + 0.25), 0, 0, { ry: -PI / 2 }); w.box('yellow', 0.52, 0.1, Math.abs(up - foot), s * (a + 0.25), top, (foot + up) / 2); }
+    w.box('slab', U.w + 1, top + U.deep - U.clear, 0.6, 0, U.clear - U.deep, foot - out * 0.3);   // the wall over the mouth
+    for (const s of [-1, 1]) w.box('yellow', 0.3, 5.4, 0.3, s * (a + 0.9), 0, up + out * 3); w.box('yellow', U.w + 2.1, 0.5, 0.2, 0, 4.9, up + out * 3); w.at(0, 0, up + out * 3.11, out > 0 ? 0 : PI, () => w.brush('black', '4.5 M', 0.34, 0, 4.98, 0, { t: 0.06 })); }
+  // under the track: floor, walls and roof in lengths, each with less of the sky the further in it lies; a low kerb, a pale band and two rows of lamps, which burn day and night
+  const n = 7, long = (U.z0 - U.low) / n; for (let i = 0; i < n; i++) { const z = U.low + (i + 0.5) * long, y = -U.deep, roof = U.clear - U.deep; w.sky = [0.75, 0.66, 0.6, 0.58, 0.6, 0.66, 0.75][i];
+    w.box('tar', U.w, 0.3, long, 0, y - 0.3, z); w.box('slab', U.w + 1, -roof - 0.42, long, 0, roof, z);
+    for (const s of [-1, 1]) { w.box('slab', 0.5, U.clear + 0.3, long, s * (a + 0.25), y - 0.3, z); w.box('concrete', 0.5, 0.22, long, s * (a - 0.25), y, z); w.box('cream', 0.03, 0.9, long, s * (a - 0.015), y + 0.9, z); w.box('tunnel', 0.24, 0.07, 3.2, s * 2.6, roof - 0.07, z); }
+    w.box('white', 0.14, 0.012, 3, 0, y, z); } w.sky = 1; }); }
+// the lorry gate, at the top of the ramp on the stand's side: a hut, a red and white arm that stands open, and the words that lead from there to the track
+function lorryGate(w) { const z = G.hut, x = UA - 2.6; w.box('bone', 2.6, 2.7, 3.2, x, 0, z); w.box('teal', 2.64, 0.4, 3.24, x, 2.3, z); w.box('tin', 3.4, 0.15, 4, x, 2.7, z); w.box('glass', 0.06, 1, 2, x + 1.33, 1.15, z);
+  w.box('dark', 0.4, 1.1, 0.4, UA - 0.5, 0, z - 3); for (let i = 0; i < 6; i++) w.tube(i % 2 ? 'white' : 'red', [[UA - 0.5 + i * 0.22, 0.95 + i, z - 3], [UA - 0.5 + (i + 1) * 0.22, 1.95 + i, z - 3]], 0.06, 6);
+  for (const [text, px, pz, toward, h] of [['PITS', U.x, z + 8, PI / 2, 1.8], ['TRACK', -262, 88.5, 0, 1.5], ['TRACK', -236, 62, -PI / 2, 1.5]]) w.flat(px, L.PAINT_Y, pz, toward, () => w.brush('white', text, h, 0, -h / 2, 0.006, { t: 0.24 })); }
 
 // a lorry, nose to +z: a tractor and a box trailer 13.6 m long, in one of three plain paints with a band
 function lorry(body, band) { const w = new Works(), wheel = (x, z) => w.cyl('tyre', 0.5, 0.5, 0.34, x, 0.5, z, { axis: 'x', seg: 10 });
@@ -117,13 +130,15 @@ function plaza(w) { w.at(0, 0, L.PLAZA.z1 + 5, 0, () => { w.box('bone', 22, 3.2,
 
 export async function near(rest) {
   const w = new Works(), copies = [], r = rnd(31), feet = [];
-  ground(w, false); await rest(); sheds(w); await rest(); medical(w); fuel(w); screen(w); tunnel(w); plaza(w); await rest();
+  ground(w, false); await rest(); sheds(w); await rest(); medical(w); fuel(w); screen(w); tunnel(w); lorryGate(w); plaza(w); await rest();
   // behind the stand: sails for shade, a row of flags, benches. And cars in the two parks of raked dirt either side of the plaza, most of them near the gate, no bays marked
   copies.push({ name: 'sail', w: sail(), places: [-140, -95, -50, 50, 95, 140].map((x, i) => ({ x, y: 0, z: -104 - (i % 2) * 9, yaw: (i % 3) * 0.5 })) });
   ['red', 'yellow', 'teal'].forEach((c, k) => copies.push({ name: `flag-${k + 1}`, w: flag(c), places: Array.from({ length: 16 }, (_, i) => -150 + i * 20).filter((x, i) => i % 3 === k && Math.abs(x) > 22).map((x) => ({ x, y: 0, z: L.PLAZA.z1 + 16, yaw: 0 })) }));
   copies.push({ name: 'bench', w: bench(), places: Array.from({ length: 22 }, (_, i) => ({ x: -150 + i * 14 + (i % 2) * 3, y: 0, z: -92 - (i % 3) * 13, yaw: (i % 2) * PI / 2 })) });
   const parked = [[], [], [], []]; for (const [x0, x1, gate] of [[-505, -192, -192], [172, 470, 172]]) for (let z = -34; z > -150; z -= 16.6) for (const [dz, yaw] of [[0, 0], [-5.4, PI]]) for (let x = x0; x < x1; x += 2.7) {
     if (r() > 0.55 * Math.exp(-Math.abs(x - gate) / 75) + 0.03) continue; parked[Math.floor(r() * 4)].push({ x: x + (r() - 0.5) * 0.3, y: 0, z: z + dz + (r() - 0.5) * 0.4, yaw: yaw + (r() - 0.5) * 0.05 }); }
+  // none where the lorries' way in runs through the west park
+  parked.forEach((list, k) => { parked[k] = list.filter((q) => q.x < UA - 5 || q.x > UB + 3); });
   ['whitegloss', 'redgloss', 'bluegloss', 'blackgloss'].forEach((c, k) => { if (parked[k].length) copies.push({ name: `car-${k + 1}`, w: car(c), places: parked[k], lists: 2 }); }); await rest();
   // the lorries: one opposite every second garage or so, noses to the road; an awning across the road from most of them
   const kinds = [['white', 'blue'], ['bone', 'red'], ['silver', 'dark']], rows = kinds.map(() => []), tents = [[], []], zl = (P.lorries[0] + P.lorries[1]) / 2 + 1.5, zt = (P.awnings[0] + P.awnings[1]) / 2;
