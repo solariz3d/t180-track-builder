@@ -77,5 +77,5 @@ test('the bigger dam meets the rock at both ends and stands on ground at its foo
 });
 
 test('there is one copy of every road, and the land costs at most what was allowed for it', () => {
-  assert.equal(K.ROADS, N.ROADS); assert.equal(K.curve, N.curve); assert.ok(land.tiles.length <= 600, `${land.tiles.length} tiles`);   // 270 while the square was 12.8 km across; it is 15.4 now, with the south's rock and its floor on finer tiles, and the ground dug for the valley's and the hidden canyon's roads; 531 with the south loop, the main road and the gooseneck's dug in, and the race circuit's hills; 591 with the two climbs cut in the rock, which is drawn at a metre beside them, and the road to the west one
+  assert.equal(K.ROADS, N.ROADS); assert.equal(K.curve, N.curve); assert.ok(land.tiles.length <= 650, `${land.tiles.length} tiles`);   // 270 while the square was 12.8 km across; it is 15.4 now, with the south's rock and its floor on finer tiles, and the ground dug for the valley's and the hidden canyon's roads; 531 with the south loop, the main road and the gooseneck's dug in, and the race circuit's hills; 591 with the two climbs cut in the rock, which is drawn at a metre beside them, and the road to the west one; 645 with the east climb, the road to it and the three into the race circuit, whose ground stays as fine as every other road's
 });

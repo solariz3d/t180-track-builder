@@ -169,7 +169,7 @@ export const ROADS = [
   { name: 'the west valley', kind: 'paved', ...VALLEY, ...layRoad(WEST) },
   { name: 'to the west climb', kind: 'paved', ...VALLEY, grid: 5, runsOn: true, ...layRoad(FAR_WEST) },
   ...HIDDEN,   // the side canyon in the south-west: its lines are in hidden_line.js
-  { name: 'to the solar farm', kind: 'dirt', w: 7, p: curve([FARM_FORK, [-1880, 684], [-2060, 735], polar(160.5, 2450), polar(162.5, 2850), ...own('solarfarm', [[0, 612]])]) },
+  { name: 'to the solar farm', kind: 'dirt', w: 7, p: curve([FARM_FORK, [-1828, 680], [-1882, 679], [-1975, 680], [-2067, 707], [-2159, 735], [-2252, 754], [-2367, 799], [-2483, 823], [-2621, 825], [-2760, 832], [-2875, 810], [-2968, 752], ...own('solarfarm', [[0, 612]])]) },
   { name: 'the narrow way', kind: 'paved', w: 7, p: curve([rimAt(-60), polar(-57.5, 1850), [1290, -1800], ...own('cave', [[-150, 92], [40, 74]]), [2330, -2010], [2800, -1990], ...own('base', [[-120, 660]])]) },
   { name: 'to the dam', kind: 'paved', w: 7, crosses: true, p: curve([rimAt(DAM_AXIS - 0.4), ...own('farms', [[14, 300], [16, 0], [10, -300]]), ...DAM_ROAD]) },
   { name: 'to the dwellings', kind: 'dirt', w: 4.5, p: curve([rimAt(82), ...own('cliffs', [[52, 200], [112, 178], [140, 146], [112, 114], [50, 104], [-60, 84], [-124, 74], [-150, 48], [-124, 24], [-84, 12]])], 10) },
