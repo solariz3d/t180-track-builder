@@ -7,6 +7,11 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **A road from the ring to the east climb, and the climb itself.** The climb could not be reached by road. The way there goes through the gap in the rock, along the flat beside the solar
+  farm, round a hairpin and up. `app/home/world/outside/eastlink_line.js`, `eastrim_line.js`.
+- **Three roads lead from the south loop into the race circuit:** the main gate, the lorry gate and the back gate. Before, no road led there. The tunnel under the track is open, so a car can
+  drive from the loop through the paddock and the pit lane on to the track; the back gate opens straight on to it. `app/home/world/outside/gates_line.js`.
+- **A paved road north from the ring past the town's corner,** in place of the dirt track there; the old track goes on from its end. `app/home/world/outside/town_line.js`.
 - **VISITORS, a small old filling station** on the road past the crash site to the hidden base, which had nothing along it to stop for. It is a plain stucco building of about 1962 with a
   shop, two repair bays and a flat canopy over two islands, and its owner has painted it for the visitors: a night sky along the yard wall, a green line of light round the roof, a tall sign. In
   the open bay a small saucer is up on the lift with its hatch hanging open. There is a place to sit on the roof, and a cow by the road that is worth a photograph.
@@ -145,6 +150,7 @@ All notable changes to this project are recorded here. The format follows
 - **The marble Ring stands over the drive before the hub again, in real light.** Up close it had looked flat and pale. By day the palms, the walls and the cars now throw their
   shadows on the drive and the stone, it is darker where things meet, the marble catches the sun along its edges, and the water falls as round drops with a bright and a dark side.
   The three cars in the loop are cut in coloured marble from the cars installed on the player's own PC, or a plain one of ours stands there. `app/home/world/roadside/ring/`.
+- **The dirt road to the solar farm leaves the road to the east climb instead of the ring.** The two ran side by side for their first 400 m.
 - **The hub's floor and its outside concrete work out only what shows:** the floor's concrete once a pixel where it was twice, and each mark only where it can be seen. The
   picture is the same. `app/home/world/hub/floor.js`, `shell.js`.
 - **The hub's leaves ask the card only for what shows.** Each pixel of a leaf worked out its whole light and its outline twice, and four in ten of the leaves were drawn
@@ -344,6 +350,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The airfield's ground is level to its edge.** The road down into the next canyon began its climb while still on the airfield, so the ground there stood half a metre too high.
+  `app/home/world/outside/gooseneck_line.js`.
 - **No more white slits in the cliffs.** Where a border between two pieces of the land ran down a cliff and the two were drawn at different detail, the sky showed through between
   them. What hides that gap now hangs as deep as the cliff does. `app/home/world/outside/land.js`.
 - **No dark patches in the night sky.** The Milky Way's picture had black holes with hard edges where its stars had been taken out; they now hold the faint light round them. `tools/hub-stars.cjs`, `app/home/world/assets/sky/`.
