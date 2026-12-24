@@ -124,12 +124,14 @@ const MARKUP = `
       <div class="actions"><button data-k="preset-file" title="save this choice as a file you can send; it goes to your Downloads folder">Save to a file…</button><button data-k="preset-open" title="bring back a preset file someone sent you">Open a file…</button><button data-k="preset-delete" title="remove the kept preset whose name is typed above; a file you saved stays">Delete</button></div>
       <input type="file" data-k="preset-input" accept=".json,application/json" hidden>
     </div></details>
+    <button class="dm-walk" data-k="walk" title="walk round the hub on foot; Esc brings you back" hidden>Walk around</button>
     <span class="dm-meta" data-k="preset-say" role="status"></span>
   </div>
   <div class="checker" aria-hidden="true"></div>
   <button id="drive" data-k="drive" title="Content Manager starts Assetto Corsa with this race (Ctrl+G)"><span class="disp">DRIVE</span></button>
   <div class="hint"><span data-k="drive-hint"></span><span>Ctrl+G</span></div>
 </section>
+<div class="dm-keys">W A S D walk · Shift jog · Space jump · Ctrl crouch, at a jog slide · Esc back</div>
 <div class="dm-state" data-k="state" hidden><div class="card">
   <div class="lab" data-k="ds-lab"></div><span class="disp big" data-k="ds-title"></span>
   <p class="why" data-k="ds-why"></p><p data-k="ds-text"></p><code data-k="ds-code"></code>
@@ -162,6 +164,9 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   slot.addEventListener('contextmenu', noMenu);
   const root = el('div', 'dm'); root.dataset.layer = 'mode'; root.innerHTML = MARKUP;
   if (!world) host.append(slot);
+  // on foot round the hub: the world says when it can be walked and when he walks (world.js 'world-walk'); the mode is out of the way meanwhile
+  let walker = null; const onWalk = (e) => { walker = e.detail.can ? e.target : null; $('walk').hidden = !walker; root.classList.toggle('dm-away', !!e.detail.on); };
+  slot.addEventListener('world-walk', onWalk);
   host.append(root);
   const $ = (k) => root.querySelector(`[data-k="${k}"]`);
   const $$ = (s) => [...root.querySelectorAll(s)];
@@ -366,6 +371,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   const num = (k, f) => { $(k).onchange = (e) => f(e.target.value); };
   $('skin').onchange = (e) => { home.selectSkin(e.target.value); if (fx && fx.sweep) fx.sweep(slot); };
   $('layout').onchange = (e) => home.selectLayout(e.target.value === NOLAYOUT ? null : e.target.value);
+  $('walk').onclick = () => { if (walker) walker.walk(); };
   $$('.mode').forEach((m) => { m.onclick = () => home.setMode(m.dataset.mode); });
   $('untimed').onchange = (e) => session.set('untimed', e.target.checked);
   num('minutes', (v) => home.setMinutes(v)); num('laps', (v) => home.setLaps(v)); num('ai', (v) => home.setAi(v));
@@ -429,7 +435,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     unmount() {
       offs.forEach((f) => f()); clearInterval(pollTimer); clearTimeout(sayTimer);
       doc.removeEventListener('keydown', onKey); doc.removeEventListener('keydown', onEsc, true); doc.removeEventListener('pointerdown', onOutside, true);
-      slot.removeEventListener('contextmenu', noMenu); if (lookWatch) lookWatch.disconnect();
+      slot.removeEventListener('contextmenu', noMenu); slot.removeEventListener('world-walk', onWalk); if (lookWatch) lookWatch.disconnect();
       root.remove(); if (!world) slot.remove();
     },
   };

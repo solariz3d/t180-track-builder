@@ -50,6 +50,7 @@ import './idleshots.js';   // L365 B: the Showroom's idle cameras, the one file 
 import './idleplace.js';   // where a shot's camera stands: the room's measures, the points, a shot's pose
 import './idlecam.js';     // L365 B: their director
 import './orbit.js';       // the left-drag orbit's state: it rests where left, and goes home before a car change
+import { createWalk } from './walk/walk.js';   // on foot round the hub, from a button on Drive
 import './noclip.js';      // F7, the free camera (a dev tool): its keys and flight, over the builder's own free camera (app/camera/cameras.js)
 import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
 
@@ -69,6 +70,7 @@ export const NEAR = 2;              // cars either side of the chosen one read b
 // SMALL_SIDE a side by the native read (world.rs shrink_dds), and the full one streams in when the car is chosen or within SHARP of the chosen one.
 export const SHARP = 1;             // cars either side of the chosen one that wear their full pictures (after the first frame; the chosen one always)
 export const SMALL_SIDE = 1024;     // px, the small copy's longest side (4096 x 4096 x 32-bit: 67.1 MB -> 4.2 MB)
+export const WALK_NEAR = 16;       // m: a car he walks up to has its full pictures made ready from here, the nearest two at most
 const SMALL = '\u0001small';        // a small set's skin id in the cache (carcache.js keys a skin by its id; this byte is in no folder name)
 const DRAWN_WHOLE = 2;        // frames the world draws once its load is whole before the intro may let go (W.drawnWhole)
 // L365 stage 6b (his 04:53, "lets do this right"): three compiles in slices and gives the frame back after each (vendor/three/PATCHES.md, patch 3). Its own
@@ -140,7 +142,7 @@ class T180World extends HTMLElement {
   // no frame, three's own frame loop is stopped too (the next render() starts it again: Renderer.render), and the arrows glide nothing behind the mode
   show(on) {
     this._shown = !!on;
-    if (!this._shown && this._flyOff) this._flyOff();   // a mode covers the world: the free camera (F7) ends
+    if (!this._shown && this._flyOff) this._flyOff();   // a mode covers the world: the free camera (F7) or the walk ends
     if (!this._loop) return;
     this._loop.show(this._shown);
     const anim = !this._shown && this._renderer && this._renderer._animation;
@@ -440,7 +442,7 @@ class T180World extends HTMLElement {
       if (sharpDue && sharpDue++ > 2 && !theme.moving()) { sharpDue = 0; sharpen(); }   // the glide landed: its neighbours in their full pictures now (goNow)
       const sl = slots[chosen], now = performance.now();
       if (chosen !== turnPrev) { turnPrev = chosen; turner.chose(sl.angle, now); }
-      if (!held || held.i !== chosen) sl.angle = turner.step(sl.angle, dt, now);
+      if (walk.on()) { /* he walks: the car and its deck stand still */ } else if (!held || held.i !== chosen) sl.angle = turner.step(sl.angle, dt, now);
       if (held) slots[held.i].angle += held.rate * dt;   // an idle car shot's car: held, or turning at the shot's own rate
       sl.turn.rotation.y = sl.angle; if (held) slots[held.i].turn.rotation.y = slots[held.i].angle;
       theme.place();
@@ -453,9 +455,10 @@ class T180World extends HTMLElement {
       const ip = idle.frame(dt, hubPose(), renderer.toneMappingExposure);   // the idle cameras, over the place the world just gave the camera
       if (ip) { camera.position.set(...ip.pos); camera.lookAt(ip.pos[0] + ip.dir[0], ip.pos[1] + ip.dir[1], ip.pos[2] + ip.dir[2]);
         if (camera.fov !== ip.fov) { camera.fov = ip.fov; camera.updateProjectionMatrix(); } renderer.toneMappingExposure = ip.exposure; }
-      if (flying) { const fp = nc.frame(dt); camera.position.set(...fp.eye); camera.lookAt(...fp.target); }   // F7: the free pose over the hub's (the next frame after it ends is the hub's again: the world places the camera each frame)
+      if (flying) { const fp = pilot.frame(dt); camera.position.set(...fp.eye); camera.lookAt(...fp.target); if (fp.fov && camera.fov !== fp.fov) { camera.fov = fp.fov; camera.updateProjectionMatrix(); } if (pilot === walk) walkCars(fp.eye); }   // F7 or on foot: the free pose over the hub's (the next frame after it ends is the hub's again: the world places the camera each frame)
     };
-    let flying = false, nc = null;   // F7, the free camera (below)
+    let flying = false, nc = null, pilot = null;   // F7, the free camera, or the walk (below): pilot is the one that has the camera and the keys
+    const walk = createWalk();
     this.addEventListener('pointerdown', (e) => { if (e.button !== 2 || flying) return; drag = e.clientX; turner.down(slots[chosen].angle, performance.now()); this.setPointerCapture(e.pointerId); e.preventDefault(); });
     this.addEventListener('pointermove', (e) => { if (drag === null) return; turner.move(e.clientX - drag, performance.now()); drag = e.clientX; });
     this.addEventListener('pointerup', (e) => { if (e.button !== 2 || drag === null) return; drag = null; turner.up(slots[chosen].angle, performance.now()); });
@@ -552,23 +555,24 @@ class T180World extends HTMLElement {
       .then(() => { if (typeof window.loadCjs !== 'function') throw new Error('app/lib/cjs.js is not on this page'); return window.loadCjs('app/camera/cameras.js', fetchText); })
       .then(({ createRig }) => (nc = createNoclip({ createRig })), (e) => { ncLoad = null; throw e; }));
     const lockPointer = () => { try { const p = canvas.requestPointerLock(); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) { /* no lock: a held button looks instead */ } };
-    const flyOn = () => {
+    const flyOn = (who = nc) => {
       if (flying || this._disposed || !this._shown || !this.isActive()) return;
-      camera.getWorldDirection(fwd); const p = camera.position;
-      nc.enter(p.toArray(), [p.x + fwd.x, p.y + fwd.y, p.z + fwd.z]);   // from the pose on screen, so the view does not jump
-      flying = true; ldrag = null;
+      if (who === walk) { const F = theme.feet(); walk.enter({ solids: [...F.solids, ...slots.filter((sl) => sl.placed && sl.size).map((sl) => F.car(sl.sg.position.x, sl.sg.position.z, sl.sg.rotation.y + sl.angle, sl.size.len, sl.size.wid))], at: F.standAt(chosen), bound: F.bound }); }
+      else { camera.getWorldDirection(fwd); const p = camera.position; nc.enter(p.toArray(), [p.x + fwd.x, p.y + fwd.y, p.z + fwd.z]); }   // from the pose on screen, so the view does not jump
+      pilot = who; flying = true; ldrag = null; drag = null;
       const ae = document.activeElement; if (ae && ae !== document.body && typeof ae.blur === 'function') ae.blur();   // Space must not click a focused button
-      lockPointer();
+      lockPointer(); if (who === walk) sayWalk();
     };
     const flyOff = this._flyOff = () => {
       if (!flying) return;
-      flying = false; nc.exit(); idle.input();
+      flying = false; pilot.exit(); idle.input();
+      if (pilot === walk) { for (const i of [...walkHeld]) { walkHeld.delete(i); letGo(i); } sayWalk(); }
       if (document.pointerLockElement === canvas) { try { document.exitPointerLock(); } catch (e) { /* already out */ } }
     };
     const flyKey = (e) => {
       if (flying) {
         if (!this._shown || !this.isActive()) { flyOff(); return; }
-        const r = nc.down(e.code, { repeat: e.repeat, shift: e.shiftKey, alt: e.altKey, meta: e.metaKey });
+        const r = pilot.down(e.code, { repeat: e.repeat, shift: e.shiftKey, alt: e.altKey, meta: e.metaKey });
         if (r === 'exit') flyOff();
         if (r) { e.preventDefault(); e.stopImmediatePropagation(); }
         return;
@@ -579,22 +583,34 @@ class T180World extends HTMLElement {
       const tg = e.target; if (tg && tg.closest && tg.closest('input, select, textarea, [contenteditable]')) return;
       if (document.querySelector('details[open], dialog[open]')) return;   // a menu or a dialog is open: its own keys
       e.stopImmediatePropagation();
-      if (nc) flyOn();
-      else loadNoclip().then(flyOn, (err) => console.error(`the free camera (F7) did not load: ${(err && err.message) || err}`));
+      if (nc) flyOn(nc);
+      else loadNoclip().then(() => flyOn(nc), (err) => console.error(`the free camera (F7) did not load: ${(err && err.message) || err}`));
     };
-    const flyKeyUp = (e) => { if (!flying) return; nc.up(e.code, { shift: e.shiftKey }); if (!e.altKey && !e.metaKey) { e.preventDefault(); e.stopImmediatePropagation(); } };
-    const flyLetGo = () => { if (nc) nc.letGo(); };
+    const flyKeyUp = (e) => { if (!flying) return; pilot.up(e.code, { shift: e.shiftKey }); if (!e.altKey && !e.metaKey) { e.preventDefault(); e.stopImmediatePropagation(); } };
+    const flyLetGo = () => { if (pilot) pilot.letGo(); };
     const flyHidden = () => { if (document.hidden) flyLetGo(); };
-    const flyLock = () => { locked = document.pointerLockElement === canvas; };
-    const flyLook = (e) => { if (flying && (locked || e.buttons)) nc.look(e.movementX || 0, e.movementY || 0); };
+    // the page may take Esc for itself to free the mouse, and no key is heard: on foot, a mouse freed while the window still has the focus is that Esc. Freed by
+    // another window coming up it is a pause, and a click takes it again
+    const flyLock = () => { const had = locked; locked = document.pointerLockElement === canvas; if (had && !locked && flying && pilot === walk) setTimeout(() => { if (!locked && flying && pilot === walk && document.hasFocus()) flyOff(); }, 60); };
+    const flyLook = (e) => { if (flying && (locked || e.buttons)) pilot.look(e.movementX || 0, e.movementY || 0); };
     const flyPress = () => { if (flying && !locked) lockPointer(); };
-    const flyWheel = (e) => { if (!flying) return; const s = -Math.sign(e.deltaY || 0); if (s) nc.wheel(s); e.preventDefault(); };
+    const flyWheel = (e) => { if (!flying) return; const s = -Math.sign(e.deltaY || 0); if (s) pilot.wheel(s); e.preventDefault(); };
+    // ---- ON FOOT (walk/): the same keys' way in and out. A world without feet has none, and says nothing ----
+    // world-walk says it to Drive: { can: this world can be walked, on: he walks }
+    const sayWalk = () => this.dispatchEvent(new CustomEvent('world-walk', { bubbles: true, detail: { can: !!theme.feet && !this._disposed, on: flying && pilot === walk } }));
+    this.walk = () => { if (!theme.feet) return; if (flying) flyOff(); flyOn(walk); };
+    // the cars he comes near wear their full pictures, made ready off the frame as an idle shot's are, before he is close enough to tell
+    const walkHeld = new Set(), walkCars = ([x, y, z]) => {   // (not from the roof; and one that is ready is let go only for one a good deal nearer)
+      const far = (sl) => Math.hypot(sl.sg.position.x - x, sl.sg.position.z - z) + (y > 4 ? 1e3 : 0) - (walkHeld.has(sl.i) ? 4 : 0), close = slots.filter((sl) => sl.placed && (!sl.sharp || walkHeld.has(sl.i)) && far(sl) < WALK_NEAR).sort((a, b) => far(a) - far(b)).slice(0, 2).map((sl) => sl.i);
+      for (const i of [...walkHeld]) if (!close.includes(i)) { walkHeld.delete(i); letGo(i); }
+      for (const i of close) { if (!walkHeld.has(i)) { holdCar(i); if (extras.has(i)) walkHeld.add(i); } if (walkHeld.has(i)) putOn(i); }
+    };
     const cap = { capture: true }, nonPassive = { passive: false };
     window.addEventListener('keydown', flyKey, cap); window.addEventListener('keyup', flyKeyUp, cap); window.addEventListener('blur', flyLetGo);
     document.addEventListener('visibilitychange', flyHidden); document.addEventListener('pointerlockchange', flyLock);
     window.addEventListener('pointermove', flyLook, passive); this.addEventListener('pointerdown', flyPress); this.addEventListener('wheel', flyWheel, nonPassive);
     this._cleanup.push(() => {
-      flyOff();
+      flyOff(); if (theme.feet) sayWalk();
       window.removeEventListener('keydown', flyKey, cap); window.removeEventListener('keyup', flyKeyUp, cap); window.removeEventListener('blur', flyLetGo);
       document.removeEventListener('visibilitychange', flyHidden); document.removeEventListener('pointerlockchange', flyLock);
       window.removeEventListener('pointermove', flyLook, passive); this.removeEventListener('wheel', flyWheel, nonPassive);
@@ -622,7 +638,7 @@ class T180World extends HTMLElement {
     await this._step('first frame', async () => { await renderer.rehearseAsync(render); render(); await done(); });
     W.firstFrameMs = +(performance.now() - T0).toFixed(1);
     this.dispatchEvent(new CustomEvent('world-ready', { detail: { ms: W.firstFrameMs, cars: cars.length } }));
-    this._ready(true);
+    this._ready(true); if (theme.feet) sayWalk();
 
     // the loop (loop.js): drawn only while this page is shown and the window visible, and paused while a mode covers it (show(false), above)
     // L361 (his 18:46: "take longer to load even a few seconds if you have to"): and NO FRAME UNTIL THE LOAD IS WHOLE (the rest, the sharp set and the
@@ -690,7 +706,7 @@ class T180World extends HTMLElement {
     Promise.all([W.restDone, W.sharpDone, W.looksWarm].map((p) => Promise.resolve(p).catch(() => null))).then(() => { clearTimeout(loadCap); W.wholeMs = +(performance.now() - T0).toFixed(1); opened(); });
 
     // the measuring surface for the timing table (tools: the scratch harness); nothing in the hub calls it
-    Object.assign(W, { renderer, scene, camera, done, render, tick, go: (i) => go(i), still: (yes) => still.on(yes), idle: { start: (seed) => idle.start(seed), state: () => idle.state(), on: idle.on, extras: () => [...extras].map(([car, x]) => ({ car, state: x.state, on: x.on, uses: x.uses, ms: x.ms })) }, orbit: () => orb.angle(), flying: () => flying, chosen: () => chosen, n: N, loop: () => loop.state(), moving: () => theme.moving(), turn: (a) => { slots[chosen].angle = a; }, setLook: async (k) => { const t0 = performance.now(); document.documentElement.dataset.theme = k; await theme.setLook(k); render(); await done(); return +(performance.now() - t0).toFixed(2); },
+    Object.assign(W, { renderer, scene, camera, done, render, tick, go: (i) => go(i), still: (yes) => still.on(yes), idle: { start: (seed) => idle.start(seed), state: () => idle.state(), on: idle.on, extras: () => [...extras].map(([car, x]) => ({ car, state: x.state, on: x.on, uses: x.uses, ms: x.ms })) }, orbit: () => orb.angle(), flying: () => flying, walking: () => (flying && pilot === walk ? { ...walk.state(), cars: [...walkHeld].map((i) => ({ i, on: extras.get(i).on })) } : null), chosen: () => chosen, n: N, loop: () => loop.state(), moving: () => theme.moving(), turn: (a) => { slots[chosen].angle = a; }, setLook: async (k) => { const t0 = performance.now(); document.documentElement.dataset.theme = k; await theme.setLook(k); render(); await done(); return +(performance.now() - t0).toFixed(2); },
       wear: async (skin) => { const t0 = performance.now(); await wear(slots[chosen], skin); render(); await done(); return +(performance.now() - t0).toFixed(2); },
       // L321: the widest picture slot i's materials wear (by default the chosen car's), and whether it wears its full set: the small-skins check
       mapSide: (i = chosen) => { const sl = slots[i]; let w = 0; if (sl && sl.placed) for (const m of sl.placed.children) { const im = m.material && m.material.map && m.material.map.image; if (im && im.width > w) w = im.width; } return { i, side: w, sharp: !!(sl && sl.sharp), skin: !!(sl && sl.skin) }; },

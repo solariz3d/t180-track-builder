@@ -25,6 +25,7 @@ import * as garden from '../hub/garden.js';
 import { SAMPLES } from '../hub/garden_leaf.js';
 import { dressBays } from '../hub/bays.js';
 import { layFloor } from '../hub/floor.js';
+import { hubSolids, carSolid, standAt, BOUND } from '../walk/feet.js';
 import { frameAt, slotPhi, toWorld, CAM_LOCAL, TARGET_LOCAL } from '../ringlayout.js';
 const { vec4 } = TSL;
 export { OLD_SUN } from '../hub/sun.js';
@@ -100,7 +101,9 @@ export async function build(ctx) {
     else { camera.position.set(tg[0] + (cam[0] - tg[0]) * 0.42, 2.35, tg[2] + (cam[2] - tg[2]) * 0.42); camera.lookAt(tg[0], 0.55, tg[2]); camera.fov = 32; }
     camera.updateProjectionMatrix();
   };
+  // what there is to stand on and bump into, for the one who walks (walk/): a world that gives no feet has no walk
+  let solids = null; const feet = () => ({ solids: solids || (solids = hubSolids(S)), standAt: (i) => standAt(S, i), car: carSolid, bound: BOUND });
   // the samples the scene pass is drawn with (world.js), and the frame's alpha held at 1 (alpha-to-coverage leaves an edge's resolved alpha
   // under 1, which the page's black would show through)
-  return { ...w, place, light, near, landIn, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
+  return { ...w, place, light, near, landIn, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
 }
