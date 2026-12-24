@@ -16,6 +16,7 @@
 //                      ground and none from the haze before it, and by night that haze is the brighter of the two
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { bound } from './reads.js';
 const { Fn, If, float, vec2, vec3, uniform, texture, positionWorld, normalWorld, normalize, dot, smoothstep, mix, step, length, floor, fract } = TSL;
 
 // ONE READING of a depth picture at uv: 0..1, how much of the four texels round it lies no nearer the light than z. three writes textureSampleCompare, which WGSL allows only
@@ -44,7 +45,7 @@ export function landPatch(heightAt, cx, cz, radius, cell, lift) {
     const a = k ? i - 1 : i, b = k < nx ? i + 1 : i, c = j ? i - V : i, d = j < nz ? i + V : i, gx = (pos[3 * b + 1] - pos[3 * a + 1]) / ((b - a) * step), gz = (pos[3 * d + 1] - pos[3 * c + 1]) / ((d - c) / V * step), l = Math.sqrt(gx * gx + 1 + gz * gz);
     nor[3 * i] = -gx / l; nor[3 * i + 1] = 1 / l; nor[3 * i + 2] = -gz / l;
     if (k < nx && j < nz) { ix[o++] = i; ix[o++] = i + V; ix[o++] = i + 1; ix[o++] = i + V; ix[o++] = i + V + 1; ix[o++] = i + 1; } }
-  for (const [n, a, size] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2]]) g.setAttribute(n, new THREE.BufferAttribute(a, size)); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.computeBoundingSphere(); return g;
+  for (const [n, a, size] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2]]) g.setAttribute(n, new THREE.BufferAttribute(a, size)); g.setIndex(new THREE.BufferAttribute(ix, 1)); return bound(g);
 }
 
 // at most this much of a new picture in one frame (one piece may be more): ms of making its pieces ready, by the clock, and what the card is then given to draw.

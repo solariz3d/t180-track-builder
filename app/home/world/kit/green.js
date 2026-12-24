@@ -25,6 +25,7 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { FULL, LEAST, countAt, thinned } from './thin.js';
+import { rowsOf, bound } from './reads.js';
 export { FULL };
 
 const { Fn, attribute, vec3, vec4, select, smoothstep, length, positionLocal, normalLocal, transformNormal, referenceAttribute, modelWorldMatrix, cameraPosition } = TSL, made = new WeakMap(), COLUMNS = ['aPlantX', 'aPlantY', 'aPlantZ'], MORE = 8;
@@ -36,17 +37,17 @@ export function leafed(src, { seed = 7, wood = src.userData.wood || 0 } = {}) {
   if (!(wood >= 0 && leaves > 0)) throw new Error(`kit: a plant of ${n} triangles cannot have ${wood} of wood`);
   const order = Array.from({ length: n }, (_, i) => i), R = rng(seed); for (let i = n - 1; i > wood; i--) { const j = wood + Math.floor(R() * (i - wood + 1)), t = order[i]; order[i] = order[j]; order[j] = t; }
   const at = (t, k) => (ix ? ix.getX(t * 3 + k) : t * 3 + k), names = Object.keys(src.attributes).filter((k) => k !== 'aLeafAt' && k !== 'aLeafIn'), offs = {}; let stride = 0; for (const k of names) { offs[k] = stride; stride += src.attributes[k].itemSize; }
-  const point = (v) => [pos.getX(v), pos.getY(v), pos.getZ(v)], far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const P = rowsOf(pos), point = (v) => { const o = v * P.step + P.from; return [P.a[o], P.a[o + 1], P.a[o + 2]]; }, far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), rows = names.map((k) => ({ ...rowsOf(src.attributes[k]), size: src.attributes[k].itemSize, off: offs[k] }));
   // each triangle: its corners, its middle, how far it reaches from there
   const tris = order.map((t) => { const p = [0, 1, 2].map((k) => point(at(t, k))), c = [0, 1, 2].map((q) => (p[0][q] + p[1][q] + p[2][q]) / 3); return { v: [0, 1, 2].map((k) => at(t, k)), c, h: Math.max(...p.map((q) => far(q, c))) }; });
   // the middle of all the leaves, and how far the plant reaches from it
   const mid = [0, 1, 2].map((q) => tris.slice(wood).reduce((s, t) => s + t.c[q], 0) / leaves), reach = Math.max(...tris.slice(wood).map((t) => t.h)), round = Math.max(...tris.slice(wood).map((t) => far(t.c, mid) + t.h), 1e-6);
   const f = new Float32Array(n * 3 * (stride + MORE)), data = new THREE.InterleavedBuffer(f, stride + MORE), g = new THREE.BufferGeometry();
-  tris.forEach((t, i) => { const leaf = i >= wood; for (let k = 0; k < 3; k++) { const o = (i * 3 + k) * (stride + MORE); for (const name of names) { const a = src.attributes[name]; for (let q = 0; q < a.itemSize; q++) f[o + offs[name] + q] = a.getComponent(t.v[k], q); }
+  tris.forEach((t, i) => { const leaf = i >= wood; for (let k = 0; k < 3; k++) { const o = (i * 3 + k) * (stride + MORE); for (const { a, step, from, size, off } of rows) { const at = t.v[k] * step + from; for (let q = 0; q < size; q++) f[o + off + q] = a[at + q]; }
     f.set([t.c[0], t.c[1], t.c[2], leaf ? (i - wood + 0.5) / leaves : -1], o + stride); if (leaf) f.set([mid[0] - t.c[0], mid[1] - t.c[1], mid[2] - t.c[2], t.h / round], o + stride + 4); } });
   for (const name of names) g.setAttribute(name, new THREE.InterleavedBufferAttribute(data, src.attributes[name].itemSize, offs[name]));
   g.setAttribute('aLeafAt', new THREE.InterleavedBufferAttribute(data, 4, stride)); g.setAttribute('aLeafIn', new THREE.InterleavedBufferAttribute(data, 4, stride + 4));
-  g.computeBoundingBox(); g.computeBoundingSphere(); Object.assign(g.userData, { leaves, wood, reach, middle: mid, round });
+  bound(g); Object.assign(g.userData, { leaves, wood, reach, middle: mid, round });
   made.set(src, g); return g;
 }
 
@@ -54,14 +55,18 @@ export function leafed(src, { seed = 7, wood = src.userData.wood || 0 } = {}) {
 // parts: [{ geometry, leaf, skin: [r, g, b, k] }]. Each kind of leaf keeps the order, the ranks and the middle leafed() gave it, so it thins exactly as it did alone;
 // all of them stand in one order by rank after the trunk, so any first part of the shape is still every leaf that is due
 export function joined(parts) {
-  const KEEP = [['position', 3], ['normal', 3], ['uv', 2], ['color', 4], ['aLeafAt', 4], ['aLeafIn', 4]], stride = 24, tris = [], counts = []; let wood = 0, reach = 0;
+  const KEEP = [['position', 3], ['normal', 3], ['uv', 2], ['color', 4], ['aLeafAt', 4], ['aLeafIn', 4]], stride = 24, all = [], counts = []; let wood = 0, reach = 0, n3 = 0;
   for (const { geometry, leaf, skin } of parts) { const g = leaf ? leafed(geometry) : geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3; if (leaf) { counts.push(g.userData.leaves); reach = Math.max(reach, g.userData.reach); } else wood += n;
-    for (let t = 0; t < n; t++) tris.push({ g, v: [0, 1, 2].map((k) => (g.index ? g.index.getX(t * 3 + k) : t * 3 + k)), rank: leaf ? g.attributes.aLeafAt.getW(t * 3) : -1, skin }); }
-  tris.sort((a, b) => a.rank - b.rank);
-  const f = new Float32Array(tris.length * 3 * stride), data = new THREE.InterleavedBuffer(f, stride), out = new THREE.BufferGeometry(); let o = 0;
-  for (const { g, v, rank, skin } of tris) for (const i of v) { let at = o; for (const [k, size] of KEEP) { const a = g.attributes[k]; for (let q = 0; q < size; q++) f[at + q] = a ? a.getComponent(i, q) : k === 'aLeafAt' && q === 3 ? rank : 0; at += size; } f.set(skin, at); o += stride; }
+    all.push({ ix: g.index ? g.index.array : null, n, skin, seat: leaf ? rowsOf(g.attributes.aLeafAt) : null, rows: KEEP.map(([k, size]) => ({ k, size, r: g.attributes[k] ? rowsOf(g.attributes[k]) : null })) }); n3 += n; }
+  // each triangle: which part it is of, its number there, its rank. Trunks in the order they were given, then the leaves by rank (a sort that keeps equals as they stood)
+  const of = new Uint32Array(n3), num = new Uint32Array(n3), rank = new Float64Array(n3); let w = 0; all.forEach((p, j) => { for (let t = 0; t < p.n; t++, w++) { of[w] = j; num[w] = t; rank[w] = p.seat ? p.seat.a[t * 3 * p.seat.step + p.seat.from + 3] : -1; } });
+  const order = counts.length ? Array.from(rank.keys()).sort((a, b) => rank[a] - rank[b]) : null;
+  const f = new Float32Array(n3 * 3 * stride), data = new THREE.InterleavedBuffer(f, stride), out = new THREE.BufferGeometry(); let o = 0;
+  for (let i = 0; i < n3; i++) { const e = order ? order[i] : i, { ix, skin, rows } = all[of[e]], t = num[e] * 3; for (let c = 0; c < 3; c++, o += stride) { const v = ix ? ix[t + c] : t + c; let at = o;
+    for (let m = 0; m < rows.length; m++) { const { r, size } = rows[m]; if (r) { const s = v * r.step + r.from; for (let q = 0; q < size; q++) f[at + q] = r.a[s + q]; } else if (rows[m].k === 'aLeafAt') f[at + 3] = rank[e]; at += size; }
+    f[at] = skin[0]; f[at + 1] = skin[1]; f[at + 2] = skin[2]; f[at + 3] = skin[3]; } }
   let at = 0; for (const [k, size] of [...KEEP, ['aSkin', 4]]) { out.setAttribute(k, new THREE.InterleavedBufferAttribute(data, size, at)); at += size; }
-  out.computeBoundingBox(); out.computeBoundingSphere(); Object.assign(out.userData, { counts, wood, reach, leaves: counts.reduce((a, b) => a + b, 0) }); return out;
+  bound(out); Object.assign(out.userData, { counts, wood, reach, leaves: counts.reduce((a, b) => a + b, 0) }); return out;
 }
 
 // a matrix's three axes, each with its share of where the plant stands in w: twelve numbers a plant, one buffer

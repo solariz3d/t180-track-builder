@@ -166,22 +166,25 @@ export function createSun(ctx, S) {
   let sky = lightNow(), key = keyAt(sky), desert = null, drawn = null, lastSky = performance.now();
   const dirNow = () => new THREE.Vector3(...key.dir).normalize();
   // the pictures taken again for the light as it stands; nothing to take when it is dark or lies along the ground
-  const take = (d) => { shadow.draw(renderer, d); const was = renderer.getRenderTarget(), mrt = renderer.getMRT(); renderer.setRenderTarget(fieldRT); renderer.setMRT(null); try { quad.render(renderer); } finally { renderer.setRenderTarget(was); renderer.setMRT(mrt); } };
-  const redraw = () => { const d = dirNow(); uToSun.value.copy(d); sun.position.copy(d).multiplyScalar(60); drawn = d; if (d.y < 0.004 || Math.max(...key.col) < 1e-4) { bayV = bayV.map(() => 0); return Promise.resolve(); }
-    take(d); return readBays().catch((e) => console.error(`the bays' share of the sun was not read: ${e && e.message}`)); };
-  const applySky = () => { const day = sky.day, k = skyAt(sky.elev, key.full), glow = Math.max(...key.col) / Math.max(...MOON), lum = (k.oAmb[0] + k.oAmb[1] + k.oAmb[2]) / 3;
+  let rest = [];   // of a step of the clock: the pictures still to be taken, one a frame (keep)
+  const floor = () => { const was = renderer.getRenderTarget(), mrt = renderer.getMRT(); renderer.setRenderTarget(fieldRT); renderer.setMRT(null); try { quad.render(renderer); } finally { renderer.setRenderTarget(was); renderer.setMRT(mrt); } }, take = (d) => { shadow.draw(renderer, d); floor(); };
+  // the light's direction and the building's picture for it go together; the floor's small picture is made from that one, and may come a frame later. aim() false: nothing to take
+  const aim = () => { const d = dirNow(); uToSun.value.copy(d); sun.position.copy(d).multiplyScalar(60); drawn = d; if (d.y < 0.004 || Math.max(...key.col) < 1e-4) { bayV = bayV.map(() => 0); return false; } shadow.draw(renderer, d); return true; };
+  const redraw = () => { rest = []; return aim() ? lay() : Promise.resolve(); };
+  const lay = () => { floor(); return readBays().catch((e) => console.error(`the bays' share of the sun was not read: ${e && e.message}`)); };
+  const applySky = (soon = false) => { const day = sky.day, k = skyAt(sky.elev, key.full), glow = Math.max(...key.col) / Math.max(...MOON), lum = (k.oAmb[0] + k.oAmb[1] + k.oAmb[2]) / 3;
     uSunCol.value.setRGB(...key.col).multiplyScalar(1 / SUN_I); uSunUp.value = sky.sunUp; uDay.value = day; uNight.value = k.night;
     uAmb.value = (lum + (key.moon ? 0.016 * glow : 0)) / SKY; uRoom.value = AMB * (NIGHT_AMB + (1 - NIGHT_AMB) * day); uFill.value = NIGHT_FILL + (1 - NIGHT_FILL) * day; uHaze.value = NIGHT_HAZE + (1 - NIGHT_HAZE) * day;
     uFog.value = k.fogK; uHor.value.setRGB(...k.hor); uHorSun.value.setRGB(...k.horSun); uGlow.value.setRGB(...k.glow); uSky.value.set(...sky.toSun); uToMoon.value.set(...sky.moon.toMoon); uMoonI.value = sky.moon.illum;
     const m = Math.max(...key.col, 1e-6); sun.color.setRGB(...key.col.map((c) => c / m)); sun.userData.up = key.moon ? 0.05 * glow : sky.sunUp;
     uRing.value = 1 - day; uCars.value = 1 - day * (1 - RING.day); uEnvI.value = scene.environmentIntensity = ENV * (NIGHT_ENV + (1 - NIGHT_ENV) * day); renderer.toneMappingExposure = Math.pow(2, NIGHT_EV * (1 - day));
-    if (desert) desert.setSun(new THREE.Vector3(...sky.toSun), key.moon ? key : null); };   // (the second: the moon, once it is the light)
+    if (desert) desert.setSun(new THREE.Vector3(...sky.toSun), key.moon ? key : null, soon); };   // (the second: the moon, once it is the light)
     // everything that throws shadow is in: the floor's map made, the pictures taken. Their pipelines are built off the frame first
   const start = async () => { aoTex.value = bakeAO(prints, HALF); scene.add(sun, sun.target); applySky();
     await renderer.rehearseAsync(() => take(new THREE.Vector3(0, 1, 0))); await redraw(); };   // rehearsed whatever the hour, or a hub opened in the dark would build them in a frame at sunrise
-  // THE CLOCK KEPT, each frame: every 10 s the light follows the clock (values only); the pictures when it has moved REDRAW
-  const keep = () => { const now = performance.now(); if (now - lastSky < 10000) return; lastSky = now; if (clockOver || sunOver) return; sky = lightNow(); key = keyAt(sky); applySky();
-    if (!drawn || drawn.dot(dirNow()) < Math.cos(REDRAW * Math.PI / 180)) redraw(); };
+  // THE CLOCK KEPT, each frame: every 10 s the light follows the clock (values only); the pictures when it has moved REDRAW, each in a frame of its own after that one
+  const keep = () => { if (rest.length) { rest.shift()(); return; } const now = performance.now(); if (now - lastSky < 10000) return; lastSky = now; if (clockOver || sunOver) return; sky = lightNow(); key = keyAt(sky); applySky(true);
+    if (!drawn || drawn.dot(dirNow()) < Math.cos(REDRAW * Math.PI / 180)) rest = [() => { if (!aim()) rest = []; }, lay]; };
   const skyInfo = () => ({ clock: clockNow().toString(), elev: +sky.elev.toFixed(2), az: +sky.az.toFixed(2), day: +sky.day.toFixed(3), sunUp: +sky.sunUp.toFixed(3), light: key.moon ? 'moon' : 'sun',
     moonAge: +sky.moon.age.toFixed(3), moonIllum: +sky.moon.illum.toFixed(3), moonElev: +sky.moon.elev.toFixed(2), ev: +(NIGHT_EV * (1 - sky.day)).toFixed(2), shadow: shadow.info() });
   const again = () => { sky = lightNow(); key = keyAt(sky); applySky(); lastSky = performance.now(); return redraw(); };
@@ -205,7 +208,7 @@ export function createSun(ctx, S) {
   return { toSun, sunCol, uAmb, uFill, uDay, uSunUp, sunAt, sunVis, air, openAt, skyLight, bounce, aoAt, aoMap, facing, lightOf, haze, shade, spillOn, ringEnv, ringLit: (dark) => mix(dark, ringCol, uRing),
     cast, start, keep, moonOn, groundShadow, clock: setClock, sunTo, rebake: () => redraw().then(() => true), info: skyInfo, bayVis: () => bayV.map((v) => +v.toFixed(2)),
     digest: () => ({ dir: uToSun.value.toArray().map((v) => +v.toFixed(5)), bayV: bayV.map((v) => +v.toFixed(4)), draws: shadow.info().draws }),
-    apply: applySky, follow: (d) => { desert = d; }, desertSun: () => new THREE.Vector3(...sky.toSun),
+    apply: () => applySky(), follow: (d) => { desert = d; }, desertSun: () => new THREE.Vector3(...sky.toSun),
     carLight: (i) => { sun.intensity = SUN_CAR * (sun.userData.up || 0) * (0.25 + 0.75 * (bayV[i] || 0)); },
     dispose: () => { shadow.dispose(); fieldRT.dispose(); fieldMat.dispose(); if (aoTex.value !== white) aoTex.value.dispose(); white.dispose(); } };
 }
