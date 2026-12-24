@@ -53,6 +53,7 @@ import './orbit.js';       // the left-drag orbit's state: it rests where left, 
 import { createWalk } from './walk/walk.js';   // on foot round the hub, from a button on Drive
 import { createRecord } from './walk/record.js';   // how long the hub's frames were, and what the long ones were doing, written to a file
 import { createSender } from './upload.js';       // a car's big pictures sent to the card a piece a frame
+import { makeHand } from './sound/hand.js';   // the cars' sound: his hand on the one he stands at
 import './noclip.js';      // F7, the free camera (a dev tool): its keys and flight, over the builder's own free camera (app/camera/cameras.js)
 import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
 
@@ -146,6 +147,7 @@ class T180World extends HTMLElement {
   show(on) {
     this._shown = !!on;
     if (!this._shown && this._flyOff) this._flyOff();   // a mode covers the world: the free camera (F7) or the walk ends
+    if (!this._shown && this._hand) this._hand.hush();   // and no car runs behind it
     if (!this._shown && this._record) this._record.pause();
     if (!this._loop) return;
     this._loop.show(this._shown);
@@ -505,8 +507,9 @@ class T180World extends HTMLElement {
       shot = !!ip; if (ip) { camera.position.set(...ip.pos); camera.lookAt(ip.pos[0] + ip.dir[0], ip.pos[1] + ip.dir[1], ip.pos[2] + ip.dir[2]);
         if (camera.fov !== ip.fov) { camera.fov = ip.fov; camera.updateProjectionMatrix(); } renderer.toneMappingExposure = ip.exposure; }
       if (flying) { const fp = pilot.frame(dt); camera.position.set(...fp.eye); camera.lookAt(...fp.target); if (fp.fov && camera.fov !== fp.fov) { camera.fov = fp.fov; camera.updateProjectionMatrix(); } if (pilot === walk) walkCars(fp.eye); }   // F7 or on foot: the free pose over the hub's (the next frame after it ends is the hub's again: the world places the camera each frame)
+      if (hand && (walk.on() || hand.sounding())) { camera.getWorldDirection(fwd); hand.frame(camera.position.toArray(), fwd.toArray(), walk.sees()); }
     };
-    let flying = false, nc = null, pilot = null;   // F7, the free camera, or the walk (below): pilot is the one that has the camera and the keys
+    let flying = false, nc = null, pilot = null, hand = null;   // F7, the free camera, or the walk (below): pilot is the one that has the camera and the keys
     const walk = createWalk();
     this.addEventListener('pointerdown', (e) => { if (e.button !== 2 || flying) return; drag = e.clientX; turner.down(slots[chosen].angle, performance.now()); this.setPointerCapture(e.pointerId); e.preventDefault(); });
     this.addEventListener('pointermove', (e) => { if (drag === null) return; turner.move(e.clientX - drag, performance.now()); drag = e.clientX; });
@@ -616,7 +619,7 @@ class T180World extends HTMLElement {
     const flyOff = this._flyOff = () => {
       if (!flying) return;
       flying = false; pilot.exit(); idle.input();
-      if (pilot === walk) { for (const i of [...walkHeld]) { walkHeld.delete(i); letGo(i); } sayWalk(); }
+      if (pilot === walk) { if (hand) hand.leave(); for (const i of [...walkHeld]) { walkHeld.delete(i); letGo(i); } sayWalk(); }
       if (document.pointerLockElement === canvas) { try { document.exitPointerLock(); } catch (e) { /* already out */ } }
     };
     // E at a car: the hub's own choice, so the panels follow it, in the skin it stands there in; the camera is there at once; and the full set he saw on it stays on
@@ -631,6 +634,7 @@ class T180World extends HTMLElement {
     const flyKey = (e) => {
       if (flying) {
         if (!this._shown || !this.isActive()) { flyOff(); return; }
+        if (hand && pilot === walk && !e.altKey && !e.metaKey && hand.key(e.code, walk.sees(), e.repeat)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
         const r = pilot.down(e.code, { repeat: e.repeat, shift: e.shiftKey, alt: e.altKey, meta: e.metaKey });
         if (r === 'exit') flyOff(); else if (r === 'take') takeCar(walk.sees());
         if (r) { e.preventDefault(); e.stopImmediatePropagation(); }
@@ -645,18 +649,24 @@ class T180World extends HTMLElement {
       if (nc) flyOn(nc);
       else loadNoclip().then(() => flyOn(nc), (err) => console.error(`the free camera (F7) did not load: ${(err && err.message) || err}`));
     };
-    const flyKeyUp = (e) => { if (!flying) return; pilot.up(e.code, { shift: e.shiftKey }); if (!e.altKey && !e.metaKey) { e.preventDefault(); e.stopImmediatePropagation(); } };
-    const flyLetGo = () => { if (pilot) pilot.letGo(); };
-    const flyHidden = () => { if (document.hidden) flyLetGo(); };
+    const flyKeyUp = (e) => { if (!flying) return; pilot.up(e.code, { shift: e.shiftKey }); if (hand) hand.lift(e.code); if (!e.altKey && !e.metaKey) { e.preventDefault(); e.stopImmediatePropagation(); } };
+    const flyLetGo = () => { if (pilot) pilot.letGo(); if (hand) hand.letGo(); };
+    const flyHidden = () => { if (document.hidden) { flyLetGo(); if (hand) hand.hush(); } };
     // the page may take Esc for itself to free the mouse, and no key is heard: on foot, a mouse freed while the window still has the focus is that Esc. Freed by
     // another window coming up it is a pause, and a click takes it again
     const flyLock = () => { const had = locked; locked = document.pointerLockElement === canvas; if (had && !locked && flying && pilot === walk) setTimeout(() => { if (!locked && flying && pilot === walk && document.hasFocus()) flyOff(); }, 60); };
     const flyLook = (e) => { if (flying && (locked || e.buttons)) pilot.look(e.movementX || 0, e.movementY || 0); };
-    const flyPress = () => { if (flying && !locked) lockPointer(); };
+    const flyPress = (e) => { if (!flying) return; if (!locked) lockPointer(); else if (hand && pilot === walk && e.button === 0) hand.mouse(true, walk.sees()); }, flyLift = (e) => { if (hand && e.button === 0) hand.mouse(false); };
     const flyWheel = (e) => { if (!flying) return; const s = -Math.sign(e.deltaY || 0); if (s) pilot.wheel(s); e.preventDefault(); };
     // ---- ON FOOT (walk/): the same keys' way in and out. A world without feet has none, and says nothing ----
-    // world-walk says it to Drive: { can: this world can be walked, on: he walks, car: the one E would take: 'other', 'chosen' or null }
-    const sayWalk = () => this.dispatchEvent(new CustomEvent('world-walk', { bubbles: true, detail: { can: !!theme.feet && !this._disposed, on: flying && pilot === walk, car: !flying || pilot !== walk || walk.sees() === null ? null : walk.sees() === chosen ? 'chosen' : 'other' } }));
+    // world-walk says it to Drive: { can: this world can be walked, on: he walks, car: the one E would take: 'other', 'chosen' or null, engine: what his hand can do to it, in words }
+    const sayWalk = () => this.dispatchEvent(new CustomEvent('world-walk', { bubbles: true, detail: { can: !!theme.feet && !this._disposed, on: flying && pilot === walk, car: !flying || pilot !== walk || walk.sees() === null ? null : walk.sees() === chosen ? 'chosen' : 'other', engine: hand && flying && pilot === walk ? hand.line(walk.sees()) : '' } }));
+    // the cars' sound (sound/hand.js): each from its own bank in the player's own game, read in pieces and only once he starts it
+    const bankPiece = async (id, from, len) => { const answer = await this.invoke('world_read', { path: `${carDir(id)}\\sfx\\${id}.bank`, from, len }), b = new Uint8Array(answer);
+      return PIECE_MAGIC.every((v, i) => b[i] === v) ? { total: Number(new DataView(b.buffer, b.byteOffset + 8, 8).getBigUint64(0, true)), bytes: b.subarray(16) } : { total: b.length, bytes: b.subarray(from, from + len) }; };   // (a reader that knows no pieces gives it whole)
+    if (theme.feet) { hand = this._hand = makeHand({ N, read: bankPiece, volume: () => home.state.sound, say: () => sayWalk(),
+      car: (i) => { const sl = slots[i], p = sl.sg.position; return { id: sl.car.id, at: [p.x, p.y, p.z], turn: sl.sg.rotation.y + sl.angle, len: sl.size ? sl.size.len : 4 }; } });
+      let loud = home.state.sound; this._cleanup.push(() => hand.dispose(), home.subscribe((st) => { if (st.sound !== loud) hand.volume(loud = st.sound); })); }
     this.walk = () => { if (!theme.feet) return; if (flying) flyOff(); flyOn(walk); };
     // the cars he comes near wear their full pictures, made ready off the frame as an idle shot's are, before he is close enough to tell
     const walkHeld = new Set(), walkCars = ([x, y, z]) => {   // (not from the roof; and one that is ready is let go only for one a good deal nearer)
@@ -667,12 +677,12 @@ class T180World extends HTMLElement {
     const cap = { capture: true }, nonPassive = { passive: false };
     window.addEventListener('keydown', flyKey, cap); window.addEventListener('keyup', flyKeyUp, cap); window.addEventListener('blur', flyLetGo);
     document.addEventListener('visibilitychange', flyHidden); document.addEventListener('pointerlockchange', flyLock);
-    window.addEventListener('pointermove', flyLook, passive); this.addEventListener('pointerdown', flyPress); this.addEventListener('wheel', flyWheel, nonPassive);
+    window.addEventListener('pointermove', flyLook, passive); this.addEventListener('pointerdown', flyPress); window.addEventListener('pointerup', flyLift, passive); this.addEventListener('wheel', flyWheel, nonPassive);
     this._cleanup.push(() => {
       flyOff(); if (theme.feet) sayWalk();
       window.removeEventListener('keydown', flyKey, cap); window.removeEventListener('keyup', flyKeyUp, cap); window.removeEventListener('blur', flyLetGo);
       document.removeEventListener('visibilitychange', flyHidden); document.removeEventListener('pointerlockchange', flyLock);
-      window.removeEventListener('pointermove', flyLook, passive); this.removeEventListener('wheel', flyWheel, nonPassive);
+      window.removeEventListener('pointermove', flyLook, passive); window.removeEventListener('pointerup', flyLift, passive); this.removeEventListener('wheel', flyWheel, nonPassive);
     });
 
     // ---- the preload: the chosen car and NEAR either side, then the first frame; the rest stream in, one car at a time, each compiled off-frame ----

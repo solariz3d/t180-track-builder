@@ -1,7 +1,8 @@
 // app/home/world/sound/bank.js: reads the samples out of a car's own sound bank (an FMOD bank, FSB5 inside), for the hub's engine (engine.js) and for
 // tools/hub-sound-banks.cjs. No DOM and no dependency: node --test app/test/hub-sound-bank.test.js holds it to its rules on a bank it builds itself.
 //
-//   readBank(arrayBuffer) -> { codec, samples: [{ index, name, freq, chans, count }], pcm(index) -> [Float32Array per channel] }
+//   readBank(arrayBuffer) -> { codec, samples: [{ index, name, freq, chans, count }], pcm(index [, most]) -> [Float32Array per channel], where(index) -> { from, bytes } }
+//     most    no more than so many frames. where: the bytes of the file a sample stands in, for one who reads a big bank in pieces (voice.js)
 //     throws an Error that says what is wrong with a file it cannot read: cut off, no samples in it, a rate it does not know
 //     codec   'PCM16', or the name of another: the list is still read, and pcm() throws and names the codec. Nothing is guessed at
 //     name    '' where the bank carries no names
@@ -72,12 +73,13 @@ export function readBank(buf) {
   const room = (i) => (i + 1 < n ? from[i + 1] : dataSize) - from[i];
   if (codecNo === 2) for (const s of samples) if (s.count * s.chans * 2 > room(s.index)) throw new Error(`sample ${s.index} says ${s.count} frames and has bytes for ${Math.max(0, Math.floor(room(s.index) / (2 * s.chans)))}`);
 
-  const pcm = (i) => {
+  const where = (i) => { const s = samples[i]; if (!s) throw new Error(`there is no sample ${i}: the bank has ${n}`); return { from: data + from[i], bytes: s.count * s.chans * 2 }; };
+  const pcm = (i, most = Infinity) => {
     const s = samples[i]; if (!s) throw new Error(`there is no sample ${i}: the bank has ${n}`);
     if (codecNo !== 2) throw new Error(`the bank is ${codec}, and only PCM16 can be decoded`);
-    const out = Array.from({ length: s.chans }, () => new Float32Array(s.count));
-    for (let f = 0, o = data + from[i]; f < s.count; f++) for (let c = 0; c < s.chans; c++, o += 2) out[c][f] = dv.getInt16(o, true) / 32768;
+    const frames = Math.min(s.count, most), out = Array.from({ length: s.chans }, () => new Float32Array(frames));
+    for (let f = 0, o = data + from[i]; f < frames; f++) for (let c = 0; c < s.chans; c++, o += 2) out[c][f] = dv.getInt16(o, true) / 32768;
     return out;
   };
-  return { codec, samples, pcm };
+  return { codec, samples, pcm, where };
 }

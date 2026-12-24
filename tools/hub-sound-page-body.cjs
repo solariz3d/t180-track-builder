@@ -8,6 +8,7 @@ module.exports = (() => {/*
   aside { padding: 24px; display: flex; flex-direction: column; gap: 14px; } h1 { font-size: 20px; font-weight: 600; margin: 0; } p { margin: 0; color: #b8aca0; }
   button { font: inherit; color: inherit; background: #2a2420; border: 1px solid #4a4038; border-radius: 8px; padding: 11px 14px; cursor: pointer; text-align: left; } button:hover:enabled { background: #372f29; } button:disabled { opacity: .4; cursor: default; }
   button:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid #f0a35c; outline-offset: 2px; } #on { background: #b9582a; border-color: #d87a47; font-weight: 600; } .row { display: flex; gap: 8px; } .row button { flex: 1; text-align: center; }
+  .cars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } .cars button { text-align: center; padding: 9px 4px; } .cars button[aria-checked=true] { background: #5a4334; border-color: #d87a47; }
   label { display: block; } input[type=range] { width: 100%; accent-color: #d87a47; } canvas { width: 100%; height: 100vh; display: block; touch-action: none; } #say { min-height: 3em; }
   @media (max-width: 760px) { body { grid-template-columns: 1fr; } canvas { height: 70vh; } }
 </style></head><body>
@@ -16,9 +17,10 @@ module.exports = (() => {/*
   <p>Headphones work best. Nothing sounds until you press this.</p>
   <button id="on">Turn the sound on</button>
   <label>Volume <input id="vol" type="range" min="0" max="100" value="35"></label>
-  <div class="row"><button id="start" disabled>Start the car</button><button id="off" disabled>Switch it off</button></div>
-  <button id="rev" disabled>Rev it (hold for longer)</button>
-  <div class="row"><button id="music" disabled>Music: on</button><button id="echo" disabled>Echo: on</button></div>
+  <div id="cars" class="cars" role="radiogroup" aria-label="Which car"></div>
+  <button id="start" disabled>Start it (F)</button>
+  <button id="rev" disabled>Rev it: longer is more (hold R)</button>
+  <div class="row"><button id="music" disabled>Music: off</button><button id="echo" disabled>Echo: on</button></div>
   <button id="walk" disabled>Walk me round: ring, spiral, roof, outside</button>
   <p>Or drag yourself on the plan. W, A, S, D walk, the left and right arrows turn. Click a place to jump there.</p>
   <p id="say" role="status"></p>
@@ -27,7 +29,7 @@ module.exports = (() => {/*
 <script type="module">
 //THE FILES//
 //THE DATA//
-const { hubSizes, GATE_A } = M['sizes.js'], { placeAt } = M['places.js'], { makeEngine } = M['engine.js'], { makeSoundscape } = M['sources.js'], S = hubSizes(DATA.cars), $ = (id) => document.getElementById(id);
+const { hubSizes, GATE_A } = M['sizes.js'], { placeAt } = M['places.js'], { makeEngine, buffersOf } = M['engine.js'], { makeSoundscape } = M['sources.js'], S = hubSizes(DATA.cars), $ = (id) => document.getElementById(id);
 const open = ({ rate, chans, b64 }) => { const s = atob(b64), n = s.length / 2 / chans, out = Array.from({ length: chans }, () => new Float32Array(n)); for (let i = 0, k = 0; i < n; i++) for (let c = 0; c < chans; c++, k += 2) { const v = s.charCodeAt(k) | s.charCodeAt(k + 1) << 8; out[c][i] = (v > 32767 ? v - 65536 : v) / 32768; } return { freq: rate, chans: out }; };
 const at = (a, r, y) => [r * Math.cos(a), y, r * Math.sin(a)], EAR = 1.7;
 // the car in its bay at the gate, its exhaust outward; a speaker on the two outer columns to each side of it, both turned to the car
@@ -36,16 +38,19 @@ const outer = S.columns.filter((c) => c.ring === 'outer').map((c) => ({ ...c, d:
 const speakers = [pick(-1), pick(1)].map((c) => { const p = at(c.a, c.r - 0.9, 3.4), to = at(S.bays[0], S.rr - 6, 1.5); return { at: p, forward: [to[0] - p[0], to[1] - p[1], to[2] - p[2]] }; });
 
 // ---- the one graph, for the ears and for the measuring alike ----
-async function build(ctx, { random } = {}) {
+const waiting = new Map(), voices = new Map(); window.__car = (n, v) => { const w = waiting.get(n); waiting.delete(n); if (w) w(v); };
+// a car's own file, fetched the first time it is picked
+const voiceOf = (n) => { if (!voices.has(n)) voices.set(n, new Promise((res, rej) => { waiting.set(n, (v) => res({ ...v, pcm: v.pcm.map((p) => ({ index: p.index, freq: p.freq, data: open({ rate: p.freq, chans: 1, b64: p.b64 }).chans[0] })) })); const s = document.createElement('script'); s.src = `car-${n}.js`; s.onerror = () => { voices.delete(n); rej(new Error(`car ${n} did not load`)); }; document.head.append(s); })); return voices.get(n); };
+async function build(ctx, { random, car = null } = {}) {
   // (a page opened from disk has no origin of its own, and a worklet is refused from a blob there; the text itself as the address is not)
   await ctx.audioWorklet.addModule('data:text/javascript;charset=utf-8,' + encodeURIComponent(DATA.echo));
-  const echo = new AudioWorkletNode(ctx, 'hub-echo', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }), scape = makeSoundscape(ctx, S, { placeAt, echo }), pcm = DATA.car.pcm.map(open);
-  // the bank's own engine event names no starter; the sample used is one its turbine carries, and whether it belongs here is for the ear
-  const engine = makeEngine(ctx, { layers: DATA.car.layers, pcm: (i) => pcm[i], range: DATA.car.range, starter: DATA.car.starters.length ? DATA.car.starters.at(-1) : null, stop: null, ...(random ? { random } : {}) });
-  scape.add({ at: carAt, forward: carOut, out: engine.out, reach: 5 });
-  const t = open(DATA.track), b = ctx.createBuffer(1, t.chans[0].length, t.freq), src = ctx.createBufferSource(), music = ctx.createGain(); b.copyToChannel(t.chans[0], 0); src.buffer = b; src.loop = true; music.gain.value = 0.5; src.connect(music); src.start();
+  const echo = new AudioWorkletNode(ctx, 'hub-echo', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }), scape = makeSoundscape(ctx, S, { placeAt, echo });
+  // the car in its bay; another one picked takes its place
+  const G = { scape, echo, engine: null, put: async (n) => { const v = await voiceOf(n), e = makeEngine(ctx, v, { buffers: await buffersOf(ctx, v.pcm), ...(random ? { random } : {}) }), was = G.engine; G.engine = e; G.voice = v; const s = scape.add({ at: carAt, forward: carOut, out: e.out, reach: 5 }); G.drop = () => { s.remove(); e.dispose(); }; return was; } };
+  if (car !== null) await G.put(car);
+  const t = open(DATA.track), b = ctx.createBuffer(1, t.chans[0].length, t.freq), src = ctx.createBufferSource(), music = ctx.createGain(); b.copyToChannel(t.chans[0], 0); src.buffer = b; src.loop = true; music.gain.value = 0; src.connect(music); src.start();
   for (const p of speakers) scape.add({ ...p, out: music, reach: 4, box: true });
-  return { scape, engine, music, echo };
+  G.music = music; return G;
 }
 
 // ---- a walk: from between the speakers past the car, to the spiral's foot, up it, over the roof and out on to the sand ----
@@ -60,19 +65,25 @@ const WALK = (() => { const p = [], g = S.bays[0], P = S.spiral, add = (x, y, z)
   return { length: L.at(-1), pose: (m) => { const a = spot(m), b = spot(m + 1.5), c = spot(m - 1.5), f = [b[0] - c[0], 0, b[2] - c[2]], l = Math.hypot(f[0], f[2]) || 1; return { at: a, forward: [f[0] / l, 0, f[2] / l] }; } }; })();
 
 // ---- for the measuring: the same graph worked out into numbers, no loudspeaker touched. poseOf(t) and todo are given as text by whoever measures ----
-window.__hub = { S, carAt, speakers, WALK, placeAt, build, DATA, render: async ({ seconds, rate = 48000, step = 1 / 30, poseOf, todo = () => {}, solo = null }) => {
-  const ctx = new OfflineAudioContext(2, Math.round(seconds * rate), rate); let s = 5; const G = await build(ctx, { random: () => (s = (s * 16807) % 2147483647) / 2147483647 }); if (solo === 'car') G.music.gain.value = 0; if (solo === 'music') G.engine.out.gain.value = 0; todo(G, ctx);
-  const trace = G.engine.trace(); G.scape.volume(1); G.scape.listen(poseOf(0), 0); G.engine.pump(0.2); let page = 0, n = 0;
-  for (let t = step; t < seconds - step / 2; t += step) ctx.suspend(t).then(() => { const t0 = performance.now(); G.scape.listen(poseOf(ctx.currentTime)); G.engine.pump(ctx.currentTime + 0.14); page += performance.now() - t0; n++; ctx.resume(); });
+window.__hub = { S, carAt, speakers, WALK, placeAt, build, DATA, render: async ({ seconds, car = null, seed = 5, rate = 48000, step = 1 / 30, poseOf, todo = () => {}, solo = null }) => {
+  const ctx = new OfflineAudioContext(2, Math.round(seconds * rate), rate); let s = seed; const G = await build(ctx, { car, random: () => (s = (s * 16807) % 2147483647) / 2147483647 }); if (solo === 'music') G.music.gain.value = 0.5; todo(G, ctx);
+  const trace = G.engine ? G.engine.trace() : []; G.scape.volume(1); G.scape.listen(poseOf(0), 0); if (G.engine) G.engine.pump(0.2); let page = 0, n = 0;
+  for (let t = step; t < seconds - step / 2; t += step) ctx.suspend(t).then(() => { const t0 = performance.now(); G.scape.listen(poseOf(ctx.currentTime)); if (G.engine) G.engine.pump(ctx.currentTime + 0.14); page += performance.now() - t0; n++; ctx.resume(); });
   await new Promise((r) => setTimeout(r, 50)); const t0 = performance.now(), b = await ctx.startRendering(); return { left: b.getChannelData(0), right: b.getChannelData(1), rate, trace, worked: (performance.now() - t0) / 1000, pageMs: page / n }; } };
 
 // ---- the page ----
-let ctx = null, G = null, me = { ...WALK.pose(0) }, going = null, musicOn = true, echoOn = true; const keys = new Set(), say = (t) => { $('say').textContent = t; };
+let ctx = null, G = null, me = { ...WALK.pose(0) }, going = null, musicOn = false, echoOn = true; const keys = new Set(), say = (t) => { $('say').textContent = t; };
 const where = () => { const r = Math.hypot(me.at[0], me.at[2]), y = me.at[1] - EAR; return y > S.ceil - 1 ? 'on the roof' : r > S.lower.r1 ? 'outside' : y > 0.6 ? 'on the spiral' : r < S.openR ? 'under the opening' : 'in the ring'; };
-$('on').onclick = async () => { $('on').disabled = true; try { ctx = new AudioContext(); G = await build(ctx); G.scape.volume($('vol').value / 100); G.scape.listen(me); G.engine.run(); await ctx.resume(); $('on').textContent = 'The sound is on'; for (const id of ['start', 'off', 'rev', 'music', 'echo', 'walk']) $(id).disabled = false; say('The music plays from two speakers, marked on the plan.'); } catch (e) { $('on').disabled = false; say('The sound did not start: ' + e.message); } };
+let picked = null;
+for (const c of DATA.list) { const b = document.createElement('button'); b.textContent = c.n; b.title = c.why ? `car ${c.n} is silent: ${c.why}` : c.same.length ? `car ${c.n}; cars ${c.same.join(', ')} have the same sound` : `car ${c.n}`; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false'); b.dataset.n = c.n; b.disabled = true; b.onclick = () => choose(c.n).catch((e) => say(e.message)); $('cars').append(b); }
+const choose = async (n) => { if (picked === n) return; const wasOn = G.engine && G.engine.state() !== 'still', drop = G.drop, e = await G.put(n); picked = n; if (e) { e.off(); setTimeout(drop, wasOn ? 6000 : 0); } G.engine.run(); for (const b of $('cars').children) { const c = DATA.list.find((x) => x.n === Number(b.dataset.n)); b.disabled = !!c.why; b.setAttribute('aria-checked', String(c.n === n)); } if (wasOn) G.engine.start(); };
+const toggle = () => { if (!G || !G.engine) return; const s = G.engine.state(); if (s === 'still' || s === 'stopping') G.engine.start(); else G.engine.off(); };
+setInterval(() => { if (G && G.engine) $('start').textContent = ['still', 'stopping'].includes(G.engine.state()) ? 'Start it (F)' : 'Switch it off (F)'; }, 100);
+$('on').onclick = async () => { $('on').disabled = true; try { ctx = new AudioContext(); G = await build(ctx); G.scape.volume($('vol').value / 100); G.scape.listen(me); await ctx.resume(); await choose(DATA.list.find((c) => !c.why).n); $('on').textContent = 'The sound is on'; for (const id of ['start', 'rev', 'music', 'echo', 'walk']) $(id).disabled = false; say('Pick a car and start it.'); } catch (e) { $('on').disabled = false; say('The sound did not start: ' + e.message); } };
 $('vol').oninput = () => { if (G) G.scape.volume($('vol').value / 100); };
-$('start').onclick = () => G.engine.start(); $('off').onclick = () => G.engine.off();
-{ let t0 = 0; const down = () => { t0 = performance.now(); G.engine.rev(0.85, 30); }, up = () => { if (!t0) return; const held = (performance.now() - t0) / 1000; t0 = 0; G.engine.rev(0.85, Math.max(0.02, 0.22 - held)); }; $('rev').onpointerdown = down; $('rev').onpointerup = $('rev').onpointerleave = up; $('rev').onkeydown = (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) down(); }; $('rev').onkeyup = up; }
+$('start').onclick = toggle;
+{ const down = () => G && G.engine && G.engine.press(true), up = () => G && G.engine && G.engine.press(false); $('rev').onpointerdown = down; $('rev').onpointerup = $('rev').onpointerleave = up; $('rev').onkeydown = (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) down(); }; $('rev').onkeyup = up;
+  addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT' || e.repeat || e.ctrlKey || e.metaKey) return; if (e.code === 'KeyF') toggle(); if (e.code === 'KeyR') down(); }); addEventListener('keyup', (e) => { if (e.code === 'KeyR') up(); }); addEventListener('blur', up); }
 $('music').onclick = () => { musicOn = !musicOn; G.music.gain.setTargetAtTime(musicOn ? 0.5 : 0, ctx.currentTime, 0.05); $('music').textContent = 'Music: ' + (musicOn ? 'on' : 'off'); };
 $('echo').onclick = () => { echoOn = !echoOn; G.scape.echoed(echoOn); $('echo').textContent = 'Echo: ' + (echoOn ? 'on' : 'off'); };
 $('walk').onclick = () => { going = going === null ? 0 : null; $('walk').textContent = going === null ? 'Walk me round: ring, spiral, roof, outside' : 'Stop here'; };

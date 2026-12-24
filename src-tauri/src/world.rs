@@ -8,7 +8,8 @@
 //                       skins/<id>/, whose canonical path lies under <AC root>/content/cars/<one folder>/, that folder a T-180 car by the scan's
 //                       own test (home.rs read_car; L320 E), up to READ_MAX_BYTES. A network path is refused before it is looked up. Anything else is
 //                       refused with an Err string that says why. Off the page's thread: a car's kn5 is up to about 110 MB (D, 2026-12-09).
-//                       L361 turbine: also the car's extension\car_coordinates.lua (its turbines, exhausts and flame; themes/turbine.js reads it).
+//                       L361 turbine: also the car's extension\car_coordinates.lua (its turbines, exhausts and flame; themes/turbine.js reads it),
+//                       and its sound bank, the .bank named as the car's folder directly in its sfx\ (sound/voice.js reads it, in pieces).
 //   world_read(path, maxSide) -> as above, a DDS then made at most maxSide a side before it crosses (shrink_dds, L321: a car not chosen wears it).
 //   world_read(path, from, len) -> one PIECE of that file, under the same checks: PIECE_MAGIC, the file's whole length (u64, little-endian), then its
 //                       bytes from `from`, at most `len` of them (read_piece). The page takes a big file this way, so no one answer holds its thread long.
@@ -68,7 +69,7 @@ pub fn car_files(root: &Path, path: &Path) -> Result<CarFiles, String> {
 }
 
 /// The file world_read may hand over, or why not: the car kn5 of a car folder, a picture directly in one of its skins/<id>/, or its
-/// extension/car_coordinates.lua (L361 turbine).
+/// extension/car_coordinates.lua (L361 turbine), or its own sound bank, sfx/<the car folder's name>.bank.
 pub fn readable(root: &Path, path: &Path) -> Result<PathBuf, String> {
     not_remote(path)?;
     let cars = cars_dir(root)?;
@@ -79,8 +80,10 @@ pub fn readable(root: &Path, path: &Path) -> Result<PathBuf, String> {
     let depth = p.strip_prefix(&cars).map(|r| r.components().count()).unwrap_or(0);
     let parent_is = |name: &str, up: usize| p.ancestors().nth(up).and_then(|a| a.file_name()).and_then(|n| n.to_str()).map(|n| n.eq_ignore_ascii_case(name)).unwrap_or(false);
     let coords = depth == 3 && parent_is("extension", 1) && p.file_name().and_then(|n| n.to_str()).map(|n| n.eq_ignore_ascii_case("car_coordinates.lua")).unwrap_or(false);
-    let ok = (depth == 2 && is_car_kn5(&p)) || (depth == 4 && parent_is("skins", 2) && PICTURE_EXT.contains(&ext_of(&p).as_str())) || coords;
-    if !ok { return Err(format!("refused: {} is not a car's kn5, a skin's picture or its extension\\car_coordinates.lua", path.display())); }
+    let bank = depth == 3 && parent_is("sfx", 1) && ext_of(&p) == "bank"
+        && match (p.file_stem(), p.ancestors().nth(2).and_then(|c| c.file_name())) { (Some(a), Some(b)) => a.eq_ignore_ascii_case(b), _ => false };
+    let ok = (depth == 2 && is_car_kn5(&p)) || (depth == 4 && parent_is("skins", 2) && PICTURE_EXT.contains(&ext_of(&p).as_str())) || coords || bank;
+    if !ok { return Err(format!("refused: {} is not a car's kn5, a skin's picture, its extension\\car_coordinates.lua or its own sound bank", path.display())); }
     let car = p.ancestors().find(|a| a.parent() == Some(cars.as_path()));
     let t180 = car.and_then(|c| c.file_name().and_then(|n| n.to_str()).map(|id| crate::home::read_car(c, id, crate::home::PINNED_CARS).is_some()));
     if t180 != Some(true) { return Err(format!("refused: {} is not a T-180 car's file (the scan's test, home.rs read_car)", path.display())); }
@@ -287,6 +290,22 @@ mod tests {
                     car.join("skins").join("red").join("car_coordinates.lua"), car.join("extension").join("sub").join("car_coordinates.lua"),
                     ac.join("content").join("tracks").join("t").join("extension").join("car_coordinates.lua"), car.join("extension")] {
             let e = readable(&ac, &bad).unwrap_err();
+            assert!(e.starts_with("refused:"), "{} gave {e}", bad.display());
+        }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cars_own_sound_bank_is_readable_and_no_other_sound_file() {
+        let d = tmp("bank"); let ac = fake(&d); let car = ac.join("content").join("cars").join("t180_x_active"); let other = ac.join("content").join("cars").join("plain_car");
+        let good = car.join("sfx").join("t180_x_active.bank"); put(&good, b"RIFF bank");
+        let bads = [car.join("sfx").join("other.bank"), car.join("sfx").join("GUIDs.txt"), car.join("sfx").join("t180_x_active.wav"), car.join("t180_x_active.bank"),
+                    car.join("sfx").join("sub").join("t180_x_active.bank"), car.join("skins").join("red").join("t180_x_active.bank"), other.join("sfx").join("plain_car.bank"),
+                    ac.join("content").join("sfx").join("common.bank"), ac.join("content").join("tracks").join("t").join("sfx").join("t.bank")];
+        for b in &bads { put(b, b"x"); }
+        assert!(readable(&ac, &good).is_ok());
+        for bad in bads.iter().chain([car.join("sfx")].iter()) {
+            let e = readable(&ac, bad).unwrap_err();
             assert!(e.starts_with("refused:"), "{} gave {e}", bad.display());
         }
         let _ = fs::remove_dir_all(&d);

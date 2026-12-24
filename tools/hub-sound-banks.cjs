@@ -91,4 +91,4 @@ function main(args) {
 }
 
 if (require.main === module) { try { main(process.argv.slice(2)); } catch (e) { console.error(plain(e)); process.exitCode = 1; } }
-module.exports = { wav, wavSays, decode };
+module.exports = { wav, wavSays, decode, findCars };
