@@ -6,7 +6,7 @@
 //   things.js   the canopy, huts, power yard, gate, robots, lamps, plants          far.js      all of those from afar, joined, and where that begins
 // Shapes: assets/solarfarm, from tools/blender/solarfarm. NEAR AND FAR: the rows pick their version by themselves. What stands beside them is things.js until the farm's
 // nearest edge is far.js' SWITCH off, and one joined group from there. The loader is given that group as `far` and stands it in the place, but which
-// of the two is shown is chosen here, in tick: the loader measures from the middle, and this field is so wide that its corner could be close by then.
+// of the two is shown is chosen here, in tick: the loader measures from the middle, and this field is so wide that its corner could be close by then. stats says which it is.
 import { yawOf, toWorld, toLocal } from '../plan.js';
 import { CANOPY, YARD, HUTS, CELLS, SUB, PIERS, PLANTERS, TANK, LAMPS, FENCE, LEFT, tiltOf } from './layout.js';
 import { makeStuff } from './glass.js';
@@ -54,6 +54,6 @@ export async function build(outer, place, kit) {
   const tick = (dt, { camera }) => { group.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld)); choose(camera); const dark = ctx.light.U.night.value > 0.35; for (const p of pools) p.visible = dark;
     if (first > 0) { first--; if (first) return; } const away = side === 'far'; rows.tick(camera, away); roadside.tick(camera, away); if (!away) things.tick(eye, dt);
     const d = Math.hypot(Math.max(0, Math.abs(eye.x) - 100), eye.y, Math.max(0, Math.abs(eye.z - 400) - 190)); ground.raise(d); world.matrix.copy(back); world.matrix.elements[13] += Math.min(1.05, d * 0.0012, d * d * 5e-6) + 0.012; world.matrixWorldNeedsUpdate = true; };
-  const around = [{ x: 0, z: 0, w: 2 * FENCE.x, d: 2 * FENCE.z }, ...roadside.feet], stats = { get shows() { return side; }, get rows() { return rows.stats(); }, get tris() { return rows.stats().tris; }, bytes: files.length };
+  const around = [{ x: 0, z: 0, w: 2 * FENCE.x, d: 2 * FENCE.z }, ...roadside.feet], stats = { get side() { return side; }, near: true, get rows() { return rows.stats(); }, get tris() { return rows.stats().tris; }, bytes: files.length };
   return { group, far: far.group, footprints: around, tick, setSun, stats, dispose: () => { far.dispose(); rows.dispose(); roadside.dispose(); ground.dispose(); things.dispose(); stuff.dispose(); } };
 }

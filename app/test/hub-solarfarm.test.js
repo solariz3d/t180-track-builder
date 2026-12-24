@@ -96,7 +96,7 @@ test('a long lens brings it near, a wide one does not push it away, and an eye o
 test('one version stands at a time, and every table is drawn once in it, near and far', async () => {
   const { a, see } = await open(), g = a.built.group, near = g.getObjectByName('solarfarm-near'), far = g.getObjectByName('solarfarm-far');
   // the rows leave out what lies behind the eye close by, so near is looked at from where all of it is in front
-  for (const [eye, isFar] of [[[0, 420, 1100], false], [[0, 700, 1900], true]]) { const shown = see(...eye); assert.equal(far.visible, isFar); assert.equal(near.visible, !isFar);
+  for (const [eye, isFar] of [[[0, 420, 1100], false], [[0, 700, 1900], true]]) { const shown = see(...eye); assert.equal(far.visible, isFar); assert.equal(near.visible, !isFar); assert.equal(a.built.stats.side, isFar ? 'far' : 'near', 'and it says so');
     const by = new Map(); for (const o of shown) if (/^tracker-(whole|plain|piles|slab|sheet|far)$/.test(o.name)) by.set(o.name, o.geometry.instanceCount);
     assert.equal([...by.values()].reduce((s, n) => s + n, 0), L.TABLES.length, JSON.stringify([...by])); assert.deepEqual([...by.keys()].filter((n) => !/sheet/.test(n)).every((n) => (n === 'tracker-far') === isFar), true, [...by.keys()].join()); }
 });
