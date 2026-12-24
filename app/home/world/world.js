@@ -53,6 +53,8 @@ import './orbit.js';       // the left-drag orbit's state: it rests where left, 
 import { createWalk } from './walk/walk.js';   // on foot round the hub, from a button on Drive
 import { createRecord } from './walk/record.js';   // how long the hub's frames were, and what the long ones were doing, written to a file
 import { createSender } from './upload.js';       // a car's big pictures sent to the card a piece a frame
+import { poolSmall } from './cardpool.js';
+import { createLetGo, createPicturesGo } from './letgo.js';
 import './noclip.js';      // F7, the free camera (a dev tool): its keys and flight, over the builder's own free camera (app/camera/cameras.js)
 import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
 
@@ -97,19 +99,20 @@ function texFromPlan(p, srgb, count) {
       t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; count.tex += m.data.length * 4 / 3; count.decoded++;
     }
   }
-  return finish(t, srgb);
+  return finish(t, srgb, count);
 }
 // a png or jpg (a skin's, or one inside a kn5): decoded by the browser off the page's thread
 async function texFromImage(bytes, srgb, count) {
   const img = await createImageBitmap(new Blob([bytes]), { imageOrientation: 'none' });
   const t = new THREE.Texture(img); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; count.tex += img.width * img.height * 4 * 4 / 3; count.decoded++;
-  return finish(t, srgb);
+  return finish(t, srgb, count);
 }
-function finish(t, srgb) { t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true; return t; }
+function finish(t, srgb, count) { t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true; if (count.made) count.made(t); return t; }
 const isDds = (b) => b.length >= 4 && b[0] === 0x44 && b[1] === 0x44 && b[2] === 0x53 && b[3] === 0x20;
 
 // ---- an AC material to a physical one (the prototype's mapping, from the kn5's own numbers) ----
 const propA = (m, name) => { const p = m.props.find((x) => x.name === name); return p ? p.a[0] : 0; };
+const SHOWN = new Set(['txDiffuse', 'txNormal']);   // the pictures pbrFor puts on; a material names others (gloss maps, details) that no draw reads, so they are not read either
 const sampler = (m, name) => { const s = m.samplers.find((x) => x.name === name); return s ? s.texture : null; };
 function pbrFor(m, tex) {
   const exp = propA(m, 'ksSpecularEXP') || 1, rough = Math.min(1, Math.max(0.04, Math.sqrt(2 / (exp + 2))));
@@ -195,6 +198,7 @@ class T180World extends HTMLElement {
     const renderer = this._renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', trackTimestamp: !!window.__T180_WORLD_TIMING__ });
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
     await this._step('renderer.init', () => renderer.init());
+    const pool = renderer.backend && renderer.backend.isWebGPUBackend ? poolSmall(renderer.backend.device) : null;   // before the first buffer is made (cardpool.js)
     const bc = (() => { try { return renderer.hasFeature('texture-compression-bc'); } catch (e) { return false; } })();
     W.bc = bc; W.backend = renderer.backend && renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2';
     const done = () => (renderer.backend.device ? renderer.backend.device.queue.onSubmittedWorkDone() : Promise.resolve());
@@ -235,6 +239,8 @@ class T180World extends HTMLElement {
 
     // ---- the cars: read through the cache (one read a car, one a skin, kept for the session), placed in their slots ----
     const count = W.count;
+    // a car's picture is read once and sent once: what the page holds of it goes when it is whole on the card (letgo.js). One no car wears now stays as it was read
+    const carPictures = pool ? createPicturesGo({ renderer, sending: (t) => sender.holds(t) }) : null; if (carPictures) count.made = (t) => carPictures.watch(t);
     const carDir = (id) => `${home.state.scan.acRoot.replace(/[\\/]+$/, '')}\\content\\cars\\${id}`;
     const files = new Map();
     // the parsing, off the page's thread: one worker for the session, its answers matched by id
@@ -288,7 +294,7 @@ class T180World extends HTMLElement {
           return local.get(key);
         };
         // the skin's own textures are read first, then the materials made with them
-        model.materials.forEach((m) => { for (const s of m.samplers) if (s.texture) tex(s.texture, s.name === 'txDiffuse'); });
+        model.materials.forEach((m) => { for (const s of m.samplers) if (s.texture && SHOWN.has(s.name)) tex(s.texture, s.name === 'txDiffuse'); });
         await Promise.all(pending);
         return { materials: model.materials.map((m) => pbrFor(m, tex)), textures: [...local.values()] };
       },
@@ -314,8 +320,9 @@ class T180World extends HTMLElement {
         if (x.plan) mine.set(key, texFromPlan(x.plan, srgb, count));
         else waits.push(texFromImage(x.bytes, srgb, count).then((tx) => { mine.set(key, tx); }, (e) => console.error(`a texture of the car did not load (${name}): ${e.message}`)));
       };
-      // every texture the materials name is made now, so a skin made later finds them ready
-      for (const m of car.materials) for (const s of m.samplers) if (s.texture) kn5Tex(s.texture, s.name === 'txDiffuse');
+      // every texture the materials show is made now, so a skin made later finds them ready
+      for (const m of car.materials) for (const s of m.samplers) if (s.texture && SHOWN.has(s.name)) kn5Tex(s.texture, s.name === 'txDiffuse');
+      byName.clear(); car.textures.length = 0;   // the pictures are their textures' now: a second hold on the bytes would keep them after those let go (letgo.js)
       const group = new THREE.Group(), geos = [];
       for (const g of car.groups) {
         const geo = new THREE.BufferGeometry();
@@ -733,6 +740,11 @@ class T180World extends HTMLElement {
     const sizeWatch = new ResizeObserver(size); sizeWatch.observe(this); this._cleanup.push(() => sizeWatch.disconnect(), () => cache.keep([]));
     this._cleanup.push(watchRatio(window, () => size()));   // another monitor, or Windows' scaling changed: the CSS size may not change, so the ratio is watched itself
 
+    // the land's shape is read from its heights, never from its drawn points, so the page's copy of those goes once the card has them (letgo.js). Its tiles go up as
+    // the eye first meets them, so it is looked at again now and then
+    const landCopies = pool ? createLetGo({ renderer, roots: () => { const land = scene.getObjectByName('desert-land'); return land ? land.children.filter((o) => /^desert-land-/.test(o.name)) : []; } }) : null;
+    if (landCopies) { const again = setInterval(() => { landCopies.sweep(1024); carPictures.sweep(); }, 2000); this._cleanup.push(() => clearInterval(again)); }
+    W.memory = () => ({ small: pool ? pool.info() : null, letGo: landCopies ? landCopies.bytes() : 0, pictures: carPictures ? carPictures.info() : null });   // for the measuring surface
     W.looksWarm = theme.warm();   // every look made ready in the idle time after the open (the world's own: og.js warm)
     // the rest, streamed: each car read, then compiled against the scene before it is shown, so no frame waits on it
     const rest = slots.filter((sl) => sl.car && !sl.placed && !first.includes(sl.i));

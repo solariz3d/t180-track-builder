@@ -182,7 +182,7 @@ export async function load({ timed }) {
   return timed('looks', async () => { const r = await fetch(HERE('../looks.json')); if (!r.ok) throw new Error(`looks.json: ${r.status}`); return r.json(); });
 }
 
-export async function build({ renderer, scene, camera, cars, N, looks, slot, slots, chosen, NO_LIGHTS, meshReach, slotReach, timed, cleanup, disposed, W, ringR, bays = null }) {
+export async function build({ renderer, scene, camera, cars, N, looks, slot, slots, chosen, NO_LIGHTS, meshReach, slotReach, timed, cleanup, disposed, W, ringR, bays = null, ownSky = false }) {
   THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());   // (from the core: this world's area lights)
   const lookOf = () => { const k = document.documentElement.dataset.theme || 'sigil'; return looks[k] ? k : LOOKS_FALLBACK; };
   let look = lookOf();
@@ -190,15 +190,17 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
   // ---- the looks' pictures (the hub's own files): the sky, the slot's sky light, the slot's pool ----
   const loader = new THREE.TextureLoader();
   const pic = (name) => loader.loadAsync(HERE(`../bake/${name}`)).then((t) => { t.colorSpace = THREE.SRGBColorSpace; return t; });
-  const theme = {};
-  const loadLook = (k) => theme[k] || (theme[k] = Promise.all([pic(`${k}_sky.png`), pic(`${k}_slotsky.png`), pic(`${k}_pool.png`)]).then(([sky, ssky, pool]) => {
-    sky.mapping = THREE.EquirectangularReflectionMapping;
+  const theme = {}, first = look;
+  // ownSky: the world built on this ring brings a sky and a light of its own (the car park). It needs one look's sky until those stand (dropSky, below), and of any other
+  // look its colours and floor when it is chosen: each sky and its light are over 100 MB on the card, and every look's stood there unseen
+  const loadLook = (k) => theme[k] || (theme[k] = Promise.all([ownSky && k !== first ? null : pic(`${k}_sky.png`), pic(`${k}_slotsky.png`), pic(`${k}_pool.png`)]).then(([sky, ssky, pool]) => {
+    if (sky) sky.mapping = THREE.EquirectangularReflectionMapping;
     for (const b of [ssky, pool]) { b.wrapS = b.wrapT = THREE.ClampToEdgeWrapping; b.minFilter = THREE.LinearFilter; b.generateMipmaps = false; }
     const L = looks[k];
     return { sky, ssky, pool, ground: groundTexture(L), accent: new THREE.Color().setRGB(...L.accent), rimAccent: new THREE.Color().setRGB(...lin(L.accent)), deck: new THREE.Color().setRGB(...lin(L.fog)).multiplyScalar(0.35) };
   }));
   let t = await timed(`look ${look}`, () => loadLook(look));
-  for (const k of Object.keys(looks)) if (k !== look) loadLook(k).catch((e) => console.error(`the world's look ${k} did not load: ${e && e.message}`));
+  if (!ownSky) for (const k of Object.keys(looks)) if (k !== look) loadLook(k).catch((e) => console.error(`the world's look ${k} did not load: ${e && e.message}`));
 
   // ---- the ring: one slot per car the hub found, in its order (the core made the cars; the ring's size is this world's) ----
   const rr = ringR ?? ringRadius(N), gR = rr + 60;   // ringR (L365): a world that builds on og may stand the ring wider (the car park); og's own never sets it
@@ -208,9 +210,9 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
   const envOf = (th) => th.env || (th.env = pmrem.fromEquirectangular(th.sky).texture);
   // L361 three (his 01:49, "yes patch it"): the first look's PMREM made async (vendored three, PATCHES.md patch 2), so its pipelines (E's whole lap: equirect,
   // ggx, integration, about 230 ms in one frame cold) build off the frame; every later look's envOf finds them built
-  if (!t.env) t.env = (await pmrem.fromEquirectangularAsync(t.sky)).texture;
+  let firstLight = null; if (!t.env) { firstLight = await pmrem.fromEquirectangularAsync(t.sky); t.env = firstLight.texture; }   // (kept whole: the picture does not name the target it is freed by)
   const envNode = pmremTexture(envOf(t));
-  const bgNode = texture(t.sky, equirectUV());
+  const bgNode = texture(t.sky, equirectUV()), firstSky = t.sky;
   scene.environmentNode = envNode; scene.backgroundNode = bgNode; scene.environmentIntensity = 0.6; scene.backgroundIntensity = 1;
 
   // the floor light: the nearest slot's sky tile (its own frame, by angle round the ring) plus the lit slot's pool (x power), each x4
@@ -395,8 +397,8 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
   // ---- the look: a swap of values, the environment refilled into its one target ----
   const setLook = async (k) => {
     const th = await loadLook(k); if (k !== lookOf()) return; look = k; t = th;
-    envNode.value = envOf(th);
-    bgNode.value = th.sky; sskyNode.value = th.ssky; poolNode.value = th.pool; groundNode.value = th.ground; deckAlbedo.value.copy(th.deck);
+    if (!ownSky) { envNode.value = envOf(th); bgNode.value = th.sky; }
+    sskyNode.value = th.ssky; poolNode.value = th.pool; groundNode.value = th.ground; deckAlbedo.value.copy(th.deck);
     for (const sl of slots) { sl.mats.blade.emissive.copy(th.accent); sl.mats.ring.emissive.copy(th.accent); sl.mats.rim.emissive.copy(th.rimAccent); }
     for (const l of accentLights) l.color.copy(th.accent);
   };
@@ -405,7 +407,7 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
 
   // every look made ready in the idle time after the open (the core calls warm() then: W.looksWarm)
   const warm = async () => {
-    for (const k of Object.keys(looks)) {
+    if (!ownSky) for (const k of Object.keys(looks)) {
       if (disposed()) return;
       try { const th = await loadLook(k); for (const x of [th.sky, th.ssky, th.pool, th.ground]) renderer.initTexture(x); envOf(th); }
       catch (e) { console.error(`the world's look ${k} was not made ready: ${e && e.message}`); }
@@ -415,5 +417,8 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
     if (mirror && !disposed()) await mirror.warm().catch((e) => console.error(`the turntables' mirror was not made ready: ${e && e.message}`));
   };
 
-  return { standHeight: H, mirror, lit: () => litSlot, light, go, cut, gliding: () => !!seg, moving: () => !!seg || lightPhase !== 'on', tick, place: placeCamera, post, resize, setLook, warm };
+  // the first look's sky, its light and what made that let go: called once by a world that has put its own in their places (ownSky)
+  const dropSky = () => { if (!ownSky) throw new Error('og: its sky is still in use'); if (firstLight) firstLight.dispose(); firstSky.dispose(); pmrem.dispose(); };
+
+  return { standHeight: H, dropSky, mirror, lit: () => litSlot, light, go, cut, gliding: () => !!seg, moving: () => !!seg || lightPhase !== 'on', tick, place: placeCamera, post, resize, setLook, warm };
 }
