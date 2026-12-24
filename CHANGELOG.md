@@ -7,9 +7,6 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
-- **A grandstand on the shelf that looks at the race circuit's free tower.** Nobody could watch the part of the lap that is worth watching most. 1,200 seats on a terrace bent about the tower, under a
-  short tin roof lifted toward the view, face the stone arch from its side: a car comes over it, goes half round the tower in sight and leaves again underneath. Stairs lead up from the canyon
-  floor without crossing a road; by night its lamps look back at the seats, not at the road. `app/home/world/areas/circuit_view/`.
 - **A road from the ring to the east climb, and the climb itself.** The climb could not be reached by road. The way there goes through the gap in the rock, along the flat beside the solar
   farm, round a hairpin and up. `app/home/world/outside/eastlink_line.js`, `eastrim_line.js`.
 - **Three roads lead from the south loop into the race circuit:** the main gate, the lorry gate and the back gate. Before, no road led there. The tunnel under the track is open, so a car can
