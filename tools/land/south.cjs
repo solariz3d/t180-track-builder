@@ -7,7 +7,7 @@
 //   sill(x, z)             metres over the floor of a low upright wall across a way out; 0 elsewhere
 //   touched(x, z)          does any of this reach here
 //   shelf(x, z, f)         { y, flat }: the ground in front of the south's great wall, metres over the floor (f), and how much of it no rain may cut; null elsewhere. Its hills are circuit_land.cjs's
-//   lap, late, CUT, NEAR, RAMP, EDGES   circuit_land.cjs's: the race circuit's own ground, what of it only the last step can hold, and its points for the finer grids
+//   lap, late, CUT, NEAR, RAMP, EDGES, TOWER   circuit_land.cjs's: the race circuit's own ground, what of it only the last step can hold, and its points for the finer grids
 //   mouth(x, z, h)         the upright face the river runs in under
 //   SIDE, SEEDS, ALONE     side canyons, blocks of the plateau, lone rocks: more of hub-land's own kinds
 //   FINE, ROCK             places that want the finer grids
@@ -104,5 +104,5 @@ module.exports = ({ noise, ss, mix, seg, polar, block, jog, line }) => {
   const SEEDS = RINGS.flatMap(([R, from, to, s], n) => [...s].map((c, i) => { const [x, z] = polar(from + (i + 0.5 + 0.22 * jog(i + 40, n + 9)) * (to - from) / s.length, R + 0.2 * block * jog(i + 130, n + 9)); return { x, z, top: Number(c), south: true }; }));
   const FINE = [...WAY[0][1].filter(([x, z]) => x > -900 || x < -4300 || z > -4600), ...canyons.flatMap((c) => c.p.filter((_, i) => i % 5 === 0)), [CAVE.x, CAVE.z]]; for (const [, , a, b] of SILL) for (let k = 0; k <= 4; k++) FINE.push([mix(a[0], b[0], k / 4), mix(a[1], b[1], k / 4)]);   // where a road runs close by rock (out on the open floor it brings its own grid), and the low wall, which is sheer
   const ROCK = SHUT.flatMap(([, a, b]) => [a, b]);   // no 20 m tiles where rock shuts a way out
-  return { further, last, behind, shut, sill, touched, shelf, mouth, lap: CIRCUIT.lap, late: CIRCUIT.late, CUT: CIRCUIT.CUT, NEAR: CIRCUIT.NEAR, RAMP: CIRCUIT.RAMP, EDGES: CIRCUIT.EDGES, SEEDS, SIDE, ALONE, FINE, ROCK, CAVE };
+  return { further, last, behind, shut, sill, touched, shelf, mouth, lap: CIRCUIT.lap, late: CIRCUIT.late, CUT: CIRCUIT.CUT, NEAR: CIRCUIT.NEAR, RAMP: CIRCUIT.RAMP, EDGES: CIRCUIT.EDGES, TOWER: CIRCUIT.TOWER, SEEDS, SIDE, ALONE, FINE, ROCK, CAVE };
 };

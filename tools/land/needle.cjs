@@ -12,6 +12,7 @@
 const { TOWER, ledgeR, needleOf } = require('../../app/home/world/areas/circuit_needle/shape.js');
 const SINK = 0.25, BED = 7;               // m: the ground under the tar, as circuit_line.js has it; from one bed of rock to the next
 const ROOM = 11.2;                        // m from the road's middle to where rock may stand or fall away: 6.5 of tar and what a car needs beside it
+const SEEN = { x: -1467, z: -6546, r: 20 };   // where the shoulder of the tower is taken down for the stand's sake, and how far round
 const BOX = { x0: -1890, x1: -1130, z0: -6990, z1: -6330 };
 // the tower: pillars that lean on one another, each cut off by itself, so that it is broad here and thin there and no cone: [x, z] from its middle, half widths, top, how it is turned
 const PILLARS = [[4, 1, 14, 9.5, 181, 0.35], [1, 1, 20, 13, 172, 0.4], [1, 1, 22, 15, 128, 0.4], [-20, 11, 7, 6.5, 117, 0.8], [15, -19, 7, 6, 101, 0.2], [-15, -17, 8, 6, 89, 1.2], [23, 13, 6.5, 6, 84, 0.6]];
@@ -47,7 +48,11 @@ module.exports = ({ noise, ss, mix, ROAD }) => {
     // ---- what is filled: the nose under the way out, the ledge, and the shoulder of the tower the arch comes to ----
     const la = onLedge(a), lb = onLedge(b), room = (q, l) => ROOM + 0.8 + 0.5 * l;
     if (a.d < 150) h = Math.max(h, falls(A, a.d - room(a, la) - (1 - la) * 3 * (1 + noise(x / 34, z / 34 + 5)), h0, x, z, mix(2.3, 3.9, la), 13));
+    // on the shelf's side of the way out no hollow is left behind that bank: a side valley comes down to it there, and its water would stand
+    if (a.v < 0 && a.d < 100) { const k = ss(s[at.up] - 100, s[at.up] - 160, a.m) * ss(100, 50, a.d), full = A - 0.6 - 0.012 * Math.max(0, a.d - ROOM) + 0.5 * noise(x / 23, z / 23 + 3); if (h < full) h = mix(h, full, k); }
     if (f > 4.2 && rho < 110) { const rim = 62 + 2.5 * noise(x / 17, z / 17), k = ss(4.2, 4.9, f); h = Math.max(h, falls(ROAD.y[at.round] - SINK - 1.5, rho - rim, h0, x, z, 4, 13) - 60 * (1 - k)); }
+    // the foot of that shoulder, where it runs out toward the stand (areas/circuit_view), hid the road under the arch from the seats at its south end: there it falls away from the ledge. The arch's own end stays in rock
+    const seen = ss(SEEN.r + 9, SEEN.r, Math.hypot(x - SEEN.x, z - SEEN.z)) * ss(30, 38, a.d) * lb; if (seen > 0) h = mix(h, Math.min(h, Math.max(h0, B - 0.2 - 4 * Math.max(0, b.d - 11))), seen);
     // ---- what is cut for the way out, where the shelf stands higher than the road: a worn bank with its beds showing ----
     if (la < 1 && a.d < 90) { const e = a.d - ROOM - 1 - worn(x, z); h = Math.min(h, e <= 0 ? Math.max(A, Math.min(h, A + 0.1 * Math.max(0, a.d - ROOM))) : Math.max(A, strata(A + 1.25 * e, x, z, 0.8)) + 200 * la); }
     // on the tower's side of that road nothing stands between it and the eye: there the shelf's own hills are worn down to the road, and from the last bend one sees tower and arch at once

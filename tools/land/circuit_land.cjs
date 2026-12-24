@@ -7,22 +7,20 @@
 //   lap(x, z, g)           { y, on } or null: the ground g with the hill, the pits' level place, the road's bed and its banks in it, and how much of it no rain may cut
 //   late(x, z, h)          the cutting the road drops through, and the ramp the lorries go down at the pits, at whatever detail they are asked for: a rock face lost in a 5 m grid would be a slot
 //   ARCH                   { x, z, arch }: the Needle's crossing, and how far to each side of it the upper road has no ground under it
+//   TOWER                  { FINE, NEAR }: needle.cjs's points for the 1.25 m grid and the 2.5 m one
 //   LAP, HOLLOWS, CUT, NEAR, RAMP, EDGES   the road's middle line [x, z, its height]; the beds of the side valleys; points that want the finest grid, and the next; the ramp's; and the lap's own, which want a
 //                          finer grid only where a coarse one would come through the tar or fall away beside it
 // All metres, x west, z north, heights over the sea.
-const { layRoad, fallAt } = require('../../app/home/world/outside/roadline.js'), { layCircuit, START, SINK } = require('../../app/home/world/outside/circuit_line.js');
+const { layRoad, fallAt } = require('../../app/home/world/outside/roadline.js'), { layCircuit, START, SINK } = require('../../app/home/world/outside/circuit_line.js'), needle = require('./needle.cjs');
 const ROAD = layCircuit(layRoad), LAST = ROAD.p.length - 1, LAP = ROAD.p.map(([x, z], i) => [x, z, ROAD.y[i]]).filter((_, i) => i % 3 === 0);
 
 // where the road crosses its own way down on a bridge (app/home/world/areas/plan.js circuit_bridge): the middle, the way it runs (degrees), and how far off the ground must carry the deck's ends
 const BRIDGE = { x: -2484.9, z: -6622, way: 5.08, ends: 46 };
 const UNDER = (() => { let at = 0, d = 1e9; ROAD.p.forEach(([x, z], i) => { const e = Math.hypot(x - BRIDGE.x, z - BRIDGE.z); if (ROAD.y[i] < 50 && e < d) { d = e; at = i; } }); return ROAD.s[at]; })();   // the metre of the lap that lies under it
 const within = (a, b) => (_, i) => ROAD.s[i] >= UNDER + a && ROAD.s[i] <= UNDER + b, DIVE = ROAD.p.map(([x, z], i) => [x, z, ROAD.y[i]]).filter(within(-252, 324)).filter((_, i) => i % 6 === 0), EACH = 6 * ROAD.s[1];
-// THE NEEDLE, where the lap goes out over a stone arch and comes back in through it, 34 m lower: the crossing, how far to each side the upper road lies on the arch and not on the ground (it stands on
-// needle.cjs's), and the box the two legs lie in. The upper leg turns into the lower half way round the tower, over FOLD metres to each side of there, where both are the same road at the same height
-const NEEDLE = { x: -1420, z: -6527.4, arch: 28, x0: -1800, x1: -1150, z0: -6960, z1: -6330 }, FOLD = 40;
-const LEGS = (() => { const near = (from, to) => { let d = 30, m = null; ROAD.p.forEach(([x, z], i) => { const e = Math.hypot(x - NEEDLE.x, z - NEEDLE.z); if (ROAD.y[i] >= from && ROAD.y[i] < to && e < d) { d = e; m = ROAD.s[i]; } }); return m; };
-  const over = near(45, 1e9), under = near(0, 45); return over === null || under === null ? null : { over, under, fold: (over + under) / 2 }; })();   // metres of the lap; null while the lap has no Needle
-const onArch = (m) => LEGS !== null && Math.abs(m - LEGS.over) < NEEDLE.arch;
+// THE NEEDLE, where the lap goes out over a stone arch to a tower of rock and comes back in through it, 34 m lower. Its ground is needle.cjs's, asked last; ARCH: the crossing, and how far to each side of it the
+// upper road lies on the arch and not on the ground
+const ARCH = { x: -1420, z: -6527.4, arch: 28 };
 // the hill under the slow part, and the low back on the way home: from the one place on the lap to the other the ground between the bends follows the road's heights and dies away into the floor HILL metres out
 const metreAt = ([x, z]) => { let d = 1e9, m = 0; ROAD.p.forEach((q, i) => { const e = Math.hypot(q[0] - x, q[1] - z); if (e < d) { d = e; m = ROAD.s[i]; } }); return m; };
 const SOFT = [[[-2716, -5730], [-4209, -5218]], [[-2385, -6369], [-1206, -6042]]].map((q) => q.map(metreAt)), HILL = 310;
@@ -59,6 +57,7 @@ const KNOLLS = [[-3842, -6562, 34, 14], [-3685, -6838, 44, 19], [-3598, -6588, 2
 const MEAN = 64, MORE = 1.35;   // away from the road the hills are higher and the hollows deeper than beside it
 
 module.exports = ({ noise, ss, mix }) => {
+  const TOWER = needle({ noise, ss, mix, ROAD }), ours = (m) => m < TOWER.from || m > TOWER.to;   // ours: the metres of the lap whose bed is made here
   // the nearest place on a line of [x, z, height]: how far off, how high there, how far along (in pieces)
   const onto = (x, z, p) => { let best = 1e18, y = 0, s = 0; for (let i = 0; i + 1 < p.length; i++) { const a = p[i], b = p[i + 1], ux = b[0] - a[0], uz = b[1] - a[1], t = Math.min(1, Math.max(0, ((x - a[0]) * ux + (z - a[1]) * uz) / (ux * ux + uz * uz))), d = (x - a[0] - ux * t) ** 2 + (z - a[1] - uz * t) ** 2; if (d < best) { best = d; y = mix(a[2], b[2], t); s = i + t; } } return { d: Math.sqrt(best), y, s }; };
   // every spine and every bed has its say, the nearer the more: round backs, round beds, no edge between two of them
@@ -71,16 +70,12 @@ module.exports = ({ noise, ss, mix }) => {
   function valley(x, z) { let y = Infinity; for (const p of HOLLOWS) { const q = onto(x + 13 * noise(x / 60 + 2, z / 60), z + 13 * noise(x / 60, z / 60 - 4), p); if (q.d < 160) y = Math.min(y, q.y + 0.5 * Math.max(0, q.d - 9 - 5 * noise(x / 38 + 8, z / 38)) + 1.3 * noise(x / 24, z / 24 + 1)); } return y; }
   // THE ROAD'S BED round a place: the height of the tar there, leaning as it leans and level past its edge; how far off the road is; its half width; how high the bank outside it goes, and how much of a bank
   // there is. Every point of the road near by has its say, the nearer the more, so two legs of a hairpin share the ground between them without a step
-  const BIN = 40, binned = (keep) => { const m = new Map(); ROAD.p.forEach(([x, z], i) => { if (!keep(ROAD.s[i])) return; const a = ROAD.p[Math.max(0, i - 1)], b = ROAD.p[Math.min(LAST, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.floor(x / BIN) * 10000 + Math.floor(z / BIN); if (!m.has(k)) m.set(k, []); m.get(k).push({ x, z, y: ROAD.y[i], lean: ROAD.lean[i], half: ROAD.w[i] / 2, crest: ROAD.crest[i], low: LEGS ? ss(LEGS.fold - FOLD, LEGS.fold + FOLD, ROAD.s[i]) : 0, tx: (b[0] - a[0]) / l, tz: (b[1] - a[1]) / l }); }); return m; };
-  const ABOVE = binned((m) => (m < UNDER - 108 || m > UNDER + 108) && !onArch(m)), BELOW = binned((m) => m > UNDER - 430 && m < UNDER + 500);   // over the cutting the shelf stays whole, and the cutting is taken out of it. BELOW runs on past both ends of the dive as far as a bed looks, or the ground there takes the height of its last point and comes through the tar
-  // At the Needle one leg lies high over the other, and there each has the ground beside it to itself: a mean of the two would heap earth on the lower tar and dig the upper's away. So the legs are worked
-  // out apart, and which counts goes by the cube of how near it is: all of one at its own edge, rock between them
-  function bed(x, z, bins, reach) { if (!LEGS || x < NEEDLE.x0 || x > NEEDLE.x1 || z < NEEDLE.z0 || z > NEEDLE.z1) return legBed(x, z, bins, reach, () => 1);
-    const a = legBed(x, z, bins, reach, (p) => 1 - p.low), b = legBed(x, z, bins, reach, (p) => p.low); if (!a || !b) return a || b; const t = 1 / (1 + (a.w / b.w) ** 3), o = {}; for (const k of ['y', 'half', 'rise', 'bank', 'wide']) o[k] = mix(a[k], b[k], t); return { ...o, d: Math.min(a.d, b.d) }; }
-  function legBed(x, z, bins, reach, share) { let w = 0, y = 0, half = 0, rise = 0, bank = 0, wide = 0, d = 1e9; const n = Math.ceil(reach / BIN), a = Math.floor(x / BIN), b = Math.floor(z / BIN), crown = 16.5 + 2 * noise(x / 31 + 6, z / 31);
-    for (let i = a - n; i <= a + n; i++) for (let j = b - n; j <= b + n; j++) for (const p of bins.get(i * 10000 + j) || []) { const dx = x - p.x, dz = z - p.z, q = dx * dx + dz * dz; if (q > reach * reach) continue; const v = -dx * p.tz + dz * p.tx, e = p.half + 1.5, k = share(p) / (q + 40) ** 3; if (!k) continue; d = Math.min(d, q); w += k; half += k * p.half; y += k * (p.y + fallAt(p.lean, Math.max(-e, Math.min(e, v))));
+  const BIN = 40, binned = (keep) => { const m = new Map(); ROAD.p.forEach(([x, z], i) => { if (!keep(ROAD.s[i])) return; const a = ROAD.p[Math.max(0, i - 1)], b = ROAD.p[Math.min(LAST, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.floor(x / BIN) * 10000 + Math.floor(z / BIN); if (!m.has(k)) m.set(k, []); m.get(k).push({ x, z, y: ROAD.y[i], lean: ROAD.lean[i], half: ROAD.w[i] / 2, crest: ROAD.crest[i], tx: (b[0] - a[0]) / l, tz: (b[1] - a[1]) / l }); }); return m; };
+  const ABOVE = binned((m) => (m < UNDER - 108 || m > UNDER + 108) && ours(m)), BELOW = binned((m) => m > UNDER - 430 && m < UNDER + 500);   // over the cutting the shelf stays whole, and the cutting is taken out of it. BELOW runs on past both ends of the dive as far as a bed looks, or the ground there takes the height of its last point and comes through the tar
+  function bed(x, z, bins, reach) { let w = 0, y = 0, half = 0, rise = 0, bank = 0, wide = 0, d = 1e9; const n = Math.ceil(reach / BIN), a = Math.floor(x / BIN), b = Math.floor(z / BIN), crown = 16.5 + 2 * noise(x / 31 + 6, z / 31);
+    for (let i = a - n; i <= a + n; i++) for (let j = b - n; j <= b + n; j++) for (const p of bins.get(i * 10000 + j) || []) { const dx = x - p.x, dz = z - p.z, q = dx * dx + dz * dz; if (q > reach * reach) continue; const v = -dx * p.tz + dz * p.tx, e = p.half + 1.5, k = 1 / (q + 40) ** 3; d = Math.min(d, q); w += k; half += k * p.half; y += k * (p.y + fallAt(p.lean, Math.max(-e, Math.min(e, v))));
       const out = v * Math.sign(p.lean); if (p.crest && out > 0) { bank += k * Math.min(1, p.crest / 0.8); const m = 4.6 * Math.max(0, p.crest - 2.5); wide += k * m; rise += k * p.crest * ss(p.half + 1.2, crown + m, out); } }
-    return w ? { w, y: y / w, half: half / w, rise: rise / w, bank: bank / w, wide: wide / w, d: Math.sqrt(d) } : null; }
+    return w ? { y: y / w, half: half / w, rise: rise / w, bank: bank / w, wide: wide / w, d: Math.sqrt(d) } : null; }
   // one low hill, not a road on a dam: the mean of the road's heights round a place, the nearer the more, with some life of its own
   const SLOW = SOFT.map(([from, to]) => ROAD.p.map(([x, z], i) => [x, z, ROAD.y[i], ROAD.s[i]]).filter((q, i) => i % 3 === 0 && q[3] >= from && q[3] <= to)).map((p) => ({ p, x0: Math.min(...p.map((q) => q[0])) - HILL, x1: Math.max(...p.map((q) => q[0])) + HILL, z0: Math.min(...p.map((q) => q[1])) - HILL, z1: Math.max(...p.map((q) => q[1])) + HILL }));
   function hill(x, z, g) { for (const { p, x0, x1, z0, z1 } of SLOW) { if (x < x0 || x > x1 || z < z0 || z > z1) continue; let w = 0, y = 0, d = 1e9; for (const q of p) { const e = (x - q[0]) ** 2 + (z - q[1]) ** 2, k = 1 / (e * e + 9e5); w += k; y += k * q[2]; if (e < d) d = e; } d = Math.sqrt(d); if (d > HILL) continue; g = mix(g, y / w - 0.5 + (1.5 * noise(x / 95 + 2, z / 95) + 0.8 * noise(x / 37, z / 37 + 8)) * ss(12, 60, d), ss(HILL, 40, d + 30 * noise(x / 160, z / 160 + 3))); } return g; }
@@ -106,9 +101,9 @@ module.exports = ({ noise, ss, mix }) => {
     return Math.max(y, road - 0.45 * Math.max(0, e)); }   // and where the ground lies lower than the road, a bank carries it
   // the lorries' ramp at the pits
   const ramp = (x, z, h) => { const [a, b] = PITS.own(x, z); return Math.abs(a - RAMP.x) > RAMP.half || b < RAMP.in || b > RAMP.z1 ? h : Math.min(h, START.y - RAMP.sink - RAMP.deep * Math.min(1, (RAMP.z1 - b) / (RAMP.z1 - RAMP.foot), (b - RAMP.in) / (RAMP.low - RAMP.in))); };
-  const late = (x, z, h) => { const l = lap(x, z, h, true); return ramp(x, z, dive(x, z, l ? l.y : h)); };
-  const EDGES = ROAD.p.flatMap(([x, z], i) => { if (i % 3 || i === LAST || Math.abs(ROAD.s[i] - UNDER) < 330 || onArch(ROAD.s[i])) return []; const a = ROAD.p[Math.max(0, i - 1)], b = ROAD.p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; return [-ROAD.w[i] / 2, -4, 0, 4, ROAD.w[i] / 2, ...(ROAD.crest[i] ? [16.5 * Math.sign(ROAD.lean[i])] : [])].map((v) => [x + nx * v, z + nz * v]); });
+  const late = (x, z, h) => { const l = lap(x, z, h, true); return TOWER.late(x, z, ramp(x, z, dive(x, z, l ? l.y : h))); };
+  const EDGES = ROAD.p.flatMap(([x, z], i) => { if (i % 3 || i === LAST || Math.abs(ROAD.s[i] - UNDER) < 330 || !ours(ROAD.s[i])) return []; const a = ROAD.p[Math.max(0, i - 1)], b = ROAD.p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; return [-ROAD.w[i] / 2, -4, 0, 4, ROAD.w[i] / 2, ...(ROAD.crest[i] ? [16.5 * Math.sign(ROAD.lean[i])] : [])].map((v) => [x + nx * v, z + nz * v]); });
   const DUG = [RAMP.in, -65, -42, RAMP.low, 3, RAMP.foot, 45, 70, RAMP.z1].flatMap((b) => [-1, 0, 1].map((k) => PITS.world(RAMP.x + k * RAMP.half, b)));
   const CUT = DIVE.filter((_, i) => i % 2 === 0), NEAR = [[-2620, -6500], [-2900, -6500], [-2620, -6720]];   // NEAR: the lip beside the cutting, for the 5 m grid
-  return { top, valley, lap, late, LAP, ARCH: NEEDLE, HOLLOWS, CUT, NEAR, RAMP: DUG, EDGES };
+  return { top, valley, lap, late, LAP, ARCH, TOWER, HOLLOWS, CUT, NEAR, RAMP: DUG, EDGES };
 };
