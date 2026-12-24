@@ -1,0 +1,7 @@
+{
+  "area": "props",
+  "caps": {"fileBytes":5000000,"videoBytes":5000000},
+  "files": [
+    {"file":"painter.dds","source":"tools/hub-painter.cjs","licence":"own","author":"T-180"}
+  ]
+}
