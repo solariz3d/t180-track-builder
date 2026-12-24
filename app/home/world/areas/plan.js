@@ -125,6 +125,10 @@ export const BESIDE = {
     why: 'On the western shoulder of the shelf, where the rock falls away toward the tower: from here one sees a car over the arch, half of its way round, and out under the arch again. No road is crossed to reach it.',
     sees: 'the tower, the arch from its side, the pits across the basin', seenFrom: 'the road round the tower, the main stand', road: 'stairs up from the canyon floor (circuit_view/layout.js WAY)',
   },
+  // on the river under the mountain road, 90 m from the south loop: the middle of the river, y its water's level there (outside/network.js RIVER); +z is the loop's bank. No ground is cut for it
+  cable_ferry: { name: 'cable_ferry', x: -2207, y: -5.3, z: -1397.5, heading: 127.7, footprint: { r: 82 }, swap: 520, why: 'A flat boat on a wire, stopped in the middle of the river with a car aboard, where the south loop runs nearest the water under the mountain road.' },
+  // where the north-east road turns away under the north wall: the floor of the gap it was driving at. No ground is cut for it: the arch's ends go into the walls as they stand
+  north_arch: { name: 'north_arch', x: -3350, y: 5, z: 3395, heading: -11.6, footprint: { r: 82 }, swap: 480, why: 'A natural arch at the end of a long view, and behind it a pool with palms that cannot be seen from the road.' },
 };
 export const NAMES = ['solartower', 'solarfarm', 'nuclear', 'base', 'cave', 'dam', 'cliffs', 'farms', 'grandstand'];
 
