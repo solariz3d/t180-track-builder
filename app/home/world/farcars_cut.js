@@ -10,9 +10,12 @@
 //               `pictures`, or -1; color: [r, g, b], linear, times the picture. blend: seen through; cut: the cover under which a point of it is not drawn, or 0
 //     pictures  [{ side, data }]   side x side points of four bytes, first row at v 0: the square root of the linear colour, and the cover
 //     cell      m, the block's side; it grows until the shape has at most `most` triangles
-//     color     linear, 3 a point. surface: roughness, metalness, clearcoat, 3 a point. was: the triangles it came with
+//     color     linear, 3 a point. surface: roughness, metalness, clearcoat, the coat's roughness, 4 a point. was: the triangles it came with
+// Where faces that look different ways become one point, that point is rougher than they were: as smooth as they, it would be one small mirror of the sky where there were
+// many that each showed something else. How far their directions fell apart is told by how short their mean is.
 // Glass that shows more than half of what is behind it is left out: what is behind it is in the shape.
-const SEE_THROUGH = 0.5;
+const SEE_THROUGH = 0.5, COAT = 0.04;   // COAT: a clear coat's own roughness, as the whole car's materials have it (world.js pbrFor)
+const rougher = (r, len) => Math.min(1, (r ** 4 + 2 * (1 - Math.min(1, len))) ** 0.25);   // a surface's spread is the fourth power of its roughness; the mean's shortfall is added to it
 
 export function farShape({ groups, pictures = [] } = {}, { cell = 0.06, most = 14000 } = {}) {
   if (!Array.isArray(groups) || !groups.length) throw new TypeError('farcars: a car is { groups, pictures }');
@@ -52,7 +55,8 @@ function gather(groups, pictures, cell) {
     }
   }
   const use = new Int32Array(sum.length).fill(-1); let n = 0; for (const i of index) if (use[i] < 0) use[i] = n++;
-  const o = { position: new Float32Array(3 * n), normal: new Float32Array(3 * n), color: new Float32Array(3 * n), surface: new Float32Array(3 * n), index: Uint32Array.from(index, (i) => use[i]) };
-  sum.forEach((s, i) => { const w = 3 * use[i]; if (w < 0) return; const b = 4 * s.block, l = Math.hypot(...s.n); for (let m = 0; m < 3; m++) { o.position[w + m] = at[b + m] / at[b + 3]; o.normal[w + m] = l ? s.n[m] / l : +(m === 1); o.color[w + m] = s.c[m] / s.w; o.surface[w + m] = s.s[m] / s.w; } });
+  const o = { position: new Float32Array(3 * n), normal: new Float32Array(3 * n), color: new Float32Array(3 * n), surface: new Float32Array(4 * n), index: Uint32Array.from(index, (i) => use[i]) };
+  sum.forEach((s, i) => { const w = 3 * use[i]; if (w < 0) return; const b = 4 * s.block, l = Math.hypot(...s.n); for (let m = 0; m < 3; m++) { o.position[w + m] = at[b + m] / at[b + 3]; o.normal[w + m] = l ? s.n[m] / l : +(m === 1); o.color[w + m] = s.c[m] / s.w; }
+    const q = 4 * use[i], len = l / s.w; o.surface[q] = rougher(s.s[0] / s.w, len); o.surface[q + 1] = s.s[1] / s.w; o.surface[q + 2] = s.s[2] / s.w; o.surface[q + 3] = rougher(COAT, len); });
   return o;
 }

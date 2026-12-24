@@ -25,8 +25,8 @@ export function createFarCars({ renderer, slots, camera, meshReach, lit, compile
   const same = (c, sl) => c.placed === sl.placed && c.skin === sl.skin;
 
   // one material for every copy: what a point wears is in the shape. (No outputs of its own: the mirror's target has not got the scene pass's)
-  const surface = attribute('aSurface', 'vec3'), mat = new THREE.MeshPhysicalNodeMaterial({ clearcoat: 1, clearcoatRoughness: 0.04 });
-  mat.colorNode = attribute('aColor', 'vec3'); mat.roughnessNode = surface.x; mat.metalnessNode = surface.y; mat.clearcoatNode = surface.z;
+  const surface = attribute('aSurface', 'vec4'), mat = new THREE.MeshPhysicalNodeMaterial({ clearcoat: 1 });
+  mat.colorNode = attribute('aColor', 'vec3'); mat.roughnessNode = surface.x; mat.metalnessNode = surface.y; mat.clearcoatNode = surface.z; mat.clearcoatRoughnessNode = surface.w;
 
   // ---- a picture, small, from the card ----
   const blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); blank.needsUpdate = true;
@@ -59,7 +59,7 @@ export function createFarCars({ renderer, slots, camera, meshReach, lit, compile
     const pictures = await Promise.all(reads); if (!still()) return;
     const s = await cut({ groups, pictures }); if (!still()) return;
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(s.position, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(s.normal, 3));
-    geo.setAttribute('aColor', new THREE.BufferAttribute(s.color, 3)); geo.setAttribute('aSurface', new THREE.BufferAttribute(s.surface, 3)); geo.setIndex(new THREE.BufferAttribute(s.index, 1)); geo.computeBoundingSphere();
+    geo.setAttribute('aColor', new THREE.BufferAttribute(s.color, 3)); geo.setAttribute('aSurface', new THREE.BufferAttribute(s.surface, 4)); geo.setIndex(new THREE.BufferAttribute(s.index, 1)); geo.computeBoundingSphere();
     // both its forms made ready for the scene's pass and for the mirror before any frame draws it
     const mesh = new THREE.Mesh(geo, mat); mesh.name = 'car-far'; mesh.position.copy(placed.position); meshReach(mesh, false); const forms = [mat, mesh.material];
     const g = new THREE.Group(); for (const f of forms) { const q = new THREE.Mesh(geo, f); q.frustumCulled = false; g.add(q); } g.updateMatrixWorld(true);
