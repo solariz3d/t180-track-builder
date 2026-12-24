@@ -14,8 +14,8 @@ import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { DRIVE } from '../../outside/network.js';
 const { float, vec2, abs, floor, length, max, min, mix, mod, smoothstep, step, fwidth } = TSL;
 
-export const FADE = 30, LINE = { at: 0.35, half: 0.09 }, GUTTER = 0.2, DASH = { every: 9, long: 3 }, CHEQUER = { from: 5, rows: 3, half: 6 }, LIGHTS = { every: 10, in: 2.1, long: 2.5, wide: 1.8 };   // m
-export const GLOW = [3.0, 2.35, 1.6];
+export const FADE = 30, LINE = { at: 0.35, half: 0.09 }, GUTTER = 0.2, DASH = { every: 9, long: 3 }, CHEQUER = { from: 5, rows: 3, half: 6 }, LIGHTS = { every: 10, in: 2.0, long: 2.7, wide: 2.2 };   // m
+export const GLOW = [4.4, 2.8, 1.42];
 const AT = Math.hypot(...DRIVE.fountain.at), [AX, AZ] = DRIVE.fountain.at.map((q) => q / AT), ROUND = Math.hypot(...DRIVE.round.at), HALF = DRIVE.w / 2, REACH = DRIVE.round.r + DRIVE.round.w / 2;
 export const startsAt = (hubEdge = 0) => Math.max(DRIVE.from + 0.3, hubEdge - 9.7);
 export const alongDrive = (P) => P.x.mul(AX).add(P.z.mul(AZ));
@@ -28,7 +28,9 @@ export function keptAt(P) {
 
 // metres along to the nearest pair of lamps; they stand half way between the jets of the long pools
 const toPair = (d) => { const q = d.sub(AT + LIGHTS.every / 2).div(LIGHTS.every); return q.sub(floor(q.add(0.5))).mul(LIGHTS.every); };
-export const lightOn = ({ d, v, open }) => { const x = toPair(d).div(LIGHTS.long), y = abs(v).sub(HALF - LIGHTS.in).div(LIGHTS.wide), far = x.mul(x).add(y.mul(y)).add(1); return float(1).div(far.mul(far)).mul(smoothstep(-1, -4, open)).mul(smoothstep(DRIVE.from + 8, DRIVE.from + 14, d)).mul(smoothstep(HALF + 1, HALF, abs(v))); };
+export const lightOn = ({ d, v, open }) => { const x = toPair(d).div(LIGHTS.long), y = abs(v).sub(HALF - LIGHTS.in).div(LIGHTS.wide), far = x.mul(x).add(y.mul(y)).add(1); return float(0.86).div(far.mul(far)).add(float(0.14).div(far.sqrt())).mul(smoothstep(-1, -4, open)).mul(smoothstep(DRIVE.from + 8, DRIVE.from + 14, d)).mul(smoothstep(HALF + 1, HALF, abs(v))); };
+// their light on what stands beside the drive, the pools' walls and the kerbs. y: height over the tar; n: the face's direction [along, up, across]
+export const washOn = ({ d, v }, y, n) => { const s = TSL.sign(v), to = TSL.vec3(toPair(d).negate(), float(0.5).sub(y), s.mul(HALF - 1.1).sub(v)), r2 = TSL.dot(to, to), nl = TSL.dot(n, to).div(TSL.sqrt(r2.add(0.05))).max(0); return TSL.vec3(...GLOW).mul(nl.mul(0.62).add(0.05).div(r2.add(2.2)).mul(1.25)).mul(smoothstep(HALF + 7, HALF + 4, abs(v))).mul(smoothstep(DRIVE.from + 8, DRIVE.from + 14, d)); };
 export const lampIn = ({ d, v, edge }, y) => smoothstep(0.28, 0.24, abs(toPair(d))).mul(smoothstep(0.045, 0.03, abs(edge))).mul(smoothstep(0.03, 0.04, y)).mul(smoothstep(0.115, 0.105, y)).mul(step(abs(v), HALF + 0.2)).mul(step(DRIVE.from + 10, d));
 
 export function paintOn({ d, v, edge, open }, hubEdge = 0) {

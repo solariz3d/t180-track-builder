@@ -297,6 +297,12 @@ class T180World extends HTMLElement {
     // a car's full set read for one who walks up to it is handed to the cache when he takes that car (takeCar), not read again: `<car>|<skin>` -> its promise
     const handed = new Map();
     const cache = createCarCache({ root: st0.scan.acRoot, ...carReads, read: (kind, id, skin) => { const k = `${id}|${skin}`, set = kind === 'skin' && handed.get(k); if (!set) return carReads.read(kind, id, skin); handed.delete(k); return set; } });
+    // THE ONE WAY OUT FOR A CAR'S SHAPE: a copy of what its bay holds, in the car's own metres, for the statues in the Ring (roadside/ring/cars.js). The copy is
+    // the asker's to hand to a worker; the bay's own arrays stay. It is read through the cache, so a car a bay has read is not read twice. Nothing of it is written
+    W.carList = () => this.home.state.cars.map((c) => ({ id: c.id, name: c.name }));
+    W.carShape = async (id) => { const model = await cache.model(id);
+      return { corners: model.group.userData.assembly || null, groups: model.group.children.filter((m) => m.isMesh && m.geometry.index).map((m) => { const g = m.geometry, mat = model.materials[m.userData.mat] || {};
+        return { name: mat.name || '', shader: mat.shader || '', blend: !!mat.alphaBlend, positions: g.attributes.position.array.slice(), normals: g.attributes.normal.array.slice(), indices: g.index.array.slice(), parts: (m.userData.parts || []).map((p) => ({ name: p.name, path: p.path || '', i0: p.i0, ni: p.ni })) }; }) }; };
     function buildModel(car) {   // the worker's answer: materials, meshes merged by material, their bounds, each texture planned
       const used = new Set(car.materials.flatMap((m) => m.samplers.map((s) => s.texture.toLowerCase())));
       const byName = new Map(car.textures.map((x) => [x.name.toLowerCase(), x]));

@@ -86,7 +86,8 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
   const glow = (colour, { power = 4, night = true } = {}) => { const m = new THREE.MeshBasicNodeMaterial(); m.name = 'kit-glow'; m.setupEnvironment = () => null; ground.push(m);
     const on = night ? TSL.smoothstep(0.35, 0.8, light.U.night) : TSL.float(1), c = TSL.vec3(...colour); m.colorNode = c.mul(on.mul(power)).add(c.mul(TSL.vec3(light.U.oAmb)).mul(0.6)); return m; };
 
-  const shadow = (o) => { const s = makeShadow(o); s.drawn = null; shadows.push(s); return s; };
+  const shadow = (o) => { const s = o.add ? o : makeShadow(o);   // or one made before there was a kit: it joins the queue
+    s.drawn = null; shadows.push(s); return s; };
   // THE PICTURES ARE TAKEN A STEP A FRAME, one queue for all the places: a whole one where the sun has moved, else a slice of what is new in one. Nothing that is
   // in a picture already is drawn again because another place came in. ready() resolves when none is left
   let closed = false, busy = null;
