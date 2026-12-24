@@ -2,6 +2,7 @@
 // it (tools/hub-land.cjs) and everything is drawn on it, so no second copy of a line may stand anywhere. Pure, like areas/plan.js, which it reads.
 //
 //   ROADS    [{ name, kind: 'paved' | 'dirt', w, p: [[x, z], ...], y?: [m, ...], wall?, ditch?, crosses? }]   p is written out dense, never to be curved again.
+//            crosses: it may lie on the clear ground round the hub (areas/plan.js CLEAR_R): the ring, whose bends come inside it round a nose of rock, and a road that leaves the ring there
 //            runsOn: another road goes on from its last point in the same line, so its ground does not run out there
 //            lean, bend, shoulder, gravel: on a road laid by roadline.js, which gives y too. shoulder is the paved strip inside the tar's edge, gravel the stones beyond it
 //            wall: true, a road cut into rock of its own; another road's name, one that lies in that road's rock. cut, fall, open, flat, wider: on those alone, one for each point, what the rock is to be there (outside/mountain_line.js says each)
@@ -22,7 +23,7 @@ import { layRoad } from './roadline.js';
 import { HIDDEN } from './hidden_line.js';
 import { LOOP, LOOP_ROAD, fast } from './loop_line.js';
 import { RING, ringAt as rimAt } from './ring_line.js';
-import { townRoads, SITE } from './town_line.js';
+import { townRoads, roadNorth, SITE } from './town_line.js';
 import { MESA, PARK, mountainLine } from './mountain_line.js';
 import { gooseneckRoads, GOOSE_FLATS } from './gooseneck_line.js';
 import { ROCKFALL, rockfallAt, westLine } from './westrim_line.js';
@@ -145,31 +146,32 @@ const WEST = {
 // ---- the roads ----
 const own = (name, pts) => pts.map(([x, z]) => toWorld(A[name], x, z));
 const track = []; for (let r = 620; r <= PATH.r1; r += 12) { const a = pathAngle(r); track.push([r * Math.cos(a), r * Math.sin(a)]); }
+const trackLine = smoothRoad([out(ROUND_OUT + DRIVE.round.r), out(ROUND_OUT + 60, 2), ...track], 2), NORTH = roadNorth({ rimAt, ring: RING.p, track: trackLine, crossings });   // the old track; where the road north lies it is that road
 const level = (p, y) => p.map(() => y);
 export const DAM_ROAD = own('dam', [[77.5, 330], [77.5, 262]]);   // where the road reaches the power station's floor
 export const ROADS = [
   { name: 'the drive', kind: 'paved', w: DRIVE.w, crosses: true, p: drive.map((d) => out(d)), y: drive.map(deckAt) },
   { name: 'round the fountain', kind: 'paved', w: DRIVE.circle.w, crosses: true, closed: true, p: circle(DRIVE.fountain.at, DRIVE.circle.r), y: level(circle(DRIVE.fountain.at, DRIVE.circle.r), 0.03) },
   { name: 'the round place', kind: 'paved', w: DRIVE.round.w, crosses: true, closed: true, p: circle(ROUND, DRIVE.round.r), y: level(circle(ROUND, DRIVE.round.r), 0.03) },
-  { name: 'gate track', kind: 'dirt', w: 2 * PATH.half, crosses: true, p: smoothRoad([out(ROUND_OUT + DRIVE.round.r), out(ROUND_OUT + 60, 2), ...track], 2) },
+  { name: 'gate track', kind: 'dirt', w: 2 * PATH.half, crosses: true, p: NORTH.near }, NORTH.road, { name: 'gate track, past the ring', kind: 'dirt', w: 2 * PATH.half, p: NORTH.far },
   { name: 'up the river', kind: 'paved', w: 9, crosses: true, ditch: 'right', p: smoothRoad([first(upBank), ...upBank, rimBy(upBank[upBank.length - 1])], 6) },
   { name: 'down the river', kind: 'paved', w: 9, crosses: true, ditch: 'left', p: smoothRoad([first(downBank), ...downBank.slice(0, -7), polar(-117, 455), polar(-104, 650), polar(-98.5, 780), toWorld(TOWN_AT, STREET, TOWN.d / 2)], 6) },
   { name: 'the town\'s main street', kind: 'paved', w: 11, crosses: true, p: even(curve([toWorld(TOWN_AT, STREET, TOWN.d / 2), toWorld(TOWN_AT, STREET, 0), toWorld(TOWN_AT, STREET, -TOWN.d / 2), polar(-86.5, 1440), rimAt(-81)], 10), 8, 3) },
-  { name: 'rim road', kind: 'paved', w: 9, shoulder: 1, gravel: 1.4, grid: 5, ...RING },   // (ring_line.js)
+  { name: 'rim road', kind: 'paved', w: 9, crosses: true, shoulder: 1, gravel: 1.4, grid: 5, ...RING },   // (ring_line.js)
   { name: 'to the nuclear plant', kind: 'paved', w: 8, p: curve([rimAt(19), polar(21, 1850), polar(23.4, 2350), polar(23.6, 2850), ...own('nuclear', [[-30, 640]])]) },
   { name: 'the west valley', kind: 'paved', ...VALLEY, ...layRoad(WEST) },
   { name: 'to the west climb', kind: 'paved', ...VALLEY, grid: 5, runsOn: true, ...layRoad(FAR_WEST) },
   ...HIDDEN,   // the side canyon in the south-west: its lines are in hidden_line.js
   { name: 'to the solar farm', kind: 'dirt', w: 7, p: curve([rimAt(158), polar(159.5, 1900), polar(160.5, 2450), polar(162.5, 2850), ...own('solarfarm', [[0, 612]])]) },
   { name: 'the narrow way', kind: 'paved', w: 7, p: curve([rimAt(-60), polar(-57.5, 1850), [1290, -1800], ...own('cave', [[-150, 92], [40, 74]]), [2330, -2010], [2800, -1990], ...own('base', [[-120, 660]])]) },
-  { name: 'to the dam', kind: 'paved', w: 7, p: curve([rimAt(DAM_AXIS - 0.4), ...own('farms', [[14, 300], [16, 0], [10, -300]]), ...DAM_ROAD]) },
+  { name: 'to the dam', kind: 'paved', w: 7, crosses: true, p: curve([rimAt(DAM_AXIS - 0.4), ...own('farms', [[14, 300], [16, 0], [10, -300]]), ...DAM_ROAD]) },
   { name: 'to the dwellings', kind: 'dirt', w: 4.5, p: curve([rimAt(82), ...own('cliffs', [[52, 200], [112, 178], [140, 146], [112, 114], [50, 104], [-60, 84], [-124, 74], [-150, 48], [-124, 24], [-84, 12]])], 10) },
   { name: 'behind the stands', kind: 'dirt', w: 6, p: curve(own('grandstand', [[-300, 190], [-345, 60], [-340, -140], [-240, -272], [0, -292], [240, -272], [340, -140], [345, 60], [300, 190]])) },
   { name: 'the mountain road', kind: 'paved', w: 8.6, shoulder: 0.7, gravel: 1.2, wall: true, ...MOUNTAIN.up }, { name: 'lookout, the way back', kind: 'paved', w: 8.6, shoulder: 0.7, gravel: 1.2, wall: 'the mountain road', ...MOUNTAIN.back },
   { name: 'the south loop', kind: 'paved', ...LOOP_ROAD, ...fast(layRoad(LOOP)) },   // (loop_line.js)
   { name: 'the west climb', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, p: WESTRIM.p, y: WESTRIM.y, fan: WESTRIM.fan, top: WESTRIM.top, hold: WESTRIM.hold, turn: WESTRIM.turn },
   ...ways, ...streets, ...topTown, ...gooseneckRoads(),
-  { name: 'the tower way', kind: 'paved', w: 11, ...((p) => ({ p, y: p.map((q) => { const e = p[p.length - 1]; return mix(0.6, A.solartower.y + 0.15, ss(5, 50, Math.hypot(q[0] - e[0], q[1] - e[1]))); }) }))(even([...own('solartower', [[0, 134]]), rimAt(-116)], 10)) },   // from the solar tower's yard out through its gate, level with the plain, then up to the ring's edge, 0.6 there
+  { name: 'the tower way', kind: 'paved', w: 11, crosses: true, ...((p) => ({ p, y: p.map((q) => { const e = p[p.length - 1]; return mix(0.6, A.solartower.y + 0.15, ss(5, 50, Math.hypot(q[0] - e[0], q[1] - e[1]))); }) }))(even([...own('solartower', [[0, 134]]), rimAt(-116)], 10)) },   // from the solar tower's yard out through its gate, level with the plain, then up to the ring's edge, 0.6 there
 ];
 const road = (name) => ROADS.find((r) => r.name === name);
 

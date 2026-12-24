@@ -49,6 +49,18 @@ export function townRoads({ rimAt, bank }) {
   ];
 }
 
+// THE ROAD NORTH: from the ring past the town's corner up the open gap, where the hub's old track ran; the track takes over at its far end, in the same line. track: that whole
+// line; what comes back is the road, and the track in its two parts, up to the ring and on from the road's end
+const NORTH = { name: 'the road north', from: 104.58, corners: [[-479, 1893, 420], [-540, 2080, 420]], onTrack: [2275, 2320] };
+export function roadNorth({ rimAt, ring, track, crossings }) {
+  const cut = crossings(track, ring)[0], on = NORTH.onTrack.map((z) => track.findIndex((q) => q[1] > z)), end = track[on[1]];
+  const road = { name: NORTH.name, kind: 'paved', w: 8, shoulder: 0.7, gravel: 1.2, dark: true, grid: 5, ...layRoad({ corners: [rimAt(NORTH.from), ...NORTH.corners, [...track[on[0]], 420], end], heights: NORTH_HEIGHTS }) };
+  return { road, near: [...track.slice(0, cut.i - 1), cut.at], far: track.slice(on[1]) };
+}
+// begun at the height of the ring's near edge, which its bend lifts, and over that one's bank; then a low bank over the sand
+const NORTH_HEIGHTS = [[0, 5.75], [12, 6, 14], [36, 5.75, 24], [80, 5.3, 60], [170, 4.8, 80], [310, 4.5, 80], [420, 5.2, 80], [560, 6, 80], ['end', 6.35]];
+export const NORTH_RANK = { [NORTH.name]: [[0, 1], [250, 1.3], [660, 1.8]] };
+
 const GRID = ['fourth cross', 'middle street', 'back street', 'first cross', 'second cross', 'second cross, north', 'third cross', 'third cross, north'];
-export const TOWN_RANKS = Object.fromEntries([['main street', 1.35], ['in from the ring', [[0, 1], [120, 1.35]]], ['out to the river', [[0, 1.35], [250, 1.1]]], ['front street', 1.35], ...GRID.map((n) => [n, 1.45]), ['lane to the ring', [[0, 1.35], [130, 2], [330, 1.4]]], ['round the old car', 1.5], ['south curl', 1.5], ['west curl', [[0, 1.4], [260, 1.8], [420, 2.6]]]].map(([n, r]) => [`town, ${n}`, r]));
-export const TOWN_MOUTHS = [['in from the ring', 14], ['out to the river', 12], ['lane to the ring', 10], ['front street', 8], ...GRID.map((n) => [n, 7]), ['south curl', 8], ['west curl', 8]].map(([n, r]) => ({ road: `town, ${n}`, r }));
+export const TOWN_RANKS = { ...NORTH_RANK, ...Object.fromEntries([['main street', 1.35], ['in from the ring', [[0, 1], [120, 1.35]]], ['out to the river', [[0, 1.35], [250, 1.1]]], ['front street', 1.35], ...GRID.map((n) => [n, 1.45]), ['lane to the ring', [[0, 1.35], [130, 2], [330, 1.4]]], ['round the old car', 1.5], ['south curl', 1.5], ['west curl', [[0, 1.4], [260, 1.8], [420, 2.6]]]].map(([n, r]) => [`town, ${n}`, r])) };
+export const TOWN_MOUTHS = [['in from the ring', 14], ['out to the river', 12], ['lane to the ring', 10], ['front street', 8], ...GRID.map((n) => [n, 7]), ['south curl', 8], ['west curl', 8]].map(([n, r]) => ({ road: `town, ${n}`, r })).concat({ road: NORTH.name, r: 12 });

@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const P = require('../home/world/areas/plan.js'), K = require('../home/world/areas/links.js'), I = require('../home/world/areas/index.js'), N = require('../home/world/outside/network.js');
+const P = require('../home/world/areas/plan.js'), K = require('../home/world/areas/links.js'), I = require('../home/world/areas/index.js'), N = require('../home/world/outside/network.js'), { ringAt } = require('../home/world/outside/ring_line.js');
 
 const land = require('./landfile.js').openedLand();
 const A = P.AREAS, all = P.NAMES.map((n) => A[n]);
@@ -24,10 +24,10 @@ test('no area reaches into the ground kept clear round the hub, or off the land'
   for (const a of all) for (const q of P.outline(a)) { const r = Math.hypot(...q); assert.ok(r > P.CLEAR_R + 40 && r < P.MAP_R, `${a.name} at ${r.toFixed(0)} m`); }
 });
 
-// the clear ground now holds the drive, the roads along the river, the town and the flats by the rim road, each with a name in the network file; no road to a place does
+// the clear ground holds the drive, the roads along the river, the town, the flats by the rim road and that road's own inner bends, each let through by name in the network file; a road to a place begins on the rim road and never runs inside it
 test('only the roads the network lets, one power line and the aqueduct cross the clear ground', () => {
   const within = (p) => p.some((q) => Math.hypot(q[0], q[q.length - 1]) < P.CLEAR_R), cross = [...K.ROADS, ...K.LINES].filter((r) => within(r.p)), names = cross.map((r) => r.name);
-  for (const n of ['the drive', 'gate track', 'up the river', 'down the river', 'the town\'s main street', 'substation to hub']) assert.ok(names.includes(n), n); assert.ok(!names.some((n) => /^(to the|the narrow way|behind the stands|the mountain road|rim road)/.test(n)), names.join()); assert.ok(cross.every((r) => r.crosses)); assert.ok(within(K.AQUEDUCT.p) && K.AQUEDUCT.crosses); assert.ok(!within(K.PIPE.p));
+  for (const n of ['the drive', 'gate track', 'up the river', 'down the river', 'the town\'s main street', 'substation to hub']) assert.ok(names.includes(n), n); for (const r of K.ROADS.filter((v) => /^(to the|the narrow way|behind the stands|the mountain road)/.test(v.name))) for (const [x, z] of r.p) assert.ok(Math.hypot(x, z) > Math.hypot(...ringAt(Math.atan2(z, x) * 180 / Math.PI)) - 1, `${r.name} inside the ring at ${x.toFixed(0)}, ${z.toFixed(0)}`); assert.ok(cross.every((r) => r.crosses)); assert.ok(within(K.AQUEDUCT.p) && K.AQUEDUCT.crosses); assert.ok(!within(K.PIPE.p));
 });
 
 test('every pad is level, at the height the plan gives it', () => {
