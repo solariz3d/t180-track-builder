@@ -190,6 +190,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **No more hitches when flying low past a place.** Frames of 50 to 80 ms came each time one passed the solar tower, the base or the grandstand. The wild plants by the camera shared a shader with the far patches; they are drawn as before again, and the far ones keep sharing, so the hub opens as quickly. `app/home/world/hub/garden_wild.js`
+
 - **Flying over the map no longer freezes for seconds the first time a place comes near.** Its full version was compiled in a way no frame could use, so the first frame to show it built it all again. It is now compiled as it will be drawn, before it is shown. `app/home/world/world.js`, `areas/index.js`
 
 - **Black patches no longer appear in the hollows of a car's paint** as it turns or the camera moves. `app/home/world/themes/og.js`

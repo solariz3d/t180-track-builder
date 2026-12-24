@@ -15,12 +15,13 @@ test('no surface of the hub takes the noise that is long to compile, and one tha
   assert.deepEqual(unrolled({ a: 'const { vec3, mx_noise_float } = TSL;', b: 'const n = TSL.mx_noise_float(p);', c: "import { noise as mx_noise_float } from './noise.js';" }), ['a', 'b']);
 });
 
-test('the wild plants share one shader near and one far, however many patches they stand in', async () => {
+test('the wild plants\' far patches share one shader, however many there are, and the near ones, whose lists change as one moves, are left to three', async () => {
   globalThis.self = globalThis; const said = console.error; console.error = () => {};   // the stones' picture is not fetched here
   try {
     const THREE = await import('../vendor/three/build/three.webgpu.js'), { wildPlants } = await import('../home/world/hub/garden_wild.js'), S = await import('../home/world/outside/scatter.js'), P = await import('../home/world/outside/plant.js');
     const group = new THREE.Group(), one = () => 1; wildPlants({ list: S.scatter({ seed: 51, keep: 90, field: P.plantAt() }), stands: () => true, land: { normalAt: () => [0, 1, 0], at: () => 0 }, yAt: () => 0, light: { U: { toSun: new THREE.Vector3(0, 1, 0) }, lit: one, fog: one, shadeOf: one, skin: one }, basic: () => new THREE.MeshBasicNodeMaterial(), group, tiles: [], geos: [], owned: [] });
     const plain = THREE.MeshBasicNodeMaterial.prototype.setupPosition, green = group.children.filter((m) => /^wild-green/.test(m.material.name)); assert.ok(green.length > 100, `${green.length} patches of plants`);
-    assert.deepEqual(alone(group.children, plain), []); assert.equal(new Set(green.map((m) => m.material)).size, 2);
+    const near = green.filter((m) => /^wild-near/.test(m.name)), far = green.filter((m) => !near.includes(m)); assert.ok(far.length > 100 && near.length > 0 && near.length < 20, `${far.length} far, ${near.length} near`);
+    assert.deepEqual(alone(group.children.filter((m) => !near.includes(m)), plain), []); assert.equal(new Set(far.map((m) => m.material)).size, 1); assert.ok(near.every((m) => m.material.setupPosition === plain));
   } finally { console.error = said; }
 });
