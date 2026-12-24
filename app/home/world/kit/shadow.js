@@ -62,7 +62,8 @@ export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }
   const depth = new THREE.DepthTexture(size, size, THREE.FloatType); depth.compareFunction = THREE.LessEqualCompare; depth.magFilter = depth.minFilter = THREE.LinearFilter;
   const rt = new THREE.RenderTarget(size, size, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: depth, generateMipmaps: false });
   const scene = new THREE.Scene(), mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); mat.colorNode = BLACK;
-  const M = uniform(new THREE.Matrix4()), on = uniform(0), toSun = uniform(new THREE.Vector3(0, 1, 0)), texel = 2 * radius / size;
+  // where it lies and whether it is on: the same for every surface that reads it, so they are sent once a render and not once for each thing drawn
+  const once = (v) => uniform(v).setGroup(TSL.renderGroup), M = once(new THREE.Matrix4()), on = once(0), toSun = once(new THREE.Vector3(0, 1, 0)), texel = 2 * radius / size;
   let fresh = [], begun = false, gone = false;   // the pieces not in the picture yet; whether there is a picture; whether it was disposed
 
   // a shape as the shadow needs it: the same buffers, by their position and normal alone. three writes a shader for each instanced mesh whose shape names more than

@@ -28,7 +28,7 @@ const DRIVE_AT = { d: 262, r: 55 };   // m: the middle of the drive's own shadow
 
 export function openRing({ land, hubEdge = 0 }) {
   if (!land || typeof land.at !== 'function') throw new Error('ring: needs the land');
-  const { Fn, float, vec2, uniform, length, smoothstep, mix } = TSL, stands = uniform(0), foot = footOf(hubEdge), [ax, , az] = frameOf().place([PLAN.at, 0, 0]), group = new THREE.Group(), made = [], [gx, gz] = frame.place(GREEN.d, 0); let loop = null, green = null, away = false, gone = false; group.name = 'desert-ring';
+  const { Fn, float, vec2, uniform, length, smoothstep, mix } = TSL, stands = uniform(0).setGroup(TSL.renderGroup), foot = footOf(hubEdge), [ax, , az] = frameOf().place([PLAN.at, 0, 0]), group = new THREE.Group(), made = [], [gx, gz] = frame.place(GREEN.d, 0); let loop = null, green = null, away = false, gone = false; group.name = 'desert-ring';
   // three pictures from the sun: one close round the loop and one along the drive beyond it, both 5 cm to a dot, with the stone, the cars and the palms' whole fronds; and the planting's,
   // over the whole drive, 26 cm to a dot. A place reads one of them, the finest it lies in
   const near = makeShadow({ center: [ax, 14, az], radius: 50, back: 40 }), [dx, dz] = frame.place(DRIVE_AT.d, 0), drive = makeShadow({ center: [dx, 4, dz], radius: DRIVE_AT.r, back: 40 }), wide = makeShadow({ center: [gx, 0, gz], radius: GREEN.r }), sees = (P, N) => near.at(P, N, () => drive.at(P, N, () => wide.at(P, N))); made.push(near, drive, wide);
