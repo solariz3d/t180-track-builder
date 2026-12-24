@@ -6,7 +6,7 @@
 //   m.box('concrete', [cx, cy, cz], [w, h, d], { yaw, r, skip: 'b' (no bottom) })    a box with a worn line along its edges
 //   m.sweep(name, path, section, { closed, v0, r, g, b })                            a section [[side, up], ...] carried along [[x, y, z], ...], hard-edged. Side + is
 //     to the left of travel seen from above in this frame (path x cross up); list it up the - side, over the top, down the + side. A mask is one number, one a side of the section, or (side, point of the path) => number
-//   const rest = pace(ctx.breathe);  await rest()   between pieces of a long build: hands the frame back once five milliseconds are used, and is free before that
+//   const rest = pace(ctx.breathe);  await rest()   between pieces of a long build: hands the frame back once five milliseconds are used, or the loader's own slice (breathe.spell) where that is shorter, and is free before that
 //   m.part(kit, name, centre) -> a part for kit.one / kit.many      m.middle() -> [x, z]      m.tris
 import { partOf } from '../../kit/index.js';
 
@@ -42,7 +42,7 @@ export class Mesher {
 // metres on a face, by the way it looks: along it and up it
 function lay(p, n) { const ax = Math.abs(n[0]), ay = Math.abs(n[1]), az = Math.abs(n[2]); if (ay >= ax && ay >= az) return [p[0], -p[2]]; const l = Math.hypot(n[0], n[2]) || 1; return [(p[0] * n[2] - p[2] * n[0]) / l, p[1]]; }
 
-export const pace = (breathe, ms = 5) => { let from = performance.now(); return async () => { if (performance.now() - from < ms) return; if (breathe) await breathe(); from = performance.now(); }; };
+export const pace = (breathe, ms = 5) => { let from = performance.now(); return async () => { if (performance.now() - from < Math.min(ms, breathe && breathe.spell ? breathe.spell() : ms)) return; if (breathe) await breathe(); from = performance.now(); }; };
 export function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 export const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 // even steps along a line of points [[x, y, z], ...]
