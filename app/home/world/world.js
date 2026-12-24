@@ -270,7 +270,9 @@ class T180World extends HTMLElement {
       },
       onDrop: (v) => { if (v.dispose) v.dispose(); else { for (const m of v.materials || []) { m.dispose(); const u = unlitOf.get(m); if (u) u.dispose(); } for (const x of v.textures || []) x.dispose(); } },   // (L338: and each material's unlit copy)
     };
-    const cache = createCarCache({ root: st0.scan.acRoot, ...carReads });
+    // a car's full set read for one who walks up to it is handed to the cache when he takes that car (takeCar), not read again: `<car>|<skin>` -> its promise
+    const handed = new Map();
+    const cache = createCarCache({ root: st0.scan.acRoot, ...carReads, read: (kind, id, skin) => { const k = `${id}|${skin}`, set = kind === 'skin' && handed.get(k); if (!set) return carReads.read(kind, id, skin); handed.delete(k); return set; } });
     function buildModel(car) {   // the worker's answer: materials, meshes merged by material, their bounds, each texture planned
       const used = new Set(car.materials.flatMap((m) => m.samplers.map((s) => s.texture.toLowerCase())));
       const byName = new Map(car.textures.map((x) => [x.name.toLowerCase(), x]));
@@ -358,7 +360,7 @@ class T180World extends HTMLElement {
       x = { uses: 1, state: 'making', set: null, on: false, was: null, gone: false, t0: performance.now(), ms: null }; extras.set(i, x);
       const id = sl.car.id, skin = sl.skin, placed = sl.placed;
       (async () => {
-        x.set = await carReads.read('skin', id, skin); if (x.gone) return;
+        x.set = await (x.read = carReads.read('skin', id, skin)); if (x.gone) return;
         for (const m of x.set.materials) for (const k of ['map', 'normalMap']) if (m[k] && m[k].image) { renderer.initTexture(m[k]); await pause(); if (x.gone) return; }
         const pairs = []; for (const mesh of placed.children) { const b = x.set.materials[mesh.userData.mat]; if (b) pairs.push([mesh.geometry, b], [mesh.geometry, unlit(b)]); }
         const g = new THREE.Group(); for (const [geo, mat] of pairs) { const q = new THREE.Mesh(geo, mat); q.frustumCulled = false; g.add(q); } g.updateMatrixWorld(true);
@@ -412,19 +414,23 @@ class T180World extends HTMLElement {
     // every car change (W.go, the pick from the home state below) comes here: an orbited camera goes home first (orb.choose waits, and the tick lets the
     // change through on the frame the orbit reaches 0), so the glide starts from the world's own camera and the pivot never jumps to the new car mid-orbit
     let sharpDue = 0;   // a glide's neighbours still to sharpen once it lands: ticks counted since the change (L365 stage 6)
-    const goNow = (i) => {
+    const goNow = (i, there = false) => {   // there: the camera is at the car at once (he walked up to it), and its neighbours are sharpened as after a glide
       // (sharpen, once chosen is i, places the car if it was not yet, in its full pictures, while the glide runs)
-      if (this.reduce.matches) { chosen = i; theme.cut(i); sharpen(); return; }
+      if (this.reduce.matches) { chosen = i; theme.cut(i); return sharpen(); }
       // L365 stage 6 (his 04:17: "when changing cars in reflection point, there is a noticible hitch in frame rate huge ugly stutter"): a glide
       // sharpens only the car it flies TO, and only if that one is not sharp yet; its NEIGHBOURS wait for the landing (tick, below). A neighbour worn again
       // is new materials, which a world compiles again (reflection.js compileAgain: 40-100 meshes, 144-367 ms of three's compile in 8 ms slices), and at
       // the start of the flight that was 12-27 frames of 12-17 ms on a 4.2 ms display (A's trace, p-l365-load-A_2026-12-14.md stage 6)
-      theme.go(i); chosen = i; sharpen(0); sharpDue = 1;
+      if (there) theme.cut(i); else theme.go(i);
+      chosen = i; const worn = sharpen(0); sharpDue = 1; return worn;
     };
+    let onFoot = null;   // the car being taken on foot, while the hub's choice of it comes back through go(): { i, worn }
     const go = (i) => {
       idle.input();   // a car chosen from anywhere ends the idle loop, and the glide starts from where its camera is
       i = ((i % N) + N) % N; if (i === chosen && !theme.gliding() && !orb.homing()) return;
-      const now = orb.choose(i); if (now !== null) goNow(now);
+      let now = orb.choose(i);
+      if (onFoot && onFoot.i === i) { if (now === null) now = orb.drag(0); onFoot.worn = goNow(now, true); return; }   // (a drag's step ends the orbit's way home at once)
+      if (now !== null) goNow(now);
     };
     // the chosen car's turn: right-drag, a fling easing back to the slow turn (none under reduced motion). L361 (his 14:52): the drag moves a target
     // and the drawn angle eases to it each frame (turn.js), so a one-pixel move is smooth, not a snap
@@ -557,7 +563,8 @@ class T180World extends HTMLElement {
     const lockPointer = () => { try { const p = canvas.requestPointerLock(); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) { /* no lock: a held button looks instead */ } };
     const flyOn = (who = nc) => {
       if (flying || this._disposed || !this._shown || !this.isActive()) return;
-      if (who === walk) { const F = theme.feet(); walk.enter({ solids: [...F.solids, ...slots.filter((sl) => sl.placed && sl.size).map((sl) => F.car(sl.sg.position.x, sl.sg.position.z, sl.sg.rotation.y + sl.angle, sl.size.len, sl.size.wid))], at: F.standAt(chosen), bound: F.bound }); }
+      if (who === walk) { const F = theme.feet(); walk.enter({ solids: [...F.solids, ...slots.filter((sl) => sl.placed && sl.size).map((sl) => F.car(sl.sg.position.x, sl.sg.position.z, sl.sg.rotation.y + sl.angle, sl.size.len, sl.size.wid))], at: F.standAt(chosen), bound: F.bound,
+        cars: slots.filter((sl) => sl.placed && sl.size).map((sl) => ({ i: sl.i, x: sl.sg.position.x, y: sl.sg.position.y, z: sl.sg.position.z, turn: sl.sg.rotation.y + sl.angle, len: sl.size.len, wid: sl.size.wid, hgt: sl.size.hgt })), onSee: () => sayWalk() }); }
       else { camera.getWorldDirection(fwd); const p = camera.position; nc.enter(p.toArray(), [p.x + fwd.x, p.y + fwd.y, p.z + fwd.z]); }   // from the pose on screen, so the view does not jump
       pilot = who; flying = true; ldrag = null; drag = null;
       const ae = document.activeElement; if (ae && ae !== document.body && typeof ae.blur === 'function') ae.blur();   // Space must not click a focused button
@@ -569,11 +576,20 @@ class T180World extends HTMLElement {
       if (pilot === walk) { for (const i of [...walkHeld]) { walkHeld.delete(i); letGo(i); } sayWalk(); }
       if (document.pointerLockElement === canvas) { try { document.exitPointerLock(); } catch (e) { /* already out */ } }
     };
+    // E at a car: the hub's own choice, so the panels follow it, in the skin it stands there in; the camera is there at once; and the full set he saw on it stays on
+    const takeCar = (i) => { const sl = slots[i], x = extras.get(i), key = `${sl.car.id}|${sl.skin}`;
+      if (i !== chosen) {
+        if (x && x.read && walkHeld.has(i) && x.state !== 'failed') { handed.set(key, x.read); x.freed = x.gone = true; extras.delete(i); walkHeld.delete(i); }   // the cache's from here: letGo has nothing to take off or free
+        const mine = onFoot = { i, worn: null };
+        try { home.selectCar(sl.car.id); if (chosen === i && sl.skin && home.state.choice.skin !== sl.skin) { skinShown = sl.skin; home.selectSkin(sl.skin); } } finally { onFoot = null; }
+        Promise.resolve(mine.worn).finally(() => { const left = handed.get(key); if (left) { handed.delete(key); left.then((set) => { if (!sl.placed.children.some((m) => set.materials.includes(baseOf(m)))) carReads.onDrop(set); }, () => {}); } });   // the cache had one of its own
+      }
+      flyOff(); };
     const flyKey = (e) => {
       if (flying) {
         if (!this._shown || !this.isActive()) { flyOff(); return; }
         const r = pilot.down(e.code, { repeat: e.repeat, shift: e.shiftKey, alt: e.altKey, meta: e.metaKey });
-        if (r === 'exit') flyOff();
+        if (r === 'exit') flyOff(); else if (r === 'take') takeCar(walk.sees());
         if (r) { e.preventDefault(); e.stopImmediatePropagation(); }
         return;
       }
@@ -596,8 +612,8 @@ class T180World extends HTMLElement {
     const flyPress = () => { if (flying && !locked) lockPointer(); };
     const flyWheel = (e) => { if (!flying) return; const s = -Math.sign(e.deltaY || 0); if (s) pilot.wheel(s); e.preventDefault(); };
     // ---- ON FOOT (walk/): the same keys' way in and out. A world without feet has none, and says nothing ----
-    // world-walk says it to Drive: { can: this world can be walked, on: he walks }
-    const sayWalk = () => this.dispatchEvent(new CustomEvent('world-walk', { bubbles: true, detail: { can: !!theme.feet && !this._disposed, on: flying && pilot === walk } }));
+    // world-walk says it to Drive: { can: this world can be walked, on: he walks, car: the one E would take: 'other', 'chosen' or null }
+    const sayWalk = () => this.dispatchEvent(new CustomEvent('world-walk', { bubbles: true, detail: { can: !!theme.feet && !this._disposed, on: flying && pilot === walk, car: !flying || pilot !== walk || walk.sees() === null ? null : walk.sees() === chosen ? 'chosen' : 'other' } }));
     this.walk = () => { if (!theme.feet) return; if (flying) flyOff(); flyOn(walk); };
     // the cars he comes near wear their full pictures, made ready off the frame as an idle shot's are, before he is close enough to tell
     const walkHeld = new Set(), walkCars = ([x, y, z]) => {   // (not from the roof; and one that is ready is let go only for one a good deal nearer)

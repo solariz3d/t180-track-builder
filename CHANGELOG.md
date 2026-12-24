@@ -7,6 +7,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **On foot, E takes the car you walk up to.** Changing cars meant leaving the walk and stepping round the ring. Within 4 m of a car and looking at it, a short line says so; E
+  ends the walk with that car chosen, in the skin it stands in, and the camera is at it at once. At the car already chosen E brings the menu back.
+  `app/home/world/walk/walk.js`, `world.js`, `app/home/drive/layer.js`.
+
 - **You can walk round the hub.** Walk around, on Drive, puts you on your feet beside the chosen car: walk, jog, crouch, jump and slide, up the spiral and out on the roof. Esc brings
   the showroom back as it was. A car you walk up to puts on its full pictures before you are close enough to see it. `app/home/world/walk/`, `app/home/world/world.js`,
   `app/home/drive/layer.js`.
