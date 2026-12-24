@@ -15,7 +15,17 @@
 //                      ground and none from the haze before it, and by night that haze is the brighter of the two
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
-const { Fn, float, vec2, vec3, uniform, texture, positionWorld, normalWorld, normalize, dot, smoothstep, mix, step, length } = TSL;
+const { Fn, If, float, vec2, vec3, uniform, texture, positionWorld, normalWorld, normalize, dot, smoothstep, mix, step, length, floor, fract } = TSL;
+
+// ONE READING of a depth picture at uv: 0..1, how much of the four texels round it lies no nearer the light than z. three writes textureSampleCompare, which WGSL allows only
+// where every pixel goes the same way; a picture has one level, so the read that names it gives the same number, and may stand in a branch or a loop
+export const readDepth = (depth, uv, z) => { const t = texture(depth, uv).compare(z), write = t.generateSnippet; t.generateSnippet = function (...a) { return write.apply(this, a).replace('textureSampleCompare(', 'textureSampleCompareLevel('); }; return t; };
+// A SOFT EDGE IN FOUR READINGS, for a picture size texels a side; call it inside a Fn. Each reading is set between two texels so that the card's own mixing gives them their shares: along a side
+// the four texels round the place count (1 - s, 1, 1, s) / 3, s the way from the second to the third. They add up to one, their middle is the place itself and each comes in from nought, so nothing
+// steps or crawls. Nine readings 1.25 to 1.4 texels apart made the edge 2.9 texels wide, this makes it 2.4. Do not widen it by other shares: what these four texels lose too fast shows as teeth
+export const softDepth = (depth, size, uv, z) => { const t = uv.mul(size).sub(0.5).toVar(), s = fract(t).toVar(), b = floor(t).toVar(), w = s.add(1).div(3).toVar();
+  const p0 = b.sub(0.5).add(float(1).div(s.negate().add(2))).div(size).toVar(), p1 = b.add(1.5).add(s.div(s.add(1))).div(size).toVar();
+  return mix(mix(readDepth(depth, p0, z), readDepth(depth, vec2(p1.x, p0.y), z), w.x), mix(readDepth(depth, vec2(p0.x, p1.y), z), readDepth(depth, p1, z), w.x), w.y); };
 
 // the points of a square round a place that fall on the land's own: its points stand 20, 10, 5 or 2.5 m apart, counted from the middle of the world, so a step is
 // rounded down to one of those or a half, a quarter of the last. Where the step is no wider than the land's there, a sheet on these points lies along the land
@@ -67,14 +77,13 @@ export function makeShadow({ center, radius, size = 2048, lamps = [] }) {
       o.children.forEach(walk); };
     walk(obj); };
 
-  const at = (P, N) => {
+  const at = (P, N) => Fn(() => {
     // stepped off the surface along its normal, more where the sun grazes it, so a face does not shade itself in stripes
-    const nl = dot(N, toSun).max(0), Q = P.add(N.mul(float(1).sub(nl).mul(1.6).add(0.5).mul(texel))), k = M.mul(TSL.vec4(Q, 1));
-    const p = vec2(k.x.mul(0.5).add(0.5), float(0.5).sub(k.y.mul(0.5))), z = k.z.sub(0.0004);
-    let sum = float(0); const R = 1.25 / size;
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) sum = sum.add(texture(depth, p.add(vec2(i * R, j * R))).compare(z));
-    const e = p.sub(0.5).abs(), inside = step(e.x.max(e.y), 0.495).mul(step(k.z, 1)).mul(step(0, k.z));
-    return mix(float(1), sum.div(9), inside.mul(on)); };
+    const nl = dot(N, toSun).max(0), Q = P.add(N.mul(float(1).sub(nl).mul(1.6).add(0.5).mul(texel))), k = M.mul(TSL.vec4(Q, 1)).toVar();
+    const p = vec2(k.x.mul(0.5).add(0.5), float(0.5).sub(k.y.mul(0.5))).toVar(), z = k.z.sub(0.0004);
+    const e = p.sub(0.5).abs(), inside = step(e.x.max(e.y), 0.495).mul(step(k.z, 1)).mul(step(0, k.z)), v = float(1).toVar();
+    If(inside.mul(on).greaterThan(0), () => { v.assign(softDepth(depth, size, p, z)); });   // outside the picture, or with no sun, there is nothing to read
+    return v; })();
 
   const take = (renderer, clear) => { const was = renderer.getRenderTarget(), mrt = renderer.getMRT(), auto = renderer.autoClear; renderer.setRenderTarget(rt); renderer.setMRT(null); renderer.autoClear = clear;
     try { renderer.render(scene, cam); } finally { renderer.setRenderTarget(was); renderer.setMRT(mrt); renderer.autoClear = auto; } };

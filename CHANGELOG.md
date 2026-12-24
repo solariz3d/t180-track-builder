@@ -104,6 +104,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **Shadows ask less of the graphics card.** Every surface read its shadow nine times for a soft edge; four readings now draw it, and in the hub places no light can reach
+  read nothing. `app/home/world/kit/shadow.js`, `hub/sun_shadow.js`, `hub/sun.js`.
+- **The hub's beams of light ask less of the graphics card.** The air's light was gathered in 40 steps for every pixel, also under the roof where none can fall and at hours
+  with neither sun nor moon; those steps are left out, and the picture is the same. `app/home/world/hub/sun.js`, `sun_shadow.js`.
 - **The hub's sky asks less of the graphics card.** The sky was drawn first, over the whole window, and the building, the garden and the land then covered most of it. It is
   now drawn last, only where nothing stands before it; the picture is the same. `app/home/world/themes/solar_carpark.js`.
 - **The night has depth.** Far land no longer fades into a haze brighter than itself: one cool moon lights the canyon, the sand shows its ripples under it, and the warm light is where a lamp is. The hub's own light falls on the sand round it, between its pillars and out through its gate. Without a moon the ground is dark blue, not black. `app/home/world/outside/sky.js`, `app/home/world/hub/sun.js`.

@@ -28,7 +28,7 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import '../themes/daylight.js';      // self.T180Daylight
 import { skyAt, keyAt, airNodes, MOON } from '../outside/sky.js';
-import { HAZE_H, HAZE } from '../outside/desert.js';   // the land's own air, so the building fades no faster than the sand it stands on
+import { HAZE_H, HAZE, HUB_FAR } from '../outside/desert.js';   // the land's own air, so the building fades no faster than the sand it stands on
 import { makeSunShadow } from './sun_shadow.js';
 const { Fn, Loop, uniform, float, vec2, vec3, vec4, uv, cameraPosition, normalize, normalWorld, positionWorld, positionWorldDirection, dot, length, sqrt,
   smoothstep, mix, pow, texture, exp, max, min, select, screenCoordinate, interleavedGradientNoise, step, cos, sin, abs, atan, fract, round, If } = TSL;
@@ -85,18 +85,33 @@ export function createSun(ctx, S) {
   const sunCol = vec3(uSunCol), toSun = vec3(uToSun), rOf = (P) => length(P.xz);
   // 1 past the building's side or above its slab, 0 in the room; one metre from one to the other
   const outness = (P) => max(smoothstep(edge - 0.6, edge + 0.6, rOf(P)), smoothstep(ceil + 0.15, deckY - 0.05, P.y));
-  const sunAt = (P, Nn = null) => { if (!Nn) return shadow.tap(P); const g = float(1).sub(dot(Nn, toSun).max(0)); return shadow.at(P.add(Nn.mul(g.mul(0.15).add(0.04)))); };   // stepped off the surface, further where the sun grazes it
+  // on a surface the picture is read only where its light can fall. Not on a face turned from the light, not past HUB_FAR, where the land no longer asks, and not under the closed band of concrete
+  // (THE BEAMS, below): light that would have to come through the slab's level between the opening and the lower ring's outer face is no light. With neither sun nor moon up all of it is let through
+  const sunAt = (P, Nn = null) => { if (!Nn) return shadow.tap(P);
+    return Fn(() => { const nl = dot(Nn, toSun).toVar(), Q = P.add(Nn.mul(float(1).sub(nl.max(0)).mul(0.15).add(0.04))).toVar();   // stepped off the surface, further where the sun grazes it
+      const up = max(max(sunCol.x, sunCol.y), sunCol.z).greaterThan(0), r = length(shadow.over(Q, ceil)), rim = shadow.soft.mul(1.5), open = Q.y.greaterThanEqual(ceil).or(r.lessThan(rim.add(openR))).or(r.greaterThan(float(lower.r1).sub(rim)));
+      const v = select(up, float(0), float(1)).toVar(); If(up.and(nl.greaterThan(0)).and(open).and(rOf(P).lessThan(HUB_FAR)), () => { v.assign(shadow.at(Q)); }); return v; })(); };
   const sunVis = (P, plants = true) => (plants ? shadow.tap(P) : shadow.tap(P.add(toSun.mul(0.9))));
   // THE BEAMS: the sun's light scattered toward the eye by the room's air along the ray from the eye to this surface (a march of STEPS, jittered per pixel),
-  // over the part of the ray that is in the room
+  // over the part of the ray that is in the room.
+  // ONLY THE STEPS THE LIGHT CAN REACH ARE TAKEN. The slab and the lower ring are one closed band of concrete from the opening to the ring's outer face (shell_geo.js), so the light on its
+  // way to a step comes through the opening or from past that face, or not at all. Where it crosses the slab's level moves evenly along the ray, so the steps under the band are found by a sum,
+  // and they are the two runs left out. Their share was nought, so the air is the same light. None is taken either where the ray misses the room, or while neither sun nor moon is up
   const inRoom = (P) => { const o = cameraPosition, d = P.sub(o), a = dot(d.xz, d.xz).max(1e-6), b = dot(o.xz, d.xz), c = dot(o.xz, o.xz).sub(edge * edge), q = b.mul(b).sub(a.mul(c)), s = sqrt(q.max(0));
     let t0 = b.negate().sub(s).div(a).clamp(0, 1), t1 = b.negate().add(s).div(a).clamp(0, 1);
     const dy = select(d.y.abs().lessThan(1e-4), float(1e-4), d.y), y0 = o.y.negate().div(dy), y1 = float(ceil).sub(o.y).div(dy); t0 = max(t0, min(y0, y1).clamp(0, 1)); t1 = min(t1, max(y0, y1).clamp(0, 1));
     return vec2(t0, max(t0, t1).mul(step(0, q)).add(t0.mul(step(q, 0)))); };
   const air = (P) => {
     const ro = cameraPosition, seg = P.sub(ro), Lr = length(seg), rd = seg.div(Lr), t = inRoom(P).toVar(), len = t.y.sub(t.x).mul(Lr), dt = len.div(STEPS), from = t.x.mul(Lr), j = interleavedGradientNoise(screenCoordinate);
-    const acc = float(0).toVar();
-    Loop(STEPS, ({ i }) => { acc.addAssign(shadow.tap(ro.add(rd.mul(from.add(i.toFloat().add(j).mul(dt)))))); });
+    const stepAt = (k) => ro.add(rd.mul(from.add(k.add(j).mul(dt)))), acc = float(0).toVar();
+    const a = shadow.over(stepAt(float(0)), ceil).toVar(), d = shadow.over(rd.mul(dt), 0).toVar(), dd = dot(d, d).max(1e-9), ad = dot(a, d), mid = ad.negate().div(dd);   // step k's light crosses the slab's level at a + d k
+    const span = (R) => { const h = sqrt(ad.mul(ad).sub(dd.mul(dot(a, a).sub(R.mul(R)))).max(0)).div(dd); return vec2(mid.sub(h), mid.add(h)).clamp(-1, STEPS).toVar(); };   // the steps between which it does so inside a circle; none: one place twice
+    const band = span(max(float(lower.r1).sub(shadow.soft), 0)), hole = span(float(openR).add(shadow.soft));
+    const d0 = TSL.ceil(band.x).max(0).toVar(), l0 = TSL.ceil(hole.x).max(0).toVar(), d1 = TSL.floor(hole.y).add(1).toVar(), l1 = TSL.floor(band.y).add(1).min(STEPS).toVar();   // dark from d0 to before l0, and from d1 to before l1
+    const gap0 = l0.sub(d0).max(0).toVar(), gap1 = l1.sub(d1).max(0).toVar(), lit = max(max(sunCol.x, sunCol.y), sunCol.z).greaterThan(0).and(len.greaterThan(0));
+    const n = select(lit, float(STEPS).sub(gap0).sub(gap1), float(0)).toVar();
+    Loop({ start: 0, end: n.toInt(), type: 'int', condition: '<' }, ({ i }) => { const k = i.toFloat().toVar(); k.addAssign(select(k.greaterThanEqual(d0), gap0, float(0))); k.addAssign(select(k.greaterThanEqual(d1), gap1, float(0)));
+      acc.addAssign(shadow.among(stepAt(k))); });
     const c = dot(rd, toSun).max(0), phase = float(0.35).add(c.mul(0.6)).add(pow(c, float(6)).mul(1.6));
     return sunCol.mul(acc.mul(dt).mul(SUN_AIR).mul(phase));
   };
