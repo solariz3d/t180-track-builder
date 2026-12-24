@@ -318,10 +318,12 @@ class T180World extends HTMLElement {
     // another order (a small set never replaces the full one asked after it); an unplaced slot takes whichever lands first.
     // NO COMPILE HERE (L335 part 2, E's L341 BLOCKING): a wear compiled its set on a clone, which was never disposed (+14 render objects a skin change,
     // +21 a sharpen); measured with the open's compile alone, a skin change on L's cars makes no new pipeline, so the wear swaps materials as at bb49977
+    const sending = new WeakMap();   // a set whose pictures are on their way to the card in pieces (holdCar) -> when they are whole: worn before that, it would show half of them
     const wear = async (sl, skin, sharp = isNear(sl.i)) => {
       const ask = sl.asks = (sl.asks || 0) + 1;
       const model = await cache.model(sl.car.id);
       const set = skin ? await cache.skin(sl.car.id, sharp ? skin : skin + SMALL) : { materials: model.materials.map((m) => pbrFor(m, model.kn5Tex)) };
+      if (sending.has(set)) await sending.get(set);
       if (ask !== sl.asks && sl.placed) return;
       upload(set.materials);
       // a slot first placed, or now wearing another version (L361): that version's own model, in place of the one it wore
@@ -372,7 +374,7 @@ class T180World extends HTMLElement {
         x.set = await carReads.read('skin', id, skin); if (x.gone) return;
         // a piece a frame, and nothing of the set compiled before it is whole on the card (upload.js says why)
         const pics = [...new Set(x.set.materials.flatMap((m) => [m.map, m.normalMap]))].filter((p) => p && p.image); record.event('read', 0, mbOf(pics), i + 1);
-        x.ask = sender.send(pics); const sent = await x.ask.done; if (x.gone) return;
+        x.ask = sender.send(pics); sending.set(x.set, x.ask.done.catch(() => {})); const sent = await x.ask.done; if (x.gone) return;
         if (sent.dropped) throw new Error('its pictures were let go while they were sent');
         const pairs = []; for (const mesh of placed.children) { const b = x.set.materials[mesh.userData.mat]; if (b) pairs.push([mesh.geometry, b], [mesh.geometry, unlit(b)]); }
         const g = new THREE.Group(); for (const [geo, mat] of pairs) { const q = new THREE.Mesh(geo, mat); q.frustumCulled = false; g.add(q); } g.updateMatrixWorld(true);
