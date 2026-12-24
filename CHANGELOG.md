@@ -7,6 +7,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **You can walk round the hub.** Walk around, on Drive, puts you on your feet beside the chosen car: walk, jog, crouch, jump and slide, up the spiral and out on the roof. Esc brings
+  the showroom back as it was. A car you walk up to puts on its full pictures before you are close enough to see it. `app/home/world/walk/`, `app/home/world/world.js`,
+  `app/home/drive/layer.js`.
+
 - **The hub's land can lie under the track in the builder,** behind `?world=1` in the page's address, for a first look. Without it nothing changes. `app/preview/worldview.js`.
 
 - **The hub's Settings have the theme too.** It could only be chosen in the builder's Settings, so a theme picked there long ago made the hub look like an older
