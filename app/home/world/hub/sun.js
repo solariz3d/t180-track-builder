@@ -28,7 +28,7 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import '../themes/daylight.js';      // self.T180Daylight
 import { skyAt, keyAt, airNodes, MOON } from '../outside/sky.js';
-import { HAZE_H, HAZE } from '../outside/desert.js';   // the land's own air, so the building fades no faster than the sand it stands on
+import { HAZE_H, HAZE, HUB_FAR } from '../outside/desert.js';   // the land's own air, so the building fades no faster than the sand it stands on
 import { makeSunShadow } from './sun_shadow.js';
 const { Fn, Loop, uniform, float, vec2, vec3, vec4, uv, cameraPosition, normalize, normalWorld, positionWorld, positionWorldDirection, dot, length, sqrt,
   smoothstep, mix, pow, texture, exp, max, min, select, screenCoordinate, interleavedGradientNoise, step, cos, sin, abs, atan, fract, round, If } = TSL;
@@ -85,7 +85,12 @@ export function createSun(ctx, S) {
   const sunCol = vec3(uSunCol), toSun = vec3(uToSun), rOf = (P) => length(P.xz);
   // 1 past the building's side or above its slab, 0 in the room; one metre from one to the other
   const outness = (P) => max(smoothstep(edge - 0.6, edge + 0.6, rOf(P)), smoothstep(ceil + 0.15, deckY - 0.05, P.y));
-  const sunAt = (P, Nn = null) => { if (!Nn) return shadow.tap(P); const g = float(1).sub(dot(Nn, toSun).max(0)); return shadow.at(P.add(Nn.mul(g.mul(0.15).add(0.04)))); };   // stepped off the surface, further where the sun grazes it
+  // on a surface the picture is read only where its light can fall. Not on a face turned from the light, not past HUB_FAR, where the land no longer asks, and not under the closed band of concrete
+  // (THE BEAMS, below): light that would have to come through the slab's level between the opening and the lower ring's outer face is no light. With neither sun nor moon up all of it is let through
+  const sunAt = (P, Nn = null) => { if (!Nn) return shadow.tap(P);
+    return Fn(() => { const nl = dot(Nn, toSun).toVar(), Q = P.add(Nn.mul(float(1).sub(nl.max(0)).mul(0.15).add(0.04))).toVar();   // stepped off the surface, further where the sun grazes it
+      const up = max(max(sunCol.x, sunCol.y), sunCol.z).greaterThan(0), r = length(shadow.over(Q, ceil)), rim = shadow.soft.mul(1.5), open = Q.y.greaterThanEqual(ceil).or(r.lessThan(rim.add(openR))).or(r.greaterThan(float(lower.r1).sub(rim)));
+      const v = select(up, float(0), float(1)).toVar(); If(up.and(nl.greaterThan(0)).and(open).and(rOf(P).lessThan(HUB_FAR)), () => { v.assign(shadow.at(Q)); }); return v; })(); };
   const sunVis = (P, plants = true) => (plants ? shadow.tap(P) : shadow.tap(P.add(toSun.mul(0.9))));
   // THE BEAMS: the sun's light scattered toward the eye by the room's air along the ray from the eye to this surface (a march of STEPS, jittered per pixel),
   // over the part of the ray that is in the room.

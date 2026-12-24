@@ -7,14 +7,15 @@
 //     .draw(renderer, dir)  takes the picture for a light from dir (a unit Vector3 toward it)
 //     .tap(P)               TSL: 0..1, one filtered reading: for a march through the air
 //     .among(P)             TSL: the same for a P that stands among the casters, inside their circle and under their top: it does not ask whether P is in the picture
-//     .at(P)                TSL: 0..1, nine readings: for a surface. Step P off the surface first (sun.js sunAt does)
+//     .at(P)                TSL: 0..1, a soft edge in four readings (kit/shadow.js softDepth), none outside the picture: for a surface. Step P off the surface first (sun.js sunAt does)
 //     .over(P, y)           TSL vec2: where (x, z) the light on its way to P comes through the level y, for the picture as it was last taken
 //     .soft                 a uniform, metres: how near the edge of a shadow thrown from a level sheet a reading may still be part light
 //   Every reading is of the picture's one level, so it may stand in a branch or in a loop whose length differs from pixel to pixel.
 //   A point outside the picture is lit. One behind it (sand far down the shadow) is still in the shadow: only its place across the light counts.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
-const { Fn, If, Discard, float, vec2, vec3, vec4, uniform, texture, step } = TSL;
+import { readDepth, softDepth } from '../kit/shadow.js';
+const { Fn, If, Discard, float, vec2, vec3, vec4, uniform, step } = TSL;
 
 export function makeSunShadow({ radius, top, size = 4096 }) {
   if (!(radius > 0) || !(top > 0)) throw new Error(`sun shadow: needs a radius and a height above 0 (${radius}, ${top})`);
@@ -42,14 +43,11 @@ export function makeSunShadow({ radius, top, size = 4096 }) {
 
   const place = (P) => { const k = M.mul(vec4(P, 1)); return vec3(k.x.mul(0.5).add(0.5), float(0.5).sub(k.y.mul(0.5)), k.z.sub(0.0004).min(0.99999)); };
   const inside = (q) => { const e = q.xy.sub(0.5).abs(); return step(e.x.max(e.y), 0.4985).mul(step(0, q.z)); };
-  // three writes textureSampleCompare, which WGSL allows only where every pixel goes the same way; the picture has one level, so the read that names it gives the same number
-  const read = (uv, z) => { const t = texture(depth, uv).compare(z), write = t.generateSnippet; t.generateSnippet = function (...a) { return write.apply(this, a).replace('textureSampleCompare(', 'textureSampleCompareLevel('); }; return t; };
+  const read = (uv, z) => readDepth(depth, uv, z);
   const tap = (P) => { const q = place(P); return float(1).sub(float(1).sub(read(q.xy, q.z)).mul(inside(q))); };
   const among = (P) => { const q = place(P); return read(q.xy, q.z); };
   const over = (P, y) => P.xz.add(vec2(lean).mul(float(y).sub(P.y)));
-  const at = (P) => { const q = place(P).toVar(), R = 1.4 / size; let sum = float(0);
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) sum = sum.add(read(q.xy.add(vec2(i * R, j * R)), q.z).mul((2 - Math.abs(i)) * (2 - Math.abs(j)) / 16));
-    return float(1).sub(float(1).sub(sum).mul(inside(q))); };
+  const at = (P) => Fn(() => { const q = place(P).toVar(), v = float(1).toVar(); If(inside(q).greaterThan(0), () => { v.assign(softDepth(depth, size, q.xy, q.z)); }); return v; })();
   return { add, draw, tap, among, at, over, soft, info: () => ({ size, texel: info.texel.map((t) => +t.toFixed(4)), draws: info.draws, casters: scene.children.length }),
     dispose: () => { rt.dispose(); depth.dispose(); solid.dispose(); for (const m of cuts.values()) m.dispose(); } };
 }
