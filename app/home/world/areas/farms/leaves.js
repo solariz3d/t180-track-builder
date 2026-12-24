@@ -16,8 +16,8 @@ import { rng } from '../aqueduct/mesh.js';
 export const OLIVE = 0, VINE = 1, CLOVER = 2, STRAW = 3;
 const S = 1024, C = S / 2, D2 = Math.PI * 2;
 
-// hands the frame back once `ms` have gone by since it last did: await rest() inside any loop that could run long
-export const pace = (breathe, ms = 4) => { let t = performance.now(); return async () => { if (performance.now() - t < ms) return; await breathe(); t = performance.now(); }; };
+// hands the frame back once `ms` have gone by since it last did, or the loader's own slice (breathe.spell) where that is shorter: await rest() inside any loop that could run long
+export const pace = (breathe, ms = 4) => { let t = performance.now(); return async () => { if (performance.now() - t < Math.min(ms, breathe.spell ? breathe.spell() : ms)) return; await breathe(); t = performance.now(); }; };
 
 let sheet = null, painted = null, coming = null;
 export const paintSheet = () => (coming = coming || bring().then((m) => { painted = m; }, (e) => { coming = null; throw e; }));

@@ -11,6 +11,7 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from '../../../vendor/three/addons/loaders/GLTFLoader.js';
 import { leafed, manyLeafed } from './green.js';
+import { rowsOf, bound } from './reads.js';
 
 // The hub's compile sees only what is shown, so a far version hidden at the open would build its pipeline in the frame that first needs it: a stutter.
 // For its first SHOWN looks (the compile, its rehearsal, the first frames, all behind the intro) a piece shows both versions; after that, one.
@@ -24,7 +25,7 @@ const triCount = (g) => (g.index ? g.index.count : g.attributes.position.count) 
 export function partOf(name, prims) {
   if (!prims.length) throw new Error(`kit: ${name} has no shape in it`);
   const box = new THREE.Box3(); let tris = 0;
-  for (const p of prims) { if (!p.geometry.attributes.uv || !p.geometry.attributes.color) geo(p.geometry); p.geometry.computeBoundingBox(); p.geometry.computeBoundingSphere(); box.union(p.geometry.boundingBox); tris += triCount(p.geometry); }
+  for (const p of prims) { if (!p.geometry.attributes.uv || !p.geometry.attributes.color) geo(p.geometry); bound(p.geometry); box.union(p.geometry.boundingBox); tris += triCount(p.geometry); }
   return { name, prims, tris: Math.round(tris), box };
 }
 
@@ -43,7 +44,7 @@ export function geo(g, { box = false } = {}) {
 
 // packed or woven attributes laid out plainly, as the merge below wants them
 function plain(src) { const g = new THREE.BufferGeometry(); if (src.index) g.setIndex(src.index.clone());
-  for (const [k, a] of Object.entries(src.attributes)) { if (k === 'color' && !a.isInterleavedBufferAttribute) { g.setAttribute(k, a.clone()); continue; } const n = a.itemSize, f = new Float32Array(a.count * n); for (let i = 0; i < a.count; i++) for (let c = 0; c < n; c++) f[i * n + c] = a.getComponent(i, c); g.setAttribute(k, new THREE.BufferAttribute(f, n)); }
+  for (const [k, a] of Object.entries(src.attributes)) { if (k === 'color' && !a.isInterleavedBufferAttribute) { g.setAttribute(k, a.clone()); continue; } const n = a.itemSize, f = new Float32Array(a.count * n), r = rowsOf(a); for (let i = 0, o = 0, s = r.from; i < a.count; i++, s += r.step) for (let c = 0; c < n; c++) f[o++] = r.a[s + c]; g.setAttribute(k, new THREE.BufferAttribute(f, n)); }
   return g; }
 
 // rest: awaited before each mesh and before a node's meshes are put together, so that a large file is not unpacked in one frame
