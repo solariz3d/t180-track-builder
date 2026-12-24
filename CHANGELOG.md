@@ -142,6 +142,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The marble Ring stands over the drive before the hub again, in real light.** Up close it had looked flat and pale. By day the palms, the walls and the cars now throw their
+  shadows on the drive and the stone, it is darker where things meet, the marble catches the sun along its edges, and the water falls as round drops with a bright and a dark side.
+  The three cars in the loop are cut in coloured marble from the cars installed on the player's own PC, or a plain one of ours stands there. `app/home/world/roadside/ring/`.
 - **The hub's floor and its outside concrete work out only what shows:** the floor's concrete once a pixel where it was twice, and each mark only where it can be seen. The
   picture is the same. `app/home/world/hub/floor.js`, `shell.js`.
 - **The hub's leaves ask the card only for what shows.** Each pixel of a leaf worked out its whole light and its outline twice, and four in ten of the leaves were drawn
