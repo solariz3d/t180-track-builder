@@ -42,7 +42,7 @@ import * as LAND from './land.js';
 import { openLand, HALVES } from './landfile.js';
 import { openPictures, makeSkin, drawnNormal } from './landskin.js';
 import { PLANT, plantAt } from './plant.js';
-import { wildPlants } from '../hub/garden_wild.js';
+import { wildPlants, openStones } from '../hub/garden_wild.js';
 import { openStars } from './stars_draw.js';
 import { openBeyond, clearAir, cloudShade, groundOutside } from './beyond.js';
 export { TODS, skyAt };
@@ -63,7 +63,8 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   if (!scene || !scene.isScene) throw new Error('desert: needs the scene');
   if (!toSunV || ![toSunV.x, toSunV.y, toSunV.z].every(Number.isFinite)) throw new Error('desert: needs toSun, a finite vector');
   const t0 = performance.now(), R = rng(seed + 7), group = new THREE.Group(); group.name = 'desert';
-  const [buf, pics] = await Promise.all([landBuf || Promise.all(HALVES.map(async (n) => { const r = await fetch(new URL(`./${n}`, import.meta.url)); if (!r.ok) throw new Error(`desert: ${n} answered ${r.status}`); return r; })).then(openLand), openPictures()]);
+  // the stones' masters come beside the land; if they cannot be read the desert makes its stones itself, and says so
+  const [buf, pics, stones] = await Promise.all([landBuf || Promise.all(HALVES.map(async (n) => { const r = await fetch(new URL(`./${n}`, import.meta.url)); if (!r.ok) throw new Error(`desert: ${n} answered ${r.status}`); return r; })).then(openLand), openPictures(), openStones().catch((e) => { console.error(`the desert makes its own stones: ${e && e.message}`); return null; })]);
   const mouths = mouthsOf([...Object.values(AREAS), GATE]), land = LAND.parseLand(buf, mouths), plant = plantAt(), owned = [];
   // nothing wild grows on a road, on ground that was levelled for something, or in a mouth in the rock
   const roadPts = new Map(); for (const r of ROADS) for (const [x, z] of r.p) { const k = `${Math.round(x / 20)},${Math.round(z / 20)}`; roadPts.set(k, Math.max(roadPts.get(k) || 0, r.w / 2)); }
@@ -203,7 +204,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
 
   // ---- the wild plants, the stones and the fallen rock (hub/garden_wild.js) ----
   const inFence = (x, z) => Math.hypot(x - plant.x, z - plant.z) < plant.r + 27, stands = (x, z) => !inFence(x, z) && (Math.hypot(x, z) > LAND.PATH.r1 || Math.abs(LAND.pathOff(x, z)) > LAND.PATH.half + 1.5) && land.normalAt(x, z)[1] > 0.9 && !taken(x, z);
-  wildPlants({ seed, keep, list, stands, land, yAt, light: { U, lit, fog, shadeOf, skin: landAlb }, basic, group, tiles, geos, owned });
+  wildPlants({ seed, keep, list, stands, land, yAt, light: { U, lit, fog, shadeOf, skin: landAlb }, basic, group, tiles, geos, owned, stones });
 
   // ---- the plant: the tower, the receiver near its top (bright while the sun is up), a red light over it by night ----
   const [towerH] = S.m('tower', 'h'), [recH] = S.m('tower', 'receiver'), [footR] = S.m('tower', 'foot'), [topR] = S.m('tower', 'top');
