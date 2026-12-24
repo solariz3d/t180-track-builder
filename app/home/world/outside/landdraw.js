@@ -2,7 +2,7 @@
 // behind the mouths in the rock. land.js holds the heights, desert.js the light and the colours, and it calls this once.
 //
 //   makeShade(land, casters)        { tex, of(P) -> vec2(sun 0..1, open sky 0..1), setSun(dir, now), step(), cast(list), dispose }
-//   drawTiles({ land, mat, mouthMat, mouths })   { group, look(eye), dispose }
+//   drawTiles({ land, mat, mouthMat, mouths })   { group, look(eye), dispose }       look: SOME tiles a frame, all of them once the eye has gone FAR
 //   roadBed(road, { land })                      { rows, height(s, v), ... }: a road's height as it is drawn, its bridges with it
 //   drawRoads({ land, roads, mat, dress }), drawLake({ mat, lake, dam }), drawRoom({ mouth, mat })   meshes
 //   mouthsOf(areas)                 the plan's openings as sums: { local(P) nodes, inside(x, z), hole(P), sun(P, toSun), ... }
@@ -81,10 +81,16 @@ export function drawTiles({ land, mat, mouthMat, mouths }) {
       return o; });
     list.push({ t, meshes, at: -1, whole });
   }
-  const look = (eye) => { for (const l of list) { const { t } = l, dx = Math.max(t.x0 - eye.x, 0, eye.x - t.x0 - t.size), dz = Math.max(t.z0 - eye.z, 0, eye.z - t.z0 - t.size), d = Math.hypot(dx, dz, Math.max(0, eye.y - t.hi)) * (5 / t.step);
+  const choose = (eye, from, to) => { for (let i = from; i < to; i++) { const l = list[i], { t } = l, dx = Math.max(t.x0 - eye.x, 0, eye.x - t.x0 - t.size), dz = Math.max(t.z0 - eye.z, 0, eye.z - t.z0 - t.size), d = Math.hypot(dx, dz, Math.max(0, eye.y - t.hi)) * (5 / t.step);
       let n = l.whole ? 0 : NEAR_K.findIndex(([, far]) => d < (l.at >= 0 ? far * 1.04 : far)); if (n > l.at && l.at >= 0 && d < NEAR_K[l.at][1] * 1.08) n = l.at;
       if (n !== l.at) { if (l.at >= 0) l.meshes[l.at].visible = false; l.meshes[n].visible = true; l.at = n; } } };
-  look(new THREE.Vector3(0, 2, 0));
+  // SOME of them a frame, round and round, for an eye that walks. Once it is FAR from where the round began (a flight, a cut to another camera) all of them at once, so none
+  // is left as it was for a place the eye has gone from. An eye that stands still is asked about once
+  const SOME = 24, FAR = 20 /* m */, begun = new THREE.Vector3(0, 2, 0); let next = 0;
+  const look = (eye) => { if (begun.distanceToSquared(eye) > FAR * FAR) { begun.copy(eye); next = 0; choose(eye, 0, list.length); return; }
+    if (next === 0) { if (begun.equals(eye)) return; begun.copy(eye); }
+    const to = Math.min(list.length, next + SOME); choose(eye, next, to); next = to === list.length ? 0 : to; };
+  choose(begun, 0, list.length);
   return { group, look, dispose: () => geos.forEach((g) => g.dispose()), tris: () => list.reduce((s, l) => s + idx[l.at].count / 3, 0) };
 }
 

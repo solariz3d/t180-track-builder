@@ -17,6 +17,7 @@ import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { matrixOf, squares } from './list.js';
 import { listLeafed } from './green.js';
 import { Lod } from './place.js';
+import { bound } from './reads.js';
 
 const V = new THREE.Vector3(), N3 = new THREE.Matrix3();
 export const matrix4Of = (row) => new THREE.Matrix4().fromArray(matrixOf(row));
@@ -56,6 +57,6 @@ export function* joining(rows, masters, { name = 'joined' } = {}) {
       for (let i = 0; i < p.count; i++) { if (i && !(i & 1023)) { yield; N3.getNormalMatrix(M); } const o = (v + i) * S; V.fromBufferAttribute(p, i); f[o + 12 + W] = V.y; V.applyMatrix4(M).toArray(f, o); V.fromBufferAttribute(n, i).applyMatrix3(N3).normalize().toArray(f, o + 3); f[o + 6] = u.getX(i); f[o + 7] = u.getY(i); f[o + 8] = q.getX(i); f[o + 9] = q.getY(i); f[o + 10] = q.getZ(i); f[o + 11] = q.getW(i); f.set(t, o + 12); f.set(home, o + 13 + W); }
       const c = g.index ? g.index.count : p.count; for (let i = 0; i < c; i++) ix[k++] = v + (g.index ? g.index.getX(i) : i); v += p.count; yield; }
     const data = new THREE.InterleavedBuffer(f, S), g = new THREE.BufferGeometry(); let at = 0; for (const [a, n] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 4], ['aTone', W], ['aOwnY', 1], ['aHome', 4]]) { g.setAttribute(a, new THREE.InterleavedBufferAttribute(data, n, at)); at += n; }
-    g.setIndex(new THREE.BufferAttribute(ix, 1)); g.computeBoundingBox(); yield; g.computeBoundingSphere(); root.userData.shapes.push(g); const m = new THREE.Mesh(g, mat); m.name = `${name}-${mat.name}`; root.add(m); yield; }
+    g.setIndex(new THREE.BufferAttribute(ix, 1)); bound(g); root.userData.shapes.push(g); const m = new THREE.Mesh(g, mat); m.name = `${name}-${mat.name}`; root.add(m); yield; }
   return root;
 }

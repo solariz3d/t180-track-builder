@@ -14,7 +14,8 @@
 //     hubLight hubLight(P, N): what the hub's own lamps lay on the land round it (a node, hub/sun.js spillOn); left out, none
 //     hubEdge  how far out the hub's own wall and gate reach, m: the pool round its foot keeps off it
 //   returns { group, info, setSun(toSun, moon), dispose, sunAt(P), areas, takesHubSun }      sunAt: the share of the sun the rock lets through at a point (a node); areas: the loader
-//     setSun   moves the sun: the sky, the fog and the light follow, and every mirror is re-aimed (call it when the room's clock moves its sun)
+//     setSun   moves the sun: the sky, the fog and the light follow, and every mirror is re-aimed (call it when the room's clock moves its sun). setSun(toSun, moon, true), for a
+//              step of the running clock: the light now, and what is worked out from it (the mirrors, the areas, the areas' shadows) a piece a frame after it
 //
 // What is in it, near to far: THE LAND (land.js: level where the hub stands, then gentle ground with dry washes, free-standing buttes, and from 1.5 km the
 // canyon's walls in ledges, with gaps to wide floors behind; one surface, one material: sand where it lies flat, banded rock where it is steep, and the
@@ -258,7 +259,8 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   // the one light that throws shadows: the sun, and after dark the moon if it is given ({ dir: [x, y, z], col: [r, g, b], full }, its light on a face square to it, and how full and high it is).
   // It is handed on in the sun's own uniforms, so the land, the kit's pieces and their shadows all take it; the mirrors and trackers keep the sun
   const keyV = new THREE.Vector3();
-  const setSun = (v, moon = null) => {
+  let toAim = [], kitWaits = false;   // of a step of the clock: the plain mirrors still to be aimed, and whether the kit's shadows are still to follow
+  const setSun = (v, moon = null, soon = false) => {
     if (moon && !(Array.isArray(moon.dir) && Array.isArray(moon.col) && [...moon.dir, ...moon.col].every(Number.isFinite) && Math.hypot(...moon.dir) > 0)) throw new Error('desert: the moon needs a finite dir and col');
     if (!v || ![v.x, v.y, v.z].every(Number.isFinite) || v.lengthSq() === 0) throw new Error('desert: setSun needs a finite, non-zero vector');
     sunV.copy(v).normalize(); const el = elOf(sunV), k = skyAt(el, moon && Number.isFinite(moon.full) ? moon.full : 1);
@@ -267,9 +269,12 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     U.toSun.value.copy(keyV); U.toSky.value.copy(sunV); U.sunCol.value.setRGB(...(byMoon ? moon.col.map((c) => c / lum) : k.sunCol));
     for (const f of ['zen', 'hor', 'horSun', 'glow', 'oAmb', 'cLit', 'cShade']) U[f].value.setRGB(...k[f]);
     for (const f of ['disc', 'fogK', 'oSun', 'night']) U[f].value = k[f];
-    if (oldShown) mirrors.forEach((t) => fill(aimMirror, t)); lastEl = el; if (byMoon) U.oSun.value = lum; if (loader) loader.setSun(sunNow()); if (stops) stops.setSun(sunNow()); if (kit) kit.setSun(keyV);
+    toAim = soon && oldShown ? [...mirrors] : []; if (oldShown && !soon) mirrors.forEach((t) => fill(aimMirror, t)); lastEl = el; if (byMoon) U.oSun.value = lum;
+    if (loader) loader.setSun(sunNow(), soon); if (stops) stops.setSun(sunNow(), soon); kitWaits = soon; if (kit && !soon) kit.setSun(keyV);
     return +el.toFixed(2);
   };
+  // the rest of a step, a piece a frame; the kit's shadows last, once all that throws one is turned
+  const follow = () => { if (toAim.length) { const t = toAim.pop(); if (oldShown) fill(aimMirror, t); return; } if (kitWaits && !(loader && loader.turning()) && !(stops && stops.turning())) { kitWaits = false; if (kit) kit.setSun(keyV); } };
   setSun(toSunV);
   // the stars turn by the hub's clock, which is the PC's unless it is held at a date (W.solar.clock): asked once a second, and at once when the light changes
   const turnStars = (now) => {
@@ -287,6 +292,17 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   // ---- each frame: the land's detail by where the eye is, a slice of the shadow if the clock moved; and, once the hub is drawing, the nine areas (areas/index.js) ----
   let gone = false, last = 0, lastF = -1; const was = scene.onBeforeRender, host = () => world || (typeof document !== 'undefined' && (document.querySelector('t180-world') || {}).W) || null, eyeNow = new THREE.Vector3();
   const frame = () => new Promise((r) => (document.visibilityState === 'visible' ? requestAnimationFrame(() => r()) : setTimeout(r, 30)));
+  // how long a piece of a place's own work may take before it asks for a frame, ms: short while the eye moves or turns, when a late frame is seen; as long as the place likes once it has RESTED
+  const RESTED = 500 /* ms */, eyeWas = new THREE.Matrix4(); let stirred = 0; frame.spell = () => (performance.now() - stirred < RESTED ? 1 : Infinity);
+  // A PLACE'S SHADERS ARE BUILT A FEW AT A TIME. three asks for sixteen at once, each takes a processor of the PC while it is built, and with none left over the page stands still, for up to
+  // a third of a second with nothing of its own to do. So the meshes go to the compile in turns of FEW new looks (a material on a shape of one make). What waits is passed by through its
+  // layers, not by being hidden: a hidden thing hides what hangs under it. Nothing given to this is in a frame yet, so none of it is seen to go
+  const FEW = Math.max(1, Math.min(4, Math.floor(((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4) / 4)));
+  const inTurns = (compile) => async (obj) => { const turns = [], looks = new Set(), was = []; let some = null, fresh = 0;
+    obj.traverse((o) => { if (!(o.isMesh || o.isLine || o.isPoints || o.isSprite)) return; const g = o.geometry, make = g ? Object.keys(g.attributes).sort().join() : '', mine = [o.material].flat().map((m) => `${m && m.uuid} ${make} ${!!o.isInstancedMesh}`).filter((k) => !looks.has(k));
+      if (!some || (mine.length && fresh >= FEW)) { turns.push(some = []); fresh = 0; } mine.forEach((k) => looks.add(k)); fresh += mine.length; some.push(o); was.push([o, o.layers.mask]); });
+    if (turns.length < 2) return compile(obj);
+    try { for (const turn of turns) { if (gone) return; const now = new Set(turn); for (const [o, mask] of was) o.layers.mask = now.has(o) ? mask : 0; await compile(obj); } } finally { for (const [o, mask] of was) o.layers.mask = mask; } };
   const startAreas = async (renderer) => { const W = host();
     // the first call comes from a render inside the hub's own opening, before the world has made drawnWhole: wait for that too, or the areas load on top of it
     if (W && W.steps) { while (!W.drawnWhole && !gone) await frame(); await W.drawnWhole; } else for (let k = 0; k < 40; k++) await frame();
@@ -294,7 +310,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     // the shared kit, where the hub has one
     try { const K = await import('../kit/index.js'); kit = await K.openKit({ renderer, toSun: keyV, uniforms: U, shadeOf, haze }); } catch (e) { kit = null; console.error(`the areas' kit did not open: ${e && e.message}`); }
     if (gone) { if (kit) kit.dispose(); return; }
-    const eye = (W && W.camera) || camNow, compile = (obj) => { const run = () => renderer.compileAsync(obj, eye, scene), cull = []; obj.traverse((o) => { if (o.frustumCulled) { cull.push(o); o.frustumCulled = false; } }); return (W && W.inPass ? W.inPass(run) : run()).finally(() => cull.forEach((o) => { o.frustumCulled = true; })); };
+    const eye = (W && W.camera) || camNow, compile = inTurns((obj) => { const run = () => renderer.compileAsync(obj, eye, scene), cull = []; obj.traverse((o) => { if (o.frustumCulled) { cull.push(o); o.frustumCulled = false; } }); return (W && W.inPass ? W.inPass(run) : run()).finally(() => cull.forEach((o) => { o.frustumCulled = true; })); });
     try { await beside.build({ breathe: frame, compile, tar: roads.children, ...(kit ? { send: kit.send } : {}) }); group.add(beside.group); } catch (e) { if (!gone) console.error(`the roads stay bare: ${e && e.stack || e}`); }
     // the Ring's three cars are the player's own, handed out by the world where it has them (world.js W.carShape); what became of each is left on W.ringCars
     const cars = W && typeof W.carShape === 'function' && typeof W.carList === 'function' ? { list: W.carList(), shape: W.carShape, note: (o) => { W.ringCars = o; } } : null;
@@ -320,8 +336,8 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   let camNow = null, areasDone = null;
   const beat = function (renderer, sc, camera, ...rest) { if (typeof was === 'function') was.call(this, renderer, sc, camera, ...rest); if (gone) return; const W = host(), main = W && W.camera; if (main && camera !== main) return; camNow = camera;
     // once a frame, by the core's own count of frames where it keeps one: a test by time skipped every second frame once a frame took under 4 ms
-    const now = performance.now(), f = W ? W.frames : undefined; if (f === undefined ? now - last < 4 : f === lastF) return; lastF = f; const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    drawn.look(eyeNow.setFromMatrixPosition(camera.matrixWorld)); beside.look(eyeNow); ring.look(eyeNow); beyond.look(eyeNow); shade.step(renderer); turnStars(now); if (loader) loader.tick(dt, camera); if (stops) stops.tick(dt, camera);
+    const now = performance.now(), f = W ? W.frames : undefined; if (f === undefined ? now - last < 4 : f === lastF) return; lastF = f; const dt = Math.min(0.1, (now - last) / 1000); last = now; if (!eyeWas.equals(camera.matrixWorld)) { eyeWas.copy(camera.matrixWorld); stirred = now; }
+    drawn.look(eyeNow.setFromMatrixPosition(camera.matrixWorld)); beside.look(eyeNow); ring.look(eyeNow); beyond.look(eyeNow); shade.step(renderer); turnStars(now); follow(); if (loader) loader.tick(dt, camera); if (stops) stops.tick(dt, camera);
     if (wantAreas && !areasDone) areasDone = startAreas(renderer).catch((e) => console.error(`the areas could not be loaded: ${e && e.stack || e}`)); };
   scene.onBeforeRender = beat;
   const areas = { get done() { return areasDone; }, settled: async () => { while (!areasDone) await frame(); await areasDone; if (loader) await loader.settled(); if (stops) await stops.settled(); }, info: () => (loader ? loader.info() : null), stops: () => (stops ? stops.info() : null), near: (name, ask) => (loader ? loader.near(name, ask) : null), get kit() { return kit; } };

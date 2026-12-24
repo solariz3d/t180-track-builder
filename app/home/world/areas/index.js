@@ -12,7 +12,7 @@
 //           water(opts)      a node material for a sheet of still or slow water that mirrors this sky: { colour, ripple, clear }
 //           sun()            { dir: Vector3 toward the sun, el: degrees, night: 0 to 1 }, now
 //           breathe()        await it inside any loop that runs longer than about 1 ms: it hands the frame back. The hub is already being walked in, and one
-//                            frame of a fast screen is 3 to 4 ms in all (some areas still ask only every 4 to 5 ms: too seldom)
+//                            frame of a fast screen is 3 to 4 ms in all. breathe.spell(), where there is one: the ms a piece of work may take just now, 1 while the eye moves
 //           alive()          false once the hub is closed: stop
 //           others           what the areas before this one returned, by name
 //   place   the area's row in plan.js, whole
@@ -65,8 +65,9 @@ export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'sol
 // near, far or neither, for a distance: `was` is what is shown now ('near' or 'far')
 export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap * HYST : swap) ? 'near' : 'far'; }
 
-// loadAreas({ ctx, parent, compile, order, modules, kit, onArea }) -> { done, areas, settled(), near(name, ask), tick(dt, camera), setSun(sun), dispose(), info() }
+// loadAreas({ ctx, parent, compile, order, modules, kit, onArea }) -> { done, areas, settled(), near(name, ask), tick(dt, camera), setSun(sun, soon), turning(), dispose(), info() }
 //   compile(object)  makes an object's pipelines off-frame before it is shown; done resolves when every area is in or left out
+//   setSun(sun, soon)   turns the areas that follow the sun: now, or with soon one a frame, in tick. turning(): is any still to be turned
 //   onArea(rec)      awaited when an area is ready, just before it is shown: the desert clears its plants from under it
 export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODULES, kit = null, plan = { ...AREAS, ...BESIDE }, onArea = null, moves = MOVES }) {
   const areas = {}, failed = {}, pending = new Set();
@@ -116,7 +117,7 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   const done =(async () => { for (const name of order) { if (closed) return; try { await one(name); } catch (e) { fail(name, e); } await ctx.breathe(); } })();
   const mid = new ctx.THREE.Vector3(), eye = new ctx.THREE.Vector3();
   const tick = (dt, camera) => {
-    if (closed) return; eye.setFromMatrixPosition(camera.matrixWorld); const sun = ctx.sun();
+    if (closed) return; if (toTurn.length) turn(toTurn.shift(), turnTo); eye.setFromMatrixPosition(camera.matrixWorld); const sun = ctx.sun();
     for (const name in areas) { const rec = areas[name], { r, place } = rec, f = place.footprint; mid.set(f.cx || 0, 0, f.cz || 0).applyMatrix4(r.group.matrixWorld);
       const dist = eye.distanceTo(mid); rec.dist = dist;
       if (typeof r.near === 'function' && !rec.asked && dist < rec.swap * AHEAD) askNear(rec);
@@ -124,8 +125,11 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
         rec.side = side; if (r.far) r.far.visible = side === 'far'; if (rec.near) rec.near.visible = side === 'near'; }
       if (r.tick && !rec.dead) { try { r.tick(dt, { camera, dist, sun }); } catch (e) { rec.dead = true; console.error(`the area "${name}" stopped moving: ${e && e.stack || e}`); } } } };
   const settled = async () => { await done; while (pending.size) await Promise.all([...pending]); };
-  const setSun = (sun) => { for (const name in areas) { const { r } = areas[name]; if (r.setSun) try { r.setSun(sun); if (!r.tick) stand(r.group); } catch (e) { console.error(`the area "${name}" could not follow the sun: ${e && e.stack || e}`); } } };
+  // one area alone may take a few ms (ten thousand mirrors), so for a step of the running clock each is turned in a frame of its own
+  let toTurn = [], turnTo = null; const turn = (name, sun) => { const { r } = areas[name]; try { r.setSun(sun); if (!r.tick) stand(r.group); } catch (e) { console.error(`the area "${name}" could not follow the sun: ${e && e.stack || e}`); } };
+  const setSun = (sun, soon = false) => { const all = Object.keys(areas).filter((n) => areas[n].r.setSun); toTurn = soon ? all : []; turnTo = sun; if (!soon) for (const name of all) turn(name, sun); };
+  const turning = () => toTurn.length > 0;
   const dispose = () => { closed = true; for (const name in areas) { const { r } = areas[name]; r.group.removeFromParent(); if (r.dispose) try { r.dispose(); } catch (e) { console.error(`the area "${name}" was not freed: ${e && e.stack || e}`); } delete areas[name]; } };
   const info = () => ({ failed: { ...failed }, areas: Object.fromEntries(Object.entries(areas).map(([n, a]) => [n, { side: a.side, near: !!a.near, dist: a.dist && Math.round(a.dist), ...(a.r.stats || {}) }])) });
-  return { done, areas, settled, near, tick, setSun, dispose, info };
+  return { done, areas, settled, near, tick, setSun, turning, dispose, info };
 }

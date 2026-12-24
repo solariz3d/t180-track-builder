@@ -55,7 +55,8 @@ export function createSender({ renderer, frame, budget = BUDGET } = {}) {
   // ---- one picture ----
   function plan(job) {
     const t = job.t, name = t.name || 'a picture'; if (!t.version) throw new Error(`WORLD_UPLOAD: ${name} was never marked needsUpdate`);
-    job.version = t.version;
+    job.version = t.version; job.empty = !!t.userData && t.userData.letGo === t.version;
+    if (job.empty) { job.pieces = [{ bytes: 0 }]; return; }   // whole on the card already, and the page's bytes let go since (letgo.js): nothing to send
     const gpu = !!renderer.backend.isWebGPUBackend, b = gpu ? bandsOf(t) : null;
     if (!b) { const i = t.image || {}; job.pieces = [{ bytes: gpu ? (i.width || 1) * (i.height || 1) * (i.depth || 1) * 4 : Infinity }]; return; }   // (Infinity: a frame of its own)
     const pieces = piecesOf(b.format, b.levels, budget), ends = b.levels.map(() => 0); for (const p of pieces) ends[p.level] = p.from + p.bytes;
@@ -73,6 +74,7 @@ export function createSender({ renderer, frame, budget = BUDGET } = {}) {
     if (job.levels) { const d = renderer.backend.get(t);   // a format the card refused has three's shared 1 x 1 stand-in here: never written to, never freed
       if (!d.initialized || !d.texture) throw new Error(`WORLD_UPLOAD: the card made no texture for ${t.name || 'a picture'}`);
       job.card = d.texture; }
+    if (job.empty && fresh) throw new Error(`WORLD_UPLOAD: ${t.name || 'a picture'} was freed after its bytes were let go: it has to be read again`);
     return (job.mine = fresh);
   }
   function write(job, p) {
@@ -127,6 +129,7 @@ export function createSender({ renderer, frame, budget = BUDGET } = {}) {
       if (a.jobs.every((j) => j.whole)) settle(a, 'whole'); else next();
       return { done, drop: () => settle(a, 'dropped') };
     },
+    holds: (t) => jobs.has(t),   // some of it may still be to send
     dispose() { for (const a of [...asks]) settle(a, 'dropped'); },
   };
 }
