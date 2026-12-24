@@ -1,4 +1,4 @@
-// app/home/world/outside/high_line.js: THE KIT FOR A ROAD HIGH IN THE ROCK, and where the roads of the north-east heights meet. A road gives its corners, its heights and
+// app/home/world/outside/high_line.js: THE KIT FOR A ROAD HIGH IN THE ROCK, and where the roads of the north-east heights meet. A road gives the places it goes through, its heights and
 // what the rock does beside it (spur_line.js, north_line.js, northfoot_line.js); this lays it, and tools/land/highrock.cjs makes the rock to it. Pure, no imports.
 //
 //   highLine({ via, hold?, wide?, fan?, joins? }, { curve, even, runs }) -> { p, y, bend, s, fan, top, hold, turn }     a number for each point, as stackLine gives them (stack_line.js)
@@ -15,7 +15,7 @@
 //   MEETS                { name: [x, z, y] }: where two of these roads meet, one place and one height for both
 export const MEETS = {
   saddle: [-3984, 2657, 237],     // the north rim, in the ridge between two canyons
-  spurTop: [-3712, 2664, 214],    // the spur road comes on to the north rim
+  spurTop: [-3712, 2664, 216.2],    // the spur road comes on to the north rim
   mesa: [-3030, 3824, 400],       // the north descent leaves the north rim
   spurFoot: [-3353, 2865, 5.5],   // the side canyon's floor, where the way in ends and the spur road begins
 };
