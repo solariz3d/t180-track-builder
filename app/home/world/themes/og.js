@@ -172,7 +172,8 @@ function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
   const tick = () => { tagLights(); visit(); compile(); };
   // materials made ready for the mirror before any mesh wears them (a car's full pictures, ahead of an idle shot): [geometry, material] pairs -> true once all are
   const make = (pairs) => { tagLights(); for (const [geo, m] of pairs) if (!queued.has(m)) { queued.add(m); pending.push([geo, m]); } return Promise.resolve(compile()).then(() => pairs.every(([, m]) => ready.has(m))); };
-  const warm = async () => { tagLights(); if (W.restDone) await W.restDone; visit(); while (pending.length || running) await compile(); visit(); };
+  // (the core sets W.restDone just after it calls the ring's warm, so one tick is let pass before it is read: read at once it is empty, and only the first cars are made ready)
+  const warm = async () => { tagLights(); await null; if (W.restDone) await W.restDone; visit(); while (pending.length || running) await compile(); visit(); };
   const state = () => { let cars = 0, inMirror = 0; for (const sl of slots) if (sl.placed) for (const mesh of sl.placed.children) if (mesh.isMesh) { cars++; if (mesh.layers.isEnabled(MIRROR.LAYER)) inMirror++; }
     return { layer: MIRROR.LAYER, scale: MIRROR.SCALE, blur: level.value, lean, passed: short ? short.map((o) => o.name || o.type) : null, cars, inMirror, joined, failed, pending: pending.length, size: [rt.width, rt.height], drawn: base.hasOutput }; };
   return { out, blur: (l) => { level.value = l; }, tick, warm, state, make, lean: (yes) => { if (yes !== undefined) lean = !!yes; return lean; } };
