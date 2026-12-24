@@ -1,4 +1,4 @@
-// app/home/world/areas/circuit/index.js: THE RACE CIRCUIT'S TRACK, 12.4 km of it, a race track and no road: it is no row of the road network, so nothing of the roadside comes near it. What it looks like: laid.js; its
+// app/home/world/areas/circuit/index.js: THE RACE CIRCUIT'S TRACK, 13.5 km of it, a race track and no road: it is no row of the road network, so nothing of the roadside comes near it. What it looks like: laid.js; its
 // shape: ribbon.js; its line: ../../outside/circuit_line.js. What stands beside the tar has files of its own here. What build() is given and returns: ../index.js.
 //
 // The tar is made in the world's metres (the plan's row stands at 0), in pieces; each is drawn while it is within SEEN of the eye, so from the hub, 5 km off, nothing is. The piece along the pits is given up to the

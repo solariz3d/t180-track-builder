@@ -15,8 +15,9 @@
 // works out three lamps, however many there are, and the light has no seam where a lamp hangs over two pieces of tar.
 import { halos, haloNodes } from '../../roadside/glow.js';
 import { HEAD, POST } from './parts.js';
+import { needleOf } from '../circuit_needle/shape.js';
 
-const HARD = 18, HARDER = 25, HAIRPIN = 30, EARLY = 70, OUT = 34, APART = 38;   // m/s lost before a bend that gets lamps; and for one more, EARLY m before it; a bend this tight has one at its way out too, OUT m on; no two nearer along the lap, m
+const HARD = 18, HARDER = 25, HAIRPIN = 30, EARLY = 70, OUT = 34, APART = 38, LEDGE = { first: 14, each: 56 };   // m/s lost before a bend that gets lamps; and for one more, EARLY m before it; a bend this tight has one at its way out too, OUT m on; no two nearer along the lap, m; round the Needle one every so many m, each halfway between two of the lamps that light the tower
 const BACK = 1.3, DEEP = 16, ROCK = { reach: 14, up: 5.2, each: 55, least: 60 };   // m: a mast behind the wall; the most room before it, or its light falls short; how near rock counts, how high a lamp hangs on it, how far apart they hang, the least way between two walls
 const MAST = { h: 10, reach: 36, k: 0.7 }, SMALL = { h: 2.1, reach: 9, k: 0.5 };   // h: at this distance, straight under it, the light is k
 const WARM = [1, 0.88, 0.70], BULB = [1, 0.70, 0.40], GREEN = [0.06, 1, 0.24], CELL = 6;
@@ -42,6 +43,8 @@ export async function lampsOf(Q, E, at, rest = async () => {}) {
   // where one leg goes over another: the lower one is lit before and after, the upper one at each end
   const over = []; for (let i = 0; i < n; i += 2) { if (i % 64 === 0) await rest(); for (let k = 0; k < n; k++) { if (Q.y[i] - Q.y[k] < 9 || Math.hypot(P[i][0] - P[k][0], P[i][1] - P[k][1]) > 5 || lapwise(i, k) < 90 || over.some(([, q]) => lapwise(q, k) < 60)) continue; over.push([i, k]); } }
   for (const [hi, lo] of over) want.push([0, walk(lo, -22)], [0, walk(lo, 22)], [1, walk(hi, -62)], [1, walk(hi, 62)]);
+  // round the Needle, all the way down: the tower takes the moon from the road there, and it is the part that is watched
+  const needle = needleOf(Q); if (needle) for (let m = Q.s[needle.round] + LEDGE.first; m < Q.s[needle.low] - 60; m += LEDGE.each) want.push([0, walk(needle.round, m - Q.s[needle.round])]);
   // a way between two walls of rock
   const cut = []; for (let i = 0; i < n; i++) { if (i % 128 === 0) await rest(); cut.push(!pits(i) && fin(rock(i, 1)) && fin(rock(i, -1))); }
   for (let i = 0; i < n; i++) { if (!cut[i] || cut[I(i - 1)]) continue; let e = i; while (cut[I(e + 1)] && e - i < n) e++; const long = on(i, I(e)); if (long < ROCK.least) continue; const m = Math.max(1, Math.round(long / ROCK.each)); for (let q = 0; q < m; q++) want.push([1, walk(i, long * (q + 0.5) / m), true]); }
@@ -104,7 +107,12 @@ export async function lightsOf(ctx, kit, L, E, Q) {
   for (const l of lamps) { const r = l.small ? SMALL.reach : LAND.wide; await ctx.breathe(); for (let j = Math.floor((l.z - r) / G); j <= Math.floor((l.z + r) / G); j++) for (let i = Math.floor((l.x - r) / G); i <= Math.floor((l.x + r) / G); i++) {
     const x = (i + 0.5) * G, z = (j + 0.5) * G, k = name(i, j); if (found.has(k) || covered.has(k) || Math.hypot(x - l.x, z - l.z) > r) continue; const y = ctx.land.at(x, z); if (y > l.y + 6 || y < l.y - 26) continue; found.add(k);
     const key = `${Math.floor(x / LAND.tile)},${Math.floor(z / LAND.tile)}`; if (!bags.has(key)) bags.set(key, { p: [], n: [], ix: [], made: new Map() }); const B = bags.get(key);
-    const point = (a, b) => { const q = name(a, b); if (!B.made.has(q)) { B.made.set(q, B.p.length / 3); B.p.push(a * G, ctx.land.at(a * G, b * G), b * G); B.n.push(...ctx.land.normalAt(a * G, b * G, G)); } return B.made.get(q); }, A = point(i, j), C = point(i + 1, j), D = point(i, j + 1), F = point(i + 1, j + 1); B.ix.push(A, D, C, C, D, F); } }
+    const G2 = G / 2, h = (a, b) => ctx.land.at(a * G2, b * G2);
+    // counted in half squares: where the land is finer than 2.5 m (the Needle) its points between do not lie on the square, and the light takes them too, or it stands off the rock in wedges
+    const point = (a, b) => { const q = (a + 16384) * 32768 + b + 16384; if (!B.made.has(q)) { B.made.set(q, B.p.length / 3); B.p.push(a * G2, h(a, b), b * G2); B.n.push(...ctx.land.normalAt(a * G2, b * G2, G)); } return B.made.get(q); };
+    const square = (a, b, w) => { const A = point(a, b), C = point(a + w, b), D = point(a, b + w), F = point(a + w, b + w); B.ix.push(A, D, C, C, D, F); };
+    const a = 2 * i, b = 2 * j, hA = h(a, b), hC = h(a + 2, b), hD = h(a, b + 2), hF = h(a + 2, b + 2), off = Math.max(Math.abs(h(a + 1, b) - (hA + hC) / 2), Math.abs(h(a, b + 1) - (hA + hD) / 2), Math.abs(h(a + 2, b + 1) - (hC + hF) / 2), Math.abs(h(a + 1, b + 2) - (hD + hF) / 2), Math.abs(h(a + 1, b + 1) - (hC + hD) / 2));
+    if (off > 0.05) for (const [u, w] of [[0, 0], [1, 0], [0, 1], [1, 1]]) square(a + u, b + w, 1); else square(a, b, 2); } }
   if (bags.size) { const m = basic('light-on-land', { ...adds, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     // lifted with the distance, for far land is drawn in fewer points, and always less than the tar is (laid.js), so it never comes out over a road
     m.positionNode = positionLocal.add(vec3(0, length(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz.sub(cameraPosition)).sub(60).max(0).mul(0.0005).add(0.03), 0));
