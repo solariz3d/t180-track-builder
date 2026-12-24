@@ -107,9 +107,12 @@ export function hubSolids(S, { road = roadShape(S) } = {}) {
     for (const [from, to, y0] of [[s0, s1, DOWN], [s1, s2, (s) => P.y(s) - SLAB]]) { run('spiral', P.r0, P.r1, from, to, y0, P.y);
       for (const [r0, r1] of sides) run('spiral wall', r0, r1, from, to, y0, (s) => P.y(s) + wallH(s)); }
     for (const [r0] of sides) run('spiral rail', r0 + mid - K.tube, r0 + mid + K.tube, rails, s2, (s) => P.y(s) + WALL_H, (s) => P.y(s) + WALL_H + RAIL_UP + K.tube);
-    const reach = (d) => Math.sqrt(openR ** 2 - d ** 2), a = P.landing.a, y0 = deckY - SLAB;
-    slab('landing', a, P.r0, P.r1, 0, reach(P.r0), y0, deckY);                  // past the opening's edge it lies in the deck, at the same height
-    sides.forEach(([r0, r1], i) => { const to = reach(i ? P.r1 : P.r0); slab('landing wall', a, r0, r1, 0, to, y0, deckY + WALL_H); slab('landing rail', a, r0 + mid - K.tube, r0 + mid + K.tube, 0, to, deckY + WALL_H, deckY + WALL_H + RAIL_UP + K.tube); }); }
+    // the landing goes on along its own wider circle: d0..d1 metres outside the lane's middle, from the spiral's end to the turn `to`, in short boxes that leave no gap between them
+    const L = P.landing, { x: cx, z: cz } = L.path[0], half = P.width / 2, y0 = deckY - SLAB;
+    const curve = (name, d0, d1, to, low, top) => { const n = Math.ceil(to * L.r / 0.8), t = to / n / 2, r0 = (L.r + d0) * Math.cos(t), r1 = L.r + d1; for (let i = 0; i < n; i++) { const a = L.a + (2 * i + 1) * t, r = (r0 + r1) / 2; box(name, cx + r * Math.cos(a), cz + r * Math.sin(a), (r1 - r0) / 2, r1 * Math.tan(t), a, low, top); } };
+    curve('landing', -half, half, L.turnAt(-half, openR), y0, deckY);           // past the opening's edge it lies in the deck, at the same height
+    // its walls run on over the deck until they stand clear of the planter, as roads_shape.js draws them
+    for (const s of [-1, 1]) { const to = L.turnAt(s * (half + kerb), plan.wallR), d = s * (half + mid), wall = [d - mid, d + mid]; curve('landing wall', ...wall, to, y0, deckY + WALL_H); curve('landing rail', d - K.tube, d + K.tube, to, deckY + WALL_H, deckY + WALL_H + RAIL_UP + K.tube); } }
   // the uprights under it: a blade, and the bracket that widens out from its outer side to carry the slab, in steps. High up nobody meets the bracket
   for (const f of road.fins) { out1('upright', f.r, f.a, f.hr, f.ht, DOWN, f.y1); const r1 = f.r + f.hr, neck = Math.max(f.y1 - K.fin.splay, K.fin.neck), m = 6; if (neck > 4) continue;
     for (let i = 0; i < m; i++) { const w = (j) => j / m * Math.PI / 2, r = (j) => r1 + (K.fin.to - r1) * (1 - Math.cos(w(j))); out1('bracket', (r(i) + r(i + 1)) / 2, f.a, (r(i + 1) - r(i)) / 2, f.ht, neck + (f.y1 - neck) * Math.sin(w(i)), f.y1); } }
@@ -143,16 +146,18 @@ export function hubSolids(S, { road = roadShape(S) } = {}) {
 
   // ---- the roof ----
   ring('deck', openR, edgeR, ceil, deckY);
-  { const w = K.opening, y = deckY + BED_H, soil = y - w.soilDown, r1 = plan.wallR, half0 = P.r0, till = plan.landing[0] + TAU, from = (r) => P.landing.a + Math.acos(half0 / r);
-    // it ends along the lane's own line: each ring ends where its outer edge meets the line, and boxes laid along the line fill the steps between them
-    const part = (name, r, q, top) => { const a0 = from(q); ring(name, r, q, deckY, top, a0, till - a0); }, n = 3, a = openR + w.lip, b = r1 - w.lip;
-    part('opening wall', openR, a, y); for (let i = 0; i < n; i++) part('opening bed', a + (b - a) * i / n, a + (b - a) * (i + 1) / n, soil); part('opening wall', b, r1, y);
-    const along = (r) => Math.sqrt(r ** 2 - half0 ** 2), lip = Math.sqrt(b ** 2 - (half0 - 0.14) ** 2), fill = (name, v0, v1, deep, top) => slab(name, P.landing.a, half0 - deep, half0, v0, v1, deckY, top);
-    fill('opening wall', along(openR), along(a), 0.14, y); fill('opening bed', along(a), lip, 0.3, soil); fill('opening wall', lip, along(r1), 0.14, y);
-    const rail = openR + w.rail[0], a0 = from(rail); ring('opening rail', rail - K.tube, rail + K.tube, y, y + w.rail[1] + K.tube, a0, till - a0);
+  { const w = K.opening, y = deckY + BED_H, soil = y - w.soilDown, r1 = plan.wallR, L = P.landing, back = P.width / 2 + kerb, from = (r) => L.angleAt(-back, r), till = (r) => L.angleAt(back, r) + TAU;
+    // the lane crosses it at a slant, so both its ends taper along the backs of the lane's walls. Each part of it is a ring where it is whole, and past that short rings as wide as
+    // is left there, each a little into the wall it lies against
+    const e = L.r - P.rc, atWall = (d, a) => Math.sqrt((L.r + d) ** 2 - (e * Math.sin(a - L.a)) ** 2) - e * Math.cos(a - L.a);     // how far from the middle the back of a wall is, at the angle a
+    const ends = (a0, a1, f) => { const n = Math.ceil((a1 - a0) * r1 / 0.25), t = (a1 - a0) / n; for (let i = 0; i < n; i++) f(a0 + i * t, t); };
+    const part = (name, r, q, top) => { const a0 = from(q), a1 = till(r), put = (u, v, a, t) => { if (v - u > 0.005) ring(name, u, v, deckY, top, a, t); }; put(r, q, a0, a1 - a0);
+      ends(from(r), a0, (a, t) => put(r, Math.min(q, atWall(-back, a + t)), a, t)); ends(a1, till(q), (a, t) => put(Math.max(r, atWall(back, a)), q, a, t)); };
+    part('opening wall', openR, openR + w.lip, y); part('opening bed', openR + w.lip, r1 - w.lip, soil); part('opening wall', r1 - w.lip, r1, y);
+    const rail = openR + w.rail[0]; ring('opening rail', rail - K.tube, rail + K.tube, y, y + w.rail[1] + K.tube, from(rail), till(rail) - from(rail));
     // the posts that carry the panels lean in over the opening: discs, one over the other, as high as a body reaches
     const V = plan.panels, k = K.rake, foot = y - k.foot, r = openR + plan.wallR, post = r / 2, tall = V.y + (post - k.in - V.r0) / (V.r1 - V.r0) * V.tilt - k.drop - foot, m = 4, up = 0.8;
-    V.angles.forEach((q, i) => { if (i % 2 || inArc(q, plan.landing, 0.06)) return; for (let j = 0; j < m; j++) { const [x, z] = at(q, post - k.in * (j + 0.5) * up / tall, 0); disc('panel post', x, z, k.r + k.in * up / tall / 2, foot + j * up, foot + (j + 1) * up, { stand: false }); } }); }
+    V.angles.forEach((q, i) => { if (i % 2 || inArc(q, S.landingArc(post - 0.25, post + 0.25, 0.01))) return; for (let j = 0; j < m; j++) { const [x, z] = at(q, post - k.in * (j + 0.5) * up / tall, 0); disc('panel post', x, z, k.r + k.in * up / tall / 2, foot + j * up, foot + (j + 1) * up, { stand: false }); } }); }
   plan.rows.forEach((w, i) => { for (const a of w.open) out1('wheel stop', i ? w.r0 + K.stop.in : w.r1 - K.stop.in, a, K.stop.half, K.stop.wide, deckY, deckY + K.stop.h); });
   for (const a of plan.posts) out1('charging post', plan.rows[0].r1 + K.post.out, a, K.post.half, K.post.wide, deckY, deckY + K.post.h);
   { const E = plan.terrace, T = K.terrace, y = deckY + E.h, bh = E.half * T.seatHalf;

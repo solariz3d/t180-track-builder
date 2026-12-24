@@ -52,9 +52,22 @@ test('beside every car there is room to stand, and an open way to the spiral, up
     walk(all, [[p.x, p.z], on(S.loop.rc, a)], p.y, `${n} cars, from car ${i} to the loop`); });
   // the loop, all the way round, then off it
   walk(all, [...loop(0, TAU - 1e-9), on(S.loop.rc, 0)], 0, `${n} cars, round the loop`); assert.ok(Math.abs(walk(all, Z.laneAt(S.wayIn.path), 0, `${n} cars, to the spiral`)) < 0.02); walk(all, Z.laneAt(S.gate.wayOut).filter((q) => Math.hypot(q[0], q[1]) <= F.BOUND), 0, `${n} cars, out through the gate`);
-  const W = S.spiral; for (const R of [W.r0 + 0.4, W.rc, W.r1 - 0.4]) { const line = []; for (let a = S.wayIn.footA; a < W.landing.a; a += 0.01) line.push(on(R, a)); const c = Math.cos(W.landing.a), s = Math.sin(W.landing.a); for (let v = 0; v <= 24; v += 0.25) line.push([R * c - v * s, R * s + v * c]);
-    const y = walk(all, line, 0, `${n} cars, up the spiral at r ${R}`); assert.ok(Math.abs(y - S.deckY) <= 0.12, `${n}: ${y}`); }
+  const W = S.spiral; for (const R of [W.r0 + 0.4, W.rc, W.r1 - 0.4]) { const line = []; for (let a = S.wayIn.footA; a < W.landing.a; a += 0.01) line.push(on(R, a)); for (let i = 0; i <= 300; i++) line.push(W.landing.point(Math.PI * i / 300, R - W.rc));
+    const y = walk(all, line, 0, `${n} cars, up the spiral at r ${R}`); assert.equal(y, S.deckY, `${n}: ${y}`); assert.ok(Math.abs(walk(all, line.reverse(), y, `${n} cars, down the spiral at r ${R}`)) < 0.13, `${n}: down again`); }
   const p = P.roofPlan(S), E = p.terrace; for (const [R, what] of [[p.mid, 'the roof\'s lane'], [(E.r0 + E.b0 - 0.56) / 2, 'the terrace inside its beds'], [(E.b1 + S.edgeR) / 2, 'the terrace outside its beds']]) { const line = []; for (let a = 0; a <= TAU; a += 0.01) line.push(on(R, a)); assert.equal(walk(all, line, S.deckY, `${n} cars, ${what}`), S.deckY); } } });
+
+// the body itself, leaning into one wall of the lane for as long as it stands beside him, all the way from the spiral's last quarter to the roof's lane, or back
+test('he walks off the spiral on to the roof and back along either wall, and nothing stops him or drops him', async () => { const { createWalker } = await import('../home/world/walk/walker.js');
+  for (const n of [1, 14, 27]) for (const lean of [-0.5, 0, 0.5]) for (const way of [1, -1]) { const { S, solids } = hub(n), W = S.spiral, G = W.landing, quarter = Math.PI / 2 * W.rc, end = G.length * 0.98, what = `${n} cars, ${way > 0 ? 'up' : 'down'}, leaning ${lean}`;
+    // where the lane's middle is s metres on from the spiral's end (below 0 still on it): its point, and the way it goes
+    const at = (s) => (s < 0 ? [on(W.rc, G.a + s / W.rc), G.a + s / W.rc + Math.PI / 2] : [G.point(s / G.r, 0), G.a + s / G.r + Math.PI / 2]), along = (x, z) => { const a = Math.atan2(Math.sin(Math.atan2(z, x) - G.a), Math.cos(Math.atan2(z, x) - G.a)); return a < 0 && Math.hypot(x, z) < W.wallR ? a * W.rc : G.from(x, z)[1]; };
+    const wallEnd = G.turnAt(Math.sign(lean) * (W.width / 2 + W.wallT), S.openR + P.WALL) * G.r - 1; let s = way > 0 ? -quarter : end; const [x, z] = at(s)[0], y = way > 0 ? W.y((G.a - W.a0) * W.rc - quarter) : S.deckY, b = createWalker(solids, { bound: F.BOUND }); b.spawn({ x, y: y + 0.01, z });
+    let slow = 0; for (let t = 0; t < 240 * 45 && (way > 0 ? s < end : s > -quarter); t++) { const h = at(s)[1], q = b.state(), c = Math.cos(h) * way, d = Math.sin(h) * way, k = s < wallEnd ? lean : 0, l = Math.hypot(1, k), out = [Math.sin(h) * k, -Math.cos(h) * k]; b.tick({ wx: (c + out[0]) / l, wz: (d + out[1]) / l, forward: true });
+      const p = b.state(); s = along(p.x, p.z); slow = t > 240 && Math.hypot(p.vx, p.vz) < 1.5 ? slow + 1 : 0; assert.ok(slow < 60, `${what}: held at ${p.x.toFixed(2)}, ${p.z.toFixed(2)}`); assert.ok(Math.abs(p.y - q.y) < 0.05 && p.y > W.y((G.a - W.a0) * W.rc - quarter) - 0.1, `${what}: drops from ${q.y.toFixed(2)} to ${p.y.toFixed(2)}`); }
+    assert.ok(way > 0 ? s >= end : s <= -quarter, `${what}: he got to ${s.toFixed(1)}`); if (way > 0) assert.equal(b.state().y, S.deckY, what); } });
+
+test('nobody walks off the roof into the opening: a wall stands all the way round it, but for the lane', () => { for (const n of ALL) { const { S, solids } = hub(n), W = S.spiral, wayIn = (x, z) => { const [d, s] = W.landing.from(x, z); return s < W.landing.length && Math.abs(d) < W.width / 2; };
+  for (let a = 0; a < TAU; a += 0.01) { let r = 24, held = false; for (; r > S.openR - 0.4 && !held; r -= 0.05) { const [x, z] = on(r, a); if (wayIn(x, z)) break; held = !!bodyIn(solids, x, S.deckY, z, BODY); } const [x, z] = on(r, a); assert.ok(held || wayIn(x, z), `${n} cars: nothing between the roof and the drop at ${a.toFixed(2)}`); } } });
 
 // The alley between the well's wall and the spiral's: uprights close it at both ends, and the one way out on foot is round the end of the solid foot, before the first
 // upright. By sums, along its whole length; then by filling: how wide a body still gets out
@@ -78,6 +91,10 @@ test('the planters stand where the garden grows them, and the repeated numbers a
     for (let i = 0; i <= 18; i++) { const [p, e, w] = o(i / 10 / h), m = Math.hypot(q.x, q.z) - R; assert.ok(m - q.hx <= p + 1e-6 && m + q.hx >= e - 0.02 && q.hz >= w - 0.01 && q.hz < w + 0.03, `${name}, ${i / 10} m up`); } } });
 
 test('a car is a box along its own length, three.js\'s way round, and nobody stands on it', () => { const q = F.carSolid(10, 20, 0.5, 5, 2), [x, z] = [10 + 2.4 * Math.sin(0.5), 20 + 2.4 * Math.cos(0.5)]; assert.equal(off(q, x, z)[0], 0); assert.ok(off(q, 10 + 2.4 * Math.cos(0.5), 20 - 2.4 * Math.sin(0.5))[0] > 1); assert.equal(q.stand, false); assert.throws(() => F.carSolid(0, 0, NaN, 5, 2)); assert.throws(() => F.standAt(Z.hubSizes(3), 3)); });
+
+test('the landing is drawn inside its own walls, above and below: nothing of it hangs out over the opening', () => { for (const n of SOME) { const { S, road } = hub(n), W = S.spiral, G = W.landing, y0 = S.deckY - D.SLAB, C = road.concrete; let asked = 0;
+  for (let i = 0; i < C.idx.length; i += 3) { const [x, y, z] = [0, 1, 2].map((k) => C.idx.slice(i, i + 3).reduce((s, v) => s + C.pos[3 * v + k], 0) / 3), [d, s] = G.from(x, z), r = Math.hypot(x, z); if (Math.abs(y - y0) > 1e-6 || r > S.openR || s > G.length) continue; asked++;
+    assert.ok(d > -W.width / 2 - W.wallT - 0.02 && d < W.width / 2 + W.wallT + 0.02, `${n} cars: its underside is ${d.toFixed(2)} m off the lane's middle, ${s.toFixed(1)} m along`); } assert.ok(asked > 50, `${n}: ${asked}`); } });
 
 // ---- against the drawn hub ----
 const GREEN = /hub-green|hub-garden-wood|drifted sand|light lines|hub-roads-light/;

@@ -3,7 +3,8 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import { TAU } from './roof_plan.js';
 
 // a profile [[r, y], ...] swept round the centre from a0 to a1: smooth round the circle, sharp at every corner of the profile. Capped at its ends if it
-// is not a whole turn and the profile is closed. An end that is not cut straight at the centre is given as its angle at each radius: a0(r), a1(r)
+// is not a whole turn and the profile is closed. An end that lies at a slant against another wall is given as its angle at each radius, a0(r) or
+// a1(r), and is left open there
 export function revolve(prof, n, a0 = 0, a1 = TAU, closed = true) {
   const pos = [], nor = [], m = prof.length, at = (r, a) => [Math.cos(a) * r, Math.sin(a) * r], from = typeof a0 === 'function' ? a0 : () => a0, to = typeof a1 === 'function' ? a1 : () => a1;
   const tri = (p, q) => { pos.push(...p); nor.push(...q); };
@@ -13,9 +14,9 @@ export function revolve(prof, n, a0 = 0, a1 = TAU, closed = true) {
     for (let i = 0; i < n; i++) { const a = f0 + s0 * i / n, b = f0 + s0 * (i + 1) / n, c = f1 + s1 * i / n, d = f1 + s1 * (i + 1) / n, V = (r, y, t) => { const [x, z] = at(r, t); return [x, y, z]; }, N = (t) => [Math.cos(t) * nr, ny, Math.sin(t) * nr];
       const A = V(r0, y0, a), B = V(r1, y1, c), C = V(r1, y1, d), D = V(r0, y0, b);
       tri(A, N(a)); tri(B, N(c)); tri(C, N(d)); tri(A, N(a)); tri(C, N(d)); tri(D, N(b)); } }
-  const rs = prof.map((q) => q[0]), lo = Math.min(...rs), hi = Math.max(...rs);
-  if (closed && to(lo) - from(lo) < TAU - 1e-6) for (const [end, s] of [[from, -1], [to, 1]]) { const p0 = at(lo, end(lo)), p1 = at(hi, end(hi)), l = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1, out = [(p0[1] - p1[1]) / l * s, 0, (p1[0] - p0[0]) / l * s], sh = new THREE.Shape(prof.map(([r, y]) => new THREE.Vector2(r, y))), g = new THREE.ShapeGeometry(sh).toNonIndexed(), p = g.attributes.position;
-    for (let k = 0; k < p.count; k++) { const [x, z] = at(p.getX(k), end(p.getX(k))); tri([x, p.getY(k), z], out); } }
+  if (closed) for (const [a, s] of [[a0, -1], [a1, 1]]) { if (typeof a === 'function' || (typeof a0 !== 'function' && typeof a1 !== 'function' && a1 - a0 > TAU - 1e-6)) continue;
+    const sh = new THREE.Shape(prof.map(([r, y]) => new THREE.Vector2(r, y))), g = new THREE.ShapeGeometry(sh).toNonIndexed(), p = g.attributes.position;
+    for (let k = 0; k < p.count; k++) { const [x, z] = at(p.getX(k), a); tri([x, p.getY(k), z], [-Math.sin(a) * s, 0, Math.cos(a) * s]); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return g;
 }
 export const strip = (g) => { g = g.index ? g.toNonIndexed() : g; if (g.attributes.uv) g.deleteAttribute('uv'); return g; };
@@ -43,6 +44,6 @@ const DIGIT = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc
 export function number(marks, n, r, a, up, h, flip) { const t = String(n), k = h / 7, w = 4 * k, gap = 1.3 * k, W = t.length * w + (t.length - 1) * gap, cut = 0.13 * k;
   [...t].forEach((d, i) => { const x0 = -W / 2 + i * (w + gap); for (const q of DIGIT[+d]) { const [x, y, sw, sh] = SEG[q];
     marks.put(r, a, [[x0 + x * k + cut, up + y * k + cut], [x0 + (x + sw) * k - cut, up + y * k + cut], [x0 + (x + sw) * k - cut, up + (y + sh) * k - cut], [x0 + x * k + cut, up + (y + sh) * k - cut]], flip); } }); }
-// an arrow along the lane, the way the angle grows, L metres long, bent to the circle it lies on
-export function arrow(marks, r, a, L) { const n = 6, shaft = L * 0.62, seg = (s0, s1, w0, w1) => { const m = (s0 + s1) / 2, h = (s1 - s0) / 2; marks.put(r, a + m / r, [[-h, -w0], [h, -w1], [h, w1], [-h, w0]]); };
+// an arrow along the lane, L metres long, bent to the circle it lies on; way: 1 the way the angle grows, -1 the other
+export function arrow(marks, r, a, L, way = 1) { const n = 6, shaft = L * 0.62, seg = (s0, s1, w0, w1) => { const m = (s0 + s1) / 2, h = (s1 - s0) / 2; marks.put(r, a + way * m / r, [[-h, -w0], [h, -w1], [h, w1], [-h, w0]].map(([x, u]) => [way * x, way * u])); };
   for (let i = 0; i < n; i++) seg(shaft * i / n, shaft * (i + 1) / n, 0.11, 0.11); seg(shaft, L, 0.42, 0.005); }

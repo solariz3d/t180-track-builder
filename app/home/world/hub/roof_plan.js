@@ -5,13 +5,14 @@
 //     deckY                  the roof's drive surface
 //     openR, edgeR           the opening over the spiral; the deck's outer edge
 //     landing                [a0, a1]: the opening's edge left clear between these angles, where the spiral's lane comes out on the roof (null: none)
-//     spiral                 { rc, width, landing: { a } }: the lane off the spiral, along its tangent at a (missing: no lane)
+//     spiral                 { width, landing: { length, from(x, z) } }: the lane off the spiral, as sizes.js has it (missing: no lane)
 //     ring                   { r0, r1, y0, h, pillarR, n, a0 }: inner and outer radius, its underside, its height, its pillars' circle, count, first angle
 export const TAU = 2 * Math.PI;
 export const WALL = 1.6, WALL_H = 0.9;              // the planter wall round the opening: its width and height
 // a bay at least this wide and this long, for the T-180 (src/markers/layout.js: 2.67 m wide, the longest body 6.67 m) with 1.5 m of air beside it; the lane between
 // the rows at least AISLE
 export const STALL_W = 4.2, STALL_L = 6.9, AISLE = 7;
+export const ROW_IN = 0.5, ROW_OUT = 1.1;           // from the planter wall to the inner row of bays; from the outer row to the pillars' circle
 export const PANEL = { r0: 11.5, out: 1.4, lift: 4.6, tilt: 1.5, n: 24, cover: 0.62 };   // the panels: inner radius; past the opening's edge; height over the deck; rise; count; share of the circle covered
 
 export const wrap = (a) => ((a % TAU) + TAU) % TAU;
@@ -26,10 +27,10 @@ export function roofPlan(A) {
   // one against the planter wall, where there is room for a lane between them, less the bays the lane off the spiral crosses
   const row = (r0, r1, n) => ({ r0, r1, n, da: TAU / n, a0: R.a0, gap: null, open: Array.from({ length: n }, (_, i) => R.a0 + (i + 0.5) * TAU / n) });
   // whether the bay at a would lie on the way off the spiral: any of its points inside the lane's width, on the side the lane runs to
-  const way = A.spiral && A.spiral.landing ? { rc: A.spiral.rc, half: A.spiral.width / 2 + 0.3, a: A.spiral.landing.a } : null;
-  const onWay = (w, a) => { for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) { const r = w.r0 + (w.r1 - w.r0) * i / 8, t = a + (j / 8 - 0.5) * w.da - way.a; if (Math.sin(t) > 0 && Math.abs(r * Math.cos(t) - way.rc) < way.half) return true; } return false; };
-  const outer1 = R.pillarR - 1.1, outer0 = outer1 - STALL_L, rows = [row(outer0, outer1, Math.max(1, Math.floor(step * outer0 / STALL_W)) * R.n)];
-  const inner0 = wallR + 0.5, inner1 = inner0 + STALL_L;
+  const way = A.spiral && A.spiral.landing ? { half: A.spiral.width / 2 + 0.3, length: A.spiral.landing.length, from: A.spiral.landing.from } : null;
+  const onWay = (w, a) => { for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) { const r = w.r0 + (w.r1 - w.r0) * i / 8, t = a + (j / 8 - 0.5) * w.da, [off, along] = way.from(r * Math.cos(t), r * Math.sin(t)); if (along < way.length && Math.abs(off) < way.half) return true; } return false; };
+  const outer1 = R.pillarR - ROW_OUT, outer0 = outer1 - STALL_L, rows = [row(outer0, outer1, Math.max(1, Math.floor(step * outer0 / STALL_W)) * R.n)];
+  const inner0 = wallR + ROW_IN, inner1 = inner0 + STALL_L;
   if (outer0 - inner1 >= AISLE) { const w = row(inner0, inner1, Math.floor(TAU * inner0 / STALL_W)); rows.push(w);
     if (way) { const shut = w.open.filter((a) => onWay(w, a)); w.open = w.open.filter((a) => !onWay(w, a));   // gap: the arc of the row that is left clear, for its paint
       const from = shut.find((a) => !shut.some((b) => Math.abs(wrap(a - b) - w.da) < 1e-6)); if (shut.length) w.gap = [from - w.da / 2, from - w.da / 2 + shut.length * w.da]; } }
@@ -42,3 +43,6 @@ export function roofPlan(A) {
   const beds = pillars.map((a) => a + step / 2);
   return { deckY: A.deckY, openR: A.openR, edgeR: A.edgeR, wallR, landing: A.landing || null, ring: { ...R, step }, pillars, rows, lane, mid, posts, terrace, beds, panels };
 }
+// where the bed round the opening tapers off beside the lane: the half of its width that is still there, at each end of it
+export function openingEnds(S, y) { const { openR, landing: l, landingArc: arc } = S; if (!l) return [];
+  return [{ name: 'opening end out', r0: openR + 0.75, r1: openR + 1.4, y, arcs: [[l[0], arc(openR + 0.7, openR)[0]]] }, { name: 'opening end in', r0: openR + 0.2, r1: openR + 0.85, y, arcs: [[arc(openR, openR + 0.95)[1], l[1]]] }]; }

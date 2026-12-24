@@ -1,9 +1,11 @@
 // app/home/world/hub/roads_shape.js: THE DRIVE'S SHAPE, for any hubSizes(N). No three.js and no DOM: app/test/hub-roads.test.js reads it back in node.
 //
-//   roadShape(S) -> { drive, concrete, rail, light, fins, corners, outline }
+//   roadShape(S) -> { drive, over, concrete, rail, light, fins, corners, outline }
 //     drive      THE DRIVEN SURFACE, one mesh whose neighbours share their vertices from the sand to the roof: the path, the gate's mouth, the loop, the way
 //                in's mouth, the S-bend, the spiral, the landing. { pos, nor, lane, idx } (y up, every triangle faces up). lane, four numbers a point, for the paint: metres to the
 //                nearest edge, metres off the lane's middle, metres along it, and 1 where it is one lane and 0 where two meet
+//     over       the lane from the opening's edge to where it joins the lane round the roof, lying on the roof's own surface. As drive
+//     joins      the metres along the lane (lane's third number) at which that is
 //     concrete   what holds it: the kerbs and walls, the spiral's soffit, its foot down to the floor, the fins under it. { pos, nor, uv, idx }; uv in metres
 //     rail       the handrail on the spiral's walls and its posts; light: the lit line at the walls' foot, on the lane's side. { pos, nor, idx }
 //     fins       [{ a, r, hr, ht, y1 }]: the uprights under the spiral, as sizes.js's footprint boxes have them
@@ -17,6 +19,7 @@
 // the test lays the same drive through src/geom's own path and mesh code and holds the two together. Where two lanes meet, the mouth's first row IS the
 // loop's own rim points, so the join has no edge of its own.
 import { TAU, wrap } from './sizes.js';
+import { WALL } from './roof_plan.js';
 
 const K = 13, KR = 9;                            // points across a lane; across the loop
 const DS = 0.3, DS_RIM = 0.6, DS_PATH = 2.5, FIRST = 0.6;     // m between rows: on a bend or the spiral, along the loop's rim, along the path in the desert
@@ -96,9 +99,16 @@ export function roadShape(S) {
     for (let i = 1; i <= n; i++) { const a = from + len * i / n, s = (a - P.a0) * rc, y = i === n ? deckY : P.y(s), g = slope(s), c = Math.cos(a), q = Math.sin(a); gone += len * rc / n;
       add(us.map((u) => { const r = rc + u * h, k = g * rc / r, l = Math.hypot(1, k); return put(r * c, y, r * q, [k * q / l, 1 / l, -k * c / l], paint(u)); }), s); } }
   const turned = drive.length;                                                      // the rows from here on are the landing's
-  { const n = Math.ceil(Math.sqrt(openR ** 2 - (rc - h) ** 2) / 0.6), s1 = rowS[turned - 1];
-    for (let i = 1; i <= n; i++) { gone += 0.6; add(us.map((u) => { const d = rc + u * h, [x, z] = at(P.landing.a, d, Math.sqrt(openR ** 2 - d * d) * i / n); return put(x, deckY, z, undefined, paint(u)); }), s1 + 1e-6 * i); } }
+  // each of its lines across the lane runs on to the opening's own edge, so the rows fan: the outer side is there long before the inner
+  const L = P.landing, ends = us.map((u) => L.turnAt(u * h, openR)), offRun = gone, offRow = (t) => us.map((u, k) => { const w = t(ends[k]), [x, z] = L.point(w, u * h); return [x, z, w, u]; });
+  { const n = Math.ceil(ends[0] * L.r / 0.6), s1 = rowS[turned - 1];
+    for (let i = 1; i <= n; i++) add(offRow((e) => e * i / n).map(([x, z, w, u]) => put(x, deckY, z, undefined, [(1 - Math.abs(u)) * h, u * h, offRun + w * L.r, 1])), s1 + 1e-6 * i); }
   for (let i = 0; i + 1 < drive.length; i++) join(drive[i], drive[i + 1]);
+  // on over the roof, to where it lies along the lane there
+  const over = { pos: [], nor: [], lane: [], idx: [] };
+  { const n = Math.ceil((Math.PI - ends[K - 1]) * L.r), rows = Array.from({ length: n + 1 }, (_, i) => offRow((e) => e + (Math.PI - e) * i / n).map(([x, z, w, u]) => {
+      over.pos.push(x, deckY, z); over.nor.push(0, 1, 0); over.lane.push((1 - Math.abs(u)) * h, u * h, offRun + w * L.r, 1); return over.pos.length / 3 - 1; }));
+    for (let i = 0; i < n; i++) for (let k = 0; k + 1 < K; k++) { const [a, b, c, d] = [rows[i][k], rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]]; over.idx.push(a, d, b, b, d, c); } }
 
   // ---- its two edges, as rings ----
   const P3 = (i) => [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]], last = K - 1;
@@ -139,17 +149,23 @@ export function roadShape(S) {
   const nearIn = (p) => Math.hypot(p[0], p[2]) < loop.r0 - 0.6;
   { const band = rimIn.map(P3), first = P3(inL[0]), end = P3(inR[0]); const pts = [first, ...band, end]; along(pts, -1, pts.map(() => FLUSH), flat(pts)); }
   const bottom = (p, s) => (s === null || p[1] - SLAB < FOOT ? under : p[1] - SLAB);
-  const wall = (ids, away) => { const pts = ids.map(P3), H = pts.map((p, i) => (rowS[i] === null ? FLUSH + (KERB_H - FLUSH) * (nearIn(p) ? smooth((loop.r0 - 0.6 - Math.hypot(p[0], p[2])) / 1.5) : 0) : wallH(rowS[i])));
+  // past the opening's edge each wall runs on along the lane until it stands clear of the planter round the opening, whose end lies against its back. There
+  // it is a hair higher than the planter, so the two tops never lie at one height
+  const wall = (ids, away) => { const w0 = L.turnAt(away * h, openR), w1 = L.turnAt(away * (h + kerb), openR + WALL), m = Math.ceil((w1 - w0) * L.r / 0.5);
+    const pts = [...ids.map(P3), ...Array.from({ length: m }, (_, i) => { const [x, z] = L.point(w0 + (w1 - w0) * (i + 1) / m, away * h); return [x, deckY, z]; })];
+    const H = pts.map((p, i) => (i >= ids.length ? WALL_H + 0.006 : rowS[i] === null ? FLUSH + (KERB_H - FLUSH) * (nearIn(p) ? smooth((loop.r0 - 0.6 - Math.hypot(p[0], p[2])) / 1.5) : 0) : wallH(rowS[i])));
     // where the foot ends the outer face steps up to the soffit: the edge is laid in two runs that share that point
-    const cut = rowS.findIndex((s, i) => s !== null && pts[i][1] - SLAB >= FOOT), low = pts.map((p, i) => bottom(p, rowS[i]));
+    const cut = rowS.findIndex((s, i) => s !== null && pts[i][1] - SLAB >= FOOT), low = pts.map((p, i) => bottom(p, i < ids.length ? rowS[i] : rowS[ids.length - 1]));
     const a = along(pts.slice(0, cut + 1), away, H.slice(0, cut + 1), low.slice(0, cut).concat(under)); along(pts.slice(cut), away, H.slice(cut), low.slice(cut)); return { pts, H, cut, N: sides(pts, away), a }; };
   const wIn = wall(inR, -1), wOut = wall(inL, 1), cut = wIn.cut;
 
   // the soffit from the foot on, wall to wall, and the foot's own end
   { const cols = 5, rows = drive.map((row, i) => { const p = P3(row[0]), q = P3(row[last]), m = wIn.N[i], n = wOut.N[i], a = [p[0] + m[0] * kerb, p[2] + m[2] * kerb], b = [q[0] + n[0] * kerb, q[2] + n[2] * kerb];
+      // under the landing a row's two ends lie far apart along the curve: each point between them follows its own line, or the sheet would cut across the bend and out past the inner wall
+      if (i >= turned) return Array.from({ length: cols }, (_, k) => { const u = 2 * k / (cols - 1) - 1, [x, z] = L.point(L.turnAt(u * h, openR) * (i + 1 - turned) / (drive.length - turned), u * (h + kerb)); return [x, p[1] - SLAB, z]; });
       return Array.from({ length: cols }, (_, k) => { const t = k / (cols - 1); return [a[0] + (b[0] - a[0]) * t, p[1] - SLAB, a[1] + (b[1] - a[1]) * t]; }); });
     const down = (i, k) => { const s = rowS[i]; if (i >= turned) return [0, -1, 0]; const r = Math.hypot(rows[i][k][0], rows[i][k][2]), a = Math.atan2(rows[i][k][2], rows[i][k][0]), g = slope(s) * rc / r, l = Math.hypot(1, g); return [-g * Math.sin(a) / l, -1 / l, g * Math.cos(a) / l]; };
-    for (let k = 0; k + 1 < cols; k++) { const line = (c) => rows.slice(cut).map((row, j) => ({ p: row[c], n: down(cut + j, c), uv: [(rowS[cut + j] || 0), (P.width + 2 * kerb) * c / (cols - 1)] })); strip(C, line(k), line(k + 1)); }
+    for (let k = 0; k + 1 < cols; k++) { const line = (c) => rows.slice(cut).map((row, j) => ({ p: row[c], n: down(cut + j, c), uv: [(rowS[cut + j] || 0) + (cut + j < turned ? 0 : L.from(row[c][0], row[c][2])[1]), (P.width + 2 * kerb) * c / (cols - 1)] })); strip(C, line(k), line(k + 1)); }
     const A = rows[cut][0], B = rows[cut][cols - 1], a = Math.atan2(A[2], A[0]), n = [-Math.sin(a), 0, Math.cos(a)], w = P.width + 2 * kerb;
     const v = [[A, under, 0], [B, under, w], [A, A[1], 0], [B, B[1], w]].map(([p, y, u]) => vert(C, [p[0], y, p[2]], n, [u, y])); face(C, v[0], v[1], v[2]); face(C, v[2], v[1], v[3]);
     // the landing's lip: down behind the roof's own edge, so no light shows between the two
@@ -174,10 +190,10 @@ export function roadShape(S) {
     for (let i = 0; i + 1 < rings.length; i++) for (let k = 0; k < sidesN; k++) { face(M, rings[i][k], rings[i][k + 1], rings[i + 1][k]); face(M, rings[i + 1][k], rings[i][k + 1], rings[i + 1][k + 1]); } };
   for (const w of [wIn, wOut]) {
     const from = rowS.findIndex((s) => s !== null && wallH(s) >= WALL_H - 1e-9), mid = (i, up) => { const p = w.pts[i], m = w.N[i]; return [p[0] + m[0] * kerb / 2, p[1] + w.H[i] + up, p[2] + m[2] * kerb / 2]; };
-    const line = [mid(from, -0.02)]; for (let i = from; i < drive.length; i++) line.push(mid(i, RAIL_UP)); line.push(mid(drive.length - 1, -0.02)); tube(R, line, 0.028);
-    let gone = 0; for (let i = from + 1; i < drive.length - 1; i++) { gone += Math.hypot(w.pts[i][0] - w.pts[i - 1][0], w.pts[i][2] - w.pts[i - 1][2]); if (gone > 1.5) { gone = 0; tube(R, [mid(i, -0.02), mid(i, RAIL_UP)], 0.016, 6); } }
+    const line = [mid(from, -0.02)]; for (let i = from; i < w.pts.length; i++) line.push(mid(i, RAIL_UP)); line.push(mid(w.pts.length - 1, -0.02)); tube(R, line, 0.028);
+    let gone = 0; for (let i = from + 1; i < w.pts.length - 1; i++) { gone += Math.hypot(w.pts[i][0] - w.pts[i - 1][0], w.pts[i][2] - w.pts[i - 1][2]); if (gone > 1.5) { gone = 0; tube(R, [mid(i, -0.02), mid(i, RAIL_UP)], 0.016, 6); } }
     const foot = rowS.findIndex((s) => s !== null && wallH(s) > 0.3), lit = (up) => w.pts.slice(foot).map((p, i) => { const m = w.N[foot + i]; return { p: [p[0] - m[0] * 0.006, p[1] + up, p[2] - m[2] * 0.006], n: [-m[0], 0, -m[2]] }; });
     strip(G, lit(0.10), lit(0.135));
   }
-  return { drive: { pos, nor, lane, idx }, concrete: C, rail: R, light: G, fins, corners: rounds, outline };
+  return { drive: { pos, nor, lane, idx }, over, joins: offRun + L.length, concrete: C, rail: R, light: G, fins, corners: rounds, outline };
 }

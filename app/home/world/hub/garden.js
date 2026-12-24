@@ -18,7 +18,7 @@ import { noise as mx_noise_float } from './noise.js';   // three's, quicker to c
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { TAU, wrap } from './sizes.js';
 import { troughs as shellTroughs } from './shell_geo.js';
-import { roofPlan, WALL_H } from './roof_plan.js';
+import { roofPlan, WALL_H, openingEnds } from './roof_plan.js';
 import { frameAt, toWorld, CAM_LOCAL } from '../ringlayout.js';
 import { grower, place, leafMaterial, leafMeshes } from './garden_leaf.js';
 import { hubEndsAt } from './garden_wild_grow.js';
@@ -31,7 +31,7 @@ const turnTo = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));          
 // the beds on the roof, from its own plan
 export function roofTroughs(S) {
   const p = roofPlan(S), R = p.ring, E = p.terrace, l = p.landing, y = p.deckY;
-  return [{ name: 'opening', r0: p.openR + 0.2, r1: p.wallR - 0.2, y: y + WALL_H - 0.16, arcs: l ? [[l[1], l[0] + (l[0] < l[1] ? TAU : 0)]] : null }, { name: 'ring out', r0: R.r1 - 2.0, r1: R.r1 - 0.38, y: R.y0 + R.h - 0.43, arcs: null },
+  return [{ name: 'opening', r0: p.openR + 0.2, r1: p.wallR - 0.2, y: y + WALL_H - 0.16, arcs: l ? [[l[1], l[0] + (l[0] < l[1] ? TAU : 0)]] : null }, ...openingEnds(S, y + WALL_H - 0.16), { name: 'ring out', r0: R.r1 - 2.0, r1: R.r1 - 0.38, y: R.y0 + R.h - 0.43, arcs: null },
     { name: 'ring in', r0: R.r0 + 0.25, r1: R.r0 + 1.35, y: R.y0 + 1.27, arcs: null }, { name: 'terrace', r0: E.b0 + 0.16, r1: E.b1 - 0.16, y: y + E.h - 0.12, arcs: p.beds.map((a) => [a - E.half + 0.01, a + E.half - 0.01]) }]; }
 
 export function greenRound(ctx, S, troughs = [...shellTroughs(S), ...roofTroughs(S)]) {
@@ -116,6 +116,9 @@ export function greenRound(ctx, S, troughs = [...shellTroughs(S), ...roofTroughs
     hang((a) => `drape-top-${sector(a)}`, t, { Rl: R.r1, yl: lip, out: 1, step: 0.8, len: () => long(2.6, 1.3), from: t.y + 0.05, size: 0.185, bunch: 5 });
     hang(n, i, { Rl: R.r0, yl: R.y0 + 1.45, out: -1, step: 0.8, len: () => long(1.7, 1.5), from: i.y + 0.05, size: 0.125, thin: 0.05, bunch: 4 });
     walk(t, (t.r0 + t.r1) / 2, () => 11 + r() * 11, (a) => { into(n(a)); tree(place(a, (t.r0 + t.r1) / 2, t.y), V3(0, 0, 0), { h: 2.2 + r() * 1.1, spread: 1.15 + r() * 0.4, girth: 0.085, limbs: 6, leaves: 720, size: 0.2 }); }); }
+
+  // the two thin ends of the bed round the opening, beside the lane up on to the roof
+  for (const t of troughs.filter((q) => q.name.startsWith('opening end'))) shrubs((a) => `roof-${sector(a)}`, bed(t.name), { step: 0.55, dense: 0.8, high: 0.5 });
 
   const count = [...g.groups.values()].reduce((n, l) => n + l.length, 0), solids = [{ kind: 'ring', r0: WELL.out - WELL.wall, r1: WELL.out, y0: 0, y1: WELL.h },
     ...planters.map((q) => ({ kind: 'box', x: q.R * Math.cos(q.a), z: q.R * Math.sin(q.a), hr: PLANTER.half, ht: q.hl, a: q.a, y0: 0, y1: PLANTER.h }))];
