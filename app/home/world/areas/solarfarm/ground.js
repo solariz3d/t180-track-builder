@@ -1,7 +1,7 @@
 // app/home/world/areas/solarfarm/ground.js: THE GROUND OF THE SOLAR FARM: the ways worn between the blocks, the gravel of the yard and the court, the fence with what the
 // wind left against it, the shade of what stands alone, and the lamps' light at the huts.
 //
-//   makeGround({ ctx, kit, stuff }) -> { group, raise(eye in own metres), dispose }
+//   makeGround({ ctx, kit, stuff }) -> { group, drifts, driftsFar, raise(eye in own metres), dispose }      (the drifts are index.js' to place: the far ones are the same sand in longer steps)
 // Flat things are lifted a little with the eye's distance: far off the depth picture cannot tell a hand's breadth from nothing.
 import { geo } from '../../kit/index.js';
 import { openRoads } from '../../hub/roads_surface.js';
@@ -72,12 +72,12 @@ export function makeGround({ ctx, kit, stuff }) {
 
   // ---- sand the west wind laid against the fence: long low drifts, steep on the lee side, none of them whole ----
   const sand = stuff.basic('drift'); sand.colorNode = Fn(() => { const P = positionWorld, n = nz(P.xz.mul(0.3)), rip = sin(P.x.mul(9).add(P.z.mul(4)).add(n.r.mul(9))).mul(0.05).mul(smoothstep(0.05, 0.01, fwidth(P.x))), N = normalize(normalWorld.add(vec3(rip, 0, rip))); return light.fog(light.lit(sandOf(P).mul(n.b.mul(0.12).add(0.96)), N, P), P); })();
-  { const pos = [], ix = [], lump = (s, k) => Math.max(0, Math.sin(s * 0.031 + k) * 0.6 + Math.sin(s * 0.083 + 2 * k) * 0.35 + Math.sin(s * 0.21 + 3 * k) * 0.12 + 0.05);
-    const run = (ax, az, bx, bz, k, most) => { const l = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / l, tz = (bz - az) / l, n = Math.ceil(l / 2.5), c = 9; for (let i = 0; i <= n; i++) { const s = l * i / n, h = lump(s, k) * most * Math.min(1, s / 8, (l - s) / 8); for (let j = 0; j < c; j++) { const t = j / (c - 1) * 2 - 1, wide = 1.1 + h * 3.6, o = t * wide + 0.25 * Math.sin(s * 0.11), y = h * Math.pow(Math.max(0, 1 - t * t), 1.4) * (1 - 0.25 * t) - 0.06 + (Math.abs(t) === 1 ? -0.1 : 0); pos.push(ax + tx * s - tz * o, y, az + tz * s + tx * o); }
+  const driftsOf = (long, c) => { const pos = [], ix = [], lump = (s, k) => Math.max(0, Math.sin(s * 0.031 + k) * 0.6 + Math.sin(s * 0.083 + 2 * k) * 0.35 + Math.sin(s * 0.21 + 3 * k) * 0.12 + 0.05);
+    const run = (ax, az, bx, bz, k, most) => { const l = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / l, tz = (bz - az) / l, n = Math.ceil(l / long); for (let i = 0; i <= n; i++) { const s = l * i / n, h = lump(s, k) * most * Math.min(1, s / 8, (l - s) / 8); for (let j = 0; j < c; j++) { const t = j / (c - 1) * 2 - 1, wide = 1.1 + h * 3.6, o = t * wide + 0.25 * Math.sin(s * 0.11), y = h * Math.pow(Math.max(0, 1 - t * t), 1.4) * (1 - 0.25 * t) - 0.06 + (Math.abs(t) === 1 ? -0.1 : 0); pos.push(ax + tx * s - tz * o, y, az + tz * s + tx * o); }
         if (i) for (let j = 0; j + 1 < c; j++) { const a = pos.length / 3 - 2 * c + j; ix.push(a, a + c, a + 1, a + 1, a + c, a + c + 1); } } };
     run(-FENCE.x, FENCE.z + 0.4, -FENCE.gate / 2 - 7, FENCE.z + 0.4, 1, 0.62); run(FENCE.gate / 2 + 7, FENCE.z + 0.4, FENCE.x, FENCE.z + 0.4, 4, 0.6); run(-FENCE.x + 0.3, FENCE.z, -FENCE.x + 0.3, -FENCE.z, 2, 0.45); run(FENCE.x, -FENCE.z, FENCE.x, FENCE.z, 5, 0.5);
     const g = keep(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals(); if (g.attributes.normal.getY(4) < 0) { const x = g.index.array; for (let i = 0; i < x.length; i += 3) { const t = x[i]; x[i] = x[i + 1]; x[i + 1] = t; } g.computeVertexNormals(); }
-    const m = new THREE.Mesh(g, sand); m.name = 'solarfarm-drifts'; group.add(m); }
+    const m = new THREE.Mesh(g, sand); m.name = 'solarfarm-drifts'; return m; }, drifts = driftsOf(2.5, 9), driftsFar = driftsOf(10, 5);
 
   // ---- the shade of what stands alone: for each a quad that covers it; at each point the ray to the sun is tried against the box. aAt: x, z, yaw, height; aSize: w, d ----
   const alone = [...HUTS.filter((h) => !h.court).map((h) => [h.x, h.z, h.yaw, HUT.h, HUT.w + 0.3, HUT.d + 0.5])], bs = stuff.basic('box-shade', { transparent: true, depthWrite: false, blending: THREE.MultiplyBlending, premultipliedAlpha: true }), aAt = attribute('aAt', 'vec4'), aSize = attribute('aSize', 'vec2');
@@ -98,5 +98,5 @@ export function makeGround({ ctx, kit, stuff }) {
   spots(LAMPS.slice(0, HUTS.length), pool, [['aAt', 4, ([x, z]) => [x, z, 0, 0]]], 'solarfarm-pools', 2);
 
   const raise = (d) => { floor.position.y = Math.min(1.0, d * 0.0012, d * d * 5e-6); };
-  return { group, raise, sandOf, dispose: () => { geos.forEach((g) => g.dispose()); edge.dispose(); roads.dispose(); } };
+  return { group, drifts, driftsFar, raise, sandOf, dispose: () => { geos.forEach((g) => g.dispose()); edge.dispose(); roads.dispose(); } };
 }

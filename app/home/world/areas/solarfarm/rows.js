@@ -1,7 +1,8 @@
-// app/home/world/areas/solarfarm/rows.js: THE TRACKER ROWS. Every table stands in exactly one of five versions, picked again as the eye moves: whole (each module's frame,
-// boxes, leads and rail), plain (one plate, its tube and piles), slab and piles, slab, or the sheet that glass.js draws for rows seen from high up and far.
+// app/home/world/areas/solarfarm/rows.js: THE TRACKER ROWS. Every table stands in exactly one of six versions, picked again as the eye moves: whole (each module's frame,
+// boxes, leads and rail), plain (one plate, its tube and piles), slab and piles, slab, or the sheet that glass.js draws for rows seen from high up and far. Where the whole
+// farm is far off (far.js) the slab gives way to one with nothing in it but what shows: its glass, its back and one long edge, eight triangles.
 //
-//   await makeRows({ ctx, stuff, shapes, lamps, covers }) -> { group, tick(camera), dispose, stats, tableOf(o), mats }
+//   await makeRows({ ctx, stuff, shapes, lamps, covers }) -> { group, tick(camera, far), dispose, stats, tableOf(o), mats }
 //     shapes   tracker.glb's parts; lamps: the light of the lamps at the gate at a point (kit/shadow.js lampsOn), or nothing
 //     covers   [{ x, z, r, sun(P) }]: what else throws a shade over the rows, where (own metres), and the sun it leaves a point
 //   tableOf(o)   the canopy and the rows by the road use it too: { glass, metal } geometries of one tracker. mats: what they wear
@@ -28,9 +29,12 @@ export async function makeRows({ ctx, stuff, shapes, lamps = null, covers = [] }
   const plate = (x0, x1, z0, z1, y, up, id, kind) => { const g = new THREE.BufferGeometry(), c = [[x0, z0], [x0, z1], [x1, z1], [x1, z0]]; g.setAttribute('position', new THREE.Float32BufferAttribute(c.flatMap(([x, z]) => [x, y, z]), 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(c.flatMap(() => [0, up, 0]), 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(c.flatMap(([x, z]) => [x - x0, z - z0]), 2)); g.setIndex(up > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]); return fit(g, 1, kind === undefined ? id : kind); };
 
-  // o: { n modules, gap, high: modules across (1 or 2), detail 2, 1 or 0, posts: [x along the row], foot: metres from the axis down, tube: its radius }
+  // o: { n modules, gap, high: modules across (1 or 2), detail 2, 1 or 0, or -1 for the one from afar, posts: [x along the row], foot: metres from the axis down, tube: its radius }
   const tableOf = ({ n = TABLE.n, gap = TABLE.gap, high = 1, detail, posts, foot, tube = 0.062, sides = KIND.aluminium, box: cable = false }) => {
     const glass = [], metal = [], half = n / 2 * MODULE.step, T = MODULE.t, wide = high * MODULE.l + (high - 1) * 0.06; let id = 0;
+    // from afar the glass keeps its two halves, since each has a film of dust of its own; the back is one plate, and of the edges the west one stays, where the hub is
+    if (detail < 0) for (const s of [-1, 1]) for (let r = 0; r < high; r++) { const l = half + gap / 2 - 0.006, x0 = s < 0 ? -gap / 2 - half : gap / 2, z0 = -wide / 2 + r * (MODULE.l + 0.06), z1 = z0 + MODULE.l; glass.push(plate(x0 + 0.006, x0 + half - 0.006, z0, z1, LIFT, 1, id++)); if (s > 0) continue;
+      metal.push(plate(-l, l, z0, z1, LIFT - T, -1, 0, KIND.back)); const b = new THREE.BoxGeometry(2 * l, T, MODULE.l); b.setIndex([...b.index.array].slice(24, 30)); metal.push(fit(b, 1, sides, M.makeTranslation(0, LIFT - T / 2 - 0.0005, (z0 + z1) / 2))); } else
     for (const s of [-1, 1]) for (let r = 0; r < high; r++) { const x0 = s < 0 ? -gap / 2 - half : gap / 2, z0 = -wide / 2 + r * (MODULE.l + 0.06), z1 = z0 + MODULE.l; glass.push(plate(x0 + 0.006, x0 + half - 0.006, z0, z1, LIFT - (detail === 2 ? 0.002 : 0), 1, id++));
       metal.push(plate(x0 + 0.006, x0 + half - 0.006, z0, z1, LIFT - (detail === 2 ? 0.0075 : T), -1, 0, KIND.back));
       if (detail === 2) for (let i = 0; i < n / 2; i++) for (const p of shapes.module.prims) metal.push(fit(p.geometry, 1, kindOf('module', p.surface), M.makeTranslation(x0 + (i + 0.5) * MODULE.step, 0, (z0 + z1) / 2)));
@@ -44,7 +48,7 @@ export async function makeRows({ ctx, stuff, shapes, lamps = null, covers = [] }
   // the piles, the drive's in the middle
   const span = TABLE.length - 1.8, posts = Array.from({ length: TABLE.posts }, (_, i) => (i / (TABLE.posts - 1) - 0.5) * span);
   const table = { chord: TABLE.chord, pitch: TABLE.pitch, axis: TABLE.axis, long: TABLE.length, full: TABLE.n * MODULE.w / TABLE.length, lamps };
-  await rest(); const whole = tableOf({ detail: 2, posts, foot: 2, box: true }); await rest(); const plain = tableOf({ detail: 1, posts, foot: 1.6, box: true }), slab = tableOf({ detail: 0, posts: [], foot: 1, sides: KIND.edge }), piles = tableOf({ detail: 0, posts, foot: 1.4, sides: KIND.edge });
+  await rest(); const whole = tableOf({ detail: 2, posts, foot: 2, box: true }); await rest(); const plain = tableOf({ detail: 1, posts, foot: 1.6, box: true }), slab = tableOf({ detail: 0, posts: [], foot: 1, sides: KIND.edge }), piles = tableOf({ detail: 0, posts, foot: 1.4, sides: KIND.edge }), afar = tableOf({ detail: -1, posts: [], foot: 1, sides: KIND.edge });
   const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); geos.push(flat);
   // under a table close by: straw, and grey-green where it drips, in clumps along the two edges; a few in the aisle
   await rest(); const weeds = merge(await weedsOf(THREE, fit, rest));
@@ -58,7 +62,7 @@ export async function makeRows({ ctx, stuff, shapes, lamps = null, covers = [] }
   const level = (name, parts, order = 0) => { const data = new Float32Array(N * 4), at = new THREE.InstancedBufferAttribute(data, 4);   // not marked as changing (DynamicDrawUsage): three would send all of it every frame. send() says when it changed, and how much of it
     const meshes = parts.map(([g, m]) => { const i = new THREE.InstancedBufferGeometry(); i.setIndex(g.index); for (const k in g.attributes) i.setAttribute(k, g.attributes[k]); i.setAttribute('aTab', at); i.instanceCount = 1; geos.push(i); const o = new THREE.Mesh(i, m); o.frustumCulled = false; o.name = `tracker-${name}`; o.renderOrder = order; group.add(o); return o; });
     return { name, data, at, meshes, n: 0, tris: parts.reduce((s, [g]) => s + g.index.count / 3, 0), sum: -1 }; };
-  const levels = [level('whole', [[whole.glass, mats.glass], [whole.metal, mats.metal]]), level('plain', [[plain.glass, mats.glass], [plain.metal, mats.metal]]), level('piles', [[piles.glass, mats.glass], [piles.metal, mats.metal]]), level('slab', [[slab.glass, mats.glass], [slab.metal, mats.metal]]), level('sheet', [[flat, mats.sheet]], 1.2)];
+  const levels = [level('whole', [[whole.glass, mats.glass], [whole.metal, mats.metal]]), level('plain', [[plain.glass, mats.glass], [plain.metal, mats.metal]]), level('piles', [[piles.glass, mats.glass], [piles.metal, mats.metal]]), level('slab', [[slab.glass, mats.glass], [slab.metal, mats.metal]]), level('sheet', [[flat, mats.sheet]], 1.2), level('far', [[afar.glass, mats.glass], [afar.metal, mats.metal]])];
   // the shade of the rows by the canopies knows the canopies' own; the rest of the field does not pay for asking
   const near = covers.map((c) => stuff.shade(table, [c.sun])), under = [mats.shade, ...near].map((m) => level('shade', [[flat, m]], 1)), underOf = (t) => 1 + covers.findIndex((c) => Math.hypot(Math.max(0, Math.abs(t.x - c.x) - TABLE.length / 2 - 24), t.z - c.z) < c.r), grass = level('weeds', [[weeds, mats.weeds]]);
   const write = (l, i) => { const t = TABLES[i], o = 4 * l.n++; l.data[o] = t.x; l.data[o + 1] = TABLE.axis; l.data[o + 2] = t.z; l.data[o + 3] = i + dirt[i] + STATE * t.state; };
@@ -66,18 +70,18 @@ export async function makeRows({ ctx, stuff, shapes, lamps = null, covers = [] }
   for (const l of [...levels, grass]) { write(l, 0); l.at.needsUpdate = true; } TABLES.forEach((t, i) => write(under[underOf(t)], i)); under.forEach(send);
 
   // ---- which version each table wears now. Only when the eye has moved a step or turned; what lies behind it is left out of the two dear ones ----
-  const eye = new THREE.Vector3(), was = new THREE.Vector3(1e9, 0, 0), look = new THREE.Vector3(), lookWas = new THREE.Vector3(), ball = new THREE.Sphere(new THREE.Vector3(), 0), fr = new THREE.Frustum(), pv = new THREE.Matrix4(), half = TABLE.length / 2; let fovWas = 0;
-  const tick = (camera) => {
+  const eye = new THREE.Vector3(), was = new THREE.Vector3(1e9, 0, 0), look = new THREE.Vector3(), lookWas = new THREE.Vector3(), ball = new THREE.Sphere(new THREE.Vector3(), 0), fr = new THREE.Frustum(), pv = new THREE.Matrix4(), half = TABLE.length / 2; let fovWas = 0, farWas = false;
+  const tick = (camera, far = false) => {
     group.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld)); camera.getWorldDirection(look); const d2 = eye.distanceToSquared(was), step = Math.max(1.5, Math.hypot(Math.max(0, Math.abs(eye.x) - 800), Math.max(0, Math.abs(eye.z) - 600)) * 0.02);
-    if (d2 < step * step && look.dot(lookWas) > 0.9995 && Math.abs(camera.fov - fovWas) < 0.5) return; was.copy(eye); lookWas.copy(look); fovWas = camera.fov;
+    if (far === farWas && d2 < step * step && (far || look.dot(lookWas) > 0.9995) && Math.abs(camera.fov - fovWas) < 0.5) return; farWas = far; was.copy(eye); lookWas.copy(look); fovWas = camera.fov;
     fr.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(group.matrixWorld), camera.coordinateSystem, camera.reversedDepth === true);
     for (const l of levels) l.n = 0; grass.n = 0; const K = 1000 / (2 * Math.tan(camera.fov * Math.PI / 360)), up = eye.y - TABLE.axis;
     for (let i = 0; i < N; i++) { const t = TABLES[i], dx = eye.x - t.x, dz = eye.z - t.z, u = dx * A[0] + dz * A[1], v = dz * A[0] - dx * A[1], du = Math.max(0, Math.abs(u) - half), flatD = Math.hypot(du, v), d = Math.hypot(flatD, up);
-      if (d < PLAIN) { ball.center.set(t.x, TABLE.axis, t.z); ball.radius = half + 8; if (!fr.intersectsSphere(ball)) continue; }
-      if (d < 90) write(grass, i);
-      if (d < WHOLE) { write(levels[0], i); continue; }
+      if (!far && d < PLAIN) { ball.center.set(t.x, TABLE.axis, t.z); ball.radius = half + 8; if (!fr.intersectsSphere(ball)) continue; }
+      if (!far && d < 90) write(grass, i);
+      if (!far && d < WHOLE) { write(levels[0], i); continue; }
       if (up > 0.09 * d) { const c = Math.hypot(u, v), px = TABLE.pitch * K / d * Math.hypot(u / c, up / d * v / c); if (px < 5) { write(levels[4], i); continue; } }
-      write(levels[d < PLAIN ? 1 : d < PILES ? 2 : 3], i); }
+      write(levels[far ? 5 : d < PLAIN ? 1 : d < PILES ? 2 : 3], i); }
     levels.forEach(send); send(grass); };
   const stats = () => ({ tables: N, modules: N * TABLE.n, now: Object.fromEntries(levels.map((l) => [l.name, l.n])), tris: Math.round(levels.reduce((s, l) => s + l.n * l.tris, 0) + N * 2 + grass.n * grass.tris), each: Object.fromEntries(levels.map((l) => [l.name, l.tris])) });
   return { group, tick, stats, tableOf, mats, dispose: () => { geos.forEach((g) => g.dispose()); } };
