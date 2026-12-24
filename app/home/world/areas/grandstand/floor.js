@@ -1,9 +1,9 @@
 // app/home/world/areas/grandstand/floor.js: WHAT THE GROUND BEFORE THE STAND REMEMBERS: thirty years of wheels on a level floor. Hard, swept ground where most
 // of them went, thrown stones along its rims, tyre marks that cross and circle, oil where things stood, sand banked on the walls and blown over the lowest rows, pebbles, broken
 // boards and wire. It is use, not a route: nothing here leads anywhere. All of it lies on the bare land, which shows through wherever a layer is thin.
-//   buildFloor(ctx, place, here, G) -> { group, solids(S), tris, dispose }
+//   buildFloor(ctx, place, here, G, rest) -> a promise of { group, marks, light, solids(S), tris, dispose }
 //     here(x, z)   the ground's height, own metres; G   the kit's scans over their own mean (dress.js grains)
-//     group        what lies flat, for every distance; solids(S)   what stands up, in the place's shadow S
+//     group        the worn ground, for every distance; marks, light: what the wheels left on it, whole for near by and in as few pieces as its bends need for afar; solids(S)   what stands up, in the place's shadow S
 import { noise, plain } from './rock.js';
 import { ROWS } from './layout.js';
 import { Lod } from '../../kit/place.js';
@@ -23,8 +23,18 @@ function wheels() {
   return out;
 }
 
-export function buildFloor(ctx, place, here, G) {
-  const { THREE, TSL } = ctx, { vec2, vec3, float, mix, smoothstep, abs, dot, fract, step, length, attribute, uv, fwidth, mx_noise_float, cameraPosition, positionWorld: P, positionLocal, normalWorld, normalize, sin } = TSL, L = ctx.light, U = L.U, group = new THREE.Group(), owned = []; let tris = 0;
+// a ribbon with fewer cross lines, for afar: those are kept without which some point of either border would lie more than OFF metres from the one drawn (up and down
+// UP, for it lies a hand over the land), or its strength more than FADE from what it was. The lines kept are the ribbon's own, so nothing is moved
+export const OFF = 0.3, UP = 0.02, FADE = 0.12;
+export function fewer({ base, rows, cols }, { pos, t, m }, out) {
+  const W = cols + 1, keep = new Set([0, rows - 1]), err = (a, b, i) => { let e = 0; for (const k of cols > 1 ? Array.from({ length: W }, (_, q) => q) : [0, 1]) { const [A, B, I] = [a, b, i].map((q) => base + q * W + k), p = (v, c) => pos[3 * v + c], dx = p(B, 0) - p(A, 0), dz = p(B, 2) - p(A, 2), l = dx * dx + dz * dz, f = l ? Math.min(1, Math.max(0, ((p(I, 0) - p(A, 0)) * dx + (p(I, 2) - p(A, 2)) * dz) / l)) : 0;
+    e = Math.max(e, Math.hypot(p(A, 0) + f * dx - p(I, 0), p(A, 2) + f * dz - p(I, 2)) / OFF, Math.abs(p(A, 1) + f * (p(B, 1) - p(A, 1)) - p(I, 1)) / UP, Math.abs(m[4 * A + 2] + f * (m[4 * B + 2] - m[4 * A + 2]) - m[4 * I + 2]) / FADE); } return e; };
+  const cut = [[0, rows - 1]]; while (cut.length) { const [a, b] = cut.pop(); let worst = 1, at = -1; for (let i = a + 1; i < b; i++) { const e = err(a, b, i); if (e > worst) { worst = e; at = i; } } if (at > 0) { keep.add(at); cut.push([a, at], [at, b]); } }
+  [...keep].sort((a, b) => a - b).forEach((i, n) => { for (let k = 0; k < W; k++) { const v = base + i * W + k, j = out.pos.length / 3; out.pos.push(...pos.slice(3 * v, 3 * v + 3)); out.t.push(...t.slice(2 * v, 2 * v + 2)); out.m.push(...m.slice(4 * v, 4 * v + 4)); if (n && k) { const r = j - W; out.ix.push(r - 1, r, j - 1, r, j, j - 1); } } });
+}
+
+export async function buildFloor(ctx, place, here, G, rest = async () => {}) {
+  const { THREE, TSL } = ctx, { vec2, vec3, float, mix, smoothstep, abs, dot, fract, step, length, attribute, uv, fwidth, mx_noise_float, cameraPosition, positionWorld: P, positionLocal, normalWorld, normalize, sin } = TSL, L = ctx.light, U = L.U, group = new THREE.Group(), owned = []; let tris = 0, marks, light;
   const to = areaPoint(ctx, place), A = to.point(P), a = A.xz, sun = to.turn(vec3(U.toSun)), across = sun.xz.div(length(sun.xz).max(0.05));
   const n = (f, k, q = a) => mx_noise_float(vec3(q.mul(f), k)), wide = fwidth(a.x).max(fwidth(a.y)), fine = (f) => smoothstep(0.7, 0.25, wide.mul(f)), lum = (c) => dot(c, vec3(1 / 3)), up = vec3(0, 1, 0);
   // a scan lying flat, its stones lit from the sun's side
@@ -35,7 +45,8 @@ export function buildFloor(ctx, place, here, G) {
   const shine = (alb) => L.fog(L.lit(alb, up, P), P);
 
   // ---- the worn ground: one sheet. `use` is how much a place was driven over; hard ground where it is high, thrown stones at its rim, bare land where it is low
-  { const pos = [], ix = [], X = 44, Z = 34; for (let j = 0; j <= Z; j++) for (let i = 0; i <= X; i++) { const x = -440 + 20 * i, z = 126 + (j < 8 ? j * 8 : 56 + (j - 7) * 19); pos.push(x, here(x, z) + 0.03, z); if (i && j) { const q = j * (X + 1) + i, r = q - X - 1; ix.push(r - 1, q - 1, r, r, q - 1, q); } }
+  { const pos = [], ix = [], half = [20, 40, 60, 80, 100, 120, 140, 160, 166, 172, 178, 184, 192, 204, 230, 256, 272, 284, 294, 302, 310, 318, 326, 334, 342, 350, 358, 372, 440], xs = [...half.map((x) => -x).reverse(), 0, ...half], X = xs.length - 1;   // its points stand close where the ground is uneven, by the walls' ends and the road behind the stand, and far apart on the level
+    const zs = [126, 130, 134, 138, 142, 146, 150, 154, 158, 162, 166, 170, 175, 180, 185, 191, 199, 210, 230, 300, 420, 500, 580, 676, 772], Z = zs.length - 1; for (let j = 0; j <= Z; j++) for (let i = 0; i <= X; i++) { const x = xs[i], z = zs[j]; pos.push(x, here(x, z) + 0.03, z); if (i && j) { const q = j * (X + 1) + i, r = q - X - 1; ix.push(r - 1, q - 1, r, r, q - 1, q); } }
     const high = smoothstep(120, 520, length(P.sub(cameraPosition))), big = n(0.012, 1).add(n(0.034, 2).mul(0.6)), mid = n(0.16, 3), small = n(1.1, 4).mul(fine(1.1)), tiny = n(8, 5).mul(fine(8));
     const front = smoothstep(130, 20, abs(A.z.sub(262))).mul(smoothstep(330, 170, abs(A.x))).max(smoothstep(430, 560, A.z).mul(smoothstep(150, 40, abs(A.x))).mul(0.75)), use = big.mul(0.85).add(mid.mul(0.42)).add(small.mul(0.13)).add(tiny.mul(0.07)).add(front.mul(0.3)).add(0.13);
     const rim = smoothstep(440, 330, abs(A.x).add(big.mul(60))).mul(smoothstep(690, 610, A.z.add(big.mul(50)))).mul(smoothstep(126, 160, A.z)), e = wide.mul(0.12).add(0.012).add(high.mul(0.55));   // from the air no edge of it is sharp
@@ -50,9 +61,10 @@ export function buildFloor(ctx, place, here, G) {
     const body = mix(ground, loose, veil.mul(0.85)), alpha = hard.mul(core.mul(0.25).add(0.7)).max(fine(6).mul(0.62)).max(pebbled.mul(0.92)).mul(rim).mul(high.mul(-0.4).add(1));
     group.add(put(geom(pos, ix), plain(ctx, shine(mix(mix(loose, body, hard), rock, pebbled)), { transparent: true, alpha, offset: 4 }), 'stand-worn')); }
 
+  await rest();
   // ---- marks on it: ribbons with uv in metres along and across, and aM = (kind, seed, strength, dark). Kinds: 0 a pair of tyres, 1 oil, 2 the gravel service road
   { const pos = [], t = [], m = [], ix = [];
-    const ribbon = (p, w, lift, M, cols = 1) => { let s = 0; const base = pos.length / 3; p.forEach((c, i) => { const q = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], l = Math.hypot(b[0] - q[0], b[1] - q[1]) || 1, nx = -(b[1] - q[1]) / l, nz = (b[0] - q[0]) / l; if (i) s += Math.hypot(c[0] - p[i - 1][0], c[1] - p[i - 1][1]); const end = M[0] ? 1 : Math.min(1, i / 4, (p.length - 1 - i) / 6);
+    const ribbons = [], ribbon = (p, w, lift, M, cols = 1) => { let s = 0; const base = pos.length / 3; ribbons.push({ base, rows: p.length, cols }); p.forEach((c, i) => { const q = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], l = Math.hypot(b[0] - q[0], b[1] - q[1]) || 1, nx = -(b[1] - q[1]) / l, nz = (b[0] - q[0]) / l; if (i) s += Math.hypot(c[0] - p[i - 1][0], c[1] - p[i - 1][1]); const end = M[0] ? 1 : Math.min(1, i / 4, (p.length - 1 - i) / 6);
       for (let k = 0; k <= cols; k++) { const e = (k / cols - 0.5) * w, x = c[0] + nx * e, z = c[1] + nz * e; pos.push(x, here(x, z) + lift, z); t.push(s, e); m.push(M[0], M[1], M[2] * end, M[3]); if (i && k) { const v = base + i * (cols + 1) + k, r = v - cols - 1; ix.push(r - 1, r, v - 1, r, v, v - 1); } } }); };
     ribbon(smooth(SERVICE, 5), 8.6, 0.05, [2, 0, 1, 0], 4);
     for (const { p, w, dark = 0 } of wheels()) ribbon(p, 2.3, 0.045, [0, R() * 90, w, dark]);
@@ -67,7 +79,8 @@ export function buildFloor(ctx, place, here, G) {
     const stones = lying(G.gravel, 0.9), rut = smoothstep(0.75, 0.2, abs(abs(e).sub(1.05)).add(small.mul(0.25))), dens = smoothstep(4.0, 2.2, abs(e).add(small.mul(1.0)).add(n(0.09, 16).mul(2.2)).add(n(0.35, 17).mul(1.8))).sub(rut.mul(0.3)), laid = smoothstep(0, 0.14, lum(stones).sub(float(1.55).sub(dens.mul(1.45)))).mul(smoothstep(4.3, 3.8, abs(e)));
     const is = (k) => step(abs(M.x.sub(k)), 0.5), alb = mix(mix(track, dust, pushed.div(pushed.add(pressed).add(0.001))), vec3(0.115, 0.075, 0.052), is(1)), all = mix(alb, land.mul(vec3(0.72, 0.78, 0.86)).mul(rut.mul(-0.2).add(1)).mul(stones.min(vec3(2.4)).pow(vec3(0.7))), is(2));
     const alpha = pressed.mul(0.8).add(pushed).mul(is(0)).add(oil.mul(is(1))).add(laid.mul(0.95).mul(is(2)));
-    group.add(put(geom(pos, ix, { uv: [t, 2], aM: [m, 4] }), plain(ctx, shine(all), { transparent: true, alpha, offset: 6 }), 'stand-marks', 0.1)); }
+    const mat = plain(ctx, shine(all), { transparent: true, alpha, offset: 6 }); marks = put(geom(pos, ix, { uv: [t, 2], aM: [m, 4] }), mat, 'stand-marks', 0.1);
+    const few = { pos: [], t: [], m: [], ix: [] }; for (const r of ribbons) { await rest(); fewer(r, { pos, t, m }, few); } light = put(geom(few.pos, few.ix, { uv: [few.t, 2], aM: [few.m, 4] }), mat, 'stand-marks', 0.1); }
 
   // ---- what stands up from it, in the place's shadow
   const solids = (S, kit) => { const g = new THREE.Group(), K = kit.light, N = normalize(normalWorld), lit = (alb, nor, ao = float(1), rough = float(0.95)) => K.fog(K.lit({ P, N: nor, alb, rough, ao, shadow: S.at(P, N) }).add(S.lampsOn(P, nor, K.U).mul(alb)), P);
@@ -102,5 +115,5 @@ export function buildFloor(ctx, place, here, G) {
       const sh = new THREE.InstancedMesh(k, cast, list.length); sh.instanceMatrix = im.instanceMatrix; sh.boundingSphere = im.boundingSphere; sh.name = 'stand-litter-shade'; sh.renderOrder = 0.9; sh.userData.noShadow = true;
       const near = new THREE.Group(), lod = new Lod(), mid = im.boundingSphere.center; near.add(im, sh); lod.position.copy(mid); near.position.copy(mid).negate(); lod.addLevel(near, 0); lod.addLevel(new THREE.Object3D(), 190); g.add(lod); tris += list.length * 20; }
     return g; };
-  return { group, solids, get tris() { return tris; }, dispose() { owned.forEach((o) => o.dispose()); } };
+  return { group, marks, light, solids, get tris() { return tris; }, dispose() { owned.forEach((o) => o.dispose()); } };
 }

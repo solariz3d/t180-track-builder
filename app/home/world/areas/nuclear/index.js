@@ -1,6 +1,6 @@
 // app/home/world/areas/nuclear/index.js: THE NUCLEAR PLANT: three domed concrete halls behind the water that doubles them. Where things stand is layout.js; the
 // shapes are assets/nuclear/unit.glb and cooling.glb (tools/blender/nuclear) and the switchyard's from assets/lines; the water is water.js, the steam steam.js,
-// what grows green.js. The line out of its yard is ../lines, a place of its own that reads this one's layout.
+// what grows green.js. All of it from afar is far.js, which this shows in place of the near one. The line out of its yard is ../lines, a place of its own that reads this one's layout.
 import { yawOf, toWorld } from '../plan.js';
 import * as L from './layout.js';
 import { mirrorWater, fallingWater } from './water.js';
@@ -8,6 +8,9 @@ import { steam } from './steam.js';
 import { greenPlaces, plants, GREEN_WEAR, LEAVES } from './green.js';
 import { special, meshMaterial, windowMaterial, panelMaterial, cabMaterial, WEAR } from '../lines/index.js';
 import { PIPE } from '../links.js';
+import { makeFar, sideOf, levelled } from './far.js';
+import { pace } from '../aqueduct/mesh.js';
+import { freeze } from '../../still.js';
 
 export async function build(ctx, place, kit) {
   if (!kit) throw new Error('the nuclear plant needs the kit');
@@ -17,6 +20,8 @@ export async function build(ctx, place, kit) {
   group.position.set(place.x, place.y, place.z); group.rotation.y = yawOf(place); group.updateMatrixWorld(true);
   // a child that works in the world's metres
   const world = new THREE.Group(); world.name = 'world-metres'; world.matrixAutoUpdate = false; world.matrix.copy(group.matrixWorld).invert(); group.add(world);
+  // what far.js has a lighter one of; the rest belongs to both
+  const near = new THREE.Group(), stood = []; near.name = 'plant-near'; group.add(near); group.updateMatrixWorld(true);
 
   const [U, C, Y, M] = await Promise.all(['nuclear/unit.glb', 'nuclear/cooling.glb', 'lines/yard.glb', 'nuclear/site.glb'].map((f) => kit.load(f))); await ctx.breathe();
   // a face its neighbours all but close in still gets some light by way of them: the open-sky mask never falls to nothing
@@ -33,7 +38,7 @@ export async function build(ctx, place, kit) {
   const lit = (list) => ({ ...S, lampsOn: lampSet(TSL, list.map((l) => ({ ...l, at: W(...l.p) }))) });
   const Sfan = lit(L.FANS.map((f) => ({ p: [f.x, 1.2, f.z + L.FAN.r + 10], power: 11, reach: 58, colour: [1, 0.8, 0.56] }))), carLamps = (colour) => lit([...L.CAR_LAMPS.map((p) => ({ p, power: 1.5, reach: 13, colour })), { p: [66, 6, 212], power: 7, reach: 34 }]), Scar = carLamps([1, 0.86, 0.68]), Sroof = carLamps([1, 0.74, 0.52]);
   const pv = own(panelMaterial(ctx, kit.light, Scar));
-  const dress = (o, lamp = warm) => special({ ...ctx, kit }, o, { lamp, mesh: chain, glass: panes, panel: pv, cab }), row = (src, n, places, o = {}) => { const { lamp, by = null, ...rest } = o; if (!src[n]) throw new Error(`the plant's shape "${n}" is missing`); const m = dress(kit.many(src[n], places, { far: src[`${n}_far`], farAt: 260, tile: 240, shadow: by || S, wear, ...(by ? { cast: false } : {}), ...rest }), lamp); if (by && rest.cast !== false) (S.later = S.later || []).push(m); group.add(m); return m; };
+  const dress = (o, lamp = warm) => special({ ...ctx, kit }, o, { lamp, mesh: chain, glass: panes, panel: pv, cab }), row = (src, n, places, o = {}) => { const { lamp, by = null, ...rest } = o; if (!src[n]) throw new Error(`the plant's shape "${n}" is missing`); const m = dress(kit.many(src[n], places, { far: src[`${n}_far`], farAt: 260, tile: 240, shadow: by || S, wear, ...(by ? { cast: false } : {}), ...rest }), lamp); if (by && rest.cast !== false) (S.later = S.later || []).push(m); near.add(m); stood.push({ n, part: src[`${n}_far`] || src[n], places, tile: rest.tile || 240, lamp }); return m; };
 
   const yard = (n, places, o) => row(Y, n, places, { ...o, wear: grid });
 
@@ -69,44 +74,56 @@ export async function build(ctx, place, kit) {
 
   // the reservoirs: a concrete lining that follows the dug slope down past the water, a kerb and a crest one can drive; then the water
   const still = own(mirrorWater({ THREE, TSL, light, kitLight: kit.light, shadow: S, place })), pool = own(mirrorWater({ THREE, TSL, light, kitLight: kit.light, shadow: S, place, solids: [], colour: [0.03, 0.16, 0.14], calm: 2.4 }));
-  const sheet = (x, z, w, d, y, mat, r = 0) => { const g = own(r ? new THREE.CircleGeometry(r, 40) : new THREE.PlaneGeometry(w, d)); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.userData.noShadow = true; m.name = 'plant-water'; group.add(m); return m; };
-  for (const b of L.BASINS) { const part = own(lining(THREE, b)); group.add(kit.one(partOf('lining', [{ geometry: geo(part), surface: 'concrete' }]), { shadow: S, cast: false, wear: { concrete: { stain: 'water', streak: 0.4, low: [0, 0], dust: 0.14 } } })); sheet(b.x, b.z, b.w - 0.4, b.d - 0.4, L.WATER_Y, still); }
+  const sheet = (x, z, w, d, y, mat, r = 0) => { const g = own(r ? new THREE.CircleGeometry(r, 40) : new THREE.PlaneGeometry(w, d)); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.userData.noShadow = true; m.name = 'plant-water'; group.add(m); return m; }, linings = [];
+  for (const b of L.BASINS) { await ctx.breathe(); const part = own(lining(THREE, b)); linings.push(lining(THREE, b, true)); near.add(kit.one(partOf('lining', [{ geometry: geo(part), surface: 'concrete' }]), { shadow: S, cast: false, wear: { concrete: { stain: 'water', streak: 0.4, low: [0, 0], dust: 0.14 } } })); sheet(b.x, b.z, b.w - 0.4, b.d - 0.4, L.WATER_Y, still); }
   for (const p of L.SPRAY) sheet(p.x, p.z, p.w - 1.1, p.d - 1.1, p.y, pool); for (const c of L.CLARIFIERS) sheet(c.x, c.z, 0, 0, c.y, pool, c.r);
 
   { const f = own(fallingWater(ctx, L.FALL)); for (const p of L.SPILLS) { const m = new THREE.Mesh(f.geometry, f.material); m.position.set(p.x, 0, p.z); m.rotation.y = p.yaw; m.userData.noShadow = true; m.name = 'plant-fall'; group.add(m); } }
 
   // the pipe from the lake: out of the rock, over the pad on saddles, to the head of the fall
   { const p = own(new THREE.CylinderGeometry(PIPE.d / 2, PIPE.d / 2, 176, 20, 24, true).rotateZ(Math.PI / 2).translate(547 + 88, 2.1, 420)), sad = Array.from({ length: 14 }, (_, i) => ({ x: 554 + i * 12.8, z: 420 })), b = own(new THREE.BoxGeometry(0.7, 1.7, 2.6).translate(0, 0.6, 0));
-    group.add(kit.one(partOf('lake-pipe', [{ geometry: geo(p, { box: true }), surface: 'steel' }]), { shadow: S, wear }), kit.many(partOf('saddle', [{ geometry: geo(b, { box: true }), surface: 'concrete' }]), sad, { shadow: S, wear })); }
+    near.add(kit.one(partOf('lake-pipe', [{ geometry: geo(p, { box: true }), surface: 'steel' }]), { shadow: S, wear }), kit.many(partOf('saddle', [{ geometry: geo(b, { box: true }), surface: 'concrete' }]), sad, { shadow: S, wear })); stood.push({ n: 'saddle', part: partOf('saddle', [{ geometry: geo(b, { box: true }), surface: 'concrete' }]), places: sad, tile: 160 }); }
 
   // what grows
   const G = plants({ THREE, partOf, geo }), at = greenPlaces(); G.made.forEach(own);
   // leaf, frond, reed and twig thin with the distance (the kit's green.js). No plant has a far version: a trunk and its stems are drawn whole wherever the plant is
-  for (const [n, tile] of [['palm', 150], ['tree', 150], ['reed', 120], ['bush', 150]]) group.add(kit.many(G[n], at[n], { tile, thin: LEAVES, shadow: S, wear: GREEN_WEAR, cast: n === 'palm' || n === 'tree' ? undefined : false }));
+  for (const [n, tile] of [['palm', 150], ['tree', 150], ['reed', 120], ['bush', 150]]) { await ctx.breathe(); near.add(kit.many(G[n], at[n], { tile, thin: LEAVES, shadow: S, wear: GREEN_WEAR, cast: n === 'palm' || n === 'tree' ? undefined : false })); }
   await ctx.breathe();
 
   const veil = own(steam({ THREE, TSL, light, towers: L.FANS.map((f) => { const [x, y, z] = W(f.x, L.FAN.h + 2, f.z); return { x, y, z }; }) })); world.add(veil.mesh);
-  const heightAt = (x, z) => land.at(x, z); world.add(S.ground(heightAt, kit.light, { step: 5, lift: 0.03 }));
+  const heightAt = (x, z) => land.at(x, z); const shade = new THREE.Group(); shade.matrixAutoUpdate = false; shade.matrix.copy(world.matrix); const onLand = S.ground(heightAt, kit.light, { step: 5, lift: 0.03 }); shade.add(onLand); near.add(shade); await ctx.breathe();
 
   const spill = own(lampPools(ctx, [...L.lampPlaces().map(({ x, z, yaw }) => ({ x: x + 1.75 * Math.sin(yaw), z: z + 1.75 * Math.cos(yaw), r: 15, k: 0.24 })), ...L.SITE.mast.map(({ x, z }) => ({ x, z, r: 58, k: 0.085 })), ...L.FANS.map((f) => ({ x: f.x, z: f.z + L.FAN.r + 7, r: 26, k: 0.12 })),
     ...L.CAR_LAMPS.map(([x, , z]) => ({ x, z, r: 8, k: 0.2 })), ...Array.from({ length: 47 }, (_, i) => ({ x: L.RACK.x0 + 6 + i * 24, z: L.RACK.z, r: 9, k: 0.12 }))])); group.add(spill.mesh);
 
+  // the same from afar: the shade on the land with its level parts in few triangles
+  const Sfar = { at: S.at, lampsOn: (P, N, U) => { const v = TSL.vec3(0).toVar(); TSL.If(U.night.greaterThan(0.35), () => { v.assign(S.lampsOn(P, N, U).add(Sfan.lampsOn(P, N, U)).add(Scar.lampsOn(P, N, U))); }); return v; } };
+  const greens = [['palm', 150, 44], ['tree', 150, 48], ['reed', 120, 4], ['bush', 150, 3]].map(([n, tile, most]) => ({ n, part: G[n], places: at[n], tile, most, trunk: G.far[n] }));
+  await ctx.breathe(); const far = await makeFar({ rest: pace(ctx.breathe, 2), ctx, kit, stood, greens, greenWear: GREEN_WEAR, wear: { ...wear, pipecoat: { ...WEAR.pipecoat, colour: [0.13, 0.25, 0.23] } }, shadow: Sfar, mats: { panes, panel: pv, warm, red }, linings }); owned.push(far);
+  { const s = new THREE.Group(); s.matrixAutoUpdate = false; s.matrix.copy(world.matrix); const p = onLand.geometry.attributes.position; let row = 1; while (p.getZ(row) === p.getZ(0)) row++;
+    const m = new THREE.Mesh(own(levelled(THREE, onLand.geometry, row, { x: S.center.x, z: S.center.z, r: S.radius })), onLand.material); m.name = onLand.name; m.renderOrder = onLand.renderOrder; m.userData.noShadow = true; s.add(m); far.group.add(s); }
+
+  // nothing in it moves of itself, so all of it is left out of three's walk over the scene once it stands
+  const eye = new THREE.Vector3(); let side = null; const tick = (dt, { camera }) => { if (side === null) group.children.forEach(freeze); side = sideOf(group.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld)), camera.fov, side); near.visible = side === 'near'; far.group.visible = !near.visible; };
+
   let tris = 0, draws = 0; group.traverse((o) => { if (o.isMesh) { const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); draws++; } });
   const b = (x, z, w, d) => ({ x, z, w, d });
-  return { group, footprints: [b(0, -100, 1420, 660), ...L.BASINS.map((q) => b(q.x, q.z, q.w + 44, q.d + 44)), b(-30, 390, 80, 480), b(612, 380, 60, 440), b(480, 596, 260, 20)], tick: null,
-    dispose() { owned.forEach((o) => o.dispose()); }, stats: { tris: Math.round(tris), draws, bytes: S.bytes } };
+  return { group, far: far.group, footprints: [b(0, -100, 1420, 660), ...L.BASINS.map((q) => b(q.x, q.z, q.w + 44, q.d + 44)), b(-30, 390, 80, 480), b(612, 380, 60, 440), b(480, 596, 260, 20)], tick,
+    dispose() { owned.forEach((o) => o.dispose()); }, stats: { get side() { return side; }, near: true, tris: Math.round(tris), draws, bytes: S.bytes } };
 }
 
 // the lining of a basin: a ring of slabs down the slope the land was dug to (tools/hub-land.cjs: a smooth step, depth x 2.2 wide), a hand above it. The blue of
 // the masks stains it from a little over the water down
-// It is left out where a spillway or a pump house stands in the bank
-function lining(THREE, b) {
+// It is left out where a spillway or a pump house stands in the bank. few: for afar, the same faces with no cut along them but where it is left out
+function lining(THREE, b, few = false) {
   const open = [...L.SPILLS.map((p) => ({ ...p, half: 13 })), ...L.INTAKES.map((p) => ({ ...p, half: 17 }))];
   const W = b.depth * 2.2, ss = (t) => t * t * (3 - 2 * t), prof = [[11, 0.02], [10.8, 0.16], [1.0, 0.16], [0.9, 0.55], [0.2, 0.55], [0.1, 0.2], ...[0.12, 0.25, 0.36, 0.44, 0.52, 0.66, 0.85].map((t) => [-W * t, -b.depth * ss(t) + 0.22])];
   const pos = [], uv = [], col = [], idx = [], sides = [[1, 0, 0, 1], [0, 1, -1, 0], [-1, 0, 0, -1], [0, -1, 1, 0]]; let run = 0;   // out x, out z, along x, along z
   for (const [ox, oz, ax, az] of sides) { const half = (ox ? b.w : b.d) / 2, len = (ox ? b.d : b.w) / 2, n = Math.ceil(2 * len / 3), base = pos.length / 3; let v = 0;
-    prof.forEach(([o, y], j) => { if (j) v += Math.hypot(o - prof[j - 1][0], y - prof[j - 1][1]); for (let i = 0; i <= n; i++) { const a = (i / n * 2 - 1) * (len + o); pos.push(b.x + ox * (half + o) + ax * a, y, b.z + oz * (half + o) + az * a); uv.push(run + a, -v); const wet = y < -0.3 && y > -2.2 ? 1 - 0.55 * Math.abs(y + 0.9) : 0; col.push(y < 0.1 ? 0.85 : 1, 0, Math.max(0, wet), 1); } });
-    for (let j = 0; j + 1 < prof.length; j++) for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n * 2 - 1) * len, mx = b.x + ox * half + ax * a, mz = b.z + oz * half + az * a; if (open.some((q) => Math.abs(q.x - mx) < (oz ? q.half : 12) && Math.abs(q.z - mz) < (oz ? 12 : q.half))) continue; const p = base + j * (n + 1) + i, q = p + n + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); } run += 2 * len + 7; }
+    const gone = Array.from({ length: n }, (_, i) => { const a = ((i + 0.5) / n * 2 - 1) * len, mx = b.x + ox * half + ax * a, mz = b.z + oz * half + az * a; return open.some((q) => Math.abs(q.x - mx) < (oz ? q.half : 12) && Math.abs(q.z - mz) < (oz ? 12 : q.half)); });
+    const cuts = Array.from({ length: n + 1 }, (_, i) => i).filter((i) => !few || i === 0 || i === n || gone[i - 1] !== gone[i]), N = cuts.length;
+    prof.forEach(([o, y], j) => { if (j) v += Math.hypot(o - prof[j - 1][0], y - prof[j - 1][1]); for (const i of cuts) { const a = (i / n * 2 - 1) * (len + o); pos.push(b.x + ox * (half + o) + ax * a, y, b.z + oz * (half + o) + az * a); uv.push(run + a, -v); const wet = y < -0.3 && y > -2.2 ? 1 - 0.55 * Math.abs(y + 0.9) : 0; col.push(y < 0.1 ? 0.85 : 1, 0, Math.max(0, wet), 1); } });
+    for (let j = 0; j + 1 < prof.length; j++) for (let i = 0; i + 1 < N; i++) { if (gone[cuts[i]]) continue; const p = base + j * N + i, q = p + N; idx.push(p, q, p + 1, p + 1, q, q + 1); } run += 2 * len + 7; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 

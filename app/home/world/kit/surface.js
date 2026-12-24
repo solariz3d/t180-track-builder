@@ -3,9 +3,9 @@
 //
 //   NAMES      sandstone sand gravel clay concrete steel painted asphalt adobe timber
 //   LOOK       each name's usual wear, in the same words as the options; an option given to surface() wins
-//   makeSurfaces({ base, table, light }) -> { surface(name, opts), ready(), bytes(), dispose() }
+//   makeSurfaces({ base, table, light }) -> { surface(name, opts), ready(), arrived(), bytes(), dispose() }
 //     surface   returns a node material at once; its pictures are fetched once and shared. The same name and options give the same material, so pieces
-//               share a pipeline. ready() resolves when every picture asked for is on hand
+//               share a pipeline. ready() resolves when every picture asked for is on hand; arrived() gives those that came since it was last asked
 //
 // A geometry must carry uv in METRES (v up a wall), normals, and color (r open sky 0..1, g worn edge, b stain, a 1): index.js geo() adds what is missing.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
@@ -35,20 +35,22 @@ const LOOK = {
 const OPTS = new Set(['colour', 'tint', 'rough', 'metal', 'low', 'dust', 'streak', 'wear', 'wearCol', 'rust', 'relief', 'stain', 'scale', 'far', 'shadow', 'base', 'twoSided', 'vary', 'emissive', 'edge', 'thin', 'copies']);   // copies: how the thing that wears it is repeated (pack.js): 'list', its tone from the list; 'joined', its height in its own shape and where it gives way to the near one as well
 
 // four seamless noises in one small picture (r broad, g middle, b fine, a another broad), made here: no file
+// It is about a million steps, too many for one frame, so it is written to be made a row at a time: noiseInSteps(rest) awaits rest() before every row (the kit does
+// this as it opens); noise() makes the same picture at once, for a material built where no kit has opened
 let noiseTex = null;
-function noise() {
-  if (noiseTex) return noiseTex;
+function noise() { if (!noiseTex) for (const _ of noiseRows()); return noiseTex; }
+export async function noiseInSteps(rest) { if (!noiseTex) for (const _ of noiseRows()) { await rest(); if (noiseTex) break; } return noiseTex; }
+function* noiseRows() {
   const S = 256, d = new Uint8Array(S * S * 4), h = (i, j, s) => { let t = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 982451653); t = Math.imul(t ^ (t >>> 13), 1274126177); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
   const f = (t) => t * t * (3 - 2 * t);
-  [[4, 11], [8, 23], [32, 37], [4, 53]].forEach(([per, seed], c) => { const v = new Float32Array(S * S); let lo = 1e9, hi = -1e9;
-    for (let o = 0, n = per, amp = 1; o < 4 && n <= 128; o++, n *= 2, amp *= 0.5) for (let y = 0; y < S; y++) { const gy = y / S * n, j = Math.floor(gy), b = f(gy - j);
+  for (const [c, [per, seed]] of [[4, 11], [8, 23], [32, 37], [4, 53]].entries()) { const v = new Float32Array(S * S); let lo = 1e9, hi = -1e9;
+    for (let o = 0, n = per, amp = 1; o < 4 && n <= 128; o++, n *= 2, amp *= 0.5) for (let y = 0; y < S; y++) { yield; const gy = y / S * n, j = Math.floor(gy), b = f(gy - j);
       for (let x = 0; x < S; x++) { const gx = x / S * n, i = Math.floor(gx), a = f(gx - i), i1 = (i + 1) % n, j1 = (j + 1) % n;
         v[y * S + x] += amp * ((h(i, j, seed + o) * (1 - a) + h(i1, j, seed + o) * a) * (1 - b) + (h(i, j1, seed + o) * (1 - a) + h(i1, j1, seed + o) * a) * b); } }
-    for (const q of v) { if (q < lo) lo = q; if (q > hi) hi = q; }
-    for (let i = 0; i < v.length; i++) d[i * 4 + c] = Math.round((v[i] - lo) / (hi - lo) * 255); });
-  noiseTex = new THREE.DataTexture(d, S, S, THREE.RGBAFormat, THREE.UnsignedByteType); noiseTex.wrapS = noiseTex.wrapT = THREE.RepeatWrapping;
-  noiseTex.magFilter = THREE.LinearFilter; noiseTex.minFilter = THREE.LinearMipmapLinearFilter; noiseTex.generateMipmaps = true; noiseTex.anisotropy = 4; noiseTex.needsUpdate = true;
-  return noiseTex;
+    yield; for (const q of v) { if (q < lo) lo = q; if (q > hi) hi = q; }
+    yield; for (let i = 0; i < v.length; i++) d[i * 4 + c] = Math.round((v[i] - lo) / (hi - lo) * 255); }
+  const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat, THREE.UnsignedByteType); t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; noiseTex = t;
 }
 
 const BC = { bc1: THREE.RGBA_S3TC_DXT1_Format, bc3: THREE.RGBA_S3TC_DXT5_Format, bc7: THREE.RGBA_BPTC_Format };
@@ -64,20 +66,20 @@ function pending(srgb, fill, format) {
   t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
 
-// one scan's colour over its own mean, near 1, for a surface that has its own colour: { at(uv in metres) -> vec3, ready, dispose() }. at() reads 1 until ready
+// one scan's colour over its own mean, near 1, for a surface that has its own colour: { at(uv in metres) -> vec3, ready, pic, dispose() }. at() reads 1 until ready; pic: its texture, for kit.send
 export function grainOf({ base, table, name }) {
   const info = table[name]; if (!info) throw new Error(`kit: surfaces.json has no ${name}`);
   const t = pending(true, new Uint8Array(16), BC.bc7), on = TSL.uniform(0);
   const ready = fetchDds(new URL(`${name}_c.dds`, base), true).then((d) => { t.mipmaps = d.mips; t.image = { width: d.w, height: d.h }; t.format = d.format; t.dispose(); t.needsUpdate = true; on.value = 1; });
-  return { at: (q) => mix(vec3(1), texture(t, q.div(info.size)).rgb.div(vec3(...info.mean)), on), ready, dispose: () => t.dispose() };
+  return { at: (q) => mix(vec3(1), texture(t, q.div(info.size)).rgb.div(vec3(...info.mean)), on), ready, pic: t, dispose: () => t.dispose() };
 }
 
 export function makeSurfaces({ base, table, light }) {
-  const pics = new Map(), mats = new Map(), waits = []; let bytes = 0;
+  const pics = new Map(), mats = new Map(), waits = [], came = []; let bytes = 0;
   const pic = (name) => {
     if (pics.has(name)) return pics.get(name);
     const c = pending(true, new Uint8Array(16), BC.bc7), n = pending(false, new Uint8Array(16), BC.bc3), e = { c, n }; pics.set(name, e);
-    const put = (t, d) => { t.mipmaps = d.mips; t.image = { width: d.w, height: d.h }; t.format = d.format; for (const m of d.mips) bytes += m.data.length; t.dispose(); t.needsUpdate = true; };
+    const put = (t, d) => { t.mipmaps = d.mips; t.image = { width: d.w, height: d.h }; t.format = d.format; for (const m of d.mips) bytes += m.data.length; t.dispose(); t.needsUpdate = true; came.push(t); };
     waits.push(Promise.all([fetchDds(new URL(`${name}_c.dds`, base), true), fetchDds(new URL(`${name}_n.dds`, base), false)]).then(([a, b]) => { put(c, a); put(n, b); }));
     return e; };
 
@@ -155,5 +157,5 @@ export function makeSurfaces({ base, table, light }) {
 
   const ready = async () => { while (waits.length) await Promise.all(waits.splice(0)); };
   const dispose = () => { for (const h of mats.values()) for (const m of h.values()) m.dispose(); for (const { c, n } of pics.values()) { c.dispose(); n.dispose(); } mats.clear(); pics.clear(); };
-  return { surface, surfaces, ready, bytes: () => bytes, dispose };
+  return { surface, surfaces, ready, arrived: () => came.splice(0), bytes: () => bytes, dispose };
 }

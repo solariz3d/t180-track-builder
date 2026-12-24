@@ -5,10 +5,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path');
 const THREE = require('../vendor/three/build/three.core.js');
-const P = require('../home/world/areas/plan.js'), L = require('../home/world/outside/land.js');
+const P = require('../home/world/areas/plan.js');
 const FACE = require('../home/world/areas/base/face.js'), GROUND = require('../home/world/areas/base/ground.js'), LAY = require('../home/world/areas/base/layout.js'), STAND = require('../home/world/areas/grandstand/layout.js'), ROCK = require('../home/world/areas/grandstand/rock.js');
 
-const file = fs.readFileSync(path.join(__dirname, '../home/world/outside/land.bin')), land = L.parseLand(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
+const land = require('./landfile.js').openedLand();
 const floor = (name, x, z) => { const a = P.AREAS[name], q = P.toWorld(a, x, z); return land.floorAt(q[0], q[1]) - a.y; };
 const everything = [['base', LAY.PLACES], ['grandstand', STAND.PLACES]].flatMap(([a, set]) => Object.entries(set).flatMap(([part, list]) => list.map((p) => ({ area: a, part, ...p }))));
 

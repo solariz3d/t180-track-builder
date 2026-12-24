@@ -9,7 +9,7 @@ import { beamShape, makeBeam } from './beam.js';
 export const DEPTH = 142;
 export const CRAFT = { at: [-14, 9.5, -124], tilt: 21, yaw: 0.12, r: 22 };   // tilt: degrees, its front rim up
 export const MIRROR = { at: [-14, 80, -97.5], to: [-14, 9, -121], r: 5 };
-export const HELIO = { x: 70, z: -350, up: 10 };   // the first mirror, on the high wall's edge: sun at every winter hour, and the hole in plain view
+export const HELIO = { x: 131, z: -353, up: 16, sunk: 0.7 };   // the first mirror, on the high wall's edge where its top is level: sun at every winter hour, and the hole in plain view. up: enough for its light to clear the edge; sunk: its foot, in the rock
 // the clear way: a ring round WAY.x, WAY.z, open to the mouth
 export const WAY = { x: 4, z: -58, a: 31.5, b: 46, half: 7 };
 export const onWay = (x, z, r = 0) => { const u = (x - WAY.x) / WAY.a, v = (z - WAY.z) / WAY.b, l = Math.hypot(u, v) || 1e-6, k = Math.hypot((x - WAY.x) * (1 - 1 / l), (z - WAY.z) * (1 - 1 / l)); return k < WAY.half + r || (z > -20 && z < 50 && x > -6 - r && x < 14 + r); };
@@ -93,7 +93,7 @@ export async function furnish({ ctx, kit, g, L, S, DIM, place, h, floor, own, be
   // the two faces: the upper one follows the sun (aimAt, below), the lower one never moves: it stands halfway between the upper one and the craft
   const V3 = (q) => new THREE.Vector3(...q), hq = toW([HELIO.x, 0, HELIO.z]), hy = ctx.land.at(hq.x, hq.z) - place.y, upper = V3([HELIO.x, hy + HELIO.up, HELIO.z]), z0 = V3([0, 0, 1]); let face = null;
   if (D.mirror_face) { const low = put(O.one(D.mirror_face, { at: MIRROR.at, cast: false })); low.quaternion.setFromUnitVectors(z0, upper.clone().sub(V3(MIRROR.at)).normalize().add(V3(MIRROR.to).sub(V3(MIRROR.at)).normalize()).normalize());
-    face = put(O.one(D.mirror_face, { at: upper.toArray(), scale: 1.6, cast: false })); put(O.one(D.mirror_base, { at: [HELIO.x, hy - 0.3, HELIO.z], scale: (HELIO.up + 0.3) / 6 })); }
+    face = put(O.one(D.mirror_face, { at: upper.toArray(), scale: 1.6, cast: false })); put(O.one(D.mirror_base, { at: [HELIO.x, hy - HELIO.sunk, HELIO.z], scale: (HELIO.up + HELIO.sunk) / 6 })); }
 
   // ---- cables on the floor, from the generators to every mast, hut and tent: slack, never straight ----
   { const cab = (a, b, n) => { const pts = []; for (let i = 0; i <= 16; i++) { const t = i / 16, w = Math.sin(t * Math.PI) * (1.6 + noise3(n, 1, 2)), x = a[0] + (b[0] - a[0]) * t + w * noise3(t * 4, n, 5), z = a[1] + (b[1] - a[1]) * t + w * noise3(t * 4, n, 9); pts.push(new THREE.Vector3(x, yAt(x, z) + 0.03, z)); } tubeOf(pts, 48, 0.032); };

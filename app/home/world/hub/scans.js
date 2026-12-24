@@ -1,5 +1,5 @@
 // app/home/world/hub/scans.js: THE KIT'S SCANS FOR A SURFACE THAT MIXES ITS OWN (the roads, the rock over the hangars), and the noise that breaks them up.
-//   scan(name) -> { at(q in metres, w 0..1) -> { rgb: near 1, the scan over its own mean, slope: vec2 }, ready, dispose }      fetched once, shared by all who ask;
+//   scan(name) -> { at(q in metres, w 0..1) -> { rgb: near 1, the scan over its own mean, slope: vec2 }, ready, pics, dispose }      pics: its two textures, for whoever sends them to the card ahead; fetched once, shared by all who ask;
 //                 plain and flat until its files are on hand, so nothing waits for it. w mixes two layers of it, so its repeat does not show
 //   noisePicture() -> a seamless picture of four noises, r g b a, kept for the life of the page
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
@@ -34,5 +34,5 @@ export function scan(name) {
   // two layers a part of a repeat aside, mixed in patches (w), so no patch repeats where its neighbour does
   const at = (q, w) => { const a = q.div(size), b = a.mul(0.83).add(vec2(0.417, 0.183)), k = mix(texture(n, a), texture(n, b), w); return { rgb: mix(vec3(1), mix(texture(c, a).rgb, texture(c, b).rgb, w).div(mean), on), slope: vec2(k.a, k.g).mul(2).sub(1).mul(on) }; };
   ready.catch((e) => console.error(`the ${name} scan did not load: ${e && e.message}`));
-  const it = { at, ready, users: 1, dispose() { if (--it.users) return; have.delete(name); c.dispose(); n.dispose(); } }; have.set(name, it); return it;
+  const it = { at, ready, pics: [c, n], users: 1, dispose() { if (--it.users) return; have.delete(name); c.dispose(); n.dispose(); } }; have.set(name, it); return it;
 }

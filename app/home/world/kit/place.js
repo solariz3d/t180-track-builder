@@ -1,6 +1,6 @@
 // app/home/world/kit/place.js: SHAPES FROM BLENDER, NEAR AND FAR. A .glb holds shapes only; each part's material name says which surface it wears.
 //
-//   readShapes(buffer)  -> { <node name>: part }, part: { name, prims: [{ geometry, surface }], tris, box }. A node "x_far" is the cheap version of "x"
+//   readShapes(buffer, label, rest)  -> { <node name>: part }, part: { name, prims: [{ geometry, surface }], tris, box }. A node "x_far" is the cheap version of "x"
 //   geo(geometry, { box, base })   makes a geometry made in code fit the surfaces: uv in metres (box: laid on from six sides), color masks
 //   partOf(name, [{ geometry, surface }])   a part made in code
 //   makeOne(part, dress)            a plain group of meshes, dress(surface name) giving each its material
@@ -46,14 +46,15 @@ function plain(src) { const g = new THREE.BufferGeometry(); if (src.index) g.set
   for (const [k, a] of Object.entries(src.attributes)) { if (k === 'color' && !a.isInterleavedBufferAttribute) { g.setAttribute(k, a.clone()); continue; } const n = a.itemSize, f = new Float32Array(a.count * n); for (let i = 0; i < a.count; i++) for (let c = 0; c < n; c++) f[i * n + c] = a.getComponent(i, c); g.setAttribute(k, new THREE.BufferAttribute(f, n)); }
   return g; }
 
-export async function readShapes(buffer, label = 'a .glb') {
+// rest: awaited before each mesh and before a node's meshes are put together, so that a large file is not unpacked in one frame
+export async function readShapes(buffer, label = 'a .glb', rest = async () => {}) {
   const gltf = await new GLTFLoader().parseAsync(buffer, ''), out = {}; gltf.scene.updateMatrixWorld(true);
-  for (const node of gltf.scene.children) { const by = new Map();
-    node.traverse((o) => { if (!o.isMesh) return; const g = plain(o.geometry).applyMatrix4(o.matrixWorld), s = o.material.name.split('.')[0]; if (o.material.map) throw new Error(`kit: ${label} carries a picture; pictures are files of their own`);
+  for (const node of gltf.scene.children) { const by = new Map(), meshes = []; node.traverse((o) => { if (o.isMesh) meshes.push(o); });
+    for (const o of meshes) { await rest(); const g = plain(o.geometry).applyMatrix4(o.matrixWorld), s = o.material.name.split('.')[0]; if (o.material.map) throw new Error(`kit: ${label} carries a picture; pictures are files of their own`);
       for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
       const u = g.attributes.uv; if (u) for (let i = 0; i < u.count; i++) u.setY(i, 1 - u.getY(i));   // the file counts v downward; metres count up
-      geo(g); if (!by.has(s)) by.set(s, []); by.get(s).push(g); });
-    if (by.size) out[node.name] = partOf(node.name, [...by].map(([surface, gs]) => { const geometry = gs.length > 1 ? mergeGeometries(gs) : gs[0]; if (!geometry) throw new Error(`kit: ${label}: ${node.name}'s ${surface} parts do not merge`); return { geometry, surface }; })); }
+      geo(g); if (!by.has(s)) by.set(s, []); by.get(s).push(g); }
+    await rest(); if (by.size) out[node.name] = partOf(node.name, [...by].map(([surface, gs]) => { const geometry = gs.length > 1 ? mergeGeometries(gs) : gs[0]; if (!geometry) throw new Error(`kit: ${label}: ${node.name}'s ${surface} parts do not merge`); return { geometry, surface }; })); }
   if (!Object.keys(out).length) throw new Error(`kit: ${label} holds no shapes`);
   return out;
 }

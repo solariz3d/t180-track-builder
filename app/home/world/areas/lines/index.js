@@ -9,7 +9,8 @@ import { LINES, SUBSTATION } from '../links.js';
 import { AREAS, polar, toWorld } from '../plan.js';
 import { YARD_LINE } from '../nuclear/layout.js';
 import { LIVE, EARTH, hooks, wires } from './wires.js';
-import { route } from './route.js';
+import { finding, seatY } from './route.js';
+import { pace } from '../aqueduct/mesh.js';
 
 export const CORNER = 14;     // deg: a line that turns more than this at a pylon pulls it over, so the stouter kind stands there
 const STRING = 3.5;           // m: a bend pylon's string, laid along the wire
@@ -99,19 +100,20 @@ export async function buildLines({ ctx, kit, before = {} }) {
   const { THREE, TSL, light, land } = ctx, group = new THREE.Group(), owned = [];
   const P = await kit.load('lines/pylons.glb'), Y = await kit.load('lines/yard.glb'), chain = meshMaterial(ctx), red = kit.glow([1, 0.03, 0.01], { power: 3 }), warm = kit.glow([1, 0.72, 0.42], { power: 9 }), panes = windowMaterial(ctx), dress = (o) => special({ ...ctx, kit }, o, { lamp: warm, mesh: chain, glass: panes }); owned.push(chain, panes);
   await ctx.breathe();
-  const all = LINES.map((l) => { const r = route(l, land), b = before[l.name] || []; return { name: l.name, spots: [...b, ...r.spots], sags: [...b.map(() => 0.02), ...r.sags] }; }), light1 = [], stout = [], lamps = [], spans = [];
+  const all = []; const rest = pace(ctx.breathe, 2); for (const l of LINES) { const way = finding(l, land); let r = way.next(); while (!r.done) { await rest(); r = way.next(); } r = r.value; const b = before[l.name] || []; all.push({ name: l.name, spots: [...b, ...r.spots], sags: [...b.map(() => 0.02), ...r.sags] }); await ctx.breathe(); }   // a line at a time: finding the ground for its pylons takes a while
+  const light1 = [], stout = [], lamps = [], spans = [];
   for (const { spots, sags } of all) { const bend = spots.map((s, i) => Math.abs(s.turn || 0) > CORNER || !i || i === spots.length - 1); spots.forEach((s, i) => { (bend[i] ? stout : light1).push(s); if (i % 2 === 0) lamps.push(s); });
     for (let i = 1; i < spots.length; i++) for (const [pts, d] of [[LIVE, 0.075], [EARTH, 0.03]]) { const live = pts === LIVE, a = hooks(spots[i - 1], pts, live && bend[i - 1] ? STRING : 0), b = hooks(spots[i], pts, live && bend[i] ? -STRING : 0); a.forEach((q, k) => spans.push({ a: q, b: b[k], d, sag: sags[i - 1] })); } }
   // the arms a mid grey: pale ones are the colour of the far rock in haze, and only the legs were left of a pylon seen from the hub
   // each on its own feet: the ground's height at the lowest of the four, so none floats on a slope
-  const seat = (s) => ({ x: s.x, z: s.z, yaw: s.yaw, y: Math.min(...[[-7, -4], [7, -4], [7, 4], [-7, 4]].map(([a, b]) => land.at(s.x + a * Math.cos(s.yaw) + b * Math.sin(s.yaw), s.z - a * Math.sin(s.yaw) + b * Math.cos(s.yaw)))) });
+  const seat = (s) => ({ x: s.x, z: s.z, yaw: s.yaw, y: seatY(s, land) });
   for (const [list, n] of [[light1, 'pylon'], [stout, 'pylon_corner']]) if (list.length) group.add(kit.many(P[n], list.map(seat), { far: P[`${n}_far`], farAt: 420, tile: 700, wear: { ...WEAR, steel: { rust: 0.3, wear: 0.25, metal: 0.05 }, painted: { ...WEAR.painted, tint: [0.42, 0.43, 0.44], rust: 0 } } }));
 
   // the substation
   const S = SUBSTATION, h = Math.PI / 2 - S.heading * Math.PI / 180, c = Math.cos(h), s = Math.sin(h), W = ([x, y, z]) => [S.x + x * c + z * s, S.y + y, S.z - x * s + z * c], put = (l) => l.map((p) => { const [x, y, z] = W([p.x, 0, p.z]); return { x, y, z, yaw: h + (p.yaw || 0) }; });
   const yard = yardPlaces(), sh = kit.shadow({ center: [S.x, S.y, S.z], radius: 95, size: 1024, lamps: yard.lamp.map((l) => { const [x, y, z] = W([l.x, 8.6, l.z + (l.z > 0 ? -2 : 2)]); return { at: [x, y, z], power: 5, reach: 34 }; }) });
   yard.fence = boxFence(S.w - 6, S.d - 6);
-  for (const n of ['gantry', 'breaker', 'post', 'transformer', 'house', 'lamp', 'fence']) group.add(dress(kit.many(Y[n], put(yard[n]), { far: Y[`${n}_far`], farAt: n === 'post' || n === 'fence' ? 130 : 260, tile: 200, shadow: sh, wear: WEAR })));
+  for (const n of ['gantry', 'breaker', 'post', 'transformer', 'house', 'lamp', 'fence']) { await rest(); group.add(dress(kit.many(Y[n], put(yard[n]), { far: Y[`${n}_far`], farAt: n === 'post' || n === 'fence' ? 130 : 260, tile: 200, shadow: sh, wear: WEAR }))); }
   for (const q of [...yard.bars, ...yard.leads]) spans.push({ ...q, a: W(q.a), b: W(q.b) });
   // each line's last pylon comes down to a bay of its own
   const near = (sp) => { const e = [sp[0], sp[sp.length - 1]].sort((a, b) => Math.hypot(a.x - S.x, a.z - S.z) - Math.hypot(b.x - S.x, b.z - S.z))[0]; return Math.hypot(e.x - S.x, e.z - S.z) < 140 ? e : null; };
@@ -120,7 +122,7 @@ export async function buildLines({ ctx, kit, before = {} }) {
   const heightAt = (x, z) => land.at(x, z);
   // rock stands close behind the yard: what is laid on the ground stops at its foot, it does not climb
   const level = (x, z) => { const y = land.at(x, z); return y > S.y + 1.3 || y < S.y - 1.5 ? S.y - 4 : y; };
-  group.add(kit.apron('gravel', { x: S.x, z: S.z, r: 88, heightAt: level, cell: 2.5, dust: 0.1, colour: [0.36, 0.285, 0.225] }), sh.ground(level, kit.light, { step: 2.5 }), sh.pools(level, kit.light, { step: 2.5 }));
+  await rest(); group.add(kit.apron('gravel', { x: S.x, z: S.z, r: 88, heightAt: level, cell: 2.5, dust: 0.1, colour: [0.36, 0.285, 0.225] }), sh.ground(level, kit.light, { step: 2.5 }), sh.pools(level, kit.light, { step: 2.5 }));
 
   // the hub's vents, a little off its side of the line's end, and the small house where the cable goes under
   { const [vx, vz] = polar(-50, 172), [hx, hz] = polar(-39.5, 158), y = land.at(vx, vz), v = kit.shadow({ center: [vx, y, vz], radius: 62, size: 1024 });

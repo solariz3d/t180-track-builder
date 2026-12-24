@@ -11,7 +11,8 @@
 //                            the share of the sun that gets past the rock, light.U the uniforms (toSun, sunCol, oSun, night, ...)
 //           water(opts)      a node material for a sheet of still or slow water that mirrors this sky: { colour, ripple, clear }
 //           sun()            { dir: Vector3 toward the sun, el: degrees, night: 0 to 1 }, now
-//           breathe()        await it inside any loop that runs longer than about 4 ms: it hands the frame back
+//           breathe()        await it inside any loop that runs longer than about 1 ms: it hands the frame back. The hub is already being walked in, and one
+//                            frame of a fast screen is 3 to 4 ms in all (some areas still ask only every 4 to 5 ms: too seldom)
 //           alive()          false once the hub is closed: stop
 //           others           what the areas before this one returned, by name
 //   place   the area's row in plan.js, whole
@@ -68,24 +69,26 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
     if (obj.traverse) obj.traverse((o) => { if (o.isLOD) { put.push([o, 'autoUpdate', o.autoUpdate]); o.autoUpdate = false; } if (!o.visible) { put.push([o, 'visible', false]); o.visible = true; } });
     try { await compile(obj); } finally { for (const [o, k, was] of put) o[k] = was; } };
 
+  // each step runs whole, so each begins in a frame of its own (breathe): the end of one and the start of the next were one long frame
   const one = async (name) => {
     const place = plan[name]; if (!place) throw new Error(`no such place in the plan`);
-    const mod = await modules[name](); if (closed) return;
+    const mod = await modules[name](); await ctx.breathe(); if (closed) return;
     if (typeof mod.build !== 'function') throw new Error('its index.js exports no build()');
     const r = await mod.build(ctx, place, kit);
     if (!r || !r.group || !r.group.isObject3D) throw new Error('build() returned no group');
-    if (closed) { if (r.dispose) r.dispose(); return; }
+    const shut = () => { if (closed && r.dispose) r.dispose(); return closed; };   // asked after every wait: the hub was closed meanwhile, and the area is freed
+    await ctx.breathe(); if (shut()) return;
     const rec = { name, place, r, side: null, near: null, asked: false, swap: r.swap || place.swap };
     const g = r.group; g.name = g.name || `area-${name}`; g.position.set(place.x, place.y, place.z); g.rotation.set(0, yawOf(place), 0); g.updateMatrixWorld(true);
-    if (kit && kit.ready) await kit.ready();   // standing where it belongs: its pictures in and its shadows drawn, before anything of it is seen
+    if (kit && kit.ready) { await kit.ready(); if (shut()) return; }   // standing where it belongs: its pictures in and its shadows drawn, before anything of it is seen
     try {
       await ready(rec, g);
       if (r.far) { g.add(r.far); await ready(rec, r.far); rec.side = 'far'; }
       if (r.near && typeof r.near !== 'function') { g.add(r.near); await ready(rec, r.near); rec.near = r.near; r.near.visible = !r.far; rec.side = r.far ? 'far' : 'near'; }
     } catch (e) { if (r.dispose) r.dispose(); throw e; }
-    if (closed) { if (r.dispose) r.dispose(); return; }
-    if (r.setSun) r.setSun(ctx.sun());
-    if (onArea) { await onArea(rec); if (closed) { if (r.dispose) r.dispose(); return; } }
+    await ctx.breathe(); if (shut()) return;
+    if (onArea) { await onArea(rec); if (shut()) return; await ctx.breathe(); if (shut()) return; }
+    if (r.setSun) { r.setSun(ctx.sun()); await ctx.breathe(); if (shut()) return; }   // last, so that the clock hardly moves between this and its place in the list setSun goes by
     parent.add(g); areas[name] = rec; if (ctx.others) ctx.others[name] = r; settle(rec, g);
   };
   const settle = (rec, o) => { if (!rec.r.tick) freeze(o); else if (moves[rec.name]) freezeBut(o, moves[rec.name]); };
@@ -93,7 +96,7 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   const askNear = (rec) => { rec.asked = true;
     const p = (async () => { try { const n = await rec.r.near(); if (closed || !n) return;
         n.removeFromParent(); n.parent = rec.r.group;   // it knows its place, but the group does not hold it yet: a frame drawn while it compiles would build the rest of it at once
-        await ready(rec, n); if (closed) return; n.visible = false; rec.r.group.add(n); rec.near = n; if (rec.r.setSun) rec.r.setSun(ctx.sun());
+        await ready(rec, n); await ctx.breathe(); if (closed) return; n.visible = false; rec.r.group.add(n); rec.near = n; if (rec.r.setSun) rec.r.setSun(ctx.sun());
         if (rec.r.tick) settle(rec, n); else stand(n); }   // under a frozen area it stands with it; in one that ticks it is frozen by the same rule as the rest
       catch (e) { fail(`${rec.name} (near)`, e); } finally { pending.delete(p); } })();
     pending.add(p); };

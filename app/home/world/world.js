@@ -72,6 +72,7 @@ export const NEAR = 2;              // cars either side of the chosen one read b
 // SMALL_SIDE a side by the native read (world.rs shrink_dds), and the full one streams in when the car is chosen or within SHARP of the chosen one.
 export const SHARP = 1;             // cars either side of the chosen one that wear their full pictures (after the first frame; the chosen one always)
 export const SMALL_SIDE = 1024;     // px, the small copy's longest side (4096 x 4096 x 32-bit: 67.1 MB -> 4.2 MB)
+const PIECE = 2 * 1024 * 1024;      // bytes of a big car file asked for at once (wholeFile), so no one answer holds the page's thread long
 export const WALK_NEAR = 16;       // m: a car he walks up to has its full pictures made ready from here, the nearest two at most
 const SMALL = '\u0001small';        // a small set's skin id in the cache (carcache.js keys a skin by its id; this byte is in no folder name)
 const DRAWN_WHOLE = 2;        // frames the world draws once its load is whole before the intro may let go (W.drawnWhole)
@@ -242,8 +243,27 @@ class T180World extends HTMLElement {
     worker.onerror = (e) => { const err = new Error(`the world's worker failed: ${e.message || 'no message'}`); for (const a of asks.values()) a.rej(err); asks.clear(); };
     this._cleanup.push(() => worker.terminate());
     const parse = (kind, buf) => new Promise((res, rej) => { const id = ++askId; asks.set(id, { res, rej }); worker.postMessage({ id, kind, bytes: buf, bc }, [buf]); });
+    // a big file, asked for a piece at a time, each after the one before has come (world.rs read_piece: 8 fixed bytes, the file's whole length, the
+    // piece's bytes). An answer that does not begin with those 8 is the whole file, from a reader that knows no pieces
+    const PIECE_MAGIC = [0, 0x54, 0x31, 0x38, 0x30, 0x70, 0x63, 0];   // "\0T180pc\0", as world.rs has it
+    const wholeFile = async (path) => {
+      const bad = (why) => new Error(`${path.split(/[\\/]/).pop()} did not come whole: ${why}`);
+      let out = null, at = 0;
+      do {
+        const answer = await this.invoke('world_read', { path, from: at, len: PIECE }), b = new Uint8Array(answer), isPiece = PIECE_MAGIC.every((v, i) => b[i] === v);
+        if (!isPiece && !out) return answer;
+        if (!isPiece || b.length < 16) throw bad(`the answer at byte ${at} is not a piece`);
+        const total = Number(new DataView(b.buffer, 8, 8).getBigUint64(0, true)), n = b.length - 16;
+        if (!out) out = new Uint8Array(total);
+        if (total !== out.length) throw bad(`its length went from ${out.length} to ${total} bytes while it was read`);
+        if (n === 0 && at < total) throw bad(`an empty piece at byte ${at} of ${total}`);
+        if (at + n > total) throw bad(`${at + n} bytes came of ${total}`);
+        out.set(b.subarray(16), at); at += n;
+      } while (at < out.length);
+      return out.buffer;
+    };
     const skinTex = async (path, srgb, small) => {
-      const buf = await this.invoke('world_read', small ? { path, maxSide: SMALL_SIDE } : { path }), b = new Uint8Array(buf);
+      const buf = await (small ? this.invoke('world_read', { path, maxSide: SMALL_SIDE }) : wholeFile(path)), b = new Uint8Array(buf);
       if (this._record) this._record.event('file', 0, b.length / 1e6);
       return isDds(b) ? texFromPlan((await parse('tex', buf)).plan, srgb, count) : texFromImage(b, srgb, count);
     };
@@ -251,7 +271,7 @@ class T180World extends HTMLElement {
       read: async (kind, id, skin) => {
         if (kind === 'model') {
           const listing = await this.invoke('world_car', { path: carDir(id) }); files.set(id, listing);
-          const buf = await this.invoke('world_read', { path: listing.kn5 });
+          const buf = await wholeFile(listing.kn5);
           return buildModel((await parse('car', buf)).car);
         }
         const small = skin.endsWith(SMALL), skinId = small ? skin.slice(0, -SMALL.length) : skin;

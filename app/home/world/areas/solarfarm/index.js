@@ -15,6 +15,7 @@ import { makeRoadside } from './roadside.js';
 import { makeGround } from './ground.js';
 import { makeThings } from './things.js';
 import { makeFar, sideOf } from './far.js';
+import { pace } from '../aqueduct/mesh.js';
 import { freeze, thaw } from '../../still.js';
 
 export async function build(outer, place, kit) {
@@ -35,7 +36,7 @@ export async function build(outer, place, kit) {
   const stuff = await makeStuff({ ctx, kit }), rows = await makeRows({ ctx, stuff, shapes: tracker, lamps: S.gate.lampsOn, covers }); await ctx.breathe(); if (!ctx.alive()) { rows.dispose(); stuff.dispose(); return { group }; }
   const ground = makeGround({ ctx, kit, stuff }); await ctx.breathe(); const things = await makeThings({ ctx, kit, stuff, rows, S, shapes: { canopy, hut, yard, bits, tank } });
   const roadside = makeRoadside({ ctx, rows, shadow: S.road }), near = new THREE.Group(); near.name = 'solarfarm-near'; near.add(things.group, ground.drifts); group.add(rows.group, roadside.group, ground.group, near); await ctx.breathe();
-  const far = makeFar({ ctx, kit, rows, S, shapes: { canopy, hut, yard, tank }, glows: things.glows, drifts: ground.driftsFar });
+  const far = await makeFar({ rest: pace(ctx.breathe, 2), ctx, kit, rows, S, shapes: { canopy, hut, yard, tank }, glows: things.glows, drifts: ground.driftsFar });
 
   // the kit's shadows on the land, in the world's metres
   const level = () => place.y + 0.005, foot = (q, w, d, yaw = 0) => { const [x, z] = toWorld(place, q.x, q.z); return { x, z, w, d, yaw: yaw + yawOf(place) }; }, L = kit.light, H = (x, z) => Math.min(level(), ctx.land.at(x, z) + 0.03);

@@ -3,9 +3,9 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs'), path = require('path');
-const P = require('../home/world/areas/plan.js'), L = require('../home/world/outside/land.js'), C = require('../home/world/areas/dam/channels.js'), F = require('../home/world/areas/farms/lines.js');
-const file = fs.readFileSync(path.join(__dirname, '../home/world/outside/land.bin')), land = L.parseLand(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
+const path = require('path');
+const P = require('../home/world/areas/plan.js'), C = require('../home/world/areas/dam/channels.js'), F = require('../home/world/areas/farms/lines.js');
+const land = require('./landfile.js').openedLand();
 const own = (p) => (x, z) => land.at(...P.toWorld(p, x, z)) - p.y, dam = P.AREAS.dam, farms = P.AREAS.farms, T = farms.terraces;
 
 test('the high channels fall all the way, clear of the ground, and end over the top step', () => {

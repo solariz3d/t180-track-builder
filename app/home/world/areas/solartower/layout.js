@@ -6,10 +6,12 @@
 //   BLOCK    the power block's pieces: { name: { x, z, yaw, w, d } }, all inside R_BLOCK
 //   GATE, fence(), GATE_LAMPS   the opening in the fence, the fence's bays, and the two lamps there
 //   LAMPS    the yard's lamps; headOf(lamp) where its light hangs
-//   mirrors()   [[x, z, yaw], ...]   every mirror's post; yaw turns its box away from the tower
+//   mirrors(ground)   [[x, z, yaw], ...]   every mirror's post; yaw turns its box away from the tower. ground(x, z): the land's height here, in the own frame; without it all of it is level
+//   firm(ground, x, z, r)   whether the land lies level there, r metres round; nothing of the field stands or lies where it does not: a river's valley, a road's bank, a ditch
+//   reaches(ground, r0, r1, n)   how far out from r0 toward r1 a sheet can lie on firm land, at each of n bearings
 //   normalOf(x, z, toSun, out)   the way a mirror at x, z must face to throw that sun at the receiver
 export const R_BLOCK = 140, R_IN = 156, R_OUT = 1405, FENCE = 1446;
-export const MIRROR = { w: 10.3, h: 11.23, pivot: 6, reach: 7.7 };       // reach: half its diagonal, the circle it can sweep
+export const MIRROR = { w: 10.3, h: 11.23, pivot: 6, reach: 7.7, foot: 12.3 };       // reach: half its diagonal, the circle it can sweep; foot: how far the stones dug up for it lie
 export const TOWER = { r: 8.4, bottom: 160.5, top: 188.5, h: 197 };      // the receiver's radius and its two ends; the tower's top
 export const STOW = 1.5;                                                 // degrees: with the sun lower than this the mirrors lie face up
 const D = Math.PI / 180;
@@ -43,9 +45,21 @@ export function toWay(x, z) {
   return d;
 }
 
+export const SINK = 0.25;   // m: how far the land may stand off the graded floor and still be called level
+export const firm = (ground, x, z, r = 0) => { if (!(Math.abs(ground(x, z)) <= SINK)) return false; for (let i = 0; r && i < 8; i++) if (!(Math.abs(ground(x + r * Math.cos(i * Math.PI / 4), z + r * Math.sin(i * Math.PI / 4))) <= SINK)) return false; return true; };
+// straight out from the tower to the first soft ground, then drawn in until the straight edge from each bearing to the next is firm too
+export function reaches(ground, r0, r1, n) {
+  const at = (i) => [Math.cos(i / n * 2 * Math.PI), Math.sin(i / n * 2 * Math.PI)], out = Array.from({ length: n }, (_, i) => { const [c, s] = at(i); let r = r0; while (r < r1 && firm(ground, Math.min(r1, r + 4) * c, Math.min(r1, r + 4) * s)) r = Math.min(r1, r + 4); return r; });
+  for (let again = true; again;) { again = false; for (let i = 0; i < n; i++) { const j = (i + 1) % n, [a, b] = at(i), [c, d] = at(j); if (out[i] <= r0 && out[j] <= r0) continue;
+    for (let k = 1; k < 16; k++) { const t = k / 16, u = out[i] * (1 - t), v = out[j] * t; if (firm(ground, a * u + c * v, b * u + d * v)) continue; out[i] = Math.max(r0, out[i] - 2); out[j] = Math.max(r0, out[j] - 2); again = true; break; } } }
+  return out;
+}
+
 // Rings of mirrors, each a half step round from the last, so every mirror looks between two in front of it. Inside a zone every ring has the same count, so
 // the mirrors also stand in straight rays; when the gap between neighbours has grown by half, the next zone starts again closer.
-export function mirrors() {
+export function mirrors(ground = () => 0) { const all = rings(ground); for (;;) { const s = all.next(); if (s.done) return s.value; } }
+// the same as steps to be run one by one, a ring each: the land is asked for tens of thousands of heights, and the hub is drawing meanwhile
+export function* rings(ground = () => 0) {
   const out = []; let r = R_IN + MIRROR.reach, tight = 16.6;
   while (r < R_OUT) {
     const n = Math.floor(2 * Math.PI * r / tight), r0 = r; let k = 0;
@@ -53,8 +67,9 @@ export function mirrors() {
       for (let i = 0; i < n; i++) { const a = (i + (k % 2) / 2) / n * 2 * Math.PI, x = r * Math.cos(a), z = r * Math.sin(a);
         if (toWay(x, z) < MIRROR.reach + 0.4) continue;
         if (r > 1180 && Math.sin(a * 5 + 1) + Math.sin(a * 11) > 2.3 - (r - 1180) / 300) continue;     // the outermost rows are left out where they would earn least
+        if (!firm(ground, x, z, MIRROR.foot)) continue;
         out.push([x, z, Math.PI / 2 - a]); }
-      r += 17.2 + 15.5 * ((r - R_IN) / (R_OUT - R_IN)) ** 0.8; }
+      yield; r += 17.2 + 15.5 * ((r - R_IN) / (R_OUT - R_IN)) ** 0.8; }
     if (r === r0) throw new Error('solar tower: a zone with no ring'); r += 4;
   }
   return out;

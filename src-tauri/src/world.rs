@@ -10,6 +10,8 @@
 //                       refused with an Err string that says why. Off the page's thread: a car's kn5 is up to about 110 MB (D, 2026-12-09).
 //                       L361 turbine: also the car's extension\car_coordinates.lua (its turbines, exhausts and flame; themes/turbine.js reads it).
 //   world_read(path, maxSide) -> as above, a DDS then made at most maxSide a side before it crosses (shrink_dds, L321: a car not chosen wears it).
+//   world_read(path, from, len) -> one PIECE of that file, under the same checks: PIECE_MAGIC, the file's whole length (u64, little-endian), then its
+//                       bytes from `from`, at most `len` of them (read_piece). The page takes a big file this way, so no one answer holds its thread long.
 //
 // The AC folder is home_scan's (ac.rs root_or_find); with none known, every path is refused.
 
@@ -17,6 +19,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const READ_MAX_BYTES: u64 = 512 * 1024 * 1024;
+/// The most bytes of a file one piece may ask for.
+pub const PIECE_MAX_BYTES: u64 = 16 * 1024 * 1024;
+/// What a piece begins with, so the page can tell it from a whole file: no dds, png, jpg, kn5 or lua file starts with these bytes (world.js has the same).
+const PIECE_MAGIC: &[u8; 8] = b"\0T180pc\0";
 const PICTURE_EXT: &[&str] = &["dds", "png", "jpg", "jpeg"];
 
 #[derive(serde::Serialize, Debug, PartialEq)]
@@ -170,11 +176,33 @@ pub fn shrink_dds(b: Vec<u8>, max_side: u32) -> Vec<u8> {
     [out_head, data].concat()
 }
 
+/// One piece of a file `readable` has passed: PIECE_MAGIC, the file's whole length, then its bytes from `from`, at most `len`, cut at the file's end.
+/// Only that range is read. `from` at the very end gives a piece with no bytes (an empty file's only one); past it is refused.
+fn read_piece(p: &Path, from: u64, len: u64) -> Result<Vec<u8>, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    if len == 0 || len > PIECE_MAX_BYTES { return Err(format!("refused: a piece of {len} bytes of {} (a piece is 1 to {PIECE_MAX_BYTES} bytes)", p.display())); }
+    let why = |e: std::io::Error| format!("{}: {e}", p.display());
+    let mut f = fs::File::open(p).map_err(why)?;
+    let total = f.metadata().map_err(why)?.len();
+    if from > total { return Err(format!("refused: a piece from byte {from} is past the end of {} ({total} bytes)", p.display())); }
+    let n = len.min(total - from) as usize;   // at most PIECE_MAX_BYTES
+    let mut out = Vec::with_capacity(16 + n);
+    out.extend_from_slice(PIECE_MAGIC); out.extend_from_slice(&total.to_le_bytes()); out.resize(16 + n, 0);
+    f.seek(SeekFrom::Start(from)).map_err(why)?;
+    f.read_exact(&mut out[16..]).map_err(why)?;
+    Ok(out)
+}
+
 #[tauri::command]
-pub async fn world_read(app: tauri::AppHandle, path: String, max_side: Option<u32>) -> Result<tauri::ipc::Response, String> {
+pub async fn world_read(app: tauri::AppHandle, path: String, max_side: Option<u32>, from: Option<u64>, len: Option<u64>) -> Result<tauri::ipc::Response, String> {
     let root = ac_root(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let p = readable(&root, Path::new(&path))?;
+        if let Some(from) = from {
+            if max_side.is_some() { return Err(format!("refused: {} is asked for both in pieces and made smaller (a smaller picture comes whole)", p.display())); }
+            let len = len.ok_or_else(|| format!("refused: a piece of {} needs a length", p.display()))?;
+            return read_piece(&p, from, len).map(tauri::ipc::Response::new);
+        }
         fs::read(&p).map(|b| match max_side { Some(m) => shrink_dds(b, m), None => b }).map(tauri::ipc::Response::new).map_err(|e| format!("{}: {e}", p.display()))
     }).await.map_err(|e| format!("the read stopped: {e}"))?
 }
@@ -374,6 +402,26 @@ mod tests {
         let out = shrink_dds(b, 2);
         assert_eq!((le(&out, 16), le(&out, 12), out.len()), (2, 1, 128 + 2 * 3));
         assert_eq!(&out[128..], &[15, 50, 50, 55, 50, 50], "x 0..4 mean 15 and 4..8 mean 55; y 0 and 1 mean 50");
+    }
+
+    #[test]
+    fn a_file_read_in_pieces_and_joined_is_the_file_and_a_piece_outside_it_is_refused() {
+        let d = tmp("pieces"); let p = d.join("body.dds");
+        let bytes: Vec<u8> = (0..1000u32).map(|i| (i * 7 % 251) as u8).collect(); put(&p, &bytes);
+        let (mut got, mut sizes) = (Vec::new(), Vec::new());
+        while got.len() < bytes.len() {
+            let b = read_piece(&p, got.len() as u64, 300).unwrap();
+            assert_eq!(&b[..8], &PIECE_MAGIC[..]); assert_eq!(&b[8..16], &1000u64.to_le_bytes()[..], "the whole file's length, in every piece");
+            assert!(b.len() > 16, "a piece before the end has bytes");
+            sizes.push(b.len() - 16); got.extend_from_slice(&b[16..]);
+        }
+        assert_eq!(got, bytes); assert_eq!(sizes, vec![300, 300, 300, 100], "the last piece is cut at the file's end");
+        assert_eq!(read_piece(&p, 1000, 300).unwrap().len(), 16, "at the very end: no bytes");
+        for (from, len) in [(1001, 300), (0, 0), (0, PIECE_MAX_BYTES + 1)] {
+            let e = read_piece(&p, from, len).unwrap_err();
+            assert!(e.starts_with("refused:"), "from {from}, len {len} gave {e}");
+        }
+        let _ = fs::remove_dir_all(&d);
     }
 
     fn walk(d: &Path) -> Vec<(String, Vec<u8>)> {

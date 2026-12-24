@@ -21,10 +21,11 @@ const TURNS = [[96, -452, 53, 1.3], [-14, -446, 57, 1.15], [-128, -462, 58, 1.4]
 // scans: { clay, concrete, asphalt } the kit's pictures over their own mean (kit/surface.js grainOf); without them the ground is plain
 export function buildGround(ctx, place = null, scans = {}) {
   const { THREE, TSL } = ctx, { Fn, If, Loop, vec2, vec3, vec4, float, int, uint, mix, smoothstep, fract, floor, abs, max, min, dot, sign, exp, length, normalize, select, step, dFdx, dFdy, fwidth, uv, hash, mx_noise_float, positionWorld: P } = TSL, L = ctx.light, group = new THREE.Group(); let tris = 0;
-  const ribbon = (p, w, y, mat, name, order) => { const pos = [], t = [], ix = []; let s = 0; p.forEach((c, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; if (i) s += Math.hypot(c[0] - p[i - 1][0], c[1] - p[i - 1][1]);
-      for (const e of [-1, 1]) { pos.push(c[0] + nx * e * w / 2, y, c[1] + nz * e * w / 2); t.push(s, e * w / 2); } if (i) { const k = 2 * i; ix.push(k - 2, k - 1, k, k - 1, k + 1, k); } });
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(t, 2)); g.setIndex(ix); tris += ix.length / 3;
-    const m = new THREE.Mesh(g, mat); m.name = name; m.renderOrder = order; group.add(m); return m; };
+  // ribbons of one material and one order are one piece, but for those told apart by `own`: laid() makes them, once all are down
+  const lots = new Map(), laid = () => { for (const { pos, t, ix, mat, name, order } of lots.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(t, 2)); g.setIndex(ix); tris += ix.length / 3;
+    const m = new THREE.Mesh(g, mat); m.name = name; m.renderOrder = order; group.add(m); } };
+  const ribbon = (p, w, y, mat, name, order, own = '') => { const k = `${mat.uuid}|${order}|${own}`; if (!lots.has(k)) lots.set(k, { pos: [], t: [], ix: [], mat, name, order }); const { pos, t, ix } = lots.get(k), first = pos.length / 3; let s = 0; p.forEach((c, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; if (i) s += Math.hypot(c[0] - p[i - 1][0], c[1] - p[i - 1][1]);
+      for (const e of [-1, 1]) { pos.push(c[0] + nx * e * w / 2, y, c[1] + nz * e * w / 2); t.push(s, e * w / 2); } if (i) { const k = first + 2 * i; ix.push(k - 2, k - 1, k, k - 1, k + 1, k); } }); };
   const n = (x, y, k) => mx_noise_float(vec3(x, y, k)), xz = P.xz, clay = mix(vec3(0.67, 0.515, 0.385), vec3(0.76, 0.635, 0.505), n(xz.x.mul(0.03), xz.y.mul(0.03), 2).mul(0.5).add(0.5));
   // 1 between a and b, its edges as wide as a pixel
   const band = (x, a, b) => { const w = fwidth(x).max(0.02); return smoothstep(float(a).sub(w), float(a).add(w), x).mul(smoothstep(float(b).add(w), float(b).sub(w), x)); };
@@ -159,7 +160,7 @@ export function buildGround(ctx, place = null, scans = {}) {
   ribbon([[RUNWAY.x0, RUNWAY.z], [0, RUNWAY.z], [RUNWAY.x1, RUNWAY.z]], RUNWAY.w + 3, 0.09, carved(tarmac, ragged(H + 1.3, 1.5), 6), 'base-runway', 3);
 
   const taxi = carved(() => bays(false), ragged(9.9, 0.6), 5);
-  TAXI.forEach((p) => ribbon(smooth(p, 24), 20, 0.07, taxi, 'base-taxiway', 2));
+  TAXI.forEach((p, i) => ribbon(smooth(p, 24), 20, 0.07, taxi, 'base-taxiway', 2, i));   // each its own: the road crosses one, and which lies on top goes by how near each is
   // the light that falls out through the door left ajar: a fan on the concrete, from the gap (x 37 to 48, z -527) outward
   const ahead = v.add(66), side = abs(u.sub(292.5)), fan = smoothstep(ahead.mul(0.42).add(6.5), ahead.mul(0.2).add(3.5), side).mul(smoothstep(-1.5, 0.5, ahead)).div(ahead.max(0).mul(0.055).add(1)).mul(smoothstep(75, 30, ahead));
   ribbon([[-250, -466], [60, -466], [370, -466]], 136, 0.06, carved(() => ({ ...bays(true), glow: vec3(1, 0.72, 0.42).mul(fan).mul(0.75) }), ragged(67.6, 1.1), 4), 'base-apron', 1);
@@ -172,5 +173,6 @@ export function buildGround(ctx, place = null, scans = {}) {
   for (const s of STRIPS) { const c = Math.cos(s.turn * Math.PI / 180), q = Math.sin(s.turn * Math.PI / 180), at = (a, b) => [s.x + c * a - q * b, s.z + q * a + c * b], h = s.len / 2, k = s.w / 2; ribbon([at(-h, 0), at(0, 0), at(h, 0)], s.w, 0.03, dragged, 'base-strip', 0); for (const b of [-k, k]) ribbon([at(-h, b), at(0, b), at(h, b)], 6, 0.05, black, 'base-strip', 1); for (const a of [-h, h]) for (const b of [-30, -10, 10, 30]) ribbon([at(a, b - 6), at(a, b + 6)], 3.2, 0.05, black, 'base-strip', 1); }
   const pair = smoothstep(0.42, 0.12, abs(av.sub(1.1))), scuff = done(clay.mul(0.8), pair.mul(smoothstep(-0.5, 0.3, big.add(mid.mul(0.4)))).mul(0.5), 3);
   for (const p of SCUFFS) for (const d of [0, 3.4, -5.1]) ribbon(smooth(p.map(([x, z], i) => [x + d * (1 + i % 3), z - d * (i % 2 ? 2 : 0.6)]), 10), 3.4, 0.04, scuff, 'base-scuffs', 0);
+  laid();
   return { group, tris };
 }

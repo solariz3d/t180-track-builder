@@ -1,10 +1,10 @@
 // app/home/world/outside/land.js: THE SHAPE OF THE LAND, 12 km of it round the hub, as a baked height file (land.bin) and the sums that read it. Pure: no
 // GPU and no imports, so node can check the heights; desert.js draws it and tools/hub-land.cjs makes the file (node tools/hub-land.cjs, about a minute).
 //
-//   what is baked   square tiles of TILE_N x TILE_N quads. A tile's points stand 20, 10, 5 or 2.5 m apart: close where the land is steep, near the hub, or
-//                   built on; wide on far high ground. Where a fine tile meets a coarse one its edge follows the coarse one's, so there is no crack.
+//   what is baked   square tiles of TILE_N x TILE_N quads. A tile's points stand 20, 10, 5, 2.5 or 1.25 m apart: close where the land is steep, near the hub, or
+//                   built on (1.25 only where two legs of the mountain road lie close); wide on far high ground. Where a fine tile meets a coarse one its edge follows the coarse one's, so there is no crack.
 //                   Also how much sky each place sees, on a 20 m grid. The sun's shadows are NOT baked: shadowField works them out for any sun
-//   parseLand(buf)  an ArrayBuffer of land.bin -> { at(x, z), normalAt(x, z), floorAt(x, z), tiles, sky, grid() }
+//   parseLand(buf)  an ArrayBuffer of land.bin, opened (landfile.js: on disk it is pressed) -> { at(x, z), normalAt(x, z), floorAt(x, z), tiles, sky, grid() }
 //                   at: the height of the surface as drawn. floorAt: the same, but inside a mouth in the rock the floor of it
 //   meshOf(tile)    one tile's { position, normal, cover } with a skirt; indexFor(k) the triangles for every k-th point (1, 2, 4), shared by all the tiles
 //   shadowField     the height the rock's shadow reaches at every point, for one sun: a thing is lit where it stands above it
@@ -31,11 +31,11 @@ export const BUTTES = [
 ];
 
 // ---- the file ----
-export const HALF = 6400, TILE_N = 128, STEPS = [20, 10, 5, 2.5];   // m: the square the tiles cover; quads along a tile; how far apart a tile's points may stand
-export const H_LO = -40, H_STEP = 0.0075;                           // m: a stored height is H_LO + n * H_STEP, n a 16-bit whole number
+export const HALF = 6400, TILE_N = 128, STEPS = [20, 10, 5, 2.5, 1.25];   // m: the square the tiles cover; quads along a tile; how far apart a tile's points may stand
+export const H_LO = -40, H_STEP = 0.01;                           // m: a stored height is H_LO + n * H_STEP, n a 16-bit whole number
 export const SKY_CELL = 20, SKY_N = 2 * HALF / SKY_CELL + 1;        // the grid of the open sky, a byte a point
 export const COVER = 2;                                            // bytes a point: how pale (a dry lake, a line on rock), how moist
-const MAGIC = 0x324c5448, V = TILE_N + 1, VV = V * V, MIN_TILE = TILE_N * STEPS[STEPS.length - 1], MAP_N = 2 * HALF / MIN_TILE, HEAD = 16, ROW = 16;   // 'HTL2'
+const MAGIC = 0x334c5448, V = TILE_N + 1, VV = V * V, MIN_TILE = TILE_N * STEPS[STEPS.length - 1], MAP_N = 2 * HALF / MIN_TILE, HEAD = 16, ROW = 16;   // 'HTL3': a file of another height step is another kind, and is refused
 
 // tiles: [{ x0, z0, step, heights: Float32Array(VV), cover: Uint8Array(VV * COVER) or null }]; sky: Uint8Array(SKY_N * SKY_N)
 export function packLand(tiles, sky) {

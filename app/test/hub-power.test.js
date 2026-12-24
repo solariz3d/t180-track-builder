@@ -4,8 +4,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path');
-const P = require('../home/world/areas/plan.js'), K = require('../home/world/areas/links.js'), N = require('../home/world/areas/nuclear/layout.js'), G = require('../home/world/areas/nuclear/green.js'), W = require('../home/world/areas/lines/wires.js'), T = require('../home/world/areas/lines/route.js'), LAND = require('../home/world/outside/land.js');
-const file = fs.readFileSync(path.join(__dirname, '../home/world/outside/land.bin')), land = LAND.parseLand(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)), A = P.AREAS.nuclear;
+const P = require('../home/world/areas/plan.js'), K = require('../home/world/areas/links.js'), N = require('../home/world/areas/nuclear/layout.js'), G = require('../home/world/areas/nuclear/green.js'), W = require('../home/world/areas/lines/wires.js'), T = require('../home/world/areas/lines/route.js');
+const land = require('./landfile.js').openedLand(), A = P.AREAS.nuclear;
 
 // what stands on the pad as circles or boxes: [name, x, z, half w, half d]
 const solids = [...N.UNITS.map((x) => ['dome', x, N.DOME.z, N.AUX.w / 2, N.AUX.d / 2]), ...N.UNITS.map((x) => ['hall', x, N.HALL.z, N.HALL.w / 2, N.HALL.d / 2]), ...N.FANS.map((f) => ['fans', f.x, f.z, N.FAN.r, N.FAN.r]), ...N.SPRAY.map((p) => ['spray', p.x, p.z, p.w / 2, p.d / 2]), ...N.CLARIFIERS.map((c) => ['tank', c.x, c.z, 15, 15]), ...Object.entries(N.SITE_SIZE).flatMap(([n, [w, d]]) => N.SITE[n].filter((p) => p.y < 1).map((p) => { const c = Math.abs(Math.cos(p.yaw)), s = Math.abs(Math.sin(p.yaw)); return [n, p.x, p.z, w * c + d * s, w * s + d * c]; }))];

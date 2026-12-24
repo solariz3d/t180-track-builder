@@ -4,6 +4,7 @@
 //   standRows(rows, shape, material, { name, full })   DRAWN AS ONE LIST: one shape, one material, one draw. shape from green.js joined(). A plant thins by its own distance
 //   joinRows(rows, masters, { name })     JOINED BY SURFACE: every copy of every master made into one piece for each material. masters: { <of>: { part, dress(surface) ->
 //                                         a material, or null to leave that part out, at, tile } }. Past `at` metres only, when it has one: see below
+//   joining(rows, masters, { name })      the same work as steps to be run one by one, for a place that comes in while the hub is drawing: the last step holds the piece
 //   nearRows(rows, part, dress, { at, tile })   the copies near to, a square at a time, each its own draws: what stands in where joinRows() leaves off
 //   toneOf(type)                          TSL: a copy's tone, in a material of your own for any of the three
 //   handedOver()                          TSL: the positionNode a material of your own must carry to be joined past a distance (the kit's surfaces have it)
@@ -42,17 +43,19 @@ export function nearRows(rows, part, dress, { at, tile }) {
 }
 
 // a point: position 3, normal 3, uv 2, color 4, aTone 1 to 4, aOwnY 1 (its height in the master, which the dirt from the ground up goes by), aHome 4. All in one buffer
-export function joinRows(rows, masters, { name = 'joined' } = {}) {
+export const whole = (steps) => { for (;;) { const s = steps.next(); if (s.done) return s.value; } };
+export const joinRows = (rows, masters, o) => whole(joining(rows, masters, o));
+export function* joining(rows, masters, { name = 'joined' } = {}) {
   const by = new Map(), root = new THREE.Group(), W = rows.length ? wide(rows) : 1; root.name = name; root.userData.shapes = [];
   for (const [of, own] of Map.groupBy(rows, (r) => r.of)) { const m = masters[of]; if (!m) throw new Error(`kit list: no shape for "${of}"`); const at = m.at || 0;
     const worn = m.part.prims.map((p) => [p, m.dress(p.surface)]).filter(([, mat]) => mat);
     for (const [p, mat] of worn) { if (at && !mat.positionNode) throw new Error(`kit list: ${of}'s ${p.surface} is joined past ${at} m in a material without handedOver(): it would be drawn twice close to`); if (!by.has(mat)) by.set(mat, []); }
-    for (const sq of at ? squares(own, m.tile) : [own]) { const c = middleOf(sq), home = [c.x, c.y, c.z, at ? at - AWAY : 0]; for (const r of sq) { const M = matrix4Of(r); for (const [p, mat] of worn) by.get(mat).push({ g: p.geometry, M, tone: r.tone, home }); } } }
+    for (const sq of at ? squares(own, m.tile) : [own]) { const c = middleOf(sq), home = [c.x, c.y, c.z, at ? at - AWAY : 0]; for (const r of sq) { const M = matrix4Of(r); for (const [p, mat] of worn) by.get(mat).push({ g: p.geometry, M, tone: r.tone, home }); } } yield; }
   for (const [mat, all] of by) { const S = 17 + W, points = all.reduce((s, x) => s + x.g.attributes.position.count, 0), f = new Float32Array(points * S), ix = new Uint32Array(all.reduce((s, x) => s + (x.g.index ? x.g.index.count : x.g.attributes.position.count), 0)); let v = 0, k = 0;
     for (const { g, M, tone, home } of all) { const { position: p, normal: n, uv: u, color: q } = g.attributes, t = Array.isArray(tone) ? tone : [tone]; N3.getNormalMatrix(M);
-      for (let i = 0; i < p.count; i++) { const o = (v + i) * S; V.fromBufferAttribute(p, i); f[o + 12 + W] = V.y; V.applyMatrix4(M).toArray(f, o); V.fromBufferAttribute(n, i).applyMatrix3(N3).normalize().toArray(f, o + 3); f[o + 6] = u.getX(i); f[o + 7] = u.getY(i); f[o + 8] = q.getX(i); f[o + 9] = q.getY(i); f[o + 10] = q.getZ(i); f[o + 11] = q.getW(i); f.set(t, o + 12); f.set(home, o + 13 + W); }
-      const c = g.index ? g.index.count : p.count; for (let i = 0; i < c; i++) ix[k++] = v + (g.index ? g.index.getX(i) : i); v += p.count; }
+      for (let i = 0; i < p.count; i++) { if (i && !(i & 1023)) { yield; N3.getNormalMatrix(M); } const o = (v + i) * S; V.fromBufferAttribute(p, i); f[o + 12 + W] = V.y; V.applyMatrix4(M).toArray(f, o); V.fromBufferAttribute(n, i).applyMatrix3(N3).normalize().toArray(f, o + 3); f[o + 6] = u.getX(i); f[o + 7] = u.getY(i); f[o + 8] = q.getX(i); f[o + 9] = q.getY(i); f[o + 10] = q.getZ(i); f[o + 11] = q.getW(i); f.set(t, o + 12); f.set(home, o + 13 + W); }
+      const c = g.index ? g.index.count : p.count; for (let i = 0; i < c; i++) ix[k++] = v + (g.index ? g.index.getX(i) : i); v += p.count; yield; }
     const data = new THREE.InterleavedBuffer(f, S), g = new THREE.BufferGeometry(); let at = 0; for (const [a, n] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 4], ['aTone', W], ['aOwnY', 1], ['aHome', 4]]) { g.setAttribute(a, new THREE.InterleavedBufferAttribute(data, n, at)); at += n; }
-    g.setIndex(new THREE.BufferAttribute(ix, 1)); g.computeBoundingBox(); g.computeBoundingSphere(); root.userData.shapes.push(g); const m = new THREE.Mesh(g, mat); m.name = `${name}-${mat.name}`; root.add(m); }
+    g.setIndex(new THREE.BufferAttribute(ix, 1)); g.computeBoundingBox(); yield; g.computeBoundingSphere(); root.userData.shapes.push(g); const m = new THREE.Mesh(g, mat); m.name = `${name}-${mat.name}`; root.add(m); yield; }
   return root;
 }

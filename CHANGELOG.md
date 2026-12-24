@@ -7,6 +7,58 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **A bridge throws a shadow,** on the ground and the water by it and through its arches, and it is dim under its deck. Bridges stood on the river as if pasted there: the
+  land's own shadow is kept on a 10 m grid, too coarse for one. `app/home/world/roadside/bridgeshade.js`.
+- **The street lamps' light on the ground is worked out by distance and angle.** It stopped at a level line across the rock, and showed a straight edge half way between two
+  lamps. It now fades with height as it does with distance, and each place is lit by the brighter of its two nearest lamps. `app/home/world/roadside/glow.js`.
+- **Less beside the roads.** No wall holds up a bank of sand that stands by itself, and no edge marker stands in the gutter before a wall. By night the river's white water is
+  no longer the brightest thing in the canyon. `app/home/world/roadside/place.js`, `app/home/world/outside/riverwater.js`.
+- **The hub draws what stands beside its roads.** Rails, kerbs, gutters, walls, netting, bridges, lamps and signs were shapes nobody drew. They now come in once the hub
+  itself is up, a road at a time, so its opening waits for none of it. Everything of one material in a square of 960 m is one mesh near by; far off, a whole material is one or
+  two. After dusk the lamps light the road, what stands by it and the ground beside it, and each has a small glow that shows from the hub. `app/home/world/roadside/index.js`, `app/home/world/outside/desert.js`.
+- **What everything beside the hub's roads is made of.** The rails, walls, gutters, kerbs, bridges, nets and signs had shapes and no surface. Walls are now laid in the
+  canyon's own stone, in level courses under a top that follows the road; gutters are cast in lengths and half full of the road's sand; bridges show their boards, joints
+  and stains; steel is dull zinc that mirrors a soft sky. By night each face takes the street lamps' light by the way it looks, so poles and walls are lit and the outside of
+  a wall below the road stays dark. Five new shaders and the lamps' glass. `app/home/world/roadside/skins.js`.
+
+- **A marble ring over the drive, standing in a fountain.** The drive to the hub had nothing on it to drive toward. A road stood on its edge, 36 m across, now has the drive going
+  through it, with water running down its inside into a round pool, a long pool with jets on each side toward the bridge, and a pool round the hub's foot. The water is held to the
+  ring's road all the way, no drop falls on the drive, and every drop of a pool is one draw that the clock moves. The ring throws its own shadow and stands in the water's mirror
+  without a shadow map or a second picture. Nothing is drawn from it yet. `app/home/world/roadside/ring/`.
+
+- **Green along the hub's drive.** The drive ran over bare sand to its fountain. Date palms, low olive trees, grey shrubs and dry grass now stand in loose clumps on both
+  sides of it, round the fountain's circle, in the round place and round the pool at the hub's foot. They are the farms' own plants. Nothing tall stands before the fountain
+  or the dam as they are seen from the gate, and the drive is open to its end. Nothing is drawn from them yet. `app/home/world/roadside/ring/beds.js`, `round_hub.js`.
+
+- **Stone walls and rock netting on the mountain road.** The road was cut into the rock with nothing to hold the rock back or the road up. A wall now stands under the cut
+  rock, another holds the road's bed where the land drops away, both with drain holes, and netting hangs on the high rock over the tallest walls. Ground is laid behind
+  them, so they join the hill. Nothing is drawn from them yet. `app/home/world/roadside/wall.js`, `net.js`.
+
+- **Rails, kerbs and gutters beside the hub's roads.** The roads lay bare on the land, with nothing where it falls away. A steel rail now stands along every fall over
+  2 m and before the bridges, a pale kerb along the drive and its two circles, and a gutter with grates under the mountain road's cut rock. They follow the roads and the
+  land by themselves. Where a wall stands above the road there is no rail: the wall is the guard. Nothing is drawn from them yet. `app/home/world/roadside/rail.js`, `kerb.js`, `gutter.js`.
+
+- **Street lamps, their light and the signs for the hub's roads.** Lamps 7.6 m high every 36 m, no two burning quite alike. Their light is one sum on the road, the ground beside it and whatever stands there, with no real lamp in it, and one draw holds a small glow for every lamp, so a road can be read by its lamps from far off. Chevron boards round the hairpins, edge markers, and place signs in plain shapes and words of our own, all wearing one picture. Nothing is drawn from them yet. `app/home/world/roadside/lamps.js`, `glow.js`, `signs.js`.
+
+- **Shapes for the bridges on the hub's map.** The drive crosses the river on three arches with a coped parapet; the other five crossings are slabs, on piers that lie with the river and keep out of the middle of the water. Each ends in the bank. The shape of a tunnel is there too, placed nowhere. Nothing is drawn from them yet. `app/home/world/roadside/bridge.js`, `tunnel.js`.
+
+- **The river has its water.** From the dam's sill past the farms and the hub and out by the south-east gap, twelve kilometres. White where its bed is steep, slow and dark in the wide bends, with shallows and damp sand along an uneven edge; the pattern runs at the pace the water would. Nothing wild grows in it. `app/home/world/outside/riverwater.js`.
+
+- **The grandstand is light to draw from afar.** Two thirds of what the hub drew of it from across the map were wheel marks lying flat on its floor. Those now have a light
+  version with the same bends, each row of seats is one long strip, and the rest is one piece a surface: some 19 thousand triangles where 89 thousand stood. Close by
+  nothing changes. `app/home/world/areas/grandstand/far.js`, `floor.js`.
+
+- **The cliff dwellings are light to draw from afar.** The hub drew the whole alcove's rock, every fallen slab and every flower box in full from across the map. Past 480 m
+  from its nearest edge the place is now one piece a surface, some 37 thousand triangles where 197 thousand stood; terraces, homes and walls keep their outline and their
+  own shades. Close by nothing changes. `app/home/world/areas/cliffs/far.js`, `lighter.js`.
+
+- **The hidden airfield is light to draw from afar.** Its rock face was drawn in full from any distance, and every small part of every building was a draw of its own. From
+  beyond its swap the buildings are now one piece a surface and the rock has 5 thousand triangles for 23, and the paint on the lake is a few pieces where it was some forty:
+  about 25 draws where there were 105 to 121. Close by nothing changes. The two shut hangars show their doors from afar, where a dark board behind them used to come through. The two fences and the apron's lamp posts, which used to vanish at the swap, now stay.
+  `app/home/world/areas/base/far.js`, `ground.js`.
+
+- **The frame for what stands beside the hub's roads.** Where rails, walls, nets, lamps, boards, markers and signs go is worked out from each road's line and the land beside it, so it follows when either changes. Nothing is drawn from it yet. Roads themselves gained three joins: a road round in a ring meets its own beginning, the mountain road comes down on to the rim road without a step, and a bridge's road ends at its tar. `app/home/world/roadside/`, `app/home/world/outside/landdraw.js`.
+
 - **The hub writes down how its frames ran.** Small hitches could be felt and nothing said what they were. Each drawn frame is now counted against the step of the screen
   the window is on, and a line goes to `input-late.log` in the app's data folder when the walk ends, the window gains or loses the focus, an idle shot comes or goes, or after
   60 s: how many frames came late, and for the longest ones when they were and what filled them. No car is named, only its place in the ring. The file keeps its cap of 256 KB,
@@ -51,6 +103,30 @@ All notable changes to this project are recorded here. The format follows
 - **A kit for building the land round the hub.** `app/home/world/kit/` gives every area the same start: ten scanned CC0 surfaces at true size in metres with dirt, rust, streaks and dust, shapes made in Blender, a sun shadow per place, lamps after dusk, and cheap far versions, all lit by the desert's own sky and haze. three's GLTFLoader is vendored for it. `node tools/hub-assets.cjs <area>` rebuilds an area's files with one command, and `app/test/hub-assets.test.js` fails on a file with no licence row, a licence that is not CC0 or our own, a web address, or a passed size cap. The areas round the hub are built with it.
 
 ### Changed
+
+- **The hub's land loads without long stops.** What stands beside the roads, the places' far versions and the power lines were each built in one go, and a surface's pictures went to the graphics card whole, so the picture stood still for up to a quarter of a second while the land came in. They are now built a few milliseconds at a time and sent in small bands. The land looks the same; the last place is in later than before, about a minute and a half after the hub opens. `app/home/world/kit/index.js`, `kit/pack.js`, `roadside/index.js`.
+
+- **Walking in the hub, four things no longer hold a frame.** The plants near the eye are gathered a little each frame, not all at once every 12 m. A place that comes in has its shadow drawn, its plants cleared and its files unpacked a millisecond at a time, and its plants' shadows share one shader. The land's shadow goes to the card in bands after the sun moves. A car's large files come from the native side 2 MB at a time. The pictures are the same. `app/home/world/hub/garden_wild.js`, `kit/`, `outside/landdraw.js`, `outside/desert.js`, `areas/index.js`, `world.js`, `src-tauri/src/world.rs`.
+
+- **The hub's night sky shows the real stars and the Milky Way.** They were dots strewn by chance. Now each stands where the catalogue puts it and they turn with the clock, and water mirrors them softly.
+  `app/home/world/outside/stars.js`, `stars_draw.js`, `tools/hub-stars.cjs`.
+
+- **The nuclear plant is light to draw from afar.** From across the canyon the hub still drew every palm, pipe rack and fence post of it one by one. Past 700 m from its
+  nearest edge it is now one piece a surface and one list a kind of plant, some 50 draws in place of some 600. The water, the steam and the lamps' light are the same ones
+  near and far, and close by nothing changes. `app/home/world/areas/nuclear/far.js`.
+
+- **The solar tower is light to draw from afar.** From across the canyon the hub still drew its fence, its roof plants and everything in its yard one by one. Past 700 m the buildings at its foot are one joined group, and so is the gate past 400 m; both change back close by, and a long lens counts as closer. The mirrors, the tower and its glow are drawn as before. The ways round the field take longer steps from afar. `app/home/world/areas/solartower/far.js`, `block.js`, `ground.js`.
+
+- **The farms are one light version from afar.** Seen from the hub they were some 270 draws and 650 thousand triangles, most of it in rows, shades and trees a few pixels high. From 700 m off their nearest edge the walls, channels, sheds and shades are now joined into one piece a surface, the rows keep only the points their line needs, and all the trees are one piece: some 20 draws and 69 thousand triangles. Close by nothing changed. The lamps' light on the ground is no longer drawn by day. `app/home/world/areas/farms/far.js`, `farplants.js`; test `hub-farms-far.test.js`.
+- **The farms' fruit trees keep their look from afar.** Past 700 m they turned into rows of dark round dots, plainest in a low sun. The far tree is now as low and wide as the
+  near one, loose enough for the ground to show through, with its lightest leaves on top. It costs no more to draw. `app/home/world/areas/farms/farplants.js`.
+
+- **The land's file is pressed,** 6.5 MB where it was 10.6, because a file of 10 MB or more cannot be pushed. Not one height is different: it opens to the same bytes.
+  `tools/hub-land.cjs` writes it pressed and the page opens it while it comes in; a file cut short or spoiled is refused with a message that says so. Code that read
+  `land.bin` straight must open it first: `openLand` in `app/home/world/outside/landfile.js`, or `app/test/landfile.js` in a test. An older, plain file still opens in the page.
+- **The dam fills the canyon.** It is 285 m high with a power station at its foot, and the pylons, farms, mirrors and cave stand on the new land. `app/home/world/areas/dam/`, `areas/lines/`, `areas/farms/`, `areas/solartower/`, `areas/cave/`.
+
+- **Walls beside the hub's roads stand only where there is something to hold back.** The rule asked for one wherever the land rose 0.4 m, which put 2.5 km of low walls along flat roads and dirt tracks. The mountain road keeps its walls; any other paved road gets one where the land rises more than 1.5 m within 4 m, and a dirt track none. `app/home/world/roadside/place.js`.
 
 - **The hub's ramp curves out on to the roof.** It left the spiral on a straight line and met the roof's lane almost square on. It now goes on turning the same way on one wider circle and half a turn later lies along the lane, with its walls, rails and lit lines beside it until the opening is past. The arrows round the roof show both directions, so a car can turn off to go down. On foot you follow the same curve, up and down. With fourteen cars the roof has 53 bays, nine fewer, where the ramp passes. `hub/sizes.js` holds the curve; `hub/roads_shape.js`, `hub/roof.js`, `walk/feet.js`.
 
@@ -212,7 +288,24 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The lake behind the dam ends at its own shore.** Its sheet ran on past the shore and came out as water in dry canyons behind the walls. It is now cut to the shore of the land as it is, dam and all, and must be cut
+  again when the land changes. `app/home/world/outside/landdraw.js`, `lake_shore.js`, `tools/hub-lake.cjs`.
+
+- **The river runs white only where its bed breaks it.** On its steep stretch by the farms foam lay from bank to bank and looked like grain. It now stands in patches, with dark water between. `app/home/world/outside/riverwater.js`.
+
+- **No dark planks under the high channels by night.** Seen from the hub, the channels' own shadows were laid over the haze as well as the rock, and came out darker than anything round them.
+  `app/home/world/kit/shadow.js` (`afar`), `app/home/world/areas/dam/index.js`.
+
+- **Two idle shots look over the higher dam.** The one over its crest and the one down the lake were aimed at the dam as it was, and looked into its wall. `app/home/world/idleshots.js`.
+
+- **The ground beside the hub's roads has no more teeth.** Along the road to the dam, at the bridges and over the mountain road the land's edge was a row of sharp triangles. Two causes: the river and the ditches were cut right up to a road's bed and stopped dead there, and near the mountain road thin blades of rock were left that the land's own grid could not hold. Banks now slope down to the water, and rock too thin to draw is taken off. Three more bridges stand on finer ground, paid for by coarser rock far out. The bed's edge is held by a new row in `app/test/hub-ground.test.js`. `tools/hub-land.cjs`, `app/home/world/outside/land.bin`.
+
 - **No more hitches when flying low past a place.** Frames of 50 to 80 ms came each time one passed the solar tower, the base or the grandstand. The wild plants by the camera shared a shader with the far patches; they are drawn as before again, and the far ones keep sharing, so the hub opens as quickly. `app/home/world/hub/garden_wild.js`
+- **The solar tower's paved way crosses the river.** The river had cut 132 m out of it. It is a road of the map now, level with its plain, with a bridge like the others, and the land runs up to the bridge's ends. `app/home/world/outside/network.js`, `outside/land.bin`, `areas/solartower/ground.js`.
+
+- **No more step of 0.15 m where a road leaves the round place or the solar tower's gate.** A road laid on the ground now comes up to the one it ends on, over 20 m, as the mountain road already came down. `app/home/world/outside/landdraw.js`, `outside/desert.js`.
+
+- **The hub's roads meet their bridges.** A road was laid on the land even where a bridge carries it, so it dipped 5 to 8 m under all five decks; roads with heights of their own (the drive, the mountain road) ignored them. Now both are kept, and a road eases up to a deck over the 20 m before it. The shelf of the mountain road also keeps its shape from afar. `app/home/world/outside/landdraw.js`.
 
 - **Flying over the map no longer freezes for seconds the first time a place comes near.** Its full version was compiled in a way no frame could use, so the first frame to show it built it all again. It is now compiled as it will be drawn, before it is shown. `app/home/world/world.js`, `areas/index.js`
 

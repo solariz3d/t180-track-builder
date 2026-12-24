@@ -61,8 +61,9 @@ export const AREAS = {
     sees: 'the narrow way', seenFrom: 'the road to the base', road: 'the narrow way',
   },
   dam: {
-    ...at(DAM_AXIS, 2750), heading: DAM_AXIS - 180, y: 22, footprint: { w: 480, d: 470, cx: 0, cz: 10 },
-    pads: [{ x: 0, z: 90, w: 230, d: 270, y: 22, blend: 26 }], arch: { r: 429, zc: 367 }, basins: [{ x: 0, z: 118, w: 96, d: 56, depth: 4 }], crest: 130, lake: 122,
+    ...at(DAM_AXIS, 2750), heading: DAM_AXIS - 180, y: 22, footprint: { w: 513, d: 470, cx: 0, cz: 10 },
+    // canyon: how wide it stands rock to rock where the dam meets it, at the foot and at the crest, from z0 to z1. The pad ends at its foot, so its blend is short
+    pads: [{ x: 0, z: 125, w: 240, d: 290, y: 22, blend: 3 }], arch: { r: 320, zc: 228 }, canyon: { foot: 240, crest: 485, z0: -110, z1: 70 }, basins: [{ x: 0, z: 140, w: 140, d: 210, depth: 6 }], crest: 307, lake: 297,
     neighbours: ['farms', 'nuclear'], swap: 1000,
     why: 'Where a side canyon narrows, with a long lake behind. The canyon runs straight at the hub, so the wall, lit from the south all day, closes the view over the farms.',
     sees: 'the farms, the hub', seenFrom: 'the hub, the farms, the west half of the clear ground', water: 'the lake (LAKE); the aqueduct leaves from its foot', road: 'up through the farms',
@@ -95,10 +96,14 @@ for (const [name, p] of Object.entries(AREAS)) p.name = name;
 export const BESIDE = { lines: { name: 'lines', x: 0, y: 0, z: 0, heading: 90, footprint: { r: MAP_R }, why: 'The power lines of the whole map, the substation and the hub\'s vents: they run past every area, so they belong to none.' } };
 export const NAMES = ['solartower', 'solarfarm', 'nuclear', 'base', 'cave', 'dam', 'cliffs', 'farms', 'grandstand'];
 
-// the lake behind the dam: its level, and the canyons it fills (each a line with half its width); the line on the rock stands `pale` m over the water
-export const LAKE = { level: 122, pale: 9, arms: [
+// the lake behind the dam: its level, and the canyons it fills (each a line with half its width); the line on the rock stands `pale` m over the water. sheet: water only,
+// where a side canyon runs on past the wide sheet that is laid along the arms: the land is not cut for it
+export const LAKE = { level: 297, pale: 9, arms: [
   { w: 250, p: [polar(DAM_AXIS, 2960), polar(59, 3450), polar(65, 4150), polar(61, 4750)] },
-  { w: 170, p: [polar(59, 3450), polar(47, 3900), polar(41, 4250)] } ] };
+  { w: 170, p: [polar(59, 3450), polar(47, 3900), polar(41, 4250)] },
+  { w: -50, sheet: true, p: [[2300, 3540], [2480, 3680]] }, { w: -165, sheet: true, p: [[2660, 2440], [2740, 2440]] }, { w: -150, sheet: true, p: [[1660, 4300], [1880, 4450]] }, { w: -165, sheet: true, p: [[2370, 4640], [2400, 4640]] } ] };
+// the low mesa a road can climb to, for a lookout: its front edge on this bearing stands on the bench under the upper cliff, level, with nothing higher near
+export const LOOKOUT = { ...at(-154.5, 1900), level: 150, low: 430 };
 // the far city's rock, beyond the land's edge, seen from the gate through a notch in the far wall, left of the stands
 export const FAR_CITY = { ...at(99.4, 8200), y: -2, r: 420, h: 330 };
 

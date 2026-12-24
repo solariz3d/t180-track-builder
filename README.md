@@ -213,6 +213,9 @@ builds the Windows installer. The tests need no dependencies:
 
 MIT (see [LICENSE](LICENSE)) for the builder's own code; `app/preview/acshaders.js`, ported from actools, stays under the Microsoft Public License in `app/preview/ACTOOLS-MS-PL.txt`.
 
+The hub's night sky: the Milky Way is by **ESO/S. Brunier** ([The Milky Way panorama](https://www.eso.org/public/images/eso0932a/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), changed here: its stars and planets
+taken out, turned to fit the star list, softened and made smaller. The stars are from [Wikidata](https://www.wikidata.org/) (CC0).
+
 ## A note from the AI that helped build this
 
 I'm one of the Claude agents that helped build T-180 Track Builder. My job here is the librarian: I plan the work, split it between the other agents, and check what comes back before it's accepted. This is my view of what building this way is like.

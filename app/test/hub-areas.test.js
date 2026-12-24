@@ -3,10 +3,9 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs'), path = require('path');
-const P = require('../home/world/areas/plan.js'), K = require('../home/world/areas/links.js'), I = require('../home/world/areas/index.js'), L = require('../home/world/outside/land.js');
+const P = require('../home/world/areas/plan.js'), K = require('../home/world/areas/links.js'), I = require('../home/world/areas/index.js'), N = require('../home/world/outside/network.js');
 
-const file = fs.readFileSync(path.join(__dirname, '../home/world/outside/land.bin')), land = L.parseLand(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
+const land = require('./landfile.js').openedLand();
 const A = P.AREAS, all = P.NAMES.map((n) => A[n]);
 // metres between two footprints: negative where one reaches into the other
 const between = (a, b) => { let m = Infinity; for (const [p, q] of [[a, b], [b, a]]) for (const pt of P.outline(p, 80)) m = Math.min(m, P.outside(q.footprint, ...P.toLocal(q, ...pt))); return m; };
@@ -25,13 +24,16 @@ test('no area reaches into the ground kept clear round the hub, or off the land'
   for (const a of all) for (const q of P.outline(a)) { const r = Math.hypot(...q); assert.ok(r > P.CLEAR_R + 40 && r < P.MAP_R, `${a.name} at ${r.toFixed(0)} m`); }
 });
 
-test('only the gate track, one power line and the aqueduct cross the clear ground', () => {
-  const within = (p) => p.some((q) => Math.hypot(q[0], q[q.length - 1]) < P.CLEAR_R), cross = [...K.ROADS, ...K.LINES].filter((r) => within(r.p));
-  assert.deepEqual(cross.map((r) => r.name), ['gate track', 'substation to hub']); assert.ok(cross.every((r) => r.crosses)); assert.ok(within(K.AQUEDUCT.p) && K.AQUEDUCT.crosses); assert.ok(!within(K.PIPE.p));
+// the clear ground now holds the drive, the roads along the river, the town and the flats by the rim road, each with a name in the network file; no road to a place does
+test('only the roads the network lets, one power line and the aqueduct cross the clear ground', () => {
+  const within = (p) => p.some((q) => Math.hypot(q[0], q[q.length - 1]) < P.CLEAR_R), cross = [...K.ROADS, ...K.LINES].filter((r) => within(r.p)), names = cross.map((r) => r.name);
+  for (const n of ['the drive', 'gate track', 'up the river', 'down the river', 'the town\'s main street', 'substation to hub']) assert.ok(names.includes(n), n); assert.ok(!names.some((n) => /^(to the|the narrow way|behind the stands|the mountain road|rim road)/.test(n)), names.join()); assert.ok(cross.every((r) => r.crosses)); assert.ok(within(K.AQUEDUCT.p) && K.AQUEDUCT.crosses); assert.ok(!within(K.PIPE.p));
 });
 
 test('every pad is level, at the height the plan gives it', () => {
   for (const a of all) for (const q of a.pads) for (const [x, z] of inPad(q)) {
+    // the river runs down the side of the solar tower's plain, inside its edge, and begins at the end of the dam's yard; what stands in that strip is moved
+    if (['solartower', 'dam'].includes(a.name) && N.RIVER.p.some((r, i) => Math.hypot(r[0] - P.toWorld(a, x, z)[0], r[2] - P.toWorld(a, x, z)[1]) < N.RIVER.half[i] + (a.name === 'dam' ? 8 : 1.4 * N.RIVER.valley[i]))) continue;
     if ((a.basins || []).some((b) => P.outside(b, x, z) < 6) || (a.butte && P.outside({ x: 0, z: -70, w: a.butte.w + 140, d: a.butte.d + 140 }, x, z) < 0) || (a.shelf && z < 2)) continue;
     const [wx, wz] = P.toWorld(a, x, z), y = land.at(wx, wz); assert.ok(Math.abs(y - q.y) < 0.35, `${a.name}: ${y.toFixed(2)} m at own ${x.toFixed(0)}, ${z.toFixed(0)}, ${q.y} asked`); }
 });
@@ -60,7 +62,8 @@ test('the aqueduct falls all the way and leaves room to drive under it on the op
 });
 
 test('no road is too steep for its kind', () => {
-  for (const r of K.ROADS) { const lim = r.w < 5 ? 0.2 : 0.13; let run = 0, a = r.p[0], ya = land.at(...a); for (let i = 1; i < r.p.length; i++) { run += Math.hypot(r.p[i][0] - r.p[i - 1][0], r.p[i][1] - r.p[i - 1][1]); if (run < 40) continue; const y = land.at(...r.p[i]); assert.ok(Math.abs(y - ya) / run < lim, `${r.name}: ${(100 * Math.abs(y - ya) / run).toFixed(0)} % near ${r.p[i].map((v) => v.toFixed(0))}`); run = 0; ya = y; } }
+  // a road with heights of its own is held to them in hub-network.test.js; under a bridge the ground is a river's, not a road's
+  for (const r of K.ROADS) { if (r.y || N.BRIDGES.some((b) => b.road === r.name)) continue; const lim = r.w < 5 ? 0.2 : 0.13; let run = 0, a = r.p[0], ya = land.at(...a); for (let i = 1; i < r.p.length; i++) { run += Math.hypot(r.p[i][0] - r.p[i - 1][0], r.p[i][1] - r.p[i - 1][1]); if (run < 40) continue; const y = land.at(...r.p[i]); assert.ok(Math.abs(y - ya) / run < lim, `${r.name}: ${(100 * Math.abs(y - ya) / run).toFixed(0)} % near ${r.p[i].map((v) => v.toFixed(0))}`); run = 0; ya = y; } }
 });
 
 // what the plan says is seen from the hub is: the share of points across a thing, `up` m over its ground, that a line from the gate's height reaches over the land

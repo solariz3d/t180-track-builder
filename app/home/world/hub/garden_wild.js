@@ -110,20 +110,34 @@ export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, ligh
   const shade = new THREE.InstancedMesh(sheet, sm, total); shade.frustumCulled = false; shade.count = 1; shade.name = 'wild-shade'; shade.renderOrder = 1; group.add(shade);
 
   // ---- the near set follows the eye. Asked by the shade's own draw, whichever camera draws it; a small picture's camera (a mirror's, a shadow's) is not followed ----
-  // None of its lists is marked as changing (DynamicDrawUsage): three sends a marked list again every frame, changed or not. gather() says when they changed (needsUpdate), and they go then
-  let last = null; const seen = (camera) => { if (!camera || !camera.isPerspectiveCamera || (camera.parent && camera.parent.isCubeCamera)) return; const e = camera.matrixWorld.elements, x = e[12], z = e[14]; if (last && Math.hypot(x - last[0], z - last[1]) < STEP) return; last = [x, z]; gather(x, z); };
-  const put = (e, r, n) => { foot.array.set([r.x, r.y, r.z, r.tone], n * 4); size.array.set([Math.max(r.w, r.d) * (e.k.thin || 0.95), r.h, e.k.shade, (e.k.mat === stone ? 1 : 0) + (large(e, r) ? 2 : 0)], n * 4); lean.array.set([r.gx, r.gz, r.tone, 0], n * 4); };
+  // None of its lists is marked as changing (DynamicDrawUsage): three sends a marked list again every frame, changed or not. A list goes when it has been gathered
+  // (needsUpdate), and only as far as it is filled (addUpdateRange): what lies past its count is never drawn
+  // GATHERED IN PIECES. A gathering is a few squares of one kind in a frame, SPEND ms of it: each kind's lists are sent as that kind is done, the shade's last. It is
+  // begun EARLY metres before the last one runs out, so on foot it is whole by then; until a list is sent the card draws the one before, which still holds for where
+  // the eye is. An eye that is already past the last one (the first frame, a camera's cut, a flight) has all of it done at once, as it always was
+  const SPEND = 0.5, EARLY = 4;   // ms of gathering in a frame; m before the last gathering runs out that the next is begun
+  const put = (e, r, n) => { const o = n * 4, F = foot.array, Z = size.array, L = lean.array; F[o] = r.x; F[o + 1] = r.y; F[o + 2] = r.z; F[o + 3] = r.tone;
+    Z[o] = Math.max(r.w, r.d) * (e.k.thin || 0.95); Z[o + 1] = r.h; Z[o + 2] = e.k.shade; Z[o + 3] = (e.k.mat === stone ? 1 : 0) + (large(e, r) ? 2 : 0); L[o] = r.gx; L[o + 1] = r.gz; L[o + 2] = r.tone; L[o + 3] = 0; };
   const gone = (r) => r.im && r.im.instanceMatrix.array[r.j * 16 + 5] === 0 && r.im.instanceMatrix.array[r.j * 16] === 0, wide = Math.ceil(SHADE / CELL);   // cleared under something built
-  const gather = (x, z) => { let n = 0; const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);
+  const sent = (a, n) => { a.addUpdateRange(0, n); a.needsUpdate = true; };
+  // one gathering, for an eye at (x, z): it hands back after each row of squares, and after each kind's lists are marked to go
+  function* gathering(x, z) { let n = 0; const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);
     for (const e of near) { let c = 0; const A = e.im.instanceMatrix.array, B = e.seat.array, { span, reach } = e;
-      for (let i = ci - span; i <= ci + span; i++) for (let j = cj - span; j <= cj + span; j++) for (const r of e.by.get(key(i, j)) || []) { if (Math.hypot(r.x - x, r.z - z) > reach || c >= e.cap) continue;
-        if (gone(r)) continue;
-        if (e.plants) e.plants.put(c, r.m.elements); A.set(r.m.elements, c * 16); B[c * 4] = r.x; B[c * 4 + 1] = r.y; B[c * 4 + 2] = r.z; B[c * 4 + 3] = r.tone; c++;
-        put(e, r, n++); }
-      if (e.k.mat === stone || e.k.name === 'creosote') for (let i = ci - wide; i <= ci + wide; i++) for (let j = cj - wide; j <= cj + wide; j++) for (const r of e.by.get(key(i, j)) || []) { if (!large(e, r)) continue; const d = Math.hypot(r.x - x, r.z - z); if (d > reach && d < SHADE + STEP && !gone(r)) put(e, r, n++); }
-      e.im.count = Math.max(1, c); if (!c) { A.fill(0, 0, 16); if (e.plants) e.plants.data.array.fill(0, 0, 12); } e.im.instanceMatrix.needsUpdate = true; e.seat.needsUpdate = true; if (e.plants) e.plants.data.needsUpdate = true; }
-    if (!n) size.array.fill(0, 0, 4); shade.count = Math.max(1, n); foot.needsUpdate = size.needsUpdate = lean.needsUpdate = true; };
-  near[0].im.onBeforeRender = (_r, _s, camera) => seen(camera); gather(0, 0); last = null;
+      for (let i = ci - span; i <= ci + span; i++) { for (let j = cj - span; j <= cj + span; j++) for (const r of e.by.get(key(i, j)) || []) { if (Math.hypot(r.x - x, r.z - z) > reach || c >= e.cap) continue;
+          if (gone(r)) continue;
+          if (e.plants) e.plants.put(c, r.m.elements); A.set(r.m.elements, c * 16); B[c * 4] = r.x; B[c * 4 + 1] = r.y; B[c * 4 + 2] = r.z; B[c * 4 + 3] = r.tone; c++;
+          put(e, r, n++); } yield; }
+      if (e.k.mat === stone || e.k.name === 'creosote') for (let i = ci - wide; i <= ci + wide; i++) { for (let j = cj - wide; j <= cj + wide; j++) for (const r of e.by.get(key(i, j)) || []) { if (!large(e, r)) continue; const d = Math.hypot(r.x - x, r.z - z); if (d > reach && d < SHADE + STEP && !gone(r)) put(e, r, n++); } yield; }
+      const m = Math.max(1, c); e.im.count = m; if (!c) { A.fill(0, 0, 16); if (e.plants) e.plants.data.array.fill(0, 0, 12); } sent(e.im.instanceMatrix, m * 16); sent(e.seat, m * 4); if (e.plants) sent(e.plants.data, m * 12); yield; }
+    const m = Math.max(1, n); if (!n) size.array.fill(0, 0, 4); shade.count = m; sent(foot, m * 4); sent(size, m * 4); sent(lean, m * 4); }
+  // job: the gathering under way; last: where it was begun (or the last whole one, with none under way); held: where the one before it was, while the card still draws that one
+  let job = null, last = null, held = null;
+  const work = (whole) => { const t0 = performance.now(); while (!job.next().done) if (!whole && performance.now() - t0 > SPEND) return; job = null; };
+  const seen = (camera) => { if (!camera || !camera.isPerspectiveCamera || (camera.parent && camera.parent.isCubeCamera)) return; const e = camera.matrixWorld.elements, x = e[12], z = e[14], d = last ? Math.hypot(x - last[0], z - last[1]) : Infinity;
+    if (job && d < STEP) { work(!held || Math.hypot(x - held[0], z - held[1]) >= STEP); return; }   // on with it: in pieces while the one before still holds
+    if (!job && d < STEP - EARLY) return;
+    const early = !job && d < STEP; held = early ? last : null; last = [x, z]; job = gathering(x, z); work(!early); };   // (one left behind unfinished is begun again from here, whole)
+  near[0].im.onBeforeRender = (_r, _s, camera) => seen(camera); job = gathering(0, 0); work(true); last = null;
   const tri = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
   return { counts: Object.fromEntries(Object.entries(at).map(([k, l]) => [k, l.length])), farTris: Math.round(kinds.reduce((n, k) => n + (k.green ? k.near : k.far ? [k.far] : []).reduce((m, g, _, a) => m + (k.green ? leavesAt(g, GREEN) : tri(g)) * k.rows.length / a.length, 0), 0)), nearTris: Math.round(near.reduce((n, e) => n + tri(e.shape) * e.cap, 0)) };
 }

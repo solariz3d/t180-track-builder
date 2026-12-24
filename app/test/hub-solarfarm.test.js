@@ -48,7 +48,7 @@ test('no two buildings stand in each other', () => {
 });
 
 test('the rows by the road leave both ways, the fence, the line and the camera clear, and lie on ground that is nearly level along them', async () => {
-  const fs = require('fs'), path = require('path'), { parseLand } = await import('../home/world/outside/land.js'), b = fs.readFileSync(path.join(__dirname, '../home/world/outside/land.bin')), land = parseLand(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+  const land = require('./landfile.js').openedLand();
   assert.ok(L.ROADSIDE.length > 40); assert.ok(L.ENTRY.length === 2 && L.ENTRY[0].half * 2 >= 8.8 && L.ENTRY[1].half * 2 >= 7);
   const box = (t) => ({ x: t.x, z: t.z, w: t.length, d: L.TABLE.chord, yaw: L.YAW });
   for (const t of L.ROADSIDE) { let lo = Infinity, hi = -Infinity;

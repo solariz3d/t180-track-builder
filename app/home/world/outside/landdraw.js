@@ -3,39 +3,64 @@
 //
 //   makeShade(land, casters)        { tex, of(P) -> vec2(sun 0..1, open sky 0..1), setSun(dir, now), step(), cast(list), dispose }
 //   drawTiles({ land, mat, mouthMat, mouths })   { group, look(eye), dispose }
-//   drawRoads({ land, roads, mat }), drawLake({ mat, lake, dam }), drawRoom({ mouth, mat })   meshes
+//   roadBed(road, { land })                      { rows, height(s, v), ... }: a road's height as it is drawn, its bridges with it
+//   drawRoads({ land, roads, mat, dress }), drawLake({ mat, lake, dam }), drawRoom({ mouth, mat })   meshes
 //   mouthsOf(areas)                 the plan's openings as sums: { local(P) nodes, inside(x, z), hole(P), sun(P, toSun), ... }
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import * as LAND from './land.js';
+import { ROADS, BRIDGES } from './network.js';
 import { AREAS, toLocal, toWorld, archAt } from '../areas/plan.js';
+import { SHORE, HOLES } from './lake_shore.js';
 const { Fn, float, vec2, vec3, length, smoothstep, texture, abs, max, min, sqrt, select, attribute, positionLocal, cameraPosition, modelWorldMatrix, vec4 } = TSL;
 
 // ---- the shade: for each point of a 10 m grid the height the rock's shadow reaches (red) and how much sky it leaves (green). A thing is in the sun where it stands
-// above the shadow, whatever it is: sand, a pylon's top, an arch. Worked out at once the first time and after a jump; as the clock moves, a slice a frame ----
-const CELL = 10, SLICE = 220;
+// above the shadow, whatever it is: sand, a pylon's top, an arch. Worked out at once the first time and after a jump; as the clock moves, a little a frame, by the
+// time it takes (BUDGET): first the heights, LINES of the walk between two looks at the clock, then the rows of the picture, ROWS between two looks. The rows done
+// in a frame go to the card in that frame and alone, MOST at the most: the whole is 6.6 MB, and sent at once it holds the frame up. A few rows are of the old sun
+// and a few of the new until the last is in: the two differ by a small part of a degree ----
+const CELL = 10, BUDGET = 0.6 /* ms a frame for a shadow under way */, LINES = 8, ROWS = 4, MOST = 64;   // (64 rows: 328 KB)
 export function makeShade(land, hub = []) {
   const g = land.grid(CELL), N = g.N, S = new Float32Array(N * N), data = new Uint16Array(N * N * 2), half = THREE.DataUtils.toHalfFloat, k = CELL / LAND.SKY_CELL;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = i * k, z = j * k, a = Math.min(LAND.SKY_N - 2, x | 0), b = Math.min(LAND.SKY_N - 2, z | 0), u = x - a, w = z - b, q = b * LAND.SKY_N + a, s = land.sky; data[2 * (j * N + i) + 1] = half(((s[q] * (1 - u) + s[q + 1] * u) * (1 - w) + (s[q + LAND.SKY_N] * (1 - u) + s[q + LAND.SKY_N + 1] * u) * w) / 255); }
   const tex = new THREE.DataTexture(data, N, N, THREE.RGFormat, THREE.HalfFloatType); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
-  let casters = [...hub], job = null, shown = null;
+  let job = null, shown = null;   // job: { it: the walk, at: the next row to send, -1 while the heights are worked out, whole: the card could not take rows }
+  // the ground with the casters standing on it, raised once as each comes, by shadowField's own rule for them: given a list it copies the whole grid (6.6 MB) before
+  // its first line, every time it is asked
+  const top = { H: g.H.slice(), N, cell: CELL };
+  const raise = (list) => { const at = (v) => (v + LAND.HALF) / CELL, lo = (v) => Math.max(0, Math.ceil(at(v))), hi = (v) => Math.min(N - 1, Math.floor(at(v)));
+    for (const c of list) { let any = false; for (let j = lo(c.z - c.r); j <= hi(c.z + c.r); j++) for (let i = lo(c.x - c.r); i <= hi(c.x + c.r); i++) if (Math.hypot(i * CELL - LAND.HALF - c.x, j * CELL - LAND.HALF - c.z) <= c.r) { top.H[j * N + i] = Math.max(top.H[j * N + i], c.top); any = true; }
+      if (!any) { const q = Math.round(at(c.z)) * N + Math.round(at(c.x)); if (q >= 0 && q < top.H.length) top.H[q] = Math.max(top.H[q], c.top); } } };
+  raise(hub);
   const FLOOR = 7;   // m: where nothing shades a place the shadow is held this little under the ground, so an edge between two points is a slope and not a saw
   const put = (i) => { data[2 * i] = half(Math.max(g.H[i] - FLOOR, S[i])); };
   const write = () => { for (let i = 0; i < S.length; i++) put(i); tex.needsUpdate = true; };
   const setSun = (d, now = false) => { const dir = [d.x, Math.max(d.y, 0.004), d.z], jump = !shown || shown[0] * dir[0] + shown[1] * dir[1] + shown[2] * dir[2] < Math.cos(2 * Math.PI / 180); shown = dir;
-    job = { it: LAND.shadowField(g, dir, S, jump || now ? Infinity : SLICE, casters), at: -1 }; if (jump || now) { while (!job.it.next().done); write(); job = null; } };
-  const step = () => { if (!job) return; if (job.at < 0) { if (job.it.next().done) job.at = 0; return; }
-    const to = Math.min(S.length, job.at + 420000); for (let i = job.at; i < to; i++) put(i); job.at = to; if (to === S.length) { tex.needsUpdate = true; job = null; } };
-  const cast = (list) => { casters = casters.concat(list); if (shown) { const d = shown; job = { it: LAND.shadowField(g, d, S, SLICE, casters), at: -1 }; } };
+    if (jump || now) { job = null; LAND.shadowField(top, dir, S).next(); write(); } else start(); };   // (with no number of lines given, the one next() is the whole walk)
+  const start = () => { job = { it: LAND.shadowField(top, shown, S, LINES), at: -1, whole: false }; };   // in the place of one under way: that one's rows on the card are all sent over again
+  // rows [from, to) into the card's own texture, as upload.js sends its bands: three's version of the picture is left alone, so it sends nothing itself. `data` always
+  // holds what was sent, so if three has still to send the whole of an earlier one, that is right too. False: no texture there to write to (none yet, or WebGL 2)
+  const into = { texture: null, origin: { x: 0, y: 0, z: 0 } }, lay = { offset: 0, bytesPerRow: N * 4, rowsPerImage: 0 }, size = { width: N, height: 0, depthOrArrayLayers: 1 };
+  const send = (renderer, from, to) => { const b = renderer && renderer.backend, d = b && b.isWebGPUBackend ? b.get(tex) : null; if (!d || !d.initialized || !d.texture) return false;
+    into.texture = d.texture; into.origin.y = from; lay.rowsPerImage = size.height = to - from; b.device.queue.writeTexture(into, data.subarray(from * N * 2, to * N * 2), lay, size); return true; };
+  // once a frame. Where rows cannot be sent the whole goes by three, in a frame with nothing else of this in it
+  const step = (renderer) => { if (!job) return; const t0 = performance.now();
+    if (job.at < 0) { while (!job.it.next().done) if (performance.now() - t0 >= BUDGET) return; job.at = 0; return; }
+    if (job.at === N) { tex.needsUpdate = true; job = null; return; }
+    const from = job.at, most = Math.min(N, from + MOST); do { const to = Math.min(most, job.at + ROWS); for (let i = job.at * N; i < to * N; i++) put(i); job.at = to; } while (job.at < most && performance.now() - t0 < BUDGET);
+    if (!job.whole) job.whole = !send(renderer, from, job.at); if (job.at === N && !job.whole) job = null; };
+  const cast = (list) => { raise(list); if (shown) start(); };
   const of = Fn(([P]) => { const q = P.xz.add(LAND.HALF).div(CELL).add(0.5), tap = (x, z) => texture(tex, q.add(vec2(x, z)).div(N)).level(0), a = tap(0.42, 0.14), b = tap(-0.14, 0.42), c = tap(-0.42, -0.14), d = tap(0.14, -0.42);
     const on = (s) => smoothstep(-2.6, 1.4, P.y.sub(s.x)), k = smoothstep(LAND.HALF - 60, LAND.HALF - 500, max(abs(P.x), abs(P.z)));   // past the land's own square nothing is known: full sun, met gently
     return TSL.mix(vec2(1, 1), vec2(on(a).add(on(b)).add(on(c)).add(on(d)).mul(0.25), a.y.add(c.y).mul(0.5)), k); });
-  return { tex, of, setSun, step, cast, dispose: () => tex.dispose() };
+  return { tex, of, setSun, step, cast, dispose: () => { job = into.texture = null; tex.dispose(); } };
 }
 
 // ---- the tiles: each drawn with all its points, every second or every fourth, by how far the eye is. All of a tile's versions share its points ----
 export const LAND_ORDER = 0.1;   // the land's place in the order of drawing
 const NEAR_K = [[1, 1500], [2, 3600], [4, Infinity]];   // every k-th point inside this many metres of a 5 m tile; others by the size of their own step
+// a shelf cut in a cliff is gone when every second point is: the fine tiles under a road with a wall keep all of theirs, however far
+const under = (t, r) => { const w = r.w / 2 + 2.2; return r.p.some(([x, z]) => x > t.x0 - w && x < t.x0 + t.size + w && z > t.z0 - w && z < t.z0 + t.size + w); };
 export function drawTiles({ land, mat, mouthMat, mouths }) {
   const group = new THREE.Group(), idx = NEAR_K.map(([k]) => new THREE.BufferAttribute(LAND.indexFor(k), 1)), geos = [], list = [];
   group.name = 'desert-land';
@@ -44,7 +69,7 @@ export function drawTiles({ land, mat, mouthMat, mouths }) {
   for (const m of new Set([mat, mouthMat])) m.depthFunc = THREE.LessDepth;
   for (const t of land.tiles) {
     const m = land.meshOf(t), pos = new THREE.BufferAttribute(m.position, 3), nor = new THREE.BufferAttribute(m.normal, 4, true), cov = new THREE.BufferAttribute(m.cover, 4, true);
-    const box = new THREE.Box3(new THREE.Vector3(0, m.lo, 0), new THREE.Vector3(t.size, m.hi, t.size)), ball = box.getBoundingSphere(new THREE.Sphere()), open = mouths.some((o) => o.touches(t));
+    const box = new THREE.Box3(new THREE.Vector3(0, m.lo, 0), new THREE.Vector3(t.size, m.hi, t.size)), ball = box.getBoundingSphere(new THREE.Sphere()), open = mouths.some((o) => o.touches(t)), whole = open || t.step >= 20 || (t.step < 5 && ROADS.some((r) => r.wall && under(t, r)));
     const meshes = idx.map((ix, n) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', pos); g.setAttribute('aNor', nor); g.setAttribute('aCover', cov); g.setIndex(ix); g.boundingBox = box; g.boundingSphere = ball; geos.push(g);
       // drawn after every solid thing that stands on it (those are 0): ground a building hides is then never worked out. What lies on the land is see-through and
       // comes in the later pass whatever this is; keep it under 0.3, the lowest of those
@@ -52,10 +77,10 @@ export function drawTiles({ land, mat, mouthMat, mouths }) {
       // a ray (the stills' and the camera's) reads the heights themselves
       o.raycast = function (ray, hits) { if (!this.visible || ray.ray.direction.y > -0.999) return; const p = ray.ray.origin, x = p.x, z = p.z; if (x < t.x0 || x >= t.x0 + t.size || z < t.z0 || z >= t.z0 + t.size) return; const y = land.at(x, z); if (y <= p.y) hits.push({ distance: p.y - y, point: new THREE.Vector3(x, y, z), object: this }); };
       return o; });
-    list.push({ t, meshes, at: -1, open });
+    list.push({ t, meshes, at: -1, whole });
   }
   const look = (eye) => { for (const l of list) { const { t } = l, dx = Math.max(t.x0 - eye.x, 0, eye.x - t.x0 - t.size), dz = Math.max(t.z0 - eye.z, 0, eye.z - t.z0 - t.size), d = Math.hypot(dx, dz, Math.max(0, eye.y - t.hi)) * (5 / t.step);
-      let n = l.open || t.step >= 20 ? 0 : NEAR_K.findIndex(([, far]) => d < (l.at >= 0 ? far * 1.04 : far)); if (n > l.at && l.at >= 0 && d < NEAR_K[l.at][1] * 1.08) n = l.at;
+      let n = l.whole ? 0 : NEAR_K.findIndex(([, far]) => d < (l.at >= 0 ? far * 1.04 : far)); if (n > l.at && l.at >= 0 && d < NEAR_K[l.at][1] * 1.08) n = l.at;
       if (n !== l.at) { if (l.at >= 0) l.meshes[l.at].visible = false; l.meshes[n].visible = true; l.at = n; } } };
   look(new THREE.Vector3(0, 2, 0));
   return { group, look, dispose: () => geos.forEach((g) => g.dispose()), tris: () => list.reduce((s, l) => s + idx[l.at].count / 3, 0) };
@@ -63,31 +88,80 @@ export function drawTiles({ land, mat, mouthMat, mouths }) {
 
 // ---- the roads: a strip laid on the ground cut for it, a little over the land the farther it is, so the two never flicker. aRoad: metres from the middle, metres
 // along, half its width, 1 where it is paved. Where the land would stand over it between its own points, the points round there are raised by as much ----
-export function drawRoads({ land, roads, mat }) {
-  const group = new THREE.Group(); group.name = 'desert-roads'; const cols = [-1, -0.62, -0.3, 0, 0.3, 0.62, 1], EDGE = 2.2, IN = [1 / 6, 1 / 2, 5 / 6], WITHIN = IN.flatMap((u) => IN.map((v) => (u + v <= 1 ? [1 - u - v, u, v, 0] : [0, 1 - v, 1 - u, u + v - 1])));   // nine places in a quad, as shares of its corners
+const COLS = [-1, -0.62, -0.3, 0, 0.3, 0.62, 1], EDGE = 2.2, EASE = 20, LEVEL = 5;   // places across, as shares of half the strip; m: the strip past the tar's edge; how long a road takes to rise to a deck; how long before it the strip outside the tar is level with it
+const IN = [1 / 6, 1 / 2, 5 / 6], WITHIN = IN.flatMap((u) => IN.map((v) => (u + v <= 1 ? [1 - u - v, u, v, 0] : [0, 1 - v, 1 - u, u + v - 1])));   // nine places in a quad, as shares of its corners
+
+// THE ROAD'S HEIGHT, in one place: what is drawn and what stands beside it both ask here. It lies on the land; a road with heights of its own (y) is level across
+// its tar at them and comes down to the land beyond; on a bridge it is the deck (its own y where it has one), and a road on the land eases up to that before it.
+// It eases to one line, level across, that runs as the land under its middle does: the bank may fall away under one side before the deck begins.
+//   rows          [{ s, x, z, tx, tz, y }]: 2 to 3 m apart, s metres along road.p, (tx, tz) the way it runs, y at its middle
+//   height(s, v)  at v metres across, + to the side (-tz, tx): the triangles that are drawn, without the lift toward the eye. Throws off the strip (half)
+//   pos, nor      three numbers a point, cols.length points a row; cols: metres across
+// On a deck the strip ends at the tar's edge: past it there is only air. A closed road's last row is its first. Where a road ends on another's tar (roads: all there are)
+// and one of the two has heights of its own, it comes to that road's height over EASE and lies on it. Where
+// each ends on the other, the one without heights of its own does
+const nearest = (rows, x, z) => { let best = null; for (let i = 0; i + 1 < rows.length; i++) { const a = rows[i], b = rows[i + 1], l = b.s - a.s, ux = (b.x - a.x) / l, uz = (b.z - a.z) / l, d = Math.min(l, Math.max(0, (x - a.x) * ux + (z - a.z) * uz)), off = Math.hypot(x - a.x - ux * d, z - a.z - uz * d); if (!best || off < best.off) best = { off, s: a.s + d, v: (z - a.z) * ux - (x - a.x) * uz }; } return best; };
+const offLine = (p, [x, z]) => { let s = 0; return nearest(p.map((q, i) => { if (i) s += Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]); return { s, x: q[0], z: q[1] }; }), x, z).off; };
+export function roadBed(road, { land, bridges = BRIDGES, roads = ROADS }) {
+  const p = [], step = 2.5, own = road.y, Y = []; if (own && own.length !== road.p.length) throw new Error(`road ${road.name}: ${own.length} heights for ${road.p.length} points`);
+  for (let i = 0; i + 1 < road.p.length; i++) { const a = road.p[i], b = road.p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.round(l / step)); for (let k = 0; k < m; k++) { p.push([a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m]); if (own) Y.push(own[i] + (own[i + 1] - own[i]) * k / m); } }
+  p.push(road.p[road.p.length - 1]); if (own) Y.push(own[own.length - 1]);
+  const last = p.length - 1, shut = !!road.closed; if (shut && Math.hypot(p[last][0] - p[0][0], p[last][1] - p[0][1]) > 1e-6) throw new Error(`road ${road.name}: closed, but its last point is not its first`);
+  const before = (i) => (i ? i - 1 : shut ? last - 1 : 0), after = (i) => (i < last ? i + 1 : shut ? 1 : last);
+  const half = road.w / 2 + EDGE, tar = road.w / 2 / half, shares = own ? COLS.map((c) => (Math.abs(c) === 0.62 ? Math.sign(c) * tar : c)) : COLS, cols = shares.map((c) => c * half), nc = cols.length;
+  let s = 0; const rows = p.map(([x, z], i) => { const a = p[before(i)], b = p[after(i)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (i) s += Math.hypot(x - p[i - 1][0], z - p[i - 1][1]); return { s, x, z, tx: (b[0] - a[0]) / l, tz: (b[1] - a[1]) / l }; });
+  const length = s, find = (d) => { let a = 0, b = rows.length - 2; while (a < b) { const m = (a + b + 1) >> 1; if (rows[m].s <= d) a = m; else b = m - 1; } return a; };
+  // the land across the road at any place along it
+  const across = (d) => { const i = find(d), a = rows[i], b = rows[i + 1], t = (d - a.s) / (b.s - a.s), at = (k) => a[k] + (b[k] - a[k]) * t; return cols.map((v) => land.at(at('x') - at('tz') * v, at('z') + at('tx') * v)); };
+  const decks = bridges.filter((b) => b.road === road.name).map((b) => ({ ...b, rise: own ? null : [b.from, b.to].map((d) => b.deck - across(d)[3]) }));
+  const comes = (r) => !r.y && !r.closed && [r.p[0], r.p[r.p.length - 1]].some((e) => offLine(road.p, e) < road.w / 2);
+  const joins = !shut ? [0, last].flatMap((i) => { const on = roads.filter((r) => r.name !== road.name && (own ? !comes(r) : r.y)).map((r) => ({ r, off: offLine(r.p, p[i]) })).filter((q) => q.off < q.r.w / 2).sort((a, b) => a.off - b.off)[0]; return on ? [{ s: rows[i].s, tar: on.r.w / 2, bed: roadBed(on.r, { land, bridges, roads: [] }) }] : []; }) : [];
+  const pos = new Float32Array(rows.length * nc * 3), nor = new Float32Array(rows.length * nc * 3), made = [];   // made: how far each row is the road's own shape and not the land's, 0 to 1
+  rows.forEach((r, i) => { let near = null, w = 0; for (const b of decks) { const off = Math.max(b.from - r.s, r.s - b.to, 0) / EASE, k = off < 1 ? 1 - off * off * (3 - 2 * off) : 0; if (k > w) { w = k; near = b; } } made.push(w);
+    r.deck = w === 1; cols.forEach((c, q) => { const v = r.deck ? Math.max(-road.w / 2, Math.min(road.w / 2, c)) : c, X = r.x - r.tz * v, Z = r.z + r.tx * v, g = land.at(X, Z); let y = g;
+      if (own) y = q === 0 || q === nc - 1 ? g + (Y[i] - g) * w : Y[i];
+      else if (w === 1) y = near.deck; else if (near) { const off = Math.max(near.from - r.s, r.s - near.to), to = land.at(r.x, r.z) + near.rise[r.s < near.from ? 0 : 1]; y = g + (to - g) * (q === 0 || q === nc - 1 ? 1 - THREE.MathUtils.smoothstep(off, LEVEL, EASE) : w); }
+      for (const j of joins) { if (r.deck || Math.abs(r.s - j.s) > 3 * EASE) continue; const n = nearest(j.bed.rows, X, Z), k = 1 - THREE.MathUtils.smoothstep(n.off - j.tar, 0, EASE); if (k) { y += (j.bed.height(n.s, Math.max(-j.tar, Math.min(j.tar, n.v))) - y) * k; made[i] = Math.max(made[i], k); } }
+      pos.set([X, y, Z], 3 * (i * nc + q)); }); });
+  const mid = (i) => pos[3 * (i * nc + 3) + 1];
+  rows.forEach((r, i) => { const a = before(i), b = after(i), up = (mid(b) - mid(a)) / (rows[b].s - rows[a].s + (b > a ? 0 : length)); cols.forEach((_, q) => { const o = 3 * (i * nc + q), k = own && q > 0 && q < nc - 1 ? 1 : made[i], n = land.normalAt(pos[o], pos[o + 2], 4);
+    if (k) { const m = [-up * r.tx, 1, -up * r.tz], e = Math.hypot(...m); for (let j = 0; j < 3; j++) n[j] += (m[j] / e - n[j]) * k; const l = Math.hypot(...n); for (let j = 0; j < 3; j++) n[j] /= l; } nor.set(n, o); }); });
+  const lift = new Float32Array(rows.length * nc); for (let i = 0; i + 1 < rows.length; i++) for (let q = 0; q + 1 < nc; q++) { const a = 3 * (i * nc + q), b = a + 3, c = a + 3 * nc, d = c + 3; let most = 0;
+    for (const [s, t, u, v] of WITHIN) most = Math.max(most, land.at(s * pos[a] + t * pos[b] + u * pos[c] + v * pos[d], s * pos[a + 2] + t * pos[b + 2] + u * pos[c + 2] + v * pos[d + 2]) - s * pos[a + 1] - t * pos[b + 1] - u * pos[c + 1] - v * pos[d + 1]);
+    for (const o of [a, b, c, d]) lift[o / 3] = Math.max(lift[o / 3], most); }
+  if (shut) for (let q = 0; q < nc; q++) { const e = last * nc + q; lift[q] = lift[e] = Math.max(lift[q], lift[e]); }
+  for (let o = 0; o < lift.length; o++) pos[3 * o + 1] += lift[o];
+  rows.forEach((r, i) => { r.y = mid(i); });
+  const height = (d, v) => { if (!(d >= -1e-6 && d <= length + 1e-6 && Math.abs(v) <= half + 1e-6)) throw new Error(`road ${road.name}: nothing at ${d} m along, ${v} m across`);
+    const i = find(d), u = (d - rows[i].s) / (rows[i + 1].s - rows[i].s); let q = 0; while (q < nc - 2 && cols[q + 1] <= v) q++; const w = (v - cols[q]) / (cols[q + 1] - cols[q]), at = (r, c) => pos[3 * ((i + r) * nc + q + c) + 1];
+    return u + w <= 1 ? at(0, 0) + (at(0, 1) - at(0, 0)) * w + (at(1, 0) - at(0, 0)) * u : at(1, 1) + (at(1, 0) - at(1, 1)) * (1 - w) + (at(0, 1) - at(1, 1)) * (1 - u); };
+  return { rows, cols, half, length, pos, nor, height };
+}
+
+// dress(road, rows) -> Float32Array, four numbers a row, handed to the material as aDress on every point of the row (roadside/place.js dressOf makes them)
+export function drawRoads({ land, roads, mat, bridges = BRIDGES, all = ROADS, dress = null }) {
+  const group = new THREE.Group(); group.name = 'desert-roads';
   roads.forEach((R, n) => {
-    const p = [], step = 2.5; for (let i = 0; i + 1 < R.p.length; i++) { const a = R.p[i], b = R.p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.round(l / step)); for (let k = 0; k < m; k++) p.push([a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m]); } p.push(R.p[R.p.length - 1]);
-    const nc = cols.length, pos = new Float32Array(p.length * nc * 3), nor = new Float32Array(p.length * nc * 3), road = new Float32Array(p.length * nc * 4), half = R.w / 2 + EDGE; let s = 0;
-    p.forEach(([x, z], i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l; if (i) s += Math.hypot(x - p[i - 1][0], z - p[i - 1][1]);
-      cols.forEach((c, q) => { const o = i * nc + q, X = x - tz * c * half, Z = z + tx * c * half; pos.set([X, land.at(X, Z), Z], 3 * o); nor.set(land.normalAt(X, Z, 4), 3 * o); road.set([c * half, s, R.w / 2, R.kind === 'paved' ? 1 : 0], 4 * o); }); });
-    const up = new Float32Array(p.length * nc); for (let i = 0; i + 1 < p.length; i++) for (let q = 0; q + 1 < nc; q++) { const a = 3 * (i * nc + q), b = a + 3, c = a + 3 * nc, d = c + 3; let most = 0;
-      for (const [s, t, u, v] of WITHIN) most = Math.max(most, land.at(s * pos[a] + t * pos[b] + u * pos[c] + v * pos[d], s * pos[a + 2] + t * pos[b + 2] + u * pos[c + 2] + v * pos[d + 2]) - s * pos[a + 1] - t * pos[b + 1] - u * pos[c + 1] - v * pos[d + 1]);
-      for (const o of [a, b, c, d]) up[o / 3] = Math.max(up[o / 3], most); }
-    for (let o = 0; o < up.length; o++) pos[3 * o + 1] += up[o];
+    const bed = roadBed(R, { land, bridges, roads: all }), { rows, cols, pos, nor } = bed, nc = cols.length, road = new Float32Array(rows.length * nc * 4), worn = dress && dress(R, rows), aDress = worn && new Float32Array(rows.length * nc * 4);
+    if (worn && worn.length !== rows.length * 4) throw new Error(`road ${R.name}: ${worn.length} numbers of dress for ${rows.length} rows`);
+    rows.forEach((r, i) => cols.forEach((v, q) => { const o = 4 * (i * nc + q); road.set([r.deck ? Math.max(-R.w / 2, Math.min(R.w / 2, v)) : v, r.s, R.w / 2, R.kind === 'paved' ? 1 : 0], o); if (worn) aDress.set(worn.subarray(4 * i, 4 * i + 4), o); }));
     // in lengths, so what is behind the eye is not drawn
-    const CUT = 180; for (let i0 = 0; i0 + 1 < p.length; i0 += CUT) { const i1 = Math.min(p.length - 1, i0 + CUT), ix = [], g = new THREE.BufferGeometry(); for (let i = i0; i < i1; i++) for (let q = 0; q + 1 < nc; q++) { const a = (i - i0) * nc + q, b = a + 1, c = a + nc, d = c + 1; ix.push(a, b, c, b, d, c); }
-      const sub = (A, k) => new THREE.BufferAttribute(A.slice(i0 * nc * k, (i1 + 1) * nc * k), k); g.setAttribute('position', sub(pos, 3)); g.setAttribute('normal', sub(nor, 3)); g.setAttribute('aRoad', sub(road, 4)); g.setIndex(ix); g.computeBoundingSphere();
-      const m = new THREE.Mesh(g, mat); m.renderOrder = -0.9 + n * 0.01; m.name = `desert-road-${n}`; group.add(m); } });
+    const CUT = 180; for (let i0 = 0; i0 + 1 < rows.length; i0 += CUT) { const i1 = Math.min(rows.length - 1, i0 + CUT), ix = [], g = new THREE.BufferGeometry(); for (let i = i0; i < i1; i++) for (let q = 0; q + 1 < nc; q++) { const a = (i - i0) * nc + q, b = a + 1, c = a + nc, d = c + 1; ix.push(a, b, c, b, d, c); }
+      const sub = (A, k) => new THREE.BufferAttribute(A.slice(i0 * nc * k, (i1 + 1) * nc * k), k); g.setAttribute('position', sub(pos, 3)); g.setAttribute('normal', sub(nor, 3)); g.setAttribute('aRoad', sub(road, 4)); if (worn) g.setAttribute('aDress', sub(aDress, 4)); g.setIndex(ix); g.computeBoundingSphere();
+      const m = new THREE.Mesh(g, mat); m.renderOrder = -0.9 + n * 0.01; m.name = `desert-road-${n}`; m.userData = { road: R.name, row: i0, across: nc, bed }; group.add(m); } });   // bed: for what is built beside the road later (roadside/index.js), which lets go of it
   return group;
 }
 // a road's points lifted toward the eye with distance: a hand's breadth close to, a metre two kilometres off
 export const roadLift = () => { const w = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz; return positionLocal.add(vec3(0, length(w.sub(cameraPosition)).mul(0.0006).add(0.04), 0)); };
 
-// ---- the lake: one flat sheet over its canyons, wider than the water so the rock itself draws the shore, and none in front of the dam ----
+// ---- the lake: one flat sheet cut to its own shore (lake_shore.js): a little way under the rock all along, so the rock itself draws the water's edge, and never to
+// other ground that lies as low, which is dry. In front of the dam the water's own material cuts it ----
 export function drawLake({ lake, mat }) {
-  const pos = [], disc = (x, z, r) => { for (let k = 0; k < 28; k++) { const a = k / 28 * 2 * Math.PI, b = (k + 1) / 28 * 2 * Math.PI; pos.push(x, 0, z, x + r * Math.cos(b), 0, z + r * Math.sin(b), x + r * Math.cos(a), 0, z + r * Math.sin(a)); } };
-  for (const a of lake.arms) { const r = a.w + 230; a.p.forEach(([x, z], i) => { disc(x, z, r); if (!i) return; const [u, v] = a.p[i - 1], l = Math.hypot(x - u, z - v), nx = -(z - v) / l * r, nz = (x - u) / l * r; pos.push(u + nx, 0, v + nz, x + nx, 0, z + nz, u - nx, 0, v - nz, x + nx, 0, z + nz, x - nx, 0, z - nz, u - nx, 0, v - nz); }); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.position.y = lake.level; m.name = 'desert-lake'; return m;
+  const ring = (r) => Array.from({ length: r.length / 2 }, (_, i) => new THREE.Vector2(r[2 * i], r[2 * i + 1])), shore = ring(SHORE), holes = HOLES.map(ring), faces = THREE.ShapeUtils.triangulateShape(shore, holes), all = [shore, ...holes].flat(), pos = new Float32Array(all.length * 3), nor = new Float32Array(all.length * 3);
+  all.forEach((p, i) => { pos.set([p.x, 0, p.y], 3 * i); nor[3 * i + 1] = 1; });
+  // every face turned up, whichever way round its ring was given
+  const ix = faces.flatMap(([a, b, c]) => { const p = all[a], q = all[b], r = all[c]; return (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x) < 0 ? [a, b, c] : [a, c, b]; });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(ix); const m = new THREE.Mesh(g, mat); m.position.y = lake.level; m.name = 'desert-lake'; return m;
 }
 
 // ---- the mouths in the rock. A height file cannot hold a roof over a floor, so the land's own face is left undrawn inside the arch (hole), and a room stands

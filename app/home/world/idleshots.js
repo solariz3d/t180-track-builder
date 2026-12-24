@@ -144,9 +144,9 @@ const SHOTS = [
   { name: 'the dam behind the hub', family: 'world', lens: 135, dur: 9, kind: 'close', ev: -1, evNight: 0.5, out: true, dip: true,
     cam: [['room', -121, 900, 60], ['room', -119.5, 900, 64]], look: [['room', 60, 1500, 46], ['room', 60, 1500, 46]] },
   { name: 'over the crest of the dam', family: 'world', lens: 35, dur: 9, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true, needs: ['dam'],
-    cam: [['map', 1500, 2560, 168], ['map', 1470, 2530, 160]], look: [['room', 60, 1500, 40], ['room', 60, 1500, 40]] },
+    cam: [['map', 1500, 2560, 346], ['map', 1470, 2530, 338]], look: [['room', 60, 1500, 195], ['room', 60, 1500, 195]] },
   { name: 'down the lake', family: 'world', lens: 35, dur: 9, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true, needs: ['dam'],
-    cam: [['room', 59.4, 3420, 178], ['room', 59.6, 3330, 175]], look: [['room', 60, 1000, 64], ['room', 60, 1000, 64]] },
+    cam: [['room', 59.4, 3420, 396], ['room', 59.6, 3330, 390]], look: [['room', 60, 1000, 270], ['room', 60, 1000, 270]] },
   { name: 'the steps of the farms', family: 'world', lens: 35, dur: 9, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true, needs: ['dam', 'farms'],
     cam: [['room', 65, 2230, 96], ['room', 64, 2230, 96]], look: [['room', 60, 1300, 8], ['room', 60, 1300, 8]] },
   { name: 'out of the alcove', family: 'world', lens: 28, dur: 9, kind: 'wide', ev: -1, evNight: 0.5, out: true, dip: true, needs: ['cliffs'],
@@ -176,7 +176,7 @@ const SHOTS = [
   { name: 'the line of pylons', family: 'world', lens: 85, dur: 9, kind: 'close', ev: -1, evNight: 0.5, out: true, dip: true,
     cam: [['room', -36.6, 1420, 30], ['room', -36.9, 1380, 30]], look: [['room', 0, 0, 20], ['room', 0, 0, 20]] },
   { name: 'from the rim over the cliff homes', family: 'world', lens: 24, dur: 9, kind: 'wide', ev: -1, evNight: 0.5, out: true, dip: true,
-    cam: [['room', 82, 1880, 352], ['room', 81, 1870, 350]], look: [['room', 80, 300, 0], ['room', 80, 300, 0]] },
+    cam: [['room', 85, 1890, 458], ['room', 84, 1880, 456]], look: [['room', 83, 300, 0], ['room', 83, 300, 0]] },
 ];
 
 for (const s of SHOTS) for (const [k, x] of Object.entries({ needs: [], least: 1, spin: 0, out: false, dip: false })) if (s[k] === undefined) s[k] = x;   // what a shot does not say

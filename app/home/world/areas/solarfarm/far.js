@@ -2,7 +2,7 @@
 // once the farm's nearest edge is SWITCH metres off; the rows have a far version of their own (rows.js, roadside.js), which goes on turning with the sun.
 //
 //   sideOf(eye, fov, was) -> 'near' or 'far'      eye in own metres. A long lens brings the place closer, so it counts as closer; the way out is a little further than the way in
-//   makeFar({ ctx, kit, rows, S, shapes, glows, drifts }) -> { group, dispose }
+//   makeFar({ ctx, kit, rows, S, shapes, glows, drifts, rest }) -> { group, dispose }     rest(): awaited between its pieces, since the hub is drawing meanwhile
 //     glows    the lamps' and the masts' own materials (things.js); drifts: the sand by the fence in long steps (ground.js)
 //
 // WHAT IS LEFT OUT is narrower than a third of a pixel from there: the fence's posts (its wire stays, ground.js), numbers, signs, robots, wires, what lies on the ground.
@@ -31,7 +31,7 @@ export function pierShape(THREE) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return geo(g, { box: true });
 }
 
-export function makeFar({ ctx, kit, rows, S, shapes, glows, drifts }) {
+export async function makeFar({ ctx, kit, rows, S, shapes, glows, drifts, rest = async () => {} }) {
   const { THREE, TSL } = ctx, { canopy, hut, yard, tank } = shapes, group = new THREE.Group(), geos = []; group.name = 'solarfarm-far';
   // a plain shape in boxes: [w, h, d, x, y (its foot), z, the sides it has: 'all', or 'open' for one nobody sees the bottom of]
   const boxes = (name, list) => partOf(name, Object.entries(list).flatMap(([surface, l]) => l.map(([w, h, d, x, y, z]) => { const g = new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), ix = [...g.index.array]; g.setIndex([...ix.slice(0, 18), ...ix.slice(24)]); geos.push(geo(g, { box: true })); return { geometry: g, surface }; })));   // (without its bottom)
@@ -53,12 +53,12 @@ export function makeFar({ ctx, kit, rows, S, shapes, glows, drifts }) {
   const wear = { concrete: WALL, painted: PAINT.white, steel: PAINT.zinc, clay: EARTH, grey: GREY, board: { ...PAINT.enamel, as: 'painted', tint: [0.2, 0.3, 0.6] } }, only = (from, to) => (s) => (s === from ? to : s), as = { transformer: only('painted', 'grey'), tank: only('painted', 'steel'), gantry: only('painted', 'clay'), busbar: only('painted', 'clay'), hut: only('clay', null) };
   const dressed = (rename = (s) => s) => (s) => { const n = rename(s); if (n === null) return null; const { as: name = n, ...o } = wear[n]; return kit.surface(name, { ...o, copies: 'joined', far: true, shadow }); };
   const list = listOf(Object.fromEntries(Object.entries(things).map(([k, [, places]]) => [k, { places, tile: 200 }])));
-  group.add(kit.join(list, Object.fromEntries(Object.entries(things).map(([k, [part]]) => [k, { part, dress: dressed(as[k]) }])), { name: 'solarfarm-far', cast: false }));
+  await rest(); group.add(await kit.joinSoon(rest, list, Object.fromEntries(Object.entries(things).map(([k, [part]]) => [k, { part, dress: dressed(as[k]) }])), { name: 'solarfarm-far', cast: false }));
 
   // what shines after dusk
   const strip = new THREE.BoxGeometry(0.1, 0.05, 2.4), red = new THREE.OctahedronGeometry(0.17); geos.push(strip, red);
   const shine = listOf({ glass: lamps, strip: PIERS.map((q) => ({ x: q.x - Math.sign(q.x) * 0.2, y: CANOPY.beam - 0.59, z: q.z })), red: masts.map((q) => ({ ...q, y: 18.05 })) });
-  group.add(kit.join(shine, { glass: { part: yard.lamp_glass, dress: () => glows.lamp }, strip: { part: partOf('strip', [{ geometry: strip, surface: 'painted' }]), dress: () => glows.lamp }, red: { part: partOf('beacon', [{ geometry: red, surface: 'painted' }]), dress: () => glows.red } }, { name: 'solarfarm-far-glow', cast: false }));
+  await rest(); group.add(await kit.joinSoon(rest, shine, { glass: { part: yard.lamp_glass, dress: () => glows.lamp }, strip: { part: partOf('strip', [{ geometry: strip, surface: 'painted' }]), dress: () => glows.lamp }, red: { part: partOf('beacon', [{ geometry: red, surface: 'painted' }]), dress: () => glows.red } }, { name: 'solarfarm-far-glow', cast: false }));
 
   const roof = roofOf({ THREE, rows, over: overAt, detail: -1, mats: glows.roof, geos }); roof.name = 'canopy-roof-far'; group.add(roof, drifts);
   return { group, dispose: () => { geos.forEach((g) => g.dispose()); } };
