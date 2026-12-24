@@ -125,6 +125,9 @@ export const BESIDE = {
     why: 'On the western shoulder of the shelf, where the rock falls away toward the tower: from here one sees a car over the arch, half of its way round, and out under the arch again. No road is crossed to reach it.',
     sees: 'the tower, the arch from its side, the pits across the basin', seenFrom: 'the road round the tower, the main stand', road: 'stairs up from the canyon floor (circuit_view/layout.js WAY)',
   },
+  // two pieces of the narrow way, both on its north side: past the cave, and where it opens toward the airfield. Own +z looks at the road, own +x back toward the hub
+  dishes: { name: 'dishes', x: 2160, y: 7.33, z: -1935, heading: -90, footprint: { w: 252, d: 124, cx: 0, cz: 14 }, swap: 420, why: 'Nine white dishes turned one way on the shelf past the cave, and the camp of those who listen with them. Beyond VISITORS and to its side, so that they stand in no view of it.' },
+  old_planes: { name: 'old_planes', x: 2740, y: 4.57, z: -1930, heading: -90, footprint: { w: 224, d: 96, cx: 0, cz: 14 }, swap: 420, why: 'What once flew from the airfield, parked in rows where the narrow way opens toward it; one of them is lived in.' },
 };
 export const NAMES = ['solartower', 'solarfarm', 'nuclear', 'base', 'cave', 'dam', 'cliffs', 'farms', 'grandstand'];
 
