@@ -36,6 +36,8 @@ export const RANKS = {
 };
 const ORDER = Object.keys(RANKS), at = (table, x) => { let i = 1; while (i < table.length - 1 && table[i][0] < x) i++; const [a, u] = table[i - 1], [b, v] = table[i], t = Math.min(1, Math.max(0, (x - a) / (b - a))); return u + (v - u) * t * t * (3 - 2 * t); };
 export function rankOf(name) { const r = RANKS[name]; if (r === undefined) throw new Error(`ranks: ${name} has none`); return typeof r === 'number' ? () => r : (s) => at(r, s); }
+// a road that goes on from a narrower one: over so many metres its tar, its edge lines and its stones go from that one's to its own, so no line has a step in it
+const FROM = { 'the east climb': { w: 8, shoulder: 0.7, gravel: 1.2, over: 40 } };
 // what a rank means: how well the tar is kept, how much sand comes on to it
 const KEPT = [[0, 0], [1, 0.9], [2, 0.5], [3, 0.05]], SAND = [[0, 0], [1, 0.14], [2, 0.44], [3, 0.95]], by = (list, r) => { const i = Math.min(2, Math.floor(r)), t = r - i; return list[i][1] + (list[i + 1][1] - list[i][1]) * t; };
 
@@ -68,7 +70,8 @@ export function rankRoads(group, roads) {
       share.forEach((t, i) => { a.set([go(by(KEPT, k), by(KEPT, l), t), go(by(SAND, k), by(SAND, l), t), GIVE, 1], 4 * i); side.set([go(one.shoulder || LINE.at, (two && two.shoulder) || LINE.at, t), go(one.gravel || 0, (two && two.gravel) || 0, t)], 2 * i); R.setW(i, OPEN); });
       R.needsUpdate = true; o.geometry.setAttribute('aRank', new THREE.BufferAttribute(a, 4)); o.geometry.setAttribute('aSide', new THREE.BufferAttribute(side, 2)); o.renderOrder = -0.9 + ORDER.length * 0.01; continue; }
     const { road: name, row, across, bed } = o.userData, { road, order, rank, long, on, line, dry } = about(name, bed), pos = o.geometry.attributes.position, R = o.geometry.attributes.aRoad, a = new Float32Array(pos.count * 4), beside = new Float32Array(pos.count * 2), half = road.w / 2;
-    for (let i = 0; i < pos.count; i++) beside.set([road.shoulder || 0, road.gravel || 0], 2 * i);
+    const was = FROM[name]; for (let i = 0; i < pos.count; i++) { const t = was ? Math.min(1, R.getY(i) / was.over) : 1, k = t * t * (3 - 2 * t), of = (a, b) => (was ? a + (b - a) * k : b);
+      beside.set([of(was && was.shoulder, was ? LINE.at : road.shoulder || 0), of(was && was.gravel, road.gravel || 0)], 2 * i); if (t < 1) R.setZ(i, of(was.w, road.w) / 2); }
     for (let i = 0; i < pos.count; i += across) {
       const r = bed.rows[row + i / across], k = rank(r.s), kept = by(KEPT, k), lean = -LEAN * (-r.tz * WIND[0] + r.tx * WIND[1]), sand = by(SAND, k) * dry(r.s), mid = line ? line(row + i / across) : 0;
       for (let c = 0; c < across; c++) { const j = i + c, v = R.getX(j); let g = sand * (1 + lean * Math.max(-1, Math.min(1, v / half)));
