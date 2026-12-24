@@ -7,9 +7,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
-- **VISITORS, a gas bar under a flying saucer,** on the road past the crash site to the hidden base. That road had nothing along it to stop for. The saucer stands on three legs
-  as the roof over a ring of pumps, lights run round its rim, and a cow turns slowly in the beam under it. There are six numbered landing pads to park on, a shop in a
-  smaller saucer and a souvenir trailer. `app/home/world/areas/stops/visitors.js`.
+- **VISITORS, a small old filling station** on the road past the crash site to the hidden base, which had nothing along it to stop for. It is a plain stucco building of about 1962 with a
+  shop, two repair bays and a flat canopy over two islands, and its owner has painted it for the visitors: a night sky along the yard wall, a green line of light round the roof, a tall sign. In
+  the open bay a small saucer is up on the lift with its hatch hanging open. There is a place to sit on the roof, and a cow by the road that is worth a photograph.
+  `app/home/world/areas/stops/visitors.js`.
 - **Three filling stations and a motel along the rim road.** The flat ground beside the road was cut for them and stood empty, so there was nowhere to pull in between the
   far places. LONG HAUL is a lorry stop with a striped canopy, LAST GAS a small brick station with a wind pump, HALO a white one under a folded roof, and SUNDIAL a motel
   with a pool and a tall sign. Each has a way in, room to park and a way out, and its lights come on after dusk. They are made in code and add no asset files.
