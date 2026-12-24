@@ -31,6 +31,7 @@ import * as roadSkins from '../roadside/skins.js';
 import { layRiver, drawRiver, inRiver, riverLook } from './riverwater.js';
 import { AREAS, LAKE, toLocal, outside } from '../areas/plan.js';
 import { loadAreas } from '../areas/index.js';
+import { STOPS, ORDER as STOP_ORDER, MODULES as STOP_MODULES } from '../areas/stops/index.js';
 import { freeze } from '../still.js';   // still things left alone: three's walk of places passes them by
 import { TODS, skyAt, airNodes } from './sky.js';
 import * as LAND from './land.js';
@@ -239,7 +240,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   for (const t of tiles) t.im.frustumCulled = least.get(t.im.material) !== t;
 
   // ---- the sun: the uniforms from skyAt, the mirrors re-aimed ----
-  let lastEl = null, loader = null, kit = null, askAt = 0, heldAt = null;
+  let lastEl = null, loader = null, stops = null, kit = null, askAt = 0, heldAt = null;
   const sunNow = () => ({ dir: sunV.clone(), el: lastEl ?? elOf(sunV), night: U.night.value });
   // the one light that throws shadows: the sun, and after dark the moon if it is given ({ dir: [x, y, z], col: [r, g, b], full }, its light on a face square to it, and how full and high it is).
   // It is handed on in the sun's own uniforms, so the land, the kit's pieces and their shadows all take it; the mirrors and trackers keep the sun
@@ -253,7 +254,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     U.toSun.value.copy(keyV); U.toSky.value.copy(sunV); U.sunCol.value.setRGB(...(byMoon ? moon.col.map((c) => c / lum) : k.sunCol));
     for (const f of ['zen', 'hor', 'horSun', 'glow', 'oAmb', 'cLit', 'cShade']) U[f].value.setRGB(...k[f]);
     for (const f of ['disc', 'fogK', 'oSun', 'night']) U[f].value = k[f];
-    if (oldShown) mirrors.forEach((t) => fill(aimMirror, t)); lastEl = el; if (byMoon) U.oSun.value = lum; if (loader) loader.setSun(sunNow()); if (kit) kit.setSun(keyV);
+    if (oldShown) mirrors.forEach((t) => fill(aimMirror, t)); lastEl = el; if (byMoon) U.oSun.value = lum; if (loader) loader.setSun(sunNow()); if (stops) stops.setSun(sunNow()); if (kit) kit.setSun(keyV);
     return +el.toFixed(2);
   };
   setSun(toSunV);
@@ -287,7 +288,8 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     if (gone) { if (kit) kit.dispose(); return; }
     const ctx = { THREE, TSL, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },
       light: { lit, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast };
-    loader = loadAreas({ ctx, parent: group, compile, kit, onArea: (rec) => clearUnder(rec) }); await loader.done; };
+    loader = loadAreas({ ctx, parent: group, compile, kit, onArea: (rec) => clearUnder(rec) }); await loader.done; if (gone) return;
+    stops = loadAreas({ ctx, parent: group, compile, kit, plan: STOPS, order: STOP_ORDER, modules: STOP_MODULES, onArea: (rec) => clearUnder(rec) }); await stops.done; };   // the filling stations and the motel along the rim road, after the areas
   // what an area built on is cleared of bushes and stones: CLEAR_MS of looking in a frame, and only at those within the area's own reach. A tile that lost any is
   // sent to the card again whole: once a frame has CLEAR_BYTES of them to send, the rest waits for the next
   const CLEAR_MS = 1, CLEAR_BYTES = 256e3;
@@ -301,15 +303,15 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const beat = function (renderer, sc, camera, ...rest) { if (typeof was === 'function') was.call(this, renderer, sc, camera, ...rest); if (gone) return; const W = host(), main = W && W.camera; if (main && camera !== main) return; camNow = camera;
     // once a frame, by the core's own count of frames where it keeps one: a test by time skipped every second frame once a frame took under 4 ms
     const now = performance.now(), f = W ? W.frames : undefined; if (f === undefined ? now - last < 4 : f === lastF) return; lastF = f; const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    drawn.look(eyeNow.setFromMatrixPosition(camera.matrixWorld)); beside.look(eyeNow); shade.step(renderer); turnStars(now); if (loader) loader.tick(dt, camera);
+    drawn.look(eyeNow.setFromMatrixPosition(camera.matrixWorld)); beside.look(eyeNow); shade.step(renderer); turnStars(now); if (loader) loader.tick(dt, camera); if (stops) stops.tick(dt, camera);
     if (wantAreas && !areasDone) areasDone = startAreas(renderer).catch((e) => console.error(`the areas could not be loaded: ${e && e.stack || e}`)); };
   scene.onBeforeRender = beat;
-  const areas = { get done() { return areasDone; }, settled: async () => { while (!areasDone) await frame(); await areasDone; if (loader) await loader.settled(); }, info: () => (loader ? loader.info() : null), near: (name, ask) => (loader ? loader.near(name, ask) : null), get kit() { return kit; } };
+  const areas = { get done() { return areasDone; }, settled: async () => { while (!areasDone) await frame(); await areasDone; if (loader) await loader.settled(); if (stops) await stops.settled(); }, info: () => (loader ? loader.info() : null), stops: () => (stops ? stops.info() : null), near: (name, ask) => (loader ? loader.near(name, ask) : null), get kit() { return kit; } };
   let tris = 0; group.traverse((o) => { if (!o.isMesh) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3; tris += t * (o.isInstancedMesh ? o.count : 1); });
   const info = { seed, keep, CL: S.CL, creosote: list.creosote.length, joshua: list.joshua.length, boulders: list.boulder.length, rubble: list.rubble.length, fence: list.fence.length,
     heliostats: list.field.length, towerM: +towerH.toFixed(1), mirrorM: [+mW.toFixed(1), +mH.toFixed(1)], tris: Math.round(tris),
     plant: { x: Math.round(plant.x), z: Math.round(plant.z), r: Math.round(plant.r) }, ms: +(performance.now() - t0).toFixed(1) };
-  const dispose = () => { gone = true; if (loader) loader.dispose(); if (kit) kit.dispose(); beside.dispose(); scene.onBeforeRender = was; drawn.dispose(); shade.dispose(); pics.dispose(); group.removeFromParent(); geos.forEach((g) => g.dispose()); owned.forEach((m) => m.dispose()); if (ownSky) scene.backgroundNode = prevBg || null; };
+  const dispose = () => { gone = true; if (loader) loader.dispose(); if (stops) stops.dispose(); if (kit) kit.dispose(); beside.dispose(); scene.onBeforeRender = was; drawn.dispose(); shade.dispose(); pics.dispose(); group.removeFromParent(); geos.forEach((g) => g.dispose()); owned.forEach((m) => m.dispose()); if (ownSky) scene.backgroundNode = prevBg || null; };
   // the land for a small picture from inside the hub (the paint's reflection): without the stars, whose dots are sized for the window, and without the roads, what stands beside them and the river, which cannot be made out in it, so their shaders are not built
   // a second time for that. Returns what puts them back
   const plain = () => { roads.visible = riverSheet.visible = beside.group.visible = false; stars.mesh.removeFromParent(); return () => { roads.visible = riverSheet.visible = beside.group.visible = true; if (ownSky) group.add(stars.mesh); }; };

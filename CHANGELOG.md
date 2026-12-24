@@ -7,6 +7,13 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **Three filling stations and a motel along the rim road.** The flat ground beside the road was cut for them and stood empty, so there was nowhere to pull in between the
+  far places. LONG HAUL is a lorry stop with a striped canopy, LAST GAS a small brick station with a wind pump, HALO a white one under a folded roof, and SUNDIAL a motel
+  with a pool and a tall sign. Each has a way in, room to park and a way out, and its lights come on after dusk. They are made in code and add no asset files.
+  `app/home/world/areas/stops/`.
+- **The motel and the truck stop have something to drive out for.** They stood alone on bare courts. The motel's sundial tells the right time by its shadow, and by a line of
+  light after dusk, among a pool with a slide, a fire, a cactus garden and a small golf course; the truck stop has a giant with a wheel, a lorry wash one drives through and
+  rigs parked for the night. `app/home/world/areas/stops/motel_more.js`, `west_more.js`.
 - **A bridge throws a shadow,** on the ground and the water by it and through its arches, and it is dim under its deck. Bridges stood on the river as if pasted there: the
   land's own shadow is kept on a 10 m grid, too coarse for one. `app/home/world/roadside/bridgeshade.js`.
 - **The street lamps' light on the ground is worked out by distance and angle.** It stopped at a level line across the rock, and showed a straight edge half way between two
