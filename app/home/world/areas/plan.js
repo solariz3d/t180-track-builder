@@ -1,5 +1,5 @@
 // app/home/world/areas/plan.js: THE PLAN OF THE MAP: where each area stands, which way it faces, how much ground it has and why it is there. Plain data and
-// a few sums, no imports: node reads it for the checks, tools/hub-land.cjs cuts the ground to it, areas/index.js places each area by it.
+// a few sums, and no import but the rows of the town at the top and of the gooseneck's stops: node reads it for the checks, tools/hub-land.cjs cuts the ground to it, areas/index.js places each area by it.
 // Change a place, a pad, an opening or a basin here, then run `node tools/hub-land.cjs`: the ground follows.
 //
 // THE FRAME. Metres, the hub at 0, y up. The compass (themes/daylight.js): south -z, west +x, north +z, east -x. A bearing is degrees from +x toward +z, so
@@ -17,6 +17,9 @@
 //   arch       { r, zc } the dam's upstream face, a circle about (0, zc): the lake stops there
 //   shaft      { x, z, r, top } a hole in the rock over the opening, open to the sky
 //   sees, seenFrom, why, water, power, road   in words, for the builder
+import { PLACE as TOP_TOWN } from '../outside/town_line.js';
+import { PARK } from '../outside/mountain_line.js';
+import { GOOSE_PLACES } from '../outside/gooseneck_line.js';
 const D2R = Math.PI / 180;
 export const polar = (deg, d) => [d * Math.cos(deg * D2R), d * Math.sin(deg * D2R)];
 const at = (deg, d) => { const [x, z] = polar(deg, d); return { bearing: deg, dist: d, x, z }; };
@@ -93,7 +96,24 @@ export const AREAS = {
 };
 for (const [name, p] of Object.entries(AREAS)) p.name = name;
 // what the areas' loader brings in beside the nine: no ground of its own is cut, so it stands at the hub's 0 in the world's metres (heading 90: not turned)
-export const BESIDE = { lines: { name: 'lines', x: 0, y: 0, z: 0, heading: 90, footprint: { r: MAP_R }, why: 'The power lines of the whole map, the substation and the hub\'s vents: they run past every area, so they belong to none.' } };
+export const BESIDE = {
+  lines: { name: 'lines', x: 0, y: 0, z: 0, heading: 90, footprint: { r: MAP_R }, why: 'The power lines of the whole map, the substation and the hub\'s vents: they run past every area, so they belong to none.' },
+  hidden: { name: 'hidden', x: 2000, y: 0, z: -950, heading: 90, footprint: { r: 760 }, swap: 1500, why: 'A side canyon off the ring that no sign names: lots staked out by its first stretch, and one thing to find at the end of each of its three arms. Its roads are outside/hidden_line.js.' }, [TOP_TOWN.name]: TOP_TOWN, [PARK.name]: PARK, ...Object.fromEntries(GOOSE_PLACES.map((p) => [p.name, p])),
+  // the race circuit's own tar, its paint and its kerbs, all the way round: made in the world's metres from outside/circuit_line.js. Its middle is only what its distance is told from
+  circuit: { name: 'circuit', x: 0, y: 0, z: 0, heading: 90, footprint: { r: 40 }, why: 'The race circuit in the southern basin, 12.4 km: a slow part on a low hill, a climb into the rock, a dive under its own bridge and the run home.' },
+  circuit_pits: { name: 'circuit_pits', x: -1950, y: 5, z: -5940, heading: -97.47, footprint: { w: 1150, d: 500, cx: -20, cz: 32 }, swap: 1100, why: 'The race circuit\'s pits, main stand and paddock, at its start line in the southern basin: own +x is the way the cars race along the straight, own +z the pit side, inside the lap. The land is cut level for it (circuit_pits/layout.js PAD).' },
+  // the south loop's crossing of the river, as outside/network.js has it (BRIDGES; it reads this file, so the numbers are written out): the middle of the crossing, the tar's height there, and the way the road runs.
+  // span: the ground comes up to the tar 27.2 m to each side of the middle, and the arch springs from behind that, twelve panels of 6 m. drop: down past the lowest ground under the deck
+  loop_bridge: {
+    name: 'loop_bridge', x: -3379.12, y: 5.6, z: -3332.3, heading: 59.916, footprint: { w: 31, d: 94, cx: 0, cz: 0 }, swap: 700, span: 72, rise: 15, drop: 16.1,
+    why: 'Where the south loop crosses the small river, in the middle of a long straight: the one built thing on that road, so its arch is seen from far off on both sides.',
+  },
+  // where the race circuit crosses itself (tools/land/circuit_land.cjs LAP has both heights): the middle of the crossing on the upper tar, the way the lap runs there, and how the road falls along it
+  circuit_bridge: {
+    name: 'circuit_bridge', x: -2484.9, y: 64.596, z: -6622, heading: 5.08, footprint: { w: 21, d: 104, cx: 0, cz: 0 }, swap: 900, grade: -0.00446,
+    why: 'The circuit runs along the lip of the shelf and over its own way down: a steel arch 27 m above the cutting, seen from the floor, from the dive and from the deck.',
+  },
+};
 export const NAMES = ['solartower', 'solarfarm', 'nuclear', 'base', 'cave', 'dam', 'cliffs', 'farms', 'grandstand'];
 
 // the lake behind the dam: its level, and the canyons it fills (each a line with half its width); the line on the rock stands `pale` m over the water. sheet: water only,

@@ -16,7 +16,7 @@ const valley = (() => {
   const bridges = [...N.crossings(ring, [[60, -300], [60, 300]]).map((c) => ({ road: 'ring', over: 'river', at: c.at, from: c.s - 24, to: c.s + 24, deck: 2.6 })), { road: 'hump', over: 'river', at: [60, 0], from: 26, to: 114, deck: 4.55 }];
   return { name: 'the made-up valley', land: { at, normalAt: () => [0, 1, 0] }, roads, bridges, river };
 })();
-const real = { name: 'the finished land', land: require('./landfile.js').openedLand(), roads: [...N.ROADS, ...JOINS], bridges: N.BRIDGES, river: N.RIVER };
+const real = { name: 'the finished land', land: require('./landfile.js').openedLand(), roads: [...N.ROADS, ...JOINS], bridges: N.BRIDGES.filter((b) => !b.own), river: N.RIVER };
 // every road with a bridge, once: its line, its bridges' plans and all they are made of
 const open = (w) => w.of || (w.of = w.roads.filter((r) => w.bridges.some((b) => b.road === r.name)).map((road) => { const line = layLine(road, w); return { road, line, plans: line.bridges.map((b) => B.planOf(line, b, w.river)), strips: B.make(line, null, { river: w.river }).strips }; }));
 const points = (m) => Array.from({ length: m.position.length / 3 }, (_, i) => ({ x: m.position[3 * i], y: m.position[3 * i + 1], z: m.position[3 * i + 2], s: m.sv[2 * i], v: m.sv[2 * i + 1] }));

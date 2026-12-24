@@ -6,6 +6,7 @@
 //     onRoad(R, dress)    the street lamps' light on a road's surface, a node: what to multiply its colour by. R its aRoad, dress its aDress (bare() until build is through)
 //     build({ breathe, compile, tar, send })    makes it a little at a time (SPELL), each time followed by a frame, builds the shaders, then hands it over. tar: drawRoads' groups, which get
 //                 their lamps; one whose userData has its road's roadBed as `bed` saves working that out again, which is the one long step left
+//     heads       every lamp's head, [{ x, y, z, power }], once it is built. power: as strong as it is on the road, for whoever lights something else by it
 //     look(eye)   near or far for each square, asked once a frame. It has the card take SEND bytes at a frame and no more: what does not fit comes at the next ones, and till then the
 //                 square stays as it was     night()    the light's sheet and the glows are drawn after dusk only
 //   gather({ land, roads, bridges, river, mark, beds }) -> steps, each short; the last holds { bags, halos, dress }     pure: node counts with it. beds: a Map, a road's name to its roadBed
@@ -30,6 +31,7 @@ import * as BridgeShade from './bridgeshade.js';
 import * as Lamps from './lamps.js';
 import * as Glow from './glow.js';
 import * as Signs from './signs.js';
+import * as Broken from './broken.js';
 const { Fn, float, vec3, vec4, attribute, positionLocal, positionWorld, cameraPosition, modelWorldMatrix, normalWorld, normalize, length, smoothstep } = TSL;
 
 export const TILE = 960, SECTOR = 5760, PATCH = 240, CLOSE = 60, LIT = 320;   // m: PATCH, the squares of small things nobody sees past CLOSE: drain holes, grates; LIT, those of the light on the ground, which lies in the land's own fine triangles
@@ -86,11 +88,11 @@ export function* gather({ land, roads, bridges = BRIDGES, river = RIVER, mark = 
       const whole = { position: m.position, normal: m.normal, uv: m.uv, aLamp, aMark, index: m.index }; if (n > 2000) yield 'a piece marked'; yield* bag(piece.mat, level, piece.both && piece.mat !== 'net' ? twice(whole) : whole); };
     const all = (n, one) => { const A = new Float32Array(4 * n); for (let i = 0; i < n; i++) A.set(one, 4 * i); return A; }, up = (m, c, s) => { const uv = new Float32Array(2 * count(m)); for (let i = 0; i < uv.length; i += 2) uv.set([s, m.position[1.5 * i + 1] - c.y], i); return uv; };
 
-    for (const M of [Rail, Kerb, Gutter, Wall, Net, Bridge, Signs]) {
+    for (const M of [Rail, Kerb, Gutter, Wall, Net, Bridge, Signs, Broken]) {
       const made = yield* M.making(line, spots, tools);
       let few = 0; for (const e of made.strips) for (const m of e.parts || [e]) { if (++few % 4 === 0) yield 'pieces put by';
         const level = e.level || levelOf(e), n = count(m);
-        if (e.mat === 'land') { yield* bag('land', level, { position: m.position, aNor: bytes(m.normal, 3), aCover: new Uint8Array(4 * n), index: m.index }); const lit = yield* lightOn(line, lamps, m); if (lit) yield* bag('light', 'near', lit); continue; }
+        if (e.mat === 'land') { yield* bag('land', level, { position: m.position, aNor: bytes(m.normal, 3), aCover: m.cover || new Uint8Array(4 * n), index: m.index }); const lit = yield* lightOn(line, lamps, m); if (lit) yield* bag('light', 'near', lit); continue; }
         const near = yield* Glow.besides(line, lamps, m.sv), aLamp = new Float32Array(4 * n); for (let i = 0; i < 2 * n; i += 2) { aLamp[2 * i] = near[i]; aLamp[2 * i + 1] = m.sv[i + 1]; aLamp[2 * i + 2] = half; aLamp[2 * i + 3] = near[i + 1]; }
         yield* put(e, level, m, aLamp, { lift: e.lift === false ? 0 : 1 }); }
       // the single things: where along the road each stands is asked of the stations, from the last one's on, since they come in order
@@ -177,8 +179,8 @@ export function openRoadside({ land, roads, basic, light, landMat, pics = null, 
     // one of each kind through the shaders before any is shown, or the first of its kind to come near would hold up a frame: the smallest, for the card is sent it whole
     const one = new THREE.Group(), kinds = new Map(), size = (o) => o.geometry.attributes.position.count; for (const o of made.group.children) if (!kinds.has(o.material) || size(o) < size(kinds.get(o.material))) kinds.set(o.material, o); for (const o of kinds.values()) { const c = new THREE.Mesh(o.geometry, o.material); c.renderOrder = o.renderOrder; one.add(c); }
     one.updateMatrixWorld(true); await compile(one); await breathe(); halfway(); from = performance.now(); await go(dressTar(tar, got.dress)); await rest('the last road\'s lamps'); group.add(made.group); group.updateMatrixWorld(true); freeze(group);
-    api.info = { meshes: made.group.children.length, ms: Math.round(performance.now() - t0), longest: Math.round(longest.ms), at: longest.at, lamps: got.halos.length }; };
-  const api = { group, build, info: null, onRoad: (R, dress) => lampOn(dress.y, R.x, R.z, dress.w), look: (eye) => { if (it && group.children.length) { it.look(eye, SEND); it.night(U.night.value > 0.35); } },
+    api.info = { meshes: made.group.children.length, ms: Math.round(performance.now() - t0), longest: Math.round(longest.ms), at: longest.at, lamps: got.halos.length }; api.heads = got.halos.map((h) => ({ ...h, power: h.power * POWER })); };
+  const api = { group, build, info: null, heads: [], onRoad: (R, dress) => lampOn(dress.y, R.x, R.z, dress.w), look: (eye) => { if (it && group.children.length) { it.look(eye, SEND); it.night(U.night.value > 0.35); } },
     dispose: () => { if (closed) return; closed = gone = true; if (it) it.dispose(); if (coat && coat.dispose) coat.dispose(); group.removeFromParent(); } };
   return api;
 }

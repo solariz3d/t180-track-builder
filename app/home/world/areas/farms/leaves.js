@@ -1,11 +1,13 @@
-// app/home/world/areas/farms/leaves.js: WHAT THE FARMS' GREEN IS DRAWN WITH: one picture of sprigs made here (no file), and the materials that read it.
-//   paintSheet(breathe)   awaited once before leafy() is first called: paints the picture a few ms at a time and keeps it, so nobody paints it twice
+// app/home/world/areas/farms/leaves.js: WHAT THE FARMS' GREEN IS DRAWN WITH: one picture of sprigs, and the materials that read it.
+//   paintSheet()     awaited once before leafy() is first called: brings the picture (leaves.bin, all its mips, pressed with gzip) and keeps it
+//   paint(breathe)   makes it: tools/hub-leaves.cjs writes the file with this. Change a leaf here and run that again. mipsOf(bytes): the opened file as mips
 //   sheetOf(THREE)   its texture. 1024 x 1024, four sprigs, root at the bottom: OLIVE long narrow leaves on a twig, VINE broad lobed ones, CLOVER small leaves in threes, STRAW
 //                    dry stalks with ears. r a leaf's own tone (0.5 is 1), g and b the way it leans, a its outline. Smaller mips keep the same share of leaf
 //   Leaves           gathers a plant's shape: card() a bent sprig, stem() wood or a cane, blade() one long leaf. colour in color.rgb, open sky in color.a; uv.x < 0
 //                    says solid. part(kit, name) for kit.many, geometry(THREE) for near.js
-//   leafy(kit, { shadow, own, crown })   the material of such a shape: leaves lit by the crown they are in, with the sun coming through them from behind. uv.x -1 and
-//                    less is wood, -0.75 a leaf cut in the shape itself. crown: a palm's, whose uv.y says when a frond is lost, so no two crowns are as full
+//   leafy(kit, { shadow, own, crown, rough, lamp })   the material of such a shape: leaves lit by the crown they are in, with the sun coming through them from behind. uv.x -1 and
+//                    less is wood, -0.75 a leaf cut in the shape itself. crown: a palm's, whose uv.y says when a frond is lost, so no two crowns are as full.
+//                    rough: how dull it is. lamp({ P, N }): the light of a lamp there, a node, added to the rest
 //   rows(ctx, { shadow, eye })       a row of crop as a strip, for far off: broken into plants and leaves by noise, thin and yellow where color.a, the vigour, is low.
 //                    Nearer than `eye.reach` (straw: `eye.straw`) it gives way to the plants themselves
 import { partOf } from '../../kit/index.js';
@@ -17,13 +19,15 @@ const S = 1024, C = S / 2, D2 = Math.PI * 2;
 // hands the frame back once `ms` have gone by since it last did: await rest() inside any loop that could run long
 export const pace = (breathe, ms = 4) => { let t = performance.now(); return async () => { if (performance.now() - t < ms) return; await breathe(); t = performance.now(); }; };
 
-let sheet = null, painted = null, painting = null;
-export const paintSheet = (breathe) => (painting = painting || paint(breathe).then((m) => { painted = m; }, (e) => { painting = null; throw e; }));
+let sheet = null, painted = null, coming = null;
+export const paintSheet = () => (coming = coming || bring().then((m) => { painted = m; }, (e) => { coming = null; throw e; }));
+async function bring() { const r = await fetch(new URL('./leaves.bin', import.meta.url)); if (!r.ok) throw new Error(`farms: leaves.bin answered ${r.status}`); return mipsOf(new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())); }
+export function mipsOf(all) { const mips = []; let o = 0; for (let n = S; n; n >>= 1) { mips.push({ data: all.slice(o, o + n * n * 4), width: n, height: n }); o += n * n * 4; } if (o !== all.length) throw new Error(`farms: leaves.bin holds ${all.length} bytes and not ${o}`); return mips; }
 export function sheetOf(THREE) {
   if (sheet) return sheet; if (!painted) throw new Error('farms: await paintSheet() before the first leafy()');
-  sheet = new THREE.DataTexture(painted[0].data, S, S, THREE.RGBAFormat, THREE.UnsignedByteType); sheet.mipmaps = painted; sheet.generateMipmaps = false; sheet.magFilter = THREE.LinearFilter; sheet.minFilter = THREE.LinearMipmapLinearFilter; sheet.anisotropy = 4; sheet.needsUpdate = true; return sheet;
+  sheet = new THREE.DataTexture(painted[0].data, S, S, THREE.RGBAFormat, THREE.UnsignedByteType); sheet.mipmaps = painted; sheet.generateMipmaps = false; sheet.magFilter = THREE.LinearFilter; sheet.minFilter = THREE.LinearMipmapLinearFilter; sheet.wrapT = THREE.RepeatWrapping; sheet.anisotropy = 4; sheet.needsUpdate = true; return sheet;
 }
-async function paint(breathe) {
+export async function paint(breathe) {
   const rest = pace(breathe), d = new Float32Array(S * S * 4), R = rng(77), jobs = []; for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = 0.5; if (!(i & 0x3ffff)) await rest(); }
   // one leaf, put down for later (its chances are drawn now, in order), at (x, y) in its cell, 0..1, y up: inside(u along 0..1, v across) with its rib along `turn`; what lies under its lower edge is darkened first
   const leaf = (cell, x, y, turn, len, wide, tone, inside, rib = 0.18) => { const c = Math.cos(turn), s = Math.sin(turn), gx = 0.5 + (R() - 0.5) * 0.7, gy = 0.5 + (R() - 0.5) * 0.7, ox = (cell % 2) * C, oy = (cell >> 1) * C, r = Math.max(len, wide) * 1.05 + 0.01; jobs.push([ox, oy, x, y, c, s, len, wide, tone, inside, rib, gx, gy, r]); };
@@ -63,7 +67,7 @@ export class Leaves {
 }
 
 // a plant's own tone and dryness: of its place in the row when near.js placed it (`own`, a varying), of its number when kit.many did
-export function leafy(kit, TSL, { shadow = null, own = null, crown = false } = {}) {
+export function leafy(kit, TSL, { shadow = null, own = null, crown = false, rough = 0.62, lamp = null } = {}) {
   const { THREE, light } = kit, { Fn, float, vec2, vec3, texture, attribute, uv, positionWorld, normalWorld, cameraPosition, normalize, dot, mix, step, smoothstep, hash, instanceIndex, mx_noise_float, pow } = TSL, m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); m.name = 'farm-leaf'; m.setupEnvironment = () => null; const pic = sheetOf(THREE);
   m.colorNode = Fn(() => { const P = positionWorld, U = uv(), c = attribute('color', 'vec4'), t = texture(pic, U), solid = step(U.x, -0.5), v = own || vec2(hash(instanceIndex.add(5)), hash(instanceIndex.add(41)));
     TSL.Discard(t.a.lessThan(0.5).and(solid.lessThan(0.5)));
@@ -72,7 +76,7 @@ export function leafy(kit, TSL, { shadow = null, own = null, crown = false } = {
     const alb = mix(c.xyz, vec3(1.45, 1.08, 0.52).mul(lum), dry).mul(tone).mul(v.x.mul(0.5).add(0.75)), lean = vec3(t.g.sub(0.5), t.b.sub(0.5).mul(0.7), t.b.sub(t.g)).mul(mix(float(1.5), float(0), solid)), N = normalize(normalize(normalWorld).add(lean).add(vec3(0, 0.12, 0)));
     const lit = shadow ? shadow.at(P, vec3(0, 1, 0)) : float(1), V = normalize(P.sub(cameraPosition)), sun = vec3(light.U.toSun), land = light.shadeOf ? light.shadeOf(P).x : float(1);
     const through = vec3(light.U.sunCol).mul(light.U.oSun).mul(land).mul(lit).mul(pow(dot(V, sun).max(0), float(3)).mul(0.5).add(0.10)).mul(mix(vec3(1.1, 1.0, 0.6), vec3(1.1, 1.25, 0.4), step(c.x, c.y))).mul(float(1).sub(step(U.x, -0.95))).mul(c.w);   // the sun through a leaf, yellower
-    const k = light.lit({ P, N, alb, rough: float(0.62), ao: c.w, shadow: lit.mul(mix(float(0.35), float(1), smoothstep(0.25, 0.75, c.w))) }).add(alb.mul(through)); return light.fog(shadow ? k.add(shadow.lampsOn(P, N, light.U).mul(alb).mul(1.8)) : k, P); })();
+    const k = light.lit({ P, N, alb, rough: float(rough), ao: c.w, shadow: lit.mul(mix(float(0.35), float(1), smoothstep(0.25, 0.75, c.w))) }).add(alb.mul(lamp ? through.add(lamp({ P, N })) : through)); return light.fog(shadow ? k.add(shadow.lampsOn(P, N, light.U).mul(alb).mul(1.8)) : k, P); })();
   return m; }
 
 export function rows({ THREE, TSL, light }, { shadow = null, eye, far = 260 } = {}) {

@@ -5,7 +5,7 @@
 //     keep     m: nothing stands closer to the hub than this (the room and its apron)
 //     field    { x, z, r }: the heliostat field's centre and outer radius; the shrubs keep out of it and its fence, the fence rings it
 //     land     optional { normalAt(x, z), pathOff(x, z), pathHalf, pathEnd } (land.js): nothing grows on a cliff or on the track, and the fallen rock lies on the
-//              rubble slopes; taken(x, z), if given, says where something else stands; without it the ground is taken as flat and there is no fallen rock
+//              rubble slopes; taken(x, z), if given, says where something else stands, water too, and no mirror or fence post is set there either; without it the ground is taken as flat and there is no fallen rock
 //   returns { creosote, joshua, boulder, rubble, fence, field: heliostats, stat }     rubble [x, z, h, w, d, yaw]
 //     creosote [x, z, h, w, yaw]     joshua [x, z, h, yaw, seed]     boulder [x, z, h, w, d, yaw]     fence [x, z, yaw]
 //     field    [x, z, yaw]  (yaw faces the mirror's post toward the tower)
@@ -85,14 +85,15 @@ export function scatter({ seed = 51, keep = 90, field, land = null } = {}) {
   }
   // the fence round the plant, a post every spacing
   const posts = Math.round(2 * Math.PI * fenceR / fpGap);
-  for (let k = 0; k < posts; k++) { const a = k / posts * Math.PI * 2; out.fence.push([field.x + fenceR * Math.cos(a), field.z + fenceR * Math.sin(a), -a]); }
+  for (let k = 0; k < posts; k++) { const a = k / posts * Math.PI * 2, x = field.x + fenceR * Math.cos(a), z = field.z + fenceR * Math.sin(a); if (free(x, z)) out.fence.push([x, z, -a]); }
   // the heliostats: rings round the tower, staggered ring to ring, none inside the hub's keep
+  const wide = S.m('heliostat', 'w')[0] / 2 + 2, dry = (x, z) => free(x, z) && free(x + wide, z) && free(x - wide, z) && free(x, z + wide) && free(x, z - wide);   // the whole mirror, however it turns, and 2 m
   const [sp] = S.m('field', 'spacing'), [step] = S.m('field', 'ringStep'), [r0] = S.m('field', 'inner');
   for (let rr = r0, ring = 0; rr <= field.r; rr += step, ring++) {
     const n = Math.floor(2 * Math.PI * rr / sp);
     for (let i = 0; i < n; i++) {
       const a = (i + (ring % 2) * 0.5) / n * Math.PI * 2, x = field.x + rr * Math.cos(a), z = field.z + rr * Math.sin(a);
-      if (Math.hypot(x, z) < keep + 60) continue;
+      if (Math.hypot(x, z) < keep + 60 || !dry(x, z)) continue;
       out.field.push([x, z, Math.atan2(field.x - x, field.z - z)]);
     }
   }

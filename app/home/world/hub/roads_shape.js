@@ -142,8 +142,8 @@ export function roadShape(S) {
   };
   const under = S.sand - 0.02, flat = (pts) => pts.map(() => under);
 
-  // the outer edge: a kerb round the loop and through the gate, sinking into the ground a little outside it
-  { const end = gate.r1 + FALL.over - 4, keep = outline.outer.filter((p) => Math.hypot(p[0], p[2]) <= end), H = keep.map((p) => -0.02 + (KERB_H + 0.02) * smooth((end - 2 - Math.hypot(p[0], p[2])) / 8)); along(keep, 1, H, flat(keep)); }
+  // the outer edge: a kerb round the loop, sinking into the ground before the gate: the drive that begins there is twice as wide and has its own
+  { const end = gate.r0 - 0.4, keep = outline.outer.filter((p) => Math.hypot(p[0], p[2]) <= end), H = keep.map((p) => -0.02 + (KERB_H + 0.02) * smooth((end - Math.hypot(p[0], p[2])) / 3)); along(keep, 1, H, flat(keep)); }
   // the bays' side of the loop: a flush band; it rises to a kerb round the way in's corners, and on to the spiral's walls
   const wallH = (s) => KERB_H + (WALL_H - KERB_H) * smooth((s + 1) / 7);              // from a kerb at the spiral's foot to a wall where the lane is half a metre up
   const nearIn = (p) => Math.hypot(p[0], p[2]) < loop.r0 - 0.6;

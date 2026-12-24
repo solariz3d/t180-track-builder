@@ -66,7 +66,7 @@ export function makeSkin({ pics }) {
       If(stones.greaterThan(0).or(near.greaterThan(0)), () => { const g = on((v) => v.div(2.48)); g1c.assign(col(pics.gravel, g)); If(near.greaterThan(0), () => { g1s.assign(slo(pics.gravel, g)); }); });
       const grit = dot(s1c, vec3(0.33)).sub(1).mul(0.6).mul(near).toVar();
       // a dry lake: pale clay, drier and whiter in wide patches, cracked where the eye is near
-      If(cover.x.notEqual(0).and(dCam.lessThan(160)), () => { const crackle = abs(mx_noise_float(vec3(q.mul(0.55), 41))).min(abs(mx_noise_float(vec3(q.mul(0.42).add(9), 43)))); crack.assign(smoothstep(0.045, 0.0, crackle).mul(smoothstep(160, 25, dCam)).mul(0.3)); });
+      If(cover.x.greaterThan(0.4).and(dCam.lessThan(160)), () => { const crackle = abs(mx_noise_float(vec3(q.mul(0.55), 41))).min(abs(mx_noise_float(vec3(q.mul(0.42).add(9), 43)))); crack.assign(smoothstep(0.045, 0.0, crackle).mul(smoothstep(160, 25, dCam)).mul(smoothstep(0.4, 0.65, cover.x)).mul(0.3)); });   // ground dug for a road is pale by a third at most (tools/hub-land.cjs) and has no cracks
       const clay = mix(vec3(0.67, 0.515, 0.385), vec3(0.76, 0.635, 0.505), smoothstep(0.2, 0.8, a.a)).mul(float(1).add(grit.mul(0.5)).sub(crack)).toVar();
       return { s1c, s1s, g1c, g1s, grit, clay }; };
     const sandOf = ({ s1c, s1s, g1c, g1s, grit, clay }) => { const s2c = vec3(1).toVar(), s2s = vec2(0).toVar(), n0 = float(0).toVar(), tiny = smoothstep(4200, 1500, dCam), mid = about(b.g).mul(0.09).mul(smoothstep(420, 40, dCam));
@@ -103,7 +103,7 @@ export function makeSkin({ pics }) {
     const j1 = abs(about(nz(vec2(q.x.mul(0.94).add(q.y.mul(0.34)).div(64).add(jw), q.y.mul(0.94).sub(q.x.mul(0.34)).div(720))).g)), j2 = abs(about(nz(vec2(q.x.mul(0.94).add(q.y.mul(0.34)).div(560), q.y.mul(0.94).sub(q.x.mul(0.34)).div(83).add(jw))).b));
     const joint = smoothstep(0.075, 0.015, j1).max(smoothstep(0.06, 0.01, j2)).mul(smoothstep(2600, 700, dCam).mul(0.75).add(0.25)).toVar(), high = smoothstep(105, 165, P.y).mul(0.45).add(smoothstep(215, 265, P.y).mul(0.55)).toVar();
     const s5c = vec3(1).toVar(), flat = float(1).toVar(), cap = float(0).toVar(), s5at = (v) => vec2(v.y, v.x).div(97);
-    If(loose.greaterThan(0), () => { s5c.assign(col(pics.cliff, on(s5at, 0.41)));   // sand lies in the hollows first
+    If(loose.greaterThan(0), () => { s5c.assign(col(pics.cliff, on(s5at, 0.41)).min(2));   // sand lies in the hollows first. (No more than twice the mean: one white dot of the scan is 10 cm here, and alone it swept flat sand away and lay there as a white patch)
       flat.assign(smoothstep(0.845, 0.925, steep.add(about(a.a).mul(0.035)).sub(s5c.y.sub(1).mul(0.05))));
       If(high.greaterThan(0), () => { const pit = b.b.mul(0.55).add(nzg(on((v) => v.div(131), 0.7)).r.mul(0.45)).sub(s5c.y.sub(1).mul(0.22)), bare = smoothstep(0.60, 0.47, pit).max(smoothstep(0.975, 0.90, Ng.y)); cap.assign(high.mul(bare).mul(float(1).sub(joint.mul(0.55))).mul(float(1).sub(cover.x))); }); });
 

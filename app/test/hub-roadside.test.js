@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path');
 const W = path.join(__dirname, '../home/world');
 const N = require('../home/world/outside/network.js'), D = require('../home/world/outside/landdraw.js');
-const Lay = require('../home/world/roadside/lay.js'), Place = require('../home/world/roadside/place.js'), { JOINS } = require('../home/world/hub/roads_joins.js');
+const Lay = require('../home/world/roadside/lay.js'), Place = require('../home/world/roadside/place.js'), Wall = require('../home/world/roadside/wall.js'), { JOINS } = require('../home/world/hub/roads_joins.js');
 const { layLine, strip, copies } = Lay, { places, OUT, WALL, LAMP } = Place;
 const mix = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -63,15 +63,22 @@ function seams(w, move = 0) {
   return bad;
 }
 const nearestOn = (line, x, z) => { let best = null; const S = line.stations; for (let i = 1; i < S.length; i++) { const a = S[i - 1], b = S[i], l = b.s - a.s, u = Math.min(1, Math.max(0, ((x - a.x) * (b.x - a.x) + (z - a.z) * (b.z - a.z)) / l / l)), off = Math.hypot(x - mix(a.x, b.x, u), z - mix(a.z, b.z, u)); if (!best || off < best.off) best = { off, s: a.s + l * u }; } return best; };
-const decks = (w, raise = 0) => open(w).flatMap(({ road, line }) => line.bridges.flatMap((b) => Array.from({ length: 41 }, (_, i) => mix(b.from, b.to, i / 40)).flatMap((s) => [-1, 0, 1].map((v) => { const own = road.y && N.runs(road.p), i = own && Math.max(1, own.findIndex((q) => q >= s)), deck = (own ? mix(road.y[i - 1], road.y[i], (s - own[i - 1]) / (own[i] - own[i - 1])) : b.deck) + raise; return [s, line.height(s, v * line.half) - deck]; }).filter(([, d]) => Math.abs(d) > 0.05).map(([q, d]) => say(road, q, `the road ${d.toFixed(3)} m from its deck`)))));
-const inLane = (w, extra = []) => [...open(w).flatMap((o) => [...posts(o), ...o.spots.rails.flatMap((r) => copies(o.line, r.from, r.to, 2, OUT.rail, { side: r.side })), ...o.spots.walls.flatMap((r) => copies(o.line, r.from, r.to, 2, OUT.wall, { side: r.side }))].map((c) => ({ ...c, road: o.road }))), ...extra].flatMap((c) => { const [d, who] = offTar(w.roads, c.x, c.z); return d < 0.3 ? [say(c.road, c.s, `something ${d.toFixed(2)} m from the tar of ${who}`)] : []; });
+// a deck is as high as the road's middle on it. To its edges the road falls away by its crown, 9 cm at the most, and nowhere stands over its middle
+const CROWN = 0.09;
+const decks = (w, raise = 0) => open(w).flatMap(({ road, line }) => line.bridges.filter((b) => !b.own).flatMap((b) => Array.from({ length: 41 }, (_, i) => mix(b.from, b.to, i / 40)).flatMap((s) => [-1, 0, 1].map((v) => { const own = road.y && N.runs(road.p), i = own && Math.max(1, own.findIndex((q) => q >= s)), deck = (own ? mix(road.y[i - 1], road.y[i], (s - own[i - 1]) / (own[i] - own[i - 1])) : b.deck) + raise; const d = line.height(s, v * line.half) - deck; return [s, v && d < 0 ? Math.min(0, d + CROWN) : d]; }).filter(([, d]) => Math.abs(d) > 0.05).map(([q, d]) => say(road, q, `the road ${d.toFixed(3)} m from its deck`)))));
+// how far a place is from the nearest tar as it is drawn, round in a bend: the tar is that and not the straight between two points of the line. What stands past a road's end is not beside it
+const offDrawn = (w, x, z) => open(w).reduce((best, o) => { if (offTar([o.road], x, z)[0] > 1) return best; const n = nearestOn(o.line, x, z); return !n || (!o.line.closed && (n.s < 1e-6 || n.s > o.line.length - 1e-6)) || n.off - o.line.half >= best[0] ? best : [n.off - o.line.half, o.road.name]; }, [Infinity, '']);
+// 20 cm: things are set 30 cm clear of the line from point to point, and round a bend another road's tar comes up to 10 cm nearer
+const inLane = (w, extra = []) => [...open(w).flatMap((o) => [...posts(o), ...o.spots.rails.flatMap((r) => copies(o.line, r.from, r.to, 2, OUT.rail, { side: r.side })), ...o.spots.walls.flatMap((r) => copies(o.line, r.from, r.to, 2, OUT.wall, { side: r.side }))].map((c) => ({ ...c, road: o.road }))), ...extra].flatMap((c) => { const [d, who] = offDrawn(w, c.x, c.z); return d < 0.2 ? [say(c.road, c.s, `something ${d.toFixed(2)} m from the tar of ${who}`)] : []; });
+// on a road cut through rock (rough: true) rails take turns with rock left standing and rows of blocks, and the place to stop has a wall; how high those are, roadside-edges reads
 function falls(w, cut = null) {
-  const bad = []; for (const { road, line, spots } of open(w)) { const rails = cut && road.name === cut ? spots.rails.slice(1) : spots.rails; for (const q of line.stations) for (const side of [1, -1]) { if (q.bridge || inRun(rails, side, q.s, line.length)) continue; const [ex, ey, ez] = line.point(q.s, side, 0), [fx, , fz] = line.point(q.s, side, 1); let low = ey; for (let o = 0; o <= 12; o++) low = Math.min(low, w.land.at(ex + (fx - ex) * o, ez + (fz - ez) * o)); if (ey - low <= 2.001) continue;
+  const bad = []; for (const { road, line, spots } of open(w)) { const rails = [...(cut && road.name === cut ? spots.rails.slice(1) : spots.rails), ...(spots.lips || []), ...(spots.rows || []), ...(spots.stop ? [spots.stop] : [])]; for (const q of line.stations) for (const side of [1, -1]) { if (q.bridge || inRun(rails, side, q.s, line.length)) continue; const [ex, ey, ez] = line.point(q.s, side, 0), [fx, , fz] = line.point(q.s, side, 1); let low = ey; for (let o = 0; o <= 12; o++) low = Math.min(low, w.land.at(ex + (fx - ex) * o, ez + (fz - ez) * o)); if (ey - low <= 2.001) continue;
     if (offTar(w.roads.filter((r) => r !== road), ex, ez)[0] < 2.3 || line.meets.some((m) => m.side === side && Math.min(Math.abs(m.s - q.s), line.length - Math.abs(m.s - q.s)) < 12)) continue; bad.push(say(road, q.s, `a fall of ${(ey - low).toFixed(1)} m on side ${side} and no rail`)); } }
   return bad;
 }
+// the wall as it is built: cut off at its tallest only where a net takes over, and coming down to that over the six metres before it. At its very ends it draws together into the ground
 function overWall(w, bump = () => 0) {
-  const bad = []; for (const { road, line, spots } of open(w)) for (const r of spots.walls) for (const c of copies(line, r.from, r.to, 2, OUT.wall, { side: r.side })) { const top = Math.min(WALL.most, Place.wallTop(line, c.s, r.side)); for (let o = 0; o <= 3; o += 0.4) { const [x, y, z] = line.point(c.s, r.side, OUT.wall + o, 0, 'land'), over = y + bump(road, x, z) - c.edge - top; if (over > 0 && !inRun(spots.nets, r.side, c.station.s, line.length)) { bad.push(say(road, c.s, `the land ${over.toFixed(2)} m over the wall`)); break; } } }
+  const bad = [], by = (nets) => nets.map((n) => ({ ...n, from: n.from - 6, to: n.to + 6 })); for (const { road, line, spots } of open(w)) for (const r of Wall.above(line, spots)) for (const c of copies(line, r.from, r.to, 2, OUT.wall, { side: r.side })) { if (c.s - r.from < 0.1 || r.to - c.s < 0.1) continue; const top = r.top(c.s); for (let o = 0; o <= 3; o += 0.4) { const [x, y, z] = line.point(c.s, r.side, OUT.wall + o, 0, 'land'), over = y + bump(road, x, z) - c.edge - top; if (over > 0 && !inRun(by(spots.nets), r.side, c.station.s, line.length)) { bad.push(say(road, c.s, `the land ${over.toFixed(2)} m over the wall`)); break; } } }
   return bad;
 }
 // the light on the road as the shader will have it, from the numbers carried by the drawn rows, against the sum over the lamps themselves: within a hundredth of the
@@ -105,12 +112,12 @@ for (const w of [slope, real]) {
   });
 }
 
-// the ends that are eased on to a road with heights of its own; a road laid on the ground may leave its ground nowhere else
-const EASED = { 'gate track': 0, 'up the river': 0, 'down the river': 0, 'out of the tower gate': 0, 'through the tower gate': 0 };
-test('a road without heights of its own lies where it lay, but on a bridge, the 20 m before it and at five named joints', () => {
-  let n = 0; const eased = new Set(); for (const road of real.roads) { if (road.y) continue; const now = D.roadBed(road, real), was = D.roadBed(road, { ...real, bridges: [], roads: [] }), br = real.bridges.filter((b) => b.road === road.name), nc = now.cols.length;
-    now.rows.forEach((r, i) => { if (br.some((b) => r.s > b.from - 23 && r.s < b.to + 23)) return; if (road.name in EASED && r.s < 40) { for (let q = 0; q < nc; q++) if (Math.abs(now.pos[3 * (i * nc + q) + 1] - was.pos[3 * (i * nc + q) + 1]) > 0.1) eased.add(road.name); return; } for (let q = 0; q < nc; q++) { const o = 3 * (i * nc + q) + 1, g = real.land.at(was.pos[o - 1], was.pos[o + 1]); n++; assert.ok(Math.abs(now.pos[o] - was.pos[o]) < 0.01 && now.pos[o] > g - 0.001 && now.pos[o] < g + 0.35, say(road, r.s, `${(now.pos[o] - was.pos[o]).toFixed(3)} m, ${(now.pos[o] - g).toFixed(3)} over its land`)); } }); }
-  assert.ok(n > 10000); assert.deepEqual([...eased].sort(), Object.keys(EASED).sort());
+// a road laid on the ground may leave it where it ends on a road with heights of its own, as far as it is beside that road, and nowhere else. Which those are the roads say
+const EASE = 20, STRIP = 8;   // m from the other's tar over which it comes on to it; half a drawn strip at the most
+test('a road without heights of its own lies where it lay, but on a bridge, the 20 m before it and where it comes on to a road that has', () => {
+  let n = 0; const eased = new Set(); for (const road of real.roads) { if (road.y) continue; const onto = real.roads.filter((r) => r !== road && r.y && [road.p[0], road.p[road.p.length - 1]].some(([x, z]) => offTar([r], x, z)[0] < 0)), now = D.roadBed(road, real), was = D.roadBed(road, { ...real, bridges: [], roads: [] }), br = real.bridges.filter((b) => b.road === road.name), nc = now.cols.length;
+    now.rows.forEach((r, i) => { if (br.some((b) => r.s > b.from - 23 && r.s < b.to + 23)) return; if (onto.length && offTar(onto, r.x, r.z)[0] < EASE + STRIP) { for (let q = 0; q < nc; q++) if (Math.abs(now.pos[3 * (i * nc + q) + 1] - was.pos[3 * (i * nc + q) + 1]) > 0.1) eased.add(road.name); return; } for (let q = 0; q < nc; q++) { const o = 3 * (i * nc + q) + 1, g = real.land.at(was.pos[o - 1], was.pos[o + 1]); n++; assert.ok(Math.abs(now.pos[o] - was.pos[o]) < 0.01 && now.pos[o] > g - 0.001 && now.pos[o] < g + 0.35, say(road, r.s, `${(now.pos[o] - was.pos[o]).toFixed(3)} m, ${(now.pos[o] - g).toFixed(3)} over its land`)); } }); }
+  assert.ok(n > 10000); for (const name of ['gate track', 'up the river', 'to the dam', 'canyon, first loop']) assert.ok(eased.has(name), name);
 });
 
 test('a low bank gets a wall only on a road that asks for one, a bank over 1.5 m on any paved road, and a dirt track none', () => {
@@ -149,5 +156,5 @@ test('the drawn road carries its dress on every point of a row', () => {
 
 test('no line of the map is written down beside the roads: every coordinate comes from the network', () => {
   const pairs = (src) => src.replace(/\/\/.*$/gm, '').match(/\[\s*-?\d{2,}(\.\d+)?\s*,\s*-?\d{2,}(\.\d+)?\s*[\],]/g) || [], dir = path.join(W, 'roadside');
-  for (const f of fs.readdirSync(dir)) if (f.endsWith('.js')) assert.deepEqual(pairs(fs.readFileSync(path.join(dir, f), 'utf8')).filter((p) => !/12, 20/.test(p)), [], f); assert.equal(pairs('const a = [[1213, 2065]];').length, 1);
+  for (const f of fs.readdirSync(dir)) if (f.endsWith('.js')) assert.deepEqual(pairs(fs.readFileSync(path.join(dir, f), 'utf8')).filter((p) => !/12, 20|26, 62/.test(p)), [], f); assert.equal(pairs('const a = [[1213, 2065]];').length, 1);
 });

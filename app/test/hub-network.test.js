@@ -55,9 +55,9 @@ function crowded(r) {
   for (let i = 0; i < r.p.length; i += 2) for (let j = i + 1; j < r.p.length; j += 2) { if (s[j] - s[i] < 75) continue; const d = dist(r.p[i], r.p[j]); if (d > 75) continue; const over = Math.abs(r.y[j] - r.y[i]) - 3 * (d - 13.5); if (over > worst) { worst = over; where = i; } }
   return worst > 0 ? [`${r.name}: ${worst.toFixed(0)} m too steep between two legs at ${r.p[where].map(Math.round)}`] : [];
 }
-// a flat nobody can drive on to: no road ends on it (one may pass far below the lookout), or fewer than two do where cars go through; and a road that begins on no other road
+// a flat nobody can drive on to and off again: fewer than two roads end on it (one may pass far below the lookout), or it is to lie beside a road and that one does not pass within 20 m; and a road that begins on no other road
 function shut(net) {
-  const bad = []; for (const f of net.FLATS) { const on = net.ROADS.filter((r) => (f.name === 'town' ? r.p : [r.p[0], r.p[r.p.length - 1]]).some((q) => inBox(f, ...q))), need = f.name === 'lookout' ? 1 : 2; if (on.length < need) bad.push(`${f.name}: ${on.length} ways in`); }
+  const bad = []; for (const f of net.FLATS) { const on = net.ROADS.filter((r) => (f.name === 'town' ? r.p : [r.p[0], r.p[r.p.length - 1]]).some((q) => inBox(f, ...q))), next = f.beside && net.ROADS.some((r) => r.name === f.beside && r.p.some((q) => inBox(f, ...q, r.w / 2 + 20))), need = next ? 0 : 2; if (on.length < need) bad.push(`${f.name}: ${on.length} ways in`); }
   for (const r of net.ROADS.filter((q) => / way in$/.test(q.name))) if (!net.ROADS.some((o) => o !== r && o.p.some((q) => dist(q, r.p[0]) < o.w / 2 + 6))) bad.push(`${r.name}: begins on no road`);
   return bad;
 }
@@ -78,7 +78,7 @@ test('no road turns tighter than 15 m, and a turn of 13 m is found', () => {
 });
 test('the legs of the mountain road leave room for rock between them, and one leg moved toward its neighbour is found', () => {
   const r = road(net().ROADS, 'the mountain road'); assert.deepEqual(crowded(r), []);
-  const s = N.runs(r.p), a = N.MESA.bearing * Math.PI / 180, mid = s[s.length - 1] / 2; r.p = r.p.map((q, i) => (Math.abs(s[i] - mid) < 150 ? [q[0] - 15 * Math.sin(a), q[1] + 15 * Math.cos(a)] : q)); assert.match(crowded(r).join(), /too steep/);
+  const s = N.runs(r.p), top = N.MESA.fall; r.p = r.p.map((q, i) => { if (Math.abs(s[i] - 1855) > 75) return q; const k = 1 - 30 / dist(q, top); return top.map((c, j) => c + (q[j] - c) * k); }); assert.match(crowded(r).join(), /too steep/);   // the third leg on the fall of rock, 30 m further up it
 });
 test('the river falls at every point, and one flat metre is found', () => {
   assert.deepEqual(falls(N.RIVER.p, 1, 'river'), []);
@@ -93,10 +93,9 @@ test('every place a road meets the river has a bridge, and one taken away is mis
   assert.deepEqual(unbridged(net()), []); assert.ok(N.BRIDGES.length >= 4);
   const a = net(); a.BRIDGES.splice(1, 1); assert.equal(unbridged(a).length, 1);
 });
-test('the solar tower\'s paved way goes over the river level with its plain, and with no bridge there it is missed', () => {
-  const b = N.BRIDGES.filter((q) => q.road === 'the tower way'), T = K.AREAS.solartower; assert.equal(b.length, 1); assert.ok(dist(b[0].at, [-734, -1505]) < 5, `${b[0].at}`); assert.ok(Math.abs(b[0].deck - T.y - 0.15) < 1e-9, `${b[0].deck}`);
-  const r = road(N.ROADS, 'the tower way'), ends = [r.p[0], r.p[r.p.length - 1]].map((q) => dist(q, [T.x, T.z])); assert.ok(ends[0] < 140 && ends[1] > 1424, `${ends}`);
-  const a = net(); a.BRIDGES = a.BRIDGES.filter((q) => q.road !== 'the tower way'); assert.match(unbridged(a).join(), /^the tower way: no bridge at -73\d,-150\d$/);
+test('the solar tower\'s paved way runs level with its plain out to the main road, with the river on the far side of that', () => {
+  const T = K.AREAS.solartower, r = road(N.ROADS, 'the tower way'), ends = [r.p[0], r.p[r.p.length - 1]].map((q) => dist(q, [T.x, T.z])); assert.ok(ends[0] < 140 && ends[1] > 1424, `${ends}`);
+  assert.deepEqual(N.BRIDGES.filter((q) => q.road === 'the tower way'), []); r.p.forEach((q, i) => { if (dist(q, r.p[r.p.length - 1]) > 50) assert.ok(Math.abs(r.y[i] - T.y - 0.15) < 1e-9, `${r.y[i]} at ${q}`); });
 });
 test('the middle of the drive is road from the round place to the gate, never water, and a river or a pool laid in it is found', () => {
   assert.deepEqual(wetMiddle(net()), []);
@@ -114,7 +113,7 @@ test('no flat ground lies on a road, the river, another flat or one of the nine 
 test('every flat can be driven on to, and one with a way in taken away is found', () => {
   assert.deepEqual(shut(net()), []);
   const a = net(); a.ROADS = a.ROADS.filter((r) => r.name !== 'motel, second way in'); assert.deepEqual(shut(a), ['motel: 1 ways in']);
-  const b = net(); road(b.ROADS, 'the mountain road').p.splice(-20); assert.deepEqual(shut(b), ['lookout: 0 ways in']);
+  const b = net(); road(b.ROADS, 'the mountain road').p.splice(-20); assert.deepEqual(shut(b), ['lookout: 1 ways in']);
 });
 test('every car park holds two rows of bays for the widest cars with the lane between, and one cut for road cars is found', () => {
   const need = 2 * N.BAY[1] + N.ROW, small = (list) => list.filter((f) => f.d < need || f.w < 6 * N.BAY[0]).map((f) => f.name);

@@ -45,7 +45,7 @@ export async function build(ctx, place, kit) {
   const far = new THREE.Group(); far.name = 'solartower-far'; far.add(field.far, block.far);
   const eye = new THREE.Vector3(), own = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   const setSun = (sun) => { own.copy(sun.dir).applyAxisAngle(UP, -yaw); field.setSun(own, sun.el); glow.setSun(sun.el); };
-  const tick = (dt, { camera }) => { eye.setFromMatrixPosition(camera.matrixWorld); group.worldToLocal(eye); field.tick(eye); const close = field.near.visible && !!field.near.parent; far.visible = true; field.far.visible = !close; ground.tick(eye, !close); block.tick(dt, eye, camera.fov); };
+  const tick = (dt, { camera }) => { eye.setFromMatrixPosition(camera.matrixWorld); group.worldToLocal(eye); field.tick(eye); const close = field.standing(); far.visible = true; field.far.visible = !close; ground.tick(eye, !close); block.tick(dt, eye, camera.fov); };
   const dispose = () => { field.dispose(); glow.dispose(); ground.dispose(); block.dispose(); pane.dispose(); };
   return { group, far, near: async () => field.near, swap: 1750, footprints: [{ x: 0, z: 0, r: place.footprint.r }], tick, setSun, dispose, stats: Object.defineProperties({ ...field.stats }, Object.getOwnPropertyDescriptors(block.stats)) };
 }

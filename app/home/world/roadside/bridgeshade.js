@@ -26,7 +26,7 @@ function riverBy({ p, half }, x, z) {
 export const make = (...a) => whole(making(...a));
 export function* making(line, spots, { land, river = RIVER, plans = new Map() } = {}) {
   const strips = []; if (!line.bridges.length) return { strips, copies: [] }; if (!land || !land.tiles) throw new Error('bridgeshade: needs the land, its tiles too');
-  for (const b of line.bridges) {
+  for (const b of line.bridges) { if (b.own) continue;   // it throws a shadow of its own
     const plan = plans.get(b) || (yield* planning(line, b, river)), mid = (b.from + b.to) / 2, c = line.at(mid), [tx, tz] = c.t, long = (b.to - b.from) / 2, wide = line.half + (plan.arched ? ARCH.over : SLAB.over);
     const y = (s) => line.height(s, 0), foot = plan.arched ? Math.min(...plan.piers.map((q) => line.ground(q.s, 0))) : 0;
     const span = [c.x, c.z, tx, tz], deck = [long, wide, y(mid), (y(b.from) + y(b.to)) / 2], under = plan.arched ? [plan.arches.length, foot, plan.arches[0].s - mid, ARCH.crown] : [plan.deep, 0, 0, 0];

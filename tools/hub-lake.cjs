@@ -1,12 +1,12 @@
 // tools/hub-lake.cjs: makes app/home/world/outside/lake_shore.js, the outline of the sheet the lake behind the dam is drawn with. Run it again (node
-// tools/hub-lake.cjs, some seconds) whenever tools/hub-land.cjs has made a new land.bin or the plan's LAKE or dam has moved; app/test/hub-lake.test.js says when.
+// tools/hub-lake.cjs, some seconds) whenever tools/hub-land.cjs has made a new land or the plan's LAKE or dam has moved; app/test/hub-lake.test.js says when.
 //
 // The water is what the lake's level can reach from the lake itself, with the dam shut, on the land as it is drawn near and far (every point, every second,
 // every fourth). The sheet covers all of that and runs on under the rock for UNDER metres, but never to other low ground, which lies dry.
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), WORLD = path.join(__dirname, '../app/home/world');
 const L = require(path.join(WORLD, 'outside/land.js')), { LAKE, AREAS, toLocal } = require(path.join(WORLD, 'areas/plan.js'));
-const f = zlib.gunzipSync(fs.readFileSync(path.join(WORLD, 'outside/land.bin'))), land = L.parseLand(f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength));
+const { HALVES } = require(path.join(WORLD, 'outside/landfile.js')), f = zlib.gunzipSync(Buffer.concat(HALVES.map((n) => fs.readFileSync(path.join(WORLD, 'outside', n))))), land = L.parseLand(f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength));
 const C = 2.5, UNDER = 25, OFF = 12, REACH = 700, dam = AREAS.dam;   // m: the grid; how far under the rock; how far the outline may be straightened; the ground looked at round the arms
 
 const ends = LAKE.arms.flatMap((a) => a.p.map(([x, z]) => [x, z])), R = Math.max(...LAKE.arms.map((a) => a.w)) + REACH, snap = (v) => Math.round(v / 20) * 20;

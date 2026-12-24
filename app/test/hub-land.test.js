@@ -1,4 +1,4 @@
-// hub-land.test.js: node --test app/test/hub-land.test.js. The baked land round the hub (app/home/world/outside/land.js reads land.bin, which
+// hub-land.test.js: node --test app/test/hub-land.test.js. The baked land round the hub (app/home/world/outside/land.js reads land_1.bin and land_2.bin, which
 // tools/hub-land.cjs makes): its heights where the hub stands, on the open ground, along the track and at the walls. How it looks is seen in stills.
 'use strict';
 const test = require('node:test');
@@ -9,7 +9,7 @@ const { plantAt } = require('../home/world/outside/plant.js');
 const { FAR_CITY, AREAS, LAKE, LOOKOUT, toWorld, toLocal } = require('../home/world/areas/plan.js');
 const { scatter } = require('../home/world/outside/scatter.js');
 
-const { FILE, landBytes } = require('./landfile.js'), buf = landBytes(), land = L.parseLand(buf);
+const { FILES, landBytes } = require('./landfile.js'), buf = landBytes(), land = L.parseLand(buf);
 // what the network cuts into open ground: the river's valley, the ditches, the roads and the flats (outside/network.js). hub-ground.test.js holds them to their own rules
 const NET = require('../home/world/outside/network.js'), CUT = [...NET.RIVER.p.map((q, i) => [q[0], q[2], NET.RIVER.half[i] + 1.4 * NET.RIVER.valley[i] + 10]), ...NET.DITCHES.flatMap((d) => d.p.map((q) => [q[0], q[2], 14])), ...NET.ROADS.flatMap((r) => r.p.map((q) => [q[0], q[1], r.w / 2 + 30])), ...NET.FLATS.map((f) => [f.x, f.z, Math.hypot(f.w, f.d) / 2 + f.blend])];
 const cut = (x, z) => CUT.some(([a, b, m]) => Math.hypot(x - a, z - b) < m);
@@ -142,15 +142,25 @@ test('the land is drawn after the solid things that stand on it, and under the l
   assert.equal(mat.depthFunc, THREE.LessDepth, 'where the land and a solid thing are equally far, the solid thing stays'); d.dispose();
 });
 
-// ---- the file itself: pressed on disk, opened by outside/landfile.js ----
-const zlib = require('node:zlib'), { openLand } = require('../home/world/outside/landfile.js'), pressed = fs.readFileSync(FILE), sameBytes = (a, b) => Buffer.from(a).equals(Buffer.from(b));
+// ---- the files themselves: pressed on disk and cut in two, opened by outside/landfile.js ----
+const zlib = require('node:zlib'), { openLand } = require('../home/world/outside/landfile.js'), halves = FILES.map((f) => fs.readFileSync(f)), pressed = Buffer.concat(halves), sameBytes = (a, b) => Buffer.from(a).equals(Buffer.from(b));
 const SPOILED = /cut short or spoiled/;
 
-test('the land\'s file is small enough to be pushed', () => {
-  assert.ok(pressed.length < 10e6, `${pressed.length} bytes: a file of 10,000,000 or more is refused`);
+test('each of the land\'s two files is small enough to be pushed', () => {
+  for (const [k, b] of halves.entries()) assert.ok(b.length < 10e6, `file ${k + 1}, ${b.length} bytes: a file of 10,000,000 or more is refused`);
 });
 
-test('the page opens the file to the very bytes that were pressed', async () => {
+test('the page opens the two files to the very bytes that were pressed', async () => {
+  assert.ok(sameBytes(await openLand(halves.map((b) => new Response(b))), buf));
+});
+
+test('two files that are not the two halves of one bake are refused', async () => {
+  const other = Buffer.from(halves[1]); other[other.length >> 1] ^= 0x10;
+  for (const [why, list] of [['the second missing', [halves[0]]], ['the second empty', [halves[0], Buffer.alloc(0)]], ['the first twice', [halves[0], halves[0]]], ['the second of another bake', [halves[0], other]]]) await assert.rejects(openLand(list.map((b) => new Response(b))), SPOILED, why);
+  await assert.rejects(async () => L.parseLand(await openLand([new Response(halves[1]), new Response(halves[0])])), /not a land file|cut short or spoiled/, 'the two the wrong way round');
+});
+
+test('the whole of it in one file opens to the very bytes that were pressed', async () => {
   assert.ok(sameBytes(await openLand(new Response(pressed)), buf));
 });
 
@@ -178,4 +188,14 @@ test('a file with something after its end is refused', async () => {
 test('something else under the land\'s name is refused by the reader', async () => {
   await assert.rejects(async () => L.parseLand(await openLand(new Response('<!doctype html><title>not found</title>'))), /not a land file/);
   await assert.rejects(async () => L.parseLand(await openLand(new Response(zlib.gzipSync(Buffer.alloc(4000))))), /not a land file/);
+});
+
+test('no one sees through between two tiles, whatever detail each is drawn at, on a cliff too', () => {
+  // a border as drawn: the tile's own edge at every k-th point, and the skirt's foot under it. Two tiles hide what is behind them where the lower edge of one reaches at least as deep as the other's top
+  const side = (t, m, n, k) => { const V = L.TILE_N + 1, VV = V * V, e = n === 2 ? (q) => q * V : n === 3 ? (q) => q * V + V - 1 : n === 0 ? (q) => q : (q) => (V - 1) * V + q; return (u) => { const p = Math.min(L.TILE_N - 1e-6, u / t.step) / k, a = Math.floor(p) * k, f = p - Math.floor(p), y = (i) => m.position[3 * i + 1], g = (at) => y(at(a)) * (1 - f) + y(at(a + k)) * f; return [g(e), g((q) => VV + n * V + q)]; }; };
+  const mesh = new Map(), meshOf = (t) => { if (!mesh.has(t)) mesh.set(t, land.meshOf(t)); return mesh.get(t); }, open = [];
+  for (const a of land.tiles) for (const b of land.tiles) for (const [n, m, x, z, ax, bx, a0, b0] of [[3, 2, a.x0 + a.size === b.x0, null, a.size, b.size, a.z0, b.z0], [1, 0, a.z0 + a.size === b.z0, null, a.size, b.size, a.x0, b.x0]]) {
+    if (!x) continue; const from = Math.max(a0, b0), to = Math.min(a0 + ax, b0 + bx); if (to <= from) continue;
+    for (const [ka, kb] of [[1, 4], [4, 1], [2, 4], [4, 4]]) { const A = side(a, meshOf(a), n, ka), B = side(b, meshOf(b), m, kb); for (let u = from + 2.5; u < to; u += 5) { const [ta, fa] = A(u - a0), [tb, fb] = B(u - b0), gap = Math.max(fa, fb) - Math.min(ta, tb); if (gap > 0.5) open.push([gap, n === 3 ? a.x0 + a.size : u, n === 3 ? u : a.z0 + a.size]); } } }
+  open.sort((p, q) => q[0] - p[0]); assert.equal(open.length, 0, open.length ? `${open.length} places, the worst ${open[0][0].toFixed(1)} m high at ${open[0].slice(1)}` : '');
 });

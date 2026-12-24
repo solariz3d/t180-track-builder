@@ -1,16 +1,17 @@
 #!/usr/bin/env node
 'use strict';
-// node tools/hub-land.cjs [out file]: makes app/home/world/outside/land.bin, pressed: the canyon and the ground round the hub (landfile.js opens it, land.js reads it, desert.js draws it).
+// node tools/hub-land.cjs [out file]: makes app/home/world/outside/land_1.bin and land_2.bin, pressed: the canyon and the ground round the hub (landfile.js opens them, land.js reads them,
+// desert.js draws them). Given an out file, it puts all of the land into that one, to look at, and leaves the hub's own two as they are.
 // The same code gives the same land: every random is seeded. Steps: the shape (a plateau cut into ledges, by how far a point lies behind the wall's foot, with
 // the floors and gaps that areas/plan.js asks for), rain (droplets that cut gullies and leave fans), then the areas' own ground (pads, terraces, the butte with
 // its rake, the shelves over the mouths, pools), then every line of outside/network.js (the river's valley and bed, the flat ground, the roads, the ditches), and
 // last the tiles: fine where it matters, coarse where it does not.
 const fs = require('fs'), path = require('path'), { Worker, isMainThread, workerData } = require('worker_threads');
-const L = require('../app/home/world/outside/land.js'), P_ = require('../app/home/world/areas/plan.js'), K = require('../app/home/world/areas/links.js'), NET = require('../app/home/world/outside/network.js');
+const L = require('../app/home/world/outside/land.js'), P_ = require('../app/home/world/areas/plan.js'), K = require('../app/home/world/areas/links.js'), NET = require('../app/home/world/outside/network.js'), { makeEarthwork } = require('./land/earthwork.cjs');
 const { AREAS, polar, toLocal, toWorld, outside } = P_, LAKE = { ...P_.LAKE, arms: P_.LAKE.arms.filter((a) => !a.sheet) };
-const OUT = process.argv[2] || path.join(__dirname, '../app/home/world/outside/land.bin');
+const OUTSIDE = path.join(__dirname, '../app/home/world/outside'), OUTS = process.argv[2] ? [process.argv[2]] : require('../app/home/world/outside/landfile.js').HALVES.map((n) => path.join(OUTSIDE, n));
 const LEAN = isMainThread ? (process.argv.includes('--lean') ? 1 : 0) : workerData[3];   // degrees the beds lean, up toward the lake. Off: desert.js colours the beds by dip() and has to follow it first
-const CELL = 5, HALF = 6400, N = 2 * HALF / CELL + 1, D2R = Math.PI / 180, t0 = Date.now(), say = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)} s  ${s}`);
+const CELL = 5, HALF = L.HALF, N = 2 * HALF / CELL + 1, D2R = Math.PI / 180, t0 = Date.now(), say = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)} s  ${s}`);
 
 // ---- noise: gradient noise in about [-1, 1], and sums of it ----
 const P = new Uint8Array(512); { let s = 90210; const r = () => { s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x6d2b79f5 | 0; return ((s ^ (s >>> 13)) >>> 0) / 4294967296; };
@@ -84,7 +85,7 @@ const SIDE = [
   [36, [2356.2, -991.4], [2472.5, -854.7], [2573.8, -735.6]],
   [75, [-985.1, 1260.8], [-1080.5, 1383], [-1176.9, 1506.3], [-1294.4, 1656.8], [-1388.9, 1777.7]],
   [45, [-1176.9, 1506.3], [-1315.1, 1458.7], [-1515.6, 1389.6], [-1675.7, 1334.4]],
-].map(([w, ...p]) => ({ w, p, x0: Math.min(...p.map((q) => q[0])) - w - 640, x1: Math.max(...p.map((q) => q[0])) + w + 640, z0: Math.min(...p.map((q) => q[1])) - w - 640, z1: Math.max(...p.map((q) => q[1])) + w + 640 }));
+].map((s) => [s, false]).concat(require('./land/south.cjs')({}).SIDE.map((s) => [s, true])).map(([[w, ...p], south]) => ({ w, p, south, x0: Math.min(...p.map((q) => q[0])) - w - 640, x1: Math.max(...p.map((q) => q[0])) + w + 640, z0: Math.min(...p.map((q) => q[1])) - w - 640, z1: Math.max(...p.map((q) => q[1])) + w + 640 }));
 function seg(x, z, a, b) { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); };
 
 // narrow lines where the rock has split, 0 to 1
@@ -96,24 +97,26 @@ const UP = 1.4;
 const DIVIDES = [[3168, 2465, 330, 190], [1335, 3780, 340, 190], [3452, 2515, 260, 120]];
 // buttresses and flutes on the faces, metres
 const flutes = (x, z) => UP * (11 * noise(x / 42 / UP, z / 42 / UP) + 4 * noise(x / 18 / UP, z / 18 / UP) + 20 * crack(x, z, 85 * UP) + 9 * crack(x + 300, z, 37 * UP));
-// metres behind the wall's foot (negative: open ground)
-function inland(x, z, r) {
+// metres behind the wall's foot (negative: open ground). before: as it was without the canyon round the south loop, for the rain
+function inland(x, z, r, before = false) {
   const n1 = fbm(x / 1150, z / 1150, 2), n2 = fbm(x / 330 + 40, z / 330, 2), n3 = fbm(x / 95, z / 95 + 70, 2), rough = 95 * n2 + 24 * n3;
   const notch = ss(0.80, 0.98, 1 - Math.abs(noise(x / 620 + 9, z / 620 - 4))) * 210;   // side canyons
   let d = Math.min(r - 1575 - 210 * n1 - rough - notch, (r - L.CLEAR_R) * 1.0);
   const bays = 620 * ss(-0.05, 0.62, fbm(x / 760 + 11, z / 760 - 7, 2)) + 150 * ss(0, 0.6, fbm(x / 260 - 3, z / 260, 2));
   for (const { p, f, m, ragged = 0.25 } of FLOORS) { const q = Math.hypot(x - p.x, z - p.z); if (q > 3200) continue; const loose = m > 30; d = Math.min(d, outside(f, ...toLocal(p, x, z)) - m - (loose ? Math.abs(rough) + bays : Math.abs(rough) * ragged)); }
   const wx = x + 95 * noise(x / 430 + 3, z / 430) + 26 * noise(x / 120, z / 120), wz = z + 95 * noise(x / 430 - 8, z / 430 + 4) + 26 * noise(x / 120 + 7, z / 120);   // so no canyon runs straight
-  for (const g of SIDE) { if (x < g.x0 || x > g.x1 || z < g.z0 || z > g.z1) continue; for (let k = 0; k + 1 < g.p.length; k++) d = Math.min(d, seg(wx, wz, g.p[k], g.p[k + 1]) - mix(g.w, 16, (k + 0.5) / g.p.length) - 0.35 * Math.abs(rough)); }
+  for (const g of SIDE) { if ((before && g.south) || x < g.x0 || x > g.x1 || z < g.z0 || z > g.z1) continue; for (let k = 0; k + 1 < g.p.length; k++) d = Math.min(d, seg(wx, wz, g.p[k], g.p[k + 1]) - mix(g.w, 16, (k + 0.5) / g.p.length) - 0.35 * Math.abs(rough)); }
   for (const g of GAPS) for (let k = 0; k + 1 < g.p.length; k++) d = Math.min(d, (g.bend && k ? seg(wx, wz, g.p[k], g.p[k + 1]) : seg(x, z, g.p[k], g.p[k + 1])) - g.w - 0.6 * rough * (g.rough ?? 1));
   if (r < 3400) d = Math.min(d, Math.abs(pathNear(x, z)) - 125 - 0.5 * rough);
   for (const [a, b, R, m] of DIVIDES) d += m * ss(R, R * 0.35, Math.hypot(x - a, z - b));
+  if (!before) d = Math.min(Math.max(d, SOUTH.shut(x, z, rough)), SOUTH.behind(x, z, { edge: edgeAt(x, z, r), rough, bays, notch }));
   return d - flutes(x, z);
 }
 const pathNear = (x, z) => (Math.abs(((Math.atan2(z, x) - L.PATH.gate * D2R + 3 * Math.PI) % (2 * Math.PI)) - Math.PI) < 1.2 ? L.pathOff(x, z) : 1e9);
 
 // where the plateau ends: an edge that comes and goes, so from the air the canyon country runs out in points and lone mesas
-const rimAt = (x, z, r) => { const e = r + 760 * fbm(x / 900 + 21, z / 900, 3) + 230 * Math.abs(noise(x / 310, z / 310 + 5)) - 5740; return e < 0 ? 1 : ss(1, 0.0, e / 85); };
+const edgeAt = (x, z, r) => r + 760 * fbm(x / 900 + 21, z / 900, 3) + 230 * Math.abs(noise(x / 310, z / 310 + 5)) - 5740;
+const rimAt = (x, z, r, before = false) => { const e = before ? edgeAt(x, z, r) : Math.max(edgeAt(x, z, r) - SOUTH.further(x, z), SOUTH.last(x, z)); return e < 0 ? 1 : ss(1, 0.0, e / 85); };
 // the beds are not quite level (desert.js colours them by the same sum). The lean dies away far out, as a broad fold does, and round the dam, whose walls stand at set heights
 const lean = (x, z) => (LEAN ? 35 * Math.tanh((x * 0.5 + z * 0.8660254) * Math.tan(LEAN * D2R) / 35) * ss(500, 1100, Math.hypot(x - AREAS.dam.x, z - AREAS.dam.z)) : 0);
 const dip = (x, z) => 9 * Math.sin(x / 1900 + 0.7) + 7 * Math.sin(z / 1500 - 0.4) + lean(x, z);
@@ -124,6 +127,7 @@ const dip = (x, z) => 9 * Math.sin(x / 1900 + 0.7) + 7 * Math.sin(z / 1500 - 0.4
 const RINGS = [[1950, '423333422434232334323332'], [2600, '334333322333332433324432'], [3300, '334333233432333333324332'], [4000, '323433332332413233333333332343323421'], [4750, '342333333313243233333333333332413234323332'], [5500, '231432333333234132332333333333333321324313243243']];
 const BLOCK = 700, jog = (i, n) => 1.4 * noise(i * 7.31 + 0.37, n * 5.17 + 0.61);   // jog: how far a block's middle is moved off its ring, about -1 to 1
 const SEEDS = RINGS.flatMap(([R, s], n) => [...s].map((c, i) => { const [x, z] = polar(-180 + (i + 0.5 + 0.22 * jog(i, n)) * 360 / s.length, R + 0.2 * BLOCK * jog(i + 90, n)); return { x, z, top: Number(c) }; }));
+const SOUTH = require('./land/south.cjs')({ noise, ss, mix, seg, polar, block: BLOCK, jog, line: (p, step) => NET.even(NET.curve(p, 20), step, 2) }); SEEDS.push(...SOUTH.SEEDS);   // the south, and what shuts the canyon
 // lone buttes: what is left of the main cliff's bed on a low block [bearing, distance, half its width]
 const LEFT = [[-68, 2030, 125], [36, 2060, 130], [112, 2080, 120], [171, 2280, 125], [4, 2130, 120]].map(([a, d, R]) => { const [x, z] = polar(a, d); return { x, z, R }; });
 // the ground that keeps the full wall, metres inside its edge: round the lake, the dam and the closed passes. Its edge is a cliff like any block's, never a slope
@@ -131,15 +135,15 @@ const held = (x, z) => { let near = 1e9; for (const a of LAKE.arms) for (let k =
   let m = Math.max(450 - near, 560 - Math.hypot(x - AREAS.dam.x, z - AREAS.dam.z)); for (const [a, b, R] of DIVIDES) m = Math.max(m, R + 90 - Math.hypot(x - a, z - b)); return m; };
 const nearby = new Map(), seedsNear = (x, z) => { const i = Math.floor(x / 640), j = Math.floor(z / 640), k = i * 4096 + j; let l = nearby.get(k); if (!l) { l = SEEDS.filter((s) => Math.hypot(s.x - (i + 0.5) * 640, s.z - (j + 0.5) * 640) < 2300); nearby.set(k, l); } return l; };
 // how far a point stands inside the ground that still has the second, the third and the fourth bed (metres, negative outside). An upper bed always ends some way behind the one under it
-function beds(x, z) {
+function beds(x, z, before = false) {
   const wx = x + 60 * noise(x / 340 + 13, z / 340), wz = z + 60 * noise(x / 340 - 21, z / 340 + 6), has = [0, 0, 1e9, 1e9, 1e9], not = [0, 0, 1e9, 1e9, 1e9];
-  for (const s of seedsNear(x, z)) { const q = (wx - s.x) ** 2 + (wz - s.z) ** 2; for (let k = 2; k < 5; k++) if (s.top >= k) has[k] = Math.min(has[k], q); else not[k] = Math.min(not[k], q); }
+  for (const s of seedsNear(x, z)) { if (before && s.south) continue; const q = (wx - s.x) ** 2 + (wz - s.z) ** 2; for (let k = 2; k < 5; k++) if (s.top >= k) has[k] = Math.min(has[k], q); else not[k] = Math.min(not[k], q); }
   let [e2, e3, e4] = [2, 3, 4].map((k) => Math.min(900, Math.max(-900, (not[k] - has[k]) / (2 * BLOCK))));
   for (const b of LEFT) { const m = b.R - Math.hypot(wx - b.x, wz - b.z); e2 = Math.max(e2, m + 90); e3 = Math.max(e3, m); }
   const m = held(x, z), l = Math.hypot(x - P_.LOOKOUT.x, z - P_.LOOKOUT.z) - P_.LOOKOUT.low; e2 = Math.max(e2, m, 60 - l); e3 = Math.min(Math.max(e3, m), l); e4 = Math.min(e4, -m, l);
   const f = 0.8 * flutes(x, z), b = 0.5 + 0.5 * noise(x / 300 + 31, z / 300); e2 -= f; e3 = Math.min(e3 - f, e2 - 25 - 80 * b * b); e4 = Math.min(e4 - f, e3 - 25 - 80 * b * b); return [e2 / UP, e3 / UP, e4 / UP];
 }
-const ledges = (d, x, z) => { const l = Math.hypot(x - P_.LOOKOUT.x, z - P_.LOOKOUT.z); return UP * shape(d / UP, x / UP, z / UP, beds(x, z), ss(P_.LOOKOUT.low, P_.LOOKOUT.low - 60, l), ss(P_.LOOKOUT.level, P_.LOOKOUT.level + 60, l)); };
+const ledges = (d, x, z, before) => { const l = Math.hypot(x - P_.LOOKOUT.x, z - P_.LOOKOUT.z); return UP * shape(d / UP, x / UP, z / UP, beds(x, z, before), ss(P_.LOOKOUT.low, P_.LOOKOUT.low - 60, l), ss(P_.LOOKOUT.level, P_.LOOKOUT.level + 60, l)); };
 // one bed's edge, q behind its foot: a cliff, then a bench that climbs to the bed's top. With rubble at its foot where it stands on a bench and not on the outer wall
 const face = (q, run, cliff, wide, top) => (q <= 0 ? 0 : q < run ? cliff * q / run : cliff + (top - cliff) * Math.min(1, (q - run) / wide));
 const inner = (q, run, cliff, wide, top) => { const t = 0.26 * cliff, w = 1.45 * t; return q <= 0 ? 0 : q < w ? t * Math.pow(q / w, 1.2) : t + face(q - w, 0.74 * run, cliff - t, wide, top - t); };
@@ -171,8 +175,9 @@ function floorAt(x, z, r) {
 const buttes = L.BUTTES.map((b) => ({ ...b, x: at(b.a, b.d)[0], z: at(b.a, b.d)[1] }));
 // rocks out on the floors, for the far view through the gaps
 for (const [a, d, r, h] of [[30.5, 2820, 60, 170], [153, 2350, 52, 185], [24, 4850, 150, 285], [-114, 4850, 190, 270], [164.5, 4980, 290, 300]]) buttes.push({ a, d, r, h, foot: 90, x: at(a, d)[0], z: at(a, d)[1] });
-function butteAt(x, z, h) {
-  for (const b of buttes) { const q = Math.hypot(x - b.x, z - b.z); if (q > b.r + b.foot + 80) continue;
+for (const [x, z, r, h] of SOUTH.ALONE) buttes.push({ a: Math.atan2(z, x) / D2R, r, h, foot: 90, x, z, south: true });
+function butteAt(x, z, h, before = false) {
+  for (const b of buttes) { if (before && b.south) continue; const q = Math.hypot(x - b.x, z - b.z); if (q > b.r + b.foot + 80) continue;
     const d = b.r * (1 + 0.32 * fbm(x / (b.r * 1.5) + b.a, z / (b.r * 1.5), 2)) - q + 5 * noise(x / 24, z / 24) + 2.5 * noise(x / 13, z / 13) - Math.min(16, b.r * 0.22) * crack(x + b.a * 9, z, Math.max(26, b.r * 0.7));
     const tal = b.h * 0.27, sh = b.h * 0.72, sw = b.r * 0.13;   // rubble skirt, first face, a shoulder, the top
     let y; if (d < 0) y = tal * Math.pow(Math.max(0, 1 + d / b.foot), 1.7); else if (d < 9) y = mix(tal, sh, d / 9); else if (d < 9 + sw) y = sh + 5 * (d - 9) / sw; else if (d < 18 + sw) y = mix(sh + 5, b.h, (d - 9 - sw) / 9); else y = b.h + Math.min(5, (d - 18 - sw) * 0.1);
@@ -191,62 +196,41 @@ function damWalls(lx, lz, x, z, h) {
 
 // the shape, a band of rows to a thread: each point stands alone, so the split changes nothing
 (async () => {
-const BANDS = 48, shared = isMainThread ? [new SharedArrayBuffer(N * N * 4), new SharedArrayBuffer(N * N * 4), new SharedArrayBuffer(4), LEAN] : workerData, H = new Float32Array(shared[0]), soft = new Float32Array(shared[1]), turn = new Int32Array(shared[2]);
+const BANDS = 48, shared = isMainThread ? [new SharedArrayBuffer(N * N * 4), new SharedArrayBuffer(N * N * 4), new SharedArrayBuffer(4), LEAN, new SharedArrayBuffer(N * N)] : workerData, H = new Float32Array(shared[0]), soft = new Float32Array(shared[1]), turn = new Int32Array(shared[2]), was = new Uint8Array(shared[4]);   // was: rock before the south was made, 1 or 0
 if (isMainThread) await Promise.all(Array.from({ length: Math.max(1, Math.min(6, require('os').cpus().length - 2)) }, () => new Promise((ok, no) => { const w = new Worker(__filename, { workerData: shared }); w.on('error', no); w.on('exit', (c) => (c ? no(new Error(`a shape thread ended with ${c}`)) : ok())); })));
 else for (let b; (b = Atomics.add(turn, 0, 1)) < BANDS;) for (let j = Math.floor(b * N / BANDS); j < Math.floor((b + 1) * N / BANDS); j++) for (let i = 0; i < N; i++) {
   const x = i * CELL - HALF, z = j * CELL - HALF, r = Math.hypot(x, z), k = j * N + i;
   if (r <= L.FLAT.r + 8) { H[k] = L.FLAT.y; continue; }
   let h = floorAt(x, z, r); const f = h;
-  if (r > L.CLEAR_R) { const d = inland(x, z, r); if (d > 0) { const rim = rimAt(x, z, r); h = f + ledges(d, x, z) * rim + (dip(x, z) - (1 - rim) * lean(x, z)) * ss(30, 130, d); } }
-  h = butteAt(x, z, h); H[k] = h; soft[k] = ss(2, 14, h - f);
+  const rock = (before) => { const d = inland(x, z, r, before); if (d <= 0) return f; const rim = rimAt(x, z, r, before); return f + ledges(d, x, z, before) * rim + (dip(x, z) - (1 - rim) * lean(x, z)) * ss(30, 130, d); };
+  if (r > L.CLEAR_R) h = rock(false);
+  h = butteAt(x, z, h); const low = SOUTH.shelf(x, z, f), g = low ? f + low.y : f, sand = Math.max(h, g), lap = SOUTH.lap(x, z, Math.min(sand, g + 6)), wild = ss(6, 14, sand - g); h = lap ? mix(lap.y, Math.max(sand, lap.y), wild) : sand; const wall = SOUTH.sill(x, z), made = wall > 0 && f + wall > h; if (made) h = f + wall; H[k] = h; soft[k] = made ? 0 : ss(2, 14, h - f) * (low && sand === g ? 1 - low.flat : 1) * (lap ? 1 - lap.on * (1 - wild) : 1);   // no rain on the low wall, or its gullies are ways over it
+  was[k] = Math.max(Math.abs(x), Math.abs(z)) > 6400 ? 0 : (SOUTH.touched(x, z) ? ss(2, 14, butteAt(x, z, rock(true), true) - f) : soft[k]) > 0.5 ? 1 : 0;
 }
 if (!isMainThread) return;
 say(`the shape: ${N} x ${N}, ${SIDE.length} side canyons`);
 
-// ---- THE MOUNTAIN ROAD: a wall with a road in it. Every piece of the road says how high and how low the ground beside it may be (3.2 up to 1 across, beyond a bed a
-// little wider than the road and the verge that is drawn beside it), and the rock is held between the two; where two legs ask for different things the lower one has its way, so no ground is ever over a
-// road. A point answers only to the piece it is square to, one on each leg, or a climbing bed would be pulled down by its own lower end ----
+// ---- THE MOUNTAIN ROAD: a wall with a road in it. Every piece of the road says how high and how low the ground beside it may be, beyond a bed a little wider
+// than the road and the verge that is drawn beside it, and the rock is held between the two (CLIMB up to 1 across where it is held; the rest below) ----
 // a bank falls away from its bed in a bend, over `r` metres, and not at one line: a line slantwise over square cells is drawn as a saw. Rock that rises from a bed gets next to none (FOOT): 0.3 m lower, so it stays under a wall's top between the places the wall is measured at; half a metre lower and it is no longer high enough for a net
 const bend = (q, r) => (q <= 0 ? 0 : q < r ? q * q / (2 * r) : q - r / 2);
 const CLIMB = 3.2, VERGE = 1.6, SINK = 0.15, SHOULDER = 1, ROUND = 1.5, FOOT = 0.2, spans = (R) => NET.BRIDGES.filter((b) => b.road === R.name);   // SINK: the ground lies so far under a road
-function wallRoad(R, stepAt) {
-  const P = [], s = NET.runs(R.p), n = R.p.length - 1, C = 32, grid = new Map(), key = (i, j) => i * 4096 + j, FAR = 215;   // FAR: past it no rock is so high or low that the road still binds
-  for (let i = 0; i < n; i++) { const [ax, az] = R.p[i], [bx, bz] = R.p[i + 1], l = s[i + 1] - s[i], land = Math.SQRT2 * Math.max(stepAt(ax, az), stepAt(bx, bz)); P.push({ x: ax, z: az, ux: (bx - ax) / l, uz: (bz - az) / l, l, y: R.y[i] - SINK, g: (R.y[i + 1] - R.y[i]) / l, land, half: R.w / 2 + VERGE + land }); }
-  P.forEach((k, i) => { const f = FAR + k.half, ex = k.x + k.ux * k.l, ez = k.z + k.uz * k.l; for (let a = Math.floor((Math.min(k.x, ex) - f + HALF) / C); a <= Math.floor((Math.max(k.x, ex) + f + HALF) / C); a++) for (let b = Math.floor((Math.min(k.z, ez) - f + HALF) / C); b <= Math.floor((Math.max(k.z, ez) + f + HALF) / C); b++) { const q = key(a, b); if (!grid.has(q)) grid.set(q, []); grid.get(q).push(i); } });
-  const nearer = (k, x, z, d) => { if (!k) return false; const vx = x - k.x, vz = z - k.z, t = Math.min(k.l, Math.max(0, vx * k.ux + vz * k.uz)), e = Math.hypot(vx - k.ux * t, vz - k.uz * t); return e <= k.half && e < d - 1e-6; };
-  // highest and lowest ground at a point, and how far it lies beyond the nearest bed; null out of reach
-  return (x, z) => { const list = grid.get(key(Math.floor((x + HALF) / C), Math.floor((z + HALF) / C))); if (!list) return null; let U = 1e9, Lo = -1e9, q = 1e9;
-    for (const i of list) { const k = P[i], vx = x - k.x, vz = z - k.z, t = vx * k.ux + vz * k.uz; let f, along = t;
-      if (t < 0) { along = 0; if (i) { const o = P[i - 1]; if (vx * o.ux + vz * o.uz < -1e-6) continue; f = Math.max(0, Math.hypot(vx, vz) - k.half); } }
-      else if (t > k.l) { if (i < n - 1) continue; along = k.l; }
-      if (f === undefined) { const c = Math.abs(vx * k.uz - vz * k.ux), w = c - k.half, e = Math.max(0, Math.abs(t - along) - k.land); if (e === 0 && w < k.half && (nearer(P[i - 1], x, z, c) || nearer(P[i + 1], x, z, c))) continue; f = Math.hypot(e, Math.max(0, w)); }
-      if (f > FAR) continue; const y = k.y + k.g * along; U = Math.min(U, y + CLIMB * bend(f, FOOT)); Lo = Math.max(Lo, y - CLIMB * bend(f, ROUND)); q = Math.min(q, f); }
-    return q > FAR ? null : { U, L: Lo, q }; };
-}
-const HILL = NET.ROADS.filter((R) => R.wall);
-// the rock beside the road: as it was wherever it may be. Where it is made it has what the rock round it has, flutes and beds, more of them the further from the road,
-// so it does not stand there as one smooth cone; where it is cut, a broken face
-const COURSE = 34;   // m: how thick the made rock's beds are
-function onWall(lim, x, z, h) {
-  const a = lim(x, z); if (!a) return h;
-  const y1 = a.L + CLIMB * ss(4, 40, a.q) * Math.max(0, 13 - 0.6 * flutes(x, z)), v = (y1 + 6 * noise(x / 90, z / 90 + 3)) / COURSE, f = v - Math.floor(v), made = y1 + COURSE * ss(3, 14, a.q) * Math.max(0, ss(0, 0.62, f) - f);
-  const worn = h > a.U ? 0.7 * ss(2, 13, a.q) * (6 * Math.max(0, noise(x / 41 + 5, z / 41) + 0.25) + 3 * Math.max(0, noise(x / 14, z / 14 + 9))) : 0;
-  // the rock runs into the limit over it, and into the ground made under it, over a few metres and not at a corner, for the same reason as bend()
-  const k = Math.min(8, 1.6 * a.q), round = (p, q) => (k > 0 ? Math.max(0, k - Math.abs(p - q)) ** 2 / (4 * k) : 0), top = Math.max(a.L, made), own = Math.min(h, a.U) - round(h, a.U) - worn;
-  return Math.min(a.U, Math.max(own, top) + round(own, top));
-}
-const wall5 = HILL.map((R) => wallRoad(R, () => 2.5)), firstSoft = Float32Array.from(soft);
-for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) for (const lim of wall5) { const x = i * CELL - HALF, z = j * CELL - HALF, a = lim(x, z); if (!a) continue; const h = onWall(lim, x, z, H[k]); if (h !== H[k]) soft[k] = 1; H[k] = h; if (a.q < 4) soft[k] = 0; }   // the rain then cuts its gullies in the new rock too, but not in the road
+// what the limits are, how the rock is made to them, and the mountain's own ground before any road (rock): tools/land/mountain.cjs
+const KIT = { NET, toLocal, outside, HALF, noise, ss, mix, flutes, bend, CLIMB, VERGE, SINK, FOOT, ROUND }, FRONT = require('./land/mountain.cjs')(KIT), ROCK = { 'the west climb': require('./land/westrim.cjs')(KIT) };
+// each road with a wall has its limits and its rock from its own wall's kit: the west climb's is tools/land/westrim.cjs, any other's the front mesa's
+const HILL = NET.ROADS.filter((R) => R.wall === true), WALLED = NET.ROADS.filter((R) => R.wall), wallsAt = (step) => HILL.map((R) => { const kit = ROCK[R.name] || FRONT, lim = kit.wallRoad(R, step); lim.onWall = kit.onWall; lim.rock = kit.rock; return lim; });   // a road that lies in another's rock is cut with that one
+const wall5 = wallsAt(() => 2.5), firstSoft = Float32Array.from(soft);
+for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) for (const lim of wall5) { const x = i * CELL - HALF, z = j * CELL - HALF, a = lim(x, z); if (!a && !lim.rock) continue; const h = lim.onWall(lim, x, z, lim.rock ? lim.rock(x, z, H[k]) : H[k]); if (h !== H[k]) soft[k] = 1; H[k] = h; if (a && a.q < 4) soft[k] = 0; }   // the rain then cuts its gullies in the new rock too, but not in the road
 
 // ---- rain: droplets run downhill, cut where they speed up and drop what they carry where they slow. Only the rock (soft > 0) is cut; the fans may spread ----
 {
   let s = 4242; const rnd = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const rockCells = []; for (let k = 0; k < N * N; k += 1) if (firstSoft[k] > 0.5) rockCells.push(k);   // the same drops with a road or without, so the rock elsewhere stays as it is
-  const DROPS = Math.min(1600000, rockCells.length), hAt = (px, pz) => { const i = px | 0, j = pz | 0, u = px - i, v = pz - j, k = j * N + i; return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + N] * (1 - u) + H[k + N + 1] * u) * v; };
+  const rockCells = [], newCells = []; for (let k = 0; k < N * N; k += 1) if (was[k]) rockCells.push(k); else if (firstSoft[k] > 0.5) newCells.push(k);   // the same drops with a road or without, and with the south's rock or without, so the rock elsewhere stays as it is
+  const DROPS = Math.min(1600000, rockCells.length), MORE = Math.round(newCells.length * DROPS / rockCells.length), hAt = (px, pz) => { const i = px | 0, j = pz | 0, u = px - i, v = pz - j, k = j * N + i; return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + N] * (1 - u) + H[k + N + 1] * u) * v; };
   const add = (px, pz, m, gate) => { const i = px | 0, j = pz | 0, u = px - i, v = pz - j, k = j * N + i, w = [(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v], c = [k, k + 1, k + N, k + N + 1]; let done = 0;
     for (let q = 0; q < 4; q++) { const d = m * w[q] * (gate ? soft[c[q]] : 1); H[c[q]] += d; done += d; } return done; };
-  for (let n = 0; n < DROPS; n++) {
-    const k = rockCells[Math.floor(rnd() * rockCells.length)]; let px = k % N + rnd(), pz = Math.floor(k / N) + rnd(), dx = 0, dz = 0, vel = 1, water = 1, load = 0;
+  for (let n = 0; n < DROPS + MORE; n++) {
+    const from = n < DROPS ? rockCells : newCells, k = from[Math.floor(rnd() * from.length)]; let px = k % N + rnd(), pz = Math.floor(k / N) + rnd(), dx = 0, dz = 0, vel = 1, water = 1, load = 0;
     for (let step = 0; step < 48; step++) {
       if (px < 2 || pz < 2 || px > N - 3 || pz > N - 3) break;
       const i = px | 0, j = pz | 0, u = px - i, v = pz - j, q = j * N + i, gx = (H[q + 1] - H[q]) * (1 - v) + (H[q + N + 1] - H[q + N]) * v, gz = (H[q + N] - H[q]) * (1 - u) + (H[q + N + 1] - H[q + 1]) * u;
@@ -257,7 +241,7 @@ for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) for (const l
       vel = Math.sqrt(Math.max(0.05, vel * vel - dh * 0.6)); water *= 0.965; px = nx; pz = nz;
     }
   }
-  say(`the rain: ${DROPS} drops`);
+  say(`the rain: ${DROPS} drops, ${MORE} on the south's rock`);
 }
 
 // ---- beside the mountain road the sheet may hold nothing thinner than its own cells can draw: a blade of rock left between two legs is one or two points wide, and
@@ -319,9 +303,9 @@ function finder(list, reach) { const bins = new Map(); list.forEach((s, n) => { 
   return (x, z) => bins.get(key(Math.floor(x / BIN) + 100, Math.floor(z / BIN) + 100)) || []; }
 const onto = (s, x, z) => { const dx = s.b[0] - s.a[0], dz = s.b[1] - s.a[1], t = Math.min(1, Math.max(0, ((x - s.a[0]) * dx + (z - s.a[1]) * dz) / (dx * dx + dz * dz))); return [Math.hypot(x - s.a[0] - dx * t, z - s.a[1] - dz * t), t]; };
 
-// the river: a valley that falls to the water on both sides, a beach, and a bed. It opens out only past the power station's floor
+// the river: a valley that falls to the water on both sides, a beach, and a bed. It opens out only past the power station's floor, and draws in again where the river goes under the rock
 const W_ = NET.RIVER, water = finder(W_.p.slice(1).map((q, i) => ({ a: [W_.p[i][0], W_.p[i][2]], b: [q[0], q[2]], i })), ({ i }) => 1.35 * W_.valley[i] + W_.half[i] + 40), ran = NET.runs(W_.p.map((q) => [q[0], q[2]]));
-function riverAt(x, z) { let best = null; for (const s of water(x, z)) { const [d, t] = onto(s, x, z); if (!best || d < best.d) best = { d, t, i: s.i }; } if (!best) return null; const { d, t, i } = best, v = (a) => mix(a[i], a[i + 1], t); return { d, level: mix(W_.p[i][1], W_.p[i + 1][1], t), half: v(W_.half), bed: v(W_.bed), valley: v(W_.valley) * mix(0.06, 1, ss(25, 150, mix(ran[i], ran[i + 1], t))) }; }
+function riverAt(x, z) { let best = null; for (const s of water(x, z)) { const [d, t] = onto(s, x, z); if (!best || d < best.d) best = { d, t, i: s.i }; } if (!best) return null; const { d, t, i } = best, v = (a) => mix(a[i], a[i + 1], t); return { d, level: mix(W_.p[i][1], W_.p[i + 1][1], t), half: v(W_.half), bed: v(W_.bed), valley: v(W_.valley) * mix(0.06, 1, ss(25, 150, mix(ran[i], ran[i + 1], t))) * mix(0.12, 1, ss(20, 190, ran[ran.length - 1] - mix(ran[i], ran[i + 1], t))) }; }
 const inValley = (w, h) => { if (!w || w.d > w.half + 1.35 * w.valley) return h; const t = (w.d - w.half) / w.valley, hh = h + Math.max(0, w.level + 0.6 - h) * ss(1.35, 1, t); return t <= 0 ? w.level : mix(w.level + 0.1, hh, ss(0, 1, t)); };
 const inBed = (w, h) => (w && w.d < w.half ? Math.min(h, w.level - w.bed * Math.min(1, 2.2 * (1 - w.d / w.half)) ** 0.8) : h);
 
@@ -351,9 +335,11 @@ let stepAt = () => 5;
 const pieces = laid.filter((R) => !R.wall).flatMap((R) => R.p.slice(1).flatMap((b, i) => { const a = R.p[i], u = R.run[i], l = R.run[i + 1] - u; let keep = [[0, 1]]; for (const s of spans(R)) keep = keep.flatMap(([f, t]) => [[f, Math.min(t, (s.from - u) / l)], [Math.max(f, (s.to - u) / l), t]].filter(([m, o]) => o - m > 1e-6));
   return keep.map(([f, t]) => ({ R, a: [mix(a[0], b[0], f), mix(a[1], b[1], f)], b: [mix(a[0], b[0], t), mix(a[1], b[1], t)], ya: mix(R.y[i], R.y[i + 1], f), yb: mix(R.y[i], R.y[i + 1], t) })); }));
 const nearRoads = finder(pieces, (s) => s.R.w / 2 + 64);
+// a road laid by outside/roadline.js leans and has heights of its own: its ground is dug for it (tools/land/earthwork.cjs), cuts, ditches and banks, over what every other road has left
+const DUG = NET.ROADS.filter((R) => R.lean && !R.wall), earth = makeEarthwork({ roads: DUG, before, noise, sink: SINK });
 function withRoads(x, z, h) {
   const list = nearRoads(x, z); if (!list.length) return h; const best = new Map();
-  for (const s of list) { const [d, t] = onto(s, x, z), o = best.get(s.R); if (!o || d < o[0]) best.set(s.R, [d, mix(s.ya, s.yb, t) - SINK]); }
+  for (const s of list) { if (s.R.lean) continue; const [d, t] = onto(s, x, z), o = best.get(s.R); if (!o || d < o[0]) best.set(s.R, [d, mix(s.ya, s.yb, t) - SINK]); }
   // where two meet, each counts by how near it is, so the crossing has one height
   const wide = SHOULDER + Math.SQRT2 * stepAt(x, z); let wy = 0, w = 0, keep = 1; for (const [R, [d, y]] of best) { const half = R.w / 2 + wide, k = 1 - ss(half, half + Math.min(34, 5 + 1.6 * Math.abs(h - y)), d); if (k <= 0) continue; const q = k * k / (0.4 + d * d); wy += q * y; w += q; keep *= 1 - k; }
   return w ? mix(wy / w, h, keep) : h;
@@ -370,7 +356,11 @@ function bankAt(x, z, steep) { const long = Math.SQRT2 * stepAt(x, z), from = Ma
   for (const s of nearRoads(x, z)) { const dx = s.b[0] - s.a[0], dz = s.b[1] - s.a[1], l = Math.hypot(dx, dz), vx = x - s.a[0], vz = z - s.a[1], t = (vx * dx + vz * dz) / l, on = Math.min(l, Math.max(0, t)), side = Math.max(0, Math.abs(vx * dz - vz * dx) / l - s.R.w / 2);
     y = Math.max(y, mix(s.ya, s.yb, on / l) - SINK - steep * bend(Math.hypot(side, t - on) - from, 2)); } return y; }
 const cutBy = (h, low, x, z, steep) => (low < h ? Math.max(low, Math.min(h, bankAt(x, z, steep))) : low);
-const G = (x, z) => { if (Math.hypot(x, z) <= L.FLAT.r + 15) return L.FLAT.y; const w = riverAt(x, z); const own = onFlats(x, z, inValley(w, base(x, z))); let h = withRoads(x, z, own); for (const lim of walls) h = onWall(lim, x, z, h); const d = inDitch(x, z, h); if (d < h || !onBed(x, z, 2.5)) h = cutBy(h, d, x, z, EASY); return cutBy(h, !w || w.d < w.half ? inBed(w, h) : Math.min(h, Math.max(own, w.level + STEEP * (w.d - w.half))), x, z, STEEP); };   // past the water's edge a road's own shoulder comes down to it too
+// a level road that joins a dug one goes over that one's ditch on its own bed, as over a pipe: bed is the ground with the level roads in it, dug the same with the ditch
+const overDitch = (x, z, bed, dug) => { if (bed === dug) return dug; const w = Math.SQRT2 * stepAt(x, z); let on = 0, off = 1; for (const s of nearRoads(x, z)) { const d = onto(s, x, z)[0] - s.R.w / 2 - w; if (s.R.lean) off = Math.min(off, ss(0, 3, d - s.R.gravel - 0.5)); else on = Math.max(on, 1 - ss(0, 3, d - SHOULDER)); } return mix(dug, bed, on * off); };
+// the rock made for the mountain road runs out in a fan at its foot, over the ring that road leaves from: over another road's bed it lifts nothing, and from the bed's edge it rises gently
+const offBeds = (x, z, was, h) => { if (h > was) for (const s of nearRoads(x, z)) { const [d, t] = onto(s, x, z), e = Math.max(0, d - s.R.w / 2 - (s.R.gravel || SHOULDER) - Math.SQRT2 * stepAt(x, z)), up = 0.18 * e + 0.02 * e * e; h = Math.min(h, s.R.lean ? was + up : Math.max(was, mix(s.ya, s.yb, t) - SINK + up)); } return h; };   // (a dug road leans, and `was` is its bed as dug)
+const G = (x, z) => { if (Math.hypot(x, z) <= L.FLAT.r + 15) return L.FLAT.y; const w = riverAt(x, z); const own = SOUTH.late(x, z, SOUTH.mouth(x, z, onFlats(x, z, inValley(w, base(x, z))))); const bed = withRoads(x, z, own); let h = overDitch(x, z, bed, earth.shape(x, z, bed)); for (const lim of walls) h = offBeds(x, z, h, lim.onWall(lim, x, z, h)); const d = inDitch(x, z, h); if (d < h || !onBed(x, z, 2.5)) h = cutBy(h, d, x, z, EASY); return cutBy(h, !w || w.d < w.half ? inBed(w, h) : Math.min(h, Math.max(own, w.level + STEEP * (w.d - w.half))), x, z, STEEP); };   // past the water's edge a road's own shoulder comes down to it too
 
 // ---- what colours the ground: how pale (the dry lake, the line the water left on the rock), how moist (the steps, the reservoirs' banks, below the dam) ----
 const lakeAt = (x, z) => { let d = 1e9; for (const a of LAKE.arms) for (let k = 0; k + 1 < a.p.length; k++) d = Math.min(d, seg(x, z, a.p[k], a.p[k + 1]) - a.w); return d; };
@@ -381,6 +371,7 @@ function coverAt(x, z, h, out, k) {
   if (inReach(n, x, z, 0)) { const a = toLocal(n, x, z); for (const q of n.basins) moist = Math.max(moist, 0.85 * ss(16, 2, outside(q, ...a))); }
   if (inReach(d, x, z, 0)) { const [lx, lz] = toLocal(d, x, z); moist = Math.max(moist, 0.6 * ss(40, 14, Math.abs(lx + 8 * noise(x / 30, z / 30))) * ss(60, 90, lz)); }
   if (h < LAKE.level + LAKE.pale + 12 && lakeAt(x, z) < 190 && toLocal(d, x, z)[1] < 10) { const y = h + 1.2 * noise(x / 15, z / 15); pale = Math.max(pale, ss(LAKE.level + LAKE.pale + 1.5, LAKE.level + LAKE.pale, y) * ss(LAKE.level - 26, LAKE.level - 10, y)); }
+  pale = Math.max(pale, 0.35 * earth.cover(x, z));   // ground dug or graded for a road is paler than what has lain in the sun
   out[k] = Math.round(255 * pale); out[k + 1] = Math.round(255 * moist);
 }
 
@@ -389,14 +380,17 @@ const V = L.TILE_N + 1, care = [...ORDER.map((p) => ({ x: p.x, z: p.z, r: p.foot
 const FINE = ORDER.filter((p) => ['cliffs', 'cave', 'farms', 'dam', 'grandstand'].includes(p.name));
 const memo = new Map(), g2 = (x, z) => { const k = Math.round((x + HALF) * 0.8) * 20000 + Math.round((z + HALF) * 0.8); let y = memo.get(k); if (y === undefined) { y = G(x, z); memo.set(k, y); } return y; };
 const near = (x0, z0, size, c, m) => { const dx = Math.max(x0 - c.x, 0, c.x - x0 - size), dz = Math.max(z0 - c.z, 0, c.z - z0 - size); return Math.hypot(dx, dz) - m; };
-// what the network asks of a tile: [the coarsest step it may have, metres of room, the points]. Under the mountain road 2.5 m, and 1.25 where two of its legs lie so
+// what the network asks of a tile: [the coarsest step it may have, metres of room, the points]. Under the mountain road 2.5 m, and 1.25 in its turns, on its ledge and where two of its legs lie so
 // close that the wider beds of a 2.5 m grid would leave no slope between them; a ditch is 5 m across, the river 12 or more. A road alone asks nothing: its bed widens
 const tight = HILL.flatMap((R) => { const s = NET.runs(R.p), bed = R.w + 2 * (VERGE + Math.SQRT2 * 2.5), out = []; R.p.forEach((a, i) => { for (let j = 0; j < R.p.length; j += 2) { if (Math.abs(s[i] - s[j]) < 90) continue; const d = Math.hypot(a[0] - R.p[j][0], a[1] - R.p[j][1]); if (d < 90 && Math.abs(R.y[i] - R.y[j]) > CLIMB * (d - bed)) { out.push(a); break; } } }); return out; });
 const ends = pieces.flatMap((s) => spans(s.R).flatMap((b) => [s.a, s.b].filter((q) => Math.abs(Math.hypot(q[0] - b.at[0], q[1] - b.at[1]) - (b.to - b.from) / 2) < 2)));   // where a road stops at a bridge, the bank goes down 4 m or more in as few metres
-const NEEDS = [[2.5, 14, ends], [1.25, 12, tight], [2.5, 12, HILL.flatMap((R) => R.p)], [2.5, 5, NET.DITCHES.flatMap((D) => D.p.map((q) => [q[0], q[2]]))], [5, 12, W_.p.map((q) => [q[0], q[2]])], [2.5, 25, [toWorld(AREAS.solarfarm, -20, 630)]]];   // the last: rows of glass stand close beside that road, on the slope outside the fence
+const NEEDS = [[1.25, 12, earth.wants], ...earth.rough.map(([step, pts]) => [step, 12 + Math.SQRT2 * step, pts]), [2.5, 14, ends], [1.25, 12, tight], [1.25, 8, WALLED.filter((R) => R.fall).flatMap((R) => R.p.filter((_, i) => R.fall[i] > 2 && !(R.flat[i] > 0.5) || R.wider[i] > 1))], [2.5, 12, WALLED.flatMap((R) => R.p)], [2.5, 5, NET.DITCHES.flatMap((D) => D.p.map((q) => [q[0], q[2]]))], [5, 12, W_.p.map((q) => [q[0], q[2]])], [5, 45, SOUTH.FINE], [10, 200, SOUTH.ROCK], [2.5, 30, [[SOUTH.CAVE.x, SOUTH.CAVE.z]]], [2.5, 34, SOUTH.CUT], [5, 1, SOUTH.RAMP], [5, 1, SOUTH.NEAR], [2.5, 25, [toWorld(AREAS.solarfarm, -20, 630)]]];   // the last: rows of glass stand close beside that road, on the slope outside the fence. earth.rough: a dug road that names a coarser `grid` asks only for that, out to its wider bed
 const asked = (x0, z0, step) => NEEDS.some(([most, m, pts]) => step > most && pts.some(([x, z]) => near(x0, z0, step * L.TILE_N, { x, z }, m) < 0));
 // where a 10 m grid would spoil a place's level yard, or the bank of its pool, by more than a hand's breadth: a point just inside the edge, or just outside a pool's
 const on10 = (x, z) => { const a = Math.floor(x / 10) * 10, b = Math.floor(z / 10) * 10, u = (x - a) / 10, v = (z - b) / 10; return (G(a, b) * (1 - u) + G(a + 10, b) * u) * (1 - v) + (G(a, b + 10) * (1 - u) + G(a + 10, b + 10) * u) * v; };
+// the race circuit's own ground: a finer grid only where the coarse one would come up through the tar, or drop away under its edge. 14 m past them too: a fine tile's own edge lies on its coarser neighbour's
+const onGrid = (n, x, z) => { const a = Math.floor(x / n) * n, b = Math.floor(z / n) * n, u = (x - a) / n, v = (z - b) / n; return (G(a, b) * (1 - u) + G(a + n, b) * u) * (1 - v) + (G(a, b + n) * (1 - u) + G(a + n, b + n) * u) * v; };
+for (const n of [5, 2.5]) NEEDS.push([n, 14, SOUTH.EDGES.filter(([x, z]) => Math.abs(onGrid(2 * n, x, z) - G(x, z)) > (n === 5 ? 0.12 : 0.2))]);
 const RIMS = ORDER.flatMap((p) => [...p.pads.map((q) => [q, -4]), ...(p.basins || []).map((q) => [q, 3])].filter(([q]) => q.w).flatMap(([q, m]) => { const o = [], w = q.w / 2 + m, d = q.d / 2 + m; for (const s of [-1, 1]) { for (let u = -w; u <= w; u += 12) o.push([q.x + u, q.z + s * d]); for (let u = -d; u <= d; u += 12) o.push([q.x + s * w, q.z + u]); } return o.map((v) => toWorld(p, ...v)); })).filter(([x, z]) => Math.abs(on10(x, z) - G(x, z)) > 0.3);
 function split(x0, z0, step) {
   const size = step * L.TILE_N; if (asked(x0, z0, step)) return true; if (step <= 2.5) return false;
@@ -410,11 +404,11 @@ function split(x0, z0, step) {
   return bad / n > (far ? 0.262 : step === 10 ? 0.07 : 0.04);
 }
 const told = [], leaves = [];
-for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) (function walk(x0, z0, step) { if (split(x0, z0, step)) { const h = step * L.TILE_N / 2; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) walk(x0 + a * h, z0 + b * h, step / 2); } else leaves.push({ x0, z0, step }); })(i * 2560 - HALF, j * 2560 - HALF, 20);
+for (let j = 0; j < 2 * HALF / 2560; j++) for (let i = 0; i < 2 * HALF / 2560; i++) (function walk(x0, z0, step) { if (split(x0, z0, step)) { const h = step * L.TILE_N / 2; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) walk(x0 + a * h, z0 + b * h, step / 2); } else leaves.push({ x0, z0, step }); })(i * 2560 - HALF, j * 2560 - HALF, 20);
 const LEAST = L.TILE_N * L.STEPS[L.STEPS.length - 1], ACROSS = 2 * HALF / LEAST, whose = new Array(ACROSS * ACROSS); for (const t of leaves) for (let z = t.z0; z < t.z0 + t.step * L.TILE_N; z += LEAST) for (let x = t.x0; x < t.x0 + t.step * L.TILE_N; x += LEAST) whose[Math.round((z + HALF) / LEAST) * ACROSS + Math.round((x + HALF) / LEAST)] = t;
 const tileAt = (x, z) => { const i = Math.floor((x + HALF) / LEAST), j = Math.floor((z + HALF) / LEAST); return i < 0 || j < 0 || i >= ACROSS || j >= ACROSS ? undefined : whose[j * ACROSS + i]; };
 stepAt = (x, z, m = 0.01) => { let s = 0; for (const [a, b] of [[-m, -m], [m, -m], [-m, m], [m, m]]) { const t = tileAt(x + a, z + b); if (t && t.step > s) s = t.step; } return s; };   // on an edge the coarser of the two, or its triangles there would hang off the bed
-walls = HILL.map((R) => wallRoad(R, (x, z) => stepAt(x, z, 9)));
+walls = wallsAt((x, z) => stepAt(x, z, 9));
 const tiles = leaves.map(({ x0, z0, step }) => { const heights = new Float32Array(V * V), cover = new Uint8Array(V * V * L.COVER); let any = false;
   for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) { const x = x0 + i * step, z = z0 + j * step; heights[k] = g2(x, z); coverAt(x, z, heights[k], cover, 2 * k); if (cover[2 * k] || cover[2 * k + 1]) any = true; }
   // an edge that meets a coarser tile lies on that tile's own edge
@@ -430,6 +424,7 @@ for (let j = 0; j < L.SKY_N; j++) for (let i = 0; i < L.SKY_N; i++) { const a = 
   for (const [cx, cz] of DIR) { let t = 0; for (const d of far) { const x = Math.round(a + cx * d), z = Math.round(b + cz * d); if (x < 0 || z < 0 || x >= M || z >= M) break; t = Math.max(t, (H10[z * M + x] - h) / (d * C10)); } s += 1 / (1 + t * t); }
   sky[j * L.SKY_N + i] = Math.round(255 * s / DIR.length); }
 say('the open sky');
-const plain = Buffer.from(L.packLand(tiles, sky)), buf = require('zlib').gzipSync(plain, { level: 9 }); buf[9] = 255; fs.writeFileSync(OUT, buf);   // pressed: outside/landfile.js opens it. Byte 9 names the system it was pressed on; 255 is none
-say(`${path.relative(process.cwd(), OUT)}: ${(buf.length / 1e6).toFixed(2)} MB, ${(plain.length / 1e6).toFixed(2)} MB opened`);
+const plain = Buffer.from(L.packLand(tiles, sky)), buf = require('zlib').gzipSync(plain, { level: 9 }); buf[9] = 255;   // pressed: outside/landfile.js opens it. Byte 9 names the system it was pressed on; 255 is none
+const part = Math.ceil(buf.length / OUTS.length); OUTS.forEach((f, k) => fs.writeFileSync(f, buf.subarray(k * part, (k + 1) * part)));   // cut in equal parts: no file that is pushed may be 10 MB
+say(`${OUTS.map((f) => path.relative(process.cwd(), f)).join(' and ')}: ${(buf.length / 1e6).toFixed(2)} MB, ${(plain.length / 1e6).toFixed(2)} MB opened`);
 })().catch((e) => { console.error(e); process.exitCode = 1; });

@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const N = require('../home/world/outside/network.js'), D = require('../home/world/outside/landdraw.js'), { JOINS } = require('../home/world/hub/roads_joins.js');
-const { layLine } = require('../home/world/roadside/lay.js'), { places } = require('../home/world/roadside/place.js'), Wall = require('../home/world/roadside/wall.js'), Net = require('../home/world/roadside/net.js');
+const { layLine } = require('../home/world/roadside/lay.js'), { places, wallTop } = require('../home/world/roadside/place.js'), Wall = require('../home/world/roadside/wall.js'), Net = require('../home/world/roadside/net.js');
 const mix = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // ---- the made-up slope: a road cut across a hillside that steepens as it goes, and a dirt track over the same hill, which gets nothing ----
@@ -34,18 +34,22 @@ const rows = (e) => { const out = []; for (const p of points(e)) { let r = out[o
 const between = (R, f) => { for (let i = 1; i < R.length; i++) { const a = R[i - 1], b = R[i]; if (b[0].s - a[0].s < 0.2) continue; for (const u of [0, 0.25, 0.5, 0.75]) f((q) => ({ x: mix(a[q].x, b[q].x, u), y: mix(a[q].y, b[q].y, u), z: mix(a[q].z, b[q].z, u), s: mix(a[q].s, b[q].s, u) }), a.length); } };
 
 // ---- the rules ----
-// walls go into the ground all along, also between two rows; anchors stand on it; a net lies close to the rock and is not swallowed by it
+// walls go into the ground all along, also between two rows; anchors stand on it; a net lies close to the rock and is not swallowed by it. How close is measured square to the
+// rock's face, as a net is hung: on a face seven times as steep as it is deep 15 cm off it is a metre straight up
+const steep = (w, x, z, e = 0.3) => Math.hypot(1, (w.land.at(x + e, z) - w.land.at(x - e, z)) / (2 * e), (w.land.at(x, z + e) - w.land.at(x, z - e)) / (2 * e));
 function feet(w, list = open(w)) {
   const bad = []; for (const { road, strips, copies } of list) {
     for (const e of strips) if (/^wall/.test(e.name)) between(rows(e), (P, n) => { const p = P(/below/.test(e.name) ? n - 1 : 0), d = p.y - w.land.at(p.x, p.z); if (d > -0.05) bad.push(say(road, p.s, `the foot of the ${e.name} ${d.toFixed(2)} m over the ground`)); });
     for (const c of copies) if (c.name === 'net anchor') for (const p of c.at) { const d = p.y - w.land.at(p.x, p.z); if (Math.abs(d) > 0.05) bad.push(`${road.name}: an anchor ${d.toFixed(3)} m off the ground at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`); }
-    for (const e of strips) if (e.name === 'net') for (const p of points(e)) { const d = p.y - w.land.at(p.x, p.z); if (d < 0 || d > 1) bad.push(say(road, p.s, `the net ${d.toFixed(2)} m over the rock`)); } }
+    for (const e of strips) if (e.name === 'net') for (const p of points(e)) { const d = (p.y - w.land.at(p.x, p.z)) / steep(w, p.x, p.z); if (d < 0 || d > 0.3) bad.push(say(road, p.s, `the net ${d.toFixed(2)} m off the rock`)); } }
   return bad;
 }
-// each point is where its metres along and across put it on the road as drawn, and a wall above stands between knee and 4.4 m high over it
+// each point is where its metres along and across put it on the road as drawn, and a wall above stands between knee and 4.4 m high over it. Where the rock goes on up a net takes over
+// at that height; where it does not there is no net, and the wall is as high as the land it holds: that much, asked for within the metres its top is evened over, and never over 6 m
+const asked = (line, s, side) => { let t = 0; for (let d = -11; d <= 11; d += 0.5) { const q = s + d; if (q >= 0 && q <= line.length) t = Math.max(t, wallTop(line, q, side)); } return t; };
 function onRoad(w, list = open(w)) {
   const bad = []; for (const { road, line, strips } of list) { const bed = D.roadBed(road, { land: w.land, bridges: w.bridges, roads: w.roads }); for (const e of strips) for (const p of points(e)) { const q = line.at(Math.min(p.s, line.length)), off = Math.hypot(p.x - q.x - q.n[0] * p.v, p.z - q.z - q.n[1] * p.v); if (off > 0.01) bad.push(say(road, p.s, `the ${e.name} ${off.toFixed(2)} m from where the road puts it`));
-    if (e.name === 'wall' && p.q === 5) { const up = p.y - bed.height(Math.min(p.s, line.length), e.side * line.half), end = nearEnd(e, p.s); if (!end && (up < 0.45 || up > 4.8)) bad.push(say(road, p.s, `a wall ${up.toFixed(2)} m high`)); } } }
+    if (e.name === 'wall' && p.q === 5) { const up = p.y - bed.height(Math.min(p.s, line.length), e.side * line.half), end = nearEnd(e, p.s); if (!end && (up < 0.45 || (up > 4.8 && (up > 6 || up > asked(line, p.s, e.side) + 0.1)))) bad.push(say(road, p.s, `a wall ${up.toFixed(2)} m high`)); } } }
   return bad;
 }
 const ends = (e) => { const m = e.parts[e.parts.length - 1].sv; return [e.parts[0].sv[0], m[m.length - 2]]; }, nearEnd = (e, s) => ends(e).some((d) => Math.abs(d - s) < 0.1);
@@ -58,11 +62,11 @@ function inLane(w, list = open(w)) {
   const bad = []; for (const { road, strips, copies } of list) { const look = (p, what) => { for (const r of w.roads) { const d = off(r, p.x, p.z); if (d < 1.2) bad.push(`${road.name}: ${what} ${d.toFixed(2)} m from the tar of ${r.name} at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`); } }; for (const e of strips) for (const p of points(e)) look(p, e.name); for (const c of copies) for (const p of c.at) look(p, c.name); }
   return bad;
 }
-// the land stays under a wall's top for 3 m behind it, or under the net where the rock goes on; the ground laid behind a wall covers it; nothing hides a wall's face
+// the land stays under a wall's top for 3 m behind it, to 2 cm, which nobody on the road looks over; or under the net where the rock goes on; the ground laid behind a wall covers it; nothing hides a wall's face
 function shows(w, list = open(w)) {
   const bad = []; for (const { road, line, strips } of list) { const nets = strips.filter((e) => e.name === 'net').map((e) => ({ side: e.side, ends: ends(e) }));
     for (const e of strips) { if (e.name !== 'wall') continue; const under = (s) => nets.some((n) => n.side === e.side && s > n.ends[0] - 6 && s < n.ends[1] + 6), fill = over(strips.find((g) => g.name === 'ground over a wall' && g.side === e.side && Math.abs(g.parts[0].sv[0] - e.parts[0].sv[0]) < 0.01));
-      between(rows(e), (P) => { const f = P(0), t = P(5), q = line.at(f.s), out = [q.n[0] * e.side, q.n[1] * e.side]; if (nearEnd(e, f.s)) return; for (let o = 0; o <= 3; o += 0.25) { const x = f.x + out[0] * o, z = f.z + out[1] * o, h = w.land.at(x, z), g = fill(x, z), tall = t.y - f.y || 1, face = f.y + tall * Math.min(1, o / Math.max(0.01, Math.hypot(t.x - f.x, t.z - f.z))); if (!under(f.s) && h > t.y) bad.push(say(road, f.s, `land ${(h - t.y).toFixed(2)} m over the wall, ${o} m behind it`)); if (o < Math.hypot(t.x - f.x, t.z - f.z) && o > 0 && h > face + 0.4 && h > t.y - 0.2) bad.push(say(road, f.s, 'land over the face')); if (g !== null && h > g + 0.1 && o < 1.5 && ends(e).every((d) => Math.abs(d - f.s) > 1.5)) bad.push(say(road, f.s, `land ${(h - g).toFixed(2)} m through the ground behind the wall`)); } }); }
+      between(rows(e), (P) => { const f = P(0), t = P(5), q = line.at(f.s), out = [q.n[0] * e.side, q.n[1] * e.side]; if (nearEnd(e, f.s)) return; for (let o = 0; o <= 3; o += 0.25) { const x = f.x + out[0] * o, z = f.z + out[1] * o, h = w.land.at(x, z), g = fill(x, z), tall = t.y - f.y || 1, face = f.y + tall * Math.min(1, o / Math.max(0.01, Math.hypot(t.x - f.x, t.z - f.z))); if (!under(f.s) && h > t.y + 0.02) bad.push(say(road, f.s, `land ${(h - t.y).toFixed(2)} m over the wall, ${o} m behind it`)); if (o < Math.hypot(t.x - f.x, t.z - f.z) && o > 0 && h > face + 0.4 && h > t.y - 0.2) bad.push(say(road, f.s, 'land over the face')); if (g !== null && h > g + 0.1 && o < 1.5 && ends(e).every((d) => Math.abs(d - f.s) > 1.5)) bad.push(say(road, f.s, `land ${(h - g).toFixed(2)} m through the ground behind the wall`)); } }); }
     for (const e of strips) if (e.name === 'ground behind a wall') { const wall = strips.find((g) => g.name === 'wall below' && g.side === e.side && Math.abs(g.parts[0].sv[0] - e.parts[0].sv[0]) < 0.01); between(rows(wall), (P) => { const t = P(0), h = w.land.at(t.x, t.z); if (!nearEnd(wall, t.s) && h > t.y) bad.push(say(road, t.s, `land ${(h - t.y).toFixed(2)} m over the wall below`)); }); } }
   return bad;
 }

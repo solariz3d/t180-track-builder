@@ -2,16 +2,30 @@
 // it (tools/hub-land.cjs) and everything is drawn on it, so no second copy of a line may stand anywhere. Pure, like areas/plan.js, which it reads.
 //
 //   ROADS    [{ name, kind: 'paved' | 'dirt', w, p: [[x, z], ...], y?: [m, ...], wall?, ditch?, crosses? }]   p is written out dense, never to be curved again.
+//            runsOn: another road goes on from its last point in the same line, so its ground does not run out there
+//            lean, bend, shoulder, gravel: on a road laid by roadline.js, which gives y too. shoulder is the paved strip inside the tar's edge, gravel the stones beyond it
+//            wall: true, a road cut into rock of its own; another road's name, one that lies in that road's rock. cut, fall, open, flat, wider: on those alone, one for each point, what the rock is to be there (outside/mountain_line.js says each)
+//            rough: true, no wall or rail runs beside it from end to end: broken rock comes down to the ditch, and guards the drop where it can (roadside/rough.js)
+//            fan, top, hold, turn: the same for a stack of legs, the west climb (outside/stack_line.js)
 //            y: one height for each point, and the ground is made to meet it; without it the road takes the ground's own. closed: true, its last point is its first
 //   RIVER    { p: [[x, level, z], ...], half: [m, ...], bed: [m, ...], valley: [m, ...] }   from the dam's foot to the gap in the south-east; the level falls at every
 //            point. bed: depth under the level; valley: how far the ground comes down to it on each side
 //   DITCHES  [{ road, p: [[x, y, z], ...], w }]                 y falls all the way to the river; w: across its top, wide enough for the land's grid to show
 //   DRIVE    fountain.half: from the middle of the drive to the pool's edge, its wall included
-//   FLATS    [{ name, x, z, heading, w, d, y, slope?, blend }]  heading a bearing, as an area's; w across it, d along it; y in the middle; slope [across, along]
+//   FLATS    [{ name, x, z, heading, w, d, y, slope?, blend }]  heading a bearing, as an area's; w across it, d along it; y in the middle; slope [across, along]. beside: a road it has no way in from, but lies next to: cars roll on to it over the sand
 //   BRIDGES  [{ road, over: 'river', at: [x, z], from, to, deck }]   from, to: metres along the road; deck: the driving surface there
+//            own: only where the bridge is a place of its own (areas/plan.js BESIDE), so roadside/ builds none: how far its deck reaches each way from the middle, m
 //   BAY, ROW a parking bay (its width and depth) and the lane between two rows, for the widest cars that come here
 import { AREAS as A, polar, toWorld, toLocal, DAM_AXIS } from '../areas/plan.js';
 import { PATH, pathAngle } from './land.js';
+import { layRoad } from './roadline.js';
+import { HIDDEN } from './hidden_line.js';
+import { LOOP, LOOP_ROAD, fast } from './loop_line.js';
+import { RING, ringAt as rimAt } from './ring_line.js';
+import { townRoads, SITE } from './town_line.js';
+import { MESA, PARK, mountainLine } from './mountain_line.js';
+import { gooseneckRoads, GOOSE_FLATS } from './gooseneck_line.js';
+import { ROCKFALL, rockfallAt, westLine } from './westrim_line.js';
 
 const D2R = Math.PI / 180, mix = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -46,13 +60,14 @@ export function crossings(p, q) {
 }
 
 // ---- the river: out of the dam's foot, past the farms, round the hub's far side, outside the town, along the south wall and out by the south-east gap ----
-const LINE = [[1213, 2065], [1116, 1893], [1064, 1824], [990, 1766], [912, 1672], [821, 1559], [725, 1440], [628, 1320], [538, 1200], [463, 1080], [405, 960], [355, 841], [299, 727], [234, 623], [163, 537], [96, 470], [36, 419], [-18, 378], [-67, 345], [-114, 319], [-158, 296], [-198, 272], [-234, 243], [-264, 208], [-287, 168], [-304, 124], [-313, 80], [-318, 34], [-317, -11], [-312, -56], [-303, -100], [-289, -143], [-270, -184], [-246, -223], [-215, -258], [-179, -287], [-137, -312], [-92, -338], [-42, -370], [13, -413], [71, -466], [127, -500], [185, -545], [218, -605], [222, -690], [212, -770], [238, -820], [295, -868], [362, -925], [424, -1000], [490, -1080], [529, -1193], [506, -1278], [438, -1343], [342, -1390], [230, -1420], [119, -1439], [24, -1460], [-49, -1494], [-102, -1545], [-156, -1601], [-227, -1641], [-313, -1652], [-398, -1641], [-560, -1593], [-720, -1514], [-880, -1415], [-1040, -1323], [-1200, -1261], [-1360, -1228], [-1520, -1221], [-1680, -1241], [-1840, -1288], [-2000, -1363], [-2160, -1483], [-2318, -1640], [-2444, -1800], [-2545, -1960], [-2639, -2120], [-2714, -2280], [-2773, -2440], [-2806, -2600], [-2833, -2760], [-2841, -2920], [-2884, -3080], [-3020, -3229], [-3180, -3298], [-3340, -3316], [-3500, -3370], [-3656, -3488], [-3749, -3640], [-3769, -3800], [-3835, -3929], [-3966, -4015], [-4120, -4078], [-4280, -4096], [-4440, -4143], [-4600, -4235], [-4759, -4380], [-4903, -4536], [-5000, -4643]];
+const PAST = [[-1520, -1221], [-1660, -1214], [-1796, -1222], [-1955, -1262], [-2103, -1331], [-2370, -1525], [-2590, -1770], [-2755, -2055], [-2857, -2368], [-2891, -2696], [-2887, -2973], [-2950, -3130], [-3066, -3249], [-3180, -3296], [-3295, -3311], [-3410, -3340], [-3521, -3386]];   // between the solar tower's fence and the south loop's road, 78 m or more from the fence
+const LINE = [[1213, 2065], [1116, 1893], [1064, 1824], [990, 1766], [912, 1672], [821, 1559], [725, 1440], [628, 1320], [538, 1200], [463, 1080], [405, 960], [355, 841], [299, 727], [234, 623], [163, 537], [96, 470], [36, 419], [-18, 378], [-67, 345], [-114, 319], [-158, 296], [-198, 272], [-234, 243], [-264, 208], [-287, 168], [-304, 124], [-313, 80], [-318, 34], [-317, -11], [-312, -56], [-303, -100], [-289, -143], [-270, -184], [-246, -223], [-215, -258], [-179, -287], [-137, -312], [-92, -338], [-42, -370], [13, -413], [71, -466], [127, -500], [185, -545], [218, -605], [222, -690], [212, -770], [238, -820], [295, -868], [362, -925], [424, -1000], [490, -1080], [529, -1193], [506, -1278], [438, -1343], [342, -1390], [230, -1420], [110, -1441], [-20, -1453], [-150, -1456], [-280, -1443], [-405, -1405], [-520, -1340], [-615, -1272], [-700, -1238], [-790, -1246], [-880, -1248], [-1000, -1217], [-1209, -1178], [-1370, -1186], ...curve(PAST, 80), [-3656, -3488], [-3749, -3640], [-3769, -3800], [-3835, -3929], [-3966, -4015], [-4120, -4078], [-4280, -4096], [-4440, -4143], [-4600, -4235], [-4759, -4380], [-4903, -4536], [-5000, -4643]];
 export const OUTLET = { ...(([x, z]) => ({ x, z }))(toWorld(A.dam, 0, 245)), level: 21 };   // where the water leaves the power station's floor
 const FALL = [[0, 21], [130, 18], [391, 14.2], [496, 12.3], [616, 9.4], [761, 6], [911, 1.9], [1071, 1.2], [1621, -0.2], [1861, -1.6], [2611, -2.2]], END = -8.5;   // m run, level: down the canyon with its floor, then slowly over the plain; and where it leaves the map
 export const RIVER = (() => {
-  // it wanders a little of its own on the open ground, more where it is slow, and never by the hub, the bridges or in the gap
+  // it wanders a little of its own on the open ground, less beside the mirrors, where a road runs by it, and never by the hub, the bridges or in the gap
   const base = even([[OUTLET.x, OUTLET.z], ...LINE], 20, 2), s = runs(base), all = s[s.length - 1], hubAt = s[base.reduce((b, q, i) => (Math.hypot(...q) < Math.hypot(...base[b]) ? i : b), 0)];
-  const p = base.map((q, i) => { if (!i || i === base.length - 1) return q; const a = base[i - 1], b = base[i + 1], l = dist(a, b), d = Math.hypot(...q), far = ss(1750, 2100, d) * ss(-3000, -2600, q[1]) * ss(hubAt, hubAt + 400, s[i]), plain = ss(430, 640, d) * ss(1530, 1380, d), o = (17 * far + 13 * plain) * Math.sin(s[i] / 83) + (9 * far + 7 * plain) * Math.sin(s[i] / 37 + 1); return [q[0] - (b[1] - a[1]) / l * o, q[1] + (b[0] - a[0]) / l * o]; });
+  const p = base.map((q, i) => { if (!i || i === base.length - 1) return q; const a = base[i - 1], b = base[i + 1], l = dist(a, b), d = Math.hypot(...q), far = ss(1750, 2100, d) * ss(-3000, -2600, q[1]) * ss(hubAt, hubAt + 400, s[i]) * 0.4, plain = ss(430, 640, d) * ss(1530, 1380, d), o = (17 * far + 13 * plain) * Math.sin(s[i] / 83) + (9 * far + 7 * plain) * Math.sin(s[i] / 37 + 1); return [q[0] - (b[1] - a[1]) / l * o, q[1] + (b[0] - a[0]) / l * o]; });
   const r = runs(p), L = r[r.length - 1], hub = 2500, knots = [...FALL, [L, END]];
   const level = r.map((u) => { let k = 1; while (k < knots.length - 1 && knots[k][0] < u) k++; const [a, y] = knots[k - 1], [b, z] = knots[k]; return mix(y, z, (u - a) / (b - a)); });
   // its valley is narrow where it passes the edge of the solar tower's plain, so few of the mirrors have to go, and between the farms' steps
@@ -70,7 +85,7 @@ const HUMP = 2.1, REACH = 44, drive = Array.from({ length: Math.round((ROUND_OUT
 const deckAt = (d) => 0.03 + HUMP * 0.5 * (1 + Math.cos(Math.PI * Math.min(1, Math.abs(d - over) / REACH)));   // the bridge's back, level again well before the round place
 
 // ---- the roads along the river, on its far side from the hub: one up it to the rim road below the farms, one down it to the town ----
-const rimR = 1536, rimAt = (t) => { const u = t < -116 ? t + 360 : t; return polar(t, rimR + 9 * mix(Math.sin(u * 0.13), Math.sin((u - 360) * 0.13), ss(158, 244, u))); }, rim = (a, b) => { const n = Math.max(2, Math.ceil(Math.abs(b - a) * D2R * rimR / 12)); return Array.from({ length: n + 1 }, (_, i) => rimAt(mix(a, b, i / n))); };
+const rimR = 1536;   // m: about how far out the rim road runs; where it lies on any bearing is rimAt's to say (ring_line.js)
 const TOWN = { at: polar(-95, 1100), heading: 85, w: 760, d: 460 };
 const beside = even(water, 12, 0), bs = runs(beside), nearRound = beside.reduce((b, q, i) => (dist(q, ROUND) < dist(beside[b], ROUND) ? i : b), 0);
 // the far side is the river's right as it runs; the distance wanders, so the two do not lie like rails
@@ -83,21 +98,21 @@ const rimBy = (q) => rimAt(Math.atan2(q[1], q[0]) / D2R), first = (q) => edge(q[
 const TOWN_AT = { x: TOWN.at[0], z: TOWN.at[1], heading: TOWN.heading }, STREET = 0;   // the street runs through the middle, along the town's depth
 const smoothRoad = (p, w) => even(curve(p, 10), 6, w);
 
-// ---- the mountain road: in long legs up the side wall of the front mesa, over its middle terrace and round its corner on to the lookout ----
-// its own frame: r metres out from the hub on the mesa's bearing, v across it. A leg [r, v, r, v, m, m]: from, to, and the road's height where it begins and where the
-// next begins. Each was laid where the rock is nearest: the terrace carries some, the cliff over and under it is what has to be filled or cut
-export const MESA = { bearing: -154.5, turn: 16.5, inTurn: 0.04, lookout: [1850, 20], top: 300, foot: 5.8 };
-const mesa = (r, v) => { const a = MESA.bearing * D2R; return [r * Math.cos(a) - v * Math.sin(a), r * Math.sin(a) + v * Math.cos(a)]; };
-const LEGS = [[1600, -350, 2480, -349, 6, 8], [2480, -316, 1662, -197, 8, 81], [1662, -164, 2462, -232, 81, 152], [2462, -199, 1742, -111, 152, 216], [1742, -78, 2275, -128, 216, 265], [2275, -95, 1885, 61, 265, 300]];
-const [climb, climbY] = (() => {
-  const q = [[...rimAt(MESA.bearing + Math.asin(LEGS[0][1] / rimR) / D2R), MESA.foot]], T = MESA.turn, last = LEGS.length - 1;
-  LEGS.forEach(([r0, v0, r1, v1, y0, y1], k) => { const n = Math.round(Math.hypot(r1 - r0, v1 - v0) / 6), g = r1 > r0 ? 1 : -1, end = k < last ? y1 - MESA.inTurn * Math.PI * T : y1;
-    for (let i = 0; i <= n; i++) { const t = i / n, r = mix(r0, r1, t); q.push([...mesa(r, mix(v0, v1, t) + Math.sin(Math.PI * t) * (3 * Math.sin(r / 71 + 0.6 * k) + 1.5 * Math.sin(r / 31 + k))), mix(y0, end, t)]); }   // a leg gives with the rock, never at a turn
-    if (k < last) for (let i = 1; i < 14; i++) { const t = Math.PI * i / 14; q.push([...mesa(r1 + g * T * Math.sin(t), v1 + T - T * Math.cos(t)), mix(end, y1, i / 14)]); }
-    else q.push([...mesa(r1 + g * 22, v1), y1]); });   // on to the lookout's ground
-  const p = even(q, 4, 1), s = runs(p), u = runs(q), L = s[s.length - 1], M = u[u.length - 1]; let i = 0;
-  const at = (d) => { const e = Math.min(L, Math.max(0, d)) * M / L; while (i > 0 && u[i] > e) i--; while (i < u.length - 2 && u[i + 1] < e) i++; return mix(q[i][2], q[i + 1][2], (e - u[i]) / (u[i + 1] - u[i])); };
-  return [p, s.map((d) => { let sum = 0; for (let k = -5; k <= 5; k++) sum += at(d + 4 * k); return sum / 11; })]; })();   // no corner in the grade: the mean over 20 m each way
+// ---- the mountain road: over the valley's floor, up a fall of rock at its head, back along the front mesa's wall, round its nose and over the mirrors to the flat top, and
+// the way back round the top from the car park. Both lines are laid in outside/mountain_line.js; the first leaves the ring 350 m aside of the mesa's bearing ----
+export { MESA };
+export const MOUNTAIN = mountainLine(rimAt(MESA.bearing + Math.asin(-350 / rimR) / D2R), { curve, even, runs });
+// and on from the valley's last bend: over the open floor, round the south corner of the plant's level ground, and down the canyon to the foot of the west climb, which goes on in the same line
+const FAR_WEST = {
+  corners: [[2628.3, 863.7], [2870, 760, 110], [2985, 585, 110], [3150, 440, 130], [3390, 455, 260], [3690, 590, 300], [3890, 700, 130], [4085, 705, 85], [4165, 500, 120], [4200, 385, 70], [4296.2, 346.5, 17], [4269.2, 318.4]],
+  // a low bank over the ground all the way; it comes off the valley's tar at the height of that one's edge, and to the climb at the climb's
+  heights: [[0, 4.65], [90, 4.7, 80], [180, 3.4, 80], [270, 3.6, 80], [360, 4.6, 80], [450, 6.7, 80], [540, 6.6, 80], [630, 6.5, 80], [720, 7.1, 80], [810, 6.9, 80], [900, 6.4, 80], [990, 5.8, 80], [1080, 6, 80], [1170, 6.4, 80], [1260, 5.6, 80], [1350, 5.4, 80], [1440, 6.4, 80], [1530, 6.8, 80], [1620, 6.5, 80], [1710, 6.4, 80], [1800, 6.9, 80], [1890, 6.7, 80], [1980, 5.8, 80], ['end', 7]],
+};
+
+// ---- the west climb: from the floor of the canyon's end in the far west, up a fall of rock that lies against its walls, to the bench over the lowest of their
+// bands (outside/westrim_line.js, which heaps the fall too: ROCKFALL, rockfallAt). WESTRIM: that line whole ----
+export { ROCKFALL, rockfallAt };
+export const WESTRIM = westLine({ curve, even, runs });
 
 // ---- the flat ground. Each car park is cut for BAY and ROW: rows of bays with a lane between ----
 export const FLATS = [
@@ -105,7 +120,7 @@ export const FLATS = [
   ...[['station west', 17, 1600], ['station town', -56, 1440], ['station east', 166, 1470]].map(([name, a, r]) => ({ name, ...(([x, z]) => ({ x, z }))(polar(a, r)), heading: a + (r > rimR ? 180 : 0), w: 110, d: 60, y: 4.6, blend: 20 })),
   { name: 'motel', ...(([x, z]) => ({ x, z }))(polar(118, 1464)), heading: 118, w: 150, d: 80, y: 3.7, blend: 24 },
   { name: 'drive-in', ...(([x, z]) => ({ x, z }))(polar(-143, 1410)), heading: 37, w: 180, d: 130, y: 3.8, blend: 30 },
-  { name: 'lookout', ...(([x, z]) => ({ x, z }))(mesa(...MESA.lookout)), heading: MESA.bearing + 180, w: 148, d: 66, y: MESA.top, blend: 12 },
+  { name: 'lookout', x: PARK.x + 11, z: PARK.z, heading: PARK.heading, w: 56, d: 26, y: PARK.y - 0.15, blend: 10 },   // the car park at the top's outer end, from the road's middle toward the drop
 ];
 
 // two ways in to each flat by the rim road, straight from the road and a car's length on to the flat, so a car drives in at one and out at the other
@@ -114,6 +129,18 @@ const MOUTH = 9, ways = FLATS.filter((f) => f.name !== 'town' && f.name !== 'loo
 // the town: side streets a block apart (eight lots of 9.1 m and the street), and a lane behind the fronts on each side
 const inTown = (name, from, to) => ({ name: `town, ${name}`, kind: 'paved', w: 7, crosses: true, p: even([toWorld(TOWN_AT, ...from), toWorld(TOWN_AT, ...to)], 8) }), BLOCK = 85, SIDE = [1.5, 0.5, -0.5, -1.5].map((k) => k * BLOCK), LANE = 48;
 const streets = [...SIDE.map((z, i) => inTown(`side street ${i + 1}`, [-340, z], [340, z])), ...[-1, 1].map((k) => inTown(k < 0 ? 'west lane' : 'east lane', [k * LANE, SIDE[0]], [k * LANE, SIDE[3]]))];
+
+// the town at the top of the ring: its streets and the ground they stand on are town_line.js's (the flat comes in here, past the ways in, which every flat before it has two of)
+FLATS.push(SITE, ...GOOSE_FLATS, { name: 'visitors', x: 1375, z: -1794, heading: -116.5, w: 90, d: 60, y: 5.05, blend: 12, beside: 'the narrow way' }); const topTown = townRoads({ rimAt, bank: upBank });
+
+// ---- the west valley: from the ring's west side between the two mesas to the power plant. A driver's road: its corners and its heights are chosen by hand ----
+const VALLEY = { w: 8, shoulder: 0.7, gravel: 1.2, dark: true };   // m: the tar, both its paved shoulders in it; how wide one is; the stones beyond the tar on each side. dark: it has no lamps; a number, none from so many metres on
+const WEST = {
+  // every bend is turned by a wall: the first two round the foot of the north mesa, then the south one's toe, the long one under the north cliff, and three from side to side of the canyon; then straight at a notch in the last ridge, and out on the plain
+  corners: [rimAt(2.06), [1636, 58.9, 96], [1750, -50, 56], [2000, 163, 90], [2238, -116, 70], [2224, 226, 95], [2417, 377, 74], [2197, 567, 52], [2552, 842.5, 112], [2702, 884, 64], [2640.7, 1147.8]],
+  // up on to the rubble at each wall, down over the floor between, and a crest in the notch
+  heights: [[0, 4.05], [50, 4.2], [205, 9.4, 80], [330, 5.6, 80], [500, 10.4, 90], [620, 6.4, 60], [725, 11.6, 90], [860, 6, 70], [945, 8.6, 60], [1035, 4.4, 60], [1160, 11.2, 90], [1295, 4.4, 70], [1420, 9, 80], [1555, 4.6, 80], [1705, 6, 90], [1830, 4.5, 70], ['end', 4.9]],
+};
 
 // ---- the roads ----
 const own = (name, pts) => pts.map(([x, z]) => toWorld(A[name], x, z));
@@ -128,22 +155,28 @@ export const ROADS = [
   { name: 'up the river', kind: 'paved', w: 9, crosses: true, ditch: 'right', p: smoothRoad([first(upBank), ...upBank, rimBy(upBank[upBank.length - 1])], 6) },
   { name: 'down the river', kind: 'paved', w: 9, crosses: true, ditch: 'left', p: smoothRoad([first(downBank), ...downBank.slice(0, -7), polar(-117, 455), polar(-104, 650), polar(-98.5, 780), toWorld(TOWN_AT, STREET, TOWN.d / 2)], 6) },
   { name: 'the town\'s main street', kind: 'paved', w: 11, crosses: true, p: even(curve([toWorld(TOWN_AT, STREET, TOWN.d / 2), toWorld(TOWN_AT, STREET, 0), toWorld(TOWN_AT, STREET, -TOWN.d / 2), polar(-86.5, 1440), rimAt(-81)], 10), 8, 3) },
-  { name: 'rim road', kind: 'paved', w: 9, closed: true, p: [...rim(-116, 244).slice(0, -1), rimAt(-116)] },
+  { name: 'rim road', kind: 'paved', w: 9, shoulder: 1, gravel: 1.4, grid: 5, ...RING },   // (ring_line.js)
   { name: 'to the nuclear plant', kind: 'paved', w: 8, p: curve([rimAt(19), polar(21, 1850), polar(23.4, 2350), polar(23.6, 2850), ...own('nuclear', [[-30, 640]])]) },
+  { name: 'the west valley', kind: 'paved', ...VALLEY, ...layRoad(WEST) },
+  { name: 'to the west climb', kind: 'paved', ...VALLEY, grid: 5, runsOn: true, ...layRoad(FAR_WEST) },
+  ...HIDDEN,   // the side canyon in the south-west: its lines are in hidden_line.js
   { name: 'to the solar farm', kind: 'dirt', w: 7, p: curve([rimAt(158), polar(159.5, 1900), polar(160.5, 2450), polar(162.5, 2850), ...own('solarfarm', [[0, 612]])]) },
   { name: 'the narrow way', kind: 'paved', w: 7, p: curve([rimAt(-60), polar(-57.5, 1850), [1290, -1800], ...own('cave', [[-150, 92], [40, 74]]), [2330, -2010], [2800, -1990], ...own('base', [[-120, 660]])]) },
   { name: 'to the dam', kind: 'paved', w: 7, p: curve([rimAt(DAM_AXIS - 0.4), ...own('farms', [[14, 300], [16, 0], [10, -300]]), ...DAM_ROAD]) },
   { name: 'to the dwellings', kind: 'dirt', w: 4.5, p: curve([rimAt(82), ...own('cliffs', [[52, 200], [112, 178], [140, 146], [112, 114], [50, 104], [-60, 84], [-124, 74], [-150, 48], [-124, 24], [-84, 12]])], 10) },
   { name: 'behind the stands', kind: 'dirt', w: 6, p: curve(own('grandstand', [[-300, 190], [-345, 60], [-340, -140], [-240, -272], [0, -292], [240, -272], [340, -140], [345, 60], [300, 190]])) },
-  { name: 'the mountain road', kind: 'paved', w: 8.6, wall: true, p: climb, y: climbY },
-  ...ways, ...streets,
-  { name: 'the tower way', kind: 'paved', w: 11, ...((p) => ({ p, y: level(p, A.solartower.y + 0.15) }))(even(own('solartower', [[0, 134], [0, 1434]]), 10)) },   // from the solar tower's yard out to its gate, level with the plain, so over the river too
+  { name: 'the mountain road', kind: 'paved', w: 8.6, shoulder: 0.7, gravel: 1.2, wall: true, ...MOUNTAIN.up }, { name: 'lookout, the way back', kind: 'paved', w: 8.6, shoulder: 0.7, gravel: 1.2, wall: 'the mountain road', ...MOUNTAIN.back },
+  { name: 'the south loop', kind: 'paved', ...LOOP_ROAD, ...fast(layRoad(LOOP)) },   // (loop_line.js)
+  { name: 'the west climb', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, p: WESTRIM.p, y: WESTRIM.y, fan: WESTRIM.fan, top: WESTRIM.top, hold: WESTRIM.hold, turn: WESTRIM.turn },
+  ...ways, ...streets, ...topTown, ...gooseneckRoads(),
+  { name: 'the tower way', kind: 'paved', w: 11, ...((p) => ({ p, y: p.map((q) => { const e = p[p.length - 1]; return mix(0.6, A.solartower.y + 0.15, ss(5, 50, Math.hypot(q[0] - e[0], q[1] - e[1]))); }) }))(even([...own('solartower', [[0, 134]]), rimAt(-116)], 10)) },   // from the solar tower's yard out through its gate, level with the plain, then up to the ring's edge, 0.6 there
 ];
 const road = (name) => ROADS.find((r) => r.name === name);
 
 // ---- the bridges, found where a road crosses the water, as long as the water and its banks are wide there, more where they meet at a slant ----
+const OWN = { 'the south loop': 39.6 };   // areas/loop_bridge: half its span and the 3.6 m its deck runs on over each abutment
 export const BRIDGES = ROADS.flatMap((R) => { const len = runs(R.p); return crossings(R.p, water).map((c) => { const half = (RIVER.half[c.j] + 9) / Math.max(0.45, c.sin), L = len[len.length - 1];
-  return { road: R.name, over: 'river', at: c.at, from: Math.max(0, R.name === 'the drive' ? c.s - REACH : c.s - half), to: Math.min(L, R.name === 'the drive' ? c.s + REACH : c.s + half), deck: R.y ? mix(R.y[c.i - 1], R.y[c.i], 0.5) : mix(RIVER.p[c.j - 1][1], RIVER.p[c.j][1], 0.5) + (c.t < 2700 ? 4.2 : 6.4) }; }); });
+  return { road: R.name, over: 'river', at: c.at, from: Math.max(0, R.name === 'the drive' ? c.s - REACH : c.s - half), to: Math.min(L, R.name === 'the drive' ? c.s + REACH : c.s + half), deck: R.y ? mix(R.y[c.i - 1], R.y[c.i], 0.5) : mix(RIVER.p[c.j - 1][1], RIVER.p[c.j][1], 0.5) + (c.t < 2700 ? 4.2 : 6.4), ...(OWN[R.name] && { own: OWN[R.name] }) }; }); });
 
 // ---- the ditches: beside a river road, each running a few hundred metres and then out to the water, so none has to fall further than the ground can give ----
 export const DITCHES = ROADS.filter((R) => R.ditch).flatMap((R) => {

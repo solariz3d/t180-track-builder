@@ -30,9 +30,10 @@ const postFeet = (w, raise = 0) => open(w).flatMap((o) => o.signs.strips.filter(
 const heads = (w) => open(w).flatMap((o) => o.lamps.copies.filter((c) => Math.abs(c.head[1] - o.line.point(c.s, c.side, 0)[1] - LAMP.height) > 0.02 || Math.hypot(c.head[0] - o.line.point(c.s, 0, headAt(o.line.half, c.side), 0, 'level')[0], c.head[2] - o.line.point(c.s, 0, headAt(o.line.half, c.side), 0, 'level')[2]) > 0.1).map((c) => say(o, c.s, 'its head is not where its light comes from')));
 const boxes = new Map(), boxOf = (r) => { if (!boxes.has(r)) { const X = r.p.map((q) => q[0]), Z = r.p.map((q) => q[1]); boxes.set(r, [Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)]); } return boxes.get(r); };
 const offTar = (roads, x, z) => { let best = Infinity; for (const r of roads.filter((q) => { const b = boxOf(q); return x > b[0] - 20 && x < b[1] + 20 && z > b[2] - 20 && z < b[3] + 20; })) for (let i = 1; i < r.p.length; i++) { const [a, b] = r.p[i - 1], [c, d] = r.p[i]; if (Math.min(a, c) - x > 20 || x - Math.max(a, c) > 20 || Math.min(b, d) - z > 20 || z - Math.max(b, d) > 20) continue; const k = ((x - a) * (c - a) + (z - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2 || 1), u = Math.min(1, Math.max(0, k)); if (!r.closed && ((i === 1 && k < 0) || (i === r.p.length - 1 && k > 1))) continue; best = Math.min(best, Math.hypot(x - mix(a, c, u), z - mix(b, d, u)) - r.w / 2); } return best; };
+// 10 cm: a thing is set 30 cm clear of the tar as it is drawn, round in a bend, and this measures from the straight between two points of the line, up to 17 cm inside it
 function inLane(w, extra = []) {
   const all = open(w).flatMap((o) => [...o.lamps.copies.flatMap((c) => stood(c, SHAPES.near.steel).filter((p) => p[1] < c.head[1] - LAMP.height + 4.5).map((p) => ({ o, s: c.s, p }))), ...o.signs.strips.flatMap((m) => points(m).map((p) => ({ o, s: m.sv[0], p })))]);
-  return [...all, ...extra].filter(({ p }) => offTar(w.roads, p[0], p[2]) < 0.25).map(({ o, s }) => say(o, s, 'in the lane'));
+  return [...all, ...extra].filter(({ p }) => offTar(w.roads, p[0], p[2]) < 0.1).map(({ o, s }) => say(o, s, 'in the lane'));
 }
 // ---- the light, worked out by the very lines the shader is made of, on plain numbers ----
 class Num { constructor(v) { this.v = v; } }

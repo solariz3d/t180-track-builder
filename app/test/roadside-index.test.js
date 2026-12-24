@@ -9,7 +9,7 @@ const W = path.join(__dirname, '../home/world');
 const THREE = require('../vendor/three/build/three.webgpu.js'), TSL = require('../vendor/three/build/three.tsl.js');
 const N = require('../home/world/outside/network.js'), D = require('../home/world/outside/landdraw.js'), { JOINS } = require('../home/world/hub/roads_joins.js');
 const { layLine } = require('../home/world/roadside/lay.js'), { places } = require('../home/world/roadside/place.js'), Lamps = require('../home/world/roadside/lamps.js'), Index = require('../home/world/roadside/index.js'), { SPILL } = require('../home/world/roadside/glow.js');
-const MAKERS = Object.fromEntries(['rail', 'kerb', 'gutter', 'wall', 'net', 'bridge', 'bridgeshade', 'signs', 'glow'].map((k) => [k, require(`../home/world/roadside/${k}.js`)]));
+const MAKERS = Object.fromEntries(['rail', 'kerb', 'gutter', 'wall', 'net', 'bridge', 'bridgeshade', 'signs', 'glow', 'broken'].map((k) => [k, require(`../home/world/roadside/${k}.js`)]));
 
 const land = require('./landfile.js').openedLand(), roads = [...N.ROADS, ...JOINS];
 const none = (bad, what) => assert.deepEqual(bad.slice(0, 6), [], `${bad.length} ${what}`);
@@ -44,7 +44,8 @@ function seen(it, from, to, night) {
 }
 // from the seat, every so many metres of every road, looking on, back and to both sides; and from the hub, all round. What the nearness brings is held to the near
 // ceiling, what is far to the far one
-const MOST = { near: [24, 250000], far: [8, 30000] };
+// The near ones were 24 and 250000, the far draws 8, for one road through rock. There are two now, one passing close above the other's walls and lamps, and broken rock is a material more, near and far
+const MOST = { near: [32, 300000], far: [12, 30000] };
 let views = null; const allViews = () => { if (views) return views; views = []; for (const road of roads) { const line = layLine(road, { land, roads }); for (let s = 5; s < line.length - 5; s += 120) { const q = line.at(s), [x, z] = q.t, [u, v] = q.n; for (const [a, b] of [[x, z], [-x, -z], [u, v], [-u, -v]]) views.push([`${road.name}, ${s} m`, [q.x, q.y + 1.2, q.z], [q.x + 50 * a, q.y + 1.2, q.z + 50 * b]]); } }
   for (let k = 0; k < 24; k++) { const c = Math.cos(k * Math.PI / 12), s = Math.sin(k * Math.PI / 12); views.push([`the hub, ${15 * k}`, [70 * c, 9, 70 * s], [700 * c, 40, 700 * s]]); } return views; };
 function dear(it, times = 1) { const bad = [], top = { near: [0, 0], far: [0, 0] }; for (const night of [false, true]) for (const [tag, from, to] of allViews()) { const c = seen(it, from, to, night); for (const l of ['near', 'far']) [0, 1].forEach((k) => { top[l][k] = Math.max(top[l][k], c[l][k]); if (c[l][k] * times > MOST[l][k]) bad.push(`${tag}${night ? ', by night' : ''}: ${c[l][k] * times} ${k ? 'triangles' : 'draws'} ${l}`); }); } bad.top = top; return bad; }
@@ -55,8 +56,9 @@ function gaps(it, shut = null) {
     for (const mat of new Set([...far.keys()].map((k) => k.split(' ')[0]))) { if (mat === 'sheet') continue; let want = 0, listed = 0; for (const [k, n] of far) if (k.startsWith(`${mat} `) && !(near.has(k) && on.has(k))) want += n; for (const o of it.group.children) if (o.visible && nameOf(o).startsWith(`${mat} `) && / far$/.test(o.name)) listed += o.geometry.drawRange.count / 3; if (want !== listed) bad.push(`${tag}: ${listed} far triangles of ${mat}, ${want} wanted`); } }
   return bad;
 }
-// the length of road a mesh is, by its own first point, against the row it says it begins at
-const rowsOff = (move = 0) => { const bad = []; for (const road of roads) { const line = layLine(road, { land, roads }), g = D.drawRoads({ land, roads: [road], all: roads, mat: null, dress: Index.bare }); for (const o of g.children) { const { row, across } = o.userData, p = o.geometry.attributes.position, q = line.stations[row + move], mid = (across - 1) / 2; if (o.userData.road !== road.name || !q || Math.hypot(p.getX(mid) - q.x, p.getZ(mid) - q.z) > 0.01 || p.count % across) bad.push(`${road.name}, row ${row}`); } } return bad; };
+// the length of road a mesh is, by its own first point, against the row it says it begins at. The rounded piece where a road meets another is no strip of rows: all its points
+// belong to the road's first row or its last, and it has to name one of those two
+const rowsOff = (move = 0) => { const bad = []; for (const road of roads) { const line = layLine(road, { land, roads }), g = D.drawRoads({ land, roads: [road], all: roads, mat: null, dress: Index.bare }); for (const o of g.children) { const { row, across } = o.userData, p = o.geometry.attributes.position, q = line.stations[row + move], mid = (across - 1) / 2; if (o.userData.mouth) { if (o.userData.road !== road.name || across !== Infinity || (row !== 0 && row !== line.stations.length - 1)) bad.push(`${road.name}, its mouth at row ${row}`); continue; } if (o.userData.road !== road.name || !q || Math.hypot(p.getX(mid) - q.x, p.getZ(mid) - q.z) > 0.01 || p.count % across) bad.push(`${road.name}, row ${row}`); } } return bad; };
 
 test('every triangle the makers hand on is joined into the hub, and a piece left out is found', () => { none(lost(gathered()), 'kinds'); const less = { bags: gathered().bags.filter((b) => b.mat !== 'net') }; assert.deepEqual(lost(less).map((s) => s.split(':')[0]).sort(), ['net far', 'net near']); });
 // the skins ask the page for a canvas and the land's pictures; node has neither, so blank ones stand in: only the names are looked at here

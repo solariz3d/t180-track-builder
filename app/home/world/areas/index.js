@@ -48,10 +48,17 @@ export const MOVES = {};
 const MODULES = {
   solartower: () => import('./solartower/index.js'), solarfarm: () => import('./solarfarm/index.js'), nuclear: () => import('./nuclear/index.js'), base: () => import('./base/index.js'),
   cave: () => import('./cave/index.js'), dam: () => import('./dam/index.js'), cliffs: () => import('./cliffs/index.js'), farms: () => import('./farms/index.js'), grandstand: () => import('./grandstand/index.js'),
-  lines: () => import('./lines/index.js'),   // not an area: plan.js BESIDE
+  lines: () => import('./lines/index.js'), circuit_pits: () => import('./circuit_pits/index.js'),   // not areas: plan.js BESIDE
+  hidden: () => import('./hidden_canyon/index.js'),   // nor is this
+  town_streets: () => import('./town_streets/index.js'),   // nor is this
+  lookout: () => import('./lookout/index.js'),   // nor is this
+  ...Object.fromEntries(['goose_gate', 'goose_boat', 'goose_plane'].map((n) => [n, () => import('./gooseneck/index.js')])),   // nor these: the stops on the canyon road in the south-west
+  loop_bridge: () => import('./loop_bridge/index.js'),   // nor is this
+  circuit: () => import('./circuit/index.js'),   // nor is this: the race circuit's tar
+  circuit_bridge: () => import('./circuit_bridge/index.js'),   // nor is this
 };
 // the order they come in: what the hub's own cameras see first
-export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'solarfarm', 'lines', 'nuclear', 'cave', 'base'];
+export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'solarfarm', 'lines', 'nuclear', 'cave', 'base', 'hidden', 'town_streets', 'lookout', 'goose_gate', 'goose_boat', 'goose_plane', 'loop_bridge', 'circuit_pits', 'circuit', 'circuit_bridge'];   // the circuit after its pits: it asks each frame whether they lay the tar along them
 
 // near, far or neither, for a distance: `was` is what is shown now ('near' or 'far')
 export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap * HYST : swap) ? 'near' : 'far'; }

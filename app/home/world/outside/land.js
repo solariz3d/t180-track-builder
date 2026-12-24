@@ -1,17 +1,17 @@
-// app/home/world/outside/land.js: THE SHAPE OF THE LAND, 12 km of it round the hub, as a baked height file (land.bin) and the sums that read it. Pure: no
+// app/home/world/outside/land.js: THE SHAPE OF THE LAND, 15 km of it round the hub, as a baked height file (land_1.bin and land_2.bin) and the sums that read it. Pure: no
 // GPU and no imports, so node can check the heights; desert.js draws it and tools/hub-land.cjs makes the file (node tools/hub-land.cjs, about a minute).
 //
 //   what is baked   square tiles of TILE_N x TILE_N quads. A tile's points stand 20, 10, 5, 2.5 or 1.25 m apart: close where the land is steep, near the hub, or
 //                   built on (1.25 only where two legs of the mountain road lie close); wide on far high ground. Where a fine tile meets a coarse one its edge follows the coarse one's, so there is no crack.
 //                   Also how much sky each place sees, on a 20 m grid. The sun's shadows are NOT baked: shadowField works them out for any sun
-//   parseLand(buf)  an ArrayBuffer of land.bin, opened (landfile.js: on disk it is pressed) -> { at(x, z), normalAt(x, z), floorAt(x, z), tiles, sky, grid() }
+//   parseLand(buf)  an ArrayBuffer of the baked land, opened (landfile.js: on disk it is pressed, in two files) -> { at(x, z), normalAt(x, z), floorAt(x, z), tiles, sky, grid() }
 //                   at: the height of the surface as drawn. floorAt: the same, but inside a mouth in the rock the floor of it
 //   meshOf(tile)    one tile's { position, normal, cover } with a skirt; indexFor(k) the triangles for every k-th point (1, 2, 4), shared by all the tiles
 //   shadowField     the height the rock's shadow reaches at every point, for one sun: a thing is lit where it stands above it
 //   PATH            the track from the gate to the gap in the wall; pathAngle(r) its bearing at a distance r, pathOff(x, z) the metres to its middle.
 //                   PATH.gate is baked into the land (the gap stands on the path): change it, then run the tool again.
 export const FLAT = { r: 130, y: -0.05 };   // m: dead level out to r, a little under the hub's floor (0)
-export const CLEAR_R = 1500, OUT_R = 6200;  // m: no wall inside the first; the baked land ends at the second
+export const CLEAR_R = 1500, OUT_R = 6200;  // m: no wall inside the first; the canyon ends near the second, but for the south, where it runs on (tools/land/south.cjs)
 export const PATH = { gate: 105, r0: 130, r1: 3080, half: 3.6, bend: 85, wave: 1900 };   // deg; m: its ends, half its width, how far it swings and over what length
 export function pathAngle(r) {
   const t = Math.max(0, r - PATH.r0), s = Math.sin(t / PATH.wave * Math.PI);
@@ -31,7 +31,7 @@ export const BUTTES = [
 ];
 
 // ---- the file ----
-export const HALF = 6400, TILE_N = 128, STEPS = [20, 10, 5, 2.5, 1.25];   // m: the square the tiles cover; quads along a tile; how far apart a tile's points may stand
+export const HALF = 7680, TILE_N = 128, STEPS = [20, 10, 5, 2.5, 1.25];   // m: the square the tiles cover; quads along a tile; how far apart a tile's points may stand
 export const H_LO = -40, H_STEP = 0.01;                           // m: a stored height is H_LO + n * H_STEP, n a 16-bit whole number
 export const SKY_CELL = 20, SKY_N = 2 * HALF / SKY_CELL + 1;        // the grid of the open sky, a byte a point
 export const COVER = 2;                                            // bytes a point: how pale (a dry lake, a line on rock), how moist
@@ -79,8 +79,8 @@ export function parseLand(buf, mouths = []) {
   const normalAt = (x, z, e = 3) => { const gx = (at(x + e, z) - at(x - e, z)) / (2 * e), gz = (at(x, z + e) - at(x, z - e)) / (2 * e), l = Math.hypot(gx, 1, gz); return [-gx / l, 1 / l, -gz / l]; };
   const floorAt = (x, z) => { for (const m of mouths) if (m.inside(x, z)) return m.y; return at(x, z); };
 
-  // one tile as it is drawn, in its own metres (its corner at 0): V x V points, then a skirt, the edge again a little lower, that hides the gap between two
-  // tiles drawn at different detail
+  // one tile as it is drawn, in its own metres (its corner at 0): V x V points, then a skirt, the edge again lower, that hides the gap between two tiles drawn at
+  // different detail. On a cliff it hangs down to the lowest point near by: a neighbour drawn with every fourth point runs straight past all that lies between them
   const meshOf = (t) => {
     const total = VV + 4 * V, position = new Float32Array(total * 3), normal = new Int8Array(total * 4), cover = new Uint8Array(total * 4), { h, step } = t;
     for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) {
@@ -89,8 +89,8 @@ export function parseLand(buf, mouths = []) {
       position[3 * k] = i * step; position[3 * k + 1] = y; position[3 * k + 2] = j * step; normal[4 * k] = -gx * l; normal[4 * k + 1] = 2 * step * l; normal[4 * k + 2] = -gz * l;
       if (t.cover) { cover[4 * k] = t.cover[2 * k]; cover[4 * k + 1] = t.cover[2 * k + 1]; }
     }
-    const drop = 1.5 + step * 1.6; let o = VV;
-    for (const e of EDGES) for (let q = 0; q < V; q++, o++) { const k = e(q); for (let a = 0; a < 3; a++) position[3 * o + a] = position[3 * k + a]; position[3 * o + 1] -= drop; for (let a = 0; a < 4; a++) cover[4 * o + a] = cover[4 * k + a];
+    const drop = 1.5 + step * 1.6, by = Math.max(8, 40 / step); let o = VV;   // by: so many points to either side a coarser neighbour's straight edge may span
+    for (const e of EDGES) for (let q = 0; q < V; q++, o++) { const k = e(q); for (let a = 0; a < 3; a++) position[3 * o + a] = position[3 * k + a]; let low = h[k]; for (let j = Math.max(0, q - by); j <= Math.min(TILE_N, q + by); j++) low = Math.min(low, h[e(j)]); position[3 * o + 1] = low - drop; for (let a = 0; a < 4; a++) cover[4 * o + a] = cover[4 * k + a];
       // it hangs straight down, so its own face says nothing of the ground: it wears the slope of the ground round it, and says so (the normal's fourth)
       const n = normalAt(t.x0 + (k % V) * step, t.z0 + Math.floor(k / V) * step, step * 2); for (let a = 0; a < 3; a++) normal[4 * o + a] = n[a] * 127; normal[4 * o + 3] = 127; }
     return { position, normal, cover, lo: t.lo - drop, hi: t.hi };

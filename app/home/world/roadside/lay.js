@@ -7,7 +7,8 @@
 //   layLine(road, { land, bridges, roads, river }) -> { road, half, length, closed, stations, bridges, meets, at(s), height(s, v), ground(s, v), point(s, side, out, up, from) }
 //     height   the road as drawn (landdraw.js roadBed), without the lift toward the eye: every material takes roadLift(). ground: the land there
 //     point    [x, y, z], up from: 'road' the tar's edge (inside the tar, the road there), 'land' the land there, 'level' y = 0
-//     bridges  [{ from, to, deck, over, water: { from, to, level } or null }]   water: where along the road the river lies
+//     bridges  [{ from, to, deck, over, own, water: { from, to, level } or null }]   water: where along the road the river lies. own: its body is built elsewhere (network.js BRIDGES),
+//              and from and to are that body's ends, so rails run up to it
 //     meets    [{ s, side, road, from, to }]   where another road's tar touches this edge; a road that crosses gives two, one a side
 //     roads    all the roads there are, this one too: the default is every road of the map
 //   a station (one for each drawn row, 2 to 3 m apart; a closed line's last is its first again). Pairs are [right, left]
@@ -19,7 +20,8 @@
 //     reach                the furthest out before the inside of a turn folds
 //     clear                metres straight out from the tar's edge to other tar, this road's own other legs too; FAR where there is none nearer
 //     drop, rise           how far the land falls under the edge, stands over it, at most, within 8, 12 and 20 m: [[a, b, c], [a, b, c]]
-//     bridge, open         its bridge or null; false where other tar is within 2.2 m straight out, or another road's within half a metre of that ground on any side
+//     bridge, open         its bridge or null; false where other tar is within 2.2 m straight out, or another road's within half a metre of that ground on any side, and along
+//                          the rounded corners where a road opens out into another (hub/roads_joins.js MOUTHS)
 //
 //   strip(line, from, to, section, { side, every, close, smooth }) -> [{ position, normal, uv, sv, index }]
 //     section  [[out, up, from], ...], or (station, side) -> the same number of points each time. With out rising the face looks up, on either side
@@ -33,7 +35,7 @@
 //   both read of a line only length, closed, stations, at and point (and of a station s, half, reach), so a road that is no road of the map can hand them its own
 import { ROADS, BRIDGES, RIVER, runs } from '../outside/network.js';
 import { roadBed } from '../outside/landdraw.js';
-import { JOINS } from '../hub/roads_joins.js';
+import { JOINS, mouthsIn } from '../hub/roads_joins.js';
 
 export const FAR = 40, BESIDE = 2.2, ROOM = 0.5;   // m: how far `clear` looks; other tar nearer than this breaks rails, kerbs and walls; and so does another road's this near to where they would stand
 const WINDOW = 12, WITHIN = [8, 12, 20], MOST = 200, CELL = 50, CUT = 65535;
@@ -84,7 +86,7 @@ export function* laying(road, { land, bridges = BRIDGES, roads = [...ROADS, ...J
     if (from === 'road') return [x, bed.height(d, Math.max(-half, Math.min(half, v))) + up, z]; if (from === 'land') return [x, land.at(x, z) + up, z]; if (from === 'level') return [x, up, z]; throw new Error(`road ${road.name}: up from '${from}'?`); };
   const bend = (s) => { const a = closed ? s - WINDOW : Math.max(0, s - WINDOW), b = closed ? s + WINDOW : Math.min(length, s + WINDOW); return (H(b) - H(a)) / (b - a); };
 
-  const decks = []; for (const b of bridges) if (b.road === road.name) decks.push({ from: b.from, to: b.to, deck: b.deck, over: b.over, water: b.over === 'river' && river ? yield* waterUnder(b) : null });
+  const decks = []; for (const b of bridges) if (b.road === road.name) decks.push({ ...(b.own ? { from: (b.from + b.to) / 2 - b.own, to: (b.from + b.to) / 2 + b.own, own: b.own } : { from: b.from, to: b.to }), deck: b.deck, over: b.over, water: b.over === 'river' && river ? yield* waterUnder(b) : null });
   function* waterUnder(b) { let w = null, n = 0; for (let s = b.from; s <= b.to; s = s < b.to ? Math.min(b.to, s + 0.5) : Infinity) { if (++n % 4 === 0) yield 'the water under a bridge'; const [x, z] = xz(s, 0); let best = null;
     for (let i = 1; i < river.p.length; i++) { const [ax, ay, az] = river.p[i - 1], [bx, by, bz] = river.p[i], l2 = (bx - ax) ** 2 + (bz - az) ** 2, u = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / l2)), off = Math.hypot(x - lerp(ax, bx, u), z - lerp(az, bz, u)); if (!best || off < best.off) best = { off, half: lerp(river.half[i - 1], river.half[i], u), level: lerp(ay, by, u) }; }
     if (best.off < best.half) { if (!w) w = { from: s, to: s, level: best.level, off: best.off }; w.to = s; if (best.off < w.off) { w.off = best.off; w.level = best.level; } } }
@@ -101,8 +103,9 @@ export function* laying(road, { land, bridges = BRIDGES, roads = [...ROADS, ...J
   // where two neighbouring rows would cross on the inside of a turn, less a tenth
   const fold = (i, side) => { let v = MOST; for (const k of [i - 1, i]) { const j = k < 0 ? (closed ? end - 1 : -1) : k >= end ? (closed ? 0 : -1) : k; if (j < 0) continue; const a = rows[j], b = rows[j + 1], l = b.s - a.s, ux = (b.x - a.x) / l, uz = (b.z - a.z) / l, c = side * ((a.tz - b.tz) * ux + (b.tx - a.tx) * uz); if (c < 0) v = Math.min(v, -l / c * 0.9); } return v - half; };
 
+  const mouth = mouthsIn(roads), opens = (s, side) => [0, BESIDE].some((o) => mouth(...xz(s, side * (half + o))));
   const seen = [], stations = []; for (let i = 0; i <= end; i++) { if (i % 4 === 3) yield 'a road\'s stations'; const r = rows[i], s = r.s, edge = [height(s, half), height(s, -half)], R = beside(s, 1, edge[0]), L = beside(s, -1, edge[1]), out = [lookOut(s, 1), lookOut(s, -1)], a = i ? i - 1 : closed ? end - 1 : 0, b = i < end ? i + 1 : closed ? 1 : end; seen.push(out);
-    stations.push({ s, x: r.x, y: r.y, z: r.z, half, t: [r.tx, r.tz], n: [-r.tz, r.tx], edge, grade: (rows[b].y - rows[a].y) / (rows[b].s - rows[a].s + (b > a ? 0 : length)), bend: bend(s), reach: [fold(i, 1), fold(i, -1)], clear: out.map((o) => o.out), drop: [R.drop, L.drop], rise: [R.rise, L.rise], bridge: bridgeAt(s), open: out.map((o) => !o.touch) }); }
+    stations.push({ s, x: r.x, y: r.y, z: r.z, half, t: [r.tx, r.tz], n: [-r.tz, r.tx], edge, grade: (rows[b].y - rows[a].y) / (rows[b].s - rows[a].s + (b > a ? 0 : length)), bend: bend(s), reach: [fold(i, 1), fold(i, -1)], clear: out.map((o) => o.out), drop: [R.drop, L.drop], rise: [R.rise, L.rise], bridge: bridgeAt(s), open: out.map((o, k) => !o.touch && !opens(s, k ? -1 : 1)) }); }
   const at = (s) => { const d = wrap(s), [i, u] = find(d), a = stations[i], b = stations[i + 1]; if (u < 1e-9) return a; if (u > 1 - 1e-9) return b;
     const mid = (k) => lerp(a[k], b[k], u), both = (k, f) => [0, 1].map((q) => f(a[k][q], b[k][q])), worst = (k) => both(k, (p, q) => p.map((v, j) => Math.max(v, q[j])));
     return { s: d, x: mid('x'), y: mid('y'), z: mid('z'), half, t: both('t', (p, q) => lerp(p, q, u)), n: both('n', (p, q) => lerp(p, q, u)), edge: [height(d, half), height(d, -half)], grade: mid('grade'), bend: bend(d), reach: both('reach', Math.min), clear: both('clear', Math.min), drop: worst('drop'), rise: worst('rise'), bridge: bridgeAt(d), open: both('open', (p, q) => p && q) }; };

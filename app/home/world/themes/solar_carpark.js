@@ -26,6 +26,7 @@ import { SAMPLES } from '../hub/garden_leaf.js';
 import { dressBays } from '../hub/bays.js';
 import { layFloor } from '../hub/floor.js';
 import { hubSolids, carSolid, standAt, BOUND } from '../walk/feet.js';
+import { poolSolids } from '../roadside/ring/index.js';
 import { frameAt, slotPhi, toWorld, CAM_LOCAL, TARGET_LOCAL } from '../ringlayout.js';
 const { vec4 } = TSL;
 export { OLD_SUN } from '../hub/sun.js';
@@ -69,7 +70,7 @@ export async function build(ctx) {
   await ctx.timed('the sun\'s shadow', () => sun.start());
 
   // THE DESERT ROUND THE HUB, its sky with the moon over it, built before the paint's capture so it is reflected
-  const desert = await ctx.timed('desert', () => buildDesert({ scene, toSun: sun.desertSun(), hubSun: sun.sunAt, hubLight: sun.spillOn }));
+  const desert = await ctx.timed('desert', () => buildDesert({ scene, toSun: sun.desertSun(), hubSun: sun.sunAt, hubLight: sun.spillOn, hubEdge: S.gate.r1 }));
   sun.follow(desert);
   const sky = skyLast(sun.moonOn(scene.backgroundNode)); scene.backgroundNode = null; scene.add(sky);   // (THE SKY IS DRAWN LAST, above)
   ctx.cleanup(() => { sky.removeFromParent(); sky.geometry.dispose(); sky.material.dispose(); });
@@ -117,7 +118,7 @@ export async function build(ctx) {
     camera.updateProjectionMatrix();
   };
   // what there is to stand on and bump into, for the one who walks (walk/): a world that gives no feet has no walk
-  let solids = null; const feet = () => ({ solids: solids || (solids = hubSolids(S)), standAt: (i) => standAt(S, i), car: carSolid, bound: BOUND });
+  let solids = null; const feet = () => ({ solids: solids || (solids = [...hubSolids(S), ...poolSolids(S.gate.r1)]), standAt: (i) => standAt(S, i), car: carSolid, bound: BOUND });
   // the samples the scene pass is drawn with (world.js), and the frame's alpha held at 1 (alpha-to-coverage leaves an edge's resolved alpha
   // under 1, which the page's black would show through)
   return { ...w, place, light, near, landIn, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };

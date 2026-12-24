@@ -1,10 +1,11 @@
 // hub-ground.test.js: node --test app/test/hub-ground.test.js
-// THE NETWORK ON THE BAKED LAND: every line of app/home/world/outside/network.js against the finished ground (land.bin), read as the triangles that are drawn. The
+// THE NETWORK ON THE BAKED LAND: every line of app/home/world/outside/network.js against the finished ground (land_1.bin, land_2.bin), read as the triangles that are drawn. The
 // lines themselves are judged in hub-network.test.js. Each rule returns what is wrong, so a fault can be planted and seen named.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const N = require('../home/world/outside/network.js'), P = require('../home/world/areas/plan.js'), K = require('../home/world/areas/links.js'), D = require('../home/world/areas/dam/shape.js');
+const { fallAt } = require('../home/world/outside/roadline.js');
 const land = require('./landfile.js').openedLand();
 const mix = (a, b, t) => a + (b - a) * t, SINK = 0.15, MOST = 0.3;   // a road without heights of its own is drawn SINK over the ground at its middle
 
@@ -16,8 +17,8 @@ function walk(p, y, step = 2) {
 const onBridge = (r, s, m = 0) => N.BRIDGES.some((b) => b.road === r.name && s > b.from - m && s < b.to + m);
 /** where the ground stands over a road or falls away under its edge */
 function offRoad(ground) {
-  const bad = []; for (const r of N.ROADS) { let worst = 0, at = ''; for (const q of walk(r.p, r.y)) { if (onBridge(r, q.s, 1)) continue; const y = q.y ?? ground(q.x, q.z) + SINK;
-    for (const o of [-1, -0.5, 0, 0.5, 1]) { const x = q.x + q.nx * o * r.w / 2, z = q.z + q.nz * o * r.w / 2, gap = y - ground(x, z), over = Math.max(-gap, gap - MOST); if (over > worst) { worst = over; at = `${gap < 0 ? 'ground over it' : 'ground too low'} by ${over.toFixed(2)} m, ${q.s.toFixed(0)} m along at ${x.toFixed(0)}, ${z.toFixed(0)}`; } } }
+  const bad = []; for (const r of N.ROADS) { let worst = 0, at = ''; const long = N.runs(r.p).at(-1); for (const q of walk(r.p, r.y)) { if (onBridge(r, q.s, 1)) continue; const mid = q.y ?? ground(q.x, q.z) + SINK, lean = r.lean ? r.lean[Math.round(q.s / long * (r.lean.length - 1))] : 0;   // a road laid by roadline.js leans in its bends and has a crown between them
+    for (const o of [-1, -0.5, 0, 0.5, 1]) { const x = q.x + q.nx * o * r.w / 2, z = q.z + q.nz * o * r.w / 2, y = mid + (r.lean ? fallAt(lean, o * r.w / 2) : 0), gap = y - ground(x, z), over = Math.max(-gap, gap - MOST); if (over > worst) { worst = over; at = `${gap < 0 ? 'ground over it' : 'ground too low'} by ${over.toFixed(2)} m, ${q.s.toFixed(0)} m along at ${x.toFixed(0)}, ${z.toFixed(0)}`; } } }
   if (worst > 0.02) bad.push(`${r.name}: ${at}`); }
   return bad;
 }
@@ -76,5 +77,5 @@ test('the bigger dam meets the rock at both ends and stands on ground at its foo
 });
 
 test('there is one copy of every road, and the land costs at most what was allowed for it', () => {
-  assert.equal(K.ROADS, N.ROADS); assert.equal(K.curve, N.curve); assert.ok(land.tiles.length <= 270, `${land.tiles.length} tiles`);
+  assert.equal(K.ROADS, N.ROADS); assert.equal(K.curve, N.curve); assert.ok(land.tiles.length <= 600, `${land.tiles.length} tiles`);   // 270 while the square was 12.8 km across; it is 15.4 now, with the south's rock and its floor on finer tiles, and the ground dug for the valley's and the hidden canyon's roads; 531 with the south loop, the main road and the gooseneck's dug in, and the race circuit's hills; 591 with the two climbs cut in the rock, which is drawn at a metre beside them, and the road to the west one
 });

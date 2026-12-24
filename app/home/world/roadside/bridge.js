@@ -76,7 +76,7 @@ const rowed = (line, list) => ({ ...line, stations: [...new Set(list)].sort((a, 
 export const make = (...a) => whole(making(...a));
 // plans: a Map that keeps each bridge's plan for whoever asks next (bridgeshade.js)
 export function* making(line, spots, { river = RIVER, plans = new Map() } = {}) {
-  const strips = []; for (const [n, b] of line.bridges.entries()) { const plan = yield* planning(line, b, river); plans.set(b, plan); for (const level of ['near', 'far']) {
+  const strips = []; for (const [n, b] of line.bridges.entries()) { if (b.own) continue; const plan = yield* planning(line, b, river); plans.set(b, plan); for (const level of ['near', 'far']) {
     const put = (part, made, lift = false) => { for (const m of [made].flat()) strips.push({ part, mat: 'concrete', level, lift, bridge: n, ...m }); };
     yield* (plan.arched ? arches : slab)(line, plan, level === 'near', put); } }
   return { strips, copies: [] };

@@ -10,6 +10,8 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import * as LAND from './land.js';
 import { ROADS, BRIDGES } from './network.js';
+import { fallAt } from './roadline.js';
+import { MOUTHS, meetsAt, mouthOf } from '../hub/roads_joins.js';
 import { AREAS, toLocal, toWorld, archAt } from '../areas/plan.js';
 import { SHORE, HOLES } from './lake_shore.js';
 const { Fn, float, vec2, vec3, length, smoothstep, texture, abs, max, min, sqrt, select, attribute, positionLocal, cameraPosition, modelWorldMatrix, vec4 } = TSL;
@@ -88,44 +90,66 @@ export function drawTiles({ land, mat, mouthMat, mouths }) {
 
 // ---- the roads: a strip laid on the ground cut for it, a little over the land the farther it is, so the two never flicker. aRoad: metres from the middle, metres
 // along, half its width, 1 where it is paved. Where the land would stand over it between its own points, the points round there are raised by as much ----
-const COLS = [-1, -0.62, -0.3, 0, 0.3, 0.62, 1], EDGE = 2.2, EASE = 20, LEVEL = 5;   // places across, as shares of half the strip; m: the strip past the tar's edge; how long a road takes to rise to a deck; how long before it the strip outside the tar is level with it
+const COLS = [-1, -0.62, -0.3, 0, 0.3, 0.62, 1], MID = 3, EDGE = 2.2, EASE = 20, LEVEL = 5, STONES = 0.1;   // places across, as shares of half the strip; m: the strip past the tar's edge; how long a road takes to rise to a deck; how long before it the strip outside the tar is level with it; how much more than its tar the stones beside a leaning road fall for each metre outward: more, and they would go under the bed cut for them
 const IN = [1 / 6, 1 / 2, 5 / 6], WITHIN = IN.flatMap((u) => IN.map((v) => (u + v <= 1 ? [1 - u - v, u, v, 0] : [0, 1 - v, 1 - u, u + v - 1])));   // nine places in a quad, as shares of its corners
 
 // THE ROAD'S HEIGHT, in one place: what is drawn and what stands beside it both ask here. It lies on the land; a road with heights of its own (y) is level across
 // its tar at them and comes down to the land beyond; on a bridge it is the deck (its own y where it has one), and a road on the land eases up to that before it.
 // It eases to one line, level across, that runs as the land under its middle does: the bank may fall away under one side before the deck begins.
-//   rows          [{ s, x, z, tx, tz, y }]: 2 to 3 m apart, s metres along road.p, (tx, tz) the way it runs, y at its middle
+//   rows          [{ s, x, z, tx, tz, y }]: 2 to 3 m apart, closer in a bend (rounded), and CLOSE over the first and last ENDS of an open road; s metres along road.p, (tx, tz) the way it runs, y at its middle
 //   height(s, v)  at v metres across, + to the side (-tz, tx): the triangles that are drawn, without the lift toward the eye. Throws off the strip (half)
 //   pos, nor      three numbers a point, cols.length points a row; cols: metres across
 // On a deck the strip ends at the tar's edge: past it there is only air. A closed road's last row is its first. Where a road ends on another's tar (roads: all there are)
-// and one of the two has heights of its own, it comes to that road's height over EASE and lies on it. Where
-// each ends on the other, the one without heights of its own does
-const nearest = (rows, x, z) => { let best = null; for (let i = 0; i + 1 < rows.length; i++) { const a = rows[i], b = rows[i + 1], l = b.s - a.s, ux = (b.x - a.x) / l, uz = (b.z - a.z) / l, d = Math.min(l, Math.max(0, (x - a.x) * ux + (z - a.z) * uz)), off = Math.hypot(x - a.x - ux * d, z - a.z - uz * d); if (!best || off < best.off) best = { off, s: a.s + d, v: (z - a.z) * ux - (x - a.x) * uz }; } return best; };
+// and one of the two has heights of its own, it comes to that road's height over EASE and lies on it. That road is crowned, and rows 2.5 m apart would cut straight
+// through its crown, a centimetre off: hence the close ones, set between the others on the same straight pieces, so no line moves. Where
+// each ends on the other, the one without heights of its own does.
+// A road with a lean (roadline.js) has its points where its shape turns: the middle, both edges of the tar, both edges of the stones. The tar leans or is crowned, the
+// stones fall outward from its plane on either side, and from their edge the strip runs down to the land. Its normals are read off those points
+const ENDS = 8, CLOSE = 0.4;   // m
+const nearest = (rows, x, z) => { let best = null; for (let i = 0; i + 1 < rows.length; i++) { const a = rows[i], b = rows[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1e-9, ux = (b.x - a.x) / l, uz = (b.z - a.z) / l, d = Math.min(l, Math.max(0, (x - a.x) * ux + (z - a.z) * uz)), off = Math.hypot(x - a.x - ux * d, z - a.z - uz * d); if (!best || off < best.off) best = { off, s: a.s + (b.s - a.s) * d / l, v: (z - a.z) * ux - (x - a.x) * uz }; } return best; };
 const offLine = (p, [x, z]) => { let s = 0; return nearest(p.map((q, i) => { if (i) s += Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]); return { s, x: q[0], z: q[1] }; }), x, z).off; };
+// a road's line from point to point. Its points are some 4 m apart, and drawn straight between them a bend of 16 m radius had a corner of 13 degrees at each: its painted lines
+// showed every one. Here each piece runs round, by the bend the points themselves make, through all of them; and it is cut into as many rows as leave no joint with more than
+// TURN. Where nothing bends it is the straight it was, in as many rows. t: 0 to 1 along a piece, in even steps
+const TURN = 2.4 * Math.PI / 180;
+function rounded(p, shut, step) {
+  const n = p.length - 1, l = [], u = []; for (let i = 0; i < n; i++) { const x = p[i + 1][0] - p[i][0], z = p[i + 1][1] - p[i][1]; l.push(Math.hypot(x, z)); u.push([x / (l[i] || 1), z / (l[i] || 1)]); }
+  // the way the road runs at a point: that of the circle through it and its two neighbours. At an open end the bend runs on, for another road may go on from there
+  const way = p.map((_, i) => { const a = i ? i - 1 : shut ? n - 1 : 0, b = i < n ? i : shut ? 0 : n - 1, x = u[a][0] * l[b] + u[b][0] * l[a], z = u[a][1] * l[b] + u[b][1] * l[a], e = Math.hypot(x, z); return e > 1e-9 ? [x / e, z / e] : u[b]; }), on = (a, w) => { const d = 2 * (a[0] * w[0] + a[1] * w[1]); return [d * a[0] - w[0], d * a[1] - w[1]]; }, turn = (a, b) => Math.abs(Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]));
+  if (!shut && n > 1) { way[0] = on(u[0], way[1]); way[n] = on(u[n - 1], way[n - 1]); }
+  return l.map((d, i) => { const a = p[i], b = p[i + 1], A = turn(way[i], u[i]) + turn(u[i], way[i + 1]), m = Math.max(1, Math.round(d / step), Math.ceil(A / TURN)), r = d / Math.cos(A / 4) ** 2;
+    return { m, at: (t) => { if (A < 1e-9) return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; const q = t * t * (3 - 2 * t), v = t * (1 - t) * (1 - t) * r, w = t * t * (t - 1) * r; return [0, 1].map((k) => a[k] + (b[k] - a[k]) * q + way[i][k] * v + way[i + 1][k] * w); } }; });
+}
 export function roadBed(road, { land, bridges = BRIDGES, roads = ROADS }) {
-  const p = [], step = 2.5, own = road.y, Y = []; if (own && own.length !== road.p.length) throw new Error(`road ${road.name}: ${own.length} heights for ${road.p.length} points`);
-  for (let i = 0; i + 1 < road.p.length; i++) { const a = road.p[i], b = road.p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.round(l / step)); for (let k = 0; k < m; k++) { p.push([a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m]); if (own) Y.push(own[i] + (own[i + 1] - own[i]) * k / m); } }
-  p.push(road.p[road.p.length - 1]); if (own) Y.push(own[own.length - 1]);
-  const last = p.length - 1, shut = !!road.closed; if (shut && Math.hypot(p[last][0] - p[0][0], p[last][1] - p[0][1]) > 1e-6) throw new Error(`road ${road.name}: closed, but its last point is not its first`);
+  const p = [], S = [], pieces = rounded(road.p, !!road.closed, 2.5), own = road.y, Y = []; let s = 0; if (own && own.length !== road.p.length) throw new Error(`road ${road.name}: ${own.length} heights for ${road.p.length} points`);
+  for (let i = 0; i + 1 < road.p.length; i++) { const a = road.p[i], b = road.p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), { m, at } = pieces[i]; for (let k = 0; k < m; k++) { p.push(k ? at(k / m) : [a[0], a[1]]); S.push(s + l * k / m); if (own) Y.push(own[i] + (own[i + 1] - own[i]) * k / m); } s += l; }
+  p.push(road.p[road.p.length - 1]); S.push(s); if (own) Y.push(own[own.length - 1]);
+  let last = p.length - 1; const shut = !!road.closed; if (shut && Math.hypot(p[last][0] - p[0][0], p[last][1] - p[0][1]) > 1e-6) throw new Error(`road ${road.name}: closed, but its last point is not its first`);
   const before = (i) => (i ? i - 1 : shut ? last - 1 : 0), after = (i) => (i < last ? i + 1 : shut ? 1 : last);
-  const half = road.w / 2 + EDGE, tar = road.w / 2 / half, shares = own ? COLS.map((c) => (Math.abs(c) === 0.62 ? Math.sign(c) * tar : c)) : COLS, cols = shares.map((c) => c * half), nc = cols.length;
-  let s = 0; const rows = p.map(([x, z], i) => { const a = p[before(i)], b = p[after(i)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (i) s += Math.hypot(x - p[i - 1][0], z - p[i - 1][1]); return { s, x, z, tx: (b[0] - a[0]) / l, tz: (b[1] - a[1]) / l }; });
+  const half = road.w / 2 + EDGE, tar = road.w / 2 / half, shares = own ? COLS.map((c) => (Math.abs(c) === 0.62 ? Math.sign(c) * tar : c)) : COLS, h = road.w / 2, lean = road.lean && [], g = road.gravel || 0, cols = lean ? [-half, -h - g, -h, 0, h, h + g, half] : shares.map((c) => c * half), nc = cols.length;
+  if (lean) { if (!own || road.lean.length !== road.p.length || !(g > 0 && g < EDGE)) throw new Error(`road ${road.name}: a lean needs a height and a lean for each point, and stones less than ${EDGE} m wide`); pieces.forEach(({ m }, i) => { for (let k = 0; k < m; k++) lean.push(road.lean[i] + (road.lean[i + 1] - road.lean[i]) * k / m); }); lean.push(road.lean[road.lean.length - 1]); }
+  const over = (i, v) => { const t = Math.max(-h, Math.min(h, v)); return fallAt(lean[i], v) - STONES * Math.abs(v - t); };   // a leaning road's surface against its middle
+  const rows = p.map(([x, z], i) => { const a = p[before(i)], b = p[after(i)], c = Math.hypot(x - a[0], z - a[1]) || 1, d = Math.hypot(b[0] - x, b[1] - z) || 1, tx = (x - a[0]) * d / c + (b[0] - x) * c / d, tz = (z - a[1]) * d / c + (b[1] - z) * c / d, l = Math.hypot(tx, tz); return { s: S[i], x, z, tx: tx / l, tz: tz / l }; });   // the way it runs: the circle's through a row and its neighbours, however far each is
+  if (!shut) { for (let i = last; i > 0; i--) { const a = rows[i - 1], b = rows[i], m = Math.ceil((b.s - a.s) / CLOSE - 1e-6); if (a.s > ENDS && b.s < s - ENDS) continue; const parts = Array.from({ length: Math.max(0, m - 1) }, (_, k) => (k + 1) / m), of = (u, v) => parts.map((t) => u + (v - u) * t);
+    rows.splice(i, 0, ...parts.map((t) => { const at = (k) => a[k] + (b[k] - a[k]) * t, l = Math.hypot(at('tx'), at('tz')); return { s: at('s'), x: at('x'), z: at('z'), tx: at('tx') / l, tz: at('tz') / l }; })); for (const q of [own && Y, lean]) if (q) q.splice(i, 0, ...of(q[i - 1], q[i])); } last = rows.length - 1; }
   const length = s, find = (d) => { let a = 0, b = rows.length - 2; while (a < b) { const m = (a + b + 1) >> 1; if (rows[m].s <= d) a = m; else b = m - 1; } return a; };
   // the land across the road at any place along it
   const across = (d) => { const i = find(d), a = rows[i], b = rows[i + 1], t = (d - a.s) / (b.s - a.s), at = (k) => a[k] + (b[k] - a[k]) * t; return cols.map((v) => land.at(at('x') - at('tz') * v, at('z') + at('tx') * v)); };
-  const decks = bridges.filter((b) => b.road === road.name).map((b) => ({ ...b, rise: own ? null : [b.from, b.to].map((d) => b.deck - across(d)[3]) }));
+  const decks = bridges.filter((b) => b.road === road.name).map((b) => ({ ...b, rise: own ? null : [b.from, b.to].map((d) => b.deck - across(d)[MID]) }));
   const comes = (r) => !r.y && !r.closed && [r.p[0], r.p[r.p.length - 1]].some((e) => offLine(road.p, e) < road.w / 2);
-  const joins = !shut ? [0, last].flatMap((i) => { const on = roads.filter((r) => r.name !== road.name && (own ? !comes(r) : r.y)).map((r) => ({ r, off: offLine(r.p, p[i]) })).filter((q) => q.off < q.r.w / 2).sort((a, b) => a.off - b.off)[0]; return on ? [{ s: rows[i].s, tar: on.r.w / 2, bed: roadBed(on.r, { land, bridges, roads: [] }) }] : []; }) : [];
+  const joins = !shut ? [0, last].flatMap((i) => { const on = roads.filter((r) => r.name !== road.name && (own ? !comes(r) : r.y)).map((r) => ({ r, off: offLine(r.p, [rows[i].x, rows[i].z]) })).filter((q) => q.off < q.r.w / 2).sort((a, b) => a.off - b.off)[0]; return on ? [{ s: rows[i].s, tar: on.r.w / 2, bed: roadBed(on.r, { land, bridges, roads: [] }) }] : []; }) : [];
   const pos = new Float32Array(rows.length * nc * 3), nor = new Float32Array(rows.length * nc * 3), made = [];   // made: how far each row is the road's own shape and not the land's, 0 to 1
   rows.forEach((r, i) => { let near = null, w = 0; for (const b of decks) { const off = Math.max(b.from - r.s, r.s - b.to, 0) / EASE, k = off < 1 ? 1 - off * off * (3 - 2 * off) : 0; if (k > w) { w = k; near = b; } } made.push(w);
     r.deck = w === 1; cols.forEach((c, q) => { const v = r.deck ? Math.max(-road.w / 2, Math.min(road.w / 2, c)) : c, X = r.x - r.tz * v, Z = r.z + r.tx * v, g = land.at(X, Z); let y = g;
-      if (own) y = q === 0 || q === nc - 1 ? g + (Y[i] - g) * w : Y[i];
+      if (own) { const up = lean ? Y[i] + over(i, v) : Y[i]; y = q === 0 || q === nc - 1 ? g + (up - g) * w : up; }
       else if (w === 1) y = near.deck; else if (near) { const off = Math.max(near.from - r.s, r.s - near.to), to = land.at(r.x, r.z) + near.rise[r.s < near.from ? 0 : 1]; y = g + (to - g) * (q === 0 || q === nc - 1 ? 1 - THREE.MathUtils.smoothstep(off, LEVEL, EASE) : w); }
       for (const j of joins) { if (r.deck || Math.abs(r.s - j.s) > 3 * EASE) continue; const n = nearest(j.bed.rows, X, Z), k = 1 - THREE.MathUtils.smoothstep(n.off - j.tar, 0, EASE); if (k) { y += (j.bed.height(n.s, Math.max(-j.tar, Math.min(j.tar, n.v))) - y) * k; made[i] = Math.max(made[i], k); } }
       pos.set([X, y, Z], 3 * (i * nc + q)); }); });
-  const mid = (i) => pos[3 * (i * nc + 3) + 1];
+  const mid = (i) => pos[3 * (i * nc + MID) + 1];
+  // how the drawn row rises toward its right: over the middle the mean of both halves, at the tar's edge the tar's own, on the stones theirs
+  const slant = (i, q) => { const [a, b] = q === MID ? [MID - 1, MID + 1] : q < MID ? [q, q + 1] : [q - 1, q], u = 3 * (i * nc + a), w = 3 * (i * nc + b), l = Math.hypot(pos[w] - pos[u], pos[w + 2] - pos[u + 2]); return l > 1e-3 ? (pos[w + 1] - pos[u + 1]) / l : slant(i, q < MID ? q + 1 : q - 1); };
   rows.forEach((r, i) => { const a = before(i), b = after(i), up = (mid(b) - mid(a)) / (rows[b].s - rows[a].s + (b > a ? 0 : length)); cols.forEach((_, q) => { const o = 3 * (i * nc + q), k = own && q > 0 && q < nc - 1 ? 1 : made[i], n = land.normalAt(pos[o], pos[o + 2], 4);
-    if (k) { const m = [-up * r.tx, 1, -up * r.tz], e = Math.hypot(...m); for (let j = 0; j < 3; j++) n[j] += (m[j] / e - n[j]) * k; const l = Math.hypot(...n); for (let j = 0; j < 3; j++) n[j] /= l; } nor.set(n, o); }); });
+    if (k) { const c = lean ? slant(i, q) : 0, m = lean ? [c * r.tz - up * r.tx, 1, -c * r.tx - up * r.tz] : [-up * r.tx, 1, -up * r.tz], e = Math.hypot(...m); for (let j = 0; j < 3; j++) n[j] += (m[j] / e - n[j]) * k; const l = Math.hypot(...n); for (let j = 0; j < 3; j++) n[j] /= l; } nor.set(n, o); }); });
   const lift = new Float32Array(rows.length * nc); for (let i = 0; i + 1 < rows.length; i++) for (let q = 0; q + 1 < nc; q++) { const a = 3 * (i * nc + q), b = a + 3, c = a + 3 * nc, d = c + 3; let most = 0;
     for (const [s, t, u, v] of WITHIN) most = Math.max(most, land.at(s * pos[a] + t * pos[b] + u * pos[c] + v * pos[d], s * pos[a + 2] + t * pos[b + 2] + u * pos[c + 2] + v * pos[d + 2]) - s * pos[a + 1] - t * pos[b + 1] - u * pos[c + 1] - v * pos[d + 1]);
     for (const o of [a, b, c, d]) lift[o / 3] = Math.max(lift[o / 3], most); }
@@ -140,15 +164,21 @@ export function roadBed(road, { land, bridges = BRIDGES, roads = ROADS }) {
 
 // dress(road, rows) -> Float32Array, four numbers a row, handed to the material as aDress on every point of the row (roadside/place.js dressOf makes them)
 export function drawRoads({ land, roads, mat, bridges = BRIDGES, all = ROADS, dress = null }) {
-  const group = new THREE.Group(); group.name = 'desert-roads';
+  const group = new THREE.Group(), beds = new Map(), dressed = new Map(); group.name = 'desert-roads';
   roads.forEach((R, n) => {
     const bed = roadBed(R, { land, bridges, roads: all }), { rows, cols, pos, nor } = bed, nc = cols.length, road = new Float32Array(rows.length * nc * 4), worn = dress && dress(R, rows), aDress = worn && new Float32Array(rows.length * nc * 4);
-    if (worn && worn.length !== rows.length * 4) throw new Error(`road ${R.name}: ${worn.length} numbers of dress for ${rows.length} rows`);
+    if (worn && worn.length !== rows.length * 4) throw new Error(`road ${R.name}: ${worn.length} numbers of dress for ${rows.length} rows`); beds.set(R.name, bed); dressed.set(R.name, worn);
     rows.forEach((r, i) => cols.forEach((v, q) => { const o = 4 * (i * nc + q); road.set([r.deck ? Math.max(-R.w / 2, Math.min(R.w / 2, v)) : v, r.s, R.w / 2, R.kind === 'paved' ? 1 : 0], o); if (worn) aDress.set(worn.subarray(4 * i, 4 * i + 4), o); }));
     // in lengths, so what is behind the eye is not drawn
     const CUT = 180; for (let i0 = 0; i0 + 1 < rows.length; i0 += CUT) { const i1 = Math.min(rows.length - 1, i0 + CUT), ix = [], g = new THREE.BufferGeometry(); for (let i = i0; i < i1; i++) for (let q = 0; q + 1 < nc; q++) { const a = (i - i0) * nc + q, b = a + 1, c = a + nc, d = c + 1; ix.push(a, b, c, b, d, c); }
       const sub = (A, k) => new THREE.BufferAttribute(A.slice(i0 * nc * k, (i1 + 1) * nc * k), k); g.setAttribute('position', sub(pos, 3)); g.setAttribute('normal', sub(nor, 3)); g.setAttribute('aRoad', sub(road, 4)); if (worn) g.setAttribute('aDress', sub(aDress, 4)); g.setIndex(ix); g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat); m.renderOrder = -0.9 + n * 0.01; m.name = `desert-road-${n}`; m.userData = { road: R.name, row: i0, across: nc, bed }; group.add(m); } });   // bed: for what is built beside the road later (roadside/index.js), which lets go of it
+  // the mouths, once every bed is there: each a piece of tar over both roads' edges, in the same material, so it is lifted and lit as they are
+  for (const { road: name, r } of MOUTHS) { const R = roads.find((q) => q.name === name); if (!R) continue; const bed = beds.get(name), last = bed.rows.length - 1;
+    for (const end of [0, last]) { const on = meetsAt(R, end ? 1 : 0, all); if (!on) continue; const host = beds.get(on.name) || roadBed(on, { land, bridges, roads: all }), made = mouthOf({ road: R, bed, end, on, host, r, land, edge: EDGE }), n = made.v.length, g = new THREE.BufferGeometry(), a = new Float32Array(4 * n), worn = dressed.get(name);
+      for (let i = 0; i < n; i++) a.set([made.v[i], made.s[i], R.w / 2, 1], 4 * i); g.setAttribute('position', new THREE.BufferAttribute(made.position, 3)); g.setAttribute('normal', new THREE.BufferAttribute(made.normal, 3)); g.setAttribute('aRoad', new THREE.BufferAttribute(a, 4));
+      if (worn) { const d = new Float32Array(4 * n); for (let i = 0; i < n; i++) d.set(worn.subarray(4 * end, 4 * end + 4), 4 * i); g.setAttribute('aDress', new THREE.BufferAttribute(d, 4)); } g.setIndex(made.index); g.computeBoundingSphere();
+      const m = new THREE.Mesh(g, mat); m.renderOrder = -0.9 + roads.length * 0.01; m.name = `desert-road-mouth-${name}-${end ? 'last' : 'first'}`; m.userData = { road: name, row: end, across: Infinity, mouth: { on: on.name, s: bed.rows[end].s, at: made.at, share: made.share } }; group.add(m); } }   // across: all its points are of the one row, for its lamps (roadside/index.js)
   return group;
 }
 // a road's points lifted toward the eye with distance: a hand's breadth close to, a metre two kilometres off

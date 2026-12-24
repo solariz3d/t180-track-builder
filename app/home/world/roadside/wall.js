@@ -30,15 +30,15 @@ function* netting(line, { nets }) { const out = []; for (const r of [...nets].so
 export const roomAt = (line, s, side) => { const q = line.at(s), k = side < 0 ? 1 : 0; return Math.min(14, q.reach[k] - 0.5, q.clear[k] - ROOM); };
 
 // what f says along a run, made even: never under f where most is asked for, and straight between the metres it was read at
-function* evened(run, f, most) {
-  const n = Math.max(1, Math.round(run.to - run.from)), step = (run.to - run.from) / n, clampI = (i) => Math.min(n, Math.max(0, i)), raw = [], w = Math.ceil(EVEN / step); for (let i = 0; i <= n; i++) { if (i % 16 === 15) yield 'a wall\'s top'; raw.push(f(run.from + i * step)); }
+function* evened(run, f, most, even = EVEN) {
+  const n = Math.max(1, Math.round(run.to - run.from)), step = (run.to - run.from) / n, clampI = (i) => Math.min(n, Math.max(0, i)), raw = [], w = Math.ceil(even / step); for (let i = 0; i <= n; i++) { if (i % 16 === 15) yield 'a wall\'s top'; raw.push(f(run.from + i * step)); }
   const each = function* (a, g) { const out = []; for (let i = 0; i < a.length; i++) { if (i % 256 === 255) yield 'a wall\'s top made even'; const near = []; for (let j = i - w; j <= i + w; j++) near.push(a[clampI(j)]); out.push(g(near)); } return out; }, mean = (a) => a.reduce((p, q) => p + q, 0) / a.length, v = yield* each(most ? yield* each(raw, (a) => Math.max(...a)) : raw, mean);
   return (s) => { const u = Math.min(n, Math.max(0, (s - run.from) / step)), i = Math.min(n - 1, Math.floor(u)); return v[i] + (v[i + 1] - v[i]) * (u - i); };
 }
 const alongOf = (line, from) => (s) => (s >= from - 1e-6 ? s : s + line.length);
 
 // a wall's second uv, from its top edge: q is that edge's place in the cross-section, way -1 where the section is told from the top down
-function fromTop(parts, q, way = 1) {
+export function fromTop(parts, q, way = 1) {
   for (const { uv } of parts) for (let i = 0; i < uv.length;) { let j = i; while (j < uv.length && uv[j] === uv[i]) j += 2; const edge = uv[i + 2 * (q ? 2 * q - 1 : 0) + 1]; for (let k = i; k < j; k += 2) uv[k + 1] = way * (uv[k + 1] - edge); i = j; }
   return parts;
 }
@@ -46,8 +46,8 @@ function fromTop(parts, q, way = 1) {
 export const above = (line, spots) => whole(rock(line, spots)).walls;
 export function* rock(line, spots) {
   const nets = yield* netting(line, spots), runs = [], walls = []; for (const run of spots.walls) runs.push(...yield* building(line, run, (s) => wallTop(line, s, run.side) > STONE.low));
-  for (const r of runs) { const top = yield* evened(r, (s) => wallTop(line, s, r.side), true), held = nets.filter((q) => q.side === r.side), under = (s) => Math.max(0, ...held.map((q) => 1 - Math.max(0, q.from - s, s - q.to) / EVEN));   // 1 under a net, 0 once clear of it
-    walls.push({ ...r, top: (s) => top(s) - under(s) * Math.max(0, top(s) - WALL.most) }); }
+  for (const r of runs) { const top = yield* evened(r, (s) => wallTop(line, s, r.side), true, line.road.rough ? 1.5 : EVEN), held = nets.filter((q) => q.side === r.side), under = (s) => Math.max(0, ...held.map((q) => 1 - Math.max(0, q.from - s, s - q.to) / EVEN));   // 1 under a net, 0 once clear of it
+    walls.push({ ...r, top: (s) => Math.max(STONE.low, top(s) - under(s) * Math.max(0, top(s) - WALL.most)) }); }   // never lower than the lowest wall, also where a gap between two was closed
   return { nets, walls };
 }
 

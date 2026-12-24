@@ -1,4 +1,4 @@
-// app/home/world/outside/riverwater.js: THE RIVER'S WATER, from the dam's sill to the gap in the south-east. Its line, level and width are the network's RIVER;
+// app/home/world/outside/riverwater.js: THE RIVER'S WATER, from the dam's sill to where it goes under the south-east wall (rivergate.js). Its line, level and width are the network's RIVER;
 // where it meets its banks is asked of the land itself, row by row, so the edge is as uneven as the ground is and a bridge's footing narrows it.
 //
 //   layRiver(land, river)      { rows, nc, pos, water, edges }: the strip as numbers, no GPU, nc points a row; water: metres across, tau, depth, speed; edges: broken, metres in from the edge. rows [{ s, x, z, tx, tz, level, left, right, speed, broken, tau }]
@@ -20,7 +20,7 @@ const ACROSS = [0.94, 0.78, 0.5];               // the points between the middle
 const FILM = 0.03;                              // m the damp sand's sheet lies over the ground
 
 export function layRiver(land, river = RIVER) {
-  const line = river.p.map((q) => [q[0], q[2]]), run = runs(line), all = run[run.length - 1], n = Math.round(all / STEP), rows = []; let i = 0;
+  const line = river.p.map((q) => [q[0], q[2]]), run = runs(line), all = run[run.length - 1], n = Math.round(all / STEP), rows = [], ground = land.floorAt || land.at; let i = 0;   // ground: in a mouth in the rock its floor
   for (let k = 0; k <= n; k++) { const s = all * k / n; while (i < line.length - 2 && run[i + 1] < s) i++; const t = (s - run[i]) / (run[i + 1] - run[i]), v = (a) => mix(a[i], a[i + 1], t);
     rows.push({ s, x: mix(line[i][0], line[i + 1][0], t), z: mix(line[i][1], line[i + 1][1], t), level: mix(river.p[i][1], river.p[i + 1][1], t), half: v(river.half), bed: v(river.bed) }); }
   // the way it runs, eased over a few rows, so the strip does not fold at the line's own corners
@@ -30,11 +30,11 @@ export function layRiver(land, river = RIVER) {
     r.broken = Math.min(1, ss(0.006, 0.024, fall) + 0.55 * ss(0.05, 0.16, draw)); r.speed = Math.min(4, Math.max(0.45, Math.pow(r.bed, 2 / 3) * Math.sqrt(fall) / 0.032 * (1 + 0.5 * ss(12, 7, r.half))));
     if (k) tau += (r.s - rows[k - 1].s) / ((r.speed + rows[k - 1].speed) / 2); r.tau = tau; });
   // the edge on each side: out from the middle to the first ground that stands over the water, to within a hand's breadth
-  const edge = (r, side) => { const dry = (v) => land.at(r.x - r.tz * v * side, r.z + r.tx * v * side) >= r.level, far = r.half * 1.6 + 8; let a = 0, b = r.half * 0.4; while (b < far && !dry(b)) { a = b; b += 1.5; } if (b >= far) return far; for (let k = 0; k < 4; k++) { const m = (a + b) / 2; if (dry(m)) b = m; else a = m; } return b; };
+  const edge = (r, side) => { const dry = (v) => ground(r.x - r.tz * v * side, r.z + r.tx * v * side) >= r.level, far = r.half * 1.6 + 8; let a = 0, b = r.half * 0.4; while (b < far && !dry(b)) { a = b; b += 1.5; } if (b >= far) return far; for (let k = 0; k < 4; k++) { const m = (a + b) / 2; if (dry(m)) b = m; else a = m; } return b; };
   const nc = 2 * (ACROSS.length + 4) + 1, pos = new Float32Array(rows.length * nc * 3), water = new Float32Array(rows.length * nc * 4), edges = new Float32Array(rows.length * nc * 2);
   rows.forEach((r, k) => { r.left = edge(r, -1); r.right = edge(r, 1); const cols = [];
     for (const [side, e] of [[-1, r.left], [1, r.right]]) { const c = [e + WET, e + WET * 0.55, e + WET * 0.2, e, ...ACROSS.map((q) => q * e)].map((v) => v * side); cols.push(...(side < 0 ? [...c, 0] : c.reverse())); }
-    cols.forEach((v, q) => { const o = k * nc + q, x = r.x - r.tz * v, z = r.z + r.tx * v, y = land.at(x, z), wet = v >= -r.left && v <= r.right; pos.set([x, wet ? r.level : Math.max(r.level, y) + FILM, z], o * 3); water.set([v, r.tau, r.level - y, r.speed], o * 4); edges.set([r.broken, Math.min(v + r.left, r.right - v)], o * 2); }); });
+    cols.forEach((v, q) => { const o = k * nc + q, x = r.x - r.tz * v, z = r.z + r.tx * v, y = ground(x, z), wet = v >= -r.left && v <= r.right; pos.set([x, wet ? r.level : Math.max(r.level, y) + FILM, z], o * 3); water.set([v, r.tau, r.level - y, r.speed], o * 4); edges.set([r.broken, Math.min(v + r.left, r.right - v)], o * 2); }); });
   // the damp sheet lies over the ground between its own points too: where that stands higher, the points round it go up by as much
   const up = new Float32Array(rows.length * nc), dampAt = (q) => q < 4 || q >= nc - 4;
   for (let k = 0; k + 1 < rows.length; k++) for (let q = 0; q + 1 < nc; q++) { if (!dampAt(q) && !dampAt(q + 1)) continue; const c = [k * nc + q, k * nc + q + 1, (k + 1) * nc + q, (k + 1) * nc + q + 1];

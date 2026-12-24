@@ -1,0 +1,49 @@
+// app/home/world/areas/town_streets/street.js: THE MAIN STREET between its two ends: kerbs and pavements with rounded corners, slanted parking, crossings, palms, benches, and the
+// arch over its north end. The tar itself is a road of the map (outside/town_line.js); this lies along its edges. Put down with the stops' own hands (areas/stops/parts.js).
+//   Town          those hands, on sloping ground: what is put down follows the site's plane; off(x, z, turn, fn) stands a thing on the land where it is, for what lies past it
+//   mainStreet(w)         what is seen from afar too            furniture(w)        what is only there close by
+//   bar(w, wears, [s, d], [s, d], wide, high, y)    a straight strip from one place in the town to another
+import { Works } from '../stops/parts.js';
+import { MAIN, own } from '../../outside/town_line.js';
+
+export class Town extends Works {
+  constructor(plane, ground) { super(); this.plane = plane; this.ground = ground; this.level = false; }
+  put(wears, g) { super.put(wears, g); if (!this.level) { const list = this.of.get(wears), p = list[list.length - 1].attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + this.plane(p.getX(i), p.getZ(i))); } return this; }
+  off(x, z, turn, fn) { this.level = true; this.at(x, this.ground(x, z), z, turn, fn); this.level = false; return this; }
+}
+export function bar(w, wears, a, b, wide, high, y) { const [x0, z0] = own(...a), [x1, z1] = own(...b); w.box(wears, Math.hypot(x1 - x0, z1 - z0), high, wide, (x0 + x1) / 2, y, (z0 + z1) / 2, { ry: Math.atan2(z0 - z1, x1 - x0) }); }
+
+const H = MAIN.half, ROAD = 3.5, WALK = 3, TOP = 0.16, BACK = 32, BULB = 7;   // m: the thick road's half width past the street's ends; a pavement's width and height; how far it goes on round a corner; how long the kerb takes to swing in at an end
+// where a street comes in: d, half its tar, its corners' radius (town_line.js TOWN_MOUTHS)
+const IN = { 1: [[0, 2.75, 8], [100, 3, 7], [200, 2.75, 7]], [-1]: [[0, 2.75, 8], [100, 2.75, 8]] }, ends = (k) => [{ end: MAIN.from }, ...IN[k].map(([d, h, r]) => ({ d, h, r })), { end: MAIN.to }], blocks = (k) => ends(k).slice(1).map((b, i) => [ends(k)[i], b]);
+// the line o metres in from the kerb's face, from one end of a block to the other: [v, d], v out from the street's middle
+function kerbLine([a, b], o) {
+  // the pavement's back stays straight at an end while its kerb swings in, so it covers the corner of the wide street's tar
+  const back = o === WALK, out = [], arc = (c, sign, from, to) => { for (let i = 0; i <= 8; i++) { const t = (from + (to - from) * i / 8) * Math.PI / 2; out.push([H + c.r - (c.r - o) * Math.cos(t), c.d + sign * (c.h + c.r - (c.r - o) * Math.sin(t))]); } }, swing = (d, way, order) => { for (const i of order) { const t = i / 6, e = t * t * (3 - 2 * t); out.push([ROAD + (H - ROAD) * e + o, d + way * (4 + BULB * t)]); } };
+  if (a.end !== undefined) { out.push([ROAD + o, a.end - 6]); if (back) out.push([H + o, a.end - 0.6]); else swing(a.end, 1, [0, 1, 2, 3, 4, 5, 6]); } else { out.push([BACK, a.d + a.h + o]); arc(a, 1, 1, 0); }
+  if (b.end !== undefined) { if (back) out.push([H + o, b.end + 0.6]); else swing(b.end, -1, [6, 5, 4, 3, 2, 1, 0]); out.push([ROAD + o, b.end + 6]); } else { arc(b, -1, 0, 1); out.push([BACK, b.d - b.h - o]); }
+  return out;
+}
+// the free length of kerb in a block, for bays: clear of its corners, its crossing and the ends
+const free = ([a, b]) => [a.end !== undefined ? a.end + 4 + BULB + 1 : a.d + a.h + a.r + 5, b.end !== undefined ? b.end - 4 - BULB - 1 : b.d - b.h - b.r - 8], CROSSING = [[0, 2.75, 8], [100, 3, 8], [200, 2.75, 7]].map(([d, h, r]) => d - h - r - 3.2);
+export const PALMS = [...[36, 74, 120, 150, 184].map((d) => [H + 1.8, d]), ...[20, 46, 72, 122, 148, 174, 200].map((d) => [-H - 1.8, d])];
+
+export function mainStreet(w) {
+  for (const k of [1, -1]) for (const block of blocks(k)) { const at = (l) => l.map(([v, d]) => own(k * v, d)), face = at(kerbLine(block, 0));
+    w.plan('concrete', [...face, ...at(kerbLine(block, WALK)).reverse()], TOP + 0.3, -0.3); w.plan('white', [...face, ...at(kerbLine(block, 0.26)).reverse()], TOP + 0.32, -0.3);
+    const [d0, d1] = free(block), n = Math.floor((d1 - d0 - 5.4) / 3.7); if (n > 0) for (let i = 0; i <= n; i++) { const d = d0 + (k > 0 ? 0 : 5.4) + i * 3.7; bar(w, 'white', [k * (ROAD + 0.2), d], [k * (H - 0.05), d + k * 5.4], 0.12, 0.012, 0.062); } }
+  // the lanes' edges, where the bays begin; open where a street comes in
+  for (const k of [1, -1]) for (const [a, b] of blocks(k)) bar(w, 'white', [k * ROAD, a.end !== undefined ? a.end + 4 : a.d + a.h + a.r - 2], [k * ROAD, b.end !== undefined ? b.end - 4 : b.d - b.h - b.r + 2], 0.12, 0.012, 0.062);
+  for (const d of CROSSING) for (let v = -H + 0.6; v < H - 0.3; v += 1) bar(w, 'white', [v, d - 1.5], [v, d + 1.5], 0.5, 0.012, 0.062);
+  PALMS.forEach(([s, d], i) => { const [x, z] = own(s, d); w.palm(x, z, 7.6 + 1.7 * Math.abs(Math.sin(i * 2.3)), i * 1.9, 0.35 + 0.3 * Math.abs(Math.sin(i * 5.1)), TOP); });
+  // the arch: two posts on the pavement where the street narrows, a flat truss between them and its name on both sides
+  const [ax, az] = own(0, MAIN.to - 1); w.at(ax, 0, az, 0, () => { const X = ROAD + 1.7; for (const s of [-1, 1]) { w.box('concrete', 0.9, 0.7, 0.9, s * X, TOP, 0); w.cyl('teal', 0.17, 0.13, 7.3, s * X, TOP + 0.6, 0, { seg: 14 }); w.ball('globe', 0.24, s * X, TOP + 8.1, 0, 2); }
+    for (const y of [5.6, 7.35]) w.box('teal', 2 * X, 0.14, 0.2, 0, y, 0); for (let i = 0; i < 8; i++) { const x0 = -X + i * X / 4, up = i % 2; w.tube('teal', [[x0, up ? 7.4 : 5.7, 0], [x0 + X / 4, up ? 5.7 : 7.4, 0]], 0.035, 6); }
+    w.box('teal', 8.6, 1.5, 0.08, 0, 5.78, 0); for (const r of [0, Math.PI]) w.at(0, 0, 0, r, () => w.sign('white', 'tubewhite', 'MAIN STREET', 0.82, 0, 6.12, 0.05)); });
+}
+
+export function furniture(w) {
+  for (const [s, d, k] of [[H + 2.3, 28, 1], [H + 2.3, 66, 1], [H + 2.3, 140, 1], [-H - 2.3, 33, -1], [-H - 2.3, 60, -1], [-H - 2.3, 135, -1], [-H - 2.3, 160, -1]]) { const [x, z] = own(s, d); w.at(x, TOP, z, k > 0 ? Math.PI / 2 : -Math.PI / 2, () => {   // a bench, its back to the lots
+    for (const e of [-0.75, 0.75]) w.box('black', 0.06, 0.42, 0.42, e, 0, 0); for (const y of [-0.14, 0, 0.14]) w.box('timber', 1.8, 0.04, 0.11, 0, 0.42, y); for (const y of [0.6, 0.76]) w.box('timber', 1.8, 0.11, 0.035, 0, y, -0.21); for (const e of [-0.75, 0.75]) w.box('black', 0.05, 0.45, 0.04, e, 0.42, -0.23); w.cyl('teal', 0.2, 0.23, 0.72, 1.5, 0, 0, { seg: 14 }); }); }
+  for (const [s, d] of [[H + 0.7, 87], [-H - 0.7, 12.5], [H + 0.7, 113]]) { const [x, z] = own(s, d); w.at(x, TOP, z, 0, () => { w.cyl('redgloss', 0.13, 0.12, 0.5, 0, 0, 0, { seg: 12 }); w.ball('redgloss', 0.13, 0, 0.52, 0, 1); w.cyl('redgloss', 0.06, 0.06, 0.4, 0, 0.36, 0, { axis: 'x', seg: 10 }); }); }
+}

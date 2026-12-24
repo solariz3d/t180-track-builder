@@ -18,11 +18,11 @@ export const along = (j, t) => [j.from[0] + j.go[0] * t, j.from[1] + j.go[1] * t
 export function jetsOf(which, foot = PLAN.foot) {
   const { at, arcs, long } = PLAN, list = [];
   if (which === 'ring') for (const s of [-1, 1]) {
-    for (const d of arcsAlong()) list.push({ from: [at + d, Y, s * arcs.from], go: [0, arcs.up, -s * arcs.in], drops: 250, wild: 0.30, size: 0.045, mist: 5 });
+    for (const d of arcsAlong()) list.push({ from: [at + d, Y, s * arcs.from], go: [0, arcs.up, -s * arcs.in], drops: 250, wild: 0.34, size: 0.082, mist: 5 });
     const inner = Math.sqrt(RING.r ** 2 - (RING.up - LEVEL.water) ** 2) - 0.35;   // spray where the loop's water strikes the pool
-    for (let k = 0; k < 12; k++) list.push({ from: [at - RING.half + 0.5 + k * (2 * RING.half - 1) / 11, Y, s * inner], go: [0, 2.6, -s * 0.5], drops: 34, wild: 0.55, size: 0.035, rope: 0, mist: 4 });
+    for (let k = 0; k < 12; k++) list.push({ from: [at - RING.half + 0.5 + k * (2 * RING.half - 1) / 11, Y, s * inner], go: [0, 2.6, -s * 0.5], drops: 34, wild: 0.55, size: 0.065, rope: 0, mist: 4 });
   }
-  if (which === 'long') { const m = (long.v0 + long.v1) / 2; for (const s of [-1, 1]) for (const c of longCells()) { for (const e of [-1, 1]) list.push({ from: [c.d, Y, s * m + e * 3], go: [0, 6.4, -e * 1.5], drops: 150, wild: 0.18, size: 0.035, mist: 2 }); if (c.tall) list.push({ from: [c.d, Y, s * m], go: [0, 11, 0], drops: 380, wild: 0.30, size: 0.045, mist: 5 }); } }
+  if (which === 'long') { const m = (long.v0 + long.v1) / 2; for (const s of [-1, 1]) for (const c of longCells()) { for (const e of [-1, 1]) list.push({ from: [c.d, Y, s * m + e * 3], go: [0, 6.4, -e * 1.5], drops: 150, wild: 0.22, size: 0.062, mist: 2 }); if (c.tall) list.push({ from: [c.d, Y, s * m], go: [0, 11, 0], drops: 380, wild: 0.30, size: 0.075, mist: 5 }); } }
   if (which === 'foot') { const w = (2 * Math.PI - 2 * foot.gap) / foot.n, m = (foot.r0 + foot.r1) / 2; for (let i = 0; i < foot.n; i++) { const a = foot.gap + (i + 0.5) * w; list.push({ from: [m * Math.cos(a), Y, m * Math.sin(a)], go: [0, 7.6, 0], drops: Math.floor(5600 / foot.n), wild: 0.2, size: 0.04, mist: 1 }); } }
   return list;
 }
@@ -39,17 +39,17 @@ export function dropsOf(jets, frame = frameOf()) {
 }
 
 export function jetLook(light) {
-  const { Fn, float, vec3, vec4, attribute, positionGeometry, positionWorld, cameraPosition, normalize, cross, length, dot, abs, max, pow, fract, smoothstep, mix, select, time, varying } = TSL, m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }); m.setupEnvironment = () => null;
-  const from = attribute('aFrom', 'vec3'), go = attribute('aGo', 'vec3'), D = attribute('aDrop', 'vec4'), c = positionGeometry, T = go.y.mul(2 / G), rope = abs(D.z.sub(1)).lessThan(0.5), mist = D.z.greaterThan(1.5);
-  const now = select(rope, D.x.mul(T).add(c.y.mul(D.w)), fract(time.div(T).add(D.x)).mul(T).add(c.y.sub(0.5).mul(2).mul(D.w))).clamp(0, T), u = now.div(T);
-  const p = from.add(go.mul(now)).sub(vec3(0, now.mul(now).mul(G / 2), 0)), V = p.sub(cameraPosition), d = length(V), pixel = d.mul(0.00055), wide = select(mist, D.y.mul(u.mul(1.6).add(0.5)), D.y.mul(select(rope, u.mul(u).mul(9).add(0.8), float(1)))), w = max(wide, pixel);
+  const { Fn, float, vec3, vec4, attribute, positionGeometry, positionWorld, cameraPosition, normalize, cross, length, dot, abs, max, pow, fract, smoothstep, mix, select, time, varying } = TSL, m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }); m.setupEnvironment = () => null;   // one pass: three draws a see-through thing with two sides twice, its back first, and a drop has no back
+  const from = attribute('aFrom', 'vec3'), go = attribute('aGo', 'vec3'), D = attribute('aDrop', 'vec4'), c = positionGeometry, T = go.y.mul(2 / G), rope = abs(D.z.sub(1)).lessThan(0.5), mist = D.z.greaterThan(1.5), off = smoothstep(2.5, 11, length(from.sub(cameraPosition))), small = mix(float(0.5), float(1), off), short = mix(float(0.25), float(1), off);   // off: 0 at arm's length, 1 from where a drop is a dot. Close by a drop is smaller, its streak short, and it is as long as it is wide, so it is round
+  const now = select(rope, D.x.mul(T).add(c.y.mul(D.w)), fract(time.div(T).add(D.x)).mul(T).add(c.y.sub(0.5).mul(2).mul(D.w).mul(short))).clamp(0, T), u = now.div(T);
+  const p = from.add(go.mul(now)).sub(vec3(0, now.mul(now).mul(G / 2), 0)), V = p.sub(cameraPosition), d = length(V), pixel = d.mul(0.00055), wide = select(mist, D.y.mul(u.mul(1.6).add(0.5)), D.y.mul(select(rope, u.mul(u).mul(9).add(0.8), small))), w = max(wide, pixel);
   const way = select(mist, vec3(0, 1, 0), go.sub(vec3(0, now.mul(G), 0))), side = normalize(cross(way, V).add(vec3(1e-5, 0, 0)));
-  m.positionNode = p.add(side.mul(c.x.mul(w))).add(vec3(0, 1, 0).mul(select(mist, c.y.sub(0.5).mul(w), float(0))));
-  const K = varying(vec4(c.x.mul(2), c.y.mul(2).sub(1), u, wide.div(w))), J = varying(vec4(D.z, D.x, now, smoothstep(GONE, GONE * 0.7, d)));
+  m.positionNode = p.add(side.mul(c.x.mul(w))).add(vec3(0, 1, 0).mul(select(mist, c.y.sub(0.5).mul(w), float(0)))).add(select(rope.or(mist), vec3(0), normalize(way.add(vec3(1e-4, 1e-3, 0))).mul(c.y.sub(0.5)).mul(w).mul(float(1).sub(off))));
+  const K = varying(vec4(c.x.mul(2), c.y.mul(2).sub(1), u, wide.div(w))), J = varying(vec4(D.z, off, now, smoothstep(GONE, GONE * 0.7, d).mul(select(rope.and(length(go.xz).lessThan(0.05)), smoothstep(0.37, 0.17, u), float(1)))));   // a jet thrown straight up comes down through itself: its rope thins out from six tenths of its height, and only drops reach the top
   m.colorNode = Fn(() => { const P = positionWorld, v = normalize(P.sub(cameraPosition)), sh = light.shadeOf(P), sun = sh.x.mul(ringShade(light, P)), S = vec3(light.U.toSun), through = pow(dot(v, S).max(0), float(6)).mul(1.6).add(0.75);   // brighter with the sun behind it
     const day = light.lit(vec3(0.70, 0.75, 0.77), normalize(S.add(vec3(0, 0.6, 0))), P, TSL.vec2(sun.mul(through), sh.y)), night = vec3(1.0, 0.82, 0.58).mul(smoothstep(0.35, 1, light.U.night)).mul(float(1.5).div(P.y.max(0).mul(0.45).add(1)));
     const x = abs(K.x), y = abs(K.y), isRope = smoothstep(0.5, 0.4, abs(J.x.sub(1))), isMist = smoothstep(1.4, 1.6, J.x), body = smoothstep(1, 0.35, x), torn = noise(vec3(K.x.mul(K.z.mul(3).add(1)), J.z.sub(time).mul(11), 3)).mul(0.5).add(0.5);
-    const drop = body.mul(smoothstep(1, 0.4, y)).mul(0.85), thread = body.mul(smoothstep(K.z.mul(0.62), K.z.mul(0.62).add(0.42), torn.add(0.12))).mul(mix(float(0.85), float(0.30), smoothstep(0.1, 0.75, K.z))), cloud = pow(float(1).sub(K.x.mul(K.x).add(K.y.mul(K.y))).max(0), float(2)).mul(0.07).mul(smoothstep(0, 0.4, K.z));
+    const drop = pow(float(1).sub(x.mul(x).add(y.mul(y))).max(0), mix(float(2.2), float(0.7), J.y)).mul(0.85), thread = body.mul(smoothstep(K.z.mul(0.62), K.z.mul(0.62).add(0.42), torn.add(0.12))).mul(mix(float(0.85), float(0.30), smoothstep(0.1, 0.75, K.z))), cloud = pow(float(1).sub(K.x.mul(K.x).add(K.y.mul(K.y))).max(0), float(2)).mul(0.07).mul(smoothstep(0, 0.4, K.z));
     const a = mix(mix(drop.mul(smoothstep(0, 0.03, K.z)), thread, isRope), cloud, isMist).mul(K.w.mul(0.75).add(0.25).min(1)).mul(K.w.min(1).sqrt()).mul(J.w);
     return vec4(light.fog(day.add(night.mul(0.42)), P), a); })();
   return m;

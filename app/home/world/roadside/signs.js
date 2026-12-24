@@ -4,7 +4,7 @@
 //     a strip is one thing whole: { part: 'board' | 'marker' | 'sign', mat: 'sheet', level: 'near' | 'far', at: [x, z], text, position, normal, uv, sv, index }. Join a tile's in one
 //     mesh. FAR says for each part where near gives way to far, and past where it is gone; a marker has no far
 //   sheet() -> { w, h, cells, paint(ctx) }    the ONE picture they all wear, plates, letters, chevron, marker and bare steel: paint it on a canvas of w by h. uv has v = 0 at its foot
-//   wordsOf(name)      what a sign says of a road, or null for one that needs none: the way in is named once, and a town's own streets are not named at all
+//   wordsOf(name)      what a sign says of a road, or null for one that needs none: the way in is named once, the hidden canyon is found and not told, and a town's own streets are not named at all
 //   SHINE              the share of the sheet's colour that shows by night of itself, as a sign's face does with any light at all near
 // A board's chevron points at the road from either face: whichever way one comes, that is the way the turn goes.
 import { OUT } from './place.js';
@@ -15,21 +15,21 @@ export const FAR = { sign: { change: 120, gone: 600 }, board: { change: 120, gon
 export const SHINE = 0.22;
 export const BOARD = { wide: 0.46, tall: 0.61, up: 1.22 }, MARKER = { tall: 1.2, rail: 1.08, from: 0.55 }, SIGN = { up: 1.75, tall: 0.5, inner: 0.35 };   // m over the road's edge; inner: a plate's near side, out from the tar
 const SAYS = { 'the drive': 'Hub', 'round the fountain': 'Fountain', 'the round place': 'Hub', 'the town\'s main street': 'Town', 'up the river': 'Upper river', 'down the river': 'Lower river', 'the mountain road': 'Lookout', 'out of the tower gate': 'Solar tower', 'the tower way': 'Solar tower', 'to the dwellings': 'Cliff houses' };
-const NONE = [/^town, /, /second way in$/, /^(through|before) the /, /^behind /];
+const NONE = [/^town, /, /^lookout, /, /^canyon, /, /^the hidden /, /^gooseneck, /, /second way in$/, /^(through|before) the /, /^behind /];
 
 export function wordsOf(name) {
   if (NONE.some((q) => q.test(name))) return null; if (SAYS[name]) return SAYS[name];
   if (/^station /.test(name)) return 'Fuel'; const w = name.replace(/, .*$/, '').replace(/^(to )?(the )?/, ''); return w ? w[0].toUpperCase() + w.slice(1) : null;
 }
 
-// ---- the sheet: a row for each plate's words, and a row of small cells. Its size is fixed by the words, so the arrays and the picture agree without a canvas ----
-const ROW = 96, WIDE = 1024, HIGH = 2048, GAP = 6, WORDS = ['Hub', 'Fountain', 'Town', 'Upper river', 'Lower river', 'Lookout', 'Solar tower', 'Cliff houses', 'Rim road', 'Gate track', 'Nuclear plant', 'Solar farm', 'Narrow way', 'Dam', 'Motel', 'Drive-in', 'Fuel'];
+// ---- the sheet: rows of plates, as many side by side as fit, and a row of small cells. Its size is fixed by the words, so the arrays and the picture agree without a canvas ----
+const ROW = 96, WIDE = 1024, HIGH = 2048, GAP = 6, WORDS = ['Hub', 'Fountain', 'Town', 'Upper river', 'Lower river', 'Lookout', 'Solar tower', 'Cliff houses', 'Rim road', 'Gate track', 'Nuclear plant', 'Solar farm', 'Narrow way', 'Dam', 'Motel', 'Drive-in', 'Fuel', 'West valley', 'Gooseneck', 'South loop', 'West climb'];
 const SMALL = { left: [0, ROW], right: [ROW + GAP, ROW], steel: [2 * (ROW + GAP), 24], marker: [3 * (ROW + GAP), 24], board: [4 * (ROW + GAP), 144] };   // x, width; all from the top of the first two rows
 const PLATE = '#2c5c55', CREAM = '#efe6cf', YELLOW = '#e2a21c', INK = '#17150f';
 export function sheet() {
   const cells = {}, cell = (x, y, w, h) => ({ x, y, w, h, uv: [(x + 1) / WIDE, 1 - (y + h - 1) / HIGH, (x + w - 1) / WIDE, 1 - (y + 1) / HIGH] });
   cells.left = cell(SMALL.left[0], 0, ROW, ROW); cells.right = cell(SMALL.right[0], 0, ROW, ROW); cells.steel = cell(SMALL.steel[0], 0, 24, ROW); cells.marker = cell(SMALL.marker[0], 0, 24, 191); cells.board = cell(SMALL.board[0], 0, 144, 191);
-  WORDS.forEach((t, i) => { cells[`text ${t}`] = cell(0, 2 * (ROW + GAP) + i * (ROW + GAP), Math.round(ROW * (0.56 * t.length + 0.5)), ROW); });
+  const rows = []; for (const t of WORDS) { const wide = Math.round(ROW * (0.56 * t.length + 0.5)); let i = rows.findIndex((x) => x + wide <= WIDE); if (i < 0) i = rows.push(0) - 1; cells[`text ${t}`] = cell(rows[i], (2 + i) * (ROW + GAP), wide, ROW); rows[i] += wide + GAP; }   // each in the first row with room for it
   const paint = (c) => {
     const fill = (q, colour) => { c.fillStyle = colour; c.fillRect(q.x - GAP / 2, q.y - GAP / 2, q.w + GAP, q.h + GAP); }, way = (points, colour) => { c.fillStyle = colour; c.beginPath(); points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); };
     c.fillStyle = '#7b7d79'; c.fillRect(0, 0, WIDE, HIGH); fill(cells.steel, '#8b8d88');

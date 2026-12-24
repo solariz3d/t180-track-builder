@@ -17,6 +17,7 @@ import { airNodes } from '../outside/sky.js';
 import { sheet as signSheet, SHINE } from './signs.js';
 import { COLOUR } from './glow.js';
 import { LAMP } from './place.js';
+import { keptAt, lampIn, GLOW } from './ring/kept.js';
 import { whole } from './lay.js';
 const { Fn, float, vec2, vec3, vec4, attribute, uv, texture, positionWorld, normalWorld, cameraPosition, normalize, length, dot, cross, sign, abs, floor, fract, hash, mix, min, max, pow, select, step, smoothstep, fwidth, dFdx, dFdy, inverseSqrt, reflect } = TSL;
 
@@ -76,7 +77,7 @@ export function openSkins({ basic, light: { U, lit, fog, shadeOf }, lamp, place,
 
   // ---- STONE: the canyon's own rock, cut and laid by hand. Courses keep level whatever the road does, and the top course follows it; a kerb is the same trade in a paler stone
   make('stone', (P, N, V) => {
-    const y = heightOf(P), kerb = is(KIND.kerb), dCam = length(P.sub(cameraPosition)), wob = nz(vec2(V.x, y).div(4.1)).rg.sub(0.5).mul(vec2(0.09, 0.08)).add(nz(vec2(V.x, y).div(1.05).add(0.4)).ba.sub(0.5).mul(0.028)), q = vec2(V.x, y).add(wob), H = 0.47;
+    const y = heightOf(P), kerb = is(KIND.kerb), K = keptAt(P), keep = K.kept.mul(kerb).toVar(), dCam = length(P.sub(cameraPosition)), wob = nz(vec2(V.x, y).div(4.1)).rg.sub(0.5).mul(vec2(0.09, 0.08)).add(nz(vec2(V.x, y).div(1.05).add(0.4)).ba.sub(0.5).mul(0.028)), q = vec2(V.x, y).add(wob), H = 0.47;
     // a course, and in some lengths of it two thin ones in its place
     const r0 = floor(q.y.div(H)), fy = q.y.div(H).sub(r0), at = q.x.div(2.35).add(hash(r0.add(4900)).mul(9)), part = floor(at), id = r0.add(4000).mul(61).add(part), two = step(hash(id.add(11)), 0.42), cut = hash(id.add(23)).mul(0.24).add(0.38), up = step(cut, fy).mul(two);
     const lowY = select(two.greaterThan(0.5), select(up.greaterThan(0.5), fy.sub(cut), fy), fy).mul(H), highY = select(two.greaterThan(0.5), select(up.greaterThan(0.5), float(1).sub(fy), cut.sub(fy)), float(1).sub(fy)).mul(H);
@@ -90,16 +91,19 @@ export function openSkins({ basic, light: { U, lit, fog, shadeOf }, lamp, place,
     const k = smoothstep(90, 25, dCam), own2 = max(kerb, cap), T = land(pics.cliff, mix(vec2(V.x, y.negate()).add(vec2(r, e2).mul(7)), V.mul(vec2(1, -1)), own2).div(2.3)), big = nz(vec2(V.x, y).div(13)), mid = nz(vec2(V.x, y).div(2.7).add(0.2));
     let c = mix(mix(vec3(0.34, 0.165, 0.10), vec3(0.50, 0.285, 0.185), r), vec3(0.58, 0.41, 0.295), smoothstep(0.72, 0.95, e2)); c = mix(c, mix(vec3(0.46, 0.31, 0.22), vec3(0.55, 0.40, 0.30), hash(slab.add(60))), cap);
     c = mix(c, mix(vec3(0.44, 0.375, 0.30), vec3(0.57, 0.50, 0.41), hash(floor(kerbX).add(40))), kerb); c = c.mul(ease(T.c, k.mul(0.45).add(0.4).mul(mix(float(1), float(0.55), own2)))).mul(mid.g.sub(0.5).mul(0.24).add(1));
+    // along the drive the kerb is cut from the fountain's own marble, and swept
+    const mq = P.xz.add(nz(P.xz.div(9.1)).rg.sub(0.5).mul(3.4)), vein = (t, w) => smoothstep(w, 0, abs(t.sub(0.5))), grey = vein(nz(mq.div(6.3)).b, 0.10).mul(0.55).add(vein(nz(mq.yx.div(2.1)).g, 0.05).mul(0.4)).clamp(0, 1);
+    c = mix(c, mix(vec3(0.70, 0.69, 0.665), vec3(0.42, 0.425, 0.44), grey).mul(hash(floor(kerbX).add(40)).mul(0.06).add(0.95)), keep);
     // the joints: lime and blown sand, mostly washed back; between two slabs hardly deeper than the stone. Under the slabs less light comes in
-    c = mix(mix(mix(vec3(0.42, 0.28, 0.19), vec3(0.24, 0.145, 0.10), smoothstep(0.35, 0.65, big.b)).mul(0.85), c.mul(0.66), cap), c, joint);
+    c = mix(mix(mix(vec3(0.42, 0.28, 0.19), vec3(0.24, 0.145, 0.10), smoothstep(0.35, 0.65, big.b)).mul(0.85), c.mul(0.66), max(cap, keep)), c, joint);
     c = c.mul(mix(float(1), smoothstep(-0.34, -0.19, V.y).mul(-0.42).add(1), float(1).sub(cap).mul(float(1).sub(kerb)).mul(smoothstep(0.7, 0.3, N.y))));
     // the dark crust that water leaves below the slabs in tongues, and dust and sand on whatever is flat and against the foot
     const tongue = nz(vec2(V.x.div(5.3), V.y.div(31))).g.mul(0.6).add(nz(vec2(V.x.div(1.7), V.y.div(11)).add(0.3)).b.mul(0.4)), crust = smoothstep(0.50, 0.86, tongue).mul(smoothstep(mid.r.mul(-3.6).sub(0.7), -0.2, V.y)).mul(float(1).sub(kerb)); c = c.mul(mix(vec3(1), vec3(0.52, 0.47, 0.47), crust.mul(0.85)));
-    const over = fract(mark.z).mul(10).sub(0.5), foot = smoothstep(0.16, 0.0, over.sub(mid.a.sub(0.35).mul(0.5)).add(T.c.g.sub(1).mul(0.08))).mul(is(KIND.wall)), dust = max(flatUp(N).mul(smoothstep(0.3, 0.75, mid.b.add(big.a.mul(0.3)))).mul(0.7), foot.mul(0.7));
+    const over = fract(mark.z).mul(10).sub(0.5), foot = smoothstep(0.16, 0.0, over.sub(mid.a.sub(0.35).mul(0.5)).add(T.c.g.sub(1).mul(0.08))).mul(is(KIND.wall)), dust = max(flatUp(N).mul(smoothstep(0.3, 0.75, mid.b.add(big.a.mul(0.3)))).mul(0.7), foot.mul(0.7)).mul(float(1).sub(keep));
     c = mix(c, vec3(0.57, 0.33, 0.20), dust.min(0.85));
     // each stone lies a little out of line and is worn round at its edges
-    const round = (d) => smoothstep(0.075, 0.0, d), near = float(1).sub(far).mul(float(1).sub(cap)).mul(float(1).sub(kerb)), slope = vec2(select(left.lessThan(right), round(left).negate(), round(right)), select(lowY.lessThan(highY), round(lowY).negate(), round(highY))).mul(0.42).add(vec2(r, e2).sub(0.5).mul(0.2)).mul(near).add(T.s.mul(k.mul(0.75)));
-    return shown(c, tipped(P, V, N, slope), P); });
+    const round = (d) => smoothstep(0.075, 0.0, d), near = float(1).sub(far).mul(float(1).sub(cap)).mul(float(1).sub(kerb)), slope = vec2(select(left.lessThan(right), round(left).negate(), round(right)), select(lowY.lessThan(highY), round(lowY).negate(), round(highY))).mul(0.42).add(vec2(r, e2).sub(0.5).mul(0.2)).mul(near).add(T.s.mul(k.mul(0.75)).mul(float(1).sub(keep)));
+    return shown(c, tipped(P, V, N, slope), P, vec3(...GLOW).mul(lampIn(K, y.sub(0.03))).mul(keep).mul(dusk)); });
 
   // ---- STEEL: old zinc gone dull, rust from its laps, its lower lip and its scratches, dust on what looks up. It mirrors a sky with no star or cloud in it
   make('steel', (P, N, V) => {

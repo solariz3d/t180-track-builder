@@ -4,7 +4,7 @@
 //   PLAN                                   where they lie, metres
 //   poolStone(shape, { land, half, far })  the fountain's walls and the long pools' into a shape. half: from the middle of the drive to the pool's water, its wall included
 //   poolWater(shape, { half, far })        their water. extra = [metres to where the nearest jet lands (along, across), how strong it is there, metres to the wall]
-//   footStone(shape, foot, { land, far }), footWater(shape, foot, { far })   the hub's own; foot = footOf(outer edge of the hub)
+//   footStone(shape, foot, { land, far, mid }), footWater(shape, foot, { far })   the hub's own; foot = footOf(outer edge of the hub)
 //   poolLook(light)                        the water: the sky and the loop in it, rings and foam where the jets land and where the loop's water comes in, lamps under it by night
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
@@ -17,7 +17,7 @@ const AT = frameOf().d;
 export const PLAN = {
   at: AT, r: DRIVE.fountain.r, wall: 1.1, step: 0.4, road: DRIVE.w / 2,
   arcs: { from: 24, in: 4.6, up: 10.8, first: 8.6, last: 22.4, n: 5 },              // on each side of the drive and of the loop: where a jet leaves, m from the middle of the drive; its speed inward and up; how far along the drive from the loop's middle the first and the last stand
-  long: { v0: 8.8, v1: 16.4, wall: 0.6, from: AT + 53.6, to: AT + 109, every: 10 },   // they end where the river's bank begins to fall and the bridge's first arch opens
+  long: { v0: 8.8, v1: 16.4, wall: 0.6, ledge: 1.4, from: AT + 53.6, to: AT + 109, every: 10 },   // ledge: how wide the wall beside the drive is: it begins at the kerb's back, so no strip of sand is left between, and the street lamps stand on it; they end where the river's bank begins to fall and the bridge's first arch opens
   foot: { r0: 61.5, r1: 66.5, wall: 0.5, gap: 11 * Math.PI / 180, n: 76 },
 };
 export const G = 9.81, landsAt = PLAN.arcs.from - PLAN.arcs.in * 2 * PLAN.arcs.up / G;
@@ -48,9 +48,9 @@ export function poolStone(S, { land = null, frame = frameOf(), half = DRIVE.foun
     wallAlong(S, turn(arc(at, R, a, Math.PI - a, N)), { wide: wall, top: LEVEL.wall, foot: footAt });
     if (!far) wallAlong(S, turn(arc(at, R + step, a + 0.012, Math.PI - a - 0.012, N)), { wide: step + 0.02, top: 0.5, foot: footAt, wet: 0.45, kind: KIND.black, ends: true });
     // the long pool: a wall round it
-    const { v0, v1, wall: w, from, to } = long, n = far ? 2 : 14, o = { wide: w, top: LEVEL.low, foot: footAt };
-    wallAlong(S, straight(from - w, to + w, s * (v0 - w), n, -s), o); wallAlong(S, straight(from - w, to + w, s * (v1 + w), n, s), o);
-    for (const [d, q] of [[from - w, -1], [to + w, 1]]) wallAlong(S, [[d, s * (v0 - w), q, 0], [d, s * (v0 + v1) / 2, q, 0], [d, s * (v1 + w), q, 0]], o);
+    const { v0, v1, wall: w, ledge, from, to } = long, n = far ? 2 : 14, o = { wide: w, top: LEVEL.low, foot: footAt };
+    wallAlong(S, straight(from - w, to + w, s * (v0 - ledge), n, -s), { ...o, wide: ledge }); wallAlong(S, straight(from - w, to + w, s * (v1 + w), n, s), o);
+    for (const [d, q] of [[from - w, -1], [to + w, 1]]) wallAlong(S, [[d, s * (v0 - ledge), q, 0], [d, s * (v0 + v1) / 2, q, 0], [d, s * (v1 + w), q, 0]], o);
   }
   return S;
 }
@@ -60,21 +60,21 @@ export function poolWater(S, { half = DRIVE.fountain.half, far = false } = {}) {
   const { at, r, long } = PLAN, R = r + 0.02, y = LEVEL.water, end = Math.sqrt(R * R - half * half) - 0.01, D = arcsAlong();
   for (const s of [-1, 1]) {
     const cuts = [-end, ...D.slice(1).map((d, i) => (D[i] + d) / 2), end];
-    D.forEach((d, i) => { const a = cuts[i], b = cuts[i + 1]; sheet(S, far ? 1 : 4, far ? 1 : 10, (q, j) => { const x = a + (b - a) * q / (far ? 1 : 4), o = Math.sqrt(Math.max(0, R * R - x * x)), v = half + (o - half) * j / (far ? 1 : 10); return flat([at + x, y, s * v], x - d, v - landsAt, 1, Math.min(v - half, o - v)); }); });
-    for (const c of longCells()) sheet(S, far ? 1 : 2, far ? 1 : 4, (q, j) => { const x = c.a + (c.b - c.a) * q / (far ? 1 : 2), v = long.v0 + (long.v1 - long.v0) * j / (far ? 1 : 4); return flat([x, y, s * v], x - c.d, v - (long.v0 + long.v1) / 2, c.tall ? 1.4 : 1, Math.min(v - long.v0, long.v1 - v)); });
+    D.forEach((d, i) => { const a = cuts[i], b = cuts[i + 1]; sheet(S, far ? 1 : 4, far ? 1 : 10, (q, j) => { const x = a + (b - a) * q / (far ? 1 : 4), o = Math.sqrt(Math.max(0, R * R - x * x)), v = half + (o - half) * j / (far ? 1 : 10); return flat([at + x, y, s * v], x - d, v - landsAt, 1, far ? 1 : Math.min(v - half, o - v)); }); });   // far, every point lies on the edge, and all of the water would be drawn as edge
+    for (const c of longCells()) sheet(S, far ? 1 : 2, far ? 1 : 4, (q, j) => { const x = c.a + (c.b - c.a) * q / (far ? 1 : 2), v = long.v0 + (long.v1 - long.v0) * j / (far ? 1 : 4); return flat([x, y, s * v], x - c.d, v - (long.v0 + long.v1) / 2, c.tall ? 1.4 : 1, far ? 1 : Math.min(v - long.v0, long.v1 - v)); });
   }
   return S;
 }
 
-export function footStone(S, foot, { land = null, frame = frameOf(), far = false } = {}) {
-  const at = (d, v) => { if (!land) return LEVEL.foot; const [x, , z] = frame.place([d, 0, v]); return Math.min(LEVEL.foot, land.at(x, z) - 0.3); }, { r0, r1, wall, gap } = foot, n = far ? 48 : 152, o = { wide: wall, top: 0.55, foot: at };
+export function footStone(S, foot, { land = null, frame = frameOf(), far = false, mid = false } = {}) {   // mid: at most 27 mm inside the true circle; more steps round a larger hub, never more than the full shape has
+  const at = (d, v) => { if (!land) return LEVEL.foot; const [x, , z] = frame.place([d, 0, v]); return Math.min(LEVEL.foot, land.at(x, z) - 0.3); }, { r0, r1, wall, gap } = foot, n = far ? 48 : mid ? Math.min(152, Math.round(104 * r1 / PLAN.foot.r1)) : 152, o = { wide: wall, top: 0.55, foot: at };
   wallAlong(S, arc(0, r1 + wall, gap, 2 * Math.PI - gap, n), o); wallAlong(S, arc(0, r0 - wall, gap, 2 * Math.PI - gap, n, -1), o);
   for (const s of [-1, 1]) { const a = s * gap, c = Math.cos(a), q = Math.sin(a), out = [q * s, -c * s], line = [r0 - wall, (r0 + r1) / 2, r1 + wall].map((r) => [r * c + out[0] * wall, r * q + out[1] * wall, ...out]); wallAlong(S, line, { ...o, ends: true }); }
   return S;
 }
 export function footWater(S, foot, { far = false } = {}) {
   const { r0, r1, gap, n } = foot, mid = (r0 + r1) / 2, w = (2 * Math.PI - 2 * gap) / n, k = far ? 2 : 1;   // far: two jets' water in one piece
-  for (let i = 0; i < n; i += k) { const last = Math.min(n, i + k), a = gap + i * w, b = gap + last * w, m = gap + (i + 0.5) * w; sheet(S, 1, far ? 1 : 2, (q, j) => { const t = q ? b : a, r = r0 + (r1 - r0) * j / (far ? 1 : 2); return flat([r * Math.cos(t), LEVEL.water, r * Math.sin(t)], (t - m) * mid, r - mid, 0.8, Math.min(r - r0, r1 - r)); }); }
+  for (let i = 0; i < n; i += k) { const last = Math.min(n, i + k), a = gap + i * w, b = gap + last * w, m = gap + (i + 0.5) * w; sheet(S, 1, far ? 1 : 2, (q, j) => { const t = q ? b : a, r = r0 + (r1 - r0) * j / (far ? 1 : 2); return flat([r * Math.cos(t), LEVEL.water, r * Math.sin(t)], (t - m) * mid, r - mid, 0.8, far ? 1 : Math.min(r - r0, r1 - r)); }); }
   return S;
 }
 
@@ -87,9 +87,9 @@ export function poolLook(light) {
     const o = local(P), inner = Math.sqrt(RING.r ** 2 - (RING.up - LEVEL.water) ** 2), off = abs(abs(o.z).sub(inner - 0.3)), run = noise(vec3(q.mul(0.9), t.mul(0.8))).mul(0.6).add(noise(vec3(q.mul(3.1), t.mul(1.6))).mul(0.4)), rush = smoothstep(RING.half + 1.6, RING.half - 0.6, abs(o.x).add(run.mul(1.4))).mul(exp(off.mul(-0.55))), foam = max(boil.mul(0.75), smoothstep(0.34, 0.75, rush.add(run.mul(0.30)))).clamp(0, 1);
     const slow = vec2(noise(vec3(q.mul(0.8), t.mul(0.5))), noise(vec3(q.mul(0.8).add(37), t.mul(0.5)))), quick = vec2(noise(vec3(q.mul(3.4), t.mul(1.2))), noise(vec3(q.mul(3.4).add(19), t.mul(1.2)))), out = E.xy.div(r.max(0.05));
     const tilt = slow.mul(0.045).add(quick.mul(near).mul(0.035)).add(out.mul(beat).mul(0.13)).add(quick.mul(rush).mul(0.16)).div(float(1).add(d.mul(0.004))), N = normalize(vec3(tilt.x, 1, tilt.y)), sh0 = light.shadeOf(P), sh = vec2(sh0.x.mul(ringShade(light, P)), sh0.y).toVar();
-    const R0 = reflect(v, N), R = normalize(vec3(R0.x, R0.y.abs().add(0.01), R0.z)), ring = ringSeen(light, P, R), sun = vec3(light.U.sunCol).mul(light.U.oSun), sky = light.skyOf(R).mul(sh.y).add(sun.mul(pow(dot(R, vec3(light.U.toSun)).max(0), float(380))).mul(5).mul(sh.x)), mirror = mix(sky, ring.xyz, ring.w), face = pow(float(1).sub(dot(v.negate(), N).max(0)), float(5)).mul(0.98).add(0.02);
+    const R0 = reflect(v, N), R = normalize(vec3(R0.x, R0.y.abs().add(0.01), R0.z)), ring = ringSeen(light, P, R), sun = vec3(light.U.sunCol).mul(light.U.oSun), sky = light.skyOf(R).mul(sh.y).add(sun.mul(pow(dot(R, vec3(light.U.toSun)).max(0), float(380))).mul(5).mul(sh.x)), mirror = mix(sky, ring.xyz, ring.w), face = pow(float(1).sub(dot(v.negate(), N).max(0)), float(5)).mul(0.72).add(0.02);
     // the pale floor through a metre of water, the light on it drawn into threads by the ripples
-    const net = pow(float(1).sub(abs(noise(vec3(q.mul(1.15).add(slow.mul(0.9)), t.mul(0.45))))), float(9)).mul(near), floor = vec3(0.055, 0.165, 0.165).mul(net.mul(sh.x).mul(0.9).add(0.8)), deep = light.lit(floor, vec3(0, 1, 0), P, sh);
+    const net = pow(float(1).sub(abs(noise(vec3(q.mul(1.15).add(slow.mul(0.9)), t.mul(0.45))))), float(9)).mul(near), floor = vec3(0.030, 0.185, 0.200).mul(net.mul(sh.x).mul(0.9).add(0.8)), deep = light.lit(floor, vec3(0, 1, 0), P, sh);
     // lamps under the water after dark: one by each jet, and the loop's four broad ones
     const night = smoothstep(0.35, 1, light.U.night), lamp = exp(r.mul(-0.55)).mul(E.z).mul(0.85).add(smoothstep(15, 2, length(vec2(abs(o.x).sub(13), abs(o.z).sub(17)))).mul(0.35)), glow = vec3(1.0, 0.80, 0.52).mul(lamp).mul(net.mul(0.8).add(quick.x.mul(0.35)).add(0.75).max(0)).mul(night).mul(0.62);
     const white = light.lit(vec3(0.74, 0.79, 0.80), normalize(vec3(quick.x.mul(0.5), 1, quick.y.mul(0.5))), P, sh).add(vec3(0.9, 0.76, 0.55).mul(night).mul(0.24)), edge = smoothstep(0.10, 0.02, E.w).mul(0.35);

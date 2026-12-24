@@ -7,6 +7,9 @@
 //                                     tone }], tone its number in its square (list.js), so a palm keeps the fullness it has near to
 //   ownOf(n)                          those two numbers, as the leaves' shader works them out from n
 import { rng } from '../aqueduct/mesh.js';
+//   farPalm(), farOlive()             the same two for a joined list whose copies bring their own two numbers (the drive's beds), each a Leaves. One palm for all: it has every frond,
+//                                     and uv.y the order they are lost in, as the near one has (plants.js), so the shader makes each as full as its numbers say. Both wear the
+//                                     palms' material, so what is never lost, wood and the olive's leaves, has 0 there
 import { Leaves } from './leaves.js';
 
 const ACROSS = 5;
@@ -41,14 +44,31 @@ function fruitTree() { const g = new Leaves(), R = rng(23), J = rng(41), C = CRO
     g.ix.push(...[0, 1, 2].map((q) => { const b = turn + q * 2.094, p = at.map((v, k) => v + (side[k] * Math.cos(b) + up[k] * Math.sin(b)) * C.size * (0.8 + 0.4 * R())); return g.at(p, lit(p), [-0.75, 0], c, open(p)); })); }
   return g; }
 
-// a palm as full as its own numbers say: the leaves' shader drops a near one's fronds by the same two (leaves.js, crown)
-function palmTree([x, y]) { const g = new Leaves(), R = rng(5), hub = [0.35, 6.7, 0.02], lit = (p) => unit(p.map((v, k) => v - hub[k])), open = (p) => Math.max(0.3, Math.min(1, 0.62 + 0.30 * (p[1] - 7.4)));
+export function farOlive() { const g = fruitTree(); for (let i = 1; i < g.u.length; i += 2) g.u[i] = 0; return g; }
+
+// a palm's stem, and how its fronds are laid on it: two triangles each. c: a frond's colour, or its colour at 0..1 along it. order: when the leaves' shader loses it
+const GREENS = 11, DEADS = 4;
+function barePalm() { const g = new Leaves(), R = rng(5), hub = [0.35, 6.7, 0.02], lit = (p) => unit(p.map((v, k) => v - hub[k])), open = (p) => Math.max(0.3, Math.min(1, 0.62 + 0.30 * (p[1] - 7.4)));
   g.stem([[0, -0.15, 0, 0.29], [0.35, 7.6, 0.02, 0.19]], [0.19, 0.145, 0.10], 3, 0.7);
-  const frond = (a, e0, bend, L, foot, half, c) => { const p = [[...foot]]; for (let k = 0; k < 6; k++) { const e = e0 - bend * Math.pow((k + 0.5) / 6, 1.3); p.push([p[k][0] + Math.cos(e) * Math.cos(a) * L / 6, p[k][1] + Math.sin(e) * L / 6, p[k][2] + Math.cos(e) * Math.sin(a) * L / 6]); }
-    const s = [-Math.sin(a) * half, 0, Math.cos(a) * half], o = [p[0], p[3].map((v, k) => v - s[k]), p[3].map((v, k) => v + s[k]), p[6]].map((q) => g.at(q, lit(q), [-0.75, 0], c, open(q) * 0.85)); g.ix.push(o[0], o[1], o[2], o[1], o[3], o[2]); };
-  const green = Math.round(11 * (0.54 + 0.46 * x)), dead = Math.round(4 * y);
-  for (let i = 0; i < green; i++) { const t = (i + 0.5) / green, a = i * GOLD, k = 0.9 + 0.2 * R(); frond(a, 1.42 - 1.55 * Math.pow(t, 0.8), 0.62 + 0.55 * t, 2.7 + 1.25 * Math.min(1, t * 2.4), [0.35, 7.85 - 0.5 * t, 0.02], 0.27, (t < 0.7 ? [0.102, 0.118, 0.067] : [0.150, 0.138, 0.076]).map((v) => v * k)); }
-  for (let i = 0; i < dead; i++) frond(i * GOLD + 1, -0.7, 0.95, 2.1, [0.35, 7.2, 0.02], 0.2, [0.19, 0.135, 0.083]);
+  const frond = (a, e0, bend, L, foot, half, c, order) => { const p = [[...foot]]; for (let k = 0; k < 6; k++) { const e = e0 - bend * Math.pow((k + 0.5) / 6, 1.3); p.push([p[k][0] + Math.cos(e) * Math.cos(a) * L / 6, p[k][1] + Math.sin(e) * L / 6, p[k][2] + Math.cos(e) * Math.sin(a) * L / 6]); }
+    const s = [-Math.sin(a) * half, 0, Math.cos(a) * half], o = [p[0], p[3].map((v, k) => v - s[k]), p[3].map((v, k) => v + s[k]), p[6]].map((q, k) => g.at(q, lit(q), [-0.75, order], typeof c === 'function' ? c([0, 0.5, 0.5, 1][k]) : c, open(q) * 0.85)); g.ix.push(o[0], o[1], o[2], o[1], o[3], o[2]); };
+  const green = (i, t, c, order = 0) => frond(i * GOLD, 1.42 - 1.55 * Math.pow(t, 0.8), 0.62 + 0.55 * t, 2.7 + 1.25 * Math.min(1, t * 2.4), [0.35, 7.85 - 0.5 * t, 0.02], 0.27, c, order);
+  const dead = (i, order = 0) => frond(i * GOLD + 1, -0.7, 0.95, 2.1, [0.35, 7.2, 0.02], 0.2, [0.19, 0.135, 0.083], order);
+  return { g, R, green, dead }; }
+
+// a palm as full as its own numbers say: the leaves' shader drops a near one's fronds by the same two (leaves.js, crown)
+function palmTree([x, y]) { const { g, R, green, dead } = barePalm(), n = Math.round(GREENS * (0.54 + 0.46 * x)), m = Math.round(DEADS * y);
+  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, k = 0.9 + 0.2 * R(); green(i, t, (t < 0.7 ? [0.102, 0.118, 0.067] : [0.150, 0.138, 0.076]).map((v) => v * k)); }
+  for (let i = 0; i < m; i++) dead(i);
+  return g; }
+
+// the near palm's own hues by a frond's age t and the way s along it, and its own order (plants.js). A third of the green fronds never go, a third go oldest first, a third by
+// chance: with so few of these that chance is said here, evenly spread. 1.04: a near leaflet is lighter toward its tip
+const YOUNG = [0.118, 0.136, 0.072], GREEN = [0.098, 0.112, 0.066], OLD = [0.205, 0.165, 0.085], DEAD = [0.215, 0.150, 0.092], CHANCE = [5 / 6, 1 / 6, 1 / 2], mixed = (p, q, t) => p.map((v, k) => v + (q[k] - v) * t);
+export function farPalm() { const { g, R, green, dead } = barePalm(); for (let i = 0; i < g.u.length; i += 2) { g.u[i] = -1; g.u[i + 1] = 0; }
+  for (let i = 0; i < GREENS; i++) { const t = (i + 0.5) / GREENS, k = 1.04 * (0.88 + 0.24 * R()), c = t < 0.3 ? mixed(YOUNG, GREEN, t / 0.3) : mixed(GREEN, OLD, Math.pow((t - 0.3) / 0.7, 2.2));
+    green(i, t, (s) => mixed(c, DEAD, Math.max(0, t - 0.55) * 1.5 * s * s).map((v) => v * k), i % 3 === 0 ? 0 : 0.35 + 0.65 * (i % 3 === 1 ? t : CHANCE[(i - 2) / 3])); }
+  for (let i = 0; i < DEADS; i++) dead(i, 1.01 + 0.98 * (i + 0.5) / DEADS);
   return g; }
 
 export function farTrees(THREE, { palms, fruit }) {

@@ -21,6 +21,22 @@ All notable changes to this project are recorded here. The format follows
   rigs parked for the night. `app/home/world/areas/stops/motel_more.js`, `west_more.js`.
 - **HALO has something to drive out for.** The station stood alone on a bare court. A car wash of ten glowing rings now leads from the pumps to the way out, a ring of light
   in the floor marks a place to stop for a picture, and a round drive-in counter with stalls stands on the other side. `app/home/world/areas/stops/east_more.js`.
+- **The west climb looks cut through rock.** One strip of sand, one wall and one rail ran beside it from end to end, so the road looked outlined. Broken rock now comes down to the
+  tar, near round a nose and far in a bay where stones have come to rest; a wall stands only in the gullies, its top following the ground; at the drop short rails take turns with
+  rock left standing and rows of blocks. The place to stop at the top has a low stone wall at the drop and a few big blocks. A road asks for it with `rough: true` in
+  `network.js`; the roads round the hub are as they were. `app/home/world/roadside/rough.js`, `broken.js`.
+- **The canyon is closed, and its south is wide enough for a race circuit.** The rock ended there in one sheer cut, and a car could drive out into the empty desert in the south, the
+  west and the north. It now runs on round a wide floor and rises in steps, a low bank, a shelf of rolling ground with three easy ways up and a great wall; the river leaves through a
+  low mouth under the rock. In the north the closing wall is low, so the far city still shows over it. The rock stands further off the solar tower's mirrors and the
+  river runs further out, so a road fits between them with the mirrors in sight all the way. A new canyon leads from the airfield's south
+  end to that floor and folds back on itself twice on the way, as a river does in rock.
+- The shelf under the great south wall is hill country now, made for a race circuit: long backs from the cliff to the lip, side valleys between them,
+  knolls of bare rock inside the bends, and a cutting 28 m deep where the road drops to the floor. A flat shelf would have made a flat lap.
+- A riveted steel arch bridge over that cutting (`areas/circuit_bridge`): the circuit crosses itself there, 27 m above its own way down.
+- The race circuit has its ground from the first metre to the last, made to one line (`outside/circuit_line.js`): a low hill under a slow, twisting part, earth
+  banked up outside the corners that lean, and level ground for the pits. The hairpins are one round bend each; laid as two corners they went straight in the middle.
+- The race circuit is a race track: 12.4 km of smooth dark tar in one strip, over its own bridge as well, with white edges, the black line the cars have driven, streaks where they
+  brake, and red and cream kerbs. It is no row of the road network, so no lamps, posts or old cracks come with it. The land is 15.4 km across instead of 12.8. `tools/land/south.cjs`, `tools/hub-land.cjs`, `app/home/world/outside/rivergate.js`.
 - **A bridge throws a shadow,** on the ground and the water by it and through its arches, and it is dim under its deck. Bridges stood on the river as if pasted there: the
   land's own shadow is kept on a 10 m grid, too coarse for one. `app/home/world/roadside/bridgeshade.js`.
 - **The street lamps' light on the ground is worked out by distance and angle.** It stopped at a level line across the rock, and showed a straight edge half way between two
@@ -317,6 +333,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **No more white slits in the cliffs.** Where a border between two pieces of the land ran down a cliff and the two were drawn at different detail, the sky showed through between
+  them. What hides that gap now hangs as deep as the cliff does. `app/home/world/outside/land.js`.
 - **No dark patches in the night sky.** The Milky Way's picture had black holes with hard edges where its stars had been taken out; they now hold the faint light round them. `tools/hub-stars.cjs`, `app/home/world/assets/sky/`.
 
 - **The lake behind the dam ends at its own shore.** Its sheet ran on past the shore and came out as water in dry canyons behind the walls. It is now cut to the shore of the land as it is, dam and all, and must be cut

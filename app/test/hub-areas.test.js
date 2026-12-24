@@ -1,4 +1,4 @@
-// hub-areas.test.js: node --test app/test/hub-areas.test.js. The plan of the map (app/home/world/areas/plan.js, links.js), the ground cut to it (land.bin) and the
+// hub-areas.test.js: node --test app/test/hub-areas.test.js. The plan of the map (app/home/world/areas/plan.js, links.js), the ground cut to it (the baked land) and the
 // loader that brings the areas in (areas/index.js). How any of it looks is seen in stills.
 'use strict';
 const test = require('node:test');
@@ -86,7 +86,7 @@ const place = { x: 0, y: 0, z: 0, heading: 90, swap: 100, footprint: { r: 10 } }
 const start = (mods, extra = {}) => { const parent = new Obj(), compiled = []; const h = I.loadAreas({ ctx: { THREE: { Vector3: V3 }, sun: () => ({}), breathe: async () => {}, others: {} }, parent, compile: async (o) => { compiled.push(o); }, order: Object.keys(mods), plan: Object.fromEntries(Object.keys(mods).map((n) => [n, place])), modules: Object.fromEntries(Object.entries(mods).map(([n, b]) => [n, async () => ({ build: b })])), ...extra }); return { h, parent, compiled, cam: (x) => ({ matrixWorld: { eye: x } }) }; };
 
 test('the power lines come in by themselves beside the nine, and either stands without the plant or the plant without them', async (t) => {
-  t.mock.method(console, 'error', () => {}); assert.deepEqual([...I.ORDER].sort(), [...P.NAMES, 'lines'].sort()); assert.ok(!P.NAMES.includes('lines') && !A.lines); const b = P.BESIDE.lines; assert.deepEqual([b.x, b.y, b.z, P.yawOf(b)], [0, 0, 0, 0], 'it stands in the world\'s own metres');
+  t.mock.method(console, 'error', () => {}); assert.deepEqual([...I.ORDER].sort(), [...P.NAMES, ...Object.keys(P.BESIDE)].sort()); assert.ok(!P.NAMES.includes('lines') && !A.lines); const b = P.BESIDE.lines; assert.deepEqual([b.x, b.y, b.z, P.yawOf(b)], [0, 0, 0, 0], 'it stands in the world\'s own metres');
   const good = async () => ({ group: new Obj() }), bad = async () => { throw new Error('no'); }, only = (l, n) => ({ order: I.ORDER.filter((x) => x === 'lines' || x === 'nuclear'), plan: undefined, modules: { lines: async () => ({ build: l }), nuclear: async () => ({ build: n }) } });
   for (const [l, n, want] of [[good, bad, 'lines'], [bad, good, 'nuclear']]) { const { h } = start({}, only(l, n)); await h.done; assert.deepEqual(Object.keys(h.areas), [want]); }
 });
