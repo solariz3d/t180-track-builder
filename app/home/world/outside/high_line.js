@@ -12,8 +12,8 @@
 //                        slope: m down for each metre away. behind: m its level top runs back from the edge into the rock (left out: 30)
 //   MEETS                { name: [x, z, y] }: where two of these roads meet, one place and one height for both
 export const MEETS = {
-  saddle: [-3984, 2657, 240],     // the north rim, in the ridge between two canyons
-  spurTop: [-3712, 2664, 217],    // the spur road comes on to the north rim
+  saddle: [-3984, 2657, 237],     // the north rim, in the ridge between two canyons
+  spurTop: [-3712, 2664, 214],    // the spur road comes on to the north rim
   mesa: [-3030, 3824, 400],       // the north descent leaves the north rim
   spurFoot: [-3353, 2865, 5.5],   // the side canyon's floor, where the way in ends and the spur road begins
 };
