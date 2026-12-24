@@ -5,12 +5,18 @@
 //   build(ctx, place, kit)              what the areas' loader calls (../index.js)
 //   buildLines({ ctx, kit, before })  ->  { group, dispose, stats }     group in the WORLD's metres
 //   before  { line's name: [{ x, y, z, yaw, turn }] }: pylons that stand before a line's first one, strung to it
-import { LINES, SUBSTATION } from '../links.js';
+import { LINES, SUBSTATION, TOWN_YARD } from '../links.js';
 import { AREAS, polar, toWorld } from '../plan.js';
 import { YARD_LINE } from '../nuclear/layout.js';
 import { LIVE, EARTH, hooks, wires } from './wires.js';
 import { finding, seatY } from './route.js';
+import { RUNS } from './poles_laid.js';
+import { standing, shapes, WIRES } from './poles.js';
+import { ROOFYARD } from '../dam/shape.js';
+import { Works } from '../stops/parts.js';
+import { geo, partOf } from '../../kit/index.js';
 import { pace } from '../aqueduct/mesh.js';
+import { mergeGeometries } from '../../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 
 export const CORNER = 14;     // deg: a line that turns more than this at a pylon pulls it over, so the stouter kind stands there
 const STRING = 3.5;           // m: a bend pylon's string, laid along the wire
@@ -29,6 +35,9 @@ export function yardPlaces() {
   for (const [x, z, yaw] of [[-58, 34, Math.PI], [0, 36, Math.PI], [58, 34, Math.PI], [-58, -34, 0], [20, -34, 0]]) out.lamp.push({ x, z, yaw });
   return out;
 }
+// the small yard by the town, own frame: the dam's line comes in over the frame at the front, one transformer brings it down, and two rows of wooden poles leave at the back
+export const TOWN_PLACES = { gantry: [{ x: 0, z: 13, yaw: 0 }], breaker: [{ x: 0, z: 5, yaw: 0 }], transformer: [{ x: 0, z: -7, yaw: Math.PI }], lamp: [{ x: -17, z: 15, yaw: Math.PI }, { x: 17, z: -14, yaw: 0 }], fence: boxFence(42, 38) };
+
 // a yard's fence round w x d, open 10 m at the front's left
 export function boxFence(w, d) { const out = [], side = (ax, az, bx, bz, skip) => { const L = Math.hypot(bx - ax, bz - az), n = Math.round(L / 12), yaw = Math.atan2(-(bz - az), bx - ax); for (let i = 0; i < n; i++) if (i !== skip) out.push({ x: ax + (bx - ax) * (i + 0.5) / n, z: az + (bz - az) * (i + 0.5) / n, yaw }); };
   side(-w / 2, d / 2, w / 2, d / 2, 0); side(w / 2, d / 2, w / 2, -d / 2); side(w / 2, -d / 2, -w / 2, -d / 2); side(-w / 2, -d / 2, -w / 2, d / 2); return out; }
@@ -124,6 +133,21 @@ export async function buildLines({ ctx, kit, before = {} }) {
   const level = (x, z) => { const y = land.at(x, z); return y > S.y + 1.3 || y < S.y - 1.5 ? S.y - 4 : y; };
   await rest(); group.add(kit.apron('gravel', { x: S.x, z: S.z, r: 88, heightAt: level, cell: 2.5, dust: 0.1, colour: [0.36, 0.285, 0.225] }), sh.ground(level, kit.light, { step: 2.5 }), sh.pools(level, kit.light, { step: 2.5 }));
 
+  // ---- from the dam's roof to the town: the leads on the roof, the town's yard, and the wooden poles ----
+  await rest(); const own = all.find((l) => l.name === 'dam to town'), D = AREAS.dam, onRoof = (x, y, z) => { const [a, b] = toWorld(D, x, z); return [a, D.y + ROOFYARD.y + y, b]; }, R = ROOFYARD, frame = (x, z) => GANTRY.map(([a, y]) => onRoof(x + a, y, z)), join = (a, b, d = 0.06, sag = 0.02) => { const far = (p, q) => Math.hypot(p[0] - q[0], p[2] - q[2]), turned = far(a[0], b[0]) + far(a[2], b[2]) > far(a[0], b[2]) + far(a[2], b[0]); a.forEach((p, k) => spans.push({ a: p, b: b[turned ? 2 - k : k], d, sag })); };
+  for (const x of R.bays) join(frame(x, R.back), [-1.6, 0, 1.6].map((a) => onRoof(x + a, 6.8, R.tx)), 0.05, 0.03);
+  { const row = [R.out, ...R.bays].sort((a, b) => a - b); for (let i = 1; i < row.length; i++) join([-0.9, 0, 0.9].map((o) => onRoof(row[i - 1] + 9, 11.5, R.back + o)), [-0.9, 0, 0.9].map((o) => onRoof(row[i] - 9, 11.5, R.back + o)), 0.08, 0.01); for (const x of row) for (const [k, o] of [-0.9, 0, 0.9].entries()) spans.push({ a: onRoof(x - 9, 11.5, R.back + o), b: onRoof(x + 9, 11.5, R.back + o), d: 0.08, sag: 0.004 * (k + 1) }); }
+  join(frame(R.out, R.back), frame(R.out, R.front)); join(frame(R.out, R.front), hooks(own.spots[0], LIVE, -STRING), 0.07, 0.03);
+  const T = TOWN_YARD, th = Math.PI / 2 - T.heading * Math.PI / 180, spot = (x, z) => toWorld(T, x, z), tY = Math.min(...[[-20, -18], [20, -18], [20, 18], [-20, 18], [0, 0]].map(([x, z]) => land.at(...spot(x, z)))), tAt = (x, y, z) => { const [a, b] = spot(x, z); return [a, y + land.at(a, b), b]; }, seatT = (l) => l.map((p) => { const [a, b] = spot(p.x, p.z); return { x: a, y: land.at(a, b), z: b, yaw: th + (p.yaw || 0) }; });
+  const tS = kit.shadow({ center: [T.x, tY, T.z], radius: 40, size: 1024, lamps: TOWN_PLACES.lamp.map((l) => ({ at: tAt(l.x, 8.6, l.z + (l.z > 0 ? -2 : 2)), power: 4, reach: 28 })) });
+  for (const n in TOWN_PLACES) { await rest(); group.add(dress(kit.many(Y[n], seatT(TOWN_PLACES[n]), { far: Y[`${n}_far`], farAt: n === 'fence' ? 130 : 260, tile: 200, shadow: tS, wear: WEAR }))); }
+  const tFrame = GANTRY.map(([x, y]) => tAt(x, y, 13)); join(hooks(own.spots[own.spots.length - 1], LIVE, STRING), tFrame); join(tFrame, [-3.2, 0, 3.2].map((x) => tAt(x, 5.6, 6)), 0.05, 0.02); join([-3.2, 0, 3.2].map((x) => tAt(x, 5.6, 4)), [-1.6, 0, 1.6].map((x) => tAt(x, 6.8, -7)), 0.05, 0.02);
+  const { poles, spans: small } = standing(RUNS, land); spans.push(...small); for (const [n, side] of [['to the west station', 1], ['to the motel', -1]]) { const [p, q] = RUNS[n], yaw = Math.atan2(q[0] - p[0], q[1] - p[1]); join([0, 0.7, 1.4].map((a) => tAt(side * (1.5 + a), 4.6, -9.5)), hooks({ x: p[0], y: land.at(...p), z: p[1], yaw }, WIRES), 0.03, 0.02); }
+  // the station by the town road hangs on the big substation, off its back
+  { const [p, q] = RUNS['to the town station'], yaw = Math.atan2(q[0] - p[0], q[1] - p[1]); join([[-52, 11.5, 30], [-42, 11.5, 30], [-34, 11.5, 30]].map(W), hooks({ x: p[0], y: land.at(...p), z: p[1], yaw }, WIRES), 0.03, 0.02); }
+  await rest(); { const sets = shapes(Works), part = (n) => partOf(n, sets[n].map(([surface, list]) => { const g = mergeGeometries(list.map((v) => v)); geo(g, { box: true }); owned.push(g); return { surface, geometry: g }; })), wood = { timber: { tint: [0.72, 0.62, 0.52], wear: 0.1 } }; for (const n in poles) { await rest(); if (poles[n].length) group.add(kit.many(part(n), poles[n], { far: part(`${n}_far`), farAt: 150, tile: 500, wear: { ...WEAR, ...wood } })); } }
+  await rest(); group.add(kit.apron('gravel', { x: T.x, z: T.z, r: 29, heightAt: (x, z) => land.at(x, z), cell: 2, dust: 0.1, colour: [0.36, 0.285, 0.225] }), tS.ground((x, z) => land.at(x, z), kit.light, { step: 2 }), tS.pools((x, z) => land.at(x, z), kit.light, { step: 2 }));
+
   // the hub's vents, a little off its side of the line's end, and the small house where the cable goes under
   { const [vx, vz] = polar(-50, 172), [hx, hz] = polar(-39.5, 158), y = land.at(vx, vz), v = kit.shadow({ center: [vx, y, vz], radius: 62, size: 1024 });
     group.add(dress(kit.one(Y.vents, { at: [vx, y, vz], yaw: 0.9, far: Y.vents_far, farAt: 260, shadow: v, wear: WEAR })), dress(kit.one(Y.house, { at: [hx, land.at(hx, hz), hz], yaw: 0.9, far: Y.house_far, farAt: 260, shadow: v, wear: WEAR })), v.ground(heightAt, kit.light, { step: 2.5, feet: [{ x: vx, z: vz, r: 7 }] })); }
@@ -131,5 +155,5 @@ export async function buildLines({ ctx, kit, before = {} }) {
   // red lamps on every other pylon, at the tips of its horns, one draw
   { const at = lamps.flatMap((q) => hooks(q, TIPS)), g = new THREE.IcosahedronGeometry(0.4, 1), im = new THREE.InstancedMesh(g, red, at.length), M = new THREE.Matrix4(); at.forEach(([x, y, z], i) => im.setMatrixAt(i, M.makeTranslation(x, y + 0.35, z))); im.name = 'pylon-lamps'; im.userData.noShadow = true; im.computeBoundingSphere(); group.add(im); owned.push(g); }
   const w = wires({ ...ctx, spans }); group.add(w.group); owned.push(w);
-  return { group, dispose() { owned.forEach((o) => o.dispose()); }, stats: { pylons: light1.length + stout.length, spans: spans.length } };
+  return { group, dispose() { owned.forEach((o) => o.dispose()); }, stats: { pylons: light1.length + stout.length, poles: Object.values(poles).flat().length, spans: spans.length } };
 }
