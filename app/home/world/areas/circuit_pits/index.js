@@ -32,14 +32,14 @@ export async function build(ctx, place, kit) {
 
   const near = async () => {
     const g = new THREE.Group(), S = kit.shadow({ center: world(L.SHADE.x, L.SHADE.y, L.SHADE.z), radius: L.SHADE.radius, size: 2048, lamps: LAMPS.map(({ at, ...l }) => ({ at: world(...at), ...l })) });
-    const w = new Works(), copies = [], lives = [];
+    const w = new Works(), copies = [], lives = []; S.hold = true;   // till it stands (kit/index.js ready)
     for (const p of parts) { const made = await p.near(ctx.breathe); join(w, made.w); copies.push(...(made.copies || [])); if (p.live) lives.push(p.live); await ctx.breathe(); }
     const once = dress(w, kit, S, { name: 'circuit' }); own.push(...once.own); g.add(once.group); stats.near = w.tris; await ctx.breathe();
     for (const c of copies) { if (!c.places.length) continue; const d = dress(c.w, kit, S, { name: `circuit-${c.name}`, places: c.places, lists: c.lists || 1, cast: c.cast ?? !THIN.test(c.name) }); own.push(...d.own); g.add(d.group); stats.near += c.w.tris * c.places.length; await ctx.breathe(); }
     for (const live of lives) { const l = await live(kit, S); g.add(l.group); own.push(...(l.own || [])); if (l.tick) moves.push(l.tick); await ctx.breathe(); }
     // the track itself, the same tar as everywhere on the lap, but in this place's shadow and under its lamps. It is made in the world's metres
     const { pieces } = await laid(), tar = tarOf(kit, S), lap = new THREE.Group(); lap.name = 'world-metres'; lap.matrixAutoUpdate = false; lap.matrix.copy(group.matrixWorld).invert(); own.push(tar); for (const p of pieces) if (p.pits) { const m = meshOf(p, tar); own.push(m.geometry); lap.add(m); } g.add(lap);
-    g.visible = false; group.add(g); await kit.ready(); return g; };
+    g.visible = false; group.add(g); S.hold = false; await kit.ready(); return g; };
 
   const A = L.PAD;   // the pad and the bank round it: the desert keeps its bushes and stones off them
   return { group, far: away.group, near, swap: L.SWAP, footprints: [{ x: (A.x0 + A.x1) / 2, z: (A.z0 + A.z1) / 2, w: A.x1 - A.x0 + 110, d: A.z1 - A.z0 + 110 }],

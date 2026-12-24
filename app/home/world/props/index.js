@@ -66,12 +66,13 @@ export async function raise(ctx, place, kit, make, { name = place.name || 'stret
   const mine = sortOut(w), count = (m) => [...m.values()].flat().reduce((s, g) => s + g.attributes.position.count / 3, 0), stats = { tris: Math.round(count(w.of) + mine.reduce((s, [, l]) => s + l.reduce((t, g) => t + g.attributes.position.count / 3, 0), 0)), farTris: Math.round(count(w.away)) };
   const pics = await paintings(w, kit, S); own.push(...pics.own); if (w.pictures) group.add(pics.group); await ctx.breathe();   // the painter's walls are the same from near and from afar
   const away = dress(w, kit, S, { far: true, name }); own.push(...away.own); await ctx.breathe(); let move = null;
-  const near = async () => { const g = new THREE.Group(), n = dress(w, kit, S, { name }); own.push(...n.own); g.add(n.group); await ctx.breathe();
+  const near = async () => { S.hold = true; const g = new THREE.Group(), n = dress(w, kit, S, { name });   // on hold till it stands: another place's kit.ready() may come while this one is made
+    own.push(...n.own); g.add(n.group); await ctx.breathe();
     if (mine.length) { const sets = []; for (const [s, l] of mine) { sets.push([s, join(l)]); await ctx.breathe(); } own.push(...sets.map(([, q]) => q)); g.add(listed(kit, S, `${name}-old`, sets, [{ x: 0, y: 0, z: 0 }])); await ctx.breathe(); }
     for (const h of w.heaps || []) { const t = new Works(), P = known(h.name); P.make(t, { ...h.own, ...(h.paint ? { paint: h.paint } : {}), seed: 1, r: rnd(1) }); const sets = [...t.of].map(([s, l]) => [s, join(l)]); own.push(...sets.map(([, q]) => q)); g.add(listed(kit, S, `${name}-${h.name}-${h.paint || 'own'}`, sets, h.places)); stats.tris += h.places.length * sets.reduce((s, [, q]) => s + q.attributes.position.count / 3, 0); await ctx.breathe(); }
     if (live) { const l = await live(kit, S); g.add(l.group); own.push(...(l.own || [])); move = l.tick; }
     const back = new THREE.Group(); back.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(place.x, place.y, place.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawOf(place)), new THREE.Vector3(1, 1, 1)).invert()); g.add(back);
     const onLand = (x, z) => ctx.land.at(x, z), sheet = { step, skip: paved.map((r) => { const q = toWorld(place, r.x, r.z); return { x: q[0], z: q[1], w: r.w, d: r.d, yaw: Math.PI / 2 - place.heading * Math.PI / 180 }; }) };
-    back.add(S.ground(onLand, kit.light, sheet)); await ctx.breathe(); if (lamps.length) back.add(S.pools(onLand, kit.light, sheet)); g.visible = false; group.add(g); for (const o of S.later || []) S.add(o); S.later = null; await kit.ready(); return g; };
+    back.add(S.ground(onLand, kit.light, sheet)); await ctx.breathe(); if (lamps.length) back.add(S.pools(onLand, kit.light, sheet)); g.visible = false; group.add(g); for (const o of S.later || []) S.add(o); S.later = null; S.hold = false; await kit.ready(); return g; };
   return { group, far: away.group, near, footprints: [...feet, ...(w.stood || [])], tick: live ? (dt) => { if (move) move(dt); } : null, dispose() { own.forEach((o) => o.dispose()); }, stats };
 }
