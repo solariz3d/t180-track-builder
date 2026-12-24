@@ -7,6 +7,12 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The race circuit's Needle.** The lap had no part of its own to be remembered by. It now runs out over a natural stone arch to a free tower of rock, winds down it on a ledge, comes back in under
+  the arch and climbs out through a slot. By night the tower is lit from the ledge. `app/home/world/areas/circuit_needle/`, `app/home/world/outside/circuit_needle.js`, `tools/land/needle.cjs`.
+- **A grandstand that looks at the race circuit's free tower.** Nobody could watch the part of the lap that is most worth watching. 1,200 seats on a terrace bent about the tower; stairs lead up from
+  the canyon floor without crossing a road. `app/home/world/areas/circuit_view/`.
+- **The race circuit can be driven by night.** It was black after dusk but for the pits. Lamps light the hard stops, the hairpins, the crossing, the ledge round the tower and the slot, and leave the
+  rest dark; each marshal post has a lamp, a lit panel and its gear. `app/home/world/areas/circuit/lights.js`.
 - **A road from the ring to the east climb, and the climb itself.** The climb could not be reached by road. The way there goes through the gap in the rock, along the flat beside the solar
   farm, round a hairpin and up. `app/home/world/outside/eastlink_line.js`, `eastrim_line.js`.
 - **Three roads lead from the south loop into the race circuit:** the main gate, the lorry gate and the back gate. Before, no road led there. The tunnel under the track is open, so a car can
@@ -147,6 +153,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The race circuit is 13.5 km long now and has hills and banks:** hollows are banked up to 18 degrees and hold the car, crests lie nearly flat and let it go. Before, every corner up on the rock
+  leaned the same few degrees. The ground follows: high banks stand as wide slopes of earth, side valleys keep their way out under the road, and where the lap crosses itself each road has its own
+  ground. The land's files are 1.24 MB larger for it. `app/home/world/outside/circuit_line.js`, `tools/land/circuit_land.cjs`.
+- The race circuit's walls stand on the new land: on top of every bank, concrete round the ledge, none across the road under the arch. `app/home/world/areas/circuit/edge.js`.
 - **The marble Ring stands over the drive before the hub again, in real light.** Up close it had looked flat and pale. By day the palms, the walls and the cars now throw their
   shadows on the drive and the stone, it is darker where things meet, the marble catches the sun along its edges, and the water falls as round drops with a bright and a dark side.
   The three cars in the loop are cut in coloured marble from the cars installed on the player's own PC, or a plain one of ours stands there. `app/home/world/roadside/ring/`.
@@ -350,6 +360,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The road to the east climb meets the ring and the climb without a step,** and its edge line runs on where the road widens. It crossed the ring at a slant, and it and the climb each eased on to the
+  other's shape where they join. `app/home/world/outside/eastlink_line.js`, `landdraw.js`, `app/home/world/roadside/ring/ranks.js`.
 - **The airfield's ground is level to its edge.** The road down into the next canyon began its climb while still on the airfield, so the ground there stood half a metre too high.
   `app/home/world/outside/gooseneck_line.js`.
 - **No more white slits in the cliffs.** Where a border between two pieces of the land ran down a cliff and the two were drawn at different detail, the sky showed through between
