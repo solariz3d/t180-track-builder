@@ -36,6 +36,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The solar farm is light to draw from afar.** From across the canyon the hub still drew every fence post, cable tray and hut of it one by one. Past 700 m from its
+  nearest edge it is now one joined group and one plate a tracker: 35 draws in place of some 430. The trackers go on turning with the sun, and close by nothing changes.
+  `app/home/world/areas/solarfarm/far.js`.
+
 - **The hub opens in about half the time.** Most of the wait was shaders being built, and the hub's noise was most of each one. The noise gives the same numbers in a form that compiles quickly. `app/home/world/hub/noise.js`
 
 - **The places' plants need far fewer shaders.** Every group of plants built one of its own; now all the groups of a kind share one, so they come in with less work. `app/home/world/kit/green.js`
