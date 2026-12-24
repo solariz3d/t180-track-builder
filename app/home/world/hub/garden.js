@@ -150,7 +150,7 @@ export function greenRound(ctx, S, troughs = [...shellTroughs(S), ...roofTroughs
       return haze(deep.add(sky.mul(F)).add(sun), Q); })();
     add(flat(W.pool[0], W.pool[1], W.water, 0, TAU, 96), m, 'hub-pool').userData.noShadow = true; };
   const spots = [['ground', 1], ['rim', 1], ['terrace', 0.8], ['opening', 0.7], ['ring out', 1], ['ring in', 0.5]].map(([n, k]) => { const t = bed(n); return { r: (t.r0 + t.r1) / 2, y: t.y, k }; }).concat({ r: 8, y: WELL.h, k: 0.9 }, { r: rr + 14.9, y: PLANTER.h, k: 0.9 });
-  const leaves = (room, mats) => { const m = leafMaterial(mats, spots); for (const o of leafMeshes(g.groups, m, r)) room.add(o); };
+  const leaves = (room, mats) => { const m = leafMaterial(mats, spots, { y: S.ceil, r0: S.openR + 0.8, r1: B.r1 - 0.4 }); for (const o of leafMeshes(g.groups, m, r)) room.add(o); };
   return { wood, leaves, solids, count, groups: g.groups, planters, edgeTrees };
 }
 
