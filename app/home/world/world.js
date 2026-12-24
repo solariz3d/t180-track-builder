@@ -51,6 +51,8 @@ import './idleplace.js';   // where a shot's camera stands: the room's measures,
 import './idlecam.js';     // L365 B: their director
 import './orbit.js';       // the left-drag orbit's state: it rests where left, and goes home before a car change
 import { createWalk } from './walk/walk.js';   // on foot round the hub, from a button on Drive
+import { createRecord } from './walk/record.js';   // how long the hub's frames were, and what the long ones were doing, written to a file
+import { createSender } from './upload.js';       // a car's big pictures sent to the card a piece a frame
 import './noclip.js';      // F7, the free camera (a dev tool): its keys and flight, over the builder's own free camera (app/camera/cameras.js)
 import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
 
@@ -143,6 +145,7 @@ class T180World extends HTMLElement {
   show(on) {
     this._shown = !!on;
     if (!this._shown && this._flyOff) this._flyOff();   // a mode covers the world: the free camera (F7) or the walk ends
+    if (!this._shown && this._record) this._record.pause();
     if (!this._loop) return;
     this._loop.show(this._shown);
     const anim = !this._shown && this._renderer && this._renderer._animation;
@@ -241,6 +244,7 @@ class T180World extends HTMLElement {
     const parse = (kind, buf) => new Promise((res, rej) => { const id = ++askId; asks.set(id, { res, rej }); worker.postMessage({ id, kind, bytes: buf, bc }, [buf]); });
     const skinTex = async (path, srgb, small) => {
       const buf = await this.invoke('world_read', small ? { path, maxSide: SMALL_SIDE } : { path }), b = new Uint8Array(buf);
+      if (this._record) this._record.event('file', 0, b.length / 1e6);
       return isDds(b) ? texFromPlan((await parse('tex', buf)).plan, srgb, count) : texFromImage(b, srgb, count);
     };
     const carReads = {   // by name, so an idle shot's car can be read and let go apart from the cache (the idle shots' stage, below)
@@ -350,32 +354,42 @@ class T180World extends HTMLElement {
     // shot is over the car is handed back what it wore and the set is freed, so at most two cars' extra pictures are held at a time.
     let held = null;   // the car an idle shot is about, and the rate it turns at while the shot plays (rad/s): { i, rate }
     const turnOf = (i) => (held && held.i === i ? held.rate : i === chosen && !this.reduce.matches ? TURN.BASE : 0);   // a car's turn now, rad/s (no drag or fling runs under an idle shot)
-    const extras = new Map(), pause = () => new Promise((r) => setTimeout(r, 0));   // slot -> { uses, state: 'making' | 'ready' | 'failed', set, on, was, gone }
+    const extras = new Map();   // slot -> { uses, ask (its pictures on their way to the card), state: 'making' | 'ready' | 'failed', set, on, was, gone }
     const freeExtra = (x) => { if (x.set && !x.freed) { x.freed = true; carReads.onDrop(x.set); } };
+    // THE FRAME RECORD (walk/record.js), kept while the hub is drawn, its lines in the app's own log (append_input_log: off the main thread, the file's size
+    // capped). A car is its slot's number there, never its name
+    const record = this._record = createRecord({ write: (text) => this.invoke('append_input_log', { text }), now: () => performance.now() });
+    const sender = createSender({ renderer, frame: (f) => requestAnimationFrame(() => { const t = performance.now(); f(); record.event('sent', performance.now() - t); }) });
+    this._cleanup.push(() => sender.dispose());
+    const mbOf = (pics) => pics.reduce((n, p) => { const im = p.image || {}; return n + (p.isCompressedTexture ? p.mipmaps.reduce((k, m) => k + m.data.byteLength, 0) : (im.width || 0) * (im.height || 0) * 4); }, 0) / 1e6;
     const holdCar = (i) => {
       let x = extras.get(i); if (x) { x.uses++; return; }
       const sl = slots[i]; if (!sl.placed || sl.sharp || !sl.skin) return;   // it wears its full pictures already, or is not there to show (carReady says which)
       x = { uses: 1, state: 'making', set: null, on: false, was: null, gone: false, t0: performance.now(), ms: null }; extras.set(i, x);
       const id = sl.car.id, skin = sl.skin, placed = sl.placed;
       (async () => {
+        record.event('asked', 0, 0, i + 1);
         x.set = await carReads.read('skin', id, skin); if (x.gone) return;
-        for (const m of x.set.materials) for (const k of ['map', 'normalMap']) if (m[k] && m[k].image) { renderer.initTexture(m[k]); await pause(); if (x.gone) return; }
+        // a piece a frame, and nothing of the set compiled before it is whole on the card (upload.js says why)
+        const pics = [...new Set(x.set.materials.flatMap((m) => [m.map, m.normalMap]))].filter((p) => p && p.image); record.event('read', 0, mbOf(pics), i + 1);
+        x.ask = sender.send(pics); const sent = await x.ask.done; if (x.gone) return;
+        if (sent.dropped) throw new Error('its pictures were let go while they were sent');
         const pairs = []; for (const mesh of placed.children) { const b = x.set.materials[mesh.userData.mat]; if (b) pairs.push([mesh.geometry, b], [mesh.geometry, unlit(b)]); }
         const g = new THREE.Group(); for (const [geo, mat] of pairs) { const q = new THREE.Mesh(geo, mat); q.frustumCulled = false; g.add(q); } g.updateMatrixWorld(true);
         await compileInPass(g); if (x.gone) return;
         const mirrored = theme.mirror && theme.mirror.make ? await theme.mirror.make(pairs) : true; if (x.gone) return;
-        x.state = mirrored && sl.placed === placed && sl.car.id === id && sl.skin === skin ? 'ready' : 'failed'; x.ms = Math.round(performance.now() - x.t0);
+        x.state = mirrored && sl.placed === placed && sl.car.id === id && sl.skin === skin ? 'ready' : 'failed'; x.ms = Math.round(performance.now() - x.t0); record.event('ready', 0, 0, i + 1);
       })().catch((e) => { x.state = 'failed'; console.error(`the world could not make car ${i} ready for an idle shot: ${e && e.message}`); }).finally(() => { if (x.gone) freeExtra(x); });
     };
     const carReady = (i) => { const sl = slots[i], x = extras.get(i); return !!sl.placed && (x ? x.state === 'ready' : !!sl.sharp); };
-    const putOn = (i) => { const x = extras.get(i), sl = slots[i]; if (!x || x.state !== 'ready' || x.on) return; x.on = true;
+    const putOn = (i) => { const x = extras.get(i), sl = slots[i]; if (!x || x.state !== 'ready' || x.on) return; x.on = true; const t0 = performance.now();
       x.was = sl.placed.children.map((mesh) => baseOf(mesh));
       for (const mesh of sl.placed.children) { const b = x.set.materials[mesh.userData.mat]; if (b) mesh.material = b; }
-      slotReach(sl, sl.i === theme.lit()); };
+      slotReach(sl, sl.i === theme.lit()); record.event('put on', performance.now() - t0, 0, i + 1); };
     const takeOff = (i) => { const x = extras.get(i), sl = slots[i]; if (!x || !x.on) return; x.on = false; if (!sl.placed) return;
       sl.placed.children.forEach((mesh, k) => { if (x.was[k] && x.set.materials.includes(baseOf(mesh))) mesh.material = x.was[k]; });   // only where it still wears the set
       slotReach(sl, sl.i === theme.lit()); };
-    const letGo = (i) => { const x = extras.get(i); if (!x || --x.uses > 0) return; takeOff(i); extras.delete(i); x.gone = true; if (x.state !== 'making') setTimeout(() => freeExtra(x), 100); };
+    const letGo = (i) => { const x = extras.get(i); if (!x || --x.uses > 0) return; takeOff(i); extras.delete(i); x.gone = true; if (x.state !== 'making') setTimeout(() => { const t0 = performance.now(); freeExtra(x); record.event('let go', performance.now() - t0, 0, i + 1); }, 100); else if (x.ask) x.ask.drop(); };
     this._cleanup.push(() => { for (const x of extras.values()) { x.gone = true; if (x.state !== 'making') freeExtra(x); } extras.clear(); });
     const nearArea = (name, ask) => (theme.near ? theme.near(name, ask) : null);   // an area's close version (the world's: themes/solar_carpark.js near)
     const idleStage = {
@@ -435,6 +449,7 @@ class T180World extends HTMLElement {
     const clock = holdClock(renderer._nodes && renderer._nodes.nodeFrame);   // water, steam and leaves move by the world's own time (loop.js)
     W.dt = 0;       // the time this frame moved by, in seconds
     W.frames = 0;   // frames ticked: what runs once a frame (the places' clock, outside/desert.js) goes by this, not by time
+    let shot = false;   // an idle shot had the camera this frame (the frame record)
     const tick = (dt) => {
       W.frames++; W.dt = dt; clock.tick(dt);
       const home = orb.step(dt); if (home !== null) goNow(home);   // the orbit reached home: the waiting car change goes now
@@ -453,7 +468,7 @@ class T180World extends HTMLElement {
       }
       if (flying || padMoved()) idle.input();   // flying is input: no idle shot starts under the free camera
       const ip = idle.frame(dt, hubPose(), renderer.toneMappingExposure);   // the idle cameras, over the place the world just gave the camera
-      if (ip) { camera.position.set(...ip.pos); camera.lookAt(ip.pos[0] + ip.dir[0], ip.pos[1] + ip.dir[1], ip.pos[2] + ip.dir[2]);
+      shot = !!ip; if (ip) { camera.position.set(...ip.pos); camera.lookAt(ip.pos[0] + ip.dir[0], ip.pos[1] + ip.dir[1], ip.pos[2] + ip.dir[2]);
         if (camera.fov !== ip.fov) { camera.fov = ip.fov; camera.updateProjectionMatrix(); } renderer.toneMappingExposure = ip.exposure; }
       if (flying) { const fp = pilot.frame(dt); camera.position.set(...fp.eye); camera.lookAt(...fp.target); if (fp.fov && camera.fov !== fp.fov) { camera.fov = fp.fov; camera.updateProjectionMatrix(); } if (pilot === walk) walkCars(fp.eye); }   // F7 or on foot: the free pose over the hub's (the next frame after it ends is the hub's again: the world places the camera each frame)
     };
@@ -651,10 +666,24 @@ class T180World extends HTMLElement {
     // the GPU done with them (a pipeline built in a frame costs the GPU process after the frame's script returns: two frames' script alone let the intro
     // go 15 ms before the 231 ms it cost), or a second after it is whole where no frame is drawn (a hidden window)
     let whole = false, drawn = 0, drawnDone = null;
+    // what the frame record is told of each drawn frame: one object, filled again. The sun's step, every 10 s, shows in the light's own numbers
+    const fr = { began: 0, tick: 0, render: 0, shot: false, x: 0, y: 0, z: 0, shaders: 0, places: false }; let lamp = null, lampWas = 0, placesIn = false;
+    const whereNow = () => { const s = window.screen; record.screen(`${s.width}x${s.height} at ${s.availLeft || 0},${s.availTop || 0}`); };
+    const tellFrame = () => {
+      const p = camera.position, q = renderer._pipelines; fr.shot = shot; fr.x = p.x; fr.y = p.y; fr.z = p.z; fr.shaders = q ? q.caches.size : 0;
+      if (lamp) { const c = lamp.color, k = c.r + c.g * 3 + c.b * 7 + lamp.position.x + lamp.intensity; if (k !== lampWas) { lampWas = k; record.event('sun'); } }
+      if (drawn % 64 === 0) { whereNow(); if (!lamp) scene.traverse((o) => { if (!lamp && o.isDirectionalLight) lamp = o; }); placesIn = !theme.landIn || theme.landIn(); }
+      fr.places = placesIn; record.drawn(fr); };
+    const onFront = () => record.front(document.hasFocus()), onHidden = () => { if (document.hidden) record.pause(); }, onWalk = (e) => record.foot(e.detail.on);
+    window.addEventListener('focus', onFront); window.addEventListener('blur', onFront); document.addEventListener('visibilitychange', onHidden); this.addEventListener('world-walk', onWalk); onFront(); whereNow();
+    this._cleanup.push(() => { window.removeEventListener('focus', onFront); window.removeEventListener('blur', onFront); document.removeEventListener('visibilitychange', onHidden); this.removeEventListener('world-walk', onWalk); record.end(); });
     W.drawnWhole = new Promise((r) => { drawnDone = r; });
     W.drawnWhole.then(() => { renderer.compileYieldInterval = COMPILE_SHOWN_MS; });   // shown from here on: short slices (COMPILE_SHOWN_MS)
     const loop = this._loop = createFrameLoop({ raf: (f) => requestAnimationFrame(f), caf: (i) => cancelAnimationFrame(i), now: () => performance.now(), alive: () => this.isConnected,
-      frame: (dt) => { if (whole && this.isActive() && document.visibilityState === 'visible' && this.clientWidth > 0) { tick(dt); render(); if (++drawn === DRAWN_WHOLE) done().then(drawnDone, drawnDone); } } });
+      frame: (dt) => { record.beat(document.timeline.currentTime);
+        if (whole && this.isActive() && document.visibilityState === 'visible' && this.clientWidth > 0) {
+          const t0 = fr.began = performance.now(); tick(dt); const t1 = performance.now(); render(); fr.render = performance.now() - t1; fr.tick = t1 - t0; tellFrame();
+          if (++drawn === DRAWN_WHOLE) done().then(drawnDone, drawnDone); } } });
     this._stopLoop = () => loop.stop();
     this.show(this._shown); loop.start();
     const sizeWatch = new ResizeObserver(size); sizeWatch.observe(this); this._cleanup.push(() => sizeWatch.disconnect(), () => cache.keep([]));
