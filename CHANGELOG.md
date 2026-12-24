@@ -104,6 +104,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The hub's floor and its outside concrete work out only what shows:** the floor's concrete once a pixel where it was twice, and each mark only where it can be seen. The
+  picture is the same. `app/home/world/hub/floor.js`, `shell.js`.
 - **The hub's leaves ask the card only for what shows.** Each pixel of a leaf worked out its whole light and its outline twice, and four in ten of the leaves were drawn
   behind the slab. What is one over a leaf is now worked out at its corners, and a leaf behind the slab or off the picture is folded away first.
   `app/home/world/hub/garden_leaf.js`.
