@@ -58,10 +58,10 @@ const MODULES = {
   circuit_bridge: () => import('./circuit_bridge/index.js'),   // nor is this
   circuit_needle: () => import('./circuit_needle/index.js'),   // nor is this: the arch at the Needle, and the tower's light
   circuit_view: () => import('./circuit_view/index.js'),   // nor is this
-  old_race: () => import('./old_race/index.js'), cinema: () => import('./cinema/index.js'),   // nor are these: what stands between the places
+  old_race: () => import('./old_race/index.js'), cinema: () => import('./cinema/index.js'), sand_sofa: () => import('./open_sand/index.js'), sand_letterbox: () => import('./open_sand/index.js'), sand_tree: () => import('./open_sand/index.js'), sand_fence: () => import('./open_sand/index.js'), sand_phone: () => import('./open_sand/index.js'),   // nor are these: what stands between the places
 };
 // the order they come in: what the hub's own cameras see first
-export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'solarfarm', 'lines', 'nuclear', 'cave', 'base', 'hidden', 'town_streets', 'lookout', 'goose_gate', 'goose_boat', 'goose_plane', 'loop_bridge', 'circuit_pits', 'circuit', 'circuit_bridge', 'circuit_needle', 'circuit_view', 'old_race', 'cinema'];   // the circuit after its pits: it asks each frame whether they lay the tar along them
+export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'solarfarm', 'lines', 'nuclear', 'cave', 'base', 'hidden', 'town_streets', 'lookout', 'goose_gate', 'goose_boat', 'goose_plane', 'loop_bridge', 'circuit_pits', 'circuit', 'circuit_bridge', 'circuit_needle', 'circuit_view', 'old_race', 'cinema', 'sand_sofa', 'sand_letterbox', 'sand_tree', 'sand_fence', 'sand_phone'];   // the circuit after its pits: it asks each frame whether they lay the tar along them
 
 // near, far or neither, for a distance: `was` is what is shown now ('near' or 'far')
 export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap * HYST : swap) ? 'near' : 'far'; }
