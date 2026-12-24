@@ -7,6 +7,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The hub's cars start and rev.** They stood silent. On foot beside a car, F starts it and switches it off, and R or the left mouse button held revs it, with the sound of your own installed car
+  and the hub's echo round it. Settings ▸ The hub ▸ Sound sets how loud. `app/home/world/sound/`.
 - **The race circuit's Needle.** The lap had no part of its own to be remembered by. It now runs out over a natural stone arch to a free tower of rock, winds down it on a ledge, comes back in under
   the arch and climbs out through a slot. By night the tower is lit from the ledge. `app/home/world/areas/circuit_needle/`, `app/home/world/outside/circuit_needle.js`, `tools/land/needle.cjs`.
 - **A grandstand that looks at the race circuit's free tower.** Nobody could watch the part of the lap that is most worth watching. 1,200 seats on a terrace bent about the tower; stairs lead up from
