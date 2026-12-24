@@ -61,7 +61,9 @@ export function makeShade(land, hub = []) {
 // ---- the tiles: each drawn with all its points, every second or every fourth, by how far the eye is. All of a tile's versions share its points ----
 export const LAND_ORDER = 0.1;   // the land's place in the order of drawing
 const NEAR_K = [[1, 1500], [2, 3600], [4, Infinity]];   // every k-th point inside this many metres of a 5 m tile; others by the size of their own step
-// a shelf cut in a cliff is gone when every second point is: the fine tiles under a road with a wall keep all of theirs, however far
+// a shelf cut in a cliff is gone when most of its points are: the fine tiles under a road with a wall keep all of theirs to WHOLE metres, where two of them are a dot apart on
+// the screen, and every second one beyond; the ground is never more than 0.1 m over the tar then
+const WHOLE = 1500;
 const under = (t, r) => { const w = r.w / 2 + 2.2; return r.p.some(([x, z]) => x > t.x0 - w && x < t.x0 + t.size + w && z > t.z0 - w && z < t.z0 + t.size + w); };
 export function drawTiles({ land, mat, mouthMat, mouths }) {
   const group = new THREE.Group(), idx = NEAR_K.map(([k]) => new THREE.BufferAttribute(LAND.indexFor(k), 1)), geos = [], list = [];
@@ -79,10 +81,10 @@ export function drawTiles({ land, mat, mouthMat, mouths }) {
       // a ray (the stills' and the camera's) reads the heights themselves
       o.raycast = function (ray, hits) { if (!this.visible || ray.ray.direction.y > -0.999) return; const p = ray.ray.origin, x = p.x, z = p.z; if (x < t.x0 || x >= t.x0 + t.size || z < t.z0 || z >= t.z0 + t.size) return; const y = land.at(x, z); if (y <= p.y) hits.push({ distance: p.y - y, point: new THREE.Vector3(x, y, z), object: this }); };
       return o; });
-    list.push({ t, meshes, at: -1, whole });
+    list.push({ t, meshes, at: -1, whole, walled: whole && !open && t.step < 5 });
   }
   const choose = (eye, from, to) => { for (let i = from; i < to; i++) { const l = list[i], { t } = l, dx = Math.max(t.x0 - eye.x, 0, eye.x - t.x0 - t.size), dz = Math.max(t.z0 - eye.z, 0, eye.z - t.z0 - t.size), d = Math.hypot(dx, dz, Math.max(0, eye.y - t.hi)) * (5 / t.step);
-      let n = l.whole ? 0 : NEAR_K.findIndex(([, far]) => d < (l.at >= 0 ? far * 1.04 : far)); if (n > l.at && l.at >= 0 && d < NEAR_K[l.at][1] * 1.08) n = l.at;
+      let n = l.whole ? (l.walled && d * t.step / 5 > WHOLE * (l.at === 0 ? 1.04 : 1) ? 1 : 0) : NEAR_K.findIndex(([, far]) => d < (l.at >= 0 ? far * 1.04 : far)); if (!l.whole && n > l.at && l.at >= 0 && d < NEAR_K[l.at][1] * 1.08) n = l.at;
       if (n !== l.at) { if (l.at >= 0) l.meshes[l.at].visible = false; l.meshes[n].visible = true; l.at = n; } } };
   // SOME of them a frame, round and round, for an eye that walks. Once it is FAR from where the round began (a flight, a cut to another camera) all of them at once, so none
   // is left as it was for a place the eye has gone from. An eye that stands still is asked about once
