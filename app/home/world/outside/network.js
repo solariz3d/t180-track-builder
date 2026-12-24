@@ -6,7 +6,7 @@
 //            runsOn: another road goes on from its last point in the same line, so its ground does not run out there
 //            lean, bend, shoulder, gravel: on a road laid by roadline.js, which gives y too. shoulder is the paved strip inside the tar's edge, gravel the stones beyond it
 //            wall: true, a road cut into rock of its own; another road's name, one that lies in that road's rock. cut, fall, open, flat, wider: on those alone, one for each point, what the rock is to be there (outside/mountain_line.js says each)
-//            rough: true, no wall or rail runs beside it from end to end: broken rock comes down to the ditch, and guards the drop where it can (roadside/rough.js)
+//            rough: true, no wall or rail runs beside it from end to end: broken rock comes down to the ditch, and guards the drop where it can; 'view', it does not there (roadside/rough.js)
 //            fan, top, hold, turn: the same for a stack of legs, the west climb (outside/stack_line.js)
 //            y: one height for each point, and the ground is made to meet it; without it the road takes the ground's own. closed: true, its last point is its first
 //   RIVER    { p: [[x, level, z], ...], half: [m, ...], bed: [m, ...], valley: [m, ...] }   from the dam's foot to the gap in the south-east; the level falls at every
@@ -25,12 +25,19 @@ import { LOOP, LOOP_ROAD, fast } from './loop_line.js';
 import { RING, ringAt as rimAt } from './ring_line.js';
 import { townRoads, roadNorth, SITE } from './town_line.js';
 import { MESA, PARK, mountainLine } from './mountain_line.js';
+import { onLine, endRound } from './mountain_on_line.js';
 import { gooseneckRoads, GOOSE_FLATS } from './gooseneck_line.js';
 import { ROCKFALL, rockfallAt, westLine } from './westrim_line.js';
 import { EASTFALL, eastfallAt, eastLine } from './eastrim_line.js';
 import { eastlinkLine } from './eastlink_line.js';
 import { gateRoads } from './gates_line.js';
 import { GATE as DRIFT_GATE } from './drift_line.js';
+import { MEETS, highLine, uTurn } from './high_line.js';
+import { roads as spurRoads } from './spur_line.js';
+import { roads as rimRoads } from './north_line.js';
+import { roads as floorRoads } from './northeast_line.js';
+import { roads as descentRoads } from './northfoot_line.js';
+export { heapAt } from './high_line.js';
 
 const D2R = Math.PI / 180, mix = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -157,6 +164,9 @@ const trackLine = smoothRoad([out(ROUND_OUT + DRIVE.round.r), out(ROUND_OUT + 60
 const level = (p, y) => p.map(() => y);
 export const DAM_ROAD = own('dam', [[77.5, 330], [77.5, 262]]);   // where the road reaches the power station's floor
 const EASTLINK = eastlinkLine({ layRoad, from: rimAt(156.6), to: EASTRIM }), FARM_FORK = EASTLINK.p.reduce((b, q) => (dist(q, [-1790, 690]) < dist(b, [-1790, 690]) ? q : b));   // where the dirt road to the solar farm leaves the one to the east climb
+const OVER = onLine(MOUNTAIN.up, { curve, even, runs });
+// the heights of the north-east: the climbs, and the flat roads to them. Each file is handed the rows before its own, for a road that begins or ends on another's line
+const HIGH = [rimRoads, spurRoads, floorRoads, descentRoads].reduce((rows, roads) => [...rows, ...roads({ curve, even, runs, highLine, uTurn, layRoad, MEETS, EASTRIM, ROADS: rows })], [NORTH.road]).slice(1).sort((a, b) => (a.name === 'the north rim') - (b.name === 'the north rim'));   // the road the others come on to is cut last (tools/hub-land.cjs), so the ground where they meet is its bed
 export const ROADS = [
   { name: 'the drive', kind: 'paved', w: DRIVE.w, crosses: true, p: drive.map((d) => out(d)), y: drive.map(deckAt) },
   { name: 'round the fountain', kind: 'paved', w: DRIVE.circle.w, crosses: true, closed: true, p: circle(DRIVE.fountain.at, DRIVE.circle.r), y: level(circle(DRIVE.fountain.at, DRIVE.circle.r), 0.03) },
@@ -176,10 +186,12 @@ export const ROADS = [
   { name: 'to the dwellings', kind: 'dirt', w: 4.5, p: curve([rimAt(82), ...own('cliffs', [[52, 200], [112, 178], [140, 146], [112, 114], [50, 104], [-60, 84], [-124, 74], [-150, 48], [-124, 24], [-84, 12]])], 10) },
   { name: 'behind the stands', kind: 'dirt', w: 6, p: curve(own('grandstand', [[-300, 190], [-345, 60], [-340, -140], [-240, -272], [0, -292], [240, -272], [340, -140], [345, 60], [300, 190]])) },
   { name: 'the mountain road', kind: 'paved', w: 8.6, shoulder: 0.7, gravel: 1.2, wall: true, ...MOUNTAIN.up }, { name: 'lookout, the way back', kind: 'paved', w: 8.6, shoulder: 0.7, gravel: 1.2, wall: 'the mountain road', ...MOUNTAIN.back },
+  { name: 'over the river', kind: 'paved', w: 8, shoulder: 0.4, gravel: 0.5, wall: 'the mountain road', dark: true, rough: 'view', ...OVER }, { name: 'the high round', kind: 'paved', w: 8, shoulder: 0.7, gravel: 1.2, wall: 'the mountain road', dark: true, ...endRound(OVER, circle) },   // the mountain road goes on (mountain_on_line.js)
   { name: 'the south loop', kind: 'paved', ...LOOP_ROAD, ...fast(layRoad(LOOP)) },   // (loop_line.js)
   { name: 'the west climb', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, p: WESTRIM.p, y: WESTRIM.y, fan: WESTRIM.fan, top: WESTRIM.top, hold: WESTRIM.hold, turn: WESTRIM.turn },
   { name: 'to the east climb', kind: 'paved', ...VALLEY, grid: 5, runsOn: true, ...EASTLINK },   // (eastlink_line.js)
   { name: 'the east climb', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, p: EASTRIM.p, y: EASTRIM.y, fan: EASTRIM.fan, top: EASTRIM.top, hold: EASTRIM.hold, turn: EASTRIM.turn },
+  ...HIGH,   // (spur_line.js, north_line.js, northeast_line.js, northfoot_line.js)
   ...ways, ...streets, ...topTown, ...gooseneckRoads(),
   ...gateRoads(),   // the three ways into the race circuit, off the south loop (gates_line.js)
   DRIFT_GATE,   // off the road to the east climb to the drift track (drift_line.js)
