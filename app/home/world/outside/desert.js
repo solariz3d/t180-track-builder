@@ -11,6 +11,7 @@
 //     areas    false leaves the nine areas (areas/index.js) out
 //     hubSun   hubSun(P, N): the share of the sun the hub's own building lets through at a point (a node). Given, the ground near the hub takes the building's true
 //              shadow from it; left out, a plain round one stands in
+//     hubLight hubLight(P, N): what the hub's own lamps lay on the land round it (a node, hub/sun.js spillOn); left out, none
 //   returns { group, info, setSun(toSun, moon), dispose, sunAt(P), areas, takesHubSun }      sunAt: the share of the sun the rock lets through at a point (a node); areas: the loader
 //     setSun   moves the sun: the sky, the fog and the light follow, and every mirror is re-aimed (call it when the room's clock moves its sun)
 //
@@ -52,7 +53,7 @@ export { PLANT, plantAt };
 
 const UP = new THREE.Vector3(0, 1, 0), ZF = new THREE.Vector3(0, 0, 1);
 const elOf = (v) => Math.asin(Math.max(-1, Math.min(1, v.y))) * 180 / Math.PI;
-export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, sky: ownSky = true, land: landBuf = null, world = null, areas: wantAreas = true, hubSun = null } = {}) {
+export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, sky: ownSky = true, land: landBuf = null, world = null, areas: wantAreas = true, hubSun = null, hubLight = null } = {}) {
   if (!scene || !scene.isScene) throw new Error('desert: needs the scene');
   if (!toSunV || ![toSunV.x, toSunV.y, toSunV.z].every(Number.isFinite)) throw new Error('desert: needs toSun, a finite vector');
   const t0 = performance.now(), R = rng(seed + 7), group = new THREE.Group(); group.name = 'desert';
@@ -83,7 +84,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     let c = mix(air.plain(d), C('zen'), pow(smoothstep(0.0, 0.55, el), float(0.7)));
     c = c.add(air.glow(d)).add(C('glow').mul(smoothstep(0.99975, 0.9999, cs).mul(U.disc)));
     const n = thinOf(d), cover = coverOf(n, el), edge = smoothstep(0.5, 0.2, n).mul(pow(cs, float(3)));
-    const clDay = mix(C('cShade'), C('cLit'), cs.mul(0.6).add(0.4)).add(C('glow').mul(edge).mul(0.8)), clNight = vec3(0.05, 0.035, 0.03).mul(0.9).add(0.004);
+    const clDay = mix(C('cShade'), C('cLit'), cs.mul(0.6).add(0.4)).add(C('glow').mul(edge).mul(0.8)), clNight = vec3(0.012, 0.016, 0.026);
     c = mix(c, mix(clDay, clNight, nK), cover);
     const clear = float(1).sub(cover).mul(nK);
     return c.add(lights(d).mul(smoothstep(0.02, 0.3, el)).mul(clear));
@@ -94,7 +95,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     const el = d.y, a = atan(d.z, d.x);
     const r1 = mx_noise_float(vec3(a.mul(3.1), 2.0, 0)).mul(0.5).add(0.5).mul(0.045).add(mx_noise_float(vec3(a.mul(11), 5.0, 0)).mul(0.008)).add(0.004);
     const r2 = mx_noise_float(vec3(a.mul(5.3), 9.0, 0)).mul(0.5).add(0.5).mul(0.028).add(mx_noise_float(vec3(a.mul(19), 3.0, 0)).mul(0.005)).sub(0.002);
-    const h = horOf(d), foot = smoothstep(0.045, 0.0, el).mul(0.6), far = mix(mix(h, C('zen'), 0.25).mul(mix(float(0.86), float(0.72), nK)), h, foot), near = mix(mix(h, vec3(0.32, 0.2, 0.15).mul(U.oSun.mul(0.25).add(0.15)), mix(float(0.45), float(0.5), nK)), h, foot);
+    const h = horOf(d), foot = smoothstep(0.045, 0.0, el).mul(0.6), far = mix(mix(h, C('zen'), 0.25).mul(mix(float(0.86), float(0.72), nK)), h, foot), near = mix(mix(mix(h, vec3(0.32, 0.2, 0.15).mul(U.oSun.mul(0.25).add(0.15)), 0.45), h.mul(0.55), nK), h, foot);   // by night the near one is dark against the far one, and has no colour of its own
     // from high up the ranges sink into the haze, and under the horizon there is only haze
     const low = smoothstep(700, 200, cameraPosition.y), ranged = select(el.lessThan(r2), near, select(el.lessThan(r1), far, c));
     return mix(mix(c, h, smoothstep(0.012, 0.0, el)), ranged, low);
@@ -111,13 +112,16 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   // the building's own shadow, asked of the building: whole to HUB_NEAR, gone by HUB_FAR
   const underHub = (P, N) => (hubSun ? mix(hubSun(P, N), float(1), smoothstep(HUB_NEAR, HUB_FAR, length(P.xz))) : float(1));
   const lit = (alb, N, P = positionWorld, s = shadeOf(P)) => {
-    return alb.mul(air.amb(N, s).add(C('sunCol').mul(U.oSun).mul(dot(N, toSun).max(0)).mul(s.x).mul(underHub(P, N)))); };
+    return alb.mul(air.amb(N, s).add(C('sunCol').mul(U.oSun).mul(dot(N, toSun).max(0)).mul(s.x).mul(underHub(P, N))).add(hubLight ? hubLight(P, N) : vec3(0))); };
   const basic = () => { const m = new THREE.MeshBasicNodeMaterial(); m.setupEnvironment = () => null; owned.push(m); return m; };
   const tone = () => hash(attribute('aIdx', 'uint').add(seed * 131));   // one random per instance, in [0, 1], by its index in its whole set
 
   // ---- the land: sand, rubble and bedded rock from scans (landskin.js) ----
   const landAlb = makeSkin({ pics });
-  const cover = attribute('aCover', 'vec4').xy, landColour = () => { const P = positionWorld, k = landAlb(P, drawnNormal(normalize(attribute('aNor', 'vec4').xyz), attribute('aNor', 'vec4').w), cover); return fog(lit(k.alb.mul(k.ao), k.N, P), P); };
+  // A light from high up hardly touches a ripple's slopes. The winter sun stands at 22 deg and draws them; a full moon stands at 65 and leaves the sand one flat tone. So by night
+  // what lies flat is shaded as steep as it would look under a moon no higher than 29 deg (RAKE its height over its distance); level sand keeps its light, and the walls theirs
+  const RAKE = 0.55, raked = (N, Ng) => { const k = mix(float(1), toSun.y.div(length(toSun.xz).max(0.05)).div(RAKE).clamp(1, 4), nK.mul(smoothstep(0.72, 0.93, Ng.y))); return normalize(vec3(N.x.mul(k), N.y, N.z.mul(k))); };
+  const cover = attribute('aCover', 'vec4').xy, landColour = () => { const P = positionWorld, Ng = drawnNormal(normalize(attribute('aNor', 'vec4').xyz), attribute('aNor', 'vec4').w), k = landAlb(P, Ng, cover); return fog(lit(k.alb.mul(k.ao), raked(k.N, Ng), P), P); };
   const landMat = basic(); landMat.colorNode = Fn(() => landColour())();
   const mouthMat = basic(); mouthMat.colorNode = Fn(() => { const P = positionWorld; for (const m of mouths) TSL.Discard(m.hole(P)); return landColour(); })();
   const drawn = drawTiles({ land, mat: landMat, mouthMat, mouths }), geos = [], ground = drawn.group; group.add(ground);
@@ -237,13 +241,13 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   // ---- the sun: the uniforms from skyAt, the mirrors re-aimed ----
   let lastEl = null, loader = null, kit = null, askAt = 0, heldAt = null;
   const sunNow = () => ({ dir: sunV.clone(), el: lastEl ?? elOf(sunV), night: U.night.value });
-  // the one light that throws shadows: the sun, and after dark the moon if it is given ({ dir: [x, y, z], col: [r, g, b] }, its light on a face square to it).
+  // the one light that throws shadows: the sun, and after dark the moon if it is given ({ dir: [x, y, z], col: [r, g, b], full }, its light on a face square to it, and how full and high it is).
   // It is handed on in the sun's own uniforms, so the land, the kit's pieces and their shadows all take it; the mirrors and trackers keep the sun
   const keyV = new THREE.Vector3();
   const setSun = (v, moon = null) => {
     if (moon && !(Array.isArray(moon.dir) && Array.isArray(moon.col) && [...moon.dir, ...moon.col].every(Number.isFinite) && Math.hypot(...moon.dir) > 0)) throw new Error('desert: the moon needs a finite dir and col');
     if (!v || ![v.x, v.y, v.z].every(Number.isFinite) || v.lengthSq() === 0) throw new Error('desert: setSun needs a finite, non-zero vector');
-    sunV.copy(v).normalize(); const el = elOf(sunV), k = skyAt(el);
+    sunV.copy(v).normalize(); const el = elOf(sunV), k = skyAt(el, moon && Number.isFinite(moon.full) ? moon.full : 1);
     const lum = moon ? Math.max(...moon.col) : 0, byMoon = lum > 0; if (byMoon) keyV.set(...moon.dir).normalize(); else keyV.copy(sunV);
     shade.setSun(keyV); U.sunEl.value = el; askAt = 0;
     U.toSun.value.copy(keyV); U.toSky.value.copy(sunV); U.sunCol.value.setRGB(...(byMoon ? moon.col.map((c) => c / lum) : k.sunCol));

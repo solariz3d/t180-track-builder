@@ -56,7 +56,7 @@ export async function build(ctx) {
   await ctx.timed('the sun\'s shadow', () => sun.start());
 
   // THE DESERT ROUND THE HUB, its sky with the moon over it, built before the paint's capture so it is reflected
-  const desert = await ctx.timed('desert', () => buildDesert({ scene, toSun: sun.desertSun(), hubSun: sun.sunAt }));
+  const desert = await ctx.timed('desert', () => buildDesert({ scene, toSun: sun.desertSun(), hubSun: sun.sunAt, hubLight: sun.spillOn }));
   sun.follow(desert); scene.backgroundNode = sun.moonOn(scene.backgroundNode);
   ctx.cleanup(() => desert.dispose());
   if (!desert.takesHubSun) { const s = sun.groundShadow(S.sand); scene.add(s); ctx.cleanup(() => { s.removeFromParent(); s.geometry.dispose(); s.material.dispose(); }); }   // a desert that asks hubSun(P) for itself needs no sheet

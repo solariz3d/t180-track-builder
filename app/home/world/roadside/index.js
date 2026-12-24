@@ -35,7 +35,7 @@ const { Fn, float, vec3, vec4, attribute, positionLocal, positionWorld, cameraPo
 export const TILE = 960, SECTOR = 5760, PATCH = 240, CLOSE = 60, LIT = 320;   // m: PATCH, the squares of small things nobody sees past CLOSE: drain holes, grates; LIT, those of the light on the ground, which lies in the land's own fine triangles
 // m from a square's own things: where near gives way to far, or to nothing; and where the far ones go too
 export const NEAR = { steel: 200, lens: 200, stone: 400, concrete: 400, land: 400, net: 150, sheet: 200, light: Glow.SPILL.far, shade: BridgeShade.SEEN }, GONE = { sheet: Signs.FAR.sign.gone };
-const POWER = 1.1, POLE = 0.5, ORDER = { land: LAND_ORDER, light: 0.4, shade: 0.9 }, NIGHTLY = ['light'];   // the lamps' strength; how much darker a pole is than a rail
+const POWER = 2.6, POLE = 0.5, ORDER = { land: LAND_ORDER, light: 0.4, shade: 0.9 }, NIGHTLY = ['light'];   // the lamps' strength; how much darker a pole is than a rail
 const SPELL = 3, SEND = 2e6, MOST = 4;   // ms of work before a frame is let through, over which the last step may run on a little; bytes the card is sent at a frame for things not seen before, and how many of them
 
 // ---- arrays: put where they stand, cut by squares, joined ----

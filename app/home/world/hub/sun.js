@@ -16,6 +16,7 @@
 //   skyLight(P, N), bounce(P, N), aoAt(P), aoMap(P)   the sky's share, the sunlit floor's warm share, the dark at the foot of things (aoMap: the floor's map itself)
 //   RING         the night ring, a line of light over the whole circle of cars (bays.js hangs it): { y, half, ringLit(col) its glass, ringOn(P, N) what it lays on a surface
 //                (skyLight has it in already), ringEnv() the same for a material that takes an environment: its line in the paint }
+//   spillOn(P, N) what that ring lays on the desert outside, out between the pillars: for ground the building does not shade itself (outside/desert.js hubLight)
 //   openAt(P)    0..1, the share of the open sky P sees         facing(P)  the surface's normal, turned to the eye
 //   shade(albedo(P, N), withAir = true)   a whole colorNode
 // For the room itself: cast(object, footprints), start(), follow(desert), desertSun(), moonOn(sky), groundShadow(y, r), apply(), keep(), carLight(i), clock(), sunTo(), rebake(),
@@ -30,7 +31,7 @@ import { skyAt, keyAt, airNodes, MOON } from '../outside/sky.js';
 import { HAZE_H, HAZE } from '../outside/desert.js';   // the land's own air, so the building fades no faster than the sand it stands on
 import { makeSunShadow } from './sun_shadow.js';
 const { Fn, Loop, uniform, float, vec2, vec3, vec4, uv, cameraPosition, normalize, normalWorld, positionWorld, positionWorldDirection, dot, length, sqrt,
-  smoothstep, mix, pow, texture, exp, max, min, select, screenCoordinate, interleavedGradientNoise, step, cos, sin } = TSL;
+  smoothstep, mix, pow, texture, exp, max, min, select, screenCoordinate, interleavedGradientNoise, step, cos, sin, abs, atan, fract, round, If } = TSL;
 
 export const OLD_SUN = [0.41, -0.19, 0.89];            // the fixed low sun of the first build, for W.solar.sunTo
 export const SUN_I = 4.0, SKY = 0.4 / 0.095;           // the light on a face square to the sun, over sunCol; the open sky's light, over uAmb
@@ -44,6 +45,7 @@ const STEPS = 40;                                      // the beams' march
 const FIELD = 160, FIELD_TAPS = 72, FIELD_R = 5.2, NEAR_R = 1.7;   // the floor's small picture: texels a side, readings a texel, the blur and the bay's reach (m)
 const AO_PER_M = 7.5;                                  // texels a metre of the floor's dark at the foot of things
 export const RING = { y: 3.86, half: 0.05, L: 9, col: [1, 0.84, 0.66], car: 1.8, day: 0.9 };   // the night ring: m over the floor, half its width, its brightness once it is dark, how much more of it the cars are given than the room, and the share they keep by day, for the pale soffit over them: a car whose lamps are off was a black shape against the open side
+const SPILL = { col: [0.28, 0.224, 0.157], far: 17 };  // the night ring's light on the sand: at the hub's foot, near the ring's own colour; and the metres in which it falls to a third
 // 1 below a, 0 above b
 export const fallTo = (a, b, x) => float(1).sub(smoothstep(a, b, x));
 
@@ -62,7 +64,7 @@ function bakeAO(prints, half) {
 }
 
 export function createSun(ctx, S) {
-  const { scene, renderer, N } = ctx, { edge, openR, ceil, deckY, lower, ring, rr } = S, { lightAt } = self.T180Daylight;
+  const { scene, renderer, N } = ctx, { edge, openR, ceil, deckY, lower, ring, rr, gate } = S, { lightAt } = self.T180Daylight;
   // the clock: the PC's, or the debug override (?solarClock=<date> at the open, W.solar.clock(date) after it) for the stills
   let clockOver = null, sunOver = null;
   { const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('solarClock') : null;
@@ -107,6 +109,14 @@ export function createSun(ctx, S) {
   const uRing = uniform(0), uCars = uniform(0), uEnvI = uniform(ENV), ringCol = vec3(...RING.col).mul(RING.L).mul(uRing);
   const ringOn = (P, Nn, col = ringCol) => { const r = rOf(P).max(0.01), v = vec3(P.x.mul(rr).div(r), RING.y, P.z.mul(rr).div(r)).sub(P), d = length(v).max(0.05);
     return col.mul(RING.half * 4 / Math.PI).mul(dot(Nn, v.div(d)).max(0).mul(0.85).add(0.15)).div(d.add(0.3)).mul(float(1).sub(outness(P))); };
+  // ITS LIGHT ON THE SAND OUTSIDE: out over the wall of green and between the pillars, each of which lays a bar of dark that is soft and gone some 25 m out; whole through the
+  // gate, where none stands. Spent some 90 m out, and past that nothing is worked out. Stronger than so thin a line would throw: a night picture is made of its warm lights
+  const spillOn = Fn(([P, Nn]) => { const r = rOf(P).max(0.01), c = vec3(0).toVar();
+    If(r.lessThan(lower.r1 + 90).and(uRing.greaterThan(0)), () => { const way = r.sub(lower.pillarR).max(0), u = atan(P.z, P.x).sub(gate.a).div(lower.step), stands = step(1, abs(u.sub(round(u.div(lower.n)).mul(lower.n))));
+      const x = abs(fract(u).sub(0.5)).mul(lower.step * lower.pillarR), soft = way.mul(0.06).add(0.15), bar = smoothstep(soft.add(0.6), float(0.6).sub(soft), x).mul(exp(way.mul(-1 / 11))), sill = smoothstep(lower.r1 - 2, lower.r1 + 6, r).mul(0.5).add(0.5);
+      const face = Nn.y.max(0).mul(0.7).add(0.3).sub(dot(Nn.xz, P.xz.div(r)).mul(0.6)).max(0);
+      c.assign(vec3(...SPILL.col).mul(uRing).mul(exp(r.sub(lower.r1).max(0).mul(-1 / SPILL.far))).mul(fallTo(lower.r1 + 50, lower.r1 + 90, r)).mul(fallTo(6, 40, P.y)).mul(face).mul(mix(float(1), float(1).sub(bar).mul(sill), stands))); });
+    return c; });
   const ringEnv = () => Fn((builder) => { const k = builder.context, d = vec3(k.getUV(null, builder)), rough = float(k.getTextureLevel ? k.getTextureLevel(null) : 1), P = positionWorld, t = float(RING.y).sub(P.y).div(d.y.max(0.02));
     const s = rough.mul(t).mul(0.45).add(0.02), x = rOf(P.add(d.mul(t))).sub(rr).div(s.add(RING.half)), line = ringCol.mul(float(RING.half).div(s.add(RING.half))).mul(exp(x.mul(x).negate())).mul(smoothstep(0.02, 0.12, d.y)), all = vec3(...RING.col).mul(RING.L).mul(uCars);
     return mix(line, ringOn(P, d, all), smoothstep(0.4, 0.9, rough)).mul(RING.car).div(uEnvI); })();
@@ -144,7 +154,7 @@ export function createSun(ctx, S) {
   const take = (d) => { shadow.draw(renderer, d); const was = renderer.getRenderTarget(), mrt = renderer.getMRT(); renderer.setRenderTarget(fieldRT); renderer.setMRT(null); try { quad.render(renderer); } finally { renderer.setRenderTarget(was); renderer.setMRT(mrt); } };
   const redraw = () => { const d = dirNow(); uToSun.value.copy(d); sun.position.copy(d).multiplyScalar(60); drawn = d; if (d.y < 0.004 || Math.max(...key.col) < 1e-4) { bayV = bayV.map(() => 0); return Promise.resolve(); }
     take(d); return readBays().catch((e) => console.error(`the bays' share of the sun was not read: ${e && e.message}`)); };
-  const applySky = () => { const day = sky.day, k = skyAt(sky.elev), glow = Math.max(...key.col) / Math.max(...MOON), lum = (k.oAmb[0] + k.oAmb[1] + k.oAmb[2]) / 3;
+  const applySky = () => { const day = sky.day, k = skyAt(sky.elev, key.full), glow = Math.max(...key.col) / Math.max(...MOON), lum = (k.oAmb[0] + k.oAmb[1] + k.oAmb[2]) / 3;
     uSunCol.value.setRGB(...key.col).multiplyScalar(1 / SUN_I); uSunUp.value = sky.sunUp; uDay.value = day; uNight.value = k.night;
     uAmb.value = (lum + (key.moon ? 0.016 * glow : 0)) / SKY; uRoom.value = AMB * (NIGHT_AMB + (1 - NIGHT_AMB) * day); uFill.value = NIGHT_FILL + (1 - NIGHT_FILL) * day; uHaze.value = NIGHT_HAZE + (1 - NIGHT_HAZE) * day;
     uFog.value = k.fogK; uHor.value.setRGB(...k.hor); uHorSun.value.setRGB(...k.horSun); uGlow.value.setRGB(...k.glow); uSky.value.set(...sky.toSun); uToMoon.value.set(...sky.moon.toMoon); uMoonI.value = sky.moon.illum;
@@ -177,7 +187,7 @@ export function createSun(ctx, S) {
       return mix(vec3(1), amb.div(amb.add(sunE)), float(1).sub(shadow.at(P)).mul(far).mul(uSunUp)).mul(mix(float(1), foot, amb.div(amb.add(sunE)).y.mul(0.8).add(0.2))); })();
     const o = new THREE.Mesh(new THREE.RingGeometry(lower.foot[1] + 0.85, r1, 160, 1).rotateX(-Math.PI / 2).translate(0, y, 0), m); o.name = 'hub-shadow-on-sand'; o.renderOrder = 1; o.userData.noShadow = true; return o; };
 
-  return { toSun, sunCol, uAmb, uFill, uDay, uSunUp, sunAt, sunVis, air, openAt, skyLight, bounce, aoAt, aoMap, facing, lightOf, haze, shade, ringEnv, ringLit: (dark) => mix(dark, ringCol, uRing),
+  return { toSun, sunCol, uAmb, uFill, uDay, uSunUp, sunAt, sunVis, air, openAt, skyLight, bounce, aoAt, aoMap, facing, lightOf, haze, shade, spillOn, ringEnv, ringLit: (dark) => mix(dark, ringCol, uRing),
     cast, start, keep, moonOn, groundShadow, clock: setClock, sunTo, rebake: () => redraw().then(() => true), info: skyInfo, bayVis: () => bayV.map((v) => +v.toFixed(2)),
     digest: () => ({ dir: uToSun.value.toArray().map((v) => +v.toFixed(5)), bayV: bayV.map((v) => +v.toFixed(4)), draws: shadow.info().draws }),
     apply: applySky, follow: (d) => { desert = d; }, desertSun: () => new THREE.Vector3(...sky.toSun),

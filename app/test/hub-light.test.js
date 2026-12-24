@@ -3,7 +3,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const { lightAt } = require('../home/world/themes/daylight.js');
 let K; test.before(async () => { K = await import('../home/world/outside/sky.js'); });
-const at = (h, m = 0, day = 21, month = 11) => new Date(2026, month, day, h, m), most = (c) => Math.max(...c);
+const at = (h, m = 0, day = 21, month = 11) => new Date(2026, month, day, h, m), most = (c) => Math.max(...c), eye = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;   // eye: how bright a light looks, whatever its colour
 
 test('by day the light comes from the sun, as strong and as coloured as the land takes it', () => {
   const l = lightAt(at(12)), k = K.keyAt(l), s = K.skyAt(l.elev);
@@ -13,7 +13,7 @@ test('by day the light comes from the sun, as strong and as coloured as the land
 test('deep in a night with a high full moon the light comes from the moon, and is far weaker than the sun', () => {
   const l = lightAt(new Date(2026, 11, 24, 0, 30)), k = K.keyAt(l), noon = K.keyAt(lightAt(at(12)));
   assert.ok(l.moon.illum > 0.95 && l.moon.elev > 40, `the date is not a high full moon: ${l.moon.illum}, ${l.moon.elev}`);
-  assert.equal(k.moon, true); assert.deepEqual(k.dir, l.moon.toMoon); assert.ok(most(k.col) > 0.05 && most(k.col) < most(noon.col) / 20);
+  assert.equal(k.moon, true); assert.deepEqual(k.dir, l.moon.toMoon); assert.ok(most(k.col) > 0.05 && eye(k.col) < eye(noon.col) / 20);
 });
 test('a night with no moon has no light that throws a shadow', () => {
   const l = lightAt(new Date(2026, 11, 9, 0, 30)); assert.ok(l.moon.illum < 0.05); assert.ok(most(K.keyAt(l).col) < 0.005);

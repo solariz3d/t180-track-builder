@@ -104,6 +104,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The night has depth.** Far land no longer fades into a haze brighter than itself: one cool moon lights the canyon, the sand shows its ripples under it, and the warm light is where a lamp is. The hub's own light falls on the sand round it, between its pillars and out through its gate. Without a moon the ground is dark blue, not black. `app/home/world/outside/sky.js`, `app/home/world/hub/sun.js`.
+
 - **The hub's land loads without long stops.** What stands beside the roads, the places' far versions and the power lines were each built in one go, and a surface's pictures went to the graphics card whole, so the picture stood still for up to a quarter of a second while the land came in. They are now built a few milliseconds at a time and sent in small bands. The land looks the same; the last place is in later than before, about a minute and a half after the hub opens. `app/home/world/kit/index.js`, `kit/pack.js`, `roadside/index.js`.
 
 - **Walking in the hub, four things no longer hold a frame.** The plants near the eye are gathered a little each frame, not all at once every 12 m. A place that comes in has its shadow drawn, its plants cleared and its files unpacked a millisecond at a time, and its plants' shadows share one shader. The land's shadow goes to the card in bands after the sun moves. A car's large files come from the native side 2 MB at a time. The pictures are the same. `app/home/world/hub/garden_wild.js`, `kit/`, `outside/landdraw.js`, `outside/desert.js`, `areas/index.js`, `world.js`, `src-tauri/src/world.rs`.
