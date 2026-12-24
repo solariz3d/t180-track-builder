@@ -25,8 +25,8 @@ export const PLACE = { arch: { r: R, zc: ZC }, crest: FOOT + H, lake: FOOT + LAK
   crestEnds: [-1, 1].map((s) => ({ x: s * (half(H) + KEY), y: H, z: ZC - Math.sqrt((R - 7) ** 2 - (half(H) + KEY) ** 2) })),   // where its road goes into the rock
   pads: [{ x: 0, z: 125, w: 2 * FLOOR, d: 290, y: FOOT, blend: 26 }], basins: [{ x: 0, z: 140, w: 140, d: 210, depth: 6 }] };
 
-// the roof is 170 m by 58, with six vents along z = -4. The frames stand behind them, the transformers before, each under its own; the last pair at the west end carries the line out
-export const ROOFYARD = (() => { const y = STATION.cross.h + STATION.roof, bays = [-14, 20, 54], out = -62; return { y, bays, out, back: -19, front: 15, tx: 9, frames: [...[...bays, out].map((x) => ({ x, z: -19 })), { x: out, z: 15 }], transformers: bays.map((x) => ({ x, z: 9 })), lamps: [[-40, 17], [3, 17], [37, 17], [74, 17]].map(([x, z]) => ({ x, z })) }; })();
+// the roof is 170 m by 58, with six vents along z = -4. The frames stand behind them, the transformers before, each under its own; the last pair at one end carries the line out. All keep 10 m from the two floods that stand on this roof (./index.js), or by night they burn white
+export const ROOFYARD = (() => { const y = STATION.cross.h + STATION.roof, bays = [-17, 17, 69], out = -70; return { y, bays, out, back: -19, front: 15, tx: 9, frames: [...[...bays, out].map((x) => ({ x, z: -19 })), { x: out, z: 15 }], transformers: bays.map((x) => ({ x, z: 9 })), lamps: [[-36, 17], [0, 17], [34, 17], [58, 17]].map(([x, z]) => ({ x, z })) }; })();
 
 // ---- solids ----
 // a block of points: at(i, j, k) for i 0..n (along), j 0..m (up), k 0 or 1 (back, front) -> its six sides, closed. Turned over whole where it would be inside out

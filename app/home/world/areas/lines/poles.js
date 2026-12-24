@@ -21,7 +21,7 @@ export function standing(runs, land) {
 
 // ---- the pole, one master; what a tap and an end carry besides. +z is the way the wires run on
 export function shapes(Works) {
-  const make = (kind, far) => { const w = new Works(), seg = far ? 5 : 9, tube = (s, p, r, n) => w.tube(s, p, r, far ? 3 : n);
+  const make = (kind, far) => { const w = new Works(), seg = far ? 5 : 9, tube = (s, p, r, n) => w.tube(s, p, r, far ? 3 : n); if (far) { const put = w.put.bind(w); w.put = (s, ...a) => put('timber', ...a); }   // from afar one surface, so one draw
     w.cyl('timber', 0.17, 0.115, HIGH + 1.2, 0, -1.2, 0, { seg }); w.box('timber', 2.2, 0.12, 0.1, 0, 9.3, 0.13);
     if (!far) { for (const s of [-1, 1]) tube('steel', [[s * 0.62, 9.34, 0.16], [0, 8.72, 0.15]], 0.016, 4); for (const [x, y] of WIRES) { w.cyl('insulator', 0.045, 0.075, 0.1, x, y - 0.2, x ? 0.13 : 0, { seg: 9 }); w.cyl('insulator', 0.05, 0.03, 0.09, x, y - 0.1, x ? 0.13 : 0, { seg: 9 }); } for (let i = 0; i < 9; i++) w.box('steel', 0.3, 0.02, 0.02, (i % 2 ? 1 : -1) * 0.16, 3 + i * 0.62, 0); w.box('yellow', 0.02, 0.26, 0.2, 0.17, 1.8, 0); }
     if (kind !== 'pole') { w.cyl('steel', 0.3, 0.3, 0.86, -0.02, 7.0, 0.5, { seg: far ? 7 : 16 }); if (!far) { w.cyl('steel', 0.315, 0.27, 0.07, -0.02, 7.86, 0.5, { seg: 16 }); for (const k of [-0.12, 0.12]) { w.cyl('insulator', 0.05, 0.035, 0.26, k, 7.92, 0.5, { seg: 8 }); tube('dark', [[k, 8.18, 0.5], [k * 4, 8.75, 0.32], [k * 7.9, 9.5, 0.13]], 0.012, 4); } for (const y of [7.15, 7.65]) w.box('steel', 0.2, 0.06, 0.36, 0, y, 0.22); }

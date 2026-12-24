@@ -16,7 +16,7 @@ import { whiteWater, jet, poolWater } from '../aqueduct/water.js';
 import { castOf, dressIn, skirt, OVER } from '../aqueduct/cast.js';
 import { patchGrid } from '../../kit/shadow.js';
 import { highChannels } from './channels.js';
-import { roofYard, LAMPS } from './roofyard.js';
+import { roofYard } from './roofyard.js';
 import { H, R, ZC, KEY, LIFT, BLOCK, thick, face, half, STATION, GATES, TOWERS, PLACE } from './shape.js';
 
 const RU = 300, MID = 54, GALLERIES = [235, 190, 145, 100, MID], SWAP = 1150;   // RU: the radius the face's metres are counted along, one for all heights, so a joint is one line from crest to foot
@@ -31,7 +31,7 @@ export async function build(ctx, place, kit) {
   const W = (x, y, z) => { const [a, b] = toWorld(place, x, z); return [a, place.y + y, b]; };
   const wing = STATION.wing, cross = STATION.cross, ZM = (wing.z0 + wing.z1) / 2, w2 = 2 * (wing.x - wing.w / 2), WL = wing.z1 - wing.z0;
   const lampsAt = [-1, 1].flatMap((s) => [44, 132, 220].map((z) => [s * 72.8, 6, z]));
-  const S = kit.shadow({ center: W(0, 130, 60), radius: 340, size: 3072, lamps: lampsAt.map(([x, y, z]) => ({ at: W(x, y, z), power: 5, reach: 42 })).concat([[-100, 45], [-46, 18], [46, 18], [100, 45]].map(([x, z]) => ({ at: W(x, 47, z), colour: [1, 0.80, 0.56], power: 210, reach: 330, land: 0.05 })), LAMPS.map(({ x, y, z, ...l }) => ({ at: W(x, y, z), land: 0, ...l }))) });   // the yard on the roof, and four floods on the station's roofs that wash the wall
+  const S = kit.shadow({ center: W(0, 130, 60), radius: 340, size: 3072, lamps: lampsAt.map(([x, y, z]) => ({ at: W(x, y, z), power: 5, reach: 42 })).concat([[-100, 45], [-46, 18], [46, 18], [100, 45]].map(([x, z]) => ({ at: W(x, 47, z), colour: [1, 0.80, 0.56], power: 210, reach: 330, land: 0.05 }))) });   // and four floods on the station's roofs that wash the wall
   const [props, works] = await Promise.all([kit.load('dam/works.glb'), kit.load('farms/works.glb')]), stats = { tris: 0, far: 0 }, add = (m, name, o = {}) => { stats.tris += m.tris; return put(kit.one(m.part(kit, name), { shadow: S, ...o })); };
   // the pool, and what its water does to the concrete round it: soaked under the jets and where they are thrown, a black line where it stands, lime over that
   const B = PLACE.basins[0], PX = B.w / 2, PZ = B.d / 2, pz = B.z, SHELF = 5.2, WATER = PLACE.water.y, SILL = PLACE.water.w / 2, VALVES = [-42, -14, 14, 42], LAND = VALVES.map((x) => [x * 0.92, 160]);
