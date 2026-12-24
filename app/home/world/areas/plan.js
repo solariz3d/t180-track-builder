@@ -142,6 +142,9 @@ export const BESIDE = {
   sand_tree: { name: 'sand_tree', x: -588, y: 4.77, z: -5085, heading: -167, footprint: { r: 24 }, swap: 240, pads: [], why: 'A dead tree on a straight of the south loop, hung with shoes.' },
   sand_fence: { name: 'sand_fence', x: -4251, y: 4.9, z: -4256, heading: 108, footprint: { r: 90 }, swap: 320, pads: [], why: 'A long fence on the south loop that keeps nothing from nothing, its gate open.' },
   sand_phone: { name: 'sand_phone', x: 945, y: 7.08, z: -6154, heading: 74, footprint: { r: 36 }, swap: 240, pads: [], why: 'A telephone box by the gooseneck road, lit at night, its line down.' },
+  // two pieces of the narrow way, both on its north side: past the cave, and where it opens toward the airfield. Own +z looks at the road, own +x back toward the hub
+  dishes: { name: 'dishes', x: 2160, y: 7.33, z: -1935, heading: -90, footprint: { w: 252, d: 124, cx: 0, cz: 14 }, swap: 420, why: 'Nine white dishes turned one way on the shelf past the cave, and the camp of those who listen with them. Beyond VISITORS and to its side, so that they stand in no view of it.' },
+  old_planes: { name: 'old_planes', x: 2740, y: 4.57, z: -1930, heading: -90, footprint: { w: 224, d: 96, cx: 0, cz: 14 }, swap: 420, why: 'What once flew from the airfield, parked in rows where the narrow way opens toward it; one of them is lived in.' },
 };
 export const NAMES = ['solartower', 'solarfarm', 'nuclear', 'base', 'cave', 'dam', 'cliffs', 'farms', 'grandstand'];
 
