@@ -2,7 +2,7 @@
 // generator's shed on its tail, a steel tower on its pad with a lamp that turns, and a mail biplane tied down before it. Round the house: a pickup with its bonnet up, oil in bottles
 // between the pumps, two cabins behind an AUTO CAMP board with washing between them, and a rhyme on boards at either end of the court.
 // WHAT MOVES is in live() and is there only near by: the lamp and its beam, the tower's two course lights (they flash a G), the wind sock, the washing, and the wheel of the wind
-// pump. That wheel is town.js's: its eighteen blades are taken out of the still shapes here, so beyond the swap the pump stands without them.
+// pump. That wheel is town.js's: its eighteen blades are taken out of the near version's still shapes here; from far the wheel stands still.
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { Works, strokes } from './parts.js';

@@ -18,13 +18,13 @@ export function ballShadow(h, down) { const t = (h - 12) * 15 * RAD, d = down * 
 
 // ---- small shapes ----
 const cone = (w, s, a, b, r, seg = 5) => { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), L = d.length(); return w.put(s, new THREE.CylinderGeometry(0, r, L, seg).translate(0, L / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate(...a)); };
-const lump = (w, s, x, y, z, a, b, c, ry = 0, rz = 0, detail = 1) => w.put(s, new THREE.IcosahedronGeometry(1, detail).scale(a, b, c).rotateZ(rz).rotateY(ry).translate(x, y, z));
+const lump = (w, s, x, y, z, a, b, c, ry = 0, rz = 0, detail = 1) => { const make = (n) => new THREE.IcosahedronGeometry(1, n).scale(a, b, c).rotateZ(rz).rotateY(ry).translate(x, y, z); return w.put(s, make(detail), () => make(0)); };
 const lineOn = (w, s, a, b, wide, y = TAR + 0.012, h = 0.01) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); return L < 0.02 ? w : w.box(s, L, h, wide, (a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2, { ry: -Math.atan2(dz, dx) }); };
 const inCourt = ([x, z]) => x > -21.6 && x < 11.6 && z > -26.8 && z < 25.4;
 // a ribbed stalk along a path, round at its end: a cactus
 function stalk(w, pts, r, ribs = 10, N = 8) { const path = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), R = ribs * 2, g = new THREE.TubeGeometry(path, N, r, R, false), p = g.attributes.position, V = new THREE.Vector3();
   for (let i = 0; i <= N; i++) { const c = path.getPointAt(i / N), k = i < 2 ? 0.86 + 0.07 * i : i > N - 2 ? 0.9 : 1; for (let j = 0; j <= R; j++) { const q = i * (R + 1) + j; V.fromBufferAttribute(p, q).sub(c).multiplyScalar(k * (j % 2 ? 0.82 : 1)).add(c); p.setXYZ(q, V.x, V.y, V.z); } }
-  g.computeVertexNormals(); w.put('green', g); const e = path.getPointAt(1); lump(w, 'green', e.x, e.y, e.z, r * 0.84, r * 1.05, r * 0.84); return w; }
+  g.computeVertexNormals(); w.put('green', g, () => new THREE.TubeGeometry(path, 3, r, 4, false)); const e = path.getPointAt(1); lump(w, 'green', e.x, e.y, e.z, r * 0.84, r * 1.05, r * 0.84); return w; }
 const saguaro = (w, x, z, h, arms, r = 0.3) => { stalk(w, [[x, -0.1, z], [x, h * 0.5, z], [x + 0.05, h, z]], r); for (const [a, y, out, up] of arms) { const c = Math.cos(a), s = Math.sin(a); stalk(w, [[x + c * r * 0.6, y, z + s * r * 0.6], [x + c * out * 0.7, y - 0.05, z + s * out * 0.7], [x + c * out, y + 0.35, z + s * out], [x + c * out, y + up, z + s * out]], r * 0.62, 8); } for (let i = 0; i < 5; i++) w.ball('white', 0.07, x + 0.05 + 0.16 * Math.cos(i * 1.3), h + r * 0.85, z + 0.16 * Math.sin(i * 1.3), 0); };
 const agave = (w, x, y, z, k, s = 'mint') => { for (let i = 0; i < 17; i++) { const a = i * 2.39996, up = 0.35 + 0.6 * (i / 17), L = k * (1 - 0.25 * (i / 17)); cone(w, s, [x + 0.05 * Math.cos(a), y, z + 0.05 * Math.sin(a)], [x + L * Math.cos(a) * Math.cos(up), y + L * Math.sin(up) + 0.1, z + L * Math.sin(a) * Math.cos(up)], k * 0.13, 4); } };
 const barrel = (w, x, z, r) => { stalk(w, [[x, 0, z], [x, r * 0.7, z], [x, r * 1.35, z]], r, 11, 5); w.ring('coral', r * 0.36, 0.05, x, r * 2.25, z, { rx: Math.PI / 2, seg: 10 }); };
@@ -43,7 +43,8 @@ const FIGURE = { 6: 'VI', 7: 'VII', 8: 'VIII', 9: 'IX', 10: 'X', 11: 'XI', 12: '
 function sundial(w) {
   // its floor: a pale fan let into the tar, a ray for each hour, the figure at the ray's end, and the hour's line running on across the court under the wheels
   const arc = (r, a0, a1, n) => Array.from({ length: n + 1 }, (_, i) => onRay(r, a0 + (a1 - a0) * i / n)), E = 97 * RAD, band = (s, r0, r1, y) => w.plan(s, [...arc(r1, -E, E, 48), ...arc(r0, E, -E, 48)], 0.01, y);
-  w.plan('concrete', [...arc(DIAL, -E, E, 48), ...arc(2.6, E, TAU - E, 14)], 0.012, TAR); band('teal', DIAL - 0.42, DIAL, TAR + 0.012); band('mustard', DIAL - 0.72, DIAL - 0.58, TAR + 0.012); band('teal', 8.05, 8.15, TAR + 0.012);
+  w.fine(() => w.plan('concrete', [...arc(DIAL, -E, E, 48), ...arc(2.6, E, TAU - E, 14)], 0.012, TAR)).afar(() => w.plan('concrete', [...arc(DIAL, -E, E, 16), ...arc(2.6, E, TAU - E, 4)], 0.3, TAR));   // (from far a hand high, or it would sink into the tar)
+  band('teal', DIAL - 0.42, DIAL, TAR + 0.012); band('mustard', DIAL - 0.72, DIAL - 0.58, TAR + 0.012); band('teal', 8.05, 8.15, TAR + 0.012);
   for (let h = 6; h <= 18; h++) { const a = hourLine(h), [x, z] = onRay(9.45, a), d = [x - FOOT[0], z - FOOT[1]], side = (r, k) => { const [px, pz] = onRay(r, a), l = Math.hypot(...d); return [px - d[1] / l * k, pz + d[0] / l * k]; };
     w.plan(h % 3 ? (h % 2 ? 'mustard' : 'ochre') : 'coral', [side(1.5, 0), side(5.6, 0.3), side(8.0, 0), side(5.6, -0.3)], 0.01, TAR + 0.012); flat(w, 'brown', FIGURE[h], 1.25, x, z, Math.atan2(d[0], d[1]));
     let from = null; for (let r = DIAL + 0.3; r < 40; r += 0.3) { const p = onRay(r, a); if (inCourt(p) && r < (h % 3 ? 21 : 30)) { from = from || p; continue; } if (from) lineOn(w, 'cream', from, onRay(r - 0.3, a), 0.1); break; }
@@ -131,7 +132,7 @@ function machines(w) { w.at(19.95, 0.2, 14.75, 0, () => { w.box('white', 1.15, 1
   w.at(-23.0, 0.18, -10.4, 0.08, () => { for (const y of [0.15, 0.55, 0.95]) w.box('white', 0.6, 0.04, 1.1, 0, y, 0); for (const a of [-0.27, 0.27]) for (const b of [-0.5, 0.5]) w.cyl('chrome', 0.018, 0.018, 1.0, a, 0, b, { seg: 6 }); for (let i = 0; i < 4; i++) w.box(i % 2 ? 'mint' : 'cream', 0.46, 0.09, 0.36, 0, 0.99 + i * 0.09, -0.26); w.box('sky', 0.5, 0.3, 0.8, 0, 0.59, 0); w.tube('timber', [[0.2, 0.2, 0.5], [0.24, 1.75, 0.56]], 0.02, 5); }); }
 
 export function more(w, ground) {
-  sundial(w); poolside(w); fire(w); garden(w); golf(w); postcard(w); machines(w);
+  sundial(w); poolside(w); garden(w); postcard(w); w.fine(() => { fire(w); golf(w); machines(w); });
   car(w, 8.5, 14.9, Math.PI / 2, 'tealgloss', { kind: 'wagon', top: 'enamel' }); car(w, 8.5, 19.1, Math.PI / 2, 'orangegloss', { kind: 'open' }); car(w, -18.2, 6.3, -Math.PI / 2, 'mint', { kind: 'small', top: 'cream' }); covered(w, -17.6, 14.7, Math.PI / 2); car(w, 2.3, -23.9, Math.PI, 'redgloss', { kind: 'sedan', top: 'enamel' });
   const lawn = post(w, 31.4, 19.6, 4.2), sign = [44.1, 6.4, 21.0]; strung(w, [30.4, 5.5, 17.3], lawn, 0.25, 0.55, ['coral', 'mustard', 'teal', 'cream']); strung(w, lawn, sign, 1.0, 0.55, ['coral', 'mustard', 'teal', 'cream']);
   for (const [x, z] of [[62, 12], [64.5, 9.5], [-62, 6], [-44, -18], [-40, -26], [-58, -12], [70, 20]]) { const y = ground(x, z); w.at(x, y, z, x, () => { saguaro(w, 0, 0, 2.6 + (Math.abs(x) % 5) * 0.55, [[1.0, 1.2, 0.75, 1.2], [4.0, 1.5, 0.7, 0.9]], 0.27); agave(w, 1.6, 0, 0.9, 0.7); }); } for (const [x, z, y] of [[44.6, -9.2, 0], [44.6, -9.2, 0.27], [45.3, -9.0, 0]]) tyre(w, x, y + 0.13, z);
