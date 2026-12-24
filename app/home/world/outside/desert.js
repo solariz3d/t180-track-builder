@@ -29,7 +29,6 @@ import { ROADS, SUBSTATION } from '../areas/links.js';
 import { openRoads, JOINS, markEnds } from '../hub/roads_joins.js';
 import { openRoadside, bare } from '../roadside/index.js';
 import * as roadSkins from '../roadside/skins.js';
-import { openRing } from '../roadside/ring/index.js';
 import { keptAt, paintOn, startsAt, lightOn, GLOW } from '../roadside/ring/kept.js';
 import { rankRoads, linesOn, gives } from '../roadside/ring/ranks.js';
 import { layRiver, drawRiver, inRiver, riverLook } from './riverwater.js';
@@ -119,7 +118,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     return float(1).sub(exp(dist.mul(U.fogK.negate()).mul(hK))); };
   const fog = (c, P) => mix(c, horOf(normalize(P.sub(cameraPosition))), haze(P));
   // the land's own shade (landdraw.js): the rock's shadow for this sun, and how much sky a place sees. The hub throws its own on the ground round it
-  const shade = makeShade(land, hubSun ? [] : [{ x: 0, z: 0, r: 52, top: 13 }]), ring = openRing({ land, hubEdge }), clouds = cloudShade(pics), underAll = ring.over(shade.of, U), shadeOf = (P) => { const s = underAll(P); return vec2(s.x.mul(clouds(P)), s.y); };   // the loop over the drive throws its own shadow (roadside/ring/), and the clouds theirs
+  const shade = makeShade(land, hubSun ? [] : [{ x: 0, z: 0, r: 52, top: 13 }]), ring = { group: { visible: true }, over: (of) => of, build: async () => {}, look() {}, dispose() {} }, clouds = cloudShade(pics), underAll = ring.over(shade.of, U), shadeOf = (P) => { const s = underAll(P); return vec2(s.x.mul(clouds(P)), s.y); };   // the Ring (roadside/ring/) is not put up: an empty stand-in takes its place here, so every call to it below stays as it is. The clouds throw their shadow
   // the building's own shadow, asked of the building: whole to HUB_NEAR, gone by HUB_FAR
   const underHub = (P, N) => (hubSun ? mix(hubSun(P, N), float(1), smoothstep(HUB_NEAR, HUB_FAR, length(P.xz))) : float(1));
   const lit = (alb, N, P = positionWorld, s = shadeOf(P)) => {
