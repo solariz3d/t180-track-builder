@@ -14,6 +14,7 @@
 //           breathe()        await it inside any loop that runs longer than about 1 ms: it hands the frame back. The hub is already being walked in, and one
 //                            frame of a fast screen is 3 to 4 ms in all. breathe.spell(), where there is one: the ms a piece of work may take just now, 1 while the eye moves
 //           ahead()          for the loader: whether the next place may be made while the last one waits for its shaders. False while he moves; none: always
+//           side()           for the loader: how many places may wait for their shaders side by side while the next is made. None: one
 //           together()       for the loader: whether any number of places may wait for their shaders side by side (nobody needs the frames yet). None: one at a time
 //           alive()          false once the hub is closed: stop
 //           others           what the areas before this one returned, by name, once each is shown (the one just before may still wait for its shaders)
@@ -99,7 +100,7 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
 
   // each step runs whole, so each begins in a frame of its own (breathe): the end of one and the start of the next were one long frame.
   // Two halves. make: built, standing where it belongs, its shadows drawn. finish: its shaders built, then shown. Most of the second is waiting, so the next
-  // place is made meanwhile (done, below), unless ctx.ahead() says that he moves; never sooner, for the kit draws the shadows of all it knows and a place half made does not stand yet
+  // places are made meanwhile (done, below), up to ctx.side() of them waiting, unless ctx.ahead() says that he moves; never sooner, for the kit draws the shadows of all it knows and a place half made does not stand yet
   const make = async (name) => {
     const place = plan[name]; if (!place) throw new Error(`no such place in the plan`);
     const mod = await modules[name](); await ctx.breathe(); if (closed) return;
@@ -140,7 +141,7 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   // are the close versions in of every place an eye at [x, y, z] would see one of? ask: those that are not are asked for now. One that could not be made is not waited for
   const nearAt = ([x, y, z], ask = false) => { let all = true; for (const name in areas) { const rec = areas[name]; if (typeof rec.r.near !== 'function' || rec.near || rec.lost || eye.set(x, y, z).distanceTo(middleOf(rec)) >= rec.swap) continue; all = false; if (ask && !rec.asked) askNear(rec); } return all; };
 
-  const done = (async () => { let last = null; for (const name of order) { if (closed) break; if (ctx.ahead && !ctx.ahead()) await last; let made = null; try { made = await make(name); } catch (e) { fail(name, e); } const together = !!(ctx.together && ctx.together()); if (!together) await last; if (made) { const f = finish(made).catch((e) => fail(name, e)); last = together ? Promise.all([last, f]) : f; } await ctx.breathe(); } await last; })();
+  const done = (async () => { const waiting = new Set(), all = () => Promise.all([...waiting]); for (const name of order) { if (closed) break; if (ctx.ahead && !ctx.ahead()) await all(); let made = null; try { made = await make(name); } catch (e) { fail(name, e); } while (!(ctx.together && ctx.together()) && waiting.size >= (ctx.side ? ctx.side() : 1)) await Promise.race(waiting); if (made) { const f = finish(made).catch((e) => fail(name, e)).then(() => { waiting.delete(f); }); waiting.add(f); } await ctx.breathe(); } await all(); })();
   const mid = new ctx.THREE.Vector3(), eye = new ctx.THREE.Vector3(), middleOf = ({ r, place: { footprint: f } }) => mid.set(f.cx || 0, 0, f.cz || 0).applyMatrix4(r.group.matrixWorld);
   // in an idle shot no close version is asked for on the way: the shot had its own asked for before it began, and one more would appear in the middle of it
   const tick = (dt, camera, seen = camera) => {

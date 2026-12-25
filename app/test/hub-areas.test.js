@@ -110,6 +110,14 @@ test('what stood in for a place is told to go in the moment the place is shown, 
   await turn(); assert.deepEqual(log, [], 'not while its shaders are built'); waits.shift()(); await turn(); waits.shift()(); await h.done; assert.deepEqual(log, [['good', ['good']]]);
 });
 
+test('so many places as the page allows wait for their shaders side by side, and not one more is made to wait', async () => {
+  const log = [], waits = {}, make = (n) => async () => { log.push(`make ${n}`); const group = new Obj(); group.n = n; return { group }; }, turn = () => new Promise((r) => setTimeout(r, 5)), ctx = { THREE: { Vector3: V3 }, sun: () => ({}), breathe: async () => {}, others: {}, side: () => 2 };
+  const { h, parent } = start({ a: make('a'), b: make('b'), c: make('c'), d: make('d') }, { ctx, compile: (o) => new Promise((r) => { log.push(`shaders ${o.n}`); waits[o.n] = r; }) });
+  await turn(); assert.deepEqual(log, ['make a', 'shaders a', 'make b', 'shaders b', 'make c']);
+  waits.b(); await turn(); assert.deepEqual(log.slice(5), ['shaders c', 'make d']); assert.deepEqual(parent.children.map((o) => o.n), ['b'], 'the one that is ready is shown, whoever still waits');
+  waits.a(); await turn(); waits.c(); waits.d(); await h.done; assert.deepEqual(parent.children.map((o) => o.n).sort(), ['a', 'b', 'c', 'd']);
+});
+
 test('while he moves no place is made ahead', async () => {
   const log = [], waits = [], make = (n) => async () => { log.push(`make ${n}`); return { group: new Obj() }; }, turn = () => new Promise((r) => setTimeout(r, 5)), ctx = { THREE: { Vector3: V3 }, sun: () => ({}), breathe: async () => {}, others: {}, ahead: () => false };
   const { h } = start({ a: make('a'), b: make('b') }, { ctx, compile: () => new Promise((r) => { waits.push(r); }) });
