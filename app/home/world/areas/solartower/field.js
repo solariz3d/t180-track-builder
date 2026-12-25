@@ -11,6 +11,7 @@ import { geo } from '../../kit/place.js';
 import { leafed, plantsOf, thinLeavesTo, FULL as WHOLE } from '../../kit/green.js';
 import { pace } from '../aqueduct/mesh.js';
 import { MIRROR, normalOf } from './layout.js';
+import { pixelOf } from './pixel.js';
 
 const FULL = 95, PLAIN = 320, STEP = 5;       // m: how far the real frames and the plain ones are drawn; how far the eye goes before they are picked again
 const STONES = 75, GRASS = 260, SOFT = 240;   // m: how far the stones, the grass and the soft edge of the shade are drawn. The grass has no plain version: its blades thin with the distance (the kit's thin.js)
@@ -18,40 +19,45 @@ const ROOM = 2048;                             // more mirrors than can stand wi
 const FACE = 0.6;                              // m: the glass in front of the pivot
 
 export async function makeField({ ctx, kit, shapes, places }) {
-  const { THREE, TSL } = ctx, { light } = ctx, { Fn, float, vec2, vec3, vec4, uniform, attribute, varying, positionWorld, positionLocal, positionGeometry, normalGeometry, normalWorld, modelWorldMatrix, cameraPosition, cameraWorldMatrix, cameraProjectionMatrix, cameraProjectionMatrixInverse, screenUV, normalize, cross, reflect, dot, pow, mix, smoothstep, select, floor, fract, abs, hash, length, mx_noise_float } = TSL;
+  const { THREE, TSL } = ctx, { light } = ctx, { Fn, float, vec2, vec3, vec4, uniform, attribute, varying, positionWorld, positionLocal, positionGeometry, normalGeometry, normalWorld, modelWorldMatrix, cameraPosition, cameraWorldMatrix, cameraProjectionMatrix, cameraProjectionMatrixInverse, screenUV, normalize, cross, reflect, dot, pow, mix, smoothstep, select, floor, fract, fwidth, abs, hash, length, mx_noise_float } = TSL;
   const U = light.U, C = (k) => vec3(U[k]), toSun = vec3(U.toSun), n = places.length, mats = [], geos = [];
   // each mirror's own numbers, beside its matrix: aMir where its post stands and its number, aNor the way it faces. The number keeps its dirt its own, whichever version is drawn
   const mir = attribute('aMir', 'vec3'), nor = attribute('aNor', 'vec3'), uAt = uniform(new THREE.Vector3(0, 1e6, 0)), uCut = uniform(0);
   const off = length(vec3(mir.x, MIRROR.pivot, mir.y).sub(uAt));   // from where the near ones were last picked
 
+  // px in all of these: how large a pixel is on the mirror, metres across and up. What is painted on it asks that, so a far mirror is one calm sheet and a near one has its lines
+  const { line, gone, every } = pixelOf(TSL), PAN = [MIRROR.w / 7, MIRROR.h / 5], wash = (f, per) => smoothstep(0.35, 0.9, f.mul(per));   // wash: 1 where noise of `per` to the metre is too fine to show
+
   // THE GLASS. It shows what stands where it looks: the sky, the sun's own disc, the canyon's wall low down, the sand below. Every facet is set a hair off its
   // neighbours, so the picture breaks along the joints. Dust lies in a film, thicker low on each facet, and old drops have run down it
-  const glass = Fn(([Ng, P, uvM, id]) => {
+  const glass = Fn(([Ng, P, uvM, id, px]) => {
     const cell = vec2(uvM.x.div(MIRROR.w).add(0.5).mul(7), uvM.y.div(MIRROR.h).add(0.5).mul(5)), f = floor(cell), q = fract(cell), h = hash(f.x.add(f.y.mul(7)).add(id.mul(35))), h2 = hash(f.x.mul(3).add(f.y.mul(11)).add(id.mul(29)).add(5));
-    const N = normalize(Ng.add(vec3(h.sub(0.5), h2.sub(0.5), h.mul(7).fract().sub(0.5)).mul(0.012))), V = normalize(P.sub(cameraPosition)), R = reflect(V, N);
+    // far off no facet shows its own lean; together they still spread the sun's glint, wider and as much fainter
+    const goneX = gone(px.x, PAN[0]), goneY = gone(px.y, PAN[1]), one = goneX.max(goneY), glint = mix(float(9000), float(6250), one);
+    const N = normalize(Ng.add(vec3(h.sub(0.5), h2.sub(0.5), h.mul(7).fract().sub(0.5)).mul(float(1).sub(one).mul(0.012)))), V = normalize(P.sub(cameraPosition)), R = reflect(V, N);
     const sand = light.lit(vec3(0.6, 0.34, 0.2), vec3(0, 1, 0), P), rock = mix(light.lit(vec3(0.46, 0.2, 0.12), normalize(vec3(R.x.negate(), 0.15, R.z.negate())), P), C('hor'), 0.42);
     const sky = light.skyOf(vec3(R.x, R.y.max(0.02), R.z)), seen = mix(sand, mix(rock, sky, smoothstep(0.055, 0.085, R.y.add(mx_noise_float(vec3(R.x.mul(9), 0, R.z.mul(9))).mul(0.02)))), smoothstep(-0.012, 0.004, R.y));
-    const s = dot(R, toSun).max(0), sun = C('sunCol').mul(U.oSun).mul(pow(s, float(9000)).mul(260).add(pow(s, float(260)).mul(2.2)));
-    const film = mx_noise_float(vec3(uvM.mul(0.6), id)).mul(0.5).add(0.5).mul(0.09).add(smoothstep(0.35, 0, q.y).mul(0.10)).add(smoothstep(0.55, 0.9, mx_noise_float(vec3(uvM.x.mul(7), uvM.y.mul(0.5), id.mul(1.7)))).mul(0.10)).add(0.03);
-    const joint = smoothstep(0.012, 0.028, q.x.min(float(1).sub(q.x))).mul(smoothstep(0.009, 0.02, q.y.min(float(1).sub(q.y))));
+    const s = dot(R, toSun).max(0), sun = C('sunCol').mul(U.oSun).mul(pow(s, glint).mul(glint.mul(260 / 9000)).add(pow(s, float(260)).mul(2.2)));
+    const film = mx_noise_float(vec3(uvM.mul(0.6), id)).mul(0.5).add(0.5).mul(0.09).add(mix(smoothstep(0.35, 0, q.y), float(0.175), goneY).mul(0.10)).add(smoothstep(0.55, 0.9, mx_noise_float(vec3(uvM.x.mul(7), uvM.y.mul(0.5), id.mul(1.7)))).mul(float(1).sub(wash(px.x, 7))).mul(0.10)).add(0.03);
+    const joint = float(1).sub(every(q.x.min(float(1).sub(q.x)), 0.012, 0.028, px.x.div(PAN[0]), 1)).mul(float(1).sub(every(q.y.min(float(1).sub(q.y)), 0.009, 0.02, px.y.div(PAN[1]), 1)));
     return mix(seen.mul(0.88).add(sun), light.lit(vec3(0.62, 0.44, 0.31), N, P), film).mul(joint.mul(0.75).add(0.25)); });
   // BEHIND. Grey-coated steel pans, one to a facet, each with a folded rim; dust along each pan's foot and in blotches, and runs down from old rain. A back never
   // sees the sun: it is lit by the sky and by what the sunlit sand throws up. The sand close behind lies in the mirror's own shade, so its foot gets less
   const thrown = (alb, N, P) => { const E = C('sunCol').mul(U.oSun).mul(toSun.y.max(0)).mul(light.sunAt(P)).mul(smoothstep(1, 0.6, U.night)).add(C('oAmb').mul(0.6));
     return light.lit(alb, N, P).add(alb.mul(vec3(0.60, 0.42, 0.31)).mul(E).mul(float(0.5).sub(N.y.mul(0.5))).mul(smoothstep(-2, 9, P.y).mul(0.45).add(0.5))); };
-  const back = (N, P, p, id, slab) => { const cell = vec2(p.x.div(MIRROR.w).add(0.5).mul(7), p.y.div(MIRROR.h).add(0.5).mul(5)), f = floor(cell), q = fract(cell), h = hash(f.x.add(f.y.mul(7)).add(id.mul(35)).add(3));
-    const e = q.x.min(float(1).sub(q.x)).mul(MIRROR.w / 7).min(q.y.min(float(1).sub(q.y)).mul(MIRROR.h / 5)), far = length(P.sub(cameraPosition)), close = smoothstep(190, 40, far);   // e: metres from the pan's rim
+  const back = (N, P, p, id, slab, px) => { const cell = vec2(p.x.div(MIRROR.w).add(0.5).mul(7), p.y.div(MIRROR.h).add(0.5).mul(5)), f = floor(cell), q = fract(cell), goneX = gone(px.x, PAN[0]), goneY = gone(px.y, PAN[1]), h = mix(hash(f.x.add(f.y.mul(7)).add(id.mul(35)).add(3)), float(0.5), goneX.max(goneY));
+    const wide = px.x.max(px.y), ex = q.x.min(float(1).sub(q.x)).mul(PAN[0]), ey = q.y.min(float(1).sub(q.y)).mul(PAN[1]), rim = (a, b) => float(1).sub(float(1).sub(every(ex, a, b, px.x, PAN[0])).mul(float(1).sub(every(ey, a, b, px.y, PAN[1]))));   // rim: how much of the pixel lies within a..b metres of a pan's edge
     // every mirror's dirt is its own: taken from a different spot of the noise, and some have been out in far more weather than others
-    const own = vec2(hash(id.add(11)), hash(id.add(5003))).mul(300), foul = hash(id.add(9001)), blot = mx_noise_float(vec3(p.mul(0.5).add(own), 3)), grain = mx_noise_float(vec3(p.mul(5), id)).mul(close);
-    const run = smoothstep(0.08, 0.55, mx_noise_float(vec3(p.x.mul(4.6).add(own.x), p.y.mul(0.28).add(own.y), 7))).mul(q.y.mul(0.6).add(0.4)).mul(foul.mul(1.5).add(0.3)), dust = smoothstep(0.34, 0.0, q.y).mul(0.36).mul(foul.mul(0.9).add(0.45)).add(smoothstep(0.05, 0.6, blot).mul(0.24)).add(0.02);
-    let alb = mix(vec3(0.405, 0.43, 0.45), vec3(0.475, 0.50, 0.515), h).mul(blot.mul(0.06).add(grain.mul(0.03)).add(1)); alb = mix(alb, vec3(0.56, 0.385, 0.265), dust).mul(float(1).sub(run.mul(0.34)));
-    alb = alb.mul(mix(float(1), smoothstep(0.03, 0.16, e).mul(0.26).add(0.74), close.mul(0.7).add(0.3))); alb = mix(alb, vec3(0.62, 0.61, 0.585), smoothstep(0.075, 0.05, e).mul(close).mul(0.6)).mul(mix(float(0.93), smoothstep(0.012, 0.034, e).mul(0.6).add(0.4), close));
+    const own = vec2(hash(id.add(11)), hash(id.add(5003))).mul(300), foul = hash(id.add(9001)), calm = wash(wide, 0.5), blot = mx_noise_float(vec3(p.mul(0.5).add(own), 3)), grain = mx_noise_float(vec3(p.mul(5), id)).mul(float(1).sub(wash(wide, 5)));
+    const run = mix(smoothstep(0.08, 0.55, mx_noise_float(vec3(p.x.mul(4.6).add(own.x), p.y.mul(0.28).add(own.y), 7))), float(0.143), wash(px.x, 4.6)).mul(mix(q.y, float(0.5), goneY).mul(0.6).add(0.4)).mul(foul.mul(1.5).add(0.3)), dust = mix(smoothstep(0.34, 0.0, q.y), float(0.17), goneY).mul(0.36).mul(foul.mul(0.9).add(0.45)).add(mix(smoothstep(0.05, 0.6, blot), float(0.14), calm).mul(0.24)).add(0.02);
+    let alb = mix(vec3(0.405, 0.43, 0.45), vec3(0.475, 0.50, 0.515), h).mul(blot.mul(float(1).sub(calm)).mul(0.06).add(grain.mul(0.03)).add(1)); alb = mix(alb, vec3(0.56, 0.385, 0.265), dust).mul(float(1).sub(run.mul(0.34)));
+    alb = alb.mul(float(1).sub(rim(0.03, 0.16).mul(0.26))); alb = mix(alb, vec3(0.62, 0.61, 0.585), rim(0.05, 0.075).mul(0.6)).mul(float(1).sub(rim(0.012, 0.034).mul(0.6)));
     // on the slab, the trusses and the tube that a far one has no shape for
-    if (slab) { const x = abs(p.x), bar = smoothstep(0.22, 0.05, abs(x.sub(3.7))).add(smoothstep(0.22, 0.05, abs(x.sub(2.2)))).add(smoothstep(0.22, 0.05, x)).min(1), tube = smoothstep(0.42, 0.28, abs(p.y)).mul(smoothstep(3.5, 3.3, x)); alb = mix(alb, vec3(0.36, 0.34, 0.32), bar.mul(0.55)); alb = mix(alb, vec3(0.40, 0.38, 0.35), tube); }
+    if (slab) { const x = abs(p.x), bar = mix(line(abs(x.sub(3.7)), 0.05, 0.22, px.x).add(line(abs(x.sub(2.2)), 0.05, 0.22, px.x)).add(line(x, 0.05, 0.22, px.x)).min(1), float(5 * 0.27 / MIRROR.w), gone(px.x, 1.5)), tube = line(abs(p.y), 0.28, 0.42, px.y).mul(smoothstep(3.5, 3.3, x)); alb = mix(alb, vec3(0.36, 0.34, 0.32), bar.mul(0.55)); alb = mix(alb, vec3(0.40, 0.38, 0.35), tube); }
     return thrown(alb, N, P); };
   const mirror = (slab) => { const m = new THREE.MeshBasicNodeMaterial(); m.name = slab ? 'heliostat-slab' : 'heliostat-glass'; m.setupEnvironment = () => null; mats.push(m);
-    m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), p = positionGeometry, id = floor(varying(mir.z).add(0.5));
-      return light.fog(select(normalGeometry.z.greaterThan(0.5), glass(N, P, p.xy, id), back(N, P, p.xy, id, slab)), P); })();
+    m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), p = positionGeometry, id = floor(varying(mir.z).add(0.5)), px = fwidth(p.xy).toVar();   // px before the two faces part
+      return light.fog(select(normalGeometry.z.greaterThan(0.5), glass(N, P, p.xy, id, px), back(N, P, p.xy, id, slab, px)), P); })();
     if (slab) m.positionNode = Fn(() => select(off.lessThan(uCut), vec3(mir.x, -9, mir.y), positionLocal))();   // the near ones have a shape of their own: this one is folded to a point
     return m; };
   // the shade a mirror throws on its own frame, post and grass, for the kit's surfaces: is the glass between this point and the sun?
