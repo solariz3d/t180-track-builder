@@ -67,6 +67,7 @@ export async function raise(ctx, place, kit, make, { name = place.name || 'stret
   const world = ([x, y, z]) => { const q = toWorld(place, x, z); return [q[0], place.y + y, q[1]]; }, S = kit.shadow({ center: world([0, 3, 0]), radius, size, lamps: lamps.map(({ at, ...l }) => ({ at: world(at), ...l })) });
   const mine = sortOut(w), count = (m) => [...m.values()].flat().reduce((s, g) => s + g.attributes.position.count / 3, 0), stats = { tris: Math.round(count(w.of) + mine.reduce((s, [, l]) => s + l.reduce((t, g) => t + g.attributes.position.count / 3, 0), 0)), farTris: Math.round(count(w.away) + w.same.reduce((s, [, l]) => s + l.reduce((t, g) => t + g.attributes.position.count / 3, 0), 0)) };
   const pics = await paintings(w, kit, S); own.push(...pics.own); if (w.pictures) group.add(pics.group); await ctx.breathe();   // the painter's walls are the same from near and from afar
+  if (shade) S.hold = true;   // till the place stands: any other's kit.ready() would draw this shadow where the pieces are now (kit/index.js)
   const away = dress(w, kit, S, { far: true, name }); own.push(...away.own); await ctx.breathe();
   // what is so large that one would see its paint change wears the same from afar, one draw more (SAME)
   if (w.same.length) { const sets = w.same.map(([s, l]) => [s, join(l)]); own.push(...sets.map(([, q]) => q)); away.group.add(listed(kit, S, `${name}-far-old`, sets, [{ x: 0, y: 0, z: 0 }])); w.same = null; await ctx.breathe(); } let move = null;
@@ -74,6 +75,8 @@ export async function raise(ctx, place, kit, make, { name = place.name || 'stret
   const inWorld = () => { const back = new THREE.Group(); back.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(place.x, place.y, place.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawOf(place)), new THREE.Vector3(1, 1, 1)).invert()); return back; }, onLand = (x, z) => ctx.land.at(x, z);
   // shade: so tall a place that its shadow is seen on the sand from beyond its swap has it there too, more coarsely
   if (shade) { const back = inWorld(); back.add(S.ground(onLand, kit.light, { step: step * 1.6, lift: 0.12, afar: true })); away.group.add(back); await ctx.breathe(); }
+  // the loader draws the shadows once the place is set down, before it hangs the far version on it: so that one knows its place already
+  if (shade) { away.group.parent = group; S.hold = false; }
   const near = async () => { S.hold = true; const g = new THREE.Group(), n = dress(w, kit, S, { name });   // on hold till it stands: another place's kit.ready() may come while this one is made
     own.push(...n.own); g.add(n.group); await ctx.breathe();
     if (mine.length) { const sets = []; for (const [s, l] of mine) { sets.push([s, join(l)]); await ctx.breathe(); } own.push(...sets.map(([, q]) => q)); g.add(listed(kit, S, `${name}-old`, sets, [{ x: 0, y: 0, z: 0 }])); await ctx.breathe(); }
