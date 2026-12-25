@@ -16,12 +16,12 @@
 //                                                                            the point lies beyond the nearest bed, and what that bed's road says there; null out of reach
 //     onWall(lim, x, z, h) -> the ground's height there, from h as it was
 //   SITE: for another wall than the front mesa's (tools/land/westrim.cjs): { up: [x, z], the way up it; top?, the level its top was cut to; park?, the flat on
-//         that top; face?, [m, m] how high a cut face stands and how much that varies; over?, [up to 1, m, up to 1] how steep the rock may stand over a cut
-//         near the road, how far that reaches, and how steep beyond, so that a cliff across a canyon is left standing }. Where it names no top nothing rolls.
+//         that top; face?, [m, m, m?, up to 1?] how high a cut face stands, how much that varies, how much it jumps besides within a few metres, so its ledge is no
+//         ruled line (left out: nothing), and how steep it is (left out: FACE); over?, [up to 1, m, up to 1] how steep the rock may stand over a cut near the road, how far that reaches, and how steep beyond, so that a cliff across a canyon is left standing }. Where it names no top nothing rolls.
 //         CLIMB is then that wall's own: how steep its rock stands, over a cut and under a spill
 module.exports = function stack({ NET, toLocal, outside, HALF, noise, ss, mix, flutes, bend, CLIMB, VERGE, SINK, FOOT, ROUND, SITE }) {
   const FAR = 215, C = 32, key = (i, j) => i * 4096 + j;   // FAR: past it no rock is so high or low that the road still binds
-  const FACE = 8, LEDGE = 0.5, SPILL = 0.9, FAN = 0.18, LEANS = 0.04, DRAW = 0.25, REACH = 22, APRON = 3.5, COURSE = 34;   // up to 1 across, but in metres REACH: how far a spill lies from its bed, 8 more or less; APRON: how much wider the bed is in a hairpin; COURSE: how thick held rock's beds are
+  const FACE = (SITE && SITE.face && SITE.face[3]) || 8, LEDGE = 0.5, SPILL = 0.9, FAN = 0.18, LEANS = 0.04, DRAW = 0.25, REACH = 22, APRON = 3.5, COURSE = 34;   // up to 1 across, but in metres REACH: how far a spill lies from its bed, 8 more or less; APRON: how much wider the bed is in a hairpin; COURSE: how thick held rock's beds are
   const { up: [VX, VZ], top: TOP, park: PARK } = SITE;
   const of = (a, i) => (a ? a[i] : 0), FACES = (SITE && SITE.face) || [9, 7], OVER = SITE && SITE.over;   // a cut face's height, m: its middle and how much more or less; and the rock over a cut, if it is not CLIMB all the way up
 
@@ -34,7 +34,7 @@ module.exports = function stack({ NET, toLocal, outside, HALF, noise, ss, mix, f
     const nearer = (k, x, z, d) => { if (!k) return false; const vx = x - k.x, vz = z - k.z, t = Math.min(k.l, Math.max(0, vx * k.ux + vz * k.uz)), e = Math.hypot(vx - k.ux * t, vz - k.uz * t); return e <= k.half && e < d - 1e-6; };
     return (x, z) => { const list = grid.get(key(Math.floor((x + HALF) / C), Math.floor((z + HALF) / C))); if (!list) return null; let U = 1e9, Lo = -1e9, Hd = -1e9, q = 1e9, fan = 0, top = 0, hold = 0;
       // what the rock is like at this point, the same whichever piece asks: the cut face's height, how steep the cut stands above it, how much is held upright under a bed, how the top rolls
-      const face = FACES[0] + FACES[1] * noise(x / 37, z / 37 + 5), steep = CLIMB * (1 + 0.5 * Math.max(0, noise(x / 55 + 9, z / 55))), held = 3.2 + 1.3 * noise(x / 60, z / 60 + 3), roll = 1 + noise(x / 90, z / 90 + 11), reach = REACH + 8 * noise(x / 70 + 4, z / 70);
+      const even = FACES[0] + FACES[1] * noise(x / 37, z / 37 + 5), face = FACES[2] ? Math.max(0.6, even + FACES[2] * noise(x / 7 + 3, z / 7)) : even, steep = CLIMB * (1 + 0.5 * Math.max(0, noise(x / 55 + 9, z / 55))), held = 3.2 + 1.3 * noise(x / 60, z / 60 + 3), roll = 1 + noise(x / 90, z / 90 + 11), reach = REACH + 8 * noise(x / 70 + 4, z / 70);
       for (const i of list) { const k = P[i], vx = x - k.x, vz = z - k.z, t = vx * k.ux + vz * k.uz; let f, along = t;
         if (t < 0) { along = 0; if (i) { const o = P[i - 1]; if (vx * o.ux + vz * o.uz < -1e-6) continue; f = Math.max(0, Math.hypot(vx, vz) - k.half); } }
         else if (t > k.l) { if (i < n - 1) continue; along = k.l; }

@@ -11,8 +11,8 @@
 //   part(line, from, to, runs)   a stretch of what highLine gave, between two places on it
 //   uTurn(from, to, way?)   the points of a half circle from one place to another, without those two: a hairpin. way: 1 it bulges to the right of from -> to, else -1
 //   heapAt(heap, x, z)   how high a FALL OF ROCK stands at a place, before its roughness; far below any ground where there is none
-//     heap { edge, slope, behind? }   edge: [[x, z, top], ...] its upper edge, lying against the face; the fall lies on the side to the right of the way the list runs (-tz, tx).
-//                        slope: m down for each metre away. behind: m its level top runs back from the edge into the rock (left out: 30)
+//     heap { edge, slope, behind?, back? }   edge: [[x, z, top], ...] its upper edge, lying against the face; the fall lies on the side to the right of the way the list runs (-tz, tx).
+//                        slope: m down for each metre away. behind: m its level top runs back from the edge into the rock (left out: 30); back: how steep it goes down again past that, for one that lies in the open like a spur (left out: nothing of it lies there)
 //   MEETS                { name: [x, z, y] }: where two of these roads meet, one place and one height for both
 export const MEETS = {
   corner: [-3514, 2395, 431],     // on top: the north rim and the way up from the east climb come together, and the east rim goes on
@@ -57,11 +57,11 @@ export function highLine({ via, hold = 1, wide = 0, fan = 0, easy = EASY, joins 
   return { p, y, bend, s, fan: at(fan), top: s.map(() => 0), hold: at(hold), turn: turned.map((v, i) => Math.max(v, along(wide, count[i]))) };
 }
 
-export function heapAt({ edge, slope, behind = 30 }, x, z) {
+export function heapAt({ edge, slope, behind = 30, back }, x, z) {
   let best = 1e9, run = 0, at = 0, top = 0, side = 1;
   for (let i = 1; i < edge.length; i++) { const [ax, az, at0] = edge[i - 1], [bx, bz, at1] = edge[i], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz), raw = ((x - ax) * dx + (z - az) * dz) / (l * l), t = clamp(raw, 0, 1), d = Math.hypot(x - ax - dx * t, z - az - dz * t);
     // past either end the fall goes on round it as a cone: there is no behind there
     if (d < best) { const past = (i === 1 && raw < 0) || (i === edge.length - 1 && raw > 1); best = d; at = run + (past ? raw : t) * l; top = at0 + (at1 - at0) * t; side = past ? 1 : Math.sign(-dz * (x - ax) + dx * (z - az)) || 1; } run += l; }
-  const nose = Math.sin(at / 62 - 1.25) + 0.6 * Math.sin(at / 27 - 0.83); if (side < 0) return best > behind ? -1e9 : top + 3 * nose;
+  const nose = Math.sin(at / 62 - 1.25) + 0.6 * Math.sin(at / 27 - 0.83); if (side < 0) return best <= behind ? top + 3 * nose : back ? top + 3 * nose - back * (best - behind) : -1e9;
   return top - slope * best + clamp(0.06 * best, 3, 9) * nose;
 }

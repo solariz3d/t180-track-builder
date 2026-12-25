@@ -39,6 +39,7 @@ import { roads as floorRoads } from './northeast_line.js';
 import { roads as descentRoads } from './northfoot_line.js';
 import { roads as cornerRoads } from './corner_line.js';
 import { roads as edgeRoads } from './eastedge_line.js';
+import { roads as westRoads } from './westhigh_line.js';
 export { heapAt } from './high_line.js';
 
 const D2R = Math.PI / 180, mix = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -194,6 +195,7 @@ export const ROADS = [
   { name: 'to the east climb', kind: 'paved', ...VALLEY, grid: 5, runsOn: true, ...EASTLINK },   // (eastlink_line.js)
   { name: 'the east climb', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, p: EASTRIM.p, y: EASTRIM.y, fan: EASTRIM.fan, top: EASTRIM.top, hold: EASTRIM.hold, turn: EASTRIM.turn },
   ...HIGH,   // (spur_line.js, north_line.js, northeast_line.js, northfoot_line.js, corner_line.js, eastedge_line.js)
+  ...westRoads({ curve, even, runs, highLine, WESTRIM, GOOSE: gooseneckRoads()[0] }),   // (westhigh_line.js)
   ...ways, ...streets, ...topTown, ...gooseneckRoads(),
   ...gateRoads(),   // the three ways into the race circuit, off the south loop (gates_line.js)
   DRIFT_GATE,   // off the road to the east climb to the drift track (drift_line.js)
