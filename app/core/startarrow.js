@@ -111,7 +111,7 @@ function mount(stage, win, shell, host) {
   const build = () => {
     canvas = doc.createElement('canvas'); canvas.setAttribute('aria-label', 'where the road begins'); canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5';
     say = doc.createElement('p'); say.className = 'start-line'; say.setAttribute('role', 'status');
-    say.style.cssText = 'position:absolute;left:50%;top:calc(var(--values-bottom, 66px) + 14px);transform:translateX(-50%);z-index:5;margin:0;padding:6px 12px;pointer-events:none;font-size:14px;white-space:nowrap;border-radius:var(--r2);color:var(--on-ink-strong, #ffffff);background:color-mix(in srgb, var(--veil, #0b0d11) 86%, transparent)';
+    say.style.cssText = 'position:absolute;left:50%;top:calc(var(--values-bottom, 66px) + 36px);transform:translateX(-50%);z-index:5;margin:0;padding:6px 12px;pointer-events:none;font-size:14px;white-space:nowrap;border-radius:var(--r2);color:var(--on-ink-strong, #ffffff);background:color-mix(in srgb, var(--veil, #0b0d11) 86%, transparent)';
   };
   const away = () => { shown = null; hover = null; if (canvas && canvas.isConnected) { canvas.remove(); say.remove(); sized = ''; } if (cursor) setCursor(''); };
   const frame = () => {
