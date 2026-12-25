@@ -197,6 +197,11 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **Each car in the hub starts like itself.** The start was drawn by chance and said nothing of the car. Now a V8 turns over and catches, a V12 spins up light and quick, a radial turns slowly and
+  lights row by row, a pulse engine beats once for each chamber until the beats run together, and a car with no piston engine is wound up, lit and climbs. What a car is comes from its own
+  recordings and its own plain files; its packed data is not opened. `app/home/world/sound/start.js`, `src-tauri/src/world.rs`.
+- **The hub draws a little faster.** Things behind the columns, walls and roof were often painted and then covered; now what the building hides is not painted at all. On a laptop a frame at the hub's
+  own view takes about 1 ms less, of 9.5. The picture is the same. `app/home/world/hub/depth_first.js`.
 - **Build in the desert says how to look and fly before the first click.** Under the line about clicking the ground a second row now stands: "Right-drag to look, hold W to fly there, Shift to go
   faster." `app/core/startarrow.js`.
 - **The power lines, their poles and yards are drawn in far fewer pieces from a distance,** so the hub has less to do when you look out over the desert. They look as before.
@@ -429,6 +434,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The hub's longest stops while it loads are less than half as long.** The Ring's cars, the road mouths, the planting along the drive and the rock beside the roads were each worked out in one go
+  inside a frame; now each gives frames back as it goes. On a laptop the longest stop of the first two minutes fell from 136 to 64 ms. After a stop, the car on its table and the camera no longer
+  jump ahead by its whole length. Shorter catches still happen while places come in. `app/home/world/loop.js`, `hub/roads_joins.js`, `kit/`, `roadside/`.
 - **The newest cars burn in their own colours again.** They tell their exhaust in a new block, and the hub knew the old one only, so every one of them got the same blue flame. The hub now reads
   both: a colour the car states is drawn as it is, and a car that states none burns in the colour of its heat. `app/home/world/themes/turbine.js`.
 - **The hub's cars sound again with the newest cars.** Their sound banks are packed as Vorbis, and the hub read plain ones only, so each of them stayed silent and showed "this car has no sound
