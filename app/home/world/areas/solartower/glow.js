@@ -3,15 +3,16 @@
 //
 //   makeGlow({ ctx }) -> { group, setSun(el), dispose }
 import { TOWER } from './layout.js';
+import { pixelOf } from './pixel.js';
 
 export function makeGlow({ ctx }) {
-  const { THREE, TSL, light } = ctx, { Fn, float, vec3, uniform, uv, positionWorld, positionGeometry, normalWorld, normalize, smoothstep, mix, abs, fract, floor, hash, length, pow, exp, max, mx_noise_float } = TSL;
-  const group = new THREE.Group(), hot = uniform(0), ember = uniform(0), own = [], H = TOWER.top - TOWER.bottom, PANELS = 16; group.name = 'receiver';
+  const { THREE, TSL, light } = ctx, { Fn, float, vec3, uniform, uv, positionWorld, positionGeometry, normalWorld, normalize, smoothstep, mix, abs, fract, fwidth, floor, hash, length, pow, exp, max, mx_noise_float } = TSL;
+  const group = new THREE.Group(), hot = uniform(0), ember = uniform(0), own = [], H = TOWER.top - TOWER.bottom, PANELS = 16, { every, gone } = pixelOf(TSL); group.name = 'receiver';
   const keep = (x) => { own.push(x); return x; };
 
   const tubes = keep(new THREE.MeshBasicNodeMaterial()); tubes.name = 'receiver-tubes'; tubes.setupEnvironment = () => null;
-  tubes.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), u = uv().x.mul(PANELS), v = uv().y, id = floor(u), q = fract(u);
-    const gap = smoothstep(0.012, 0.03, q.min(float(1).sub(q))), run = abs(fract(q.mul(22)).sub(0.5)).mul(2), round = float(1).sub(run.mul(run)).mul(0.35).add(0.65);
+  tubes.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), u = uv().x.mul(PANELS), v = uv().y, id = floor(u), q = fract(u), px = fwidth(u);   // px: a pixel, in panels
+    const gap = float(1).sub(every(q.min(float(1).sub(q)), 0.012, 0.03, px, 1)), run = abs(fract(q.mul(22)).sub(0.5)).mul(2), round = mix(float(1).sub(run.mul(run)), float(2 / 3), gone(px, 1 / 22)).mul(0.35).add(0.65);
     const head = smoothstep(0.0, 0.05, v).mul(smoothstep(1.0, 0.95, v)), mid = smoothstep(0, 0.22, v).mul(smoothstep(1, 0.78, v));
     const k = mid.mul(0.75).add(0.25).mul(head).mul(hash(id.add(3)).mul(0.25).add(0.85)).mul(mx_noise_float(vec3(u.mul(0.7), v.mul(4), 2)).mul(0.12).add(1));
     const day = mix(vec3(1.0, 0.62, 0.3), vec3(1.0, 0.93, 0.8), k).mul(k).mul(9), night = vec3(1.0, 0.16, 0.03).mul(k).mul(0.5);
