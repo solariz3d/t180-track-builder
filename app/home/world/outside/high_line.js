@@ -18,6 +18,7 @@ export const MEETS = {
   spurTop: [-3712, 2664, 216.2],    // the spur road comes on to the north rim
   mesa: [-3030, 3824, 400],       // the north descent leaves the north rim
   spurFoot: [-3353, 2865, 5.5],   // the side canyon's floor, where the way in ends and the spur road begins
+  shelfTop: [-4884, -1669, 188],   // the shelf road comes up on to the east rim road
 };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const along = (t, s) => { if (!Array.isArray(t)) return t; if (s <= t[0][0]) return t[0][1]; for (let i = 1; i < t.length; i++) if (s < t[i][0]) return t[i - 1][1] + (t[i][1] - t[i - 1][1]) * (s - t[i - 1][0]) / (t[i][0] - t[i - 1][0]); return t[t.length - 1][1]; };
