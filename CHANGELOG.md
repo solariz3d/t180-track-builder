@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **A running car rocks on its springs.** The body leans as the engine is revved, a little on the way up and further as the foot lifts, and trembles at idle; a jet's nose goes down as it builds. The wheels stay planted, the reflection moves with it, and the body rises a little as it leans, so it clears its wheels and the deck. `app/home/world/rock.js`.
+- **Engines bang** as the foot lifts from high revs, and the turbine beside an engine lights when it is held at its limit. `app/home/world/sound/show.js`.
+- **The hub finds the protos.** The cars from before the T-180s are read by the same scan and marked as protos, kept apart from the T-180s until they have a place of their own. Nothing shows them yet. `src-tauri/src/home.rs`, `app/home/controller.js`.
 - **A running car is a show.** An engine could be heard but nothing was seen of it. Its headlamps and tail lamps now come up with it, warm, as filaments do; a lift from high revs or the limiter bangs flame out of its own
   exhausts, with the flash on the disc; held at the limit its turbine lights in the car's own colour. All of it stands in the disc's mirror too. Lamps and pipes are found in each car's own model; a car that has none shows none.
   `app/home/world/show/`.
@@ -232,6 +235,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **Two cars without cylinders no longer sound as if they had them.** The one with two jets winds up, roars late and runs down long; the one driven through shafts hums and whines like a motor and follows the foot at once. Their dials follow. `app/home/world/sound/made.js`.
 - **The green beside the long pools grows in drifts.** A clipped hedge of one shape stood there every 0.86 m in a dead straight line, and round the fountain's circle too. Grasses, low shrubs and rosettes now stand in uneven
   patches with bare ground between, low in front and tall behind, some hanging out over the kerb; the water mirrors them with the same gaps. Fewer triangles than before, and no more draws. `app/home/world/roadside/ring/beds.js`.
 - **Every car in the hub turns.** Only the chosen car did, and the idle cameras' cuts showed the others standing. All of them turn slowly now, through every shot and every cut; under reduced motion they stand. `app/home/world/turn.js`.
@@ -494,6 +498,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Far things stand still.** Roofs and walls some kilometres off flickered, seen from the hub, because two surfaces a few metres apart could not be told from one another at that distance. They can now. `app/home/world/depth.js`.
+- **Sand, kerb and posts at the hub's gate no longer cut through one another.** The sand lies against the posts and runs out softly, and the kerb and its gutter end at the posts. Round the whole hub the sand no longer lies at the very height of the floor, where it flickered. `app/home/world/hub/shell_geo.js`, `app/home/world/roadside/ring/kept.js`.
 - **Things beside the tracks stand where they should.** Posts, lamps, masts and tyre stacks around the drift track, its paddock, the race circuit, the Needle and the drive-in cinema stand on the ground and clear of cars, walls and signs.
 - **The solar tower's mirrors no longer shimmer from afar.** Lines finer than a pixel fade to their average, so the far field is calm glass and the joints come in as you get near. `app/home/world/areas/solartower/pixel.js`.
 - **The idle cameras' far shots come in as soon as in the idle show itself.** While they were looked through one by one, the desert took it for somebody flying and built its places one at a time, so the shots outside stayed away for minutes. Their button in Settings is a button again and not a bar.
