@@ -503,6 +503,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The shadows of lamps and rails no longer lie on top of the river.** A thin shadow falls through water to the bed; ours were drawn over the surface as dark streaks. They now lie on
+  the bed, seen through the shallows and lost where it is deep. `app/home/world/roadside/castshade.js`.
 - **The hub's menus come with the world, not before it.** The opening film gave up after 15 seconds and any click or key ended it, so on a longer load the menus stood over an empty stage. It now stays until the world is drawn, for a minute at most, and the tabs in the bar wait with it. `app/home/intro/intro.js`, `app/home/page.js`.
 - **Shadows by the river.** The shadows of lamps, rails and signs beside the river lay on its bed and were seen through the water, bent at the bank. They lie on the water now, and a bridge's shadow runs on from the bank into the water without a saw edge. A lamp's stay no longer breaks into dots from afar.
 - **The back of the town's bank no longer flickers from afar.** In the far version its brick and its stone ended on one plane. `app/home/world/areas/town_streets/afar.js`.

@@ -8,7 +8,6 @@
 //       aDeck    half its length, half its width, its height in the middle, its height at its ends
 //       aUnder   a slab: its depth, 0, 0, 0       arches: how many, their foot, the first one's middle in metres from the bridge's own, the stone over a crown
 //       aLie     1 on water, 0 on land; metres this one stands over the other of the two: under 0 it is not drawn
-//   waterOver(land, river) -> (x, z) -> the water's level there, or null where the ground is dry
 //   shadeNodes(P, toSun, { span, deck, under }) -> { sun, sky }     for shaders: how much of the sun the bridge takes from a point, and how much of its sky
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { RIVER } from '../outside/network.js';
@@ -21,11 +20,6 @@ export const REACH = 45, SEEN = 400;                                           /
 function riverBy({ p, half }, x, z) {
   let off = Infinity, most = Infinity, out = null; for (let i = 1; i < p.length; i++) { const [ax, ay, az] = p[i - 1], [bx, by, bz] = p[i], dx = bx - ax, dz = bz - az, u = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))), ex = x - ax - dx * u, ez = z - az - dz * u; if (ex * ex + ez * ez > most) continue; const d = Math.hypot(ex, ez); if (d < off) { off = d; most = d * d * JUST; out = { off: d, reach: (half[i - 1] + (half[i] - half[i - 1]) * u) * 1.6 + 8, level: ay + (by - ay) * u }; } }   // reach: as far as riverwater.js looks for the water's edge
   return out;
-}
-const BY = 60;   // m: a square of the list below
-export function waterOver(land, river = RIVER) {
-  const cells = new Set(), { p, half } = river; for (let i = 1; i < p.length; i++) { const [ax, , az] = p[i - 1], [bx, , bz] = p[i], n = Math.ceil(Math.hypot(bx - ax, bz - az) / BY) + 1, r = Math.ceil((Math.max(half[i - 1], half[i]) * 1.6 + 8) / BY); for (let k = 0; k <= n; k++) { const a = Math.floor((ax + (bx - ax) * k / n) / BY), b = Math.floor((az + (bz - az) * k / n) / BY); for (let u = -r; u <= r; u++) for (let v = -r; v <= r; v++) cells.add((a + u) * 4096 + b + v); } }
-  return (x, z) => { if (!cells.has(Math.floor(x / BY) * 4096 + Math.floor(z / BY))) return null; const q = riverBy(river, x, z); return q.off < q.reach && q.level > land.at(x, z) ? q.level : null; };
 }
 
 export const make = (...a) => whole(making(...a));
