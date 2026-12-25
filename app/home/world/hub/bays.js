@@ -5,7 +5,6 @@ import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { buildSlot, R as TT_R, H as TT_H } from '../ringlayout.js';
-import { shaded } from '../themes/og.js';
 import { fallTo, RING } from './sun.js';
 import { strip } from './materials.js';
 const { Fn, float, vec3, positionWorld, normalize, normalWorld, abs, fract, length, smoothstep, mix, atan, max, min, step, positionLocal, dot, pow, normalView, positionViewDirection, lights: lightsOf } = TSL;
@@ -39,7 +38,7 @@ export function dressBays(ctx, S, mats, room, w) {
   { const pl = positionLocal, alb = concrete(atan(pl.z, pl.x).mul(length(pl.xz)), length(pl.xz).add(pl.y)).mul(0.78);
     plinthMat.colorNode = alb; plinthMat.lightsNode = lightsOf(rigL);   // the bay's own light set and nothing else (the sun is in its emissive)
     plinthMat.emissiveNode = Fn(() => { const P = positionWorld; return haze(lightOf(alb, P, normalize(normalWorld)), P); })(); }
-  const deckStyle = (m, half) => {   // the turntable: turned steel, eight plates round a hub, an outer band, its sides dark
+  const deckStyle = (m) => {   // the turntable: turned steel, eight plates round a hub, an outer band, its sides dark
     const pl = positionLocal, rad = length(pl.xz), ang = atan(pl.z, pl.x), up = step(0.5, normalWorld.y);
     const a8 = fract(ang.div(2 * Math.PI / 8)), sd = max(min(a8, float(1).sub(a8)).mul(2 * Math.PI / 8).mul(rad), fallTo(0.54, 0.56, rad));
     const line = (d) => smoothstep(0.003, 0.01, d);
@@ -54,11 +53,11 @@ export function dressBays(ctx, S, mats, room, w) {
     m.emissiveNode = Fn(() => { const P = positionWorld; return haze(lightOf(alb.mul(0.45), P, normalize(normalWorld)), P); })();
     if (w.mirror) {   // the cars in the top, as the steel reflects (og.js MIRROR; og's clearcoat weight replaced)
       const f0 = mix(float(0.04), dot(alb, vec3(0.2126, 0.7152, 0.0722)), m.metalness), nv = abs(dot(normalView, positionViewDirection));
-      m.outputNode = shaded(w.mirror.out(f0.add(float(1).sub(f0).mul(pow(float(1).sub(nv), 5))).mul(float(1).sub(rim)).mul(up).mul(DECK_MIRROR.K)), half);
+      m.outputNode = w.mirror.out(f0.add(float(1).sub(f0).mul(pow(float(1).sub(nv), 5))).mul(float(1).sub(rim)).mul(up).mul(DECK_MIRROR.K));
     }
     m.needsUpdate = true; };
   if (w.mirror) w.mirror.blur(DECK_MIRROR.BLUR);
-  slots.forEach((sl, i) => { const d = sl.deck; meshReach(d, true); deckStyle(d.material, sl.half); meshReach(d, false); deckStyle(d.material, sl.half); meshReach(d, i === litNow); });
+  slots.forEach((sl, i) => { const d = sl.deck; meshReach(d, true); deckStyle(d.material); meshReach(d, false); deckStyle(d.material); meshReach(d, i === litNow); });
   const tmp = buildSlot(THREE, { housing: steel, dark: steel }), bars = tmp.emitters.bars, blades = tmp.emitters.blades;
   const bx = Math.abs(bars[0].position.x), by = bars[0].position.y, frame = [];
   scene.updateMatrixWorld(true);
