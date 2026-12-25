@@ -151,6 +151,8 @@ export const BESIDE = {
   cable_ferry: { name: 'cable_ferry', x: -2207, y: -5.3, z: -1397.5, heading: 127.7, footprint: { r: 82 }, swap: 520, why: 'A flat boat on a wire, stopped in the middle of the river with a car aboard, where the south loop runs nearest the water under the mountain road.' },
   // where the north-east road turns away under the north wall: the floor of the gap it was driving at. No ground is cut for it: the arch's ends go into the walls as they stand
   north_arch: { name: 'north_arch', x: -3350, y: 5, z: 3395, heading: -11.6, footprint: { r: 82 }, swap: 480, why: 'A natural arch at the end of a long view, and behind it a pool with palms that cannot be seen from the road.' },
+  // the breaker's yard, off the straight before the hairpin at the drift track: clear of that bend's view and of every run-off. No ground is cut for it (breakers/index.js)
+  breakers: { name: 'breakers', x: -3215, y: 4.07, z: 1676, heading: -75, footprint: { r: 58 }, swap: 420, pads: [], why: 'Where the drift track\'s cars come from and where they end: shells in stacks, a crane with one more on its magnet, tyres down the wash, and a fence of doors.' },
 };
 export const NAMES = ['solartower', 'solarfarm', 'nuclear', 'base', 'cave', 'dam', 'cliffs', 'farms', 'grandstand'];
 
