@@ -36,6 +36,7 @@ const ONE = coords('turbojetType = "single", turboshaftPresent = false, turbines
 const kindOf = (c, w) => saysOf({ coords: c, words: w }).kind;
 test('the kind of engine is told from the car\'s own files, and what they do not say is left unsaid', () => {
   assert.equal(kindOf(SHAFT, null), 'turbine'); assert.equal(kindOf(TWO, null), 'turbine'); assert.equal(kindOf(TWO, ui('A V8 with a turbine on either side.')), 'piston'); assert.equal(kindOf(ONE, ui('It has foregone the traditional prime mover for a jet.')), 'turbine');
+  assert.equal(planOf({ idle: 1800, says: saysOf({ coords: SHAFT, words: null }) }).from.kind, 'file'); assert.equal(planOf({ idle: 1800, says: saysOf({ words: ui('A V8.') }) }).from.kind, 'words'); assert.equal(planOf({ idle: 1800 }).from.kind, 'guess');
   assert.equal(kindOf(ONE.replace('= false', '= false -- turboshaftPresent = true'), null), null); assert.equal(kindOf(ONE, ui('A 26-chamber pulse-detonation engine.')), 'pulse'); assert.equal(saysOf({ words: ui('A 26-chamber pulse-detonation engine.') }).chambers, 26);
   assert.equal(kindOf(ONE, ui('A large four-row<br>radial.')), 'radial'); assert.equal(saysOf({ words: ui('A large four-row<br>radial.') }).rows, 4); assert.equal(kindOf(ONE, ui('It runs on radial tyres.')), null); assert.equal(saysOf({ words: ui('A V12 hotblock.') }).cylinders, 12); });
 test('a car whose files are missing, empty or broken still gets a start, and why is said', () => {

@@ -6,7 +6,7 @@
 //     out       the node to hand to the room (sources.js); done: it is off, its turbine has run down and the last tick is over
 //   revs(range, random, plan)   the engine as sums, no sound: { step(dt), start(), press(), rev(), off(), rpm, throttle, spin, state, ... }
 //     plan      start.js planOf: { kind, prime: s the pump runs alone; flare, hold: the foot as it catches, and for how long; and what its kind of start needs;
-//               spin: { light, rise, rest }: the turbine's revs as the engine catches, s it takes to climb, and where it stands afterwards }
+//               spin: { light, rise, rest }: the turbine's revs as the engine catches, s it takes to climb, and where it stands afterwards; lift: start.js }
 //
 // THE START: the pump, then what its kind of engine does (start.js), the turbine climbing under it from the first; and it comes down to its idle. THE OFF: the revs fall away, the turbine runs down longer, and then the metal ticks, slower and slower.
 // WHAT KEEPS IT FROM SOUNDING LIKE A LOOP: every layer the bank names for these revs sounds at once, each from its own place in its sample; the throttle leads and the
@@ -16,7 +16,7 @@ import { levelAt } from './recipe.js';
 import { begin } from './start.js';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const STEP = 0.02, FINE = 0.008, AHEAD = 0.14, EVERY = 45;   // s between two points of a curve, and while it is turned over; s written ahead; ms between two writings
-const PLAIN = { kind: 'piston', prime: 0, turn: 0.9, rpm: 300, beats: 4, depth: 0, coughs: [], flare: 0.3, hold: 0.16, pop: 0, spin: { light: 6000, rise: 0.8, rest: 4000 } };
+const PLAIN = { kind: 'piston', prime: 0, turn: 0.9, rpm: 300, beats: 4, depth: 0, loud: 0.5, coughs: [], flare: 0.3, hold: 0.16, pop: 0, spin: { light: 6000, rise: 0.8, rest: 4000 } };
 const PEDAL = 0.7, BLIP = 0.3;                     // s from a touch to the floor; how far a touch goes at once
 const SPUN = 90;                                   // revs of the turbine under which it is still
 
@@ -76,9 +76,9 @@ export function makeEngine(ctx, { layers, spool = [], range, plan = PLAIN, pops 
   const bufferOf = (i) => { const b = buffers.get(i); if (!b) throw new Error(`engine: sample ${i} did not come`); return b; };
   const loop = (L, into, own) => { const src = ctx.createBufferSource(), g = node(0); src.buffer = bufferOf(L.sample); src.loop = true; src.connect(g); g.connect(into); src.start(0, random() * src.buffer.duration); voices.push({ L, src, g, own }); };
   for (const L of layers) loop(L, body, true); for (const L of spool) loop(L, under, false);
-  const shot = (i, t, gain, rate = 1) => { const s = ctx.createBufferSource(), g = node(0); s.buffer = bufferOf(i); s.playbackRate.value = rate; const d = s.buffer.duration / rate, e = Math.min(0.0015, d / 8), f = Math.min(0.03, d / 4); s.connect(g); g.connect(out);
+  const shot = (i, t, gain, rate = 1, soft = 0.0015) => { const s = ctx.createBufferSource(), g = node(0); s.buffer = bufferOf(i); s.playbackRate.value = rate; const d = s.buffer.duration / rate, e = Math.min(soft, d / 2), f = Math.min(0.03, d / 4); s.connect(g); g.connect(out);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + e); g.gain.setValueAtTime(gain, t + d - f); g.gain.linearRampToValueAtTime(0, t + d); s.start(t); s.stop(t + d + 0.01); loose.add(s); s.onended = () => { loose.delete(s); g.disconnect(); }; };
-  let cursor = null, timer = null, asked = [], trace = null, was = 'still', cooling = null;
+  let cursor = null, timer = null, asked = [], trace = null, was = 'still', cooling = null, lift = 1;
   const tick = (t) => { if (!cooling || t < cooling.at) return; shot(ticks[Math.floor(random() * ticks.length)], t, level * 0.5 * cooling.loud * (0.5 + 0.5 * random()), 0.94 + 0.12 * random()); cooling.gap *= 1.2; cooling.loud *= 0.93; cooling.at = t + cooling.gap * (0.6 + 0.8 * random()); if (--cooling.left <= 0) cooling = null; };
   // the curves from where they end now to `until`, a point every STEP; what was asked since is taken at the first of them
   const pump = (until) => {
@@ -86,10 +86,11 @@ export function makeEngine(ctx, { layers, spool = [], range, plan = PLAIN, pops 
     while (cursor < until) { const dt = sums.state === 'cranking' ? FINE : STEP; cursor += dt;
       while (asked.length && (asked[0].at === null || asked[0].at <= cursor)) asked.shift().what(cursor);
       sums.step(dt); const s = sums.state, hit = sums.knock, foot = sums.throttle, heard = Math.max(sums.rpm, range.idle * 0.9), at = { rpms: heard, rpm: heard, throttle: foot, boost: foot, speed: 0, drivetrain_speed: 0, inflation: 1, suspension_damage: 0, air_pressure: 0, 'Event Cone Angle': 90 };   // (heard from the side: which way it points is the room's to say, and from behind the bank's own hiss covers the idle)
-      if (hit) { const own = pops[hit.of] && pops[hit.of].length ? pops[hit.of] : pops.catch || []; if (own.length) shot(own[hit.n % own.length], cursor, level * 2 * hit.loud, hit.rate); }   // the car's own short sounds, one after another
+      if (hit) { const own = pops[hit.of] && pops[hit.of].length ? pops[hit.of] : pops.catch || []; if (own.length) shot(own[hit.n % own.length], cursor, level * 2 * hit.loud, hit.rate, hit.soft); }   // the car's own short sounds, one after another
       if (s === 'still' && was === 'stopping' && ticks.length) cooling = { at: cursor + 0.7, gap: 0.22, loud: 1, left: Math.round(clamp(4 + sums.warm / 2, 4, 15)) }; if (s !== 'still') cooling = null; tick(cursor); was = s;
+      lift += ((s === 'cranking' && plan.spin.lift ? clamp((plan.spin.rest / Math.max(1, sums.spin)) ** 1.7, 1, plan.spin.lift) : 1) - lift) * (1 - Math.exp(-dt / 0.1));
       const spin = { rpm: sums.spin, throttle: foot, afterburner: 0, damage: 0, 'Event Cone Angle': 90 };
-      for (const v of voices) { const a = v.own ? layerAt(v.L, at, sums.rpm) : sums.spin > 0 ? layerAt(v.L, spin) : { gain: 0, rate: v.last ? v.last.rate : 1 }; a.gain *= v.own ? level : level * spun * clamp(sums.spin / 250, 0, 1); const still = v.last && a.gain < 1e-6 && v.last.gain < 1e-6; if (still && !v.moving) { v.last = a; v.slept = true; continue; }
+      for (const v of voices) { const a = v.own ? layerAt(v.L, at, sums.rpm) : sums.spin > 0 ? layerAt(v.L, spin) : { gain: 0, rate: v.last ? v.last.rate : 1 }; a.gain *= v.own ? level : level * spun * lift * clamp(sums.spin / 250, 0, 1); const still = v.last && a.gain < 1e-6 && v.last.gain < 1e-6; if (still && !v.moving) { v.last = a; v.slept = true; continue; }
         if (v.slept) { v.slept = false; v.g.gain.setValueAtTime(0, cursor - dt); v.src.playbackRate.setValueAtTime(a.rate, cursor - dt); }   // it was silent and left alone: its curves begin again here
         v.g.gain.linearRampToValueAtTime(a.gain, cursor); v.src.playbackRate.linearRampToValueAtTime(a.rate, cursor); v.moving = !v.last || Math.abs(a.gain - v.last.gain) > 1e-6; v.last = a; }
       // turned over it is heard in its squeezes, and at the end it dies away under its own weight
