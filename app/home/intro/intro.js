@@ -5,7 +5,8 @@
 // car and its neighbours in their full pictures, so the streaming and its hitch happen under it, never in view):
 //   - it ENDS WHEN THE LOAD IS DONE, but NOT BEFORE MIN_MS (the resolve, one full lap and the name play out); a load already done when it starts
 //     (within QUICK_MS) shows nothing: it is removed before a fade, so a ready hub never flashes it;
-//   - it is SKIPPABLE: a click anywhere or any key ends it at once, and the loads go on behind;
+//   - it is SKIPPABLE: a click anywhere or any key ends it at once, and the loads go on behind; not at the hub's own opening (skippable: false), where
+//     there is no world to skip to yet, and the click that brings the window to the front would uncover the menus over nothing;
 //   - it RESPECTS REDUCED MOTION: with the system's reduced motion, or the hub's Racing FX switched off, it is one still frame and no fade;
 //   - it NEVER HIDES AN UNBOUNDED LOAD: at CAP_MS it ends whatever the load is doing, and the page shows what it has (the world slot's
 //     placeholder until the world is ready, page.js). It is silent: the hub plays no sound of its own.
@@ -22,11 +23,12 @@ const LAP_MS = 1400;       // then a light runs along it, once a lap, until the 
 const MIN_MS = RESOLVE_MS + LAP_MS;   // L330: the shortest it plays when it plays at all: the resolve (the name is up at its end) and one full lap
 // L330: the whole load measured on L (machine L, headless Chrome, the world's own code at bb49977 over L's 7 T-180 cars, from the page's start: world ready
 // 2.8-3.7 s, the chosen car's neighbours in their full pictures 3.3-4.5 s, every car placed 3.4-4.6 s; 3 runs, the most 4,637 ms, rounded up). A slow PC is
-// taken as SLOW_PC times L (inferred: a weaker GPU compiles and uploads slower, an older disk reads slower; not measured), so the cap is 15 s: the
-// intro still covers the whole load there, and is still bounded (it never hides a load that does not end)
+// taken as SLOW_PC times L (inferred: a weaker GPU compiles and uploads slower, an older disk reads slower; not measured). That was before the desert: an
+// opening with fourteen cars drew its world some 22 s after the page began, and a cap of 15 s left the menus standing over an empty stage until then.
+// The cap is there for a load that never ends, so it lies well past the longest that does
 const WHOLE_ON_L_MS = 4700;
 const SLOW_PC = 3;
-const CAP_MS = 15000;      // the longest it covers a load (was 4000 before L330)
+const CAP_MS = 60000;      // the longest it covers a load
 const FADE_MS = 180;       // the fade out (home.css .intro's transition)
 const QUICK_MS = 60;       // a load done within this is removed at once, so a ready hub never flashes the intro
 
@@ -68,14 +70,14 @@ const smooth = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 *
 const STARTS = [[1.6, 0.9, -0.55], [2.7, 2.3, 0.15], [3.9, 4.1, 0.6]];
 const TARGET = [2.2, 0.4, 0];
 
-function play(host, { until, cap = CAP_MS, still = false, min = still ? 0 : MIN_MS } = {}) {   // a still frame has no lap to play out: no minimum
+function play(host, { until, cap = CAP_MS, still = false, min = still ? 0 : MIN_MS, skippable = true } = {}) {   // a still frame has no lap to play out: no minimum
   if (!host || !host.ownerDocument) throw new Error('INTRO_HOST: play(host) takes the element the intro covers');
   const doc = host.ownerDocument, win = doc.defaultView;
   const s = settle(until, { cap, min });
   const box = doc.createElement('div');
   box.className = 'intro'; box.id = 'intro';
-  box.setAttribute('role', 'status'); box.setAttribute('aria-label', 'The hub is loading. A click or any key skips this.');
-  box.title = 'click or press a key to skip';
+  box.setAttribute('role', 'status'); box.setAttribute('aria-label', skippable ? 'The hub is loading. A click or any key skips this.' : 'The hub is loading.');
+  if (skippable) box.title = 'click or press a key to skip'; else box.style.cursor = 'default';
   const cv = doc.createElement('canvas');
   box.append(cv);
   const ink = {};
@@ -126,8 +128,8 @@ function play(host, { until, cap = CAP_MS, still = false, min = still ? 0 : MIN_
   if (still) draw(0); else raf = win.requestAnimationFrame(frame);
 
   // a click anywhere or any key skips it; the key is the intro's while it is up (Ctrl+G would otherwise press DRIVE under it)
-  const onKey = (e) => { e.preventDefault(); e.stopPropagation(); s.skip(); };
-  const onPress = () => s.skip();
+  const onKey = (e) => { e.preventDefault(); e.stopPropagation(); if (skippable) s.skip(); };
+  const onPress = () => { if (skippable) s.skip(); };
   doc.addEventListener('keydown', onKey, true);
   doc.addEventListener('pointerdown', onPress, true);
 

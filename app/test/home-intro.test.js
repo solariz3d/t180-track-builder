@@ -33,9 +33,10 @@ test('a load that never ends is not hidden: the intro ends at its cap', { timeou
 });
 
 // AMENDED L330 (his 2026-12-12 00:46, "the intro is too fast, doesnt even let us get time to load"): the rule changed from "a few seconds, at most 6 s" to
-// "long enough to cover the WHOLE load on a slow PC, and still bounded". The bound is now at most 20 s; the floor is the next row's.
-test('the cap is a real bound by default: bounded, at most 20 s', () => {
-  assert.ok(Number.isFinite(CAP_MS) && CAP_MS > 0 && CAP_MS <= 20000, `CAP_MS ${CAP_MS}`);
+// "long enough to cover the WHOLE load on a slow PC, and still bounded". The floor is a later row's; the bound is a minute, since an opening with
+// the desert and fourteen cars took longer than the 15 s it was, and the menus stood over an empty stage.
+test('the cap is a real bound by default: past a 30 s load, at most a minute', () => {
+  assert.ok(Number.isFinite(CAP_MS) && CAP_MS > 30000 && CAP_MS <= 60000, `CAP_MS ${CAP_MS}`);
 });
 
 // ---- L330: the intro covers the whole load, plays out at least its resolve, one full lap and the name, and its cap covers a slow PC ----
