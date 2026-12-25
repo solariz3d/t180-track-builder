@@ -14,6 +14,10 @@
 //   a car:   its folder id contains "t180" (14 on L, from two authors), OR its ui/ui_car.json has the tag "t180"/"t-180" or T-180/T180
 //            in its name, OR it is on PINNED_CARS (empty, as PINNED_TRACKS). A description alone does not count for a car. Each car says
 //            why (`matched`: "id", "tag", "name", "pin"). On D (L319, read only): 24 of 211 car folders by id, the same 24 by these rows.
+//   a proto: a car from before the T-180s, listed with them but marked (`proto`: true, matched "proto"), so the page can give it a place of its own.
+//            BOTH the folder id has "proto" as a whole part between underscores AND its ui_car.json has the tag "WRL". Either alone is not enough:
+//            other cars are called proto something, and other cars carry the tag. A copy under a longer folder name is found by the same rule. An id
+//            with t180 in it is a T-180 whatever else it says.
 //   a track: as below, OR any of its ui_track.json files carries BUILDER_STAMP, the tag the builder writes at export ("stamp").
 //   a track: its folder id contains "t180", OR any of its ui_track.json files (the folder's own and every ui/<layout>/) has a tag
 //            "t180"/"t-180", or a name or description containing T-180/T180, OR it is on PINNED_TRACKS. The tag is the one most T-180
@@ -53,7 +57,8 @@ pub struct Car {
     pub json_error: Option<String>,
     pub badge: Option<String>,
     pub skins: Vec<Skin>,
-    pub matched: Vec<String>,      // L319: why it is a T-180 car: "id", "tag", "name", "pin"
+    pub matched: Vec<String>,      // L319: why it is a T-180 car: "id", "tag", "name", "pin"; or "proto"
+    pub proto: bool,               // a proto and no T-180: whoever lists T-180s leaves it out (app/home/controller.js scan)
 }
 
 #[derive(serde::Serialize, Debug, PartialEq, Clone)]
@@ -144,6 +149,11 @@ fn has_tag(v: &serde_json::Value, wanted: &[&str]) -> bool {
 }
 fn has_t180_tag(v: &serde_json::Value) -> bool { has_tag(v, &["t180", "t-180"]) }
 
+/// A car from before the T-180s (the file's head has the rule and why).
+fn is_proto(id: &str, v: Option<&serde_json::Value>) -> bool {
+    !is_t180_id(id) && id.split('_').any(|part| part.eq_ignore_ascii_case("proto")) && v.map_or(false, |v| has_tag(v, &["wrl"]))
+}
+
 fn sub_dirs(d: &Path) -> Vec<String> {
     let mut v: Vec<String> = fs::read_dir(d).map(|rd| rd.filter_map(|e| e.ok()).filter(|e| e.path().is_dir())
         .filter_map(|e| e.file_name().into_string().ok()).collect()).unwrap_or_default();
@@ -151,7 +161,7 @@ fn sub_dirs(d: &Path) -> Vec<String> {
     v
 }
 
-/// A car folder as the Drive panel needs it, or None when it is not a T-180 car (L319: by id, the T-180 tag, T-180 in its name, or a pin).
+/// A car folder as the Drive panel needs it, or None when it is neither a T-180 car (L319: by id, the T-180 tag, T-180 in its name, or a pin) nor a proto.
 pub fn read_car(dir: &Path, id: &str, pins: &[&str]) -> Option<Car> {
     let jp = dir.join("ui").join("ui_car.json");
     let (v, json_error) = if jp.is_file() { match read_json(&jp) { Ok(v) => (Some(v), None), Err(e) => (None, Some(e)) } } else { (None, None) };
@@ -161,6 +171,8 @@ pub fn read_car(dir: &Path, id: &str, pins: &[&str]) -> Option<Car> {
     if v.as_ref().map_or(false, has_t180_tag) { matched.push("tag".into()); }
     if f("name").map_or(false, |n| says_t180(&n)) { matched.push("name".into()); }
     if pins.iter().any(|p| p.eq_ignore_ascii_case(id)) { matched.push("pin".into()); }
+    let proto = is_proto(id, v.as_ref());
+    if proto { matched.push("proto".into()); }
     if matched.is_empty() { return None; }
     let skins = sub_dirs(&dir.join("skins")).into_iter().map(|sk| {
         let sd = dir.join("skins").join(&sk);
@@ -168,7 +180,7 @@ pub fn read_car(dir: &Path, id: &str, pins: &[&str]) -> Option<Car> {
     }).collect();
     Some(Car {
         id: id.into(), path: s(dir), name: f("name"), brand: f("brand"), country: f("country"), class: f("class"),
-        json: if jp.is_file() { Some(s(&jp)) } else { None }, json_error, badge: file(dir.join("ui").join("badge.png")), skins, matched,
+        json: if jp.is_file() { Some(s(&jp)) } else { None }, json_error, badge: file(dir.join("ui").join("badge.png")), skins, matched, proto,
     })
 }
 
@@ -593,6 +605,24 @@ mod tests {
         assert!(image_data_url(&ac, &big).unwrap().starts_with("data:image/png;base64,"), "exactly the cap is allowed");
     }
 
+    #[test]
+    fn a_proto_is_listed_and_marked_and_a_car_with_only_half_of_the_rule_is_not_listed() {
+        let d = tmp("protos"); let c = d.join("content").join("cars");
+        let car = |id: &str, json: &str| put(&c.join(id).join("ui").join("ui_car.json"), json);
+        car("aa_proto_one", r#"{"name":"One","tags":["race","WRL"]}"#);
+        car("aa_proto_one_d1", r#"{"name":"One again","tags":["race"," wrl "]}"#);
+        car("bb_proto_says", r#"{"name":"A T-180 before its time","tags":["WRL"]}"#);
+        car("cc_t180_proto", r#"{"name":"Mine","tags":["WRL"]}"#);
+        car("dd_proto_gt", r#"{"name":"Proto GT","tags":["race"]}"#);         // no tag
+        car("ee_prototype", r#"{"name":"Prototype","tags":["WRL"]}"#);         // not the whole word
+        car("ff_sports", r#"{"name":"Sports Proto","tags":["WRL"]}"#);         // the word in its name only
+        car("gg_proto_junk", "{"tags": ["WRL"");                           // cannot be read, so nothing says it is one
+        fs::create_dir_all(c.join("hh_proto_bare")).unwrap();
+        let got: Vec<(String, bool)> = scan(Some(&d), &[], &[]).cars.iter().map(|c| (c.id.clone(), c.proto)).collect();
+        assert_eq!(got, vec![("aa_proto_one".to_string(), true), ("aa_proto_one_d1".into(), true), ("bb_proto_says".into(), true), ("cc_t180_proto".into(), false)]);
+        let _ = fs::remove_dir_all(&d);
+    }
+
     /// Not run by default: reads a REAL AC folder and Documents\Assetto Corsa named by T180_HOME_PROBE_AC / T180_HOME_PROBE_DOCS and
     /// prints what Home would show. Read only. `cargo test --lib home::tests::probe -- --ignored --nocapture`.
     #[test]
@@ -600,7 +630,9 @@ mod tests {
     fn probe() {
         let ac = std::env::var_os("T180_HOME_PROBE_AC").map(PathBuf::from);
         let sc = scan(ac.as_deref(), PINNED_TRACKS, PINNED_CARS);
-        println!("cars {}: {:?}", sc.cars.len(), ids(&sc.cars, |c| &c.id));
+        let (protos, cars): (Vec<Car>, Vec<Car>) = sc.cars.iter().cloned().partition(|c| c.proto);
+        println!("cars {}: {:?}", cars.len(), ids(&cars, |c| &c.id));
+        println!("protos {}: {:?}", protos.len(), ids(&protos, |c| &c.id));
         for c in &sc.cars { if c.json_error.is_some() || c.name.is_none() { println!("  car {} name={:?} err={:?}", c.id, c.name, c.json_error); } }
         println!("tracks {}:", sc.tracks.len());
         for t in &sc.tracks {
