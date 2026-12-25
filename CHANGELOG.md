@@ -502,6 +502,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The works stand clean.** On the pendulum pipes broke out through the sides of their clamps and lamps hung in the air; at the nuclear plant a ladder stood ten metres from its wall; the farms' shade roofs flickered,
+  their cells 1.5 mm over the panel. The clamps lie square to the leg and hold every pipe, each lamp stands on something, the ladder is on its wall, the cells are 6 mm up. `app/home/world/areas/pendulum/`,
+  `tools/blender/nuclear/unit.py`, `tools/blender/farms/works.py`.
 - **Far things stand still.** Roofs and walls some kilometres off flickered, seen from the hub, because two surfaces a few metres apart could not be told from one another at that distance. They can now. `app/home/world/depth.js`.
 - **Sand, kerb and posts at the hub's gate no longer cut through one another.** The sand lies against the posts and runs out softly, and the kerb and its gutter end at the posts. Round the whole hub the sand no longer lies at the very height of the floor, where it flickered. `app/home/world/hub/shell_geo.js`, `app/home/world/roadside/ring/kept.js`.
 - **Things beside the tracks stand where they should.** Posts, lamps, masts and tyre stacks around the drift track, its paddock, the race circuit, the Needle and the drive-in cinema stand on the ground and clear of cars, walls and signs.
