@@ -10,7 +10,7 @@
 // Up to [-2100, 4100] the line and its heights are fixed: the way in and the north descent both come on to it there.
 import { START } from './eastedge_line.js';
 
-export function roads({ curve, even, runs, highLine, part, MEETS }) {
+export function roads({ curve, even, runs, highLine, part, MEETS, CORNER_WAY }) {
   const [mx, mz, my] = MEETS.mesa;
   const via = [
     // up the way in and the canyon (gentle where the north descent comes on to it, and again where the spur road does: a road that comes in square cannot lean with a steep one), on the fall at the wall's foot
@@ -32,7 +32,7 @@ export function roads({ curve, even, runs, highLine, part, MEETS }) {
     [-4115.8, 2666.5], [-4062.3, 2621.4], [-4015.4, 2584], [-3990, 2568.1], [-3962.4, 2556.5], [-3933.1, 2550.3], [-3863.2, 2547.3], [-3823.5, 2542.7, 424.6],
     [-3775, 2530.5, 426.8], [-3709.5, 2505.8, 426.6], [-3653.5, 2484.4], [-3587.8, 2460.2, 429.9], [-3561.8, 2445.4], [-3538.5, 2426.5, 430],
     MEETS.corner];
-  const line = part(highLine({ via: [...via, ...START] }, { curve, even, runs }), via[0], MEETS.corner, runs);   // the east rim goes on in the same curve
+  const line = part(highLine({ via: [...via, ...START] }, { curve, even, runs }), via[0], MEETS.corner, runs, CORNER_WAY);   // the east rim goes on in the same curve
   return [{ name: 'the north rim', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, ...line,
     rock: { over: [1.8, 30, 6],
       // gone: the bench between the first two bends, a spur at the second, the tongue, and the block's north side
