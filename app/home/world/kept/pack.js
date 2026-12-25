@@ -16,7 +16,7 @@ export function pack(value) {
     if (v instanceof Map) return { $map: [...v].map(([k, q], i) => [say(k, `${at} key ${i}`), say(q, `${at}.${String(k)}`)]) };
     if (typeof v === 'object' && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null)) { const o = {}; for (const k of Object.keys(v)) { if (k.startsWith('$') || k === '__proto__') throw new Error(`pack: ${at} has a key ${k}`); o[k] = say(v[k], `${at}.${k}`); } return o; }
     throw new Error(`pack: ${at} is a ${typeof v === 'object' ? (v.constructor && v.constructor.name) || 'thing' : typeof v} and cannot be kept`); };
-  const told = say(value, 'the value'), head = new TextEncoder().encode(JSON.stringify({ value: told, arrays: list.map((q) => [q.kind, q.at, q.v.length]) })), from = round8(8 + head.length), out = new Uint8Array(from + size);
+  const told = say(value, 'the value'), head = new TextEncoder().encode(JSON.stringify({ value: told, size, arrays: list.map((q) => [q.kind, q.at, q.v.length]) })), from = round8(8 + head.length), out = new Uint8Array(from + size);
   new DataView(out.buffer).setUint32(0, head.length, true); out.set(head, 8);
   for (const { v, at } of list) out.set(new Uint8Array(v.buffer, v.byteOffset, v.byteLength), from + at);
   return out;
@@ -25,8 +25,8 @@ export function pack(value) {
 export function unpack(bytes) {
   if (!(bytes instanceof Uint8Array)) throw new Error('unpack: needs bytes');
   const long = bytes.length >= 8 ? new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true) : -1; if (long < 0 || 8 + long > bytes.length) throw new Error('unpack: its head is cut short');
-  const { value, arrays } = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + long))), from = round8(8 + long);
-  const made = arrays.map(([kind, at, n]) => { const K = KINDS[kind], a = from + at, b = a + n * K.BYTES_PER_ELEMENT; if (b > bytes.length) throw new Error('unpack: an array is cut short'); return new K(bytes.slice(a, b).buffer); });
+  const { value, size, arrays } = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + long))), from = round8(8 + long); if (bytes.length !== from + size) throw new Error(`unpack: ${bytes.length} bytes, not ${from + size}`);
+  const made = arrays.map(([kind, at, n]) => { const K = KINDS[kind], a = from + at; return new K(bytes.slice(a, a + n * K.BYTES_PER_ELEMENT).buffer); });
   const hear = (v) => {
     if (v === null || typeof v !== 'object') return v; if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) v[i] = hear(v[i]); return v; }
     if ('$array' in v) return made[v.$array]; if ('$odd' in v) return ODD[v.$odd]; if ('$map' in v) return new Map(v.$map.map(([k, q]) => [hear(k), hear(q)]));
