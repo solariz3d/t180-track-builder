@@ -31,6 +31,7 @@ import { openRoads, JOINS, markEnds } from '../hub/roads_joins.js';
 import { openRoadside, bare } from '../roadside/index.js';
 import * as roadSkins from '../roadside/skins.js';
 import { openRing } from '../roadside/ring/index.js';
+import { byRoads } from './onroads.js';
 import { keptAt, paintOn, startsAt, lightOn, GLOW } from '../roadside/ring/kept.js';
 import { rankRoads, linesOn, gives } from '../roadside/ring/ranks.js';
 import { layRiver, drawRiver, inRiver, riverLook } from './riverwater.js';
@@ -71,13 +72,14 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const mouths = mouthsOf([...Object.values(AREAS), GATE]), land = LAND.parseLand(buf, mouths), plant = plantAt(), owned = [];
   // nothing wild grows on a road, on ground that was levelled for something, or in a mouth in the rock
   const roadPts = new Map(); for (const r of ROADS) for (const [x, z] of r.p) { const k = `${Math.round(x / 20)},${Math.round(z / 20)}`; roadPts.set(k, Math.max(roadPts.get(k) || 0, r.w / 2)); }
+  const onRoad = byRoads(ROADS);
   const river = layRiver(land, through()), wet = inRiver(river.rows);
-  const built = Object.values(AREAS).filter((p) => p.name !== 'solartower'), taken = (x, z) => { if (wet(x, z)) return true; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (roadPts.has(`${Math.round(x / 20) + i},${Math.round(z / 20) + j}`)) { for (const r of ROADS) if (r.p.some(([a, b]) => Math.hypot(a - x, b - z) < r.w / 2 + 7)) return true; }
+  const built = Object.values(AREAS).filter((p) => p.name !== 'solartower'), taken = (x, z) => { if (wet(x, z)) return true; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (roadPts.has(`${Math.round(x / 20) + i},${Math.round(z / 20) + j}`)) { if (onRoad(x, z, 7)) return true; }
     for (const p of built) { if (Math.abs(x - p.x) > 1600 || Math.abs(z - p.z) > 1600) continue; const a = toLocal(p, x, z); if (p.pads.some((q) => outside(q, ...a) < 3) || (p.terraces && outside(p.footprint, ...a) < 4) || (p.rake && Math.abs(a[0]) < p.rake.w / 2 + 6 && a[1] > -20 && a[1] < 180) || (p.opening && Math.abs(a[0]) < p.opening.w / 2 + 10 && a[1] < 6 && a[1] > -p.opening.depth - 10)) return true; }
     return Math.hypot(x - SUBSTATION.x, z - SUBSTATION.z) < 90; };
   const list = scatter({ seed, keep, field: plant, land: { normalAt: land.normalAt, pathOff: LAND.pathOff, pathHalf: LAND.PATH.half, pathEnd: LAND.PATH.r1, taken } });
   // and no fallen rock hangs over a road's cut face or lies in its ditch: how far off it keeps goes by its own size
-  const dug = ROADS.filter((r) => r.lean), hangs = ([x, z, , wide, deep]) => dug.some((r) => r.p.some(([a, b]) => Math.hypot(a - x, b - z) < r.w / 2 + 18 + Math.max(wide, deep))); for (const k of ['rubble', 'boulder']) list[k] = list[k].filter((q) => !hangs(q));
+  const dug = ROADS.filter((r) => r.lean), byCut = byRoads(dug), hangs = ([x, z, , wide, deep]) => byCut(x, z, 18 + Math.max(wide, deep)); for (const k of ['rubble', 'boulder']) list[k] = list[k].filter((q) => !hangs(q));
   const yAt = (x, z) => land.at(x, z);
 
   // THE LIGHT AS UNIFORMS: setSun writes them from skyAt, so the world follows the clock without a rebuild
