@@ -51,7 +51,7 @@ const GREENS = 11, DEADS = 4;
 function barePalm() { const g = new Leaves(), R = rng(5), hub = [0.35, 6.7, 0.02], lit = (p) => unit(p.map((v, k) => v - hub[k])), open = (p) => Math.max(0.3, Math.min(1, 0.62 + 0.30 * (p[1] - 7.4)));
   g.stem([[0, -0.15, 0, 0.29], [0.35, 7.6, 0.02, 0.19]], [0.19, 0.145, 0.10], 3, 0.7);
   const frond = (a, e0, bend, L, foot, half, c, order) => { const p = [[...foot]]; for (let k = 0; k < 6; k++) { const e = e0 - bend * Math.pow((k + 0.5) / 6, 1.3); p.push([p[k][0] + Math.cos(e) * Math.cos(a) * L / 6, p[k][1] + Math.sin(e) * L / 6, p[k][2] + Math.cos(e) * Math.sin(a) * L / 6]); }
-    const s = [-Math.sin(a) * half, 0, Math.cos(a) * half], o = [p[0], p[3].map((v, k) => v - s[k]), p[3].map((v, k) => v + s[k]), p[6]].map((q, k) => g.at(q, lit(q), [-0.75, order], typeof c === 'function' ? c([0, 0.5, 0.5, 1][k]) : c, open(q) * 0.85)); g.ix.push(o[0], o[1], o[2], o[1], o[3], o[2]); };
+    const s = [-Math.sin(a) * half, 0, Math.cos(a) * half], o = [p[0], p[3].map((v, k) => v - s[k]), p[3].map((v, k) => v + s[k]), p[6]].map((q, k) => g.at(q, lit(q), [-0.75, order], k ? (typeof c === 'function' ? c([0, 0.5, 0.5, 1][k]) : c) : mixed(typeof c === 'function' ? c(0) : c, [0.19, 0.145, 0.10], 0.6), open(q) * 0.85)); g.ix.push(o[0], o[1], o[2], o[1], o[3], o[2]); };
   const green = (i, t, c, order = 0) => frond(i * GOLD, 1.42 - 1.55 * Math.pow(t, 0.8), 0.62 + 0.55 * t, 2.7 + 1.25 * Math.min(1, t * 2.4), [0.35, 7.85 - 0.5 * t, 0.02], 0.27, c, order);
   const dead = (i, order = 0) => frond(i * GOLD + 1, -0.7, 0.95, 2.1, [0.35, 7.2, 0.02], 0.2, [0.19, 0.135, 0.083], order);
   return { g, R, green, dead }; }

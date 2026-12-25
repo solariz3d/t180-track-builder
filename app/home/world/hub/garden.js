@@ -23,6 +23,7 @@ import { frameAt, toWorld, CAM_LOCAL } from '../ringlayout.js';
 import { grower, place, leafMaterial, leafSteps } from './garden_leaf.js';
 import { hubEndsAt } from './garden_wild_grow.js';
 import { whole } from '../roadside/lay.js';
+import { skin } from '../kit/wood.js';
 const { Fn, float, vec3, positionWorld, cameraPosition, normalize, dot, length, atan, mix, pow, max, smoothstep, time } = TSL;
 
 export const WELL = { out: 11.5, wall: 0.24, h: 0.6, pool: [3.3, 6.1], water: 0.42, inner: 6.4 };   // the well's bed: its outer radius, wall and lip; the pool's two edges and its water; where the bed round it begins
@@ -134,9 +135,7 @@ export function* greenSteps(ctx, S, troughs = [...shellTroughs(S), ...roofTrough
     ...planters.map((q) => ({ kind: 'box', x: q.R * Math.cos(q.a), z: q.R * Math.sin(q.a), hr: PLANTER.half, ht: q.hl, a: q.a, y0: 0, y1: PLANTER.h }))];
 
   // ---- the beds and the wood ----
-  const bareWood = (list) => { const pos = [], nor = [], A = V3(), X = V3(), Z = V3(); for (const { a, b, r0, r1 } of list) { A.subVectors(b, a).normalize(); X.set(1, 0, 0); if (Math.abs(A.x) > 0.9) X.set(0, 0, 1); Z.crossVectors(X, A).normalize(); X.crossVectors(A, Z); const n = r0 > 0.12 ? 10 : r0 > 0.05 ? 7 : 5;
-      const p = (o, R, i) => { const t = i / n * TAU, c = Math.cos(t), s = Math.sin(t); return [[o.x + (X.x * c + Z.x * s) * R, o.y + (X.y * c + Z.y * s) * R, o.z + (X.z * c + Z.z * s) * R], [X.x * c + Z.x * s, X.y * c + Z.y * s, X.z * c + Z.z * s]]; };
-      for (let i = 0; i < n; i++) for (const [q, m] of [[p(a, r0, i), 0], [p(b, r1, i), 0], [p(b, r1, i + 1), 0], [p(a, r0, i), 0], [p(b, r1, i + 1), 0], [p(a, r0, i + 1), 0]]) { pos.push(...q[0]); nor.push(...q[1]); } }
+  const bareWood = (list) => { const pos = [], nor = []; for (const { path } of list) { const r = path[0][3], k = skin(path, { sides: r > 0.12 ? 10 : r > 0.05 ? 7 : 5 }); for (const v of k.ix) { pos.push(k.p[v * 3], k.p[v * 3 + 1], k.p[v * 3 + 2]); nor.push(k.n[v * 3], k.n[v * 3 + 1], k.n[v * 3 + 2]); } }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return geo; };
   const clean = (q) => { q = q.index ? q.toNonIndexed() : q; if (q.attributes.uv) q.deleteAttribute('uv'); return q; };
   const wood = (room, mats) => { const W = WELL, add = (geo, m, name) => { const o = new THREE.Mesh(geo, m); o.name = name; room.add(o); return o; };

@@ -12,6 +12,7 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import { mergeVertices } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../outside/scatter.js';
+import { skin, carry } from '../kit/wood.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), GOLD = 2.399963, TAU = 2 * Math.PI;
 
@@ -114,13 +115,12 @@ export function scrubShape(kind, R, cards) {
 }
 
 export function joshuaShape(R, near = true) {
-  const b = builder('joshua'), heads = [], shag = [], tube = (a, c, r0, r1) => { const d = c.clone().sub(a).normalize(), X = perp(d, R), Z = X.clone().cross(d), n = near ? 8 : 4;
-    const at = (o, r, i) => { const t = i / n * TAU, q = X.clone().multiplyScalar(Math.cos(t)).addScaledVector(Z, Math.sin(t)); return [o.clone().addScaledVector(q, r), q]; };
-    for (let i = 0; i < n; i++) for (const [o, r, k] of [[a, r0, i], [c, r1, i], [c, r1, i + 1], [a, r0, i], [c, r1, i + 1], [a, r0, i + 1]]) { const [p, q] = at(o, r, k); b.v(p, q, -1, 0, 0.75, COL.joshua[1]); } shag.push([a, c, r0]); };
-  const limb = (a, dir, len, r, deep) => { const bend = dir.clone().add(V3((R() - 0.5) * 0.5, 0.22, (R() - 0.5) * 0.5)).normalize(), m = a.clone().addScaledVector(dir, len * 0.5), e = m.clone().addScaledVector(bend, len * 0.55); tube(a, m, r, r * 0.88); tube(m, e, r * 0.88, r * 0.76);
-    if (deep <= 0 || (deep < 2 && R() < 0.35)) { heads.push([e, bend, 0.095 + R() * 0.03]); return; }
-    const n = 2 + (R() < 0.35 ? 1 : 0), a0 = R() * TAU; for (let i = 0; i < n; i++) { const t = a0 + i / n * TAU + (R() - 0.5) * 0.6, out = 0.65 + R() * 0.55; limb(e.clone(), V3(Math.cos(t) * out, 0.75 + R() * 0.4, Math.sin(t) * out).normalize(), len * (0.55 + R() * 0.25), r * 0.72, deep - 1); } };
-  limb(V3(0, -0.02, 0), V3((R() - 0.5) * 0.16, 1, (R() - 0.5) * 0.16).normalize(), 0.36 + R() * 0.12, 0.042, R() < 0.4 ? 3 : 2);
+  const b = builder('joshua'), heads = [], shag = [], piece = (a, c, r) => { perp(c.clone().sub(a).normalize(), R); shag.push([a, c, r]); };   // (perp: it throws the dice each piece has always thrown, so a seed still grows the tree it grew)
+  const limb = (a, dir, len, r, deep) => { const bend = dir.clone().add(V3((R() - 0.5) * 0.5, 0.22, (R() - 0.5) * 0.5)).normalize(), m = a.clone().addScaledVector(dir, len * 0.5), e = m.clone().addScaledVector(bend, len * 0.55); piece(a, m, r); piece(m, e, r * 0.88); const own = { path: [[m.x, m.y, m.z, r * 0.88], [e.x, e.y, e.z, r * 0.76]], kids: [], on: 0 };
+    if (deep <= 0 || (deep < 2 && R() < 0.35)) { heads.push([e, bend, 0.095 + R() * 0.03]); return own; }
+    let best = -2; const n = 2 + (R() < 0.35 ? 1 : 0), a0 = R() * TAU; for (let i = 0; i < n; i++) { const t = a0 + i / n * TAU + (R() - 0.5) * 0.6, out = 0.65 + R() * 0.55; const to = V3(Math.cos(t) * out, 0.75 + R() * 0.4, Math.sin(t) * out).normalize(); if (to.dot(bend) > best) { best = to.dot(bend); own.on = i; } own.kids.push(limb(e.clone(), to, len * (0.55 + R() * 0.25), r * 0.72, deep - 1)); } return own; };   // the one that turns least goes on as the same limb, the others come out of its side
+  const tree = limb(V3(0, -0.02, 0), V3((R() - 0.5) * 0.16, 1, (R() - 0.5) * 0.16).normalize(), 0.36 + R() * 0.12, 0.042, R() < 0.4 ? 3 : 2);
+  carry(tree, (path, depth) => { const k = skin(path, { sides: near ? (depth ? 6 : 8) : 4 }); for (const i of k.ix) b.v(V3(k.p[i * 3], k.p[i * 3 + 1], k.p[i * 3 + 2]), V3(k.n[i * 3], k.n[i * 3 + 1], k.n[i * 3 + 2]), -1, 0, 0.75, COL.joshua[1]); }, [[0, -0.02, 0, 0.05], [0, 0.02, 0, 0.042], ...tree.path]);
   const wood = b.tris();   // the trunk and limbs come first: what follows is blade and head
   const blade = (p, d, len, w, open, dead) => { const s = perp(d, R).multiplyScalar(w), n = d.clone().multiplyScalar(0.8).add(V3(0, 0.45, 0)).normalize(), L = dead ? COL.joshua[1].map((c) => c * (0.8 + R() * 0.55)) : COL.joshua[0].map((c) => c * (0.7 + R() * 0.6)); b.v(p.clone().sub(s), n, -1, 0, open, L); b.v(p.clone().add(s), n, -1, 0, open, L); b.v(p.clone().addScaledVector(d, len), n, -1, 0, 1, L); };
   for (const [e, d, r] of heads) { if (near) { const n = 95; for (let i = 0; i < n; i++) { const c = 1 - 1.75 * (i + 0.5) / n, a = i * GOLD + R() * 0.4, X = perp(d, () => 0.31), Z = X.clone().cross(d), q = X.clone().multiplyScalar(Math.cos(a)).addScaledVector(Z, Math.sin(a)).multiplyScalar(Math.sqrt(1 - c * c)).addScaledVector(d, c).normalize(); blade(e.clone().addScaledVector(d, r * 0.1), q, r * (0.8 + R() * 0.35), r * 0.052, 0.45 + 0.3 * (c + 1) / 2, c < -0.35); } }
