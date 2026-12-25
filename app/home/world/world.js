@@ -81,13 +81,14 @@ const WORLDS = { og: solar_carpark, reflection, og_ring: og, solar_carpark };   
 export { GLIDE, STANDBY_GLOW, LIT_KINDS, LIT_FLOOR } from './themes/og.js';   // (L353: they moved with the ring; still exported here, as before, for the harnesses and tests)
 
 export const TURN = window.T180WorldTurn.TURN;   // his 13:42 (view.html): the slow turn, the fling's ease back to it, the drag's rate; L361 the drag's smoothing (turn.js)
-const AHEAD = 3;                    // cars read at a time as the world opens
+const AHEAD = 6;                    // cars read at a time as the world opens: the page is often at something else when an answer comes
 // SMALL SKINS FIRST (L321, the roadmap's "Night, part 2" item 2): a car's skin picture is up to 67.1 MB (4096 x 4096, 32-bit, no mips) and crossed IPC
 // at ~240 MB/s (L320 ipc), so only the chosen car and SHARP either side read their full pictures as the hub opens. Every other car wears its skin's DDS made
 // at most SMALL_SIDE a side by the native read (world.rs shrink_dds), and the full one streams in when the car is chosen or within SHARP of the chosen one.
 export const SHARP = 1;             // cars either side of the chosen one that wear their full pictures (the chosen one always)
 export const SMALL_SIDE = 1024;     // px, the small copy's longest side (4096 x 4096 x 32-bit: 67.1 MB -> 4.2 MB)
-const PIECE = 2 * 1024 * 1024;      // bytes of a big car file asked for at once (wholeFile), so no one answer holds the page's thread long
+const PIECE = 2 * 1024 * 1024;      // bytes of a big car file asked for at once (wholeFile), so no one answer holds the page's thread long. Before the hub is shown nobody
+const PIECE_OPENING = 4 * PIECE;    // sees that, and each piece waits for the page to be done with what it is building: larger ones then
 export const WALK_NEAR = 16;       // m: a car he walks up to has its full pictures made ready from here, the nearest two at most
 const SMALL = '\u0001small';        // a small set's skin id in the cache (carcache.js keys a skin by its id; this byte is in no folder name)
 const DRAWN_WHOLE = 2;        // frames the world draws once its load is whole before the intro may let go (W.drawnWhole)
@@ -271,7 +272,7 @@ class T180World extends HTMLElement {
       const bad = (why) => new Error(`${path.split(/[\\/]/).pop()} did not come whole: ${why}`);
       let out = null, at = 0;
       do {
-        const answer = await this.invoke('world_read', { path, from: at, len: PIECE }), b = new Uint8Array(answer), isPiece = PIECE_MAGIC.every((v, i) => b[i] === v);
+        const answer = await this.invoke('world_read', { path, from: at, len: this._loop ? PIECE : PIECE_OPENING }), b = new Uint8Array(answer), isPiece = PIECE_MAGIC.every((v, i) => b[i] === v);
         if (!isPiece && !out) return answer;
         if (!isPiece || b.length < 16) throw bad(`the answer at byte ${at} is not a piece`);
         const total = Number(new DataView(b.buffer, 8, 8).getBigUint64(0, true)), n = b.length - 16;
@@ -391,7 +392,7 @@ class T180World extends HTMLElement {
     // the chosen one first, so a full garage's files are never all in memory at once. One that fails here is asked for again as it is placed, and is told of there
     const outward = [...new Set([0, ...Array.from({ length: N }, (_, k) => [k + 1, -(k + 1)]).flat()].map((d) => ((chosen + d) % N + N) % N))];
     const ahead = (() => { const left = [...outward], next = async () => { while (left.length && !this._disposed) { const i = left.shift(), car = variantIn(i, st0.choice.car); if (!car) continue;
-      const skin = skinFor({ car }); try { await (skin ? cache.skin(car.id, isNear(i) ? skin : skin + SMALL) : cache.model(car.id)); } catch (e) { /* asked for again by place(), which says it */ } } };
+      const skin = skinFor({ car }); try { if (skin) upload((await cache.skin(car.id, isNear(i) ? skin : skin + SMALL)).materials); else await cache.model(car.id); } catch (e) { /* asked for again by place(), which says it */ } } };
       return Promise.all(Array.from({ length: AHEAD }, next)); })();
     const theme = await mod.build({ renderer, scene, camera, cars, N, looks, slot, slots, chosen: () => chosen, NO_LIGHTS, meshReach, slotReach,
       timed: (name, f) => this._step(name, f), cleanup: (...f) => this._cleanup.push(...f), disposed: () => !!this._disposed, W,
