@@ -1,13 +1,13 @@
 // app/home/world/outside/landfile.js: HOW THE LAND LIES ON DISK. The baked land (land.js, packLand) is pressed with gzip, two thirds of its size, and the pressed bytes are cut
-// into two files, for no file that is pushed may be 10 MB; this opens them in the page and in node alike. Pressed here and not by a server: the app's own window and a plain
+// into three files, for no file that is pushed may be 10 MB; this opens them in the page and in node alike. Pressed here and not by a server: the app's own window and a plain
 // file server hand a .bin over as it is.
 //
-//   HALVES           the two files' names, in their order, beside this one
+//   HALVES           the files' names, in their order, beside this one: two while the land pressed to less than 20 MB
 //   openLand(from)   a Response, or a file's bytes, or a list of them in their order -> the ArrayBuffer parseLand takes. The first is opened while it still comes in, and the
 //                    others come in meanwhile. Plain bytes (something on the way has opened them) go through as they are, and parseLand judges them. A file cut short, spoiled
-//                    or with more after its end is refused, and so are halves that are not of one bake: gzip carries the length and a checksum of all that was pressed
+//                    or with more after its end is refused, and so are parts that are not of one bake: gzip carries the length and a checksum of all that was pressed
 //   tools/hub-land.cjs writes them; app/test/landfile.js reads them for the tests, at once and without a promise
-export const HALVES = ['land_1.bin', 'land_2.bin'];
+export const HALVES = ['land_1.bin', 'land_2.bin', 'land_3.bin'];
 const refused = (e) => new Error(`land: its file is cut short or spoiled (${e.message || e}): load it again, or run tools/hub-land.cjs`, { cause: e });
 // every piece of a body, read as it comes: a body nobody reads stops coming in
 const piecesOf = async (r) => { const out = [], read = r.body.getReader(); for (;;) { const { done, value } = await read.read(); if (done) break; out.push(value); } if (!out.length) throw new Error('a part of it is empty'); return out; };

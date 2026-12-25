@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
-// node tools/hub-land.cjs [out file]: makes app/home/world/outside/land_1.bin and land_2.bin, pressed: the canyon and the ground round the hub (landfile.js opens them, land.js reads them,
-// desert.js draws them). Given an out file, it puts all of the land into that one, to look at, and leaves the hub's own two as they are.
+// node tools/hub-land.cjs [out file]: makes app/home/world/outside/land_1.bin to land_3.bin, pressed: the canyon and the ground round the hub (landfile.js opens them, land.js reads them,
+// desert.js draws them). Given an out file, it puts all of the land into that one, to look at, and leaves the hub's own as they are.
 // The same code gives the same land: every random is seeded. Steps: the shape (a plateau cut into ledges, by how far a point lies behind the wall's foot, with
 // the floors and gaps that areas/plan.js asks for), rain (droplets that cut gullies and leave fans), then the areas' own ground (pads, terraces, the butte with
 // its rake, the shelves over the mouths, pools), then every line of outside/network.js (the river's valley and bed, the flat ground, the roads, the ditches), and
@@ -383,6 +383,7 @@ function coverAt(x, z, h, out, k) {
 // ---- the tiles: split while the coarser one would be too far wrong, `tol` metres, less near the hub, the roads and the areas ----
 const V = L.TILE_N + 1, care = [...ORDER.map((p) => ({ x: p.x, z: p.z, r: p.footprint.r || Math.hypot(p.footprint.w, p.footprint.d) / 2 })), { x: 0, z: 0, r: 2050 }];
 const FINE = ORDER.filter((p) => ['cliffs', 'cave', 'farms', 'dam', 'grandstand'].includes(p.name));
+// the ground at the edge of a tile, which its neighbour asks for again. Not at every point: a Map holds 16.7 million, and the whole land has more
 const memo = new Map(), g2 = (x, z) => { const k = Math.round((x + HALF) * 0.8) * 20000 + Math.round((z + HALF) * 0.8); let y = memo.get(k); if (y === undefined) { y = G(x, z); memo.set(k, y); } return y; };
 const near = (x0, z0, size, c, m) => { const dx = Math.max(x0 - c.x, 0, c.x - x0 - size), dz = Math.max(z0 - c.z, 0, c.z - z0 - size); return Math.hypot(dx, dz) - m; };
 // what the network asks of a tile: [the coarsest step it may have, metres of room, the points]. Under the mountain road 2.5 m, and 1.25 in its turns, on its ledge and where two of its legs lie so
@@ -417,7 +418,7 @@ const tileAt = (x, z) => { const i = Math.floor((x + HALF) / LEAST), j = Math.fl
 stepAt = (x, z, m = 0.01) => { let s = 0; for (const [a, b] of [[-m, -m], [m, -m], [-m, m], [m, m]]) { const t = tileAt(x + a, z + b); if (t && t.step > s) s = t.step; } return s; };   // on an edge the coarser of the two, or its triangles there would hang off the bed
 walls = wallsAt((x, z) => stepAt(x, z, 9));
 const tiles = leaves.map(({ x0, z0, step }) => { const heights = new Float32Array(V * V), cover = new Uint8Array(V * V * L.COVER); let any = false;
-  for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) { const x = x0 + i * step, z = z0 + j * step; heights[k] = g2(x, z); coverAt(x, z, heights[k], cover, 2 * k); if (cover[2 * k] || cover[2 * k + 1]) any = true; }
+  for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) { const x = x0 + i * step, z = z0 + j * step; heights[k] = i % (V - 1) && j % (V - 1) ? G(x, z) : g2(x, z); coverAt(x, z, heights[k], cover, 2 * k); if (cover[2 * k] || cover[2 * k + 1]) any = true; }
   // an edge that meets a coarser tile lies on that tile's own edge
   const size = step * L.TILE_N, E = [[(q) => q, (q) => [x0 + q * step, z0 - 1], 'x'], [(q) => (V - 1) * V + q, (q) => [x0 + q * step, z0 + size + 1], 'x'], [(q) => q * V, (q) => [x0 - 1, z0 + q * step], 'z'], [(q) => q * V + V - 1, (q) => [x0 + size + 1, z0 + q * step], 'z']];
   for (const [idx, out, ax] of E) for (let q = 0; q < V; q++) { const [ox, oz] = out(Math.min(q, V - 2)), t = tileAt(ox + (ax === 'x' ? 0.1 : 0), oz + (ax === 'z' ? 0.1 : 0)); if (!t || t.step <= step) continue; const m = t.step / step, a = Math.floor(q / m) * m, f = (q - a) / m; if (f) heights[idx(q)] = heights[idx(a)] * (1 - f) + heights[idx(a + m)] * f; }

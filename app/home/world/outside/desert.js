@@ -6,7 +6,7 @@
 //     scene    the world's scene: the group is added to it, and (with sky, the default) its backgroundNode becomes this sky and its far ranges
 //     toSun    a THREE.Vector3 toward the sun (unit); its height sets the light (sky.js skyAt: night, dusk and noon blended)
 //     seed     the scatter's seed (51); keep: m clear round the hub (90)
-//     land     the baked land's ArrayBuffer, opened; without it the two files beside this one are fetched, both at once, and opened (landfile.js)
+//     land     the baked land's ArrayBuffer, opened; without it the files beside this one are fetched, all at once, and opened (landfile.js)
 //     world    the hub's own record of its world (world.js W: inPass, drawnWhole, camera), or the builder's (app/preview/worldview.js: with busy); without it the page's <t180-world> is asked
 //     areas    false leaves the nine areas (areas/index.js) out
 //     hubSun   hubSun(P, N): the share of the sun the hub's own building lets through at a point (a node). Given, the ground near the hub takes the building's true

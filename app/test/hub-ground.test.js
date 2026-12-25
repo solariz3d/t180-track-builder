@@ -1,5 +1,5 @@
 // hub-ground.test.js: node --test app/test/hub-ground.test.js
-// THE NETWORK ON THE BAKED LAND: every line of app/home/world/outside/network.js against the finished ground (land_1.bin, land_2.bin), read as the triangles that are drawn. The
+// THE NETWORK ON THE BAKED LAND: every line of app/home/world/outside/network.js against the finished ground (land_1.bin to land_3.bin), read as the triangles that are drawn. The
 // lines themselves are judged in hub-network.test.js. Each rule returns what is wrong, so a fault can be planted and seen named.
 'use strict';
 const test = require('node:test');

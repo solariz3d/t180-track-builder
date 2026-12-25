@@ -1,10 +1,10 @@
-// app/home/world/outside/land.js: THE SHAPE OF THE LAND, 15 km of it round the hub, as a baked height file (land_1.bin and land_2.bin) and the sums that read it. Pure: no
+// app/home/world/outside/land.js: THE SHAPE OF THE LAND, 15 km of it round the hub, as a baked height file (land_1.bin to land_3.bin) and the sums that read it. Pure: no
 // GPU and no imports, so node can check the heights; desert.js draws it and tools/hub-land.cjs makes the file (node tools/hub-land.cjs, about a minute).
 //
 //   what is baked   square tiles of TILE_N x TILE_N quads. A tile's points stand 20, 10, 5, 2.5 or 1.25 m apart: close where the land is steep, near the hub, or
 //                   built on (1.25 only where two legs of the mountain road lie close); wide on far high ground. Where a fine tile meets a coarse one its edge follows the coarse one's, so there is no crack.
 //                   Also how much sky each place sees, on a 20 m grid. The sun's shadows are NOT baked: shadowField works them out for any sun
-//   parseLand(buf)  an ArrayBuffer of the baked land, opened (landfile.js: on disk it is pressed, in two files) -> { at(x, z), normalAt(x, z), floorAt(x, z), tiles, sky, grid() }
+//   parseLand(buf)  an ArrayBuffer of the baked land, opened (landfile.js: on disk it is pressed, in three files) -> { at(x, z), normalAt(x, z), floorAt(x, z), tiles, sky, grid() }
 //                   at: the height of the surface as drawn. floorAt: the same, but inside a mouth in the rock the floor of it
 //   meshOf(tile)    one tile's { position, normal, cover } with a skirt; indexFor(k) the triangles for every k-th point (1, 2, 4), shared by all the tiles
 //   shadowField     the height the rock's shadow reaches at every point, for one sun: a thing is lit where it stands above it
