@@ -58,6 +58,18 @@ test('a line ends when the focus, the walk or an idle shot changes, and each say
   const H = hub(); H.run(200); H.rec.front(false); H.run(50); H.rec.front(true); H.run(50); H.rec.foot(true); H.run(50); H.rec.foot(false); H.run(50); H.run(50, H.step, { shot: true }); H.rec.end();
   assert.deepEqual((await H.tell()).map((l) => [l.front, l.foot, l.shot, l.n]), [[true, false, false, 199], [false, false, false, 50], [true, false, false, 50], [true, true, false, 50], [true, false, false, 50], [true, false, true, 50]]);
 });
+test('each idle shot has a line of its own by its name, and the hub between them has none', async () => {
+  const H = hub(), shot = (name) => ({ shot: true, name }); H.run(50, H.step, { name: 'left over' }); H.run(50, H.step, shot('the needle')); H.run(40, H.step, shot('the cinema')); H.run(30, H.step, { shot: false }); H.rec.end();
+  assert.deepEqual((await H.tell()).map((l) => [l.shot, l.name, l.n]), [[false, undefined, 49], [true, 'the needle', 50], [true, 'the cinema', 40], [false, undefined, 30]]);
+});
+test('a line says how many draws and triangles its frames had, the mean and the most', async () => {
+  const H = hub(); H.run(1); H.run(30, H.step, { draws: 600, tris: 1000 }); H.run(10, H.step, { draws: 1000, tris: 5000 });
+  const l = await lineOf(H); assert.deepEqual([l.draws, l.drawsMost, l.tris, l.trisMost], [700, 1000, 2000, 5000]);
+});
+test('a shot\'s line keeps its ten longest frames, for there are many such lines', async () => {
+  const H = hub(), o = { shot: true, name: 'the needle' }; H.run(300, H.step, o); for (let k = 0; k < 20; k++) { H.next(20 + k, o); H.next(H.step, o); }
+  assert.deepEqual((await lineOf(H)).long.map((x) => x.ms), Array.from({ length: 10 }, (_, k) => 39 - k));
+});
 test('while nothing changes a line comes at most every 60 s', async () => {
   const H = hub({ step: 10 }); H.run(12500); const l = await H.tell(); assert.equal(l.length, 2); assert.ok(l.every((x) => x.s >= 59.9 && x.s <= 60.1), JSON.stringify(l.map((x) => x.s))); assert.equal(l[0].late.length, 6);
 });
