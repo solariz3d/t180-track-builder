@@ -10,6 +10,8 @@ All notable changes to this project are recorded here. The format follows
 - **Old survey stakes at the tower of rock, and names for two roads.** Where the road to the south face bends round the tower, a row of stakes goes straight on, climbs the loose rock to the cliff, and
   comes out again behind it, still in line; a tripod stands at the foot, its lantern lit by night. That road and the climb on to the rim are signed Oscar's Way, the road up to the east rim from behind
   the solar farm Papa's Road. `app/home/world/areas/first_line/`, `app/home/world/roadside/signs.js`.
+- **A place to listen, on the shelf road.** The climb to the east rim had nowhere that asks anyone to stop. On a small deck behind the rail of its upper hairpin stand two old chairs that are no pair, a crate
+  with a tape recorder on it, and a microphone held out at the canyon. It makes no sound; by night one small red light burns. `app/home/world/areas/listening/`.
 - **The hub's high roads meet at one corner, and a road goes on along the east rim.** The heights were three loose ends. The north rim and a new way up from the east climb now reach the top of the same
   mesa; from there eleven kilometres of road follow the edge of the land, down to a bench over the solar farm and up to the road over the river. Rock beside a road is no taller than its hill, and a
   road that goes on past a place to stop keeps its rail. `app/home/world/outside/corner_line.js`, `eastedge_line.js`, `app/home/world/roadside/`.
