@@ -62,22 +62,22 @@ export function createShow({ slots, chosen, heard, body = () => null, partsOf, c
   const throwOn = (l, p, rgb, k) => { if (!p || !(k > 0)) { l.rgb.value.setRGB(0, 0, 0); return; } l.at.value.copy(V.set(...p).applyMatrix4(root.matrixWorld)); l.rgb.value.setRGB(rgb[0] * k, rgb[1] * k, rgb[2] * k); };
   const dark = () => { root.visible = false; pres.value = lampU.head.value = lampU.tail.value = 0; if (cast) cast.on.value = 0; };
 
-  // every shader made before the first start, for the frame and for the mirror: with nothing alight they draw nothing
-  const makeReady = async (sl) => { warm = 1; hang(sl); root.visible = true; try { if (compile) await compile(sides[0].g); if (sides[1]) await mirror.join(sides[1].g); } catch (e) { console.error(`the show was not made ready: ${(e && e.message) || e}`); } finally { warm = 2; } };
+  // every shader made before the first start, for the frame and for the mirror. What is drawn hangs on no car meanwhile: a frame that met it would build them all itself, a second's stop
+  const makeReady = async () => { warm = 1; try { if (compile) await compile(sides[0].g); if (sides[1]) await mirror.join(sides[1].g); } catch (e) { console.error(`the show was not made ready: ${(e && e.message) || e}`); } finally { warm = 2; } };
 
   const pick = () => { const on = (i) => { const h = heard(i); return !!h && h.state !== 'still'; }, c = chosen(); if (on(c)) return c; if (at >= 0 && on(at)) return at; for (let i = 0; i < slots.length; i++) if (i !== c && on(i)) return i; return -1; };
   function tick(dt) {
-    const c = slots[chosen()]; if (!warm && ready() && c && c.placed) makeReady(c);
+    const c = slots[chosen()]; if (!warm && ready() && c && c.placed) makeReady();
     if (c && c.placed && warm && ready()) knowing(c);   // the chosen car's, before he starts it
     const i = pick(); if (i >= 0 && i !== at) { at = i; seen = null; footWas = lifted = 0; head.step(9, 0); tail.step(9, 0); bang.step(9); car = null; }
-    const sl = slots[at], h = sl ? heard(at) : null; if (!sl || !sl.placed) { if (warm !== 1) dark(); at = -1; return; }
+    const sl = slots[at], h = sl ? heard(at) : null; if (!sl || !sl.placed) { dark(); at = -1; return; }
     const rec = knowing(sl); if (!rec.is) return; if (car !== rec.is) wear(rec.is);
     const runs = !!h && h.state === 'running', foot = runs ? h.foot || 0 : 0, burn = h ? h.burn || 0 : 0;
     if (footWas - foot > 0.02 && footWas > 0.3) lifted = LIFT; else lifted = Math.max(0, lifted - dt); footWas = foot;
     if (h && h.bang) { if (seen === null) seen = h.bang.n; else if (h.bang.n !== seen) { seen = h.bang.n; if (car.pipes.length) bang.hit(h.bang.loud, car.pipes.length); } }
     lampU.head.value = head.step(dt, runs ? 1 : 0); lampU.tail.value = tail.step(dt, runs ? 1 : 0); lampU.more.value += ((lifted > 0 ? 1 : 0) - lampU.more.value) * (1 - Math.exp(-dt / 0.07)); lampU.day.value = day();
     const burning = bang.step(dt); fireU.take(bang); uT.value += dt; jetU.level.value = IDLE + (1 - IDLE) * burn; pres.value = Math.min(1, burn / 0.12);
-    const lit = head.level > 0 || tail.level > 0 || burning || burn > 0; if (!lit) { if (warm !== 1) dark(); if (i < 0) at = -1; return; }
+    const lit = head.level > 0 || tail.level > 0 || burning || burn > 0; if (!lit) { dark(); if (i < 0) at = -1; return; }
     hang(sl); root.visible = sl.placed.visible; for (const s of sides) { s.fire.visible = burning; for (let k = 0; k < s.jets.length; k++) s.jets[k].visible = burn > 0 && k < car.nozzles.length; }
     if (!cast) return; root.updateWorldMatrix(true, false); cast.on.value = 1; const m = car.mid, back = (p, d) => p && [p[0], p[1], p[2] - car.fwd * d], shake = 0.88 + 0.12 * Math.sin(uT.value * 50) * Math.sin(uT.value * 17.3);
     throwOn(cast.fire, back(m.pipes, 0.35), THROW.fire, bang.glow); throwOn(cast.jet, back(m.jets, 0.4), car.tint, THROW.jet * burn * burn * shake); throwOn(cast.tail, back(m.tail, 0.12), THROW.tail, tail.level ** 2 * (1 + 1.5 * lampU.more.value));

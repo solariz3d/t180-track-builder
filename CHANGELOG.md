@@ -241,6 +241,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The hub opens about a quarter sooner, with every car in its bay.** The first picture waited for nine of the cars to be read and made ready one after another, and then stood still for a second while the
+  lamps and flames of a running car were made inside the first frame. The cars are read while the building goes up and made ready together, and the lamps and flames after the hub is shown, off the frame. With
+  fourteen cars, measured from the blank page: 9.4 s, was 12.8; the first opening after a new build, which works the desert out afresh, 13.0 s, was 16.8. `app/home/world/world.js`, `app/home/world/show/index.js`,
+  `app/home/world/themes/solar_carpark.js`.
 - **The turntables are polished.** Their tops mirrored a car as a blur and turned matte toward the edge. The mirror is sharp where the tyre stands and softens with height now, the steel is darker and one finish to the edge, and the light bars over the bays,
   lit and dark, stand in it. That look could only be put on in a running hub: worn from the start it stopped the hub from opening. `app/home/world/hub/bays.js`, `hub/bays_dark.js`.
 - **The fountain's water runs clear.** It was white all over, with a heap of foam at the foot of the loop. It is white now only where it breaks, the marble shows through the sheet, and its jets fall in fine streaks by day as by night. `app/home/world/roadside/ring/`.

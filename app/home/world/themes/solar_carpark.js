@@ -39,6 +39,9 @@ export { OLD_SUN } from '../hub/sun.js';
 
 export const lens = { ...og.lens, far: 12000 };   // far enough for the desert's far walls and its ground's edge
 export const load = og.load;
+// the desert's sums, asked for before anything of the world is known (world.js calls this as the hub looks for its cars): they need nothing of it, and build takes them up. Returns their end
+let begun = null;
+export function ahead() { if (begun) begun.stop(); const mine = begun = askMade(); return () => { if (mine) mine.stop(); if (begun === mine) begun = null; }; }
 
 // THE SKY IS DRAWN LAST. As the scene's background, three draws it first, over every pixel and with no depth test, and the building, the garden and the land then
 // cover most of what was worked out. So it is a sphere of our own with the same picture, set on the far plane as three sets its own, and drawn after everything
@@ -55,7 +58,7 @@ function skyLast(sky) {
 
 export async function build(ctx) {
   const { scene, camera, N, chosen, W } = ctx, S = hubSizes(N), { rr, bays, edge } = S;
-  const made = askMade(); ctx.cleanup(() => { if (made) made.stop(); });   // the desert's sums, begun beside the building of the hub
+  const made = begun || askMade(); begun = null; ctx.cleanup(() => { if (made) made.stop(); });   // the desert's sums, begun before the building of the hub (ahead) or beside it
   const w = await og.build({ ...ctx, ringR: rr, bays, ownSky: true });   // the ring, as og draws it, at this world's radius and angles (og sets W.ringR, W.bays)
   const room = new THREE.Group(); room.name = 'hub-room'; scene.add(room);
   const sun = createSun(ctx, S), mats = createMaterials(sun), parts = {};
