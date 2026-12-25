@@ -103,6 +103,9 @@ export const SHORT = [{ n: 26, posts: 5 }, { n: 14, posts: 3 }]; for (const s of
 export const ENTRY = [{ name: 'approach', half: APPROACH.w / 2 + 0.9, bank: 3.7, p: APPROACH.p }, (() => { const r = ROADS.find((q) => q.name === 'to the solar farm'); return { name: 'road from the gap', half: r.w / 2, bank: 10.5, p: r.p.map(([x, z]) => toLocal(P, x, z)) }; })()];
 export const offLine = (p, x, z) => { let d = Infinity; for (let i = 1; i < p.length; i++) { const [a, b] = p[i - 1], u = p[i][0] - a, v = p[i][1] - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v))); const e = x - a - u * t, f = z - b - v * t; d = Math.min(d, e * e + f * f); } return Math.sqrt(d); };   // no Math.hypot: it is slow, and this runs some million times
 export const PYLONS = LINES.filter((l) => l.name.startsWith('solar farm')).flatMap((l) => pylons(l, { at: () => 0 }).map((q) => toLocal(P, q.x, q.z))).filter(([x, z]) => Math.abs(x) < 300 && z < 1000);
+// where the ground falls too much along a long tracker, a short one stands at the end of its place by the way, and the rest of the place stays bare: [row, own x of the long one].
+// This file does not read the land: when the land or a way changes, the farm's test says which rows are too steep
+const STEEP = [[130, 22], [137, 52.4], [138, 52.4], [139, 52.7]];
 export const ROADSIDE = []; { const Z0 = FENCE.z + 12, Z1 = 712, X0 = -104, X1 = 106, STEP = 0.25;
   // only the stretch of each way that comes near this ground: the road from the gap is kilometres long, and it is asked for each quarter metre of every row
   const ways = ENTRY.map(({ p, half, bank }) => { const m = half + bank, by = (i) => Math.max(p[i - 1][0], p[i][0]) > X0 - m && Math.min(p[i - 1][0], p[i][0]) < X1 + m && Math.max(p[i - 1][1], p[i][1]) > Z0 - m && Math.min(p[i - 1][1], p[i][1]) < Z1 + m, on = p.map((_, i) => i).filter((i) => i && by(i)); return { m, p: on.length ? p.slice(on[0] - 1, on[on.length - 1] + 1) : [] }; });
@@ -111,7 +114,7 @@ export const ROADSIDE = []; { const Z0 = FENCE.z + 12, Z1 = 712, X0 = -104, X1 =
   const open = (x, z) => z > Z0 && z < Z1 && clear(x, z) && PYLONS.every(([a, b]) => (x - a) * (x - a) + (z - b) * (z - b) > 100);
   for (let k = Math.floor(Z0 / TABLE.pitch) - 8; k < Z1 / TABLE.pitch + 8; k++) { const v = k * TABLE.pitch, runs = []; let from = null;
     for (let x = X0; x <= X1 + STEP; x += STEP) { const z = zAt(x, v), ok = x <= X1 && open(x, z - 1.2) && open(x, z + 1.2); if (ok && from === null) from = x; if (!ok && from !== null) { runs.push([from, x - STEP]); from = null; } }
-    for (const [a, b] of runs) { const right = a > 0; let left = b - a; for (;;) { const s = SHORT.find((q) => q.length * A[0] <= left); if (!s) break; const long = s.length * A[0], x = right ? b - left + long / 2 : a + left - long / 2; ROADSIDE.push({ x, z: zAt(x, v), k, n: s.n, length: s.length, state: 0 }); left -= long + 0.6; } } } }
+    for (const [a, b] of runs) { const right = a > 0; let left = b - a; for (;;) { const s = SHORT.find((q) => q.length * A[0] <= left); if (!s) break; const long = s.length * A[0], x = right ? b - left + long / 2 : a + left - long / 2; const t = STEEP.some(([row, at]) => row === k && Math.abs(at - x) < 2) ? SHORT[1] : s, tx = x + (right ? -1 : 1) * (long - t.length * A[0]) / 2; ROADSIDE.push({ x: tx, z: zAt(tx, v), k, n: t.n, length: t.length, state: 0 }); left -= long + 0.6; } } } }
 export const SIGNS = [[-15.4, 592.2, 0, 'shock'], [15.4, 592.2, 0, 'slow'], [17.2, 470, -Math.PI / 2, 'shock'], [17.2, 530, -Math.PI / 2, 'shock'], [-11.4, 306, 0, 'slow'], [11.6, 128, 0, 'slow'], [-16, 201.2, Math.PI / 2, 'shock']];
 
 export const SOLIDS = [
