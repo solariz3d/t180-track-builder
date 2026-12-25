@@ -39,7 +39,8 @@ export const RANKS = {
   'the mountain road': [[0, 1], [260, 1], [900, 1.7]], 'lookout, the way back': 1.7, 'over the river': [[0, 1.7], [1000, 1.7], [4300, 2.3]], 'to the west climb': [[0, 1.6], [900, 2]], 'the west climb': [[0, 2], [400, 2], [2300, 2.4]], 'to the east climb': [[0, 1], [300, 1.3], [2600, 2]], 'the east climb': [[0, 2], [400, 2], [2300, 2.4]], 'to the dam': [[0, 1], [220, 1], [560, 2]], 'to the nuclear plant': out(1080), 'the west valley': [[0, 1], [300, 1.3], [1900, 1.6]], 'the south loop': [[0, 1], [500, 1.15], [13540, 1.15], [14075, 1]], 'the narrow way': out(1150),
   ...Object.fromEntries([1, 2, 3, 4].map((k) => [`town, side street ${k}`, street(340)])), 'town, west lane': 2, 'town, east lane': 2,
   ...Object.fromEntries(['station west', 'station town', 'station east', 'motel', 'drive-in'].flatMap((n) => ['first', 'second'].map((k) => [`${n}, ${k} way in`, off(45)]))), ...TOWN_RANKS, ...GOOSE_RANKS, ...GATE_RANKS, ...DRIFT_RANK,
-  'the north-east road': [[0, 1.5], [900, 2]], 'to the north rim': 2, 'the north rim': [[0, 2], [400, 2], [2300, 2.4]], 'up to the corner': 2.4, 'the spur road': [[0, 2], [400, 2], [2300, 2.4]], 'the north descent': [[0, 2.4], [2300, 2]],
+  'the north-east road': [[0, 1.5], [900, 2], [3300, 2.3]], 'the north-east road, its round': 2.3, 'to the spur road': 2, 'the north-east arm': [[0, 2.3], [300, 2.4]], 'the north-east arm, its round': 2.4,
+  'the high canyon': [[0, 2], [700, 2.3]], 'the high canyon, its round': 2.3, 'to the north rim': 2, 'the north rim': [[0, 2], [400, 2], [2300, 2.4]], 'up to the corner': 2.4, 'into the north canyon': [[0, 2.3], [1100, 2.4]], 'the spur road': [[0, 2], [400, 2], [2300, 2.4]], 'the north descent': [[0, 2.4], [2300, 2]],
   'the west rim': [[0, 2.4], [10000, 2.4], [13000, 2]],
   ...PLANT, ...SOLAR, ...SHELF, ...SOUTH,
 };
