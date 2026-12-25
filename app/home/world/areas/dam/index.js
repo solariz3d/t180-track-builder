@@ -32,6 +32,7 @@ export async function build(ctx, place, kit) {
   const wing = STATION.wing, cross = STATION.cross, ZM = (wing.z0 + wing.z1) / 2, w2 = 2 * (wing.x - wing.w / 2), WL = wing.z1 - wing.z0;
   const lampsAt = [-1, 1].flatMap((s) => [44, 132, 220].map((z) => [s * 72.8, 6, z]));
   const S = kit.shadow({ center: W(0, 130, 60), radius: 340, size: 3072, lamps: lampsAt.map(([x, y, z]) => ({ at: W(x, y, z), power: 5, reach: 42 })).concat([[-100, 45], [-46, 18], [46, 18], [100, 45]].map(([x, z]) => ({ at: W(x, 47, z), colour: [1, 0.80, 0.56], power: 210, reach: 330, land: 0.05 }))) });   // and four floods on the station's roofs that wash the wall
+  S.hold = true;   // till all of it stands: another place's kit.ready() may come before (kit/index.js)
   const [props, works] = await Promise.all([kit.load('dam/works.glb'), kit.load('farms/works.glb')]), stats = { tris: 0, far: 0 }, add = (m, name, o = {}) => { stats.tris += m.tris; return put(kit.one(m.part(kit, name), { shadow: S, ...o })); };
   // the pool, and what its water does to the concrete round it: soaked under the jets and where they are thrown, a black line where it stands, lime over that
   const B = PLACE.basins[0], PX = B.w / 2, PZ = B.d / 2, pz = B.z, SHELF = 5.2, WATER = PLACE.water.y, SILL = PLACE.water.w / 2, VALVES = [-42, -14, 14, 42], LAND = VALVES.map((x) => [x * 0.92, 160]);
@@ -221,7 +222,7 @@ export async function build(ctx, place, kit) {
   const lay = (o) => world.add(o); for (const s of [-1, 1]) { const [a, b] = toWorld(place, s * 92, 158), cell = 2.4, heightAt = await taken(at, a, b, 96, cell); await ctx.breathe(); lay(kit.apron('gravel', { x: a, z: b, r: 96, cell, heightAt, tint: [0.80, 0.62, 0.50] })); }
   const near25 = await taken(at, S.center.x, S.center.z, S.radius, 2.5); await ctx.breathe(); lay(S.ground(near25, kit.light, { step: 2.5, lift: 0.12, feet: [-1, 1].map((s) => { const [x, z] = toWorld(place, s * wing.x, ZM); return { x, z, w: wing.w, d: WL, yaw: yawOf(place), reach: 3 }; }) })); await ctx.breathe(); const pools = S.pools(near25, kit.light, { step: 2.5 }); lay(pools); await ctx.breathe(); farLay.add(S.ground(over, kit.light, { step: 10, lift: 0.3, afar: true })); await ctx.breathe(); { const o = S.pools(over, kit.light, { step: 20 }); o.material = pools.material; farLay.add(o); } await ctx.breathe();   // the lamps' light is one material near and far
   if (ctx.cast) { const c = [], tall = (x, z, r, y) => { const [a, b] = toWorld(place, x, z); c.push({ x: a, z: b, r, top: place.y + y }); }; for (let k = 0; k <= 72; k++) { const [x, , z] = arc(-EDGE + 2 * EDGE * k / 72, R - 7, H); tall(x, z, 8, H); } for (const s of [-1, 1]) for (let z = wing.z0 + 12; z < wing.z1; z += 22) tall(s * wing.x, z, 15, wing.h); for (const p of line.piers) tall(p.x, p.z, 3, p.g + p.H + 2); ctx.cast(c); }
-  await sent;
+  await sent; near.parent = group; S.hold = false;   // the loader takes the shadows before it adds the near version: so that one knows its place already
   return { group, near, far, swap: SWAP, footprints: [{ x: 0, z: 125, w: 240, d: 300 }, { x: 0, z: 0, w: 500, d: 150 }, ...line.piers.map((p) => ({ x: p.x, z: p.z, r: 5 }))], tick: null, stats: { ...stats, spans: line.piers.length }, dispose() { owned.forEach((o) => o.dispose()); cast.dispose(); } };
 }
 // a length of pipe lying on its side, open at both ends

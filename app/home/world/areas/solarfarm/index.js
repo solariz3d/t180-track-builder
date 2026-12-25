@@ -31,6 +31,7 @@ export async function build(outer, place, kit) {
     yard: kit.shadow({ center: W(YARD.x, 3, YARD.z), radius: 104, lamps: LAMPS.slice(HUTS.length, HUTS.length + 7).map((l) => lamp(l, 3.2, 22)) }), gate: kit.shadow({ center: W(-14, 2, 577), radius: 66, size: 2048, lamps: LAMPS.slice(HUTS.length + 7, HUTS.length + 9).map((l) => lamp(l, 3.2, 22)).concat([lamp(LAMPS[LAMPS.length - 2], 3, 20), lamp(LAMPS[LAMPS.length - 1], 2.2, 26), ...PIERS.filter((q) => q.gate).map((q) => lamp([q.x * 0.97, q.z], 4.2, 19, 7.8))]) }) };
   // two small things a driver passes close by have a small picture each: in the slope's own they are less than a texel
   for (const n in LEFT) { const q = LEFT[n], [x, z] = toWorld(place, q.x, q.z); S[n] = kit.shadow({ center: [x, ctx.land.at(x, z) + q.y, z], radius: q.r, size: 384 }); }
+  const hold = (on) => { for (const n in S) S[n].hold = on; }; hold(true);   // till all of it stands and the trackers are turned: another place's kit.ready() may come before (kit/index.js)
   // what the canopies leave of the sun, faded at the rim as the kit fades it on the land
   const covers = [S.gate, S.canopy].map((s) => { const [x, z] = toLocal(place, s.center.x, s.center.z), { vec2, vec3, length, smoothstep, float } = ctx.TSL; return { x, z, r: s.radius, sun: (P) => float(1).sub(float(1).sub(s.at(P, vec3(0, 1, 0))).mul(smoothstep(s.radius, s.radius * 0.8, length(P.xz.sub(vec2(s.center.x, s.center.z)))))) }; });
   const stuff = await makeStuff({ ctx, kit }), rows = await makeRows({ ctx, stuff, shapes: tracker, lamps: S.gate.lampsOn, covers }); await ctx.breathe(); if (!ctx.alive()) { rows.dispose(); stuff.dispose(); return { group }; }
@@ -48,7 +49,7 @@ export async function build(outer, place, kit) {
   // theirs is not lifted with the eye as the rest is, or it would lie over the things themselves
   const still = new THREE.Group(); still.name = 'solarfarm-still'; still.matrixAutoUpdate = false; still.matrix.copy(back); near.add(still); for (const n in LEFT) still.add(S[n].ground((x, z) => ctx.land.at(x, z) + LEFT[n].y, L, { step: LEFT[n].r / 6, lift: 0.015 })); await ctx.breathe();
 
-  const setSun = (sun) => { const t = tiltOf(sun.dir, sun.el); stuff.tilt.value = t; things.setSun(sun, t); roadside.setSun(t); }; setSun(ctx.sun());
+  const setSun = (sun) => { const t = tiltOf(sun.dir, sun.el); stuff.tilt.value = t; things.setSun(sun, t); roadside.setSun(t); }; setSun(ctx.sun()); hold(false);
   // what is put away is also left out of three's walk over the scene, some six hundred things. The lamps' light on the ground is nothing by day, so it is not drawn
   const eye = new THREE.Vector3(), pools = []; group.traverse((o) => { if (o.name === 'kit-lamps-on-land' || o.name === 'solarfarm-pools') pools.push(o); }); let first = 6, side = null;
   const choose = (camera) => { const now = sideOf(eye, camera.fov, side), was = side; side = now; near.visible = side === 'near'; far.group.visible = !near.visible; if (now === was) return; if (near.visible) thaw(near); else freeze(near); };
