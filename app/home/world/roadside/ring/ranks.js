@@ -19,6 +19,10 @@ import { TOWN_RANKS } from '../../outside/town_line.js';
 import { GOOSE_RANKS } from '../../outside/gooseneck_line.js';
 import { GATE_RANKS } from '../../outside/gates_line.js';
 import { GATE_RANK as DRIFT_RANK } from '../../outside/drift_line.js';
+import { RANKS as PLANT } from '../../outside/plantgap_line.js';
+import { RANKS as SOLAR } from '../../outside/solarback_line.js';
+import { RANKS as SHELF } from '../../outside/shelf_line.js';
+import { RANKS as SOUTH } from '../../outside/southgap_line.js';
 const { float, vec2, abs, floor, max, mix, smoothstep, fwidth, attribute } = TSL;
 
 export const GIVE = 6, OPEN = 1000;   // m
@@ -37,6 +41,7 @@ export const RANKS = {
   ...Object.fromEntries(['station west', 'station town', 'station east', 'motel', 'drive-in'].flatMap((n) => ['first', 'second'].map((k) => [`${n}, ${k} way in`, off(45)]))), ...TOWN_RANKS, ...GOOSE_RANKS, ...GATE_RANKS, ...DRIFT_RANK,
   'the north-east road': [[0, 1.5], [900, 2]], 'to the north rim': 2, 'the north rim': [[0, 2], [400, 2], [2300, 2.4]], 'up to the corner': 2.4, 'the spur road': [[0, 2], [400, 2], [2300, 2.4]], 'the north descent': [[0, 2.4], [2300, 2]],
   'the west rim': [[0, 2.4], [10000, 2.4], [13000, 2]],
+  ...PLANT, ...SOLAR, ...SHELF, ...SOUTH,
 };
 const ORDER = Object.keys(RANKS), at = (table, x) => { let i = 1; while (i < table.length - 1 && table[i][0] < x) i++; const [a, u] = table[i - 1], [b, v] = table[i], t = Math.min(1, Math.max(0, (x - a) / (b - a))); return u + (v - u) * t * t * (3 - 2 * t); };
 export function rankOf(name) { const r = RANKS[name]; if (r === undefined) throw new Error(`ranks: ${name} has none`); return typeof r === 'number' ? () => r : (s) => at(r, s); }
