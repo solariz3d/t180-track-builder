@@ -41,6 +41,7 @@ import { roads as armRoads } from './higharm_line.js';
 import { roads as cornerRoads } from './corner_line.js';
 import { roads as edgeRoads } from './eastedge_line.js';
 import { roads as westRoads } from './westhigh_line.js';
+import { roads as faceRoads } from './down_line.js';
 import { roads as plantRoads } from './plantgap_line.js';
 import { roads as solarRoads } from './solarback_line.js';
 import { roads as shelfRoads } from './shelf_line.js';
@@ -202,6 +203,7 @@ export const ROADS = [
   { name: 'the east climb', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, p: EASTRIM.p, y: EASTRIM.y, fan: EASTRIM.fan, top: EASTRIM.top, hold: EASTRIM.hold, turn: EASTRIM.turn },
   ...HIGH,   // (spur_line.js, north_line.js, northeast_line.js, northfoot_line.js, higharm_line.js, corner_line.js, eastedge_line.js)
   ...westRoads({ curve, even, runs, highLine, WESTRIM, GOOSE: gooseneckRoads()[0] }),   // (westhigh_line.js)
+  ...faceRoads({ curve, even, runs, highLine, MEETS }),   // the south face, and the way to it off the south loop (down_line.js)
   ...ways, ...streets, ...topTown, ...gooseneckRoads(),
   ...gateRoads(),   // the three ways into the race circuit, off the south loop (gates_line.js)
   DRIFT_GATE,   // off the road to the east climb to the drift track (drift_line.js)
