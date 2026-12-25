@@ -172,6 +172,15 @@
   /* the guide's card and its Show the guide button sit under the values band, which runs to the right at 1400 px */
   #guide .guide-card { top: 64px; border-radius: var(--r3); }   /* r3, a popover (the onboarding's own block says 8 px, a class rule this outranks) */   /* the tour card is wide and would meet the band's end; the Show the guide button keeps its own 12px: the band stops short of it (below) */
   #preview { --preview-shift: 0px; }   /* the values strip centres on the window, the 3D picture's own centre (the camera is drawn across the whole window) */
+  /* THE ENVIRONMENTS (app/core/environments.js): over the whole stage, its panels too; the rows at the left, the one pointed at fills the view */
+  .env { position: absolute; inset: 0; z-index: 40; background: var(--bg) center / cover no-repeat; }
+  .env-side { position: absolute; left: 16px; top: 16px; width: 340px; max-width: calc(100% - 32px); display: grid; gap: 12px; padding: 18px; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--hair); border-radius: var(--r3); }
+  .env-side h2 { font: 600 24px/1.1 var(--display); margin: 0; }
+  .env-side .env-row { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 14px; align-items: center; height: auto; padding: 8px; text-align: left; clip-path: none; transform: none; background: var(--raise); }
+  .env-side .env-row.on { background: var(--accent-dim); border-color: var(--accent); color: var(--text); }
+  .env-row img { width: 116px; height: 72px; object-fit: cover; display: block; border-radius: var(--r1); }
+  .env-words { display: grid; gap: 3px; } .env-name { font: 600 18px/1.15 var(--display); color: var(--text); } .env-says { margin: 0; font: 400 12px/1.45 var(--body); color: var(--dim); } .env-back { justify-self: start; }
+  .env-away { position: absolute; left: 50%; top: 100px; width: max-content; max-width: 420px; text-align: center; transform: translateX(-50%); z-index: 6; margin: 0; padding: 7px 14px; background: var(--panel); border: 1px solid var(--hair); border-radius: var(--r2); pointer-events: none; }
   #stage { position: relative; display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; }
   #preview { position: relative; min-height: 0; overflow: hidden; }
   #camera { position: absolute; z-index: 9; left: 0; right: 0; bottom: 14px; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
@@ -446,7 +455,7 @@
   await startCore();
 
   async function startCore() {
-    let C, panels, shell, exporter, coreOpts, RG, authorNow = () => '';
+    let environmentsHere = [], C, panels, shell, exporter, coreOpts, RG, authorNow = () => '';
     try {
       // the core's modules reach tools/piecewise.cjs (its solver), whose command-line half requires fs and path: they are given
       // the exporter's in-memory node shim, so they load and nothing touches the disk (the core calls only the solver)
@@ -468,7 +477,10 @@
       // Even's sentence (where the car now leaves the road on the new middle) is checked after the level, in a Web Worker through the check job; a page with no worker checks it on the page after the release
       let evenRunner = null;
       try { evenRunner = (await loadCjs('app/validate-ui/checkrunner.js', get)).createEvenRunner({ WorkerCtor: window.Worker }); } catch (e) { evenRunner = null; }
-      shell = await C.createCoreShell({ storage, exporter, now: () => performance.now(), overlapRunner, closeRunner, evenRunner, world: new URLSearchParams(location.search).get('world') === '1' ? 'desert' : null });   // ?world=1: new tracks are drawn on the hub's land
+      // which of the marked environments are on here (src-tauri environments.json; app/core/environments.js): none, if the app cannot say. In a browser the address says it: ?here=desert, and ?world=1
+      const asks = new URLSearchParams(location.search); try { const on = tauri ? await call('environments_here') : asks.getAll('here'); if (Array.isArray(on)) environmentsHere = on; } catch (e) { console.error(`the environments that are on here could not be read: ${(e && e.message) || e}`); }
+      if (asks.get('world') === '1') environmentsHere = [...environmentsHere, 'desert'];
+      shell = await C.createCoreShell({ worlds: environmentsHere, storage, exporter, now: () => performance.now(), overlapRunner, closeRunner, evenRunner, world: new URLSearchParams(location.search).get('world') === '1' ? 'desert' : null });   // ?world=1: the page opens in the hub's desert at once, for the tests and the pictures; the hub itself opens ?new=1, which asks
       closeDirty = () => !!shell.getState().dirty;   // the X asks to save unsaved work (closeAsk above)
     } catch (e) { $('palette').textContent = `The equation builder could not start: ${e.message}`; return; }
     const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -550,7 +562,10 @@
     const openList = rowList($('open'), async () => ({ items: (await shell.list()).map((n) => ({ label: n, value: n })), none: 'no saved tracks yet' }),
       async (n) => { try { await shell.open(n); $('name').value = n; } catch (err) { status.textContent = err.message; } });
     const refreshList = () => openList.refresh();
-    $('new').onclick = () => shell.newDoc();
+    // WHERE A NEW TRACK IS BUILT (app/core/environments.js): asked when the hub's Build opens the builder (?new=1) and by File, New, where there is more than one to choose from; a track that is opened or restored says itself where it lies
+    let environments = null; try { environments = (await loadCjs('app/core/environments.js', get)).mount($('stage'), window, shell, environmentsHere); } catch (e) { status.textContent = `the environments could not be shown: ${e && e.message}`; }
+    $('new').onclick = () => { if (!environments || !environments.choice) { shell.newDoc(); return; } $('m-file').open = false; const d = shell.getState().history.present; environments.ask({ back: d.pieces.length > 0 || !!d.world || !!shell.getState().name }); };
+    if (environments && environments.choice && new URLSearchParams(location.search).get('new') === '1') environments.ask();
     $('save').onclick = async () => { try { await shell.save($('name').value.trim(), { confirmReplace: confirmSave }); await refreshList(); } catch (e) { status.textContent = e.message; } };
     // PREVIOUS VERSIONS of the open track: listed when the list is unfolded, one opens as an unsaved copy
     rowList($('versions'), async () => {

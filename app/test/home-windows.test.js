@@ -32,7 +32,8 @@ test('one window: the app declares the one window `main`, and it opens on the hu
 });
 
 test('the two pages name each other in the same window: the hub\'s Build goes to app/index.html, the HUB slab to app/home/index.html', () => {
-  assert.equal(path.posix.join('app/home', BUILDER_FROM_HUB), 'app/index.html');
+  // AMENDED: the hub's Build now opens the builder on the question where the new track is built (app/core/environments.js)
+  assert.equal(path.posix.join('app/home', BUILDER_FROM_HUB), 'app/index.html?new=1');
   assert.equal(path.posix.join('app', HUB_FROM_BUILDER), 'app/home/index.html');
   // AMENDED (L361): the rule changed: Build REPLACES the hub's page, so the builder has no page behind it for a history step back to reach unasked
   const went = [], added = []; toBuilder({ replace: (u) => went.push(u), assign: (u) => added.push(u) });
