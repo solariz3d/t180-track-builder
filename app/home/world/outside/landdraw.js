@@ -2,9 +2,11 @@
 // behind the mouths in the rock. land.js holds the heights, desert.js the light and the colours, and it calls this once.
 //
 //   makeShade(land, casters)        { tex, of(P) -> vec2(sun 0..1, open sky 0..1), setSun(dir, now), step(), cast(list), dispose }
-//   drawTiles({ land, mat, mouthMat, mouths })   { group, look(eye), dispose }       look: SOME tiles a frame, all of them once the eye has gone FAR
+//   tileShapes({ land, mouths })    all that drawTiles draws, as numbers: { tiles, blocks }. Pure, and the same at every opening (made.js)
+//   drawTiles({ land, mat, mouthMat, mouths, shapes })   { group, look(eye), dispose }       look: SOME tiles a frame, all of them once the eye has gone FAR. shapes: tileShapes', or it asks for them
 //   roadBed(road, { land })                      { rows, height(s, v), ... }: a road's height as it is drawn, its bridges with it
 //   joinRoads(groups)               drawRoads' groups, their lengths several to a draw afar: { steps(): makes one piece a step, look(eye), dispose }
+//   roadsToKeep(group), roadsKept(kept, mat)   drawRoads' group as numbers, and the group again: { beds: a Map, a road's name to its rows; lengths }
 //   drawRoads({ land, roads, mat, dress }), drawLake({ mat, lake, dam }), drawRoom({ mouth, mat })   meshes
 //   mouthsOf(areas)                 the plan's openings as sums: { local(P) nodes, inside(x, z), hole(P), sun(P, toSun), ... }
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
@@ -74,39 +76,47 @@ const under = (t, r) => { const w = r.w / 2 + 2.2; return r.p.some(([x, z]) => x
 // a ray (the stills' and the camera's) reads the heights themselves. Made out here: a function made beside a tile's points would hold on to them for good, drawn or not
 const rayOn = (land, t) => function (ray, hits) { if (!this.visible || ray.ray.direction.y > -0.999) return; const p = ray.ray.origin, x = p.x, z = p.z; if (x < t.x0 || x >= t.x0 + t.size || z < t.z0 || z >= t.z0 + t.size) return; const y = land.at(x, z); if (y <= p.y) hits.push({ distance: p.y - y, point: new THREE.Vector3(x, y, z), object: this }); };
 const rayOnAll = (list) => function (ray, hits) { if (this.visible) for (const l of list) { const q = l.meshes[l.last]; q.visible = true; q.raycast(ray, hits); q.visible = false; } };
-const JOIN = 5, BLOCK = 1280 /* m */, MOST_POINTS = 65536;
-export function drawTiles({ land, mat, mouthMat, mouths }) {
-  const group = new THREE.Group(), blocks = new Map(), idx = NEAR_K.map(([k]) => new THREE.BufferAttribute(LAND.indexFor(k), 1)), geos = new Set(), list = [], every = [];   // every: all the blocks there are; blocks: of each square the one that is being filled
-  group.name = 'desert-land';
-  // the points one version is drawn with, and its triangles by their places among those: the same for every tile
-  const few = NEAR_K.map(() => null), fewOf = (n) => { if (few[n]) return few[n]; const a = idx[n].array, to = new Map(), ix = new Uint16Array(a.length); a.forEach((q, i) => { if (!to.has(q)) to.set(q, to.size); ix[i] = to.get(q); }); return (few[n] = { from: [...to.keys()], ix }); };
+const JOIN = 5, BLOCK = 1280 /* m */, MOST_POINTS = 65536, NONE = new THREE.BufferGeometry();   // NONE: what a mesh holds till its block gives it a shape
+// the points one version is drawn with, and its triangles by their places among those: the same for every tile
+const few = NEAR_K.map(() => null), fewOf = (n) => { if (few[n]) return few[n]; const a = LAND.indexFor(NEAR_K[n][0]), to = new Map(), ix = new Uint16Array(a.length); a.forEach((q, i) => { if (!to.has(q)) to.set(q, to.size); ix[i] = to.get(q); }); return (few[n] = { from: [...to.keys()], ix }); };
+// tiles: for each of the land's, { lo, hi, open, whole, walled, last, shape }: its lowest and highest; open: a mouth is in it; last: its coarsest version; shape: meshOf's points, or null where a block holds them.
+// blocks: { list, x0, z0, P, N, C, index, spans }: the tiles in it by number, its corner, its points and triangles, and which of those are each tile's
+export function tileShapes({ land, mouths }) {
+  const blocks = new Map(), every = [];   // every: all the blocks there are; blocks: of each square the one that is being filled
+  const tiles = land.tiles.map((t, i) => { const { position, normal, cover, lo, hi } = land.meshOf(t), open = mouths.some((o) => o.touches(t)), whole = open || t.step >= 20 || (t.step < 5 && ROADS.some((r) => r.wall && under(t, r))), walled = whole && !open && t.step < 5, last = whole ? (walled ? 1 : 0) : NEAR_K.length - 1;
+    if (!open && last && t.step <= JOIN) { const k = `${Math.floor(t.x0 / BLOCK)} ${Math.floor(t.z0 / BLOCK)}`, n = fewOf(last).from.length; let b = blocks.get(k); if (!b || b.points + n > MOST_POINTS) { b = { list: [], points: 0 }; blocks.set(k, b); every.push(b); } b.points += n; b.list.push(i); }
+    return { lo, hi, open, whole, walled, last, shape: { position, normal, cover } }; });
+  return { tiles, blocks: every.filter((b) => b.list.length > 1).map(({ list, points }) => {
+    const parts = list.map((i) => fewOf(tiles[i].last)), x0 = Math.min(...list.map((i) => land.tiles[i].x0)), z0 = Math.min(...list.map((i) => land.tiles[i].z0)), P = new Float32Array(3 * points), N = new Int8Array(4 * points), C = new Uint8Array(4 * points), index = new Uint16Array(parts.reduce((n, p) => n + p.ix.length, 0)), spans = [];
+    let v = 0, o = 0; parts.forEach(({ from, ix }, k) => { const t = land.tiles[list[k]], m = tiles[list[k]].shape, dx = t.x0 - x0, dz = t.z0 - z0; tiles[list[k]].shape = null;
+      from.forEach((q, j) => { const w = v + j; P[3 * w] = m.position[3 * q] + dx; P[3 * w + 1] = m.position[3 * q + 1]; P[3 * w + 2] = m.position[3 * q + 2] + dz; for (let a = 0; a < 4; a++) { N[4 * w + a] = m.normal[4 * q + a]; C[4 * w + a] = m.cover[4 * q + a]; } });
+      for (let j = 0; j < ix.length; j++) index[o + j] = ix[j] + v; spans.push([o, ix.length]); v += from.length; o += ix.length; });
+    return { list, x0, z0, P, N, C, index, spans }; }) };
+}
+export function drawTiles({ land, mat, mouthMat, mouths, shapes = tileShapes({ land, mouths }) }) {
+  const group = new THREE.Group(), idx = NEAR_K.map(([k]) => new THREE.BufferAttribute(LAND.indexFor(k), 1)), geos = new Set(), list = [], every = [];   // every: the blocks
+  group.name = 'desert-land'; if (shapes.tiles.length !== land.tiles.length) throw new Error(`the land has ${land.tiles.length} tiles, and shapes for ${shapes.tiles.length}`);
   // drawn after the solid things (LAND_ORDER), the land must also yield where the two are equally far: a rock's foot, a wall's base. A tie went to what was
   // drawn later, which was the solid thing when the land came first; drawn last, the land asks to be strictly nearer, and the picture is as it was
   for (const m of new Set([mat, mouthMat])) m.depthFunc = THREE.LessDepth;
-  for (const t of land.tiles) {
-    const m = land.meshOf(t), pos = new THREE.BufferAttribute(m.position, 3), nor = new THREE.BufferAttribute(m.normal, 4, true), cov = new THREE.BufferAttribute(m.cover, 4, true);
-    const box = new THREE.Box3(new THREE.Vector3(0, m.lo, 0), new THREE.Vector3(t.size, m.hi, t.size)), ball = box.getBoundingSphere(new THREE.Sphere()), open = mouths.some((o) => o.touches(t)), whole = open || t.step >= 20 || (t.step < 5 && ROADS.some((r) => r.wall && under(t, r)));
-    const meshes = idx.map((ix, n) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', pos); g.setAttribute('aNor', nor); g.setAttribute('aCover', cov); g.setIndex(ix); g.boundingBox = box; g.boundingSphere = ball; geos.add(g);
+  const dressed = (P, N, C, box, ball = box.getBoundingSphere(new THREE.Sphere())) => { const pos = new THREE.BufferAttribute(P, 3), nor = new THREE.BufferAttribute(N, 4, true), cov = new THREE.BufferAttribute(C, 4, true); return (ix) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', pos); g.setAttribute('aNor', nor); g.setAttribute('aCover', cov); g.setIndex(ix); g.boundingBox = box; g.boundingSphere = ball; geos.add(g); return g; }; };
+  const boxOf = (t, { lo, hi }) => new THREE.Box3(new THREE.Vector3(0, lo, 0), new THREE.Vector3(t.size, hi, t.size));
+  land.tiles.forEach((t, i) => { const own = shapes.tiles[i], { open, whole, walled, last, shape } = own, made = shape && dressed(shape.position, shape.normal, shape.cover, boxOf(t, own));
+    const meshes = idx.map((ix, n) => {
       // drawn after every solid thing that stands on it (those are 0): ground a building hides is then never worked out. What lies on the land is see-through and
       // comes in the later pass whatever this is; keep it under 0.3, the lowest of those
-      const o = new THREE.Mesh(g, open ? mouthMat : mat); o.position.set(t.x0, 0, t.z0); o.renderOrder = LAND_ORDER; o.name = `desert-land-${t.x0}_${t.z0}-${n}`; o.visible = false; group.add(o);
+      const o = new THREE.Mesh(made ? made(ix) : NONE, open ? mouthMat : mat); o.position.set(t.x0, 0, t.z0); o.renderOrder = LAND_ORDER; o.name = `desert-land-${t.x0}_${t.z0}-${n}`; o.visible = false; group.add(o);
       o.raycast = rayOn(land, t);
       return o; });
-    const walled = whole && !open && t.step < 5, l = { t, meshes, at: -1, whole, walled, last: whole ? (walled ? 1 : 0) : NEAR_K.length - 1, block: null }; list.push(l);
-    if (!open && l.last && t.step <= JOIN) { const k = `${Math.floor(t.x0 / BLOCK)} ${Math.floor(t.z0 / BLOCK)}`, n = fewOf(l.last).from.length; let b = blocks.get(k); if (!b || b.points + n > MOST_POINTS) { b = { list: [], shapes: [], points: 0, mesh: null, on: false, stale: false }; blocks.set(k, b); every.push(b); } b.points += n; b.list.push(l); b.shapes.push({ m, box }); }
-  }
-  for (const b of every) { if (b.list.length < 2) { b.shapes = null; continue; }
-    const parts = b.list.map((l) => fewOf(l.last)), { points } = b, x0 = Math.min(...b.list.map((l) => l.t.x0)), z0 = Math.min(...b.list.map((l) => l.t.z0)), P = new Float32Array(3 * points), N = new Int8Array(4 * points), C = new Uint8Array(4 * points), index = new Uint16Array(parts.reduce((n, p) => n + p.ix.length, 0)), all = new THREE.Box3(), g = new THREE.BufferGeometry(), spans = [];
-    let v = 0, o = 0; parts.forEach(({ from, ix }, i) => { const { t } = b.list[i], { m, box } = b.shapes[i], dx = t.x0 - x0, dz = t.z0 - z0;
-      from.forEach((q, j) => { const w = v + j; P[3 * w] = m.position[3 * q] + dx; P[3 * w + 1] = m.position[3 * q + 1]; P[3 * w + 2] = m.position[3 * q + 2] + dz; for (let a = 0; a < 4; a++) { N[4 * w + a] = m.normal[4 * q + a]; C[4 * w + a] = m.cover[4 * q + a]; } });
-      for (let j = 0; j < ix.length; j++) index[o + j] = ix[j] + v; const at = box.clone().translate(new THREE.Vector3(dx, 0, dz)); spans.push({ from: o, count: ix.length, box: at }); all.union(at); v += from.length; o += ix.length; });
+    list.push({ t, meshes, at: -1, whole, walled, last, block: null }); });
+  for (const { list: of, x0, z0, P, N, C, index, spans } of shapes.blocks) {
+    const b = { list: of.map((i) => list[i]), mesh: null, on: false, stale: false }, all = new THREE.Box3(), boxes = b.list.map((l, i) => { const at = boxOf(l.t, shapes.tiles[of[i]]).translate(new THREE.Vector3(l.t.x0 - x0, 0, l.t.z0 - z0)); all.union(at); return at; }); every.push(b);
     const pos = new THREE.BufferAttribute(P, 3), nor = new THREE.BufferAttribute(N, 4, true), cov = new THREE.BufferAttribute(C, 4, true), dress = (q, box, tris) => { q.setAttribute('position', pos); q.setAttribute('aNor', nor); q.setAttribute('aCover', cov); q.setIndex(new THREE.BufferAttribute(tris, 1)); q.boundingBox = box; q.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); geos.add(q); return q; };
-    b.list.forEach((l, i) => { const o = l.meshes[l.last]; for (const q of l.meshes) geos.delete(q.geometry); o.geometry = dress(new THREE.BufferGeometry(), spans[i].box, index.subarray(spans[i].from, spans[i].from + spans[i].count)); o.position.set(x0, 0, z0); l.block = b; l.bare = true; for (const q of l.meshes) q.geometry = o.geometry; });   // (stand-ins, never shown: bring)
-    const far = b.mesh = new THREE.Mesh(dress(g, all, index), mat); far.position.set(x0, 0, z0); far.renderOrder = LAND_ORDER; far.name = `desert-land-far-${x0}_${z0}-${NEAR_K.length - 1}`; far.visible = false; group.add(far); b.shapes = null;
+    b.list.forEach((l, i) => { const o = l.meshes[l.last]; o.geometry = dress(new THREE.BufferGeometry(), boxes[i], index.subarray(spans[i][0], spans[i][0] + spans[i][1])); o.position.set(x0, 0, z0); l.block = b; l.bare = true; for (const q of l.meshes) q.geometry = o.geometry; });   // (stand-ins, never shown: bring)
+    const far = b.mesh = new THREE.Mesh(dress(new THREE.BufferGeometry(), all, index), mat); far.position.set(x0, 0, z0); far.renderOrder = LAND_ORDER; far.name = `desert-land-far-${x0}_${z0}-${NEAR_K.length - 1}`; far.visible = false; group.add(far);
     far.raycast = rayOnAll(b.list); }
   // a joined tile's own points, for its finer versions
-  const bring = (l) => { l.bare = false; const { t } = l, m = land.meshOf(t), box = new THREE.Box3(new THREE.Vector3(0, m.lo, 0), new THREE.Vector3(t.size, m.hi, t.size)), ball = box.getBoundingSphere(new THREE.Sphere()), pos = new THREE.BufferAttribute(m.position, 3), nor = new THREE.BufferAttribute(m.normal, 4, true), cov = new THREE.BufferAttribute(m.cover, 4, true);
-    for (let n = 0; n < l.last; n++) { const g = l.meshes[n].geometry = new THREE.BufferGeometry(); g.setAttribute('position', pos); g.setAttribute('aNor', nor); g.setAttribute('aCover', cov); g.setIndex(idx[n]); g.boundingBox = box; g.boundingSphere = ball; geos.add(g); } };
+  const bring = (l) => { l.bare = false; const m = land.meshOf(l.t), made = dressed(m.position, m.normal, m.cover, boxOf(l.t, m)); for (let n = 0; n < l.last; n++) l.meshes[n].geometry = made(idx[n]); };
   const join = () => { for (const b of every) { if (!b.stale) continue; b.stale = false; const on = b.list.every((l) => l.at === l.last); if (!on && !b.on) continue; b.on = b.mesh.visible = on; for (const l of b.list) l.meshes[l.at].visible = !on; } };
   // most: so many tiles may have their points made before it stops; returns the tile it came to
   const choose = (eye, from, to, most = Infinity) => { let i = from; for (; i < to && most > 0; i++) { const l = list[i], { t } = l, dx = Math.max(t.x0 - eye.x, 0, eye.x - t.x0 - t.size), dz = Math.max(t.z0 - eye.z, 0, eye.z - t.z0 - t.size), d = Math.hypot(dx, dz, Math.max(0, eye.y - t.hi)) * (5 / t.step);
@@ -228,6 +238,20 @@ export function drawRoads({ land, roads, mat, bridges = BRIDGES, all = ROADS, dr
     put('position', made.position, 3); put('normal', made.normal, 3); put('aRoad', made.road, 4); put('aSide', made.side, 2); if (dress) { const d = new Float32Array(4 * n); dressMeet({ road: R.name, on: on.name, made }, (name) => dressed.get(name), d); put('aDress', d, 4); } g.setIndex(made.index); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat); m.renderOrder = -0.9 + roads.length * 0.01; m.name = `desert-road-meeting-${R.name}`; m.userData = { road: R.name, row: 0, across: Infinity, mouth: { on: on.name, meet: made } }; group.add(m); }
   return group;
+}
+// THE SAME ROADS AS NUMBERS, for a group on which markEnds and rankRoads have been: made once and kept (made.js), and stood up again as they were but for the material
+const ROW = ['s', 'x', 'z', 'tx', 'tz', 'y'];
+export function roadsToKeep(group) {
+  const beds = new Map(), lengths = group.children.map((o) => { const { bed, ...data } = o.userData, { attributes, index, boundingSphere: { center: c, radius } } = o.geometry;
+    if (bed && !beds.has(data.road)) { const { rows } = bed; beds.set(data.road, { deck: Uint8Array.from(rows, (r) => (r.deck ? 1 : 0)), ...Object.fromEntries(ROW.map((k) => [k, Float64Array.from(rows, (r) => r[k])])) }); }
+    return { name: o.name, order: o.renderOrder, data, attributes: Object.fromEntries(Object.entries(attributes).map(([k, a]) => { if (a.normalized) throw new Error(`road ${data.road}: its ${k} would not come back the same`); return [k, [a.array, a.itemSize]]; })), index: index.array, ball: [c.x, c.y, c.z, radius] }; });
+  return { beds, lengths };
+}
+export function roadsKept({ beds, lengths }, mat) {
+  const group = new THREE.Group(); group.name = 'desert-roads';
+  for (const { name, order, data, attributes, index, ball: [x, y, z, r] } of lengths) { const g = new THREE.BufferGeometry(); for (const k in attributes) g.setAttribute(k, new THREE.BufferAttribute(...attributes[k])); g.setIndex(new THREE.BufferAttribute(index, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y, z), r);
+    const o = new THREE.Mesh(g, mat); o.name = name; o.renderOrder = order; o.userData = data; group.add(o); }
+  return { group, rows: new Map([...beds].map(([name, c]) => [name, Array.from(c.s, (_, i) => ({ ...Object.fromEntries(ROW.map((k) => [k, c[k][i]])), deck: c.deck[i] === 1 }))])) };
 }
 // a meeting's points have the lamps of the road's row they lie by, and a middle line of their own where it says so. dress(name): four numbers a row of that road; into d, four a point
 export function dressMeet({ road, on, made }, dress, d) { const list = [dress(road), dress(on)]; made.from.forEach(([k, row], i) => { d.set(list[k].subarray(4 * row, 4 * row + 4), 4 * i); if (made.middle[i] >= 0) d[4 * i] = made.middle[i]; }); }

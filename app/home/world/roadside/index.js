@@ -6,9 +6,7 @@
 //     onRoad(R, dress)    the street lamps' light on a road's surface, a node: what to multiply its colour by. R its aRoad, dress its aDress (bare() until build is through)
 //     build({ breathe, compile, tar, send, gathered })    makes it a little at a time (SPELL), each time followed by a frame, builds the shaders, then hands it over. tar: drawRoads' groups, which get
 //                 their lamps; one whose userData has its road's roadBed as `bed` saves working that out again, which is the one long step left.
-//                 gathered: gather's own answer, or a promise of it, where a worker has it in hand (gatherAway); if it fails the page does the sums itself
-//   gatherAway(buf, rest) -> { got, stop() }    the same sums off the page's thread (gather_worker.js); buf, the land's bytes, goes with them. The answer comes in parts, rest() awaited
-//                 before each: a frame let through. A bag of it is joined already (joined: true). null where there are no workers
+//                 gathered: gather's own answer, or a promise of it, where a worker has it in hand (outside/made_ask.js sides), its bags joined already (joined: true); if it fails the page does the sums itself
 //     heads       every lamp's head, [{ x, y, z, power }], once it is built. power: as strong as it is on the road, for whoever lights something else by it
 //     look(eye)   near or far for each square, asked once a frame. It has the card take SEND bytes at a frame and no more: what does not fit comes at the next ones, and till then the
 //                 square stays as it was     night()    the light's sheet and the glows are drawn after dusk only
@@ -113,15 +111,6 @@ export function* gather({ land, roads, bridges = BRIDGES, river = RIVER, mark = 
     halos.push(...light.copies); dress.set(road.name, yield* Glow.toning(line, lamps, yield* dressing(line, { lamps }))); yield road.name;
   }
   return { bags: [...bags.values()], halos, dress, casts };
-}
-
-export function gatherAway(buf, rest = async () => {}) {
-  if (typeof Worker === 'undefined') return null;
-  const w = new Worker(new URL('./gather_worker.js', import.meta.url), { type: 'module' }); let yes = null, no = null, over = false;
-  const said = () => new Promise((res, rej) => { yes = res; no = rej; }), ask = (m, given) => { if (over) throw new Error('closed'); const p = said(); w.postMessage(m, given); return p; };
-  w.onmessage = ({ data }) => (data.fault ? no(new Error(data.fault)) : yes(data)); w.onerror = (e) => no(new Error(e.message || 'the worker did not start'));
-  const got = (async () => { try { const { got: all, more } = await ask({ buf }, [buf]); all.bags = []; for (let i = 0; i < more; i++) { await rest(); all.bags.push(...(await ask({ next: true })).bags); } return all; } finally { over = true; w.terminate(); } })();
-  got.catch(() => {}); return { got, stop: () => { if (over) return; over = true; w.terminate(); no(new Error('closed')); } };
 }
 
 // ---- the meshes ----

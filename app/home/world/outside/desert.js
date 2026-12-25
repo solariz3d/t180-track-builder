@@ -8,6 +8,7 @@
 //     seed     the scatter's seed (51); keep: m clear round the hub (90)
 //     land     the baked land's ArrayBuffer, opened; without it the files beside this one are fetched, all at once, and opened (landfile.js)
 //     world    the hub's own record of its world (world.js W: inPass, drawnWhole, camera), or the builder's (app/preview/worldview.js: with busy and rush); without it the page's <t180-world> is asked
+//     made     made_ask.js askMade's, where whoever opens the desert has asked for it already; left out, it is asked for here
 //     areas    false leaves the nine areas (areas/index.js) out
 //     hubSun   hubSun(P, N): the share of the sun the hub's own building lets through at a point (a node). Given, the ground near the hub takes the building's true
 //              shadow from it; left out, a plain round one stands in
@@ -24,18 +25,19 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import * as S from './sizes.js';
-import { scatter, rng, tilesOf } from './scatter.js';
-import { makeShade, drawTiles, drawRoads, joinRoads, roadLift, drawLake, drawRoom, mouthsOf } from './landdraw.js';
-import { ROADS, SUBSTATION } from '../areas/links.js';
-import { openRoads, JOINS, markEnds } from '../hub/roads_joins.js';
-import { meetsIn } from '../hub/roads_meets.js';
-import { openRoadside, gatherAway, bare } from '../roadside/index.js';
+import { rng, tilesOf } from './scatter.js';
+import { makeShade, drawTiles, roadsKept, joinRoads, roadLift, drawLake, drawRoom } from './landdraw.js';
+import { firstOf, roadsHere } from './made.js';
+import { askMade, SEED, KEEP } from './made_ask.js';
+import { groundOf, mouthsHere } from './ground.js';
+import { openRoads } from '../hub/roads_joins.js';
+import { openRoadside } from '../roadside/index.js';
 import * as roadSkins from '../roadside/skins.js';
 import { openRing } from '../roadside/ring/index.js';
 import { keptAt, paintOn, startsAt, lightOn, GLOW } from '../roadside/ring/kept.js';
-import { rankRoads, linesOn, gives } from '../roadside/ring/ranks.js';
-import { layRiver, drawRiver, inRiver, riverLook } from './riverwater.js';
-import { GATE, through, fallen } from './rivergate.js';
+import { linesOn, gives } from '../roadside/ring/ranks.js';
+import { drawRiver, riverLook } from './riverwater.js';
+import { fallen } from './rivergate.js';
 import { AREAS, LAKE, toLocal, outside } from '../areas/plan.js';
 import { loadAreas, ORDER } from '../areas/index.js';
 import { STOPS, ORDER as STOP_ORDER, MODULES as STOP_MODULES } from '../areas/stops/index.js';
@@ -44,7 +46,6 @@ import { shaderLine } from '../shaderline.js';
 import { TODS, skyAt, airNodes } from './sky.js';
 import * as LAND from './land.js';
 import { openLand, HALVES } from './landfile.js';
-import { nearRoads } from './roadline.js';
 import { openPictures, makeSkin, drawnNormal } from './landskin.js';
 import { PLANT, plantAt } from './plant.js';
 import { wildPlants, openStones } from '../hub/garden_wild.js';
@@ -65,25 +66,18 @@ export { PLANT, plantAt };
 
 const UP = new THREE.Vector3(0, 1, 0), ZF = new THREE.Vector3(0, 0, 1);
 const elOf = (v) => Math.asin(Math.max(-1, Math.min(1, v.y))) * 180 / Math.PI;
-export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, sky: ownSky = true, land: landBuf = null, world = null, areas: wantAreas = true, hubSun = null, hubLight = null, hubEdge = 0 } = {}) {
+export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KEEP, sky: ownSky = true, land: landBuf = null, made = null, world = null, areas: wantAreas = true, hubSun = null, hubLight = null, hubEdge = 0 } = {}) {
   if (!scene || !scene.isScene) throw new Error('desert: needs the scene');
   if (!toSunV || ![toSunV.x, toSunV.y, toSunV.z].every(Number.isFinite)) throw new Error('desert: needs toSun, a finite vector');
   const t0 = performance.now(), R = rng(seed + 7), group = new THREE.Group(); group.name = 'desert';
-  // the stones' masters come beside the land; if they cannot be read the desert makes its stones itself, and says so
-  const [buf, pics, stones] = await Promise.all([landBuf || Promise.all(HALVES.map(async (n) => { const r = await fetch(new URL(`./${n}`, import.meta.url)); if (!r.ok) throw new Error(`desert: ${n} answered ${r.status}`); return r; })).then(openLand), openPictures(), openStones().catch((e) => { console.error(`the desert makes its own stones: ${e && e.message}`); return null; })]);
-  const mouths = mouthsOf([...Object.values(AREAS), GATE]), land = LAND.parseLand(buf, mouths), plant = plantAt(), owned = [];
-  // where the desert loads flat out, what stands beside the roads is worked out in a worker from here on: the land's bytes go with it, for parseLand has copied out all it needs. (Not in the
-  // hub, which works it out on the page in short steps: whether the worker's answer coming in holds up one of its frames has not been measured on a quiet machine)
-  let letThrough = async () => {}; const sides = world && world.rush && !landBuf ? gatherAway(buf, () => letThrough()) : null;
+  // THE LAND AND ALL THAT COMES OUT OF IT THE SAME EVERY TIME: the tiles, the roads, the river, where what stands. A worker has it, from this PC's disk where an earlier opening left it (made_worker.js); given the
+  // land's bytes, or where the worker fails, it is worked out here. The stones' masters come beside it; if they cannot be read the desert makes its stones itself, and says so
+  const asked = landBuf ? null : made || askMade({ seed, keep }), given = asked && asked.first.catch((e) => { console.error(`the desert is worked out on the page: ${e && e.message || e}`); return null; });
+  const [told, pics, stones] = await Promise.all([given, openPictures(), openStones().catch((e) => { console.error(`the desert makes its own stones: ${e && e.message}`); return null; })]);
+  const buf = told ? told.land.buffer : landBuf || await Promise.all(HALVES.map(async (n) => { const r = await fetch(new URL(`./${n}`, import.meta.url)); if (!r.ok) throw new Error(`desert: ${n} answered ${r.status}`); return r; })).then(openLand);
+  const mouths = mouthsHere(), land = LAND.parseLand(buf, mouths), plant = plantAt(), owned = [], { river, list, tiles: shapes, roads: strips } = told || firstOf({ land, seed, keep, mouths }).kept;
   // nothing wild grows on a road, on ground that was levelled for something, or in a mouth in the rock
-  const byRoad = nearRoads(ROADS), byDug = nearRoads(ROADS.filter((r) => r.lean)), met = meetsIn(ROADS);
-  const river = layRiver(land, through()), wet = inRiver(river.rows);
-  const built = Object.values(AREAS).filter((p) => p.name !== 'solartower'), taken = (x, z) => { if (wet(x, z) || byRoad(x, z, 7) || met(x, z, 4)) return true;
-    for (const p of built) { if (Math.abs(x - p.x) > 1600 || Math.abs(z - p.z) > 1600) continue; const a = toLocal(p, x, z); if (p.pads.some((q) => outside(q, ...a) < 3) || (p.terraces && outside(p.footprint, ...a) < 4) || (p.rake && Math.abs(a[0]) < p.rake.w / 2 + 6 && a[1] > -20 && a[1] < 180) || (p.opening && Math.abs(a[0]) < p.opening.w / 2 + 10 && a[1] < 6 && a[1] > -p.opening.depth - 10)) return true; }
-    return Math.hypot(x - SUBSTATION.x, z - SUBSTATION.z) < 90; };
-  const list = scatter({ seed, keep, field: plant, land: { normalAt: land.normalAt, pathOff: LAND.pathOff, pathHalf: LAND.PATH.half, pathEnd: LAND.PATH.r1, taken } });
-  // and no fallen rock hangs over a road's cut face or lies in its ditch: how far off it keeps goes by its own size
-  const hangs = ([x, z, , wide, deep]) => byDug(x, z, 18 + Math.max(wide, deep)); for (const k of ['rubble', 'boulder']) list[k] = list[k].filter((q) => !hangs(q));
+  const { taken } = groundOf({ river });
   const yAt = (x, z) => land.at(x, z);
 
   // THE LIGHT AS UNIFORMS: setSun writes them from skyAt, so the world follows the clock without a rebuild
@@ -152,18 +146,18 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
       const Ng = drawnNormal(normalize(attribute('aNor', 'vec4').xyz), attribute('aNor', 'vec4').w), q = landAlb(B, Ng, cover, false, eye); return fog(lit(q.alb.mul(q.ao), raked(q.N, Ng), P, shadeOf(P).mul(shade.of(B))), P); })();
     const from = new THREE.Vector3(...at), e = new THREE.Vector3(), geo = smallSheet({ land, mat: m, reach, space, geometry }), edge = smallEdge({ land, mat: m, reach }); geos.push(geo.geometry, edge.geometry);
     return { sheet: geo, edge, tiles: () => smallTiles({ land, mat: m, reach, breathe: frame }), eyeOf: (camera) => e.setFromMatrixPosition(camera.matrixWorld).sub(from).divideScalar(k), eye, large: far, shadeOf: (P, B) => shadeOf(P).mul(shade.of(B)), roads: () => allRoads.map((R) => ({ rows: bedRows.get(R.name), half: R.w / 2, paved: R.kind === 'paved' })).filter((r) => r.rows), read: () => bedRows.clear() }; };
-  const drawn = drawTiles({ land, mat: landMat, mouthMat, mouths }), geos = [], ground = drawn.group; group.add(ground);
+  const drawn = drawTiles({ land, mat: landMat, mouthMat, mouths, shapes }), geos = [], ground = drawn.group; group.add(ground);
   // past the tiles the desert runs on to the mountains (beyond.js); seen from the rim only, so its shader is built with the areas' (startAreas)
   const beyond = openBeyond({ land, basic, skin: landAlb, pics, clouds, ground: pastWall, light: { U, lit, haze, hor: horOf, shadeOf, raked, nK } });
 
   // ---- the roads: old tar and packed earth, in the surface every road here has (hub/roads_surface.js). See-through where sand lies on them, so the land shows ----
-  const allRoads = [...ROADS, ...JOINS], beside = openRoadside({ land, roads: allRoads, basic, light: { U, lit, fog, haze, shadeOf, skyOf, skin: landAlb }, landMat, pics, skins: roadSkins });   // what stands beside them, and its lamps' light on them; made once the hub is drawn (startAreas)
+  const allRoads = roadsHere(), beside = openRoadside({ land, roads: allRoads, basic, light: { U, lit, fog, haze, shadeOf, skyOf, skin: landAlb }, landMat, pics, skins: roadSkins });   // what stands beside them, and its lamps' light on them; made once the hub is drawn (startAreas)
   const bedRows = new Map();   // the rows each road is drawn by, kept till the small desert has read them (small, above)
   const roadLook = openRoads(), roads = new THREE.Group(); roads.name = 'desert-roads'; group.add(roads); owned.push(roadLook);
   for (const paved of [false, true]) { const m = basic(); m.positionNode = roadLift(); m.transparent = true; m.depthWrite = false;
     m.colorNode = Fn(() => { const P = positionWorld, R = attribute('aRoad', 'vec4'), K = paved ? keptAt(P) : null, D = attribute('aDress', 'vec4'), rank = paved ? attribute('aRank', 'vec4') : null, own = K && paintOn(K, hubEdge), lines = K && linesOn(R, D.x, rank).mul(float(1).sub(K.kept)), k = roadLook.look({ P, N: normalize(normalWorld), v: R.x, s: R.y, half: R.z, paved, end: smoothstep(5, 0, R.w), ...(K ? { kept: max(K.kept, rank.x), sand: rank.y.mul(float(1).sub(K.kept)), gravel: attribute('aSide', 'vec2').y, paint: max(own.xy, lines.xy), middle: mix(lines.z, own.z, step(0.001, own.x)) } : {}) }); if (K) k.alpha = k.alpha.mul(gives(rank)).mul(step(startsAt(hubEdge), K.d).max(step(8, abs(K.v))).max(step(K.d, 0)));   // the drive's tar begins at a straight joint inside the hub's gate
       const lamps = beside.onRoad(R, D); return TSL.vec4(fog(lit(k.alb, k.N, P).add(k.alb.mul(K ? lamps.add(vec3(...GLOW).mul(lightOn(K)).mul(smoothstep(0.35, 0.8, U.night))) : lamps)), P), k.alpha); })();
-    const some = (paved ? (g) => rankRoads(g, allRoads.filter((r) => r.kind === 'paved')) : (g) => g)(markEnds(drawRoads({ land, roads: allRoads.filter((r) => (r.kind === 'paved') === paved), all: allRoads, mat: m, dress: bare }))); some.children.forEach((o) => { if (o.userData.bed) bedRows.set(o.userData.road, o.userData.bed.rows); geos.push(o.geometry); o.renderOrder = 0.95 + 0.5 * (o.renderOrder - 0.05); }); roads.add(some); }   // over an area's scanned ground (0), under its shadows (1)
+    const { group: some, rows } = roadsKept(strips[paved ? 1 : 0], m); for (const [name, r] of rows) bedRows.set(name, r); some.children.forEach((o) => { geos.push(o.geometry); o.renderOrder = 0.95 + 0.5 * (o.renderOrder - 0.05); }); roads.add(some); }   // over an area's scanned ground (0), under its shadows (1)
 
   // ---- water: this sky in it, broken by small ripples that flatten out far off, over its own colour. For the lake here and for the areas' pools and channels ----
   const wave = TSL.time.mul(0.35);
@@ -312,7 +306,6 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const turnOfPage = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ranFrom = performance.now(); r(); }; c.port2.postMessage(0); });
   // the page's turn alone does not bring a picture for as long as there is work: every SEEN ms one is waited for, so he sees the places come and can be heard;
   // and after any one step longer than LONG, or two of them on end would be one stop
-  letThrough = nextFrame;   // what the worker hands over comes a part a frame, flat out as well
   const SEEN = 120, LONG = 50; let seenAt = 0; const aPicture = () => nextFrame().then(() => { seenAt = ranFrom = performance.now(); });
   const frame = () => (!rushing() ? nextFrame() : performance.now() - ranFrom < RUSH ? Promise.resolve() : performance.now() - seenAt > SEEN || performance.now() - ranFrom > LONG ? aPicture() : turnOfPage());
   // how long a piece of a place's own work may take before it asks for a frame, ms: short while the eye moves or turns, when a late frame is seen; as long as the place likes once it has RESTED
@@ -341,7 +334,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     if (gone) { if (kit) kit.dispose(); return; }
     // the roads' sides, and the Ring that takes their lamps: before the places, or flat out beside them
     const alongRoads = async () => {
-    try { await beside.build({ breathe: frame, compile, tar: roads.children, ...(kit ? { send: kit.send } : {}), ...(sides ? { gathered: sides.got } : {}) }); group.add(beside.group); } catch (e) { if (!gone) console.error(`the roads stay bare: ${e && e.stack || e}`); }
+    try { await beside.build({ breathe: frame, compile, tar: roads.children, ...(kit ? { send: kit.send } : {}), ...(asked ? { gathered: asked.sides(nextFrame) } : {}) }); group.add(beside.group); } catch (e) { if (!gone) console.error(`the roads stay bare: ${e && e.stack || e}`); }
     // from here on nothing is written on the roads, so afar they go in fewer draws
     try { if (!gone) { afar = joinRoads(roads.children); for (const _ of afar.steps()) { await frame(); if (gone) return; } } } catch (e) { if (!gone) console.error(`the roads stay in their lengths: ${e && e.stack || e}`); }
     // the Ring's three cars are the player's own, handed out by the world where it has them (world.js W.carShape); what became of each is left on W.ringCars
@@ -385,10 +378,10 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const info = { seed, keep, CL: S.CL, creosote: list.creosote.length, joshua: list.joshua.length, boulders: list.boulder.length, rubble: list.rubble.length, fence: list.fence.length,
     heliostats: list.field.length, towerM: +towerH.toFixed(1), mirrorM: [+mW.toFixed(1), +mH.toFixed(1)], tris: Math.round(tris),
     plant: { x: Math.round(plant.x), z: Math.round(plant.z), r: Math.round(plant.r) }, ms: +(performance.now() - t0).toFixed(1) };
-  const dispose = () => { gone = true; if (sides) sides.stop(); if (shaders) shaders.close(); if (loader) loader.dispose(); if (stops) stops.dispose(); if (kit) kit.dispose(); beside.dispose(); if (afar) afar.dispose(); ring.dispose(); scene.onBeforeRender = was; drawn.dispose(); beyond.dispose(); shade.dispose(); pics.dispose(); group.removeFromParent(); geos.forEach((g) => g.dispose()); owned.forEach((m) => m.dispose()); if (ownSky) scene.backgroundNode = prevBg || null; };
+  const dispose = () => { gone = true; if (asked) asked.stop(); if (shaders) shaders.close(); if (loader) loader.dispose(); if (stops) stops.dispose(); if (kit) kit.dispose(); beside.dispose(); if (afar) afar.dispose(); ring.dispose(); scene.onBeforeRender = was; drawn.dispose(); beyond.dispose(); shade.dispose(); pics.dispose(); group.removeFromParent(); geos.forEach((g) => g.dispose()); owned.forEach((m) => m.dispose()); if (ownSky) scene.backgroundNode = prevBg || null; };
   // the land for a small picture from inside the hub (the paint's reflection): without the stars, whose dots are sized for the window, and without the roads, what stands beside them and the river, which cannot be made out in it, so their shaders are not built
   // a second time for that. Returns what puts them back
   const plain = () => { roads.visible = riverSheet.visible = beside.group.visible = ring.group.visible = false; stars.mesh.removeFromParent(); return () => { roads.visible = riverSheet.visible = beside.group.visible = ring.group.visible = true; if (ownSky) group.add(stars.mesh); }; };
 
-  return { group, areas, land, plain, breathe: frame, compile, takesHubSun: !!hubSun, sunAt: (P) => shadeOf(P).x, info: () => ({ ...info, landTris: drawn.tris(), sunEl: lastEl === null ? null : +lastEl.toFixed(2) }), setSun, dispose };
+  return { group, areas, land, plain, made: () => (asked ? asked.info() : null), breathe: frame, compile, takesHubSun: !!hubSun, sunAt: (P) => shadeOf(P).x, info: () => ({ ...info, landTris: drawn.tris(), sunEl: lastEl === null ? null : +lastEl.toFixed(2) }), setSun, dispose };
 }
