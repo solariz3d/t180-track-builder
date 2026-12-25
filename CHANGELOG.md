@@ -503,6 +503,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The fountain's jets are water from near.** Close by each was a flat band of one beige with a cut end on the pool. Now it is a bundle of white threads with clear water between them, whiter and more torn the further it has come; the falling
+  drops are strings of beads; and there is froth where a jet leaves the pool and where it strikes it. From afar it is as it was, and no jet has more drops. `app/home/world/roadside/ring/jets.js`.
 - **The fountain has no dark patches in its falling water.** The loop's narrow shadow was laid on the spray with a hard edge, so grey squares stood in the arcs. The loop no longer shades its own spray; its stone, the road and the pool keep the shadow. `app/home/world/roadside/ring/jets.js`.
 - **No desert bush stands in the fountain's pool.** The plants under the pool were cleared when it was built, but the copies drawn near the eye stayed until the eye moved, so an idle shot could show bushes in the water. They are gathered again after a clearing. `app/home/world/hub/garden_wild.js`.
 - **Shadows by the river.** The shadows of lamps, rails and signs beside the river lay on its bed and were seen through the water, bent at the bank. They lie on the water now, and a bridge's shadow runs on from the bank into the water without a saw edge. A lamp's stay no longer breaks into dots from afar.
