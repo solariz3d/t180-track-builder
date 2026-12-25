@@ -14,6 +14,7 @@
 // HOW A SURFACE KNOWS ITS LAMPS. A picture of the ground, CELL metres to a point, holds the numbers of the three lamps that matter most there; a second one holds where each lamp is. So a point on the tar
 // works out three lamps, however many there are, and the light has no seam where a lamp hangs over two pieces of tar.
 import { halos, haloNodes } from '../../roadside/glow.js';
+import { pace } from '../aqueduct/mesh.js';
 import { HEAD, POST } from './parts.js';
 import { needleOf } from '../circuit_needle/shape.js';
 
@@ -62,7 +63,7 @@ export async function lampsOf(Q, E, at, rest = async () => {}) {
   return { masts, brackets, lamps };
 }
 
-export async function lightsOf(ctx, kit, L, E, Q) {
+export async function lightsOf(ctx, kit, L, E, Q, rest = pace(ctx.breathe)) {
   const { THREE, TSL } = ctx, { Fn, If, float, int, ivec2, vec3, vec4, attribute, positionLocal, positionWorld, normalWorld, cameraPosition, modelWorldMatrix, normalize, dot, length, smoothstep, textureLoad, uv, fract, mix } = TSL;
   const light = kit.light, { lamps } = L, group = new THREE.Group(), own = [], squares = [], stats = { masts: L.masts.length, brackets: L.brackets.length, lamps: lamps.length, tris: 0, draws: 0, shown: 0 }; group.name = 'circuit-lights';
   const reachOf = (l) => (l.small ? SMALL : MAST).reach;
@@ -70,7 +71,7 @@ export async function lightsOf(ctx, kit, L, E, Q) {
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const l of lamps) { const r = reachOf(l) + 2 * CELL; x0 = Math.min(x0, l.x - r); x1 = Math.max(x1, l.x + r); z0 = Math.min(z0, l.z - r); z1 = Math.max(z1, l.z + r); }
   if (!lamps.length) { x0 = z0 = 0; x1 = z1 = 2 * CELL; }
   const W = Math.ceil((x1 - x0) / CELL), H = Math.ceil((z1 - z0) / CELL), names = new Uint8Array(4 * W * H), most = new Float32Array(3 * W * H), where = new Float32Array(4 * 256);
-  for (const [k, l] of lamps.entries()) { if (k % 8 === 0) await ctx.breathe(); const kind = l.small ? SMALL : MAST, r = kind.reach; where.set([l.x, l.y, l.z, l.small ? 1 : 0], 4 * (k + 1));
+  for (const [k, l] of lamps.entries()) { if (k % 8 === 0) await rest(); const kind = l.small ? SMALL : MAST, r = kind.reach; where.set([l.x, l.y, l.z, l.small ? 1 : 0], 4 * (k + 1));
     for (let j = Math.floor((l.z - r - z0) / CELL); j <= Math.floor((l.z + r - z0) / CELL); j++) for (let i = Math.floor((l.x - r - x0) / CELL); i <= Math.floor((l.x + r - x0) / CELL); i++) {
       const dx = Math.max(0, x0 + i * CELL - l.x, l.x - x0 - (i + 1) * CELL), dz = Math.max(0, z0 + j * CELL - l.z, l.z - z0 - (j + 1) * CELL), d = Math.hypot(dx, dz, kind.h); if (Math.hypot(dx, dz) > r) continue;
       let p = kind.k * (kind.h / d) ** 3, name = k + 1; const c = j * W + i; for (let q = 0; q < 3; q++) if (p > most[3 * c + q]) { [p, most[3 * c + q]] = [most[3 * c + q], p]; [name, names[4 * c + q]] = [names[4 * c + q], name]; } } }
@@ -103,8 +104,8 @@ export async function lightsOf(ctx, kit, L, E, Q) {
   // THE OPEN GROUND, ADDED over the land and hidden by whatever lies on it (the tar, the gravel, the service road take the light themselves). The land's points stand 2.5, 5, 10 or 20 m apart on one grid,
   // each square split the same way, so squares of 2.5 m split so lie in its very triangles and cut into nothing
   const G = LAND.step, covered = new Set(), found = new Set(), bags = new Map(), name = (i, j) => (i + 4096) * 8192 + j + 4096;
-  for (let i = 0; i + 1 < Q.p.length; i++) { if (i % 128 === 0) await ctx.breathe(); const [ax, az] = Q.p[i], [bx, bz] = Q.p[i + 1], l = Math.hypot(bx - ax, bz - az) || 1, r = Q.w[i] / 2 - 2; if (ctx.land.at(ax, az) < Q.y[i] - 3) continue; for (let u = 0; u < l; u += 1.2) for (let v = -r; v <= r; v += 1.2) covered.add(name(Math.floor((ax + ((bx - ax) * u - (bz - az) * v) / l) / G), Math.floor((az + ((bz - az) * u + (bx - ax) * v) / l) / G))); }
-  for (const l of lamps) { const r = l.small ? SMALL.reach : LAND.wide; await ctx.breathe(); for (let j = Math.floor((l.z - r) / G); j <= Math.floor((l.z + r) / G); j++) for (let i = Math.floor((l.x - r) / G); i <= Math.floor((l.x + r) / G); i++) {
+  for (let i = 0; i + 1 < Q.p.length; i++) { if (i % 128 === 0) await rest(); const [ax, az] = Q.p[i], [bx, bz] = Q.p[i + 1], l = Math.hypot(bx - ax, bz - az) || 1, r = Q.w[i] / 2 - 2; if (ctx.land.at(ax, az) < Q.y[i] - 3) continue; for (let u = 0; u < l; u += 1.2) for (let v = -r; v <= r; v += 1.2) covered.add(name(Math.floor((ax + ((bx - ax) * u - (bz - az) * v) / l) / G), Math.floor((az + ((bz - az) * u + (bx - ax) * v) / l) / G))); }
+  for (const l of lamps) { const r = l.small ? SMALL.reach : LAND.wide; await rest(); for (let j = Math.floor((l.z - r) / G); j <= Math.floor((l.z + r) / G); j++) for (let i = Math.floor((l.x - r) / G); i <= Math.floor((l.x + r) / G); i++) {
     const x = (i + 0.5) * G, z = (j + 0.5) * G, k = name(i, j); if (found.has(k) || covered.has(k) || Math.hypot(x - l.x, z - l.z) > r) continue; const y = ctx.land.at(x, z); if (y > l.y + 6 || y < l.y - 26) continue; found.add(k);
     const key = `${Math.floor(x / LAND.tile)},${Math.floor(z / LAND.tile)}`; if (!bags.has(key)) bags.set(key, { p: [], n: [], ix: [], made: new Map() }); const B = bags.get(key);
     const G2 = G / 2, h = (a, b) => ctx.land.at(a * G2, b * G2);
@@ -117,7 +118,7 @@ export async function lightsOf(ctx, kit, L, E, Q) {
     // lifted with the distance, for far land is drawn in fewer points, and always less than the tar is (laid.js), so it never comes out over a road
     m.positionNode = positionLocal.add(vec3(0, length(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz.sub(cameraPosition)).sub(60).max(0).mul(0.0005).add(0.03), 0));
     m.colorNode = Fn(() => sum(positionWorld, normalize(normalWorld)).mul(mix(vec3(...LAND.rock), vec3(...LAND.sand), smoothstep(0.3, 1, normalize(normalWorld).y))).mul(clearAir()))();
-    for (const [key, b] of bags) { const g = shape([['position', b.p, 3], ['normal', b.n, 3]], b.ix), o = add(g, m, `light-on-land-${key}`, 2), s = g.boundingSphere; squares.push({ o, x: s.center.x, y: s.center.y, z: s.center.z, r: s.radius }); await ctx.breathe(); } }
+    for (const [key, b] of bags) { const g = shape([['position', b.p, 3], ['normal', b.n, 3]], b.ix), o = add(g, m, `light-on-land-${key}`, 2), s = g.boundingSphere; squares.push({ o, x: s.center.x, y: s.center.y, z: s.center.z, r: s.radius }); await rest(); } }
   stats.ground = { tris: squares.reduce((a, q) => a + q.o.geometry.index.count / 3, 0), draws: squares.length };
   return { S, tar, group, stats,
     tick(eye) { const dark = light.U.night.value > 0.35; group.visible = dark; if (!dark) { stats.shown = 0; return; } let n = 0; for (const q of squares) { q.o.visible = Math.hypot(eye.x - q.x, eye.y - q.y, eye.z - q.z) - q.r < LAND.reach; if (q.o.visible) n++; } stats.shown = n; },

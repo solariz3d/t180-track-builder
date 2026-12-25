@@ -54,8 +54,10 @@ export function twoOf(line, lamps, s) { let a = -1, b = -1, da = SPILL.reach, db
 // the land's own triangles near a road: for each tile its points within reach, each with the place on the road nearest to it, never one on a bridge, whose ground lies far below
 function* sheet(line, lamps, land) {
   const st = line.stations, wide = line.half + SPILL.wide, out = [], ends = st.slice(1).map((b, i) => [st[i], b]).filter(([a, b]) => !a.bridge && !b.bridge); let n = 0; const LIGHT = 'the light on the ground';
+  let bx0 = Infinity, bx1 = -Infinity, bz0 = Infinity, bz1 = -Infinity; for (const { x, z } of st) { bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); bz0 = Math.min(bz0, z); bz1 = Math.max(bz1, z); }
   for (const t of land.tiles) {
     const V = Math.round(Math.sqrt(t.h.length)), reach = wide + t.step * 1.5, size = t.step * (V - 1), most = reach * reach * JUST, found = new Map();
+    if (bx1 + reach < t.x0 || bz1 + reach < t.z0 || bx0 - reach > t.x0 + size || bz0 - reach > t.z0 + size) continue;   // no part of this road comes near it
     for (const [a, b] of ends) { if (++n % 1024 === 0) yield LIGHT; const x0 = Math.min(a.x, b.x) - reach - t.x0, x1 = Math.max(a.x, b.x) + reach - t.x0, z0 = Math.min(a.z, b.z) - reach - t.z0, z1 = Math.max(a.z, b.z) + reach - t.z0; if (x1 < 0 || z1 < 0 || x0 > size || z0 > size) continue;
       n += 48; if (n % 384 < 48) yield LIGHT; const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz; if (l2 < 1e-9) continue;
       for (let j = Math.max(0, Math.ceil(z0 / t.step)); j <= Math.min(V - 1, Math.floor(z1 / t.step)); j++) for (let i = Math.max(0, Math.ceil(x0 / t.step)); i <= Math.min(V - 1, Math.floor(x1 / t.step)); i++) {

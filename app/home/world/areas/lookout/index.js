@@ -29,7 +29,8 @@ export async function build(ctx, place, kit) {
   await ctx.breathe();
 
   const top = toWorld(place, 0, 8), S = kit.shadow({ center: [top[0], place.y + 1, top[1]], radius: 60, size: 2048, lamps: [] }), own = [], away = dress(w, kit, S, { far: true, name: 'lookout' }); own.push(...away.own); await ctx.breathe();
-  const near = async () => { const n = dress(w, kit, S, { name: 'lookout' }); own.push(...n.own); await ctx.breathe(); return n.group; };
+  const near = async () => { S.hold = true; const n = dress(w, kit, S, { name: 'lookout' }), g = n.group; own.push(...n.own); await ctx.breathe();   // on hold till it stands (kit/index.js ready), and its shadow is taken at its own height, not where tick has lifted it to
+    g.visible = false; group.position.y = place.y; group.add(g); for (const o of S.later || []) S.add(o); S.later = null; S.hold = false; await kit.ready(); return g; };
   const eye = new THREE.Vector3(), tick = (dt, { camera }) => { eye.setFromMatrixPosition(camera.matrixWorld); const d = Math.max(0, Math.hypot(eye.x - top[0], eye.y - place.y, eye.z - top[1]) - 45), y = place.y + Math.min(1.2, RAISE * d); if (Math.abs(y - group.position.y) > 0.01) { group.position.y = y; group.updateMatrixWorld(true); } };
   return { group, far: away.group, near, footprints: [{ x: 0, z: 8, r: 44 }], tick, dispose() { own.forEach((o) => o.dispose()); }, stats: { stones: Math.round(L / STONE) * 2, bays: count } };
 }

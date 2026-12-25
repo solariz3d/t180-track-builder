@@ -13,9 +13,10 @@ export async function build(ctx, place, kit) {
   const { THREE } = ctx, group = new THREE.Group(), stats = { tris: 0, draws: 0 }, parts = []; group.name = 'area-hidden'; group.position.set(place.x, place.y, place.z); group.updateMatrixWorld(true); if (!kit) return { group, footprints: [], dispose() {}, stats };
   const origin = [place.x, place.z], far = new THREE.Group(); far.name = 'hidden-far';
   const near = async () => { const all = new THREE.Group(), rest = pace(ctx.breathe); all.name = 'hidden-near'; all.visible = false; group.add(all);   // standing where it belongs before the kit draws its shadows, and not seen yet
+    const held = [], own = { ...kit, shadow: (o) => { const s = kit.shadow(o); s.hold = true; held.push(s); return s; } };   // on hold till all of it stands: another place's kit.ready() may come before (kit/index.js)
     for (const [name, make] of [['lots', buildLots], ['ends', buildEnds]]) { if (!ctx.alive()) return null;
-      try { const r = await make({ ctx, kit, origin, rest }); parts.push(r); all.add(r.group); stats.tris += r.stats.tris; stats.draws += r.stats.draws; } catch (e) { console.error(`the hidden canyon's ${name} are left out: ${e && e.stack || e}`); } }
-    all.updateWorldMatrix(true, true); await kit.ready(); return ctx.alive() ? all : null; };
+      try { const r = await make({ ctx, kit: own, origin, rest }); parts.push(r); all.add(r.group); stats.tris += r.stats.tris; stats.draws += r.stats.draws; } catch (e) { console.error(`the hidden canyon's ${name} are left out: ${e && e.stack || e}`); } }
+    all.updateWorldMatrix(true, true); for (const s of held) s.hold = false; await kit.ready(); return ctx.alive() ? all : null; };
   // known before anything is built, so that the wild plants are off the ground when he gets there
   const footprints = [...LOTS.map((q) => ({ x: q.x - origin[0], z: q.z - origin[1], r: Math.hypot(q.w, q.d) / 2 })), ...Object.entries(ENDS).map(([n, q]) => ({ x: q.x - origin[0], z: q.z - origin[1], r: { pool: 13, shed: 30, dish: 24 }[n] }))];
   return { group, near, far, swap: place.swap, footprints, stats, tick: (dt, s) => { for (const p of parts) if (p.tick) p.tick(dt, s); }, setSun: (sun) => { for (const p of parts) if (p.setSun) p.setSun(sun); }, dispose() { for (const p of parts) p.dispose(); } };
