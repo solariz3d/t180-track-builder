@@ -9,6 +9,7 @@
 //               own limits; share: how much of it the echo gets, hallShare if not given; early: [s, s], the waits of its two bounces held fixed (a tune's: one that changes as one walks is a swirl)
 //     add       -> { move(at, forward), remove() }
 //     listener  { at, forward }
+//   ceiling(x)                  the very last thing: as it was up to 0.8 of full scale, and bent over softly above, never past 0.99 however loud
 //   hallShare(reach, forward)   what a source owes the hall. places.js counts its echo from the sound 1 m off, and a source here is as loud `reach` m off as it is close by: so it is
 //               reach times what comes out. One with a front sends less to its sides and back (aim), and the hall gets the mean of all ways, not the front's
 //   reachOf(d, reach, fall)     1 out to its reach, then down: by half for each doubling of the way with a fall of 1, as in the open, by 3 dB with 0.5
@@ -48,11 +49,15 @@ export function earsOf(at, me) {
   return { right, ahead, ears: [-1, 1].map((e) => { const off = Math.max(0, -e * right); return { late: LATE - e * way / 2, gain: 1 - 0.55 * off, hz: 18000 * Math.pow(0.16, off) * back }; }) };
 }
 
+const BEND = 0.8, ROOF = 0.99, ROOM = 4;   // where the bending begins; the most that leaves; times full scale the curve is drawn for (a shaper holds what is past its ends at them)
+export const ceiling = (x) => { const a = Math.abs(x); return a <= BEND ? x : Math.sign(x) * (BEND + (ROOF - BEND) * Math.tanh((a - BEND) / (ROOF - BEND))); };
+
 export function makeSoundscape(ctx, S, { placeAt, echo, hides = blocked }) {
-  const out = ctx.createGain(), hush = ctx.createGain(), dry = ctx.createGain(), send = ctx.createGain(), wet = ctx.createGain(), top = ctx.createDynamicsCompressor(), list = new Set();
+  const out = ctx.createGain(), hush = ctx.createGain(), dry = ctx.createGain(), send = ctx.createGain(), wet = ctx.createGain(), top = ctx.createDynamicsCompressor(), fit = ctx.createGain(), roof = ctx.createWaveShaper(), list = new Set();
   send.channelCount = 1; send.channelCountMode = 'explicit'; send.channelInterpretation = 'speakers';
   top.threshold.value = -4; top.knee.value = 3; top.ratio.value = 16; top.attack.value = 0.003; top.release.value = 0.12;   // the last guard, not a tone. It stands after the volume: before it, a loud thing was squashed first and turned down then
-  dry.connect(hush); send.connect(echo); echo.connect(wet); wet.connect(hush); hush.connect(out); out.connect(top); top.connect(ctx.destination);
+  dry.connect(hush); send.connect(echo); echo.connect(wet); wet.connect(hush); hush.connect(out); out.connect(top); top.connect(fit); fit.connect(roof); roof.connect(ctx.destination);
+  fit.gain.value = 1 / ROOM; roof.curve = Float32Array.from({ length: 8193 }, (_, i) => ceiling((i / 4096 - 1) * ROOM));   // the guard lets the first thousandths of a loud thing through; nothing passes this
   let me = { at: [0, 1.7, 0], forward: [0, 0, -1] }, told = null, toldAt = -1, vol = 1; const L = ctx.listener;
   const glide = (p, v, t, tc = GLIDE) => p.setTargetAtTime(v, t, tc), node = (type, set) => { const n = ctx.createBiquadFilter(); n.type = type; set(n); return n; };
   const panner = (model) => { const p = ctx.createPanner(); p.panningModel = model; p.distanceModel = 'linear'; p.rolloffFactor = 0; return p; };   // the level by distance is ours, below
@@ -95,5 +100,5 @@ export function makeSoundscape(ctx, S, { placeAt, echo, hides = blocked }) {
   const quiet = (on) => glide(hush.gain, on ? 0 : 1, ctx.currentTime, 0.03);   // 0.1 s to nothing, on the sound's own clock: no frame of the picture is needed
   const volume = (v) => { if (!(v >= 0 && v <= 1)) throw new Error(`soundscape: a volume is 0 to 1 (${v})`); vol = v; glide(out.gain, vol * vol, ctx.currentTime, 0.03); };
   const echoed = (on) => glide(wet.gain, on ? 1 : 0, ctx.currentTime, 0.05);
-  return { out, hall: send, add, listen, quiet, volume, echoed, dispose: () => { echo.port.postMessage(null); for (const s of [...list]) { list.delete(s); for (const n of [s.into, ...s.made, s.dull, s.level, s.pan, s.send, ...s.early.flatMap((e) => [e.delay, e.tone, e.gain, e.pan])]) n.disconnect(); } for (const n of [send, echo, wet, dry, hush, top, out]) n.disconnect(); } };
+  return { out, hall: send, add, listen, quiet, volume, echoed, dispose: () => { echo.port.postMessage(null); for (const s of [...list]) { list.delete(s); for (const n of [s.into, ...s.made, s.dull, s.level, s.pan, s.send, ...s.early.flatMap((e) => [e.delay, e.tone, e.gain, e.pan])]) n.disconnect(); } for (const n of [send, echo, wet, dry, hush, top, fit, roof, out]) n.disconnect(); } };
 }
