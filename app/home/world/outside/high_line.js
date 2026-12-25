@@ -18,6 +18,7 @@ export const MEETS = {
   corner: [-3514, 2395, 431],     // on top: the north rim and the way up from the east climb come together, and the east rim goes on
   spurTop: [-3712, 2664, 216.2],    // the spur road comes on to the way up to the corner
   farmArm: [-4884, -1669, 188],   // the way up from the solar farm comes on to the east rim, on the low bench
+  downTop: [-4825.5, -2907.7, 429.2],   // the east rim's end, a little past that crossing: the way down begins here, in the same line
   riverTop: [-4790, -2880, 428],  // the east rim ends, the way down goes on from it, and the road over the river comes in from the side
   mesa: [-3030, 3824, 400],       // the north descent leaves the north rim
   spurFoot: [-3353, 2865, 5.5],   // the side canyon's floor, where the way in ends and the spur road begins
