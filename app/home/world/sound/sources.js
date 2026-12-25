@@ -4,13 +4,15 @@
 //     S         hubSizes(N): where the concrete is
 //     placeAt   places.js; echo: a node that takes one channel and gives two, told the place by echo.port.postMessage (echo.js, 'hub-echo')
 //     hides     (a, b, S) -> 0..1, how much concrete stands between two points; `blocked`, unless another is given. hall: the way into the echo, for what is to be in it once
-//     source    { at: [x, y, z], forward: [x, y, z] | null, out: AudioNode, reach = 4, box = false, share = null, early = null }   reach: m inside which it is not louder; box: a loudspeaker's
+//     source    { at: [x, y, z], forward: [x, y, z] | null, out: AudioNode, reach = 4, fall = 1, loud = 1, box = false, share = null, early = null }   reach: m inside which it is not louder; fall: how it goes down beyond that (reachOf); loud: times its own
+//               level, straight and in the hall; box: a loudspeaker's
 //               own limits; share: how much of it the echo gets, hallShare if not given; early: [s, s], the waits of its two bounces held fixed (a tune's: one that changes as one walks is a swirl)
 //     add       -> { move(at, forward), remove() }
 //     listener  { at, forward }
 //   hallShare(reach, forward)   what a source owes the hall. places.js counts its echo from the sound 1 m off, and a source here is as loud `reach` m off as it is close by: so it is
 //               reach times what comes out. One with a front sends less to its sides and back (aim), and the hall gets the mean of all ways, not the front's
-//   reachOf(d, reach), side(at, forward, to), blocked(a, b, S), earsOf(at, me)    the sums, no sound: hub-sound-sources.test.js
+//   reachOf(d, reach, fall)     1 out to its reach, then down: by half for each doubling of the way with a fall of 1, as in the open, by 3 dB with 0.5
+//   side(at, forward, to), blocked(a, b, S), earsOf(at, me)    the sums, no sound: hub-sound-sources.test.js
 //
 // A SOURCE GOES THREE WAYS. Straight: quieter by the way's length, duller off to its side and behind concrete, and from where it stands. Early: once off the floor and
 // once off the slab over it, each from where it struck. Late: into the one echo, whose level hardly falls with the way; that balance is what says how far off a thing is.
@@ -20,7 +22,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smooth = (a, b, x) => { 
 const GLIDE = 0.035, CUT = 8, DIP = 0.02, C = 343;   // s; m in one step; s down and s up; m/s
 const OPEN_HZ = 16000, SHUT_HZ = 700;                 // where the straight sound is cut off in the open, and through concrete
 
-export const reachOf = (d, reach = 4) => reach / Math.max(reach, d);
+export const reachOf = (d, reach = 4, fall = 1) => (reach / Math.max(reach, d)) ** fall;
 const REAR = 0.4, fronted = (front) => REAR + (1 - REAR) * front;   // how loud a source with a front is, by side(): this much right behind it
 const AROUND = Math.sqrt((1 - REAR ** 3) / (3 * (1 - REAR)));       // the same over all ways, by power: side() is even over a ball
 export const hallShare = (reach = 4, forward = null) => reach * (forward ? AROUND : 1);
@@ -49,8 +51,8 @@ export function earsOf(at, me) {
 export function makeSoundscape(ctx, S, { placeAt, echo, hides = blocked }) {
   const out = ctx.createGain(), hush = ctx.createGain(), dry = ctx.createGain(), send = ctx.createGain(), wet = ctx.createGain(), top = ctx.createDynamicsCompressor(), list = new Set();
   send.channelCount = 1; send.channelCountMode = 'explicit'; send.channelInterpretation = 'speakers';
-  top.threshold.value = -4; top.knee.value = 3; top.ratio.value = 16; top.attack.value = 0.003; top.release.value = 0.12;   // the last guard, not a tone
-  dry.connect(hush); send.connect(echo); echo.connect(wet); wet.connect(hush); hush.connect(top); top.connect(out); out.connect(ctx.destination);
+  top.threshold.value = -4; top.knee.value = 3; top.ratio.value = 16; top.attack.value = 0.003; top.release.value = 0.12;   // the last guard, not a tone. It stands after the volume: before it, a loud thing was squashed first and turned down then
+  dry.connect(hush); send.connect(echo); echo.connect(wet); wet.connect(hush); hush.connect(out); out.connect(top); top.connect(ctx.destination);
   let me = { at: [0, 1.7, 0], forward: [0, 0, -1] }, told = null, toldAt = -1, vol = 1; const L = ctx.listener;
   const glide = (p, v, t, tc = GLIDE) => p.setTargetAtTime(v, t, tc), node = (type, set) => { const n = ctx.createBiquadFilter(); n.type = type; set(n); return n; };
   const panner = (model) => { const p = ctx.createPanner(); p.panningModel = model; p.distanceModel = 'linear'; p.rolloffFactor = 0; return p; };   // the level by distance is ours, below
@@ -58,21 +60,21 @@ export function makeSoundscape(ctx, S, { placeAt, echo, hides = blocked }) {
 
   // where each way of a source ends up for the listener as they stand
   const aim = (s, t, tc) => { const { at, forward } = s, d = Math.hypot(at[0] - me.at[0], at[1] - me.at[1], at[2] - me.at[2]), wall = hides(at, me.at, S), front = side(at, forward, me.at);
-    glide(s.level.gain, reachOf(d, s.reach) * fronted(front) * (1 - 0.8 * wall), t, tc);
+    glide(s.level.gain, reachOf(d, s.reach, s.fall) * fronted(front) * (1 - 0.8 * wall), t, tc);
     earsOf(at, me).ears.forEach((e, i) => { const h = s.heads[i]; glide(h.wait.delayTime, e.late, t, tc); glide(h.gain.gain, e.gain, t, tc); glide(h.dull.frequency, e.hz, t, tc); });
     glide(s.dull.frequency, Math.exp(Math.log(OPEN_HZ) + (Math.log(SHUT_HZ) - Math.log(OPEN_HZ)) * wall) * (0.3 + 0.7 * front), t, tc);
     // the floor's and the slab's bounce: the source seen in the mirror of each. Only where both stand in the same storey
     const inRoom = Math.hypot(me.at[0], me.at[2]) < S.edge && Math.hypot(at[0], at[2]) < S.edge && me.at[1] < S.ceil && at[1] < S.ceil;
     for (const e of s.early) { const m = [at[0], 2 * e.plane - at[1], at[2]], D = Math.hypot(m[0] - me.at[0], m[1] - me.at[1], m[2] - me.at[2]);
-      glide(e.gain.gain, (e.always || inRoom ? 1 : 0) * 0.5 * reachOf(D, s.reach) * (1 - wall), t, tc); if (e.late === null) glide(e.delay.delayTime, clamp((D - d) / C, 0, 0.09), t, tc < GLIDE ? tc : 0.06); put(e.pan, m, t, tc); } };
+      glide(e.gain.gain, (e.always || inRoom ? 1 : 0) * 0.5 * reachOf(D, s.reach, s.fall) * (1 - wall), t, tc); if (e.late === null) glide(e.delay.delayTime, clamp((D - d) / C, 0, 0.09), t, tc < GLIDE ? tc : 0.06); put(e.pan, m, t, tc); } };
   const ears = (t, tc) => { if (L.positionX) { glide(L.positionX, me.at[0], t, tc); glide(L.positionY, me.at[1], t, tc); glide(L.positionZ, me.at[2], t, tc); glide(L.forwardX, me.forward[0], t, tc); glide(L.forwardY, me.forward[1], t, tc); glide(L.forwardZ, me.forward[2], t, tc); }
     else { L.setPosition(...me.at); L.setOrientation(...me.forward, 0, 1, 0); } };
   const tellRoom = (t, force) => { if (!force && t - toldAt < 0.05) return; const p = placeAt(me.at, S), key = JSON.stringify(p); toldAt = t; if (key === told) return; told = key; echo.port.postMessage(p); };
 
-  const add = ({ at, forward = null, out: from, reach = 4, box = false, share = null, early = null }) => {
+  const add = ({ at, forward = null, out: from, reach = 4, fall = 1, loud = 1, box = false, share = null, early = null }) => {
     if (!at || !at.every(Number.isFinite)) throw new Error('soundscape: a source needs a place');
-    const s = { at: [...at], forward: forward && [...forward], reach, level: ctx.createGain(), dull: node('lowpass', (n) => { n.Q.value = 0.5; }), pan: ctx.createChannelMerger(2), into: ctx.createGain(), send: ctx.createGain(), made: [] };
-    s.level.gain.value = 0; s.send.gain.value = share === null ? hallShare(reach, forward) : share; s.into.channelCount = 1; s.into.channelCountMode = 'explicit'; let head = s.into;
+    const s = { at: [...at], forward: forward && [...forward], reach, fall, level: ctx.createGain(), dull: node('lowpass', (n) => { n.Q.value = 0.5; }), pan: ctx.createChannelMerger(2), into: ctx.createGain(), send: ctx.createGain(), made: [] };
+    s.level.gain.value = 0; s.send.gain.value = share === null ? hallShare(reach, forward) : share; s.into.gain.value = loud; s.into.channelCount = 1; s.into.channelCountMode = 'explicit'; let head = s.into;
     if (box) { const lo = node('highpass', (n) => { n.frequency.value = 65; n.Q.value = 0.7; }), hi = node('lowpass', (n) => { n.frequency.value = 13000; n.Q.value = 0.6; }); s.into.connect(lo); lo.connect(hi); head = hi; s.made.push(lo, hi); }
     from.connect(s.into); head.connect(s.dull); s.dull.connect(s.level);
     s.heads = [0, 1].map((i) => { const h = { wait: ctx.createDelay(0.01), gain: ctx.createGain(), dull: node('lowpass', (n) => { n.frequency.value = 18000; n.Q.value = 0.4; }) }; h.wait.delayTime.value = LATE; s.level.connect(h.wait); h.wait.connect(h.dull); h.dull.connect(h.gain); h.gain.connect(s.pan, 0, i); s.made.push(h.wait, h.gain, h.dull); return h; });

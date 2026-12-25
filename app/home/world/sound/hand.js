@@ -11,6 +11,9 @@
 import { makeCars } from './cars.js';
 import { saysOf } from './start.js';
 import { hubSizes } from '../hub/sizes.js';
+// HOW LOUD A CAR IS IN THE HUB, times the level its voice is made at: the one number for it. What is over full scale with the Sound slider far up is held by the room's guard (sources.js)
+export const LOUD = 3;
+export const CAR = { reach: 5, fall: 0.5, loud: LOUD };   // a car as a source: as loud 5 m off as close by, then 3 dB less for each doubling of the way, so it is still loud from across the ring
 const START = 'KeyF', FOOT = 'KeyR', KEPT = 2, HERE = (f) => new URL(f, import.meta.url).href;
 
 export function makeHand({ N, read, tells = async () => ({}), car, volume, say = () => {} }) {
@@ -36,7 +39,7 @@ export function makeHand({ N, read, tells = async () => ({}), car, volume, say =
       if (over) throw new Error('the hub was closed'); let doze = null;
       R = { ctx, scape, quiet: scape.quiet,
         sleep: (on) => { if (!on) { clearTimeout(doze); doze = null; if (ctx.state === 'suspended') ctx.resume(); } else if (doze === null && ctx.state === 'running') doze = setTimeout(() => { doze = null; if (ctx.state === 'running') ctx.suspend(); }, 1500); },   // (the echo's end is let out first; asked again meanwhile, the wait goes on)
-        engine: async (v, i) => { const e = makeEngine(ctx, v, { buffers: await buffersOf(ctx, v.pcm) }), s = scape.add({ ...stands(i), out: e.out, reach: 5 }), own = { s, i }; places.set(own, i); return { ...e, dispose: () => { places.delete(own); s.remove(); e.dispose(); } }; } };
+        engine: async (v, i) => { const e = makeEngine(ctx, v, { buffers: await buffersOf(ctx, v.pcm) }), s = scape.add({ ...stands(i), out: e.out, ...CAR }), own = { s, i }; places.set(own, i); return { ...e, dispose: () => { places.delete(own); s.remove(); e.dispose(); } }; } };
       return R;
     } catch (e) { ctx.close(); throw e; }
   };
