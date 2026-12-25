@@ -190,6 +190,14 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The places round the hub stand about 40 seconds sooner.** Their shaders were built in batches that each waited for the slowest; now the next starts as soon as one is done, and the next place
+  is made meanwhile. While you drive or walk it holds back. `app/home/world/shaderline.js`, `areas/index.js`, `outside/desert.js`, `areas/circuit/`.
+- **The hub is up sooner.** Each plant and stone of the desert asked every road whether it stood on it; it asks only the roads near it now. `app/home/world/outside/desert.js`,
+  `outside/roadline.js`.
+- **The desert's plants take less of the graphics card's time,** and look the same: what stands behind the camera or is thinned away is no longer sent to be drawn. The hub's own view draws about a
+  tenth faster. `app/home/world/hub/garden_wild.js`.
+- **The page holds about 140 MB less with the new land in.** The roads and the small places beside them were held twice in part. Nothing looks different. `app/home/world/outside/landdraw.js`,
+  `outside/land.js`, `roadside/`, `areas/stops/parts.js`.
 - **The land and the roadside are lighter from afar.** Ground under a walled road was drawn in full at any distance, and loose stones far up a hill with it. Both thin out where nobody can tell.
   Far roads and far ground are drawn in fewer pieces, several lengths or squares to a draw, because the new roads in the north had made the hub's gate slower. `app/home/world/outside/landdraw.js`.
 - **The hub holds far less memory.** One open hub took about 5.7 GB of the graphics card's memory, more than many cards have, and takes about 3.2 GB now. Small buffers share pages, the skies the hub
@@ -410,6 +418,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The dam, the solar tower, the solar farm, the town's streets, the lookout, the gooseneck stops and the hidden canyon keep their shadows.** Their shadows could be drawn before the places stood
+  in the world, so they went missing by the luck of the loading, and part of the dam's always did. They wait now until the place stands. `app/home/world/areas/`: `dam`, `solartower`, `solarfarm`,
+  `town_streets`, `lookout`, `gooseneck`, `hidden_canyon`.
 - **Nobody can fall off the high roads and drive out of the map.** The tops beside the north rim and past the high round lay open to the outside. A dry wash under the north rim and a gully past the
   high round stop a car now; no road's line moved, and the far mesas still stand in view. `tools/land/hogback.cjs`.
 - **No gap in the blocks at a drop.** A row of blocks beside a climb could miss one where the land falls, wide enough for a car. `app/home/world/roadside/wall.js`.
