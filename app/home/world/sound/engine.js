@@ -4,6 +4,7 @@
 //     voice     voice.js: { layers, spool, range, plan, pops: { catch, cough, light }, ticks }; buffers: await buffersOf(ctx, voice.pcm)
 //     press     the foot: held down it goes further down, so longer is more; let go it lifts. rev: a foot of a set depth for so many s
 //     out       the node to hand to the room (sources.js); done: it is off, its turbine has run down and the last tick is over
+//     heard     { rpm, state, top, kind } at the moment that reaches the ear, not the one being written; null before the first. heardAt(marks, t): the same from [[t, rpm, state]]
 //   revs(range, random, plan)   the engine as sums, no sound: { step(dt), start(), press(), rev(), off(), rpm, throttle, spin, state, ... }
 //     plan      start.js planOf: { kind, prime: s the pump runs alone; flare, hold: the foot as it catches, and for how long; and what its kind of start needs;
 //               spin: { light, rise, rest }: the turbine's revs as the engine catches, s it takes to climb, and where it stands afterwards; lift: start.js }
@@ -16,6 +17,7 @@ import { levelAt } from './recipe.js';
 import { begin } from './start.js';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const STEP = 0.02, FINE = 0.008, AHEAD = 0.14, EVERY = 45;   // s between two points of a curve, and while it is turned over; s written ahead; ms between two writings
+const KEPT = 0.6;                                  // s of what was written that is kept for the needle: more than any way to the ear takes
 const PLAIN = { kind: 'piston', prime: 0, turn: 0.9, rpm: 300, beats: 4, depth: 0, loud: 0.5, coughs: [], flare: 0.3, hold: 0.16, pop: 0, spin: { light: 6000, rise: 0.8, rest: 4000 } };
 const PEDAL = 0.7, BLIP = 0.3;                     // s from a touch to the floor; how far a touch goes at once
 const SPUN = 90;                                   // revs of the turbine under which it is still
@@ -65,6 +67,12 @@ export function layerAt(L, at, turning = null) {
   return { gain: box > 0 ? box * levelAt(L, { ...at, [L.over]: clamp(x, L.from, L.to) }) : 0, rate: (L.root > 1 ? clamp((turning === null ? x : turning) / L.root, 0.12, 4) : 1) * Math.pow(2, shift / 12) };
 }
 
+// where the engine is at t, between the points it was written at: outside them, the nearest
+export function heardAt(marks, t) {
+  if (!marks.length) return null; let i = 0; while (i < marks.length - 1 && marks[i + 1][0] <= t) i++; const [a, p, s] = marks[i], next = marks[i + 1]; if (!next || t <= a) return { rpm: p, state: s };
+  return { rpm: p + (next[1] - p) * (t - a) / (next[0] - a), state: s };
+}
+
 // ---- the engine as sound ----
 // the samples as the sound card's own, a few at a time: all at once would hold a frame
 export async function buffersOf(ctx, pcm, rest = () => new Promise((r) => setTimeout(r, 0))) {
@@ -78,10 +86,11 @@ export function makeEngine(ctx, { layers, spool = [], range, plan = PLAIN, pops 
   for (const L of layers) loop(L, body, true); for (const L of spool) loop(L, under, false);
   const shot = (i, t, gain, rate = 1, soft = 0.0015) => { const s = ctx.createBufferSource(), g = node(0); s.buffer = bufferOf(i); s.playbackRate.value = rate; const d = s.buffer.duration / rate, e = Math.min(soft, d / 2), f = Math.min(0.03, d / 4); s.connect(g); g.connect(out);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + e); g.gain.setValueAtTime(gain, t + d - f); g.gain.linearRampToValueAtTime(0, t + d); s.start(t); s.stop(t + d + 0.01); loose.add(s); s.onended = () => { loose.delete(s); g.disconnect(); }; };
-  let cursor = null, timer = null, asked = [], trace = null, was = 'still', cooling = null, lift = 1;
+  let cursor = null, timer = null, asked = [], trace = null, was = 'still', cooling = null, lift = 1; const marks = [];
   const tick = (t) => { if (!cooling || t < cooling.at) return; shot(ticks[Math.floor(random() * ticks.length)], t, level * 0.5 * cooling.loud * (0.5 + 0.5 * random()), 0.94 + 0.12 * random()); cooling.gap *= 1.2; cooling.loud *= 0.93; cooling.at = t + cooling.gap * (0.6 + 0.8 * random()); if (--cooling.left <= 0) cooling = null; };
   // the curves from where they end now to `until`, a point every STEP; what was asked since is taken at the first of them
   const pump = (until) => {
+    while (marks.length > 2 && marks[1][0] < ctx.currentTime - KEPT) marks.shift();
     if (cursor === null || cursor < ctx.currentTime) { cursor = ctx.currentTime + 0.005; for (const v of voices) { v.g.gain.setValueAtTime(v.last ? v.last.gain : 0, cursor); v.src.playbackRate.setValueAtTime(v.last ? v.last.rate : 1, cursor); } body.gain.setValueAtTime(body.last || 0, cursor); }
     while (cursor < until) { const dt = sums.state === 'cranking' ? FINE : STEP; cursor += dt;
       while (asked.length && (asked[0].at === null || asked[0].at <= cursor)) asked.shift().what(cursor);
@@ -95,9 +104,10 @@ export function makeEngine(ctx, { layers, spool = [], range, plan = PLAIN, pops 
         v.g.gain.linearRampToValueAtTime(a.gain, cursor); v.src.playbackRate.linearRampToValueAtTime(a.rate, cursor); v.moving = !v.last || Math.abs(a.gain - v.last.gain) > 1e-6; v.last = a; }
       // turned over it is heard in its squeezes, and at the end it dies away under its own weight
       const was0 = body.last || 0, b = s === 'still' || s === 'priming' ? Math.max(0, was0 - dt / 0.05) : s === 'cranking' ? sums.heard : s === 'stopping' ? Math.min(was0 + dt / 0.09, clamp(sums.rpm / (range.idle * 0.8), 0, 1)) : clamp(was0 + dt / 0.09, 0, 1), g = clamp(b, was0 - dt / 0.02, was0 + dt / 0.02);
-      body.gain.linearRampToValueAtTime(g, cursor); body.last = g; if (trace) trace.push([cursor, sums.rpm, foot, g, s, sums.spin]); } };
+      body.gain.linearRampToValueAtTime(g, cursor); body.last = g; marks.push([cursor, sums.rpm, s]); if (trace) trace.push([cursor, sums.rpm, foot, g, s, sums.spin]); } };
   const ask = (what, at = null) => { asked.push({ what, at }); };
-  return { out, pump, state: () => sums.state, trace: () => (trace = trace || []), done: () => sums.state === 'still' && sums.spin === 0 && !cooling && !asked.length && !loose.size && !(body.last > 0),
+  const heard = () => { const h = heardAt(marks, ctx.currentTime - (ctx.outputLatency || 0)); return h && { ...h, top: range.top, kind: plan.kind }; };
+  return { out, pump, heard, state: () => sums.state, trace: () => (trace = trace || []), done: () => sums.state === 'still' && sums.spin === 0 && !cooling && !asked.length && !loose.size && !(body.last > 0),
     start: (at) => ask(() => sums.start(), at), press: (on, at) => ask(() => sums.press(on), at), rev: (amount, hold, at) => ask(() => sums.rev(amount, hold), at), off: (at) => ask(() => { sums.press(false); sums.off(); }, at),
     run: () => { if (timer === null) { const go = () => { if (ctx.state === 'running') pump(ctx.currentTime + AHEAD); }; go(); timer = setInterval(go, EVERY); } },
     dispose: () => { if (timer !== null) clearInterval(timer); timer = null; for (const s of [...voices.map((v) => v.src), ...loose]) { try { s.stop(); } catch (e) { if (e.name !== 'InvalidStateError') throw e; } } voices.forEach((v) => v.g.disconnect()); body.disconnect(); under.disconnect(); out.disconnect(); } };

@@ -1,17 +1,20 @@
 // app/home/world/sound/hand.js: HIS HAND ON A CAR of the hub: beside one, F starts it and switches it off, and R or the left mouse button held is the foot: longer is further
-// down. For world.js, which gives it the keys and the frame. Nothing is loaded, read or opened before the first F.
+// down. For world.js, which gives it the keys and the frame, and for the panel in Drive (panel.js), whose buttons are the same hand on the chosen car. No sound is loaded, read or
+// opened before the first start.
 //
 //   makeHand({ N, read, tells, car, volume, say })  -> { key(code, i, repeat), lift(code), mouse(down, i), line(i), frame(eye, dir, i), volume(v), sounding(), revving(), leave(), hush(), dispose() }
 //     N       how many cars the hub stands for (its size); read(id, from, len) -> Promise<{ total, bytes }>, a piece of that car's own bank
 //     tells(id) -> Promise<{ coords, words }>: what the car's own plain files say, null for one that did not come; its start is told from them too (start.js)
 //     car(i)  -> { id, at: [x, y, z], turn, len }; volume() -> 0 to 1; say(): what line() gives has changed
+//     press(down, i): the foot, from the panel; heard(i): cars.js; dial(i) -> Promise<{ top, kind } or null>: the limit and the kind of engine its plain files give, for a car not yet started
 //     key     true where the key was his hand's; i is the car he stands at, or null
 import { makeCars } from './cars.js';
+import { saysOf } from './start.js';
 import { hubSizes } from '../hub/sizes.js';
 const START = 'KeyF', FOOT = 'KeyR', KEPT = 2, HERE = (f) => new URL(f, import.meta.url).href;
 
 export function makeHand({ N, read, tells = async () => ({}), car, volume, say = () => {} }) {
-  let R = null, worker = null, asks = 0, held = null, by = null, told = null, looked = 0, over = false; const jobs = new Map(), voices = new Map(), places = new Map();
+  let R = null, worker = null, asks = 0, held = null, by = null, told = null, looked = 0, over = false; const jobs = new Map(), voices = new Map(), places = new Map(), dials = new Map();
 
   // ---- a car's voice, off the page's thread; the last few are kept ----
   const work = () => { if (worker) return worker; worker = new Worker(HERE('./bank-worker.js'), { type: 'module' });
@@ -48,6 +51,9 @@ export function makeHand({ N, read, tells = async () => ({}), car, volume, say =
       return false; },
     lift: (code) => { if (code === FOOT) lift(FOOT); },
     mouse: (down, i) => { if (down) foot('mouse', i); else lift('mouse'); },
+    press: (down, i) => { if (down) foot('panel', i); else lift('panel'); },
+    heard: (i) => cars.heard(i),
+    dial: (i) => { const { id } = car(i); if (!dials.has(id)) { const d = tells(id).then((t) => { const s = saysOf(t); return s.limit ? { top: s.limit, kind: s.kind } : null; }); dials.set(id, d); d.catch(() => dials.delete(id)); } return dials.get(id); },
     letGo: () => { if (held !== null) lift(by); },
     line(i) { if (i === null) return ''; const s = cars.state(i); return s === 'silent' ? 'this car has no sound that can be read' : s === 'reading' ? 'F · fetching its sound' : s === 'running' ? 'F · switch it off · hold R or the left mouse button to rev, longer is more' : 'F · start the engine'; },
     // once a drawn frame while he walks: the listener is where he is; the rest ten times a second

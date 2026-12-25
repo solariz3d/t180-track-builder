@@ -53,6 +53,21 @@ body[data-tab="drive"] #stage { grid-column: 1 / -1; }
 .dm-pick p { margin: 0; }
 .dm-pick p:empty { display: none; }
 
+/* the engine of the car on show: a small rev counter, start and rev beside it (world/sound/panel.js) */
+.dm-engine { display: flex; gap: 12px; align-items: center; margin-top: 4px; }
+.dm-engine[hidden] { display: none; }
+.dm-engine-hand { display: grid; gap: 6px; justify-items: start; }
+.dm-engine-hand button { touch-action: none; user-select: none; }
+.dm-dial { flex: none; display: block; }
+.dm-dial .rim { fill: color-mix(in srgb, var(--bg) 60%, transparent); stroke: var(--hair); }
+.dm-dial .tick { stroke: var(--dim); fill: none; }
+.dm-dial .whole { stroke: var(--text); }
+.dm-dial .red { stroke: var(--bad); stroke-width: 4; fill: none; }
+.dm-dial text { fill: var(--text); font-size: 11px; text-anchor: middle; dominant-baseline: central; }
+.dm-dial .word { fill: var(--dim); }
+.dm-dial .needle { fill: var(--accent); transform-origin: 42px 42px; }
+.dm-dial .hub { fill: var(--dim); }
+
 /* the last result, only when there is one */
 .dm-result .v { font-size: 18px; }
 .dm-result .live { color: var(--accent); font-weight: 600; }
