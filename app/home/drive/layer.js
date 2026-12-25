@@ -48,6 +48,7 @@ const ERR = {   // launch.rs's kinds, each in words (moved from page.js, L315)
   no_documents: { title: 'Your Documents folder was not found', text: 'Assetto Corsa keeps its settings and results there.' },
   write_failed: { title: 'The race file could not be written', text: 'The hub writes it in its own data folder.' },
   start_failed: { title: 'Content Manager did not start', text: 'It was found but would not run.' },
+  steer_not_yet: { title: 'Only Classic starts from the hub yet', text: 'Nothing was started. Pick Classic and press DRIVE; in the game, the car\'s own setup has Modern and Active.' },
   no_native: { title: 'This build cannot start a race yet', text: 'The hub\'s race side is not in this build.' },
 };
 
@@ -191,12 +192,12 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     }) : [el('div', 'menu-row-none', 'nothing installed')]));
   }
   // THE CARS, ONE ROW A CAR (L361, his 14:50: "when you click change car, it should go only one version of the t-180, but then when you hover over it
-  // it has a drop down that lets you make it active"): a car with an active version (controller.js pairActives) carries a Normal / Active choice at
-  // the row's end, shown while the row is hovered or focused, and at rest only as an "Active" mark when that version is the one picked for it. It
+  // it has a drop down that lets you make it active"): each carries its three ways to steer, Classic, Modern and Active (controller.js STEERS), at
+  // the row's end, shown while the row is hovered or focused, and at rest only as a mark when it is not Classic that is picked for it. It
   // opens INSIDE the row, not beside the list: the list scrolls (chrome.css .menu-rows, overflow-y auto), which would clip anything outside it.
-  // Clicking the row picks the version shown for that car (Normal until one is picked); clicking Normal or Active picks that version.
+  // Clicking the row picks the car the way it was picked last (Classic until one is); clicking one of the three picks the car that way.
   function carRows(list, st, pick) {
-    const chosen = home.carEntry(), items = st.cars.map((c) => ({ id: c.id, name: c.name, active: c.active ? c.active.id : null, shown: home.shownVariant(c.id) }));
+    const chosen = home.carEntry(), items = st.cars.map((c) => ({ id: c.id, name: c.name, shown: home.shownVariant(c.id), steer: home.steerOf(c.id) }));
     const key = JSON.stringify([items, chosen && chosen.id]);
     if (list.dataset.key === key) return;
     list.dataset.key = key;
@@ -205,12 +206,12 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
       const r = el('div', 'menu-row', it.name); r.setAttribute('role', 'option'); r.tabIndex = 0; r.dataset.value = it.id;
       r.setAttribute('aria-selected', String(!!chosen && it.id === chosen.id));
       r.onclick = () => { close(); pick(it.shown); };
-      if (it.active) {
+      {
         r.classList.add('has-versions');
-        const vs = el('span', 'versions'); vs.setAttribute('role', 'group'); vs.setAttribute('aria-label', `${it.name}: version`);
-        for (const [label, id, kind] of [['Normal', it.id, 'normal'], ['Active', it.active, 'active']]) {
-          const b = el('button', 'version', label); b.type = 'button'; b.dataset.version = id; b.dataset.kind = kind; b.setAttribute('aria-pressed', String(it.shown === id));
-          b.onclick = (e) => { e.stopPropagation(); close(); pick(id); };
+        const vs = el('span', 'versions'); vs.setAttribute('role', 'group'); vs.setAttribute('aria-label', `${it.name}: steering`);
+        for (const [label, kind] of [['Classic', 'classic'], ['Modern', 'modern'], ['Active', 'active']]) {
+          const b = el('button', 'version', label); b.type = 'button'; b.dataset.kind = kind; b.setAttribute('aria-pressed', String(it.steer === kind));
+          b.onclick = (e) => { e.stopPropagation(); close(); pick(it.id, kind); };
           vs.append(b);
         }
         r.append(vs);
@@ -238,12 +239,12 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   const NOLAYOUT = '';
   function paintChoice(st) {
     const car = home.car(), track = home.track(), layout = home.layout();
-    carRows($('car-rows'), st, (id) => { home.selectCar(id); if (fx && fx.sweep) fx.sweep(slot); });
+    carRows($('car-rows'), st, (id, how) => { if (how) home.selectSteer(id, how); else home.selectCar(id); if (fx && fx.sweep) fx.sweep(slot); });
     fill($('skin'), car ? car.skins.map((s) => ({ value: s.id, text: s.name })) : [], st.choice.skin);
     rows($('track-rows'), st.tracks.map((t) => ({ value: t.id, text: t.name })), track && track.id, (id) => home.selectTrack(id));
     fill($('layout'), track ? track.layouts.map((l) => ({ value: l.id == null ? NOLAYOUT : l.id, text: l.name })) : [], layout ? (layout.id == null ? NOLAYOUT : layout.id) : null);
     $('car-name').textContent = car ? car.name : 'No car';
-    $('car-meta').textContent = car ? [car.brand, `${car.skins.length} skin${car.skins.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ') : '';
+    $('car-meta').textContent = car ? [car.brand, { modern: 'Modern', active: 'Active' }[home.steerOf()], `${car.skins.length} skin${car.skins.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ') : '';
     $('track-name').textContent = track ? track.name : 'No track';
     $('track-meta').textContent = track ? [`${track.layouts.length} layout${track.layouts.length === 1 ? '' : 's'}`, layout && layout.length, layout && layout.pitboxes ? `${layout.pitboxes} pit boxes` : null].filter(Boolean).join(' · ') : '';
   }

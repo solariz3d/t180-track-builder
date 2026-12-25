@@ -224,6 +224,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **Each T-180 in the hub's car list opens to Classic, Modern and Active,** in place of Normal and Active, which looked for a second car folder that is no longer shipped. The three are one item in a
+  car's setup. A car is Classic until another is picked, and keeps its own; the last car's is remembered. Only Classic starts for now: how the game writes the item in a setup is not known yet, so with the
+  other two nothing is started and the hub says so. `app/home/controller.js`, `app/home/drive/layer.js`, `src-tauri/src/launch.rs`.
 - **Far roads are weathered, not left behind.** The farthest paved roads had lost their lines, their edges and patches of their tar, with sand right across. They now wear about half as much, in even
   steps from the hub out: pale tar with sealed cracks, faded lines that go on all the way, a whole edge and sand short of the wheels. Dirt tracks are as they were.
   `app/home/world/roadside/ring/ranks.js`, `app/home/world/hub/roads_surface.js`.
