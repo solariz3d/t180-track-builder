@@ -19,6 +19,7 @@ import { TOWN_RANKS } from '../../outside/town_line.js';
 import { GOOSE_RANKS } from '../../outside/gooseneck_line.js';
 import { GATE_RANKS } from '../../outside/gates_line.js';
 import { GATE_RANK as DRIFT_RANK } from '../../outside/drift_line.js';
+import { FACE_RANKS } from '../../outside/down_line.js';
 const { float, vec2, abs, floor, max, mix, smoothstep, fwidth, attribute } = TSL;
 
 export const GIVE = 6, OPEN = 1000;   // m
@@ -35,11 +36,13 @@ export const RANKS = {
   ...Object.fromEntries([1, 2, 3, 4].map((k) => [`town, side street ${k}`, street(340)])), 'town, west lane': 2, 'town, east lane': 2,
   ...Object.fromEntries(['station west', 'station town', 'station east', 'motel', 'drive-in'].flatMap((n) => ['first', 'second'].map((k) => [`${n}, ${k} way in`, off(45)]))), ...TOWN_RANKS, ...GOOSE_RANKS, ...GATE_RANKS, ...DRIFT_RANK,
   'the north-east road': [[0, 1.5], [900, 2]], 'to the north rim': 2, 'the north rim': [[0, 2], [400, 2], [2300, 2.4]], 'the spur road': [[0, 2], [400, 2], [2300, 2.4]], 'the north descent': [[0, 2.4], [2300, 2]],
+  ...FACE_RANKS,
 };
 const ORDER = Object.keys(RANKS), at = (table, x) => { let i = 1; while (i < table.length - 1 && table[i][0] < x) i++; const [a, u] = table[i - 1], [b, v] = table[i], t = Math.min(1, Math.max(0, (x - a) / (b - a))); return u + (v - u) * t * t * (3 - 2 * t); };
 export function rankOf(name) { const r = RANKS[name]; if (r === undefined) throw new Error(`ranks: ${name} has none`); return typeof r === 'number' ? () => r : (s) => at(r, s); }
 // a road that goes on from a narrower one: over so many metres its tar, its edge lines and its stones go from that one's to its own, so no line has a step in it
-const FROM = { 'the east climb': { w: 8, shoulder: 0.7, gravel: 1.2, over: 40 }, 'the spur road': { w: 8, shoulder: 0.7, gravel: 1.2, over: 40 }, 'the north rim': { w: 8, shoulder: 0.7, gravel: 1.2, over: 40 } };
+const FROM = { 'the east climb': { w: 8, shoulder: 0.7, gravel: 1.2, over: 40 }, 'the spur road': { w: 8, shoulder: 0.7, gravel: 1.2, over: 40 }, 'the north rim': { w: 8, shoulder: 0.7, gravel: 1.2, over: 40 },
+  'the south face': { w: 8, shoulder: 0.7, gravel: 1.2, over: 40 } };
 // what a rank means: how well the tar is kept, how much sand comes on to it
 const KEPT = [[0, 0], [1, 0.9], [2, 0.5], [3, 0.05]], SAND = [[0, 0], [1, 0.14], [2, 0.44], [3, 0.95]], by = (list, r) => { const i = Math.min(2, Math.floor(r)), t = r - i; return list[i][1] + (list[i + 1][1] - list[i][1]) * t; };
 

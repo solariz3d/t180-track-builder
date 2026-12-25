@@ -15,7 +15,8 @@ export const FAR = { sign: { change: 120, gone: 600 }, board: { change: 120, gon
 export const SHINE = 0.22;
 export const BOARD = { wide: 0.46, tall: 0.61, up: 1.22 }, MARKER = { tall: 1.2, rail: 1.08, from: 0.55 }, SIGN = { up: 1.75, tall: 0.5, inner: 0.35 };   // m over the road's edge; inner: a plate's near side, out from the tar
 const SAYS = { 'the drive': 'Hub', 'round the fountain': 'Fountain', 'the round place': 'Hub', 'the town\'s main street': 'Town', 'up the river': 'Upper river', 'down the river': 'Lower river', 'the mountain road': 'Lookout', 'out of the tower gate': 'Solar tower', 'the tower way': 'Solar tower', 'to the dwellings': 'Cliff houses', 'the spur road': 'Spur', 'the north-east road': 'Spur', 'the north descent': 'North rim' };
-const NONE = [/^town, /, /^lookout, /, /^over the river$/, /^the high round$/, /^canyon, /, /^the hidden /, /^gooseneck, /, /second way in$/, /^(through|before) the /, /^behind /];
+const NONE = [/^town, /, /^lookout, /, /^over the river$/, /^the high round$/, /^canyon, /, /^the hidden /, /^gooseneck, /, /second way in$/, /^(through|before) the /, /^behind /,
+  /^(to )?the south face$/];
 
 export function wordsOf(name) {
   if (NONE.some((q) => q.test(name))) return null; if (SAYS[name]) return SAYS[name];
