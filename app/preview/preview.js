@@ -11,7 +11,7 @@
 //   p.setTextureSet(set)    the texture set (src/texture/set.js; the textures panel sends it as 't180:textures'), or null
 //   p.setTextureSet(set, kind)   with the surface the panel has CHOSEN: 'asphalt' or 'solid' draw the SIGIL surface (below), 'image' (the user's picture) draws the set;
 //                           with no kind (a set handed over by anything else) the set is drawn as before
-//   p.setWorld(world, note?)   a land under the road (app/preview/worldview.js: { draw(pose, w, h), depthTiles(), dispose() }), drawn each frame from this view's own pose on the canvas
+//   p.setWorld(world, note?)   a land under the road (app/preview/worldview.js: { draw(pose, w, h), depthTiles(), depthPicture(), dispose() }), drawn each frame from this view's own pose on the canvas
 //                           below this one, or null for none; `note` is said in the HUD. A world that throws is taken away, the HUD says why, and the builder goes on
 //   p.pick(x, y)            the track station under a canvas point (css px): { s, pos, px } or null (the brush)
 //   p.setLook('ac' | 'words')   'ac' (the default): the AC shaders with the exported materials and textures
@@ -140,7 +140,7 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
   let world = null, worldNote = null;   // the land under the road (setWorld), and what the HUD says of it
   const setWorld = (w, note = null) => { const was = world; world = w || null; worldNote = note; if (was && was !== world) was.dispose(); };
   // the land first, then the depth of the very tiles it has just shown; null where there is none
-  const worldFrame = (pose, w, h) => { if (!world) return null; try { world.draw(pose, w, h); return { tiles: world.depthTiles() }; } catch (e) { console.error(e); setWorld(null, `the world stopped: ${e && e.message || e}`); return null; } };
+  const worldFrame = (pose, w, h) => { if (!world) return null; try { world.draw(pose, w, h); return { tiles: world.depthTiles(), picture: world.depthPicture() }; } catch (e) { console.error(e); setWorld(null, `the world stopped: ${e && e.message || e}`); return null; } };
   const refAnchor = () => { const p = track && track.path; if (!p || !p.samples || !p.samples.length) return { pos: [0, 0, 0], T: [0, 0, 1] }; const m = sampleAt(p, 0); return { pos: m.pos.slice(), T: m.T.slice() }; };
   const referenceNow = () => (refShown ? { batches: refShown.ribbon.batches, edges: refShown.ribbon.edges, model: placeAt(refShown.ribbon, refAnchor(), refShown.nudge) } : null);
   const referenceInfo = () => { if (!refShown) return null; const r = refShown.ribbon, M = placeAt(r, refAnchor(), refShown.nudge), at = moveOf(r, M); return { lengthM: r.lengthM, width: { ...r.width }, closed: r.closed, points: r.points, nudge: { ...refShown.nudge }, start: at.pos, forward: at.T, anchor: refAnchor() }; };
