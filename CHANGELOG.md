@@ -410,6 +410,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Nobody can fall off the high roads and drive out of the map.** The tops beside the north rim and past the high round lay open to the outside. A dry wash under the north rim and a gully past the
+  high round stop a car now; no road's line moved, and the far mesas still stand in view. `tools/land/hogback.cjs`.
 - **No gap in the blocks at a drop.** A row of blocks beside a climb could miss one where the land falls, wide enough for a car. `app/home/world/roadside/wall.js`.
 - **A place that comes in while others load keeps its shadow.** The kit drew the shadow of a half made place where its pieces lay at that moment, in the middle of the map, so a filling station or
   a sofa could stand in the sun with none. It waits now until the place stands. `app/home/world/kit/index.js`, `props/index.js`, `areas/stops/index.js`.
