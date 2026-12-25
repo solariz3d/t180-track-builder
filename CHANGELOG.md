@@ -7,6 +7,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **Start and rev the car on show.** The cars' engines could only be heard on foot. The chosen car now has a start button, a rev button and a small rev counter in Drive's Car block; F and R work there too. The needle reads the engine at the moment
+  that is heard, and the dial takes its limit from the car's own curve. Choosing another car or DRIVE switches the engine off. `app/home/world/sound/panel.js`.
 - **Look through the idle cameras one by one.** An idle shot ended at any touch of the mouse or a key, so one that looked wrong could not be studied or photographed. Settings ▸ The hub ▸ Idle cameras goes through all of them on Drive: the arrows change the shot, Space holds it, Esc goes back, and each one's number, name and time stand in the picture. `app/home/world/idleview.js`.
 - **The rim road, its north half.** The west rim road ended nowhere near the high canyon, and the north-west of the desert could not be reached at all. Twenty-four kilometres of road now run from the top of the west rim
   round the head of the gap by the power plant, along the outer edge of the mesas, down two steps of cliff, round a hairpin and down a rock face into the long valley, and over a last shoulder to the high canyon. A second,
@@ -225,6 +227,13 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **Every car in the hub turns.** Only the chosen car did, and the idle cameras' cuts showed the others standing. All of them turn slowly now, through every shot and every cut; under reduced motion they stand. `app/home/world/turn.js`.
+- **Idle shots hold still what they show.** Things far off changed version or flickered during a shot, and the same shots came back soon. The near and far versions are chosen for the whole shot, what it sees close to is ready before the cut, shots out on
+  the land no longer let two far surfaces fight, and the shots shown are remembered from one opening to the next. Print Screen and the Windows key do not end an idle run. `app/home/world/choosing.js`, `idlecam.js`, `idleshots.js`.
+- **The cars are louder, and carry through the hub.** A car was faint a few metres off, and the hall answered it about 17 dB too quietly. A rev now falls off more slowly past 5 m, the hall answers at its own table's level, and a soft ceiling stands
+  last so that nothing leaves the hub over full scale. `app/home/world/sound/hand.js`, `sources.js`.
+- **The desert is worked out once and kept.** The hub did the same sums for the land, the roads and all that stands beside them at every opening. A worker does them now and keeps the result on this PC; a copy counts only if it is whole and was made from
+  exactly this build's sources, and where it does not, the sums are done again. `app/home/world/kept/`, `app/home/world/outside/made.js`.
 - **Far roads are weathered, not left behind.** The farthest paved roads had lost their lines, their edges and patches of their tar, with sand right across. They now wear about half as much, in even
   steps from the hub out: pale tar with sealed cracks, faded lines that go on all the way, a whole edge and sand short of the wheels. Dirt tracks are as they were.
   `app/home/world/roadside/ring/ranks.js`, `app/home/world/hub/roads_surface.js`.
