@@ -14,6 +14,8 @@ import { clumpsOn, plant, beard } from './hanging.js';
 import { window as glazing, panes, FRAME } from './glass.js';
 import { whiteWater, jet, poolWater } from '../aqueduct/water.js';
 import { castOf, dressIn, skirt, OVER } from '../aqueduct/cast.js';
+import { fallPlan, buildFall } from '../aqueduct/fall.js';
+import { footOf } from '../../roadside/ring/pools.js';
 import { patchGrid } from '../../kit/shadow.js';
 import { highChannels } from './channels.js';
 import { roofYard } from './roofyard.js';
@@ -125,7 +127,7 @@ export async function build(ctx, place, kit) {
     if (PICK !== 'b') { foot.box('concrete', [HX, 6.4, HZ], [11, 13.4, 12], { yaw: hYaw, g: 0.5, b: 0.26, foot: 1.08, skip: 'b' }); foot.box('concrete', [HX, 13.4, HZ], [12.6, 0.7, 13.6], { yaw: hYaw, g: 0.6 }); if (!lite) for (const s of [-1, 1]) for (const t of [-1, 0, 1]) { const a = s * 5.9, b = t * 4.5; foot.box('concrete', [HX + a * Math.cos(hYaw) + b * Math.sin(hYaw), 5.4, HZ - a * Math.sin(hYaw) + b * Math.cos(hYaw)], [1, 11.8, 1], { yaw: hYaw, g: 0.5, b: 0.4, foot: 1.6 }); } }
   };
   // the aqueduct's head: below the pool, on the station's ground, its box standing just behind the first span
-  const P = AQUEDUCT.p.map(([x, y, z]) => { const [a, b] = toLocal(place, x, z); return [a, y - place.y, b]; }), hYaw = Math.atan2(P[1][0] - P[0][0], P[1][2] - P[0][2]), HX = P[0][0] - 5 * Math.sin(hYaw), HZ = P[0][2] - 5 * Math.cos(hYaw);
+  const hubEdge = ctx.hubEdge || 58.8, end = fallPlan(footOf(hubEdge)), P = (end ? end.p : AQUEDUCT.p).map(([x, y, z]) => { const [a, b] = toLocal(place, x, z); return [a, y - place.y, b]; }), hYaw = Math.atan2(P[1][0] - P[0][0], P[1][2] - P[0][2]), HX = P[0][0] - 5 * Math.sin(hYaw), HZ = P[0][2] - 5 * Math.cos(hYaw);
 
   // ---- close by: every kind its own piece ----
   const M = Object.fromEntries(['wall', 'crest', 'sp', 'gal', 'tow', 'foot', 'hall'].map((k) => [k, new Mesher()])); await shapes(M, false); await rest();
@@ -207,13 +209,11 @@ export async function build(ctx, place, kit) {
   if (PICK !== 'b') {
   { const s = stripWater(THREE, line.water, own(ctx.water({ ripple: 0.7, colour: [0.045, 0.066, 0.045] })), 0.25); own(s.geometry); both(s); } }
   const quick = own(ctx.water({ ripple: 0.5, colour: [0.045, 0.066, 0.045] })); for (const h of high) { const c = await raised({ kit, rest, path: h.path, floor: ground, w: 2.4, span: 18, blade: 1.0, lip: 0.28, deep: 1.25, chunk: 14, name: 'high-channel', shadow: S, wear: pale, cast: { concrete, sand: sandLies } }); both(c.group); stats.tris += c.tris; const s = stripWater(THREE, c.water, quick, 0.2); own(s.geometry); both(s); }
-  // the spill at the hub's end: the channel's last water falls into a round cistern
-  if (PICK !== 'b') { const E = P[P.length - 1], cis = new Mesher(), cy = ground(E[0], E[2]); { const N = 48, prof = [[7.4, cy - 0.5], [7.4, cy + 1.3], [6.6, cy + 1.3], [6.6, cy - 0.3]]; for (let k = 0; k < 3; k++) cis.sheet('concrete', N, 1, (i, j) => { const a = -i / N * 2 * Math.PI, [r, y] = prof[k + j]; return { p: [E[0] + r * Math.cos(a), y, E[2] + 3 + r * Math.sin(a)], u: -a * r, v: y, g: 0.4, b: 0.4 }; }); }
-  // a spout carries it clear of the last pier
-  const last = P[P.length - 2], outYaw = Math.atan2(E[0] - last[0], E[2] - last[2]), ahead = (side, y, f) => [E[0] + side * Math.cos(outYaw) + f * Math.sin(outYaw), y, E[2] - side * Math.sin(outYaw) + f * Math.cos(outYaw)], SP = 3.1;
-  cis.box('concrete', ahead(0, E[1] - 0.95, SP / 2), [6.04, 0.6, SP], { yaw: outYaw, g: 0.6, b: 0.7 }); for (const m of [1, -1]) cis.box('concrete', ahead(m * 2.81, E[1] - 0.02, SP / 2), [0.42, 1.28, SP], { yaw: outYaw, g: 0.6, b: 0.4 });
-  { const g = own(new THREE.PlaneGeometry(5.2, SP).rotateX(-Math.PI / 2)), w = new THREE.Mesh(g, own(ctx.water({ ripple: 0.9 }))); w.position.set(...ahead(0, E[1] - 0.25, SP / 2)); w.rotation.y = outYaw; w.userData.noShadow = true; both(w); }
-  stats.tris += cis.tris; both(dressIn(kit.one(cis.part(kit, 'cistern'), { shadow: S, wear: pale }), 'concrete', concrete)); { const m = new THREE.Mesh(own(new THREE.CircleGeometry(6.6, 40).rotateX(-Math.PI / 2)), own(ctx.water({ ripple: 1.6, colour: [0.05, 0.14, 0.13] }))); m.position.set(E[0], cy + 0.85, E[2] + 3); both(m); const drop = E[1] - 0.27 - (cy + 0.85), f = own(new THREE.PlaneGeometry(5.0, drop, 1, 8)), w = new THREE.Mesh(f, own(whiteWater({ ...ctx, lamps: S }, { speed: 1.6 }))); const u = f.attributes.uv; for (let i = 0; i < u.count; i++) u.setY(i, (1 - u.getY(i)) * drop); w.position.set(...ahead(0, cy + 0.85 + drop / 2, SP + 0.06)); w.rotation.y = outYaw; w.renderOrder = 3; both(w); } }
+  // its end at the hub: the water comes down from ledge to ledge into the pool round the hub's foot (aqueduct/fall.js). A sun shadow and lamps of its own: the dam's are two kilometres off
+  if (end) { const { tiers: T, yaw, E, own: at } = end, on = (x, y, z) => { const [a, b] = at(x, z); return [a, y, b]; }, F = kit.shadow({ center: on(0, 9, 7), radius: 25, size: 1024, lamps: [[-5.4, 1.0, 13.6], [5.4, 1.0, 13.6], [-4.2, T[3].y + 0.6, 10.4], [4.2, T[3].y + 0.6, 10.4]].map((p) => ({ at: on(...p), colour: [1, 0.80, 0.56], power: 3, reach: 17 })) });
+    const made = buildFall({ THREE, plan: end, hubEdge }), [ex, ez] = toLocal(place, E[0], E[2]), stand = (o) => { o.position.set(ex, -place.y, ez); o.rotation.y = yaw - turn; return both(o); }, water = (g, m, order = 0) => { const o = new THREE.Mesh(own(g), own(m)); o.userData.noShadow = true; o.renderOrder = order; return stand(o); };
+    const o = kit.one(made.solid.part(kit, 'aqueduct-end'), { at: [ex, -place.y, ez], yaw: yaw - turn, shadow: F, wear: pale }); both(dressIn(o, 'concrete', cast.concrete({ tint: [1.30, 1.40, 1.50], shadow: F }))); await rest();
+    water(made.still, ctx.water({ ripple: 0.9, colour: [0.05, 0.10, 0.09] })); water(made.falls, whiteWater({ ...ctx, lamps: F }, { speed: 3, long: 1.3 }), 3); stats.tris += made.tris; if (ctx.cast) ctx.cast(T.slice(1).map((t, k) => { const [x, z] = at(0, (T[k].z + t.z) / 2); return { x, z, r: t.w / 2, top: t.y }; })); }
 
   // what is laid on the land keeps out of the pool: the land is dug out under it, and a sheet close under the concrete would show through from a way off. From afar it runs level across
   const inPool = (x, z) => { const [a, b] = toLocal(place, x, z); return Math.abs(a) < PX + 0.5 && Math.abs(b - pz) < PZ + 0.5; }, floorAt = ctx.land.floorAt, at = (x, z) => (inPool(x, z) ? place.y - 14 : floorAt(x, z)), over = (x, z) => (inPool(x, z) ? place.y : floorAt(x, z));

@@ -10,6 +10,7 @@ import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { noise } from '../../hub/noise.js';
 import { RING, LEVEL, frameOf, ringShade, eased } from './marble.js';
 import { PLAN, G, arcsAlong, longCells } from './pools.js';
+import { fallPlan, lands } from '../../areas/aqueduct/fall.js';
 
 export const GONE = 350;   // m from the eye: past this no drop is drawn
 const Y = LEVEL.water + 0.02, ROPE = 16;   // pieces in the unbroken part
@@ -23,7 +24,10 @@ export function jetsOf(which, foot = PLAN.foot) {
     for (let k = 0; k < 12; k++) list.push({ from: [at - RING.half + 0.5 + k * (2 * RING.half - 1) / 11, Y, s * inner], go: [0, 2.6, -s * 0.5], drops: 34, wild: 0.55, size: 0.10, rope: 0, mist: 3 });
   }
   if (which === 'long') { const m = (long.v0 + long.v1) / 2; for (const s of [-1, 1]) for (const c of longCells()) { for (const e of [-1, 1]) list.push({ from: [c.d, Y, s * m + e * 3], go: [0, 6.4, -e * 1.5], drops: 150, wild: 0.21, size: 0.155, cord: 0.22, mist: 1 }); if (c.tall) list.push({ from: [c.d, Y, s * m], go: [0, 11, 0], drops: 370, wild: 0.28, size: 0.17, cord: 0.24, mist: 3 }); } }
-  if (which === 'foot') { const w = (2 * Math.PI - 2 * foot.gap) / foot.n, m = (foot.r0 + foot.r1) / 2; for (let i = 0; i < foot.n; i++) { const a = foot.gap + (i + 0.5) * w; list.push({ from: [m * Math.cos(a), Y, m * Math.sin(a)], go: [0, 7.6, 0], drops: Math.floor(5000 / foot.n), wild: 0.2, size: 0.06, mist: 1 }); } }
+  if (which === 'foot') { const w = (2 * Math.PI - 2 * foot.gap) / foot.n, m = (foot.r0 + foot.r1) / 2, fall = fallPlan(foot), F = frameOf(), out = ([x, z]) => [x * F.along[0] + z * F.along[1], x * F.across[0] + z * F.across[1]];
+    for (let i = 0; i < foot.n; i++) { const a = foot.gap + (i + 0.5) * w; if (fall) { const [x, , z] = F.place([m * Math.cos(a), 0, m * Math.sin(a)]); if (Math.abs(fall.side(x, z)[0]) < fall.pool.w / 2 + 1.2) continue; } list.push({ from: [m * Math.cos(a), Y, m * Math.sin(a)], go: [0, 7.6, 0], drops: Math.floor(5000 / foot.n), wild: 0.2, size: 0.06, mist: 1 }); }
+    // where the aqueduct's water breaks: at every ledge, and a taller row where it strikes this pool
+    if (fall) { const o = out(fall.own(0, 0)), f = out(fall.own(0, 1)).map((v, k) => v - o[k]); fall.tiers.forEach((t, k) => { const next = fall.tiers[k + 1], wide = t.w - 1, n = Math.round(wide / (next ? 1.3 : 1.0)), z = t.z + lands(t.drop) + 0.1; for (let i = 0; i < n; i++) { const [d, v] = out(fall.own(((i + 0.5) / n - 0.5) * wide, z)); list.push({ from: [d, (next ? next.y : LEVEL.water) + 0.05, v], go: [f[0] * 0.7, next ? 2.3 : 3.3, f[1] * 0.7], drops: next ? 26 : 60, wild: 0.6, size: 0.10, rope: 0, mist: next ? 2 : 4 }); } }); } }
   return list;
 }
 

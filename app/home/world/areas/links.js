@@ -3,7 +3,7 @@
 // build, the pylons, wires and the substation the nuclear plant's, the pipe either's.
 //
 //   ROADS       the network's own (outside/network.js), handed on; so is curve, a rounded line through points
-//   AQUEDUCT    { p: [[x, y, z], ...], w }        y: the water's level, falling all the way
+//   AQUEDUCT    { p: [[x, y, z], ...], w }        y: the water's level, falling all the way. Its last pier stands where the pool round the hub's foot leaves room (aqueduct/fall.js fallPlan)
 //   LINES       [{ name, span, p, crosses }]      pylons(line, land) gives where each stands and which way its arms point
 //   SUBSTATION  { x, z, y, w, d, heading }        where the lines meet
 //   TOWN_YARD   the same for the small yard by the town, where the dam's line is brought down to what the wooden poles carry (lines/poles.js)
@@ -16,7 +16,7 @@ export { ROADS, curve };
 const own = (name, pts) => pts.map(([x, z]) => toWorld(A[name], x, z));
 
 export const PICK = 'now';   // for the pictures only: now | a | b
-export const AQUEDUCT = { w: 5.2, crosses: true, p: (() => { const p = curve(PICK === 'a' ? [...own('dam', [[-56, 263]]), ...own('farms', [[-41, -290], [-40, 0], [-40, 300]]), polar(DAM_AXIS - 5, 1200), polar(DAM_AXIS - 11, 640), polar(DAM_AXIS - 15, 136)] : [...own('dam', [[56, 263]]), ...own('farms', [[44, -290], [40, 0], [40, 300]]), polar(DAM_AXIS + 3.5, 1200), polar(DAM_AXIS + 8, 640), polar(DAM_AXIS + 16, 136)], 24);
+export const AQUEDUCT = { w: 5.2, crosses: true, p: (() => { const p = curve(PICK === 'a' ? [...own('dam', [[-56, 263]]), ...own('farms', [[-41, -290], [-40, 0], [-40, 300]]), polar(DAM_AXIS - 5, 1200), polar(DAM_AXIS - 11, 640), polar(DAM_AXIS - 15, 136)] : [...own('dam', [[56, 263]]), ...own('farms', [[44, -290], [40, 0], [40, 300]]), polar(DAM_AXIS + 3.5, 1200), polar(DAM_AXIS + 8, 640), polar(DAM_AXIS + 16, 136), polar(DAM_AXIS + 20, 74)], 24);
   let s = 0; return p.map(([x, z], i) => { if (i) s += Math.hypot(x - p[i - 1][0], z - p[i - 1][1]); return [x, 33.1 - 0.005 * s, z]; }); })() };
 
 export const SUBSTATION = { ...(([x, z]) => ({ x, z }))(polar(-38, 1600)), y: 5, w: 130, d: 80, heading: 142 };

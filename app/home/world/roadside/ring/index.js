@@ -14,7 +14,8 @@ import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { PATH } from '../../outside/land.js';
 import { freeze, stand as settle } from '../../still.js';
 import { LEVEL, frameOf, ringShade } from './marble.js';
-import { PLAN, footOf } from './pools.js';
+import { PLAN, footOf, rills } from './pools.js';
+import { fallPlan } from '../../areas/aqueduct/fall.js';
 import { makeRing, ringSteps } from './loop.js';
 import { makeCars } from './cars.js';
 import { makeBeds, frame } from './beds.js';
@@ -33,7 +34,7 @@ export function openRing({ land, hubEdge = 0 }) {
   // over the whole drive, 26 cm to a dot. A place reads one of them, the finest it lies in
   const near = makeShadow({ center: [ax, 14, az], radius: 50, back: 40 }), [dx, dz] = frame.place(DRIVE_AT.d, 0), drive = makeShadow({ center: [dx, 4, dz], radius: DRIVE_AT.r, back: 40 }), wide = makeShadow({ center: [gx, 0, gz], radius: GREEN.r }), sees = (P, N) => near.at(P, N, () => drive.at(P, N, () => wide.at(P, N))); made.push(near, drive, wide);
   const { r, wall, step, long: L } = PLAN, side = (s) => ({ x: s * (L.v0 + L.v1) / 2, z: (L.from + L.to) / 2, w: L.v1 - L.v0 + 2 * L.wall, d: L.to - L.from + 2 * L.wall });
-  const place = { x: 0, y: 0, z: 0, heading: PATH.gate }, footprints = [{ x: 0, z: 0, r: foot.r1 + foot.wall }, { x: 0, z: PLAN.at, r: r + wall + step }, side(-1), side(1)];
+  const place = { x: 0, y: 0, z: 0, heading: PATH.gate }, footprints = [{ x: 0, z: 0, r: foot.r1 + foot.wall }, { x: 0, z: PLAN.at, r: r + wall + step }, side(-1), side(1), ...rills(foot, land).flatMap((q) => [-1, 1].map((s) => { const [a, b] = q.v, d0 = q.d0(a), d1 = q.d1(a), w = PLAN.rill.wall; return { x: s * (a + b) / 2, z: (d0 + d1) / 2, w: b - a + 2 * w + 0.6, d: d1 - d0 }; }))];
 
   // no shadow before there is a loop to throw it
   const over = (shadeOf, U) => Fn(([P]) => { const s = shadeOf(P), far = smoothstep(...SHADE, length(P.xz.sub(vec2(ax, az)))); return vec2(s.x.mul(mix(ringShade({ U }, P).mul(sees(P, TSL.vec3(0, 1, 0))), float(1), far.max(float(1).sub(stands)))), s.y); });
@@ -55,7 +56,7 @@ export function openRing({ land, hubEdge = 0 }) {
     // the three cars are cut beside everything else and stand in the loop one by one as each is ready: nothing here waits for them
     if (cars && typeof cars.shape === 'function') { const carving = makeCars({ list: cars.list, shape: cars.shape, note: cars.note, breathe, put: (name, placed) => loop.setCar(name, placed, breathe) }); made.push(carving); carving.done.catch((e) => { if (!gone) console.error(`the Ring's cars are not all cut: ${e && e.stack || e}`); }); }
     if (!kit) return;
-    const fine = (o) => { near.add(o); drive.add(o); }, shadow = { ...wide, add: (o) => { wide.add(o); fine(o); }, wide: wide.add, fine, takes: (x, z) => Math.hypot(x - ax, z - az) < 90 || Math.hypot(x - dx, z - dz) < 95 }, beds = await makeBeds({ kit, TSL, land, breathe, shadow, lamps: heads.filter((h) => Math.hypot(h.x - gx, h.z - gz) < GREEN.r), more: [roundHubPlaces({ land, from: foot.r1 + foot.wall })] }); if (gone) return beds.dispose(); made.push(beds);
+    const fine = (o) => { near.add(o); drive.add(o); }, shadow = { ...wide, add: (o) => { wide.add(o); fine(o); }, wide: wide.add, fine, takes: (x, z) => Math.hypot(x - ax, z - az) < 90 || Math.hypot(x - dx, z - dz) < 95 }, beds = await makeBeds({ kit, TSL, land, breathe, shadow, lamps: heads.filter((h) => Math.hypot(h.x - gx, h.z - gz) < GREEN.r), more: [roundHubPlaces({ land, from: foot.r1 + foot.wall, fall: fallPlan(foot) })] }); if (gone) return beds.dispose(); made.push(beds);
     const both = new THREE.Group(); both.name = 'ring-green'; both.add(beds.group); await breathe(); await kit.ready(); await ready(both, compile); if (gone) return; show(both); green = beds; };
   return { group, over, dim, build, place, footprints, look: (eye) => { if (!loop) return; loop.look(eye); if (green) { const d = Math.hypot(eye.x - gx, eye.y, eye.z - gz); away = d > GREEN.away - (away ? 20 : 0); green.away(away); } }, dispose: () => { gone = true; made.splice(0).forEach((m) => m.dispose()); group.removeFromParent(); } };
 }

@@ -23,6 +23,7 @@ import { noise } from '../../hub/noise.js';
 import { RING, EDGE, LEVEL, KIND, frameOf, newShape, sheet, finish, geometryOf, marble, ringShade, local, only, roomy, around0, eased } from './marble.js';
 import { PLAN, footOf, poolStone, poolWater, footStone, footWater, poolLook } from './pools.js';
 import { jetsOf, dropsOf, jetLook, drawJets } from './jets.js';
+import { fallPlan } from '../../areas/aqueduct/fall.js';
 import { skyline, skylinePicture, aroundOf } from './round.js';
 import { solids, openTo, underCarSteps } from './meet.js';
 import { pace } from '../../areas/aqueduct/mesh.js';
@@ -125,12 +126,12 @@ export function joinDrops(a, b) {
 
 export function* ringSteps({ land = null, hubEdge = 0, half: h = DRIVE.fountain.half } = {}) {
   const f = frameOf(), foot = footOf(hubEdge), o = { land, half: h, frame: f }, one = (...to) => { const S = newShape(); to.forEach((g) => g(S)); return finish(S, f); }, w = { far: true }, m = { mid: true }, near = { jets: {} }, mid = {}, far = {};
-  const meets = solids({ land, foot, frame: f }), walls = one((S) => poolStone(S, o)); yield; yield* openTo(meets, walls);   // where things meet it is darker (meet.js)
+  const meets = solids({ land, foot, frame: f }), walls = one((S) => poolStone(S, { ...o, opened: !!fallPlan(foot) })); yield; yield* openTo(meets, walls);   // where things meet it is darker (meet.js)
     // the fountain's walls stand 25 m from where the sets change: the same in both
-  near.stone = one((S) => loopStone(S)); yield* openTo(meets, near.stone); near.stone = join(near.stone, walls); yield; near.water = one((S) => poolWater(S, o)); near.footWater = one((S) => footWater(S, foot)); yield; near.foot = one((S) => footStone(S, foot, o)); yield; near.flow = one((S) => loopFlow(S)); near.foam = one((S) => loopFoam(S)); yield;
+  near.stone = one((S) => loopStone(S)); yield* openTo(meets, near.stone); near.stone = join(near.stone, walls); yield; near.water = one((S) => poolWater(S, o)); near.footWater = one((S) => footWater(S, foot, o)); yield; near.foot = one((S) => footStone(S, foot, o)); yield; near.flow = one((S) => loopFlow(S)); near.foam = one((S) => loopFoam(S)); yield;
   for (const n of ['ring', 'long', 'foot']) { near.jets[n] = dropsOf(jetsOf(n, foot), f); yield; }
   mid.stone = one((S) => loopStone(S, m)); yield* openTo(meets, mid.stone); mid.stone = join(mid.stone, walls); mid.flow = one((S) => loopFlow(S, m)); mid.foam = one((S) => loopFoam(S, m)); yield; mid.foot = one((S) => footStone(S, foot, { ...o, ...m })); yield;
-  far.stone = one((S) => loopStone(S, w), (S) => poolStone(S, { ...o, ...w }), (S) => footStone(S, foot, { ...o, ...w })); far.water = one((S) => poolWater(S, { ...o, ...w }), (S) => footWater(S, foot, w)); far.flow = one((S) => loopFlow(S, w)); far.foam = one((S) => loopFoam(S, w));
+  far.stone = one((S) => loopStone(S, w), (S) => poolStone(S, { ...o, ...w, opened: !!fallPlan(foot) }), (S) => footStone(S, foot, { ...o, ...w })); far.water = one((S) => poolWater(S, { ...o, ...w }), (S) => footWater(S, foot, { ...o, ...w })); far.flow = one((S) => loopFlow(S, w)); far.foam = one((S) => loopFoam(S, w));
   for (const A of [near.foot, mid.foot, far.stone]) yield* openTo(meets, A); for (const A of [near.flow, mid.flow, far.flow]) yield* openTo(meets, A, { at: 2 });
   const round = land ? yield* skyline({ land }) : null;   // what the pools and the polish mirror
   return { frame: f, foot, near, mid, far, round };
