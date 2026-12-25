@@ -10,7 +10,7 @@
 //
 //   begun(doc)                          -> has this track a start of its own, or a road?   pure, as are the next six
 //   waiting(doc)                        -> is it in a world and still to be begun?
-//   lineFor(doc, drag)                  -> the one line for the page, or ''
+//   lineFor(doc, drag)                  -> the words for the page, a row or two, or ''
 //   arrowAt(start, eye)                 -> { foot, tip, left, right } in world metres, its size growing with the distance
 //   aim(foot, ray, was)                 -> the heading from the foot to where the ray meets the foot's own level (`was` when it meets it on the spot)
 //   grabbed(arrow, scr, x, y)           -> 'tip' | 'foot' | null: what a press at (x, y) takes hold of
@@ -23,7 +23,7 @@ const M = require('../camera/math.js');
 const { tokensOf } = require('../lib/tokens.js');   // the skin's colours (app/lib/tokens.js)
 
 const GRAB_PX = 16, PULL_PX = 6, LINE_POINTS = 400;
-const SAY = Object.freeze({ place: 'Click the ground where your road begins, and pull to turn it.', turn: 'Pull the arrow to turn it. Then Extend draws your road from here.' });
+const SAY = Object.freeze({ place: 'Click the ground where your road begins, and pull to turn it.\nRight-drag to look, hold W to fly there, Shift to go faster.', turn: 'Pull the arrow to turn it. Then Extend draws your road from here.' });
 const flatDir = (h) => [Math.sin(h), 0, Math.cos(h)], add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 
 function begun(d) { return d.pieces.length > 0 || d.start.heading !== 0 || d.start.pitch !== 0 || d.start.pos.some((v) => v !== 0); }
@@ -111,7 +111,7 @@ function mount(stage, win, shell, host) {
   const build = () => {
     canvas = doc.createElement('canvas'); canvas.setAttribute('aria-label', 'where the road begins'); canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5';
     say = doc.createElement('p'); say.className = 'start-line'; say.setAttribute('role', 'status');
-    say.style.cssText = 'position:absolute;left:50%;top:calc(var(--values-bottom, 66px) + 36px);transform:translateX(-50%);z-index:5;margin:0;padding:6px 12px;pointer-events:none;font-size:14px;white-space:nowrap;border-radius:var(--r2);color:var(--on-ink-strong, #ffffff);background:color-mix(in srgb, var(--veil, #0b0d11) 86%, transparent)';
+    say.style.cssText = 'position:absolute;left:50%;top:calc(var(--values-bottom, 66px) + 36px);transform:translateX(-50%);z-index:5;margin:0;padding:6px 12px;pointer-events:none;font-size:14px;white-space:pre;text-align:center;border-radius:var(--r2);color:var(--on-ink-strong, #ffffff);background:color-mix(in srgb, var(--veil, #0b0d11) 86%, transparent)';
   };
   const away = () => { shown = null; hover = null; if (canvas && canvas.isConnected) { canvas.remove(); say.remove(); sized = ''; } if (cursor) setCursor(''); };
   const frame = () => {

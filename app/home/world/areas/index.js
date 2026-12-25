@@ -2,7 +2,7 @@
 // The plan of where they stand is plan.js; the ground under them is outside/land.js; what runs between them is links.js.
 //
 // AN AREA is areas/<name>/index.js with one export:
-//   export async function build(ctx, place, kit)  ->  { group, footprints, tick, dispose, stats }      (and, if it wants them: near, far, swap, setSun)
+//   export async function build(ctx, place, kit)  ->  { group, footprints, tick, dispose, stats }      (and, if it wants them: near, far, swap, setSun, shown)
 //
 //   ctx     THREE, TSL       the hub's own three
 //           land             the ground: land.floorAt(x, z) its height in the world (inside a mouth in the rock: the floor of it), land.at, land.normalAt,
@@ -23,6 +23,7 @@
 //   group       everything, in the AREA'S OWN FRAME: the loader stands it on place (x, y, z) and turns its +z to the heading. Build round 0
 //   footprints  [{ x, z, w, d } or { x, z, r }] of what stands on the ground, own frame: the desert keeps its bushes and stones off them
 //   tick(dt, { camera, dist, sun })   each frame while the area is in reach; optional work only, well under a millisecond
+//   shown()       once, in the moment the area is put in the world: what stood in for it goes now. Dropped in build() it would leave a hole for as long as the shaders take
 //   setSun(sun)   when the clock moves the sun (about once a minute): trackers, mirrors, lamps
 //   dispose()   frees what it made
 //   stats       { tris, draws, bytes } and whatever else its builder wants to read
@@ -114,7 +115,7 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
     await ctx.breathe(); if (shut()) return;
     if (onArea) { await onArea(rec); if (shut()) return; await ctx.breathe(); if (shut()) return; }
     if (r.setSun) { r.setSun(ctx.sun()); await ctx.breathe(); if (shut()) return; }   // last, so that the clock hardly moves between this and its place in the list setSun goes by
-    parent.add(g); areas[name] = rec; if (ctx.others) ctx.others[name] = r; settle(rec, g);
+    parent.add(g); if (r.shown) r.shown(); areas[name] = rec; if (ctx.others) ctx.others[name] = r; settle(rec, g);
   };
   const settle = (rec, o) => { if (!rec.r.tick) freeze(o); else if (moves[rec.name]) freezeBut(o, moves[rec.name]); };
 

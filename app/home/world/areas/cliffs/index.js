@@ -126,7 +126,7 @@ export async function build(ctx, place, kit) {
   }
   // ---- where people walk. On the ledge the floor is a sheet of its own, read as it is drawn; past it the land is
   { const walks = buildGround({ ctx, place, at }); own.push(walks); group.add(walks.group); }
-  await E.ready; await sheets.ready(); await kit.send([E.pic, ...sheets.arrived()]); await kit.ready(); ctx.rooms.cliffs.visible = false;
+  await E.ready; await sheets.ready(); await kit.send([E.pic, ...sheets.arrived()]); await kit.ready();
   group.traverse((o) => { if (o.isMesh) stats.tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); }); stats.tris = Math.round(stats.tris);
   const joined = { earth: E.earthJoined, warm: lit(() => toneOf().add(0.5).toUint()) };
   const dress = (name) => { const w = joined[name] || table[name]; if (!w) throw new Error(`the dwellings from afar: no dress for "${name}"`); if (w.isMaterial) return w; const { as, own: mine = false, ...o } = w; return (mine ? sheets : kit).surface(as, { ...o, far: true, copies: 'joined', shadow: L }); };
@@ -134,5 +134,6 @@ export async function build(ctx, place, kit) {
   // which side shows is chosen here: the loader measures from the middle, and this place is two hundred metres wide. Nothing in it moves, so it is left out of three's walk
   const eye = new THREE.Vector3(); let side = null, still = false; Object.defineProperty(stats, 'side', { enumerable: true, get: () => side });
   const tick = (dt, { camera }) => { if (!still) { still = true; freeze(group); } side = sideOf(group.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld)), camera.fov, side); near.visible = side === 'near'; far.group.visible = !near.visible; };
-  return { group, far: far.group, footprints: feet, tick, stats, dispose() { if (ctx.rooms.cliffs) ctx.rooms.cliffs.visible = true; own.forEach((o) => o.dispose()); M.dispose(); sheets.dispose(); } };
+  const shown = () => { if (ctx.rooms.cliffs) ctx.rooms.cliffs.visible = false; };   // the plain room in the rock
+  return { group, far: far.group, footprints: feet, tick, shown, stats, dispose() { if (ctx.rooms.cliffs) ctx.rooms.cliffs.visible = true; own.forEach((o) => o.dispose()); M.dispose(); sheets.dispose(); } };
 }

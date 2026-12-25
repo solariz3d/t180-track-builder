@@ -36,9 +36,10 @@ export const spillLight = (P, N, head, out) => { const h = LAMP.height, x = head
   const shade = out.sub(BED).clamp(0, 100).mul(h / (BED - HEAD)).add(below).add(ROOM).mul(1 / SOFT).clamp(0, 1), deep = below.add(DROP).mul(0.25).clamp(0, 1), left = out.mul(-1).add(SPILL.wide).div(SPILL.soft).clamp(0, 1);
   return away.mul(away).mul(h * h).mul(faces).mul(throws).clamp(0, 1.5).mul(head.w).mul(shade).mul(deep).mul(left.mul(left)); };
 
+// a glow stands 0.4 m nearer than its lamp, so the head does not cut it, but never past the eye: one behind stays behind and the card drops it. Drawn nearer all the same, it was turned over through the eye and hung in the sky
 export function haloNodes({ attribute, vec4, positionLocal, modelViewMatrix, cameraProjectionMatrix, screenSize, length, exp, max }) {
-  const corner = attribute('corner', 'vec2'), eye = modelViewMatrix.mul(vec4(positionLocal, 1)), away = eye.z.negate().max(0.1), pixel = away.mul(2).div(cameraProjectionMatrix.element(1).element(1).mul(screenSize.y));
-  const wide = max(pixel.mul(HALO.pixels), HALO.size), at = eye.xyz.mul(away.sub(0.4).div(away)), vertex = cameraProjectionMatrix.mul(vec4(at.x.add(corner.x.mul(wide)), at.y.add(corner.y.mul(wide)), at.z, 1));
+  const corner = attribute('corner', 'vec2'), eye = modelViewMatrix.mul(vec4(positionLocal, 1)), ahead = eye.z.negate(), away = ahead.max(0.1), pixel = away.mul(2).div(cameraProjectionMatrix.element(1).element(1).mul(screenSize.y));
+  const wide = max(pixel.mul(HALO.pixels), HALO.size), at = eye.xyz.mul(away.sub(ahead.clamp(0, 0.4)).div(away)), vertex = cameraProjectionMatrix.mul(vec4(at.x.add(corner.x.mul(wide)), at.y.add(corner.y.mul(wide)), at.z, 1));
   const d = length(corner), rim = d.mul(-1).add(1).clamp(0, 1), shape = exp(d.mul(d).mul(-16)).mul(1.4).add(rim.mul(rim).mul(0.16)).mul(rim.mul(4).clamp(0, 1)).mul(attribute('power', 'float'));
   return { vertex, shape };
 }

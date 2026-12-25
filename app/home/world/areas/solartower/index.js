@@ -39,7 +39,6 @@ export async function build(ctx, place, shared) {
   const field = await makeField({ ctx, kit, shapes: helio, places }); await ctx.breathe();
   group.add(field.shade);
   if (ctx.cast) { const [x, z] = toWorld(place, 0, 0); ctx.cast([{ x, z, r: 7.5, top: place.y + 150 }, { x, z, r: 11, top: place.y + TOWER.h }]); }
-  if (ctx.dropPlant) ctx.dropPlant();
 
   // from afar: the mirrors' far version, and the buildings' and the gate's. The loader shows and hides the mirrors' near one, by the distance to the middle; theirs goes by that.
   // The other two choose by their own edges, so the group that holds all three is always shown, and each of them says whether it is
@@ -47,7 +46,8 @@ export async function build(ctx, place, shared) {
   const eye = new THREE.Vector3(), own = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   const setSun = (sun) => { own.copy(sun.dir).applyAxisAngle(UP, -yaw); field.setSun(own, sun.el); glow.setSun(sun.el); };
   const tick = (dt, { camera }) => { eye.setFromMatrixPosition(camera.matrixWorld); group.worldToLocal(eye); field.tick(eye); const close = field.standing(); far.visible = true; field.far.visible = !close; ground.tick(eye, !close); block.tick(dt, eye, camera.fov); };
+  const shown = () => { if (ctx.dropPlant) ctx.dropPlant(); };   // the desert's plain tower and its mirrors
   const dispose = () => { field.dispose(); glow.dispose(); ground.dispose(); block.dispose(); pane.dispose(); };
   for (const s of held) s.hold = false;
-  return { group, far, near: async () => field.near, swap: 1750, footprints: [{ x: 0, z: 0, r: place.footprint.r }], tick, setSun, dispose, stats: Object.defineProperties({ ...field.stats }, Object.getOwnPropertyDescriptors(block.stats)) };
+  return { group, far, near: async () => field.near, swap: 1750, footprints: [{ x: 0, z: 0, r: place.footprint.r }], tick, setSun, shown, dispose, stats: Object.defineProperties({ ...field.stats }, Object.getOwnPropertyDescriptors(block.stats)) };
 }
