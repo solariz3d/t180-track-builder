@@ -57,6 +57,7 @@ import { createRecord } from './walk/record.js';   // how long the hub's frames 
 import { createSender } from './upload.js';       // a car's big pictures sent to the card a piece a frame
 import { makeHand } from './sound/hand.js';   // the cars' sound: his hand on the one he stands at
 import { poolSmall } from './cardpool.js';
+import { DEPTH, offsetsFor } from './depth.js';
 import { createLetGo, createPicturesGo } from './letgo.js';
 import { carsAre } from './hub/stand.js';
 import { makePanel } from './sound/panel.js';   // start, rev and the rev counter of the chosen car, in Drive's Car block
@@ -209,9 +210,9 @@ class T180World extends HTMLElement {
     const mod = this._world, looks = await mod.load({ timed: (name, f) => this._step(name, f) });   // the world's looks (og: looks.json), before the renderer
 
     const canvas = document.createElement('canvas'); canvas.style.cssText = 'display:block;width:100%;height:100%'; this.append(canvas);
-    const renderer = this._renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', trackTimestamp: !!window.__T180_WORLD_TIMING__ });
+    const renderer = this._renderer = new THREE.WebGPURenderer({ ...DEPTH, canvas, antialias: false, powerPreference: 'high-performance', trackTimestamp: !!window.__T180_WORLD_TIMING__ });
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
-    await this._step('renderer.init', () => renderer.init());
+    await this._step('renderer.init', () => renderer.init()); offsetsFor(renderer);
     const pool = renderer.backend && renderer.backend.isWebGPUBackend ? poolSmall(renderer.backend.device) : null;   // before the first buffer is made (cardpool.js)
     const bc = (() => { try { return renderer.hasFeature('texture-compression-bc'); } catch (e) { return false; } })();
     W.bc = bc; W.backend = renderer.backend && renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2';

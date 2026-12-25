@@ -29,6 +29,7 @@ import { SAMPLES } from '../hub/garden_leaf.js';
 import { dressBays } from '../hub/bays.js';
 import { layFloor } from '../hub/floor.js';
 import { depthFirst } from '../hub/depth_first.js';
+import { either } from '../depth.js';
 import { hubSolids, carSolid, standAt, BOUND } from '../walk/feet.js';
 import { poolSolids } from '../roadside/ring/index.js';
 import { frameAt, slotPhi, toWorld, CAM_LOCAL, TARGET_LOCAL } from '../ringlayout.js';
@@ -46,7 +47,7 @@ const SKY_ORDER = 1000;   // after every solid thing in the world
 function skyLast(sky) {
   const { cameraProjectionMatrix, modelViewMatrix, positionLocal } = TSL, m = new THREE.NodeMaterial(); m.name = 'sky';
   const at = cameraProjectionMatrix.mul(vec4(modelViewMatrix.mul(vec4(positionLocal, 0)).xyz, 1));   // turned with the eye, never moved with it
-  Object.assign(m, { side: THREE.BackSide, depthWrite: false, fog: false, lights: false, vertexNode: at.setZ(at.w), colorNode: vec4(sky) });
+  Object.assign(m, { side: THREE.BackSide, depthWrite: false, fog: false, lights: false, vertexNode: at.setZ(either(at.w, TSL.float(0))), colorNode: vec4(sky) });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 32), m); mesh.name = 'sky'; mesh.frustumCulled = false; mesh.renderOrder = SKY_ORDER; mesh.userData.noShadow = true; mesh.raycast = () => {};
   return mesh;
 }

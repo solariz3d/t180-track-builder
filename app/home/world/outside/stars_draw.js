@@ -11,6 +11,7 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { fetchDds } from '../kit/surface.js';
+import { either } from '../depth.js';
 import { readStars, skyTurn, tintOf, lightOf } from './stars.js';
 const { Fn, float, vec2, vec3, vec4, uniform, attribute, varying, texture, positionGeometry, cameraProjectionMatrix, cameraViewMatrix, screenSize, dot, exp, acos, atan, smoothstep, step } = TSL;
 
@@ -33,7 +34,7 @@ export async function openStars({ clearOf, bodyAt }) {
   const d = turn.mul(attribute('aDir', 'vec3')), wide = attribute('aLook', 'vec4').w.mul(screenSize.y.div(1440).max(1));
   const seen = clearOf(d).mul(smoothstep(0.03, 0.25, d.y)).mul(smoothstep(0.99988, 0.9984, dot(d, bodyAt))).toVar(), reach = wide.mul(3).add(0.5).mul(step(0.002, seen));   // pixels from its middle to its quad's edge; none for one that is not seen
   const vSeen = varying(seen), vAt = varying(positionGeometry.xy.mul(reach)), vWide = varying(wide), vTint = varying(attribute('aLook', 'vec4').xyz);
-  mat.vertexNode = Fn(() => { const c = cameraProjectionMatrix.mul(vec4(cameraViewMatrix.mul(vec4(d, 0)).xyz, 0)); return vec4(c.xy.add(positionGeometry.xy.mul(reach).mul(2).div(screenSize).mul(c.w)), c.w.mul(0.99999), c.w); })();
+  mat.vertexNode = Fn(() => { const c = cameraProjectionMatrix.mul(vec4(cameraViewMatrix.mul(vec4(d, 0)).xyz, 0)); return vec4(c.xy.add(positionGeometry.xy.mul(reach).mul(2).div(screenSize).mul(c.w)), either(c.w.mul(0.99999), TSL.float(0)), c.w); })();
   mat.colorNode = Fn(() => vec4(vec3(vTint).mul(vSeen).mul(exp(dot(vAt, vAt).div(vWide.mul(vWide).mul(-2)))), float(1)))();
   const mesh = new THREE.Mesh(geo, mat); mesh.name = 'desert-stars'; mesh.frustumCulled = false; mesh.renderOrder = -5; mesh.userData.noShadow = true;
 

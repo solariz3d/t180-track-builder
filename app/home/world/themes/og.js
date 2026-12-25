@@ -33,6 +33,7 @@ import { mrt, normalView, unpackRGBToNormal, materialClearcoat, positionViewDire
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { makeCast } from '../show/cast.js';   // the light a running car throws on its disc
 import { ssr } from '../../../vendor/three/addons/tsl/display/SSRNode.js';
+import { mirrorRight } from '../depth.js';
 import { RectAreaLightTexturesLib } from '../../../vendor/three/addons/lights/RectAreaLightTexturesLib.js';
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { H, R, ringRadius, frameAt, slotPhi, toWorld, buildSlot, CAM_LOCAL, TARGET_LOCAL, RADIANCE, BAR_HEX } from '../ringlayout.js';
@@ -134,6 +135,7 @@ function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
   // NOT DRAWN WHERE NO TOP CAN BE SEEN TO MIRROR (MIRROR.LEAST): the cars are left out of it once, which leaves it clear, and then it is let be until a top is tall enough again
   const clear = new WeakSet(), buffer = new THREE.Vector2(), stood = [];   // where the tops stand: read when first asked, for the slots are filled after the mirror is made
   const tall = (cam) => { if (!cam.isPerspectiveCamera) return Infinity; if (stood.length !== slots.length) stood.splice(0, stood.length, ...slots.map((sl) => [sl.sg.position.x, sl.sg.position.z])); const e = cam.matrixWorld.elements; return topsTall([e[12], e[13], e[14]], stood, y, R, renderer.getDrawingBufferSize(buffer).y / 2 * Math.abs(cam.projectionMatrix.elements[5])); };
+  mirrorRight(base, renderer);   // its slanted near side, for the way the hub keeps its depth
   const drawMirror = base.updateBefore, clearWas = new THREE.Color();
   base.updateBefore = function (frame) {
     const cam = frame.camera, none = lean && tall(cam) < MIRROR.LEAST;

@@ -17,11 +17,13 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { bound } from './reads.js';
+import { shadowDepth, sideOf } from '../depth.js';
 const { Fn, If, float, vec2, vec3, uniform, texture, positionWorld, normalWorld, normalize, dot, smoothstep, mix, step, length, floor, fract } = TSL;
 
 // ONE READING of a depth picture at uv: 0..1, how much of the four texels round it lies no nearer the light than z. three writes textureSampleCompare, which WGSL allows only
-// where every pixel goes the same way; a picture has one level, so the read that names it gives the same number, and may stand in a branch or a loop
-export const readDepth = (depth, uv, z) => { const t = texture(depth, uv).compare(z), write = t.generateSnippet; t.generateSnippet = function (...a) { return write.apply(this, a).replace('textureSampleCompare(', 'textureSampleCompareLevel('); }; return t; };
+// where every pixel goes the same way; a picture has one level, so the read that names it gives the same number, and may stand in a branch or a loop. z: by the camera's ordinary matrix,
+// whichever way the renderer keeps its depth (depth.js)
+export const readDepth = (depth, uv, z) => { const t = texture(depth, uv).compare(shadowDepth(depth, z)), write = t.generateSnippet; t.generateSnippet = function (...a) { return write.apply(this, a).replace('textureSampleCompare(', 'textureSampleCompareLevel('); }; return t; };
 // A SOFT EDGE IN FOUR READINGS, for a picture size texels a side; call it inside a Fn. Each reading is set between two texels so that the card's own mixing gives them their shares: along a side
 // the four texels round the place count (1 - s, 1, 1, s) / 3, s the way from the second to the third. They add up to one, their middle is the place itself and each comes in from nought, so nothing
 // steps or crawls. Nine readings 1.25 to 1.4 texels apart made the edge 2.9 texels wide, this makes it 2.4. Do not widen it by other shares: what these four texels lose too fast shows as teeth
@@ -59,7 +61,7 @@ export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }
   const c = Array.isArray(center) ? new THREE.Vector3(...center) : center.clone();
   if (![c.x, c.y, c.z, radius].every(Number.isFinite) || !(radius > 0)) throw new Error('kit shadow: needs a finite centre and a radius above 0');
   const cam = new THREE.OrthographicCamera(-radius, radius, radius, -radius, -back, radius * 2);
-  cam.coordinateSystem = THREE.WebGPUCoordinateSystem; cam.updateProjectionMatrix();
+  cam.coordinateSystem = THREE.WebGPUCoordinateSystem; cam.updateProjectionMatrix(); const plain = cam.projectionMatrix.clone();   // three may turn the camera's own round as it draws (depth.js)
   const depth = new THREE.DepthTexture(size, size, THREE.FloatType); depth.compareFunction = THREE.LessEqualCompare; depth.magFilter = depth.minFilter = THREE.LinearFilter;
   const rt = new THREE.RenderTarget(size, size, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: depth, generateMipmaps: false });
   const scene = new THREE.Scene(), mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); mat.colorNode = BLACK;
@@ -89,12 +91,12 @@ export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }
     const read = If(inside.mul(on).greaterThan(0), () => { v.assign(softDepth(depth, size, p, z)); }); if (other) read.Else(() => { v.assign(other()); });   // outside the picture, or with no sun, there is nothing to read
     return v; })();
 
-  const take = (renderer, clear) => { const was = renderer.getRenderTarget(), mrt = renderer.getMRT(), auto = renderer.autoClear; renderer.setRenderTarget(rt); renderer.setMRT(null); renderer.autoClear = clear;
+  const take = (renderer, clear) => { const was = renderer.getRenderTarget(), mrt = renderer.getMRT(), auto = renderer.autoClear; sideOf(renderer, depth); renderer.setRenderTarget(rt); renderer.setMRT(null); renderer.autoClear = clear;
     try { renderer.render(scene, cam); } finally { renderer.setRenderTarget(was); renderer.setMRT(mrt); renderer.autoClear = auto; } };
   // the camera to the sun; false where the sun is down and there is nothing to draw
   const aim = (sun) => { toSun.value.copy(sun); on.value = sun.y > -0.02 ? 1 : 0; if (!on.value) return false;
     cam.position.copy(c).addScaledVector(sun, radius); cam.up.set(0, Math.abs(sun.y) > 0.99 ? 0 : 1, Math.abs(sun.y) > 0.99 ? 1 : 0); cam.lookAt(c); cam.updateMatrixWorld(true);
-    M.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); return true; };
+    M.value.multiplyMatrices(plain, cam.matrixWorldInverse); return true; };
   const draw = (renderer, sun) => { fresh = []; begun = aim(sun); if (begun) take(renderer, true); };
   const drawNew = async (renderer, sun, nextFrame = async () => {}) => { const first = !begun; if (first && !aim(sun)) { fresh = []; return; }
     const only = (some, clear) => { for (const o of scene.children) o.visible = false; for (const o of some) o.visible = true; try { take(renderer, clear); } finally { for (const o of scene.children) o.visible = true; } };
