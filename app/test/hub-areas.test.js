@@ -104,6 +104,12 @@ test('the next place is made while the one before it waits for its shaders, no m
   waits.shift()(); await turn(); waits.shift()(); await h.done; assert.deepEqual(parent.children.map((o) => o.n), ['a', 'b', 'c']);
 });
 
+test('what stood in for a place is told to go in the moment the place is shown, and never if it fails', async (t) => {
+  t.mock.method(console, 'error', () => {}); const log = [], waits = [], turn = () => new Promise((r) => setTimeout(r, 5)), one = (n) => async () => { const group = new Obj(); group.n = n; return { group, shown: () => log.push([n, parent.children.map((o) => o.n)]) }; };
+  const { h, parent } = start({ good: one('good'), bad: one('bad') }, { compile: (o) => new Promise((r, no) => { waits.push(o.n === 'bad' ? () => no(new Error('no such look')) : r); }) });
+  await turn(); assert.deepEqual(log, [], 'not while its shaders are built'); waits.shift()(); await turn(); waits.shift()(); await h.done; assert.deepEqual(log, [['good', ['good']]]);
+});
+
 test('while he moves no place is made ahead', async () => {
   const log = [], waits = [], make = (n) => async () => { log.push(`make ${n}`); return { group: new Obj() }; }, turn = () => new Promise((r) => setTimeout(r, 5)), ctx = { THREE: { Vector3: V3 }, sun: () => ({}), breathe: async () => {}, others: {}, ahead: () => false };
   const { h } = start({ a: make('a'), b: make('b') }, { ctx, compile: () => new Promise((r) => { waits.push(r); }) });
