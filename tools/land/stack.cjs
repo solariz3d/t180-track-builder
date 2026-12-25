@@ -12,8 +12,8 @@
 // draw: the cut is laid back to DRAW, upright only in the gap in the rim, and the top round it rolls instead of standing at one height, all but the lookout's ground.
 //
 //   stack({ NET, toLocal, outside, HALF, noise, ss, mix, flutes, bend, CLIMB, VERGE, SINK, FOOT, ROUND, SITE }) -> { wallRoad, onWall }
-//     wallRoad(R, stepAt) -> (x, z) -> { U, L, H, q, fan, top, hold } | null   highest and lowest ground at a point, the lowest that held rock may stand, how far
-//                                                                            the point lies beyond the nearest bed, and what that bed's road says there; null out of reach
+//     wallRoad(R, stepAt) -> (x, z) -> { U, L, H, q, y, fan, top, hold } | null   highest and lowest ground at a point, the lowest that held rock may stand, how far
+//                                                                            the point lies beyond the nearest bed (y: how high that bed is), and what that bed's road says there; null out of reach
 //     onWall(lim, x, z, h) -> the ground's height there, from h as it was
 //   SITE: for another wall than the front mesa's (tools/land/westrim.cjs): { up: [x, z], the way up it; top?, the level its top was cut to; park?, the flat on
 //         that top; face?, [m, m, m?, up to 1?] how high a cut face stands, how much that varies, how much it jumps besides within a few metres, so its ledge is no
@@ -46,7 +46,7 @@ module.exports = function stack({ NET, toLocal, outside, HALF, noise, ss, mix, f
     const gaps = NET.BRIDGES.filter((b) => b.road === R.name && b.over === 'gap');   // under a bridge over a gap the ground is let be: no rock is made there and none is cut
     P.forEach((k, i) => { if (gaps.some((b) => s[i + 1] > b.from && s[i] < b.to)) return; const f = FAR + k.half, ex = k.x + k.ux * k.l, ez = k.z + k.uz * k.l; for (let a = Math.floor((Math.min(k.x, ex) - f + HALF) / C); a <= Math.floor((Math.max(k.x, ex) + f + HALF) / C); a++) for (let b = Math.floor((Math.min(k.z, ez) - f + HALF) / C); b <= Math.floor((Math.max(k.z, ez) + f + HALF) / C); b++) { const q = key(a, b); if (!grid.has(q)) grid.set(q, []); grid.get(q).push(i); } });
     const nearer = (k, x, z, d) => { if (!k) return false; const vx = x - k.x, vz = z - k.z, t = Math.min(k.l, Math.max(0, vx * k.ux + vz * k.uz)), e = Math.hypot(vx - k.ux * t, vz - k.uz * t); return e <= k.half && e < d - 1e-6; };
-    return (x, z) => { const list = grid.get(key(Math.floor((x + HALF) / C), Math.floor((z + HALF) / C))); if (!list) return null; let U = 1e9, Lo = -1e9, Hd = -1e9, q = 1e9, fan = 0, top = 0, hold = 0;
+    return (x, z) => { const list = grid.get(key(Math.floor((x + HALF) / C), Math.floor((z + HALF) / C))); if (!list) return null; let U = 1e9, Lo = -1e9, Hd = -1e9, q = 1e9, bed = 0, fan = 0, top = 0, hold = 0;
       // what the rock is like at this point, the same whichever piece asks: the cut face's height, how steep the cut stands above it, how much is held upright under a bed, how the top rolls
       const even = FACES[0] + FACES[1] * noise(x / 37, z / 37 + 5), face = FACES[2] ? Math.max(0.6, even + FACES[2] * noise(x / 7 + 3, z / 7)) : even, steep = CLIMB * (1 + 0.5 * Math.max(0, noise(x / 55 + 9, z / 55))), held = 3.2 + 1.3 * noise(x / 60, z / 60 + 3), roll = 1 + noise(x / 90, z / 90 + 11), reach = REACH + 8 * noise(x / 70 + 4, z / 70), broken = BEDDED && bedded(x, z);
       for (const i of list) { const k = P[i], vx = x - k.x, vz = z - k.z, t = vx * k.ux + vz * k.uz; let f, along = t;
@@ -62,8 +62,8 @@ module.exports = function stack({ NET, toLocal, outside, HALF, noise, ss, mix, f
         // H: the lowest that HELD rock may stand here, which its beds and flutes are built up from (onWall). Far under L wherever the ground is a spill or the fan, or their gentle laws,
         // which reach 200 m, would carry 40 m of built rock out over the valley; a spill's own held rock stands less high than a turn's
         const law = mix(spill, CLIMB * bend(f, ROUND), h), stands = Math.max(h, ss(reach - 4, reach + 8, out)) * (1 - a);
-        U = Math.min(U, y + mix(cut, draw, b)); Lo = Math.max(Lo, y - mix(law, fanned, a)); Hd = Math.max(Hd, y - law - 80 * (1 - stands) - 25 * (1 - h)); if (f < q) { q = f; fan = a; top = b; hold = stands; } }
-      return q > FAR ? null : { U, L: Lo, H: Hd, q, fan, top, hold }; };
+        U = Math.min(U, y + mix(cut, draw, b)); Lo = Math.max(Lo, y - mix(law, fanned, a)); Hd = Math.max(Hd, y - law - 80 * (1 - stands) - 25 * (1 - h)); if (f < q) { q = f; bed = y; fan = a; top = b; hold = stands; } }
+      return q > FAR ? null : { U, L: Lo, H: Hd, q, y: bed, fan, top, hold }; };
   }
 
   // the mesa's top within the road's reach: broad swells and a worn edge, up to some 16 m under the level it was cut to, so its skyline is not a ruler. Not the
