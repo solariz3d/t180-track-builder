@@ -18,7 +18,7 @@
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { geo } from '../../kit/index.js';
 import { freeze } from '../../still.js';
-import { Mesher } from '../aqueduct/mesh.js';
+import { Mesher, pace } from '../aqueduct/mesh.js';
 import { edgeOf } from './edge.js';
 import { SHAPES, BOARDS } from './parts.js';
 import { lampsOf, lightsOf } from './lights.js';
@@ -62,12 +62,12 @@ function lengthsOf(THREE, { cols, rows, pos }, who) {
 
 export async function besideOf(ctx, kit, Q) {
   if (!kit) fail('it needs the kit');
-  const { THREE } = ctx, E = await edgeOf(Q, ctx.land.at, ctx.breathe), group = new THREE.Group(), own = [], things = [], stats = { tris: 0, draws: 0, near: { tris: 0, draws: 0 }, far: { tris: 0, draws: 0 }, sheets: { tris: 0, draws: 0 }, copies: 0, shown: 0 }; group.name = 'circuit-beside';
+  const { THREE } = ctx, rest = pace(ctx.breathe), E = await edgeOf(Q, ctx.land.at, rest), group = new THREE.Group(), own = [], things = [], stats = { tris: 0, draws: 0, near: { tris: 0, draws: 0 }, far: { tris: 0, draws: 0 }, sheets: { tris: 0, draws: 0 }, copies: 0, shown: 0 }; group.name = 'circuit-beside';
   for (const k of ['blocks', 'rails', 'tyres', 'boards', 'posts', 'beds', 'gates', 'aprons']) if (!E || !Array.isArray(E[k])) fail(`edge.js gave no list of ${k}`);
   const odd = E.boards.find((b) => !BOARDS.includes(b.n)); if (odd) fail(`a braking board says ${odd.n}, and there are boards for ${BOARDS.join(', ')} only`);
 
   // the lamps first: everything after them is dressed in their light
-  const L = await lampsOf(Q, E, ctx.land.at, ctx.breathe).catch((e) => { console.error(`the race circuit's lamps are left out: ${e && e.stack || e}`); return { masts: [], brackets: [], lamps: [] }; }), lights = L.lamps.length ? await lightsOf(ctx, kit, L, E, Q).catch((e) => { console.error(`the race circuit's light is left out: ${e && e.stack || e}`); return null; }) : null, S = lights && lights.S;
+  const L = await lampsOf(Q, E, ctx.land.at, rest).catch((e) => { console.error(`the race circuit's lamps are left out: ${e && e.stack || e}`); return { masts: [], brackets: [], lamps: [] }; }), lights = L.lamps.length ? await lightsOf(ctx, kit, L, E, Q, rest).catch((e) => { console.error(`the race circuit's light is left out: ${e && e.stack || e}`); return null; }) : null, S = lights && lights.S;
   if (lights) { group.add(lights.group); stats.lights = lights.stats; }
 
   // a place as a matrix: turned by its yaw, and rising along its own x by `rise` while its ends stay upright, as the kit's lists read that word
