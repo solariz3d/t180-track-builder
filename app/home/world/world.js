@@ -60,7 +60,6 @@ import { poolSmall } from './cardpool.js';
 import { DEPTH, offsetsFor } from './depth.js';
 import { createLetGo, createPicturesGo } from './letgo.js';
 import { carsAre } from './hub/stand.js';
-import { hubSizes } from './hub/sizes.js';
 import { hiddenBy } from './hub/hidden.js';   // which cars stand behind the building
 import { makePanel } from './sound/panel.js';   // start, rev and the rev counter of the chosen car, in Drive's Car block
 import { makeMusic } from './sound/music.js';   // the player's own music, from the hub's speakers
