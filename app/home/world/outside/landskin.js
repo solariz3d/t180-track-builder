@@ -84,7 +84,9 @@ export function makeSkin({ pics }) {
     if (level) { const k = sandOf(shared()); return { alb: k.sand, N: k.Ns, ao: float(1), dCam }; }
 
     // ---- the rock. Its beds wander: they follow the slow tilt the land was cut with, and dip and lift along a face, so no line runs level round the canyon ----
-    const face = Ng.xz.abs(), kx = smoothstep(0.42, 0.58, face.x.div(face.x.add(face.y).max(1e-3))).toVar(), along = mix(q.x, q.y, kx).toVar();   // which way the face looks, and the metres along it
+    // A narrow face of a broken cut may look quite another way than the ground round it, whose mean the points carry: its picture, laid from the ground's side, was drawn out along it in bands. Near by, where the two differ much, the face says which side
+    const cr = cross(dFdx(positionView), dFdy(positionView)), drawn = cameraWorldMatrix.mul(vec4(cr.div(length(cr).max(1e-12)), 0)).xz, dl = length(drawn), odd = smoothstep(0.86, 0.62, abs(drawn.dot(Ng.xz)).div(dl.mul(length(Ng.xz)).max(1e-4))).mul(smoothstep(0.35, 0.6, dl)).mul(smoothstep(700, 400, dCam));
+    const face = mix(Ng.xz.abs().div(length(Ng.xz).max(1e-4)), drawn.abs().div(dl.max(1e-4)), odd), kx = smoothstep(0.42, 0.58, face.x.div(face.x.add(face.y).max(1e-3))).toVar(), along = mix(q.x, q.y, kx).toVar();   // which way the face looks, and the metres along it
     const wob = about(nz(q.div(520)).r).mul(13).add(about(nz(q.div(130).add(0.6)).g).mul(3.2)), y = P.y.sub(sin(P.x.div(1900).add(0.7)).mul(9)).sub(sin(P.z.div(1500).sub(0.4)).mul(7)).add(wob).toVar();
     const yx = dFdx(y).toVar(), yy = dFdy(y).toVar(), ax = dFdx(along).toVar(), ay = dFdy(along).toVar(), hx = dFdx(P.y).toVar(), hy = dFdy(P.y).toVar();
     // a place on the drift picture: across it and up it each one of the beds' height (y), the way along the face (a) or the ground's own height (h), over so many metres

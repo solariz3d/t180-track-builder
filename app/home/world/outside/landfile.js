@@ -7,7 +7,7 @@
 //                    others come in meanwhile. Plain bytes (something on the way has opened them) go through as they are, and parseLand judges them. A file cut short, spoiled
 //                    or with more after its end is refused, and so are parts that are not of one bake: gzip carries the length and a checksum of all that was pressed
 //   tools/hub-land.cjs writes them; app/test/landfile.js reads them for the tests, at once and without a promise
-export const HALVES = ['land_1.bin', 'land_2.bin', 'land_3.bin'];
+export const HALVES = ['land_1.bin', 'land_2.bin', 'land_3.bin', 'land_4.bin'];
 const refused = (e) => new Error(`land: its file is cut short or spoiled (${e.message || e}): load it again, or run tools/hub-land.cjs`, { cause: e });
 // every piece of a body, read as it comes: a body nobody reads stops coming in
 const piecesOf = async (r) => { const out = [], read = r.body.getReader(); for (;;) { const { done, value } = await read.read(); if (done) break; out.push(value); } if (!out.length) throw new Error('a part of it is empty'); return out; };

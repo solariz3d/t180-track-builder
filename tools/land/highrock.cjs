@@ -14,12 +14,13 @@
 //             beds: true, it rises as the land's own walls do, rubble at its foot, a cliff, a ledge, a cliff, and its outline goes in and out by some 30 m
 //     lays    [{ poly, legs, ... }]   ground laid between the legs of the road, after the other two: tools/land/laid.cjs
 //     over    [up to 1, m, up to 1]   how steep the rock may stand over a cut near the road, how far that reaches, and how steep past it
+//     beds    true: a cut is broken through the rock's own beds, as stack.cjs says; over and face then say nothing
 //     face    [m, m, m?, up to 1?]   how high a cut stands upright, and how much that varies; how much it jumps within a few metres, and how steep it is, as stack.cjs says
 const LEANS = 55, STANDS = 7;   // m past a take's outline: how far the rock beside it leans back at `wall`; how many up to 1 it may stand past that, so what lies beyond is left
 const KEEP = 3;   // m under a fall's own height that ground may stand and still be left alone, so the second asking changes nothing
 const BEDS = [[430, 1], [378, 0.4], [318, 1], [262, 0.4], [204, 1.2], [122, 0.8]], LEDGE = 17, SHEER = 4.2, FOOT = 3;   // of a wall made here: m, where its beds end, the same heights as the land's own benches, with how broad each ledge is of LEDGE; how many up to 1 its cliffs stand, and the foot of a fall outside its outline
-module.exports = function highrock(kit, { stands = [], heaps = [], takes = [], lays = [], over = [2.2, 30, 9], face = [7, 5] } = {}) {
-  const { NET, noise } = kit, rock = require('./stack.cjs')({ ...kit, SITE: { up: [1, 0], face, over } }), lay = require('./laid.cjs')(kit, lays);
+module.exports = function highrock(kit, { stands = [], heaps = [], takes = [], lays = [], over = [2.2, 30, 9], face = [7, 5], beds = false } = {}) {
+  const { NET, noise } = kit, rock = require('./stack.cjs')({ ...kit, SITE: { up: [1, 0], face, over, beds } }), lay = require('./laid.cjs')(kit, lays);
   // m to the outline, less than 0 inside it
   const outOf = (poly, x, z) => { let d = 1e9, inside = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [ax, az] = poly[j], [bx, bz] = poly[i], dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) inside = !inside; } return inside ? -d : d; };
   const boxOf = (poly, m) => { const X = poly.map((p) => p[0]), Z = poly.map((p) => p[1]); return [Math.min(...X) - m, Math.max(...X) + m, Math.min(...Z) - m, Math.max(...Z) + m]; }, past = (b, x, z) => x < b[0] || x > b[1] || z < b[2] || z > b[3];
@@ -46,5 +47,5 @@ module.exports = function highrock(kit, { stands = [], heaps = [], takes = [], l
     takes.forEach((k, i) => { if (past(boxes[i], x, z)) return; const { poly, wall = 3.2, beds } = k, d = outOf(poly, x, z) + (beds ? wander(x, z) : 9 * noise(x / 38, z / 38) + 4 * noise(x / 13 + 5, z / 13)), floor = levelAt(k, x, z) + 3 * noise(x / 60, z / 60), t = beds ? rises(Math.max(0, d), floor, x, z) : floor + wall * Math.max(0, Math.min(d, LEANS)) + STANDS * Math.max(0, d - LEANS); if (h > t) h = t; });
     stands.forEach((s, i) => { if (s.last) stand(s, i); });
     return lay(x, z, h); };
-  return { wallRoad: rock.wallRoad, onWall: (lim, x, z, h) => rock.onWall(lim, x, z, made(x, z, h)), made };
+  return { beds, wallRoad: rock.wallRoad, onWall: (lim, x, z, h) => rock.onWall(lim, x, z, made(x, z, h)), made };
 };
