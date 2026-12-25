@@ -118,7 +118,7 @@ function mount(el, { invoke, home, drive, shots = null } = {}) {
   // the idle cameras one by one (world/idleview.js), on Drive: `shots` goes there and starts them, and is false where this world has none
   function shotsRow() {
     if (!shots) return null; const note = h('span', { class: 'dim', role: 'status' }, 'every one in turn, until Esc; the mouse is left alone');
-    return h('div', { class: 'picker hs-row' }, h('span', {}, 'Idle cameras'), h('button', { 'data-k': 'shots', onclick: () => { if (!shots()) note.textContent = 'only the Showroom has them, once it is loaded'; } }, 'Look through them'), ' ', note);
+    return h('div', { class: 'picker hs-row' }, h('span', {}, 'Idle cameras'), h('div', { class: 'hs-shots' }, h('button', { 'data-k': 'shots', onclick: () => { if (!shots()) note.textContent = 'only the Showroom has them, once it is loaded'; } }, 'Look through them'), ' ', note));
   }
 
   // THE PLAYER'S OWN MUSIC, from the speakers in the hub (world/sound/music.js). The row keeps itself up to date, for a song may change while the page is open

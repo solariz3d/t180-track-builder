@@ -20,3 +20,7 @@ test('one that is not ready is waited for with the last one still on, and said',
 test('space holds the frame, and again lets it go', async () => { const { view } = await made(); view.open(1); view.frame(0); view.frame(0.5); view.key('Space'); assert.equal(view.frame(0.5).pos[0], 0.25); assert.match(view.line(), /held/); view.key('Space'); assert.equal(view.frame(0.5).pos[0], 0.5); });
 test('closing gives the hub its exposure and its stage back, and opening goes on where he was', async () => {
   const { view, said } = await made(); view.open(0.8); view.frame(0); view.key('ArrowDown'); assert.equal(view.frame(0).exposure, 0.4); assert.equal(view.key('Escape'), 'close'); assert.equal(view.close(), 0.8); assert.equal(said.shown.at(-1), null); assert.equal(view.frame(0.1), null); view.open(0.8); assert.equal(view.frame(0).name, 'c'); });
+test('a place that comes in while its shot is waited for is still asked for its close version', async () => {
+  let there = false, near = false; const stage = { has: () => true, make() { if (there) near = true; }, ready: (p) => !p.shot.out || near, landIn: () => true, show() {}, drop() {} };
+  const { view } = await made({ stage }); view.open(1); view.frame(0); view.key('ArrowDown'); view.frame(0.1); there = true;
+  let name = ''; for (let k = 0; k < 30; k++) name = view.frame(0.1).name; assert.equal(name, 'c'); });

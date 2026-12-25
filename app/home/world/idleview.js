@@ -12,13 +12,14 @@
 // A SHOT GOES ROUND AND ROUND until he moves on. A car shot is about the chosen car. No easing, no dip: every shot begins on its first frame. The place in the table is kept, so
 // opening it again goes on where he was. Nothing is waited for that the idle run would not wait for: what comes in late there comes in late here.
 const NEAR = 0.7;   // of a shot's clear air, how near the camera begins to draw (idlecam.js NEAR)
+const AGAIN_S = 1;   // s: how often what a waiting shot needs is asked for again
 export function createIdleView({ shots, place, room, cars, stage, sun, night }) {
-  let open = false, at = 0, cur = null, next = null, t = 0, still = false, base = 1;
+  let open = false, at = 0, cur = null, next = null, t = 0, still = false, base = 1, waited = 0;
   const needs = (s) => (Array.isArray(s.needs) ? s.needs : []), can = (s) => needs(s).every((n) => stage.has(n)) && !(s.least > 1 + cars.others().length);
   const pickOf = (i) => ({ index: i, shot: shots[i], car: shots[i].family === 'car' ? cars.chosen() : null, needs: needs(shots[i]) });
   const stand = (p) => { const s = sun(), c = cars.at(p.car === null ? cars.chosen() : p.car, 0); p.ctx = { bay: c.bay, sun: Number.isFinite(s) ? s : -Math.PI / 2, car: c }; p.mid = place.poseOf(p.shot, 0.5, p.ctx, place.measuresOf(room())); return p; };   // mid: its pose half way, which the stage chooses near and far versions by
   const ready = (p) => stage.ready(p) && (!p.shot.out || stage.landIn());
-  const ask = (i) => { if (next) stage.drop(next); at = i; next = stand(pickOf(i)); stage.make(next); };
+  const ask = (i) => { if (next) stage.drop(next); at = i; next = stand(pickOf(i)); waited = 0; stage.make(next); };
   const step = (d, good = () => true) => { for (let k = 1; k <= shots.length; k++) { const i = (((at + d * k) % shots.length) + shots.length) % shots.length; if (can(shots[i]) && good(i)) { ask(i); return; } } };
   const begins = (i) => i === 0 || shots[i - 1].family !== shots[i].family;
   return {
@@ -27,7 +28,8 @@ export function createIdleView({ shots, place, room, cars, stage, sun, night }) 
     close: () => { if (!open) return base; open = false; stage.show(null); for (const p of [next, cur]) if (p) stage.drop(p); cur = next = null; return base; },
     frame: (dt) => {
       const info = open && room(); if (!info) return null;
-      if (next && ready(next)) { const was = cur; cur = next; next = null; t = 0; stand(cur); stage.show(cur); if (was) stage.drop(was); } else if (cur && !still) t += dt;
+      if (next && ready(next)) { const was = cur; cur = next; next = null; t = 0; stand(cur); stage.show(cur); if (was) stage.drop(was); } else { if (cur && !still) t += dt;
+        if (next && (waited += dt) >= AGAIN_S) { waited = 0; stage.make(next); } }   // a place that has come in since is asked for its close version too
       if (!cur) return null;
       if (t >= cur.shot.dur) { t = 0; stand(cur); stage.show(cur); }
       const s = cur.shot, near = s.out && s.dip && s.air ? { near: s.air * NEAR } : null; return { ...near, ...place.poseOf(s, t / s.dur, cur.ctx, place.measuresOf(info)), exposure: base * Math.pow(2, (night() ? s.evNight : s.ev) || 0) };
