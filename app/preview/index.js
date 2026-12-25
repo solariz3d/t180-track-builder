@@ -35,8 +35,8 @@
 // And ASKED of the panel (the Sculpt cues), once a frame in Sculpt with no drag open:
 //   't180:sculpt-hover'   { detail: { reply(h) } }        h = { s0, r, tool, channel? } (the brush under the pointer: its station, radius and tool) or null
 //
-// THE WORLD UNDER THE ROAD, behind a switch: with `?world=1` in the page's address the hub's land is drawn under the track (app/preview/worldview.js). Without it no file of the
-// world is asked for: worldview.js is an ES module and is only ever reached by the import() below, by an address made at run time (cjs.js fetches every file a
+// THE WORLD UNDER THE ROAD: a track that lies in the hub's world says so itself (its document's `world`, 'desert'), and the world is drawn under it (app/preview/worldview.js). It follows
+// the open track with no reload: a new track, one opened or one restored brings the world or takes it away. For a track that names none, no file of the world is asked for: worldview.js is an ES module and is only ever reached by the import() below, by an address made at run time (cjs.js fetches every file a
 // require names).
 //
 // A MOUNT THAT FAILS says why, twice: the reason is left visible in the panel ("The preview could not start: …"), and
@@ -54,19 +54,36 @@ class PreviewMountError extends Error {
   constructor(message, cause) { super(message); this.name = 'PreviewMountError'; if (cause) this.cause = cause; }
 }
 
-const worldAsked = (win) => { try { return new URLSearchParams(win.location.search).get('world') === '1'; } catch (e) { return false; } };   // a window with no address asks for none
-/** The land on a canvas of its own under the preview's: opened, then handed to the preview; what fails is said in the HUD and the builder goes on. `gone()`: the panel was unmounted meanwhile. */
+const COMING = 'the desert is coming in, you can already draw';
+const worldAsked = (shell) => { const h = shell.getState().history, d = h && h.present; return !!d && d.world === 'desert'; };   // any other name is a world this builder does not have: none is shown
+/** The world on a canvas of its own under the preview's: opened, then handed to the preview; what fails is said in the HUD and the builder goes on. `gone()`: the world is not wanted any more. A view may
+ *  say when all of it stands (`whole`, a promise); the line stays until then. */
 async function openWorld({ root, canvas, preview, doc, gone }) {
   const below = doc.createElement('canvas'); below.className = 'preview-world'; below.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
   root.insertBefore(below, canvas); canvas.style.position = 'relative';   // over the canvas below it
-  let up = true; const drop = (why) => { if (!up) return; up = false; below.remove(); preview.setWorld(null, `the world could not be shown: ${why}`); };
-  preview.setWorld(null, 'loading the world…');
+  let up = true; const drop = (why) => { if (!up || gone()) return; up = false; below.remove(); preview.setWorld(null, `the desert could not be shown: ${why}`); };
+  preview.setWorld(null, COMING);
   try {
     const { openWorldView } = await import(new URL('preview/worldview.js', doc.baseURI).href);
     const view = await openWorldView({ canvas: below, onFail: (e) => drop(e && e.message || e) });
     if (gone() || !up) { view.dispose(); below.remove(); return; }
-    preview.setWorld(view);
-  } catch (e) { console.error(e); if (!gone()) drop(e && e.message || e); }
+    if (!view.whole) { preview.setWorld(view); return; }
+    preview.setWorld(view, COMING);
+    let note = null; try { await view.whole; } catch (e) { console.error(e); note = `part of the desert is missing: ${e && e.message || e}`; }
+    if (!gone() && up) preview.setWorld(view, note);
+  } catch (e) { console.error(e); if (gone()) below.remove(); else drop(e && e.message || e); }
+}
+/** Shows the world while the open track asks for it, and takes it away when it does not. Returns stop(). */
+function followWorld({ root, canvas, preview, doc, shell }) {
+  let shown = null;   // the world that was asked for last: { gone }, or null
+  const close = () => { shown.gone = true; shown = null; preview.setWorld(null); for (const c of [...root.querySelectorAll('.preview-world')]) c.remove(); };
+  const follow = () => {
+    const on = worldAsked(shell); if (on === !!shown) return;   // (a world that failed is not tried again until a track asks afresh)
+    if (!on) { close(); return; }
+    const mine = shown = { gone: false }; void openWorld({ root, canvas, preview, doc, gone: () => mine.gone });
+  };
+  const off = shell.subscribe(follow); follow();
+  return () => { off(); if (shown) shown.gone = true; };   // the preview's own dispose gives the view back
 }
 
 function mount(root, shell) {
@@ -106,7 +123,7 @@ function mount(root, shell) {
     root.replaceChildren(note);
     throw new PreviewMountError(msg, e);
   }
-  let unmounted = false; if (worldAsked(win)) void openWorld({ root, canvas, preview: p, doc, gone: () => unmounted });
+  const leaveWorld = followWorld({ root, canvas, preview: p, doc, shell });
   const ask = (e) => { if (e.detail && e.detail.mode) p.setMode(e.detail.mode); };
   const answer = (e) => { if (e.detail && typeof e.detail.reply === 'function') e.detail.reply(probe(p, canvas, win)); };
   const showGhost = (e) => {
@@ -151,7 +168,7 @@ function mount(root, shell) {
   const referenceNow = (e) => { if (e.detail && typeof e.detail.reply === 'function') e.detail.reply(p.reference()); };
   doc.addEventListener('t180:reference', referenceSet);
   doc.addEventListener('t180:reference-request', referenceNow);
-  return { preview: p, unmount() { unmounted = true; doc.removeEventListener('t180:lane-request', laneNowEv); doc.removeEventListener('t180:reference', referenceSet); doc.removeEventListener('t180:reference-request', referenceNow); doc.removeEventListener('t180-camera-focus', focusNow); doc.removeEventListener('t180:validation', redsNow); doc.removeEventListener('t180:guides', setGuides); doc.removeEventListener('t180:guides-request', guidesNow); doc.removeEventListener('t180:textures', textures); doc.removeEventListener('t180:track-request', trackNow); doc.removeEventListener('t180:ghost-request', ghostNow); doc.removeEventListener('t180:ghost-building', buildingNow); doc.removeEventListener('t180-camera', ask); doc.removeEventListener('t180-probe', answer); doc.removeEventListener('t180-ghost', showGhost); doc.removeEventListener('t180-ghost-clear', hideGhost); doc.removeEventListener('t180-pick', pickNow); doc.removeEventListener('t180-grab-ray', rayNow); doc.removeEventListener('t180:view', viewNow); p.dispose(); if (edgeRunner) edgeRunner.dispose(); root.replaceChildren(); } };
+  return { preview: p, unmount() { leaveWorld(); doc.removeEventListener('t180:lane-request', laneNowEv); doc.removeEventListener('t180:reference', referenceSet); doc.removeEventListener('t180:reference-request', referenceNow); doc.removeEventListener('t180-camera-focus', focusNow); doc.removeEventListener('t180:validation', redsNow); doc.removeEventListener('t180:guides', setGuides); doc.removeEventListener('t180:guides-request', guidesNow); doc.removeEventListener('t180:textures', textures); doc.removeEventListener('t180:track-request', trackNow); doc.removeEventListener('t180:ghost-request', ghostNow); doc.removeEventListener('t180:ghost-building', buildingNow); doc.removeEventListener('t180-camera', ask); doc.removeEventListener('t180-probe', answer); doc.removeEventListener('t180-ghost', showGhost); doc.removeEventListener('t180-ghost-clear', hideGhost); doc.removeEventListener('t180-pick', pickNow); doc.removeEventListener('t180-grab-ray', rayNow); doc.removeEventListener('t180:view', viewNow); p.dispose(); if (edgeRunner) edgeRunner.dispose(); root.replaceChildren(); } };
 }
 
 module.exports = { mount, PreviewMountError };
