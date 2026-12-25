@@ -1,0 +1,42 @@
+// app/home/world/areas/well/built.js: WHAT IS BUILT IN THE WELL, all of it below or at the edge: the small desert itself is left alone. A kerb round it; steps down off the level way; a passage under it, timbered like
+// a mine's; and in the middle a stair that winds up through a round hatch on to the level ground where the hub would stand. One comes in where one always comes in.
+// Own metres, y over the pit's floor (sums.js FLOOR). Bearings are the well's.
+import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
+import { rnd } from '../../props/index.js';
+import { IN, OPEN, FLOOR, UNDER } from './sums.js';
+
+const LOW = UNDER.floor - FLOOR, WIDE = 1.15, ROOF = -0.24;   // m: the passage's floor, half its width inside, its roof boards' underside: the small desert's lowest sand lies a hand over them
+export const STEPS = Math.round(-LOW / 0.18), TREAD = (UNDER.from - UNDER.foot) / STEPS;
+export const TURNS = 14, UP = -LOW / TURNS;               // the winding stair: so many steps, each so high
+const KERB = 132;
+
+export function built(w) { const chance = rnd(1206), c = Math.cos(UNDER.way), s = Math.sin(UNDER.way), at = (a, v) => [a * c - v * s, a * s + v * c];
+  // the kerb: worn blocks, no two quite in line, open where the steps go down
+  for (let i = 0; i < KERB; i++) { const t = (i + 0.5) * 2 * Math.PI / KERB, R = IN + 0.16, x = R * Math.cos(t), z = R * Math.sin(t), long = 2 * Math.PI * R / KERB; const a = x * c + z * s, v = Math.abs(-x * s + z * c); if (a > 0 && v < WIDE + 0.5) continue;
+    w.box('sandstone', 0.34 + 0.05 * chance(), 0.42, long - 0.02 - 0.03 * chance(), x, -0.31 + 0.03 * chance(), z, { ry: -t + 0.02 * (chance() - 0.5) }); }
+  // everything of the passage is laid out along its bearing: own x along it, outward, own z across
+  w.at(0, 0, 0, -UNDER.way, () => {
+    // the steps, and the walls beside them, a hand higher than the way so that no wheel goes over
+    for (let i = 0; i < STEPS; i++) { const y = -(i + 1) * -LOW / STEPS, x = UNDER.from - (i + 0.5) * TREAD; w.box('sandstone', TREAD + 0.03, 0.3, 2 * WIDE, x, y - 0.3 + -LOW / STEPS, 0); }
+    for (const k of [-1, 1]) { w.box('sandstone', UNDER.from - IN + 0.5, -LOW + 0.62, 0.34, (UNDER.from + IN) / 2 + 0.05, LOW - 0.3, k * (WIDE + 0.17)); w.fine(() => w.tube('timber', [[UNDER.from - 0.1, 0.92, k * (WIDE + 0.05)], [UNDER.foot, LOW + 0.95, k * (WIDE - 0.08)]], 0.03, 6)); }
+      w.sky = 0.12;   // under the sand little of the sky is seen
+    // the lintel under the kerb, and the passage: floor of flags, boards behind posts, a beam over each pair
+    w.box('timber', 0.36, 0.34, 2 * WIDE + 0.7, IN + 0.1, ROOF - 0.12, 0); const from = 1.7, to = IN - 0.05, bays = 27, bay = (to - from) / bays;
+    for (let i = 0; i < 74; i++) { const long = (UNDER.foot + 1) / 74; w.box('sandstone', long - 0.02, 0.2, 2 * WIDE - 0.02, -0.9 + (i + 0.5) * long, LOW - 0.2 + 0.012 * chance(), 0); }
+    for (let i = 0; i <= bays; i++) { const x = from + i * bay, lean = 0.02 * (chance() - 0.5); for (const k of [-1, 1]) w.box('timber', 0.19, ROOF - 0.18 - LOW, 0.19, x, LOW, k * (WIDE - 0.02), { rz: lean }); w.box('timber', 0.22, 0.2, 2 * WIDE + 0.3, x, ROOF - 0.2, 0); }
+    for (const k of [-1, 1]) for (let j = 0; j < 7; j++) w.box('timber', to - from + 0.2, (ROOF - LOW) / 7 - 0.015, 0.05, (from + to) / 2, LOW + j * (ROOF - LOW) / 7, k * (WIDE + 0.12 + 0.01 * chance()));
+    for (let j = 0; j < 9; j++) w.box('timber', to - from + 0.2, 0.05, 2 * WIDE / 9 - 0.012, (from + to) / 2, ROOF, (j - 4) * 2 * WIDE / 9); w.sky = 1; });
+  // the chamber under the hatch, and the stair
+  w.sky = 0.3; for (let i = 0; i < 18; i++) { const t = (i + 0.5) * 2 * Math.PI / 18, R = 1.72, x = R * Math.cos(t), z = R * Math.sin(t); if (x * c + z * s > R * 0.72) continue; w.box('sandstone', 0.24, ROOF - LOW + 0.06, 2 * Math.PI * R / 18 + 0.05, x, LOW, z, { ry: -t }); }
+  w.put('timber', lid());
+  w.cyl('rusted', 0.05, 0.05, -LOW + 0.02, 0, LOW, 0, { seg: 14 }); const first = UNDER.way + 0.5;
+  for (let i = 0; i < TURNS; i++) { const t = first + i * 2 * Math.PI / TURNS * 1.12, y = LOW + (i + 1) * UP, r = 0.4; w.box('rusted', 0.68, 0.035, 0.3, r * Math.cos(t), y - 0.06, r * Math.sin(t), { ry: -t }); w.fine(() => w.tube('rusted', [[0.7 * Math.cos(t), y - 0.03, 0.7 * Math.sin(t)], [0.7 * Math.cos(t), Math.min(y + 0.85, 0), 0.7 * Math.sin(t)]], 0.011, 5)); }
+  w.sky = 1; w.ring('mustard', OPEN + 0.02, 0.028, 0, 0.0, 0, { rx: Math.PI / 2, seg: 56 });
+  // a lamp every few bays, small and warm: one sees the next from each
+  const lamps = [66.5, 50, 34, 18, 3].map((a, i) => { const p = at(a, (i % 2 ? -1 : 1) * (WIDE - 0.2)); w.at(p[0], ROOF - 0.42, p[1], 0, () => { w.cyl('black', 0.05, 0.05, 0.05, 0, 0.13, 0, { seg: 10 }); w.ball('bulb/cream/0.9', 0.062, 0, 0.08, 0); }); return { at: [p[0], ROOF - 0.5, p[1]], power: 1.5, reach: 11, colour: [1, 0.68, 0.36] }; });
+  return { lamps }; }
+// the boards round the hatch that carry the sand: a ring, for the hole in it
+const lid = () => { const n = 40, p = [], up = (r, t, y) => [r * Math.cos(t), y, r * Math.sin(t)], quad = (a, b, d, e) => p.push(...a, ...b, ...d, ...a, ...d, ...e);
+  for (let i = 0; i < n; i++) { const t = i * 2 * Math.PI / n, u = (i + 1) * 2 * Math.PI / n; quad(up(OPEN, t, ROOF), up(1.95, t, ROOF), up(1.95, u, ROOF), up(OPEN, u, ROOF)); quad(up(OPEN, t, -0.01), up(OPEN, t, ROOF), up(OPEN, u, ROOF), up(OPEN, u, -0.01)); }
+  for (let i = 0, n = p.length; i < n; i += 9) p.push(...p.slice(i + 6, i + 9), ...p.slice(i + 3, i + 6), ...p.slice(i, i + 3));   // seen from both sides
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g; };
