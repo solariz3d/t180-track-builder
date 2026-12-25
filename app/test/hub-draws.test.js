@@ -43,6 +43,7 @@ test('dark bays are one mesh, and a bay with any lamp alight shows its own lamps
   slots[1].mats.rim.emissiveIntensity = 0; slots[2].mats.bar.emissiveIntensity = 12; d.tick(); assert.deepEqual([0, 1, 2].map(copy), [true, true, false]); assert.deepEqual(own(2), [true, true, true, true]); assert.ok(slots.every(({ sg }) => sg.children[4].visible === false), 'a fixture that was hidden is shown');
   all.getMatrixAt(1, M); assert.ok(M.elements.every((v, k) => Math.abs(v - slots[1].sg.matrixWorld.elements[k]) < 1e-6)); d.dispose(); assert.ok(!scene.children.includes(all));
   // for the mirror: the dark bars alone, at the very same bays, in no layer until the mirror takes them
+  for (const { sg } of slots) sg.children.slice(0, 4).forEach((o) => { o.visible = true; });   // as bays stand when they are built: the first round left the dark ones' own lamps hidden
   const mirrored = [], e = darkBays({ slots, group: scene, mirrored }), [bars] = mirrored, whole = scene.children.find((o) => o.name === 'bays-dark'); assert.equal(mirrored.length, 1); assert.equal(bars.layers.mask, 0); assert.equal(bars.count, 3);
   assert.equal(bars.instanceMatrix, whole.instanceMatrix); assert.equal(bars.geometry.attributes.position.count * 4, whole.geometry.attributes.position.count); e.dispose(); assert.equal(mirrored.length, 0); assert.ok(!scene.children.includes(bars));
 });
