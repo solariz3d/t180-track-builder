@@ -4,6 +4,7 @@
 //     make(w, ground, place) puts it all down in its own metres (+z the way it faces) and may return { lamps, paved, feet, live }, each as a stop's (areas/stops/index.js).
 //     w is the stops' Works (areas/stops/parts.js: boxes, tubes, plates, letters; fine() only near, afar() only far). ground(x, z): the land there, over place.y.
 //     raise() makes the far version, the near one once somebody comes, their shadow, the lamps' light on the sand, and frees it all. The bushes make way for what put() stood there.
+//     shade: true where the place is so tall that its shadow on the land is seen from beyond its swap
 //     radius: metres round the middle that its one shadow picture covers: keep everything inside it. lamps: 12 at most
 //
 //   put(w, name, x, z, turn, { paint, up, y, seed, tilt, ...own })   ONE copy, on the land and leaning with it (y: a height of your own; up: over it). It joins what else wears the same
@@ -48,32 +49,38 @@ export function wires(w, pts, { high = 7.5, arms = 1, sag = 0.7, down = [], seed
 const AGED = { as: 'painted', rust: 0.3, wear: 0.4, wearCol: [0.24, 0.10, 0.05], streak: 0.35, dust: 0.45, low: [0.35, 0.5], relief: 0.6, rough: 0.12 };
 const MINE = { zinc: { ...AGED, rust: 0.26, metal: 0.45, wear: 0.3, rough: 0, colour: [0.40, 0.40, 0.385] }, rusted: { ...AGED, rust: 0.8, streak: 0.2, colour: [0.20, 0.085, 0.045] },
   cast: { as: 'concrete', tint: [1.0, 0.97, 0.92], stain: 'water', streak: 0.8, low: [1.5, 0.5], dust: 0.3, wear: 0.1, base: -1 } };   // old concrete out of doors; where water has run, a shape says itself (the blue of its colour: areas/ears/shapes.js)
-const FAR = { zinc: 'grey', rusted: 'tin', cast: 'grey' };   // from afar each is the nearest plain paint, so the far version stays one material
+const FAR = { zinc: 'grey', rusted: 'tin' }, SAME = new Set(['cast']);   // from afar each is the nearest plain paint, so the far version stays one material
 const aged = (s) => MINE[s] || (s.startsWith('old ') && PAINT[s.slice(4)] ? { ...AGED, colour: PAINT[s.slice(4)].map((v, i) => v * 0.78 + [0.09, 0.07, 0.05][i]) } : null);
 const wearOf = (s) => aged(s) || (PAINT[s] ? { ...MATT, colour: PAINT[s] } : SHINY[s] ? { ...GLOSS, colour: SHINY[s] } : PLAIN[s] || (() => { throw new Error(`props: nothing is called "${s}"`); })());
 function sortOut(w) { const take = []; for (const [s, l] of [...w.of]) if (aged(s)) { take.push([s, l]); w.of.delete(s); }
-  for (const [s, l] of [...w.away]) if (aged(s)) { const plain = FAR[s] || s.slice(4); w.away.delete(s); w.away.set(plain, [...(w.away.get(plain) || []), ...l]); } return take; }
+  w.same = [...w.away].filter(([s]) => SAME.has(s)); for (const [s, l] of [...w.away]) if (SAME.has(s)) w.away.delete(s); else if (aged(s)) { const plain = FAR[s] || s.slice(4); w.away.delete(s); w.away.set(plain, [...(w.away.get(plain) || []), ...l]); } return take; }
 const asPart = (name, sets) => partOf(name, sets.map(([surface, geometry]) => ({ surface, geometry })));
 function join(l) { let n = 0; for (const g of l) n += g.attributes.position.count; const out = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv', 'color']) { const size = l[0].attributes[k].itemSize, a = new Float32Array(n * size); let at = 0; for (const g of l) { a.set(g.attributes[k].array, at); at += g.attributes[k].array.length; } out.setAttribute(k, new THREE.BufferAttribute(a, size)); } return out; }
 const listed = (kit, S, name, sets, places) => kit.list(listOf({ [name]: { places } }), { [name]: { part: asPart(name, sets), wear: Object.fromEntries(sets.map(([s]) => [s, wearOf(s)])) } }, { shadow: S, name });
 
 // ---- a stretch of road as an area ----
-export async function raise(ctx, place, kit, make, { name = place.name || 'stretch', radius = 80, size = 2048, step = 2.5 } = {}) {
+export async function raise(ctx, place, kit, make, { name = place.name || 'stretch', radius = 80, size = 2048, step = 2.5, shade = false } = {}) {
   const group = new THREE.Group(); if (!kit) return { group, footprints: [], tick: null, dispose() {} };
   const w = new Works({ plain: true }), high = (x, z) => { const q = toWorld(place, x, z); return ctx.land.floorAt(q[0], q[1]) - place.y; }, own = []; w.ground = high;
   const made = (await make(w, high, place)) || {}, { lamps = [], paved = [], feet = [], live = null } = made; await ctx.breathe();
   if (lamps.length > 12) throw new Error(`${name}: ${lamps.length} lamps (12 at most: let the rest only shine)`);
   const world = ([x, y, z]) => { const q = toWorld(place, x, z); return [q[0], place.y + y, q[1]]; }, S = kit.shadow({ center: world([0, 3, 0]), radius, size, lamps: lamps.map(({ at, ...l }) => ({ at: world(at), ...l })) });
-  const mine = sortOut(w), count = (m) => [...m.values()].flat().reduce((s, g) => s + g.attributes.position.count / 3, 0), stats = { tris: Math.round(count(w.of) + mine.reduce((s, [, l]) => s + l.reduce((t, g) => t + g.attributes.position.count / 3, 0), 0)), farTris: Math.round(count(w.away)) };
+  const mine = sortOut(w), count = (m) => [...m.values()].flat().reduce((s, g) => s + g.attributes.position.count / 3, 0), stats = { tris: Math.round(count(w.of) + mine.reduce((s, [, l]) => s + l.reduce((t, g) => t + g.attributes.position.count / 3, 0), 0)), farTris: Math.round(count(w.away) + w.same.reduce((s, [, l]) => s + l.reduce((t, g) => t + g.attributes.position.count / 3, 0), 0)) };
   const pics = await paintings(w, kit, S); own.push(...pics.own); if (w.pictures) group.add(pics.group); await ctx.breathe();   // the painter's walls are the same from near and from afar
-  const away = dress(w, kit, S, { far: true, name }); own.push(...away.own); await ctx.breathe(); let move = null;
+  const away = dress(w, kit, S, { far: true, name }); own.push(...away.own); await ctx.breathe();
+  // what is so large that one would see its paint change wears the same from afar, one draw more (SAME)
+  if (w.same.length) { const sets = w.same.map(([s, l]) => [s, join(l)]); own.push(...sets.map(([, q]) => q)); away.group.add(listed(kit, S, `${name}-far-old`, sets, [{ x: 0, y: 0, z: 0 }])); w.same = null; await ctx.breathe(); } let move = null;
+  // what lies on the land is laid in the world's own metres, whatever way the place is turned
+  const inWorld = () => { const back = new THREE.Group(); back.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(place.x, place.y, place.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawOf(place)), new THREE.Vector3(1, 1, 1)).invert()); return back; }, onLand = (x, z) => ctx.land.at(x, z);
+  // shade: so tall a place that its shadow is seen on the sand from beyond its swap has it there too, more coarsely
+  if (shade) { const back = inWorld(); back.add(S.ground(onLand, kit.light, { step: step * 1.6, lift: 0.12, afar: true })); away.group.add(back); await ctx.breathe(); }
   const near = async () => { S.hold = true; const g = new THREE.Group(), n = dress(w, kit, S, { name });   // on hold till it stands: another place's kit.ready() may come while this one is made
     own.push(...n.own); g.add(n.group); await ctx.breathe();
     if (mine.length) { const sets = []; for (const [s, l] of mine) { sets.push([s, join(l)]); await ctx.breathe(); } own.push(...sets.map(([, q]) => q)); g.add(listed(kit, S, `${name}-old`, sets, [{ x: 0, y: 0, z: 0 }])); await ctx.breathe(); }
     for (const h of w.heaps || []) { const t = new Works(), P = known(h.name); P.make(t, { ...h.own, ...(h.paint ? { paint: h.paint } : {}), seed: 1, r: rnd(1) }); const sets = [...t.of].map(([s, l]) => [s, join(l)]); own.push(...sets.map(([, q]) => q)); g.add(listed(kit, S, `${name}-${h.name}-${h.paint || 'own'}`, sets, h.places)); stats.tris += h.places.length * sets.reduce((s, [, q]) => s + q.attributes.position.count / 3, 0); await ctx.breathe(); }
     if (live) { const l = await live(kit, S); g.add(l.group); own.push(...(l.own || [])); move = l.tick; }
-    const back = new THREE.Group(); back.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(place.x, place.y, place.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawOf(place)), new THREE.Vector3(1, 1, 1)).invert()); g.add(back);
-    const onLand = (x, z) => ctx.land.at(x, z), sheet = { step, skip: paved.map((r) => { const q = toWorld(place, r.x, r.z); return { x: q[0], z: q[1], w: r.w, d: r.d, yaw: Math.PI / 2 - place.heading * Math.PI / 180 }; }) };
+    const back = inWorld(); g.add(back);
+    const sheet = { step, skip: paved.map((r) => { const q = toWorld(place, r.x, r.z); return { x: q[0], z: q[1], w: r.w, d: r.d, yaw: Math.PI / 2 - place.heading * Math.PI / 180 }; }) };
     back.add(S.ground(onLand, kit.light, sheet)); await ctx.breathe(); if (lamps.length) back.add(S.pools(onLand, kit.light, sheet)); g.visible = false; group.add(g); for (const o of S.later || []) S.add(o); S.later = null; S.hold = false; await kit.ready(); return g; };
   return { group, far: away.group, near, footprints: [...feet, ...(w.stood || [])], tick: live ? (dt) => { if (move) move(dt); } : null, dispose() { own.forEach((o) => o.dispose()); }, stats };
 }
