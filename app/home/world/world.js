@@ -56,6 +56,7 @@ import { createSender } from './upload.js';       // a car's big pictures sent t
 import { makeHand } from './sound/hand.js';   // the cars' sound: his hand on the one he stands at
 import { poolSmall } from './cardpool.js';
 import { createLetGo, createPicturesGo } from './letgo.js';
+import { carsAre } from './hub/stand.js';
 import { makeMusic } from './sound/music.js';   // the player's own music, from the hub's speakers
 import './noclip.js';      // F7, the free camera (a dev tool): its keys and flight, over the builder's own free camera (app/camera/cameras.js)
 import { createFarCars } from './farcars.js';   // each car's light copy, worn from far off
@@ -216,7 +217,7 @@ class T180World extends HTMLElement {
     const st0 = home.state, cars = st0.cars.map((c) => ({ ...version(c), active: c.active ? version(c.active) : null })), N = Math.max(1, cars.length);
     const slotOf = (id) => cars.findIndex((x) => x.id === id || (x.active && x.active.id === id));   // -1: not one of the ring's cars
     const variantIn = (i, id) => { const c = cars[i]; return !c ? null : c.active && c.active.id === id ? c.active : c; };
-    W.cars = cars.length;
+    W.cars = cars.length; carsAre(N);   // the builder's hub is built for as many (hub/stand.js)
     const scene = new THREE.Scene();
     this._cleanup.push(() => renderer.dispose());
 

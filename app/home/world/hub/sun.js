@@ -66,7 +66,7 @@ function bakeAO(prints, half) {
 export function createSun(ctx, S) {
   const { scene, renderer, N } = ctx, { edge, openR, ceil, deckY, lower, ring, rr, gate } = S, { lightAt } = self.T180Daylight;
   // the clock: the PC's, or the debug override (?solarClock=<date> at the open, W.solar.clock(date) after it) for the stills
-  let clockOver = null, sunOver = null;
+  let clockOver = null, sunOver = ctx.toSun ? ctx.toSun.clone().normalize() : null;   // ctx.toSun: a sun that stands still, for a world with no clock and no cars (stand.js): its lamp, which lights only them, stays out, for one light more has every shader in the scene built again
   { const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('solarClock') : null;
     if (q) { const d = new Date(q); if (!Number.isFinite(d.getTime())) throw new Error(`solarClock: not a date (${q})`); clockOver = d; } }
   const clockNow = () => clockOver || new Date(), el = (v) => Math.asin(Math.max(-1, Math.min(1, v.y))) * 180 / Math.PI;
@@ -180,7 +180,7 @@ export function createSun(ctx, S) {
     uRing.value = 1 - day; uCars.value = 1 - day * (1 - RING.day); uEnvI.value = scene.environmentIntensity = ENV * (NIGHT_ENV + (1 - NIGHT_ENV) * day); renderer.toneMappingExposure = Math.pow(2, NIGHT_EV * (1 - day));
     if (desert) desert.setSun(new THREE.Vector3(...sky.toSun), key.moon ? key : null, soon); };   // (the second: the moon, once it is the light)
     // everything that throws shadow is in: the floor's map made, the pictures taken. Their pipelines are built off the frame first
-  const start = async () => { aoTex.value = bakeAO(prints, HALF); scene.add(sun, sun.target); applySky();
+  const start = async () => { aoTex.value = bakeAO(prints, HALF); if (!ctx.toSun) scene.add(sun, sun.target); applySky();
     await renderer.rehearseAsync(() => take(new THREE.Vector3(0, 1, 0))); await redraw(); };   // rehearsed whatever the hour, or a hub opened in the dark would build them in a frame at sunrise
   // THE CLOCK KEPT, each frame: every 10 s the light follows the clock (values only); the pictures when it has moved REDRAW, each in a frame of its own after that one
   const keep = () => { if (rest.length) { rest.shift()(); return; } const now = performance.now(); if (now - lastSky < 10000) return; lastSky = now; if (clockOver || sunOver) return; sky = lightNow(); key = keyAt(sky); applySky(true);

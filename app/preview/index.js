@@ -68,6 +68,7 @@ async function openWorld({ root, canvas, preview, doc, gone }) {
     const { openWorldView } = await import(new URL('preview/worldview.js', doc.baseURI).href);
     const view = await openWorldView({ canvas: below, onFail: (e) => drop(e && e.message || e) });
     if (gone() || !up) { view.dispose(); below.remove(); return; }
+    if (view.first && preview.overlook) preview.overlook(view.first.eye, view.first.at);   // with no road yet he stands high over the whole land, and flies down to where he will begin
     if (!view.whole) { preview.setWorld(view); return; }
     preview.setWorld(view, COMING);
     let note = null; try { await view.whole; } catch (e) { if (gone()) return; console.error(e); note = `part of the desert is missing: ${e && e.message || e}`; }

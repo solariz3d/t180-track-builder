@@ -12,20 +12,23 @@
 //                    task that drew it, so the reader keeps what it read for as long as it is handed the same object
 //     land()             the desert's own land (outside/land.js: at, floorAt, tiles), for the height under a click
 //     whole              a promise: every place's far version stands. It rejects with what was left out, or when the view was disposed first
+//     first              { eye, at }: where to look from when there is no road yet
 //     state()            for a look from outside: { settled: nothing is due and nothing is drawn, draws: how often the world was drawn, calls: the draw calls of the last time, areas, stops }
 //     dispose()          everything given back, also while places come in; calling it again does nothing
 //
 // The tiles are the land to the last millimetre, for a road that lies on it; the picture is everything else as well, one depth a pixel. What writes no depth here (steam, glass,
 // wires, light) hides no road.
 import * as THREE from '../vendor/three/build/three.webgpu.js';
-import { texture, screenUV, vec4, float } from '../vendor/three/build/three.tsl.js';
+import { texture, screenUV, vec4 } from '../vendor/three/build/three.tsl.js';
 import { buildDesert, sunTravel, TODS } from '../home/world/outside/desert.js';
+import { openHub } from '../home/world/hub/stand.js';
 import { openWorldDepth } from './worlddepth.js';
 
 const NEAR = 0.5, FAR = 20000;   // m: app/camera/math.js NEAR and FAR (a CommonJS file, so not imported): the two canvases must agree to the pixel
 const SAMPLES = 4;               // a pixel: the desert's leaves and stones are cut by alpha-to-coverage, which needs them (as the hub's own pass has)
 const DEG = 180 / Math.PI;
 const OPENING = { eye: [0, 60, 140], target: [0, 0, 0], up: [0, 1, 0], fov: 1 };   // where the shaders are compiled from: never seen
+const FIRST = { eye: [-2300, 1500, 3900], at: [150, 0, 300] };   // m: high over the desert, the hub in the middle and the plants, the farms and the canyon round it
 const HAND = 500, AGAIN = 500, LAST = 2000;   // ms: how long after a hand's last move he counts as drawing; between two draws for places that come in; for shadows still being made
 const TILE = /^desert-land-.+-\d+$/;   // landdraw.js names a tile so, with its detail last; the group's other child is the far plain
 
@@ -57,22 +60,24 @@ export async function openWorldView({ canvas, onFail } = {}) {
   //   busy                a hand on the mouse or the keys: the loader keeps to its short pieces, though the camera stands still
   //   inPass              a compile's pipelines are made for the picture they will be drawn into. One at a time, since three keeps one compile's state in one field; a frame drawn
   //                       meanwhile sets its own picture and puts this one back (away)
-  let landShown = null, handAt = -Infinity, down = false, turn = Promise.resolve(), waiting = 0;
+  //   rush                nobody needs even frames yet: until every place stands, and while he neither presses nor flies, the loader works flat out (desert.js FLAT OUT)
+  let landShown = null, handAt = -Infinity, actAt = -Infinity, stands = false, down = false, turn = Promise.resolve(), waiting = 0;
   drawnBy.steps = true; drawnBy.drawnWhole = new Promise((r) => { landShown = r; });
+  drawnBy.rush = () => !stands && !down && performance.now() - actAt > HAND;
   drawnBy.busy = () => down || performance.now() - handAt < HAND;
   drawnBy.inPass = (fn) => { waiting++; const run = turn.then(async () => { if (closed) { waiting--; return undefined; } const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); try { return await fn(); } finally { renderer.setRenderTarget(was); waiting--; } }); turn = run.catch(() => null); return run; };
-  const hand = (e) => { handAt = performance.now(); if (e.type === 'pointerdown') down = true; else if (e.type === 'pointerup' || e.type === 'pointercancel' || e.type === 'blur') down = false; };
+  const hand = (e) => { handAt = performance.now(); if (e.type === 'keydown' || e.type === 'wheel') actAt = handAt; if (e.type === 'pointerdown') down = true; else if (e.type === 'pointerup' || e.type === 'pointercancel' || e.type === 'blur') down = false; };
   const HANDS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'keydown', 'blur'], win = canvas.ownerDocument.defaultView;
   for (const t of HANDS) win.addEventListener(t, hand, { capture: true, passive: true });
 
-  let depth = null, picture = null, desert = null, closed = false, opened = false, width = 0, height = 0, tiles = [], shown = [], lose = null;
+  let depth = null, picture = null, desert = null, hub = null, hubStands = null, closed = false, opened = false, width = 0, height = 0, tiles = [], shown = [], lose = null;
   const lost = new Promise((_, reject) => { lose = reject; }); lost.catch(() => {});   // (heard by the race below; nobody else need)
 
   const dispose = () => {
     if (closed) return; closed = true;
     for (const t of HANDS) win.removeEventListener(t, hand, { capture: true });
     const free = (steps) => { for (const f of steps) { try { f(); } catch (e) { console.error(`the world under the road did not close cleanly: ${e && e.message || e}`); } } };
-    free([() => { if (depth) depth.dispose(); }, () => { if (desert) desert.dispose(); }, () => toCanvas.dispose()]);
+    free([() => { if (depth) depth.dispose(); }, () => { if (desert) desert.dispose(); }, () => { if (hub) hub.dispose(); }, () => toCanvas.dispose()]);
     // a compile under way still writes pipelines for `target`: that and the renderer go once it is through, and none begins any more (inPass)
     const last = () => { free([() => target.dispose()]); return renderer.dispose(); };
     (waiting ? turn.then(last) : last()).catch((e) => console.error(`the world's renderer did not close cleanly: ${e && e.message || e}`));   // the device goes with it
@@ -123,7 +128,7 @@ export async function openWorldView({ canvas, onFail } = {}) {
   const settled = () => performance.now() - inAt > LAST;
   const rest = (t) => {   // a frame in which the camera stands
     if (settled()) return !down && paintedAt < inAt + LAST;   // once more for what came in last, whenever the hand lets go
-    if (!asked && t - movedAt > 200) { const n = asked = ++calls; desert.areas.settled().then(() => { if (asked === n) inAt = performance.now(); }, (e) => { console.error(e); if (asked === n) inAt = performance.now(); }); }
+    if (!asked && t - movedAt > 200) { const n = asked = ++calls; Promise.all([desert.areas.settled(), hubStands]).then(() => { if (asked === n) inAt = performance.now(); }, (e) => { console.error(e); if (asked === n) inAt = performance.now(); }); }
     beat();
     return !down && t - paintedAt > AGAIN; };
   let calls = 0;
@@ -136,7 +141,8 @@ export async function openWorldView({ canvas, onFail } = {}) {
     renderer.setPixelRatio(1); size(Math.max(1, canvas.width), Math.max(1, canvas.height));
 
     // a day's sun, the sky table's noon. buildDesert sets it itself, shadows and all, so setSun is not called again
-    const made = await buildDesert({ scene, toSun: sunTravel(TODS.noon.el).negate(), world: drawnBy, hubSun: () => float(1) });   // the hub's own building does not stand here, so nothing throws its shadow
+    const toSun = sunTravel(TODS.noon.el).negate(); hub = openHub({ renderer, scene, toSun });
+    const made = await buildDesert({ scene, toSun, world: drawnBy, ...hub.ground });
     if (closed) { made.dispose(); return; }   // the device died while the files came
     desert = made;
     const ground = desert.group.getObjectByName('desert-land');
@@ -154,15 +160,19 @@ export async function openWorldView({ canvas, onFail } = {}) {
   };
 
   try { await Promise.race([open(), lost]); } catch (e) { dispose(); throw e; }
-  opened = true; renderer.compileYieldInterval = 1.5;   // ms of a frame a compile works from here on, as in the hub once it is shown
+  opened = true; Object.defineProperty(renderer, 'compileYieldInterval', { configurable: true, get: () => (drawnBy.rush() ? 24 : 1.5) });   // ms a compile works before it lets a frame through: from here on 1.5, as in the hub once it is shown, but for the time nobody needs the frames
 
   // every place's far version stands. (The loader starts at the first frame drawn; a place that fails is left out and named, and the others come in)
-  const whole = (async () => { await drawnBy.drawnWhole; await desert.areas.come(); if (closed) throw new Error('the world was taken away');
-    const out = [desert.areas.info(), desert.areas.stops()].flatMap((l) => (l ? Object.entries(l.failed) : [['the places', 'their loader did not start']])); if (out.length) throw new Error(`left out of the world: ${out.map(([n, why]) => `${n} (${why})`).join(', ')}`); })();
+  // The hub's own building comes first, for it stands in the middle of the map; it is made beside the places
+  const build = async () => { await drawnBy.drawnWhole; if (!closed) await hub.build({ breathe: desert.breathe, compile: desert.compile }); };
+  hubStands = build().then(() => null, (e) => { if (!closed) console.error(`the hub's building is left out: ${e && e.stack || e}`); return String(e && e.message || e); });
+  const whole = (async () => { await drawnBy.drawnWhole; await desert.areas.come(); const noHub = await hubStands; stands = true; if (closed) throw new Error('the world was taken away');
+    const out = [{ failed: noHub ? { 'the hub': noHub } : {} }, desert.areas.info(), desert.areas.stops()].flatMap((l) => (l ? Object.entries(l.failed) : [['the places', 'their loader did not start']])); if (out.length) throw new Error(`left out of the world: ${out.map(([n, why]) => `${n} (${why})`).join(', ')}`); })();
   whole.catch(() => {});   // (told to whoever asks; the console has each by name already)
 
   return {
     whole,
+    first: FIRST,
     draw(pose, w, h) {
       if (closed) throw new Error('worldview: drawn after it was disposed');
       if (!(Number.isInteger(w) && Number.isInteger(h) && w > 0 && h > 0)) throw new Error(`worldview: a canvas of ${w} x ${h} cannot be drawn`);
