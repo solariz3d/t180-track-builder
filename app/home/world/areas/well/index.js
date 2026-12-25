@@ -7,7 +7,7 @@ import { ribbons } from './ribbons.js';
 const { Fn, attribute, float, vec3, vec4, positionLocal, positionWorld, length, max, mix, smoothstep, varying } = TSL;
 
 // the roads, in the large land's metres under the small one's own scale. From far off none is thinner than about a dot; by night they shine a little by themselves
-function roadsOf(ctx, s) { const list = s.roads().filter((o) => o.isMesh && o.geometry.attributes.aRoad).map((o) => ({ position: o.geometry.attributes.position.array, road: o.geometry.attributes.aRoad.array, at: o.position.toArray() })), { mid, side, index } = ribbons(list), g = new THREE.BufferGeometry();
+function roadsOf(ctx, s) { const list = s.roads().map(({ mesh: o, paved }) => ({ paved, position: o.geometry.attributes.position.array, road: o.geometry.attributes.aRoad.array, at: o.position.toArray() })), { mid, side, index } = ribbons(list), g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(mid, 3)); g.setAttribute('aSide', new THREE.BufferAttribute(side, 4)); g.setIndex(new THREE.BufferAttribute(index, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), IN * SCALE);
   const { lit, fog, U } = ctx.light, m = new THREE.MeshBasicNodeMaterial(); m.setupEnvironment = () => null; m.side = THREE.DoubleSide; m.transparent = true; m.depthWrite = false;
   const a = attribute('aSide', 'vec4'), away = length(positionLocal.sub(s.eye)), half = max(a.z, away.mul(0.0009)); m.positionNode = positionLocal.add(vec3(a.x.mul(half), away.mul(0.0016).add(0.3), a.y.mul(half)));
