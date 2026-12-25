@@ -1,10 +1,12 @@
 // app/home/world/sound/engine.js: A CAR THAT STARTS, IDLES, REVS AND STOPS, from the layers its own sound bank holds (recipe.js, voice.js). No file is read here.
 //
-//   makeEngine(ctx, voice, { buffers, level, random })  -> { out, start(), press(down), rev(amount, hold), off(), pump(until), run(), state(), done(), dispose() }
+//   makeEngine(ctx, voice, { buffers, level, random, thunder })  -> { out, start(), press(down), rev(amount, hold), off(), pump(until), run(), state(), done(), dispose() }
 //     voice     voice.js: { layers, spool, range, plan, pops: { catch, cough, light }, ticks }; buffers: await buffersOf(ctx, voice.pcm)
 //     press     the foot: held down it goes further down, so longer is more; let go it lifts. rev: a foot of a set depth for so many s
 //     out       the node to hand to the room (sources.js); done: it is off, its turbine has run down and the last tick is over
 //     heard     { rpm, state, top, kind } at the moment that reaches the ear, not the one being written; null before the first. heardAt(marks, t): the same from [[t, rpm, state]]
+//     thunder   null, or what thunder.js asks: { band: [AudioParam], kept a little over its rate of firing; deep: a node its knocks go to as well, slowed, `thump` as loud; swing: how much
+//               quieter it idles than it revs }
 //   revs(range, random, plan)   the engine as sums, no sound: { step(dt), start(), press(), rev(), off(), rpm, throttle, spin, state, ... }
 //     plan      start.js planOf: { kind, prime: s the pump runs alone; flare, hold: the foot as it catches, and for how long; and what its kind of start needs;
 //               spin: { light, rise, rest }: the turbine's revs as the engine catches, s it takes to climb, and where it stands afterwards; lift: start.js }
@@ -78,28 +80,31 @@ export function heardAt(marks, t) {
 export async function buffersOf(ctx, pcm, rest = () => new Promise((r) => setTimeout(r, 0))) {
   const out = new Map(); let n = 0; for (const p of pcm) { const b = ctx.createBuffer(1, p.data.length, p.freq); b.copyToChannel(p.data, 0); out.set(p.index, b); n += p.data.length; if (n > 5e5) { n = 0; await rest(); } } return out;
 }
-export function makeEngine(ctx, { layers, spool = [], range, plan = PLAIN, pops = {}, ticks = [] }, { buffers, level = 0.24, spun = 0.45, random = Math.random }) {
+export function makeEngine(ctx, { layers, spool = [], range, plan = PLAIN, pops = {}, ticks = [] }, { buffers, level = 0.24, spun = 0.45, random = Math.random, thunder = null }) {
   if (!layers || !layers.length) throw new Error('engine: no layers to play');
   const node = (v) => { const g = ctx.createGain(); g.gain.value = v; return g; }, out = node(1), body = node(0), under = node(1), sums = revs(range, random, plan), voices = [], loose = new Set(); body.connect(out); under.connect(out);
   const bufferOf = (i) => { const b = buffers.get(i); if (!b) throw new Error(`engine: sample ${i} did not come`); return b; };
   const loop = (L, into, own) => { const src = ctx.createBufferSource(), g = node(0); src.buffer = bufferOf(L.sample); src.loop = true; src.connect(g); g.connect(into); src.start(0, random() * src.buffer.duration); voices.push({ L, src, g, own }); };
   for (const L of layers) loop(L, body, true); for (const L of spool) loop(L, under, false);
-  const shot = (i, t, gain, rate = 1, soft = 0.0015) => { const s = ctx.createBufferSource(), g = node(0); s.buffer = bufferOf(i); s.playbackRate.value = rate; const d = s.buffer.duration / rate, e = Math.min(soft, d / 2), f = Math.min(0.03, d / 4); s.connect(g); g.connect(out);
+  const shot = (i, t, gain, rate = 1, soft = 0.0015, into = out) => { const s = ctx.createBufferSource(), g = node(0); s.buffer = bufferOf(i); s.playbackRate.value = rate; const d = s.buffer.duration / rate, e = Math.min(soft, d / 2), f = Math.min(0.03, d / 4); s.connect(g); g.connect(into);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + e); g.gain.setValueAtTime(gain, t + d - f); g.gain.linearRampToValueAtTime(0, t + d); s.start(t); s.stop(t + d + 0.01); loose.add(s); s.onended = () => { loose.delete(s); g.disconnect(); }; };
-  let cursor = null, timer = null, asked = [], trace = null, was = 'still', cooling = null, lift = 1; const marks = [];
+  let cursor = null, timer = null, asked = [], trace = null, was = 'still', cooling = null, lift = 1, room = thunder ? 1 - thunder.swing : 1, burst = 0; const marks = [];
+  const bandAt = () => clamp(sums.rpm / 60 * (plan.beats || (plan.kind === 'turbine' ? 2 : 4)) * 1.3, 60, 240);
   const tick = (t) => { if (!cooling || t < cooling.at) return; shot(ticks[Math.floor(random() * ticks.length)], t, level * 0.5 * cooling.loud * (0.5 + 0.5 * random()), 0.94 + 0.12 * random()); cooling.gap *= 1.2; cooling.loud *= 0.93; cooling.at = t + cooling.gap * (0.6 + 0.8 * random()); if (--cooling.left <= 0) cooling = null; };
   // the curves from where they end now to `until`, a point every STEP; what was asked since is taken at the first of them
   const pump = (until) => {
     while (marks.length > 2 && marks[1][0] < ctx.currentTime - KEPT) marks.shift();
-    if (cursor === null || cursor < ctx.currentTime) { cursor = ctx.currentTime + 0.005; for (const v of voices) { v.g.gain.setValueAtTime(v.last ? v.last.gain : 0, cursor); v.src.playbackRate.setValueAtTime(v.last ? v.last.rate : 1, cursor); } body.gain.setValueAtTime(body.last || 0, cursor); }
+    if (cursor === null || cursor < ctx.currentTime) { cursor = ctx.currentTime + 0.005; for (const v of voices) { v.g.gain.setValueAtTime(v.last ? v.last.gain : 0, cursor); v.src.playbackRate.setValueAtTime(v.last ? v.last.rate : 1, cursor); } body.gain.setValueAtTime(body.last || 0, cursor); if (thunder) for (const p of thunder.band) p.setValueAtTime(bandAt(), cursor); }
     while (cursor < until) { const dt = sums.state === 'cranking' ? FINE : STEP; cursor += dt;
       while (asked.length && (asked[0].at === null || asked[0].at <= cursor)) asked.shift().what(cursor);
       sums.step(dt); const s = sums.state, hit = sums.knock, foot = sums.throttle, heard = Math.max(sums.rpm, range.idle * 0.9), at = { rpms: heard, rpm: heard, throttle: foot, boost: foot, speed: 0, drivetrain_speed: 0, inflation: 1, suspension_damage: 0, air_pressure: 0, 'Event Cone Angle': 90 };   // (heard from the side: which way it points is the room's to say, and from behind the bank's own hiss covers the idle)
-      if (hit) { const own = pops[hit.of] && pops[hit.of].length ? pops[hit.of] : pops.catch || []; if (own.length) shot(own[hit.n % own.length], cursor, level * 2 * hit.loud, hit.rate, hit.soft); }   // the car's own short sounds, one after another
+      if (hit) { const own = pops[hit.of] && pops[hit.of].length ? pops[hit.of] : pops.catch || []; if (own.length) shot(own[hit.n % own.length], cursor, level * 2 * hit.loud, hit.rate, hit.soft); if (own.length && thunder) { shot(own[hit.n % own.length], cursor, level * 2 * hit.loud * thunder.thump, hit.rate * 0.5, hit.soft, thunder.deep); if (hit.of !== 'cough') burst = 1; } }   // the car's own short sounds, one after another
       if (s === 'still' && was === 'stopping' && ticks.length) cooling = { at: cursor + 0.7, gap: 0.22, loud: 1, left: Math.round(clamp(4 + sums.warm / 2, 4, 15)) }; if (s !== 'still') cooling = null; tick(cursor); was = s;
       lift += ((s === 'cranking' && plan.spin.lift ? clamp((plan.spin.rest / Math.max(1, sums.spin)) ** 1.7, 1, plan.spin.lift) : 1) - lift) * (1 - Math.exp(-dt / 0.1));
+      // the idle is held down so that the catch and a full rev have somewhere to go: up at once, and slowly back
+      if (thunder) { burst *= Math.exp(-dt / 0.9); const up = s === 'cranking' ? Math.max(0.6, burst) : Math.max(foot, burst, clamp((sums.rpm - range.idle * 1.1) / (range.top - range.idle), 0, 1)), goal = 1 - thunder.swing * (1 - up); room += (goal - room) * (1 - Math.exp(-dt / (goal > room ? 0.04 : 0.3))); for (const p of thunder.band) p.linearRampToValueAtTime(bandAt(), cursor); }
       const spin = { rpm: sums.spin, throttle: foot, afterburner: 0, damage: 0, 'Event Cone Angle': 90 };
-      for (const v of voices) { const a = v.own ? layerAt(v.L, at, sums.rpm) : sums.spin > 0 ? layerAt(v.L, spin) : { gain: 0, rate: v.last ? v.last.rate : 1 }; a.gain *= v.own ? level : level * spun * lift * clamp(sums.spin / 250, 0, 1); const still = v.last && a.gain < 1e-6 && v.last.gain < 1e-6; if (still && !v.moving) { v.last = a; v.slept = true; continue; }
+      for (const v of voices) { const a = v.own ? layerAt(v.L, at, sums.rpm) : sums.spin > 0 ? layerAt(v.L, spin) : { gain: 0, rate: v.last ? v.last.rate : 1 }; a.gain *= v.own ? level * room : level * room * spun * lift * clamp(sums.spin / 250, 0, 1); const still = v.last && a.gain < 1e-6 && v.last.gain < 1e-6; if (still && !v.moving) { v.last = a; v.slept = true; continue; }
         if (v.slept) { v.slept = false; v.g.gain.setValueAtTime(0, cursor - dt); v.src.playbackRate.setValueAtTime(a.rate, cursor - dt); }   // it was silent and left alone: its curves begin again here
         v.g.gain.linearRampToValueAtTime(a.gain, cursor); v.src.playbackRate.linearRampToValueAtTime(a.rate, cursor); v.moving = !v.last || Math.abs(a.gain - v.last.gain) > 1e-6; v.last = a; }
       // turned over it is heard in its squeezes, and at the end it dies away under its own weight
