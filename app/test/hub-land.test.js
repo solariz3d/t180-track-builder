@@ -1,4 +1,4 @@
-// hub-land.test.js: node --test app/test/hub-land.test.js. The baked land round the hub (app/home/world/outside/land.js reads land_1.bin to land_3.bin, which
+// hub-land.test.js: node --test app/test/hub-land.test.js. The baked land round the hub (app/home/world/outside/land.js reads the land_*.bin files, which
 // tools/hub-land.cjs makes): its heights where the hub stands, on the open ground, along the track and at the walls. How it looks is seen in stills.
 'use strict';
 const test = require('node:test');
@@ -41,8 +41,16 @@ test('the walls stand seven to ten degrees over the horizon more than half the w
   assert.ok(gaps >= 4 && gaps <= 10, `${gaps} gaps`);
 });
 
+// the bearings with nothing over 2 degrees behind them, as far out as the land goes: the wall that shuts it in the south stands past OUT_R
+const edgeAt = (deg) => (L.HALF - 1) / Math.max(Math.abs(Math.cos(deg * RAD)), Math.abs(Math.sin(deg * RAD)));
+const openAt = (height) => { const out = []; for (let a = 0; a < 360; a++) { if (Math.abs(a - FAR_CITY.bearing) <= 4) continue; let up = false; for (let r = L.CLEAR_R; r < edgeAt(a) && !up; r += 10) up = Math.atan2(height(a, r) - 2, r) / RAD > 2; if (!up) out.push(a); } return out; };
+
 test('every gap shows land standing behind it, but for the notch left for the far city', () => {
-  for (let a = 0; a < 360; a++) if (Math.abs(a - FAR_CITY.bearing) > 4) assert.ok(rise(a) > 2, `${rise(a).toFixed(1)} degrees at ${a}`);
+  assert.deepEqual(openAt(at), []);
+});
+
+test('a gap cut through every wall to the land\'s edge is found where it is', () => {
+  assert.deepEqual(openAt((a, r) => (a >= 224 && a <= 226 ? 0 : at(a, r))), [224, 225, 226]);
 });
 
 test('seen from the hub the tops of the rock do not end in one line', () => {
@@ -153,7 +161,7 @@ test('an idle shot chooses its walls by its lens, a few a frame while it is dark
   Ch.freeEye(camera); d.look(eye); assert.equal(shown(), hub, 'as it was once the shot is left'); d.dispose();
 });
 
-// ---- the files themselves: pressed on disk and cut in three, opened by outside/landfile.js ----
+// ---- the files themselves: pressed on disk and cut in parts, opened by outside/landfile.js ----
 const zlib = require('node:zlib'), { openLand } = require('../home/world/outside/landfile.js'), halves = FILES.map((f) => fs.readFileSync(f)), pressed = Buffer.concat(halves), sameBytes = (a, b) => Buffer.from(a).equals(Buffer.from(b));
 const SPOILED = /cut short or spoiled/;
 
@@ -166,9 +174,11 @@ test('the page opens the files to the very bytes that were pressed', async () =>
 });
 
 test('files that are not the parts of one bake are refused', async () => {
-  const [one, two, three] = halves, other = Buffer.from(two); other[other.length >> 1] ^= 0x10; assert.equal(halves.length, 3);
-  for (const [why, list] of [['the last missing', [one, two]], ['the second missing', [one, three]], ['the last empty', [one, two, Buffer.alloc(0)]], ['the first twice', [one, one, three]], ['the second of another bake', [one, other, three]], ['the last two the wrong way round', [one, three, two]]]) await assert.rejects(openLand(list.map((b) => new Response(b))), SPOILED, why);
-  await assert.rejects(async () => L.parseLand(await openLand([two, one, three].map((b) => new Response(b)))), /not a land file|cut short or spoiled/, 'the first two the wrong way round');
+  // another bake: the same land with a height in every few hundred a centimetre off, pressed and cut at the same places
+  const moved = Buffer.from(buf.slice(0)); for (let i = 50000; i < moved.length - 400000; i += 1000) moved[i] ^= 1; const bake = zlib.gzipSync(moved), cut2 = halves[0].length, other = bake.subarray(cut2, cut2 + halves[1].length);
+  const [one, two, ...rest] = halves, last = rest.at(-1), mid = rest.slice(0, -1); assert.ok(rest.length && !other.equals(two));
+  for (const [why, list] of [['the last missing', halves.slice(0, -1)], ['the second missing', [one, ...rest]], ['the last empty', [...halves.slice(0, -1), Buffer.alloc(0)]], ['the first twice', [one, one, ...rest]], ['the second of another bake', [one, other, ...rest]], ['the last put second', [one, last, two, ...mid]]]) await assert.rejects(openLand(list.map((b) => new Response(b))), SPOILED, why);
+  await assert.rejects(async () => L.parseLand(await openLand([two, one, ...rest].map((b) => new Response(b)))), /not a land file|cut short or spoiled/, 'the first two the wrong way round');
 });
 
 test('the whole of it in one file opens to the very bytes that were pressed', async () => {

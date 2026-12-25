@@ -6,7 +6,7 @@
 // NEAR AND FAR. What stands here hangs in `near`, or in `gate` when it stands by the fence, and far.js makes a joined version of each out of the same places; tick shows one of the
 // two. What shines, the windows and the water stay in `group`, for every distance.
 import { BLOCK, LAMPS, GATE, GATE_LAMPS, FENCE, fence, headOf } from './layout.js';
-import { geo, partOf } from '../../kit/place.js';
+import { geo, partOf, listOf } from '../../kit/index.js';
 import { freeze, thaw } from '../../still.js';
 import { makeFar, farther, toBlock, toGate, SWITCH } from './far.js';
 import { pace } from '../aqueduct/mesh.js';
@@ -16,10 +16,12 @@ export async function makeBlock({ ctx, kit, shadow, pane, wp, tuft, bushes }) {
   const [tank, hall, cooling, steam, yard, smalls, fans] = await Promise.all([...['tank', 'hall', 'cooling', 'steam', 'yard', 'smalls'].map((n) => kit.load(`solartower/${n}.glb`)), fetch(new URL('../../assets/solartower/cooling.json', import.meta.url)).then((r) => { if (!r.ok) throw new Error(`cooling.json answered ${r.status}`); return r.json(); })]);
   const pale = { painted: { tint: [1.5, 1.5, 1.46], rust: 0, metal: 0.2, streak: 0.55 }, concrete: { tint: [1.45, 1.46, 1.48], rust: 0 }, steel: { as: 'painted', tint: [0.62, 0.55, 0.46], rust: 0.22, metal: 0.3 } };
   const hot = { ...pale, painted: { ...pale.painted, tint: [1.42, 1.3, 1.12], rust: 0 } };
-  const at = (b) => ({ at: [b.x, 0, b.z], yaw: b.yaw, shadow }), put = (set, name, b, wear = pale, farAt = 420) => { if (!set[name]) throw new Error(`the power block has no ${name}`); const o = kit.one(set[name], { ...at(b), far: set[`${name}_far`] || null, farAt, wear }); near.add(o); stand('block', wear === hot ? `${name} hot` : name, set, [{ x: b.x, z: b.z, yaw: b.yaw }], wear === hot); return o; };
+  const at = (b) => ({ at: [b.x, 0, b.z], yaw: b.yaw, shadow }), put = (set, name, b, wear = pale, farAt = 420) => { if (!set[name]) throw new Error(`the power block has no ${name}`); stand('block', wear === hot ? `${name} hot` : name, set, [{ x: b.x, z: b.z, yaw: b.yaw }], { farAt, wear }); };
   // what stands here, told to far.js: a name may come twice (the second salt tank is the hot one)
-  function stand(where, name, set, places, isHot = false) { const n = name.split(' ')[0]; if (stood[where][name]) throw new Error(`the power block has two of ${name}`); stood[where][name] = { far: set[`${n}_far`] || null, places, hot: isHot }; }
-  const many = (set, name, places, wear = pale, farAt = 160) => { if (!set[name]) throw new Error(`the power block has no ${name}`); const o = kit.many(set[name], places, { far: set[`${name}_far`] || null, farAt, shadow, wear }); near.add(o); stand('block', name, set, places); return o; };
+  function stand(where, name, set, places, { farAt, wear }) { const n = name.split(' ')[0]; if (stood[where][name]) throw new Error(`the power block has two of ${name}`); stood[where][name] = { part: set[n], far: set[`${n}_far`] || null, places, hot: wear === hot, at: farAt, wear }; }
+  // drawn: each piece as it is up to its own distance, and past it its plain shape, all of those joined, one draw a surface
+  const standing = (where, shade) => kit.joinSoon(pace(ctx.breathe, 2), listOf(Object.fromEntries(Object.entries(stood[where]).map(([n, s]) => [n, s.places]))), Object.fromEntries(Object.entries(stood[where]).map(([n, { part, far, at, wear }]) => [n, { part, far, at: far ? at : 0, wear }])), { name: `solartower-${where}-near`, shadow: shade });
+  const many = (set, name, places, wear = pale, farAt = 160) => { if (!set[name]) throw new Error(`the power block has no ${name}`); stand('block', name, set, places, { farAt, wear }); };
   const from = (b, x, z, y = 0, yaw = 0, scale = 1) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw); return { x: b.x + x * c + z * s, y, z: b.z - x * s + z * c, yaw: b.yaw + yaw, scale }; };   // a spot in a piece's own frame
   put(tank, 'salt_tank', BLOCK.hot, hot); put(tank, 'salt_tank', BLOCK.cold); put(steam, 'steam_train', BLOCK.steam); put(hall, 'turbine_hall', BLOCK.hall); put(cooling, 'cooling_bank', BLOCK.cooling);
   await ctx.breathe();
@@ -51,8 +53,9 @@ export async function makeBlock({ ctx, kit, shadow, pane, wp, tuft, bushes }) {
 
   // the way in: the fence, open where the road goes through, a sign and a lamp to either side. It is far from the tower, so it has a shadow and lamps of its own
   const lampAt = GATE_LAMPS.map((l) => ({ at: wp(...headOf(l)), colour: [1, 0.72, 0.42], power: 7, reach: 34 })), S = kit.shadow({ center: wp(0, 2, FENCE), radius: 44, size: 1024, lamps: lampAt });
-  const there = (name, places, wear, farAt) => { gate.add(kit.many(smalls[name], places, { far: smalls[`${name}_far`] || null, farAt, shadow: S, wear })); stand('gate', name, smalls, places); }, board = { x: GATE.half + 1.5, z: FENCE + 3 };
+  const there = (name, places, wear, farAt) => { stand('gate', name, smalls, places, { farAt, wear }); }, board = { x: GATE.half + 1.5, z: FENCE + 3 };
   there('fence_bay', fence(), pale, 200); there('sign_blank', [{ ...board, yaw: 0 }], pale, 160); there('yard_lamp', GATE_LAMPS, pale, 160); there('bollard', [-1, 1].flatMap((s) => [0, 1, 2].map((k) => ({ x: s * (GATE.half - 0.6), z: FENCE + 1.5 - k * 1.5 }))), car(2.2, 1.5, 0.25), 160);
+  near.add(await standing('block', shadow)); gate.add(await standing('gate', S));
   // dry weed the wind has rolled against the wire, in heaps, most of it on the outside
   { const rnd = (i, k) => Math.abs(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1, heaps = fence().filter((_, i) => rnd(i, 3) < 0.34).flatMap((b, i) => Array.from({ length: 4 + Math.floor(rnd(i, 5) * 9) }, (_, k) => { const s = (rnd(i, k + 11) - 0.5) * 3.4, o = 0.2 + rnd(i, k + 23) * 0.55, size = 0.45 + rnd(i, k + 31) * 0.75; return { x: b.x + Math.cos(b.yaw) * s + Math.sin(b.yaw) * o, y: -0.03, z: b.z - Math.sin(b.yaw) * s + Math.cos(b.yaw) * o, yaw: rnd(i, k) * 6.3, scale: size }; }));
     gate.add(kit.many(tuft, heaps, { thin: true, shadow: S, wear: { painted: { tint: [1.35, 1.02, 0.62], rust: 0, wear: 0, dust: 0.1, streak: 0, low: [0, 0], twoSided: true } } })); }
