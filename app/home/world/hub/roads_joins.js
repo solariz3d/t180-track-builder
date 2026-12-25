@@ -12,6 +12,11 @@ import { TOWN_MOUTHS } from '../outside/town_line.js';
 import { GOOSE_MOUTHS } from '../outside/gooseneck_line.js';
 import { GATE_MOUTHS } from '../outside/gates_line.js';
 import { GATE_MOUTH as DRIFT_MOUTH } from '../outside/drift_line.js';
+import { FACE_MOUTHS } from '../outside/down_line.js';
+import { MOUTHS as PLANT } from '../outside/plantgap_line.js';
+import { MOUTHS as SOLAR } from '../outside/solarback_line.js';
+import { MOUTHS as SHELF } from '../outside/shelf_line.js';
+import { MOUTHS as SOUTH } from '../outside/southgap_line.js';
 export { openRoads } from './roads_surface.js';
 
 const own = (name, pts) => pts.map(([x, z]) => toWorld(A[name], x, z));
@@ -22,7 +27,10 @@ export const JOINS = [
 ];
 
 export const MOUTHS = [{ road: 'the west valley', r: 12 }, { road: 'to the west climb', r: 12 }, { road: 'to the east climb', r: 12 }, { road: 'the tower way', r: 14 }, { road: 'the mountain road', r: 12 }, { road: 'lookout, the way back', r: 8 }, { road: 'over the river', r: 8 }, ...TOWN_MOUTHS, ...GOOSE_MOUTHS, { road: 'the hidden canyon', r: 12 }, { road: 'canyon, first loop', r: 7 }, { road: 'canyon, second loop', r: 7 }, { road: 'the south loop', r: 14 }, ...GATE_MOUTHS, DRIFT_MOUTH,
-  { road: 'the north-east road', r: 12 }, { road: 'to the north rim', r: 12 }, { road: 'the spur road', r: 8 }, { road: 'the north descent', r: 8 }];
+  { road: 'the north-east road', r: 12 }, { road: 'to the north rim', r: 12 }, { road: 'the spur road', r: 8 }, { road: 'the north descent', r: 8 },
+  { road: 'the west rim', r: 12 },
+  { road: 'the high canyon', r: 12 }, { road: 'to the spur road', r: 12 }, { road: 'the north-east arm', r: 12 }, { road: 'into the north canyon', r: 8 },
+  ...PLANT, ...SOLAR, ...SHELF, ...SOUTH, ...FACE_MOUTHS];
 const OVER = 1, MEET = 0.6, INNER = 2.05, PAD = 0.5, TURN = 7 * Math.PI / 180;   // m: how far a mouth lies over the other road's tar, to cover its edge line; and each corner over the road's middle, or two of them leave a wedge open where the road bends at once; in from the edge no wheel's track begins nearer than this; one row of points to so much of the corner
 
 // the nearest place on a line of { s, x, z }: metres along, metres across (+ to the side (-tz, tx)), metres off, the way it runs. Only the pieces near `by` are asked

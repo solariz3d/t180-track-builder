@@ -124,3 +124,17 @@ test('the old track begins at the round place, so no two roads lie on the same g
   const t = road(N.ROADS, 'gate track').p, near = dist(t[0], N.DRIVE.round.at); assert.ok(near > 10 && near < 32, `${near.toFixed(0)} m from its middle`);
   assert.ok(Math.min(...t.slice(3).map((q) => dist(q, N.DRIVE.round.at))) > N.DRIVE.round.r);
 });
+
+// where one road leaves another along its side, their tars lie on one another for some way: there they have one height, or one of them hangs in the air over the other. A joint on a slope is let off
+// (the nearest point of a climbing road is a little further on), and so is a bridge
+const HANGS = 0.8;   // m
+function hanging(rows) {
+  const S = 40, at = (v) => Math.floor(v / S), by = new Map(), bad = [], high = rows.filter((r) => r.y); for (const r of high) r.p.forEach(([x, z], i) => { const k = `${at(x)},${at(z)}`; if (!by.has(k)) by.set(k, []); by.get(k).push([r, i]); });
+  for (const r of high) { const s = N.runs(r.p), told = new Set(); r.p.forEach(([x, z], i) => { if (N.BRIDGES.some((b) => b.road === r.name && s[i] > b.from - 4 && s[i] < b.to + 4)) return; const best = new Map(); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [q, j] of by.get(`${at(x) + a},${at(z) + b}`) || []) { if (q === r) continue; const d = Math.hypot(q.p[j][0] - x, q.p[j][1] - z); if (!best.has(q) || d < best.get(q)[0]) best.set(q, [d, q.y[j]]); }
+    for (const [q, [d, y]] of best) if (d < (r.w + q.w) / 2 && r.y[i] - y > HANGS && !told.has(q)) { told.add(q); bad.push(`${r.name}, ${s[i].toFixed(0)} m along: ${(r.y[i] - y).toFixed(1)} m over ${q.name}`); } }); }
+  return bad;
+}
+test('where two roads lie on one another they have one height, and one that hangs over the other is found', () => {
+  assert.deepEqual(hanging(N.ROADS), []);
+  const up = N.ROADS.map((r) => (r.name === 'the shelf road' ? { ...r, y: r.y.map((y, i) => y + Math.min(3, i * 0.2)) } : r)); assert.match(hanging(up)[0], /^the shelf road, \d+ m along: .* over behind the solar farm, east arm$/);
+});

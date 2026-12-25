@@ -1,4 +1,4 @@
-// app/test/landfile.js: THE BAKED LAND FOR THE TESTS, read in one place. On disk it is pressed and cut into two files (outside/landfile.js); a test wants it at once.
+// app/test/landfile.js: THE BAKED LAND FOR THE TESTS, read in one place. On disk it is pressed and cut into three files (outside/landfile.js); a test wants it at once.
 //   FILES             where they lie, in their order
 //   landBytes()       a fresh ArrayBuffer of the opened land, as parseLand takes it
 //   openedLand(mouths)   that, parsed

@@ -13,7 +13,7 @@
 import { RAIL } from './place.js';
 import { whole } from './lay.js';
 
-export const MOUTH = 12;   // m: from where a place to stop begins to where its wall does (broken.js)
+export const MOUTH = 12, TAIL = 22;   // m: from where a place to stop begins to where its wall does, and from where that ends to the place's own end (broken.js)
 const WALLED = 0.3, SHORT = 16, LONG = 52, SHARP = 1 / 36, PART = [26, 62], MOST = 90, STOP = 1;   // the share of a hill with a wall; m: the shortest and the longest wall; a turn a car would leave outward; how long one kind of guard goes on, and a rail at the most; over this `turn` says a place to stop
 
 export const dice = (seed) => (i, j = 0) => { let t = Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul(seed | 0, 982451653); t = Math.imul(t ^ (t >>> 13), 1274126177); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
@@ -29,7 +29,7 @@ export function* sharing(line, spots) {
   for (const run of spots.walls) { const n = Math.floor(run.to - run.from), score = []; for (let i = 0; i <= n; i++) { if (i % 32 === 31) yield 'where the rock holds a road\'s bank'; const s = run.from + i; score.push(hollow(line, s, run.side, bend) + 1.5 * drift(s / 34 + 90 * run.side) - 0.75); }
     yield 'where the rock holds a road\'s bank'; const least = [...score].sort((a, b) => b - a)[Math.floor(WALLED * n)]; let from = -1; for (let i = 0; i <= n + 1; i++) { const on = i <= n && score[i] > least; if (on && from < 0) from = i; if (from >= 0 && (!on || i - from >= LONG)) { if (i - from >= SHORT) walls.push({ side: run.side, from: run.from + from, to: run.from + i - 1 }); from = on ? -1 : -1; if (on) i += 14; } } }
   const bare = (side, s) => road.rough === 'view' && side > 0 && !!road.open && road.open[Math.round(s / L * (road.open.length - 1))] > 0.5;
-  let k = 0; for (const run of spots.rails) { const cuts = stop && stop.side === run.side ? [[run.from, Math.min(run.to, stop.from)]] : [[run.from, run.to]];
+  let k = 0; for (const run of spots.rails) { const cuts = stop && stop.side === run.side ? [[run.from, Math.min(run.to, stop.from)], [Math.max(run.from, stop.to - TAIL), run.to]] : [[run.from, run.to]];   // before the place to stop, and on from where its own wall ends
     for (const [a, b] of cuts) for (let s = a, last = '', railed = 0; s < b - 1;) { if (k % 4 === 3) yield 'where a rail guards the drop'; let long = PART[0] + (PART[1] - PART[0]) * d(k, 1); if (b - s - long < PART[0] * 0.7) long = b - s; const to = Math.min(b, s + long); let sharp = false; for (let q = s; q <= to; q += 3) if (line.at(Math.min(L, q)).bend * -run.side > SHARP) sharp = true;
       const one = d(k++, 2), pick = sharp && railed + to - s < MOST ? 'rail' : last === 'rail' ? (one < 0.7 ? 'lip' : 'row') : one < 0.8 ? 'rail' : last === 'lip' ? 'row' : 'lip', kind = bare(run.side, s) || bare(run.side, to) ? 'rail' : pick === 'lip' && road.rough === 'view' ? (last === 'rail' ? 'row' : 'rail') : pick; railed = kind === 'rail' ? railed + to - s : 0; if (road.rough === 'view' && kind === 'rail' && last === 'rail') rails[rails.length - 1].to = to; else (kind === 'rail' ? rails : kind === 'lip' ? lips : rows).push({ side: run.side, from: s, to }); last = kind; s = to; } }
   // the lookout's own wall begins some way in: where a rail ends there and the land beside the tar still falls, it goes on until the land does not, or the wall takes over

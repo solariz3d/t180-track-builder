@@ -3,7 +3,6 @@
 // own hands (outside/mountain_line.js), and tools/land/mountain.cjs cuts the rock to it as to that one; what a row's kinds mean is said there.
 //
 //   onLine(host, { curve, even, runs }) -> { p, y, bend, lean, cut, fall, open, flat, wider, grid }    host: { p, y } the road it leaves, at whose height it begins
-//   endRound(line, circle) -> the same for the closed round it ends on
 //     laid      m: how far the rock beside the top is laid back from the road; a butte that stands nearer than the first road's keeps its face
 //     grid      m: how fine the land has to be there: fine on the ledge, coarse on the shelf and the top
 const mix = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -26,15 +25,9 @@ const WAY = [
   [-3756, -2336, 414.5], [-3778, -2379, 413.9], [-3819, -2403, 413.6], [-3854, -2435, 413.8], [-3873, -2479, 414.1], [-3890, -2523, 414.2], [-3900, -2570, 413.4], [-3900, -2618, 411.7],
   [-3896, -2666, 410.1], [-3887, -2713, 409.5], [-3876, -2760, 410.7], [-3867, -2807, 413.4], [-3862, -2855, 416.5], [-3876, -2900, 419.3], [-3908, -2935, 421.8], [-3951, -2955, 423.8],
   [-3999, -2960, 425.7], [-4047, -2958, 427.7], [-4095, -2961, 429.6], [-4141, -2973, 430.7], [-4188, -2981, 430.3], [-4236, -2986, 428.5], [-4284, -2991, 425.9], [-4332, -2992, 423.5],
-  [-4380, -2992, 421.8], [-4428, -2992, 420.8], [-4476, -2992, 419.8], [-4523, -2983, 418.7], [-4567, -2963, 417.7], [-4608, -2940, 417.5], [-4651, -2919, 418.7], [-4697, -2903, 421.1],
-  [-4742, -2887, 424.5], [-4789, -2878, 428.0], [-4822, -2876, 430.5],
+  [-4380, -2992, 421.8], [-4428, -2992, 420.8], [-4476, -2992, 419.8], [-4523, -2983, 418.7], [-4567, -2963, 417.7], [-4608, -2940, 417.5], [-4650, -2923, 418.9], [-4690, -2919, 421.3],
+  [-4727, -2921, 423.6], [-4757, -2914, 425.6], [-4777, -2898, 427.0], [-4790, -2880, 427.2],   // on the east rim (high_line.js MEETS.riverTop)
 ];
-
-// where it ends, until the rim road in the east is there to meet it: a round of tar on the high top to turn on. line: what onLine gave
-export function endRound({ p, y }, circle, R = 20) {
-  const e = p[p.length - 1], q = p[p.length - 6], l = Math.hypot(e[0] - q[0], e[1] - q[1]), round = circle([e[0] + (e[0] - q[0]) / l * R, e[1] + (e[1] - q[1]) / l * R], R), all = (v) => round.map(() => v), [cut, fall, open, flat, grid] = KIND.top;
-  return { closed: true, p: round, y: all(y[y.length - 1]), bend: all(1 / R), lean: all(0), cut: all(cut), fall: all(fall), open: all(open), flat: all(flat), wider: all(0), grid: all(grid), laid: 30 };
-}
 
 export function onLine(host, { curve, even, runs }) {
   const soft = (a, m) => { const sum = [0]; for (const v of a) sum.push(sum[sum.length - 1] + v); return a.map((_, i) => { const k = Math.min(m, i, a.length - 1 - i); return (sum[i + k + 1] - sum[i - k]) / (2 * k + 1); }); };

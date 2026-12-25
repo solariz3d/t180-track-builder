@@ -1,4 +1,4 @@
-// hub-land.test.js: node --test app/test/hub-land.test.js. The baked land round the hub (app/home/world/outside/land.js reads land_1.bin and land_2.bin, which
+// hub-land.test.js: node --test app/test/hub-land.test.js. The baked land round the hub (app/home/world/outside/land.js reads land_1.bin to land_3.bin, which
 // tools/hub-land.cjs makes): its heights where the hub stands, on the open ground, along the track and at the walls. How it looks is seen in stills.
 'use strict';
 const test = require('node:test');
@@ -142,22 +142,22 @@ test('the land is drawn after the solid things that stand on it, and under the l
   assert.equal(mat.depthFunc, THREE.LessDepth, 'where the land and a solid thing are equally far, the solid thing stays'); d.dispose();
 });
 
-// ---- the files themselves: pressed on disk and cut in two, opened by outside/landfile.js ----
+// ---- the files themselves: pressed on disk and cut in three, opened by outside/landfile.js ----
 const zlib = require('node:zlib'), { openLand } = require('../home/world/outside/landfile.js'), halves = FILES.map((f) => fs.readFileSync(f)), pressed = Buffer.concat(halves), sameBytes = (a, b) => Buffer.from(a).equals(Buffer.from(b));
 const SPOILED = /cut short or spoiled/;
 
-test('each of the land\'s two files is small enough to be pushed', () => {
+test('each of the land\'s files is small enough to be pushed', () => {
   for (const [k, b] of halves.entries()) assert.ok(b.length < 10e6, `file ${k + 1}, ${b.length} bytes: a file of 10,000,000 or more is refused`);
 });
 
-test('the page opens the two files to the very bytes that were pressed', async () => {
+test('the page opens the files to the very bytes that were pressed', async () => {
   assert.ok(sameBytes(await openLand(halves.map((b) => new Response(b))), buf));
 });
 
-test('two files that are not the two halves of one bake are refused', async () => {
-  const other = Buffer.from(halves[1]); other[other.length >> 1] ^= 0x10;
-  for (const [why, list] of [['the second missing', [halves[0]]], ['the second empty', [halves[0], Buffer.alloc(0)]], ['the first twice', [halves[0], halves[0]]], ['the second of another bake', [halves[0], other]]]) await assert.rejects(openLand(list.map((b) => new Response(b))), SPOILED, why);
-  await assert.rejects(async () => L.parseLand(await openLand([new Response(halves[1]), new Response(halves[0])])), /not a land file|cut short or spoiled/, 'the two the wrong way round');
+test('files that are not the parts of one bake are refused', async () => {
+  const [one, two, three] = halves, other = Buffer.from(two); other[other.length >> 1] ^= 0x10; assert.equal(halves.length, 3);
+  for (const [why, list] of [['the last missing', [one, two]], ['the second missing', [one, three]], ['the last empty', [one, two, Buffer.alloc(0)]], ['the first twice', [one, one, three]], ['the second of another bake', [one, other, three]], ['the last two the wrong way round', [one, three, two]]]) await assert.rejects(openLand(list.map((b) => new Response(b))), SPOILED, why);
+  await assert.rejects(async () => L.parseLand(await openLand([two, one, three].map((b) => new Response(b)))), /not a land file|cut short or spoiled/, 'the first two the wrong way round');
 });
 
 test('the whole of it in one file opens to the very bytes that were pressed', async () => {

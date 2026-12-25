@@ -1,13 +1,14 @@
-// app/home/world/areas/north_arch/rock.js: THE STONE ARCH ACROSS THE GAP, the blocks that fell from it, and the bank of sand that holds the pool behind it. Sums only, no imports.
+// app/home/world/areas/north_arch/rock.js: THE STONE ARCH ACROSS THE GAP, the blocks that fell from it, and the bank of sand that holds the pool at the road's end (its own place, north_pool). Sums only, no imports.
+// The north-east road runs through the opening along own x = 0: the legs stand 16 m and more to each side of its middle, the rock 17 m over it.
 // The land has one height at a place, so an arch cannot be ground; this one's two ends run on into the walls of the gap, wherever those stand: every height is asked of the land.
 //
 //   archOf(ground, { lite })          { position, normal, sky, index }: one closed skin across x (the gap), y up, z through it. sky: how much of it each point sees, 0 to 1
 //   blocksOf(ground, list)            the same, for fallen blocks [{ x, z, r, seed }]
-//   POOL, levelOf(ground)             the pool's middle and its two half widths; the height its water stands at
+//   POOL, levelOf(ground)             the pool's middle, in the frame of its own place, and its two half widths; the height its water stands at
 //   shoreAt(a), bankOf(ground)        how far the water's edge lies at the angle a, as a share of those half widths; the bank round it, a skin as above, with wet: how damp each point is
 //   waterOf(ground)                   { position, normal, index }: the sheet of water, its edge inside the bank
 export const REACH = [-35, 37], FOOT = [-17.5, 17], RISE = 18.5;   // m: where its two ends lie in the rock; the opening at the ground; how high that is
-export const POOL = { x: 3, z: -63, a: 15, b: 12 };
+export const POOL = { x: 0, z: 0, a: 15, b: 12 };
 const mix = (a, b, t) => a + (b - a) * t, clamp = (t) => Math.min(1, Math.max(0, t)), soft = (t) => t * t * (3 - 2 * t), ss = (a, b, v) => soft(clamp((v - a) / (b - a)));
 const hash = (i, j, k) => { let t = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1440662683); t = Math.imul(t ^ (t >>> 13), 1274126177); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
 export const noise = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), u = soft(x - i), v = soft(y - j), w = soft(z - k), h = (a, b, c) => hash(i + a, j + b, k + c), l = (b, c) => mix(h(0, b, c), h(1, b, c), u); return 2 * mix(mix(l(0, 0), l(1, 0), v), mix(l(0, 1), l(1, 1), v), w) - 1; };
