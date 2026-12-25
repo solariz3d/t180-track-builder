@@ -241,6 +241,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The first opening of a new version waits less for its desert, and the places outside are there sooner.** Every version that touches the land works its desert out afresh, and must, or an old one could lie under new roads: two
+  threads share that work now, and it comes out the same to the last byte. The places waited one after another, each for its own slowest shader; up to six wait together while nobody moves the eye.
+  `app/home/world/outside/made_worker.js`, `outside/halves.js`, `areas/index.js`, `outside/desert.js`.
 - **The hub opens about a quarter sooner, with every car in its bay.** The first picture waited for nine of the cars to be read and made ready one after another, and then stood still for a second while the
   lamps and flames of a running car were made inside the first frame. The cars are read while the building goes up and made ready together, and the lamps and flames after the hub is shown, off the frame. With
   fourteen cars, measured from the blank page: 9.4 s, was 12.8; the first opening after a new build, which works the desert out afresh, 13.0 s, was 16.8. `app/home/world/world.js`, `app/home/world/show/index.js`,
