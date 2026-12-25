@@ -503,6 +503,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The drift track is out from under the cliff.** The rock that carries two high roads ran down over the bowl and covered a sixth of the track, up to 155 m deep. Such rock now stands only under its own road, on the old wall, and keeps off the drift track and the race circuit; both roads run where they ran. A land that covers any road or track is no longer written at all. `tools/land/offtracks.cjs`, `tools/hub-land.cjs`.
 - **The works stand clean.** On the pendulum pipes broke out through the sides of their clamps and lamps hung in the air; at the nuclear plant a ladder stood ten metres from its wall; the farms' shade roofs flickered,
   their cells 1.5 mm over the panel. The clamps lie square to the leg and hold every pipe, each lamp stands on something, the ladder is on its wall, the cells are 6 mm up. `app/home/world/areas/pendulum/`,
   `tools/blender/nuclear/unit.py`, `tools/blender/farms/works.py`.

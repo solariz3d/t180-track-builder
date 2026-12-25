@@ -226,6 +226,7 @@ file in both places.
   - `app/home/world/outside/drift_line.js`: the drift track's lines, heights, leans and widths, and `topOf` and `groundAt`, the one surface its tar and its ground are both made to; `HALL`, `LEVEL`; the first metres of its way in, for `network.js`.
   - `app/home/world/areas/drift/index.js`: draws the drift track's tar, piece by piece within 3.2 km; `ribbon.js` its shape, each way cut along the edge of the one it joins; `lay_worker.js` works that out beside the page.
   - `tools/land/drift.cjs`: the ground of the drift track: beds, hills of earth, cuts, the level places; `EDGES`, where a finer grid may be wanted.
+  - `tools/land/offtracks.cjs`: how much rock made for a high road may stand over the land by the drift track and the race circuit: none on the bowl's floor and the foot of its wall, over that only what the road itself stands on (`app/test/hub-land-offtracks.test.js`).
   - `tools/land/clear.cjs`: is any tar under the ground? Asked of a finished land: the drift track, the race circuit, every road, flat and yard, each by its own file's heights (`app/test/hub-land-clear.test.js`).
   - `app/home/world/areas/drift_hall/shape.js`: the shape of the Hall and the Spire, and the light each point of them has; the Hall as one solid in the sweep's own measures. Pure.
   - `app/home/world/areas/drift_hall/shape_worker.js`: works them out beside the page.

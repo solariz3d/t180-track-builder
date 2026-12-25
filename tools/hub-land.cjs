@@ -454,7 +454,10 @@ for (let j = 0; j < L.SKY_N; j++) for (let i = 0; i < L.SKY_N; i++) { const a = 
   for (const [cx, cz] of DIR) { let t = 0; for (const d of far) { const x = Math.round(a + cx * d), z = Math.round(b + cz * d); if (x < 0 || z < 0 || x >= M || z >= M) break; t = Math.max(t, (H10[z * M + x] - h) / (d * C10)); } s += 1 / (1 + t * t); }
   sky[j * L.SKY_N + i] = Math.round(255 * s / DIR.length); }
 say('the open sky');
-const plain = Buffer.from(L.packLand(tiles, sky)), buf = require('zlib').gzipSync(plain, { level: 9 }); buf[9] = 255;   // pressed: outside/landfile.js opens it. Byte 9 names the system it was pressed on; 255 is none
+const plain = Buffer.from(L.packLand(tiles, sky));
+// a land that covers any tar is not written: the one before it stays (tools/land/clear.cjs)
+const under = require('./land/clear.cjs').clear(L.parseLand(plain.buffer.slice(plain.byteOffset, plain.byteOffset + plain.byteLength)).at); if (under.length) throw new Error(`not written, tar lies under the ground at ${under.length} places:\n${under.slice(0, 20).map((u) => `   ${u.what}, ${u.way}: ${u.deep.toFixed(1)} m deep at ${Math.round(u.metre)} m along (${Math.round(u.x)}, ${Math.round(u.z)})`).join('\n')}`); say('no tar under the ground');
+const buf = require('zlib').gzipSync(plain, { level: 9 }); buf[9] = 255;   // pressed: outside/landfile.js opens it. Byte 9 names the system it was pressed on; 255 is none
 const part = Math.ceil(buf.length / OUTS.length); OUTS.forEach((f, k) => fs.writeFileSync(f, buf.subarray(k * part, (k + 1) * part)));   // cut in equal parts: no file that is pushed may be 10 MB
 say(`${OUTS.map((f) => path.relative(process.cwd(), f)).join(' and ')}: ${(buf.length / 1e6).toFixed(2)} MB, ${(plain.length / 1e6).toFixed(2)} MB opened`);
 })().catch((e) => { console.error(e); process.exitCode = 1; });
