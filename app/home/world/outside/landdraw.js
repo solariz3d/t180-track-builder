@@ -230,6 +230,8 @@ export function drawRoads({ land, roads, mat, bridges = BRIDGES, all = ROADS, dr
 const PIECE = 8, APART = 500 /* m */;
 export function joinRoads(groups) {
   const runs = [], pieces = [], geos = [], at = new THREE.Vector3(0, 2, 0);
+  // whoever keeps a length's first shape, to free it at the end, is left holding none of its points
+  const empty = (g) => { g.dispose(); for (const k of Object.keys(g.attributes)) g.deleteAttribute(k); g.setIndex(null); };
   for (const group of groups) { let run = null; const mouths = { group, name: 'desert-road-mouths', list: group.children.filter((o) => o.userData.mouth), always: true }; if (mouths.list.length) runs.push(mouths); for (const o of group.children) { if (o.userData.mouth) continue; if (!run || run.name !== o.name || run.list.length === PIECE) runs.push(run = { group, name: o.name, list: [] }); run.list.push(o); } }
   const choose = (p) => { const far = p.always || p.box.distanceToPoint(at) > APART * (p.far ? 1 : 1.04); if (far === p.far) return; p.far = far; p.mesh.visible = far; for (const o of p.list) o.visible = !far; };
   function* steps() {
@@ -242,7 +244,7 @@ export function joinRoads(groups) {
       const mesh = new THREE.Mesh(g, first.material); mesh.renderOrder = first.renderOrder; mesh.name = `${name}-far-${first.userData.row}`; mesh.userData = { road: first.userData.road }; group.add(mesh); mesh.updateMatrixWorld(true);
       // drawn for one frame wherever it lies: one piece a frame goes to the card, and none waits for the eye to turn to it
       for (const o of list) o.visible = false; mesh.frustumCulled = false; yield name; mesh.frustumCulled = true;
-      list.forEach((o, i) => { const s = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) s.setAttribute(k, a); s.setIndex(g.index); s.setDrawRange(...spans[i]); s.boundingSphere = shapes[i].boundingSphere; shapes[i].dispose(); o.geometry = s; geos.push(s); });
+      list.forEach((o, i) => { const s = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) s.setAttribute(k, a); s.setIndex(g.index); s.setDrawRange(...spans[i]); s.boundingSphere = shapes[i].boundingSphere; empty(shapes[i]); o.geometry = s; geos.push(s); });
       const p = { mesh, list, always, box: g.boundingBox, far: true }; pieces.push(p); choose(p); }
   }
   return { steps, look: (eye) => { if (at.equals(eye)) return; at.copy(eye); pieces.forEach(choose); }, dispose: () => geos.forEach((g) => g.dispose()) };

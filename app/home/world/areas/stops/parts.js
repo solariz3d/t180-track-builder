@@ -134,6 +134,9 @@ export function dress(w, kit, S, { far = false, name = 'stop' } = {}) {
     const geometry = merged(list.map((g) => (far ? g.clone() : g))); own.push(geometry); if (far) paint.push([s, geometry, PAINT[s] || SHINY[s] || FLAT[s]]); else if (PAINT[s]) paint.push([s, geometry, PAINT[s]]); else if (SHINY[s]) shiny.push([s, geometry, SHINY[s]]); else if (PLAIN[s]) plain.push([s, geometry]); else throw new Error(`stops: nothing is called "${s}"`); }
   for (const [set, look, n] of [[paint, MATT, 'paint'], [shiny, GLOSS, 'gloss']]) if (set.length) group.add(kit.list(listOf({ [n]: { places: [{ x: 0, y: 0, z: 0 }] } }), { [n]: { part: partOf(`${name}-${n}`, set.map(([surface, geometry]) => ({ surface, geometry }))), wear: Object.fromEntries(set.map(([s, , colour]) => [s, { ...look, colour }])) } }, { shadow: S, ...(far ? { cast: false } : {}), name: `${name}-${n}` }));
   if (plain.length) group.add(kit.one(partOf(`${name}-plain`, plain.map(([surface, geometry]) => ({ surface, geometry }))), { shadow: S, wear: PLAIN }));
+  // the far version stands: its own pieces are done with. Those of the full one wait for an eye to come near, for good where none does, so each surface's are put together now:
+  // one shape in the place of hundreds, and that much less to do when somebody arrives
+  if (far && w.away !== w.of) { w.away.clear(); for (const [s, list] of w.of) if (list.length > 1) w.of.set(s, [merged(list)]); }
   return { group, own };
 }
 export { MATT, GLOSS, PAINT, SHINY, PLAIN };   // the same paints for things drawn as one list of copies (../../props/index.js)
