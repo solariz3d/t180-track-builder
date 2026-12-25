@@ -39,6 +39,8 @@ pub const MAX_AI: u32 = 31;
 pub struct RaceSpec {
     pub car: String,
     #[serde(default)] pub skin: String,
+    /// how the car is steered: "classic" or empty, as it comes; "modern" or "active", which are not started yet (resolve)
+    #[serde(default)] pub steer: String,
     pub track: String,
     #[serde(default)] pub layout: String,
     /// "practice", "qualify", "race" or "hotlap"
@@ -94,7 +96,7 @@ fn default_road_temp() -> f64 { 36.0 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Kind { BadSpec, CmNotFound, AcNotFound, NotInstalled, AcRunning, NoDocuments, WriteFailed, StartFailed }
+pub enum Kind { BadSpec, CmNotFound, AcNotFound, NotInstalled, AcRunning, NoDocuments, WriteFailed, StartFailed, SteerNotYet }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Fail { pub kind: Kind, pub message: String }
@@ -219,6 +221,13 @@ pub fn resolve(spec: &RaceSpec, ac: &Path) -> Result<Resolved, Fail> {
     }
     for (what, v) in [("skin", &spec.skin), ("layout", &spec.layout), ("AI car", &spec.ai_car), ("weather", &spec.weather)] {
         if !v.is_empty() && !valid_id(v) { return bad(format!("{v:?} is not a {what} folder name")); }
+    }
+    // The three are one item in the car's setup, and how the game writes it there has not been seen. Until it has, a race asked for with another is not started: it would start on
+    // Classic and nobody would be told. Once it has, the setup is written and named in CAR_0 (race_ini) and this goes
+    match spec.steer.as_str() {
+        "" | "classic" => {}
+        "modern" | "active" => return Err(fail(Kind::SteerNotYet, format!("the hub cannot set a car to {} yet", spec.steer))),
+        s => return bad(format!("{s:?} is not a way to steer: classic, modern or active")),
     }
     let session = match spec.session.as_str() {
         "practice" => Session::Practice, "qualify" => Session::Qualify, "race" => Session::Race, "hotlap" => Session::Hotlap,
@@ -724,6 +733,11 @@ mod tests {
         assert_eq!(bad(&|s| s.car = "../x".into()), Kind::BadSpec);
         assert_eq!(bad(&|s| s.track = "a\r\n[RACE]".into()), Kind::BadSpec);
         assert_eq!(bad(&|s| s.session = "drift".into()), Kind::BadSpec);
+        assert_eq!(bad(&|s| s.steer = "modern".into()), Kind::SteerNotYet);
+        assert_eq!(bad(&|s| s.steer = "active".into()), Kind::SteerNotYet);
+        assert_eq!(bad(&|s| s.steer = "auto".into()), Kind::BadSpec);
+        let mut classic = spec(); classic.steer = "classic".into();
+        assert!(resolve(&classic, &ac).is_ok());
         assert_eq!(bad(&|s| s.laps = 0), Kind::BadSpec, "a race of no laps");
         // amended: a practice of no minutes is CM's untimed practice now (see a_practice_with_no_length_is_untimed); a qualifying still needs them
         assert_eq!(bad(&|s| { s.session = "qualify".into(); s.minutes = 0; }), Kind::BadSpec, "a qualifying of no minutes");

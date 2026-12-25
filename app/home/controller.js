@@ -30,6 +30,11 @@
 //   home.findCar(id)           any installed car by its id, a car's active version too (L361), or null
 //   home.carEntry(id)          the hub's one car a version belongs to (by default the chosen one's), or null: { ...car, active: <its active version>|null }
 //   home.shownVariant(id)      the version of the hub's car `id` picked last this session (its own id, Normal, until one is)
+//   home.selectSteer(id, how)  the hub's car `id`, steered 'classic', 'modern' or 'active' (STEERS); home.steerOf(id) the way picked for it, 'classic' until one is
+// THREE WAYS TO STEER ONE CAR: Classic, Modern and Active are one item in a car's setup, not cars of their own, so the pick stands beside the choice (state.steer: car id -> way) and
+// goes out in the spec as `steer`. Classic is the car as it comes and is left out of the spec: that race starts as it always did. How the game writes the item in a setup has not been
+// seen, so launch.rs starts nothing for the other two and says so (kind steer_not_yet); it is the one place to change once it has. The list offers these three and no second car folder;
+// steerOf is null while a folded `_active` folder (below) is the one chosen, by an older hub's saved choice or a preset, for that is another car and none of the three.
 // THE ACTIVE VERSIONS ARE ONE CAR WITH THEIR NORMAL ONE (L361, his 14:33 and 14:50, 12-12): an installed `<id>_active` is folded into `<id>`
 // (pairActives, the one place the pairing is made), so state.cars has one entry per car, each carrying its active version as `active` (or null), and
 // the ring and Change car show each car once. state.choice.car is the version itself (`<id>` or `<id>_active`): it is what launches and what is
@@ -78,6 +83,7 @@ const WEATHERS = Object.freeze([
   ['5_light_clouds', 'Light clouds'], ['6_mid_clouds', 'Cloudy'], ['7_heavy_clouds', 'Overcast'],
 ].map(([id, name]) => Object.freeze({ id, name })));
 const IMAGE_KEEP = 24;   // the pictures kept read (a track's can be 10 MB, A §home_image): the newest 24 paths
+const STEERS = Object.freeze(['classic', 'modern', 'active']);
 const KNOWN_ERRORS = Object.freeze(['cm_not_found', 'ac_not_found']);
 
 const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
@@ -200,6 +206,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
     scan: { status: 'idle', acRoot: null, error: null, cmFound: true },
     cars: [], protos: [], tracks: [],
     shown: {},   // L361: car id -> the version picked for it last this session
+    steer: pick.car && STEERS.includes(saved.steer) ? { [pick.car]: saved.steer } : {},   // car id -> the way picked for it this session; the last car's is saved
     media: { status: 'idle', replays: null, screenshots: null, error: null },
     choice: { car: null, skin: null, track: null, layout: null },
     race: {
@@ -224,7 +231,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   function persist() {
     if (!store) return;
     const c = state.choice, r = state.race;
-    try { store.setItem(STORE_KEY, JSON.stringify({ car: c.car || pick.car, skin: c.skin || pick.skin, track: c.track || pick.track, layout: c.track ? c.layout : pick.layout, ...r, fx: state.fx, world: state.world, sound: state.sound, music: state.music })); } catch (e) { /* a blocked store: the session keeps it */ }
+    try { store.setItem(STORE_KEY, JSON.stringify({ car: c.car || pick.car, ...((state.steer[c.car || pick.car] || STEERS[0]) !== STEERS[0] ? { steer: state.steer[c.car || pick.car] } : {}), skin: c.skin || pick.skin, track: c.track || pick.track, layout: c.track ? c.layout : pick.layout, ...r, fx: state.fx, world: state.world, sound: state.sound, music: state.music })); } catch (e) { /* a blocked store: the session keeps it */ }
   }
   function set(patch, save = true) {
     state = { ...state, ...patch };
@@ -238,6 +245,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   const variantById = (id, cars = state.cars) => { const e = entryOf(id, cars); return e ? (e.id === id ? e : e.active) : null; };
   const car = (id = state.choice.car) => variantById(id);
   const shownVariant = (id) => { const e = entryOf(id); return e ? (variantById(state.shown[e.id]) ? state.shown[e.id] : e.id) : null; };
+  const steerOf = (id = state.choice.car) => { const e = entryOf(id); return e && shownVariant(e.id) === e.id ? state.steer[e.id] || STEERS[0] : null; };
   const shownWith = (id) => { const e = entryOf(id); return e ? { ...state.shown, [e.id]: id } : state.shown; };
   const track = (id = state.choice.track) => state.tracks.find((t) => t.id === id) || null;
   const layout = () => { const t = track(); return t ? t.layouts.find((l) => l.id === state.choice.layout) || t.layouts[0] : null; };
@@ -281,6 +289,10 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
     const c = car(id); if (!c) return state;
     const keep = c.skins.find((s) => s.id === state.choice.skin);
     return set({ shown: shownWith(c.id), choice: { ...state.choice, car: c.id, skin: keep ? keep.id : (c.skins[0] ? c.skins[0].id : null) } });
+  }
+  function selectSteer(id, how) {
+    const e = entryOf(id); if (!e || !STEERS.includes(how)) return state;
+    set({ steer: { ...state.steer, [e.id]: how } }, false); return selectCar(e.id);
   }
   // THE CAR TO THE LEFT OR THE RIGHT (L342, his 02:38: "the right arrow moves the camera left, left moves it right"): the world stands the cars round
   // its ring in this order and looks in from outside, so the car AFTER the chosen one in the order stands to its LEFT on screen (measured through
@@ -396,6 +408,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
     // a default, so they are left out, never null); aiCount 0 but in a race; hour a number, 8 to 18, minutes as its fraction
     const [h, m] = r.time.split(':').map(Number);
     const out = { car: state.choice.car, skin: state.choice.skin || '', track: state.choice.track, layout: (l && l.id) || '', session: r.mode, aiCount: r.mode === 'race' ? clamp(r.ai, [1, aiMax()]) : 0, hour: h + m / 60, weather: r.weather };
+    const how = steerOf(); if (how && how !== STEERS[0]) out.steer = how;
     if (r.mode === 'practice') out.minutes = r.minutes;
     if (r.mode === 'race') { out.laps = r.laps; out.aiLevel = r.aiLevel; }
     return out;
@@ -500,12 +513,12 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
     scan, media, selectCar, stepCar, selectSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx, setSound, setMusic, readTunes, pickTunes, playTunes, stopTunes, nextTune, tuneFailed, song, setWorld, worlds,
     blocked, spec, drive, poll, stopWaiting, setCmPath, welcomed, carView, trackView, trackLabel, grid, image, imageError, preferShownTrack,
     car: () => car(), track: () => track(), layout, aiMax,
-    findCar: (id) => car(id), carEntry: (id = state.choice.car) => entryOf(id), shownVariant,
+    findCar: (id) => car(id), carEntry: (id = state.choice.car) => entryOf(id), shownVariant, selectSteer, steerOf,
     fxOn: (reducedMotion) => !reducedMotion && state.fx,
   };
 }
 
-const api = { createHomeController, pairActives, summarize, lapText, parseTime, MODES, STORE_KEY, KNOWN_ERRORS, TIME_MIN, TIME_MAX, TIME_STEP, WEATHERS, LIMITS, WORLDS };
+const api = { createHomeController, pairActives, summarize, lapText, parseTime, MODES, STEERS, STORE_KEY, KNOWN_ERRORS, TIME_MIN, TIME_MAX, TIME_STEP, WEATHERS, LIMITS, WORLDS };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof window !== 'undefined') window.T180Home = Object.assign(window.T180Home || {}, api);
 })();
