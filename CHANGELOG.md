@@ -7,6 +7,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The Well.** The desert is too large to be seen at once from anywhere. In the hollow under the south face there is now a round pit, and on its floor lies the whole desert at a hundredth of its size, made each time from
+  the land, the roads and the places as they are, so it cannot go out of date. A car drives round it; on foot one goes down steps, under it, and comes up in the middle. `app/home/world/areas/well/`, `outside/landsmall.js`.
 - **A pendulum in the desert.** The floor inside the south loop stood empty. A tripod of steel ninety metres tall now stands there over a bowl of sand, and a brass bob on an 86 m line swings in it,
   eighteen seconds there and back. Its line turns as the ground turns under it, by the world's clock, and it draws the hours in the sand: from one stake on the bowl's edge to the next is an hour. By
   night the bob carries a lantern. The tripod throws no shadow, for the sand is what one comes to see. Seen from the south face and from the road round the tower. `app/home/world/areas/pendulum/`.
