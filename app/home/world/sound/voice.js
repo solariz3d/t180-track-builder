@@ -6,6 +6,7 @@
 //     read(from, len) -> Promise<{ total, bytes }>   a piece of the file and the file's whole length. A bank is 60 to 80 MB, or 7 packed as Vorbis, and a voice needs a fifth of it
 //     unpack   what makes sound of a packed sample: vorbis.js, but for one who only wants to know what is read
 //     says     { coords, words }: the car's own plain files as text, or null for one that did not come (start.js saysOf)
+//     A car with no cylinders ('jet', 'electric' in start.js) has nothing in `layers`: a jet is its bank's own turbine alone, and an electric is made (made.js)
 //     layers   the engine's (recipe.js Layer); spool: the turbine's and the pump's, over the turbine's own revs, empty where the car has none
 //     range    { idle, top }: the idle its samples were made at, and the revs the car itself is held to, or where its sound ends if it does not say; pops: { catch, cough, light }: its own short sounds for as it catches, coughs, and a turbine lights; ticks: metal cooling
 //     pcm      one channel each: the hub hears a thing from one place, so its two sides are mixed here
@@ -13,7 +14,8 @@
 import { readBank, findSamples } from './bank.js';
 import { recipeOf, partsOf } from './recipe.js';
 import { unpack as decoded } from './vorbis.js';
-import { saysOf, planOf } from './start.js';
+import { saysOf, planOf, idleOf } from './start.js';
+import { electricVoice } from './made.js';
 
 const HEAD = 512 * 1024, PIECE = 2 * 1024 * 1024, FAR = 16 * 1024 * 1024, MOST = 512 * 1024 * 1024;   // bytes: the first piece, the next ones, how far in the samples' list may stand, the biggest bank
 const LONG = 8, OVER = 0.35;   // s of a loop that is kept, and s its two ends are laid over each other where it was cut
@@ -45,6 +47,8 @@ export function joined(x, n, over) {
   if (x.length < n + over) return x; const out = x.slice(0, n);
   for (let i = 0; i < over; i++) { const t = (i + 0.5) / over * Math.PI / 2; out[i] = x[i] * Math.sin(t) + x[n + i] * Math.cos(t); } return out;
 }
+// a short sound from where it strikes on: a bank's own begin with up to 60 ms of nearly nothing, and what is drawn with a bang would come before it
+export function struck(x, freq) { let top = 0; for (const v of x) top = Math.max(top, Math.abs(v)); const at = x.findIndex((v) => Math.abs(v) >= 0.3 * top); return top > 0 ? x.slice(Math.max(0, at - Math.round(freq * 0.002))) : x; }
 const mono = (chans) => { if (chans.length === 1) return chans[0]; const out = new Float32Array(chans[0].length); for (const c of chans) for (let i = 0; i < out.length; i++) out[i] += c[i] / chans.length; return out; };
 
 // metal cooling: a knock of the car's own, three thousandths of a second of it, ringing in something small and hard
@@ -58,6 +62,7 @@ function ticksOf(knock, freq, weight) {
 }
 
 export async function readVoice(read, unpack = decoded, says = {}) {
+  const said = saysOf(says), jet = said.kind === 'jet'; if (said.kind === 'electric') return electricVoice(said);
   // ---- the bank's head: the recipe and the list of its samples ----
   const first = await read(0, HEAD), total = first.total; if (!(total >= 12)) throw new Error(`cut off: only ${total} bytes`); if (total > MOST) throw new Error(`a bank of ${total} bytes is too big`);
   const whole = new Uint8Array(total), dv = new DataView(whole.buffer); let have = 0;
@@ -67,24 +72,24 @@ export async function readVoice(read, unpack = decoded, says = {}) {
   while (at < 0) { try { at = findSamples(whole.buffer); } catch (e) { if (have >= Math.min(total, FAR)) throw e; await upTo(have + PIECE); } }
   await upTo(at + 0x40); await upTo(at + 0x40 + dv.getUint32(at + 12, true) + dv.getUint32(at + 16, true));
   const bank = readBank(whole.buffer), recipe = recipeOf(whole.buffer), parts = partsOf(bank, recipe);
-  if (!parts.engine) throw new Error('no engine in the bank: no event has three loops pitched by the revs');
+  if (!parts.engine && !jet) throw new Error('no engine in the bank: no event has three loops pitched by the revs');
   if (bank.codec !== 'PCM16' && bank.codec !== 'VORBIS') throw new Error(`the bank is ${bank.codec}, and only PCM16 and VORBIS can be decoded`);
 
   // ---- which of it is wanted. The turbine turns by a clock of its own, `rpm` where the engine's is `rpms`: the event with the most loops over it is the turbine ----
   const events = Object.values(recipe.events).map((e) => e.layers), spinning = events.map((e) => e.filter((l) => l.over === 'rpm' && l.loop && l.sample !== null)).filter((e) => e.length).sort((a, b) => b.length - a.length);
-  const turbine = spinning.length && spinning[0].length >= 4 ? spinning[0] : [], spool = turbine.length ? [...turbine, ...spinning.slice(1).flat()] : [], layers = [...parts.idle, ...parts.revs];
+  const turbine = spinning.length && spinning[0].length >= 4 ? spinning[0] : [], spool = turbine.length ? [...turbine, ...spinning.slice(1).flat()] : [], layers = jet ? [] : [...parts.idle, ...parts.revs]; if (jet && !spool.length) throw new Error('no turbine in the bank of a car that has nothing else');
   const knocks = events.flatMap((e) => e.filter((l) => l.over === 'state' && l.pick && l.pick.length)).flatMap((l) => l.pick.map((p) => p.sample)), short = (i) => bank.samples[i].count / bank.samples[i].freq;
   // its short sounds, told by where they are used: in the engine's own event over the foot, as it goes down and as it lifts; and in the turbine's, over its flame. An older bank has none, and its gear knocking home stands in
-  const some = (list) => [...new Set(list.flatMap((l) => (l.pick || [{ sample: l.sample }]).map((p) => p.sample)))].filter((i) => i !== null && short(i) < 1.5).sort((a, b) => short(a) - short(b) || a - b).slice(0, 4), foots = recipe.events[parts.engine].layers.filter((l) => l.over === 'throttle' && !l.loop);
-  const down = some(foots.filter((l) => l.from >= 0.5)), pops = { catch: down.length ? down : [...new Set(knocks)].filter((i) => short(i) < 1.5).slice(0, 4), cough: some(foots.filter((l) => l.from < 0.5 && l.to > l.from)), light: some(events.flatMap((e) => e.filter((l) => l.over === 'afterburner' && !l.loop))) }, shots = [...new Set(Object.values(pops).flat())], loops = [...new Set([...layers, ...spool].map((l) => l.sample))];
+  const some = (list) => [...new Set(list.flatMap((l) => (l.pick || [{ sample: l.sample }]).map((p) => p.sample)))].filter((i) => i !== null && short(i) < 1.5).sort((a, b) => short(a) - short(b) || a - b).slice(0, 4), foots = jet ? [] : recipe.events[parts.engine].layers.filter((l) => l.over === 'throttle' && !l.loop);
+  const down = some(foots.filter((l) => l.from >= 0.5)), pops = { catch: down.length || jet ? down : [...new Set(knocks)].filter((i) => short(i) < 1.5).slice(0, 4), cough: some(foots.filter((l) => l.from < 0.5 && l.to > l.from)), light: some(events.flatMap((e) => e.filter((l) => l.over === 'afterburner' && !l.loop))) }, shots = [...new Set(Object.values(pops).flat())], loops = [...new Set([...layers, ...spool].map((l) => l.sample))];
   const framesOf = (i) => { const s = bank.samples[i]; return Math.min(s.count, Math.round((LONG + OVER) * s.freq)); };
   for (const i of [...loops, ...shots]) { const { from, bytes } = bank.where(i, framesOf(i)), end = from + bytes; for (let o = Math.max(from, have); o < end;) o = put(o, await read(o, Math.min(PIECE, end - o))); }
 
   const sound = async (i, most) => mono(bank.codec === 'VORBIS' ? await unpack(bank.packed(i, most)) : bank.pcm(i, most)), pcm = [];
   for (const i of loops) { const { freq } = bank.samples[i]; pcm.push({ index: i, freq, data: joined(await sound(i, framesOf(i)), Math.round(LONG * freq), Math.round(OVER * freq)) }); }
-  for (const i of shots) if (!loops.includes(i)) pcm.push({ index: i, freq: bank.samples[i].freq, data: await sound(i) });
-  const said = saysOf(says), range = heldTo(rangeOf(parts), said.limit), slow = parts.idle.filter((l) => l.root).sort((a, b) => a.root - b.root)[0], own = slow && pcm.find((p) => p.index === slow.sample), fires = firesOf([...new Set(parts.idle.filter((l) => l.root === range.idle).map((l) => l.sample))].map((i) => { const p = pcm.find((q) => q.index === i); return { x: p.data, freq: p.freq, root: range.idle }; }));
-  const plan = planOf({ idle: range.idle, fires, spool: spool.length > 0, says: said }), ticks = [], knock = pops.catch.length ? pcm.find((p) => p.index === pops.catch[0]) : own;
+  for (const i of shots) if (!loops.includes(i)) pcm.push({ index: i, freq: bank.samples[i].freq, data: pops.light.includes(i) ? struck(await sound(i), bank.samples[i].freq) : await sound(i) });
+  const range = jet ? { idle: idleOf('jet', said.limit), top: said.limit } : heldTo(rangeOf(parts), said.limit), slow = parts.idle.filter((l) => l.root).sort((a, b) => a.root - b.root)[0], own = slow && pcm.find((p) => p.index === slow.sample), fires = jet ? null : firesOf([...new Set(parts.idle.filter((l) => l.root === range.idle).map((l) => l.sample))].map((i) => { const p = pcm.find((q) => q.index === i); return { x: p.data, freq: p.freq, root: range.idle }; }));
+  const plan = planOf({ idle: range.idle, fires, spool: spool.length > 0, says: said }), ticks = [], struckBy = jet ? pops.light : pops.catch, knock = struckBy.length ? pcm.find((p) => p.index === struckBy[0]) : jet ? null : own;
   if (knock) ticksOf(knock.data, knock.freq, plan.weight).forEach((data, k) => { ticks.push(-1 - k); pcm.push({ index: -1 - k, freq: knock.freq, data }); });
   return { layers, spool, range, plan, pops, ticks, pcm, told: [...parts.why, ...recipe.notes, ...said.told, `start: ${plan.kind}; ${Object.entries(plan.from).map(([k, v]) => `${k} from ${v}`).join(', ')}`, spool.length ? `turbine: ${turbine.length} loops, and ${spool.length - turbine.length} beside it` : 'no turbine in the bank'] };
 }

@@ -13,7 +13,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const HIGH = 0.58;                       // of the limit: under this a lift is only a lift
 const NEAR = 0.9, LATE = 0.35;           // of the limit from where the turbine may light; s it is held there first
 const APART = 0.24;                      // s at least between two bangs at the limiter
-const SILENT = ['jet', 'electric', 'turbine'];      // no cylinder, no bang
+const SILENT = ['jet', 'electric'];      // no cylinder, no bang
 
 export function makeShow({ kind = 'piston', jets = 0 } = {}, random = Math.random) {
   let burn = 0, held = 0, wanted = 0, cutting = false, since = 9, bang = { n: 0, loud: 0 }, fresh = false, coming = [];
@@ -24,7 +24,7 @@ export function makeShow({ kind = 'piston', jets = 0 } = {}, random = Math.rando
       fresh = false; since += dt; const on = state === 'running', high = rpm / top;
       // ---- the turbine ----
       held = on && jets > 0 && high > NEAR && foot > 0.8 ? held + dt : 0;
-      const to = kind === 'jet' || kind === 'turbine' ? (on ? clamp((rpm - idle) / (top - idle), 0, 1) ** 1.4 : 0) : kind !== 'electric' && held > LATE ? 1 : 0;
+      const to = kind === 'jet' ? (on ? clamp((rpm - idle) / (top - idle), 0, 1) ** 1.4 : 0) : kind !== 'electric' && held > LATE ? 1 : 0;
       burn += (to - burn) * (1 - Math.exp(-dt / (to > burn ? 0.22 : 0.4))); if (!to && burn < 0.004) burn = 0;
       // ---- the bangs ----
       if (!on || !bangs) { coming = []; wanted = want; cutting = cut; return; }

@@ -305,6 +305,8 @@ file in both places.
   - `app/home/world/hub/speakers_plan.js` where the hub's speakers stand, for the drawing, the walk and the sound. Pure.
   - `app/home/world/hub/speakers.js` draws them, three meshes for all.
   - `app/home/world/hub/stand.js`: the building by itself, from the same parts, for the builder's desert: no cars, no turntables, no bay lamps. A light added to that scene has every shader in it built again, so `sun.js` keeps its lamp out where `ctx.toSun` is given.
+  - `app/home/world/sound/show.js` when an engine bangs and how hard its turbine burns, in sums; `engine.js` sounds both and hands both on in `heard()`, so what is drawn of them falls with what is heard.
+  - `app/home/world/sound/made.js` the voice of a car that runs like an electric motor, made and not read from its bank.
   - `app/home/world/sound/speakers.js` what the speakers make of a tune: the box, the dip under the revs, the hall's share, what the spiral and the slab hide.
   - `app/home/world/sound/music.js` the player: one song streamed to all the speakers, and none once the player has left the hub. Which song is `app/home/controller.js` (`tunes`).
   - `app/test/hub-sound-music.test.js` no music plays once the hub is left, whatever was on its way.

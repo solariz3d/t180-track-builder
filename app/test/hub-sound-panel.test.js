@@ -13,12 +13,14 @@ test('before the first point and after the last the needle takes the nearest, an
 
 test('two cars with different limits have different dials, and each limit stands inside its own red', () => {
   const seen = new Set(); for (const top of [600, 6000, 8500, 9200, 10000, 12000, 20000]) { const f = faceOf(top); assert.ok(f.red < top && top < f.end, `${top}: ${JSON.stringify(f)}`); assert.ok(f.end / f.step <= 8, 'few enough numbers to read'); seen.add(`${f.end} ${f.red}`); } assert.equal(seen.size, 7); });
+test('a jet\'s dial is marked to its full speed in hundredths, and neither it nor a motor\'s has a red part', () => {
+  const jet = faceOf(12000, 'jet'); assert.deepEqual([0, 1, 2, 3, 4, 5].map((k) => Math.round(k * jet.step / jet.unit)), [0, 20, 40, 60, 80, 100]); assert.ok(jet.end > 12000); assert.equal(jet.red, null); assert.equal(faceOf(12000, 'electric').red, null); assert.ok(faceOf(12000, 'piston').red > 0); });
 test('a dial needs a limit', () => { for (const top of [0, -1, null, undefined, NaN]) assert.throws(() => faceOf(top), /limit/); });
 test('the needle stays on its dial, whatever it is told', () => { const f = faceOf(6000); assert.equal(angleOf(0, f), -120); assert.equal(angleOf(-50, f), -120); assert.equal(angleOf(1e6, f), 120); assert.ok(angleOf(6000, f) < 120); });
 
 const words = (description, torqueCurve) => JSON.stringify({ description, torqueCurve }), SHAFT = 'local config = {\nturbojetType = nil, turboshaftPresent = true, turbines = { rear = { position = vec3(0, 1, -2) } }\n}\nreturn config';
 test('the limit is the end of the car\'s own curve, but not of a turbine\'s, and none where it does not say', () => {
-  assert.equal(saysOf({ words: words('A V8.', [[0, 100], [5700, 900], [6000, 800]]) }).limit, 6000); const jet = saysOf({ coords: SHAFT, words: words('Jets.', [[500, 8000], [10000, 6000]]) }); assert.equal(jet.kind, 'turbine'); assert.equal(jet.limit, 12000);
+  assert.equal(saysOf({ words: words('A V8.', [[0, 100], [5700, 900], [6000, 800]]) }).limit, 6000); const jet = saysOf({ coords: SHAFT, words: words('Jets.', [[500, 8000], [10000, 6000]]) }); assert.equal(jet.kind, 'electric'); assert.equal(jet.limit, 12000);
   for (const w of [null, '', words('A V8.', []), words('A V8.', 'none')]) assert.equal(saysOf({ words: w }).limit, null); });
 test('the engine revs to the car\'s limit whether its sound stops short of it or runs past, and to its sound\'s end where the limit is missing or makes no sense', () => {
   const range = { idle: 1800, top: 13000 }; assert.deepEqual(heldTo(range, 6000), { idle: 1800, top: 6000 }); assert.equal(heldTo(range, 20000).top, 20000); for (const none of [null, undefined, 0, 1900, NaN]) assert.equal(heldTo(range, none).top, 13000); });
