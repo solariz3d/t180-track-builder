@@ -11,7 +11,7 @@ export function roads({ curve, even, runs, highLine, uTurn, MEETS, ROADS }) {
   const arm = ROADS.find((r) => r.name === ARM), rim = ROADS.find((r) => r.name === 'the east rim'), [ex, ez, ey] = MEETS.farmArm, at = [-4522, -1591], i = arm.p.reduce((b, q, k) => (Math.hypot(q[0] - at[0], q[1] - at[1]) < Math.hypot(arm.p[b][0] - at[0], arm.p[b][1] - at[1]) ? k : b), 0), floor = [-4552, -1611], over = [-4579, -1577], north = [-4214, -766], back = [-4251, -770];
   const via = [[...arm.p[i], arm.y[i]], floor, ...uTurn(floor, over, 1), over,
     // out along the wall's foot, and round the corner into the long canyon
-    [-4548, -1549], [-4500, -1503], [-4446, -1441], [-4390, -1366], [-4337, -1290], [-4286, -1222], [-4236, -1168], [-4182, -1138], [-4141, -1084], [-4138, -1020], [-4156, -955], [-4168, -890], [-4184, -822], north, ...uTurn(north, back, -1), back,
+    [-4548, -1549], [-4500, -1503], [-4446, -1441], [-4388, -1367], [-4333, -1293], [-4282, -1226.5], [-4234, -1171.5], [-4182, -1138], [-4141, -1084], [-4138, -1020], [-4156, -955], [-4168, -890], [-4184, -822], north, ...uTurn(north, back, -1), back,
     // and back above it
     [-4232, -822], [-4208, -888], [-4194, -950], [-4173, -1020], [-4185, -1068], [-4228, -1097], [-4291, -1141], [-4333, -1204], [-4384, -1270], [-4443, -1345], [-4502, -1411], [-4560, -1470],
     // the bench
