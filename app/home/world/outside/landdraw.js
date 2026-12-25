@@ -70,6 +70,9 @@ const under = (t, r) => { const w = r.w / 2 + 2.2; return r.p.some(([x, z]) => x
 // just the points they are drawn with there, and a tile's own coarsest version is drawn from those too: when a block comes apart only short lists of triangles go to the card, and
 // a tile's own points are made (0.9 ms) when the eye first comes near enough to need them, and until then nobody holds them. MOST_POINTS: so that 16 bits still name every point, which the road's own view of the land
 // asks for (app/preview/worldview.js, which finds a block by its name as it does a tile)
+// a ray (the stills' and the camera's) reads the heights themselves. Made out here: a function made beside a tile's points would hold on to them for good, drawn or not
+const rayOn = (land, t) => function (ray, hits) { if (!this.visible || ray.ray.direction.y > -0.999) return; const p = ray.ray.origin, x = p.x, z = p.z; if (x < t.x0 || x >= t.x0 + t.size || z < t.z0 || z >= t.z0 + t.size) return; const y = land.at(x, z); if (y <= p.y) hits.push({ distance: p.y - y, point: new THREE.Vector3(x, y, z), object: this }); };
+const rayOnAll = (list) => function (ray, hits) { if (this.visible) for (const l of list) { const q = l.meshes[l.last]; q.visible = true; q.raycast(ray, hits); q.visible = false; } };
 const JOIN = 5, BLOCK = 1280 /* m */, MOST_POINTS = 65536;
 export function drawTiles({ land, mat, mouthMat, mouths }) {
   const group = new THREE.Group(), blocks = new Map(), idx = NEAR_K.map(([k]) => new THREE.BufferAttribute(LAND.indexFor(k), 1)), geos = new Set(), list = [], every = [];   // every: all the blocks there are; blocks: of each square the one that is being filled
@@ -86,8 +89,7 @@ export function drawTiles({ land, mat, mouthMat, mouths }) {
       // drawn after every solid thing that stands on it (those are 0): ground a building hides is then never worked out. What lies on the land is see-through and
       // comes in the later pass whatever this is; keep it under 0.3, the lowest of those
       const o = new THREE.Mesh(g, open ? mouthMat : mat); o.position.set(t.x0, 0, t.z0); o.renderOrder = LAND_ORDER; o.name = `desert-land-${t.x0}_${t.z0}-${n}`; o.visible = false; group.add(o);
-      // a ray (the stills' and the camera's) reads the heights themselves
-      o.raycast = function (ray, hits) { if (!this.visible || ray.ray.direction.y > -0.999) return; const p = ray.ray.origin, x = p.x, z = p.z; if (x < t.x0 || x >= t.x0 + t.size || z < t.z0 || z >= t.z0 + t.size) return; const y = land.at(x, z); if (y <= p.y) hits.push({ distance: p.y - y, point: new THREE.Vector3(x, y, z), object: this }); };
+      o.raycast = rayOn(land, t);
       return o; });
     const walled = whole && !open && t.step < 5, l = { t, meshes, at: -1, whole, walled, last: whole ? (walled ? 1 : 0) : NEAR_K.length - 1, block: null }; list.push(l);
     if (!open && l.last && t.step <= JOIN) { const k = `${Math.floor(t.x0 / BLOCK)} ${Math.floor(t.z0 / BLOCK)}`, n = fewOf(l.last).from.length; let b = blocks.get(k); if (!b || b.points + n > MOST_POINTS) { b = { list: [], shapes: [], points: 0, mesh: null, on: false, stale: false }; blocks.set(k, b); every.push(b); } b.points += n; b.list.push(l); b.shapes.push({ m, box }); }
@@ -98,9 +100,9 @@ export function drawTiles({ land, mat, mouthMat, mouths }) {
       from.forEach((q, j) => { const w = v + j; P[3 * w] = m.position[3 * q] + dx; P[3 * w + 1] = m.position[3 * q + 1]; P[3 * w + 2] = m.position[3 * q + 2] + dz; for (let a = 0; a < 4; a++) { N[4 * w + a] = m.normal[4 * q + a]; C[4 * w + a] = m.cover[4 * q + a]; } });
       for (let j = 0; j < ix.length; j++) index[o + j] = ix[j] + v; const at = box.clone().translate(new THREE.Vector3(dx, 0, dz)); spans.push({ from: o, count: ix.length, box: at }); all.union(at); v += from.length; o += ix.length; });
     const pos = new THREE.BufferAttribute(P, 3), nor = new THREE.BufferAttribute(N, 4, true), cov = new THREE.BufferAttribute(C, 4, true), dress = (q, box, tris) => { q.setAttribute('position', pos); q.setAttribute('aNor', nor); q.setAttribute('aCover', cov); q.setIndex(new THREE.BufferAttribute(tris, 1)); q.boundingBox = box; q.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); geos.add(q); return q; };
-    b.list.forEach((l, i) => { const o = l.meshes[l.last]; o.geometry = dress(new THREE.BufferGeometry(), spans[i].box, index.subarray(spans[i].from, spans[i].from + spans[i].count)); o.position.set(x0, 0, z0); l.block = b; l.bare = true; l.meshes.forEach((q) => { if (q !== o) { geos.delete(q.geometry); q.geometry = o.geometry; } }); });   // (stand-ins, never shown: bring)
+    b.list.forEach((l, i) => { const o = l.meshes[l.last]; for (const q of l.meshes) geos.delete(q.geometry); o.geometry = dress(new THREE.BufferGeometry(), spans[i].box, index.subarray(spans[i].from, spans[i].from + spans[i].count)); o.position.set(x0, 0, z0); l.block = b; l.bare = true; for (const q of l.meshes) q.geometry = o.geometry; });   // (stand-ins, never shown: bring)
     const far = b.mesh = new THREE.Mesh(dress(g, all, index), mat); far.position.set(x0, 0, z0); far.renderOrder = LAND_ORDER; far.name = `desert-land-far-${x0}_${z0}-${NEAR_K.length - 1}`; far.visible = false; group.add(far); b.shapes = null;
-    far.raycast = function (ray, hits) { if (this.visible) for (const l of b.list) { const q = l.meshes[l.last]; q.visible = true; q.raycast(ray, hits); q.visible = false; } }; }
+    far.raycast = rayOnAll(b.list); }
   // a joined tile's own points, for its finer versions
   const bring = (l) => { l.bare = false; const { t } = l, m = land.meshOf(t), box = new THREE.Box3(new THREE.Vector3(0, m.lo, 0), new THREE.Vector3(t.size, m.hi, t.size)), ball = box.getBoundingSphere(new THREE.Sphere()), pos = new THREE.BufferAttribute(m.position, 3), nor = new THREE.BufferAttribute(m.normal, 4, true), cov = new THREE.BufferAttribute(m.cover, 4, true);
     for (let n = 0; n < l.last; n++) { const g = l.meshes[n].geometry = new THREE.BufferGeometry(); g.setAttribute('position', pos); g.setAttribute('aNor', nor); g.setAttribute('aCover', cov); g.setIndex(idx[n]); g.boundingBox = box; g.boundingSphere = ball; geos.add(g); } };
