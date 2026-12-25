@@ -439,11 +439,12 @@ class T180World extends HTMLElement {
     const letGo = (i) => { const x = extras.get(i); if (!x || --x.uses > 0) return; takeOff(i); extras.delete(i); x.gone = true; if (x.state !== 'making') setTimeout(() => { const t0 = performance.now(); freeExtra(x); record.event('let go', performance.now() - t0, 0, i + 1); }, 100); else if (x.ask) x.ask.drop(); };
     this._cleanup.push(() => { for (const x of extras.values()) { x.gone = true; if (x.state !== 'making') freeExtra(x); } extras.clear(); });
     const nearArea = (name, ask) => (theme.near ? theme.near(name, ask) : null);   // an area's close version (the world's: themes/solar_carpark.js near)
+    let shotName = '';   // the idle shot shown last (the frame record)
     const idleStage = {
       has: (name) => nearArea(name, false) !== null, landIn: () => !theme.landIn || theme.landIn(),
       make: (p) => { for (const n of p.needs) nearArea(n, true); if (p.mid && p.shot.out && theme.nearAt) theme.nearAt(p.mid.pos, true); if (p.car !== null && p.car !== chosen) holdCar(p.car); },
       ready: (p) => p.needs.every((n) => nearArea(n, false) === true) && (!p.mid || !p.shot.out || !theme.nearAt || theme.nearAt(p.mid.pos, false)) && (p.car === null || p.car === chosen || carReady(p.car)),
-      show: (p) => { const i = p && p.car !== null && p.car !== chosen ? p.car : null;
+      show: (p) => { if (p) shotName = p.shot.name; const i = p && p.car !== null && p.car !== chosen ? p.car : null;
         // near and far versions are chosen from the middle of the shot's way for as long as it runs (choosing.js): none changes in the picture
         if (p && p.mid) holdEye(camera, p.mid); else freeEye(camera);
         for (const j of [...extras.keys()]) if (j !== i) takeOff(j);
@@ -775,10 +776,10 @@ class T180World extends HTMLElement {
     // go 15 ms before the 231 ms it cost), or a second after it is whole where no frame is drawn (a hidden window)
     let whole = false, drawn = 0, drawnDone = null;
     // what the frame record is told of each drawn frame: one object, filled again. The sun's step, every 10 s, shows in the light's own numbers
-    const fr = { tick: 0, render: 0, shot: false, x: 0, y: 0, z: 0, shaders: 0, places: false }; let lamp = null, lampWas = 0, placesIn = false;
+    const fr = { tick: 0, render: 0, shot: false, name: '', draws: 0, tris: 0, x: 0, y: 0, z: 0, shaders: 0, places: false }; let lamp = null, lampWas = 0, placesIn = false;
     const whereNow = () => { const s = window.screen; record.screen(`${s.width}x${s.height} at ${s.availLeft || 0},${s.availTop || 0}`); };
     const tellFrame = () => {
-      const p = camera.position, q = renderer._pipelines; fr.shot = shot; fr.x = p.x; fr.y = p.y; fr.z = p.z; fr.shaders = q ? q.caches.size : 0;
+      const p = camera.position, q = renderer._pipelines; const r = renderer.info.render; fr.shot = shot; fr.name = shotName; fr.draws = r.drawCalls; fr.tris = r.triangles; fr.x = p.x; fr.y = p.y; fr.z = p.z; fr.shaders = q ? q.caches.size : 0;
       if (lamp) { const c = lamp.color, k = c.r + c.g * 3 + c.b * 7 + lamp.position.x + lamp.intensity; if (k !== lampWas) { lampWas = k; record.event('sun'); } }
       if (drawn % 64 === 0) { whereNow(); if (!lamp) scene.traverse((o) => { if (!lamp && o.isDirectionalLight) lamp = o; }); placesIn = !theme.landIn || theme.landIn(); }
       fr.places = placesIn; record.drawn(fr); };

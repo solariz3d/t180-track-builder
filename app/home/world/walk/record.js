@@ -3,7 +3,8 @@
 //
 //   const record = createRecord({ write(text) -> Promise, now, schedule?, every?, stamp?, onError? })
 //     beat(t)                    a frame the browser gave, drawn or not, told as the page begins it. t: the browser's own time of it (document.timeline.currentTime), ms
-//     drawn(f)                   that frame was drawn: f is one object the caller keeps and fills again: { tick, render (ms), shot (an idle shot shows),
+//     drawn(f)                   that frame was drawn: f is one object the caller keeps and fills again: { tick, render (ms), shot (an idle shot shows), name (which one),
+//                                draws, tris (what the frame asked of the card: draws, and triangles in them),
 //                                x, y, z (the eye), shaders (how many there are), places (all of them stand) }
 //     front(on) foot(on) screen(name)      the window has the focus; he walks; which screen the window is on
 //     event(kind, ms, mb, car)   something the page did meanwhile (KINDS; file: one came over from the native side; read: all of a car's, made into pictures). ms its own time, mb its size, car the slot's number; 0 for none
@@ -13,7 +14,8 @@
 // ONE LINE, ONE STATE: a line ends when the focus, the walk, the idle shot or the screen changes, and after `every` ms. Its fields: at (s since the hub
 // opened), s (how long), front, foot, shot, screen, step (ms, that screen's own), n (frames), steps (how many frames took 1, 2, 3, 4, 5 and more steps),
 // median, longest, late (ms by which frames ran over two steps, a sum for each 10 s), smooth (no 10 s with more than LATE_MAX late; no frame over five
-// steps), long (the longest frames of more than two steps, longest first), jumps (on foot: the eye went further or less far than its speed, cm).
+// steps), name (the idle shot; each has a line of its own), draws and tris (the mean of its frames) and drawsMost and trisMost (the fullest frame's),
+// long (the longest frames of more than two steps, longest first), jumps (on foot: the eye went further or less far than its speed, cm).
 //
 // A WAIT is timed by the clock, from the page beginning one frame to its beginning the next. The browser's own time of a frame hides a stall: it stamps
 // the next frame one step later all the same and hands it over late. That stamp gives the screen's step, and the eye's speed, which moves by it.
@@ -25,7 +27,7 @@
 // NOTHING IS MADE IN A FRAME: the counts live in fixed arrays, two sets of them, and a line is put together from the set just closed, after the frame.
 export const KINDS = Object.freeze(['asked', 'file', 'read', 'sent', 'ready', 'put on', 'let go', 'sun']);
 export const LATE_MAX = 50;   // ms late in 10 s: 5 ms a second
-const KEEP = 30, EVENTS = 6, JUMPS = 5, JUMP_CM = 5, WINDOW = 10000;
+const KEEP = 30, KEEP_SHOT = 10, EVENTS = 6, JUMPS = 5, JUMP_CM = 5, WINDOW = 10000;
 const BINS = 1000, BIN = 0.1;           // the waits, in tenths of a ms up to 100; longer ones in the last
 const STEP_BINS = 500, STEP_ASK = 120;  // the step looked for again after so many frames
 const RING = 64;                        // what the page did lately
@@ -34,7 +36,7 @@ const round = (x, d = 1) => { const k = 10 ** d; return Math.round(x * k) / k; }
 
 // one set of counts
 function makeSet(windows) {
-  return { open: false, from: 0, to: 0, front: false, foot: false, shot: false, screen: '', n: 0, longest: 0, bins: new Uint32Array(BINS + 1), late: new Float64Array(windows),
+  return { open: false, from: 0, to: 0, front: false, foot: false, shot: false, name: '', draws: 0, tris: 0, drawsMost: 0, trisMost: 0, screen: '', n: 0, longest: 0, bins: new Uint32Array(BINS + 1), late: new Float64Array(windows),
     kept: 0, gap: new Float64Array(KEEP), at: new Float64Array(KEEP), walked: new Float64Array(KEEP), tick: new Float32Array(KEEP), render: new Float32Array(KEEP), held: new Float32Array(KEEP), shaders: new Int32Array(KEEP), places: new Uint8Array(KEEP),
     evN: new Uint8Array(KEEP), evKind: new Uint8Array(KEEP * EVENTS), evMs: new Float32Array(KEEP * EVENTS), evMb: new Float32Array(KEEP * EVENTS), evCar: new Int16Array(KEEP * EVENTS),
     jumps: 0, jumpAt: new Float64Array(JUMPS), jumpCm: new Float32Array(JUMPS), jumpGap: new Float32Array(JUMPS) };
@@ -64,8 +66,8 @@ export function createRecord({ write, now, schedule = (f) => setTimeout(f, 0), e
   }
 
   // ---- a line ----
-  function start(t, shot) {
-    const s = set; s.open = true; s.from = s.to = t; s.front = front; s.foot = foot; s.shot = shot; s.screen = where; s.n = s.kept = s.jumps = 0; s.longest = 0; s.bins.fill(0); s.late.fill(0);
+  function start(t, shot, name) {
+    const s = set; s.open = true; s.from = s.to = t; s.front = front; s.foot = foot; s.shot = shot; s.name = name; s.draws = s.tris = s.drawsMost = s.trisMost = 0; s.screen = where; s.n = s.kept = s.jumps = 0; s.longest = 0; s.bins.fill(0); s.late.fill(0);
   }
   const lines = []; let writing = false;
   function send() {
@@ -83,9 +85,9 @@ export function createRecord({ write, now, schedule = (f) => setTimeout(f, 0), e
   function told(s) {
     const st = screenOf(s.screen), step = st.step, steps = [0, 0, 0, 0, 0, 0]; let half = s.n / 2, median = 0;
     for (let k = 0; k <= BINS; k++) { const c = s.bins[k]; if (!c) continue; const ms = (k + 0.5) * BIN; if (half > 0) { half -= c; median = ms; } if (step) steps[Math.min(6, Math.max(1, Math.round(ms / step))) - 1] += c; }
-    const order = Array.from({ length: s.kept }, (_, i) => i).sort((a, b) => s.gap[b] - s.gap[a]), late = Array.from(s.late.subarray(0, Math.min(windows, Math.floor((s.to - s.from) / WINDOW) + 1)), (x) => round(x));
-    return { what: 'frames', time: stamp(), at: round((s.from - born) / 1000), s: round((s.to - s.from) / 1000), front: s.front, foot: s.foot, shot: s.shot, screen: s.screen, step: round(step, 2), n: s.n,
-      steps, median: round(median), longest: round(s.longest), late, smooth: step ? late.every((x) => x <= LATE_MAX) && s.longest <= 5 * step : null, long: order.map((i) => longOf(s, i, step)),
+    const order = Array.from({ length: s.kept }, (_, i) => i).sort((a, b) => s.gap[b] - s.gap[a]).slice(0, s.name ? KEEP_SHOT : KEEP), late = Array.from(s.late.subarray(0, Math.min(windows, Math.floor((s.to - s.from) / WINDOW) + 1)), (x) => round(x));
+    return { what: 'frames', time: stamp(), at: round((s.from - born) / 1000), s: round((s.to - s.from) / 1000), front: s.front, foot: s.foot, shot: s.shot, ...(s.name ? { name: s.name } : {}), screen: s.screen, step: round(step, 2), n: s.n,
+      steps, median: round(median), longest: round(s.longest), draws: Math.round(s.draws / s.n), drawsMost: s.drawsMost, tris: Math.round(s.tris / s.n), trisMost: Math.round(s.trisMost), late, smooth: step ? late.every((x) => x <= LATE_MAX) && s.longest <= 5 * step : null, long: order.map((i) => longOf(s, i, step)),
       ...(s.foot ? { jumps: Array.from({ length: s.jumps }, (_, i) => ({ at: round((s.jumpAt[i] - born) / 1000, 2), cm: round(s.jumpCm[i]), ms: round(s.jumpGap[i]) })) } : {}) };
   }
   function longOf(s, i, step) {
@@ -122,12 +124,12 @@ export function createRecord({ write, now, schedule = (f) => setTimeout(f, 0), e
     },
     drawn(f) {
       if (ended || beatAt < 0) return;
-      const t = began, gap = fresh ? t - drawnBegan : 0, moved = fresh ? beatAt - drawnAt : 0, s0 = set, shot = !!f.shot;
-      if (s0.open && (s0.front !== front || s0.foot !== foot || s0.shot !== shot || s0.screen !== where || t - s0.from >= every)) close();
-      if (!set.open) { start(fresh ? drawnBegan : t, shot); }
+      const t = began, gap = fresh ? t - drawnBegan : 0, moved = fresh ? beatAt - drawnAt : 0, s0 = set, shot = !!f.shot, name = shot ? f.name || '' : '', draws = f.draws || 0, tris = f.tris || 0;
+      if (s0.open && (s0.front !== front || s0.foot !== foot || s0.shot !== shot || s0.name !== name || s0.screen !== where || t - s0.from >= every)) close();
+      if (!set.open) { start(fresh ? drawnBegan : t, shot, name); }
       const s = set, made = shaders < 0 ? 0 : f.shaders - shaders;
       if (gap > 0) {
-        s.n++; s.to = t; if (gap > s.longest) s.longest = gap; s.bins[Math.min(BINS, Math.floor(gap / BIN))]++;
+        s.n++; s.to = t; s.draws += draws; s.tris += tris; if (draws > s.drawsMost) s.drawsMost = draws; if (tris > s.trisMost) s.trisMost = tris; if (gap > s.longest) s.longest = gap; s.bins[Math.min(BINS, Math.floor(gap / BIN))]++;
         const step = scr.step, over = gap - 2 * step;
         if (step && over > 0) s.late[Math.min(windows - 1, Math.floor((t - s.from) / WINDOW))] += over;
         if (step ? over > step * 0.1 : gap > 20) keepLong(s, t, gap, Math.max(0, t - beatAt), made, f.places);
