@@ -15,11 +15,12 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { readDepth, softDepth } from '../kit/shadow.js';
+import { sideOf } from '../depth.js';
 const { Fn, If, Discard, float, vec2, vec3, vec4, uniform, step } = TSL;
 
 export function makeSunShadow({ radius, top, size = 4096 }) {
   if (!(radius > 0) || !(top > 0)) throw new Error(`sun shadow: needs a radius and a height above 0 (${radius}, ${top})`);
-  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); cam.coordinateSystem = THREE.WebGPUCoordinateSystem;
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); cam.coordinateSystem = THREE.WebGPUCoordinateSystem; const plain = new THREE.Matrix4();   // plain: the camera's matrix for ordinary depth, whichever way the renderer keeps it (depth.js)
   const depth = new THREE.DepthTexture(size, size, THREE.FloatType); depth.compareFunction = THREE.LessEqualCompare; depth.magFilter = depth.minFilter = THREE.LinearFilter;
   const rt = new THREE.RenderTarget(size, size, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: depth, generateMipmaps: false });
   const scene = new THREE.Scene(), solid = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), cuts = new Map(), M = uniform(new THREE.Matrix4()), lean = uniform(new THREE.Vector2()), soft = uniform(0); solid.colorNode = vec3(0);
@@ -34,11 +35,11 @@ export function makeSunShadow({ radius, top, size = 4096 }) {
   const at0 = new THREE.Vector3(0, top / 2, 0), up = new THREE.Vector3(), info = { texel: [0, 0], draws: 0 };
   const draw = (renderer, dir) => {
     const s = Math.min(1, Math.abs(dir.y)), c = Math.sqrt(1 - s * s), w = radius, h = radius * s + top / 2 * c + 0.5, d = radius * c + top / 2 * s + 0.5;
-    cam.left = -w; cam.right = w; cam.top = h; cam.bottom = -h; cam.near = 0; cam.far = 2 * d; cam.updateProjectionMatrix();
+    cam.left = -w; cam.right = w; cam.top = h; cam.bottom = -h; cam.near = 0; cam.far = 2 * d; cam.updateProjectionMatrix(); plain.makeOrthographic(-w, w, h, -h, 0, 2 * d, THREE.WebGPUCoordinateSystem);
     cam.position.copy(at0).addScaledVector(dir, d); cam.up.copy(s > 0.999 ? up.set(0, 0, 1) : up.set(0, 1, 0)); cam.lookAt(at0); cam.updateMatrixWorld(true);
-    M.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); info.texel = [2 * w / size, 2 * h / size]; info.draws++;
+    M.value.multiplyMatrices(plain, cam.matrixWorldInverse); info.texel = [2 * w / size, 2 * h / size]; info.draws++;
     lean.value.set(dir.x, dir.z).divideScalar(Math.max(s, 1e-3)); soft.value = 2 * Math.max(info.texel[0], info.texel[1] / Math.max(s, 1e-3));   // two texels, laid out along the light
-    const was = renderer.getRenderTarget(), mrt = renderer.getMRT(); renderer.setRenderTarget(rt); renderer.setMRT(null);
+    const was = renderer.getRenderTarget(), mrt = renderer.getMRT(); sideOf(renderer, depth); renderer.setRenderTarget(rt); renderer.setMRT(null);
     try { renderer.render(scene, cam); } finally { renderer.setRenderTarget(was); renderer.setMRT(mrt); } };
 
   const place = (P) => { const k = M.mul(vec4(P, 1)); return vec3(k.x.mul(0.5).add(0.5), float(0.5).sub(k.y.mul(0.5)), k.z.sub(0.0004).min(0.99999)); };

@@ -25,16 +25,17 @@
 //   setFrame(x, z, rotY), frame(), wear(slot, group, rec) -> spin,
 //   tick(dt, camera, slot, rec), feedback(scenePass, col), feedbackStep(dt, camera, slot), cullAll(on), at(), atSlot(), travel(), info(), dispose() }
 import * as STEER from './wheelsteer.js';   // L361 mirror2: where each wheel points (his 16:13)
+import { depthAt, isSky } from '../depth.js';
 import { billowsPiece, COVER_FAR } from './smoke.js';   // L361 smoke (C): Black Box's billows, beside the lit streaks (his 18:56)
 
 export function mirrorPiece(ctx) {
   const { THREE, TSL, uT, uFlash, VIEW, GOLD_LOCAL, ABOVE, uFlow, wM, renderer, lit, wobbleAt, slopeAt } = ctx;   // lit() -> [lights above the water, under it] (L361 smoke)
   const SPEED = 35, MLAG = 3;                                           // m/s; s (his 18:41: "it should be faster than 20ms say 35")
   const { Fn, uniform, vec2, vec3, vec4, float, positionWorld, cameraPosition, normalize, dot, length, exp, pow, sin, cos, acos, atan, abs,
-    smoothstep, mix, fract, max, min, select, clamp, varying, instanceIndex, positionLocal, normalLocal, positionView, viewZToPerspectiveDepth, cameraNear, cameraFar } = TSL;
+    smoothstep, mix, fract, max, min, select, clamp, varying, instanceIndex, positionLocal, normalLocal, positionView, cameraNear, cameraFar } = TSL;
   // the trail and the aura stand BEHIND the car in depth (moved along the eye's own ray, so on the screen they are exactly where they stand): the car
   // always covers them, and they show only outside its outline
-  const PUSH = 4, behind = (more = 0) => viewZToPerspectiveDepth(positionView.z.sub(more === 0 ? PUSH : more.add(PUSH)), cameraNear, cameraFar);
+  const PUSH = 4, behind = (more = 0) => depthAt(positionView.z.sub(more === 0 ? PUSH : more.add(PUSH)), cameraNear, cameraFar);
 
   // ---- the well, in the piece's own frame (the car at the origin) ----
   const PSI = Math.atan2(GOLD_LOCAL[1], GOLD_LOCAL[0]);               // one corridor runs to the shared gold sun
@@ -585,7 +586,7 @@ export function mirrorPiece(ctx) {
       // a colour with nothing behind it but the sky (the echoes, the aura and the smoke write no depth) is laid on the plane through the car, not at
       // the far plane, where it hung in the sky (read back mid-flight: kept points 12 km out)
       // and what stands higher than FB_TOP off the water is no car's and no car's FX: it is not laid (mid-flight a ghost hung 10 m up)
-      const skyL = dep.sample(q).r.greaterThanEqual(FB_SKY), tL = select(skyL, tE, tS), wT = float(1).sub(smoothstep(FB_TOP, FB_TOP + 1, uHCam.y.add(d.y.mul(tL))));
+      const skyL = isSky(dep.sample(q).r, FB_SKY), tL = select(skyL, tE, tS), wT = float(1).sub(smoothstep(FB_TOP, FB_TOP + 1, uHCam.y.add(d.y.mul(tL))));
       const w = wF.mul(wT), na = max(h.a.mul(uKeep).mul(inside).mul(ok), w), f = w.div(na.max(1e-3)).clamp(0, 1);
       return { h, s, S, na, f, P: uHCam.add(d.mul(mix(tH, tL, f))).sub(uDel), nd: mix(nH, select(skyL, float(1), float(0)), f) }; };
     const uv = TSL.uv(); let q = uv;
@@ -600,7 +601,7 @@ export function mirrorPiece(ctx) {
     fb = { uVP, A, B, prev, prevD, show, showD, quad, mat, uKeep, uHueA, uHIVP, uHCam, uTVP, uTCam, uIVP, uCam, uZ, uPn, uPc, uPc2, uDel, uRes, kVP: null, kCam: new THREE.Vector3(), n: 0 };
     const tr = show.sample(TSL.screenUV), here = satOf(col.rgb).w, lum = dot(col.rgb, vec3(0.30, 0.59, 0.11));
     const onFloor = !FB_OVER ? float(0) : floorOf(ray(uIVP, uCam, TSL.screenUV), uCam, sceneT(uIVP, uCam, TSL.screenUV));
-    const sUV = TSL.screenUV, trD = showD.sample(sUV), dN = ray(uIVP, uCam, sUV), tN = sceneT(uIVP, uCam, sUV), skyN = dep.sample(sUV).r.greaterThanEqual(FB_SKY);
+    const sUV = TSL.screenUV, trD = showD.sample(sUV), dN = ray(uIVP, uCam, sUV), tN = sceneT(uIVP, uCam, sUV), skyN = isSky(dep.sample(sUV).r, FB_SKY);
     // L361 streaks (his 02:52: "you remove the red streaks from the tires. You're supposed to make it so it doesn't pass through the car itself, not
     // remove them completely"): the smoke's cover wiped the trail wherever a puff was drawn, the puffs BEHIND the streak too, and the streak off the
     // tyres runs low through the plume, so none of it was left off the car. Now a trail texel with a depth of its own (not laid on the plane through
@@ -671,7 +672,7 @@ export function mirrorPiece(ctx) {
     fb.uIVP.value.copy(VPn).invert(); fb.uCam.value.copy(CAMn); fb.uVP.value.copy(VPn);
     if (!fb.kVP) { fb.kVP = VPn.clone(); fb.kCam.copy(CAMn); }   // the first step: the trail is empty, kept in the eye of now
     fb.uHIVP.value.copy(fb.kVP).invert(); fb.uHCam.value.copy(fb.kCam);
-    fb.uZ.value.set(...(renderer.coordinateSystem === THREE.WebGPUCoordinateSystem ? [1, 0] : [2, -1]));
+    fb.uZ.value.set(...(renderer.coordinateSystem === THREE.WebGPUCoordinateSystem || renderer.reversedDepthBuffer === true ? [1, 0] : [2, -1]));
     fb.uPn.value.copy(fb.uPc.value).sub(CAMn).setY(0).normalize();
     // L361 mirror2 (his streaks, 16:14): the place's travel this frame, laid down in FB_STEPS at most, each under FB_TEXEL of the trail's buffer. One
     // step a frame moved the trail a few texels at once, so each frame left its own copy, a comb of fine lines where the travel should smear; in steps,
