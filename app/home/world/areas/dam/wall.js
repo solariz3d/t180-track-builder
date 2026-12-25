@@ -8,7 +8,7 @@
 //     ledges [{ y, u0, u1, out }]   outlets [{ u, y }]   brackets [{ u, y }]   spills [{ u, y, w, k }] where the planted channel runs over   bays [{ u, y, w, weep }]
 //     the picture: r dark runs (minerals, algae), g lime, b wet now, a the pours' own greys and the dirt that keeps under a ledge (0.5 is plain)
 //   faceOf({ THREE, TSL, light, grain, marks, half, high, joint, lift, shadow }) -> material      grain is castOf()'s. uv in metres as above; masks: r open sky, g bleached,
-//     alpha 1 on the face the picture belongs to, 0 on the lake's side
+//     alpha 1 on the face the picture belongs to, 0 on the lake's side. Its userData.marks is the picture as a texture, for whoever sends it to the card ahead of the first draw
 const mixed = (a, b, t) => a + (b - a) * t, soft = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export async function paintMarks({ half, high, joint, lift, rnd, ledges = [], outlets = [], brackets = [], spills = [], bays = [], w = 4096, h = 512, rest = async () => {} }) {
@@ -26,7 +26,7 @@ export async function paintMarks({ half, high, joint, lift, rnd, ledges = [], ou
   // ---- the pours: each block its own grey, whole lifts and whole blocks leaning one way; a few cast from another load; dirt kept from the rain under what stands out ----
   const nJ = Math.round(2 * half / joint), nL = Math.ceil(high / lift), col = Array.from({ length: nJ + 1 }, () => R(-1, 1)), row = Array.from({ length: nL + 1 }, () => R(-1, 1)), one = Array.from({ length: (nJ + 1) * (nL + 1) }, () => { const o = R(-1, 1); return o * 0.032 + (rnd() < 0.05 ? Math.sign(o) * 0.04 : 0); }), wave = Array.from({ length: 5 }, () => [R(0.006, 0.03), R(0.01, 0.05), R(0, 6.3)]);
   const hem = Array.from({ length: Math.ceil(half * 2) + 2 }, () => rnd()), hemAt = (u) => { const i = Math.floor(u); return mixed(hem[i], hem[i + 1], soft(0, 1, u - i)); };
-  for (let i = 0; i < w; i++) { if (i % 32 === 0) await rest(); const u = (i + 0.5) / px, k = Math.min(nJ, Math.floor(u / joint)), over = ledges.filter((q) => u - half > q.u0 && u - half < q.u1), hang = hemAt(u); for (let j = 0; j < h; j++) { const y = (j + 0.5) / py, n = Math.floor(y / lift); let t = col[k] * 0.035 + row[n] * 0.03 + one[n * (nJ + 1) + k]; for (const [a, b, c] of wave) t += 0.020 * Math.sin(u * a * 6.3 + y * b * 6.3 + c);
+  for (let i = 0; i < w; i++) { if (i % 4 === 0) await rest(); const u = (i + 0.5) / px, k = Math.min(nJ, Math.floor(u / joint)), over = ledges.filter((q) => u - half > q.u0 && u - half < q.u1), hang = hemAt(u); for (let j = 0; j < h; j++) { const y = (j + 0.5) / py, n = Math.floor(y / lift); let t = col[k] * 0.035 + row[n] * 0.03 + one[n * (nJ + 1) + k]; for (const [a, b, c] of wave) t += 0.020 * Math.sin(u * a * 6.3 + y * b * 6.3 + c);
       for (const q of over) if (y < q.y - 0.4 && y > q.y - 9) t -= (0.10 + 0.05 * q.out) * Math.exp((y - q.y + 0.4) / (0.7 + 1.9 * hang * hang)); if (y > high - 7) t -= 0.13 * Math.exp((y - high + 2) / (0.8 + 2.2 * hang)); data[(j * w + i) * 4 + 3] = 128 + 255 * t; } }
 
   // ---- the marks, each from its own cause. First the veils: dust off the deck washed down in every storm, tens of metres wide, hardly to be seen but for where they stop ----
@@ -45,7 +45,7 @@ export async function paintMarks({ half, high, joint, lift, rnd, ledges = [], ou
 export function faceOf({ THREE, TSL, light, grain, marks, half, high, joint, lift, shadow = null }) {
   const { Fn, float, vec2, vec3, uv, attribute, texture, positionWorld, normalWorld, normalize, smoothstep, mix, fract, floor, fwidth, hash, length, exp, cross } = TSL, { nz, plaster, grit, line, off } = grain, grey = (c) => c.dot(vec3(0.33, 0.4, 0.27));
   const t = new THREE.DataTexture(marks.data, marks.w, marks.h, THREE.RGBAFormat, THREE.UnsignedByteType); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
-  const m = new THREE.MeshBasicNodeMaterial(); m.name = 'dam-face'; m.setupEnvironment = () => null; m.addEventListener('dispose', () => t.dispose());
+  const m = new THREE.MeshBasicNodeMaterial(); m.name = 'dam-face'; m.userData.marks = t; m.setupEnvironment = () => null; m.addEventListener('dispose', () => t.dispose());
   m.colorNode = Fn(() => { const P = positionWorld, Ng = normalize(normalWorld), U = uv(), M = attribute('color', 'vec4'), px = fwidth(U).max(1e-5), T = normalize(cross(vec3(0, 1, 0), Ng)), on = M.a;
     const big = nz(U.div(vec2(67, 41))), mid = nz(U.div(6.1).add(0.37)), fine = nz(U.div(0.83).add(0.11));
     // a run's edges and its inside go by fibres as long as the water ran, not by the picture's dots

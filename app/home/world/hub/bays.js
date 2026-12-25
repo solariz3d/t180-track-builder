@@ -2,11 +2,12 @@
 // building's bay: the light bars' hung frame, the blades' masts, the plinth with its lit groove, the steel turntable. Returns og's bay lights, recoloured.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { buildSlot, R as TT_R, H as TT_H } from '../ringlayout.js';
 import { fallTo, RING } from './sun.js';
 import { strip } from './materials.js';
-const { Fn, float, vec3, positionWorld, normalize, normalWorld, abs, fract, length, smoothstep, mix, mx_noise_float, atan, max, min, step, positionLocal, dot, pow, normalView, positionViewDirection, lights: lightsOf } = TSL;
+const { Fn, float, vec3, positionWorld, normalize, normalWorld, abs, fract, length, smoothstep, mix, atan, max, min, step, positionLocal, dot, pow, normalView, positionViewDirection, lights: lightsOf } = TSL;
 
 const BAY_BAR = 0xe6fff2, BAY_ACC = 0x48d6a0;          // the bay's own light, a cool tube white over the car, a leaf green on its blades and rings
 // the turntable's steel in og's mirror (og.js MIRROR): the cars mirrored by the steel's own Fresnel (its F0 the albedo at its metalness) times K,

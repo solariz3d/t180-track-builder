@@ -14,7 +14,7 @@ function inLane(S) {
   return (x, y, z) => { const r = Math.hypot(x, z);
     if (y > 0.05 && y < top) { if (r > S.loop.r0 && r < S.loop.r1) return 'the loop'; if (r < 135) for (const l of lanes) for (const p of l.pts) if ((p[0] - x) ** 2 + (p[1] - z) ** 2 < l.half ** 2 - 0.08) return 'the way in or the gate'; }
     if (Math.abs(r - P.rc) < P.width / 2 - 0.12) { const a = Z.wrap(Math.atan2(z, x) - P.a0), h = P.y(a * P.rc); if (y > h + 0.05 && y < h + top && !(h < 0.05 && y > S.ceil - 1)) return 'the spiral'; }
-    if (y > S.deckY + 0.05 && y < S.deckY + top) { const d = Math.atan2(z, x) - P.landing.a, side = r * Math.cos(d) - P.rc, along = r * Math.sin(d); if (along > 0 && along < 14 && Math.abs(side) < P.width / 2 - 0.12) return 'the landing'; }
+    if (y > S.deckY + 0.05 && y < S.deckY + top) { const l = P.landing.path[0], side = Math.hypot(x - l.x, z - l.z) - l.r, turn = Z.wrap(Math.atan2(z - l.z, x - l.x) - l.a0); if (turn < l.a1 - l.a0 && Math.abs(side) < P.width / 2 - 0.12) return 'the landing'; }
     return null; };
 }
 

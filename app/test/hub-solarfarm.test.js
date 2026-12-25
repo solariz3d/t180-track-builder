@@ -48,7 +48,7 @@ test('no two buildings stand in each other', () => {
 });
 
 test('the rows by the road leave both ways, the fence, the line and the camera clear, and lie on ground that is nearly level along them', async () => {
-  const fs = require('fs'), path = require('path'), { parseLand } = await import('../home/world/outside/land.js'), b = fs.readFileSync(path.join(__dirname, '../home/world/outside/land.bin')), land = parseLand(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+  const land = require('./landfile.js').openedLand();
   assert.ok(L.ROADSIDE.length > 40); assert.ok(L.ENTRY.length === 2 && L.ENTRY[0].half * 2 >= 8.8 && L.ENTRY[1].half * 2 >= 7);
   const box = (t) => ({ x: t.x, z: t.z, w: t.length, d: L.TABLE.chord, yaw: L.YAW });
   for (const t of L.ROADSIDE) { let lo = Infinity, hi = -Infinity;
@@ -71,4 +71,50 @@ test('nearly every table is in step; the few that are not are never a robot\'s',
 });
 test('no row shades the next, however low the sun', () => {
   const w = L.TABLE.chord / 2; for (let el = 1; el < 80; el += 2) for (let az = -180; az < 180; az += 10) { const s = sun(el, az), t = L.tiltOf(s, el), half = Math.abs(w * (Math.cos(t) + Math.sin(t) * s.x / s.y)); assert.ok(half <= L.TABLE.pitch / 2 + 1e-6, `el ${el}, az ${az}: ${half}`); }
+});
+
+// ---- from afar (far.js): what cannot be told by looking ----
+const { openSolids } = require('./world-solids.test.js');
+let farm = null; const open = () => (farm = farm || (async () => { const W = await openSolids(), a = await W.area('solarfarm'), F = await import('../home/world/areas/solarfarm/far.js'), T3 = W.THREE; a.built.group.add(a.built.far);   // as the loader stands it
+  // the farm as an eye at own (x, y, z) sees it, looking at its middle
+  const see = (x, y, z, fov = 45.7) => { const c = new T3.PerspectiveCamera(fov, 16 / 9, 0.1, 20000), [wx, wz] = P.toWorld(place, x, z); c.position.set(wx, place.y + y, wz); c.lookAt(...a.mid); c.updateMatrixWorld(true); for (let i = 0; i < 9; i++) a.built.tick(0.016, { camera: c });
+    const shown = []; const walk = (o) => { if (!o.visible) return; if (o.isMesh) shown.push(o); o.children.forEach(walk); }; walk(a.built.group); return shown; };
+  const trisOf = (o) => { const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3; return n * (o.isInstancedMesh ? o.count : g.isInstancedBufferGeometry ? g.instanceCount : 1); };
+  return { W, a, F, see, trisOf }; })());
+
+test('it changes to its far version by the distance to its nearest edge, not to its middle', async () => {
+  const { F } = await open(), X = L.FENCE.x, at = (x, y, z) => ({ x, y, z });
+  assert.equal(F.sideOf(at(X + 100, 20, 0), 45.7, 'far'), 'near', 'a hundred metres off its side is near, though its middle is nine hundred away');
+  assert.equal(F.sideOf(at(X + F.SWITCH + 200, 20, 0), 45.7, 'near'), 'far'); assert.equal(F.sideOf(at(0, 40, 0), 45.7, 'far'), 'near', 'and so is a point over it');
+  assert.equal(F.sideOf(at(0, 1500, 0), 45.7, 'near'), 'far', 'high over it is far');
+});
+test('a long lens brings it near, a wide one does not push it away, and an eye on the line does not flicker', async () => {
+  const { F } = await open(), X = L.FENCE.x, off = (d) => ({ x: X + d + 5, y: 13, z: 0 });
+  assert.equal(F.sideOf(off(2000), 5, 'far'), 'near'); assert.equal(F.sideOf(off(600), 100, 'near'), 'near');
+  const d = [...Array(200).keys()].map((i) => F.SWITCH - 50 + i).find((m) => F.sideOf(off(m), 45.7, 'far') === 'far'); assert.equal(F.sideOf(off(d + 5), 45.7, 'near'), 'near'); assert.equal(F.sideOf(off(d + 5), 45.7, 'far'), 'far');
+});
+test('one version stands at a time, and every table is drawn once in it, near and far', async () => {
+  const { a, see } = await open(), g = a.built.group, near = g.getObjectByName('solarfarm-near'), far = g.getObjectByName('solarfarm-far');
+  // the rows leave out what lies behind the eye close by, so near is looked at from where all of it is in front
+  for (const [eye, isFar] of [[[0, 420, 1100], false], [[0, 700, 1900], true]]) { const shown = see(...eye); assert.equal(far.visible, isFar); assert.equal(near.visible, !isFar); assert.equal(a.built.stats.side, isFar ? 'far' : 'near', 'and it says so');
+    const by = new Map(); for (const o of shown) if (/^tracker-(whole|plain|piles|slab|sheet|far)$/.test(o.name)) by.set(o.name, o.geometry.instanceCount);
+    assert.equal([...by.values()].reduce((s, n) => s + n, 0), L.TABLES.length, JSON.stringify([...by])); assert.deepEqual([...by.keys()].filter((n) => !/sheet/.test(n)).every((n) => (n === 'tracker-far') === isFar), true, [...by.keys()].join()); }
+});
+test('from afar it is a handful of meshes and some sixty thousand triangles, its shades apart', async () => {
+  const { see, trisOf } = await open(), shown = see(0, 30, 2000).filter((o) => !/shade|on-land|pools/.test(o.name)), tris = shown.reduce((s, o) => s + trisOf(o), 0);
+  assert.ok(shown.length <= 30, `${shown.length} meshes`); assert.ok(tris > 40000 && tris < 66000, `${tris} triangles`);
+});
+test('the far trackers turn with the sun by the same number as the near ones', async () => {
+  const { see } = await open(), of = (l, re) => new Set(l.filter((o) => re.test(o.name)).map((o) => o.material)), near = of(see(0, 5, 0), /^tracker-(whole|plain|piles|slab)$/), far = of(see(0, 30, 2000), /^tracker-far$|^roadside-far$/);
+  assert.equal(far.size, 2); for (const m of far) assert.ok(near.has(m), `${m.name} is a material of its own, so the clock would not move it`);
+});
+test('from afar the rows\' lists go to the graphics card when they have changed, and not while the eye stands still', async () => {
+  const { a, see } = await open(), lists = () => ['tracker-far', 'tracker-sheet'].map((n) => { const at = a.built.group.getObjectByName(n).geometry.attributes.aTab; return { at, version: at.version }; });
+  see(0, 30, 2000); const low = lists(); see(0, 30, 2000); for (const { at, version } of low) assert.equal(at.version, version, 'sent though nothing moved');
+  see(0, 1500, 1500); for (const { at, version } of low) assert.ok(at.version > version || a.built.group.getObjectByName('tracker-far').visible === false, 'changed and not sent'); assert.ok(low[1].at.version > low[1].version);
+});
+test('the far pier shows its outside all round', async () => {
+  const { W, F } = await open(), g = F.pierShape(W.THREE);
+  const p = g.attributes.position, n = g.attributes.normal; let vol = 0; const [a, b, c] = [0, 1, 2].map(() => new W.THREE.Vector3()); for (let i = 0; i < p.count; i += 3) { a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2); assert.ok(new W.THREE.Vector3().fromBufferAttribute(n, i).length() > 0.9); vol += a.dot(b.clone().cross(c)) / 6; }
+  assert.ok(vol > 5, `its faces look inward: ${vol.toFixed(1)}`);
 });

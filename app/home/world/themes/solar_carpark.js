@@ -4,6 +4,7 @@
 //   roads.js      the path in, the loop, the spiral                                     garden.js  planters, trees, leaves, vines
 //   floor.js      the floor                                                             bays.js    the fixtures round each car
 //   materials.js  concrete, steel, soil and the rest, under plain names                 sun.js     the one sun by the clock, its shadow, the air, the light on a surface
+//   speakers.js   the speakers by the wall
 // THE RING'S WORKINGS ARE og.js's, by import: og.build makes the turntables, the fixtures, the one bay light set, the glide and the SSR post, and this world
 // is built round it; og still switches the bays' lights. All made in code (no downloaded model, picture or texture).
 // THE PAINT REFLECTS THE ROOM: its environment is one capture of this room from inside, taken at the open; its share follows the day.
@@ -19,12 +20,14 @@ import { hubSizes } from '../hub/sizes.js';
 import * as shell from '../hub/shell.js';
 import * as roof from '../hub/roof.js';
 import * as roads from '../hub/roads.js';
+import * as speakers from '../hub/speakers.js';
 import { createSun } from '../hub/sun.js';
 import { createMaterials } from '../hub/materials.js';
 import * as garden from '../hub/garden.js';
 import { SAMPLES } from '../hub/garden_leaf.js';
 import { dressBays } from '../hub/bays.js';
 import { layFloor } from '../hub/floor.js';
+import { hubSolids, carSolid, standAt, BOUND } from '../walk/feet.js';
 import { frameAt, slotPhi, toWorld, CAM_LOCAL, TARGET_LOCAL } from '../ringlayout.js';
 const { vec4 } = TSL;
 export { OLD_SUN } from '../hub/sun.js';
@@ -32,9 +35,22 @@ export { OLD_SUN } from '../hub/sun.js';
 export const lens = { ...og.lens, far: 12000 };   // far enough for the desert's far walls and its ground's edge
 export const load = og.load;
 
+// THE SKY IS DRAWN LAST. As the scene's background, three draws it first, over every pixel and with no depth test, and the building, the garden and the land then
+// cover most of what was worked out. So it is a sphere of our own with the same picture, set on the far plane as three sets its own, and drawn after everything
+// solid: the card works the sky out only where nothing stands before it. What is see-through (the stars among it) is still drawn after it, as before.
+// The mirror under the cars draws its own layer alone, so it has no sky, as before; the room's capture draws this sphere as it drew the background
+const SKY_ORDER = 1000;   // after every solid thing in the world
+function skyLast(sky) {
+  const { cameraProjectionMatrix, modelViewMatrix, positionLocal } = TSL, m = new THREE.NodeMaterial(); m.name = 'sky';
+  const at = cameraProjectionMatrix.mul(vec4(modelViewMatrix.mul(vec4(positionLocal, 0)).xyz, 1));   // turned with the eye, never moved with it
+  Object.assign(m, { side: THREE.BackSide, depthWrite: false, fog: false, lights: false, vertexNode: at.setZ(at.w), colorNode: vec4(sky) });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 32), m); mesh.name = 'sky'; mesh.frustumCulled = false; mesh.renderOrder = SKY_ORDER; mesh.userData.noShadow = true; mesh.raycast = () => {};
+  return mesh;
+}
+
 export async function build(ctx) {
   const { scene, camera, N, chosen, W } = ctx, S = hubSizes(N), { rr, bays, edge } = S;
-  const w = await og.build({ ...ctx, ringR: rr, bays });   // the ring, as og draws it, at this world's radius and angles (og sets W.ringR, W.bays)
+  const w = await og.build({ ...ctx, ringR: rr, bays, ownSky: true });   // the ring, as og draws it, at this world's radius and angles (og sets W.ringR, W.bays)
   const room = new THREE.Group(); room.name = 'hub-room'; scene.add(room);
   const sun = createSun(ctx, S), mats = createMaterials(sun), parts = {};
   ctx.cleanup(() => sun.dispose());
@@ -44,7 +60,7 @@ export async function build(ctx) {
   ctx.cleanup(() => scan.dispose()); mats.scan = { concrete: scan.at };
 
   // ---- the building ----
-  for (const [name, part] of Object.entries({ shell, roof, roads })) { const p = parts[name] = part.build(ctx, S, mats); scene.add(p.group); ctx.cleanup(() => { p.group.removeFromParent(); p.dispose(); }); }
+  for (const [name, part] of Object.entries({ shell, roof, roads, speakers })) { const p = parts[name] = part.build(ctx, S, mats); scene.add(p.group); ctx.cleanup(() => { p.group.removeFromParent(); p.dispose(); }); }
   const rigL = dressBays(ctx, S, mats, room, w);   // og's bay lights, in this room's colours
   layFloor(ctx, S, mats, rigL);
   const green = parts.garden = garden.build(ctx, S, mats, [...parts.shell.troughs, ...parts.roof.troughs]); scene.add(green.group); ctx.cleanup(() => { green.group.removeFromParent(); green.dispose(); });
@@ -55,8 +71,10 @@ export async function build(ctx) {
   await ctx.timed('the sun\'s shadow', () => sun.start());
 
   // THE DESERT ROUND THE HUB, its sky with the moon over it, built before the paint's capture so it is reflected
-  const desert = await ctx.timed('desert', () => buildDesert({ scene, toSun: sun.desertSun(), hubSun: sun.sunAt }));
-  sun.follow(desert); scene.backgroundNode = sun.moonOn(scene.backgroundNode);
+  const desert = await ctx.timed('desert', () => buildDesert({ scene, toSun: sun.desertSun(), hubSun: sun.sunAt, hubLight: sun.spillOn, hubEdge: S.gate.r1 }));
+  sun.follow(desert);
+  const sky = skyLast(sun.moonOn(scene.backgroundNode)); scene.backgroundNode = null; scene.add(sky);   // (THE SKY IS DRAWN LAST, above)
+  ctx.cleanup(() => { sky.removeFromParent(); sky.geometry.dispose(); sky.material.dispose(); });
   ctx.cleanup(() => desert.dispose());
   if (!desert.takesHubSun) { const s = sun.groundShadow(S.sand); scene.add(s); ctx.cleanup(() => { s.removeFromParent(); s.geometry.dispose(); s.material.dispose(); }); }   // a desert that asks hubSun(P) for itself needs no sheet
 
@@ -74,6 +92,7 @@ export async function build(ctx) {
   const envRT = capture();
   for (const m of hid) m.visible = true;
   landBack();
+  pmrem.dispose(); w.dropSky();
   scene.environmentNode = TSL.pmremTexture(envRT.texture).add(sun.ringEnv());   // and after dark the line of light over the cars, which the capture may not have seen lit
   sun.apply();   // the environment's share, the room's light and the exposure, for the sky now
 
@@ -100,7 +119,9 @@ export async function build(ctx) {
     else { camera.position.set(tg[0] + (cam[0] - tg[0]) * 0.42, 2.35, tg[2] + (cam[2] - tg[2]) * 0.42); camera.lookAt(tg[0], 0.55, tg[2]); camera.fov = 32; }
     camera.updateProjectionMatrix();
   };
+  // what there is to stand on and bump into, for the one who walks (walk/): a world that gives no feet has no walk
+  let solids = null; const feet = () => ({ solids: solids || (solids = hubSolids(S)), standAt: (i) => standAt(S, i), car: carSolid, bound: BOUND });
   // the samples the scene pass is drawn with (world.js), and the frame's alpha held at 1 (alpha-to-coverage leaves an edge's resolved alpha
   // under 1, which the page's black would show through)
-  return { ...w, place, light, near, landIn, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
+  return { ...w, place, light, near, landIn, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
 }

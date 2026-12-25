@@ -3,6 +3,7 @@
 //
 //   await raised({ kit, path, floor, w, span, blade, solar, shadow, cast, rest }) -> { group, tris, piers, water, pts }
 //     path  [[x, y, z], ...] the water's level, own metres of whatever group it goes in     floor(x, z)  the ground there, same metres
+//     clear (x, z, along x, along z) => may a pier stand here. One that may not steps along the channel to the nearest spot that will do, so a road runs between two of them
 //     rest  mesh.js's pace(), awaited span by span, so a long channel does not hold the frame
 //     cast  { concrete, sand } two materials of cast.js: near by, the concrete is cast concrete and sand lies against the footings; left out, the kit's own and bare feet
 // A span is a trough with a thick lip on an arch as thin as concrete goes, between two leaning blades; 24 m apart and higher than ten over the open ground, so there is
@@ -13,9 +14,9 @@ import { LIFT, LIP, OVER, dressIn, skirt } from './cast.js';
 // panels: dark, smooth, a little blue, dusty at the lower edge
 export const GLASS = { as: 'painted', tint: [0.035, 0.05, 0.085], rough: -0.45, metal: 0.2, rust: 0, wear: 0, dust: 0.22, streak: 0.1, low: [0, 0], relief: 0.05 };
 
-export async function raised({ kit, path, floor, w = 5.2, span = 24, blade = 1.7, lip = 0.42, deep = 2.1, shadow = null, name = 'aqueduct', chunk = 6, solar = null, wear = {}, cast = null, rest = async () => {} }) {
+export async function raised({ kit, path, floor, w = 5.2, span = 24, blade = 1.7, lip = 0.42, deep = 2.1, shadow = null, name = 'aqueduct', chunk = 6, solar = null, wear = {}, cast = null, clear = null, rest = async () => {} }) {
   const dress = { drift: { as: 'sand' }, glass: GLASS, painted: { metal: 0.15, rust: 0.12, tint: [0.8, 0.78, 0.74] }, ...wear };
-  const pts = resample(path, span), root = new kit.THREE.Group(); root.name = name; let tris = 0; const piers = [], water = [];
+  const pts = clear ? stepAside(path, span, clear) : resample(path, span), root = new kit.THREE.Group(); root.name = name; let tris = 0; const piers = [], water = [];
   const dirAt = (i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1; return [(b[0] - a[0]) / l, (b[2] - a[2]) / l]; };
   const W = w / 2, half = W + lip, TOP = 0.62, rnd = rng(pts.length * 31 + Math.round(w * 10)), hang = (up) => LIFT + up - TOP, below = (up) => Math.min(1, Math.max(0, TOP - up) / LIP);   // hang, below: a height from the lip, as cast.js counts it
   // each pier's ground, and how far its two half arches come down to it
@@ -55,11 +56,15 @@ export async function raised({ kit, path, floor, w = 5.2, span = 24, blade = 1.7
     tris += near.tris; await rest(); const c = near.middle(); const o = kit.one(near.part(kit, `${name}-${s}`, c), { at: [c[0], 0, c[1]], far: far.part(kit, `${name}-${s}-far`, c), farAt: 520, shadow, wear: dress }); if (cast) { dressIn(o, 'concrete', cast.concrete); dressIn(o, 'drift', cast.sand, OVER.sand); } root.add(o); }
   return { group: root, tris, piers, water, pts };
 }
+function stepAside(path, span, clear) {
+  const pts = resample(path, span), fine = resample(path, 1), at = (k) => fine[Math.min(fine.length - 1, k)], free = (k) => { const p = at(k), a = at(Math.max(0, k - 2)), b = at(k + 2), l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1; return clear(p[0], p[2], (b[0] - a[0]) / l, (b[2] - a[2]) / l); };
+  return pts.map((p, i) => { const k = i * span; if (!i || i === pts.length - 1 || free(k)) return p; for (let d = 1; d < span; d++) for (const s of [-1, 1]) if (free(k + s * d)) return at(k + s * d); throw new Error(`aqueduct: no room for a pier within ${span} m of ${p.map(Math.round)}`); });
+}
 // slats over the channel: thin dark panels on a light frame, a hand apart, tipped to the sun; they shade the water and make power
 function roof(near, far, at, L, W, half) { const n = 9; for (const t of [0.03, 0.35, 0.67, 0.97]) for (const m of [1, -1]) { const a = at(t, (half - 0.16) * m, 0.6); near.box('painted', [a[0], a[1] + 1.15, a[2]], [0.09, 2.3, 0.09], { g: 0.2 }); }
   for (const m of [1, -1]) { const A = at(0.02, (half - 0.16) * m, 2.9), B = at(0.98, (half - 0.16) * m, 2.9), q = [[0, -0.07], [0.0, 0.07]]; near.quad('painted', [A[0], A[1] - 0.09, A[2]], [B[0], B[1] - 0.09, B[2]], [B[0], B[1] + 0.09, B[2]], [A[0], A[1] + 0.09, A[2]]); near.quad('painted', [B[0], B[1] - 0.09, B[2]], [A[0], A[1] - 0.09, A[2]], [A[0], A[1] + 0.09, A[2]], [B[0], B[1] + 0.09, B[2]]); }
   for (let k = 0; k < n; k++) { const t0 = 0.02 + 0.96 * k / n, t1 = t0 + 0.96 / n * 0.86, y0 = 3.0, y1 = 3.34, e = half + 0.35, q = [at(t0, e, y0), at(t1, e, y1), at(t1, -e, y1), at(t0, -e, y0)], u = q.map((v) => [v[0], v[1] - 0.07, v[2]]); near.quad('glass', q[0], q[1], q[2], q[3], { g: 0 }); near.quad('painted', u[3], u[2], u[1], u[0], { r: 0.5 }); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; near.quad('painted', u[i], u[j], q[j], q[i], { g: 0.3 }); } }
-  const e = half + 0.35; far.quad('glass', at(0.02, e, 3.1), at(0.98, e, 3.2), at(0.98, -e, 3.2), at(0.02, -e, 3.1)); far.quad('painted', at(0.02, -e, 3.0), at(0.98, -e, 3.1), at(0.98, e, 3.1), at(0.02, e, 3.0), { r: 0.5 }); }
+  const e = half + 0.35; far.quad('glass', at(0.02, e, 3.1), at(0.98, e, 3.2), at(0.98, -e, 3.2), at(0.02, -e, 3.1)); far.quad('concrete', at(0.02, -e, 3.0), at(0.98, -e, 3.1), at(0.98, e, 3.1), at(0.02, e, 3.0), { r: 0.4 }); }
 // the water in a raised channel, one strip: [a, b, side x, side z, half width] a span
 export function stripWater(THREE, spans, mat, drop = 0.35) { const pos = []; for (const [a, b, sx, sz, W] of spans) { const P = (q, m) => [q[0] + sx * W * m, q[1] - drop, q[2] + sz * W * m], A = P(a, 1), B = P(b, 1), C = P(b, -1), D = P(a, -1); pos.push(...A, ...B, ...C, ...A, ...C, ...D); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); const m = new THREE.Mesh(g, mat); m.userData.noShadow = true; return m; }

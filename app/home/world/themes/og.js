@@ -96,7 +96,15 @@ const LOOKS_FALLBACK = 'hub';
 // blurred to the world's gloss (mirror.blur: a mip level of the mirror). SSR still runs on the decks: where it hits, it finds the same car.
 // No frame compiles for it: a car's material joins the mirror (its mesh put in the layer) only once compiled for the mirror's target, in both of
 // its forms (lit, and the unlit copy the core gives it out of the lit slot); until then that mesh is not in the mirror.
-export const MIRROR = { ON: true, LAYER: 9, SCALE: 0.5, BLUR: 0.5 };
+export const MIRROR = { ON: true, LAYER: 9, SCALE: 0.5, BLUR: 0.5, LEAST: 0.5 };   // LEAST: px of the screen the tallest turntable top must fill for the cars to be drawn a second time
+/** how tall the tallest turntable top stands on the screen, px: seen flat from afar it is a sliver long before the car on it is small. eye: [x, y, z]; tops: [[x, z]], all at
+ * height y and of radius r; px: the pixels one unit of slope fills. Measured to a top's near edge, so it never says less than there is */
+export function topsTall(eye, tops, y, r, px) {
+  if (!tops.length) return Infinity;   // none stand yet: no reason to leave anything out
+  let most = 0; const up = Math.abs(eye[1] - y);
+  for (const [x, z] of tops) { const d = Math.hypot(eye[0] - x, eye[2] - z) - r; if (d <= 0) return Infinity; most = Math.max(most, Math.min(1, up / Math.hypot(d, up)) * 2 * r / Math.hypot(d, up) * px); }
+  return most;
+}
 
 // the mirror for a world drawn on og's decks: { out(k) -> a deck's outputNode, blur(level), tick(), warm(), state() }. ctx: the core's (og.build's)
 function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
@@ -120,11 +128,16 @@ function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
     short = s.children.filter((c) => { if (c === node.target || c.isCamera || slots.some((sl) => sl.sg === c)) return false; let need = false; c.traverse((o) => { if (o.isLight || o.layers.isEnabled(MIRROR.LAYER)) need = true; }); return !need; });   // (and nothing that is in the mirror's own layer)
     return short;
   };
+  // NOT DRAWN WHERE NO TOP CAN BE SEEN TO MIRROR (MIRROR.LEAST): the cars are left out of it once, which leaves it clear, and then it is let be until a top is tall enough again
+  const clear = new WeakSet(), buffer = new THREE.Vector2(), stood = [];   // where the tops stand: read when first asked, for the slots are filled after the mirror is made
+  const tall = (cam) => { if (!cam.isPerspectiveCamera) return Infinity; if (stood.length !== slots.length) stood.splice(0, stood.length, ...slots.map((sl) => [sl.sg.position.x, sl.sg.position.z])); const e = cam.matrixWorld.elements; return topsTall([e[12], e[13], e[14]], stood, y, R, renderer.getDrawingBufferSize(buffer).y / 2 * Math.abs(cam.projectionMatrix.elements[5])); };
   const drawMirror = base.updateBefore, clearWas = new THREE.Color();
   base.updateBefore = function (frame) {
-    const s = frame.scene, bg = s.backgroundNode, bgTex = s.background, a = renderer.getClearAlpha(), walk = s.matrixWorldAutoUpdate, hid = lean ? others(s).filter((o) => o.visible) : []; renderer.getClearColor(clearWas);
+    const cam = frame.camera, none = lean && tall(cam) < MIRROR.LEAST;
+    if (none && clear.has(cam)) { this.textureNode.value = this.getRenderTarget(this.getVirtualCamera(cam)).texture; return undefined; }
+    const s = frame.scene, bg = s.backgroundNode, bgTex = s.background, a = renderer.getClearAlpha(), walk = s.matrixWorldAutoUpdate, hid = lean ? [...others(s), ...(none ? slots.map((sl) => sl.sg) : [])].filter((o) => o.visible) : []; renderer.getClearColor(clearWas);
     s.backgroundNode = null; s.background = null; renderer.setClearColor(0x000000, 0); if (lean) s.matrixWorldAutoUpdate = false; for (const o of hid) o.visible = false;
-    try { return drawMirror.call(this, frame); } finally { for (const o of hid) o.visible = true; s.matrixWorldAutoUpdate = walk; s.backgroundNode = bg; s.background = bgTex; renderer.setClearColor(clearWas, a); }
+    try { const r = drawMirror.call(this, frame); if (none) clear.add(cam); else clear.delete(cam); return r; } finally { for (const o of hid) o.visible = true; s.matrixWorldAutoUpdate = walk; s.backgroundNode = bg; s.background = bgTex; renderer.setClearColor(clearWas, a); }
   };
 
   const ready = new WeakSet(), queued = new WeakSet();
@@ -159,7 +172,8 @@ function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
   const tick = () => { tagLights(); visit(); compile(); };
   // materials made ready for the mirror before any mesh wears them (a car's full pictures, ahead of an idle shot): [geometry, material] pairs -> true once all are
   const make = (pairs) => { tagLights(); for (const [geo, m] of pairs) if (!queued.has(m)) { queued.add(m); pending.push([geo, m]); } return Promise.resolve(compile()).then(() => pairs.every(([, m]) => ready.has(m))); };
-  const warm = async () => { tagLights(); if (W.restDone) await W.restDone; visit(); while (pending.length || running) await compile(); visit(); };
+  // (the core sets W.restDone just after it calls the ring's warm, so one tick is let pass before it is read: read at once it is empty, and only the first cars are made ready)
+  const warm = async () => { tagLights(); await null; if (W.restDone) await W.restDone; visit(); while (pending.length || running) await compile(); visit(); };
   const state = () => { let cars = 0, inMirror = 0; for (const sl of slots) if (sl.placed) for (const mesh of sl.placed.children) if (mesh.isMesh) { cars++; if (mesh.layers.isEnabled(MIRROR.LAYER)) inMirror++; }
     return { layer: MIRROR.LAYER, scale: MIRROR.SCALE, blur: level.value, lean, passed: short ? short.map((o) => o.name || o.type) : null, cars, inMirror, joined, failed, pending: pending.length, size: [rt.width, rt.height], drawn: base.hasOutput }; };
   return { out, blur: (l) => { level.value = l; }, tick, warm, state, make, lean: (yes) => { if (yes !== undefined) lean = !!yes; return lean; } };
@@ -182,7 +196,7 @@ export async function load({ timed }) {
   return timed('looks', async () => { const r = await fetch(HERE('../looks.json')); if (!r.ok) throw new Error(`looks.json: ${r.status}`); return r.json(); });
 }
 
-export async function build({ renderer, scene, camera, cars, N, looks, slot, slots, chosen, NO_LIGHTS, meshReach, slotReach, timed, cleanup, disposed, W, ringR, bays = null }) {
+export async function build({ renderer, scene, camera, cars, N, looks, slot, slots, chosen, NO_LIGHTS, meshReach, slotReach, timed, cleanup, disposed, W, ringR, bays = null, ownSky = false }) {
   THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());   // (from the core: this world's area lights)
   const lookOf = () => { const k = document.documentElement.dataset.theme || 'sigil'; return looks[k] ? k : LOOKS_FALLBACK; };
   let look = lookOf();
@@ -190,15 +204,17 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
   // ---- the looks' pictures (the hub's own files): the sky, the slot's sky light, the slot's pool ----
   const loader = new THREE.TextureLoader();
   const pic = (name) => loader.loadAsync(HERE(`../bake/${name}`)).then((t) => { t.colorSpace = THREE.SRGBColorSpace; return t; });
-  const theme = {};
-  const loadLook = (k) => theme[k] || (theme[k] = Promise.all([pic(`${k}_sky.png`), pic(`${k}_slotsky.png`), pic(`${k}_pool.png`)]).then(([sky, ssky, pool]) => {
-    sky.mapping = THREE.EquirectangularReflectionMapping;
+  const theme = {}, first = look;
+  // ownSky: the world built on this ring brings a sky and a light of its own (the car park). It needs one look's sky until those stand (dropSky, below), and of any other
+  // look its colours and floor when it is chosen: each sky and its light are over 100 MB on the card, and every look's stood there unseen
+  const loadLook = (k) => theme[k] || (theme[k] = Promise.all([ownSky && k !== first ? null : pic(`${k}_sky.png`), pic(`${k}_slotsky.png`), pic(`${k}_pool.png`)]).then(([sky, ssky, pool]) => {
+    if (sky) sky.mapping = THREE.EquirectangularReflectionMapping;
     for (const b of [ssky, pool]) { b.wrapS = b.wrapT = THREE.ClampToEdgeWrapping; b.minFilter = THREE.LinearFilter; b.generateMipmaps = false; }
     const L = looks[k];
     return { sky, ssky, pool, ground: groundTexture(L), accent: new THREE.Color().setRGB(...L.accent), rimAccent: new THREE.Color().setRGB(...lin(L.accent)), deck: new THREE.Color().setRGB(...lin(L.fog)).multiplyScalar(0.35) };
   }));
   let t = await timed(`look ${look}`, () => loadLook(look));
-  for (const k of Object.keys(looks)) if (k !== look) loadLook(k).catch((e) => console.error(`the world's look ${k} did not load: ${e && e.message}`));
+  if (!ownSky) for (const k of Object.keys(looks)) if (k !== look) loadLook(k).catch((e) => console.error(`the world's look ${k} did not load: ${e && e.message}`));
 
   // ---- the ring: one slot per car the hub found, in its order (the core made the cars; the ring's size is this world's) ----
   const rr = ringR ?? ringRadius(N), gR = rr + 60;   // ringR (L365): a world that builds on og may stand the ring wider (the car park); og's own never sets it
@@ -208,9 +224,9 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
   const envOf = (th) => th.env || (th.env = pmrem.fromEquirectangular(th.sky).texture);
   // L361 three (his 01:49, "yes patch it"): the first look's PMREM made async (vendored three, PATCHES.md patch 2), so its pipelines (E's whole lap: equirect,
   // ggx, integration, about 230 ms in one frame cold) build off the frame; every later look's envOf finds them built
-  if (!t.env) t.env = (await pmrem.fromEquirectangularAsync(t.sky)).texture;
+  let firstLight = null; if (!t.env) { firstLight = await pmrem.fromEquirectangularAsync(t.sky); t.env = firstLight.texture; }   // (kept whole: the picture does not name the target it is freed by)
   const envNode = pmremTexture(envOf(t));
-  const bgNode = texture(t.sky, equirectUV());
+  const bgNode = texture(t.sky, equirectUV()), firstSky = t.sky;
   scene.environmentNode = envNode; scene.backgroundNode = bgNode; scene.environmentIntensity = 0.6; scene.backgroundIntensity = 1;
 
   // the floor light: the nearest slot's sky tile (its own frame, by angle round the ring) plus the lit slot's pool (x power), each x4
@@ -356,12 +372,13 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
   const post = (scenePass) => {
     const col = scenePass.getTextureNode('output'), nrm = scenePass.getTextureNode('normal'), dep = scenePass.getTextureNode('depth'), mr = scenePass.getTextureNode('metalrough');
     const reflT = scenePass.getTextureNode('refl'), sceneNormal = sample((u) => unpackRGBToNormal(nrm.sample(u)));
-    // L338: SSR traced only where the frame mixes it in (refl.r, the clearcoat's Fresnel: the decks' tops and the cars' paint); every other pixel is
-    // discarded before its march (reflectNonMetals false: SSRNode discards metalness 0). Its result there was multiplied by 0, so the look stays.
-    const ssrWhere = max(mr.r, float(1 / 1024)).mul(stepN(0.5 / 255, reflT.r));
+    // SSR traced and mixed in only on metal with a clearcoat (the decks' tops); every other pixel is discarded before its march (reflectNonMetals
+    // false: SSRNode discards metalness 0). Not the cars' paint: SSRNode multiplies what it finds by the metalness, and paint has none, so a hit there
+    // was mixed in as black, in the hollows of a body seen at a slant. The paint shines by the environment and the lamps.
+    const metal = stepN(0.5 / 255, mr.r), ssrWhere = mr.r.mul(stepN(0.5 / 255, reflT.r));
     ssrPass = ssr(col, dep, sceneNormal, { metalnessNode: ssrWhere, roughnessNode: mr.g, camera, reflectNonMetals: false });
     W.ssr = { pass: ssrPass, scene: scenePass };   // L338, for the measuring surface: the SSR pass and the scene pass it reads (app/test/home-world-light.test.js)
-    const lit = vec4(mix(col.rgb.mul(reflT.g), ssrPass.rgb, clamp(ssrPass.a.mul(reflT.r).mul(1.2), 0, 1)), col.a);
+    const lit = vec4(mix(col.rgb.mul(reflT.g), ssrPass.rgb, clamp(ssrPass.a.mul(reflT.r).mul(metal).mul(1.2), 0, 1)), col.a);
     if (!FINISH.BLOOM && !FINISH.GRADE) return lit;
     return finish(lit);
   };
@@ -394,8 +411,8 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
   // ---- the look: a swap of values, the environment refilled into its one target ----
   const setLook = async (k) => {
     const th = await loadLook(k); if (k !== lookOf()) return; look = k; t = th;
-    envNode.value = envOf(th);
-    bgNode.value = th.sky; sskyNode.value = th.ssky; poolNode.value = th.pool; groundNode.value = th.ground; deckAlbedo.value.copy(th.deck);
+    if (!ownSky) { envNode.value = envOf(th); bgNode.value = th.sky; }
+    sskyNode.value = th.ssky; poolNode.value = th.pool; groundNode.value = th.ground; deckAlbedo.value.copy(th.deck);
     for (const sl of slots) { sl.mats.blade.emissive.copy(th.accent); sl.mats.ring.emissive.copy(th.accent); sl.mats.rim.emissive.copy(th.rimAccent); }
     for (const l of accentLights) l.color.copy(th.accent);
   };
@@ -404,7 +421,7 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
 
   // every look made ready in the idle time after the open (the core calls warm() then: W.looksWarm)
   const warm = async () => {
-    for (const k of Object.keys(looks)) {
+    if (!ownSky) for (const k of Object.keys(looks)) {
       if (disposed()) return;
       try { const th = await loadLook(k); for (const x of [th.sky, th.ssky, th.pool, th.ground]) renderer.initTexture(x); envOf(th); }
       catch (e) { console.error(`the world's look ${k} was not made ready: ${e && e.message}`); }
@@ -414,5 +431,8 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
     if (mirror && !disposed()) await mirror.warm().catch((e) => console.error(`the turntables' mirror was not made ready: ${e && e.message}`));
   };
 
-  return { standHeight: H, mirror, lit: () => litSlot, light, go, cut, gliding: () => !!seg, moving: () => !!seg || lightPhase !== 'on', tick, place: placeCamera, post, resize, setLook, warm };
+  // the first look's sky, its light and what made that let go: called once by a world that has put its own in their places (ownSky)
+  const dropSky = () => { if (!ownSky) throw new Error('og: its sky is still in use'); if (firstLight) firstLight.dispose(); firstSky.dispose(); pmrem.dispose(); };
+
+  return { standHeight: H, dropSky, mirror, lit: () => litSlot, light, go, cut, gliding: () => !!seg, moving: () => !!seg || lightPhase !== 'on', tick, place: placeCamera, post, resize, setLook, warm };
 }

@@ -1,16 +1,26 @@
 // app/home/world/areas/solarfarm/things.js: WHAT STANDS BESIDE THE ROWS: the raised canopy, the huts, the power yard, the gate, the robots, the lamps, the fence's posts and
 // the plants that people water or the wind brings.
 //
-//   makeThings({ ctx, kit, stuff, rows, world, S }) -> { group, setSun(sun), tick(eye), dispose }
+//   makeThings({ ctx, kit, stuff, rows, world, S }) -> { group, setSun(sun), tick(eye), glows, dispose }      glows: the lamps', the masts' and the canopy roof's materials, for far.js
 //     world    a group whose metres are the world's (the kit's shadows on the land are drawn in them); S: the shadows { canopy, yard, gate, road, cone, glove }
 import { makeMany, partOf, geo } from '../../kit/index.js';
 import { thinLeavesTo, FULL } from '../../kit/green.js';
 import { TABLES, TABLE, MODULE, CANOPY, A, B, SKEW, YAW, HUTS, CELLS, SUB, ROBOTS, ROADSIDE, ENTRY, offLine, CAMERAS, PIERS, PLANTERS, TANK, GATEHOUSE, LAMPS, SIGNS, FENCE, LANES, APPROACH, LEFT, YARD, STOW, ownOf, rowOf } from './layout.js';
-import { LIFT } from './glass.js';
+import { KIND, LIFT } from './glass.js';
 
-const PAINT = { white: { tint: [1.36, 1.36, 1.34], rust: 0, wear: 0.06, dust: 0.5, low: [0.8, 0.5], streak: 0.3, stain: 'water' }, zinc: { as: 'painted', metal: 0.4, rust: 0, wear: 0.25, tint: [0.72, 0.74, 0.76] }, enamel: { tint: [0.055, 0.17, 0.52], rust: 0, wear: 0.4, dust: 0.1, low: [0, 0], streak: 0.12, rough: -0.28 }, letter: { tint: [1.5, 1.46, 1.32], rust: 0, wear: 0.15, dust: 0, low: [0, 0], rough: -0.25 }, yellow: { tint: [1.35, 0.78, 0.09], rust: 0, wear: 0.4, dust: 0.3, low: [0, 0] } };
+export const PAINT = { white: { tint: [1.36, 1.36, 1.34], rust: 0, wear: 0.06, dust: 0.5, low: [0.8, 0.5], streak: 0.3, stain: 'water' }, zinc: { as: 'painted', metal: 0.4, rust: 0, wear: 0.25, tint: [0.72, 0.74, 0.76] }, enamel: { tint: [0.055, 0.17, 0.52], rust: 0, wear: 0.4, dust: 0.1, low: [0, 0], streak: 0.12, rough: -0.28 }, letter: { tint: [1.5, 1.46, 1.32], rust: 0, wear: 0.15, dust: 0, low: [0, 0], rough: -0.25 }, yellow: { tint: [1.35, 0.78, 0.09], rust: 0, wear: 0.4, dust: 0.3, low: [0, 0] } };
 const AWAY = 60;   // m past a plant's reach where its tile is put away
-const EARTH = { tint: [0.42, 0.34, 0.26] }, BLACK = { tint: [0.35, 0.36, 0.38], dust: 0.25 }, WALL = { tint: [1.12, 1.12, 1.1], streak: 0.6, wear: 0.18 };
+export const EARTH = { tint: [0.42, 0.34, 0.26] }, BLACK = { tint: [0.35, 0.36, 0.38], dust: 0.25 }, WALL = { tint: [1.12, 1.12, 1.1], streak: 0.6, wear: 0.18 }, GREY = { as: 'painted', tint: [0.86, 0.95, 0.94], rust: 0, wear: 0.25, dust: 0.45, streak: 0.5, metal: 0.05 };   // GREY: the transformers'
+
+// where the tables over the two canopies stand, the way each lamp looks, and the cable trays along the main way: far.js stands the same ones
+export const overAt = CANOPY.all.flatMap((c) => { const v0 = rowOf(0, c.z)[1], n = c.bays * 2; return Array.from({ length: n }, (_, i) => [0, (v0 + (i - (n - 1) / 2) * CANOPY.pitch) / B[1]]); });
+export const lampYaws = LAMPS.map(([x, z], i) => (i === LAMPS.length - 3 ? -Math.PI / 2 : i === LAMPS.length - 1 ? Math.PI : i < HUTS.length ? HUTS[i].yaw + Math.PI : i < HUTS.length + 7 ? Math.atan2(YARD.x - x, YARD.z - z) : Math.atan2(-x, 560 - z)));
+export const trays = []; for (const s of [-1, 1]) for (let z = -540; z < 532; z += 6) { if (CANOPY.all.some((c) => Math.abs(z - c.z) < c.d / 2 + 7) || (s > 0 && z > 405)) continue; const k = z * B[1] / TABLE.pitch; if (LANES.some((l) => Math.abs(k - l - s * 0.5) < 2.8) || (s < 0 && Math.abs(z - 211) < 16)) continue; trays.push({ x: s * 10.9, y: 0, z: z + 3, yaw: Math.PI / 2 }); }
+// the canopies' glass in one version, all its tables in two draws
+export function roofOf({ THREE, rows, over, detail, mats, geos }) {
+  const foot = CANOPY.axis - CANOPY.beam, posts = [-CANOPY.pier / A[0], CANOPY.pier / A[0]], g = rows.tableOf({ n: CANOPY.n, high: 2, detail, posts, foot, tube: 0.16, ...(detail < 0 ? { sides: KIND.edge } : {}) }), box = new THREE.Group(), tabs = new THREE.InstancedBufferAttribute(new Float32Array(over.flatMap(([x, z], i) => [x, CANOPY.axis, z, 9000 + i + 0.12])), 4);
+  [g.glass, g.metal].forEach((src, j) => { const i = new THREE.InstancedBufferGeometry(); i.setIndex(src.index); for (const a in src.attributes) i.setAttribute(a, src.attributes[a]); i.setAttribute('aTab', tabs); i.instanceCount = over.length; geos.push(i); const m = new THREE.Mesh(i, mats[j]); m.frustumCulled = false; m.name = 'canopy-roof'; box.add(m); }); return box;
+}
 
 export async function makeThings({ ctx, kit, stuff, rows, S, shapes }) {
   const { THREE } = ctx, group = new THREE.Group(), geos = [], turns = []; group.name = 'solarfarm-things';
@@ -21,10 +31,9 @@ export async function makeThings({ ctx, kit, stuff, rows, S, shapes }) {
   for (const [gate, sh] of [[false, S.canopy], [true, S.gate]]) { const P = PIERS.filter((q) => q.gate === gate), L = PLANTERS.filter((q) => q.gate === gate); both(canopy.pier, canopy.pier_far, P.map((q) => at(q)), 260, cw, sh);
   both(canopy.beam, canopy.beam_far, P.map((q) => ({ ...at(q), yaw: q.x > 0 ? 0 : Math.PI })), 200, cw, sh);
   both(canopy.planter, canopy.planter_far, L.map((q) => at(q)), 130, cw, sh); }
-  const over = CANOPY.all.flatMap((c) => { const v0 = rowOf(0, c.z)[1], n = c.bays * 2; return Array.from({ length: n }, (_, i) => [0, (v0 + (i - (n - 1) / 2) * CANOPY.pitch) / B[1]]); }), foot = CANOPY.axis - CANOPY.beam, posts = [-CANOPY.pier / A[0], CANOPY.pier / A[0]];
-  const o = { chord: CANOPY.chord, pitch: CANOPY.pitch, axis: CANOPY.axis, long: CANOPY.length, full: 0.97 }, mats = [stuff.glass(o), stuff.metal(o)], sets = [2, 1].map((detail) => rows.tableOf({ n: CANOPY.n, high: 2, detail, posts, foot, tube: 0.16 }));
-  const roof = sets.map((g, k) => { const box = new THREE.Group(), tabs = new THREE.InstancedBufferAttribute(new Float32Array(over.flatMap(([x, z], i) => [x, CANOPY.axis, z, 9000 + i + 0.12])), 4);
-    [g.glass, g.metal].forEach((src, j) => { const i = new THREE.InstancedBufferGeometry(); i.setIndex(src.index); for (const a in src.attributes) i.setAttribute(a, src.attributes[a]); i.setAttribute('aTab', tabs); i.instanceCount = over.length; geos.push(i); const m = new THREE.Mesh(i, mats[j]); m.frustumCulled = false; m.name = `canopy-roof-${k}`; box.add(m); }); group.add(box); return box; });
+  const over = overAt;
+  const o = { chord: CANOPY.chord, pitch: CANOPY.pitch, axis: CANOPY.axis, long: CANOPY.length, full: 0.97 }, mats = [stuff.glass(o), stuff.metal(o)];
+  const roof = [2, 1].map((detail) => add(roofOf({ THREE, rows, over, detail, mats, geos })));
   // what throws their shadow: plain plates, never drawn themselves
   const plate = new THREE.BoxGeometry(CANOPY.length, 0.05, CANOPY.chord).translate(0, LIFT, 0), rod = new THREE.BoxGeometry(CANOPY.length, 0.3, 0.3); geos.push(plate, rod);
   const throwers = [plate, rod].map((g) => { const m = new THREE.InstancedMesh(g, mats[1], over.length); m.visible = false; m.name = 'canopy-thrower'; group.add(m); for (const s of [S.canopy, S.gate]) (s.later = s.later || []).push(m); return m; });
@@ -38,7 +47,7 @@ export async function makeThings({ ctx, kit, stuff, rows, S, shapes }) {
 
   await ctx.breathe();   // here and before the plants: the whole of it at once is a frame too long to miss
   // ---- the power yard ----
-  const yw = { painted: PAINT.white, concrete: WALL, steel: PAINT.zinc, asphalt: BLACK }, grey = { ...yw, painted: { tint: [0.86, 0.95, 0.94], rust: 0, wear: 0.25, dust: 0.45, streak: 0.5, metal: 0.05 } };
+  const yw = { painted: PAINT.white, concrete: WALL, steel: PAINT.zinc, asphalt: BLACK }, grey = { ...yw, painted: GREY };
   both(yard.battery, yard.battery_far, CELLS.map((q) => at(q)), 120, yw, S.yard); both(yard.transformer, yard.transformer_far, SUB.transformers.map((q) => at(q)), 170, grey, S.yard);
   const porcelain = { ...grey, painted: { tint: [0.52, 0.30, 0.2], rust: 0, wear: 0, rough: -0.3 } }; both(yard.gantry, yard.gantry_far, SUB.gantries.map((q) => at(q)), 220, porcelain, S.yard); both(yard.busbar, null, SUB.bus.map(([x, z]) => ({ x, y: 0, z })), 1, porcelain, S.yard); both(yard.mast, null, SUB.mast.map(([x, z]) => ({ x, y: 0, z })), 1, yw, S.yard);
   // the conductors: transformer to the first gantry, gantry to gantry through the busbars, and out to the line
@@ -53,12 +62,11 @@ export async function makeThings({ ctx, kit, stuff, rows, S, shapes }) {
   add(kit.one(hut.gatehouse, { at: [GATEHOUSE.x, 0, GATEHOUSE.z], yaw: -Math.PI / 2 + Math.PI / 2, far: hut.gatehouse_far, farAt: 160, shadow: S.gate, wear: { ...gw, painted: PAINT.white } })); add(kit.one(tank.tank, { at: [TANK.x, 0, TANK.z], yaw: 0.6, far: tank.tank_far, farAt: 180, shadow: S.gate, wear: { steel: { as: 'painted', rust: 0.15, tint: [0.72, 0.68, 0.6] } } }));
 
   // ---- lamps, signs, cable trays, the fence's posts ----
-  const lampYaw = LAMPS.map(([x, z], i) => (i < HUTS.length ? HUTS[i].yaw + Math.PI : i < HUTS.length + 7 ? Math.atan2(YARD.x - x, YARD.z - z) : Math.atan2(-x, 560 - z))); LAMPS.forEach(([x, z], i) => { if (i === LAMPS.length - 3) lampYaw[i] = -Math.PI / 2; if (i === LAMPS.length - 1) lampYaw[i] = Math.PI; });
-  const glow = kit.glow([1, 0.74, 0.44], { power: 9 }), posts1 = LAMPS.map(([x, z], i) => ({ x, y: 0, z, yaw: lampYaw[i] })); both(yard.lamp, null, posts1, 1, { painted: PAINT.zinc, concrete: WALL }, null, 300); add(makeMany(yard.lamp_glass, null, posts1, { dress: () => glow, tile: 4000 }));
+  const glow = kit.glow([1, 0.74, 0.44], { power: 9 }), red = kit.glow([1, 0.09, 0.05], { power: 7 }), posts1 = LAMPS.map(([x, z], i) => ({ x, y: 0, z, yaw: lampYaws[i] })); both(yard.lamp, null, posts1, 1, { painted: PAINT.zinc, concrete: WALL }, null, 300); add(makeMany(yard.lamp_glass, null, posts1, { dress: () => glow, tile: 4000 }));
   const strips = new THREE.BoxGeometry(0.1, 0.05, 2.4); geos.push(strips); add(makeMany(partOf('strip', [{ geometry: strips, surface: 'painted' }]), null, PIERS.map((q) => ({ x: q.x - Math.sign(q.x) * 0.2, y: CANOPY.beam - 0.59, z: q.z })), { dress: () => glow, tile: 4000 }));
-  const beacon = new THREE.SphereGeometry(0.16, 12, 8); geos.push(beacon); add(makeMany(partOf('beacon', [{ geometry: beacon, surface: 'painted' }]), null, SUB.mast.map(([x, z]) => ({ x, y: 18.05, z })), { dress: () => kit.glow([1, 0.09, 0.05], { power: 7 }), tile: 4000 }));
+  const beacon = new THREE.SphereGeometry(0.16, 12, 8); geos.push(beacon); add(makeMany(partOf('beacon', [{ geometry: beacon, surface: 'painted' }]), null, SUB.mast.map(([x, z]) => ({ x, y: 18.05, z })), { dress: () => red, tile: 4000 }));
   for (const kind of ['shock', 'slow']) { const l = SIGNS.filter((s) => s[3] === kind).map(([x, z, yaw]) => ({ x, y: 0, z, yaw })); both(bits[`sign_${kind}`], null, l, 1, { painted: kind === 'shock' ? PAINT.yellow : { ...PAINT.yellow, tint: [1.4, 0.32, 0.06] }, steel: PAINT.zinc }, null, 4000); if (kind === 'shock') both(bits.sign_mark, null, l, 1, { painted: { tint: [0.03, 0.03, 0.03], dust: 0, rust: 0, low: [0, 0] } }, null, 4000); }
-  const trays = []; for (const s of [-1, 1]) for (let z = -540; z < 532; z += 6) { if (CANOPY.all.some((c) => Math.abs(z - c.z) < c.d / 2 + 7) || (s > 0 && z > 405)) continue; const k = z * B[1] / TABLE.pitch; if (LANES.some((l) => Math.abs(k - l - s * 0.5) < 2.8) || (s < 0 && Math.abs(z - 211) < 16)) continue; trays.push({ x: s * 10.9, y: 0, z: z + 3, yaw: Math.PI / 2 }); } both(bits.tray, null, trays, 1, { steel: PAINT.zinc, asphalt: BLACK, concrete: WALL }, null, 120);
+  both(bits.tray, null, trays, 1, { steel: PAINT.zinc, asphalt: BLACK, concrete: WALL }, null, 120);
   const fence = [], X = FENCE.x, Z = FENCE.z; for (let x = -X; x <= X + 0.1; x += 3.053846) { fence.push({ x, y: 0, z: -Z, yaw: Math.PI }); if (Math.abs(x) > FENCE.gate / 2 + 5.5) fence.push({ x, y: 0, z: Z, yaw: 0 }); } for (let z = -Z + 3; z < Z - 1; z += 3.0256) fence.push({ x: -X, y: 0, z, yaw: -Math.PI / 2 }, { x: X, y: 0, z, yaw: Math.PI / 2 }); both(bits.post, null, fence, 1, { steel: PAINT.zinc }, null, 130);
 
   // ---- the robots: by day each stands on its dock at the row's end; once the tables lie level it goes down its row and back, a hand's breadth a second ----
@@ -103,7 +111,7 @@ export async function makeThings({ ctx, kit, stuff, rows, S, shapes }) {
   const setSun = (sun, tilt) => { tiltNow = tilt; night = sun.night; Q.setFromEuler(E.set(tilt, YAW, 0)); for (const m of throwers) { over.forEach(([x, z], i) => m.setMatrixAt(i, M.compose(V.set(x, CANOPY.axis, z), Q, one))); m.instanceMatrix.needsUpdate = true; } park(); };
   let shown = 6; const tick = (eye, dt) => { if (shown > 0) { shown--; return; } const d = Math.hypot(eye.x, eye.y - 9, Math.min(...CANOPY.all.map((c) => Math.max(0, Math.abs(eye.z - c.z) - c.d / 2)))); roof[0].visible = d < 42; roof[1].visible = !roof[0].visible;
     for (const [t, reach, ball] of wild) t.visible = Math.hypot(eye.x - t.position.x - ball.center.x, eye.y - t.position.y - ball.center.y, eye.z - t.position.z - ball.center.z) - ball.radius < reach + AWAY; if (night > 0.6) { clock += dt; park(); } };
-  return { group, setSun, tick, turns, dispose: () => { geos.forEach((g) => g.dispose()); throwers.forEach((t) => t.dispose()); } };
+  return { group, setSun, tick, turns, glows: { lamp: glow, red, roof: mats }, dispose: () => { geos.forEach((g) => g.dispose()); throwers.forEach((t) => t.dispose()); } };
 
   function free(x, z) { const k = rowOf(x, z)[1] / TABLE.pitch, off = Math.abs(k - Math.round(k)); if (Math.abs(x) < 12 || (Math.abs(x - YARD.x) < 60 && z > 405)) return false; return off > 0.42 || Math.abs(x) > 774 || (z > 460 && x > 530); }
 }

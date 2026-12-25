@@ -5,8 +5,9 @@
 //     grain  a real slab's own grain at uv (metres), near 1: from mats.scan.concrete(uv), a scanned picture over its mean, when the caller has one
 //     mat    a whole material for anything on the roof, or outside the building at any height: a planter, a trunk, the lower ring
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
 import { TAU } from './roof_plan.js';
-const { Fn, float, vec2, vec3, positionWorld, normalWorld, cameraPosition, normalize, dot, abs, floor, fract, length, smoothstep, mix, max, step, select, atan, hash, mx_noise_float, fwidth } = TSL;
+const { Fn, float, vec2, vec3, positionWorld, normalWorld, cameraPosition, normalize, dot, abs, floor, fract, length, smoothstep, mix, max, step, select, atan, hash, fwidth } = TSL;
 export const SAND = [0.46, 0.27, 0.17];               // the desert's dust, blown into the corners
 export const SKY = 0.4 / 0.095;                       // as the room's: the open sky's light over the core's (roof.js, what the panels mirror)
 export const fallTo = (a, b, x) => float(1).sub(smoothstep(a, b, x));

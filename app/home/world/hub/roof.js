@@ -6,12 +6,13 @@
 //     look         roof_light.js roofLight: the light above the slab, for whatever else stands up here or outside
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
-import { roofPlan, TAU, WALL, WALL_H, inArc } from './roof_plan.js';
+import { roofPlan, TAU, WALL, WALL_H, inArc, openingEnds } from './roof_plan.js';
 import { revolve, strip, around, kerbBar, Marks, number, arrow } from './roof_parts.js';
 import { pillarGeo, pillarOutline } from './shell_geo.js';
 import { roofLight, fallTo, SAND, SKY } from './roof_light.js';
-const { Fn, float, vec2, vec3, positionWorld, positionLocal, cameraPosition, normalize, dot, abs, floor, fract, length, smoothstep, mix, max, min, step, atan, hash, fwidth, mx_noise_float, pow } = TSL;
+const { Fn, float, vec2, vec3, positionWorld, positionLocal, cameraPosition, normalize, dot, abs, floor, fract, length, smoothstep, mix, max, min, step, atan, hash, fwidth, pow } = TSL;
 
 const pulse = (x, w, f) => { const h = f.max(1e-5).mul(0.5); return min(x.add(h), w).sub(max(x.sub(h), -w)).max(0).div(h.mul(2)).min(1); };   // a line's coverage of a pixel
 const edgeOf = (u) => min(u, float(1).sub(u));                                                                                               // 0 at either end of 0..1
@@ -27,7 +28,6 @@ export function build(ctx, S, mats) {
   // ---- the deck. Its joints, wear and long lines are in the shader, each filtered over its pixel, so they neither crawl far off nor fight the deck for
   // depth. Inside the pillars it is broom-finished concrete; outside them a terrace of ground pavers ----
   { const deck = new THREE.RingGeometry(openR, edgeR, 240, 1).rotateX(-Math.PI / 2).translate(0, deckY, 0); deck.deleteAttribute('uv');
-    const way = S.spiral ? { rc: S.spiral.rc, half: S.spiral.width / 2, a: S.spiral.landing.a } : null;
     add(deck, mat((P) => {
       const r = length(P.xz), a = atan(P.z, P.x), fr = fwidth(r), f = fwidth(P.xz.x).add(fwidth(P.xz.y)), q = P.xz, far = fallTo(0.004, 0.02, f);
       // the pours: a joint at every pillar and every 5.2 m out, each pour its own tone
@@ -49,10 +49,6 @@ export function build(ctx, S, mats) {
         const spot = length(vec2(across.add(hash(id.add(11)).sub(0.5).mul(0.5)), r.sub((w.r0 + w.r1) / 2 + (w === rows[0] ? 0.9 : -0.9)))).add(mx_noise_float(vec3(q.mul(3), 6)).mul(0.22));
         c = c.mul(float(1).sub(fallTo(0.1, 0.5, spot).mul(step(0.45, hash(id.add(77)))).mul(keep).mul(0.42)));
         paint = max(paint, max(pulse(offL, 0.055, f).mul(inR), pulse(r.sub(w === rows[0] ? w.r1 : w.r0), 0.055, fr)).mul(keep)); }
-      // the lane off the spiral: its two edge lines out to the lane round the roof, and the broken line where it gives way
-      if (way) { const ca = Math.cos(way.a), sa = Math.sin(way.a), ac = q.x.mul(ca).add(q.y.mul(sa)), al = q.y.mul(ca).sub(q.x.mul(sa)), on = step(0, al).mul(step(r, lane[0] + 0.1)), inside = step(abs(ac.sub(way.rc)), way.half - 0.1);
-        paint = paint.mul(float(1).sub(inside.mul(on))); paint = max(paint, pulse(abs(ac.sub(way.rc)).sub(way.half - 0.2), 0.06, f).mul(on));
-        paint = max(paint, pulse(r.sub(lane[0] + 0.05), 0.1, fr).mul(step(abs(ac.sub(way.rc)), way.half - 0.2)).mul(step(0, al)).mul(step(0.45, fract(a.mul(r).div(1.0))))); }
       const worn = smoothstep(-0.32, 0.12, mx_noise_float(vec3(q.mul(1.4), 5.5)).add(mx_noise_float(vec3(q.mul(17), 3)).mul(0.35).mul(far))).mul(float(1).sub(tyre.mul(1.8)));
       c = mix(c, vec3(0.66, 0.64, 0.58), paint.mul(worn.mul(0.75).add(0.15)));
       // the terrace: ground pavers in courses round the circle, 0.6 m deep and about 1.2 m long, joints broken from course to course
@@ -67,7 +63,8 @@ export function build(ctx, S, mats) {
   // ---- paint in shapes: a number at the mouth of every bay, arrows round the lane ----
   { const k = new Marks(deckY + 0.006); let n = 1;
     rows.forEach((w, i) => { for (const a of w.open) number(k, n++, i ? w.r1 - 0.3 : w.r0 + 0.3, a, 0, 0.62, i === 1); });
-    const nA = Math.max(6, Math.round(TAU * plan.mid / 24)); for (let i = 0; i < nA; i++) arrow(k, plan.mid, (landing ? landing[1] : 0) + (i + 0.6) * TAU / nA, 3.2);
+    const nA = Math.max(6, Math.round(TAU * plan.mid / 24)); // both ways round, each keeping right, as on the spiral: a car can turn off to go down as easily as it came up
+    for (let i = 0; i < nA; i++) for (const way of [1, -1]) arrow(k, plan.mid - way * 1.75, (landing ? landing[1] : 0) + (i + (way > 0 ? 0.6 : 0.85)) * TAU / nA, 3.2, way);
     const m = mat((P) => mix(vec3(0.37, 0.352, 0.325), vec3(0.66, 0.64, 0.58), smoothstep(-0.35, 0.1, mx_noise_float(vec3(P.xz.mul(2.1), 5.5)).add(mx_noise_float(vec3(P.xz.mul(19), 3)).mul(0.35))).mul(0.8).add(0.1)));
     m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -4; add(k.geometry(), m); }
 
@@ -82,12 +79,12 @@ export function build(ctx, S, mats) {
 
   // ---- the opening: a planter wall with a steel rail on its inside, left open where the spiral comes out ----
   const wallArc = landing ? [landing[1], landing[0] + (landing[0] < landing[1] ? TAU : 0)] : [0, TAU], turns = landing ? 200 : 240;
-  // the lane crosses the wall at a slant: on its inner side the wall ends along the lane's own line, against the end of the spiral's wall. Cut straight, it left a hole there
-  const P = landing && S.spiral, ends = [P ? (r) => P.landing.a + Math.acos(Math.min(1, (P.rc - P.width / 2) / r)) : () => wallArc[0], () => wallArc[1]];
-  { const r0 = openR, r1 = wallR, y = deckY, h = WALL_H, t = 0.2, sweep = (p, closed) => revolve(p, turns, ...ends, closed);
-    add(sweep([[r0, y], [r1 - 0.06, y], [r1 - 0.06, y + 0.09], [r1, y + 0.13], [r1, y + h - 0.05], [r1 - 0.05, y + h], [r1 - t, y + h], [r1 - t, y + h - 0.18], [r0 + t, y + h - 0.18], [r0 + t, y + h], [r0 + 0.04, y + h], [r0, y + h - 0.04]]), conc);
+  // the lane crosses the wall at a slant, so the wall's two ends taper along it, each against the back of the lane's own wall
+  const P = landing && S.spiral, ends = P ? [(r) => P.landing.angleAt(0.03 - P.width / 2 - P.wallT, r), (r) => P.landing.angleAt(P.width / 2 + P.wallT - 0.03, r) + TAU] : wallArc.map((a) => () => a);
+  { const r0 = openR, r1 = wallR, y = deckY, h = WALL_H, t = 0.2, flat = (a, b, v) => Array.from({ length: 5 }, (_, i) => [a + (b - a) * i / 4, v]), sweep = (p, closed) => revolve(p, turns, ...ends, closed);
+    add(sweep([...flat(r0, r1 - 0.06, y), [r1 - 0.06, y + 0.09], [r1, y + 0.13], [r1, y + h - 0.05], [r1 - 0.05, y + h], [r1 - t, y + h], ...flat(r1 - t, r0 + t, y + h - 0.18), [r0 + t, y + h], [r0 + 0.04, y + h], [r0, y + h - 0.04]]), conc);
     add(sweep([[r1 - 0.05, y + 0.035], [r1 - 0.05, y + 0.085]], false), glow);   // the light at its foot
-    add(sweep([[r1 - t, y + h - 0.16], [r0 + t, y + h - 0.16]], false), soil);
+    add(sweep(flat(r1 - t, r0 + t, y + h - 0.16), false), soil);
     const tube = (r, yy, k) => sweep([[r - k, yy - k], [r + k, yy - k], [r + k, yy + k], [r - k, yy + k]]), rr = r0 + 0.08;
     add(mergeGeometries([tube(rr, y + h + 0.42, 0.028), tube(rr, y + h + 0.28, 0.008), tube(rr, y + h + 0.14, 0.008)].map(strip)), steel);
     const p0 = ends[0](rr), p1 = ends[1](rr), nP = Math.round((p1 - p0) * rr / 1.8), posts = Array.from({ length: nP + 1 }, (_, i) => p0 + (p1 - p0) * i / nP).slice(0, landing ? nP + 1 : nP);
@@ -133,10 +130,10 @@ export function build(ctx, S, mats) {
     const hoop = (r, y, k) => revolve([[r - k, y - k], [r + k, y - k], [r + k, y + k], [r - k, y + k]], 192), post = openR + WALL / 2, foot = deckY + WALL_H - 0.2, onX = post - V.r0;
     add(mergeGeometries([hoop(V.r0 + 0.12, V.y - 0.14, 0.1), hoop(post - 1.3, V.y + yy(onX - 1.3) - 0.3, 0.08)].map(strip)), steel);
     // the posts: one to every other blade, none in the landing; there the hoops carry on
-    const legs = V.angles.filter((a, i) => i % 2 === 0 && !(landing && inArc(a, landing, 0.06))), top = V.y + yy(onX - 1.3) - 0.3 - foot, L = Math.hypot(1.3, top);
+    const legs = V.angles.filter((a, i) => i % 2 === 0 && !(landing && inArc(a, S.landingArc(post - 0.25, post + 0.25, 0.01)))), top = V.y + yy(onX - 1.3) - 0.3 - foot, L = Math.hypot(1.3, top);
     add(around(strip(new THREE.CylinderGeometry(0.06, 0.085, L, 10).translate(0, L / 2, 0).rotateZ(Math.atan2(1.3, top))), steel, legs, post, foot)); }
 
-  const troughs = [{ name: 'opening', r0: openR + 0.2, r1: wallR - 0.2, y: deckY + WALL_H - 0.16, arcs: landing ? [wallArc] : null }, { name: 'ring out', r0: R.r1 - 2.0, r1: R.r1 - 0.38, y: R.y0 + R.h - 0.43, arcs: null },
+  const troughs = [{ name: 'opening', r0: openR + 0.2, r1: wallR - 0.2, y: deckY + WALL_H - 0.16, arcs: landing ? [wallArc] : null }, ...openingEnds(S, deckY + WALL_H - 0.16), { name: 'ring out', r0: R.r1 - 2.0, r1: R.r1 - 0.38, y: R.y0 + R.h - 0.43, arcs: null },
     { name: 'ring in', r0: R.r0 + 0.25, r1: R.r0 + 1.35, y: R.y0 + 1.27, arcs: null }, { name: 'terrace', r0: E.b0 + 0.16, r1: E.b1 - 0.16, y: deckY + E.h - 0.12, arcs: plan.beds.map((a) => [a - E.half + 0.01, a + E.half - 0.01]) }];
   const footprints = [{ kind: 'ring', r0: R.r0, r1: R.r1, y0: R.y0, y1: R.y0 + R.h }, ...plan.pillars.map((a) => ({ kind: 'box', x: R.pillarR * Math.cos(a), z: R.pillarR * Math.sin(a), hr: 0.8, ht: 0.25, a, y0: deckY, y1: R.y0 })),
     ...V.angles.map((a) => ({ kind: 'panel', a, r0: V.r0, r1: V.r1, half: TAU / V.n * V.cover / 2, y0: V.y, y1: V.y + V.tilt }))];

@@ -1,0 +1,15 @@
+{
+  "area": "stones",
+  "caps": {"fileBytes":5000000,"videoBytes":5000000},
+  "files": [
+    {"file":"lays.json","source":"tools/blender/stones/","licence":"own","author":"T-180"},
+    {"file":"R1.glb","source":"https://polyhaven.com/a/namaqualand_boulder_02","licence":"CC0-1.0","author":"Greg Zaal, Rico Cilliers"},
+    {"file":"R2.glb","source":"https://polyhaven.com/a/namaqualand_boulder_03","licence":"CC0-1.0","author":"Jenelle van Heerden, Dario Barresi"},
+    {"file":"R3.glb","source":"https://polyhaven.com/a/namaqualand_boulder_04","licence":"CC0-1.0","author":"Jenelle van Heerden"},
+    {"file":"R4.glb","source":"https://polyhaven.com/a/namaqualand_boulder_05","licence":"CC0-1.0","author":"Jenelle van Heerden, Dario Barresi"},
+    {"file":"R5.glb","source":"https://polyhaven.com/a/namaqualand_boulder_06","licence":"CC0-1.0","author":"Greg Zaal, Jenelle van Heerden"},
+    {"file":"R6.glb","source":"tools/blender/stones/","licence":"own","author":"T-180"},
+    {"file":"R7.glb","source":"tools/blender/stones/","licence":"own","author":"T-180"},
+    {"file":"R8.glb","source":"tools/blender/stones/","licence":"own","author":"T-180"}
+  ]
+}

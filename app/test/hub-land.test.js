@@ -1,16 +1,18 @@
-// hub-land.test.js: node --test app/test/hub-land.test.js. The baked land round the hub (app/home/world/outside/land.js reads land.bin, which
+// hub-land.test.js: node --test app/test/hub-land.test.js. The baked land round the hub (app/home/world/outside/land.js reads land_1.bin and land_2.bin, which
 // tools/hub-land.cjs makes): its heights where the hub stands, on the open ground, along the track and at the walls. How it looks is seen in stills.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs'), path = require('path');
+const fs = require('fs');
 const L = require('../home/world/outside/land.js');
 const { plantAt } = require('../home/world/outside/plant.js');
-const { FAR_CITY } = require('../home/world/areas/plan.js');
+const { FAR_CITY, AREAS, LAKE, LOOKOUT, toWorld, toLocal } = require('../home/world/areas/plan.js');
 const { scatter } = require('../home/world/outside/scatter.js');
 
-const file = fs.readFileSync(path.join(__dirname, '../home/world/outside/land.bin'));
-const buf = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), land = L.parseLand(buf);
+const { FILES, landBytes } = require('./landfile.js'), buf = landBytes(), land = L.parseLand(buf);
+// what the network cuts into open ground: the river's valley, the ditches, the roads and the flats (outside/network.js). hub-ground.test.js holds them to their own rules
+const NET = require('../home/world/outside/network.js'), CUT = [...NET.RIVER.p.map((q, i) => [q[0], q[2], NET.RIVER.half[i] + 1.4 * NET.RIVER.valley[i] + 10]), ...NET.DITCHES.flatMap((d) => d.p.map((q) => [q[0], q[2], 14])), ...NET.ROADS.flatMap((r) => r.p.map((q) => [q[0], q[1], r.w / 2 + 30])), ...NET.FLATS.map((f) => [f.x, f.z, Math.hypot(f.w, f.d) / 2 + f.blend])];
+const cut = (x, z) => CUT.some(([a, b, m]) => Math.hypot(x - a, z - b) < m);
 const RAD = Math.PI / 180, at = (deg, r) => land.at(r * Math.cos(deg * RAD), r * Math.sin(deg * RAD));
 const steep = (x, z) => { const n = land.normalAt(x, z); return Math.hypot(n[0], n[2]) / n[1]; };
 // the highest the land stands over the hub's horizon in one direction, in degrees, looking from 2 m up at its middle
@@ -27,8 +29,9 @@ test('the level ground runs into the land round it with no step', () => {
 test('the clear ring is gentle ground everywhere but on its buttes', () => {
   const B = L.BUTTES.map((b) => [b.d * Math.cos(b.a * RAD), b.d * Math.sin(b.a * RAD), b.r + b.foot + 60]);
   for (let r = 135; r < L.CLEAR_R - 20; r += 9) for (let a = 0; a < 360; a += 1.5) {
-    const x = r * Math.cos(a * RAD), z = r * Math.sin(a * RAD); if (B.some(([bx, bz, R]) => Math.hypot(x - bx, z - bz) < R)) continue;
-    assert.ok(steep(x, z) < 0.3, `a slope of ${steep(x, z).toFixed(2)} at ${r} m, ${a} deg`); assert.ok(Math.abs(land.at(x, z)) < 16, `${land.at(x, z)} m high at ${r} m, ${a} deg`);
+    const x = r * Math.cos(a * RAD), z = r * Math.sin(a * RAD); if (B.some(([bx, bz, R]) => Math.hypot(x - bx, z - bz) < R) || cut(x, z)) continue;   // a river bank is steeper, and is meant to be
+    // 0.35 and not 0.3: part of this ground is drawn every 5 m now and not every 10, so the sides of its dry washes show as steep as they are
+    assert.ok(steep(x, z) < 0.35, `a slope of ${steep(x, z).toFixed(2)} at ${r} m, ${a} deg`); assert.ok(Math.abs(land.at(x, z)) < 16, `${land.at(x, z)} m high at ${r} m, ${a} deg`);
   }
 });
 
@@ -42,17 +45,42 @@ test('every gap shows land standing behind it, but for the notch left for the fa
   for (let a = 0; a < 360; a++) if (Math.abs(a - FAR_CITY.bearing) > 4) assert.ok(rise(a) > 2, `${rise(a).toFixed(1)} degrees at ${a}`);
 });
 
+test('seen from the hub the tops of the rock do not end in one line', () => {
+  // the height of the rock where it meets the sky, every half degree; how much of it lies in the fullest band 30 m high. A level rim has two thirds of it in one
+  const tops = []; for (let a = 0; a < 360; a += 0.5) { let e = 0, y = 0; for (let r = 1000; r < 6000; r += 8) { const h = at(a, r), k = (h - 2) / r; if (k > e) { e = k; y = h; } } if (Math.atan(e) / RAD > 5) tops.push(y); }
+  tops.sort((p, q) => p - q); let most = 0; for (let i = 0, j = 0; j < tops.length; j++) { while (tops[j] - tops[i] > 30) i++; most = Math.max(most, j - i + 1); }
+  assert.ok(tops.length > 360, `rock over ${tops.length / 2} degrees`); assert.ok(most / tops.length <= 0.45, `${(100 * most / tops.length).toFixed(0)} % of the skyline at one height`);
+});
+
+test('the lake is held six metres over its level on every side but the dam\'s', () => {
+  const S = 20, held = LAKE.level + 6, d = AREAS.dam, key = (i, j) => i * 10000 + j, q = [LAKE.arms[0].p[1].map((v) => Math.round(v / S))], seen = new Set([key(...q[0])]);
+  while (q.length) { const [i, j] = q.pop(); assert.ok(Math.hypot(i * S, j * S) < 5600 && seen.size < 14000, `it runs out by ${i * S}, ${j * S}`);
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = (i + a) * S, z = (j + b) * S, k = key(i + a, j + b); if (seen.has(k) || land.at(x, z) > held || toLocal(d, x, z)[1] > -10) continue; seen.add(k); q.push([i + a, j + b]); } }
+});
+
+test('the canyon stands at the dam as wide as the plan says, at every height', () => {
+  const d = AREAS.dam, c = d.canyon, tall = d.crest - d.y;
+  for (const z of [-90, -45, 0, 40, 65]) for (const s of [-1, 1]) for (let y = 12; y <= tall; y += 12) { const want = c.foot / 2 + (c.crest - c.foot) / 2 * y / tall; let x = 100; while (x < 340 && land.at(...toWorld(d, s * x, z)) < d.y + y) x += 1;
+    assert.ok(x > want - 22 && x < want + 9, `${x} m out at ${y} m up, ${want.toFixed(0)} asked, own z ${z}`); }
+  for (const s of [-1, 1]) { let top = 0; for (let x = c.crest / 2; x < c.crest / 2 + 150; x += 5) top = Math.max(top, land.at(...toWorld(d, s * x, 0))); assert.ok(top >= 450, `rock to ${top.toFixed(0)} m beside the crest`); }
+});
+
+test('nothing high stands round the lookout', () => {
+  for (let r = 0; r <= 200; r += 10) for (let a = 0; a < 360; a += 12) { const y = land.at(LOOKOUT.x + r * Math.cos(a * RAD), LOOKOUT.z + r * Math.sin(a * RAD)); assert.ok(y < 345, `${y.toFixed(0)} m, ${r} m from it`); }
+});
+
 test('the track leaves the gate straight and runs on open, easy ground through its gap', () => {
   assert.ok(Math.abs(L.pathAngle(L.PATH.r0) / RAD - L.PATH.gate) < 1e-9);
   let prev = null;
   for (let r = L.PATH.r0; r <= L.PATH.r1; r += 10) { const a = L.pathAngle(r), x = r * Math.cos(a), z = r * Math.sin(a), y = land.at(x, z);
     assert.ok(Math.abs(L.pathOff(x, z)) < 1e-6);
-    if (prev) assert.ok(Math.abs(y - prev[2]) / Math.hypot(x - prev[0], z - prev[1]) < 0.1, `too steep at ${r} m`); prev = [x, z, y]; assert.ok(y < 20, `${y} m high at ${r} m`); }
+    // its first part is a road now, with a bridge over the river: the old track begins beyond
+    if (r > 640 && prev) assert.ok(Math.abs(y - prev[2]) / Math.hypot(x - prev[0], z - prev[1]) < 0.1, `too steep at ${r} m`); prev = [x, z, y]; assert.ok(y < 20, `${y} m high at ${r} m`); }
 });
 
 test('the power plant stands on level ground outside the clear ring', () => {
   const p = plantAt(); assert.ok(Math.hypot(p.x, p.z) - p.r > L.CLEAR_R);
-  for (let r = 0; r <= p.r + 25; r += 60) for (let a = 0; a < 360; a += 10) assert.ok(Math.abs(land.at(p.x + r * Math.cos(a * RAD), p.z + r * Math.sin(a * RAD)) - p.y) < 0.3, `at ${r} m, ${a} deg`);
+  for (let r = 0; r <= p.r + 25; r += 60) for (let a = 0; a < 360; a += 10) if (!cut(p.x + r * Math.cos(a * RAD), p.z + r * Math.sin(a * RAD))) assert.ok(Math.abs(land.at(p.x + r * Math.cos(a * RAD), p.z + r * Math.sin(a * RAD)) - p.y) < 0.3, `at ${r} m, ${a} deg`);
 });
 
 test('nothing grows on a face or on the track, and the fallen rock lies on the slopes', () => {
@@ -100,6 +128,7 @@ test('a file for another grid, a file that is not land, and a place that is no n
   assert.throws(() => L.parseLand(buf.slice(0, 1000)), /made for another grid/);
   assert.throws(() => L.parseLand(new ArrayBuffer(5000)), /not a land file/);
   assert.throws(() => L.parseLand(new ArrayBuffer(4)), /too short/);
+  const old = buf.slice(0); new DataView(old).setUint32(0, 0x324c5448, true); assert.throws(() => L.parseLand(old), /older kind/, 'one written with another height step would be read as wrong heights');
   assert.throws(() => L.parseLand(null), /needs an ArrayBuffer/);
   assert.throws(() => land.at(NaN, 0), /finite/);
   assert.throws(() => [...L.shadowField(grid, [NaN, 1, 0], new Float32Array(grid.N ** 2))], /finite/);
@@ -111,4 +140,62 @@ test('the land is drawn after the solid things that stand on it, and under the l
   const d = LD.drawTiles({ land: { tiles: land.tiles.slice(0, 2), meshOf: (t) => land.meshOf(t), at: land.at }, mat, mouthMat: mat, mouths: [] });
   assert.ok(d.group.children.length >= 2); for (const o of d.group.children) assert.equal(o.renderOrder, LD.LAND_ORDER, o.name);
   assert.equal(mat.depthFunc, THREE.LessDepth, 'where the land and a solid thing are equally far, the solid thing stays'); d.dispose();
+});
+
+// ---- the files themselves: pressed on disk and cut in two, opened by outside/landfile.js ----
+const zlib = require('node:zlib'), { openLand } = require('../home/world/outside/landfile.js'), halves = FILES.map((f) => fs.readFileSync(f)), pressed = Buffer.concat(halves), sameBytes = (a, b) => Buffer.from(a).equals(Buffer.from(b));
+const SPOILED = /cut short or spoiled/;
+
+test('each of the land\'s two files is small enough to be pushed', () => {
+  for (const [k, b] of halves.entries()) assert.ok(b.length < 10e6, `file ${k + 1}, ${b.length} bytes: a file of 10,000,000 or more is refused`);
+});
+
+test('the page opens the two files to the very bytes that were pressed', async () => {
+  assert.ok(sameBytes(await openLand(halves.map((b) => new Response(b))), buf));
+});
+
+test('two files that are not the two halves of one bake are refused', async () => {
+  const other = Buffer.from(halves[1]); other[other.length >> 1] ^= 0x10;
+  for (const [why, list] of [['the second missing', [halves[0]]], ['the second empty', [halves[0], Buffer.alloc(0)]], ['the first twice', [halves[0], halves[0]]], ['the second of another bake', [halves[0], other]]]) await assert.rejects(openLand(list.map((b) => new Response(b))), SPOILED, why);
+  await assert.rejects(async () => L.parseLand(await openLand([new Response(halves[1]), new Response(halves[0])])), /not a land file|cut short or spoiled/, 'the two the wrong way round');
+});
+
+test('the whole of it in one file opens to the very bytes that were pressed', async () => {
+  assert.ok(sameBytes(await openLand(new Response(pressed)), buf));
+});
+
+test('the file opens the same when it comes in small pieces, its first byte alone', async () => {
+  let at = 0; const cuts = [1, 2, 5, 70000, pressed.length], body = new ReadableStream({ pull(c) { if (at >= pressed.length) { c.close(); return; } const to = cuts.find((q) => q > at); c.enqueue(new Uint8Array(pressed.subarray(at, to))); at = to; } });
+  assert.ok(sameBytes(await openLand(new Response(body)), buf));
+});
+
+test('bytes that something on the way has opened already go through as they are', async () => {
+  assert.ok(sameBytes(await openLand(new Response(buf)), buf));
+});
+
+test('a file cut short is refused, wherever it is cut', async () => {
+  for (const n of [0, 1, 2, 9, 5000, pressed.length >> 1, pressed.length - 8, pressed.length - 1]) await assert.rejects(async () => L.parseLand(await openLand(new Response(pressed.subarray(0, n)))), n === 1 ? /too short for a land file/ : SPOILED, `${n} bytes`);
+});
+
+test('a file with one byte spoiled is refused', async () => {
+  for (const at of [3, 5000, pressed.length >> 1, pressed.length - 6, pressed.length - 2]) { const b = Buffer.from(pressed); b[at] ^= 0x10; await assert.rejects(openLand(new Response(b)), SPOILED, `byte ${at}`); }
+});
+
+test('a file with something after its end is refused', async () => {
+  await assert.rejects(openLand(new Response(Buffer.concat([pressed, Buffer.from('more')]))), SPOILED);
+});
+
+test('something else under the land\'s name is refused by the reader', async () => {
+  await assert.rejects(async () => L.parseLand(await openLand(new Response('<!doctype html><title>not found</title>'))), /not a land file/);
+  await assert.rejects(async () => L.parseLand(await openLand(new Response(zlib.gzipSync(Buffer.alloc(4000))))), /not a land file/);
+});
+
+test('no one sees through between two tiles, whatever detail each is drawn at, on a cliff too', () => {
+  // a border as drawn: the tile's own edge at every k-th point, and the skirt's foot under it. Two tiles hide what is behind them where the lower edge of one reaches at least as deep as the other's top
+  const side = (t, m, n, k) => { const V = L.TILE_N + 1, VV = V * V, e = n === 2 ? (q) => q * V : n === 3 ? (q) => q * V + V - 1 : n === 0 ? (q) => q : (q) => (V - 1) * V + q; return (u) => { const p = Math.min(L.TILE_N - 1e-6, u / t.step) / k, a = Math.floor(p) * k, f = p - Math.floor(p), y = (i) => m.position[3 * i + 1], g = (at) => y(at(a)) * (1 - f) + y(at(a + k)) * f; return [g(e), g((q) => VV + n * V + q)]; }; };
+  const mesh = new Map(), meshOf = (t) => { if (!mesh.has(t)) mesh.set(t, land.meshOf(t)); return mesh.get(t); }, open = [];
+  for (const a of land.tiles) for (const b of land.tiles) for (const [n, m, x, z, ax, bx, a0, b0] of [[3, 2, a.x0 + a.size === b.x0, null, a.size, b.size, a.z0, b.z0], [1, 0, a.z0 + a.size === b.z0, null, a.size, b.size, a.x0, b.x0]]) {
+    if (!x) continue; const from = Math.max(a0, b0), to = Math.min(a0 + ax, b0 + bx); if (to <= from) continue;
+    for (const [ka, kb] of [[1, 4], [4, 1], [2, 4], [4, 4]]) { const A = side(a, meshOf(a), n, ka), B = side(b, meshOf(b), m, kb); for (let u = from + 2.5; u < to; u += 5) { const [ta, fa] = A(u - a0), [tb, fb] = B(u - b0), gap = Math.max(fa, fb) - Math.min(ta, tb); if (gap > 0.5) open.push([gap, n === 3 ? a.x0 + a.size : u, n === 3 ? u : a.z0 + a.size]); } } }
+  open.sort((p, q) => q[0] - p[0]); assert.equal(open.length, 0, open.length ? `${open.length} places, the worst ${open[0][0].toFixed(1)} m high at ${open[0].slice(1)}` : '');
 });

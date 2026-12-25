@@ -2,11 +2,11 @@
 // down a hand's breadth at a time, so no two layers are quite one colour and none is quite level; a clearer line where a day's work ended. What has to
 // span or keep the rain off (roof slabs, parapets, stairs) is plain pale concrete. Both are lit as wear.js's matte is.
 //
-//   openEarth({ ctx, kit, mouth, M })  -> { earth, cast: node materials, ready, dispose() }
+//   openEarth({ ctx, kit, mouth, M })  -> { earth, earthJoined, cast: node materials, ready, dispose() }      earthJoined: for walls joined in one piece (kit.join), each with its own layers still
 //   parted(THREE, part, isEarth)       a shape from the file with its `concrete` in two: `earth` where isEarth([x, y, z] a triangle's middle) says so, `concrete` elsewhere
 //   bump(TSL, P, N, h)                 a normal leaned by a height h in metres, from how it changes across the screen
 import { grainOf } from '../../kit/surface.js';
-import { partOf } from '../../kit/index.js';
+import { partOf, toneOf } from '../../kit/index.js';
 const KIT = new URL('../../assets/kit/', import.meta.url), LAYER = 0.118, LIFT = 6;   // m; layers to a lift
 
 export function parted(THREE, part, isEarth) {
@@ -25,8 +25,8 @@ export async function openEarth({ ctx, kit, mouth, M }) {
   const r = await fetch(new URL('surfaces.json', KIT)); if (!r.ok) throw new Error(`the homes: surfaces.json answered ${r.status}`);
   const G = grainOf({ base: KIT, table: await r.json(), name: 'gravel' }), lum = (c) => dot(c, vec3(1 / 3));
 
-  const earth = M.basic({}); earth.name = 'rammed-earth';
-  earth.colorNode = Fn(() => { const P = positionWorld, Ng = normalize(normalWorld), k = attribute('color', 'vec4'), q = mouth.local(P).toVar(), who = hash(instanceIndex.add(5)).toVar(), y = positionGeometry.y;
+  const ram = (name, copy, height) => { const earth = M.basic({}); earth.name = name;
+  earth.colorNode = Fn(() => { const P = positionWorld, Ng = normalize(normalWorld), k = attribute('color', 'vec4'), q = mouth.local(P).toVar(), who = hash(copy().add(5)).toVar(), y = height();
     const s = q.x.add(q.z);   // metres along a wall, whichever of the two ways it runs
     const slow = mx_noise_float(vec3(s.mul(0.31), y.mul(0.5), who.mul(40))).toVar(), quick = mx_noise_float(vec3(s.mul(1.9), y.mul(3.1), who.mul(23))).toVar();
     const t = y.div(LAYER).add(slow.mul(1.1)).add(quick.mul(0.34)).add(TSL.sin(y.mul(7.3).add(who.mul(9))).mul(0.8)).add(60).toVar(), i = floor(t), f = fract(t), seen = smoothstep(0.75, 0.2, fwidth(t)).toVar();   // layers too thin for a dot fade to their mean, or they crawl
@@ -41,7 +41,8 @@ export async function openEarth({ ctx, kit, mouth, M }) {
     alb = mix(alb, alb.mul(vec3(0.5, 0.45, 0.42)), k.b.mul(0.8));
     alb = alb.mul(mix(vec3(1), vec3(0.56, 0.5, 0.47), smoothstep(float(0.75).add(slow.mul(0.7)).add(quick.mul(0.15)), 0.1, q.y)));   // the ground's damp, as high as it climbs
     const h = lift.mul(-0.011).sub(seam.mul(0.004)).sub(pit.mul(0.007)).add(grit.mul(0.0022).mul(near)).add(quick.mul(0.006));
-    const N = bump(TSL, P, Ng, h); return kit.light.fog(M.shine({ P, N, alb, rough: float(0.95), ao: k.x }), P); })();
+    const N = bump(TSL, P, Ng, h); return kit.light.fog(M.shine({ P, N, alb, rough: float(0.95), ao: k.x }), P); })(); return earth; };
+  const earth = ram('rammed-earth', () => instanceIndex, () => positionGeometry.y), earthJoined = ram('rammed-earth-joined', () => toneOf().add(0.5).toUint(), () => attribute('aOwnY', 'float'));
 
   const cast = M.basic({}); cast.name = 'plain-cast';
   cast.colorNode = Fn(() => { const P = positionWorld, Ng = normalize(normalWorld), k = attribute('color', 'vec4'), big = mx_noise_float(P.mul(0.7)), fine = mx_noise_float(P.mul(vec3(5.5, 5.5, 5.5))), px = fwidth(P.x).add(fwidth(P.y)).add(fwidth(P.z));
@@ -50,5 +51,5 @@ export async function openEarth({ ctx, kit, mouth, M }) {
     alb = mix(alb, vec3(0.54, 0.46, 0.375), smoothstep(0.35, 0.8, k.g.add(fine.mul(0.3))).mul(0.4)); alb = mix(alb, alb.mul(vec3(0.46, 0.42, 0.38)), k.b.mul(fine.mul(0.5).add(0.75)).min(1));
     alb = mix(alb, vec3(0.6, 0.36, 0.22), smoothstep(0.55, 0.95, Ng.y).mul(big.mul(0.35).add(0.5)));
     return kit.light.fog(M.shine({ P, N: bump(TSL, P, Ng, pin.mul(-0.004).add(fine.mul(0.0012))), alb, rough: float(0.86), ao: k.x }), P); })();
-  return { earth, cast, ready: G.ready, dispose: () => G.dispose() };
+  return { earth, earthJoined, cast, ready: G.ready, pic: G.pic, dispose: () => G.dispose() };
 }

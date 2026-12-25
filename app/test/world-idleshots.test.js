@@ -26,7 +26,7 @@ test('the five families have their share', () => {
 
 test('every shot has a name of its own, a lens of the kit, six to ten seconds, and names what it needs near', () => {
   assert.equal(new Set(T.SHOTS.map((s) => s.name)).size, T.SHOTS.length);
-  for (const s of T.SHOTS) { assert.ok(LENSES.includes(s.lens), `${s.name}: ${s.lens} mm`); assert.ok(s.dur >= 6 && s.dur <= 10, `${s.name}: ${s.dur} s`); assert.ok(Array.isArray(s.needs), `${s.name}: no list of needs`); assert.ok(s.family, s.name); }
+  for (const s of T.SHOTS) { assert.ok(LENSES.includes(s.lens), `${s.name}: ${s.lens} mm`); assert.ok(s.dur >= 6 && s.dur <= 10, `${s.name}: ${s.dur} s`); assert.ok(Array.isArray(s.needs), `${s.name}: no list of needs`); assert.ok(s.family, s.name); assert.match(String(s.about), /^[a-z]+$/, `${s.name}: one word for what it is about`); }
 });
 
 test('a mistake in a shot is named with its field', () => {

@@ -1,12 +1,11 @@
-// hub-areas.test.js: node --test app/test/hub-areas.test.js. The plan of the map (app/home/world/areas/plan.js, links.js), the ground cut to it (land.bin) and the
+// hub-areas.test.js: node --test app/test/hub-areas.test.js. The plan of the map (app/home/world/areas/plan.js, links.js), the ground cut to it (the baked land) and the
 // loader that brings the areas in (areas/index.js). How any of it looks is seen in stills.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs'), path = require('path');
-const P = require('../home/world/areas/plan.js'), K = require('../home/world/areas/links.js'), I = require('../home/world/areas/index.js'), L = require('../home/world/outside/land.js');
+const P = require('../home/world/areas/plan.js'), K = require('../home/world/areas/links.js'), I = require('../home/world/areas/index.js'), N = require('../home/world/outside/network.js'), { ringAt } = require('../home/world/outside/ring_line.js');
 
-const file = fs.readFileSync(path.join(__dirname, '../home/world/outside/land.bin')), land = L.parseLand(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
+const land = require('./landfile.js').openedLand();
 const A = P.AREAS, all = P.NAMES.map((n) => A[n]);
 // metres between two footprints: negative where one reaches into the other
 const between = (a, b) => { let m = Infinity; for (const [p, q] of [[a, b], [b, a]]) for (const pt of P.outline(p, 80)) m = Math.min(m, P.outside(q.footprint, ...P.toLocal(q, ...pt))); return m; };
@@ -25,13 +24,16 @@ test('no area reaches into the ground kept clear round the hub, or off the land'
   for (const a of all) for (const q of P.outline(a)) { const r = Math.hypot(...q); assert.ok(r > P.CLEAR_R + 40 && r < P.MAP_R, `${a.name} at ${r.toFixed(0)} m`); }
 });
 
-test('only the gate track, one power line and the aqueduct cross the clear ground', () => {
-  const within = (p) => p.some((q) => Math.hypot(q[0], q[q.length - 1]) < P.CLEAR_R), cross = [...K.ROADS, ...K.LINES].filter((r) => within(r.p));
-  assert.deepEqual(cross.map((r) => r.name), ['gate track', 'substation to hub']); assert.ok(cross.every((r) => r.crosses)); assert.ok(within(K.AQUEDUCT.p) && K.AQUEDUCT.crosses); assert.ok(!within(K.PIPE.p));
+// the clear ground holds the drive, the roads along the river, the town, the flats by the rim road and that road's own inner bends, each let through by name in the network file; a road to a place begins on the rim road and never runs inside it
+test('only the roads the network lets, one power line and the aqueduct cross the clear ground', () => {
+  const within = (p) => p.some((q) => Math.hypot(q[0], q[q.length - 1]) < P.CLEAR_R), cross = [...K.ROADS, ...K.LINES].filter((r) => within(r.p)), names = cross.map((r) => r.name);
+  for (const n of ['the drive', 'gate track', 'up the river', 'down the river', 'the town\'s main street', 'substation to hub']) assert.ok(names.includes(n), n); for (const r of K.ROADS.filter((v) => /^(to the|the narrow way|behind the stands|the mountain road)/.test(v.name))) for (const [x, z] of r.p) assert.ok(Math.hypot(x, z) > Math.hypot(...ringAt(Math.atan2(z, x) * 180 / Math.PI)) - 1, `${r.name} inside the ring at ${x.toFixed(0)}, ${z.toFixed(0)}`); assert.ok(cross.every((r) => r.crosses)); assert.ok(within(K.AQUEDUCT.p) && K.AQUEDUCT.crosses); assert.ok(!within(K.PIPE.p));
 });
 
 test('every pad is level, at the height the plan gives it', () => {
   for (const a of all) for (const q of a.pads) for (const [x, z] of inPad(q)) {
+    // the river runs down the side of the solar tower's plain, inside its edge, and begins at the end of the dam's yard; what stands in that strip is moved
+    if (['solartower', 'dam'].includes(a.name) && N.RIVER.p.some((r, i) => Math.hypot(r[0] - P.toWorld(a, x, z)[0], r[2] - P.toWorld(a, x, z)[1]) < N.RIVER.half[i] + (a.name === 'dam' ? 8 : 1.4 * N.RIVER.valley[i]))) continue;
     if ((a.basins || []).some((b) => P.outside(b, x, z) < 6) || (a.butte && P.outside({ x: 0, z: -70, w: a.butte.w + 140, d: a.butte.d + 140 }, x, z) < 0) || (a.shelf && z < 2)) continue;
     const [wx, wz] = P.toWorld(a, x, z), y = land.at(wx, wz); assert.ok(Math.abs(y - q.y) < 0.35, `${a.name}: ${y.toFixed(2)} m at own ${x.toFixed(0)}, ${z.toFixed(0)}, ${q.y} asked`); }
 });
@@ -60,7 +62,8 @@ test('the aqueduct falls all the way and leaves room to drive under it on the op
 });
 
 test('no road is too steep for its kind', () => {
-  for (const r of K.ROADS) { const lim = r.w < 5 ? 0.2 : 0.13; let run = 0, a = r.p[0], ya = land.at(...a); for (let i = 1; i < r.p.length; i++) { run += Math.hypot(r.p[i][0] - r.p[i - 1][0], r.p[i][1] - r.p[i - 1][1]); if (run < 40) continue; const y = land.at(...r.p[i]); assert.ok(Math.abs(y - ya) / run < lim, `${r.name}: ${(100 * Math.abs(y - ya) / run).toFixed(0)} % near ${r.p[i].map((v) => v.toFixed(0))}`); run = 0; ya = y; } }
+  // a road with heights of its own is held to them in hub-network.test.js; under a bridge the ground is a river's, not a road's
+  for (const r of K.ROADS) { if (r.y || N.BRIDGES.some((b) => b.road === r.name)) continue; const lim = r.w < 5 ? 0.2 : 0.13; let run = 0, a = r.p[0], ya = land.at(...a); for (let i = 1; i < r.p.length; i++) { run += Math.hypot(r.p[i][0] - r.p[i - 1][0], r.p[i][1] - r.p[i - 1][1]); if (run < 40) continue; const y = land.at(...r.p[i]); assert.ok(Math.abs(y - ya) / run < lim, `${r.name}: ${(100 * Math.abs(y - ya) / run).toFixed(0)} % near ${r.p[i].map((v) => v.toFixed(0))}`); run = 0; ya = y; } }
 });
 
 // what the plan says is seen from the hub is: the share of points across a thing, `up` m over its ground, that a line from the gate's height reaches over the land
@@ -82,9 +85,34 @@ class V3 { set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } app
 const place = { x: 0, y: 0, z: 0, heading: 90, swap: 100, footprint: { r: 10 } };
 const start = (mods, extra = {}) => { const parent = new Obj(), compiled = []; const h = I.loadAreas({ ctx: { THREE: { Vector3: V3 }, sun: () => ({}), breathe: async () => {}, others: {} }, parent, compile: async (o) => { compiled.push(o); }, order: Object.keys(mods), plan: Object.fromEntries(Object.keys(mods).map((n) => [n, place])), modules: Object.fromEntries(Object.entries(mods).map(([n, b]) => [n, async () => ({ build: b })])), ...extra }); return { h, parent, compiled, cam: (x) => ({ matrixWorld: { eye: x } }) }; };
 
+test('the power lines come in by themselves beside the nine, and either stands without the plant or the plant without them', async (t) => {
+  t.mock.method(console, 'error', () => {}); assert.deepEqual([...I.ORDER].sort(), [...P.NAMES, ...Object.keys(P.BESIDE)].sort()); assert.ok(!P.NAMES.includes('lines') && !A.lines); const b = P.BESIDE.lines; assert.deepEqual([b.x, b.y, b.z, P.yawOf(b)], [0, 0, 0, 0], 'it stands in the world\'s own metres');
+  const good = async () => ({ group: new Obj() }), bad = async () => { throw new Error('no'); }, only = (l, n) => ({ order: I.ORDER.filter((x) => x === 'lines' || x === 'nuclear'), plan: undefined, modules: { lines: async () => ({ build: l }), nuclear: async () => ({ build: n }) } });
+  for (const [l, n, want] of [[good, bad, 'lines'], [bad, good, 'nuclear']]) { const { h } = start({}, only(l, n)); await h.done; assert.deepEqual(Object.keys(h.areas), [want]); }
+});
+
 test('an area that throws is left out with an error that names it, and the next one still comes in', async (t) => {
   const err = t.mock.method(console, 'error', () => {}), { h, parent } = start({ bad: async () => { throw new Error('no such rock'); }, empty: async () => ({}), good: async () => ({ group: new Obj() }) }); await h.done;
   assert.equal(parent.children.length, 1); assert.deepEqual(Object.keys(h.info().failed), ['bad', 'empty']); assert.match(String(err.mock.calls[0].arguments[0]), /"bad".*no such rock/s);
+});
+
+test('the next place is made while the one before it waits for its shaders, no more than one ahead, and they are shown in their order', async () => {
+  const log = [], waits = [], make = (n) => async () => { log.push(`make ${n}`); const group = new Obj(); group.n = n; return { group }; }, turn = () => new Promise((r) => setTimeout(r, 5));
+  const { h, parent } = start({ a: make('a'), b: make('b'), c: make('c') }, { compile: (o) => new Promise((r) => { log.push(`shaders ${o.n}`); waits.push(r); }) });
+  await turn(); assert.deepEqual(log, ['make a', 'shaders a', 'make b']); assert.equal(parent.children.length, 0);
+  waits.shift()(); await turn(); assert.deepEqual(log.slice(3), ['shaders b', 'make c']); assert.deepEqual(parent.children.map((o) => o.n), ['a']);
+  waits.shift()(); await turn(); waits.shift()(); await h.done; assert.deepEqual(parent.children.map((o) => o.n), ['a', 'b', 'c']);
+});
+
+test('while he moves no place is made ahead', async () => {
+  const log = [], waits = [], make = (n) => async () => { log.push(`make ${n}`); return { group: new Obj() }; }, turn = () => new Promise((r) => setTimeout(r, 5)), ctx = { THREE: { Vector3: V3 }, sun: () => ({}), breathe: async () => {}, others: {}, ahead: () => false };
+  const { h } = start({ a: make('a'), b: make('b') }, { ctx, compile: () => new Promise((r) => { waits.push(r); }) });
+  await turn(); assert.deepEqual(log, ['make a']); waits.shift()(); await turn(); assert.deepEqual(log, ['make a', 'make b']); waits.shift()(); await h.done;
+});
+
+test('a place whose shaders fail is freed and left out, and the one made meanwhile still comes in', async (t) => {
+  t.mock.method(console, 'error', () => {}); let freed = 0; const bad = new Obj(), { h, parent } = start({ bad: async () => ({ group: bad, dispose: () => { freed++; } }), good: async () => ({ group: new Obj() }) }, { compile: async (o) => { if (o === bad) throw new Error('no such look'); } });
+  await h.done; assert.equal(freed, 1); assert.equal(parent.children.length, 1); assert.deepEqual(Object.keys(h.info().failed), ['bad']);
 });
 
 test('the full version is asked for only as the eye comes near, and shown only once it is ready', async () => {

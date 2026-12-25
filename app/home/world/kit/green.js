@@ -25,9 +25,10 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { FULL, LEAST, countAt, thinned } from './thin.js';
+import { rowsOf, bound } from './reads.js';
 export { FULL };
 
-const { Fn, attribute, vec3, vec4, select, smoothstep, length, positionLocal, modelWorldMatrix, cameraPosition } = TSL, made = new WeakMap(), COLUMNS = ['aPlantX', 'aPlantY', 'aPlantZ'], MORE = 8;
+const { Fn, attribute, vec3, vec4, select, smoothstep, length, positionLocal, normalLocal, transformNormal, referenceAttribute, modelWorldMatrix, cameraPosition } = TSL, made = new WeakMap(), COLUMNS = ['aPlantX', 'aPlantY', 'aPlantZ'], MORE = 8;
 const rng = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 export function leafed(src, { seed = 7, wood = src.userData.wood || 0 } = {}) {
@@ -36,18 +37,36 @@ export function leafed(src, { seed = 7, wood = src.userData.wood || 0 } = {}) {
   if (!(wood >= 0 && leaves > 0)) throw new Error(`kit: a plant of ${n} triangles cannot have ${wood} of wood`);
   const order = Array.from({ length: n }, (_, i) => i), R = rng(seed); for (let i = n - 1; i > wood; i--) { const j = wood + Math.floor(R() * (i - wood + 1)), t = order[i]; order[i] = order[j]; order[j] = t; }
   const at = (t, k) => (ix ? ix.getX(t * 3 + k) : t * 3 + k), names = Object.keys(src.attributes).filter((k) => k !== 'aLeafAt' && k !== 'aLeafIn'), offs = {}; let stride = 0; for (const k of names) { offs[k] = stride; stride += src.attributes[k].itemSize; }
-  const point = (v) => [pos.getX(v), pos.getY(v), pos.getZ(v)], far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const P = rowsOf(pos), point = (v) => { const o = v * P.step + P.from; return [P.a[o], P.a[o + 1], P.a[o + 2]]; }, far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), rows = names.map((k) => ({ ...rowsOf(src.attributes[k]), size: src.attributes[k].itemSize, off: offs[k] }));
   // each triangle: its corners, its middle, how far it reaches from there
   const tris = order.map((t) => { const p = [0, 1, 2].map((k) => point(at(t, k))), c = [0, 1, 2].map((q) => (p[0][q] + p[1][q] + p[2][q]) / 3); return { v: [0, 1, 2].map((k) => at(t, k)), c, h: Math.max(...p.map((q) => far(q, c))) }; });
   // the middle of all the leaves, and how far the plant reaches from it
   const mid = [0, 1, 2].map((q) => tris.slice(wood).reduce((s, t) => s + t.c[q], 0) / leaves), reach = Math.max(...tris.slice(wood).map((t) => t.h)), round = Math.max(...tris.slice(wood).map((t) => far(t.c, mid) + t.h), 1e-6);
   const f = new Float32Array(n * 3 * (stride + MORE)), data = new THREE.InterleavedBuffer(f, stride + MORE), g = new THREE.BufferGeometry();
-  tris.forEach((t, i) => { const leaf = i >= wood; for (let k = 0; k < 3; k++) { const o = (i * 3 + k) * (stride + MORE); for (const name of names) { const a = src.attributes[name]; for (let q = 0; q < a.itemSize; q++) f[o + offs[name] + q] = a.getComponent(t.v[k], q); }
+  tris.forEach((t, i) => { const leaf = i >= wood; for (let k = 0; k < 3; k++) { const o = (i * 3 + k) * (stride + MORE); for (const { a, step, from, size, off } of rows) { const at = t.v[k] * step + from; for (let q = 0; q < size; q++) f[o + off + q] = a[at + q]; }
     f.set([t.c[0], t.c[1], t.c[2], leaf ? (i - wood + 0.5) / leaves : -1], o + stride); if (leaf) f.set([mid[0] - t.c[0], mid[1] - t.c[1], mid[2] - t.c[2], t.h / round], o + stride + 4); } });
   for (const name of names) g.setAttribute(name, new THREE.InterleavedBufferAttribute(data, src.attributes[name].itemSize, offs[name]));
   g.setAttribute('aLeafAt', new THREE.InterleavedBufferAttribute(data, 4, stride)); g.setAttribute('aLeafIn', new THREE.InterleavedBufferAttribute(data, 4, stride + 4));
-  g.computeBoundingBox(); g.computeBoundingSphere(); Object.assign(g.userData, { leaves, wood, reach, middle: mid, round });
+  bound(g); Object.assign(g.userData, { leaves, wood, reach, middle: mid, round });
   made.set(src, g); return g;
+}
+
+// A WHOLE PLANT AS ONE SHAPE: its trunk and each kind of its leaves in one buffer, told apart by aSkin (xyz a colour, w which skin: surface.js's surfaces()).
+// parts: [{ geometry, leaf, skin: [r, g, b, k] }]. Each kind of leaf keeps the order, the ranks and the middle leafed() gave it, so it thins exactly as it did alone;
+// all of them stand in one order by rank after the trunk, so any first part of the shape is still every leaf that is due
+export function joined(parts) {
+  const KEEP = [['position', 3], ['normal', 3], ['uv', 2], ['color', 4], ['aLeafAt', 4], ['aLeafIn', 4]], stride = 24, all = [], counts = []; let wood = 0, reach = 0, n3 = 0;
+  for (const { geometry, leaf, skin } of parts) { const g = leaf ? leafed(geometry) : geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3; if (leaf) { counts.push(g.userData.leaves); reach = Math.max(reach, g.userData.reach); } else wood += n;
+    all.push({ ix: g.index ? g.index.array : null, n, skin, seat: leaf ? rowsOf(g.attributes.aLeafAt) : null, rows: KEEP.map(([k, size]) => ({ k, size, r: g.attributes[k] ? rowsOf(g.attributes[k]) : null })) }); n3 += n; }
+  // each triangle: which part it is of, its number there, its rank. Trunks in the order they were given, then the leaves by rank (a sort that keeps equals as they stood)
+  const of = new Uint32Array(n3), num = new Uint32Array(n3), rank = new Float64Array(n3); let w = 0; all.forEach((p, j) => { for (let t = 0; t < p.n; t++, w++) { of[w] = j; num[w] = t; rank[w] = p.seat ? p.seat.a[t * 3 * p.seat.step + p.seat.from + 3] : -1; } });
+  const order = counts.length ? Array.from(rank.keys()).sort((a, b) => rank[a] - rank[b]) : null;
+  const f = new Float32Array(n3 * 3 * stride), data = new THREE.InterleavedBuffer(f, stride), out = new THREE.BufferGeometry(); let o = 0;
+  for (let i = 0; i < n3; i++) { const e = order ? order[i] : i, { ix, skin, rows } = all[of[e]], t = num[e] * 3; for (let c = 0; c < 3; c++, o += stride) { const v = ix ? ix[t + c] : t + c; let at = o;
+    for (let m = 0; m < rows.length; m++) { const { r, size } = rows[m]; if (r) { const s = v * r.step + r.from; for (let q = 0; q < size; q++) f[at + q] = r.a[s + q]; } else if (rows[m].k === 'aLeafAt') f[at + 3] = rank[e]; at += size; }
+    f[at] = skin[0]; f[at + 1] = skin[1]; f[at + 2] = skin[2]; f[at + 3] = skin[3]; } }
+  let at = 0; for (const [k, size] of [...KEEP, ['aSkin', 4]]) { out.setAttribute(k, new THREE.InterleavedBufferAttribute(data, size, at)); at += size; }
+  bound(out); Object.assign(out.userData, { counts, wood, reach, leaves: counts.reduce((a, b) => a + b, 0) }); return out;
 }
 
 // a matrix's three axes, each with its share of where the plant stands in w: twelve numbers a plant, one buffer
@@ -69,15 +88,43 @@ export const thinLeavesTo = (reach, full = FULL) => Fn(() => { const s = seatOfL
   return s.xyz.add(placed(s, full).sub(s.xyz).mul(k)); })();
 export const leavesAt = (g, d, full = FULL) => g.userData.wood + countAt(g.userData.leaves, d, full);
 
+// ONE SHADER FOR EVERY GROUP. three counts the names of a shape's attributes, not its buffers, and a leafed shape has more than the seven it allows: it then writes
+// the count of each mesh's matrices into a shader of that mesh's own, built and compiled one by one. So for a leafed mesh the matrices are taken here, as three
+// itself takes them for a shape with fewer names: each mesh's own list, read as an attribute. Anything else that wears the material is left to three
+const shares = new WeakSet();
+function shared(material) {
+  if (shares.has(material)) return; shares.add(material); const rest = material.setupPosition;
+  material.setupPosition = (builder) => { const { object, geometry } = builder; if (!object.isInstancedMesh || !object.userData.leafed || Object.keys(geometry.attributes).length + 4 > 16) return rest.call(material, builder);
+    const at = referenceAttribute('instanceMatrix', 'mat4'); positionLocal.assign(at.mul(positionLocal).xyz); if (geometry.attributes.normal) normalLocal.assign(transformNormal(normalLocal, at)); return rest.call(material, { object: {}, geometry }); };
+}
+
 const C = new THREE.Vector3(), E = new THREE.Vector3(), M = new THREE.Matrix4();
 export function manyLeafed(shape, material, matrices, { name = 'leafed', full = FULL } = {}) {
   if (!shape.userData.leaves || !shape.attributes.aLeafAt) throw new Error('kit: manyLeafed() needs a geometry from leafed()');
   const g = new THREE.BufferGeometry(), plants = plantsOf(matrices.length); for (const [k, a] of Object.entries(shape.attributes)) g.setAttribute(k, a);
   g.boundingBox = shape.boundingBox; g.boundingSphere = shape.boundingSphere; Object.assign(g.userData, shape.userData); plants.on(g);
-  const im = new THREE.InstancedMesh(g, material, matrices.length); im.name = name; let grown = 0;
+  const im = new THREE.InstancedMesh(g, material, matrices.length); im.name = name; let grown = 0, worn = material; shared(worn);
+  Object.defineProperty(im, 'material', { get: () => worn, set: (m) => { worn = m; if (m) shared(m); }, enumerable: true, configurable: true });   // a place may dress its plants after they are made: that material shares too
   matrices.forEach((m, i) => { im.setMatrixAt(i, m); plants.put(i, m.elements); grown = Math.max(grown, M.copy(m).getMaxScaleOnAxis()); });
   im.computeBoundingBox(); im.computeBoundingSphere(); const ball = im.boundingSphere, near = ball.radius; ball.radius += shape.userData.reach * grown * (1 / Math.sqrt(LEAST) - 1);   // as far as a grown leaf could reach
   im.onBeforeRender = (_r, _s, camera) => { C.copy(ball.center).applyMatrix4(im.matrixWorld); g.setDrawRange(0, 3 * leavesAt(g, E.setFromMatrixPosition(camera.matrixWorld).distanceTo(C) - near * im.matrixWorld.getMaxScaleOnAxis(), full)); };
+  im.onAfterRender = () => g.setDrawRange(0, Infinity);
+  im.userData.leafed = g; return im;
+}
+
+// EVERY COPY OF A KIND AS ONE LIST: one shape from joined(), one material, one draw, wherever they stand. tones: each copy's own, an attribute (pack.js).
+// A thing with no leaf in it is drawn whole.
+// The bound is all of them together, so the list is drawn when any of them may be seen, and how many leaves by the distance of the nearest plant itself, asked of
+// each: to go by the whole bound would draw every leaf of every plant from anywhere inside it
+export function listLeafed(shape, material, matrices, tones, { name = 'list', full = FULL } = {}) {
+  const g = new THREE.BufferGeometry(), n = matrices.length, plants = plantsOf(n), at = new Float32Array(n * 4), own = shape.boundingSphere; for (const [k, a] of Object.entries(shape.attributes)) g.setAttribute(k, a);
+  g.boundingBox = shape.boundingBox; g.boundingSphere = own; Object.assign(g.userData, shape.userData); plants.on(g); g.setAttribute('aTone', tones);
+  const im = new THREE.InstancedMesh(g, material, n), inv = new THREE.Matrix4(); im.name = name; let grown = 0;
+  matrices.forEach((m, i) => { im.setMatrixAt(i, m); plants.put(i, m.elements); const s = m.getMaxScaleOnAxis(); grown = Math.max(grown, s); C.copy(own.center).applyMatrix4(m); at.set([C.x, C.y, C.z, own.radius * s], i * 4); });
+  im.computeBoundingBox(); im.computeBoundingSphere(); im.boundingSphere.radius += shape.userData.reach * grown * (1 / Math.sqrt(LEAST) - 1);
+  if (shape.userData.leaves) im.onBeforeRender = (_r, _s, camera) => { E.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv.copy(im.matrixWorld).invert()); let d = Infinity;
+    for (let i = 0; i < at.length; i += 4) { const x = E.x - at[i], y = E.y - at[i + 1], z = E.z - at[i + 2], q = Math.sqrt(x * x + y * y + z * z) - at[i + 3]; if (q < d) d = q; }
+    g.setDrawRange(0, 3 * (g.userData.wood + g.userData.counts.reduce((s, c) => s + countAt(c, d * im.matrixWorld.getMaxScaleOnAxis(), full), 0))); };
   im.onAfterRender = () => g.setDrawRange(0, Infinity);
   im.userData.leafed = g; return im;
 }

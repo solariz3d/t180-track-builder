@@ -1,6 +1,6 @@
 // app/home/world/areas/solartower/field.js: THE MIRRORS: some ten thousand, each turned so the sun it takes goes to the receiver, face up when the sun is down.
 //
-//   await makeField({ ctx, kit, shapes, places }) -> { near, far, shade, setSun(sunOwn, el), tick(eyeOwn), dispose, stats }
+//   await makeField({ ctx, kit, shapes, places }) -> { near, far, shade, standing(), setSun(sunOwn, el), tick(eyeOwn), dispose, stats }
 //     shapes   heliostat.glb's parts        places   layout.js mirrors()
 //     near     for the view from inside: real frames to FULL, plain frames to PLAIN, slabs on posts past it. Each kind of part is ONE draw for the whole field:
 //              the mirrors near the eye are picked out again whenever the eye has moved STEP metres, and the slab's own shader leaves those out
@@ -134,7 +134,9 @@ export async function makeField({ ctx, kit, shapes, places }) {
       A[j] = xx; A[j + 1] = 0; A[j + 2] = xz; A[j + 3] = 0; A[j + 4] = yx; A[j + 5] = yy; A[j + 6] = yz; A[j + 7] = 0; A[j + 8] = N[0]; A[j + 9] = N[1]; A[j + 10] = N[2]; A[j + 11] = 0; A[j + 12] = p[0]; A[j + 13] = MIRROR.pivot; A[j + 14] = p[1]; A[j + 15] = 1; }
     heads.needsUpdate = true; aNorAll.needsUpdate = true; stale = true; uS.value.set(s.x, s.y, s.z); uShade.value = Math.max(0, Math.min(1, (el - 2.5) / 3)); };
   const dispose = () => { near.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); all.dispose(); mats.forEach((m) => m.dispose()); geos.forEach((g) => g.dispose()); };
-  const tick = (eye) => { uEye.value.copy(eye); shade.visible = uShade.value > 0 && (eye.y > 40 || Math.hypot(eye.x, eye.z) < 1900); const inside = near.visible && !!near.parent; edge.visible = inside; uCut.value = inside ? PLAIN : 0;
+  // is the full field in? While it is being made ready it is visible and has a parent already, but the parent does not hold it, so nothing draws it
+  const standing = () => near.visible && !!near.parent && near.parent.children.includes(near);
+  const tick = (eye) => { uEye.value.copy(eye); shade.visible = uShade.value > 0 && (eye.y > 40 || Math.hypot(eye.x, eye.z) < 1900); const inside = standing(); edge.visible = inside; uCut.value = inside ? PLAIN : 0;
     if (inside && (stale || last.distanceToSquared(eye) > STEP * STEP)) pick(eye); else if (!inside) { last.set(0, 1e6, 0); stale = true; } };
-  return { near, far: all, shade, setSun, tick, dispose, stats: { mirrors: n, headTris: shapes.head.tris, slabTris: n * 4 } };
+  return { near, far: all, shade, standing, setSun, tick, dispose, stats: { mirrors: n, headTris: shapes.head.tris, slabTris: n * 4 } };
 }

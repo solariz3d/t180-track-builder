@@ -6,14 +6,15 @@
 //     G.groups                  Map name -> rows; a row is one leaf: x y z, normal, tip, width, length, kind (0 ovate, 1 strap, 2 heart), tone (over 1: a dry country's, 1 dark to 2 pale), open (0 deep in the bush, 1 at its skin)
 //     G.wood                    the trees' limbs: { a, b, r0, r1 } from a to b, thick to thin
 //   place(a, R, y)              the frame standing at angle a, R from the centre, y up
-//   leafMaterial(mats, spots)   cut to its outline in the shader, lit by the room's sun and sky from both sides; spots: [{ r, y, k }] the beds (radius, height) with
-//                               small lamps in them after dark, k how strong
+//   leafMaterial(mats, spots, slab)   cut to its outline in the shader, lit by the room's sun and sky from both sides; spots: [{ r, y, k }] the beds (radius, height) with
+//                               small lamps in them after dark, k how strong; slab: { y, r0, r1 } the concrete no leaf is seen through (left out: every leaf is drawn)
 //   leafMeshes(groups, mat, r)  an InstancedMesh to each group, all its leaves in one shuffled order: how many are drawn, and how big, is ../kit/thin.js's
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
 import { SUN_I, fallTo } from './sun.js';
-import { thinned, thinDraws } from '../kit/thin.js';
-const { Fn, If, Discard, float, vec2, vec3, uv, positionWorld, cameraPosition, normalize, dot, abs, fract, sin, length, smoothstep, mix, pow, hash, max, min, select, attribute, step, fwidth, atan, mx_noise_float } = TSL;
+import { FULL, LEAST, thinned, thinDraws } from '../kit/thin.js';
+const { Fn, If, Discard, float, vec2, vec3, vec4, uv, positionWorld, positionLocal, normalLocal, modelWorldMatrix, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, normalize, dot, abs, fract, sin, length, smoothstep, mix, pow, hash, max, min, select, attribute, varying, step, fwidth, atan } = TSL;
 
 // Against shimmer: the scene pass is drawn with SAMPLES samples (world.js reads the theme's `samples`), so a leaf's cut is alpha-to-coverage, with no hard
 // edge to crawl in a glide. 0 is a hard cut
@@ -56,14 +57,14 @@ export function grower(seed) {
   return { r, into, groups, wood, blob, grass, strand, rosette, tree, V3 };
 }
 
-// > 0 inside the kind's outline and outside its bite (teeth and bite fade below what a pixel can show, by the leaf's length on the screen)
+// a leaf's outline in this pixel, e, over 0 inside the kind's own and outside its bite (teeth and bite fade below what a pixel can show); and px, the leaf's length on the screen
 const cutOf = () => {
-  const a = attribute('aLeaf', 'vec4'), kind = a.x, sd = a.w, p = uv(), x = p.x.sub(0.5).abs().mul(2), y = p.y, px = float(1).div(max(fwidth(y), 1e-5));
+  const a = attribute('aLeaf', 'vec4'), kind = a.x, sd = a.w, p = uv(), x = p.x.sub(0.5).abs().mul(2), y = p.y, px = float(1).div(max(fwidth(y), 1e-5)).toVar();
   const ov = pow(sin(pow(y, float(0.85)).mul(Math.PI)).max(0), float(0.8)), strap = smoothstep(0.0, 0.1, y).mul(float(1).sub(pow(y, float(5))));
   const ht = pow(sin(y.mul(0.85).add(0.15).mul(Math.PI)).max(0), float(0.6)).mul(fallTo(0.0, 0.16, y).mul(0.25).add(1)).mul(smoothstep(0.0, 0.1, y.add(x.mul(0.12))));
   const serr = float(1).sub(abs(sin(y.mul(38).add(sd.mul(20)))).mul(0.07).mul(step(kind, 0.5)).mul(smoothstep(30, 60, px))), wv = select(kind.lessThan(0.5), ov, select(kind.lessThan(1.5), strap, ht)).mul(serr);
   const biteOn = step(0.86, sd).mul(smoothstep(16, 32, px)), bd = length(vec2(x.sub(0.9), y.sub(sd.mul(3).fract().mul(0.6).add(0.2))));
-  return min(wv.sub(x), bd.sub(biteOn.mul(0.22)).add(float(1).sub(biteOn))); };
+  return { e: min(wv.sub(x), bd.sub(biteOn.mul(0.22)).add(float(1).sub(biteOn))).toVar(), px }; };
 // the share of a pixel inside the cut's edge, as a share of the samples the card's own triangle already covers (MSAA counts the card's edge itself: without the
 // division a small leaf, mostly card edge, would be thinned twice)
 const cardOf = () => { const p = uv(), x = p.x.sub(0.5).abs().mul(2), y = p.y, e1 = (d) => d.div(fwidth(d).max(1e-5)).add(0.5).clamp(0, 1); return e1(float(1).sub(x)).mul(e1(min(y, float(1).sub(y)))).max(0.125); };
@@ -71,25 +72,55 @@ const covOf = (e) => e.div(fwidth(e).max(1e-5)).add(0.5).clamp(0, 1).div(cardOf(
 // a leaf's shadow is its oval, not its card (the sun's picture reads userData.shadowCut)
 const shadowCut = () => { const p = uv(), x = p.x.sub(0.5).abs().mul(2); return pow(sin(p.y.mul(Math.PI)).max(0), float(0.8)).sub(x); };
 
-export function leafMaterial(mats, spots = []) {
-  const { sun, basic } = mats, { sunVis, facing, haze, skyLight, bounce, sunCol, toSun, uFill, uDay } = sun, m = basic(); m.positionNode = thinned(attribute('aSeat', 'vec4'));
-  if (SAMPLES) { m.alphaToCoverage = true; m.opacityNode = Fn(() => covOf(cutOf()))(); }
-  m.colorNode = Fn(() => {
-    const a = attribute('aLeaf', 'vec4'), tone = a.y, ao = a.z, sd = a.w, kind = a.x, p = uv(), x = p.x.sub(0.5).abs().mul(2), y = p.y, e = cutOf();
-    If(SAMPLES ? covOf(e).lessThanEqual(0) : e.lessThan(0), () => { Discard(); });
-    const P = positionWorld, Nn = facing(P);
-    const kin = mx_noise_float(vec3(P.x.mul(0.42), P.y.mul(0.5), P.z.mul(0.42))), dusty = mx_noise_float(P.mul(vec3(9, 9, 9))).mul(0.5).add(0.5);   // one bush is olive, the next grey, the next deep green
+// BEHIND THE SLAB. The slab and the lower ring round it are one closed band of concrete, from the opening to the ring's outer face. So a line of sight that crosses their
+// level inside that band ends there, and a leaf whose every line does is not seen: from the room, most of what grows on the roof. Such a leaf is folded to nothing before
+// the card has a pixel of it to work out. Asked of a leaf's middle and REACH metres every way from it, farther than any leaf goes, so none that shows by a tip is lost; and
+// not asked past FULL metres, where leaves begin to grow (../kit/thin.js)
+//   slab: { y, r0, r1 } the band's level, and the two radii between which it is whole             Q: the leaf's middle in the world
+const REACH = 0.7;
+const behind = ({ y, r0, r1 }, Q) => { const E = cameraPosition, eye = E.y.sub(y), up = Q.y.sub(y), D = Q.xz.sub(E.xz), at = (k) => E.xz.add(D.mul(abs(eye).div(abs(eye).add(abs(up)).add(k))));
+  const a = at(REACH).toVar(), b = at(-REACH).toVar(), ab = b.sub(a).toVar(), near = length(a.add(ab.mul(dot(a.negate(), ab).div(dot(ab, ab).max(1e-6)).clamp(0, 1))));   // where the lines to its farther and its nearer part cross, and how near the middle they come between
+  return eye.mul(up).lessThan(0).and(length(Q.sub(E)).lessThan(FULL)).and(abs(up).greaterThan(REACH)).and(near.greaterThan(r0 + REACH)).and(max(length(a), length(b)).lessThan(r1 - REACH)); };
+// off the picture: past its side, or over or under it, by more than the leaf reaches there (past FULL metres one may have grown)
+const outside = (Q) => { const p = cameraProjectionMatrix, c = p.mul(cameraViewMatrix.mul(vec4(Q, 1))).toVar(), r = select(length(Q.sub(cameraPosition)).lessThan(FULL), float(REACH), float(REACH / Math.sqrt(LEAST)));
+  return abs(c.x).sub(c.w).greaterThan(r.mul(abs(p.element(0).x).add(1))).or(abs(c.y).sub(c.w).greaterThan(r.mul(abs(p.element(1).y).add(1)))); };
+
+// WHERE A LEAF'S SUM IS DONE. A leaf is a flat card of a hand's breadth. The light that falls on it, the air before it and the tone of its bush are one over the whole of it, so
+// they are worked out at its four corners and carried across. A pixel is asked only for what is finer than a leaf: its outline, once; the veins; the edge of the building's
+// shadow; and, where the leaf is large on the screen, the dust on it (NOISY, its length there in pixels: under the first one tone a leaf, over the second the dust itself)
+const NOISY = [22, 40];
+export function leafMaterial(mats, spots = [], slab = null) {
+  const { sun, basic } = mats, { sunVis, haze, skyLight, bounce, sunCol, toSun, uFill, uDay } = sun, m = basic(), seat = attribute('aSeat', 'vec4');
+  m.positionNode = Fn(() => { const s = vec4(seat).toVar(), Q = modelWorldMatrix.mul(vec4(s.xyz, 1)).xyz.toVar(), unseen = slab ? outside(Q).or(behind(slab, Q)) : outside(Q); return select(unseen, s.xyz, thinned(s)); })();
+  if (SAMPLES) m.alphaToCoverage = true;
+  const a = attribute('aLeaf', 'vec4'), kind = a.x, tone = a.y, ao = a.z, sd = a.w, arid = tone.greaterThan(1);
+  // ---- at the corners, and only of a leaf that is drawn: one folded away has all four on its own middle ----
+  const corners = (sum) => varying(Fn(() => { const c = vec3(0).toVar(), out = positionLocal.sub(seat.xyz); If(dot(out, out).greaterThan(0), () => { c.assign(sum()); }); return c; }, 'vec3')());
+  const side = () => { const n = normalize(modelWorldMatrix.mul(vec4(normalLocal, 0)).xyz); return select(dot(n, cameraPosition.sub(positionWorld)).greaterThan(0), n, n.negate()); };   // its normal, turned to the eye
+  const clear = () => haze(vec3(1), positionWorld).sub(haze(vec3(0), positionWorld)).x;   // the share of its own light that comes through the air
+  const hue = corners(() => { const P = positionWorld, kin = mx_noise_float(vec3(P.x.mul(0.42), P.y.mul(0.5), P.z.mul(0.42)));   // one bush is olive, the next grey, the next deep green
     const base0 = mix(mix(vec3(0.012, 0.03, 0.012), vec3(0.04, 0.062, 0.02), tone), vec3(0.07, 0.06, 0.022), step(0.93, tone).mul(0.7)), base = mix(base0, vec3(dot(base0, vec3(0.3, 0.6, 0.1))).mul(mix(vec3(1.25, 1.1, 0.55), vec3(0.98, 1.06, 0.86), smoothstep(-0.3, 0.3, kin))), smoothstep(0.05, 0.4, abs(kin)).mul(0.5).add(0.22)),   // dark, low-saturation greens, a few yellowing
       dry = mix(vec3(0.075, 0.088, 0.042), vec3(0.2, 0.2, 0.105), tone.sub(1).clamp(0, 1));   // and the desert's own: grey, pale, half straw
-    const blue = select(kind.lessThan(1.5), float(1), float(0.85)), vein = float(1).add(fallTo(0.0, 0.05, x).mul(0.35)).add(fallTo(0.0, 0.07, abs(fract(y.mul(7).sub(x.mul(1.7))).sub(0.5))).mul(0.14)).mul(dusty.mul(0.24).add(0.88));
-    const alb = mix(select(tone.greaterThan(1), dry, base).mul(vein).mul(mix(0.6, 1.0, y)).mul(vec3(1, 1, blue)), vec3(0.17, 0.125, 0.085), Nn.y.max(0).mul(dusty).mul(0.16)), vis = sunVis(P, false), dap = smoothstep(0.35, 0.75, ao.add(hash(sd.mul(91)).sub(0.5).mul(0.6)));
-    const front = dot(Nn, toSun).max(0), back = dot(Nn, toSun.negate()).max(0);
-    const sunL = sunCol.mul(SUN_I).mul(vis).mul(dap).mul(alb.mul(front).add(alb.mul(select(tone.greaterThan(1), vec3(1.25, 1.15, 0.7), vec3(2.0, 2.35, 0.8))).add(vec3(0.010, 0.013, 0.0)).mul(back).mul(0.55)));
-    const sheen = pow(float(1).sub(abs(dot(Nn, normalize(cameraPosition.sub(P))))), float(4)).mul(0.03).mul(uFill);
+    return select(arid, dry, base).mul(vec3(1, 1, select(kind.lessThan(1.5), float(1), float(0.85)))); });
+  // all the light on it but the sun's
+  const soft = corners(() => { const P = positionWorld, Nn = side().toVar(), R = length(P.xz), arc = atan(P.z, P.x).mul(R);
     // after dark: small lamps set in the beds, warm, every few metres, brightest low in the bush and through the leaves over them
-    const R = length(P.xz), arc = atan(P.z, P.x).mul(R); let spot = float(0); for (const q of spots) spot = spot.add(R.sub(q.r).div(1.5).pow(2).negate().exp().mul(smoothstep(-2.6, 0.1, P.y.sub(q.y))).mul(P.y.sub(q.y).max(0).div(1.5).negate().exp()).mul(q.k));
+    let spot = float(0); for (const q of spots) spot = spot.add(R.sub(q.r).div(1.5).pow(2).negate().exp().mul(smoothstep(-2.6, 0.1, P.y.sub(q.y))).mul(P.y.sub(q.y).max(0).div(1.5).negate().exp()).mul(q.k));
     const lampL = vec3(1.0, 0.8, 0.56).mul(spot).mul(pow(abs(sin(arc.mul(Math.PI / 4.6))), float(4)).mul(0.72).add(0.28)).mul(float(1).sub(uDay)).mul(ao.mul(0.6).add(0.4)).mul(Nn.y.negate().mul(0.35).add(0.75));
-    return haze(alb.mul(lampL.mul(8.5)).add(alb.mul(skyLight(P, Nn).mul(1.4).add(bounce(P, Nn)).add(vec3(0.5, 0.55, 0.5).mul(uFill)).mul(ao))).add(sunL).add(sheen), P);   // (+ the room's fill: a leaf in the core's shade still reads green)
+    return lampL.mul(8.5).add(skyLight(P, Nn).mul(1.4).add(bounce(P, Nn)).add(vec3(0.5, 0.55, 0.5).mul(uFill)).mul(ao)).mul(clear()); });   // (+ the room's fill: a leaf in the core's shade still reads green)
+  // the sun on its face and through its back; how much dust lies on it
+  const lit = corners(() => { const Nn = side().toVar(), dap = smoothstep(0.35, 0.75, ao.add(hash(sd.mul(91)).sub(0.5).mul(0.6))).mul(clear()); return vec3(dot(Nn, toSun).max(0).mul(dap), dot(Nn, toSun.negate()).max(0).mul(dap).mul(0.55), Nn.y.max(0).mul(0.16)); });
+  // what the air adds, and the sheen of a leaf seen along its face
+  const over = corners(() => { const P = positionWorld, sheen = pow(float(1).sub(abs(dot(side(), normalize(cameraPosition.sub(P))))), float(4)).mul(0.03).mul(uFill); return haze(vec3(sheen), P); });
+  // ---- in the pixel ----
+  m.colorNode = Fn(() => {
+    const p = uv(), x = p.x.sub(0.5).abs().mul(2), y = p.y, { e, px } = cutOf(), share = (SAMPLES ? covOf(e) : step(0, e)).toVar();
+    If(share.lessThanEqual(0), () => { Discard(); });
+    const P = positionWorld, dusty = hash(sd.mul(57)).mul(0.36).add(0.32).toVar();
+    If(px.greaterThan(NOISY[0]), () => { dusty.assign(mix(dusty, mx_noise_float(P.mul(9)).mul(0.5).add(0.5), smoothstep(...NOISY, px))); });
+    const vein = float(1).add(fallTo(0.0, 0.05, x).mul(0.35)).add(fallTo(0.0, 0.07, abs(fract(y.mul(7).sub(x.mul(1.7))).sub(0.5))).mul(0.14)).mul(dusty.mul(0.24).add(0.88));
+    const alb = mix(hue.mul(vein).mul(mix(0.6, 1.0, y)), vec3(0.17, 0.125, 0.085), lit.z.mul(dusty)), through = alb.mul(select(arid, vec3(1.25, 1.15, 0.7), vec3(2.0, 2.35, 0.8))).add(vec3(0.010, 0.013, 0.0));
+    return vec4(alb.mul(soft).add(sunCol.mul(SUN_I).mul(sunVis(P, false)).mul(alb.mul(lit.x).add(through.mul(lit.y)))).add(over), share);
   })();
   return m;
 }

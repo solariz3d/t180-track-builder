@@ -23,7 +23,7 @@ test('scripts come only from the app: no inline script but the hashed one, and n
   const s = sources('script-src');
   assert.ok(s.includes("'self'") && s.includes("'unsafe-eval'"));
   assert.ok(!s.includes("'unsafe-inline'"), 'no inline script runs unless the build hashes it');
-  for (const [k, v] of Object.entries(sec.csp)) for (const src of String(v).split(/\s+/)) assert.ok(!/^https?:/.test(src) || src === 'http://ipc.localhost', `${k} names a remote source: ${src}`);
+  for (const [k, v] of Object.entries(sec.csp)) for (const src of String(v).split(/\s+/)) assert.ok(!/^https?:/.test(src) || src === 'http://ipc.localhost' || (k === 'media-src' && src === 'http://hubmusic.localhost'), `${k} names a remote source: ${src}`);
 });
 
 test('the export host\'s relay script is named by its hash in script-src', () => {

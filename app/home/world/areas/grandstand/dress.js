@@ -6,11 +6,10 @@
 //     .inWorld(object)      hangs something made in the world's own metres (the kit's shadow on the land) in the area's turned group
 //     .world(x, y, z)       a point of the area in the world
 //     .lamps(list)          the kit's lamp list from the area's own metres
-//   farLamps(ctx, object, lamps)   lights a far copy with the place's lamps -> dispose
 //   grains(names)           the kit's scans over their own mean, by name
 //   areaPoint(ctx, place)   .point(P) a world point in the area's own metres, .turn(d) a direction, both TSL
 //   standWear(ctx, place, kit, G)   the stand's own surfaces, which know where along it they are, so no bay is another's twin: .on(object, S) puts them on what is
-//                           made of them (rows of rock, planks, the undersides cast in boards), .face(S) the quarried face; rockFace(ctx, material) is its shape
+//                           made of them (rows of rock, planks, the undersides cast in boards), .from(surface, bayed, base) the same for a far piece, .face(S) the quarried face; rockFace(ctx, material) is its shape
 import { toWorld, yawOf } from '../plan.js';
 import { grainOf } from '../../kit/surface.js';
 import { plain } from './rock.js';
@@ -56,16 +55,6 @@ export function placer(ctx, place, kit, group) {
     inWorld: (o) => { back.add(o); return o; }, lamps: (list) => list.map(({ at, ...l }) => ({ at: world(...at), ...l })) };
 }
 
-// the same lamps on a place's far copy, which has no shadow to carry them: a stand lit after dark is seen from the hub, kilometres before its near one is built.
-// Falls off as kit/shadow.js's lampsOn does, so nothing jumps at the swap. lamps: as placer's lamps() gives them. Gives back its dispose
-export function farLamps(ctx, object, lamps) {
-  const { Fn, vec3, float, dot, length, smoothstep, normalize, positionWorld, normalWorld } = ctx.TSL, L = ctx.light, made = new Map();
-  const glow = Fn(() => { const P = positionWorld, N = normalize(normalWorld); let sum = vec3(0); for (const l of lamps) { const v = vec3(...l.at).sub(P), d = length(v), k = smoothstep(l.reach, 0, d); sum = sum.add(vec3(...l.colour).mul(l.power).mul(k.mul(k)).mul(dot(N, v.div(d.max(0.01))).mul(0.8).add(0.2).max(0)).div(d.mul(d).mul(0.06).add(1))); }
-    return sum.mul(smoothstep(0.35, 0.8, L.U.night)).mul(vec3(0.26, 0.17, 0.105)).mul(float(1).sub(L.haze(P))); });
-  const lit = (b) => { if (!made.has(b)) { const m = plain(ctx, b.colorNode.add(glow())); m.side = b.side; if (b.maskNode) m.maskNode = b.maskNode; made.set(b, m); } return made.get(b); };
-  object.traverse((m) => { if (m.isMesh && m.material.colorNode && !m.userData.noShadow) m.material = lit(m.material); }); return () => made.forEach((m) => m.dispose());
-}
-
 const SCANS = new URL('../../assets/kit/', import.meta.url);
 export async function grains(names) {
   const r = await fetch(new URL('surfaces.json', SCANS)); if (!r.ok) throw new Error(`the scans' table answered ${r.status}`); const table = await r.json(), out = {};
@@ -78,7 +67,7 @@ export function areaPoint({ TSL }, place) {
 }
 
 export function standWear(ctx, place, kit, G) {
-  const { THREE, TSL } = ctx, { vec2, vec3, float, mix, smoothstep, abs, sin, dot, fract, floor, step, select, attribute, fwidth, normalize, mx_noise_float, positionWorld: P, normalWorld } = TSL, K = kit.light, owned = [], made = new Map();
+  const { THREE, TSL } = ctx, { vec2, vec3, float, mix, smoothstep, abs, sin, dot, fract, floor, step, select, attribute, fwidth, normalize, mx_noise_float, positionWorld: P, normalWorld } = TSL, K = kit.light, owned = [], made = new Map(), of = new Map();   // of: the shadows asked for, each with materials of its own
   const to = areaPoint(ctx, place), A = to.point(P), N = normalize(normalWorld), M = attribute('color', 'vec4'), lum = (c) => dot(c, vec3(1 / 3)), DUST = vec3(0.60, 0.36, 0.22);
   const n = (x, y, z) => mx_noise_float(vec3(x, y, z)), rnd = (x, y) => fract(sin(x.mul(12.9898).add(y.mul(78.233))).mul(43758.5453));
   const wide = fwidth(A.x).max(fwidth(A.y)).max(fwidth(A.z)), fine = (f) => smoothstep(0.7, 0.25, wide.mul(f)), wall = smoothstep(0.7, 0.4, N.y.abs());
@@ -134,10 +123,12 @@ export function standWear(ctx, place, kit, G) {
     const soot = smoothstep(0.02, 0.42, n(A.x.mul(0.42), A.y.mul(0.035), 5).add(n(A.x.mul(1.6), A.y.mul(0.06), 6).mul(0.4)).add(smoothstep(80, 90, A.y).mul(0.36)).sub(0.16)); c = c.mul(mix(vec3(1), vec3(0.30, 0.28, 0.29), soot.mul(0.75))); c = mix(c, DUST, smoothstep(0.5, 0.85, N.y).mul(0.7));
     const m = plain(ctx, lit(c, nor, 0.92, S)); owned.push(m); return m; };
 
-  const MAKE = { sandstone: rows, rockpale: rows, rockdark: rows, timber: planks }, get = (f, S, base) => { const k = `${f.name}|${S ? 1 : 0}|${base ? base.uuid : ''}`; if (!made.has(k)) { const m = f === pours ? pours(base) : f(S); made.set(k, m); owned.push(m); } return made.get(k); };
+  const MAKE = { sandstone: rows, rockpale: rows, rockdark: rows, timber: planks }, get = (f, S, base) => { if (S && !of.has(S)) of.set(S, of.size + 1); const k = `${f.name}|${S ? of.get(S) : 0}|${base ? base.uuid : ''}`; if (!made.has(k)) { const m = f === pours ? pours(base) : f(S); made.set(k, m); owned.push(m); } return made.get(k); };
   const on = (o, S) => o.traverse((m) => { if (!m.isMesh) return; const [part, s] = [m.name.slice(0, m.name.lastIndexOf('-')), m.name.slice(m.name.lastIndexOf('-') + 1)];
     if (/^bay/.test(part) && MAKE[s]) m.material = get(MAKE[s], S); else if (s === 'boards') m.material = get(pours, S, m.material); else if (S && s === 'cutrock') m.visible = false; });
-  return { on, face, dispose() { owned.forEach((m) => m.dispose()); } };
+  // a surface of the far version, in its shadow S: { material, own: one of the stand's, base: the kit's under it, if it has one }. bayed: it is a bay's; base(): makes the kit's
+  const from = (s, bayed, base, S) => { if (bayed && MAKE[s]) return { material: get(MAKE[s], S), own: true, base: null }; const b = base(); return s === 'boards' ? { material: get(pours, S, b), own: false, base: b } : { material: b, own: false, base: b }; };
+  return { on, from, face, dispose() { owned.forEach((m) => m.dispose()); } };
 }
 
 // the face the quarry left behind the concourse: lifts of the same height all along, each split into blocks of its own width, set back or proud of the next by a hand

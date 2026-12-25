@@ -1,36 +1,37 @@
 // app/home/world/areas/solartower/ground.js: THE GROUND OF THE SOLAR TOWER: the graded floor under the mirrors with the ways worn round and through it, and the
-// power block's own floor: concrete at the tower's foot, gravel round it, the paved way in. Between the mirrors: what washing them, digging for them and driving
+// power block's own floor: concrete at the tower's foot, gravel round it, the tar inside the yard (from there to the gate it is a road of the map, outside/network.js). Between the mirrors: what washing them, digging for them and driving
 // past them has done to the sand, in one sheet over the bare land.
 //
-//   makeGround({ ctx, kit, shadow }) -> { group, tick(eyeOwn), dispose }
+//   makeGround({ ctx, kit, shadow, places, land }) -> { group, tick(eyeOwn, away), dispose }      places: layout.js mirrors(); land(x, z): the land's height, own frame. What lies here ends where the land leaves the level
 import { geo } from '../../kit/place.js';
 import { openRoads } from '../../hub/roads_surface.js';
-import { SPOKES, RINGS, R_BLOCK, FENCE, mirrors } from './layout.js';
+import { SPOKES, RINGS, R_BLOCK, FENCE, firm, reaches } from './layout.js';
 
-export function makeGround({ ctx, kit, shadow }) {
+export function makeGround({ ctx, kit, shadow, places, land }) {
   const { THREE, TSL, light } = ctx, { Fn, float, vec2, vec3, attribute, positionWorld, positionLocal, modelWorldMatrix, vec4, ivec2, varying, textureLoad, cameraPosition, smoothstep, mix, select, If, abs, atan, floor: down, fract, sin, fwidth, hash, dot, length, mx_noise_float } = TSL;
   const group = new THREE.Group(), own = [], keep = (x) => { own.push(x); return x; }; group.name = 'solartower-ground';
 
   // ---- the ways: strips laid on the graded floor in the surface every road of the canyon has (hub/roads_surface.js), lifted a little with distance so they never
   // flicker. The sand shows through where it lies on them. aWay: metres from the middle, metres along, half width ----
-  const roads = keep(openRoads()), wayOf = (paved) => { const way = keep(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })); way.name = paved ? 'solartower-road' : 'solartower-way'; way.setupEnvironment = () => null;
+  const roads = keep(openRoads()), way = (() => { const way = keep(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })); way.name = 'solartower-way'; way.setupEnvironment = () => null;
     way.positionNode = Fn(() => { const w = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz; return positionLocal.add(vec3(0, length(w.sub(cameraPosition)).mul(0.0009).add(0.03), 0)); })();
-    way.colorNode = Fn(() => { const P = positionWorld, w = attribute('aWay', 'vec3'), k = roads.look({ P, N: vec3(0, 1, 0), v: w.x, s: w.y, half: w.z, paved }); return vec4(light.fog(light.lit(k.alb, k.N, P), P), k.alpha); })(); return way; }, way = wayOf(false), tar = wayOf(true);
-  const laid = new Map([[way, { pos: [], at: [], ix: [] }], [tar, { pos: [], at: [], ix: [] }]]);   // all the strips of one kind are one draw
-  const strip = (pts, half, mat = way, closed = false) => { const { pos, at, ix } = laid.get(mat), first = pos.length / 3; let s = 0; pts.forEach(([x, z], i) => { const a = pts[closed ? (i - 1 + pts.length) % pts.length : Math.max(0, i - 1)], b = pts[closed ? (i + 1) % pts.length : Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l;
-      if (i) s += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]); for (const c of [-1, 0, 1]) { pos.push(x - tz * c * half, 0, z + tx * c * half); at.push(c * half, s, half); } if (i) for (let q = 0; q < 2; q++) { const o = first + (i - 1) * 3 + q; ix.push(o, o + 1, o + 3, o + 1, o + 4, o + 3); } });
+    way.colorNode = Fn(() => { const P = positionWorld, w = attribute('aWay', 'vec3'), k = roads.look({ P, N: vec3(0, 1, 0), v: w.x, s: w.y, half: w.z, paved: false }); return vec4(light.fog(light.lit(k.alb, k.N, P), P), k.alpha); })(); return way; })();
+  // all the strips are one draw. ix: every step of them; long: the same points in longer steps, `every` at a time, for afar
+  const pos = [], at = [], ix = [], long = [], quads = (to, o, q) => { for (let k = 0; k < 2; k++) to.push(o + k, o + k + 1, q + k, o + k + 1, q + k + 1, q + k); };
+  const strip = (pts, half, closed = false, every = 3) => { const row = [], on = pts.map(([x, z], i) => i > 0 && [0, 0.5, 1].every((t) => firm(land, x + (pts[i - 1][0] - x) * t, z + (pts[i - 1][1] - z) * t, half))); let s = 0; pts.forEach(([x, z], i) => { const a = pts[closed ? (i - 1 + pts.length) % pts.length : Math.max(0, i - 1)], b = pts[closed ? (i + 1) % pts.length : Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l;
+      if (i) s += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]); if (!on[i] && !on[i + 1]) return; for (const c of [-1, 0, 1]) { pos.push(x - tz * c * half, 0, z + tx * c * half); at.push(c * half, s, half); } row[i] = pos.length / 3 - 3; if (on[i]) quads(ix, row[i] - 3, row[i]); });
+    for (let i = 1; i < pts.length; i++) { if (!on[i]) continue; const a = i - 1; while (i - a < every && on[i + 1]) i++; quads(long, row[a], row[i]); }
   };
   const circle = (r, n = Math.ceil(r * 0.5)) => Array.from({ length: n + 1 }, (_, i) => [r * Math.cos(i / n * 2 * Math.PI), r * Math.sin(i / n * 2 * Math.PI)]);
   for (const q of RINGS) strip(circle(q.r), q.half); 
-  for (const s of SPOKES) if (!s.paved) strip(Array.from({ length: 80 }, (_, i) => { const r = R_BLOCK + (RINGS[2].r - R_BLOCK) * i / 79; return [r * Math.cos(s.a), r * Math.sin(s.a)]; }), s.half * 0.75);
+  for (const s of SPOKES) if (!s.paved) strip(Array.from({ length: 80 }, (_, i) => { const r = R_BLOCK + (RINGS[2].r - R_BLOCK) * i / 79; return [r * Math.cos(s.a), r * Math.sin(s.a)]; }), s.half * 0.75, false, Infinity);
   strip(circle(FENCE + 5), 4);
-  strip(Array.from({ length: 60 }, (_, i) => [0, R_BLOCK - 6 + (1434 - R_BLOCK + 6) * i / 59]), 5.5, tar);   // to where the canyon's road comes in at the gate
-  for (const [mat, { pos, at, ix }] of laid) { const g = keep(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aWay', new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); const m = new THREE.Mesh(g, mat); m.renderOrder = mat === way ? 0 : 0.5; group.add(m); }
+  const ways = []; { const g = keep(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aWay', new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); const f = keep(new THREE.BufferGeometry()); for (const k in g.attributes) f.setAttribute(k, g.attributes[k]); f.setIndex(long); ways.push(new THREE.Mesh(g, way), new THREE.Mesh(f, way)); group.add(...ways); }
 
   // ---- THE WORKED GROUND: one sheet that MULTIPLIES the land under it, so the sand keeps its own grain and colour. For each spot it looks up the ring of posts it is
   // nearest to and the post in that ring; everything is drawn from there: the wash truck's ruts midway between two rings, the damp and the crust under the
   // glass, the runs from it, the dug-in foot, the cable's trench along the ring with a branch to each post, and small stones ----
-  const by = new Map(); for (const [x, z] of mirrors()) { const k = Math.hypot(x, z).toFixed(1); if (!by.has(k)) by.set(k, []); by.get(k).push([x, z]); }
+  const by = new Map(); for (const [x, z] of places) { const k = Math.hypot(x, z).toFixed(1); if (!by.has(k)) by.set(k, []); by.get(k).push([x, z]); }
   const TURN = 2 * Math.PI, rings = [...by.values()].map((list) => { const r = Math.hypot(...list[0]), as = list.map(([x, z]) => (Math.atan2(z, x) + TURN) % TURN).sort((a, b) => a - b); let least = Infinity; for (let i = 1; i < as.length; i++) least = Math.min(least, as[i] - as[i - 1]);
     const n = Math.round(TURN / least), t = as[0] * n / TURN, off = Math.abs(t - Math.round(t)) < 0.25 ? 0 : 0.5; return { r, n, off, at: as.map((a) => Math.round(a * n / TURN - off) % n) }; }).sort((a, b) => a.r - b.r);
   const FAR = 1460, WIDE = 640, line = new Float32Array(FAR * 3 * 4), there = new Uint8Array(WIDE * rings.length * 4), lane = (k) => (k < 0 ? rings[0].r - 9 : k >= rings.length - 1 ? rings[rings.length - 1].r + 15 : (rings[k].r + rings[k + 1].r) / 2);
@@ -66,13 +67,16 @@ export function makeGround({ ctx, kit, shadow }) {
     const sl = toOwn.xz.div(length(toOwn.xz).max(0.05)), day = smoothstep(1, 0.6, light.U.night), pebble = (size, few, salt) => { const g = p.div(size), c = down(g), k = hash(c.x.add(c.y.mul(4099)).add(salt + 4e6)), k2 = hash(c.x.mul(3).add(c.y.mul(8191)).add(salt + 6e6)), rad = k2.mul(k2).mul(0.10).add(0.045).mul(fine.mul(0.5).add(1)), o = fract(g).sub(vec2(k2.mul(0.5).add(0.25), fract(k.mul(57)).mul(0.5).add(0.25))), on = smoothstep(few, few + 0.01, k).mul(smoothstep(size * 0.05, size * 0.012, px));
       const body = smoothstep(1, 0.88, length(o).div(rad)).mul(on), dark = smoothstep(1.15, 0.6, length(o.add(sl.mul(rad.mul(0.9)))).div(rad)).mul(on).mul(day); return { body, dark, tone: dot(o, sl).div(rad).mul(0.30).mul(day).add(fract(k.mul(131)).mul(0.42)).add(0.80) }; };
     for (const q of [pebble(0.21, 0.5, 0), pebble(0.5, 0.6, 991)]) f.assign(mix(f.mul(float(1).sub(q.dark.mul(0.5))), vec3(q.tone.mul(0.98), q.tone.mul(1.04), q.tone.mul(1.16)), q.body.mul(0.9))); });
-    const rim = smoothstep(R_BLOCK + 7, R_BLOCK + 16, r).mul(smoothstep(FENCE - 3, FENCE - 14, r));
+    const end = attribute('aEnd', 'float'), rim = smoothstep(R_BLOCK + 7, R_BLOCK + 16, r).mul(smoothstep(end.sub(1), end.sub(12), r));
     return mix(vec3(1), f, rim.mul(float(1).sub(light.haze(P)))); })();
-  { const g = keep(new THREE.RingGeometry(R_BLOCK + 6, FENCE - 2, 128, 40).rotateX(-Math.PI / 2)), m = new THREE.Mesh(g, wm); m.name = 'solartower-worked'; m.renderOrder = -0.5; group.add(m); }
+  // aEnd: how far out the sheet goes on this bearing; its rings are drawn in with it
+  { const r0 = R_BLOCK + 6, r1 = FENCE - 2, n = 128, g = keep(new THREE.RingGeometry(r0, r1, n, 40).rotateX(-Math.PI / 2)), p = g.attributes.position, to = reaches(land, r0, r1, n), end = new Float32Array(p.count);
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), e = end[i] = to[(Math.round(Math.atan2(z, x) / TURN * n) + n) % n], k = (r0 + (Math.hypot(x, z) - r0) * (e - r0) / (r1 - r0)) / Math.hypot(x, z); p.setXYZ(i, x * k, 0, z * k); } g.setAttribute('aEnd', new THREE.BufferAttribute(end, 1));
+    const m = new THREE.Mesh(g, wm); m.name = 'solartower-worked'; m.renderOrder = -0.5; group.add(m); }
 
   // ---- the power block's floor, real surfaces with the place's own shadow on them; raised as one with distance ----
   const floor = new THREE.Group(); floor.name = 'solartower-floor'; group.add(floor);
-  const disc = (r0, r1, y, name, o, seg = 128) => { const g = keep(geo(new THREE.RingGeometry(r0, r1, seg, Math.max(1, Math.round((r1 - r0) / 12))).rotateX(-Math.PI / 2), { box: true })), m = new THREE.Mesh(g, kit.surface(name, { shadow, ...o })); m.position.y = y; floor.add(m); return m; };
+  const disc = (r0, r1, y, name, o, seg = 128) => { const g = keep(geo(new THREE.RingGeometry(r0, r1, seg, 1).rotateX(-Math.PI / 2), { box: true })), m = new THREE.Mesh(g, kit.surface(name, { shadow, ...o })); m.position.y = y; floor.add(m); return m; };
   for (const [a, b] of [[0, R_BLOCK - 14], [R_BLOCK - 6, R_BLOCK + 5]]) disc(a, b, 0.04, 'gravel', { tint: [1.0, 1.14, 1.34], dust: 0.15 });
   disc(0, 24, 0.3, 'concrete', { low: [0, 0], dust: 0.6 });
   const rim = new THREE.Mesh(keep(geo(new THREE.CylinderGeometry(24, 24, 0.3, 128, 1, true).translate(0, 0.15, 0), { box: true })), kit.surface('concrete', { shadow, low: [0, 0] })); floor.add(rim);
@@ -80,6 +84,6 @@ export function makeGround({ ctx, kit, shadow }) {
   road(8, 0, 23, R_BLOCK - 5);
   const loop = disc(R_BLOCK - 14, R_BLOCK - 6, 0.1, 'asphalt', { dust: 0.06, tint: [1.7, 1.6, 1.45] }); loop.name = 'solartower-loop';
 
-  const tick = (eye) => { const d = eye.length(); floor.position.y = Math.min(2.4, d * 0.0012); };
+  const tick = (eye, away) => { ways[0].visible = !away; ways[1].visible = away; const d = eye.length(); floor.position.y = Math.min(2.4, d * 0.0012); };
   return { group, tick, dispose: () => own.forEach((x) => x.dispose()) };
 }

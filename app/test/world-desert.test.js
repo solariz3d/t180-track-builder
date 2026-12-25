@@ -59,6 +59,12 @@ test('the heliostat field holds about as many mirrors as the real plant it is si
   assert.ok(n > 9500 && n < 11000, `${n} mirrors`);
 });
 
+test('no mirror hangs over ground that something else has taken, a river for one', () => {
+  const river = (x) => Math.abs(x - FIELD.x) < 20, land = { normalAt: () => [0, 1, 0], pathOff: () => 1e3, pathHalf: 3, pathEnd: 1, taken: river };
+  const d = scatter({ seed: 51, keep: KEEP, field: FIELD, land }), half = S.m('heliostat', 'w')[0] / 2;
+  assert.deepEqual(d.field.filter(([x]) => river(x - half) || river(x) || river(x + half)), []);
+});
+
 test('scatter refuses a missing field or a keep that is not a distance', () => {
   assert.throws(() => scatter({ seed: 51, keep: KEEP }), /field needs/);
   assert.throws(() => scatter({ seed: 51, keep: KEEP, field: { x: 0, z: NaN, r: 10 } }), /field needs/);

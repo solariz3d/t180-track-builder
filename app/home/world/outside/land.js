@@ -1,17 +1,17 @@
-// app/home/world/outside/land.js: THE SHAPE OF THE LAND, 12 km of it round the hub, as a baked height file (land.bin) and the sums that read it. Pure: no
+// app/home/world/outside/land.js: THE SHAPE OF THE LAND, 15 km of it round the hub, as a baked height file (land_1.bin and land_2.bin) and the sums that read it. Pure: no
 // GPU and no imports, so node can check the heights; desert.js draws it and tools/hub-land.cjs makes the file (node tools/hub-land.cjs, about a minute).
 //
-//   what is baked   square tiles of TILE_N x TILE_N quads. A tile's points stand 20, 10, 5 or 2.5 m apart: close where the land is steep, near the hub, or
-//                   built on; wide on far high ground. Where a fine tile meets a coarse one its edge follows the coarse one's, so there is no crack.
+//   what is baked   square tiles of TILE_N x TILE_N quads. A tile's points stand 20, 10, 5, 2.5 or 1.25 m apart: close where the land is steep, near the hub, or
+//                   built on (1.25 only where two legs of the mountain road lie close); wide on far high ground. Where a fine tile meets a coarse one its edge follows the coarse one's, so there is no crack.
 //                   Also how much sky each place sees, on a 20 m grid. The sun's shadows are NOT baked: shadowField works them out for any sun
-//   parseLand(buf)  an ArrayBuffer of land.bin -> { at(x, z), normalAt(x, z), floorAt(x, z), tiles, sky, grid() }
+//   parseLand(buf)  an ArrayBuffer of the baked land, opened (landfile.js: on disk it is pressed, in two files) -> { at(x, z), normalAt(x, z), floorAt(x, z), tiles, sky, grid() }
 //                   at: the height of the surface as drawn. floorAt: the same, but inside a mouth in the rock the floor of it
 //   meshOf(tile)    one tile's { position, normal, cover } with a skirt; indexFor(k) the triangles for every k-th point (1, 2, 4), shared by all the tiles
 //   shadowField     the height the rock's shadow reaches at every point, for one sun: a thing is lit where it stands above it
 //   PATH            the track from the gate to the gap in the wall; pathAngle(r) its bearing at a distance r, pathOff(x, z) the metres to its middle.
 //                   PATH.gate is baked into the land (the gap stands on the path): change it, then run the tool again.
 export const FLAT = { r: 130, y: -0.05 };   // m: dead level out to r, a little under the hub's floor (0)
-export const CLEAR_R = 1500, OUT_R = 6200;  // m: no wall inside the first; the baked land ends at the second
+export const CLEAR_R = 1500, OUT_R = 6200;  // m: no wall inside the first; the canyon ends near the second, but for the south, where it runs on (tools/land/south.cjs)
 export const PATH = { gate: 105, r0: 130, r1: 3080, half: 3.6, bend: 85, wave: 1900 };   // deg; m: its ends, half its width, how far it swings and over what length
 export function pathAngle(r) {
   const t = Math.max(0, r - PATH.r0), s = Math.sin(t / PATH.wave * Math.PI);
@@ -31,11 +31,11 @@ export const BUTTES = [
 ];
 
 // ---- the file ----
-export const HALF = 6400, TILE_N = 128, STEPS = [20, 10, 5, 2.5];   // m: the square the tiles cover; quads along a tile; how far apart a tile's points may stand
-export const H_LO = -40, H_STEP = 0.0075;                           // m: a stored height is H_LO + n * H_STEP, n a 16-bit whole number
+export const HALF = 7680, TILE_N = 128, STEPS = [20, 10, 5, 2.5, 1.25];   // m: the square the tiles cover; quads along a tile; how far apart a tile's points may stand
+export const H_LO = -40, H_STEP = 0.01;                           // m: a stored height is H_LO + n * H_STEP, n a 16-bit whole number
 export const SKY_CELL = 20, SKY_N = 2 * HALF / SKY_CELL + 1;        // the grid of the open sky, a byte a point
 export const COVER = 2;                                            // bytes a point: how pale (a dry lake, a line on rock), how moist
-const MAGIC = 0x324c5448, V = TILE_N + 1, VV = V * V, MIN_TILE = TILE_N * STEPS[STEPS.length - 1], MAP_N = 2 * HALF / MIN_TILE, HEAD = 16, ROW = 16;   // 'HTL2'
+const MAGIC = 0x334c5448, V = TILE_N + 1, VV = V * V, MIN_TILE = TILE_N * STEPS[STEPS.length - 1], MAP_N = 2 * HALF / MIN_TILE, HEAD = 16, ROW = 16;   // 'HTL3': a file of another height step is another kind, and is refused
 
 // tiles: [{ x0, z0, step, heights: Float32Array(VV), cover: Uint8Array(VV * COVER) or null }]; sky: Uint8Array(SKY_N * SKY_N)
 export function packLand(tiles, sky) {
@@ -57,17 +57,18 @@ export function parseLand(buf, mouths = []) {
   const v = new DataView(buf); if (v.getUint32(0, true) !== MAGIC) throw new Error('land: not a land file, or one of an older kind: run tools/hub-land.cjs');
   const n = v.getUint32(4, true), nc = v.getUint32(12, true), want = HEAD + n * (ROW + 2 * VV) + nc * VV * COVER + SKY_N * SKY_N;
   if (v.getUint32(8, true) !== TILE_N || buf.byteLength !== want) throw new Error(`land: ${buf.byteLength} bytes, not ${want}: made for another grid? run tools/hub-land.cjs`);
-  const tiles = [], map = new Int16Array(MAP_N * MAP_N).fill(-1); let c = HEAD + n * (ROW + 2 * VV);
+  // copied out, the cover and the sky: a view of the file would keep the whole of it (35 MB) for as long as the land stands, its heights a second time with it
+  const tiles = [], map = new Int16Array(MAP_N * MAP_N).fill(-1), covers = new Uint8Array(buf, HEAD + n * (ROW + 2 * VV), nc * VV * COVER).slice(); let c = HEAD + n * (ROW + 2 * VV), from = 0;
   for (let k = 0; k < n; k++) {
     const r = HEAD + k * ROW, x0 = v.getFloat32(r, true), z0 = v.getFloat32(r + 4, true), step = v.getFloat32(r + 8, true), raw = new Uint16Array(buf, HEAD + n * ROW + k * 2 * VV, VV), h = new Float32Array(VV);
     let lo = Infinity, hi = -Infinity; for (let i = 0; i < VV; i++) { const y = H_LO + raw[i] * H_STEP; h[i] = y; if (y < lo) lo = y; if (y > hi) hi = y; }
-    let cover = null; if (v.getUint32(r + 12, true)) { cover = new Uint8Array(buf, c, VV * COVER); c += VV * COVER; }
+    let cover = null; if (v.getUint32(r + 12, true)) { cover = covers.subarray(from, from += VV * COVER); c += VV * COVER; }
     const i0 = Math.round((x0 + HALF) / MIN_TILE), j0 = Math.round((z0 + HALF) / MIN_TILE), m = Math.round(step * TILE_N / MIN_TILE);
     for (let j = j0; j < j0 + m; j++) for (let i = i0; i < i0 + m; i++) map[j * MAP_N + i] = k;
     tiles.push({ x0, z0, step, size: step * TILE_N, h, cover, lo, hi });
   }
   if (map.includes(-1)) throw new Error('land: the tiles leave a hole');
-  const sky = new Uint8Array(buf, c, SKY_N * SKY_N);
+  const sky = new Uint8Array(buf, c, SKY_N * SKY_N).slice();
 
   // the surface as drawn: each quad is two triangles, split from its (0, 1) corner to its (1, 0) corner (indexFor)
   const at = (x, z) => {
@@ -79,8 +80,8 @@ export function parseLand(buf, mouths = []) {
   const normalAt = (x, z, e = 3) => { const gx = (at(x + e, z) - at(x - e, z)) / (2 * e), gz = (at(x, z + e) - at(x, z - e)) / (2 * e), l = Math.hypot(gx, 1, gz); return [-gx / l, 1 / l, -gz / l]; };
   const floorAt = (x, z) => { for (const m of mouths) if (m.inside(x, z)) return m.y; return at(x, z); };
 
-  // one tile as it is drawn, in its own metres (its corner at 0): V x V points, then a skirt, the edge again a little lower, that hides the gap between two
-  // tiles drawn at different detail
+  // one tile as it is drawn, in its own metres (its corner at 0): V x V points, then a skirt, the edge again lower, that hides the gap between two tiles drawn at
+  // different detail. On a cliff it hangs down to the lowest point near by: a neighbour drawn with every fourth point runs straight past all that lies between them
   const meshOf = (t) => {
     const total = VV + 4 * V, position = new Float32Array(total * 3), normal = new Int8Array(total * 4), cover = new Uint8Array(total * 4), { h, step } = t;
     for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) {
@@ -89,8 +90,8 @@ export function parseLand(buf, mouths = []) {
       position[3 * k] = i * step; position[3 * k + 1] = y; position[3 * k + 2] = j * step; normal[4 * k] = -gx * l; normal[4 * k + 1] = 2 * step * l; normal[4 * k + 2] = -gz * l;
       if (t.cover) { cover[4 * k] = t.cover[2 * k]; cover[4 * k + 1] = t.cover[2 * k + 1]; }
     }
-    const drop = 1.5 + step * 1.6; let o = VV;
-    for (const e of EDGES) for (let q = 0; q < V; q++, o++) { const k = e(q); for (let a = 0; a < 3; a++) position[3 * o + a] = position[3 * k + a]; position[3 * o + 1] -= drop; for (let a = 0; a < 4; a++) cover[4 * o + a] = cover[4 * k + a];
+    const drop = 1.5 + step * 1.6, by = Math.max(8, 80 / step); let o = VV;   // by: so many points to either side a coarser neighbour's straight edge may span: 80 m, every fourth point of the coarsest
+    for (const e of EDGES) for (let q = 0; q < V; q++, o++) { const k = e(q); for (let a = 0; a < 3; a++) position[3 * o + a] = position[3 * k + a]; let low = h[k]; for (let j = Math.max(0, q - by); j <= Math.min(TILE_N, q + by); j++) low = Math.min(low, h[e(j)]); position[3 * o + 1] = low - drop; for (let a = 0; a < 4; a++) cover[4 * o + a] = cover[4 * k + a];
       // it hangs straight down, so its own face says nothing of the ground: it wears the slope of the ground round it, and says so (the normal's fourth)
       const n = normalAt(t.x0 + (k % V) * step, t.z0 + Math.floor(k / V) * step, step * 2); for (let a = 0; a < 3; a++) normal[4 * o + a] = n[a] * 127; normal[4 * o + 3] = 127; }
     return { position, normal, cover, lo: t.lo - drop, hi: t.hi };

@@ -59,7 +59,7 @@ function faults(S, m) {
 }
 
 for (const n of NS) test(`${n} cars: the path lies on the sand and never in it, so no part of it goes out of sight as the camera comes near`, () => {
-  const L = require('../home/world/outside/land.js'), b = require('fs').readFileSync(require('path').join(__dirname, '../home/world/outside/land.bin')), land = L.parseLand(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+  const land = require('./landfile.js').openedLand();
   const { S, shape } = hub(n), p = Float32Array.from(shape.drive.pos), over = []; for (let i = 0; i < p.length; i += 3) if (Math.hypot(p[i], p[i + 2]) > S.gate.r1 + R.FALL.from + R.FALL.over) over.push(p[i + 1] - land.at(p[i], p[i + 2]));
   assert.ok(over.length > 100, `${over.length} points`); const lo = Math.min(...over), hi = Math.max(...over);
   assert.ok(lo >= 0.01 && hi <= 0.04, `from ${(1000 * lo).toFixed(1)} to ${(1000 * hi).toFixed(1)} mm over the sand`);

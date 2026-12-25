@@ -2,7 +2,7 @@
 // built by their own builders (areas/<name>/index.js, hub/*.js) with a renderer that draws nothing, so the answer follows the buildings when they change.
 //
 //   const W = await openSolids()                       the land and the area builders (under a second)
-//   await W.area(name)     -> a list of pieces          an area as it stands near to, its far versions left out; .mid and .swap: its middle, and how near a
+//   await W.area(name)     -> a list of pieces          an area (or 'lines', the power lines) as it stands near to, its far versions left out; .mid and .swap: its middle, and how near a
 //                                                      camera must be to be shown it so (areas/index.js); .built: what the area's build() returned
 //   await W.hub(N)         -> a list of pieces          the hub for N cars: walls, columns, roof, roads, plants. No cars
 //   await W.wild()         -> a list of pieces          the bushes, trees and stones of the open desert; .built: what buildDesert() returned
@@ -10,8 +10,7 @@
 //   within(pieces, points) -> [what or null]           the solid thing a point stands inside of: nearly every way it looks, the first face it meets is a back
 //   W.land                 the ground: at(x, z), floorAt(x, z)
 'use strict';
-const fs = require('node:fs'), path = require('node:path'), { fileURLToPath } = require('node:url');
-const HOME = path.join(__dirname, '../home/world');
+const fs = require('node:fs'), { fileURLToPath } = require('node:url');
 
 // what node lacks and the builders ask for: a page's fetch for their own files, and frames
 function shims() {
@@ -82,15 +81,15 @@ function makeWithin(THREE) {
 
 async function openSolids() {
   shims();
-  const THREE = await import('../vendor/three/build/three.webgpu.js'), TSL = await import('../vendor/three/build/three.tsl.js'), PLAN = await import('../home/world/areas/plan.js'), LAND = await import('../home/world/outside/land.js'), KIT = await import('../home/world/kit/index.js');
-  const { mouthsOf } = await import('../home/world/outside/landdraw.js'), mouths = mouthsOf(), b = fs.readFileSync(path.join(HOME, 'outside/land.bin')), land = LAND.parseLand(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), mouths);
+  const THREE = await import('../vendor/three/build/three.webgpu.js'), TSL = await import('../vendor/three/build/three.tsl.js'), PLAN = await import('../home/world/areas/plan.js'), KIT = await import('../home/world/kit/index.js');
+  const { mouthsOf } = await import('../home/world/outside/landdraw.js'), mouths = mouthsOf(), { landBytes, openedLand } = require('./landfile.js'), land = openedLand(mouths);
   const { uniform, vec3, vec4, float } = TSL, col = () => uniform(new THREE.Color()), one = () => vec3(1, 1, 1), basic = () => new THREE.MeshBasicNodeMaterial(), noon = new THREE.Vector3(0.3, 0.8, -0.5).normalize();
   const U = { toSun: uniform(noon.clone()), toSky: uniform(noon.clone()), disc: uniform(0), fogK: uniform(0), oSun: uniform(0), night: uniform(0), sunEl: uniform(0) }; for (const k of ['sunCol', 'zen', 'hor', 'horSun', 'glow', 'oAmb', 'cLit', 'cShade']) U[k] = col();
   const light = { lit: one, fog: (c) => vec3(c), haze: () => float(0), U, skyOf: one, shadeOf: () => vec4(1, 1, 1, 1), skin: one, sunAt: () => float(1), mouth: (name) => mouths.find((m) => m.place.name === name) || null };
   const renderer = new Proxy({}, { get: () => () => null });   // draws nothing
   const kit = await KIT.openKit({ renderer, toSun: noon, uniforms: U, shadeOf: light.shadeOf, haze: light.haze }), nearest = makeNearest(THREE), within = makeWithin(THREE), areas = new Map(), hubs = new Map();
   const buildArea = async (name) => {
-    const place = PLAN.AREAS[name], ctx = { THREE, TSL, renderer, scene: new THREE.Scene(), light, water: basic, sun: () => ({ dir: noon.clone(), el: 50, night: 0 }), breathe: async () => {}, alive: () => true, others: {}, rooms: { [name]: new THREE.Group() }, dropPlant() {}, cast() {},
+    const place = PLAN.AREAS[name] || PLAN.BESIDE[name], ctx = { THREE, TSL, renderer, scene: new THREE.Scene(), light, water: basic, sun: () => ({ dir: noon.clone(), el: 50, night: 0 }), breathe: async () => {}, alive: () => true, others: {}, rooms: { [name]: new THREE.Group() }, dropPlant() {}, cast() {},
       land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } } };
     const r = await (await import(`../home/world/areas/${name}/index.js`)).build(ctx, place, kit), g = r.group, near = typeof r.near === 'function' ? await r.near() : r.near;
     if (r.far) r.far.removeFromParent(); if (near && near !== g) g.add(near);
@@ -100,11 +99,11 @@ async function openSolids() {
   const buildHub = async (N) => {
     const S = (await import('../home/world/hub/sizes.js')).hubSizes(N), num = () => float(1), some = () => vec3(1, 1, 1), sun = new Proxy({ lightOf: (a) => vec3(a), haze: (c) => vec3(c), air: (c) => vec3(c), toSun: vec3(0, 1, 0), sunCol: vec3(1), uAmb: uniform(1), uDay: uniform(1), uFill: uniform(1), uSunUp: uniform(1) }, { get: (o, k) => (k in o ? o[k] : /vis|open|bounce|fill|share|at$/i.test(String(k)) ? num : some) });
     const mats = { ...Object.fromEntries(['mat', 'concreteMat', 'byFace', 'soilMat', 'barkMat', 'steelMat', 'basic'].map((k) => [k, basic])), concrete: some, formply: some, sun, toSun: sun.toSun, sunCol: sun.sunCol, uAmb: sun.uAmb, uDay: sun.uDay, uSunUp: sun.uSunUp, haze: sun.haze, sunAt: num, lightOf: sun.lightOf }, ctx = { THREE, TSL, N, scene: new THREE.Scene(), W: {} };
-    const p = {}, out = [], all = (l) => { for (const q of l) out.push(q); }; for (const k of ['shell', 'roof', 'roads']) { p[k] = (await import(`../home/world/hub/${k}.js`)).build(ctx, S, mats); all(piecesOf(THREE, p[k].group, `the hub's ${k}`)); }
+    const p = {}, out = [], all = (l) => { for (const q of l) out.push(q); }; for (const k of ['shell', 'roof', 'roads', 'speakers']) { p[k] = (await import(`../home/world/hub/${k}.js`)).build(ctx, S, mats); all(piecesOf(THREE, p[k].group, `the hub's ${k}`)); }
     const g = (await import('../home/world/hub/garden.js')).build(ctx, S, mats, [...p.shell.troughs, ...p.roof.troughs]); all(piecesOf(THREE, g.group, 'the hub\'s garden')); return Object.assign(out, { trees: g.info.edgeTrees }); };
   // what grows and lies on the open land, put there by the desert's own builder: every bush, tree and stone. The ground itself is `land`; the plain first tower and
   // its field go when the solar tower's area comes, so they are left out
-  const buildWild = async () => { const { buildDesert } = await import('../home/world/outside/desert.js'), d = await buildDesert({ scene: new THREE.Scene(), toSun: noon.clone(), areas: false, hubSun: () => float(1), land: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }), wild = new THREE.Group();
+  const buildWild = async () => { const { buildDesert } = await import('../home/world/outside/desert.js'), d = await buildDesert({ scene: new THREE.Scene(), toSun: noon.clone(), areas: false, hubSun: () => float(1), land: landBytes() }), wild = new THREE.Group();
     for (const o of [...d.group.children]) { let many = false; o.traverse((c) => { if (c.isInstancedMesh) many = true; }); if (many && !/^desert-(tower|heliostats|posts|fence)/.test(o.name)) wild.add(o); } return Object.assign(piecesOf(THREE, wild, 'the desert'), { built: { group: wild } }); };
   let wild = null;
   return { THREE, land, nearest, within, names: PLAN.NAMES, wild: () => (wild = wild || buildWild()), hub: (N) => { if (!hubs.has(N)) hubs.set(N, buildHub(N)); return hubs.get(N); }, area: (name) => { if (!areas.has(name)) areas.set(name, buildArea(name)); return areas.get(name); } };

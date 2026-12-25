@@ -6,7 +6,7 @@
 // Metres; y up; angles in radians from +x toward +z (atan2(z, x)). "Along" the ring means the way the angle grows: the loop and the spiral both run that way.
 //
 // THE DRIVE: straight in from the desert through the gate (GATE_A), left on to the loop outside the cars, round to the way in (the widest gap between two
-// bays, across the ring from the gate), an S-bend between those bays to the spiral's foot, one turn up it, and off along its tangent on to the open roof.
+// bays, across the ring from the gate), an S-bend between those bays to the spiral's foot, one turn up it, and off it on one wider circle into the lane round the open roof.
 //
 // THE PARTS. shell.js, roof.js and roads.js each export
 //     build(ctx, S, mats) -> { group, footprints, dispose }
@@ -23,7 +23,8 @@
 //
 // WHO DRAWS WHAT AT THE ROOF
 //   roof.js      the roof's whole top surface at deckY, from the opening (openR) to the rim's wall (edgeR), and the lane painted on it
-//   roads.js     the spiral to its end, and the landing: the piece inside the opening, spiral.landing.outline. Outside the opening it draws no surface
+//   roads.js     the spiral to its end, and the landing: the piece inside the opening, spiral.landing.outline. From the opening's edge the lane lies ON the
+//                roof's surface, as the loop lies on the floor, to where it joins the lane round the roof
 //   shell.js     the slab's underside and the opening's lip, the lower ring with its wall, the rim. No top face between openR and edgeR
 //   The opening's own wall and rail (roof.js) leave landingArc(r0, r1) clear: the angles in which the lane off the spiral crosses the band r0..r1.
 //
@@ -33,6 +34,7 @@
 //   The way in: no column fits between the blades there. A pair stands just inside them (`mouth`), one each side of the lane.
 //   Columns: with few cars there are more columns than gaps, so the ceiling is carried all round. With many, the ring stands far from the spiral, and a third
 //   ring of columns (`well`) carries the opening's edge.
+import { WALL, ROW_IN, ROW_OUT, STALL_L } from './roof_plan.js';
 export const TAU = 2 * Math.PI;
 export const wrap = (a) => ((a % TAU) + TAU) % TAU;
 
@@ -82,15 +84,19 @@ export function hubSizes(N) {
     arc(at(wayA, inTo, TURN_R), TURN_R, wayA - Math.PI / 2, footA - Math.PI)] };
   // the spiral starts a little past the S-bend, so its smooth end lies on the circle; it ends one turn on, straight above
   const flat = before + 0.2, a0 = footA + flat / rc, a1 = a0 + TAU, aL = a1 + flat / rc;
-  // the way off it: along the tangent at aL. in0 and out0 are its two kerbs' distances from the centre at aL; a tangent line meets radius r at acos(d / r)
-  const in0 = rc - wayHalf, out0 = rc + wayHalf, tan = (d, r) => (r <= d ? 0 : Math.acos(d / r));
-  const landingArc = (r0, r1, pad = 0) => [aL + tan(out0, r0) - pad, aL + tan(in0, r1) + pad];
-  const cross = landingArc(openR, openR), nA = 16;
-  const outline = [at(aL, in0, 0), at(aL, in0, Math.sqrt(openR ** 2 - in0 ** 2)),
-    ...Array.from({ length: nA - 1 }, (_, i) => { const a = cross[1] + (cross[0] - cross[1]) * (i + 1) / nA; return [openR * Math.cos(a), openR * Math.sin(a)]; }),
-    at(aL, out0, Math.sqrt(openR ** 2 - out0 ** 2)), at(aL, out0, 0)];
+  // the way off it goes on turning the same way, on one wider circle: it touches the spiral's at aL and, half a turn on, the roof's lane beside the inner
+  // bays, or, in a ring too small for those, just inside the outer ones. So it unwinds with no corner and no straight. lane0: the lane's inner edge there;
+  // d below: metres outside the way's middle, less than 0 inside it
+  const pillarR = rr + EDGE_OUT - 6.5, lane0 = Math.min(openR + WALL + ROW_IN + STALL_L, pillarR - ROW_OUT - STALL_L - 0.05 - width - 0.1), offR = (rc + lane0 + 0.1 + half) / 2, apart = offR - rc, offC = at(aL, -apart, 0);
+  const offP = (w, d) => [offC[0] + (offR + d) * Math.cos(aL + w), offC[1] + (offR + d) * Math.sin(aL + w)];              // the point at the turn w round its own centre
+  const turnAt = (d, r) => { const q = offR + d; return Math.acos(Math.max(-1, Math.min(1, (q * q + apart * apart - r * r) / (2 * q * apart)))); };   // the turn at which it is r from the hub's centre
+  const angleAt = (d, r) => { const w = turnAt(d, r), q = offR + d; return aL + Math.atan2(q * Math.sin(w), q * Math.cos(w) - apart); };                // the angle, seen from there
+  const landingArc = (r0, r1, pad = 0) => [angleAt(wayHalf, r0) - pad, angleAt(-wayHalf, r1) + pad];
+  const cross = landingArc(openR, openR), nA = 16, side = (d) => Array.from({ length: nA + 1 }, (_, i) => offP(turnAt(d, openR) * i / nA, d));
+  const outline = [...side(-wayHalf), ...Array.from({ length: nA - 1 }, (_, i) => { const a = cross[1] + (cross[0] - cross[1]) * (i + 1) / nA; return [openR * Math.cos(a), openR * Math.sin(a)]; }), ...side(wayHalf).reverse()];
   const spiral = { rc, width, r0: rc - half, r1: rc + half, wallR, wallT: KERB, a0, a1, turn, before, after, grade, y: spiralY,
-    landing: { a: aL, y: deckY, outline, path: [line(at(aL, rc, 0), at(aL, rc, Math.sqrt(openR ** 2 - in0 ** 2)))] } };
+    landing: { a: aL, y: deckY, outline, path: [arc(offC, offR, aL, aL + Math.PI)], r: offR, length: Math.PI * offR, lane0, point: offP, turnAt, angleAt,
+      from: (x, z) => [Math.hypot(x - offC[0], z - offC[1]) - offR, wrap(Math.atan2(z - offC[1], x - offC[0]) - aL) * offR] } };   // a point's metres outside the way's middle, and along it
 
   // ---- the lower ring, its pillars and the gate, which takes the place of a whole number of them: the piers stand where two pillars would ----
   const edge = rr + EDGE_OUT;
@@ -124,7 +130,7 @@ export function hubSizes(N) {
     for (let i = 0; i <= n; i++) put('well', r, wayA + d + (TAU - 2 * d) * i / n); }
 
   // ---- the upper ring: set back from the lower one, a storey over the roof, a pillar to every second one below. roof.js reads it under `ring` ----
-  const ring = { r0: edge - 12, r1: edge - 3, y0: 2 * deckY - 2.4, h: 2, pillarR: edge - 6.5, n: lower.n / 2, a0: GATE_A + lower.step };
+  const ring = { r0: edge - 12, r1: edge - 3, y0: 2 * deckY - 2.4, h: 2, pillarR, n: lower.n / 2, a0: GATE_A + lower.step };
 
   return { N, floor: 0, ceil, slabT, deckY, sand, flatR,
     rr, bays, bayStep: step, gap,                                            // bay i stands at angle bays[i] on the circle rr

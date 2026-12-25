@@ -22,7 +22,11 @@ self.onmessage = (e) => {
     let res;
     if (kind === 'car') {
       const car = readCar(b), as = assemblyOf(car), m = mergeByMaterial(car.meshes, as.tagOf);
-      const textures = car.textures.map((t) => (isDds(t.bytes) ? { name: t.name, plan: plan(readDds(t.bytes), { bc }) } : { name: t.name, bytes: t.bytes.slice() }));
+      // only the pictures a material shows (world.js pbrFor reads these two samplers and no other), each with bytes of its own: a picture that is a view into the
+      // file keeps the whole file in memory for as long as any one of them is held
+      const shown = new Set(car.materials.flatMap((x) => x.samplers.filter((s) => s.name === 'txDiffuse' || s.name === 'txNormal').map((s) => s.texture.toLowerCase())));
+      const own = (p) => { for (const x of p.mips) if (x.data.buffer === b.buffer) x.data = x.data.slice(); return p; };
+      const textures = car.textures.filter((t) => shown.has(t.name.toLowerCase())).map((t) => (isDds(t.bytes) ? { name: t.name, plan: own(plan(readDds(t.bytes), { bc })) } : { name: t.name, bytes: t.bytes.slice() }));
       res = { id, ok: true, car: { materials: car.materials, groups: m.groups, bounds: m.bounds, assembly: as.corners, textures } };
     } else if (kind === 'tex') {
       res = { id, ok: true, plan: plan(readDds(b), { bc }) };
