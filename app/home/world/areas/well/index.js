@@ -5,6 +5,7 @@ import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { SCALE, IN, OPEN, FLOOR } from './sums.js';
 import { ribbons } from './ribbons.js';
 import { built } from './built.js';
+import { placesOf } from './places.js';
 import { raise } from '../../props/index.js';
 const { Fn, attribute, float, vec3, vec4, positionLocal, positionWorld, length, max, mix, smoothstep, varying } = TSL;
 
@@ -25,9 +26,12 @@ export async function build(ctx, place, kit) {
   const group = new THREE.Group(), all = new THREE.Group(), y = ctx.land.at(place.x, place.z), at = [place.x, y < 0 ? FLOOR : y + 2.2, place.z], s = ctx.small({ at, k: 1 / SCALE, reach: IN * SCALE, open: OPEN * SCALE }), mid = new THREE.Vector3(...at);
   const small = (o) => { const g = new THREE.Group(); g.scale.setScalar(1 / SCALE); g.position.set(0, at[1] - place.y, 0); g.add(o); return g; };   // own +x and +z are the map's (heading 90)
   await ctx.breathe(); const roads = roadsOf(ctx, s), far = small(s.sheet), bare = new THREE.MeshBasicNodeMaterial(); all.add(small(roads.mesh), small(s.edge)); group.add(all); await ctx.breathe(); let tiles = null;
+  // the large desert has a well in it, so this one has, and the one in that: as many as there are metres to draw them by
+  const inner = new THREE.Group(), wells = []; for (let i = 1, k = 1 / SCALE, p = [...at]; i < 3; i++) { p = [p[0] + place.x * k, p[1] + at[1] * k, p[2] + place.z * k]; k /= SCALE; const q = ctx.small({ at: p, k, reach: IN * SCALE, open: OPEN * SCALE, space: 80, geometry: wells[0] && wells[0].sheet.geometry }), g = new THREE.Group(); g.scale.setScalar(k); g.position.set(p[0] - place.x, p[1] - place.y, p[2] - place.z); g.add(q.sheet); inner.add(g); wells.push(q); if (i === 1) inner.at = new THREE.Vector3(...p); }
+  const places = placesOf(ctx.others || {});
   // what is built (built.js) stands on the pit's floor. Its shadow picture takes the small desert's rocks in too, so they lie on the level way as they do on their own sand
   const up = at[1] - place.y, r = await raise(ctx, place, kit, (w) => { let made; w.stood = [{ x: 0, z: 0, r: IN + 13 }]; w.at(0, up, 0, 0, () => { made = built(w); }); return { lamps: made.lamps.map((l) => ({ ...l, at: [l.at[0], l.at[1] + up, l.at[2]] })),
     live: async (k, S) => { const stood = new THREE.Group(), g = small(new THREE.Mesh(s.sheet.geometry, bare)); stood.position.set(place.x, place.y, place.z); stood.add(g); stood.updateMatrixWorld(true); (S.later = S.later || []).push(stood); return { group: new THREE.Group() }; } }; }, { name: 'well', radius: 84 });
-  const both = async () => { const [g, own] = [new THREE.Group(), r.near ? await r.near() : null]; tiles = await s.tiles(); g.add(small(tiles.group)); if (own) { own.visible = true; g.add(own); } g.visible = false; all.add(g); return g; }, eye = new THREE.Vector3(), away = new THREE.Group(); away.add(far); if (r.far) away.add(r.far); all.add(r.group);
-  return { group, far: away, near: both, swap: NEAR, stats: r.stats, footprints: [{ x: 0, z: 0, r: IN + 13 }], tick: (dt, { camera }) => { all.visible = eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(mid) < SHOWN; away.visible = away.visible && all.visible; if (all.visible && tiles) tiles.look(s.eyeOf(camera)); }, dispose() { roads.dispose(); bare.dispose(); r.dispose(); if (tiles) tiles.dispose(); } };
+  const both = async () => { const [g, own] = [new THREE.Group(), r.near ? await r.near() : null]; tiles = await s.tiles(); g.add(small(tiles.group), small(places.group), inner); if (own) { own.visible = true; g.add(own); } g.visible = false; all.add(g); return g; }, eye = new THREE.Vector3(), away = new THREE.Group(); away.add(far); if (r.far) away.add(r.far); all.add(r.group);
+  return { group, far: away, near: both, swap: NEAR, stats: r.stats, footprints: [{ x: 0, z: 0, r: IN + 13 }], tick: (dt, { camera }) => { all.visible = eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(mid) < SHOWN; away.visible = away.visible && all.visible; if (!all.visible || !tiles) return; const e = s.eyeOf(camera); tiles.look(e); places.look(e); inner.visible = eye.distanceTo(inner.at) < 16; }, dispose() { roads.dispose(); bare.dispose(); r.dispose(); if (tiles) tiles.dispose(); } };
 }
