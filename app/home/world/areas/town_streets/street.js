@@ -1,4 +1,4 @@
-// app/home/world/areas/town_streets/street.js: THE MAIN STREET between its two ends: kerbs and pavements with rounded corners, slanted parking, crossings, palms, benches, and the
+// app/home/world/areas/town_streets/street.js: THE MAIN STREET between its two ends: kerbs and pavements with rounded corners, slanted parking, crossings, benches, and the
 // arch over its north end. The tar itself is a road of the map (outside/town_line.js); this lies along its edges. Put down with the stops' own hands (areas/stops/parts.js).
 //   Town          those hands, on sloping ground: what is put down follows the site's plane; off(x, z, turn, fn) stands a thing on the land where it is, for what lies past it
 //   mainStreet(w)         what is seen from afar too            furniture(w)        what is only there close by
@@ -26,7 +26,6 @@ function kerbLine([a, b], o) {
 }
 // the free length of kerb in a block, for bays: clear of its corners, its crossing and the ends
 const free = ([a, b]) => [a.end !== undefined ? a.end + 4 + BULB + 1 : a.d + a.h + a.r + 5, b.end !== undefined ? b.end - 4 - BULB - 1 : b.d - b.h - b.r - 8], CROSSING = [[0, 2.75, 8], [100, 3, 8], [200, 2.75, 7]].map(([d, h, r]) => d - h - r - 3.2);
-export const PALMS = [...[36, 74, 120, 150, 184].map((d) => [H + 1.8, d]), ...[20, 46, 72, 122, 148, 174, 200].map((d) => [-H - 1.8, d])];
 
 export function mainStreet(w) {
   for (const k of [1, -1]) for (const block of blocks(k)) { const at = (l) => l.map(([v, d]) => own(k * v, d)), face = at(kerbLine(block, 0));
@@ -35,7 +34,6 @@ export function mainStreet(w) {
   // the lanes' edges, where the bays begin; open where a street comes in
   for (const k of [1, -1]) for (const [a, b] of blocks(k)) bar(w, 'white', [k * ROAD, a.end !== undefined ? a.end + 4 : a.d + a.h + a.r - 2], [k * ROAD, b.end !== undefined ? b.end - 4 : b.d - b.h - b.r + 2], 0.12, 0.012, 0.062);
   for (const d of CROSSING) for (let v = -H + 0.6; v < H - 0.3; v += 1) bar(w, 'white', [v, d - 1.5], [v, d + 1.5], 0.5, 0.012, 0.062);
-  PALMS.forEach(([s, d], i) => { const [x, z] = own(s, d); w.palm(x, z, 7.6 + 1.7 * Math.abs(Math.sin(i * 2.3)), i * 1.9, 0.35 + 0.3 * Math.abs(Math.sin(i * 5.1)), TOP); });
   // the arch: two posts on the pavement where the street narrows, a flat truss between them and its name on both sides
   const [ax, az] = own(0, MAIN.to - 1); w.at(ax, 0, az, 0, () => { const X = ROAD + 1.7; for (const s of [-1, 1]) { w.box('concrete', 0.9, 0.7, 0.9, s * X, TOP, 0); w.cyl('teal', 0.17, 0.13, 7.3, s * X, TOP + 0.6, 0, { seg: 14 }); w.ball('globe', 0.24, s * X, TOP + 8.1, 0, 2); }
     for (const y of [5.6, 7.35]) w.box('teal', 2 * X, 0.14, 0.2, 0, y, 0); for (let i = 0; i < 8; i++) { const x0 = -X + i * X / 4, up = i % 2; w.tube('teal', [[x0, up ? 7.4 : 5.7, 0], [x0 + X / 4, up ? 5.7 : 7.4, 0]], 0.035, 6); }

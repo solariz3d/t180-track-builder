@@ -126,12 +126,14 @@ let ones = new Float32Array(0);
 const plainly = (g) => { const A = g.attributes.color.array; for (let i = 0; i < A.length; i += 4) if (A[i] !== 1 || A[i + 1] !== 0 || A[i + 2] !== 0 || A[i + 3] !== 1) return g;
   if (ones.length < A.length) ones = Float32Array.from({ length: 2 * A.length }, (_, i) => (i % 4 === 0 || i % 4 === 3 ? 1 : 0)); g.setAttribute('color', new THREE.BufferAttribute(ones.subarray(0, A.length), 4)); return g; };
 // what was put down, as meshes. far: everything solid in one paint, for a kilometre away
-export function dress(w, kit, S, { far = false, name = 'stop' } = {}) {
+// more: a place's own surfaces, by the name its shapes were put down with: { make(light, S) -> a material, cast: does it throw a shadow }
+export function dress(w, kit, S, { far = false, name = 'stop', more = {} } = {}) {
   const group = new THREE.Group(), own = [], paint = [], shiny = [], plain = [], light = kit.light; group.name = `${name}-${far ? 'far' : 'near'}`;
   // (from far the depth steps are wider than a pane or a letter stands off its wall: these are drawn as if they stood nearer)
   const off = (mat) => { if (far) { mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -4; } return mat; };
   const add = (g, mat, cast) => { const m = new THREE.Mesh(g, mat); m.name = `${name}-${mat.name}`; own.push(g); if (!mat.name.startsWith('kit')) own.push(mat); if (!cast) m.userData.noShadow = true; else (S.later = S.later || []).push(m); group.add(m); };
   for (const [s, list] of far ? w.away : w.of) { if (!list.length) continue; if (s.includes('/')) { const [tube, on, dim = 1] = s.split('/'), [c, power] = SHINES[tube]; add(merged(list), off(neonOn(light, S, [c, power * dim], PAINT[on])), false); continue; }
+    if (more[s]) { add(merged(list), more[s].make(light, S), !!more[s].cast); continue; }
     if (SHINES[s]) { const [c, power, always] = SHINES[s]; add(merged(list), kit.glow(c, { power, night: !always }), false); continue; }
     if (s === 'shopglass') { add(merged(list), off(glass(light, 1, [1, 0.56, 0.22], 0.2)), false); continue; } if (s === 'glass' || s === 'roomglass') { add(merged(list), off(glass(light, s === 'glass' ? 1 : 0.55)), false); continue; } if (s === 'pool') { add(merged(list), pool(light, S), false); continue; }
     if (s === 'soffit' && !far) { add(merged(list), soffit(light, S), false); continue; }

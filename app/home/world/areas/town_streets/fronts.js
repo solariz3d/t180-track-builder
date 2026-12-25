@@ -1,4 +1,4 @@
-// app/home/world/areas/town_streets/fronts.js: THE SHOP FRONTS OF THE MAIN STREET: six masters, a ruin, and which of them stands on which lot. Measured off photographs of desert mining towns of
+// app/home/world/areas/town_streets/fronts.js: THE SHOP FRONTS OF THE MAIN STREET: six masters, a ruin, the saloon (saloon.js), and which of them stands on which lot. Measured off photographs of desert mining towns of
 // about 1905: a ground floor of 4.4 m, 3.6 above it, a parapet that hides the roof; a shop is a low panel, a tall pane, a row of small panes over it and a door set back between them.
 //   shops(big, small, breathe)     all sixteen lots, the two at the crossing's far corners from hotel.js and bank.js; big: seen from afar too, small: close by only
 //   onLot(n, big, small, fn)       fn in lot n's own frame: the middle of its front at the ground, +z to the street, +x to the right seen from there
@@ -10,6 +10,7 @@ import { word } from './things.js';
 import { LOTS } from './lots.js';
 import { hotel } from './hotel.js';
 import { bank } from './bank.js';
+import { SALOON } from './saloon.js';
 
 const F = 0.16, T = 0.42, PANE = -0.2, BACK = 1.7;   // m: the pavement's top; a front wall's thickness; how far a pane sits in it; where the house behind the front begins
 const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], arch = (x, y0, half, spring) => [[x - half, y0], [x + half, y0], ...Array.from({ length: 13 }, (_, i) => [x + half * Math.cos(i * Math.PI / 12), spring + half * Math.sin(i * Math.PI / 12)])];
@@ -100,7 +101,7 @@ const MASTERS = {
     b.box('gravel', W - 0.9, 0.3, D, 0, -0.18, -D / 2 - 0.5); for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 0.25 + 0.3 * Math.abs(Math.sin(i * 5.3)); m.box('sandstone', r * 1.6, r, r, (W * 0.42) * Math.sin(a * 1.7), 0.02, -2 - (D - 3) * Math.abs(Math.sin(a * 0.9)), { ry: a, rz: 0.2 * Math.sin(i) }); } },
 };
 
-// what stands on each lot, from the ring's end of the street to the far one: [master, width, what is its own]. The palms stand where they stood: a porch goes only where none does
+// what stands on each lot, from the ring's end of the street to the far one: [master, width, what is its own].
 export const ROW = {
   1: [['boards', 8.5, { wall: 'mint', trim: 'brown', text: 'CAFE', side: 1, paint: 'COLD CIDER' }], ['plain', 10.5, { wall: 'cream', trim: 'teal', cloth: 'coral', text: 'DRUGS', tube: 'tubeteal' }]],
   2: [['block', 11.5, { wall: 'brick', trim: 'green', text: 'GENERAL STORE' }], ['plain', 7.5, { wall: 'stucco', trim: 'red', shut: true, text: 'TAILOR' }]],
@@ -109,7 +110,7 @@ export const ROW = {
   6: [['hall', 12.5, {}], ['boards', 6.5, { wall: 'grey', trim: 'white', porch: false, shut: true }]],
   7: [['block', 10.5, { wall: 'cream', trim: 'red', text: 'TOOLS', late: false }], ['plain', 8.5, { wall: 'mint', trim: 'green', cloth: 'white', other: 'green', text: 'LAUNDRY' }]],
   8: [['boards', 8, { wall: 'white', trim: 'teal', porch: false, text: 'HATS', late: false }], ['arches', 11, { wall: 'stucco', trim: 'brown', shut: true }]],
-  9: [['block', 11, { wall: 'brick', trim: 'brown', stone: 'sandstone', text: 'SALOON', side: -1, paint: 'ROOMS' }], ['plain', 8, { wall: 'stucco', trim: 'brown', cloth: 'mustard', other: 'brown', text: 'DINER', tube: 'tubecoral' }]],
+  9: [['saloon', 11, { side: -1, paint: 'ROOMS' }], ['plain', 8, { wall: 'stucco', trim: 'brown', cloth: 'mustard', other: 'brown', text: 'DINER', tube: 'tubecoral' }]],
   10: [['bays', 11.5, { wall: 'ochre', trim: 'cream', dark: 'green', text: 'MUSIC' }], ['boards', 7.5, { wall: 'grey', trim: 'red', porch: false, shut: true, text: 'TO LET' }]],
   11: [['ruin', 11.5, {}], ['boards', 7.5, { wall: 'timber', trim: 'white', step: 0, text: 'SADDLES', late: false, side: -1 }]],
   12: [['plain', 8, { wall: 'sandstone', trim: 'teal', cloth: 'teal', text: 'POST OFFICE', late: false, other: 'white' }], ['block', 11, { wall: 'brick', trim: 'cream', text: 'MINERS HALL', side: 1 }]],
@@ -121,7 +122,7 @@ const both = (big, small, x, y, z, turn, fn) => big.at(x, y, z, turn, () => smal
 export function onLot(n, big, small, fn) { const { s, d, faces } = LOTS[n - 1], east = faces === 'w', [x, z] = own(east ? s[0] : s[1], (d[0] + d[1]) / 2); both(big, small, x, 0, z, east ? Math.PI / 2 : -Math.PI / 2, fn); }
 export async function shops(big, small, breathe) {
   for (const [n, list] of Object.entries(ROW)) { let at = -list.reduce((s, [, W]) => s + W, 0) / 2; const up = LOTS[n - 1].faces === 'w' ? -1 : 1;   // (up: which way the street runs on, seen from this side of it)
-    for (const [kind, W, o] of list) { onLot(+n, big, small, () => both(big, small, up * (at + W / 2), 0, 0, 0, () => MASTERS[kind](big, small, { W, ...o }))); at += W; await breathe(); } }
+    for (const [kind, W, o] of list) { for (const step of kind === 'saloon' ? SALOON : [MASTERS[kind]]) { onLot(+n, big, small, () => both(big, small, up * (at + W / 2), 0, 0, 0, () => step(big, small, { W, house, flank, ...o }))); await breathe(); } at += W; } }
   for (const [n, fn] of [[5, hotel], [13, bank]]) { onLot(n, big, small, () => fn(big, small)); await breathe(); }
   bulbs(small); await breathe();
 }

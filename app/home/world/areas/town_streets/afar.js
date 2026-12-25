@@ -1,18 +1,19 @@
 // app/home/world/areas/town_streets/afar.js: THE WHOLE TOWN AS IT IS SEEN FROM THE RING AND BEYOND: each house a block with its painted front, its dark or lit panes and its cornice, the
-// hotel's name, the palms, the water tower. Nothing else is drawn of the town past its swap. Three draws (paint, lit panes, one red light), under 3 thousand triangles.
+// hotel's name, the water tower. Nothing else is drawn of the town past its swap. Three draws (paint, lit panes, one red light), under 3 thousand triangles.
 //   fromAfar(w, far)     w: a Town of its own; far: where the tower, the old pick-up and the board stand (index.js)
 // What changes in fronts.js, hotel.js or bank.js in outline or colour has to change here.
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { strokes } from '../stops/parts.js';
 import { MAIN, own } from '../../outside/town_line.js';
 import { ROW, BUILT, onLot } from './fronts.js';
-import { bar, PALMS } from './street.js';
+import { bar } from './street.js';
 
 const RED = 'tubecoral/red', none = { at(x, y, z, turn, fn) { fn(); return this; } };
 const pane = (w, s, x, y, z, a, b, ry = 0) => w.put(s, new THREE.PlaneGeometry(a, b).rotateY(ry).translate(x, y + b / 2, z)), roof = (w, s, W, D, y, z) => w.put(s, new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2).translate(0, y, z));
 // [roof, top of the front, depth]
 const SIZE = { block: [8.4, 9.35, 26], bays: [8.2, 9.2, 27], arches: [5.2, 6.4, 24], boards: [3.9, 6.1, 18], plain: [4.6, 5.9, 22], hall: [7, 8.2, 32] };
 function front(w, kind, W, o) {
+  if (kind === 'saloon') return front(w, 'block', W, { wall: 'brick', trim: 'brown', ...o });   // (the same outline)
   if (kind === 'ruin') { w.side('sandstone', [[-W / 2, -0.4], [W / 2, -0.4], [W / 2, 4.1], [W * 0.13, 7.6], [-W * 0.2, 8.8], [-W / 2, 8.4]], 0.55, 0, 0, -0.27); for (let i = 0; i < 3; i++) pane(w, 'brown', (i - 1) * W * 0.3, 0.2, 0.05, W * 0.2, 3.6); return; }
   const [R, H, D] = SIZE[kind], wall = o.wall || { block: 'brick', bays: 'ochre', arches: 'sandstone', boards: 'white', plain: 'cream', hall: 'stucco' }[kind], trim = o.trim || { block: 'green', bays: 'cream', arches: 'white', boards: 'brown', plain: 'teal', hall: 'teal' }[kind], lit = o.shut || o.late === false ? 'glasspane' : 'roomglass';
   w.box(wall, W, H + 0.4, 0.5, 0, -0.4, -0.25); w.box(BUILT[wall] || (kind === 'boards' ? 'timber' : 'brick'), W, R + 0.7, D - 0.5, 0, -0.4, -(D + 0.5) / 2); roof(w, kind === 'boards' ? 'tin' : 'gravel', W - 0.5, D - 0.8, R + 0.34, -(D + 0.5) / 2);
@@ -34,9 +35,8 @@ function bank(w) { const W = 16.6, D = 24, G = 4.9, TOP = 9.4; w.box('brick', W,
 export function fromAfar(w, { tower, round, board }) {
   for (const [n, list] of Object.entries(ROW)) { let at = -list.reduce((s, [, W]) => s + W, 0) / 2; const up = +n <= 8 ? -1 : 1; for (const [kind, W, o] of list) { const x = up * (at + W / 2); onLot(+n, none, w, () => w.at(x, 0, 0, 0, () => front(w, kind, W, o))); at += W; } }
   onLot(5, none, w, () => hotel(w)); onLot(13, none, w, () => bank(w));
-  // the pavements, the palms, the arch over the far end
+  // the pavements, the arch over the far end
   for (const k of [-1, 1]) for (const [a, b] of [[8, 92], [108, 190]]) bar(w, 'concrete', [k * (MAIN.half + 1.5), a], [k * (MAIN.half + 1.5), b], 3, 0.46, -0.3);
-  PALMS.forEach(([s, d], i) => { const [x, z] = own(s, d), h = 7.6 + 1.7 * Math.abs(Math.sin(i * 2.3)); w.cyl('trunk', 0.2, 0.14, h, x, 0, z, { seg: 4, open: true }); w.put('leaf', new THREE.IcosahedronGeometry(1, 0).scale(2, 0.75, 2).rotateY(i).translate(x, h - 0.1, z)); });
   const [ax, az] = own(0, MAIN.to - 1); for (const s of [-5.2, 5.2]) w.box('teal', 0.32, 7.6, 0.32, ax + s, 0, az); w.box('teal', 10.4, 1.8, 0.2, ax, 5.6, az);
   w.off(...tower.at, 0.5, () => { for (const a of [0.5, 1.5, 2.5, 3.5].map((k) => k * Math.PI / 2)) w.tube('mint', [[4.3 * Math.cos(a), 0, 4.3 * Math.sin(a)], [3.2 * Math.cos(a), 15.2, 3.2 * Math.sin(a)]], 0.19, 4); w.cyl('mint', 0.34, 0.34, 15, 0, 0, 0, { seg: 5, open: true }); w.cyl('mint', 1.2, 4.5, 1.7, 0, 14.6, 0, { seg: 16, open: true }); w.cyl('white', 4.5, 4.5, 5.4, 0, 16.3, 0, { seg: 16, open: true }); w.cyl('teal', 4.56, 4.56, 0.9, 0, 18.5, 0, { seg: 16, open: true }); w.cyl('mint', 4.75, 0.35, 2.3, 0, 21.7, 0, { seg: 16 }); w.put(RED, new THREE.IcosahedronGeometry(0.24, 0).translate(0, 25.3, 0)); });
   w.off(...round.at, 0.9, () => { w.cyl('gravel', 7.05, 6.4, 0.32, 0, -0.1, 0, { seg: 16 }); w.cyl('grey', 0.24, 0.2, 5.1, 0, 0.6, 0, { seg: 5 }); w.at(0, 5.45, 0, { rx: -0.24, rz: 0.1 }, () => { w.box('coral', 1.8, 0.75, 4.9, 0, 0.45, 0); w.box('coral', 1.6, 0.7, 1.3, 0, 1.2, 0.7); }); });
