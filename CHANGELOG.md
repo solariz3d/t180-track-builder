@@ -9,7 +9,7 @@ All notable changes to this project are recorded here. The format follows
 
 - **A pendulum in the desert.** The floor inside the south loop stood empty. A tripod of steel ninety metres tall now stands there over a bowl of sand, and a brass bob on an 86 m line swings in it,
   eighteen seconds there and back. Its line turns as the ground turns under it, by the world's clock, and it draws the hours in the sand: from one stake on the bowl's edge to the next is an hour. By
-  night the bob carries a lantern. Seen from the south face and from the road round the tower. `app/home/world/areas/pendulum/`.
+  night the bob carries a lantern. The tripod throws no shadow, for the sand is what one comes to see. Seen from the south face and from the road round the tower. `app/home/world/areas/pendulum/`.
 - **Old survey stakes at the tower of rock, and names for two roads.** Where the road to the south face bends round the tower, a row of stakes goes straight on, climbs the loose rock to the cliff, and
   comes out again behind it, still in line; a tripod stands at the foot, its lantern lit by night. That road and the climb on to the rim are signed Oscar's Way, the road up to the east rim from behind
   the solar farm Papa's Road. `app/home/world/areas/first_line/`, `app/home/world/roadside/signs.js`.

@@ -76,7 +76,7 @@ function bobOf(ctx, kit) { const { light } = ctx, own = [], group = new THREE.Gr
   const line = new THREE.Mesh(cord, dark); line.name = 'pendulum-line'; group.add(line); group.traverse((o) => { o.userData.noShadow = true; o.frustumCulled = false; }); return { group, line, own }; }
 
 export async function build(ctx, place, kit) {
-  let base = 0, made = null, lamps = []; const { land } = ctx, high = (x, z) => land.floorAt(place.x + x, place.z + z) - place.y;
+  let base = 0, made = null, lamps = []; const throwers = []; const { land } = ctx, high = (x, z) => land.floorAt(place.x + x, place.z + z) - place.y;
   // the bowl's lowest point stands clear of the land under all of it
   for (let r = 0; r <= BOWL + 2; r += 2) for (let i = 0; i < 24; i++) base = Math.max(base, high(r * Math.cos(i * PI / 12), r * Math.sin(i * PI / 12)) + 0.25 - bank(Math.min(r, BOWL))); await ctx.breathe();
   const r = await raise(ctx, place, kit, (w, ground) => { w.stood = [{ x: 0, z: 0, r: CREST[1] + TOP / SIDE + 1 }]; tripod(w, ground, base); hours(w, base); made = ground;
@@ -90,12 +90,17 @@ export async function build(ctx, place, kit) {
   // two wheels' tracks from the loop to the foot of the way up
   const c = Math.cos(WAY), s = Math.sin(WAY), UP = [-0.03, 0.02, 0.05, 0.03, 0.02, 0.03, 0.05, 0.02, -0.03], ruts = sandy(ctx, [-1, 1].map((k) => sheet(150, 8, (u, v) => { const l = 98 + 150 * u, q = k * 0.82 + (v - 0.5) * 0.62 + 2.2 * Math.sin(l * 0.021) * Math.sin(PI * u), x = c * l - s * q, z = s * l + c * q; return [x, made(x, z) + UP[Math.round(v * 8)] - (u > 0.985 || u < 0.015 ? 0.1 : 0), z]; })), 'pendulum-ruts');
   hang.name = 'pendulum-hang'; hang.position.set(0, base + LINE, 0); hang.rotation.order = 'YXZ'; hang.add(bob.group); hang.traverse((o) => { o.userData.swings = true; }); r.group.add(sand.mesh, ruts.mesh, hang);
-  // its shadow on the sand is taken from a copy of the plain tripod that stands in its place already: the shapes are the same, and the copy is never drawn
-  if (r.far) { const stood = new THREE.Group(), copy = r.far.clone(true); stood.position.set(place.x, place.y, place.z); stood.add(copy); stood.updateMatrixWorld(true); (S.later = S.later || []).push(copy); }
+  // THE SAND IS A DRAWING, AND THE TRIPOD THROWS NO SHADOW ON IT, by sun or by moon, nor on the desert beside it. What throws one is told here: the stakes, and the plates under the legs' feet, so that
+  // those stand on the ground (never drawn themselves). The bob's and its line's are in sandOf. The sheet raise() lays on the land for the tripod's shadow is taken away as it comes
+  { const stood = new THREE.Group(), post = (x, y, z, turn) => new THREE.BoxGeometry(0.13, 1.7, 0.2).rotateY(turn).translate(x, y + 0.45, z), all = [];
+    for (let i = 0; i < HOURS; i++) { const a = WAY + (i + 0.5) * TAU / HOURS, R = BOWL + 0.9; all.push(post(R * Math.cos(a), base + bank(R, a), R * Math.sin(a), -a)); }
+    for (const a of LEGS) all.push(new THREE.CylinderGeometry(3.7, 4.2, 1.9, 20).translate(FEET * Math.cos(a), made(FEET * Math.cos(a), FEET * Math.sin(a)) - 0.25, FEET * Math.sin(a)));
+    const shape = mergeGeometries(all), plain = new THREE.MeshBasicNodeMaterial(); all.forEach((q) => q.dispose()); stood.position.set(place.x, place.y, place.z); stood.add(new THREE.Mesh(shape, plain)); stood.updateMatrixWorld(true); throwers.push(shape, plain); (S.later = S.later || []).push(stood); }
+  const come = r.near; r.near = async () => { const g = await come(), off = []; g.traverse((o) => { if (o.name === 'kit-shadow-on-land') off.push(o); }); off.forEach((o) => o.removeFromParent()); return g; };
   const down = new THREE.Vector3(), q = new THREE.Vector3(), eye = new THREE.Vector3(); let asked = 0, held = 0;
   const clock = () => { const now = Date.now(); if (now >= asked) { asked = now + 1000; const W = typeof document === 'undefined' ? null : (document.querySelector('t180-world') || {}).W, t = W && W.solar && W.solar.sky ? Date.parse(W.solar.sky().clock) : NaN; held = Number.isFinite(t) && Math.abs(t - now) > 5000 ? t - now : 0; } return now + held; };   // the world's clock, as the stars have it (outside/desert.js turnStars): another hour if it is held at one
   r.tick = (dt, { camera }) => { const o = at(clock(), LAT, Date.now()); hang.rotation.set(0, -o.line, o.lean);   // turned to the line's bearing, then leaned along it
     down.set(Math.sin(o.lean) * Math.cos(o.line), -Math.cos(o.lean), Math.sin(o.lean) * Math.sin(o.line)); const top = place.y + base + LINE; q.copy(down).multiplyScalar(LINE - 5); U.bob.value.set(place.x + q.x, top + q.y, place.z + q.z); q.copy(down).multiplyScalar(LINE - 6.5); U.lamp.value.set(place.x + q.x, top + q.y, place.z + q.z); U.along.value.copy(down); U.line.value = o.line;
     eye.setFromMatrixPosition(camera.matrixWorld); const thick = Math.max(0.07, eye.distanceTo(U.bob.value) * 0.00055); bob.line.scale.set(thick, 1, thick); };   // never thinner than a pixel, or it flickers
-  const off = r.dispose, more = sand.mesh.geometry.index.count / 3 + ruts.mesh.geometry.index.count / 3 + 1500; r.stats.tris += more; r.stats.farTris += more; r.dispose = () => { off(); for (const o of [...sand.own, ...bob.own, ...ruts.own]) o.dispose(); };
+  const off = r.dispose, more = sand.mesh.geometry.index.count / 3 + ruts.mesh.geometry.index.count / 3 + 1500; r.stats.tris += more; r.stats.farTris += more; r.dispose = () => { off(); for (const o of [...sand.own, ...bob.own, ...ruts.own, ...throwers]) o.dispose(); };
   return r; }
