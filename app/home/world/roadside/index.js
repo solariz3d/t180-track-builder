@@ -114,6 +114,10 @@ export function* gather({ land, roads, bridges = BRIDGES, river = RIVER, mark = 
 
 // ---- the meshes ----
 const SMALL = { aNor: true, aCover: true };   // handed over as bytes, 0 to 1
+// WHAT SAYS NOTHING IS HELD ONCE. Rock and stones have three points of their own to a face, so their list of triangles is 0, 1, 2 and on, and most ground is neither pale nor
+// worn, so its cover is noughts: every such mesh has a view of the same two arrays here. Any other list is 16 bits wide where that can name its points
+const WIDE = 65535, IN_TURN = Uint16Array.from({ length: WIDE }, (_, i) => i), NOUGHTS = new Uint8Array(4 * WIDE);
+const slim = (m) => { const n = count(m), { index, aCover } = m, out = { ...m }; if (n > WIDE) return out; out.index = index.length <= WIDE && index.every((v, i) => v === i) ? IN_TURN.subarray(0, index.length) : Uint16Array.from(index); if (aCover && aCover.every((v) => v === 0)) out.aCover = NOUGHTS.subarray(0, 4 * n); return out; };
 function* geometry(m) { const g = new THREE.BufferGeometry(); for (const k in m) if (k !== 'index') g.setAttribute(k, new THREE.BufferAttribute(m[k], WIDTH[k] || 1, !!SMALL[k])); g.setIndex(new THREE.BufferAttribute(m.index, 1)); const long = count(m) > 8000; if (long) yield 'a mesh'; g.computeBoundingBox(); if (long) yield 'a mesh\'s box'; g.computeBoundingSphere(); yield 'a mesh\'s ball'; return g; }
 export function stand(got, mats) { const it = whole(standing(got, mats)); it.look(new THREE.Vector3(0, 2, 0)); return it; }
 export function* standing({ bags, halos }, mats) {
@@ -121,7 +125,7 @@ export function* standing({ bags, halos }, mats) {
   const mesh = (g, mat, name) => { if (!mats[mat]) throw new Error(`roadside: no material for ${mat}`); const o = new THREE.Mesh(g, mats[mat]); o.renderOrder = ORDER[mat] || 0; o.name = `roadside-${name}`; geos.push(g); group.add(o); return o; };
   for (const b of [...bags].sort((p, q) => p.key - q.key)) {
     const close = b.level === 'close', k = `${b.mat} ${close ? 'close ' : ''}${b.key}`, m = yield* joining(b.list); if (!squares.has(k)) squares.set(k, { mat: b.mat, most: close ? (b.mat === 'land' ? STREWN : CLOSE) : NEAR[b.mat], box: new THREE.Box3(), near: null, far: null, at: '' }); const q = squares.get(k);
-    if (b.level !== 'far') { q.near = mesh(yield* geometry(m), b.mat, `${k} near`); q.near.visible = false; q.box.union(q.near.geometry.boundingBox); }
+    if (b.level !== 'far') { q.near = mesh(yield* geometry(slim(m)), b.mat, `${k} near`); q.near.visible = false; q.box.union(q.near.geometry.boundingBox); }
     else { const side = SECTOR / TILE, at = [Math.floor((Math.floor(b.key / 1024) - 512) / side + 0.5), Math.floor((b.key % 1024 - 512) / side + 0.5)], s = `${b.mat} ${at.join(' ')}`; if (!sectors.has(s)) sectors.set(s, { mat: b.mat, name: s, at, size: 0, list: [], squares: [] }); const S = sectors.get(s); S.size += m.index.length / 3; S.list.push(m); S.squares.push(q); q.box.union(new THREE.Box3().setFromArray(m.position)); }
   }
   // a draw for a handful of triangles costs as much as one for thousands: a sector with few is joined to the largest beside it that has more

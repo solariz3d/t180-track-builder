@@ -57,17 +57,18 @@ export function parseLand(buf, mouths = []) {
   const v = new DataView(buf); if (v.getUint32(0, true) !== MAGIC) throw new Error('land: not a land file, or one of an older kind: run tools/hub-land.cjs');
   const n = v.getUint32(4, true), nc = v.getUint32(12, true), want = HEAD + n * (ROW + 2 * VV) + nc * VV * COVER + SKY_N * SKY_N;
   if (v.getUint32(8, true) !== TILE_N || buf.byteLength !== want) throw new Error(`land: ${buf.byteLength} bytes, not ${want}: made for another grid? run tools/hub-land.cjs`);
-  const tiles = [], map = new Int16Array(MAP_N * MAP_N).fill(-1); let c = HEAD + n * (ROW + 2 * VV);
+  // copied out, the cover and the sky: a view of the file would keep the whole of it (35 MB) for as long as the land stands, its heights a second time with it
+  const tiles = [], map = new Int16Array(MAP_N * MAP_N).fill(-1), covers = new Uint8Array(buf, HEAD + n * (ROW + 2 * VV), nc * VV * COVER).slice(); let c = HEAD + n * (ROW + 2 * VV), from = 0;
   for (let k = 0; k < n; k++) {
     const r = HEAD + k * ROW, x0 = v.getFloat32(r, true), z0 = v.getFloat32(r + 4, true), step = v.getFloat32(r + 8, true), raw = new Uint16Array(buf, HEAD + n * ROW + k * 2 * VV, VV), h = new Float32Array(VV);
     let lo = Infinity, hi = -Infinity; for (let i = 0; i < VV; i++) { const y = H_LO + raw[i] * H_STEP; h[i] = y; if (y < lo) lo = y; if (y > hi) hi = y; }
-    let cover = null; if (v.getUint32(r + 12, true)) { cover = new Uint8Array(buf, c, VV * COVER); c += VV * COVER; }
+    let cover = null; if (v.getUint32(r + 12, true)) { cover = covers.subarray(from, from += VV * COVER); c += VV * COVER; }
     const i0 = Math.round((x0 + HALF) / MIN_TILE), j0 = Math.round((z0 + HALF) / MIN_TILE), m = Math.round(step * TILE_N / MIN_TILE);
     for (let j = j0; j < j0 + m; j++) for (let i = i0; i < i0 + m; i++) map[j * MAP_N + i] = k;
     tiles.push({ x0, z0, step, size: step * TILE_N, h, cover, lo, hi });
   }
   if (map.includes(-1)) throw new Error('land: the tiles leave a hole');
-  const sky = new Uint8Array(buf, c, SKY_N * SKY_N);
+  const sky = new Uint8Array(buf, c, SKY_N * SKY_N).slice();
 
   // the surface as drawn: each quad is two triangles, split from its (0, 1) corner to its (1, 0) corner (indexFor)
   const at = (x, z) => {
