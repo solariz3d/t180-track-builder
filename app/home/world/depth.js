@@ -41,9 +41,10 @@ export function offsetsFor(renderer) {
 }
 
 // three writes the plane into the matrix's third row so that depth grows from it, 0 on the plane and 1 at the far corner that lies deepest. Two things are wrong with that here: it finds
-// the corner from the turned matrix, where it lies at the near end, and depth has to fall. So the corner is found again, and the row is taken from the fourth, which is (0, 0, -1, 0)
+// the corner from the turned matrix, where it lies at the near end, which can also leave the whole row with its sign the wrong way (the eye is always behind the plane, so its last number has to be
+// under 0), and depth has to fall. So the corner is found again, and the row is taken from the fourth, which is (0, 0, -1, 0)
 export function slanted(e, far, webgpu = true) {
-  const c = [e[2], e[6], webgpu ? e[10] : e[10] - 1, e[14]], q = [(Math.sign(c[0]) + e[8]) / e[0], (Math.sign(c[1]) + e[9]) / e[5], -1, 1 / far], k = 1 / (c[0] * q[0] + c[1] * q[1] + c[2] * q[2] + c[3] * q[3]);
+  const way = e[14] > 0 ? -1 : 1, c = [e[2], e[6], webgpu ? e[10] : e[10] - 1, e[14]].map((v) => v * way), q = [(Math.sign(c[0]) + e[8]) / e[0], (Math.sign(c[1]) + e[9]) / e[5], -1, 1 / far], k = 1 / (c[0] * q[0] + c[1] * q[1] + c[2] * q[2] + c[3] * q[3]);
   e[2] = -c[0] * k; e[6] = -c[1] * k; e[10] = -1 - c[2] * k; e[14] = -c[3] * k; return e;
 }
 export function mirrorRight(base, renderer) {
