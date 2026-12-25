@@ -7,7 +7,7 @@
 // THE LIGHT is the one that is right anywhere (mats.sun.lightOf and its air): one surface runs from the desert through the room to the roof.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
-import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
+import { noise as mx_noise_float, only } from './noise.js';   // three's, quicker to compile
 import { roadShape } from './roads_shape.js';
 import { startsAt, alongDrive } from '../roadside/ring/kept.js';
 const { Fn, float, vec2, vec3, uv, attribute, positionWorld, abs, fract, floor, length, smoothstep, mix, hash, max, min, fwidth, step } = TSL;
@@ -35,17 +35,17 @@ export function build(ctx, S, mats) {
   const road = mat((P) => {
     TSL.Discard(alongDrive(P).greaterThan(ENDS).and(P.y.lessThan(1)));
     // on the roof the lane is one circle, so there its lines are taken from the circle and not from the mesh, whose rows fan out to the opening's edge
-    const L = S.spiral.landing, up = P.y, on = step(S.deckY - 0.002, up), [cx, cz] = [L.path[0].x, L.path[0].z], round = length(P.xz.sub(vec2(cx, cz))).sub(L.r);
-    const q = attribute('lane', 'vec4'), edge = mix(edgeAt(q.x, P), float(S.spiral.width / 2).sub(abs(round)), on), off = mix(q.y, round, on), run = q.z, one = smoothstep(0.55, 1.0, q.w), f = max(fwidth(edge), 0.002);
+    const L = S.spiral.landing, up = P.y, on = step(S.deckY - 0.002, up).toVar(), [cx, cz] = [L.path[0].x, L.path[0].z], round = length(P.xz.sub(vec2(cx, cz))).sub(L.r);
+    const q = attribute('lane', 'vec4'), edge = mix(edgeAt(q.x, P), float(S.spiral.width / 2).sub(abs(round)), on), off = mix(q.y, round, on).toVar(), run = q.z.toVar(), one = smoothstep(0.55, 1.0, q.w), f = max(fwidth(edge), 0.002);
     const tone = mx_noise_float(vec3(P.xz.mul(0.16), up.mul(0.4).add(1.7))).mul(0.16).add(0.9), grit = mx_noise_float(vec3(P.xz.mul(11), up)).mul(0.07), drag = mx_noise_float(vec3(off.mul(9), run.mul(0.35), 4.4)).mul(0.05);
     const pour = hash(floor(run.div(6)).add(11)).mul(0.1).sub(0.05).mul(one), joint = line(abs(fract(run.div(6)).sub(0.5)).sub(0.5).mul(6), 0.008, fwidth(run)).mul(one).mul(0.5);
-    const wheel = smoothstep(0.42, 0.1, abs(abs(off).sub(0.82))).mul(one).mul(mx_noise_float(vec3(off.mul(3), run.mul(0.22), 2.0)).mul(0.3).add(0.7));
+    const track = smoothstep(0.42, 0.1, abs(abs(off).sub(0.82))).mul(one).toVar(), wheel = only(track.greaterThan(0), () => track.mul(mx_noise_float(vec3(off.mul(3), run.mul(0.22), 2.0)).mul(0.3).add(0.7)));
     const stain = smoothstep(0.58, 0.86, mx_noise_float(vec3(P.xz.mul(0.6), up.add(3.9))).mul(0.5).add(0.5)).mul(0.25), damp = smoothstep(0.5, 0.0, edge).mul(0.16);
     let c = vec3(0.175, 0.176, 0.18).mul(tone.add(grit).add(drag).add(pour)).mul(float(1).sub(wheel.mul(0.3))).mul(float(1).sub(stain)).mul(float(1).sub(damp)).mul(float(1).sub(joint));
-    const worn = smoothstep(0.2, 0.55, mx_noise_float(vec3(P.xz.mul(1.5), up.add(5.5))).add(0.66)).mul(0.5).add(0.5);
+    const pale = line(edge.sub(0.32), 0.055, f).toVar(), worn = only(pale.greaterThan(0), () => pale.mul(smoothstep(0.2, 0.55, mx_noise_float(vec3(P.xz.mul(1.5), up.add(5.5))).add(0.66)).mul(0.5).add(0.5)));   // the edge line, in flakes
     // on the roof the outer line stops where the lane there begins, for from it on the two run together; and the dark concrete thins out into the roof's own pale one
-    const joined = step(0, off).mul(step(L.lane0, length(P.xz))).mul(on), gone = smoothstep(shape.joins - 16, shape.joins - 0.5, run.add(mx_noise_float(vec3(P.xz.mul(0.7), 3.1)).mul(2.5))).mul(on);
-    c = mix(c, vec3(0.6, 0.585, 0.54), line(edge.sub(0.32), 0.055, f).mul(worn).mul(0.8).mul(float(1).sub(joined)));
+    const joined = step(0, off).mul(step(L.lane0, length(P.xz))).mul(on), gone = only(on.greaterThan(0), () => smoothstep(shape.joins - 16, shape.joins - 0.5, run.add(mx_noise_float(vec3(P.xz.mul(0.7), 3.1)).mul(2.5))));
+    c = mix(c, vec3(0.6, 0.585, 0.54), worn.mul(0.8).mul(float(1).sub(joined)));
     c = mix(c, vec3(0.37, 0.352, 0.325).mul(tone.add(grit).add(0.05)), gone);
     return c;
   }, (P) => { const e = attribute('lane', 'vec4').x;                               // after dark the walls' lit line falls on the lane beside it

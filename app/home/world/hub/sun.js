@@ -110,8 +110,9 @@ export function createSun(ctx, S) {
     const d0 = TSL.ceil(band.x).max(0).toVar(), l0 = TSL.ceil(hole.x).max(0).toVar(), d1 = TSL.floor(hole.y).add(1).toVar(), l1 = TSL.floor(band.y).add(1).min(STEPS).toVar();   // dark from d0 to before l0, and from d1 to before l1
     const gap0 = l0.sub(d0).max(0).toVar(), gap1 = l1.sub(d1).max(0).toVar(), lit = max(max(sunCol.x, sunCol.y), sunCol.z).greaterThan(0).and(len.greaterThan(0));
     const n = select(lit, float(STEPS).sub(gap0).sub(gap1), float(0)).toVar();
+    const q0 = shadow.spot(stepAt(float(0))).toVar(), dq = shadow.reach(rd.mul(dt)).toVar();   // the ray is as straight in the light's picture as in the room
     Loop({ start: 0, end: n.toInt(), type: 'int', condition: '<' }, ({ i }) => { const k = i.toFloat().toVar(); k.addAssign(select(k.greaterThanEqual(d0), gap0, float(0))); k.addAssign(select(k.greaterThanEqual(d1), gap1, float(0)));
-      acc.addAssign(shadow.among(stepAt(k))); });
+      acc.addAssign(shadow.amid(q0.add(dq.mul(k)))); });
     const c = dot(rd, toSun).max(0), phase = float(0.35).add(c.mul(0.6)).add(pow(c, float(6)).mul(1.6));
     return sunCol.mul(acc.mul(dt).mul(SUN_AIR).mul(phase));
   };
@@ -135,7 +136,8 @@ export function createSun(ctx, S) {
   const ringEnv = () => Fn((builder) => { const k = builder.context, d = vec3(k.getUV(null, builder)), rough = float(k.getTextureLevel ? k.getTextureLevel(null) : 1), P = positionWorld, t = float(RING.y).sub(P.y).div(d.y.max(0.02));
     const s = rough.mul(t).mul(0.45).add(0.02), x = rOf(P.add(d.mul(t))).sub(rr).div(s.add(RING.half)), line = ringCol.mul(float(RING.half).div(s.add(RING.half))).mul(exp(x.mul(x).negate())).mul(smoothstep(0.02, 0.12, d.y)), all = vec3(...RING.col).mul(RING.L).mul(uCars);
     return mix(line, ringOn(P, d, all), smoothstep(0.4, 0.9, rough)).mul(RING.car).div(uEnvI); })();
-  const skyLight = (P, Nn) => { const o = outness(P), up = mix(Nn.y.mul(0.1).add(0.9), Nn.y.mul(0.3).add(0.7), o); return ringOn(P, Nn).add(vec3(0.9, 0.96, 1.06).mul(mix(float(uRoom), float(uAmb), o)).mul(openAt(P).mul(SKY - 1).add(1)).mul(up)); };
+  const ringBy = (P, Nn) => Fn(() => { const p = vec3(P).toVar(), n = vec3(Nn).toVar(), c = vec3(0).toVar(); If(uRing.greaterThan(0), () => { c.assign(ringOn(p, n)); }); return c; })();   // by day there is none of it, and none is worked out
+  const skyLight = (P, Nn) => { const o = outness(P), up = mix(Nn.y.mul(0.1).add(0.9), Nn.y.mul(0.3).add(0.7), o); return ringBy(P, Nn).add(vec3(0.9, 0.96, 1.06).mul(mix(float(uRoom), float(uAmb), o)).mul(openAt(P).mul(SKY - 1).add(1)).mul(up)); };
   // BOUNCE: the sunlit floor throws a warm light back up, most onto what faces down; outside, the sunlit sand does
   const field = texture(fieldRT.texture), warm = vec3(0.95, 0.82, 0.70), sand = vec3(0.95, 0.83, 0.70);
   const bounce = (P, Nn) => { const o = outness(P), room = warm.mul(BOUNCE).mul(field.sample(mapUV(P)).level(0).r).mul(Nn.y.mul(-0.35).add(0.65)).mul(fallTo(0, 20, P.y).mul(0.5).add(0.5));

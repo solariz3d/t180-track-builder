@@ -1,6 +1,7 @@
 // app/home/world/hub/noise.js: THE NOISE OF EVERY SURFACE HERE, three's own mx_noise_float (Perlin's, in three dimensions), number for number, for less than half the work.
 //
 //   noise(p) -> float, about -1 to 1     p a vec3 (a vec2 has another pattern in three: not taken here)
+//   only(yes, make) -> float             make() where yes holds, else 0, and not worked out there
 //   cells()  the picture it reads, for whoever sends it to the card ahead
 //
 // A point lies in a cell of a lattice, and each of the cell's eight corners was dealt one of sixteen slopes. Which one is a long sum over whole numbers, and with a dozen noises on a
@@ -11,7 +12,7 @@
 // is three's everywhere: a vein of marble lies where it lay.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
-const { Fn, If, vec3, ivec3, uint, floor, texture3DLoad, wgslFn } = TSL;
+const { Fn, If, vec3, ivec3, uint, float, floor, texture3DLoad, wgslFn } = TSL;
 
 export const SIZE = 128, LOW = -58;   // cells; the hub's patterns are pushed a little to the far side of nought, so its middle is
 const spin = (x, k) => (x << k) | (x >>> (32 - k));
@@ -66,6 +67,9 @@ const between = wgslFn(`fn hubNoise( cell : u32, f : vec3<f32> ) -> f32 {
 }`, [lift]);
 
 // (the picture's last cell each way shares corners with its first, which is not so in three: it counts as outside)
+/** a share of a surface worked out only where `yes` holds, else nought. In what `make` gives: no fwidth, dFdx or picture read with slopes of its own; and what it shares with the rest is
+ *  held in a variable (toVar) before it */
+export const only = (yes, make) => { const v = float(0).toVar(); If(yes, () => { v.assign(make()); }); return v; };
 export const noise = (p) => Fn(() => { const q = vec3(p).toVar(), c = floor(q).toVar(), i = ivec3(c).toVar(), cell = uint(0).toVar(), off = c.sub(LOW + SIZE / 2 - 1).abs().toVar();
   If(off.x.max(off.y).max(off.z).lessThan(SIZE / 2 - 0.5), () => { cell.assign(texture3DLoad(cells(), i.bitAnd(ivec3(SIZE - 1))).x); }).Else(() => { cell.assign(numberOf(i)); });
   return between(cell, q.sub(c)); })();
