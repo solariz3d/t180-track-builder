@@ -1,4 +1,4 @@
-// app/home/world/roadside/castshade.js: THE SHADOWS OF POSTS, RAILS, LAMPS AND SIGNS on the road and the sand. Each is a short line with a width, laid along the sun onto the ground
+// app/home/world/roadside/castshade.js: THE SHADOWS OF POSTS, RAILS, LAMPS AND SIGNS on the road, the sand and the water. Each is a short line with a width, laid along the sun onto the ground
 // as it is, and only those near the eye: one mesh, one draw, a slot for each line. What is new or stale is worked out a few lines a frame, so the sun may move and so may the eye.
 //
 //   castsOf(line, made, lamps) -> [numbers]    pure. made: what rail.js and signs.js handed on, { strips, copies } each. ONE CAST is SIZE numbers:
@@ -13,9 +13,11 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { LAMP } from './place.js';
 import { whole } from './lay.js';
+import { waterOver } from './bridgeshade.js';
 
 export const SIZE = 20, SEEN = 170, SLOTS = 800;            // SEEN, m: no shadow further from the eye than this. SLOTS: the most lines at once; past that the furthest go without
 const LONG = 46, LOW = 0.05, DISC = 0.00465, LIFT = 0.05;   // m: a longer shadow has faded out; the sun's height under which nothing throws one; half the sun's own width; over the ground
+const WET = 0.7;   // on water a shadow is this share as dark: only what lies under the mirror grows dark, as with a bridge's
 const MOVED = 8, TURNED = Math.cos(0.1 * Math.PI / 180), EACH = 24, CELL = 60;   // m the eye goes before the list is asked again; how far the sun turns before a shadow is stale; lines a frame; m, a square of the list
 
 // ---- what throws one ----
@@ -59,12 +61,12 @@ export function layCast(C, o, S, ground, out) {
 }
 
 // ---- the ones near the eye ----
-export function openCasts({ land, casts, mat, sun, night = { value: 0 } }) {
+export function openCasts({ land, casts, mat, sun, night = { value: 0 }, water = waterOver(land) }) {
   const n = casts.length, C = new Float32Array(n * SIZE), cells = new Map(), key = (i, j) => i * 4096 + j; casts.forEach((c, i) => { C.set(c, i * SIZE); const k = key(Math.floor(c[3] / CELL), Math.floor(c[5] / CELL)); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); });
   const P = new Float32Array(SLOTS * 18), E = new Float32Array(SLOTS * 18), I = new Uint16Array(SLOTS * 12); for (let s = 0; s < SLOTS; s++) for (let i = 0; i < 2; i++) { const a = 6 * s + 2 * i; I.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], 12 * s + 6 * i); }
   const g = new THREE.BufferGeometry(), pos = new THREE.BufferAttribute(P, 3), edge = new THREE.BufferAttribute(E, 3); pos.setUsage(THREE.DynamicDrawUsage); edge.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', pos); g.setAttribute('aEdge', edge); g.setIndex(new THREE.BufferAttribute(I, 1));
   const mesh = new THREE.Mesh(g, mat); mesh.name = 'roadside-shadows'; mesh.frustumCulled = false; mesh.renderOrder = 0.91; mesh.userData.noShadow = true; mesh.raycast = () => {};
-  const holds = new Int32Array(SLOTS).fill(-1), slotOf = new Map(), fresh = new Uint8Array(SLOTS), six = new Float32Array(36), was = new THREE.Vector3(Infinity, 0, 0), S = new THREE.Vector3(0, 0, 0), ground = (x, z) => land.at(x, z);
+  const holds = new Int32Array(SLOTS).fill(-1), slotOf = new Map(), fresh = new Uint8Array(SLOTS), six = new Float32Array(36), was = new THREE.Vector3(Infinity, 0, 0), S = new THREE.Vector3(0, 0, 0), ground = (x, z) => { const w = water(x, z); return w === null ? land.at(x, z) : w; };
   let low = SLOTS, high = -1, stale = 0, next = 0; const wrote = (s) => { if (s < low) low = s; if (s > high) high = s; };
   const list = (eye) => { const near = [], r = Math.ceil(SEEN / CELL), a = Math.floor(eye.x / CELL), b = Math.floor(eye.z / CELL);
     for (let i = a - r; i <= a + r; i++) for (let j = b - r; j <= b + r; j++) for (const c of cells.get(key(i, j)) || []) { const d = Math.hypot(C[c * SIZE + 3] - eye.x, C[c * SIZE + 5] - eye.z); if (d < SEEN) near.push([d, c]); }
@@ -74,7 +76,7 @@ export function openCasts({ land, casts, mat, sun, night = { value: 0 } }) {
   const look = (eye) => { if (sun.y < LOW) { mesh.visible = false; return; }
     if (Math.hypot(eye.x - was.x, eye.z - was.z) > MOVED) { was.copy(eye); list(eye); }
     if (S.dot(sun) < TURNED) { S.copy(sun).normalize(); stale = 0; for (let s = 0; s < SLOTS; s++) if (holds[s] >= 0) { fresh[s] = 0; stale++; } }
-    for (let left = EACH, seen = 0; stale > 0 && left > 0 && seen < SLOTS; seen++) { const s = next; next = (next + 1) % SLOTS; if (holds[s] < 0 || fresh[s]) continue; layCast(C, holds[s] * SIZE, S, ground, six); for (let v = 0; v < 6; v++) for (let k = 0; k < 3; k++) { P[18 * s + 3 * v + k] = six[6 * v + k]; E[18 * s + 3 * v + k] = six[6 * v + 3 + k]; } fresh[s] = 1; const by = 1 - 0.9 * C[holds[s] * SIZE + 19] * night.value; for (let v = 0; v < 6; v++) E[18 * s + 3 * v + 2] *= by; stale--; left--; wrote(s); }
+    for (let left = EACH, seen = 0; stale > 0 && left > 0 && seen < SLOTS; seen++) { const s = next; next = (next + 1) % SLOTS; if (holds[s] < 0 || fresh[s]) continue; layCast(C, holds[s] * SIZE, S, ground, six); for (let v = 0; v < 6; v++) for (let k = 0; k < 3; k++) { P[18 * s + 3 * v + k] = six[6 * v + k]; E[18 * s + 3 * v + k] = six[6 * v + 3 + k]; } fresh[s] = 1; const by = 1 - 0.9 * C[holds[s] * SIZE + 19] * night.value; for (let v = 0; v < 6; v++) E[18 * s + 3 * v + 2] *= water(six[6 * v], six[6 * v + 2]) === null ? by : by * WET; stale--; left--; wrote(s); }
     if (high >= 0) { for (const a of [pos, edge]) { a.clearUpdateRanges(); a.addUpdateRange(18 * low, 18 * (high - low + 1)); a.needsUpdate = true; } low = SLOTS; high = -1; }
     mesh.visible = slotOf.size > 0; };
   return { mesh, look, whole: () => !mesh.visible || stale === 0, dispose: () => g.dispose() };

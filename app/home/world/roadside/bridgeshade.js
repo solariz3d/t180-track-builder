@@ -3,11 +3,12 @@
 //
 //   make(line, spots, { land, river }) -> { strips, copies }
 //     strips   { part: 'bridge shadow', mat: 'shade', level: 'near', at: [x, z], position, normal, aSpan, aDeck, aUnder, aLie, index }: for each bridge one sheet in the land's OWN
-//              triangles and one over its water. Drawn after the roads and the river, MULTIPLIED on what is there; it lies in them, so it needs polygonOffset
+//              triangles and one over its water, of the same triangles laid level, so the two meet on the very line where the water does. Drawn after the roads and the river, MULTIPLIED on what is there; it lies in them, so it needs polygonOffset
 //       aSpan    the bridge's middle x, z and the way it runs, x, z
 //       aDeck    half its length, half its width, its height in the middle, its height at its ends
 //       aUnder   a slab: its depth, 0, 0, 0       arches: how many, their foot, the first one's middle in metres from the bridge's own, the stone over a crown
-//       aLie     1 on water, 0 on land; metres the land stands over the water beside it
+//       aLie     1 on water, 0 on land; metres this one stands over the other of the two: under 0 it is not drawn
+//   waterOver(land, river) -> (x, z) -> the water's level there, or null where the ground is dry
 //   shadeNodes(P, toSun, { span, deck, under }) -> { sun, sky }     for shaders: how much of the sun the bridge takes from a point, and how much of its sky
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { RIVER } from '../outside/network.js';
@@ -15,12 +16,16 @@ import { planning, SLAB, ARCH } from './bridge.js';
 import { whole, JUST } from './lay.js';
 
 export const REACH = 45, SEEN = 400;                                           // m: how far to each side of a bridge its shadow is followed; seen no further than this
-const CELL = 4, SHALLOW = 1.6;                                                 // m: a square of the sheet on the water; in halves of the river: past this a point is dry land
 
 // the river by a place: how far out from its middle, 1 at the edge, and how high it stands
 function riverBy({ p, half }, x, z) {
-  let off = Infinity, most = Infinity, out = null; for (let i = 1; i < p.length; i++) { const [ax, ay, az] = p[i - 1], [bx, by, bz] = p[i], dx = bx - ax, dz = bz - az, u = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))), ex = x - ax - dx * u, ez = z - az - dz * u; if (ex * ex + ez * ez > most) continue; const d = Math.hypot(ex, ez); if (d < off) { off = d; most = d * d * JUST; out = { share: d / (half[i - 1] + (half[i] - half[i - 1]) * u), level: ay + (by - ay) * u }; } }
+  let off = Infinity, most = Infinity, out = null; for (let i = 1; i < p.length; i++) { const [ax, ay, az] = p[i - 1], [bx, by, bz] = p[i], dx = bx - ax, dz = bz - az, u = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))), ex = x - ax - dx * u, ez = z - az - dz * u; if (ex * ex + ez * ez > most) continue; const d = Math.hypot(ex, ez); if (d < off) { off = d; most = d * d * JUST; out = { off: d, reach: (half[i - 1] + (half[i] - half[i - 1]) * u) * 1.6 + 8, level: ay + (by - ay) * u }; } }   // reach: as far as riverwater.js looks for the water's edge
   return out;
+}
+const BY = 60;   // m: a square of the list below
+export function waterOver(land, river = RIVER) {
+  const cells = new Set(), { p, half } = river; for (let i = 1; i < p.length; i++) { const [ax, , az] = p[i - 1], [bx, , bz] = p[i], n = Math.ceil(Math.hypot(bx - ax, bz - az) / BY) + 1, r = Math.ceil((Math.max(half[i - 1], half[i]) * 1.6 + 8) / BY); for (let k = 0; k <= n; k++) { const a = Math.floor((ax + (bx - ax) * k / n) / BY), b = Math.floor((az + (bz - az) * k / n) / BY); for (let u = -r; u <= r; u++) for (let v = -r; v <= r; v++) cells.add((a + u) * 4096 + b + v); } }
+  return (x, z) => { if (!cells.has(Math.floor(x / BY) * 4096 + Math.floor(z / BY))) return null; const q = riverBy(river, x, z); return q.off < q.reach && q.level > land.at(x, z) ? q.level : null; };
 }
 
 export const make = (...a) => whole(making(...a));
@@ -34,16 +39,12 @@ export function* making(line, spots, { land, river = RIVER, plans = new Map() } 
     const put = (P, N, W, index) => { if (!index.length) return; const n = P.length / 3, all = (one) => { const A = new Float32Array(4 * n); for (let i = 0; i < n; i++) A.set(one, 4 * i); return A; };
       strips.push({ part: 'bridge shadow', mat: 'shade', level: 'near', at: [c.x, c.z], position: Float32Array.from(P), normal: Float32Array.from(N), aSpan: all(span), aDeck: all(deck), aUnder: all(under), aLie: Float32Array.from(W), index: Uint32Array.from(index) }); };
     for (const t of land.tiles) { const V = Math.round(Math.sqrt(t.h.length)), size = t.step * (V - 1), r = long + wide + REACH; if (c.x + r < t.x0 || c.x - r > t.x0 + size || c.z + r < t.z0 || c.z - r > t.z0 + size) continue;
-      const P = [], N = [], W = [], I = [], made = new Map(), at = (k) => [t.x0 + (k % V) * t.step, t.z0 + Math.floor(k / V) * t.step];
-      const point = (k) => { if (!made.has(k)) { const [x, z] = at(k), q = riverBy(river, x, z); made.set(k, W.length / 2); P.push(x, t.h[k], z); N.push(...land.normalAt(x, z, t.step)); W.push(0, q.share < SHALLOW ? t.h[k] - q.level : 5); } return made.get(k); };
+      const P = [], N = [], W = [], I = [], wP = [], wN = [], wW = [], wI = [], made = new Map(), at = (k) => [t.x0 + (k % V) * t.step, t.z0 + Math.floor(k / V) * t.step];
+      const point = (k) => { if (!made.has(k)) { const [x, z] = at(k), q = riverBy(river, x, z); made.set(k, W.length / 2); P.push(x, t.h[k], z); N.push(...land.normalAt(x, z, t.step)); const over = q.off < q.reach ? t.h[k] - q.level : 5; W.push(0, over); wP.push(x, q.level, z); wN.push(0, 1, 0); wW.push(1, -over); } return made.get(k); };
       // each square's two triangles, split as the land is drawn (land.js indexFor). Only those a corner of which can lie within reach are looked at: a tile has thousands
       const low = (c0, t0) => Math.max(0, Math.floor((c0 - r - 2 - t0) / t.step) - 1), high = (c0, t0) => Math.min(V - 1, Math.ceil((c0 + r + 2 - t0) / t.step) + 1);
-      for (let j = low(c.z, t.z0); j < high(c.z, t.z0); j++) { yield 'a bridge\'s shadow on the land'; for (let i = low(c.x, t.x0); i < high(c.x, t.x0); i++) { if (i % 16 === 15) yield 'a bridge\'s shadow on the land'; const k = j * V + i; for (const three of [[k, k + V, k + 1], [k + 1, k + V, k + V + 1]]) if (three.some((q) => inside(by(...at(q)))) && three.some((q) => t.h[q] < deck[2])) I.push(...three.map(point)); } }
-      put(P, N, W, I); }
-    { const P = [], N = [], W = [], I = [], made = new Map(), nu = Math.ceil(long / CELL), nv = Math.ceil((wide + REACH) / CELL), at = (i, j) => [c.x + tx * i * CELL - tz * j * CELL, c.z + tz * i * CELL + tx * j * CELL], river1 = new Map(), q = (i, j) => { const k = i * 4096 + j; if (!river1.has(k)) river1.set(k, riverBy(river, ...at(i, j))); return river1.get(k); };
-      const point = (i, j) => { const k = `${i},${j}`; if (!made.has(k)) { const [x, z] = at(i, j); made.set(k, W.length / 2); P.push(x, q(i, j).level, z); N.push(0, 1, 0); W.push(1, 5); } return made.get(k); };
-      for (let i = -nu; i < nu; i++) for (let j = -nv; j < nv; j++) { if (j % 8 === 0) yield 'a bridge\'s shadow on the water'; if ([[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]].some((e) => q(...e).share < 2.4)) { const [a, d, e, f] = [point(i, j), point(i + 1, j), point(i, j + 1), point(i + 1, j + 1)]; I.push(a, e, d, d, e, f); } }
-      put(P, N, W, I); }
+      for (let j = low(c.z, t.z0); j < high(c.z, t.z0); j++) { yield 'a bridge\'s shadow on the land'; for (let i = low(c.x, t.x0); i < high(c.x, t.x0); i++) { if (i % 16 === 15) yield 'a bridge\'s shadow on the land'; const k = j * V + i; for (const three of [[k, k + V, k + 1], [k + 1, k + V, k + V + 1]]) if (three.some((q) => inside(by(...at(q)))) && three.some((q) => t.h[q] < deck[2])) { const o = three.map(point); I.push(...o); if (o.some((q) => wW[2 * q + 1] > 0)) wI.push(...o); } } }
+      put(P, N, W, I); put(wP, wN, wW, wI); }
   }
   return { strips, copies: [] };
 }
