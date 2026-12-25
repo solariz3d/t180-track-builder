@@ -8,7 +8,7 @@
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { noise } from '../../hub/noise.js';
-import { RING, LEVEL, frameOf, ringShade, eased } from './marble.js';
+import { RING, LEVEL, frameOf, eased } from './marble.js';
 import { PLAN, G, arcsAlong, longCells } from './pools.js';
 import { fallPlan, lands } from '../../areas/aqueduct/fall.js';
 
@@ -53,7 +53,8 @@ export function jetLook(light) {
   m.positionNode = p.add(side.mul(c.x.mul(w))).add(vec3(0, 1, 0).mul(select(mist, c.y.sub(0.5).mul(w), float(0)))).add(select(rope.or(mist), vec3(0), normalize(way.add(vec3(1e-4, 1e-3, 0))).mul(c.y.sub(0.5)).mul(w).mul(float(1).sub(off.mul(dark)))));
   const K = varying(vec4(c.x.mul(2), c.y.mul(2).sub(1), u, wide.div(w))), J = varying(vec4(D.z, off, now, smoothstep(GONE, GONE * 0.7, d).mul(select(rope.and(length(go.xz).lessThan(0.05)), smoothstep(0.37, 0.17, u), float(1)))));   // a jet thrown straight up comes down through itself: its rope thins out from six tenths of its height, and only drops reach the top
   const Sd = varying(side), Up = varying(normalize(way.add(vec3(1e-4, 1e-3, 0)))), seed = varying(D.x);
-  m.colorNode = Fn(() => { const P = positionWorld, v = normalize(P.sub(cameraPosition)), sh = light.shadeOf(P), sun = sh.x.mul(ringShade(light, P)), S = vec3(light.U.toSun), through = pow(dot(v, S).max(0), float(6)).mul(1.6).add(0.75);   // brighter with the sun behind it
+  // The loop's own shadow is not laid on its spray: it is a strip a stride wide there, the light goes round inside the water from drop to drop, and drawn it was a dark patch cut out of the arc
+  m.colorNode = Fn(() => { const P = positionWorld, v = normalize(P.sub(cameraPosition)), sh = light.shadeOf(P), sun = sh.x, S = vec3(light.U.toSun), through = pow(dot(v, S).max(0), float(6)).mul(1.6).add(0.75);   // brighter with the sun behind it
     const nightK = smoothstep(0.35, 1, light.U.night), flat = light.lit(vec3(0.70, 0.75, 0.77), normalize(S.add(vec3(0, 0.6, 0))), P, TSL.vec2(sun.mul(through), sh.y)),
       // by day each drop is a round thing and a rope a round cord: a bright side to the sun, a grey one away from it, the sky at its rim and the sun in it as a point
       bx = K.x.clamp(-1, 1), by = select(abs(J.x.sub(1)).lessThan(0.5), float(0), K.y.clamp(-1, 1)), n = normalize(normalize(Sd).mul(bx).add(normalize(Up).mul(by)).sub(v.mul(float(1.02).sub(bx.mul(bx)).sub(by.mul(by)).max(0.02).sqrt()))), R = TSL.reflect(v, n), white = (c) => vec3(0.94, 1.0, 1.07).mul(dot(c, vec3(0.30, 0.59, 0.11))),
