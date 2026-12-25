@@ -56,7 +56,8 @@ class PreviewMountError extends Error {
 }
 
 const COMING = 'the desert is coming in, you can already draw';
-const worldAsked = (shell) => { const h = shell.getState().history, d = h && h.present; return !!d && d.world === 'desert'; };   // any other name is a world this builder does not have: none is shown
+const worldAsked = (shell) => { if (shell.worldHere) return shell.worldHere() === 'desert';   // the shell knows which worlds are shown on this PC
+  const h = shell.getState().history, d = h && h.present; return !!d && d.world === 'desert'; };   // any other name is a world this builder does not have: none is shown
 /** The world on a canvas of its own under the preview's: opened, then handed to the preview; what fails is said in the HUD and the builder goes on. `gone()`: the world is not wanted any more. A view may
  *  say when all of it stands (`whole`, a promise); the line stays until then. */
 async function openWorld({ root, canvas, preview, doc, gone }) {
@@ -68,9 +69,12 @@ async function openWorld({ root, canvas, preview, doc, gone }) {
     const { openWorldView } = await import(new URL('preview/worldview.js', doc.baseURI).href);
     const view = await openWorldView({ canvas: below, onFail: (e) => drop(e && e.message || e) });
     if (gone() || !up) { view.dispose(); below.remove(); return; }
+    if (view.first && preview.overlook) preview.overlook(view.first.eye, view.first.at);   // with no road yet he stands high over the whole land, and flies down to where he will begin
     if (!view.whole) { preview.setWorld(view); return; }
     preview.setWorld(view, COMING);
-    let note = null; try { await view.whole; } catch (e) { if (gone()) return; console.error(e); note = `part of the desert is missing: ${e && e.message || e}`; }
+    // how far it is, said twice a second while it fills
+    const say = view.count ? setInterval(() => { if (gone() || !up) return; const c = view.count(); preview.setWorld(view, `${COMING} (${c.in} of ${c.of} places)`); }, 500) : null;
+    let note = null; try { await view.whole; } catch (e) { if (gone()) return; console.error(e); note = `part of the desert is missing: ${e && e.message || e}`; } finally { clearInterval(say); }
     if (!gone() && up) preview.setWorld(view, note);
   } catch (e) { console.error(e); if (gone()) below.remove(); else drop(e && e.message || e); }
 }
