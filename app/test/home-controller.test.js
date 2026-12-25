@@ -548,25 +548,12 @@ test('no proto installed, or no Assetto Corsa, is an empty list and no error', a
   for (const home_scan of [SCAN, { ac_root: null, cars: PROTOS, tracks: [] }, { ac_root: 'C:\\AC', tracks: [] }]) { const h = createHomeController({ invoke: mock({ home_scan }).invoke }); await h.scan(); assert.deepEqual([h.state.protos, h.state.scan.status, h.state.scan.error], [[], 'done', null]); }
 });
 test('protos and no T-180 is still no car to race', async () => { const h = createHomeController({ invoke: mock({ home_scan: { ...SCAN, cars: PROTOS } }).invoke }); await h.scan(); assert.deepEqual([h.state.cars, h.state.choice.car, h.blocked()], [[], null, 'no_cars']); assert.equal(h.state.protos.length, 2); });
-test('each car is steered Classic until another way is picked, and keeps its own; the last car\'s is remembered', async () => {
-  const store = memStore(), h = createHomeController({ invoke: mock({ home_scan: PAIRED_SCAN }).invoke, store, built: [] }); await h.scan();
-  assert.deepEqual(h.state.cars.map((c) => h.steerOf(c.id)), ['classic', 'classic', 'classic']);
-  h.selectSteer('t180_b', 'modern'); h.selectSteer('t180_c', 'active');
-  assert.deepEqual([h.state.choice.car, h.steerOf(), h.steerOf('t180_b'), h.steerOf('t180_a')], ['t180_c', 'active', 'modern', 'classic']);
-  const again = createHomeController({ invoke: mock({ home_scan: PAIRED_SCAN }).invoke, store, built: [] }); await again.scan();
-  assert.deepEqual([again.state.choice.car, again.steerOf()], ['t180_c', 'active']);
-});
-test('Classic goes out as it always did, the other two are named in the spec; no other way, and no other car, is taken', async () => {
-  const h = createHomeController({ invoke: mock({ home_scan: PAIRED_SCAN }).invoke, store: memStore(), built: [] }); await h.scan(); const before = h.spec();
-  h.selectSteer('t180_a', 'modern'); assert.deepEqual(h.spec(), { ...before, steer: 'modern' });
-  h.selectSteer('t180_a', 'classic'); assert.deepEqual(h.spec(), before);
-  const state = h.state; h.selectSteer('t180_a', 'auto'); h.selectSteer('none', 'modern'); assert.equal(h.state, state);
-});
-test('an old second folder that is still the one chosen is none of the three, and picking one of them leaves it', async () => {
-  const h = createHomeController({ invoke: mock({ home_scan: PAIRED_SCAN }).invoke, store: memStore(), built: [] }); await h.scan(); h.selectCar('t180_a_active'); assert.equal(h.steerOf(), null);
-  h.selectSteer('t180_a', 'classic'); assert.deepEqual([h.state.choice.car, h.steerOf()], ['t180_a', 'classic']);
-});
-test('a race that is refused for its steering is not waited for, and says which refusal it was', async () => {
-  const h = createHomeController({ invoke: mock({ home_scan: PAIRED_SCAN, launch_race: { ok: false, kind: 'steer_not_yet', message: 'm' } }).invoke, store: memStore(), built: [] }); await h.scan(); h.selectSteer('t180_a', 'active'); await h.drive();
-  assert.deepEqual([h.state.launch.status, h.state.launch.error.kind], ['error', 'steer_not_yet']);
+
+test('a choice saved while the list had three ways to steer still opens, the word ignored: the same car, the same race, and it is not saved again', async () => {
+  for (const steer of ['active', 'modern', 'classic', 7, null]) {
+    const saved = { car: 't180_b', skin: 't180_b_s1', laps: 9 }, open = async (s) => { const store = memStore({ [STORE_KEY]: JSON.stringify(s) }), h = createHomeController({ invoke: mock({ home_scan: PAIRED_SCAN }).invoke, store, built: [] }); await h.scan(); return { h, store }; };
+    const plain = await open(saved), old = await open({ ...saved, steer });
+    assert.equal(old.h.state.choice.car, 't180_b'); assert.deepEqual(old.h.spec(), plain.h.spec()); assert.ok(!('steer' in old.h.spec()));
+    old.h.selectCar('t180_c'); assert.ok(!('steer' in JSON.parse(old.store.getItem(STORE_KEY))));
+  }
 });
