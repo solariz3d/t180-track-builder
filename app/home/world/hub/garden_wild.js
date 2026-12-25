@@ -217,12 +217,16 @@ export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, ligh
     const m = Math.max(1, n); if (!n) { size.array.fill(0, 0, 4); spread.array.set([1, 1, 1, 0], 0); } shade.count = m; sent(foot, m * 4); sent(size, m * 4); sent(lean, m * 4); sent(spread, m * 4); }
   // job: the gathering under way; last: where it was begun (or the last whole one, with none under way); held: where the one before it was, while the card still draws that one
   let job = null, last = null, held = null, way = 0, turned = 0, looked = 0;   // way: which way the last one was gathered for; looked: which way the eye last looked, since when (turned)
+  // what is built later clears the plants under it out of the far tiles (outside/desert.js clearUnder). The near lists hold copies, so they are gathered again once the clearing has
+  // rested, or a bush stands in a pool until the eye moves. lists: how often the far tiles' lists have been changed; had: that number when the last gathering began; heard: the last one seen, since when (told)
+  const own = tiles.filter((t) => t.im.name.startsWith('wild-')), lists = () => { let n = 0; for (const t of own) n += t.im.instanceMatrix.version; return n; }; let had = lists(), heard = had, told = 0;
   const work = (whole) => { const t0 = performance.now(); while (!job.next().done) if (!whole && performance.now() - t0 > SPEND) return; job = null; };
   const seen = (camera) => { if (!camera || !camera.isPerspectiveCamera || (camera.parent && camera.parent.isCubeCamera)) return; const e = camera.matrixWorld.elements, x = e[12], z = e[14], d = last ? Math.hypot(x - last[0], z - last[1]) : Infinity;
     if (job && d < STEP) { work(!held || Math.hypot(x - held[0], z - held[1]) >= STEP); return; }   // on with it: in pieces while the one before still holds
     const ahead = aheadOf(camera), now = performance.now(); if (between(ahead, looked) > 0.01) { looked = ahead; turned = now; }
-    if (!job && d < STEP - EARLY && !(between(ahead, way) > TURNED && now - turned > RESTED)) return;
-    const early = !job && d < STEP; held = early ? last : null; last = [x, z]; way = ahead; job = gathering(x, z, ahead); work(!early); };   // (one left behind unfinished is begun again from here, whole)
+    const v = lists(); if (v !== heard) { heard = v; told = now; }
+    if (!job && d < STEP - EARLY && !(between(ahead, way) > TURNED && now - turned > RESTED) && !(v !== had && now - told > RESTED)) return;
+    const early = !job && d < STEP; held = early ? last : null; last = [x, z]; way = ahead; had = v; job = gathering(x, z, ahead); work(!early); };   // (one left behind unfinished is begun again from here, whole)
   // a list as far as this camera sees round: its squares stand in the order of what each needs
   const upTo = (e, camera) => { const all = sideOf(camera), side = all < Math.PI ? all + between(aheadOf(camera), e.ahead) : all; let n = 0; for (const [need, end] of e.ends) { if (need > side) break; n = end; } e.im.count = Math.max(1, n); };
   for (const e of near) e.im.onBeforeRender = (_r, _s, camera) => { if (e === near[0]) seen(camera); upTo(e, camera); }; job = gathering(0, 0, 0); work(true); last = null;

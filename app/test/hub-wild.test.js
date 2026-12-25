@@ -45,3 +45,19 @@ test('the stones wear the kit\'s sandstone at the kit\'s own size', () => {
   const row = JSON.parse(fs.readFileSync(path.join(W, 'assets', 'kit', 'surfaces.json'), 'utf8')).sandstone, m = /SANDSTONE = \{ size: ([\d.]+), mean: \[([^\]]+)\]/.exec(fs.readFileSync(path.join(W, 'hub', 'garden_wild.js'), 'utf8'));
   assert.equal(+m[1], row.size); assert.deepEqual(m[2].split(',').map(Number), row.mean);
 });
+
+test('a plant cleared from under something built goes from the near copies too, though the eye never moves', async () => {
+  const said = console.error; console.error = () => {};   // the stones' picture is not fetched here
+  try {
+    const THREE = await import('../vendor/three/build/three.webgpu.js'), { wildPlants } = await import('../home/world/hub/garden_wild.js');
+    const group = new THREE.Group(), tiles = [], one = () => 1; wildPlants({ list: list(), stands: () => true, land: { normalAt: () => [0, 1, 0], at: () => 0 }, yAt: () => 0, light: { U: { toSun: new THREE.Vector3(0, 1, 0) }, lit: one, fog: one, shadeOf: one, skin: one }, basic: () => new THREE.MeshBasicNodeMaterial(), group, tiles, geos: [], owned: [] });
+    const plants = (m) => /^wild-(near-)?(creosote|bursage|grass|joshua)/.test(m.name), near = group.children.filter((m) => /^wild-near/.test(m.name)), far = tiles.map((q) => q.im).filter(plants), [X, , Z] = far[0].geometry.attributes.aSeat.array, REACH = 25;
+    const camera = new THREE.PerspectiveCamera(60, 1.6, 0.1, 5000); camera.position.set(X, 2, Z + 40); camera.lookAt(X, 0, Z); camera.updateMatrixWorld(true);
+    const draw = () => near.forEach((m) => m.onBeforeRender(null, null, camera)), inside = (x, z) => Math.hypot(x - X, z - Z) < REACH;
+    const standing = () => near.filter(plants).reduce((n, m) => { const a = m.geometry.attributes.aSeat.array; for (let j = 0; j < m.count; j++) if (inside(a[4 * j], a[4 * j + 2])) n++; return n; }, 0);
+    draw(); const before = standing(); assert.ok(before > 5, `${before} plants stood there`);
+    const none = new THREE.Matrix4().makeScale(0, 0, 0); for (const im of far) { const a = im.geometry.attributes.aSeat.array; let hit = false; for (let j = 0; j < im.count; j++) if (inside(a[4 * j], a[4 * j + 2])) { im.setMatrixAt(j, none); hit = true; } if (hit) im.instanceMatrix.needsUpdate = true; }
+    for (let k = 0; k < 150 && standing(); k++) { draw(); await new Promise((r) => setTimeout(r, 10)); }
+    assert.equal(standing(), 0);
+  } finally { console.error = said; }
+});
