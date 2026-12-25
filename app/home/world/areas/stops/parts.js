@@ -111,7 +111,7 @@ function neonOn(light, S, [colour, power], paint) { const m = basic('stops-neon'
 // the white underside of a roof: what comes up to it is from the court below, which is grey, not from the red land, so most of the ground's colour is taken out of its light
 function soffit(light, S) { const m = basic('stops-soffit'); m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), c = light.lit({ P, N, alb: vec3(0.8), rough: float(0.95), shadow: S.at(P, N) }), grey = dot(c, vec3(0.3, 0.5, 0.2));
     return light.fog(mix(vec3(1, 0.985, 0.95).mul(grey), c, 0.12).mul(2.1).add(S.lampsOn(P, N, light.U).mul(0.3)), P); })(); return m; }
-// a window: the sky in dark glass by day; by night a lit room behind it. share: how many of the rooms are lit (a room is 4.2 m wide)
+// a window: the sky in dark glass by day; by night a lit room behind it ('shopglass': a shop's, lit low and warm). share: how many of the rooms are lit (a room is 4.2 m wide)
 function glass(light, share, colour = [1, 0.7, 0.38], power = 0.6) { const m = basic('stops-glass'); m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), v = normalize(P.sub(cameraPosition)), r = reflect(v, N), f = float(0.06).add(pow(float(1).sub(dot(v.negate(), N).max(0)), float(5)).mul(0.9)), room = hash(floor(uv().x.div(4.2)).add(700));
     const inside = vec3(...colour).mul(smoothstep(0.35, 0.8, light.U.night)).mul(power).mul(TSL.step(room, share)).mul(mix(float(0.55), float(1), fract(uv().y.div(3)))); return light.fog(mix(vec3(0.02, 0.026, 0.028), light.skyOf(vec3(r.x, r.y.abs(), r.z)), f).add(inside), P); })(); return m; }
 // a swimming pool: pale blue floor through clear water, a net of light on it, the sky in it at a slant, and its own lamps by night
@@ -133,7 +133,7 @@ export function dress(w, kit, S, { far = false, name = 'stop' } = {}) {
   const add = (g, mat, cast) => { const m = new THREE.Mesh(g, mat); m.name = `${name}-${mat.name}`; own.push(g); if (!mat.name.startsWith('kit')) own.push(mat); if (!cast) m.userData.noShadow = true; else (S.later = S.later || []).push(m); group.add(m); };
   for (const [s, list] of far ? w.away : w.of) { if (!list.length) continue; if (s.includes('/')) { const [tube, on, dim = 1] = s.split('/'), [c, power] = SHINES[tube]; add(merged(list), off(neonOn(light, S, [c, power * dim], PAINT[on])), false); continue; }
     if (SHINES[s]) { const [c, power, always] = SHINES[s]; add(merged(list), kit.glow(c, { power, night: !always }), false); continue; }
-    if (s === 'glass' || s === 'roomglass') { add(merged(list), off(glass(light, s === 'glass' ? 1 : 0.55)), false); continue; } if (s === 'pool') { add(merged(list), pool(light, S), false); continue; }
+    if (s === 'shopglass') { add(merged(list), off(glass(light, 1, [1, 0.56, 0.22], 0.2)), false); continue; } if (s === 'glass' || s === 'roomglass') { add(merged(list), off(glass(light, s === 'glass' ? 1 : 0.55)), false); continue; } if (s === 'pool') { add(merged(list), pool(light, S), false); continue; }
     if (s === 'soffit' && !far) { add(merged(list), soffit(light, S), false); continue; }
     if (s === 'brick' && !far) { add(merged(list), brick(light, S), true); continue; }
     const geometry = merged(list.map((g) => (far ? g.clone() : g))); own.push(geometry); if (far) paint.push([s, geometry, PAINT[s] || SHINY[s] || FLAT[s]]); else if (PAINT[s]) paint.push([s, geometry, PAINT[s]]); else if (SHINY[s]) shiny.push([s, geometry, SHINY[s]]); else if (PLAIN[s]) plain.push([s, geometry]); else throw new Error(`stops: nothing is called "${s}"`); }

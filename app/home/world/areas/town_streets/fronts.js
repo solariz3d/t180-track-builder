@@ -1,6 +1,6 @@
 // app/home/world/areas/town_streets/fronts.js: THE SHOP FRONTS OF THE MAIN STREET: six masters, a ruin, and which of them stands on which lot. Measured off photographs of desert mining towns of
 // about 1905: a ground floor of 4.4 m, 3.6 above it, a parapet that hides the roof; a shop is a low panel, a tall pane, a row of small panes over it and a door set back between them.
-//   shops(big, small, breathe)     every lot but the two at the crossing's far corners (hotel.js, bank.js); big: seen from afar too, small: close by only
+//   shops(big, small, breathe)     all sixteen lots, the two at the crossing's far corners from hotel.js and bank.js; big: seen from afar too, small: close by only
 //   onLot(n, big, small, fn)       fn in lot n's own frame: the middle of its front at the ground, +z to the street, +x to the right seen from there
 // A master's frame is the same, its own width wide. Everything stands as if the ground were level: Town (street.js) lays it on the slope.
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
@@ -8,6 +8,8 @@ import { strokes } from '../stops/parts.js';
 import { own } from '../../outside/town_line.js';
 import { word } from './things.js';
 import { LOTS } from './lots.js';
+import { hotel } from './hotel.js';
+import { bank } from './bank.js';
 
 const F = 0.16, T = 0.42, PANE = -0.2, BACK = 1.7;   // m: the pavement's top; a front wall's thickness; how far a pane sits in it; where the house behind the front begins
 const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], arch = (x, y0, half, spring) => [[x - half, y0], [x + half, y0], ...Array.from({ length: 13 }, (_, i) => [x + half * Math.cos(i * Math.PI / 12), spring + half * Math.sin(i * Math.PI / 12)])];
@@ -27,9 +29,9 @@ function house(b, m, W, D, R, wall, roof = 'gravel') {
   if (roof === 'tin') b.side('tin', [[-W / 2 - 0.25, 0], [W / 2 + 0.25, 0], [0, W * 0.2]], D - T, 0, R, -(D + T) / 2); else { b.box(roof, W - 0.6, 0.1, D - T, 0, R, -(D + T) / 2); b.box(wears, W, 0.4, 0.3, 0, R, 0.15 - D); }
   b.box('brick', 0.6, 1.5, 0.6, W * 0.28, R + (roof === 'tin' ? 0.3 : 0), -D * 0.6); m.box('brown', 1, 2.1, 0.08, -W * 0.2, F, -D - 0.03); m.box('glasspane', 1.2, 1, 0.06, W * 0.2, 1.4, -D - 0.02); m.box('concrete', 1.6, 0.1, 0.25, W * 0.2, 1.28, -D - 0.06);
 }
-// a shop window from x0 to x1 and h high, its door set back at `door`; shut: boards over dark panes
-function shop(b, m, x0, x1, h, trim, { door = 0, shut = false } = {}) {
-  const g = shut ? 'glasspane' : 'glass', mid = (x0 + x1) / 2, L = x1 - x0, R = 0.78;
+// a shop window from x0 to x1 and h high, its door set back at `door`; shut: boards over dark panes; late: false where nobody is in after dark
+function shop(b, m, x0, x1, h, trim, { door = 0, shut = false, late = true } = {}) {
+  const g = shut || !late ? 'glasspane' : 'shopglass', mid = (x0 + x1) / 2, L = x1 - x0, R = 0.78;
   for (const [a, c] of [[x0, door - R], [door + R, x1]]) { const l = c - a, x = (a + c) / 2; if (l < 0.3) continue; b.box(trim, l, 0.55, 0.14, x, F, PANE); b.box(g, l, 1.95, 0.03, x, F + 0.55, PANE); for (const e of spread(a, c, 1.7)) m.box(trim, 0.08, 1.98, 0.12, e, F + 0.54, PANE);
     for (const e of spread(a, c, 1.1).slice(1)) m.box(trim, 0.8, 0.32, 0.03, e - l / spread(a, c, 1.1).length / 2 - 0.02, F + 0.12, PANE + 0.075); 
     // what lies in the window: a cloth, and things on it
@@ -54,38 +56,38 @@ function blade(m, text, x, y, board, paint, tube = null, h = 0.42) { const L = s
 // ---- the six ----
 const MASTERS = {
   // red brick or painted, two floors: tall windows with stone heads, a deep cornice, a name between the floors
-  block(b, m, { W, D = 26, wall = 'brick', trim = 'green', stone = 'concrete', text, shut, side = 0, paint }) {
-    const n = Math.max(3, Math.round(W / 2.7)), H = 9.6, holes = [shop(b, m, -W / 2 + 0.7, W / 2 - 0.7, 3.7, trim, { door: W * 0.12, shut })]; for (let i = 0; i < n; i++) holes.push(win(b, m, -W / 2 + W * (i + 0.5) / n, 5.4, 1.1, 2.2, trim, { stone, blind: [0.35, 0.6, 0, 0.5][(i * 3 + n) % 4] }));
+  block(b, m, { W, D = 26, wall = 'brick', trim = 'green', stone = 'concrete', text, shut, late, side = 0, paint }) {
+    const n = Math.max(3, Math.round(W / 2.7)), H = 9.6, holes = [shop(b, m, -W / 2 + 0.7, W / 2 - 0.7, 3.7, trim, { door: W * 0.12, shut, late })]; for (let i = 0; i < n; i++) holes.push(win(b, m, -W / 2 + W * (i + 0.5) / n, 5.4, 1.1, 2.2, trim, { stone, blind: [0.35, 0.6, 0, 0.5][(i * 3 + n) % 4] }));
     face(b, wall, rect(-W / 2, -0.4, W / 2, H), holes); house(b, m, W, D, 8.4, wall); b.box(stone, W, 0.22, 0.14, 0, 4.72, 0.05); cornice(b, m, W, 8.75, trim); if (text) name(m, text, 0, 3.98, W - 1.6, 0.66, trim, 'cream');
     if (side) flank(b, m, side, W, D, true, paint); },
   // two bay windows over the shop
-  bays(b, m, { W, D = 27, wall = 'ochre', trim = 'cream', dark = 'teal', text, shut }) {
-    const H = 9.4; face(b, wall, rect(-W / 2, -0.4, W / 2, H), [shop(b, m, -W / 2 + 0.5, W / 2 - 0.5, 3.8, dark, { door: -W * 0.05, shut })]); house(b, m, W, D, 8.2, wall);
+  bays(b, m, { W, D = 27, wall = 'ochre', trim = 'cream', dark = 'teal', text, shut, late }) {
+    const H = 9.4; face(b, wall, rect(-W / 2, -0.4, W / 2, H), [shop(b, m, -W / 2 + 0.5, W / 2 - 0.5, 3.8, dark, { door: -W * 0.05, shut, late })]); house(b, m, W, D, 8.2, wall);
     for (const s of [-1, 1]) { const x = s * W * 0.24, half = 1.35, y = 5.3, out = 0.95, plan = (o) => [[x - half - o, 0], [x - half + 0.6 - o * 0.4, out + o], [x + half - 0.6 + o * 0.4, out + o], [x + half + o, 0]]; b.plan(trim, plan(0.02), 0.95, y - 0.95); b.plan(dark, plan(0.1), 0.14, y - 0.06); b.plan('roomglass', plan(-0.03), 2, y); b.plan(trim, plan(0.03), 0.4, y + 2); b.plan(dark, plan(0.16), 0.16, y + 2.4); b.plan(trim, plan(-0.15), 0.3, y - 1.25);
       for (const [px, pz] of plan(0)) m.box(trim, 0.14, 2, 0.14, px, y, Math.max(0.03, pz)); m.box(trim, 0.1, 2, 0.08, x, y, out); for (const [e, d] of [[-0.75, 0], [0.75, 0]]) m.box(dark, 1.1, 0.5, 0.03, x + e * 0.75, y - 0.72, out + 0.02 + d); }
     b.box(dark, W, 0.2, 0.2, 0, 4.0, 0.1); cornice(b, m, W, 8.6, trim, 0.7); m.box(dark, W, 0.1, 0.06, 0, 8.45, 0.05); if (text) blade(m, text, W / 2 - 0.5, 5.1, dark, 'cream'); awning(b, -W / 2 + 0.6, W / 2 - 0.6, 3.75, 1.2, dark, 'cream'); },
   // stone, one floor: arches under a parapet that steps up, a block on each pier
-  arches(b, m, { W, D = 24, wall = 'sandstone', trim = 'white', text, shut }) {
-    const n = W > 12 ? 3 : 2, k = W / n, half = k * 0.36, H = 6.1, holes = [], g = shut ? 'glasspane' : 'glass';
+  arches(b, m, { W, D = 24, wall = 'sandstone', trim = 'white', text, shut, late }) {
+    const n = W > 12 ? 3 : 2, k = W / n, half = k * 0.36, H = 6.1, holes = [], g = shut || !late ? 'glasspane' : 'shopglass';
     for (let i = 0; i < n; i++) { const x = -W / 2 + k * (i + 0.5), door = n === 3 ? i === 1 : i === 0; holes.push(arch(x, F, half, 3)); b.box(g, 2 * half, 3 + half, 0.03, x, F, PANE); if (!door) b.box(trim, 2 * half, 0.6, 0.12, x, F, PANE + 0.06); else { m.box(trim, 1.9, 2.3, 0.08, x, F, PANE + 0.04); for (const s of [-1, 1]) m.box(g, 0.7, 1.5, 0.1, x + s * 0.45, F + 0.55, PANE + 0.05); }
       m.box(trim, 2 * half, 0.14, 0.14, x, 2.9, PANE + 0.05); m.box(trim, 2 * half, 0.1, 0.1, x, 2.4, PANE + 0.05); for (let a = 1; a < 6; a++) m.tube(trim, [[x, 3.05, PANE + 0.04], [x + half * Math.cos(a * Math.PI / 6), 3 + half * Math.sin(a * Math.PI / 6), PANE + 0.04]], 0.03, 4); if (!door) m.box(trim, 0.07, 1.9, 0.09, x, F + 0.5, PANE + 0.05); b.side(wall, [[-0.24, 0.75], [0.24, 0.75], [0.15, 0], [-0.15, 0]], 0.22, x, 3 + half - 0.1, 0.02); }
     face(b, wall, [[-W / 2, -0.4], [W / 2, -0.4], [W / 2, H + 0.5], [W / 2 - 0.8, H + 0.5], [W / 2 - 0.8, H], [W * 0.2, H], [W * 0.2, H + 0.6], [-W * 0.2, H + 0.6], [-W * 0.2, H], [0.8 - W / 2, H], [0.8 - W / 2, H + 0.5], [-W / 2, H + 0.5]], holes); house(b, m, W, D, 5.2, wall);
-    for (const x of [-W / 2 + 0.4, W / 2 - 0.4]) b.box('concrete', 0.95, 0.2, 0.6, x, H + 0.5, -T / 2); b.box('concrete', W * 0.42, 0.14, 0.56, 0, H + 0.6, -T / 2); for (let i = 0; i <= n; i++) { b.box(wall, 0.5, H - 0.9, 0.16, Math.max(0.25 - W / 2, Math.min(W / 2 - 0.25, -W / 2 + k * i)), -0.4, 0.07); } if (text) name(m, text, 0, H - 0.22, W * 0.38, 0.68, null, 'cream'); },
+    for (const x of [-W / 2 + 0.4, W / 2 - 0.4]) b.box('concrete', 0.95, 0.2, 0.6, x, H + 0.5, -T / 2); b.box('concrete', W * 0.42, 0.14, 0.56, 0, H + 0.6, -T / 2); for (let i = 0; i <= n; i++) { b.box(wall, 0.5, H - 0.9, 0.16, Math.max(0.25 - W / 2, Math.min(W / 2 - 0.25, -W / 2 + k * i)), -0.4, 0.07); } if (text) name(m, text, 0, H - 0.22, W * 0.38, 0.68, null, 'brown'); },
   // boards: a tall false front with a tin roof behind it, and a porch over the pavement
-  boards(b, m, { W, D = 18, wall = 'white', trim = 'brown', text, shut, porch = true, step = 1, side = 0, paint }) {
-    const H = 5.9, holes = [shop(b, m, -W / 2 + 0.8, W / 2 - 0.8, 3.05, trim, { door: 0, shut })], top = step ? [[W / 2, H], [W * 0.27, H], [W * 0.27, H + 0.9], [-W * 0.27, H + 0.9], [-W * 0.27, H], [-W / 2, H]] : [[W / 2, H], [0, H + 1.5], [-W / 2, H]];
+  boards(b, m, { W, D = 18, wall = 'white', trim = 'brown', text, shut, late, porch = true, step = 1, side = 0, paint }) {
+    const H = 5.9, holes = [shop(b, m, -W / 2 + 0.8, W / 2 - 0.8, 3.05, trim, { door: 0, shut, late })], top = step ? [[W / 2, H], [W * 0.27, H], [W * 0.27, H + 0.9], [-W * 0.27, H + 0.9], [-W * 0.27, H], [-W / 2, H]] : [[W / 2, H], [0, H + 1.5], [-W / 2, H]];
     face(b, wall, [[-W / 2, -0.4], [W / 2, -0.4], ...top], holes, 0.2); house(b, m, W, D, 3.9, wall, 'tin'); if (side) flank(b, m, side, W, D, false, paint); for (let y = 3.4; y < H - 0.05; y += 0.24) m.box(wall, W - 0.02, 0.03, 0.05, 0, y, 0.01); for (const s of [-1, 1]) m.box(trim, 0.16, H + 0.4, 0.07, s * (W / 2 - 0.08), -0.4, 0.02);
     if (step) { b.box(trim, W * 0.54 + 0.24, 0.16, 0.42, 0, H + 0.9, 0.02); for (const s of [-1, 1]) b.box(trim, W * 0.23 + 0.06, 0.14, 0.38, s * W * 0.385, H, 0.02); } else for (const s of [-1, 1]) b.plate(trim, [[0, H + 1.62, -0.2], [0, H + 1.62, 0.22], [s * (W / 2 + 0.1), H + 0.06, 0.22], [s * (W / 2 + 0.1), H + 0.06, -0.2]], 0.14);
     if (porch) { b.plate('tin', [[-W / 2, 3.5, 0.02], [W / 2, 3.5, 0.02], [W / 2, 3.0, 2.45], [-W / 2, 3.0, 2.45]], 0.05); b.box(trim, W, 0.2, 0.1, 0, 2.78, 2.36); for (const x of spread(-W / 2 + 0.15, W / 2 - 0.15, 2.7)) { b.box(trim, 0.14, 2.7, 0.14, x, F, 2.34); for (const s of [-1, 1]) if (Math.abs(x + s * 0.5) < W / 2) m.tube(trim, [[x, 2.3, 2.34], [x + s * 0.5, 2.8, 2.34]], 0.04, 4); } }
-    if (text) name(m, text, 0, 4.45, Math.min(W - 0.6, strokes(text, 0.6).wide + 0.8), 0.95, trim, 'cream'); },
+    if (text) name(m, text, 0, 4.45, Math.min(W - 0.6, strokes(text, 0.6).wide + 0.8), 0.95, trim, trim === 'cream' || trim === 'white' ? 'brown' : 'cream'); },
   // plain, one floor, painted: a stepped parapet, an awning
-  plain(b, m, { W, D = 22, wall = 'cream', trim = 'teal', cloth = 'coral', other = 'cream', text, tube, shut }) {
-    const H = 5.5; face(b, wall, [[-W / 2, -0.4], [W / 2, -0.4], [W / 2, H], [W * 0.33, H], [W * 0.33, H + 0.35], [W * 0.17, H + 0.35], [W * 0.17, H + 0.7], [-W * 0.17, H + 0.7], [-W * 0.17, H + 0.35], [-W * 0.33, H + 0.35], [-W * 0.33, H], [-W / 2, H]], [shop(b, m, -W / 2 + 0.6, W / 2 - 0.6, 3.3, trim, { door: -W * 0.22, shut })]); house(b, m, W, D, 4.6, wall);
+  plain(b, m, { W, D = 22, wall = 'cream', trim = 'teal', cloth = 'coral', other = 'cream', text, tube, shut, late }) {
+    const H = 5.5; face(b, wall, [[-W / 2, -0.4], [W / 2, -0.4], [W / 2, H], [W * 0.33, H], [W * 0.33, H + 0.35], [W * 0.17, H + 0.35], [W * 0.17, H + 0.7], [-W * 0.17, H + 0.7], [-W * 0.17, H + 0.35], [-W * 0.33, H + 0.35], [-W * 0.33, H], [-W / 2, H]], [shop(b, m, -W / 2 + 0.6, W / 2 - 0.6, 3.3, trim, { door: -W * 0.22, shut, late })]); house(b, m, W, D, 4.6, wall);
     for (const [a, c, y] of [[-0.5, -0.33, 0], [-0.33, -0.17, 0.35], [-0.17, 0.17, 0.7], [0.17, 0.33, 0.35], [0.33, 0.5, 0]]) b.box('concrete', (c - a) * W, 0.1, 0.54, (a + c) / 2 * W, H + y, -0.2); if (!shut) awning(b, -W / 2 + 0.4, W / 2 - 0.4, 3.5, 1.25, cloth, other);
     if (tube) blade(m, text, W / 2 - 0.4, 4.0, trim, 'cream', tube, 0.36); else if (text) name(m, text, 0, 4.15, W - 1.4, 0.9, null, trim); },
   // the picture house: a curved gable, one great arch, a lit canopy
   hall(b, m, { W, D = 32, wall = 'stucco', trim = 'teal', text = 'PICTURES' }) {
-    const H = 7.6, up = [], g = 'glass'; for (let i = 0; i <= 16; i++) { const t = i / 16, x = W * 0.34 * Math.cos(t * Math.PI); up.push([x, H + 0.5 + 2.1 * Math.sin(t * Math.PI) ** 0.8]); }
+    const H = 7.6, up = [], g = 'shopglass'; for (let i = 0; i <= 16; i++) { const t = i / 16, x = W * 0.34 * Math.cos(t * Math.PI); up.push([x, H + 0.5 + 2.1 * Math.sin(t * Math.PI) ** 0.8]); }
     const holes = [rect(-W * 0.34, F, W * 0.34, 3.1), arch(0, 5, W * 0.17, 6.2)]; b.box(g, W * 0.68, 2.95, 0.03, 0, F, PANE); for (const x of [-0.25, -0.08, 0.08, 0.25]) m.box('redgloss', 1.4, 2.35, 0.06, x * W, F, PANE + 0.05), m.box(g, 1, 1.3, 0.07, x * W, F + 0.8, PANE + 0.06); b.box('roomglass', W * 0.34, 3.4, 0.03, 0, 5, PANE); for (const x of [-0.085, 0, 0.085]) m.box(trim, 0.1, 3.4, 0.08, x * W, 5, PANE + 0.04); m.box(trim, W * 0.34, 0.1, 0.08, 0, 6.2, PANE + 0.04);
     face(b, wall, [[-W / 2, -0.4], [W / 2, -0.4], [W / 2, H], [W * 0.42, H], [W * 0.42, H + 0.5], ...up, [-W * 0.42, H + 0.5], [-W * 0.42, H], [-W / 2, H]], holes); house(b, m, W, D, 7, wall); for (const s of [-1, 1]) { b.box(wall, 0.9, H + 0.4, 0.3, s * (W / 2 - 0.45), -0.4, 0.12); b.box(trim, 1.1, 0.18, 0.7, s * (W / 2 - 0.45), H, 0); m.ball('globe', 0.24, s * (W / 2 - 0.45), H + 0.42, 0, 1); }
     const L = W * 0.74, O = 2.3; b.box(trim, L, 0.2, O, 0, 3.35, O / 2); b.box('cream', L, 0.8, O, 0, 3.55, O / 2); b.box(trim, L + 0.1, 0.12, O + 0.05, 0, 4.35, O / 2); m.sign('coral', 'tubecoral', text, 0.52, 0, 3.7, O + 0.012); for (const r of [1, -1]) m.at(r * L / 2, 0, O / 2, r * Math.PI / 2, () => m.sign('coral', 'tubecoral', 'TONITE', 0.4, 0, 3.75, 0.012));
@@ -102,24 +104,25 @@ const MASTERS = {
 const ROW = {
   1: [['boards', 8.5, { wall: 'mint', trim: 'brown', text: 'CAFE', side: 1, paint: 'COLD CIDER' }], ['plain', 10.5, { wall: 'cream', trim: 'teal', cloth: 'coral', text: 'DRUGS', tube: 'tubeteal' }]],
   2: [['block', 11.5, { wall: 'brick', trim: 'green', text: 'GENERAL STORE' }], ['plain', 7.5, { wall: 'stucco', trim: 'red', shut: true, text: 'TAILOR' }]],
-  3: [['arches', 13, { text: 'ASSAY OFFICE' }], ['boards', 6, { wall: 'green', trim: 'cream', step: 0, text: 'RADIO' }]],
-  4: [['bays', 12, { wall: 'cream', trim: 'ochre', dark: 'teal', text: 'SHOES' }], ['plain', 7, { wall: 'brick', trim: 'brown', cloth: 'mustard', text: 'FEED', other: 'white' }]],
+  3: [['arches', 13, { text: 'ASSAY OFFICE', late: false }], ['boards', 6, { wall: 'green', trim: 'cream', step: 0, text: 'RADIO' }]],
+  4: [['bays', 12, { wall: 'cream', trim: 'ochre', dark: 'teal', text: 'SHOES', late: false }], ['plain', 7, { wall: 'brick', trim: 'brown', cloth: 'mustard', text: 'FEED', other: 'white' }]],
   6: [['hall', 12.5, {}], ['boards', 6.5, { wall: 'grey', trim: 'white', porch: false, shut: true }]],
-  7: [['block', 10.5, { wall: 'cream', trim: 'red', text: 'TOOLS' }], ['plain', 8.5, { wall: 'mint', trim: 'green', cloth: 'white', other: 'green', text: 'LAUNDRY' }]],
-  8: [['boards', 8, { wall: 'white', trim: 'teal', porch: false, text: 'HATS' }], ['arches', 11, { wall: 'stucco', trim: 'brown', shut: true }]],
+  7: [['block', 10.5, { wall: 'cream', trim: 'red', text: 'TOOLS', late: false }], ['plain', 8.5, { wall: 'mint', trim: 'green', cloth: 'white', other: 'green', text: 'LAUNDRY' }]],
+  8: [['boards', 8, { wall: 'white', trim: 'teal', porch: false, text: 'HATS', late: false }], ['arches', 11, { wall: 'stucco', trim: 'brown', shut: true }]],
   9: [['block', 11, { wall: 'brick', trim: 'brown', stone: 'sandstone', text: 'SALOON', side: -1, paint: 'ROOMS' }], ['plain', 8, { wall: 'stucco', trim: 'brown', cloth: 'mustard', other: 'brown', text: 'DINER', tube: 'tubecoral' }]],
   10: [['bays', 11.5, { wall: 'ochre', trim: 'cream', dark: 'green', text: 'MUSIC' }], ['boards', 7.5, { wall: 'grey', trim: 'red', porch: false, shut: true, text: 'TO LET' }]],
-  11: [['ruin', 11.5, {}], ['boards', 7.5, { wall: 'timber', trim: 'white', step: 0, text: 'SADDLES', side: -1 }]],
-  12: [['plain', 8, { wall: 'sandstone', trim: 'teal', cloth: 'teal', text: 'POST OFFICE', other: 'white' }], ['block', 11, { wall: 'brick', trim: 'cream', text: 'MINERS HALL', side: 1 }]],
+  11: [['ruin', 11.5, {}], ['boards', 7.5, { wall: 'timber', trim: 'white', step: 0, text: 'SADDLES', late: false, side: -1 }]],
+  12: [['plain', 8, { wall: 'sandstone', trim: 'teal', cloth: 'teal', text: 'POST OFFICE', late: false, other: 'white' }], ['block', 11, { wall: 'brick', trim: 'cream', text: 'MINERS HALL', side: 1 }]],
   14: [['arches', 10.5, { wall: 'stucco', trim: 'green', text: 'CLINIC' }], ['plain', 8.5, { wall: 'ochre', trim: 'brown', shut: true }]],
   15: [['bays', 11, { wall: 'stucco', trim: 'white', dark: 'brown', text: 'TEA' }], ['boards', 8, { wall: 'white', trim: 'green', text: 'GRAIN' }]],
-  16: [['plain', 8, { wall: 'cream', trim: 'red', cloth: 'red', text: 'PRESS', other: 'cream' }], ['block', 11, { wall: 'brick', trim: 'white', shut: true }]],
+  16: [['plain', 8, { wall: 'cream', trim: 'red', cloth: 'red', text: 'PRESS', late: false, other: 'cream' }], ['block', 11, { wall: 'brick', trim: 'white', shut: true }]],
 };
 const both = (big, small, x, y, z, turn, fn) => big.at(x, y, z, turn, () => small.at(x, y, z, turn, fn));
 export function onLot(n, big, small, fn) { const { s, d, faces } = LOTS[n - 1], east = faces === 'w', [x, z] = own(east ? s[0] : s[1], (d[0] + d[1]) / 2); both(big, small, x, 0, z, east ? Math.PI / 2 : -Math.PI / 2, fn); }
 export async function shops(big, small, breathe) {
   for (const [n, list] of Object.entries(ROW)) { let at = -list.reduce((s, [, W]) => s + W, 0) / 2; const up = LOTS[n - 1].faces === 'w' ? -1 : 1;   // (up: which way the street runs on, seen from this side of it)
     for (const [kind, W, o] of list) { onLot(+n, big, small, () => both(big, small, up * (at + W / 2), 0, 0, 0, () => MASTERS[kind](big, small, { W, ...o }))); at += W; await breathe(); } }
+  for (const [n, fn] of [[5, hotel], [13, bank]]) { onLot(n, big, small, () => fn(big, small)); await breathe(); }
   bulbs(small); await breathe();
 }
 // strings of bulbs over the street, from front to front

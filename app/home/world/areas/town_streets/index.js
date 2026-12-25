@@ -13,6 +13,7 @@ import { shops } from './fronts.js';
 
 const RAISE = 0.0006, LAMPS = 7, HEAD = [MAIN.half - 1.05, 7.4];   // the road is lifted toward the eye by so much a metre (landdraw.js roadLift), and this with it; the street's lamps (roadside/place.js), for what the roadside does not light itself: how far out and how high their heads hang
 
+const SPILL = [[-10.2, 18], [-10.2, 37], [-10.2, 82], [-10.2, 121], [9.6, 137]];   // [s, d]: what falls out of the lit shops onto the pavement, where no street lamp stands
 const PARKED = [[1, 'green'], [4, 'sky'], [9, 'cream'], [17, 'red'], [27, 'mustard'], [33, 'teal']];   // who is in town: which bay (street.js stands), what colour
 
 const road = (name) => ROADS.find((r) => r.name === name);
@@ -30,7 +31,7 @@ export async function build(ctx, place, kit) {
   mainStreet(big); await ctx.breathe(); lime(big); landmarks(big, far); await ctx.breathe(); signs(small, stops()); await ctx.breathe(); stakes(small); furniture(small); await ctx.breathe(); await shops(big, small, () => ctx.breathe());
   { const at = stands(); for (const [i, paint] of PARKED) { const [x, z, turn] = at[i % at.length]; small.at(x, 0.05, z, turn, () => truck(small, paint)); await ctx.breathe(); } }
 
-  const step = (MAIN.to - MAIN.from) / LAMPS, lamps = Array.from({ length: LAMPS }, (_, i) => own(HEAD[0], MAIN.from + (i + 0.5) * step)).map(([x, z]) => ({ at: world(x, plane(x, z) + HEAD[1], z), power: 9, reach: 21, colour: [1, 0.78, 0.5] })), mid = own(0, 93);
+  const step = (MAIN.to - MAIN.from) / LAMPS, lamps = Array.from({ length: LAMPS }, (_, i) => own(HEAD[0], MAIN.from + (i + 0.5) * step)).map(([x, z]) => ({ at: world(x, plane(x, z) + HEAD[1], z), power: 9, reach: 21, colour: [1, 0.78, 0.5] })).concat(SPILL.map(([s, d]) => { const [x, z] = own(s, d); return { at: world(x, plane(x, z) + 2.9, z), power: 3.4, reach: 13, colour: [1, 0.62, 0.3] }; })), mid = own(0, 93);
   const S = kit.shadow({ center: world(mid[0], plane(...mid) + 3, mid[1]), radius: 150, size: 2048, lamps }), own_ = [], away = dress(big, kit, S, { far: true, name: 'town' }); own_.push(...away.own); await ctx.breathe();
   const near = async () => { S.hold = true; const g = new THREE.Group();   // on hold till it stands (kit/index.js ready), and its shadow is taken at its own height, not where tick has lifted it to
     for (const [w, name] of [[big, 'town'], [small, 'town-small']]) { const n = dress(w, kit, S, { name }); own_.push(...n.own); g.add(n.group); await ctx.breathe(); }

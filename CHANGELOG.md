@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The town has its main street.** It was sixteen lots marked out in lime. Shops stand on both sides now, brick, stone and boards, with awnings, a porch over the pavement, a picture house, a corner
+  hotel and a bank at the crossing, one front that burned and was left standing, bulbs strung over the street and a few cars in the bays; the lights are on in about half of them by night. Sizes and
+  shapes are measured off photographs of desert mining towns. The houses behind it are still to come. `app/home/world/areas/town_streets/`.
 - **The rim road, its north half.** The west rim road ended nowhere near the high canyon, and the north-west of the desert could not be reached at all. Twenty-four kilometres of road now run from the top of the west rim
   round the head of the gap by the power plant, along the outer edge of the mesas, down two steps of cliff, round a hairpin and down a rock face into the long valley, and over a last shoulder to the high canyon. A second,
   shorter road leaves it in the valley and goes through a slot in the ridge. `app/home/world/outside/rimnorth_line.js`.
