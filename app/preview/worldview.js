@@ -13,6 +13,7 @@
 //     land()             the desert's own land (outside/land.js: at, floorAt, tiles), for the height under a click
 //     whole              a promise: every place's far version stands. It rejects with what was left out, or when the view was disposed first
 //     first              { eye, at }: where to look from when there is no road yet
+//     count()            { in, of }: how many places stand, the hub among them, and how many there are
 //     state()            for a look from outside: { settled: nothing is due and nothing is drawn, draws: how often the world was drawn, calls: the draw calls of the last time, areas, stops }
 //     dispose()          everything given back, also while places come in; calling it again does nothing
 //
@@ -70,7 +71,7 @@ export async function openWorldView({ canvas, onFail } = {}) {
   const HANDS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'keydown', 'blur'], win = canvas.ownerDocument.defaultView;
   for (const t of HANDS) win.addEventListener(t, hand, { capture: true, passive: true });
 
-  let depth = null, picture = null, desert = null, hub = null, hubStands = null, closed = false, opened = false, width = 0, height = 0, tiles = [], shown = [], lose = null;
+  let depth = null, picture = null, desert = null, hub = null, hubStands = null, hubIn = false, closed = false, opened = false, width = 0, height = 0, tiles = [], shown = [], lose = null;
   const lost = new Promise((_, reject) => { lose = reject; }); lost.catch(() => {});   // (heard by the race below; nobody else need)
 
   const dispose = () => {
@@ -165,7 +166,7 @@ export async function openWorldView({ canvas, onFail } = {}) {
   // every place's far version stands. (The loader starts at the first frame drawn; a place that fails is left out and named, and the others come in)
   // The hub's own building comes first, for it stands in the middle of the map; it is made beside the places
   const build = async () => { await drawnBy.drawnWhole; if (!closed) await hub.build({ breathe: desert.breathe, compile: desert.compile }); };
-  hubStands = build().then(() => null, (e) => { if (!closed) console.error(`the hub's building is left out: ${e && e.stack || e}`); return String(e && e.message || e); });
+  hubStands = build().then(() => { hubIn = true; return null; }, (e) => { if (!closed) console.error(`the hub's building is left out: ${e && e.stack || e}`); return String(e && e.message || e); });
   const whole = (async () => { await drawnBy.drawnWhole; await desert.areas.come(); const noHub = await hubStands; stands = true; if (closed) throw new Error('the world was taken away');
     const out = [{ failed: noHub ? { 'the hub': noHub } : {} }, desert.areas.info(), desert.areas.stops()].flatMap((l) => (l ? Object.entries(l.failed) : [['the places', 'their loader did not start']])); if (out.length) throw new Error(`left out of the world: ${out.map(([n, why]) => `${n} (${why})`).join(', ')}`); })();
   whole.catch(() => {});   // (told to whoever asks; the console has each by name already)
@@ -173,6 +174,7 @@ export async function openWorldView({ canvas, onFail } = {}) {
   return {
     whole,
     first: FIRST,
+    count: () => { const c = desert.areas.count(); return { in: c.in + (hubIn ? 1 : 0), of: c.of + 1 }; },
     draw(pose, w, h) {
       if (closed) throw new Error('worldview: drawn after it was disposed');
       if (!(Number.isInteger(w) && Number.isInteger(h) && w > 0 && h > 0)) throw new Error(`worldview: a canvas of ${w} x ${h} cannot be drawn`);

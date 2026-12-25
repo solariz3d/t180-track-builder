@@ -71,7 +71,9 @@ async function openWorld({ root, canvas, preview, doc, gone }) {
     if (view.first && preview.overlook) preview.overlook(view.first.eye, view.first.at);   // with no road yet he stands high over the whole land, and flies down to where he will begin
     if (!view.whole) { preview.setWorld(view); return; }
     preview.setWorld(view, COMING);
-    let note = null; try { await view.whole; } catch (e) { if (gone()) return; console.error(e); note = `part of the desert is missing: ${e && e.message || e}`; }
+    // how far it is, said twice a second while it fills
+    const say = view.count ? setInterval(() => { if (gone() || !up) return; const c = view.count(); preview.setWorld(view, `${COMING} (${c.in} of ${c.of} places)`); }, 500) : null;
+    let note = null; try { await view.whole; } catch (e) { if (gone()) return; console.error(e); note = `part of the desert is missing: ${e && e.message || e}`; } finally { clearInterval(say); }
     if (!gone() && up) preview.setWorld(view, note);
   } catch (e) { console.error(e); if (gone()) below.remove(); else drop(e && e.message || e); }
 }
