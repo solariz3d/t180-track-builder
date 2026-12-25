@@ -18,7 +18,7 @@ import { createSender } from '../upload.js';
 import { readShapes, geo, partOf, makeOne, makeFar, makeMany } from './place.js';
 import { FULL, joined } from './green.js';
 import { checked, listOf, parts } from './list.js';
-import { standRows, joining, whole, nearRows, toneOf, handedOver } from './pack.js';
+import { standRows, joining, whole, nearing, toneOf, handedOver } from './pack.js';
 export { NAMES, geo, partOf, makeOne, makeFar, makeMany, readShapes, listOf, toneOf, handedOver };
 
 const ASSETS = new URL('../assets/', import.meta.url), REDRAW = Math.cos(0.15 * Math.PI / 180);   // a shadow is taken again when the sun has moved 0.15 deg
@@ -72,7 +72,7 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
     for (const of of new Set(own.map((r) => r.of))) { const { part, far = null, at = 0, tile = 160, wear = null, dress = null, shadow = null, cast } = { ...all, ...masters[of] }, wears = (isFar, copies) => (s) => { const mine = dress ? dress(s, isFar) : undefined; if (mine !== undefined) return mine; const { as = s, ...o } = (wear && wear[s]) || {}; return sheets.surface(as, { ...o, copies, ...(isFar ? { far: true } : {}), ...(shadow ? { shadow } : {}) }); };
       if (at && !far) throw new Error(`kit list: ${of} is joined past ${at} m and has no far shape for it`);
       one[of] = { part: far || part, dress: wears(!!far, 'joined'), at, tile };
-      if (at) { const near = nearRows(own.filter((r) => r.of === of), part, wears(false, 'list'), { at, tile }); ground.push(...near.userData.shapes); root.add(throwOn(near, shadow, cast)); } yield; }
+      if (at) { const near = yield* nearing(own.filter((r) => r.of === of), part, wears(false, 'list'), { at, tile }); ground.push(...near.userData.shapes); root.add(throwOn(near, shadow, cast)); } yield; }
     // what has a near version throws its shadow by that one
     const throwsOn = ({ of }) => { const { at = 0, shadow = null, cast } = { ...all, ...masters[of] }; return at || cast === false ? null : shadow; };
     for (const [shadow, set] of Map.groupBy(own, throwsOn)) for (const some of parts(set, all.lists || 1)) { const o = yield* joining(some, one, { name }); ground.push(...o.userData.shapes); if (!shadow) o.traverse((q) => { q.userData.noShadow = true; }); root.add(throwOn(o, shadow)); }

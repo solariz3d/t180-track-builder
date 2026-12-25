@@ -4,7 +4,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createFrameLoop, holdClock, MAX_DT } = require('../home/world/loop.js');
+const { createFrameLoop, createGap, holdClock, MAX_DT, GAP_WHOLE } = require('../home/world/loop.js');
 
 function browser() {
   let next = 1, clock = 0; const queued = new Map(), cancelled = [];
@@ -60,11 +60,11 @@ test('a frame time from before the show (the browser\'s frame already begun) is 
   assert.equal(dts[1], 0);
 });
 
-test('a slow frame moves the world MAX_DT at most, as before the pause existed', () => {
+test('a frame that comes after a stop moves the world one frame\'s worth, not the stop, and never more than MAX_DT', () => {
   const b = browser(), { loop, dts } = made(b);
   b.at(0); loop.start(); b.flush(900);
-  assert.equal(dts[0], MAX_DT);
-  assert.equal(MAX_DT, 0.1);
+  near(dts[0], GAP_WHOLE / 1000);
+  assert.ok(dts[0] <= MAX_DT); assert.equal(MAX_DT, 0.1);
 });
 
 test('show(true) twice, or while a frame is already asked, asks no second frame and keeps the clock', () => {
@@ -114,13 +114,45 @@ test('the loop refuses what it needs and was not given, by name', () => {
   assert.throws(() => createFrameLoop(), /WORLD_LOOP: needs raf\(\)/);
 });
 
+// ---- a stop is not made up: the world's steps (ms) for a run of gaps between frames (ms) ----
+const steps = (gaps, g = createGap()) => gaps.map((x) => g.step(x));
+const rep = (n, f) => Array.from({ length: n }, (_, i) => (typeof f === 'function' ? f(i) : f));
+
+test('gaps: frames move the world by their own gap, even or not, once the usual frame is known, on a 60, 144, 240 and 360 Hz screen', () => {
+  // (in the first frames a gap of three steps after frames of one is over two usual frames, and is cut)
+  for (const hz of [60, 144, 240, 360]) { const s = 1000 / hz, gaps = rep(600, (i) => [1, 2, 2, 3, 2, 2, 1, 2, 2, 3][i % 10] * s);
+    assert.deepEqual(steps(gaps).slice(100), gaps.slice(100), `${hz} Hz`); }
+});
+
+test('gaps: a stop moves the world by two usual frames at most, or by GAP_WHOLE where that is more, and the frames after it by their own gap', () => {
+  for (const [gap, stop, most] of [[5.5, 150, GAP_WHOLE], [5.5, 40, GAP_WHOLE], [12.5, 110, 25], [1000 / 60, 300, 2000 / 60]]) {
+    const got = steps([...rep(300, gap), stop, ...rep(300, gap)]);
+    near(got[300], most); for (const s of got.slice(301)) near(s, gap);
+  }
+});
+
+test('gaps: a late frame is no stop: a gap up to two usual frames, and any gap up to GAP_WHOLE, moves the world by itself', () => {
+  near(steps([...rep(300, 5.5), 16])[300], 16); near(steps([...rep(300, 12.5), 24.9])[300], 24.9); near(steps([...rep(300, 12.5), 25.1])[300], 25);
+});
+
+test('gaps: a machine that makes 20 frames a second is not taken for one that stops, from its first frame or after quick ones', () => {
+  for (const before of [[], rep(300, 5.5)]) { const got = steps([...before, ...rep(60, 50)]); near(got.at(-1), 50); assert.ok(got.slice(before.length).filter((s) => s < 50).length < 30, 'within thirty frames'); }
+});
+
+test('gaps: through the loop, a pause under a mode is no stop to cut short later: the frame after it moves the world by the time since the show', () => {
+  const b = browser(), { loop, dts } = made(b); let t = 0;
+  b.at(0); loop.start(); for (let i = 0; i < 300; i++) { t += 5.5; b.flush(t); }
+  loop.show(false); b.at(t + 60000); loop.show(true); t += 60000 + 5.5; b.flush(t); near(dts.at(-1), 0.0055);
+});
+
 test('one clock: over uneven frames three\'s time is where the world is while the frame is drawn, not a frame behind', async () => {
   const { NodeFrame } = await import('../vendor/three/build/three.webgpu.js');
   const frame = new NodeFrame(), clock = holdClock(frame), b = browser(); let world = 0;
   const own = () => { frame.update(); b.raf(own); }; b.raf(own);   // three's own frame callback, asked for first
   const loop = createFrameLoop({ raf: b.raf, caf: b.caf, now: b.now, frame: (dt) => { world += dt; clock.tick(dt); near(frame.time, world); near(frame.deltaTime, dt); } });
   loop.start(); let t = 0; for (const gap of [7, 3, 12, 2.8, 40, 5, 300, 7]) { t += gap; b.flush(t); near(frame.time, world); }
-  assert.ok(world > 0.1); assert.equal(frame.frameId, 8, 'three still counts its frames');
+  // (the two stops among those gaps are not made up, so the world moved less than the clock)
+  assert.ok(world > 0.05); assert.equal(frame.frameId, 8, 'three still counts its frames');
 });
 
 test('one clock: a three that keeps its clock elsewhere is refused, not left on its own time', () => {

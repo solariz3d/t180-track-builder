@@ -120,3 +120,12 @@ test('a rail whose danger is over goes into the ground, and one that must stop w
   assert.equal(copies.some((c) => c.name === 'rail end'), false); for (const s of [Math.min(...P.map((p) => p.s)), Math.max(...P.map((p) => p.s))]) assert.ok(P.filter((p) => p.s === s).every((p) => p.y < land.at(p.x, p.z)), `the end at ${s}`);
   const all = { ...w, land: { at: (x, z) => (z > 6 ? -5 : 0), normalAt: () => [0, 1, 0] } }, l2 = layLine(line.road, all), r2 = Rail.make(l2, places(l2)); assert.equal(r2.copies.find((c) => c.name === 'rail end').at.length, 2);
 });
+
+test('the rock beside a road comes in steps: none of them asks the line more than a thousand things, and it is the rock made at once', (t) => {
+  // 900 m across a hillside, the land over one edge all along and falling from the other: rock by the tar, rock and rubble at the drop, stones in the bays
+  const w = { land: { at: (x, z) => 0.6 * z, normalAt: () => [0, 1, 0] }, bridges: [], roads: [], river: null }, line = layLine({ name: 'a', kind: 'paved', w: 8, wall: true, rough: true, p: Array.from({ length: 181 }, (_, i) => [5 * i, 30 * Math.sin(i / 12)]) }, w), spots = places(line);
+  let asked = 0, most = 0, s; const counted = (f) => f && ((...a) => { asked++; return f(...a); }), through = (g) => { let q; do q = g.next(); while (!q.done); return q.value; }, tools = { land: w.land, rock: through(Wall.rock(line, spots)) }, steps = Broken.making({ ...line, at: counted(line.at), bend: counted(line.bend), point: counted(line.point), ground: counted(line.ground) }, spots, tools);   // the tools as the hub hands them, the rock over the walls worked out before
+  do { asked = 0; s = steps.next(); most = Math.max(most, asked); } while (!s.done);
+  t.diagnostic(`the most the line is asked in one step: ${most}`); assert.ok(s.value.strips.length >= 4, `${s.value.strips.map((e) => e.name)}`); assert.ok(most <= 1000, `${most} in one step`);
+  assert.deepEqual(s.value, Broken.make(line, spots, tools));
+});
