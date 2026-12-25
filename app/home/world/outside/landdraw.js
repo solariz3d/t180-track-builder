@@ -76,6 +76,8 @@ const under = (t, r) => { const w = r.w / 2 + 2.2; return r.p.some(([x, z]) => x
 // a ray (the stills' and the camera's) reads the heights themselves. Made out here: a function made beside a tile's points would hold on to them for good, drawn or not
 const rayOn = (land, t) => function (ray, hits) { if (!this.visible || ray.ray.direction.y > -0.999) return; const p = ray.ray.origin, x = p.x, z = p.z; if (x < t.x0 || x >= t.x0 + t.size || z < t.z0 || z >= t.z0 + t.size) return; const y = land.at(x, z); if (y <= p.y) hits.push({ distance: p.y - y, point: new THREE.Vector3(x, y, z), object: this }); };
 const rayOnAll = (list) => function (ray, hits) { if (this.visible) for (const l of list) { const q = l.meshes[l.last]; q.visible = true; q.raycast(ray, hits); q.visible = false; } };
+// A BLOCK THAT CAME APART is not drawn tile by tile either: its tiles stand in an order that keeps neighbours together, so those still at their coarsest that follow on each other
+// are one draw, a run: a span of the block's own triangles. Before, one near tile left the sixty others of its block a draw each
 const JOIN = 5, BLOCK = 1280 /* m */, MOST_POINTS = 65536, NONE = new THREE.BufferGeometry();   // NONE: what a mesh holds till its block gives it a shape
 // the points one version is drawn with, and its triangles by their places among those: the same for every tile
 const few = NEAR_K.map(() => null), fewOf = (n) => { if (few[n]) return few[n]; const a = LAND.indexFor(NEAR_K[n][0]), to = new Map(), ix = new Uint16Array(a.length); a.forEach((q, i) => { if (!to.has(q)) to.set(q, to.size); ix[i] = to.get(q); }); return (few[n] = { from: [...to.keys()], ix }); };
@@ -110,14 +112,25 @@ export function drawTiles({ land, mat, mouthMat, mouths, shapes = tileShapes({ l
       return o; });
     list.push({ t, meshes, at: -1, whole, walled, last, block: null }); });
   for (const { list: of, x0, z0, P, N, C, index, spans } of shapes.blocks) {
-    const b = { list: of.map((i) => list[i]), mesh: null, on: false, stale: false }, all = new THREE.Box3(), boxes = b.list.map((l, i) => { const at = boxOf(l.t, shapes.tiles[of[i]]).translate(new THREE.Vector3(l.t.x0 - x0, 0, l.t.z0 - z0)); all.union(at); return at; }); every.push(b);
+    const b = { list: of.map((i) => list[i]), mesh: null, on: false, stale: false, spans, boxes: null, runs: [] }, all = new THREE.Box3(), boxes = b.list.map((l, i) => { const at = boxOf(l.t, shapes.tiles[of[i]]).translate(new THREE.Vector3(l.t.x0 - x0, 0, l.t.z0 - z0)); all.union(at); return at; }); b.boxes = boxes; every.push(b);
     const pos = new THREE.BufferAttribute(P, 3), nor = new THREE.BufferAttribute(N, 4, true), cov = new THREE.BufferAttribute(C, 4, true), dress = (q, box, tris) => { q.setAttribute('position', pos); q.setAttribute('aNor', nor); q.setAttribute('aCover', cov); q.setIndex(new THREE.BufferAttribute(tris, 1)); q.boundingBox = box; q.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); geos.add(q); return q; };
     b.list.forEach((l, i) => { const o = l.meshes[l.last]; o.geometry = dress(new THREE.BufferGeometry(), boxes[i], index.subarray(spans[i][0], spans[i][0] + spans[i][1])); o.position.set(x0, 0, z0); l.block = b; l.bare = true; for (const q of l.meshes) q.geometry = o.geometry; });   // (stand-ins, never shown: bring)
     const far = b.mesh = new THREE.Mesh(dress(new THREE.BufferGeometry(), all, index), mat); far.position.set(x0, 0, z0); far.renderOrder = LAND_ORDER; far.name = `desert-land-far-${x0}_${z0}-${NEAR_K.length - 1}`; far.visible = false; group.add(far);
     far.raycast = rayOnAll(b.list); }
   // a joined tile's own points, for its finer versions
   const bring = (l) => { l.bare = false; const m = land.meshOf(l.t), made = dressed(m.position, m.normal, m.cover, boxOf(l.t, m)); for (let n = 0; n < l.last; n++) l.meshes[n].geometry = made(idx[n]); };
-  const join = () => { for (const b of every) { if (!b.stale) continue; b.stale = false; const on = b.list.every((l) => l.at === l.last); if (!on && !b.on) continue; b.on = b.mesh.visible = on; for (const l of b.list) l.meshes[l.at].visible = !on; } };
+  // the runs' meshes are kept and used again: a run is only its span and its bounds, and no shape or triangle goes to the card for it
+  const runOf = (b) => { const { geometry: from, position } = b.mesh, g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(from.attributes)) g.setAttribute(k, a); g.setIndex(from.index); g.boundingBox = new THREE.Box3(); g.boundingSphere = new THREE.Sphere(); geos.add(g);
+    const o = new THREE.Mesh(g, mat); o.position.copy(position); o.renderOrder = LAND_ORDER; o.name = `desert-land-run-${position.x}_${position.z}`; group.add(o); o.updateMatrixWorld(true); return o; };
+  let single = false;
+  const joinRuns = (b) => { let n = 0, from = -1; const { list: of, spans, boxes, runs } = b;
+    const end = (to) => { if (from >= 0 && to - from > 1) { const o = runs[n] || (runs[n] = runOf(b)), g = o.geometry, part = of.slice(from, to); n++; g.setDrawRange(spans[from][0], spans[to - 1][0] + spans[to - 1][1] - spans[from][0]);
+        g.boundingBox.makeEmpty(); for (let i = from; i < to; i++) g.boundingBox.union(boxes[i]); g.boundingBox.getBoundingSphere(g.boundingSphere); o.raycast = rayOnAll(part); o.visible = true; for (const l of part) l.meshes[l.at].visible = false; } from = -1; };
+    if (!b.on && !single) of.forEach((l, i) => { if (l.at !== l.last) end(i); else if (from < 0) from = i; }); end(of.length);
+    for (; n < runs.length; n++) runs[n].visible = false; };
+  const join = () => { for (const b of every) { if (!b.stale) continue; b.stale = false; b.on = b.mesh.visible = b.list.every((l) => l.at === l.last); for (const l of b.list) l.meshes[l.at].visible = !b.on; joinRuns(b); } };
+  // for a page that takes the tiles it was shown one by one (app/preview/worldview.js): no runs from here on
+  group.userData.singly = () => { single = true; for (const b of every) b.stale = true; join(); };
   // most: so many tiles may have their points made before it stops; returns the tile it came to
   const choose = (eye, from, to, most = Infinity) => { let i = from; for (; i < to && most > 0; i++) { const l = list[i], { t } = l, dx = Math.max(t.x0 - eye.x, 0, eye.x - t.x0 - t.size), dz = Math.max(t.z0 - eye.z, 0, eye.z - t.z0 - t.size), d = Math.hypot(dx, dz, Math.max(0, eye.y - t.hi)) * (5 / t.step);
       let n = l.whole ? (l.walled && d * t.step / 5 > WHOLE * (l.at === 0 ? 1.04 : 1) ? 1 : 0) : NEAR_K.findIndex(([, far]) => d < (l.at >= 0 ? far * 1.04 : far)); if (!l.whole && n > l.at && l.at >= 0 && d < NEAR_K[l.at][1] * 1.08) n = l.at;

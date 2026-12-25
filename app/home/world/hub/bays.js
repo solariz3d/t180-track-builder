@@ -23,7 +23,7 @@ export const DECK_LOOKS = [
   { size: 1, blur: 0, soft: 0.05, bars: false, dark: 1, gloss: 0, gain: 1, edge: 1, coat: 0 },
   { size: 1, blur: 0, soft: 0.035, bars: true, dark: 0.5, gloss: 1, gain: 2.4, edge: 1, coat: 0 },
 ];
-const DECK_LOOK = 0;
+const DECK_LOOK = 3;
 
 export function dressBays(ctx, S, mats, room, w) {
   const { scene } = ctx, { ceil: CEIL } = S, { concrete, sun: { haze, lightOf } } = mats;
@@ -92,7 +92,10 @@ export function dressBays(ctx, S, mats, room, w) {
     sl.reach.push(plinth); meshReach(plinth, sl.i === litNow);   // lit with its slot only (og's rule: the light set reaches the lit slot), as the deck
     sl.mats.bar.emissive.copy(barCol); for (const k of ['blade', 'ring', 'rim']) sl.mats[k].emissive.copy(accCol);
   }
-  if (w.mirror) { w.mirror.look = (n) => { const k = DECK_LOOKS[n]; if (!k) throw new Error(`the decks have no look ${n}`); w.mirror.size(k.size); w.mirror.blur(k.blur); w.mirror.soft(k.soft); uDark.value = k.dark; uGloss.value = k.gloss; uGain.value = k.gain; uEdge.value = k.edge; uCoat.value = k.coat; return w.mirror.also(lamps, k.bars); };
+  // the bars are made ready for the mirror through the core's compile queue (W.inPass), which is there only once the world is built: the look worn from the start gets its bars as the
+  // mirror is warmed, before the hub is shown. mirror.bars: the lamps as they hang; whoever draws a bay's bars another way adds that too (bays_dark.js)
+  if (w.mirror) { let worn = null; const barsIn = () => w.mirror.also(lamps, worn.bars), warm = w.mirror.warm; w.mirror.bars = lamps; w.mirror.warm = async () => { await warm(); await barsIn(); };
+    w.mirror.look = (n) => { const k = DECK_LOOKS[n]; if (!k) throw new Error(`the decks have no look ${n}`); worn = k; w.mirror.size(k.size); w.mirror.blur(k.blur); w.mirror.soft(k.soft); uDark.value = k.dark; uGloss.value = k.gloss; uGain.value = k.gain; uEdge.value = k.edge; uCoat.value = k.coat; return ctx.W.inPass ? barsIn() : Promise.resolve(true); };
     w.mirror.look(DECK_LOOK); }
   // THE NIGHT RING (sun.js RING): one steel channel round the whole circle, resting on every bay's frame and hung between them, its underside the light
   { const { rr } = S, h = RING.half + 0.02, y = RING.y, ring = (a, b) => new THREE.LatheGeometry([a, b].map(([r, q]) => new THREE.Vector2(r, q)), 240), rods = Math.max(12, Math.round(2 * Math.PI * rr / 3.5));

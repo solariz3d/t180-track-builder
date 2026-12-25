@@ -27,6 +27,7 @@ import { createMaterials } from '../hub/materials.js';
 import * as garden from '../hub/garden.js';
 import { SAMPLES } from '../hub/garden_leaf.js';
 import { dressBays } from '../hub/bays.js';
+import { darkBays } from '../hub/bays_dark.js';
 import { layFloor } from '../hub/floor.js';
 import { depthFirst } from '../hub/depth_first.js';
 import { either } from '../depth.js';
@@ -73,6 +74,7 @@ export async function build(ctx) {
   // ---- the sun: everything that stands throws its shadow, the turntables' plinths with it ----
   for (const p of Object.values(parts)) sun.cast(p.group, p.footprints);
   sun.cast(room);
+  const bayLamps = darkBays({ slots: ctx.slots, group: scene, mirrored: w.mirror && w.mirror.bars }); ctx.cleanup(() => bayLamps.dispose());   // the lamps that are off, one draw for all the bays, and one of their bars in the turntables' mirror
   await ctx.timed('the sun\'s shadow', () => sun.start());
 
   // THE DESERT ROUND THE HUB, its sky with the moon over it, built before the paint's capture so it is reflected
@@ -110,7 +112,7 @@ export async function build(ctx) {
       ramp: { rc: P.rc, rin: P.r0, rout: P.r1, lane: P.width, grade: +(100 * P.grade).toFixed(2), a0: P.a0, a1: P.a1, rise: S.deckY, turns: 1 }, leaves: green.info.leaves, bayVis: sun.bayVis(), sky: sun.info() }) };
   // an idle shot about another car (the core's stage): the bay lights and the sun's share on a car go to slot i, or back to the chosen car (null)
   let litFor = null;
-  const light = (i, rise) => { litFor = i; w.light(i === null ? chosen() : i, rise); };
+  const light = (i, rise) => { litFor = i; w.light(i === null ? chosen() : i, rise); bayLamps.tick(); };
   // an area's close version: null when the world has no such area, true when it is in, false while it is not; ask: have it made now, wherever the camera stands
   const near = (name, ask) => { const A = desert.areas; if (typeof A.near === 'function') return A.near(name, ask); const all = A.info(), a = all && all.areas[name]; return a ? !!a.near : null; };
   // the same for every place an eye at [x, y, z] sees close to; and whether all that is meant to show from where the eye is now has reached the card
@@ -119,7 +121,7 @@ export async function build(ctx) {
   let landHere = false, landAsked = false;
   const landIn = () => { const d = desert.areas.done; if (d && !landAsked) { landAsked = true; d.then(() => { landHere = true; }); } return landHere; };
   const place = () => {
-    sun.keep();
+    bayLamps.tick(); sun.keep();
     w.place(); const i = chosen(); sun.carLight(litFor === null ? i : litFor);
     if (!view) return;
     const f = frameAt(slotPhi(i, N, bays), N, rr), cam = toWorld(f, CAM_LOCAL), tg = toWorld(f, TARGET_LOCAL), d = new THREE.Vector3(cam[0] - tg[0], 0, cam[2] - tg[2]).normalize();
