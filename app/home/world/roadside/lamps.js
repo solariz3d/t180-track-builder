@@ -38,7 +38,7 @@ export function body() {
 export function shapes() {
   const H = LAMP.height, A = LAMP.arm, near = body(), lens = body(), far = body();
   near.tube([[0, -SUNK, 0], [0, 0.1, 0]], [0.23, 0.2], 6, true).tube([[0, 0.1, 0], [0, 6.9, 0]], [0.095, 0.06], 8);
-  near.tube([[0, 6.9, 0], [-0.16, H - 0.28, 0], [-0.62, H + 0.02, 0], [-1.35, H + 0.12, 0], [-A + 0.3, H + 0.1, 0]], [0.055, 0.05, 0.045, 0.04, 0.036], 5).tube([[0, 6.1, 0], [-0.75, H - 0.02, 0]], [0.018, 0.018], 3);
+  near.tube([[0, 6.9, 0], [-0.16, H - 0.28, 0], [-0.62, H + 0.02, 0], [-1.35, H + 0.12, 0], [-A + 0.3, H + 0.1, 0]], [0.055, 0.05, 0.045, 0.04, 0.036], 5).tube([[0, 6.1, 0], [-0.75, H - 0.02, 0]], [0.032, 0.032], 3);
   // the little door at a man's knee, where the wires are joined
   { const x = 0.11, y0 = 0.45, y1 = 0.95, w = 0.07; near.quad([x, y0, w], [x, y0, -w], [x, y1, -w], [x, y1, w]).quad([0, y0, w], [x, y0, w], [x, y1, w], [0, y1, w]).quad([x, y0, -w], [0, y0, -w], [0, y1, -w], [x, y1, -w]).quad([0, y1, w], [x, y1, w], [x, y1, -w], [0, y1, -w]); }
   // the head: a flat box, thin at its nose, its glass on the underside at H
