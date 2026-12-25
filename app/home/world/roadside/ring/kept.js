@@ -6,13 +6,13 @@
 //                            edge     metres in from the edge of all the kept tar taken as one: a line laid along it turns the corners where the circle meets the drive
 //                            open     less than 0 where the drive runs alone, off the circle and the round place
 //                            kept }   1 on it and on its kerbs, 0 out in the desert
-//   paintOn(K, hubEdge)    vec2: how white, how dark. The lines at both edges, the dark gutter beside the kerb, the broken line down the middle, the chequers before the gate
+//   paintOn(K, hubEdge)    vec3: how white, how dark, and 1 where it is the middle line. The lines at both edges, the dark gutter beside the kerb, the broken line down the middle, the chequers before the gate
 //   lightOn(K)             after dusk, how much light the tar has from the small lamps set low in the drive's kerbs, a pair every LIGHTS.every metres: no post stands between the eye and the
 //                          loop. 1 in the middle of a pool of light. lampIn(K, y): 1 on such a lamp itself, y its height over the tar's edge. Both times GLOW, for the drive only
 //   startsAt(hubEdge)      m out: where the drive's tar begins and the hub's own lane ends, inside the gate. hubEdge: as desert.js has it
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { DRIVE } from '../../outside/network.js';
-const { float, vec2, abs, floor, length, max, min, mix, mod, smoothstep, step, fwidth } = TSL;
+const { float, vec2, vec3, abs, floor, length, max, min, mix, mod, smoothstep, step, fwidth } = TSL;
 
 export const FADE = 30, LINE = { at: 0.35, half: 0.09 }, GUTTER = 0.2, DASH = { every: 9, long: 3 }, CHEQUER = { from: 5, rows: 3, half: 6 }, LIGHTS = { every: 10, in: 2.0, long: 2.7, wide: 2.2 };   // m
 export const GLOW = [4.4, 2.8, 1.42];
@@ -39,5 +39,5 @@ export function paintOn({ d, v, edge, open }, hubEdge = 0) {
   const from = startsAt(hubEdge) + 9.7 + CHEQUER.from, to = from + CHEQUER.rows, q = d.sub(AT).div(DASH.every), dash = band(v, LINE.half).mul(band(q.sub(floor(q.add(0.5))).mul(DASH.every), DASH.long / 2)).mul(step(open, -1.5)).mul(step(to + 2, d));
   const odd = mod(floor(d.sub(from)).add(floor(v.add(CHEQUER.half))), 2), inside = step(from, d).mul(step(d, to)).mul(step(abs(v), CHEQUER.half)), chequer = mix(odd, float(0.5), smoothstep(0.3, 1, fwidth(d)));
   const white = max(band(edge.sub(LINE.at), LINE.half), dash), dark = band(edge.sub(GUTTER / 2 - 0.02), GUTTER / 2).mul(0.8);
-  return vec2(max(white, inside.mul(chequer)), max(dark, inside.mul(float(1).sub(chequer))));
+  return vec3(max(white, inside.mul(chequer)), max(dark, inside.mul(float(1).sub(chequer))), step(0.001, dash));   // the third: 1 on the line down the middle, which is yellow (hub/roads_surface.js)
 }
