@@ -1,15 +1,16 @@
 // app/home/world/sound/hand.js: HIS HAND ON A CAR of the hub: beside one, F starts it and switches it off, and R or the left mouse button held is the foot: longer is further
 // down. For world.js, which gives it the keys and the frame. Nothing is loaded, read or opened before the first F.
 //
-//   makeHand({ N, read, car, volume, say })  -> { key(code, i, repeat), lift(code), mouse(down, i), line(i), frame(eye, dir, i), volume(v), sounding(), revving(), leave(), hush(), dispose() }
+//   makeHand({ N, read, tells, car, volume, say })  -> { key(code, i, repeat), lift(code), mouse(down, i), line(i), frame(eye, dir, i), volume(v), sounding(), revving(), leave(), hush(), dispose() }
 //     N       how many cars the hub stands for (its size); read(id, from, len) -> Promise<{ total, bytes }>, a piece of that car's own bank
+//     tells(id) -> Promise<{ coords, words }>: what the car's own plain files say, null for one that did not come; its start is told from them too (start.js)
 //     car(i)  -> { id, at: [x, y, z], turn, len }; volume() -> 0 to 1; say(): what line() gives has changed
 //     key     true where the key was his hand's; i is the car he stands at, or null
 import { makeCars } from './cars.js';
 import { hubSizes } from '../hub/sizes.js';
 const START = 'KeyF', FOOT = 'KeyR', KEPT = 2, HERE = (f) => new URL(f, import.meta.url).href;
 
-export function makeHand({ N, read, car, volume, say = () => {} }) {
+export function makeHand({ N, read, tells = async () => ({}), car, volume, say = () => {} }) {
   let R = null, worker = null, asks = 0, held = null, by = null, told = null, looked = 0, over = false; const jobs = new Map(), voices = new Map(), places = new Map();
 
   // ---- a car's voice, off the page's thread; the last few are kept ----
@@ -20,7 +21,7 @@ export function makeHand({ N, read, car, volume, say = () => {} }) {
     worker.onerror = (e) => { const all = [...jobs.values()]; jobs.clear(); worker.terminate(); worker = null; for (const j of all) j.rej(new Error(`the sound's worker failed: ${e.message || 'no message'}`)); };
     return worker; };
   const voice = (i) => { const { id } = car(i); if (voices.has(id)) { const v = voices.get(id); voices.delete(id); voices.set(id, v); return v; }
-    const v = new Promise((res, rej) => { const n = ++asks; jobs.set(n, { car: id, res, rej }); work().postMessage({ id: n }); }); voices.set(id, v); v.catch(() => voices.delete(id)); while (voices.size > KEPT) voices.delete(voices.keys().next().value); return v; };
+    const v = new Promise((res, rej) => { const n = ++asks; jobs.set(n, { car: id, res, rej }); tells(id).then((says) => { if (jobs.has(n)) work().postMessage({ id: n, says }); }, rej); }); voices.set(id, v); v.catch(() => voices.delete(id)); while (voices.size > KEPT) voices.delete(voices.keys().next().value); return v; };
 
   // ---- the hub as a room for sound, opened at the first start ----
   const stands = (i) => { const c = car(i), b = [-Math.sin(c.turn), 0, -Math.cos(c.turn)]; return { at: [c.at[0] + b[0] * c.len * 0.35, c.at[1] + 0.55, c.at[2] + b[2] * c.len * 0.35], forward: b }; };   // at its tail, which is where it is loudest
