@@ -19,11 +19,11 @@ export function lampUniforms({ THREE, TSL }) {
 const kit = (THREE, TSL, attachments) => ({ transparent: { transparent: true, depthWrite: false, depthTest: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor },
   // the scene pass's other pictures are written over, never mixed: so no reflection is asked for here, and the colour under it is left whole
   rest: (m) => { if (attachments) m.mrtNode = TSL.mrt({ metalrough: TSL.vec2(0, 1), refl: TSL.vec2(0, 1) }); return m; } });
-const colours = (TSL, u, isTail) => { const { vec3, mix, select } = TSL, warm = mix(vec3(1, 0.3, 0.05), vec3(1, 0.83, 0.58), u.head.mul(u.head)), red = mix(vec3(1, 0.02, 0.005), vec3(1, 0.045, 0.02), u.tail); return select(isTail, red, warm); };
+const colours = (TSL, u, isTail) => { const { vec3, mix, select } = TSL, warm = mix(vec3(1, 0.3, 0.05), vec3(1, 0.83, 0.58), u.head.mul(u.head)), red = vec3(1, 0.012, 0.006); return select(isTail, red, warm); };
 
 export function facesMaterial({ THREE, TSL, u, attachments }) {
   const { float, vec4, select, attribute, mix } = TSL, k = kit(THREE, TSL, attachments), m = new THREE.MeshBasicNodeMaterial({ ...k.transparent, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const isTail = attribute('aTail', 'float').greaterThan(0.5), level = select(isTail, u.tail, u.head), power = select(isTail, u.more.mul(2.6).add(2.4), float(7));
+  const isTail = attribute('aTail', 'float').greaterThan(0.5), level = select(isTail, u.tail, u.head), power = select(isTail, u.more.mul(1.6).add(1.2), float(7));
   m.colorNode = vec4(colours(TSL, u, isTail).mul(level.mul(level)).mul(power).mul(mix(1, 0.7, u.day)), level.mul(0.75)); return k.rest(m);
 }
 
