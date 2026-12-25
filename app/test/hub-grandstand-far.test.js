@@ -14,11 +14,18 @@ test('from afar the stand and its marks are a score of meshes and under fourteen
   assert.ok(all.length <= 22, `${all.length} meshes: ${all.map((o) => o.name).join(' ')}`); assert.ok(tris > 6000 && tris < 14000, `${tris} triangles`);
 });
 
-test('each row of seats is one strip from the first bay to the last, at the height and depth the bay has it', async () => {
-  const { built, F, L } = await open(), [wood] = named(built.far, /^bay-timber$/), p = wood.geometry.attributes.position, end = L.END - (F.HALF - F.AISLE), lines = new Set();
-  assert.equal(trisOf(wood), 224, 'two triangles a row, 112 rows');
-  for (let i = 0; i < p.count; i++) { assert.ok(Math.abs(Math.abs(p.getX(i)) - end) < 0.01, `a point at ${p.getX(i)}`); lines.add(`${p.getY(i).toFixed(1)},${p.getZ(i).toFixed(1)}`); }
-  assert.ok(lines.has('18.0,130.0'), 'the lowest row stands on the promenade');
+const seated = async () => { const { W, F, L } = await open(), { readShapes } = await import('../home/world/kit/index.js'), { bay_far } = await readShapes(new Uint8Array(require('node:fs').readFileSync(require('node:path').join(__dirname, '../home/world/assets/grandstand/stand.glb'))).buffer, 'grandstand/stand.glb'); return { F, L, end: L.END - (F.HALF - F.AISLE), bay: bay_far, ...F.seats(W.THREE, bay_far, L.END - (F.HALF - F.AISLE)) }; };
+test('each tier of seats is one leaning sheet from end to end of the stand, from its lowest row\'s front edge up to its walk', async () => {
+  const { sheets, rest, end, L, F } = await seated(); assert.equal(sheets.prims.length, 3);
+  sheets.prims.forEach(({ geometry: { attributes: { position: p, normal: n } } }, i) => { const { y, z } = L.ROWS[i], rows = [36, 40, 36][i]; for (let k = 0; k < 4; k++) assert.ok(Math.abs(Math.abs(p.getX(k)) - end) < 0.01);
+    assert.ok(Math.hypot(p.getY(0) - y, p.getZ(0) - z) < 0.05, `tier ${i} begins at ${p.getY(0)}, ${p.getZ(0)}`); assert.ok(Math.hypot(p.getY(2) - y - (rows - 1) * 0.46, p.getZ(2) - z + rows * 0.9) < 0.05, `tier ${i} ends at ${p.getY(2)}, ${p.getZ(2)}`); assert.ok(n.getY(0) > 0.8 && n.getZ(0) > 0.4, 'it faces up and out'); });
+  for (const { geometry: g } of rest.prims) { const p = g.attributes.position; for (let t = 0; t < g.index.count; t += 3) assert.ok(![0, 1, 2].every((k) => Math.abs(Math.abs(p.getX(g.index.getX(t + k))) - F.AISLE) < 0.005), 'a step is left in the bay'); }
+});
+
+test('no thin level strip of the far stand has a light edge and a dark one: past its edge that would run on to white and to black', async () => {
+  const { sheets, rest, end, F, L } = await seated(), { W } = await open(), run = F.evened(W.THREE, F.along(W.THREE, rest, { [F.HALF]: L.END }).run); let seen = 0;
+  for (const { geometry: g } of [...sheets.prims, ...run.prims]) { const { normal: n, color: c } = g.attributes; for (let t = 0; t < g.index.count; t += 3) { const ix = [0, 1, 2].map((k) => g.index.getX(t + k)); if (Math.abs(n.getY(ix[0])) < 0.8) continue; seen++; const open = ix.map((i) => c.getX(i)); assert.ok(Math.max(...open) - Math.min(...open) < 1e-6, `${open}`); assert.ok(open[0] > 0 && open[0] <= 1); } }
+  assert.ok(seen >= 10, `${seen} of them`);
 });
 
 test('the long strips keep the scale of what is drawn on them: uv runs in metres along the stand', async () => {
