@@ -16,8 +16,8 @@
 // IN PIECES. Nine minutes unpacked would be 140 MB. A recording lies in its file as short pieces, each a whole Ogg of its own that runs a little into the next (wind.json says
 // where each begins); one is unpacked shortly before it is due, by the browser, off the page's thread, and let go after it. The pieces are laid on the sound's own clock, so a slow
 // frame cannot be heard, and a piece that comes too late begins softly. (An <audio> would stream it, but the app lets one play the player's own music and nothing else.)
-export const FADE = 6, LEVEL = { day: -42.5, night: -47.5 };   // s; LUFS before the slider. An idling car beside one is -26.3 before its own: with both sliders as they come, day lies 10 dB under it and night 15
-const AHEAD = 9, LOOK = 1500, HALL = 0.45, OPEN_HZ = 15000, HALL_HZ = 2600;   // s laid ahead; ms between looks; what is left of it in the hall, and how much of its top
+export const FADE = 6, LEVEL = { day: -28.5, night: -32.5 };   // s; LUFS before the slider. With both sliders as they come it blows about as loud as a car idles beside one, night 4 dB softer; 10 dB under the car, read in the hub, nobody would have heard it
+const AHEAD = 9, LOOK = 1500, HALL = 0.6, OPEN_HZ = 15000, HALL_HZ = 2600;   // s laid ahead; ms between looks; what is left of it in the hall, and how much of its top
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export const mixOf = (day) => { const d = Math.min(1, Math.max(0, day)) * Math.PI / 2; return [Math.sin(d), d > 1.5707 ? 0 : Math.cos(d)]; };
