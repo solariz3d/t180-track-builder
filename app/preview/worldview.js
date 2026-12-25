@@ -10,7 +10,7 @@
 //                    shown changed. model: column-major, the tile's place in the world; lo and hi: its box in the world, the skirt at its edge in it
 //     land()             the desert's own land (outside/land.js: at, floorAt, tiles), for the height under a click
 //     whole              a promise: every place's far version stands. It rejects with what was left out, or when the view was disposed first
-//     state()            for a look from outside: { settled: nothing is due and nothing is drawn, draws: how often the world was drawn, areas, stops }
+//     state()            for a look from outside: { settled: nothing is due and nothing is drawn, draws: how often the world was drawn, calls: the draw calls of the last time, areas, stops }
 //     dispose()          everything given back, also while places come in; calling it again does nothing
 //
 // ONLY THE TILES ARE IN THAT LIST: not the places, the plants and the stones, nor the plain past the tiles.
@@ -55,7 +55,7 @@ export async function openWorldView({ canvas, onFail } = {}) {
   let landShown = null, handAt = -Infinity, down = false, turn = Promise.resolve(), waiting = 0;
   drawnBy.steps = true; drawnBy.drawnWhole = new Promise((r) => { landShown = r; });
   drawnBy.busy = () => down || performance.now() - handAt < HAND;
-  drawnBy.inPass = (fn) => { waiting++; const run = turn.then(async () => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); try { return await fn(); } finally { renderer.setRenderTarget(was); waiting--; } }); turn = run.catch(() => null); return run; };
+  drawnBy.inPass = (fn) => { waiting++; const run = turn.then(async () => { if (closed) { waiting--; return undefined; } const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); try { return await fn(); } finally { renderer.setRenderTarget(was); waiting--; } }); turn = run.catch(() => null); return run; };
   const hand = (e) => { handAt = performance.now(); if (e.type === 'pointerdown') down = true; else if (e.type === 'pointerup' || e.type === 'pointercancel' || e.type === 'blur') down = false; };
   const HANDS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'keydown', 'blur'], win = canvas.ownerDocument.defaultView;
   for (const t of HANDS) win.addEventListener(t, hand, { capture: true, passive: true });
@@ -66,9 +66,11 @@ export async function openWorldView({ canvas, onFail } = {}) {
   const dispose = () => {
     if (closed) return; closed = true;
     for (const t of HANDS) win.removeEventListener(t, hand, { capture: true });
-    const steps = [() => { if (desert) desert.dispose(); }, () => toCanvas.dispose(), () => target.dispose()];
-    for (const f of steps) { try { f(); } catch (e) { console.error(`the world under the road did not close cleanly: ${e && e.message || e}`); } }
-    renderer.dispose().catch((e) => console.error(`the world's renderer did not close cleanly: ${e && e.message || e}`));   // the device goes with it
+    const free = (steps) => { for (const f of steps) { try { f(); } catch (e) { console.error(`the world under the road did not close cleanly: ${e && e.message || e}`); } } };
+    free([() => { if (desert) desert.dispose(); }, () => toCanvas.dispose()]);
+    // a compile under way still writes pipelines for `target`: that and the renderer go once it is through, and none begins any more (inPass)
+    const last = () => { free([() => target.dispose()]); return renderer.dispose(); };
+    (waiting ? turn.then(last) : last()).catch((e) => console.error(`the world's renderer did not close cleanly: ${e && e.message || e}`));   // the device goes with it
     tiles = []; shown = [];
   };
 
@@ -88,7 +90,7 @@ export async function openWorldView({ canvas, onFail } = {}) {
   };
   // whatever picture a compile holds the renderer to while it waits is put back after a frame
   const away = (f) => { const was = renderer.getRenderTarget(); try { return f(); } finally { renderer.setRenderTarget(was); } };
-  const paint = () => away(() => { drawnBy.frames++; renderer.setRenderTarget(target); renderer.render(scene, camera); renderer.setRenderTarget(null); toCanvas.render(); });
+  const paint = () => away(() => { drawnBy.frames++; renderer.setRenderTarget(target); renderer.render(scene, camera); lists = renderer.info.render.drawCalls; renderer.setRenderTarget(null); toCanvas.render(); });
   // the world's own work of a frame (its loader, its shadows) with nothing drawn: three calls it at the head of a render
   const beat = () => away(() => { drawnBy.frames++; renderer.setRenderTarget(null); scene.onBeforeRender(renderer, scene, camera, null); });
 
@@ -112,7 +114,7 @@ export async function openWorldView({ canvas, onFail } = {}) {
   // ---- drawn when something changed, and else left on the screen ----
   // The world works on while places come in, and is drawn again every AGAIN ms for them, but never under a hand that is pressed. Once all that this eye calls for is in, and its
   // shadows have had LAST ms, it is drawn no more until the camera moves. (So water and turbines stand while the camera does.)
-  let painted = 0, poseWas = '', paintedAt = -Infinity, movedAt = 0, asked = 0, inAt = Infinity;
+  let painted = 0, lists = 0, poseWas = '', paintedAt = -Infinity, movedAt = 0, asked = 0, inAt = Infinity;
   const settled = () => performance.now() - inAt > LAST;
   const rest = (t) => {   // a frame in which the camera stands
     if (settled()) return !down && paintedAt < inAt + LAST;   // once more for what came in last, whenever the hand lets go
@@ -166,7 +168,7 @@ export async function openWorldView({ canvas, onFail } = {}) {
     },
     depthTiles: () => shown,
     land: () => (desert ? desert.land : null),
-    state: () => ({ settled: settled(), draws: painted, compiles: waiting, areas: desert.areas.info(), stops: desert.areas.stops() }),
+    state: () => ({ settled: settled(), draws: painted, calls: lists, compiles: waiting, areas: desert.areas.info(), stops: desert.areas.stops() }),
     dispose,
   };
 }
