@@ -74,7 +74,7 @@ export async function build(ctx) {
   // ---- the sun: everything that stands throws its shadow, the turntables' plinths with it ----
   for (const p of Object.values(parts)) sun.cast(p.group, p.footprints);
   sun.cast(room);
-  const bayLamps = darkBays({ slots: ctx.slots, group: scene }); ctx.cleanup(() => bayLamps.dispose());   // the lamps that are off, one draw for all the bays
+  const bayLamps = darkBays({ slots: ctx.slots, group: scene, mirrored: w.mirror && w.mirror.bars }); ctx.cleanup(() => bayLamps.dispose());   // the lamps that are off, one draw for all the bays, and one of their bars in the turntables' mirror
   await ctx.timed('the sun\'s shadow', () => sun.start());
 
   // THE DESERT ROUND THE HUB, its sky with the moon over it, built before the paint's capture so it is reflected
