@@ -14,6 +14,7 @@ import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
 import { SUN_I, fallTo } from './sun.js';
 import { FULL, LEAST, thinned, thinDraws } from '../kit/thin.js';
+import { whole } from '../roadside/lay.js';
 const { Fn, If, Discard, float, vec2, vec3, vec4, uv, positionWorld, positionLocal, normalLocal, modelWorldMatrix, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, normalize, dot, abs, fract, sin, length, smoothstep, mix, pow, hash, max, min, select, attribute, varying, step, fwidth, atan } = TSL;
 
 // Against shimmer: the scene pass is drawn with SAMPLES samples (world.js reads the theme's `samples`), so a leaf's cut is alpha-to-coverage, with no hard
@@ -125,15 +126,17 @@ export function leafMaterial(mats, spots = [], slab = null) {
   return m;
 }
 
-export function leafMeshes(groups, mat, r) {
+export const leafMeshes = (groups, mat, r) => whole(leafSteps(groups, mat, r));
+/** the same a few thousand leaves at a time */
+export function* leafSteps(groups, mat, r) {
   const out = [], X = V3(), Y = V3(), Z = V3(), P = V3(), M = new THREE.Matrix4(), C = V3();
   for (const [name, rows] of groups) { if (!rows.length) continue;
     for (let i = rows.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [rows[i], rows[j]] = [rows[j], rows[i]]; }   // shuffled, so any first part of them is a fair sample
     C.set(0, 0, 0); for (const l of rows) C.add(P.set(l[0], l[1], l[2])); C.divideScalar(rows.length);
     // aSeat: the middle of the leaf, which it grows and shrinks about, and its place in the order
     const n = rows.length, geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), im = new THREE.InstancedMesh(geo, mat, n), at = new Float32Array(n * 4), seat = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) { const l = rows[i]; Z.set(l[3], l[4], l[5]); Y.set(l[6], l[7], l[8]); Y.addScaledVector(Z, -Y.dot(Z)); if (Y.lengthSq() < 1e-6) Y.set(0, 1, 0).cross(Z); Y.normalize();
+    for (let i = 0; i < n; i++) { if (i % 4000 === 3999) yield; const l = rows[i]; Z.set(l[3], l[4], l[5]); Y.set(l[6], l[7], l[8]); Y.addScaledVector(Z, -Y.dot(Z)); if (Y.lengthSq() < 1e-6) Y.set(0, 1, 0).cross(Z); Y.normalize();
       X.crossVectors(Y, Z).normalize(); im.setMatrixAt(i, M.makeBasis(X.multiplyScalar(l[9]), Y.multiplyScalar(l[10]), Z).setPosition(P.set(l[0], l[1], l[2]).sub(C))); at.set([l[11], l[12], Math.min(1, l[13]), r()], i * 4); P.addScaledVector(Y, 0.5); seat.set([P.x, P.y, P.z, (i + 0.5) / n], i * 4); }
-    geo.setAttribute('aLeaf', new THREE.InstancedBufferAttribute(at, 4)); geo.setAttribute('aSeat', new THREE.InstancedBufferAttribute(seat, 4)); im.computeBoundingSphere(); im.userData.shadowCut = shadowCut; im.name = `hub-green-${name}`; im.position.copy(C); out.push(thinDraws(im)); }
+    geo.setAttribute('aLeaf', new THREE.InstancedBufferAttribute(at, 4)); geo.setAttribute('aSeat', new THREE.InstancedBufferAttribute(seat, 4)); im.computeBoundingSphere(); im.userData.shadowCut = shadowCut; im.name = `hub-green-${name}`; im.position.copy(C); out.push(thinDraws(im)); yield; }
   return out;
 }

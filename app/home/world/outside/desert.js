@@ -300,10 +300,11 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   // (W.rush: the builder, until its world stands) the steps run on, RUSH ms together, and between two such runs the page gets its turn: it draws and hears his hand, and no frame is waited for
   const RUSH = 12, rushing = () => { const W = host(); return !!(W && W.rush && W.rush()); }; let ranFrom = 0;
   const turnOfPage = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ranFrom = performance.now(); r(); }; c.port2.postMessage(0); });
-  // the page's turn alone does not bring a picture for as long as there is work: every SEEN ms one is waited for, so he sees the places come and can be heard
+  // the page's turn alone does not bring a picture for as long as there is work: every SEEN ms one is waited for, so he sees the places come and can be heard;
+  // and after any one step longer than LONG, or two of them on end would be one stop
   letThrough = nextFrame;   // what the worker hands over comes a part a frame, flat out as well
-  const SEEN = 120; let seenAt = 0; const aPicture = () => nextFrame().then(() => { seenAt = ranFrom = performance.now(); });
-  const frame = () => (!rushing() ? nextFrame() : performance.now() - ranFrom < RUSH ? Promise.resolve() : performance.now() - seenAt > SEEN ? aPicture() : turnOfPage());
+  const SEEN = 120, LONG = 50; let seenAt = 0; const aPicture = () => nextFrame().then(() => { seenAt = ranFrom = performance.now(); });
+  const frame = () => (!rushing() ? nextFrame() : performance.now() - ranFrom < RUSH ? Promise.resolve() : performance.now() - seenAt > SEEN || performance.now() - ranFrom > LONG ? aPicture() : turnOfPage());
   // how long a piece of a place's own work may take before it asks for a frame, ms: short while the eye moves or turns, when a late frame is seen; as long as the place likes once it has RESTED
   const RESTED = 500 /* ms */, eyeWas = new THREE.Matrix4(); let stirred = 0; frame.spell = () => { const W = host(); if (rushing()) return RUSH; return performance.now() - stirred < RESTED || (W && W.busy && W.busy()) ? 1 : Infinity; };   // busy: a page whose hand is at work while its eye stands still (the builder)
   // A PLACE'S SHADERS ARE BUILT A FEW AT A TIME (shaderline.js): each takes a processor of the PC while it is built, and a frame is late when none is left. FEW while nothing moves, one fewer while

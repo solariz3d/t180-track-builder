@@ -20,7 +20,7 @@ import { hubEndsAt } from './garden_wild_grow.js';
 import { freeze } from '../still.js';
 
 export const CARS = 14;   // how many the ring is built for where nobody says: up to 13 it is one size, and it grows a little with each one more
-const KEY = 't180.hub.cars', STEPS = { shell, roof, roads, speakers };
+const KEY = 't180.hub.cars', PARTS = { shell, roof, roads, speakers };
 /** how many cars the hub was last built for, as it left it (world.js), so the builder's is the same size */
 export const carsLast = () => { try { const n = Number(localStorage.getItem(KEY)); return Number.isInteger(n) && n > 0 ? n : CARS; } catch (e) { return CARS; } };
 export const carsAre = (n) => { try { localStorage.setItem(KEY, String(n)); } catch (e) { /* a private window: the builder takes CARS */ } };
@@ -32,8 +32,10 @@ export function openHub({ renderer, scene, toSun, cars = carsLast() }) {
     const mats = createMaterials(sun), base = new URL('../assets/kit/', import.meta.url), r = await fetch(new URL('surfaces.json', base)); if (!r.ok) throw new Error(`surfaces.json answered ${r.status}`);
     const scan = grainOf({ base, table: await r.json(), name: 'concrete' }); freed.push(() => scan.dispose()); await scan.ready; mats.scan = { concrete: scan.at }; if (gone) return;
     const parts = {}, put = (p) => { group.add(p.group); freed.push(() => p.dispose()); return p; };
-    for (const n in STEPS) { parts[n] = put(STEPS[n].build(ctx, S, mats)); await breathe(); if (gone) return; }
-    parts.garden = put(garden.build(ctx, S, mats, [...parts.shell.troughs, ...parts.roof.troughs])); await breathe(); if (gone) return;
+    // a part that comes in steps lets the page have its turn between them
+    const made = async (part, ...more) => { if (!part.steps) return part.build(ctx, S, mats, ...more); const it = part.steps(ctx, S, mats, ...more); for (;;) { const r = it.next(); if (r.done) return r.value; await breathe(); } };
+    for (const n in PARTS) { parts[n] = put(await made(PARTS[n])); await breathe(); if (gone) return; }
+    parts.garden = put(await made(garden, [...parts.shell.troughs, ...parts.roof.troughs])); await breathe(); if (gone) return;
     // the floor, in the shell's concrete: the hub's own carries the bays' lamps (floor.js), and there are none here
     const disc = new THREE.Mesh(new THREE.CircleGeometry(S.edge + 0.35, 192).rotateX(-Math.PI / 2), mats.concreteMat((P) => [P.x, P.z], 1, false)); disc.name = 'hub-floor'; disc.position.y = S.floor; disc.userData.noShadow = true; group.add(disc);
     freed.push(() => { disc.geometry.dispose(); disc.material.dispose(); });

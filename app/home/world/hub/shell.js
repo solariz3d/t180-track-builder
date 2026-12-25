@@ -17,6 +17,7 @@ import { noise as mx_noise_float } from './noise.js';   // three's, quicker to c
 import { TAU } from './sizes.js';
 import { frameGeo, soffitGeo, ringGeo, soilGeo, gateGeo, glowGeo, driftGeo, pillarGeo, pillarOutline, troughs, RIB } from './shell_geo.js';
 import { cast } from './cast.js';
+import { whole } from '../roadside/lay.js';
 export { pillarOutline };
 const { Fn, If, float, vec2, vec3, positionWorld, normalWorld, cameraPosition, attribute, normalize, dot, abs, fract, length, smoothstep, mix, max, min, step, select, pow, atan, hash, floor, fwidth } = TSL;
 
@@ -28,7 +29,9 @@ const fallTo = (a, b, x) => float(1).sub(smoothstep(a, b, x));
 const sandOf = (P) => { const far = length(P.sub(cameraPosition)), at = (k, w) => mx_noise_float(vec3(P.xz.mul(k), w));
   return mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), at(0.004, 1).mul(0.5).add(0.5)).mul(at(0.8, 11).mul(0.07).mul(fallTo(40, 420, far)).add(at(7, 13).mul(0.08).add(at(31, 17).mul(0.12).mul(fallTo(5, 26, far))).mul(fallTo(10, 70, far))).add(1)); };
 
-export function build(ctx, S, mats) {
+/** build(ctx, S, mats) in one go; steps() is the same a shape at a time, for a page that draws meanwhile (stand.js) */
+export const build = (ctx, S, mats) => whole(steps(ctx, S, mats));
+export function* steps(ctx, S, mats) {
   const { mat, basic, formply, uDay, haze } = mats, { lower: R, gate: G } = S;
   const group = new THREE.Group(); group.name = 'hub-shell';
   const add = (o, name) => { o.name = name; group.add(o); return o; }, board = attribute('board', 'vec2'), made = [];
@@ -41,9 +44,9 @@ export function build(ctx, S, mats) {
     If(open.greaterThan(0), () => { const below = float(S.deckY).sub(P.y).max(0), n = mx_noise_float(vec3(P.x.mul(1.9), 3, P.z.mul(1.9))).add(mx_noise_float(vec3(P.x.mul(6.3), 8, P.z.mul(6.3))).mul(0.6)).toVar(), wet = smoothstep(0, 0.4, n).mul(fallTo(0.1, 1, below.div(n.max(0.02).mul(5)))).mul(0.3);
       tone.assign(mix(vec3(1.12), vec3(...WORN).mul(float(1).sub(wet)), open)); });
     return cast(board.x, board.y, P, N).mul(tone).mul(float(1).sub(damp).sub(worn)); }));
-  add(new THREE.Mesh(frameGeo(S), frame), 'ribs and columns').userData.hides = true;   // (hides: its depth is laid down before anything is painted, depth_first.js)
+  add(new THREE.Mesh(frameGeo(S), frame), 'ribs and columns').userData.hides = true; yield;   // (hides: its depth is laid down before anything is painted, depth_first.js)
   const sheets = Math.round(TAU * S.rr / 1.2) * 1.2 / TAU;   // the soffit's ply laid round the centre, a whole number of sheets to the circle
-  add(new THREE.Mesh(soffitGeo(S), own(mat((P) => formply(length(P.xz), atan(P.z, P.x).mul(sheets)).mul(mx_noise_float(P.mul(0.31).add(5)).mul(0.17).add(1.25))))), 'soffit').userData.hides = true;
+  add(new THREE.Mesh(soffitGeo(S), own(mat((P) => formply(length(P.xz), atan(P.z, P.x).mul(sheets)).mul(mx_noise_float(P.mul(0.31).add(5)).mul(0.17).add(1.25))))), 'soffit').userData.hides = true; yield;
 
   // ---- outside ----
   const facing = (P) => { const N = normalize(normalWorld); return select(dot(N, cameraPosition.sub(P)).greaterThan(0), N, N.negate()); };
@@ -76,18 +79,18 @@ export function build(ctx, S, mats) {
   const lip = R.y0 + R.h, ringM = outside((P, N) => { const paved = step(0.9, N.y).mul(step(P.y, 0.2)).toVar(), paving = vec3(0).toVar();
     If(paved.greaterThan(0.5), () => { paving.assign(vec3(0.39, 0.38, 0.36).mul(mx_noise_float(P.mul(2.3)).mul(0.12).add(1))); });
     return weather(mix(cast(board.x, board.y, P, N, { lift: 0 }), paving, paved).mul(joint(P)).mul(hash(floor(atan(P.z, P.x).sub(G.a).div(R.step).add(100.5))).sub(0.5).mul(0.16).add(1)), P, N, { top: lip, edges: [lip, R.y0 + 0.4] }); });   // each bay a pour of its own; the paving at its foot was floated, not cast on boards
-  add(new THREE.Mesh(ringGeo(S), ringM), 'lower ring').userData.hides = true;
+  add(new THREE.Mesh(ringGeo(S), ringM), 'lower ring').userData.hides = true; yield;
   const stood = (o) => outside((P, N) => weather(cast(board.x, board.y, P, N, { lift: 2.3, stand: true }), P, N, o)), plain = stood({ rain: 0.6, top: R.y0 });   // standing boards; the pillars are under the ring's shelter
-  add(new THREE.Mesh(gateGeo(S), stood({ top: G.y1, edges: [G.y1] })), 'gate').userData.hides = true;
+  add(new THREE.Mesh(gateGeo(S), stood({ top: G.y1, edges: [G.y1] })), 'gate').userData.hides = true; yield;
   { const im = new THREE.InstancedMesh(pillarGeo(R.y0, pillarOutline(headIn, headOut)), plain, R.pillars.length), M = new THREE.Matrix4();
     R.pillars.forEach((a, i) => im.setMatrixAt(i, M.makeRotationY(-a).setPosition(Math.cos(a) * R.pillarR, 0, Math.sin(a) * R.pillarR)));
-    im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); add(im, 'pillars').userData.hides = true; }
+    im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); add(im, 'pillars').userData.hides = true; } yield;
   // sand in the corners (shell_geo.js driftGeo), thinning out to nothing in grains
   // Out where they meet the open sand they take the sky as the desert reckons it: no ring overhead, and its own blue (outside/sky.js oAmb)
   { const m = own(basic()), P = positionWorld; m.colorNode = Fn(() => { const N = facing(P), alb = sandOf(P), r = length(P.xz), sky = mats.sun.skyLight, open = sky(vec3(P.x, 0, P.z).mul(float(R.r1 + 4).div(r)), N).mul(mix(vec3(0.9, 0.92, 1.22), vec3(0.945, 1.01, 1.11), uDay)).sub(sky(P, N)).mul(smoothstep(R.foot[0], R.foot[1] + 0.4, r));
       return haze(light(alb, P, N).add(alb.mul(open)), P); })();
     m.transparent = true; m.opacityNode = smoothstep(0.0, 0.06, attribute('thick', 'float').add(mx_noise_float(vec3(P.xz.mul(9), 3)).mul(0.014)).add(mx_noise_float(vec3(P.xz.mul(1.3), 8)).mul(0.012)));
-    const o = add(new THREE.Mesh(driftGeo(S), m), 'drifted sand'); o.userData.noShadow = true; }
+    const o = add(new THREE.Mesh(driftGeo(S), m), 'drifted sand'); o.userData.noShadow = true; } yield;
   add(new THREE.Mesh(soilGeo(S), outside((P) => vec3(0.05, 0.036, 0.024).mul(mx_noise_float(vec3(P.xz.mul(6), 2.0)).mul(0.4).add(0.8)))), 'soil');
   const glow = own(basic()); glow.colorNode = vec3(...LAMP).mul(mix(3.4, 0.6, uDay)); add(new THREE.Mesh(glowGeo(S), glow), 'light lines');
 
