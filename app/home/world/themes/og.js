@@ -109,6 +109,13 @@ export function topsTall(eye, tops, y, r, px) {
   return most;
 }
 
+// the car's own shade on its deck, a soft rounded box about its footprint. A deck with a mirror puts it into its colour itself (shaded, below) and not into the scene pass's refl
+// picture: flame and glow are drawn over the deck, and what is drawn over a surface writes over that picture whole, so each sprite's empty corners cut the shade away in squares
+const deckShade = (half) => { const q = abs(vec2(positionLocal.x, positionLocal.z)).sub(half).add(0.4), d = length(max(q, vec2(0, 0))).sub(0.4); return mix(float(0.3), float(1), smoothstep(-0.25, 0.7, d)); };
+// on its top alone. The deck's mesh carries the footprint (userData.half); one that carries none, as a stand-in made only to compile the material, leaves the value as it was
+const footprint = () => uniform(new THREE.Vector2(0.01, 0.01)).onObjectUpdate(({ object }) => (object && object.userData.half) || undefined);
+const shaded = (rgb) => rgb.mul(mix(float(1), deckShade(footprint()), stepN(0.5, normalWorld.y)));
+
 // the mirror for a world drawn on og's decks: { out(k) -> a deck's outputNode, blur(level), tick(), warm(), state(), join(group), cast (show/cast.js) }. ctx: the core's (og.build's)
 function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
   const node = reflector({ resolutionScale: MIRROR.SCALE, generateMipmaps: true, bounces: false });
@@ -119,7 +126,7 @@ function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
   const level = uniform(MIRROR.BLUR); node.levelNode = level;
   const cast = makeCast({ THREE, TSL });
   // over the deck by the cover: what the deck shows of itself goes as k x cover, and the car comes in as k x its premultiplied colour
-  const out = (k) => { const kk = clamp(k, 0, 1); return vec4(output.rgb.mul(float(1).sub(kk.mul(node.a))).add(node.rgb.mul(kk)).add(cast.thrown), output.a); };
+  const out = (k) => { const kk = clamp(k, 0, 1); return vec4(shaded(output.rgb.mul(float(1).sub(kk.mul(node.a))).add(node.rgb.mul(kk)).add(cast.thrown)), output.a); };
   // the mirror's draw with no sky and a transparent clear, each put back after (the reflector draws the frame's scene with its background)
   // THE MIRROR'S SHORT LIST. It draws the cars alone, but three walks the whole scene to find them, and works every place out a second time on the
   // way. Neither is needed: the frame's own drawing has just worked the places out, and nothing but the cars' own groups is in the mirror's layer. So
@@ -263,13 +270,12 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
   W.mirror = mirror ? { state: mirror.state, blur: mirror.blur, lean: mirror.lean } : null;   // for the measuring surface and the tests
   // the deck: the floor light split as the prototype's (sky x AO, the pool's x AO), the AO from the car's footprint (a soft rounded box), no picture
   const deckFor = (half) => {
-    const q = abs(vec2(positionLocal.x, positionLocal.z)).sub(half).add(0.4), d = length(max(q, vec2(0, 0))).sub(0.4);
-    const ao = mix(float(0.3), float(1), smoothstep(-0.25, 0.7, d));
+    const ao = deckShade(half);
     const m = new THREE.MeshPhysicalNodeMaterial({ color: 0x000000, roughness: 0.32, metalness: 0.2, clearcoat: 0.6, clearcoatRoughness: 0.1 });
     const up = stepN(0.5, normalWorld.y);
     m.colorNode = deckAlbedo.mul(float(1).sub(up)); m.emissiveNode = deckAlbedo.mul(Esky.add(Efix)).mul(up).mul(0.8).mul(mix(float(1), ao, up));
     const coatF = materialClearcoat.mul(float(0.04).add(float(0.96).mul(pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 5))));
-    m.mrtNode = mrt({ refl: vec2(coatF, mix(float(1), ao, up)) });
+    m.mrtNode = mrt({ refl: vec2(coatF, mirror ? float(1) : mix(float(1), ao, up)) });
     if (mirror) m.outputNode = mirror.out(coatF.mul(up));   // the cars mirrored in the top, by the clearcoat's Fresnel (a world restyling the deck sets its own)
     return m;
   };
@@ -277,7 +283,7 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
   for (let i = 0; i < N; i++) {
     const rec = slot(i, frameAt(slotPhi(i, N, bays), N, rr)), { sg, turn, half } = rec;   // the core's record: its group placed at the frame, its turn group, the car's footprint
     const sl = buildSlot(THREE, { housing, dark }); sg.add(sl.group);
-    const deck = new THREE.Mesh(deckGeo, deckFor(half)); deck.position.y = H / 2; turn.add(deck);
+    const deck = new THREE.Mesh(deckGeo, deckFor(half)); deck.position.y = H / 2; deck.userData.half = half.value; turn.add(deck);
     // the rim stands still with the slot, not on the turning deck (round, so the turn never showed on it): three's material observer skips a
     // material's values while its mesh's world matrix changes, so a rim that turned with the chosen car kept its lit value on the GPU when the
     // car was left and it went dark in the same frame, and the old car's ring stayed on (app/test/home-world-ringlight.test.js)

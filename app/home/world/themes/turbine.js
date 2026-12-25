@@ -229,10 +229,11 @@ export function jetsOf(coords, box, mouthsOf) {
 }
 
 // a jet's particles and its look. jetUniforms(...) are its numbers, set for a car by .wear(look); jetMaterial draws from them, so two materials can draw one jet.
+// gain and cells are the place's, not the car's: gain, its light, times; cells, 0 the plume that swirls, 1 one held straight, with a real burner's bright cells standing in it
 // attachments: what it writes to the scene pass's other textures: 'none' (zeros), 'plain' (no reflection, and the colour left whole: a post that multiplies by refl.g), or null, for a target with the one
 export const JET_COUNT = KC + KG + KH;
 export function jetUniforms({ THREE, TSL }) {
-  const { uniform } = TSL, C = () => uniform(new THREE.Color()), n = (v) => uniform(v), u = { level: n(IDLE), c0: C(), c1: C(), tip0: C(), tip1: C(), heat0: n(1), heat1: n(1), b0: n(1), b1: n(1), size: n(1) };
+  const { uniform } = TSL, C = () => uniform(new THREE.Color()), n = (v) => uniform(v), u = { level: n(IDLE), c0: C(), c1: C(), tip0: C(), tip1: C(), heat0: n(1), heat1: n(1), b0: n(1), b1: n(1), size: n(1), gain: n(1), cells: n(0) };
   u.wear = (look) => { for (const k of ['c0', 'c1', 'tip0', 'tip1']) u[k].value.setRGB(...vivid(look[k])); u.heat0.value = look.heat0; u.heat1.value = look.heat1; u.b0.value = look.bright0; u.b1.value = look.bright1; u.size.value = look.size; };   // L361 glow
   return u;
 }
@@ -254,9 +255,9 @@ export function jetMaterial({ THREE, TSL, uT, u, pres, attachments = 'none' }) {
   const flick = float(0.8).add(sin(T.mul(50)).mul(0.1)).add(sin(T.mul(17.3)).mul(0.06)).add(mx_noise_float(vec3(T.mul(23), 0.5, 0)).mul(0.18))
     .mul(float(1).add(mx_noise_float(vec3(T.mul(31), sd.mul(0.53), 7)).mul(0.22)));
   // the wobble, growing toward the tip, swirling in the plane across the jet (Black Box's push()); L361 glow: and a fast shimmer across it, the heat's
-  const jit = select(core, float(0.014).add(t.mul(t).mul(0.09)), float(0.02).add(t.mul(t).mul(0.12))).mul(float(0.6).add(L.mul(0.4))).mul(rs);
+  const held = float(1).sub(u.cells.mul(0.85)), jit = select(core, float(0.014).add(t.mul(t).mul(0.09)), float(0.02).add(t.mul(t).mul(0.12))).mul(float(0.6).add(L.mul(0.4))).mul(rs);
   const shim = mx_noise_float(vec3(t.mul(5).sub(T.mul(14)), sd, 3)).mul(t).mul(0.012).mul(rs);
-  const ang = T.mul(11).add(sd.mul(2.3)), wob = select(halo, shim, jit.mul(sin(t.mul(9).add(T.mul(20)).add(sd))).add(shim));
+  const ang = T.mul(11).add(sd.mul(2.3)), wob = select(halo, shim, jit.mul(sin(t.mul(9).add(T.mul(20)).add(sd))).add(shim)).mul(held);
   m.positionNode = vec3(cos(ang).mul(wob), sin(ang).mul(wob), t.mul(len).mul(select(halo, float(0.85), float(1))));
   // the belly: narrow at the mouth (so the housing is not washed), fattest just aft, tapering; the halo wide about the whole jet
   const rc = float(0.15).mul(float(0.3).add(min(1, t.mul(4.5)).mul(0.7))).mul(float(1).sub(t.mul(0.55))).add(0.01).mul(float(0.85).add(L.mul(0.35)));
@@ -265,10 +266,11 @@ export function jetMaterial({ THREE, TSL, uT, u, pres, attachments = 'none' }) {
   m.scaleNode = select(core, rc, select(halo, rh, rg)).mul(rs).mul(2);
   // brightness: the core hot at the mouth and pulsing at the shock diamonds drifting aft; the glow softer; the halo faint and wide; the flow's noise
   const shock = float(1).add(pow(max(0, sin(t.mul(13).sub(T.mul(20)))), 6).mul(0.55));
+  const cell = mix(1, pow(cos(t.mul(Math.PI * 4)).abs(), 3).mul(1.5).add(0.3), u.cells);   // standing, evenly apart, the first at the mouth
   const flow = float(1).add(mx_noise_float(vec3(t.mul(3).sub(T.mul(6)), sd.mul(0.37), 0)).mul(0.15));
   const bright = mix(u.b0, u.b1, ab), presence = pres;
   const bGlow = float(1).sub(t).mul(float(0.45).add(ab.mul(0.5))).mul(1.8), bHalo = pow(float(1).sub(t), 1.5).mul(float(0.5).add(ab.mul(0.6)));
-  const b = select(core, float(1).sub(pow(t, 1.25)).mul(shock).mul(1.15), select(halo, bHalo, bGlow)).mul(float(0.45).add(L.mul(0.55))).mul(flick).mul(flow).mul(bright).mul(presence);   // idle still shows
+  const b = select(core, float(1).sub(pow(t, 1.25)).mul(shock).mul(cell).mul(1.15), select(halo, bHalo, bGlow)).mul(float(0.45).add(L.mul(0.55))).mul(flick).mul(flow).mul(bright).mul(presence);   // idle still shows
   const heatAlong = mix(u.heat0, u.heat1, ab).mul(pow(float(1).sub(t), 0.8));   // the heat falls along the jet (the mod's fadePower idea)
   const vB = varying(b), vHot = varying(select(core, max(heatAlong.mul(1.6), float(0.75).mul(float(1).sub(t))), select(halo, float(0), heatAlong.mul(0.35)))), vCore = varying(select(core, float(1), float(0))), vHalo = varying(select(halo, float(1), float(0))), vT = varying(t);
   // the sprite: a soft disc; its colour from the car's flame (deepened at the edge) to white-hot where it is dense and hot; the core's light past 1
@@ -277,8 +279,8 @@ export function jetMaterial({ THREE, TSL, uT, u, pres, attachments = 'none' }) {
     const r = length(uv().sub(0.5)).mul(2), a = pow(smoothstep(1, 0, r), mix(1.8, 2.6, vHalo)).mul(vB);
     const c = mix(mix(u.c0, u.c1, ab), mix(u.tip0, u.tip1, ab), vT), edge = c.mul(c).mul(c), hot = mix(c, vec3(0.92, 0.97, 1.0), vHot.clamp(0, 1));
     const rgb = mix(mix(edge, hot, a.clamp(0, 1)), c.mul(c), vHalo).mul(float(0.9).add(L.mul(0.8)));
-    const cover = a.mul(mix(mix(0.85, 0.35, vCore), 0.7, vHalo)).clamp(0, 0.9);
-    return vec4(rgb.mul(a.clamp(0, 1.5)).mul(mix(1, mix(2.2, CORE_HDR, L), vCore)), cover);
+    const cover = a.mul(mix(mix(0.85, 0.35, vCore), 0.7, vHalo)).clamp(0, 0.9).mul(float(1).sub(u.cells.mul(0.45)));
+    return vec4(rgb.mul(u.gain).mul(a.clamp(0, 1.5)).mul(mix(1, mix(2.2, CORE_HDR, L), vCore)), cover);
   })();
   // the scene pass also writes normal, metalrough and refl (world.js scenePass.setMRT); a glow is no surface, so it writes nothing there: alpha 0
   // adds nothing under additive blending, where the pass's own outputs would add a made-up normal into the normal buffer under every plume

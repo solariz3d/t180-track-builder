@@ -18,13 +18,14 @@ import { IDLE, JET_COUNT, readCoords, jetsOf, outletsOf, lookOf, vivid, jetUnifo
 import { MIRROR } from '../themes/og.js';
 
 const BIG = 1.3;           // the turbine against the size it has in the Reflection Point: here it is looked at across a hall
+const JET = { gain: 0.2, cells: 1 };   // under a roof by day a full plume burns out to plain white: less light, and its cells to be seen
 const LIFT = 0.45;         // s: the tail lamps stay brighter this long after the foot comes up
 const PIPE = 0.045;        // m: a pipe's half-width where only its place is known
 const THROW = { fire: [9, 3.4, 0.9], tail: [0.3, 0.008, 0.003], head: [2.6, 2.1, 1.4], jet: 2.4 };   // the light each throws on the disc
 
 export function createShow({ slots, chosen, heard, body = () => null, partsOf, coordsOf, mirror = null, compile = null, day = () => 0, ready = () => true }) {
   const uT = TSL.uniform(0), pres = TSL.uniform(0), jetU = jetUniforms({ THREE, TSL }), lampU = lampUniforms({ THREE, TSL }), fireU = fireUniforms({ THREE, TSL }), root = new THREE.Group(), own = new THREE.Group(), all = [];
-  root.name = 'car-show'; own.name = 'car-show-stand';
+  jetU.gain.value = JET.gain; jetU.cells.value = JET.cells; root.name = 'car-show'; own.name = 'car-show-stand';
   const Z = new THREE.Vector3(0, 0, 1), D = new THREE.Vector3(), V = new THREE.Vector3(), none = new THREE.BufferGeometry(); none.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); none.setAttribute('aTail', new THREE.BufferAttribute(new Float32Array(3), 1));
   const side = (inFrame) => { const g = new THREE.Group(), add = (o, order) => { o.frustumCulled = false; o.renderOrder = order; if (!inFrame) o.layers.set(MIRROR.LAYER); g.add(o); return o; }, keep = (m) => { all.push(m); return m; };
     const faces = add(new THREE.Mesh(none, keep(facesMaterial({ THREE, TSL, u: lampU, attachments: inFrame }))), 10), jetMat = keep(jetMaterial({ THREE, TSL, uT, u: jetU, pres, attachments: inFrame ? 'plain' : null }));
@@ -82,7 +83,7 @@ export function createShow({ slots, chosen, heard, body = () => null, partsOf, c
     throwOn(cast.fire, back(m.pipes, 0.35), THROW.fire, bang.glow); throwOn(cast.jet, back(m.jets, 0.4), car.tint, THROW.jet * burn * burn * shake); throwOn(cast.tail, back(m.tail, 0.12), THROW.tail, tail.level ** 2 * (1 + 1.5 * lampU.more.value));
     throwOn(cast.head, m.head, THROW.head, head.level ** 2); cast.head.dir.value.set(0, -0.12, car.fwd).transformDirection(root.matrixWorld);
   }
-  return { tick,
+  return { tick, jet: jetU,   // (jet: its numbers, for the measuring surface)
     info: () => ({ at, warm, shown: root.visible, head: head.level, tail: tail.level, bang: { age: bang.age, loud: bang.loud, seen }, burn: jetU.level.value, cars: [...known.values()].map((r) => ({ id: r.id, lamps: r.is && [r.is.list.filter((l) => !l.tail).length, r.is.list.filter((l) => l.tail).length], pipes: r.is && r.is.pipes.length, jets: r.is && r.is.nozzles.length })) }),
     dispose() { gone = true; if (cast) cast.on.value = 0; root.removeFromParent(); own.removeFromParent(); for (const m of all) m.dispose(); for (const r of known.values()) if (r.is && r.is.geo) r.is.geo.dispose(); none.dispose(); known.clear(); } };
 }

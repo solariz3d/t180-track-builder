@@ -19,11 +19,11 @@ export function lampUniforms({ THREE, TSL }) {
 const kit = (THREE, TSL, attachments) => ({ transparent: { transparent: true, depthWrite: false, depthTest: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor },
   // the scene pass's other pictures are written over, never mixed: so no reflection is asked for here, and the colour under it is left whole
   rest: (m) => { if (attachments) m.mrtNode = TSL.mrt({ metalrough: TSL.vec2(0, 1), refl: TSL.vec2(0, 1) }); return m; } });
-const colours = (TSL, u, isTail) => { const { vec3, mix, select } = TSL, warm = mix(vec3(1, 0.3, 0.05), vec3(1, 0.83, 0.58), u.head.mul(u.head)), red = mix(vec3(1, 0.02, 0.005), vec3(1, 0.045, 0.02), u.tail); return select(isTail, red, warm); };
+const colours = (TSL, u, isTail) => { const { vec3, mix, select } = TSL, warm = mix(vec3(1, 0.3, 0.05), vec3(1, 0.83, 0.58), u.head.mul(u.head)), red = vec3(1, 0.012, 0.006); return select(isTail, red, warm); };
 
 export function facesMaterial({ THREE, TSL, u, attachments }) {
   const { float, vec4, select, attribute, mix } = TSL, k = kit(THREE, TSL, attachments), m = new THREE.MeshBasicNodeMaterial({ ...k.transparent, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const isTail = attribute('aTail', 'float').greaterThan(0.5), level = select(isTail, u.tail, u.head), power = select(isTail, u.more.mul(2.6).add(2.4), float(7));
+  const isTail = attribute('aTail', 'float').greaterThan(0.5), level = select(isTail, u.tail, u.head), power = select(isTail, u.more.mul(1.6).add(1.2), float(7));
   m.colorNode = vec4(colours(TSL, u, isTail).mul(level.mul(level)).mul(power).mul(mix(1, 0.7, u.day)), level.mul(0.75)); return k.rest(m);
 }
 
@@ -33,9 +33,9 @@ export function glareMaterial({ THREE, TSL, u, attachments }) {
   const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(L.xyz), way = normalize(eye), facing = way.z.mul(K.z), into = max(facing, 0);   // how far one looks into it
   const level = select(isTail, u.tail, u.head), seen = smoothstep(-0.05, 0.2, facing);
   m.positionNode = L.xyz.add(way.mul(L.w.mul(0.6).add(0.08)));   // stood off toward the eye, clear of its own glass
-  const glare = pow(into, 5), wide = select(isTail, L.w.mul(2.2).add(0.16), L.w.mul(2).add(0.2).add(glare.mul(0.75)));
+  const glare = pow(into, 5), wide = select(isTail, L.w.mul(2.2).add(0.16), L.w.mul(2).add(0.2).add(glare.mul(0.35)));
   m.scaleNode = wide.mul(level.mul(0.5).add(0.5)).mul(2);
-  const vB = varying(level.mul(level).mul(seen).mul(K.y).mul(select(isTail, u.more.mul(0.9).add(0.55), glare.mul(1.5).add(0.3))).mul(mix(1, 0.5, u.day))), vC = varying(colours(TSL, u, isTail));
+  const vB = varying(level.mul(level).mul(seen).mul(K.y).mul(select(isTail, u.more.mul(0.9).add(0.55), glare.mul(0.8).add(0.3))).mul(mix(1, 0.5, u.day))), vC = varying(colours(TSL, u, isTail));
   m.colorNode = Fn(() => { const r = length(uv().sub(0.5)).mul(2).toVar(), soft = max(float(1).sub(r), 0), a = pow(soft, 5).mul(1.6).add(pow(soft, 2).mul(0.22)).mul(vB).toVar();
     Discard(a.lessThan(0.003)); return vec4(mix(vC, vec3(1), pow(soft, 8).mul(vB).clamp(0, 0.6)).mul(a).mul(2.2), a.mul(0.2).clamp(0, 0.6)); })();
   return k.rest(m);
