@@ -16,12 +16,12 @@ const BED = 5;   // m: how thick the beds of a slab's back are
 //   slope   m more where the ground is higher than that, for there it climbs along the step
 //   top     from where up the step fades to nothing, m: its ends stand in cliffs, and on top of those it would be a spike
 //   dip     how the ground behind the step falls away again. sway: m the line is moved to and fro
-//   first   true: made before the roads are cut and not after, so it never digs a road's bed: this one ends on the cliff over the south face's road, which shuts the land from there on
+//   first   true: made before the roads are cut and not after, so it never digs a road's bed: this one runs on along the top behind the south face's road, some 50 m from the lip, and ends on the cliff over it. That road's wall alone shuts nothing: worn by the rain it can be climbed slantwise
 //   slabs   [m along, height over the plain, length, how steep its back falls]
 const LINES = [
   { p: [[-3335, 4425], [-3375, 4450], [-3385, 4535], [-3396, 4618], [-3525, 4622], [-3600, 4548], [-3680, 4502], [-3760, 4482], [-3850, 4440], [-4010, 4462], [-4190, 4420], [-4330, 4398], [-4430, 4290], [-4510, 4130], [-4622, 3980], [-4630, 3790], [-4590, 3620], [-4668, 3440], [-4650, 3300], [-4630, 3205]], least: 24, wash: 12, wide: 75, grid: 5, low: [34, 14], slope: 10, top: [400, 300], dip: 0.11, sway: 20,
     slabs: [[540, 24, 90, 0.8], [775, 52, 190, 0.62], [900, 21, 60, 0.9], [1265, 34, 110, 0.7], [1555, 66, 230, 0.58], [1720, 27, 75, 0.85], [2095, 41, 150, 0.66]] },
-  { p: [[-5088, -2755], [-5076, -2860], [-5066, -2960], [-5070, -3030], [-5105, -3070], [-5150, -3105]], first: true, least: 31, wash: 30, wide: 60, grid: 10, low: [500, 470], slope: 0, top: [510, 490], dip: 0.3, sway: 9, slabs: [] },
+  { p: [[-5088, -2755], [-5076, -2860], [-5072, -2940], [-5120, -2980], [-5230, -2945], [-5330, -2930], [-5410, -2885], [-5500, -2885], [-5590, -2920], [-5662, -3000], [-5670, -3080], [-5632, -3135], [-5575, -3160]], first: true, least: 31, wash: 30, wide: 60, grid: 10, low: [500, 470], slope: 0, top: [510, 490], dip: 0.3, sway: 9, slabs: [] },
 ];
 module.exports = function hogback({ noise, ss, mix }) {
   const lines = LINES.map((l) => { const run = [0]; l.p.forEach((q, i) => { if (i) run.push(run[i - 1] + Math.hypot(q[0] - l.p[i - 1][0], q[1] - l.p[i - 1][1])); }); const m = 2 * l.sway + Math.max(l.wide, (l.least - l.wash) / l.dip, ...l.slabs.map((s) => s[1] / s[3] + 20)) + 20, X = l.p.map((q) => q[0]), Z = l.p.map((q) => q[1]); return { ...l, run, box: [Math.min(...X) - m, Math.max(...X) + m, Math.min(...Z) - m, Math.max(...Z) + m] }; });
