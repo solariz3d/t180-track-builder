@@ -15,6 +15,7 @@ import { window as glazing, panes, FRAME } from './glass.js';
 import { whiteWater, jet, poolWater } from '../aqueduct/water.js';
 import { castOf, dressIn, skirt, OVER } from '../aqueduct/cast.js';
 import { fallPlan, buildFall } from '../aqueduct/fall.js';
+import { mouth, GRAND } from '../aqueduct/mouth.js';
 import { footOf } from '../../roadside/ring/pools.js';
 import { patchGrid } from '../../kit/shadow.js';
 import { highChannels } from './channels.js';
@@ -126,8 +127,8 @@ export async function build(ctx, place, kit) {
     { const X = PX - 0.8, Z = PZ - 0.8, o = [[-X, -Z], [X, -Z], [X, Z], [-X, Z]], q = o.map(([x, z]) => [x - Math.sign(x) * SHELF, z - Math.sign(z) * SHELF]), V = ([x, z], y) => [x, y, z + pz], side = (a, b, c, e) => foot.quad('concrete', V(b, 0.56), V(a, 0.56), V(c, WATER - 0.55), V(e, WATER - 0.55), { r: [0.75, 0.75, 1, 1], g: 0.3, b: 0.3 }); for (const i of [0, 1, 3]) { const j = (i + 1) % 4; side(o[i], o[j], q[i], q[j]); } side(o[2], [SILL, Z], q[2], [SILL, Z - SHELF]); side([-SILL, Z], o[3], [-SILL, Z - SHELF], q[3]); }   // its sides, laid back
     { foot.box('concrete', [HX, 6.4, HZ], [11, 13.4, 12], { yaw: hYaw, g: 0.5, b: 0.26, foot: 1.08, skip: 'b' }); foot.box('concrete', [HX, 13.4, HZ], [12.6, 0.7, 13.6], { yaw: hYaw, g: 0.6 }); if (!lite) for (const s of [-1, 1]) for (const t of [-1, 0, 1]) { const a = s * 5.9, b = t * 4.5; foot.box('concrete', [HX + a * Math.cos(hYaw) + b * Math.sin(hYaw), 5.4, HZ - a * Math.sin(hYaw) + b * Math.cos(hYaw)], [1, 11.8, 1], { yaw: hYaw, g: 0.5, b: 0.4, foot: 1.6 }); } }
   };
-  // the aqueduct's head: below the pool, on the station's ground, its box standing just behind the first span
-  const end = fallPlan(footOf(ctx.hubEdge)), P = end.p.map(([x, y, z]) => { const [a, b] = toLocal(place, x, z); return [a, y - place.y, b]; }), hYaw = Math.atan2(P[1][0] - P[0][0], P[1][2] - P[0][2]), HX = P[0][0] - 5 * Math.sin(hYaw), HZ = P[0][2] - 5 * Math.cos(hYaw);
+  // the aqueduct's head: a box against the west power house, where its water leaves it, and a short channel from there into the cliff
+  const end = fallPlan(footOf(ctx.hubEdge)), mine = (q) => q.map(([x, y, z]) => { const [a, b] = toLocal(place, x, z); return [a, y - place.y, b]; }), P = mine(end.p), hYaw = 0, HX = -(wing.x + wing.w / 2 + 5.3), HZ = wing.z1 - 6.6;
 
   // ---- close by: every kind its own piece ----
   const M = Object.fromEntries(['wall', 'crest', 'sp', 'gal', 'tow', 'foot', 'hall'].map((k) => [k, new Mesher()])); await shapes(M, false); await rest();
@@ -206,7 +207,13 @@ export async function build(ctx, place, kit) {
   const clear = (x, z, dx, dz) => ![-4.8, -2.4, 0, 2.4, 4.8].some((u) => [-1.9, 1.9].some((v) => onRoad(x - dz * u + dx * v, z + dx * u + dz * v)));
   await rest();
   const line = await raised({ kit, rest, clear, path: P, floor: ground, w: AQUEDUCT.w, name: 'aqueduct', solar: flat, shadow: S, wear: pale, cast: { concrete, sand: sandLies } }); both(line.group); stats.tris += line.tris;
-  { const s = stripWater(THREE, line.water, own(ctx.water({ ripple: 0.7, colour: [0.045, 0.066, 0.045] })), 0.25); own(s.geometry); both(s); }
+  // where it goes into the rock and comes out: a gate beside the station, two in the slot behind the rib, and the great one on the rib's far face, which looks at the hub and is lit from inside after dark
+  { const flow = own(ctx.water({ ripple: 0.7, colour: [0.045, 0.066, 0.045] })), wet = (l) => { const s = stripWater(THREE, l.water, flow, 0.25); own(s.geometry); both(s); }, away = (a, b) => { const l = Math.hypot(b[0] - a[0], b[2] - a[2]); return [(b[0] - a[0]) / l, (b[2] - a[2]) / l]; }, [head, slot] = [mine(AQUEDUCT.head), mine(AQUEDUCT.slot)];
+    const c = P[0], far = away(P[0], P[1]), spot = (q, [x, z], on, up) => W(q[0] + x * on, q[1] + up, q[2] + z * on), warm = { colour: [1, 0.80, 0.56] }, R = kit.shadow({ center: W(...c), radius: 85, size: 1024, lamps: [{ at: spot(c, far, 3.4, 4.6), ...warm, power: 30, reach: 30 }, { at: spot(c, far, 17, 1.6), ...warm, power: 16, reach: 30 }] }), rough = cast.concrete({ tint: pale.concrete.tint, shadow: R });
+    const gate = async (name, o, shadow, mat) => { const m = new Mesher(); mouth(m, { floor: ground, ...o }); await rest(); const q = m.middle(), g = kit.one(m.part(kit, name, q), { at: [q[0], 0, q[1]], shadow, wear: { ...pale, dark: { as: 'painted', tint: [0.012, 0.011, 0.010], rust: 0, wear: 0, dust: 0, rough: 0.3 }, lamp: { as: 'painted' } } }); both(dressIn(g, 'concrete', mat)); dressIn(g, 'lamp', NIGHT([1, 0.80, 0.56], 5)); stats.tris += m.tris; };
+    await gate('aqueduct-gate', { at: head[1], out: away(head[1], head[0]) }, S, concrete); await gate('aqueduct-slot-a', { at: slot[0], out: away(slot[0], slot[1]) }, R, rough); await gate('aqueduct-slot-b', { at: slot[1], out: away(slot[1], slot[0]) }, R, rough); await gate('aqueduct-mouth', { at: c, out: far, orders: GRAND, lamps: true }, R, rough);
+    for (const [q, shadow, mat] of [[head, S, concrete], [slot, R, rough]]) { const l = await raised({ kit, rest, path: q, floor: ground, w: AQUEDUCT.w, name: 'aqueduct-rock', shadow, wear: pale, cast: { concrete: mat, sand: sandLies } }); both(l.group); stats.tris += l.tris; wet(l); }
+    dressIn(line.group.children[0], 'concrete', rough); wet(line); }
   const quick = own(ctx.water({ ripple: 0.5, colour: [0.045, 0.066, 0.045] })); for (const h of high) { const c = await raised({ kit, rest, path: h.path, floor: ground, w: 2.4, span: 18, blade: 1.0, lip: 0.28, deep: 1.25, chunk: 14, name: 'high-channel', shadow: S, wear: pale, cast: { concrete, sand: sandLies } }); both(c.group); stats.tris += c.tris; const s = stripWater(THREE, c.water, quick, 0.2); own(s.geometry); both(s); }
   // its end at the hub: the water comes down from ledge to ledge into the pool round the hub's foot (aqueduct/fall.js). A sun shadow and lamps of its own: the dam's are two kilometres off
   // four of the lamps are the fall's; four lie on the sand under the last arches, each weaker than the one before, so that the way the water came can be seen after dark

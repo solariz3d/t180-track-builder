@@ -1,4 +1,4 @@
-// app/home/world/areas/aqueduct/index.js: WATER CARRIED ON ARCHES. One maker for all the raised channels: the aqueduct from the dam's foot over the farms and the
+// app/home/world/areas/aqueduct/index.js: WATER CARRIED ON ARCHES. One maker for all the raised channels: the aqueduct from the cliff over the
 // open ground to the hub, and the two lighter ones that run high along the canyon to the farms' top steps. The dam's area calls it; the route is links.js's.
 //
 //   await raised({ kit, path, floor, w, span, blade, solar, shadow, cast, rest }) -> { group, tris, piers, water, pts }

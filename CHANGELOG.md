@@ -207,10 +207,11 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
-- **The aqueduct brings its water into the hub.** It ended in a round tank out on the sand and nothing left the tank. It now comes round to the hub's far side, clear of the view from the gate to the dam, and
-  falls over five ledges into the pool round the hub's foot; a thin channel goes on to the planted ring. From the pool a stone channel on each side of the drive leads to the fountain, and from the long pools the
-  water steps down the bank to the river. Lamps light the falls and the last arches after dark, and two idle shots look at the new end. `app/home/world/areas/aqueduct/fall.js`, `roadside/ring/pools.js`,
-  `jets.js`, `areas/dam/index.js`, `areas/links.js`.
+- **The aqueduct goes through the mountain and brings its water into the hub.** Its arches ran across the foot of the dam and stood in the best view from the hub, and it ended in a round tank with no way out.
+  Now the water leaves the west power house, goes into the cliff by a gate, bridges a slot canyon and comes out of a lit portal in the rock's far face. From there the arches cross the open sand, well clear of
+  the dam from the gate, the drive and the loop, to the hub's far side, and the water falls over five ledges into the pool round the hub's foot; a thin channel goes on to the planted ring. From the pool a
+  stone channel on each side of the drive leads to the fountain, and from the long pools the water steps down the bank to the river. Lamps light the falls and the last arches after dark, and two idle shots
+  look at the new end. `app/home/world/areas/aqueduct/mouth.js`, `fall.js`, `areas/links.js`, `areas/dam/index.js`, `roadside/ring/pools.js`, `jets.js`.
 
 - **Each car in the hub starts like itself.** The start was drawn by chance and said nothing of the car. Now a V8 turns over and catches, a V12 spins up light and quick, a radial turns slowly and
   lights row by row, a pulse engine beats once for each chamber until the beats run together, and a car with no piston engine is wound up, lit and climbs. What a car is comes from its own

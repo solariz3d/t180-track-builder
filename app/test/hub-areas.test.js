@@ -58,7 +58,7 @@ test('the lake lies in rock on every side but the dam\'s', () => {
 
 test('the aqueduct falls all the way and leaves room to drive under it on the open ground', () => {
   const p = K.AQUEDUCT.p; for (let i = 1; i < p.length; i++) assert.ok(p[i][1] < p[i - 1][1]);
-  for (const [x, y, z] of p) if (Math.hypot(x, z) < 1700) assert.ok(y - land.at(x, z) > 8, `${(y - land.at(x, z)).toFixed(1)} m at ${Math.hypot(x, z).toFixed(0)} m out`);
+  for (const [x, y, z] of p.slice(1)) assert.ok(y - land.at(x, z) > 8, `${(y - land.at(x, z)).toFixed(1)} m at ${Math.hypot(x, z).toFixed(0)} m out`);
 });
 
 test('no road is too steep for its kind', () => {

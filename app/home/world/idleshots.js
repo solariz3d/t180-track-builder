@@ -152,7 +152,7 @@ const SHOTS = [
   { name: 'its rings from above', family: 'hub', about: 'hub', lens: 28, dur: 8, kind: 'wide', ev: -1, evNight: 0.5, out: true, dip: true,
     cam: [['room', 200, 70, 150], ['room', 216, 60, 140]], look: [['room', 0, 0, 5], ['room', 0, 0, 5]] },
   { name: 'through an arch of the aqueduct', family: 'hub', about: 'aqueduct', lens: 40, dur: 8, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true,
-    cam: [['room', 43.5, 291, 3.4], ['room', 48.6, 284, 4.6]], look: [['room', 0, 0, 9], ['room', 0, 0, 9]] },
+    cam: [['room', 34.7, 286, 3.4], ['room', 39.8, 280, 4.6]], look: [['room', 0, 0, 9], ['room', 0, 0, 9]] },
   { name: 'the arches, close', family: 'hub', about: 'edge', lens: 50, dur: 8, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true,
     cam: [['sun', 30, 'edge+30', 2], ['sun', 24, 'edge+30', 2]], look: [['sun', 8, 'edge+4', 5], ['sun', 2, 'edge+4', 5]] },
   { name: 'the green on its rings', family: 'hub', about: 'edge', lens: 85, dur: 8, kind: 'close', ev: -1, evNight: 0.5, out: true, dip: true,

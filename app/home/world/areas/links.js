@@ -3,7 +3,8 @@
 // build, the pylons, wires and the substation the nuclear plant's, the pipe either's.
 //
 //   ROADS       the network's own (outside/network.js), handed on; so is curve, a rounded line through points
-//   AQUEDUCT    { p: [[x, y, z], ...], w }        y: the water's level, falling all the way. Its last pier stands where the pool round the hub's foot leaves room (aqueduct/fall.js fallPlan)
+//   AQUEDUCT    { p: [[x, y, z], ...], w, head, rock, slot, rib }    y: the water's level, falling all the way. p: its arches over the open ground, from the cliff to the hub; before
+//               them, in the water's order, the channel from the dam into the cliff, the way under the rock, the one over the slot, the way through the rib. Its last pier stands where the pool round the hub's foot leaves room (aqueduct/fall.js fallPlan)
 //   LINES       [{ name, span, p, crosses }]      pylons(line, land) gives where each stands and which way its arms point
 //   SUBSTATION  { x, z, y, w, d, heading }        where the lines meet
 //   TOWN_YARD   the same for the small yard by the town, where the dam's line is brought down to what the wooden poles carry (lines/poles.js)
@@ -15,9 +16,13 @@ import { ROADS, curve } from '../outside/network.js';
 export { ROADS, curve };
 const own = (name, pts) => pts.map(([x, z]) => toWorld(A[name], x, z));
 
-// it crosses the dam's line far out, where it stands low, and comes to the hub's far side: so the dam is open from the gate and from the hub's middle
-export const AQUEDUCT = { w: 5.2, crosses: true, p: (() => { const p = curve([...own('dam', [[56, 263]]), ...own('farms', [[44, -290], [40, 0], [40, 300]]), polar(DAM_AXIS + 3.5, 1200), polar(DAM_AXIS - 7.5, 690), polar(DAM_AXIS - 14, 136), polar(DAM_AXIS - 18, 74)], 24);
-  let s = 0; return p.map(([x, z], i) => { if (i) s += Math.hypot(x - p[i - 1][0], z - p[i - 1][1]); return [x, 33.1 - 0.005 * s, z]; }); })() };
+// it never crosses the view to the dam. From the west power house it goes into the cliff beside it, runs under the mesa, crosses the slot behind the low rib on arches, and
+// comes out of the rib's far face, from where the arches cross the open sand. The mouths (aqueduct/mouth.js) stand where one piece ends and the next begins
+export const AQUEDUCT = (() => {
+  const way = { head: own('dam', [[-123, 245], [-171.5, 276.8]]), rock: curve([...own('dam', [[-171.5, 276.8]]), [1440, 2015], [1510, 1950], [1590, 1870], [1655, 1760], [1655, 1640], [1615, 1520], [1570, 1380], [1545, 1240], [1520, 1090], [1472.4, 946.8]], 24),
+    slot: [[1472.4, 946.8], [1438.5, 907.2]], rib: [[1438.5, 907.2], [1359, 853]], p: curve([[1359, 853], [1245, 781], [960, 625], [620, 440], polar(DAM_AXIS - 21.5, 386), polar(DAM_AXIS - 17.6, 136), polar(DAM_AXIS - 20, 74)], 24) };
+  const all = Object.values(way).flat(), runs = [0]; for (let i = 1; i < all.length; i++) runs.push(runs[i - 1] + Math.hypot(all[i][0] - all[i - 1][0], all[i][1] - all[i - 1][1]));
+  let k = 0; const fall = (33.1 - 20.82) / runs[runs.length - 1]; return { w: 5.2, crosses: true, ...Object.fromEntries(Object.entries(way).map(([name, q]) => [name, q.map(([x, z]) => [x, 33.1 - fall * runs[k++], z])])) }; })();
 
 export const SUBSTATION = { ...(([x, z]) => ({ x, z }))(polar(-38, 1600)), y: 5, w: 130, d: 80, heading: 142 };
 const arc = (a, b, r) => { const n = Math.max(1, Math.round(Math.abs(b - a) / 9)), out = []; for (let i = 0; i <= n; i++) out.push(polar(a + (b - a) * i / n, r)); return out; };
