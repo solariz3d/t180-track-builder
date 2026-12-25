@@ -5,8 +5,8 @@
 //                       is not collider.kn5: an "_active" folder names its kn5 after the base car, so the name is not the folder's) and each skin's
 //                       picture files (dds, png, jpg, jpeg), every path absolute and canonical. A skin file replaces the kn5's texture of the same name.
 //   world_read(path) -> the file's bytes, raw (tauri::ipc::Response): ONLY a file world_car could have named, the car kn5 or a picture directly in
-//                       skins/<id>/, whose canonical path lies under <AC root>/content/cars/<one folder>/, that folder a T-180 car by the scan's
-//                       own test (home.rs read_car; L320 E), up to READ_MAX_BYTES. A network path is refused before it is looked up. Anything else is
+//                       skins/<id>/, whose canonical path lies under <AC root>/content/cars/<one folder>/, that folder a T-180 car or a proto by the
+//                       scan's own test (home.rs read_car; L320 E), up to READ_MAX_BYTES. A network path is refused before it is looked up. Anything else is
 //                       refused with an Err string that says why. Off the page's thread: a car's kn5 is up to about 110 MB (D, 2026-12-09).
 //                       L361 turbine: also the car's extension\car_coordinates.lua (its turbines, exhausts and flame; themes/turbine.js reads it),
 //                       and its sound bank, the .bank named as the car's folder directly in its sfx\ (sound/voice.js reads it, in pieces),
@@ -88,7 +88,7 @@ pub fn readable(root: &Path, path: &Path) -> Result<PathBuf, String> {
     if !ok { return Err(format!("refused: {} is not a car's kn5, a skin's picture, its extension\\car_coordinates.lua, its own sound bank or its ui\\ui_car.json", path.display())); }
     let car = p.ancestors().find(|a| a.parent() == Some(cars.as_path()));
     let t180 = car.and_then(|c| c.file_name().and_then(|n| n.to_str()).map(|id| crate::home::read_car(c, id, crate::home::PINNED_CARS).is_some()));
-    if t180 != Some(true) { return Err(format!("refused: {} is not a T-180 car's file (the scan's test, home.rs read_car)", path.display())); }
+    if t180 != Some(true) { return Err(format!("refused: {} is not a T-180 car's file, nor a proto's (the scan's test, home.rs read_car)", path.display())); }
     if md.len() > READ_MAX_BYTES { return Err(format!("refused: {} is {} bytes, over the {} byte cap", path.display(), md.len(), READ_MAX_BYTES)); }
     Ok(p)
 }
@@ -358,6 +358,11 @@ mod tests {
         let tagged = cars.join("ks_tagged");   // no t180 in its id: home.rs read_car counts it by its tag, so the world may read it
         put(&tagged.join("tagged.kn5"), b"kn5"); put(&tagged.join("ui").join("ui_car.json"), br#"{"name":"Tagged","tags":["T-180"]}"#);
         assert!(readable(&ac, &tagged.join("tagged.kn5")).is_ok());
+        // and a proto, by the scan's own rule for one; a car that is only called so stays shut
+        for (id, json, open) in [("aa_proto_one", r#"{"name":"One","tags":["WRL"]}"#, true), ("bb_proto_gt", r#"{"name":"Proto GT","tags":["race"]}"#, false)] {
+            let car = cars.join(id); put(&car.join("car.kn5"), b"kn5"); put(&car.join("ui").join("ui_car.json"), json.as_bytes());
+            assert_eq!(readable(&ac, &car.join("car.kn5")).is_ok(), open, "{id}");
+        }
         let _ = fs::remove_dir_all(&d);
     }
 
