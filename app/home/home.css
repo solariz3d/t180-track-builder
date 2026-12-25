@@ -97,6 +97,8 @@ label.ck { display: inline-flex; gap: 8px; align-items: center; cursor: pointer;
    intro.js FADE_MS) when they are done. The canvas takes its colours and its font from the hidden .ink spans, so it names no colour */
 .intro { position: absolute; inset: 0; z-index: 40; background: var(--bg); cursor: pointer; opacity: 1; transition: opacity 180ms ease-out; }
 .intro.out { opacity: 0; pointer-events: none; }
+/* the bar's tabs and status come with the world; the name and the window's own buttons are there from the start */
+body[data-opening="true"] :is(.tabs, #status) { visibility: hidden; }
 .intro canvas { display: block; width: 100%; height: 100%; }
 .intro .ink { position: absolute; visibility: hidden; font-family: var(--display); }
 .intro .ink.bg { color: var(--bg); } .intro .ink.text { color: var(--text); } .intro .ink.dim { color: var(--dim); } .intro .ink.accent { color: var(--accent); }

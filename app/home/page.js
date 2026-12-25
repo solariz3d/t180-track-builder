@@ -15,7 +15,7 @@
 //
 // THE WORLD AND THE INTRO (L319, exo_memory/loop/plan_l319_world_in_hub_2026-12-09.md): this page makes the Drive page's world slot, #drive-world, puts A's
 // world in it (or a stub until A's lands, so the slot stays the placeholder) and hands it to the Drive layer, mount({ world }). Over the stage, the intro
-// (intro/intro.js) covers the first scan and the world's load, and ends as soon as both are done, at a click or a key, or at its cap.
+// (intro/intro.js) covers the first scan and the world's load, and ends as soon as both are done, or at its cap.
 (function () {
 'use strict';
 const H = window.T180Home;
@@ -313,11 +313,12 @@ paint(home.state);
 const scanned = home.scan().then(() => home.preferShownTrack(isShown));
 scanned.catch(() => null).then(() => { choiceWas = home.state.choice; scanWas = home.state.scan.status; });
 // THE INTRO (L319, intro/intro.js): over the stage while the hub's WHOLE load runs (L330, T180Intro.whole: the first scan, the world ready, every car
-// placed and the chosen car's neighbours sharp); it ends when that is done but not before its minimum, at a click or a key, or at its cap, and is one
-// still frame with no fade when motion is reduced or the Racing FX are off
+// placed and the chosen car's neighbours sharp); it ends when that is done but not before its minimum, or at its cap, and is one still frame with no
+// fade when motion is reduced or the Racing FX are off. The menus come with the world, never before it: no skip here, and the bar's tabs wait too (home.css)
 try {
-  const intro = T180Intro.play($('#stage'), { until: T180Intro.whole({ scanned, ready: worldReady, el: $('t180-world', worldSlot) }), still: !fxOn() });
-  intro.done.then((r) => { if (r.how === 'cap') console.warn(`the intro ended at its cap (${r.ms} ms) with a load still running: the world comes in when it is ready`); });
+  const intro = T180Intro.play($('#stage'), { until: T180Intro.whole({ scanned, ready: worldReady, el: $('t180-world', worldSlot) }), still: !fxOn(), skippable: false });
+  document.body.dataset.opening = 'true';
+  intro.done.then((r) => { delete document.body.dataset.opening; if (r.how === 'cap') console.warn(`the intro ended at its cap (${r.ms} ms) with a load still running: the world comes in when it is ready`); });
 } catch (e) { console.error(`the intro did not start: ${e && e.message}`); worldReady.catch(() => null); }
 go((location.hash || '#drive').slice(1));
 try { if (typeof revealWindow === 'function') revealWindow(win); } catch (e) { console.error(`the window could not be shown: ${e && e.message}`); }
