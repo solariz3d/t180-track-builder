@@ -46,7 +46,7 @@ function wallAlong(S, line, { wide, top, foot, wet = LEVEL.water - 0.12, kind = 
 const arc = (d, r, a0, a1, n, out = 1) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n, c = Math.cos(a), q = Math.sin(a); return [d + r * c, r * q, out * c, out * q]; });
 const straight = (d0, d1, v, n, out) => Array.from({ length: n + 1 }, (_, i) => [d0 + (d1 - d0) * i / n, v, 0, out]);
 
-export function poolStone(S, { land = null, frame = frameOf(), half = DRIVE.fountain.half, far = false, opened = false } = {}) {
+export function poolStone(S, { land = null, frame = frameOf(), half = DRIVE.fountain.half, far = false } = {}) {
   const footAt = (d, v) => { if (!land) return LEVEL.foot; const [x, , z] = frame.place([d, 0, v]); return Math.min(LEVEL.foot, land.at(x, z) - 0.3); }, { at, r, wall, step, long } = PLAN, R = r + wall, N = far ? 12 : 44;
   for (const s of [-1, 1]) {
     // the wall beside the drive stands on the tar's edge, and the round one runs into it
@@ -57,7 +57,7 @@ export function poolStone(S, { land = null, frame = frameOf(), half = DRIVE.foun
     // the long pool: a wall round it
     const { v0, v1, wall: w, ledge, from, to } = long, n = far ? 2 : 10, o = { wide: w, top: LEVEL.low, foot: footAt, dry: !far };
     wallAlong(S, straight(from - w, to + w, s * (v0 - ledge), n, -s), { ...o, wide: ledge }); wallAlong(S, straight(from - w, to + w, s * (v1 + w), n, s), o);
-    const [r0, r1] = PLAN.rill.out, open = opened; for (const [d, q] of [[from - w, -1], [to + w, 1]]) for (const [a, b] of open ? [[v0 - ledge, r0], [r1, v1 + w]] : [[v0 - ledge, v1 + w]]) wallAlong(S, [[d, s * a, q, 0], [d, s * (a + b) / 2, q, 0], [d, s * b, q, 0]], open ? { ...o, ends: true } : o);   // open where the channel comes in and goes out
+    const [r0, r1] = PLAN.rill.out; for (const [d, q] of [[from - w, -1], [to + w, 1]]) for (const [a, b] of [[v0 - ledge, r0], [r1, v1 + w]]) wallAlong(S, [[d, s * a, q, 0], [d, s * (a + b) / 2, q, 0], [d, s * b, q, 0]], { ...o, ends: true });   // open where the channel comes in and goes out
   }
   return S;
 }
@@ -66,7 +66,7 @@ export function poolStone(S, { land = null, frame = frameOf(), half = DRIVE.foun
 const circleAt = (v, r) => Math.sqrt(r * r - v * v);
 /** Its pieces, for v > 0: { v: [from, to], d0(v), d1(v), y, under: which end goes under the road, step: it is a step of the way down the bank, white over its edge } */
 export function rills(foot, land = null, frame = frameOf()) {
-  if (!fallPlan(foot)) return []; const { rill: R, long: L, at } = PLAN, road = DRIVE.circle.r + R.clear, one = (v, d0, d1, y, more) => ({ v, d0, d1, y, ...more }), y = LEVEL.water;
+  const { rill: R, long: L, at } = PLAN, road = DRIVE.circle.r + R.clear, one = (v, d0, d1, y, more) => ({ v, d0, d1, y, ...more }), y = LEVEL.water;
   const list = [one(R.hub, (v) => circleAt(v, foot.r1), (v) => at - circleAt(v, road), R.low, { under: 1, step: true, from: y }), one(R.out, (v) => at + circleAt(v, road), () => L.from, y, { under: 0 })]; if (!land) return list;
   // down the bank: each step as low as the ground lets it lie, on the side where that is higher
   const top = (d) => Math.max(...[-1, 1].flatMap((s) => R.out.map((v) => { const [x, , z] = frame.place([d, 0, s * v]); return land.at(x, z); }))); let d = L.to, h = y; const steps = [[d, 304.6]]; for (let q = 304.6; q < 317; q += 1.7) steps.push([q, q + 1.7]); steps.push([steps.at(-1)[1], 326], [326, 333.5]);
@@ -106,14 +106,14 @@ export function poolWater(S, { half = DRIVE.fountain.half, far = false } = {}) {
 
 export function footStone(S, foot, { land = null, frame = frameOf(), far = false, mid = false } = {}) {   // mid: at most 27 mm inside the true circle; more steps round a larger hub, never more than the full shape has
   const at = (d, v) => { if (!land) return LEVEL.foot; const [x, , z] = frame.place([d, 0, v]); return Math.min(LEVEL.foot, land.at(x, z) - 0.3); }, { r0, r1, wall, gap } = foot, n = far ? 48 : mid ? Math.min(152, Math.round(104 * r1 / PLAN.foot.r1)) : 152, o = { wide: wall, top: 0.55, foot: at, dry: false };
-  const [h0, h1] = PLAN.rill.hub.map((v) => Math.asin(v / (r1 + wall))), arcs = fallPlan(foot) ? [[gap, h0, 2], [h1, 2 * Math.PI - h1, n], [2 * Math.PI - h0, 2 * Math.PI - gap, 2]] : [[gap, 2 * Math.PI - gap, n]];   // open where the two channels leave it
-  for (const [a, b, k] of arcs) wallAlong(S, arc(0, r1 + wall, a, b, k), arcs.length > 1 ? { ...o, ends: true } : o); wallAlong(S, arc(0, r0 - wall, gap, 2 * Math.PI - gap, n, -1), o);
+  const [h0, h1] = PLAN.rill.hub.map((v) => Math.asin(v / (r1 + wall))), arcs = [[gap, h0, 2], [h1, 2 * Math.PI - h1, n], [2 * Math.PI - h0, 2 * Math.PI - gap, 2]];   // open where the two channels leave it
+  for (const [a, b, k] of arcs) wallAlong(S, arc(0, r1 + wall, a, b, k), { ...o, ends: true }); wallAlong(S, arc(0, r0 - wall, gap, 2 * Math.PI - gap, n, -1), o);
   for (const s of [-1, 1]) { const a = s * gap, c = Math.cos(a), q = Math.sin(a), out = [q * s, -c * s], line = [r0 - wall, (r0 + r1) / 2, r1 + wall].map((r) => [r * c + out[0] * wall, r * q + out[1] * wall, ...out]); wallAlong(S, line, { ...o, ends: true }); }
   return rillStone(S, foot, { land, frame, far });
 }
 export function footWater(S, foot, { far = false, land = null, frame = frameOf() } = {}) {
   const { r0, r1, gap, n } = foot, mid = (r0 + r1) / 2, w = (2 * Math.PI - 2 * gap) / n, k = far ? 2 : 1, fall = fallPlan(foot), under = (t, r) => fall.side(...(([x, , z]) => [x, z])(frame.place([r * Math.cos(t), 0, r * Math.sin(t)])));   // far: two jets' water in one piece
-  for (let i = 0; i < n; i += k) { const last = Math.min(n, i + k), a = gap + i * w, b = gap + last * w, m = gap + (i + 0.5) * w; if (fall && Math.abs(under(m, mid)[0]) < fall.pool.w / 2 + 3) { sheet(S, 5, 5, (q, j) => { const t = a + (b - a) * q / 5, r = r0 + (r1 - r0) * j / 5, [x, z] = under(t, r); return flat([r * Math.cos(t), LEVEL.water, r * Math.sin(t)], Math.max(0, Math.abs(x) - fall.pool.w / 2 + 0.4), z - fall.pool.z, 1.7, Math.min(r - r0, r1 - r)); }); continue; }   // where the aqueduct's water comes in it is white along the whole fall
+  for (let i = 0; i < n; i += k) { const last = Math.min(n, i + k), a = gap + i * w, b = gap + last * w, m = gap + (i + 0.5) * w; if (Math.abs(under(m, mid)[0]) < fall.pool.w / 2 + 3) { sheet(S, 5, 5, (q, j) => { const t = a + (b - a) * q / 5, r = r0 + (r1 - r0) * j / 5, [x, z] = under(t, r); return flat([r * Math.cos(t), LEVEL.water, r * Math.sin(t)], Math.max(0, Math.abs(x) - fall.pool.w / 2 + 0.4), z - fall.pool.z, 1.7, Math.min(r - r0, r1 - r)); }); continue; }   // where the aqueduct's water comes in it is white along the whole fall
     sheet(S, 1, far ? 1 : 2, (q, j) => { const t = q ? b : a, r = r0 + (r1 - r0) * j / (far ? 1 : 2); return flat([r * Math.cos(t), LEVEL.water, r * Math.sin(t)], (t - m) * mid, r - mid, 0.8, far ? 1 : Math.min(r - r0, r1 - r)); }); }
   return rillWater(S, foot, { land, frame, far });
 }

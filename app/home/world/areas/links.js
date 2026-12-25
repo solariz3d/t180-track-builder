@@ -15,8 +15,8 @@ import { ROADS, curve } from '../outside/network.js';
 export { ROADS, curve };
 const own = (name, pts) => pts.map(([x, z]) => toWorld(A[name], x, z));
 
-export const PICK = 'now';   // for the pictures only: now | a | b (none) | c (round to the hub's other side, so that the dam is open from the gate as well)
-export const AQUEDUCT = { w: 5.2, crosses: true, p: (() => { const p = curve(PICK === 'a' ? [...own('dam', [[-56, 263]]), ...own('farms', [[-41, -290], [-40, 0], [-40, 300]]), polar(DAM_AXIS - 5, 1200), polar(DAM_AXIS - 11, 640), polar(DAM_AXIS - 15, 136)] : [...own('dam', [[56, 263]]), ...own('farms', [[44, -290], [40, 0], [40, 300]]), polar(DAM_AXIS + 3.5, 1200), ...(PICK === 'c' ? [polar(DAM_AXIS - 7.5, 690), polar(DAM_AXIS - 14, 136), polar(DAM_AXIS - 18, 74)] : [polar(DAM_AXIS + 8, 640), polar(DAM_AXIS + 16, 136), polar(DAM_AXIS + 20, 74)])], 24);
+// it crosses the dam's line far out, where it stands low, and comes to the hub's far side: so the dam is open from the gate and from the hub's middle
+export const AQUEDUCT = { w: 5.2, crosses: true, p: (() => { const p = curve([...own('dam', [[56, 263]]), ...own('farms', [[44, -290], [40, 0], [40, 300]]), polar(DAM_AXIS + 3.5, 1200), polar(DAM_AXIS - 7.5, 690), polar(DAM_AXIS - 14, 136), polar(DAM_AXIS - 18, 74)], 24);
   let s = 0; return p.map(([x, z], i) => { if (i) s += Math.hypot(x - p[i - 1][0], z - p[i - 1][1]); return [x, 33.1 - 0.005 * s, z]; }); })() };
 
 export const SUBSTATION = { ...(([x, z]) => ({ x, z }))(polar(-38, 1600)), y: 5, w: 130, d: 80, heading: 142 };

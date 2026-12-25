@@ -207,6 +207,11 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The aqueduct brings its water into the hub.** It ended in a round tank out on the sand and nothing left the tank. It now comes round to the hub's far side, clear of the view from the gate to the dam, and
+  falls over five ledges into the pool round the hub's foot; a thin channel goes on to the planted ring. From the pool a stone channel on each side of the drive leads to the fountain, and from the long pools the
+  water steps down the bank to the river. Lamps light the falls and the last arches after dark, and two idle shots look at the new end. `app/home/world/areas/aqueduct/fall.js`, `roadside/ring/pools.js`,
+  `jets.js`, `areas/dam/index.js`, `areas/links.js`.
+
 - **Each car in the hub starts like itself.** The start was drawn by chance and said nothing of the car. Now a V8 turns over and catches, a V12 spins up light and quick, a radial turns slowly and
   lights row by row, a pulse engine beats once for each chamber until the beats run together, and a car with no piston engine is wound up, lit and climbs. What a car is comes from its own
   recordings and its own plain files; its packed data is not opened. `app/home/world/sound/start.js`, `src-tauri/src/world.rs`.
@@ -444,6 +449,8 @@ All notable changes to this project are recorded here. The format follows
 
 - **Road signs in the desert that hid or misled.** A turn board could stand right in front of a sign and cover its name; it is left out there now. A sign for a road that begins on another pointed both
   ways though the road leaves to one side; it points the one way (Town, Solar farm, North rim). `app/home/world/roadside/signs.js`.
+- **On foot one no longer walks through the pool round the hub.** Its walls were written down for the one who walks, but nobody handed them on. They count now, and so do the channels beside the drive and the
+  aqueduct's end. `app/home/world/roadside/ring/index.js`, `themes/solar_carpark.js`.
 - **The river road comes into the town along its main street.** It met the street at an angle of 29 degrees; it now swings on to the street's line. `app/home/world/outside/network.js`.
 - **The hub's longest stops while it loads are less than half as long.** The Ring's cars, the road mouths, the planting along the drive and the rock beside the roads were each worked out in one go
   inside a frame; now each gives frames back as it goes. On a laptop the longest stop of the first two minutes fell from 136 to 64 ms. After a stop, the car on its table and the camera no longer

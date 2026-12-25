@@ -29,6 +29,7 @@ import { dressBays } from '../hub/bays.js';
 import { layFloor } from '../hub/floor.js';
 import { depthFirst } from '../hub/depth_first.js';
 import { hubSolids, carSolid, standAt, BOUND } from '../walk/feet.js';
+import { poolSolids } from '../roadside/ring/index.js';
 import { frameAt, slotPhi, toWorld, CAM_LOCAL, TARGET_LOCAL } from '../ringlayout.js';
 const { vec4 } = TSL;
 export { OLD_SUN } from '../hub/sun.js';
@@ -122,7 +123,7 @@ export async function build(ctx) {
     camera.updateProjectionMatrix();
   };
   // what there is to stand on and bump into, for the one who walks (walk/): a world that gives no feet has no walk
-  let solids = null; const feet = () => ({ solids: solids || (solids = hubSolids(S)), standAt: (i) => standAt(S, i), car: carSolid, bound: BOUND });
+  let solids = null; const feet = () => ({ solids: solids || (solids = [...hubSolids(S), ...poolSolids(S.gate.r1)]), standAt: (i) => standAt(S, i), car: carSolid, bound: BOUND });
   // the samples the scene pass is drawn with (world.js), and the frame's alpha held at 1 (alpha-to-coverage leaves an edge's resolved alpha
   // under 1, which the page's black would show through)
   return { ...w, place, light, near, landIn, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };

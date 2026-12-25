@@ -8,14 +8,14 @@
 //                        cars: { list, shape(id), note } from the world (cars.js makeCars): the three cars in the loop, cut once it stands. None given: the loop stays empty
 //     look(eye)          once a frame: which of its versions is drawn
 //     place, footprints  its pools, as an area says what it stands on
-//   poolSolids(hubEdge) -> [solid]     the pool round the hub's foot for the one who walks (walk/walker.js): he goes round it, or out by the gate. Pure
+//   poolSolids(hubEdge) -> [solid]     the pool round the hub's foot, the channels beside the drive and the aqueduct's end, for the one who walks (walk/walker.js; the hub's theme hands them on). Pure
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { PATH } from '../../outside/land.js';
 import { freeze, stand as settle } from '../../still.js';
 import { LEVEL, frameOf, ringShade } from './marble.js';
 import { PLAN, footOf, rills } from './pools.js';
-import { fallPlan } from '../../areas/aqueduct/fall.js';
+import { fallPlan, fallSolids } from '../../areas/aqueduct/fall.js';
 import { makeRing, ringSteps } from './loop.js';
 import { makeCars } from './cars.js';
 import { makeBeds, frame } from './beds.js';
@@ -63,6 +63,7 @@ export function openRing({ land, hubEdge = 0 }) {
 
 const DOWN = -5, DEEP = 0.12;   // m: how far down a wall goes; the pool's floor under its water, as the garden's pool has it (walk/feet.js)
 export function poolSolids(hubEdge = 0) {
-  const { r0, r1, wall, gap } = footOf(hubEdge), arc = { a0: PATH.gate * Math.PI / 180 + gap, sweep: 2 * (Math.PI - gap) }, ring = (name, a, b, y1) => ({ kind: 'ring', name, r0: a, r1: b, y0: DOWN, y1, ...arc });
-  return [ring('hub pool wall', r0 - wall, r0, 0.55), ring('hub pool', r0, r1, LEVEL.water - DEEP), ring('hub pool wall', r1, r1 + wall, 0.55)];
+  const foot = footOf(hubEdge), { r0, r1, wall, gap } = foot, G = PATH.gate * Math.PI / 180, ring = (name, a, b, y1, from = gap, to = 2 * Math.PI - gap) => ({ kind: 'ring', name, r0: a, r1: b, y0: DOWN, y1, a0: G + from, sweep: to - from }), [h0, h1] = PLAN.rill.hub.map((v) => Math.asin(v / (r1 + wall)));
+  const beside = rills(foot).flatMap((q) => [-1, 1].flatMap((s) => { const [a, b] = q.v, w = PLAN.rill.wall, strip = (name, from, to, y1) => { const v = (from + to) / 2, d0 = q.d0(Math.min(b, Math.max(a, v))), d1 = q.d1(Math.min(b, Math.max(a, v))), [x, z] = frame.place((d0 + d1) / 2, s * v); return { kind: 'box', name, x, z, hx: (d1 - d0) / 2, hz: (to - from) / 2, a: G, y0: DOWN, y1 }; }; return [strip('channel wall', a - w, a, q.y + PLAN.rill.top), strip('channel', a, b, q.y - DEEP), strip('channel wall', b, b + w, q.y + PLAN.rill.top)]; }));
+  return [ring('hub pool wall', r0 - wall, r0, 0.55), ring('hub pool', r0, r1, LEVEL.water - DEEP), ring('hub pool wall', r1, r1 + wall, 0.55, gap, h0), ring('hub pool wall', r1, r1 + wall, 0.55, h1, 2 * Math.PI - h1), ring('hub pool wall', r1, r1 + wall, 0.55, 2 * Math.PI - h0), ...beside, ...fallSolids(fallPlan(foot))];
 }
