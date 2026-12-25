@@ -27,9 +27,10 @@ function buildings(w) {
   w.box('glass', 14.4, 2.9, 5, 11.4, 4.5, 11); w.box('white', 16.6, 0.3, 8, 11.2, 7.4, 10); bars(w, 11.4, 4.5, 11, 14.4, 2.9, 5); for (const x of [4.3, 9, 13.8, 18.5]) w.box('silver', 0.12, 2.9, 0.12, x, 4.5, 8.44);
   for (let x = 3.4; x <= 19.3; x += 1.98) w.box('steel', 0.05, 1, 0.05, x, 4.5, 4.7); w.box('steel', 16, 0.06, 0.06, 11.3, 5.5, 4.7); w.box('steel', 16, 0.03, 0.03, 11.3, 5, 4.7); w.box('timber', 15.8, 0.05, 3.6, 11.3, 4.5, 6.5);
   for (const x of [6, 10.5, 15]) { w.box('timber', 1.4, 0.06, 0.8, x, 5.25, 6.3); w.cyl('steel', 0.05, 0.05, 2.5, x, 4.5, 6.3, { seg: 6 }); w.cyl('canvas', 1.5, 0.05, 0.5, x, 6.8, 6.3, { seg: 8 }); }
-  for (let k = 0; k < 15; k++) w.box('slab', 1.1, 0.12, 0.34, 19.7, k * 0.3 + 0.1, 12.6 - k * 0.32); w.tube('steel', [[20.2, 1.1, 12.8], [20.2, 5.5, 8.1]], 0.04, 5);
+  // the stair: between the two roofs, its treads on two bearers, its rail on four posts
+  for (let k = 0; k < 15; k++) w.box('slab', 1, 0.12, 0.34, 20.05, k * 0.3 + 0.1, 12.6 - k * 0.32); for (const x of [19.6, 20.5]) w.tube('steel', [[x, 0, 12.7], [x, 4.36, 8.05]], 0.05, 5); w.tube('steel', [[20.5, 1.1, 12.8], [20.5, 5.5, 8.1]], 0.04, 5); for (const k of [0, 5, 9, 14]) w.box('steel', 0.05, 1.08, 0.05, 20.5, k * 0.3 + 0.2, 12.6 - k * 0.32);
   // the rest of the roof makes its own current
-  for (let k = 0; k < 4; k++) sheet(w, -13.2 + k * 4, -9.5 + k * 4, 7.6, 12.6, 4.7, 5.9, 3);
+  for (let k = 0; k < 4; k++) { const x = -13.2 + k * 4; sheet(w, x, x + 3.7, 7.6, 12.6, 4.7, 5.9, 3); for (const s of [0.4, 3.3]) { w.box('steel', 0.08, 0.17, 0.08, x + s, 4.5, 7.75); w.box('steel', 0.08, 1.29, 0.08, x + s, 4.5, 12.4); } }   // each on two short legs before and two long ones behind
   // the timing tower, its room of glass over the rock's foot
   w.box('bone', 3.8, 12, 3.8, -17.2, 0, 11.2); w.box('red', 0.5, 9.5, 0.05, -18.2, 1.4, 9.28); w.box('slab', 5.4, 0.3, 5.4, -17.2, 12, 11.2); w.box('glass', 4.8, 2.5, 4.8, -17.2, 12.3, 11.2); bars(w, -17.2, 12.3, 11.2, 4.8, 2.5, 4.8); w.box('white', 6, 0.35, 6, -17.2, 14.8, 11.2); w.cyl('steel', 0.05, 0.03, 4, -16, 15.1, 12.4, { seg: 5 }); w.box('dark', 2.2, 1.2, 0.08, -16.6, 9, 9.27); w.box('board', 1.8, 0.7, 0.03, -16.6, 9.25, 9.22);
   // the tyre shop
@@ -44,7 +45,7 @@ function gate(w, x, z, yaw, text, wide = 6.6) { w.at(x, 0, z, yaw, () => { for (
 function nearWorks() {
   const w = new Works(), [x0, x1, z0, z1] = PAD, copies = []; w.box('tar', x1 - x0, 0.7, z1 - z0, (x0 + x1) / 2, UP - 0.7, (z0 + z1) / 2); buildings(w); shade(w);
   w.plate('gravel', [[x0, UP - 0.02, z0], [x0, UP - 0.02, z1], [x0 - 2.4, -0.24, z1], [x0 - 2.4, -0.24, z0]], 0.3); w.plate('gravel', [[x0, UP - 0.02, z0], [x1, UP - 0.02, z0], [x1, -0.24, z0 - 2], [x0, -0.24, z0 - 2]], 0.3);   // the tar's edge runs out into the ground, no step
-  for (let x = -12; x <= 28.5; x += 10.05) for (const z of [-13.4, -9.2]) w.box('steel', 0.16, z < -10 ? 2.8 : 3.5, 0.16, x, 0, z);
+  { const [n, x] = BAYS[0]; for (let k = 0; k <= n; k += 3) for (const z of [-13.4, -9.2]) w.box('steel', 0.16, z < -10 ? 2.8 : 3.52, 0.16, Math.min(x + k * BAY, 28.42), 0, z); }   // the shade's posts stand on the lines between two bays, never in one
   for (const [n, x, z] of BAYS) for (let k = 0; k <= n; k++) w.box('white', 0.1, 0.012, DEEP, x + k * BAY, UP, z + DEEP / 2);
   gate(w, -23.2, -12.6, Math.atan2(0.65, 0.76), 'DRIFT TRACK', 7); gate(w, -23.4, 5, Math.atan2(-0.97, 0.25), 'TRACK');
   // a third of the bays are taken, no two rows alike

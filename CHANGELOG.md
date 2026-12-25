@@ -494,6 +494,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Things beside the tracks stand where they should.** Posts, lamps, masts and tyre stacks around the drift track, its paddock, the race circuit, the Needle and the drive-in cinema stand on the ground and clear of cars, walls and signs.
 - **The solar tower's mirrors no longer shimmer from afar.** Lines finer than a pixel fade to their average, so the far field is calm glass and the joints come in as you get near. `app/home/world/areas/solartower/pixel.js`.
 - **The idle cameras' far shots come in as soon as in the idle show itself.** While they were looked through one by one, the desert took it for somebody flying and built its places one at a time, so the shots outside stayed away for minutes. Their button in Settings is a button again and not a bar.
 - **The builder's side panel is solid.** It let the 3D view through, and over a bright sky the names of its fields could not be read. Every look keeps its own colours and texture there, over a solid ground. `app/lib/chrome.css`, `app/themes/`.

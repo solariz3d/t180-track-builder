@@ -3,13 +3,16 @@
 //   lampsOf(lap, heightAt)       [{ at: [x, y, z], aim: [x, y, z], yaw }] in the world: on the inside of the ledge, between the run-off and the rock, each turned up the wall before it
 //   lightOf({ tower, lamps, heightAt, rest, from })   { position, normal, light, index }: the tower's face on the land's own points, in metres from `from`, and how much light each point has from all the
 //                                lamps together: less with the square of the way, more where the face looks at the lamp, none where rock stands between. rest: awaited between rows
-import { needleOf, TOWER } from './shape.js';
+import { needleOf, TOWER, WALL } from './shape.js';
 const STEP = 1.25, EVERY = 24, ASIDE = 10.4, REACH = 150, POWER = 420, SPOT = -0.05, soft = (t) => t * t * (3 - 2 * t);   // m: the land's grid there; from lamp to lamp along the ledge; from the road's middle (6.5 of tar, then the run-off); how far one is worth asking; its strength; how far off its aim it still gives (cosine)
 
 export function lampsOf(lap, heightAt) {
   const { p, s } = lap, at = needleOf(lap), out = []; let m = s[at.round] - 30;
   for (let i = at.round - 20 > 1 ? at.round - 20 : 1; i < at.low; i++) { if (s[i] < m) continue; const dx = TOWER.x - p[i][0], dz = TOWER.z - p[i][1], l = Math.hypot(dx, dz); if (l > 72) continue; if (s[i] > s[at.low] - 45) break; m = s[i] + EVERY;
-    const x = p[i][0] + dx / l * ASIDE, z = p[i][1] + dz / l * ASIDE, aim = [dx / l * 0.34, 0.94, dz / l * 0.34]; out.push({ at: [x, heightAt(x, z) + 0.45, z], aim, yaw: Math.atan2(dx, dz) }); }
+    // where its foot has ground under all of it and it stands clear of the arch's wall: a little nearer the rock, or a little along the road
+    let x, z, ok = false; for (const by of [0, 2, -2, 4, -4]) { const k = i + by, a = p[k], ex = TOWER.x - a[0], ez = TOWER.z - a[1], e = Math.hypot(ex, ez); for (const more of [0, 0.6, 1.2]) { x = a[0] + ex / e * (ASIDE + more); z = a[1] + ez / e * (ASIDE + more); const y = heightAt(x, z), c = ez / e, s = ex / e; ok = [[-0.55, -0.3], [0.55, -0.3], [0.55, 0.3], [-0.55, 0.3]].every(([u, v]) => { const d = heightAt(x + u * c + v * s, z - u * s + v * c) - y; return d > -0.25 && d < 0.6; }) && p.every((q, j) => Math.abs(lap.y[j] - y) > 9 || Math.hypot(q[0] - x, q[1] - z) > WALL + 0.6); if (ok) break; } if (ok) break; }
+    if (!ok) { console.error(`the Needle's lamps: one is left out, no level ground at ${p[i][0].toFixed(1)}, ${p[i][1].toFixed(1)}`); continue; }
+    const aim = [dx / l * 0.34, 0.94, dz / l * 0.34]; out.push({ at: [x, heightAt(x, z) + 0.45, z], aim, yaw: Math.atan2(TOWER.x - x, TOWER.z - z) }); }
   return out;
 }
 
