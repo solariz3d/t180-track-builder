@@ -9,7 +9,7 @@ import { mergeGeometries } from '../../../../vendor/three/addons/utils/BufferGeo
 import { raise, rnd } from '../../props/index.js';
 import { sheet, sandy } from '../old_race/sand.js';
 import { LAT } from '../../outside/stars.js';
-import { LINE, REACH, BOWL, CREST, FEET, HEAD, WAY, LEGS, HOURS, TOP, SIDE, CLIMB, WIDE, at, bank, ramp } from './sums.js';
+import { LINE, REACH, BOWL, CREST, FEET, HEAD, WAY, LEGS, HOURS, TOP, SIDE, CLIMB, WIDE, at, bank, heap } from './sums.js';
 
 const PI = Math.PI, TAU = 2 * PI, V = (a) => new THREE.Vector3(...a);
 const { Fn, float, vec2, vec3, uniform, positionWorld, cameraPosition, normalWorld, normalize, dot, cross, length, smoothstep, mix, atan, fract, floor, hash, sin, cos, exp, dFdx, dFdy, reflect, pow, mx_noise_float } = TSL;
@@ -33,14 +33,19 @@ function tripod(w, ground, base) {
   w.cyl('mustard', 0.5, 1.5, HEAD - LINE - 0.4, 0, base + LINE, 0, { seg: 14 }); w.ball('tubecoral', 0.9, 0, top + 4.5, 0, 1);
 }
 // a stake for each hour, on the bowl's edge: those of the small one, white heads and all
-function hours(w, base) { const r = rnd(34); for (let i = 0; i < HOURS; i++) { const a = WAY + (i + 0.5) * TAU / HOURS, R = BOWL + 0.9; w.at(R * Math.cos(a), base + TOP, R * Math.sin(a), { ry: -a, rx: (r() - 0.5) * 0.07, rz: (r() - 0.5) * 0.07 }, () => { w.box('timber', 0.13, 1.7, 0.2, 0, -0.4, 0); w.box('white', 0.15, 0.34, 0.22, 0, 1.0, 0); w.box('sky', 0.155, 0.08, 0.225, 0, 0.88, 0); }); } }
+function hours(w, base) { const r = rnd(34); for (let i = 0; i < HOURS; i++) { const a = WAY + (i + 0.5) * TAU / HOURS, R = BOWL + 0.9; w.at(R * Math.cos(a), base + bank(R, a), R * Math.sin(a), { ry: -a, rx: (r() - 0.5) * 0.07, rz: (r() - 0.5) * 0.07 }, () => { w.box('timber', 0.13, 1.7, 0.2, 0, -0.4, 0); w.box('white', 0.15, 0.34, 0.22, 0, 1.0, 0); w.box('sky', 0.155, 0.08, 0.225, 0, 0.88, 0); }); } }
 
 // ---- the sand ----
 const ROWS = 170;   // strokes in half a turn: half a metre apart at the bowl's edge. The true ones, 18 s apart, lie too close to be told from one another
 function sandOf(ctx, base, ground, U) { const { light } = ctx, { lit, fog, skin, shadeOf } = light, own = [];
-  const ring = (r0, r1, n, m, y) => sheet(n, m, (u, v) => { const a = u * TAU, r = r0 + (r1 - r0) * v, x = r * Math.cos(a), z = r * Math.sin(a); return [x, y(r, x, z), z]; }), foot = CREST[1] + (TOP + 2.6) / SIDE;
-  const c = Math.cos(WAY), s = Math.sin(WAY), long = CREST[1] + (TOP + 1.6) / CLIMB, way = sheet(60, 16, (u, v) => { const l = CREST[1] - 5 + (long - CREST[1] + 5) * u, q = (v - 0.5) * 2 * (WIDE + 5), h = base + ramp(l, q); return [c * l - s * q, h - (l < CREST[1] ? 0.06 : 0) , s * l + c * q]; });
-  const g = mergeGeometries([ring(0.01, BOWL, 144, 30, (r) => base + bank(r)), ring(BOWL, foot, 144, 22, (r) => base + bank(r)), way]), m = new THREE.MeshBasicNodeMaterial(); m.name = 'pendulum-sand'; m.setupEnvironment = () => null; own.push(g, m);
+  // the heap in two pieces, the round of it and the way up, and past the round's edge only the way up is drawn. Every point is a hand's breadth over the land, and the last row dives under it;
+  // but each is lit as the heap itself lies there, so where the sheet ends the light on it is the land's own
+  const h = (x, z) => base + heap(x, z, ground(x, z) - base), foot = CREST[1] + (TOP + 3.4) / SIDE, OVER = 0.07, DIVE = 0.3;
+  const ring = (r0, r1, n, m, dive) => sheet(n, m, (u, v) => { const a = u * TAU, r = r0 + (r1 - r0) * v, x = r * Math.cos(a), z = r * Math.sin(a); return [x, h(x, z) + OVER * Math.min(1, Math.max(0, (r - REACH - 1) / 6)) - (dive && v === 1 ? DIVE : 0), z]; });
+  const c = Math.cos(WAY), s = Math.sin(WAY), long = CREST[1] + (TOP + 2.6) / CLIMB, way = sheet(56, 28, (u, v) => { const l = foot - 3 + (long - foot + 3) * u, q = (v - 0.5) * 2 * (WIDE + 16), x = c * l - s * q, z = s * l + c * q; return [x, h(x, z) + (u === 0 ? -0.05 : OVER - 0.01) - (v === 0 || v === 1 || u === 1 ? DIVE : 0), z]; });
+  const g = mergeGeometries([ring(0.01, BOWL, 144, 30), ring(BOWL, foot, 144, 34, true), way]), pos = g.attributes.position, nor = g.attributes.normal, e = 0.4;
+  for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i), n = V([h(x - e, z) - h(x + e, z), 2 * e, h(x, z - e) - h(x, z + e)]).normalize(); nor.setXYZ(i, n.x, n.y, n.z); }
+  const m = new THREE.MeshBasicNodeMaterial(); m.name = 'pendulum-sand'; m.setupEnvironment = () => null; m.polygonOffset = true; m.polygonOffsetFactor = -4; m.polygonOffsetUnits = -8; own.push(g, m);   // nearer than the sheets the kit lays on the land for shadows and lamps: this one has both itself
   m.colorNode = Fn(() => { const P = positionWorld, q = P.xz.sub(U.mid), r = length(q).toVar(), a = atan(q.y, q.x).toVar(), N0 = normalize(normalWorld), k = skin(P, N0, vec2(0, 0));
     // how long ago the line lay here: 0 now, 1 half a turn ago (some seventeen hours). The strokes stand side by side as ridges, closest in the middle, and the wind wears them down
     const ago = fract(U.line.sub(a).div(PI)).toVar(), inside = smoothstep(REACH + 0.35, REACH - 0.1, r).mul(smoothstep(0.3, 1.2, r)), worn = exp(ago.mul(-2.6)).mul(smoothstep(1, 0.985, ago)).mul(mx_noise_float(vec3(q.mul(0.16), 3)).mul(0.35).add(0.9)), rows = a.div(PI).mul(ROWS).toVar(), one = hash(floor(rows).add(900)), aside = vec2(sin(a).negate(), cos(a)), near = smoothstep(0.9, 0.3, dot(dFdx(q), aside).abs().add(dot(dFdy(q), aside).abs()).mul(ROWS / PI).div(r.max(1)));   // how many of them fall in a dot: too many, and only their colour is left
@@ -52,8 +57,10 @@ function sandOf(ctx, base, ground, U) { const { light } = ctx, { lit, fog, skin,
     // the shadow of the bob and of its line, which no picture can hold, for it moves
     const sun = vec3(light.U.toSun), v = U.bob.sub(P), s1 = dot(v, sun), off = length(v.sub(sun.mul(s1))), ball = smoothstep(1.25, 2.0, off), n = cross(sun, U.along), thread = dot(U.pivot.sub(P), n).abs().div(length(n).max(0.001)), under = smoothstep(0, 1, dot(U.pivot.sub(P), sun)), line = mix(float(1), smoothstep(0.02, 0.22, thread).mul(0.45).add(0.55), under), sh = shadeOf(P), sunny = sh.x.mul(U.S.at(P, N0)).mul(mix(float(1), ball, smoothstep(0, 1, s1))).mul(line);
     // the lantern's light
-    const l = U.lamp.sub(P), d = length(l), warm = vec3(1, 0.62, 0.3).mul(dot(N, l.div(d.max(0.01))).mul(0.85).add(0.15).max(0)).mul(float(5).div(d.mul(d).mul(0.022).add(1))).mul(smoothstep(60, 10, d)).mul(smoothstep(0.35, 0.8, light.U.night));
-    return fog(lit(alb, N, P, vec2(sunny, sh.y)).add(alb.mul(warm)), P); })();
+    const l = U.lamp.sub(P), d = length(l), warm = vec3(1, 0.62, 0.3).mul(dot(N, l.div(d.max(0.01))).mul(0.85).add(0.15).max(0)).mul(float(5).div(d.mul(d).mul(0.022).add(1))).mul(smoothstep(46, 8, d)).mul(smoothstep(0.35, 0.8, light.U.night));
+    // the lamps at the legs' feet, as the kit lays them on the land beside this
+    const feet = U.S.lampsOn(P, N0, light.U, true).mul(vec3(0.6, 0.33, 0.19)).mul(float(1).sub(light.haze(P)));
+    return fog(lit(alb, N, P, vec2(sunny, sh.y)).add(alb.mul(warm)), P).add(feet); })();
   const mesh = new THREE.Mesh(g, m); mesh.name = 'pendulum-sand'; mesh.userData.noShadow = true; return { mesh, own }; }
 
 // ---- the bob: the small one's shape, turned from brass; its tip is in the sand. The origin is the pivot, so it swings by one turn ----
@@ -69,16 +76,16 @@ function bobOf(ctx, kit) { const { light } = ctx, own = [], group = new THREE.Gr
   const line = new THREE.Mesh(cord, dark); line.name = 'pendulum-line'; group.add(line); group.traverse((o) => { o.userData.noShadow = true; o.frustumCulled = false; }); return { group, line, own }; }
 
 export async function build(ctx, place, kit) {
-  let base = 0, made = null; const { land } = ctx, high = (x, z) => land.floorAt(place.x + x, place.z + z) - place.y;
+  let base = 0, made = null, lamps = []; const { land } = ctx, high = (x, z) => land.floorAt(place.x + x, place.z + z) - place.y;
   // the bowl's lowest point stands clear of the land under all of it
   for (let r = 0; r <= BOWL + 2; r += 2) for (let i = 0; i < 24; i++) base = Math.max(base, high(r * Math.cos(i * PI / 12), r * Math.sin(i * PI / 12)) + 0.25 - bank(Math.min(r, BOWL))); await ctx.breathe();
   const r = await raise(ctx, place, kit, (w, ground) => { w.stood = [{ x: 0, z: 0, r: CREST[1] + TOP / SIDE + 1 }]; tripod(w, ground, base); hours(w, base); made = ground;
     const c = Math.cos(WAY), s = Math.sin(WAY); for (let l = CREST[1]; l < 112; l += 6) w.stood.push({ x: c * l, z: s * l, r: 8 });
     // the way in from the loop, between stakes
     const chance = rnd(9); for (let l = 118; l < 318; l += 28) for (const k of [-1, 1]) { const q = k * 4.2, x = c * l - s * q, z = s * l + c * q; w.stood.push({ x, z, r: 0.6 }); w.at(x, ground(x, z), z, { ry: -WAY, rx: (chance() - 0.5) * 0.1, rz: (chance() - 0.5) * 0.1 }, () => { w.box('timber', 0.13, 1.6, 0.2, 0, -0.4, 0); w.box('white', 0.15, 0.32, 0.22, 0, 0.9, 0); w.box('sky', 0.155, 0.08, 0.225, 0, 0.78, 0); }); }
-    return { lamps: LEGS.map((a) => ({ at: [(FEET - 5) * Math.cos(a), ground(FEET * Math.cos(a), FEET * Math.sin(a)) + 5, (FEET - 5) * Math.sin(a)], power: 3.4, reach: 24, colour: [1, 0.7, 0.42] })) }; }, { name: 'pendulum', radius: 76, size: 2048 });
+    return { lamps: (lamps = LEGS.map((a) => ({ at: [(FEET - 5) * Math.cos(a), ground(FEET * Math.cos(a), FEET * Math.sin(a)) + 5, (FEET - 5) * Math.sin(a)], power: 3.4, reach: 24, colour: [1, 0.7, 0.42] }))) }; }, { name: 'pendulum', radius: 76, size: 2048 });
   if (!kit) return r;
-  const S = kit.shadow({ center: [place.x, place.y + base + 3, place.z], radius: 62, size: 2048, back: 190 }), U = { S, mid: vec2(place.x, place.z), line: uniform(0), bob: uniform(new THREE.Vector3()), lamp: uniform(new THREE.Vector3()), along: uniform(new THREE.Vector3(0, 1, 0)), pivot: vec3(place.x, place.y + base + LINE, place.z) };
+  const S = kit.shadow({ center: [place.x, place.y + base + 3, place.z], radius: 72, size: 2048, back: 190, lamps: lamps.map((l) => ({ ...l, at: [place.x + l.at[0], place.y + l.at[1], place.z + l.at[2]] })) }), U = { S, mid: vec2(place.x, place.z), line: uniform(0), bob: uniform(new THREE.Vector3()), lamp: uniform(new THREE.Vector3()), along: uniform(new THREE.Vector3(0, 1, 0)), pivot: vec3(place.x, place.y + base + LINE, place.z) };
   const sand = sandOf(ctx, base, made, U), bob = bobOf(ctx, kit), hang = new THREE.Group(); await ctx.breathe();
   // two wheels' tracks from the loop to the foot of the way up
   const c = Math.cos(WAY), s = Math.sin(WAY), UP = [-0.03, 0.02, 0.05, 0.03, 0.02, 0.03, 0.05, 0.02, -0.03], ruts = sandy(ctx, [-1, 1].map((k) => sheet(150, 8, (u, v) => { const l = 98 + 150 * u, q = k * 0.82 + (v - 0.5) * 0.62 + 2.2 * Math.sin(l * 0.021) * Math.sin(PI * u), x = c * l - s * q, z = s * l + c * q; return [x, made(x, z) + UP[Math.round(v * 8)] - (u > 0.985 || u < 0.015 ? 0.1 : 0), z]; })), 'pendulum-ruts');
@@ -87,7 +94,7 @@ export async function build(ctx, place, kit) {
   if (r.far) { const stood = new THREE.Group(), copy = r.far.clone(true); stood.position.set(place.x, place.y, place.z); stood.add(copy); stood.updateMatrixWorld(true); (S.later = S.later || []).push(copy); }
   const down = new THREE.Vector3(), q = new THREE.Vector3(), eye = new THREE.Vector3(); let asked = 0, held = 0;
   const clock = () => { const now = Date.now(); if (now >= asked) { asked = now + 1000; const W = typeof document === 'undefined' ? null : (document.querySelector('t180-world') || {}).W, t = W && W.solar && W.solar.sky ? Date.parse(W.solar.sky().clock) : NaN; held = Number.isFinite(t) && Math.abs(t - now) > 5000 ? t - now : 0; } return now + held; };   // the world's clock, as the stars have it (outside/desert.js turnStars): another hour if it is held at one
-  r.tick = (dt, { camera }) => { const o = at(clock(), LAT); hang.rotation.set(0, -o.line, o.lean);   // turned to the line's bearing, then leaned along it
+  r.tick = (dt, { camera }) => { const o = at(clock(), LAT, Date.now()); hang.rotation.set(0, -o.line, o.lean);   // turned to the line's bearing, then leaned along it
     down.set(Math.sin(o.lean) * Math.cos(o.line), -Math.cos(o.lean), Math.sin(o.lean) * Math.sin(o.line)); const top = place.y + base + LINE; q.copy(down).multiplyScalar(LINE - 5); U.bob.value.set(place.x + q.x, top + q.y, place.z + q.z); q.copy(down).multiplyScalar(LINE - 6.5); U.lamp.value.set(place.x + q.x, top + q.y, place.z + q.z); U.along.value.copy(down); U.line.value = o.line;
     eye.setFromMatrixPosition(camera.matrixWorld); const thick = Math.max(0.07, eye.distanceTo(U.bob.value) * 0.00055); bob.line.scale.set(thick, 1, thick); };   // never thinner than a pixel, or it flickers
   const off = r.dispose, more = sand.mesh.geometry.index.count / 3 + ruts.mesh.geometry.index.count / 3 + 1500; r.stats.tris += more; r.stats.farTris += more; r.dispose = () => { off(); for (const o of [...sand.own, ...bob.own, ...ruts.own]) o.dispose(); };
