@@ -91,9 +91,10 @@ const PIECE = 2 * 1024 * 1024;      // bytes of a big car file asked for at once
 export const WALK_NEAR = 16;       // m: a car he walks up to has its full pictures made ready from here, the nearest two at most
 const SMALL = '\u0001small';        // a small set's skin id in the cache (carcache.js keys a skin by its id; this byte is in no folder name)
 const DRAWN_WHOLE = 2;        // frames the world draws once its load is whole before the intro may let go (W.drawnWhole)
-// L365 stage 6b (his 04:53, "lets do this right"): three compiles in slices and gives the frame back after each (vendor/three/PATCHES.md, patch 3). Its own
-// 8 ms is right under the intro, where no frame of the world is seen and the load should be quick; once the world is shown, a slice has to fit beside
-// the frame's own work inside one refresh (4.2 ms at 240 Hz), or every frame of a compile is a late one: the stutter at a car change and after the lift
+// Three compiles in slices and waits for the next frame after each (vendor/three/PATCHES.md, patch 3). Under the intro no frame of the world is seen and the load
+// should be quick, and with three's own 8 ms a 60 Hz screen's compile stood still half of its time: longer ones there. Once the world is shown, a slice has to fit
+// beside the frame's own work inside one refresh (4.2 ms at 240 Hz), or every frame of a compile is a late one: the stutter at a car change and after the lift
+const COMPILE_OPENING_MS = 24;   // ms a compile works per frame until then, as the builder's desert does while nobody needs its frames (app/preview/worldview.js)
 const COMPILE_SHOWN_MS = 1.5;   // ms a compile works per frame once the world is shown (W.drawnWhole)
 const WHOLE_CAP_MS = 15000;   // ms, the longest the loop waits for the whole load before it draws (intro.js CAP_MS, the intro's own cap)
 
@@ -194,7 +195,9 @@ class T180World extends HTMLElement {
   async _start() {
     const T0 = performance.now(), W = this.W, home = this.home;
     // the hub scans AC as it opens, so the ring waits for the first scan's answer: its cars and the AC folder they are read from
-    await this._step('scan', () => new Promise((res, rej) => {
+    // (what a world can begin with no car known it begins now, beside the scan: mod.ahead gives back what ends it)
+    const begun = this._world.ahead ? this._world.ahead() : null; if (begun) this._cleanup.push(begun);
+    const scanned = this._step('scan', () => new Promise((res, rej) => {
       const judge = (st) => {
         if (st.scan.status === 'error') return rej(new Error(`the hub's scan failed, so there are no cars to show${st.scan.error && st.scan.error.message ? ': ' + st.scan.error.message : ''}`));
         if (st.scan.status !== 'done') return false;
@@ -206,6 +209,7 @@ class T180World extends HTMLElement {
       const off = home.subscribe((st) => { const r = judge(st); if (r !== false) off(); });
       this._cleanup.push(off);
     }));
+    try { await scanned; } catch (e) { if (begun) begun(); throw e; }
     if (this._disposed) throw new Error('the world was disposed while the hub scanned');
     this.reduce = matchMedia('(prefers-reduced-motion: reduce)');
     const mod = this._world, looks = await mod.load({ timed: (name, f) => this._step(name, f) });   // the world's looks (og: looks.json), before the renderer
@@ -213,7 +217,7 @@ class T180World extends HTMLElement {
     const canvas = document.createElement('canvas'); canvas.style.cssText = 'display:block;width:100%;height:100%'; this.append(canvas);
     const renderer = this._renderer = new THREE.WebGPURenderer({ ...DEPTH, canvas, antialias: false, powerPreference: 'high-performance', trackTimestamp: !!window.__T180_WORLD_TIMING__ });
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
-    await this._step('renderer.init', () => renderer.init()); offsetsFor(renderer);
+    await this._step('renderer.init', () => renderer.init()); offsetsFor(renderer); renderer.compileYieldInterval = COMPILE_OPENING_MS;
     const pool = renderer.backend && renderer.backend.isWebGPUBackend ? poolSmall(renderer.backend.device) : null;   // before the first buffer is made (cardpool.js)
     const bc = (() => { try { return renderer.hasFeature('texture-compression-bc'); } catch (e) { return false; } })();
     W.bc = bc; W.backend = renderer.backend && renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2';
