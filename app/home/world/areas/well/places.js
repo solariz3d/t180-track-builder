@@ -1,4 +1,4 @@
-// app/home/world/areas/well/places.js: WHAT STANDS IN THE SMALL DESERT: every place that stands in the large one, by the version of it that is drawn from far off, with its own shapes and paints. Nothing is
+// app/home/world/areas/well/places.js: WHAT STANDS IN THE SMALL DESERT: every place that stands in the large one, as it is drawn for an eye as far off as the pit, with its own shapes and paints. Nothing is
 // made: a twin is a new mesh that borrows both. What comes to the large desert later stands here the next time somebody comes near. The pendulum's bob goes with the large one, for it takes its place from it.
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { SCALE, IN } from './sums.js';
@@ -13,7 +13,7 @@ export function twin(o, pairs = [], top = true) { if ((!top && !o.visible) || OW
 
 // others: { name: what its build() gave }. Their groups stand in the world; here they stand in the large land's own metres round its middle, which are the same
 export function placesOf(others) { const group = new THREE.Group(), made = new Map(), at = new THREE.Vector3(), eye = new THREE.Vector3(); group.name = 'small-places';
-  const make = (name, r) => { const pairs = [], all = new THREE.Group(), own = r.far ? [r.far, ...r.group.children.filter((c) => c.userData.swings)] : r.group.children; all.matrixAutoUpdate = false; r.group.updateWorldMatrix(true, false); all.matrix.copy(r.group.matrixWorld);
-    for (const o of own) { const t = twin(o, pairs, !!r.far); if (t) all.add(t); } all.name = `small-${name}`; at.setFromMatrixPosition(all.matrix); const rec = { all, pairs, x: at.x, y: at.y, z: at.z, in: Math.hypot(at.x, at.z) < IN * SCALE && all.children.length > 0 }; made.set(name, rec); if (rec.in) { all.visible = false; group.add(all); all.updateMatrixWorld(true); } return rec; };
+  const make = (name, r) => { const pairs = [], all = new THREE.Group(), own = r.group.children.filter((c) => c === r.far || c.visible); all.matrixAutoUpdate = false; r.group.updateWorldMatrix(true, false); all.matrix.copy(r.group.matrixWorld);
+    for (const o of own) { const t = twin(o, pairs, o === r.far); if (t) all.add(t); } all.name = `small-${name}`; at.setFromMatrixPosition(all.matrix); const rec = { all, pairs, x: at.x, y: at.y, z: at.z, in: Math.hypot(at.x, at.z) < IN * SCALE && all.children.length > 0 }; made.set(name, rec); if (rec.in) { all.visible = false; group.add(all); all.updateMatrixWorld(true); } return rec; };
   return { group, made, look(e) { let left = EACH; eye.copy(e); for (const name in others) { if (NOT.has(name)) continue; let rec = made.get(name); if (!rec) { if (left-- <= 0) continue; rec = make(name, others[name]); } if (!rec.in) continue;
     rec.all.visible = eye.distanceTo(at.set(rec.x, rec.y, rec.z)) < SHOWN * SCALE; if (rec.all.visible) for (const [a, b] of rec.pairs) { a.updateMatrix(); b.matrix.copy(a.matrix); b.updateMatrixWorld(true); } } } }; }

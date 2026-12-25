@@ -105,10 +105,10 @@ export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }
     if (part.length && renderer.rehearseAsync) { await nextFrame(); if (gone) return; }
     only(part, first); };
 
-  // the lamps: on as the sky darkens (night 0.35 to 0.8), falling off to nothing at their reach. land: the share of its power a lamp gives the ground, for one turned at a wall
-  const lampsOn = (P, N, U, onLand = false) => { let sum = vec3(0); if (!lamps.length) return sum;
-    for (const l of lamps) { const v = vec3(...l.at).sub(P), d = length(v), k = smoothstep(l.reach, 0, d); sum = sum.add(vec3(...(l.colour || [1, 0.72, 0.42])).mul((l.power || 1) * (onLand ? l.land ?? 1 : 1)).mul(k.mul(k)).mul(dot(N, v.div(d.max(0.01))).mul(0.8).add(0.2).max(0)).div(d.mul(d).mul(0.06).add(1))); }
-    return sum.mul(smoothstep(0.35, 0.8, U.night)); };
+  // the lamps: on as the sky darkens (night 0.35 to 0.8), or at any hour (always, for one under the ground: so many times its power by day, when the eye is set for the sun), falling off to nothing at their reach. land: the share of its power a lamp gives the ground, for one turned at a wall
+  const lampsOn = (P, N, U, onLand = false) => { let sum = vec3(0); if (!lamps.length) return sum; const dusk = smoothstep(0.35, 0.8, U.night);
+    for (const l of lamps) { const v = vec3(...l.at).sub(P), d = length(v), k = smoothstep(l.reach, 0, d); sum = sum.add(vec3(...(l.colour || [1, 0.72, 0.42])).mul((l.power || 1) * (onLand ? l.land ?? 1 : 1)).mul(k.mul(k)).mul(dot(N, v.div(d.max(0.01))).mul(0.8).add(0.2).max(0)).div(d.mul(d).mul(0.06).add(1)).mul(l.always ? mix(float(l.always), float(1), dusk) : dusk)); }
+    return sum; };
   const owned = [];
   // 1 on the land, 0 on a floor laid over it: skip [{ x, z, w, d, yaw }] in the world, a floor's own x turned from the world's by yaw as a foot's is (ground, below)
   const clearOf = (P, skip) => { let k = float(1); for (const f of skip) { const q = P.xz.sub(vec2(f.x, f.z)), sa = Math.sin(f.yaw || 0), ka = Math.cos(f.yaw || 0); k = k.mul(smoothstep(-0.02, 0, q.x.mul(ka).sub(q.y.mul(sa)).abs().sub(f.w / 2).max(q.x.mul(sa).add(q.y.mul(ka)).abs().sub(f.d / 2)))); } return k; };

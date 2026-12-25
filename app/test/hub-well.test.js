@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { cut, along, IN, WALL, FLOOR, DOWN, UNDER, AT } = require('../home/world/areas/well/sums.js');
-const { ribbons, COLS } = require('../home/world/areas/well/ribbons.js');
+const { ribbons } = require('../home/world/areas/well/ribbons.js');
 const { BESIDE } = require('../home/world/areas/plan.js');
 const on = (way, a, b = 0) => [a * Math.cos(way) - b * Math.sin(way), a * Math.sin(way) + b * Math.cos(way)];
 
@@ -14,12 +14,10 @@ test('all round the small desert runs a level way as wide as a car needs', () =>
 test('the way down is no steeper than 8 in 100 and comes out on the valley\'s floor', () => { let was = FLOOR; for (let a = WALL; a <= 270; a++) { const p = on(DOWN.way, a), y = cut(p[0], p[1], 7); assert.ok(y - was <= DOWN.grade + 1e-9 && y >= was, `metre ${a}`); was = y; } assert.strictEqual(was, 7); });
 test('under the small desert one can stand in the passage, all the way to the middle', () => { for (let a = 0; a <= UNDER.foot; a++) { const p = on(UNDER.way, a); assert.ok(FLOOR - 0.2 - UNDER.floor >= 2.2 && cut(p[0], p[1], 7) < UNDER.floor, `metre ${a}`); } assert.ok(along(UNDER.way, ...on(UNDER.way, 10, 3))[1] > 2.9); });
 
-const road = (n, at = [0, 0, 0]) => ({ at, paved: true, position: Float32Array.from({ length: n * COLS * 3 }, (_, i) => { const c = Math.floor(i / 3), row = Math.floor(c / COLS), v = (c % COLS) - 3; return [v * 2, 5 + row, row * 2.5][i % 3]; }), road: Float32Array.from({ length: n * COLS * 4 }, (_, i) => [((Math.floor(i / 4) % COLS) - 3) * 2, 0, 4, 730][i % 4]) });   // the fourth: metres to its end, as the world keeps it there
-test('a small road runs down the middle of the large one, to its very end', () => { const { mid, side, index } = ribbons([road(6, [100, 1, 200])]), n = mid.length / 3; assert.deepEqual([...mid.slice(0, 3)], [100, 6, 200]); assert.deepEqual([...mid.slice(-3)], [100, 11, 212.5]); assert.deepEqual([...side.slice(0, 4)].map((v) => v + 0), [-1, 0, 4, 1]); assert.ok(index.every((i) => i < n)); });
-test('two roads are not joined by a ribbon of their own', () => { const one = ribbons([road(5)]), two = ribbons([road(5), road(5, [900, 0, 0])]); assert.strictEqual(two.index.length, 2 * one.index.length); });
-test('lengths of a road that share their points give one ribbon', () => { const a = road(5), b = { ...a }; assert.strictEqual(ribbons([a, b]).index.length, ribbons([a]).index.length); });
-test('a road of packed earth is told from a paved one', () => assert.strictEqual(ribbons([{ ...road(4), paved: false }]).side[3], 0));
-test('what is no road of rows is passed over', () => assert.strictEqual(ribbons([{ position: new Float32Array(30), road: new Float32Array(40), at: [0, 0, 0] }]).index.length, 0));
+const road = (n, x = 0, paved = true) => ({ half: 4, paved, rows: Array.from({ length: n }, (_, i) => ({ x, y: 5 + i, z: i * 2.5, tx: 0, tz: 1 })) });
+test('a small road runs down the middle of the large one, to its very end', () => { const { mid, side, index } = ribbons([road(6, 100)]), n = mid.length / 3; assert.deepEqual([...mid.slice(0, 3)], [100, 5, 0]); assert.deepEqual([...mid.slice(-3)], [100, 10, 12.5]); assert.deepEqual([...side.slice(0, 4)].map((v) => v + 0), [1, 0, 4, 1]); assert.ok(index.every((i) => i < n)); });
+test('two roads are not joined by a ribbon of their own', () => assert.strictEqual(ribbons([road(5), road(5, 900)]).index.length, 2 * ribbons([road(5)]).index.length));
+test('a road of packed earth is told from a paved one', () => assert.strictEqual(ribbons([road(4, 0, false)]).side[3], 0));
 
 // ---- the land drawn small (app/home/world/outside/landsmall.js), on a land of two tiles, the one four times as fine as the other ----
 const small = import('../home/world/outside/landsmall.js'), V = 129, hill = (x, z) => 40 + 30 * Math.sin(x / 90) * Math.cos(z / 70);
