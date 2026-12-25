@@ -55,6 +55,7 @@ function mount(stage, win, shell, host) {
   const present = () => shell.getState().history.present;
   const groundNow = () => {
     const land = host.land(); if (!land) return null;
+    if (land.ground) return land.ground;   // an environment somebody brought in answers for its own shapes (app/preview/ownground.js)
     if (groundFor !== land) { groundFor = land; ground = null; host.openGround().then((g) => { if (groundFor === land) ground = g.groundOf(land); }).catch((e) => console.error(`the ground under a click could not be read: ${e && e.message || e}`)); }
     return ground;
   };

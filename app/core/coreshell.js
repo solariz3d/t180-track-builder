@@ -1686,8 +1686,8 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     adopt: (d) => attempt(() => { D.checkDoc(d); return set({ history: D.createHistory(d), ...resolvedOf(d), name: null, dirty: false, lastEdited: null, message: null, exportReds: null }); }),
     /** The world the open track is shown in here: its own, or null for none, or for one that is not on in this builder (the track keeps the word all the same). */
     worldHere: () => { const w = doc().world; return w && (!worlds || worlds.includes(w)) ? w : null; },
-    /** A new track. `where`: the world it lies in (app/core/environments.js), null for plain ground; left out, the one the shell was made with. */
-    newDoc(name = 'untitled', where = world) { const d = D.createDoc(name, { world: where }); return set({ history: D.createHistory(d), ...resolvedOf(d), name: null, dirty: false, lastEdited: null, message: null, exportReds: null }); },
+    /** A new track. `where`: the world it lies in (app/core/environments.js), null for plain ground; left out, the one the shell was made with. `environment`: { name, sha } of one somebody brought in. */
+    newDoc(name = 'untitled', where = world, environment = null) { const d = D.createDoc(name, { world: where, environment }); return set({ history: D.createHistory(d), ...resolvedOf(d), name: null, dirty: false, lastEdited: null, message: null, exportReds: null }); },
 
     /**
      * A REAL TRACK AS A LOCAL EXAMPLE: the position fit (`tools/piecewise.cjs --write`, t180b.pieces/1) and the read it was

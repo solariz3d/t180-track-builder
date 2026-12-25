@@ -427,12 +427,14 @@ function landingProblem(F, P) {
   return null;
 }
 
-/** `world`: the world the track is drawn in ('desert'), or none: its place on that land is only right with the land under it. Written only when it is there. */
-function createDoc(name = 'Untitled', { start = {}, world = null } = {}) {
+/** `world`: the world the track is drawn in ('desert'), or none: its place on that land is only right with the land under it. Written only when it is there.
+ *  `environment`: { name, sha } of a world somebody brought in themselves (app/core/environments.js), so that it can be named where it is missing, and noticed where it is another file. */
+function createDoc(name = 'Untitled', { start = {}, world = null, environment = null } = {}) {
   const st = { pos: (start.pos || [0, 0, 0]).map((x) => q(x, DEC.m)), heading: q(start.heading || 0, DEC.rad), pitch: q(start.pitch || 0, DEC.rad) };
-  return deepFreeze(checkDoc({ schema: SCHEMA, generator: GENERATOR, name, closed: false, start: st, nextId: 1, pieces: [], ...(world === null ? {} : { world }) }));
+  return deepFreeze(checkDoc({ schema: SCHEMA, generator: GENERATOR, name, closed: false, start: st, nextId: 1, pieces: [], ...(world === null ? {} : { world }), ...(environment === null ? {} : { environment: { name: environment.name, sha: environment.sha } }) }));
 }
 const isWorld = (w) => typeof w === 'string' && /^[a-z0-9-]{1,32}$/.test(w);
+const isEnvironment = (e) => !!e && typeof e === 'object' && typeof e.name === 'string' && /^[^\u0000-\u001f\u007f]{1,60}$/.test(e.name) && typeof e.sha === 'string' && /^[0-9a-f]{64}$/.test(e.sha);
 /** The document begun somewhere else: `pos` [x, y, z] in metres, `heading` and `pitch` in radians, each optional. The pieces are kept as they are, so the whole road goes with it. */
 function setStart(doc, { pos = doc.start.pos, heading = doc.start.heading, pitch = doc.start.pitch } = {}) {
   if (!Array.isArray(pos) || pos.length !== 3 || !pos.every(Number.isFinite)) throw new CoreError('BAD_START', `the start needs a place [x, y, z] in metres, got ${JSON.stringify(pos)}`);
@@ -527,6 +529,7 @@ function checkDoc(doc) {
   if (doc.edgeApronSlopeDeg !== undefined) checkEdgeApronSlope(doc.edgeApronSlopeDeg);
   if (doc.undersideDepthM !== undefined) checkUndersideDepth(doc.undersideDepthM);
   if (doc.world !== undefined && !isWorld(doc.world)) bad(`world must be a short word in small letters, got ${JSON.stringify(doc.world)}`);
+  if (doc.environment !== undefined && !isEnvironment(doc.environment)) bad('environment must be a name of 1 to 60 letters and the sha of its file');
   const ids = new Set(); let prev = null, flight = null;
   doc.pieces.forEach((P, i) => {
     const at = `piece ${i} (${P && P.id})`;
@@ -592,7 +595,8 @@ function serialize(doc) {
     ...(doc.edgeApronM !== undefined ? [`  "edgeApronM": ${JSON.stringify(q(doc.edgeApronM, DEC.m))}`] : []),
     ...(doc.edgeApronSlopeDeg !== undefined ? [`  "edgeApronSlopeDeg": ${JSON.stringify(q(doc.edgeApronSlopeDeg, DEC.m))}`] : []),
     ...(doc.undersideDepthM !== undefined ? [`  "undersideDepthM": ${JSON.stringify(q(doc.undersideDepthM, DEC.m))}`] : []),
-    ...(doc.world !== undefined ? [`  "world": ${JSON.stringify(doc.world)}`] : [])];
+    ...(doc.world !== undefined ? [`  "world": ${JSON.stringify(doc.world)}`] : []),
+    ...(doc.environment !== undefined ? [`  "environment": ${JSON.stringify({ name: doc.environment.name, sha: doc.environment.sha })}`] : [])];
   const body = doc.pieces.length ? `  "pieces": [\n${doc.pieces.map((P) => `    ${pieceText(P)}`).join(',\n')}\n  ]` : '  "pieces": []';
   return `{\n${[...head, body].join(',\n')}\n}\n`;
 }
@@ -624,7 +628,7 @@ function parse(text) {
     ...(o.edgeApronM !== undefined ? { edgeApronM: q(checkEdgeApron(o.edgeApronM), DEC.m) } : {}),
     ...(o.edgeApronSlopeDeg !== undefined ? { edgeApronSlopeDeg: q(checkEdgeApronSlope(o.edgeApronSlopeDeg), DEC.m) } : {}),
     ...(o.undersideDepthM !== undefined ? { undersideDepthM: q(checkUndersideDepth(o.undersideDepthM), DEC.m) } : {}),
-    ...(isWorld(o.world) ? { world: o.world } : {}) }));   // a world this builder does not know is kept; what is no such word is left out, as a key it does not know is
+    ...(isWorld(o.world) ? { world: o.world } : {}), ...(isEnvironment(o.environment) ? { environment: { name: o.environment.name, sha: o.environment.sha } } : {}) }));   // a world this builder does not know is kept; what is no such word is left out, as a key it does not know is
 }
 
 /**
