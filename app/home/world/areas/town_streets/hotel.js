@@ -1,8 +1,10 @@
-// app/home/world/areas/town_streets/hotel.js: THE HOTEL ON THE CORNER, and the hands the bank (bank.js) is built with too. Four storeys of brick of about 1905 over a ground floor of rough stone piers and
+// app/home/world/areas/town_streets/hotel.js: THE HOTEL ON THE CORNER, and the hands the bank (bank.js) is built with too. Two floors of brick of about 1905 over a ground floor of rough stone piers and
 // shop glass; windows in pairs and threes, iron balconies under some, a white cornice on brackets, a stepped parapet, its name on the roof. Drawn from photographs of the big hotels of the Nevada camps.
 // Nobody walks in: behind the glass there is nothing. It has its back, its roof and its blind wall, for the lane and for an eye overhead.
 //
-//   hotel(w, { side })     w: the town's hands (street.js Town). The frame: the middle of the lot's front edge on the ground, +z to the street, x along it; it stands within 19 m by 34. side: 1 or -1, the x its cross street is on
+//   hotel(big, small)      big, small: the town's hands (street.js Town) for what is seen from afar too and for what is there only close by. The frame: the middle of the lot's front edge on the ground, +z to the
+//                          street, +x to the right seen from it; it stands within 19 m by 34, and its cross street is on +x
+//   both(big, small) -> w  the two as one: w has the hands themselves, which work on big, and on small inside w.fine(() => ...)
 //   wall(w, wears, x0, x1, y0, y1, holes, t)      a wall in the plane z = 0 looking to +z, with holes [x, y, wide, high] (x their middle, y their sill)
 //   panes(w, holes, o)     what stands in them: glass, sash, sill. o: { lit(i): a lamp behind it after dusk, blind(i): how far down its blind is, 0 to 1, sash, sill: what they wear }
 //   cornice(w, x0, x1, y, o)     a cornice along the top of such a wall; o: { deep, high, every }
@@ -11,6 +13,8 @@ import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { rng } from '../aqueduct/mesh.js';
 
 const PI = Math.PI;
+export function both(big, small) { let to = big; const w = { outline: (...a) => big.outline(...a), at: (x, y, z, turn, fn) => { big.at(x, y, z, turn, () => (small === big ? fn(w) : small.at(x, y, z, turn, () => fn(w)))); return w; }, fine: (fn) => { const was = to; to = small; fn(w); to = was; return w; } };
+  for (const k of ['put', 'box', 'cyl', 'ball', 'side', 'plate', 'tube', 'bars', 'neon']) w[k] = (...a) => { to[k](...a); return w; }; return w; }
 export function wall(w, wears, x0, x1, y0, y1, holes = [], t = 0.32) {
   const cut = holes.map(([x, y, a, b]) => [[x - a / 2, y], [x + a / 2, y], [x + a / 2, y + b], [x - a / 2, y + b]]);
   w.put(wears, new THREE.ExtrudeGeometry(w.outline([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], cut), { depth: t, bevelEnabled: false }).translate(0, 0, -t)); }
@@ -44,11 +48,11 @@ function awning(w, x, y, wide, a, b, deep = 1.35, drop = 0.75) { const n = Math.
 function shop(w, x, wide, top, lit, frame = 'brown') { w.box(frame, wide, 0.62, 0.12, x, 0, -0.42); sheet(w, lit ? 'glass' : 'glasspane', x, 0.62, wide, top - 0.62, -0.42); const n = Math.max(2, Math.round(wide / 1.5));
   w.box(frame, wide, 0.12, 0.14, x, top - 1.0, -0.38); w.box(frame, wide, 0.14, 0.14, x, top - 0.14, -0.38); for (let i = 0; i <= n; i++) w.box(frame, 0.1, top - 0.6, 0.14, x - wide / 2 + wide * i / n, 0.6, -0.38); w.fine(() => { for (let i = 0; i < 2 * n; i++) w.box(frame, 0.05, 0.9, 0.08, x - wide / 2 + wide * (i + 0.5) / (2 * n), top - 0.95, -0.38); }); }
 
-const G = 4.5, F = 3.5, UP = 3, TOP = G + UP * F, W = 17.4, D = 30, SILL = 0.85, WIN = [1.12, 2.05];   // m: the ground floor, one above it, how many of them, the wall's top; wide and deep; a window's sill over its floor, and its size
+const G = 4.4, F = 3.6, UP = 2, TOP = G + UP * F, W = 17.4, D = 30, SILL = 0.85, WIN = [1.12, 2.05];   // m: the ground floor, one above it, how many of them, the wall's top; wide and deep; a window's sill over its floor, and its size
 const floors = (xs) => Array.from({ length: UP }, (_, f) => xs.map((x) => [x, G + f * F + SILL, ...WIN])).flat();
 
-export function hotel(w, { side = 1 } = {}) {
-  const r = rng(1905), third = Array.from({ length: 200 }, () => [r() < 0.34, r()]), look = (from) => ({ lit: (i) => third[(from + i) % 200][0], blind: (i) => { const t = third[(from + i) % 200][1]; return t < 0.35 ? 0 : t < 0.7 ? 0.3 : t < 0.9 ? 0.5 : 0.85; } });
+export function hotel(big, small = big) {
+  const w = both(big, small), side = 1, r = rng(1905), third = Array.from({ length: 200 }, () => [r() < 0.34, r()]), look = (from) => ({ lit: (i) => third[(from + i) % 200][0], blind: (i) => { const t = third[(from + i) % 200][1]; return t < 0.35 ? 0 : t < 0.7 ? 0.3 : t < 0.9 ? 0.5 : 0.85; } });
   // the four faces, each in its own frame: its middle, its half width, how it is turned
   const front = (fn) => w.at(0, 0, 0, 0, fn), cross = (fn) => w.at(side * W / 2, 0, -D / 2, side * PI / 2, fn), blind = (fn) => w.at(-side * W / 2, 0, -D / 2, -side * PI / 2, fn), back = (fn) => w.at(0, 0, -D, PI, fn);
   const pair = (x) => [x - 0.88, x + 0.88], shown = (half, xs, from, bays, door, irons) => { const holes = floors(xs), pier = 1.05;
