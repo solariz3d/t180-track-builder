@@ -17,7 +17,7 @@ const face = (w, wears, pts, holes, t = T) => w.put(wears, new THREE.ExtrudeGeom
 const spread = (from, to, about) => { const n = Math.max(1, Math.round((to - from) / about)); return Array.from({ length: n + 1 }, (_, i) => from + (to - from) * i / n); };
 
 // a front is painted, the house behind it is what it was built of; what a side that can be seen has on it: windows (up: one floor or two) and a name painted long ago
-const BUILT = { sandstone: 'sandstone', timber: 'timber' };
+export const BUILT = { sandstone: 'sandstone', timber: 'timber' };
 function flank(b, m, side, W, D, up, text) {
   for (const y of up ? [1.7, 5.4] : [1.5]) for (let z = -4.2; z > -D + 2; z -= 3.9) { if (y < 3 && text && z > -13) continue; b.box('roomglass', 0.05, 1.9, 1, side * (W / 2 + 0.01), y, z); m.box('concrete', 0.16, 0.24, 1.35, side * W / 2, y + 1.9, z); m.box('concrete', 0.22, 0.13, 1.3, side * W / 2, y - 0.13, z); for (const k of [0, 0.93, 1.83]) m.box('cream', 0.1, 0.07, 1, side * (W / 2 + 0.01), y + k, z); for (const e of [-0.47, 0.47]) m.box('cream', 0.1, 1.9, 0.07, side * (W / 2 + 0.01), y, z + e); }
   if (text) { const L = 8.4, h = Math.min(1.5, 0.84 * L / strokes(text, 1).wide); m.box('teal', 0.02, 2.3, L, side * (W / 2 + 0.012), 1.5, -7.3); m.at(side * (W / 2 + 0.03), 0, -7.3, side * Math.PI / 2, () => word(m, 'cream', text, h, 2.65 - h / 2, 0.01)); }
@@ -101,7 +101,7 @@ const MASTERS = {
 };
 
 // what stands on each lot, from the ring's end of the street to the far one: [master, width, what is its own]. The palms stand where they stood: a porch goes only where none does
-const ROW = {
+export const ROW = {
   1: [['boards', 8.5, { wall: 'mint', trim: 'brown', text: 'CAFE', side: 1, paint: 'COLD CIDER' }], ['plain', 10.5, { wall: 'cream', trim: 'teal', cloth: 'coral', text: 'DRUGS', tube: 'tubeteal' }]],
   2: [['block', 11.5, { wall: 'brick', trim: 'green', text: 'GENERAL STORE' }], ['plain', 7.5, { wall: 'stucco', trim: 'red', shut: true, text: 'TAILOR' }]],
   3: [['arches', 13, { text: 'ASSAY OFFICE', late: false }], ['boards', 6, { wall: 'green', trim: 'cream', step: 0, text: 'RADIO' }]],
