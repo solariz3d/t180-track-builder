@@ -87,9 +87,9 @@ h3::after { content: ""; flex: 1; height: 1px; background: var(--hair); }
 .message.hint { color: var(--text); }   /* Sculpt's how-to and value lines are instructions, not errors (they were --bad) */
 .panel-error { margin: 12px; }
 .empty { color: var(--dim); margin: 0; }
-/* THE SIDE PANEL's ground (#left; SIGIL's, over the 3D view: the tile over a translucent black). It is here, not in the builder's #left rule, because
+/* THE SIDE PANEL's ground (#left; SIGIL's: the tile over the panel's own colour, SOLID in every look: over a bright sky a see-through one lost its labels). It is here, not in the builder's #left rule, because
    var(--tex) is used only in app/lib and app/home (app/lib/tokens.css says why); a skin sets its own under its [data-theme] */
-#left { background: var(--tex), rgba(8, 8, 7, .84); }
+#left { background: var(--tex), var(--panel); }
 /* MOVED HERE WORD FOR WORD (L321, the hub's Textures mode asks the same leave question): the in-page question's rules, from app/index.html's <style>,
    so the hub's question is the builder's and neither page restyles it (design-tokens.test.js rule 4) */
 /* A QUESTION IN THE PAGE (app/askdialog.js): the save-on-close prompt, in the same black, bone and violet. */

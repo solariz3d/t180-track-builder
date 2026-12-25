@@ -474,6 +474,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The builder's side panel is solid.** It let the 3D view through, and over a bright sky the names of its fields could not be read. Every look keeps its own colours and texture there, over a solid ground. `app/lib/chrome.css`, `app/themes/`.
 - **Road signs in the desert that hid or misled.** A turn board could stand right in front of a sign and cover its name; it is left out there now. A sign for a road that begins on another pointed both
   ways though the road leaves to one side; it points the one way (Town, Solar farm, North rim). `app/home/world/roadside/signs.js`.
 - **On foot one no longer walks through the pool round the hub.** Its walls were written down for the one who walks, but nobody handed them on. They count now, and so do the channels beside the drive and the
