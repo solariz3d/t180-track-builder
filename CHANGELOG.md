@@ -21,10 +21,6 @@ All notable changes to this project are recorded here. The format follows
   of the north rim's climb and of the spur road, and up the canyon's southern arm; a climb leaves the high canyon and joins the north rim. `app/home/world/outside/northeast_line.js`, `higharm_line.js`.
 - **Roads where the map ended in sand:** behind the power plant and the solar farm, through the east valley and into the south gap, and a climb from the canyon behind the farm to the east rim. A road that
   ends on the floor ends on a round to turn on. The baked land takes a third file. `app/home/world/outside/floor_line.js`, `plantgap_line.js`, `solarback_line.js`, `shelf_line.js`, `southgap_line.js`.
-- **Build in the desert.** A track could only be drawn in empty space. A new entry in the hub opens the Track Builder with the hub's whole desert round you: its roads, both circuits and every
-  place, coming in while you already draw. Click the ground where the road begins, pull the arrow to turn it, and Extend from there. Towers, bridges and rock hide the road behind them, and the road
-  hides what is behind it. A track drawn there remembers its world and opens in it again; every other track opens as before. An older builder opens such a track without the desert, and drops the
-  word if it saves it. `app/core/startarrow.js`, `app/core/worldground.js`, `app/preview/worlddepth.js`, `src/core/document.js`.
 - **The drift track.** The bowl of cliffs north of the solar farm stood empty. A lap of 3.2 km now runs through it over hills of earth, with banked corners, a big sweep under the east wall, a skid
   circle and four ways off the lap, and a road in from the way to the east climb. `app/home/world/outside/drift_line.js`, `app/home/world/areas/drift/`, `tools/land/drift.cjs`.
 - **The Hall and the Spire, at the drift track.** The big sweep ran in the open under the east wall and the skid circle went round nothing. The sweep now runs through a hall cut in the foot of the
@@ -216,8 +212,6 @@ All notable changes to this project are recorded here. The format follows
   recordings and its own plain files; its packed data is not opened. `app/home/world/sound/start.js`, `src-tauri/src/world.rs`.
 - **The hub draws a little faster.** Things behind the columns, walls and roof were often painted and then covered; now what the building hides is not painted at all. On a laptop a frame at the hub's
   own view takes about 1 ms less, of 9.5. The picture is the same. `app/home/world/hub/depth_first.js`.
-- **Build in the desert says how to look and fly before the first click.** Under the line about clicking the ground a second row now stands: "Right-drag to look, hold W to fly there, Shift to go
-  faster." `app/core/startarrow.js`.
 - **The power lines, their poles and yards are drawn in far fewer pieces from a distance,** so the hub has less to do when you look out over the desert. They look as before.
   `app/home/world/areas/lines/`.
 - **The places round the hub stand about 40 seconds sooner.** Their shaders were built in batches that each waited for the slowest; now the next starts as soon as one is done, and the next place

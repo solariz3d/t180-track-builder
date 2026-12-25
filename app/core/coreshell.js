@@ -227,7 +227,7 @@ const coreChannel = (ch) => (ch === 'height' ? 'h' : ch === 'lateral' ? 'l' : ch
 const callTimers = { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (t) => clearTimeout(t) };
 const exportError = (code, message) => Object.assign(new Error(message), { name: 'ExportError', code });
 
-async function createCoreShell({ storage = null, exporter = null, brushFn = typeof SC.brush === 'function' ? SC.brush : null, stretchFn = typeof SC.stretch === 'function' ? SC.stretch : null, smoothFn = typeof SC.smooth === 'function' ? SC.smooth : null, now = () => Date.now(), autosaveMs = 1500, timers = callTimers, overlapRunner = null, closeRunner = null, evenRunner = null, world = null } = {}) {   // world: the world new tracks are drawn in (src/core/document.js), or none
+async function createCoreShell({ storage = null, exporter = null, brushFn = typeof SC.brush === 'function' ? SC.brush : null, stretchFn = typeof SC.stretch === 'function' ? SC.stretch : null, smoothFn = typeof SC.smooth === 'function' ? SC.smooth : null, now = () => Date.now(), autosaveMs = 1500, timers = callTimers, overlapRunner = null, closeRunner = null, evenRunner = null, world = null, worlds = null } = {}) {   // world: the world new tracks are drawn in (src/core/document.js), or none. worlds: those this builder shows, or null: every one
   const ok = (msg) => ({ message: msg, messageKind: 'ok' });
   // AUTOSAVE: what the last session left behind, read once at the start (the header says what happens to each kind)
   const canAutosave = !!storage && typeof storage.saveAutosave === 'function';
@@ -1684,7 +1684,10 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     redo: () => attempt(() => { if (st.brush) return set({ message: 'finish the brush drag first' }); if (!st.history.future.length) return set({ message: 'nothing to redo' }); const h = D.redo(st.history); return set({ history: h, ...resolvedOf(h.present), dirty: true, message: `redid: ${stepWords(h.present, st.history.present)}` }); }),
     /** Put a prepared core document in front of the user, as opening one does: fresh history, nothing to undo. */
     adopt: (d) => attempt(() => { D.checkDoc(d); return set({ history: D.createHistory(d), ...resolvedOf(d), name: null, dirty: false, lastEdited: null, message: null, exportReds: null }); }),
-    newDoc(name = 'untitled') { const d = D.createDoc(name, { world }); return set({ history: D.createHistory(d), ...resolvedOf(d), name: null, dirty: false, lastEdited: null, message: null, exportReds: null }); },
+    /** The world the open track is shown in here: its own, or null for none, or for one that is not on in this builder (the track keeps the word all the same). */
+    worldHere: () => { const w = doc().world; return w && (!worlds || worlds.includes(w)) ? w : null; },
+    /** A new track. `where`: the world it lies in (app/core/environments.js), null for plain ground; left out, the one the shell was made with. */
+    newDoc(name = 'untitled', where = world) { const d = D.createDoc(name, { world: where }); return set({ history: D.createHistory(d), ...resolvedOf(d), name: null, dirty: false, lastEdited: null, message: null, exportReds: null }); },
 
     /**
      * A REAL TRACK AS A LOCAL EXAMPLE: the position fit (`tools/piecewise.cjs --write`, t180b.pieces/1) and the read it was

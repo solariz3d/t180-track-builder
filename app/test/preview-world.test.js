@@ -52,3 +52,27 @@ test('with the switch on the world is asked for, and the builder is up either wa
   for (const u of ['/app/preview/worldview.js', '/app/home/world/outside/desert.js']) assert.ok(got.includes(u), `${u} was not asked for`);
   assert.ok(await ev("return document.querySelectorAll('#preview canvas').length > 0 && !!document.querySelector('#palette input');"), 'the builder is not up');
 });
+
+test('with no environment turned on, the page opened for a new track asks nothing, and File, New begins one at once', { skip }, async () => {
+  assert.deepEqual((await open('?new=1')).filter((u) => WORLD.test(u)), []);
+  assert.deepEqual(await ev("const seen = !!document.querySelector('.env'); document.querySelector('#new').click(); return [seen, !!document.querySelector('.env'), document.querySelector('.env-away').hidden];"), [false, false, true]);
+});
+test('opened for a new track the page asks where, and brings no world before it is told', { skip }, async () => {
+  assert.deepEqual((await open('?new=1&here=desert')).filter((u) => WORLD.test(u)), []);
+  assert.deepEqual(await ev("return [...document.querySelectorAll('.env .env-name')].map((e) => e.textContent);"), ['Desert Hub', 'Empty']);
+});
+test('the plain ground picked, the list is gone and still no world is asked for', { skip }, async () => {
+  asked = []; assert.equal(await ev("[...document.querySelectorAll('.env-row')].pop().click(); return !!document.querySelector('.env');"), false); await sleep(500);
+  assert.deepEqual(asked.filter((u) => WORLD.test(u)), []);
+});
+test('File, New asks again, and Esc leaves the open track as it was', { skip }, async () => {
+  const pieces = "document.querySelector('#palette').textContent.match(/(\\d+) piece/)[1]";
+  await ev("[...document.querySelectorAll('#palette button')].find((b) => b.textContent.trim() === 'Straight').click();"); assert.equal(await ev(`return ${pieces};`), '1');
+  assert.equal(await ev("document.querySelector('#new').click(); return !!document.querySelector('.env .env-back');"), true);
+  assert.deepEqual(await ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return [!!document.querySelector('.env'), ${pieces}];`), [false, '1']);
+});
+test('an app that answers nothing about its environments has none turned on', { skip }, async () => {
+  const { identifier } = (await send('Page.addScriptToEvaluateOnNewDocument', { source: "window.__TAURI__ = { core: { invoke: async (c) => (c.startsWith('list_') ? [] : null) } };" })).result;
+  await open('?new=1'); await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  assert.equal(await ev("return !!document.querySelector('.env');"), false);
+});

@@ -364,6 +364,19 @@ fn append_input_log(app: tauri::AppHandle, text: String) -> Result<(), String> {
     append_capped(&data_dir(&app)?.join(INPUT_LOG_FILE), &text, INPUT_LOG_CAP)
 }
 
+// ---- THE ENVIRONMENTS THAT ARE ON HERE: one the builder has but does not offer to everybody (app/core/environments.js `marked`) is on only where the file environments.json in the app data
+// folder names it, as a list of words: ["desert"]. No such file, or one that cannot be read or holds anything else, and none is on.
+const ENVIRONMENTS_FILE: &str = "environments.json";
+
+fn environments_in(path: &Path) -> Vec<String> {
+    fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+#[tauri::command]
+fn environments_here(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+    Ok(environments_in(&data_dir(&app)?.join(ENVIRONMENTS_FILE)))
+}
+
 #[tauri::command]
 fn clear_autosave(app: tauri::AppHandle) -> Result<(), String> {
     let path = data_dir(&app)?.join(AUTOSAVE_FILE);
@@ -983,7 +996,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             home::home_scan, home::home_media, home::home_image,
             list_tracks, save_track, open_track, backup_track, list_track_backups, open_track_backup, save_library, open_library,
-            save_autosave, open_autosave, clear_autosave, write_export, write_layouts_export, stage_files, folder_is_empty, remove_empty_folder,
+            save_autosave, open_autosave, clear_autosave, environments_here, write_export, write_layouts_export, stage_files, folder_is_empty, remove_empty_folder,
             get_ac_root, find_ac_root, set_ac_root, install_track, installed_state, track_saved_at, get_see_it_setting, set_see_it_setting, see_it_in_assetto,
             test_export_folder, find_blender, set_blender_path, write_blender_export, list_pieces, open_piece, save_piece, delete_piece, save_recipe, open_recipe, delete_recipe, save_undo, open_undo, append_input_log,
             list_reference_tracks, read_reference_line, read_reference_road,
@@ -1003,6 +1016,21 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_environment_is_on_only_where_the_file_names_it() {
+        let dir = std::env::temp_dir().join(format!("t180-environments-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(ENVIRONMENTS_FILE);
+        assert!(environments_in(&file).is_empty(), "no file");
+        for odd in ["", "desert", "{\"desert\":true}", "[1]", "[\"desert\"", "null"] {
+            fs::write(&file, odd).unwrap();
+            assert!(environments_in(&file).is_empty(), "{odd:?}");
+        }
+        fs::write(&file, "[\"desert\"]\n").unwrap();
+        assert_eq!(environments_in(&file), ["desert"]);
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn a_name_is_letters_digits_space_underscore_or_dash_and_never_a_path() {
