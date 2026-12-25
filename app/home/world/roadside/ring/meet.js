@@ -1,7 +1,7 @@
 // app/home/world/roadside/ring/meet.js: THE SOFT DARK WHERE THINGS MEET. At a wall's foot, where the loop goes into its pool, in the corner of its road and its lips and under each
 // car, a point sees less of the sky. How much is worked out once, from the shapes themselves, and kept with the mesh as its second number (marble.js aStone, loop.js aFlow).
 //
-//   solids({ land, foot, frame })     how far a point is from the nearest stone or hedge, m, and how high the ground or the water lies under it
+//   solids({ land, foot, frame })     how far a point is from the nearest stone, m, and how high the ground or the water lies under it
 //   openTo(place, arrays, { at })     generator: writes each point's share of the sky into arrays.extra, second number (or the one named by at); a frame may pass between two steps
 //   underCar(arrays) -> (p) -> share  what a car in the loop leaves of the sky to a point of the road over it: each piece of its underside by the angle it fills
 //   underCarSteps(arrays)             the same as a generator, a few of the car's faces a step
@@ -12,9 +12,8 @@ import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { DRIVE } from '../../outside/network.js';
 import { RING, EDGE, LEVEL, frameOf, local } from './marble.js';
 import { PLAN } from './pools.js';
-import { KEEP } from './beds.js';
 
-const { hypot, max, min, abs, sin, cos, atan2, PI, sqrt } = Math, HALF = DRIVE.fountain.half, THICK = 0.9, HEDGE = { half: 0.45, top: 0.8, from: 246.5 };
+const { hypot, max, min, abs, sin, cos, atan2, PI, sqrt } = Math, HALF = DRIVE.fountain.half, THICK = 0.9;
 const REACH = [0.12, 0.3, 0.7, 1.5], LEAST = 0.22;   // m: how far out it is looked, each step with the same weight; and the least that is left: some light comes back from the stone itself
 // the ways it is looked: a turn round the point's own direction at two tilts, and straight out. [out, one side, other side, weight]
 const WAYS = [[1, 0, 0, 0.16], ...[0, 1, 2, 3].map((k) => [cos(0.62), sin(0.62) * cos(k * PI / 2), sin(0.62) * sin(k * PI / 2), 0.13]), ...[0, 1, 2, 3].map((k) => [cos(1.12), sin(1.12) * cos((k + 0.5) * PI / 2), sin(1.12) * sin((k + 0.5) * PI / 2), 0.08])];
@@ -25,8 +24,7 @@ export function solids({ land = null, foot = null, frame = frameOf() } = {}) {
   const loop = (x, y, v) => { const q = hypot(v, y - RING.up), a = abs(x); if (q < RING.r - 2.5 || q > RING.back + 2.5) return max(RING.r - q, q - RING.back); const out = RING.out + (RING.back - RING.out) * cos(PI * min(a, EDGE.d) / (2 * EDGE.d)) ** 2; return min(box(slab(q, RING.r, out), a - EDGE.d), hypot(q - EDGE.r, a - EDGE.d) - EDGE.tube); };
   const walls = (d, y, v) => { const x = d - at, a = abs(v), c = hypot(x, v); let n = box(max(slab(a, HALF - THICK, HALF), abs(x) - end), y - LEVEL.wall);
     n = min(n, box(max(slab(c, r, R), HALF - a), y - LEVEL.wall), box(max(slab(c, R, R + step), HALF - a), y - 0.5));
-    if (d > L.from - 4 && d < L.to + 4) { const along = slab(d, L.from - w, L.to + w), top = y - LEVEL.low; n = min(n, box(max(slab(a, L.v0 - L.ledge, L.v0), along), top), box(max(slab(a, L.v1, L.v1 + w), along), top), box(max(slab(a, L.v0 - L.ledge, L.v1 + w), min(slab(d, L.from - w, L.from), slab(d, L.to, L.to + w))), top));
-      n = min(n, box(max(slab(a, KEEP.bed[0] - HEDGE.half, KEEP.bed[0] + HEDGE.half), slab(d, HEDGE.from, KEEP.to)), y - HEDGE.top)); }
+    if (d > L.from - 4 && d < L.to + 4) { const along = slab(d, L.from - w, L.to + w), top = y - LEVEL.low; n = min(n, box(max(slab(a, L.v0 - L.ledge, L.v0), along), top), box(max(slab(a, L.v1, L.v1 + w), along), top), box(max(slab(a, L.v0 - L.ledge, L.v1 + w), min(slab(d, L.from - w, L.from), slab(d, L.to, L.to + w))), top)); }
     return n; };
   const hub = (d, y, v) => { if (!foot) return 9; const c = hypot(d, v), open = (foot.gap - abs(atan2(v, d))) * c - foot.wall; return box(max(min(slab(c, foot.r0 - foot.wall, foot.r0), slab(c, foot.r1, foot.r1 + foot.wall)), open), y - 0.55); };
   const near = (d, y, v) => (d < 120 ? hub(d, y, v) : min(loop(d - at, y, v), walls(d, y, v)));
