@@ -25,6 +25,9 @@ test('a big blip throws it further than a small one', async () => {
 test('it never leans past ROCK, whatever the revs do', async () => {
   const { makeMotion, ROCK } = await load(), M = makeMotion(); for (let k = 0; k < 600; k++) { M.step(FRAME, heardOf(k % 14 < 7 ? 0 : TOP * 1.5)); assert.ok(Math.abs(M.lean) <= ROCK && Math.abs(M.nose) <= ROCK, `${M.lean}`); }
 });
+test('the further the body leans the higher it rises, and at rest it has not risen', async () => {
+  const { makeMotion, LIFT, ROCK } = await load(), M = makeMotion(); assert.equal(M.lift, 0); for (let k = 0; k < 300; k++) { M.step(FRAME, heardOf(k % 60 < 30 ? 800 : TOP)); assert.ok(M.lift >= LIFT * (M.lean / ROCK) ** 2 - 1e-9 && M.lift <= LIFT, `${M.lift} at ${M.lean}`); }
+});
 test('switched off, it comes to rest and says so', async () => {
   const { makeMotion } = await load(), M = makeMotion(); for (let k = 0; k < 60; k++) M.step(FRAME, heardOf(800 + k * 80)); assert.equal(M.still, false); for (let k = 0; k < 300; k++) M.step(FRAME, null); assert.equal(M.still, true); assert.equal(M.lean, 0);
 });
@@ -53,7 +56,7 @@ const climb = (k) => heardOf(800 + k * 200);
 test('a running car shows its body leaned and its wheels where they stood, and is itself again at rest', async () => {
   const s = await standing(), body = s.rock.body(s.sl), feet = s.sl.turn.getObjectByName('car-feet'); s.run(12, climb);
   assert.equal(s.mesh.visible, false); assert.ok(body.rotation.z > 0.01, `${body.rotation.z}`); assert.deepEqual(feet.position.toArray(), [0, 0.2, 0]); assert.equal(feet.rotation.z, 0);
-  s.run(400, null); assert.equal(s.mesh.visible, true); assert.equal(feet.visible, false); assert.equal(body.rotation.z, 0);
+  s.run(400, null); assert.equal(s.mesh.visible, true); assert.equal(feet.visible, false); assert.ok(Math.abs(body.rotation.z) < 1e-12 && Math.abs(body.position.y - 0.2) < 1e-12);
 });
 test('what is hung on body(slot) is in the car\'s own metres and rides with the body', async () => {
   const s = await standing(), lamp = new s.THREE.Object3D(), at = new s.THREE.Vector3(); lamp.position.set(1, 1, 2); s.rock.body(s.sl).add(lamp); s.sl.turn.updateMatrixWorld(true); lamp.getWorldPosition(at); assert.deepEqual(at.toArray().map((v) => +v.toFixed(6)), [1, 1.2, 2]);
