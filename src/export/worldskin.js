@@ -240,7 +240,7 @@ function bake({ width: W, height: H, at: place, dot = DOT, maskEvery: E = 1 }) {
   return { base: { width: W, height: H, rgba: base }, mask: { width: w, height: h, rgba: mask } };
 }
 
-function materials({ name, baseTexture, maskTexture, repeat = REPEAT, span = 6400, light = LIGHT }) {
+function materials({ name, baseTexture, maskTexture, repeat = REPEAT, span = 7680, light = LIGHT }) {
   for (const l of LAYERS) if (!(repeat[l] > 0 && repeat[l] < Infinity)) throw new Error(`worldskin: ${l} needs the metres of a repeat`);
   const material = (kind, shader, gain, props, samplers) => ({ name: `${name}_${kind}`, shader, alphaBlend: 0, alphaTested: false, depthMode: 0,
     props: Object.entries({ ksAmbient: light.ambient * gain, ksDiffuse: light.diffuse * gain, ksSpecular: 0, ksSpecularEXP: 1, ksEmissive: [0, 0, 0], ksAlphaRef: 0, ...props }).map(([k, v]) => ({ name: k, value: [].concat(v) })),

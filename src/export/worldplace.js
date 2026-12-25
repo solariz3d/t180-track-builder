@@ -65,9 +65,9 @@ function shims() {
 function openWorld() { return (world = world || open()); }
 async function open() {
   shims();
-  const THREE = await import('../../app/vendor/three/build/three.webgpu.js'), TSL = await import('../../app/vendor/three/build/three.tsl.js'), PLAN = await import('../../app/home/world/areas/plan.js'), LAND = await import('../../app/home/world/outside/land.js');
+  const THREE = await import('../../app/vendor/three/build/three.webgpu.js'), TSL = await import('../../app/vendor/three/build/three.tsl.js'), PLAN = await import('../../app/home/world/areas/plan.js'), LAND = await import('../../app/home/world/outside/land.js'), FILE = await import('../../app/home/world/outside/landfile.js');
   const KIT = await import('../../app/home/world/kit/index.js'), THIN = await import('../../app/home/world/kit/thin.js'), ROWS = await import('../../app/home/world/areas/solarfarm/layout.js'), GLASS = await import('../../app/home/world/areas/solarfarm/glass.js');
-  const { mouthsOf } = await import('../../app/home/world/outside/landdraw.js'), mouths = mouthsOf(), b = fs.readFileSync(path.join(HOME, 'outside/land.bin')), land = LAND.parseLand(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), mouths);
+  const { mouthsOf } = await import('../../app/home/world/outside/landdraw.js'), mouths = mouthsOf(), land = LAND.parseLand(await FILE.openLand(FILE.HALVES.map((f) => fs.readFileSync(path.join(HOME, 'outside', f)))), mouths);
   const { uniform, vec3, vec4, float } = TSL, one = () => vec3(1, 1, 1), noon = new THREE.Vector3(0.3, 0.8, -0.5).normalize();
   const U = { toSun: uniform(noon.clone()), toSky: uniform(noon.clone()), disc: uniform(0), fogK: uniform(0), oSun: uniform(0), night: uniform(0), sunEl: uniform(0) }; for (const k of ['sunCol', 'zen', 'hor', 'horSun', 'glow', 'oAmb', 'cLit', 'cShade']) U[k] = uniform(new THREE.Color());
   const light = { lit: one, fog: (c) => vec3(c), haze: () => float(0), U, skyOf: one, shadeOf: () => vec4(1, 1, 1, 1), skin: one, sunAt: () => float(1), mouth: (name) => mouths.find((m) => m.place.name === name) || null };

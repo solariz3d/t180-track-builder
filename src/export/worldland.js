@@ -1,6 +1,6 @@
 // worldland.js: the hub's land as meshes a kn5 can hold, near, far and what a car hits, and where each of their points finds its colour.
 //
-//   THE SHEETS   the land is 12.8 km square. One square picture serves 6,400 m by 3,200 m of it, so 8 serve it all, and near and far wear the same one. A dot is
+//   THE SHEETS   the land is 15.36 km square. One square picture serves 7,680 m by 3,840 m of it, so 8 serve it all, and near and far wear the same one. A dot is
 //                the same number of metres everywhere on it: SPAN metres from edge to edge, both ways.
 //                The upper half (v 0.5 to 1) is the ground from above. The lower half is the steep faces, laid from the side in ROWS strips, each as high as the land:
 //                three for faces that look along z, by how far in z they stand, three for faces that look along x, two bands side by side. Faces that stand behind
@@ -10,9 +10,11 @@
 //
 //   sheetsOf(land)                    -> { y0, rowH, sheets: [{ name, x0, z0 }] }; refuses a land higher than a strip
 //   tileMeshes(land, tile, S, opt)    -> { near: [mesh], mid: [mesh], far: [mesh], hit: mesh }; a mesh is scene.js's, without its material: `skin` says 'floor' | 'wall' | 'far' | 'hit', `sheet` which
+//   joinFar(list, cell)               -> the farthest versions of [{ t, m }] (m: what tileMeshes gave) that lie in one square of `cell` metres and come in at one distance, joined: [{ mesh, tiles: [m] }]
+//   sealed(fine, coarse)              the fine meshes stay until every coarse one is there: the game measures to a mesh's middle, and theirs are not in one place
 //   painter(land, tiles, S, sheet, n) -> at(u, v): the point of the land that dot shows, { x, y, z, n, cover }, or null where no face uses it (n: dots along the sheet)
 // `land` is what outside/land.js parseLand gives, with that module's indexFor and TILE_N handed in as land.indexFor, land.TILE_N (it is an ES module; this one is not).
-const SPAN = 6400, DEEP = 3200, HALF = 6400, ROWS = 6, WALL_NY = Math.cos(50 * Math.PI / 180), HIT_EVERY = 2, FAR_END = 20000;
+const SPAN = 7680, DEEP = 3840, HALF = 7680, ROWS = 6, WALL_NY = Math.cos(50 * Math.PI / 180), HIT_EVERY = 2, FAR_END = 20000;
 const BAND_Z = DEEP / 3, BAND_X = SPAN / 6;
 
 function sheetsOf(land) {
@@ -61,17 +63,33 @@ const mesh = (name, g, skin, more) => ({ type: 'mesh', name, skin, sheet: g.shee
 
 // The detail goes by distance as in the hub (outside/landdraw.js NEAR_K): all the points of a tile whose points stand 5 m apart inside 1,500 m, every second to 3,600 m,
 // every fourth beyond; other tiles by the size of their own step, and the widest keep all of theirs. reach: 1 as the hub, less to draw less. The hub measures to a
-// tile's edge, the game from the mesh: a tile's half diagonal is added
-const DETAIL = [[1, 1500], [2, 3600], [4, Infinity]], WIDEST = 20;
-function stepsOf(t, reach = 1) {
-  if (!(reach > 0)) throw new Error(`worldland: a reach of ${reach}`); if (t.step >= WIDEST) return [{ k: 1, from: 0, to: FAR_END }];
-  const out = []; let from = 0; for (const [k, m] of DETAIL) { const to = Math.min(FAR_END, m === Infinity ? FAR_END : Math.round(m * reach * t.step / 5 + t.size * Math.SQRT1_2)); if (to > from) out.push({ k, from, to }); from = to; } return out;
+// tile's edge, the game from the mesh: a tile's half diagonal is added. t.keep, as there: 'all' (a mouth in the rock) keeps all its points at any distance, 'half' (a road
+// with a wall runs over it) all of them to WHOLE metres and every second beyond
+const DETAIL = [[1, 1500], [2, 3600], [4, Infinity]], WIDEST = 20, WHOLE = 1500;
+// last: every so many-th point in the coarsest step, 4 as the hub
+function stepsOf(t, reach = 1, last = 4) {
+  if (![4, 8].includes(last)) throw new Error(`worldland: every ${last}-th point; 4 or 8`);
+  if (!(reach > 0)) throw new Error(`worldland: a reach of ${reach}`); if (t.step >= WIDEST || t.keep === 'all') return [{ k: 1, from: 0, to: FAR_END }];
+  if (t.keep === 'half') { const to = Math.round(WHOLE * reach + t.size * Math.SQRT1_2); return [{ k: 1, from: 0, to }, { k: 2, from: to, to: FAR_END }]; }
+  const out = []; let from = 0; for (const [k, m] of DETAIL) { const to = Math.min(FAR_END, m === Infinity ? FAR_END : Math.round(m * reach * t.step / 5 + t.size * Math.SQRT1_2)); if (to > from) out.push({ k: m === Infinity ? last : k, from, to }); from = to; } return out;
 }
-function tileMeshes(land, t, S, { name = `x${t.x0}_z${t.z0}`, reach = 1 } = {}) {
-  const steps = stepsOf(t, reach).map(({ k, from, to }, i) => { const lod = { castShadows: i === 0, lodIn: from, lodOut: to };
+function tileMeshes(land, t, S, { name = `x${t.x0}_z${t.z0}`, reach = 1, last = 4 } = {}) {
+  const steps = stepsOf(t, reach, last).map(({ k, from, to }, i) => { const lod = { castShadows: i === 0, lodIn: from, lodOut: to };
     return i === 0 ? [...cut(land, t, k, S, (s, wall) => `${wall ? 'wall' : 'floor'}_${s}`)].map(([key, g]) => mesh(`LAND_${name}_${key}`, g, key.split('_')[0], lod)) : [...cut(land, t, k, S, (s) => `far_${s}`)].map(([key, g]) => mesh(`LAND_${name}_${key}_${k}`, g, 'far', lod)); });
   const g = cut(land, t, HIT_EVERY, S, () => 'hit', false).get('hit');
   return { near: steps[0], mid: steps.length > 2 ? steps[1] : [], far: steps.length > 1 ? steps[steps.length - 1] : [], hit: mesh(`1SAND_LAND_${name}`, g, 'hit', { visible: false, renderable: false }) };
+}
+
+const middle = (m) => { const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], P = m.positions; for (let i = 0; i < P.length; i++) { const k = i % 3; if (P[i] < lo[k]) lo[k] = P[i]; if (P[i] > hi[k]) hi[k] = P[i]; } return lo.map((v, k) => (v + hi[k]) / 2); };
+function sealed(fine, coarse) { const at = coarse.map((c) => ({ c, p: middle(c) })); for (const f of fine) { const p = middle(f); f.lodOut = Math.min(FAR_END, Math.ceil(Math.max(...at.map(({ c, p: q }) => c.lodIn + Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]))))); } }
+const MOST = 32768;   // points in one mesh
+function joinFar(list, cell) {
+  if (!(cell > 0)) throw new Error(`worldland: a square of ${cell} m`); const open = new Map(), out = [];
+  for (const { t, m } of list) for (const q of m.far) { const key = [Math.floor((t.x0 + t.size / 2) / cell), Math.floor((t.z0 + t.size / 2) / cell), q.lodIn, q.sheet].join('_'), n = q.positions.length / 3; let b = open.get(key);
+    if (!b || b.points + n > MOST) { b = { key, points: 0, parts: [], tiles: [] }; open.set(key, b); out.push(b); } b.points += n; b.parts.push(q); b.tiles.push(m); }
+  return out.map(({ key, points, parts, tiles }, i) => { const p = new Float32Array(3 * points), n = new Float32Array(3 * points), u = new Float32Array(2 * points), ix = new Uint16Array(parts.reduce((s, q) => s + q.indices.length, 0)); let v = 0, o = 0;
+    for (const q of parts) { p.set(q.positions, 3 * v); n.set(q.normals, 3 * v); u.set(q.uvs, 2 * v); for (const k of q.indices) ix[o++] = k + v; v += q.positions.length / 3; }
+    return { mesh: { ...parts[0], name: `LAND_FAR_${key}_${i}`, positions: p, normals: n, uvs: u, indices: ix }, tiles: [...new Set(tiles)] }; });
 }
 
 function painter(land, tiles, S, sheet, n) {
@@ -97,4 +115,4 @@ function drawn(N, g, q) {
   return r.map((v) => v / rl);
 }
 
-module.exports = { SPAN, WALL_NY, sheetsOf, stepsOf, tileMeshes, painter };
+module.exports = { SPAN, WALL_NY, sheetsOf, stepsOf, tileMeshes, joinFar, sealed, painter };

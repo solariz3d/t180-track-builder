@@ -11,7 +11,7 @@ const toLinear = (s) => (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
 let kinds = null;
 async function places() {
   if (kinds) return kinds;
-  const { parseLand } = await import(pathToFileURL(path.join(OUTSIDE, 'land.js')).href), b = fs.readFileSync(path.join(OUTSIDE, 'land.bin')), land = parseLand(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+  const { parseLand } = await import(pathToFileURL(path.join(OUTSIDE, 'land.js')).href), { openLand, HALVES } = await import(pathToFileURL(path.join(OUTSIDE, 'landfile.js')).href), land = parseLand(await openLand(HALVES.map((f) => fs.readFileSync(path.join(OUTSIDE, f)))));
   const out = { flat: [], slope: [], wall: [] };
   for (const t of land.tiles) for (let j = 2; j < 128; j += 5) for (let i = 2; i < 128; i += 5) { const x = t.x0 + (i + 0.3) * t.step, z = t.z0 + (j + 0.6) * t.step, n = land.normalAt(x, z), k = 129 * j + i, kind = n[1] > 0.98 ? 'flat' : n[1] < 0.55 ? 'wall' : n[1] > 0.7 && n[1] < 0.9 ? 'slope' : null;
     if (kind) out[kind].push({ x, y: land.at(x, z), z, n, cover: t.cover ? [t.cover[2 * k] / 255, t.cover[2 * k + 1] / 255] : [0, 0] }); }

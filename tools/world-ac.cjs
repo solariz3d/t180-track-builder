@@ -1,19 +1,29 @@
-// world-ac.cjs: the hub's world as files the game can hold, a first small piece of it, and what the whole would come to.
+// world-ac.cjs: the hub's world as files the game can hold: a first small piece of it, all the land, the places, and what they come to.
 //
 //   node tools/world-ac.cjs --out <folder> [--place base] [--dots 2048]     three .kn5: a land tile, the tile a butte stands on, a place; near, far and what is hit
+//   node tools/world-ac.cjs --land --out <folder> [--tile x,z] [--join 640] [--reach 1] [--last 4]   all the land with no art: ground.kn5 (the shared picture, a flat start pad with its spots, what is hit) and
+//                                                                                 land_<n>.kn5, a sheet each, near and far; the far versions of tiles within --join metres are one mesh (0: none
+//                                                                                 joined). --tile: only the tile that place lies in. --reach: 1 as the hub, 0.5 has each coarser step in at half the distance; --last 8: the coarsest step
+//                                                                                 keeps every eighth point, not every fourth
+//   node tools/world-ac.cjs --places --out <folder> [--place base]                the nine places, or one, a file each
+//   node tools/world-ac.cjs --read <folder>[,<folder>]                                       what the files in it come to, and what is drawn of them from the hub, from each place and from the worst spot
 //   node tools/world-ac.cjs --whole                                               writes nothing: every tile and all nine places cut and joined, and counted
 //
 // Every number it prints about a file is read back out of that file, not remembered from writing it. It writes only into --out, and no file that is there already
 // unless --again is said.
 const fs = require('node:fs'), path = require('node:path');
-const { writeKn5 } = require('../src/export/kn5write.js'), { encodeDds } = require('../src/texture/dds.js'), { readKn5 } = require('./kn5.cjs');
+const { writeKn5 } = require('../src/export/kn5write.js'), { encodeDds } = require('../src/texture/dds.js'), { readKn5 } = require('./kn5.cjs'), { checkMarkers } = require('../src/export/markers.js'), { modelsIni } = require('../src/export/trackfiles.js');
 const LAND = require('../src/export/worldland.js'), SKIN = require('../src/export/worldskin.js'), PLACE = require('../src/export/worldplace.js');
 const HOME = path.join(__dirname, '../app/home/world/outside'), I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], LIMIT = 32768, FAR_END = 20000, GREY = [0.35, 0.33, 0.31];
 const PLAIN_AT = [1500, 1500], BUTTE = 1;   // where the plain tile is taken, m; which of land.js BUTTES
 
 async function openLand() {
-  const L = await import('../app/home/world/outside/land.js'), b = fs.readFileSync(path.join(HOME, 'land.bin'));
-  return Object.assign(L.parseLand(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), { indexFor: L.indexFor, TILE_N: L.TILE_N, BUTTES: L.BUTTES });
+  const L = await import('../app/home/world/outside/land.js'), F = await import('../app/home/world/outside/landfile.js'), D = await import('../app/home/world/outside/landdraw.js'), { ROADS } = await import('../app/home/world/outside/network.js');
+  const land = L.parseLand(await F.openLand(F.HALVES.map((f) => fs.readFileSync(path.join(HOME, f))))), mouths = D.mouthsOf();
+  // the tiles the hub never draws at their coarsest (outside/landdraw.js drawTiles)
+  const under = (t, r) => { const w = r.w / 2 + 2.2; return r.p.some(([x, z]) => x > t.x0 - w && x < t.x0 + t.size + w && z > t.z0 - w && z < t.z0 + t.size + w); };
+  for (const t of land.tiles) t.keep = mouths.some((o) => o.touches(t)) ? 'all' : t.step < 5 && ROADS.some((r) => r.wall && under(t, r)) ? 'half' : null;
+  return Object.assign(land, { indexFor: L.indexFor, TILE_N: L.TILE_N, BUTTES: L.BUTTES });
 }
 const tileAt = (land, x, z) => land.tiles.find((t) => x >= t.x0 && x < t.x0 + t.size && z >= t.z0 && z < t.z0 + t.size);
 const triangles = (list) => list.reduce((s, m) => s + m.indices.length / 3, 0);
@@ -55,13 +65,60 @@ function placeScene(p) {
   return { scene: sceneOf(p.name, meshes, [{ ...like, name: M }], [{ name: tex, data: Buffer.from(encodeDds({ width: palette.size, height: palette.size, rgba })) }]), unknown };
 }
 
+// ---- all the land, with no art: one plain picture and one plain material a skin ----
+const PLAIN = 'world_plain.dds', SPOT = { wide: 40, long: 120, y: 0.02 };   // m: the pad, and how high over the hub's floor it lies
+// every file carries the picture its materials name: scene.js takes no other. It is 4 x 4 dots
+const plainArt = () => { const rgba = new Uint8Array(64); for (let i = 0; i < 16; i++) rgba.set([176, 128, 92, 0], 4 * i); return [{ name: PLAIN, data: Buffer.from(encodeDds({ width: 4, height: 4, rgba })) }]; };
+const plainSkins = () => ['floor', 'wall', 'far', 'hit', 'pad'].map((name) => ({ ...SKIN.materials({ name, baseTexture: PLAIN, maskTexture: PLAIN, span: LAND.SPAN }).far, name: `plain_${name}` }));
+const plainScene = (name, meshes) => sceneOf(name, meshes.map((q) => ({ ...q, material: `plain_${q.skin}` })), plainSkins(), plainArt());
+
+// the pad by the hub, its long side along z, and the spots the game asks a track for: grid, pits, hotlap, the timing gate. A car faces +z
+function pad() {
+  const { wide, long, y } = SPOT, w = wide / 2, l = long / 2, at = (name, x, z) => ({ type: 'dummy', name, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y + 1.5, z, 1], children: [] });
+  const mesh = { type: 'mesh', name: '1ROAD_PAD', skin: 'pad', positions: new Float32Array([-w, y, -l, w, y, -l, w, y, l, -w, y, l]), normals: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), indices: new Uint16Array([0, 2, 1, 0, 3, 2]), castShadows: false, visible: true, transparent: false, renderable: true };
+  return { mesh, spots: [at('AC_START_0', 3, 0), at('AC_START_1', -3, -8), at('AC_PIT_0', 14, -30), at('AC_PIT_1', 14, -20), at('AC_HOTLAP_START_0', 0, -50), at('AC_TIME_0_L', 10, 12), at('AC_TIME_0_R', -10, 12)] };
+}
+
+function writeOnce(out, name, again, scene) { const file = path.join(out, name); if (fs.existsSync(file) && !again) throw new Error(`world-ac: ${file} is already there; --again writes over it`); fs.writeFileSync(file, writeKn5(scene)); return tell(file); }
+function writeLand(land, S, { out, cell, only, again, reach = 1, last = 4 }) {
+  const list = (only ? [only] : land.tiles).map((t) => ({ t, m: LAND.tileMeshes(land, t, S, { reach, last }) })), far = new Map(), { mesh, spots } = pad();
+  if (cell > 0) { const by = new Map(); for (const { mesh: q, tiles } of LAND.joinFar(list, cell)) for (const m of tiles) { if (!by.has(m)) by.set(m, []); by.get(m).push(q); } for (const [m, l] of by) far.set(m, l); }
+  const farOf = (m) => (m.far.length ? far.get(m) || m.far : []);
+  for (const { m } of list) { const steps = [m.near, m.mid, farOf(m)].filter((l) => l.length); for (let i = 0; i + 1 < steps.length; i++) LAND.sealed(steps[i], steps[i + 1]); }
+  fs.mkdirSync(out, { recursive: true });
+  const ground = plainScene('ground', [mesh, ...list.map(({ m }) => m.hit)]); ground.root.children.push(...spots); const c = checkMarkers(ground, { expectedPits: 2 }); if (!c.ok) throw new Error(`world-ac: the start spots: ${JSON.stringify(c.checks || c)}`);
+  writeOnce(out, 'ground.kn5', again, ground); const names = ['ground.kn5'];
+  const all = [...new Set(list.flatMap(({ m }) => [...m.near, ...m.mid, ...farOf(m)]))];
+  for (const k of [...new Set(all.map((q) => q.sheet))].sort((a, b) => a - b)) { const name = `land_${k}.kn5`; writeOnce(out, name, again, plainScene(`land_${k}`, all.filter((q) => q.sheet === k))); names.push(name); }
+  fs.writeFileSync(path.join(out, 'models.ini'), modelsIni(names));
+}
+
+// what is drawn from a spot, of all that the files hold: a mesh is there between its two distances, measured to the middle the file gives it, and in view as soon as any of its
+// ball is in a quarter turn. Of 24 such views the one with the most triangles; `round`: all round
+const drawnAt = (m, d) => m.drawn && d >= m.lodIn && (m.lodOut === 0 || d < m.lodOut);
+function viewFrom(meshes, [x, y, z]) {
+  const there = []; for (const m of meshes) { const dx = m.ball[0] - x, dz = m.ball[2] - z, d = Math.hypot(dx, m.ball[1] - y, dz); if (drawnAt(m, d)) there.push({ m, a: Math.atan2(dz, dx), half: d > m.ball[3] ? Math.asin(m.ball[3] / d) : Math.PI }); }
+  const sum = (l) => l.reduce((s, { m }) => { s.meshes++; s.triangles += m.triangles; s.points += m.points; if (m.land) s.land += m.triangles; if (m.land) s.landMeshes++; return s; }, { meshes: 0, triangles: 0, points: 0, land: 0, landMeshes: 0 });
+  let worst = null, most = 0; for (let k = 0; k < 24; k++) { const at = k * Math.PI / 12, s = sum(there.filter(({ a, half }) => Math.abs(Math.atan2(Math.sin(a - at), Math.cos(a - at))) <= Math.PI / 4 + half)); most = Math.max(most, s.meshes); if (!worst || s.triangles > worst.triangles) worst = s; }
+  return { ...worst, most, round: sum(there) };
+}
+async function readAll(folders, land) {
+  const files = folders.split(',').flatMap((d) => { const l = fs.readdirSync(d).filter((f) => f.endsWith('.kn5')).sort(); if (!l.length) throw new Error(`world-ac: no .kn5 in ${d}`); return l.map((f) => path.join(d, f)); }), meshes = []; let bytes = 0;
+  for (const f of files) { const r = tell(f); bytes += r.bytes; for (const m of r.meshes) meshes.push({ ...m, land: /^LAND_/.test(m.name) }); }
+  const M = (v) => (v / 1e6).toFixed(2), of = (l) => `${l.length} meshes, ${M(l.reduce((s, m) => s + m.triangles, 0))} M triangles, ${M(l.reduce((s, m) => s + m.points, 0))} M points`, drawn = meshes.filter((m) => m.drawn), names = new Set(meshes.map((m) => m.name));
+  console.log(`ALL: ${files.length} files, ${(bytes / 1e6).toFixed(1)} MB on the disk; drawn ${of(drawn)}; hit ${of(meshes.filter((m) => !m.drawn))}; most points in one mesh ${Math.max(...meshes.map((m) => m.points))}${names.size < meshes.length ? `; ${meshes.length - names.size} NAMES TWICE` : ''}`);
+  const { PLAN } = await PLACE.openWorld(), eyes = [['the hub', 0, 0], ...PLAN.NAMES.map((n) => [n, PLAN.AREAS[n].x, PLAN.AREAS[n].z])]; let bad = null;
+  const eyeAt = (x, z) => [x, land.at(x, z) + 1.2, z]; for (let x = -7360; x < 7680; x += 320) for (let z = -7360; z < 7680; z += 320) { const v = viewFrom(meshes, eyeAt(x, z)); if (!bad || v.triangles > bad.v.triangles) bad = { v, x, z }; }
+  for (const [name, x, z] of [...eyes, [`worst spot ${bad.x},${bad.z}`, bad.x, bad.z]]) { const v = viewFrom(meshes, eyeAt(x, z)); console.log(`from ${name.padEnd(22)} ${String(v.meshes).padStart(5)} meshes (most in any view ${v.most}), ${M(v.triangles)} M triangles, ${M(v.points)} M points; the land's part ${v.landMeshes} and ${M(v.land)}; all round ${v.round.meshes} and ${M(v.round.triangles)}`); }
+}
+
 // what a file says of itself: { bytes, textures: [{ name, bytes }], materials: [{ name, shader }], meshes: [{ name, points, triangles, lodIn, lodOut, drawn, material }] }
 function readBack(file) {
   const b = fs.readFileSync(file); let o = 6; const i32 = () => { const v = b.readInt32LE(o); o += 4; return v; }, f32 = () => { const v = b.readFloatLE(o); o += 4; return v; }, str = () => { const n = i32(), s = b.toString('utf8', o, o + n); o += n; return s; };
   if (b.toString('latin1', 0, 6) !== 'sc6969') throw new Error(`${file}: not a kn5`); if (i32() > 5) i32(); const textures = [], materials = [], meshes = [];
   for (let k = i32(); k > 0; k--) { i32(); const name = str(), bytes = i32(); textures.push({ name, bytes }); o += bytes; }
   for (let k = i32(); k > 0; k--) { const name = str(), shader = str(); o += 6; for (let p = i32(); p > 0; p--) { str(); o += 40; } for (let s = i32(); s > 0; s--) { str(); i32(); str(); } materials.push({ name, shader }); }
-  const node = () => { const cls = i32(), name = str(), kids = i32(); o += 1; if (cls === 1) o += 64; else if (cls === 2) { o += 2; const see = b[o - 1]; o += 1; const points = i32(); o += points * 44; const n = i32(); o += n * 2; const material = materials[i32()].name; o += 4; const lodIn = f32(), lodOut = f32(); o += 16; const drawn = b[o++] === 1; meshes.push({ name, points, triangles: n / 3, material, lodIn, lodOut, see, drawn }); } else throw new Error(`${file}: node class ${cls}`); for (let k = 0; k < kids; k++) node(); };
+  const node = () => { const cls = i32(), name = str(), kids = i32(); o += 1; if (cls === 1) o += 64; else if (cls === 2) { o += 2; const see = b[o - 1]; o += 1; const points = i32(); o += points * 44; const n = i32(); o += n * 2; const material = materials[i32()].name; o += 4; const lodIn = f32(), lodOut = f32(), ball = [f32(), f32(), f32(), f32()]; const drawn = b[o++] === 1; meshes.push({ name, points, triangles: n / 3, material, lodIn, lodOut, ball, see, drawn }); } else throw new Error(`${file}: node class ${cls}`); for (let k = 0; k < kids; k++) node(); };
   node(); if (o !== b.length) throw new Error(`${file}: ${b.length - o} bytes left over`);
   const other = readKn5(file); if (other.meshes.length !== meshes.length || other.meshes.some((m, i) => m.idx.length / 3 !== meshes[i].triangles || m.pos.length / 3 !== meshes[i].points)) throw new Error(`${file}: tools/kn5.cjs reads it differently`);
   return { bytes: b.length, textures, materials, meshes };
@@ -91,8 +148,11 @@ async function whole(land, S) {
 
 async function main(argv) {
   const say = (k, d) => { const i = argv.indexOf(`--${k}`); if (i < 0) return d; if (argv[i + 1] === undefined || argv[i + 1].startsWith('--')) throw new Error(`world-ac: --${k} needs a value`); return argv[i + 1]; };
-  const land = await openLand(), S = LAND.sheetsOf(land); if (argv.includes('--whole')) return whole(land, S);
+  const land = await openLand(), S = LAND.sheetsOf(land); if (argv.includes('--whole')) return whole(land, S); if (argv.includes('--read')) return readAll(say('read'), land);
   const out = say('out'), dots = Number(say('dots', 2048)); if (!out) throw new Error('world-ac: say where with --out <folder>, or --whole'); if (![1024, 2048, 4096].includes(dots)) throw new Error('world-ac: --dots 1024, 2048 or 4096');
+  const again = argv.includes('--again');
+  if (argv.includes('--land')) { const cell = Number(say('join', 640)), spot = say('tile'), only = spot && tileAt(land, ...spot.split(',').map(Number)); if (!(cell >= 0) || (spot && !only)) throw new Error('world-ac: --join metres, --tile x,z on the land'); return writeLand(land, S, { out, cell, only, again, reach: Number(say('reach', 1)), last: Number(say('last', 4)) }); }
+  if (argv.includes('--places')) { const { PLAN } = await PLACE.openWorld(), one = say('place'); fs.mkdirSync(out, { recursive: true }); for (const name of one ? [one] : PLAN.NAMES) writeOnce(out, `place_${name}.kn5`, again, placeScene(await PLACE.openPlace(name)).scene); return undefined; }
   const b = land.BUTTES[BUTTE], a = b.a * Math.PI / 180, place = say('place', 'base'), files = ['world_land', 'world_butte', `world_${place}`].map((f) => path.join(out, `${f}.kn5`)), there = files.filter((f) => fs.existsSync(f));
   if (there.length && !argv.includes('--again')) throw new Error(`world-ac: ${there.join(', ')} already there; --again writes over it`);
   fs.mkdirSync(out, { recursive: true });
