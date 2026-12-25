@@ -33,9 +33,9 @@ export function glareMaterial({ THREE, TSL, u, attachments }) {
   const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(L.xyz), way = normalize(eye), facing = way.z.mul(K.z), into = max(facing, 0);   // how far one looks into it
   const level = select(isTail, u.tail, u.head), seen = smoothstep(-0.05, 0.2, facing);
   m.positionNode = L.xyz.add(way.mul(L.w.mul(0.6).add(0.08)));   // stood off toward the eye, clear of its own glass
-  const glare = pow(into, 5), wide = select(isTail, L.w.mul(2.2).add(0.16), L.w.mul(2).add(0.2).add(glare.mul(0.75)));
+  const glare = pow(into, 5), wide = select(isTail, L.w.mul(2.2).add(0.16), L.w.mul(2).add(0.2).add(glare.mul(0.35)));
   m.scaleNode = wide.mul(level.mul(0.5).add(0.5)).mul(2);
-  const vB = varying(level.mul(level).mul(seen).mul(K.y).mul(select(isTail, u.more.mul(0.9).add(0.55), glare.mul(1.5).add(0.3))).mul(mix(1, 0.5, u.day))), vC = varying(colours(TSL, u, isTail));
+  const vB = varying(level.mul(level).mul(seen).mul(K.y).mul(select(isTail, u.more.mul(0.9).add(0.55), glare.mul(0.8).add(0.3))).mul(mix(1, 0.5, u.day))), vC = varying(colours(TSL, u, isTail));
   m.colorNode = Fn(() => { const r = length(uv().sub(0.5)).mul(2).toVar(), soft = max(float(1).sub(r), 0), a = pow(soft, 5).mul(1.6).add(pow(soft, 2).mul(0.22)).mul(vB).toVar();
     Discard(a.lessThan(0.003)); return vec4(mix(vC, vec3(1), pow(soft, 8).mul(vB).clamp(0, 0.6)).mul(a).mul(2.2), a.mul(0.2).clamp(0, 0.6)); })();
   return k.rest(m);
