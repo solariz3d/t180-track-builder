@@ -20,8 +20,8 @@ export function jetsOf(which, foot = PLAN.foot) {
   const { at, arcs, long } = PLAN, list = [];
   if (which === 'ring') for (const s of [-1, 1]) {
     for (const d of arcsAlong()) list.push({ from: [at + d, Y, s * arcs.from], go: [0, arcs.up, -s * arcs.in], drops: 262, wild: 0.36, size: 0.21, cord: 0.24, mist: 1 });
-    const inner = Math.sqrt(RING.r ** 2 - (RING.up - LEVEL.water) ** 2) - 0.35;   // what is thrown up where the loop's water strikes the pool: higher and lower by turns, through the swell and over it, with mist
-    for (let k = 0; k < 12; k++) list.push({ from: [at - RING.half + 0.5 + k * (2 * RING.half - 1) / 11, Y, s * inner], go: [0, 3.4 + 1.5 * Math.abs(Math.sin(k * 2.7 + s)), -s * 0.9], drops: 31, wild: 0.85, size: 0.085, rope: 0, mist: 6 });
+    const inner = Math.sqrt(RING.r ** 2 - (RING.up - LEVEL.water) ** 2) - 0.35;   // what is thrown up where the loop's water strikes the pool: higher and lower by turns, through the swell and over it, with a little mist: seen along the row it adds up
+    for (let k = 0; k < 12; k++) list.push({ from: [at - RING.half + 0.5 + k * (2 * RING.half - 1) / 11, Y, s * inner], go: [0, 3.4 + 1.5 * Math.abs(Math.sin(k * 2.7 + s)), -s * 0.9], drops: 31, wild: 0.85, size: 0.085, rope: 0, mist: 2 });
   }
   if (which === 'long') { const m = (long.v0 + long.v1) / 2; for (const s of [-1, 1]) for (const c of longCells()) { for (const e of [-1, 1]) list.push({ from: [c.d, Y, s * m + e * 3], go: [0, 6.4, -e * 1.5], drops: 150, wild: 0.21, size: 0.155, cord: 0.22, mist: 1 }); if (c.tall) list.push({ from: [c.d, Y, s * m], go: [0, 11, 0], drops: 370, wild: 0.28, size: 0.17, cord: 0.24, mist: 3 }); } }
   if (which === 'foot') { const w = (2 * Math.PI - 2 * foot.gap) / foot.n, m = (foot.r0 + foot.r1) / 2, fall = fallPlan(foot), F = frameOf(), out = ([x, z]) => [x * F.along[0] + z * F.along[1], x * F.across[0] + z * F.across[1]];
