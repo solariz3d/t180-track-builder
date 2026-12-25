@@ -1686,6 +1686,9 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     adopt: (d) => attempt(() => { D.checkDoc(d); return set({ history: D.createHistory(d), ...resolvedOf(d), name: null, dirty: false, lastEdited: null, message: null, exportReds: null }); }),
     /** The world the open track is shown in here: its own, or null for none, or for one that is not on in this builder (the track keeps the word all the same). */
     worldHere: () => { const w = doc().world; return w && (!worlds || worlds.includes(w)) ? w : null; },
+    /** The open track's environment, after something was set down in it or taken away. No undo step: what stands there belongs to the environment, not to this track, so every step of the history lies in it. */
+    setEnvironment(world, environment) { const h = st.history, to = (d) => D.setWorld(d, world, environment); if (h.dragBase || st.brush) return set({ message: 'finish the drag first' });
+      return set({ history: Object.freeze({ past: Object.freeze(h.past.map(to)), present: to(h.present), future: Object.freeze(h.future.map(to)), dragBase: null }), dirty: true }); },
     /** A new track. `where`: the world it lies in (app/core/environments.js), null for plain ground; left out, the one the shell was made with. `environment`: { name, sha } of one somebody brought in. */
     newDoc(name = 'untitled', where = world, environment = null) { const d = D.createDoc(name, { world: where, environment }); return set({ history: D.createHistory(d), ...resolvedOf(d), name: null, dirty: false, lastEdited: null, message: null, exportReds: null }); },
 

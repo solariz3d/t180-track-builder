@@ -22,19 +22,28 @@ fn checked(about: &str) -> Result<serde_json::Value, String> {
     let v: serde_json::Value = serde_json::from_str(about).map_err(|e| format!("the environment's words are not readable: {e}"))?;
     let name = v["name"].as_str().unwrap_or("");
     if name.is_empty() || name.chars().count() > 60 || name.chars().any(char::is_control) { return Err("a name is 1 to 60 letters".into()); }
-    let pieces = v["pieces"].as_array().filter(|p| !p.is_empty()).ok_or("refused: an environment has at least one piece")?;
+    let pieces = v["pieces"].as_array().filter(|p| !p.is_empty() || v["plain"].is_number()).ok_or("refused: an environment has at least one piece, or a plain ground")?;
     if !pieces.iter().all(|p| p["file"].as_str().is_some_and(is_file)) { return Err("refused: a piece's file is not named as it should be".into()); }
     Ok(v)
 }
 
+/// The names of the files its pieces are made of.
+fn files_of(v: &serde_json::Value) -> Vec<String> { v["pieces"].as_array().into_iter().flatten().filter_map(|p| p["file"].as_str()).map(str::to_owned).collect() }
+
 /// The words of every environment that is here, the oldest first. One that cannot be read is left out and said on stderr; its folder stays.
+/// A file no piece is made of any more goes now, at the start, and not when its last piece is taken away: until the app closes that can be undone.
 fn list(data: &Path) -> Vec<String> {
     let Ok(rows) = fs::read_dir(data.join(FOLDER)) else { return Vec::new() };
     let mut out: Vec<(std::time::SystemTime, String)> = Vec::new();
     for d in rows.flatten() {
         let Some(world) = d.file_name().to_str().filter(|w| is_word(w)).map(str::to_owned) else { continue };
         match fs::read_to_string(d.path().join(ABOUT)).map_err(|e| e.to_string()).and_then(|t| checked(&t)) {
-            Ok(mut v) => { v["world"] = world.into(); out.push((d.metadata().and_then(|m| m.created()).unwrap_or(std::time::UNIX_EPOCH), v.to_string())); }
+            Ok(mut v) => {
+                let used = files_of(&v);
+                for f in fs::read_dir(d.path()).into_iter().flatten().flatten() {
+                    if f.file_name().to_str().is_some_and(|n| is_file(n) && !used.iter().any(|u| u == n)) { let _ = fs::remove_file(f.path()); }
+                }
+                v["world"] = world.into(); out.push((d.metadata().and_then(|m| m.created()).unwrap_or(std::time::UNIX_EPOCH), v.to_string())); }
             Err(e) => eprintln!("the environment {world} is left out: {e}"),
         }
     }
@@ -52,18 +61,34 @@ fn take(data: &Path, from: &Path) -> Result<u64, String> {
     fs::copy(from, dir.join(INCOMING)).map_err(|e| format!("the file could not be copied: {e}"))
 }
 
-/// The incoming file becomes the first piece of a new environment.
+/// A new environment: the incoming file is its first piece, or it begins as a plain ground with none.
 fn keep(data: &Path, world: &str, about: &str) -> Result<(), String> {
     let (dir, v) = (folder(data, world)?, checked(about)?);
     let (pieces, incoming) = (v["pieces"].as_array().unwrap(), data.join(FOLDER).join(INCOMING));
-    if pieces.len() != 1 { return Err("refused: a new environment begins with one piece".into()); }
+    if pieces.len() > 1 { return Err("refused: a new environment begins with one piece or none".into()); }
     if dir.exists() { return Err("this environment is already here".into()); }
-    if !incoming.is_file() { return Err("the file that was picked is gone".into()); }
+    if !pieces.is_empty() && !incoming.is_file() { return Err("the file that was picked is gone".into()); }
     fs::create_dir_all(&dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
-    let file = dir.join(pieces[0]["file"].as_str().unwrap());
-    let done = fs::rename(&incoming, &file).map_err(|e| format!("could not keep the file: {e}")).and_then(|()| crate::write_atomic(&dir.join(ABOUT), about));
+    let moved = pieces.first().map_or(Ok(()), |p| fs::rename(&incoming, dir.join(p["file"].as_str().unwrap())).map_err(|e| format!("could not keep the file: {e}")));
+    let done = moved.and_then(|()| crate::write_atomic(&dir.join(ABOUT), about));
     if done.is_err() { let _ = fs::remove_dir_all(&dir); }
     done
+}
+
+/// The incoming file goes to the others of an environment, for a piece that is about to be set down. One that is there already stays as it is.
+fn add(data: &Path, world: &str, file: &str) -> Result<(), String> {
+    let (to, incoming) = (place(data, Some(world), file)?, data.join(FOLDER).join(INCOMING));
+    if to.is_file() { return drop_incoming(data); }
+    if !to.parent().is_some_and(Path::is_dir) { return Err("this environment is not here".into()); }
+    fs::rename(&incoming, &to).map_err(|e| format!("could not keep the file: {e}"))
+}
+
+/// The words of an environment after a change: where its pieces stand, and its picture. Every file they name has to be there.
+fn write(data: &Path, world: &str, about: &str) -> Result<(), String> {
+    let (dir, v) = (folder(data, world)?, checked(about)?);
+    if !dir.join(ABOUT).is_file() { return Err("this environment is not here".into()); }
+    if let Some(f) = files_of(&v).iter().find(|f| !dir.join(f).is_file()) { return Err(format!("the file {f} is not here")); }
+    crate::write_atomic(&dir.join(ABOUT), about)
 }
 
 fn rename(data: &Path, world: &str, name: &str) -> Result<(), String> {
@@ -117,6 +142,10 @@ pub async fn environment_read(app: tauri::AppHandle, world: Option<String>, file
 
 #[tauri::command]
 pub fn environment_keep(app: tauri::AppHandle, world: String, about: String) -> Result<(), String> { keep(&crate::data_dir(&app)?, &world, &about) }
+#[tauri::command]
+pub fn environment_add(app: tauri::AppHandle, world: String, file: String) -> Result<(), String> { add(&crate::data_dir(&app)?, &world, &file) }
+#[tauri::command]
+pub fn environment_write(app: tauri::AppHandle, world: String, about: String) -> Result<(), String> { write(&crate::data_dir(&app)?, &world, &about) }
 #[tauri::command]
 pub fn environment_rename(app: tauri::AppHandle, world: String, name: String) -> Result<(), String> { rename(&crate::data_dir(&app)?, &world, &name) }
 #[tauri::command]

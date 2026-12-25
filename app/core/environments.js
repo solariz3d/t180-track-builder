@@ -14,23 +14,25 @@
 //   ownRow(text)                        -> Promise of a row out of an environment's own words (environment.json)
 //   mount(stage, win, shell, { here, store })  -> Promise of { choice, ask({ back }), close(), open }     choice: is there more than one row?
 //       here    the worlds that are shown on this PC. It is the shell's own list (coreshell.js `worlds`), and grows and shrinks with one's own
-//       store   what the app does with files: list(), pick(), read(world | null, file), keep(world, words), rename(world, name), remove(world), drop(), tracksIn(world); null outside the app: none can be added
+//       store   what the app does with files: list(), pick(), read(world | null, file), keep(world, words), add(world, file), write(world, words), rename(world, name), remove(world), drop(), tracksIn(world); null outside the app: none can be added
 //       ask     puts the list over the stage. back: there is a track to go back to, so Esc and a button leave it as it was; without it one of the rows has to be picked
 //       a pick  shell.newDoc('untitled', world, environment), and the list is gone. Nothing of the open track changes before that
-//   It answers 't180:environment-request' { world, reply(promise) } with the pieces of one's own, for app/preview/index.js, and raises 't180:environments-changed' when one came or went
+//   What stands in the open track's environment is set down and moved by objects.js, mounted here where files can be kept
+//   It answers 't180:environment-request' { world, reply(promise) } with { pieces, plain } of one's own, for app/preview/index.js, and raises 't180:environments-changed' when one came or went
 'use strict';
-const F = require('./environmentfile.js');
+const F = require('./environmentfile.js'), O = require('./objects.js');
 
 const ENVIRONMENTS = Object.freeze([
   { world: 'desert', name: 'Desert Hub', says: 'The canyon round the hub, with all its roads and places.', picture: 'core/environments/desert.jpg', marked: true },
   { world: null, name: 'Empty', says: 'Plain ground.', picture: 'core/environments/empty.jpg' },
 ].map(Object.freeze));
+const EMPTY = ENVIRONMENTS.find((e) => e.world === null);
 const rowsHere = (here) => ENVIRONMENTS.filter((e) => !e.marked || (Array.isArray(here) && here.includes(e.world)));
 
 const metres = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`), count = (n) => Math.round(n).toLocaleString('en-US');
 async function ownRow(text) {
-  const a = JSON.parse(text), wide = Array.isArray(a.across) ? Math.max(a.across[0], a.across[2]) : 0;
-  return { world: a.world, name: a.name, picture: a.picture, pieces: a.pieces, own: true, stamp: await F.stampOf(a.pieces), says: [`${metres(wide)} across, ${count(a.triangles || 0)} triangles.`, ...(a.notes || [])].join(' ') };
+  const a = JSON.parse(text), wide = Array.isArray(a.across) ? Math.max(a.across[0], a.across[2]) : 0, n = a.pieces.length, plain = Number.isFinite(a.plain) ? a.plain : null;
+  return { world: a.world, name: a.name, picture: a.picture || EMPTY.picture, pieces: a.pieces, plain, about: a, own: true, stamp: await F.stampOf(a.pieces), says: [plain !== null ? (n ? `Plain ground with ${n === 1 ? 'one object' : `${n} objects`}.` : 'Plain ground.') : `${metres(wide)} across, ${n > 1 ? `${n} objects` : `${count(a.triangles || 0)} triangles`}.`, ...(a.notes || [])].join(' ') };
 }
 const nameFrom = (s) => { const n = String(s || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/[_\s]+/g, ' ').trim().slice(0, 60).trim(); return n || 'My environment'; };
 // what stands there is as large as Blender says; a road is 31 m wide, so one can tell at once when the units are off
@@ -51,8 +53,22 @@ async function mount(stage, win, shell, { here = [], store = null } = {}) {
   const tell = () => { const text = lineOf(present()); if (away.textContent !== text) { away.textContent = text; away.hidden = !text; } };
   shell.subscribe(tell); tell();
 
-  const piecesOf = async (r) => Promise.all(r.pieces.map(async (p) => { const bytes = await store.read(r.world, p.file); if (await F.shaOf(bytes) !== p.sha) throw new Error('its file is damaged'); return { glb: F.inspect(bytes).glb, at: p.at, turn: p.turn, size: p.size }; }));
+  const fileOf = async (r, p) => { const bytes = await store.read(r.world, p.file); if (await F.shaOf(bytes) !== p.sha) throw new Error('its file is damaged'); return F.inspect(bytes).glb; };
+  const piecesOf = async (r) => { const read = new Map(); for (const p of r.pieces) if (!read.has(p.sha)) read.set(p.sha, fileOf(r, p)); return { plain: r.plain, pieces: await Promise.all(r.pieces.map(async (p) => ({ sha: p.sha, glb: await read.get(p.sha), at: p.at, turn: p.turn, size: p.size }))) }; };
   doc.addEventListener('t180:environment-request', (e) => { const r = e.detail && own.find((q) => q.world === e.detail.world); if (r) e.detail.reply(piecesOf(r)); });
+
+  // what stands in the open track's environment (objects.js): `own` its row; null on plain ground, where the first object begins an environment
+  const changed = () => doc.dispatchEvent(new win.CustomEvent('t180:environments-changed')), markOf = (r) => ({ name: r.name, sha: r.stamp });
+  const objects = store && O.mount(stage, win, shell, { store, busy: () => !!box,
+    row: () => own.find((r) => r.world === present().world) || null,
+    /** The open track goes over to a new environment: plain ground a little under where it begins, and nothing on it yet. */
+    begin: async () => { let name = 'My environment'; for (let i = 2; own.some((r) => r.name === name); i++) name = `My environment ${i}`;
+      const world = F.idOf([...win.crypto.getRandomValues(new Uint8Array(32))].map((v) => v.toString(16).padStart(2, '0')).join('')), about = JSON.stringify({ world, name, picture: '', plain: Math.min(0, present().start.pos[1]) - 0.3, pieces: [] });
+      await store.keep(world, about); const r = await ownRow(about); own.push(r); here.push(world); shell.setEnvironment(world, markOf(r)); return r; },
+    /** ...and back, when nothing was set down after all. */
+    leave: async (r) => { shell.setEnvironment(null, null); own.splice(own.indexOf(r), 1); here.splice(here.indexOf(r.world), 1); await store.remove(r.world); },
+    /** The pieces as they stand now, and the picture of it when there is a new one. */
+    write: async (r, pieces, more = {}) => { const about = JSON.stringify({ ...r.about, name: r.name, pieces, ...more }), to = await ownRow(about); await store.write(r.world, about); Object.assign(r, to); const d = present(); if (d.world === r.world && (!d.environment || d.environment.sha !== r.stamp)) shell.setEnvironment(r.world, markOf(r)); tell(); } });
 
   function close() {
     if (!box) return; box.remove(); box = null; unsub(); unsub = null; win.removeEventListener('keydown', onKey, true); before = null;
@@ -67,9 +83,9 @@ async function mount(stage, win, shell, { here = [], store = null } = {}) {
       if (known) { await store.drop(); word = `${known.name} is this same file, and it is here already.`; fresh = known; return; }
       const seen = F.inspect(bytes), piece = F.pieceOf(sha); say('Building it once, for its picture.');
       const { photograph } = await import(new URL('preview/ownworld.js', doc.baseURI).href);
-      const shot = await photograph({ pieces: [{ glb: seen.glb, at: piece.at, turn: piece.turn, size: piece.size }] }).catch((e) => { throw new Error(`This file could not be shown: ${e && e.message || e}.`); });
-      const odd = oddSize(shot.across), about = JSON.stringify({ world, name: nameFrom(got.name), picture: shot.picture, across: shot.across, triangles: seen.triangles, notes: [...seen.notes, ...(odd ? [odd] : [])], pieces: [piece] });
-      await store.keep(world, about); fresh = await ownRow(about); own.push(fresh); here.push(world); tell(); doc.dispatchEvent(new win.CustomEvent('t180:environments-changed'));
+      const shot = await photograph({ pieces: [{ sha, glb: seen.glb, at: piece.at, turn: piece.turn, size: piece.size }] }).catch((e) => { throw new Error(`This file could not be shown: ${e && e.message || e}.`); });
+      const odd = oddSize(shot.across), about = JSON.stringify({ world, name: nameFrom(got.name), picture: shot.picture, across: shot.across, triangles: seen.triangles, notes: [...seen.notes, ...(odd ? [odd] : [])], pieces: [{ ...piece, name: nameFrom(got.name) }] });
+      await store.keep(world, about); fresh = await ownRow(about); own.push(fresh); here.push(world); tell(); changed();
     } catch (e) { word = String(e && e.message || e); store.drop().catch((x) => console.error(x)); } finally { busy = false; if (box) draw(fresh ? fresh.world : undefined); }
   }
   async function change(work) { word = ''; try { await work(); } catch (e) { word = String(e && e.message || e); } if (box) draw(); }
@@ -81,7 +97,7 @@ async function mount(stage, win, shell, { here = [], store = null } = {}) {
   async function remove(r, item) {
     let n = 0; try { n = await store.tracksIn(r.world); } catch (e) { word = `The saved tracks could not be counted: ${e && e.message || e}`; }
     if (!box || !item.isConnected) return; const yes = el('button', '', 'Remove it'), no = el('button', '', 'Keep it'); yes.type = no.type = 'button';
-    yes.onclick = () => void change(async () => { await store.remove(r.world); own.splice(own.indexOf(r), 1); here.splice(here.indexOf(r.world), 1); tell(); doc.dispatchEvent(new win.CustomEvent('t180:environments-changed')); }); no.onclick = () => draw(r.world);
+    yes.onclick = () => void change(async () => { await store.remove(r.world); own.splice(own.indexOf(r), 1); here.splice(here.indexOf(r.world), 1); tell(); changed(); }); no.onclick = () => draw(r.world);
     item.querySelector('.env-tools').replaceChildren(el('span', 'env-says', n ? `${n === 1 ? 'One saved track lies' : `${n} saved tracks lie`} in it.` : 'No saved track lies in it.'), yes, no); no.focus();
   }
 
@@ -109,7 +125,7 @@ async function mount(stage, win, shell, { here = [], store = null } = {}) {
   }
   function ask({ back = false } = {}) {
     if (box || !choice()) return; before = { back, doc: present() }; was = doc.activeElement;
-    box = el('section', 'env'); box.setAttribute('aria-label', 'Environments'); stage.append(box); draw(); win.addEventListener('keydown', onKey, true);
+    if (objects) objects.close(); box = el('section', 'env'); box.setAttribute('aria-label', 'Environments'); stage.append(box); draw(); win.addEventListener('keydown', onKey, true);
     unsub = shell.subscribe(() => { if (box && present() !== before.doc) close(); });
   }
   const choice = () => list().length + (store ? 1 : 0) > 1;

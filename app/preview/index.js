@@ -61,8 +61,8 @@ const worldAsked = (shell) => { if (shell.worldHere) return shell.worldHere(); c
 /** An environment somebody brought in: its pieces come from the page (app/core/environments.js answers 't180:environment-request'), its view from ownworld.js. */
 async function openOwn({ canvas, doc, world, onFail }) {
   let asked = null; doc.dispatchEvent(new doc.defaultView.CustomEvent('t180:environment-request', { detail: { world, reply: (p) => { asked = p; } } }));
-  if (!asked) throw new Error('its file is not here'); const pieces = await asked, { openOwnView } = await import(new URL('preview/ownworld.js', doc.baseURI).href);
-  return openOwnView({ canvas, pieces, onFail });
+  if (!asked) throw new Error('its file is not here'); const { pieces, plain } = await asked, { openOwnView } = await import(new URL('preview/ownworld.js', doc.baseURI).href);
+  return openOwnView({ canvas, pieces, plain, onFail });
 }
 /** The world on a canvas of its own under the preview's: opened, then handed to the preview; what fails is said in the HUD and the builder goes on. `gone()`: the world is not wanted any more. A view may
  *  say when all of it stands (`whole`, a promise); the line stays until then. */

@@ -433,6 +433,11 @@ function createDoc(name = 'Untitled', { start = {}, world = null, environment = 
   const st = { pos: (start.pos || [0, 0, 0]).map((x) => q(x, DEC.m)), heading: q(start.heading || 0, DEC.rad), pitch: q(start.pitch || 0, DEC.rad) };
   return deepFreeze(checkDoc({ schema: SCHEMA, generator: GENERATOR, name, closed: false, start: st, nextId: 1, pieces: [], ...(world === null ? {} : { world }), ...(environment === null ? {} : { environment: { name: environment.name, sha: environment.sha } }) }));
 }
+/** The same track in another environment, or in the same one after a change: `world` a word or null, `environment` { name, sha } or null. No checks beyond its own two fields, so a whole history can be carried over. */
+function setWorld(doc, world, environment = null) {
+  if (world !== null && !isWorld(world)) throw new CoreError('BAD_DOC', 'world is no word'); if (environment !== null && !isEnvironment(environment)) throw new CoreError('BAD_DOC', 'environment needs a name and a sha');
+  const { world: _w, environment: _e, ...rest } = doc; return deepFreeze({ ...rest, ...(world === null ? {} : { world }), ...(environment === null ? {} : { environment: { name: environment.name, sha: environment.sha } }) });
+}
 const isWorld = (w) => typeof w === 'string' && /^[a-z0-9-]{1,32}$/.test(w);
 const isEnvironment = (e) => !!e && typeof e === 'object' && typeof e.name === 'string' && /^[^\u0000-\u001f\u007f]{1,60}$/.test(e.name) && typeof e.sha === 'string' && /^[0-9a-f]{64}$/.test(e.sha);
 /** The document begun somewhere else: `pos` [x, y, z] in metres, `heading` and `pitch` in radians, each optional. The pieces are kept as they are, so the whole road goes with it. */
@@ -839,6 +844,6 @@ module.exports = {
   SCHEMA, SCHEMA_SPLIT, isSplit, SCHEMA_NEG, isNegEdge, SCHEMA_WIDTH, isWidthSplit, EDGE_FLOOR, OLD_SCHEMAS, CHANNELS, OFFSETS, FAMILIES, DEC, KNOT_M, CUP_MAX, CUP_JOINT_DEG, legacyEdgeDeg, endIsCup, fillCup, CoreError,
   OPTIONAL, OPT_DEFAULT, EDGE_EPS, S_MIN, S_MAX, S_DEFAULT, TUBE_MAX, TUBE_EDGE_MAX, kindOf, endKind, tubeSlotMinDeg,
   checkSpawns, normSpawns, setSpawns, SPAWN_COUNT_MAX, SPAWN_GAP_MAX, checkPitLane, normPitLane, setPitLane, PIT_DEFAULT, PIT_BOXES_MAX, checkEdgeApron, setEdgeApron, APRON_MAX_M, checkEdgeApronSlope, setEdgeApronSlope, APRON_SLOPE_MIN_DEG, APRON_SLOPE_MAX_DEG, checkUndersideDepth, setUndersideDepth, UNDERSIDE_MIN_M, UNDERSIDE_MAX_M,
-  channelValue, createDoc, setStart, roadPiece, flightPiece, GRIP_MIN, GRIP_MAX, GRIP_DEFAULT, gripOf, checkGrip, withGrip, setGrip, FLIGHT_POSE, FLIGHT_MIN_M, LANDING_DEFAULT, afterFlight, appendPiece, jointProblem, endState, pieceEnd, channelAt, valuesAt, knotVector, evenKnots, fitChannel, checkDoc,
+  channelValue, createDoc, setStart, setWorld, roadPiece, flightPiece, GRIP_MIN, GRIP_MAX, GRIP_DEFAULT, gripOf, checkGrip, withGrip, setGrip, FLIGHT_POSE, FLIGHT_MIN_M, LANDING_DEFAULT, afterFlight, appendPiece, jointProblem, endState, pieceEnd, channelAt, valuesAt, knotVector, evenKnots, fitChannel, checkDoc,
   serialize, parse, createHistory, commit, beginDrag, dragTo, endDrag, undo, redo,
 };

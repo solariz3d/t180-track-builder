@@ -32,20 +32,34 @@ export async function groundOfShapes(shapes, breathe = async () => {}) {
     const f = (vx * qx + vy * qy + vz * qz) / det; return f >= 0 ? f : Infinity; };
   const DOWN = [0, -1, 0];
   /** What a thing at (x, y, z) stands over: the highest surface that is not above it (half a metre is let go); under all of them, the lowest; off the edge, its own height. */
-  const under = (x, y, z) => { if (x < lo[0] || x > hi[0] || z < lo[2] || z > hi[2]) return { y, kind: 'none' };
-    const c = row(z) * W + col(x), o = [x, hi[1] + 1, z]; let best = -Infinity, over = Infinity; for (let i = start[c]; i < start[c + 1]; i++) { const f = meets(list[i], o, DOWN); if (f === Infinity) continue; const h = o[1] - f; if (h <= y + 0.5) best = Math.max(best, h); else over = Math.min(over, h); }
+  const under = (x, y, z, slack = 0.5) => { if (x < lo[0] || x > hi[0] || z < lo[2] || z > hi[2]) return { y, kind: 'none' };
+    const c = row(z) * W + col(x), o = [x, hi[1] + 1, z]; let best = -Infinity, over = Infinity; for (let i = start[c]; i < start[c + 1]; i++) { const f = meets(list[i], o, DOWN); if (f === Infinity) continue; const h = o[1] - f; if (h <= y + slack) best = Math.max(best, h); else over = Math.min(over, h); }
     return best > -Infinity ? { y: best, kind: 'land' } : over < Infinity ? { y: over, kind: 'land' } : { y, kind: 'none' }; };
-  const hit = ({ origin: o, dir: d }) => {
+  const at = (o, d, t) => ({ pos: [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t], kind: 'land', t }), hit = ({ origin: o, dir: d }) => {
     let a = 0, b = Infinity; for (let k = 0; k < 3; k++) { if (Math.abs(d[k]) < 1e-12) { if (o[k] < lo[k] - 1e-3 || o[k] > hi[k] + 1e-3) return null; continue; } const s = (lo[k] - 1e-3 - o[k]) / d[k], e = (hi[k] + 1e-3 - o[k]) / d[k]; a = Math.max(a, Math.min(s, e)); b = Math.min(b, Math.max(s, e)); }
     if (a > b) return null;
     let i = col(o[0] + d[0] * a), j = row(o[2] + d[2] * a); const si = d[0] > 0 ? 1 : -1, sj = d[2] > 0 ? 1 : -1, edge = (k, q, s) => (Math.abs(d[k]) < 1e-12 ? Infinity : (lo[k] + (q + (s > 0 ? 1 : 0)) * cell - o[k]) / d[k]);
     for (;;) { const ti = edge(0, i, si), tj = edge(2, j, sj), out = Math.min(ti, tj, b), c = j * W + i; let best = Infinity;
       for (let q = start[c]; q < start[c + 1]; q++) best = Math.min(best, meets(list[q], o, d));
-      if (best <= out + 1e-6 * (1 + out)) return { pos: [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best], kind: 'land' };
-      if (out >= b) return best <= b + 1e-3 ? { pos: [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best], kind: 'land' } : null;
+      if (best <= out + 1e-6 * (1 + out)) return at(o, d, best);
+      if (out >= b) return best <= b + 1e-3 ? at(o, d, best) : null;
       if (ti <= tj) i += si; else j += sj; if (i < 0 || j < 0 || i >= W || j >= H) return null; } };
-  const stand = (x, y, z, heading) => { const g = under(x, y, z).y, lx = Math.cos(heading), lz = -Math.sin(heading); let h = g;
-    for (const k of [-SIDE, -SIDE / 2, SIDE / 2, SIDE]) { const s = under(x + k * lx, g + LEAN, z + k * lz); if (s.kind !== 'none' && s.y <= g + LEAN) h = Math.max(h, s.y); }
-    return h + LIFT; };
-  return { under, hit, stand, lo, hi, triangles: n };
+  return { under, hit, stand: standOn(under), lo, hi, triangles: n };
+}
+// the height a road stands at: over what is under it, and over what is a little higher to either side
+const standOn = (under) => (x, y, z, heading) => { const g = under(x, y, z).y, lx = Math.cos(heading), lz = -Math.sin(heading); let h = g;
+  for (const k of [-SIDE, -SIDE / 2, SIDE / 2, SIDE]) { const s = under(x + k * lx, g + LEAN, z + k * lz); if (s.kind !== 'none' && s.y <= g + LEAN) h = Math.max(h, s.y); }
+  return h + LIFT; };
+
+/** Many pieces as one ground: [{ ground, at, turn, size }], each `ground` one groundOfShapes made of its file as it came, so to move a piece sorts nothing again. plain: the height of a flat ground under
+ *  them all, or null. `skip`: the one that is in the hand, which does not stand on itself. A hit says which `piece` it met, -1 for the plain ground. */
+export function groundOfPieces(pieces, plain = null) {
+  const P = pieces.map((p) => { const c = Math.cos(p.turn), s = Math.sin(p.turn), back = (x, z) => [(x * c - z * s) / p.size, (x * s + z * c) / p.size]; return { ...p, back, into: ([x, y, z]) => { const [a, b] = back(x - p.at[0], z - p.at[2]); return [a, (y - p.at[1]) / p.size, b]; } }; });
+  const hit = (ray, skip = -1) => { const { origin: o, dir: d } = ray; let best = null; const take = (t, piece) => { if (t >= 0 && (!best || t < best.t)) best = { pos: [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t], kind: 'land', t, piece }; };
+    P.forEach((p, i) => { if (i === skip) return; const [dx, dz] = p.back(d[0], d[2]), h = p.ground.hit({ origin: p.into(o), dir: [dx, d[1] / p.size, dz] }); if (h) take(h.t, i); });
+    if (plain !== null && d[1] < 0) { const t = (plain - o[1]) / d[1]; if (t < 20000) take(t, -1); } return best; };
+  const under = (x, y, z, slack = 0.5, skip = -1) => { let best = -Infinity, over = Infinity; const see = (h) => { if (h <= y + slack) best = Math.max(best, h); else over = Math.min(over, h); };
+    P.forEach((p, i) => { if (i === skip) return; const u = p.ground.under(...p.into([x, y, z]), slack / p.size); if (u.kind !== 'none') see(u.y * p.size + p.at[1]); }); if (plain !== null) see(plain);
+    return best > -Infinity ? { y: best, kind: 'land' } : over < Infinity ? { y: over, kind: 'land' } : { y, kind: 'none' }; };
+  return { hit, under, stand: standOn(under) };
 }

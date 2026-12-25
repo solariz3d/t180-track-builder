@@ -9,8 +9,8 @@ All notable changes to this project are recorded here. The format follows
 
 - **Your own environment.** A track could only be drawn over plain ground. File, New now opens a list with **Add environment**: pick a scene exported from Blender as one `.glb`, and it is copied into the app's
   data folder and gets a row with its name, its size and a picture of itself, to rename or remove. It stands under the track with its materials and pictures, and a click on its ground begins the road. A
-  saved track remembers it, and says so where it is missing. Nothing a file points to outside itself is opened; one that is damaged, packed or too large is refused with the reason. The export to
-  Assetto Corsa carries the track, not the environment. `app/core/environments.js`, `environmentfile.js`, `app/preview/ownworld.js`, `ownground.js`, `src-tauri/src/environments.rs`.
+  saved track remembers it, and says so where it is missing. Nothing a file points to outside itself is opened; one that is damaged, packed or too large is refused with the reason. **Objects**, on the view, adds more files to it, or to plain ground: a click sets one down on
+  the ground, and it can be moved, turned, copied, taken away and undone. The export to Assetto Corsa carries the track, not the environment. `app/core/environments.js`, `environmentfile.js`, `objects.js`, `app/preview/ownworld.js`, `ownground.js`, `src-tauri/src/environments.rs`.
 - **The hub's high roads meet at one corner, and a road goes on along the east rim.** The heights were three loose ends. The north rim and a new way up from the east climb now reach the top of the same
   mesa; from there eleven kilometres of road follow the edge of the land, down to a bench over the solar farm and up to the road over the river. Rock beside a road is no taller than its hill, and a
   road that goes on past a place to stop keeps its rail. `app/home/world/outside/corner_line.js`, `eastedge_line.js`, `app/home/world/roadside/`.
