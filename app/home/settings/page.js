@@ -56,7 +56,7 @@ function driveAssists(drive) {
 }
 const PROFILE_OF = { Video: 'video', Audio: 'audio', Controls: 'controls' };
 
-function mount(el, { invoke, home, drive } = {}) {
+function mount(el, { invoke, home, drive, shots = null } = {}) {
   const api = window.T180HubSettings, schema = window.T180HubSettingsSchema;
   const s = api.createSettingsController({ invoke, schema });
   const P = window.T180HubProfiles;
@@ -111,7 +111,14 @@ function mount(el, { invoke, home, drive } = {}) {
       h('div', { class: 'picker hs-row' }, h('span', { id: 'hs-sound-label' }, 'Sound'),
         h('label', { class: 'ck' }, h('input', { type: 'range', min: 0, max: 100, step: 1, value: Math.round(100 * (home && home.state ? home.state.sound : 0)), disabled: !home, 'aria-labelledby': 'hs-sound-label', 'data-k': 'sound', oninput: (e) => home && home.setSound(Number(e.target.value) / 100) }), ' the cars you start in the hub')),
       musicRow(),
+      shotsRow(),
       h('p', { class: 'dim' }, 'The hub and the builder wear the same theme, chosen here or in the builder\'s Settings ▸ Theme. Until one is chosen, the hub wears Hub and the builder Sigil. Custom Shaders Patch stays in Content Manager.'));
+  }
+
+  // the idle cameras one by one (world/idleview.js), on Drive: `shots` goes there and starts them, and is false where this world has none
+  function shotsRow() {
+    if (!shots) return null; const note = h('span', { class: 'dim', role: 'status' }, 'every one in turn, until Esc; the mouse is left alone');
+    return h('div', { class: 'picker hs-row' }, h('span', {}, 'Idle cameras'), h('button', { 'data-k': 'shots', onclick: () => { if (!shots()) note.textContent = 'only the Showroom has them, once it is loaded'; } }, 'Look through them'), ' ', note);
   }
 
   // THE PLAYER'S OWN MUSIC, from the speakers in the hub (world/sound/music.js). The row keeps itself up to date, for a song may change while the page is open

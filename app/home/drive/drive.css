@@ -97,6 +97,8 @@ body[data-tab="drive"] #stage { grid-column: 1 / -1; }
 .dm-away > :not(.dm-keys):not(.dm-take) { visibility: hidden; }
 .dm-away > .dm-take:not(:empty) { display: block; grid-column: 1 / -1; grid-row: 2; align-self: end; justify-self: center; padding: 6px 14px; border-radius: var(--r3); background: color-mix(in srgb, var(--panel) 86%, transparent); color: var(--text); pointer-events: none; white-space: pre-line; text-align: center; }
 .dm-away > .dm-keys { display: block; grid-column: 1 / -1; grid-row: 3; align-self: end; justify-self: center; padding: 6px 14px; border-radius: var(--r3); background: color-mix(in srgb, var(--panel) 86%, transparent); color: var(--text); pointer-events: none; animation: dm-keys 8s forwards; }
+.dm-view > .dm-keys { display: none; }   /* the idle cameras one by one (world/idleview.js) say their own keys, small and low, for they stand in his pictures */
+.iv { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 10px 14px; color: #fff; font: 13px/1.4 var(--mono); text-shadow: 0 1px 3px #000, 0 0 2px #000; }
 @keyframes dm-keys { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
 
 /* the states that stop DRIVE, over the whole mode */
