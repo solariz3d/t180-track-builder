@@ -4,6 +4,7 @@
 //   solids({ land, foot, frame })     how far a point is from the nearest stone or hedge, m, and how high the ground or the water lies under it
 //   openTo(place, arrays, { at })     generator: writes each point's share of the sky into arrays.extra, second number (or the one named by at); a frame may pass between two steps
 //   underCar(arrays) -> (p) -> share  what a car in the loop leaves of the sky to a point of the road over it: each piece of its underside by the angle it fills
+//   underCarSteps(arrays)             the same as a generator, a few of the car's faces a step
 //   dimOn(P)                          TSL, the same for what has no points of its own to keep it: the road, the sand and the kerbs beside the walls, and under the loop
 //
 // It goes by the sky alone: the sun has its own shadow. Pure but for dimOn.
@@ -34,27 +35,35 @@ export function solids({ land = null, foot = null, frame = frameOf() } = {}) {
   return { near, floor, frame };
 }
 /** the share of the sky, 0 to 1, that is left to a point of a face: p and n in the drive's own frame [out from the hub, up, across] */
-export function shareAt({ near, floor }, p, n) {
-  const low = floor(p[0] + n[0] * 0.35, p[2] + n[2] * 0.35), y0 = max(p[1], low), own = min(0, near(p[0], y0, p[2])), s = abs(n[1]) < 0.9 ? [n[2], 0, -n[0]] : [0, n[2], -n[1]], l = hypot(...s), a = s.map((x) => x / l), b = [n[1] * a[2] - n[2] * a[1], n[2] * a[0] - n[0] * a[2], n[0] * a[1] - n[1] * a[0]];
-  let shut = 0; for (const [o, i, j, weight] of WAYS) { const g = [0, 1, 2].map((k) => n[k] * o + a[k] * i + b[k] * j);
-    for (const h of REACH) { const y = y0 + g[1] * h, free = h * o; shut += weight / REACH.length * min(1, max(0, free - min(near(p[0] + g[0] * h, y, p[2] + g[2] * h) - own, y - low)) / free); } }
+export const shareAt = (place, p, n) => share(place, p[0], p[1], p[2], n[0], n[1], n[2]);
+// Most points have nothing near them: where the nearest thing is further than twice a step, no way out by that step can meet it, and it is not looked (near() falls by no more than the way
+// gone, but where it goes over from the loop's plain sum to its full one, and there by the lip that stands 0.55 m in from the road: OVER). It is asked a million times a car, so no list is made here
+const OVER = 0.6;
+function share({ near, floor }, px, py, pz, nx, ny, nz) {
+  const low = floor(px + nx * 0.35, pz + nz * 0.35), y0 = max(py, low), here = near(px, y0, pz), own = min(0, here), free0 = min(here - OVER, y0 - low); if (free0 >= 2 * REACH[REACH.length - 1]) return 1;
+  const up = abs(ny) < 0.9, sx = up ? nz : 0, sy = up ? 0 : nz, sz = up ? -nx : -ny, l = hypot(sx, sy, sz), ax = sx / l, ay = sy / l, az = sz / l, bx = ny * az - nz * ay, by = nz * ax - nx * az, bz = nx * ay - ny * ax;
+  let shut = 0; for (let w = 0; w < WAYS.length; w++) { const [o, i, j, weight] = WAYS[w], gx = nx * o + ax * i + bx * j, gy = ny * o + ay * i + by * j, gz = nz * o + az * i + bz * j;
+    for (let q = 0; q < REACH.length; q++) { const h = REACH[q]; if (free0 >= 2 * h) continue; const y = y0 + gy * h, free = h * o; shut += weight / REACH.length * min(1, max(0, free - min(near(px + gx * h, y, pz + gz * h) - own, y - low)) / free); } }
   return max(LEAST, 1 - shut);
 }
 export function* openTo(place, A, { at = 1, times = false, every = 250 } = {}) {
   const { along: [e, f], across: [g, h] } = place.frame, P = A.position, N = A.normal;
-  for (let i = 0, k = 0; i < P.length; i += 3, k++) { const j = k * A.size + at, s = shareAt(place, [P[i] * e + P[i + 2] * f, P[i + 1], P[i] * g + P[i + 2] * h], [N[i] * e + N[i + 2] * f, N[i + 1], N[i] * g + N[i + 2] * h]); A.extra[j] = times ? A.extra[j] * s : s; if (k % every === every - 1) yield; }
+  for (let i = 0, k = 0; i < P.length; i += 3, k++) { const j = k * A.size + at, s = share(place, P[i] * e + P[i + 2] * f, P[i + 1], P[i] * g + P[i + 2] * h, N[i] * e + N[i + 2] * f, N[i + 1], N[i] * g + N[i + 2] * h); A.extra[j] = times ? A.extra[j] * s : s; if (k % every === every - 1) yield; }
   return A;
 }
 
 // ---- a car over the loop's road: its underside in squares, each as far from the road as its nearest point ----
-const CELL = 0.3;
-export function underCar(A, frame = frameOf()) {
-  const at = new Map(), { along: [e, f], across: [g, h] } = frame, round = (P, i = 0) => { const d = P[i] * e + P[i + 2] * f - PLAN.at, v = P[i] * g + P[i + 2] * h, y = P[i + 1] - RING.up; return [Math.atan2(y, v) * RING.r, d, RING.r - hypot(v, y)]; };
-  const put = (p) => { const [s, d, up] = round(p), k = `${Math.floor(s / CELL)},${Math.floor(d / CELL)}`, was = at.get(k); if (was === undefined || up < was) at.set(k, max(up, 0.12)); };
-  for (let t = 0; t < A.index.length; t += 3) { const [a, b, c] = [0, 1, 2].map((k) => { const i = 3 * A.index[t + k]; return [A.position[i], A.position[i + 1], A.position[i + 2]]; }), u = b.map((x, k) => x - a[k]), w = c.map((x, k) => x - a[k]), m = Math.ceil(max(hypot(...u), hypot(...w), hypot(...u.map((x, k) => x - w[k]))) / (0.7 * CELL));   // the whole face, not its corners alone
-    for (let i = 0; i <= m; i++) for (let j = 0; i + j <= m; j++) put(a.map((x, k) => x + (u[k] * i + w[k] * j) / m)); }
-  const cells = [...at].map(([k, up]) => [...k.split(',').map((x) => (+x + 0.5) * CELL), up]); let lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; for (const c of cells) for (const k of [0, 1]) { lo[k] = min(lo[k], c[k]); hi[k] = max(hi[k], c[k]); }
-  return (P, i) => { const [s, d] = round(P, i); if (s < lo[0] - 3 || s > hi[0] + 3 || d < lo[1] - 3 || d > hi[1] + 3) return 1; let shut = 0; for (const [a, b, up] of cells) { const q = up * up, w = q + (a - s) ** 2 + (b - d) ** 2; shut += q * CELL * CELL / (PI * w * w); } return max(LEAST, 1 - min(1, shut)); };
+const CELL = 0.3, ROW = 65536;   // ROW: a square's number is its place round the loop times this, and its place along the drive
+export function underCar(A, frame = frameOf()) { const steps = underCarSteps(A, frame); for (;;) { const s = steps.next(); if (s.done) return s.value; } }
+export function* underCarSteps(A, frame = frameOf(), { every = 150 } = {}) {
+  const { along: [e, f], across: [g, h] } = frame, P = A.position, I = A.index, of = new Map(), S = [], D = [], U = [];   // of: a square's number -> its row in S, D, U: its middle, and how far from the road
+  for (let t = 0, n = 0; t < I.length; t += 3, n++) { const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2], x = P[a], y = P[a + 1], z = P[a + 2], ux = P[b] - x, uy = P[b + 1] - y, uz = P[b + 2] - z, wx = P[c] - x, wy = P[c + 1] - y, wz = P[c + 2] - z, m = Math.ceil(max(hypot(ux, uy, uz), hypot(wx, wy, wz), hypot(ux - wx, uy - wy, uz - wz)) / (0.7 * CELL));   // the whole face, not its corners alone
+    for (let i = 0; i <= m; i++) for (let j = 0; i + j <= m; j++) { const X = x + (ux * i + wx * j) / m, Z = z + (uz * i + wz * j) / m, v = X * g + Z * h, q = y + (uy * i + wy * j) / m - RING.up, s = Math.floor(atan2(q, v) * RING.r / CELL), d = Math.floor((X * e + Z * f - PLAN.at) / CELL), up = RING.r - hypot(v, q), k = s * ROW + d, at = of.get(k);
+      if (at === undefined) { of.set(k, S.length); S.push((s + 0.5) * CELL); D.push((d + 0.5) * CELL); U.push(max(up, 0.12)); } else if (up < U[at]) U[at] = max(up, 0.12); }
+    if (n % every === every - 1) yield; }
+  let s0 = Infinity, s1 = -Infinity, d0 = Infinity, d1 = -Infinity; for (let i = 0; i < S.length; i++) { s0 = min(s0, S[i]); s1 = max(s1, S[i]); d0 = min(d0, D[i]); d1 = max(d1, D[i]); }
+  return (Q, i) => { const X = Q[i], Z = Q[i + 2], v = X * g + Z * h, s = atan2(Q[i + 1] - RING.up, v) * RING.r, d = X * e + Z * f - PLAN.at; if (s < s0 - 3 || s > s1 + 3 || d < d0 - 3 || d > d1 + 3) return 1;
+    let shut = 0; for (let k = 0; k < S.length; k++) { const a = S[k] - s, b = D[k] - d, q = U[k] * U[k], w = q + a * a + b * b; shut += q * CELL * CELL / (PI * w * w); } return max(LEAST, 1 - min(1, shut)); };
 }
 
 // ---- for the road, the kerbs and the ground: outside the walls, and under the loop, which fills a share of the sky over the drive ----
