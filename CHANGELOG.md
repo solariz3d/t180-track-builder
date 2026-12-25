@@ -511,6 +511,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **No weave on the hall's concrete where the sun's beams fall.** Each pixel walked through the lit air from another start, in a pattern fixed to the screen, and it showed as a fine cloth over the ramp and
+  the pillars. Four pixels now share what they find, so the beams are smoother for the same time. `hub/sun.js`.
 - **Shadows by the river.** The shadows of lamps, rails and signs beside the river lay on its bed and were seen through the water, bent at the bank. They lie on the water now, and a bridge's shadow runs on from the bank into the water without a saw edge. A lamp's stay no longer breaks into dots from afar.
 - **The back of the town's bank no longer flickers from afar.** In the far version its brick and its stone ended on one plane. `app/home/world/areas/town_streets/afar.js`.
 - **The drift track is out from under the cliff.** The rock that carries two high roads ran down over the bowl and covered a sixth of the track, up to 155 m deep. Such rock now stands only under its own road, on the old wall, and keeps off the drift track and the race circuit; both roads run where they ran. A land that covers any road or track is no longer written at all. `tools/land/offtracks.cjs`, `tools/hub-land.cjs`.
