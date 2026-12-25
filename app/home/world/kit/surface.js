@@ -83,9 +83,10 @@ export function makeSurfaces({ base, table, light }) {
     waits.push(Promise.all([fetchDds(new URL(`${name}_c.dds`, base), true), fetchDds(new URL(`${name}_n.dds`, base), false)]).then(([a, b]) => { put(c, a); put(n, b); }));
     return e; };
 
+  // (masks held to 0 to 1: on a face thinner than a pixel the card reads them past its edge, and what differs across it ran on to white and to black)
   // what a face is made of, before any light: { alb, rough, N, ao, metal }. tone(): the number of the copy its shade is drawn by. tint: a colour the shape carries
   const skinOf = (name, o, { tone = o.copies ? () => toneOf().add(0.5).toUint() : () => instanceIndex, tint = null } = {}) => { const info = table[name], size = info.size * o.scale, nz = (p) => texture(noise(), p), t = o.far ? null : pic(name); return () => {
-      const P = positionWorld, Ng = normalize(normalWorld), U = uv(), masks = attribute('color', 'vec4'), y = (o.copies === 'joined' ? attribute('aOwnY', 'float') : positionGeometry.y).sub(o.base || 0);
+      const P = positionWorld, Ng = normalize(normalWorld), U = uv(), masks = attribute('color', 'vec4').clamp(0, 1), y = (o.copies === 'joined' ? attribute('aOwnY', 'float') : positionGeometry.y).sub(o.base || 0);
       const big = nz(U.div(23)), mid = nz(U.div(5.3).add(0.37));
       let alb, rough, N = Ng;
       if (o.far) { alb = vec3(...info.mean); rough = float(info.rough); }
