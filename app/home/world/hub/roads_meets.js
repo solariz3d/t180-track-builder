@@ -8,6 +8,8 @@
 //   meetMesh({ meet, bed, host, land, edge })      { position, normal, index, road, side, dress, from, fresh, clear, track, ... }, a number or more for each point:
 //     road      as aRoad: metres off the middle told from the outline, metres along, half the width, 1          side     how far in the edge line lies, and how wide the stones are
 //     from      [whose row: 0 the road's, 1 the other's; which row], for its lamps          middle    which middle line: -1 as the road has it, else as aDress has it
+//     lies      for the road and for the other: [row, how far on to the next, metres off its middle, half its width], and onOther: whether it is one of the other's own rows; for the lamps' light
+//               (roadside/glow.js lampsOver)
 //     fresh     0..1 how much of the new tar, clear  0..1 how far the sand is kept off, track  0..1 where wheels turn: the ranks make tar of them (roadside/ring/ranks.js)
 export const MEETS = [
   { road: 'the gooseneck', end: 1, on: 'the south loop', sharp: 9, wide: 75, ease: 1.25 },
@@ -56,14 +58,15 @@ export function meetOf({ spec, road, rows, on, hostRows }) {
 
 export function meetMesh({ meet, bed, host, land, edge }) {
   const { road, on, h, H, back, out, sides, mine, its, onOwn, stop, gap, tracks, ownCut, hostCut, iOwn, rows, hostRows } = meet, g = road.gravel || 0, G = on.gravel || 0, sh = road.shoulder || 0.35, SH = on.shoulder || 0.35;
-  const P = [], N = [], roadAt = [], side = [], middle = [], from = [], fresh = [], clear = [], track = [], index = [], low = new Set(), sEnds = hostCut.map((i) => hostRows[i].s), sOwn = rows[iOwn].s;
+  const P = [], N = [], lies = [[], []], onOther = [], roadAt = [], side = [], middle = [], from = [], fresh = [], clear = [], track = [], index = [], low = new Set(), sEnds = hostCut.map((i) => hostRows[i].s), sOwn = rows[iOwn].s;
   // on either road its own height; between them the nearer edge counts for more
   const top = (x, z) => { const m = mine(x, z), t = its(x, z), a = Math.max(0, Math.abs(m.v) - h), b = Math.max(0, out * t.v - H), y = host.height(t.s, held(t.v, H)); return b === 0 ? y : a === 0 ? bed.height(m.s, m.v) : (bed.height(m.s, held(m.v, h)) * b + y * a) / (a + b); };
   const slope = (x, z) => { const k = 0.5; return [top(x - k, z) - top(x + k, z), 2 * k, top(x, z - k) - top(x, z + k)]; }, rowNear = (list, s) => { let a = 0, b = list.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (list[m].s <= s) a = m; else b = m; } return s - list[a].s < list[b].s - s ? a : b; };
   const turned = (x, z) => { let d = Infinity; for (const l of tracks) for (let i = 0; i + 1 < l.length; i++) { const a = l[i], b = l[i + 1], ux = b[0] - a[0], uz = b[1] - a[1], t = Math.min(1, Math.max(0, ((x - a[0]) * ux + (z - a[1]) * uz) / (ux * ux + uz * uz || 1))); d = Math.min(d, Math.hypot(x - a[0] - ux * t, z - a[1] - uz * t)); } return ss(TRACK, 0.2, d); };
+  const rowAt = (list, s) => { let a = 0, b = list.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (list[m].s <= s) a = m; else b = m; } return [a, Math.min(1, Math.max(0, (s - list[a].s) / (list[b].s - list[a].s)))]; };
   // one point. v: metres off the middle as the look reads them; half: the half width it is told against
   const put = ({ x, z, y, n, v, half, shoulder, stones, mid = 0, whose = null }) => { const t = its(x, z), m = mine(x, z), l = Math.hypot(...n), past = Math.min(t.s - sEnds[0], sEnds[1] - t.s), nearHost = ss(H + 1, H - 1, Math.abs(t.v)), k = whose === null ? (nearHost > 0.5 ? 1 : 0) : whose;
-    P.push(x, y, z); N.push(n[0] / l, n[1] / l, n[2] / l); roadAt.push(v, k ? t.s : m.s, half, 1); side.push(shoulder, stones); middle.push(mid); from.push([k, k ? rowNear(hostRows, t.s) : rowNear(rows, m.s)]);
+    P.push(x, y, z); N.push(n[0] / l, n[1] / l, n[2] / l); roadAt.push(v, k ? t.s : m.s, half, 1); lies[0].push([...rowAt(rows, m.s), m.v, h]); lies[1].push([...rowAt(hostRows, t.s), t.v, H]); onOther.push(whose === 1); side.push(shoulder, stones); middle.push(mid); from.push([k, k ? rowNear(hostRows, t.s) : rowNear(rows, m.s)]);
     // on the other road the new tar comes in from its ends and thins out toward its far side; on the small road it begins at a joint
     fresh.push(mix(1, ss(0, SEAM, past) * ss(-H, H, out * t.v), nearHost)); clear.push(Math.min(mix(1, ss(0, SEAM, past), nearHost), mix(ss(0, SEAM, Math.abs(m.s - sOwn)), 1, nearHost))); track.push(turned(x, z)); return P.length / 3 - 1; };
   const face = (a, b, c) => { const up = (P[3 * b + 2] - P[3 * a + 2]) * (P[3 * c] - P[3 * a]) - (P[3 * b] - P[3 * a]) * (P[3 * c + 2] - P[3 * a + 2]); if (Math.abs(up) > 1e-9) index.push(...(up > 0 ? [a, b, c] : [a, c, b])); }, sheet = (first, n, many) => { for (let i = 0; i + 1 < many; i++) for (let c = 0; c + 1 < n; c++) { const a = first + i * n + c; face(a, a + 1, a + n); face(a + 1, a + n + 1, a + n); } };
@@ -89,7 +92,7 @@ export function meetMesh({ meet, bed, host, land, edge }) {
   const tarred = (j) => Math.abs(roadAt[4 * j]) <= roadAt[4 * j + 2] + 1e-6, lift = new Float32Array(P.length / 3); for (let i = 0; i < index.length; i += 3) { const t = [index[i], index[i + 1], index[i + 2]]; let most = 0; if (!t.every(tarred)) continue;
     for (const w of [[1 / 3, 1 / 3, 1 / 3], [0.7, 0.15, 0.15], [0.15, 0.7, 0.15], [0.15, 0.15, 0.7]]) { const at = (k) => t.reduce((a, j, m) => a + w[m] * P[3 * j + k], 0); most = Math.max(most, land.at(at(0), at(2)) - at(1)); } for (const j of t) lift[j] = Math.max(lift[j], most); }
   const flat = Float32Array.from(P), humps = [...lift.keys()].filter((i) => lift[i] > 0.02); for (let i = 0; i < lift.length; i++) if (!low.has(i)) for (const j of humps) lift[i] = Math.max(lift[i], lift[j] - EASY * Math.hypot(P[3 * i] - P[3 * j], P[3 * i + 2] - P[3 * j + 2])); lift.forEach((d, i) => { P[3 * i + 1] += d; });
-  return { position: new Float32Array(P), normal: new Float32Array(N), index, road: new Float32Array(roadAt), side: new Float32Array(side), middle, from, fresh, clear, track, lift, flat };
+  return { position: new Float32Array(P), normal: new Float32Array(N), index, road: new Float32Array(roadAt), side: new Float32Array(side), middle, from, lies, onOther, fresh, clear, track, lift, flat };
 }
 
 // (x, z, pad) -> whether a meeting's tar lies there or within pad m: nothing stands or grows in one. From the lines alone

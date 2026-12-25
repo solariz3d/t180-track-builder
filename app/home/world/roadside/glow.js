@@ -21,7 +21,7 @@ import { whole, JUST } from './lay.js';
 export const COLOUR = [1, 0.66, 0.33];
 export const SPILL = { wide: 12, soft: 5, far: 400, reach: 40 };              // m: how wide; over how much it runs out; drawn within; and no further along than this from a lamp
 export const HALO = { size: 0.95, pixels: 2.8 };                             // m, and never less than this many pixels: its half width
-const HEAD = OUT.lamp - LAMP.arm;                                             // a head hangs this far out from the tar's edge
+export const HEAD = OUT.lamp - LAMP.arm;                                             // a head hangs this far out from the tar's edge
 
 const near = (line, lamps, s) => { let ds = 1000, tone = 0; const L = line.length; for (const l of lamps) { let d = Math.abs(l.s - s); if (line.closed) { d %= L; d = Math.min(d, L - d); } if (d < ds) { ds = d; tone = l.side * l.power; } } return [ds, tone]; };
 export const beside = (...a) => whole(besides(...a)), toned = (...a) => whole(toning(...a));
@@ -30,6 +30,12 @@ export function* toning(line, lamps, dress) { const out = Float32Array.from(dres
 
 // where one lamp stands to the right and the next to the left, tone runs through nothing between two rows: never under LEAST, or a black line would cross the road there
 export const lampLight = (ds, v, half, tone) => { const h = LAMP.height, dv = v.sub(tone.sign().mul(HEAD)).sub(tone.sign().mul(half)); return ds.mul(ds).add(dv.mul(dv)).add(h * h).pow(-1.5).mul(h ** 3).mul(tone.abs().clamp(LEAST, 2)); };
+// Where two roads meet as one piece (hub/roads_meets.js) a point's metres off the middle are told from the outline, for the paint's sake, and are not how far it is from a lamp. So its
+// metres along are made such that lampLight has the true distance after all: to the lamp of either road that is the brighter there. made: meetMesh's; dress(k): four numbers a row of the
+// road (0) and the other (1); d: the mesh's aDress, written over
+export function lampsOver(made, dress, d) { const h = LAMP.height, lists = [dress(0), dress(1)]; for (let i = 0; i < made.from.length; i++) { const v = made.road[4 * i], half = made.road[4 * i + 2]; let best = null;
+  for (const k of [0, 1]) { const [row, t, off, wide] = made.lies[k][i], q = lists[k], at = (n) => q[4 * row + n] + (q[4 * row + 4 + n] - q[4 * row + n]) * t, ds = at(1), tone = at(3), dv = off - Math.sign(tone) * (HEAD + wide), far = ds * ds + dv * dv, light = (far + h * h) ** -1.5 * Math.min(2, Math.max(LEAST, Math.abs(tone))); if (!best || light > best.light) best = { light, far, tone }; }
+  const sign = made.onOther[i] ? Math.sign(lists[1][4 * made.lies[1][i][0] + 3]) || 1 : 1, dv = v - sign * (HEAD + half); d[4 * i + 1] = Math.min(1000, Math.sqrt(Math.max(0, best.far - dv * dv))); d[4 * i + 3] = sign * Math.abs(best.tone); } }
 const DROP = 7, BED = 2.2, ROOM = 1.6, SOFT = 0.6;                                          // m: no light on rock this far under the road's edge; the level ground past the tar, whose edge throws the shadow; how far under that shadow's own line it is dark, for a bed sags; over how much of that it grows dark
 export const spillLight = (P, N, head, out) => { const h = LAMP.height, x = head.x.sub(P.x), y = head.y.sub(P.y), z = head.z.sub(P.z), aside = x.mul(x).add(z.mul(z)), away = aside.add(y.mul(y)).add(0.01).pow(-0.5);
   const faces = N.x.mul(x).add(N.y.mul(y)).add(N.z.mul(z)).mul(away).mul(0.85).add(y.mul(away).mul(0.15)).clamp(0, 1), throws = y.mul(away).sub(0.03).mul(1 / 0.3).clamp(0, 1), below = y.mul(-1).add(h);
