@@ -26,15 +26,15 @@ export function rangeOf({ idle, revs }) {
   return { idle: low, top: Math.max(low * 3, Math.min(16000, ...(ends.length ? [Math.max(...ends)] : []))) };
 }
 
-// how many times a turn it fires: the turning its idle recordings sound at loudest, whole and half orders from 2 to 9 of their own revs. A four-stroke engine fires half its cylinders a
-// turn, so 5 is a V10 and 6 a V12. null where no order stands clear of the next: then the samples do not say
+// how many times a turn it fires, or null where its idle recordings do not say: the one whole order of their own turning, 3 to 9, that stands well over every other but its own half and
+// double. A four-stroke engine fires half its cylinders a turn, so 5 is a V10. Held to engines known by name, it speaks for the evenly firing ones and is silent for the rest, never wrong
 export function firesOf(idles) {
   const size = new Map();
-  for (const { x, freq, root } of idles) { const every = Math.max(1, Math.round(freq / 4000)), n = Math.min(Math.floor(x.length / every), 16000), e = new Float64Array(n); if (n < 400 || !(root > 0)) continue; let all = 0;
-    for (let i = 0; i < n; i++) { for (let k = 0; k < every; k++) e[i] += x[i * every + k]; all += Math.abs(e[i]) / n; } if (!(all > 0)) continue;
-    const at = (hz) => { let a = 0, b = 0; for (let i = 0; i < n; i++) { const w = 2 * Math.PI * hz * i * every / freq, v = e[i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / n)); a += v * Math.cos(w); b += v * Math.sin(w); } return Math.hypot(a, b) / n / all; };
-    for (let o = 2; o <= 9; o += 0.5) size.set(o, Math.max(size.get(o) || 0, ...[0.985, 0.99, 0.995, 1, 1.005, 1.01, 1.015].map((k) => at(root / 60 * o * k)))); }
-  const [first, next] = [...size].sort((a, b) => b[1] - a[1]); return first && first[1] > 1.4 * next[1] ? first[0] : null;
+  for (const { x, freq, root } of idles) { const every = Math.max(1, Math.round(freq / 1500)), n = Math.floor(x.length / every), rate = freq / every, e = new Float64Array(n); if (n < 1000 || !(root > 0)) continue; let all = 0;
+    for (let i = 0; i < n; i++) { for (let k = 0; k < every; k++) e[i] += x[i * every + k]; all += e[i] * e[i] / n; e[i] *= 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n); } if (!(all > 0)) continue;
+    const at = (hz) => { const w = 2 * Math.cos(2 * Math.PI * hz / rate); let p = 0, q = 0; for (let i = 0; i < n; i++) { const y = e[i] + w * p - q; q = p; p = y; } return Math.sqrt(Math.max(0, p * p + q * q - w * p * q)) * 2 / (n * Math.sqrt(all)); };
+    for (let o = 2; o <= 9; o += 0.5) { const hz = root / 60 * o; let most = size.get(o) || 0; for (let h = hz * 0.985; h <= hz * 1.015; h += rate / n) most = Math.max(most, at(h)); size.set(o, most); } }
+  const [first] = [...size].filter(([o]) => o >= 3 && Number.isInteger(o)).sort((p, q) => q[1] - p[1]); return first && first[1] > 0.15 && [...size].every(([o, v]) => o === first[0] || o === 2 * first[0] || o === first[0] / 2 || v < first[1] / 2) ? first[0] : null;
 }
 
 // a loop cut to n frames, its end laid over what came after it, so it meets itself with no seam
