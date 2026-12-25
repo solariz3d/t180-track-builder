@@ -29,7 +29,7 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import { mrt, normalView, unpackRGBToNormal, materialClearcoat, positionViewDirection, dot, pow, abs, normalWorld, step as stepN, sample, vec2, vec4, float, texture,
   pmremTexture, positionWorld, positionLocal, uniform, clamp, max, uv, mix, equirectUV, smoothstep, atan, cos, sin, round, length,
   Fn, vec3, rtt, textureSize, acesFilmicToneMapping, toneMappingExposure, sRGBTransferOETF, sRGBTransferEOTF, screenCoordinate, rand,
-  reflector, output } from '../../../vendor/three/build/three.tsl.js';
+  reflector, output, log2, exp2, positionView, cameraProjectionMatrix } from '../../../vendor/three/build/three.tsl.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { makeCast } from '../show/cast.js';   // the light a running car throws on its disc
 import { ssr } from '../../../vendor/three/addons/tsl/display/SSRNode.js';
@@ -116,17 +116,23 @@ const deckShade = (half) => { const q = abs(vec2(positionLocal.x, positionLocal.
 const footprint = () => uniform(new THREE.Vector2(0.01, 0.01)).onObjectUpdate(({ object }) => (object && object.userData.half) || undefined);
 const shaded = (rgb) => rgb.mul(mix(float(1), deckShade(footprint()), stepN(0.5, normalWorld.y)));
 
-// the mirror for a world drawn on og's decks: { out(k) -> a deck's outputNode, blur(level), tick(), warm(), state(), join(group), cast (show/cast.js) }. ctx: the core's (og.build's)
+// the mirror for a world drawn on og's decks: { out(k, height) -> a deck's outputNode, blur(level), size(scale), soft(spread), also(meshes, on), tick(), warm(), state(), join(group), cast (show/cast.js) }. ctx: the core's (og.build's)
+// height: a node, how high over the deck stands what a point of it mirrors, m. A polished top is sharp where the tyre meets it and softer with height: soft(spread) says by how much, in
+// metres of blur for a metre of height (0: the same everywhere, by blur's level alone). also: more than the cars in it (a bay's light bars), made ready as a car's material is
 function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
   const node = reflector({ resolutionScale: MIRROR.SCALE, generateMipmaps: true, bounces: false });
   node.target.rotateX(-Math.PI / 2); node.target.position.y = y; scene.add(node.target); node.target.updateMatrixWorld(true);   // its normal (local +z) up
   const base = node.reflector, vcam = base.getVirtualCamera(camera), rt = base.getRenderTarget(vcam);
   vcam.layers.set(MIRROR.LAYER);   // the mirror draws the layer alone: the cars, and the lights (tagLights) so they are lit as in the frame
   node.value = rt.texture;   // its own target from the start
-  const level = uniform(MIRROR.BLUR); node.levelNode = level;
+  const level = uniform(MIRROR.BLUR), spread = uniform(0); node.levelNode = level;
   const cast = makeCast({ THREE, TSL });
   // over the deck by the cover: what the deck shows of itself goes as k x cover, and the car comes in as k x its premultiplied colour
-  const out = (k) => { const kk = clamp(k, 0, 1); return vec4(shaded(output.rgb.mul(float(1).sub(kk.mul(node.a))).add(node.rgb.mul(kk)).add(cast.thrown)), output.a); };
+  const over = (k, seen) => { const kk = clamp(k, 0, 1); return vec4(shaded(output.rgb.mul(float(1).sub(kk.mul(seen.a))).add(seen.rgb.mul(kk)).add(cast.thrown)), output.a); };
+  const out = (k, height = null) => { if (!height) return over(k, node);
+    // the blur in the mirror's own pixels, as a mip level; four taps half a texel of that level apart, or its square texels show
+    return Fn(() => { const size = vec2(textureSize(node, 0)), px = height.mul(spread).mul(cameraProjectionMatrix.element(1).element(1).abs()).mul(size.y).mul(0.5).div(positionView.z.negate().max(0.1)), l = max(level, log2(px.add(1))).toVar(), o = exp2(l).mul(0.5).mul(smoothstep(0, 0.001, spread)).div(size).toVar();
+      const tap = (x, y) => node.sample(node.uvNode.add(o.mul(vec2(x, y)))).level(l), seen = tap(0.4, 0.9).add(tap(-0.9, 0.4)).add(tap(-0.4, -0.9)).add(tap(0.9, -0.4)).mul(0.25).toVar(); return over(k, seen); })(); };
   // the mirror's draw with no sky and a transparent clear, each put back after (the reflector draws the frame's scene with its background)
   // THE MIRROR'S SHORT LIST. It draws the cars alone, but three walks the whole scene to find them, and works every place out a second time on the
   // way. Neither is needed: the frame's own drawing has just worked the places out, and nothing but the cars' own groups is in the mirror's layer. So
@@ -183,14 +189,16 @@ function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
       for (const m of forms(mesh)) if (!queued.has(m)) { queued.add(m); pending.push([mesh.geometry, m]); }
     }
   };
+  // meshes that are not a car's: in the mirror's layer once their materials are ready for it, and only while they are wanted
+  let wanted = false; const also = (meshes, on) => { wanted = !!on; for (const o of meshes) if (!wanted) o.layers.disable(MIRROR.LAYER); return wanted ? make(meshes.map((o) => [o.geometry, o.material])).then((all) => { if (all && wanted) for (const o of meshes) o.layers.enable(MIRROR.LAYER); return all; }) : Promise.resolve(true); };
   const tick = () => { tagLights(); visit(); compile(); };
   // materials made ready for the mirror before any mesh wears them (a car's full pictures, ahead of an idle shot): [geometry, material] pairs -> true once all are
   const make = (pairs) => { tagLights(); for (const [geo, m] of pairs) if (!queued.has(m)) { queued.add(m); pending.push([geo, m]); } return Promise.resolve(compile()).then(() => pairs.every(([, m]) => ready.has(m))); };
   // (the core sets W.restDone just after it calls the ring's warm, so one tick is let pass before it is read: read at once it is empty, and only the first cars are made ready)
   const warm = async () => { tagLights(); await null; if (W.restDone) await W.restDone; visit(); while (pending.length || running) await compile(); visit(); };
   const state = () => { let cars = 0, inMirror = 0; for (const sl of slots) if (sl.placed) for (const mesh of sl.placed.children) if (mesh.isMesh) { cars++; if (mesh.layers.isEnabled(MIRROR.LAYER)) inMirror++; }
-    return { layer: MIRROR.LAYER, scale: MIRROR.SCALE, blur: level.value, lean, passed: short ? short.map((o) => o.name || o.type) : null, cars, inMirror, joined, failed, pending: pending.length, size: [rt.width, rt.height], drawn: base.hasOutput }; };
-  return { out, blur: (l) => { level.value = l; }, tick, warm, state, make, join, cast, lean: (yes) => { if (yes !== undefined) lean = !!yes; return lean; } };
+    return { layer: MIRROR.LAYER, scale: base.resolutionScale, blur: level.value, spread: spread.value, lean, passed: short ? short.map((o) => o.name || o.type) : null, cars, inMirror, joined, failed, pending: pending.length, size: [rt.width, rt.height], drawn: base.hasOutput }; };
+  return { out, blur: (l) => { level.value = l; }, size: (k) => { base.resolutionScale = k; }, soft: (k) => { spread.value = k; }, also, tick, warm, state, make, join, cast, lean: (yes) => { if (yes !== undefined) lean = !!yes; return lean; } };
 }
 
 const lin = (c) => c.map((x) => Math.pow(x, 2.2));
@@ -267,7 +275,7 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
     return { bar: e(new THREE.Color(BAR_HEX)), blade: e(t.accent), ring: e(t.accent), rim: e(t.rimAccent) }; };
   const deckAlbedo = uniform(t.deck.clone());
   const mirror = MIRROR.ON ? makeMirror({ renderer, scene, camera, slots, meshReach, W, y: H }) : null;   // (THE MIRROR, above)
-  W.mirror = mirror ? { state: mirror.state, blur: mirror.blur, lean: mirror.lean } : null;   // for the measuring surface and the tests
+  W.mirror = mirror ? { state: mirror.state, blur: mirror.blur, lean: mirror.lean, look: (n) => { if (!mirror.look) throw new Error('the decks of this world have one look'); return mirror.look(n); } } : null;   // for the measuring surface and the tests
   // the deck: the floor light split as the prototype's (sky x AO, the pool's x AO), the AO from the car's footprint (a soft rounded box), no picture
   const deckFor = (half) => {
     const ao = deckShade(half);
