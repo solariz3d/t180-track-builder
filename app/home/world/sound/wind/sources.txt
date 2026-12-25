@@ -1,0 +1,9 @@
+The desert's wind: two recordings, both given to the public domain by their makers (Public Domain Mark 1.0, http://creativecommons.org/publicdomain/mark/1.0/), read on each page on 2026-12-25.
+
+day.ogg     "Mospalomas dunes, Gran Canaria, wind in brushes", recorded 2017-01-29 by alas23/sala, for radio aporee ::: maps
+            https://archive.org/details/aporee_35041_40279
+night.ogg   "Twentynine Palms, California - Windstorm at Base Perimeter", recorded 2012-04-19 by Steven Rowell, for radio aporee ::: maps
+            https://archive.org/details/aporee_13596_15863
+
+Changed here: the first and last seconds left out; the lowest rumble (wind on the microphone) taken off under 100 and 150 Hz; clicks and knocks pressed down; the strongest gusts
+evened; 32 kHz; cut into pieces of 20 s that run 0.3 s into the next, each an Ogg Vorbis file of its own, laid end to end. wind.json says where each begins and how loud the whole is.

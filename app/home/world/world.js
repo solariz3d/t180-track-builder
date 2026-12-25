@@ -62,6 +62,8 @@ import { createLetGo, createPicturesGo } from './letgo.js';
 import { carsAre } from './hub/stand.js';
 import { makePanel } from './sound/panel.js';   // start, rev and the rev counter of the chosen car, in Drive's Car block
 import { makeMusic } from './sound/music.js';   // the player's own music, from the hub's speakers
+import { hubSizes } from './hub/sizes.js';
+import { makeWind } from './sound/wind.js';   // the desert's own sound: a wind by day, another by night
 import { openCame, visitor, here } from './areas/well/came.js';   // who came through: everybody's way over the desert, kept
 import { holdEye, freeEye, eyeFor } from './choosing.js';   // the eye the near and far versions are chosen by
 import './noclip.js';      // F7, the free camera (a dev tool): its keys and flight, over the builder's own free camera (app/camera/cameras.js)
@@ -164,6 +166,7 @@ class T180World extends HTMLElement {
     if (!this._shown && this._flyOff) this._flyOff();   // a mode covers the world: the free camera (F7) or the walk ends
     if (!this._shown && this._hand) this._hand.hush();   // and no car runs behind it
     if (this._music) this._music.here(this._shown && !document.hidden);
+    if (this._windHere) this._windHere();
     if (!this._shown && this._record) this._record.pause();
     if (!this._loop) return;
     this._loop.show(this._shown);
@@ -535,9 +538,10 @@ class T180World extends HTMLElement {
       if (farCars) farCars.frame(eyeFor(camera));   // the camera is where this frame has it: which cars are far enough off for their copies
       if (rock) rock.step(dt);   // after the far cars: a car that wears its copy shows no other
       if (music && (walk.on() || music.sounding())) { camera.getWorldDirection(fwd); music.frame(camera.position.toArray(), fwd.toArray(), !!hand && hand.revving()); }
+      if (wind) wind.frame([camera.position.x, camera.position.y, camera.position.z]);
       if (show) show.tick(dt);   // after whatever moves the car's body this frame
     };
-    let flying = false, nc = null, pilot = null, hand = null, rock = null, music = null, panel = null;   // F7, the free camera, or the walk (below): pilot is the one that has the camera and the keys
+    let flying = false, nc = null, pilot = null, hand = null, rock = null, music = null, wind = null, panel = null;   // F7, the free camera, or the walk (below): pilot is the one that has the camera and the keys
     const walk = createWalk();
     // whoever walks or flies leaves the way they went (areas/well/came.js), when they stop and when the window closes on them
     const came = here.came = openCame({ store: (() => { try { return window.localStorage; } catch (e) { return null; } })() }), guest = visitor(came), gone = () => { if (!here.someone) return; here.someone = false; guest.leave(); if (came.trouble) console.warn(`who came through: what is kept ${came.trouble}`); };
@@ -702,7 +706,7 @@ class T180World extends HTMLElement {
     };
     const flyKeyUp = (e) => { if (!flying) { if (hand) hand.lift(e.code); return; } pilot.up(e.code, { shift: e.shiftKey }); if (hand) hand.lift(e.code); if (!e.altKey && !e.metaKey) { e.preventDefault(); e.stopImmediatePropagation(); } };
     const flyLetGo = () => { if (pilot) pilot.letGo(); if (hand) hand.letGo(); };
-    const flyHidden = () => { if (document.hidden) { flyLetGo(); if (hand) hand.hush(); } if (music) music.here(this._shown && !document.hidden); };
+    const flyHidden = () => { if (document.hidden) { flyLetGo(); if (hand) hand.hush(); } if (music) music.here(this._shown && !document.hidden); if (this._windHere) this._windHere(); };
     // the page may take Esc for itself to free the mouse, and no key is heard: on foot, a mouse freed while the window still has the focus is that Esc. Freed by
     // another window coming up it is a pause, and a click takes it again
     const flyLock = () => { const had = locked; locked = document.pointerLockElement === canvas; if (had && !locked && flying && pilot === walk) setTimeout(() => { if (!locked && flying && pilot === walk && document.hasFocus()) flyOff(); }, 60); };
@@ -726,6 +730,11 @@ class T180World extends HTMLElement {
         press: (what) => ({ play: home.playTunes, stop: home.stopTunes, next: home.nextTune })[what](), state: () => { const t = home.state.tunes, s = home.song(); return { on: t.on, folder: t.folder || t.status === 'unread', name: s && s.name.replace(/\.[^.]+$/, '') }; } });
       let loud = home.state.music, tunes = home.state.tunes; this._cleanup.push(() => music.dispose(), home.subscribe((st) => { if (st.music !== loud) music.volume(loud = st.music); if (st.tunes !== tunes) { tunes = st.tunes; music.tell(); } }));
       music.here(this._shown && !document.hidden); }
+    // the desert's wind (sound/wind.js), fetched once the world stands. Silent behind another page, in a hidden window, and from DRIVE until the race is over
+    if (theme.feet) { const loudOf = (st) => (Number.isFinite(st.wind) ? st.wind : 0.5), racing = (st) => !!st.launch && (st.launch.status === 'starting' || st.launch.status === 'waiting');
+      wind = W.wind = makeWind({ S: hubSizes(N), volume: () => loudOf(home.state), day: () => (W.solar && W.solar.sky ? W.solar.sky().day : nightNow() ? 0 : 1) }); this._windHere = () => wind.here(this._shown && !document.hidden && !racing(home.state));
+      let loud = loudOf(home.state), was = racing(home.state); this._cleanup.push(() => { this._windHere = null; wind.dispose(); }, home.subscribe((st) => { if (loudOf(st) !== loud) wind.volume(loud = loudOf(st)); if (racing(st) !== was) { was = racing(st); if (this._windHere) this._windHere(); } }));
+      this._windHere(); Promise.resolve().then(() => W.restDone).catch(() => null).then(() => { if (!this._disposed) wind.start(); }); }
     // its lamps, its bangs and its turbine, by what is heard of its engine. W.rock.body(slot), where there is one, is the group that leans with its body
     if (hand && !theme.wear) { let rested = false; Promise.resolve().then(() => W.restDone).then(() => { rested = true; }, () => { rested = true; });
       show = W.show = createShow({ slots, chosen: () => chosen, heard: (i) => hand.heard(i), body: (sl) => (W.rock ? W.rock.body(sl) : null), mirror: theme.mirror, compile: compileInPass, ready: () => rested && !theme.moving(), day: () => (W.solar && W.solar.sky ? W.solar.sky().day : nightNow() ? 0 : 1),
