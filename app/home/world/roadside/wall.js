@@ -13,6 +13,7 @@ import { stripping, inSteps, whole } from './lay.js';
 import { OUT, WALL, wallTop } from './place.js';
 
 export const STONE = { low: 0.5, short: 12, gap: 16, lean: 0.1, thick: 0.45, below: 5, drop: 0.7 };   // m: the lowest wall above; the shortest; gaps closed; how far it leans, a metre up; its top across; how far out the one below stands, and its least drop
+const HOLDS = 4.7;   // m: the tallest wall beside a road through rough rock
 const LIP = 0.05, CAP = 0.18, FOOT = 0.5, DEEP = 1.5, EVEN = 5, END = 0.05, EASE = 1.5, AFAR = 400, STEP = 6, HOLES = 3, CLOSE = 60, ROCK = 5, ROOM = 6.5;   // m: the top course's overhang and its depth; how deep a wall goes into the land above the road, and how deep on the steep bank below it and from afar, where its foot runs straight over what lies between two rows; how far each way its top is evened; the thickness of an end; how long the ground takes to go down there; far from here; between far rows; between drain holes; how near they are drawn; how far rock rises over a wall to need a net; how far a net stays from other tar
 
 export const built = (...a) => whole(building(...a));
@@ -45,8 +46,11 @@ export function fromTop(parts, q, way = 1) {
 
 export const above = (line, spots) => whole(rock(line, spots)).walls;
 export function* rock(line, spots) {
-  const nets = yield* netting(line, spots), runs = [], walls = []; for (const run of spots.walls) runs.push(...yield* building(line, run, (s) => wallTop(line, s, run.side) > STONE.low));
-  for (const r of runs) { const top = yield* evened(r, (s) => wallTop(line, s, r.side), true, line.road.rough ? 1.5 : EVEN), held = nets.filter((q) => q.side === r.side), under = (s) => Math.max(0, ...held.map((q) => 1 - Math.max(0, q.from - s, s - q.to) / EVEN));   // 1 under a net, 0 once clear of it
+  const nets = yield* netting(line, spots), runs = [], walls = [], { rough } = line.road;
+  // through rough rock: what stands behind is read every quarter of a metre, a tooth of it is no wider; and where it is higher than a wall holds, and no net takes over, none is built: the rock stands by itself
+  const asked = rough ? (s, side) => Math.max(...[-0.5, -0.25, 0, 0.25, 0.5].map((d) => wallTop(line, Math.min(line.length, Math.max(0, s + d)), side))) + 0.03 : (s, side) => wallTop(line, s, side), over = (s, side) => rough && asked(s, side) > HOLDS && !nets.some((q) => q.side === side && s >= q.from && s <= q.to);
+  for (const run of spots.walls) runs.push(...(yield* building(line, run, (s) => (over(s, run.side) ? null : asked(s, run.side) > STONE.low))).filter((r) => !rough || r.to - r.from > STONE.short + 0.5));
+  for (const r of runs) { const top = yield* evened(r, (s) => asked(s, r.side), true, rough ? 1.5 : EVEN), held = nets.filter((q) => q.side === r.side), under = (s) => Math.max(0, ...held.map((q) => 1 - Math.max(0, q.from - s, s - q.to) / EVEN));   // 1 under a net, 0 once clear of it
     walls.push({ ...r, top: (s) => Math.max(STONE.low, top(s) - under(s) * Math.max(0, top(s) - WALL.most)) }); }   // never lower than the lowest wall, also where a gap between two was closed
   return { nets, walls };
 }

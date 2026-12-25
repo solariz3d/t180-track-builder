@@ -14,8 +14,8 @@ import { whole } from './lay.js';
 export const FAR = { sign: { change: 120, gone: 600 }, board: { change: 120, gone: 600 }, marker: { change: 200, gone: 200 } };   // m from the eye
 export const SHINE = 0.22;
 export const BOARD = { wide: 0.46, tall: 0.61, up: 1.22 }, MARKER = { tall: 1.2, rail: 1.08, from: 0.55 }, SIGN = { up: 1.75, tall: 0.5, inner: 0.35 };   // m over the road's edge; inner: a plate's near side, out from the tar
-const SAYS = { 'the drive': 'Hub', 'round the fountain': 'Fountain', 'the round place': 'Hub', 'the town\'s main street': 'Town', 'up the river': 'Upper river', 'down the river': 'Lower river', 'the mountain road': 'Lookout', 'out of the tower gate': 'Solar tower', 'the tower way': 'Solar tower', 'to the dwellings': 'Cliff houses' };
-const NONE = [/^town, /, /^lookout, /, /^canyon, /, /^the hidden /, /^gooseneck, /, /second way in$/, /^(through|before) the /, /^behind /];
+const SAYS = { 'the drive': 'Hub', 'round the fountain': 'Fountain', 'the round place': 'Hub', 'the town\'s main street': 'Town', 'up the river': 'Upper river', 'down the river': 'Lower river', 'the mountain road': 'Lookout', 'out of the tower gate': 'Solar tower', 'the tower way': 'Solar tower', 'to the dwellings': 'Cliff houses', 'the spur road': 'Spur', 'the north-east road': 'Spur', 'the north descent': 'North rim' };
+const NONE = [/^town, /, /^lookout, /, /^over the river$/, /^the high round$/, /^canyon, /, /^the hidden /, /^gooseneck, /, /second way in$/, /^(through|before) the /, /^behind /];
 
 export function wordsOf(name) {
   if (NONE.some((q) => q.test(name))) return null; if (SAYS[name]) return SAYS[name];
@@ -23,7 +23,7 @@ export function wordsOf(name) {
 }
 
 // ---- the sheet: rows of plates, as many side by side as fit, and a row of small cells. Its size is fixed by the words, so the arrays and the picture agree without a canvas ----
-const ROW = 96, WIDE = 1024, HIGH = 2048, GAP = 6, WORDS = ['Hub', 'Fountain', 'Town', 'Upper river', 'Lower river', 'Lookout', 'Solar tower', 'Cliff houses', 'Rim road', 'Gate track', 'Nuclear plant', 'Solar farm', 'Narrow way', 'Dam', 'Motel', 'Drive-in', 'Fuel', 'West valley', 'Gooseneck', 'South loop', 'West climb', 'Road north', 'East climb', 'Race circuit'];
+const ROW = 96, WIDE = 1024, HIGH = 2048, GAP = 6, WORDS = ['Hub', 'Fountain', 'Town', 'Upper river', 'Lower river', 'Lookout', 'Solar tower', 'Cliff houses', 'Rim road', 'Gate track', 'Nuclear plant', 'Solar farm', 'Narrow way', 'Dam', 'Motel', 'Drive-in', 'Fuel', 'West valley', 'Gooseneck', 'South loop', 'West climb', 'Road north', 'East climb', 'Race circuit', 'Drift track', 'Spur', 'North rim'].sort((a, b) => b.length - a.length);   // the longest first: as listed they need a row more than the sheet has
 const SMALL = { left: [0, ROW], right: [ROW + GAP, ROW], steel: [2 * (ROW + GAP), 24], marker: [3 * (ROW + GAP), 24], board: [4 * (ROW + GAP), 144] };   // x, width; all from the top of the first two rows
 const PLATE = '#2c5c55', CREAM = '#efe6cf', YELLOW = '#e2a21c', INK = '#17150f';
 export function sheet() {
