@@ -48,7 +48,7 @@ const weightOf = (pull) => clamp(Math.log(14 * pull * pull / 0.01) / Math.log(70
 export function planOf({ idle, fires = null, spool = false, says = null }) {
   const s = says || {}, from = {}, set = (name, ...tries) => { const [v, whence] = tries.find(([x]) => x !== null && x !== undefined); from[name] = whence; return v; };
   const kind = set('kind', [s.kind, s.by], [idle < SLOW ? 'radial' : null, 'sample'], ['piston', 'guess']), jets = set('jets', [s.jets, 'file'], [spool ? 1 : 0, 'sample']);
-  const weight = set('weight', [s.pull ? weightOf(s.pull) : null, 'words'], [idle < SLOW ? 1 : null, 'sample'], [WEIGHT[kind], 'guess']), base = { kind, weight, from, prime: jets && spool ? 0.45 : 0, spin: SPIN };
+  const weight = set('weight', [s.pull ? weightOf(s.pull) : null, 'words'], [idle < SLOW ? 1 : null, 'sample'], [WEIGHT[kind], 'guess']), base = { kind, weight, from, jets, prime: jets && spool ? 0.45 : 0, spin: SPIN };
   if (kind === 'turbine') {
     const size = set('size', [s.power ? clamp((s.power / 2000) ** 0.35, 0.7, 1.8) : null, 'words'], [1.2, 'guess']);
     return { ...base, prime: 0, jets: Math.max(1, jets), wind: 1.5 * size, apart: 0.7 * size, climb: 1.9 * size, spin: { light: SPIN.rest * 0.42, rise: 0.75 * size, rest: SPIN.rest, lift: 10 }, flare: 0, hold: 0, pop: 0.2 };
