@@ -7,7 +7,7 @@
 //             that one's tar, at the edge it leaves by, until its own tar is clear of it: a plan's heights begin CLEAR metres after that. turn: the radius of the round at its last point
 //   ranksOf(PLANS, own?), mouthsOf(PLANS)     their rows for roadside/ring/ranks.js and hub/roads_joins.js: a mouth where an end stands on another road
 import { fallAt } from './roadline.js';
-const CLEAR = 22;
+const CLEAR = 22, BESIDE = 3.5;   // m along; and between the two tars, for the bank of the one is not to begin under the other's edge
 const BANK = { kind: 'paved', shoulder: 0.7, gravel: 1.2, dark: true, grid: 5 }, ROUND = ', the round';
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), mix = (a, b, t) => a + (b - a) * t;
 // the nearest place on a road, its height there (null where it takes the ground's), how far off its middle the point asked about lies, and how much higher or lower the tar is at that side, no further out than its edge
@@ -19,7 +19,7 @@ export function floorRoads(PLANS, { layRoad, ROADS }) {
     const y = heights.map((h) => [...h]), last = corners.length - 1, line = corners.map((c, i) => { if (typeof c[0] !== 'string') return c; const host = all.find((r) => r.name === c[0]); if (!host) throw new Error(`floor roads: ${name} ends on ${c[0]}, which is not laid yet`);
       const q = on(host, [c[1], c[2]]); if (q.y !== null) y[i ? y.length - 1 : 0][1] = q.y; return q.at; });
     if (typeof corners[0][0] === 'string') { const host = all.find((r) => r.name === corners[0][0]);
-      if (host.y) { const { p, s } = layRoad({ corners: line, heights: [[0, 0], ['end', 0]] }), k = p.findIndex((q) => on(host, q).d >= host.w / 2 + 4), off = on(host, p[k]), first = on(host, p[Math.min(k, 2)]); y.splice(0, y.findIndex((h) => h[0] === 'end' || h[0] > s[k] + CLEAR), [0, y[0][1] + first.fall], [s[k], off.y + off.fall, Math.min(24, s[k])]); } }
+      if (host.y) { const { p, s } = layRoad({ corners: line, heights: [[0, 0], ['end', 0]] }), k = p.findIndex((q) => on(host, q).d >= (host.w + w) / 2 + BESIDE), off = on(host, p[k]), first = on(host, p[Math.min(k, 2)]); y.splice(0, y.findIndex((h) => h[0] === 'end' || h[0] > s[k] + CLEAR), [0, y[0][1] + first.fall], [s[k], off.y + off.fall, Math.min(24, s[k])]); } }
     const row = { name, w, ...BANK, ...layRoad({ corners: line, heights: y }) }; rows.push(row); all.push(row);
     if (turn) { const [a, b] = [line[last - 1], line[last]], l = dist(a, b), c = [b[0] + (b[0] - a[0]) / l * turn, b[1] + (b[1] - a[1]) / l * turn], n = Math.ceil(2 * Math.PI * turn / 2.5);   // it begins at the road's last point, and stands beyond it
       rows.push({ name: name + ROUND, kind: 'dirt', w: 6, dark: true, closed: true, p: Array.from({ length: n + 1 }, (_, i) => { const t = (i % n) / n * 2 * Math.PI, [u, v] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; return [c[0] - turn * (u * Math.cos(t) - v * Math.sin(t)), c[1] - turn * (v * Math.cos(t) + u * Math.sin(t))]; }) }); }
