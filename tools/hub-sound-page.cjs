@@ -9,7 +9,7 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const HOME = path.join(__dirname, '../app/home/world');
 
 // ---- the hub's files as one script: each in a room of its own, its exports handed to those that ask ----
-const FILES = ['hub/roof_plan.js', 'hub/sizes.js', 'hub/speakers_plan.js', 'sound/bank.js', 'sound/recipe.js', 'sound/places.js', 'sound/engine.js', 'sound/sources.js', 'sound/speakers.js'];
+const FILES = ['hub/roof_plan.js', 'hub/sizes.js', 'hub/speakers_plan.js', 'sound/bank.js', 'sound/recipe.js', 'sound/places.js', 'themes/turbine.js', 'sound/start.js', 'sound/engine.js', 'sound/sources.js', 'sound/speakers.js'];
 function pack() {
   const out = ['const M = {};'];
   for (const f of FILES) { const names = []; let s = fs.readFileSync(path.join(HOME, f), 'utf8').replace(/\r\n/g, '\n');
