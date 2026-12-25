@@ -50,7 +50,7 @@ export function planOf({ idle, beats, spool }, seed) {
 
 // a loop cut to n frames, its end laid over what came after it, so it meets itself with no seam
 export function joined(x, n, over) {
-  if (x.length <= n + over) return x; const out = x.slice(0, n);
+  if (x.length < n + over) return x; const out = x.slice(0, n);
   for (let i = 0; i < over; i++) { const t = (i + 0.5) / over * Math.PI / 2; out[i] = x[i] * Math.sin(t) + x[n + i] * Math.cos(t); } return out;
 }
 const mono = (chans) => { if (chans.length === 1) return chans[0]; const out = new Float32Array(chans[0].length); for (const c of chans) for (let i = 0; i < out.length; i++) out[i] += c[i] / chans.length; return out; };
