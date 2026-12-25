@@ -316,7 +316,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   // unless it is he who moves the eye, and not the idle cameras: on a drive as the places came in that gave two to four times the late frames, and no place sooner
   const FEW = Math.max(1, Math.min(4, Math.floor(((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4) / 4))); let shaders = null;
   const MANY = Math.max(FEW, Math.min(16, Math.floor(((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4) / 2)));   // flat out: half the PC's processors, and no more than three asks for
-  const idling = () => { const W = host(); return !!(W && W.idle && W.idle.state().state === 'run'); }, atOnce = () => (rushing() ? MANY : frame.spell() === Infinity ? FEW : Math.max(1, FEW - 1));
+  const idling = () => { const W = host(); return !!(W && ((W.idle && W.idle.state().state === 'run') || (W.looking && W.looking()))); }, atOnce = () => (rushing() ? MANY : frame.spell() === Infinity ? FEW : Math.max(1, FEW - 1));
   // SHADERS TOGETHER. One compile runs at a time (three keeps its state in one field), and each waits for its slowest shader. Flat out, what is asked for while one runs goes into the next as one
   // compile, SIDE things of it, so the slow ones of many places are built side by side. If such a one fails, each is tried alone, so only the place at fault is left out
   const SIDE = 6;   // things in one compile: all of them are shown only when the slowest is done, so with many more he would see nothing for half a minute and then everything
