@@ -53,10 +53,22 @@ test('every file node loads for the desert\'s sums is one the key reads', async 
   const loaded = JSON.parse(execFileSync(process.execPath, ['-e', say], { encoding: 'utf8', maxBuffer: 1e8 })).filter((u) => u.startsWith('file:') && u.endsWith('.js')).map((u) => path.resolve(url.fileURLToPath(u)).toLowerCase());
   assert.ok(loaded.length > 50, `${loaded.length} files`); assert.deepEqual(loaded.filter((f) => !asked.has(f)), []);
 });
+test('one byte changed in any source of the real desert is another desert', async () => {
+  const files = new Map(), from = url.pathToFileURL(path.join(W, 'outside/made_worker.js')).href, read = async (u) => { if (!files.has(u)) { const p = url.fileURLToPath(u); files.set(u, fs.existsSync(p) ? new Uint8Array(fs.readFileSync(p)) : null); } return files.get(u); };
+  const key = await keyOf({ code: [from], get: read }), all = [...files.keys()].filter((u) => files.get(u)); assert.ok(all.length > 50, `${all.length} files`); assert.ok(all.some((u) => u.endsWith('/landdraw.js')));
+  for (const f of all) assert.notEqual(await keyOf({ code: [from], get: async (u) => { const b = await read(u); return u === f ? Uint8Array.from([...b, 32]) : b; } }), key, f);
+  // code a worker is given by its address is no import, and the key would not see it: the one worker the sums start is their own file
+  for (const u of all) for (const [, what] of new TextDecoder().decode(files.get(u)).matchAll(/new Worker\(\s*([^,)]+)/g)) assert.equal(what.trim(), 'import.meta.url', u);
+});
 test('an import is found however it is written', () => assert.deepEqual(importsOf("import a from './a.js';import'./b.js';export*from\"../c.js\";\nimport {\n  d,\n} from './d.js'; await import( './e.js' ); import three from 'three';"), ['./a.js', './b.js', '../c.js', './d.js', './e.js']));
 
 // ---- the desert itself ----
 let desert = null; const made = () => { if (!desert) { const Made = require('../home/world/outside/made.js'), land = require('./landfile.js').openedLand(require('../home/world/outside/ground.js').mouthsHere()); desert = { land, Made, ...Made.firstOf({ land, seed: 51, keep: 90 }) }; } return desert; };
+test('worked out in two halves that know nothing of each other it is the same, byte for byte', () => {
+  const { kept, Made } = made(), { openedLand } = require('./landfile.js'), mouths = () => require('../home/world/outside/ground.js').mouthsHere(), { firstFrom } = require('../home/world/outside/halves.js'), through = (v) => unpack(pack(v)).value;
+  const wild = Made.wildOf({ land: openedLand(mouths()), seed: 51, keep: 90 }), { paved } = Made.tarOf({ land: openedLand(mouths()) }), both = firstFrom(through(wild), through({ paved }));
+  assert.ok(Buffer.from(pack(both)).equals(Buffer.from(pack(kept))));
+});
 test('the desert comes back from the disk as it was worked out', () => { const { kept } = made(), back = unpack(pack(kept)).value; assert.deepStrictEqual(Object.keys(back), ['river', 'list', 'tiles', 'roads']); for (const k in kept) assert.deepStrictEqual(back[k], kept[k], k); });
 test('worked out twice it is the same, byte for byte', () => { const { kept, land, Made } = made(); assert.ok(Buffer.from(pack(Made.firstOf({ land, seed: 51, keep: 90 }).kept)).equals(Buffer.from(pack(kept)))); });
 test('the roads stand up again with every row and point they had', () => {

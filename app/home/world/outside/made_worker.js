@@ -4,24 +4,34 @@
 //                                                                               -> { sides: { halos, dress, casts }, more, from }     when it has them; more: how many parts of the bags follow
 //   { next: true }                          -> { bags }, the next part: all of it at once, over 300 MB in tens of thousands of arrays, held the page up for half a second
 //   anything that fails                     -> { fault: message }, and the page does its own sums
+//   { half: { seed, keep }, buf }          -> { bytes }: made.js wildOf packed. Asked by this worker of a second one of itself: the first part is worked out by two, a half each (made here too if that one fails).
+//                                             It is this same file, so all it reads is in the key already
 // By the time `sides` is told, all there is to keep is on the disk: the page may end this at any time after
 import { pack, unpack } from '../kept/pack.js';
 import { openStore } from '../kept/store.js';
 import { keyOf } from '../kept/key.js';
 import { openLand } from './landfile.js';
+import { firstFrom } from './halves.js';
 const PART = 4e6;   // bytes of the bags in one part, and one bag at the least
 const FIRST = 'desert-first', SIDES = 'desert-sides';
 const tell = (what, bytes) => { const { value, buffers } = unpack(bytes); self.postMessage({ ...what, ...value }, buffers); };
+// the first part, out of its two halves: [{ land, paved }, wildOf's], each as it is kept
+const tellFirst = (from, halves) => { const [a, b] = halves.map(unpack), { land, paved } = a.value; self.postMessage({ first: { land, ...firstFrom(b.value, { paved }) }, from }, [...a.buffers, ...b.buffers]); };
+const landOf = async (buf) => { const [{ parseLand }, { mouthsHere }] = await Promise.all([import('./land.js'), import('./ground.js')]); return parseLand(buf, mouthsHere()); };
+const wildHere = async (land, ask) => pack((await import('./made.js')).wildOf({ land, ...ask }));
+const wildBeside = (buf, ask) => new Promise((yes, no) => { const w = new Worker(import.meta.url, { type: 'module' }), end = (f, v) => { w.terminate(); f(v); };
+  w.onmessage = ({ data }) => (data.fault ? end(no, new Error(data.fault)) : end(yes, data.bytes)); w.onerror = (e) => end(no, new Error(e.message || 'it did not start')); const own = buf.slice(0); w.postMessage({ half: ask, buf: own }, [own]); });
 const read = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${String(url).split('/').pop()} answered ${r.status}`); return new Uint8Array(await r.arrayBuffer()); };
 let parts = null, next = 0;   // parts(i): the i-th part's bytes
 
 async function open({ ask, land: files }) {
   const pressed = await Promise.all(files.map(read)), store = openStore(), key = await keyOf({ code: [import.meta.url], data: pressed.map((b, i) => [`land ${i}`, b]), more: ask });
   // the sums' own code is only read in where it is needed: a second opening does without
-  let made = null, land = null, beds = null; const sums = async (buf) => { made = made || await import('./made.js'); if (!land) { const { parseLand } = await import('./land.js'); land = parseLand(buf || await openLand(pressed), (await import('./ground.js')).mouthsHere()); } };
-  const keptFirst = await store.read(FIRST, key, false), bytes = keptFirst && await keptFirst.part(0).catch((e) => { console.warn(`the desert is worked out again: ${e && e.message || e}`); return null; });
-  if (bytes) tell({ from: 'kept' }, bytes);
-  else { const buf = await openLand(pressed); await sums(buf); const got = made.firstOf({ land, ...ask }), out = pack({ first: { land: new Uint8Array(buf), ...got.kept } }); beds = got.beds; tell({ from: 'made' }, out); await keep(store, FIRST, key, [out]); }
+  let made = null, land = null, beds = null; const sums = async (buf) => { made = made || await import('./made.js'); if (!land) land = await landOf(buf || await openLand(pressed)); };
+  const keptFirst = await store.read(FIRST, key, false), halves = keptFirst && await Promise.all([0, 1].map((i) => keptFirst.part(i))).catch((e) => { console.warn(`the desert is worked out again: ${e && e.message || e}`); return null; });
+  if (halves) tellFirst('kept', halves);
+  else { const buf = await openLand(pressed), beside = wildBeside(buf, ask).catch((e) => { console.warn(`the desert is worked out by one thread, not two: ${e && e.message || e}`); return null; });
+    await sums(buf); const got = made.tarOf({ land }), mine = pack({ land: new Uint8Array(buf), paved: got.paved }); beds = got.beds; const both = [mine, await beside || await wildHere(land, ask)]; tellFirst('made', both); await keep(store, FIRST, key, both); }
 
   const keptSides = await store.read(SIDES, key);
   if (keptSides) { parts = (i) => keptSides.part(i + 1); tell({ from: 'kept', more: keptSides.count - 1 }, await keptSides.part(0)); return; }
@@ -31,4 +41,4 @@ async function open({ ask, land: files }) {
 }
 async function keep(store, name, key, all) { const to = await store.write(name, key); if (!to) return; for (const b of all) if (!await to.add(b)) return; await to.done(); }
 
-self.onmessage = async ({ data }) => { try { if (data.next) tell({}, await parts(next++)); else await open(data); } catch (e) { self.postMessage({ fault: (e && e.message) || String(e) }); } };
+self.onmessage = async ({ data }) => { try { if (data.half) { const bytes = await wildHere(await landOf(data.buf), data.half); self.postMessage({ bytes }, [bytes.buffer]); } else if (data.next) tell({}, await parts(next++)); else await open(data); } catch (e) { self.postMessage({ fault: (e && e.message) || String(e) }); } };
