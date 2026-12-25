@@ -6,6 +6,7 @@
 //   makeSkin({ pics })        -> skin(P, Ng, cover, level) -> { alb, N, ao, dCam }     nodes
 //     cover   vec2: how pale (a dry lake; the line old water left on rock), how moist
 //     level   ground that is flat everywhere: the rock is left out of the shader
+//     eye     where it is seen from, if that is not the camera: the land drawn small is looked at as if from as much farther off (landdraw.js small)
 //   drawnNormal(Ng, own)           the land's own normal, corrected where the triangle that is drawn is far steeper than the points at its corners say (node)
 //   rockMean                  the rock's own mean colour, linear, for what must match it
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
@@ -48,9 +49,9 @@ export function makeSkin({ pics }) {
   const col = (s, g) => texture(s.c, g.u).grad(g.x, g.y).rgb.div(vec3(...s.mean)), slo = (s, g) => { const n = texture(s.n, g.u).grad(g.x, g.y); return vec2(n.a, n.g).mul(2).sub(1); }, nzg = (g) => texture(pics.noise, g.u).grad(g.x, g.y);
   const ease = (c, k) => mix(vec3(1), c, k);   // a picture's contrast, turned down
 
-  return (P0, Ng0, cover0, level = false) => {
+  return (P0, Ng0, cover0, level = false, eye = cameraPosition) => {
     // what more than one branch asks for is held in a variable out here: a value first worked out inside a branch is not there for the next one
-    const P = vec3(P0).toVar(), Ng = vec3(Ng0).toVar(), cover = vec2(cover0).toVar(), dCam = length(P.sub(cameraPosition)).toVar(), q = P.xz.toVar(), qx = dFdx(q).toVar(), qy = dFdy(q).toVar(), near = smoothstep(75, 18, dCam).toVar();
+    const P = vec3(P0).toVar(), Ng = vec3(Ng0).toVar(), cover = vec2(cover0).toVar(), dCam = length(P.sub(eye)).toVar(), q = P.xz.toVar(), qx = dFdx(q).toVar(), qy = dFdy(q).toVar(), near = smoothstep(75, 18, dCam).toVar();
     // a place laid by a straight rule from the ground's x and z: lin does to a vec2 what it does to q, so it does the same to q's slopes
     const on = (lin, off) => ({ u: off === undefined ? lin(q) : lin(q).add(off), x: lin(qx), y: lin(qy) });
     // ---- the sand. Its broad drift of colour is the same sum the kit's sand aprons use, so the two meet without a line ----

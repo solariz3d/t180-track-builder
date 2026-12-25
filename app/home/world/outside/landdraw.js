@@ -118,7 +118,15 @@ export function drawTiles({ land, mat, mouthMat, mouths }) {
     if (next === 0) { if (begun.equals(eye)) return; begun.copy(eye); }
     next = choose(eye, next, Math.min(list.length, next + SOME), 1); if (next === list.length) next = 0; };
   choose(begun, 0, list.length);
-  return { group, look, dispose: () => geos.forEach((g) => g.dispose()), tris: () => list.reduce((s, l) => s + idx[l.at].count / 3, 0) };
+  // THE SAME LAND ONCE MORE, SMALL (areas/well/): meshes of its own that borrow these tiles' points, so there is nothing to keep in step and next to nothing more on the card. The caller scales the
+  // group; look() is told where the eye would stand in the large land, and by the same rule each tile is as fine as it would be from there. reach: only tiles that come so near the middle
+  const small = (material, reach) => { const all = new THREE.Group(), own = list.filter(({ t }) => Math.hypot(Math.max(t.x0, 0, -t.x0 - t.size), Math.max(t.z0, 0, -t.z0 - t.size)) < reach).map((l) => ({ l, at: -1, made: NEAR_K.map(() => null) })); all.name = 'desert-land-small';
+    return { group: all, tris: () => own.reduce((s, o) => s + (o.at < 0 ? 0 : idx[o.at].count / 3), 0), look: (eye) => { let most = 2; for (const o of own) { const { l } = o, { t } = l, dx = Math.max(t.x0 - eye.x, 0, eye.x - t.x0 - t.size), dz = Math.max(t.z0 - eye.z, 0, eye.z - t.z0 - t.size), d = Math.hypot(dx, dz, Math.max(0, eye.y - t.hi)) * (5 / t.step);
+      let n = NEAR_K.findIndex(([, far]) => d < far); if (n > o.at && o.at >= 0 && d < NEAR_K[o.at][1] * 1.08) n = o.at; if (n === o.at) continue;
+      if (l.bare && n !== l.last) { if (o.at >= 0 && most <= 0) continue; bring(l); most--; }
+      if (!o.made[n]) { const from = l.meshes[n], q = o.made[n] = new THREE.Mesh(from.geometry, material); q.position.copy(from.position); q.renderOrder = LAND_ORDER; q.raycast = () => {}; q.name = `small-${from.name}`; all.add(q); q.updateMatrixWorld(true); }
+      if (o.at >= 0) o.made[o.at].visible = false; o.made[n].visible = true; o.at = n; } } }; };
+  return { group, look, small, dispose: () => geos.forEach((g) => g.dispose()), tris: () => list.reduce((s, l) => s + idx[l.at].count / 3, 0) };
 }
 
 // ---- the roads: a strip laid on the ground cut for it, a little over the land the farther it is, so the two never flicker. aRoad: metres from the middle, metres
