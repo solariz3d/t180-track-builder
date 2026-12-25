@@ -48,6 +48,7 @@ import { openPictures, makeSkin, drawnNormal } from './landskin.js';
 import { PLANT, plantAt } from './plant.js';
 import { wildPlants, openStones } from '../hub/garden_wild.js';
 import { openStars } from './stars_draw.js';
+import { smallSheet, smallTiles, smallEdge } from './landsmall.js';
 import { openBeyond, clearAir, cloudShade, groundOutside } from './beyond.js';
 export { TODS, skyAt };
 const { Fn, float, vec2, vec3, uniform, positionWorld, positionWorldDirection, cameraPosition, normalize, normalWorld, normalLocal, normalGeometry, positionGeometry, dot, abs, floor, length,
@@ -143,6 +144,13 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const cover = attribute('aCover', 'vec4').xy, landColour = () => { const P = positionWorld, Ng = drawnNormal(normalize(attribute('aNor', 'vec4').xyz), attribute('aNor', 'vec4').w), k = landAlb(P, Ng, cover); return fog(lit(pastWall(k.alb.mul(k.ao), P, Ng), raked(k.N, Ng), P), P); };
   const landMat = basic(); landMat.colorNode = Fn(() => landColour())();
   const mouthMat = basic(); mouthMat.colorNode = Fn(() => { const P = positionWorld; for (const m of mouths) TSL.Discard(m.hole(P)); return landColour(); })();
+  // THE LAND ONCE MORE, SMALL, for the place that keeps it (areas/well/): at (x, y, z) in the world, k of its size, cut off at `reach` metres of the large one from the middle and open inside `open`. Its colours are
+  // worked out where the large one lies and as from as much farther off; its rocks' shadows are the large ones', for it is the same sun over the same shape; and over both lies the light of the place it is in
+  const small = ({ at, k, reach, open = 0, space, geometry }) => { const mid = vec3(...at), far = (P) => P.sub(mid).div(k), eye = far(cameraPosition), m = basic();
+    m.colorNode = Fn(() => { const P = positionWorld, B = TSL.positionLocal.add(far(TSL.modelWorldMatrix.mul(TSL.vec4(0, 0, 0, 1)).xyz)).toVar(), r = length(B.xz); TSL.Discard(r.greaterThan(reach).or(r.lessThan(open)));
+      const Ng = drawnNormal(normalize(attribute('aNor', 'vec4').xyz), attribute('aNor', 'vec4').w), q = landAlb(B, Ng, cover, false, eye); return fog(lit(q.alb.mul(q.ao), raked(q.N, Ng), P, shadeOf(P).mul(shade.of(B))), P); })();
+    const from = new THREE.Vector3(...at), e = new THREE.Vector3(), geo = smallSheet({ land, mat: m, reach, space, geometry }), edge = smallEdge({ land, mat: m, reach }); geos.push(geo.geometry, edge.geometry);
+    return { sheet: geo, edge, tiles: () => smallTiles({ land, mat: m, reach, breathe: frame }), eyeOf: (camera) => e.setFromMatrixPosition(camera.matrixWorld).sub(from).divideScalar(k), eye, large: far, shadeOf: (P, B) => shadeOf(P).mul(shade.of(B)), roads: () => { const all = [], paved = new Set(allRoads.filter((r) => r.kind === 'paved').map((r) => r.name)); roads.traverse((o) => { if (o.isMesh && o.userData.road && !/mouth/.test(o.name) && o.geometry.attributes.aRoad) all.push({ mesh: o, paved: paved.has(o.userData.road) }); }); return all; } }; };
   const drawn = drawTiles({ land, mat: landMat, mouthMat, mouths }), geos = [], ground = drawn.group; group.add(ground);
   // past the tiles the desert runs on to the mountains (beyond.js); seen from the rim only, so its shader is built with the areas' (startAreas)
   const beyond = openBeyond({ land, basic, skin: landAlb, pics, clouds, ground: pastWall, light: { U, lit, haze, hor: horOf, shadeOf, raked, nK } });
@@ -347,7 +355,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     const farther = farLand(); if (!rushing()) await farther;
     if (gone) { if (kit) kit.dispose(); return; }
     const ctx = { THREE, TSL, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },
-      light: { lit, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, together: rushing, ahead: () => rushing() || frame.spell() === Infinity || idling(), alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast, hubEdge };
+      light: { lit, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, together: rushing, ahead: () => rushing() || frame.spell() === Infinity || idling(), alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast, small, hubEdge };
     loader = loadAreas({ ctx, parent: group, compile, kit, onArea: (rec) => clearUnder(rec) }); await loader.done; if (gone) return;
     stops = loadAreas({ ctx, parent: group, compile, kit, plan: STOPS, order: STOP_ORDER, modules: STOP_MODULES, onArea: (rec) => clearUnder(rec) }); await stops.done; await along; await farther; };   // the filling stations and the motel along the rim road, after the areas
   // what an area built on is cleared of bushes and stones: CLEAR_MS of looking in a frame, and only at those within the area's own reach. A tile that lost any is

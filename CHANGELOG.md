@@ -15,6 +15,11 @@ All notable changes to this project are recorded here. The format follows
   lamp still on. Old concrete that water has run down is a new surface of the props kit (`cast`). `app/home/world/areas/ears/`.
 - **A place to listen, on the shelf road.** The climb to the east rim had nowhere that asks anyone to stop. On a small deck behind the rail of its upper hairpin stand two old chairs that are no pair, a crate
   with a tape recorder on it, and a microphone held out at the canyon. It makes no sound; by night one small red light burns. `app/home/world/areas/listening/`.
+- **The Well.** The desert is too large to be seen at once from anywhere. In the hollow under the south face there is now a round pit, and on its floor lies the whole desert at a hundredth of its size, made each time from
+  the land, the roads and the places as they are, so it cannot go out of date. A car drives round it; on foot one goes down steps, under it, and comes up in the middle. `app/home/world/areas/well/`, `outside/landsmall.js`.
+- **A pendulum in the desert.** The floor inside the south loop stood empty. A tripod of steel ninety metres tall now stands there over a bowl of sand, and a brass bob on an 86 m line swings in it,
+  eighteen seconds there and back. Its line turns as the ground turns under it, by the world's clock, and it draws the hours in the sand: from one stake on the bowl's edge to the next is an hour. By
+  night the bob carries a lantern. The tripod throws no shadow, for the sand is what one comes to see. Seen from the south face and from the road round the tower. `app/home/world/areas/pendulum/`.
 - **The hub's high roads meet at one corner, and a road goes on along the east rim.** The heights were three loose ends. The north rim and a new way up from the east climb now reach the top of the same
   mesa; from there eleven kilometres of road follow the edge of the land, down to a bench over the solar farm and up to the road over the river. Rock beside a road is no taller than its hill, and a
   road that goes on past a place to stop keeps its rail. `app/home/world/outside/corner_line.js`, `eastedge_line.js`, `app/home/world/roadside/`.
