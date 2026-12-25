@@ -70,7 +70,7 @@ async function openWorld({ root, canvas, preview, doc, gone }) {
     if (gone() || !up) { view.dispose(); below.remove(); return; }
     if (!view.whole) { preview.setWorld(view); return; }
     preview.setWorld(view, COMING);
-    let note = null; try { await view.whole; } catch (e) { console.error(e); note = `part of the desert is missing: ${e && e.message || e}`; }
+    let note = null; try { await view.whole; } catch (e) { if (gone()) return; console.error(e); note = `part of the desert is missing: ${e && e.message || e}`; }
     if (!gone() && up) preview.setWorld(view, note);
   } catch (e) { console.error(e); if (gone()) below.remove(); else drop(e && e.message || e); }
 }
