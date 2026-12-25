@@ -1,25 +1,32 @@
 // app/home/world/farcars.js: THE CARS FROM FAR OFF. A car in the hub is some fifteen meshes, and all of them were drawn from hundreds of metres away, where it is a few
 // points long. Here each car has a light copy, one mesh of one draw, and wears it while it is shorter on the screen than FAR.PX.
 //
+// IN THE TURNTABLES' MIRROR it wears it sooner. The mirror draws every car a second time, at half the frame's points and blurred over again, so a car there may be
+// longer by as much before a copy could be told from it (FAR.MIRROR); and a turntable seen so flat that its top is a line a few points tall (FAR.TOP) shows no car's
+// shape at all. In the picture itself the car stays whole meanwhile.
+//
 // A copy is made from the car as it stands in its slot, after the hub is whole and one car at a time: its pictures are drawn small on the card and read back (the page's
 // own bytes of them are let go once the card has them, letgo.js), and a worker gathers the shape (farcars_cut.js). Nothing of a car is written anywhere. Until its copy
 // is ready, or if it cannot be made, a car is drawn whole, as before. A car that changes its version or its skin is drawn whole again at once, and copied anew.
 //
-//   const far = createFarCars({ renderer, slots, camera, meshReach, lit, compile, mirror, layer, note })
+//   const far = createFarCars({ renderer, slots, camera, meshReach, lit, compile, mirror, layer, tall, note })
 //     meshReach, lit    the world's light on a car's mesh, and the slot that has it (world.js). compile(object) -> Promise, for the scene's pass
 //     mirror, layer     the turntables' mirror, if there is one ({ make }), and its layer: a copy is in it too
+//     tall(eye, x, z, px)   how tall on the screen the top of the turntable at (x, z) stands, seen from eye ([x, y, z]); px: what one unit of slope fills
 //   far.warm()     the small pictures' own shader, built while the hub loads      far.start()   from here on copies are made
 //   far.frame(by)  once a frame, the camera in its place: which cars wear their copies, as seen from `by` (the camera, or an idle shot's still eye)        far.on(yes)   false: every car whole (the measuring surface)
-//   far.state()    { on, made, shown, failed, cars: [{ i, shown, tris, was, cell, ms, bytes }] }
+//   far.state()    { on, made, shown, mirrored, failed, cars: [{ i, shown, mirrored: worn in the mirror alone, tris, was, cell, ms, bytes }] }
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
 import { attribute, texture, screenUV, vec4, sqrt } from '../../vendor/three/build/three.tsl.js';
 
-export const FAR = { PX: 40, BACK: 1.15, PICTURE: 128, SLICE: 1 };   // PX: a car's length on the screen under which it wears its copy, and BACK times that at which it is whole again, so standing at the distance changes nothing; PICTURE: points a side of a picture read back; SLICE: ms of a frame the copying may take
+export const FAR = { PX: 40, MIRROR: 225, TOP: 12, BACK: 1.15, PICTURE: 128, SLICE: 1 };   // PX: a car's length on the screen under which it wears its copy, and BACK times that at which it is whole again, so standing at the distance changes nothing; PICTURE: points a side of a picture read back; SLICE: ms of a frame the copying may take
 
 /** which form a car wears: far on the screen under PX, and once far, until it is over PX x BACK */
-export const isFar = (px, was) => px < (was ? FAR.PX * FAR.BACK : FAR.PX);
+export const isFar = (px, was, under = FAR.PX) => px < (was ? under * FAR.BACK : under);
+/** whether a car drawn whole in the picture may wear its copy in the mirror. px: its length on the screen; top: how tall its turntable's top stands there */
+export const isFlat = (px, top, was) => isFar(px, was, FAR.MIRROR) || isFar(top, was, FAR.TOP);
 
-export function createFarCars({ renderer, slots, camera, meshReach, lit, compile, mirror = null, layer = 0, note = () => {} }) {
+export function createFarCars({ renderer, slots, camera, meshReach, lit, compile, mirror = null, layer = 0, tall = () => Infinity, note = () => {} }) {
   if (!renderer.backend || !renderer.backend.isWebGPUBackend) return null;   // read back row by row as WebGPU stores it
   const copies = new Map(), failed = new Map(), buffer = new THREE.Vector2(); let started = false, on = true, busy = false, gone = false, worker = null, asks = 0; const waits = new Map();
   const same = (c, sl) => c.placed === sl.placed && c.skin === sl.skin;
@@ -68,7 +75,7 @@ export function createFarCars({ renderer, slots, camera, meshReach, lit, compile
     if (mirrored) mesh.layers.enable(layer);
     meshReach(mesh, sl.i === lit()); mesh.visible = false; sl.turn.add(mesh); sl.far = mesh;
     const bytes = [s.position, s.normal, s.color, s.surface, s.index].reduce((n, x) => n + x.byteLength, 0);
-    copies.set(sl, { placed, skin, mesh, shown: false, tris: s.index.length / 3, was: s.was, cell: s.cell, ms: Math.round(performance.now() - t0), bytes }); note(sl.i);
+    copies.set(sl, { placed, skin, mesh, inMirror: mirrored, shown: false, flat: false, tris: s.index.length / 3, was: s.was, cell: s.cell, ms: Math.round(performance.now() - t0), bytes }); note(sl.i);
   };
   const next = () => {
     if (!started || busy || gone) return;
@@ -82,15 +89,17 @@ export function createFarCars({ renderer, slots, camera, meshReach, lit, compile
     start() { started = true; },
     frame(by = camera) {
       const px = renderer.getDrawingBufferSize(buffer).y / 2 * Math.abs(by.projectionMatrix.elements[5]);
+      const eye = by.position.toArray();
       for (const [sl, c] of copies) {
         if (!same(c, sl)) { drop(sl); continue; }
-        const far = on && isFar(sl.size.len * px / Math.max(0.1, by.position.distanceTo(sl.sg.position)), c.shown);
-        if (far !== c.shown) { c.shown = far; c.mesh.visible = far; c.placed.visible = !far; }
+        const at = sl.sg.position, long = sl.size.len * px / Math.max(0.1, by.position.distanceTo(at)), far = on && isFar(long, c.shown), flat = on && !far && c.inMirror && isFlat(long, tall(eye, at.x, at.z, px), c.flat);
+        if (far !== c.shown || flat !== c.flat) { c.shown = far; c.flat = flat; c.mesh.visible = far || flat; c.placed.visible = !far; if (flat) c.mesh.layers.set(layer); else { c.mesh.layers.set(0); if (c.inMirror) c.mesh.layers.enable(layer); } }
+        if (flat) for (const m of c.placed.children) m.layers.disable(layer);   // each frame: the mirror puts them in again at its own tick, which is before this one (themes/og.js visit)
       }
       next();
     },
     on(yes) { if (yes !== undefined) on = !!yes; return on; },
-    state: () => ({ on, made: copies.size, shown: [...copies.values()].filter((c) => c.shown).length, failed: failed.size, cars: [...copies].map(([sl, c]) => ({ i: sl.i, shown: c.shown, tris: c.tris, was: c.was, cell: +c.cell.toFixed(3), ms: c.ms, bytes: c.bytes })) }),
+    state: () => ({ on, made: copies.size, shown: [...copies.values()].filter((c) => c.shown).length, mirrored: [...copies.values()].filter((c) => c.flat).length, failed: failed.size, cars: [...copies].map(([sl, c]) => ({ i: sl.i, shown: c.shown, mirrored: c.flat, tris: c.tris, was: c.was, cell: +c.cell.toFixed(3), ms: c.ms, bytes: c.bytes })) }),
     dispose() { gone = true; for (const sl of [...copies.keys()]) drop(sl); if (worker) worker.terminate(); target.dispose(); blank.dispose(); quadMat.dispose(); mat.dispose(); },
   };
 }

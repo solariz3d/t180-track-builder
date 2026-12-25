@@ -7,6 +7,8 @@
 //     light     { U, lit(albedo, normal, P), fog(colour, P), shadeOf(P), skin(P, normal, cover) }, the desert's own            basic()  a node material without an environment
 //     group     takes every mesh; tiles takes the far tiles ({ im, idx }), which the desert culls and clears under what is built; geos and owned take what to dispose
 //
+//   -> { look(camera), counts, ... }   look: before a camera draws the scene, which patches have anything to show it
+//
 //   openStones()   the stones' masters as made in Blender (assets/stones/), or null where there are none
 //
 // THE STONES ARE COPIES OF A FEW MASTERS, each good to see on four of its sides, and outside/rocks.js says which master lies which way where, so that none looks like
@@ -147,7 +149,7 @@ export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, ligh
   // A PLANT IS ITS NEAR SHAPE AT EVERY DISTANCE, each triangle a leaf of its own, a tree's wood left whole. The far shapes above are still grown and then let
   // go, so the dice fall as they did and every bush is the bush it was
   for (const k of kinds) if (k.mat === green) { if (k.far) k.far.dispose(); k.far = null; k.green = true; k.near = k.near.map((g, s) => { const l = leafed(g, { seed: 31 + s, wood: g.userData.wood || 0 }); g.dispose(); return l; }); }
-  const sharing = (shape) => { const g = new THREE.BufferGeometry(); for (const [n, q] of Object.entries(shape.attributes)) g.setAttribute(n, q); if (shape.index) g.setIndex(shape.index); Object.assign(g.userData, shape.userData); return g; }, EYE = new THREE.Vector3();
+  const sharing = (shape) => { const g = new THREE.BufferGeometry(); for (const [n, q] of Object.entries(shape.attributes)) g.setAttribute(n, q); if (shape.index) g.setIndex(shape.index); Object.assign(g.userData, shape.userData); return g; }, EYE = new THREE.Vector3(), patches = [];   // patches: the far tiles of plants, { im, count: how much of it a camera is shown, drawn: whether it has been }
 
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P0 = new THREE.Vector3(), S0 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), N0 = new THREE.Vector3();
   const ASK = 2 /* m */, WAYS = 48, SLACK = Math.PI / WAYS + 0.05 /* rad: half a way, and a plant's own width with the eye's ASK, at GREEN or farther; straight above one side is all round */, near = [], cells = new Map(), key = (i, j) => i * 100003 + j;
@@ -161,10 +163,10 @@ export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, ligh
         // a tile of plants draws no more leaves than the rule leaves the nearest one it draws, and none when it draws none: those inside GREEN are folded away here, and those
         // off to the side are not in the picture. nearest: how near the nearest one stands in each of WAYS directions round the eye, asked again when an eye has moved ASK m
         if (k.green) { const tall = idx.reduce((m, i) => Math.max(m, rows[i].h, rows[i].w), 0) * 1.5 + ASK, asked = new THREE.Vector3(Infinity, 0, 0), nearest = new Float32Array(WAYS);
-          im.onBeforeRender = (_r, _s, camera) => { EYE.setFromMatrixPosition(camera.matrixWorld); if (!(asked.distanceToSquared(EYE) < ASK * ASK)) { asked.copy(EYE); nearest.fill(Infinity);
+          const count = (camera) => { EYE.setFromMatrixPosition(camera.matrixWorld); if (!(asked.distanceToSquared(EYE) < ASK * ASK)) { asked.copy(EYE); nearest.fill(Infinity);
             for (let j = 0; j < a.length; j += 4) { const x = a[j] - EYE.x, y = a[j + 1] - EYE.y, z = a[j + 2] - EYE.z, q = Math.sqrt(x * x + y * y + z * z); if (q < GREEN - ASK) continue; const w = Math.floor((Math.atan2(z, x) / (2 * Math.PI) + 1) * WAYS) % WAYS; if (q < nearest[w]) nearest[w] = q; } }
             const side = sideOf(camera) + SLACK, ahead = aheadOf(camera); let d = Infinity; for (let w = 0; w < WAYS; w++) if (nearest[w] < d && between((w + 0.5) * 2 * Math.PI / WAYS, ahead) < side) d = nearest[w];
-            g.setDrawRange(0, d === Infinity ? 0 : 3 * leavesAt(shape, Math.max(1, d - tall))); }; } }); });
+            g.setDrawRange(0, d === Infinity ? 0 : 3 * leavesAt(shape, Math.max(1, d - tall))); return d < Infinity; }, p = { im, count, drawn: false }; patches.push(p); im.onBeforeRender = (_r, _s, camera) => { p.drawn = true; count(camera); }; } }); });
     // the near ones: a mesh to a shape, as large as the fullest place could need
     k.near.forEach((shape, s) => { const e = { k, shape, rows: k.rows.filter(part(k, k.near.length, s)), by: new Map(), reach: (k.green ? GREEN : NEAR) + STEP }; e.span = Math.ceil(e.reach / CELL); e.rows.forEach((r) => { const c = key(Math.floor(r.x / CELL), Math.floor(r.z / CELL)); if (!e.by.has(c)) e.by.set(c, []); e.by.get(c).push(r); }); near.push(e); }); }
   for (const e of near) { let most = 1; const { span } = e, full = [...e.by].map(([c, l]) => [Math.round(c / 100003), c - 100003 * Math.round(c / 100003), l.length]), n = new Map(full.map(([i, j, q]) => [key(i, j), q]));
@@ -226,7 +228,13 @@ export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, ligh
   // a list as far as this camera sees round: its squares stand in the order of what each needs
   const upTo = (e, camera) => { const all = sideOf(camera), side = all < Math.PI ? all + between(aheadOf(camera), e.ahead) : all; let n = 0; for (const [need, end] of e.ends) { if (need > side) break; n = end; } e.im.count = Math.max(1, n); };
   for (const e of near) e.im.onBeforeRender = (_r, _s, camera) => { if (e === near[0]) seen(camera); upTo(e, camera); }; job = gathering(0, 0, 0); work(true); last = null;
+  // A PATCH WITH NOTHING TO SHOW IS NOT DRAWN. Every plant of it may stand inside GREEN, where the near ones are drawn, or off to the side: then its leaves are none, and three sends
+  // the draw all the same, with all the work of one. Asked before the camera's own look at what is in its picture (scene.onBeforeRender), for each camera anew. One not drawn yet is
+  // left in, so that what three makes at a thing's first draw is made when it always was
+  const frustum = new THREE.Frustum(), PV = new THREE.Matrix4();
+  const look = (camera) => { frustum.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+    for (const { im, count, drawn } of patches) if (drawn) im.visible = (im.frustumCulled && !frustum.intersectsObject(im)) || count(camera); };
   const tri = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
-  return { counts: Object.fromEntries(Object.entries(at).map(([k, l]) => [k, l.length])), farTris: Math.round(kinds.reduce((n, k) => n + (k.green ? k.near : k.far || []).reduce((m, g, _, a) => m + (k.green ? leavesAt(g, GREEN) : tri(g)) * (k.farRows ? k.rows.filter(k.farRows) : k.rows).length / a.length, 0), 0)), nearTris: Math.round(near.reduce((n, e) => n + tri(e.shape) * e.cap, 0)),
+  return { look, counts: Object.fromEntries(Object.entries(at).map(([k, l]) => [k, l.length])), farTris: Math.round(kinds.reduce((n, k) => n + (k.green ? k.near : k.far || []).reduce((m, g, _, a) => m + (k.green ? leavesAt(g, GREEN) : tri(g)) * (k.farRows ? k.rows.filter(k.farRows) : k.rows).length / a.length, 0), 0)), nearTris: Math.round(near.reduce((n, e) => n + tri(e.shape) * e.cap, 0)),
     stones: { masters: masters.map((m) => m.id), breaks: dealt.breaks, draws: group.children.filter((o) => o.material === stone[0] || o.material === stone[1]).length } };
 }

@@ -216,7 +216,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
 
   // ---- the wild plants, the stones and the fallen rock (hub/garden_wild.js) ----
   const inFence = (x, z) => Math.hypot(x - plant.x, z - plant.z) < plant.r + 27, stands = (x, z) => !inFence(x, z) && (Math.hypot(x, z) > LAND.PATH.r1 || Math.abs(LAND.pathOff(x, z)) > LAND.PATH.half + 1.5) && land.normalAt(x, z)[1] > 0.9 && !taken(x, z);
-  wildPlants({ seed, keep, list, stands, land, yAt, light: { U, lit, fog, shadeOf, skin: landAlb }, basic, group, tiles, geos, owned, stones });
+  const wild = wildPlants({ seed, keep, list, stands, land, yAt, light: { U, lit, fog, shadeOf, skin: landAlb }, basic, group, tiles, geos, owned, stones });
 
   // ---- the plant: the tower, the receiver near its top (bright while the sun is up), a red light over it by night ----
   const [towerH] = S.m('tower', 'h'), [recH] = S.m('tower', 'receiver'), [footR] = S.m('tower', 'foot'), [topR] = S.m('tower', 'top');
@@ -365,7 +365,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
         const x = m[16 * j + 12], z = m[16 * j + 14]; if (Math.abs(x - place.x) > reach || Math.abs(z - place.z) > reach) continue; const a = toLocal(place, x, z); if (r.footprints.some((f) => outside(f, ...a) < 0.6)) { t.im.setMatrixAt(j, o); hit = true; } }
       if (hit) { t.im.instanceMatrix.needsUpdate = true; sent += m.byteLength; if (sent >= CLEAR_BYTES) { await rest(); if (gone) return; } } } };
   let camNow = null, areasDone = null, afar = null;
-  const beat = function (renderer, sc, camera, ...rest) { if (typeof was === 'function') was.call(this, renderer, sc, camera, ...rest); if (gone) return; const W = host(), main = W && W.camera; if (main && camera !== main) return; camNow = camera;
+  const beat = function (renderer, sc, camera, ...rest) { if (typeof was === 'function') was.call(this, renderer, sc, camera, ...rest); if (gone) return; if (camera.layers.mask & 1) wild.look(camera); const W = host(), main = W && W.camera; if (main && camera !== main) return; camNow = camera;
     // once a frame, by the core's own count of frames where it keeps one: a test by time skipped every second frame once a frame took under 4 ms
     const now = performance.now(), f = W ? W.frames : undefined; if (f === undefined ? now - last < 4 : f === lastF) return; lastF = f; const dt = Math.min(0.1, (now - last) / 1000); last = now; if (!eyeWas.equals(camera.matrixWorld)) { eyeWas.copy(camera.matrixWorld); stirred = now; }
     const by = eyeFor(camera); drawn.look(eyeNow.setFromMatrixPosition(by.matrixWorld)); beside.look(eyeNow); if (afar) afar.look(eyeNow); ring.look(eyeNow); beyond.look(eyeNow); shade.step(renderer); turnStars(now); follow(); if (shaders) shaders.go(); if (loader) loader.tick(dt, by, camera); if (stops) stops.tick(dt, by, camera);

@@ -147,7 +147,7 @@ export async function openWorldView({ canvas, onFail } = {}) {
     const made = await buildDesert({ scene, toSun, world: drawnBy, ...hub.ground });
     if (closed) { made.dispose(); return; }   // the device died while the files came
     desert = made;
-    const ground = desert.group.getObjectByName('desert-land');
+    const ground = desert.group.getObjectByName('desert-land'); if (ground && ground.userData.singly) ground.userData.singly();   // a run of tiles is a span of a block's triangles, and an entry below is a whole shape
     tiles = ground ? ground.children.filter((o) => TILE.test(o.name)) : [];
     if (!tiles.length) throw new Error('worldview: the desert has no land tiles by the names known here');
 

@@ -232,6 +232,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The hub hands the graphics card far fewer draws, for the same picture.** At the hub's own camera the page's work of handing over some 700 draws took longer than anything else in a frame. Patches of desert plants with nothing to show were
+  handed over all the same; land tiles went one by one as soon as one of their block was near; the lamps of every dark bay were six draws a bay; and a car across the ring was drawn whole a second time for a mirror in which it is a few points tall.
+  Empty patches are left out, tiles that follow on each other are one draw, the dark lamps are one mesh, and such a car wears its light copy in the mirror alone. `app/home/world/hub/garden_wild.js`, `hub/bays_dark.js`, `outside/landdraw.js`, `farcars.js`.
 - **The green beside the long pools grows in drifts.** A clipped hedge of one shape stood there every 0.86 m in a dead straight line, and round the fountain's circle too. Grasses, low shrubs and rosettes now stand in uneven
   patches with bare ground between, low in front and tall behind, some hanging out over the kerb; the water mirrors them with the same gaps. Fewer triangles than before, and no more draws. `app/home/world/roadside/ring/beds.js`.
 - **Every car in the hub turns.** Only the chosen car did, and the idle cameras' cuts showed the others standing. All of them turn slowly now, through every shot and every cut; under reduced motion they stand. `app/home/world/turn.js`.
