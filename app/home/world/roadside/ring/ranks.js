@@ -9,7 +9,7 @@
 //   rankRoads(group, roads)     a group from drawRoads, once markEnds has been over it: gives every point aRank and puts the lengths in the order they give way.
 //                          aRank: how well the tar is kept, 0..1 | how much sand comes on to it there, 0..1 | m to the edge of the road it gives way to (GIVE: none near) |
 //                          0..1 whether it has lines. And aSide: how wide the paved strip outside its edge line is, how wide the stones beyond its tar, m (0: it has none). aRoad.w, the metres to an open end, is made OPEN where the end lies on another road
-//   linesOn(R, middle, rank)    vec2, as kept.js paintOn: how white, how dark. R its aRoad; middle: 0 no line down the middle, 1 a broken one, 2 a double one
+//   linesOn(R, middle, rank)    vec3, how white and how dark, as kept.js paintOn, and 1 where the line is the middle one. R its aRoad; middle: 0 no line down the middle, 1 a broken one, 2 a double one
 //   gives(rank)            1 where the road is there, 0 where it has given way
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
@@ -25,7 +25,7 @@ import { RANKS as SOLAR } from '../../outside/solarback_line.js';
 import { RANKS as SHELF } from '../../outside/shelf_line.js';
 import { RANKS as SOUTH } from '../../outside/southgap_line.js';
 import { RANKS as RIM_NORTH } from '../../outside/rimnorth_line.js';
-const { float, vec2, abs, floor, max, mix, smoothstep, fwidth, attribute } = TSL;
+const { float, vec2, abs, floor, max, mix, smoothstep, fwidth, attribute, vec3, step } = TSL;
 
 export const GIVE = 6, OPEN = 1000;   // m
 const SEEN = 0.5, CELL = 40, ENDS = 3;       // m: how far a road that gives way still lies on the other's edge, over the line there; the squares roads are looked up in; how near another's tar an end has to be to lie on it
@@ -105,6 +105,6 @@ export function linesOn(R, middle, rank) {
   const band = (x, half) => { const f = fwidth(x).add(0.003); return smoothstep(f.mul(0.6).add(half), f.mul(-0.6).add(half), abs(x)).mul(float(2 * half).div(f).min(1)); };
   const v = R.x, q = R.y.div(DASH.every), dash = band(v, LINE.half).mul(band(q.sub(floor(q.add(0.5))).mul(DASH.every), DASH.long / 2)), twin = band(abs(v).sub(0.16), 0.06), side = band(R.z.sub(max(attribute('aSide', 'vec2').x, LINE.at)).sub(abs(v)), LINE.half);
   const down = mix(dash.mul(smoothstep(0.4, 0.6, middle)), twin, smoothstep(1.4, 1.6, middle));
-  return vec2(max(side, down).mul(rank.w).mul(smoothstep(0.7, 1.1, rank.z)), 0);
+  return vec3(max(side, down).mul(rank.w).mul(smoothstep(0.7, 1.1, rank.z)), 0, step(side, down));   // how white, how dark, and 1 where it is the middle line, which is yellow
 }
 export const gives = (rank) => smoothstep(-SEEN - 0.03, -SEEN + 0.03, rank.z);

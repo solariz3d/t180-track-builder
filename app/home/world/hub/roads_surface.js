@@ -2,11 +2,11 @@
 // drive, the canyon's roads and the airfield's all ask it, so they are one family.
 //
 //   openRoads() -> { look(where), ready, dispose }      the scans are fetched once and shared; until they are there the tar and the stones are plain
-//     look({ P, N, v, s, half, paved, end, kept, sand, paint, gravel }) -> { alb, N, alpha }
+//     look({ P, N, v, s, half, paved, end, kept, sand, paint, middle, gravel }) -> { alb, N, alpha }
 //       P, N     the point and the ground's normal, in the world          v, s     metres off the road's middle, metres along it
 //       half     half the road's width, m                                 paved    true: old tar; false: packed earth and stones
 //       end      0..1, how far it has gone to pieces (a node; left out, whole)
-//       kept     0..1 (a node; left out, 0): tar that is looked after: 1 is freshly laid, whole to its straight edge, with nothing on it. paint: vec2, how white and how dark a line is there
+//       kept     0..1 (a node; left out, 0): tar that is looked after: 1 is freshly laid, whole to its straight edge, with nothing on it. paint: vec2, how white and how dark a line is there; middle: 0..1 (a node; left out, 0), that the line is the road's middle one, yellow
 //       sand     0..1 (a node; left out, as much as the wear has): sand and dust alone, on tar: 0 none, a little along the sides, then further in, and at 1 tongues across it
 //       gravel   m (a node; left out, 0): an even band of stones laid so wide along the tar's edge, thinning into the sand. 0: only what has spilled from under a broken edge
 //     alpha is 0 where sand lies on the road or it is gone: THE LAND ITSELF SHOWS THERE, so no colour here has to match the sand. Give it to a see-through
@@ -15,7 +15,7 @@ import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { scan, noisePicture } from './scans.js';
 const { float, vec2, vec3, texture, abs, fract, floor, hash, mix, max, smoothstep, step, normalize, fwidth, dFdx, dFdy, length, cameraPosition, select } = TSL;
 
-const FRESH = vec3(0.098, 0.106, 0.126), LINES = [vec3(0.66, 0.655, 0.63), vec3(0.016, 0.017, 0.020)];   // new tar; what is painted on it, and the gutter's dark
+const FRESH = vec3(0.098, 0.106, 0.126), MIDDLE = vec3(0.72, 0.40, 0.045), LINES = [vec3(0.66, 0.655, 0.63), vec3(0.016, 0.017, 0.020)];   // new tar; a middle line; what else is painted on it, and the gutter's dark
 export const WIND = [0.83, 0.56];   // where the wind blows the sand, over every road alike
 
 export function openRoads() {
@@ -24,7 +24,7 @@ export function openRoads() {
 }
 
 const aslantOf = (q) => vec2(q.x.mul(0.79).add(q.y.mul(0.61)), q.y.mul(0.79).sub(q.x.mul(0.61)));
-function lookOf({ tar, stones, noise }, { P, N, v, s, half: h, paved, end = null, kept = null, sand: dirt = null, paint = null, gravel = null }) {
+function lookOf({ tar, stones, noise }, { P, N, v, s, half: h, paved, end = null, kept = null, sand: dirt = null, paint = null, middle = null, gravel = null }) {
   const half = float(h), wide = smoothstep(2.9, 3.1, half);
   const q = P.xz, nz = (p) => texture(noise, p), far = length(P.sub(cameraPosition)), av = abs(v);
   // 0 to 1 as x passes 0, over a pixel and a little
@@ -72,7 +72,7 @@ function lookOf({ tar, stones, noise }, { P, N, v, s, half: h, paved, end = null
     const more = end ? float(end).mul(0.22) : float(0), depth = dirt ? sheets.mul(0.32).add(tongues.mul(0.42)).add(fingers.mul(0.26)).sub(bar).sub(wheels.mul(0.13).mul(float(1).sub(reach))).add(more) : tongue.add(side.mul(0.17)).sub(wheels.mul(0.1)).add(more).sub(0.715), pits = T.rgb.g.sub(1).mul(-0.06), thin = depth.add(pits).add(fine.g.sub(0.5).mul(dirt ? 0.08 : 0.05)), lies = cut(thin, dirt ? 0.004 : 0.012), sand = dirt ? lies : worn(lies);
     const dusty = dirt ? smoothstep(-0.07, 0.0, thin.add(pits)).mul(blown.mul(0.25).add(0.2)).mul(smoothstep(0, 0.1, blown)).add(blown.mul(big.g.mul(0.2).add(0.1)).mul(swept.mul(-0.25).add(1))) : worn(smoothstep(-0.2, 0.0, depth).mul(0.3).add(0.06));
     // a worn line is gone in flakes, first from the stones that stand up
-    if (dirt && paint) c = mix(mix(c, LINES[0].mul(mix(vec3(1), T.rgb, 0.3)), paint.x.mul(smoothstep(0, 0.3, kept.mul(1.5).sub(mid.a.mul(0.6)).sub(T.rgb.g.sub(1).mul(0.6)).sub(0.1)))), LINES[1], paint.y.mul(kept));
+    if (dirt && paint) c = mix(mix(c, (middle ? mix(LINES[0], MIDDLE, middle) : LINES[0]).mul(mix(vec3(1), T.rgb, 0.3)), paint.x.mul(smoothstep(0, 0.3, kept.mul(1.5).sub(mid.a.mul(0.6)).sub(T.rgb.g.sub(1).mul(0.6)).sub(0.1)))), LINES[1], paint.y.mul(kept));
     c = mix(c, vec3(0.50, 0.315, 0.205).mul(mix(vec3(1), T.rgb, 0.45)), dusty); c = c.mul(float(1).sub(lip.mul(0.6)));
     if (!dirt && kept && paint) c = mix(mix(c, LINES[0].mul(mix(vec3(1), T.rgb, 0.3)), paint.x.mul(kept)), LINES[1], paint.y.mul(kept));
     // off the edge: the stones it was laid on, spilled out and thinning
