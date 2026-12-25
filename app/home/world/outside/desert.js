@@ -7,13 +7,13 @@
 //     toSun    a THREE.Vector3 toward the sun (unit); its height sets the light (sky.js skyAt: night, dusk and noon blended)
 //     seed     the scatter's seed (51); keep: m clear round the hub (90)
 //     land     the baked land's ArrayBuffer, opened; without it the two files beside this one are fetched, both at once, and opened (landfile.js)
-//     world    the hub's own record of its world (world.js W: inPass, drawnWhole, camera); without it the page's <t180-world> is asked
+//     world    the hub's own record of its world (world.js W: inPass, drawnWhole, camera), or the builder's (app/preview/worldview.js: with busy); without it the page's <t180-world> is asked
 //     areas    false leaves the nine areas (areas/index.js) out
 //     hubSun   hubSun(P, N): the share of the sun the hub's own building lets through at a point (a node). Given, the ground near the hub takes the building's true
 //              shadow from it; left out, a plain round one stands in
 //     hubLight hubLight(P, N): what the hub's own lamps lay on the land round it (a node, hub/sun.js spillOn); left out, none
 //     hubEdge  how far out the hub's own wall and gate reach, m: the pool round its foot keeps off it
-//   returns { group, info, setSun(toSun, moon), dispose, sunAt(P), areas, takesHubSun }      sunAt: the share of the sun the rock lets through at a point (a node); areas: the loader
+//   returns { group, info, setSun(toSun, moon), dispose, sunAt(P), areas, takesHubSun }      sunAt: the share of the sun the rock lets through at a point (a node); areas: the loader; areas.come() waits until every far version stands
 //     setSun   moves the sun: the sky, the fog and the light follow, and every mirror is re-aimed (call it when the room's clock moves its sun). setSun(toSun, moon, true), for a
 //              step of the running clock: the light now, and what is worked out from it (the mirrors, the areas, the areas' shadows) a piece a frame after it
 //
@@ -295,7 +295,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   let gone = false, last = 0, lastF = -1; const was = scene.onBeforeRender, host = () => world || (typeof document !== 'undefined' && (document.querySelector('t180-world') || {}).W) || null, eyeNow = new THREE.Vector3();
   const frame = () => new Promise((r) => (document.visibilityState === 'visible' ? requestAnimationFrame(() => r()) : setTimeout(r, 30)));
   // how long a piece of a place's own work may take before it asks for a frame, ms: short while the eye moves or turns, when a late frame is seen; as long as the place likes once it has RESTED
-  const RESTED = 500 /* ms */, eyeWas = new THREE.Matrix4(); let stirred = 0; frame.spell = () => (performance.now() - stirred < RESTED ? 1 : Infinity);
+  const RESTED = 500 /* ms */, eyeWas = new THREE.Matrix4(); let stirred = 0; frame.spell = () => { const W = host(); return performance.now() - stirred < RESTED || (W && W.busy && W.busy()) ? 1 : Infinity; };   // busy: a page whose hand is at work while its eye stands still (the builder)
   // A PLACE'S SHADERS ARE BUILT A FEW AT A TIME (shaderline.js): each takes a processor of the PC while it is built, and a frame is late when none is left. FEW while nothing moves, one fewer while
   // the eye does. Three itself asks for sixteen, and even twice FEW stopped the page for up to 0.4 s with nobody moving. And the next place is made while the last one's shaders are built (ahead),
   // unless it is he who moves the eye, and not the idle cameras: on a drive as the places came in that gave two to four times the late frames, and no place sooner
@@ -340,7 +340,8 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     drawn.look(eyeNow.setFromMatrixPosition(camera.matrixWorld)); beside.look(eyeNow); if (afar) afar.look(eyeNow); ring.look(eyeNow); beyond.look(eyeNow); shade.step(renderer); turnStars(now); follow(); if (shaders) shaders.go(); if (loader) loader.tick(dt, camera); if (stops) stops.tick(dt, camera);
     if (wantAreas && !areasDone) areasDone = startAreas(renderer).catch((e) => console.error(`the areas could not be loaded: ${e && e.stack || e}`)); };
   scene.onBeforeRender = beat;
-  const areas = { get done() { return areasDone; }, settled: async () => { while (!areasDone) await frame(); await areasDone; if (loader) await loader.settled(); if (stops) await stops.settled(); }, info: () => (loader ? loader.info() : null), stops: () => (stops ? stops.info() : null), near: (name, ask) => (loader ? loader.near(name, ask) : null), get kit() { return kit; } };
+  const come = async () => { while (!areasDone && !gone) await frame(); await areasDone; };
+  const areas = { get done() { return areasDone; }, come, settled: async () => { await come(); if (loader) await loader.settled(); if (stops) await stops.settled(); }, info: () => (loader ? loader.info() : null), stops: () => (stops ? stops.info() : null), near: (name, ask) => (loader ? loader.near(name, ask) : null), get kit() { return kit; } };
   let tris = 0; group.traverse((o) => { if (!o.isMesh) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3; tris += t * (o.isInstancedMesh ? o.count : 1); });
   const info = { seed, keep, CL: S.CL, creosote: list.creosote.length, joshua: list.joshua.length, boulders: list.boulder.length, rubble: list.rubble.length, fence: list.fence.length,
     heliostats: list.field.length, towerM: +towerH.toFixed(1), mirrorM: [+mW.toFixed(1), +mH.toFixed(1)], tris: Math.round(tris),
