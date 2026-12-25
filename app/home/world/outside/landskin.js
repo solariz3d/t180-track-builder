@@ -84,20 +84,20 @@ export function makeSkin({ pics }) {
     if (level) { const k = sandOf(shared()); return { alb: k.sand, N: k.Ns, ao: float(1), dCam }; }
 
     // ---- the rock. Its beds wander: they follow the slow tilt the land was cut with, and dip and lift along a face, so no line runs level round the canyon ----
-    // A narrow face of a broken cut may look quite another way than the ground round it, whose mean the points carry: its picture, laid from the ground's side, was drawn out along it in bands. Near by, where the two differ much, the face says which side
+    // A narrow face of a broken cut may look quite another way than the ground round it, whose mean the points carry: its picture, laid from the ground's side, was drawn out along it in bands. Near by, where the two differ much, the face says which side the fine grain (ks) is laid from. The wide pictures (kx) stay as the ground has them, or each face would have a tone of its own
     const cr = cross(dFdx(positionView), dFdy(positionView)), drawn = cameraWorldMatrix.mul(vec4(cr.div(length(cr).max(1e-12)), 0)).xz, dl = length(drawn), odd = smoothstep(0.86, 0.62, abs(drawn.dot(Ng.xz)).div(dl.mul(length(Ng.xz)).max(1e-4))).mul(smoothstep(0.35, 0.6, dl)).mul(smoothstep(700, 400, dCam));
-    const face = mix(Ng.xz.abs().div(length(Ng.xz).max(1e-4)), drawn.abs().div(dl.max(1e-4)), odd), kx = smoothstep(0.42, 0.58, face.x.div(face.x.add(face.y).max(1e-3))).toVar(), along = mix(q.x, q.y, kx).toVar();   // which way the face looks, and the metres along it
+    const face = Ng.xz.abs(), sided = (v) => smoothstep(0.42, 0.58, v.x.div(v.x.add(v.y).max(1e-3))).toVar(), kx = sided(face), ks = sided(mix(face.div(length(face).max(1e-4)), drawn.abs().div(dl.max(1e-4)), odd)), along = mix(q.x, q.y, kx).toVar();   // which way the face looks, and the metres along it
     const wob = about(nz(q.div(520)).r).mul(13).add(about(nz(q.div(130).add(0.6)).g).mul(3.2)), y = P.y.sub(sin(P.x.div(1900).add(0.7)).mul(9)).sub(sin(P.z.div(1500).sub(0.4)).mul(7)).add(wob).toVar();
     const yx = dFdx(y).toVar(), yy = dFdy(y).toVar(), ax = dFdx(along).toVar(), ay = dFdy(along).toVar(), hx = dFdx(P.y).toVar(), hy = dFdy(P.y).toVar();
     // a place on the drift picture: across it and up it each one of the beds' height (y), the way along the face (a) or the ground's own height (h), over so many metres
     const bedded = (u, v, off) => { const one = ([s, m], sy, sa, sh) => (s === 'y' ? sy : s === 'a' ? sa : sh).div(m), at = vec2(one(u, y, along, P.y), one(v, y, along, P.y)); return { u: off ? at.add(vec2(...off)) : at, x: vec2(one(u, yx, ax, hx), one(v, yx, ax, hx)), y: vec2(one(u, yy, ay, hy), one(v, yy, ay, hy)) }; };
     // the scan on a face at three sizes: a hand's breadth, a block, a whole bed. Laid from the side the face looks to, and read from that side alone where the
     // face looks squarely one way. want: its colour (c), its slopes (s)
-    const wall = (size, off, want) => { const X = { u: vec2(q.y, y.negate()).div(size).add(off), x: vec2(qx.y, yx.negate()).div(size), y: vec2(qy.y, yy.negate()).div(size) }, Z = { u: vec2(q.x, y.negate()).div(size).add(off).add(0.37), x: vec2(qx.x, yx.negate()).div(size), y: vec2(qy.x, yy.negate()).div(size) };
+    const wall = (size, off, want) => { const kx_ = size < 20 ? ks : kx, X = { u: vec2(q.y, y.negate()).div(size).add(off), x: vec2(qx.y, yx.negate()).div(size), y: vec2(qy.y, yy.negate()).div(size) }, Z = { u: vec2(q.x, y.negate()).div(size).add(off).add(0.37), x: vec2(qx.x, yx.negate()).div(size), y: vec2(qy.x, yy.negate()).div(size) };
       const Xc = vec3(1).toVar(), Zc = vec3(1).toVar(), Xs = vec2(0).toVar(), Zs = vec2(0).toVar();
-      If(kx.greaterThan(0), () => { if (want.c) Xc.assign(col(pics.cliff, X)); if (want.s) Xs.assign(slo(pics.cliff, X)); });
-      If(kx.lessThan(1), () => { if (want.c) Zc.assign(col(pics.cliff, Z)); if (want.s) Zs.assign(slo(pics.cliff, Z)); });
-      return { c: mix(Zc, Xc, kx), d: mix(vec3(Zs.x, Zs.y, 0), vec3(0, Xs.y, Xs.x), kx) }; };
+      If(kx_.greaterThan(0), () => { if (want.c) Xc.assign(col(pics.cliff, X)); if (want.s) Xs.assign(slo(pics.cliff, X)); });
+      If(kx_.lessThan(1), () => { if (want.c) Zc.assign(col(pics.cliff, Z)); if (want.s) Zs.assign(slo(pics.cliff, Z)); });
+      return { c: mix(Zc, Xc, kx_), d: mix(vec3(Zs.x, Zs.y, 0), vec3(0, Xs.y, Xs.x), kx_) }; };
     // THE MASKS FIRST. The scans say where a slope is loose, so the block-sized scan's colour is read before anything is chosen: wherever it can count
     const k2 = smoothstep(1500, 420, dCam).toVar(), w2c = vec3(1).toVar(); If(k2.greaterThan(0).or(cover.x.notEqual(0)), () => { w2c.assign(wall(31, 0.57, { c: true }).c); });
     const steep = Ng.y.add(about(b.b).mul(0.05)).add(w2c.x.sub(1).mul(-0.05).mul(k2)).toVar(), loose = smoothstep(0.62, 0.74, steep).toVar();
