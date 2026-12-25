@@ -14,3 +14,11 @@ test('on the equator the line does not turn, and at the pole it goes round in a 
 test('long before 1970 the line still has a bearing between nought and half a turn', () => { const o = at(Date.UTC(1851, 1, 3), LAT); assert.ok(o.line >= 0 && o.line < Math.PI && Math.abs(o.out) <= LINE, String(o.line)); });
 test('with the world held at an hour the bob swings on without a jump, and its line lies still', () => { const row = Array.from({ length: 400 }, (_, i) => at(NOW, LAT, NOW + i * 16)); for (let i = 1; i < row.length; i++) { assert.equal(row[i].line, row[0].line); assert.ok(Math.abs(row[i].out - row[i - 1].out) < 0.16, `${i}: ${row[i].out - row[i - 1].out} m in a frame`); } });
 test('the heap runs out into the land, and the bowl is the ball itself', () => { assert.ok(Math.abs(heap(75, 0, 0.3) - 0.3) < 0.01, String(heap(75, 0, 0.3))); assert.equal(heap(20, 10, 0.3), bank(Math.hypot(20, 10))); });
+// ---- the same heap as ground, for the land's bake ----
+const { dig, drawn, AT, BASE, TOP, CREST, BOWL } = require('../home/world/areas/pendulum/sums.js'), { BESIDE: PLACES } = require('../home/world/areas/plan.js');
+const round = (f) => { for (let r = 0; r <= 200; r += 1.5) for (let a = 0; a < 6.28; a += 0.13) f(r * Math.cos(a), r * Math.sin(a), r); };
+test('the ground the bake heaps is where the plan has the pendulum', () => assert.deepEqual([PLACES.pendulum.x, PLACES.pendulum.z], AT));
+test('far from it the ground is as it was', () => assert.strictEqual(dig(171, 0, 6.2), 6.2));
+test('on the baked ground the heap is drawn as high as on the old: it is not heaped twice', () => round((x, z, r) => { const old = 6.1, was = drawn(x, z, old - BASE, false), is = drawn(x, z, dig(x, z, old) - BASE, true); assert.ok(Math.abs(was - is) < 0.35, `${r.toFixed(1)} m out: ${was.toFixed(2)} and ${is.toFixed(2)}`); }));
+test('no baked ground comes up through the bowl\'s strokes', () => round((x, z, r) => { if (r < BOWL - 2) assert.ok(dig(x, z, 6.1) <= BASE + drawn(x, z, 0, true) - 0.25, `${r} m out`); }));
+test('the baked bank is one a car stands on, at the height it is drawn', () => { const y = dig(CREST[1], 0, 6.1) - BASE; assert.ok(y > TOP - 1.2 && y < TOP + 0.6, String(y)); });

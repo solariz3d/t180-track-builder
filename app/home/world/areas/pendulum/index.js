@@ -9,7 +9,7 @@ import { mergeGeometries } from '../../../../vendor/three/addons/utils/BufferGeo
 import { raise, rnd } from '../../props/index.js';
 import { sheet, sandy } from '../old_race/sand.js';
 import { LAT } from '../../outside/stars.js';
-import { LINE, REACH, BOWL, CREST, FEET, HEAD, WAY, LEGS, HOURS, TOP, SIDE, CLIMB, WIDE, at, bank, heap } from './sums.js';
+import { LINE, REACH, BOWL, CREST, FEET, HEAD, WAY, LEGS, HOURS, TOP, SIDE, CLIMB, WIDE, at, bank, drawn, BASE } from './sums.js';
 
 const PI = Math.PI, TAU = 2 * PI, V = (a) => new THREE.Vector3(...a);
 const { Fn, float, vec2, vec3, uniform, positionWorld, cameraPosition, normalWorld, normalize, dot, cross, length, smoothstep, mix, atan, fract, floor, hash, sin, cos, exp, dFdx, dFdy, reflect, pow, mx_noise_float } = TSL;
@@ -40,7 +40,7 @@ const ROWS = 170;   // strokes in half a turn: half a metre apart at the bowl's 
 function sandOf(ctx, base, ground, U) { const { light } = ctx, { lit, fog, skin, shadeOf } = light, own = [];
   // the heap in two pieces, the round of it and the way up, and past the round's edge only the way up is drawn. Every point is a hand's breadth over the land, and the last row dives under it;
   // but each is lit as the heap itself lies there, so where the sheet ends the light on it is the land's own
-  const h = (x, z) => base + heap(x, z, ground(x, z) - base), foot = CREST[1] + (TOP + 3.4) / SIDE, OVER = 0.07, DIVE = 0.3;
+  const baked = ground(CREST[1], 0) > base + TOP - 1.2, h = (x, z) => base + drawn(x, z, ground(x, z) - base, baked), foot = CREST[1] + (TOP + 3.4) / SIDE, OVER = 0.07, DIVE = 0.3;
   const ring = (r0, r1, n, m, dive) => sheet(n, m, (u, v) => { const a = u * TAU, r = r0 + (r1 - r0) * v, x = r * Math.cos(a), z = r * Math.sin(a); return [x, h(x, z) + OVER * Math.min(1, Math.max(0, (r - REACH - 1) / 6)) - (dive && v === 1 ? DIVE : 0), z]; });
   const c = Math.cos(WAY), s = Math.sin(WAY), long = CREST[1] + (TOP + 2.6) / CLIMB, way = sheet(56, 28, (u, v) => { const l = foot - 3 + (long - foot + 3) * u, q = (v - 0.5) * 2 * (WIDE + 16), x = c * l - s * q, z = s * l + c * q; return [x, h(x, z) + (u === 0 ? -0.05 : OVER - 0.01) - (v === 0 || v === 1 || u === 1 ? DIVE : 0), z]; });
   const g = mergeGeometries([ring(0.01, BOWL, 144, 30), ring(BOWL, foot, 144, 34, true), way]), pos = g.attributes.position, nor = g.attributes.normal, e = 0.4;
@@ -76,9 +76,7 @@ function bobOf(ctx, kit) { const { light } = ctx, own = [], group = new THREE.Gr
   const line = new THREE.Mesh(cord, dark); line.name = 'pendulum-line'; group.add(line); group.traverse((o) => { o.userData.noShadow = true; o.frustumCulled = false; }); return { group, line, own }; }
 
 export async function build(ctx, place, kit) {
-  let base = 0, made = null, lamps = []; const throwers = []; const { land } = ctx, high = (x, z) => land.floorAt(place.x + x, place.z + z) - place.y;
-  // the bowl's lowest point stands clear of the land under all of it
-  for (let r = 0; r <= BOWL + 2; r += 2) for (let i = 0; i < 24; i++) base = Math.max(base, high(r * Math.cos(i * PI / 12), r * Math.sin(i * PI / 12)) + 0.25 - bank(Math.min(r, BOWL))); await ctx.breathe();
+  const base = BASE - place.y; let made = null, lamps = []; const throwers = [];
   const r = await raise(ctx, place, kit, (w, ground) => { w.stood = [{ x: 0, z: 0, r: CREST[1] + TOP / SIDE + 1 }]; tripod(w, ground, base); hours(w, base); made = ground;
     const c = Math.cos(WAY), s = Math.sin(WAY); for (let l = CREST[1]; l < 112; l += 6) w.stood.push({ x: c * l, z: s * l, r: 8 });
     // the way in from the loop, between stakes

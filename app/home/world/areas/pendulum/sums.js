@@ -18,3 +18,9 @@ export const bank = (r, a = 0) => { if (r <= KEPT) return RISE(r); const w = ss(
 export const ramp = (along, aside) => (along < CREST[0] + 2 ? -99 : less(TOP + 0.1, TOP + 0.35 - (along - CREST[1]) * CLIMB, 0.3) - 0.7 * (Math.sqrt(1 + (Math.max(0, Math.abs(aside) - WIDE) / 3) ** 2) - 1) * 1.5);
 // THE HEAP: how high the sand lies at a place, over the bowl's lowest point; ground is the land's height there, over the same. It runs out into the land without an edge. What a bake would dig
 export function heap(x, z, ground) { const r = Math.hypot(x, z); if (r <= KEPT) return RISE(r); const a = Math.atan2(z, x), c = Math.cos(WAY), s = Math.sin(WAY), up = r <= CREST[0] + 2 ? bank(r, a) : more(bank(r, a), ramp(x * c + z * s, z * c - x * s), 0.4); return more(up, ground, 0.45); }
+// THE BAKE'S HALF (tools/hub-land.cjs): AT its middle in the world, as areas/plan.js has it; BASE the bowl's lowest point over the sea, a hand's breadth over the highest sand there was under it. dig: the ground
+// with the heap in it, h as it was, x and z from the middle. The bowl itself is dug a little deeper than it is drawn: its strokes are finer than any grid of the land's
+export const AT = [-4420, -4980], BASE = 6.526, UNDER = 0.3;
+export function dig(x, z, h) { const r = Math.hypot(x, z); if (r > 170) return h; return Math.max(BASE + heap(x, z, h - BASE) - UNDER * (1 - ss(BOWL - 2, BOWL + 1, r)), r > CREST[0] ? h : -99); }
+// how high the heap is drawn over BASE, for the ground there (over BASE too) as the land has it: heaped on it, or, where the bake has made it already, just as it lies
+export const drawn = (x, z, ground, baked) => (baked ? Math.max(heap(x, z, -99), ground) : heap(x, z, ground));
