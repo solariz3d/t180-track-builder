@@ -204,6 +204,59 @@ file in both places.
 - L365 (B), THE ORBIT GOES HOME (stage 4): `app/home/world/orbit.js` (UMD, `window.T180Orbit`, no DOM) holds the left-drag orbit's angle: a drag moves it and it rests there; `choose(i)` on a car change, when the angle is off 0, eases it home over `HOME_S` (0.3 s; a snap under reduced motion) and only then lets the change through (`step(dt)` returns it), so the glide starts from the world's own camera and the pivot never jumps mid-orbit; a second choice retargets, and a drag that starts while going home ends it (its first step dropped). `world.js` routes every car change (`go`: `W.go` and the home state's pick) through it (`goNow` is the old body). Test: `app/test/world-orbit.test.js`.
 - D725 (A), F7 THE FREE CAMERA (a dev tool, in no menu): `app/home/world/noclip.js` (UMD, `window.T180Noclip`, no DOM) `createNoclip({ createRig })` holds the flight's held keys (by `e.code`: W A S D, Space/E up, Ctrl/Q down, Shift ×`SPEED.boost`), the wheel's speed, the mouse look and the preview's lost-key-up net (`HELD_NET_MS`), over `app/camera/cameras.js` `createRig` in free mode (no second free camera). `world.js` loads cameras.js through `app/lib/cjs.js` `window.loadCjs` on the first F7 (`loadNoclip`), hears keys on window in the capture phase (`flyKey`: while flying every key but Alt/Meta ones is prevented and stopped, so `keys` and the Drive layer never see it; F7 is always prevented), locks the pointer to the canvas, blocks the orbit and the right-drag turn while flying, keeps the idle clock fed, and lays the free pose over the hub's at the end of `tick` (the world re-places the camera each frame, so the frame after F7/Esc is the hub's pose exactly); `show(false)` ends a flight; `W.flying()`. Test: `app/test/world-noclip.test.js` (a stand-in world with the real orbit and cameras.js).
 - HOW THE HUB'S FRAMES RAN: `app/home/world/walk/record.js`, pure. One line for each state (focus, on foot, idle shot, screen), counted in steps of that screen; the long frames with what filled them. `world.js` tells it each frame (`tellFrame`) and what the page did (`record.event`), and its lines go out by `append_input_log` to `input-late.log`. `app/test/world-walk-record.test.js`.
+- THE DRIFT TRACK, AND THE ROADS HIGH IN THE ROCK:
+  - `app/home/world/outside/drift_line.js`: the drift track's lines, heights, leans and widths, and `topOf` and `groundAt`, the one surface its tar and its ground are both made to; `HALL`, `LEVEL`; the first metres of its way in, for `network.js`.
+  - `app/home/world/areas/drift/index.js`: draws the drift track's tar, piece by piece within 3.2 km; `ribbon.js` its shape, each way cut along the edge of the one it joins; `lay_worker.js` works that out beside the page.
+  - `tools/land/drift.cjs`: the ground of the drift track: beds, hills of earth, cuts, the level places; `EDGES`, where a finer grid may be wanted.
+  - `app/home/world/areas/drift_hall/shape.js`: the shape of the Hall and the Spire, and the light each point of them has; the Hall as one solid in the sweep's own measures. Pure.
+  - `app/home/world/areas/drift_hall/shape_worker.js`: works them out beside the page.
+  - `app/home/world/areas/drift_hall/index.js`: draws them near and far, their sun shadow, the shade and the lamps' light on the floor and the road, the lamps.
+  - `app/home/world/areas/drift/where.js`: where everything beside the drift track's tar stands (tyres, walls, rails, masts, tables, tower, huts), by metres of the lap; asks the ground, node runs it.
+  - `app/home/world/areas/drift/beside.js`: draws it, with the race circuit's shapes and lamps, and the panels' shade; nothing past 1,800 m.
+  - `app/home/world/areas/drift/tables.js`: the list of panel tables, made from the plan.
+  - `app/home/world/areas/drift_paddock/index.js`: the paddock, near and far; `bars` for a room of glass.
+  - `app/home/world/outside/high_line.js`: the kit for a road high in the rock: the places it goes through, its heights, how it lies in another road's bed where they meet; `MEETS`, where these roads meet. Pure.
+  - `app/home/world/outside/spur_line.js`: the spur road, round the small mesa in the side canyon, with what it does to the rock.
+  - `app/home/world/outside/north_line.js`: the north rim, from the north canyon's floor over the mesa and round the outer rim to the top of the east climb.
+  - `app/home/world/outside/northfoot_line.js`: the north descent, off the mesa by the valley's wall and back on to the north rim near its foot.
+  - `app/home/world/outside/northeast_line.js`: the flat roads that join them to the road north.
+  - `tools/land/highrock.cjs`: the rock of those three climbs: what has come down against a wall, what has gone, then the road cut in it.
+  - `app/home/world/outside/mountain_on_line.js`: the road that goes on from the mountain road, `over the river`, along a shelf, over the river as a ledge and across the high top to `the high round`; `FINS` says how far it swings with the wall, `BEHIND` where a fin stands before it, `REACHES` where the outer rock is gone. Its rock is `tools/land/mountain.cjs`'s. Pure.
+  - Beside them, in files that were here: `app/home/world/outside/landdraw.js` `WHOLE` (how far the ground under a walled road keeps all its points) and `joinRoads` (a road's lengths several to a draw afar, made after the lamps are written on them); `app/home/world/roadside/index.js` `STREWN` (how far loose stones are seen) and `GONE` (where far things end); `app/home/world/roadside/wall.js` `HOLDS` (the tallest wall through rough rock); `app/home/world/roadside/rough.js` `rough: 'view'` (no standing rock at the drop); `app/home/world/areas/drift/ribbon.js` `kerbsOf` (which bends get a kerb).
+- THE WORLD BETWEEN THE PLACES: one large thing on each stretch of road, small ones round it, then quiet.
+  - `app/home/world/props/index.js`: the kit for the world between the places: `raise` makes a stretch of road an area (near, far, shadow, lamps), `put` one thing on the land, `heap` many as one draw, `fence`, `wires`
+  - `app/home/world/props/shapes.js`: the small things, one master each, with their sizes (`PROPS`), and the painted letters and figures
+  - `app/home/world/props/cars.js`: the dead cars by kind, the lorry, the caravan
+  - `app/home/world/props/painter.js`: the painter's walls: `painting` puts one on a wall, round a tank or on a rock; the sheet is fetched once for all
+  - `app/home/world/assets/props/painter.dds`: the painter's sheet, all the walls in one picture, made by `tools/hub-painter.cjs`
+  - `app/home/world/assets/props/manifest.json`: what lies in that folder, where it came from and its licence, for `tools/hub-assets.cjs`
+  - `tools/hub-painter.cjs`: paints the painter's sheet, pixel by pixel, and writes it for the card (`--png` for a picture to look at)
+  - `app/home/world/areas/mine/index.js`: the mine by the road north: `AT` says where each thing stands, `make` puts it all down
+  - `app/home/world/areas/mine/line.js`: its narrow line: `lay` finds the heights over the land, `track` the bank and rails, `trestle` the timber; `beam`, `sweep`, `within`
+  - `app/home/world/areas/mine/pithead.js`: the frame, the engine house, the bin, the gangways, the spoil heap
+  - `app/home/world/areas/mine/train.js`: the engine, the wagons, the van, the hand carts
+  - `app/home/world/areas/mine/rise.js`: the dock at the line's end, and the graves
+  - `app/home/world/areas/dam/roofyard.js`: the transformers, frames and lamps on the power station's roof; where they stand is `shape.js` `ROOFYARD`
+  - `app/home/world/areas/lines/poles.js`: the wooden poles: their three shapes, and the wires between them (`standing`)
+  - `app/home/world/areas/lines/poles_laid.js`: where each wooden pole stands, written by `tools/hub-poles.cjs`
+  - `tools/hub-poles.cjs`: sets the wooden poles out clear of roads, water, flats and pylons (`--check`: do they still stand clear)
+  - `app/home/world/areas/garden/index.js`: the garden of old panels: `AT` says where each thing stands, `make` puts it all down
+  - `app/home/world/areas/old_race/index.js`: the old race: the banked bend and its slabs (`BEND`), the arch, the timing hut, the boulder with the numbers
+  - `app/home/world/areas/old_race/sand.js`: heaped sand in the land's own colour: `sheet` a grid over the ground, `sandy` one mesh of them; the cinema's banks use it too
+  - `app/home/world/areas/cinema/index.js`: the drive-in cinema: the screen (`SCREEN`), its film drawn in code, the rows (`ROWS`), the snack hut and the caravan
+  - `app/home/world/areas/open_sand/index.js`: the five small things in the open sand, each a place of its own in plan.js (`sand_*`), made by its name; `tracks` lays wheel tracks
+  - `app/home/world/roadside/castshade.js`: the shadows of posts, rails, lamps and signs: `castsOf` (what throws one, by road; pure), `layCast` (one laid along the sun on the ground; pure), `openCasts` (those near the eye, one draw)
+  - `app/home/world/areas/dishes/index.js`: the listening field past the cave: where the nine dishes stand, the hut, the camp by the road, its signs and lamps
+  - `app/home/world/areas/dishes/dish.js`: one listening dish (`dish`), and what lies flat on the land: `apron` a patch of gravel, `strip` a narrow one along a line
+  - `app/home/world/areas/old_planes/index.js`: the yard of old aircraft: the two rows, the engines on stands, the wind sock, the place to pull in
+  - `app/home/world/areas/old_planes/plane.js`: the two kinds of aircraft (`hauler`, `dart`) and their parts: `body`, `slab` (a wing or a fin), `radial`, `prop`
+  - `app/home/world/areas/old_planes/home.js`: the hauler's body that is lived in, its deck, its wash line and its mill
+  - `app/home/world/areas/cable_ferry/index.js`: the cable ferry by the south loop: the wire and its towers, the boat, the hut, the boats, the stage, the rock with marks; `onWater` lays its shadow on the river and not on the bed
+  - `app/home/world/areas/north_arch/index.js`: the arch on the north-east road: the camp, palms and reeds, and the skin the rock wears
+  - `app/home/world/areas/north_arch/rock.js`: the sums of it: the arch between two walls, fallen blocks, the pool's bank and water, every height asked of the land (pure)
+  - `app/home/world/areas/breakers/index.js`: the breaker's yard by the drift track: where everything in it stands (`AT`), the crane, the stacks, the fence of doors, the gate, the tyres, its lamps
+  - `app/home/world/areas/breakers/hulks.js`: what is left of a car, in few triangles: the bare shell, the pressed one, a door, an engine, a worn tyre
+  - `app/home/world/kit/index.js`: a shadow's `hold` is true while its place is being made, so that another place's `ready()` leaves its pieces alone.
 - THE CARS' SOUND: `app/home/world/sound/`: `hand.js` his keys, the line, the volume, and the one door `world.js` uses; `cars.js` which cars run, and none once he has left; `voice.js` a car's bank read in pieces, and the start worked out from it, in `bank-worker.js`; `engine.js` the start, revs and off as sound; `bank.js`, `recipe.js` the bank itself; `places.js`, `echo.js` the hub's echo; `sources.js` things with a place, and the listener. `tools/hub-sound-page.cjs` (+ `-body.cjs`) the page to listen on, `tools/hub-sound-banks.cjs` which banks read. The bank is let through by `src-tauri/src/world.rs`.
   - `app/test/hub-sound-bank.test.js` the reader of a bank, on one built in memory.
   - `app/test/hub-sound-cars.test.js` which cars run and that none runs once he has left; a bank that does not read; every start reaches its idle.
