@@ -11,6 +11,7 @@
 //   blocks(w, x0, x1, y0, y1, holes, seed)        rough stones in courses over such a wall, round its holes
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { rng } from '../aqueduct/mesh.js';
+import { strokes } from '../stops/parts.js';
 
 const PI = Math.PI;
 export function both(big, small) { let to = big; const w = { outline: (...a) => big.outline(...a), at: (x, y, z, turn, fn) => { big.at(x, y, z, turn, () => (small === big ? fn(w) : small.at(x, y, z, turn, () => fn(w)))); return w; }, fine: (fn) => { const was = to; to = small; fn(w); to = was; return w; } };
@@ -19,6 +20,8 @@ export function wall(w, wears, x0, x1, y0, y1, holes = [], t = 0.32) {
   const cut = holes.map(([x, y, a, b]) => [[x - a / 2, y], [x + a / 2, y], [x + a / 2, y + b], [x - a / 2, y + b]]);
   w.put(wears, new THREE.ExtrudeGeometry(w.outline([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], cut), { depth: t, bevelEnabled: false }).translate(0, 0, -t)); }
 
+// a word in flat bars with square ends: a quarter of what the round ones cost, for letters that are seen from afar too
+const letters = (w, wears, text, h, x, y, z, t, d) => { for (const l of strokes(text, h).lines) for (let i = 0; i + 1 < l.length; i++) { const [a, b] = l[i], [c, e] = l[i + 1]; w.box(wears, Math.hypot(c - a, e - b) + t * 0.85, t, d, x + (a + c) / 2, y + (b + e) / 2 - t / 2, z, { rz: Math.atan2(e - b, c - a) }); } };
 const sheet = (w, wears, x, y, a, b, z) => w.put(wears, new THREE.PlaneGeometry(a, b).translate(x, y + b / 2, z));
 export function panes(w, holes, { lit = () => false, blind = () => 0, sash = 'white', sill = 'white', deep = 0.2 } = {}) {
   holes.forEach(([x, y, a, b], i) => { sheet(w, lit(i) ? 'glass' : 'glasspane', x, y, a, b, -deep);
@@ -59,7 +62,7 @@ export function hotel(big, small = big) {
     wall(w, 'brick', -half, half, G, TOP, holes); panes(w, holes, look(from));
     // the ground floor: piers of rough stone, shop glass between them, a white beam over all of it
     for (const x of bays) { w.box('concrete', pier, G - 0.55, 0.5, x, 0, -0.22); w.box('concrete', pier + 0.16, 0.5, 0.7, x, -0.4, -0.22); w.at(0, 0, 0.03, 0, () => blocks(w, x - pier / 2, x + pier / 2, 0.1, G - 0.55, [], Math.round(x * 31 + from))); }
-    for (let i = 0; i + 1 < bays.length; i++) { const a = bays[i] + pier / 2, b = bays[i + 1] - pier / 2; if (i !== door) shop(w, (a + b) / 2, b - a, G - 0.55, third[from + i + 90][1] < 0.75); }
+    for (let i = 0; i + 1 < bays.length; i++) { const a = bays[i] + pier / 2, b = bays[i + 1] - pier / 2; if (i !== door) shop(w, (a + b) / 2, b - a, G - 0.55, third[from + i + 90][1] < 0.5); }
     w.box('white', 2 * half + 0.1, 0.55, 0.62, 0, G - 0.55, -0.2); w.box('white', 2 * half + 0.3, 0.16, 0.42, 0, G - 0.02, 0.16);
     w.box('white', 2 * half + 0.12, 0.34, 0.16, 0, G + F - 0.05, 0.05); w.box('white', 2 * half + 0.24, 0.1, 0.26, 0, G + F + 0.29, 0.08);   // a second band over the first floor
     cornice(w, -half, half, TOP - 0.42, { high: 1.15, deep: 1.0 }); for (const x of irons) for (let f = 0; f < UP; f++) iron(w, x, G + f * F + 0.5, 3.5, f < UP - 1 ? F : 0); };
@@ -70,7 +73,7 @@ export function hotel(big, small = big) {
     for (const k of [-1, 1]) w.box('brick', 0.1, G - 0.55, 0.9, k * 1.86, 0, -0.65);
     w.box('white', 5.4, 0.2, 1.35, 0, G + 0.1, 0.62); w.box('white', 5.4, 0.16, 0.2, 0, G + 0.95, 1.18); for (const k of [-1, 1]) { w.box('white', 0.34, 0.95, 0.34, k * 2.53, G + 0.3, 1.15); w.box('white', 0.2, 0.16, 1.1, k * 2.58, G + 0.95, 0.6); } w.fine(() => { for (let i = 0; i < 15; i++) w.box('white', 0.13, 0.65, 0.13, -2.1 + i * 0.3, G + 0.3, 1.18); });
     for (const k of [-1, 1]) { w.box('black', 0.08, 0.08, 0.4, k * 2.35, 3.0, 0.28); w.ball('globe', 0.2, k * 2.35, 2.85, 0.52, 2); }
-    awning(w, -5.25, G - 0.55, 4.6, 'red', 'cream'); awning(w, 5.25, G - 0.55, 4.6, 'red', 'cream');
+    awning(w, -5.25, G - 0.55, 4.6, 'tin', 'stucco'); awning(w, 5.25, G - 0.55, 4.6, 'tin', 'stucco');
     // the parapet, stepped up in the middle, with a stone cap
     parapet(-W / 2, W / 2, [[-W / 2, W / 2, 1.0], [-3.6, 3.6, 1.75], [-1.9, 1.9, 2.3]]); });
   function parapet(x0, x1, steps) { for (const [a, b, h] of steps) { w.box('brick', b - a, h, 0.36, (a + b) / 2, TOP + 0.6, -0.2); w.box('concrete', b - a + 0.14, 0.14, 0.52, (a + b) / 2, TOP + 0.6 + h, -0.2); } }
@@ -79,11 +82,11 @@ export function hotel(big, small = big) {
   cross(() => { const h = D / 2, step = (D - 1.06) / 6, bays = Array.from({ length: 7 }, (_, i) => -h + 0.53 + i * step), near = (i) => (side > 0 ? i : 5 - i);   // near(0): the bay by the street's corner
     shown(h, [...pair(-12.2), ...pair(-6.4), -1.55, 0, 1.55, ...pair(6.4), ...pair(12.2)], 40, bays, near(4), [-6.4, 6.4]);
     { const i = near(4), x = (bays[i] + bays[i + 1]) / 2; w.box('brick', step - 1.0, G - 0.55, 0.3, x, 0, -0.3); w.box('green', 1.2, 2.3, 0.1, x, 0.1, -0.12); w.box('concrete', 1.8, 0.16, 0.7, x, -0.02, 0.2); w.box('white', 1.5, 0.2, 0.3, x, 2.45, -0.05); w.ball('bulb', 0.09, x, 2.9, 0.12, 1); }
-    for (const i of [0, 1, 2]) { const k = near(i); awning(w, (bays[k] + bays[k + 1]) / 2, G - 0.55, step - 1.3, 'red', 'cream'); } parapet(-h, h, [[-h, h, 1.0], [-4.2, 4.2, 1.6]]); });
+    for (const i of [0, 1, 2]) { const k = near(i); awning(w, (bays[k] + bays[k + 1]) / 2, G - 0.55, step - 1.3, 'tin', 'stucco'); } parapet(-h, h, [[-h, h, 1.0], [-4.2, 4.2, 1.6]]); });
 
   // the blind side, over its neighbour's roof: bare brick, an old painted sign gone pale, a few small windows
   blind(() => { const h = D / 2, holes = floors([-side * 12.6, -side * 10]).map(([x, y, , b]) => [x, y + 0.3, 0.9, b - 0.4]); wall(w, 'brick', -h, h, -0.6, TOP + 1.5, holes); panes(w, holes, { ...look(90), sill: 'concrete' }); w.box('concrete', D, 0.12, 0.5, 0, TOP + 1.5, -0.16);
-    w.box('stucco', 13.4, 5.6, 0.02, side * 3.4, G + 4.0, 0.0); w.bars('brown', 'HOTEL', 2.1, side * 3.4, G + 6.7, 0.025, { t: 0.42, d: 0.02 }); w.bars('brown', 'ROOMS', 1.2, side * 3.4, G + 4.6, 0.025, { t: 0.24, d: 0.02 }); });
+    w.box('stucco', 13.4, 5.0, 0.02, side * 3.4, G + 1.9, 0.0); letters(w, 'brown', 'HOTEL', 2.0, side * 3.4, G + 4.3, 0.02, 0.4, 0.03); w.fine(() => letters(w, 'brown', 'ROOMS', 1.1, side * 3.4, G + 2.5, 0.02, 0.22, 0.03)); });
 
   // the back, on the lane: plain windows, a stair of iron and wood from floor to floor, the kitchen's shed, bins and barrels
   back(() => { const h = W / 2, xs = [-6.9, -4.6, 4.2, 6.7], holes = [...floors(xs), ...[-6.9, -4.6].map((x) => [x, 1.3, 1.0, 1.6]), ...Array.from({ length: UP }, (_, f) => [0.4, G + f * F + 0.12, 1.05, 2.2])]; wall(w, 'brick', -h, h, -0.6, TOP + 1.2, holes); panes(w, holes, { ...look(130), sill: 'concrete' }); w.box('concrete', W, 0.12, 0.5, 0, TOP + 1.2, -0.16);
@@ -99,7 +102,7 @@ export function hotel(big, small = big) {
   for (const [x, z] of [[-side * 8.1, -7], [-side * 8.1, -15], [side * 3.4, -28.8]]) { w.box('brick', 1.0, 3.3, 0.75, x, TOP, z); w.box('concrete', 1.2, 0.14, 0.95, x, TOP + 3.3, z); w.fine(() => { for (const k of [-0.24, 0.24]) w.cyl('tin', 0.13, 0.11, 0.45, x + k, TOP + 3.4, z, { seg: 8 }); }); }
   w.box('white', 2.6, 0.5, 3.4, side * 1.5, TOP + 0.1, -14.5); w.plate('glasspane', [[side * 1.5 - 1.2, TOP + 0.62, -12.9], [side * 1.5 + 1.2, TOP + 0.62, -12.9], [side * 1.5 + 1.2, TOP + 1.2, -14.5], [side * 1.5 - 1.2, TOP + 1.2, -14.5]], 0.04); w.plate('glasspane', [[side * 1.5 - 1.2, TOP + 0.62, -16.1], [side * 1.5 + 1.2, TOP + 0.62, -16.1], [side * 1.5 + 1.2, TOP + 1.2, -14.5], [side * 1.5 - 1.2, TOP + 1.2, -14.5]], 0.04);
   w.at(side * 4.2, TOP + 0.1, -24, 0, () => { for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) w.box('timber', 0.2, 2.2, 0.2, a * 0.9, 0, b * 0.9); w.box('timber', 2.6, 0.12, 2.6, 0, 2.2, 0); w.cyl('timber', 1.25, 1.2, 2.3, 0, 2.32, 0, { seg: 16 }); w.fine(() => { for (const y of [2.6, 3.3, 4.1]) w.cyl('black', 1.28, 1.28, 0.06, 0, y, 0, { seg: 16, open: true }); }); w.cyl('tin', 1.45, 0.05, 0.7, 0, 4.62, 0, { seg: 16 }); });
-  const name = (x, z, ry) => w.at(x, TOP + 0.1, z, ry, () => { const h = 2.3, y = 2.7, half = 4.7; w.bars('red', 'HOTEL', h, 0, y, 0, { t: 0.46, d: 0.2 }); w.neon('tubecoral/red', 'HOTEL', h, 0, y, 0.13, 0.055);
+  const name = (x, z, ry) => w.at(x, TOP + 0.1, z, ry, () => { const h = 2.3, y = 2.7, half = 4.7; letters(w, 'red', 'HOTEL', h, 0, y, 0, 0.46, 0.2); w.fine(() => w.neon('tubecoral/red', 'HOTEL', h, 0, y, 0.15, 0.07));
     for (const v of [0, y - 0.12, y + h + 0.05]) if (v) w.box('black', 2 * half, 0.09, 0.09, 0, v, -0.18); for (let i = 0; i <= 4; i++) { const X = -half + 2 * half * i / 4; w.box('black', 0.09, y + h + 0.1, 0.09, X, 0, -0.18); w.tube('black', [[X, y + h * 0.7, -0.2], [X, 0, -2.6]], 0.04, 4); } w.fine(() => { for (let i = 0; i < 4; i++) { const a = -half + half * i / 2, b = a + half / 2; w.tube('black', [[a, 0, -0.18], [b, y - 0.1, -0.18]], 0.03, 4); w.tube('black', [[b, 0, -0.18], [a, y - 0.1, -0.18]], 0.03, 4); } }); });
   name(-side * 0.6, -2.6, 0); name(side * (W / 2 - 1.9), -9.5, side * PI / 2);
   w.cyl('white', 0.07, 0.04, 9, side * (W / 2 - 1.2), TOP + 0.1, -1.3, { seg: 8 }); w.ball('ochre', 0.13, side * (W / 2 - 1.2), TOP + 9.1, -1.3, 1);
