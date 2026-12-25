@@ -13,36 +13,39 @@
 // The car's own meshes are never changed: while its engine runs they are hidden and two light copies are shown, the body's under the leaning group and the wheels' under one
 // that stands still. They share the car's points and materials; only the lists of triangles are new, made once a car. At rest the car is drawn as it always was.
 // Seen on film of a real V8 (its tail lamps followed frame by frame): left side up a little as the revs climb, thrown the other way at the lift and twice as far, there in 0.2 s,
-// over in half a second, 0.12 degrees in all. Here the order and the times are those and the size is not: it has to be seen from across the deck.
-export const ROCK = 2.6;
+// over in half a second, 0.12 degrees in all. Here the order and the times are those and the size is some three times that: enough to see beside the car, and no more. As the engine
+// catches it stirs less still, and comes to its full measure over WAKES seconds.
+export const ROCK = 0.5;
+export const WAKES = 1.5, WAKING = 0.3;   // s from the catch to the full measure; the share of it the engine starts with
 export const FEEL = {
-  piston: { gain: 0.45, hz: 1.9, damp: 0.28, nose: 0.3, noseHz: 1.5, idle: 0.035, limit: 0.16, held: 0.3, kick: 0.6 },   // gain: of the revs' change, in tops a second; damp: 1 never swings past; nose: its share of ROCK; idle, limit: the tremble; held: the lean at the limit; kick: as it catches
+  piston: { gain: 0.45, hz: 1.9, damp: 0.28, nose: 0.3, noseHz: 1.5, idle: 0.035, limit: 0.16, held: 0.3, kick: 0.15 },   // gain: of the revs' change, in tops a second; damp: 1 never swings past; nose: its share of ROCK; idle, limit: the tremble; held: the lean at the limit; kick: as it catches
   electric: { gain: 0.45, hz: 2.4, damp: 1, nose: 0, noseHz: 2.4, idle: 0, limit: 0, held: 0, kick: 0 },     // one quick clean lean, and no tremble
-  jet: { hz: 0.8, damp: 0.75, nose: 0.55, tremble: 0.05, from: 0.3, push: 0.02 },   // nose down as the thrust builds, from this share of its revs on; push: m it strains forward
+  jet: { hz: 0.8, damp: 0.75, nose: 0.55, tremble: 0.05, from: 0.3, push: 0.006 },   // nose down as the thrust builds, from this share of its revs on; push: m it strains forward
 };
 // m the body rises on its springs at its largest lean: without it the low side of a car that sits close comes down on its own wheel, and through the deck
-export const LIFT = 0.03;
+export const LIFT = 0.006;
 const STEP = 1 / 120, QUICK = 0.03, LEAST = 0.002;   // s a step of the springs; s over which the revs' change is read; under this share of ROCK it is at rest
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), slope = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const soft = (x) => x / Math.pow(1 + x * x * x * x, 0.25);   // as it is when small, and never past 1
 const feelOf = (kind) => (kind === 'jet' || kind === 'turbine' ? 'jet' : kind === 'electric' ? 'electric' : 'piston');
 
 export function makeMotion() {
-  let x = 0, vx = 0, y = 0, vy = 0, last = null, rate = 0, turns = 0, was = 'still', how = 'piston', out = 0;
+  let x = 0, vx = 0, y = 0, vy = 0, last = null, rate = 0, turns = 0, was = 'still', how = 'piston', out = 0, awake = 0;
   const spring = (p, v, to, hz, damp, dt) => { const w = 2 * Math.PI * hz; v += (w * w * (to - p) - 2 * damp * w * v) * dt; return [p + v * dt, v]; };
   const M = {
     lean: 0, nose: 0, push: 0, lift: 0, still: true,
-    rest() { x = vx = y = vy = rate = turns = out = 0; last = null; was = 'still'; M.lean = M.nose = M.push = M.lift = 0; M.still = true; },
+    rest() { x = vx = y = vy = rate = turns = out = awake = 0; last = null; was = 'still'; M.lean = M.nose = M.push = M.lift = 0; M.still = true; },
     step(dt, heard) {
       if (!(dt > 0)) return M;
       const on = !!heard && heard.state !== 'still' && heard.top > 0 && Number.isFinite(heard.rpm), level = on ? clamp(heard.rpm / heard.top, 0, 1.1) : 0, state = on ? heard.state : 'still';
       if (on) how = feelOf(heard.kind); else if (M.still) return M;
       const F = FEEL[how], raw = !on || last === null ? 0 : (level - last) / dt; last = on ? level : null;
       if (F.kick && was === 'cranking' && state === 'running') vx += F.kick * 2 * Math.PI * F.hz; was = state;
+      awake = state === 'running' ? Math.min(1, awake + dt / WAKES) : 0; const much = WAKING + (1 - WAKING) * awake * awake;
       let left = Math.min(dt, 0.1);
       while (left > 1e-9) { const d = Math.min(STEP, left); left -= d; rate += (raw - rate) * (1 - Math.exp(-d / QUICK));
         if (how === 'jet') { const thrust = Math.pow(clamp((level - F.from) / (1 - F.from), 0, 1), 1.5); [y, vy] = spring(y, vy, -thrust, F.hz, F.damp, d); [x, vx] = spring(x, vx, 0, F.hz, F.damp, d); }
-        else { const u = clamp(rate * F.gain, -1.4, 1.4); [x, vx] = spring(x, vx, u + F.held * slope(0.6, 0.97, level), F.hz, F.damp, d); [y, vy] = spring(y, vy, u, F.noseHz, F.damp, d); } }
+        else { const u = clamp(rate * F.gain, -1.4, 1.4) * much; [x, vx] = spring(x, vx, u + F.held * slope(0.6, 0.97, level), F.hz, F.damp, d); [y, vy] = spring(y, vy, u, F.noseHz, F.damp, d); } }
       // the tremble: the engine's own beat, held to what a screen can show
       const beat = clamp((on ? heard.rpm : 0) / 120, 4, 9), size = state !== 'running' ? 0 : how === 'jet' ? F.tremble * Math.abs(y) : F.idle + (F.limit - F.idle) * slope(0.9, 0.97, level);
       out += (size - out) * (1 - Math.exp(-dt / 0.08)); turns += beat * dt; const shake = out * (0.6 * Math.sin(2 * Math.PI * turns) + 0.4 * Math.sin(2 * Math.PI * turns * 1.37));
