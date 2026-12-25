@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { revs, heardAt } = require('../home/world/sound/engine.js'), { planOf, idleOf } = require('../home/world/sound/start.js'), { electricVoice } = require('../home/world/sound/made.js'), { struck } = require('../home/world/sound/voice.js');
+const { revs, heardAt, dying } = require('../home/world/sound/engine.js'), { planOf, idleOf } = require('../home/world/sound/start.js'), { electricVoice } = require('../home/world/sound/made.js'), { struck } = require('../home/world/sound/voice.js');
 
 const DT = 0.02, lot = (seed) => { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }, says = (kind, jets = 1) => ({ kind, by: 'file', jets, limit: 12000, power: 2000, told: [] });
 const of = (kind, seed = 5) => { const turned = kind === 'jet' || kind === 'electric', idle = turned ? idleOf(kind, 12000) : 1800, E = revs({ idle, top: turned ? 12000 : 9000 }, lot(seed), planOf({ idle, spool: true, says: says(kind) })); return { E, idle, top: turned ? 12000 : 9000 }; };
@@ -29,6 +29,8 @@ const way = (E, from, to) => { let at = null; go(E, 15, (t) => { if (at === null
 test('a jet is slow up and slower down, and a motor is quick both ways', () => { const both = (kind) => { const { E, idle, top } = running(kind); E.press(true); const up = way(E, idle, top); E.press(false); return [up, way(E, top, idle)]; }, [ju, jd] = both('jet'), [eu, ed] = both('electric'); assert.ok(ju > 1.5 && jd > ju * 1.2, `${ju} ${jd}`); assert.ok(eu < 1 && ed < 0.6, `${eu} ${ed}`); });
 test('neither bounces at its limit', () => { for (const kind of ['jet', 'electric']) { const { E, top } = running(kind); let last = 0; E.press(true); go(E, 10, () => { assert.ok(E.rpm >= last - 1e-6 && E.rpm <= top); last = E.rpm; }); assert.ok(last > 0.97 * top, kind); } });
 test('started again as it runs down, a jet climbs from where it is', () => { const { E } = running('jet'); E.press(true); go(E, 6); E.off(); go(E, 1); let last = E.rpm; E.start(); go(E, 0.5, () => { assert.ok(E.rpm > last * 0.97); last = E.rpm; }); go(E, 15); assert.equal(E.state, 'running'); });
+
+test('a jet that runs down falls silent before it stands still, and is not cut off', () => { const { E, idle } = running('jet'); E.off(); let last = 2, end = null; go(E, 20, () => { if (E.state === 'stopping') { const v = dying(E.spin / idle); assert.ok(v <= last && v >= 0); last = end = v; } }); assert.equal(E.state, 'still'); assert.ok(end < 0.05, String(end)); });
 
 test('a bang is new at the very moment it sounds, and the foot and the burn move between two points', () => {
   const m = (foot, burn, n) => ({ foot, burn, bang: { n, loud: n ? 0.7 : 0 } }), marks = [[1, 8000, 'running', m(1, 0, 0)], [1.02, 8000, 'running', m(0.5, 1, 1)], [1.04, 7000, 'running', m(0, 1, 1)]];
