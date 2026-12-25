@@ -4,8 +4,8 @@
 // were right while the picture was wrong. three's material observer (vendor three.tsl.js, NodeMaterialObserver.equals) keeps one snapshot of a material's values and skips it while the mesh's world matrix changes, so a turntable's rim that turned with the chosen car
 // kept its lit value on the GPU when it stopped turning and went dark in the same frame (the second change, whose fade-out is skipped).
 // The whole hub page runs in HEADLESS Chrome (never a window) on demo.js's stand-in answers with the REAL world (no &world=): demo's cars cannot be
-// read, so the slots stand empty and the fixtures are all there is to see. Two changes, s -> a -> b, b three slots on, so slot a stands in the
-// background; the slot mirrored across b, never lit, is the same distance away at the same angle, and is the measure of dark.
+// read, so the slots stand empty and the fixtures are all there is to see. Two changes, s -> a -> b, b three slots on, so slot a is left behind. It is looked at from
+// where the hub sees a chosen slot, for from slot b a planter's wall stands before it; and the measure of dark is slot a itself, from the same place, before it was ever lit.
 // Skipped, with the reason, where there is no Chrome or the world cannot start (no WebGPU or WebGL 2).
 'use strict';
 const test = require('node:test');
@@ -20,11 +20,9 @@ const skip = CHROME ? false : 'no Chrome here (set CHROME_PATH): the hub page is
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const W_PX = 1400, H_PX = 860;
-// how much brighter than the never-lit slot the old slot may draw (0-255 luma): the same fixtures, dark, at mirrored places measure within a few
-// steps of each other; a fixture left lit measures far above (the rim on bb49977: 217 against 52)
+// how much brighter than before it was ever lit the old slot may draw (0-255 luma)
 const DARK_MARGIN = 20;
-// THE PAGE'S CLOCK begins at NOON: the hub's light follows the time of day, and the two slots compared stand on two sides of the ring. With neither of them ever lit they drew 8 steps
-// apart at noon, 95 at 15:24 on a December day and 96 at 21:00, so the row was red or green by the hour it was run at
+// THE PAGE'S CLOCK begins at NOON: the hub's light follows the time of day, and the sun must not have moved on between the two looks at one slot
 const NOON = "{ const R = Date, off = new R('2026-12-25T12:00:00') - R.now(); window.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } }; }";
 
 let srv, ch, ws, dir, base, send, ev, errors = [], logged = [];
@@ -61,14 +59,14 @@ async function until(expr, what, tries = 100, gap = 100) { for (let i = 0; i < t
 // the hub chooses car i as its panel does (home.selectCar), then waits for the glide and its lights to settle
 const choose = async (i) => { await ev(`window.__home.selectCar(window.__home.state.cars[${i}].id); return true;`);
   await until(`(() => { const W = document.querySelector('t180-world').W; return W.chosen() === ${i} && !W.moving(); })()`, `the glide to slot ${i}`); await sleep(300); };
-// the brightest pixel (luma) in a box round slot k's turntable, where the page draws it now (the world's own place on the page added: it starts under the tabs)
+// the brightest pixel (luma) of slot k's turntable, its rim and the ring in the floor, seen as the hub sees the slot it has chosen: its own camera carried round the ring to slot k, the
+// world's loop held for as long as the look takes. In the middle of the page, clear of the panels
 async function brightest(k) {
-  const c = await ev(`const L = await import('/app/home/world/ringlayout.js'), W = document.querySelector('t180-world').W, f = L.frameAt(L.slotPhi(${k}, W.n, W.bays), W.n, W.ringR);
-    const v = new (W.camera.position.constructor)(f.x, 0, f.z); v.project(W.camera); const [w, h] = W.size, r = document.querySelector('t180-world').getBoundingClientRect();
-    return { x: r.left + (v.x + 1) / 2 * w, y: r.top + (1 - v.y) / 2 * h, inFront: v.z < 1, w: innerWidth, h: innerHeight };`);
-  const hw = Math.round(c.w * 0.1), hh = Math.round(c.h * 0.02), x0 = Math.round(c.x) - hw, y0 = Math.round(c.y) - hh;
-  assert.ok(c.inFront && x0 >= 0 && y0 >= 0 && x0 + 2 * hw < c.w && y0 + 2 * hh < c.h, `slot ${k}'s turntable is in the picture (${JSON.stringify(c)})`);
-  const shot = await send('Page.captureScreenshot', { format: 'png', clip: { x: x0, y: y0, width: 2 * hw, height: 2 * hh, scale: 1 } });
+  await ev(`const L = await import('/app/home/world/ringlayout.js'), el = document.querySelector('t180-world'), W = el.W, C = W.camera; el.show(false);
+    const from = L.frameAt(L.slotPhi(W.chosen(), W.n, W.bays), W.n, W.ringR), to = L.frameAt(L.slotPhi(${k}, W.n, W.bays), W.n, W.ringR), a = Math.atan2(to.z, to.x) - Math.atan2(from.z, from.x), c = Math.cos(a), n = Math.sin(a), was = [C.position.clone(), C.quaternion.clone()], P = C.position, V = P.constructor;
+    const ahead = new V(0, 0, -1).applyQuaternion(C.quaternion).add(P), round = (v) => v.set(v.x * c - v.z * n, v.y, v.x * n + v.z * c); round(P); C.lookAt(round(ahead)); C.updateMatrixWorld(true);
+    for (let i = 0; i < 3; i++) { await new Promise((r) => requestAnimationFrame(r)); W.render(); await W.done(); } window.__back = () => { P.copy(was[0]); C.quaternion.copy(was[1]); C.updateMatrixWorld(true); el.show(true); }; return true;`);
+  const shot = await send('Page.captureScreenshot', { format: 'png', clip: { x: 330, y: 450, width: 710, height: 230, scale: 1 } }); await ev('window.__back(); return true;');
   const img = decode(Buffer.from(shot.result.data, 'base64')); let max = 0;
   for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) { const [r, g, b] = img.px(x, y); max = Math.max(max, 0.2126 * r + 0.7152 * g + 0.0722 * b); }
   return Math.round(max);
@@ -111,11 +109,11 @@ test('every material the first glide will need is made ready in the load: the wo
   assert.deepEqual(logged.filter((l) => /could not make/.test(l)), []);
 });
 
-test('after a car change the old slot draws as dark as a slot never lit: no fixture of it is left on (the turntable rim, the floor ring, the pool)', { skip }, async (t) => {
+test('after a car change the old slot draws as dark as before it was ever lit: no fixture of it is left on (the turntable rim, the floor ring, the pool)', { skip }, async (t) => {
   if (!(await openHub(t))) return;
   const { n, s } = await ev("const W = document.querySelector('t180-world').W; await W.restDone; return { n: W.n, s: W.chosen() };");
   assert.ok(n >= 7, `the demo's ring has its 7 slots (${n})`);
-  const a = (s + 2) % n, b = (a + 3) % n, never = ((2 * b - a) % n + n) % n;   // never: mirrored across b, so neither s, a nor b
+  const a = (s + 2) % n, b = (a + 3) % n, dark = await brightest(a);   // a has never been lit yet
   await choose(a);   // the first change: s goes dark
   // the second: a goes dark, and stands in the background. Its first frame is a SLOW one, stepped here with the world's own loop paused: the loop caps
   // a frame at 0.1 s (loop.js MAX_DT), which is GLIDE.LIGHT_OFF, so after a stall (a full skin's upload when a change starts) the old lights go out in
@@ -126,8 +124,9 @@ test('after a car change the old slot draws as dark as a slot never lit: no fixt
     for (let k = 0; k < 600 && W.moving(); k++) { W.tick(1 / 60); W.render(); await W.done(); }
     for (let k = 0; k < 10; k++) { W.tick(1 / 60); W.render(); await W.done(); }
     return W.chosen() === ${b} && !W.moving();`);
-  const old = await brightest(a), dark = await brightest(never);
-  assert.ok(old <= dark + DARK_MARGIN, `slot ${a}, left for slot ${b}, draws at ${old} where slot ${never}, never lit, draws at ${dark}: a fixture of the old slot is still on`);
+  const lit = await brightest(b), old = await brightest(a); await ev("document.querySelector('t180-world').show(true); return true;");
+  assert.ok(lit > dark + DARK_MARGIN, `the look tells a lit slot from a dark one: slot ${b}, lit, draws at ${lit}, slot ${a} drew at ${dark} before it was lit`);
+  assert.ok(old <= dark + DARK_MARGIN, `slot ${a}, left for slot ${b}, draws at ${old}, and ${dark} before it was ever lit: a fixture of the old slot is still on`);
   assert.deepEqual(errors, []);
 });
 
