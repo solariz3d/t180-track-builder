@@ -48,6 +48,7 @@ import { openPictures, makeSkin, drawnNormal } from './landskin.js';
 import { PLANT, plantAt } from './plant.js';
 import { wildPlants, openStones } from '../hub/garden_wild.js';
 import { openStars } from './stars_draw.js';
+import { smallSheet, smallTiles } from './landsmall.js';
 import { openBeyond, clearAir, cloudShade, groundOutside } from './beyond.js';
 export { TODS, skyAt };
 const { Fn, float, vec2, vec3, uniform, positionWorld, positionWorldDirection, cameraPosition, normalize, normalWorld, normalLocal, normalGeometry, positionGeometry, dot, abs, floor, length,
@@ -143,10 +144,10 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   // THE LAND ONCE MORE, SMALL, for the place that keeps it (areas/well/): at (x, y, z) in the world, k of its size, cut off at `reach` metres of the large one from the middle and open inside `open`. Its colours are
   // worked out where the large one lies and as from as much farther off; its rocks' shadows are the large ones', for it is the same sun over the same shape; and over both lies the light of the place it is in
   const small = ({ at, k, reach, open = 0 }) => { const mid = vec3(...at), far = (P) => P.sub(mid).div(k), eye = far(cameraPosition), m = basic();
-    m.colorNode = Fn(() => { const P = positionWorld, B = positionLocal.add(far(TSL.modelWorldMatrix.mul(TSL.vec4(0, 0, 0, 1)).xyz)).toVar(), r = length(B.xz); TSL.Discard(r.greaterThan(reach).or(r.lessThan(open)));
+    m.colorNode = Fn(() => { const P = positionWorld, B = TSL.positionLocal.add(far(TSL.modelWorldMatrix.mul(TSL.vec4(0, 0, 0, 1)).xyz)).toVar(), r = length(B.xz); TSL.Discard(r.greaterThan(reach).or(r.lessThan(open)));
       const Ng = drawnNormal(normalize(attribute('aNor', 'vec4').xyz), attribute('aNor', 'vec4').w), q = landAlb(B, Ng, cover, false, eye); return fog(lit(q.alb.mul(q.ao), raked(q.N, Ng), P, shadeOf(P).mul(shade.of(B))), P); })();
-    const s = drawn.small(m, reach), e = new THREE.Vector3(), from = new THREE.Vector3(...at); s.group.position.set(...at); s.group.scale.setScalar(k);
-    return { group: s.group, tris: s.tris, look: (camera) => s.look(e.setFromMatrixPosition(camera.matrixWorld).sub(from).divideScalar(k)) }; };
+    const from = new THREE.Vector3(...at), e = new THREE.Vector3(), geo = smallSheet({ land, mat: m, reach }); geos.push(geo.geometry);
+    return { sheet: geo, tiles: () => smallTiles({ land, mat: m, reach, breathe: frame }), eyeOf: (camera) => e.setFromMatrixPosition(camera.matrixWorld).sub(from).divideScalar(k), eye, large: far, shadeOf: (P, B) => shadeOf(P).mul(shade.of(B)), roads: () => { const all = []; roads.traverse((o) => { if (o.isMesh) all.push(o); }); return all; } }; };
   const drawn = drawTiles({ land, mat: landMat, mouthMat, mouths }), geos = [], ground = drawn.group; group.add(ground);
   // past the tiles the desert runs on to the mountains (beyond.js); seen from the rim only, so its shader is built with the areas' (startAreas)
   const beyond = openBeyond({ land, basic, skin: landAlb, pics, clouds, ground: pastWall, light: { U, lit, haze, hor: horOf, shadeOf, raked, nK } });
