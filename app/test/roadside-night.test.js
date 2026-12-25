@@ -37,7 +37,7 @@ function inLane(w, extra = []) {
 }
 // ---- the light, worked out by the very lines the shader is made of, on plain numbers ----
 class Num { constructor(v) { this.v = v; } }
-for (const [k, f] of Object.entries({ mul: (a, b) => a * b, add: (a, b) => a + b, sub: (a, b) => a - b, div: (a, b) => a / b, pow: (a, b) => a ** b, sign: Math.sign, abs: Math.abs, clamp: (a, l, h) => Math.min(h, Math.max(l, a)) })) Num.prototype[k] = function (...q) { return new Num(f(this.v, ...q.map((x) => (x instanceof Num ? x.v : x)))); };
+for (const [k, f] of Object.entries({ mul: (a, b) => a * b, add: (a, b) => a + b, sub: (a, b) => a - b, div: (a, b) => a / b, pow: (a, b) => a ** b, sign: Math.sign, abs: Math.abs, clamp: (a, l, h) => Math.min(h, Math.max(l, a)), max: Math.max, negate: (a) => -a })) Num.prototype[k] = function (...q) { return new Num(f(this.v, ...q.map((x) => (x instanceof Num ? x.v : x)))); };
 const num = (v) => new Num(v), light = (ds, v, half, tone) => Glow.lampLight(num(ds), num(v), num(half), num(tone)).v;
 // by the lamps themselves: how far the nearest is along the road and across to its head, times its power
 const byLamps = (o, s, v) => { let best = null; for (const c of o.lamps.copies) { let d = Math.abs(c.s - s); if (o.line.closed) d = Math.min(d, o.line.length - d); if (!best || d < best.d) best = { d, c }; } return pool(best.d, v - headAt(o.line.half, best.c.side)) * best.c.power; };
@@ -83,4 +83,12 @@ const spill = (p, n, out) => { const v = ([x, y, z, w]) => ({ x: num(x), y: num(
 test('the light on the ground is the road\'s own light where the two meet', () => { for (let n = 0; n < 50; n++) { const ds = 20 * (n % 10) / 9, dv = 1 + Math.floor(n / 10) * 1.2; assert.ok(Math.abs(spill([ds, 0, dv], [0, 1, 0], 1) - pool(ds, dv)) < 0.01, `${ds}, ${dv}`); } });
 test('no light at the sheet\'s rim, under a ledge, over the lamp or on rock that looks away', () => { const up = [0, 1, 0]; assert.equal(spill([0, 0, 5], up, Glow.SPILL.wide), 0); assert.equal(spill([0, -3.5, 5], up, 3), 0); assert.equal(spill([0, 8, 5], up, 3), 0); assert.equal(spill([0, 0, 5], [0, 0, 1], 3), 0); assert.ok(spill([0, 0, 5], [0, 0, -1], 3) > 0.4); });
 test('the light on the ground asks for the land', () => { const { line, spots } = open(slope)[0]; assert.throws(() => Glow.make(line, spots), /needs the land/); });
+// where a lamp's glow is drawn, in the camera's own frame (ahead is -z), by the shader's own lines on plain numbers: its middle, the matrices left out
+const drawnAt = (x, y, z) => { const V = (...q) => { const [a, b, c] = q.map((v) => (v instanceof Num ? v.v : v)), o = { x: num(a), y: num(b), z: num(c), mul: (k) => V(a * k.v, b * k.v, c * k.v) }; o.xyz = o; return o; }, zero = Object.assign(num(0), { x: num(0), y: num(0) });
+  const { vertex } = Glow.haloNodes({ attribute: () => zero, vec4: (a, ...r) => (r.length > 1 ? V(a, ...r) : a), positionLocal: V(x, y, z), modelViewMatrix: { mul: (v) => v }, cameraProjectionMatrix: { mul: (v) => v, element: () => ({ element: () => num(1.5) }) }, screenSize: { y: num(900) }, length: (v) => v, exp: (v) => num(Math.exp(v.v)), max: (a, b) => a.max(b) }); return [vertex.x.v, vertex.y.v, vertex.z.v]; };
+test('the glow of a lamp behind the eye never comes out in front, and one beside the eye does not turn over', () => {
+  for (const z of [0, 0.05, 0.3, 5, 50, 900]) assert.ok(drawnAt(3, -10, z)[2] >= 0, `${z} m behind: drawn ${-drawnAt(3, -10, z)[2]} m ahead`);
+  for (const z of [0.05, 0.1, 0.39]) { const [x, y, d] = drawnAt(3, -10, -z); assert.ok(x >= 0 && y <= 0 && d <= 0 && d >= -z, `${z} m ahead: drawn at ${[x, y, d]}`); }
+  assert.ok(Math.abs(drawnAt(3, -10, -50)[2] + 49.6) < 1e-9, 'one well ahead stands 0.4 m nearer');
+});
 test('a road with no lamps gets no light, and one with nothing gets nothing', () => { const { line } = open(slope)[2], bare = { lamps: [], boards: [], markers: [], signs: [], rails: [] }; for (const M of [Lamps, Glow, Signs]) assert.deepEqual(M.make(line, bare, slope), { strips: [], copies: [] }); });
