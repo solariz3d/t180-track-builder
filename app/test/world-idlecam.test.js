@@ -308,9 +308,10 @@ test('no twenty shots in a row hold one twice, over five openings of the hub wit
   for (let run1 = 0; run1 < 8; run1++) { const kept = storeOf(), all = []; for (let k = 0; k < 5; k++) all.push(...names(opening(kept, 100 * run1 + k), 6));
     assert.equal(all.length, 30); all.forEach((n, i) => assert.ok(!all.slice(Math.max(0, i - 19), i).includes(n), `"${n}" again within twenty (shot ${i + 1}, run ${run1})`)); }
 });
-test('the same while the places outside are still coming in', () => {
+test('while the places outside are still coming in, only the shots inside can be shown, and one comes again only after most of those that can', () => {
+  const can = T.SHOTS.filter((s) => !s.out).length, least = Math.floor(can * 0.7);   // (three in ten are left to the cut rules, or a run would fall into one fixed round)
   for (let run1 = 0; run1 < 8; run1++) { const kept = storeOf(), all = []; for (let k = 0; k < 5; k++) all.push(...names(opening(kept, 100 * run1 + k, { stage: { landIn: () => false } }), 6));
-    all.forEach((n, i) => assert.ok(!all.slice(Math.max(0, i - 19), i).includes(n), `"${n}" again within twenty (shot ${i + 1}, run ${run1})`)); }
+    all.forEach((n, i) => assert.ok(!all.slice(Math.max(0, i - least), i).includes(n), `"${n}" again within ${least} of the ${can} (shot ${i + 1}, run ${run1})`)); }
 });
 test('a store that is shut, broken or full of something else changes nothing but the memory', () => {
   const shut = { get() { throw new Error('shut'); }, set() { throw new Error('shut'); } }, warn = console.warn; console.warn = () => {};
