@@ -1,0 +1,65 @@
+// app/home/world/outside/westhigh_line.js: THE WEST RIM, on from the end of the west climb (westrim_line.js): up to the rim, along it, and down to the gooseneck. Pure.
+// The heights in the far west lie in three steps, 196, 315 and 435 m, with a wall between any two. The road takes no wall straight:
+//   UP      from the bench by three big round bends, each some 130 m across, in a bowl the rock has fallen out of, and out of it by a draw on to the top
+//   RIM     along the top to the brink in the south; back under itself on a ledge down to the middle step; over that and up again on the scree at the next wall; through a gap to the
+//           highest ground, down past the head of a side canyon with the dry lake under it and off by a spur; and up the face of the last knoll
+//   DOWN    round the canyon under the knoll, along its walls: round its head on the upper ledge, back lower down, out to the nose over the gooseneck, in again and round, and out along its floor
+//
+//   roads(kit) -> [road]     one road of outside/network.js, with `rock`, what tools/land/highrock.cjs does to the ground before the road is cut in it. kit: high_line.js's own,
+//                            WESTRIM, the west climb's line, where this road begins, and GOOSE, the gooseneck's, where it ends
+const UP = [
+  [4688, -503], [4685, -524], [4692, -546, 199], [4711, -561], [4735, -560], [4753, -544, 203], [4761, -515],
+  [4768, -440], [4784, -360], [4797, -270], [4803, -190], [4810, -100], [4822, -36], [4850, 6], [4890, 20], [4927, 4], [4951, -38],
+  [4961, -110], [4966, -200], [4959, -300], [4963, -400], [4974, -500], [4969, -600], [4975, -690], [4996, -750], [5036, -783], [5078, -772], [5101, -733], [5100, -680],
+  [5086, -600], [5067, -520], [5052, -440], [5049, -370], [5063, -315], [5094, -281], [5134, -274], [5171, -295], [5195, -342], [5206, -410],
+  [5212, -520], [5206, -620], [5235, -703], [5291, -783], [5359, -863], [5405, -944, 433], [5418, -1026, 437]];
+const RIM = [
+  // rolling, in from the edge and out to it
+  [5404, -1115], [5366, -1225, 428], [5340, -1330], [5316, -1430, 431], [5292, -1537, 431],
+  // down in a draw to the brink, round, and back under itself on the ledge
+  [5270, -1654], [5240, -1737], [5200, -1825], [5172, -1905], [5130, -1972], [5050, -2005], [4940, -2020], [4850, -2036], [4790, -2060], [4752, -2100], [4762, -2143], [4810, -2164], [4910, -2178], [5020, -2182], [5110, -2194], [5160, -2235], [5160, -2300], [5111, -2368, 315],
+  // over the middle step
+  [5025, -2433, 319], [4923, -2497, 312], [4810, -2541, 320], [4725, -2560], [4682, -2595], [4697, -2642],
+  // up on the scree
+  [4785, -2696], [4868, -2745], [4940, -2805], [4996, -2880], [5030, -2965], [5034, -3040], [5008, -3108], [4940, -3176], [4846, -3232], [4756, -3246], [4643, -3230], [4560, -3225], [4443, -3247, 438],
+  // the highest, and down past the side canyon's head
+  [4340, -3290, 441], [4270, -3368], [4231, -3450], [4210, -3535], [4155, -3597], [4070, -3645], [3985, -3692], [3910, -3758], [3843, -3800], [3808, -3850], [3793, -3915], [3797, -3994], [3818, -4065], [3869, -4134], [3933, -4197], [3992, -4262, 332], [4040, -4322, 331]];
+const DOWN = [
+  // up the last knoll by a cleft, and down round the canyon's head on its upper ledge
+  [4062, -4385], [4048, -4450], [4014, -4516], [3964, -4580, 355], [3912, -4640, 360], [3880, -4690, 359], [3866, -4735], [3866, -4780], [3872, -4826], [3878, -4870], [3876, -4913], [3863, -4951], [3841, -4983], [3811, -5006], [3780, -5015], [3751, -5007], [3734, -4982],
+  // back, lower down, along the wall under that ledge to the nose
+  [3729, -4945], [3729, -4902], [3725, -4855], [3707, -4809], [3681, -4772], [3656, -4734], [3625, -4700], [3585, -4676], [3545, -4650], [3508, -4625], [3470, -4599], [3428, -4583], [3386, -4571], [3347, -4554], [3309, -4530], [3266, -4511], [3225, -4490], [3194, -4460], [3170, -4420], [3147, -4380], [3125, -4341], [3112, -4303],
+  // round on the nose, over the gooseneck, and in again along the lower wall
+  [3096, -4276], [3070, -4270], [3053, -4290], [3056, -4327], [3075, -4367], [3098, -4401], [3126, -4435], [3155, -4466], [3185, -4499], [3213, -4541], [3236, -4574], [3266, -4600], [3301, -4615], [3346, -4623], [3390, -4632], [3435, -4651], [3474, -4680], [3503, -4714], [3529, -4749], [3553, -4786], [3582, -4822], [3605, -4862], [3616, -4906], [3611, -4952], [3587, -4990], [3546, -5010], [3497, -5016], [3451, -5009], [3409, -4994], [3366, -4976], [3326, -4959], [3282, -4942], [3243, -4919], [3207, -4891], [3168, -4866], [3130, -4840],
+  // the last turn, on the scree in the corner, and round once more at the foot of the walls and out over the floor
+  [3104, -4808], [3102, -4776], [3126, -4756], [3156, -4769], [3182, -4806], [3232, -4852], [3290, -4888], [3350, -4914], [3410, -4929], [3465, -4929], [3509, -4908], [3534, -4868], [3522, -4828], [3485, -4796], [3458, -4767], [3422, -4746], [3384, -4728], [3344, -4711], [3300, -4695], [3258, -4677], [3218, -4653], [3180, -4628], [3142, -4606], [3100, -4589], [3035, -4575]];
+
+// where the bed is wider, for the view: over the edge of the heights, on the ledge under the brink, on the scree and on the nose over the gooseneck a car's width more; over the dry
+// lake a place to stop (roadside/rough.js knows one on a road, where this is over 1)
+const WIDE = [[5340, -1330, 1], [5110, -2194, 1], [5030, -2965, 1], [3985, -3692, 2], [3910, -3758, 2], [3070, -4270, 1]];
+
+// what the rock does: BOWL, the outline of the hollow the three round bends lie in, and heights along the brink before it; BRINK, that of the ledges where the road turns back under itself
+const BOWL = [[4700, -585], [4735, -520], [4756, -440], [4760, -300], [4742, -200], [4695, -130], [4682, -70], [4642, -20], [4615, 45], [4680, 72], [4800, 78], [4900, 72], [4980, 30], [5008, -60], [5008, -180], [5050, -238], [5130, -230], [5200, -262], [5240, -330], [5246, -430], [5250, -540], [5250, -640], [5295, -725], [5350, -790], [5425, -900], [5438, -985], [5390, -985], [5330, -890], [5240, -800], [5165, -760], [5110, -815], [5040, -828], [4975, -800], [4940, -720], [4930, -620], [4850, -590], [4770, -580]];
+const BEFORE = [[4690, -65, 224], [4660, -5, 230], [4702, -125, 217], [4748, -200, 213], [4640, 38, 234], [4700, 40, 240], [4764, -300, 211], [4760, 45, 244]];
+// ledges and outcrops where a car could climb out of the road's own ground: each one's upper edge, with its height. The rest of what holds a car in lies far below the road (tools/land/hogback.cjs)
+const LEDGE = [[5352, -620, 470], [5300, -634, 469], [5243, -642, 468]], KNOBS = [[[4154, -3890, 466], [4176, -3936, 455], [4160, -3982, 455]], [[4496, -3492, 486], [4540, -3474, 482], [4574, -3492, 470], [4582, -3520, 468]], [[4274, -4066, 366], [4294, -4100, 354], [4298, -4126, 355]], [[4482, -3502, 481], [4448, -3490, 478], [4432, -3512, 476]],
+  [[4172, -3832, 492], [4158, -3884, 490]], [[5190, -232, 456], [5164, -213, 456], [5138, -218, 452]], [[4214, -3744, 484], [4188, -3806, 487]], [[4300, -3686, 490], [4238, -3728, 483]], [[4352, -3594, 484], [4322, -3642, 484]], [[4634, -3520, 480], [4602, -3498, 485]], [[4442, -3536, 484], [4398, -3576, 485]],
+  [[5146, -3097, 464], [5120, -3096, 451]], [[5254, -376, 466], [5282, -400, 466]], [[4386, -3594, 483], [4366, -3575, 483]], [[5272, -490, 470], [5272, -520, 470]]];
+const BRINK = [[5122, -1990], [5085, -2062], [5108, -2132], [5095, -2201], [4910, -2194], [4800, -2180], [4742, -2155], [4732, -2098], [4775, -2042], [4850, -2018], [4940, -2002], [5050, -1985]];
+
+export function roads({ curve, even, runs, highLine, WESTRIM, GOOSE }) {
+  const from = WESTRIM.p.at(-1), on = GOOSE.p.reduce((b, q) => (Math.hypot(q[0] - 2952, q[1] + 4571) < Math.hypot(b[0] - 2952, b[1] + 4571) ? q : b));
+  const via = [[from[0], from[1], WESTRIM.y.at(-1)], ...UP, ...RIM, ...DOWN, [on[0], on[1], 7]], wide = via.map(([x, z], k) => [k, (WIDE.find((q) => q[0] === x && q[1] === z) || [0, 0, 0])[2]]), road = highLine({ via, wide, joins: [{ road: GOOSE, end: 1, bed: 8 }] }, { curve, even, runs });
+  const { p, y } = road, n = p.length, at = ([x, z]) => p.reduce((b, q, i) => (Math.hypot(q[0] - x, q[1] - z) < Math.hypot(p[b][0] - x, p[b][1] - z) ? i : b), 0);
+  const legs = (a, b) => p.map((q, i) => [q[0], q[1], y[i]]).filter((_, i) => i >= at(a) && i <= at(b) && i % 3 === 0);
+  // a fall of rock the road lies on: from one place of it to another, falling away on its right (side 1) or its left (-1) past the bed, level behind it for so many metres and then falling
+  // the other way too, unless the wall it lies against stands higher there; low: nothing of it past the brink of ground that high
+  const under = (a, b, side, behind, low, slope = 0.68, off = 9) => { const edge = []; for (let i = at(a); i <= at(b); i += 8) { const u = p[Math.max(0, i - 2)], v = p[Math.min(n - 1, i + 2)], l = Math.hypot(v[0] - u[0], v[1] - u[1]); edge.push([p[i][0] - (v[1] - u[1]) / l * off * side, p[i][1] + (v[0] - u[0]) / l * off * side, y[i] - 1]); } return { edge: side > 0 ? edge : edge.reverse(), slope, behind, back: slope, low }; };
+  return [{ name: 'the west rim', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, ...road,
+    rock: { over: [1.8, 30, 6],
+      heaps: [under([4810, -2164], [5160, -2300], -1, 45, 280), under([4697, -2642], [5034, -3040], 1, 60, 280), under([3808, -3850], [3992, -4262], 1, 18, 290), under([3130, -4840], [3100, -4589], 1, 40, -20),
+        { edge: LEDGE, slope: 5, behind: 45, back: 0.5 }, ...KNOBS.map((edge) => ({ edge, slope: 3, behind: 8, back: 3 }))],
+      // what would be left standing inside the first bend
+      takes: [{ y: 202, poly: [[4700, -500], [4752, -496], [4752, -532], [4730, -549], [4708, -546], [4698, -528]] }],
+      lays: [{ poly: BOWL, legs: [...legs([4685, -524], [5418, -1026]), ...BEFORE], fall: 5 }, { poly: BRINK, legs: legs([5130, -1972], [5110, -2194]), wall: 2.6, fall: 5 }] } }];
+}
