@@ -46,3 +46,12 @@ function profile(list, all) {
   return (s) => { let k = 0; while (k < g.length - 1 && s > P[k + 1][0]) k++; let y = P[k][1] + g[k] * (s - P[k][0]);
     for (const j of [k, k + 1]) { if (j < 1 || j >= g.length) continue; const [c, , L] = P[j], d = L / 2 - Math.abs(s - c); if (d > 0) y += (g[j] - g[j - 1]) * d * d / (2 * L); } return y; };
 }
+
+// IS A PLACE NEAR ANY OF THESE ROADS? nearRoads(roads) -> (x, z, pad) => true where a point of a road's line lies closer than half its width and `pad` metres. The points are kept by
+// squares and only those in reach are looked at: thousands of bushes and stones ask, and gone through whole the roads' points cost the opening more with every road that was added
+const SQUARE = 20;   // m
+export function nearRoads(roads) {
+  const by = new Map(), at = (v) => Math.floor(v / SQUARE), key = (i, j) => i * 4096 + j; let most = 0;
+  for (const r of roads) { most = Math.max(most, r.w / 2); for (const [x, z] of r.p) { const k = key(at(x), at(z)); if (!by.has(k)) by.set(k, []); by.get(k).push([x, z, r.w / 2]); } }
+  return (x, z, pad) => { const d = most + pad; for (let i = at(x - d); i <= at(x + d); i++) for (let j = at(z - d); j <= at(z + d); j++) for (const [a, b, half] of by.get(key(i, j)) || []) if (Math.hypot(a - x, b - z) < half + pad) return true; return false; };
+}

@@ -96,6 +96,25 @@ test('an area that throws is left out with an error that names it, and the next 
   assert.equal(parent.children.length, 1); assert.deepEqual(Object.keys(h.info().failed), ['bad', 'empty']); assert.match(String(err.mock.calls[0].arguments[0]), /"bad".*no such rock/s);
 });
 
+test('the next place is made while the one before it waits for its shaders, no more than one ahead, and they are shown in their order', async () => {
+  const log = [], waits = [], make = (n) => async () => { log.push(`make ${n}`); const group = new Obj(); group.n = n; return { group }; }, turn = () => new Promise((r) => setTimeout(r, 5));
+  const { h, parent } = start({ a: make('a'), b: make('b'), c: make('c') }, { compile: (o) => new Promise((r) => { log.push(`shaders ${o.n}`); waits.push(r); }) });
+  await turn(); assert.deepEqual(log, ['make a', 'shaders a', 'make b']); assert.equal(parent.children.length, 0);
+  waits.shift()(); await turn(); assert.deepEqual(log.slice(3), ['shaders b', 'make c']); assert.deepEqual(parent.children.map((o) => o.n), ['a']);
+  waits.shift()(); await turn(); waits.shift()(); await h.done; assert.deepEqual(parent.children.map((o) => o.n), ['a', 'b', 'c']);
+});
+
+test('while he moves no place is made ahead', async () => {
+  const log = [], waits = [], make = (n) => async () => { log.push(`make ${n}`); return { group: new Obj() }; }, turn = () => new Promise((r) => setTimeout(r, 5)), ctx = { THREE: { Vector3: V3 }, sun: () => ({}), breathe: async () => {}, others: {}, ahead: () => false };
+  const { h } = start({ a: make('a'), b: make('b') }, { ctx, compile: () => new Promise((r) => { waits.push(r); }) });
+  await turn(); assert.deepEqual(log, ['make a']); waits.shift()(); await turn(); assert.deepEqual(log, ['make a', 'make b']); waits.shift()(); await h.done;
+});
+
+test('a place whose shaders fail is freed and left out, and the one made meanwhile still comes in', async (t) => {
+  t.mock.method(console, 'error', () => {}); let freed = 0; const bad = new Obj(), { h, parent } = start({ bad: async () => ({ group: bad, dispose: () => { freed++; } }), good: async () => ({ group: new Obj() }) }, { compile: async (o) => { if (o === bad) throw new Error('no such look'); } });
+  await h.done; assert.equal(freed, 1); assert.equal(parent.children.length, 1); assert.deepEqual(Object.keys(h.info().failed), ['bad']);
+});
+
 test('the full version is asked for only as the eye comes near, and shown only once it is ready', async () => {
   let asked = 0; const far = new Obj(), near = new Obj(), { h, cam } = start({ a: async () => ({ group: new Obj(), far, near: async () => { asked++; return near; } }) }); await h.done;
   h.tick(0.01, cam(500)); assert.equal(asked, 0); assert.ok(far.visible); h.tick(0.01, cam(90)); assert.equal(asked, 1); assert.ok(far.visible, 'the far one stays meanwhile');
