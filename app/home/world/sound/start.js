@@ -57,8 +57,8 @@ export function planOf({ idle, fires = null, spool = false, says = null }) {
     return { ...base, prime: base.prime * 2, chambers, gap, closer: (last / gap) ** (1 / (chambers - 1)), flare: 0.16, hold: 0.12, pop: 0.55 };
   }
   if (kind === 'radial') { const rows = clamp(set('rows', [s.rows, 'words'], [2, 'guess']), 1, 6), rpm = 78; return { ...base, rows, row: 0.42, rpm, turn: 60 * 2.6 / rpm, beats: 4, depth: 0.95, loud: 0.8, coughs: [], flare: 0.12, hold: 0.25, pop: 0.6 }; }
-  const beats = set('beats', [fires, 'sample'], [s.cylinders ? s.cylinders / 2 : null, 'words'], [4, 'guess']), rpm = Math.min(idle * 0.3, 340 - 160 * weight), turn = 60 * (2.5 + 2.5 * weight) / rpm;
-  return { ...base, beats, rpm, turn, depth: clamp(1.25 - 0.1 * beats, 0.5, 0.95), loud: 0.62, coughs: weight > 0.65 ? [turn * 0.62] : [], flare: 0.2 + 0.25 * (1 - weight), hold: 0.1 + 0.14 * weight, pop: 0.3 + 0.35 * weight };
+  const beats = set('beats', [fires, 'sample'], [s.cylinders ? s.cylinders / 2 : null, 'words'], [4, 'guess']), rpm = Math.min(idle * 0.3, 430 - 270 * weight), turn = 60 * (2.5 + 3.5 * weight) / rpm;   // the lighter, the quicker it spins up and the higher it barks
+  return { ...base, beats, rpm, turn, depth: clamp(1.25 - 0.1 * beats, 0.5, 0.95), loud: 0.62, coughs: weight > 0.65 ? [turn * 0.62] : [], flare: 0.14 + 0.46 * (1 - weight), hold: 0.1 + 0.14 * weight, pop: 0.3 + 0.35 * weight };
 }
 
 // ---- the start as sums, from the moment its pump has run ----
