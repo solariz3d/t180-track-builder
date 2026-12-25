@@ -16,8 +16,9 @@ const { Fn, float, vec2, vec3, uniform, positionWorld, cameraPosition, normalWor
 
 // ---- the tripod ----
 // a mast of three pipes with a zigzag between them, from a to b
+const thinOf = (wide, t) => wide * (0.55 + 0.45 * Math.sin(PI * Math.min(1, Math.max(0, t))));   // m: a pipe from the mast's middle, t of the way along
 function mast(w, a, b, wide, pipe, bay = 3.2) { const A = V(a), B = V(b), d = B.clone().sub(A), L = d.length(); d.normalize(); const u = new THREE.Vector3(0, 1, 0).cross(d).normalize(), v = d.clone().cross(u), n = Math.max(2, Math.round(L / bay));
-  const p = (k, t) => { const q = k * TAU / 3 + 0.5, thin = wide * (0.55 + 0.45 * Math.sin(PI * Math.min(1, Math.max(0, t)))); return A.clone().addScaledVector(d, t * L).addScaledVector(u, thin * Math.cos(q)).addScaledVector(v, thin * Math.sin(q)).toArray(); };
+  const p = (k, t) => { const q = k * TAU / 3 + 0.5, thin = thinOf(wide, t); return A.clone().addScaledVector(d, t * L).addScaledVector(u, thin * Math.cos(q)).addScaledVector(v, thin * Math.sin(q)).toArray(); };
   for (let k = 0; k < 3; k++) { const pts = Array.from({ length: 9 }, (_, i) => p(k, i / 8)); w.tube('rusted', pts, pipe, 7); for (let i = 0; i < n; i++) { const j = (k + 1) % 3; w.tube('rusted', [p(i % 2 ? j : k, i / n), p(i % 2 ? k : j, (i + 1) / n)], pipe * 0.42, 5); w.fine(() => w.tube('rusted', [p(k, i / n), p(j, i / n)], pipe * 0.36, 5)); } } }
 function tripod(w, ground, base) {
   const top = base + HEAD;
@@ -26,9 +27,12 @@ function tripod(w, ground, base) {
     for (const k of [-1, 1]) mast(w, leg(0, 3 * k), leg(0.6, 1.7 * k), 0.8, 0.2); mast(w, leg(0.42), leg(0.975), 0.95, 0.24);
     // the clamps lie square to the leg and are deeper than its masts, so every pipe goes in at one end and out at the other, and none through a side; the bolts are heads on the faces, for the pipes fill the inside
     const lean = -Math.atan2(FEET - 3.4, top - g), DEEP = 2.5;
-    for (const t of [0.44, 0.585]) { const [x, y, z] = leg(t); w.at(x, y, z, { ry: -a + PI / 2, rx: lean }, () => { w.box('mustard', 6.2, 0.9, DEEP, 0, -0.45, 0); w.fine(() => { for (const k of [-1, 1]) for (const e of [-1, 1]) w.cyl('mustard', 0.34, 0.34, 0.4, k * 2.5, 0, e * (DEEP / 2 + 0.15), { axis: 'z', seg: 10 }); }); }); }
-    // small lights up each leg, so that it can be found by night from up on the rim
-    for (const t of [0.12, 0.27, 0.42, 0.6, 0.78]) { const [x, y, z] = leg(t); w.ball('bulb', 0.3, x, y + 1.3, z, 1); }
+    for (const t of [0.44, 0.585]) { const [x, y, z] = leg(t); w.at(x, y, z, { ry: -a + PI / 2, rx: lean }, () => { w.box('mustard', 6.2, 0.9, DEEP, 0, -0.45, 0); w.fine(() => { for (const k of [-1, 1]) for (const e of [-1, 1]) w.cyl('mustard', 0.34, 0.34, 0.4, k * 2.5, 0, e * (DEEP / 2 + 0.15), { axis: 'z', seg: 10 }); }); w.ball('bulb', 0.3, 0, 0, DEEP / 2 + 0.25, 1); }); }
+    // small lights up each leg, so that it can be found by night from up on the rim, each on something: on the clamps (above), on a bar between the upper masts, on a pipe of the lower one
+    // by(t, off, u, v): from the leg's line, off to the side, then u and v as mast() lays its pipes (v is out and up)
+    const run = -Math.sin(lean), fall = Math.cos(lean), by = (t, off, u, v) => { const [x, y, z] = leg(t, off); return [x + s * u + c * fall * v, y + run * v, z - c * u + s * fall * v]; }, [U0, V0, U1, V1] = [Math.cos(0.5), Math.sin(0.5), Math.cos(TAU / 3 + 0.5), Math.sin(TAU / 3 + 0.5)];
+    for (const t of [0.12, 0.27]) { const q = thinOf(0.8, t / 0.6), off = 3 - 1.3 * t / 0.6; w.tube('rusted', [by(t, off, U0 * q, V0 * q), by(t, -off, U1 * q, V1 * q)], 0.1, 6); w.ball('bulb', 0.3, ...by(t, 0, 0, (V0 + V1) / 2 * q + 0.35), 1); }
+    { const q = thinOf(0.95, (0.78 - 0.42) / 0.555); w.ball('bulb', 0.3, ...by(0.78, 0, U0 * q, V0 * q + 0.48), 1); }
     const tip = leg(0.965), toe = leg(1.004); w.tube('mustard', [tip, toe], 1.15, 12); w.cyl('concrete', 4.2, 3.7, 1.9, c * FEET, g - 1.2, s * FEET, { seg: 20 }); w.stood.push({ x: c * FEET, z: s * FEET, r: 5 }); }
   // the head: a plate, a ring under it, what the line hangs from, and a knob on top with a red light
   w.cyl('rusted', 5.4, 5.4, 1.1, 0, top - 0.4, 0, { seg: 30 }); w.cyl('mustard', 3.6, 3.1, 0.9, 0, top + 0.7, 0, { seg: 26 }); w.cyl('mustard', 0.9, 0.7, 2.2, 0, top + 1.6, 0, { seg: 16 }); w.ring('mustard', 5.45, 0.24, 0, top + 0.15, 0, { rx: PI / 2, seg: 36 });
