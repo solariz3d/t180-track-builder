@@ -9,7 +9,8 @@
 //                       own test (home.rs read_car; L320 E), up to READ_MAX_BYTES. A network path is refused before it is looked up. Anything else is
 //                       refused with an Err string that says why. Off the page's thread: a car's kn5 is up to about 110 MB (D, 2026-12-09).
 //                       L361 turbine: also the car's extension\car_coordinates.lua (its turbines, exhausts and flame; themes/turbine.js reads it),
-//                       and its sound bank, the .bank named as the car's folder directly in its sfx\ (sound/voice.js reads it, in pieces).
+//                       and its sound bank, the .bank named as the car's folder directly in its sfx\ (sound/voice.js reads it, in pieces),
+//                       and its ui\ui_car.json, what it says of itself: its engine's kind, for its start (sound/). Its packed data.acd is never read.
 //   world_read(path, maxSide) -> as above, a DDS then made at most maxSide a side before it crosses (shrink_dds, L321: a car not chosen wears it).
 //   world_read(path, from, len) -> one PIECE of that file, under the same checks: PIECE_MAGIC, the file's whole length (u64, little-endian), then its
 //                       bytes from `from`, at most `len` of them (read_piece). The page takes a big file this way, so no one answer holds its thread long.
@@ -69,7 +70,7 @@ pub fn car_files(root: &Path, path: &Path) -> Result<CarFiles, String> {
 }
 
 /// The file world_read may hand over, or why not: the car kn5 of a car folder, a picture directly in one of its skins/<id>/, or its
-/// extension/car_coordinates.lua (L361 turbine), or its own sound bank, sfx/<the car folder's name>.bank.
+/// extension/car_coordinates.lua (L361 turbine), its own sound bank, sfx/<the car folder's name>.bank, or its ui/ui_car.json.
 pub fn readable(root: &Path, path: &Path) -> Result<PathBuf, String> {
     not_remote(path)?;
     let cars = cars_dir(root)?;
@@ -82,8 +83,9 @@ pub fn readable(root: &Path, path: &Path) -> Result<PathBuf, String> {
     let coords = depth == 3 && parent_is("extension", 1) && p.file_name().and_then(|n| n.to_str()).map(|n| n.eq_ignore_ascii_case("car_coordinates.lua")).unwrap_or(false);
     let bank = depth == 3 && parent_is("sfx", 1) && ext_of(&p) == "bank"
         && match (p.file_stem(), p.ancestors().nth(2).and_then(|c| c.file_name())) { (Some(a), Some(b)) => a.eq_ignore_ascii_case(b), _ => false };
-    let ok = (depth == 2 && is_car_kn5(&p)) || (depth == 4 && parent_is("skins", 2) && PICTURE_EXT.contains(&ext_of(&p).as_str())) || coords || bank;
-    if !ok { return Err(format!("refused: {} is not a car's kn5, a skin's picture, its extension\\car_coordinates.lua or its own sound bank", path.display())); }
+    let words = depth == 3 && parent_is("ui", 1) && p.file_name().and_then(|n| n.to_str()).map(|n| n.eq_ignore_ascii_case("ui_car.json")).unwrap_or(false);
+    let ok = (depth == 2 && is_car_kn5(&p)) || (depth == 4 && parent_is("skins", 2) && PICTURE_EXT.contains(&ext_of(&p).as_str())) || coords || bank || words;
+    if !ok { return Err(format!("refused: {} is not a car's kn5, a skin's picture, its extension\\car_coordinates.lua, its own sound bank or its ui\\ui_car.json", path.display())); }
     let car = p.ancestors().find(|a| a.parent() == Some(cars.as_path()));
     let t180 = car.and_then(|c| c.file_name().and_then(|n| n.to_str()).map(|id| crate::home::read_car(c, id, crate::home::PINNED_CARS).is_some()));
     if t180 != Some(true) { return Err(format!("refused: {} is not a T-180 car's file (the scan's test, home.rs read_car)", path.display())); }
@@ -305,6 +307,21 @@ mod tests {
         for b in &bads { put(b, b"x"); }
         assert!(readable(&ac, &good).is_ok());
         for bad in bads.iter().chain([car.join("sfx")].iter()) {
+            let e = readable(&ac, bad).unwrap_err();
+            assert!(e.starts_with("refused:"), "{} gave {e}", bad.display());
+        }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cars_own_words_are_readable_and_its_packed_data_is_not() {
+        let d = tmp("words"); let ac = fake(&d); let car = ac.join("content").join("cars").join("t180_x_active"); let other = ac.join("content").join("cars").join("plain_car");
+        let good = car.join("ui").join("ui_car.json"); put(&good, b"{}");
+        let bads = [car.join("data.acd"), car.join("ui").join("data.acd"), car.join("ui").join("other.json"), car.join("ui_car.json"), car.join("ui").join("sub").join("ui_car.json"),
+                    car.join("skins").join("red").join("ui_car.json"), other.join("ui").join("ui_car.json"), ac.join("content").join("tracks").join("t").join("ui").join("ui_car.json")];
+        for b in &bads { put(b, b"x"); }
+        assert!(readable(&ac, &good).is_ok());
+        for bad in bads.iter().chain([car.join("ui")].iter()) {
             let e = readable(&ac, bad).unwrap_err();
             assert!(e.starts_with("refused:"), "{} gave {e}", bad.display());
         }
