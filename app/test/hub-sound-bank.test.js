@@ -3,7 +3,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readBank } = require('../home/world/sound/bank.js'), { recipeOf, partsOf, levelAt } = require('../home/world/sound/recipe.js');
+const zlib = require('node:zlib');
+const { readBank, packetsOf } = require('../home/world/sound/bank.js'), { headersOf, unpack } = require('../home/world/sound/vorbis.js'), { SETUPS } = require('../home/world/sound/vorbis_setups.js'), { recipeOf, partsOf, levelAt } = require('../home/world/sound/recipe.js');
 
 const u32 = (...v) => { const b = Buffer.alloc(4 * v.length); v.forEach((x, i) => b.writeUInt32LE(x >>> 0, i * 4)); return b; };
 const u16 = (...v) => { const b = Buffer.alloc(2 * v.length); v.forEach((x, i) => b.writeUInt16LE(x, i * 2)); return b; };
@@ -57,6 +58,23 @@ test('a file that is cut off, is no bank, or says more than it holds is refused 
   assert.throws(() => readBank(arrayOf(bare.subarray(0, 30))), /cut off/); assert.throws(() => readBank(new ArrayBuffer(0)), /cut off/);
   assert.throws(() => readBank(arrayOf(riff(chunk('FMT ', u32(80, 0))))), /no FSB5/);
   assert.throws(() => readBank(arrayOf(small({ count: 5000 }))), /sample 0 says 5000 frames and has bytes for 16/);
+});
+
+// ---- a bank packed as Vorbis ----
+// packets with nothing in them but the bit that tells a long block (2048 frames) from a short one (256)
+const packed = (blocks) => Buffer.concat([...blocks.map((long) => Buffer.concat([u16(3), Buffer.from([long ? 2 : 0, 9, 9])])), u16(0), Buffer.from('what the padding holds')]);
+test('packets are walked by the size before each, up to the 0 that ends them, and no more of them than the frames asked for need', () => {
+  const all = packetsOf(packed([0, 1, 1, 0])); assert.equal(all.packets.length, 4); assert.equal(all.frames, 576 + 1024 + 576); assert.deepEqual([...all.packets[1]], [2, 9, 9]);
+  assert.equal(packetsOf(packed([0, 1, 1, 0]), 577).packets.length, 3); assert.deepEqual(packetsOf(new Uint8Array(0)), { packets: [], frames: 0 });
+  assert.throws(() => packetsOf(Uint8Array.of(200, 0, 2, 9)), /past the end/);
+});
+test('each setup header is the one its number names, and a number that is not known is said', () => {
+  for (const [n, text] of Object.entries(SETUPS)) assert.equal(zlib.crc32(Buffer.from(text, 'base64')), Number(n));
+  const h = Buffer.from(headersOf(48000, 2, 0xa4f666fc)); assert.deepEqual([...h.subarray(0, 3)], [2, 30, 16]); assert.equal(h.readUInt32LE(3 + 12), 48000); assert.equal(h[3 + 11], 2); assert.equal(h.subarray(49, 56).toString('latin1'), '\x05vorbis');
+  assert.throws(() => headersOf(48000, 2, 0x1234), /not known \(0x1234\)/);
+});
+test('a packed bank says so in plain words where there is no decoder, or where a sample does not name its setup', async () => {
+  await assert.rejects(unpack({ freq: 48000, chans: 1, setup: 0xa4f666fc, packets: [], frames: 0 }), /no decoder for it here/); assert.throws(() => readBank(arrayOf(small({ codec: 15 }))).packed(0), /which Vorbis setup/); assert.throws(() => readBank(arrayOf(small())).packed(0), /PCM16, not VORBIS/);
 });
 
 test('a codec it cannot decode is named, its list still read, and no sound guessed at', () => {
