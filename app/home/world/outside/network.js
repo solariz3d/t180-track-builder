@@ -108,6 +108,7 @@ function along(go, stop) { const q = []; for (let i = nearRound + go * 9; i > 4 
 const upBank = along(-1, (v) => Math.hypot(...v) > rimR - 90), downBank = along(1, (v) => Math.atan2(v[1], v[0]) / D2R > -122 && Math.atan2(v[1], v[0]) / D2R < -60);
 const rimBy = (q) => rimAt(Math.atan2(q[1], q[0]) / D2R), first = (q) => edge(q[0]);
 const TOWN_AT = { x: TOWN.at[0], z: TOWN.at[1], heading: TOWN.heading }, STREET = 0;   // the street runs through the middle, along the town's depth
+const INTO_TOWN = [[-70, 170], [-36, 110], [-12, 60], [-2, 25]];   // the river road's last places before the street, [m aside of the street's line, m before its end]: it swings over to that line and comes in along it
 const smoothRoad = (p, w) => even(curve(p, 10), 6, w);
 
 // ---- the mountain road: over the valley's floor, up a fall of rock at its head, back along the front mesa's wall, round its nose and over the mirrors to the flat top, and
@@ -173,7 +174,7 @@ export const ROADS = [
   { name: 'the round place', kind: 'paved', w: DRIVE.round.w, crosses: true, closed: true, p: circle(ROUND, DRIVE.round.r), y: level(circle(ROUND, DRIVE.round.r), 0.03) },
   { name: 'gate track', kind: 'dirt', w: 2 * PATH.half, crosses: true, p: NORTH.near }, NORTH.road, { name: 'gate track, past the ring', kind: 'dirt', w: 2 * PATH.half, p: NORTH.far },
   { name: 'up the river', kind: 'paved', w: 9, crosses: true, ditch: 'right', p: smoothRoad([first(upBank), ...upBank, rimBy(upBank[upBank.length - 1])], 6) },
-  { name: 'down the river', kind: 'paved', w: 9, crosses: true, ditch: 'left', p: smoothRoad([first(downBank), ...downBank.slice(0, -7), polar(-117, 455), polar(-104, 650), polar(-98.5, 780), toWorld(TOWN_AT, STREET, TOWN.d / 2)], 6) },
+  { name: 'down the river', kind: 'paved', w: 9, crosses: true, ditch: 'left', p: smoothRoad([first(downBank), ...downBank.slice(0, -7), polar(-117, 455), polar(-104, 650), ...INTO_TOWN.map(([x, z]) => toWorld(TOWN_AT, x, TOWN.d / 2 + z)), toWorld(TOWN_AT, STREET, TOWN.d / 2)], 6) },
   { name: 'the town\'s main street', kind: 'paved', w: 11, crosses: true, p: even(curve([toWorld(TOWN_AT, STREET, TOWN.d / 2), toWorld(TOWN_AT, STREET, 0), toWorld(TOWN_AT, STREET, -TOWN.d / 2), polar(-86.5, 1440), rimAt(-81)], 10), 8, 3) },
   { name: 'rim road', kind: 'paved', w: 9, crosses: true, shoulder: 1, gravel: 1.4, grid: 5, ...RING },   // (ring_line.js)
   { name: 'to the nuclear plant', kind: 'paved', w: 8, p: curve([rimAt(19), polar(21, 1850), polar(23.4, 2350), polar(23.6, 2850), ...own('nuclear', [[-30, 640]])]) },
