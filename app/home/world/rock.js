@@ -3,7 +3,7 @@
 //
 //   HOW FAR: ROCK, the one number to turn up or down: degrees the body leans at the very most, whatever the engine does.
 //
-//   makeMotion()  -> { step(dt, heard), rest(), still, lean, nose, push }   the sums alone, no picture: lean, nose in degrees (left side up, nose up), push in m (forward)
+//   makeMotion()  -> { step(dt, heard), rest(), still, lean, nose, push, lift }   the sums alone, no picture: lean, nose in degrees (left side up, nose up), push and lift in m (forward, up)
 //   splitIndex(index, wheel) -> { body, wheels }   a mesh's triangles: the body's, and what hangs at a wheel (kn5car.js assemblyOf's numbers, 0 the body)
 //   createRock({ THREE, slots, heard, reduced }) -> { step(dt), body(slot), state(), dispose() }
 //     body(slot)  THE BODY'S MOTION FOR ANYTHING THAT RIDES ON IT: a group that stands and leans with the body of that slot's car, in the car's own metres (as its file
@@ -20,6 +20,8 @@ export const FEEL = {
   electric: { gain: 0.45, hz: 2.4, damp: 1, nose: 0, noseHz: 2.4, idle: 0, limit: 0, held: 0, kick: 0 },     // one quick clean lean, and no tremble
   jet: { hz: 0.8, damp: 0.75, nose: 0.55, tremble: 0.05, from: 0.3, push: 0.02 },   // nose down as the thrust builds, from this share of its revs on; push: m it strains forward
 };
+// m the body rises on its springs at its largest lean: without it the low side of a car that sits close comes down on its own wheel, and through the deck
+export const LIFT = 0.03;
 const STEP = 1 / 120, QUICK = 0.03, LEAST = 0.002;   // s a step of the springs; s over which the revs' change is read; under this share of ROCK it is at rest
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), slope = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const soft = (x) => x / Math.pow(1 + x * x * x * x, 0.25);   // as it is when small, and never past 1
@@ -29,8 +31,8 @@ export function makeMotion() {
   let x = 0, vx = 0, y = 0, vy = 0, last = null, rate = 0, turns = 0, was = 'still', how = 'piston', out = 0;
   const spring = (p, v, to, hz, damp, dt) => { const w = 2 * Math.PI * hz; v += (w * w * (to - p) - 2 * damp * w * v) * dt; return [p + v * dt, v]; };
   const M = {
-    lean: 0, nose: 0, push: 0, still: true,
-    rest() { x = vx = y = vy = rate = turns = out = 0; last = null; was = 'still'; M.lean = M.nose = M.push = 0; M.still = true; },
+    lean: 0, nose: 0, push: 0, lift: 0, still: true,
+    rest() { x = vx = y = vy = rate = turns = out = 0; last = null; was = 'still'; M.lean = M.nose = M.push = M.lift = 0; M.still = true; },
     step(dt, heard) {
       if (!(dt > 0)) return M;
       const on = !!heard && heard.state !== 'still' && heard.top > 0 && Number.isFinite(heard.rpm), level = on ? clamp(heard.rpm / heard.top, 0, 1.1) : 0, state = on ? heard.state : 'still';
@@ -44,7 +46,7 @@ export function makeMotion() {
       // the tremble: the engine's own beat, held to what a screen can show
       const beat = clamp((on ? heard.rpm : 0) / 120, 4, 9), size = state !== 'running' ? 0 : how === 'jet' ? F.tremble * Math.abs(y) : F.idle + (F.limit - F.idle) * slope(0.9, 0.97, level);
       out += (size - out) * (1 - Math.exp(-dt / 0.08)); turns += beat * dt; const shake = out * (0.6 * Math.sin(2 * Math.PI * turns) + 0.4 * Math.sin(2 * Math.PI * turns * 1.37));
-      M.lean = ROCK * soft(x + shake); M.nose = ROCK * F.nose * soft(y); M.push = how === 'jet' ? -F.push * soft(y) : 0;
+      M.lean = ROCK * soft(x + shake); M.nose = ROCK * F.nose * soft(y); M.push = how === 'jet' ? -F.push * soft(y) : 0; M.lift = LIFT * Math.min(1, (M.lean / ROCK) ** 2 + (M.nose / ROCK) ** 2);
       if (!on && Math.abs(x) + Math.abs(y) + Math.abs(out) < LEAST && Math.abs(vx) + Math.abs(vy) < LEAST * 10) M.rest(); else M.still = false;
       return M; },
   };
@@ -71,7 +73,7 @@ export function createRock({ THREE, slots, heard, reduced = () => false }) {
     cars.set(sl, c = { body, feet, shell, motion: makeMotion(), placed: null, pairs: null, todo: null, shown: false, pivot: new THREE.Vector3(), left: 1, fwd: 1 }); } return c; };
   const show = (c, yes) => { if (c.shown === yes) return; c.shown = yes; for (const [mesh] of c.pairs) mesh.visible = !yes; if (!yes) c.shell.visible = c.feet.visible = false; };
   const stand = (c) => { const M = c.motion, r = Math.PI / 180, p = c.placed.position; turn.set(-c.fwd * M.nose * r, 0, c.left * M.lean * r); c.body.quaternion.setFromEuler(turn);
-    arm.copy(c.pivot).applyQuaternion(c.body.quaternion); c.body.position.copy(p).add(c.pivot).sub(arm); c.body.position.z += c.fwd * M.push; };
+    arm.copy(c.pivot).applyQuaternion(c.body.quaternion); c.body.position.copy(p).add(c.pivot).sub(arm); c.body.position.z += c.fwd * M.push; c.body.position.y += M.lift; };
   // the slot's car as it is now: its frame, its wheels (about whose middle the body leans), which side is its left and which end its nose
   const meet = (sl, c) => { if (c.placed === sl.placed) return; if (c.pairs) show(c, false); c.shell.clear(); c.feet.clear(); c.motion.rest(); c.pairs = c.todo = null; c.placed = sl.placed; if (!sl.placed) return;
     const as = sl.placed.userData.assembly, w = (Array.isArray(as) ? as : []).map((a) => (a && a.wheel ? a.wheel.o : null)), on = w.filter(Boolean), mid = (k) => on.reduce((s, o) => s + o[k], 0) / on.length;
