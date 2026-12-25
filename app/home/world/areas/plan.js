@@ -155,6 +155,9 @@ export const BESIDE = {
   north_pool: { name: 'north_pool', x: -3935, y: 5.8, z: 3440, heading: -135, footprint: { r: 44 }, swap: 480, why: 'What the north-east road ends at: a pool with palms and a camp by its last round of tar, so that who drives out to it has somewhere to stop.' },
   // the breaker's yard, off the straight before the hairpin at the drift track: clear of that bend's view and of every run-off. No ground is cut for it (breakers/index.js)
   breakers: { name: 'breakers', x: -3215, y: 4.07, z: 1676, heading: -75, footprint: { r: 58 }, swap: 420, pads: [], why: 'Where the drift track\'s cars come from and where they end: shells in stacks, a crane with one more on its magnet, tyres down the wash, and a fence of doors.' },
+  // the stakes that go straight at the tower of rock the road to the south face bends round (outside/down_line.js CORNERS): own x = 0 is their one line, in the road's own direction as it begins
+  // to bend, through the tower's middle. The origin is the tripod at the rock's foot; the two rows are first_line/index.js ROWS, and between them stands the tower. No ground is cut for it
+  first_line: { name: 'first_line', x: -4383.68, y: 4.6, z: -3728.72, heading: 33.84, footprint: { w: 8, d: 526, cx: 0, cz: -16 }, swap: 420, pads: [], why: 'Old survey stakes that go straight on where the road bends, up to the foot of a cliff, and come out again behind it.' },
 };
 export const NAMES = ['solartower', 'solarfarm', 'nuclear', 'base', 'cave', 'dam', 'cliffs', 'farms', 'grandstand'];
 

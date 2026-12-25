@@ -14,8 +14,8 @@ import { whole } from './lay.js';
 export const FAR = { sign: { change: 120, gone: 600 }, board: { change: 120, gone: 600 }, marker: { change: 200, gone: 200 } };   // m from the eye
 export const SHINE = 0.22;
 export const BOARD = { wide: 0.46, tall: 0.61, up: 1.22 }, MARKER = { tall: 1.2, rail: 1.08, from: 0.55 }, SIGN = { up: 1.75, tall: 0.5, inner: 0.35 };   // m over the road's edge; inner: a plate's near side, out from the tar
-const SAYS = { 'the drive': 'Hub', 'round the fountain': 'Fountain', 'the round place': 'Hub', 'the town\'s main street': 'Town', 'up the river': 'Upper river', 'down the river': 'Lower river', 'the mountain road': 'Lookout', 'out of the tower gate': 'Solar tower', 'the tower way': 'Solar tower', 'to the dwellings': 'Cliff houses', 'the spur road': 'Spur', 'the north-east road': 'Spur', 'the north descent': 'North rim', 'the west rim': 'West climb', 'the east valley': 'Solar farm', 'the high canyon': 'North rim', 'to the spur road': 'Spur', 'into the north canyon': 'North rim' };
-const NONE = [/, its round$/, /^the north-east arm$/, /^town, /, /^lookout, /, /^over the river$/, /^up to the corner$/, /^the east rim$/, /^canyon, /, /^the hidden /, /^gooseneck, /, /second way in$/, /^(through|before) the /, /^behind /, /^the shelf /, /^the south gap/, /^(to )?the south face$/];
+const SAYS = { 'the drive': 'Hub', 'round the fountain': 'Fountain', 'the round place': 'Hub', 'the town\'s main street': 'Town', 'up the river': 'Upper river', 'down the river': 'Lower river', 'the mountain road': 'Lookout', 'out of the tower gate': 'Solar tower', 'the tower way': 'Solar tower', 'to the dwellings': 'Cliff houses', 'the spur road': 'Spur', 'the north-east road': 'Spur', 'the north descent': 'North rim', 'the west rim': 'West climb', 'the east valley': 'Solar farm', 'the high canyon': 'North rim', 'to the spur road': 'Spur', 'into the north canyon': 'North rim', 'to the south face': 'Oscar\'s Way', 'the south face': 'Oscar\'s Way', 'the shelf road': 'Papa\'s Road' };
+const NONE = [/, its round$/, /^the north-east arm$/, /^town, /, /^lookout, /, /^over the river$/, /^up to the corner$/, /^the east rim$/, /^canyon, /, /^the hidden /, /^gooseneck, /, /second way in$/, /^(through|before) the /, /^behind /, /^the south gap/];
 
 export function wordsOf(name) {
   if (NONE.some((q) => q.test(name))) return null; if (SAYS[name]) return SAYS[name];
@@ -23,7 +23,7 @@ export function wordsOf(name) {
 }
 
 // ---- the sheet: rows of plates, as many side by side as fit, and a row of small cells. Its size is fixed by the words, so the arrays and the picture agree without a canvas ----
-const ROW = 96, WIDE = 1024, HIGH = 2048, GAP = 6, WORDS = ['Hub', 'Fountain', 'Town', 'Upper river', 'Lower river', 'Lookout', 'Solar tower', 'Cliff houses', 'Rim road', 'Gate track', 'Nuclear plant', 'Solar farm', 'Narrow way', 'Dam', 'Motel', 'Drive-in', 'Fuel', 'West valley', 'Gooseneck', 'South loop', 'West climb', 'Road north', 'East climb', 'Race circuit', 'Drift track', 'Spur', 'North rim'].sort((a, b) => b.length - a.length);   // the longest first: as listed they need a row more than the sheet has
+const ROW = 96, WIDE = 1024, HIGH = 2304, GAP = 6, WORDS = ['Hub', 'Fountain', 'Town', 'Upper river', 'Lower river', 'Lookout', 'Solar tower', 'Cliff houses', 'Rim road', 'Gate track', 'Nuclear plant', 'Solar farm', 'Narrow way', 'Dam', 'Motel', 'Drive-in', 'Fuel', 'West valley', 'Gooseneck', 'South loop', 'West climb', 'Road north', 'East climb', 'Race circuit', 'Drift track', 'Spur', 'North rim', 'Oscar\'s Way', 'Papa\'s Road'].sort((a, b) => b.length - a.length);   // the longest first: as listed they need a row more than the sheet has
 const SMALL = { left: [0, ROW], right: [ROW + GAP, ROW], steel: [2 * (ROW + GAP), 24], marker: [3 * (ROW + GAP), 24], board: [4 * (ROW + GAP), 144] };   // x, width; all from the top of the first two rows
 const PLATE = '#2c5c55', CREAM = '#efe6cf', YELLOW = '#e2a21c', INK = '#17150f';
 export function sheet() {
@@ -53,6 +53,9 @@ function box(b, at, x0, x1, y0, y1, z0, z1, { side = STEEL, front = side, back =
   if (flanks) { b.quad(p(x1, y0, z1), p(x1, y0, z0), p(x1, y1, z0), p(x1, y1, z1), side); b.quad(p(x0, y0, z0), p(x0, y0, z1), p(x0, y1, z1), p(x0, y1, z0), side); } if (lid) b.quad(p(x0, y1, z1), p(x1, y1, z1), p(x1, y1, z0), p(x0, y1, z0), side);
 }
 
+const CLEAR = 8;   // m along the road a turn board keeps from a sign
+// the ways a sign's arrows point, 1 to the right and -1 to the left. A road that crosses touches both edges alike; one that begins on this road touches the edge it leaves by far longer than the other
+const waysOf = (meets, side) => { const long = (m) => m.to - m.from, most = Math.max(0, ...meets.map(long)); return new Set(meets.filter((m) => long(m) > most / 2).map((m) => m.side * side)); };
 export const make = (...a) => whole(making(...a));
 export function* making(line, { boards, markers, signs, rails }) {
   const strips = [], L = line.length, apart = (a, b) => { const d = Math.abs(a - b); return line.closed ? Math.min(d % L, L - (d % L)) : d; };
@@ -61,7 +64,9 @@ export function* making(line, { boards, markers, signs, rails }) {
   const down = (c, out) => line.point(c.s, c.side, out, 0, 'land')[1] - c.edge - SUNK;
   const post = (b, at, c, x, w, top, out) => box(b, at, x - w, x + w, down(c, out + x), top, -w - 0.03, w - 0.03, { lid: false });
 
-  for (const q of boards) { yield 'a board'; const c = spotAt(line, q, OUT.board), at = frame(c), w = BOARD.wide / 2, y0 = BOARD.up, y1 = y0 + BOARD.tall, front = CELLS.board.uv, back = [front[2], front[1], front[0], front[3]];
+  // a board close before a sign would stand in front of its name, so that one is left out; a road that has no name put up hides nothing
+  const own = NONE[0].test(line.road.name) || /tower gate$/.test(line.road.name), hides = (q) => !own && signs.some((o) => o.side === q.side && apart(o.s, q.s) < CLEAR && wordsOf(o.text));
+  for (const q of boards) { yield 'a board'; if (hides(q)) continue; const c = spotAt(line, q, OUT.board), at = frame(c), w = BOARD.wide / 2, y0 = BOARD.up, y1 = y0 + BOARD.tall, front = CELLS.board.uv, back = [front[2], front[1], front[0], front[3]];
     put('board', c, {}, 'near', (b) => { box(b, at, -w, w, y0, y1, 0, 0.02, { front, back }); post(b, at, c, 0, 0.03, y1 - 0.08, OUT.board); });
     put('board', c, {}, 'far', (b) => box(b, at, -w, w, y0, y1, 0, 0.02, { front, back, lid: false, flanks: false })); }
 
@@ -69,10 +74,10 @@ export function* making(line, { boards, markers, signs, rails }) {
   for (const q of markers) { if (strips.length % 8 === 7) yield 'markers'; const c = spotAt(line, q, OUT.marker), on = railed(q); put('marker', c, { rail: on }, 'near', (b) => box(b, frame(c), -0.06, 0.06, on ? MARKER.from : down(c, OUT.marker), on ? MARKER.rail : MARKER.tall, -0.02, 0.02, { side: CELLS.marker.uv })); }
 
   // a sign points to where the road it names leaves, on one side or on both
-  const own = NONE[0].test(line.road.name) || /tower gate$/.test(line.road.name), told = new Set();
+  const told = new Set();
   if (!own) for (const q of signs) { yield 'a sign'; const text = wordsOf(q.text), words = text && CELLS[`text ${text}`]; if (!text) continue; if (!words) throw new Error(`sign: no plate for "${text}" on the sheet`);
     if (told.has(`${text} ${Math.round(q.s / 100)}`)) continue; told.add(`${text} ${Math.round(q.s / 100)}`);
-    const c = spotAt(line, q, OUT.sign), at = frame(c), ways = new Set(line.meets.filter((m) => m.road.name === q.text && apart(m.s, q.s) < 40).map((m) => m.side * q.side)), T = SIGN.tall, parts = [];
+    const c = spotAt(line, q, OUT.sign), at = frame(c), ways = waysOf(line.meets.filter((m) => m.road.name === q.text && apart(m.s, q.s) < 40), q.side), T = SIGN.tall, parts = [];
     if (ways.has(-1)) parts.push([T, CELLS.left.uv]); parts.push([T * words.w / ROW, words.uv]); if (ways.has(1)) parts.push([T, CELLS.right.uv]);
     const wide = parts.reduce((n, [w]) => n + w, 0), x0 = SIGN.inner - OUT.sign, x1 = x0 + wide, y0 = SIGN.up, y1 = y0 + T, face = (b) => { let x = x0; for (const [w, uv] of parts) { b.quad(at(x, y0, 0.02), at(x + w, y0, 0.02), at(x + w, y1, 0.02), at(x, y1, 0.02), uv); x += w; } };
     const legs = wide > 1.4 ? [x0 + 0.35, x1 - 0.35] : [(x0 + x1) / 2];

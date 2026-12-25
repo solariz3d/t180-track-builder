@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **Old survey stakes at the tower of rock, and names for two roads.** Where the road to the south face bends round the tower, a row of stakes goes straight on, climbs the loose rock to the cliff, and
+  comes out again behind it, still in line; a tripod stands at the foot, its lantern lit by night. That road and the climb on to the rim are signed Oscar's Way, the road up to the east rim from behind
+  the solar farm Papa's Road. `app/home/world/areas/first_line/`, `app/home/world/roadside/signs.js`.
 - **The hub's high roads meet at one corner, and a road goes on along the east rim.** The heights were three loose ends. The north rim and a new way up from the east climb now reach the top of the same
   mesa; from there eleven kilometres of road follow the edge of the land, down to a bench over the solar farm and up to the road over the river. Rock beside a road is no taller than its hill, and a
   road that goes on past a place to stop keeps its rail. `app/home/world/outside/corner_line.js`, `eastedge_line.js`, `app/home/world/roadside/`.
@@ -445,6 +448,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Road signs in the desert that hid or misled.** A turn board could stand right in front of a sign and cover its name; it is left out there now. A sign for a road that begins on another pointed both
+  ways though the road leaves to one side; it points the one way (Town, Solar farm, North rim). `app/home/world/roadside/signs.js`.
 - **The river road comes into the town along its main street.** It met the street at an angle of 29 degrees; it now swings on to the street's line. `app/home/world/outside/network.js`.
 - **The hub's longest stops while it loads are less than half as long.** The Ring's cars, the road mouths, the planting along the drive and the rock beside the roads were each worked out in one go
   inside a frame; now each gives frames back as it goes. On a laptop the longest stop of the first two minutes fell from 136 to 64 ms. After a stop, the car on its table and the camera no longer
