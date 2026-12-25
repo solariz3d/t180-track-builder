@@ -108,6 +108,12 @@ export function topsTall(eye, tops, y, r, px) {
   return most;
 }
 
+// the car's own shade on its deck, a soft rounded box about its footprint. A deck with a mirror puts it into its colour itself (shaded, below) and not into the scene pass's refl
+// picture: flame and glow are drawn over the deck, and what is drawn over a surface writes over that picture whole, so each sprite's empty corners cut the shade away in squares
+const deckShade = (half) => { const q = abs(vec2(positionLocal.x, positionLocal.z)).sub(half).add(0.4), d = length(max(q, vec2(0, 0))).sub(0.4); return mix(float(0.3), float(1), smoothstep(-0.25, 0.7, d)); };
+/** a deck's outputNode (mirror.out's) in its car's shade, on its top alone; half: the slot's */
+export const shaded = (node, half) => vec4(node.rgb.mul(mix(float(1), deckShade(half), stepN(0.5, normalWorld.y))), node.a);
+
 // the mirror for a world drawn on og's decks: { out(k) -> a deck's outputNode, blur(level), tick(), warm(), state(), join(group), cast (show/cast.js) }. ctx: the core's (og.build's)
 function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
   const node = reflector({ resolutionScale: MIRROR.SCALE, generateMipmaps: true, bounces: false });
@@ -261,14 +267,13 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
   W.mirror = mirror ? { state: mirror.state, blur: mirror.blur, lean: mirror.lean } : null;   // for the measuring surface and the tests
   // the deck: the floor light split as the prototype's (sky x AO, the pool's x AO), the AO from the car's footprint (a soft rounded box), no picture
   const deckFor = (half) => {
-    const q = abs(vec2(positionLocal.x, positionLocal.z)).sub(half).add(0.4), d = length(max(q, vec2(0, 0))).sub(0.4);
-    const ao = mix(float(0.3), float(1), smoothstep(-0.25, 0.7, d));
+    const ao = deckShade(half);
     const m = new THREE.MeshPhysicalNodeMaterial({ color: 0x000000, roughness: 0.32, metalness: 0.2, clearcoat: 0.6, clearcoatRoughness: 0.1 });
     const up = stepN(0.5, normalWorld.y);
     m.colorNode = deckAlbedo.mul(float(1).sub(up)); m.emissiveNode = deckAlbedo.mul(Esky.add(Efix)).mul(up).mul(0.8).mul(mix(float(1), ao, up));
     const coatF = materialClearcoat.mul(float(0.04).add(float(0.96).mul(pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 5))));
-    m.mrtNode = mrt({ refl: vec2(coatF, mix(float(1), ao, up)) });
-    if (mirror) m.outputNode = mirror.out(coatF.mul(up));   // the cars mirrored in the top, by the clearcoat's Fresnel (a world restyling the deck sets its own)
+    m.mrtNode = mrt({ refl: vec2(coatF, mirror ? float(1) : mix(float(1), ao, up)) });
+    if (mirror) m.outputNode = shaded(mirror.out(coatF.mul(up)), half);   // the cars mirrored in the top, by the clearcoat's Fresnel (a world restyling the deck sets its own)
     return m;
   };
   const deckGeo = new THREE.CylinderGeometry(R, R + 0.05, H, 160), rimGeo = new THREE.TorusGeometry(R + 0.03, 0.022, 12, 240).rotateX(Math.PI / 2);
