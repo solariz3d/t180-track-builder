@@ -37,6 +37,7 @@ import { roads as spurRoads } from './spur_line.js';
 import { roads as rimRoads } from './north_line.js';
 import { roads as floorRoads } from './northeast_line.js';
 import { roads as descentRoads } from './northfoot_line.js';
+import { roads as armRoads } from './higharm_line.js';
 export { heapAt } from './high_line.js';
 
 const D2R = Math.PI / 180, mix = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -167,7 +168,7 @@ export const DAM_ROAD = own('dam', [[77.5, 330], [77.5, 262]]);   // where the r
 const EASTLINK = eastlinkLine({ layRoad, from: rimAt(156.6), to: EASTRIM }), FARM_FORK = EASTLINK.p.reduce((b, q) => (dist(q, [-1790, 690]) < dist(b, [-1790, 690]) ? q : b));   // where the dirt road to the solar farm leaves the one to the east climb
 const OVER = onLine(MOUNTAIN.up, { curve, even, runs });
 // the heights of the north-east: the climbs, and the flat roads to them. Each file is handed the rows before its own, for a road that begins or ends on another's line
-const HIGH = [rimRoads, spurRoads, floorRoads, descentRoads].reduce((rows, roads) => [...rows, ...roads({ curve, even, runs, highLine, uTurn, layRoad, MEETS, EASTRIM, ROADS: rows })], [NORTH.road]).slice(1).sort((a, b) => (a.name === 'the north rim') - (b.name === 'the north rim'));   // the road the others come on to is cut last (tools/hub-land.cjs), so the ground where they meet is its bed
+const HIGH = [rimRoads, spurRoads, floorRoads, descentRoads, armRoads].reduce((rows, roads) => [...rows, ...roads({ curve, even, runs, highLine, uTurn, layRoad, MEETS, EASTRIM, ROADS: rows })], [NORTH.road]).slice(1).sort((a, b) => (a.name === 'the north rim') - (b.name === 'the north rim'));   // the road the others come on to is cut last (tools/hub-land.cjs), so the ground where they meet is its bed
 export const ROADS = [
   { name: 'the drive', kind: 'paved', w: DRIVE.w, crosses: true, p: drive.map((d) => out(d)), y: drive.map(deckAt) },
   { name: 'round the fountain', kind: 'paved', w: DRIVE.circle.w, crosses: true, closed: true, p: circle(DRIVE.fountain.at, DRIVE.circle.r), y: level(circle(DRIVE.fountain.at, DRIVE.circle.r), 0.03) },
@@ -192,7 +193,7 @@ export const ROADS = [
   { name: 'the west climb', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, p: WESTRIM.p, y: WESTRIM.y, fan: WESTRIM.fan, top: WESTRIM.top, hold: WESTRIM.hold, turn: WESTRIM.turn },
   { name: 'to the east climb', kind: 'paved', ...VALLEY, grid: 5, runsOn: true, ...EASTLINK },   // (eastlink_line.js)
   { name: 'the east climb', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, p: EASTRIM.p, y: EASTRIM.y, fan: EASTRIM.fan, top: EASTRIM.top, hold: EASTRIM.hold, turn: EASTRIM.turn },
-  ...HIGH,   // (spur_line.js, north_line.js, northeast_line.js, northfoot_line.js)
+  ...HIGH,   // (spur_line.js, north_line.js, northeast_line.js, northfoot_line.js, higharm_line.js)
   ...ways, ...streets, ...topTown, ...gooseneckRoads(),
   ...gateRoads(),   // the three ways into the race circuit, off the south loop (gates_line.js)
   DRIFT_GATE,   // off the road to the east climb to the drift track (drift_line.js)
