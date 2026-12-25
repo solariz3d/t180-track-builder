@@ -42,6 +42,9 @@ export function mainStreet(w) {
     w.box('teal', 8.6, 1.5, 0.08, 0, 5.78, 0); for (const r of [0, Math.PI]) w.at(0, 0, 0, r, () => w.sign('white', 'tubewhite', 'MAIN STREET', 0.82, 0, 6.12, 0.05)); });
 }
 
+// where a car stands in its bay, own frame, nose to the kerb: [x, z, turn], block by block
+export const stands = () => [1, -1].flatMap((k) => blocks(k).flatMap((block) => { const [d0, d1] = free(block), n = Math.floor((d1 - d0 - 5.4) / 3.7); return Array.from({ length: Math.max(0, n) }, (_, i) => [...own(k * 6.3, d0 + (k > 0 ? 0 : 5.4) + (i + 0.5) * 3.7 + k * 2.6), Math.atan2(-k, k)]); }));
+
 export function furniture(w) {
   for (const [s, d, k] of [[H + 2.3, 28, 1], [H + 2.3, 66, 1], [H + 2.3, 140, 1], [-H - 2.3, 33, -1], [-H - 2.3, 60, -1], [-H - 2.3, 135, -1], [-H - 2.3, 160, -1]]) { const [x, z] = own(s, d); w.at(x, TOP, z, k > 0 ? Math.PI / 2 : -Math.PI / 2, () => {   // a bench, its back to the lots
     for (const e of [-0.75, 0.75]) w.box('black', 0.06, 0.42, 0.42, e, 0, 0); for (const y of [-0.14, 0, 0.14]) w.box('timber', 1.8, 0.04, 0.11, 0, 0.42, y); for (const y of [0.6, 0.76]) w.box('timber', 1.8, 0.11, 0.035, 0, y, -0.21); for (const e of [-0.75, 0.75]) w.box('black', 0.05, 0.45, 0.04, e, 0.42, -0.23); w.cyl('teal', 0.2, 0.23, 0.72, 1.5, 0, 0, { seg: 14 }); }); }

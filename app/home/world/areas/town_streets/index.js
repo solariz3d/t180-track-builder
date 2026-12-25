@@ -1,5 +1,5 @@
-// app/home/world/areas/town_streets/index.js: THE TOWN AT THE TOP OF THE RING, before its houses: what lies and stands along the streets that outside/town_line.js lays. What build() is
-// given and what it returns: ../index.js. street.js the main street; things.js signs, lots, landmarks; lots.js where the lots are. It wears what the stops wear (../stops/parts.js).
+// app/home/world/areas/town_streets/index.js: THE TOWN AT THE TOP OF THE RING, its main street built and its houses still to come: what lies and stands along the streets that outside/town_line.js lays. What build() is
+// given and what it returns: ../index.js. street.js the main street; fronts.js its shops; things.js signs, lots, landmarks; lots.js where the lots are. It wears what the stops wear (../stops/parts.js).
 // Its place is town_line.js PLACE, the site's middle and heading, so its own frame is town_line.js own(s, d)
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { ROADS } from '../../outside/network.js';
@@ -7,10 +7,13 @@ import { meetsAt } from '../../hub/roads_joins.js';
 import { SITE, PLACE, ENDS, MAIN, TOWN_MOUTHS, own } from '../../outside/town_line.js';
 import { yawOf, toWorld, toLocal } from '../plan.js';
 import { dress } from '../stops/parts.js';
-import { Town, mainStreet, furniture } from './street.js';
-import { signs, lime, stakes, landmarks } from './things.js';
+import { Town, mainStreet, furniture, stands } from './street.js';
+import { signs, lime, stakes, landmarks, truck } from './things.js';
+import { shops } from './fronts.js';
 
 const RAISE = 0.0006, LAMPS = 7, HEAD = [MAIN.half - 1.05, 7.4];   // the road is lifted toward the eye by so much a metre (landdraw.js roadLift), and this with it; the street's lamps (roadside/place.js), for what the roadside does not light itself: how far out and how high their heads hang
+
+const PARKED = [[1, 'green'], [4, 'sky'], [9, 'cream'], [17, 'red'], [27, 'mustard'], [33, 'teal']];   // who is in town: which bay (street.js stands), what colour
 
 const road = (name) => ROADS.find((r) => r.name === name);
 // a road's end, own frame: the place `far` metres back from it, `out` metres past its tar on the right of whoever drives up to it, and the turn that faces them
@@ -24,7 +27,8 @@ export async function build(ctx, place, kit) {
   const ground = ctx.land.local(place), plane = (x, z) => SITE.slope[0] * x + SITE.slope[1] * z, big = new Town(plane, ground), small = new Town(plane, ground), local = (q) => toLocal(place, ...q), world = (x, y, z) => { const q = toWorld(place, x, z); return [q[0], place.y + y, q[1]]; };
   // the board stands on the left of whoever turns in from the ring, so it faces them past the bend's outside
   const entry = beside(road('town, in from the ring'), 0, 40, 5), far = { tower: { at: local(ENDS.tower.at) }, round: { at: local(ENDS.round.at) }, board: { at: entry.at, turn: entry.turn + Math.PI } }; feet.push(...[far.tower, far.round, far.board].map(({ at: [x, z] }) => ({ x, z, r: 8 })));
-  mainStreet(big); await ctx.breathe(); lime(big); landmarks(big, far); await ctx.breathe(); signs(small, stops()); await ctx.breathe(); stakes(small); furniture(small); await ctx.breathe();
+  mainStreet(big); await ctx.breathe(); lime(big); landmarks(big, far); await ctx.breathe(); signs(small, stops()); await ctx.breathe(); stakes(small); furniture(small); await ctx.breathe(); await shops(big, small, () => ctx.breathe());
+  { const at = stands(); for (const [i, paint] of PARKED) { const [x, z, turn] = at[i % at.length]; small.at(x, 0.05, z, turn, () => truck(small, paint)); await ctx.breathe(); } }
 
   const step = (MAIN.to - MAIN.from) / LAMPS, lamps = Array.from({ length: LAMPS }, (_, i) => own(HEAD[0], MAIN.from + (i + 0.5) * step)).map(([x, z]) => ({ at: world(x, plane(x, z) + HEAD[1], z), power: 9, reach: 21, colour: [1, 0.78, 0.5] })), mid = own(0, 93);
   const S = kit.shadow({ center: world(mid[0], plane(...mid) + 3, mid[1]), radius: 150, size: 2048, lamps }), own_ = [], away = dress(big, kit, S, { far: true, name: 'town' }); own_.push(...away.own); await ctx.breathe();
