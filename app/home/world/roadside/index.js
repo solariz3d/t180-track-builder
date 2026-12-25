@@ -7,7 +7,8 @@
 //     build({ breathe, compile, tar, send, gathered })    makes it a little at a time (SPELL), each time followed by a frame, builds the shaders, then hands it over. tar: drawRoads' groups, which get
 //                 their lamps; one whose userData has its road's roadBed as `bed` saves working that out again, which is the one long step left.
 //                 gathered: gather's own answer, or a promise of it, where a worker has it in hand (gatherAway); if it fails the page does the sums itself
-//   gatherAway(buf) -> { got, stop() }    the same sums off the page's thread (gather_worker.js); buf, the land's bytes, goes with them. null where there are no workers
+//   gatherAway(buf, rest) -> { got, stop() }    the same sums off the page's thread (gather_worker.js); buf, the land's bytes, goes with them. The answer comes in parts, rest() awaited
+//                 before each: a frame let through. A bag of it is joined already (joined: true). null where there are no workers
 //     heads       every lamp's head, [{ x, y, z, power }], once it is built. power: as strong as it is on the road, for whoever lights something else by it
 //     look(eye)   near or far for each square, asked once a frame. It has the card take SEND bytes at a frame and no more: what does not fit comes at the next ones, and till then the
 //                 square stays as it was     night()    the light's sheet and the glows are drawn after dusk only
@@ -114,11 +115,13 @@ export function* gather({ land, roads, bridges = BRIDGES, river = RIVER, mark = 
   return { bags: [...bags.values()], halos, dress, casts };
 }
 
-export function gatherAway(buf) {
+export function gatherAway(buf, rest = async () => {}) {
   if (typeof Worker === 'undefined') return null;
-  const w = new Worker(new URL('./gather_worker.js', import.meta.url), { type: 'module' }); let no = null;
-  const got = new Promise((res, rej) => { no = rej; w.onmessage = ({ data }) => (data.ok ? res(data.got) : rej(new Error(data.message))); w.onerror = (e) => rej(new Error(e.message || 'the worker did not start')); }).finally(() => w.terminate());
-  got.catch(() => {}); w.postMessage({ buf }, [buf]); return { got, stop: () => { w.terminate(); no(new Error('closed')); } };
+  const w = new Worker(new URL('./gather_worker.js', import.meta.url), { type: 'module' }); let yes = null, no = null, over = false;
+  const said = () => new Promise((res, rej) => { yes = res; no = rej; }), ask = (m, given) => { if (over) throw new Error('closed'); const p = said(); w.postMessage(m, given); return p; };
+  w.onmessage = ({ data }) => (data.fault ? no(new Error(data.fault)) : yes(data)); w.onerror = (e) => no(new Error(e.message || 'the worker did not start'));
+  const got = (async () => { try { const { got: all, more } = await ask({ buf }, [buf]); all.bags = []; for (let i = 0; i < more; i++) { await rest(); all.bags.push(...(await ask({ next: true })).bags); } return all; } finally { over = true; w.terminate(); } })();
+  got.catch(() => {}); return { got, stop: () => { if (over) return; over = true; w.terminate(); no(new Error('closed')); } };
 }
 
 // ---- the meshes ----
@@ -133,7 +136,7 @@ export function* standing({ bags, halos }, mats) {
   const group = new THREE.Group(), squares = new Map(), sectors = new Map(), geos = []; group.name = 'desert-roadside';
   const mesh = (g, mat, name) => { if (!mats[mat]) throw new Error(`roadside: no material for ${mat}`); const o = new THREE.Mesh(g, mats[mat]); o.renderOrder = ORDER[mat] || 0; o.name = `roadside-${name}`; geos.push(g); group.add(o); return o; };
   for (const b of [...bags].sort((p, q) => p.key - q.key)) {
-    const close = b.level === 'close', k = `${b.mat} ${close ? 'close ' : ''}${b.key}`, m = yield* joining(b.list); if (!squares.has(k)) squares.set(k, { mat: b.mat, most: close ? (b.mat === 'land' ? STREWN : CLOSE) : NEAR[b.mat], box: new THREE.Box3(), near: null, far: null, at: '' }); const q = squares.get(k);
+    const close = b.level === 'close', k = `${b.mat} ${close ? 'close ' : ''}${b.key}`, m = b.joined ? b.list[0] : yield* joining(b.list); if (!squares.has(k)) squares.set(k, { mat: b.mat, most: close ? (b.mat === 'land' ? STREWN : CLOSE) : NEAR[b.mat], box: new THREE.Box3(), near: null, far: null, at: '' }); const q = squares.get(k);
     if (b.level !== 'far') { q.near = mesh(yield* geometry(slim(m)), b.mat, `${k} near`); q.near.visible = false; q.box.union(q.near.geometry.boundingBox); }
     else { const side = SECTOR / TILE, at = [Math.floor((Math.floor(b.key / 1024) - 512) / side + 0.5), Math.floor((b.key % 1024 - 512) / side + 0.5)], s = `${b.mat} ${at.join(' ')}`; if (!sectors.has(s)) sectors.set(s, { mat: b.mat, name: s, at, size: 0, list: [], squares: [] }); const S = sectors.get(s); S.size += m.index.length / 3; S.list.push(m); S.squares.push(q); q.box.union(new THREE.Box3().setFromArray(m.position)); }
   }

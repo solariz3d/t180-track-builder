@@ -71,7 +71,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const [buf, pics, stones] = await Promise.all([landBuf || Promise.all(HALVES.map(async (n) => { const r = await fetch(new URL(`./${n}`, import.meta.url)); if (!r.ok) throw new Error(`desert: ${n} answered ${r.status}`); return r; })).then(openLand), openPictures(), openStones().catch((e) => { console.error(`the desert makes its own stones: ${e && e.message}`); return null; })]);
   const mouths = mouthsOf([...Object.values(AREAS), GATE]), land = LAND.parseLand(buf, mouths), plant = plantAt(), owned = [];
   // what stands beside the roads is worked out in a worker: from here on where the desert loads flat out, in the hub once it is drawn (startAreas). The land's bytes go with it, for parseLand has copied out all it needs
-  let sides = null; const askSides = () => { if (!sides && !landBuf) sides = gatherAway(buf); return sides; }; if (world && world.rush) askSides();
+  let sides = null, letThrough = async () => {}; const askSides = () => { if (!sides && !landBuf) sides = gatherAway(buf, () => letThrough()); return sides; }; if (world && world.rush) askSides();
   // nothing wild grows on a road, on ground that was levelled for something, or in a mouth in the rock
   const byRoad = nearRoads(ROADS), byDug = nearRoads(ROADS.filter((r) => r.lean));
   const river = layRiver(land, through()), wet = inRiver(river.rows);
@@ -300,6 +300,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const RUSH = 12, rushing = () => { const W = host(); return !!(W && W.rush && W.rush()); }; let ranFrom = 0;
   const turnOfPage = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ranFrom = performance.now(); r(); }; c.port2.postMessage(0); });
   // the page's turn alone does not bring a picture for as long as there is work: every SEEN ms one is waited for, so he sees the places come and can be heard
+  letThrough = nextFrame;   // what the worker hands over comes a part a frame, flat out as well
   const SEEN = 120; let seenAt = 0; const aPicture = () => nextFrame().then(() => { seenAt = ranFrom = performance.now(); });
   const frame = () => (!rushing() ? nextFrame() : performance.now() - ranFrom < RUSH ? Promise.resolve() : performance.now() - seenAt > SEEN ? aPicture() : turnOfPage());
   // how long a piece of a place's own work may take before it asks for a frame, ms: short while the eye moves or turns, when a late frame is seen; as long as the place likes once it has RESTED
