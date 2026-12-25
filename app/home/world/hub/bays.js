@@ -11,15 +11,17 @@ const { Fn, float, vec2, vec3, vec4, cameraPosition, positionWorld, normalize, n
 
 const BAY_BAR = 0xe6fff2, BAY_ACC = 0x48d6a0;          // the bay's own light, a cool tube white over the car, a leaf green on its blades and rings
 // the turntable's steel in og's mirror (og.js MIRROR): the cars mirrored by the steel's own Fresnel (its F0 the albedo at its metalness) times K,
-// none on the matte outer band, blurred to a mip level BLUR of the mirror for the steel's roughness
+// blurred to a mip level BLUR of the mirror for the steel's roughness
 const DECK_MIRROR = { K: 1.0, BLUR: 1.5 };
 // HOW POLISHED THE DECKS ARE, one of these at a time (w.mirror.look(n), and W.mirror.look for whoever takes pictures of them). size: the mirror's, of the frame's; blur: its least mip
-// level; soft: metres of blur for each metre what is mirrored stands over the deck; bars: the light bars are in it too; dark, gloss: the steel's own; gain: what it mirrors, times
+// level; soft: metres of blur for each metre what is mirrored stands over the deck; bars: the light bars are in it too; dark, gloss: the steel's own; gain: what it mirrors, times;
+// edge: 1, one finish to the disc's very edge, 0, its outer half metre matte; coat: the clearcoat, which brings the screen's own reflection with it, and in that the blades' dark frames
+// as two blocks beside the car, so a disc finished to its edge has none anywhere: the mirror alone carries the car
 export const DECK_LOOKS = [
-  { size: 0.5, blur: DECK_MIRROR.BLUR, soft: 0, bars: false, dark: 1, gloss: 0, gain: 1 },
-  { size: 1, blur: 0.6, soft: 0, bars: false, dark: 1, gloss: 0, gain: 1 },
-  { size: 1, blur: 0, soft: 0.05, bars: false, dark: 1, gloss: 0, gain: 1 },
-  { size: 1, blur: 0, soft: 0.035, bars: true, dark: 0.5, gloss: 1, gain: 2.4 },
+  { size: 0.5, blur: DECK_MIRROR.BLUR, soft: 0, bars: false, dark: 1, gloss: 0, gain: 1, edge: 0, coat: 0.25 },
+  { size: 1, blur: 0.6, soft: 0, bars: false, dark: 1, gloss: 0, gain: 1, edge: 1, coat: 0 },
+  { size: 1, blur: 0, soft: 0.05, bars: false, dark: 1, gloss: 0, gain: 1, edge: 1, coat: 0 },
+  { size: 1, blur: 0, soft: 0.035, bars: true, dark: 0.5, gloss: 1, gain: 2.4, edge: 1, coat: 0 },
 ];
 const DECK_LOOK = 0;
 
@@ -47,7 +49,7 @@ export function dressBays(ctx, S, mats, room, w) {
   { const pl = positionLocal, alb = concrete(atan(pl.z, pl.x).mul(length(pl.xz)), length(pl.xz).add(pl.y)).mul(0.78);
     plinthMat.colorNode = alb; plinthMat.lightsNode = lightsOf(rigL);   // the bay's own light set and nothing else (the sun is in its emissive)
     plinthMat.emissiveNode = Fn(() => { const P = positionWorld; return haze(lightOf(alb, P, normalize(normalWorld)), P); })(); }
-  const uDark = TSL.uniform(1), uGloss = TSL.uniform(0), uGain = TSL.uniform(1);
+  const uDark = TSL.uniform(1), uGloss = TSL.uniform(0), uGain = TSL.uniform(1), uEdge = TSL.uniform(0), uCoat = TSL.uniform(0.25);
   // how high over the deck stands what a point of it mirrors, m: the way from it to the car's footprint, as steep as the eye looks down. The deck turns with its car, so its own
   // frame is the car's
   const mirrored = (half) => { const from = positionLocal.sub(TSL.modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz), q = abs(positionLocal.xz).sub(half.mul(0.92)), off = length(max(q, vec2(0, 0))); return off.mul(abs(from.y)).div(length(from.xz).max(0.05)).min(3.5); };
@@ -59,15 +61,15 @@ export function dressBays(ctx, S, mats, room, w) {
     const turned = mx_noise_float(vec3(rad.mul(60), ang.mul(0.8), 0.5)).mul(0.07).add(mx_noise_float(vec3(pl.xz.mul(0.8), 2.5)).mul(0.06)).add(1);
     const alb = mix(vec3(0.16, 0.165, 0.17), vec3(0.42, 0.43, 0.44).mul(uDark).mul(turned).mul(seams), up);
     m.colorNode = alb; m.metalness = 0.8; m.roughness = 0.38; m.clearcoat = 0.25; m.clearcoatRoughness = 0.3;
-    // the deck's outer band matte: the rim mirrored the blades' dark
+    // a look with edge 0 has its outer band matte: the rim mirrored the blades' dark
     // frames as two blocks either side of the car, seen on the deck at radius 3.15-3.54 m from the hub; a fade over the last 0.4 m only softened them,
     // so the gloss goes over 0.3 m and the deck is matte from TT_R - 0.5 out (the reflection there, env and SSR, which follows the clearcoat, gone)
-    const rim = smoothstep(TT_R - 0.8, TT_R - 0.5, rad); m.roughnessNode = mix(mix(float(0.38), float(0.24), uGloss), float(0.9), rim); m.clearcoatNode = mix(mix(float(0.25), float(0.5), uGloss), float(0), rim);
+    const rim = smoothstep(TT_R - 0.8, TT_R - 0.5, rad).mul(float(1).sub(uEdge)); m.roughnessNode = mix(mix(float(0.38), float(0.24), uGloss), float(0.9), rim); m.clearcoatNode = mix(uCoat, float(0), rim);
     m.emissiveNode = Fn(() => { const P = positionWorld; return haze(lightOf(alb.mul(0.45), P, normalize(normalWorld)), P); })();
     if (w.mirror) {   // the cars in the top, as the steel reflects (og.js MIRROR; og's clearcoat weight replaced)
-      // (polished, the car is mirrored out to the band's seam: the blades are not in the mirror, so none of their dark comes with it)
-      const edge = mix(rim, smoothstep(TT_R - 0.36, TT_R - 0.29, rad), uGloss), f0 = mix(float(0.04), dot(alb, vec3(0.2126, 0.7152, 0.0722)).mul(uGain), m.metalness).min(0.9), nv = abs(dot(normalView, positionViewDirection));
-      m.outputNode = w.mirror.out(f0.add(float(1).sub(f0).mul(pow(float(1).sub(nv), 5))).mul(float(1).sub(edge)).mul(up).mul(DECK_MIRROR.K), mirrored(half));
+      // (the blades are not in the mirror, so out to the edge none of their dark comes with it; the seam in the steel stays, a fine line)
+      const f0 = mix(float(0.04), dot(alb, vec3(0.2126, 0.7152, 0.0722)).mul(uGain), m.metalness).min(0.9), nv = abs(dot(normalView, positionViewDirection));
+      m.outputNode = w.mirror.out(f0.add(float(1).sub(f0).mul(pow(float(1).sub(nv), 5))).mul(float(1).sub(rim)).mul(up).mul(DECK_MIRROR.K), mirrored(half));
     }
     m.needsUpdate = true; };
   slots.forEach((sl, i) => { const d = sl.deck; meshReach(d, true); deckStyle(d.material, sl.half); meshReach(d, false); deckStyle(d.material, sl.half); meshReach(d, i === litNow); });
@@ -88,7 +90,7 @@ export function dressBays(ctx, S, mats, room, w) {
     sl.reach.push(plinth); meshReach(plinth, sl.i === litNow);   // lit with its slot only (og's rule: the light set reaches the lit slot), as the deck
     sl.mats.bar.emissive.copy(barCol); for (const k of ['blade', 'ring', 'rim']) sl.mats[k].emissive.copy(accCol);
   }
-  if (w.mirror) { w.mirror.look = (n) => { const k = DECK_LOOKS[n]; if (!k) throw new Error(`the decks have no look ${n}`); w.mirror.size(k.size); w.mirror.blur(k.blur); w.mirror.soft(k.soft); uDark.value = k.dark; uGloss.value = k.gloss; uGain.value = k.gain; return w.mirror.also(lamps, k.bars); };
+  if (w.mirror) { w.mirror.look = (n) => { const k = DECK_LOOKS[n]; if (!k) throw new Error(`the decks have no look ${n}`); w.mirror.size(k.size); w.mirror.blur(k.blur); w.mirror.soft(k.soft); uDark.value = k.dark; uGloss.value = k.gloss; uGain.value = k.gain; uEdge.value = k.edge; uCoat.value = k.coat; return w.mirror.also(lamps, k.bars); };
     w.mirror.look(DECK_LOOK); }
   // THE NIGHT RING (sun.js RING): one steel channel round the whole circle, resting on every bay's frame and hung between them, its underside the light
   { const { rr } = S, h = RING.half + 0.02, y = RING.y, ring = (a, b) => new THREE.LatheGeometry([a, b].map(([r, q]) => new THREE.Vector2(r, q)), 240), rods = Math.max(12, Math.round(2 * Math.PI * rr / 3.5));
