@@ -13,6 +13,8 @@
 //   - CM may leave its own finished-race window open after a race, or close itself (both were seen). Nothing here closes it.
 //   - CM writes cfg\assists.ini at every start, from its own Quick drive assists, so the hub's locked T-180 set rides the link as
 //     assistsFile= (SEND_ASSISTS, assists_json), which CM imports into its Quick drive assists (see SEND_ASSISTS for what that leaves).
+//   - CM starts AC with our file as it is, keys it does not know included (Game.cs, PreparedConfig), so a setup named in CAR_0 gets through.
+// THE STEERING (Classic, Modern, Active) is one item of the car's setup: SEND_STEER, off until the game has been seen to take it.
 // THE DRIVE ITEMS follow CM's Quick drive: ranges and the strength spread from CM's source, defaults from the user's CM (RaceSpec).
 //   - The call's return says nothing about the race: a call when CM is closed IS CM and never returns; a call when CM is open hands the
 //     link to it and exits in about a second, long before the race ends. So the process is started and never waited on.
@@ -39,7 +41,7 @@ pub const MAX_AI: u32 = 31;
 pub struct RaceSpec {
     pub car: String,
     #[serde(default)] pub skin: String,
-    /// how the car is steered: "classic" or empty, as it comes; "modern" or "active", which are not started yet (resolve)
+    /// how the car is steered: "classic" or empty, "modern" or "active" (steer_setup)
     #[serde(default)] pub steer: String,
     pub track: String,
     #[serde(default)] pub layout: String,
@@ -96,7 +98,7 @@ fn default_road_temp() -> f64 { 36.0 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Kind { BadSpec, CmNotFound, AcNotFound, NotInstalled, AcRunning, NoDocuments, WriteFailed, StartFailed, SteerNotYet }
+pub enum Kind { BadSpec, CmNotFound, AcNotFound, NotInstalled, AcRunning, NoDocuments, WriteFailed, StartFailed, SteerNotYet, SteerNotOnCar }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Fail { pub kind: Kind, pub message: String }
@@ -151,6 +153,8 @@ pub struct Resolved {
     pub wind: (f64, f64, u32),
     /// the two player-set assists; the rest of the set is locked (assists_json)
     pub fuel_rate: f64, pub tyre_wear: f64,
+    /// [CAR_0] _EXT_SETUP_FILENAME, the hub's own setup with the steering in it (launch_with); None: no such line
+    pub steer_file: Option<String>,
 }
 
 /// CM's built-in track states (AcTools/Processes/Game.Properties.cs, DefaultTrackPropertiesPresets): SESSION_START, RANDOMNESS,
@@ -222,13 +226,7 @@ pub fn resolve(spec: &RaceSpec, ac: &Path) -> Result<Resolved, Fail> {
     for (what, v) in [("skin", &spec.skin), ("layout", &spec.layout), ("AI car", &spec.ai_car), ("weather", &spec.weather)] {
         if !v.is_empty() && !valid_id(v) { return bad(format!("{v:?} is not a {what} folder name")); }
     }
-    // The three are one item in the car's setup, and how the game writes it there has not been seen. Until it has, a race asked for with another is not started: it would start on
-    // Classic and nobody would be told. Once it has, the setup is written and named in CAR_0 (race_ini) and this goes
-    match spec.steer.as_str() {
-        "" | "classic" => {}
-        "modern" | "active" => return Err(fail(Kind::SteerNotYet, format!("the hub cannot set a car to {} yet", spec.steer))),
-        s => return bad(format!("{s:?} is not a way to steer: classic, modern or active")),
-    }
+    if steer_row(&spec.steer).is_none() { return bad(format!("{:?} is not a way to steer: classic, modern or active", spec.steer)); }
     let session = match spec.session.as_str() {
         "practice" => Session::Practice, "qualify" => Session::Qualify, "race" => Session::Race, "hotlap" => Session::Hotlap,
         s => return bad(format!("{s:?} is not a session: practice, qualify, race or hotlap")),
@@ -286,7 +284,7 @@ pub fn resolve(spec: &RaceSpec, ac: &Path) -> Result<Resolved, Fail> {
         ballast: spec.ballast, restrictor: spec.restrictor, penalties: spec.penalties,
         ghost: if hot { (spec.ghost, spec.ghost && !spec.ghost_no_record, spec.ghost_advantage) } else { (false, false, 0.0) },
         dynamic_track, air: spec.air_temp.round() as i64, road: road.round() as i64,
-        wind: (tenth(spec.wind_min), tenth(spec.wind_max), spec.wind_direction), fuel_rate: spec.fuel_rate, tyre_wear: spec.tyre_wear,
+        wind: (tenth(spec.wind_min), tenth(spec.wind_max), spec.wind_direction), fuel_rate: spec.fuel_rate, tyre_wear: spec.tyre_wear, steer_file: None,
     })
     .map(|mut r| { r.ai_skins = (0..spec.ai_count as usize).map(|i| r.ai_skins[i % r.ai_skins.len()].clone()).collect(); r })
 }
@@ -356,8 +354,11 @@ pub fn race_ini(r: &Resolved, p: &Player) -> String {
     let [start, random, gain, transfer] = r.dynamic_track;
     sec("DYNAMIC_TRACK", &[("SESSION_START", start.to_string()), ("RANDOMNESS", random.to_string()), ("LAP_GAIN", gain.to_string()), ("SESSION_TRANSFER", transfer.to_string())]);
     sec("LAP_INVALIDATOR", &[("ALLOWED_TYRES_OUT", "-1".into())]);
-    sec("CAR_0", &[("SETUP", String::new()), ("SKIN", r.skin.clone()), ("MODEL", "-".into()), ("MODEL_CONFIG", String::new()),
-        ("BALLAST", r.ballast.to_string()), ("RESTRICTOR", r.restrictor.to_string()), ("DRIVER_NAME", p.name.clone()), ("NATIONALITY", p.nationality.clone())]);
+    let mut car0 = vec![("SETUP", String::new()), ("SKIN", r.skin.clone()), ("MODEL", "-".into()), ("MODEL_CONFIG", String::new()),
+        ("BALLAST", r.ballast.to_string()), ("RESTRICTOR", r.restrictor.to_string()), ("DRIVER_NAME", p.name.clone()), ("NATIONALITY", p.nationality.clone())];
+    // the key Content Manager's own Quick drive writes for a setup by its file name (Game.Properties.cs, BasicProperties); the shader patch reads it
+    if let Some(f) = &r.steer_file { car0.push(("_EXT_SETUP_FILENAME", f.clone())); }
+    sec("CAR_0", &car0);
     for (i, skin) in r.ai_skins.iter().enumerate() {
         sec(&format!("CAR_{}", i + 1), &[("MODEL", r.ai_car.clone()), ("SKIN", skin.clone()), ("SETUP", String::new()), ("MODEL_CONFIG", String::new()),
             ("DRIVER_NAME", format!("AI {}", i + 1)), ("NATIONALITY", String::new()), ("BALLAST", "0".into()), ("RESTRICTOR", "0".into()),
@@ -367,6 +368,65 @@ pub fn race_ini(r: &Resolved, p: &Player) -> String {
     if r.session == Session::Race { s0.push(("LAPS", laps.to_string())); s0.push(("STARTING_POSITION", (n + 1).to_string())); }
     sec("SESSION_0", &s0);
     s
+}
+
+/// THE ONE SWITCH for Modern and Active. Off, both are refused (SteerNotYet) and Classic starts the car as it comes, with nothing written. Turn it on once the game has been seen to
+/// take the hub's setup and STEER_ROWS has been seen to be right: a number that is one off starts another of the three, and nobody is told.
+pub const SEND_STEER: bool = false;
+/// The hub's own setup, beside its race.ini in the app's data folder: never among the player's setups in Documents, so none of those can be met or written over.
+pub const STEER_FILE: &str = "t180-hub-steering.ini";
+/// Its first line, by which the hub knows its own file again. A file of this name without it is somebody else's and stops the start.
+pub const STEER_MARK: &str = "; written by the T-180 hub before each race: the steering picked in Change car, and nothing else";
+/// The cars' setup item STEER_CONTROLLER_MODEL (their data\setup.ini, release 0.13.0).
+pub const STEER_ITEM: &str = "CUSTOM_SCRIPT_ITEM_10592772";
+/// What each way is in a saved setup: its ROW in the item's table, from 0. Not seen in the game yet. The table's own numbers are 1, 2 and 3; rows are what the shader patch's own setup
+/// app counts in, and the only reading under which the same cars' STEERING_RANGE (values 0.5, 1, 1.5, 2; default 3) has a default at all.
+pub const STEER_ROWS: [(&str, u32); 3] = [("classic", 0), ("modern", 1), ("active", 2)];
+/// The first release of the cars with the item, and the shader patch the hub's way was read from: an older one may pass over the line and say nothing.
+pub const STEER_SINCE: (u32, u32) = (0, 13);
+pub const STEER_PATCH: u32 = 4302;
+
+fn steer_row(how: &str) -> Option<u32> {
+    let how = if how.is_empty() { "classic" } else { how };
+    STEER_ROWS.iter().find(|(n, _)| *n == how).map(|(_, r)| *r)
+}
+
+/// Whether the car's release has the item. Read from its ui_car.json, where every release says its number: the setup.ini itself is packed away in data.acd.
+fn car_steers(ac: &Path, car: &str) -> bool {
+    let Ok(v) = super::home::read_json(&ac.join("content").join("cars").join(car).join("ui").join("ui_car.json")) else { return false };
+    let mut n = v.get("version").and_then(|x| x.as_str()).unwrap_or("").trim().trim_start_matches(['v', 'V']).split('.').map(|x| x.parse::<u32>().ok());
+    match (n.next().flatten(), n.next().flatten()) { (Some(a), Some(b)) => (a, b) >= STEER_SINCE, _ => false }
+}
+
+/// Whether the installed Custom Shaders Patch is one that is known to read the hub's line.
+fn patch_steers(ac: &Path) -> bool {
+    fs::read_to_string(ac.join("extension").join("config").join("data_manifest.ini")).ok()
+        .and_then(|t| t.lines().find_map(|l| l.trim().strip_prefix("SHADERS_PATCH_BUILD=").and_then(|v| v.trim().parse::<u32>().ok())))
+        .map_or(false, |b| b >= STEER_PATCH)
+}
+
+/// The setup to write for this race, or None when the car starts as it comes; why not, when the way picked cannot be given. With the switch on Classic is written too: a default setup
+/// the player saved, or the item's own default, could otherwise start the car on another of the three.
+pub fn steer_setup(spec: &RaceSpec, ac: &Path, send: bool) -> Result<Option<String>, Fail> {
+    let row = steer_row(&spec.steer).ok_or_else(|| fail(Kind::BadSpec, format!("{:?} is not a way to steer", spec.steer)))?;
+    let classic = matches!(spec.steer.as_str(), "" | "classic");
+    if !send { return if classic { Ok(None) } else { Err(fail(Kind::SteerNotYet, format!("the hub cannot set a car to {} yet", spec.steer))) }; }
+    let why = if !car_steers(ac, &spec.car) { format!("{} is older than release {}.{} of the T-180s, or does not say its release", spec.car, STEER_SINCE.0, STEER_SINCE.1) }
+        else if !patch_steers(ac) { format!("Custom Shaders Patch is missing or older than build {STEER_PATCH}") }
+        else { return Ok(Some(format!("{STEER_MARK}\r\n[{STEER_ITEM}]\r\nVALUE={row}\r\n"))) };
+    if classic { Ok(None) } else { Err(fail(Kind::SteerNotOnCar, why)) }
+}
+
+/// Where the hub's setup goes in `dir`, once nothing of anybody else's is in the way and Content Manager will hand the path on unchanged (its ini writer turns [ ] and ; into _).
+fn steer_path(dir: &Path) -> Result<PathBuf, Fail> {
+    let file = dir.join(STEER_FILE);
+    if file.to_string_lossy().contains(['[', ']', ';', '\r', '\n']) { return Err(fail(Kind::WriteFailed, format!("the steering cannot be handed on from a folder with [ ] or ; in its name: {}", file.display()))); }
+    match fs::read(&file) {
+        Ok(b) if b.starts_with(STEER_MARK.as_bytes()) => Ok(file),
+        Ok(_) => Err(fail(Kind::WriteFailed, format!("{} was not written by the hub, so it is left alone: move it away, then press DRIVE again", file.display()))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(file),
+        Err(e) => Err(fail(Kind::WriteFailed, format!("{} is in the way: {e}", file.display()))),
+    }
 }
 
 /// THE ONE SWITCH for the locked assist set. Under race/config CM writes cfg\assists.ini from its OWN Quick drive assists unless the
@@ -492,18 +552,24 @@ impl Starter for RealStarter {
 
 /// What launch_with is given: the app's data folder, the AC folder (None: not found), Documents\Assetto Corsa (None: no Documents),
 /// Content Manager (None: not found), and whether acs.exe is running now.
-pub struct Env<'a> { pub data: &'a Path, pub ac: Option<&'a Path>, pub docs: Option<&'a Path>, pub cm: Option<&'a Path>, pub ac_running: bool, pub send_assists: bool }
+pub struct Env<'a> { pub data: &'a Path, pub ac: Option<&'a Path>, pub docs: Option<&'a Path>, pub cm: Option<&'a Path>, pub ac_running: bool, pub send_assists: bool, pub send_steer: bool }
 
 /// GO: check, write <data>\launch\race.ini, take the moment, start CM with the link. The Pending to watch, or why not.
 pub fn launch_with(spec: &RaceSpec, env: &Env, starter: &dyn Starter) -> Result<Pending, Fail> {
     let cm = env.cm.ok_or_else(|| fail(Kind::CmNotFound, format!("Content Manager was not found: point the hub at {CM_EXE}")))?;
     let ac = env.ac.ok_or_else(|| fail(Kind::AcNotFound, "the Assetto Corsa folder was not found"))?;
-    let r = resolve(spec, ac)?;
+    let mut r = resolve(spec, ac)?;
+    let steering = steer_setup(spec, ac, env.send_steer)?;
     let docs = env.docs.ok_or_else(|| fail(Kind::NoDocuments, "no Documents folder, where Assetto Corsa keeps its results"))?;
     if env.ac_running { return Err(fail(Kind::AcRunning, "Assetto Corsa is already running")); }
     let player = player_from(fs::read_to_string(docs.join("cfg").join("race.ini")).ok().as_deref());
     let dir = env.data.join(LAUNCH_DIR);
+    let steering = match steering { Some(text) => Some((steer_path(&dir)?, text)), None => None };
     fs::create_dir_all(&dir).map_err(|e| fail(Kind::WriteFailed, format!("could not create {}: {e}", dir.display())))?;
+    if let Some((file, text)) = &steering {
+        super::write_atomic(file, text).map_err(|e| fail(Kind::WriteFailed, e))?;
+        r.steer_file = Some(file.to_string_lossy().into_owned());
+    }
     let ini = dir.join(RACE_FILE);
     super::write_atomic(&ini, &race_ini(&r, &player)).map_err(|e| fail(Kind::WriteFailed, e))?;
     let url = if env.send_assists {
@@ -566,7 +632,7 @@ pub fn launch_race(app: tauri::AppHandle, spec: RaceSpec) -> Launched {
         let ac = super::ac::root_or_find(&data, &super::ac::steam_path).map_err(|e| fail(Kind::AcNotFound, e))?;
         let docs = app.path().document_dir().ok().map(|d| d.join("Assetto Corsa"));
         let cm = cm_for(&app, &data, ac.as_deref());
-        let env = Env { data: &data, ac: ac.as_deref(), docs: docs.as_deref(), cm: cm.as_deref(), ac_running: acs_running(), send_assists: SEND_ASSISTS };
+        let env = Env { data: &data, ac: ac.as_deref(), docs: docs.as_deref(), cm: cm.as_deref(), ac_running: acs_running(), send_assists: SEND_ASSISTS, send_steer: SEND_STEER };
         let p = launch_with(&spec, &env, &RealStarter)?;
         *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(p);
         super::cm_wait::start(&data.join(LAUNCH_DIR));   // L355: CM's small "Waiting…" window is not seen while the hub's loading screen shows
@@ -733,8 +799,6 @@ mod tests {
         assert_eq!(bad(&|s| s.car = "../x".into()), Kind::BadSpec);
         assert_eq!(bad(&|s| s.track = "a\r\n[RACE]".into()), Kind::BadSpec);
         assert_eq!(bad(&|s| s.session = "drift".into()), Kind::BadSpec);
-        assert_eq!(bad(&|s| s.steer = "modern".into()), Kind::SteerNotYet);
-        assert_eq!(bad(&|s| s.steer = "active".into()), Kind::SteerNotYet);
         assert_eq!(bad(&|s| s.steer = "auto".into()), Kind::BadSpec);
         let mut classic = spec(); classic.steer = "classic".into();
         assert!(resolve(&classic, &ac).is_ok());
@@ -805,7 +869,7 @@ mod tests {
     fn with_no_cm_found_go_is_the_cm_not_found_state_and_nothing_is_written_or_started() {
         let (d, ac, data, docs) = fake("nocm");
         let m = mock();
-        let env = Env { data: &data, ac: Some(&ac), docs: Some(&docs), cm: None, ac_running: false, send_assists: false };
+        let env = Env { data: &data, ac: Some(&ac), docs: Some(&docs), cm: None, ac_running: false, send_assists: false, send_steer: false };
         let f = launch_with(&spec(), &env, &m).unwrap_err();
         assert_eq!(f.kind, Kind::CmNotFound);
         assert!(f.message.contains(CM_EXE), "{}", f.message);
@@ -823,7 +887,7 @@ mod tests {
         let (d, ac, data, docs) = fake("kinds2");
         let cm = cm_in(&d);
         let m = mock();
-        let go = |ac: Option<&Path>, docs: Option<&Path>, running: bool, s: &dyn Starter| launch_with(&spec(), &Env { data: &data, ac, docs, cm: Some(&cm), ac_running: running, send_assists: false }, s).map(|_| ()).unwrap_err().kind;
+        let go = |ac: Option<&Path>, docs: Option<&Path>, running: bool, s: &dyn Starter| launch_with(&spec(), &Env { data: &data, ac, docs, cm: Some(&cm), ac_running: running, send_assists: false, send_steer: false }, s).map(|_| ()).unwrap_err().kind;
         assert_eq!(go(None, Some(&docs), false, &m), Kind::AcNotFound);
         assert_eq!(go(Some(&ac), None, false, &m), Kind::NoDocuments);
         assert_eq!(go(Some(&ac), Some(&docs), true, &m), Kind::AcRunning);
@@ -838,7 +902,7 @@ mod tests {
         let (d, ac, data, docs) = fake("go");
         let cm = cm_in(&d);
         let m = mock();
-        let p = launch_with(&spec(), &Env { data: &data, ac: Some(&ac), docs: Some(&docs), cm: Some(&cm), ac_running: false, send_assists: false }, &m).unwrap();
+        let p = launch_with(&spec(), &Env { data: &data, ac: Some(&ac), docs: Some(&docs), cm: Some(&cm), ac_running: false, send_assists: false, send_steer: false }, &m).unwrap();
         let ini = data.join(LAUNCH_DIR).join(RACE_FILE);
         assert!(ini_of(&fs::read_to_string(&ini).unwrap()).iter().any(|(s, _)| s == "SESSION_0"));
         let seen = m.seen.borrow();
@@ -849,6 +913,134 @@ mod tests {
         assert_eq!(fs::read_to_string(docs.join("cfg").join("race.ini")).unwrap(), USERS_INI, "the user's race.ini is not written by the hub");
         assert_eq!(p.out, docs.join("out").join("race_out.json"));
         assert!(p.before.is_some(), "the old result was stamped before the call");
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    // ---- how the car is steered ----
+    /// `fake` with t180_x as the release that has the steering item, the shader patch it was read from, and a player's own setup of that car.
+    fn steered(tag: &str) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
+        let (d, ac, data, docs) = fake(tag);
+        says(&ac, r#"{ "name": "X", "version": "0.13.0" }"#);
+        patch(&ac, "[VERSION]\r\nSHADERS_PATCH=0.3.1\r\nSHADERS_PATCH_BUILD=4302\r\n");
+        let own = docs.join("setups").join("t180_x").join("generic");
+        fs::create_dir_all(&own).unwrap();
+        fs::write(own.join(STEER_FILE), "[WING_1]\r\nVALUE=7\r\n").unwrap();
+        (d, ac, data, docs)
+    }
+    fn says(ac: &Path, json: &str) {
+        let ui = ac.join("content").join("cars").join("t180_x").join("ui");
+        fs::create_dir_all(&ui).unwrap();
+        fs::write(ui.join("ui_car.json"), json).unwrap();
+    }
+    fn patch(ac: &Path, manifest: &str) {
+        let c = ac.join("extension").join("config");
+        fs::create_dir_all(&c).unwrap();
+        fs::write(c.join("data_manifest.ini"), manifest).unwrap();
+    }
+    fn by(how: &str) -> RaceSpec { spec_with(serde_json::json!({ "steer": how })) }
+    /// DRIVE with the switch on or off: what came of it, and how many programs were started.
+    fn drive(how: &str, on: bool, d: &Path, ac: &Path, data: &Path, docs: &Path) -> (Result<(), Kind>, usize) {
+        let (cm, m) = (cm_in(d), mock());
+        let r = launch_with(&by(how), &Env { data, ac: Some(ac), docs: Some(docs), cm: Some(&cm), ac_running: false, send_assists: false, send_steer: on }, &m);
+        let n = m.seen.borrow().len();
+        (r.map(|_| ()).map_err(|f| f.kind), n)
+    }
+    fn race_of(data: &Path) -> Vec<(String, Vec<(String, String)>)> { ini_of(&fs::read_to_string(data.join(LAUNCH_DIR).join(RACE_FILE)).unwrap()) }
+
+    #[test]
+    fn as_shipped_modern_and_active_are_refused_and_classic_starts_with_no_setup_named() {
+        let (d, ac, data, docs) = steered("steer-off");
+        for how in ["modern", "active"] {
+            assert_eq!(drive(how, SEND_STEER, &d, &ac, &data, &docs), (Err(Kind::SteerNotYet), 0), "{how}");
+            assert!(!data.join(LAUNCH_DIR).exists(), "{how}: nothing is written for a race that does not start");
+        }
+        assert_eq!(drive("classic", SEND_STEER, &d, &ac, &data, &docs), (Ok(()), 1));
+        assert_eq!(key(&race_of(&data), "CAR_0", "_EXT_SETUP_FILENAME"), None);
+        assert!(!data.join(LAUNCH_DIR).join(STEER_FILE).exists());
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn each_way_is_written_as_its_row_in_a_setup_that_holds_only_that_and_named_for_the_players_car_alone() {
+        let (d, ac, data, docs) = steered("steer-on");
+        let file = data.join(LAUNCH_DIR).join(STEER_FILE);
+        for (how, row) in [("active", "2"), ("modern", "1"), ("classic", "0"), ("", "0")] {
+            assert_eq!(drive(how, true, &d, &ac, &data, &docs), (Ok(()), 1), "{how:?}");
+            let own: Vec<_> = ini_of(&fs::read_to_string(&file).unwrap().replace(STEER_MARK, ""));
+            assert_eq!(own, vec![("CUSTOM_SCRIPT_ITEM_10592772".to_string(), vec![("VALUE".to_string(), row.to_string())])], "{how:?}");
+            let race = race_of(&data);
+            assert_eq!(key(&race, "CAR_0", "_EXT_SETUP_FILENAME"), Some(&*file.to_string_lossy()), "{how:?}");
+            assert_eq!(key(&race, "CAR_0", "SETUP"), Some(""));
+            assert_eq!(key(&race, "CAR_1", "_EXT_SETUP_FILENAME"), None, "an AI car is steered by its own driver");
+        }
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn the_players_own_setups_are_left_as_they_are_one_of_the_same_name_too() {
+        let (d, ac, data, docs) = steered("steer-own");
+        assert_eq!(drive("active", true, &d, &ac, &data, &docs).0, Ok(()));
+        let dir = docs.join("setups").join("t180_x").join("generic");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "nothing is added");
+        assert_eq!(fs::read_to_string(dir.join(STEER_FILE)).unwrap(), "[WING_1]\r\nVALUE=7\r\n");
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_file_in_the_way_that_the_hub_did_not_write_stops_the_start_and_stays() {
+        let (d, ac, data, docs) = steered("steer-foreign");
+        let dir = data.join(LAUNCH_DIR);
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(STEER_FILE);
+        for theirs in ["", "[WING_1]\r\nVALUE=3\r\n"] {
+            fs::write(&file, theirs).unwrap();
+            assert_eq!(drive("active", true, &d, &ac, &data, &docs), (Err(Kind::WriteFailed), 0), "{theirs:?}");
+            assert_eq!(fs::read_to_string(&file).unwrap(), theirs);
+            assert!(!dir.join(RACE_FILE).exists());
+        }
+        fs::remove_file(&file).unwrap();
+        fs::create_dir(&file).unwrap();
+        assert_eq!(drive("active", true, &d, &ac, &data, &docs), (Err(Kind::WriteFailed), 0), "a folder of that name");
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_car_from_before_the_item_is_refused_for_modern_and_active_and_starts_as_it_comes_on_classic() {
+        let (d, ac, data, docs) = steered("steer-old");
+        for old in [r#"{ "version": "0.12.9" }"#, r#"{ "version": "0.9" }"#, r#"{ "version": "" }"#, r#"{ "version": "new" }"#, "{}", "not json"] {
+            says(&ac, old);
+            for how in ["modern", "active"] { assert_eq!(drive(how, true, &d, &ac, &data, &docs), (Err(Kind::SteerNotOnCar), 0), "{old} {how}"); }
+            assert_eq!(drive("classic", true, &d, &ac, &data, &docs), (Ok(()), 1), "{old}");
+            assert_eq!(key(&race_of(&data), "CAR_0", "_EXT_SETUP_FILENAME"), None, "{old}");
+        }
+        for new in [r#"{ "version": "0.13" }"#, r#"{ "version": "v0.14.2" }"#, r#"{ "version": "1.0.0" }"#] {
+            says(&ac, new);
+            assert_eq!(drive("active", true, &d, &ac, &data, &docs), (Ok(()), 1), "{new}");
+        }
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn without_the_shader_patch_or_with_an_older_one_modern_and_active_are_refused() {
+        let (d, ac, data, docs) = steered("steer-patch");
+        for old in ["[VERSION]\r\nSHADERS_PATCH_BUILD=4301\r\n", "[VERSION]\r\nSHADERS_PATCH_BUILD=\r\n", ""] {
+            patch(&ac, old);
+            assert_eq!(drive("active", true, &d, &ac, &data, &docs), (Err(Kind::SteerNotOnCar), 0), "{old:?}");
+        }
+        fs::remove_dir_all(ac.join("extension")).unwrap();
+        assert_eq!(drive("modern", true, &d, &ac, &data, &docs), (Err(Kind::SteerNotOnCar), 0), "no patch");
+        assert_eq!(drive("classic", true, &d, &ac, &data, &docs), (Ok(()), 1));
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_folder_whose_name_content_manager_would_rewrite_stops_the_start() {
+        let (d, ac, _, docs) = steered("steer-path");
+        for odd in ["a;b", "a[b", "a]b"] {
+            let data = d.join(odd);
+            fs::create_dir_all(&data).unwrap();
+            assert_eq!(drive("active", true, &d, &ac, &data, &docs), (Err(Kind::WriteFailed), 0), "{odd}");
+        }
         fs::remove_dir_all(&d).unwrap();
     }
 
@@ -1089,7 +1281,7 @@ mod tests {
         let cm = cm_in(&d);
         for send in [false, true] {
             let m = mock();
-            launch_with(&spec(), &Env { data: &data, ac: Some(&ac), docs: Some(&docs), cm: Some(&cm), ac_running: false, send_assists: send }, &m).unwrap();
+            launch_with(&spec(), &Env { data: &data, ac: Some(&ac), docs: Some(&docs), cm: Some(&cm), ac_running: false, send_assists: send, send_steer: false }, &m).unwrap();
             let ini = data.join(LAUNCH_DIR).join(RACE_FILE);
             let file = data.join(LAUNCH_DIR).join(ASSISTS_FILE);
             let arg = m.seen.borrow()[0].1[0].clone();
