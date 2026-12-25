@@ -58,7 +58,7 @@ export function build(ctx, S, mats) {
       c = c.mul(float(1).sub(pulse(r.sub(E.r0), 0.02, fr).mul(0.6)));
       // sand, blown against the walls and the pillars' lee
       const nz = mx_noise_float(vec3(q.mul(0.7), 11)).mul(0.5).add(0.55), drift = max(max(fallTo(0.05, 1.5, r.sub(wallR)), fallTo(0.05, 1.9, float(edgeR).sub(r))).mul(smoothstep(0.35, 0.75, nz)), smoothstep(0.72, 1.0, nz).mul(0.35));
-      return mix(c, vec3(...SAND).mul(grit.mul(1.5).add(1)), drift.mul(0.62)); })); }
+      return mix(c, vec3(...SAND).mul(grit.mul(1.5).add(1)), drift.mul(0.62)); })).userData.hides = true; }   // (hides: depth_first.js)
 
   // ---- paint in shapes: a number at the mouth of every bay, arrows round the lane ----
   { const k = new Marks(deckY + 0.006); let n = 1;
@@ -82,7 +82,7 @@ export function build(ctx, S, mats) {
   // the lane crosses the wall at a slant, so the wall's two ends taper along it, each against the back of the lane's own wall
   const P = landing && S.spiral, ends = P ? [(r) => P.landing.angleAt(0.03 - P.width / 2 - P.wallT, r), (r) => P.landing.angleAt(P.width / 2 + P.wallT - 0.03, r) + TAU] : wallArc.map((a) => () => a);
   { const r0 = openR, r1 = wallR, y = deckY, h = WALL_H, t = 0.2, flat = (a, b, v) => Array.from({ length: 5 }, (_, i) => [a + (b - a) * i / 4, v]), sweep = (p, closed) => revolve(p, turns, ...ends, closed);
-    add(sweep([...flat(r0, r1 - 0.06, y), [r1 - 0.06, y + 0.09], [r1, y + 0.13], [r1, y + h - 0.05], [r1 - 0.05, y + h], [r1 - t, y + h], ...flat(r1 - t, r0 + t, y + h - 0.18), [r0 + t, y + h], [r0 + 0.04, y + h], [r0, y + h - 0.04]]), conc);
+    add(sweep([...flat(r0, r1 - 0.06, y), [r1 - 0.06, y + 0.09], [r1, y + 0.13], [r1, y + h - 0.05], [r1 - 0.05, y + h], [r1 - t, y + h], ...flat(r1 - t, r0 + t, y + h - 0.18), [r0 + t, y + h], [r0 + 0.04, y + h], [r0, y + h - 0.04]]), conc).userData.hides = true;
     add(sweep([[r1 - 0.05, y + 0.035], [r1 - 0.05, y + 0.085]], false), glow);   // the light at its foot
     add(sweep(flat(r1 - t, r0 + t, y + h - 0.16), false), soil);
     const tube = (r, yy, k) => sweep([[r - k, yy - k], [r + k, yy - k], [r + k, yy + k], [r - k, yy + k]]), rr = r0 + 0.08;
@@ -93,11 +93,11 @@ export function build(ctx, S, mats) {
   // ---- the upper ring: a deep band with a planted trough at each edge, a flat underside the pillars open into, a light line in a groove under its lip ----
   { const { r0, r1, y0, h } = R, lip = y0 + h, bed = lip - 0.45, roof = y0 + 1.0, n = 288;
     add(revolve([[r0 + 0.35, y0], [r1 - 1.35, y0], [r1 - 1.35, y0 + 0.07], [r1 - 1.15, y0 + 0.07], [r1 - 1.15, y0], [r1 - 0.45, y0 + 0.02], [r1 - 0.05, y0 + 0.36], [r1, y0 + 0.46], [r1, y0 + 0.92], [r1 - 0.04, y0 + 0.94], [r1 - 0.04, y0 + 0.985], [r1, y0 + 1.005], [r1, lip - 0.05], [r1 - 0.05, lip], [r1 - 0.38, lip], [r1 - 0.38, bed], [r1 - 2.0, bed],
-      [r1 - 2.0, bed + 0.18], [r1 - 2.25, bed + 0.18], [r1 - 2.25, roof], [r0 + 1.55, roof], [r0 + 1.55, roof + 0.4], [r0 + 1.35, roof + 0.4], [r0 + 1.35, roof + 0.25], [r0 + 0.25, roof + 0.25], [r0 + 0.25, roof + 0.45], [r0 + 0.04, roof + 0.45], [r0, roof + 0.41], [r0, y0 + 0.3]], n), conc);
+      [r1 - 2.0, bed + 0.18], [r1 - 2.25, bed + 0.18], [r1 - 2.25, roof], [r0 + 1.55, roof], [r0 + 1.55, roof + 0.4], [r0 + 1.35, roof + 0.4], [r0 + 1.35, roof + 0.25], [r0 + 0.25, roof + 0.25], [r0 + 0.25, roof + 0.45], [r0 + 0.04, roof + 0.45], [r0, roof + 0.41], [r0, y0 + 0.3]], n), conc).userData.hides = true;
     add(revolve([[r1 - 1.34, y0 + 0.055], [r1 - 1.16, y0 + 0.055]], n, 0, TAU, false), glow);
     const bedOf = (a, b, y) => new THREE.RingGeometry(a, b, 240, 1).rotateX(-Math.PI / 2).translate(0, y, 0);
     add(mergeGeometries([bedOf(r1 - 2.0, r1 - 0.38, bed + 0.02), bedOf(r0 + 0.25, r0 + 1.35, roof + 0.27)].map(strip)), soil);
-    add(around(strip(pillarGeo(y0 - deckY, pillarOutline(r0 + 0.5 - R.pillarR, r1 - 1.6 - R.pillarR), -0.02)), conc, plan.pillars, R.pillarR, deckY)); }
+    add(around(strip(pillarGeo(y0 - deckY, pillarOutline(r0 + 0.5 - R.pillarR, r1 - 1.6 - R.pillarR), -0.02)), conc, plan.pillars, R.pillarR, deckY)).userData.hides = true; }
 
   // ---- the terrace outside the ring: a raised bed opposite every gap between pillars, a timber bench along its inner side, looking out past the rim ----
   { const { b0, b1, h, half } = E, y = deckY, t = 0.16, n = 14, bed = revolve([[b0, y], [b1, y], [b1, y + h - 0.04], [b1 - 0.04, y + h], [b1 - t, y + h], [b1 - t, y + h - 0.14], [b0 + t, y + h - 0.14], [b0 + t, y + h], [b0 + 0.04, y + h], [b0, y + h - 0.04]], n, -half, half);

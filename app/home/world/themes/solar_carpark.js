@@ -27,6 +27,7 @@ import * as garden from '../hub/garden.js';
 import { SAMPLES } from '../hub/garden_leaf.js';
 import { dressBays } from '../hub/bays.js';
 import { layFloor } from '../hub/floor.js';
+import { depthFirst } from '../hub/depth_first.js';
 import { hubSolids, carSolid, standAt, BOUND } from '../walk/feet.js';
 import { frameAt, slotPhi, toWorld, CAM_LOCAL, TARGET_LOCAL } from '../ringlayout.js';
 const { vec4 } = TSL;
@@ -94,11 +95,12 @@ export async function build(ctx) {
   landBack();
   pmrem.dispose(); w.dropSky();
   scene.environmentNode = TSL.pmremTexture(envRT.texture).add(sun.ringEnv());   // and after dark the line of light over the cars, which the capture may not have seen lit
+  const first = depthFirst([scene]); ctx.cleanup(() => first.dispose());   // the building's depth before its paint, once the capture is taken: it needs none
   sun.apply();   // the environment's share, the room's light and the exposure, for the sky now
 
   // ---- the stills' views (W.solar), over the glide's place ----
   let view = null; const P = S.spiral;
-  W.solar = { view: (m) => { view = m || null; }, clock: sun.clock, rebake: sun.rebake, sky: sun.info, sunTo: sun.sunTo, digest: sun.digest,
+  W.solar = { view: (m) => { view = m || null; }, depthFirst: first, clock: sun.clock, rebake: sun.rebake, sky: sun.info, sunTo: sun.sunTo, digest: sun.digest,
     // round: the open side is `edge` on every bearing; half is the same figure, for whatever still reads the old name. gate: its bearing (rad)
     info: () => ({ round: true, rr: +rr.toFixed(2), half: +edge.toFixed(2), edge: +edge.toFixed(2), gate: S.gate.a, gapStep: S.lower.step, trees: green.info.edgeTrees.map((a) => +a.toFixed(4)), cols: S.ribs.filter((r) => r.on.length).map((r) => +r.a.toFixed(4)), bays: bays.map((a) => +a.toFixed(4)), openR: S.openR, columns: S.columns.length, helix: P.wallR,
       ramp: { rc: P.rc, rin: P.r0, rout: P.r1, lane: P.width, grade: +(100 * P.grade).toFixed(2), a0: P.a0, a1: P.a1, rise: S.deckY, turns: 1 }, leaves: green.info.leaves, bayVis: sun.bayVis(), sky: sun.info() }) };
