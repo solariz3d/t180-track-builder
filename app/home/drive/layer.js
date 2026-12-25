@@ -49,6 +49,7 @@ const ERR = {   // launch.rs's kinds, each in words (moved from page.js, L315)
   write_failed: { title: 'The race file could not be written', text: 'The hub writes it in its own data folder.' },
   start_failed: { title: 'Content Manager did not start', text: 'It was found but would not run.' },
   steer_not_yet: { title: 'Only Classic starts from the hub yet', text: 'Nothing was started. Pick Classic and press DRIVE; in the game, the car\'s own setup has Modern and Active.' },
+  steer_not_on_car: { title: 'Modern and Active cannot be set here', text: 'Nothing was started. They need a T-180 of release 0.13 or later and a Custom Shaders Patch as new; Classic starts with what you have.' },
   no_native: { title: 'This build cannot start a race yet', text: 'The hub\'s race side is not in this build.' },
 };
 
