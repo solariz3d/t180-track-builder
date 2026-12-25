@@ -65,6 +65,7 @@ import { holdEye, freeEye, eyeFor } from './choosing.js';   // the eye the near 
 import './noclip.js';      // F7, the free camera (a dev tool): its keys and flight, over the builder's own free camera (app/camera/cameras.js)
 import { createFarCars } from './farcars.js';   // each car's light copy, worn from far off
 import { MIRROR } from './themes/og.js';
+import { createShow } from './show/index.js';   // a running car's lamps, bangs and turbine
 import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
 
 const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop, holdClock } = window.T180WorldLoop, { createTurn, createTables } = window.T180WorldTurn, { fit, watchRatio } = window.T180WorldPixels;
@@ -528,8 +529,10 @@ class T180World extends HTMLElement {
       if (flying) { const fp = pilot.frame(dt); camera.position.set(...fp.eye); camera.lookAt(...fp.target); if (fp.fov && camera.fov !== fp.fov) { camera.fov = fp.fov; camera.updateProjectionMatrix(); } if (pilot === walk) walkCars(fp.eye); guest.step(now / 1000, fp.eye[0], fp.eye[2]); }   // F7 or on foot: the free pose over the hub's (the next frame after it ends is the hub's again: the world places the camera each frame)
       if (hand && (walk.on() || hand.sounding())) { camera.getWorldDirection(fwd); hand.frame(camera.position.toArray(), fwd.toArray(), walk.sees()); }
       if (farCars) farCars.frame(eyeFor(camera));   // the camera is where this frame has it: which cars are far enough off for their copies
+      if (show) show.tick(dt);   // after whatever moves the car's body this frame
       if (music && (walk.on() || music.sounding())) { camera.getWorldDirection(fwd); music.frame(camera.position.toArray(), fwd.toArray(), !!hand && hand.revving()); }
     };
+    let show = null;   // what a running car shows (below)
     let flying = false, nc = null, pilot = null, hand = null, music = null, panel = null;   // F7, the free camera, or the walk (below): pilot is the one that has the camera and the keys
     const walk = createWalk();
     // whoever walks or flies leaves the way they went (areas/well/came.js), when they stop and when the window closes on them
@@ -717,6 +720,14 @@ class T180World extends HTMLElement {
         press: (what) => ({ play: home.playTunes, stop: home.stopTunes, next: home.nextTune })[what](), state: () => { const t = home.state.tunes, s = home.song(); return { on: t.on, folder: t.folder || t.status === 'unread', name: s && s.name.replace(/\.[^.]+$/, '') }; } });
       let loud = home.state.music, tunes = home.state.tunes; this._cleanup.push(() => music.dispose(), home.subscribe((st) => { if (st.music !== loud) music.volume(loud = st.music); if (st.tunes !== tunes) { tunes = st.tunes; music.tell(); } }));
       music.here(this._shown && !document.hidden); }
+    // its lamps, its bangs and its turbine, by what is heard of its engine. W.rock.body(slot), where there is one, is the group that leans with its body
+    if (hand && !theme.wear) { let rested = false; Promise.resolve().then(() => W.restDone).then(() => { rested = true; }, () => { rested = true; });
+      show = W.show = createShow({ slots, chosen: () => chosen, heard: (i) => hand.heard(i), body: (sl) => (W.rock ? W.rock.body(sl) : null), mirror: theme.mirror, compile: compileInPass, ready: () => rested && !theme.moving(), day: () => (W.solar && W.solar.sky ? W.solar.sky().day : nightNow() ? 0 : 1),
+        coordsOf: (id) => this.invoke('world_read', { path: `${carDir(id)}\\extension\\car_coordinates.lua` }),
+        partsOf: async (sl) => { const { materials } = await cache.model(sl.placedId), box = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] }, groups = [];
+          for (const m of sl.placed.children) { const g = m.geometry; if (!m.isMesh || !g.index) continue; if (!g.boundingBox) g.computeBoundingBox(); [g.boundingBox.min.toArray(), g.boundingBox.max.toArray()].forEach(([...p], k) => p.forEach((x, a) => { if (k) box.hi[a] = Math.max(box.hi[a], x); else box.lo[a] = Math.min(box.lo[a], x); }));
+            groups.push({ name: (materials[m.userData.mat] || {}).name || '', positions: g.attributes.position.array, indices: g.index.array, parts: m.userData.parts }); }
+          return { groups, box }; } }); this._cleanup.push(() => show.dispose()); }
     // Drive gives the panel its place; the car is always the chosen one. engineOff: a race is on its way
     this.enginePanel = (el) => { if (panel) { panel.wake(); return; } if (!hand) return; panel = makePanel(el, { car: () => (slots[chosen].car ? slots[chosen].car.id : null), state: () => hand.cars.state(chosen), heard: () => hand.heard(chosen), dial: () => hand.dial(chosen),
       start: () => hand.cars.turn(chosen), press: (down) => hand.press(down, chosen), off: () => { hand.letGo(); if (hand.cars.state(chosen) === 'running') hand.cars.turn(chosen); }, shown: () => this._shown && !(flying && pilot === walk) }); this._cleanup.push(() => { panel.dispose(); panel = null; }); };

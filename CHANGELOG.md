@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **A running car is a show.** An engine could be heard but nothing was seen of it. Its headlamps and tail lamps now come up with it, warm, as filaments do; a lift from high revs or the limiter bangs flame out of its own
+  exhausts, with the flash on the disc; held at the limit its turbine lights in the car's own colour. All of it stands in the disc's mirror too. Lamps and pipes are found in each car's own model; a car that has none shows none.
+  `app/home/world/show/`.
 - **Start and rev the car on show.** The cars' engines could only be heard on foot. The chosen car now has a start button, a rev button and a small rev counter in Drive's Car block; F and R work there too. The needle reads the engine at the moment
   that is heard, and the dial takes its limit from the car's own curve. Choosing another car or DRIVE switches the engine off. `app/home/world/sound/panel.js`.
 - **Look through the idle cameras one by one.** An idle shot ended at any touch of the mouse or a key, so one that looked wrong could not be studied or photographed. Settings ▸ The hub ▸ Idle cameras goes through all of them on Drive: the arrows change the shot, Space holds it, Esc goes back, and each one's number, name and time stand in the picture. `app/home/world/idleview.js`.
