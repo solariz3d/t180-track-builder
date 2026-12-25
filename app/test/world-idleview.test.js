@@ -24,3 +24,8 @@ test('a place that comes in while its shot is waited for is still asked for its 
   let there = false, near = false; const stage = { has: () => true, make() { if (there) near = true; }, ready: (p) => !p.shot.out || near, landIn: () => true, show() {}, drop() {} };
   const { view } = await made({ stage }); view.open(1); view.frame(0); view.key('ArrowDown'); view.frame(0.1); there = true;
   let name = ''; for (let k = 0; k < 30; k++) name = view.frame(0.1).name; assert.equal(name, 'c'); });
+test('a shot out on the land is dark, and stands on its first frame, until all it is to show is there; a second at most', async () => {
+  let whole = false; const far = shot('far', 'world', { out: true, dip: true }), stage = { has: () => true, make() {}, ready: () => true, landIn: () => true, show() {}, drop() {}, whole: () => whole };
+  const { view } = await made({ stage, shots: [far] }); view.open(1); for (let k = 0; k < 8; k++) { const p = view.frame(0.02); assert.deepEqual([p.exposure, p.pos[0]], [0, 0]); }
+  whole = true; assert.equal(view.frame(0.02).exposure, 1); assert.ok(view.frame(0.02).pos[0] > 0);
+  whole = false; const { view: slow } = await made({ stage, shots: [far] }); slow.open(1); let t = 0; while (slow.frame(0.1).exposure === 0 && t < 5) t += 0.1; assert.ok(t > 0.8 && t < 1.2, `${t} s`); });

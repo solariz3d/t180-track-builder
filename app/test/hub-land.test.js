@@ -142,6 +142,17 @@ test('the land is drawn after the solid things that stand on it, and under the l
   assert.equal(mat.depthFunc, THREE.LessDepth, 'where the land and a solid thing are equally far, the solid thing stays'); d.dispose();
 });
 
+test('an idle shot chooses its walls by its lens, a few a frame while it is dark, and they stand as they are until the next cut', async () => {
+  const THREE = await import('../vendor/three/build/three.webgpu.js'), LD = await import('../home/world/outside/landdraw.js'), Ch = await import('../home/world/choosing.js'), mat = new THREE.MeshBasicNodeMaterial(), camera = new THREE.PerspectiveCamera(30, 16 / 9);
+  const pose = { pos: [900, 40, 0], dir: [-1, 0, 0], fov: 8.58 }, eye = new THREE.Vector3(...pose.pos); let made = 0, most = 0;
+  const d = LD.drawTiles({ land: { tiles: land.tiles, meshOf: (t) => { made++; return land.meshOf(t); }, at: land.at }, mat, mouthMat: mat, mouths: [] }), shown = () => d.group.children.filter((o) => o.visible).map((o) => o.name).join(' ');
+  d.look(eye); const hub = shown(), tris = d.tris(); assert.ok(d.whole(), 'outside the idle shots nothing is waited for');
+  Ch.holdEye(camera, pose); assert.ok(!d.whole(), 'just cut to'); let k = 0; for (d.look(eye); !d.whole() && k < 60; k++) { const was = made; d.look(eye); most = Math.max(most, made - was); }
+  assert.ok(k < 60 && most <= 6, `${k} frames, ${most} tiles made in one`); assert.ok(d.tris() > tris, 'finer for the longer lens');
+  const held = shown(); for (let i = 0; i < 80; i++) d.look(eye); assert.equal(shown(), held);
+  Ch.freeEye(camera); d.look(eye); assert.equal(shown(), hub, 'as it was once the shot is left'); d.dispose();
+});
+
 // ---- the files themselves: pressed on disk and cut in three, opened by outside/landfile.js ----
 const zlib = require('node:zlib'), { openLand } = require('../home/world/outside/landfile.js'), halves = FILES.map((f) => fs.readFileSync(f)), pressed = Buffer.concat(halves), sameBytes = (a, b) => Buffer.from(a).equals(Buffer.from(b));
 const SPOILED = /cut short or spoiled/;
