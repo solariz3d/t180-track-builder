@@ -13,6 +13,7 @@ import * as LAND from './land.js';
 import { ROADS, BRIDGES } from './network.js';
 import { fallAt } from './roadline.js';
 import { MOUTHS, meetsAt, mouthOf } from '../hub/roads_joins.js';
+import { MEETS, meetAt, meetOf, meetMesh } from '../hub/roads_meets.js';
 import { AREAS, toLocal, toWorld, archAt } from '../areas/plan.js';
 import { SHORE, HOLES } from './lake_shore.js';
 const { Fn, float, vec2, vec3, length, smoothstep, texture, abs, max, min, sqrt, select, attribute, positionLocal, cameraPosition, modelWorldMatrix, vec4 } = TSL;
@@ -206,22 +207,30 @@ export function roadBed(road, { land, bridges = BRIDGES, roads = ROADS, plain = 
 // dress(road, rows) -> Float32Array, four numbers a row, handed to the material as aDress on every point of the row (roadside/place.js dressOf makes them)
 export function drawRoads({ land, roads, mat, bridges = BRIDGES, all = ROADS, dress = null }) {
   const group = new THREE.Group(), beds = new Map(), dressed = new Map(), plain = new Map(); group.name = 'desert-roads';
+  // where two roads meet as one piece (hub/roads_meets.js), both leave out the rows it takes the place of
+  const bedOf = (R) => { if (!beds.has(R.name)) beds.set(R.name, roadBed(R, { land, bridges, roads: all, plain })); return beds.get(R.name); }, by = (name) => roads.find((r) => r.name === name);
+  const meets = MEETS.flatMap((spec) => { const road = by(spec.road), on = by(spec.on); return road && on ? [meetOf({ spec, road, rows: bedOf(road).rows, on, hostRows: bedOf(on).rows })] : []; }), out = (name, i) => meets.some((m) => (m.road.name === name && i >= m.ownCut[0] && i < m.ownCut[1]) || (m.on.name === name && i >= m.hostCut[0] && i < m.hostCut[1]));
   roads.forEach((R, n) => {
-    const bed = roadBed(R, { land, bridges, roads: all, plain }), { rows, cols, pos, nor } = bed, nc = cols.length, road = new Float32Array(rows.length * nc * 4), worn = dress && dress(R, rows), aDress = worn && new Float32Array(rows.length * nc * 4);
+    const bed = bedOf(R), { rows, cols, pos, nor } = bed, nc = cols.length, road = new Float32Array(rows.length * nc * 4), worn = dress && dress(R, rows), aDress = worn && new Float32Array(rows.length * nc * 4);
     if (worn && worn.length !== rows.length * 4) throw new Error(`road ${R.name}: ${worn.length} numbers of dress for ${rows.length} rows`); beds.set(R.name, bed); dressed.set(R.name, worn);
     rows.forEach((r, i) => cols.forEach((v, q) => { const o = 4 * (i * nc + q); road.set([r.deck ? Math.max(-R.w / 2, Math.min(R.w / 2, v)) : v, r.s, R.w / 2, R.kind === 'paved' ? 1 : 0], o); if (worn) aDress.set(worn.subarray(4 * i, 4 * i + 4), o); }));
     // in lengths, so what is behind the eye is not drawn
-    const CUT = 180; for (let i0 = 0; i0 + 1 < rows.length; i0 += CUT) { const i1 = Math.min(rows.length - 1, i0 + CUT), ix = [], g = new THREE.BufferGeometry(); for (let i = i0; i < i1; i++) for (let q = 0; q + 1 < nc; q++) { const a = (i - i0) * nc + q, b = a + 1, c = a + nc, d = c + 1; ix.push(a, b, c, b, d, c); }
+    const CUT = 180; for (let i0 = 0; i0 + 1 < rows.length; i0 += CUT) { const i1 = Math.min(rows.length - 1, i0 + CUT), ix = [], g = new THREE.BufferGeometry(); for (let i = i0; i < i1; i++) for (let q = 0; q + 1 < nc && !out(R.name, i); q++) { const a = (i - i0) * nc + q, b = a + 1, c = a + nc, d = c + 1; ix.push(a, b, c, b, d, c); }
       const sub = (A, k) => new THREE.BufferAttribute(A.slice(i0 * nc * k, (i1 + 1) * nc * k), k); g.setAttribute('position', sub(pos, 3)); g.setAttribute('normal', sub(nor, 3)); g.setAttribute('aRoad', sub(road, 4)); if (worn) g.setAttribute('aDress', sub(aDress, 4)); g.setIndex(ix); g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat); m.renderOrder = -0.9 + n * 0.01; m.name = `desert-road-${n}`; m.userData = { road: R.name, row: i0, across: nc, bed }; group.add(m); } });   // bed: for what is built beside the road later (roadside/index.js), which lets go of it
   // the mouths, once every bed is there: each a piece of tar over both roads' edges, in the same material, so it is lifted and lit as they are
   for (const { road: name, r } of MOUTHS) { const R = roads.find((q) => q.name === name); if (!R) continue; const bed = beds.get(name), last = bed.rows.length - 1;
-    for (const end of [0, last]) { const on = meetsAt(R, end ? 1 : 0, all); if (!on) continue; const host = beds.get(on.name) || roadBed(on, { land, bridges, roads: all }), made = mouthOf({ road: R, bed, end, on, host, r, land, edge: EDGE }), n = made.v.length, g = new THREE.BufferGeometry(), a = new Float32Array(4 * n), worn = dressed.get(name);
+    for (const end of [0, last]) { const on = meetAt(name, end) ? null : meetsAt(R, end ? 1 : 0, all); if (!on) continue; const host = beds.get(on.name) || roadBed(on, { land, bridges, roads: all }), made = mouthOf({ road: R, bed, end, on, host, r, land, edge: EDGE }), n = made.v.length, g = new THREE.BufferGeometry(), a = new Float32Array(4 * n), worn = dressed.get(name);
       for (let i = 0; i < n; i++) a.set([made.v[i], made.s[i], R.w / 2, 1], 4 * i); g.setAttribute('position', new THREE.BufferAttribute(made.position, 3)); g.setAttribute('normal', new THREE.BufferAttribute(made.normal, 3)); g.setAttribute('aRoad', new THREE.BufferAttribute(a, 4));
       if (worn) { const d = new Float32Array(4 * n); for (let i = 0; i < n; i++) d.set(worn.subarray(4 * end, 4 * end + 4), 4 * i); g.setAttribute('aDress', new THREE.BufferAttribute(d, 4)); } g.setIndex(made.index); g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat); m.renderOrder = -0.9 + roads.length * 0.01; m.name = `desert-road-mouth-${name}-${end ? 'last' : 'first'}`; m.userData = { road: name, row: end, across: Infinity, mouth: { on: on.name, s: bed.rows[end].s, at: made.at, share: made.share } }; group.add(m); } }   // across: all its points are of the one row, for its lamps (roadside/index.js)
+  for (const meet of meets) { const { road: R, on } = meet, made = meetMesh({ meet, bed: beds.get(R.name), host: beds.get(on.name), land, edge: EDGE }), n = made.middle.length, g = new THREE.BufferGeometry(), put = (k, a, size) => g.setAttribute(k, new THREE.BufferAttribute(a, size));
+    put('position', made.position, 3); put('normal', made.normal, 3); put('aRoad', made.road, 4); put('aSide', made.side, 2); if (dress) { const d = new Float32Array(4 * n); dressMeet({ road: R.name, on: on.name, made }, (name) => dressed.get(name), d); put('aDress', d, 4); } g.setIndex(made.index); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mat); m.renderOrder = -0.9 + roads.length * 0.01; m.name = `desert-road-meeting-${R.name}`; m.userData = { road: R.name, row: 0, across: Infinity, mouth: { on: on.name, meet: made } }; group.add(m); }
   return group;
 }
+// a meeting's points have the lamps of the road's row they lie by, and a middle line of their own where it says so. dress(name): four numbers a row of that road; into d, four a point
+export function dressMeet({ road, on, made }, dress, d) { const list = [dress(road), dress(on)]; made.from.forEach(([k, row], i) => { d.set(list[k].subarray(4 * row, 4 * row + 4), 4 * i); if (made.middle[i] >= 0) d[4 * i] = made.middle[i]; }); }
 // ---- the roads afar: a road is cut in lengths so that what is behind the eye is not drawn, and each length is a draw. PIECE lengths of one road that follow on each other are one
 // draw while the eye is APART from all of them. The piece holds their points as they stand and the lengths become spans of it, so the card has them once, and nothing tells
 // the two apart in the picture. To be made when nothing more is written on a length: after markEnds, rankRoads and the lamps (roadside/index.js dressTar). A road's lengths all

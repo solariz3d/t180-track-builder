@@ -20,7 +20,7 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { BRIDGES, RIVER } from '../outside/network.js';
-import { LAND_ORDER } from '../outside/landdraw.js';
+import { LAND_ORDER, dressMeet } from '../outside/landdraw.js';
 import { freeze } from '../still.js';
 import { laying, tarOf, whole } from './lay.js';
 import { placing, dressing } from './place.js';
@@ -186,7 +186,7 @@ export function openRoadside({ land, roads, basic, light, landMat, pics = null, 
     return { ...coat.mats, land: landMat, light: sheet, shade, halo };
   }
   // each length of road takes its own rows' lamps
-  function* dressTar(tar, dress) { for (const g of tar) for (const o of g.children) { const { road, row, across } = o.userData, a = o.geometry.attributes.aDress, d = dress.get(road); if (!a || !d) throw new Error(`roadside: ${road} cannot take its lamps`); for (let i = 0; i < a.count; i++) { const k = 4 * (row + Math.floor(i / across)); a.array.set(d.subarray(k, k + 4), 4 * i); } a.needsUpdate = true; yield 'a road\'s lamps'; } }
+  function* dressTar(tar, dress) { for (const g of tar) for (const o of g.children) { const { road, row, across, mouth } = o.userData, a = o.geometry.attributes.aDress, d = dress.get(road); if (!a || !d) throw new Error(`roadside: ${road} cannot take its lamps`); if (mouth && mouth.meet) { dressMeet({ road, on: mouth.on, made: mouth.meet }, (name) => dress.get(name), a.array); a.needsUpdate = true; yield 'a road\'s lamps'; continue; } for (let i = 0; i < a.count; i++) { const k = 4 * (row + Math.floor(i / across)); a.array.set(d.subarray(k, k + 4), 4 * i); } a.needsUpdate = true; yield 'a road\'s lamps'; } }
 
   const build = async ({ breathe = async () => {}, compile = async () => {}, tar = [], send = async () => {}, gathered = null } = {}) => {
     const t0 = performance.now(), { openSkins, markOf = null } = typeof skins === 'function' ? { openSkins: skins } : skins, longest = { ms: 0, at: '' }; let from = t0;

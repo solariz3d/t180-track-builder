@@ -28,6 +28,7 @@ import { scatter, rng, tilesOf } from './scatter.js';
 import { makeShade, drawTiles, drawRoads, joinRoads, roadLift, drawLake, drawRoom, mouthsOf } from './landdraw.js';
 import { ROADS, SUBSTATION } from '../areas/links.js';
 import { openRoads, JOINS, markEnds } from '../hub/roads_joins.js';
+import { meetsIn } from '../hub/roads_meets.js';
 import { openRoadside, gatherAway, bare } from '../roadside/index.js';
 import * as roadSkins from '../roadside/skins.js';
 import { openRing } from '../roadside/ring/index.js';
@@ -75,9 +76,9 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   // hub, which works it out on the page in short steps: whether the worker's answer coming in holds up one of its frames has not been measured on a quiet machine)
   let letThrough = async () => {}; const sides = world && world.rush && !landBuf ? gatherAway(buf, () => letThrough()) : null;
   // nothing wild grows on a road, on ground that was levelled for something, or in a mouth in the rock
-  const byRoad = nearRoads(ROADS), byDug = nearRoads(ROADS.filter((r) => r.lean));
+  const byRoad = nearRoads(ROADS), byDug = nearRoads(ROADS.filter((r) => r.lean)), met = meetsIn(ROADS);
   const river = layRiver(land, through()), wet = inRiver(river.rows);
-  const built = Object.values(AREAS).filter((p) => p.name !== 'solartower'), taken = (x, z) => { if (wet(x, z) || byRoad(x, z, 7)) return true;
+  const built = Object.values(AREAS).filter((p) => p.name !== 'solartower'), taken = (x, z) => { if (wet(x, z) || byRoad(x, z, 7) || met(x, z, 4)) return true;
     for (const p of built) { if (Math.abs(x - p.x) > 1600 || Math.abs(z - p.z) > 1600) continue; const a = toLocal(p, x, z); if (p.pads.some((q) => outside(q, ...a) < 3) || (p.terraces && outside(p.footprint, ...a) < 4) || (p.rake && Math.abs(a[0]) < p.rake.w / 2 + 6 && a[1] > -20 && a[1] < 180) || (p.opening && Math.abs(a[0]) < p.opening.w / 2 + 10 && a[1] < 6 && a[1] > -p.opening.depth - 10)) return true; }
     return Math.hypot(x - SUBSTATION.x, z - SUBSTATION.z) < 90; };
   const list = scatter({ seed, keep, field: plant, land: { normalAt: land.normalAt, pathOff: LAND.pathOff, pathHalf: LAND.PATH.half, pathEnd: LAND.PATH.r1, taken } });

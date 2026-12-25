@@ -1,6 +1,7 @@
 // app/home/world/hub/roads_joins.js: WHERE THE CANYON'S ROADS MEET AND STOP: short pieces laid over the gaps areas/links.js leaves, and each road's own ends.
 //   JOINS          more roads, as links.js has them: { name, w, kind, p }. They are drawn on the ground as it lies; the ground is not cut for them
-//   MOUTHS         [{ road, r }]: roads whose ends open out where they lie on another road's tar: both corners rounded to r metres. Name a road here and it has them
+//   MOUTHS         [{ road, r }]: roads whose ends open out where they lie on another road's tar: both corners rounded to r metres. Name a road here and it has them. An end that is in
+//                  roads_meets.js MEETS has none: there the two roads and their corners are one piece
 //   meetsAt(road, end, roads)     the road its first (0) or last (1) point lies on the tar of, or null. One it only runs on into, in the same line, is none
 //   mouthOf({ road, bed, end, on, host, r, land, edge })    one mouth, over both roads' edges: { position, normal, index, v, s, share, at }. v: as aRoad's, but told from the rounded
 //                  edge, so the edge line and the stones run round the corner; share: 0 where it is the road's, 1 where it is the other's; at: metres along the other
@@ -17,6 +18,7 @@ import { MOUTHS as PLANT } from '../outside/plantgap_line.js';
 import { MOUTHS as SOLAR } from '../outside/solarback_line.js';
 import { MOUTHS as SHELF } from '../outside/shelf_line.js';
 import { MOUTHS as SOUTH } from '../outside/southgap_line.js';
+import { meetAt, meetsIn } from './roads_meets.js';
 export { openRoads } from './roads_surface.js';
 
 const own = (name, pts) => pts.map(([x, z]) => toWorld(A[name], x, z));
@@ -88,8 +90,8 @@ export function mouthOf({ road, bed, end, on, host, r, land, edge }) {
 
 const told = new WeakMap();   // a list of roads is asked about once for each road in it
 export function mouthsIn(roads) {
-  if (told.has(roads)) return told.get(roads); const all = MOUTHS.flatMap(({ road: name, r }) => { const road = roads.find((q) => q.name === name); return road ? [0, 1].flatMap((end) => { const on = meetsAt(road, end, roads); return on ? cornersOf(road, lineOf(road), end, on, lineOf(on), r).map((c) => ({ ...c, r })) : []; }) : []; });
-  const inside = (x, z) => all.some(({ c, r, a0, turn, sweep, long }) => { const dx = x - c[0], dz = z - c[1], l = Math.hypot(dx, dz); if (l < r - PAD || l > 6 * r) return false; const t = turn(Math.atan2(dz, dx)) / sweep; return t >= 0 && t <= 1 && l <= long([dx / l, dz / l]); });
+  if (told.has(roads)) return told.get(roads); const all = MOUTHS.flatMap(({ road: name, r }) => { const road = roads.find((q) => q.name === name); return road ? [0, 1].flatMap((end) => { const on = meetAt(name, end) ? null : meetsAt(road, end, roads); return on ? cornersOf(road, lineOf(road), end, on, lineOf(on), r).map((c) => ({ ...c, r })) : []; }) : []; });
+  const met = meetsIn(roads), inside = (x, z) => met(x, z, PAD) || all.some(({ c, r, a0, turn, sweep, long }) => { const dx = x - c[0], dz = z - c[1], l = Math.hypot(dx, dz); if (l < r - PAD || l > 6 * r) return false; const t = turn(Math.atan2(dz, dx)) / sweep; return t >= 0 && t <= 1 && l <= long([dx / l, dz / l]); });
   told.set(roads, inside); return inside;
 }
 

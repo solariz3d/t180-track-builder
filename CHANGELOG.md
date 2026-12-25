@@ -224,6 +224,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **Two meetings of roads built as one piece.** Where one road ran into another, a patch with the same small quarter circle in both corners lay over two finished roads, each with its own paint, and it looked
+  like it. Where the gooseneck comes on to the south loop, and the south loop on to the rim road, both roads now stop short and one surface fills the opening: a tight nose on the sharp side, a long sweep on
+  the open one, one white line round each corner, the middle line out for the opening, a stop line over the lane that waits, and darker tar where wheels turn. No ground was moved for it. The old patches
+  stay everywhere else. `app/home/world/hub/roads_meets.js`.
 - **The aqueduct goes through the mountain and brings its water into the hub.** Its arches ran across the foot of the dam and stood in the best view from the hub, and it ended in a round tank with no way out.
   Now the water leaves the west power house, goes into the cliff by a gate, bridges a slot canyon and comes out of a lit portal in the rock's far face. From there the arches cross the open sand, well clear of
   the dam from the gate, the drive and the loop, to the hub's far side, and the water falls over five ledges into the pool round the hub's foot; a thin channel goes on to the planted ring. From the pool a

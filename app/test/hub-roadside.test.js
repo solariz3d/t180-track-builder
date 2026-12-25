@@ -28,6 +28,8 @@ const real = { name: 'the finished land', land: require('./landfile.js').openedL
 // what a place is made of, once: each road's line, where its pieces go, and the triangles drawn for it
 function open(w) {
   if (w.of) return w.of; const drawn = D.drawRoads({ land: w.land, roads: w.roads, mat: null, bridges: w.bridges, all: w.roads });
+  // where two roads meet as one piece (hub/roads_meets.js) both leave their rows out, and the road under a place there is the meeting's, as it is drawn: the last triangle over it
+  w.met = drawn.children.filter((m) => m.userData.mouth && m.userData.mouth.meet).map((m) => ({ roads: [m.userData.road, m.userData.mouth.on], tris: trianglesOf([m]).all }));
   return (w.of = w.roads.map((road, n) => { const line = layLine(road, w); return { road, line, spots: places(line), tris: trianglesOf(drawn.children.filter((m) => m.name === `desert-road-${n}`)) }; }));
 }
 function trianglesOf(meshes) {
@@ -36,6 +38,9 @@ function trianglesOf(meshes) {
   const at = (s, x, z) => { for (const [a, b, c] of by.get(Math.floor(s / 10)) || []) { const k = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z); if (Math.abs(k) < 1e-9) continue; const u = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / k, v = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / k; if (u > -0.002 && v > -0.002 && u + v < 1.002) return a.y + (b.y - a.y) * u + (c.y - a.y) * v; } return null; };
   return { all, at };
 }
+// in a meeting the tar goes over from one road's slope to the other's round the corners, so near a road's edge it may leave that road's own height by so much
+const BLEND = 0.1;   // m
+const metAt = (w, name, x, z) => { let y = null; for (const m of w.met) if (m.roads.includes(name)) for (const [a, b, c] of m.tris) { const k = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z), u = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / k, v = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / k; if (u > -0.002 && v > -0.002 && u + v < 1.002) y = a.y + (b.y - a.y) * u + (c.y - a.y) * v; } return y; };
 const offTar = (roads, x, z) => { let best = Infinity, who = ''; for (const r of roads) for (let i = 1; i < r.p.length; i++) { const [a, b] = r.p[i - 1], [c, d] = r.p[i]; if (Math.min(a, c) - x > 30 || x - Math.max(a, c) > 30 || Math.min(b, d) - z > 30 || z - Math.max(b, d) > 30) continue; const k = ((x - a) * (c - a) + (z - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2 || 1), u = Math.min(1, Math.max(0, k)); if (!r.closed && ((i === 1 && k < 0) || (i === r.p.length - 1 && k > 1))) continue;   // an open end is cut square
     const o = Math.hypot(x - mix(a, c, u), z - mix(b, d, u)) - r.w / 2; if (o < best) { best = o; who = r.name; } } return [best, who]; };
 const inRun = (list, side, s, L) => list.some((r) => r.side === side && ((s >= r.from - 1e-6 && s <= r.to + 1e-6) || (s + L >= r.from - 1e-6 && s + L <= r.to + 1e-6)));
@@ -47,7 +52,7 @@ const posts = ({ line, spots }) => [...spots.rails.flatMap((r) => copies(line, r
 const feet = (w, list = open(w).flatMap((o) => posts(o).map((c) => ({ ...c, road: o.road })))) => list.filter((c) => Math.abs(c.foot - w.land.at(c.x, c.z)) > 0.05).map((c) => say(c.road, c.s, `a foot ${(c.foot - w.land.at(c.x, c.z)).toFixed(3)} m off the ground`));
 const LINE = [[-0.37, 0.02], [-0.23, 0.02]];
 function onRoad(w, shift = 0) {
-  const bad = []; for (const { road, line, tris } of open(w)) for (const side of [1, -1]) for (const m of strip(line, 0, line.length, LINE, { side })) { const p = m.position; for (let i = 0; i < p.length / 3; i++) { const s = m.sv[2 * i], j = Math.min(p.length / 3 - 1, i + shift * 2), y = tris.at(s, p[3 * i], p[3 * i + 2]); if (y === null) bad.push(say(road, s, 'off the road')); else if (Math.abs(p[3 * j + 1] - 0.02 - y) > 0.01) bad.push(say(road, s, `${(p[3 * j + 1] - 0.02 - y).toFixed(3)} m from the road under it`)); } }
+  const bad = []; for (const { road, line, tris } of open(w)) for (const side of [1, -1]) for (const m of strip(line, 0, line.length, LINE, { side })) { const p = m.position; for (let i = 0; i < p.length / 3; i++) { const s = m.sv[2 * i], j = Math.min(p.length / 3 - 1, i + shift * 2), own = tris.at(s, p[3 * i], p[3 * i + 2]), y = own ?? metAt(w, road.name, p[3 * i], p[3 * i + 2]); if (y === null) bad.push(say(road, s, 'off the road')); else if (Math.abs(p[3 * j + 1] - 0.02 - y) > (own === null ? BLEND : 0.01)) bad.push(say(road, s, `${(p[3 * j + 1] - 0.02 - y).toFixed(3)} m from the road under it`)); } }
   return bad;
 }
 const KERB = [[0, 0], [0, 0.14], [0.4, 0.14], [0.4, -0.3, 'land']];
@@ -58,8 +63,8 @@ function seams(w, move = 0) {
     for (let i = 0; i < parts.length; i++) { if (i === parts.length - 1 && !line.closed) break; const d = apart(end(parts[i][1][parts[i][1].length - 1]), first(parts[(i + 1) % parts.length][1][0])); if (d > 0.005) bad.push(say(road, parts[i][0], `two strips ${d.toFixed(3)} m apart`)); }
     if (line.closed) { const a = tris.all.flat().filter((c) => c.s < 1e-6), b = tris.all.flat().filter((c) => c.s > line.length - 1e-3); for (const c of a) { const d = Math.min(...b.filter((e) => Math.abs(e.v - c.v) < 1e-3).map((e) => Math.hypot(e.x - c.x, e.y - c.y, e.z - c.z))); if (d > 0.005) bad.push(say(road, 0, `the drawn road ${d.toFixed(3)} m from its own beginning`)); } }
     // where a road ends on another and one of the two has heights of its own, they are one surface
-    if (!line.closed) for (const s0 of [0, line.length]) for (const o of open(w)) { if (o.road === road || !(road.y || o.road.y)) continue; for (let k = 0; k < 12; k++) for (const v of [-1, -0.5, 0, 0.5, 1]) { const s = Math.abs(s0 - k), [x, , z] = line.point(s, 0, v * line.half), n = nearestOn(o.line, x, z); if (!n || n.off > o.line.half - 0.05) continue; const there = o.tris.at(n.s, x, z); if (there === null && !o.line.closed && (n.s < 1e-6 || n.s > o.line.length - 1e-6)) continue;   // past the other's end, which is cut square
-      const d = there === null ? NaN : line.height(s, v * line.half) - there; if (!(Math.abs(d) <= 0.005)) bad.push(say(road, s, `${d.toFixed(3)} m from ${o.road.name}`)); } } }
+    if (!line.closed) for (const s0 of [0, line.length]) for (const o of open(w)) { if (o.road === road || !(road.y || o.road.y)) continue; for (let k = 0; k < 12; k++) for (const v of [-1, -0.5, 0, 0.5, 1]) { const s = Math.abs(s0 - k), [x, , z] = line.point(s, 0, v * line.half), n = nearestOn(o.line, x, z); if (!n || n.off > o.line.half - 0.05) continue; const own = o.tris.at(n.s, x, z), there = own ?? metAt(w, o.road.name, x, z); if (there === null && !o.line.closed && (n.s < 1e-6 || n.s > o.line.length - 1e-6)) continue;   // past the other's end, which is cut square
+      const d = there === null ? NaN : line.height(s, v * line.half) - there; if (!(Math.abs(d) <= (own === null ? BLEND : 0.005))) bad.push(say(road, s, `${d.toFixed(3)} m from ${o.road.name}`)); } } }
   return bad;
 }
 const nearestOn = (line, x, z) => { let best = null; const S = line.stations; for (let i = 1; i < S.length; i++) { const a = S[i - 1], b = S[i], l = b.s - a.s, u = Math.min(1, Math.max(0, ((x - a.x) * (b.x - a.x) + (z - a.z) * (b.z - a.z)) / l / l)), off = Math.hypot(x - mix(a.x, b.x, u), z - mix(a.z, b.z, u)); if (!best || off < best.off) best = { off, s: a.s + l * u }; } return best; };

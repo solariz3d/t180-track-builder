@@ -70,6 +70,7 @@ function tarOf(roads) {
     const past = Math.max(-d, d - q.l), m = past <= 0 ? v - q.h : (d < 0 ? q.first : q.last) ? Math.hypot(past, Math.max(0, v - q.h)) : Math.hypot(past, v) - q.h; if (m < best) best = m; } return best; };
 }
 
+const NEW = 0.66, TURNED = 0.24;   // how well the tar is kept where two roads meet as one piece (hub/roads_meets.js), and how much darker it is where wheels turn
 export function rankRoads(group, roads) {
   const tar = tarOf(roads), of = new Map(roads.map((r) => [r.name, r])), known = new Map();
   const about = (name, bed) => { if (known.has(name)) return known.get(name); const road = of.get(name); if (!road) throw new Error(`ranks: ${name} is not among the roads`);
@@ -79,6 +80,9 @@ export function rankRoads(group, roads) {
       dry: (s) => { let d = DECK; for (const q of decks) d = Math.min(d, Math.abs(q - s)); return d / DECK; } }; known.set(name, it); return it; };
   for (const o of group.children) {
     // a mouth goes over from the one road's tar to the other's round its corners, and lies on both
+    if (o.userData.mouth && o.userData.mouth.meet) { const { road: name, mouth: { on, meet } } = o.userData, n = meet.middle.length, a = new Float32Array(4 * n), R = o.geometry.attributes.aRoad, ranks = [rankOf(name), rankOf(on)];
+      for (let i = 0; i < n; i++) { const r = ranks[meet.from[i][0]](R.getY(i)), old = by(KEPT, r); a.set([Math.min(0.95, old + (Math.max(old, NEW) - old) * meet.fresh[i] + TURNED * meet.track[i] * meet.fresh[i]), by(SAND, r) * (1 - meet.clear[i]), GIVE, 1], 4 * i); R.setW(i, OPEN); }
+      R.needsUpdate = true; o.geometry.setAttribute('aRank', new THREE.BufferAttribute(a, 4)); o.renderOrder = -0.9 + ORDER.length * 0.01; continue; }
     if (o.userData.mouth) { const { road: name, mouth: { on, s, at: there, share } } = o.userData, R = o.geometry.attributes.aRoad, a = new Float32Array(R.count * 4), side = new Float32Array(R.count * 2), one = of.get(name), two = of.get(on), k = rankOf(name)(s), l = two && RANKS[on] !== undefined ? rankOf(on)(there) : k, go = (x, y, t) => x + (y - x) * t;
       share.forEach((t, i) => { a.set([go(by(KEPT, k), by(KEPT, l), t), go(by(SAND, k), by(SAND, l), t), GIVE, 1], 4 * i); side.set([go(one.shoulder || LINE.at, (two && two.shoulder) || LINE.at, t), go(one.gravel || 0, (two && two.gravel) || 0, t)], 2 * i); R.setW(i, OPEN); });
       R.needsUpdate = true; o.geometry.setAttribute('aRank', new THREE.BufferAttribute(a, 4)); o.geometry.setAttribute('aSide', new THREE.BufferAttribute(side, 2)); o.renderOrder = -0.9 + ORDER.length * 0.01; continue; }
