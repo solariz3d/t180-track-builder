@@ -682,7 +682,9 @@ class T180World extends HTMLElement {
     // the cars' sound (sound/hand.js): each from its own bank in the player's own game, read in pieces and only once he starts it
     const bankPiece = async (id, from, len) => { const answer = await this.invoke('world_read', { path: `${carDir(id)}\\sfx\\${id}.bank`, from, len }), b = new Uint8Array(answer);
       return PIECE_MAGIC.every((v, i) => b[i] === v) ? { total: Number(new DataView(b.buffer, b.byteOffset + 8, 8).getBigUint64(0, true)), bytes: b.subarray(16) } : { total: b.length, bytes: b.subarray(from, from + len) }; };   // (a reader that knows no pieces gives it whole)
-    if (theme.feet) { hand = this._hand = makeHand({ N, read: bankPiece, volume: () => home.state.sound, say: () => sayWalk(),
+    // what a car says of its engine: two small plain files. One the app will not hand over, or that is not there, is null, and its start is told from the rest
+    const carText = (path) => this.invoke('world_read', { path }).then((b) => new TextDecoder().decode(b), () => null), carTells = async (id) => { const [coords, words] = await Promise.all([carText(`${carDir(id)}\\extension\\car_coordinates.lua`), carText(`${carDir(id)}\\ui\\ui_car.json`)]); return { coords, words }; };
+    if (theme.feet) { hand = this._hand = makeHand({ N, read: bankPiece, tells: carTells, volume: () => home.state.sound, say: () => sayWalk(),
       car: (i) => { const sl = slots[i], p = sl.sg.position; return { id: sl.car.id, at: [p.x, p.y, p.z], turn: sl.sg.rotation.y + sl.angle, len: sl.size ? sl.size.len : 4 }; } });
       let loud = home.state.sound; this._cleanup.push(() => hand.dispose(), home.subscribe((st) => { if (st.sound !== loud) hand.volume(loud = st.sound); })); }
     if (theme.feet && home.song) { music = this._music = makeMusic({ N, song: home.song, volume: () => home.state.music, ended: () => home.nextTune(), failed: home.tuneFailed, say: () => sayWalk(),
