@@ -208,10 +208,6 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
-- **The builder's desert comes in sooner, and the hub stands in it.** Every place waited for the slowest shader of the one before, and the rails, walls and lamps beside the roads were worked out on the
-  page, so the last place stood about two minutes after the click. The shaders of many places are now built side by side, the roads' sides are worked out in a worker, and until all stands the loader
-  uses all the time there is, giving way as soon as a hand draws or flies. The hub's own building, which was missing, stands in the middle. With no road yet the first look is from high over the whole
-  land. `app/preview/worldview.js`, `app/home/world/outside/desert.js`, `app/home/world/hub/stand.js`, `app/home/world/roadside/gather_worker.js`.
 - **Each car in the hub starts like itself.** The start was drawn by chance and said nothing of the car. Now a V8 turns over and catches, a V12 spins up light and quick, a radial turns slowly and
   lights row by row, a pulse engine beats once for each chamber until the beats run together, and a car with no piston engine is wound up, lit and climbs. What a car is comes from its own
   recordings and its own plain files; its packed data is not opened. `app/home/world/sound/start.js`, `src-tauri/src/world.rs`.
