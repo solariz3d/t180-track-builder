@@ -13,6 +13,7 @@
 //                           with no kind (a set handed over by anything else) the set is drawn as before
 //   p.setWorld(world, note?)   a land under the road (app/preview/worldview.js: { draw(pose, w, h), depthTiles(), dispose() }), drawn each frame from this view's own pose on the canvas
 //                           below this one, or null for none; `note` is said in the HUD. A world that throws is taken away, the HUD says why, and the builder goes on
+//   p.land()                the shown world's own heights (its view's land()), for a click on the ground; null with no world
 //   p.pick(x, y)            the track station under a canvas point (css px): { s, pos, px } or null (the brush)
 //   p.setLook('ac' | 'words')   'ac' (the default): the AC shaders with the exported materials and textures
 //                               (app/preview/aclook.js, acshaders.js); 'words': the colour per placed word
@@ -483,6 +484,7 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
     // the edge is laid with the set whatever surface is drawn (the export always writes the set: the underside the page's Export writes)
     setTextureSet(s, kind) { set = s || null; sigil = kind === 'asphalt' || kind === 'solid'; images = set && !sigil ? previewTextures(set) : []; resolvedFor = null; if (edgeLayer) edgeLayer.setTextures(set); return images.length; },
     setWorld,
+    land: () => (world && typeof world.land === 'function' ? world.land() : null),
     get surface() { return sigil ? 'sigil' : 'textures'; },
     setLook(l) { if (l !== 'ac' && l !== 'words') throw new Error(`preview: unknown look ${l}`); look = l; return look; },
     /** The grid mode, the mirror and the centre of the symmetry guides (each optional): grid auto | ground | 3d | off, mirror off | x | z | both, centre { x, z } or null for the box's middle. */
