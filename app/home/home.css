@@ -21,7 +21,7 @@ body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows:
 /* the tabs: the builder's buttons in a row; the chosen one is pressed */
 .tabs { display: flex; gap: 4px; align-items: center; }
 .tabs .gap { width: 14px; }
-.tab { --slab-h: 28px; height: 28px; padding: 0 14px; }
+.tab { --slab-h: 28px; height: 28px; padding: 0 14px; white-space: nowrap; flex: none; }
 .tab[aria-selected="true"], .mode[aria-pressed="true"] { color: var(--text); background: var(--accent-dim); box-shadow: 0 -1px 0 var(--accent) inset; }
 #status { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; display: flex; gap: 8px; align-items: center; }
 
@@ -124,8 +124,9 @@ label.ck { display: inline-flex; gap: 8px; align-items: center; cursor: pointer;
 .rp-next { width: min(980px, 100%); margin: 0 auto; }
 @media (width < 900px) { .rp-row { grid-template-columns: minmax(0, 1fr); } .rp-acts { justify-content: flex-start; } }
 
-/* a narrow window: the tabs tighten */
-@media (width < 1200px) { .tab { padding: 0 10px; } }
+/* a narrow window: the tabs tighten and the scan's words go, then its needle, so that Rescan stays whole beside the window's buttons */
+@media (width < 1200px) { .tab { padding: 0 10px; } #scan-words { display: none; } }
+@media (width < 1080px) { .tab { padding: 0 5px; } .tabs { gap: 2px; } .tabs .gap { width: 8px; } #scan-tach { display: none; } }
 @media (prefers-reduced-motion: reduce) { .page .streak { display: none; } }
 
 /* THE LOADING SCREEN (loading/loading.js, L329, his 00:41): DRIVE's wipe lands INTO it, a mode layer over the stage, under the start lights and the speed

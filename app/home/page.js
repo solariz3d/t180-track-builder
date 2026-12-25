@@ -67,6 +67,7 @@ function syncTach(st = home.state) {
 // the same way (L321, textures/mode.js): its tab enters it, and its ‹ HUB slab comes back. Paint keeps its "next" panel until it exists
 const ORDER = ['drive', 'media', 'content', 'settings', 'paint'];
 const OPENS = { build: () => openBuilder(), textures: () => openTextures() };
+OPENS.desert = () => openDesert();   // Build in the desert: the builder too, with the hub's world under its new tracks
 let tab = null;
 let loading = null;   // the loading screen (L329), mounted below
 let race = null;      // when the world is released for a race (L329 addendum 2, loading/loading.js createRaceMode), made below
@@ -114,8 +115,12 @@ function paint(st) {
 const replays = T180HubReplays.mount(document.getElementById('hub-replays'), { invoke });
 $('#rescan').onclick = () => home.scan();
 function openBuilder() {
-  try { H.toBuilder(location); } catch (e) { const w = $('#scan-words'); w.textContent = `The Track Builder did not open: ${e && e.message ? e.message : e}`; w.title = w.textContent; }
+  try { H.toBuilder(location); } catch (e) { builderFailed(e); }
 }
+function openDesert() {
+  try { H.toDesert(location); } catch (e) { builderFailed(e); }
+}
+function builderFailed(e) { const w = $('#scan-words'); w.textContent = `The Track Builder did not open: ${e && e.message ? e.message : e}`; w.title = w.textContent; }
 // TEXTURES (L321, textures/mode.js): the texture maker as a mode in this window. The maker is CommonJS, loaded here by app/lib/cjs.js as the builder loads
 // it, from the served root (this page is app/home/index.html); each file is loaded once. Leaving is nav.js makeLeave over app/closer.js, as the builder's slab
 const cjsLoaded = new Map();
