@@ -13,7 +13,7 @@
 //   standing(got, mats)   the meshes from it, with look and night, in steps too; stand(got, mats) all at once and looked at once. A square of TILE metres is one mesh for each material near. From afar a material is one mesh for each
 //                         SECTOR, and its triangles are listed anew when a square changes: few draws, and nothing twice
 // On every point: position, normal, uv, aLamp (metres along to the nearest lamp, metres across, half the road, the lamp's side times its power) and aMark (tint, lift, and
-// two of skins.js markOf). The ground behind a wall has the land's own attributes, the light's sheet has glow.js's, a bridge's shadow bridgeshade.js's.
+// two of skins.js markOf). What throws the posts', rails', lamps' and signs' shadows is handed on beside them, as casts (castshade.js). The ground behind a wall has the land's own attributes, the light's sheet has glow.js's, a bridge's shadow bridgeshade.js's.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { BRIDGES, RIVER } from '../outside/network.js';
@@ -32,6 +32,7 @@ import * as Lamps from './lamps.js';
 import * as Glow from './glow.js';
 import * as Signs from './signs.js';
 import * as Broken from './broken.js';
+import * as Cast from './castshade.js';
 const { Fn, float, vec3, vec4, attribute, positionLocal, positionWorld, cameraPosition, modelWorldMatrix, normalWorld, normalize, length, smoothstep } = TSL;
 
 export const TILE = 480, SECTOR = 5760, FEW = 2000, PATCH = 240, CLOSE = 60, STREWN = 200, LIT = 320;   // m: TILE, small enough that a climb's upper bends are not all drawn from its foot; FEW, triangles: a sector with fewer from afar is drawn with the one beside it; PATCH, the squares of small things nobody sees past CLOSE: drain holes, grates; STREWN, how far the loose stones are seen, which lie in such squares too; LIT, those of the light on the ground, which lies in the land's own fine triangles
@@ -79,7 +80,7 @@ function* lightOn(line, lamps, m) {
   return F.length ? { position: Float32Array.from(P), normal: Float32Array.from(N), head: Float32Array.from(H), head2: Float32Array.from(H2), out: Float32Array.from(F), index: Uint32Array.from(F.keys()) } : null;
 }
 export function* gather({ land, roads, bridges = BRIDGES, river = RIVER, mark = null, beds = null }) {
-  const bags = new Map(), halos = [], dress = new Map(), shape = Lamps.shapes().lamp, tar = tarOf(roads); yield 'the lamps\' shapes';
+  const bags = new Map(), halos = [], casts = [], dress = new Map(), shape = Lamps.shapes().lamp, tar = tarOf(roads); yield 'the lamps\' shapes';
   const bag = function* (mat, level, m) { for (const [key, part] of yield* cut(m, level === 'close' ? PATCH : mat === 'light' ? LIT : TILE)) { const k = `${mat} ${level} ${key}`; if (!bags.has(k)) bags.set(k, { mat, level, key, list: [] }); bags.get(k).list.push(part); } };
   for (const road of roads) {
     const line = yield* laying(road, { land, bridges, roads, river, near: tar, bed: beds && beds.get(road.name) }); yield road.name; const spots = yield* placing(line), tools = { land, river, plans: new Map(), rock: yield* Wall.rock(line, spots) }, half = line.half;
@@ -88,8 +89,8 @@ export function* gather({ land, roads, bridges = BRIDGES, river = RIVER, mark = 
       const whole = { position: m.position, normal: m.normal, uv: m.uv, aLamp, aMark, index: m.index }; if (n > 2000) yield 'a piece marked'; yield* bag(piece.mat, level, piece.both && piece.mat !== 'net' ? twice(whole) : whole); };
     const all = (n, one) => { const A = new Float32Array(4 * n); for (let i = 0; i < n; i++) A.set(one, 4 * i); return A; }, up = (m, c, s) => { const uv = new Float32Array(2 * count(m)); for (let i = 0; i < uv.length; i += 2) uv.set([s, m.position[1.5 * i + 1] - c.y], i); return uv; };
 
-    for (const M of [Rail, Kerb, Gutter, Wall, Net, Bridge, Signs, Broken]) {
-      const made = yield* M.making(line, spots, tools);
+    const throws = {}; for (const M of [Rail, Kerb, Gutter, Wall, Net, Bridge, Signs, Broken]) {
+      const made = yield* M.making(line, spots, tools); if (M === Rail) throws.rail = made; if (M === Signs) throws.signs = made;
       let few = 0; for (const e of made.strips) for (const m of e.parts || [e]) { if (++few % 4 === 0) yield 'pieces put by';
         const level = e.level || levelOf(e), n = count(m);
         if (e.mat === 'land') { yield* bag('land', level, { position: m.position, aNor: bytes(m.normal, 3), aCover: m.cover || new Uint8Array(4 * n), index: m.index }); const lit = yield* lightOn(line, lamps, m); if (lit) yield* bag('light', 'near', lit); continue; }
@@ -103,12 +104,12 @@ export function* gather({ land, roads, bridges = BRIDGES, river = RIVER, mark = 
       yield road.name;
     }
     for (const c of lamps) for (const level in shape) for (const part in shape[level]) { yield 'the lamps'; const m = stood(shape[level][part], c), piece = { name: 'lamp', mat: part, tint: part === 'steel' ? POLE : 0 }; m.uv = up(m, c, c.s); yield* put(piece, level, m, all(count(m), [0, c.v, half, c.side * c.power])); }
-    yield road.name;
+    yield road.name; for (const c of yield* Cast.casting(line, throws, lamps)) casts.push(c);
     for (const { position, normal, aSpan, aDeck, aUnder, aLie, index } of (yield* BridgeShade.making(line, spots, tools)).strips) yield* bag('shade', 'near', { position, normal, aSpan, aDeck, aUnder, aLie, index });
     const light = yield* Glow.making(line, spots, { land }); for (const m of light.strips) yield* bag('light', 'near', { position: m.position, normal: m.normal, head: m.head, head2: m.head2, out: m.out, index: m.index });
     halos.push(...light.copies); dress.set(road.name, yield* Glow.toning(line, lamps, yield* dressing(line, { lamps }))); yield road.name;
   }
-  return { bags: [...bags.values()], halos, dress };
+  return { bags: [...bags.values()], halos, dress, casts };
 }
 
 // ---- the meshes ----
@@ -150,7 +151,7 @@ export function* standing({ bags, halos }, mats) {
 export const bare = (road, rows) => { const out = new Float32Array(4 * rows.length); for (let i = 0; i < rows.length; i++) out[4 * i + 1] = 1000; return out; };
 export function openRoadside({ land, roads, basic, light, landMat, pics = null, skins = PLAIN }) {
   const { U, haze, skin, lit, shadeOf } = light, dusk = smoothstep(0.35, 0.8, U.night).mul(POWER), warm = vec3(...Glow.COLOUR), lampOn = (ds, v, half, tone) => warm.mul(Glow.lampLight(ds, v, half, tone)).mul(dusk);
-  const group = new THREE.Group(); group.name = 'desert-roadside'; let it = null, coat = null, gone = false, closed = false;
+  const group = new THREE.Group(); group.name = 'desert-roadside'; let it = null, coat = null, shadows = null, gone = false, closed = false;
   const halfway = () => { if (gone) throw new Error('roadside: closed while it was built'); };
 
   function materials(open) {
@@ -179,12 +180,13 @@ export function openRoadside({ land, roads, basic, light, landMat, pics = null, 
     const beds = new Map(); for (const g of tar) for (const { userData: u } of g.children) if (u.bed) { beds.set(u.road, u.bed); delete u.bed; }
     const got = await go(gather({ land, roads, mark: markOf, beds })); await rest('the last road'); const mats = materials(openSkins); await rest('the skins'); if (coat.ready) await (typeof coat.ready === 'function' ? coat.ready() : coat.ready); if (coat.pics) await send(coat.pics); await breathe(); halfway(); from = performance.now();
     const made = await go(standing(got, mats)); it = made; await rest('the last mesh');
+    const cast = Cast.openCasts({ land, casts: got.casts, mat: Cast.castMat({ basic, light }), sun: U.toSun.value, night: U.night }); shadows = cast; await rest('the shadows');
     // one of each kind through the shaders before any is shown, or the first of its kind to come near would hold up a frame: the smallest, for the card is sent it whole
-    const one = new THREE.Group(), kinds = new Map(), size = (o) => o.geometry.attributes.position.count; for (const o of made.group.children) if (!kinds.has(o.material) || size(o) < size(kinds.get(o.material))) kinds.set(o.material, o); for (const o of kinds.values()) { const c = new THREE.Mesh(o.geometry, o.material); c.renderOrder = o.renderOrder; one.add(c); }
-    one.updateMatrixWorld(true); await compile(one); await breathe(); halfway(); from = performance.now(); await go(dressTar(tar, got.dress)); await rest('the last road\'s lamps'); group.add(made.group); group.updateMatrixWorld(true); freeze(group);
+    const one = new THREE.Group(), kinds = new Map(), size = (o) => o.geometry.attributes.position.count; for (const o of made.group.children) if (!kinds.has(o.material) || size(o) < size(kinds.get(o.material))) kinds.set(o.material, o); for (const o of kinds.values()) { const c = new THREE.Mesh(o.geometry, o.material); c.renderOrder = o.renderOrder; one.add(c); } one.add(new THREE.Mesh(cast.mesh.geometry, cast.mesh.material));
+    one.updateMatrixWorld(true); await compile(one); await breathe(); halfway(); from = performance.now(); await go(dressTar(tar, got.dress)); await rest('the last road\'s lamps'); group.add(made.group, cast.mesh); group.updateMatrixWorld(true); freeze(group);
     api.info = { meshes: made.group.children.length, ms: Math.round(performance.now() - t0), longest: Math.round(longest.ms), at: longest.at, lamps: got.halos.length }; api.heads = got.halos.map((h) => ({ ...h, power: h.power * POWER })); };
-  const api = { group, build, info: null, heads: [], onRoad: (R, dress) => lampOn(dress.y, R.x, R.z, dress.w), look: (eye) => { if (it && group.children.length) { it.look(eye, SEND); it.night(U.night.value > 0.35); } },
-    dispose: () => { if (closed) return; closed = gone = true; if (it) it.dispose(); if (coat && coat.dispose) coat.dispose(); group.removeFromParent(); } };
+  const api = { group, build, info: null, heads: [], onRoad: (R, dress) => lampOn(dress.y, R.x, R.z, dress.w), look: (eye) => { if (it && group.children.length) { it.look(eye, SEND); it.night(U.night.value > 0.35); shadows.look(eye); } },
+    dispose: () => { if (closed) return; closed = gone = true; if (it) it.dispose(); if (shadows) shadows.dispose(); if (coat && coat.dispose) coat.dispose(); group.removeFromParent(); } };
   return api;
 }
 

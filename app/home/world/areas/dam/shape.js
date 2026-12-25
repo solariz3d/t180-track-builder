@@ -6,6 +6,7 @@
 //                       radius, its middle, its thickness at a height, and z of its downstream face, `out` m proud of it. back(x): z of the lake's side
 //   half(y)             half the canyon, rock to rock, at a height. The dam runs KEY m on into the rock at each side, FOOTING m into the ground
 //   PLACE               what ../plan.js and tools/hub-land.cjs need for it: arch, crest and lake (world heights), the level ground, the pool, the canyon
+//   ROOFYARD            the yard on the flat roof between the station's wings, where its power is made fit to travel: frames, transformers, lamps, and the frame its line leaves from
 //   solids()            [{ name, pos: [x, y, z, ...], index }] closed, each face outward
 //   MARKS               things of a known size, for the eye: { name, at, size, turn }: a person, a door, a car, a lamp
 //   gaps(ground, o)     where the dam does not meet the land: ground(x, z) is the land's height in these metres -> [{ where, x, z, y, short }], empty when it stands
@@ -23,6 +24,9 @@ export const PLACE = { arch: { r: R, zc: ZC }, crest: FOOT + H, lake: FOOT + LAK
   water: { x: 0, y: -1, z: 245, w: 40 }, road: { x: -77.5, y: 0, z: 262 },   // where the station's water leaves the pool (its level, the sill's width); where a road from the farms comes on to the level ground, beside the pool
   crestEnds: [-1, 1].map((s) => ({ x: s * (half(H) + KEY), y: H, z: ZC - Math.sqrt((R - 7) ** 2 - (half(H) + KEY) ** 2) })),   // where its road goes into the rock
   pads: [{ x: 0, z: 125, w: 2 * FLOOR, d: 290, y: FOOT, blend: 26 }], basins: [{ x: 0, z: 140, w: 140, d: 210, depth: 6 }] };
+
+// the roof is 170 m by 58, with six vents along z = -4. The frames stand behind them, the transformers before, each under its own; the last pair at one end carries the line out. All keep 10 m from the two floods that stand on this roof (./index.js), or by night they burn white
+export const ROOFYARD = (() => { const y = STATION.cross.h + STATION.roof, bays = [-17, 17, 69], out = -70; return { y, bays, out, back: -19, front: 15, tx: 9, frames: [...[...bays, out].map((x) => ({ x, z: -19 })), { x: out, z: 15 }], transformers: bays.map((x) => ({ x, z: 9 })), lamps: [[-36, 17], [0, 17], [34, 17], [58, 17]].map(([x, z]) => ({ x, z })) }; })();
 
 // ---- solids ----
 // a block of points: at(i, j, k) for i 0..n (along), j 0..m (up), k 0 or 1 (back, front) -> its six sides, closed. Turned over whole where it would be inside out

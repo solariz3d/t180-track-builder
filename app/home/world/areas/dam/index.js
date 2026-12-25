@@ -16,6 +16,7 @@ import { whiteWater, jet, poolWater } from '../aqueduct/water.js';
 import { castOf, dressIn, skirt, OVER } from '../aqueduct/cast.js';
 import { patchGrid } from '../../kit/shadow.js';
 import { highChannels } from './channels.js';
+import { roofYard } from './roofyard.js';
 import { H, R, ZC, KEY, LIFT, BLOCK, thick, face, half, STATION, GATES, TOWERS, PLACE } from './shape.js';
 
 const RU = 300, MID = 54, GALLERIES = [235, 190, 145, 100, MID], SWAP = 1150;   // RU: the radius the face's metres are counted along, one for all heights, so a joint is one line from crest to foot
@@ -174,6 +175,7 @@ export async function build(ctx, place, kit) {
     await rest(); const D = PLACE.road.z, home = [77.5, D + 8]; track([home, [77.5, D - 14], [77.8, 190], [77, 110], [76.5, 48]], 1); await rest(); track([[78.5, D + 4], [79.2, 232], [78.4, 150], [79, 60], [76, 40]], 0.75); await rest(); track([[-76, 44], [-78, 110], [-77, 200], [-78, 244], [-88, 257], [-104, 254]], 0.7); await rest(); track([home, [80, 262], [92, 257], [105, 254]], 0.85); track([[77, 268], [84, 258], [98, 262], [90, 268], [79, 266]], 0.5); await rest();
     const dress = (q, name, mat, over) => { const o = dressIn(kit.one(q.part(kit, name), { shadow: null, cast: false, wear: { drift: { as: 'sand' } } }), 'drift', mat, over); stats.tris += q.tris; put(o); }; dress(m, 'dam-drifts', sandLies, OVER.sand); await rest(); dress(way, 'dam-tracks', cast.tracks({ shadow: S }), OVER.tracks); }
   const NIGHT = (c, p) => kit.glow(c, { power: p });
+  await rest(); { const y = await roofYard({ ctx, kit, shadow: S, rest }); put(y.near); far.add(y.far); both(y.bulbs); own(y); }
 
   await rest();
   // ---- the props: valves, valve house, crane, lamps ----

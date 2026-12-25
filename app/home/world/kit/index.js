@@ -102,7 +102,8 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
   let sender = null; const sending = () => (sender ||= createSender({ renderer, frame: (f) => nextFrame().then(f), budget: SEND }));   // made for the first picture there is to send: shapes and lists need no card
   const send = async (pics) => { const all = pics.filter(Boolean); if (!all.length || closed) return; await sending().send(all).done.catch((e) => { if (closed) return; console.warn(`the kit's pictures go to the card whole: ${e && e.message || e}`); for (const t of all) t.needsUpdate = true; }); };
   const ready = async () => { await sheets.ready(); await send(sheets.arrived()); if (closed) return;
-    const rest = pace(); for (const s of shadows) { const later = s.later || []; s.later = []; for (const o of later) { s.add(o); await rest(); if (closed) return; } s.asked = true; }   // (a place of hundreds of pieces is not entered in one frame)
+    // a shadow on hold belongs to a place still being put together: its pieces do not stand where they will yet, and any other place's ready() would draw them where they are now
+    const rest = pace(); for (const s of shadows) { const later = s.hold ? [] : s.later || []; if (!s.hold) s.later = []; for (const o of later) { s.add(o); await rest(); if (closed) return; } s.asked = true; }   // (a place of hundreds of pieces is not entered in one frame)
     while (!closed && shadows.some((s) => stale(s) || (s.asked && waiting(s)))) await drawShadows(); };
   const setSun = (v) => { light.setSun(v); if (shadows.some(stale)) drawShadows().catch((e) => console.error(`the kit's shadows could not follow the sun: ${e && e.stack || e}`)); };
 
