@@ -4,7 +4,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createFrameLoop, createEven, holdClock, MAX_DT, GAP_WHOLE } = require('../home/world/loop.js');
+const { createFrameLoop, createGap, holdClock, MAX_DT, GAP_WHOLE } = require('../home/world/loop.js');
 
 function browser() {
   let next = 1, clock = 0; const queued = new Map(), cancelled = [];
@@ -114,64 +114,35 @@ test('the loop refuses what it needs and was not given, by name', () => {
   assert.throws(() => createFrameLoop(), /WORLD_LOOP: needs raf\(\)/);
 });
 
-// ---- the even step: the world's steps (ms) for a run of gaps between frames (ms) ----
-const steps = (gaps, even = createEven()) => gaps.map((g) => even.step(g));
+// ---- a stop is not made up: the world's steps (ms) for a run of gaps between frames (ms) ----
+const steps = (gaps, g = createGap()) => gaps.map((x) => g.step(x));
 const rep = (n, f) => Array.from({ length: n }, (_, i) => (typeof f === 'function' ? f(i) : f));
-const sum = (a) => a.reduce((s, x) => s + x, 0);
-const spread = (a) => (Math.max(...a) - Math.min(...a)) / (sum(a) / a.length);   // the longest step over the shortest, as a share of the mean
-const SCREENS = [60, 144, 240, 360];
 
-test('even step: frames that come evenly move the world by their gap, on a 60, 144, 240 and 360 Hz screen, and from the first one where they fit GAP_WHOLE', () => {
-  // (a first gap over GAP_WHOLE could be a stop: the step grows to it)
-  for (const hz of SCREENS) for (const n of [1, 2, 3]) { const gap = n * 1000 / hz, got = steps(rep(200, gap)); near(got.at(-1), gap); if (gap <= GAP_WHOLE) for (const s of got) near(s, gap); }
+test('gaps: frames move the world by their own gap, even or not, once the usual frame is known, on a 60, 144, 240 and 360 Hz screen', () => {
+  // (in the first frames a gap of three steps after frames of one is over two usual frames, and is cut)
+  for (const hz of [60, 144, 240, 360]) { const s = 1000 / hz, gaps = rep(600, (i) => [1, 2, 2, 3, 2, 2, 1, 2, 2, 3][i % 10] * s);
+    assert.deepEqual(steps(gaps).slice(100), gaps.slice(100), `${hz} Hz`); }
 });
 
-test('even step: frames two and three steps of the screen apart by turns move the world nearly alike, and by all of the time', () => {
-  // (the share a gap has in the mean grows with the step, so a long gap is let go of a little sooner than a short one: at 20 to 30 frames a second
-  // the world's time runs 0.8 % behind the clock's, at 120 to 180 under 0.1 %)
-  for (const [hz, most, slow] of [[360, 0.02, 0.002], [240, 0.02, 0.002], [144, 0.04, 0.005], [60, 0.08, 0.01]]) {
-    const gaps = rep(2000, (i) => (i % 2 ? 3 : 2) * 1000 / hz), got = steps(gaps);
-    assert.ok(spread(got.slice(200)) < most, `${hz} Hz: steps ${(spread(got.slice(200)) * 100).toFixed(1)} % apart (by the gap itself: 40 %)`);
-    // (after the first frames: the step sets off at the first gap and grows to the mean)
-    const off = sum(got.slice(200)) / sum(gaps.slice(200)) - 1;
-    assert.ok(Math.abs(off) < slow, `${hz} Hz: the world's time is ${(off * 100).toFixed(2)} % off the clock's`);
+test('gaps: a stop moves the world by two usual frames at most, or by GAP_WHOLE where that is more, and the frames after it by their own gap', () => {
+  for (const [gap, stop, most] of [[5.5, 150, GAP_WHOLE], [5.5, 40, GAP_WHOLE], [12.5, 110, 25], [1000 / 60, 300, 2000 / 60]]) {
+    const got = steps([...rep(300, gap), stop, ...rep(300, gap)]);
+    near(got[300], most); for (const s of got.slice(301)) near(s, gap);
   }
 });
 
-test('even step: a late frame and the early one after it, among frames of two steps, leave the steps within 3 % of each other', () => {
-  const s = 1000 / 360, gaps = rep(2000, (i) => [2, 2, 2, 3, 1, 2, 2, 3, 1, 2][i % 10] * s), got = steps(gaps);
-  assert.ok(spread(got.slice(200)) < 0.03, `${(spread(got.slice(200)) * 100).toFixed(1)} %`);
-  assert.ok(Math.abs(sum(got) / sum(gaps) - 1) < 0.005);
+test('gaps: a late frame is no stop: a gap up to two usual frames, and any gap up to GAP_WHOLE, moves the world by itself', () => {
+  near(steps([...rep(300, 5.5), 16])[300], 16); near(steps([...rep(300, 12.5), 24.9])[300], 24.9); near(steps([...rep(300, 12.5), 25.1])[300], 25);
 });
 
-test('even step: a stop is not made up: the frame after it moves the world one step, a little longer, and none after it moves it less', () => {
-  for (const [gap, stop, most] of [[5.5, 150, 1.1], [5.5, 40, 1.1], [1000 / 240 * 3, 110, 1.1], [1000 / 60, 300, 1.15]]) {
-    const got = steps([...rep(300, gap), stop, ...rep(300, gap)]), after = got.slice(300);
-    assert.ok(after[0] <= most * gap, `${gap} ms frames, a stop of ${stop}: the next frame moves ${after[0].toFixed(2)} ms`);
-    assert.ok(Math.min(...after) >= gap - 1e-9, 'no frame crawls after it');
-    assert.ok(sum(after) <= 301 * gap + 2 * Math.max(gap, GAP_WHOLE) && sum(after) < 300 * gap + stop, 'the stop is left out of the world\'s time');
-  }
+test('gaps: a machine that makes 20 frames a second is not taken for one that stops, from its first frame or after quick ones', () => {
+  for (const before of [[], rep(300, 5.5)]) { const got = steps([...before, ...rep(60, 50)]); near(got.at(-1), 50); assert.ok(got.slice(before.length).filter((s) => s < 50).length < 30, 'within thirty frames'); }
 });
 
-test('even step: a rate that really changes is followed to 5 % within 0.6 s, slower or quicker, and never past it', () => {
-  for (const [from, to] of [[5.5, 11], [11, 5.5], [1000 / 240, 3000 / 240], [1000 / 60, 2000 / 60]]) {
-    const got = steps([...rep(300, from), ...rep(Math.ceil(600 / to), to)]);
-    assert.ok(Math.abs(got.at(-1) / to - 1) < 0.05, `${from} to ${to} ms: ${got.at(-1).toFixed(2)} after 0.6 s`);
-    const turn = got.slice(299); for (let i = 1; i < turn.length; i++) assert.ok((turn[i] - turn[i - 1]) * (to - from) >= -1e-9 && (turn[i] - to) * (to - from) <= 1e-9, 'it goes one way only, and not past the new rate');
-  }
-});
-
-test('even step: a machine that makes 20 frames a second is not taken for one that stops, from its first frame or after quick ones', () => {
-  for (const before of [[], rep(300, 5.5)]) { const got = steps([...before, ...rep(60, 50)]); assert.ok(Math.abs(got.at(-1) / 50 - 1) < 0.03, `${got.at(-1).toFixed(1)} ms after 3 s`); }
-});
-
-test('even step: through the loop, uneven frames move the world evenly, and a pause under a mode leaves the step as it was', () => {
+test('gaps: through the loop, a pause under a mode is no stop to cut short later: the frame after it moves the world by the time since the show', () => {
   const b = browser(), { loop, dts } = made(b); let t = 0;
-  b.at(0); loop.start();
-  for (let i = 0; i < 600; i++) { t += (i % 2 ? 3 : 2) * 1000 / 360; b.flush(t); }
-  const was = dts.at(-1); assert.ok(spread(dts.slice(200)) < 0.02);
-  loop.show(false); b.at(t + 60000); loop.show(true); t += 60000 + 2000 / 360; b.flush(t);
-  assert.ok(Math.abs(dts.at(-1) / was - 1) < 0.02, `after the pause ${dts.at(-1)}, before it ${was}`);
+  b.at(0); loop.start(); for (let i = 0; i < 300; i++) { t += 5.5; b.flush(t); }
+  loop.show(false); b.at(t + 60000); loop.show(true); t += 60000 + 5.5; b.flush(t); near(dts.at(-1), 0.0055);
 });
 
 test('one clock: over uneven frames three\'s time is where the world is while the frame is drawn, not a frame behind', async () => {
