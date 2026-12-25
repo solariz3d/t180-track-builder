@@ -7,6 +7,17 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The hub's high roads meet at one corner, and a road goes on along the east rim.** The heights were three loose ends. The north rim and a new way up from the east climb now reach the top of the same
+  mesa; from there eleven kilometres of road follow the edge of the land, down to a bench over the solar farm and up to the road over the river. Rock beside a road is no taller than its hill, and a
+  road that goes on past a place to stop keeps its rail. `app/home/world/outside/corner_line.js`, `eastedge_line.js`, `app/home/world/roadside/`.
+- **A road down the east mesa's south face.** The rim had no way down in the south. A road drops 420 m on the wall's own ledges, once round the cliffs of a peninsula and under it again, then crosses
+  the canyon floor round the foot of a rock tower and over the river to the south loop: 6.7 km. `app/home/world/outside/down_line.js`, `tools/land/hogback.cjs`.
+- **A road along the west rim.** The west climb ended on a bench, half way up. It goes on now: three wide bends in a hollow of the rock up to the rim, along it between the dry lake and the open desert,
+  and down round the walls of a canyon to the gooseneck. 13 km, nowhere steeper than 9 in 100, with a place to stop over the dry lake. `app/home/world/outside/westhigh_line.js`, `tools/land/laid.cjs`.
+- **Roads in the north-east.** The north-east road forks off the road north in one long curve and runs on under the stone arch to a round at the canyon's end. Side roads go up the high canyon, to the foot
+  of the north rim's climb and of the spur road, and up the canyon's southern arm; a climb leaves the high canyon and joins the north rim. `app/home/world/outside/northeast_line.js`, `higharm_line.js`.
+- **Roads where the map ended in sand:** behind the power plant and the solar farm, through the east valley and into the south gap, and a climb from the canyon behind the farm to the east rim. A road that
+  ends on the floor ends on a round to turn on. The baked land takes a third file. `app/home/world/outside/floor_line.js`, `plantgap_line.js`, `solarback_line.js`, `shelf_line.js`, `southgap_line.js`.
 - **Build in the desert.** A track could only be drawn in empty space. A new entry in the hub opens the Track Builder with the hub's whole desert round you: its roads, both circuits and every
   place, coming in while you already draw. Click the ground where the road begins, pull the arrow to turn it, and Extend from there. Towers, bridges and rock hide the road behind them, and the road
   hides what is behind it. A track drawn there remembers its world and opens in it again; every other track opens as before. An older builder opens such a track without the desert, and drops the
@@ -18,10 +29,10 @@ All notable changes to this project are recorded here. The format follows
 - **The drift track's paddock, panels and lamps.** The track lay bare in its bowl. Six garages with a clubhouse over them, a timing tower and a shaded car park now stand where one arrives, fields
   of solar panels fill the flat ground between the roads, kerbs mark the tight bends, tyres and rails stand where a car runs on, and lamps light the corners by night.
 - **Three roads up into the north-east heights.** The high rock beyond the stands could be looked at and not driven. The spur road climbs round the small mesa in the side canyon; the north rim
-  goes up the north canyon, over the mesa and round the outer rim to the top of the east climb; the north descent comes back down by the valley's wall. 17 km, nowhere steeper than 9 %, and two
+  goes up the north canyon, over the mesa and round the outer rim; the north descent comes back down by the valley's wall. 17 km, nowhere steeper than 9 %, and two
   flat roads join them to the road north. `app/home/world/outside/high_line.js`, `spur_line.js`, `north_line.js`, `northfoot_line.js`, `northeast_line.js`, `tools/land/highrock.cjs`.
 - **The mountain road goes on over the river.** From under the flat top a road runs along a shelf behind the mesa, through a short cut and out along the cliff over the river and the mirrors, in
-  behind two fins of the wall and up to the high plateau, where it ends on a round to turn on. One low rail at the drop, so the view stays open. `app/home/world/outside/mountain_on_line.js`,
+  behind two fins of the wall and up to the high plateau, where it meets the road along the east rim. One low rail at the drop, so the view stays open. `app/home/world/outside/mountain_on_line.js`,
   `tools/land/mountain.cjs`.
 - **A kit for the desert between the places.** Fences, barrels, tyres, crates, tents, signs, dead cars, a lorry and a caravan, one of each, for every stretch of road to use, so more of the desert
   can be filled without each place making its own. `app/home/world/props/`.
@@ -41,8 +52,8 @@ All notable changes to this project are recorded here. The format follows
   `app/home/world/areas/open_sand/`.
 - **Two places to slow down for on the narrow way.** Past the cave a field of listening dishes with the camp of the people who wait there, and before the airfield a yard of retired aircraft, one
   of them lived in. That road had 1.3 km with nothing on it. `app/home/world/areas/dishes/`, `app/home/world/areas/old_planes/`.
-- **A cable ferry on the river, and a stone arch in the north with a pool behind it.** Two long stretches of road had nothing beside them to stop for. The ferry hangs on its wire by the south
-  loop, stopped halfway with a car aboard; the arch stands across the gap where the north-east road turns away. `app/home/world/areas/cable_ferry/`, `app/home/world/areas/north_arch/`.
+- **A cable ferry on the river, and a stone arch in the north over the road.** Two long stretches of road had nothing beside them to stop for. The ferry hangs on its wire by the south
+  loop, stopped halfway with a car aboard; the arch stands across the gap in the north, the north-east road runs under it, and a pool with palms lies at that road's end. `app/home/world/areas/cable_ferry/`, `app/home/world/areas/north_arch/`.
 - **A breaker's yard on the way to the drift track.** Stacked cars, a crane with one more on its magnet, a wash full of tyres and a fence made of doors, so the road there has something to slow
   down for. `app/home/world/areas/breakers/`.
 - **Your own music in the hub.** The hub was silent but for its cars. Speakers now stand round the hall and play the music in a folder you choose in Settings ▸ The hub ▸ Your music: louder as you
@@ -434,6 +445,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The river road comes into the town along its main street.** It met the street at an angle of 29 degrees; it now swings on to the street's line. `app/home/world/outside/network.js`.
 - **The hub's longest stops while it loads are less than half as long.** The Ring's cars, the road mouths, the planting along the drive and the rock beside the roads were each worked out in one go
   inside a frame; now each gives frames back as it goes. On a laptop the longest stop of the first two minutes fell from 136 to 64 ms. After a stop, the car on its table and the camera no longer
   jump ahead by its whole length. Shorter catches still happen while places come in. `app/home/world/loop.js`, `hub/roads_joins.js`, `kit/`, `roadside/`.
