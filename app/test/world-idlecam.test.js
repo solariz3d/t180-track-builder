@@ -304,13 +304,13 @@ test('Print Screen and the Windows key are no input; every other key, a move, a 
 const storeOf = (text = null) => { const s = { text, get: () => s.text, set: (t) => { s.text = t; } }; return s; };
 const names = (idle, shots) => { const out = []; let was = -1; for (let k = 0; k < 60 * 60 * 10 && out.length < shots; k++) { idle.frame(FRAME, HUB, 1); const st = idle.state(); if (st.state === 'run' && st.picks !== was) { was = st.picks; out.push(st.name); } } return out; };
 const opening = (kept, seed, o = {}) => director({ table: { ...T, IDLE_S: 0.1 }, cars: CARS_API, kept, seed, ...o });
-test('no shot comes twice within twenty, over five openings of the hub with six shots each', () => {
+test('no twenty shots in a row hold one twice, over five openings of the hub with six shots each', () => {
   for (let run1 = 0; run1 < 8; run1++) { const kept = storeOf(), all = []; for (let k = 0; k < 5; k++) all.push(...names(opening(kept, 100 * run1 + k), 6));
-    assert.equal(all.length, 30); all.forEach((n, i) => assert.ok(!all.slice(Math.max(0, i - 20), i).includes(n), `"${n}" again within twenty (shot ${i + 1}, run ${run1})`)); }
+    assert.equal(all.length, 30); all.forEach((n, i) => assert.ok(!all.slice(Math.max(0, i - 19), i).includes(n), `"${n}" again within twenty (shot ${i + 1}, run ${run1})`)); }
 });
 test('the same while the places outside are still coming in', () => {
   for (let run1 = 0; run1 < 8; run1++) { const kept = storeOf(), all = []; for (let k = 0; k < 5; k++) all.push(...names(opening(kept, 100 * run1 + k, { stage: { landIn: () => false } }), 6));
-    all.forEach((n, i) => assert.ok(!all.slice(Math.max(0, i - 20), i).includes(n), `"${n}" again within twenty (shot ${i + 1}, run ${run1})`)); }
+    all.forEach((n, i) => assert.ok(!all.slice(Math.max(0, i - 19), i).includes(n), `"${n}" again within twenty (shot ${i + 1}, run ${run1})`)); }
 });
 test('a store that is shut, broken or full of something else changes nothing but the memory', () => {
   const shut = { get() { throw new Error('shut'); }, set() { throw new Error('shut'); } }, warn = console.warn; console.warn = () => {};

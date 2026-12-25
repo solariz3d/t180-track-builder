@@ -32,7 +32,7 @@ const FLING_MS = 100, STILL_MS = 60;   // the fling reads the last 100 ms of the
 function createTurn({ reduced = () => false, baseAt = null } = {}) {
   if (typeof reduced !== 'function') throw new Error('WORLD_TURN: reduced must be a function');
   if (baseAt !== null && typeof baseAt !== 'function') throw new Error('WORLD_TURN: baseAt must be a function or null');
-  let dragging = false, target = 0, v = TURN.BASE, hist = [], lastMoveAt = 0;
+  let dragging = false, target = 0, v = reduced() ? 0 : TURN.BASE, hist = [], lastMoveAt = 0;
   const base = (now) => { if (reduced()) return 0; if (!baseAt) return TURN.BASE; const b = baseAt(now); if (!Number.isFinite(b)) throw new Error(`WORLD_TURN: baseAt gave ${b}`); return b; };
   const num = (x, what) => { if (!Number.isFinite(x)) throw new Error(`WORLD_TURN: ${what} must be a finite number, got ${x}`); return x; };
   const note = (now, angle) => { hist.push([now, angle]); while (hist.length > 2 && now - hist[0][0] > FLING_MS) hist.shift(); };
