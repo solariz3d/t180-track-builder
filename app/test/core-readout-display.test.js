@@ -735,7 +735,11 @@ test('no water: the panel has no Water section, the shell no pour and no water s
   // AMENDED: app/home/world is skipped too. It is the hub's 3D world, whose looks stand on a sea (a floor of water, the cars' twins under it,
   // the tyre spray thrown off it, a concrete pour), a feature of its own and not the builder's water simulation this row is about; the rule of
   // this row, no file of the builder names the water, is unchanged, and the rest of app/home is still walked
-  const app = path.resolve(__dirname, '..'), found = [], walk = (d) => { for (const n of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, n.name); if (n.isDirectory()) { if (n.name !== 'test' && n.name !== 'node_modules' && !(d === app && n.name === 'vendor') && path.relative(app, p) !== path.join('home', 'world')) walk(p); } else if (/\.(js|html|md|json)$/.test(n.name)) { const t = fs.readFileSync(p, 'utf8'); if (/water|\bpour\b|setOverlay|t180:overlay/i.test(t)) found.push(path.relative(app, p)); } } };
+  // AMENDED: two files of the builder may say the word, because a track can now be drawn in the hub's world, which has a lake and a river:
+  // core/worldground.js (a road that begins on the lake begins on its surface) and preview/worldview.js (that world drawn round the track).
+  // Only the word is allowed them; a pour or the old overlay in either is still found, and every other file is held to the whole rule
+  const lakeFiles = [path.join('core', 'worldground.js'), path.join('preview', 'worldview.js')];
+  const app = path.resolve(__dirname, '..'), found = [], walk = (d) => { for (const n of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, n.name); if (n.isDirectory()) { if (n.name !== 'test' && n.name !== 'node_modules' && !(d === app && n.name === 'vendor') && path.relative(app, p) !== path.join('home', 'world')) walk(p); } else if (/\.(js|html|md|json)$/.test(n.name)) { const t = fs.readFileSync(p, 'utf8'); const rel = path.relative(app, p); if ((lakeFiles.includes(rel) ? /\bpour\b|setOverlay|t180:overlay/i : /water|\bpour\b|setOverlay|t180:overlay/i).test(t)) found.push(rel); } } };
   walk(app); assert.deepEqual(found, [], `files of the app that still name the water: ${found.join(', ')}`);
 });
 
