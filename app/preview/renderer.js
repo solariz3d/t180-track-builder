@@ -25,7 +25,7 @@
 //   extras.edge = { batches, materialOf, far }   THE EDGE: the export's apron, join and underside skin as app/preview/edgelayer.js hands them (world space, merged
 //                   as the kn5 holds them), drawn after the placed road, each batch its own chunk, whole and without road lines, where its box is nearer than `far`
 //                   to the eye (none beyond; no `far`, all). In the 'ac' look edge.materialOf(batch) gives its exported material; in 'words', the batch's colour
-//   extras.world = { tiles: [{ positions, indices, model, lo, hi }] }   ANOTHER CANVAS UNDER THIS ONE draws a land and its sky (app/preview/worldview.js): this one is cleared to nothing,
+//   extras.world = { tiles: [{ positions, indices, model, lo, hi }], picture? }   ANOTHER CANVAS UNDER THIS ONE draws a land and its sky (app/preview/worldview.js): this one is cleared to nothing,
 //                   draws no sky, vignette or fog of its own, and lays the tiles' surface down as DEPTH ONLY first, so rock hides the road and the road hides rock. Left out, every
 //                   call is as before. `lo` and `hi` are a tile's box in the world: one outside the view is passed over, its buffers kept
 //   extras.time = seconds, for the sky's drift (the preview hands 0 under prefers-reduced-motion)
@@ -153,6 +153,16 @@ precision mediump float;
 #endif
 uniform vec2 uSize;
 ${VIGNETTE_K}void main(){ gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - vig_k(gl_FragCoord.xy, uSize)); }`;
+// another renderer's depth, a picture of it: red, green and blue its high, middle and low byte (app/preview/worlddepth.js), its first row the top one
+const DEEP_VS = `#version 300 es
+in vec2 aPos; void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }`;
+const DEEP_FS = `#version 300 es
+precision highp float; precision highp sampler2D;
+uniform sampler2D uMap; uniform float uPull; out vec4 colour;
+void main(){
+  ivec2 size = textureSize(uMap, 0), at = ivec2(gl_FragCoord.xy); vec3 b = floor(texelFetch(uMap, ivec2(at.x, size.y - 1 - at.y), 0).rgb * 255.0 + 0.5);
+  gl_FragDepth = (b.r * 65536.0 + b.g * 256.0 + b.b) / 16777215.0 - uPull; colour = vec4(0.0);
+}`;
 // the backdrop with no sky: the clear colour, darkened and dithered as the sky pass is
 const BACKDROP_VS = `attribute vec2 aPos; void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }`;
 const BACKDROP_FS = `
@@ -505,6 +515,21 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
     }
     gl.disable(gl.CULL_FACE); gl.colorMask(true, true, true, true);
   }
+  // THE REST OF THE WORLD: every pixel's depth over there, as a picture (app/preview/worlddepth.js), laid down over the tiles' where it is nearer. `pull`: how far toward the
+  // eye, for the lines. gl_FragDepth is WebGL 2's, which every window with WebGPU has
+  let deep = null;
+  function drawWorldDepth(picture, pull) {
+    if (!deep) {
+      deep = program(DEEP_VS, DEEP_FS); deep.pull = gl.getUniformLocation(deep.p, 'uPull'); deep.map = gl.getUniformLocation(deep.p, 'uMap');
+      deep.tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, deep.tex);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    }
+    gl.useProgram(deep.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, deep.tex);
+    if (picture !== deep.of) { deep.of = picture; gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture.canvas); }   // once for each picture: its canvas is empty in the frames after, in which the world stands and is not drawn
+    gl.uniform1i(deep.map, 0); gl.uniform1f(deep.pull, pull); gl.colorMask(false, false, false, false);
+    strip(deep);
+    gl.colorMask(true, true, true, true);
+  }
   function drawReference(ref, vp) {
     const model = new Float32Array(ref.model || IDENTITY), c = ref.colour || referenceColour;
     gl.enable(gl.BLEND); over(); gl.depthMask(false);
@@ -614,7 +639,7 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
       if (!Number.isFinite(time)) throw new Error(`renderer: the sky's time is a number of seconds, got ${String(time)}`);
       if (under) { /* the canvas under this one has its own sky */ } else if (skyProg) drawSky(skyBasis(pose, width / height), time, width, height); else if (vigProg) drawBackdrop(width, height);
       const vp = new Float32Array(M.viewProj(pose, width / height));
-      if (under) drawLandDepth(extras.world.tiles, vp);
+      if (under) { drawLandDepth(extras.world.tiles, vp); if (extras.world.picture) drawWorldDepth(extras.world.picture, 0); }
       if (extras.grid) { use(line, vp); gl.enableVertexAttribArray(line.pos); drawLines(extras.grid.positions, IDENTITY, gridColour, 1); }
       // another track's road goes down BEFORE the user's: it writes no depth, so the user's road is drawn over it wherever they overlap (the user's road in front)
       if (extras.reference && extras.reference.batches && extras.reference.batches.length) drawReference(extras.reference, vp);
@@ -632,7 +657,7 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
         // LINES AND ROCK: a line is pulled toward the eye (LINE_BIAS: 20 m at 1 km), so against the land as it is it would show through that much rock. Every surface goes
         // down first, against the true land; then the land once more, pulled by as much as the lines are, and the lines are hidden just where their road is
         edgePass(); if (ghost) { ghostSurfaces(); gl.depthMask(true); gl.disable(gl.BLEND); }
-        drawLandDepth(extras.world.tiles, vp, line);
+        drawLandDepth(extras.world.tiles, vp, line); if (extras.world.picture) drawWorldDepth(extras.world.picture, LINE_BIAS / 2);   // half: a depth runs from 0 to 1 there, from -1 to 1 where the lines are pulled
       }
       if (extras.lines !== false) drawRoadLines(chunks, vp, 1, false, lodEye);
       if (!under) edgePass();
@@ -666,7 +691,7 @@ function createRenderer(gl, { fog = FOG, fogDensity = 0.0012, clear = CLEAR, chu
     dispose() {
       for (const e of buffers.values()) gl.deleteBuffer(e.buf); buffers.clear();
       for (const e of texes.values()) gl.deleteTexture(e.t); texes.clear(); if (white) gl.deleteTexture(white);
-      if (skyProg) gl.deleteProgram(skyProg.p); if (vigProg) { gl.deleteProgram(vigProg.geo.p); gl.deleteProgram(vigProg.back.p); } if (skyBuf) gl.deleteBuffer(skyBuf);
+      if (skyProg) gl.deleteProgram(skyProg.p); if (vigProg) { gl.deleteProgram(vigProg.geo.p); gl.deleteProgram(vigProg.back.p); } if (skyBuf) gl.deleteBuffer(skyBuf); if (deep) { gl.deleteProgram(deep.p); gl.deleteTexture(deep.tex); }
       gl.deleteProgram(surf.p); gl.deleteProgram(line.p); for (const pr of Object.values(ac)) gl.deleteProgram(pr.p);
     },
   };

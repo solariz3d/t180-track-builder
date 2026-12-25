@@ -26,6 +26,7 @@ Every formula is on the skill's shelf, `.claude/skills/track-equations/reference
   name: 'My track',
   closed: false,
   start: { pos: [x, y, z], heading: θ0, pitch: p0 },   // m, rad: where the first piece starts (heading about world up)
+  world: 'desert',                                    // only on a track drawn in a world (the hub's land): the start is a place on it; absent on every other
   nextId: 3,
   pieces: [ ROAD | FLIGHT, … ],                       // in driving order; frozen
 }

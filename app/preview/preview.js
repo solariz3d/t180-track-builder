@@ -11,8 +11,9 @@
 //   p.setTextureSet(set)    the texture set (src/texture/set.js; the textures panel sends it as 't180:textures'), or null
 //   p.setTextureSet(set, kind)   with the surface the panel has CHOSEN: 'asphalt' or 'solid' draw the SIGIL surface (below), 'image' (the user's picture) draws the set;
 //                           with no kind (a set handed over by anything else) the set is drawn as before
-//   p.setWorld(world, note?)   a land under the road (app/preview/worldview.js: { draw(pose, w, h), depthTiles(), dispose() }), drawn each frame from this view's own pose on the canvas
+//   p.setWorld(world, note?)   a land under the road (app/preview/worldview.js: { draw(pose, w, h), depthTiles(), depthPicture(), dispose() }), drawn each frame from this view's own pose on the canvas
 //                           below this one, or null for none; `note` is said in the HUD. A world that throws is taken away, the HUD says why, and the builder goes on
+//   p.land()                the shown world's own heights (its view's land()), for a click on the ground; null with no world
 //   p.pick(x, y)            the track station under a canvas point (css px): { s, pos, px } or null (the brush)
 //   p.setLook('ac' | 'words')   'ac' (the default): the AC shaders with the exported materials and textures
 //                               (app/preview/aclook.js, acshaders.js); 'words': the colour per placed word
@@ -140,7 +141,7 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
   let world = null, worldNote = null;   // the land under the road (setWorld), and what the HUD says of it
   const setWorld = (w, note = null) => { const was = world; world = w || null; worldNote = note; if (was && was !== world) was.dispose(); };
   // the land first, then the depth of the very tiles it has just shown; null where there is none
-  const worldFrame = (pose, w, h) => { if (!world) return null; try { world.draw(pose, w, h); return { tiles: world.depthTiles() }; } catch (e) { console.error(e); setWorld(null, `the world stopped: ${e && e.message || e}`); return null; } };
+  const worldFrame = (pose, w, h) => { if (!world) return null; try { world.draw(pose, w, h); return { tiles: world.depthTiles(), picture: world.depthPicture() }; } catch (e) { console.error(e); setWorld(null, `the world stopped: ${e && e.message || e}`); return null; } };
   const refAnchor = () => { const p = track && track.path; if (!p || !p.samples || !p.samples.length) return { pos: [0, 0, 0], T: [0, 0, 1] }; const m = sampleAt(p, 0); return { pos: m.pos.slice(), T: m.T.slice() }; };
   const referenceNow = () => (refShown ? { batches: refShown.ribbon.batches, edges: refShown.ribbon.edges, model: placeAt(refShown.ribbon, refAnchor(), refShown.nudge) } : null);
   const referenceInfo = () => { if (!refShown) return null; const r = refShown.ribbon, M = placeAt(r, refAnchor(), refShown.nudge), at = moveOf(r, M); return { lengthM: r.lengthM, width: { ...r.width }, closed: r.closed, points: r.points, nudge: { ...refShown.nudge }, start: at.pos, forward: at.T, anchor: refAnchor() }; };
@@ -483,6 +484,7 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
     // the edge is laid with the set whatever surface is drawn (the export always writes the set: the underside the page's Export writes)
     setTextureSet(s, kind) { set = s || null; sigil = kind === 'asphalt' || kind === 'solid'; images = set && !sigil ? previewTextures(set) : []; resolvedFor = null; if (edgeLayer) edgeLayer.setTextures(set); return images.length; },
     setWorld,
+    land: () => (world && typeof world.land === 'function' ? world.land() : null),
     get surface() { return sigil ? 'sigil' : 'textures'; },
     setLook(l) { if (l !== 'ac' && l !== 'words') throw new Error(`preview: unknown look ${l}`); look = l; return look; },
     /** The grid mode, the mirror and the centre of the symmetry guides (each optional): grid auto | ground | 3d | off, mirror off | x | z | both, centre { x, z } or null for the box's middle. */

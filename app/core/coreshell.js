@@ -227,7 +227,7 @@ const coreChannel = (ch) => (ch === 'height' ? 'h' : ch === 'lateral' ? 'l' : ch
 const callTimers = { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (t) => clearTimeout(t) };
 const exportError = (code, message) => Object.assign(new Error(message), { name: 'ExportError', code });
 
-async function createCoreShell({ storage = null, exporter = null, brushFn = typeof SC.brush === 'function' ? SC.brush : null, stretchFn = typeof SC.stretch === 'function' ? SC.stretch : null, smoothFn = typeof SC.smooth === 'function' ? SC.smooth : null, now = () => Date.now(), autosaveMs = 1500, timers = callTimers, overlapRunner = null, closeRunner = null, evenRunner = null } = {}) {
+async function createCoreShell({ storage = null, exporter = null, brushFn = typeof SC.brush === 'function' ? SC.brush : null, stretchFn = typeof SC.stretch === 'function' ? SC.stretch : null, smoothFn = typeof SC.smooth === 'function' ? SC.smooth : null, now = () => Date.now(), autosaveMs = 1500, timers = callTimers, overlapRunner = null, closeRunner = null, evenRunner = null, world = null } = {}) {   // world: the world new tracks are drawn in (src/core/document.js), or none
   const ok = (msg) => ({ message: msg, messageKind: 'ok' });
   // AUTOSAVE: what the last session left behind, read once at the start (the header says what happens to each kind)
   const canAutosave = !!storage && typeof storage.saveAutosave === 'function';
@@ -262,7 +262,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     }
   }
   let st = {
-    mode: 'core', history: D.createHistory(D.createDoc('untitled')), resolved: { segments: [], closed: false }, resolveError: null,
+    mode: 'core', history: D.createHistory(D.createDoc('untitled', { world })), resolved: { segments: [], closed: false }, resolveError: null,
     message: startMessage, messageKind: startMessage ? 'error' : null, name: null, dirty: false, lastEdited: null, lastStep: null, keptBend: null, brush: null, landingDrag: null, spawnsDrag: null, levelTail: null, levelTailDrag: null, exportReds: null,
     localBrush: !!brushFn, recovery: recovery && !recovery.blocked ? recovery : null,
     selection: null, deleteProposal: null, undoGhost: null, pieceGhost: null, libraryStamp: 0, proposalCheck: null,   // the pieces picked on the track, a pending middle delete, and a counter the library list redraws on
@@ -1290,6 +1290,12 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     },
     /** The underside's depth in metres under the road, as every export of this track lays it: the track's own (Track ▸ Edge apron), else the exporter's default. */
     undersideDepth() { return require('../../src/export/apron.js').apronSettingsOf(doc()).depthM; },
+    /** Begin the track somewhere else: { pos?, heading?, pitch? } (metres, radians). The road goes with it, piece for piece. One undo step; what is no place is refused in plain words. */
+    setStart(at) {
+      const d = doc();
+      let nd; try { nd = D.setStart(d, at); } catch (e) { if (e && e.name === 'CoreError') return set({ message: e.message }); throw e; }
+      return commit('start', () => nd);
+    },
     /** Set the underside's depth (D.UNDERSIDE_MIN_M to D.UNDERSIDE_MAX_M), saved with the track. One undo step; a bad value, or one that would break the pass clearance, is refused in plain words. */
     setUndersideDepth(m) {
       const d = doc();
@@ -1678,7 +1684,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     redo: () => attempt(() => { if (st.brush) return set({ message: 'finish the brush drag first' }); if (!st.history.future.length) return set({ message: 'nothing to redo' }); const h = D.redo(st.history); return set({ history: h, ...resolvedOf(h.present), dirty: true, message: `redid: ${stepWords(h.present, st.history.present)}` }); }),
     /** Put a prepared core document in front of the user, as opening one does: fresh history, nothing to undo. */
     adopt: (d) => attempt(() => { D.checkDoc(d); return set({ history: D.createHistory(d), ...resolvedOf(d), name: null, dirty: false, lastEdited: null, message: null, exportReds: null }); }),
-    newDoc(name = 'untitled') { const d = D.createDoc(name); return set({ history: D.createHistory(d), ...resolvedOf(d), name: null, dirty: false, lastEdited: null, message: null, exportReds: null }); },
+    newDoc(name = 'untitled') { const d = D.createDoc(name, { world }); return set({ history: D.createHistory(d), ...resolvedOf(d), name: null, dirty: false, lastEdited: null, message: null, exportReds: null }); },
 
     /**
      * A REAL TRACK AS A LOCAL EXAMPLE: the position fit (`tools/piecewise.cjs --write`, t180b.pieces/1) and the read it was

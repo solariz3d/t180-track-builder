@@ -427,9 +427,18 @@ function landingProblem(F, P) {
   return null;
 }
 
-function createDoc(name = 'Untitled', { start = {} } = {}) {
+/** `world`: the world the track is drawn in ('desert'), or none: its place on that land is only right with the land under it. Written only when it is there. */
+function createDoc(name = 'Untitled', { start = {}, world = null } = {}) {
   const st = { pos: (start.pos || [0, 0, 0]).map((x) => q(x, DEC.m)), heading: q(start.heading || 0, DEC.rad), pitch: q(start.pitch || 0, DEC.rad) };
-  return deepFreeze(checkDoc({ schema: SCHEMA, generator: GENERATOR, name, closed: false, start: st, nextId: 1, pieces: [] }));
+  return deepFreeze(checkDoc({ schema: SCHEMA, generator: GENERATOR, name, closed: false, start: st, nextId: 1, pieces: [], ...(world === null ? {} : { world }) }));
+}
+const isWorld = (w) => typeof w === 'string' && /^[a-z0-9-]{1,32}$/.test(w);
+/** The document begun somewhere else: `pos` [x, y, z] in metres, `heading` and `pitch` in radians, each optional. The pieces are kept as they are, so the whole road goes with it. */
+function setStart(doc, { pos = doc.start.pos, heading = doc.start.heading, pitch = doc.start.pitch } = {}) {
+  if (!Array.isArray(pos) || pos.length !== 3 || !pos.every(Number.isFinite)) throw new CoreError('BAD_START', `the start needs a place [x, y, z] in metres, got ${JSON.stringify(pos)}`);
+  if (!Number.isFinite(heading)) throw new CoreError('BAD_START', `the start's heading must be a number, got ${heading}`);
+  if (!Number.isFinite(pitch) || Math.abs(pitch) >= Math.PI / 2) throw new CoreError('BAD_START', `the start's pitch must be short of vertical, got ${pitch}`);
+  return deepFreeze(checkDoc({ ...doc, start: { pos: pos.map((x) => q(x, DEC.m)), heading: q(Math.atan2(Math.sin(heading), Math.cos(heading)), DEC.rad), pitch: q(pitch, DEC.rad) } }));
 }
 /** Append a piece at the open end; it gets the next id. Refused on a closed track, or when its joint is not C1. */
 function appendPiece(doc, piece) {
@@ -517,6 +526,7 @@ function checkDoc(doc) {
   if (doc.edgeApronM !== undefined) checkEdgeApron(doc.edgeApronM);
   if (doc.edgeApronSlopeDeg !== undefined) checkEdgeApronSlope(doc.edgeApronSlopeDeg);
   if (doc.undersideDepthM !== undefined) checkUndersideDepth(doc.undersideDepthM);
+  if (doc.world !== undefined && !isWorld(doc.world)) bad(`world must be a short word in small letters, got ${JSON.stringify(doc.world)}`);
   const ids = new Set(); let prev = null, flight = null;
   doc.pieces.forEach((P, i) => {
     const at = `piece ${i} (${P && P.id})`;
@@ -581,7 +591,8 @@ function serialize(doc) {
     ...(doc.pitLane !== undefined ? [`  "pitLane": ${JSON.stringify(normPitLane(doc.pitLane))}`] : []),
     ...(doc.edgeApronM !== undefined ? [`  "edgeApronM": ${JSON.stringify(q(doc.edgeApronM, DEC.m))}`] : []),
     ...(doc.edgeApronSlopeDeg !== undefined ? [`  "edgeApronSlopeDeg": ${JSON.stringify(q(doc.edgeApronSlopeDeg, DEC.m))}`] : []),
-    ...(doc.undersideDepthM !== undefined ? [`  "undersideDepthM": ${JSON.stringify(q(doc.undersideDepthM, DEC.m))}`] : [])];
+    ...(doc.undersideDepthM !== undefined ? [`  "undersideDepthM": ${JSON.stringify(q(doc.undersideDepthM, DEC.m))}`] : []),
+    ...(doc.world !== undefined ? [`  "world": ${JSON.stringify(doc.world)}`] : [])];
   const body = doc.pieces.length ? `  "pieces": [\n${doc.pieces.map((P) => `    ${pieceText(P)}`).join(',\n')}\n  ]` : '  "pieces": []';
   return `{\n${[...head, body].join(',\n')}\n}\n`;
 }
@@ -612,7 +623,8 @@ function parse(text) {
     ...(o.spawns !== undefined ? { spawns: normSpawns(o.spawns) } : {}), ...(o.pitLane !== undefined ? { pitLane: normPitLane(o.pitLane) } : {}),
     ...(o.edgeApronM !== undefined ? { edgeApronM: q(checkEdgeApron(o.edgeApronM), DEC.m) } : {}),
     ...(o.edgeApronSlopeDeg !== undefined ? { edgeApronSlopeDeg: q(checkEdgeApronSlope(o.edgeApronSlopeDeg), DEC.m) } : {}),
-    ...(o.undersideDepthM !== undefined ? { undersideDepthM: q(checkUndersideDepth(o.undersideDepthM), DEC.m) } : {}) }));
+    ...(o.undersideDepthM !== undefined ? { undersideDepthM: q(checkUndersideDepth(o.undersideDepthM), DEC.m) } : {}),
+    ...(isWorld(o.world) ? { world: o.world } : {}) }));   // a world this builder does not know is kept; what is no such word is left out, as a key it does not know is
 }
 
 /**
@@ -823,6 +835,6 @@ module.exports = {
   SCHEMA, SCHEMA_SPLIT, isSplit, SCHEMA_NEG, isNegEdge, SCHEMA_WIDTH, isWidthSplit, EDGE_FLOOR, OLD_SCHEMAS, CHANNELS, OFFSETS, FAMILIES, DEC, KNOT_M, CUP_MAX, CUP_JOINT_DEG, legacyEdgeDeg, endIsCup, fillCup, CoreError,
   OPTIONAL, OPT_DEFAULT, EDGE_EPS, S_MIN, S_MAX, S_DEFAULT, TUBE_MAX, TUBE_EDGE_MAX, kindOf, endKind, tubeSlotMinDeg,
   checkSpawns, normSpawns, setSpawns, SPAWN_COUNT_MAX, SPAWN_GAP_MAX, checkPitLane, normPitLane, setPitLane, PIT_DEFAULT, PIT_BOXES_MAX, checkEdgeApron, setEdgeApron, APRON_MAX_M, checkEdgeApronSlope, setEdgeApronSlope, APRON_SLOPE_MIN_DEG, APRON_SLOPE_MAX_DEG, checkUndersideDepth, setUndersideDepth, UNDERSIDE_MIN_M, UNDERSIDE_MAX_M,
-  channelValue, createDoc, roadPiece, flightPiece, GRIP_MIN, GRIP_MAX, GRIP_DEFAULT, gripOf, checkGrip, withGrip, setGrip, FLIGHT_POSE, FLIGHT_MIN_M, LANDING_DEFAULT, afterFlight, appendPiece, jointProblem, endState, pieceEnd, channelAt, valuesAt, knotVector, evenKnots, fitChannel, checkDoc,
+  channelValue, createDoc, setStart, roadPiece, flightPiece, GRIP_MIN, GRIP_MAX, GRIP_DEFAULT, gripOf, checkGrip, withGrip, setGrip, FLIGHT_POSE, FLIGHT_MIN_M, LANDING_DEFAULT, afterFlight, appendPiece, jointProblem, endState, pieceEnd, channelAt, valuesAt, knotVector, evenKnots, fitChannel, checkDoc,
   serialize, parse, createHistory, commit, beginDrag, dragTo, endDrag, undo, redo,
 };
