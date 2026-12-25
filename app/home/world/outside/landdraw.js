@@ -3,7 +3,7 @@
 //
 //   makeShade(land, casters)        { tex, of(P) -> vec2(sun 0..1, open sky 0..1), setSun(dir, now), step(), cast(list), dispose }
 //   tileShapes({ land, mouths })    all that drawTiles draws, as numbers: { tiles, blocks }. Pure, and the same at every opening (made.js)
-//   drawTiles({ land, mat, mouthMat, mouths, shapes })   { group, look(eye), dispose }       look: SOME tiles a frame, all of them once the eye has gone FAR. shapes: tileShapes', or it asks for them
+//   drawTiles({ land, mat, mouthMat, mouths, shapes })   { group, look(eye), whole(), dispose }       look: SOME tiles a frame, all of them once the eye has gone FAR; in an idle shot by its lens too. whole: none of a shot's is still to come. shapes: tileShapes', or it asks for them
 //   roadBed(road, { land })                      { rows, height(s, v), ... }: a road's height as it is drawn, its bridges with it
 //   joinRoads(groups)               drawRoads' groups, their lengths several to a draw afar: { steps(): makes one piece a step, look(eye), dispose }
 //   roadsToKeep(group), roadsKept(kept, mat)   drawRoads' group as numbers, and the group again: { beds: a Map, a road's name to its rows; lengths }
@@ -18,6 +18,8 @@ import { MOUTHS, meetsAt, mouthOf } from '../hub/roads_joins.js';
 import { MEETS, meetAt, meetOf, meetMesh } from '../hub/roads_meets.js';
 import { AREAS, toLocal, toWorld, archAt } from '../areas/plan.js';
 import { SHORE, HOLES } from './lake_shore.js';
+import { heldEye } from '../choosing.js';
+import { shot } from '../shotnow.js';
 const { Fn, float, vec2, vec3, length, smoothstep, texture, abs, max, min, sqrt, select, attribute, positionLocal, cameraPosition, modelWorldMatrix, vec4 } = TSL;
 
 // ---- the shade: for each point of a 10 m grid the height the rock's shadow reaches (red) and how much sky it leaves (green). A thing is in the sun where it stands
@@ -65,6 +67,15 @@ export function makeShade(land, hub = []) {
 // ---- the tiles: each drawn with all its points, every second or every fourth, by how far the eye is. All of a tile's versions share its points ----
 export const LAND_ORDER = 0.1;   // the land's place in the order of drawing
 const NEAR_K = [[1, 1500], [2, 3600], [4, Infinity]];   // every k-th point inside this many metres of a 5 m tile; others by the size of their own step
+// THE LENS. Those distances are for the hub's own lens. A longer one brings a wall as much nearer as it is longer, so in an idle shot out on the land (OUT m from the hub or more) a tile that
+// lies in the picture is taken to be as near as it looks. What lies outside the picture goes by the distance alone: all round, a 135 mm lens would have 700 tiles' points made, and in the
+// picture it is some 80. lensOf(cam): { of(lo, hi, t): the share of its distance a tile counts for }, or null where the lens changes nothing
+const HUB_LENS = Math.tan(15 * Math.PI / 180), OUT = 100, ROUND = 0.1;   // half the hub's 30 degrees; m; rad round the picture, for the way the shot moves and turns
+export function lensOf(cam) {
+  if (!cam) return null; const half = Math.tan(cam.fov * Math.PI / 360), k = half / HUB_LENS, e = cam.matrixWorld.elements, [x, y, z] = [e[12], e[13], e[14]]; if (!(k < 1) || Math.hypot(x, z) < OUT) return null;
+  const wide = Math.atan(half * Math.hypot(1, cam.aspect)) + ROUND;
+  return { of: (lo, hi, t) => { const h = t.size / 2, a = t.x0 + h - x, b = (lo + hi) / 2 - y, c = t.z0 + h - z, d = Math.hypot(a, b, c), r = Math.hypot(h, h, (hi - lo) / 2); return d <= r || Math.acos(Math.max(-1, Math.min(1, -(a * e[8] + b * e[9] + c * e[10]) / d))) - Math.asin(r / d) < wide ? k : 1; } };
+}
 // a shelf cut in a cliff is gone when most of its points are: the fine tiles under a road with a wall keep all of theirs to WHOLE metres, where two of them are a dot apart on
 // the screen, and every second one beyond; the ground is never more than 0.1 m over the tar then
 const WHOLE = 1500;
@@ -108,7 +119,7 @@ export function drawTiles({ land, mat, mouthMat, mouths, shapes = tileShapes({ l
       const o = new THREE.Mesh(made ? made(ix) : NONE, open ? mouthMat : mat); o.position.set(t.x0, 0, t.z0); o.renderOrder = LAND_ORDER; o.name = `desert-land-${t.x0}_${t.z0}-${n}`; o.visible = false; group.add(o);
       o.raycast = rayOn(land, t);
       return o; });
-    list.push({ t, meshes, at: -1, whole, walled, last, block: null }); });
+    list.push({ t, meshes, at: -1, whole, walled, last, lo: own.lo, hi: own.hi, block: null }); });
   for (const { list: of, x0, z0, P, N, C, index, spans } of shapes.blocks) {
     const b = { list: of.map((i) => list[i]), mesh: null, on: false, stale: false }, all = new THREE.Box3(), boxes = b.list.map((l, i) => { const at = boxOf(l.t, shapes.tiles[of[i]]).translate(new THREE.Vector3(l.t.x0 - x0, 0, l.t.z0 - z0)); all.union(at); return at; }); every.push(b);
     const pos = new THREE.BufferAttribute(P, 3), nor = new THREE.BufferAttribute(N, 4, true), cov = new THREE.BufferAttribute(C, 4, true), dress = (q, box, tris) => { q.setAttribute('position', pos); q.setAttribute('aNor', nor); q.setAttribute('aCover', cov); q.setIndex(new THREE.BufferAttribute(tris, 1)); q.boundingBox = box; q.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); geos.add(q); return q; };
@@ -119,17 +130,23 @@ export function drawTiles({ land, mat, mouthMat, mouths, shapes = tileShapes({ l
   const bring = (l) => { l.bare = false; const m = land.meshOf(l.t), made = dressed(m.position, m.normal, m.cover, boxOf(l.t, m)); for (let n = 0; n < l.last; n++) l.meshes[n].geometry = made(idx[n]); };
   const join = () => { for (const b of every) { if (!b.stale) continue; b.stale = false; const on = b.list.every((l) => l.at === l.last); if (!on && !b.on) continue; b.on = b.mesh.visible = on; for (const l of b.list) l.meshes[l.at].visible = !on; } };
   // most: so many tiles may have their points made before it stops; returns the tile it came to
-  const choose = (eye, from, to, most = Infinity) => { let i = from; for (; i < to && most > 0; i++) { const l = list[i], { t } = l, dx = Math.max(t.x0 - eye.x, 0, eye.x - t.x0 - t.size), dz = Math.max(t.z0 - eye.z, 0, eye.z - t.z0 - t.size), d = Math.hypot(dx, dz, Math.max(0, eye.y - t.hi)) * (5 / t.step);
+  let lens = null;
+  const choose = (eye, from, to, most = Infinity) => { let i = from; for (; i < to && most > 0; i++) { const l = list[i], { t } = l, dx = Math.max(t.x0 - eye.x, 0, eye.x - t.x0 - t.size), dz = Math.max(t.z0 - eye.z, 0, eye.z - t.z0 - t.size), d = Math.hypot(dx, dz, Math.max(0, eye.y - t.hi)) * (5 / t.step) * (lens ? lens.of(l.lo, l.hi, t) : 1);
       let n = l.whole ? (l.walled && d * t.step / 5 > WHOLE * (l.at === 0 ? 1.04 : 1) ? 1 : 0) : NEAR_K.findIndex(([, far]) => d < (l.at >= 0 ? far * 1.04 : far)); if (!l.whole && n > l.at && l.at >= 0 && d < NEAR_K[l.at][1] * 1.08) n = l.at;
       if (n !== l.at) { if (l.bare && n !== l.last) { bring(l); most--; } if (l.at >= 0) l.meshes[l.at].visible = false; l.meshes[n].visible = true; l.at = n; if (l.block) l.block.stale = true; } } join(); return i; };
   // SOME of them a frame, round and round, for an eye that walks. Once it is FAR from where the round began (a flight, a cut to another camera) all of them at once, so none
   // is left as it was for a place the eye has gone from. An eye that stands still is asked about once
   const SOME = 24, FAR = 20 /* m */, begun = new THREE.Vector3(0, 2, 0); let next = 0;
-  const look = (eye) => { if (begun.distanceToSquared(eye) > FAR * FAR) { begun.copy(eye); next = 0; choose(eye, 0, list.length); return; }
+  // AN IDLE SHOT'S CUT. Its tiles are chosen once, from where the shot's eye is held, and stand as they are till the next cut. By distance and all at once, as after any cut; then, where the
+  // lens asks for more, MADE of them a frame while the shot is still dark (whole)
+  const MADE = 6; let cut = 0, to = Infinity;   // cut: the shot these were chosen for; to: the next tile to choose by the lens
+  const look = (eye) => { const n = shot.on ? shot.n : 0; if (n !== cut) { cut = n; lens = null; const by = lensOf(shot.on ? heldEye() : null), still = by && begun.equals(eye); begun.copy(eye); next = 0; if (!still) choose(eye, 0, list.length); lens = by; to = by ? 0 : Infinity; return; }
+    if (shot.on) { if (to < list.length) to = choose(eye, to, list.length, MADE); return; }
+    if (begun.distanceToSquared(eye) > FAR * FAR) { begun.copy(eye); next = 0; choose(eye, 0, list.length); return; }
     if (next === 0) { if (begun.equals(eye)) return; begun.copy(eye); }
     next = choose(eye, next, Math.min(list.length, next + SOME), 1); if (next === list.length) next = 0; };
   choose(begun, 0, list.length);
-  return { group, look, dispose: () => geos.forEach((g) => g.dispose()), tris: () => list.reduce((s, l) => s + idx[l.at].count / 3, 0) };
+  return { group, look, whole: () => !shot.on || (cut === shot.n && to >= list.length), dispose: () => geos.forEach((g) => g.dispose()), tris: () => list.reduce((s, l) => s + idx[l.at].count / 3, 0) };
 }
 
 // ---- the roads: a strip laid on the ground cut for it, a little over the land the farther it is, so the two never flicker. aRoad: metres from the middle, metres
