@@ -147,7 +147,27 @@ export function glowGeo(S) { const k = new Skin(), r1 = S.lower.r1, y = S.lower.
   sweep(k, [[r1 - 1.33, y], [r1 - 1.17, y]], 320, G.a + d, G.a + TAU - d, false); sweep(k, [[r1 + 0.12, G.lintelY0 + 0.065], [r1 + 0.32, G.lintelY0 + 0.065]], 40, G.a - e, G.a + e, false); return k.geometry(); }
 
 // THE SAND THE WIND HAS LEFT against the wall round the planting, round the pillars' feet and the piers', and in tongues over the paving between them: one low
-// sheet with `thick`, metres of sand over what lies under it (none or less: nothing there), so its edge is where the sand runs out and not where the mesh ends
+// sheet with `thick`, metres of sand over what lies under it (none or less: nothing there), so its edge is where the sand runs out and not where the mesh ends.
+// WHERE IT MEETS A THING it ends on that thing's face, a hair inside it, and there is none in a pier or a pillar (without). WHERE IT RUNS OUT it lies LIES over the floor for as
+// long as a grain of it can show, and then goes down through the floor at once: two sands at one height would flicker
+const LIES = 0.02, GRAINS = 0.03, GONE = 0.07, HAIR = 0.003;   // m: over the floor where it is thinnest; how far under nothing the grains may still show (shell.js, the opacity: 0.026), and where it goes down; how far into a face it ends
+const lying = (q) => LIES + (q > -GONE ? Math.max(0, q) : Math.max(-0.08, 8 * (q + GONE)));
+
+// a sheet of triangles (verts [x, y, z, nx, ny, nz, thick], ix three to each) without what lies in the holes: { x, z, reach, edge: [[x, z], ...] }, each hole convex, its edge
+// round it either way. A triangle is cut along the hole's own lines, so its new points stand on them; a point's height is its triangle's there, so nothing opens between two
+function without(verts, ix, holes) {
+  const out = [], sided = holes.map((h) => { const n = h.edge.length, area = h.edge.reduce((s, p, i) => { const q = h.edge[(i + 1) % n]; return s + p[0] * q[1] - q[0] * p[1]; }, 0), g = Math.sign(area);
+    return { ...h, lines: h.edge.map((p, i) => { const q = h.edge[(i + 1) % n], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz); return (v) => g * (dx * (v[2] - p[1]) - dz * (v[0] - p[0])) / l; }) }; });   // m inside each line, less than 0 outside it
+  const part = (poly, d, sign) => { const r = []; poly.forEach((p, i) => { const q = poly[(i + 1) % poly.length], a = sign * d(p), b = sign * d(q); if (a >= 0) r.push(p); if ((a > 1e-7 && b < -1e-7) || (a < -1e-7 && b > 1e-7)) { const t = a / (a - b); r.push(p.map((v, k) => v + (q[k] - v) * t)); } }); return r; };
+  const wide = (poly) => { let s = 0; for (let i = 1; i + 1 < poly.length; i++) s += Math.abs((poly[i][0] - poly[0][0]) * (poly[i + 1][2] - poly[0][2]) - (poly[i + 1][0] - poly[0][0]) * (poly[i][2] - poly[0][2])); return s > 1e-7; };
+  for (let i = 0; i < ix.length; i += 3) { const tri = [ix[i], ix[i + 1], ix[i + 2]], [a, b, c] = tri.map((k) => verts[k]), mx = (a[0] + b[0] + c[0]) / 3, mz = (a[2] + b[2] + c[2]) / 3, far = Math.max(...[a, b, c].map((v) => Math.hypot(v[0] - mx, v[2] - mz)));
+    let left = [[a, b, c]], cut = false;
+    for (const h of sided) { if (Math.hypot(mx - h.x, mz - h.z) > far + h.reach) continue;
+      left = left.flatMap((whole) => { let p = whole; const away = []; for (const d of h.lines) { const o = part(p, d, -1); if (o.length > 2 && wide(o)) away.push(o); p = part(p, d, 1); if (p.length < 3 || !wide(p)) return [whole]; } cut = true; return away; }); }
+    if (!cut) { out.push(...tri); continue; }
+    for (const p of left) { const at = p.map((v) => { const k = [a, b, c].indexOf(v); if (k >= 0) return tri[k]; const l = Math.hypot(v[3], v[4], v[5]); verts.push([v[0], v[1], v[2], v[3] / l, v[4] / l, v[5] / l, v[6]]); return verts.length - 1; }); for (let k = 1; k + 1 < at.length; k++) out.push(at[0], at[k], at[k + 1]); } }
+  return out;
+}
 export function driftGeo(S) {
   const G = S.gate, R = S.lower, e = S.edge, w1 = e + 0.4, paved = R.foot[1] + 0.77, hash = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
   const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v; };
@@ -155,20 +175,25 @@ export function driftGeo(S) {
   const box = (x, z, x0, x1, hz) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(Math.abs(z) - hz, 0));   // m from a foot's outline
   const cg = Math.cos(G.a), sg = Math.sin(G.a), feet = R.pillars.map((a, i) => ({ c: Math.cos(a), s: Math.sin(a), h: 0.09 + 0.17 * hash(i, 5), lee: hash(i, 9) - 0.5 }));
   const thick = (r, a) => { const x = r * Math.cos(a), z = r * Math.sin(a), g = x * cg + z * sg, side = -x * sg + z * cg, t = Math.abs(side), n = noise(x * 0.22, z * 0.22), m = noise(x * 0.9 + 40, z * 0.9), f = noise(x * 2.6, z * 2.6 + 70);
-    const h = [(0.1 + 0.3 * n * n + 0.1 * m) * Math.exp(-Math.max(0, r - w1) / (0.4 + 0.5 * n)), 0.02 + 0.07 * m * Math.exp(-(((r - paved - 0.1) / 0.5) ** 2))];   // in the wall's corner; banked over the paving's edge
+    const open = 1 - ease(7.2, 8.3, t), h = [(0.1 + 0.3 * n * n + 0.1 * m) * Math.exp(-Math.max(0, r - w1) / (0.4 + 0.5 * n)) * (1 - open), 0.02 + 0.07 * m * Math.exp(-(((r - paved - 0.1) / 0.5) ** 2))];   // in the wall's corner, and there is no wall in the gate's opening; banked over the paving's edge
     for (const p of feet) { const u = x * p.c + z * p.s - R.pillarR, w = -x * p.s + z * p.c; if (Math.abs(w) > 3 || u < -5) continue; const d = box(u, w, -0.92, 0.42, 0.2), long = 0.3 + 0.25 * m + 0.35 * Math.max(0, Math.sign(w) * p.lee); h.push(p.h * (0.7 + 0.6 * m) * Math.exp(-d / long)); }
     h.push((0.12 + 0.16 * n) * (0.7 + 0.6 * m) * Math.exp(-box(g, t - G.pierAt, G.r0, G.r1 - 1.5, G.pierW / 2) / (0.35 + 0.3 * m)));
+    const blown = 1 - ease(w1 + 0.1, w1 + 2.4, r);   // through the opening it thins out to nothing by the wall's line, within the pier's length
     const sum = Math.cbrt(h.reduce((q, v) => q + v * v * v, 0)), bare = 0.05 - 0.035 * n;
-    return (sum + (f - 0.5) * 0.022 - bare) * ease(6.3, 7.3, t) - 0.03 * (1 - ease(6.3, 7, t)) - 0.05 * ease(paved + 0.3, paved + 1.7, r); };
+    return (sum + (f - 0.5) * 0.022 - bare) * ease(6.3, 7.3, t) * (1 - open * blown) - 0.05 * Math.max(1 - ease(6.3, 7, t), open * blown) - 0.05 * ease(paved + 0.3, paved + 1.7, r); };
   // across the circle the rows stand close where the feet are; round it so do the columns
-  const rs = [-0.03, 0.06, 0.16, 0.28, 0.44, 0.65, 0.9, 1.25, 1.6, 1.9, 2.1, 2.23, 2.36, 2.6, 2.9, 3.2, 3.42, 3.57, 3.7, 3.86, 4.05, 4.3, 4.5, 4.64, 4.74, 4.9, 5.15, 5.45, 5.85, 6.3, 6.45, 6.65, 7, 7.4, 8].map((d) => w1 + d);
+  const rs = [-HAIR, 0.06, 0.16, 0.28, 0.44, 0.65, 0.9, 1.25, 1.6, 1.9, 2.1, 2.23, 2.36, 2.6, 2.9, 3.2, 3.42, 3.57, 3.7, 3.86, 4.05, 4.3, 4.5, 4.64, 4.74, 4.9, 5.15, 5.45, 5.85, 6.3, 6.45, 6.65, 7, 7.4, 8].map((d) => w1 + d);
   const ts = [], pr = R.pillarR; for (let t = 6.2; t < 10.4; t += 0.17) ts.push(Math.asin(t / pr) + G.a);
   R.pillars.forEach((a) => { for (const o of [0, 0.1, 0.2, 0.28, 0.38, 0.52, 0.7, 0.95, 1.3, 1.75, 2.2]) for (const q of o ? [-1, 1] : [1]) ts.push(a + q * o / pr); ts.push(a + R.step / 2); });
   for (let t = 6.2; t < 10.4; t += 0.17) ts.push(G.a + TAU - Math.asin(t / pr));
   ts.sort((a, b) => a - b); const as = ts.filter((a, i) => !i || a - ts[i - 1] > 0.03 / pr);
-  const p = [], n = [], k = [], ix = [], under = (r) => -0.05 * ease(paved - 0.1, paved + 0.3, r), y = (r, a) => under(r) + thick(r, a);
+  const verts = [], ix = [], under = (r) => -0.05 * ease(paved - 0.1, paved + 0.3, r), y = (r, a) => under(r) + Math.max(0, thick(r, a));
   as.forEach((a, i) => rs.forEach((r, j) => { const c = Math.cos(a), s = Math.sin(a), d = 0.05, q = thick(r, a), gr = (y(r + d, a) - y(r - d, a)) / (2 * d), ga = (y(r, a + d / r) - y(r, a - d / r)) / (2 * d), l = Math.hypot(gr, 1, ga);
-    p.push(r * c, under(r) + q, r * s); n.push((-gr * c + ga * s) / l, 1 / l, (-gr * s - ga * c) / l); k.push(q);
-    if (i && j) { const w = rs.length, e1 = i * w + j, e0 = e1 - w; if (Math.max(q, k[e1 - 1], k[e0], k[e0 - 1]) > 0) ix.push(e0 - 1, e1 - 1, e1, e0 - 1, e1, e0); } }));
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('thick', new THREE.Float32BufferAttribute(k, 1)); g.setIndex(ix); return g;
+    verts.push([r * c, under(r) + lying(q), r * s, (-gr * c + ga * s) / l, 1 / l, (-gr * s - ga * c) / l, q]);
+    if (i && j) { const w = rs.length, e1 = i * w + j, e0 = e1 - w; if (Math.max(q, verts[e1 - 1][6], verts[e0][6], verts[e0 - 1][6]) > -GRAINS) ix.push(e0 - 1, e1 - 1, e1, e0 - 1, e1, e0); } }));
+  // the feet it lies against, as they stand where the sand reaches them: their chamfers, and the lean that carries a face a little outward
+  const foot = (a, r0, r1, x, hz, c) => { const to = radial(a), [mx, , mz] = to((r0 + r1) / 2, x, 0); return { x: mx, z: mz, reach: Math.hypot(r1 - r0, 2 * hz) / 2, edge: [[r0 + c, -hz], [r1 - c, -hz], [r1, -hz + c], [r1, hz - c], [r1 - c, hz], [r0 + c, hz], [r0, hz - c], [r0, -hz + c]].map(([r, z]) => { const q = to(r, x + z, 0); return [q[0], q[2]]; }) }; };
+  const holes = [...[-1, 1].map((g) => foot(G.a, G.r0 + HAIR, G.r1 - 1.5 + 0.02, g * G.pierAt, G.pierW / 2 - HAIR, 0.06)), ...R.pillars.map((a) => foot(a, pr - 0.89, pr + 0.4 - HAIR, 0, 0.2 - HAIR, 0.06))];
+  const left = without(verts, ix, holes), g = new THREE.BufferGeometry(), of = (from, to) => new THREE.Float32BufferAttribute(verts.flatMap((v) => v.slice(from, to)), to - from);
+  g.setAttribute('position', of(0, 3)); g.setAttribute('normal', of(3, 6)); g.setAttribute('thick', of(6, 7)); g.setIndex(left); return g;
 }

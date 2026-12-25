@@ -64,3 +64,20 @@ test('build returns its group, its footprints and its troughs, and dispose frees
   for (const f of b.footprints) { assert.ok(['disc', 'ring', 'box', 'panel'].includes(f.kind), f.kind); assert.ok(f.y1 > f.y0); for (const k of Object.keys(f)) if (k !== 'kind') assert.ok(Number.isFinite(f[k]), `${f.kind}.${k}`); }
   assert.equal(b.footprints.filter((f) => f.kind === 'disc').length, S.columns.length); assert.ok(b.troughs.every((t) => t.r1 > t.r0 && Number.isFinite(t.y)));
   let freed = 0; const all = new Set([...meshes.map((m) => m.geometry), ...mats]); for (const x of all) x.addEventListener('dispose', () => { freed++; }); b.dispose(); assert.equal(freed, all.size); });
+
+// ---- the sand the wind has left (driftGeo): it lies against the concrete and on the floor, and through neither ----
+const sand = new Map(), sandOf = (n) => { if (!sand.has(n)) { const S = Z.hubSizes(n), g = G.driftGeo(S), P = g.attributes.position.array, T = g.attributes.thick.array, I = g.index.array, tris = [];
+  for (let i = 0; i < I.length; i += 3) tris.push([0, 1, 2].map((k) => { const j = I[i + k]; return [P[3 * j], P[3 * j + 1], P[3 * j + 2], T[j]]; })); sand.set(n, { S, g, tris, c: Math.cos(S.gate.a), s: Math.sin(S.gate.a) }); } return sand.get(n); };
+const middle = (t) => [0, 1, 2, 3].map((k) => (t[0][k] + t[1][k] + t[2][k]) / 3), SHOWS = -0.026;   // the thinnest at which a grain of it is drawn (shell.js)
+test('no sand lies inside a pier of the gate or a pillar', () => { for (const n of NS) { const { S, tris, c, s } = sandOf(n), g = S.gate, R = S.lower;
+  for (const t of tris) { const [x, , z] = middle(t), along = x * c + z * s, across = Math.abs(-x * s + z * c), r = Math.hypot(x, z);
+    assert.ok(!(across > g.pierAt - g.pierW / 2 + 0.07 && across < g.pierAt + g.pierW / 2 - 0.07 && along > g.r0 && along < g.r1 - 1.5), `${n}: in a pier at ${along}, ${across}`);
+    if (Math.abs(r - R.pillarR + 0.25) < 0.55) { const a = Math.atan2(z, x), near = R.pillars.reduce((m, p) => Math.min(m, Math.abs(Math.atan2(Math.sin(a - p), Math.cos(a - p)))), 9); assert.ok(near * r > 0.12, `${n}: in a pillar`); } } } });
+test('the sand reaches every pier\'s face: no gap between the two', () => { const { S, tris, c, s } = sandOf(14), g = S.gate;
+  for (const side of [-1, 1]) for (const face of [g.pierAt - g.pierW / 2, g.pierAt + g.pierW / 2]) { const at = []; for (const t of tris) for (const [x, , z] of t) { const along = x * c + z * s, across = side * (-x * s + z * c); if (Math.abs(across - face) < 0.006 && along > S.edge + 2.6 && along < g.r1 - 1.7) at.push(along); }
+    at.sort((a, b) => a - b); assert.ok(at.length > 8 && at.every((v, i) => !i || v - at[i - 1] < 0.7), `${side} ${face}: ${at.length} points on the face`); } });
+test('in the gate\'s opening the sand runs out before its sheet ends', () => { for (const n of NS) { const { S, tris, c, s } = sandOf(n), w = S.edge + 0.41;
+  for (const t of tris) for (const [x, , z, q] of t) if (x * c + z * s > 0 && Math.abs(-x * s + z * c) < 6.9 && Math.hypot(x, z) < w) assert.ok(q <= SHOWS, `${n}: ${q} m of it at the open end`); } });
+test('where it can be seen it lies clear of the floor under it, so no two sands share a height', () => { const { S, tris } = sandOf(14), end = S.lower.foot[1] + 0.8; let seen = 0, close = 0;
+  for (const t of tris) { const [x, y, z, q] = middle(t); if (q < 0) continue; seen++; if (y - (Math.hypot(x, z) > end ? S.sand : 0) < 0.012) close++; } assert.ok(seen > 1e4 && close < seen * 0.002, `${close} of ${seen}`); });
+test('every point of the sand is finite and stands with a unit normal', () => { const { g } = sandOf(7), p = g.attributes.position.array, m = g.attributes.normal.array; assert.ok(p.every(Number.isFinite)); for (let i = 0; i < m.length; i += 3) assert.ok(Math.abs(Math.hypot(m[i], m[i + 1], m[i + 2]) - 1) < 1e-3); });
