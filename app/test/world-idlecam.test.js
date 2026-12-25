@@ -4,7 +4,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createIdle, rollPicks, LENSES } = require('../home/world/idlecam.js');
+const { createTurn, createTables, TURN } = require('../home/world/turn.js');
+const { createIdle, rollPicks, isInput, LENSES } = require('../home/world/idlecam.js');
 const { checkShots, poseOf, measuresOf } = require('../home/world/idleplace.js');
 const T = require('../home/world/idleshots.js');
 
@@ -76,10 +77,11 @@ test('every shot of the table comes up, and what follows a shot is not one fixed
   assert.ok([...after.values()].every((s) => s.size >= 4), `fewest different shots after one: ${Math.min(...[...after.values()].map((s) => s.size))}`);
 });
 
-test('the chosen car comes back: every three car shots in a row hold one of it, and other cars come up too', () => {
+test('the chosen car comes back: every six car shots in a row hold one of it, though most are of others, and other cars come up too', () => {
   const R = roll(MADE), cars = R.seq.filter((p) => p.shot.family === 'car').map((p) => p.car);
   assert.ok(cars.length > 1000, `${cars.length} car shots`);
-  for (let k = 2; k < cars.length; k++) assert.ok(cars[k] === 2 || cars[k - 1] === 2 || cars[k - 2] === 2, `car shots ${k - 2} to ${k}: ${cars.slice(k - 2, k + 1)}`);
+  for (let k = 5; k < cars.length; k++) assert.ok(cars.slice(k - 5, k + 1).includes(2), `car shots ${k - 5} to ${k}: ${cars.slice(k - 5, k + 1)}`);
+  const own = cars.filter((c) => c === 2).length / cars.length; assert.ok(own < 0.3, `${(100 * own).toFixed(0)} % of the car shots are of the chosen car`);
   assert.equal(new Set(cars).size, CARS.length);
 });
 
@@ -276,4 +278,54 @@ test('a car\'s nose is asked for when its shot is picked, for the moment of its 
   const s = MADE.SHOTS[idle.state().index], n = asks.length;
   assert.ok(asks.some((a) => Math.abs(a - s.dur) < 0.05), `asked for ${[...new Set(asks.map((a) => +a.toFixed(2)))]} s ahead, the shot runs ${s.dur} s`);
   run(idle, s.dur - 1); assert.equal(asks.length, n);
+});
+
+// ---- every car turns ----
+test('every car turns on evenly through every cut of an idle run, into and out of its own shots, and a car shot is placed by where its nose is at the cut', () => {
+  const slots = CARS.map((c, i) => ({ angle: i * 0.9, turn: { rotation: { y: 0 } }, sg: { position: { x: 30 * Math.cos(c.bay), z: 30 * Math.sin(c.bay) }, rotation: { y: 0.3 * i } }, size: { len: 4.6, wid: 1.9, hgt: 1.2, fwd: 1 } }));
+  const tables = createTables({ slots, chosen: () => 2, turner: createTurn() }), shown = [], of = new Set(); let cuts = 0;
+  const stage = { show: (p) => { cuts++; if (p && p.car !== null) shown.push(p); } };
+  const idle = director({ table: T, stage, cars: { chosen: () => 2, others: () => [0, 1, 3, 4, 5, 6], at: tables.at } }); idle.start(5);
+  let now = 0; const was = slots.map((s) => s.angle);
+  for (let k = 0; k < 60 * 60 * 6; k++) { now += 1000 * FRAME; tables.step(FRAME, now); idle.frame(FRAME, HUB, 1);
+    slots.forEach((s, i) => { const by = s.turn.rotation.y - was[i]; if (k && Math.abs(by - TURN.BASE * FRAME) > 1e-9) assert.fail(`car ${i} turned ${by} rad in frame ${k}, not ${TURN.BASE * FRAME}`); was[i] = s.turn.rotation.y; });
+    for (const p of shown.splice(0)) { of.add(p.car); const off = p.ctx.car.nose - tables.at(p.car).nose; assert.ok(Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.02, `${p.shot.name}: placed ${off.toFixed(3)} rad off the nose of car ${p.car}`); } }
+  assert.ok(cuts > 30 && of.has(2) && of.size > 2, `${cuts} cuts, cars ${[...of]}`);
+});
+
+// ---- a picture of the screen ----
+test('Print Screen and the Windows key are no input; every other key, a move, a press and the wheel are', () => {
+  for (const key of ['PrintScreen', 'Meta']) assert.equal(isInput({ type: 'keydown', key }), false, key);
+  for (const key of ['a', 'Shift', 'Escape', 'F7', undefined]) assert.equal(isInput({ type: 'keydown', key }), true, String(key));
+  for (const type of ['pointermove', 'pointerdown', 'wheel']) assert.equal(isInput({ type }), true, type);
+});
+
+// ---- from one opening to the next ----
+const storeOf = (text = null) => { const s = { text, get: () => s.text, set: (t) => { s.text = t; } }; return s; };
+const names = (idle, shots) => { const out = []; let was = -1; for (let k = 0; k < 60 * 60 * 10 && out.length < shots; k++) { idle.frame(FRAME, HUB, 1); const st = idle.state(); if (st.state === 'run' && st.picks !== was) { was = st.picks; out.push(st.name); } } return out; };
+const opening = (kept, seed, o = {}) => director({ table: { ...T, IDLE_S: 0.1 }, cars: CARS_API, kept, seed, ...o });
+test('no shot comes twice within twenty, over five openings of the hub with six shots each', () => {
+  for (let run1 = 0; run1 < 8; run1++) { const kept = storeOf(), all = []; for (let k = 0; k < 5; k++) all.push(...names(opening(kept, 100 * run1 + k), 6));
+    assert.equal(all.length, 30); all.forEach((n, i) => assert.ok(!all.slice(Math.max(0, i - 20), i).includes(n), `"${n}" again within twenty (shot ${i + 1}, run ${run1})`)); }
+});
+test('the same while the places outside are still coming in', () => {
+  for (let run1 = 0; run1 < 8; run1++) { const kept = storeOf(), all = []; for (let k = 0; k < 5; k++) all.push(...names(opening(kept, 100 * run1 + k, { stage: { landIn: () => false } }), 6));
+    all.forEach((n, i) => assert.ok(!all.slice(Math.max(0, i - 20), i).includes(n), `"${n}" again within twenty (shot ${i + 1}, run ${run1})`)); }
+});
+test('a store that is shut, broken or full of something else changes nothing but the memory', () => {
+  const shut = { get() { throw new Error('shut'); }, set() { throw new Error('shut'); } }, warn = console.warn; console.warn = () => {};
+  try { for (const kept of [null, shut, storeOf('{"not": "a list"}'), storeOf('[1, null, "no such shot"]'), storeOf('not json')]) assert.equal(new Set(names(opening(kept, 3), 12)).size, 12); } finally { console.warn = warn; }
+});
+
+// ---- what a shot is to show ----
+test('a shot that comes in through dark stays dark, at its first frame, until all it is to show is there, and no longer than a second', () => {
+  const far = { ...T, SHOTS: T.SHOTS.filter((s) => s.out && s.dip) };
+  for (const [whole, least, most] of [[(n) => n > 20, 20 * FRAME, 24 * FRAME], [() => false, 0.95, 1.05]]) { let asked = 0; const idle = director({ table: far, cars: CARS_API, stage: { whole: () => whole(++asked) } }); idle.start(4); let black = 0, first = null;
+    for (let k = 0; k < 400; k++) { const r = idle.frame(FRAME, HUB, 1); if (r.exposure > 0) break; black += FRAME; if (!first) first = r.pos; assert.deepEqual(r.pos, first); }
+    assert.ok(black >= least && black <= most, `dark for ${black.toFixed(2)} s`); }
+});
+test('a shot out on the land draws from its own clear air on, and the hub\'s camera and the shots inside from the lens\'s', () => {
+  const idle = director({ table: T, cars: CARS_API }); idle.start(6); let far = 0, close = 0;
+  for (let k = 0; k < 60 * 200; k++) { const r = idle.frame(FRAME, HUB, 1), s = T.SHOTS[idle.state().index]; if (s.out && s.dip) { far++; assert.equal(r.near, s.air * 0.7, s.name); } else { close++; assert.equal(r.near, undefined, s.name); } }
+  assert.ok(far > 100 && close > 100); idle.input(); assert.equal(idle.frame(FRAME, HUB, 1).near, undefined);
 });

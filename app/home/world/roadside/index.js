@@ -140,15 +140,15 @@ export function* standing({ bags, halos }, mats) {
   let left = Infinity, most = Infinity; const sent = new Set(), fresh = [];
   const send = (o) => { if (most === Infinity || sent.has(o)) return true; const G = o.geometry, n = Object.values(G.attributes).reduce((s, a) => s + a.array.byteLength, G.index.array.byteLength); if (left < most && n > left) return false; left -= Math.max(n, most / MOST); sent.add(o); if (o.frustumCulled) { o.frustumCulled = false; fresh.push(o); } return true; };
   let dark = false; const lies = (q) => dark || !NIGHTLY.includes(q.mat), show = (q) => { if (q.near) q.near.visible = q.at === 'near' && lies(q); };
-  const look = (eye, budget = Infinity) => { left = most = budget; for (const o of fresh.splice(0)) o.frustumCulled = true;
+  let owed = 0; const look = (eye, budget = Infinity) => { left = most = budget; owed = 0; for (const o of fresh.splice(0)) o.frustumCulled = true;
     for (const q of squares.values()) { const d = q.box.distanceToPoint(eye), slack = (is) => (q.at === is ? 1.04 : 1), at = q.near && d < q.most * slack('near') ? 'near' : q.far && d < (GONE[q.mat] || Infinity) * slack('far') ? 'far' : 'none';
-      if (at !== q.at && (at === 'near' ? !lies(q) || send(q.near) : at === 'none' || send(q.far.of.mesh))) { if (q.far && (at === 'far' || q.at === 'far')) q.far.of.stale = true; q.at = at; show(q); } }
+      if (at === q.at) continue; if (!(at === 'near' ? !lies(q) || send(q.near) : at === 'none' || send(q.far.of.mesh))) owed++; else { if (q.far && (at === 'far' || q.at === 'far')) q.far.of.stale = true; q.at = at; show(q); } }
     // a sector's list is written, and sent, only from the first square that changed
     for (const S of sectors.values()) if (S.stale) { S.stale = false; const g = S.mesh.geometry, ix = g.index; let o = 0, from = -1; for (const q of S.squares) { const on = q.at === 'far'; if (from < 0 && on !== q.listed) from = o; q.listed = on; if (on) { if (from >= 0) ix.array.set(q.far.index, o); o += q.far.index.length; } }
       if (from >= 0 && from < o) { let to = o; for (const r of ix.updateRanges) { from = Math.min(from, r.start); to = Math.max(to, r.start + r.count); } ix.clearUpdateRanges(); ix.addUpdateRange(from, to - from); ix.needsUpdate = true; } g.setDrawRange(0, o); S.mesh.visible = o > 0; } };
   const night = (yes) => { if (glow) glow.visible = yes; if (yes !== dark) { dark = yes; for (const q of squares.values()) { if (yes && q.at === 'near' && NIGHTLY.includes(q.mat) && !send(q.near)) q.at = 'none'; show(q); } } };
   if (glow) glow.visible = false;
-  return { group, look, night, dispose: () => geos.forEach((g) => g.dispose()) };
+  return { group, look, night, whole: () => owed === 0, dispose: () => geos.forEach((g) => g.dispose()) };
 }
 
 // ---- in the hub ----
@@ -191,7 +191,7 @@ export function openRoadside({ land, roads, basic, light, landMat, pics = null, 
     const one = new THREE.Group(), kinds = new Map(), size = (o) => o.geometry.attributes.position.count; for (const o of made.group.children) if (!kinds.has(o.material) || size(o) < size(kinds.get(o.material))) kinds.set(o.material, o); for (const o of kinds.values()) { const c = new THREE.Mesh(o.geometry, o.material); c.renderOrder = o.renderOrder; one.add(c); } one.add(new THREE.Mesh(cast.mesh.geometry, cast.mesh.material));
     one.updateMatrixWorld(true); await compile(one); await breathe(); halfway(); from = performance.now(); await go(dressTar(tar, got.dress)); await rest('the last road\'s lamps'); group.add(made.group, cast.mesh); group.updateMatrixWorld(true); freeze(group);
     api.info = { meshes: made.group.children.length, ms: Math.round(performance.now() - t0), longest: Math.round(longest.ms), at: longest.at, lamps: got.halos.length }; api.heads = got.halos.map((h) => ({ ...h, power: h.power * POWER })); };
-  const api = { group, build, info: null, heads: [], onRoad: (R, dress) => lampOn(dress.y, R.x, R.z, dress.w), look: (eye) => { if (it && group.children.length) { it.look(eye, SEND); it.night(U.night.value > 0.35); shadows.look(eye); } },
+  const api = { group, build, info: null, heads: [], onRoad: (R, dress) => lampOn(dress.y, R.x, R.z, dress.w), look: (eye) => { if (it && group.children.length) { it.look(eye, SEND); it.night(U.night.value > 0.35); shadows.look(eye); } }, whole: () => !it || (it.whole() && shadows.whole()),
     dispose: () => { if (closed) return; closed = gone = true; if (it) it.dispose(); if (shadows) shadows.dispose(); if (coat && coat.dispose) coat.dispose(); group.removeFromParent(); } };
   return api;
 }

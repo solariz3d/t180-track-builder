@@ -15,6 +15,13 @@
 //   t.step(angle, dt, now)    one frame (dt in s): -> the new drawn angle
 //   t.chose(angle, now)       another car is chosen: the slow turn again, and a drag in progress carries on from that car's angle
 //   t.state() -> { dragging, target, v }
+//
+// THE CARS ON THEIR TABLES. All of them turn at the slow turn's rate, each from its own angle, whatever the camera does, an idle shot too: nothing holds one and nothing sets one.
+// The drag and the fling are the chosen car's alone. Under reduced motion all stand (the chosen one still follows the hand).
+//   const tables = createTables({ slots, chosen, turner, reduced, all })   slots: [{ angle, turn: { rotation }, sg: { position, rotation }, size: { len, wid, hgt, fwd } }]; chosen() -> a slot; all: false for a world that
+//                                turns its other cars itself
+//   tables.step(dt, now, stop)   one frame: every car's angle, drawn; stop: they stand (he walks among them)
+//   tables.at(i, ahead)          -> { bay, nose, len, wid, hgt }: a car's bay, the way its nose points `ahead` s from now, and its size: for a camera that stands by it
 (function () {
 'use strict';
 
@@ -52,7 +59,21 @@ function createTurn({ reduced = () => false, baseAt = null } = {}) {
   };
 }
 
-const api = { createTurn, TURN, FLING_MS, STILL_MS };
+const NO_SIZE = { len: 4.6, wid: 1.9, hgt: 1.3, fwd: 1 };
+function createTables({ slots, chosen, turner, reduced = () => false, all = true }) {
+  let was = chosen();
+  return {
+    step(dt, now, stop = false) { const i = chosen(), sl = slots[i];
+      if (i !== was) { was = i; turner.chose(sl.angle, now); }
+      if (!stop) { sl.angle = turner.step(sl.angle, dt, now); if (all && !reduced()) slots.forEach((o, k) => { if (k !== i) { o.angle += TURN.BASE * dt; o.turn.rotation.y = o.angle; } }); }
+      sl.turn.rotation.y = sl.angle; },
+    // a turn about y by t takes a bearing a to a - t
+    at(i, ahead = 0) { const sl = slots[i], p = sl.sg.position, z = sl.size || NO_SIZE, on = (all || i === chosen()) && !reduced() ? TURN.BASE * ahead : 0;
+      return { bay: Math.atan2(p.z, p.x), nose: z.fwd * Math.PI / 2 - (sl.sg.rotation.y + sl.angle + on), len: z.len, wid: z.wid, hgt: z.hgt }; },
+  };
+}
+
+const api = { createTurn, createTables, TURN, FLING_MS, STILL_MS };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof window !== 'undefined') window.T180WorldTurn = api;
 })();

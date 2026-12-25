@@ -4,7 +4,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createTurn, TURN } = require('../home/world/turn.js');
+const { createTurn, createTables, TURN } = require('../home/world/turn.js');
 
 const FRAME = 1 / 144;   // s: his display's frame
 // run frames of FRAME from (angle, now ms); -> { angle, now, angles }
@@ -100,3 +100,22 @@ test('baseAt must be a function, and a non-finite rate from it is refused', () =
   assert.throws(() => createTurn({ baseAt: 3 }), /baseAt must be a function/);
   const t = createTurn({ baseAt: () => NaN }); assert.throws(() => t.step(0, 1 / 60, 16), /baseAt gave NaN/);
 });
+
+const cars = (n) => Array.from({ length: n }, (_, i) => ({ angle: i, turn: { rotation: { y: i } }, sg: { position: { x: 1, z: 0 }, rotation: { y: 0 } } }));
+const play = (t, secs, stop) => { for (let i = 0; i < secs * 60; i++) t.step(1 / 60, i * 1000 / 60, stop); };
+test('all the cars turn at the slow rate, each on from its own angle', () => {
+  const slots = cars(4); play(createTables({ slots, chosen: () => 1, turner: createTurn() }), 5);
+  slots.forEach((s, i) => assert.ok(Math.abs(s.turn.rotation.y - i - 5 * TURN.BASE) < 1e-6, `car ${i} at ${s.turn.rotation.y}`));
+});
+test('the hand turns the chosen car alone', () => {
+  const slots = cars(3), turner = createTurn(), t = createTables({ slots, chosen: () => 1, turner }); turner.down(1, 0); turner.move(500, 0); play(t, 2);
+  assert.ok(Math.abs(slots[1].angle - (1 + 500 * TURN.RAD_PER_PX)) < 1e-3); for (const i of [0, 2]) assert.ok(Math.abs(slots[i].angle - i - 2 * TURN.BASE) < 1e-6);
+});
+test('they all stand while he walks, and under reduced motion', () => {
+  for (const [o, stop] of [[{}, true], [{ reduced: () => true }, false]]) { const slots = cars(3); play(createTables({ slots, chosen: () => 1, turner: createTurn({ reduced: o.reduced }), ...o }), 2, stop); assert.deepEqual(slots.map((s) => s.angle), [0, 1, 2]); }
+});
+test('another car chosen: neither the old one nor the new one jumps', () => {
+  const slots = cars(3); let on = 0; const t = createTables({ slots, chosen: () => on, turner: createTurn() }); play(t, 1); on = 2; const was = slots.map((s) => s.angle); t.step(1 / 60, 1001);
+  slots.forEach((s, i) => assert.ok(Math.abs(s.angle - was[i] - TURN.BASE / 60) < 1e-9));
+});
+test('a world that turns its other cars itself is left to it', () => { const slots = cars(3); play(createTables({ slots, chosen: () => 1, turner: createTurn(), all: false }), 1); assert.deepEqual([slots[0].angle, slots[2].angle], [0, 2]); });

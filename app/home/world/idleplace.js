@@ -90,7 +90,8 @@ function checkShots(shots) {
     if (s.family !== undefined && !FAMILIES.has(s.family)) bad.push(`${at}: family "${s.family}" is not ${[...FAMILIES].join(', ')}`);
     if (s.needs !== undefined && !(Array.isArray(s.needs) && s.needs.every((x) => typeof x === 'string' && x))) bad.push(`${at}: needs is not a list of the areas' names`);
     if (s.least !== undefined && !(Number.isInteger(s.least) && s.least > 0)) bad.push(`${at}: least ${s.least} is not a number of cars`);
-    for (const k of ['ev', 'evNight', 'spin']) if (s[k] !== undefined && !Number.isFinite(s[k])) bad.push(`${at}: ${k} ${s[k]} is not a number`);
+    if (s.air !== undefined && !(s.air >= 1)) bad.push(`${at}: air ${s.air} is not 1 m or more`);
+    for (const k of ['ev', 'evNight']) if (s[k] !== undefined && !Number.isFinite(s[k])) bad.push(`${at}: ${k} ${s[k]} is not a number`);
     for (const k of ['cam', 'look']) {
       if (!Array.isArray(s[k]) || s[k].length !== 2) { bad.push(`${at}: ${k} is not [from, to]`); continue; }
       s[k].forEach((p, e) => {

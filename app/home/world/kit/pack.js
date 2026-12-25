@@ -19,6 +19,7 @@ import { matrixOf, squares } from './list.js';
 import { listLeafed } from './green.js';
 import { Lod } from './place.js';
 import { bound, rowsOf } from './reads.js';
+import { chosenFrom } from '../choosing.js';
 
 const V = new THREE.Vector3(), N3 = new THREE.Matrix3();
 export const matrix4Of = (row) => new THREE.Matrix4().fromArray(matrixOf(row));
@@ -29,7 +30,7 @@ const tones = (rows, w = wide(rows)) => new THREE.InstancedBufferAttribute(new F
 export const toneOf = (type = 'float') => TSL.attribute('aTone', type);
 // AWAY: the joined piece comes in this much before the near one goes, so that rounding never leaves neither
 const AWAY = 0.05;
-export const handedOver = () => TSL.Fn(() => { const h = TSL.attribute('aHome', 'vec4'), d = TSL.length(TSL.modelWorldMatrix.mul(TSL.vec4(h.xyz, 1)).xyz.sub(TSL.cameraPosition)); return TSL.select(d.lessThan(h.w), h.xyz, TSL.positionLocal); })();
+export const handedOver = () => TSL.Fn(() => { const h = TSL.attribute('aHome', 'vec4'), d = TSL.length(TSL.modelWorldMatrix.mul(TSL.vec4(h.xyz, 1)).xyz.sub(chosenFrom())); return TSL.select(d.lessThan(h.w), h.xyz, TSL.positionLocal); })();
 
 export function standRows(rows, shape, material, { name = 'list', full } = {}) {
   const c = middleOf(rows), im = listLeafed(shape, material, rows.map((r) => { const m = matrix4Of(r); m.elements[12] -= c.x; m.elements[13] -= c.y; m.elements[14] -= c.z; return m; }), tones(rows), { name, full }); im.position.copy(c); return im;
