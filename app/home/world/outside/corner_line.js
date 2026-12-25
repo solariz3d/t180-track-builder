@@ -20,12 +20,12 @@ const VIA = [   // from the pass on
   [-3458.8, 2334.8], [-3463.2, 2374.6], [-3463.8, 2384.6], [-3458, 2410], [-3460.1, 2420.7], [-3466.2, 2429.8], [-3475.3, 2435.9], [-3486, 2438],
   [-3496.7, 2435.9], [-3505.8, 2429.8, 430.2], [-3511.9, 2420.7],
 ];
-const STOP = [[-3370, 2270], [-3600, 2025]];   // room to stop: on the middle bench over the east climb, and over the panels
+const WIDER = [[-3370, 2270, 1], [-3600, 2025, 2]];   // a car's width more on the middle bench over the east climb, and a place to stop over the panels (one on a road: eastedge_line.js)
 
 export function roads({ curve, even, runs, highLine, MEETS, EASTRIM, ROADS }) {
   const [tx, tz, ty] = MEETS.spurTop, foot = EASTRIM.p.at(-1), top = EASTRIM.y.at(-1), rim = ROADS.find((r) => r.name === 'the north rim');
   const via = [[foot[0], foot[1], top], [-3202.2, 2560], [-3205.5, 2590, top + 0.2], [-3228, 2630], [-3290, 2622], [-3390, 2616, 200], [-3480, 2608], [-3540, 2616], [-3595, 2636], [-3650, 2655, ty - 1.4], [tx, tz, ty], [-3765, 2673, ty + 4], ...VIA, MEETS.corner];
-  return [{ name: 'up to the corner', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, ...highLine({ via, wide: STOP.map((at) => VIA.reduce((b, v, i) => (Math.hypot(v[0] - at[0], v[1] - at[1]) < Math.hypot(VIA[b][0] - at[0], VIA[b][1] - at[1]) ? i : b), 0) + 12).flatMap((k) => [[k - 1, 0], [k, 3], [k + 1, 0]]), easy: 1, joins: rim ? [{ road: rim, end: 1, bed: 30 }] : [] }, { curve, even, runs }),
+  return [{ name: 'up to the corner', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, ...highLine({ via, wide: WIDER.flatMap((q) => { const k = 12 + VIA.reduce((b, v, i) => (Math.hypot(v[0] - q[0], v[1] - q[1]) < Math.hypot(VIA[b][0] - q[0], VIA[b][1] - q[1]) ? i : b), 0); return q[2] > 1 ? [[k - 2, 0], [k - 1, q[2]], [k + 1, q[2]], [k + 2, 0]] : [[k - 1, 0], [k, q[2]], [k + 1, 0]]; }), easy: 1, joins: rim ? [{ road: rim, end: 1, bed: 30 }] : [] }, { curve, even, runs }),
     rock: { over: [2.7, 30, 9], face: [3.2, 2.4, 1.5, 1.9],   // as the east rim's
       // gone: the ridge round the pass, and what stood on the bench
       takes: [{ y: 238, wall: 1.5, poly: [[-3790, 2692], [-3840, 2694], [-3915, 2652], [-3985, 2672], [-4000, 2745], [-3860, 2755], [-3800, 2800], [-3775, 2780]] },

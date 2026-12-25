@@ -54,12 +54,13 @@ const VIA = [
 ];
 export const START = VIA.slice(1, 5);
 const GRID = [[0, 5], [680, 2.5], [1290, 5], [1539, 2.5], [2008, 5], [2138, 2.5], [2377, 5], [2697, 2.5], [2867, 5], [2997, 2.5], [3237, 5], [3317, 2.5], [4027, 5], [4656, 2.5], [5256, 5], [5426, 2.5], [5616, 5], [6016, 2.5], [6426, 5], [6876, 2.5], [11001, 5]];
-// where there is room to stop beside the drop: over the panels, over the round butte's canyon, at the outer edge, at the end of the terrace, and before the last top
-const STOPS = [[-3547, 2206], [-4500, 1380], [-5745, -520], [-4440, -1840], [-4480, -2470]];
+// where the bed is wider, for the view: on the tip over the panels, at the outer edge, at the end of the terrace and before the last top a car's width more; on the neck, over the canyon below the
+// round butte, a place to stop, 60 m of it. A road has one of those (roadside/rough.js: where this is over 1), or all that lies between two of them is taken for one, and has no rail
+const STOPS = [[-3547, 2206, 1], [-4500, 1390, 2], [-5745, -520, 1], [-4440, -1840, 1], [-4480, -2470, 1]];
 
 export function roads({ curve, even, runs, highLine, part, MEETS, ROADS }) {
   const rim = ROADS.find((r) => r.name === 'the north rim'), at = (q) => VIA.reduce((b, v, i) => (Math.hypot(v[0] - q[0], v[1] - q[1]) < Math.hypot(VIA[b][0] - q[0], VIA[b][1] - q[1]) ? i : b), 0);
-  const lead = rim ? [30, 24, 18, 12, 6].map((k) => [...rim.p.at(-1 - k), rim.y.at(-1 - k)]) : [], wide = STOPS.map(at).sort((a, b) => a - b).flatMap((k) => [k - 1, k, k + 1].map((i) => [i + lead.length, i === k ? 3 : 0]));
+  const lead = rim ? [30, 24, 18, 12, 6].map((k) => [...rim.p.at(-1 - k), rim.y.at(-1 - k)]) : [], wide = [...STOPS.map((q) => [at(q), q[2]]).sort((a, b) => a[0] - b[0]).flatMap(([k, v]) => (v > 1 ? [[k - 2, 0], [k - 1, v], [k + 1, v], [k + 2, 0]] : [[k - 1, 0], [k, v], [k + 1, 0]])), [VIA.length - 4, 0], [VIA.length - 2, 1], [VIA.length, 1]].map(([k, v]) => [k + lead.length, v]);   // the last: level ground round the crossing
   const line = part(highLine({ via: [...lead, MEETS.corner, ...VIA.slice(1, -1), MEETS.riverTop, MEETS.downTop], wide, easy: 1 }, { curve, even, runs }), MEETS.corner, MEETS.downTop, runs);
   return [{ name: 'the east rim', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, ...line, grid: line.s.map((s) => { let g = GRID[0][1]; for (const [from, m] of GRID) if (from <= s) g = m; return g; }),
     // a cut beside this road is low and leans back, and its ledge is broken: one drives close under it
