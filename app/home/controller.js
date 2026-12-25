@@ -34,8 +34,6 @@
 // (pairActives, the one place the pairing is made), so state.cars has one entry per car, each carrying its active version as `active` (or null), and
 // the ring and Change car show each car once. state.choice.car is the version itself (`<id>` or `<id>_active`): it is what launches and what is
 // saved with the last car. state.shown maps each car's id to the version picked for it last this session (not saved; the chosen one's is).
-// THE PROTOS, the cars from before the T-180s, come in the same scan, each marked proto: true (home.rs read_car). They are parted from the T-180s in scan(), the one place: state.cars
-// never holds one, so the ring, Change car, the race and every count are the T-180s'. state.protos has them, in the same form ([] where none is installed). Nothing shows them yet.
 //   home.setMode(m) / setTime('HH:MM') / setAi(n) / setLaps(n) / setMinutes(n) / setAiLevel(n) / setWeather(id) / setFx(bool)
 //   home.setWorld(id)          the hub's world (L354, Settings ▸ The hub ▸ World): only a world that is built is taken, saved beside fx; any other id changes nothing
 //   home.worlds()              WORLDS in his order, each { id, name, built }: built when the world module has it (createHomeController's `built`)
@@ -198,7 +196,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   const firstRun = (() => { try { return !!store && store.getItem(STORE_KEY) == null; } catch (e) { return false; } })();
   let state = {
     scan: { status: 'idle', acRoot: null, error: null, cmFound: true },
-    cars: [], protos: [], tracks: [],
+    cars: [], tracks: [],
     shown: {},   // L361: car id -> the version picked for it last this session
     media: { status: 'idle', replays: null, screenshots: null, error: null },
     choice: { car: null, skin: null, track: null, layout: null },
@@ -258,12 +256,12 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
     let r;
     try { r = await invoke('home_scan'); } catch (e) { return set({ scan: { status: 'error', acRoot: null, error: errorOf(e), cmFound: true } }, false); }
     const acRoot = r && str(r.ac_root);
-    if (!acRoot) return set({ scan: { status: 'done', acRoot: null, error: null, cmFound: r.cm_found !== false }, cars: [], protos: [], tracks: [], choice: { car: null, skin: null, track: null, layout: null } }, false);
-    const carsOf = (proto) => pairActives((Array.isArray(r.cars) ? r.cars : []).filter((c) => !!(c && c.proto === true) === proto).map(normCar).filter(Boolean).filter((c, i, a) => a.findIndex((x) => x.id === c.id) === i).sort(byName)), cars = carsOf(false), protos = carsOf(true);
+    if (!acRoot) return set({ scan: { status: 'done', acRoot: null, error: null, cmFound: r.cm_found !== false }, cars: [], tracks: [], choice: { car: null, skin: null, track: null, layout: null } }, false);
+    const cars = pairActives((Array.isArray(r.cars) ? r.cars : []).map(normCar).filter(Boolean).filter((c, i, a) => a.findIndex((x) => x.id === c.id) === i).sort(byName));
     const tracks = (Array.isArray(r.tracks) ? r.tracks : []).map(normTrack).filter(Boolean).filter((t, i, a) => a.findIndex((x) => x.id === t.id) === i).sort(byName);
     trackDefaulted = !tracks.some((t) => t.id === want.track);
     const choice = choose(cars, tracks, want), e = choice.car ? entryOf(choice.car, cars) : null;
-    set({ scan: { status: 'done', acRoot, error: null, cmFound: r.cm_found !== false }, cars, protos, tracks, shown: e ? { [e.id]: choice.car } : {}, choice });
+    set({ scan: { status: 'done', acRoot, error: null, cmFound: r.cm_found !== false }, cars, tracks, shown: e ? { [e.id]: choice.car } : {}, choice });
     set({ race: { ...state.race, ai: Math.min(state.race.ai, aiMax()) } });
     await media();
     return state;

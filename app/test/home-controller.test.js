@@ -531,20 +531,3 @@ test('the arrows go car to car, never through an active version, each car in the
   assert.equal(h.findCar('t180_c_active').name, 'Car C Active');
   assert.equal(h.findCar('t180_nope'), null);
 });
-
-// ---- the protos: found by the scan, and kept apart ----
-const PROTOS = [{ id: 'aa_proto_two', name: 'A two', proto: true, skins: ['s'] }, { id: 'aa_proto_one', name: 'A one', proto: true, skins: ['s'] }, { id: 'aa_proto_one_active', name: 'A one active', proto: true }];
-test('a proto is never among the cars: not in the list, not chosen, not stepped to, not counted for a race', async () => {
-  const plain = createHomeController({ invoke: mock().invoke }), h = createHomeController({ invoke: mock({ home_scan: { ...SCAN, cars: [...PROTOS, ...SCAN.cars] } }).invoke, store: memStore({ [STORE_KEY]: JSON.stringify({ car: 'aa_proto_one' }) }) });
-  await plain.scan(); await h.scan(); assert.deepEqual(h.state.cars, plain.state.cars); assert.equal(h.state.choice.car, 't180_a', 'nor from what was saved');
-  for (let i = 0; i < 3; i++) { h.stepCar('right'); assert.match(h.state.choice.car, /^t180_/); }
-  assert.equal(h.findCar('aa_proto_one'), null); h.selectCar('aa_proto_one'); assert.match(h.state.choice.car, /^t180_/);
-});
-test('the protos stand in a list of their own, sorted by name, an active version folded into its car', async () => {
-  const h = createHomeController({ invoke: mock({ home_scan: { ...SCAN, cars: [...PROTOS, ...SCAN.cars] } }).invoke }); assert.deepEqual(h.state.protos, []); await h.scan();
-  assert.deepEqual(h.state.protos.map((c) => [c.id, c.active && c.active.id]), [['aa_proto_one', 'aa_proto_one_active'], ['aa_proto_two', null]]);
-});
-test('no proto installed, or no Assetto Corsa, is an empty list and no error', async () => {
-  for (const home_scan of [SCAN, { ac_root: null, cars: PROTOS, tracks: [] }, { ac_root: 'C:\\AC', tracks: [] }]) { const h = createHomeController({ invoke: mock({ home_scan }).invoke }); await h.scan(); assert.deepEqual([h.state.protos, h.state.scan.status, h.state.scan.error], [[], 'done', null]); }
-});
-test('protos and no T-180 is still no car to race', async () => { const h = createHomeController({ invoke: mock({ home_scan: { ...SCAN, cars: PROTOS } }).invoke }); await h.scan(); assert.deepEqual([h.state.cars, h.state.choice.car, h.blocked()], [[], null, 'no_cars']); assert.equal(h.state.protos.length, 2); });
