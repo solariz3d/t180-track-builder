@@ -66,7 +66,8 @@ import { openCame, visitor, here } from './areas/well/came.js';   // who came th
 import { holdEye, freeEye, eyeFor } from './choosing.js';   // the eye the near and far versions are chosen by
 import './noclip.js';      // F7, the free camera (a dev tool): its keys and flight, over the builder's own free camera (app/camera/cameras.js)
 import { createFarCars } from './farcars.js';   // each car's light copy, worn from far off
-import { MIRROR } from './themes/og.js';
+import { MIRROR, topsTall } from './themes/og.js';
+import { H as TOP_Y, R as TOP_R } from './ringlayout.js';
 import { createShow } from './show/index.js';   // a running car's lamps, bangs and turbine
 import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
 
@@ -607,7 +608,7 @@ class T180World extends HTMLElement {
     const compileInPass = (obj) => inPass(() => renderer.compileAsync(obj, camera, scene));   // one object, compiled for the scene pass's target and attachments (as scenePass.compileAsync does for the scene)
 
     // a world that dresses the cars its own way (theme.wear) keeps them whole
-    const farCars = theme.wear ? null : createFarCars({ renderer, slots, camera, meshReach, lit: () => theme.lit(), compile: compileInPass, mirror: theme.mirror, layer: MIRROR.LAYER });
+    const farCars = theme.wear ? null : createFarCars({ renderer, slots, camera, meshReach, lit: () => theme.lit(), compile: compileInPass, mirror: theme.mirror, layer: MIRROR.LAYER, tall: (eye, x, z, px) => topsTall(eye, [[x, z]], TOP_Y, TOP_R, px) });
     if (farCars) this._cleanup.push(() => farCars.dispose());
     W.farCars = farCars;   // for the measuring surface
 
