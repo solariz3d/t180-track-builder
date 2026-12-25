@@ -27,10 +27,19 @@ const OVER = 1, MEET = 0.6, INNER = 2.05, PAD = 0.5, TURN = 7 * Math.PI / 180;  
 
 // the nearest place on a line of { s, x, z }: metres along, metres across (+ to the side (-tz, tx)), metres off, the way it runs. Only the pieces near `by` are asked
 function footOn(line, by, reach) {
-  const near = []; for (let i = 0; i + 1 < line.length; i++) { const a = line[i], b = line[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z); if (l > 1e-9 && Math.hypot(a.x - by[0], a.z - by[1]) < reach + l) near.push([a, l, (b.x - a.x) / l, (b.z - a.z) / l]); }
+  const near = [], look = (from, to) => { for (let i = from; i < to; i++) { const a = line[i], b = line[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z); if (l > 1e-9 && Math.hypot(a.x - by[0], a.z - by[1]) < reach + l) near.push([a, l, (b.x - a.x) / l, (b.z - a.z) / l]); } };
+  const boxes = BOXES.get(line); if (!boxes) look(0, line.length - 1); else for (const q of boxes) if (Math.abs(by[0] - q.x) < q.w + reach && Math.abs(by[1] - q.z) < q.d + reach) look(q.from, q.to);
   return (x, z) => { let best = null; for (const [a, l, tx, tz] of near) { const d = Math.min(l, Math.max(0, (x - a.x) * tx + (z - a.z) * tz)), off = Math.hypot(x - a.x - tx * d, z - a.z - tz * d); if (!best || off < best.off) best = { off, s: a.s + d, v: (z - a.z) * tx - (x - a.x) * tz, tx, tz }; } return best; };
 }
-const lineOf = (road) => { let s = 0; return road.p.map(([x, z], i) => { if (i) s += Math.hypot(x - road.p[i - 1][0], z - road.p[i - 1][1]); return { s, x, z }; }); };
+// A road's line, made once and kept with boxes round every PIECES of its pieces: each mouth asks every road whether its end lies there, and gone through point by point that held the hub's first frames
+// up for over a tenth of a second. A box: its middle, half its width and depth with the longest piece in it added, and the pieces it holds
+const LINES = new WeakMap(), BOXES = new WeakMap(), PIECES = 32;
+function lineOf(road) {
+  if (LINES.has(road.p)) return LINES.get(road.p); let s = 0; const line = road.p.map(([x, z], i) => { if (i) s += Math.hypot(x - road.p[i - 1][0], z - road.p[i - 1][1]); return { s, x, z }; }), boxes = [];
+  for (let from = 0; from + 1 < line.length; from += PIECES) { const to = Math.min(from + PIECES, line.length - 1); let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, long = 0; for (let i = from; i < to; i++) { const q = line[i]; x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); long = Math.max(long, line[i + 1].s - q.s); }
+    boxes.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: (x1 - x0) / 2 + long + 0.01, d: (z1 - z0) / 2 + long + 0.01, from, to }); }
+  LINES.set(road.p, line); BOXES.set(line, boxes); return line;
+}
 export function meetsAt(road, end, roads) {
   if (road.closed) return null; const e = road.p[end ? road.p.length - 1 : 0], q = road.p[end ? road.p.length - 2 : 1], l = Math.hypot(e[0] - q[0], e[1] - q[1]); let best = null;
   for (const r of roads) { if (r.name === road.name) continue; const f = footOn(lineOf(r), e, r.w)(...e); if (f && f.off < r.w / 2 && Math.abs((e[0] - q[0]) * f.tz - (e[1] - q[1]) * f.tx) > 0.35 * l && (!best || f.off < best.off)) best = { off: f.off, road: r }; } return best && best.road;
