@@ -238,6 +238,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The fountain's water runs clear.** It was white all over, with a heap of foam at the foot of the loop. It is white now only where it breaks, the marble shows through the sheet, and its jets fall in fine streaks by day as by night. `app/home/world/roadside/ring/`.
 - **The saloon on Main Street is drawn close to a real front of its time.** It was a flat front with one colour behind the glass. Its windows are set deep, with a lit bar behind old panes; brick, stone, kerb and pavement are worn. The palms on Main Street are gone. `app/home/world/areas/town_streets/saloon.js`, `worn.js`.
 - **Two cars without cylinders no longer sound as if they had them.** The one with two jets winds up, roars late and runs down long; the one driven through shafts hums and whines like a motor and follows the foot at once. Their dials follow. `app/home/world/sound/made.js`.
 - **The green beside the long pools grows in drifts.** A clipped hedge of one shape stood there every 0.86 m in a dead straight line, and round the fountain's circle too. Grasses, low shrubs and rosettes now stand in uneven
