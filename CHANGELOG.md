@@ -230,6 +230,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The green beside the long pools grows in drifts.** A clipped hedge of one shape stood there every 0.86 m in a dead straight line, and round the fountain's circle too. Grasses, low shrubs and rosettes now stand in uneven
+  patches with bare ground between, low in front and tall behind, some hanging out over the kerb; the water mirrors them with the same gaps. Fewer triangles than before, and no more draws. `app/home/world/roadside/ring/beds.js`.
 - **Every car in the hub turns.** Only the chosen car did, and the idle cameras' cuts showed the others standing. All of them turn slowly now, through every shot and every cut; under reduced motion they stand. `app/home/world/turn.js`.
 - **Idle shots hold still what they show.** Things far off changed version or flickered during a shot, and the same shots came back soon. The near and far versions are chosen for the whole shot, what it sees close to is ready before the cut, shots out on
   the land no longer let two far surfaces fight, and the shots shown are remembered from one opening to the next. Print Screen and the Windows key do not end an idle run. `app/home/world/choosing.js`, `idlecam.js`, `idleshots.js`.
