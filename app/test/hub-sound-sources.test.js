@@ -4,7 +4,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { revs, curveAt, layerAt } = require('../home/world/sound/engine.js');
-const { reachOf, side, blocked, earsOf } = require('../home/world/sound/sources.js');
+const { reachOf, side, blocked, earsOf, hallShare } = require('../home/world/sound/sources.js');
+const { makeEcho } = require('../home/world/sound/echo.js'), { placeAt } = require('../home/world/sound/places.js');
 const { hubSizes } = require('../home/world/hub/sizes.js');
 
 const RANGE = { idle: 1500, top: 9000 }, seeded = (s = 7) => () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -39,3 +40,10 @@ test('a thing with a front is louder before it than behind it', () => { assert.e
 for (const n of [1, 14, 30]) test(`the slab hides the room from the roof, but not through its opening, with ${n} cars`, () => {
   const S = hubSizes(n), car = [S.rr, 1, 0], roof = S.deckY + 1.7; assert.equal(blocked(car, [S.rr, roof, 0], S), 1); assert.equal(blocked([0, 1, 0], [0, roof, 0], S), 0); assert.equal(blocked(car, [0, 1.7, 0], S), 0); assert.equal(blocked(car, [S.lower.r1 + 60, 1.7, 0], S), 0);
   let was = null, most = 0; const P = S.spiral; for (let s = 0; s <= P.turn; s += 0.1) { const a = P.a0 + s / P.rc, b = blocked(car, [P.rc * Math.cos(a), P.y(s) + 1.7, P.rc * Math.sin(a)], S); if (was !== null) most = Math.max(most, Math.abs(b - was)); was = b; } assert.ok(most < 0.1, `a step of ${most} on the way up`); });
+test('the hall answers a car as loud as its own table says, counted from the sound 1 m off', () => {
+  const S = hubSizes(14), me = [S.rr - 8, 1.7, 0], place = placeAt(me, S), reach = 5, front = [1, 0, 0], fs = 48000, n = fs * 6, E = makeEcho(fs), x = new Float32Array(n), l = new Float32Array(n), r = new Float32Array(n);
+  // steady tones round 1000 Hz, for one alone may stand between two of the hall's own; what is sent is what makeSoundscape sends
+  const tones = Array.from({ length: 24 }, (_, k) => 890 * 2 ** (k / 69)); for (let i = 0; i < n; i++) for (const [k, hz] of tones.entries()) x[i] += 0.02 * Math.sin(2 * Math.PI * hz * i / fs + k * k);
+  const rms = (...c) => Math.sqrt(c.reduce((s, a) => { for (let i = fs * 3; i < n; i++) s += a[i] * a[i]; return s; }, 0) / (n - fs * 3)), sent = x.map((v) => v * hallShare(reach, front)); E.set(place); E.run(sent, l, r);
+  let power = 0, ways = 0; for (let k = 0; k < 2000; k++) { const y = 1 - 2 * (k + 0.5) / 2000, a = k * 2.399963, q = Math.sqrt(1 - y * y), f = 0.4 + 0.6 * side([0, 0, 0], front, [q * Math.cos(a), y, q * Math.sin(a)]); power += f * f; ways++; }   // the car as heard from every side
+  const at1m = rms(x) * (1 / reachOf(1, reach)) * reach * Math.sqrt(power / ways), dB = 20 * Math.log10(rms(l, r) / at1m / place.level); assert.ok(Math.abs(dB) < 2, `${dB.toFixed(1)} dB off its table`); });

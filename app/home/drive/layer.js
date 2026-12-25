@@ -59,6 +59,7 @@ const MARKUP = `
     <div class="dm-row"><label class="picker"><span>Skin</span><select data-k="skin" aria-label="skin"></select></label>
       <details class="more chooser" data-k="car-choose"><summary title="pick another T-180 car">Change car</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="cars" data-k="car-rows"></div></div></details></div>
     <span class="dm-meta" data-k="car-meta"></span>
+    <div class="dm-engine" data-k="engine" role="group" aria-label="the engine" hidden></div>
   </div>
   <div class="dm-obj">
     <div class="lab">Track</div><span class="disp dm-name" data-k="track-name">No track</span>
@@ -166,7 +167,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   const root = el('div', 'dm'); root.dataset.layer = 'mode'; root.innerHTML = MARKUP;
   if (!world) host.append(slot);
   // on foot round the hub: the world says when it can be walked and when he walks (world.js 'world-walk'); the mode is out of the way meanwhile
-  let walker = null; const onWalk = (e) => { walker = e.detail.can ? e.target : null; $('walk').hidden = !walker; root.classList.toggle('dm-away', !!(e.detail.on || e.detail.view)); root.classList.toggle('dm-view', !!e.detail.view); const c = e.detail.on && e.detail.car; $('take').textContent = [c && (c === 'other' ? 'E · choose this car' : 'E · back to the menu'), c && e.detail.engine, e.detail.on && e.detail.music].filter(Boolean).join('\n'); };
+  let walker = null; const onWalk = (e) => { walker = e.detail.can ? e.target : null; $('walk').hidden = !walker; if (walker && walker.enginePanel) walker.enginePanel($('engine')); root.classList.toggle('dm-away', !!(e.detail.on || e.detail.view)); root.classList.toggle('dm-view', !!e.detail.view); const c = e.detail.on && e.detail.car; $('take').textContent = [c && (c === 'other' ? 'E · choose this car' : 'E · back to the menu'), c && e.detail.engine, e.detail.on && e.detail.music].filter(Boolean).join('\n'); };
   slot.addEventListener('world-walk', onWalk);
   host.append(root);
   const $ = (k) => root.querySelector(`[data-k="${k}"]`);
@@ -403,7 +404,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   }
   async function drive() {
     if (driving || home.blocked()) return;
-    driving = true; paintDrive();
+    driving = true; paintDrive(); if (walker && walker.engineOff) walker.engineOff();
     try {
       if (!fxOn() || typeof fx.lights !== 'function') { await session.drive(); return; }
       const handed = session.drive();

@@ -7,7 +7,7 @@
 //     unpack   what makes sound of a packed sample: vorbis.js, but for one who only wants to know what is read
 //     says     { coords, words }: the car's own plain files as text, or null for one that did not come (start.js saysOf)
 //     layers   the engine's (recipe.js Layer); spool: the turbine's and the pump's, over the turbine's own revs, empty where the car has none
-//     range    { idle, top }; pops: { catch, cough, light }: its own short sounds for as it catches, coughs, and a turbine lights; ticks: metal cooling
+//     range    { idle, top }: the idle its samples were made at, and the revs the car itself is held to, or where its sound ends if it does not say; pops: { catch, cough, light }: its own short sounds for as it catches, coughs, and a turbine lights; ticks: metal cooling
 //     pcm      one channel each: the hub hears a thing from one place, so its two sides are mixed here
 //   rangeOf(parts); firesOf([{ x, freq, root }]); joined(x, n, over)
 import { readBank, findSamples } from './bank.js';
@@ -25,6 +25,9 @@ export function rangeOf({ idle, revs }) {
   const ends = revs.flatMap((l) => l.curves.filter((c) => c.over === 'rpms' && c.points.length > 1 && c.points.at(-1)[1] > c.points[0][1]).map((c) => c.points.at(-1)[0]));
   return { idle: low, top: Math.max(low * 3, Math.min(16000, ...(ends.length ? [Math.max(...ends)] : []))) };
 }
+
+// the car's own limit, where it gives one that its idle leaves room under
+export const heldTo = (range, limit) => (limit > range.idle * 1.5 ? { ...range, top: limit } : range);
 
 // how many times a turn it fires, or null where its idle recordings do not say: the one whole order of their own turning, 3 to 9, that stands well over every other but its own half and
 // double. A four-stroke engine fires half its cylinders a turn, so 5 is a V10. Held to engines known by name, it speaks for the evenly firing ones and is silent for the rest, never wrong
@@ -80,8 +83,8 @@ export async function readVoice(read, unpack = decoded, says = {}) {
   const sound = async (i, most) => mono(bank.codec === 'VORBIS' ? await unpack(bank.packed(i, most)) : bank.pcm(i, most)), pcm = [];
   for (const i of loops) { const { freq } = bank.samples[i]; pcm.push({ index: i, freq, data: joined(await sound(i, framesOf(i)), Math.round(LONG * freq), Math.round(OVER * freq)) }); }
   for (const i of shots) if (!loops.includes(i)) pcm.push({ index: i, freq: bank.samples[i].freq, data: await sound(i) });
-  const range = rangeOf(parts), slow = parts.idle.filter((l) => l.root).sort((a, b) => a.root - b.root)[0], own = slow && pcm.find((p) => p.index === slow.sample), fires = firesOf([...new Set(parts.idle.filter((l) => l.root === range.idle).map((l) => l.sample))].map((i) => { const p = pcm.find((q) => q.index === i); return { x: p.data, freq: p.freq, root: range.idle }; }));
-  const said = saysOf(says), plan = planOf({ idle: range.idle, fires, spool: spool.length > 0, says: said }), ticks = [], knock = pops.catch.length ? pcm.find((p) => p.index === pops.catch[0]) : own;
+  const said = saysOf(says), range = heldTo(rangeOf(parts), said.limit), slow = parts.idle.filter((l) => l.root).sort((a, b) => a.root - b.root)[0], own = slow && pcm.find((p) => p.index === slow.sample), fires = firesOf([...new Set(parts.idle.filter((l) => l.root === range.idle).map((l) => l.sample))].map((i) => { const p = pcm.find((q) => q.index === i); return { x: p.data, freq: p.freq, root: range.idle }; }));
+  const plan = planOf({ idle: range.idle, fires, spool: spool.length > 0, says: said }), ticks = [], knock = pops.catch.length ? pcm.find((p) => p.index === pops.catch[0]) : own;
   if (knock) ticksOf(knock.data, knock.freq, plan.weight).forEach((data, k) => { ticks.push(-1 - k); pcm.push({ index: -1 - k, freq: knock.freq, data }); });
   return { layers, spool, range, plan, pops, ticks, pcm, told: [...parts.why, ...recipe.notes, ...said.told, `start: ${plan.kind}; ${Object.entries(plan.from).map(([k, v]) => `${k} from ${v}`).join(', ')}`, spool.length ? `turbine: ${turbine.length} loops, and ${spool.length - turbine.length} beside it` : 'no turbine in the bank'] };
 }

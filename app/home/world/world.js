@@ -58,6 +58,7 @@ import { makeHand } from './sound/hand.js';   // the cars' sound: his hand on th
 import { poolSmall } from './cardpool.js';
 import { createLetGo, createPicturesGo } from './letgo.js';
 import { carsAre } from './hub/stand.js';
+import { makePanel } from './sound/panel.js';   // start, rev and the rev counter of the chosen car, in Drive's Car block
 import { makeMusic } from './sound/music.js';   // the player's own music, from the hub's speakers
 import { openCame, visitor, here } from './areas/well/came.js';   // who came through: everybody's way over the desert, kept
 import './noclip.js';      // F7, the free camera (a dev tool): its keys and flight, over the builder's own free camera (app/camera/cameras.js)
@@ -476,9 +477,10 @@ class T180World extends HTMLElement {
     // every car change (W.go, the pick from the home state below) comes here: an orbited camera goes home first (orb.choose waits, and the tick lets the
     // change through on the frame the orbit reaches 0), so the glide starts from the world's own camera and the pivot never jumps to the new car mid-orbit
     let sharpDue = 0;   // a glide's neighbours still to sharpen once it lands: ticks counted since the change (L365 stage 6)
+    const quietFor = (i) => { if (hand && i !== chosen) hand.leave(); if (panel) panel.wake(); };   // another car is chosen: the one that runs goes off
     const goNow = (i, there = false) => {   // there: the camera is at the car at once (he walked up to it), and its neighbours are sharpened as after a glide
       // (sharpen, once chosen is i, places the car if it was not yet, in its full pictures, while the glide runs)
-      if (this.reduce.matches) { chosen = i; theme.cut(i); return sharpen(); }
+      quietFor(i); if (this.reduce.matches) { chosen = i; theme.cut(i); return sharpen(); }
       // L365 stage 6 (his 04:17: "when changing cars in reflection point, there is a noticible hitch in frame rate huge ugly stutter"): a glide
       // sharpens only the car it flies TO, and only if that one is not sharp yet; its NEIGHBOURS wait for the landing (tick, below). A neighbour worn again
       // is new materials, which a world compiles again (reflection.js compileAgain: 40-100 meshes, 144-367 ms of three's compile in 8 ms slices), and at
@@ -490,7 +492,7 @@ class T180World extends HTMLElement {
     const go = (i) => {
       idle.input();   // a car chosen from anywhere ends the idle loop, and the glide starts from where its camera is
       i = ((i % N) + N) % N; if (i === chosen && !theme.gliding() && !orb.homing()) return;
-      let now = orb.choose(i);
+      quietFor(i); let now = orb.choose(i);
       if (onFoot && onFoot.i === i) { if (now === null) now = orb.drag(0); onFoot.worn = goNow(now, true); return; }   // (a drag's step ends the orbit's way home at once)
       if (now !== null) goNow(now);
     };
@@ -520,7 +522,7 @@ class T180World extends HTMLElement {
         const c = slots[chosen].sg.position; orbitQ.setFromAxisAngle(UP, orbit);
         orbitV.copy(camera.position).sub(c).applyQuaternion(orbitQ); camera.position.copy(c).add(orbitV); camera.quaternion.premultiply(orbitQ);
       }
-      if (flying || padMoved()) idle.input();   // flying is input: no idle shot starts under the free camera
+      if (flying || padMoved() || (hand && hand.revving())) idle.input();   // flying is input, and so is a foot held down: no idle shot starts under either
       if (viewDue && idle.state().state === 'wait') { viewDue = false; view.open(renderer.toneMappingExposure); }   // (a run that is on its way back gets there first)
       const ip = view.on() ? view.frame(dt) : idle.frame(dt, hubPose(), renderer.toneMappingExposure);   // the idle cameras, over the place the world just gave the camera
       shot = !!ip; if (ip) { camera.position.set(...ip.pos); camera.lookAt(ip.pos[0] + ip.dir[0], ip.pos[1] + ip.dir[1], ip.pos[2] + ip.dir[2]);
@@ -531,7 +533,7 @@ class T180World extends HTMLElement {
       if (farCars) farCars.frame();   // the camera is where this frame has it: which cars are far enough off for their copies
       if (music && (walk.on() || music.sounding())) { camera.getWorldDirection(fwd); music.frame(camera.position.toArray(), fwd.toArray(), !!hand && hand.revving()); }
     };
-    let flying = false, nc = null, pilot = null, hand = null, music = null;   // F7, the free camera, or the walk (below): pilot is the one that has the camera and the keys
+    let flying = false, nc = null, pilot = null, hand = null, music = null, panel = null;   // F7, the free camera, or the walk (below): pilot is the one that has the camera and the keys
     const walk = createWalk();
     // whoever walks or flies leaves the way they went (areas/well/came.js), when they stop and when the window closes on them
     const came = here.came = openCame({ store: (() => { try { return window.localStorage; } catch (e) { return null; } })() }), guest = visitor(came), gone = () => { if (!here.someone) return; here.someone = false; guest.leave(); if (came.trouble) console.warn(`who came through: what is kept ${came.trouble}`); };
@@ -611,7 +613,7 @@ class T180World extends HTMLElement {
       const i = st.choice.car ? slotOf(st.choice.car) : -1;
       // L361: the chosen slot wears the version picked, worn at once (in its full pictures) whether or not a glide to it starts with it
       const sl = i >= 0 ? slots[i] : null, v = sl ? variantIn(i, st.choice.car) : null;
-      if (sl && v !== sl.car) { sl.car = v; skinShown = st.choice.skin; wear(sl, st.choice.skin, true).catch((e) => failedCar(sl, e)); if (i === chosen) return; }
+      if (sl && v !== sl.car) { if (hand && i === chosen) hand.leave(); if (panel) panel.wake(); sl.car = v; skinShown = st.choice.skin; wear(sl, st.choice.skin, true).catch((e) => failedCar(sl, e)); if (i === chosen) return; }
       if (i >= 0 && i !== chosen) { go(i); skinShown = st.choice.skin; return; }
       if (i >= 0 && st.choice.skin !== skinShown) { skinShown = st.choice.skin; const sl = slots[i]; if (sl.car) wear(sl, st.choice.skin).catch((e) => failedCar(sl, e)); }
     }));
@@ -667,6 +669,11 @@ class T180World extends HTMLElement {
       const ae = document.activeElement; if (ae && ae !== document.body && typeof ae.blur === 'function') ae.blur();
       const over = document.createElement('div'), help = document.createElement('span'); viewLine = document.createElement('span'); over.className = 'iv'; help.textContent = '← → next shot · ↑ ↓ next group · Space hold · Esc back'; over.append(viewLine, help); this.append(over);   // over the canvas, so a press turns nothing
       viewDue = true; idle.input(); sayWalk(); return true; };
+    // the same F and R while the menu is up, for the chosen car; never where he types, chooses from a list or has a menu open
+    const deskKey = (e) => {
+      if (!hand || !slots[chosen].car || e.ctrlKey || e.altKey || e.metaKey || !this._shown || !this.isActive()) return; const tg = e.target;
+      if ((tg && tg.closest && tg.closest('input, select, textarea, [contenteditable], [role="listbox"]')) || document.querySelector('details[open], dialog[open]')) return;
+      if (hand.key(e.code, chosen, e.repeat)) { e.preventDefault(); if (panel) panel.wake(); } };
     const flyKey = (e) => {
       if (viewLine && !flying && this._shown && this.isActive() && !e.ctrlKey && !e.altKey && !e.metaKey) {
         const r = e.code === 'F7' ? 'close' : view.on() ? view.key(e.code) : e.code === 'Escape' ? 'close' : false;
@@ -680,7 +687,7 @@ class T180World extends HTMLElement {
         if (r) { e.preventDefault(); e.stopImmediatePropagation(); }
         return;
       }
-      if (e.code !== 'F7') return;
+      if (e.code !== 'F7') { deskKey(e); return; }
       e.preventDefault();   // F7 is the hub's, never the browser's (Chromium's caret browsing)
       if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || !this._shown || !this.isActive()) return;
       const tg = e.target; if (tg && tg.closest && tg.closest('input, select, textarea, [contenteditable]')) return;
@@ -689,7 +696,7 @@ class T180World extends HTMLElement {
       if (nc) flyOn(nc);
       else loadNoclip().then(() => flyOn(nc), (err) => console.error(`the free camera (F7) did not load: ${(err && err.message) || err}`));
     };
-    const flyKeyUp = (e) => { if (!flying) return; pilot.up(e.code, { shift: e.shiftKey }); if (hand) hand.lift(e.code); if (!e.altKey && !e.metaKey) { e.preventDefault(); e.stopImmediatePropagation(); } };
+    const flyKeyUp = (e) => { if (!flying) { if (hand) hand.lift(e.code); return; } pilot.up(e.code, { shift: e.shiftKey }); if (hand) hand.lift(e.code); if (!e.altKey && !e.metaKey) { e.preventDefault(); e.stopImmediatePropagation(); } };
     const flyLetGo = () => { if (pilot) pilot.letGo(); if (hand) hand.letGo(); };
     const flyHidden = () => { if (document.hidden) { flyLetGo(); if (hand) hand.hush(); } if (music) music.here(this._shown && !document.hidden); };
     // the page may take Esc for itself to free the mouse, and no key is heard: on foot, a mouse freed while the window still has the focus is that Esc. Freed by
@@ -713,6 +720,10 @@ class T180World extends HTMLElement {
         press: (what) => ({ play: home.playTunes, stop: home.stopTunes, next: home.nextTune })[what](), state: () => { const t = home.state.tunes, s = home.song(); return { on: t.on, folder: t.folder || t.status === 'unread', name: s && s.name.replace(/\.[^.]+$/, '') }; } });
       let loud = home.state.music, tunes = home.state.tunes; this._cleanup.push(() => music.dispose(), home.subscribe((st) => { if (st.music !== loud) music.volume(loud = st.music); if (st.tunes !== tunes) { tunes = st.tunes; music.tell(); } }));
       music.here(this._shown && !document.hidden); }
+    // Drive gives the panel its place; the car is always the chosen one. engineOff: a race is on its way
+    this.enginePanel = (el) => { if (panel) { panel.wake(); return; } if (!hand) return; panel = makePanel(el, { car: () => (slots[chosen].car ? slots[chosen].car.id : null), state: () => hand.cars.state(chosen), heard: () => hand.heard(chosen), dial: () => hand.dial(chosen),
+      start: () => hand.cars.turn(chosen), press: (down) => hand.press(down, chosen), off: () => { hand.letGo(); if (hand.cars.state(chosen) === 'running') hand.cars.turn(chosen); }, shown: () => this._shown && !(flying && pilot === walk) }); this._cleanup.push(() => { panel.dispose(); panel = null; }); };
+    this.engineOff = () => { if (hand) hand.leave(); };
     this.walk = () => { if (!theme.feet) return; if (flying) flyOff(); flyOn(walk); };
     // the cars he comes near wear their full pictures, made ready off the frame as an idle shot's are, before he is close enough to tell
     const walkHeld = new Set(), walkCars = ([x, y, z]) => {   // (not from the roof; and one that is ready is let go only for one a good deal nearer)

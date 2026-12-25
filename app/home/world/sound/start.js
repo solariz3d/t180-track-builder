@@ -1,9 +1,9 @@
 // app/home/world/sound/start.js: HOW A CAR STARTS, told from the car. The kind of engine picks the kind of start, and each number in it comes from the car's own samples, its
 // own plain files or its own words. Nothing is drawn by lot: two cars alike in all three start alike. For voice.js (planOf) and engine.js (begin). No DOM, no file read here.
 //
-//   saysOf({ coords, words }) -> { kind, by: 'file' | 'words', cylinders, rows, chambers, jets, pull, power, told }   what a car's plain files say of its engine; null where they do not say
+//   saysOf({ coords, words }) -> { kind, by: 'file' | 'words', cylinders, rows, chambers, jets, pull, power, limit, told }   what a car's plain files say of its engine; null where they do not say
 //     coords    the text of its extension/car_coordinates.lua, or null; words: the text of its ui/ui_car.json, or null. Its packed data is never read
-//     kind      'turbine', 'pulse', 'radial', 'piston'; jets: how many turbines; pull: the most torque over the top of its curve, Nm a rev; power: bhp
+//     kind      'turbine', 'pulse', 'radial', 'piston'; jets: how many turbines; pull: the most torque over the top of its curve, Nm a rev; power: bhp; limit: the revs it is held to
 //   planOf({ idle, fires, spool, says }) -> the start: { kind, prime, spin: { light, rise, rest }, weight, from: { <number>: 'sample' | 'file' | 'words' | 'guess' }, ... }, and by its kind
 //     piston    turn: s it is turned over; rpm; beats: squeezes a turn; depth: how much of each is heard; loud; coughs: [s]; flare, hold: the foot as it catches; pop: how loud the knock is
 //     radial    the same, slowly; then rows: it catches row by row, `row` s apart, and lopes on those that are lit
@@ -21,23 +21,24 @@ const COUGH = 0.13;                                                          // 
 const SPIN = { light: 6800, rise: 0.9, rest: 4300 };                         // the turbine beside an engine: a guess, one for all
 const WEIGHT = { piston: 0.5, radial: 1, pulse: 0.4, turbine: 0.5 };         // where nothing tells it: a guess for each kind
 const SLOW = 800;                                                            // revs: what idles under this is a big slow engine, whatever it is called
+const SHAFT = 12000;                                                         // revs a turbine that drives the wheels is held to: its makers' own figure for each of them. Its curve is no engine's and ends elsewhere
 const NUMBER = { two: 2, three: 3, four: 4, five: 5, six: 6, twin: 2, double: 2 }, count = (s) => NUMBER[s] || Number(s) || null;
 
 // the car's own description as plain small letters, and its curve; a file with a stray line break in it, as some have, is still read
 function wordsOf(text) {
   const j = JSON.parse(text.replace(/^\uFEFF/, '').replace(/[\u0000-\u001f]+/g, ' ').replace(/,\s*([}\]])/g, '$1')), curve = (Array.isArray(j.torqueCurve) ? j.torqueCurve : []).map((p) => (Array.isArray(p) ? p.map(Number) : [])).filter((p) => p.length === 2 && p.every(Number.isFinite));
   const top = Math.max(0, ...curve.map((p) => p[0])), most = Math.max(0, ...curve.map((p) => p[1])), power = parseFloat(j.specs && j.specs.bhp);
-  return { text: String(j.description || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').toLowerCase(), pull: top > 0 && most > 0 ? most / top : null, power: power > 0 ? power : null };
+  return { text: String(j.description || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').toLowerCase(), pull: top > 0 && most > 0 ? most / top : null, power: power > 0 ? power : null, limit: top > 0 ? top : null };
 }
 const PISTON = /\b(?:v|w|flat|inline|straight)[- ]?(\d{1,2})\b/;
 export function saysOf({ coords = null, words = null } = {}) {
-  const told = [], said = { kind: null, by: null, cylinders: null, rows: null, chambers: null, jets: null, pull: null, power: null, told }; let type = null, shaft = false, w = { text: '', pull: null, power: null };
+  const told = [], said = { kind: null, by: null, cylinders: null, rows: null, chambers: null, jets: null, pull: null, power: null, limit: null, told }; let type = null, shaft = false, w = { text: '', pull: null, power: null, limit: null };
   if (coords !== null) { try { const c = readCoords(coords); type = c.type; shaft = /\bturboshaftPresent\s*=\s*true\b/.test(coords.replace(/--[^\n]*/g, '')); said.jets = type || shaft ? Math.max(type === 'dual' ? 2 : 1, Object.keys(c.turbines).length) : 0; } catch (e) { told.push(`its coordinates do not read: ${e.message}`); } }
   if (words !== null) { try { w = wordsOf(words); } catch (e) { if (!(e instanceof SyntaxError || e instanceof TypeError)) throw e; told.push(`its own words do not read: ${e.message}`); } }
   const t = w.text, v = PISTON.exec(t), none = /\b(?:forgone|foregone|without|instead of|no)\b[^.]{0,40}\b(?:prime mover|pistons?|piston engine)\b/.test(t), radial = /\bradial\b(?! (?:tyre|tire|flow|vent|play))/.test(t), pulse = /\bpulse[- ]?(?:detonation|jet)/.test(t);
   const bare = shaft || (type === 'dual' && !v && !radial && !pulse); said.kind = bare || none ? 'turbine' : pulse ? 'pulse' : radial ? 'radial' : v ? 'piston' : null; said.by = bare ? 'file' : 'words';
   const rows = /\b(\w+)[- ]row\b/.exec(t), chambers = /\b(\w+)[- ]chamber\b/.exec(t);
-  if (v) said.cylinders = clamp(Number(v[1]), 2, 24); if (rows) said.rows = count(rows[1]); if (chambers) said.chambers = count(chambers[1]); said.power = w.power; if (said.kind !== 'turbine') said.pull = w.pull;   // (a turbine's curve is no engine's)
+  if (v) said.cylinders = clamp(Number(v[1]), 2, 24); if (rows) said.rows = count(rows[1]); if (chambers) said.chambers = count(chambers[1]); said.power = w.power; said.limit = said.kind === 'turbine' ? SHAFT : w.limit; if (said.kind !== 'turbine') said.pull = w.pull;   // (a turbine's curve is no engine's)
   return said;
 }
 
