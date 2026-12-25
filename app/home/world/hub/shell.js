@@ -41,9 +41,9 @@ export function build(ctx, S, mats) {
     If(open.greaterThan(0), () => { const below = float(S.deckY).sub(P.y).max(0), n = mx_noise_float(vec3(P.x.mul(1.9), 3, P.z.mul(1.9))).add(mx_noise_float(vec3(P.x.mul(6.3), 8, P.z.mul(6.3))).mul(0.6)).toVar(), wet = smoothstep(0, 0.4, n).mul(fallTo(0.1, 1, below.div(n.max(0.02).mul(5)))).mul(0.3);
       tone.assign(mix(vec3(1.12), vec3(...WORN).mul(float(1).sub(wet)), open)); });
     return cast(board.x, board.y, P, N).mul(tone).mul(float(1).sub(damp).sub(worn)); }));
-  add(new THREE.Mesh(frameGeo(S), frame), 'ribs and columns');
+  add(new THREE.Mesh(frameGeo(S), frame), 'ribs and columns').userData.hides = true;   // (hides: its depth is laid down before anything is painted, depth_first.js)
   const sheets = Math.round(TAU * S.rr / 1.2) * 1.2 / TAU;   // the soffit's ply laid round the centre, a whole number of sheets to the circle
-  add(new THREE.Mesh(soffitGeo(S), own(mat((P) => formply(length(P.xz), atan(P.z, P.x).mul(sheets)).mul(mx_noise_float(P.mul(0.31).add(5)).mul(0.17).add(1.25))))), 'soffit');
+  add(new THREE.Mesh(soffitGeo(S), own(mat((P) => formply(length(P.xz), atan(P.z, P.x).mul(sheets)).mul(mx_noise_float(P.mul(0.31).add(5)).mul(0.17).add(1.25))))), 'soffit').userData.hides = true;
 
   // ---- outside ----
   const facing = (P) => { const N = normalize(normalWorld); return select(dot(N, cameraPosition.sub(P)).greaterThan(0), N, N.negate()); };
@@ -76,12 +76,12 @@ export function build(ctx, S, mats) {
   const lip = R.y0 + R.h, ringM = outside((P, N) => { const paved = step(0.9, N.y).mul(step(P.y, 0.2)).toVar(), paving = vec3(0).toVar();
     If(paved.greaterThan(0.5), () => { paving.assign(vec3(0.39, 0.38, 0.36).mul(mx_noise_float(P.mul(2.3)).mul(0.12).add(1))); });
     return weather(mix(cast(board.x, board.y, P, N, { lift: 0 }), paving, paved).mul(joint(P)).mul(hash(floor(atan(P.z, P.x).sub(G.a).div(R.step).add(100.5))).sub(0.5).mul(0.16).add(1)), P, N, { top: lip, edges: [lip, R.y0 + 0.4] }); });   // each bay a pour of its own; the paving at its foot was floated, not cast on boards
-  add(new THREE.Mesh(ringGeo(S), ringM), 'lower ring');
+  add(new THREE.Mesh(ringGeo(S), ringM), 'lower ring').userData.hides = true;
   const stood = (o) => outside((P, N) => weather(cast(board.x, board.y, P, N, { lift: 2.3, stand: true }), P, N, o)), plain = stood({ rain: 0.6, top: R.y0 });   // standing boards; the pillars are under the ring's shelter
-  add(new THREE.Mesh(gateGeo(S), stood({ top: G.y1, edges: [G.y1] })), 'gate');
+  add(new THREE.Mesh(gateGeo(S), stood({ top: G.y1, edges: [G.y1] })), 'gate').userData.hides = true;
   { const im = new THREE.InstancedMesh(pillarGeo(R.y0, pillarOutline(headIn, headOut)), plain, R.pillars.length), M = new THREE.Matrix4();
     R.pillars.forEach((a, i) => im.setMatrixAt(i, M.makeRotationY(-a).setPosition(Math.cos(a) * R.pillarR, 0, Math.sin(a) * R.pillarR)));
-    im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); add(im, 'pillars'); }
+    im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); add(im, 'pillars').userData.hides = true; }
   // sand in the corners (shell_geo.js driftGeo), thinning out to nothing in grains
   // Out where they meet the open sand they take the sky as the desert reckons it: no ring overhead, and its own blue (outside/sky.js oAmb)
   { const m = own(basic()), P = positionWorld; m.colorNode = Fn(() => { const N = facing(P), alb = sandOf(P), r = length(P.xz), sky = mats.sun.skyLight, open = sky(vec3(P.x, 0, P.z).mul(float(R.r1 + 4).div(r)), N).mul(mix(vec3(0.9, 0.92, 1.22), vec3(0.945, 1.01, 1.11), uDay)).sub(sky(P, N)).mul(smoothstep(R.foot[0], R.foot[1] + 0.4, r));

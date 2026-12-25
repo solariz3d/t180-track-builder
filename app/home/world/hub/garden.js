@@ -139,7 +139,7 @@ export function greenRound(ctx, S, troughs = [...shellTroughs(S), ...roofTroughs
     const box = (q) => { const b = clean(new THREE.BoxGeometry(2 * PLANTER.half, PLANTER.h, 0.14)), e = q.hl / q.R, ends = [-1, 1].map((k) => { const a = q.a + k * (e - 0.07 / q.R); return b.clone().translate(0, PLANTER.h / 2, 0).rotateY(-a).translate(q.R * Math.cos(a), 0, q.R * Math.sin(a)); });
       return [lathe(q.R - PLANTER.half, q.R - PLANTER.half + 0.12, PLANTER.h, q.a - e, 2 * e, 10), lathe(q.R + PLANTER.half - 0.12, q.R + PLANTER.half, PLANTER.h, q.a - e, 2 * e, 10), ...ends]; };
     const round = (Q) => [atan(Q.z, Q.x).mul(length(Q.xz)), Q.y];
-    add(mergeGeometries([lathe(W.out - W.wall, W.out, W.h), lathe(W.pool[0] - 0.18, W.pool[0], W.h - 0.02), lathe(W.pool[1], W.pool[1] + 0.22, W.h - 0.02), ...planters.flatMap(box)], false), mats.concreteMat(round), 'hub-garden-walls');
+    add(mergeGeometries([lathe(W.out - W.wall, W.out, W.h), lathe(W.pool[0] - 0.18, W.pool[0], W.h - 0.02), lathe(W.pool[1], W.pool[1] + 0.22, W.h - 0.02), ...planters.flatMap(box)], false), mats.concreteMat(round), 'hub-garden-walls').userData.hides = true;   // (depth_first.js)
     add(mergeGeometries([flat(W.pool[1] + 0.22, W.out - W.wall, W.h - 0.05), flat(0, W.pool[0] - 0.18, W.h - 0.05), ...planters.map((q) => flat(q.R - PLANTER.half + 0.1, q.R + PLANTER.half - 0.1, PLANTER.h - 0.05, q.a - q.hl / q.R, 2 * q.hl / q.R, 10))], false), mats.soilMat(), 'hub-garden-soil');
     add(bareWood(g.wood), mats.barkMat(), 'hub-garden-wood');
     // the pool: dark still water that takes the sky the flatter it is seen, moved a little by the air

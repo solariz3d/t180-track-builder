@@ -22,7 +22,7 @@ export function layFloor(ctx, S, mats, rigL) {
   scene.traverse((o) => { if (o.isMesh && o.geometry.type === 'CircleGeometry' && o.material.alphaMap && o.material.emissiveNode) ground = o; });
   if (!ground) throw new Error('solar_carpark: og\'s floor was not found');
   { const disc = new THREE.CircleGeometry(edge + 0.35, 192).rotateX(-Math.PI / 2);
-    ground.geometry.dispose(); ground.geometry = disc; ground.name = 'hub-floor';
+    ground.geometry.dispose(); ground.geometry = disc; ground.name = 'hub-floor'; ground.userData.hides = true;   // (depth_first.js)
     const m = ground.material; m.alphaMap = null; m.transparent = false;   // (og's floor picture and its grid went: the bay's light set lights the concrete)
     const alb = property('vec3');   // the concrete at this pixel: set by the colour, read by the glow (three works the colour out first)
     const floorAlb = (P) => {
