@@ -8,15 +8,19 @@
 //     depthTiles()       the land tiles the last draw showed, at the detail it showed them: [{ positions, indices, model, lo, hi }]. positions and indices are the geometry's own
 //                    arrays and an entry is one object for the view's life, since they are the keys of the GPU buffers over there; the list is a new one only when what is
 //                    shown changed. model: column-major, the tile's place in the world; lo and hi: its box in the world, the skirt at its edge in it
+//     depthPicture()     the depth of ALL that the last draw showed: { canvas } (worlddepth.js), a new object only when the world was drawn again. Its canvas is to be read in the
+//                    task that drew it, so the reader keeps what it read for as long as it is handed the same object
 //     land()             the desert's own land (outside/land.js: at, floorAt, tiles), for the height under a click
 //     whole              a promise: every place's far version stands. It rejects with what was left out, or when the view was disposed first
 //     state()            for a look from outside: { settled: nothing is due and nothing is drawn, draws: how often the world was drawn, calls: the draw calls of the last time, areas, stops }
 //     dispose()          everything given back, also while places come in; calling it again does nothing
 //
-// ONLY THE TILES ARE IN THAT LIST: not the places, the plants and the stones, nor the plain past the tiles.
+// The tiles are the land to the last millimetre, for a road that lies on it; the picture is everything else as well, one depth a pixel. What writes no depth here (steam, glass,
+// wires, light) hides no road.
 import * as THREE from '../vendor/three/build/three.webgpu.js';
 import { texture, screenUV, vec4, float } from '../vendor/three/build/three.tsl.js';
 import { buildDesert, sunTravel, TODS } from '../home/world/outside/desert.js';
+import { openWorldDepth } from './worlddepth.js';
 
 const NEAR = 0.5, FAR = 20000;   // m: app/camera/math.js NEAR and FAR (a CommonJS file, so not imported): the two canvases must agree to the pixel
 const SAMPLES = 4;               // a pixel: the desert's leaves and stones are cut by alpha-to-coverage, which needs them (as the hub's own pass has)
@@ -42,7 +46,8 @@ export async function openWorldView({ canvas, onFail } = {}) {
   // The scene goes into a picture of its own first and then to the canvas with its alpha held at 1. Drawn straight to the canvas, an edge cut by alpha-to-coverage keeps an
   // alpha under 1, and three's output step multiplies the colour by it: every leaf would wear a dark rim. (Not three's pass(): that draws once a frame of three's own clock,
   // so a second draw inside one would show the old view beside the new depth.)
-  const target = new THREE.RenderTarget(Math.max(1, canvas.width), Math.max(1, canvas.height), { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, samples: SAMPLES });
+  const target = new THREE.RenderTarget(Math.max(1, canvas.width), Math.max(1, canvas.height), { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, samples: SAMPLES,
+    depthTexture: new THREE.DepthTexture(Math.max(1, canvas.width), Math.max(1, canvas.height), THREE.FloatType) });
   const toCanvas = new THREE.RenderPipeline(renderer, vec4(texture(target.texture, screenUV).rgb, 1));
   // The desert's record of who draws it. With a count of frames in it the land's detail is chosen at every draw; without one, a draw under 4 ms after the last keeps the
   // detail of the eye before
@@ -60,14 +65,14 @@ export async function openWorldView({ canvas, onFail } = {}) {
   const HANDS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'keydown', 'blur'], win = canvas.ownerDocument.defaultView;
   for (const t of HANDS) win.addEventListener(t, hand, { capture: true, passive: true });
 
-  let desert = null, closed = false, opened = false, width = 0, height = 0, tiles = [], shown = [], lose = null;
+  let depth = null, picture = null, desert = null, closed = false, opened = false, width = 0, height = 0, tiles = [], shown = [], lose = null;
   const lost = new Promise((_, reject) => { lose = reject; }); lost.catch(() => {});   // (heard by the race below; nobody else need)
 
   const dispose = () => {
     if (closed) return; closed = true;
     for (const t of HANDS) win.removeEventListener(t, hand, { capture: true });
     const free = (steps) => { for (const f of steps) { try { f(); } catch (e) { console.error(`the world under the road did not close cleanly: ${e && e.message || e}`); } } };
-    free([() => { if (desert) desert.dispose(); }, () => toCanvas.dispose()]);
+    free([() => { if (depth) depth.dispose(); }, () => { if (desert) desert.dispose(); }, () => toCanvas.dispose()]);
     // a compile under way still writes pipelines for `target`: that and the renderer go once it is through, and none begins any more (inPass)
     const last = () => { free([() => target.dispose()]); return renderer.dispose(); };
     (waiting ? turn.then(last) : last()).catch((e) => console.error(`the world's renderer did not close cleanly: ${e && e.message || e}`));   // the device goes with it
@@ -127,6 +132,7 @@ export async function openWorldView({ canvas, onFail } = {}) {
     await renderer.init();
     if (!renderer.backend.isWebGPUBackend) throw new Error('WebGPU did not start');
     if (!renderer.hasFeature('texture-compression-bc')) throw new Error('this graphics adapter cannot read the land\'s pictures (no BC textures)');
+    depth = openWorldDepth({ device: renderer.backend.device });
     renderer.setPixelRatio(1); size(Math.max(1, canvas.width), Math.max(1, canvas.height));
 
     // a day's sun, the sky table's noon. buildDesert sets it itself, shadows and all, so setSun is not called again
@@ -164,9 +170,11 @@ export async function openWorldView({ canvas, onFail } = {}) {
       const t = performance.now(), key = [...pose.eye, ...pose.target, ...pose.up, pose.fov, pose.far || 0, w, h].join(' '), moved = key !== poseWas;
       if (moved) { poseWas = key; movedAt = t; asked = 0; inAt = Infinity; size(w, h); look(pose, w / h); } else if (!rest(t)) return;
       paint(); painted++; paintedAt = t; readShown();
+      depth.take(renderer.backend.get(target.depthTexture).texture, w, h); picture = { canvas: depth.canvas };
       if (landShown) { landShown(); landShown = null; }
     },
     depthTiles: () => shown,
+    depthPicture: () => picture,
     land: () => (desert ? desert.land : null),
     state: () => ({ settled: settled(), draws: painted, calls: lists, compiles: waiting, areas: desert.areas.info(), stops: desert.areas.stops() }),
     dispose,
