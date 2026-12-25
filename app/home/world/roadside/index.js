@@ -4,8 +4,10 @@
 //     roads     every road there is, JOINS too     basic, light    the desert's own bare material, and { U, lit, fog, haze, shadeOf, skyOf, skin }
 //     landMat   the land's own material: the ground laid behind a wall wears it     skins    skins.js openSkins, or PLAIN here
 //     onRoad(R, dress)    the street lamps' light on a road's surface, a node: what to multiply its colour by. R its aRoad, dress its aDress (bare() until build is through)
-//     build({ breathe, compile, tar, send })    makes it a little at a time (SPELL), each time followed by a frame, builds the shaders, then hands it over. tar: drawRoads' groups, which get
-//                 their lamps; one whose userData has its road's roadBed as `bed` saves working that out again, which is the one long step left
+//     build({ breathe, compile, tar, send, gathered })    makes it a little at a time (SPELL), each time followed by a frame, builds the shaders, then hands it over. tar: drawRoads' groups, which get
+//                 their lamps; one whose userData has its road's roadBed as `bed` saves working that out again, which is the one long step left.
+//                 gathered: gather's own answer, or a promise of it, where a worker has it in hand (gatherAway); if it fails the page does the sums itself
+//   gatherAway(buf) -> { got, stop() }    the same sums off the page's thread (gather_worker.js); buf, the land's bytes, goes with them. null where there are no workers
 //     heads       every lamp's head, [{ x, y, z, power }], once it is built. power: as strong as it is on the road, for whoever lights something else by it
 //     look(eye)   near or far for each square, asked once a frame. It has the card take SEND bytes at a frame and no more: what does not fit comes at the next ones, and till then the
 //                 square stays as it was     night()    the light's sheet and the glows are drawn after dusk only
@@ -112,6 +114,13 @@ export function* gather({ land, roads, bridges = BRIDGES, river = RIVER, mark = 
   return { bags: [...bags.values()], halos, dress, casts };
 }
 
+export function gatherAway(buf) {
+  if (typeof Worker === 'undefined') return null;
+  const w = new Worker(new URL('./gather_worker.js', import.meta.url), { type: 'module' }); let no = null;
+  const got = new Promise((res, rej) => { no = rej; w.onmessage = ({ data }) => (data.ok ? res(data.got) : rej(new Error(data.message))); w.onerror = (e) => rej(new Error(e.message || 'the worker did not start')); }).finally(() => w.terminate());
+  got.catch(() => {}); w.postMessage({ buf }, [buf]); return { got, stop: () => { w.terminate(); no(new Error('closed')); } };
+}
+
 // ---- the meshes ----
 const SMALL = { aNor: true, aCover: true };   // handed over as bytes, 0 to 1
 // WHAT SAYS NOTHING IS HELD ONCE. Rock and stones have three points of their own to a face, so their list of triangles is 0, 1, 2 and on, and most ground is neither pale nor
@@ -176,13 +185,14 @@ export function openRoadside({ land, roads, basic, light, landMat, pics = null, 
   // each length of road takes its own rows' lamps
   function* dressTar(tar, dress) { for (const g of tar) for (const o of g.children) { const { road, row, across } = o.userData, a = o.geometry.attributes.aDress, d = dress.get(road); if (!a || !d) throw new Error(`roadside: ${road} cannot take its lamps`); for (let i = 0; i < a.count; i++) { const k = 4 * (row + Math.floor(i / across)); a.array.set(d.subarray(k, k + 4), 4 * i); } a.needsUpdate = true; yield 'a road\'s lamps'; } }
 
-  const build = async ({ breathe = async () => {}, compile = async () => {}, tar = [], send = async () => {} } = {}) => {
+  const build = async ({ breathe = async () => {}, compile = async () => {}, tar = [], send = async () => {}, gathered = null } = {}) => {
     const t0 = performance.now(), { openSkins, markOf = null } = typeof skins === 'function' ? { openSkins: skins } : skins, longest = { ms: 0, at: '' }; let from = t0;
     // the time runs from one frame let through to the next, over however many steps that is
     const rest = async (at) => { const ms = performance.now() - from; if (ms > longest.ms) Object.assign(longest, { ms, at }); await breathe(); halfway(); from = performance.now(); };
     const go = async (steps) => { for (;;) { const step = steps.next(); if (step.done) return step.value; if (performance.now() - from > SPELL) await rest(step.value); } };
     const beds = new Map(); for (const g of tar) for (const { userData: u } of g.children) if (u.bed) { beds.set(u.road, u.bed); delete u.bed; }
-    const got = await go(gather({ land, roads, mark: markOf, beds })); await rest('the last road'); const mats = materials(openSkins); await rest('the skins'); if (coat.ready) await (typeof coat.ready === 'function' ? coat.ready() : coat.ready); if (coat.pics) await send(coat.pics); await breathe(); halfway(); from = performance.now();
+    let got = null; if (gathered) { try { got = await gathered; } catch (e) { console.error(`the roads' sides are worked out on the page: ${e && e.message || e}`); } halfway(); from = performance.now(); }
+    if (!got) got = await go(gather({ land, roads, mark: markOf, beds })); await rest('the last road'); const mats = materials(openSkins); await rest('the skins'); if (coat.ready) await (typeof coat.ready === 'function' ? coat.ready() : coat.ready); if (coat.pics) await send(coat.pics); await breathe(); halfway(); from = performance.now();
     const made = await go(standing(got, mats)); it = made; await rest('the last mesh');
     const cast = Cast.openCasts({ land, casts: got.casts, mat: Cast.castMat({ basic, light }), sun: U.toSun.value, night: U.night }); shadows = cast; await rest('the shadows');
     // one of each kind through the shaders before any is shown, or the first of its kind to come near would hold up a frame: the smallest, for the card is sent it whole

@@ -14,6 +14,7 @@
 //           breathe()        await it inside any loop that runs longer than about 1 ms: it hands the frame back. The hub is already being walked in, and one
 //                            frame of a fast screen is 3 to 4 ms in all. breathe.spell(), where there is one: the ms a piece of work may take just now, 1 while the eye moves
 //           ahead()          for the loader: whether the next place may be made while the last one waits for its shaders. False while he moves; none: always
+//           together()       for the loader: whether any number of places may wait for their shaders side by side (nobody needs the frames yet). None: one at a time
 //           alive()          false once the hub is closed: stop
 //           others           what the areas before this one returned, by name, once each is shown (the one just before may still wait for its shaders)
 //   place   the area's row in plan.js, whole
@@ -131,7 +132,7 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   // `ask` it is asked for now, wherever the eye stands (a camera about to cut there). It is still shown only inside `swap`
   const near = (name, ask = false) => { const rec = areas[name]; if (!rec) return null; if (typeof rec.r.near !== 'function' || rec.near) return true; if (ask && !rec.asked) askNear(rec); return false; };
 
-  const done = (async () => { let last = null; for (const name of order) { if (closed) break; if (ctx.ahead && !ctx.ahead()) await last; let made = null; try { made = await make(name); } catch (e) { fail(name, e); } await last; if (made) last = finish(made).catch((e) => fail(name, e)); await ctx.breathe(); } await last; })();
+  const done = (async () => { let last = null; for (const name of order) { if (closed) break; if (ctx.ahead && !ctx.ahead()) await last; let made = null; try { made = await make(name); } catch (e) { fail(name, e); } const together = !!(ctx.together && ctx.together()); if (!together) await last; if (made) { const f = finish(made).catch((e) => fail(name, e)); last = together ? Promise.all([last, f]) : f; } await ctx.breathe(); } await last; })();
   const mid = new ctx.THREE.Vector3(), eye = new ctx.THREE.Vector3();
   const tick = (dt, camera) => {
     if (closed) return; if (toTurn.length) turn(toTurn.shift(), turnTo); eye.setFromMatrixPosition(camera.matrixWorld); const sun = ctx.sun();

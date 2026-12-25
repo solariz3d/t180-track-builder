@@ -541,6 +541,8 @@ function createPreview({ canvas, shell, win, hud = null, onMode = null, onTrack 
       const c = ctx(canvas.clientWidth > 0 && canvas.clientHeight > 0 ? canvas.clientWidth / canvas.clientHeight : 1.6); if (rig.mode !== 'free' && c) rig.setMode('free', c);
       const ok = rig.free.lookFrom(eye, m.pos.slice()); said(); return ok;
     },
+    /** The first look over a land with no road on it yet: the free camera at `eye`, looking at `at`. Not once he has taken the camera himself, nor where there is a road to look at: false then. */
+    overlook(eye, at) { const c = ctx(); if (rig.mode === 'free' || !c || (track && track.segments && track.segments.length)) return false; rig.setMode('free', c); const ok = rig.free.lookFrom(eye, at); said(); return ok; },
     /** The track station under a point of the canvas (css px from its top-left): { s, pos, px } or null; and where across the road, { u, at, axes, side } (pickAcross). */
     pick(x, y) { return shownPose && track && track.path ? pickAcross(track.path, track.segments, shownPose, x, y, canvas.clientWidth, canvas.clientHeight) : null; },
     /** The pointer's ray under the pose shown NOW, kept for the drag that asks (the grab plane faces the camera as it was at the press): (x, y) -> { origin, dir, forward }, or null. */
