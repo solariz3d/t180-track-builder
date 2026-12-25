@@ -153,7 +153,7 @@ export async function edgeOf(Q, at, rest = async () => {}) {
   for (let m = S.post / 2; m < all; m += S.post) { let found = null;
     for (const shift of [0, 20, -20, 40, -40, 60, -60]) { const i = pointAt(m + shift); if (bare(i)) continue; let turn = 0; for (let q = -15; q <= 15; q++) { const b = Q.bend[I(i + q)]; if (Math.abs(b) > Math.abs(turn)) turn = b; }
       const first = Math.abs(turn) > 1 / 400 ? Math.sign(turn) : 1;
-      for (const g of [first, -first]) { const side = g > 0 ? 1 : 0, D = room[side][i]; if (!fin(D) || why[side][i] === 3 || lim[side][i] < D + 4.4) continue; const [wx, wz] = out(i, g * (half(i) + D)), [x, z] = out(i, g * (half(i) + D + 2.2)), y = at(x, z); if (Math.abs(y - at(wx, wz)) > 0.5) continue; found = { x, y, z, yaw: yawOf(i, g) }; break; }
+      for (const g of [first, -first]) { const side = g > 0 ? 1 : 0, D = room[side][i]; if (!fin(D) || why[side][i] === 3 || lim[side][i] < D + 4.4) continue; const [wx, wz] = out(i, g * (half(i) + D)), [x, z] = out(i, g * (half(i) + D + 2.2)), y = at(x, z); if (Math.abs(y - at(wx, wz)) > 0.5) continue; const yaw = yawOf(i, g), c = Math.cos(yaw), s = Math.sin(yaw); if ([[-1.5, -1], [1.5, -1], [1.5, 1], [-1.5, 1]].some(([u, v]) => at(x + u * c + v * s, z - u * s + v * c) < y - 0.55)) continue; found = { x, y, z, yaw }; break; }   // no corner of its deck over a drop
       if (found) break; }
     if (found) posts.push(found); }
   await rest();
