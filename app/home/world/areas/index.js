@@ -13,8 +13,9 @@
 //           sun()            { dir: Vector3 toward the sun, el: degrees, night: 0 to 1 }, now
 //           breathe()        await it inside any loop that runs longer than about 1 ms: it hands the frame back. The hub is already being walked in, and one
 //                            frame of a fast screen is 3 to 4 ms in all. breathe.spell(), where there is one: the ms a piece of work may take just now, 1 while the eye moves
+//           ahead()          for the loader: whether the next place may be made while the last one waits for its shaders. False while he moves; none: always
 //           alive()          false once the hub is closed: stop
-//           others           what the areas before this one returned, by name
+//           others           what the areas before this one returned, by name, once each is shown (the one just before may still wait for its shaders)
 //   place   the area's row in plan.js, whole
 //   kit     the shared kit (kit/index.js: surfaces, loading, far versions), one for all the areas, already lit by the desert's sun; or null where there is
 //           none. The loader awaits kit.ready() after each build and calls kit.setSun: an area does neither
@@ -88,8 +89,10 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
     if (obj.traverse) obj.traverse((o) => { if (o.isLOD) { put.push([o, 'autoUpdate', o.autoUpdate]); o.autoUpdate = false; } if (!o.visible) { put.push([o, 'visible', false]); o.visible = true; } });
     try { await compile(obj); } finally { for (const [o, k, was] of put) o[k] = was; } };
 
-  // each step runs whole, so each begins in a frame of its own (breathe): the end of one and the start of the next were one long frame
-  const one = async (name) => {
+  // each step runs whole, so each begins in a frame of its own (breathe): the end of one and the start of the next were one long frame.
+  // Two halves. make: built, standing where it belongs, its shadows drawn. finish: its shaders built, then shown. Most of the second is waiting, so the next
+  // place is made meanwhile (done, below), unless ctx.ahead() says that he moves; never sooner, for the kit draws the shadows of all it knows and a place half made does not stand yet
+  const make = async (name) => {
     const place = plan[name]; if (!place) throw new Error(`no such place in the plan`);
     const mod = await modules[name](); await ctx.breathe(); if (closed) return;
     if (typeof mod.build !== 'function') throw new Error('its index.js exports no build()');
@@ -100,6 +103,9 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
     const rec = { name, place, r, side: null, near: null, asked: false, swap: r.swap || place.swap };
     const g = r.group; g.name = g.name || `area-${name}`; g.position.set(place.x, place.y, place.z); g.rotation.set(0, yawOf(place), 0); g.updateMatrixWorld(true);
     if (kit && kit.ready) { await kit.ready(); if (shut()) return; }   // standing where it belongs: its pictures in and its shadows drawn, before anything of it is seen
+    return { rec, g, shut }; };
+  const finish = async ({ rec, g, shut }) => { const { name, r } = rec;
+    if (shut()) return;
     try {
       await ready(rec, g);
       if (r.far) { g.add(r.far); await ready(rec, r.far); rec.side = 'far'; }
@@ -123,7 +129,7 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   // `ask` it is asked for now, wherever the eye stands (a camera about to cut there). It is still shown only inside `swap`
   const near = (name, ask = false) => { const rec = areas[name]; if (!rec) return null; if (typeof rec.r.near !== 'function' || rec.near) return true; if (ask && !rec.asked) askNear(rec); return false; };
 
-  const done =(async () => { for (const name of order) { if (closed) return; try { await one(name); } catch (e) { fail(name, e); } await ctx.breathe(); } })();
+  const done = (async () => { let last = null; for (const name of order) { if (closed) break; if (ctx.ahead && !ctx.ahead()) await last; let made = null; try { made = await make(name); } catch (e) { fail(name, e); } await last; if (made) last = finish(made).catch((e) => fail(name, e)); await ctx.breathe(); } await last; })();
   const mid = new ctx.THREE.Vector3(), eye = new ctx.THREE.Vector3();
   const tick = (dt, camera) => {
     if (closed) return; if (toTurn.length) turn(toTurn.shift(), turnTo); eye.setFromMatrixPosition(camera.matrixWorld); const sun = ctx.sun();
