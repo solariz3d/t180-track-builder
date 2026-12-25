@@ -1,15 +1,17 @@
 // app/home/world/outside/north_line.js: THE NORTH RIM, from the floor of the way into the north side canyon up to the high mesa, round the outer rim of the north-east
-// heights and down to the top of the east climb. Pure.
+// heights, and along under the brink to the corner on top, where the east rim goes on. Pure.
 // It climbs along the foot of the wall on its east side, round the nose and up the canyon on rock that has come down there, turns in the canyon's head on a fall, and comes
 // back above itself on the terraces of the same wall. Round the west nose it goes on to a shelf where a tongue of the mesa has gone, turns under the tall block and comes
-// out on the mesa's top. It goes down the mesa's east wall to the rim, which it keeps to, well in from the outer drop; then along the canyon wall under the
-// rim, through the ridge by a pass that lies open to the north, and along the bench until it meets the east climb head on, level.
+// out on the mesa's top. It goes down the mesa's east wall to the rim, which it keeps to, well in from the outer drop; then along the wall of the next mesas on a ledge under
+// their brink, always up, until it comes over it and runs into the east rim.
 //
 //   roads(kit) -> [road]     one road of outside/network.js, with `rock`, what tools/land/highrock.cjs does to the ground before the road is cut in it. kit: high_line.js's own,
-//                            MEETS, and EASTRIM, the east climb's line, whose last point is this road's last
+//                            and MEETS
 // Up to [-2100, 4100] the line and its heights are fixed: the way in and the north descent both come on to it there.
-export function roads({ curve, even, runs, highLine, MEETS, EASTRIM }) {
-  const [mx, mz, my] = MEETS.mesa, [sx, sz, sy] = MEETS.saddle, [tx, tz, ty] = MEETS.spurTop, end = EASTRIM.p.at(-1), top = EASTRIM.y.at(-1);
+import { START } from './eastedge_line.js';
+
+export function roads({ curve, even, runs, highLine, part, MEETS }) {
+  const [mx, mz, my] = MEETS.mesa;
   const via = [
     // up the way in and the canyon (gentle where the north descent comes on to it, and again where the spur road does: a road that comes in square cannot lean with a steep one), on the fall at the wall's foot
     [-1845, 3680, 5], [-1853.3, 3698.2, 5.2], [-1870, 3735], [-1895, 3775], [-1945, 3828, 18.6], [-1995, 3905, 21.4], [-2028, 4000], [-2085, 4100], [-2131, 4203], [-2182, 4310], [-2228, 4400], [-2272, 4458], [-2335, 4478], [-2400, 4465], [-2455, 4448], [-2515, 4441], [-2577, 4418], [-2640, 4381], [-2700, 4372], [-2765, 4376], [-2832, 4378], [-2890, 4344], [-2943, 4295], [-3000, 4252], [-3070, 4224], [-3150, 4210], [-3215, 4211],
@@ -22,20 +24,22 @@ export function roads({ curve, even, runs, highLine, MEETS, EASTRIM }) {
     // over the mesa and down its east wall
     [-3100, 3804, 402], [-3220, 3808], [-3370, 3834, 424], [-3440, 3868], [-3488, 3950, 424], [-3492, 4070, 418], [-3520, 4180], [-3600, 4217], [-3700, 4185], [-3788, 4115], [-3800, 4040], [-3765, 3970], [-3720, 3900], [-3714, 3852], [-3750, 3826], [-3800, 3870], [-3850, 3965],
     // the outer rim
-    [-3910, 4030], [-3965, 4078], [-4020, 4096], [-4085, 4040, 320], [-4165, 3965], [-4258, 3952], [-4342, 3958], [-4376, 3910], [-4350, 3820], [-4304, 3710], [-4322, 3605], [-4430, 3512, 321], [-4390, 3400], [-4290, 3300],
-    // under the rim, and the pass
-    [-4220, 3213], [-4208, 3130], [-4195, 3020], [-4175, 2930], [-4162, 2840], [-4105, 2738], [sx, sz, sy], [-3910, 2637], [-3835, 2680], [-3765, 2672, ty + 1.7], [tx, tz, ty],
-    // the bench
-    [-3650, 2655, ty - 1.9], [-3595, 2636], [-3540, 2616], [-3480, 2608], [-3390, 2616, 200], [-3290, 2622], [-3228, 2630], [-3205.5, 2590, top + 0.2], [-3202.2, 2560], [end[0], end[1], top]];
-  return [{ name: 'the north rim', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, ...highLine({ via }, { curve, even, runs }),
+    [-3910, 4030], [-3965, 4078], [-4020, 4096], [-4085, 4040, 320], [-4165, 3965], [-4258, 3952], [-4342, 3958], [-4376, 3910], [-4350, 3820], [-4304, 3710, 320.8], [-4322, 3605, 320.9], [-4365, 3568, 321], [-4411, 3536, 321],
+    // under the brink of the next mesas, higher all the way, and over it to the corner
+    [-4415.5, 3516.5, 320.3], [-4417.2, 3496.6, 319.1], [-4413.7, 3466.9, 317.5], [-4405.3, 3438.2, 316.5], [-4384.1, 3393, 317.4], [-4353.3, 3341.5, 321.6], [-4323.6, 3301.4, 325.6], [-4278.2, 3248.1, 331.2],
+    [-4261.4, 3223.3, 333.6], [-4253.3, 3205.1, 335.2], [-4248.4, 3185.8, 336.8], [-4247.1, 3155.9, 339.2], [-4256.7, 3086.6, 344.8], [-4259.2, 3046.8, 348], [-4254.3, 2987, 352.8], [-4248.9, 2917.3, 358.4],
+    [-4245.5, 2857.5, 363.2], [-4239.5, 2828.1, 365.6], [-4228.8, 2800.2, 368], [-4213.6, 2774.4, 370.4], [-4182.5, 2735.3, 374.4], [-4134.1, 2684.8, 380], [-4082.6, 2637.5, 385.6], [-4042.3, 2608.1, 389.6],
+    [-4007, 2589.4, 392.8], [-3978.7, 2579.4, 395.2], [-3939.5, 2572.1, 398.4], [-3869.7, 2567.6, 404], [-3830.2, 2561.9, 407.2], [-3792.1, 2549.8, 410.4], [-3738.4, 2523.2, 415.2], [-3693.4, 2501.5, 419.2],
+    [-3646, 2485.9, 423.2], [-3588.3, 2469.5, 426.8], [-3561.1, 2457.1, 427.8], [-3544.8, 2445.5, 428.3], [-3531.3, 2430.9, 429],
+    MEETS.corner];
+  const line = part(highLine({ via: [...via, ...START] }, { curve, even, runs }), via[0], MEETS.corner, runs);   // the east rim goes on in the same curve
+  return [{ name: 'the north rim', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, ...line,
     rock: { over: [1.8, 30, 6],
-      // gone: the bench between the first two bends, a spur at the second, the tongue, the block's north side, and the ridge north and west of the pass
+      // gone: the bench between the first two bends, a spur at the second, the tongue, and the block's north side
       takes: [{ y: 226, poly: [[-2640, 4275], [-2700, 4225], [-2800, 4205], [-2870, 4195], [-2860, 4275], [-2700, 4290]] },
         { y: 292, poly: [[-2415, 4345], [-2525, 4345], [-2530, 4295], [-2420, 4290]] },
         { y: 342, poly: [[-2200, 4250], [-2195, 3990], [-2165, 3845], [-2290, 3840], [-2305, 3930], [-2345, 4040], [-2370, 4130], [-2330, 4200], [-2270, 4235]] },
-        { y: 428, poly: [[-2370, 3990], [-2480, 3985], [-2600, 4000], [-2740, 4030], [-2760, 4070], [-2560, 4090], [-2540, 4170], [-2460, 4200], [-2380, 4170]] },
-        { y: 238, wall: 1.5, poly: [[-3790, 2692], [-3840, 2694], [-3915, 2652], [-3985, 2672], [-4000, 2745], [-3860, 2755], [-3800, 2800], [-3775, 2780]] },
-        { y: 217, wall: 1.8, poly: [[-3692, 2674], [-3640, 2664], [-3590, 2647], [-3552, 2636], [-3556, 2680], [-3620, 2692], [-3690, 2712]] }],
+        { y: 428, poly: [[-2370, 3990], [-2480, 3985], [-2600, 4000], [-2740, 4030], [-2760, 4070], [-2560, 4090], [-2540, 4170], [-2460, 4200], [-2380, 4170]] }],
       // fallen: in the canyon's head, along the foot of the wall under the lower leg, and on the terrace between the bends
       heaps: [{ edge: [[-3345, 4300, 160], [-3322, 4200, 172], [-3290, 4115, 180], [-3190, 4142, 185], [-3080, 4152, 190], [-3030, 4182, 192], [-2960, 4225, 194]], slope: 0.65 },
         { edge: [[-2875, 4295, 140], [-2790, 4345, 132], [-2700, 4348, 124], [-2640, 4352, 118], [-2575, 4382, 110], [-2515, 4408, 102], [-2420, 4438, 95], [-2340, 4452, 89], [-2288, 4438, 85], [-2245, 4395, 76], [-2200, 4310, 65], [-2155, 4220, 55]], slope: 0.8, behind: 20 },
