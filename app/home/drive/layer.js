@@ -194,8 +194,8 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   }
   // THE CARS, ONE ROW A CAR (L361, his 14:50: "when you click change car, it should go only one version of the t-180, but then when you hover over it
   // it has a drop down that lets you make it active"): each carries its three ways to steer, Classic, Modern and Active (controller.js STEERS), at
-  // the row's end, shown while the row is hovered or focused, and at rest only as a mark when it is not Classic that is picked for it. It
-  // opens INSIDE the row, not beside the list: the list scrolls (chrome.css .menu-rows, overflow-y auto), which would clip anything outside it.
+  // the row's end, on every row as soon as the list opens, with a mark on the one picked for that car. They
+  // stand INSIDE the row, not beside the list: the list scrolls (chrome.css .menu-rows, overflow-y auto), which would clip anything outside it.
   // Clicking the row picks the car the way it was picked last (Classic until one is); clicking one of the three picks the car that way.
   function carRows(list, st, pick) {
     const chosen = home.carEntry(), items = st.cars.map((c) => ({ id: c.id, name: c.name, shown: home.shownVariant(c.id), steer: home.steerOf(c.id) }));
