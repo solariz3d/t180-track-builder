@@ -33,14 +33,20 @@ export function makeSunShadow({ radius, top, size = 4096 }) {
 
   // the picture fitted to the casters' cylinder as the light sees it: a low sun sees it as a thin band, so its texels go where they count
   const at0 = new THREE.Vector3(0, top / 2, 0), up = new THREE.Vector3(), info = { texel: [0, 0], draws: 0 };
-  const draw = (renderer, dir) => {
+  // draw(renderer, dir)          the picture taken and shown
+  // draw(renderer, dir, true)    the next one, taken out of sight: nothing that is drawn reads it until bring(renderer) has the card copy it over the one shown. False: there is none
+  let back = null, next = null;
+  const draw = (renderer, dir, aside = false) => {
+    if (aside && !back) { const t = depth.clone(); back = { depth: t, rt: new THREE.RenderTarget(size, size, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: t, generateMipmaps: false }) }; }
     const s = Math.min(1, Math.abs(dir.y)), c = Math.sqrt(1 - s * s), w = radius, h = radius * s + top / 2 * c + 0.5, d = radius * c + top / 2 * s + 0.5;
     cam.left = -w; cam.right = w; cam.top = h; cam.bottom = -h; cam.near = 0; cam.far = 2 * d; cam.updateProjectionMatrix(); plain.makeOrthographic(-w, w, h, -h, 0, 2 * d, THREE.WebGPUCoordinateSystem);
     cam.position.copy(at0).addScaledVector(dir, d); cam.up.copy(s > 0.999 ? up.set(0, 0, 1) : up.set(0, 1, 0)); cam.lookAt(at0); cam.updateMatrixWorld(true);
-    M.value.multiplyMatrices(plain, cam.matrixWorldInverse); info.texel = [2 * w / size, 2 * h / size]; info.draws++;
-    lean.value.set(dir.x, dir.z).divideScalar(Math.max(s, 1e-3)); soft.value = 2 * Math.max(info.texel[0], info.texel[1] / Math.max(s, 1e-3));   // two texels, laid out along the light
-    const was = renderer.getRenderTarget(), mrt = renderer.getMRT(); sideOf(renderer, depth); renderer.setRenderTarget(rt); renderer.setMRT(null);
+    const m = new THREE.Matrix4().multiplyMatrices(plain, cam.matrixWorldInverse), texel = [2 * w / size, 2 * h / size], to = aside ? back : { depth, rt }; info.draws++;
+    const say = () => { M.value.copy(m); info.texel = texel; lean.value.set(dir.x, dir.z).divideScalar(Math.max(s, 1e-3)); soft.value = 2 * Math.max(texel[0], texel[1] / Math.max(s, 1e-3)); };   // two texels, laid out along the light
+    if (aside) next = say; else { next = null; say(); }
+    const was = renderer.getRenderTarget(), mrt = renderer.getMRT(); sideOf(renderer, to.depth); renderer.setRenderTarget(to.rt); renderer.setMRT(null);
     try { renderer.render(scene, cam); } finally { renderer.setRenderTarget(was); renderer.setMRT(mrt); } };
+  const bring = (renderer) => { if (!next) return false; renderer.copyTextureToTexture(back.depth, depth); next(); next = null; return true; };
 
   const place = (P) => { const k = M.mul(vec4(P, 1)); return vec3(k.x.mul(0.5).add(0.5), float(0.5).sub(k.y.mul(0.5)), k.z.sub(0.0004).min(0.99999)); };
   const inside = (q) => { const e = q.xy.sub(0.5).abs(); return step(e.x.max(e.y), 0.4985).mul(step(0, q.z)); };
@@ -49,6 +55,6 @@ export function makeSunShadow({ radius, top, size = 4096 }) {
   const among = (P) => { const q = place(P); return read(q.xy, q.z); };
   const over = (P, y) => P.xz.add(vec2(lean).mul(float(y).sub(P.y)));
   const at = (P) => Fn(() => { const q = place(P).toVar(), v = float(1).toVar(); If(inside(q).greaterThan(0), () => { v.assign(softDepth(depth, size, q.xy, q.z)); }); return v; })();
-  return { add, draw, tap, among, at, over, soft, info: () => ({ size, texel: info.texel.map((t) => +t.toFixed(4)), draws: info.draws, casters: scene.children.length }),
-    dispose: () => { rt.dispose(); depth.dispose(); solid.dispose(); for (const m of cuts.values()) m.dispose(); } };
+  return { add, draw, bring, tap, among, at, over, soft, info: () => ({ size, texel: info.texel.map((t) => +t.toFixed(4)), draws: info.draws, casters: scene.children.length }),
+    dispose: () => { rt.dispose(); depth.dispose(); if (back) { back.rt.dispose(); back.depth.dispose(); } solid.dispose(); for (const m of cuts.values()) m.dispose(); } };
 }

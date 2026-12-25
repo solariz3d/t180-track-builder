@@ -12,7 +12,8 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { makeLight } from './light.js';
-import { makeShadow, landPatch } from './shadow.js';
+import { makeShadow, landPatch, due } from './shadow.js';
+import { shot } from '../shotnow.js';
 import { makeSurfaces, noiseInSteps, NAMES } from './surface.js';
 import { createSender } from '../upload.js';
 import { readShapes, geo, partOf, makeOne, makeFar, makeMany } from './place.js';
@@ -21,7 +22,7 @@ import { checked, listOf, parts } from './list.js';
 import { standRows, joining, whole, nearing, toneOf, handedOver } from './pack.js';
 export { NAMES, geo, partOf, makeOne, makeFar, makeMany, readShapes, listOf, toneOf, handedOver };
 
-const ASSETS = new URL('../assets/', import.meta.url), REDRAW = Math.cos(0.15 * Math.PI / 180);   // a shadow is taken again when the sun has moved 0.15 deg
+const ASSETS = new URL('../assets/', import.meta.url);
 const SEND = 384 * 1024;   // bytes of picture handed to the card in one frame
 const STEP_MS = 1;   // ms of a frame the kit's own long work takes: the noise picture, a file unpacked
 
@@ -92,7 +93,8 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
   // THE PICTURES ARE TAKEN A STEP A FRAME, one queue for all the places: a whole one where the sun has moved, else a slice of what is new in one. Nothing that is
   // in a picture already is drawn again because another place came in. ready() resolves when none is left
   let closed = false, busy = null;
-  const stale = (s) => s.drawn && s.drawn.dot(light.sun) <= REDRAW, waiting = (s) => !s.drawn || s.fresh();
+  let cutN = null, cutAt = 0; const cutAgo = () => { const t = performance.now(); if (shot.n !== cutN) { cutN = shot.n; cutAt = t; } return t - cutAt; };
+  const stale = (s) => !!s.drawn && due(s.drawn.angleTo(light.sun) * 180 / Math.PI, { shot: shot.on, seen: s.seen || (() => true), cut: cutAgo() }), waiting = (s) => !s.drawn || s.fresh();
   const work = async () => { for (let s; !closed && (s = shadows.find(stale) || shadows.find((q) => q.asked && waiting(q)));) {
     if (stale(s)) { s.drawn = light.sun.clone(); s.draw(renderer, s.drawn); } else { if (!s.drawn) s.drawn = light.sun.clone(); await s.drawNew(renderer, s.drawn, nextFrame); }
     await nextFrame(); } };

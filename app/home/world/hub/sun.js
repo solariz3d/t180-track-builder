@@ -22,6 +22,8 @@
 // For the room itself: cast(object, footprints), start(), follow(desert), desertSun(), moonOn(sky), groundShadow(y, r), apply(), keep(), carLight(i), clock(), sunTo(), rebake(),
 // info(), digest(), bayVis(), dispose().
 //
+// NOTHING STEPS IN AN IDLE SHOT (shotnow.js): the clock is followed at the cuts. The building's next picture is taken out of sight during a shot and shown at the next cut; the places' are taken
+// while they are not in view (kit/shadow.js due); the land's shadow runs from one to the next and never steps (outside/landdraw.js makeShade).
 // THE SHADOW is one picture of the building from the sun (sun_shadow.js), taken again when the sun has moved REDRAW degrees. From it a small picture of the
 // floor is made (field): how much sun falls round each place, blurred for the bounce, and near it for the bays' cars.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
@@ -30,12 +32,15 @@ import '../themes/daylight.js';      // self.T180Daylight
 import { skyAt, keyAt, airNodes, MOON } from '../outside/sky.js';
 import { HAZE_H, HAZE, HUB_FAR } from '../outside/desert.js';   // the land's own air, so the building fades no faster than the sand it stands on
 import { makeSunShadow } from './sun_shadow.js';
+import { watcher } from '../kit/shadow.js';
+import { shot } from '../shotnow.js';
 const { Fn, Loop, uniform, float, vec2, vec3, vec4, uv, cameraPosition, normalize, normalWorld, positionWorld, positionWorldDirection, dot, length, sqrt,
   smoothstep, mix, pow, texture, exp, max, min, select, screenCoordinate, interleavedGradientNoise, step, cos, sin, abs, atan, fract, round, If } = TSL;
 
 export const OLD_SUN = [0.41, -0.19, 0.89];            // the fixed low sun of the first build, for W.solar.sunTo
 export const SUN_I = 4.0, SKY = 0.4 / 0.095;           // the light on a face square to the sun, over sunCol; the open sky's light, over uAmb
 const REDRAW = 0.1;                                    // deg: how far the sun moves before its shadows are taken again (about 24 s)
+const TICK = 10000, SHORT = 4000, HELD = 60000;        // ms: how often the light follows the clock; at a cut, no sooner than this after the last time; a shot longer than this is held, and the light goes on in it
 const NIGHT_AMB = 0.2, NIGHT_FILL = 0.3, NIGHT_ENV = 0.3, NIGHT_HAZE = 0.15, NIGHT_EV = 1.0;   // at night, the share kept of: the room's sky light, the
                                                        // leaves' fill, the environment, the haze; and the exposure raised NIGHT_EV stops
 const SUN_AIR = 0.025, SUN_CAR = 1.3;                  // the air's glow per m; the car's accent
@@ -166,10 +171,12 @@ export function createSun(ctx, S) {
   let sky = lightNow(), key = keyAt(sky), desert = null, drawn = null, lastSky = performance.now();
   const dirNow = () => new THREE.Vector3(...key.dir).normalize();
   // the pictures taken again for the light as it stands; nothing to take when it is dark or lies along the ground
+  let aside = null;   // the light's direction in the building's next picture, while that waits for a cut
   let rest = [];   // of a step of the clock: the pictures still to be taken, one a frame (keep)
   const floor = () => { const was = renderer.getRenderTarget(), mrt = renderer.getMRT(); renderer.setRenderTarget(fieldRT); renderer.setMRT(null); try { quad.render(renderer); } finally { renderer.setRenderTarget(was); renderer.setMRT(mrt); } }, take = (d) => { shadow.draw(renderer, d); floor(); };
   // the light's direction and the building's picture for it go together; the floor's small picture is made from that one, and may come a frame later. aim() false: nothing to take
-  const aim = () => { const d = dirNow(); uToSun.value.copy(d); sun.position.copy(d).multiplyScalar(60); drawn = d; if (d.y < 0.004 || Math.max(...key.col) < 1e-4) { bayV = bayV.map(() => 0); return false; } shadow.draw(renderer, d); return true; };
+  const show = (d) => { uToSun.value.copy(d); sun.position.copy(d).multiplyScalar(60); drawn = d; }, dark = (d) => d.y < 0.004 || Math.max(...key.col) < 1e-4;
+  const aim = () => { const d = dirNow(); aside = null; show(d); if (dark(d)) { bayV = bayV.map(() => 0); return false; } shadow.draw(renderer, d); return true; };
   const redraw = () => { rest = []; return aim() ? lay() : Promise.resolve(); };
   const lay = () => { floor(); return readBays().catch((e) => console.error(`the bays' share of the sun was not read: ${e && e.message}`)); };
   const applySky = (soon = false) => { const day = sky.day, k = skyAt(sky.elev, key.full), glow = Math.max(...key.col) / Math.max(...MOON), lum = (k.oAmb[0] + k.oAmb[1] + k.oAmb[2]) / 3;
@@ -180,11 +187,22 @@ export function createSun(ctx, S) {
     uRing.value = 1 - day; uCars.value = 1 - day * (1 - RING.day); uEnvI.value = scene.environmentIntensity = ENV * (NIGHT_ENV + (1 - NIGHT_ENV) * day); renderer.toneMappingExposure = Math.pow(2, NIGHT_EV * (1 - day));
     if (desert) desert.setSun(new THREE.Vector3(...sky.toSun), key.moon ? key : null, soon); };   // (the second: the moon, once it is the light)
     // everything that throws shadow is in: the floor's map made, the pictures taken. Their pipelines are built off the frame first
-  const start = async () => { aoTex.value = bakeAO(prints, HALF); if (!ctx.toSun) scene.add(sun, sun.target); applySky();
+  const start = async () => { watcher.camera = ctx.camera || null; aoTex.value = bakeAO(prints, HALF); if (!ctx.toSun) scene.add(sun, sun.target); applySky();
     await renderer.rehearseAsync(() => take(new THREE.Vector3(0, 1, 0))); await redraw(); };   // rehearsed whatever the hour, or a hub opened in the dark would build them in a frame at sunrise
-  // THE CLOCK KEPT, each frame: every 10 s the light follows the clock (values only); the pictures when it has moved REDRAW, each in a frame of its own after that one
-  const keep = () => { if (rest.length) { rest.shift()(); return; } const now = performance.now(); if (now - lastSky < 10000) return; lastSky = now; if (clockOver || sunOver) return; sky = lightNow(); key = keyAt(sky); applySky(true);
-    if (!drawn || drawn.dot(dirNow()) < Math.cos(REDRAW * Math.PI / 180)) rest = [() => { if (!aim()) rest = []; }, lay]; };
+  // THE CLOCK KEPT, each frame: every 10 s the light follows the clock (values only); the pictures when it has moved REDRAW, each in a frame of its own after that one.
+  // In an idle shot: at the cut, where the building's next picture waits already and only has to be copied; the one after it is taken a while later, out of sight
+  const moved = (from, by) => !from || from.dot(dirNow()) < Math.cos(by * Math.PI / 180), anew = () => { rest = [() => { if (!aim()) rest = []; }, lay]; };
+  const follow = (now) => { lastSky = now; if (clockOver || sunOver) return false; sky = lightNow(); key = keyAt(sky); applySky(true); return true; };
+  let cutN = null, cutAt = 0;
+  const keep = () => { const now = performance.now();
+    if (shot.on && shot.n !== cutN) { cutN = shot.n; cutAt = now; const going = now - lastSky < SHORT ? !(clockOver || sunOver) : follow(now), night = dark(dirNow());
+      if (aside && !night && !moved(aside, 1)) { shadow.bring(renderer); show(aside); aside = null; rest = [lay]; }
+      else if (going && moved(drawn, night ? REDRAW : 1)) anew();   // none waits that would do: taken now, as outside the shots
+      return; }
+    if (rest.length) { rest.shift()(); return; }
+    if (!shot.on) { cutN = null; if (now - lastSky >= TICK && follow(now) && moved(drawn, REDRAW)) anew(); return; }
+    if (now - cutAt >= HELD && now - lastSky >= TICK) { follow(now); return; }
+    if (now - cutAt >= 1000 && !clockOver && !sunOver && !dark(dirNow()) && moved(aside || drawn, REDRAW)) { aside = dirNow(); shadow.draw(renderer, aside, true); } };
   const skyInfo = () => ({ clock: clockNow().toString(), elev: +sky.elev.toFixed(2), az: +sky.az.toFixed(2), day: +sky.day.toFixed(3), sunUp: +sky.sunUp.toFixed(3), light: key.moon ? 'moon' : 'sun',
     moonAge: +sky.moon.age.toFixed(3), moonIllum: +sky.moon.illum.toFixed(3), moonElev: +sky.moon.elev.toFixed(2), ev: +(NIGHT_EV * (1 - sky.day)).toFixed(2), shadow: shadow.info() });
   const again = () => { sky = lightNow(); key = keyAt(sky); applySky(); lastSky = performance.now(); return redraw(); };
