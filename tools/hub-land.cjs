@@ -2,13 +2,14 @@
 'use strict';
 // node tools/hub-land.cjs [out file]: makes app/home/world/outside/land_1.bin to land_3.bin, pressed: the canyon and the ground round the hub (landfile.js opens them, land.js reads them,
 // desert.js draws them). Given an out file, it puts all of the land into that one, to look at, and leaves the hub's own as they are.
+// LAND_THREADS=2 in the environment: at most so many threads for the shape, where the machine is wanted for something else (6 without it; the land is the same).
 // The same code gives the same land: every random is seeded. Steps: the shape (a plateau cut into ledges, by how far a point lies behind the wall's foot, with
 // the floors and gaps that areas/plan.js asks for), rain (droplets that cut gullies and leave fans), then the areas' own ground (pads, terraces, the butte with
 // its rake, the shelves over the mouths, pools), then every line of outside/network.js (the river's valley and bed, the flat ground, the roads, the ditches), and
 // last the tiles: fine where it matters, coarse where it does not.
 const fs = require('fs'), path = require('path'), { Worker, isMainThread, workerData } = require('worker_threads');
 const L = require('../app/home/world/outside/land.js'), P_ = require('../app/home/world/areas/plan.js'), K = require('../app/home/world/areas/links.js'), NET = require('../app/home/world/outside/network.js'), { makeEarthwork } = require('./land/earthwork.cjs');
-const WELL = require('../app/home/world/areas/well/sums.js'), PEND = require('../app/home/world/areas/pendulum/sums.js');
+const WORN = require('./land/worn.cjs'), WELL = require('../app/home/world/areas/well/sums.js'), PEND = require('../app/home/world/areas/pendulum/sums.js');
 const { AREAS, polar, toLocal, toWorld, outside } = P_, LAKE = { ...P_.LAKE, arms: P_.LAKE.arms.filter((a) => !a.sheet) };
 const OUTSIDE = path.join(__dirname, '../app/home/world/outside'), OUTS = process.argv[2] ? [process.argv[2]] : require('../app/home/world/outside/landfile.js').HALVES.map((n) => path.join(OUTSIDE, n));
 const LEAN = isMainThread ? (process.argv.includes('--lean') ? 1 : 0) : workerData[3];   // degrees the beds lean, up toward the lake. Off: desert.js colours the beds by dip() and has to follow it first
@@ -198,7 +199,7 @@ function damWalls(lx, lz, x, z, h) {
 // the shape, a band of rows to a thread: each point stands alone, so the split changes nothing
 (async () => {
 const BANDS = 48, shared = isMainThread ? [new SharedArrayBuffer(N * N * 4), new SharedArrayBuffer(N * N * 4), new SharedArrayBuffer(4), LEAN, new SharedArrayBuffer(N * N)] : workerData, H = new Float32Array(shared[0]), soft = new Float32Array(shared[1]), turn = new Int32Array(shared[2]), was = new Uint8Array(shared[4]);   // was: rock before the south was made, 1 or 0
-if (isMainThread) await Promise.all(Array.from({ length: Math.max(1, Math.min(6, require('os').cpus().length - 2)) }, () => new Promise((ok, no) => { const w = new Worker(__filename, { workerData: shared }); w.on('error', no); w.on('exit', (c) => (c ? no(new Error(`a shape thread ended with ${c}`)) : ok())); })));
+if (isMainThread) await Promise.all(Array.from({ length: Math.max(1, Math.min(Number(process.env.LAND_THREADS) || 6, require('os').cpus().length - 2)) }, () => new Promise((ok, no) => { const w = new Worker(__filename, { workerData: shared }); w.on('error', no); w.on('exit', (c) => (c ? no(new Error(`a shape thread ended with ${c}`)) : ok())); })));
 else for (let b; (b = Atomics.add(turn, 0, 1)) < BANDS;) for (let j = Math.floor(b * N / BANDS); j < Math.floor((b + 1) * N / BANDS); j++) for (let i = 0; i < N; i++) {
   const x = i * CELL - HALF, z = j * CELL - HALF, r = Math.hypot(x, z), k = j * N + i;
   if (r <= L.FLAT.r + 8) { H[k] = L.FLAT.y; continue; }
@@ -257,10 +258,26 @@ for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) for (const l
   const done = smooth(smooth(open, 2), 1); for (let k = 0; k < N * N; k++) if (near[k]) H[k] = mix(H[k], done[k], near[k]);
 }
 
-const sample = (x, z) => { const px = Math.min(N - 1.001, Math.max(0, (x + HALF) / CELL)), pz = Math.min(N - 1.001, Math.max(0, (z + HALF) / CELL)), i = px | 0, j = pz | 0, u = px - i, v = pz - j, k = j * N + i; return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + N] * (1 - u) + H[k + N + 1] * u) * v; };
+const inReach = (p, x, z, m) => { const f = p.footprint, R = f.r || Math.hypot(f.w / 2 + Math.abs(f.cx || 0), f.d / 2 + Math.abs(f.cz || 0)); return Math.abs(x - p.x) < R + m && Math.abs(z - p.z) < R + m; };
+// ---- THE THIN BLADES TAKEN OFF everywhere else (tools/land/worn.cjs): not in the ground of a road or of a place, whose heights are read off this sheet and stay as they are, and
+// only what was rock from the first: a low wall is meant to be thin. The tiles are still chosen by the land as it was (rough): a road that crosses from one tile to a coarser one
+// lies on that one's edge, so another choice would move it by a few centimetres ----
+let rough = H;
+{
+  const free = new Float32Array(N * N).fill(1), hold = (x, z, m, far) => { const i0 = Math.max(0, Math.floor((x - far + HALF) / CELL)), i1 = Math.min(N - 1, Math.ceil((x + far + HALF) / CELL)), j0 = Math.max(0, Math.floor((z - far + HALF) / CELL)), j1 = Math.min(N - 1, Math.ceil((z + far + HALF) / CELL));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * N + i, w = ss(m, far, Math.hypot(i * CELL - HALF - x, j * CELL - HALF - z)); if (w < free[k]) free[k] = w; } };
+  for (const R of NET.ROADS) { const m = R.w / 2 + 15; for (let i = 0; i + 1 < R.p.length; i++) { const a = R.p[i], b = R.p[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6)); for (let q = 0; q <= n; q++) hold(mix(a[0], b[0], q / n), mix(a[1], b[1], q / n), m, m + 25); } }
+  for (const b of buttes) if (b.r < 45) hold(b.x, b.z, b.r + 15, b.r + 45);   // a rock that was planned slim stays as slim and as tall
+  // two of the places are no ground at all but a stretch of country: the power lines of the whole map, and the hidden canyon, whose own roads are held like any other
+  const PLACES = [...Object.values(AREAS), ...Object.values(P_.BESIDE)].filter((p) => p.footprint && p.name !== 'lines' && p.name !== 'hidden');
+  for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { if (!(firstSoft[k] > 0.5)) { free[k] = 0; continue; } if (!free[k]) continue; const x = i * CELL - HALF, z = j * CELL - HALF; for (const p of PLACES) if (inReach(p, x, z, 80)) free[k] = Math.min(free[k], ss(20, 60, outside(p.footprint, ...toLocal(p, x, z)))); }
+  rough = Float32Array.from(H); const r = WORN.wear(H, N, { cell: CELL, may: (i, j) => free[j * N + i] }); H.set(r.H); say(`the blades: ${r.taken} points came down by over 1 m, the most by ${r.most.toFixed(0)} m`);
+}
+
+let sheet = H; const asItWas = (f) => { sheet = rough; try { return f(); } finally { sheet = H; } };   // what f works out from the land before the blades went
+const sample = (x, z, H_ = sheet) => { const px = Math.min(N - 1.001, Math.max(0, (x + HALF) / CELL)), pz = Math.min(N - 1.001, Math.max(0, (z + HALF) / CELL)), i = px | 0, j = pz | 0, u = px - i, v = pz - j, k = j * N + i; return (H_[k] * (1 - u) + H_[k + 1] * u) * (1 - v) + (H_[k + N] * (1 - u) + H_[k + N + 1] * u) * v; };
 
 // ---- the areas' own ground, cut after the rain so that level is level. Every step takes a height and gives a height; `w` is how much of the new one ----
-const inReach = (p, x, z, m) => { const f = p.footprint, R = f.r || Math.hypot(f.w / 2 + Math.abs(f.cx || 0), f.d / 2 + Math.abs(f.cz || 0)); return Math.abs(x - p.x) < R + m && Math.abs(z - p.z) < R + m; };
 const pad = (h, q, a) => mix(q.y, h, ss(0, q.blend, outside(q, ...a)));
 // the stand that looks at the race circuit's tower is no area, but it stands on level ground too; it is levelled after the circuit's own ground, which lies all round it, and 1.5 m past its floor, or the grid's slope would begin under it
 const DRIFT = require('./land/drift.cjs')({ noise, ss, mix });   // the drift track's own ground, in the bowl of cliffs
@@ -342,7 +359,7 @@ const pieces = laid.filter((R) => !R.wall).flatMap((R) => R.p.slice(1).flatMap((
   return keep.map(([f, t]) => ({ R, a: [mix(a[0], b[0], f), mix(a[1], b[1], f)], b: [mix(a[0], b[0], t), mix(a[1], b[1], t)], ya: mix(R.y[i], R.y[i + 1], f), yb: mix(R.y[i], R.y[i + 1], t) })); }));
 const REACH = 64, nearRoads = finder(pieces, (s) => s.R.w / 2 + REACH);
 // a road laid by outside/roadline.js leans and has heights of its own: its ground is dug for it (tools/land/earthwork.cjs), cuts, ditches and banks, over what every other road has left
-const DUG = NET.ROADS.filter((R) => R.lean && !R.wall), earth = makeEarthwork({ roads: DUG, before, noise, sink: SINK });
+const DUG = NET.ROADS.filter((R) => R.lean && !R.wall), dig = () => makeEarthwork({ roads: DUG, before, noise, sink: SINK }), earth = dig(), FINELY = asItWas(dig);   // FINELY: where the digging asks for fine tiles, and only that
 function withRoads(x, z, h) {
   const list = nearRoads(x, z); if (!list.length) return h; const best = new Map();
   for (const s of list) { if (s.R.lean) continue; const [d, t] = onto(s, x, z), o = best.get(s.R); if (!o || d < o[0]) best.set(s.R, [d, mix(s.ya, s.yb, t) - SINK]); }
@@ -392,7 +409,7 @@ const near = (x0, z0, size, c, m) => { const dx = Math.max(x0 - c.x, 0, c.x - x0
 // close that the wider beds of a 2.5 m grid would leave no slope between them; a ditch is 5 m across, the river 12 or more. A road alone asks nothing: its bed widens
 const tight = HILL.flatMap((R) => { const s = NET.runs(R.p), bed = R.w + 2 * (VERGE + Math.SQRT2 * 2.5), out = []; R.p.forEach((a, i) => { for (let j = 0; j < R.p.length; j += 2) { if (Math.abs(s[i] - s[j]) < 90) continue; const d = Math.hypot(a[0] - R.p[j][0], a[1] - R.p[j][1]); if (d < 90 && Math.abs(R.y[i] - R.y[j]) > CLIMB * (d - bed)) { out.push(a); break; } } }); return out; });
 const ends = pieces.flatMap((s) => spans(s.R).flatMap((b) => [s.a, s.b].filter((q) => Math.abs(Math.hypot(q[0] - b.at[0], q[1] - b.at[1]) - (b.to - b.from) / 2) < 2)));   // where a road stops at a bridge, the bank goes down 4 m or more in as few metres
-const NEEDS = [[1.25, 14, WELL.FINE], [1.25, 75, [PEND.AT]], [2.5, 130, [PEND.AT]], [1.25, 12, earth.wants], ...earth.rough.map(([step, pts]) => [step, 12 + Math.SQRT2 * step, pts]), [2.5, 14, ends], [1.25, 12, tight], [1.25, 8, WALLED.filter((R) => R.fall && !R.grid).flatMap((R) => R.p.filter((_, i) => R.fall[i] > 2 && !(R.flat[i] > 0.5) || R.wider[i] > 1))], [2.5, 12, WALLED.filter((R) => !R.grid).flatMap((R) => R.p)], ...[1.25, 2.5, 5, 10].map((g) => [g, 8, WALLED.filter((R) => R.grid).flatMap((R) => R.p.filter((_, i) => R.grid[i] === g))]), [2.5, 5, NET.DITCHES.flatMap((D) => D.p.map((q) => [q[0], q[2]]))], [5, 12, W_.p.map((q) => [q[0], q[2]])], [5, 45, SOUTH.FINE], [10, 200, SOUTH.ROCK], [2.5, 30, [[SOUTH.CAVE.x, SOUTH.CAVE.z]]], [2.5, 34, SOUTH.CUT], [5, 1, SOUTH.RAMP], [5, 1, SOUTH.NEAR], [5, 1, BACK.NEAR], [10, 1, BACK.FAR], [5, 1, NET.ROADS.flatMap((R) => ((R.rock && R.rock.heaps) || []).filter((h) => h.grid === 5).flatMap((h) => h.edge))], [1.25, 30, SOUTH.TOWER.FINE], [2.5, 40, SOUTH.TOWER.NEAR], [2.5, 12, VIEW.pads.flatMap((q) => [-1, 0, 1].map((k) => toWorld(VIEW, q.x + k * q.w / 2, q.z)))], [2.5, 25, [toWorld(AREAS.solarfarm, -20, 630)]]];   // the last: rows of glass stand close beside that road, on the slope outside the fence. earth.rough: a dug road that names a coarser `grid` asks only for that, out to its wider bed
+const NEEDS = [[1.25, 14, WELL.FINE], [1.25, 75, [PEND.AT]], [2.5, 130, [PEND.AT]], [1.25, 12, FINELY.wants], ...FINELY.rough.map(([step, pts]) => [step, 12 + Math.SQRT2 * step, pts]), [2.5, 14, ends], [1.25, 12, tight], [1.25, 8, WALLED.filter((R) => R.fall && !R.grid).flatMap((R) => R.p.filter((_, i) => R.fall[i] > 2 && !(R.flat[i] > 0.5) || R.wider[i] > 1))], [2.5, 12, WALLED.filter((R) => !R.grid).flatMap((R) => R.p)], ...[1.25, 2.5, 5, 10].map((g) => [g, 8, WALLED.filter((R) => R.grid).flatMap((R) => R.p.filter((_, i) => R.grid[i] === g))]), [2.5, 5, NET.DITCHES.flatMap((D) => D.p.map((q) => [q[0], q[2]]))], [5, 12, W_.p.map((q) => [q[0], q[2]])], [5, 45, SOUTH.FINE], [10, 200, SOUTH.ROCK], [2.5, 30, [[SOUTH.CAVE.x, SOUTH.CAVE.z]]], [2.5, 34, SOUTH.CUT], [5, 1, SOUTH.RAMP], [5, 1, SOUTH.NEAR], [5, 1, BACK.NEAR], [10, 1, BACK.FAR], [5, 1, NET.ROADS.flatMap((R) => ((R.rock && R.rock.heaps) || []).filter((h) => h.grid === 5).flatMap((h) => h.edge))], [1.25, 30, SOUTH.TOWER.FINE], [2.5, 40, SOUTH.TOWER.NEAR], [2.5, 12, VIEW.pads.flatMap((q) => [-1, 0, 1].map((k) => toWorld(VIEW, q.x + k * q.w / 2, q.z)))], [2.5, 25, [toWorld(AREAS.solarfarm, -20, 630)]]];   // the last: rows of glass stand close beside that road, on the slope outside the fence. earth.rough: a dug road that names a coarser `grid` asks only for that, out to its wider bed
 NEEDS.push([5, 28, NET.ROADS.flatMap((R) => ((R.rock && R.rock.stands) || []).filter((s) => s.last).flatMap(({ poly }) => poly.flatMap((a, i) => { const b = poly[(i + 1) % poly.length]; return [a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]]; })))]);   // a block that holds a car back (land/highrock.cjs): on a coarser grid its step is one a car climbs
 const asked = (x0, z0, step) => NEEDS.some(([most, m, pts]) => step > most && pts.some(([x, z]) => near(x0, z0, step * L.TILE_N, { x, z }, m) < 0));
 // where a 10 m grid would spoil a place's level yard, or the bank of its pool, by more than a hand's breadth: a point just inside the edge, or just outside a pool's
@@ -408,7 +425,7 @@ function split(x0, z0, step) {
   let away = 1e9; for (const c of care) away = Math.min(away, Math.max(0, near(x0, z0, size, c, c.r))); if (away <= 0 && step > 10) return true;
   if (step === 10 && away > 60) return false;   // past that a wall is a kilometre or more from anywhere to stand
   const tol = step === 10 ? 1.8 + 0.006 * away : 1.2 + 0.004 * away; let bad = 0, n = 0, worst = 0;
-  for (let z = z0 + step / 2; z < z0 + size; z += step * 2) for (let x = x0 + step / 2; x < x0 + size; x += step * 2) { const e = Math.abs(sample(x, z) - (sample(x - step / 2, z - step / 2) + sample(x + step / 2, z - step / 2) + sample(x - step / 2, z + step / 2) + sample(x + step / 2, z + step / 2)) / 4); n++; if (e > tol) bad++; if (e > worst) worst = e; }
+  for (let z = z0 + step / 2; z < z0 + size; z += step * 2) for (let x = x0 + step / 2; x < x0 + size; x += step * 2) { const e = Math.abs(sample(x, z, rough) - (sample(x - step / 2, z - step / 2, rough) + sample(x + step / 2, z - step / 2, rough) + sample(x - step / 2, z + step / 2, rough) + sample(x + step / 2, z + step / 2, rough)) / 4); n++; if (e > tol) bad++; if (e > worst) worst = e; }
   // the river and the ditches cost tiles, and these pay for them: rock out past the places, never the walls seen from the hub, or a yard's edge or a pool's bank that needs the finer grid
   const far = step === 10 && near(x0, z0, size, { x: 0, z: 0 }, 2500) >= 0 && !RIMS.some(([x, z]) => near(x0, z0, size, { x, z }, 0) <= 0); if (step === 10) told.push([bad / n, worst, x0, z0]);
   return bad / n > (far ? 0.262 : step === 10 ? 0.07 : 0.04);
