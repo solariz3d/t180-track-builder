@@ -120,6 +120,11 @@ function pool(light, S) { const m = basic('stops-pool'); m.colorNode = Fn(() => 
     const c = light.lit({ P, N: vec3(0, 1, 0), alb, rough: float(1), shadow: S.at(P, vec3(0, 1, 0)) }).add(vec3(0.05, 0.62, 0.68).mul(net.mul(0.8).add(0.55)).mul(smoothstep(0.35, 0.8, light.U.night)).mul(0.85)); return light.fog(mix(c, light.skyOf(vec3(r.x, r.y.abs(), r.z)), f), P); })(); return m; }
 
 const merged = (list) => { const g = list.length > 1 ? mergeGeometries(list) : list[0]; if (!g) throw new Error('stops: the shapes do not merge'); g.computeBoundingSphere(); return g; };
+// a third of a shape is its colour, four numbers a point, and nearly all of it is the 1, 0, 0, 1 that geo() gives what has none: such a shape has a view of one list of them.
+// Nothing writes on a shape's colour once it is put together
+let ones = new Float32Array(0);
+const plainly = (g) => { const A = g.attributes.color.array; for (let i = 0; i < A.length; i += 4) if (A[i] !== 1 || A[i + 1] !== 0 || A[i + 2] !== 0 || A[i + 3] !== 1) return g;
+  if (ones.length < A.length) ones = Float32Array.from({ length: 2 * A.length }, (_, i) => (i % 4 === 0 || i % 4 === 3 ? 1 : 0)); g.setAttribute('color', new THREE.BufferAttribute(ones.subarray(0, A.length), 4)); return g; };
 // what was put down, as meshes. far: everything solid in one paint, for a kilometre away
 export function dress(w, kit, S, { far = false, name = 'stop' } = {}) {
   const group = new THREE.Group(), own = [], paint = [], shiny = [], plain = [], light = kit.light; group.name = `${name}-${far ? 'far' : 'near'}`;
@@ -136,7 +141,7 @@ export function dress(w, kit, S, { far = false, name = 'stop' } = {}) {
   if (plain.length) group.add(kit.one(partOf(`${name}-plain`, plain.map(([surface, geometry]) => ({ surface, geometry }))), { shadow: S, wear: PLAIN }));
   // the far version stands: its own pieces are done with. Those of the full one wait for an eye to come near, for good where none does, so each surface's are put together now:
   // one shape in the place of hundreds, and that much less to do when somebody arrives
-  if (far && w.away !== w.of) { w.away.clear(); for (const [s, list] of w.of) if (list.length > 1) w.of.set(s, [merged(list)]); }
+  if (far && w.away !== w.of) { w.away.clear(); for (const [s, list] of w.of) if (list.length > 1) w.of.set(s, [plainly(merged(list))]); }
   return { group, own };
 }
 export { MATT, GLOSS, PAINT, SHINY, PLAIN };   // the same paints for things drawn as one list of copies (../../props/index.js)

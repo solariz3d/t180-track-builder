@@ -230,8 +230,9 @@ export function drawRoads({ land, roads, mat, bridges = BRIDGES, all = ROADS, dr
 const PIECE = 8, APART = 500 /* m */;
 export function joinRoads(groups) {
   const runs = [], pieces = [], geos = [], at = new THREE.Vector3(0, 2, 0);
-  // whoever keeps a length's first shape, to free it at the end, is left holding none of its points
-  const empty = (g) => { g.dispose(); for (const k of Object.keys(g.attributes)) g.deleteAttribute(k); g.setIndex(null); };
+  // a length's first shape is freed, and its arrays emptied one by one: three lets go of a shape's attributes when it is freed but not of its list of the same (a render object's
+  // vertexBuffers) until the length is next drawn, which for a road far off is never
+  const empty = (g) => { g.dispose(); for (const a of [...Object.values(g.attributes), g.index]) a.array = new a.array.constructor(0); };
   for (const group of groups) { let run = null; const mouths = { group, name: 'desert-road-mouths', list: group.children.filter((o) => o.userData.mouth), always: true }; if (mouths.list.length) runs.push(mouths); for (const o of group.children) { if (o.userData.mouth) continue; if (!run || run.name !== o.name || run.list.length === PIECE) runs.push(run = { group, name: o.name, list: [] }); run.list.push(o); } }
   const choose = (p) => { const far = p.always || p.box.distanceToPoint(at) > APART * (p.far ? 1 : 1.04); if (far === p.far) return; p.far = far; p.mesh.visible = far; for (const o of p.list) o.visible = !far; };
   function* steps() {
