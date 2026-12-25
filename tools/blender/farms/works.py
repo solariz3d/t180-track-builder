@@ -265,9 +265,10 @@ def shade():
     for k in range(7):
         y = -2 + 4 / 7 * (k + .5); m = T((0, y, h + .235)) @ RX(24); w, d = 3.9, .4
         o += [hk.mesh([(a, b, c) for c in (-.018, .018) for a, b in ((-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2))], [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], P, None, m)]
+        up = .024                                    # the cells lie 6 mm over the panel's own face: at 1.5 the two flickered
         for j in range(4):
             a = -w / 2 + .025 + j * (w - .03) / 4
-            o.append(hk.hollow(hk.mesh([(a, -d / 2 + .02, .0195), (a + (w - .03) / 4 - .02, -d / 2 + .02, .0195), (a + (w - .03) / 4 - .02, d / 2 - .02, .0195), (a, d / 2 - .02, .0195)], [(0, 1, 2, 3)], P, None, m), .9))
+            o.append(hk.hollow(hk.mesh([(a, -d / 2 + .02, up), (a + (w - .03) / 4 - .02, -d / 2 + .02, up), (a + (w - .03) / 4 - .02, d / 2 - .02, up), (a, d / 2 - .02, up)], [(0, 1, 2, 3)], P, None, m), .9))
         for x in (-X, X): o += [slab((x - .02, x + .02), (y - .13, y - .115), (h + .08, h + .17), P, 0), slab((x - .02, x + .02), (y + .11, y + .125), (h + .08, h + .27), P, 0)]
     # the cables: crossed under the frame, and from each post to its beam's end
     wire = lambda a, b: [hk.tube([a, b], .006, 4, 'steel', cap=False), hk.tube([Vector(a).lerp(Vector(b), .12), Vector(a).lerp(Vector(b), .17)], .014, 6, 'steel')]

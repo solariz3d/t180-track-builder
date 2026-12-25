@@ -24,7 +24,9 @@ function tripod(w, ground, base) {
   for (const a of LEGS) { const c = Math.cos(a), s = Math.sin(a), g = ground(FEET * c, FEET * s), leg = (t, off = 0) => { const r = 3.4 + (FEET - 3.4) * t; return [c * r - s * off, top + (g - top) * t, s * r + c * off]; };
     // two masts side by side from the head to the clamp, and one from between them to the ground: the small one's legs, that slide
     for (const k of [-1, 1]) mast(w, leg(0, 3 * k), leg(0.6, 1.7 * k), 0.8, 0.2); mast(w, leg(0.42), leg(0.975), 0.95, 0.24);
-    for (const t of [0.44, 0.585]) { const [x, y, z] = leg(t); w.at(x, y, z, { ry: -a + PI / 2 }, () => { w.box('mustard', 6.2, 0.9, 1.9, 0, -0.45, 0); w.fine(() => { for (const k of [-1, 1]) w.cyl('mustard', 0.34, 0.34, 2.6, k * 2.5, 0, 0, { axis: 'z', seg: 10 }); }); }); }
+    // the clamps lie square to the leg and are deeper than its masts, so every pipe goes in at one end and out at the other, and none through a side; the bolts are heads on the faces, for the pipes fill the inside
+    const lean = -Math.atan2(FEET - 3.4, top - g), DEEP = 2.5;
+    for (const t of [0.44, 0.585]) { const [x, y, z] = leg(t); w.at(x, y, z, { ry: -a + PI / 2, rx: lean }, () => { w.box('mustard', 6.2, 0.9, DEEP, 0, -0.45, 0); w.fine(() => { for (const k of [-1, 1]) for (const e of [-1, 1]) w.cyl('mustard', 0.34, 0.34, 0.4, k * 2.5, 0, e * (DEEP / 2 + 0.15), { axis: 'z', seg: 10 }); }); }); }
     // small lights up each leg, so that it can be found by night from up on the rim
     for (const t of [0.12, 0.27, 0.42, 0.6, 0.78]) { const [x, y, z] = leg(t); w.ball('bulb', 0.3, x, y + 1.3, z, 1); }
     const tip = leg(0.965), toe = leg(1.004); w.tube('mustard', [tip, toe], 1.15, 12); w.cyl('concrete', 4.2, 3.7, 1.9, c * FEET, g - 1.2, s * FEET, { seg: 20 }); w.stood.push({ x: c * FEET, z: s * FEET, r: 5 }); }
@@ -65,7 +67,7 @@ function sandOf(ctx, base, ground, U) { const { light } = ctx, { lit, fog, skin,
 
 // ---- the bob: the small one's shape, turned from brass; its tip is in the sand. The origin is the pivot, so it swings by one turn ----
 function bobOf(ctx, kit) { const { light } = ctx, own = [], group = new THREE.Group();
-  const cut = [[0, 0], [0.1, 0.28], [0.22, 0.7], [1.0, 2.9], [1.5, 4.0], [1.66, 4.7], [1.66, 5.6], [1.5, 5.85], [1.5, 6.0]], cap = [[1.5, 7.1], [1.72, 7.2], [1.72, 7.5], [1.2, 7.95], [0.5, 8.3], [0.3, 8.9], [0.14, 9.3], [0, 9.3]];
+  const cut = [[0, 0], [0.1, 0.28], [0.22, 0.7], [1.0, 2.9], [1.5, 4.0], [1.66, 4.7], [1.66, 5.6], [1.5, 5.85], [1.5, 6.0], [1.25, 6.0]], cap = [[1.25, 7.1], [1.5, 7.1], [1.72, 7.2], [1.72, 7.5], [1.2, 7.95], [0.5, 8.3], [0.3, 8.9], [0.14, 9.3], [0, 9.3]];
   const g = mergeGeometries([cut, cap].map((l) => new THREE.LatheGeometry(l.map(([r, y]) => new THREE.Vector2(r, y - LINE)), 40))), m = new THREE.MeshBasicNodeMaterial(); m.name = 'pendulum-brass'; m.setupEnvironment = () => null; own.push(g, m);
   m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), v = normalize(P.sub(cameraPosition)), R = reflect(v, N), brass = vec3(0.70, 0.40, 0.115), old = mx_noise_float(P.mul(vec3(0.9, 0.35, 0.9))).mul(0.18).add(0.8), skyward = light.skyOf(normalize(vec3(R.x, R.y.abs().add(0.02), R.z))), floorward = vec3(light.U.oAmb).mul(vec3(0.5, 0.33, 0.22)).add(vec3(light.U.sunCol).mul(light.U.oSun).mul(vec3(0.16, 0.10, 0.065))), seen = mix(floorward, skyward.mul(0.85), smoothstep(-0.1, 0.1, R.y)).mul(mix(float(0.22), float(1), smoothstep(0, 0.16, R.y.sub(0.02).abs()))), f = float(0.62).add(pow(float(1).sub(dot(v.negate(), N).max(0)), float(5)).mul(0.38));
     return light.fog(light.lit(brass.mul(0.2).mul(old), N, P).add(seen.mul(brass).mul(f).mul(old)), P); })();
