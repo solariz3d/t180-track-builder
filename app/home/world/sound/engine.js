@@ -25,7 +25,8 @@ const PLAIN = { kind: 'piston', prime: 0, turn: 0.9, rpm: 300, beats: 4, depth: 
 const PEDAL = 0.7, BLIP = 0.3;                     // s from a touch to the floor; how far a touch goes at once
 const IDLES = 0.6, CAUGHT = 0.9;                   // how loud it idles against a full rev, so the start and a rev stand over it; s in which it comes down to that from the catch
 const TURNED = { jet: { fall: 0.35, drag: 0.03 }, electric: { fall: 2.2, drag: 0.4 } };   // no cylinders: how it runs down when it is off, of its revs and of its idle a second
-const ALONE = { jet: 1, electric: 1 };              // how loud it is made, so that it stands beside the others with nothing else sounding
+const ALONE = { jet: (load) => 1 + 1.9 * load, electric: (load) => 1.8 - 0.8 * load };   // how loud it is made by how hard it pushes, so that it stands beside the others with nothing else sounding: a bank has its turbine under an engine
+export const dying = (part) => clamp((part - 0.04) / 0.96, 0, 1) ** 0.8;   // what is left of its sound at this part of its idle as it runs down: nothing by the time it stands still
 const SPUN = 90;                                   // revs of the turbine under which it is still
 
 // ---- the engine as sums ----
@@ -107,10 +108,10 @@ export function makeEngine(ctx, { layers, spool = [], range, plan = PLAIN, pops 
   for (const L of layers) loop(L, body, true); for (const L of spool) loop(L, under, false);
   const shot = (i, t, gain, rate = 1, soft = 0.0015) => { const s = ctx.createBufferSource(), g = node(0); s.buffer = bufferOf(i); s.playbackRate.value = rate; const d = s.buffer.duration / rate, e = Math.min(soft, d / 2), f = Math.min(0.03, d / 4); s.connect(g); g.connect(out);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + e); g.gain.setValueAtTime(gain, t + d - f); g.gain.linearRampToValueAtTime(0, t + d); s.start(t); s.stop(t + d + 0.01); loose.add(s); s.onended = () => { loose.delete(s); g.disconnect(); }; };
-  let cursor = null, timer = null, asked = [], trace = null, was = 'still', cooling = null, lift = 1, rise = IDLES, burst = 0, lit = false, last = -1; const marks = [], turned = plan.kind in TURNED, alone = ALONE[plan.kind] || spun;
+  let cursor = null, timer = null, asked = [], trace = null, was = 'still', cooling = null, lift = 1, rise = IDLES, burst = 0, lit = false, last = -1; const marks = [], turned = plan.kind in TURNED, alone = ALONE[plan.kind] || (() => spun);
   // a bang: one of the bank's own, never the same twice running, the small ones higher and shorter; under a big one a second, lower
   const bang = (loud, t) => { const own = [pops.light, pops.cough, pops.catch].find((l) => l && l.length); if (!own) return; const one = (gain, rate) => { let k = Math.floor(random() * own.length); if (k === last) k = (k + 1) % own.length; last = k; shot(own[k], t, gain, rate); };
-    one(level * 2.6 * loud, (1.55 - 0.6 * loud) * (0.9 + 0.2 * random())); if (loud > 0.5) one(level * 1.5 * loud, 0.6 + 0.12 * random()); };
+    one(level * 1.5 * loud, (1.55 - 0.6 * loud) * (0.9 + 0.2 * random())); if (loud > 0.5) one(level * 0.9 * loud, 0.6 + 0.12 * random()); };
   const tick = (t) => { if (!cooling || t < cooling.at) return; shot(ticks[Math.floor(random() * ticks.length)], t, level * 0.5 * cooling.loud * (0.5 + 0.5 * random()), 0.94 + 0.12 * random()); cooling.gap *= 1.2; cooling.loud *= 0.93; cooling.at = t + cooling.gap * (0.6 + 0.8 * random()); if (--cooling.left <= 0) cooling = null; };
   // the curves from where they end now to `until`, a point every STEP; what was asked since is taken at the first of them
   const pump = (until) => {
@@ -125,8 +126,8 @@ export function makeEngine(ctx, { layers, spool = [], range, plan = PLAIN, pops 
       if (s === 'still' && was === 'stopping' && ticks.length) cooling = { at: cursor + 0.7, gap: 0.22, loud: 1, left: Math.round(clamp(4 + sums.warm / 2, 4, 15)) }; if (s !== 'still') cooling = null; tick(cursor); was = s;
       lift += (((s === 'cranking' || (turned && s === 'stopping')) && plan.spin.lift ? clamp((plan.spin.rest / Math.max(1, sums.spin)) ** 1.7, 1, plan.spin.lift) : 1) - lift) * (1 - Math.exp(-dt / 0.1));
       burst *= Math.exp(-dt / CAUGHT); const up = turned ? sums.load : s === 'cranking' ? 1 : Math.max(foot, burst, clamp((sums.rpm - range.idle * 1.1) / (range.top - range.idle), 0, 1)), full = IDLES + (1 - IDLES) * up; rise += (full - rise) * (1 - Math.exp(-dt / (full > rise ? 0.04 : 0.3)));   // up at once, and slowly back
-      const spin = { rpm: sums.spin, throttle: foot, afterburner: sums.burn, damage: 0, 'Event Cone Angle': 90 };
-      for (const v of voices) { const a = v.own ? layerAt(v.L, at, sums.rpm) : sums.spin > 0 ? layerAt(v.L, spin) : { gain: 0, rate: v.last ? v.last.rate : 1 }; a.gain *= v.own ? level * rise : level * rise * alone * lift * clamp(sums.spin / 250, 0, 1); const still = v.last && a.gain < 1e-6 && v.last.gain < 1e-6; if (still && !v.moving) { v.last = a; v.slept = true; continue; }
+      const own = alone(sums.load) * (turned && s === 'stopping' ? dying(sums.spin / range.idle) : 1), spin = { rpm: sums.spin, throttle: foot, afterburner: sums.burn, damage: 0, 'Event Cone Angle': 90 };
+      for (const v of voices) { const a = v.own ? layerAt(v.L, at, sums.rpm) : sums.spin > 0 ? layerAt(v.L, spin) : { gain: 0, rate: v.last ? v.last.rate : 1 }; a.gain *= v.own ? level * rise : level * rise * own * lift * clamp(sums.spin / 250, 0, 1); const still = v.last && a.gain < 1e-6 && v.last.gain < 1e-6; if (still && !v.moving) { v.last = a; v.slept = true; continue; }
         if (v.slept) { v.slept = false; v.g.gain.setValueAtTime(0, cursor - dt); v.src.playbackRate.setValueAtTime(a.rate, cursor - dt); }   // it was silent and left alone: its curves begin again here
         v.g.gain.linearRampToValueAtTime(a.gain, cursor); v.src.playbackRate.linearRampToValueAtTime(a.rate, cursor); v.moving = !v.last || Math.abs(a.gain - v.last.gain) > 1e-6; v.last = a; }
       // turned over it is heard in its squeezes, and at the end it dies away under its own weight

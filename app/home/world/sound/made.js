@@ -22,7 +22,7 @@ export function electricVoice(says) {
   const top = says.limit, idle = idleOf('electric', top), at = (points) => points.map(([x, v]) => [x * top, v]);
   const made = [
     [tone([[8, 0.5], [16, 0.12]]), ROOT, [[0, 0], [0.05, 0.35], [0.4, 0.8], [1, 0.75]], [[0, 0.55], [1, 1]]],          // the hum under it
-    [tone([[24, 0.42], [48, 0.12]]), ROOT, [[0, 0], [0.05, 0.12], [0.3, 0.5], [0.75, 0.8], [1, 0.62]], [[0, 0.35], [1, 1]]],   // the whine; a little less where it is highest
+    [tone([[24, 0.42], [48, 0.12]]), ROOT, [[0, 0], [0.05, 0.3], [0.3, 0.55], [0.75, 0.8], [1, 0.62]], [[0, 0.6], [1, 1]]],   // the whine; a little less where it is highest
     [rush(250, 2600), 9000, [[0, 0], [0.1, 0.05], [0.5, 0.35], [1, 1]], [[0, 0.6], [1, 1]]],
     [steady(5200), null, [[0, 0], [0.03, 0.02], [1, 0.03]], [[0, 0.3], [1, 1]]],
   ];
