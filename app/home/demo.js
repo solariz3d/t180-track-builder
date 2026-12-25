@@ -115,7 +115,6 @@ window.T180HomeDemo = function demo(scenario) {
       }
       if (cmd === 'launch_race') {
         if (scenario === 'nocm' && !cmGiven) return later({ ok: false, kind: 'cm_not_found', message: 'Content Manager.exe was not found in the places the hub looks' }, 300);
-        const steer = args && args.spec && args.spec.steer; if (steer && steer !== 'classic') return later({ ok: false, kind: 'steer_not_yet', message: `the hub cannot set a car to ${steer} yet` }, 300);   // as launch.rs
         out = true; reads = 0; return later({ ok: true }, 300);
       }
       if (cmd === 'set_cm_path') {

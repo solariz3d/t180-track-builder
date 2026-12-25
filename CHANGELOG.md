@@ -250,9 +250,6 @@ All notable changes to this project are recorded here. The format follows
   last so that nothing leaves the hub over full scale. `app/home/world/sound/hand.js`, `sources.js`.
 - **The desert is worked out once and kept.** The hub did the same sums for the land, the roads and all that stands beside them at every opening. A worker does them now and keeps the result on this PC; a copy counts only if it is whole and was made from
   exactly this build's sources, and where it does not, the sums are done again. `app/home/world/kept/`, `app/home/world/outside/made.js`.
-- **Each T-180 in the hub's car list opens to Classic, Modern and Active,** in place of Normal and Active, which looked for a second car folder that is no longer shipped. The three are one item in a
-  car's setup. A car is Classic until another is picked, and keeps its own; the last car's is remembered. Only Classic starts for now: how the game writes the item in a setup is not known yet, so with the
-  other two nothing is started and the hub says so. `app/home/controller.js`, `app/home/drive/layer.js`, `src-tauri/src/launch.rs`.
 - **Far roads are weathered, not left behind.** The farthest paved roads had lost their lines, their edges and patches of their tar, with sand right across. They now wear about half as much, in even
   steps from the hub out: pale tar with sealed cracks, faded lines that go on all the way, a whole edge and sand short of the wheels. Dirt tracks are as they were.
   `app/home/world/roadside/ring/ranks.js`, `app/home/world/hub/roads_surface.js`.
@@ -447,7 +444,7 @@ All notable changes to this project are recorded here. The format follows
 
 - **The Reflection Point's trail sits closer behind the car**, where it had been too spread out. The three echoes stand 0.15, 0.4 and 0.75 s back (were 0.2, 0.6 and 1.2) and the trail on the screen lives 1.6 s (was 2.6): variant B of three. Measured against the bench at the same car, pose and time, the port draws B where the bench does, to 0.5 px.
 
-- **Each T-180 and its active version are one car in the hub.** An installed `<car>_active` was listed as a car of its own, so Change car and the ring showed most cars twice (24 for 14 cars on one test machine). The hub now pairs `<car>_active` with `<car>` when both are installed and shows each car once; hovering its row in Change car offers Normal / Active, the ring has one slot per car wearing the version picked, the launch takes that version, and it is saved with the last car. ‹ › and ←/→ step car to car, never through the active versions. An `_active` with no normal version installed is still its own car.
+- **Each T-180 and its active version are one car in the hub.** An installed `<car>_active` was listed as a car of its own, so Change car and the ring showed most cars twice (24 for 14 cars on one test machine). The hub now pairs `<car>_active` with `<car>` when both are installed and shows each car once, in Change car and in the ring. Change car has one row a car and offers no version; an active one that is still the last car saved, or in a preset, opens and starts as before, and a click on the car's row leaves it for the car. ‹ › and ←/→ step car to car, never through the active versions. An `_active` with no normal version installed is still its own car.
 
 - **The right-drag turn is smooth to the pixel.** Each mouse move turned the car straight away, so a one-pixel move was a visible 0.46° snap and uneven mouse samples made uneven steps. The drag now sets where the car should face and the car eases there over about 40 ms; letting go flings from where the car is drawn. Under reduced motion the car follows the mouse exactly.
 
