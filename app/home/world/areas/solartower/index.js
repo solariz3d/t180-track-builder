@@ -9,8 +9,9 @@ import { makeGlow } from './glow.js';
 import { makeGround } from './ground.js';
 import { makeBlock } from './block.js';
 
-export async function build(ctx, place, kit) {
-  if (!kit) throw new Error('the solar tower needs the kit');
+export async function build(ctx, place, shared) {
+  if (!shared) throw new Error('the solar tower needs the kit');
+  const held = [], kit = { ...shared, shadow: (o) => { const s = shared.shadow(o); s.hold = true; held.push(s); return s; } };   // its shadows are on hold till all of it stands: another place's kit.ready() may come before (kit/index.js)
   const { THREE } = ctx, group = new THREE.Group(), yaw = yawOf(place); group.name = 'area-solartower';
   group.position.set(place.x, place.y, place.z); group.rotation.y = yaw; group.updateMatrixWorld(true);   // where the loader will stand it: the shadows are taken before that
   const wp = (x, y, z) => { const [a, b] = toWorld(place, x, z); return [a, place.y + y, b]; };
@@ -47,5 +48,6 @@ export async function build(ctx, place, kit) {
   const setSun = (sun) => { own.copy(sun.dir).applyAxisAngle(UP, -yaw); field.setSun(own, sun.el); glow.setSun(sun.el); };
   const tick = (dt, { camera }) => { eye.setFromMatrixPosition(camera.matrixWorld); group.worldToLocal(eye); field.tick(eye); const close = field.standing(); far.visible = true; field.far.visible = !close; ground.tick(eye, !close); block.tick(dt, eye, camera.fov); };
   const dispose = () => { field.dispose(); glow.dispose(); ground.dispose(); block.dispose(); pane.dispose(); };
+  for (const s of held) s.hold = false;
   return { group, far, near: async () => field.near, swap: 1750, footprints: [{ x: 0, z: 0, r: place.footprint.r }], tick, setSun, dispose, stats: Object.defineProperties({ ...field.stats }, Object.getOwnPropertyDescriptors(block.stats)) };
 }
