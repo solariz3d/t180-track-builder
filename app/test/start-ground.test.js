@@ -51,7 +51,7 @@ test('a start is laid over the higher side of a slope, and never up a wall', () 
 test('a track has begun once it has a start of its own or a road', () => {
   const d = D.createDoc('t', { world: 'desert' }); assert.equal(SA.begun(d), false); assert.equal(SA.begun(D.setStart(d, { pos: [1, 0, 0] })), true); assert.equal(SA.begun(D.setStart(d, { heading: 1 })), true);
   assert.equal(SA.waiting(d), true); assert.equal(SA.waiting(D.setStart(d, { heading: 1 })), false); assert.equal(SA.waiting(D.createDoc('plain')), false, 'a track with no world waits for no click');
-  assert.notEqual(SA.lineFor(d), ''); assert.notEqual(SA.lineFor(D.setStart(d, { heading: 1 })), SA.lineFor(d));
+  assert.match(SA.lineFor(d), /\nRight-drag to look, hold W to fly\b.*\bShift\b/); assert.notEqual(SA.lineFor(D.setStart(d, { heading: 1 })), SA.lineFor(d));
 });
 test('the arrow turns to the pointer, over the horizon too, and keeps its heading on the spot', () => {
   const foot = [10, 5, 20], ray = (to) => from([10, 60, -40], to);
