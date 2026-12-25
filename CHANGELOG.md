@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The desert has its own sound.** Out there it was silent unless an engine ran. Wind now blows over open sand by day and a stiller wind by night, the one easing into the other with the hub's sun,
+  quieter in the hall than outside. Two recordings given to the public domain, 5 MB, fetched once the hub stands and unpacked a few seconds at a time. Silent behind another page, in a hidden window and
+  during a race. `app/home/world/sound/wind.js`, `wind/sources.txt`.
 - **A running car rocks on its springs.** The body leans slightly as the engine is revved, least of all as it starts, a little on the way up and further as the foot lifts, and trembles at idle; a jet's nose goes down as it builds. The wheels stay planted, the reflection moves with it, and the body rises a little as it leans, so it clears its wheels and the deck. `app/home/world/rock.js`.
 - **Engines bang** as the foot lifts from high revs, and the turbine beside an engine lights when it is held at its limit. `app/home/world/sound/show.js`.
 - **The hub finds the protos.** The cars from before the T-180s are read by the same scan and marked as protos, kept apart from the T-180s until they have a place of their own. Nothing shows them yet. `src-tauri/src/home.rs`, `app/home/controller.js`.

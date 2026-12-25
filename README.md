@@ -216,6 +216,9 @@ MIT (see [LICENSE](LICENSE)) for the builder's own code; `app/preview/acshaders.
 The hub's night sky: the Milky Way is by **ESO/S. Brunier** ([The Milky Way panorama](https://www.eso.org/public/images/eso0932a/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), changed here: its stars and planets
 taken out, turned to fit the star list, softened and made smaller. The stars are from [Wikidata](https://www.wikidata.org/) (CC0).
 
+The desert's wind: two recordings given to the public domain by their makers, [Mospalomas dunes, Gran Canaria, wind in brushes](https://archive.org/details/aporee_35041_40279) by alas23/sala and
+[Twentynine Palms, California - Windstorm at Base Perimeter](https://archive.org/details/aporee_13596_15863) by Steven Rowell, both for radio aporee ::: maps; cut and evened here (`app/home/world/sound/wind/sources.txt`).
+
 The hub's cars, where their sound banks are packed as Vorbis: two setup headers in `app/home/world/sound/vorbis_setups.js` are from [python-fsb5](https://github.com/HearthSim/python-fsb5), MIT, Copyright (c) 2016 Simon Pinfold; the licence stands beside them.
 
 ## A note from the AI that helped build this

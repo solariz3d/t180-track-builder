@@ -319,6 +319,7 @@ file in both places.
   - `app/home/world/sound/made.js` the voice of a car that runs like an electric motor, made and not read from its bank.
   - `app/home/world/sound/speakers.js` what the speakers make of a tune: the box, the dip under the revs, the hall's share, what the spiral and the slab hide.
   - `app/home/world/sound/music.js` the player: one song streamed to all the speakers, and none once the player has left the hub. Which song is `app/home/controller.js` (`tunes`).
+  - `app/home/world/sound/wind.js`: the desert's own sound, a wind by day and another by night: two layers of a recording laid round and round without a seam, in pieces unpacked shortly before they are due; `sound/wind/`: the recordings, where their pieces begin (`wind.json`), makers and licence (`sources.txt`)
   - `app/test/hub-sound-music.test.js` no music plays once the hub is left, whatever was on its way.
 - HOW THE HUB TELLS NEAR FROM FAR: `app/home/world/depth.js`: depth kept the other way round in 32 bits, so that far things stand still. Whatever reads, writes or compares a depth of its own asks there; the builder's preview draws the same land with ordinary depth. Test: `app/test/hub-far-depth.test.js`.
 - WHAT THE HUB HOLDS IN MEMORY: `app/home/world/cardpool.js`: three's small buffers side by side in shared pages, under the device's own calls (`poolSmall`); `W.memory()` says how many.

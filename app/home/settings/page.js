@@ -110,6 +110,8 @@ function mount(el, { invoke, home, drive, shots = null } = {}) {
         h('label', { class: 'ck' }, h('input', { type: 'checkbox', checked: fx, disabled: !home, onchange: (e) => home && home.setFx(e.target.checked) }), ' start lights, wipes, sweeps and the tach')),
       h('div', { class: 'picker hs-row' }, h('span', { id: 'hs-sound-label' }, 'Sound'),
         h('label', { class: 'ck' }, h('input', { type: 'range', min: 0, max: 100, step: 1, value: Math.round(100 * (home && home.state ? home.state.sound : 0)), disabled: !home, 'aria-labelledby': 'hs-sound-label', 'data-k': 'sound', oninput: (e) => home && home.setSound(Number(e.target.value) / 100) }), ' the cars you start in the hub')),
+      home && typeof home.setWind === 'function' ? h('div', { class: 'picker hs-row' }, h('span', { id: 'hs-wind-label' }, 'Desert wind'),
+        h('label', { class: 'ck' }, h('input', { type: 'range', min: 0, max: 100, step: 1, value: Math.round(100 * home.state.wind), 'aria-labelledby': 'hs-wind-label', 'data-k': 'wind', oninput: (e) => home.setWind(Number(e.target.value) / 100) }), ' the air outside, by day and by night')) : null,
       musicRow(),
       shotsRow(),
       h('p', { class: 'dim' }, 'The hub and the builder wear the same theme, chosen here or in the builder\'s Settings ▸ Theme. Until one is chosen, the hub wears Hub and the builder Sigil. Custom Shaders Patch stays in Content Manager.'));
