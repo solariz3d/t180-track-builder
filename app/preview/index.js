@@ -56,7 +56,8 @@ class PreviewMountError extends Error {
 }
 
 const COMING = 'the desert is coming in, you can already draw';
-const worldAsked = (shell) => { const h = shell.getState().history, d = h && h.present; return !!d && d.world === 'desert'; };   // any other name is a world this builder does not have: none is shown
+const worldAsked = (shell) => { if (shell.worldHere) return shell.worldHere() === 'desert';   // the shell knows which worlds are shown on this PC
+  const h = shell.getState().history, d = h && h.present; return !!d && d.world === 'desert'; };   // any other name is a world this builder does not have: none is shown
 /** The world on a canvas of its own under the preview's: opened, then handed to the preview; what fails is said in the HUD and the builder goes on. `gone()`: the world is not wanted any more. A view may
  *  say when all of it stands (`whole`, a promise); the line stays until then. */
 async function openWorld({ root, canvas, preview, doc, gone }) {
