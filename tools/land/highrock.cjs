@@ -8,7 +8,7 @@
 //     takes   [{ poly: [[x, z], ...], y, wall? }]   inside the outline nothing stands higher than y; at the outline the rock beside it rises `wall` up to 1 (left out: 3.2), ragged
 //     lays    [{ poly, legs, ... }]   ground laid between the legs of the road, after the other two: tools/land/laid.cjs
 //     over    [up to 1, m, up to 1]   how steep the rock may stand over a cut near the road, how far that reaches, and how steep past it
-//     face    [m, m]   how high a cut stands upright, and how much that varies
+//     face    [m, m, m?, up to 1?]   how high a cut stands upright, and how much that varies; how much it jumps within a few metres, and how steep it is, as stack.cjs says
 const LEANS = 55, STANDS = 7;   // m past a take's outline: how far the rock beside it leans back at `wall`; how many up to 1 it may stand past that, so what lies beyond is left
 const KEEP = 3;   // m under a fall's own height that ground may stand and still be left alone, so the second asking changes nothing
 module.exports = function highrock(kit, { heaps = [], takes = [], lays = [], over = [2.2, 30, 9], face = [7, 5] } = {}) {
