@@ -18,12 +18,12 @@ const waysOf = (s, S) => { const bays = uses(s, 'bay') || uses(s, 'across') || u
 const said = (list) => assert.deepEqual([...new Set(list)].slice(0, 20), []);
 
 const outside = () => T.SHOTS.filter((s) => s.family === 'hub' || s.family === 'world'), fourteen = async () => { const S = hubSizes(14); return { S, m: measuresOf(infoOf(S, (await W.hub(14)).trees)) }; };
-test('no camera out on the land comes within a metre of the ground, of a tree, a bush or a stone, or of anything that stands in an area, through its whole move', async () => {
+test('no camera out on the land comes within its own clear air (a metre, or more where the shot says so) of the ground, of a tree, a bush or a stone, or of anything that stands in an area, through its whole move', async () => {
   const { S, m } = await fourteen(), bad = [], wild = await W.wild(), all = []; assert.ok(wild.length > 30000, `${wild.length} plants and stones`);
-  for (const s of outside()) for (const ctx of waysOf(s, S)) { const path = pathOf(s, ctx, m).map((p) => p.pos); for (const [x, y, z] of path) { const up = y - W.land.floorAt(x, z); if (up < 1) bad.push(`${s.name}: ${up.toFixed(1)} m over the ground`); if (up < 15) all.push([s.name, [x, y, z]]); }
-    for (const n of [...W.names, 'lines']) { const a = await W.area(n), mine = a.filter((q) => path.some((p) => Math.hypot(p[0] - q.x, p[1] - q.y, p[2] - q.z) < q.r + 1)); if (!mine.length) continue;
-      for (const q of W.nearest(mine, path, 1)) if (q.d < 1) bad.push(`${s.name}: ${q.d.toFixed(2)} m from ${q.what}`); const w = W.within(mine, [path[0]])[0]; if (w) bad.push(`${s.name}: starts inside ${w}`); } }
-  W.nearest(wild, all.map((q) => q[1]), 1).forEach((q, i) => { if (q.d < 1) bad.push(`${all[i][0]}: ${q.d.toFixed(2)} m from ${q.what}`); });
+  for (const s of outside()) for (const ctx of waysOf(s, S)) { const path = pathOf(s, ctx, m).map((p) => p.pos); for (const [x, y, z] of path) { const up = y - W.land.floorAt(x, z); if (up < s.air) bad.push(`${s.name}: ${up.toFixed(1)} m over the ground, and its air is ${s.air}`); if (up < 15 + s.air) all.push([s.name, [x, y, z], s.air]); }
+    for (const n of [...W.names, 'lines']) { const a = await W.area(n), mine = a.filter((q) => path.some((p) => Math.hypot(p[0] - q.x, p[1] - q.y, p[2] - q.z) < q.r + s.air)); if (!mine.length) continue;
+      for (const q of W.nearest(mine, path, s.air)) if (q.d < s.air) bad.push(`${s.name}: ${q.d.toFixed(2)} m from ${q.what}`); const w = W.within(mine, [path[0]])[0]; if (w) bad.push(`${s.name}: starts inside ${w}`); } }
+  W.nearest(wild, all.map((q) => q[1]), Math.max(1, ...all.map((q) => q[2]))).forEach((q, i) => { if (q.d < all[i][2]) bad.push(`${all[i][0]}: ${q.d.toFixed(2)} m from ${q.what}`); });
   said(bad);
 });
 

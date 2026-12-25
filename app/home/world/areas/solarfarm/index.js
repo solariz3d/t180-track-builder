@@ -53,8 +53,8 @@ export async function build(outer, place, kit) {
   // what is put away is also left out of three's walk over the scene, some six hundred things. The lamps' light on the ground is nothing by day, so it is not drawn
   const eye = new THREE.Vector3(), pools = []; group.traverse((o) => { if (o.name === 'kit-lamps-on-land' || o.name === 'solarfarm-pools') pools.push(o); }); let first = 6, side = null;
   const choose = (camera) => { const now = sideOf(eye, camera.fov, side), was = side; side = now; near.visible = side === 'near'; far.group.visible = !near.visible; if (now === was) return; if (near.visible) thaw(near); else freeze(near); };
-  const tick = (dt, { camera }) => { group.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld)); choose(camera); const dark = ctx.light.U.night.value > 0.35; for (const p of pools) p.visible = dark;
-    if (first > 0) { first--; if (first) return; } const away = side === 'far'; rows.tick(camera, away); roadside.tick(camera, away); if (!away) things.tick(eye, dt);
+  const tick = (dt, { camera, seen = camera }) => { group.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld)); choose(camera); const dark = ctx.light.U.night.value > 0.35; for (const p of pools) p.visible = dark;
+    if (first > 0) { first--; if (first) return; } const away = side === 'far'; rows.tick(camera, away, seen); roadside.tick(camera, away); if (!away) things.tick(eye, dt);
     const d = Math.hypot(Math.max(0, Math.abs(eye.x) - 100), eye.y, Math.max(0, Math.abs(eye.z - 400) - 190)); ground.raise(d); world.matrix.copy(back); world.matrix.elements[13] += Math.min(1.05, d * 0.0012, d * d * 5e-6) + 0.012; world.matrixWorldNeedsUpdate = true; };
   const around = [{ x: 0, z: 0, w: 2 * FENCE.x, d: 2 * FENCE.z }, ...roadside.feet], stats = { get side() { return side; }, near: true, get rows() { return rows.stats(); }, get tris() { return rows.stats().tris; }, bytes: files.length };
   return { group, far: far.group, footprints: around, tick, setSun, stats, dispose: () => { far.dispose(); rows.dispose(); roadside.dispose(); ground.dispose(); things.dispose(); stuff.dispose(); } };

@@ -110,6 +110,8 @@ export async function build(ctx) {
   const light = (i, rise) => { litFor = i; w.light(i === null ? chosen() : i, rise); };
   // an area's close version: null when the world has no such area, true when it is in, false while it is not; ask: have it made now, wherever the camera stands
   const near = (name, ask) => { const A = desert.areas; if (typeof A.near === 'function') return A.near(name, ask); const all = A.info(), a = all && all.areas[name]; return a ? !!a.near : null; };
+  // the same for every place an eye at [x, y, z] sees close to; and whether all that is meant to show from where the eye is now has reached the card
+  const nearAt = (eye, ask) => desert.areas.nearAt(eye, ask), whole = () => desert.areas.whole();
   // the places outside all stand (they come in one by one for about a minute after the hub opens)
   let landHere = false, landAsked = false;
   const landIn = () => { const d = desert.areas.done; if (d && !landAsked) { landAsked = true; d.then(() => { landHere = true; }); } return landHere; };
@@ -126,5 +128,5 @@ export async function build(ctx) {
   let solids = null; const feet = () => ({ solids: solids || (solids = [...hubSolids(S), ...poolSolids(S.gate.r1)]), standAt: (i) => standAt(S, i), car: carSolid, bound: BOUND });
   // the samples the scene pass is drawn with (world.js), and the frame's alpha held at 1 (alpha-to-coverage leaves an edge's resolved alpha
   // under 1, which the page's black would show through)
-  return { ...w, place, light, near, landIn, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
+  return { ...w, place, light, near, nearAt, whole, landIn, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
 }

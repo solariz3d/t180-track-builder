@@ -41,6 +41,7 @@ import { loadAreas, ORDER } from '../areas/index.js';
 import { STOPS, ORDER as STOP_ORDER, MODULES as STOP_MODULES } from '../areas/stops/index.js';
 import { freeze } from '../still.js';   // still things left alone: three's walk of places passes them by
 import { shaderLine } from '../shaderline.js';
+import { eyeFor } from '../choosing.js';
 import { TODS, skyAt, airNodes } from './sky.js';
 import * as LAND from './land.js';
 import { openLand, HALVES } from './landfile.js';
@@ -374,13 +375,13 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const beat = function (renderer, sc, camera, ...rest) { if (typeof was === 'function') was.call(this, renderer, sc, camera, ...rest); if (gone) return; const W = host(), main = W && W.camera; if (main && camera !== main) return; camNow = camera;
     // once a frame, by the core's own count of frames where it keeps one: a test by time skipped every second frame once a frame took under 4 ms
     const now = performance.now(), f = W ? W.frames : undefined; if (f === undefined ? now - last < 4 : f === lastF) return; lastF = f; const dt = Math.min(0.1, (now - last) / 1000); last = now; if (!eyeWas.equals(camera.matrixWorld)) { eyeWas.copy(camera.matrixWorld); stirred = now; }
-    drawn.look(eyeNow.setFromMatrixPosition(camera.matrixWorld)); beside.look(eyeNow); if (afar) afar.look(eyeNow); ring.look(eyeNow); beyond.look(eyeNow); shade.step(renderer); turnStars(now); follow(); if (shaders) shaders.go(); if (loader) loader.tick(dt, camera); if (stops) stops.tick(dt, camera);
+    const by = eyeFor(camera); drawn.look(eyeNow.setFromMatrixPosition(by.matrixWorld)); beside.look(eyeNow); if (afar) afar.look(eyeNow); ring.look(eyeNow); beyond.look(eyeNow); shade.step(renderer); turnStars(now); follow(); if (shaders) shaders.go(); if (loader) loader.tick(dt, by, camera); if (stops) stops.tick(dt, by, camera);
     if (wantAreas && !areasDone) areasDone = startAreas(renderer).catch((e) => console.error(`the areas could not be loaded: ${e && e.stack || e}`)); };
   scene.onBeforeRender = beat;
   const come = async () => { while (!areasDone && !gone) await frame(); await areasDone; };
   // how many places there are, and how many stand or were left out
   const count = () => ({ in: [loader, stops].reduce((s, l) => { const i = l && l.info(); return s + (i ? Object.keys(i.areas).length + Object.keys(i.failed).length : 0); }, 0), of: ORDER.length + STOP_ORDER.length });
-  const areas = { get done() { return areasDone; }, come, count, settled: async () => { await come(); if (loader) await loader.settled(); if (stops) await stops.settled(); }, info: () => (loader ? loader.info() : null), stops: () => (stops ? stops.info() : null), near: (name, ask) => (loader ? loader.near(name, ask) : null), get kit() { return kit; } };
+  const areas = { get done() { return areasDone; }, come, count, settled: async () => { await come(); if (loader) await loader.settled(); if (stops) await stops.settled(); }, info: () => (loader ? loader.info() : null), stops: () => (stops ? stops.info() : null), near: (name, ask) => (loader ? loader.near(name, ask) : null), nearAt: (eye, ask) => [loader, stops].filter((l) => l && !l.nearAt(eye, ask)).length === 0, whole: () => beside.whole(), get kit() { return kit; } };
   let tris = 0; group.traverse((o) => { if (!o.isMesh) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3; tris += t * (o.isInstancedMesh ? o.count : 1); });
   const info = { seed, keep, CL: S.CL, creosote: list.creosote.length, joshua: list.joshua.length, boulders: list.boulder.length, rubble: list.rubble.length, fence: list.fence.length,
     heliostats: list.field.length, towerM: +towerH.toFixed(1), mirrorM: [+mW.toFixed(1), +mH.toFixed(1)], tris: Math.round(tris),

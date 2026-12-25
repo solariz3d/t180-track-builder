@@ -12,13 +12,14 @@ import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeomet
 import { GLTFLoader } from '../../../vendor/three/addons/loaders/GLTFLoader.js';
 import { leafed, manyLeafed } from './green.js';
 import { rowsOf, bound } from './reads.js';
+import { eyeFor } from '../choosing.js';
 
 // The hub's compile sees only what is shown, so a far version hidden at the open would build its pipeline in the frame that first needs it: a stutter.
 // For its first SHOWN looks (the compile, its rehearsal, the first frames, all behind the intro) a piece shows both versions; after that, one.
 const SHOWN = 4;
 export class Lod extends THREE.LOD {
   constructor() { super(); this.looks = 0; }
-  update(camera) { if (this.looks < SHOWN) { this.looks++; for (const l of this.levels) l.object.visible = true; return; } super.update(camera); }
+  update(camera) { if (this.looks < SHOWN) { this.looks++; for (const l of this.levels) l.object.visible = true; return; } super.update(eyeFor(camera)); }
 }
 
 const triCount = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;

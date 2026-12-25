@@ -16,6 +16,7 @@ import { ROOFYARD } from '../dam/shape.js';
 import { Works } from '../stops/parts.js';
 import { geo, partOf, listOf, handedOver } from '../../kit/index.js';
 import { pace } from '../aqueduct/mesh.js';
+import { eyeFor } from '../../choosing.js';
 import { mergeGeometries } from '../../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 
 export const CORNER = 14;     // deg: a line that turns more than this at a pylon pulls it over, so the stouter kind stands there
@@ -62,7 +63,7 @@ export function special({ THREE, TSL, light, kit }, o, { lamp = kit.glow([1, 0.7
 export function dropPast(o, mat) {
   o.traverse((l) => { if (!l.isLOD) return; const sheets = []; let reach = 0; l.traverse((m) => { if (!m.isMesh || m.material !== mat) return; if (!m.boundingSphere && !m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); const s = m.boundingSphere || m.geometry.boundingSphere; sheets.push(m); reach = Math.max(reach, s.center.length() + s.radius); });
     if (!sheets.length) return; const update = l.update;
-    l.update = function (camera) { update.call(this, camera); const a = camera.matrixWorld.elements, b = this.matrixWorld.elements, shown = this.levels.every((v) => v.object.visible) || Math.hypot(a[12] - b[12], a[13] - b[13], a[14] - b[14]) < mat.userData.gone + reach; for (const m of sheets) m.visible = shown; }; }); }
+    l.update = function (camera) { update.call(this, camera); const a = eyeFor(camera).matrixWorld.elements, b = this.matrixWorld.elements, shown = this.levels.every((v) => v.object.visible) || Math.hypot(a[12] - b[12], a[13] - b[13], a[14] - b[14]) < mat.userData.gone + reach; for (const m of sheets) m.visible = shown; }; }); }
 // windows: dark glass with the sky in it by day; after dusk most are lit from inside, no two bays alike, and some are left dark
 export function windowMaterial({ THREE, TSL, light }) {
   const { Fn, float, vec3, uv, positionWorld, cameraPosition, normalWorld, normalize, reflect, dot, pow, floor, fract, sin, smoothstep, mix } = TSL, U = light.U, m = new THREE.MeshBasicNodeMaterial(); m.name = 'windows'; m.setupEnvironment = () => null;

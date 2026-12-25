@@ -9,7 +9,7 @@
 //     meshReach, lit    the world's light on a car's mesh, and the slot that has it (world.js). compile(object) -> Promise, for the scene's pass
 //     mirror, layer     the turntables' mirror, if there is one ({ make }), and its layer: a copy is in it too
 //   far.warm()     the small pictures' own shader, built while the hub loads      far.start()   from here on copies are made
-//   far.frame()    once a frame, the camera in its place: which cars wear their copies        far.on(yes)   false: every car whole (the measuring surface)
+//   far.frame(by)  once a frame, the camera in its place: which cars wear their copies, as seen from `by` (the camera, or an idle shot's still eye)        far.on(yes)   false: every car whole (the measuring surface)
 //   far.state()    { on, made, shown, failed, cars: [{ i, shown, tris, was, cell, ms, bytes }] }
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
 import { attribute, texture, screenUV, vec4, sqrt } from '../../vendor/three/build/three.tsl.js';
@@ -80,11 +80,11 @@ export function createFarCars({ renderer, slots, camera, meshReach, lit, compile
   return {
     warm() { return small(blank); },
     start() { started = true; },
-    frame() {
-      const px = renderer.getDrawingBufferSize(buffer).y / 2 * Math.abs(camera.projectionMatrix.elements[5]);
+    frame(by = camera) {
+      const px = renderer.getDrawingBufferSize(buffer).y / 2 * Math.abs(by.projectionMatrix.elements[5]);
       for (const [sl, c] of copies) {
         if (!same(c, sl)) { drop(sl); continue; }
-        const far = on && isFar(sl.size.len * px / Math.max(0.1, camera.position.distanceTo(sl.sg.position)), c.shown);
+        const far = on && isFar(sl.size.len * px / Math.max(0.1, by.position.distanceTo(sl.sg.position)), c.shown);
         if (far !== c.shown) { c.shown = far; c.mesh.visible = far; c.placed.visible = !far; }
       }
       next();

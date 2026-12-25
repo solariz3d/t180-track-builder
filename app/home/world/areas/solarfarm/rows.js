@@ -71,10 +71,12 @@ export async function makeRows({ ctx, stuff, shapes, lamps = null, covers = [] }
 
   // ---- which version each table wears now. Only when the eye has moved a step or turned; what lies behind it is left out of the two dear ones ----
   const eye = new THREE.Vector3(), was = new THREE.Vector3(1e9, 0, 0), look = new THREE.Vector3(), lookWas = new THREE.Vector3(), ball = new THREE.Sphere(new THREE.Vector3(), 0), fr = new THREE.Frustum(), pv = new THREE.Matrix4(), half = TABLE.length / 2; let fovWas = 0, farWas = false;
-  const tick = (camera, far = false) => {
-    group.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld)); camera.getWorldDirection(look); const d2 = eye.distanceToSquared(was), step = Math.max(1.5, Math.hypot(Math.max(0, Math.abs(eye.x) - 800), Math.max(0, Math.abs(eye.z) - 600)) * 0.02);
-    if (far === farWas && d2 < step * step && (far || look.dot(lookWas) > 0.9995) && Math.abs(camera.fov - fovWas) < 0.5) return; farWas = far; was.copy(eye); lookWas.copy(look); fovWas = camera.fov;
-    fr.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(group.matrixWorld), camera.coordinateSystem, camera.reversedDepth === true);
+  // camera: the eye the versions are chosen by; seen: the one that draws, for what lies outside its picture (areas/index.js)
+  const from = new THREE.Vector3();
+  const tick = (camera, far = false, seen = camera) => {
+    group.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld)); group.worldToLocal(from.setFromMatrixPosition(seen.matrixWorld)); seen.getWorldDirection(look); const d2 = from.distanceToSquared(was), step = Math.max(1.5, Math.hypot(Math.max(0, Math.abs(eye.x) - 800), Math.max(0, Math.abs(eye.z) - 600)) * 0.02);
+    if (far === farWas && d2 < step * step && (far || look.dot(lookWas) > 0.9995) && Math.abs(camera.fov - fovWas) < 0.5) return; farWas = far; was.copy(from); lookWas.copy(look); fovWas = camera.fov;
+    fr.setFromProjectionMatrix(pv.multiplyMatrices(seen.projectionMatrix, seen.matrixWorldInverse).multiply(group.matrixWorld), seen.coordinateSystem, seen.reversedDepth === true);
     for (const l of levels) l.n = 0; grass.n = 0; const K = 1000 / (2 * Math.tan(camera.fov * Math.PI / 360)), up = eye.y - TABLE.axis;
     for (let i = 0; i < N; i++) { const t = TABLES[i], dx = eye.x - t.x, dz = eye.z - t.z, u = dx * A[0] + dz * A[1], v = dz * A[0] - dx * A[1], du = Math.max(0, Math.abs(u) - half), flatD = Math.hypot(du, v), d = Math.hypot(flatD, up);
       if (!far && d < PLAIN) { ball.center.set(t.x, TABLE.axis, t.z); ball.radius = half + 8; if (!fr.intersectsSphere(ball)) continue; }

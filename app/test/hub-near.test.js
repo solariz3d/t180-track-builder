@@ -49,3 +49,27 @@ test('a hub closed while a full version compiles puts nothing of it in the scene
   const { Group } = await three(), full = new Group(), f = await flight({ full }); f.tick(); await turn(); f.h.dispose(); f.go(); await turn(); await turn();
   assert.ok(!f.seen(full)); assert.ok(!f.g.children.includes(full));
 });
+
+// ---- under an idle shot: the versions are chosen from one still eye (choosing.js) ----
+const eyeAt = (THREE, x) => { const c = new THREE.PerspectiveCamera(); c.position.set(x, 3, 0); c.updateMatrixWorld(); return c; };
+test('whether every full version an eye would see is in can be asked, and those that are not asked for, before the eye is there', async () => {
+  const { Group } = await three(), full = new Group(), f = await flight({ full });
+  assert.equal(f.h.nearAt([1000, 3, 0]), true, 'far from it nothing is missing'); assert.equal(f.h.nearAt([60, 3, 0]), false); await turn(); assert.equal(f.h.areas.a.asked, false, 'asking whether is not asking for');
+  assert.equal(f.h.nearAt([60, 3, 0], true), false); f.go(); await f.h.settled(); assert.equal(f.h.nearAt([60, 3, 0]), true);
+});
+test('a full version that could not be made is not waited for', async () => {
+  const { Group } = await three(), full = new Group(), was = console.error; console.error = () => {};
+  try { const f = await flight({ full, compile: (o) => { if (o === full) throw new Error('no shader'); } }); f.h.nearAt([60, 3, 0], true); f.go(); await f.h.settled(); assert.equal(f.h.nearAt([60, 3, 0]), true); } finally { console.error = was; }
+});
+test('while the eye to choose by is not the camera that draws, no full version is asked for on the way, and a place is told both', async () => {
+  const THREE = await three(), told = [], f = await flight({ full: new THREE.Group(), tick: (dt, o) => told.push([o.camera, o.seen]) }), by = eyeAt(THREE, 60), cam = eyeAt(THREE, 50);
+  f.h.tick(1 / 60, by, cam); await turn(); assert.equal(f.h.areas.a.asked, false); assert.deepEqual(told, [[by, cam]]); f.h.tick(1 / 60, cam); assert.equal(f.h.areas.a.asked, true); f.go(); await f.h.settled();
+});
+test('a piece with two versions keeps the one it has from the still eye, however the camera moves, and goes by the camera again when it is let go', async () => {
+  const THREE = await import('../vendor/three/build/three.webgpu.js'), { Lod } = await import('../home/world/kit/place.js'), { holdEye, freeEye } = await import('../home/world/choosing.js');
+  const near = new THREE.Group(), l = new Lod(); l.addLevel(near, 0); l.addLevel(new THREE.Group(), 100); l.looks = Infinity; l.updateMatrixWorld();
+  const cam = eyeAt(THREE, 150), other = eyeAt(THREE, 50), go = (x) => { cam.position.x = x; cam.updateMatrixWorld(); l.update(cam); return near.visible; };
+  assert.equal(go(150), false); holdEye(cam, { pos: [120, 3, 0], dir: [-1, 0, 0], fov: 30 });
+  try { for (const x of [110, 90, 40, 5]) assert.equal(go(x), false, `at ${x} m`); l.update(other); assert.equal(near.visible, true, 'another camera chooses by itself'); freeEye(other); assert.equal(go(40), false, 'and does not let go of this one'); } finally { freeEye(cam); }
+  assert.equal(go(40), true);
+});

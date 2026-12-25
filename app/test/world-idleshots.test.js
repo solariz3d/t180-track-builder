@@ -38,7 +38,7 @@ test('a mistake in a shot is named with its field', () => {
   assert.match(one({ look: [['own', 0, 0, 0], ['nose', 0, 1, 1]] })[0], /do not share a middle/);
   assert.match(one({ cam: [['own', 0, 0, 1], ['own', 0, 0, 1]] }, w)[0], /only a car shot is given one/);
   assert.match(one({ cam: [['map', 1, 2, NaN], ['map', 1, 2, 3]] }, w)[0], /NaN is not metres/);
-  assert.match(one({ needs: 'dam' })[0], /needs is not a list/); assert.match(one({ least: 0 })[0], /least 0/); assert.match(one({ spin: 'fast' })[0], /spin fast/);
+  assert.match(one({ needs: 'dam' })[0], /needs is not a list/); assert.match(one({ least: 0 })[0], /least 0/); assert.match(one({ air: 0 })[0], /air 0/);
 });
 
 test('a place the world does not have yet may be named: the table still reads', () => { assert.deepEqual(checkShots([{ ...T.SHOTS[0], needs: ['nowhere'] }]), []); });
@@ -99,4 +99,12 @@ test('a room that does not give a measure is refused by that measure\'s name', (
 // `needs` lists every area a shot shows close to: held by world-idleclear-land.test.js
 test('no shot gives away what lies in the cave', () => {
   assert.deepEqual(T.SHOTS.filter((s) => (s.needs || []).includes('cave')).map((s) => s.name), []);
+});
+
+test('a shot of one car holds it all the way round as it turns: none of it further out than a fifth past the picture\'s edge, and the camera clear of the circle it sweeps', () => {
+  const bad = new Set(), S = hubSizes(14), m = measuresOf(infoOf(S)), bay = S.bays[3], cx = S.rr * Math.cos(bay), cz = S.rr * Math.sin(bay);
+  for (const car of CARS) for (const s of ONE) for (const u of [0, 0.25, 0.5, 0.75, 1]) { const { pos, dir } = poseOf(s, u, ctxOf(bay, 0.7, car), m), h = Math.hypot(dir[0], dir[2]), r = [-dir[2] / h, 0, dir[0] / h], sweep = Math.hypot(car.len, car.wid) / 2, off = Math.hypot(pos[0] - cx, pos[2] - cz) - sweep;
+    if (off < 1.2) bad.add(`${s.name}: ${off.toFixed(2)} m from the circle of a car of ${car.len} m`);
+    for (let k = 0; k < 24; k++) { const a = k * Math.PI / 12, v = [cx + car.len / 2 * Math.cos(a) - pos[0], 0.6 - pos[1], cz + car.len / 2 * Math.sin(a) - pos[2]], z = v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2], x = Math.abs((v[0] * r[0] + v[2] * r[2]) / z * s.lens / 18); if (z <= 0 || x > 1.2) bad.add(`${s.name}: the end of a car of ${car.len} m goes out to ${x.toFixed(2)} (1 is the edge)`); } }
+  assert.deepEqual([...bad], []);
 });

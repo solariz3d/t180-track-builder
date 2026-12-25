@@ -59,13 +59,14 @@ import { createLetGo, createPicturesGo } from './letgo.js';
 import { carsAre } from './hub/stand.js';
 import { makeMusic } from './sound/music.js';   // the player's own music, from the hub's speakers
 import { openCame, visitor, here } from './areas/well/came.js';   // who came through: everybody's way over the desert, kept
+import { holdEye, freeEye, eyeFor } from './choosing.js';   // the eye the near and far versions are chosen by
 import './noclip.js';      // F7, the free camera (a dev tool): its keys and flight, over the builder's own free camera (app/camera/cameras.js)
 import { createFarCars } from './farcars.js';   // each car's light copy, worn from far off
 import { MIRROR } from './themes/og.js';
 import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
 
-const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop, holdClock } = window.T180WorldLoop, { createTurn } = window.T180WorldTurn, { fit, watchRatio } = window.T180WorldPixels;
-const { createIdle } = window.T180IdleCam, { createOrbit } = window.T180Orbit, { createNoclip } = window.T180Noclip;
+const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop, holdClock } = window.T180WorldLoop, { createTurn, createTables } = window.T180WorldTurn, { fit, watchRatio } = window.T180WorldPixels;
+const { createIdle, isInput } = window.T180IdleCam, { createOrbit } = window.T180Orbit, { createNoclip } = window.T180Noclip;
 const ORBIT_START_PX = 4;   // a left press moved this far becomes an orbit (L365); less is a click
 const PAD_DEAD = 0.25;   // a pad's stick past this, or any button down, is input to the idle clock (L365)
 const HERE = (p) => new URL(p, import.meta.url).href;
@@ -397,8 +398,6 @@ class T180World extends HTMLElement {
     // the GPU a picture at a time, and compiled in both its forms for the frame and for the mirror, all while the shot before it plays. At the cut the
     // meshes are handed the set and the light set is moved to the car (theme.light): no read and no compile, nothing that frame waits on. When its
     // shot is over the car is handed back what it wore and the set is freed, so at most two cars' extra pictures are held at a time.
-    let held = null;   // the car an idle shot is about, and the rate it turns at while the shot plays (rad/s): { i, rate }
-    const turnOf = (i) => (held && held.i === i ? held.rate : i === chosen && !this.reduce.matches ? TURN.BASE : 0);   // a car's turn now, rad/s (no drag or fling runs under an idle shot)
     const extras = new Map();   // slot -> { uses, ask (its pictures on their way to the card), state: 'making' | 'ready' | 'failed', set, on, was, gone }
     const freeExtra = (x) => { if (x.set && !x.freed) { x.freed = true; carReads.onDrop(x.set); } };
     // THE FRAME RECORD (walk/record.js), kept while the hub is drawn, its lines in the app's own log (append_input_log: off the main thread, the file's size
@@ -439,24 +438,24 @@ class T180World extends HTMLElement {
     const nearArea = (name, ask) => (theme.near ? theme.near(name, ask) : null);   // an area's close version (the world's: themes/solar_carpark.js near)
     const idleStage = {
       has: (name) => nearArea(name, false) !== null, landIn: () => !theme.landIn || theme.landIn(),
-      make: (p) => { for (const n of p.needs) nearArea(n, true); if (p.car !== null && p.car !== chosen) holdCar(p.car); },
-      ready: (p) => p.needs.every((n) => nearArea(n, false) === true) && (p.car === null || p.car === chosen || carReady(p.car)),
+      make: (p) => { for (const n of p.needs) nearArea(n, true); if (p.mid && p.shot.out && theme.nearAt) theme.nearAt(p.mid.pos, true); if (p.car !== null && p.car !== chosen) holdCar(p.car); },
+      ready: (p) => p.needs.every((n) => nearArea(n, false) === true) && (!p.mid || !p.shot.out || !theme.nearAt || theme.nearAt(p.mid.pos, false)) && (p.car === null || p.car === chosen || carReady(p.car)),
       show: (p) => { const i = p && p.car !== null && p.car !== chosen ? p.car : null;
-        // a car shot's car stands as the shot was placed by (its nose where the pick has it) and turns only by the shot's own spin (deg/s, else not at all)
-        held = p && p.car !== null ? { i: p.car, rate: (Number(p.shot.spin) || 0) * Math.PI / 180 } : null;
-        if (held && p.ctx && p.ctx.car && Number.isFinite(p.ctx.car.nose)) { const sl = slots[held.i]; sl.angle = ((sl.size && sl.size.fwd) || 1) * Math.PI / 2 - sl.sg.rotation.y - p.ctx.car.nose; sl.turn.rotation.y = sl.angle; }
+        // near and far versions are chosen from the middle of the shot's way for as long as it runs (choosing.js): none changes in the picture
+        if (p && p.mid) holdEye(camera, p.mid); else freeEye(camera);
         for (const j of [...extras.keys()]) if (j !== i) takeOff(j);
         if (i !== null) putOn(i);
         if (theme.light) theme.light(i, !p); },   // (leaving the shots: the chosen car's light comes back up)
       drop: (p) => { if (p.car !== null) letGo(p.car); },
+      whole: () => !theme.whole || theme.whole(),
       // (the list of what a shot can see, so that the rest is not drawn, is made ready here too when there is one)
     };
+    this._cleanup.push(() => freeEye(camera));
     const idleCars = { chosen: () => chosen, others: () => slots.filter((sl) => sl.placed && sl.i !== chosen).map((sl) => sl.i),
-      // a car's bay, the way its nose points `ahead` s from now (the chosen car turns; a turn about y by t takes a bearing a to a - t), and its size
-      at: (i, ahead = 0) => { const sl = slots[i], p = sl.sg.position, z = sl.size || { len: 4.6, wid: 1.9, hgt: 1.3, fwd: 1 };
-        return { bay: Math.atan2(p.z, p.x), nose: z.fwd * Math.PI / 2 - (sl.sg.rotation.y + sl.angle + turnOf(i) * ahead), len: z.len, wid: z.wid, hgt: z.hgt }; } };
+      at: (i, ahead) => tables.at(i, ahead) };   // where a car stands, and the way its nose will point (turn.js)
     let sunLight;
     const idle = createIdle({ room: () => (W.solar ? W.solar.info() : null), reduced: () => this.reduce.matches, cars: idleCars, stage: idleStage,
+      kept: { get: () => window.localStorage.getItem('t180.hub.idleShots'), set: (text) => window.localStorage.setItem('t180.hub.idleShots', text) },   // the shots shown lately, for the next opening
       sun: () => { if (sunLight === undefined) { sunLight = null; scene.traverse((o) => { if (!sunLight && o.isDirectionalLight) sunLight = o; }); }
         return sunLight ? Math.atan2(sunLight.position.z, sunLight.position.x) : null; },
       // night: O's L365 sky (W.solar.sky(): { day, ev }), the contract in its hand-back §3; a world without it is day
@@ -466,7 +465,7 @@ class T180World extends HTMLElement {
     const padMoved = () => { const pads = navigator.getGamepads ? navigator.getGamepads() : [];
       for (const p of pads) if (p && (p.buttons.some((b) => b.pressed) || p.axes.some((a) => Math.abs(a) > PAD_DEAD))) return true; return false; };
     // window, capture, passive: heard before every listener below the window (leftcolumn.js's eat among them), and never stopped or prevented
-    const heard = () => idle.input(), heardOpts = { capture: true, passive: true };
+    const heard = (e) => { if (isInput(e)) idle.input(); }, heardOpts = { capture: true, passive: true };
     for (const k of ['pointerdown', 'pointermove', 'wheel', 'keydown']) { window.addEventListener(k, heard, heardOpts); this._cleanup.push(() => window.removeEventListener(k, heard, heardOpts)); }
     // every car change (W.go, the pick from the home state below) comes here: an orbited camera goes home first (orb.choose waits, and the tick lets the
     // change through on the frame the orbit reaches 0), so the glide starts from the world's own camera and the pivot never jumps to the new car mid-orbit
@@ -492,7 +491,8 @@ class T180World extends HTMLElement {
     // the chosen car's turn: right-drag, a fling easing back to the slow turn (none under reduced motion). L361 (his 14:52): the drag moves a target
     // and the drawn angle eases to it each frame (turn.js), so a one-pixel move is smooth, not a snap
     const turner = createTurn({ reduced: () => this.reduce.matches, baseAt: theme.baseTurn || null });   // a world may make the slow turn wander (his 18:17)
-    let drag = null, turnPrev = chosen;
+    const tables = createTables({ slots, chosen: () => chosen, turner, reduced: () => this.reduce.matches, all: !theme.baseTurn });   // every car turns, whatever has the camera; a world with a turn of its own (the Reflection Point) sees to its other cars itself
+    let drag = null;
     const orb = createOrbit({ reduced: () => this.reduce.matches });   // the left-drag orbit (below): its angle rests where a drag leaves it
     const orbitQ = new THREE.Quaternion(), orbitV = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
     const clock = holdClock(renderer._nodes && renderer._nodes.nodeFrame);   // water, steam and leaves move by the world's own time (loop.js)
@@ -504,11 +504,7 @@ class T180World extends HTMLElement {
       const home = orb.step(dt); if (home !== null) goNow(home);   // the orbit reached home: the waiting car change goes now
       theme.tick(dt);
       if (sharpDue && sharpDue++ > 2 && !theme.moving()) { sharpDue = 0; sharpen(); }   // the glide landed: its neighbours in their full pictures now (goNow)
-      const sl = slots[chosen], now = performance.now();
-      if (chosen !== turnPrev) { turnPrev = chosen; turner.chose(sl.angle, now); }
-      if (walk.on()) { /* he walks: the car and its deck stand still */ } else if (!held || held.i !== chosen) sl.angle = turner.step(sl.angle, dt, now);
-      if (held) slots[held.i].angle += held.rate * dt;   // an idle car shot's car: held, or turning at the shot's own rate
-      sl.turn.rotation.y = sl.angle; if (held) slots[held.i].turn.rotation.y = slots[held.i].angle;
+      const now = performance.now(); tables.step(dt, now, walk.on());   // (while he walks the car and its deck stand still)
       theme.place();
       const orbit = orb.angle();
       if (orbit) {   // the hub camera turned round the chosen car's vertical axis, its look with it: the car and the world stay put
@@ -519,9 +515,10 @@ class T180World extends HTMLElement {
       const ip = idle.frame(dt, hubPose(), renderer.toneMappingExposure);   // the idle cameras, over the place the world just gave the camera
       shot = !!ip; if (ip) { camera.position.set(...ip.pos); camera.lookAt(ip.pos[0] + ip.dir[0], ip.pos[1] + ip.dir[1], ip.pos[2] + ip.dir[2]);
         if (camera.fov !== ip.fov) { camera.fov = ip.fov; camera.updateProjectionMatrix(); } renderer.toneMappingExposure = ip.exposure; }
+      const from = (ip && ip.near) || mod.lens.near; if (camera.near !== from) { camera.near = from; camera.updateProjectionMatrix(); }   // a shot far out begins to draw further off (idleshots.js air)
       if (flying) { const fp = pilot.frame(dt); camera.position.set(...fp.eye); camera.lookAt(...fp.target); if (fp.fov && camera.fov !== fp.fov) { camera.fov = fp.fov; camera.updateProjectionMatrix(); } if (pilot === walk) walkCars(fp.eye); guest.step(now / 1000, fp.eye[0], fp.eye[2]); }   // F7 or on foot: the free pose over the hub's (the next frame after it ends is the hub's again: the world places the camera each frame)
       if (hand && (walk.on() || hand.sounding())) { camera.getWorldDirection(fwd); hand.frame(camera.position.toArray(), fwd.toArray(), walk.sees()); }
-      if (farCars) farCars.frame();   // the camera is where this frame has it: which cars are far enough off for their copies
+      if (farCars) farCars.frame(eyeFor(camera));   // the camera is where this frame has it: which cars are far enough off for their copies
       if (music && (walk.on() || music.sounding())) { camera.getWorldDirection(fwd); music.frame(camera.position.toArray(), fwd.toArray(), !!hand && hand.revving()); }
     };
     let flying = false, nc = null, pilot = null, hand = null, music = null;   // F7, the free camera, or the walk (below): pilot is the one that has the camera and the keys

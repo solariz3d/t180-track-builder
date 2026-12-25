@@ -77,7 +77,7 @@ export function openCasts({ land, casts, mat, sun, night = { value: 0 } }) {
     for (let left = EACH, seen = 0; stale > 0 && left > 0 && seen < SLOTS; seen++) { const s = next; next = (next + 1) % SLOTS; if (holds[s] < 0 || fresh[s]) continue; layCast(C, holds[s] * SIZE, S, ground, six); for (let v = 0; v < 6; v++) for (let k = 0; k < 3; k++) { P[18 * s + 3 * v + k] = six[6 * v + k]; E[18 * s + 3 * v + k] = six[6 * v + 3 + k]; } fresh[s] = 1; const by = 1 - 0.9 * C[holds[s] * SIZE + 19] * night.value; for (let v = 0; v < 6; v++) E[18 * s + 3 * v + 2] *= by; stale--; left--; wrote(s); }
     if (high >= 0) { for (const a of [pos, edge]) { a.clearUpdateRanges(); a.addUpdateRange(18 * low, 18 * (high - low + 1)); a.needsUpdate = true; } low = SLOTS; high = -1; }
     mesh.visible = slotOf.size > 0; };
-  return { mesh, look, dispose: () => g.dispose() };
+  return { mesh, look, whole: () => !mesh.visible || stale === 0, dispose: () => g.dispose() };
 }
 
 // ---- how it looks ----
