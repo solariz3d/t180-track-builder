@@ -70,8 +70,9 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   // the stones' masters come beside the land; if they cannot be read the desert makes its stones itself, and says so
   const [buf, pics, stones] = await Promise.all([landBuf || Promise.all(HALVES.map(async (n) => { const r = await fetch(new URL(`./${n}`, import.meta.url)); if (!r.ok) throw new Error(`desert: ${n} answered ${r.status}`); return r; })).then(openLand), openPictures(), openStones().catch((e) => { console.error(`the desert makes its own stones: ${e && e.message}`); return null; })]);
   const mouths = mouthsOf([...Object.values(AREAS), GATE]), land = LAND.parseLand(buf, mouths), plant = plantAt(), owned = [];
-  // what stands beside the roads is worked out in a worker: from here on where the desert loads flat out, in the hub once it is drawn (startAreas). The land's bytes go with it, for parseLand has copied out all it needs
-  let sides = null, letThrough = async () => {}; const askSides = () => { if (!sides && !landBuf) sides = gatherAway(buf, () => letThrough()); return sides; }; if (world && world.rush) askSides();
+  // where the desert loads flat out, what stands beside the roads is worked out in a worker from here on: the land's bytes go with it, for parseLand has copied out all it needs. (Not in the
+  // hub, which works it out on the page in short steps: whether the worker's answer coming in holds up one of its frames has not been measured on a quiet machine)
+  let letThrough = async () => {}; const sides = world && world.rush && !landBuf ? gatherAway(buf, () => letThrough()) : null;
   // nothing wild grows on a road, on ground that was levelled for something, or in a mouth in the rock
   const byRoad = nearRoads(ROADS), byDug = nearRoads(ROADS.filter((r) => r.lean));
   const river = layRiver(land, through()), wet = inRiver(river.rows);
@@ -184,7 +185,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   // in them; startAreas builds the shaders off the frame and then opens them
   const mouthTiles = []; ground.traverse((o) => { if (o.material === mouthMat) mouthTiles.push(o); });
   for (const o of mouthTiles) o.material = landMat; for (const n in rooms) rooms[n].removeFromParent();
-  const openMouths = async (compile) => { const t = new THREE.Group(); for (const o of mouthTiles) { const c = new THREE.Mesh(o.geometry, mouthMat); c.position.copy(o.position); t.add(c); } await Promise.all([t, ...Object.values(rooms)].map((o) => { o.updateMatrixWorld(true); return compile(o); })); if (gone) return;   // out of the scene while they build, as the areas are
+  const openMouths = async (compile) => { const t = new THREE.Group(); for (const o of mouthTiles) { const c = new THREE.Mesh(o.geometry, mouthMat); c.position.copy(o.position); t.add(c); } const all = [t, ...Object.values(rooms)].map((o) => () => { o.updateMatrixWorld(true); return compile(o); }); if (rushing()) await Promise.all(all.map((f) => f())); else for (const f of all) await f(); if (gone) return;   // out of the scene while they build, as the areas are
     for (const o of mouthTiles) o.material = mouthMat; for (const n in rooms) group.add(rooms[n]); };
 
   // ---- instancing: each set split into polar tiles round the hub (scatter.js tilesOf), one InstancedMesh per tile, culled by its own bounds, so
@@ -329,7 +330,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     if (gone) { if (kit) kit.dispose(); return; }
     // the roads' sides, and the Ring that takes their lamps: before the places, or flat out beside them
     const alongRoads = async () => {
-    try { await beside.build({ breathe: frame, compile, tar: roads.children, ...(kit ? { send: kit.send } : {}), ...(askSides() ? { gathered: sides.got } : {}) }); group.add(beside.group); } catch (e) { if (!gone) console.error(`the roads stay bare: ${e && e.stack || e}`); }
+    try { await beside.build({ breathe: frame, compile, tar: roads.children, ...(kit ? { send: kit.send } : {}), ...(sides ? { gathered: sides.got } : {}) }); group.add(beside.group); } catch (e) { if (!gone) console.error(`the roads stay bare: ${e && e.stack || e}`); }
     // from here on nothing is written on the roads, so afar they go in fewer draws
     try { if (!gone) { afar = joinRoads(roads.children); for (const _ of afar.steps()) { await frame(); if (gone) return; } } } catch (e) { if (!gone) console.error(`the roads stay in their lengths: ${e && e.stack || e}`); }
     // the Ring's three cars are the player's own, handed out by the world where it has them (world.js W.carShape); what became of each is left on W.ringCars
