@@ -51,7 +51,7 @@ export function roads({ curve, even, runs, highLine, MEETS }) {
   const corners = [loop.p[i], ...CORNERS, [a[0] - IN * dir[0], a[1] - IN * dir[1], 50], [...a]], all = layRoad({ corners, heights: [[0, 0], ['end', 0]] }).s.at(-1);
   const way = layRoad({ corners, heights: [[0, loop.y[i]], [20, loop.y[i], 20], ...HEIGHTS, [all - RISE, climb.y[0] - RISE * grade, 2 * RISE], ['end', climb.y[0]]] });
   return [{ name: 'to the south face', ...VALLEY, runsOn: true, into: 'the south face', ...way },
-    { name: 'the south face', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, ...climb, rock: { heaps: [], takes: [] } }];
+    { name: 'the south face', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, ...climb, rock: { heaps: [], takes: [], face: [16, 4] } }];   // face: its cuts stand 12 to 20 m upright, so no car climbs from the road on to the open top
 }
 export const FACE_MOUTHS = [{ road: 'to the south face', r: 12 }, { road: 'the south face', r: 8 }];
 export const FACE_RANKS = { 'to the south face': [[0, 1.15], [300, 1.4], [1500, 2]], 'the south face': [[0, 2], [400, 2], [2300, 2.4]] };
