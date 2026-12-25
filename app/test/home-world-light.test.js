@@ -139,11 +139,11 @@ test('row 3: the set moves with the choice: after a glide only the new car and i
   assert.deepEqual(errors, []);
 });
 
-test('row 4: SSR is traced only where the frame mixes it in (the clearcoat\'s Fresnel): nothing elsewhere, and the turntable top still reflects', { skip }, async (t) => {
+test('row 4: SSR is traced only where the frame mixes it in (the clearcoat\'s Fresnel): nothing elsewhere, and the turntable top still mirrors the cars', { skip }, async (t) => {
   if (!(await loadWorld())) { t.skip(worldWhy); return; }
   const r = await ev(`
     const W = window.__W, R = W.renderer, ssr = W.ssr.pass, sp = W.ssr.scene;
-    W.render(); await W.done();
+    await W.looksWarm; W.tick(1 / 60); W.render(); await W.done();   // (warm: the cars are made ready for the turntables' mirror; a tick puts them in it)
     const rt = sp.renderTarget, k = rt.textures.indexOf(sp.getTexture('refl')), w = rt.width, h = rt.height;
     const refl = await R.readRenderTargetPixelsAsync(rt, 0, 0, w, h, k);
     const srt = ssr._ssrRenderTarget, sw = srt.width, sh = srt.height, out = await R.readRenderTargetPixelsAsync(srt, 0, 0, sw, sh);
@@ -156,10 +156,12 @@ test('row 4: SSR is traced only where the frame mixes it in (the clearcoat\'s Fr
       if (!mixedIn) masked++;
       if (any && mixedIn) inside++; else if (any) outside++;
     }
-    return { k, size: [w, h], ssrSize: [sw, sh], masked, inside, outside };`);
+    return { k, size: [w, h], ssrSize: [sw, sh], masked, inside, outside, mirror: W.mirror && W.mirror.state() };`);
   assert.ok(r.k >= 0, 'the scene pass has its refl attachment');
   assert.ok(r.masked > 0.25 * r.ssrSize[0] * r.ssrSize[1], `most of the frame takes no SSR (${r.masked} pixels)`);
   assert.equal(r.outside, 0, `SSR traced nothing outside the clearcoat (${r.outside} pixels)`);
-  assert.ok(r.inside > 0, 'the turntable top still reflects');
+  // the polished top has no clear coat for SSR to trace: what it shows is the planar mirror's (og.js MIRROR; its picture is world-reflect.test.js's)
+  assert.ok(r.mirror && r.mirror.drawn, 'the turntables\' mirror is drawn');
+  assert.ok(r.mirror.cars > 0 && r.mirror.inMirror === r.mirror.cars, `every mesh of the cars is in it (${r.mirror.inMirror} of ${r.mirror.cars})`);
   assert.deepEqual(errors, []);
 });

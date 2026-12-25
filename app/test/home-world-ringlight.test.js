@@ -23,6 +23,9 @@ const W_PX = 1400, H_PX = 860;
 // how much brighter than the never-lit slot the old slot may draw (0-255 luma): the same fixtures, dark, at mirrored places measure within a few
 // steps of each other; a fixture left lit measures far above (the rim on bb49977: 217 against 52)
 const DARK_MARGIN = 20;
+// THE PAGE'S CLOCK begins at NOON: the hub's light follows the time of day, and the two slots compared stand on two sides of the ring. With neither of them ever lit they drew 8 steps
+// apart at noon, 95 at 15:24 on a December day and 96 at 21:00, so the row was red or green by the hour it was run at
+const NOON = "{ const R = Date, off = new R('2026-12-25T12:00:00') - R.now(); window.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } }; }";
 
 let srv, ch, ws, dir, base, send, ev, errors = [], logged = [];
 test.before(async () => {
@@ -45,7 +48,7 @@ test.before(async () => {
   await send('Runtime.enable'); await send('Page.enable');
   // L361: every draw to the canvas (three takes the canvas's texture once a frame it draws there), and the moment the world's load is whole (its rest,
   // sharp set and warm settled: the promises the core sets on W the turn it is ready), timed on the page's clock
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__draws = []; window.__wholeAt = null;
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `${NOON} window.__draws = []; window.__wholeAt = null;
     if (window.GPUCanvasContext) { const o = GPUCanvasContext.prototype.getCurrentTexture; GPUCanvasContext.prototype.getCurrentTexture = function () { window.__draws.push(performance.now()); return o.apply(this, arguments); }; }
     const watch = () => { const W = document.querySelector('t180-world') && document.querySelector('t180-world').W;
       if (W && W.looksWarm) Promise.all([W.restDone, W.sharpDone, W.looksWarm].map((p) => Promise.resolve(p).catch(() => null))).then(() => { window.__wholeAt = performance.now(); });
