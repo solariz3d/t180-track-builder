@@ -111,7 +111,9 @@ export function topsTall(eye, tops, y, r, px) {
 // the car's own shade on its deck, a soft rounded box about its footprint. A deck with a mirror puts it into its colour itself (shaded, below) and not into the scene pass's refl
 // picture: flame and glow are drawn over the deck, and what is drawn over a surface writes over that picture whole, so each sprite's empty corners cut the shade away in squares
 const deckShade = (half) => { const q = abs(vec2(positionLocal.x, positionLocal.z)).sub(half).add(0.4), d = length(max(q, vec2(0, 0))).sub(0.4); return mix(float(0.3), float(1), smoothstep(-0.25, 0.7, d)); };
-const shaded = (rgb) => rgb.mul(mix(float(1), deckShade(TSL.userData('half', 'vec2')), stepN(0.5, normalWorld.y)));   // on its top alone; the deck's mesh carries the footprint (userData.half)
+// on its top alone. The deck's mesh carries the footprint (userData.half); one that carries none, as a stand-in made only to compile the material, leaves the value as it was
+const footprint = () => uniform(new THREE.Vector2(0.01, 0.01)).onObjectUpdate(({ object }) => (object && object.userData.half) || undefined);
+const shaded = (rgb) => rgb.mul(mix(float(1), deckShade(footprint()), stepN(0.5, normalWorld.y)));
 
 // the mirror for a world drawn on og's decks: { out(k) -> a deck's outputNode, blur(level), tick(), warm(), state(), join(group), cast (show/cast.js) }. ctx: the core's (og.build's)
 function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {

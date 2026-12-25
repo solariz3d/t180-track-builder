@@ -102,6 +102,12 @@ test('the world draws no frame between its first one and the moment its load is 
   assert.ok(r.after > 3, `the world draws once the load is whole (${JSON.stringify(r)})`);
 });
 
+test('every material the first glide will need is made ready in the load: the world logs none that failed', { skip }, async (t) => {
+  if (!(await openHub(t))) return;
+  await ev("await document.querySelector('t180-world').W.restDone; return true;");
+  assert.deepEqual(logged.filter((l) => /could not make/.test(l)), []);
+});
+
 test('after a car change the old slot draws as dark as a slot never lit: no fixture of it is left on (the turntable rim, the floor ring, the pool)', { skip }, async (t) => {
   if (!(await openHub(t))) return;
   const { n, s } = await ev("const W = document.querySelector('t180-world').W; await W.restDone; return { n: W.n, s: W.chosen() };");
