@@ -9,6 +9,7 @@
 //   paintOn(K, hubEdge)    vec3: how white, how dark, and 1 where it is the middle line. The lines at both edges, the dark gutter beside the kerb, the broken line down the middle, the chequers before the gate
 //   lightOn(K)             after dusk, how much light the tar has from the small lamps set low in the drive's kerbs, a pair every LIGHTS.every metres: no post stands between the eye and the
 //                          loop. 1 in the middle of a pool of light. lampIn(K, y): 1 on such a lamp itself, y its height over the tar's edge. Both times GLOW, for the drive only
+//   clearOfGate(P, hubEdge)   false where the drive runs in between the gate's posts: there they are its edge, and it has no kerb and no gutter
 //   startsAt(hubEdge)      m out: where the drive's tar begins and the hub's own lane ends, inside the gate. hubEdge: as desert.js has it
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { DRIVE } from '../../outside/network.js';
@@ -18,6 +19,8 @@ export const FADE = 30, LINE = { at: 0.35, half: 0.09 }, GUTTER = 0.2, DASH = { 
 export const GLOW = [4.4, 2.8, 1.42];
 const AT = Math.hypot(...DRIVE.fountain.at), [AX, AZ] = DRIVE.fountain.at.map((q) => q / AT), ROUND = Math.hypot(...DRIVE.round.at), HALF = DRIVE.w / 2, REACH = DRIVE.round.r + DRIVE.round.w / 2;
 export const startsAt = (hubEdge = 0) => Math.max(DRIVE.from + 0.3, hubEdge - 9.7);
+const POSTS = 1.53;   // m inside hubEdge that the posts' outer face stands, and a few cm more, so a kerb ends in the concrete and not before it
+export const clearOfGate = (P, hubEdge) => { const d = P.x.mul(AX).add(P.z.mul(AZ)), v = P.z.mul(AX).sub(P.x.mul(AZ)); return d.greaterThan(hubEdge - POSTS).or(d.lessThan(0)).or(abs(v).greaterThan(HALF + 1)); };
 export const alongDrive = (P) => P.x.mul(AX).add(P.z.mul(AZ));
 
 export function keptAt(P) {
@@ -38,6 +41,6 @@ export function paintOn({ d, v, edge, open }, hubEdge = 0) {
   const band = (x, half) => { const f = fwidth(x).add(0.003); return smoothstep(f.mul(0.6).add(half), f.mul(-0.6).add(half), abs(x)).mul(float(2 * half).div(f).min(1)); };
   const from = startsAt(hubEdge) + 9.7 + CHEQUER.from, to = from + CHEQUER.rows, q = d.sub(AT).div(DASH.every), dash = band(v, LINE.half).mul(band(q.sub(floor(q.add(0.5))).mul(DASH.every), DASH.long / 2)).mul(step(open, -1.5)).mul(step(to + 2, d));
   const odd = mod(floor(d.sub(from)).add(floor(v.add(CHEQUER.half))), 2), inside = step(from, d).mul(step(d, to)).mul(step(abs(v), CHEQUER.half)), chequer = mix(odd, float(0.5), smoothstep(0.3, 1, fwidth(d)));
-  const white = max(band(edge.sub(LINE.at), LINE.half), dash), dark = band(edge.sub(GUTTER / 2 - 0.02), GUTTER / 2).mul(0.8);
+  const white = max(band(edge.sub(LINE.at), LINE.half), dash), dark = band(edge.sub(GUTTER / 2 - 0.02), GUTTER / 2).mul(0.8).mul(step(hubEdge - POSTS, d));
   return vec3(max(white, inside.mul(chequer)), max(dark, inside.mul(float(1).sub(chequer))), step(0.001, dash));   // the third: 1 on the line down the middle, which is yellow (hub/roads_surface.js)
 }

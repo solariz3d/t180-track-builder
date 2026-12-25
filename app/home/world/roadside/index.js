@@ -24,6 +24,7 @@ import { laying, tarOf, whole } from './lay.js';
 import { placing, dressing } from './place.js';
 import * as Rail from './rail.js';
 import * as Kerb from './kerb.js';
+import { clearOfGate } from './ring/kept.js';
 import * as Gutter from './gutter.js';
 import * as Wall from './wall.js';
 import * as Net from './net.js';
@@ -154,7 +155,7 @@ export function* standing({ bags, halos }, mats) {
 // ---- in the hub ----
 // what a road wears until its lamps are known: no line, no lamp anywhere near
 export const bare = (road, rows) => { const out = new Float32Array(4 * rows.length); for (let i = 0; i < rows.length; i++) out[4 * i + 1] = 1000; return out; };
-export function openRoadside({ land, roads, basic, light, landMat, pics = null, skins = PLAIN }) {
+export function openRoadside({ land, roads, basic, light, landMat, pics = null, skins = PLAIN, hubEdge = 0 }) {   // hubEdge: as desert.js has it; the drive's kerb ends at the hub's gate
   const { U, haze, skin, lit, shadeOf } = light, dusk = smoothstep(0.35, 0.8, U.night).mul(POWER), warm = vec3(...Glow.COLOUR), lampOn = (ds, v, half, tone) => warm.mul(Glow.lampLight(ds, v, half, tone)).mul(dusk);
   const group = new THREE.Group(); group.name = 'desert-roadside'; let it = null, coat = null, shadows = null, gone = false, closed = false;
   const halfway = () => { if (gone) throw new Error('roadside: closed while it was built'); };
@@ -162,7 +163,7 @@ export function openRoadside({ land, roads, basic, light, landMat, pics = null, 
   function materials(open) {
     // toward the eye as the road is (landdraw.js roadLift), all but what must not be: aMark's second
     const place = positionLocal.add(vec3(0, length(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz.sub(cameraPosition)).mul(0.0006).add(0.04).mul(attribute('aMark', 'vec4').y), 0)), L = attribute('aLamp', 'vec4');
-    coat = open({ basic, light, pics, lamp: lampOn(L.x, L.y, L.z, L.w), place }); const adds = (m) => Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    coat = open({ basic, light, pics, lamp: lampOn(L.x, L.y, L.z, L.w), place }); if (hubEdge > 0) coat.mats.stone.maskNode = clearOfGate(positionWorld, hubEdge); const adds = (m) => Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     const sheet = adds(basic()); Object.assign(sheet, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
     sheet.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), alb = skin(P, N, TSL.vec2(0, 0)).alb; return alb.mul(warm).mul(TSL.max(Glow.spillLight(P, N, attribute('head', 'vec4'), attribute('out', 'float')), Glow.spillLight(P, N, attribute('head2', 'vec4'), attribute('out', 'float')))).mul(dusk).mul(smoothstep(Glow.SPILL.far, Glow.SPILL.far * 0.6, length(P.sub(cameraPosition)))).mul(float(1).sub(haze(P))); })();
     // a bridge's shadow: what the light there is with the bridge in its way, as a share of what it is without. On water only what lies under the mirror and the haze grows dark
