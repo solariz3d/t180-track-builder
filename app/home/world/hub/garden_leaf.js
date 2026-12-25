@@ -4,7 +4,7 @@
 //     G.into(name)              the leaves that follow go to this group (one group is drawn, culled and thinned as one)
 //     G.blob, G.grass, G.strand, G.rosette, G.tree   each takes a frame M (place) and works in it: x along the bed, y up, z toward the middle of the room
 //     G.groups                  Map name -> rows; a row is one leaf: x y z, normal, tip, width, length, kind (0 ovate, 1 strap, 2 heart), tone (over 1: a dry country's, 1 dark to 2 pale), open (0 deep in the bush, 1 at its skin)
-//     G.wood                    the trees' limbs: { a, b, r0, r1 } from a to b, thick to thin
+//     G.wood                    the trees' limbs: { path: [[x, y, z, r], ...] } each, one skin to a path (../kit/wood.js)
 //   place(a, R, y)              the frame standing at angle a, R from the centre, y up
 //   leafMaterial(mats, spots, slab)   cut to its outline in the shader, lit by the room's sun and sky from both sides; spots: [{ r, y, k }] the beds (radius, height) with
 //                               small lamps in them after dark, k how strong; slab: { y, r0, r1 } the concrete no leaf is seen through (left out: every leaf is drawn)
@@ -15,6 +15,7 @@ import { noise as mx_noise_float } from './noise.js';   // three's, quicker to c
 import { SUN_I, fallTo } from './sun.js';
 import { FULL, LEAST, thinned, thinDraws } from '../kit/thin.js';
 import { whole } from '../roadside/lay.js';
+import { from } from '../kit/wood.js';
 const { Fn, If, Discard, float, vec2, vec3, vec4, uv, positionWorld, positionLocal, normalLocal, modelWorldMatrix, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, normalize, dot, abs, fract, sin, length, smoothstep, mix, pow, hash, max, min, select, attribute, varying, step, fwidth, atan } = TSL;
 
 // Against shimmer: the scene pass is drawn with SAMPLES samples (world.js reads the theme's `samples`), so a leaf's cut is alpha-to-coverage, with no hard
@@ -50,10 +51,10 @@ export function grower(seed) {
     leaf(V3(c.x, c.y, c.z).applyMatrix4(M), d.clone().cross(across).add(rnd3(0.2)).transformDirection(M), d.transformDirection(M), len * (0.055 + r() * 0.025), len * (0.75 + r() * 0.4), 1, tone[0] + r() * (tone[1] - tone[0]), 0.55 + 0.45 * k); } };
   // a tree: a leaning trunk that forks, each limb ending in its own cloud of leaves. h: the height of its crown's middle; spread: the crown's radius; sway: how far it may lean, by its height
   const tree = (M, c, { h, spread, girth, limbs, leaves, size, flat = 0.6, tone, sway = 0.16 }) => {
-    const limb = (a, b, r0, r1) => { const m = a.clone().lerp(b, 0.5).add(rnd3(a.distanceTo(b) * 0.12)), rm = (r0 + r1) / 2; for (const [p, q, s, t] of [[a, m, r0, rm], [m, b, rm, r1]]) wood.push({ a: p.clone().applyMatrix4(M), b: q.clone().applyMatrix4(M), r0: s, r1: t }); };
-    const lean = rnd3(h * sway).setY(0), fork = V3(c.x + lean.x, c.y + h * (0.42 + r() * 0.1), c.z + lean.z); limb(V3(c.x, c.y - 0.1, c.z), fork, girth, girth * 0.68);
+    const to = (p, w) => { const q = p.clone().applyMatrix4(M); return [q.x, q.y, q.z, w]; }, limb = (a, b, r0, r1) => { const m = a.clone().lerp(b, 0.5).add(rnd3(a.distanceTo(b) * 0.12)); return [to(m, (r0 + r1) / 2), to(b, r1)]; };
+    const lean = rnd3(h * sway).setY(0), fork = V3(c.x + lean.x, c.y + h * (0.42 + r() * 0.1), c.z + lean.z), foot = V3(c.x, c.y - 0.1, c.z), trunk = [to(foot, girth), ...limb(foot, fork, girth, girth * 0.68)], at = trunk[2];
     for (let i = 0; i < limbs; i++) { const a = i * 2.39996 + r() * 0.6, k = i ? Math.sqrt(i / limbs) : 0, tip = V3(fork.x + Math.cos(a) * spread * k * 0.8, c.y + h * (1.08 - 0.26 * k * k + (r() - 0.5) * 0.12), fork.z + Math.sin(a) * spread * k * 0.8);
-      limb(fork, tip, girth * 0.42, girth * 0.12);
+      const own = limb(fork, tip, girth * 0.42, girth * 0.12); wood.push({ path: i ? from(at, girth * 0.68, own) : [...trunk, ...own] });   // the first stands upright: it is the trunk going on
       const R = spread * (0.42 + r() * 0.16); blob(M, tip.add(V3(0, R * 0.2, 0)), R, R * flat, R, 0, size, Math.round(leaves / limbs * (0.8 + r() * 0.4)), c.y, tone); } };
   return { r, into, groups, wood, blob, grass, strand, rosette, tree, V3 };
 }

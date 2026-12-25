@@ -503,6 +503,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **A tree is one grown thing.** Trunks ended as blunt pegs with a crown hung over them, and limbs were straight tubes set end to end, open at every bend and fork. A limb is one skin now, a branch comes out of
+  its parent's side with a swollen foot, and every end is closed. A date palm has its neck: the trunk widens under the crown, wrapped in fibre, and each stalk leaves it broad and brown before it turns green,
+  from afar too. The drive's and the farms' palms, olives and fruit trees, the hub's trees, the Joshua trees and those at the power plant. `app/home/world/kit/wood.js`.
 - **The back of the town's bank no longer flickers from afar.** In the far version its brick and its stone ended on one plane. `app/home/world/areas/town_streets/afar.js`.
 - **The drift track is out from under the cliff.** The rock that carries two high roads ran down over the bowl and covered a sixth of the track, up to 155 m deep. Such rock now stands only under its own road, on the old wall, and keeps off the drift track and the race circuit; both roads run where they ran. A land that covers any road or track is no longer written at all. `tools/land/offtracks.cjs`, `tools/hub-land.cjs`.
 - **The canyon's tops have no more teeth.** Rows of thin blades and lone spikes, one or two points wide, stood along them. They come off before the land is baked; mesas keep their edges, walls their cracks, and no road or place moves. `tools/land/worn.cjs`.
