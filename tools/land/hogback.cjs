@@ -1,9 +1,10 @@
 'use strict';
-// tools/land/hogback.cjs: WHAT SHUTS THE LAND BEHIND THE HIGH ROADS, for tools/hub-land.cjs. Two roads run along tops that lie open to the outside, and a car may fall down any drop, so
+// tools/land/hogback.cjs: WHAT SHUTS THE LAND BEHIND THE HIGH ROADS, for tools/hub-land.cjs. Some roads run along tops that lie open to the outside, and a car may fall down any drop, so
 // only a step UP holds one. On the tops that step would stand in the road's own view, for they lie level with the tar. So it stands where the view goes over it:
 //   behind the north rim    on the plain at the cliff's foot, some 320 m under the road: a dry wash with a sheer far bank, and a few great slabs of a tilted bed standing on it
-//   past the high round     across the neck between the last mesa and the gorge, some 200 m on: a gully that drains into the gorge, its far bank
+//   past the river road's top   across the neck between the last mesa and the gorge, some 200 m on: a gully that drains into the gorge, its far bank
 //                           no higher than the ground was, for two mesas far off are what one sees from there
+//   under the east rim      at its furthest bend, the same wash and slabs on the plain below; and in two narrow side canyons behind its first mesa, a dry fall across the floor
 // The step is never less than `least`, slabs or none, and that is what shuts it; the slabs are few and uneven, so nobody sees a fence.
 //
 //   hogback({ noise, ss, mix }) -> { raise(x, z, h), NEAR }
@@ -21,6 +22,10 @@ const LINES = [
   { p: [[-3335, 4425], [-3375, 4450], [-3385, 4535], [-3396, 4618], [-3525, 4622], [-3600, 4548], [-3680, 4502], [-3760, 4482], [-3850, 4440], [-4010, 4462], [-4190, 4420], [-4330, 4398], [-4430, 4290], [-4510, 4130], [-4622, 3980], [-4630, 3790], [-4590, 3620], [-4668, 3440], [-4650, 3300], [-4630, 3205]], least: 24, wash: 12, wide: 75, grid: 5, low: [34, 14], slope: 10, top: [400, 300], dip: 0.11, sway: 20,
     slabs: [[540, 24, 90, 0.8], [775, 52, 190, 0.62], [900, 21, 60, 0.9], [1265, 34, 110, 0.7], [1555, 66, 230, 0.58], [1720, 27, 75, 0.85], [2095, 41, 150, 0.66]] },
   { p: [[-5088, -2755], [-5068, -2860], [-5030, -2970], [-4990, -3080], [-4962, -3150], [-4950, -3235]], least: 31, wash: 30, wide: 120, grid: 10, low: [500, 470], slope: 0, top: [510, 490], dip: 0.3, sway: 9, slabs: [] },
+  { p: [[-5495, 235], [-5600, 222], [-5715, 145], [-5822, -20], [-5895, -180], [-5950, -330], [-5995, -470], [-6010, -600], [-5985, -700], [-5930, -775], [-5880, -800]], least: 26, wash: 12, wide: 60, grid: 5, low: [34, 14], slope: 10, top: [400, 300], dip: 0.11, sway: 14,
+    slabs: [[330, 46, 180, 0.6], [520, 22, 65, 0.88], [770, 35, 130, 0.7]] },
+  { p: [[-5060, 2480], [-5140, 2455], [-5215, 2400], [-5270, 2330], [-5340, 2270], [-5400, 2200], [-5440, 2140]], least: 29, wash: 13, wide: 45, grid: 5, low: [60, 24], slope: 10, top: [330, 230], dip: 0.16, sway: 7, slabs: [] },
+  { p: [[-5430, 1900], [-5385, 1800], [-5355, 1700], [-5352, 1600], [-5380, 1500], [-5400, 1400]], least: 26, wash: 13, wide: 45, grid: 5, low: [60, 24], slope: 10, top: [330, 230], dip: 0.16, sway: 7, slabs: [] },
 ];
 module.exports = function hogback({ noise, ss, mix }) {
   const lines = LINES.map((l) => { const run = [0]; l.p.forEach((q, i) => { if (i) run.push(run[i - 1] + Math.hypot(q[0] - l.p[i - 1][0], q[1] - l.p[i - 1][1])); }); const m = 2 * l.sway + Math.max(l.wide, (l.least - l.wash) / l.dip, ...l.slabs.map((s) => s[1] / s[3] + 20)) + 20, X = l.p.map((q) => q[0]), Z = l.p.map((q) => q[1]); return { ...l, run, box: [Math.min(...X) - m, Math.max(...X) + m, Math.min(...Z) - m, Math.max(...Z) + m] }; });
