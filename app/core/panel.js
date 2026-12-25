@@ -656,6 +656,7 @@ function mount(root, shell, mountOpts = {}) {
     undoShown = null; pieceShown = null;
     ghostN++;   // what the extra handles were worked out from may have changed (extraHandles' cache)
     if (releasing) return;
+    if (SA.waiting(shell.getState().history.present)) { showSecond(); hintNow(); readout(); send('t180-ghost-clear'); return; }   // on the land, no start clicked yet: no next piece to show, and nothing over the ground he is to click
     showSecond();   // the later changes' rows follow their fields (on with a target) and the length (a dragged mark keeps its share)
     hintNow();   // the straight hint follows the turn field and its box
     readout();   // first, and synchronously: the numbers follow the fields with no timer and no frame wait
@@ -1397,7 +1398,7 @@ function mount(root, shell, mountOpts = {}) {
   colourOn.onchange = () => { if (gripLayer) gripLayer.setVisible(colourOn.checked); if (labels) labels.setGripView(colourOn.checked); };
   // where the road begins, in a world: before the start's marks, so on the road's first metres its ring and point win over them, and it too steps aside for a handle
   const startArrow = stage ? SA.mount(stage, win, shell, { pose: () => { const v = askOf('t180:view'); return v ? v.pose : null; }, ray: () => askOf('t180-grab-ray'), land: () => askOf('t180:land-request'),
-    path: () => { const t = askOf('t180:track-request'); return t && t.path ? t.path.samples : null; }, yieldTo: (x, y) => !!(handles && HD.hitTest(handles.handles(), x, y)), openGround: () => import(new URL('core/worldground.js', doc.baseURI).href) }) : null;
+    path: () => { const t = askOf('t180:track-request'); return t && t.path ? t.path.samples : null; }, yieldTo: (x, y) => !!(handles && HD.hitTest(handles.handles(), x, y)), hold: () => send('t180-camera', { mode: 'free' }), openGround: () => import(new URL('core/worldground.js', doc.baseURI).href) }) : null;
   const spawnDrag = stage ? SPD.mount(stage, win, shell, { pose: () => { const v = askOf('t180:view'); return v ? v.pose : null; }, yieldTo: (x, y) => !!(handles && HD.hitTest(handles.handles(), x, y)) }) : null;   // the start line, the pack and the hotlap grabbed with the mouse. Mounted BEFORE the handles (the handles' press listener stays the last registered, as the tests' capture emulation assumes) and it steps aside for a handle under the pointer, whatever the order
   const levelTail = stage ? LT.mount(stage, win, shell, { pose: () => { const v = askOf('t180:view'); return v ? v.pose : null; }, yieldTo: (x, y) => !!(handles && HD.hitTest(handles.handles(), x, y)) }) : null;   // Level end's span and its start mark, before the handles (a press on the mark is the mark's)
   // THE MARKS AND OFFERS' LAYER is mounted BEFORE the handles: both take the press in the capture phase, and the first registered runs first, so a press on a

@@ -8,14 +8,16 @@
 // The document is set at the RELEASE (shell.setStart, one undo step), never during the drag: the build view follows the start, so the ground would swim under the pointer, and a long
 // road would be built again at every move. For the same reason the pointer's ray is the one of the press.
 //
-//   begun(doc)                          -> has this track a start of its own, or a road?   pure, as are the next five
+//   begun(doc)                          -> has this track a start of its own, or a road?   pure, as are the next six
+//   waiting(doc)                        -> is it in a world and still to be begun?
 //   lineFor(doc, drag)                  -> the one line for the page, or ''
 //   arrowAt(start, eye)                 -> { foot, tip, left, right } in world metres, its size growing with the distance
 //   aim(foot, ray, was)                 -> the heading from the foot to where the ray meets the foot's own level (`was` when it meets it on the spot)
 //   grabbed(arrow, scr, x, y)           -> 'tip' | 'foot' | null: what a press at (x, y) takes hold of
 //   moved(points, from, to)             -> the points carried from one start to another
 //   mount(stage, win, shell, host)      -> { drawn(), line(), unmount() }
-//       host: pose(), ray() (the preview's 't180-grab-ray'), land() (the world's heights or null), path() (the placed track's samples or null), yieldTo(x, y), openGround() -> Promise of worldground.js
+//       host: pose(), ray() (the preview's 't180-grab-ray'), land() (the world's heights or null), path() (the placed track's samples or null), yieldTo(x, y),
+//             hold() (the camera stays where it is: free, from the pose it has), openGround() -> Promise of worldground.js
 'use strict';
 const M = require('../camera/math.js');
 const { tokensOf } = require('../lib/tokens.js');   // the skin's colours (app/lib/tokens.js)
@@ -25,6 +27,8 @@ const SAY = Object.freeze({ place: 'Click the ground where your road begins, and
 const flatDir = (h) => [Math.sin(h), 0, Math.cos(h)], add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 
 function begun(d) { return d.pieces.length > 0 || d.start.heading !== 0 || d.start.pitch !== 0 || d.start.pos.some((v) => v !== 0); }
+/** On a world's land with no start yet: the click is still to come. */
+function waiting(d) { return !!d.world && !begun(d); }
 function lineFor(d, drag = null) { return d.pieces.length ? '' : begun(d) || drag ? SAY.turn : SAY.place; }
 function arrowAt(s, eye) {
   const size = Math.max(10, Math.min(600, 0.16 * Math.hypot(s.pos[0] - eye[0], s.pos[1] - eye[1], s.pos[2] - eye[2]))), T = flatDir(s.heading), L = [T[2], 0, -T[0]], tip = add(s.pos, T, size), neck = add(s.pos, T, size * 0.74);
@@ -87,7 +91,8 @@ function mount(stage, win, shell, host) {
     else if (!d.pieces.length) { const to = startFrom(g, ray(x, y)); if (!to) return; drag = { kind: 'place', to, open: false, lay: true, sure: true }; }
     else return;
     Object.assign(drag, { x, y, ray, ground: g, from, doc: d, line: grip && d.pieces.length ? thin(host.path()) : null });
-    hover = null; e.preventDefault(); e.stopImmediatePropagation();
+    hover = null; host.hold();   // a view that follows the road would go off with the start, and leave the arrow behind it
+    e.preventDefault(); e.stopImmediatePropagation();
     if (stage.setPointerCapture && e.pointerId !== undefined) { try { stage.setPointerCapture(e.pointerId); } catch (err) { /* the pointer is gone */ } }
   };
   const thin = (S) => { if (!S || !S.length) return null; const k = Math.max(1, Math.ceil(S.length / LINE_POINTS)); return S.filter((m, i) => i % k === 0 || i === S.length - 1).map((m) => m.pos); };
@@ -150,4 +155,4 @@ function mount(stage, win, shell, host) {
   };
 }
 
-module.exports = { begun, lineFor, arrowAt, aim, grabbed, moved, mount };
+module.exports = { begun, waiting, lineFor, arrowAt, aim, grabbed, moved, mount };
