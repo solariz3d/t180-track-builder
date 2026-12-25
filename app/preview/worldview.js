@@ -30,6 +30,7 @@ const SAMPLES = 4;               // a pixel: the desert's leaves and stones are 
 const DEG = 180 / Math.PI;
 const OPENING = { eye: [0, 60, 140], target: [0, 0, 0], up: [0, 1, 0], fov: 1 };   // where the shaders are compiled from: never seen
 const FIRST = { eye: [-2300, 1500, 3900], at: [150, 0, 300] };   // m: high over the desert, the hub in the middle and the plants, the farms and the canyon round it
+const AFTER = 1500;   // ms: how long after a press, a key or the wheel the loader stays gentle, so that what he has just asked for is answered at once
 const HAND = 500, AGAIN = 500, LAST = 2000;   // ms: how long after a hand's last move he counts as drawing; between two draws for places that come in; for shadows still being made
 const TILE = /^desert-land-.+-\d+$/;   // landdraw.js names a tile so, with its detail last; the group's other child is the far plain
 
@@ -64,10 +65,10 @@ export async function openWorldView({ canvas, onFail } = {}) {
   //   rush                nobody needs even frames yet: until every place stands, and while he neither presses nor flies, the loader works flat out (desert.js FLAT OUT)
   let landShown = null, handAt = -Infinity, actAt = -Infinity, stands = false, down = false, turn = Promise.resolve(), waiting = 0;
   drawnBy.steps = true; drawnBy.drawnWhole = new Promise((r) => { landShown = r; });
-  drawnBy.rush = () => !stands && !down && performance.now() - actAt > HAND;
+  drawnBy.rush = () => !stands && !down && performance.now() - actAt > AFTER;
   drawnBy.busy = () => down || performance.now() - handAt < HAND;
   drawnBy.inPass = (fn) => { waiting++; const run = turn.then(async () => { if (closed) { waiting--; return undefined; } const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); try { return await fn(); } finally { renderer.setRenderTarget(was); waiting--; } }); turn = run.catch(() => null); return run; };
-  const hand = (e) => { handAt = performance.now(); if (e.type === 'keydown' || e.type === 'wheel') actAt = handAt; if (e.type === 'pointerdown') down = true; else if (e.type === 'pointerup' || e.type === 'pointercancel' || e.type === 'blur') down = false; };
+  const hand = (e) => { handAt = performance.now(); if (e.type !== 'pointermove' && e.type !== 'blur') actAt = handAt; if (e.type === 'pointerdown') down = true; else if (e.type === 'pointerup' || e.type === 'pointercancel' || e.type === 'blur') down = false; };
   const HANDS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'keydown', 'blur'], win = canvas.ownerDocument.defaultView;
   for (const t of HANDS) win.addEventListener(t, hand, { capture: true, passive: true });
 
