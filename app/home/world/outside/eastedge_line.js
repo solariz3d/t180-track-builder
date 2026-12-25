@@ -74,7 +74,7 @@ export function roads({ curve, even, runs, highLine, part, MEETS, ROADS }) {
       ],
       heaps: [
         { edge: [[-4790, -1392, 236], [-5440, -1328, 289]], slope: 0.28, behind: 45, soft: true, within: [[-4815, -1370], [-4860, -1290], [-5330, -1290], [-5440, -1350], [-5560, -1440], [-5610, -1560], [-5610, -1900], [-4840, -1900], [-4840, -1700], [-4810, -1560]] },   // the apron under the pass, down on to the low bench
-        { edge: [[-5040, -2215, 385], [-4930, -2215, 385]], slope: 0.55, behind: 25, soft: true },   // the fan under the south mesa
+        { edge: [[-5040, -2215, 385], [-4930, -2215, 385]], slope: 0.55, behind: 25, soft: true, within: [[-5600, -2400], [-5600, -1650], [-4960, -1650], [-4895, -1800], [-4855, -1856], [-4757, -1870], [-4690, -1864], [-4650, -1838], [-4600, -1812], [-4540, -1815], [-4490, -1880], [-4490, -2400]] },   // the fan under the south mesa: it ends a little past the road, or it would fill the canyon behind the solar farm
       ],
       takes: [
         { y: [394, 390, 376, 362, 352, 354, 354], beds: true, poly: [[-4380, 2070], [-4560, 2090], [-4790, 2000], [-4805, 1840], [-4740, 1760], [-4590, 1845], [-4400, 1800]] },   // the end of the first mesa: one bed gone
