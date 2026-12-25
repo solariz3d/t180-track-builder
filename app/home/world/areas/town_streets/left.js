@@ -1,10 +1,9 @@
-// app/home/world/areas/town_streets/left.js: WHAT PEOPLE LEFT STANDING on the main street, close by only: chairs, barrels, sacks, a bicycle, a ladder, a flag, and the tar's old mended cracks.
+// app/home/world/areas/town_streets/left.js: WHAT PEOPLE LEFT STANDING on the main street, close by only: chairs, barrels, sacks, a bicycle, a ladder and a flag.
 //   left(small)      each thing in the frame of the lot it stands before (fronts.js onLot)
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 
 import { word } from './things.js';
 import { onLot } from './fronts.js';
-import { bar } from './street.js';
 
 const F = 0.16, none = { at(x, y, z, turn, fn) { fn(); return this; } };   // (onLot sets two pairs of hands down; here there is one)
 const chair = (w, paint) => { for (const x of [-0.19, 0.19]) for (const z of [-0.19, 0.19]) w.box(paint, 0.04, 0.44, 0.04, x, 0, z); w.box(paint, 0.44, 0.04, 0.44, 0, 0.44, 0); for (const x of [-0.19, 0.19]) w.box(paint, 0.04, 0.48, 0.04, x, 0.46, -0.2); for (const y of [0.6, 0.72, 0.84]) w.box(paint, 0.4, 0.05, 0.02, 0, y, -0.2); };
@@ -27,6 +26,4 @@ export function left(w) {
   on(10, () => { for (const s of [-0.2, 0.2]) w.tube('straw', [[4.6 + s, F, 1.15], [4.6 + s, 4.6, 0.12]], 0.028, 5); for (let i = 1; i < 13; i++) { const f = i / 13; w.tube('straw', [[4.4, F + 4.44 * f, 1.15 - 1.03 * f], [4.8, F + 4.44 * f, 1.15 - 1.03 * f]], 0.017, 5); } for (const [x, c] of [[5.4, 'cream'], [5.62, 'red']]) w.cyl(c, 0.09, 0.09, 0.2, x, F, 0.7 + 0.1 * (x - 5), { seg: 12 }); });
   on(12, () => { flag(w, -5.4, 3.75); crate(w, -8.4, F, 0.5, 0.1); crate(w, -8.5, F + 0.36, 0.5, 0.4, 0.36); });
   on(15, () => { for (const [x, y, t] of [[7.6, 0, 0.1], [7.5, 0.2, -0.15], [6.8, 0, 0.2]]) sack(w, x, F + y, 0.55, t); barrel(w, 3.0, 0.5); });
-  // cracks filled with fresh tar, running where they like
-  for (let c = 0; c < 15; c++) { let s = -6 + 12 * Math.abs(Math.sin(c * 2.7)), d = -4 + c * 13.2, a = c % 3 ? 0.2 + 0.5 * Math.sin(c * 5) : 1.4; for (let i = 0; i < 9; i++) { const t = a + 0.7 * Math.sin(c * 3.3 + i * 2.1), L = 0.7 + 0.6 * Math.abs(Math.sin(i * 4.7 + c)), q = [s + L * Math.cos(t), d + L * Math.sin(t)]; if (Math.abs(q[0]) > 8.4) break; bar(w, 'black', [s, d], q, 0.045 + 0.03 * Math.abs(Math.sin(i * 1.9)), 0.006, 0.058); [s, d] = q; } }
 }
