@@ -62,9 +62,9 @@ export async function build(ctx, place, kit) {
   const group = new THREE.Group(), own = [], stats = { tris: 0, near: 0 }; if (!kit) return { group, footprints: [], tick: null, dispose() {}, stats };
   const wf = farWorks(), away = dress(wf, kit, null, { far: true, name: 'drift-paddock' }); own.push(...away.own); stats.tris = wf.tris; await ctx.breathe();
   const near = async () => { const g = new THREE.Group(), at = (x, y, z) => [place.x + x, place.y + y, place.z + z], S = kit.shadow({ center: at(3, 4, 0), radius: 44, size: 1024, lamps: MASTS.map(([x, z]) => ({ at: at(x, 8.7, z), power: 9, reach: 38, colour: [1, 0.9, 0.74] })) }), { w, copies } = nearWorks();
-    const once = dress(w, kit, S, { name: 'drift-paddock' }); own.push(...once.own); g.add(once.group); stats.near = w.tris; await ctx.breathe();
+    const once = dress(w, kit, S, { name: 'drift-paddock' }); own.push(...once.own); g.add(once.group); stats.near = w.tris; S.hold = true; await ctx.breathe();   // on hold till it stands (kit/index.js ready)
     for (const c of copies) { const d = dress(c.w, kit, S, { name: `drift-${c.name}`, places: c.places }); own.push(...d.own); g.add(d.group); stats.near += c.w.tris * c.places.length; await ctx.breathe(); }
-    g.visible = false; group.add(g); await kit.ready(); return g; };   // its shadow is drawn before anyone sees it
+    g.visible = false; group.add(g); S.hold = false; await kit.ready(); return g; };   // its shadow is drawn before anyone sees it
   return { group, far: away.group, near, footprints: [{ x: 3, z: 0, w: 56, d: 32 }, { x: -23, z: -4, w: 6, d: 26 }], stats,
     tick(dt, { dist }) { if (dist > REACH) away.group.visible = false; }, dispose() { own.forEach((o) => o.dispose()); } };   // the loader says each frame which of the two is shown; past REACH neither is
 }
