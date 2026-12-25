@@ -194,6 +194,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **Build in the desert says how to look and fly before the first click.** Under the line about clicking the ground a second row now stands: "Right-drag to look, hold W to fly there, Shift to go
+  faster." `app/core/startarrow.js`.
 - **The power lines, their poles and yards are drawn in far fewer pieces from a distance,** so the hub has less to do when you look out over the desert. They look as before.
   `app/home/world/areas/lines/`.
 - **The places round the hub stand about 40 seconds sooner.** Their shaders were built in batches that each waited for the slowest; now the next starts as soon as one is done, and the next place
@@ -424,6 +426,15 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The hub's cars sound again with the newest cars.** Their sound banks are packed as Vorbis, and the hub read plain ones only, so each of them stayed silent and showed "this car has no sound
+  that can be read". The packed banks are now unpacked by the browser's own decoder, off the page's thread, with no new library; older cars read as before. A long engine loop no longer ticks each
+  time it comes round. `app/home/world/sound/bank.js`, `voice.js`, `vorbis.js`, `vorbis_setups.js`.
+- **By night from the air, a street lamp behind the camera no longer shines ahead of it.** A lamp's glow is drawn a little nearer than the lamp. For a lamp behind the camera that step carried the
+  glow through the camera and out in front, so lights stood where no lamp is. A glow now never passes the camera, and one behind it is not drawn. The race circuit's lamps are mended by the same
+  line. `app/home/world/roadside/glow.js`.
+- **The solar tower with its mirrors, and the rooms in the cliff, no longer vanish for some seconds while the desert loads.** The plain version that stands in for a place was taken away while the
+  place was still being made ready. It now stays until the place is put in the world, and stays for good if the place fails. `app/home/world/areas/index.js`, `solartower/index.js`,
+  `cliffs/index.js`.
 - **The dam, the solar tower, the solar farm, the town's streets, the lookout, the gooseneck stops and the hidden canyon keep their shadows.** Their shadows could be drawn before the places stood
   in the world, so they went missing by the luck of the loading, and part of the dam's always did. They wait now until the place stands. `app/home/world/areas/`: `dam`, `solartower`, `solarfarm`,
   `town_streets`, `lookout`, `gooseneck`, `hidden_canyon`.
