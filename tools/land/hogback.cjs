@@ -1,0 +1,42 @@
+'use strict';
+// tools/land/hogback.cjs: WHAT SHUTS THE LAND BEHIND THE HIGH ROADS, for tools/hub-land.cjs. Two roads run along tops that lie open to the outside, and a car may fall down any drop, so
+// only a step UP holds one. On the tops that step would stand in the road's own view, for they lie level with the tar. So it stands where the view goes over it:
+//   behind the north rim    on the plain at the cliff's foot, some 320 m under the road: a dry wash with a sheer far bank, and a few great slabs of a tilted bed standing on it
+//   past the high round     across the neck between the last mesa and the gorge, some 200 m on: a low ledge of the next bed, and the ground before it a little lower than it was
+// The step is never less than `least`, slabs or none, and that is what shuts it; the slabs are few and uneven, so nobody sees a fence.
+//
+//   hogback({ noise, ss, mix }) -> { raise(x, z, h), NEAR }
+//     raise    the ground there, h what it was. Past a line's reach it gives h back
+//     NEAR     points that want the 5 m grid: on a coarser one a slantwise face is no longer steep
+const BED = 5;   // m: how thick the beds of a slab's back are
+//   p       the line of the step, the outside on its left as it runs, both ends in rock no car climbs. It goes round the foot of a slope, never across one that falls toward it: a step laid there would end lower than where the car stands
+//   least   m from the foot to the top of the step, upright: the grid gives it the only slope it has. Where the line runs slantwise over a 5 m grid the step comes in two halves, and each must be more than a car climbs: under 21 it is a way out. wash: how many of them are dug, where the ground is not higher than `low`; WIDE m back from the step the wash begins
+//   slope   m more where the ground is higher than that, for there it climbs along the step
+//   top     from where up the step fades to nothing, m: its ends stand in cliffs, and on top of those it would be a spike
+//   dip     how the ground behind the step falls away again. sway: m the line is moved to and fro
+//   slabs   [m along, height over the plain, length, how steep its back falls]
+const WIDE = 75, LINES = [
+  { p: [[-3335, 4425], [-3375, 4450], [-3385, 4535], [-3396, 4618], [-3525, 4622], [-3600, 4548], [-3680, 4502], [-3760, 4482], [-3850, 4440], [-4010, 4462], [-4190, 4420], [-4330, 4398], [-4430, 4290], [-4510, 4130], [-4622, 3980], [-4630, 3790], [-4590, 3620], [-4668, 3440], [-4650, 3300], [-4630, 3205]], least: 24, wash: 12, low: [34, 14], slope: 10, top: [400, 300], dip: 0.11, sway: 20,
+    slabs: [[540, 24, 90, 0.8], [775, 52, 190, 0.62], [900, 21, 60, 0.9], [1265, 34, 110, 0.7], [1555, 66, 230, 0.58], [1720, 27, 75, 0.85], [2095, 41, 150, 0.66]] },
+  { p: [[-5088, -2755], [-5068, -2860], [-5030, -2970], [-4990, -3080], [-4962, -3150], [-4950, -3235]], least: 26, wash: 9, low: [462, 450], slope: 0, top: [500, 475], dip: 0.3, sway: 9, slabs: [[95, 21, 80, 0.5], [300, 19, 70, 0.5]] },
+];
+module.exports = function hogback({ noise, ss, mix }) {
+  const lines = LINES.map((l) => { const run = [0]; l.p.forEach((q, i) => { if (i) run.push(run[i - 1] + Math.hypot(q[0] - l.p[i - 1][0], q[1] - l.p[i - 1][1])); }); const m = 2 * l.sway + Math.max(l.wash ? WIDE : 0, (l.least - l.wash) / l.dip, ...l.slabs.map((s) => s[1] / s[3] + 20)) + 20, X = l.p.map((q) => q[0]), Z = l.p.map((q) => q[1]); return { ...l, run, box: [Math.min(...X) - m, Math.max(...X) + m, Math.min(...Z) - m, Math.max(...Z) + m] }; });
+  // m past the step, more than 0 on the outside, and m along it; null past its ends
+  function beside({ p, run, sway }, x, z) {
+    const a = x + sway * noise(x / 130 + 3, z / 130) + 0.3 * sway * noise(x / 31, z / 31 + 8), b = z + sway * noise(x / 130 - 6, z / 130 + 2) + 0.3 * sway * noise(x / 31 + 5, z / 31); let best = null;
+    for (let i = 1; i < p.length; i++) { const [ax, az] = p[i - 1], dx = p[i][0] - ax, dz = p[i][1] - az, raw = ((a - ax) * dx + (b - az) * dz) / (dx * dx + dz * dz), t = Math.min(1, Math.max(0, raw)), px = a - ax - dx * t, pz = b - az - dz * t, d = Math.hypot(px, pz), off = (dz * px - dx * pz) / Math.hypot(dx, dz);   // off: square to the leg. At a corner both legs are as near, and the one it stands more square to says which side it is on
+      if (!best || d < best.d - 1e-6 || (d < best.d + 1e-6 && Math.abs(off) > Math.abs(best.off))) best = { d, off, side: off <= 0 ? -1 : 1, s: mix(run[i - 1], run[i], t), past: (i === 1 && raw < 0) || (i === p.length - 1 && raw > 1) }; }
+    return best.past ? null : { d: best.d * best.side, s: best.s }; }
+  const beds = (v) => { const k = Math.floor(v / BED); return BED * (k + ss(0.35, 1, v / BED - k)); };
+  function raise(x, z, h) {
+    for (const l of lines) { if (x < l.box[0] || x > l.box[1] || z < l.box[2] || z > l.box[3]) continue; const q = beside(l, x, z); if (!q) continue; const dug = l.wash * ss(...l.low, h);   // no wash is cut up a cliff: the step there is all rock
+      if (q.d <= 0) { h -= dug * ss(-WIDE, -WIDE * 0.35, q.d); continue; }
+      let up = l.least - dug + l.slope * ss(l.low[1], l.low[0], h) + 1.5 * Math.abs(noise(x / 21, z / 21)) - l.dip * Math.max(0, q.d - 8) * (1 + 0.4 * noise(x / 60, z / 60 + 4));
+      // a slab is highest near one end, broken off short there, and runs out toward the other; no two crests are level
+      for (const [at, tall, long, steep] of l.slabs) { const u = (q.s - at) / long + 0.5; if (u <= 0 || u >= 1) continue; const crest = tall * ss(0, 0.1, u) * (1 - 0.75 * ss(0.3, 1, u)) * (1 - ss(0.86, 1, u)) + 5 * noise(q.s / 23, at), back = Math.max(0, q.d - 0.16 * tall) * steep; up = Math.max(up, crest - beds(back)); }
+      h += Math.max(0, up) * ss(...l.top, h); }
+    return h; }
+  const NEAR = lines.flatMap((l) => l.p.slice(1).flatMap((b, i) => [0, 0.5, 1].map((t) => [mix(l.p[i][0], b[0], t), mix(l.p[i][1], b[1], t)])));
+  return { raise, NEAR };
+};
