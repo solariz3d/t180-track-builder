@@ -25,6 +25,9 @@ All notable changes to this project are recorded here. The format follows
   `tools/land/mountain.cjs`.
 - **A kit for the desert between the places.** Fences, barrels, tyres, crates, tents, signs, dead cars, a lorry and a caravan, one of each, for every stretch of road to use, so more of the desert
   can be filled without each place making its own. `app/home/world/props/`.
+- **The idle cameras go out to the Ring.** The drive with its loop, its pools and its three cars had come in after the cameras were set, so none of them ever showed it. Seven new shots do: out of
+  the gate, up the drive and through the loop, along the long pool, the three cars, round the circle under the falling water, over the drive, and rising over the round place.
+  `app/home/world/idleshots.js`.
 - **Paintings by the hand that did the wall at VISITORS,** for walls out along the roads. `app/home/world/assets/props/painter.dds`, painted by `tools/hub-painter.cjs`.
 - **A mine by the road north of the town.** A frame over a shaft, a narrow line on timber over a dry wash, and the last train still standing on it, so the road has something to drive to and the
   town a reason to be there. `app/home/world/areas/mine/`.
@@ -426,6 +429,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The newest cars burn in their own colours again.** They tell their exhaust in a new block, and the hub knew the old one only, so every one of them got the same blue flame. The hub now reads
+  both: a colour the car states is drawn as it is, and a car that states none burns in the colour of its heat. `app/home/world/themes/turbine.js`.
 - **The hub's cars sound again with the newest cars.** Their sound banks are packed as Vorbis, and the hub read plain ones only, so each of them stayed silent and showed "this car has no sound
   that can be read". The packed banks are now unpacked by the browser's own decoder, off the page's thread, with no new library; older cars read as before. A long engine loop no longer ticks each
   time it comes round. `app/home/world/sound/bank.js`, `voice.js`, `vorbis.js`, `vorbis_setups.js`.
