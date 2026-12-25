@@ -60,6 +60,8 @@ import { poolSmall } from './cardpool.js';
 import { DEPTH, offsetsFor } from './depth.js';
 import { createLetGo, createPicturesGo } from './letgo.js';
 import { carsAre } from './hub/stand.js';
+import { hubSizes } from './hub/sizes.js';
+import { hiddenBy } from './hub/hidden.js';   // which cars stand behind the building
 import { makePanel } from './sound/panel.js';   // start, rev and the rev counter of the chosen car, in Drive's Car block
 import { makeMusic } from './sound/music.js';   // the player's own music, from the hub's speakers
 import { openCame, visitor, here } from './areas/well/came.js';   // who came through: everybody's way over the desert, kept
@@ -608,7 +610,11 @@ class T180World extends HTMLElement {
     const compileInPass = (obj) => inPass(() => renderer.compileAsync(obj, camera, scene));   // one object, compiled for the scene pass's target and attachments (as scenePass.compileAsync does for the scene)
 
     // a world that dresses the cars its own way (theme.wear) keeps them whole
-    const farCars = theme.wear ? null : createFarCars({ renderer, slots, camera, meshReach, lit: () => theme.lit(), compile: compileInPass, mirror: theme.mirror, layer: MIRROR.LAYER, tall: (eye, x, z, px) => topsTall(eye, [[x, z]], TOP_Y, TOP_R, px) });
+    // a car behind the building, asked of the camera itself and never of an idle shot's still eye. PAD: m round the car for its rocking, its wheels and what stands out a little
+    const PAD = 0.15, behind = W.solar ? hiddenBy(hubSizes(N)) : null, box = { len: 0, wid: 0, y0: 0, y1: 0, turn: 0 }, eyeNow = [0, 0, 0];
+    const hidden = (sl) => { if (!behind || !sl.size) return false; const p = camera.position; eyeNow[0] = p.x; eyeNow[1] = p.y; eyeNow[2] = p.z; box.len = sl.size.len + 2 * PAD; box.wid = sl.size.wid + 2 * PAD; box.y0 = theme.standHeight - PAD; box.y1 = theme.standHeight + sl.size.hgt + PAD; box.turn = sl.sg.rotation.y + sl.angle;
+      return behind(eyeNow, sl.sg.position, box, camera.near); };
+    const farCars = theme.wear ? null : createFarCars({ renderer, slots, camera, meshReach, lit: () => theme.lit(), compile: compileInPass, mirror: theme.mirror, layer: MIRROR.LAYER, tall: (eye, x, z, px) => topsTall(eye, [[x, z]], TOP_Y, TOP_R, px), hidden });
     if (farCars) this._cleanup.push(() => farCars.dispose());
     W.farCars = farCars;   // for the measuring surface
 
