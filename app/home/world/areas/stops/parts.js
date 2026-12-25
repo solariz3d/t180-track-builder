@@ -96,8 +96,8 @@ const SHINY = { chrome: [0.60, 0.60, 0.58], enamel: [0.76, 0.75, 0.70], redgloss
 // (the tar is swept: dust is what lies in patches)
 const PLAIN = { asphalt: { colour: [0.066, 0.064, 0.063], dust: 0, relief: 0.45, rough: 0.08, vary: 0 }, concrete: { tint: [1.3, 1.3, 1.3], streak: 0.08, wear: 0.05, low: [0.2, 0.2], dust: 0.25 }, gravel: { dust: 0.2 }, timber: { tint: [1.15, 1.05, 0.95], wear: 0.1 }, sandstone: { tint: [1.1, 1.15, 1.2], low: [0.3, 0.2] }, leaf: { as: 'painted', colour: [0.115, 0.165, 0.05], twoSided: true, rust: 0, wear: 0, streak: 0, dust: 0.12, low: [0, 0], relief: 0, rough: 0.1 } };
 const FLAT = { soffit: [0.7, 0.69, 0.66], asphalt: [0.066, 0.064, 0.063], concrete: [0.38, 0.35, 0.30], gravel: [0.42, 0.26, 0.17], timber: [0.26, 0.2, 0.15], sandstone: [0.5, 0.25, 0.14], leaf: [0.10, 0.14, 0.05], brick: [0.27, 0.10, 0.06] };
-// what shines: [colour, power by night]. A coloured tube is kept low: much over this and every colour burns to white
-const SHINES = { tubewhite: [[1, 0.9, 0.72], 2.4], ceiling: [[1, 0.95, 0.86], 5], tubeteal: [[0.02, 0.9, 0.75], 1.4], tubecoral: [[1, 0.1, 0.04], 1.7], tubegold: [[1, 0.28, 0.04], 1.7], bulb: [[1, 0.74, 0.42], 8], globe: [[1, 0.86, 0.6], 3.2] };
+// what shines: [colour, power by night, and by day too (under the ground)]. A coloured tube is kept low: much over this and every colour burns to white
+const SHINES = { tubewhite: [[1, 0.9, 0.72], 2.4], ceiling: [[1, 0.95, 0.86], 5], tubeteal: [[0.02, 0.9, 0.75], 1.4], tubecoral: [[1, 0.1, 0.04], 1.7], tubegold: [[1, 0.28, 0.04], 1.7], bulb: [[1, 0.74, 0.42], 8], globe: [[1, 0.86, 0.6], 3.2], minelamp: [[1, 0.74, 0.42], 7, true] };
 
 const { Fn, float, vec2, vec3, uv, floor, fract, mod, smoothstep, mix, hash, positionWorld, cameraPosition, normalWorld, normalize, reflect, dot, pow, sin, mx_noise_float } = TSL;
 const basic = (name) => { const m = new THREE.MeshBasicNodeMaterial(); m.name = name; m.setupEnvironment = () => null; return m; };
@@ -132,7 +132,7 @@ export function dress(w, kit, S, { far = false, name = 'stop' } = {}) {
   const off = (mat) => { if (far) { mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -4; } return mat; };
   const add = (g, mat, cast) => { const m = new THREE.Mesh(g, mat); m.name = `${name}-${mat.name}`; own.push(g); if (!mat.name.startsWith('kit')) own.push(mat); if (!cast) m.userData.noShadow = true; else (S.later = S.later || []).push(m); group.add(m); };
   for (const [s, list] of far ? w.away : w.of) { if (!list.length) continue; if (s.includes('/')) { const [tube, on, dim = 1] = s.split('/'), [c, power] = SHINES[tube]; add(merged(list), off(neonOn(light, S, [c, power * dim], PAINT[on])), false); continue; }
-    if (SHINES[s]) { const [c, power] = SHINES[s]; add(merged(list), kit.glow(c, { power }), false); continue; }
+    if (SHINES[s]) { const [c, power, always] = SHINES[s]; add(merged(list), kit.glow(c, { power, night: !always }), false); continue; }
     if (s === 'glass' || s === 'roomglass') { add(merged(list), off(glass(light, s === 'glass' ? 1 : 0.55)), false); continue; } if (s === 'pool') { add(merged(list), pool(light, S), false); continue; }
     if (s === 'soffit' && !far) { add(merged(list), soffit(light, S), false); continue; }
     if (s === 'brick' && !far) { add(merged(list), brick(light, S), true); continue; }

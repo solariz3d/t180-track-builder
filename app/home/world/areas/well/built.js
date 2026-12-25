@@ -8,7 +8,7 @@ import { IN, OPEN, FLOOR, UNDER } from './sums.js';
 const LOW = UNDER.floor - FLOOR, WIDE = 1.15, ROOF = -0.24;   // m: the passage's floor, half its width inside, its roof boards' underside: the small desert's lowest sand lies a hand over them
 export const STEPS = Math.round(-LOW / 0.18), TREAD = (UNDER.from - UNDER.foot) / STEPS;
 export const TURNS = 14, UP = -LOW / TURNS;               // the winding stair: so many steps, each so high
-const KERB = 132;
+const KERB = 132, RAIL = 0.9, TOP = -0.07;                // m: the handrail over a step's edge; and how high it goes at most
 
 export function built(w) { const chance = rnd(1206), c = Math.cos(UNDER.way), s = Math.sin(UNDER.way), at = (a, v) => [a * c - v * s, a * s + v * c];
   // the kerb: worn blocks, no two quite in line, open where the steps go down
@@ -34,10 +34,12 @@ export function built(w) { const chance = rnd(1206), c = Math.cos(UNDER.way), s 
   w.sky = 0.3; for (let i = 0; i < 18; i++) { const t = (i + 0.5) * 2 * Math.PI / 18, R = 1.72, x = R * Math.cos(t), z = R * Math.sin(t); if (x * c + z * s > R * 0.72) continue; w.box('sandstone', 0.24, ROOF - LOW + 0.06, 2 * Math.PI * R / 18 + 0.05, x, LOW, z, { ry: -t }); }
   w.cyl('sandstone', 1.9, 1.9, 0.2, 0, LOW - 0.2, 0, { seg: 40 }); w.put('timber', lid());
   w.cyl('rusted', 0.05, 0.05, -LOW + 0.02, 0, LOW, 0, { seg: 14 }); const first = UNDER.way + 0.5;
-  for (let i = 0; i < TURNS; i++) { const t = first + i * 2 * Math.PI / TURNS * 1.12, y = LOW + (i + 1) * UP, r = 0.4; w.box('rusted', 0.68, 0.035, 0.3, r * Math.cos(t), y - 0.06, r * Math.sin(t), { ry: -t }); w.fine(() => w.tube('rusted', [[0.7 * Math.cos(t), y - 0.03, 0.7 * Math.sin(t)], [0.7 * Math.cos(t), Math.min(y + 0.85, 0), 0.7 * Math.sin(t)]], 0.011, 5)); }
+  for (let i = 0; i < TURNS; i++) { const t = first + i * 2 * Math.PI / TURNS * 1.12, y = LOW + (i + 1) * UP, r = 0.4; w.box('rusted', 0.68, 0.035, 0.3, r * Math.cos(t), y - 0.06, r * Math.sin(t), { ry: -t }); w.fine(() => w.tube('rusted', [[0.7 * Math.cos(t), y - 0.03, 0.7 * Math.sin(t)], [0.7 * Math.cos(t), Math.min(y + RAIL, TOP), 0.7 * Math.sin(t)]], 0.011, 5)); }
+  // the handrail, from post to post over the steps' outer ends; at the hatch it runs on along under its ring, so that nothing of it stands up on the plain
+  w.fine(() => { const p = [], n = 4 * (TURNS + 1); for (let i = 0; i <= n; i++) { const k = i / 4, t = first + k * 2 * Math.PI / TURNS * 1.12; p.push([0.7 * Math.cos(t), Math.min(LOW + (k + 1) * UP + RAIL, TOP), 0.7 * Math.sin(t)]); } w.tube('rusted', p, 0.02, 8); });
   w.sky = 1; w.ring('mustard', OPEN + 0.02, 0.028, 0, 0.0, 0, { rx: Math.PI / 2, seg: 56 });
   // a lamp every few bays, small and warm: one sees the next from each
-  const lamps = [65.5, 54, 42, 30, 18, 7, 1.62].map((a, i) => { const p = at(a, (i % 2 ? -1 : 1) * (WIDE - 0.2)); w.at(p[0], ROOF - 0.42, p[1], 0, () => { w.cyl('black', 0.05, 0.05, 0.05, 0, 0.13, 0, { seg: 10 }); w.ball('bulb/cream/0.9', 0.062, 0, 0.08, 0); }); return { at: [p[0], ROOF - 0.5, p[1]], power: 1.25, reach: 11, always: 1, colour: [1, 0.66, 0.34] }; });
+  const lamps = [65.5, 54, 42, 30, 18, 7, 1.62].map((a, i) => { const p = at(a, (i % 2 ? -1 : 1) * (WIDE - 0.2)); w.at(p[0], ROOF - 0.42, p[1], 0, () => { w.cyl('black', 0.05, 0.05, 0.05, 0, 0.13, 0, { seg: 10 }); w.ball('minelamp', 0.062, 0, 0.08, 0); }); return { at: [p[0], ROOF - 0.5, p[1]], power: 1.25, reach: 11, always: 1, colour: [1, 0.66, 0.34] }; });
   // the kit's light and shadow for the sand lie on the ground as it is dug, which is under these floors
   const paved = [{ x: 0, z: 0, w: 4.6, d: 4.6 }, { x: at(38, 0)[0], z: at(38, 0)[1], w: 80, d: 11.6, turn: UNDER.way }];
   return { lamps, paved }; }
