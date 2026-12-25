@@ -31,7 +31,7 @@
 //              a name with no world throws WORLD_CONNECT
 //   events     'world-progress' { loaded, total }, 'world-ready' { ms, cars }, 'world-failed' { message } (no WebGPU or WebGL 2, or the world could not
 //              start: the page keeps its placeholder), 'world-car-failed' { car, message } (that slot stays empty; the rest are drawn)
-//   world.ready  a Promise: resolves at the first frame with the chosen car and its neighbours, rejects as world-failed
+//   world.ready  a Promise: resolves at the first frame, every car in its bay, rejects as world-failed
 //   world.show(on)  the page's word on whether the world shows: false while a mode covers it (L322: the loop asks for no frame until true; loop.js)
 //   world.W      the measuring surface (the timing table's harness reads it)
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
@@ -81,11 +81,11 @@ const WORLDS = { og: solar_carpark, reflection, og_ring: og, solar_carpark };   
 export { GLIDE, STANDBY_GLOW, LIT_KINDS, LIT_FLOOR } from './themes/og.js';   // (L353: they moved with the ring; still exported here, as before, for the harnesses and tests)
 
 export const TURN = window.T180WorldTurn.TURN;   // his 13:42 (view.html): the slow turn, the fling's ease back to it, the drag's rate; L361 the drag's smoothing (turn.js)
-export const NEAR = 2;              // cars either side of the chosen one read before the first frame; the rest stream in after it
+const AHEAD = 3;                    // cars read at a time as the world opens
 // SMALL SKINS FIRST (L321, the roadmap's "Night, part 2" item 2): a car's skin picture is up to 67.1 MB (4096 x 4096, 32-bit, no mips) and crossed IPC
-// at ~240 MB/s (L320 ipc), so only the chosen car reads its full pictures before the first frame. Every other car wears its skin's DDS made at most
-// SMALL_SIDE a side by the native read (world.rs shrink_dds), and the full one streams in when the car is chosen or within SHARP of the chosen one.
-export const SHARP = 1;             // cars either side of the chosen one that wear their full pictures (after the first frame; the chosen one always)
+// at ~240 MB/s (L320 ipc), so only the chosen car and SHARP either side read their full pictures as the hub opens. Every other car wears its skin's DDS made
+// at most SMALL_SIDE a side by the native read (world.rs shrink_dds), and the full one streams in when the car is chosen or within SHARP of the chosen one.
+export const SHARP = 1;             // cars either side of the chosen one that wear their full pictures (the chosen one always)
 export const SMALL_SIDE = 1024;     // px, the small copy's longest side (4096 x 4096 x 32-bit: 67.1 MB -> 4.2 MB)
 const PIECE = 2 * 1024 * 1024;      // bytes of a big car file asked for at once (wholeFile), so no one answer holds the page's thread long
 export const WALK_NEAR = 16;       // m: a car he walks up to has its full pictures made ready from here, the nearest two at most
@@ -248,11 +248,6 @@ class T180World extends HTMLElement {
     const indexOf = (id) => Math.max(0, slotOf(id));
     let chosen = indexOf(st0.choice.car);
     const camera = new THREE.PerspectiveCamera(mod.lens.fov, 16 / 9, mod.lens.near, mod.lens.far);
-    const theme = await mod.build({ renderer, scene, camera, cars, N, looks, slot, slots, chosen: () => chosen, NO_LIGHTS, meshReach, slotReach,
-      timed: (name, f) => this._step(name, f), cleanup: (...f) => this._cleanup.push(...f), disposed: () => !!this._disposed, W,
-      readCoords: (id) => this.invoke('world_read', { path: `${carDir(id)}\\extension\\car_coordinates.lua` }) });   // L361 O: a car's turbines and exhausts (themes/turbine.js)
-    if (slots.length !== N) throw new Error(`the world placed ${slots.length} slots for ${N} cars`);
-
     // ---- the cars: read through the cache (one read a car, one a skin, kept for the session), placed in their slots ----
     const count = W.count;
     // a car's picture is read once and sent once: what the page holds of it goes when it is whole on the card (letgo.js). One no car wears now stays as it was read
@@ -350,7 +345,7 @@ class T180World extends HTMLElement {
       }
       group.userData.assembly = car.assembly || null;   // L361: the corners, for a world that turns the wheels (themes/mirror.js)
       const lo = car.bounds ? car.bounds.lo : [-1, 0, -2], hi = car.bounds ? car.bounds.hi : [1, 1, 2];
-      group.position.set(-(lo[0] + hi[0]) / 2, -lo[1] + theme.standHeight, -(lo[2] + hi[2]) / 2);
+      group.position.set(-(lo[0] + hi[0]) / 2, -lo[1], -(lo[2] + hi[2]) / 2);
       // which end the nose is: the front wheels' side (as themes/mirror.js cornersOf reads the corners: LF, RF, LR, RR), +z where the car has no wheels to tell by
       const axle = (ks) => { const w = ks.map((k) => Array.isArray(car.assembly) && car.assembly[k] && car.assembly[k].wheel).filter(Boolean); return w.length ? w.reduce((a, x) => a + x.o[2], 0) / w.length : null; }, zf = axle([0, 1]), zr = axle([2, 3]);
       const model = { group, used, materials: car.materials, half: [(hi[0] - lo[0]) / 2, (hi[2] - lo[2]) / 2], high: hi[1] - lo[1], fwd: zf === null || zr === null || zf >= zr ? 1 : -1, tris: geos.reduce((n, g) => n + g.index.count / 3, 0),
@@ -358,6 +353,7 @@ class T180World extends HTMLElement {
         dispose() { for (const g of geos) g.dispose(); for (const x of mine.values()) if (x) x.dispose(); } };
       return Promise.all(waits).then(() => model);
     }
+    const bodyOf = (model) => { const g = model.group.clone(); g.position.y += theme.standHeight; return g; };   // a car's own copy of the model, stood on this world's tops
     // a slot's car, measured as it is placed: its footprint for the deck, and its size and nose end for a camera that stands by it (the idle shots)
     const sized = (sl, model) => { sl.half.value.set(model.half[0], model.half[1]); sl.size = { len: 2 * model.half[1], wid: 2 * model.half[0], hgt: model.high, fwd: model.fwd }; };
     const skinFor = (sl) => { const st = home.state; return sl.car.id === st.choice.car && st.choice.skin ? st.choice.skin : sl.car.skins[0] || null; };
@@ -378,7 +374,7 @@ class T180World extends HTMLElement {
       if (ask !== sl.asks && sl.placed) return;
       upload(set.materials);
       // a slot first placed, or now wearing another version (L361): that version's own model, in place of the one it wore
-      if (!sl.placed || sl.placedId !== sl.car.id) { const g = model.group.clone(); if (sl.placed) sl.placed.removeFromParent(); sl.turn.add(g); sl.placed = g; sl.placedId = sl.car.id; sized(sl, model); }
+      if (!sl.placed || sl.placedId !== sl.car.id) { const g = bodyOf(model); if (sl.placed) sl.placed.removeFromParent(); sl.turn.add(g); sl.placed = g; sl.placedId = sl.car.id; sized(sl, model); }
       for (const mesh of sl.placed.children) mesh.material = set.materials[mesh.userData.mat] || carDark;
       slotReach(sl, sl.i === theme.lit());   // L338: a set put on takes the light set only in the lit slot
       if (theme.wear) theme.wear(sl, sl.placed);   // L361, THE HOOK (plan_hub_themes section 5): a world that dresses a car's materials its own way (reflection.js) is told each time they are set
@@ -387,6 +383,17 @@ class T180World extends HTMLElement {
     const place = (sl, sharp) => (sl.car ? wear(sl, skinFor(sl), sharp).catch((e) => failedCar(sl, e)) : Promise.resolve());
 
     const isNear = (i) => { const d = Math.abs(i - chosen) % N; return Math.min(d, N - d) <= SHARP; };
+    // THE CARS ARE ASKED FOR BEFORE THE WORLD IS BUILT: read by the native side and taken apart in the worker while the building and the desert are made. AHEAD at a time,
+    // the chosen one first, so a full garage's files are never all in memory at once. One that fails here is asked for again as it is placed, and is told of there
+    const outward = [...new Set([0, ...Array.from({ length: N }, (_, k) => [k + 1, -(k + 1)]).flat()].map((d) => ((chosen + d) % N + N) % N))];
+    const ahead = (() => { const left = [...outward], next = async () => { while (left.length && !this._disposed) { const i = left.shift(), car = variantIn(i, st0.choice.car); if (!car) continue;
+      const skin = skinFor({ car }); try { await (skin ? cache.skin(car.id, isNear(i) ? skin : skin + SMALL) : cache.model(car.id)); } catch (e) { /* asked for again by place(), which says it */ } } };
+      return Promise.all(Array.from({ length: AHEAD }, next)); })();
+    const theme = await mod.build({ renderer, scene, camera, cars, N, looks, slot, slots, chosen: () => chosen, NO_LIGHTS, meshReach, slotReach,
+      timed: (name, f) => this._step(name, f), cleanup: (...f) => this._cleanup.push(...f), disposed: () => !!this._disposed, W,
+      readCoords: (id) => this.invoke('world_read', { path: `${carDir(id)}\\extension\\car_coordinates.lua` }) });   // L361 O: a car's turbines and exhausts (themes/turbine.js)
+    if (slots.length !== N) throw new Error(`the world placed ${slots.length} slots for ${N} cars`);
+
     // the chosen car and SHARP either side in their full pictures: a car wearing its small set (or not placed yet) is read in full and swapped
     const sharpen = (span = SHARP) => {   // the reads' promise: W.sharpDone after the open (the intro covers it, L330); a glide's call need not wait on it
       const reads = [];
@@ -757,13 +764,10 @@ class T180World extends HTMLElement {
       window.removeEventListener('pointermove', flyLook, passive); window.removeEventListener('pointerup', flyLift, passive); this.removeEventListener('wheel', flyWheel, nonPassive);
     });
 
-    // ---- the preload: the chosen car and NEAR either side, then the first frame; the rest stream in, one car at a time, each compiled off-frame ----
-    const ring = (d) => ((chosen + d) % N + N) % N;
-    const first = [...new Set([0, ...Array.from({ length: NEAR }, (_, k) => [k + 1, -(k + 1)]).flat()].map(ring))];
+    // ---- the preload: every car in its bay, all of them compiled in one go, then the first frame ----
     let loaded = 0;
     const progress = () => this.dispatchEvent(new CustomEvent('world-progress', { detail: { loaded, total: cars.length } }));
-    // only the chosen car in its full pictures before the first frame; its neighbours' full ones stream in after it (sharpen, below)
-    await this._step(`cars (${first.length} first)`, () => Promise.all(first.map((i) => place(slots[i], i === chosen).then(() => { loaded++; progress(); }))));
+    await this._step(`cars (${N})`, async () => { await ahead; await Promise.all(outward.map((i) => place(slots[i]).then(() => { loaded++; progress(); }))); });
     // compiled as the scene pass draws (its target and attachments), so the first frame builds none of the scene's pipelines (renderer.compileAsync alone
     // compiles for the canvas, a different target, and the deck's extra attachment has nowhere to go there)
     // L335: every placed car compiled, IN VIEW OR NOT. compileAsync culls like a frame (three's Renderer project(): a mesh outside the camera's frustum is
@@ -771,9 +775,16 @@ class T180World extends HTMLElement {
     // synchronously: the first glide's 481-704 ms stall (E's L327). Culling is off only for this compile
     // And the world's own pieces the same way, not only the cars: the desert's tower (a plain culled mesh 1.9 km out) sits at the open view's edge, so a
     // window narrower than 16:9 left it out of this compile and the first turn towards the plant built its pipeline in that frame
-    const unculled = []; scene.traverse((o) => { if (o.frustumCulled) unculled.push(o); });
+    // And THE OTHER FORM of every car: each stands in the light form it is
+    // drawn in now, unlit in every bay but the lit one, so the first glide that lit a car built its lit pipelines on that frame (5 stalls of
+    // 54-304 ms in a first pass round the ring), and the first one away from the lit car its unlit ones. The slot's reach with it (og's deck, lit with the car). They
+    // stand in the scene for this compile alone: in one compile with the rest the driver has them all to work on at once. A world that dresses the cars its own way
+    // (theme.wear: the Reflection Point) never draws these, and compiles its own copies in its warm
+    const other = new THREE.Group(); if (!theme.wear) for (const sl of slots) { const lit = sl.i === theme.lit();
+      for (const mesh of [...(sl.reach || []), ...(sl.placed ? sl.placed.children : [])]) { const b = baseOf(mesh); if (b !== carDark) other.add(new THREE.Mesh(mesh.geometry, lit ? unlit(b) : b)); } }
+    scene.add(other); const unculled = []; scene.traverse((o) => { if (o.frustumCulled) unculled.push(o); });
     unculled.forEach((o) => { o.frustumCulled = false; });
-    try { await this._step('compile', () => scenePass.compileAsync(renderer)); } finally { unculled.forEach((o) => { o.frustumCulled = true; }); }
+    try { await this._step('compile', () => scenePass.compileAsync(renderer)); } finally { other.removeFromParent(); unculled.forEach((o) => { o.frustumCulled = true; }); }
     // L361 three (his 01:49, "yes patch it"): the first frame rehearsed first (vendored three, PATCHES.md patch 1), so the post chain's pipelines (SSR, copy, blur,
     // the output pass: E's whole lap, 147 ms in this frame cold; their compileAsync built other descriptors) are built async, as this frame asks for them
     await this._step('first frame', async () => { await renderer.rehearseAsync(render); render(); await done(); });
@@ -823,44 +834,8 @@ class T180World extends HTMLElement {
     W.memory = () => ({ small: pool ? pool.info() : null, letGo: landCopies ? landCopies.bytes() : 0, pictures: carPictures ? carPictures.info() : null });   // for the measuring surface
     if (farCars) farCars.warm().catch((e) => console.error(`the cars' small pictures were not made ready: ${e && e.message}`));
     W.looksWarm = theme.warm();   // every look made ready in the idle time after the open (the world's own: og.js warm)
-    // the rest, streamed: each car read, then compiled against the scene before it is shown, so no frame waits on it
-    const rest = slots.filter((sl) => sl.car && !sl.placed && !first.includes(sl.i));
-    W.sharpDone = sharpen();
-    W.restDone = (async () => {
-      const t1 = performance.now();
-      for (const sl of rest) {
-        if (this._disposed) return;
-        try {
-          const model = await cache.model(sl.car.id); const skin = skinFor(sl), sharp = isNear(sl.i); const set = skin ? await cache.skin(sl.car.id, sharp ? skin : skin + SMALL) : null;
-          const g = model.group.clone(); for (const mesh of g.children) mesh.material = (set ? set.materials : model.materials.map((m) => pbrFor(m, model.kn5Tex)))[mesh.userData.mat] || carDark;
-          for (const mesh of g.children) meshReach(mesh, sl.i === theme.lit());   // L338: compiled as it will be drawn (lit only in the lit slot)
-          upload(g.children.map((mesh) => mesh.material)); await new Promise((r) => setTimeout(r, 0));
-          // compiled DETACHED, visible and unculled, then turned in (L335 :551): three's compileAsync projects nothing hidden or out of view, so the copy
-          // that was compiled hidden in the scene built nothing (O's streamtest: 0 of 19 and 0 of 11 meshes reached), and its frame compiled it instead
-          const culled = g.children.map((m) => m.frustumCulled); g.children.forEach((m) => { m.frustumCulled = false; }); g.updateMatrixWorld(true);
-          try { await compileInPass(g); } finally { g.children.forEach((m, k) => { m.frustumCulled = culled[k]; }); }
-          sl.turn.add(g);
-          if (!sl.placed) { sl.placed = g; sl.placedId = sl.car.id; sized(sl, model); sl.skin = skin; sl.sharp = sharp || !skin; if (theme.wear) theme.wear(sl, g); } else g.removeFromParent();
-        } catch (e) { failedCar(sl, e); }
-        loaded++; progress();
-      }
-      // L361 (his 18:07: "it stutters osmetimes on the regular showroom when cycling between cars"): every car above is compiled UNLIT (its slot is not the
-      // lit one), so the first glide that lit a car built its lit pipelines on that frame (E's trace on 38ba12291: 5 stalls of 54-304 ms in a first pass
-      // round the ring, each a DeviceBase::APICreateRenderPipeline + CompileShaderDXC in the GPU process, none on the way back). Each car's lit materials
-      // are compiled here, detached, before the intro lets go (whole() waits on restDone); and the lit car's UNLIT copies, which the first glide away
-      // from it drew first (the after trace's 2 left, both on the first glide); and the slot's reach with it (og's deck, lit with the car: the last one
-      // left, a lit clearcoat deck built on the first glide). A world that dresses the cars its own way (theme.wear: the Reflection Point) never draws
-      // these, and compiles its own copies in its warm
-      if (!theme.wear) for (const sl of slots) {
-        if (this._disposed) return;
-        const lit = sl.i === theme.lit(), g = new THREE.Group();   // the form this slot is NOT drawn in now: lit for every slot but the lit one, unlit for it
-        for (const mesh of [...(sl.reach || []), ...(sl.placed ? sl.placed.children : [])]) { const b = baseOf(mesh); if (b === carDark) continue; const m = new THREE.Mesh(mesh.geometry, lit ? unlit(b) : b); m.frustumCulled = false; g.add(m); }
-        g.updateMatrixWorld(true);
-        try { await compileInPass(g); } catch (e) { console.error(`the world could not make car ${sl.i}'s lit materials ready: ${e && e.message}`); }
-        await new Promise((r) => setTimeout(r, 0));
-      }
-      W.restMs = +(performance.now() - t1).toFixed(1);
-    })();
+    W.sharpDone = sharpen();   // (a car chosen while the hub opened)
+    W.restDone = Promise.resolve();   // every car stands already
     // the hub's own groups never move once the load is whole (found in flight, with the clock run through a day): three's walk passes them by.
     // The cars' groups, the lights and the camera are left to it
     const opened = () => { for (const c of scene.children) if (/^hub-/.test(c.name)) freeze(c); whole = true; if (farCars) farCars.start(); const t = setTimeout(drawnDone, 1000); this._cleanup.push(() => clearTimeout(t)); };
