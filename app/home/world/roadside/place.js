@@ -17,7 +17,7 @@ export const WALL = { rise: 0.4, bank: 1.5, near: 4, over: 0.3, behind: 3, most:
 export const LAMP = { every: 36, height: 7.6, arm: 2.5, clear: 6 };      // m: clear of a junction, and no further than this on to a bridge
 import { whole } from './lay.js';
 import { hasKerb } from './kerb.js';
-import { share } from './rough.js';
+import { sharing } from './rough.js';
 const HAIRPIN = 61, BOARD = 12, DOUBLE = 60, EITHER = 30, SIGN = 10, FALL = 1.5, SAND = 3;   // SAND, m: a bank that falls no more than this in 8 m stands by itself
 
 const K = (side) => (side < 0 ? 1 : 0);   // a pair's place for a side
@@ -63,7 +63,7 @@ export function* placing(line) {
   // markers close up as a road turns, 6 m to 80 m apart, and leave the place to a board
   const markers = []; if (!kerbed && !road.calm) for (const side of [1, -1]) { const list = []; let at = 0; for (const q of once) { if (++at % 128 === 0) yield 'the markers\' places'; const R = 1 / Math.max(1e-6, Math.abs(q.bend)), gap = Math.min(80, Math.max(6, 1.66 * Math.sqrt(Math.max(0, R - 15)))); if (list.length && (q.s - list[list.length - 1] < gap - 1e-6 || (closed && L - q.s + list[0] < 0.6 * gap))) continue;
     if (q.bridge || !q.open[K(side)] || walls.some((w) => w.side === side && within(q.s, w, 1)) || boards.some((b) => b.side === side && apart(b.s, q.s) < 3) || signs.some((b) => b.side === side && apart(b.s, q.s) < 2) || lamps.some((b) => b.side === side && apart(b.s, q.s) < 1)) continue; list.push(q.s); markers.push({ s: q.s, side }); } }
-  const spots = { rails, walls, below, nets, lamps, boards, markers, signs }; return road.rough ? share(line, spots) : spots;   // rough: the rock guards the road where it can (rough.js)
+  const spots = { rails, walls, below, nets, lamps, boards, markers, signs }; return road.rough ? yield* sharing(line, spots) : spots;   // rough: the rock guards the road where it can (rough.js)
 }
 
 export const pool = (ds, dv, h = LAMP.height) => h ** 3 / (h * h + ds * ds + dv * dv) ** 1.5;
