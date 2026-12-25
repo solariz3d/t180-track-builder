@@ -2,6 +2,7 @@
 // building's bay: the light bars' hung frame, the blades' masts, the plinth with its lit groove, the steel turntable. Returns og's bay lights, recoloured.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { panelLight } from './panels.js';   // the light panels' sum, with nothing done twice
 import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { buildSlot, R as TT_R, H as TT_H } from '../ringlayout.js';
@@ -40,6 +41,7 @@ export function dressBays(ctx, S, mats, room, w) {
   const barCol = new THREE.Color(BAY_BAR), accCol = new THREE.Color(BAY_ACC), rigL = [];
   scene.traverse((o) => { if (o.isRectAreaLight) { o.color.copy(o.userData.kind === 'bar' ? barCol : accCol); rigL.push(o); } });
   if (!rigL.length) throw new Error('solar_carpark: og\'s bay light set was not found');
+  panelLight();
   const steel = mats.steelMat();
   const pIn = TT_R + 0.07, pOut = TT_R + 1.05;
   const plinthGeo = mergeGeometries([new THREE.RingGeometry(pIn, pOut - 0.04, 160, 1).rotateX(-Math.PI / 2).translate(0, TT_H, 0),

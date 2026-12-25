@@ -248,6 +248,9 @@ All notable changes to this project are recorded here. The format follows
   lamps and flames of a running car were made inside the first frame. The cars are read while the building goes up and made ready together, and the lamps and flames after the hub is shown, off the frame. With
   fourteen cars, measured from the blank page: 9.4 s, was 12.8; the first opening after a new build, which works the desert out afresh, 13.0 s, was 16.8. `app/home/world/world.js`, `app/home/world/show/index.js`,
   `app/home/world/themes/solar_carpark.js`.
+- **The hub is cheaper to paint, and looks the same.** Its concrete, its light in the air and the light panels round the chosen car were worked out from the start at every pixel, much of it twice or for
+  nothing: about 0.7 ms less a frame on the graphics card at 2560x1440, by turns in one opening. The noise reads its corners from one picture, marks that do not show are not worked out, and a panel's share
+  is reckoned once. `hub/noise.js`, `hub/cast.js`, `hub/sun.js`, `hub/panels.js`.
 - **The turntables are polished.** Their tops mirrored a car as a blur and turned matte toward the edge. The mirror is sharp where the tyre stands and softens with height now, the steel is darker and one finish to the edge, and the light bars over the bays,
   lit and dark, stand in it. That look could only be put on in a running hub: worn from the start it stopped the hub from opening. `app/home/world/hub/bays.js`, `hub/bays_dark.js`.
 - **The fountain's water runs clear.** It was white all over, with a heap of foam at the foot of the loop. It is white now only where it breaks, the marble shows through the sheet, and its jets fall in fine streaks by day as by night. `app/home/world/roadside/ring/`.
@@ -530,6 +533,8 @@ All notable changes to this project are recorded here. The format follows
   shade of its steps, and its other thin faces have one shade each. Close by nothing changes. `app/home/world/areas/grandstand/far.js`.
 - **The fountain has no dark patches in its falling water.** The loop's narrow shadow was laid on the spray with a hard edge, so grey squares stood in the arcs. The loop no longer shades its own spray; its stone, the road and the pool keep the shadow. `app/home/world/roadside/ring/jets.js`.
 - **No desert bush stands in the fountain's pool.** The plants under the pool were cleared when it was built, but the copies drawn near the eye stayed until the eye moved, so an idle shot could show bushes in the water. They are gathered again after a clearing. `app/home/world/hub/garden_wild.js`.
+- **Far less of a weave on the hall's concrete where the sun's beams fall.** Each pixel walked through the lit air from another start, in a pattern fixed to the screen, and it showed as a fine cloth over the ramp and
+  the pillars. Four pixels now share what they find, so the beams are smoother for the same time. `hub/sun.js`.
 - **Shadows by the river.** The shadows of lamps, rails and signs beside the river lay on its bed and were seen through the water, bent at the bank. They lie on the water now, and a bridge's shadow runs on from the bank into the water without a saw edge. A lamp's stay no longer breaks into dots from afar.
 - **A tree is one grown thing.** Trunks ended as blunt pegs with a crown hung over them, and limbs were straight tubes set end to end, open at every bend and fork. A limb is one skin now, a branch comes out of
   its parent's side with a swollen foot, and every end is closed. A date palm has its neck: the trunk widens under the crown, wrapped in fibre, and each stalk leaves it broad and brown before it turns green,

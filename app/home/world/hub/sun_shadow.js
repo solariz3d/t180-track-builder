@@ -7,6 +7,8 @@
 //     .draw(renderer, dir)  takes the picture for a light from dir (a unit Vector3 toward it)
 //     .tap(P)               TSL: 0..1, one filtered reading: for a march through the air
 //     .among(P)             TSL: the same for a P that stands among the casters, inside their circle and under their top: it does not ask whether P is in the picture
+//     .spot(P), .reach(d), .amid(q)   TSL: among for a march: where P lies in the picture, how far a step d goes in it (the light's rays are parallel, so every step goes the same way), and
+//                             the reading at spot + k reach
 //     .at(P)                TSL: 0..1, a soft edge in four readings (kit/shadow.js softDepth), none outside the picture: for a surface. Step P off the surface first (sun.js sunAt does)
 //     .over(P, y)           TSL vec2: where (x, z) the light on its way to P comes through the level y, for the picture as it was last taken
 //     .soft                 a uniform, metres: how near the edge of a shadow thrown from a level sheet a reading may still be part light
@@ -53,8 +55,9 @@ export function makeSunShadow({ radius, top, size = 4096 }) {
   const read = (uv, z) => readDepth(depth, uv, z);
   const tap = (P) => { const q = place(P); return float(1).sub(float(1).sub(read(q.xy, q.z)).mul(inside(q))); };
   const among = (P) => { const q = place(P); return read(q.xy, q.z); };
+  const spot = (P) => { const k = M.mul(vec4(P, 1)); return vec3(k.x.mul(0.5).add(0.5), float(0.5).sub(k.y.mul(0.5)), k.z.sub(0.0004)); }, reach = (d) => { const k = M.mul(vec4(d, 0)); return vec3(k.x.mul(0.5), k.y.mul(-0.5), k.z); }, amid = (q) => read(q.xy, q.z.min(0.99999));
   const over = (P, y) => P.xz.add(vec2(lean).mul(float(y).sub(P.y)));
   const at = (P) => Fn(() => { const q = place(P).toVar(), v = float(1).toVar(); If(inside(q).greaterThan(0), () => { v.assign(softDepth(depth, size, q.xy, q.z)); }); return v; })();
-  return { add, draw, bring, tap, among, at, over, soft, info: () => ({ size, texel: info.texel.map((t) => +t.toFixed(4)), draws: info.draws, casters: scene.children.length }),
+  return { add, draw, bring, tap, among, spot, reach, amid, at, over, soft, info: () => ({ size, texel: info.texel.map((t) => +t.toFixed(4)), draws: info.draws, casters: scene.children.length }),
     dispose: () => { rt.dispose(); depth.dispose(); if (back) { back.rt.dispose(); back.depth.dispose(); } solid.dispose(); for (const m of cuts.values()) m.dispose(); } };
 }

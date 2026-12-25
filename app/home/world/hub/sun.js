@@ -51,6 +51,9 @@ const FIELD = 160, FIELD_TAPS = 72, FIELD_R = 5.2, NEAR_R = 1.7;   // the floor'
 const AO_PER_M = 7.5;                                  // texels a metre of the floor's dark at the foot of things
 export const RING = { y: 3.86, half: 0.05, L: 9, col: [1, 0.84, 0.66], car: 1.8, day: 0.9 };   // the night ring: m over the floor, half its width, its brightness once it is dark, how much more of it the cars are given than the room, and the share they keep by day, for the pale soffit over them: a car whose lamps are off was a black shape against the open side
 const SPILL = { col: [0.28, 0.224, 0.157], far: 17 };  // the night ring's light on the sand: at the hub's foot, near the ring's own colour; and the metres in which it falls to a third
+// THE FOUR PIXELS OF A BLOCK (the card always works on two by two) hand each other what they found: v, or the mean of the four. Only outside a branch
+const besideX = TSL.wgslFn('fn hubBesideX( v : f32 ) -> f32 { return dpdxFine( v ); }'), besideY = TSL.wgslFn('fn hubBesideY( v : f32 ) -> f32 { return dpdyFine( v ); }');
+const ofFour = (v, at) => { const row = v.add(besideX(v).mul(float(0.5).sub(at.x))).toVar(); return row.add(besideY(row).mul(float(0.5).sub(at.y))); };
 // 1 below a, 0 above b
 export const fallTo = (a, b, x) => float(1).sub(smoothstep(a, b, x));
 
@@ -98,7 +101,8 @@ export function createSun(ctx, S) {
       const v = select(up, float(0), float(1)).toVar(); If(up.and(nl.greaterThan(0)).and(open).and(rOf(P).lessThan(HUB_FAR)), () => { v.assign(shadow.at(Q)); }); return v; })(); };
   const sunVis = (P, plants = true) => (plants ? shadow.tap(P) : shadow.tap(P.add(toSun.mul(0.9))));
   // THE BEAMS: the sun's light scattered toward the eye by the room's air along the ray from the eye to this surface (a march of STEPS, jittered per pixel),
-  // over the part of the ray that is in the room.
+  // over the part of the ray that is in the room. Each pixel starts at another part of a step, or the beams would stand in bands; but a pattern fixed to the screen is seen too, as a weave on
+  // the concrete. So the four pixels of a block start a quarter of a step apart and share their mean: as if each had walked four times the steps
   // ONLY THE STEPS THE LIGHT CAN REACH ARE TAKEN. The slab and the lower ring are one closed band of concrete from the opening to the ring's outer face (shell_geo.js), so the light on its
   // way to a step comes through the opening or from past that face, or not at all. Where it crosses the slab's level moves evenly along the ray, so the steps under the band are found by a sum,
   // and they are the two runs left out. Their share was nought, so the air is the same light. None is taken either where the ray misses the room, or while neither sun nor moon is up
@@ -107,7 +111,7 @@ export function createSun(ctx, S) {
     const dy = select(d.y.abs().lessThan(1e-4), float(1e-4), d.y), y0 = o.y.negate().div(dy), y1 = float(ceil).sub(o.y).div(dy); t0 = max(t0, min(y0, y1).clamp(0, 1)); t1 = min(t1, max(y0, y1).clamp(0, 1));
     return vec2(t0, max(t0, t1).mul(step(0, q)).add(t0.mul(step(q, 0)))); };
   const air = (P) => {
-    const ro = cameraPosition, seg = P.sub(ro), Lr = length(seg), rd = seg.div(Lr), t = inRoom(P).toVar(), len = t.y.sub(t.x).mul(Lr), dt = len.div(STEPS), from = t.x.mul(Lr), j = interleavedGradientNoise(screenCoordinate);
+    const ro = cameraPosition, seg = P.sub(ro), Lr = length(seg), rd = seg.div(Lr), t = inRoom(P).toVar(), len = t.y.sub(t.x).mul(Lr), dt = len.div(STEPS), from = t.x.mul(Lr), px = TSL.floor(screenCoordinate.xy), at = px.mod(2).toVar(), j = interleavedGradientNoise(TSL.floor(px.div(2))).add(at.x).add(at.y.mul(2)).div(4).toVar();
     const stepAt = (k) => ro.add(rd.mul(from.add(k.add(j).mul(dt)))), acc = float(0).toVar();
     const a = shadow.over(stepAt(float(0)), ceil).toVar(), d = shadow.over(rd.mul(dt), 0).toVar(), dd = dot(d, d).max(1e-9), ad = dot(a, d), mid = ad.negate().div(dd);   // step k's light crosses the slab's level at a + d k
     const span = (R) => { const h = sqrt(ad.mul(ad).sub(dd.mul(dot(a, a).sub(R.mul(R)))).max(0)).div(dd); return vec2(mid.sub(h), mid.add(h)).clamp(-1, STEPS).toVar(); };   // the steps between which it does so inside a circle; none: one place twice
@@ -115,10 +119,11 @@ export function createSun(ctx, S) {
     const d0 = TSL.ceil(band.x).max(0).toVar(), l0 = TSL.ceil(hole.x).max(0).toVar(), d1 = TSL.floor(hole.y).add(1).toVar(), l1 = TSL.floor(band.y).add(1).min(STEPS).toVar();   // dark from d0 to before l0, and from d1 to before l1
     const gap0 = l0.sub(d0).max(0).toVar(), gap1 = l1.sub(d1).max(0).toVar(), lit = max(max(sunCol.x, sunCol.y), sunCol.z).greaterThan(0).and(len.greaterThan(0));
     const n = select(lit, float(STEPS).sub(gap0).sub(gap1), float(0)).toVar();
+    const q0 = shadow.spot(stepAt(float(0))).toVar(), dq = shadow.reach(rd.mul(dt)).toVar();   // the ray is as straight in the light's picture as in the room
     Loop({ start: 0, end: n.toInt(), type: 'int', condition: '<' }, ({ i }) => { const k = i.toFloat().toVar(); k.addAssign(select(k.greaterThanEqual(d0), gap0, float(0))); k.addAssign(select(k.greaterThanEqual(d1), gap1, float(0)));
-      acc.addAssign(shadow.among(stepAt(k))); });
+      acc.addAssign(shadow.amid(q0.add(dq.mul(k)))); });
     const c = dot(rd, toSun).max(0), phase = float(0.35).add(c.mul(0.6)).add(pow(c, float(6)).mul(1.6));
-    return sunCol.mul(acc.mul(dt).mul(SUN_AIR).mul(phase));
+    return sunCol.mul(ofFour(acc.mul(dt), at).mul(SUN_AIR).mul(phase));
   };
   // how much of the open sky a point sees: in the room from the open side and, less, down through the opening over the spiral; under either ring part of it
   const openAt = (P) => { const r = rOf(P), side = exp(float(edge).sub(r).max(0).mul(-1 / OPEN_L)), well = exp(r.sub(openR).max(0).mul(-1 / 5)).mul(mix(float(0.42), float(1), smoothstep(1, ceil, P.y)));
@@ -140,7 +145,8 @@ export function createSun(ctx, S) {
   const ringEnv = () => Fn((builder) => { const k = builder.context, d = vec3(k.getUV(null, builder)), rough = float(k.getTextureLevel ? k.getTextureLevel(null) : 1), P = positionWorld, t = float(RING.y).sub(P.y).div(d.y.max(0.02));
     const s = rough.mul(t).mul(0.45).add(0.02), x = rOf(P.add(d.mul(t))).sub(rr).div(s.add(RING.half)), line = ringCol.mul(float(RING.half).div(s.add(RING.half))).mul(exp(x.mul(x).negate())).mul(smoothstep(0.02, 0.12, d.y)), all = vec3(...RING.col).mul(RING.L).mul(uCars);
     return mix(line, ringOn(P, d, all), smoothstep(0.4, 0.9, rough)).mul(RING.car).div(uEnvI); })();
-  const skyLight = (P, Nn) => { const o = outness(P), up = mix(Nn.y.mul(0.1).add(0.9), Nn.y.mul(0.3).add(0.7), o); return ringOn(P, Nn).add(vec3(0.9, 0.96, 1.06).mul(mix(float(uRoom), float(uAmb), o)).mul(openAt(P).mul(SKY - 1).add(1)).mul(up)); };
+  const ringBy = (P, Nn) => Fn(() => { const p = vec3(P).toVar(), n = vec3(Nn).toVar(), c = vec3(0).toVar(); If(uRing.greaterThan(0), () => { c.assign(ringOn(p, n)); }); return c; })();   // by day there is none of it, and none is worked out
+  const skyLight = (P, Nn) => { const o = outness(P), up = mix(Nn.y.mul(0.1).add(0.9), Nn.y.mul(0.3).add(0.7), o); return ringBy(P, Nn).add(vec3(0.9, 0.96, 1.06).mul(mix(float(uRoom), float(uAmb), o)).mul(openAt(P).mul(SKY - 1).add(1)).mul(up)); };
   // BOUNCE: the sunlit floor throws a warm light back up, most onto what faces down; outside, the sunlit sand does
   const field = texture(fieldRT.texture), warm = vec3(0.95, 0.82, 0.70), sand = vec3(0.95, 0.83, 0.70);
   const bounce = (P, Nn) => { const o = outness(P), room = warm.mul(BOUNCE).mul(field.sample(mapUV(P)).level(0).r).mul(Nn.y.mul(-0.35).add(0.65)).mul(fallTo(0, 20, P.y).mul(0.5).add(0.5));
