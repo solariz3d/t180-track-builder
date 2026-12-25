@@ -4,7 +4,7 @@
 //   make(line, spots, tools)  { strips, copies }
 // It begins where the rock comes out behind the wall's top and goes up as far as loose rock would be caught, never on to a road above.
 import { stripping, inSteps, whole } from './lay.js';
-import { rock, roomAt } from './wall.js';
+import { rock, roomAt, HUNG } from './wall.js';
 
 export const NET = { off: 0.15, high: 7, rows: 8 };   // m: how far off the rock; how far up it over the wall; pieces from foot to top
 const AFAR = 150, PLATES = 4, ROPE = 0.05, EVEN = 6;
@@ -13,7 +13,7 @@ export const make = (...a) => whole(making(...a));
 export function* making(line, spots, tools = {}) {
   const strip = inSteps(tools.strip, stripping), strips = [], plates = [], { nets, walls } = tools.rock || (yield* rock(line, spots)), L = line.length;
   for (const run of nets) for (const w of walls) {
-    if (w.side !== run.side) continue; const from = Math.max(run.from, w.from), to = Math.min(run.to, w.to), { side } = run; if (to - from < PLATES) continue;
+    if (w.side !== run.side) continue; const from = Math.max(run.from, w.from), to = Math.min(run.to, w.to), { side } = run; if (to - from < HUNG) continue;
     const go = (s) => (s >= from - 1e-6 ? s : s + L), land = (s, o) => line.point(s, side, o, 0, 'land')[1] - line.point(s, side, 0)[1];
     // where on the rock it begins and ends, metres out from the tar
     const span = (s) => { const most = roomAt(line, s, side), t = w.top(s); let a = 2.6; while (a < most - 1 && land(s, a) < t - 0.1) a += 0.1; let b = a; while (b < most && land(s, b) < t + NET.high && land(s, b + 0.5) > land(s, b)) b += 0.1; return [a, b]; };
