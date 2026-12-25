@@ -49,8 +49,8 @@ function lookOf({ tar, stones, noise }, { P, N, v, s, half: h, paved, end = null
   if (paved) {
     const worn = (x) => (kept ? x.mul(float(1).sub(kept)) : x), never = (x) => (kept ? mix(x, float(-1), kept) : x);   // what use and weather did, less where it is kept
     const wheels = wheelAt(0.84, 0.5), T = tar.at(q, smoothstep(0.42, 0.58, mid.a));
-    // the edge: bitten by the metre, crumbled by the hand
-    const bite = gnaw.mul(0.8).add(fine.r.sub(0.5).mul(0.34)).sub(smoothstep(0.62, 0.72, big.b).mul(0.5)), e = kept ? half.sub(av).add(worn(bite.sub(0.25))) : half.sub(av).add(bite).sub(0.25);
+    // the edge: bitten by the metre, crumbled by the hand; where somebody still looks after the tar it only wanders a little
+    const bite = gnaw.mul(0.8).add(fine.r.sub(0.5).mul(0.34)).sub(smoothstep(0.62, 0.72, big.b).mul(0.5)), e = kept ? half.sub(av).add(worn(bite.sub(0.25)).mul(smoothstep(0.55, 0.1, kept).mul(0.8).add(0.2))) : half.sub(av).add(bite).sub(0.25);
     // where it goes to pieces: holes first, then islands, then nothing
     const gone = dirt ? max(never(lump.negate()), float(end || 0).mul(1.25).sub(lump).sub(smoothstep(0.1, 0, float(end || 0)))) : never(end ? float(end).mul(1.25).sub(lump) : float(-1)), pot = never(big.a.mul(0.5).add(mid.b.mul(0.5)).sub(0.79).mul(3));
     const solid = max(max(e.negate(), gone), pot), whole = cut(solid.negate(), 0.012), lip = worn(smoothstep(-0.09, 0.0, solid).mul(near.mul(0.7).add(0.1)));
@@ -63,7 +63,7 @@ function lookOf({ tar, stones, noise }, { P, N, v, s, half: h, paved, end = null
     let c = mix(vec3(0.190, 0.158, 0.128), vec3(0.275, 0.228, 0.180), big.r.mul(0.6).add(mid.a.mul(0.4))).mul(mix(vec3(1), T.rgb, 0.9));
     c = mix(c, vec3(0.115, 0.108, 0.1).mul(T.rgb), laid.mul(dirt ? smoothstep(0.42, 0.12, kept).mul(0.75) : 0.75)); c = c.mul(float(1).sub(wheels.mul(0.17)).sub(oil));
     c = mix(c, c.mul(mix(float(0.28), float(0.12), sealed)), crack.mul(mix(float(0.75), float(0.9), sealed)));
-    if (kept) c = mix(c, FRESH.mul(mix(vec3(1), T.rgb, 0.85)).mul(big.r.mul(0.12).add(0.94)), kept);
+    if (kept) c = mix(c, FRESH.mul(mix(vec3(1), T.rgb, 0.85)).mul(big.r.mul(0.12).add(0.94)), kept.mul(smoothstep(0.45, 0.9, kept).mul(0.45).add(0.55)));   // the sun has bleached what is not new
     // sand in the pits of the tar before it lies over it, and dust everywhere
     // a road with a number for its sand: how much has to blow in before it lies at the edge, and out in the middle, and how far in the one goes over to the other
     // somebody sweeps every road whose tar is still looked after: a third less lies on it, thin along the edges, and the middle of each lane is clear. The last stretches are left to the wind
@@ -72,7 +72,7 @@ function lookOf({ tar, stones, noise }, { P, N, v, s, half: h, paved, end = null
     const more = end ? float(end).mul(0.22) : float(0), depth = dirt ? sheets.mul(0.32).add(tongues.mul(0.42)).add(fingers.mul(0.26)).sub(bar).sub(wheels.mul(0.13).mul(float(1).sub(reach))).add(more) : tongue.add(side.mul(0.17)).sub(wheels.mul(0.1)).add(more).sub(0.715), pits = T.rgb.g.sub(1).mul(-0.06), thin = depth.add(pits).add(fine.g.sub(0.5).mul(dirt ? 0.08 : 0.05)), lies = cut(thin, dirt ? 0.004 : 0.012), sand = dirt ? lies : worn(lies);
     const dusty = dirt ? smoothstep(-0.07, 0.0, thin.add(pits)).mul(blown.mul(0.25).add(0.2)).mul(smoothstep(0, 0.1, blown)).add(blown.mul(big.g.mul(0.2).add(0.1)).mul(swept.mul(-0.25).add(1))) : worn(smoothstep(-0.2, 0.0, depth).mul(0.3).add(0.06));
     // a worn line is gone in flakes, first from the stones that stand up
-    if (dirt && paint) c = mix(mix(c, (middle ? mix(LINES[0], MIDDLE, middle) : LINES[0]).mul(mix(vec3(1), T.rgb, 0.3)), paint.x.mul(smoothstep(0, 0.3, kept.mul(1.5).sub(mid.a.mul(0.6)).sub(T.rgb.g.sub(1).mul(0.6)).sub(0.1)))), LINES[1], paint.y.mul(kept));
+    if (dirt && paint) c = mix(mix(c, (middle ? mix(LINES[0], MIDDLE, middle) : LINES[0]).mul(mix(vec3(1), T.rgb, 0.3)), paint.x.mul(smoothstep(0, 0.3, kept.mul(1.32).sub(mid.a.mul(0.6)).sub(T.rgb.g.sub(1).mul(0.6)).sub(0.1)))), LINES[1], paint.y.mul(kept));
     c = mix(c, vec3(0.50, 0.315, 0.205).mul(mix(vec3(1), T.rgb, 0.45)), dusty); c = c.mul(float(1).sub(lip.mul(0.6)));
     if (!dirt && kept && paint) c = mix(mix(c, LINES[0].mul(mix(vec3(1), T.rgb, 0.3)), paint.x.mul(kept)), LINES[1], paint.y.mul(kept));
     // off the edge: the stones it was laid on, spilled out and thinning

@@ -224,6 +224,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **Far roads are weathered, not left behind.** The farthest paved roads had lost their lines, their edges and patches of their tar, with sand right across. They now wear about half as much, in even
+  steps from the hub out: pale tar with sealed cracks, faded lines that go on all the way, a whole edge and sand short of the wheels. Dirt tracks are as they were.
+  `app/home/world/roadside/ring/ranks.js`, `app/home/world/hub/roads_surface.js`.
 - **The line down the middle of a road is yellow.** It was white like the edge lines, so both read alike; now it tells the two directions apart, broken or double, the hub's own
   drive with the rest. Edge lines, stop lines and the chequers before the gate stay white. `app/home/world/hub/roads_surface.js`.
 - **Two meetings of roads built as one piece.** Where one road ran into another, a patch with the same small quarter circle in both corners lay over two finished roads, each with its own paint, and it looked

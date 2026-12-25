@@ -1,6 +1,6 @@
 // app/home/world/roadside/ring/ranks.js: HOW CLEAN EACH PAVED ROAD IS. 0 the entrance (kept.js says where), 1 the main roads: good dark tar, clear lines, a little sand along
-// the sides; 2 off them: paler tar, worn lines, sand lying in from the sides; 3 far out: tongues of sand across it, two tracks worn through them, dust on all of it, broken
-// edges. A road starts out as the one it leaves and changes slowly along its length, so nothing shows where one rank meets the next. A table by name, so that the network
+// sides; 2 off them: paler tar, worn lines, a little sand lying in from the sides; 3 far out: weathered, never left behind: pale tar with sealed cracks, lines worn to flakes but there all the
+// way, dust, sand short of the wheels, and a whole edge. A road starts out as the one it leaves and changes slowly along its length, so nothing shows where one rank meets the next. A table by name, so that the network
 // the land is cut from (outside/network.js) stays as it is.
 //
 //   RANKS                  { road's name: its rank, or [[m from its first point, rank], ...] }. What comes first in it runs on where two roads meet; the other gives way
@@ -52,7 +52,7 @@ export function rankOf(name) { const r = RANKS[name]; if (r === undefined) throw
 const FROM = { 'the east climb': { w: 8, shoulder: 0.7, gravel: 1.2, over: 40 }, 'the spur road': { w: 8, shoulder: 0.7, gravel: 1.2, over: 40 }, 'the north rim': { w: 8, shoulder: 0.7, gravel: 1.2, over: 40 },
   'the south face': { w: 8, shoulder: 0.7, gravel: 1.2, over: 40 } };
 // what a rank means: how well the tar is kept, how much sand comes on to it
-const KEPT = [[0, 0], [1, 0.9], [2, 0.5], [3, 0.05]], SAND = [[0, 0], [1, 0.14], [2, 0.44], [3, 0.95]], by = (list, r) => { const i = Math.min(2, Math.floor(r)), t = r - i; return list[i][1] + (list[i + 1][1] - list[i][1]) * t; };
+const KEPT = [[0, 0], [1, 0.9], [2, 0.71], [3, 0.52]], SAND = [[0, 0], [1, 0.14], [2, 0.26], [3, 0.36]], by = (list, r) => { const i = Math.min(2, Math.floor(r)), t = r - i; return list[i][1] + (list[i + 1][1] - list[i][1]) * t; };
 
 export function lineOf(points, room, rounds = 600) {
   const n = points.length, at = new Float64Array(n), nor = points.map((p, i) => { const a = points[Math.max(0, i - 1)], b = points[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; });
