@@ -30,6 +30,8 @@ import { mrt, normalView, unpackRGBToNormal, materialClearcoat, positionViewDire
   pmremTexture, positionWorld, positionLocal, uniform, clamp, max, uv, mix, equirectUV, smoothstep, atan, cos, sin, round, length,
   Fn, vec3, rtt, textureSize, acesFilmicToneMapping, toneMappingExposure, sRGBTransferOETF, sRGBTransferEOTF, screenCoordinate, rand,
   reflector, output } from '../../../vendor/three/build/three.tsl.js';
+import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { makeCast } from '../show/cast.js';   // the light a running car throws on its disc
 import { ssr } from '../../../vendor/three/addons/tsl/display/SSRNode.js';
 import { RectAreaLightTexturesLib } from '../../../vendor/three/addons/lights/RectAreaLightTexturesLib.js';
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
@@ -106,7 +108,7 @@ export function topsTall(eye, tops, y, r, px) {
   return most;
 }
 
-// the mirror for a world drawn on og's decks: { out(k) -> a deck's outputNode, blur(level), tick(), warm(), state() }. ctx: the core's (og.build's)
+// the mirror for a world drawn on og's decks: { out(k) -> a deck's outputNode, blur(level), tick(), warm(), state(), join(group), cast (show/cast.js) }. ctx: the core's (og.build's)
 function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
   const node = reflector({ resolutionScale: MIRROR.SCALE, generateMipmaps: true, bounces: false });
   node.target.rotateX(-Math.PI / 2); node.target.position.y = y; scene.add(node.target); node.target.updateMatrixWorld(true);   // its normal (local +z) up
@@ -114,8 +116,9 @@ function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
   vcam.layers.set(MIRROR.LAYER);   // the mirror draws the layer alone: the cars, and the lights (tagLights) so they are lit as in the frame
   node.value = rt.texture;   // its own target from the start
   const level = uniform(MIRROR.BLUR); node.levelNode = level;
+  const cast = makeCast({ THREE, TSL });
   // over the deck by the cover: what the deck shows of itself goes as k x cover, and the car comes in as k x its premultiplied colour
-  const out = (k) => { const kk = clamp(k, 0, 1); return vec4(output.rgb.mul(float(1).sub(kk.mul(node.a))).add(node.rgb.mul(kk)), output.a); };
+  const out = (k) => { const kk = clamp(k, 0, 1); return vec4(output.rgb.mul(float(1).sub(kk.mul(node.a))).add(node.rgb.mul(kk)).add(cast.thrown), output.a); };
   // the mirror's draw with no sky and a transparent clear, each put back after (the reflector draws the frame's scene with its background)
   // THE MIRROR'S SHORT LIST. It draws the cars alone, but three walks the whole scene to find them, and works every place out a second time on the
   // way. Neither is needed: the frame's own drawing has just worked the places out, and nothing but the cars' own groups is in the mirror's layer. So
@@ -160,6 +163,8 @@ function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
       .then(() => { running = null; return compile(); });
     return running;
   };
+  // what is drawn beside the cars (show/index.js): a group whose every mesh and sprite is in this layer and takes colour alone, its shaders made for the mirror's target
+  const join = (group) => { tagLights(); return W.inPass(async () => { renderer.setRenderTarget(rt); renderer.setMRT(null); await renderer.compileAsync(group, vcam, scene); }); };
   const visit = () => {   // each car mesh in the mirror's layer once its material is ready for it, out of it until then
     for (const sl of slots) if (sl.placed) for (const mesh of sl.placed.children) {
       if (!mesh.isMesh) continue;
@@ -176,7 +181,7 @@ function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
   const warm = async () => { tagLights(); await null; if (W.restDone) await W.restDone; visit(); while (pending.length || running) await compile(); visit(); };
   const state = () => { let cars = 0, inMirror = 0; for (const sl of slots) if (sl.placed) for (const mesh of sl.placed.children) if (mesh.isMesh) { cars++; if (mesh.layers.isEnabled(MIRROR.LAYER)) inMirror++; }
     return { layer: MIRROR.LAYER, scale: MIRROR.SCALE, blur: level.value, lean, passed: short ? short.map((o) => o.name || o.type) : null, cars, inMirror, joined, failed, pending: pending.length, size: [rt.width, rt.height], drawn: base.hasOutput }; };
-  return { out, blur: (l) => { level.value = l; }, tick, warm, state, make, lean: (yes) => { if (yes !== undefined) lean = !!yes; return lean; } };
+  return { out, blur: (l) => { level.value = l; }, tick, warm, state, make, join, cast, lean: (yes) => { if (yes !== undefined) lean = !!yes; return lean; } };
 }
 
 const lin = (c) => c.map((x) => Math.pow(x, 2.2));

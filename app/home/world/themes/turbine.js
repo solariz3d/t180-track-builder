@@ -218,8 +218,76 @@ export function createBoost({ rnd, omegaStraight = BOOST.omegaStraight, straight
   };
 }
 
+// where a car's jets leave it, and how wide its plume is drawn against its own flame's: the file's nozzles, or its glow mesh's mouths, or its body's rear. mouthsOf(name): that mesh's
+// mouths (outletsOf)
+export function jetsOf(coords, box, mouthsOf) {
+  let nozzles = coords ? nozzlesOf(coords) : [], size = 1;
+  if (coords && coords.glowMesh && nozzles.length && nozzles.every((n) => n.fallback === true)) { const o = mouthsOf(coords.glowMesh); if (o.length >= OUTLET_MIN) { nozzles = o; size = OUTLET_SIZE; } }   // L362 outlets: many small mouths, each a smaller jet
+  nozzles = nozzles.map((n) => toRearFace(n, box));   // L361 glow: no plume buried in the body
+  if (!nozzles.length) { const b = bodyNozzle(box); if (b) nozzles = [b]; }   // L361 glow: every car has a plume
+  return { nozzles, size };
+}
+
+// a jet's particles and its look. jetUniforms(...) are its numbers, set for a car by .wear(look); jetMaterial draws from them, so two materials can draw one jet.
+// attachments: what it writes to the scene pass's other textures: 'none' (zeros), 'plain' (no reflection, and the colour left whole: a post that multiplies by refl.g), or null, for a target with the one
+export const JET_COUNT = KC + KG + KH;
+export function jetUniforms({ THREE, TSL }) {
+  const { uniform } = TSL, C = () => uniform(new THREE.Color()), n = (v) => uniform(v), u = { level: n(IDLE), c0: C(), c1: C(), tip0: C(), tip1: C(), heat0: n(1), heat1: n(1), b0: n(1), b1: n(1), size: n(1) };
+  u.wear = (look) => { for (const k of ['c0', 'c1', 'tip0', 'tip1']) u[k].value.setRGB(...vivid(look[k])); u.heat0.value = look.heat0; u.heat1.value = look.heat1; u.b0.value = look.bright0; u.b1.value = look.bright1; u.size.value = look.size; };   // L361 glow
+  return u;
+}
+export function jetMaterial({ THREE, TSL, uT, u, pres, attachments = 'none' }) {
+  const { Fn, float, vec2, vec3, vec4, mrt, instanceIndex, select, sin, cos, pow, min, max, mix, smoothstep, length, mx_noise_float, uv, varying } = TSL;
+  // premultiplied: each particle adds its light AND covers a little of what is behind it (the glow more than the core), so the flame's colour reads on
+  // this world's pale ground, where light added to near-white is lost; the core, which covers little, still adds to white-hot
+  const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, depthTest: true, blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
+  const L = u.level, ab = smoothstep(IDLE, 1, L), T = uT;
+  // the particles, in drawing order (L361 glow): KH halo, KG glow, then KC core LAST. A sprite's instances draw in index order, and the glow covers
+  // what is behind it, so a core drawn first was hidden under its own glow (before L361 glow the core came first). Each set's own t along the jet
+  // (0 at the mouth, 1 at the tip) and its own index k
+  const i = float(instanceIndex), halo = i.lessThan(KH), core = i.greaterThanEqual(KH + KG);
+  const t = select(core, i.sub(KH + KG).div(KC - 1), select(halo, i.div(KH - 1), i.sub(KH).div(KG - 1))).clamp(0, 1), k = select(core, i.sub(KH + KG), select(halo, i, i.sub(KH)));
+  const sz = u.size, len = float(0.32).add(L.mul(0.78)).mul(sz), rs = sz.sqrt();
+  const sd = select(core, k.mul(0.7), select(halo, k.mul(1.3).add(200), k.mul(0.9).add(100)));
+  // L361 glow, the heat flicker: the whole jet's (two beats and a noise) times each particle's own noise
+  const flick = float(0.8).add(sin(T.mul(50)).mul(0.1)).add(sin(T.mul(17.3)).mul(0.06)).add(mx_noise_float(vec3(T.mul(23), 0.5, 0)).mul(0.18))
+    .mul(float(1).add(mx_noise_float(vec3(T.mul(31), sd.mul(0.53), 7)).mul(0.22)));
+  // the wobble, growing toward the tip, swirling in the plane across the jet (Black Box's push()); L361 glow: and a fast shimmer across it, the heat's
+  const jit = select(core, float(0.014).add(t.mul(t).mul(0.09)), float(0.02).add(t.mul(t).mul(0.12))).mul(float(0.6).add(L.mul(0.4))).mul(rs);
+  const shim = mx_noise_float(vec3(t.mul(5).sub(T.mul(14)), sd, 3)).mul(t).mul(0.012).mul(rs);
+  const ang = T.mul(11).add(sd.mul(2.3)), wob = select(halo, shim, jit.mul(sin(t.mul(9).add(T.mul(20)).add(sd))).add(shim));
+  m.positionNode = vec3(cos(ang).mul(wob), sin(ang).mul(wob), t.mul(len).mul(select(halo, float(0.85), float(1))));
+  // the belly: narrow at the mouth (so the housing is not washed), fattest just aft, tapering; the halo wide about the whole jet
+  const rc = float(0.15).mul(float(0.3).add(min(1, t.mul(4.5)).mul(0.7))).mul(float(1).sub(t.mul(0.55))).add(0.01).mul(float(0.85).add(L.mul(0.35)));
+  const rg = float(0.2).mul(float(0.32).add(min(1, t.mul(3.8)).mul(0.68))).mul(float(1).sub(t.mul(0.45))).add(0.018).mul(float(0.75).add(L.mul(0.45)));
+  const rh = float(0.5).mul(float(0.5).add(min(1, t.mul(3)).mul(0.5))).mul(float(1).sub(t.mul(0.4))).mul(float(0.8).add(L.mul(0.5)));
+  m.scaleNode = select(core, rc, select(halo, rh, rg)).mul(rs).mul(2);
+  // brightness: the core hot at the mouth and pulsing at the shock diamonds drifting aft; the glow softer; the halo faint and wide; the flow's noise
+  const shock = float(1).add(pow(max(0, sin(t.mul(13).sub(T.mul(20)))), 6).mul(0.55));
+  const flow = float(1).add(mx_noise_float(vec3(t.mul(3).sub(T.mul(6)), sd.mul(0.37), 0)).mul(0.15));
+  const bright = mix(u.b0, u.b1, ab), presence = pres;
+  const bGlow = float(1).sub(t).mul(float(0.45).add(ab.mul(0.5))).mul(1.8), bHalo = pow(float(1).sub(t), 1.5).mul(float(0.5).add(ab.mul(0.6)));
+  const b = select(core, float(1).sub(pow(t, 1.25)).mul(shock).mul(1.15), select(halo, bHalo, bGlow)).mul(float(0.45).add(L.mul(0.55))).mul(flick).mul(flow).mul(bright).mul(presence);   // idle still shows
+  const heatAlong = mix(u.heat0, u.heat1, ab).mul(pow(float(1).sub(t), 0.8));   // the heat falls along the jet (the mod's fadePower idea)
+  const vB = varying(b), vHot = varying(select(core, max(heatAlong.mul(1.6), float(0.75).mul(float(1).sub(t))), select(halo, float(0), heatAlong.mul(0.35)))), vCore = varying(select(core, float(1), float(0))), vHalo = varying(select(halo, float(1), float(0))), vT = varying(t);
+  // the sprite: a soft disc; its colour from the car's flame (deepened at the edge) to white-hot where it is dense and hot; the core's light past 1
+  // (CORE_HDR at full); the halo a softer disc of the vivid colour, covering more of the pale haze behind it so its colour reads there
+  m.colorNode = Fn(() => {
+    const r = length(uv().sub(0.5)).mul(2), a = pow(smoothstep(1, 0, r), mix(1.8, 2.6, vHalo)).mul(vB);
+    const c = mix(mix(u.c0, u.c1, ab), mix(u.tip0, u.tip1, ab), vT), edge = c.mul(c).mul(c), hot = mix(c, vec3(0.92, 0.97, 1.0), vHot.clamp(0, 1));
+    const rgb = mix(mix(edge, hot, a.clamp(0, 1)), c.mul(c), vHalo).mul(float(0.9).add(L.mul(0.8)));
+    const cover = a.mul(mix(mix(0.85, 0.35, vCore), 0.7, vHalo)).clamp(0, 0.9);
+    return vec4(rgb.mul(a.clamp(0, 1.5)).mul(mix(1, mix(2.2, CORE_HDR, L), vCore)), cover);
+  })();
+  // the scene pass also writes normal, metalrough and refl (world.js scenePass.setMRT); a glow is no surface, so it writes nothing there: alpha 0
+  // adds nothing under additive blending, where the pass's own outputs would add a made-up normal into the normal buffer under every plume
+  if (attachments === 'none') m.mrtNode = mrt({ normal: vec4(0, 0, 0, 0), metalrough: vec4(0, 0, 0, 0), refl: vec4(0, 0, 0, 0) });
+  else if (attachments === 'plain') m.mrtNode = mrt({ metalrough: vec2(0, 1), refl: vec2(0, 1) });
+  return m;
+}
+
 export function turbinePiece({ THREE, TSL, uT, readCoords: readFile, presOf, W }) {
-  const { Fn, uniform, float, vec2, vec3, vec4, mrt, instanceIndex, select, sin, cos, pow, min, max, mix, smoothstep, length, mx_noise_float, uv, varying } = TSL;
   if (typeof readFile !== 'function') throw new Error('TURBINE: no readCoords given');
   const byId = new Map();   // car id -> Promise<coords | null>, one read a car for the session
   const rec = new Map();    // slot index -> { id, group, up, dn, sprites, mat, u, nozzles, boost, lastAngle, level }
@@ -233,58 +301,7 @@ export function turbinePiece({ THREE, TSL, uT, readCoords: readFile, presOf, W }
   };
 
   // one material a car: its look in uniforms, its level and presence read each frame
-  function material(look, pres) {
-    const V = (c) => new THREE.Color(...vivid(c));   // L361 glow
-    const u = { level: uniform(IDLE), c0: uniform(V(look.c0)), c1: uniform(V(look.c1)), tip0: uniform(V(look.tip0)), tip1: uniform(V(look.tip1)), heat0: uniform(look.heat0), heat1: uniform(look.heat1),
-      b0: uniform(look.bright0), b1: uniform(look.bright1), size: uniform(look.size) };
-    // premultiplied: each particle adds its light AND covers a little of what is behind it (the glow more than the core), so the flame's colour reads on
-    // this world's pale ground, where light added to near-white is lost; the core, which covers little, still adds to white-hot
-    const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, depthTest: true, blending: THREE.CustomBlending,
-      blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
-    const L = u.level, ab = smoothstep(IDLE, 1, L), T = uT;
-    // the particles, in drawing order (L361 glow): KH halo, KG glow, then KC core LAST. A sprite's instances draw in index order, and the glow covers
-    // what is behind it, so a core drawn first was hidden under its own glow (before L361 glow the core came first). Each set's own t along the jet
-    // (0 at the mouth, 1 at the tip) and its own index k
-    const i = float(instanceIndex), halo = i.lessThan(KH), core = i.greaterThanEqual(KH + KG);
-    const t = select(core, i.sub(KH + KG).div(KC - 1), select(halo, i.div(KH - 1), i.sub(KH).div(KG - 1))).clamp(0, 1), k = select(core, i.sub(KH + KG), select(halo, i, i.sub(KH)));
-    const sz = u.size, len = float(0.32).add(L.mul(0.78)).mul(sz), rs = sz.sqrt();
-    const sd = select(core, k.mul(0.7), select(halo, k.mul(1.3).add(200), k.mul(0.9).add(100)));
-    // L361 glow, the heat flicker: the whole jet's (two beats and a noise) times each particle's own noise
-    const flick = float(0.8).add(sin(T.mul(50)).mul(0.1)).add(sin(T.mul(17.3)).mul(0.06)).add(mx_noise_float(vec3(T.mul(23), 0.5, 0)).mul(0.18))
-      .mul(float(1).add(mx_noise_float(vec3(T.mul(31), sd.mul(0.53), 7)).mul(0.22)));
-    // the wobble, growing toward the tip, swirling in the plane across the jet (Black Box's push()); L361 glow: and a fast shimmer across it, the heat's
-    const jit = select(core, float(0.014).add(t.mul(t).mul(0.09)), float(0.02).add(t.mul(t).mul(0.12))).mul(float(0.6).add(L.mul(0.4))).mul(rs);
-    const shim = mx_noise_float(vec3(t.mul(5).sub(T.mul(14)), sd, 3)).mul(t).mul(0.012).mul(rs);
-    const ang = T.mul(11).add(sd.mul(2.3)), wob = select(halo, shim, jit.mul(sin(t.mul(9).add(T.mul(20)).add(sd))).add(shim));
-    m.positionNode = vec3(cos(ang).mul(wob), sin(ang).mul(wob), t.mul(len).mul(select(halo, float(0.85), float(1))));
-    // the belly: narrow at the mouth (so the housing is not washed), fattest just aft, tapering; the halo wide about the whole jet
-    const rc = float(0.15).mul(float(0.3).add(min(1, t.mul(4.5)).mul(0.7))).mul(float(1).sub(t.mul(0.55))).add(0.01).mul(float(0.85).add(L.mul(0.35)));
-    const rg = float(0.2).mul(float(0.32).add(min(1, t.mul(3.8)).mul(0.68))).mul(float(1).sub(t.mul(0.45))).add(0.018).mul(float(0.75).add(L.mul(0.45)));
-    const rh = float(0.5).mul(float(0.5).add(min(1, t.mul(3)).mul(0.5))).mul(float(1).sub(t.mul(0.4))).mul(float(0.8).add(L.mul(0.5)));
-    m.scaleNode = select(core, rc, select(halo, rh, rg)).mul(rs).mul(2);
-    // brightness: the core hot at the mouth and pulsing at the shock diamonds drifting aft; the glow softer; the halo faint and wide; the flow's noise
-    const shock = float(1).add(pow(max(0, sin(t.mul(13).sub(T.mul(20)))), 6).mul(0.55));
-    const flow = float(1).add(mx_noise_float(vec3(t.mul(3).sub(T.mul(6)), sd.mul(0.37), 0)).mul(0.15));
-    const bright = mix(u.b0, u.b1, ab), presence = pres;
-    const bGlow = float(1).sub(t).mul(float(0.45).add(ab.mul(0.5))).mul(1.8), bHalo = pow(float(1).sub(t), 1.5).mul(float(0.5).add(ab.mul(0.6)));
-    const b = select(core, float(1).sub(pow(t, 1.25)).mul(shock).mul(1.15), select(halo, bHalo, bGlow)).mul(float(0.45).add(L.mul(0.55))).mul(flick).mul(flow).mul(bright).mul(presence);   // idle still shows
-    const heatAlong = mix(u.heat0, u.heat1, ab).mul(pow(float(1).sub(t), 0.8));   // the heat falls along the jet (the mod's fadePower idea)
-    const vB = varying(b), vHot = varying(select(core, max(heatAlong.mul(1.6), float(0.75).mul(float(1).sub(t))), select(halo, float(0), heatAlong.mul(0.35)))), vCore = varying(select(core, float(1), float(0))), vHalo = varying(select(halo, float(1), float(0))), vT = varying(t);
-    // the sprite: a soft disc; its colour from the car's flame (deepened at the edge) to white-hot where it is dense and hot; the core's light past 1
-    // (CORE_HDR at full); the halo a softer disc of the vivid colour, covering more of the pale haze behind it so its colour reads there
-    m.colorNode = Fn(() => {
-      const r = length(uv().sub(0.5)).mul(2), a = pow(smoothstep(1, 0, r), mix(1.8, 2.6, vHalo)).mul(vB);
-      const c = mix(mix(u.c0, u.c1, ab), mix(u.tip0, u.tip1, ab), vT), edge = c.mul(c).mul(c), hot = mix(c, vec3(0.92, 0.97, 1.0), vHot.clamp(0, 1));
-      const rgb = mix(mix(edge, hot, a.clamp(0, 1)), c.mul(c), vHalo).mul(float(0.9).add(L.mul(0.8)));
-      const cover = a.mul(mix(mix(0.85, 0.35, vCore), 0.7, vHalo)).clamp(0, 0.9);
-      return vec4(rgb.mul(a.clamp(0, 1.5)).mul(mix(1, mix(2.2, CORE_HDR, L), vCore)), cover);
-    })();
-    // the scene pass also writes normal, metalrough and refl (world.js scenePass.setMRT); a glow is no surface, so it writes nothing there: alpha 0
-    // adds nothing under additive blending, where the pass's own outputs would add a made-up normal into the normal buffer under every plume
-    m.mrtNode = mrt({ normal: vec4(0, 0, 0, 0), metalrough: vec4(0, 0, 0, 0), refl: vec4(0, 0, 0, 0) });
-    mats.add(m);
-    return { m, u };
-  }
+  function material(look, pres) { const u = jetUniforms({ THREE, TSL }); u.wear(look); const m = jetMaterial({ THREE, TSL, uT, u, pres }); mats.add(m); return { m, u }; }
 
   const Z = new THREE.Vector3(0, 0, 1), D = new THREE.Vector3();
   // L361 glow: the body's box in the car group's own frame (its meshes' boxes, each at its own position), for bodyNozzle
@@ -297,18 +314,15 @@ export function turbinePiece({ THREE, TSL, uT, readCoords: readFile, presOf, W }
     const pt = parts.find((x) => x.name === name); if (pt) return outletsOf(g.attributes.position.array, g.index.array, pt.i0, pt.ni).map((n) => ({ ...n, p: [n.p[0] + o.position.x, n.p[1] + o.position.y, n.p[2] + o.position.z] })); }
     return []; };
   function build(r, sl, coords) {
-    const box = boxOf(r.group); let nozzles = coords ? nozzlesOf(coords) : [], outlet = false;
-    if (coords && coords.glowMesh && nozzles.length && nozzles.every((n) => n.fallback === true)) { const o = glowOutlets(r.group, coords.glowMesh); if (o.length >= OUTLET_MIN) { nozzles = o; outlet = true; } }   // L362 outlets
-    nozzles = nozzles.map((n) => toRearFace(n, box));   // L361 glow: no plume buried in the body
-    if (!nozzles.length) { const b = bodyNozzle(box); if (b) nozzles = [b]; }   // L361 glow: every car has a plume
+    const { nozzles, size } = jetsOf(coords, boxOf(r.group), (name) => glowOutlets(r.group, name));
     r.nozzles = nozzles; if (!nozzles.length) { console.warn('TURBINE: a car with no nozzle and no body to place one on'); return; }
-    const look = lookOf(coords ? coords.flame : null); if (outlet) look.size *= OUTLET_SIZE;   // L362 outlets: many small mouths, each a smaller jet
+    const look = lookOf(coords ? coords.flame : null); look.size *= size;
     const { m, u } = material(look, presOf(sl.i)); r.mat = m; r.u = u;
     // two holders in the slot's turn, standing where the car group stands (world.js walks the car group's own children, so nothing is added to it):
     // the plume, and its image under the water (the twin's rule, reflection.js wear)
     r.up = new THREE.Group(); r.dn = new THREE.Group(); const mirror = new THREE.Group(); mirror.scale.y = -1; mirror.add(r.dn);
     for (const n of nozzles) for (const holder of [r.up, r.dn]) {
-      const s = new THREE.Sprite(m); s.count = KC + KG + KH; s.frustumCulled = false; s.renderOrder = 12;
+      const s = new THREE.Sprite(m); s.count = JET_COUNT; s.frustumCulled = false; s.renderOrder = 12;
       s.position.set(n.p[0], n.p[1], n.p[2]); s.quaternion.setFromUnitVectors(Z, D.set(n.d[0], n.d[1], n.d[2])); holder.add(s); r.sprites.push(s); }
     sl.turn.add(r.up); sl.turn.add(mirror); r.mirror = mirror;
     sync(r);
