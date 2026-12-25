@@ -314,6 +314,8 @@ file in both places.
   - `src-tauri/src/music.rs` the player's own music folder: picked in the system's dialog, listed, and handed over by the piece at the `hubmusic` address (let through by `media-src` in `src-tauri/tauri.conf.json`); nothing outside it.
   - `app/home/world/hub/speakers_plan.js` where the hub's speakers stand, for the drawing, the walk and the sound. Pure.
   - `app/home/world/hub/speakers.js` draws them, three meshes for all.
+  - `app/home/world/hub/noise.js`: the noise of every surface of the hub, three's own number for number, its corners read from one picture. `only(yes, make)`: a share worked out only where it shows.
+  - `app/home/world/hub/panels.js`: the light of the bay's four panels on the car, its turntable and the floor: three's sum for a rectangular light, with nothing done twice.
   - `app/home/world/hub/stand.js`: the building by itself, from the same parts, for the builder's desert: no cars, no turntables, no bay lamps. A light added to that scene has every shader in it built again, so `sun.js` keeps its lamp out where `ctx.toSun` is given.
   - `app/home/world/sound/show.js` when an engine bangs and how hard its turbine burns, in sums; `engine.js` sounds both and hands both on in `heard()`, so what is drawn of them falls with what is heard.
   - `app/home/world/sound/made.js` the voice of a car that runs like an electric motor, made and not read from its bank.
