@@ -7,6 +7,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **Build in the desert.** A track could only be drawn in empty space. A new entry in the hub opens the Track Builder with the hub's whole desert round you: its roads, both circuits and every
+  place, coming in while you already draw. Click the ground where the road begins, pull the arrow to turn it, and Extend from there. Towers, bridges and rock hide the road behind them, and the road
+  hides what is behind it. A track drawn there remembers its world and opens in it again; every other track opens as before. An older builder opens such a track without the desert, and drops the
+  word if it saves it. `app/core/startarrow.js`, `app/core/worldground.js`, `app/preview/worlddepth.js`, `src/core/document.js`.
 - **The drift track.** The bowl of cliffs north of the solar farm stood empty. A lap of 3.2 km now runs through it over hills of earth, with banked corners, a big sweep under the east wall, a skid
   circle and four ways off the lap, and a road in from the way to the east climb. `app/home/world/outside/drift_line.js`, `app/home/world/areas/drift/`, `tools/land/drift.cjs`.
 - **The Hall and the Spire, at the drift track.** The big sweep ran in the open under the east wall and the skid circle went round nothing. The sweep now runs through a hall cut in the foot of the
