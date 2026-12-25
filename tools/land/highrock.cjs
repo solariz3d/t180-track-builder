@@ -4,7 +4,7 @@
 // Which heaps and which takes a road has stands with its line (outside/spur_line.js and the two beside it).
 //
 //   highrock(kit, { heaps, takes, lays, over, face }) -> { wallRoad, onWall }   as stack.cjs gives them; kit is what hub-land.cjs hands that one
-//     heaps   [{ edge, slope, behind?, back?, low? }]     as outside/high_line.js heapAt takes them; ground lower than `low` gets none: nothing comes to lie past a brink
+//     heaps   [{ edge, slope, behind?, back?, low?, grid? }]     as outside/high_line.js heapAt takes them; ground lower than `low` gets none: nothing comes to lie past a brink. grid: the coarsest grid its edge may be drawn on, asked for in hub-land.cjs
 //     takes   [{ poly: [[x, z], ...], y, wall? }]   inside the outline nothing stands higher than y; at the outline the rock beside it rises `wall` up to 1 (left out: 3.2), ragged
 //     lays    [{ poly, legs, ... }]   ground laid between the legs of the road, after the other two: tools/land/laid.cjs
 //     over    [up to 1, m, up to 1]   how steep the rock may stand over a cut near the road, how far that reaches, and how steep past it
