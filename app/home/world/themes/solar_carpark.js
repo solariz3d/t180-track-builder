@@ -16,6 +16,7 @@ import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import * as og from './og.js';
 import { grainOf } from '../kit/surface.js';
 import { buildDesert } from '../outside/desert.js';   // the world round the hub
+import { askMade } from '../outside/made_ask.js';
 import { hubSizes } from '../hub/sizes.js';
 import * as shell from '../hub/shell.js';
 import * as roof from '../hub/roof.js';
@@ -52,6 +53,7 @@ function skyLast(sky) {
 
 export async function build(ctx) {
   const { scene, camera, N, chosen, W } = ctx, S = hubSizes(N), { rr, bays, edge } = S;
+  const made = askMade(); ctx.cleanup(() => { if (made) made.stop(); });   // the desert's sums, begun beside the building of the hub
   const w = await og.build({ ...ctx, ringR: rr, bays, ownSky: true });   // the ring, as og draws it, at this world's radius and angles (og sets W.ringR, W.bays)
   const room = new THREE.Group(); room.name = 'hub-room'; scene.add(room);
   const sun = createSun(ctx, S), mats = createMaterials(sun), parts = {};
@@ -73,7 +75,7 @@ export async function build(ctx) {
   await ctx.timed('the sun\'s shadow', () => sun.start());
 
   // THE DESERT ROUND THE HUB, its sky with the moon over it, built before the paint's capture so it is reflected
-  const desert = await ctx.timed('desert', () => buildDesert({ scene, toSun: sun.desertSun(), hubSun: sun.sunAt, hubLight: sun.spillOn, hubEdge: S.gate.r1 }));
+  const desert = await ctx.timed('desert', () => buildDesert({ scene, made, toSun: sun.desertSun(), hubSun: sun.sunAt, hubLight: sun.spillOn, hubEdge: S.gate.r1 }));
   sun.follow(desert);
   const sky = skyLast(sun.moonOn(scene.backgroundNode)); scene.backgroundNode = null; scene.add(sky);   // (THE SKY IS DRAWN LAST, above)
   ctx.cleanup(() => { sky.removeFromParent(); sky.geometry.dispose(); sky.material.dispose(); });
@@ -101,7 +103,7 @@ export async function build(ctx) {
 
   // ---- the stills' views (W.solar), over the glide's place ----
   let view = null; const P = S.spiral;
-  W.solar = { view: (m) => { view = m || null; }, depthFirst: first, clock: sun.clock, rebake: sun.rebake, sky: sun.info, sunTo: sun.sunTo, digest: sun.digest,
+  W.solar = { view: (m) => { view = m || null; }, depthFirst: first, clock: sun.clock, rebake: sun.rebake, sky: sun.info, sunTo: sun.sunTo, digest: sun.digest, made: desert.made,
     // round: the open side is `edge` on every bearing; half is the same figure, for whatever still reads the old name. gate: its bearing (rad)
     info: () => ({ round: true, rr: +rr.toFixed(2), half: +edge.toFixed(2), edge: +edge.toFixed(2), gate: S.gate.a, gapStep: S.lower.step, trees: green.info.edgeTrees.map((a) => +a.toFixed(4)), cols: S.ribs.filter((r) => r.on.length).map((r) => +r.a.toFixed(4)), bays: bays.map((a) => +a.toFixed(4)), openR: S.openR, columns: S.columns.length, helix: P.wallR,
       ramp: { rc: P.rc, rin: P.r0, rout: P.r1, lane: P.width, grade: +(100 * P.grade).toFixed(2), a0: P.a0, a1: P.a1, rise: S.deckY, turns: 1 }, leaves: green.info.leaves, bayVis: sun.bayVis(), sky: sun.info() }) };
