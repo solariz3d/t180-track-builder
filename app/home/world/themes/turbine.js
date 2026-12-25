@@ -97,6 +97,8 @@ export function readCoords(text) {
   let flame = null;
   if (fl && typeof fl === 'object' && !Array.isArray(fl)) flame = { color: col(fl.color), afterburnerColor: col(fl.afterburnerColor), size: num(fl.size, null), temperatureMultiplier: num(fl.temperatureMultiplier, null),
     afterburnerTemperatureMultiplier: num(fl.afterburnerTemperatureMultiplier, null), intensity: num(fl.intensity, null), afterburnerIntensity: num(fl.afterburnerIntensity, null) };
+  // the cars from v0.13 on have a plume block in its place: a colour of its own or the heat it burns at, and how wide it leaves the nozzle
+  const pl = at('plume'); if (!flame && pl && typeof pl === 'object' && !Array.isArray(pl)) flame = { own: col(pl.color), tempK: num(pl.tempK, TEMP_K), radius: num(pl.radiusChoke, PLUME_R) };
   const type = at('turbojetType'), glow = at('turbineDamageGlowMesh');
   return { type: typeof type === 'string' ? type : null, turbines, exhausts, flame, glowMesh: typeof glow === 'string' && glow ? glow : null };   // L362 outlets: glowMesh
 }
@@ -172,6 +174,7 @@ const DEF = { color: [0.14, 0.46, 1.0], afterburnerColor: [0.55, 0.75, 1.0], siz
 // TEMP_K x the temperature multiplier, cooling along the jet (afterburner_plume.lua: tempK 2500, T falls as a power of the distance left): so a pale
 // flame colour on a hot engine burns blue-white, on a cool one orange
 export const TEMP_K = 2500, TIP_COOL = 0.45;
+const PLUME_R = 0.13;   // m: the width of a plume block's jet (radiusChoke, 0.1 to 0.18) that is drawn at size 1
 export function blackbody(T) {
   const k = Number.isFinite(T) ? Math.min(400, Math.max(10, T / 100)) : 10, c = (x) => Math.min(255, Math.max(0, x)) / 255;
   const r = k <= 66 ? 1 : c(329.698727446 * Math.pow(k - 60, -0.1332047592));
@@ -182,6 +185,11 @@ export function blackbody(T) {
 export function lookOf(flame) {
   const f = (k) => (flame && flame[k] != null ? flame[k] : DEF[k]);
   const tint = (col, mul, cool) => { const bb = blackbody(TEMP_K * Math.max(0.05, mul) * cool), c = col.map((x, i) => Math.max(0, x) * bb[i]), m = Math.max(...c, 1e-6); return c.map((x) => x / m); };
+  if (flame && flame.tempK != null) {   // a plume block: a stated colour is drawn as it is, with none it takes the colour of its heat
+    const hot = flame.tempK / TEMP_K, m = Math.max(...(flame.own || [0])), at = (cool) => (m > 0 ? flame.own.map((x) => Math.max(0, x) / m) : tint([1, 1, 1], hot, cool));
+    return { c0: at(1), c1: at(1), tip0: at(TIP_COOL), tip1: at(TIP_COOL), heat0: heatOf(DEF.temperatureMultiplier * hot), heat1: heatOf(DEF.afterburnerTemperatureMultiplier * hot),
+      bright0: DEF.intensity / 0.75, bright1: DEF.afterburnerIntensity / 0.75, size: Math.min(1.4, Math.max(0.75, flame.radius / PLUME_R)) };
+  }
   const m0 = f('temperatureMultiplier'), m1 = f('afterburnerTemperatureMultiplier');
   return { c0: tint(f('color'), m0, 1), c1: tint(f('afterburnerColor'), m1, 1), tip0: tint(f('color'), m0, TIP_COOL), tip1: tint(f('afterburnerColor'), m1, TIP_COOL), heat0: heatOf(f('temperatureMultiplier')), heat1: heatOf(f('afterburnerTemperatureMultiplier')),
     bright0: f('intensity') / 0.75, bright1: f('afterburnerIntensity') / 0.75, size: Math.min(2, Math.max(0.5, f('size') / SIZE_REF)) };

@@ -91,6 +91,18 @@ test('a white flame burns orange on a cool engine and blue-white on a hot one, a
   assert.ok(hot.tip0[2] / hot.tip0[0] < hot.c0[2] / hot.c0[0], 'the tip is cooler than the mouth');
 });
 
+test('a car that tells its exhaust in a plume block burns in the colour it states, or at the heat it states', () => {
+  const car = (inside) => lookOf(readCoords(`return { exhausts = { rear = { vec3(0, 0.5, -2) } }, plume = { radiusChoke = 0.13, ${inside} } }`).flame);
+  const violet = car('color = rgb(0.6, 0.05, 1)'), cool = car('tempK = 1800'), hot = car('tempK = 4000'), plain = car('radiusEnd = 0.1');
+  for (const k of ['c0', 'c1', 'tip0', 'tip1']) assert.ok(near(violet[k], [0.6, 0.05, 1]), `${k}: the stated colour, not tinted by any heat`);
+  assert.ok(near(cool.c1, blackbody(1800)) && near(hot.c1, blackbody(4000)) && near(plain.c1, blackbody(2500)), 'no colour stated: the colour of its heat, 2500 K when that is not stated either');
+  assert.ok(hot.heat1 > cool.heat1 && plain.size === 1);
+});
+
+test('a car with both blocks is read by its flame block', () => {
+  assert.ok(near(readCoords(`${FLAME.replace(/,\n}$/, '\n}')}\nplume = { color = rgb(1, 0, 0) }`).flame.color, [0.8, 0.5, 1]));
+});
+
 test('the blackbody runs red to white to blue, brightest channel 1, and holds at the ends of its range', () => {
   const r = blackbody(1500), w = blackbody(6600), b = blackbody(20000);
   assert.ok(r[0] === 1 && r[1] < 0.7 && r[2] < 0.2);
