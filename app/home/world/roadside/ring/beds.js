@@ -19,6 +19,7 @@ import { PATH } from '../../outside/land.js';
 import { AREAS } from '../../areas/plan.js';
 import { listOf, matrixOf } from '../../kit/list.js';
 import { LAMP } from '../place.js';
+import { pace } from '../../areas/aqueduct/mesh.js';
 import { COLOUR } from '../glow.js';
 
 const A = PATH.gate * Math.PI / 180, C = Math.cos(A), S = Math.sin(A), TAU = 2 * Math.PI, AT = Math.hypot(...DRIVE.fountain.at), ROUND = Math.hypot(...DRIVE.round.at);
@@ -63,6 +64,7 @@ export function bedPlaces({ land, seed = 11 } = {}) {
 
 // ---- the shapes and what they wear: made once for a kit, let go when the last who asked is gone ----
 const SIMPLE_SHADE = true;   // true: the joined shapes throw the tall plants' shadow, near and far. false: the whole ones do. Its picture is too coarse to show a leaflet, and is taken anew as the sun moves
+const SLICE = 2;   // ms of a frame the joining of the tall plants may take: it comes in while the hub is drawing
 const NEAR = { at: 62, tile: 40 }, TALL = ['palm', 'tree'];   // m: a square of `tile` is drawn whole while its middle is nearer than `at`
 const REACH = 28, DARK = 1e5;   // m: how far from its lamp a plant is lit, across the ground; where the lamp of a plant with none stands
 const KEEPS = [0, 3, 5, 8, 11, 14], LUSH = { palm: [[0.050, 0.112, 0.032], 0.8], tree: [[0.056, 0.110, 0.038], 0.6] };   // which leaflets in sixteen a far palm keeps; watered green, and how much of it is in a leaf's own hue
@@ -97,7 +99,7 @@ async function plantsFor({ kit, TSL, breathe, shadow, lamps }) {
     // a metre of clipped hedge, its length along x: sprigs fanned out from its middle line to the faces of a box, so that its top and sides are flat and it is full to the ground
     const hedge = () => { const g = new Leaves(), [half, top] = [0.5, 0.8]; for (let i = 0; i < 18; i++) { const t = ((i % 6) - 2.5) / 2.5 * 1.35 + (R() - 0.5) * 0.25, to = Math.min(half / Math.max(0.01, Math.abs(Math.sin(t))), top / Math.max(0.01, Math.cos(t))), x = (Math.floor(i / 6) - 1) * 0.36 + (R() - 0.5) * 0.3;
       card(g, OLIVE, [x, 0.02, 0], [0, Math.cos(t), Math.sin(t)], [1, 0, 0], to * (0.94 + R() * 0.1), 0.78, [0.044, 0.100, 0.030].map((c) => c * (0.85 + R() * 0.3)), (p) => unit([(p[0] - x) * 0.3, p[1] * 0.9 + 0.25, p[2] * 1.6]), (p) => Math.min(1, 0.3 + Math.hypot(p[1], p[2]) * 1.1), 0); } return leaf('hedge', g); };
-    const parts = { palm: whole('palm'), tree: whole('tree'), palm_mid: fewer('palm'), tree_mid: fewer('tree'), palm_far: leaf('palm_far', farPalm()), tree_far: leaf('tree_far', farOlive()), shrub: low('shrub', OLIVE, 17, { lean: 1.05, foot: 0.3, tall: 0.95, wide: 0.84, droop: 0.12, hue: [0.062, 0.112, 0.040] }), grass: low('grass', STRAW, 9, { lean: 0.6, foot: 0.14, tall: 0.92, wide: 0.7, droop: 0.16, hue: [0.34, 0.265, 0.145] }), hedge: hedge() };
+    const rest = pace(breathe, SLICE), parts = {}, shapes = { palm: () => whole('palm'), tree: () => whole('tree'), palm_mid: () => fewer('palm'), tree_mid: () => fewer('tree'), palm_far: () => leaf('palm_far', farPalm()), tree_far: () => leaf('tree_far', farOlive()), shrub: () => low('shrub', OLIVE, 17, { lean: 1.05, foot: 0.3, tall: 0.95, wide: 0.84, droop: 0.12, hue: [0.062, 0.112, 0.040] }), grass: () => low('grass', STRAW, 9, { lean: 0.6, foot: 0.14, tall: 0.92, wide: 0.7, droop: 0.16, hue: [0.34, 0.265, 0.145] }), hedge }; for (const [k, make] of Object.entries(shapes)) { parts[k] = make(); await rest(); }   // in this order: the low ones draw from one row of chance
     // simple: both kinds past NEAR.at, folded away where the whole ones stand. herb: a low plant throws its shade but does not read it back. It is no larger than a few texels of the picture, and would shade itself black
     // a plant's own four numbers: two for its tone and fullness, then where the head of its street lamp hangs, x and z. That lamp shines down and warm, as it does on the road
     const strong = lamps.reduce((s, h) => s + h.power, 0) / Math.max(1, lamps.length), four = toneOf('vec4'), { vec3, length, dot, float, smoothstep } = TSL, lamp = ({ P, N }) => { const to = vec3(four.z, LAMP.height, four.w).sub(P), d = length(to).max(0.5), way = to.div(d); return vec3(...COLOUR).mul(float(LAMP.height * LAMP.height).div(d.mul(d)).min(1.45).mul(strong)).mul(dot(N, way).mul(0.6).add(0.4).max(0)).mul(way.y.sub(0.03).div(0.3).clamp(0, 1)).mul(smoothstep(REACH, REACH / 2, length(to.xz))).mul(smoothstep(0.35, 0.8, kit.light.U.night)); };
@@ -109,11 +111,11 @@ async function plantsFor({ kit, TSL, breathe, shadow, lamps }) {
 function letGo({ kit, shadow }) { const have = made.get(kit), h = have && have.get(shadow); if (!h || --h.users) return; have.delete(shadow); h.it.then((p) => p.dispose()); }
 
 export async function stand(places, tools, { name = 'green' } = {}) {
-  const { kit, shadow = null, lamps = [] } = tools, { parts, wear } = await plantsFor({ ...tools, shadow, lamps }), kinds = Object.keys(places).filter((k) => places[k].length), tall = kinds.filter((k) => TALL.includes(k)), group = new kit.THREE.Group(); group.name = name; let both = null, few = null; const thrown = [];
+  const { kit, shadow = null, lamps = [] } = tools, { parts, wear } = await plantsFor({ ...tools, shadow, lamps }), kinds = Object.keys(places).filter((k) => places[k].length), tall = kinds.filter((k) => TALL.includes(k)), group = new kit.THREE.Group(), rest = pace(tools.breathe, SLICE); group.name = name; let both = null, few = null; const thrown = [];
   const lit = (list) => list.map((p) => { let at = [DARK, DARK], best = REACH; for (const { x, z } of lamps) { const d = Math.hypot(x - p.x, z - p.z); if (d < best) { best = d; at = [x, z]; } } return { ...p, tone: [...p.tone, ...at] }; });
   if (tall.length) { const rows = listOf(Object.fromEntries(tall.map((k) => [k, lit(places[k])]))), masters = Object.fromEntries(tall.map((k) => [k, { part: parts[k], far: parts[`${k}_mid`], dress: (_s, isFar) => (isFar ? wear.simple : wear[k]) }]));
-    few = kit.join(rows, Object.fromEntries(tall.map((k) => [k, { part: parts[`${k}_far`] }])), { dress: () => wear.simple, name: `${name}-away` }); few.visible = false; group.add(few);
-    both = kit.join(rows, masters, { ...NEAR, name: `${name}-tall`, shadow: SIMPLE_SHADE ? null : shadow }); group.add(both);
+    few = await kit.joinSoon(rest, rows, Object.fromEntries(tall.map((k) => [k, { part: parts[`${k}_far`] }])), { dress: () => wear.simple, name: `${name}-away` }); few.visible = false; group.add(few);
+    both = await kit.joinSoon(rest, rows, masters, { ...NEAR, name: `${name}-tall`, shadow: SIMPLE_SHADE ? null : shadow }); group.add(both);
     // the shadow: the kit lets a thing with a near version throw by that one, so the joined piece is handed over here. The shadow's own material does not fold it away
     if (SIMPLE_SHADE && shadow) both.traverse((o) => { if (o.isMesh && o.material === wear.simple) { o.userData.noShadow = false; (shadow.wide || shadow.add)(o); } });
     // where the shadow has finer pictures too, the palms throw their whole fronds into those, each palm the same shape stood again; an olive is a ball of leaf in either

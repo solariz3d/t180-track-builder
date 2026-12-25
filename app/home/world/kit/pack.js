@@ -6,6 +6,7 @@
 //                                         a material, or null to leave that part out, at, tile } }. Past `at` metres only, when it has one: see below
 //   joining(rows, masters, { name })      the same work as steps to be run one by one, for a place that comes in while the hub is drawing: the last step holds the piece
 //   nearRows(rows, part, dress, { at, tile })   the copies near to, a square at a time, each its own draws: what stands in where joinRows() leaves off
+//   nearing(rows, part, dress, { at, tile })    the same work as steps, a square a step
 //   toneOf(type)                          TSL: a copy's tone, in a material of your own for any of the three
 //   handedOver()                          TSL: the positionNode a material of your own must carry to be joined past a distance (the kit's surfaces have it)
 //
@@ -34,12 +35,13 @@ export function standRows(rows, shape, material, { name = 'list', full } = {}) {
   const c = middleOf(rows), im = listLeafed(shape, material, rows.map((r) => { const m = matrix4Of(r); m.elements[12] -= c.x; m.elements[13] -= c.y; m.elements[14] -= c.z; return m; }), tones(rows), { name, full }); im.position.copy(c); return im;
 }
 
-export function nearRows(rows, part, dress, { at, tile }) {
+export const nearRows = (rows, part, dress, o) => whole(nearing(rows, part, dress, o));
+export function* nearing(rows, part, dress, { at, tile }) {
   const root = new THREE.Group(); root.name = `${part.name}-near`; root.userData.shapes = [];
   for (const own of squares(rows, tile)) { const c = middleOf(own), near = new THREE.Group(), l = new Lod(), tone = tones(own), to = new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z), ms = own.map((r) => matrix4Of(r).premultiply(to)); near.name = part.name;
     for (const p of part.prims) { const mat = dress(p.surface); if (!mat) continue; const g = new THREE.BufferGeometry(); g.setIndex(p.geometry.index); for (const [k, a] of Object.entries(p.geometry.attributes)) g.setAttribute(k, a); g.setAttribute('aTone', tone); root.userData.shapes.push(g);
       const im = new THREE.InstancedMesh(g, mat, own.length); im.name = `${part.name}-${p.surface}`; ms.forEach((m, i) => im.setMatrixAt(i, m)); im.computeBoundingSphere(); im.computeBoundingBox(); near.add(im); }
-    l.name = part.name; l.addLevel(near, 0); l.addLevel(new THREE.Group(), at); l.position.copy(c); root.add(l); }
+    l.name = part.name; l.addLevel(near, 0); l.addLevel(new THREE.Group(), at); l.position.copy(c); root.add(l); yield; }
   return root;
 }
 
