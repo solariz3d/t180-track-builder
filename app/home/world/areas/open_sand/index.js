@@ -9,7 +9,7 @@ const PI = Math.PI, sides = [-1, 1];
 
 // two wheels' tracks along a line of points, [x, z] each: a rut between two low ridges, which begin and end in the flat
 // (they take the sun and the moon, not the street lamps: keep them out of a lamp's reach)
-function tracks(pts, ground, seed = 1) {
+export function tracks(pts, ground, seed = 1) {
   const at = (u) => { const n = pts.length - 1, i = Math.min(n - 1, Math.floor(u * n)), t = u * n - i, q = (k) => pts[Math.max(0, Math.min(n, k))], [a, b, c, d] = [q(i - 1), q(i), q(i + 1), q(i + 2)]; return [0, 1].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t ** 3)); };
   let long = 0; for (let i = 1; i < pts.length; i++) long += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
   const UP = [-0.02, 0.014, 0.042, 0.026, 0.016, 0.026, 0.042, 0.014, -0.02];   // low and wide: a steep edge would wear the skin of rock

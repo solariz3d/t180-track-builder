@@ -269,6 +269,7 @@ file in both places.
   - `app/home/world/areas/cinema/index.js`: the drive-in cinema: the screen (`SCREEN`), its film drawn in code, the rows (`ROWS`), the snack hut and the caravan
   - `app/home/world/areas/open_sand/index.js`: the five small things in the open sand, each a place of its own in plan.js (`sand_*`), made by its name; `tracks` lays wheel tracks
   - `app/home/world/areas/listening/index.js`: a small plank deck with two chairs, a tape recorder and a microphone, behind the rail of the shelf road's upper hairpin (`plan.js` BESIDE `listening`); nothing in it moves or sounds, and its red light is no lamp
+  - `app/home/world/areas/ears/`: the Ears (`plan.js` BESIDE `ears`): `index.js` puts them down (`GREAT`, `LONG`, `FALLEN`, `HUT`: where each stands), `shapes.js` casts them: `ear` a round one, `wall` a long one, `cast(w, shape, plain, wet)` concrete with the water's runs painted on by a function, `runs` how far each run reaches. The surface is `cast` in `props/index.js`
   - `app/home/world/roadside/castshade.js`: the shadows of posts, rails, lamps and signs: `castsOf` (what throws one, by road; pure), `layCast` (one laid along the sun on the ground; pure), `openCasts` (those near the eye, one draw)
   - `app/home/world/areas/dishes/index.js`: the listening field past the cave: where the nine dishes stand, the hut, the camp by the road, its signs and lamps
   - `app/home/world/areas/dishes/dish.js`: one listening dish (`dish`), and what lies flat on the land: `apron` a patch of gravel, `strip` a narrow one along a line

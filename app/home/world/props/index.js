@@ -46,8 +46,9 @@ export function wires(w, pts, { high = 7.5, arms = 1, sag = 0.7, down = [], seed
 
 // ---- what the shapes wear, beside the stops' paints ----
 const AGED = { as: 'painted', rust: 0.3, wear: 0.4, wearCol: [0.24, 0.10, 0.05], streak: 0.35, dust: 0.45, low: [0.35, 0.5], relief: 0.6, rough: 0.12 };
-const MINE = { zinc: { ...AGED, rust: 0.26, metal: 0.45, wear: 0.3, rough: 0, colour: [0.40, 0.40, 0.385] }, rusted: { ...AGED, rust: 0.8, streak: 0.2, colour: [0.20, 0.085, 0.045] } };
-const FAR = { zinc: 'grey', rusted: 'tin' };   // from afar each is the nearest plain paint, so the far version stays one material
+const MINE = { zinc: { ...AGED, rust: 0.26, metal: 0.45, wear: 0.3, rough: 0, colour: [0.40, 0.40, 0.385] }, rusted: { ...AGED, rust: 0.8, streak: 0.2, colour: [0.20, 0.085, 0.045] },
+  cast: { as: 'concrete', tint: [1.0, 0.97, 0.92], stain: 'water', streak: 0.8, low: [1.5, 0.5], dust: 0.3, wear: 0.1, base: -1 } };   // old concrete out of doors; where water has run, a shape says itself (the blue of its colour: areas/ears/shapes.js)
+const FAR = { zinc: 'grey', rusted: 'tin', cast: 'grey' };   // from afar each is the nearest plain paint, so the far version stays one material
 const aged = (s) => MINE[s] || (s.startsWith('old ') && PAINT[s.slice(4)] ? { ...AGED, colour: PAINT[s.slice(4)].map((v, i) => v * 0.78 + [0.09, 0.07, 0.05][i]) } : null);
 const wearOf = (s) => aged(s) || (PAINT[s] ? { ...MATT, colour: PAINT[s] } : SHINY[s] ? { ...GLOSS, colour: SHINY[s] } : PLAIN[s] || (() => { throw new Error(`props: nothing is called "${s}"`); })());
 function sortOut(w) { const take = []; for (const [s, l] of [...w.of]) if (aged(s)) { take.push([s, l]); w.of.delete(s); }

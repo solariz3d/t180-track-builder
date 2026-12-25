@@ -10,6 +10,9 @@ All notable changes to this project are recorded here. The format follows
 - **Old survey stakes at the tower of rock, and names for two roads.** Where the road to the south face bends round the tower, a row of stakes goes straight on, climbs the loose rock to the cliff, and
   comes out again behind it, still in line; a tripod stands at the foot, its lantern lit by night. That road and the climb on to the rim are signed Oscar's Way, the road up to the east rim from behind
   the solar farm Papa's Road. `app/home/world/areas/first_line/`, `app/home/world/roadside/signs.js`.
+- **The Ears, in the mouth of the long canyon.** The road north up the canyon led to nothing in particular. Three old hollows of cast concrete stand there now, made to hear along the ground: a round one
+  28 m across dead ahead of the driver, with an iron tower before it; a long wall to drive along, and through where it fell in; a small one on its back, full of sand. Beside them the listeners' hut, its
+  lamp still on. Old concrete that water has run down is a new surface of the props kit (`cast`). `app/home/world/areas/ears/`.
 - **A place to listen, on the shelf road.** The climb to the east rim had nowhere that asks anyone to stop. On a small deck behind the rail of its upper hairpin stand two old chairs that are no pair, a crate
   with a tape recorder on it, and a microphone held out at the canyon. It makes no sound; by night one small red light burns. `app/home/world/areas/listening/`.
 - **The hub's high roads meet at one corner, and a road goes on along the east rim.** The heights were three loose ends. The north rim and a new way up from the east climb now reach the top of the same

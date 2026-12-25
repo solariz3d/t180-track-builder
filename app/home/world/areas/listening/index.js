@@ -12,13 +12,13 @@ function deck(w, ground) { const { w: W, back, front, up } = DECK, deep = front 
   const z = back - 0.24, g = ground(0.1, z); w.box('timber', 0.7, 0.3, 0.3, 0.1, g - 0.09, z, { ry: 0.08 }); w.stood.push({ x: 0, z: mid, r: 1.6 }); return top; }
 
 // the plain one: straight posts, three slats across its back, a seat of woven straw
-function ladderBack(w) { const wood = 'timber', W = 0.2, D = 0.18;
+export function ladderBack(w) { const wood = 'timber', W = 0.2, D = 0.18;
   for (const a of sides) { w.tube(wood, [[a * W, 0, D], [a * W, SEAT + 0.02, D]], 0.019, 8); w.tube(wood, [[a * (W - 0.02), 0, -D - 0.03], [a * (W - 0.02), SEAT, -D], [a * (W - 0.015), 1.0, -D - 0.09]], 0.018, 8); w.tube(wood, [[a * W, 0.2, D], [a * (W - 0.02), 0.2, -D - 0.015]], 0.011, 6); }
   w.box('straw', 0.42, 0.035, 0.38, 0, SEAT - 0.02, 0); w.fine(() => { w.tube(wood, [[-W, 0.16, D], [W, 0.16, D]], 0.012, 6); w.tube(wood, [[-W, 0.29, D], [W, 0.29, D]], 0.012, 6); w.tube(wood, [[-W + 0.02, 0.24, -D - 0.015], [W - 0.02, 0.24, -D - 0.015]], 0.011, 6); });
   for (const [y, h] of [[0.58, 0.06], [0.72, 0.065], [0.86, 0.085]]) w.box(wood, 2 * W - 0.04, h, 0.014, 0, y, -D - 0.09 * (y - SEAT) / 0.55 - 0.006, { rx: -0.16 }); }
 
 // the painted one: a round-backed seat, a wide top rail on thin spindles, legs that splay
-function spindleBack(w) { const paint = 'old sky';
+export function spindleBack(w) { const paint = 'old sky';
   w.plan(paint, [[-0.2, 0.2], [0.2, 0.2], [0.215, 0.1], [0.19, -0.16], [0.12, -0.2], [-0.12, -0.2], [-0.19, -0.16], [-0.215, 0.1]], 0.034, SEAT - 0.02);
   for (const a of sides) for (const b of sides) w.tube(paint, [[a * 0.15, SEAT - 0.01, b * 0.14], [a * 0.215, 0, b * 0.2]], 0.017, 8);
   w.fine(() => { for (const a of sides) w.tube(paint, [[a * 0.186, 0.2, 0.172], [a * 0.186, 0.2, -0.172]], 0.011, 6); w.tube(paint, [[-0.186, 0.2, 0], [0.186, 0.2, 0]], 0.011, 6); });
