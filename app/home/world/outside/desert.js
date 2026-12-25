@@ -48,6 +48,7 @@ import { openPictures, makeSkin, drawnNormal } from './landskin.js';
 import { PLANT, plantAt } from './plant.js';
 import { wildPlants, openStones } from '../hub/garden_wild.js';
 import { openStars } from './stars_draw.js';
+import { smallSheet, smallTiles, smallEdge } from './landsmall.js';
 import { openBeyond, clearAir, cloudShade, groundOutside } from './beyond.js';
 export { TODS, skyAt };
 const { Fn, float, vec2, vec3, uniform, positionWorld, positionWorldDirection, cameraPosition, normalize, normalWorld, normalLocal, normalGeometry, positionGeometry, dot, abs, floor, length,
@@ -143,17 +144,25 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
   const cover = attribute('aCover', 'vec4').xy, landColour = () => { const P = positionWorld, Ng = drawnNormal(normalize(attribute('aNor', 'vec4').xyz), attribute('aNor', 'vec4').w), k = landAlb(P, Ng, cover); return fog(lit(pastWall(k.alb.mul(k.ao), P, Ng), raked(k.N, Ng), P), P); };
   const landMat = basic(); landMat.colorNode = Fn(() => landColour())();
   const mouthMat = basic(); mouthMat.colorNode = Fn(() => { const P = positionWorld; for (const m of mouths) TSL.Discard(m.hole(P)); return landColour(); })();
+  // THE LAND ONCE MORE, SMALL, for the place that keeps it (areas/well/): at (x, y, z) in the world, k of its size, cut off at `reach` metres of the large one from the middle and open inside `open`. Its colours are
+  // worked out where the large one lies and as from as much farther off; its rocks' shadows are the large ones', for it is the same sun over the same shape; and over both lies the light of the place it is in
+  const small = ({ at, k, reach, open = 0, space, geometry }) => { const mid = vec3(...at), far = (P) => P.sub(mid).div(k), eye = far(cameraPosition), m = basic();
+    m.colorNode = Fn(() => { const P = positionWorld, B = TSL.positionLocal.add(far(TSL.modelWorldMatrix.mul(TSL.vec4(0, 0, 0, 1)).xyz)).toVar(), r = length(B.xz); TSL.Discard(r.greaterThan(reach).or(r.lessThan(open)));
+      const Ng = drawnNormal(normalize(attribute('aNor', 'vec4').xyz), attribute('aNor', 'vec4').w), q = landAlb(B, Ng, cover, false, eye); return fog(lit(q.alb.mul(q.ao), raked(q.N, Ng), P, shadeOf(P).mul(shade.of(B))), P); })();
+    const from = new THREE.Vector3(...at), e = new THREE.Vector3(), geo = smallSheet({ land, mat: m, reach, space, geometry }), edge = smallEdge({ land, mat: m, reach }); geos.push(geo.geometry, edge.geometry);
+    return { sheet: geo, edge, tiles: () => smallTiles({ land, mat: m, reach, breathe: frame }), eyeOf: (camera) => e.setFromMatrixPosition(camera.matrixWorld).sub(from).divideScalar(k), eye, large: far, shadeOf: (P, B) => shadeOf(P).mul(shade.of(B)), roads: () => allRoads.map((R) => ({ rows: bedRows.get(R.name), half: R.w / 2, paved: R.kind === 'paved' })).filter((r) => r.rows), read: () => bedRows.clear() }; };
   const drawn = drawTiles({ land, mat: landMat, mouthMat, mouths }), geos = [], ground = drawn.group; group.add(ground);
   // past the tiles the desert runs on to the mountains (beyond.js); seen from the rim only, so its shader is built with the areas' (startAreas)
   const beyond = openBeyond({ land, basic, skin: landAlb, pics, clouds, ground: pastWall, light: { U, lit, haze, hor: horOf, shadeOf, raked, nK } });
 
   // ---- the roads: old tar and packed earth, in the surface every road here has (hub/roads_surface.js). See-through where sand lies on them, so the land shows ----
   const allRoads = [...ROADS, ...JOINS], beside = openRoadside({ land, roads: allRoads, basic, light: { U, lit, fog, haze, shadeOf, skyOf, skin: landAlb }, landMat, pics, skins: roadSkins });   // what stands beside them, and its lamps' light on them; made once the hub is drawn (startAreas)
+  const bedRows = new Map();   // the rows each road is drawn by, kept till the small desert has read them (small, above)
   const roadLook = openRoads(), roads = new THREE.Group(); roads.name = 'desert-roads'; group.add(roads); owned.push(roadLook);
   for (const paved of [false, true]) { const m = basic(); m.positionNode = roadLift(); m.transparent = true; m.depthWrite = false;
     m.colorNode = Fn(() => { const P = positionWorld, R = attribute('aRoad', 'vec4'), K = paved ? keptAt(P) : null, D = attribute('aDress', 'vec4'), rank = paved ? attribute('aRank', 'vec4') : null, k = roadLook.look({ P, N: normalize(normalWorld), v: R.x, s: R.y, half: R.z, paved, end: smoothstep(5, 0, R.w), ...(K ? { kept: max(K.kept, rank.x), sand: rank.y.mul(float(1).sub(K.kept)), gravel: attribute('aSide', 'vec2').y, paint: max(paintOn(K, hubEdge), linesOn(R, D.x, rank).mul(float(1).sub(K.kept))) } : {}) }); if (K) k.alpha = k.alpha.mul(gives(rank)).mul(step(startsAt(hubEdge), K.d).max(step(8, abs(K.v))).max(step(K.d, 0)));   // the drive's tar begins at a straight joint inside the hub's gate
       const lamps = beside.onRoad(R, D); return TSL.vec4(fog(lit(k.alb, k.N, P).add(k.alb.mul(K ? lamps.add(vec3(...GLOW).mul(lightOn(K)).mul(smoothstep(0.35, 0.8, U.night))) : lamps)), P), k.alpha); })();
-    const some = (paved ? (g) => rankRoads(g, allRoads.filter((r) => r.kind === 'paved')) : (g) => g)(markEnds(drawRoads({ land, roads: allRoads.filter((r) => (r.kind === 'paved') === paved), all: allRoads, mat: m, dress: bare }))); some.children.forEach((o) => { geos.push(o.geometry); o.renderOrder = 0.95 + 0.5 * (o.renderOrder - 0.05); }); roads.add(some); }   // over an area's scanned ground (0), under its shadows (1)
+    const some = (paved ? (g) => rankRoads(g, allRoads.filter((r) => r.kind === 'paved')) : (g) => g)(markEnds(drawRoads({ land, roads: allRoads.filter((r) => (r.kind === 'paved') === paved), all: allRoads, mat: m, dress: bare }))); some.children.forEach((o) => { if (o.userData.bed) bedRows.set(o.userData.road, o.userData.bed.rows); geos.push(o.geometry); o.renderOrder = 0.95 + 0.5 * (o.renderOrder - 0.05); }); roads.add(some); }   // over an area's scanned ground (0), under its shadows (1)
 
   // ---- water: this sky in it, broken by small ripples that flatten out far off, over its own colour. For the lake here and for the areas' pools and channels ----
   const wave = TSL.time.mul(0.35);
@@ -348,7 +357,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = 51, keep = 90, 
     const farther = farLand(); if (!rushing()) await farther;
     if (gone) { if (kit) kit.dispose(); return; }
     const ctx = { THREE, TSL, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },
-      light: { lit, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, together: rushing, ahead: () => rushing() || frame.spell() === Infinity || idling(), alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast, hubEdge };
+      light: { lit, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, together: rushing, ahead: () => rushing() || frame.spell() === Infinity || idling(), alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast, small, hubEdge };
     loader = loadAreas({ ctx, parent: group, compile, kit, onArea: (rec) => clearUnder(rec) }); await loader.done; if (gone) return;
     stops = loadAreas({ ctx, parent: group, compile, kit, plan: STOPS, order: STOP_ORDER, modules: STOP_MODULES, onArea: (rec) => clearUnder(rec) }); await stops.done; await along; await farther; };   // the filling stations and the motel along the rim road, after the areas
   // what an area built on is cleared of bushes and stones: CLEAR_MS of looking in a frame, and only at those within the area's own reach. A tile that lost any is

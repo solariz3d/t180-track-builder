@@ -40,6 +40,7 @@ import { roads as descentRoads } from './northfoot_line.js';
 import { roads as armRoads } from './higharm_line.js';
 import { roads as cornerRoads } from './corner_line.js';
 import { roads as edgeRoads } from './eastedge_line.js';
+import { roads as rimNorthRoads } from './rimnorth_line.js';
 import { roads as westRoads } from './westhigh_line.js';
 import { roads as faceRoads } from './down_line.js';
 import { roads as plantRoads } from './plantgap_line.js';
@@ -210,7 +211,7 @@ export const ROADS = [
   { name: 'the tower way', kind: 'paved', w: 11, crosses: true, ...((p) => ({ p, y: p.map((q) => { const e = p[p.length - 1]; return mix(0.6, A.solartower.y + 0.15, ss(5, 50, Math.hypot(q[0] - e[0], q[1] - e[1]))); }) }))(even([...own('solartower', [[0, 134]]), rimAt(-116)], 10)) },   // from the solar tower's yard out through its gate, level with the plain, then up to the ring's edge, 0.6 there
 ];
 // the canyons' floors behind the power plant and the solar farm and in the south gap, and the climb from one of them to the east rim: each file is handed the rows before its own (floor_line.js)
-for (const roads of [plantRoads, solarRoads, shelfRoads, southRoads]) ROADS.push(...roads({ curve, even, runs, highLine, uTurn, layRoad, MEETS, ROADS }));
+for (const roads of [plantRoads, solarRoads, shelfRoads, southRoads, rimNorthRoads]) ROADS.push(...roads({ curve, even, runs, highLine, uTurn, layRoad, MEETS, ROADS }));
 const road = (name) => ROADS.find((r) => r.name === name);
 
 // ---- the bridges, found where a road crosses the water, as long as the water and its banks are wide there, more where they meet at a slant ----

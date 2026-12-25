@@ -45,7 +45,7 @@ const HYST = 1.08, AHEAD = 1.35;
 // STILL THINGS (still.js). An area with no tick of its own moves nothing between two suns, so it is frozen whole once it stands, and worked out once
 // more after each setSun. An area that ticks may move anything in any frame: it is left to three's walk, all of it, unless MOVES names what its
 // tick moves (found in flight, with the clock run through a day); then the rest of it is frozen. MOVES: { <area>: (object) => true for a mover }
-export const MOVES = { drift_hall: () => false };   // its tick only puts it away far off
+export const MOVES = { drift_hall: () => false, pendulum: (o) => !!o.userData.swings };   // its tick only puts it away far off
 
 // the areas' modules, named so a missing one fails alone
 const MODULES = {
@@ -73,9 +73,11 @@ const MODULES = {
   mine: () => import('./mine/index.js'),   // nor is this: a stretch of the desert between the places
   breakers: () => import('./breakers/index.js'),   // nor is this: the breaker's yard by the drift track
   first_line: () => import('./first_line/index.js'),   // nor is this: the stakes that go straight at the tower of rock
+  pendulum: () => import('./pendulum/index.js'),   // nor is this: the great tripod and what swings in it
+  well: () => import('./well/index.js'),   // nor is this: the whole desert once more, small, in a pit
 };
 // the order they come in: what the hub's own cameras see first
-export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'solarfarm', 'lines', 'nuclear', 'cave', 'base', 'hidden', 'town_streets', 'lookout', 'goose_gate', 'goose_boat', 'goose_plane', 'loop_bridge', 'circuit_pits', 'circuit', 'circuit_bridge', 'circuit_needle', 'circuit_view', 'drift', 'drift_hall', 'drift_paddock', 'garden', 'old_race', 'cinema', 'sand_sofa', 'sand_letterbox', 'sand_tree', 'sand_fence', 'sand_phone', 'ears', 'listening', 'dishes', 'old_planes', 'cable_ferry', 'north_arch', 'north_pool', 'mine', 'breakers', 'first_line'];   // the circuit after its pits: it asks each frame whether they lay the tar along them
+export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'solarfarm', 'lines', 'nuclear', 'cave', 'base', 'hidden', 'town_streets', 'lookout', 'goose_gate', 'goose_boat', 'goose_plane', 'loop_bridge', 'circuit_pits', 'circuit', 'circuit_bridge', 'circuit_needle', 'circuit_view', 'drift', 'drift_hall', 'drift_paddock', 'garden', 'old_race', 'cinema', 'sand_sofa', 'sand_letterbox', 'sand_tree', 'sand_fence', 'sand_phone', 'ears', 'listening', 'dishes', 'old_planes', 'cable_ferry', 'north_arch', 'north_pool', 'mine', 'breakers', 'first_line', 'pendulum', 'well'];   // the circuit after its pits: it asks each frame whether they lay the tar along them
 
 // near, far or neither, for a distance: `was` is what is shown now ('near' or 'far')
 export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap * HYST : swap) ? 'near' : 'far'; }
