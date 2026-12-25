@@ -111,7 +111,7 @@ test('the hand turns the chosen car alone', () => {
   const slots = cars(3), turner = createTurn(), t = createTables({ slots, chosen: () => 1, turner }); turner.down(1, 0); turner.move(500, 0); play(t, 2);
   assert.ok(Math.abs(slots[1].angle - (1 + 500 * TURN.RAD_PER_PX)) < 1e-3); for (const i of [0, 2]) assert.ok(Math.abs(slots[i].angle - i - 2 * TURN.BASE) < 1e-6);
 });
-test('they all stand while he walks, and under reduced motion', () => {
+test('they all stand while he walks, and under reduced motion, from the first frame', () => {
   for (const [o, stop] of [[{}, true], [{ reduced: () => true }, false]]) { const slots = cars(3); play(createTables({ slots, chosen: () => 1, turner: createTurn({ reduced: o.reduced }), ...o }), 2, stop); assert.deepEqual(slots.map((s) => s.angle), [0, 1, 2]); }
 });
 test('another car chosen: neither the old one nor the new one jumps', () => {
