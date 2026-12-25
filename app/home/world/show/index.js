@@ -18,7 +18,7 @@ import { IDLE, JET_COUNT, readCoords, jetsOf, outletsOf, lookOf, vivid, jetUnifo
 import { MIRROR } from '../themes/og.js';
 
 const BIG = 1.3;           // the turbine against the size it has in the Reflection Point: here it is looked at across a hall
-const JET = { gain: 0.35, cells: 1 };   // under a roof by day a full plume burns out to plain white: less light, and its cells to be seen
+const JET = { gain: 0.2, cells: 1 };   // under a roof by day a full plume burns out to plain white: less light, and its cells to be seen
 const LIFT = 0.45;         // s: the tail lamps stay brighter this long after the foot comes up
 const PIPE = 0.045;        // m: a pipe's half-width where only its place is known
 const THROW = { fire: [9, 3.4, 0.9], tail: [0.3, 0.008, 0.003], head: [2.6, 2.1, 1.4], jet: 2.4 };   // the light each throws on the disc
