@@ -210,16 +210,15 @@ class T180World extends HTMLElement {
       const off = home.subscribe((st) => { const r = judge(st); if (r !== false) off(); });
       this._cleanup.push(off);
     }));
-    const mod = this._world, loading = mod.load({ timed: (name, f) => this._step(name, f) }); loading.catch(() => {});   // the world's looks (og: looks.json)
-    const canvas = document.createElement('canvas'); canvas.style.cssText = 'display:block;width:100%;height:100%';
-    const renderer = this._renderer = new THREE.WebGPURenderer({ ...DEPTH, canvas, antialias: false, powerPreference: 'high-performance', trackTimestamp: !!window.__T180_WORLD_TIMING__ });
-    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
-    const starting = this._step('renderer.init', () => renderer.init()); starting.catch(() => {});   // told of below, where it is waited for
-    this._cleanup.push(() => renderer.dispose());
     try { await scanned; } catch (e) { if (begun) begun(); throw e; }
     if (this._disposed) throw new Error('the world was disposed while the hub scanned');
     this.reduce = matchMedia('(prefers-reduced-motion: reduce)');
-    const looks = await loading; this.append(canvas); await starting; offsetsFor(renderer); renderer.compileYieldInterval = COMPILE_OPENING_MS;
+    const mod = this._world, looks = await mod.load({ timed: (name, f) => this._step(name, f) });   // the world's looks (og: looks.json), before the renderer
+
+    const canvas = document.createElement('canvas'); canvas.style.cssText = 'display:block;width:100%;height:100%'; this.append(canvas);
+    const renderer = this._renderer = new THREE.WebGPURenderer({ ...DEPTH, canvas, antialias: false, powerPreference: 'high-performance', trackTimestamp: !!window.__T180_WORLD_TIMING__ });
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+    await this._step('renderer.init', () => renderer.init()); offsetsFor(renderer); renderer.compileYieldInterval = COMPILE_OPENING_MS;
     const pool = renderer.backend && renderer.backend.isWebGPUBackend ? poolSmall(renderer.backend.device) : null;   // before the first buffer is made (cardpool.js)
     const bc = (() => { try { return renderer.hasFeature('texture-compression-bc'); } catch (e) { return false; } })();
     W.bc = bc; W.backend = renderer.backend && renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2';
@@ -234,6 +233,7 @@ class T180World extends HTMLElement {
     const variantIn = (i, id) => { const c = cars[i]; return !c ? null : c.active && c.active.id === id ? c.active : c; };
     W.cars = cars.length; carsAre(N);   // the builder's hub is built for as many (hub/stand.js)
     const scene = new THREE.Scene();
+    this._cleanup.push(() => renderer.dispose());
 
     // the cars' light (L338): the world's light set reaches a car only through slotReach; every other car material is its unlit copy (the
     // reasons are og.js's, at its light set). The fallback for a car mesh with no material is the core's own (it was the ring's fixture material)
@@ -785,10 +785,8 @@ class T180World extends HTMLElement {
     // 54-304 ms in a first pass round the ring), and the first one away from the lit car its unlit ones. The slot's reach with it (og's deck, lit with the car). They
     // stand in the scene for this compile alone: in one compile with the rest the driver has them all to work on at once. A world that dresses the cars its own way
     // (theme.wear: the Reflection Point) never draws these, and compiles its own copies in its warm
-    // (one of each kind: what makes a car's shader another one is which numbers and pictures its material has, not what they are)
-    const kinds = new Set(), kindOf = (geo, m) => [m.type, m.side, m.transparent, m.depthWrite, !m.alphaTest, !m.metalness, !m.roughness, !m.clearcoat, ...[m.map, m.normalMap].map((t) => (t ? [t.colorSpace, t.format, t.minFilter, t.wrapS, t.wrapT].join() : '')), Object.keys(geo.attributes)].join('|');
     const other = new THREE.Group(); if (!theme.wear) for (const sl of slots) { const lit = sl.i === theme.lit();
-      for (const mesh of [...(sl.reach || []), ...(sl.placed ? sl.placed.children : [])]) { const b = baseOf(mesh); if (b === carDark) continue; if (sl.placed && mesh.parent === sl.placed) { const kind = (lit ? 'unlit|' : 'lit|') + kindOf(mesh.geometry, b); if (kinds.has(kind)) continue; kinds.add(kind); } other.add(new THREE.Mesh(mesh.geometry, lit ? unlit(b) : b)); } }
+      for (const mesh of [...(sl.reach || []), ...(sl.placed ? sl.placed.children : [])]) { const b = baseOf(mesh); if (b !== carDark) other.add(new THREE.Mesh(mesh.geometry, lit ? unlit(b) : b)); } }
     scene.add(other); const unculled = []; scene.traverse((o) => { if (o.frustumCulled) unculled.push(o); });
     unculled.forEach((o) => { o.frustumCulled = false; });
     try { await this._step('compile', () => scenePass.compileAsync(renderer)); } finally { other.removeFromParent(); unculled.forEach((o) => { o.frustumCulled = true; }); }
