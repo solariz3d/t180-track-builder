@@ -506,6 +506,7 @@ class T180World extends HTMLElement {
     const clock = holdClock(renderer._nodes && renderer._nodes.nodeFrame);   // water, steam and leaves move by the world's own time (loop.js)
     W.dt = 0;       // the time this frame moved by, in seconds
     W.frames = 0;   // frames ticked: what runs once a frame (the places' clock, outside/desert.js) goes by this, not by time
+    let show = null;   // what a running car shows (below)
     let shot = false;   // an idle shot had the camera this frame (the frame record)
     const tick = (dt) => {
       W.frames++; W.dt = dt; clock.tick(dt);
@@ -529,10 +530,9 @@ class T180World extends HTMLElement {
       if (flying) { const fp = pilot.frame(dt); camera.position.set(...fp.eye); camera.lookAt(...fp.target); if (fp.fov && camera.fov !== fp.fov) { camera.fov = fp.fov; camera.updateProjectionMatrix(); } if (pilot === walk) walkCars(fp.eye); guest.step(now / 1000, fp.eye[0], fp.eye[2]); }   // F7 or on foot: the free pose over the hub's (the next frame after it ends is the hub's again: the world places the camera each frame)
       if (hand && (walk.on() || hand.sounding())) { camera.getWorldDirection(fwd); hand.frame(camera.position.toArray(), fwd.toArray(), walk.sees()); }
       if (farCars) farCars.frame(eyeFor(camera));   // the camera is where this frame has it: which cars are far enough off for their copies
-      if (show) show.tick(dt);   // after whatever moves the car's body this frame
       if (music && (walk.on() || music.sounding())) { camera.getWorldDirection(fwd); music.frame(camera.position.toArray(), fwd.toArray(), !!hand && hand.revving()); }
+      if (show) show.tick(dt);   // after whatever moves the car's body this frame
     };
-    let show = null;   // what a running car shows (below)
     let flying = false, nc = null, pilot = null, hand = null, music = null, panel = null;   // F7, the free camera, or the walk (below): pilot is the one that has the camera and the keys
     const walk = createWalk();
     // whoever walks or flies leaves the way they went (areas/well/came.js), when they stop and when the window closes on them
