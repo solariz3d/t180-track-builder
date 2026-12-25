@@ -7,7 +7,7 @@ import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeomet
 import { buildSlot, R as TT_R, H as TT_H } from '../ringlayout.js';
 import { fallTo, RING } from './sun.js';
 import { strip } from './materials.js';
-const { Fn, float, vec2, vec3, vec4, cameraPosition, positionWorld, normalize, normalWorld, abs, fract, length, smoothstep, mix, atan, max, min, step, positionLocal, dot, pow, normalView, positionViewDirection, lights: lightsOf } = TSL;
+const { Fn, float, vec2, vec3, vec4, cameraPosition, positionWorld, normalize, normalWorld, abs, fract, length, smoothstep, mix, atan, max, min, step, positionLocal, dot, pow, normalView, positionViewDirection, lights: lightsOf, mrt } = TSL;
 
 const BAY_BAR = 0xe6fff2, BAY_ACC = 0x48d6a0;          // the bay's own light, a cool tube white over the car, a leaf green on its blades and rings
 // the turntable's steel in og's mirror (og.js MIRROR): the cars mirrored by the steel's own Fresnel (its F0 the albedo at its metalness) times K,
@@ -69,6 +69,8 @@ export function dressBays(ctx, S, mats, room, w) {
     if (w.mirror) {   // the cars in the top, as the steel reflects (og.js MIRROR; og's clearcoat weight replaced)
       // (the blades are not in the mirror, so out to the edge none of their dark comes with it; the seam in the steel stays, a fine line)
       const f0 = mix(float(0.04), dot(alb, vec3(0.2126, 0.7152, 0.0722)).mul(uGain), m.metalness).min(0.9), nv = abs(dot(normalView, positionViewDirection));
+      // the screen's own reflection is weighed by the look's coat (og.js weighs it by the material's fixed 0.25, so without this a look with none still had the blades' dark feet lying on it)
+      m.mrtNode = mrt({ refl: vec2(uCoat.mul(float(0.04).add(float(0.96).mul(pow(float(1).sub(nv), 5)))), float(1)) });
       m.outputNode = w.mirror.out(f0.add(float(1).sub(f0).mul(pow(float(1).sub(nv), 5))).mul(float(1).sub(rim)).mul(up).mul(DECK_MIRROR.K), mirrored(half));
     }
     m.needsUpdate = true; };
