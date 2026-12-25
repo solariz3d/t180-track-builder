@@ -503,6 +503,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The back of the town's bank no longer flickers from afar.** In the far version its brick and its stone ended on one plane. `app/home/world/areas/town_streets/afar.js`.
 - **The works stand clean.** On the pendulum pipes broke out through the sides of their clamps and lamps hung in the air; at the nuclear plant a ladder stood ten metres from its wall; the farms' shade roofs flickered,
   their cells 1.5 mm over the panel. The clamps lie square to the leg and hold every pipe, each lamp stands on something, the ladder is on its wall, the cells are 6 mm up. `app/home/world/areas/pendulum/`,
   `tools/blender/nuclear/unit.py`, `tools/blender/farms/works.py`.
