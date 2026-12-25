@@ -511,7 +511,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
-- **No weave on the hall's concrete where the sun's beams fall.** Each pixel walked through the lit air from another start, in a pattern fixed to the screen, and it showed as a fine cloth over the ramp and
+- **Far less of a weave on the hall's concrete where the sun's beams fall.** Each pixel walked through the lit air from another start, in a pattern fixed to the screen, and it showed as a fine cloth over the ramp and
   the pillars. Four pixels now share what they find, so the beams are smoother for the same time. `hub/sun.js`.
 - **Shadows by the river.** The shadows of lamps, rails and signs beside the river lay on its bed and were seen through the water, bent at the bank. They lie on the water now, and a bridge's shadow runs on from the bank into the water without a saw edge. A lamp's stay no longer breaks into dots from afar.
 - **The back of the town's bank no longer flickers from afar.** In the far version its brick and its stone ended on one plane. `app/home/world/areas/town_streets/afar.js`.
