@@ -2,8 +2,9 @@
 // THE START THAT BELONGS TO IT. No car's bank holds a start of its own, so it is told from what the bank does hold. For bank-worker.js (the hub) and
 // tools/hub-sound-page.cjs. No DOM and no dependency: node --test app/test/hub-sound-cars.test.js.
 //
-//   readVoice(read) -> Promise<{ layers, spool, range, plan, pops, ticks, pcm: [{ index, freq, data }], told }>      throws an Error that says why a bank gives no voice
-//     read(from, len) -> Promise<{ total, bytes }>   a piece of the file and the file's whole length. A bank is 60 to 80 MB and a voice needs some 15 of them
+//   readVoice(read [, unpack]) -> Promise<{ layers, spool, range, plan, pops, ticks, pcm: [{ index, freq, data }], told }>      throws an Error that says why a bank gives no voice
+//     read(from, len) -> Promise<{ total, bytes }>   a piece of the file and the file's whole length. A bank is 60 to 80 MB, or 7 packed as Vorbis, and a voice needs a fifth of it
+//     unpack   what makes sound of a packed sample: vorbis.js, but for one who only wants to know what is read
 //     layers   the engine's (recipe.js Layer); spool: the turbine's and the pump's, over the turbine's own revs, empty where the car has none
 //     range    { idle, top }; pops: samples of its gear knocking home, for the catch; ticks: metal cooling
 //     pcm      one channel each: the hub hears a thing from one place, so its two sides are mixed here
@@ -13,6 +14,7 @@
 // the very same engine under two banks; what is left to tell them apart is the bank itself, so the rest is drawn from its own bytes: always the same for one car.
 import { readBank, findSamples } from './bank.js';
 import { recipeOf, partsOf } from './recipe.js';
+import { unpack as decoded } from './vorbis.js';
 
 const HEAD = 512 * 1024, PIECE = 2 * 1024 * 1024, FAR = 16 * 1024 * 1024, MOST = 512 * 1024 * 1024;   // bytes: the first piece, the next ones, how far in the samples' list may stand, the biggest bank
 const SALT = 0xcb65472c;   // where the draw begins: the one of sixty thousand that sets the eight banks known on 2026-12-24 furthest apart
@@ -65,7 +67,7 @@ function ticksOf(knock, freq, u) {
     for (const v of out) most = Math.max(most, Math.abs(v)); for (let i = 0; i < n; i++) out[i] *= 0.5 / (most || 1) * Math.min(1, (n - i) / (0.2 * n)); return out; });
 }
 
-export async function readVoice(read) {
+export async function readVoice(read, unpack = decoded) {
   // ---- the bank's head: the recipe and the list of its samples ----
   const first = await read(0, HEAD), total = first.total; if (!(total >= 12)) throw new Error(`cut off: only ${total} bytes`); if (total > MOST) throw new Error(`a bank of ${total} bytes is too big`);
   const whole = new Uint8Array(total), dv = new DataView(whole.buffer); let have = 0;
@@ -76,7 +78,7 @@ export async function readVoice(read) {
   await upTo(at + 0x40); await upTo(at + 0x40 + dv.getUint32(at + 12, true) + dv.getUint32(at + 16, true));
   const headEnd = Math.min(total, at + 0x40 + dv.getUint32(at + 12, true) + dv.getUint32(at + 16, true)), bank = readBank(whole.buffer), recipe = recipeOf(whole.buffer), parts = partsOf(bank, recipe);
   if (!parts.engine) throw new Error('no engine in the bank: no event has three loops pitched by the revs');
-  if (bank.codec !== 'PCM16') throw new Error(`the bank is ${bank.codec}, and only PCM16 can be decoded`);
+  if (bank.codec !== 'PCM16' && bank.codec !== 'VORBIS') throw new Error(`the bank is ${bank.codec}, and only PCM16 and VORBIS can be decoded`);
 
   // ---- which of it is wanted. The turbine turns by a clock of its own, `rpm` where the engine's is `rpms`: the event with the most loops over it is the turbine ----
   const events = Object.values(recipe.events).map((e) => e.layers), spinning = events.map((e) => e.filter((l) => l.over === 'rpm' && l.loop && l.sample !== null)).filter((e) => e.length).sort((a, b) => b.length - a.length);
@@ -84,10 +86,11 @@ export async function readVoice(read) {
   const knocks = events.flatMap((e) => e.filter((l) => l.over === 'state' && l.pick && l.pick.length)).flatMap((l) => l.pick.map((p) => p.sample)), short = (i) => bank.samples[i].count / bank.samples[i].freq;
   const pops = [...new Set(knocks)].filter((i) => short(i) < 1.5).slice(0, 4), loops = [...new Set([...layers, ...spool].map((l) => l.sample))];
   const framesOf = (i) => { const s = bank.samples[i]; return Math.min(s.count, Math.round((LONG + OVER) * s.freq)); };
-  for (const i of [...loops, ...pops]) { const { from, bytes } = bank.where(i), end = Math.min(from + bytes, from + framesOf(i) * bank.samples[i].chans * 2); for (let o = Math.max(from, have); o < end;) o = put(o, await read(o, Math.min(PIECE, end - o))); }
+  for (const i of [...loops, ...pops]) { const { from, bytes } = bank.where(i, framesOf(i)), end = from + bytes; for (let o = Math.max(from, have); o < end;) o = put(o, await read(o, Math.min(PIECE, end - o))); }
 
-  const pcm = loops.map((i) => { const s = bank.samples[i], x = mono(bank.pcm(i, framesOf(i))); return { index: i, freq: s.freq, data: joined(x, Math.round(LONG * s.freq), Math.round(OVER * s.freq)) }; });
-  for (const i of pops) pcm.push({ index: i, freq: bank.samples[i].freq, data: mono(bank.pcm(i)) });
+  const sound = async (i, most) => mono(bank.codec === 'VORBIS' ? await unpack(bank.packed(i, most)) : bank.pcm(i, most)), pcm = [];
+  for (const i of loops) { const { freq } = bank.samples[i]; pcm.push({ index: i, freq, data: joined(await sound(i, framesOf(i)), Math.round(LONG * freq), Math.round(OVER * freq)) }); }
+  for (const i of pops) pcm.push({ index: i, freq: bank.samples[i].freq, data: await sound(i) });
   const range = rangeOf(parts), slow = parts.idle.filter((l) => l.root).sort((a, b) => a.root - b.root)[0], own = slow && pcm.find((p) => p.index === slow.sample), beats = own ? beatsOf(own.data, own.freq, slow.root) : 4;
   const seed = printOf(whole.subarray(0, headEnd)), u = drawn(seed ^ 0x5bd1e995), ticks = [], knock = pops.length ? pcm.find((p) => p.index === pops[0]) : own;
   if (knock) ticksOf(knock.data, knock.freq, u).forEach((data, k) => { ticks.push(-1 - k); pcm.push({ index: -1 - k, freq: knock.freq, data }); });
