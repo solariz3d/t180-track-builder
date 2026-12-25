@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The bridge over the gap, as a model.** A steel arch from wall to wall under the south rim, two trusses braced to each other everywhere. Parts that ran through each other gave the earlier bridges away, so
+  its joints were listed first, from photographs, and its maker writes no file if two parts clip or one hangs. It does not stand in the world yet: the rock has no seats for it. The world's files may weigh 104 MB
+  in all now, from 90. `tools/blender/rim_bridges/gap.py`, `joints.md`.
 - **A running car rocks on its springs.** The body leans as the engine is revved, a little on the way up and further as the foot lifts, and trembles at idle; a jet's nose goes down as it builds. The wheels stay planted, the reflection moves with it, and the body rises a little as it leans, so it clears its wheels and the deck. `app/home/world/rock.js`.
 - **Engines bang** as the foot lifts from high revs, and the turbine beside an engine lights when it is held at its limit. `app/home/world/sound/show.js`.
 - **The hub finds the protos.** The cars from before the T-180s are read by the same scan and marked as protos, kept apart from the T-180s until they have a place of their own. Nothing shows them yet. `src-tauri/src/home.rs`, `app/home/controller.js`.

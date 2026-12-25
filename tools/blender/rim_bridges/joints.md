@@ -9,6 +9,7 @@ What the photographs show, and what is followed:
 - Two long struts run from the end post to the arch, at a third and two thirds of its height. The posts go through whole; the strut stops at each bar it meets, and a small plate on either side carries it past.
 - Between the trusses, at each post: a tie at each strut and at the arch, and a cross in each storey whose four halves end on a plate in the middle.
 - Between the two arches: a cross in each panel, made the same way.
+- Where a strut ends at the arch it is cut along the slanting bar beside it, and the plate holds it; the deck's end stands 5 cm clear of the wall behind it.
 - The deck lies in layers: slab, long beams, cross beams with narrow ends reaching out, upper chord.
 - The arch ends in a hinge: a shoe on the steel, a pin, a shoe on a plate, and a block of concrete whose face is square to the push. (The photographs show the block and the shoe on it from afar; the pin itself is not seen in them.)
 
@@ -20,7 +21,6 @@ What the photographs show, and what is followed:
 | chord pad | upper chord | a plate on the chord's top |
 | stringer | bearing | at the deck's two ends |
 | bearing | abutment | a pot on the shelf |
-| slab | abutment | the wall behind the deck's end |
 | gusset | upper chord | the knot's two plates, one on either side |
 | gusset | arch | the same |
 | gusset | post | the post ends between the plates |
@@ -36,7 +36,6 @@ What the photographs show, and what is followed:
 | diagonal | post | its end cut along the post's side |
 | strut | post | stops at its side |
 | strut | diagonal | stops at its side |
-| strut | arch | cut to its top |
 | sway pad | gusset | a plate on the inner side, for what goes across |
 | sway pad | splice | the same |
 | sway pad | tie | the tie ends on it |
@@ -44,6 +43,8 @@ What the photographs show, and what is followed:
 | cross | middle plate | four halves end on it |
 | lateral | gusset | the cross between the arches ends on the inner plate |
 | lateral | middle plate | four halves end on it |
+| rivets | gusset | in rows on its outer face |
+| rivets | splice | the same |
 | crown cap | gusset | round, on the outer plate at the crown |
 | arch | upper shoe | the arch's square end |
 | gusset | upper shoe | between the foot's two plates |

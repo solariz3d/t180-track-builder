@@ -81,6 +81,11 @@ def main():
     surface('tar', (.055, .053, .052), .9, streak=0)
     surface('line', (.6, .58, .5), .8, streak=0)
     surface('rest', (.27, .115, .06), 1, streak=.3, scale=.6)
+    light(sc)
+    shoot(sc, VIEWS, views, out, samples, width)
+
+
+def light(sc):
     w = bpy.data.worlds.new('sky'); sc.world = w; w.use_nodes = True
     sky = w.node_tree.nodes.new('ShaderNodeTexSky'); sky.sky_type, sky.sun_disc, sky.altitude, sky.aerosol_density = 'MULTIPLE_SCATTERING', True, 400, 1.3
     sky.sun_elevation, sky.sun_rotation = math.asin(SUN.z), math.atan2(SUN.x, SUN.y)
@@ -91,12 +96,15 @@ def main():
     t = w.node_tree; seen, mixed, path = t.nodes.new('ShaderNodeBackground'), t.nodes.new('ShaderNodeMixShader'), t.nodes.new('ShaderNodeLightPath')
     seen.inputs[0].default_value, seen.inputs[1].default_value = (.38, .56, .78, 1), 15
     t.links.new(path.outputs['Is Camera Ray'], mixed.inputs[0]); t.links.new(t.nodes['Background'].outputs[0], mixed.inputs[1]); t.links.new(seen.outputs[0], mixed.inputs[2]); t.links.new(mixed.outputs[0], t.nodes['World Output'].inputs[0])
+
+
+def shoot(sc, all_, views, out, samples, width, threads=7):
     sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = samples; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 5
-    sc.render.threads_mode = 'FIXED'; sc.render.threads = 7
+    sc.render.threads_mode = 'FIXED'; sc.render.threads = threads
     sc.view_settings.view_transform = 'AgX'; sc.view_settings.exposure = -4.1
     cam = bpy.data.objects.new('eye', bpy.data.cameras.new('eye')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.clip_end = 6000
     for v in views:
-        at, to, lens, tall = VIEWS[v]
+        at, to, lens, tall = all_[v]
         cam.location = at; cam.rotation_euler = (Vector(to) - Vector(at)).to_track_quat('-Z', 'Y').to_euler(); cam.data.lens = lens
         sc.render.resolution_x, sc.render.resolution_y = width, round(width * tall)
         sc.render.image_settings.file_format = 'JPEG'; sc.render.image_settings.quality = 93
