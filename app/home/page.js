@@ -286,7 +286,8 @@ try {
   $$('.tab').forEach((t) => t.addEventListener('click', () => loading.ctl.leave()));   // a tab leaves the loading screen
 } catch (e) { console.error(`the loading screen could not start: ${e && e.message}`); loading = null; race = null; }
 // the Settings tab (L318, E): AC's own settings and the hub's Racing FX switch, drawn by settings/page.js; mounted after the Drive mode, whose session it is handed (L321 C: an assists profile's Use in Drive)
-T180HubSettings.mount(document.getElementById('hub-settings'), { invoke, home, drive: driveMode.session });
+T180HubSettings.mount(document.getElementById('hub-settings'), { invoke, home, drive: driveMode.session,
+  shots: () => { const w = $('t180-world', worldSlot); if (!w || typeof w.viewShots !== 'function') return false; go('drive'); if (w.viewShots()) return true; go('settings'); return false; } });
 // A CAR OR TRACK SELECTED: a light sweep across its card (L320). Each card (the mode's car and track blocks) gets one clip with the .sweep in it, first in the
 // card so its menus draw over it; a change of the choice already made sweeps the card it changed (fx/fx.js swept), however it was made (the menus, the
 // skin and layout fields, the world's arrows). A scan's own pick is not one: armed once the first scan has settled, and never across a scan

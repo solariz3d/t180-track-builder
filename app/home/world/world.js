@@ -49,6 +49,7 @@ import './pixels.js';
 import './idleshots.js';   // L365 B: the Showroom's idle cameras, the one file to edit (the idle time and the shot table)
 import './idleplace.js';   // where a shot's camera stands: the room's measures, the points, a shot's pose
 import './idlecam.js';     // L365 B: their director
+import { createIdleView } from './idleview.js';   // the same shots one by one, from a button in Settings
 import './orbit.js';       // the left-drag orbit's state: it rests where left, and goes home before a car change
 import { createWalk } from './walk/walk.js';   // on foot round the hub, from a button on Drive
 import { createRecord } from './walk/record.js';   // how long the hub's frames were, and what the long ones were doing, written to a file
@@ -154,6 +155,7 @@ class T180World extends HTMLElement {
   // no frame, three's own frame loop is stopped too (the next render() starts it again: Renderer.render), and the arrows glide nothing behind the mode
   show(on) {
     this._shown = !!on;
+    if (!this._shown && this._viewOff) this._viewOff();   // and so does the look through the idle cameras
     if (!this._shown && this._flyOff) this._flyOff();   // a mode covers the world: the free camera (F7) or the walk ends
     if (!this._shown && this._hand) this._hand.hush();   // and no car runs behind it
     if (this._music) this._music.here(this._shown && !document.hidden);
@@ -456,11 +458,14 @@ class T180World extends HTMLElement {
       at: (i, ahead = 0) => { const sl = slots[i], p = sl.sg.position, z = sl.size || { len: 4.6, wid: 1.9, hgt: 1.3, fwd: 1 };
         return { bay: Math.atan2(p.z, p.x), nose: z.fwd * Math.PI / 2 - (sl.sg.rotation.y + sl.angle + turnOf(i) * ahead), len: z.len, wid: z.wid, hgt: z.hgt }; } };
     let sunLight;
-    const idle = createIdle({ room: () => (W.solar ? W.solar.info() : null), reduced: () => this.reduce.matches, cars: idleCars, stage: idleStage,
-      sun: () => { if (sunLight === undefined) { sunLight = null; scene.traverse((o) => { if (!sunLight && o.isDirectionalLight) sunLight = o; }); }
-        return sunLight ? Math.atan2(sunLight.position.z, sunLight.position.x) : null; },
+    const roomNow = () => (W.solar ? W.solar.info() : null), sunNow = () => { if (sunLight === undefined) { sunLight = null; scene.traverse((o) => { if (!sunLight && o.isDirectionalLight) sunLight = o; }); }
+        return sunLight ? Math.atan2(sunLight.position.z, sunLight.position.x) : null; };
       // night: O's L365 sky (W.solar.sky(): { day, ev }), the contract in its hand-back §3; a world without it is day
-      night: () => !!(W.solar && (W.solar.sky ? W.solar.sky().day < 0.5 : W.solar.night && W.solar.night())) });
+    const nightNow = () => !!(W.solar && (W.solar.sky ? W.solar.sky().day < 0.5 : W.solar.night && W.solar.night()));
+    const idle = createIdle({ room: roomNow, reduced: () => this.reduce.matches, cars: idleCars, stage: idleStage, sun: sunNow, night: nightNow });
+    // the idle cameras one by one (idleview.js), for whoever looks for what is wrong in them: the mouse is left alone, and the shot's name stands in the picture
+    const view = createIdleView({ shots: window.T180IdleShots.SHOTS, place: window.T180IdlePlace, room: roomNow, cars: idleCars, stage: idleStage, sun: sunNow, night: nightNow });
+    let viewDue = false, viewLine = null;
     const fwd = new THREE.Vector3();
     const hubPose = () => { camera.getWorldDirection(fwd); return { pos: camera.position.toArray(), dir: fwd.toArray(), fov: camera.fov }; };
     const padMoved = () => { const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -516,9 +521,11 @@ class T180World extends HTMLElement {
         orbitV.copy(camera.position).sub(c).applyQuaternion(orbitQ); camera.position.copy(c).add(orbitV); camera.quaternion.premultiply(orbitQ);
       }
       if (flying || padMoved()) idle.input();   // flying is input: no idle shot starts under the free camera
-      const ip = idle.frame(dt, hubPose(), renderer.toneMappingExposure);   // the idle cameras, over the place the world just gave the camera
+      if (viewDue && idle.state().state === 'wait') { viewDue = false; view.open(renderer.toneMappingExposure); }   // (a run that is on its way back gets there first)
+      const ip = view.on() ? view.frame(dt) : idle.frame(dt, hubPose(), renderer.toneMappingExposure);   // the idle cameras, over the place the world just gave the camera
       shot = !!ip; if (ip) { camera.position.set(...ip.pos); camera.lookAt(ip.pos[0] + ip.dir[0], ip.pos[1] + ip.dir[1], ip.pos[2] + ip.dir[2]);
         if (camera.fov !== ip.fov) { camera.fov = ip.fov; camera.updateProjectionMatrix(); } renderer.toneMappingExposure = ip.exposure; }
+      if (viewLine) { const say = view.line(); if (viewLine.textContent !== say) viewLine.textContent = say; }
       if (flying) { const fp = pilot.frame(dt); camera.position.set(...fp.eye); camera.lookAt(...fp.target); if (fp.fov && camera.fov !== fp.fov) { camera.fov = fp.fov; camera.updateProjectionMatrix(); } if (pilot === walk) walkCars(fp.eye); guest.step(now / 1000, fp.eye[0], fp.eye[2]); }   // F7 or on foot: the free pose over the hub's (the next frame after it ends is the hub's again: the world places the camera each frame)
       if (hand && (walk.on() || hand.sounding())) { camera.getWorldDirection(fwd); hand.frame(camera.position.toArray(), fwd.toArray(), walk.sees()); }
       if (farCars) farCars.frame();   // the camera is where this frame has it: which cars are far enough off for their copies
@@ -654,7 +661,17 @@ class T180World extends HTMLElement {
         Promise.resolve(mine.worn).finally(() => { const left = handed.get(key); if (left) { handed.delete(key); left.then((set) => { if (!sl.placed.children.some((m) => set.materials.includes(baseOf(m)))) carReads.onDrop(set); }, () => {}); } });   // the cache had one of its own
       }
       flyOff(); };
+    const viewOff = this._viewOff = () => { if (!viewLine) return; viewDue = false; if (view.on()) renderer.toneMappingExposure = view.close(); viewLine.parentNode.remove(); viewLine = null; idle.input(); sayWalk(); };
+    this.viewShots = () => {   // from Settings; true where this world has the shots
+      if (!roomNow()) return false; if (viewLine) return true; if (flying) flyOff();
+      const ae = document.activeElement; if (ae && ae !== document.body && typeof ae.blur === 'function') ae.blur();
+      const over = document.createElement('div'), help = document.createElement('span'); viewLine = document.createElement('span'); over.className = 'iv'; help.textContent = '← → next shot · ↑ ↓ next group · Space hold · Esc back'; over.append(viewLine, help); this.append(over);   // over the canvas, so a press turns nothing
+      viewDue = true; idle.input(); sayWalk(); return true; };
     const flyKey = (e) => {
+      if (viewLine && !flying && this._shown && this.isActive() && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        const r = e.code === 'F7' ? 'close' : view.on() ? view.key(e.code) : e.code === 'Escape' ? 'close' : false;
+        if (r === 'close') viewOff(); if (r && e.code !== 'F7') { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      }
       if (flying) {
         if (!this._shown || !this.isActive()) { flyOff(); return; }
         if (hand && pilot === walk && !e.altKey && !e.metaKey && (hand.key(e.code, walk.sees(), e.repeat) || (music && music.key(e.code, e.repeat)))) { e.preventDefault(); e.stopImmediatePropagation(); return; }
@@ -683,7 +700,7 @@ class T180World extends HTMLElement {
     const flyWheel = (e) => { if (!flying) return; const s = -Math.sign(e.deltaY || 0); if (s) pilot.wheel(s); e.preventDefault(); };
     // ---- ON FOOT (walk/): the same keys' way in and out. A world without feet has none, and says nothing ----
     // world-walk says it to Drive: { can: this world can be walked, on: he walks, car: the one E would take: 'other', 'chosen' or null, engine: what his hand can do to it, in words, music: the same of the speaker he stands at }
-    const sayWalk = () => this.dispatchEvent(new CustomEvent('world-walk', { bubbles: true, detail: { can: !!theme.feet && !this._disposed, on: flying && pilot === walk, car: !flying || pilot !== walk || walk.sees() === null ? null : walk.sees() === chosen ? 'chosen' : 'other', engine: hand && flying && pilot === walk ? hand.line(walk.sees()) : '', music: music && flying && pilot === walk ? music.line() : '' } }));
+    const sayWalk = () => this.dispatchEvent(new CustomEvent('world-walk', { bubbles: true, detail: { can: !!theme.feet && !this._disposed, on: flying && pilot === walk, view: !!viewLine, car: !flying || pilot !== walk || walk.sees() === null ? null : walk.sees() === chosen ? 'chosen' : 'other', engine: hand && flying && pilot === walk ? hand.line(walk.sees()) : '', music: music && flying && pilot === walk ? music.line() : '' } }));
     // the cars' sound (sound/hand.js): each from its own bank in the player's own game, read in pieces and only once he starts it
     const bankPiece = async (id, from, len) => { const answer = await this.invoke('world_read', { path: `${carDir(id)}\\sfx\\${id}.bank`, from, len }), b = new Uint8Array(answer);
       return PIECE_MAGIC.every((v, i) => b[i] === v) ? { total: Number(new DataView(b.buffer, b.byteOffset + 8, 8).getBigUint64(0, true)), bytes: b.subarray(16) } : { total: b.length, bytes: b.subarray(from, from + len) }; };   // (a reader that knows no pieces gives it whole)
@@ -708,7 +725,7 @@ class T180World extends HTMLElement {
     document.addEventListener('visibilitychange', flyHidden); document.addEventListener('pointerlockchange', flyLock);
     window.addEventListener('pointermove', flyLook, passive); this.addEventListener('pointerdown', flyPress); window.addEventListener('pointerup', flyLift, passive); this.addEventListener('wheel', flyWheel, nonPassive);
     this._cleanup.push(() => {
-      flyOff(); if (theme.feet) sayWalk();
+      viewOff(); flyOff(); if (theme.feet) sayWalk();
       window.removeEventListener('keydown', flyKey, cap); window.removeEventListener('keyup', flyKeyUp, cap); window.removeEventListener('blur', flyLetGo);
       document.removeEventListener('visibilitychange', flyHidden); document.removeEventListener('pointerlockchange', flyLock);
       window.removeEventListener('pointermove', flyLook, passive); window.removeEventListener('pointerup', flyLift, passive); this.removeEventListener('wheel', flyWheel, nonPassive);

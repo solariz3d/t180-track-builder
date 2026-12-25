@@ -7,6 +7,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **Look through the idle cameras one by one.** An idle shot ended at any touch of the mouse or a key, so one that looked wrong could not be studied or photographed. Settings ▸ The hub ▸ Idle cameras goes through all of them on Drive: the arrows change the shot, Space holds it, Esc goes back, and each one's number, name and time stand in the picture. `app/home/world/idleview.js`.
 - **The rim road, its north half.** The west rim road ended nowhere near the high canyon, and the north-west of the desert could not be reached at all. Twenty-four kilometres of road now run from the top of the west rim
   round the head of the gap by the power plant, along the outer edge of the mesas, down two steps of cliff, round a hairpin and down a rock face into the long valley, and over a last shoulder to the high canyon. A second,
   shorter road leaves it in the valley and goes through a slot in the ridge. `app/home/world/outside/rimnorth_line.js`.
@@ -474,6 +475,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The builder's side panel is solid.** It let the 3D view through, and over a bright sky the names of its fields could not be read. Every look keeps its own colours and texture there, over a solid ground. `app/lib/chrome.css`, `app/themes/`.
 - **Road signs in the desert that hid or misled.** A turn board could stand right in front of a sign and cover its name; it is left out there now. A sign for a road that begins on another pointed both
   ways though the road leaves to one side; it points the one way (Town, Solar farm, North rim). `app/home/world/roadside/signs.js`.
 - **On foot one no longer walks through the pool round the hub.** Its walls were written down for the one who walks, but nobody handed them on. They count now, and so do the channels beside the drive and the
