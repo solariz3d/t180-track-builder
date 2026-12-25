@@ -190,6 +190,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The power lines, their poles and yards are drawn in far fewer pieces from a distance,** so the hub has less to do when you look out over the desert. They look as before.
+  `app/home/world/areas/lines/`.
 - **The places round the hub stand about 40 seconds sooner.** Their shaders were built in batches that each waited for the slowest; now the next starts as soon as one is done, and the next place
   is made meanwhile. While you drive or walk it holds back. `app/home/world/shaderline.js`, `areas/index.js`, `outside/desert.js`, `areas/circuit/`.
 - **The hub is up sooner.** Each plant and stone of the desert asked every road whether it stood on it; it asks only the roads near it now. `app/home/world/outside/desert.js`,
