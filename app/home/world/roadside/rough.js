@@ -19,13 +19,13 @@ const WALLED = 0.3, SHORT = 16, LONG = 52, SHARP = 1 / 36, PART = [26, 62], MOST
 export const dice = (seed) => (i, j = 0) => { let t = Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul(seed | 0, 982451653); t = Math.imul(t ^ (t >>> 13), 1274126177); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
 export const noise = (seed) => { const h = dice(seed); return (x) => { const i = Math.floor(x), u = x - i; return h(i) + (h(i + 1) - h(i)) * u * u * (3 - 2 * u); }; };
 export const seedOf = (road) => [...road.name].reduce((a, c) => (Math.imul(a, 31) + c.charCodeAt(0)) | 0, 7);
-export function hollow(line, s, side, bend = null) { let sum = 0, n = 0; for (let d = -18; d <= 18; d += 6) { const q = s + d; if (q < 0 || q > line.length) continue; sum += bend ? bend(q) : line.at(q).bend; n++; } return Math.max(-1, Math.min(1, -side * sum / n * 70)); }
+export function hollow(line, s, side, bend = line.bend) { let sum = 0, n = 0; for (let d = -18; d <= 18; d += 6) { const q = s + d; if (q < 0 || q > line.length) continue; sum += bend ? bend(q) : line.at(q).bend; n++; } return Math.max(-1, Math.min(1, -side * sum / n * 70)); }
 
 export const share = (line, spots) => whole(sharing(line, spots));
 export function* sharing(line, spots) {
   const { road, length: L } = line, seed = seedOf(road), d = dice(seed), drift = noise(seed + 5), walls = [], rails = [], lips = [], rows = [], stop = stopAt(line);
   // a metre's seven readings of the bend are its neighbours' too: each place along is asked of the line once
-  const seen = new Map(), bend = (q) => { let b = seen.get(q); if (b === undefined) seen.set(q, b = line.at(q).bend); return b; };
+  const seen = new Map(), bend = (q) => { let b = seen.get(q); if (b === undefined) seen.set(q, b = line.bend ? line.bend(q) : line.at(q).bend); return b; };
   for (const run of spots.walls) { const n = Math.floor(run.to - run.from), score = []; for (let i = 0; i <= n; i++) { if (i % 32 === 31) yield 'where the rock holds a road\'s bank'; const s = run.from + i; score.push(hollow(line, s, run.side, bend) + 1.5 * drift(s / 34 + 90 * run.side) - 0.75); }
     yield 'where the rock holds a road\'s bank'; const least = [...score].sort((a, b) => b - a)[Math.floor(WALLED * n)]; let from = -1; for (let i = 0; i <= n + 1; i++) { const on = i <= n && score[i] > least; if (on && from < 0) from = i; if (from >= 0 && (!on || i - from >= LONG)) { if (i - from >= SHORT) walls.push({ side: run.side, from: run.from + from, to: run.from + i - 1 }); from = on ? -1 : -1; if (on) i += 14; } } }
   const bare = (side, s) => road.rough === 'view' && side > 0 && !!road.open && road.open[Math.round(s / L * (road.open.length - 1))] > 0.5;

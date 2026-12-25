@@ -162,7 +162,7 @@ test('no line of the map is written down beside the roads: every coordinate come
 test('where the rock guards a road, its places come in steps: no step reads the line more than a hundred times, and they are the places made at once', () => {
   // 900 m across a hillside: the land stands over one edge all along and falls from the other, so the rock has walls and rails to share out from end to end
   const w = { land: { at: (x, z) => 0.6 * z, normalAt: () => [0, 1, 0] }, bridges: [], roads: [], river: null }, line = layLine({ name: 'a', kind: 'paved', w: 8, wall: true, rough: true, p: Array.from({ length: 181 }, (_, i) => [5 * i, 30 * Math.sin(i / 12)]) }, w);
-  let reads = 0, most = 0, s; const steps = Place.placing({ ...line, at: (q) => { reads++; return line.at(q); } }); do { reads = 0; s = steps.next(); most = Math.max(most, reads); } while (!s.done);
+  let reads = 0, most = 0, s; const counted = (f) => (q) => { reads++; return f(q); }, steps = Place.placing({ ...line, at: counted(line.at), bend: line.bend && counted(line.bend) }); do { reads = 0; s = steps.next(); most = Math.max(most, reads); } while (!s.done);
   assert.ok(s.value.banks.length > 0 && s.value.walls.length > 0 && s.value.rails.length + s.value.lips.length + s.value.rows.length > 2, 'the made-up road has walls and rails for the rock to share');
   assert.ok(most <= 100, `${most} readings of the line in one step`); assert.deepEqual(s.value, places(line));
 });

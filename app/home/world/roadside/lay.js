@@ -4,7 +4,8 @@
 //   metres, y up. s: along road.p, as in BRIDGES. v: across, + to the driver's right going along p, which is (-tz, tx). side: 1 right, -1 left, 0 the middle.
 //   out: metres outward from the tar's edge (with side 0 it is v). A closed line wraps: s may run past its length
 //
-//   layLine(road, { land, bridges, roads, river }) -> { road, half, length, closed, stations, bridges, meets, at(s), height(s, v), ground(s, v), point(s, side, out, up, from) }
+//   layLine(road, { land, bridges, roads, river }) -> { road, half, length, closed, stations, bridges, meets, at(s), bend(s), height(s, v), ground(s, v), point(s, side, out, up, from) }
+//     at       the station at any place along, worked out between the two drawn rows it lies in. bend: its bend alone, the same figure, at a fraction of the work
 //     height   the road as drawn (landdraw.js roadBed), without the lift toward the eye: every material takes roadLift(). ground: the land there
 //     point    [x, y, z], up from: 'road' the tar's edge (inside the tar, the road there), 'land' the land there, 'level' y = 0
 //     bridges  [{ from, to, deck, over, own, water: { from, to, level } or null }]   water: where along the road the river lies. own: its body is built elsewhere (network.js BRIDGES),
@@ -110,12 +111,15 @@ export function* laying(road, { land, bridges = BRIDGES, roads = [...ROADS, ...J
     const mid = (k) => lerp(a[k], b[k], u), both = (k, f) => [0, 1].map((q) => f(a[k][q], b[k][q])), worst = (k) => both(k, (p, q) => p.map((v, j) => Math.max(v, q[j])));
     return { s: d, x: mid('x'), y: mid('y'), z: mid('z'), half, t: both('t', (p, q) => lerp(p, q, u)), n: both('n', (p, q) => lerp(p, q, u)), edge: [height(d, half), height(d, -half)], grade: mid('grade'), bend: bend(d), reach: both('reach', Math.min), clear: both('clear', Math.min), drop: worst('drop'), rise: worst('rise'), bridge: bridgeAt(d), open: both('open', (p, q) => p && q) }; };
 
+  // the bend alone, the very figure at(s).bend is, for whoever reads it at many places: no station is made for it
+  const bendAt = (s) => { const d = wrap(s), [i, u] = find(d); return u < 1e-9 ? stations[i].bend : u > 1 - 1e-9 ? stations[i + 1].bend : bend(d); };
+
   // the runs of stations where one other road's tar is at the edge
   const meets = []; [1, -1].forEach((side, k) => { const who = seen.map((o) => (o[k].touch && o[k].touch.name !== road.name ? o[k].touch : null)), list = [];
     for (let i = 0; i <= end; i++) { if (!who[i]) continue; const l = list[list.length - 1]; if (l && l.i === i - 1 && l.road === who[i]) { l.i = i; l.to = rows[i].s; } else list.push({ i, first: i, side, road: who[i], from: rows[i].s, to: rows[i].s }); }
     if (closed && list.length > 1) { const a = list[0], b = list[list.length - 1]; if (a.first === 0 && b.i === end && a.road === b.road) { b.to = a.to + length; list.shift(); } }
     for (const l of list) meets.push({ s: (l.from + l.to) / 2, side, road: l.road, from: l.from, to: l.to }); });
-  return { road, half, length, closed, stations, bridges: decks, meets, at, height, ground, point };
+  return { road, half, length, closed, stations, bridges: decks, meets, at, bend: bendAt, height, ground, point };
 }
 
 // ---- the two makers ----
