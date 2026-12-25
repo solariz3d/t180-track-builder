@@ -141,8 +141,12 @@ const IN = [1 / 6, 1 / 2, 5 / 6], WITHIN = IN.flatMap((u) => IN.map((v) => (u + 
 // A road with a lean (roadline.js) has its points where its shape turns: the middle, both edges of the tar, both edges of the stones. The tar leans or is crowned, the
 // stones fall outward from its plane on either side, and from their edge the strip runs down to the land. Its normals are read off those points
 const ENDS = 8, CLOSE = 0.4;   // m
-const nearest = (rows, x, z) => { let best = null; for (let i = 0; i + 1 < rows.length; i++) { const a = rows[i], b = rows[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1e-9, ux = (b.x - a.x) / l, uz = (b.z - a.z) / l, d = Math.min(l, Math.max(0, (x - a.x) * ux + (z - a.z) * uz)), off = Math.hypot(x - a.x - ux * d, z - a.z - uz * d); if (!best || off < best.off) best = { off, s: a.s + (b.s - a.s) * d / l, v: (z - a.z) * ux - (x - a.x) * uz }; } return best; };
+// a line's pieces in runs of RUN, each with a circle round it, so a run that lies whole beyond the farthest the nearest can be is passed by. Kept for a line that is asked again and again (a bed's)
+const RUN = 32, runsOf = (rows) => { const out = []; for (let i = 0; i + 1 < rows.length; i += RUN) { const to = Math.min(rows.length - 1, i + RUN), m = rows[(i + to) >> 1]; let r = 0; for (let k = i; k <= to; k++) r = Math.max(r, Math.hypot(rows[k].x - m.x, rows[k].z - m.z)); out.push({ i, to, x: m.x, z: m.z, r: r + 1e-6 }); } return out; }, kept = new WeakMap(), runsKept = (rows) => { if (!kept.has(rows)) kept.set(rows, runsOf(rows)); return kept.get(rows); };
+const nearest = (rows, x, z, runs = runsOf(rows)) => { let best = null, most = Infinity; for (const run of runs) most = Math.min(most, Math.hypot(x - run.x, z - run.z) + run.r); for (const run of runs) { if (Math.hypot(x - run.x, z - run.z) - run.r > most) continue; for (let i = run.i; i < run.to; i++) { const a = rows[i], b = rows[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1e-9, ux = (b.x - a.x) / l, uz = (b.z - a.z) / l, d = Math.min(l, Math.max(0, (x - a.x) * ux + (z - a.z) * uz)), off = Math.hypot(x - a.x - ux * d, z - a.z - uz * d); if (!best || off < best.off) best = { off, s: a.s + (b.s - a.s) * d / l, v: (z - a.z) * ux - (x - a.x) * uz }; } } return best; };
 const offLine = (p, [x, z]) => { let s = 0; return nearest(p.map((q, i) => { if (i) s += Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]); return { s, x: q[0], z: q[1] }; }), x, z).off; };
+// the same where it is less than `most`, and Infinity for a line whose own square lies farther off: nearly every road there is
+const offWithin = (p, at, most) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of p) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } return at[0] < x0 - most || at[0] > x1 + most || at[1] < z0 - most || at[1] > z1 + most ? Infinity : offLine(p, at); };
 // a road's line from point to point. Its points are some 4 m apart, and drawn straight between them a bend of 16 m radius had a corner of 13 degrees at each: its painted lines
 // showed every one. Here each piece runs round, by the bend the points themselves make, through all of them; and it is cut into as many rows as leave no joint with more than
 // TURN. Where nothing bends it is the straight it was, in as many rows. t: 0 to 1 along a piece, in even steps
@@ -155,7 +159,9 @@ function rounded(p, shut, step) {
   return l.map((d, i) => { const a = p[i], b = p[i + 1], A = turn(way[i], u[i]) + turn(u[i], way[i + 1]), m = Math.max(1, Math.round(d / step), Math.ceil(A / TURN)), r = d / Math.cos(A / 4) ** 2;
     return { m, at: (t) => { if (A < 1e-9) return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; const q = t * t * (3 - 2 * t), v = t * (1 - t) * (1 - t) * r, w = t * t * (t - 1) * r; return [0, 1].map((k) => a[k] + (b[k] - a[k]) * q + way[i][k] * v + way[i + 1][k] * w); } }; });
 }
-export function roadBed(road, { land, bridges = BRIDGES, roads = ROADS }) {
+// plain: the beds of the roads others run into, by name, for whoever makes many on one land: each is made once
+export function roadBed(road, { land, bridges = BRIDGES, roads = ROADS, plain = new Map() }) {
+  const alone = (r) => { if (!plain.has(r.name)) plain.set(r.name, roadBed(r, { land, bridges, roads: [] })); return plain.get(r.name); };
   const p = [], S = [], pieces = rounded(road.p, !!road.closed, 2.5), own = road.y, Y = []; let s = 0; if (own && own.length !== road.p.length) throw new Error(`road ${road.name}: ${own.length} heights for ${road.p.length} points`);
   for (let i = 0; i + 1 < road.p.length; i++) { const a = road.p[i], b = road.p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), { m, at } = pieces[i]; for (let k = 0; k < m; k++) { p.push(k ? at(k / m) : [a[0], a[1]]); S.push(s + l * k / m); if (own) Y.push(own[i] + (own[i + 1] - own[i]) * k / m); } s += l; }
   p.push(road.p[road.p.length - 1]); S.push(s); if (own) Y.push(own[own.length - 1]);
@@ -171,14 +177,14 @@ export function roadBed(road, { land, bridges = BRIDGES, roads = ROADS }) {
   // the land across the road at any place along it
   const across = (d) => { const i = find(d), a = rows[i], b = rows[i + 1], t = (d - a.s) / (b.s - a.s), at = (k) => a[k] + (b[k] - a[k]) * t; return cols.map((v) => land.at(at('x') - at('tz') * v, at('z') + at('tx') * v)); };
   const decks = bridges.filter((b) => b.road === road.name).map((b) => ({ ...b, rise: own ? null : [b.from, b.to].map((d) => b.deck - across(d)[MID]) }));
-  const comes = (r) => !r.y && !r.closed && [r.p[0], r.p[r.p.length - 1]].some((e) => offLine(road.p, e) < road.w / 2);
-  const joins = !shut ? [0, last].flatMap((i) => { const on = roads.filter((r) => r.name !== road.name && r.name !== road.into && r.into !== road.name && (own ? !comes(r) : r.y)).map((r) => ({ r, off: offLine(r.p, [rows[i].x, rows[i].z]) })).filter((q) => q.off < q.r.w / 2).sort((a, b) => a.off - b.off)[0]; return on ? [{ s: rows[i].s, tar: on.r.w / 2, bed: roadBed(on.r, { land, bridges, roads: [] }) }] : []; }) : [];
+  const comes = (r) => !r.y && !r.closed && [r.p[0], r.p[r.p.length - 1]].some((e) => offWithin(road.p, e, road.w / 2) < road.w / 2);
+  const joins = !shut ? [0, last].flatMap((i) => { const on = roads.filter((r) => r.name !== road.name && r.name !== road.into && r.into !== road.name && (own ? !comes(r) : r.y)).map((r) => ({ r, off: offWithin(r.p, [rows[i].x, rows[i].z], r.w / 2) })).filter((q) => q.off < q.r.w / 2).sort((a, b) => a.off - b.off)[0]; return on ? [{ s: rows[i].s, tar: on.r.w / 2, bed: alone(on.r) }] : []; }) : [];
   const pos = new Float32Array(rows.length * nc * 3), nor = new Float32Array(rows.length * nc * 3), made = [];   // made: how far each row is the road's own shape and not the land's, 0 to 1
   rows.forEach((r, i) => { let near = null, w = 0; for (const b of decks) { const off = Math.max(b.from - r.s, r.s - b.to, 0) / EASE, k = off < 1 ? 1 - off * off * (3 - 2 * off) : 0; if (k > w) { w = k; near = b; } } made.push(w);
     r.deck = w === 1; cols.forEach((c, q) => { const v = r.deck ? Math.max(-road.w / 2, Math.min(road.w / 2, c)) : c, X = r.x - r.tz * v, Z = r.z + r.tx * v, g = land.at(X, Z); let y = g;
       if (own) { const up = lean ? Y[i] + over(i, v) : Y[i]; y = q === 0 || q === nc - 1 ? g + (up - g) * w : up; }
       else if (w === 1) y = near.deck; else if (near) { const off = Math.max(near.from - r.s, r.s - near.to), to = land.at(r.x, r.z) + near.rise[r.s < near.from ? 0 : 1]; y = g + (to - g) * (q === 0 || q === nc - 1 ? 1 - THREE.MathUtils.smoothstep(off, LEVEL, EASE) : w); }
-      for (const j of joins) { if (r.deck || Math.abs(r.s - j.s) > 3 * EASE) continue; const n = nearest(j.bed.rows, X, Z), k = 1 - THREE.MathUtils.smoothstep(n.off - j.tar, 0, EASE); if (k) { y += (j.bed.height(n.s, Math.max(-j.tar, Math.min(j.tar, n.v))) - y) * k; made[i] = Math.max(made[i], k); } }
+      for (const j of joins) { if (r.deck || Math.abs(r.s - j.s) > 3 * EASE) continue; const n = nearest(j.bed.rows, X, Z, runsKept(j.bed.rows)), k = 1 - THREE.MathUtils.smoothstep(n.off - j.tar, 0, EASE); if (k) { y += (j.bed.height(n.s, Math.max(-j.tar, Math.min(j.tar, n.v))) - y) * k; made[i] = Math.max(made[i], k); } }
       pos.set([X, y, Z], 3 * (i * nc + q)); }); });
   const mid = (i) => pos[3 * (i * nc + MID) + 1];
   // how the drawn row rises toward its right: over the middle the mean of both halves, at the tar's edge the tar's own, on the stones theirs
@@ -199,9 +205,9 @@ export function roadBed(road, { land, bridges = BRIDGES, roads = ROADS }) {
 
 // dress(road, rows) -> Float32Array, four numbers a row, handed to the material as aDress on every point of the row (roadside/place.js dressOf makes them)
 export function drawRoads({ land, roads, mat, bridges = BRIDGES, all = ROADS, dress = null }) {
-  const group = new THREE.Group(), beds = new Map(), dressed = new Map(); group.name = 'desert-roads';
+  const group = new THREE.Group(), beds = new Map(), dressed = new Map(), plain = new Map(); group.name = 'desert-roads';
   roads.forEach((R, n) => {
-    const bed = roadBed(R, { land, bridges, roads: all }), { rows, cols, pos, nor } = bed, nc = cols.length, road = new Float32Array(rows.length * nc * 4), worn = dress && dress(R, rows), aDress = worn && new Float32Array(rows.length * nc * 4);
+    const bed = roadBed(R, { land, bridges, roads: all, plain }), { rows, cols, pos, nor } = bed, nc = cols.length, road = new Float32Array(rows.length * nc * 4), worn = dress && dress(R, rows), aDress = worn && new Float32Array(rows.length * nc * 4);
     if (worn && worn.length !== rows.length * 4) throw new Error(`road ${R.name}: ${worn.length} numbers of dress for ${rows.length} rows`); beds.set(R.name, bed); dressed.set(R.name, worn);
     rows.forEach((r, i) => cols.forEach((v, q) => { const o = 4 * (i * nc + q); road.set([r.deck ? Math.max(-R.w / 2, Math.min(R.w / 2, v)) : v, r.s, R.w / 2, R.kind === 'paved' ? 1 : 0], o); if (worn) aDress.set(worn.subarray(4 * i, 4 * i + 4), o); }));
     // in lengths, so what is behind the eye is not drawn
@@ -224,6 +230,9 @@ export function drawRoads({ land, roads, mat, bridges = BRIDGES, all = ROADS, dr
 const PIECE = 8, APART = 500 /* m */;
 export function joinRoads(groups) {
   const runs = [], pieces = [], geos = [], at = new THREE.Vector3(0, 2, 0);
+  // a length's first shape is freed, and its arrays emptied one by one: three lets go of a shape's attributes when it is freed but not of its list of the same (a render object's
+  // vertexBuffers) until the length is next drawn, which for a road far off is never
+  const empty = (g) => { g.dispose(); for (const a of [...Object.values(g.attributes), g.index]) a.array = new a.array.constructor(0); };
   for (const group of groups) { let run = null; const mouths = { group, name: 'desert-road-mouths', list: group.children.filter((o) => o.userData.mouth), always: true }; if (mouths.list.length) runs.push(mouths); for (const o of group.children) { if (o.userData.mouth) continue; if (!run || run.name !== o.name || run.list.length === PIECE) runs.push(run = { group, name: o.name, list: [] }); run.list.push(o); } }
   const choose = (p) => { const far = p.always || p.box.distanceToPoint(at) > APART * (p.far ? 1 : 1.04); if (far === p.far) return; p.far = far; p.mesh.visible = far; for (const o of p.list) o.visible = !far; };
   function* steps() {
@@ -236,7 +245,7 @@ export function joinRoads(groups) {
       const mesh = new THREE.Mesh(g, first.material); mesh.renderOrder = first.renderOrder; mesh.name = `${name}-far-${first.userData.row}`; mesh.userData = { road: first.userData.road }; group.add(mesh); mesh.updateMatrixWorld(true);
       // drawn for one frame wherever it lies: one piece a frame goes to the card, and none waits for the eye to turn to it
       for (const o of list) o.visible = false; mesh.frustumCulled = false; yield name; mesh.frustumCulled = true;
-      list.forEach((o, i) => { const s = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) s.setAttribute(k, a); s.setIndex(g.index); s.setDrawRange(...spans[i]); s.boundingSphere = shapes[i].boundingSphere; shapes[i].dispose(); o.geometry = s; geos.push(s); });
+      list.forEach((o, i) => { const s = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) s.setAttribute(k, a); s.setIndex(g.index); s.setDrawRange(...spans[i]); s.boundingSphere = shapes[i].boundingSphere; empty(shapes[i]); o.geometry = s; geos.push(s); });
       const p = { mesh, list, always, box: g.boundingBox, far: true }; pieces.push(p); choose(p); }
   }
   return { steps, look: (eye) => { if (at.equals(eye)) return; at.copy(eye); pieces.forEach(choose); }, dispose: () => geos.forEach((g) => g.dispose()) };

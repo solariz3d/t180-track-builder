@@ -766,8 +766,9 @@ class T180World extends HTMLElement {
     this._cleanup.push(watchRatio(window, () => size()));   // another monitor, or Windows' scaling changed: the CSS size may not change, so the ratio is watched itself
 
     // the land's shape is read from its heights, never from its drawn points, so the page's copy of those goes once the card has them (letgo.js). Its tiles go up as
-    // the eye first meets them, so it is looked at again now and then
-    const landCopies = pool ? createLetGo({ renderer, roots: () => { const land = scene.getObjectByName('desert-land'); return land ? land.children.filter((o) => /^desert-land-/.test(o.name)) : []; } }) : null;
+    // the eye first meets them, so it is looked at again now and then. The roads' far pieces too, which hold the points of their lengths (landdraw.js joinRoads): once
+    // they are made nothing reads or writes a road's shape; a length not in a piece yet is left alone, for its lamps are still to be written on it
+    const landCopies = pool ? createLetGo({ renderer, roots: () => { const land = scene.getObjectByName('desert-land'); const roads = scene.getObjectByName('desert-roads'), far = roads ? roads.children.flatMap((g) => g.children.filter((o) => /-far-/.test(o.name))) : []; return land ? [...land.children.filter((o) => /^desert-land-/.test(o.name)), ...far] : far; } }) : null;
     if (landCopies) { const again = setInterval(() => { landCopies.sweep(1024); carPictures.sweep(); }, 2000); this._cleanup.push(() => clearInterval(again)); }
     W.memory = () => ({ small: pool ? pool.info() : null, letGo: landCopies ? landCopies.bytes() : 0, pictures: carPictures ? carPictures.info() : null });   // for the measuring surface
     if (farCars) farCars.warm().catch((e) => console.error(`the cars' small pictures were not made ready: ${e && e.message}`));
