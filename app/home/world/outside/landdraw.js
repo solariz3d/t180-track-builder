@@ -25,14 +25,18 @@ const { Fn, float, vec2, vec3, length, smoothstep, texture, abs, max, min, sqrt,
 // ---- the shade: for each point of a 10 m grid the height the rock's shadow reaches (red) and how much sky it leaves (green). A thing is in the sun where it stands
 // above the shadow, whatever it is: sand, a pylon's top, an arch. Worked out at once the first time and after a jump; as the clock moves, a little a frame, by the
 // time it takes (BUDGET): first the heights, LINES of the walk between two looks at the clock, then the rows of the picture, ROWS between two looks. The rows done
-// in a frame go to the card in that frame and alone, MOST at the most: the whole is 6.6 MB, and sent at once it holds the frame up. A few rows are of the old sun
-// and a few of the new until the last is in: the two differ by a small part of a degree ----
-const CELL = 10, BUDGET = 0.6 /* ms a frame for a shadow under way */, LINES = 8, ROWS = 4, MOST = 64;   // (64 rows: 328 KB)
+// in a frame go to the card in that frame and alone, MOST at the most: the whole is 13 MB, and sent at once it holds the frame up.
+// IT CREEPS AND NEVER STEPS: the picture holds two of these heights, the shadow shown and the next (red and blue). The next is written where nobody reads it, and once it is all
+// in, what is read runs from the one to the other over RAMP. So an edge moves a little every frame, and neither the step of the clock nor the rows being sent are ever seen ----
+const CELL = 10, BUDGET = 0.6 /* ms a frame for a shadow under way */, LINES = 8, ROWS = 4, MOST = 32;   // (32 rows: 393 KB)
+const RAMP = 7000;   // ms from one shadow to the next: less than the time between two steps of the clock (hub/sun.js), or the next would wait
 export function makeShade(land, hub = []) {
-  const g = land.grid(CELL), N = g.N, S = new Float32Array(N * N), data = new Uint16Array(N * N * 2), half = THREE.DataUtils.toHalfFloat, k = CELL / LAND.SKY_CELL;
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = i * k, z = j * k, a = Math.min(LAND.SKY_N - 2, x | 0), b = Math.min(LAND.SKY_N - 2, z | 0), u = x - a, w = z - b, q = b * LAND.SKY_N + a, s = land.sky; data[2 * (j * N + i) + 1] = half(((s[q] * (1 - u) + s[q + 1] * u) * (1 - w) + (s[q + LAND.SKY_N] * (1 - u) + s[q + LAND.SKY_N + 1] * u) * w) / 255); }
-  const tex = new THREE.DataTexture(data, N, N, THREE.RGFormat, THREE.HalfFloatType); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+  const g = land.grid(CELL), N = g.N, S = new Float32Array(N * N), data = new Uint16Array(N * N * 4), half = THREE.DataUtils.toHalfFloat, k = CELL / LAND.SKY_CELL;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = i * k, z = j * k, a = Math.min(LAND.SKY_N - 2, x | 0), b = Math.min(LAND.SKY_N - 2, z | 0), u = x - a, w = z - b, q = b * LAND.SKY_N + a, s = land.sky; data[4 * (j * N + i) + 1] = half(((s[q] * (1 - u) + s[q + 1] * u) * (1 - w) + (s[q + LAND.SKY_N] * (1 - u) + s[q + LAND.SKY_N + 1] * u) * w) / 255); }
+  const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.HalfFloatType); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
   let job = null, shown = null;   // job: { it: the walk, at: the next row to send, -1 while the heights are worked out, whole: the card could not take rows }
+  let side = 0, since = null;   // which of the two is shown, red 0 or blue 1; when the run to the other began, null while there is none
+  const way = TSL.uniform(0).setGroup(TSL.renderGroup);   // 0: red alone, 1: blue alone
   // the ground with the casters standing on it, raised once as each comes, by shadowField's own rule for them: given a list it copies the whole grid (6.6 MB) before
   // its first line, every time it is asked
   const top = { H: g.H.slice(), N, cell: CELL };
@@ -41,27 +45,30 @@ export function makeShade(land, hub = []) {
       if (!any) { const q = Math.round(at(c.z)) * N + Math.round(at(c.x)); if (q >= 0 && q < top.H.length) top.H[q] = Math.max(top.H[q], c.top); } } };
   raise(hub);
   const FLOOR = 7;   // m: where nothing shades a place the shadow is held this little under the ground, so an edge between two points is a slope and not a saw
-  const put = (i) => { data[2 * i] = half(Math.max(g.H[i] - FLOOR, S[i])); };
-  const write = () => { for (let i = 0; i < S.length; i++) put(i); tex.needsUpdate = true; };
+  const put = (i, blue) => { data[4 * i + (blue ? 2 : 0)] = half(Math.max(g.H[i] - FLOOR, S[i])); };
+  const write = () => { since = null; way.value = side; for (let i = 0; i < S.length; i++) { put(i, 0); put(i, 1); } tex.needsUpdate = true; };
   const setSun = (d, now = false) => { const dir = [d.x, Math.max(d.y, 0.004), d.z], jump = !shown || shown[0] * dir[0] + shown[1] * dir[1] + shown[2] * dir[2] < Math.cos(2 * Math.PI / 180); shown = dir;
     if (jump || now) { job = null; LAND.shadowField(top, dir, S).next(); write(); } else start(); };   // (with no number of lines given, the one next() is the whole walk)
   const start = () => { job = { it: LAND.shadowField(top, shown, S, LINES), at: -1, whole: false }; };   // in the place of one under way: that one's rows on the card are all sent over again
   // rows [from, to) into the card's own texture, as upload.js sends its bands: three's version of the picture is left alone, so it sends nothing itself. `data` always
   // holds what was sent, so if three has still to send the whole of an earlier one, that is right too. False: no texture there to write to (none yet, or WebGL 2)
-  const into = { texture: null, origin: { x: 0, y: 0, z: 0 } }, lay = { offset: 0, bytesPerRow: N * 4, rowsPerImage: 0 }, size = { width: N, height: 0, depthOrArrayLayers: 1 };
+  const into = { texture: null, origin: { x: 0, y: 0, z: 0 } }, lay = { offset: 0, bytesPerRow: N * 8, rowsPerImage: 0 }, size = { width: N, height: 0, depthOrArrayLayers: 1 };
   const send = (renderer, from, to) => { const b = renderer && renderer.backend, d = b && b.isWebGPUBackend ? b.get(tex) : null; if (!d || !d.initialized || !d.texture) return false;
-    into.texture = d.texture; into.origin.y = from; lay.rowsPerImage = size.height = to - from; b.device.queue.writeTexture(into, data.subarray(from * N * 2, to * N * 2), lay, size); return true; };
+    into.texture = d.texture; into.origin.y = from; lay.rowsPerImage = size.height = to - from; b.device.queue.writeTexture(into, data.subarray(from * N * 4, to * N * 4), lay, size); return true; };
   // once a frame. Where rows cannot be sent the whole goes by three, in a frame with nothing else of this in it
-  const step = (renderer) => { if (!job) return; const t0 = performance.now();
+  const step = (renderer) => { const t0 = performance.now();
+    if (since !== null) { const u = Math.min(1, (t0 - since) / RAMP); way.value = side ? 1 - u : u; if (u === 1) { side = 1 - side; since = null; } }
+    if (!job) return;
     if (job.at < 0) { while (!job.it.next().done) if (performance.now() - t0 >= BUDGET) return; job.at = 0; return; }
-    if (job.at === N) { tex.needsUpdate = true; job = null; return; }
-    const from = job.at, most = Math.min(N, from + MOST); do { const to = Math.min(most, job.at + ROWS); for (let i = job.at * N; i < to * N; i++) put(i); job.at = to; } while (job.at < most && performance.now() - t0 < BUDGET);
-    if (!job.whole) job.whole = !send(renderer, from, job.at); if (job.at === N && !job.whole) job = null; };
+    if (since !== null) return;   // both are being read: the next waits
+    if (job.at === N) { tex.needsUpdate = true; job = null; since = t0; return; }
+    const from = job.at, most = Math.min(N, from + MOST); do { const to = Math.min(most, job.at + ROWS); for (let i = job.at * N; i < to * N; i++) put(i, !side); job.at = to; } while (job.at < most && performance.now() - t0 < BUDGET);
+    if (!job.whole) job.whole = !send(renderer, from, job.at); if (job.at === N && !job.whole) { job = null; since = t0; } };
   const cast = (list) => { raise(list); if (shown) start(); };
   const of = Fn(([P]) => { const q = P.xz.add(LAND.HALF).div(CELL).add(0.5), tap = (x, z) => texture(tex, q.add(vec2(x, z)).div(N)).level(0), a = tap(0.42, 0.14), b = tap(-0.14, 0.42), c = tap(-0.42, -0.14), d = tap(0.14, -0.42);
-    const on = (s) => smoothstep(-2.6, 1.4, P.y.sub(s.x)), k = smoothstep(LAND.HALF - 60, LAND.HALF - 500, max(abs(P.x), abs(P.z)));   // past the land's own square nothing is known: full sun, met gently
+    const on = (s) => smoothstep(-2.6, 1.4, P.y.sub(TSL.mix(s.x, s.z, way))), k = smoothstep(LAND.HALF - 60, LAND.HALF - 500, max(abs(P.x), abs(P.z)));   // past the land's own square nothing is known: full sun, met gently
     return TSL.mix(vec2(1, 1), vec2(on(a).add(on(b)).add(on(c)).add(on(d)).mul(0.25), a.y.add(c.y).mul(0.5)), k); });
-  return { tex, of, setSun, step, cast, dispose: () => { job = into.texture = null; tex.dispose(); } };
+  return { tex, of, setSun, step, cast, way: () => way.value, dispose: () => { job = into.texture = null; tex.dispose(); } };
 }
 
 // ---- the tiles: each drawn with all its points, every second or every fourth, by how far the eye is. All of a tile's versions share its points ----

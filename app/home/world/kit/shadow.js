@@ -11,6 +11,7 @@
 //     .drawNew(renderer, toSun, nextFrame)   one slice (SLICE) of what was added since: it goes into the picture that is there, or begins one. async: its pieces are made
 //                      ready one by one (their shaders, pipelines and buffers), and drawn in the frame after, which nextFrame() waits for. .fresh() says whether there is
 //                      any left. So an area that comes in is drawn over several frames, and nothing else is drawn again for it
+//     .seen()         may any of this picture be in view now? (watcher.camera, below; yes where there is none)
 //     .ground(heightAt, light, { feet }) a mesh laid over the land that darkens it where the shadow falls: the land's own material need not know of the place;
 //                      feet: what stands on it, darkened round (a contact shadow). afar true: for a sheet seen from a kilometre and more. A shadow takes light from the
 //                      ground and none from the haze before it, and by night that haze is the brighter of the two
@@ -55,6 +56,12 @@ export function landPatch(heightAt, cx, cz, radius, cell, lift) {
 const SLICE = { ms: 1, tris: 100e3, draws: 16 };
 const BLACK = vec3(0);   // one node for every shadow's material, so that they can share a shader
 const trisOf = (o) => { const g = o.geometry, n = g.index ? g.index.count : g.attributes.position.count; return n / 3 * (o.isInstancedMesh ? o.count : 1); };
+
+// WHEN A PICTURE IS TAKEN AGAIN because the sun has moved: a new one moves every edge in it at once. Outside the idle shots that is done at STEP. In a shot it is done where it is not in
+// view; one that is in view waits for a shot that does not show it, unless it is LATE by then: such a one is taken in the first moments after a cut, when everything is new anyway.
+// lag: degrees the sun has moved since it was taken; cut: ms since the last cut
+export const STEP = 0.15, LATE = 1, FIRST = 1500, watcher = { camera: null };   // camera: the one that draws the hub (hub/sun.js gives it)
+export const due = (lag, { shot, seen, cut }) => lag >= STEP && (!shot || !seen() || (lag >= LATE && cut < FIRST));
 
 export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }) {   // back, m: how much further toward the sun than its radius a thing may stand and still throw into it (a tall one beside a small picture, a low sun)
   if (lamps.length > 12) throw new Error(`kit shadow: ${lamps.length} lamps in one place (12 at most: split the place, or let the far ones only glow)`);
@@ -107,6 +114,10 @@ export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }
     if (part.length && renderer.rehearseAsync) { await nextFrame(); if (gone) return; }
     only(part, first); };
 
+  // what the picture covers is a box of twice the radius a side: the ball round it against the four sides of the camera's view, and against what lies behind it
+  const eye = new THREE.Vector3(), seen = () => { const cam = watcher.camera; if (!cam) return true; const R = radius * Math.sqrt(3) + back, p = cam.projectionMatrix.elements, kx = 1 / p[0], ky = 1 / p[5]; eye.copy(c).applyMatrix4(cam.matrixWorldInverse);
+    return -eye.z > -R && (Math.abs(eye.x) + eye.z * kx) / Math.hypot(1, kx) < R && (Math.abs(eye.y) + eye.z * ky) / Math.hypot(1, ky) < R; };
+
   // the lamps: on as the sky darkens (night 0.35 to 0.8), or at any hour (always, for one under the ground: so many times its power by day, when the eye is set for the sun), falling off to nothing at their reach. land: the share of its power a lamp gives the ground, for one turned at a wall
   const lampsOn = (P, N, U, onLand = false) => { let sum = vec3(0); if (!lamps.length) return sum; const dusk = smoothstep(0.35, 0.8, U.night);
     for (const l of lamps) { const v = vec3(...l.at).sub(P), d = length(v), k = smoothstep(l.reach, 0, d); sum = sum.add(vec3(...(l.colour || [1, 0.72, 0.42])).mul((l.power || 1) * (onLand ? l.land ?? 1 : 1)).mul(k.mul(k)).mul(dot(N, v.div(d.max(0.01))).mul(0.8).add(0.2).max(0)).div(d.mul(d).mul(0.06).add(1)).mul(l.always ? mix(float(l.always), float(1), dusk) : dusk)); }
@@ -137,5 +148,5 @@ export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }
     const mesh = new THREE.Mesh(g, m); mesh.name = 'kit-shadow-on-land'; mesh.renderOrder = 1; mesh.userData.noShadow = true; owned.push(g, m); return mesh; };
 
   const dispose = () => { gone = true; rt.dispose(); depth.dispose(); mat.dispose(); bare.forEach((b) => b.dispose()); owned.forEach((o) => o.dispose()); };
-  return { add, at, draw, drawNew, fresh: () => fresh.length > 0, ground, pools, lampsOn, lamps, dispose, center: c, radius, texel, bytes: size * size * 5 };
+  return { add, at, draw, drawNew, fresh: () => fresh.length > 0, seen, ground, pools, lampsOn, lamps, dispose, center: c, radius, texel, bytes: size * size * 5 };
 }
