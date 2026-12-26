@@ -15,7 +15,7 @@ export async function makeGround({ ctx, kit, shadow, places, land, rest = async 
   // flicker. The sand shows through where it lies on them. aWay: metres from the middle, metres along, half width ----
   const roads = keep(openRoads()), way = (() => { const way = keep(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })); way.name = 'solartower-way'; way.setupEnvironment = () => null;
     way.positionNode = Fn(() => { const w = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz; return positionLocal.add(vec3(0, length(w.sub(cameraPosition)).mul(0.0009).add(0.03), 0)); })();
-    way.colorNode = Fn(() => { const P = positionWorld, w = attribute('aWay', 'vec3'), k = roads.look({ P, N: vec3(0, 1, 0), v: w.x, s: w.y, half: w.z, paved: false }); return vec4(light.fog(light.lit(k.alb, k.N, P), P), k.alpha); })(); return way; })();
+    way.colorNode = Fn(() => { const P = positionWorld, w = attribute('aWay', 'vec3'), k = roads.look({ P, N: vec3(0, 1, 0), v: w.x, s: w.y, half: w.z, paved: false }); return vec4(light.fog((light.onLand || light.lit)(k.alb, k.N, P), P), k.alpha); })(); return way; })();
   // all the strips are one draw. ix: every step of them; long: the same points in longer steps, `every` at a time, for afar
   const pos = [], at = [], ix = [], long = [], quads = (to, o, q) => { for (let k = 0; k < 2; k++) to.push(o + k, o + k + 1, q + k, o + k + 1, q + k + 1, q + k); };
   const stepped = async (it) => { for (;;) { const r = it.next(); if (r.done) return r.value; await rest(); } };

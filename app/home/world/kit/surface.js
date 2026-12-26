@@ -15,6 +15,7 @@ import '../ddstex.js';
 import { thinLeaves, FULL } from './green.js';
 import { toneOf, handedOver } from './pack.js';
 import { ofWorn, wornBy, listed } from './worn.js';
+import { leanAt } from '../outside/grounds.js';
 const { Fn, If, float, vec2, vec3, texture, attribute, uv, positionWorld, positionGeometry, normalWorld, normalize, cross, dot, sign, smoothstep, mix, dFdx, dFdy, inverseSqrt, sqrt, max, length, hash, instanceIndex, mx_noise_float } = TSL;
 
 export const NAMES = ['sandstone', 'sand', 'gravel', 'clay', 'concrete', 'steel', 'painted', 'asphalt', 'adobe', 'timber'];
@@ -34,7 +35,8 @@ const LOOK = {
   adobe: { colour: [0.48, 0.285, 0.18], low: [0.7, 0.55], dust: 0.35, streak: 0.4, wear: 0.3, wearCol: [0.62, 0.42, 0.28], relief: 1 },
   timber: { colour: [0.25, 0.2, 0.155], low: [0.4, 0.4], dust: 0.25, streak: 0.25, wear: 0.3, wearCol: [0.5, 0.44, 0.37], relief: 1 },
 };
-const OPTS = new Set(['colour', 'tint', 'rough', 'metal', 'low', 'dust', 'streak', 'wear', 'wearCol', 'rust', 'relief', 'stain', 'scale', 'far', 'shadow', 'base', 'twoSided', 'vary', 'emissive', 'edge', 'thin', 'copies']);   // copies: how the thing that wears it is repeated (pack.js): 'list', its tone from the list; 'joined', its height in its own shape and where it gives way to the near one as well
+const OPTS = new Set(['colour', 'tint', 'rough', 'metal', 'low', 'dust', 'streak', 'wear', 'wearCol', 'rust', 'relief', 'stain', 'scale', 'far', 'shadow', 'base', 'twoSided', 'vary', 'emissive', 'edge', 'thin', 'copies', 'local']);   // local: 0 to 1, how much of its place's own colour the stuff has (outside/grounds.js): earth and gravel dug there
+// copies: how the thing that wears it is repeated (pack.js): 'list', its tone from the list; 'joined', its height in its own shape and where it gives way to the near one as well
 
 // four seamless noises in one small picture (r broad, g middle, b fine, a another broad), made here: no file
 // It is about a million steps, too many for one frame, so it is written to be made a row at a time: noiseInSteps(rest) awaits rest() before every row (the kit does
@@ -127,8 +129,9 @@ export function makeSurfaces({ base, table, light, shadows = null }) {
         N.assign(normalize(T.mul(k).mul(nx).add(B.mul(k).mul(ny)).add(Ng.mul(z))));
       }
       // a sand apron takes the bare land's own drifting colour (outside/desert.js), so its rim does not show (0.86: the scan also mirrors a little sky, which the bare land does not)
-      if (bare) { const L = mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5)); alb.assign(alb.mul(r0.xyz).mul(L).mul(0.86)); } else
+      if (bare) { const L = mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5)).mul(leanAt(P)); alb.assign(alb.mul(r0.xyz).mul(L).mul(0.86)); } else
       alb.assign(alb.mul(r0.xyz).mul(big.r.sub(0.5).mul(0.26).add(1)).mul(mid.g.sub(0.5).mul(0.14).add(1)));
+      if (o.local) alb.mulAssign(mix(vec3(1), leanAt(P), o.local));
       if (tint) alb.mulAssign(tint);
       alb.mulAssign(hash(tone().add(17)).sub(0.5).mul(r2.x.mul(2)).add(1));
       If(r2.y.greaterThan(0), () => { const e = smoothstep(0.35, 0.75, masks.g.add(fine.sub(0.5).mul(0.7))).mul(r2.y); alb.assign(mix(alb, r3.xyz, e)); });
@@ -151,7 +154,7 @@ export function makeSurfaces({ base, table, light, shadows = null }) {
     const all = skins.map(({ name, opts = {} }) => ({ name, o: optsOf(name, opts) })), key = JSON.stringify(['several', all, thin]); if (!mats.has(shadow)) mats.set(shadow, new Map()); const have = mats.get(shadow); if (have.has(key)) return have.get(key);
     const m = new THREE.MeshBasicNodeMaterial({ side: all.some((s) => s.o.twoSided) ? THREE.DoubleSide : THREE.FrontSide }); m.name = `kit-${all.map((s) => s.name).join('-')}`; m.setupEnvironment = () => null;
     const skin = attribute('aSkin', 'vec4'), worn = all.map((s, i) => skinOf(s.name, s.o, i, { tone: () => toneOf().add(0.5).toUint(), tint: skin.xyz }));
-    const what = ['several', all.map(({ name, o }, i) => [name, !!o.far, o.copies || '', worn[i].row.list])], fns = worn.map((q) => q.skin); wearing(m, worn.map((q) => q.row.at), shadow);
+    const what = ['several', all.map(({ name, o }, i) => [name, !!o.far, o.copies || '', o.local || 0, worn[i].row.list])], fns = worn.map((q) => q.skin); wearing(m, worn.map((q) => q.row.at), shadow);
     m.colorNode = shared(what, shadow, (S) => Fn(() => { const P = positionWorld, Ng = normalize(normalWorld); let { alb, rough, N, ao, metal } = fns[0]();
       for (let i = 1; i < fns.length; i++) { const s = fns[i](), k = TSL.step(i - 0.5, skin.w); alb = mix(alb, s.alb, k); rough = mix(rough, s.rough, k); N = mix(N, s.N, k); metal = mix(metal, s.metal, k); }
       const c = light.lit({ P, N, alb, rough, ao, metal, shadow: S ? S.at(P, Ng) : float(1) }).add(S ? S.lampsOn(P, N, light.U).mul(alb) : vec3(0)); return light.fog(c, P); })());
@@ -167,9 +170,9 @@ export function makeSurfaces({ base, table, light, shadows = null }) {
     const { row, skin } = skinOf(name, o), m = new THREE.MeshBasicNodeMaterial({ side: o.twoSided ? THREE.DoubleSide : THREE.FrontSide }); m.name = `kit-${name}${o.far ? '-far' : ''}`; m.setupEnvironment = () => null;
     const nz = (p) => texture(noise(), p);
 
-    wearing(m, [row.at], shadow); m.colorNode = shared([name, !!o.far, o.copies || '', !!o.edge && name === 'sand', row.list], shadow, (S) => Fn(() => {
+    wearing(m, [row.at], shadow); m.colorNode = shared([name, !!o.far, o.copies || '', !!o.edge, o.local || 0, row.list], shadow, (S) => Fn(() => {
       const { alb, rough, N, ao, metal, glows } = skin(), P = positionWorld, Ng = normalize(normalWorld);
-      const c = light.lit({ P, N, alb, rough, ao, metal, shadow: S ? S.at(P, Ng) : float(1) }).add(S ? S.lampsOn(P, N, light.U).mul(alb) : vec3(0));
+      const c = light.lit({ P, N, alb, rough, ao, metal, shadow: S ? S.at(P, Ng) : float(1) }).add(S ? S.lampsOn(P, N, light.U).mul(alb) : o.edge && light.yard ? light.yard.on(P, N).mul(alb) : vec3(0));
       return light.fog(c.add(glows), P);
     })());
     if (o.thin) m.positionNode = shared(['thin', o.thin], null, () => thinLeaves(o.thin === true ? FULL : o.thin));   // a plant's leaves, thinned with the distance: for a geometry from green.js's leafed() only

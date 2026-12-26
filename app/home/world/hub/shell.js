@@ -18,6 +18,7 @@ import { TAU } from './sizes.js';
 import { frameGeo, soffitGeo, ringGeo, soilGeo, gateGeo, glowGeo, driftGeo, pillarGeo, pillarOutline, troughs, RIB } from './shell_geo.js';
 import { cast, groove, round, edgeOn, LIP_TOP } from './cast.js';
 import { whole } from '../roadside/lay.js';
+import { leanAt } from '../outside/grounds.js';
 export { pillarOutline };
 const { Fn, If, float, vec2, vec3, positionWorld, normalWorld, cameraPosition, attribute, normalize, dot, abs, fract, length, smoothstep, mix, max, min, step, select, pow, atan, hash, floor, fwidth } = TSL;
 
@@ -27,7 +28,7 @@ const fallTo = (a, b, x) => float(1).sub(smoothstep(a, b, x));
 
 // the desert's own sand: the broad drift of its colour (outside/landskin.js), so the two meet without a line, with grain of its own close to
 const sandOf = (P) => { const far = length(P.sub(cameraPosition)), at = (k, w) => mx_noise_float(vec3(P.xz.mul(k), w));
-  return mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), at(0.004, 1).mul(0.5).add(0.5)).mul(at(0.8, 11).mul(0.07).mul(fallTo(40, 420, far)).add(at(7, 13).mul(0.08).add(at(31, 17).mul(0.12).mul(fallTo(5, 26, far))).mul(fallTo(10, 70, far))).add(1)); };
+  return mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), at(0.004, 1).mul(0.5).add(0.5)).mul(leanAt(P)).mul(at(0.8, 11).mul(0.07).mul(fallTo(40, 420, far)).add(at(7, 13).mul(0.08).add(at(31, 17).mul(0.12).mul(fallTo(5, 26, far))).mul(fallTo(10, 70, far))).add(1)); };
 
 /** build(ctx, S, mats) in one go; steps() is the same a shape at a time, for a page that draws meanwhile (stand.js) */
 export const build = (ctx, S, mats) => whole(steps(ctx, S, mats));

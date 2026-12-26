@@ -8,13 +8,14 @@
 //     haze      (P) -> 0..1: the land's own haze between the eye and a point, so a far piece fades with the rock beside it; left out, the kit's own
 //     fog       (c, P) -> a colour through all of the land's air, its low dust too, which has a colour of its own (outside/dust.js); left out, the horizon's by haze
 //     lamps     (P, N) -> vec3: the street lamps' light there (roadside/street.js), for what stands by a road; left out, none
+//     yard      the places' own lamps on the land (outside/yard.js): shadow.js pools() hands its lamps there, and what is laid over the land as part of it asks there; left out, pools() lays a sheet
 //   returns { U, setSun(v), sun: Vector3, lit(surface) -> colour, fog(colour, P), skyOf(d), haze(P) -> 0..1 }
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { skyAt, airNodes } from '../outside/sky.js';
 const { Fn, float, vec2, vec3, uniform, cameraPosition, normalize, dot, length, smoothstep, mix, pow, exp, max, reflect } = TSL;
 
-export function makeLight({ toSun, uniforms = null, shadeOf = null, haze: landHaze = null, fog: landFog = null, lamps = null } = {}) {
+export function makeLight({ toSun, uniforms = null, shadeOf = null, haze: landHaze = null, fog: landFog = null, lamps = null, yard = null } = {}) {
   const col = () => uniform(new THREE.Color());
   const U = uniforms || { toSun: uniform(new THREE.Vector3(0, 1, 0)), sunCol: col(), zen: col(), hor: col(), horSun: col(), glow: col(), oAmb: col(),
     fogK: uniform(0), oSun: uniform(0), night: uniform(0) };
@@ -54,5 +55,5 @@ export function makeLight({ toSun, uniforms = null, shadeOf = null, haze: landHa
     const A = a004.mul(-1.04).add(rough.mul(-0.572).add(1.04)), B = a004.mul(1.04).add(rough.mul(0.022).sub(0.04));
     return diff.mul(lamps ? amb.add(sunE.mul(nl)).add(lamps(P, N)) : amb.add(sunE.mul(nl))).add(spec.mul(sunE).mul(nl)).add(env.mul(F0.mul(A).add(B.max(0))));
   };
-  return { U, sun, setSun, lit, fog, haze, skyOf, shadeOf };
+  return { U, yard, sun, setSun, lit, fog, haze, skyOf, shadeOf };
 }

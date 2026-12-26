@@ -12,6 +12,6 @@ export function sheet(over, down, at) { const p = [], ix = [];
   if (g.attributes.normal.getY(Math.floor(p.length / 6)) < 0) { const q = g.index.array; for (let i = 0; i < q.length; i += 3) [q[i], q[i + 1]] = [q[i + 1], q[i]]; g.computeVertexNormals(); }   // whichever way round it was given, its face is up
   return g; }
 
-export function sandy(ctx, sheets, name) { const { lit, fog, skin } = ctx.light, g = mergeGeometries(sheets), m = new THREE.MeshBasicNodeMaterial(); m.name = `${name}-sand`; m.setupEnvironment = () => null; sheets.forEach((s) => s.dispose());
-  m.colorNode = TSL.Fn(() => { const P = TSL.positionWorld, k = skin(P, TSL.normalize(TSL.normalWorld), TSL.vec2(0, 0)); return fog(lit(k.alb.mul(k.ao), k.N, P), P); })();
+export function sandy(ctx, sheets, name) { const { lit, onLand = lit, fog, skin } = ctx.light, g = mergeGeometries(sheets), m = new THREE.MeshBasicNodeMaterial(); m.name = `${name}-sand`; m.setupEnvironment = () => null; sheets.forEach((s) => s.dispose());
+  m.colorNode = TSL.Fn(() => { const P = TSL.positionWorld, k = skin(P, TSL.normalize(TSL.normalWorld), TSL.vec2(0, 0)); return fog(onLand(k.alb.mul(k.ao), k.N, P), P); })();
   const mesh = new THREE.Mesh(g, m); mesh.name = m.name; mesh.userData.noShadow = true; return { mesh, own: [g, m] }; }

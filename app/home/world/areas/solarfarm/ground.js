@@ -5,13 +5,14 @@
 // Flat things are lifted a little with the eye's distance: far off the depth picture cannot tell a hand's breadth from nothing.
 import { geo } from '../../kit/index.js';
 import { openRoads } from '../../hub/roads_surface.js';
+import { leanAt } from '../../outside/grounds.js';
 import { WAYS, FENCE, YARD, COURT, FORECOURT, CANOPY, HUTS, HUT, LAMPS, APPROACH } from './layout.js';
 
 export async function makeGround({ ctx, kit, stuff, rest = async () => {} }) {
   const { THREE, TSL, light } = ctx, { Fn, float, vec2, vec3, attribute, varying, positionGeometry, positionWorld, normalWorld, normalize, smoothstep, mix, abs, max, min, fract, length, fwidth, exp, uv, cos, sin, step } = TSL;
   const group = new THREE.Group(), floor = new THREE.Group(), geos = [], keep = (g) => { geos.push(g); return g; }, U = light.U, C = (k) => vec3(U[k]), nz = stuff.nz; group.name = 'solarfarm-ground'; group.add(floor);
   // the desert's own drifting sand (outside/desert.js), for what is made of it
-  const sandOf = (P) => mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), TSL.mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5));
+  const sandOf = (P) => mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), TSL.mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5)).mul(leanAt(P));
 
   // ---- the ways. Their earth, stones and blown sand are the canyon's own dirt road (hub/roads_surface.js). Pressed into it, and into the sand where that lies over it, a few
   // pairs of ruts that run the whole length: a flat floor between two crisp edges, a crumbled lip, the tread's print in the fresh ones. A sheet of sand fills a rut most of
@@ -40,9 +41,9 @@ export async function makeGround({ ctx, kit, stuff, rest = async () => {} }) {
     lean = lean.clamp(-0.85, 0.85);   // sand stands no steeper, and a high moon would draw a steeper side as a crack
     // the slope of it all, along the way's left hand and along the way itself
     const tip = vec3(side.x.mul(lean).add(side.y.mul(roll)), 0, side.y.mul(lean).sub(side.x.mul(roll))).negate(), tone = float(1).sub(floorOf.mul(0.10)).add(rim.mul(0.10)).add(print.mul(0.24)), open = vec2(land.x.mul(float(1).sub(dim.mul(loose.g.mul(0.3).add(0.34)))), land.y.mul(float(1).sub(floorOf.mul(0.12)).sub(nook.min(1).mul(0.32))));
-    const earth = k.alb.mul(mix(vec3(1), vec3(1.07, 1.14, 1.2), w.w)).mul(side.z), road = light.fog(light.lit(earth.mul(tone), normalize(k.N.add(tip)), P, open), P);
+    const earth = k.alb.mul(mix(vec3(1), vec3(1.07, 1.14, 1.2), w.w)).mul(side.z), road = light.fog((light.onLand || light.lit)(earth.mul(tone), normalize(k.N.add(tip)), P, open), P);
     // on bare sand: what the rut leaves of the light, and what it adds to it
-    const sand = sandOf(P), flat = light.lit(sand, up, P, land), now = light.lit(sand.mul(tone), normalize(up.add(tip)), P, open), part = now.div(flat.max(1e-5)), left = min(part.x, min(part.y, part.z)).min(1), clear = float(1).sub(light.haze(P)), bare = float(1).sub(k.alpha);
+    const sand = sandOf(P), flat = (light.onLand || light.lit)(sand, up, P, land), now = (light.onLand || light.lit)(sand.mul(tone), normalize(up.add(tip)), P, open), part = now.div(flat.max(1e-5)), left = min(part.x, min(part.y, part.z)).min(1), clear = float(1).sub(light.haze(P)), bare = float(1).sub(k.alpha);
     const ends = smoothstep(1.0, 0.86, abs(x).div(w.z)), cover = k.alpha.mul(ends), rest = bare.mul(clear).mul(ends);
     return TSL.vec4(road.mul(cover).add(now.sub(flat.mul(left)).mul(rest)), cover.add(float(1).sub(left).mul(rest))); })();
   { const pos = [], at = [], by = [], ix = [], turn = ctx.place.heading * Math.PI / 180, hand = (tx, tz) => { const x = -tz, z = tx; return [x * Math.sin(turn) + z * Math.cos(turn), -x * Math.cos(turn) + z * Math.sin(turn)]; };

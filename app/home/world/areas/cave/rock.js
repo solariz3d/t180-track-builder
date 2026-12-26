@@ -6,7 +6,7 @@
 //   makeBack(THREE, { mouth, depth, fresh, dark, seed, knit })            the face at the back. knit: its head runs on up through the roof in buttresses; without it the top edge hangs free under a roof as low as the dwellings'
 //   makeFloor(THREE, { mouth, depth, step, relief, scree, worn })         -> { geometry, at(x, z) }
 //   makeShaft(THREE, { shaft, roofAt, land, seed })                       the sides of the hole, from the roof up to the ground above
-//   roomLight({ TSL, ctx, kit, mouth, S, dim, sun, sky, lamps })          what a kit surface takes as its `shadow`: S's own shadow, and the light of the room
+//   roomLight({ TSL, ctx, kit, mouth, S, dim, sun, sky, bounce, lamps })  what a kit surface takes as its `shadow`: S's own shadow, and the light of the room. bounce(P): how much of the sunlit ground's light comes back up there (left out: all)
 //
 // THE LIGHT. The kit lights a piece with the open sky and with the sun the land lets through, and in here the land knows only the mesa's top. So every shape in
 // a room has its red mask (open sky) turned down by `dim` (inRoom), which takes the kit's own sky off it, and roomLight adds what is really there: the
@@ -137,11 +137,11 @@ export function inRoom(part, dim) { for (const p of part.prims) { const c = p.ge
 
 // roomLight -> an object with the kit shadow's own face. sun(P): the share of the sun that gets in at a point (a node); sky(P, N): how much of the mouth's daylight;
 // lamps [{ at: [x, y, z] own frame, to: [x, y, z] | null, colour, power, reach, night }]: burning all day unless night is set
-export function roomLight({ TSL, THREE, ctx, mouth, S, dim, sun, sky, extra = null, lamps = [] }) {
+export function roomLight({ TSL, THREE, ctx, mouth, S, dim, sun, sky, bounce = null, extra = null, lamps = [] }) {
   const { vec3, float, dot, normalize, length, smoothstep, attribute, mix } = TSL, U = ctx.light.U, p = mouth.place, a = (90 - p.heading) * Math.PI / 180, M = new THREE.Matrix4().makeRotationY(a).setPosition(p.x, p.y, p.z), W = (q) => new THREE.Vector3(...q).applyMatrix4(M);
   const list = lamps.map((l) => { const at = W(l.at), to = l.to ? W(l.to).sub(at).normalize() : null; return { ...l, at, to }; });
   const lampsOn = (P, N, _, known = null) => {   // known: the lamps' share, where it is worked out already
-    const ao = attribute('color', 'vec4').x.div(dim).min(1), open = sky(P, N), day = vec3(U.oAmb).add(vec3(0.29, 0.18, 0.12).mul(U.oSun).mul(1.05));
+    const ao = attribute('color', 'vec4').x.div(dim).min(1), open = sky(P, N), back = vec3(0.29, 0.18, 0.12).mul(U.oSun).mul(1.05), day = vec3(U.oAmb).add(bounce ? back.mul(bounce(P)) : back);
     let sum = day.mul(open).mul(ao);
     const s = sun(P); sum = sum.add(vec3(U.sunCol).mul(U.oSun).mul(dot(N, vec3(U.toSun)).max(0)).mul(s).mul(S ? S.at(P, N) : float(1)));
     if (extra) sum = sum.add(extra(P, N, ao));

@@ -12,6 +12,7 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { fetchDds } from '../kit/surface.js';
+import { openGrounds, patternsAt } from './grounds.js';
 const { float, vec2, vec3, vec4, cross, dFdx, dFdy, select, If, positionView, cameraWorldMatrix, texture, cameraPosition, normalize, dot, abs, length, smoothstep, mix, pow, sin, mx_noise_float } = TSL;
 
 const ASSETS = new URL('../assets/', import.meta.url), SCANS = { cliff: 'ground/', sand: 'kit/', gravel: 'kit/' };
@@ -21,9 +22,9 @@ export async function openPictures() {
   const made = [], one = async (url, srgb) => { const d = await fetchDds(url, srgb), t = new THREE.CompressedTexture(d.mips, d.w, d.h, d.format); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.flipY = false; t.generateMipmaps = false; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; t.needsUpdate = true; made.push(t); return t; };
   const table = async (dir) => { const r = await fetch(new URL(`${dir}surfaces.json`, ASSETS)); if (!r.ok) throw new Error(`the land: ${dir}surfaces.json answered ${r.status}`); return r.json(); };
-  const tables = { 'ground/': table('ground/'), 'kit/': table('kit/') }, out = {};
+  const grounds = openGrounds(), tables = { 'ground/': table('ground/'), 'kit/': table('kit/') }, out = {};
   await Promise.all(Object.entries(SCANS).map(async ([name, dir]) => { const [c, n, t] = await Promise.all([one(new URL(`${dir}${name}_c.dds`, ASSETS), true), one(new URL(`${dir}${name}_n.dds`, ASSETS), false), tables[dir]]); out[name] = { c, n, mean: t[name].mean }; }));
-  out.noise = drift(); made.push(out.noise); out.dispose = () => made.forEach((t) => t.dispose()); return out;
+  await grounds; out.noise = drift(); made.push(out.noise); out.dispose = () => made.forEach((t) => t.dispose()); return out;
 }
 
 // A point on a ledge says "flat", and a triangle that hangs from it down the cliff would carry that all the way: sand poured over the edge like icing. So where the
@@ -32,12 +33,13 @@ export const drawnNormal = (Ng, own = float(0)) => { const c = cross(dFdx(positi
   return select(l.greaterThan(1e-12), normalize(mix(Ng, vec3(way.x, Nt.y, way.y), smoothstep(0.20, 0.45, Ng.y.sub(Nt.y)).mul(float(1).sub(smoothstep(0.0, 0.5, own))))), Ng); };
 
 // four seamless drifts of tone in one small picture, broad to fine, each 0 to 1 round 0.5: cheaper in the land's shader than sums worked out for every dot
-function drift() { const S = 256, d = new Uint8Array(S * S * 4), h = (i, j, s) => { let t = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 1274126177); t = Math.imul(t ^ (t >>> 13), 1103515245); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; }, f = (t) => t * t * (3 - 2 * t);
+export function driftPixels() { const S = 256, d = new Uint8Array(S * S * 4), h = (i, j, s) => { let t = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 1274126177); t = Math.imul(t ^ (t >>> 13), 1103515245); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; }, f = (t) => t * t * (3 - 2 * t);
   [[3, 5], [7, 29], [16, 71], [5, 97]].forEach(([per, seed], c) => { const v = new Float32Array(S * S); let lo = 1e9, hi = -1e9;
     for (let o = 0, n = per, amp = 1; o < 4; o++, n *= 2, amp *= 0.5) for (let y = 0; y < S; y++) { const gy = y / S * n, j = Math.floor(gy), b = f(gy - j); for (let x = 0; x < S; x++) { const gx = x / S * n, i = Math.floor(gx), a = f(gx - i), i1 = (i + 1) % n, j1 = (j + 1) % n;
       v[y * S + x] += amp * ((h(i, j, seed + o) * (1 - a) + h(i1, j, seed + o) * a) * (1 - b) + (h(i, j1, seed + o) * (1 - a) + h(i1, j1, seed + o) * a) * b); } }
     for (const q of v) { lo = Math.min(lo, q); hi = Math.max(hi, q); } for (let i = 0; i < v.length; i++) d[i * 4 + c] = Math.round((v[i] - lo) / (hi - lo) * 255); });
-  const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat, THREE.UnsignedByteType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; }
+  return d; }
+function drift() { const S = 256, t = new THREE.DataTexture(driftPixels(), S, S, THREE.RGBAFormat, THREE.UnsignedByteType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; }
 
 // ONLY THE GROUND THAT SHOWS IS WORKED OUT. A flat is sand and a face is rock, and each was read and summed for every pixel and then mixed away. Now the
 // masks come first, then each side only where its share is above nought, and a scan only as near as it is seen. A picture read inside such a branch must be told
@@ -55,10 +57,11 @@ export function makeSkin({ pics }) {
     // a place laid by a straight rule from the ground's x and z: lin does to a vec2 what it does to q, so it does the same to q's slopes
     const on = (lin, off) => ({ u: off === undefined ? lin(q) : lin(q).add(off), x: lin(qx), y: lin(qy) });
     // ---- the sand. Its broad drift of colour is the same sum the kit's sand aprons use, so the two meet without a line ----
-    // Out past the canyons it is drawn wide instead: old washes and pans kilometres long, or from above the plain would be squares of one size. That wide drift is
-    // read everywhere: its place is bent by two reads of its own, so its slopes cannot be told beforehand
-    const wide = smoothstep(4300, 5900, length(q)).toVar(), w0 = vec2(q.x.mul(0.86).add(q.y.mul(0.51)), q.y.mul(0.86).sub(q.x.mul(0.51))), w1_ = w0.add(vec2(about(nz(w0.div(7900)).r), about(nz(w0.div(7900).add(0.5)).g)).mul(900));
-    const far = nz(vec2(w1_.x.div(15500), w1_.y.div(5300))).r.mul(0.62).add(nz(vec2(w1_.x.div(6100), w1_.y.div(1500)).add(0.3)).g.mul(0.38)).toVar(), a = nz(q.div(310)).toVar(), b = nz(q.div(47).add(0.31)).toVar();
+    // Out past the canyons it is drawn wide instead: old washes and pans kilometres long, or from above the plain would be squares of one size (farOf, read out there only)
+    const wide = smoothstep(4300, 5900, length(q)).toVar(), a = nz(q.div(310)).toVar(), b = nz(q.div(47).add(0.31)).toVar();
+    const farOf = () => { const turned = (v) => vec2(v.x.mul(0.86).add(v.y.mul(0.51)), v.y.mul(0.86).sub(v.x.mul(0.51))), by = vec2(about(nzg(on((v) => turned(v).div(7900))).r), about(nzg(on((v) => turned(v).div(7900), 0.5)).g)).mul(900).toVar();
+      const at = (x, y, off) => { const g = on((v) => turned(v).div(vec2(x, y)), off); return nzg({ ...g, u: g.u.add(by.div(vec2(x, y))) }); }; return at(15500, 5300, 0).r.mul(0.62).add(at(6100, 1500, 0.3).g.mul(0.38)); };
+    let placed = null; const place = () => { placed = patternsAt({ on, nzg, dCam }); };   // each place's own ground, over the common sand (grounds.js): called where loose ground shows, before anything asks for it
     // stones lie in drifts: where water last ran, and on the crowns the wind keeps bare
     const stones = smoothstep(0.56, 0.72, b.b.mul(0.55).add(a.g.mul(0.45))).mul(smoothstep(190, 60, dCam)).mul(0.85).toVar();
     // what all loose ground shares: the two fine scans, each read only as near as it is seen, and the clay of a dry lake
@@ -70,18 +73,21 @@ export function makeSkin({ pics }) {
       If(cover.x.greaterThan(0.4).and(dCam.lessThan(160)), () => { const crackle = abs(mx_noise_float(vec3(q.mul(0.55), 41))).min(abs(mx_noise_float(vec3(q.mul(0.42).add(9), 43)))); crack.assign(smoothstep(0.045, 0.0, crackle).mul(smoothstep(160, 25, dCam)).mul(smoothstep(0.4, 0.65, cover.x)).mul(0.3)); });   // ground dug for a road is pale by a third at most (tools/hub-land.cjs) and has no cracks
       const clay = mix(vec3(0.67, 0.515, 0.385), vec3(0.76, 0.635, 0.505), smoothstep(0.2, 0.8, a.a)).mul(float(1).add(grit.mul(0.5)).sub(crack)).toVar();
       return { s1c, s1s, g1c, g1s, grit, clay }; };
-    const sandOf = ({ s1c, s1s, g1c, g1s, grit, clay }) => { const s2c = vec3(1).toVar(), s2s = vec2(0).toVar(), n0 = float(0).toVar(), tiny = smoothstep(4200, 1500, dCam), mid = about(b.g).mul(0.09).mul(smoothstep(420, 40, dCam));
+    const sandOf = ({ s1c, s1s, g1c, g1s, grit, clay }) => { const s2c = vec3(1).toVar(), s2s = vec2(0).toVar(), n0 = float(0).toVar(), far = float(0).toVar(), tiny = smoothstep(4200, 1500, dCam), mid = about(b.g).mul(0.09).mul(smoothstep(420, 40, dCam));
       If(wide.lessThan(1), () => { n0.assign(mx_noise_float(vec3(q.mul(0.004), 1)).mul(0.5).add(0.5)); });
+      If(wide.greaterThan(0), () => { far.assign(farOf()); });
       If(dCam.lessThan(900), () => { const g = on((v) => vec2(v.y, v.x.negate()).div(17.3)); s2c.assign(col(pics.sand, g)); If(dCam.lessThan(520), () => { s2s.assign(slo(pics.sand, g)); }); });
       const n = mix(n0, far, wide);
       let sand = mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), n).mul(about(a.r).mul(0.05).mul(tiny).add(about(nzg(on((v) => vec2(v.y, v.x).div(1730), 0.2)).g).mul(0.08).mul(float(1).sub(wide))).add(about(b.r).mul(0.05).mul(tiny)).add(1));
       sand = sand.mul(ease(s2c, smoothstep(900, 120, dCam).mul(0.55))).mul(mix(ease(s1c, near.mul(0.7)), ease(g1c, 0.9).mul(vec3(0.92, 0.84, 0.79)), stones));
+      sand = placed(sand);
       // the dry lake's clay; and moist soil, darker
-      sand = mix(sand, clay, cover.x); sand = mix(sand, vec3(0.19, 0.115, 0.065).mul(float(1).add(mid.mul(2)).add(grit)), cover.y.mul(0.8));
+      sand = mix(sand, clay.mul(mix(placed.whole, vec3(1), smoothstep(0.4, 0.65, cover.x))), cover.x);   // ground dug for a road is the place's own, only paler
+      sand = mix(sand, vec3(0.19, 0.115, 0.065).mul(float(1).add(mid.mul(2)).add(grit)), cover.y.mul(0.8));
       // what the eye reads as sand is mostly its slopes: ripples and small stones near, long low waves farther off. In a scan, up the picture is -z
       const sl = mix(s1s.mul(0.42), g1s.mul(0.8), stones).mul(near).add(vec2(s2s.y.negate(), s2s.x).mul(0.38).mul(smoothstep(520, 90, dCam))).mul(float(1).sub(cover.x.mul(0.75)));
       return { sand, Ns: normalize(Ng.add(vec3(sl.x, 0, sl.y.negate()))) }; };
-    if (level) { const k = sandOf(shared()); return { alb: k.sand, N: k.Ns, ao: float(1), dCam }; }
+    if (level) { place(); const k = sandOf(shared()); return { alb: k.sand, N: k.Ns, ao: float(1), dCam }; }
 
     // ---- the rock. Its beds wander: they follow the slow tilt the land was cut with, and dip and lift along a face, so no line runs level round the canyon ----
     // A narrow face of a broken cut may look quite another way than the ground round it, whose mean the points carry: its picture, laid from the ground's side, was drawn out along it in bands. Near by, where the two differ much, the face says which side the fine grain (ks) is laid from. The wide pictures (kx) stay as the ground has them, or each face would have a tone of its own
@@ -131,14 +137,14 @@ export function makeSkin({ pics }) {
 
     // ---- the loose ground, where it shows: sand on what is flat, what fell off the walls on their feet, bare slab on the tops ----
     const part = vec3(0).toVar(), Nl = vec3(Ng).toVar();
-    If(loose.greaterThan(0), () => { const L = shared(), sand = vec3(0).toVar(), Ns = vec3(Ng).toVar(), fallen = vec3(0).toVar(), slab = vec3(0).toVar(), Nf = vec3(Ng).toVar();
+    If(loose.greaterThan(0), () => { place(); const L = shared(), sand = vec3(0).toVar(), Ns = vec3(Ng).toVar(), fallen = vec3(0).toVar(), slab = vec3(0).toVar(), Nf = vec3(Ng).toVar();
       If(flat.greaterThan(0).and(cap.lessThan(1)), () => { const k = sandOf(L); sand.assign(k.sand); Ns.assign(k.Ns); });
       // the slopes at the walls' feet: what fell off them, blocks and all, the scan laid flat at two sizes; sand between. And the tops' slab
       If(cap.greaterThan(0).or(flat.lessThan(1)), () => { const s4at = (v) => vec2(v.x.mul(0.8).add(v.y.mul(0.6)), v.y.mul(0.8).sub(v.x.mul(0.6))).div(21), s4c = vec3(1).toVar(), s4s = vec2(0).toVar(), s5s = vec2(0).toVar(), g2c = vec3(1).toVar();
         If(dCam.lessThan(1500), () => { const g = on(s4at); s4c.assign(col(pics.cliff, g)); If(dCam.lessThan(500), () => { s4s.assign(slo(pics.cliff, g)); }); });
         If(dCam.lessThan(2200), () => { s5s.assign(slo(pics.cliff, on(s5at, 0.41))); });
         If(dCam.lessThan(700), () => { g2c.assign(col(pics.gravel, on((v) => v.div(11.7)))); });
-        const rubble = mix(vec3(0.44, 0.185, 0.10), vec3(0.60, 0.33, 0.195), b.a.mul(0.5).add(a.g.mul(0.5))).mul(ease(s4c, smoothstep(1500, 200, dCam).mul(smoothstep(8, 90, dCam).mul(0.6).add(0.3)))).mul(ease(s5c, 0.6)).mul(ease(g2c, smoothstep(700, 90, dCam))).mul(ease(L.g1c, near)).mul(about(a.b).mul(0.12).add(0.95));
+        const rubble = mix(vec3(0.44, 0.185, 0.10), vec3(0.60, 0.33, 0.195), b.a.mul(0.5).add(a.g.mul(0.5))).mul(ease(s4c, smoothstep(1500, 200, dCam).mul(smoothstep(8, 90, dCam).mul(0.6).add(0.3)))).mul(ease(s5c, 0.6)).mul(ease(g2c, smoothstep(700, 90, dCam))).mul(ease(L.g1c, near)).mul(about(a.b).mul(0.12).add(0.95)).mul(placed.half);
         fallen.assign(mix(rubble, L.clay, cover.x.mul(0.7)));
         If(cap.greaterThan(0), () => { slab.assign(mix(vec3(0.50, 0.235, 0.135), vec3(0.67, 0.40, 0.255), smoothstep(0.25, 0.75, nzg(on((v) => v.div(340), 0.15)).g.mul(0.6).add(b.g.mul(0.4)))).mul(ease(s5c, 0.75)).mul(ease(s4c, smoothstep(900, 90, dCam).mul(0.8))).mul(float(1).sub(joint.mul(0.45)))); });
         const sf = s4s.mul(smoothstep(500, 60, dCam).mul(smoothstep(6, 70, dCam).mul(0.5).add(0.3))).add(vec2(s5s.y.negate(), s5s.x).mul(smoothstep(2200, 500, dCam).mul(0.7)));

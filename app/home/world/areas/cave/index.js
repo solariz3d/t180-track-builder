@@ -33,7 +33,9 @@ export async function build(ctx, place, kit) {
     const extra = (P, N, ao) => { const v = v3(B).add(vec3(0, 3, 0)).sub(P), d = length(v); return hole1(P, N).mul(ao).add(beam.mul(0.5).mul(beamAt(P)).mul(dot(N, v3(ax).negate()).max(0)).add(beam.mul(vec3(1, 0.86, 0.72)).mul(dot(N, v.div(d)).mul(0.6).add(0.4).max(0)).mul(26).div(d.mul(d).add(90)).mul(ao).mul(smoothstep(8, 1, shape.past(shape.local(P)))))); };
     const sun = (P) => { const q = mouth.local(P), y = U.toSun.y.max(0.03), a = (90 - place.heading) * D2R, dx = U.toSun.x.mul(Math.cos(a)).sub(U.toSun.z.mul(Math.sin(a))), dz = U.toSun.x.mul(Math.sin(a)).add(U.toSun.z.mul(Math.cos(a)));
       const pass = (top, r) => { const t = float(top).sub(q.y).div(y).max(0); return smoothstep(r + 0.7, r - 0.7, length(vec2(q.x.add(dx.mul(t)).sub(sh.x), q.z.add(dz.mul(t)).sub(sh.z)))); }; return pass(sh.top - place.y, sh.r).mul(pass(52, sh.r + 4)); };
-    const DIM = 0.1, L = roomLight({ TSL, THREE, ctx, mouth, S, dim: DIM, sun, sky, extra, lamps: LAMPS });
+    // what the sunlit ground throws back: in the yard before the mouth only as much as the canyon lets sun in there
+    const bounce = (P) => TSL.mix(float(1), ctx.light.sunAt(P).mul(0.85).add(0.15), smoothstep(-4, 5, mouth.local(P).z));
+    const DIM = 0.1, L = roomLight({ TSL, THREE, ctx, mouth, S, dim: DIM, sun, sky, bounce, extra, lamps: LAMPS });
     const dimmed = (geo) => { const c = geo.attributes.color; for (let i = 0; i < c.count; i++) c.setX(i, c.getX(i) * DIM); own.push(geo); return geo; };
 
     // ---- the rock ----
