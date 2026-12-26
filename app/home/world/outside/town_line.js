@@ -18,7 +18,7 @@ const MID = [204, 93];   // the grid's middle
 export const SITE = { name: 'top town', ...(([x, z]) => ({ x, z }))(at(...MID)), heading: BEARING, w: 532, d: 278, y: 2.82, slope: [-0.0127, -0.0016], blend: 30 };
 export const own = (s, d) => [MID[0] - s, d - MID[1]];   // the same place in the site's own frame (areas/plan.js): +z north, +x west
 export const PLACE = { name: 'town_streets', x: SITE.x, z: SITE.z, y: SITE.y, heading: SITE.heading, footprint: { r: 480 }, swap: 640 };   // its row for areas/index.js, whose loader stands it there
-export const ENDS = { tower: { at: [458, 1345], r: 14 }, round: { at: at(-165, -36), r: 13 } };
+export const ENDS = { tower: { at: [458, 1345], r: 15.5 }, round: { at: at(-165, -36), r: 15.5 } };
 
 const polar = (deg, r) => [r * Math.cos(deg * Math.PI / 180), r * Math.sin(deg * Math.PI / 180)], line = (corners, step = 4) => layRoad({ corners, heights: [[0, 0], ['end', 0]], step }).p;
 const toward = ([x, z], [u, w], r) => { const l = Math.hypot(u - x, w - z); return [x + (u - x) / l * r, z + (w - z) / l * r]; }, ring = ({ at: [x, z], r }) => { const n = Math.ceil(2 * Math.PI * r / 2.5); return Array.from({ length: n + 1 }, (_, i) => { const t = (i % n) / n * 2 * Math.PI; return [x + r * Math.cos(t), z + r * Math.sin(t)]; }); };

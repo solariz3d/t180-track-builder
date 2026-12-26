@@ -16,6 +16,7 @@ import { SHORE, HOLES } from '../home/world/outside/lake_shore.js';
 import { mouthsOf } from '../home/world/outside/landdraw.js';
 import { layRiver, inRiver } from '../home/world/outside/riverwater.js';
 import { GATE, through } from '../home/world/outside/rivergate.js';
+import { BORES } from '../home/world/areas/rim_bridges/bore.js';
 
 export const LIFT = 0.3, SIDE = 12, LEAN = 4;   // m: over the ground; how far to either side it looks; the most a side may lift the road (past that it is a wall, not a slope)
 const FAR = 16000;
@@ -24,7 +25,7 @@ const inRing = (r, x, z) => { let on = false; for (let i = 0, j = r.length - 2; 
 
 export function groundOf(land) {
   if (!land || typeof land.at !== 'function' || !Array.isArray(land.tiles)) throw new Error('worldground: needs the land');
-  const mouths = mouthsOf([...Object.values(AREAS), GATE]), rows = layRiver(land, through()).rows, wet = inRiver(rows), top = land.tiles.reduce((m, t) => Math.max(m, t.hi), LAKE.level) + 1;
+  const mouths = mouthsOf([...Object.values(AREAS), GATE, ...BORES]), rows = layRiver(land, through()).rows, wet = inRiver(rows), top = land.tiles.reduce((m, t) => Math.max(m, t.hi), LAKE.level) + 1;
   const riverLevel = (x, z) => { let best = Infinity, level = -Infinity; for (const r of rows) { const d = (r.x - x) ** 2 + (r.z - z) ** 2; if (d < best) { best = d; level = r.level; } } return level; };
   // the roof over the floor of mouth m at (x, z): its arch at the face, the room's own height behind it
   const roof = (m, x, z) => { const o = m.place.opening, [lx, lz] = toLocal(m.place, x, z); return m.y + (lz > -14 ? archAt(o, lx) : m.size(-lz / o.depth)[1]); };

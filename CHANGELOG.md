@@ -7,6 +7,13 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **Both bridges of the rim road stand in rock.** Where they were to stand the land had a ledge too low, a wall too far back, or nothing. The rock is built out under them now and cut level where a foot rests, the walls behind broken
+  as the land's own are. At both ends of the bridge over the notch the way goes into the rock through a bored mouth; no road goes on behind it yet, so each bore ends in the dark. An open cut there instead is one word, `TUNNEL` in
+  `areas/rim_bridges/bore.js`, and a bake of the land. `tools/land/crossing.cjs`, `tools/land/bridges.cjs`.
+- **A steel arch for the gap.** From wall to wall a little under the south rim: two trusses braced to each other everywhere, and in every post and slanting bar the row of long
+  holes the real ones have, cut by the material and not by more triangles. Parts that ran through each other gave the earlier bridges away, so its joints were listed first, from photographs, and its maker writes no
+  file if two parts clip or one hangs. Both bridges have their places in the plan (`STAND` in `areas/rim_bridges/way.js` takes them out). The world's files may weigh 104 MB
+  in all now, from 90. `tools/blender/rim_bridges/gap.py`, `joints.md`, `app/home/world/areas/rim_bridges/`.
 - **The desert has its own sound.** Out there it was silent unless an engine ran. Wind now blows over open sand by day and a stiller wind by night, the one easing into the other with the hub's sun,
   quieter in the hall than outside. Two recordings given to the public domain, 5 MB, fetched once the hub stands and unpacked a few seconds at a time. Silent behind another page, in a hidden window and
   during a race. `app/home/world/sound/wind.js`, `wind/sources.txt`.
@@ -535,6 +542,8 @@ All notable changes to this project are recorded here. The format follows
 
 - **The first half minute runs more evenly.** While the places outside came in, the roads, the Ring and up to six places each did a piece of their work in the same frame, on top of the drawing, so many frames took two or three times as long as they should. They now wait in one line and
   take turns: a frame lets the next begin only while there is room left in it. `app/home/world/outside/turns.js`, `app/home/world/outside/desert.js`.
+- **Three roads are mended before the land is cut to them again.** The road up to the corner ran along the lip of the cliff on its drop side, whose broken edge stood beside it in teeth; it lies some 5 m further into the rock there, and the three highest teeth are smaller, not gone: 4.8, 5.3 and 6.3 m where they stood 5.6, 6.5 and 8.2. The north rim road climbed at up to 9.3 %; it stays
+  under 9. The two turning circles in the town are wide enough to drive round, 15.5 m instead of 13 and 14. `app/home/world/outside/corner_line.js`, `rimnorth_line.js`, `town_line.js`.
 - **The places outside stand sooner.** After the hub was shown its card went on building shaders for the best part of a minute, 864 of them, and most differed from another only in a number: a colour, how high the dirt lies, where a lamp hangs,
   how large a place is. Those numbers are handed to the shader now and not written into it, so 296 are built, and the last place stands 40 s after the picture and not 55. Nothing looks another way, and a frame costs what it did.
   `app/home/world/kit/surface.js`, `shadow.js`, `areas/stops/parts.js`, `areas/circuit/lights.js`.

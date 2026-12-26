@@ -40,6 +40,7 @@
 //
 // AN AREA THAT FAILS (its file, its build or its compile) is left out with one console error that names it; the others and the hub carry on.
 import { AREAS, BESIDE, NAMES, yawOf } from './plan.js';
+import { STAND as RIM_BRIDGES, PLACES as RIM_PLACES } from './rim_bridges/way.js';
 import { freeze, freezeBut, stand } from '../still.js';
 export { NAMES };
 
@@ -63,6 +64,7 @@ const MODULES = {
   circuit_bridge: () => import('./circuit_bridge/index.js'),   // nor is this
   circuit_needle: () => import('./circuit_needle/index.js'),   // nor is this: the arch at the Needle, and the tower's light
   circuit_view: () => import('./circuit_view/index.js'),   // nor is this
+  rim_notch: () => import('./rim_bridges/index.js'), rim_gap: () => import('./rim_bridges/index.js'),   // nor are these: the rim road's two bridges, in the plan once the rock has their seats
   drift: () => import('./drift/index.js'),   // nor is this: the drift track's tar, and what stands beside it
   drift_paddock: () => import('./drift_paddock/index.js'),   // nor is this
   drift_hall: () => import('./drift_hall/index.js'),   // nor is this: the hall in the cliff the drift track runs through, and its needle of rock
@@ -79,7 +81,7 @@ const MODULES = {
   well: () => import('./well/index.js'),   // nor is this: the whole desert once more, small, in a pit
 };
 // the order they come in: what the hub's own cameras see first
-export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'solarfarm', 'lines', 'nuclear', 'cave', 'base', 'hidden', 'town_streets', 'lookout', 'goose_gate', 'goose_boat', 'goose_plane', 'loop_bridge', 'circuit_pits', 'circuit', 'circuit_bridge', 'circuit_needle', 'circuit_view', 'drift', 'drift_hall', 'drift_paddock', 'garden', 'old_race', 'cinema', 'sand_sofa', 'sand_letterbox', 'sand_tree', 'sand_fence', 'sand_phone', 'ears', 'listening', 'dishes', 'old_planes', 'cable_ferry', 'north_arch', 'north_pool', 'mine', 'breakers', 'first_line', 'pendulum', 'well'];   // the circuit after its pits: it asks each frame whether they lay the tar along them
+export const ORDER = ['dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'solarfarm', 'lines', 'nuclear', 'cave', 'base', 'hidden', 'town_streets', 'lookout', 'goose_gate', 'goose_boat', 'goose_plane', 'loop_bridge', 'circuit_pits', 'circuit', 'circuit_bridge', 'circuit_needle', 'circuit_view', 'drift', 'drift_hall', 'drift_paddock', 'garden', 'old_race', 'cinema', 'sand_sofa', 'sand_letterbox', 'sand_tree', 'sand_fence', 'sand_phone', 'ears', 'listening', 'dishes', 'old_planes', 'cable_ferry', 'north_arch', 'north_pool', 'mine', 'breakers', 'first_line', 'pendulum', 'well', ...(RIM_BRIDGES ? Object.keys(RIM_PLACES) : [])];   // the circuit after its pits: it asks each frame whether they lay the tar along them
 
 // near, far or neither, for a distance: `was` is what is shown now ('near' or 'far')
 export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap * HYST : swap) ? 'near' : 'far'; }
