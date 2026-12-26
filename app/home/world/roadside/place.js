@@ -9,7 +9,8 @@
 //       lamps   each on a drawn row     boards   the outside of a hairpin     markers   both edges, but none before a wall, where the gutter runs     signs   with text: the road that meets this one
 //   OUT                     how far out from the tar's edge each piece stands
 //   wallTop(line, s, side)  m over the tar's edge the wall must reach, not cut off at WALL.most
-//   dressOf(line, spots)    four numbers a drawn row, for drawRoads' dress: which middle line (0 none, 1 broken, 2 double), metres to the nearest lamp, bend, lamp's side
+//   dressOf(line, spots, roads)    four numbers a drawn row, for drawRoads' dress: which middle line (0 none, 1 broken, 2 double), metres to the nearest lamp, bend, lamp's side. roads: all there
+//                           are, for the line looks across a joint into the road that goes on (onward.js); left out, the road is alone
 //   pool(ds, dv, h)         a lamp's light on the road, 1 under it: ds metres along to it, dv across to its head, h its height. The shader works out the same sum
 export const OUT = { rail: 0.5, post: 0.62, marker: 0.62, sign: 1.3, board: 1.3, lamp: 1.45, wall: 1.7, net: 1.7, below: 2.2 };
 export const RAIL = { fall: 2, more: 20, gap: 24, bridge: 20 };          // m: a fall that needs one (within 12 m); how far it runs on; gaps closed; how far before a bridge
@@ -18,7 +19,8 @@ export const LAMP = { every: 36, height: 7.6, arm: 2.5, clear: 6 };      // m: c
 import { whole } from './lay.js';
 import { hasKerb } from './kerb.js';
 import { sharing } from './rough.js';
-const HAIRPIN = 61, BOARD = 12, DOUBLE = 60, EITHER = 30, SIGN = 10, FALL = 1.5, SAND = 3;   // SAND, m: a bank that falls no more than this in 8 m stands by itself
+import { DOUBLE, middleAt } from './onward.js';
+const HAIRPIN = 61, BOARD = 12, SIGN = 10, FALL = 1.5, SAND = 3;   // SAND, m: a bank that falls no more than this in 8 m stands by itself
 
 const K = (side) => (side < 0 ? 1 : 0);   // a pair's place for a side
 
@@ -69,9 +71,9 @@ export function* placing(line) {
 export const pool = (ds, dv, h = LAMP.height) => h ** 3 / (h * h + ds * ds + dv * dv) ** 1.5;
 // where a lamp's head hangs, metres across
 export const headAt = (half, side) => side * (half + OUT.lamp - LAMP.arm);
-export const dressOf = (line, spots) => whole(dressing(line, spots));
-export function* dressing(line, { lamps }) {
-  const { stations, closed, length: L, road } = line, out = new Float32Array(stations.length * 4), tight = stations.filter((q) => Math.abs(q.bend) > 1 / DOUBLE).map((q) => q.s), apart = (a, b) => { const d = Math.abs(a - b); return closed ? Math.min(d, L - d) : d; };
-  for (let i = 0; i < stations.length; i++) { if (i % 32 === 31) yield 'a road\'s dress'; const q = stations[i]; let ds = 1000, side = 0; for (const l of lamps) { const d = apart(l.s, q.s); if (d < ds) { ds = d; side = l.side; } } out.set([road.kind !== 'paved' ? 0 : tight.some((s) => apart(s, q.s) <= EITHER) ? 2 : 1, ds, q.bend, side], 4 * i); }
+export const dressOf = (...a) => whole(dressing(...a));
+export function* dressing(line, { lamps }, roads = [line.road]) {
+  const { stations, closed, length: L, road } = line, out = new Float32Array(stations.length * 4), middle = middleAt(road, roads, stations.filter((q) => Math.abs(q.bend) > 1 / DOUBLE).map((q) => q.s)), apart = (a, b) => { const d = Math.abs(a - b); return closed ? Math.min(d, L - d) : d; };
+  for (let i = 0; i < stations.length; i++) { if (i % 32 === 31) yield 'a road\'s dress'; const q = stations[i]; let ds = 1000, side = 0; for (const l of lamps) { const d = apart(l.s, q.s); if (d < ds) { ds = d; side = l.side; } } out.set([road.kind !== 'paved' ? 0 : middle(q.s), ds, q.bend, side], 4 * i); }
   return out;
 }

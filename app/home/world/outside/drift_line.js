@@ -151,7 +151,7 @@ function lay(name, text, closed) {
 }
 const ALL = Object.entries(LINES).map(([name, text]) => lay(name, text, name === 'the lap' || name === 'the skid circle'));
 const cut = 17, IN = ALL.find((W) => W.name === 'the way in');
-export const GATE = { name: 'drift track, way in', kind: 'paved', w: 8, dark: true, runsOn: true, p: IN.p.slice(0, cut + 1), y: IN.y.slice(0, cut + 1) };
+export const GATE = { name: 'drift track, way in', kind: 'paved', w: 8, dark: true, runsOn: true, bar: true, p: IN.p.slice(0, cut + 1), y: IN.y.slice(0, cut + 1) };
 export const GATE_MOUTH = { road: GATE.name, r: 10 }, GATE_RANK = { [GATE.name]: [[0, 1.9], [30, 1.6]] };
 for (const k of ['p', 'y', 'lean', 'half', 'bend']) IN[k] = IN[k].slice(cut); IN.s = IN.s.slice(cut).map((v, _, a) => v - a[0]);
 export const WAYS = ALL;
