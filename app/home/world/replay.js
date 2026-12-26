@@ -45,7 +45,7 @@ export function sourceOf(n, turns = NONE) {
 }
 
 export function createReplay({ renderer, scene, camera, pass }) {
-  const B = renderer.backend, plain = renderer._renderObjects; let on = true, frame = 0, writes = 0, drawer = null, key = null, seenFrame = -1;
+  const B = renderer.backend, plain = renderer._renderObjects; let on = true, frame = 0, writes = 0, drawer = null, key = null, seenFrame = -1, aside = -1;
   const recs = new Map(), kins = new WeakMap(), values = new Map(), mats = new Map(), pics = new Map(), n = { played: 0, sent: 0, unknown: 0, told: 0, drawn: 0, plain: 0, written: 0, calls: 0 }; let last = { ...n };   // object -> its records; a shader's make-up; the page's numbers; the materials' numbers; the pictures
   const whys = new Map(), no = (why) => { whys.set(why, (whys.get(why) || 0) + 1); return null; };
   const N = () => renderer._nodes, nodeFrame = (ro) => N().getNodeFrameForRender(ro);
@@ -121,8 +121,9 @@ export function createReplay({ renderer, scene, camera, pass }) {
 
   renderer._renderObjects = function (list, cam, sc, lightsNode, passId = null) { const c = this._currentRenderContext;
     if (!on || cam !== camera || sc !== scene || passId !== null || !c || c.renderTarget !== pass.renderTarget || scene.overrideMaterial || this._currentRenderBundle || this._compilationPromises || this._rehearsalPromises || !B.get(c).currentPass) return plain.call(this, list, cam, sc, lightsNode, passId);
-    if (drawer !== B.draw) { drawer = B.draw; return plain.call(this, list, cam, sc, lightsNode, passId); }   // somebody has begun to look at every draw, or has stopped: they see this picture's
-    const id = N().nodeFrame.renderId; if (id !== seenFrame) { seenFrame = id; look(lightsNode); }
+    const id = N().nodeFrame.renderId; if (drawer !== B.draw) { drawer = B.draw; aside = id; }   // somebody has begun to look at every draw, or has stopped: they see this picture's, all its lists: what is seen through comes in a second one
+    if (id === aside) return plain.call(this, list, cam, sc, lightsNode, passId);
+    if (id !== seenFrame) { seenFrame = id; look(lightsNode); }
     return draws(list, lightsNode, passId); };
   return { on: (yes) => { on = !!yes; }, dispose: () => { on = false; dropAll(); renderer._renderObjects = plain; },
     state: () => { const un = new Map(); let kept = 0, always = 0, hooked = 0; for (const l of recs.values()) for (const r of l) { kept++; if (r.always) { always++; for (const x of r.kin.unknown) { const t = `${x.constructor.type} ${x.name || x.scope || x.property || x.nodeType || ''}`; un.set(t, (un.get(t) || 0) + 1); } } if (r.hooked) hooked++; } return { on, kept, always, hooked, last, values: values.size, materials: mats.size, pictures: pics.size, refused: Object.fromEntries(whys), unknown: Object.fromEntries(un) }; } };

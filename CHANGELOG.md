@@ -1,6 +1,4 @@
 # Changelog
-- **A camera in flight costs the page an eighth to over a third less.** Each thing in the picture was worked out from the start for every frame, some 4 microseconds apiece, and a camera on its way sees 300 to 600 of them. What has not
-  changed is now drawn from a record of its draw, in the same order, so the picture is the same. What moves or changes colour is followed in the same frame. `app/home/world/replay.js`, `app/home/world/kit/worn.js`, `world.js`.
 
 All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
@@ -305,6 +303,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **A camera in flight costs the page an eighth to over a third less.** Each thing in the picture was worked out from the start for every frame, some 4 microseconds apiece, and a camera on its way sees 300 to 600 of them. What has not
+  changed is now drawn from a record of its draw, in the same order, so the picture is the same. What moves or changes colour is followed in the same frame. `app/home/world/replay.js`, `app/home/world/kit/worn.js`, `world.js`.
 - **An idle shot draws only what it can see.** Its way is known before it begins, so what never puts a point on the screen along it, behind rock, behind the building or behind a place, was looked up once and is
   not drawn while the shot runs: over a quarter of all that was. All of it is there again the moment the camera leaves the shot's way. After a change to the land the lists are made anew: `tools/shot-sees.cjs`.
 - **The top of the hub's two outer walls no longer flashes from far off.** Seen edge on it is less than a point high, sunlit over a shaded wall, and stood for one picture and was gone in the next.
