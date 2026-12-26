@@ -97,13 +97,14 @@ async function gather(w) {
   for (const h of w.sides.halos) found.lamps.push({ at: [h.x, h.y, h.z], power: h.power, street: true });
   const { standing } = await import(`${WORLD}/kit/shadow.js`), kits = []; for (const { lamps } of standing) for (const l of lamps) { const at = Array.isArray(l.at) ? l.at : l.at.toArray(); if (apart(kits, at, 0.1)) kits.push({ at, power: l.power || 1, colour: l.colour || [1, 0.72, 0.42], reach: l.reach, always: l.always ? Number(l.always) : 0 }); }
   found.lamps = [...kits, ...found.lamps.filter((l) => l.street || apart(kits, l.at))];   // (what the kit says of a lamp is the nearer to it)
+  if (w.land) for (const l of found.lamps) { const high = Math.round(l.at[1] - w.land.at(l.at[0], l.at[2])); if (!l.street && high > 1) l.high = high; }   // (one under the ground has none)
   found.left = [...left.values()]; return found;
 }
 
 // THE LAMPS AS THE PATCH'S LIGHTS: a street lamp is a wide cone down, a place's own shines all round, as far as it reaches there. Those of one kind and strength stand in one row of settings
 const LAMP = { NIGHT: 'NIGHT_SMOOTH', most: 60, street: 2.6 };   // street: what a street lamp's strength is among the kit's (roadside/index.js POWER). How strong that is in the game: look/rules.js lampOf
 function lampsIni(lamps) {
-  const kinds = new Map(); for (const l of lamps) { if (!l.at.every(Number.isFinite)) throw new Error('worldfx: a lamp hangs nowhere'); const p = l.street ? LAMP.street * Math.round(l.power * 5) / 5 : l.power, kind = [l.street ? 'a street lamp' : 'a lamp', l.street ? 24 : Math.round(l.reach), lampOf(l.street ? [1, 0.66, 0.33] : l.colour, p).join(', '), l.always ? 'always' : 'night'].join('|'); if (!kinds.has(kind)) kinds.set(kind, []); kinds.get(kind).push(l.at); }
+  const kinds = new Map(); for (const l of lamps) { if (!l.at.every(Number.isFinite)) throw new Error('worldfx: a lamp hangs nowhere'); const p = l.street ? LAMP.street * Math.round(l.power * 5) / 5 : l.power, kind = [l.street ? 'a street lamp' : 'a lamp', l.street ? 24 : Math.round(l.reach), (l.street ? lampOf([1, 0.66, 0.33], p) : lampOf(l.colour, p, { reach: l.reach, high: l.high })).join(', '), l.always ? 'always' : 'night'].join('|'); if (!kinds.has(kind)) kinds.set(kind, []); kinds.get(kind).push(l.at); }
   const out = []; for (const [kind, all] of kinds) { const [what, reach, colour, when] = kind.split('|'); for (let a = 0; a < all.length; a += LAMP.most) { const far = Math.min(900, Math.max(250, 20 * reach)); out.push(`[LIGHT_SERIES_...]\nDESCRIPTION = ${what}\n${all.slice(a, a + LAMP.most).map((p, i) => `POSITION_${i} = ${p.map((v) => v.toFixed(2)).join(', ')}`).join('\n')}\nDIRECTION = 0, -1, 0\nSPOT = ${what === 'a street lamp' ? 150 : 0}\nSPOT_SHARPNESS = 0.2\nRANGE = ${reach}\nRANGE_GRADIENT_OFFSET = 0.1\nDIFFUSE_CONCENTRATION = 0.85\nCOLOR = ${colour}\nFADE_AT = ${far}\nFADE_SMOOTH = ${Math.round(far / 5)}\nSHADOWS = 0\n${when === 'night' ? `CONDITION = ${LAMP.NIGHT}\n` : ''}`); } }
   return out.join('\n');
 }

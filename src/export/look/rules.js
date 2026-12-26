@@ -13,10 +13,14 @@ const litBy = (factor) => (factor * FIT) ** CURVE, lift = (times) => times ** (1
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // A LAMP. Its colour and its strength both go through the power: read off a night picture of the game, where a lamp of 12 gave 1 : 0.66 : 0.33 back as 1 : 0.4 : 0.09, and twenty-five times the hub's light.
 // STREET: a street lamp's strength (power 2.6 in the hub). With WORLD.diffuse it lights a road some two thirds as strongly in the game's numbers as the middle of other tracks' lamps and roads do, for sand is paler than tar and the pools overlap
-// lampOf(colour, power) -> [r, g, b, strength] for the settings       GLASS: the ksEmissive of a lit lamp's glass, the middle of other tracks'. LAMPS: what our own air multiplies all lamps by, so that the ground
+// lampOf(colour, power, { reach, high }) -> [r, g, b, strength] for the settings       GLASS: the ksEmissive of a lit lamp's glass, the middle of other tracks'. LAMPS: what our own air multiplies all lamps by, so that the ground
 // right under a street lamp has the hub's light: there the game's lamp, RANGE 24 and 7.6 m up, leaves 0.576 of its strength (its fall is close to the hub's from there on)
 const STREET = 6, UNDER = 0.576, GLASS = +glowOf(60, GLOW.night).toFixed(1), LAMPS = 1 / (STREET ** CURVE * UNDER * litBy(WORLD.diffuse));
-const lampOf = (colour, power) => [...colour.map((v) => +lift(v).toFixed(2)), +(STREET * lift(power / 2.6)).toFixed(1)];
+// reach, high: a lamp of another reach, that hangs so high. The hub's light falls off with the square of the way as well as toward its reach (kit/shadow.js readLamps), the game's only toward its reach: said by
+// its power alone, a mast 33 m up gave twelve times too much on the ground. So the two are made equal down there, as far off as the lamp is high; with no height known, a quarter of its reach
+const hubFall = (d, reach) => { const t = clamp(1 - d / reach, 0, 1), s = t * t * (3 - 2 * t); return s * s / (1 + 0.06 * d * d); }, gameFall = (d, reach) => clamp((1 - d / reach) / 0.9, 0, 1) ** 2;
+const POST = { high: 7.6, reach: 24 }, given = (d, reach) => hubFall(d, reach) / gameFall(d, reach);
+const lampOf = (colour, power, { reach = POST.reach, high = reach === POST.reach ? POST.high : reach / 4 } = {}) => [...colour.map((v) => +lift(v).toFixed(2)), +(STREET * lift(power / 2.6 * given(clamp(high, 2, reach * 0.6), reach) / given(POST.high, POST.reach))).toFixed(1)];
 // what the hub's own light says (kit/light.js lit): how much of the sky a surface mirrors, for how rough it is, what it mirrors square on, and how squarely it is seen
 const mirrored = (rough, square, facing) => { const r = 1 - rough, a = Math.min(r * r, 2 ** (-9.28 * facing)) * r - 0.0275 * rough + 0.0425; return clamp(square * (1.04 - 0.572 * rough - 1.04 * a) + Math.max(0, 1.04 * a + 0.022 * rough - 0.04), 0, 1); };
 // the same surface in the game's five numbers. No glint is stronger than 6: past that a field of mirrors only flares. The patch squares what is mirrored, raises both falls to 2.2 times the power, and multiplies the strength by FIT; and the light it falls under is the one WORLD.diffuse is made up for
