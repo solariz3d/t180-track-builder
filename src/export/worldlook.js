@@ -18,7 +18,7 @@ const CELLS = 'look_cells.dds', FAR_FROM = 900;   // m: a mesh that comes in her
 const LAID = { rock: 'scan:cliff', far: 'scan:cliff', ground: 'scan:sand', tar: 'scan:asphalt', earth: 'scan:gravel' };   // the land's kinds, on a thing that is no land and no road of the desert's: the scan, in the thing's own colour
 // what the table has no row for. By the name a thing is known by, the first that fits; a brick is this file's own (brickOf)
 const MORE = [
-  [/(^|[-:_ ])sand$|north-pool-bank|^farm-earth|^well:(10|20|edge|sheet)$/, 'scan:sand'], [/soil$/, 'scan:sand'], [/^circuit-(gravel|service-road)|^well:roads$/, 'scan:gravel'],
+  [/(^|[-:_ ])sand$|north-pool-bank|^farm-earth|^well:(5|10|20|edge|sheet)$/, 'scan:sand'], [/soil$/, 'scan:sand'], [/^circuit-(gravel|service-road)|^well:roads$/, 'scan:gravel'],
   [/^:(beyond|notch bore|river gate|rocks)|^north[-_](arch|pool)|^wild-stone|^side-(land|stone)-/, 'scan:cliff'], [/^farm-wall/, 'scan:sandstone'], [/^(stops-brick|town-oldbrick)$/, 'brick'],
   [/^(hub|lower ring|ribs and columns|pillars|soffit|stops-soffit|hub-floor|hub-garden-walls|hub-roads-concrete|speakers, stone|gate|town-oldwalk)$|^side-concrete-|^circuit-gate-paving/, 'scan:concrete'], [/^hub-roads-drive$/, 'scan:asphalt'], [/^hub-garden-wood$/, 'scan:timber'],
   [/^side-sheet-|^kit-[0-9a-f]{6}$|^town-oldpaint$/, 'scan:painted'], [/^side-steel-|^(speakers, steel|hub-roads-rail|solarfarm-metal|pendulum-line)$/, 'metal'], [/^side-net-|^base:mesh$/, 'net'], [/^side-lens-|^(light lines|hub-roads-light|stops-neon)$/, 'glow'],

@@ -1,8 +1,11 @@
 // worldhide.js: BOXES INSIDE THE ROCK, behind which the game draws nothing. The Shaders Patch asks for each mesh whether a box hides it; a box that stands wholly inside a butte or a canyon wall takes
 // away only what the rock hides anyway. Boxes and not a mesh: boxes work with the patch as it is installed, a mesh only for a player who has switched a setting on.
 //
-//   blockersIn({ at, reach, solid, most })  -> [{ corners: [[x, z] four, in turn], top }]     at(x, z): how high the land lies; reach: half the land's width, m; solid(x, z): false where there is a room, a tunnel or a road
-//                                     under the land's face; most: how many boxes at most. A box is all that lies under its top: the patch lets it down from there
+//   blockersIn({ at, reach, solid })  -> [{ corners: [[x, z] four, in turn], top }], every box that fits and stands over the ground round it, thousands.     at(x, z): how high the land lies; reach: half the land's width, m; solid(x, z): false where there is a room, a tunnel or a road
+//                                     under the land's face; a box is all that lies under its top: the patch lets it down from there
+//   chosen(boxes, { eyes, things, most }) -> { boxes, spared, seen }: the ones worth having: each next one spares the most that no earlier one did. eyes: [[x, y, z]]; things: [{ lo, hi, from, to, triangles }], a mesh's two corners and the distances it
+//                                     is there between. spared, seen: meshes, summed over the eyes, that a box hides, and that are there at all
+//   settled(boxes, at, corners)       -> the same, let down where a crack the search stepped over comes closer than LEFT. corners: every corner point [x, y, z] of the land's own triangles, for between them nothing lies lower; a box's rim is asked every FINE metres
 //   blockersIni(boxes)                -> the lines for extension/ext_config.ini
 //   hides(boxes, eye, [lo, hi])       -> does one box alone hide all of a thing that lies between those two corners from that eye?
 'use strict';
@@ -16,8 +19,8 @@ function largest(ones, n, worth) {
   return best;
 }
 
-function blockersIn({ at, reach, solid = () => true, most = 120 }) {
-  if (!(reach > 0) || !(most > 0)) throw new Error('worldhide: a land has a width, and a number of boxes is over nothing');
+function blockersIn({ at, reach, solid = () => true }) {
+  if (!(reach > 0)) throw new Error('worldhide: a land has a width');
   const n = Math.floor(2 * reach / CELL), found = [];
   for (const turn of TURNS) { const c = Math.cos(turn * Math.PI / 180), s = Math.sin(turn * Math.PI / 180), place = (a, b) => [a * c - b * s, a * s + b * c], low = new Float32Array(n * n), ground = new Float32Array(n * n);
     // the lowest the land lies in a square, its rim taken in; a square that is not solid through and through has none
@@ -30,11 +33,29 @@ function blockersIn({ at, reach, solid = () => true, most = 120 }) {
         // what it can hide goes by how far it stands over the ground beside it
         let round = Infinity; const R = 5; for (let j = Math.max(0, r.j0 - R); j < Math.min(n, r.j0 + r.h + R); j++) for (let i = Math.max(0, r.i0 - R); i < Math.min(n, r.i0 + r.w + R); i++) round = Math.min(round, ground[j * n + i]);
         const over = top - round; if (!(over >= LEAST)) continue; const a0 = r.i0 * CELL - reach + INSET, b0 = r.j0 * CELL - reach + INSET, a1 = a0 + r.w * CELL - 2 * INSET, b1 = b0 + r.h * CELL - 2 * INSET;
-        found.push({ corners: [place(a0, b0), place(a1, b0), place(a1, b1), place(a0, b1)], top, worth: (a1 - a0 + b1 - b0) * over }); } } }
-  // the best first; one that mostly stands where a better one of its height stands already adds nothing
-  found.sort((a, b) => b.worth - a.worth); const out = [];
-  for (const f of found) { if (out.length === most) break; let there = 0, all = 0; for (let v = 0.1; v < 1; v += 0.2) for (let u = 0.1; u < 1; u += 0.2) { const [p, q, , r] = f.corners, x = p[0] + (q[0] - p[0]) * u + (r[0] - p[0]) * v, z = p[1] + (q[1] - p[1]) * u + (r[1] - p[1]) * v; all++; if (out.some((o) => o.top >= f.top - STEP && inside(o.corners, x, z))) there++; } if (there <= all * 0.4) out.push(f); }
-  return out.map(({ corners, top }) => ({ corners, top }));
+        found.push({ corners: [place(a0, b0), place(a1, b0), place(a1, b1), place(a0, b1)], top }); } } }
+  return found;
+}
+
+const DRAW = 20000;   // triangles that weigh as much as one more draw
+function chosen(boxes, { eyes, things, most = 120 }) {
+  if (!(most > 0) || !eyes.length) throw new Error('worldhide: some boxes, and from somewhere'); const mids = things.map((t) => t.lo.map((v, k) => (v + t.hi[k]) / 2)), saves = boxes.map(() => []), turn = (v) => Math.atan2(Math.sin(v), Math.cos(v)); let seen = 0;
+  eyes.forEach((e, n) => {
+    const there = []; things.forEach((t, i) => { const m = mids[i], d = Math.hypot(...m.map((v, k) => v - e[k])); if (d >= t.from && (!t.to || d < t.to)) there.push({ i, a: Math.atan2(m[2] - e[2], m[0] - e[0]), d }); }); seen += there.length; there.sort((p, q) => p.a - q.a);
+    boxes.forEach((b, j) => { if (e[1] <= b.top && inside(b.corners, e[0], e[2])) return; const c = b.corners.map(([x, z]) => ({ a: Math.atan2(z - e[2], x - e[0]), d: Math.hypot(x - e[0], z - e[2]) })), side = c.map((q) => turn(q.a - c[0].a)), from = c[0].a + Math.min(...side), wide = Math.max(...side) - Math.min(...side), near = Math.min(...c.map((q) => q.d)) * 0.7;
+      // only what lies in the box's own share of the round, looked up in the list that goes by the way it lies
+      for (const shift of [-2 * Math.PI, 0, 2 * Math.PI]) { let lo = 0, hi = there.length; while (lo < hi) { const m = (lo + hi) >> 1; if (there[m].a < from + shift) lo = m + 1; else hi = m; } for (let k = lo; k < there.length && there[k].a <= from + shift + wide; k++) { const q = there[k]; if (q.d > near && through(b, e, mids[q.i]) && hides([b], e, [things[q.i].lo, things[q.i].hi])) saves[j].push(n * things.length + q.i); } } });
+  });
+  const got = new Set(), out = [], worth = (id) => 1 + things[id % things.length].triangles / DRAW, sum = (l) => l.reduce((s, id) => (got.has(id) ? s : s + worth(id)), 0), left = saves.map((l, j) => ({ j, v: sum(l) })).filter((q) => q.v > 0).sort((p, q) => q.v - p.v);
+  // what a box still adds only ever falls, so the first whose worth stands after it is asked anew is the best
+  while (out.length < most && left.length) { const q = left.shift(); q.v = sum(saves[q.j]); if (!(q.v > 0)) continue; if (left.length && q.v < left[0].v) { let k = left.findIndex((o) => o.v <= q.v); if (k < 0) k = left.length; left.splice(k, 0, q); continue; } out.push(boxes[q.j]); for (const id of saves[q.j]) got.add(id); }
+  return { boxes: out, spared: got.size, seen };
+}
+const FINE = 0.25, LEFT = 1;   // m
+function settled(boxes, at, corners) {
+  const low = boxes.map(() => Infinity), wide = boxes.map(({ corners: c }) => [0, 1].flatMap((k) => [Math.min(...c.map((p) => p[k])), Math.max(...c.map((p) => p[k]))]));
+  for (const [x, y, z] of corners) for (let i = 0; i < boxes.length; i++) if (y < low[i] && x >= wide[i][0] && x <= wide[i][1] && z >= wide[i][2] && z <= wide[i][3] && inside(boxes[i].corners, x, z)) low[i] = y;
+  return boxes.map(({ corners: c, top }, i) => { let least = low[i]; c.forEach((p, k) => { const q = c[(k + 1) % 4], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / FINE); for (let j = 0; j <= n; j++) least = Math.min(least, at(p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n)); }); return { corners: c, top: Math.min(top, Math.floor(least - LEFT)) }; });
 }
 function inside(c, x, z) { let side = 0; for (let k = 0; k < 4; k++) { const a = c[k], b = c[(k + 1) % 4], v = Math.sign((b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])); if (!v) continue; if (side && v !== side) return false; side = v; } return true; }
 
@@ -50,4 +71,4 @@ function through({ corners, top }, e, p) {
 }
 function hides(boxes, eye, [lo, hi]) { const corners = Array.from({ length: 8 }, (_, k) => [k & 1 ? hi[0] : lo[0], k & 2 ? hi[1] : lo[1], k & 4 ? hi[2] : lo[2]]); return boxes.some((b) => (eye[1] > b.top || !inside(b.corners, eye[0], eye[2])) && corners.every((p) => through(b, eye, p))); }
 
-module.exports = { blockersIn, blockersIni, hides, inside, UNDER };
+module.exports = { blockersIn, chosen, settled, blockersIni, hides, inside, UNDER };

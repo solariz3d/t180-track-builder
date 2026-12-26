@@ -9,8 +9,8 @@
 //   node tools/world-ac.cjs --world --out <folder> [--only roads,hub]              all of it: the land, the hub, the roads, every place, what grows, the water; ground.kn5 has all that is hit and the start on the drive.
 //                                                                                 --only: the files whose names begin so, and nothing of the land. What is left out, and what is grey for want of a colour, is said at the end
 //   node tools/world-ac.cjs --paint <folder> [--dots 4096]                        the land's eight pictures as the look wants them, a program each, four at a time; a picture that is there is left
-//   node tools/world-ac.cjs --world --look <that folder> --out <folder>           the world dressed: every thing in its own look, with the settings (extension/ext_config.ini) and the soft dark; blockers.json: the boxes
-//                                                                                 inside the rock that --lighter takes. What no row of the look's table takes is said at the end
+//   node tools/world-ac.cjs --world --look <that folder> --out <folder>           the world dressed: every thing in its own look, with the settings (extension/ext_config.ini) and the soft dark. What no row of the look's
+//                                                                                 table takes is said at the end
 //   node tools/world-ac.cjs --lighter <track folder> --out <folder>               the same track once more, not a mesh less: second names of its files, and settings that have the game load what is near and skip what the rock hides
 //   node tools/world-ac.cjs --read <folder>[,<folder>]                                       what the files in it come to, and what is drawn of them from the hub, from each place and from the worst spot
 //   node tools/world-ac.cjs --whole                                               writes nothing: every tile and all nine places cut and joined, and counted
@@ -116,23 +116,32 @@ function hollows(land) { const at = new Set(), key = (x, z) => `${Math.floor(x /
 async function writeWorld(S0, { out, again, only, cell, look }) {
   const t0 = Date.now(), say = (what) => console.log(`${((Date.now() - t0) / 1000).toFixed(0)} s: ${what}`), w = await WHOLE.openWhole({ say }), { PLAN } = w.W, leftOut = [], unknown = new Map(), names = []; fs.mkdirSync(out, { recursive: true });
   for (const [name, why] of Object.entries(w.failed)) { console.log(`NOT BUILT: ${name}: ${why}`); process.exitCode = 1; }
-  let land = null, dress = null, under = null; if (look) { land = await openLand(w.mouths); dress = DRESS.openDress({ light: await openLight(land) }); under = hollows(land); say('the hour\'s light is worked out'); }
+  let land = null, dress = null; if (look) { land = await openLand(w.mouths); dress = DRESS.openDress({ light: await openLight(land) }); say('the hour\'s light is worked out'); }
   const drawn = (scene) => scene.root.children.filter((m) => m.type === 'mesh' && m.renderable !== false);
   if (!only) { land = land || await openLand(w.mouths); const g = await WRITE.groundOf(w); names.push(...writeLand(land, S0(land), { out, cell, again, dressed: dress && ((name, meshes, k) => { const s = dress.landScene(name, meshes, S0(land).sheets[k].name, painted(look, S0(land).sheets[k]), sceneOf); dress.shade(drawn(s)); return s; }), also: { open: WHOLE.openIn(w.mouths, PLAN), lower: LAND.lowered(land, WRITE.tarPoints(w)), hits: g.hits, spots: g.spots } })); fs.writeFileSync(path.join(out, 'start.json'), JSON.stringify(g.at)); say('the land is written'); }
-  for await (const f of WRITE.sceneSteps(w, { sceneOf, bothSides, leftOut, unknown, only, dress })) if (f) { if (dress) { dress.shade(drawn(f.scene)); under.see(drawn(f.scene)); } writeOnce(out, `${f.file}.kn5`, again, f.scene); names.push(`${f.file}.kn5`); say(f.file); }
+  for await (const f of WRITE.sceneSteps(w, { sceneOf, bothSides, leftOut, unknown, only, dress })) if (f) { if (dress) { dress.shade(drawn(f.scene)); } writeOnce(out, `${f.file}.kn5`, again, f.scene); names.push(`${f.file}.kn5`); say(f.file); }
   if (!only || dress) fs.writeFileSync(path.join(out, 'models.ini'), modelsIni(names)); w.close();
   if (dress) { const name = path.basename(path.resolve(out)), put = (f, d) => fs.writeFileSync(path.join(out, f), d); fs.mkdirSync(path.join(out, 'extension'), { recursive: true }); put('extension/ext_config.ini', dress.ini(w.sides.halos.map((h) => ({ at: [h.x, h.y - 0.05, h.z] })))); const v = dress.vao(); for (const f of [`${name}.vao-patch`, 'models.vao-patch']) put(f, v); say('the settings and the soft dark');
-    if (!only) { const boxes = HIDE.blockersIn({ at: land.at, reach: 7600, solid: under.solid }); put('blockers.json', JSON.stringify(boxes)); say(`${boxes.length} boxes inside the rock, clear of ${under.count} squares with something under them`); }
     console.log('WORN, by what a thing is made of:'); for (const [is, k] of [...dress.said.kinds].sort((a, b) => b[1].triangles - a[1].triangles)) console.log(`   ${k.row && !/^left/.test(k.row) ? ' ' : '*'} ${is}: ${k.style}, ${Math.round(k.triangles)} triangles${k.row && !/^left/.test(k.row) ? '' : `; ${k.row || 'no row takes it'}: ${[...k.where].join('; ')}`}`); }
   console.log(`LEFT OUT, ${leftOut.length}:`); for (const q of leftOut) console.log(`   ${q.what}: ${q.why}${q.triangles ? `, ${q.triangles} triangles` : ''}`); console.log(`GREY, ${unknown.size}:`); for (const [k, from] of unknown) console.log(`   ${k}: ${from}`);
 }
 
 // ---- the lighter twin ----
 const STREAM = (files) => `[KN5_STREAMING_...]\r\nFILES = ${files.join(', ')}\r\nMESHES = ?\r\nLAYOUT_SPECIFIC = 0\r\nINCLUDE_PHYSICS_MESHES = 0\r\n`;
-function lighter(from, out) {
-  const own = path.basename(path.resolve(from)), name = path.basename(path.resolve(out)); if (fs.existsSync(out)) throw new Error(`world-ac: ${out} is there already`); const boxes = JSON.parse(fs.readFileSync(path.join(from, 'blockers.json'), 'utf8')), models = [...fs.readFileSync(path.join(from, 'models.ini'), 'utf8').matchAll(/^FILE=(.+?)\s*$/gm)].map((m) => m[1]);
+// the boxes worth having for what lies written: every mesh by its own two corners, seen from a driver's height at a point in every EYES metres of each paved and dirt road
+const EYES = 700, ROADS_IN = 'roads.kn5';
+async function boxesFor(from) {
+  const land = await openLand(), under = hollows(land), things = [], eyes = [], kept = new Set(), files = modelsOf(from).filter((f) => f !== 'ground.kn5'); if (!files.includes(ROADS_IN)) throw new Error(`world-ac: no ${ROADS_IN} in ${from}: from where is it seen?`);
+  for (const f of files) { const back = readBack(path.join(from, f)).meshes, shapes = readKn5(path.join(from, f)).meshes; back.forEach((m, i) => { if (!m.drawn) return; const P = shapes[i].pos, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let k = 0; k < P.length; k++) { const c = k % 3; if (P[k] < lo[c]) lo[c] = P[k]; if (P[k] > hi[c]) hi[c] = P[k]; }
+      things.push({ lo, hi, from: m.lodIn, to: m.lodOut, triangles: m.triangles }); if (!/^land_\d+\.kn5$/.test(f)) under.see([{ positions: P }]); if (f === ROADS_IN && m.lodIn === 0) { const key = `${Math.floor(P[0] / EYES)},${Math.floor(P[2] / EYES)}`; if (!kept.has(key)) { kept.add(key); eyes.push([P[0], P[1] + 1.2, P[2]]); } } }); }
+  const all = HIDE.blockersIn({ at: land.at, reach: 7600, solid: under.solid }), r = HIDE.chosen(all, { eyes, things }); console.log(`${r.boxes.length} boxes of ${all.length} that fit, clear of ${under.count} squares with something under them; from ${eyes.length} points of the roads, looking all round, they spare ${(100 * r.spared / r.seen).toFixed(1)}% of the meshes that are there (${Math.round(r.spared / eyes.length)} of ${Math.round(r.seen / eyes.length)})`); return HIDE.settled(r.boxes, land.at, cornersOf(land));
+}
+function* cornersOf(land) { const n = (land.TILE_N + 1) ** 2; for (const t of land.tiles) { const P = land.meshOf(t).position; for (let i = 0; i < n; i++) yield [P[3 * i] + t.x0, P[3 * i + 1], P[3 * i + 2] + t.z0]; } }
+const modelsOf = (dir) => [...fs.readFileSync(path.join(dir, 'models.ini'), 'utf8').matchAll(/^FILE=(.+?)\s*$/gm)].map((m) => m[1]);
+function lighter(from, out, boxes) {
+  const own = path.basename(path.resolve(from)), name = path.basename(path.resolve(out)); if (fs.existsSync(out)) throw new Error(`world-ac: ${out} is there already`); const models = modelsOf(from);
   const walk = (d) => fs.readdirSync(path.join(from, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])); if (!models.length) throw new Error(`world-ac: ${from} lists no models`);
-  for (const f of walk('')) { const to = path.join(out, f === `${own}.vao-patch` ? `${name}.vao-patch` : f); fs.mkdirSync(path.dirname(to), { recursive: true }); if (/\.(ini|json)$/.test(f)) fs.copyFileSync(path.join(from, f), to); else fs.linkSync(path.join(from, f), to); }
+  for (const f of walk('')) { const to = path.join(out, f === `${own}.vao-patch` ? `${name}.vao-patch` : f); fs.mkdirSync(path.dirname(to), { recursive: true }); if (/\.ini$/.test(f)) fs.copyFileSync(path.join(from, f), to); else fs.linkSync(path.join(from, f), to); }
   // what is hit is loaded whole either way, so its file is not among those that are streamed
   const ini = path.join(out, 'extension/ext_config.ini'); fs.writeFileSync(ini, [fs.readFileSync(ini, 'utf8').trimEnd(), STREAM(models.filter((f) => f !== 'ground.kn5')), HIDE.blockersIni(boxes)].join('\r\n\r\n')); console.log(`${out}: ${models.length} models, the same files; ${models.length - 1} of them streamed, ${boxes.length} boxes`);
 }
@@ -193,7 +202,7 @@ async function whole(land, S) {
 async function main(argv) {
   const say = (k, d) => { const i = argv.indexOf(`--${k}`); if (i < 0) return d; if (argv[i + 1] === undefined || argv[i + 1].startsWith('--')) throw new Error(`world-ac: --${k} needs a value`); return argv[i + 1]; };
   if (argv.includes('--world')) { if (!say('out')) throw new Error('world-ac: say where with --out <folder>'); const only = say('only'); return writeWorld((l) => LAND.sheetsOf(l), { out: say('out'), again: argv.includes('--again'), only: only && only.split(','), cell: Number(say('join', 640)), look: say('look') }); }
-  if (argv.includes('--lighter')) { if (!say('out')) throw new Error('world-ac: say where with --out <folder>'); return lighter(say('lighter'), say('out')); }
+  if (argv.includes('--lighter')) { if (!say('out')) throw new Error('world-ac: say where with --out <folder>'); if (fs.existsSync(say('out'))) throw new Error(`world-ac: ${say('out')} is there already`); return lighter(say('lighter'), say('out'), await boxesFor(say('lighter'))); }
   if (argv.includes('--paint')) { const dots = Number(say('dots', 4096)), one = say('sheet', null); if (![1024, 2048, 4096].includes(dots)) throw new Error('world-ac: --dots 1024, 2048 or 4096'); return paint(say('paint'), dots, one === null ? null : Number(one)); }
   const land = await openLand(), S = LAND.sheetsOf(land); if (argv.includes('--whole')) return whole(land, S); if (argv.includes('--read')) return readAll(say('read'), land);
   const out = say('out'), dots = Number(say('dots', 2048)); if (!out) throw new Error('world-ac: say where with --out <folder>, or --whole'); if (![1024, 2048, 4096].includes(dots)) throw new Error('world-ac: --dots 1024, 2048 or 4096');
@@ -207,5 +216,5 @@ async function main(argv) {
   fs.writeFileSync(files[1], writeKn5(landScene(land, S, tileAt(land, b.d * Math.cos(a), b.d * Math.sin(a)), 'butte', dots))); tell(files[1]);
   const p = placeScene(await PLACE.openPlace(place)); fs.writeFileSync(files[2], writeKn5(p.scene)); tell(files[2]); if (p.unknown.length) console.log(`   grey, for want of a colour that could be read: ${p.unknown.join(', ')}`);
 }
-module.exports = { readBack, bothSides, placeMeshes, tileAt, openLand, landScene, placeScene, viewFrom, hollows, lighter };
+module.exports = { readBack, bothSides, placeMeshes, tileAt, openLand, landScene, placeScene, viewFrom, hollows, lighter, cornersOf };
 if (require.main === module) main(process.argv.slice(2)).catch((e) => { console.error(e.stack); process.exitCode = 1; });
