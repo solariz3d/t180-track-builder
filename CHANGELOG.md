@@ -320,6 +320,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **A left drag in the hub turns the car, as the right one does.** It swung the camera round the car, stayed at the angle where it was let go, and had to come home before the next car could be chosen. Now it spins the car, with its fling, and a car change starts at once; a press that moves less than 4 px is still a click. The camera's turn by hand round a proto is gone with it. A drag let go outside the window, or lost, ends there. `app/home/world/world.js`, `areas/protos/flight.js`; `orbit.js` is taken out.
 - **HALO is one piece with its road.** The station stood on a kerbed box with two straight strips laid up to it. Its yard has one worn outline now, open to the highway at two curved mouths with an island of sand and the
   sign between them, as real stations have; a clean floor lies under the roof only, and the sand is swept from the highway before it. No building moved and the land is as it was. `hub/roads_yards.js`: a row in `YARDS` for each place.
 - **A camera in flight costs the page an eighth to over a third less.** Each thing in the picture was worked out from the start for every frame, some 4 microseconds apiece, and a camera on its way sees 300 to 600 of them. What has not

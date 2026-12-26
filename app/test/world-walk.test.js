@@ -1,18 +1,17 @@
 // world-walk.test.js: node --test app/test/world-walk.test.js. On foot round the hub (app/home/world/walk/walk.js, held by world.js as it holds the free camera).
-// The world is a stand-in made as world.js makes its frame and its keys: each frame the hub places its camera and its lens, the orbit turns it, and the walk lays
+// The world is a stand-in made as world.js makes its frame and its keys: each frame the hub places its camera and its lens, and the walk lays
 // its pose over that; a key is heard by the walk first, and only a key it does not take reaches the arrows' glide. The hub's floor is the real one.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
-const { createOrbit } = require('../home/world/orbit.js');
 const load = Promise.all([import('../home/world/walk/walk.js'), import('../home/world/walk/feet.js'), import('../home/world/hub/sizes.js')]);
 const FRAME = 1 / 60, FLOOR = [{ kind: 'disc', x: 0, z: 0, r: 60, y0: -1, y1: 0 }], HERE = { x: 0, y: 0, z: 0, face: 0 };
 
 async function world(cars = 14) {
-  const [{ createWalk }, F, { hubSizes }] = await load, S = hubSizes(cars), walk = createWalk(), orb = createOrbit(), solids = F.hubSolids(S); let chosen = 1; orb.drag(0.4);
+  const [{ createWalk }, F, { hubSizes }] = await load, S = hubSizes(cars), walk = createWalk(), solids = F.hubSolids(S); let chosen = 1;
   return { walk, S, chosen: () => chosen,
     start: () => walk.enter({ solids, at: F.standAt(S, chosen), bound: F.BOUND }),
     key(code) { if (walk.down(code)) return; if (code === 'ArrowRight') chosen++; },
-    frame(dt = FRAME) { orb.step(dt); const a = orb.angle(), hub = { eye: [Math.cos(a) * 9, 1.4, Math.sin(a) * 9], target: [0, 0.8, 0], fov: 30 }; if (!walk.on()) return hub; const p = walk.frame(dt); return { eye: p.eye, target: p.target, fov: p.fov }; } };
+    frame(dt = FRAME) { const hub = { eye: [Math.cos(0.4) * 9, 1.4, Math.sin(0.4) * 9], target: [0, 0.8, 0], fov: 30 }; if (!walk.on()) return hub; const p = walk.frame(dt); return { eye: p.eye, target: p.target, fov: p.fov }; } };
 }
 
 test('in beside the chosen car, looking at it; keys held walk; Esc, and the next frame is the hub\'s own, lens and all, and no key reached the hub', async () => {

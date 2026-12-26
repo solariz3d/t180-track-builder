@@ -3,7 +3,7 @@
 // F7 on Drive flies the camera through walls; F7 or Esc again hands the camera back to the hub. The flight's maths is the builder's own free camera
 // (app/camera/cameras.js createRig, free mode: move, look), given here as `createRig` so this file needs no loader; world.js loads cameras.js the first
 // time F7 is pressed and lays the pose this returns over the hub's each frame. The hub's own camera is never written by this file, so the frame after the
-// flight ends is the hub's pose exactly (its world re-places the camera each frame, the orbit and idle cameras over it).
+// flight ends is the hub's pose exactly (its world re-places the camera each frame, the idle cameras over it).
 //
 // Keys (by the physical key, e.code): W A S D move, Space or E up, Ctrl or Q down, Shift faster (SPEED.boost), the wheel the speed (SPEED.step a notch),
 // the mouse looks. While flying EVERY key is the flight's (world.js swallows it), so no key changes the car or reaches the hub, Alt and Meta combinations aside.

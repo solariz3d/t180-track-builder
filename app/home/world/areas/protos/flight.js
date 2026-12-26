@@ -6,7 +6,6 @@
 //     F.to(i, k)       from car i of the hub to plate k. On the way back it turns where it is; with the camera at another plate it goes over to k
 //     F.home(i) -> car  back to car i. On the way there it turns where it is. The car it comes back to: another than i where it was still among the cars, and then the hub's own glide goes on from there
 //     F.cut()          the hub's own camera has it at once
-//     F.drag(rad)      the turn round a plate moved by hand
 //     F.frame(dt) -> { pos, target, fov } or null: null when the hub's own camera has it
 //     F.state() -> { at: 'hub' | 'out' | 'there' | 'back', i, k, hall, s, long, speed }     hall: it is where the place cannot be made out
 //   routeOf(S, P, { i, k, turn }) -> { long, T, line, pose(u, g), ... }  one way in one piece; u how far on it is, 0 at the hub's car: the share of the time T it would take by the hub's own glide
@@ -158,7 +157,6 @@ export function createFlight({ S, P, fov = 30, reduced = () => false, glide = GL
       if (to !== R.i && R.at(u) > R.gate) swap(routeOf(S, P, { i: to, k: R.k, fov, glide, turn: { a: R.a, way: R.turnWay } })); i = R.i; if (at === 'out') turnBack(false); return i;
     },
     cut() { then = null; if (at !== 'hub') land(); },
-    drag(rad) { if (at === 'there') { a += rad; if (!whole(P)) { const m = middle(P, k); a = m + Math.max(-swingOf(P), Math.min(swingOf(P), near(a - m))); } round = 0; } },
     frame(dt) {
       if (at === 'hub') return null;
       if (at === 'there') { if (!reduced()) { round = Math.min(1, round + dt / 1.5); if (!whole(P)) swingAt(); const m = whole(P) ? 1 : 1 - 0.75 * smooth((Math.abs(near(a - middle(P, k))) - swingOf(P) * 0.6) / (swingOf(P) * 0.4)); a += roundWay * TURN.rate * smooth(round) * m * dt; } return turnPose(P, k, a); }
