@@ -12,6 +12,7 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { fetchDds } from '../kit/surface.js';
+import { openGrounds, patternsAt } from './grounds.js';
 const { float, vec2, vec3, vec4, cross, dFdx, dFdy, select, If, positionView, cameraWorldMatrix, texture, cameraPosition, normalize, dot, abs, length, smoothstep, mix, pow, sin, mx_noise_float } = TSL;
 
 const ASSETS = new URL('../assets/', import.meta.url), SCANS = { cliff: 'ground/', sand: 'kit/', gravel: 'kit/' };
@@ -21,9 +22,9 @@ export async function openPictures() {
   const made = [], one = async (url, srgb) => { const d = await fetchDds(url, srgb), t = new THREE.CompressedTexture(d.mips, d.w, d.h, d.format); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.flipY = false; t.generateMipmaps = false; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; t.needsUpdate = true; made.push(t); return t; };
   const table = async (dir) => { const r = await fetch(new URL(`${dir}surfaces.json`, ASSETS)); if (!r.ok) throw new Error(`the land: ${dir}surfaces.json answered ${r.status}`); return r.json(); };
-  const tables = { 'ground/': table('ground/'), 'kit/': table('kit/') }, out = {};
+  const grounds = openGrounds(), tables = { 'ground/': table('ground/'), 'kit/': table('kit/') }, out = {};
   await Promise.all(Object.entries(SCANS).map(async ([name, dir]) => { const [c, n, t] = await Promise.all([one(new URL(`${dir}${name}_c.dds`, ASSETS), true), one(new URL(`${dir}${name}_n.dds`, ASSETS), false), tables[dir]]); out[name] = { c, n, mean: t[name].mean }; }));
-  out.noise = drift(); made.push(out.noise); out.dispose = () => made.forEach((t) => t.dispose()); return out;
+  await grounds; out.noise = drift(); made.push(out.noise); out.dispose = () => made.forEach((t) => t.dispose()); return out;
 }
 
 // A point on a ledge says "flat", and a triangle that hangs from it down the cliff would carry that all the way: sand poured over the edge like icing. So where the
@@ -59,6 +60,7 @@ export function makeSkin({ pics }) {
     // read everywhere: its place is bent by two reads of its own, so its slopes cannot be told beforehand
     const wide = smoothstep(4300, 5900, length(q)).toVar(), w0 = vec2(q.x.mul(0.86).add(q.y.mul(0.51)), q.y.mul(0.86).sub(q.x.mul(0.51))), w1_ = w0.add(vec2(about(nz(w0.div(7900)).r), about(nz(w0.div(7900).add(0.5)).g)).mul(900));
     const far = nz(vec2(w1_.x.div(15500), w1_.y.div(5300))).r.mul(0.62).add(nz(vec2(w1_.x.div(6100), w1_.y.div(1500)).add(0.3)).g.mul(0.38)).toVar(), a = nz(q.div(310)).toVar(), b = nz(q.div(47).add(0.31)).toVar();
+    const placed = patternsAt({ q, nz, dCam });   // each place's own ground, over the common sand (grounds.js)
     // stones lie in drifts: where water last ran, and on the crowns the wind keeps bare
     const stones = smoothstep(0.56, 0.72, b.b.mul(0.55).add(a.g.mul(0.45))).mul(smoothstep(190, 60, dCam)).mul(0.85).toVar();
     // what all loose ground shares: the two fine scans, each read only as near as it is seen, and the clay of a dry lake
@@ -76,6 +78,7 @@ export function makeSkin({ pics }) {
       const n = mix(n0, far, wide);
       let sand = mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), n).mul(about(a.r).mul(0.05).mul(tiny).add(about(nzg(on((v) => vec2(v.y, v.x).div(1730), 0.2)).g).mul(0.08).mul(float(1).sub(wide))).add(about(b.r).mul(0.05).mul(tiny)).add(1));
       sand = sand.mul(ease(s2c, smoothstep(900, 120, dCam).mul(0.55))).mul(mix(ease(s1c, near.mul(0.7)), ease(g1c, 0.9).mul(vec3(0.92, 0.84, 0.79)), stones));
+      sand = placed(sand);
       // the dry lake's clay; and moist soil, darker
       sand = mix(sand, clay, cover.x); sand = mix(sand, vec3(0.19, 0.115, 0.065).mul(float(1).add(mid.mul(2)).add(grit)), cover.y.mul(0.8));
       // what the eye reads as sand is mostly its slopes: ripples and small stones near, long low waves farther off. In a scan, up the picture is -z
@@ -138,7 +141,7 @@ export function makeSkin({ pics }) {
         If(dCam.lessThan(1500), () => { const g = on(s4at); s4c.assign(col(pics.cliff, g)); If(dCam.lessThan(500), () => { s4s.assign(slo(pics.cliff, g)); }); });
         If(dCam.lessThan(2200), () => { s5s.assign(slo(pics.cliff, on(s5at, 0.41))); });
         If(dCam.lessThan(700), () => { g2c.assign(col(pics.gravel, on((v) => v.div(11.7)))); });
-        const rubble = mix(vec3(0.44, 0.185, 0.10), vec3(0.60, 0.33, 0.195), b.a.mul(0.5).add(a.g.mul(0.5))).mul(ease(s4c, smoothstep(1500, 200, dCam).mul(smoothstep(8, 90, dCam).mul(0.6).add(0.3)))).mul(ease(s5c, 0.6)).mul(ease(g2c, smoothstep(700, 90, dCam))).mul(ease(L.g1c, near)).mul(about(a.b).mul(0.12).add(0.95));
+        const rubble = mix(vec3(0.44, 0.185, 0.10), vec3(0.60, 0.33, 0.195), b.a.mul(0.5).add(a.g.mul(0.5))).mul(ease(s4c, smoothstep(1500, 200, dCam).mul(smoothstep(8, 90, dCam).mul(0.6).add(0.3)))).mul(ease(s5c, 0.6)).mul(ease(g2c, smoothstep(700, 90, dCam))).mul(ease(L.g1c, near)).mul(about(a.b).mul(0.12).add(0.95)).mul(placed.half);
         fallen.assign(mix(rubble, L.clay, cover.x.mul(0.7)));
         If(cap.greaterThan(0), () => { slab.assign(mix(vec3(0.50, 0.235, 0.135), vec3(0.67, 0.40, 0.255), smoothstep(0.25, 0.75, nzg(on((v) => v.div(340), 0.15)).g.mul(0.6).add(b.g.mul(0.4)))).mul(ease(s5c, 0.75)).mul(ease(s4c, smoothstep(900, 90, dCam).mul(0.8))).mul(float(1).sub(joint.mul(0.45)))); });
         const sf = s4s.mul(smoothstep(500, 60, dCam).mul(smoothstep(6, 70, dCam).mul(0.5).add(0.3))).add(vec2(s5s.y.negate(), s5s.x).mul(smoothstep(2200, 500, dCam).mul(0.7)));

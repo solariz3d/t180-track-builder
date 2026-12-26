@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The desert floor is another in each place.** One pale sand covered nearly all of it. Now the hub stands on red flats, the airfield's lake lies in pale ground, and the solar farm, the drift track, the power plant, the solar tower, the race circuit
+  and the far south-west each have a floor of their own, with bushes, wind streaks, bare slabs or painted clay as seen from above. All of them stay near the common sand, give way to one another over hundreds of metres, and are run through by dry washes
+  that follow the land's slopes. Drawn for this, no photograph in it. `outside/grounds.js`, `tools/hub-grounds.cjs`, `outside/landskin.js`.
 - **The rim road goes on round the south.** The two rim bridges stood with no road to them. It runs now from the west rim to the south face, 28 km along the steps in the rock with a hairpin where one gives over to the next,
   over the notch and over the gap, with a loop of its own out to the edge. At the notch it goes through a rib of rock at each end of the bridge and turns in the open behind. The road is laid in three pieces that end
   where a bridge's own tar begins, and past such an end no ground is made (`square` in `outside/network.js`), or the gap under the bridge would fill. `app/home/world/outside/rimsouth_line.js`, `areas/rim_bridges/bore.js`.

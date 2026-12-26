@@ -11,6 +11,7 @@
 //     cast.grain                       the noises, scans and line drawing it is made with, for a material of the same family (../dam/wall.js)
 //     dressIn(object, 'concrete', material, order)   puts a material on one named surface of what kit.one() gave, on its near version only
 import { grainOf, fetchDds } from '../../kit/surface.js';
+import { leanAt } from '../../outside/grounds.js';
 
 export const LIFT = 120, LIP = 25, PANEL = [1.2, 2.4];
 const KIT = new URL('../../assets/kit/', import.meta.url), LIME = [0.66, 0.62, 0.55], SOIL = [0.44, 0.265, 0.165];
@@ -36,7 +37,7 @@ export async function castOf({ kit, THREE, TSL, light: air, rest = async () => {
   const off = (x, step) => fract(x.div(step).sub(0.5)).sub(0.5).abs().mul(step), line = (d, w, px) => smoothstep(float(w).add(px), float(w).mul(0.3), d).mul(float(w).mul(1.6).div(px.max(1e-5)).min(1));
   // which way a surface's own u runs in the world
   const along = (P, Ng, U) => { const p1 = dFdx(P), p2 = dFdy(P), u1 = dFdx(U.x), u2 = dFdy(U.x), s = sign(dot(cross(p1, p2), Ng)), T = cross(p2, Ng).mul(u1).add(cross(Ng, p1).mul(u2)).mul(s); return T.mul(inverseSqrt(dot(T, T).max(1e-20))); };
-  const land = (P) => mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5)).mul(mix(vec3(1), sandy.at(vec2(P.x, P.z.negate())), smoothstep(75, 18, length(P.sub(cameraPosition))).mul(0.7)));   // the bare land's own colour and grain, as outside/landskin.js lays them
+  const land = (P) => mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5)).mul(leanAt(P)).mul(mix(vec3(1), sandy.at(vec2(P.x, P.z.negate())), smoothstep(75, 18, length(P.sub(cameraPosition))).mul(0.7)));   // the bare land's own colour and grain, as outside/landskin.js lays them
   const ripples = (P) => { const n = texture(grains, vec2(P.x, P.z).div(3)), k = smoothstep(75, 18, length(P.sub(cameraPosition))).mul(0.42); return vec3(n.a.mul(2).sub(1).mul(k), 0, n.g.mul(2).sub(1).mul(k).negate()); };
 
   const onLand = (S, alb, N, P) => { const s = air.shadeOf(P); let k = float(1); if (S) k = mix(float(1), S.at(P, normalize(normalWorld)), smoothstep(S.radius, S.radius * 0.8, length(P.xz.sub(vec2(S.center.x, S.center.z))))); return air.lit(alb, N, P, vec2(s.x.mul(k), s.y)); };

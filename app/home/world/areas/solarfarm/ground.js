@@ -5,13 +5,14 @@
 // Flat things are lifted a little with the eye's distance: far off the depth picture cannot tell a hand's breadth from nothing.
 import { geo } from '../../kit/index.js';
 import { openRoads } from '../../hub/roads_surface.js';
+import { leanAt } from '../../outside/grounds.js';
 import { WAYS, FENCE, YARD, COURT, FORECOURT, CANOPY, HUTS, HUT, LAMPS, APPROACH } from './layout.js';
 
 export function makeGround({ ctx, kit, stuff }) {
   const { THREE, TSL, light } = ctx, { Fn, float, vec2, vec3, attribute, varying, positionGeometry, positionWorld, normalWorld, normalize, smoothstep, mix, abs, max, min, fract, length, fwidth, exp, uv, cos, sin, step } = TSL;
   const group = new THREE.Group(), floor = new THREE.Group(), geos = [], keep = (g) => { geos.push(g); return g; }, U = light.U, C = (k) => vec3(U[k]), nz = stuff.nz; group.name = 'solarfarm-ground'; group.add(floor);
   // the desert's own drifting sand (outside/desert.js), for what is made of it
-  const sandOf = (P) => mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), TSL.mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5));
+  const sandOf = (P) => mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), TSL.mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5)).mul(leanAt(P));
 
   // ---- the ways. Their earth, stones and blown sand are the canyon's own dirt road (hub/roads_surface.js). Pressed into it, and into the sand where that lies over it, a few
   // pairs of ruts that run the whole length: a flat floor between two crisp edges, a crumbled lip, the tread's print in the fresh ones. A sheet of sand fills a rut most of

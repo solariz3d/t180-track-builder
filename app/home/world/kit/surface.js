@@ -13,6 +13,7 @@ import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import '../ddstex.js';
 import { thinLeaves, FULL } from './green.js';
 import { toneOf, handedOver } from './pack.js';
+import { leanAt } from '../outside/grounds.js';
 const { Fn, If, float, vec2, vec3, texture, attribute, uv, positionWorld, positionGeometry, normalWorld, normalize, cross, dot, sign, smoothstep, mix, dFdx, dFdy, inverseSqrt, sqrt, max, length, hash, instanceIndex, mx_noise_float } = TSL;
 
 export const NAMES = ['sandstone', 'sand', 'gravel', 'clay', 'concrete', 'steel', 'painted', 'asphalt', 'adobe', 'timber'];
@@ -118,7 +119,7 @@ export function makeSurfaces({ base, table, light }) {
         N.assign(normalize(T.mul(k).mul(nx).add(B.mul(k).mul(ny)).add(Ng.mul(z))));
       }
       // a sand apron takes the bare land's own drifting colour (outside/desert.js), so its rim does not show (0.86: the scan also mirrors a little sky, which the bare land does not)
-      if (bare) { const L = mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5)); alb.assign(alb.mul(r0.xyz).mul(L).mul(0.86)); } else
+      if (bare) { const L = mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5)).mul(leanAt(P)); alb.assign(alb.mul(r0.xyz).mul(L).mul(0.86)); } else
       alb.assign(alb.mul(r0.xyz).mul(big.r.sub(0.5).mul(0.26).add(1)).mul(mid.g.sub(0.5).mul(0.14).add(1)));
       if (tint) alb.mulAssign(tint);
       alb.mulAssign(hash(tone().add(17)).sub(0.5).mul(r2.x.mul(2)).add(1));
