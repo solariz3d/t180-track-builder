@@ -26,6 +26,7 @@ import { createSun } from '../hub/sun.js';
 import { createMaterials } from '../hub/materials.js';
 import * as garden from '../hub/garden.js';
 import { SAMPLES } from '../hub/garden_leaf.js';
+import { createRoomCapture } from '../hub/room.js';
 import { dressBays } from '../hub/bays.js';
 import { darkBays } from '../hub/bays_dark.js';
 import { layFloor } from '../hub/floor.js';
@@ -94,16 +95,19 @@ export async function build(ctx) {
   for (const m of hid) m.visible = false;
   const landBack = desert.plain();
   const capR = (S.spiral.wallR + rr - 3.6) / 2, capA = bays[0];
+  // It is drawn as the frame draws the scene, and with the environment node the scene keeps, so the shaders built for it are the scene's own (hub/room.js): what
+  // the paint mirrors meanwhile is og's sky, and the line of light over the cars is left out, as they always were in this picture
   // The capture is REHEARSED first (vendored three, PATCHES.md patch 1; reflection.js's first captureEnv does the same): its pipelines (every room material
   // drawn into the capture's own target, and the PMREM's) would otherwise build at draw, in one frame of up to 4 s when the GPU's shader cache holds none.
   // Rehearsed, they are built async, off the frame; what the rehearsal drew is discarded and the capture is taken again with every pipeline ready
-  const pmrem = new THREE.PMREMGenerator(ctx.renderer), capture = () => pmrem.fromScene(scene, 0.03, 0.1, 160, { position: new THREE.Vector3(capR * Math.cos(capA), 2.5, capR * Math.sin(capA)) });
+  const mirrored = TSL.pmremTexture(scene.environmentNode.value), ringSeen = TSL.uniform(0); scene.environmentNode = mirrored.add(sun.ringEnv().mul(ringSeen));   // and after dark the line of light over the cars, which the capture may not have seen lit
+  const seen = createRoomCapture({ renderer: ctx.renderer, scene, samples: SAMPLES, position: new THREE.Vector3(capR * Math.cos(capA), 2.5, capR * Math.sin(capA)) }), capture = () => seen.take();
   await ctx.timed('room capture', async () => { let dry = null; await ctx.renderer.rehearseAsync(() => { dry = capture(); }); if (dry) dry.dispose(); });
   const envRT = capture();
   for (const m of hid) m.visible = true;
   landBack();
-  pmrem.dispose(); w.dropSky();
-  scene.environmentNode = TSL.pmremTexture(envRT.texture).add(sun.ringEnv());   // and after dark the line of light over the cars, which the capture may not have seen lit
+  mirrored.value = envRT.texture; ringSeen.value = 1;
+  seen.dispose(); w.dropSky();
   const first = depthFirst([scene]); ctx.cleanup(() => first.dispose());   // the building's depth before its paint, once the capture is taken: it needs none
   sun.apply();   // the environment's share, the room's light and the exposure, for the sky now
 

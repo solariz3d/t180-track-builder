@@ -35,8 +35,8 @@
 //   world.show(on)  the page's word on whether the world shows: false while a mode covers it (L322: the loop asks for no frame until true; loop.js)
 //   world.W      the measuring surface (the timing table's harness reads it)
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
-import { pass, mrt, output, normalView, metalness, roughness, packNormalToRGB, materialClearcoat, positionViewDirection, dot, pow, abs, vec2, float, uniform }
-  from '../../vendor/three/build/three.tsl.js';
+import { uniform } from '../../vendor/three/build/three.tsl.js';
+import { makeScenePass } from './scenepass.js';   // the pass the world is drawn in, and its attachments
 import { lights as lightsOf } from '../../vendor/three/build/three.tsl.js';   // L338: the empty lights node every material but the lit slot's takes
 import * as og from './themes/og.js';   // L353: the showroom ring, the default world
 import * as reflection from './themes/reflection.js';   // L361: the Reflection Point (MIRROR, variant C)
@@ -578,10 +578,7 @@ class T180World extends HTMLElement {
 
     // ---- the frame: one scene pass with its attachments (fixed: every world's materials write them), then the world's post over it ----
     const pp = new THREE.RenderPipeline(renderer);
-    const scenePass = pass(scene, camera, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, samples: theme.samples || 0 });   // L365: a world may ask for MSAA (the car park's leaves: alpha-to-coverage)
-    scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView), metalrough: vec2(metalness, roughness),
-      refl: vec2(materialClearcoat.mul(float(0.04).add(float(0.96).mul(pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 5)))), 1) }));
-    for (const k of ['normal', 'metalrough', 'refl']) scenePass.getTexture(k).type = THREE.UnsignedByteType;
+    const scenePass = makeScenePass(scene, camera, theme.samples || 0);
     pp.outputNode = theme.post(scenePass);
     const size = () => {
       const w = Math.max(1, this.clientWidth), h = Math.max(1, this.clientHeight);

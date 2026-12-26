@@ -238,6 +238,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The hub compiles its room once when it opens.** The picture of the room that the cars' paint mirrors was drawn into a target of its own, so every material of the room was compiled for it and then a second time for the
+  scene. It is drawn as the scene is now, and the opening asks for 165 shaders where it asked for 257. `app/home/world/hub/room.js`, `app/home/world/scenepass.js`.
 - **The first opening of a new version waits less for its desert, and the places outside are there sooner.** Every version that touches the land works its desert out afresh, and must, or an old one could lie under new roads: two
   threads share that work now, and it comes out the same to the last byte. The places waited one after another, each for its own slowest shader; up to six wait together while nobody moves the eye.
   `app/home/world/outside/made_worker.js`, `outside/halves.js`, `areas/index.js`, `outside/desert.js`.
