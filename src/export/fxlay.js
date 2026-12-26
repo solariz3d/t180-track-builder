@@ -1,17 +1,21 @@
 // fxlay.js: WHAT FLOWS, STEAMS AND SHINES, LAID INTO A TRACK FOLDER AND TAKEN OUT AGAIN. It lies in files of its own; the folder's own text files get one marked block each, and once that is taken out they are,
 // byte for byte, what they were.
 //
-//   layModels(text, names) -> text      models.ini with the models named after its own. A folder that has STILL (falling water standing still) has the first of them in its place meanwhile: the game reads the list without a gap
+// FALLING WATER THAT STANDS STILL is part of a place's own file, and water that moves would hide inside it. So such a file is dried: a copy takes its name, in which the triangles that lie on the hub's falling water have no size.
+// Every point, name and length in it stays, so whatever else belongs to the file (the soft dark, streaming) fits it as before. The file itself waits beside it under another name, KEPT, and gets its own back.
+//
+//   layModels(text, names) -> text      models.ini with the models named after its own
 //   takeModels(text) -> { text, names } names: what was laid in; [] where nothing was
 //   layIni(text or null) -> text        ext_config.ini with a line that takes in SETTINGS, and one for the street lamps, STREET, unless the track lights its own; null: there is no such file
 //   takeIni(text) -> text or null       null: there was no such file
 //   layFolder(from, folder) -> names    from: what writeFx (worldfx.js) wrote. What was laid in before is taken out first
 //   takeFolder(folder) -> names
+//   dry(kn5, wet) -> n                  the triangles emptied in the bytes handed in; wet: [x, y, z, ...] the points of the hub's falling water, in the world's metres
 'use strict';
 const fs = require('node:fs'), path = require('node:path');
-const SETTINGS = 'world_fx.ini', STREET = 'world_fx_street.ini', STILL = 'still_falls.kn5', LIST = 'fx.json', OPEN = '; >>> what flows, steams and shines', SHUT = '; <<< what flows, steams and shines', JOINED = ' (the line before had no end)', STOOD = '; in the place of ';
+const SETTINGS = 'world_fx.ini', STREET = 'world_fx_street.ini', LIST = 'fx.json', STILL = 'fx_still.json', KEPT = '.still', OPEN = '; >>> what flows, steams and shines', SHUT = '; <<< what flows, steams and shines', JOINED = ' (the line before had no end)';
 
-const eol = (t) => (/\r\n/.test(t) ? '\r\n' : '\n'), quoted = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const eol = (t) => (/\r\n/.test(t) ? '\r\n' : '\n');
 const block = (text, lines) => { const n = eol(text), open = !text || text.endsWith('\n'); return `${text}${open ? '' : n}${[`${OPEN}${open ? '' : JOINED}`, ...lines, SHUT].join(n)}${n}`; };
 // { before, inside }: the text without the block, and the block's lines
 function split(text) {
@@ -23,15 +27,22 @@ const named = (text) => [...text.matchAll(/^FILE\s*=\s*(.+?)\s*$/gm)].map((m) =>
 
 function layModels(text, names) {
   if (split(text).inside) throw new Error('fx: it is laid in already'); if (!names.length) throw new Error('fx: no model to lay in'); const own = named(text); if (!own.length) throw new Error('fx: models.ini names no model'); const twice = names.filter((n) => own.includes(n)); if (twice.length) throw new Error(`fx: the track has a ${twice[0]} of its own`);
-  const last = Math.max(...[...text.matchAll(/^\[MODEL_(\d+)\]/gm)].map((m) => +m[1])), stands = own.includes(STILL), host = stands ? text.replace(new RegExp(`^(FILE\\s*=\\s*)${quoted(STILL)}`, 'm'), (_, k) => k + names[0]) : text, rest = stands ? names.slice(1) : names;
-  return block(host, [...(stands ? [`${STOOD}${STILL}: ${names[0]}`] : []), ...rest.flatMap((n, i) => [`[MODEL_${last + 1 + i}]`, `FILE=${n}`, 'POSITION=0,0,0', 'ROTATION=0,0,0', ''])]);
+  const last = Math.max(...[...text.matchAll(/^\[MODEL_(\d+)\]/gm)].map((m) => +m[1])); return block(text, names.flatMap((n, i) => [`[MODEL_${last + 1 + i}]`, `FILE=${n}`, 'POSITION=0,0,0', 'ROTATION=0,0,0', '']));
 }
-function takeModels(text) {
-  const { before, inside } = split(text); if (!inside) return { text, names: [] }; const stood = inside.map((l) => (l.startsWith(STOOD) ? l.slice(STOOD.length).split(': ') : null)).find(Boolean), rest = named(inside.join('\n')); if (!stood) return { text: before, names: rest };
-  const [was, now] = stood, re = new RegExp(`^(FILE\\s*=\\s*)${quoted(now)}`, 'm'); if (!re.test(before)) throw new Error(`fx: ${was} had ${now} in its place, and that is gone: models.ini was changed by hand`); return { text: before.replace(re, (_, k) => k + was), names: [now, ...rest] };
-}
+const takeModels = (text) => { const { before, inside } = split(text); return { text: before, names: inside ? named(inside.join('\n')) : [] }; };
 const layIni = (text) => { if (text !== null && split(text).inside) throw new Error('fx: it is laid in already'); return block(text || '', [...(text === null ? ['; (made for it)'] : []), ...(/common\/conditions\.ini/.test(text || '') ? [] : ['[INCLUDE: common/conditions.ini]']), `[INCLUDE: ${SETTINGS}]`, ...(/^DESCRIPTION = street lamps/m.test(text || '') ? [] : [`[INCLUDE: ${STREET}]`])]); };
 const takeIni = (text) => { const { before, inside } = split(text); return inside && inside.includes('; (made for it)') && !before ? null : before; };
+
+const NEAR = 0.002, LIFTED = [-0.01, 0.12];   // m: how far a point may be off the hub's; how far over it the world's writer lays a sheet
+function dry(b, wet) {
+  const cell = (x, z) => `${Math.round(x / NEAR)},${Math.round(z / NEAR)}`, at = new Map(); for (let i = 0; i < wet.length; i += 3) { const k = cell(wet[i], wet[i + 2]); if (!at.has(k)) at.set(k, []); at.get(k).push(wet[i + 1]); }
+  const lies = (x, y, z) => { for (const dx of [0, -NEAR, NEAR]) for (const dz of [0, -NEAR, NEAR]) for (const h of at.get(cell(x + dx, z + dz)) || []) if (y - h >= LIFTED[0] && y - h <= LIFTED[1]) return true; return false; };
+  let o = 6, n = 0; const i32 = () => { o += 4; return b.readInt32LE(o - 4); }, str = () => { const l = i32(); o += l; return b.toString('utf8', o - l, o); }; if (b.toString('latin1', 0, 6) !== 'sc6969') throw new Error('fx: this is no kn5'); if (i32() > 5) i32();
+  for (let k = i32(); k > 0; k--) { i32(); str(); const l = i32(); o += l; } for (let k = i32(); k > 0; k--) { str(); str(); o += 6; for (let p = i32(); p > 0; p--) { str(); o += 40; } for (let s = i32(); s > 0; s--) { str(); i32(); str(); } }
+  const node = (plain) => { const cls = i32(); str(); const kids = i32(); o += 1; let own = plain; if (cls === 1) { for (let k = 0; k < 16; k++) if (b.readFloatLE(o + 4 * k) !== (k % 5 ? 0 : 1)) own = false; o += 64; } else if (cls === 2) { o += 3; const points = i32(), P = o; o += points * 44; const all = i32(), I = o; o += all * 2; if (plain) { const wets = new Uint8Array(points); for (let k = 0; k < points; k++) wets[k] = lies(b.readFloatLE(P + 44 * k), b.readFloatLE(P + 44 * k + 4), b.readFloatLE(P + 44 * k + 8)) ? 1 : 0;
+      for (let t = 0; t < all; t += 3) { const v = [0, 1, 2].map((k) => b.readUInt16LE(I + 2 * (t + k))); if (!v.every((q) => wets[q])) continue; b.writeUInt16LE(v[0], I + 2 * t + 2); b.writeUInt16LE(v[0], I + 2 * t + 4); n++; } } o += 33; } else throw new Error(`fx: a node of class ${cls} in this kn5`); for (let k = 0; k < kids; k++) node(own); };
+  node(true); if (o !== b.length) throw new Error(`fx: ${b.length - o} bytes left over in this kn5`); return n;
+}
 
 // a folder's files may be second names of files elsewhere: a text is put down as a new file under the old name, never written into the old one
 const put = (file, data) => { const t = `${file}.new`; fs.writeFileSync(t, data); fs.renameSync(t, file); }, read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'latin1') : null), bytes = (t) => Buffer.from(t, 'latin1');
@@ -40,12 +51,15 @@ const places = (dir) => ({ models: path.join(dir, 'models.ini'), ext: path.join(
 
 function takeFolder(dir) {
   const at = places(dir), models = read(at.models); if (models === null) throw new Error(`fx: ${dir} is no track folder: it has no models.ini`); const m = takeModels(models), ini = read(at.ini), list = read(at.list); if (!m.names.length && list === null) return [];
-  const own = list === null ? { models: m.names, beside: [SETTINGS, STREET] } : JSON.parse(list); if (m.names.length) put(at.models, bytes(m.text)); if (ini !== null) { const t = takeIni(ini); if (t === null) fs.unlinkSync(at.ini); else if (t !== ini) put(at.ini, bytes(t)); }
+  const own = list === null ? { models: m.names, beside: [SETTINGS, STREET], dried: [] } : JSON.parse(list); if (m.names.length) put(at.models, bytes(m.text)); if (ini !== null) { const t = takeIni(ini); if (t === null) fs.unlinkSync(at.ini); else if (t !== ini) put(at.ini, bytes(t)); }
+  for (const n of own.dried || []) { const f = path.join(dir, path.basename(n)); if (fs.existsSync(f + KEPT)) fs.renameSync(f + KEPT, f); }
   for (const f of [...own.models.map((n) => path.join(dir, path.basename(n))), ...own.beside.map((n) => path.join(at.ext, path.basename(n))), at.list]) if (fs.existsSync(f)) fs.unlinkSync(f); if (fs.existsSync(at.ext) && !fs.readdirSync(at.ext).length) fs.rmdirSync(at.ext); return own.models;
 }
 function layFolder(from, dir) {
-  const own = JSON.parse(fs.readFileSync(path.join(from, LIST), 'utf8')); takeFolder(dir); const at = places(dir), models = layModels(read(at.models), own.models), ini = layIni(read(at.ini)), files = [...own.models.map((n) => [path.join(from, n), path.join(dir, n)]), ...own.beside.map((n) => [path.join(from, n), path.join(at.ext, n)])];
+  const own = JSON.parse(fs.readFileSync(path.join(from, LIST), 'utf8')), still = read(path.join(from, STILL)), wet = still === null ? {} : JSON.parse(still); takeFolder(dir); const at = places(dir), models = layModels(read(at.models), own.models), ini = layIni(read(at.ini)), files = [...own.models.map((n) => [path.join(from, n), path.join(dir, n)]), ...own.beside.map((n) => [path.join(from, n), path.join(at.ext, n)])];
   for (const [a, b] of files) { if (!fs.existsSync(a)) throw new Error(`fx: ${a} is not there`); if (fs.existsSync(b)) throw new Error(`fx: the track has a ${path.basename(b)} of its own`); }   // all is asked before anything is changed
-  fs.mkdirSync(at.ext, { recursive: true }); put(at.list, JSON.stringify(own)); for (const [a, b] of files) set(a, b); put(at.ini, bytes(ini)); put(at.models, bytes(models)); return own.models;
+  const dried = Object.keys(wet).filter((n) => fs.existsSync(path.join(dir, n))); for (const n of dried) if (fs.existsSync(path.join(dir, n + KEPT))) throw new Error(`fx: ${n + KEPT} is there already, and nothing says why`);
+  const made = []; try { for (const n of dried) { const b = fs.readFileSync(path.join(dir, n)); if (!dry(b, wet[n])) throw new Error(`fx: no falling water was found in ${n}: it is of another world than these`); const t = path.join(dir, `${n}.new`); made.push(t); fs.writeFileSync(t, b); } } catch (e) { for (const t of made) if (fs.existsSync(t)) fs.unlinkSync(t); throw e; }
+  fs.mkdirSync(at.ext, { recursive: true }); put(at.list, JSON.stringify({ ...own, dried })); for (const n of dried) { const f = path.join(dir, n); fs.renameSync(f, f + KEPT); fs.renameSync(`${f}.new`, f); } for (const [a, b] of files) set(a, b); put(at.ini, bytes(ini)); put(at.models, bytes(models)); return own.models;
 }
-module.exports = { layModels, takeModels, layIni, takeIni, layFolder, takeFolder, SETTINGS, STREET, STILL, LIST };
+module.exports = { layModels, takeModels, layIni, takeIni, dry, layFolder, takeFolder, SETTINGS, STREET, STILL, KEPT, LIST };

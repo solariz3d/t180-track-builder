@@ -8,7 +8,7 @@
 //   stopsOf(found) -> [{ name, eye, look, hour, again }]     cameras on them, for a visit and for pictures
 //
 // OVER THE WORLD'S OWN WATER. A river, a pool and the water on the loop stand in the world's files as still water: here is only what moves on them, laid LIFT over it, and further over it where it is seen from far,
-// since the game tells depths apart less finely there. Falling and thrown water is whole here: the world's own still one goes while this is in (fxlay.js STILL).
+// since the game tells depths apart less finely there. Falling and thrown water is whole here: the world's own, which stands still, is dried while this is in (fxlay.js dry), and found.wet has its points, a list for each file of the world's.
 'use strict';
 const PLACE = require('./worldplace.js'), { openLook } = require('./look/index.js'), { openFx } = require('./look/fx.js'), { SETTINGS, STREET } = require('./fxlay.js');
 const WORLD = '../../app/home/world', LIMIT = 32768, G = 9.81, UNSAID = 'nobody has said why', LIFT = { near: 0.12, far: 0.6 }, I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -18,7 +18,7 @@ const FAR = {
   river: { far: 900, near: 400, cell: 480, file: 'water' }, white: { far: 2500, near: 400, cell: 480, file: 'water' }, falls: { far: 3000, cell: 480, file: 'water' }, thrown: { far: 5000, cell: 480, file: 'water' }, loop: { far: 1200, cell: 240, file: 'water' }, jets: { far: 400, cell: 60, file: 'water' },
   steam: { far: 9000, cell: 480, file: 'air' }, spray: { far: 1500, cell: 240, file: 'air' }, foam: { far: 2000, cell: 480, file: 'water' }, hot: { far: 20000, cell: 960, file: 'air' }, shafts: { far: 400, cell: 240, file: 'air' }, beams: { far: 0, cell: 0, file: 'air' }, airs: { far: 20000, cell: 960, file: 'air' }, beacons: { far: 9000, cell: 480, file: 'air' }, wires: { far: 4200, cell: 960, file: 'wires' },
 };
-const EMPTY = () => ({ river: [], falls: [], thrown: [], loop: [], jets: [], steam: [], spray: [], shafts: [], beams: [], airs: [], hot: [], beacons: [], wires: [], lamps: [], left: [] });
+const EMPTY = () => ({ river: [], falls: [], thrown: [], loop: [], jets: [], steam: [], spray: [], shafts: [], beams: [], airs: [], hot: [], beacons: [], wires: [], lamps: [], wet: {}, left: [] });
 
 // what is in the air or on the water and does not go over, by `place|its name|its material's`: why. The first that fits
 const LEFT = [
@@ -62,8 +62,9 @@ function wiresOf(o, { THREE }) { const s = shapeOf(o, { THREE }, ['aThick']), ou
 function takeOne(found, place, o, W) {
   const { THREE } = W, m = Array.isArray(o.material) ? o.material[0] : o.material, flows = m.userData && m.userData.flows, name = o.name || '', k = o.matrixWorld.getMaxScaleOnAxis(), at = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld).toArray();
   if (flows && flows.as === 'spray') { found.spray.push({ at, size: k, place }); return true; }
-  if (flows && flows.as === 'thrown') { found.thrown.push({ ...thrownOf(shapeOf(o, W)), k, place }); return true; }
-  if (flows) { found.falls.push({ geo: shapeOf(o, W), as: flows.as, speed: flows.speed, k, place }); return true; }
+  const wet = (s) => { const f = `place_${place}.kn5`; (found.wet[f] = found.wet[f] || []).push(...s.positions); return s; };
+  if (flows && flows.as === 'thrown') { found.thrown.push({ ...thrownOf(wet(shapeOf(o, W))), k, place }); return true; }
+  if (flows) { found.falls.push({ geo: wet(shapeOf(o, W)), as: flows.as, speed: flows.speed, k, place }); return true; }
   if (/^desert-river-\d+$/.test(name)) { found.river.push(riverOf(o, W)); return true; }
   if (/^ring-jets-/.test(name)) { found.jets.push(...jetsOf(o)); return true; }
   if (name === 'ring-flow') { if (o.parent.name === 'ring-near-loop') found.loop.push(shapeOf(o, W, ['aFlow'])); return true; }   // (its other two are the same water, for an eye further off)
