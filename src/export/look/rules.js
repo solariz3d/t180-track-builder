@@ -1,16 +1,36 @@
 // rules.js: HOW A SURFACE'S LOOK IS SAID TO THE GAME, for the hub's world (index.js) and for a scene somebody brought in (own.js). Numbers only: it opens no file.
-//   AMBIENT, DIFFUSE   how much of a picture's colour the sky and the sun light up
-//   SHINE              strength, how sharp, and what a thing mirrors square on, at a glance and how fast it goes from one to the other
+//   AMBIENT, DIFFUSE   how much of a picture's colour the sky and the sun light up, for a scene somebody brought in
+//   WORLD              the same two for the hub's world: less of the sun and more of the sky, for its sand is paler than the game's tracks are, and in a player's own weather it burned out beside black shade
+//   litBy(factor)      WHAT A FACTOR COMES TO. In linear colour the patch lights a surface by (picture x factor x FIT) to the power CURVE, and 1 / FIT is the factor that changes nothing: 0.5 is not half the light, it is 5.8 times
+//   lift(times)        so to be so many times as bright, a factor is multiplied by this
+//   glowOf(light, by)  the ksEmissive that gives so much light: it goes through the same power, and then by what the air multiplies all that glows with (GLOW: by day, by night)
+//   SHINE, shineBy(rough, square)   strength, how sharp, and what a thing mirrors square on, at a glance and how fast it goes from one to the other
 //   shineOf(rough, metal, light) -> the same five for Blender's own two numbers, 0 to 1; light: how bright its colour is. It passes near the rows of SHINE that have a name
 //   srgb(v), linear(byte)
 'use strict';
-const AMBIENT = 0.4, DIFFUSE = 0.5;
-const SHINE = { none: [0, 1, 0, 0, 1], steel: [0.12, 18, 0.01, 0.06, 5], painted: [0.18, 30, 0.02, 0.1, 5], metal: [0.5, 40, 0.12, 0.3, 3], glass: [1.5, 220, 0.05, 0.75, 5], mirror: [1.5, 400, 0.82, 0.95, 2], water: [2, 300, 0.03, 0.8, 5], marble: [0.6, 90, 0.06, 0.6, 5] };
+const AMBIENT = 0.4, DIFFUSE = 0.5, WORLD = Object.freeze({ ambient: 0.5, diffuse: 0.35 }), FIT = 40 / 9, CURVE = 2.2, GLOW = Object.freeze({ day: 0.13, night: 1.6 });
+const litBy = (factor) => (factor * FIT) ** CURVE, lift = (times) => times ** (1 / CURVE), glowOf = (light, by) => (light / by) ** (1 / CURVE);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+// A LAMP. Its colour and its strength both go through the power: read off a night picture of the game, where a lamp of 12 gave 1 : 0.66 : 0.33 back as 1 : 0.4 : 0.09, and twenty-five times the hub's light.
+// STREET: a street lamp's strength (power 2.6 in the hub). With WORLD.diffuse it lights a road some two thirds as strongly in the game's numbers as the middle of other tracks' lamps and roads do, for sand is paler than tar and the pools overlap
+// lampOf(colour, power, { reach, high }) -> [r, g, b, strength] for the settings       GLASS: the ksEmissive of a lit lamp's glass, the middle of other tracks'. LAMPS: what our own air multiplies all lamps by, so that the ground
+// right under a street lamp has the hub's light: there the game's lamp, RANGE 24 and 7.6 m up, leaves 0.576 of its strength (its fall is close to the hub's from there on)
+const STREET = 6, UNDER = 0.576, GLASS = +glowOf(60, GLOW.night).toFixed(1), LAMPS = 1 / (STREET ** CURVE * UNDER * litBy(WORLD.diffuse));
+// reach, high: a lamp of another reach, that hangs so high. The hub's light falls off with the square of the way as well as toward its reach (kit/shadow.js readLamps), the game's only toward its reach: said by
+// its power alone, a mast 33 m up gave twelve times too much on the ground. So the two are made equal down there, as far off as the lamp is high; with no height known, a quarter of its reach
+const hubFall = (d, reach) => { const t = clamp(1 - d / reach, 0, 1), s = t * t * (3 - 2 * t); return s * s / (1 + 0.06 * d * d); }, gameFall = (d, reach) => clamp((1 - d / reach) / 0.9, 0, 1) ** 2;
+const POST = { high: 7.6, reach: 24 }, given = (d, reach) => hubFall(d, reach) / gameFall(d, reach);
+const lampOf = (colour, power, { reach = POST.reach, high = reach === POST.reach ? POST.high : reach / 4 } = {}) => [...colour.map((v) => +lift(v).toFixed(2)), +(STREET * lift(power / 2.6 * given(clamp(high, 2, reach * 0.6), reach) / given(POST.high, POST.reach))).toFixed(1)];
+// what the hub's own light says (kit/light.js lit): how much of the sky a surface mirrors, for how rough it is, what it mirrors square on, and how squarely it is seen
+const mirrored = (rough, square, facing) => { const r = 1 - rough, a = Math.min(r * r, 2 ** (-9.28 * facing)) * r - 0.0275 * rough + 0.0425; return clamp(square * (1.04 - 0.572 * rough - 1.04 * a) + Math.max(0, 1.04 * a + 0.022 * rough - 0.04), 0, 1); };
+// the same surface in the game's five numbers. No glint is stronger than 6: past that a field of mirrors only flares. The patch squares what is mirrored, raises both falls to 2.2 times the power, and multiplies the strength by FIT; and the light it falls under is the one WORLD.diffuse is made up for
+const shineBy = (rough, square) => { const r = Math.max(rough, 0.2), a2 = r ** 4, n = (v) => +v.toFixed(4); return [n(Math.min(6, square / 4 / a2 / FIT * litBy(WORLD.diffuse))), n(Math.max(1, (2 / a2 - 2) / CURVE)), n(Math.sqrt(mirrored(rough, square, 1))), n(Math.sqrt(mirrored(rough, square, 0))), n(5 / CURVE)]; };
+// how rough: the hub's scans (assets/kit/surfaces.json) and what its things say of themselves. Tar, concrete, rock, sand and timber are not here: at 0.77 and rougher a lamp's shine on them is under a hundredth of its light
+const SHINE = { none: [0, 1, 0, 0, 1], steel: shineBy(0.8, 0.055), painted: shineBy(0.5, 0.04), metal: shineBy(0.45, 0.4), glass: shineBy(0.05, 0.04), mirror: shineBy(0.02, 0.85), water: shineBy(0.05, 0.02), marble: shineBy(0.3, 0.04) };
 function shineOf(rough, metal, light = 0.5) {
   const r = clamp(rough, 0, 1), m = clamp(metal, 0, 1), exp = clamp(2 / Math.max(r, 0.045) ** 4 - 2, 1, 400), square = (0.04 * (1 - m) + clamp(light, 0.04, 1) * m) * (1 - r) ** 2;
   return [Math.min(1.5, (0.04 + 0.06 * m) * (exp + 8) / 8 * (r < 1 ? 1 : 0)), exp, square, clamp(Math.max(0.75 * (1 - r) ** 3, square * 2.5), 0, 0.95), 5];
 }
 const srgb = (v) => { const c = clamp(v, 0, 1); return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)); };
 const linear = (b) => { const c = b / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-module.exports = { AMBIENT, DIFFUSE, SHINE, shineOf, srgb, linear };
+module.exports = { AMBIENT, DIFFUSE, WORLD, FIT, CURVE, GLOW, STREET, GLASS, LAMPS, lampOf, litBy, lift, glowOf, SHINE, shineOf, srgb, linear };

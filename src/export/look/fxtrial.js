@@ -6,7 +6,7 @@
 //     stands  { name: [x, y, z] }     what stands where; every call of fx.js is in it at least once
 // Metres along the road from the trial's middle, and out from the road on its open side. From the river's end to the far one: steam a and b; then, past the row of kinds: the clock, the lamps with beams, the steps, the sheet, the jets, three shafts of sun, and the wires behind them all.
 'use strict';
-const { openFx, G } = require('./fx.js');
+const { openFx, G } = require('./fx.js'), { lampsIni } = require('../worldfx.js');
 const NOTHING = { U: {} }, POSTS = [[0.7, 0.03, 0.02], [0.03, 0.45, 0.05], [0.02, 0.08, 0.7]], SHAFTS = [0.06, 0.25, 1], TURN = 0.63;   // TURN: rad/s, areas/stops/town_more.js
 
 async function placeFx({ look, im, put, add, box, at, along, s0, side, half, river, near }) {
@@ -45,7 +45,11 @@ async function placeFx({ look, im, put, add, box, at, along, s0, side, half, riv
   { const lamp = (name, d, v) => { const p = P(d, v, 9); put(`${name}_POST`, box(P(d, v, -0.5), [0.24, 9.2, 0.24]), 'metal', IRON); put(`${name}_GLASS`, box([p[0], p[1] - 0.3, p[2]], [0.6, 0.6, 0.6]), 'glow', [1, 0.8, 0.5]); return p; };
     const a = lamp('FX_BEAM_A', 96, 30), b = lamp('FX_BEAM_B', 124, 24), T = way(s0 + 124), colour = [1, 0.9, 0.72], [ray] = fx.beam('FX_BEAM_CARDS', { from: [0, 0, 0.4], to: [0, 0, 46], r0: 0.3, r1: 2.6, colour, power: 1.5 }); fx.turn('FX_TURN_0', TURN);
     nodes.push({ type: 'dummy', name: 'FX_TURN_0', matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...a, 1], meshes: [{ ...ray, transparent: true }] });
-    fx.lampBeam({ at: [b[0], b[1], b[2]], dir: [T[0], -0.03, T[2]], reach: 46, spot: 7, colour, power: 30 }); stands.beam = a; stands.lampBeam = b; see('fx-beams', P(66, 6, 3), P(116, 27, 8), { hour: 'night', again: 2 }); }
+    fx.lampBeam({ at: [b[0], b[1], b[2]], dir: [T[0], -0.03, T[2]], reach: 46, spot: 7, colour, power: 6.5 }); stands.beam = a; stands.lampBeam = b; see('fx-beams', P(66, 6, 3), P(116, 27, 8), { hour: 'night', again: 2 }); }
+
+  // three of a race circuit's masts (areas/circuit_pits/index.js): calm by the settings, bright from afar by the script; seen from a kilometre off, from half way, and from under them
+  { const masts = [-60, 0, 60].map((d, k) => { const foot = P(d, 70), top = P(d, 70, 33); put(`FX_CIRCUIT_MAST_${k}`, box([foot[0], foot[1] - 1, foot[2]], [0.8, 34, 0.8]), 'metal', IRON); put(`FX_CIRCUIT_HEAD_${k}`, box([top[0], top[1] + 0.4, top[2]], [4, 1.2, 0.6]), 'glow', [1, 0.93, 0.82]); return { at: top, power: 52, reach: 170, high: 33, colour: [1, 0.93, 0.82] }; });
+    fx.afar(masts); look.own.say('masts', lampsIni(masts)); stands.masts = masts[1].at; for (const [name, d, up] of [['far', -1000, 30], ['half', -450, 8], ['under', -30, 1.4]]) see(`fx-masts-${name}`, P(d, name === 'under' ? 62 : 6, up), P(0, 70, name === 'under' ? 0 : 6), { hour: 'night' }); }
 
   // steam: the cards on the first tower, the patch's smoke on the second
   for (const [k, d] of [-150, -238].entries()) { const o = P(d, 58), top = o[1] + 9, r = 26; put(`FX_TOWER_${k}`, drum([o[0], o[1] - 8, o[2]], 30, 17), 'scan:concrete', CAST); const h = { at: [o[0], top, o[2]], r }; if (k) { fx.steamSmoke(h); stands.steamSmoke = h.at; } else { all(fx.steamCards('FX_STEAM', h)); stands.steamCards = h.at; } }

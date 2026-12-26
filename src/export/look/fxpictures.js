@@ -1,5 +1,5 @@
 // fxpictures.js: THE PICTURES OF WHAT FLOWS, STEAMS AND SHINES (fx.js). Each is moved along ONE of its two ways and meets itself there without a seam; what must stay where it is, a soft edge or a thinning, lies across the other way.
-//   PICTURE[name]() -> { name, data }     drawn once. PERIOD[name]: seconds of travel one picture holds; ACROSS[name]: its metres across, where it repeats that way too
+//   PICTURE[name]() -> { name, data }     drawn once. VEIL[name]() -> the same picture's see-through part once more, as the flat relief the flowing shader reads it from (fx.js). PERIOD[name]: seconds of travel one picture holds; ACROSS[name]: its metres across, where it repeats that way too
 // Colours are linear in the code, as the hub's shaders have them, and v counts from the picture's foot, as a scene's uvs do.
 'use strict';
 const { encodeDds } = require('../../texture/dds.js');
@@ -7,9 +7,10 @@ const srgb = (v) => { const c = Math.min(1, Math.max(0, v)); return Math.round(2
 const hash = (i, j, s) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(s, 1442695041); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 2147483648 - 1; };
 // a smooth noise, -1 to 1, of nu by nv lumps in the picture: it repeats after exactly one picture both ways
 function noise(u, v, nu, nv, seed) { const x = u * nu, y = v * nv, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, f = a * a * (3 - 2 * a), g = b * b * (3 - 2 * b), at = (p, q) => hash(((p % nu) + nu) % nu, ((q % nv) + nv) % nv, seed); return mix(mix(at(i, j), at(i + 1, j), f), mix(at(i, j + 1), at(i + 1, j + 1), f), g); }
-const PERIOD = { threads: 2, steps: 8 / 1.5, rope: 1, flecks: 24, white: 24, clock: 20, clockside: 20, steam: 24 }, ACROSS = { steps: 8, flecks: 32, white: 32 };
+const PERIOD = { threads: 2, steps: 8 / 1.5, rope: 1, flecks: 24, white: 24, clock: 20, clockside: 20, steam: 24, churn: 3 }, ACROSS = { steps: 8, flecks: 32, white: 32 };
 
-const kept = new Map(), draw = (name, W, H, f) => () => { if (!kept.has(name)) { const rgba = new Uint8Array(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const [r, g, b, a] = f((x + 0.5) / W, 1 - (y + 0.5) / H); rgba.set([srgb(r), srgb(g), srgb(b), Math.round(255 * Math.min(1, Math.max(0, a)))], 4 * (y * W + x)); } kept.set(name, { name: `fx_${name}.dds`, data: Buffer.from(encodeDds({ width: W, height: H, rgba })) }); } return kept.get(name); };
+const kept = new Map(), VEIL = {}, draw = (name, W, H, f) => { const both = () => { if (!kept.has(name)) { const rgba = new Uint8Array(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const [r, g, b, a] = f((x + 0.5) / W, 1 - (y + 0.5) / H); rgba.set([srgb(r), srgb(g), srgb(b), Math.round(255 * Math.min(1, Math.max(0, a)))], 4 * (y * W + x)); } const flat = new Uint8Array(rgba.length); for (let i = 0; i < flat.length; i += 4) flat.set([128, 128, 255, rgba[i + 3]], i);
+  kept.set(name, [['', rgba], ['_n', flat]].map(([end, of]) => ({ name: `fx_${name}${end}.dds`, data: Buffer.from(encodeDds({ width: W, height: H, rgba: of })) }))); } return kept.get(name); }; VEIL[name] = () => both()[1]; return () => both()[0]; };
 const thread = (q, k) => Math.max(0, 1 - Math.abs(q) * k);
 // the river from above: threads where two noises pass through nought, as riverwater.js has them. need: how much of it must come together before it is white
 const SILT = [0.1, 0.125, 0.125];   // the hub's is a brown one, under a mirrored sky; the game lays no sky over a see-through sheet, so here the two are one grey
@@ -35,10 +36,12 @@ const PICTURE = {
   air: draw('air', 128, 128, (u, v) => { const x = 2 * u - 1, y = 2 * v - 1, d = Math.hypot(x, y); return lightOf((Math.exp(-14 * Math.hypot(x, Math.max(0, Math.abs(y) - 0.09))) * 0.8 + Math.exp(-4.6 * d) * 0.24) * ss(1, 0.55, d)); }),
   // foam where thrown water strikes a pool: white in the middle, going to pieces outward, nothing at its rim. It lies still
   foam: draw('foam', 512, 512, (u, v) => { const r = Math.hypot(2 * u - 1, 2 * v - 1), lace = noise(u, v, 14, 14, 3) * 0.5 + noise(u, v, 37, 37, 7) * 0.35 + noise(u, v, 90, 90, 9) * 0.2; return [0.8, 0.84, 0.83, ss(0.1, 0.55, Math.exp(-3.2 * r) * 1.5 + lace * 0.55 - 0.12) * ss(1, 0.7, r) * 0.9]; }),
+  // froth driven outward from where water strikes: broken lace, nothing at the two sides of its strip
+  churn: draw('churn', 256, 512, (u, v) => { const lace = Math.abs(noise(u, v, 5, 7, 4) * 0.6 + noise(u, v, 13, 19, 6) * 0.4), web = ss(0.24, 0.03, lace), lump = ss(-0.1, 0.6, noise(u, v, 4, 6, 9) * 0.6 + noise(u, v, 11, 15, 2) * 0.4); return [0.84, 0.88, 0.87, Math.max(web * 0.6, lump * 0.85) * ss(0, 0.3, u) * ss(1, 0.7, u)]; }),
   // tubes that glow with heat: sixteen panels round, a dark line between two, less at both ends
   hot: draw('hot', 256, 64, (u, v) => { const q = (u * 16) % 1; return lightOf(ss(0, 0.06, Math.min(q, 1 - q)) * 0.75 * (0.35 + 0.65 * ss(0, 0.22, v) * ss(1, 0.78, v)) + 0.1); }),
   // the clock of the scroll: ten steps of grey, dark to pale, and the first of them red
   clock: draw('clock', 16, 320, (u, v) => rung(v)), clockside: draw('clockside', 320, 16, (u) => rung(u)),
 };
 const WIRE = 0.07;
-module.exports = { PICTURE, PERIOD, ACROSS, WIRE };
+module.exports = { PICTURE, VEIL, PERIOD, ACROSS, WIRE };
