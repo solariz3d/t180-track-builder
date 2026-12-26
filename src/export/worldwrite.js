@@ -156,4 +156,4 @@ async function groundOf(w, { leftOut = [] } = {}) {
   return { hits, spots, at: onDrive(w, 330), under, heavy };
 }
 
-module.exports = { farther, allOf, onRoads, sceneSteps, groundOf, tarPoints, stepped, hitMeshes, goesTo, WHERE };
+module.exports = { LIFT, farther, allOf, onRoads, sceneSteps, groundOf, tarPoints, stepped, hitMeshes, goesTo, WHERE };

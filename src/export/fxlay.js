@@ -10,7 +10,8 @@
 //   takeIni(text) -> text or null       null: there was no such file
 //   layFolder(from, folder) -> names    from: what writeFx (worldfx.js) wrote. What was laid in before is taken out first
 //   takeFolder(folder) -> names
-//   dry(kn5, wet) -> n                  the triangles emptied in the bytes handed in; wet: [x, y, z, ...] the points of the hub's falling water, in the world's metres
+//   dry(kn5, wet, only) -> n            the triangles emptied in the bytes handed in; wet: [x, y, z, ...] the points of the hub's falling water, in the world's metres; only: a pattern the name of what they wear must fit.
+//                                       WORN has it for a file whose water hangs a hand off its stone, or the stone would go with it
 'use strict';
 const fs = require('node:fs'), path = require('node:path');
 const SETTINGS = 'world_fx.ini', STREET = 'world_fx_street.ini', LIST = 'fx.json', STILL = 'fx_still.json', KEPT = '.still', OPEN = '; >>> what flows, steams and shines', SHUT = '; <<< what flows, steams and shines', JOINED = ' (the line before had no end)';
@@ -33,14 +34,15 @@ const takeModels = (text) => { const { before, inside } = split(text); return { 
 const layIni = (text) => { if (text !== null && split(text).inside) throw new Error('fx: it is laid in already'); return block(text || '', [...(text === null ? ['; (made for it)'] : []), ...(/common\/conditions\.ini/.test(text || '') ? [] : ['[INCLUDE: common/conditions.ini]']), `[INCLUDE: ${SETTINGS}]`, ...(/^DESCRIPTION = street lamps/m.test(text || '') ? [] : [`[INCLUDE: ${STREET}]`])]); };
 const takeIni = (text) => { const { before, inside } = split(text); return inside && inside.includes('; (made for it)') && !before ? null : before; };
 
-const NEAR = 0.002, LIFTED = [-0.01, 0.12];   // m: how far a point may be off the hub's; how far over it the world's writer lays a sheet
-function dry(b, wet) {
+const NEAR = 0.002, LIFTED = [[-0.01, 0.12], [0.49, 0.56]];   // m: how far a point may be off the hub's; how far over it the world's writer lays a sheet, near by and in the shape for afar (worldwrite.js LIFT)
+const WORN = { 'ring.kn5': /water/i };
+function dry(b, wet, only = null) {
   const cell = (x, z) => `${Math.round(x / NEAR)},${Math.round(z / NEAR)}`, at = new Map(); for (let i = 0; i < wet.length; i += 3) { const k = cell(wet[i], wet[i + 2]); if (!at.has(k)) at.set(k, []); at.get(k).push(wet[i + 1]); }
   const metre = (x, z) => (Math.floor(x) + 1e5) * 1e6 + Math.floor(z) + 1e5, about = new Set(); for (let i = 0; i < wet.length; i += 3) for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) about.add(metre(wet[i] + dx, wet[i + 2] + dz));   // most of a place is nowhere near it
-  const lies = (x, y, z) => { if (!about.has(metre(x, z))) return false; for (const dx of [0, -NEAR, NEAR]) for (const dz of [0, -NEAR, NEAR]) for (const h of at.get(cell(x + dx, z + dz)) || []) if (y - h >= LIFTED[0] && y - h <= LIFTED[1]) return true; return false; };
+  const lies = (x, y, z) => { if (!about.has(metre(x, z))) return false; for (const dx of [0, -NEAR, NEAR]) for (const dz of [0, -NEAR, NEAR]) for (const h of at.get(cell(x + dx, z + dz)) || []) if (LIFTED.some(([a, b]) => y - h >= a && y - h <= b)) return true; return false; };
   let o = 6, n = 0; const i32 = () => { o += 4; return b.readInt32LE(o - 4); }, str = () => { const l = i32(); o += l; return b.toString('utf8', o - l, o); }; if (b.toString('latin1', 0, 6) !== 'sc6969') throw new Error('fx: this is no kn5'); if (i32() > 5) i32();
-  for (let k = i32(); k > 0; k--) { i32(); str(); const l = i32(); o += l; } for (let k = i32(); k > 0; k--) { str(); str(); o += 6; for (let p = i32(); p > 0; p--) { str(); o += 40; } for (let s = i32(); s > 0; s--) { str(); i32(); str(); } }
-  const node = (plain) => { const cls = i32(); str(); const kids = i32(); o += 1; let own = plain; if (cls === 1) { for (let k = 0; k < 16; k++) if (b.readFloatLE(o + 4 * k) !== (k % 5 ? 0 : 1)) own = false; o += 64; } else if (cls === 2) { o += 3; const points = i32(), P = o; o += points * 44; const all = i32(), I = o; o += all * 2; if (plain) { const wets = new Uint8Array(points); for (let k = 0; k < points; k++) wets[k] = lies(b.readFloatLE(P + 44 * k), b.readFloatLE(P + 44 * k + 4), b.readFloatLE(P + 44 * k + 8)) ? 1 : 0;
+  for (let k = i32(); k > 0; k--) { i32(); str(); const l = i32(); o += l; } const worn = []; for (let k = i32(); k > 0; k--) { worn.push(str()); str(); o += 6; for (let p = i32(); p > 0; p--) { str(); o += 40; } for (let s = i32(); s > 0; s--) { str(); i32(); str(); } }
+  const node = (plain) => { const cls = i32(); str(); const kids = i32(); o += 1; let own = plain; if (cls === 1) { for (let k = 0; k < 16; k++) if (b.readFloatLE(o + 4 * k) !== (k % 5 ? 0 : 1)) own = false; o += 64; } else if (cls === 2) { o += 3; const points = i32(), P = o; o += points * 44; const all = i32(), I = o; o += all * 2; if (plain && (!only || only.test(worn[b.readInt32LE(o)]))) { const wets = new Uint8Array(points); for (let k = 0; k < points; k++) wets[k] = lies(b.readFloatLE(P + 44 * k), b.readFloatLE(P + 44 * k + 4), b.readFloatLE(P + 44 * k + 8)) ? 1 : 0;
       for (let t = 0; t < all; t += 3) { const v = [0, 1, 2].map((k) => b.readUInt16LE(I + 2 * (t + k))); if (!v.every((q) => wets[q])) continue; b.writeUInt16LE(v[0], I + 2 * t + 2); b.writeUInt16LE(v[0], I + 2 * t + 4); n++; } } o += 33; } else throw new Error(`fx: a node of class ${cls} in this kn5`); for (let k = 0; k < kids; k++) node(own); };
   node(true); if (o !== b.length) throw new Error(`fx: ${b.length - o} bytes left over in this kn5`); return n;
 }
@@ -62,7 +64,7 @@ function layFolder(from, dir) {
   for (const [a, b] of files) { if (!fs.existsSync(a)) throw new Error(`fx: ${a} is not there`); if (fs.existsSync(b)) throw new Error(`fx: the track has a ${path.basename(b)} of its own`); }   // all is asked before anything is changed
   const dried = Object.keys(wet).filter((n) => fs.existsSync(path.join(dir, n))); for (const n of dried) if (fs.existsSync(path.join(dir, n + KEPT))) throw new Error(`fx: ${n + KEPT} is there already, and nothing says why`);
   fs.mkdirSync(at.ext, { recursive: true }); put(at.list, JSON.stringify({ ...own, dried }));   // the record first: a lay-in that is cut off can be taken out like a whole one
-  try { for (const n of dried) { const b = fs.readFileSync(path.join(dir, n)); if (!dry(b, wet[n])) throw new Error(`fx: no falling water was found in ${n}: it is of another world than these`); fs.writeFileSync(path.join(dir, `${n}.new`), b); } } catch (e) { takeFolder(dir); throw e; }
+  try { for (const n of dried) { const b = fs.readFileSync(path.join(dir, n)); if (!dry(b, wet[n], WORN[n])) throw new Error(`fx: no falling water was found in ${n}: it is of another world than these`); fs.writeFileSync(path.join(dir, `${n}.new`), b); } } catch (e) { takeFolder(dir); throw e; }
   for (const n of dried) { const f = path.join(dir, n); fs.renameSync(f, f + KEPT); fs.renameSync(`${f}.new`, f); } for (const [a, b] of files) set(a, b); put(at.ini, bytes(ini)); put(at.models, bytes(models)); return own.models;
 }
 module.exports = { layModels, takeModels, layIni, takeIni, dry, layFolder, takeFolder, SETTINGS, STREET, STILL, KEPT, LIST };
