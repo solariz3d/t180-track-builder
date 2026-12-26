@@ -62,7 +62,7 @@ export const SHAPES = {
     if (lite) return;
     for (const x of [-0.36, 0.36]) m.box('white', [x, (F + H - 0.1 - DOWN) / 2, t / 2 + 0.02], [0.04, F + H - 0.1 + DOWN, 0.04], { skip: 'b' });
     // the number in bars, as a clock shows one, on the face at -z: seen from there +x is on the reader's left, so what is drawn to the right goes to -x
-    const w = 0.22, h = 0.44, s = 0.055, gap = 0.07, text = String(n), all = text.length * w + (text.length - 1) * gap, z = -t / 2 - 0.004;
+    const w = 0.22, h = 0.44, s = 0.055, gap = 0.07, text = String(n), all = text.length * w + (text.length - 1) * gap, z = -t / 2 - 0.012;
     const BAR = { a: [0, h - s, w, h], b: [w - s, h / 2, w, h], c: [w - s, 0, w, h / 2], d: [0, 0, w, s], e: [0, 0, s, h / 2], f: [0, h / 2, s, h], g: [0, (h - s) / 2, w, (h + s) / 2] }, LIT = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 5: 'afgcd' };
     [...text].forEach((ch, i) => { if (!LIT[ch]) throw new Error(`a braking board cannot show ${n}: it has no bars for "${ch}"`); const u = -all / 2 + i * (w + gap), v = mid - h / 2;
       for (const k of LIT[ch]) { const [u0, v0, u1, v1] = BAR[k]; m.quad('black', [-(u + u0), v + v0, z], [-(u + u1), v + v0, z], [-(u + u1), v + v1, z], [-(u + u0), v + v1, z]); } });
