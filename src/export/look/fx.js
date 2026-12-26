@@ -16,7 +16,7 @@
 // to +u are given -u. A file's v is 1 - a scene's, so to run toward more v the number is +. That the shader keeps a picture's soft edge: rotors of installed tracks, see-through ones, are given it.
 'use strict';
 const { PICTURE, PERIOD, ACROSS, WIRE } = require('./fxpictures.js');
-const G = 9.81, NIGHT = 'NIGHT_SMOOTH', RISE = 84, LIFE = 1 / 0.021, SCRIPT = 'fx.lua', PLANES = 4;   // steam.js: 84 m in some 48 s
+const G = 9.81, NIGHT = 'NIGHT_SMOOTH', RISE = 84, LIFE = 1 / 0.021, SCRIPT = 'fx.lua', PLANES = 4, WHITE = 1.5;   // WHITE: the sun goes into broken water from every side and out again, so it is brighter than a white wall   // steam.js: 84 m in some 48 s
 const sub = (a, b) => a.map((v, k) => v - b[k]), add = (a, b, t = 1) => a.map((v, k) => v + b[k] * t), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => { const l = Math.hypot(...a); if (!(l > 0)) throw new Error('fx: a way of no length'); return a.map((v) => v / l); };
 const finite = (what, ...list) => { for (const v of list.flat(3)) if (!Number.isFinite(v)) throw new Error(`fx: ${what}: ${v} is not a number`); };
 
@@ -34,7 +34,7 @@ function both(geo, name, material, uvOf) { const uvs = new Float32Array(geo.uvs.
 function openFx(look) {
   const { make, say, need, file } = look.own, turning = [], clear = { alphaBlend: 1, depthMode: 1 };
   // way: which of the picture's two ways runs: 'v' toward more v, 'u' toward more u
-  const flowing = (what, { way = 'v', gain = 1 } = {}) => { const name = `fx_${what}`, s = 1 / PERIOD[what], [du, dv] = { v: [0, s], u: [-s, 0] }[way]; make(name, 'ksPerPixel', gain, {}, [['txDiffuse', need(PICTURE[what]())[0]]], clear);
+  const flowing = (what, { way = 'v', gain = WHITE } = {}) => { const name = `fx_${what}`, s = 1 / PERIOD[what], [du, dv] = { v: [0, s], u: [-s, 0] }[way]; make(name, 'ksPerPixel', gain, {}, [['txDiffuse', need(PICTURE[what]())[0]]], clear);
     say(name, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${name}\nSHADER = stPerPixelNM_UVflow\nFILL_MISSING_TEXTURES = 1\nPROP_... = offsetDSpeed, ${+du.toFixed(6)}, ${+dv.toFixed(6)}\nPROP_... = offsetNMSpeed, 0, 0\nIS_TRANSPARENT = 1\nBLEND_MODE = ALPHA_BLEND\nCAST_SHADOWS = 0\n`); return name; };
   // light in the air: no light of its own colour falls on it, it only gives. A lamp's is dark in the file and lit by the settings after dark; the sun's shines in the file and is put out
   const lit = (what, colour, power, night) => { finite('a light', colour, power); const c = colour.map((v) => +(v * power * 2 / PLANES).toFixed(4)), name = `fx_${what}_${night ? 'night' : 'day'}_${c.join('_').replace(/\./g, 'p')}`; make(name, 'ksPerPixel', 0, { ksEmissive: night ? [0, 0, 0] : c }, [['txDiffuse', need(PICTURE[what]())[0]]], clear);
@@ -69,7 +69,7 @@ function openFx(look) {
   const lampBeam = ({ at, dir, reach, spot, colour, power }) => { finite('a lamp', at, dir, reach, spot, colour, power); const l = (v, n = 2) => v.map((q) => +q.toFixed(n)).join(', '); say(`beam ${l(at)}`, `[LIGHT_...]\nDESCRIPTION = a lamp's beam\nPOSITION = ${l(at)}\nDIRECTION = ${l(unit(dir), 4)}\nSPOT = ${spot}\nSPOT_SHARPNESS = 0.5\nRANGE = ${reach}\nRANGE_GRADIENT_OFFSET = 0.1\nCOLOR = ${l([...colour, power])}\nFADE_AT = 700\nFADE_SMOOTH = 150\nSHADOWS = 0\nVOLUMETRIC_LIGHT = 1\nCONDITION = ${NIGHT}\n`); };
   const turn = (node, rate) => { if (!/^\w+$/.test(node) || !Number.isFinite(rate)) throw new Error(`fx: "${node}" cannot turn at ${rate}`); turning.push(`  { node = ac.findNodes('${node}'), rate = ${rate} },`); say('script', `[SCRIPT_...]\nSCRIPT = ${SCRIPT}\n`);
     file({ name: SCRIPT, data: Buffer.from(`-- written by the track builder: what turns, turned about its own upright\nlocal turning = {\n${turning.join('\n')}\n}\nfunction script.update(dt)\n  local t = ac.getSim().gameTime\n  for _, q in ipairs(turning) do q.node:setRotation(vec3(0, 1, 0), (t * q.rate) % (2 * math.pi)) end\nend\n`) }); };
-  const clock = (name, at, half, tall = 4) => [['clock', 'v', 0], ['clockside', 'u', 1]].map(([what, way, k]) => { const m = mesher(); m.ribbon([0, 1].map((v) => ({ mid: [at[0] + half[0] * 2.4 * k, at[1] + tall * v, at[2] + half[2] * 2.4 * k], half, v }))); return m.done(`${name}_${what}`, flowing(what, { way })); });
+  const clock = (name, at, half, tall = 4) => [['clock', 'v', 0], ['clockside', 'u', 1]].map(([what, way, k]) => { const m = mesher(); m.ribbon([0, 1].map((v) => ({ mid: [at[0] + half[0] * 2.4 * k, at[1] + tall * v, at[2] + half[2] * 2.4 * k], half, v }))); return m.done(`${name}_${what}`, flowing(what, { way, gain: 1 })); });
   return { sheet, steps, jets, river, steamCards, steamSmoke, wires, shaft, beam, air, lampBeam, turn, clock };
 }
 module.exports = { openFx, RISE, LIFE, SCRIPT, G };

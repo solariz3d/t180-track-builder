@@ -12,7 +12,7 @@ const PERIOD = { threads: 2, steps: 8 / 1.5, rope: 1, flecks: 24, white: 24, clo
 const kept = new Map(), draw = (name, W, H, f) => () => { if (!kept.has(name)) { const rgba = new Uint8Array(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const [r, g, b, a] = f((x + 0.5) / W, 1 - (y + 0.5) / H); rgba.set([srgb(r), srgb(g), srgb(b), Math.round(255 * Math.min(1, Math.max(0, a)))], 4 * (y * W + x)); } kept.set(name, { name: `fx_${name}.dds`, data: Buffer.from(encodeDds({ width: W, height: H, rgba })) }); } return kept.get(name); };
 const thread = (q, k) => Math.max(0, 1 - Math.abs(q) * k);
 // the river from above: threads where two noises pass through nought, as riverwater.js has them. need: how much of it must come together before it is white
-const river = (need) => (u, v) => { const seam = noise(u, v, 11, 2, 3) * 0.6, swirl = noise(u, v, 13, 10, 5) * 0.6 + seam * 0.4, wave = noise(u, v, 51, 35, 7) * 0.6, ripple = noise(u, v, 128, 96, 11) * 0.6, lace = thread(swirl + wave * 0.35, 3.2) * 0.55 + thread(wave + ripple * 0.5, 3.4) * 0.42 + ripple * 0.42 + seam * 0.25, foam = ss(need, need + 0.34, lace), silt = ss(-0.12, 0.5, swirl + seam * 0.5 + wave * 0.45) * 0.22; return [...mix3([0.092, 0.074, 0.044], [0.56, 0.6, 0.59], foam / Math.max(1e-6, Math.max(foam, silt))), Math.max(foam * 0.92, silt)]; };
+const river = (need) => (u, v) => { const seam = noise(u, v, 11, 2, 3) * 0.6, swirl = noise(u, v, 13, 10, 5) * 0.6 + seam * 0.4, wave = noise(u, v, 51, 35, 7) * 0.6, ripple = noise(u, v, 128, 96, 11) * 0.6, lace = thread(swirl + wave * 0.35, 3.2) * 0.55 + thread(wave + ripple * 0.5, 3.4) * 0.42 + ripple * 0.42 + seam * 0.25, foam = ss(need, need + 0.34, lace), silt = ss(-0.12, 0.5, swirl + seam * 0.5 + wave * 0.45) * 0.22; return [...mix3([0.092, 0.074, 0.044], [0.84, 0.88, 0.87], foam / Math.max(1e-6, Math.max(foam, silt))), Math.max(foam * 0.92, silt)]; };
 // light in the air is ADDED to what is behind it. Some ways of adding multiply by the alpha and some do not: the root of the wanted light stands in both, so either way it thins out to nothing
 const lightOf = (k) => { const r = Math.sqrt(Math.min(1, Math.max(0, k))); return [r, r, r, r]; };
 
@@ -21,12 +21,12 @@ const PICTURE = {
   // falling water: white threads over grey-green, torn at its two sides. u across the sheet, v seconds
   threads: draw('threads', 512, 512, (u, v) => { const k = (noise(u, v, 9, 4, 1) * 0.6 + noise(u, v, 27, 12, 4) * 0.5) * 0.7 + 0.5, e = ss(0, 0.22, u) * ss(1, 0.78, u); return [...mix3([0.3, 0.36, 0.36], [0.86, 0.9, 0.92], ss(0.25, 0.7, k)), ss(0.12, 0.62, k + e * 0.35 - 0.12) * e]; }),
   // water down steps: a skin, clear where it slides and white in strands
-  steps: draw('steps', 512, 512, (u, v) => { const k = ss(-0.15, 0.9, noise(u, v, 18, 4, 1) * 0.7 + noise(u, v, 56, 13, 5) * 0.42 + 0.15); return [...mix3([0.07, 0.13, 0.12], [0.5, 0.53, 0.53], k), k * 0.45 + 0.5]; }),
+  steps: draw('steps', 512, 512, (u, v) => { const k = ss(-0.15, 0.9, noise(u, v, 18, 4, 1) * 0.7 + noise(u, v, 56, 13, 5) * 0.42 + 0.34); return [...mix3([0.07, 0.13, 0.12], [0.8, 0.84, 0.84], k), k * 0.45 + 0.5]; }),
   // a jet: a torn white rope and the drops round it
-  rope: draw('rope', 128, 512, (u, v) => { const x = Math.abs(2 * u - 1), lump = noise(u, v, 5, 9, 2) * 0.16 + noise(u, v, 11, 31, 3) * 0.1, core = ss(0.46, 0.16, x + lump) * (0.72 + 0.28 * noise(u, v, 13, 40, 6)), drops = ss(0.42, 0.72, noise(u, v, 18, 72, 8)) * ss(1, 0.35, x) * 0.8; return [0.78, 0.84, 0.86, Math.max(core, drops)]; }),
-  flecks: draw('flecks', 1024, 512, river(0.86)), white: draw('white', 1024, 512, river(0.42)),
+  rope: draw('rope', 128, 512, (u, v) => { const x = Math.abs(2 * u - 1), lump = noise(u, v, 5, 9, 2) * 0.16 + noise(u, v, 11, 31, 3) * 0.1, core = ss(0.46, 0.16, x + lump) * (0.72 + 0.28 * noise(u, v, 13, 40, 6)), drops = ss(0.42, 0.72, noise(u, v, 18, 72, 8)) * ss(1, 0.35, x) * 0.8; return [0.9, 0.94, 0.95, Math.max(core, drops)]; }),
+  flecks: draw('flecks', 1024, 512, river(0.86)), white: draw('white', 1024, 512, river(0.34)),
   // steam: soft rags, nothing at the card's two sides
-  steam: draw('steam', 256, 512, (u, v) => { const rag = noise(u, v, 3, 5, 2) * 0.55 + noise(u, v, 7, 11, 5) * 0.3 + noise(u, v, 17, 27, 9) * 0.15; return [0.82, 0.82, 0.82, ss(0, 0.42, u) * ss(1, 0.58, u) * ss(-0.45, 0.6, rag) * 0.13]; }),
+  steam: draw('steam', 256, 512, (u, v) => { const rag = noise(u, v, 3, 5, 2) * 0.55 + noise(u, v, 7, 11, 5) * 0.3 + noise(u, v, 17, 27, 9) * 0.15; return [0.82, 0.82, 0.82, ss(0, 0.42, u) * ss(1, 0.58, u) * ss(-0.45, 0.6, rag) * 0.07]; }),
   // a wire, WIRE of its card wide. The smaller sizes of the picture are its mean, so far off it is as faint as it is thin
   wire: draw('wire', 256, 4, (u) => [0.16, 0.155, 0.15, ss(WIRE * 0.62, WIRE * 0.38, Math.abs(u - 0.5))]),
   beam: draw('beam', 128, 256, (u, v) => lightOf(Math.exp(-(((2 * u - 1) / 0.42) ** 2)) * ss(1, 0.8, Math.abs(2 * u - 1)) * (1 - v) ** 2 * ss(0, 0.02, v))),
