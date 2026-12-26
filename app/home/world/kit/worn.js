@@ -16,12 +16,13 @@ export const ofWorn = (first, type, get) => TSL.uniform(first, type).onObjectUpd
 export const ROW = 30, PLACES = 128;
 export function openShadowRows({ readAt, readLamps }) {
   const a = new THREE.StorageBufferAttribute(new Float32Array(PLACES * ROW * 4), 4), of = TSL.storage(a, 'vec4', PLACES * ROW).toReadOnly(); let used = 0, reader = null;
-  // a picture of the kind every place has, for the graph to be written with; what is drawn puts its own there first
-  const none = new THREE.DepthTexture(1, 1, THREE.FloatType); none.compareFunction = THREE.LessEqualCompare; none.magFilter = none.minFilter = THREE.LinearFilter;
+  // a picture of the kind every place has, for the graph to be written with; what is drawn puts its own there first. It has a render target as theirs do: one without is taken for a picture of as
+  // many samples as the window has, and the shader is written without its sampler
+  const none = new THREE.DepthTexture(1, 1, THREE.FloatType); none.compareFunction = THREE.LessEqualCompare; none.magFilter = none.minFilter = THREE.LinearFilter; const target = new THREE.RenderTarget(1, 1, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: none, generateMipmaps: false });
   // S: what shadow.js tells of a place: { depth, rows() -> its ROW * 4 numbers, onRows(f) }. Its row, or null when the list is full: such a place keeps a graph of its own
   const enter = (S) => { if (used === PLACES) return null; const row = used++, put = () => { a.array.set(S.rows(), row * ROW * 4); a.addUpdateRange(row * ROW * 4, ROW * 4); a.needsUpdate = true; }; S.onRows(put); put(); return row; };
   const make = () => { const base = TSL.texture(none), row = ofWorn(0, 'uint', (w) => { if (!w.shadow) return undefined; base.value = w.shadow.depth; return w.shadowRow * ROW; }), at = (i) => of.element(row.add(i));
     return { at: (P, N) => readAt(P, N, () => { const sun = at(4).toVar(), size = at(5).toVar(); return { toSun: sun.xyz, on: sun.w, texel: size.x, size: size.y, M: TSL.mat4(at(0), at(1), at(2), at(3)), picture: base }; }),
       lampsOn: (P, N, U) => readLamps(P, N, U, () => { const size = at(5).toVar(); return { n: size.z.toUint(), always: size.w, lamp: (i) => at(i.add(6)) }; }) }; };
-  return { enter, reader: () => (reader ||= make()), dispose: () => { a.dispose(); none.dispose(); } };
+  return { enter, reader: () => (reader ||= make()), dispose: () => { a.dispose(); target.dispose(); none.dispose(); }, none };
 }

@@ -80,6 +80,7 @@ const trisOf = (o) => { const g = o.geometry, n = g.index ? g.index.count : g.at
 export const STEP = 0.15, LATE = 1, FIRST = 1500, watcher = { camera: null };   // camera: the one that draws the hub (hub/sun.js gives it)
 export const due = (lag, { shot, seen, cut }) => lag >= STEP && (!shot || !seen() || (lag >= LATE && cut < FIRST));
 
+let pictures = 0;   // how many depth pictures were made
 export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }) {   // back, m: how much further toward the sun than its radius a thing may stand and still throw into it (a tall one beside a small picture, a low sun)
   if (lamps.length > 12) throw new Error(`kit shadow: ${lamps.length} lamps in one place (12 at most: split the place, or let the far ones only glow)`);
   const c = Array.isArray(center) ? new THREE.Vector3(...center) : center.clone();
@@ -87,6 +88,7 @@ export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }
   const cam = new THREE.OrthographicCamera(-radius, radius, radius, -radius, -back, radius * 2);
   cam.coordinateSystem = THREE.WebGPUCoordinateSystem; cam.updateProjectionMatrix(); const plain = cam.projectionMatrix.clone();   // three may turn the camera's own round as it draws (depth.js)
   const depth = new THREE.DepthTexture(size, size, THREE.FloatType); depth.compareFunction = THREE.LessEqualCompare; depth.magFilter = depth.minFilter = THREE.LinearFilter;
+  depth.version = ++pictures;   // three puts another picture in a material's place only where this number is another one, and every picture that is drawn into has 0 (Bindings._update, Textures.updateTexture)
   const rt = new THREE.RenderTarget(size, size, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: depth, generateMipmaps: false });
   const scene = new THREE.Scene(), mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); mat.colorNode = BLACK;
   // where it lies and whether it is on: the same for every surface that reads it, so they are sent once a render and not once for each thing drawn
