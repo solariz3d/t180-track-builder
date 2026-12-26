@@ -520,6 +520,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Boulders no longer turn to glass as the camera passes, and far things on the land hold still.** Between 153 and 175 m a stone's near and far versions were faded one against the other, but both filled the same part of each point of the
+  picture, so every stone went half see-through on the way, a quarter at a time. The near one now comes in over the whole far one, and only then does that one go. The farms' beds, shade cloths and palms glittered from afar, because a pattern
+  or a glint finer than a point gave another chance value in every picture: they fade to their mean. The far aqueduct's spans did not meet at its bends, and light came and went through the slits: they share an edge at each pier now. Footprints
+  at the cliff homes are gone before they break into dashes. `app/home/world/hub/garden_wild.js`, `app/home/world/areas/farms/`, `app/home/world/areas/aqueduct/index.js`, `app/home/world/areas/cliffs/ground.js`.
 - **What stands before the hub is ready first.** Since the places outside come in side by side, the far cars' light copies and the fountain ring waited behind them for most of a minute, and the hub's first minute drew more than it had to. The copies' shaders
   are asked for once and not for every car, and the ring's loop is made beside the roads instead of after them, ahead of the places. The last place stands no later. `app/home/world/farcars.js`, `app/home/world/outside/desert.js`.
 - **The shadows of lamps and rails no longer lie on top of the river.** A thin shadow falls through water to the bed; ours were drawn over the surface as dark streaks. They now lie on
