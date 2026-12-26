@@ -66,18 +66,20 @@ function tally(w, x, z, turn, ground) { const g = new THREE.IcosahedronGeometry(
 const collar = (x, z, turn, ground) => sheet(28, 5, (u, v) => { const a = u * 2 * Math.PI, k = 0.72 + 0.75 * v, p = Math.cos(a) * 3.3 * k, q = Math.sin(a) * (Math.sin(a) > 0 ? 1.55 : 2.2) * k, X = x + p * Math.cos(turn) + q * Math.sin(turn), Z = z - p * Math.sin(turn) + q * Math.cos(turn); return [X, ground(X, Z) - 0.12 + (0.5 + 0.12 * Math.sin(a * 3 + 1)) * (1 - v) ** 1.6, Z]; });
 
 export async function build(ctx, place, kit) { let made = null;
-  const r = await raise(ctx, place, kit, (w, ground) => { const b = made = bend(ground), near = new Works(); slabs(w, near, b); const go = Math.atan2(-0.94, 0.34);
+  const r = await raise(ctx, place, kit, async (w, ground, p, rest) => { const b = made = bend(ground), near = new Works({ line: w.line }); await rest(); slabs(w, near, b); await rest(); const go = Math.atan2(-0.94, 0.34);
     arch(w, -24, 50, go, ground); hut(w, -31, 31, Math.atan2(7, 19), ground);
     for (const [k, s] of [[-5.4, 'red'], [-3.1, 'cream'], [-1, 'red'], [3.3, 'mustard'], [5.6, 'red']]) put(w, 'barrel', -24 + 0.34 * k - 0.94 * 2.6, 50 + 0.94 * k + 0.34 * 2.6, k, { paint: s, lying: k === 3.3, seed: k }); w.at(-26.6, ground(-26.6, 51) + 0.93, 51, { ry: go, rz: 0.04 }, () => w.box('timber', 5.2, 0.2, 0.05, -3.2, 0, 0));
+    await rest();
     // the way it came from and went to: slabs that still show, and striped posts
     const rr = rnd(5); for (let i = 0; i < 9; i++) { const d = i * 4.6 - 14, s = i % 2 ? 2 : -2.4, x = -24 - 0.94 * d + 0.34 * s, z = 50 + 0.34 * d + 0.94 * s, G = sees(w, x, z, { wide: 3.4, long: 4.2, turn: go }), cut = () => 0.2 + 1.3 * rr() ** 2, [a, b, c, e] = [cut(), cut(), cut(), cut()]; if (i === 3 || i === 6) continue;   // each a slab with its corners broken off, a hand's breadth of it above the sand at most
       near.at(x, G.y - 0.13, z, { ry: go, rx: G.rx + (rr() - 0.5) * 0.035, rz: G.rz + (rr() - 0.5) * 0.045 }, () => near.plan('concrete', [[-1.7 + a, -2.1], [1.7 - b * 0.7, -2.1], [1.7, -2.1 + b], [1.7, 2.1 - c], [1.7 - c * 0.6, 2.1], [-1.7 + e, 2.1], [-1.7, 2.1 - e * 0.8], [-1.7, -2.1 + a * 0.9]], 0.16)); }
     for (let i = 0; i < 4; i++) for (const k of [-1, 1]) { const d = 9 + i * 10, x = -24 - 0.94 * d + k * 0.34 * 8.4, z = 50 + 0.34 * d + k * 0.94 * 8.4; if (i === 2 && k > 0) continue; w.at(x, ground(x, z), z, { rz: (rr() - 0.5) * 0.24, rx: (rr() - 0.5) * 0.2 }, () => { for (let j = 0; j < 5; j++) w.cyl(j % 2 ? 'old red' : 'old cream', 0.09, 0.09, 0.36, 0, -0.3 + j * 0.36, 0, { seg: 7 }); }); }
+    await rest();
     // inside the bend: a car up to its axles, and where they worked on them
     put(w, 'car', -1, 1, 2.2, { kind: 'racer', paint: 'red', sunk: 0.34 }); put(w, 'shelter', -31, 8, 0.7, {}); put(w, 'car', -30.6, 8.4, 0.75, { kind: 'racer', paint: 'sky', wheels: false }); put(w, 'tyres', -27.3, 8.6, 0, { n: 5 }); put(w, 'tyres', -26.6, 9.6, 1, { n: 3 }); put(w, 'tyre', -25.6, 11.6, 0.4); put(w, 'tyre', -8, 9, 2); put(w, 'crate', -34, 11.6, 0.3, { open: true }); put(w, 'barrel', -34.2, 5.8, 1, { paint: 'teal', open: true }); put(w, 'planks', -36.5, 14.5, 1.3, {}); put(w, 'chair', -29, 13, 0.9, { paint: 'red' }); put(w, 'sheet', -22, 3, 0.8, { paint: 'rusted' });
     // tyres stacked along where the cars came out too wide
     const many = [], q = rnd(3); for (let i = 0; i < 15; i++) for (let j = 0; j < 3 - (q() < 0.4 ? 1 : 0) - (i % 7 === 5 ? 2 : 0); j++) many.push({ x: 4 - i * 0.74 + (q() - 0.5) * 0.12, z: 56 + i * 0.27 + (q() - 0.5) * 0.12, up: 0.02 + j * 0.205, yaw: q() * 6 }); for (let i = 0; i < 8; i++) many.push({ x: 2 - q() * 12, z: 53 + q() * 3, yaw: q() * 6 }); heap(w, 'tyre', many);
-    tally(w, 30, 66, -0.42, ground); made.collar = collar(30, 66, -0.42, ground);
+    await rest(); tally(w, 30, 66, -0.42, ground); await rest(); made.collar = collar(30, 66, -0.42, ground);
     return { lamps: [{ at: [-28.6, 5.3, 37.6], power: 2.4, reach: 24 }],
       live: async (kit, S) => { const g = mergeGeometries(near.of.get('concrete')); return { group: kit.one(partOf('old-race-slabs', [{ surface: 'concrete', geometry: g }]), { shadow: S, wear: OLD }), own: [g] }; } }; }, { name: 'old_race', radius: 74, size: 1024 });
   r.tick = null;   // nothing here moves: the slabs came in by live only for their own wear, and the place may be frozen

@@ -9,8 +9,8 @@ import { DASH } from '../../roadside/ring/kept.js';
 import { dashOf } from '../../roadside/onward.js';
 
 export class Town extends Works {
-  constructor(plane, ground) { super(); this.plane = plane; this.ground = ground; this.level = false; }
-  put(wears, g) { super.put(wears, g); if (!this.level) { const list = this.of.get(wears), p = list[list.length - 1].attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + this.plane(p.getX(i), p.getZ(i))); } return this; }
+  constructor(plane, ground, o) { super(o); this.plane = plane; this.ground = ground; this.level = false; }
+  put(wears, g) { const { level } = this; return this.work(() => { super.put(wears, g); if (!level) { const list = this.of.get(wears), p = list[list.length - 1].attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + this.plane(p.getX(i), p.getZ(i))); } }); }
   off(x, z, turn, fn) { this.level = true; this.at(x, this.ground(x, z), z, turn, fn); this.level = false; return this; }
 }
 export function bar(w, wears, a, b, wide, high, y) { const [x0, z0] = own(...a), [x1, z1] = own(...b); w.box(wears, Math.hypot(x1 - x0, z1 - z0), high, wide, (x0 + x1) / 2, y, (z0 + z1) / 2, { ry: Math.atan2(z0 - z1, x1 - x0) }); }

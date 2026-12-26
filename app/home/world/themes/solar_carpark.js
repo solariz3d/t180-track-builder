@@ -7,7 +7,7 @@
 //   speakers.js   the speakers by the wall
 // THE RING'S WORKINGS ARE og.js's, by import: og.build makes the turntables, the fixtures, the one bay light set, the glide and the SSR post, and this world
 // is built round it; og still switches the bays' lights. All made in code (no downloaded model, picture or texture).
-// THE PAINT REFLECTS THE ROOM: its environment is one capture of this room from inside, taken at the open; its share follows the day.
+// THE PAINT REFLECTS THE ROOM: its environment is one capture of this room from inside, taken at the open, last before the first frame; its share follows the day.
 // W.solar (the measuring surface, for the stills): view('wide' | 'close' | null) moves the camera off the glide's place; info() the room's sizes and its
 // sky; clock(date | null) sets the clock by hand (also ?solarClock=<date> at the open) and takes the shadows at once; rebake() takes them now;
 // sunTo([x, y, z] | null) sets the sun's travel by hand; digest() where the sun stands and what falls on each bay.
@@ -97,22 +97,22 @@ export async function build(ctx) {
   const capR = (S.spiral.wallR + rr - 3.6) / 2, capA = bays[0];
   // It is drawn as the frame draws the scene, and with the environment node the scene keeps, so the shaders built for it are the scene's own (hub/room.js): what
   // the paint mirrors meanwhile is og's sky, and the line of light over the cars is left out, as they always were in this picture
-  // The capture is REHEARSED first (vendored three, PATCHES.md patch 1; reflection.js's first captureEnv does the same): its pipelines (every room material
-  // drawn into the capture's own target, and the PMREM's) would otherwise build at draw, in one frame of up to 4 s when the GPU's shader cache holds none.
-  // Rehearsed, they are built async, off the frame; what the rehearsal drew is discarded and the capture is taken again with every pipeline ready
+  // IT IS TAKEN LAST (`last`, just before the first frame), and what it needs is asked for here and not waited for: the room's shaders, which are the frame's own, and the filter's. Waited for
+  // here, the cars and all that is asked for after them began only once the last of the room's was made, and the opening was the two waits end to end
   const mirrored = TSL.pmremTexture(scene.environmentNode.value), ringSeen = TSL.uniform(0); scene.environmentNode = mirrored.add(sun.ringEnv().mul(ringSeen));   // and after dark the line of light over the cars, which the capture may not have seen lit
   const seen = createRoomCapture({ renderer: ctx.renderer, scene, samples: SAMPLES, position: new THREE.Vector3(capR * Math.cos(capA), 2.5, capR * Math.sin(capA)) }), capture = () => seen.take();
   // THE SLOWEST FIRST. The sky and the river take the card's compiler the longest by far, and the river was asked for only once everything else was done: the whole opening then waited for
   // it alone. Asked for here they are made while the room's own are written; `ahead` is waited for before the first frame (world.js)
-  const { made: ahead } = await ctx.timed('the slow shaders asked for', () => seen.write(pageTurn, [sky, ...desert.slow()])); ahead.catch(() => {});
+  const { made: slow } = await ctx.timed('the slow shaders asked for', () => seen.write(pageTurn, [sky, ...desert.slow()]));
   const landBack = desert.plain();
-  await ctx.timed('room capture', async () => { await seen.rehearse(pageTurn); let dry = null; await ctx.renderer.rehearseAsync(() => { dry = capture(); }); if (dry) dry.dispose(); });
-  const envRT = capture();
+  const { made: rooms } = await ctx.timed('the room\'s shaders asked for', () => seen.write(pageTurn, null)), ahead = Promise.all([slow, rooms, seen.filter()]); ahead.catch(() => {});
   for (const m of hid) m.visible = true;
   landBack();
-  mirrored.value = envRT.texture; ringSeen.value = 1;
-  seen.dispose(); w.dropSky();
-  const first = depthFirst([scene]); ctx.cleanup(() => first.dispose());   // the building's depth before its paint, once the capture is taken: it needs none
+  // the cars stand by then and are left out, as is the depth laid down first: the picture is the empty room's, whenever it is taken
+  const last = async () => { const away = [...hid, ...ctx.slots.flatMap((s) => [s.placed, s.far])].filter((o) => o && o.visible), back = desert.plain(); for (const o of away) o.visible = false; first.on(false);
+    try { const envRT = capture(); mirrored.value = envRT.texture; ringSeen.value = 1; } finally { for (const o of away) o.visible = true; first.on(true); back(); }
+    seen.dispose(); w.dropSky(); };
+  const first = depthFirst([scene]); ctx.cleanup(() => first.dispose());   // the building's depth before its paint; the capture needs none
   sun.apply();   // the environment's share, the room's light and the exposure, for the sky now
 
   // ---- the stills' views (W.solar), over the glide's place ----
@@ -145,5 +145,7 @@ export async function build(ctx) {
   let solids = null; const feet = () => ({ solids: solids || (solids = [...hubSolids(S), ...poolSolids(S.gate.r1)]), standAt: (i) => standAt(S, i), car: carSolid, bound: BOUND });
   // the samples the scene pass is drawn with (world.js), and the frame's alpha held at 1 (alpha-to-coverage leaves an edge's resolved alpha
   // under 1, which the page's black would show through)
-  return { ...w, ahead, place, light, near, nearAt, bring, whole, landIn, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
+  // the cars once more, as the turntables mirror them: made before the frame is, while the room's own are still under way. Asked for after it, the hub stood ready and waited for them
+  const early = () => (w.mirror ? w.mirror.warm() : null);
+  return { ...w, ahead, early, last, place, light, near, nearAt, bring, whole, landIn, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
 }

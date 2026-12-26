@@ -82,7 +82,7 @@ const MODULES = {
   protos: () => import('./protos/index.js'),   // nor is this: the small round place behind the hub
   well: () => import('./well/index.js'),   // nor is this: the whole desert once more, small, in a pit
 };
-// the order they come in: what the hub's own cameras see first
+// the order they come in where the eye makes no difference (whatnext.js): what the hub's own cameras see first
 export const ORDER = ['protos', 'dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'solarfarm', 'lines', 'nuclear', 'cave', 'base', 'hidden', 'town_streets', 'lookout', 'goose_gate', 'goose_boat', 'goose_plane', 'loop_bridge', 'circuit_pits', 'circuit', 'circuit_bridge', 'circuit_needle', 'circuit_view', 'drift', 'drift_hall', 'drift_paddock', 'garden', 'old_race', 'cinema', 'sand_sofa', 'sand_letterbox', 'sand_tree', 'sand_fence', 'sand_phone', 'ears', 'listening', 'dishes', 'old_planes', 'cable_ferry', 'north_arch', 'north_pool', 'mine', 'breakers', 'first_line', 'pendulum', 'well', ...(RIM_BRIDGES ? Object.keys(RIM_PLACES) : [])];   // the circuit after its pits: it asks each frame whether they lay the tar along them
 
 // near, far or neither, for a distance: `was` is what is shown now ('near' or 'far')
@@ -92,8 +92,9 @@ export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap
 //   compile(object)  makes an object's pipelines off-frame before it is shown; done resolves when every area is in or left out
 //   setSun(sun, soon)   turns the areas that follow the sun: now, or with soon one a frame, in tick. turning(): is any still to be turned
 //   arrive           arrive.js createArrivals: a place that is ready stands hidden until the eye does not see it come; left out, it is shown at once
+//   next(names)      which of those still to be made is made next (whatnext.js); left out, they come in their order
 //   onArea(rec)      awaited when an area is ready, just before it is shown: the desert clears its plants from under it
-export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODULES, kit = null, plan = { ...AREAS, ...BESIDE }, onArea = null, moves = MOVES, arrive = null }) {
+export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODULES, kit = null, plan = { ...AREAS, ...BESIDE }, onArea = null, moves = MOVES, arrive = null, next = null }) {
   const areas = {}, failed = {}, pending = new Set();
   let closed = false;
   const fail = (name, e) => { if (closed) return; failed[name] = String(e && e.message || e); console.error(`the area "${name}" is left out: ${e && e.stack || e}`); };
@@ -106,7 +107,7 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   // each step runs whole, so each begins in a frame of its own (breathe): the end of one and the start of the next were one long frame.
   // Two halves. make: built, standing where it belongs, its shadows drawn. finish: its shaders built, then shown. Most of the second is waiting, so the next
   // places are made meanwhile (done, below), up to ctx.side() of them waiting, unless ctx.ahead() says that he moves; never sooner, for the kit draws the shadows of all it knows and a place half made does not stand yet
-  const make = async (name) => {
+  const make = async (name) => { if (ctx.making) ctx.making(name);   // (for the record of long frames: whose work fell in one)
     const place = plan[name]; if (!place) throw new Error(`no such place in the plan`);
     const mod = await modules[name](); await ctx.breathe(); if (closed) return;
     if (typeof mod.build !== 'function') throw new Error('its index.js exports no build()');
@@ -134,8 +135,8 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
     parent.add(g); if (arrive) { rec.hidden = true; g.visible = false; rec.show = () => { if (!rec.hidden) return; rec.hidden = false; if (closed) return; g.visible = true; seen(); }; arrive.wait({ ...ballOf(rec, ctx.THREE), near: rec.swap || 0, show: rec.show }); } else seen();
     areas[name] = rec; if (ctx.others) ctx.others[name] = r; settle(rec, g);
   };
-  // a ball round all of a place: the ground it stands on, and every shape whose own ball is known
-  const ballOf = ({ r, place: { footprint: f = {} } }, T) => { const own = Math.max(f.r || 0, Math.hypot(f.w || 0, f.d || 0) / 2), c = new T.Vector3(f.cx || 0, 0, f.cz || 0).applyMatrix4(r.group.matrixWorld), at = new T.Vector3(); let far = own;
+  // a ball round all of a place: the ground it stands on, and every shape whose own ball is known; or the one it gives itself (ball, in the world's metres), where its row stands elsewhere than it does
+  const ballOf = ({ r, place: { footprint: f = {} } }, T) => { if (r.ball) return r.ball; const own = Math.max(f.r || 0, Math.hypot(f.w || 0, f.d || 0) / 2), c = new T.Vector3(f.cx || 0, 0, f.cz || 0).applyMatrix4(r.group.matrixWorld), at = new T.Vector3(); let far = own;
     r.group.traverse((o) => { const s = o.isInstancedMesh ? o.boundingSphere : o.isMesh && o.geometry ? o.geometry.boundingSphere : null; if (!s || !(s.radius >= 0)) return; at.copy(s.center).applyMatrix4(o.matrixWorld); const reach = at.distanceTo(c) + s.radius * o.matrixWorld.getMaxScaleOnAxis(); if (Number.isFinite(reach)) far = Math.max(far, reach); });
     return { x: c.x, y: c.y, z: c.z, r: far }; };
   const settle = (rec, o) => { if (!rec.r.tick) freeze(o); else if (moves[rec.name]) freezeBut(o, moves[rec.name]); };
@@ -156,7 +157,7 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   // are the close versions in of every place an eye at [x, y, z] would see one of? ask: those that are not are asked for now. One that could not be made is not waited for
   const nearAt = ([x, y, z], ask = false) => { let all = true; for (const name in areas) { const rec = areas[name]; if (typeof rec.r.near !== 'function' || rec.near || rec.lost || eye.set(x, y, z).distanceTo(middleOf(rec)) >= rec.swap) continue; all = false; if (ask && !rec.asked) askNear(rec); } return all; };
 
-  const done = (async () => { const waiting = new Set(), all = () => Promise.all([...waiting]); for (const name of order) { if (closed) break; if (ctx.ahead && !ctx.ahead()) await all(); let made = null; try { made = await make(name); } catch (e) { fail(name, e); } while (!(ctx.together && ctx.together()) && waiting.size >= (ctx.side ? ctx.side() : 1)) await Promise.race(waiting); if (made) { const f = finish(made).catch((e) => fail(name, e)).then(() => { waiting.delete(f); }); waiting.add(f); } await ctx.breathe(); } await all(); })();
+  const done = (async () => { const waiting = new Set(), all = () => Promise.all([...waiting]); const left = [...order]; while (left.length) { if (closed) break; if (ctx.ahead && !ctx.ahead()) await all(); const name = left.splice(next ? Math.max(0, left.indexOf(next([...left]))) : 0, 1)[0]; let made = null; try { made = await make(name); } catch (e) { fail(name, e); } while (!(ctx.together && ctx.together()) && waiting.size >= (ctx.side ? ctx.side() : 1)) await Promise.race(waiting); if (made) { const f = finish(made).catch((e) => fail(name, e)).then(() => { waiting.delete(f); }); waiting.add(f); } await ctx.breathe(); } await all(); })();
   const mid = new ctx.THREE.Vector3(), eye = new ctx.THREE.Vector3(), middleOf = ({ r, place: { footprint: f } }) => mid.set(f.cx || 0, 0, f.cz || 0).applyMatrix4(r.group.matrixWorld);
   // in an idle shot no close version is asked for on the way: the shot had its own asked for before it began, and one more would appear in the middle of it
   const tick = (dt, camera, seen = camera) => {

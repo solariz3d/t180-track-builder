@@ -18,11 +18,11 @@ export function both(big, small) { let to = big; const w = { outline: (...a) => 
   for (const k of ['put', 'box', 'cyl', 'ball', 'side', 'plate', 'tube', 'bars', 'neon']) w[k] = (...a) => { to[k](...a); return w; }; return w; }
 export function wall(w, wears, x0, x1, y0, y1, holes = [], t = 0.32) {
   const cut = holes.map(([x, y, a, b]) => [[x - a / 2, y], [x + a / 2, y], [x + a / 2, y + b], [x - a / 2, y + b]]);
-  w.put(wears, new THREE.ExtrudeGeometry(w.outline([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], cut), { depth: t, bevelEnabled: false }).translate(0, 0, -t)); }
+  w.put(wears, () => new THREE.ExtrudeGeometry(w.outline([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], cut), { depth: t, bevelEnabled: false }).translate(0, 0, -t)); }
 
 // a word in flat bars with square ends: a quarter of what the round ones cost, for letters that are seen from afar too
 const letters = (w, wears, text, h, x, y, z, t, d) => { for (const l of strokes(text, h).lines) for (let i = 0; i + 1 < l.length; i++) { const [a, b] = l[i], [c, e] = l[i + 1]; w.box(wears, Math.hypot(c - a, e - b) + t * 0.85, t, d, x + (a + c) / 2, y + (b + e) / 2 - t / 2, z, { rz: Math.atan2(e - b, c - a) }); } };
-const sheet = (w, wears, x, y, a, b, z) => w.put(wears, new THREE.PlaneGeometry(a, b).translate(x, y + b / 2, z));
+const sheet = (w, wears, x, y, a, b, z) => w.put(wears, () => new THREE.PlaneGeometry(a, b).translate(x, y + b / 2, z));
 export function panes(w, holes, { lit = () => false, blind = () => 0, sash = 'white', sill = 'white', deep = 0.2 } = {}) {
   holes.forEach(([x, y, a, b], i) => { sheet(w, lit(i) ? 'glass' : 'glasspane', x, y, a, b, -deep);
     w.box(sill, a + 0.3, 0.13, 0.3, x, y - 0.13, 0.03);

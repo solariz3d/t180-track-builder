@@ -5,7 +5,7 @@ import { old } from '../../props/index.js';
 
 const PI = Math.PI, sides = [-1, 1];
 // an outline [[z, y], ...] with holes, pulled out across x, its middle at x
-const pulled = (w, wears, pts, thick, x = 0, holes = []) => w.put(wears, new THREE.ExtrudeGeometry(w.outline(pts, holes), { depth: thick, bevelEnabled: false }).translate(0, 0, -thick / 2).rotateY(-PI / 2).translate(x, 0, 0));
+const pulled = (w, wears, pts, thick, x = 0, holes = []) => w.put(wears, () => new THREE.ExtrudeGeometry(w.outline(pts, holes), { depth: thick, bevelEnabled: false }).translate(0, 0, -thick / 2).rotateY(-PI / 2).translate(x, 0, 0));
 const arch = (z, r = 0.4) => [-1, -0.6, 0, 0.6, 1].map((t) => [z + t * r, r * 0.95 * Math.sqrt(Math.max(0, 1 - t * t))]);
 // waist: the body's outline over the sills, from the tail to the nose; cabin: [foot at the back, top at the back, top in front, foot in front]; post: where the middle post stands
 const KINDS = {
@@ -30,8 +30,8 @@ export function pressed(w, paint, r) { const s = old(paint); w.fine(() => { for 
 
 // a door on end, its outer face to +z, as wide as it is
 export const DOOR = 1.04;
-export function door(w, paint, r) { const s = old(paint), slant = r() < 0.5 ? 1 : -1, e = (l) => l.map(([x, y]) => [x * slant, y]), put = (g) => w.put(s, g.translate(0, 0, -0.03)), frame = e([[-0.5, 0.08], [-0.44, 0], [0.44, 0], [0.5, 0.1], [0.5, 0.66], [0.26, 1.14], [-0.42, 1.16], [-0.5, 0.68]]), pane = e([[-0.42, 0.72], [0.4, 0.7], [0.2, 1.07], [-0.36, 1.09]]);
-  w.fine(() => { put(new THREE.ExtrudeGeometry(w.outline(frame, r() < 0.75 ? [pane] : []), { depth: 0.06, bevelEnabled: false })); w.box('chrome', 0.13, 0.025, 0.02, -0.33 * slant, 0.58, 0.04); w.box('black', 0.98, 0.02, 0.008, 0, 0.36, 0.032); }); return w; }
+export function door(w, paint, r) { const s = old(paint), slant = r() < 0.5 ? 1 : -1, e = (l) => l.map(([x, y]) => [x * slant, y]), frame = e([[-0.5, 0.08], [-0.44, 0], [0.44, 0], [0.5, 0.1], [0.5, 0.66], [0.26, 1.14], [-0.42, 1.16], [-0.5, 0.68]]), pane = e([[-0.42, 0.72], [0.4, 0.7], [0.2, 1.07], [-0.36, 1.09]]);
+  w.fine(() => { const holes = r() < 0.75 ? [pane] : []; w.put(s, () => new THREE.ExtrudeGeometry(w.outline(frame, holes), { depth: 0.06, bevelEnabled: false }).translate(0, 0, -0.03)); w.box('chrome', 0.13, 0.025, 0.02, -0.33 * slant, 0.58, 0.04); w.box('black', 0.98, 0.02, 0.008, 0, 0.36, 0.032); }); return w; }
 
 export function engine(w) { w.fine(() => { w.box('rusted', 0.5, 0.42, 0.66, 0, 0.1, 0); w.box('zinc', 0.3, 0.14, 0.6, 0, 0.52, 0); w.cyl('black', 0.15, 0.15, 0.05, 0, 0.3, 0.36, { axis: 'z', seg: 10 }); w.cyl('zinc', 0.17, 0.12, 0.34, 0, 0.3, -0.48, { axis: 'z', seg: 9 }); for (let i = 0; i < 4; i++) w.cyl('rusted', 0.035, 0.035, 0.16, 0.3, 0.42, -0.22 + i * 0.15, { axis: 'x', seg: 5 }); }); return w; }
 
