@@ -1,0 +1,75 @@
+// fx.js: WHAT FLOWS, STEAMS AND SHINES IN THE HUB'S WORLD, FOR THE GAME: as shapes and pictures in the track's own files and lines in its own settings. A player puts nothing in.
+//
+//   openFx(look) -> fx        look: index.js openLook(). Each call gives pieces { name, positions, normals, uvs, indices, material, clear: true } in the metres it was handed, seen from both sides, and tells look.ini() what the game must be told
+//     fx.sheet(name, geo, { speed })          falling water: geo's uvs are (0 to 1 across, metres along it, more of them further down)
+//     fx.steps(name, geo, { speed })          water down steps: uvs in metres both ways
+//     fx.jets(name, list, { place, along })   thrown water: jets as roadside/ring/jets.js has them
+//     fx.river(name, laid, { from, to, broken })   the current over the river's water: laid as outside/riverwater.js gives it, rows from..to; broken(row): 0 to 1, how white
+//     fx.steamCards(name, { at, r })          steam over a fan tower, as cards whose picture climbs       fx.steamSmoke({ at, r })   the same by the patch's own smoke: no shapes, settings alone
+//     fx.wires(name, spans, hang)             spans as areas/lines/wires.js has them
+//     fx.shaft(name, { from, to, r, colour, power })    a beam of sun in dust        fx.beam(name, { from, to, r0, r1, colour, power })   a lamp's, at night alone
+//     fx.air(name, { at, size, colour, power })         a glow about a point         fx.lampBeam({ at, dir, reach, spot, colour, power })  a beam as the patch draws it itself
+//     fx.turn(node, rate)                     that node of the file turns about its own upright, radians a second: the one thing here that takes a script, since the settings turn a thing by the wind alone
+//     fx.clock(name, at, half)                two boards side by side that tell how the scroll runs: the first's red bar climbs, the second's goes toward +half, a board's length in PERIOD.clock seconds
+//
+// HOW WATER RUNS. The patch's stPerPixelNM_UVflow reads its picture at uv + offsetDSpeed x seconds. So uvs count SECONDS OF TRAVEL, not metres: one speed for a whole material, and the water is quick where its points lie far apart. The sign was read off an installed track: arrows that point
+// to +u are given -u. A file's v is 1 - a scene's, so to run toward more v the number is +. That the shader keeps a picture's soft edge: rotors of installed tracks, see-through ones, are given it.
+'use strict';
+const { PICTURE, PERIOD, ACROSS, WIRE } = require('./fxpictures.js');
+const G = 9.81, NIGHT = 'NIGHT_SMOOTH', RISE = 84, LIFE = 1 / 0.021, SCRIPT = 'fx.lua', PLANES = 4;   // steam.js: 84 m in some 48 s
+const sub = (a, b) => a.map((v, k) => v - b[k]), add = (a, b, t = 1) => a.map((v, k) => v + b[k] * t), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => { const l = Math.hypot(...a); if (!(l > 0)) throw new Error('fx: a way of no length'); return a.map((v) => v / l); };
+const finite = (what, ...list) => { for (const v of list.flat(3)) if (!Number.isFinite(v)) throw new Error(`fx: ${what}: ${v} is not a number`); };
+
+// a mesh being put together; each face is laid twice, once for each side, since the game draws the outside only
+function mesher() {
+  const p = [], n = [], u = [], ix = [];
+  const point = (at, up, uv) => { p.push(...at); n.push(...up); u.push(...uv); return p.length / 3 - 1; }, face = (a, b, c) => { ix.push(a, b, c, a, c, b); };
+  // a ribbon through points: at each a middle, a half width as a way, a normal, and v
+  const ribbon = (rows) => { let last = null; for (const { mid, half, up = [0, 1, 0], v } of rows) { const now = [point(add(mid, half, -1), up, [0, v]), point(add(mid, half), up, [1, v])]; if (last) { face(last[0], last[1], now[1]); face(last[0], now[1], now[0]); } last = now; } };
+  return { point, face, ribbon, done: (name, material) => { if (!ix.length) throw new Error(`fx: ${name} has no shape`); finite(name, p, u); return { name, positions: new Float32Array(p), normals: new Float32Array(n), uvs: new Float32Array(u), indices: Uint32Array.from(ix), material, clear: true }; } };
+}
+// a shape that is there already, its uvs handed on, seen from both sides
+function both(geo, name, material, uvOf) { const uvs = new Float32Array(geo.uvs.length); for (let i = 0; i < uvs.length; i += 2) uvs.set(uvOf(geo.uvs[i], geo.uvs[i + 1]), i); const indices = new Uint32Array(geo.indices.length * 2); for (let t = 0; t < geo.indices.length; t += 3) { const [a, b, c] = [geo.indices[t], geo.indices[t + 1], geo.indices[t + 2]]; indices.set([a, b, c, a, c, b], 2 * t); } finite(name, [...geo.positions], [...uvs]); return { name, positions: Float32Array.from(geo.positions), normals: Float32Array.from(geo.normals), uvs, indices, material, clear: true }; }
+
+function openFx(look) {
+  const { make, say, need, file } = look.own, turning = [], clear = { alphaBlend: 1, depthMode: 1 };
+  // way: which of the picture's two ways runs: 'v' toward more v, 'u' toward more u
+  const flowing = (what, { way = 'v', gain = 1 } = {}) => { const name = `fx_${what}`, s = 1 / PERIOD[what], [du, dv] = { v: [0, s], u: [-s, 0] }[way]; make(name, 'ksPerPixel', gain, {}, [['txDiffuse', need(PICTURE[what]())[0]]], clear);
+    say(name, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${name}\nSHADER = stPerPixelNM_UVflow\nFILL_MISSING_TEXTURES = 1\nPROP_... = offsetDSpeed, ${+du.toFixed(6)}, ${+dv.toFixed(6)}\nPROP_... = offsetNMSpeed, 0, 0\nIS_TRANSPARENT = 1\nBLEND_MODE = ALPHA_BLEND\nCAST_SHADOWS = 0\n`); return name; };
+  // light in the air: no light of its own colour falls on it, it only gives. A lamp's is dark in the file and lit by the settings after dark; the sun's shines in the file and is put out
+  const lit = (what, colour, power, night) => { finite('a light', colour, power); const c = colour.map((v) => +(v * power * 2 / PLANES).toFixed(4)), name = `fx_${what}_${night ? 'night' : 'day'}_${c.join('_').replace(/\./g, 'p')}`; make(name, 'ksPerPixel', 0, { ksEmissive: night ? [0, 0, 0] : c }, [['txDiffuse', need(PICTURE[what]())[0]]], clear);
+    say(name, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${name}\nBLEND_MODE = ADD\nIS_TRANSPARENT = 1\nCAST_SHADOWS = 0\n\n[MATERIAL_ADJUSTMENT_...]\nMATERIALS = ${name}\nKEY_0 = ksEmissive\nVALUE_0 = ${(night ? c : [0, 0, 0]).join(', ')}\nCONDITION = ${NIGHT}\n`); return name; };
+
+  // cards through one line, turned evenly about it: from any side their widths add up to much the same, some PLANES / 2 of one card's, so each gives that much less
+  const cards = (name, material, from, to, r0, r1) => { finite(name, from, to, r0, r1); const m = mesher(), way = unit(sub(to, from)), a = unit(cross(way, Math.abs(way[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), b = cross(way, a); for (let k = 0; k < PLANES; k++) { const t = Math.PI * k / PLANES, out = add(a.map((v) => v * Math.cos(t)), b, Math.sin(t)); m.ribbon([0, 1].map((v) => ({ mid: add(from, sub(to, from), v), half: out.map((q) => q * (v ? r1 : r0)), v }))); } return m.done(name, material); };
+
+  const sheet = (name, geo, { speed }) => { if (!(speed > 0)) throw new Error(`fx: ${name}: water at ${speed} m/s`); return [both(geo, name, flowing('threads'), (u, v) => [u, v / speed / PERIOD.threads])]; };
+  const steps = (name, geo, { speed }) => { if (!(speed > 0)) throw new Error(`fx: ${name}: water at ${speed} m/s`); return [both(geo, name, flowing('steps'), (u, v) => [u / ACROSS.steps, v / speed / PERIOD.steps])]; };
+  // a jet's rope as two ribbons that cross, wider as it comes apart, its uvs in seconds of its own flight. Three draws' worth of drops are in the picture
+  const jets = (name, list, { place = (p) => p, along }) => { const m = mesher(), material = flowing('rope'); for (const [i, j] of list.entries()) { const T = j.land || 2 * j.go[1] / G, cord = j.cord || j.size; if (!(T > 0) || !(cord > 0)) throw new Error(`fx: ${name}: jet ${i} goes nowhere`); const N = 20, at = (t) => place(along(j, t)); let way = [0, 1, 0]; const rows = Array.from({ length: N + 1 }, (_, k) => { const t = T * k / N, step = sub(at(t + 0.01), at(t - 0.01)); if (Math.hypot(...step) > 1e-6) way = unit(step); const side = unit(cross(way, Math.abs(way[1]) > 0.98 ? [0.6, 0, 0.8] : [0, 1, 0])); return { mid: at(t), way, side, w: 1.1 * cord * (0.9 + 4.5 * (k / N) ** 2), v: t / PERIOD.rope + i * 0.37 }; });
+    for (const turned of [false, true]) m.ribbon(rows.map((r) => ({ mid: r.mid, v: r.v + (turned ? 0.5 : 0), half: (turned ? cross(r.way, r.side) : r.side).map((q) => q * r.w) }))); } return [m.done(name, material)]; };
+  // the current: the river's own wet points a hand over its water. Whole turns of the picture are taken off, or after an hour of travel a float has no room left for the ripple
+  const river = (name, laid, { from = 0, to = laid.rows.length - 1, broken = (r) => r.broken, lift = 0.03 } = {}) => { const { rows, nc, pos, water } = laid, out = [], of = (i) => (broken(rows[i], i) > 0.35 ? 'white' : 'flecks'); if (!(from >= 0 && to < rows.length && to > from)) throw new Error(`fx: ${name}: rows ${from} to ${to} of ${rows.length}`);
+    for (let a = from; a < to;) { let b = a + 1; while (b < to && of(b) === of(a) && b - a < 400) b++; const what = of(a), m = mesher(), turns = Math.floor(rows[a].tau / PERIOD[what]); let last = null;
+      for (let i = a; i <= b; i++) { const now = []; for (let q = 3; q < nc - 3; q++) { const o = i * nc + q; now.push(m.point([pos[3 * o], pos[3 * o + 1] + lift, pos[3 * o + 2]], [0, 1, 0], [water[4 * o] / ACROSS[what], rows[i].tau / PERIOD[what] - turns])); } if (last) for (let q = 0; q + 1 < now.length; q++) { m.face(last[q], last[q + 1], now[q]); m.face(last[q + 1], now[q + 1], now[q]); } last = now; }
+      out.push(m.done(`${name}_${out.length}_${what}`, flowing(what))); a = b; } return out; };
+
+  // cards that stand in the steam, soft at their sides, the picture on them climbing. A running picture cannot hold a thinning still, so the thinning is in the cards: each ends at a height of its own, and where one ends it is too faint to see
+  const steamCards = (name, { at, r }) => { finite(name, at, r); const m = mesher(), N = 16, drop = (h) => [at[0] + 0.45 * h * 0.82, at[1] + h, at[2] - 0.45 * h * 0.57]; for (let k = 0; k < N; k++) { const turn = k * 2.4, d = r * 0.7 * Math.sqrt((k + 0.5) / N), top = RISE * (0.2 + 0.8 * ((k * 7) % N + 1) / N), yaw = k * Math.PI * 0.382, half = [Math.cos(yaw), 0, Math.sin(yaw)];
+    m.ribbon([0, 0.25, 0.5, 0.75, 1].map((q) => { const h = top * q, wide = r * (0.55 + 0.6 * h / RISE); return { mid: add(drop(h), [d * Math.cos(turn), 0, d * Math.sin(turn)]), half: half.map((v) => v * wide), v: h / (RISE / LIFE) / PERIOD.steam + k * 0.29 }; })); } return [m.done(name, flowing('steam', { gain: 1.8 }))]; };
+  const steamSmoke = ({ at, r }) => { finite('steam', at, r); for (let k = 0; k < 6; k++) { const t = k * 2.4, d = r * Math.sqrt((k + 0.5) / 6), q = [at[0] + d * Math.cos(t), at[1], at[2] + d * Math.sin(t)].map((v) => v.toFixed(2)).join(', '); say(`smoke ${q}`, `[SMOKE_...]\nPOSITION = ${q}\nDIRECTION = 0, 1, 0\nSPEED = ${(RISE / LIFE).toFixed(2)}\nSIZE = 6\nCOLOR = 0.82, 0.82, 0.82, 0.3\nCOLOR_CONSISTENCY = 0.8\nSPREAD = 1\nGROW = 0.5\nINTENSITY = 0.1\nTHICKNESS = 0.2\nLIFE = ${Math.round(LIFE)}\nTARGET_Y_VELOCITY = ${(RISE / LIFE).toFixed(2)}\n`); } };
+
+  // a wire on two cards that cross. Its card is far wider than it is, or a pixel's worth of distance would lose it between two points of the picture
+  const wires = (name, spans, hang) => { const out = [], material = make('fx_wire', 'ksPerPixel', 1, {}, [['txDiffuse', need(PICTURE.wire())[0]]], clear); say(material, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${material}\nIS_TRANSPARENT = 1\nCAST_SHADOWS = 0\n`); for (let a = 0; a < spans.length; a += 400) { const m = mesher(); for (const s of spans.slice(a, a + 400)) { finite(name, s.a, s.b, s.d); const pts = hang(s.a, s.b, s.sag), wide = Math.max(s.d, 0.03) * 2 / WIRE / 2, side = unit([-(s.b[2] - s.a[2]), 0, s.b[0] - s.a[0]].map((v, k) => (k === 0 && s.b[2] === s.a[2] && s.b[0] === s.a[0] ? 1 : v)));
+    for (const half of [side.map((v) => v * wide), [0, wide, 0]]) m.ribbon(pts.map((mid, i) => ({ mid, half, v: i / (pts.length - 1) }))); } out.push(m.done(`${name}_${out.length}`, material)); } return out; };
+
+  const shaft = (name, { from, to, r, colour, power }) => [cards(name, lit('shaft', colour, power, false), from, to, r, r)];
+  const beam = (name, { from, to, r0, r1, colour, power }) => [cards(name, lit('beam', colour, power, true), from, to, r0 / 0.42, r1 / 0.42)];
+  const air = (name, { at, size, colour, power }) => { finite(name, at, size); const m = mesher(); for (const half of [[1, 0, 0], [0, 0, 1], [Math.SQRT1_2, 0, Math.SQRT1_2], [Math.SQRT1_2, 0, -Math.SQRT1_2]]) m.ribbon([0, 1].map((v) => ({ mid: [at[0], at[1] + (v - 0.5) * size, at[2]], half: half.map((q) => q * size / 2), v }))); return [m.done(name, lit('air', colour, power, false))]; };
+  const lampBeam = ({ at, dir, reach, spot, colour, power }) => { finite('a lamp', at, dir, reach, spot, colour, power); const l = (v, n = 2) => v.map((q) => +q.toFixed(n)).join(', '); say(`beam ${l(at)}`, `[LIGHT_...]\nDESCRIPTION = a lamp's beam\nPOSITION = ${l(at)}\nDIRECTION = ${l(unit(dir), 4)}\nSPOT = ${spot}\nSPOT_SHARPNESS = 0.5\nRANGE = ${reach}\nRANGE_GRADIENT_OFFSET = 0.1\nCOLOR = ${l([...colour, power])}\nFADE_AT = 700\nFADE_SMOOTH = 150\nSHADOWS = 0\nVOLUMETRIC_LIGHT = 1\nCONDITION = ${NIGHT}\n`); };
+  const turn = (node, rate) => { if (!/^\w+$/.test(node) || !Number.isFinite(rate)) throw new Error(`fx: "${node}" cannot turn at ${rate}`); turning.push(`  { node = ac.findNodes('${node}'), rate = ${rate} },`); say('script', `[SCRIPT_...]\nSCRIPT = ${SCRIPT}\n`);
+    file({ name: SCRIPT, data: Buffer.from(`-- written by the track builder: what turns, turned about its own upright\nlocal turning = {\n${turning.join('\n')}\n}\nfunction script.update(dt)\n  local t = ac.getSim().gameTime\n  for _, q in ipairs(turning) do q.node:setRotation(vec3(0, 1, 0), (t * q.rate) % (2 * math.pi)) end\nend\n`) }); };
+  const clock = (name, at, half, tall = 4) => [['clock', 'v', 0], ['clockside', 'u', 1]].map(([what, way, k]) => { const m = mesher(); m.ribbon([0, 1].map((v) => ({ mid: [at[0] + half[0] * 2.4 * k, at[1] + tall * v, at[2] + half[2] * 2.4 * k], half, v }))); return m.done(`${name}_${what}`, flowing(what, { way })); });
+  return { sheet, steps, jets, river, steamCards, steamSmoke, wires, shaft, beam, air, lampBeam, turn, clock };
+}
+module.exports = { openFx, RISE, LIFE, SCRIPT, G };

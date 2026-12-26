@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **What flows, steams and shines can be written for Assetto Corsa.** The desert's surfaces went over and stood still: no falling water, no jets, no current, no steam, no beams, and the wires between the masts were missing. Each has a way into the track's own files now, by the game's
+  patch: pictures that run at the water's own pace, light that is added to the air and goes out by day or by night, steam as climbing cards or as the patch's smoke, wires that grow faint with distance. A player installs nothing. One of each stands on the small trial track with a camera on it, and
+  two boards that tell which way a picture runs. Not in the written world yet, and not seen in the game. `src/export/look/fx.js`, `fxpictures.js`, `fxtrial.js`.
 - **Your own environment goes along into Assetto Corsa.** A road drawn in a scene of one's own hung in nothing in the game, since the export left the scene behind. Export, Export to Assetto Corsa and Export layouts now write it beside
   the track in a file of its own, each thing where it stood under the road, with its colours, pictures and shine. The car drives on what leans less than 60°; steeper faces stop it, and it passes through glass and cut-out leaves. A shape too large
   for one mesh of the game is split, pictures are made smaller when all of them would take more than 1 GB, a scene of more than 8 million triangles stays behind, and what goes along is counted and said before the road is built. A scene that cannot go says why, and the track goes alone. A track on
