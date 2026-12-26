@@ -84,6 +84,8 @@ function onDrive(w, far) { const b = driveOf(w), d = (i) => Math.hypot(b.x[i], b
 const ringAt = (w) => { const q = onDrive(w, 145); return [q.x, q.y, q.z]; };
 
 // ---- what a car meets ----
+// every point of the roads, and the middle of every triangle: where no ground may stand over them
+function tarPoints(w) { const out = []; for (const { lengths } of w.roads) for (const { attributes: { position: [P] }, index: I } of lengths) { for (const v of P) out.push(v); for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) out.push((P[3 * I[t] + k] + P[3 * I[t + 1] + k] + P[3 * I[t + 2] + k]) / 3); } return out; }
 function hitMeshes(name, pieces) {
   const road = [], wall = []; for (const p of pieces) { const { positions: P, indices: I } = p, up = [], side = []; for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [3 * I[t], 3 * I[t + 1], 3 * I[t + 2]], e = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], f = [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]], n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n); if (!(l > 1e-9)) continue;
     const v = n[1] / l; if (v > UP) up.push(I[t], I[t + 1], I[t + 2]); else if (p.both && v < -UP) up.push(I[t], I[t + 2], I[t + 1]); else side.push(I[t], I[t + 1], I[t + 2]); }
@@ -102,4 +104,4 @@ async function groundOf(w, { leftOut = [] } = {}) {
   return { hits, spots, at: onDrive(w, 330) };
 }
 
-module.exports = { sceneSteps, groundOf, stepped, hitMeshes, goesTo, WHERE };
+module.exports = { sceneSteps, groundOf, tarPoints, stepped, hitMeshes, goesTo, WHERE };
