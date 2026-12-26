@@ -306,6 +306,8 @@ file in both places.
   - `app/home/world/areas/well/built.js`: its kerb, steps, passage and winding stair. `ribbons.js`: the small roads, read off the large ones' rows (pure). `places.js`: twins of the other places' far versions, and what moves in them. `app/test/hub-well.test.js`
   - `app/home/world/areas/rim_bridges/index.js`: the steel bridge over the notch, stood in the world from its model (`app/home/world/assets/rim_bridges/`: `notch.glb` and its `manifest.json`); not in `plan.js` yet
   - `tools/land/crossing.cjs`: the rock a bridge stands in, told in the bridge's own metres: built out (`stands`), taken away (`takes`), level for its feet (`seats`). Pure; for `tools/hub-land.cjs`.
+  - `tools/land/bridges.cjs`: that rock for the two bridges on the rim, from `areas/rim_bridges/way.js`'s seats; the last thing `tools/hub-land.cjs` does to the land.
+  - `app/home/world/areas/rim_bridges/bore.js`: where the road over the notch goes into the rock: `TUNNEL` (bored, or an open cut), the upright faces, and the mouths for `outside/ground.js` and `app/core/worldground.js`. After a change bake the land.
   - `app/home/world/areas/rim_bridges/way.js`: its line, and the level seats the rock has to give it. `deck.js`: the tar on it
   - `tools/blender/rim_bridges/notch.py`: makes the bridge, near and far, and writes nothing if two parts clip or one hangs. `notch_still.py`: pictures of it, drawn on the processor
   - `app/home/world/outside/landsmall.js`: the land drawn once more, small, from its own points: one sheet from above (`smallSheet`), tiles for an eye among its rocks (`smallTiles`), the cut face at its edge (`smallEdge`); `desert.js` dresses it (`small`) and hands it to the areas

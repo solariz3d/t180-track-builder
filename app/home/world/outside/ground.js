@@ -1,5 +1,5 @@
 // app/home/world/outside/ground.js: WHERE IN THE DESERT SOMETHING STANDS ALREADY, for whatever grows or lies about. Pure.
-//   mouthsHere()                  every mouth in the rock (landdraw.js mouthsOf): the plan's, and the river's gate. parseLand takes them
+//   mouthsHere()                  every mouth in the rock (landdraw.js mouthsOf): the plan's, the river's gate, and the bores at the bridge over the notch. parseLand takes them
 //   groundOf({ river }) -> { taken(x, z), hangs(row) }     river: riverwater.js layRiver's
 //     taken   is the place wet, on a road or by one, where two meet, or on ground levelled for something        hangs   would this fallen rock hang over a road's cut face or lie in its ditch: how far off it keeps goes by its own size
 import { ROADS, SUBSTATION } from '../areas/links.js';
@@ -9,8 +9,9 @@ import { nearRoads } from './roadline.js';
 import { mouthsOf } from './landdraw.js';
 import { inRiver } from './riverwater.js';
 import { GATE } from './rivergate.js';
+import { BORES } from '../areas/rim_bridges/bore.js';
 
-export const mouthsHere = () => mouthsOf([...Object.values(AREAS), GATE]);
+export const mouthsHere = () => mouthsOf([...Object.values(AREAS), GATE, ...BORES]);
 export function groundOf({ river }) {
   const byRoad = nearRoads(ROADS), byDug = nearRoads(ROADS.filter((r) => r.lean)), met = meetsIn(ROADS), wet = inRiver(river.rows), built = Object.values(AREAS).filter((p) => p.name !== 'solartower');
   const taken = (x, z) => { if (wet(x, z) || byRoad(x, z, 7) || met(x, z, 4)) return true;
