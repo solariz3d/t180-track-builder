@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path'), url = require('url');
 const from = (f) => import(url.pathToFileURL(path.join(__dirname, '../home/world', f)));
-let N, K; test.before(async () => { N = await from('outside/network.js'); K = await from('areas/plan.js'); });
+let N, K, YARDS; test.before(async () => { ({ YARDS } = await from('hub/roads_yards.js')); N = await from('outside/network.js'); K = await from('areas/plan.js'); });
 const copy = (o) => JSON.parse(JSON.stringify(o)), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), road = (list, name) => list.find((r) => r.name === name);
 
 // ---- the rules ----
@@ -55,9 +55,10 @@ function crowded(r) {
   for (let i = 0; i < r.p.length; i += 2) for (let j = i + 1; j < r.p.length; j += 2) { if (s[j] - s[i] < 75) continue; const d = dist(r.p[i], r.p[j]); if (d > 75) continue; const over = Math.abs(r.y[j] - r.y[i]) - 3 * (d - 13.5); if (over > worst) { worst = over; where = i; } }
   return worst > 0 ? [`${r.name}: ${worst.toFixed(0)} m too steep between two legs at ${r.p[where].map(Math.round)}`] : [];
 }
+// (a place whose yard is one with its road has its mouths there: hub-yards.test.js)
 // a flat nobody can drive on to and off again: fewer than two roads end on it (one may pass far below the lookout), or it is to lie beside a road and that one does not pass within 20 m; and a road that begins on no other road
 function shut(net) {
-  const bad = []; for (const f of net.FLATS) { const on = net.ROADS.filter((r) => (f.name === 'town' ? r.p : [r.p[0], r.p[r.p.length - 1]]).some((q) => inBox(f, ...q))), next = f.beside && net.ROADS.some((r) => r.name === f.beside && r.p.some((q) => inBox(f, ...q, r.w / 2 + 20))), need = next ? 0 : 2; if (on.length < need) bad.push(`${f.name}: ${on.length} ways in`); }
+  const bad = []; for (const f of net.FLATS) { const on = net.ROADS.filter((r) => (f.name === 'town' ? r.p : [r.p[0], r.p[r.p.length - 1]]).some((q) => inBox(f, ...q))), next = f.beside && net.ROADS.some((r) => r.name === f.beside && r.p.some((q) => inBox(f, ...q, r.w / 2 + 20))), need = next || YARDS[f.name] ? 0 : 2; if (on.length < need) bad.push(`${f.name}: ${on.length} ways in`); }
   for (const r of net.ROADS.filter((q) => / way in$/.test(q.name))) if (!net.ROADS.some((o) => o !== r && o.p.some((q) => dist(q, r.p[0]) < o.w / 2 + 6))) bad.push(`${r.name}: begins on no road`);
   return bad;
 }

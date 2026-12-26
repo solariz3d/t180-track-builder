@@ -1,0 +1,34 @@
+'use strict';
+// hub/roads_yards.js: a place's yard is one piece of tar with the road it lies at
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('path'), url = require('url');
+const from = (f) => import(url.pathToFileURL(path.join(__dirname, '../home/world', f)).href);
+let Y, N, P; test.before(async () => { [Y, N, P] = await Promise.all(['hub/roads_yards.js', 'outside/network.js', 'areas/plan.js'].map(from)); });
+const CAR = 3;   // m of tar on each side of a wide car's middle
+const flatOf = (name) => N.FLATS.find((f) => f.name === name);
+// the stretches of the road's edge, on the place's side, where tar goes on into the yard: their lengths, m
+function mouths(name) {
+  const f = flatOf(name), r = N.ROADS.find((q) => q.name === Y.YARDS[name].on), at = Y.yardAt(N.FLATS), out = []; let open = 0;
+  for (let i = 1; i < r.p.length; i++) { const [a, b] = [r.p[i - 1], r.p[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (Math.hypot(a[0] - f.x, a[1] - f.z) > 160) continue;
+    const n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l], side = Math.sign((f.x - a[0]) * n[0] + (f.z - a[1]) * n[1]) * (r.w / 2 + 1);
+    for (let s = 0; s < l; s += 0.5) { const x = a[0] + (b[0] - a[0]) * s / l + n[0] * side, z = a[1] + (b[1] - a[1]) * s / l + n[1] * side; if (at(x, z) > 0) open += 0.5; else if (open) { out.push(open); open = 0; } } }
+  if (open) out.push(open); return out;
+}
+// can a car get from one place to the other with CAR m of tar round its middle? in the place's own metres
+function drives(name, a, b, blocked = () => false) {
+  const f = flatOf(name), at = Y.yardAt(N.FLATS), ok = (x, z) => !blocked(x, z) && at(...P.toWorld(f, x, z)) >= CAR, seen = new Set(), todo = [a]; if (!ok(...a) || !ok(...b)) return false;
+  while (todo.length) { const [x, z] = todo.pop(), k = `${x},${z}`; if (seen.has(k) || Math.abs(x) > 120 || Math.abs(z) > 120 || !ok(x, z)) continue; if (Math.hypot(x - b[0], z - b[1]) < 1) return true; seen.add(k); todo.push([x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]); }
+  return false;
+}
+test('HALO has two mouths on the rim road, each wide enough to turn in to', () => { const m = mouths('station east'); assert.equal(m.length, 2, `${m}`); assert.ok(Math.min(...m) >= 15, `${m}`); });
+test('a car drives from either mouth of HALO to the pumps on tar', () => { for (const x of [43, -43]) assert.ok(drives('station east', [x, 50], [13, 1]), `from the mouth at ${x}`); });
+test('a wall across a mouth of HALO is found', () => assert.equal(drives('station east', [43, 50], [13, 1], (x, z) => z > 39 && z < 41), false));
+test('between the mouths of HALO lies sand, with its sign in it', () => { const f = flatOf('station east'), at = Y.yardAt(N.FLATS); for (const q of [[0, 40], [15, 30], [-15, 30], [25, 22.6]]) assert.ok(at(...P.toWorld(f, ...q)) < 0, `tar at ${q}`); });
+test('far from every yard there is none', () => assert.equal(Y.yardAt(N.FLATS)(5000, 5000), -Infinity));
+test('the mesh of HALO\'s yard has only whole numbers of the size it should, lies on the land and stays off the road\'s middle', () => {
+  const f = flatOf('station east'), r = N.ROADS.find((q) => q.name === 'rim road'), m = Y.yardOf({ yard: Y.YARDS['station east'], place: f, road: r, land: { at: () => f.y, normalAt: () => [0, 1, 0] } }), n = m.position.length / 3;
+  assert.ok(m.index.length > 3000 && m.index.every((i) => i < n)); for (const [a, k] of [['position', 3], ['normal', 3], ['road', 4], ['wear', 2], ['lift', 1]]) { assert.equal(m[a].length, n * k, a); assert.ok(m[a].every(Number.isFinite), a); }
+  for (let i = 0; i < n; i++) { assert.ok(m.position[3 * i + 1] < 0.1); const [x, z] = P.toWorld(f, m.position[3 * i], m.position[3 * i + 2]); for (const q of r.p) assert.ok(Math.hypot(q[0] - x, q[1] - z) > 1.5, `over the road's middle at ${[x, z]}`); }
+  for (let i = 0; i < m.index.length; i += 3) { const [a, b, c] = [0, 1, 2].map((k) => m.index[i + k] * 3), p = m.position; assert.ok((p[b + 2] - p[a + 2]) * (p[c] - p[a]) - (p[b] - p[a]) * (p[c + 2] - p[a + 2]) > -1e-6, 'a triangle faces down'); }
+});
