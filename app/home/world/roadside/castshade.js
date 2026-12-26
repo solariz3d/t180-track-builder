@@ -59,8 +59,10 @@ export function layCast(C, o, S, ground, out) {
 }
 
 // ---- the ones near the eye ----
-export function openCasts({ land, casts, mat, sun, night = { value: 0 } }) {
-  const n = casts.length, C = new Float32Array(n * SIZE), cells = new Map(), key = (i, j) => i * 4096 + j; casts.forEach((c, i) => { C.set(c, i * SIZE); const k = key(Math.floor(c[3] / CELL), Math.floor(c[5] / CELL)); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); });
+const key = (i, j) => i * 4096 + j;
+// every shadow by the square of land it stands in, so many of them before rest() is awaited: there are thousands, and in one go they were a late frame just after the hub came in
+export async function castsByCell(casts, rest) { const C = new Float32Array(casts.length * SIZE), cells = new Map(); for (let i = 0; i < casts.length; i++) { const c = casts[i]; C.set(c, i * SIZE); const k = key(Math.floor(c[3] / CELL), Math.floor(c[5] / CELL)); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); if (i % 512 === 511) await rest(); } return { C, cells }; }
+export function openCasts({ land, casts: { C, cells }, mat, sun, night = { value: 0 } }) {
   const P = new Float32Array(SLOTS * 18), E = new Float32Array(SLOTS * 18), I = new Uint16Array(SLOTS * 12); for (let s = 0; s < SLOTS; s++) for (let i = 0; i < 2; i++) { const a = 6 * s + 2 * i; I.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], 12 * s + 6 * i); }
   const g = new THREE.BufferGeometry(), pos = new THREE.BufferAttribute(P, 3), edge = new THREE.BufferAttribute(E, 3); pos.setUsage(THREE.DynamicDrawUsage); edge.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', pos); g.setAttribute('aEdge', edge); g.setIndex(new THREE.BufferAttribute(I, 1));
   const mesh = new THREE.Mesh(g, mat); mesh.name = 'roadside-shadows'; mesh.frustumCulled = false; mesh.renderOrder = 0.45;   // before the river (0.5): so thin a shadow shows through the shallows and is lost in deep water, never on its surface

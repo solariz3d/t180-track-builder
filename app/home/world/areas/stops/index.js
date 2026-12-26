@@ -4,7 +4,7 @@
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { FLATS } from '../../outside/network.js';
 import { yawOf, toWorld } from '../plan.js';
-import { Works, dress } from './parts.js';
+import { Works, dressSoon } from './parts.js';
 
 const NAMED = { gaswest: 'station west', gastown: 'station town', gaseast: 'station east', motel: 'motel' };
 export const STOPS = Object.fromEntries(Object.entries(NAMED).map(([key, name]) => { const f = FLATS.find((q) => q.name === name); if (!f) throw new Error(`the network has no flat ground called "${name}"`);
@@ -25,9 +25,9 @@ const build = (key, load, fill) => async (ctx, place, kit) => {
   const { make } = await load(), { more } = fill ? await fill() : { more: () => ({}) }, tape = ctx.tapes ? await ctx.tapes.open(`stop-${key}`, [import.meta.url]) : null, w = new Works({ plain: !!fill, tape }), high = (x, z) => { const q = toWorld(place, x, z); return ctx.land.at(q[0], q[1]) - place.y; }, made = make(w, high), { lamps = [], paved = [] } = made; await ctx.breathe();
   const set = { live: made.live, ...more(w, high) }; feet.push(...(made.feet || [])); lamps.push(...(set.lamps || [])); paved.push(...(set.paved || [])); feet.push(...(set.feet || [])); let move = null; w.tape = null; if (made.fine) made.fine.tape = null; if (tape) tape.end(ctx.breathe); await ctx.breathe();
   const world = (x, y, z) => { const q = toWorld(place, x, z); return [q[0], place.y + y, q[1]]; }, S = kit.shadow({ center: world(0, 4, 0), radius: Math.max(...feet.map((f) => Math.hypot(Math.abs(f.x) + f.w / 2, Math.abs(f.z) + f.d / 2))) + 4, size: 2048, lamps: lamps.map(({ at, ...l }) => ({ at: world(...at), ...l })) });
-  const own = [], away = dress(w, kit, S, { far: true, name: key }); own.push(...away.own); group.add(away.group); if (made.stand) { const t = made.stand(kit, S, { far: true }); own.push(...t.own); away.group.add(t.group); } await ctx.breathe();
-  const near = async () => { S.hold = true; const g = new THREE.Group(), n = dress(w, kit, S, { name: key });   // on hold till it stands (kit/index.js ready)
-    own.push(...n.own); g.add(n.group); if (made.fine) { const q = dress(made.fine, kit, S, { name: `${key}-fine` }); own.push(...q.own); g.add(q.group); } if (made.stand) { const t = made.stand(kit, S); own.push(...t.own); g.add(t.group); (S.later = S.later || []).push(t.group); } await ctx.breathe(); if (set.live) { const l = await set.live(kit, S); g.add(l.group); own.push(...(l.own || [])); move = l.tick; }
+  const own = [], away = await dressSoon(ctx.breathe, w, kit, S, { far: true, name: key }); own.push(...away.own); group.add(away.group); if (made.stand) { const t = made.stand(kit, S, { far: true }); own.push(...t.own); away.group.add(t.group); } await ctx.breathe();
+  const near = async () => { S.hold = true; const g = new THREE.Group(), n = await dressSoon(ctx.breathe, w, kit, S, { name: key });   // on hold till it stands (kit/index.js ready)
+    own.push(...n.own); g.add(n.group); if (made.fine) { const q = await dressSoon(ctx.breathe, made.fine, kit, S, { name: `${key}-fine` }); own.push(...q.own); g.add(q.group); } if (made.stand) { const t = made.stand(kit, S); own.push(...t.own); g.add(t.group); (S.later = S.later || []).push(t.group); } await ctx.breathe(); if (set.live) { const l = await set.live(kit, S); g.add(l.group); own.push(...(l.own || [])); move = l.tick; }
     const back = new THREE.Group(); back.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(place.x, place.y, place.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawOf(place)), new THREE.Vector3(1, 1, 1)).invert()); g.add(back);
     // what is paved takes the shadow and the lamps itself, so the sheets that lay them on the land lay nothing there (skip). They lie on the land as it is: sunk under a
     // floor, a sheet goes under the land beside the floor too wherever one of its triangles crosses the floor's edge, and the light on the sand ends in steps
