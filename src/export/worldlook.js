@@ -5,7 +5,7 @@
 //     dress.open(file)          -> { wear(piece, colourOf), scene(meshes, sceneOf) }     one file's materials and pictures. wear gives the piece back, or more than one, with their uvs laid and materialKey the name of a material.
 //                               What no row takes, and what the table would leave behind, wears its plain colour and is named in dress.said. Only what CLEAR names is left out, and named too
 //     dress.landScene(name, meshes, sheet, pictures, sceneOf)     the land: meshes with `skin` 'floor' | 'wall' | 'far', on paintSheet's two pictures
-//     dress.shade(meshes)       remembers how much sky each point of them sees. A mesh that comes in past the reach of the game's shadows has the hour's shadow in it as well
+//     dress.shade(meshes)       remembers how much sky each point of them sees. A mesh that comes in past the reach of the game's shadows is held to the full sun there (look/light.js dark); one that says `far` itself (worldland.js) so far held, 0 to 1
 //     dress.ini(lamps)  dress.vao()     the text of extension/ext_config.ini and the bytes of the .vao-patch, of all that was written
 //     dress.said                { kinds: Map(what it is -> { style, triangles, row }) }
 //   paintSheet(land, S, k, dots, light) -> { base, mask }: a sheet of the land painted, the light the rock throws back laid into it
@@ -128,7 +128,7 @@ function openDress({ light, small = null }) {
 
   function landScene(name, meshes, sheet, { base, mask }, sceneOf) { const look = openLook(), of = look.land({ sheet, base, mask, span: LAND.SPAN, gain: SKIN.GAIN }); return finish(name, look, meshes.map((q) => { if (!of[q.skin]) throw new Error(`worldlook: the land has no skin "${q.skin}"`); return { ...q, material: of[q.skin] }; }), sceneOf); }
 
-  function shade(meshes) { for (const m of meshes) { if (m.renderable === false) continue; const P = m.positions, n = P.length / 3, far = m.lodIn >= FAR_FROM, open_ = new Float32Array(n); for (let i = 0; i < n; i++) open_[i] = light.dark([P[3 * i], P[3 * i + 1], P[3 * i + 2]], far); dark.push({ name: m.name, positions: { 0: P[0], 1: P[1], 2: P[2], length: P.length }, open: open_ }); } }   // (of the points only the first is written: the rest is not kept)
+  function shade(meshes) { for (const m of meshes) { if (m.renderable === false) continue; const P = m.positions, n = P.length / 3, far = m.far === undefined ? Number(m.lodIn >= FAR_FROM) : m.far, open_ = new Float32Array(n); for (let i = 0; i < n; i++) { const p = [P[3 * i], P[3 * i + 1], P[3 * i + 2]]; open_[i] = far < 1 ? light.dark(p, false) * (1 - far) + (far > 0 ? light.dark(p, true) * far : 0) : light.dark(p, true); } dark.push({ name: m.name, positions: { 0: P[0], 1: P[1], 2: P[2], length: P.length }, open: open_ }); } }   // (of the points only the first is written: the rest is not kept)
   const ini = (lamps = []) => { if (!head) throw new Error('worldlook: nothing was dressed'); const lit = openLook().ini({ lamps }).split(/\r\n(?=\[)/).filter((p) => /^\[LIGHT_SERIES/.test(p)); return [head.trim(), ...sections.keys(), ...lit.map((p) => p.trim())].join('\r\n\r\n') + '\r\n'; };
   return { open, landScene, shade, ini, vao: () => writeVao(dark), said };
 }

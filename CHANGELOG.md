@@ -5,6 +5,10 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Canyon walls in the world written for Assetto Corsa no longer lie dark in full sun, go dark or light, or change shape as one drives at them.** Past 1.5 km the game lays no shadows and asks the file how much sun a point gets; the file said what the hub's own hour would have, whose sun stands low and on the other side from the game's. No hour is written there any more. Every copy of the land inside that reach throws its shade, not the finest alone, which canyon rock let go of at half a kilometre. A coarser copy leaves out only what moves nothing by more than about two dots of the screen, where it used to drop every second point and a wall's edge jumped by some ten; the ground under a road stays closer still; and two copies of one tile change over at one spot instead of standing in each other for a stretch. The land in the busiest view from a road comes to well under half the triangles. What a car hits is the same. The `--last` setting of `tools/world-ac.cjs` is gone: the coarsest copy goes by the dots too. `src/export/worldland.js`, `worldlook.js`, `look/light.js`.
+
 ### Added
 
 - **The small desert in the Well looks like the large one in Assetto Corsa, and the whole world is lighter from afar.** Its cliffs were one brown and its roads were not to be seen: the hub's shader gives those roads their width, so in the file they had none. They have it for good now, tar and earth apart, and its rock and sand

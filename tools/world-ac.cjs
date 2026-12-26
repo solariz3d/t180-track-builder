@@ -1,10 +1,9 @@
 // world-ac.cjs: the hub's world as files the game can hold: a first small piece of it, all the land, the places, and what they come to.
 //
 //   node tools/world-ac.cjs --out <folder> [--place base] [--dots 2048]     three .kn5: a land tile, the tile a butte stands on, a place; near, far and what is hit
-//   node tools/world-ac.cjs --land --out <folder> [--tile x,z] [--join 640] [--reach 1] [--last 4]   all the land with no art: ground.kn5 (the shared picture, a flat start pad with its spots, what is hit) and
+//   node tools/world-ac.cjs --land --out <folder> [--tile x,z] [--join 640] [--reach 1]   all the land with no art: ground.kn5 (the shared picture, a flat start pad with its spots, what is hit) and
 //                                                                                 land_<n>.kn5, a sheet each, near and far; the far versions of tiles within --join metres are one mesh (0: none
-//                                                                                 joined). --tile: only the tile that place lies in. --reach: 1 as the hub, 0.5 has each coarser step in at half the distance; --last 8: the coarsest step
-//                                                                                 keeps every eighth point, not every fourth
+//                                                                                 joined). --tile: only the tile that place lies in. --reach: 1 as the hub, 0.5 has each coarser step in at half the distance
 //   node tools/world-ac.cjs --places --out <folder> [--place base]                the nine places, or one, a file each
 //   node tools/world-ac.cjs --world --out <folder> [--only roads,hub]              all of it: the land, the hub, the roads, every place, what grows, the water; ground.kn5 has all that is hit and the start on the drive.
 //                                                                                 --only: the files whose names begin so; of the land only the sheets named whole (land_4). What is left out, and what is grey for want of a colour, is said at the end
@@ -26,10 +25,8 @@ const PLAIN_AT = [1500, 1500], BUTTE = 1;   // where the plain tile is taken, m;
 async function openLand(open = null) {
   const L = await import('../app/home/world/outside/land.js'), F = await import('../app/home/world/outside/landfile.js'), D = await import('../app/home/world/outside/landdraw.js'), { ROADS } = await import('../app/home/world/outside/network.js');
   const land = L.parseLand(await F.openLand(F.HALVES.map((f) => fs.readFileSync(path.join(HOME, f))))), mouths = open || D.mouthsOf();
-  // the tiles the hub never draws at their coarsest (outside/landdraw.js drawTiles)
-  const under = (t, r) => { const w = r.w / 2 + 2.2; return r.p.some(([x, z]) => x > t.x0 - w && x < t.x0 + t.size + w && z > t.z0 - w && z < t.z0 + t.size + w); };
-  for (const t of land.tiles) t.keep = mouths.some((o) => o.touches(t)) ? 'all' : t.step < 5 && ROADS.some((r) => r.wall && under(t, r)) ? 'half' : null;
-  return Object.assign(land, { indexFor: L.indexFor, TILE_N: L.TILE_N, BUTTES: L.BUTTES });
+  for (const t of land.tiles) t.keep = mouths.some((o) => o.touches(t)) ? 'all' : null;   // a mouth's edge is cut out of the land's own triangles
+  Object.assign(land, { indexFor: L.indexFor, TILE_N: L.TILE_N, BUTTES: L.BUTTES }); LAND.underRoads(land, ROADS); return land;
 }
 const tileAt = (land, x, z) => land.tiles.find((t) => x >= t.x0 && x < t.x0 + t.size && z >= t.z0 && z < t.z0 + t.size);
 const triangles = (list) => list.reduce((s, m) => s + m.indices.length / 3, 0);
@@ -37,12 +34,12 @@ const triangles = (list) => list.reduce((s, m) => s + m.indices.length / 3, 0);
 // a scene from meshes that name their material; what no mesh wears is left out
 function sceneOf(name, meshes, materials, textures) {
   const worn = materials.filter((m) => meshes.some((q) => q.material === m.name)), wanted = new Set(worn.flatMap((m) => m.samplers.map((s) => s.texture)));
-  const children = meshes.map((q) => { const k = worn.findIndex((m) => m.name === q.material); if (k < 0) throw new Error(`world-ac: ${q.name} wears ${q.material}, which is not made`); const { skin, sheet, ...m } = q; return { ...m, material: k }; });
+  const children = meshes.map((q) => { const k = worn.findIndex((m) => m.name === q.material); if (k < 0) throw new Error(`world-ac: ${q.name} wears ${q.material}, which is not made`); const { skin, sheet, join, ...m } = q; return { ...m, material: k }; });
   return { textures: textures.filter((t) => wanted.has(t.name)), materials: worn, root: { type: 'dummy', name, matrix: I, children } };
 }
 
 function landScene(land, S, tile, name, dots) {
-  const m = LAND.tileMeshes(land, tile, S), all = [...m.near, ...m.mid, ...m.far, m.hit], materials = [], textures = [];
+  const m = LAND.tileMeshes(land, tile, S), all = [...m.steps.flat(), m.hit], materials = [], textures = [];
   for (const k of new Set(all.map((q) => q.sheet))) {
     const sheet = S.sheets[k].name, base = `${sheet}.dds`, mask = `${sheet}_mask.dds`, at = LAND.painter(land, land.tiles.filter((t) => t === tile), S, k, dots), pic = SKIN.bake({ width: dots, height: dots, at, dot: LAND.SPAN / dots, maskEvery: 2 });
     const { floor, wall, far, scans } = SKIN.materials({ name: sheet, baseTexture: base, maskTexture: mask, span: LAND.SPAN });
@@ -87,15 +84,15 @@ function pad() {
 
 function writeOnce(out, name, again, scene) { const file = path.join(out, name); if (fs.existsSync(file) && !again) throw new Error(`world-ac: ${file} is already there; --again writes over it`); fs.writeFileSync(file, writeKn5(scene)); return tell(file); }
 // also: { open, lower, hits, spots }: a mouth in the rock (worldwhole.js openIn), how far down the ground goes under the roads, and what else is hit, with its own start instead of the pad
-function writeLand(land, S, { out, cell, only, again, reach = 1, last = 4, also = null, dressed = null, sheets = null }) {
-  const list = (only ? [only] : land.tiles).map((t) => ({ t, m: LAND.tileMeshes(land, t, S, { reach, last, ...(also ? { open: also.open, lower: also.lower.get(t) } : {}) }) })), far = new Map(), { mesh, spots } = also ? { mesh: null, spots: also.spots } : pad();
-  if (cell > 0) { const by = new Map(); for (const { mesh: q, tiles } of LAND.joinFar(list, cell)) for (const m of tiles) { if (!by.has(m)) by.set(m, []); by.get(m).push(q); } for (const [m, l] of by) far.set(m, l); }
-  const farOf = (m) => (m.far.length ? far.get(m) || m.far : []);
-  for (const { m } of list) { const steps = [m.near, m.mid, farOf(m)].filter((l) => l.length); for (let i = 0; i + 1 < steps.length; i++) LAND.sealed(steps[i], steps[i + 1]); }
+function writeLand(land, S, { out, cell, only, again, reach = 1, also = null, dressed = null, sheets = null }) {
+  const list = (only ? [only] : land.tiles).map((t) => ({ t, m: LAND.tileMeshes(land, t, S, { reach, ...(also ? { open: also.open, lower: also.lower.get(t) } : {}) }) })), joined = new Map(), { mesh, spots } = also ? { mesh: null, spots: also.spots } : pad();
+  if (cell > 0) { for (const { mesh: q, from } of LAND.joinFar(list, cell)) for (const m of from) joined.set(m, q); }
+  const stepsOf = (m) => m.steps.map((l) => [...new Set(l.map((q) => joined.get(q) || q))]);
+  for (const { m } of list) { const steps = stepsOf(m); for (let i = 0; i + 1 < steps.length; i++) LAND.sealed(steps[i], steps[i + 1]); }
   fs.mkdirSync(out, { recursive: true });
   const ground = plainScene('ground', [...(mesh ? [mesh] : also.hits), ...list.map(({ m }) => m.hit)]); ground.root.children.push(...spots); const c = checkMarkers(ground, { expectedPits: 2 }); if (!c.ok) throw new Error(`world-ac: the start spots: ${JSON.stringify(c.checks || c)}`);
   const names = []; if (!sheets) { writeOnce(out, 'ground.kn5', again, ground); names.push('ground.kn5'); }
-  const all = [...new Set(list.flatMap(({ m }) => [...m.near, ...m.mid, ...farOf(m)]))];
+  const all = [...new Set(list.flatMap(({ m }) => stepsOf(m).flat()))];
   for (const k of [...new Set(all.map((q) => q.sheet))].sort((a, b) => a - b)) { const name = `land_${k}.kn5`; if (sheets && !sheets.includes(`land_${k}`)) continue; const of = all.filter((q) => q.sheet === k); writeOnce(out, name, again, dressed ? dressed(`land_${k}`, of, k) : plainScene(`land_${k}`, of)); names.push(name); }
   fs.writeFileSync(path.join(out, 'models.ini'), modelsIni(names)); return names;
 }
@@ -190,7 +187,7 @@ function tell(file) {
 // The whole world, stood in at each place in turn: that place near, the others by their own distances, the land by its steps. What counts is the worst quarter turn of
 // the view, a thing being in it as soon as any of it can be
 async function whole(land, S) {
-  const things = land.tiles.map((t) => { const m = LAND.tileMeshes(land, t, S), by = new Map([[m.near[0].lodOut, m.near], ...(m.mid.length ? [[m.mid[0].lodOut, m.mid]] : []), ...(m.far.length ? [[m.far[0].lodOut, m.far]] : [])]);
+  const things = land.tiles.map((t) => { const m = LAND.tileMeshes(land, t, S), by = new Map(m.steps.map((l) => [l[0].lodOut, l]));
     return { x: t.x0 + t.size / 2, z: t.z0 + t.size / 2, r: t.size * Math.SQRT1_2, steps: [...by].map(([to, l]) => ({ to, m: l.length, t: triangles(l) })) }; });
   const { PLAN } = await PLACE.openWorld(), places = [];
   for (const name of PLAN.NAMES) { const p = await PLACE.openPlace(name), m = placeMeshes(p); let r = 0; for (const q of p.near) for (let k = 0; k < q.positions.length; k += 3) r = Math.max(r, Math.hypot(q.positions[k] - p.middle[0], q.positions[k + 2] - p.middle[2]));
@@ -210,7 +207,7 @@ async function main(argv) {
   const land = await openLand(), S = LAND.sheetsOf(land); if (argv.includes('--whole')) return whole(land, S); if (argv.includes('--read')) return readAll(say('read'), land);
   const out = say('out'), dots = Number(say('dots', 2048)); if (!out) throw new Error('world-ac: say where with --out <folder>, or --whole'); if (![1024, 2048, 4096].includes(dots)) throw new Error('world-ac: --dots 1024, 2048 or 4096');
   const again = argv.includes('--again');
-  if (argv.includes('--land')) { const cell = Number(say('join', 640)), spot = say('tile'), only = spot && tileAt(land, ...spot.split(',').map(Number)); if (!(cell >= 0) || (spot && !only)) throw new Error('world-ac: --join metres, --tile x,z on the land'); return writeLand(land, S, { out, cell, only, again, reach: Number(say('reach', 1)), last: Number(say('last', 4)) }); }
+  if (argv.includes('--land')) { const cell = Number(say('join', 640)), spot = say('tile'), only = spot && tileAt(land, ...spot.split(',').map(Number)); if (!(cell >= 0) || (spot && !only)) throw new Error('world-ac: --join metres, --tile x,z on the land'); return writeLand(land, S, { out, cell, only, again, reach: Number(say('reach', 1)) }); }
   if (argv.includes('--places')) { const { PLAN } = await PLACE.openWorld(), one = say('place'); fs.mkdirSync(out, { recursive: true }); for (const name of one ? [one] : PLAN.NAMES) writeOnce(out, `place_${name}.kn5`, again, placeScene(await PLACE.openPlace(name)).scene); return undefined; }
   const b = land.BUTTES[BUTTE], a = b.a * Math.PI / 180, place = say('place', 'base'), files = ['world_land', 'world_butte', `world_${place}`].map((f) => path.join(out, `${f}.kn5`)), there = files.filter((f) => fs.existsSync(f));
   if (there.length && !argv.includes('--again')) throw new Error(`world-ac: ${there.join(', ')} already there; --again writes over it`);
