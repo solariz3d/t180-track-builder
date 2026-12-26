@@ -17,12 +17,10 @@
 //           c  ksPerPixelMultiMap_NMDetail: one scan, one size, with relief
 // Every shader written into the kn5 is the plain game's own, so that without the patch, or where it does not know the name it is asked for, the track still loads and that plain look is what is left.
 'use strict';
-const SKIN = require('../worldskin.js'), PIC = require('./pictures.js'), { kindOf, KINDS } = require('./table.js'), { openCells, layIn, MULT } = require('./cells.js');
-const TONE = SKIN.TONE, AMBIENT = 0.4, DIFFUSE = 0.5, FLAT_N = 'look_flat_n.dds', LAYERS = [['R', 'sand'], ['G', 'gravel'], ['B', 'cliff'], ['A', 'clay']], NIGHT = 'NIGHT_SMOOTH';
+const SKIN = require('../worldskin.js'), PIC = require('./pictures.js'), { kindOf, KINDS } = require('./table.js'), { openCells, layIn, MULT } = require('./cells.js'), { AMBIENT, DIFFUSE, SHINE } = require('./rules.js');
+const TONE = SKIN.TONE, FLAT_N = 'look_flat_n.dds', LAYERS = [['R', 'sand'], ['G', 'gravel'], ['B', 'cliff'], ['A', 'clay']], NIGHT = 'NIGHT_SMOOTH';
 const PLACED = { rock: 'scan:cliff', tar: 'scan:asphalt', earth: 'scan:gravel' };   // a place's own rock and its bits of road are pieces like any other: the scan, in the thing's colour
 const SIZES = [[31, 115], [6.1, 90], [1.83, 50], [6.1, 0]];   // rock b: metres of a repeat, and its share of 255. The two the hub shows from a road and the scan's own; its widest, 163 m, is in the painted picture
-// how a thing shines: strength, how sharp, and what it mirrors square on, at a glance and how fast it goes from one to the other
-const SHINE = { none: [0, 1, 0, 0, 1], steel: [0.12, 18, 0.01, 0.06, 5], painted: [0.18, 30, 0.02, 0.1, 5], metal: [0.5, 40, 0.12, 0.3, 3], glass: [1.5, 220, 0.05, 0.75, 5], mirror: [1.5, 400, 0.82, 0.95, 2], water: [2, 300, 0.03, 0.8, 5] };
 
 function openLook({ ground = 'b', rock = 'b' } = {}) {
   const cells = openCells(), mats = new Map(), pics = new Map(), files = new Map(), says = [], CELLS = 'look_cells.dds';

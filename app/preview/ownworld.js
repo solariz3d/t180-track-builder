@@ -38,9 +38,17 @@ const picturesOf = (parser) => { const seen = new Map();
     const t = new THREE.Texture(await bitmap(def.source)), s = (parser.json.samplers || [])[def.sampler] || {}; t.flipY = false; t.name = String(def.name || ''); t.wrapS = WRAP[s.wrapS] || THREE.RepeatWrapping; t.wrapT = WRAP[s.wrapT] || THREE.RepeatWrapping;
     t.magFilter = s.magFilter === 9728 ? THREE.NearestFilter : THREE.LinearFilter; t.minFilter = s.minFilter === 9728 ? THREE.NearestFilter : THREE.LinearMipmapLinearFilter; t.anisotropy = 8; t.needsUpdate = true; parser.associations.set(t, { textures: index }); return t; } }; };
 
-async function read(glb) {
+/** A file as three reads it, for the view and for the export (app/export/environmentexport.js), so that the two cannot differ. `pictures`: what answers for its textures instead. */
+export async function read(glb, pictures = picturesOf) {
   const manager = new THREE.LoadingManager(); manager.setURLModifier((u) => { throw new Error(`the file names an address, and none is opened (${String(u).slice(0, 60)})`); });
-  const loader = new GLTFLoader(manager); loader.register(picturesOf); return (await loader.parseAsync(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), '')).scene;
+  const loader = new GLTFLoader(manager); loader.register(pictures); return (await loader.parseAsync(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), '')).scene;
+}
+
+/** The same reading for the export: { scene, pictures }, no texture drawn, each with the number of its picture (userData.picture); pictures: number -> the picture's bytes as they lie in the file. */
+export async function readBare(glb) {
+  const pictures = new Map(), scene = await read(glb, (parser) => ({ name: 'T180_PICTURES', async loadTexture(index) { const def = parser.json.textures[index], im = def && parser.json.images && parser.json.images[def.source]; if (!im) throw new Error('one of its pictures is missing');
+    if (!pictures.has(def.source)) pictures.set(def.source, new Uint8Array(await parser.getDependency('bufferView', im.bufferView))); const t = new THREE.Texture(); t.flipY = false; t.userData.picture = def.source; parser.associations.set(t, { textures: index }); return t; } }));
+  scene.updateMatrixWorld(true); return { scene, pictures };
 }
 
 export async function openOwnView({ canvas, pieces, plain = null, onFail } = {}) {
