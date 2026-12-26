@@ -120,7 +120,7 @@ function screen(w) { const S = L.SCREEN; w.at(S.x, 0, S.z, 0, () => { for (const
 // a parked car: a low body, a glass house, a roof. Nobody's make: four boxes
 function car(body) { const w = new Works(); w.box('blackgloss', 1.66, 0.3, 4.0, 0, 0.16, 0); w.box(body, 1.76, 0.5, 4.3, 0, 0.4, 0); w.box('glasspane', 1.5, 0.44, 2.1, 0, 0.9, -0.3); w.box(body, 1.46, 0.05, 1.8, 0, 1.34, -0.3); return w; }
 // a sail for shade on four posts, two high and two low
-function sail() { const w = new Works(), a = 5.5; for (const [x, z, h] of [[-a, -a, 6], [a, -a, 4.3], [a, a, 6], [-a, a, 4.3]]) w.cyl('steel', 0.09, 0.07, h, x, 0, z, { seg: 6 }); w.plate('canvas', [[-a, 5.9, -a], [a, 4.2, -a], [a, 5.9, a], [-a, 4.2, a]], 0.03); return w; }
+function sail() { const w = new Works(), a = 5.5; for (const [x, z, h] of [[-a, -a, 6], [a, -a, 4.3], [a, a, 6], [-a, a, 4.3]]) w.cyl('steel', 0.09, 0.07, h, x, 0, z, { seg: 6 }); w.plate('canvas', [[-a, 5.9, -a], [-a, 4.2, a], [a, 5.9, a], [a, 4.2, -a]], 0.03); return w;   // in this order it folds along its high corners above and its low ones beneath; the other way its underside stood over its top, and one saw through it from below }
 // a flag on its pole, and a bench
 function flag(colour) { const w = new Works(); w.cyl('white', 0.08, 0.05, 10, 0, 0, 0, { seg: 6 }); w.box(colour, 1.9, 1.15, 0.02, 1.0, 8.7, 0); return w; }
 function bench() { const w = new Works(); w.box('timber', 2.2, 0.07, 0.5, 0, 0.42, 0); for (const x of [-0.85, 0.85]) w.box('slab', 0.12, 0.42, 0.46, x, 0, 0); return w; }
