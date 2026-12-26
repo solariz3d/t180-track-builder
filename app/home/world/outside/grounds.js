@@ -1,7 +1,7 @@
 // app/home/world/outside/grounds.js: THE DESERT FLOOR, DIFFERENT IN EACH PLACE. One table of grounds, one soft map of the whole land that says where each lies, and a few small patterns up close.
 //
 //   GROUNDS          the table: where a ground lies, how its sand leans from the common one, how much of each pattern it has. After a change: node tools/hub-grounds.cjs
-//   openGrounds()    reads the map (grounds.bin, made by that tool) into the one picture every material here shares; until it is in, all sand is the common sand
+//   map              the one picture every material here shares, from grounds.bin, made by that tool. grounds_ask.js reads it in; until it is in, all sand is the common sand
 //   leanAt(P)        what the common sand's colour is multiplied by at P (node). WHATEVER DRAWS SAND OF ITS OWN MULTIPLIES BY IT, or a line shows where it meets the land
 //   patternsAt(...)  the land's own shader (landskin.js): bushes from afar, streaks down the wind, bare slabs, painted clay. Each is read only where the map gives it a share
 // The colours stay one family: the real grounds they are learned from are drawn half way back to this desert's sand.
@@ -24,12 +24,8 @@ export const GROUNDS = {
 };
 
 // ONE PICTURE OF THREE LAYERS, for a material may read sixteen pictures and the land's is near that: the colours, the patterns' shares, and the bushes, a square that repeats
-const map = new THREE.DataArrayTexture(plain(), N, N, 3); map.format = THREE.RGBAFormat; map.type = THREE.UnsignedByteType; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.magFilter = THREE.LinearFilter; map.minFilter = THREE.LinearMipmapLinearFilter; map.generateMipmaps = true; map.anisotropy = 8; map.needsUpdate = true;
+export const map = new THREE.DataArrayTexture(plain(), N, N, 3); map.format = THREE.RGBAFormat; map.type = THREE.UnsignedByteType; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.magFilter = THREE.LinearFilter; map.minFilter = THREE.LinearMipmapLinearFilter; map.generateMipmaps = true; map.anisotropy = 8; map.needsUpdate = true;
 const layer = (k, at) => texture(map, at).depth(k);
-
-export const openGrounds = () => new Promise((done, fail) => { const w = new Worker(new URL('./grounds_worker.js', import.meta.url), { type: 'module' }), end = (f, v) => { w.terminate(); f(v); };
-  w.onmessage = ({ data }) => { if (data.wrong) return end(fail, new Error(data.wrong)); map.image.data = data.all; map.needsUpdate = true; end(done); };
-  w.onerror = (e) => end(fail, new Error(`the grounds: the worker failed: ${e.message || 'it did not start'}`)); w.postMessage(new URL('./grounds.bin', import.meta.url).href); });
 
 const uvOf = (q) => q.div(2 * HALF).add(0.5);
 const WASH = [1.28, 1.44, 1.54];   // a dry wash is paler than the ground it runs through

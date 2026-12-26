@@ -12,7 +12,8 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { fetchDds } from '../kit/surface.js';
-import { openGrounds, patternsAt } from './grounds.js';
+import { patternsAt } from './grounds.js';
+import { openGrounds } from './grounds_ask.js';
 const { float, vec2, vec3, vec4, cross, dFdx, dFdy, select, If, positionView, cameraWorldMatrix, texture, cameraPosition, normalize, dot, abs, length, smoothstep, mix, pow, sin, mx_noise_float } = TSL;
 
 const ASSETS = new URL('../assets/', import.meta.url), SCANS = { cliff: 'ground/', sand: 'kit/', gravel: 'kit/' };
