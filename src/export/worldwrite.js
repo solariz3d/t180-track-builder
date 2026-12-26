@@ -10,7 +10,7 @@
 // program with a window makes, so the list is not the quicker way.
 // WHAT IS DRIVEN ON. Of all that is hit, a face that looks up is road (1ROAD_) and any other is a wall (1WALL_). Leaves are never hit.
 'use strict';
-const PLACE = require('./worldplace.js'), LAND = require('./worldland.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { encodeDds } = require('../texture/dds.js');
+const PLACE = require('./worldplace.js'), LAND = require('./worldland.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { kindOf } = require('./look/table.js'), { encodeDds } = require('../texture/dds.js');
 
 const LIMIT = 32768, FAR_END = 20000, GREY = [0.35, 0.33, 0.31], SMALL = 240, SQUARE = 480, BIG = 960;   // m: SMALL squares lie whole in SQUARE ones, and those in BIG ones
 const UP = 0.7, MOST_HIT = 150000;   // how level a face must be to be driven on; triangles: a place whose full version has more is hit in its far one
@@ -29,9 +29,12 @@ function stepped(name, steps, { palette, bothSides }) {
   return made.flat().map(({ square, cell, ...m }) => ({ type: 'mesh', visible: true, transparent: false, renderable: true, ...m }));
 }
 
+// what the reader says of a key; else the middle colour of its kind in the look's table; else null
+function colourOf(k, table) { const t = table[k] || table[`${k}+clear`]; if (t && Array.isArray(t.colour)) return t; const kind = kindOf(k); return kind && kind.colour ? { colour: kind.colour, from: `src/export/look/table.js ${kind.id}` } : null; }
+
 // one file: groups of steps, one picture of plain colours for all of it, and the roads' picture where a road is in it
 function fileOf(file, groups, table, { sceneOf, bothSides }) {
-  const keys = new Set(groups.flatMap((g) => g.steps.flatMap((s) => s.pieces.map((p) => p.materialKey.replace('+clear', ''))))), known = {}; for (const k of keys) if (k !== 'road') { const t = table[k] || table[`${k}+clear`]; known[k] = t && Array.isArray(t.colour) ? t : { colour: GREY, from: 'not known' }; }
+  const keys = new Set(groups.flatMap((g) => g.steps.flatMap((s) => s.pieces.map((p) => p.materialKey.replace('+clear', ''))))), known = {}; for (const k of keys) if (k !== 'road') { known[k] = colourOf(k, table) || { colour: GREY, from: 'not known' }; }
   const palette = PLACE.paletteOf(known), meshes = groups.flatMap((g) => stepped(g.name, g.steps, { palette, bothSides })); if (!meshes.length) return null;
   const colours = `${file}_colours.dds`, lines = 'world_road.dds', pic = new Uint8Array(palette.size ** 2 * 4); for (let i = 0; i < palette.size ** 2; i++) pic.set([palette.pixels[3 * i], palette.pixels[3 * i + 1], palette.pixels[3 * i + 2], 0], 4 * i);
   const textures = [{ name: colours, data: Buffer.from(encodeDds({ width: palette.size, height: palette.size, rgba: pic })) }]; if (meshes.some((m) => m.material === 'road')) textures.push({ name: lines, data: Buffer.from(encodeDds(ROADS.roadPicture())) });
@@ -54,7 +57,7 @@ const PLANT = [{ d: 160, from: 0, to: 260 }, { d: 500, from: 260, to: 1200 }, { 
 
 async function* sceneSteps(w, { sceneOf, bothSides, leftOut = [], unknown = new Map(), only = null }) {
   const table = { 'heliostat-mirror': { colour: [0.45, 0.52, 0.6], from: 'the sky it mirrors, by day' } }, tools = { sceneOf, bothSides }, wants = (f) => !only || only.some((o) => f.startsWith(o)), pieces = (o, opt) => PLACE.piecesOf(w.read(o, { table, leftOut, ...opt }));
-  const done = (file, groups, own = table) => { for (const g of groups) for (const s of g.steps) for (const p of s.pieces) { const k = p.materialKey, t = own[k]; if (k !== 'road' && !(t && Array.isArray(t.colour))) unknown.set(k, t ? t.from : 'no table'); } return fileOf(file, groups.filter((g) => g.steps.some((s) => s.pieces.length)), own, tools); };
+  const done = (file, groups, own = table) => { for (const g of groups) for (const s of g.steps) for (const p of s.pieces) { const k = p.materialKey, t = own[k]; if (k !== 'road' && !colourOf(k.replace('+clear', ''), own)) unknown.set(k, t ? t.from : 'no table'); } return fileOf(file, groups.filter((g) => g.steps.some((s) => s.pieces.length)), own, tools); };
   const drop = (what, why, triangles = 0) => { if (!leftOut.some((q) => q.what === what && q.why === why)) leftOut.push({ what, why, triangles }); };
 
   if (wants('roads')) { const at = (lift) => w.roads.flatMap((kept, i) => ROADS.roadPieces(kept, { paved: i === 1, lift })); yield done('roads', [{ name: 'ROADS', steps: ROAD.map((r, i) => ({ pieces: at(r.lift), cell: [SMALL, SQUARE, BIG][i], from: r.from, to: r.to })) }]); }

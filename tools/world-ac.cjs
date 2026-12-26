@@ -102,7 +102,7 @@ async function writeWorld(S0, { out, again, only, cell }) {
   for (const [name, why] of Object.entries(w.failed)) { console.log(`NOT BUILT: ${name}: ${why}`); process.exitCode = 1; }
   if (!only) { const land = await openLand(w.mouths), g = await WRITE.groundOf(w); names.push(...writeLand(land, S0(land), { out, cell, again, also: { open: WHOLE.openIn(w.mouths, PLAN), lower: LAND.lowered(land, WRITE.tarPoints(w)), hits: g.hits, spots: g.spots } })); fs.writeFileSync(path.join(out, 'start.json'), JSON.stringify(g.at)); say('the land is written'); }
   for await (const f of WRITE.sceneSteps(w, { sceneOf, bothSides, leftOut, unknown, only })) if (f) { writeOnce(out, `${f.file}.kn5`, again, f.scene); names.push(`${f.file}.kn5`); say(f.file); }
-  if (!only) fs.writeFileSync(path.join(out, 'models.ini'), modelsIni(names));
+  if (!only) fs.writeFileSync(path.join(out, 'models.ini'), modelsIni(names)); w.close();
   console.log(`LEFT OUT, ${leftOut.length}:`); for (const q of leftOut) console.log(`   ${q.what}: ${q.why}${q.triangles ? `, ${q.triangles} triangles` : ''}`); console.log(`GREY, ${unknown.size}:`); for (const [k, from] of unknown) console.log(`   ${k}: ${from}`);
 }
 
