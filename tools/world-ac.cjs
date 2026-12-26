@@ -86,7 +86,7 @@ function writeOnce(out, name, again, scene) { const file = path.join(out, name);
 // also: { open, lower, hits, spots }: a mouth in the rock (worldwhole.js openIn), how far down the ground goes under the roads, and what else is hit, with its own start instead of the pad
 function writeLand(land, S, { out, cell, only, again, reach = 1, also = null, dressed = null, sheets = null }) {
   const list = (only ? [only] : land.tiles).map((t) => ({ t, m: LAND.tileMeshes(land, t, S, { reach, ...(also ? { open: also.open, lower: also.lower.get(t) } : {}) }) })), joined = new Map(), { mesh, spots } = also ? { mesh: null, spots: also.spots } : pad();
-  if (cell > 0) { for (const { mesh: q, from } of LAND.joinFar(list, cell)) for (const m of from) joined.set(m, q); }
+  if (cell > 0) { for (const { mesh: q, from } of LAND.joinFar(list)) for (const m of from) joined.set(m, q); }
   const stepsOf = (m) => m.steps.map((l) => [...new Set(l.map((q) => joined.get(q) || q))]);
   for (const { m } of list) { const steps = stepsOf(m); for (let i = 0; i + 1 < steps.length; i++) LAND.sealed(steps[i], steps[i + 1]); }
   fs.mkdirSync(out, { recursive: true });

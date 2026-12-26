@@ -10,14 +10,14 @@
 //
 //   sheetsOf(land)                    -> { y0, rowH, sheets: [{ name, x0, z0 }] }; refuses a land higher than a strip
 //   tileMeshes(land, tile, S, opt)    -> { steps: [[mesh]], near, far, hit: mesh }, steps from the finest copy to the coarsest, near the first of them and far the last; a mesh is scene.js's, without its material:
-//                                        `skin` says 'floor' | 'wall' | 'far' | 'hit', `sheet` which, `far` how much its points are held to the full sun (stepsOf), `join` whether joinFar may join it
+//                                        `skin` says 'floor' | 'wall' | 'far' | 'hit', `sheet` which, `far` how much its points are held to the full sun (stepsOf), `join` the square of so many metres joinFar joins it in, 0: none
 //                                        opt.open(x, y, z): is a place in a mouth in the rock? A face whose middle lies in one is left out, near, far and hit
 //                                        One that lies partly in it is halved each way, FINE times over, so that the edge follows the mouth's own and no gap shows beside it
 //                                        opt.lower: lowered's answer for this tile: what is hit lies so much lower there
 //   lowered(land, points)             -> a Map, tile to m a point: how far the land that is hit has to go down so that none of it stands over [x, y, z, x, y, z, ...], the points of the roads
 //   thinned(land, t, off, road)       -> the triangles of a tile that lie nowhere more than `off` metres from the land, square to its face, and under a road nowhere more than `road`
 //   underRoads(land, roads)           says of every tile which of its points lie under a road, for thinned
-//   joinFar(list, cell)               -> the copies of [{ t, m }] (m: what tileMeshes gave) that may be joined, lie in one square of `cell` metres and come in at one distance, joined: [{ mesh, from: [the meshes in it] }]
+//   joinFar(list)                     -> the copies of [{ t, m }] (m: what tileMeshes gave) that say `join`, lie in one such square and come in at one distance, joined: [{ mesh, from: [the meshes in it] }]
 //   sealed(fine, coarse)              the fine meshes stay until every coarse one is there: the game measures to a mesh's middle, and theirs are not in one place
 //   painter(land, tiles, S, sheet, n) -> at(u, v): the point of the land that dot shows, { x, y, z, n, cover }, or null where no face uses it (n: dots along the sheet)
 // `land` is what outside/land.js parseLand gives, with that module's indexFor and TILE_N handed in as land.indexFor, land.TILE_N (it is an ES module; this one is not).
@@ -88,12 +88,15 @@ const mesh = (name, g, skin, more) => ({ type: 'mesh', name, skin, sheet: g.shee
 //           is held to the full sun there (far 1), or a wall would go dark at that line; one that never is keeps the sky's own dark (0), and the one between half of either
 //   t.keep  'all' (a mouth in the rock) keeps all its points at any distance
 const REACH = 1500, PIXELS = 2, DOT = 1 / 1354, FINEST = 0.03, UNDER_ROAD = [[0, 0.03], [800, 0.22], [2200, 0.9]];   // DOT: how wide a dot is at 1 m, on a screen 1440 high that shows 56 degrees. UNDER_ROAD: from so many m every piece of a road is lifted so far, less a little (worldwrite.js ROAD: a square of it goes by its own middle, so its last point keeps the lower lift out to 800 and to 2,150 m)
-const AT = { 1.25: [0, 375, 900, 1500, 3000, 6000], 2.5: [0, 750, 1500, 3000, 6000], more: [0, 1500, 3000, 6000] }, JOINED = { 1.25: 900, more: 3000 };   // JOINED: from here on a copy may lie in one mesh with its neighbours'. Not at 1500 for a tile of its own: its middle would move, and two copies with other shade would be there at once
+const AT = { 1.25: [0, 375, 900, 1500, 3000, 6000], 2.5: [0, 750, 1500, 3000, 6000], more: [0, 1500, 3000, 6000] }, JOINED = { 1.25: { from: 375, cell: 320 }, 2.5: { from: 1500, cell: 640 } };   // JOINED: from which copy on it lies in one mesh with its neighbours' in a square of `cell`. Their middle is not the tile's, so for a stretch both are there: that copy is made twice, alone and joined, the same to the last point, and whichever of the two is seen looks the same. No two unlike copies are ever there together
 const SHADOWS = 900;   // m past the REACH from which a wall still throws its shadow in: 300 m high, the sun 18 degrees up
+// -> [{ from, to, off, road, skin, far, casts, half, join }]: half: from its middle to a corner, m; join: the square it lies in with its neighbours, 0 alone
 function stepsOf(t, reach = 1) {
-  if (!(reach > 0)) throw new Error(`worldland: a reach of ${reach}`); const by = (t.keep === 'all' ? [0, REACH] : AT[t.step] || AT.more).filter((d) => d >= REACH || d * reach < REACH), half = t.size * Math.SQRT1_2, lift = (d) => UNDER_ROAD.reduce((v, [from, up]) => (d >= from ? up : v), 0);
-  const seen = (d) => (d <= REACH ? d * (d < REACH ? reach : 1) : REACH + (d - REACH) * reach), at = by.map((d) => (d ? Math.round(seen(d) + half) : 0));
-  return by.map((d, i) => ({ from: at[i], to: i + 1 < at.length ? at[i + 1] : FAR_END, off: t.keep === 'all' ? 0 : d ? PIXELS * seen(d) * DOT : FINEST, road: lift(d), skin: i === 0 || t.keep === 'all' ? 'near' : 'far', far: (i + 1 < at.length ? at[i + 1] : FAR_END) + half > REACH ? 1 : i ? 0.5 : 0, casts: at[i] < REACH + half + SHADOWS, join: d >= (JOINED[t.step] || JOINED.more) }));
+  if (!(reach > 0)) throw new Error(`worldland: a reach of ${reach}`); const by = (t.keep === 'all' ? [0, REACH] : AT[t.step] || AT.more).filter((d) => d >= REACH || d * reach < REACH), J = t.keep === 'all' ? null : JOINED[t.step], lift = (d) => UNDER_ROAD.reduce((v, [from, up]) => (d >= from ? up : v), 0);
+  const seen = (d) => (d <= REACH ? d * (d < REACH ? reach : 1) : REACH + (d - REACH) * reach), alone = t.size * Math.SQRT1_2, row = (d, half, join) => ({ d, half, join, from: d ? Math.round(seen(d) + half) : 0 });
+  const rows = by.flatMap((d, i) => (!J || d < J.from ? [row(d, alone, 0)] : [...(d === J.from || (d > J.from && by[i - 1] < J.from) ? [row(d, alone, 0)] : []), row(d, J.cell * Math.SQRT1_2, J.cell)]));
+  const out = rows.map(({ d, half, join, from }, i) => { const to = i + 1 < rows.length ? rows[i + 1].from : FAR_END; return { from, to, off: t.keep === 'all' ? 0 : d ? PIXELS * seen(d) * DOT : FINEST, road: lift(d), skin: i === 0 || t.keep === 'all' ? 'near' : 'far', far: to + half > REACH ? 1 : i ? 0.5 : 0, casts: from < REACH + half + SHADOWS, half, join }; });
+  out.forEach((q, i) => { if (i && q.join && !out[i - 1].join) Object.assign(out[i - 1], { far: q.far, casts: q.casts }); }); return out;   // the two that are the same
 }
 
 // the land as right triangles halved, each at the middle of its long side: how far every middle point lies from that side, or how much its slope turns there, and never less than the halves' own, so that no gap opens
@@ -134,6 +137,7 @@ function tileMeshes(land, t, S, { name = `x${t.x0}_z${t.z0}`, reach = 1, open = 
   return { steps, near: steps[0], far: steps[steps.length - 1], hit: mesh(`1SAND_LAND_${name}`, g, 'hit', { visible: false, renderable: false }) };
 }
 // Two copies of one place change over at one spot only if they have one middle, and what is thinned has another: so each gets two points more, the corners of the box they share, on a triangle with no face
+// a mesh whose box is this one, by two points of no face: the game measures to the middle of a mesh's box
 function pinned(m, [x0, y0, z0, x1, y1, z1]) { const v = m.positions.length / 3, add = (A, l, T) => { const o = new T(A.length + l.length); o.set(A); o.set(l, A.length); return o; };
   return { ...m, positions: add(m.positions, [x0, y0, z0, x1, y1, z1], Float32Array), normals: add(m.normals, [0, 1, 0, 0, 1, 0], Float32Array), uvs: add(m.uvs, [m.uvs[0], m.uvs[1], m.uvs[0], m.uvs[1]], Float32Array), indices: add(m.indices, [v, v + 1, v], Uint16Array) }; }
 
@@ -157,9 +161,9 @@ function lowered(land, points) {
 const middle = (m) => { const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], P = m.positions; for (let i = 0; i < P.length; i++) { const k = i % 3; if (P[i] < lo[k]) lo[k] = P[i]; if (P[i] > hi[k]) hi[k] = P[i]; } return lo.map((v, k) => (v + hi[k]) / 2); };
 function sealed(fine, coarse) { const at = coarse.map((c) => ({ c, p: middle(c) })); for (const f of fine) { const p = middle(f); f.lodOut = Math.min(FAR_END, Math.ceil(Math.max(...at.map(({ c, p: q }) => c.lodIn + Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]))))); } }
 const MOST = 32768;   // points in one mesh
-function joinFar(list, cell) {
-  if (!(cell > 0)) throw new Error(`worldland: a square of ${cell} m`); const open = new Map(), boxes = new Map(), out = [];
-  for (const { t, m } of list) for (const q of m.steps.flat()) { if (!q.join) continue; const place = [Math.floor((t.x0 + t.size / 2) / cell), Math.floor((t.z0 + t.size / 2) / cell), t.size, t.keep || ''].join('_'), key = [place, q.lodIn, q.sheet].join('_'), n = q.positions.length / 3; let b = open.get(key);
+function joinFar(list) {
+  const open = new Map(), boxes = new Map(), out = [];
+  for (const { t, m } of list) for (const q of m.steps.flat()) { if (!q.join) continue; const cell = q.join, place = [Math.floor((t.x0 + t.size / 2) / cell), Math.floor((t.z0 + t.size / 2) / cell), t.size, t.keep || ''].join('_'), key = [place, q.lodIn, q.sheet].join('_'), n = q.positions.length / 3; let b = open.get(key);
     const own = [t.x0, t.lo - 1.5 - t.step * 1.6, t.z0, t.x0 + t.size, t.hi, t.z0 + t.size], box = boxes.get(place); boxes.set(place, box ? box.map((v, k) => (k < 3 ? Math.min(v, own[k]) : Math.max(v, own[k]))) : own);
     if (!b || b.points + n + 2 > MOST) { b = { key, place, points: 0, parts: [] }; open.set(key, b); out.push(b); } b.points += n; b.parts.push(q); }
   return out.map(({ key, place, points, parts }, i) => { const p = new Float32Array(3 * points), n = new Float32Array(3 * points), u = new Float32Array(2 * points), ix = new Uint16Array(parts.reduce((s, q) => s + q.indices.length, 0)); let v = 0, o = 0;
@@ -190,4 +194,4 @@ function drawn(N, g, q) {
   return r.map((v) => v / rl);
 }
 
-module.exports = { cut, SPAN, WALL_NY, REACH, sheetsOf, stepsOf, tileMeshes, thinned, underRoads, lowered, joinFar, sealed, painter };
+module.exports = { pinned, cut, SPAN, WALL_NY, REACH, sheetsOf, stepsOf, tileMeshes, thinned, underRoads, lowered, joinFar, sealed, painter };
