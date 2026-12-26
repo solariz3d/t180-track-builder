@@ -21,6 +21,7 @@
 //   sealed(fine, coarse)              the fine meshes stay until every coarse one is there: the game measures to a mesh's middle, and theirs are not in one place
 //   painter(land, tiles, S, sheet, n) -> at(u, v): the point of the land that dot shows, { x, y, z, n, cover }, or null where no face uses it (n: dots along the sheet)
 // `land` is what outside/land.js parseLand gives, with that module's indexFor and TILE_N handed in as land.indexFor, land.TILE_N (it is an ES module; this one is not).
+const { KEY } = require('./desertground.js');
 const SPAN = 7680, DEEP = 3840, HALF = 7680, ROWS = 6, WALL_NY = Math.cos(50 * Math.PI / 180), HIT_EVERY = 2, FAR_END = 20000;
 const BAND_Z = DEEP / 3, BAND_X = SPAN / 6;
 
@@ -134,7 +135,7 @@ function tileMeshes(land, t, S, { name = `x${t.x0}_z${t.z0}`, reach = 1, open = 
   const steps = stepsOf(t, reach).map((p, i) => { const more = { castShadows: p.casts, lodIn: p.from, lodOut: p.to, far: p.far, join: p.join }, near = p.skin === 'near';
     return [...cut(land, t, p.off ? thinned(land, t, p.off, p.road) : 1, S, near ? (s, wall) => `${wall ? 'wall' : 'floor'}_${s}` : (s) => `far_${s}`, true, open)].map(([key, g]) => pinned(mesh(`LAND_${name}_${key}${i ? `_${i}` : ''}`, g, key.split('_')[0], more), box)); });
   const g = cut(land, t, HIT_EVERY, S, () => 'hit', false, open, lower).get('hit');
-  return { steps, near: steps[0], far: steps[steps.length - 1], hit: mesh(`1SAND_LAND_${name}`, g, 'hit', { visible: false, renderable: false }) };
+  return { steps, near: steps[0], far: steps[steps.length - 1], hit: mesh(`1${KEY}_LAND_${name}`, g, 'hit', { visible: false, renderable: false }) };
 }
 // Two copies of one place change over at one spot only if they have one middle, and what is thinned has another: so each gets two points more, the corners of the box they share, on a triangle with no face
 // a mesh whose box is this one, by two points of no face: the game measures to the middle of a mesh's box
