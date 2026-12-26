@@ -143,8 +143,7 @@ async function groundOf(w, { leftOut = [] } = {}) {
   for (const mat of ['stone', 'concrete', 'steel']) hits.push(...hitMeshes(`SIDE_${mat}`, ROADS.sidePieces(w.sides.bags.filter((b) => b.mat === mat), 'far').pieces));
   // a place's far version is never driven on: it paves over ramps. A heavy one is hit where a car can come to it (worldhit.js); under: the floors no land may stand over
   const under = [], heavy = [], roads = HIT.levelsOf(tarPoints(w)), at = (x, z) => w.land.at(x, z);
-  for (const p of w.places) { const { near, far, shared = [] } = await shapesOf(w, p, pieces); near.push(...shared); const many = !!far && count(near) > MOST_HIT, { floors, walls, spots, levels } = HIT.walked(near, { at, roads }); for (const v of spots) under.push(v); const met = many ? [...floors, ...HIT.sided(levels, walls, far)] : near; hits.push(...hitMeshes(p.name, met));
-    if (many) heavy.push({ name: p.name, triangles: count(near), floors: count(floors), kept: count(met), parted: HIT.parted(levels, far) }); }
+  for (const p of w.places) { const { near, far, shared = [] } = await shapesOf(w, p, pieces); near.push(...shared); const { met, spots, said } = HIT.metOf(near, far, { at, roads, most: MOST_HIT }); for (const v of spots) under.push(v); hits.push(...hitMeshes(p.name, met)); if (said) heavy.push({ name: p.name, ...said }); }
   for (const o of w.rest) { const { to } = goesTo(o); if (to === 'ring') { const [x, y, z] = ringAt(w); await w.look(x, y + 2, z); } if (['hub', 'ring', 'rock_and_water', 'other'].includes(to)) hits.push(...hitMeshes((o.name || 'other').replace(/\W/g, '_'), pieces(o))); }
   if (w.hall) hits.push(...hitMeshes('HALL', hallPieces(w.hall).far));
   // the start: on the drive, outside the loop and its water, one behind the other, looking out
