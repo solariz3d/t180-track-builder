@@ -9,7 +9,7 @@ All notable changes to this project are recorded here. The format follows
 
 - **Your own environment goes along into Assetto Corsa.** A road drawn in a scene of one's own hung in nothing in the game, since the export left the scene behind. Export, Export to Assetto Corsa and Export layouts now write it beside
   the track in a file of its own, each thing where it stood under the road, with its colours, pictures and shine. The car drives on what leans less than 60°; steeper faces stop it, and it passes through glass and cut-out leaves. A shape too large
-  for one mesh of the game is split, pictures are made smaller when all of them would take more than 1 GB, and what goes along is counted and said before the road is built. A scene that cannot go says why, and the track goes alone. A track on
+  for one mesh of the game is split, pictures are made smaller when all of them would take more than 1 GB, a scene of more than 8 million triangles stays behind, and what goes along is counted and said before the road is built. A scene that cannot go says why, and the track goes alone. A track on
   plain ground or in the desert exports as before, byte for byte. `src/export/environment.js`, `src/export/look/own.js`, `app/export/environmentexport.js`.
 - **Your own environment.** A track could only be drawn over plain ground. File, New now opens a list with **Add environment**: pick a scene exported from Blender as one `.glb`, and it is copied into the app's
   data folder and gets a row with its name, its size and a picture of itself, to rename or remove. It stands under the track with its materials and pictures, and a click on its ground begins the road. A

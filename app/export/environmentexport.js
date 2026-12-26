@@ -11,7 +11,7 @@
 //   scenes.files(name) of what prepare gave -> Promise of [{ name, bytes }], for a folder with several layouts (app/menubar/layoutsexport.js)
 'use strict';
 const F = require('../core/environmentfile.js');
-const SIDE = 4096, LEAST = 256, PICTURES = 1024 ** 3, MOST_POINTS = 1.6e7, HEAVY = 3e6;
+const SIDE = 4096, LEAST = 256, PICTURES = 1024 ** 3, MOST_POINTS = 1.6e7, MOST_TRIANGLES = 8e6, HEAVY = 3e6;
 const num = (n) => Math.round(n).toLocaleString('en-US'), many = (n, one, more) => `${num(n)} ${n === 1 ? one : more}`, MB = (b) => `${num(Math.max(1, b / 1048576))} MB`;
 const weight = ([w, h], side) => { const k = Math.min(1, side / Math.max(w, h)); return w * h * k * k * 4 * 4 / 3; };
 
@@ -62,7 +62,8 @@ function createSceneExport({ E, own, piecesOf, read, picture = pictureOf, say = 
 
   async function make(where, breathe) {
     const bytesOf = new Map(), sizes = new Map(), sides = new Map();
-    for (const p of where.pieces) { const g = F.inspect(p.glb); g.pictures.forEach((s, i) => sizes.set(`${p.sha} ${i}`, s)); }
+    let faces = 0; for (const p of where.pieces) { const g = F.inspect(p.glb); faces += g.triangles; g.pictures.forEach((s, i) => sizes.set(`${p.sha} ${i}`, s)); }
+    if (faces > MOST_TRIANGLES) throw new Error(`it has ${(faces / 1e6).toFixed(1)} million triangles; the most that can go along is ${MOST_TRIANGLES / 1e6} million. In Blender the Decimate modifier brings a shape down`);   // (looked at before anything is made of it: the page's own memory would not hold it)
     const ids = [...sizes.keys()], fit = sidesOf([...sizes.values()]); ids.forEach((id, i) => sides.set(id, fit[i])); const smaller = ids.filter((id) => sides.get(id) < Math.max(...sizes.get(id))).length;
     const dressed = own.openOwn({ side: (id) => sides.get(id), picture: async (id, side) => { await breathe(); return picture(bytesOf.get(id), side); } });
     const parts = await partsOf(where, dressed.wear, bytesOf, breathe); if (!parts.length) throw new Error('nothing stands in it');

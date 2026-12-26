@@ -43,7 +43,7 @@ function openOwn({ picture, side = () => 4096 }) {
     const [shader, props, samplers] = m.see === 'glass' ? ['ksPerPixelReflection', look, [['txDiffuse', base]]]
       : [solid ? 'ksPerPixelMultiMap' : 'ksPerPixelMultiMap_AT', { ...look, nmObjectSpace: 0, useDetail: 0, detailUVMultiplier: 1, shadowBiasMult: 0, normalUVMultiplier: 0 }, [['txDiffuse', base], ['txNormal', relief], ['txMaps', maps], ['txDetail', grey()]]];
     const key = JSON.stringify([shader, props, samplers]);   // two that look alike are one: fewer things to draw
-    if (!mats.has(key)) mats.set(key, { name: `env_${mats.size}_${String(m.name || 'plain').replace(/[^A-Za-z0-9]+/g, '_').slice(0, 32)}`, shader, alphaBlend: m.see === 'glass' ? 1 : 0, alphaTested: m.see === 'cut', depthMode: m.see === 'glass' ? 1 : 0, props: Object.entries(props).map(([k, v]) => ({ name: k, value: [].concat(v) })), samplers: samplers.map(([k, texture], slot) => ({ name: k, slot, texture })), sheet });
+    if (!mats.has(key)) mats.set(key, { name: `env_${mats.size}_${String(at ? 'colours' : m.name || 'plain').replace(/[^A-Za-z0-9]+/g, '_').slice(0, 32)}`, shader, alphaBlend: m.see === 'glass' ? 1 : 0, alphaTested: m.see === 'cut', depthMode: m.see === 'glass' ? 1 : 0, props: Object.entries(props).map(([k, v]) => ({ name: k, value: [].concat(v) })), samplers: samplers.map(([k, texture], slot) => ({ name: k, slot, texture })), sheet });
     return { name: mats.get(key).name, at };
   }
   return { wear, materials: () => [...mats.values()].map(({ sheet, ...m }) => m), textures: () => { const used = new Set([...mats.values()].flatMap((m) => m.samplers.map((s) => s.texture))); return [...sheets.map((c, i) => dds(sheetName(i), c.picture())), ...pics.values()].filter((t) => used.has(t.name)); } };
