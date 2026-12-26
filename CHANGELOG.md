@@ -23,6 +23,8 @@ All notable changes to this project are recorded here. The format follows
   that follow the land's slopes. Drawn for this, no photograph in it. `outside/grounds.js`, `tools/hub-grounds.cjs`, `outside/landskin.js`.
 - **The light of a place's lamps falls on the land itself.** Each place laid its lamps' light over the ground as a sheet of one colour on a grid of its own. On rock it stood out as flat orange with a row of teeth and hid the stone. Now the land asks for the lamps near it, so the light lies on the
   very sand and stone, on the roads and on the gravel alike, and there is a sheet less to draw at every place. `outside/yard.js`, `kit/shadow.js`, `areas/circuit/lights.js`.
+- **From up high the land costs the graphics card less.** An eye over 60 m had the shrubs past the canyon's wall worked out for every point of land, those inside the wall too, where none of them stand. They, the Ring's shadow and the joints
+  in the rock's tops are each worked out now only where they can be seen. The picture is the same. `outside/beyond.js`, `outside/landskin.js`, `roadside/ring/index.js`.
 - **The desert floor costs a third of what it did.** Every point of land read all the patterns of every ground, bare rock too. Each is read now only where it lies, and the map is opened beside the page, which stood still for it at every opening. It looks the same. `outside/grounds.js`,
   `outside/grounds_worker.js`, `outside/landskin.js`.
 - **No land stands through the river's edge.** The damp sand beside the water is a sheet over the land, and the land came through it in pale triangles. `outside/riverwater.js`.

@@ -33,16 +33,18 @@ export const cloudShade = (pics) => { const { wide, fine, wind: [u, v], deep, cl
   return (P) => float(1).sub(smoothstep(0.51, 0.69, at(P, wide, 1).g.mul(0.68).add(at(P, fine, 1.35).r.mul(0.32))).mul(deep).mul(smoothstep(clear[0], clear[1], length(P.xz))).mul(smoothstep(62000, 38000, length(P.xz)).mul(0.6).add(0.4))); };
 
 // THE GROUND OUTSIDE THE WALL, as an eye on the rim sees it, on either side of the land's edge: the sand's grain, too fine a thing for the land's own skin to keep at that distance, and dark
-// shrubs in drifts, to some 4 km past the edge. Only for an eye that is up there: under SHOW[0] m the land's shader leaves all of it out
+// shrubs in drifts, to some 4 km past the edge. Only for an eye that is up there: under SHOW[0] m the land's shader leaves all of it out, and so does every dot whose share of it (here) is nought:
+// the whole canyon. A picture read in such a branch is told its slopes, which are taken before it
 export const groundOutside = (pics) => (alb0, P0, Ng0) => { const alb = vec3(alb0).toVar(), P = vec3(P0).toVar(), up = clearAir(TSL, cameraPosition.y).toVar(), flat = smoothstep(0.94, 0.985, vec3(Ng0).y).toVar();
-  If(up.greaterThan(0), () => { const q = P.xz, nz = (p) => texture(pics.noise, p), about = (x) => x.sub(0.5).mul(2), here = smoothstep(6000, 6800, length(q)).mul(flat).mul(smoothstep(70, 35, P.y)).mul(up).toVar(), foot = max(length(dFdx(q)), length(dFdy(q))).toVar();
-    const grain = about(nz(vec2(q.x.mul(0.83).add(q.y.mul(0.56)).div(1250), q.y.mul(0.83).sub(q.x.mul(0.56)).div(760))).b).mul(0.15).add(about(nz(q.div(290)).b).mul(0.12)).add(about(nz(vec2(q.x.div(6100), q.y.div(2700)).add(0.2)).a).mul(0.10));
+  If(up.greaterThan(0), () => { const q = P.xz.toVar(), qx = dFdx(q).toVar(), qy = dFdy(q).toVar(), nz = (lin, off = 0) => texture(pics.noise, lin(q).add(off)).grad(lin(qx), lin(qy)), about = (x) => x.sub(0.5).mul(2), here = smoothstep(6000, 6800, length(q)).mul(flat).mul(smoothstep(70, 35, P.y)).mul(up).toVar(), foot = max(length(qx), length(qy)).toVar();
+    If(here.greaterThan(0), () => {
+    const grain = about(nz((v) => vec2(v.x.mul(0.83).add(v.y.mul(0.56)).div(1250), v.y.mul(0.83).sub(v.x.mul(0.56)).div(760))).b).mul(0.15).add(about(nz((v) => v.div(290)).b).mul(0.12)).add(about(nz((v) => vec2(v.x.div(6100), v.y.div(2700)), 0.2).a).mul(0.10));
     // one shrub or none to a square of S m, as thick as its drift is; where a pixel spans more than that, what they come to on average. The squares lie askew, two sizes over each other, and no shrub is round
-    const drifts = smoothstep(0.34, 0.74, nz(q.div(3700)).a.mul(0.45).add(nz(q.div(1150).add(0.4)).g.mul(0.35)).add(nz(q.div(330).add(0.7)).b.mul(0.20))).toVar();
+    const drifts = smoothstep(0.34, 0.74, nz((v) => v.div(3700)).a.mul(0.45).add(nz((v) => v.div(1150), 0.4).g.mul(0.35)).add(nz((v) => v.div(330), 0.7).b.mul(0.20))).toVar();
     const strewn = (S, R, k, turn) => { const s = Math.sin(turn), o = Math.cos(turn), g = vec2(q.x.mul(o).add(q.y.mul(s)), q.y.mul(o).sub(q.x.mul(s))).div(S), c = floor(g), id = c.x.add(9000).toUint().mul(18211).add(c.y.add(9000).toUint()).mul(5).add(k), at = vec2(hash(id), hash(id.add(1))).mul(0.7).add(0.15), size = hash(id.add(2)).pow(2).mul(0.75).add(0.25).mul(R / S), long = hash(id.add(3)).mul(0.9).add(0.6), e = fract(g).sub(at);
       return mix(smoothstep(size, size.mul(0.3), length(vec2(e.x.mul(long), e.y.div(long)))).mul(step(hash(id.add(4)), drifts.mul(0.9).add(0.06))).mul(hash(id.add(1)).mul(0.5).add(0.5)), drifts.mul(1.1 * (R / S) ** 2), smoothstep(S * 0.5, S * 1.6, foot)); };
     const shrubs = strewn(19, 4.6, 0, 0.4).max(strewn(33, 7.5, 7, 1.1)).mul(smoothstep(HALF + 5200, HALF + 3200, max(abs(q.x), abs(q.y))));
-    alb.assign(mix(alb.mul(grain.mul(here).add(1)), vec3(0.150, 0.120, 0.065), shrubs.mul(here).mul(0.9))); });
+    alb.assign(mix(alb.mul(grain.mul(here).add(1)), vec3(0.150, 0.120, 0.065), shrubs.mul(here).mul(0.9))); }); });
   return alb; };
 
 const TAU = 2 * Math.PI, mixN = (a, b, t) => a + (b - a) * t, ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
