@@ -9,6 +9,7 @@ import { partOf } from '../../kit/index.js';
 import { stand, clump } from '../../roadside/ring/beds.js';
 import { grower, place as onRing } from '../../hub/garden_leaf.js';
 import { protosPlan, place as inWorld, BAY_R, R } from './plan.js';
+import { nameBoards } from './names.js';
 import { beamOf, blade, greens, ringOf, slabs, post, bridge, lay } from './shapes.js';
 
 const LAMPS = 18, TAU = 2 * Math.PI, NIGHT = { power: 3.2, night: true };
@@ -61,7 +62,7 @@ function foot(P, land) {
 
 export async function build(ctx, _, kit) {
   const group = new THREE.Group(); group.name = 'protos'; if (!kit || ctx.hubBack == null) return { group, footprints: [], dispose() {} };
-  const P = protosPlan({ edge: ctx.hubEdge, back: ctx.hubBack }), of = {}, own = [], put = (s, g) => (of[s] = of[s] || []).push(g), turn = new THREE.Matrix4().makeRotationY(-P.a), out = new THREE.Matrix4().makeTranslation(P.c, 0, 0);
+  const cars = (ctx.scene && ctx.scene.userData.protos) || { names: [], stand() {} }, P = protosPlan({ edge: ctx.hubEdge, back: ctx.hubBack, ...(cars.names.length ? { cars: cars.names.length } : {}) }), of = {}, own = [], put = (s, g) => (of[s] = of[s] || []).push(g), turn = new THREE.Matrix4().makeRotationY(-P.a), out = new THREE.Matrix4().makeTranslation(P.c, 0, 0);
   const add = (s, g) => put(s, g.applyMatrix4(out)), floor = 'cast';
   // ---- the steps and the floor ----
   const [s0, s1, s2] = P.steps; add(floor, ringOf([[s0.r, -0.5], [s0.r, s0.y - 0.03], [s0.r - 0.03, s0.y], [s1.r, s0.y], [s1.r, s1.y - 0.03], [s1.r - 0.03, s1.y], [s2.r, s1.y], [s2.r, s2.y - 0.05]], 144)); add('bed', ringOf([[s2.r - 0.01, P.top - 0.05], [0.01, P.top - 0.05]], 96));
@@ -84,6 +85,7 @@ export async function build(ctx, _, kit) {
   const under = (g, yes) => { const n = g.attributes.normal, q = new THREE.BufferGeometry(), keep = []; for (let i = 0; i < n.count; i += 3) if ((n.getY(i) + n.getY(i + 1) + n.getY(i + 2) < -1.5) === yes) keep.push(i, i + 1, i + 2); for (const k of ['position', 'normal', 'uv', 'color']) { const { array, itemSize } = g.attributes[k], a = new Float32Array(keep.length * itemSize); keep.forEach((v, i) => { for (let c = 0; c < itemSize; c++) a[i * itemSize + c] = array[v * itemSize + c]; }); q.setAttribute(k, new THREE.BufferAttribute(a, itemSize)); } return q; };
   for (const [s, to] of [['cast', 'soffit'], ['steel', 'back']]) { const all = of[s]; of[s] = all.map((g) => under(g, false)); of[to] = all.map((g) => under(g, true)); await ctx.breathe(); }
   let tris = 0; for (const s of Object.keys(of)) { const g = merged(of[s]); tris += g.attributes.position.count / 3; if (WEAR[s]) group.add(kit.one(partOf(`protos-${s}`, [{ surface: s, geometry: g }]), { shadow: S, wear: WEAR, ...(s === 'bed' ? { cast: false } : {}) })); else { const m = new THREE.Mesh(g, kit.glow([1, 0.76, 0.46], NIGHT)); m.userData.noShadow = true; m.name = `protos-${s}`; group.add(m); } await ctx.breathe(); }
+  if (cars.names.length) { const B = nameBoards(P, cars.names, ctx.light.U.night); own.push(B); B.mesh.geometry.applyMatrix4(out).applyMatrix4(turn); group.add(B.mesh); }
   // ---- what grows on it, an eighth of the way round to a piece, and round its foot ----
   for (const rows of green(P)) { const mid = [0, 1, 2].map((k) => rows.reduce((q, l) => q + l[k], 0) / rows.length); for (const l of rows) for (let k = 0; k < 3; k++) l[k] -= mid[k]; const G = greens(rows); await ctx.breathe(); tris += rows.length * 2;
     for (const g of Object.values(G)) { own.push(g); g.applyMatrix4(turn); } const [mx, mz] = inWorld(P, mid[0], mid[2]); group.add(kit.many(partOf('protos-green', Object.entries(G).map(([surface, geometry]) => ({ surface, geometry }))), [{ x: mx, y: mid[1], z: mz, yaw: 0, scale: 1 }], { thin: true, shadow: S, wear: WEAR })); await ctx.breathe(); }
@@ -91,5 +93,8 @@ export async function build(ctx, _, kit) {
   const heightAt = (x, z) => ctx.land.at(x, z), l0 = P.bridge.from, l1 = P.c - R;
   group.add(S.ground(heightAt, kit.light, { feet: [{ x: mid[0] + 9 * Math.cos(P.a), z: mid[2] + 9 * Math.sin(P.a), r: R }] }));
   const [bx, bz] = [(l0 + l1) / 2 * Math.cos(P.a), (l0 + l1) / 2 * Math.sin(P.a)], c = [P.c * Math.cos(P.a), P.c * Math.sin(P.a)];
-  return { group, footprints: [{ x: c[0], z: c[1], r: R + 5 }, { x: bx, z: bz, r: (l1 - l0) / 2 + 1 }], dispose() { plants.dispose(); own.forEach((g) => g.dispose()); }, stats: { tris, bays: P.bays.length } };
+  return { group, footprints: [{ x: c[0], z: c[1], r: R + 5 }, { x: bx, z: bz, r: (l1 - l0) / 2 + 1 }], 
+    // the place is seen: its cars may come (protocars.js). Each stands on its plate with its nose to the middle
+    shown() { const m = inWorld(P, 0, 0); cars.stand(P.bays.map((b) => { const [x, z] = inWorld(P, b.x, b.z); return { x, y: P.top + 0.16, z, yaw: Math.atan2(m[0] - x, m[1] - z) }; })); },
+    dispose() { plants.dispose(); own.forEach((g) => g.dispose()); }, stats: { tris, bays: P.bays.length } };
 }
