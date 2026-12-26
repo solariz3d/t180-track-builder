@@ -9,9 +9,10 @@
 //
 // A THING STANDS ON ITS FOOT: the middle of its box, at the bottom, whatever place and height it was made at. Its row in environment.json keeps the place of the file's own zero, turned about it.
 //
-//   footOf(piece, box) -> [x, y, z]              where its foot is. pure, as are the next two. box: { lo, hi } of the file as it came
+//   footOf(piece, box) -> [x, y, z]              where its foot is. pure, as are the next three. box: { lo, hi } of the file as it came
 //   placed(piece, box, foot, turn) -> piece      the same piece with its foot there, turned so
 //   reach(piece, box) -> metres                  from the foot to the box's corner
+//   through(piece, box, ray) -> metres           how far along the ray { origin, dir } goes into the piece's box, half a metre let go all round; Infinity when it does not
 //   mount(stage, win, shell, env) -> { open(), close(), get isOpen, unmount() }
 //       env     { store, busy(), row(), begin(), leave(row), write(row, pieces, more) }, as environments.js hands it in
 'use strict';
@@ -22,6 +23,8 @@ const footOf = (p, { lo, hi }) => { const x = (lo[0] + hi[0]) / 2 * p.size, z = 
 const tidy = (v) => Math.round(v * 1000) / 1000 + 0;
 const placed = (p, box, foot, turn = p.turn) => { const n = { ...p, at: [0, 0, 0], turn: tidy(Math.atan2(Math.sin(turn), Math.cos(turn))) }, o = footOf(n, box); return { ...n, at: foot.map((v, k) => tidy(v - o[k])) }; };
 const reach = (p, { lo, hi }) => Math.hypot(hi[0] - lo[0], hi[2] - lo[2]) / 2 * p.size;
+const through = (p, { lo, hi }, { origin: o, dir: d }) => { const c = Math.cos(p.turn), s = Math.sin(p.turn), x = o[0] - p.at[0], z = o[2] - p.at[2], O = [x * c - z * s, o[1] - p.at[1], x * s + z * c], D = [d[0] * c - d[2] * s, d[1], d[0] * s + d[2] * c]; let a = 0, b = Infinity;
+  for (let k = 0; k < 3; k++) { const l = lo[k] * p.size - 0.5, h = hi[k] * p.size + 0.5; if (Math.abs(D[k]) < 1e-12) { if (O[k] < l || O[k] > h) return Infinity; continue; } const t = (l - O[k]) / D[k], u = (h - O[k]) / D[k]; a = Math.max(a, Math.min(t, u)); b = Math.min(b, Math.max(t, u)); } return a <= b ? a : Infinity; };
 const wide = (p, { lo, hi }) => Math.max(hi[0] - lo[0], hi[2] - lo[2]) * p.size;
 
 function mount(stage, win, shell, env) {
@@ -61,10 +64,11 @@ function mount(stage, win, shell, env) {
   const knobAt = (p, box) => { const f = footOf(p, box), r = ringOf(f, reach(p, box) + UP); return [f[0] + Math.sin(p.turn) * r, f[1], f[2] + Math.cos(p.turn) * r]; };
   const ringOf = (foot, r) => { const v = view(); if (!v) return r; const d = Math.hypot(...foot.map((c, k) => c - v.pose.eye[k])); return Math.max(r, d * 2 * Math.tan(v.pose.fov / 2) / v.H * RING_PX); };
 
-  /** Which thing a press means: the one it met; else the one it fell through (a gate is mostly air), within the ring of the one that is taken or on the foot of another; -1 for the ground. */
-  function thingAt(h) {
-    if (!h) return -1; const small = (p) => { const b = boxOf(p); return b && wide(p, b) <= LAND; }, list = pieces(), off = (p) => { const f = footOf(p, boxOf(p)); return Math.hypot(h.pos[0] - f[0], h.pos[2] - f[2]); };
-    if (h.piece >= 0 && small(list[h.piece])) return h.piece; const s = list[sel]; if (s && boxOf(s) && off(s) <= ringOf(footOf(s, boxOf(s)), reach(s, boxOf(s)) + UP)) return sel;
+  /** Which thing a press means: the one it met; else the nearest whose box it went through before it met anything (a gate is mostly air, and seen from the road what lies behind it is far away); else within
+   *  the ring of the one that is taken, or on the foot of another; -1 for the ground. */
+  function thingAt(h, ray) {
+    const small = (p) => { const b = boxOf(p); return b && wide(p, b) <= LAND; }, list = pieces(), off = (p) => { const f = footOf(p, boxOf(p)); return Math.hypot(h.pos[0] - f[0], h.pos[2] - f[2]); };
+    if (h && h.piece >= 0 && small(list[h.piece])) return h.piece; let by = -1, first = h ? h.t : Infinity; if (ray) list.forEach((p, i) => { const t = small(p) ? through(p, boxOf(p), ray) : Infinity; if (t < first) { first = t; by = i; } }); if (by >= 0 || !h) return by; const s = list[sel]; if (s && boxOf(s) && off(s) <= ringOf(footOf(s, boxOf(s)), reach(s, boxOf(s)) + UP)) return sel;
     let best = -1, near = Infinity; list.forEach((p, i) => { if (!small(p)) return; const r = reach(p, boxOf(p)); if (off(p) <= r && r < near) { near = r; best = i; } }); return best;
   }
   function onDown(e) {
@@ -72,7 +76,7 @@ function mount(stage, win, shell, env) {
     const [x, y] = rel(e), v = view(); if (!v || !land()) return;
     if (carry) { follow(x, y); if (carry.now) void setDown(); return; }
     if (sel >= 0) { const p = pieces()[sel], box = boxOf(p), k = box && v.scr(knobAt(p, box)); if (k && Math.hypot(k.x - x, k.y - y) <= GRAB_PX) { drag = { kind: 'turn', i: sel, was: p, now: p, box, foot: footOf(p, box), x, y }; return; } }
-    const i = thingAt(under(v, x, y)), p = pieces()[i], box = p && boxOf(p); if (!p) { if (sel >= 0) { sel = -1; draw(); } return; }
+    const ray = askOf('t180-grab-ray'), i = thingAt(under(v, x, y), typeof ray === 'function' ? ray(x, y) : null), p = pieces()[i], box = p && boxOf(p); if (!p) { if (sel >= 0) { sel = -1; draw(); } return; }
     if (sel !== i) { sel = i; draw(); } const f = v.scr(footOf(p, box)); drag = { kind: 'move', i, was: p, now: p, box, x, y, off: f ? [f.x - x, f.y - y] : [0, 0] };
   }
   const onMouse = (e) => { if (isOpen && e.button === 0 && !onControl(e) && stage.contains(e.target)) e.stopImmediatePropagation(); };   // (the same press comes once more as a mouse's)
@@ -138,4 +142,4 @@ function mount(stage, win, shell, env) {
     unmount() { win.cancelAnimationFrame(raf); close(); host.remove(); win.removeEventListener('pointerdown', onDown, true); win.removeEventListener('mousedown', onMouse, true); win.removeEventListener('pointermove', onMove, true); win.removeEventListener('pointerup', onUp, true); win.removeEventListener('keydown', onKey, true); } };
 }
 
-module.exports = { footOf, placed, reach, mount };
+module.exports = { footOf, placed, reach, through, mount };

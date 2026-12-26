@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const F = require('../core/environmentfile.js');
+const F = require('../core/environmentfile.js'), O = require('../core/objects.js');
 const { glbOf, sceneOf, plate, PNG } = require('./fixtures/own-environment.js');
 const says = (bytes, words) => assert.throws(() => F.inspect(bytes), (e) => { assert.match(e.message, words); return true; });
 
@@ -35,6 +35,13 @@ test('lights, cameras, movements and skins do not come through', () => {
 test('the same file is the same environment everywhere, and a list of pieces has a stamp of its own', async () => {
   const sha = await F.shaOf(glbOf(plate())), one = F.pieceOf(sha); assert.match(F.idOf(sha), /^own-[0-9a-f]{28}$/); assert.ok(F.isOwn(F.idOf(sha))); assert.equal(await F.stampOf([one]), sha);
   const two = await F.stampOf([one, { ...one, at: [10, 0, 0] }]); assert.match(two, /^[0-9a-f]{64}$/); assert.notEqual(two, sha); assert.notEqual(await F.stampOf([{ ...one, turn: 1 }]), sha);
+});
+
+test('a press through the opening of a gate means the gate, turned and sized as it stands; beside it, behind it or over it does not', () => {
+  const box = { lo: [-24, 0, -2], hi: [24, 18, 2] }, p = { at: [100, 5, -40], turn: Math.PI / 2, size: 2 }, ray = (origin, dir) => ({ origin, dir });   // turned a quarter: 96 m wide along z now, 8 m thick along x
+  const t = O.through(p, box, ray([0, 15, -40], [1, 0, 0])); assert.ok(Math.abs(t - 96) < 0.51, `${t}`);
+  assert.equal(O.through(p, box, ray([0, 15, 20], [1, 0, 0])), Infinity); assert.equal(O.through(p, box, ray([0, 15, -40], [-1, 0, 0])), Infinity); assert.equal(O.through(p, box, ray([0, 60, -40], [1, 0, 0])), Infinity);
+  assert.ok(O.through(p, box, ray([0, 15, 5], [1, 0, 0])) < 100, 'near its end, where one that was not turned would have been missed');
 });
 
 const FLAT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], up = (y) => { const m = FLAT.slice(); m[13] = y; return m; };
