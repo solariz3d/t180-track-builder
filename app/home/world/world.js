@@ -484,7 +484,7 @@ class T180World extends HTMLElement {
         if (theme.light) theme.light(i, !p); },   // (leaving the shots: the chosen car's light comes back up)
       drop: (p) => { if (p.car !== null) letGo(p.car); },
       whole: () => !theme.whole || theme.whole(),
-      ...(theme.stands ? { stands: (name) => theme.stands(name) } : {}), rewritten: () => { if (theme.rewritten) theme.rewritten(); },   // who loads the places by what the coming shots show (W.coming, areas/shows.json) says which of them stand
+      ...(theme.stands ? { stands: (name) => theme.stands(name) } : {}), ...(theme.few ? { few: (name) => theme.few(name) } : {}), rewritten: () => { if (theme.rewritten) theme.rewritten(); },   // who loads the places by what the coming shots show (W.coming, areas/shows.json) says which of them stand
       // (the list of what a shot can see, so that the rest is not drawn, is made ready here too when there is one)
     };
     this._cleanup.push(() => freeEye(camera));

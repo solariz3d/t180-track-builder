@@ -41,6 +41,7 @@
 //                               null: the hub's own again          drop(pick)   done with, shown or not: what was made for it alone is let go
 //                  whole()      all that the shot now shown is to show is there: a shot that came in through dark stays dark until then, SETTLE_S at most
 //                  stands(name) what the shot of this name shows stands, all of it: no cut to it before. Left out, landIn() answers for the shots outside
+//                  few(name)    does the shot show few places: the first of a run that need not stand yet is such a one, so that it stands soon
 //                  rewritten()  what was not shown yet has been written anew: ask coming(n) again
 //                  landIn()     every place outside stands: no outdoor shot before it, or a place would appear in the middle of one
 //     kept       where the shots shown are kept between one opening and the next: { get() -> text or null, set(text) }: their names, the latest last. Left out, or not to be read or
@@ -170,7 +171,7 @@ function createIdle({ room, bay, sun, night = () => false, reduced = () => false
   const shots = T.SHOTS, problems = checkShots(shots);
   if (problems.length) console.error(`the idle cameras are off: idleshots.js has ${problems.length} problem(s):\n  ${problems.join('\n  ')}`);
   const on = !problems.length && T.IDLE_S > 0;
-  const S = { has: () => true, make() {}, ready: () => true, landIn: () => true, show() {}, drop() {}, whole: () => true, rewritten() {}, ...(stage || {}) };
+  const S = { has: () => true, make() {}, ready: () => true, landIn: () => true, show() {}, drop() {}, whole: () => true, rewritten() {}, few: () => true, ...(stage || {}) };
   const isUp = (p) => (S.stands ? S.stands(p.shot.name) : !p.shot.out || S.landIn()), isReady = (p) => S.ready(placed(p)) && isUp(p);
   const C = cars || { chosen: () => 0, others: () => [], at: () => ({ bay: bay(), nose: bay(), len: 4.6, wid: 1.9, hgt: 1.3 }) };
   const seeds = rng(Number.isFinite(seed) ? seed : (Date.now() ^ (Math.random() * 4294967296)) >>> 0);
@@ -199,7 +200,8 @@ function createIdle({ room, bay, sun, night = () => false, reduced = () => false
   const writeOne = () => {
     const prev = script.length ? script[script.length - 1] : nxt || cur, k = script.length + (prev === null || !cur ? 0 : FIRST);   // k: how far into a run that has not begun
     const up = k < FIRST ? isUp : null; ahead = [cur && cur.shot.dur - t, nxt && nxt.shot.dur, ...script.map((x) => x.shot.dur)].reduce((a, b) => a + (b || 0), 0);
-    const x = prev ? plan.next(prev, { only: up }) || (up && plan.next(prev))
+    const light = k === FIRST ? (p) => S.few(p.shot.name) : null;   // the first shot that has to be waited for
+    const x = prev ? (light && plan.next(prev, { only: light })) || plan.next(prev, { only: up }) || (up && plan.next(prev))
       : plan.next(null, { own: true, only: (p) => isUp(p) && isNear(p), fresh: true }) || plan.next(null, { own: true, only: isUp, fresh: true }) || plan.next(null, { own: true });
     if (!x) return open = false; x.lead = !prev && isNear(x); plan.took(x); script.push(x); return true; };
   // write it again after a change. keep: the picks not shown yet, in their order: those that may still follow stay
