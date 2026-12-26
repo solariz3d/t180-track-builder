@@ -82,9 +82,13 @@ export function leafy(kit, TSL, { shadow = null, own = null, crown = false, roug
   return m; }
 
 export function rows({ THREE, TSL, light }, { shadow = null, eye, far = 260 } = {}) {
-  const { Fn, vec2, vec3, float, attribute, positionWorld, normalWorld, normalize, cameraPosition, length, smoothstep, mx_noise_float, uv, mix } = TSL, m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); m.setupEnvironment = () => null;
-  m.colorNode = Fn(() => { const P = positionWorld, c = attribute('color', 'vec4'), d = length(P.sub(cameraPosition)), near = smoothstep(far, far * 0.25, d), straw = TSL.step(c.y, c.x), reach = mix(float(eye.reach), float(eye.straw), straw), a = mx_noise_float(P.mul(vec3(1.1, 1.3, 1.1))), b = mx_noise_float(P.mul(mix(vec3(6, 5, 6), vec3(13, 1.6, 13), straw))),
-      plant = mx_noise_float(vec3(P.x.mul(1.7), 0, P.z.mul(1.7))).mul(smoothstep(480, 120, d)), patch = mx_noise_float(vec3(P.x.mul(0.31), 3, P.z.mul(0.31))), vigour = c.w, k = a.mul(0.34).add(b.mul(0.5).mul(near));
+  const { Fn, vec2, vec3, float, attribute, positionWorld, normalWorld, normalize, cameraPosition, length, smoothstep, mx_noise_float, uv, mix, max, log2, exp2, floor, fract, dFdx, dFdy } = TSL, m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); m.setupEnvironment = () => null;
+  // px: the ground one point of the picture covers. A noise finer than that gives each point a chance value, another in every picture, and the beds glitter. Faded to its mean it tears no
+  // gaps and a row is a smooth tube; so the leaves' noise grows instead, by doublings, and its clumps stay about a point wide. The broad ones only fade: they tear nothing by themselves
+  m.colorNode = Fn(() => { const P = positionWorld, px = max(length(dFdx(P)), length(dFdy(P))).toVar(), kept = (per) => float(1).sub(smoothstep(0.4, 1.0, px.mul(per))),
+      clumps = (by, per) => { const up = max(log2(max(px, 1e-5).mul(per).div(0.4)), 0).toVar(), t = fract(up).toVar(), q = P.mul(by).mul(exp2(floor(up).negate())).toVar(); return mix(mx_noise_float(q), mx_noise_float(q.mul(0.5)), t).div(TSL.sqrt(t.mul(t).add(t.oneMinus().mul(t.oneMinus())))); },
+      c = attribute('color', 'vec4'), d = length(P.sub(cameraPosition)), near = smoothstep(far, far * 0.25, d), straw = TSL.step(c.y, c.x), reach = mix(float(eye.reach), float(eye.straw), straw), a = mx_noise_float(P.mul(vec3(1.1, 1.3, 1.1))).mul(kept(1.3)), b = clumps(mix(vec3(6, 5, 6), vec3(13, 1.6, 13), straw), mix(float(6), float(13), straw)),
+      plant = mx_noise_float(vec3(P.x.mul(1.7), 0, P.z.mul(1.7))).mul(smoothstep(480, 120, d)).mul(kept(1.7)), patch = mx_noise_float(vec3(P.x.mul(0.31), 3, P.z.mul(0.31))), vigour = c.w, k = a.mul(0.34).add(b.mul(0.5).mul(near));
     TSL.Discard(k.add(0.60).lessThan(uv().y.mul(0.6).mul(near).add(uv().y.mul(0.12))));   // uv.y: 0 at the root, 1 at the top edge
     TSL.Discard(uv().y.greaterThan(vigour.mul(0.75).add(0.22).add(plant.mul(0.5)).add(patch.mul(0.22))).or(vigour.add(patch.mul(0.6)).add(plant.mul(0.35)).lessThan(0.40)));   // plants of unlike height, and where the water did not reach, none
     TSL.Discard(eye.on.greaterThan(0.5).and(d.lessThan(reach.mul(0.74)).or(d.sub(reach.mul(0.74)).div(reach.mul(0.2)).lessThan(b.add(0.5)))));   // here the plants themselves stand
