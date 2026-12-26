@@ -46,6 +46,7 @@ async function read(glb) {
 export async function openOwnView({ canvas, pieces, plain = null, onFail } = {}) {
   if (!canvas || !Array.isArray(pieces) || (!pieces.length && plain === null) || typeof onFail !== 'function') throw new Error('ownworld: needs a canvas, pieces and onFail');
   if (typeof navigator === 'undefined' || !navigator.gpu) throw new Error('this window has no WebGPU');
+  if (!await navigator.gpu.requestAdapter({ powerPreference: 'high-performance', featureLevel: 'compatibility' })) throw new Error('WebGPU found no graphics adapter');
   const renderer = new THREE.WebGPURenderer({ canvas, alpha: false, antialias: false, powerPreference: 'high-performance' }); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, 1, NEAR, FAR), kind = { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, samples: SAMPLES };
   const target = new THREE.RenderTarget(Math.max(1, canvas.width), Math.max(1, canvas.height), { ...kind, depthTexture: new THREE.DepthTexture(Math.max(1, canvas.width), Math.max(1, canvas.height), THREE.FloatType) }), toCanvas = new THREE.RenderPipeline(renderer, vec4(texture(target.texture, screenUV).rgb, 1));
