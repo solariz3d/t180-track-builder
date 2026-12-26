@@ -803,6 +803,7 @@ class T180World extends HTMLElement {
     // 54-304 ms in a first pass round the ring), and the first one away from the lit car its unlit ones. The slot's reach with it (og's deck, lit with the car). They
     // stand in the scene for this compile alone: in one compile with the rest the driver has them all to work on at once. A world that dresses the cars its own way
     // (theme.wear: the Reflection Point) never draws these, and compiles its own copies in its warm
+    if (theme.early) await this._step('the mirrored cars', () => Promise.resolve(theme.early()).catch((e) => console.error(`the mirrored cars are made after the hub shows: ${e && e.message}`)));
     const other = new THREE.Group(); if (!theme.wear) for (const sl of slots) { const lit = sl.i === theme.lit();
       for (const mesh of [...(sl.reach || []), ...(sl.placed ? sl.placed.children : [])]) { const b = baseOf(mesh); if (b !== carDark) other.add(new THREE.Mesh(mesh.geometry, lit ? unlit(b) : b)); } }
     scene.add(other); const unculled = []; scene.traverse((o) => { if (o.frustumCulled) unculled.push(o); });

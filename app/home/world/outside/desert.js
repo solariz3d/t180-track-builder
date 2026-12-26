@@ -423,6 +423,6 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   const plain = () => { roads.visible = riverSheet.visible = beside.group.visible = ring.group.visible = false; stars.mesh.removeFromParent(); return () => { roads.visible = riverSheet.visible = beside.group.visible = ring.group.visible = true; if (ownSky) group.add(stars.mesh); }; };
 
   // what plain() leaves out and the frame draws from the first, and of it what takes the card longest: for whoever has their shaders made before the rest
-  const slow = () => [riverSheet, roads];
+  const slow = () => [riverSheet, roads, ...ground.children.filter((o) => o.visible && o.geometry.attributes.position && o.geometry.attributes.position.count).slice(0, 1), ...mirrors.slice(0, 1).map((t) => t.im)];   // (one of the land's tiles and one of the plain mirrors': the rest wear the same)
   return { group, areas, land, plain, slow, get behind() { return behind; }, get sees() { return sees; }, made: () => (asked ? asked.info() : null), breathe: frame, compile, takesHubSun: !!hubSun, sunAt: (P) => shadeOf(P).x, info: () => ({ ...info, landTris: drawn.tris(), sunEl: lastEl === null ? null : +lastEl.toFixed(2) }), setSun, dispose };
 }

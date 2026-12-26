@@ -9,6 +9,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The hub no longer waits for the mirrored cars.** What the turntables mirror was asked for only after the first frame, one car's shaders behind the other's; it is made before it, beside the rest, and the desert's floor and the plain mirrors are asked for among the first. `themes/solar_carpark.js`, `outside/desert.js`, `world.js`.
 - **The hub makes its shaders once.** Everything compiled before the first frame was made for a kind of depth nothing draws with, some seventy shaders, and the cars' then again by the first frame itself. `scenepass.js`.
 - **The Ring before the hub, its green and what stands beside the roads no longer appear while you look at them.** They came in the moment they were made, a few seconds after the hub. Each waits now until it lies outside the picture, the roadsides a square of the land at a time. `outside/desert.js`, `roadside/index.js`, `roadside/ring/index.js`.
 - **The hub opens sooner.** The cars' shaders were asked for only once the last of the room's was made and the room's reflection taken. All are asked for at once now, and the reflection, the same picture as before, is taken last. In one pair of openings on a quiet machine: 15.7 s against 16.7 the first time, 8.7 against 10.3 the second. `themes/solar_carpark.js`, `hub/room.js`, `world.js`.
