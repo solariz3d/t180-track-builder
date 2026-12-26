@@ -5,6 +5,7 @@
 //   await room.rehearse(turn)   before the first take: every shader it will ask for is written, a few things at a time, turn() awaited between; the browser makes them meanwhile
 //   const { made } = await room.write(turn, things)   the same for a few things of the scene the capture leaves out and the frame after it draws, or that take long: written now, made while the rest goes on.
 //                    made: every one of them is. three hands out what is still being made without a word, so whoever draws them first waits for it
+//   await room.filter()   the shaders that make the picture into the environment, made ahead: nothing of the scene is drawn
 //   room.dispose()   what it was made with
 //
 // Each of the six faces is drawn as a frame draws the scene: into a pass of the frame's own make (scenepass.js), one call deep, as the frame's pass is. So the
@@ -51,6 +52,7 @@ export function createRoomCapture({ renderer, scene, samples, position }) {
   const rehearse = async (turn) => { await (await write(turn, null)).made; };
   return {
     rehearse, write,
+    filter: async () => { let dry = null; await renderer.rehearseAsync(() => { dry = pmrem.fromScene(show, BLUR, NEAR, FAR, { size: SIDE }); }); if (dry) dry.dispose(); },
     take: () => { drawFaces(); next = 0; return pmrem.fromScene(show, BLUR, NEAR, FAR, { size: SIDE }); },
     dispose: () => { for (const f of faces) f.target.dispose(); sheet.geometry.dispose(); m.dispose(); pmrem.dispose(); },
   };

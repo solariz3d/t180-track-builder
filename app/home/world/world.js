@@ -808,6 +808,7 @@ class T180World extends HTMLElement {
     scene.add(other); const unculled = []; scene.traverse((o) => { if (o.frustumCulled) unculled.push(o); });
     unculled.forEach((o) => { o.frustumCulled = false; });
     try { await this._step('compile', async () => { await scenePass.compileAsync(renderer); await theme.ahead; }); } finally { other.removeFromParent(); unculled.forEach((o) => { o.frustumCulled = true; }); }
+    if (theme.last) await this._step('room capture', () => theme.last());   // what a world does once every shader it asked for is made (themes/solar_carpark.js)
     // L361 three (his 01:49, "yes patch it"): the first frame rehearsed first (vendored three, PATCHES.md patch 1), so the post chain's pipelines (SSR, copy, blur,
     // the output pass: E's whole lap, 147 ms in this frame cold; their compileAsync built other descriptors) are built async, as this frame asks for them
     await this._step('first frame', async () => { await renderer.rehearseAsync(render); render(); await done(); });
