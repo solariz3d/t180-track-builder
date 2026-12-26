@@ -16,7 +16,8 @@ import { SUN_I, fallTo } from './sun.js';
 import { FULL, LEAST, thinned, thinDraws } from '../kit/thin.js';
 import { whole } from '../roadside/lay.js';
 import { from } from '../kit/wood.js';
-const { Fn, If, Discard, float, vec2, vec3, vec4, uv, positionWorld, positionLocal, normalLocal, modelWorldMatrix, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, normalize, dot, abs, fract, sin, length, smoothstep, mix, pow, hash, max, min, select, attribute, varying, step, fwidth, atan } = TSL;
+import { scan } from './scans.js';
+const { Fn, If, Discard, dFdx, dFdy, floor, cross, sqrt, sign, float, vec2, vec3, vec4, uv, positionWorld, positionLocal, normalLocal, modelWorldMatrix, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, normalize, dot, abs, fract, sin, length, smoothstep, mix, pow, hash, max, min, select, attribute, varying, step, fwidth, atan } = TSL;
 
 // Against shimmer: the scene pass is drawn with SAMPLES samples (world.js reads the theme's `samples`), so a leaf's cut is alpha-to-coverage, with no hard
 // edge to crawl in a glide. 0 is a hard cut
@@ -66,7 +67,7 @@ const cutOf = () => {
   const ht = pow(sin(y.mul(0.85).add(0.15).mul(Math.PI)).max(0), float(0.6)).mul(fallTo(0.0, 0.16, y).mul(0.25).add(1)).mul(smoothstep(0.0, 0.1, y.add(x.mul(0.12))));
   const serr = float(1).sub(abs(sin(y.mul(38).add(sd.mul(20)))).mul(0.07).mul(step(kind, 0.5)).mul(smoothstep(30, 60, px))), wv = select(kind.lessThan(0.5), ov, select(kind.lessThan(1.5), strap, ht)).mul(serr);
   const biteOn = step(0.86, sd).mul(smoothstep(16, 32, px)), bd = length(vec2(x.sub(0.9), y.sub(sd.mul(3).fract().mul(0.6).add(0.2))));
-  return { e: min(wv.sub(x), bd.sub(biteOn.mul(0.22)).add(float(1).sub(biteOn))).toVar(), px }; };
+  return { e: min(wv.sub(x), bd.sub(biteOn.mul(0.22)).add(float(1).sub(biteOn))).toVar(), px, wide: wv }; };
 // the share of a pixel inside the cut's edge, as a share of the samples the card's own triangle already covers (MSAA counts the card's edge itself: without the
 // division a small leaf, mostly card edge, would be thinned twice)
 const cardOf = () => { const p = uv(), x = p.x.sub(0.5).abs().mul(2), y = p.y, e1 = (d) => d.div(fwidth(d).max(1e-5)).add(0.5).clamp(0, 1); return e1(float(1).sub(x)).mul(e1(min(y, float(1).sub(y)))).max(0.125); };
@@ -98,8 +99,11 @@ const outside = (Q) => { const p = cameraProjectionMatrix, c = p.mul(cameraViewM
 // they are worked out at its four corners and carried across. A pixel is asked only for what is finer than a leaf: its outline, once; the veins; the edge of the building's
 // shadow; and, where the leaf is large on the screen, the dust on it (NOISY, its length there in pixels: under the first one tone a leaf, over the second the dust itself)
 const NOISY = [22, 40];
+// A LEAF NEAR ENOUGH TO READ wears a scan of a real one (assets/trees leaf: four of them, each stretched from its middle vein to its rim, so it fits whatever outline the leaf is cut to). SCANNED: its
+// length in pixels where the scan begins and where it is whole. The scan's mean is 1, so the leaf keeps its colour. A blade of grass has none
+const SCANNED = [26, 60], RELIEF = 1.1;
 export function leafMaterial(mats, spots = [], slab = null) {
-  const { sun, basic } = mats, { sunVis, haze, skyLight, bounce, sunCol, toSun, uFill, uDay } = sun, m = basic(), seat = attribute('aSeat', 'vec4');
+  const { sun, basic } = mats, { sunVis, haze, skyLight, bounce, sunCol, toSun, uFill, uDay } = sun, m = basic(), seat = attribute('aSeat', 'vec4'), scanned = scan('leaf', 'trees');
   m.positionNode = Fn(() => { const s = vec4(seat).toVar(), Q = modelWorldMatrix.mul(vec4(s.xyz, 1)).xyz.toVar(), unseen = slab ? outside(Q).or(behind(slab, Q)) : outside(Q); return select(unseen, s.xyz, thinned(s, wholeHere())); })();
   if (SAMPLES) m.alphaToCoverage = true;
   const a = attribute('aLeaf', 'vec4'), kind = a.x, tone = a.y, ao = a.z, sd = a.w, arid = tone.greaterThan(1);
@@ -123,13 +127,19 @@ export function leafMaterial(mats, spots = [], slab = null) {
   const over = corners(() => { const P = positionWorld, sheen = pow(float(1).sub(abs(dot(side(), normalize(cameraPosition.sub(P))))), float(4)).mul(0.03).mul(uFill); return haze(vec3(sheen), P); });
   // ---- in the pixel ----
   m.colorNode = Fn(() => {
-    const p = uv(), x = p.x.sub(0.5).abs().mul(2), y = p.y, { e, px } = cutOf(), share = (SAMPLES ? covOf(e) : step(0, e)).toVar();
+    const p = uv(), x = p.x.sub(0.5).abs().mul(2), y = p.y, { e, px, wide } = cutOf(), share = (SAMPLES ? covOf(e) : step(0, e)).toVar();
+    // the place on the scan: across from rim to rim, up from foot to tip, in the cell this leaf was given; and its slopes, which can only be taken outside a branch
+    const own = vec2(p.x.sub(0.5).div(wide.max(0.08)).add(0.5).clamp(0.01, 0.99), y.clamp(0.01, 0.99)).toVar(), ox = dFdx(own).mul(0.5).toVar(), oy = dFdy(own).mul(0.5).toVar(), Px = dFdx(positionWorld).toVar(), Py = dFdy(positionWorld).toVar(), ux = dFdx(p).toVar(), uy = dFdy(p).toVar();
     If(share.lessThanEqual(0), () => { Discard(); });
+    const seen = smoothstep(...SCANNED, px).mul(select(kind.greaterThan(0.5).and(kind.lessThan(1.5)), float(0), float(1))).toVar(), real = vec3(1).toVar(), turned = float(0).toVar(), raised = float(0).toVar();
+    If(seen.greaterThan(0), () => { const c = select(kind.greaterThan(1.5), float(3), floor(hash(sd.mul(173)).mul(2.999))), cell = vec2(c.mod(2), float(1).sub(floor(c.div(2)))), look = scanned.read(own.add(cell).mul(0.5), ox, oy);
+      const Nn = normalize(cross(Px, Py)), a = cross(Py, Nn), b = cross(Nn, Px), U = normalize(a.mul(ux.x).add(b.mul(uy.x))), V = normalize(a.mul(ux.y).add(b.mul(uy.y)));
+      real.assign(look.rgb.mul(look.rgb.sqrt())); raised.assign(look.slope.x.add(look.slope.y).mul(0.5)); turned.assign(dot(U, toSun).mul(look.slope.x).add(dot(V, toSun).mul(look.slope.y)).mul(RELIEF)); });
     const P = positionWorld, dusty = hash(sd.mul(57)).mul(0.36).add(0.32).toVar();
     If(px.greaterThan(NOISY[0]), () => { dusty.assign(mix(dusty, mx_noise_float(P.mul(9)).mul(0.5).add(0.5), smoothstep(...NOISY, px))); });
-    const vein = float(1).add(fallTo(0.0, 0.05, x).mul(0.35)).add(fallTo(0.0, 0.07, abs(fract(y.mul(7).sub(x.mul(1.7))).sub(0.5))).mul(0.14)).mul(dusty.mul(0.24).add(0.88));
+    const drawn = float(1).add(fallTo(0.0, 0.05, x).mul(0.35)).add(fallTo(0.0, 0.07, abs(fract(y.mul(7).sub(x.mul(1.7))).sub(0.5))).mul(0.14)), vein = mix(vec3(drawn), real, seen).mul(dusty.mul(0.24).add(0.88)), sunny = lit.x.mul(turned.mul(seen).div(lit.x.max(0.3)).add(1).clamp(0.25, 1.9));
     const alb = mix(hue.mul(vein).mul(mix(0.6, 1.0, y)), vec3(0.17, 0.125, 0.085), lit.z.mul(dusty)), through = alb.mul(select(arid, vec3(1.25, 1.15, 0.7), vec3(2.0, 2.35, 0.8))).add(vec3(0.010, 0.013, 0.0));
-    return vec4(alb.mul(soft).add(sunCol.mul(SUN_I).mul(sunVis(P, false)).mul(alb.mul(lit.x).add(through.mul(lit.y)))).add(over), share);
+    return vec4(alb.mul(soft).mul(raised.mul(seen).add(1).clamp(0.5, 1.5)).add(sunCol.mul(SUN_I).mul(sunVis(P, false)).mul(alb.mul(sunny).add(through.mul(lit.y)))).add(over), share);
   })();
   return m;
 }

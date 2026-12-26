@@ -5,7 +5,7 @@
 //                                                   k scales its brightness
 //   mats.steelMat()       dark painted steel
 //   mats.soilMat()        planter soil
-//   mats.barkMat()        trunks and branches
+//   mats.barkMat()        trunks and branches: a scan of bark laid round and along the limb (uv: garden.js bareWood), its cracks standing out of it
 //   mats.mat(albedo(P, N), withAir = true)          any colour of your own under the room's light
 //   mats.basic()          a bare double-sided material: set its colorNode, and light it yourself
 // Patterns, as nodes that return a colour (u, v in metres):
@@ -19,10 +19,12 @@ import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { noise as mx_noise_float, only } from './noise.js';   // three's, quicker to compile
 import { fallTo } from './sun.js';
 import { cast, groove, over } from './cast.js';
-const { Fn, float, vec2, vec3, abs, fract, floor, length, smoothstep, hash, min, select, positionWorld, normalWorld, normalize } = TSL;
+import { scan } from './scans.js';
+const { Fn, dFdx, dFdy, uv, dot, cross, sign, sqrt, max, float, vec2, vec3, abs, fract, floor, length, smoothstep, hash, min, select, positionWorld, normalWorld, normalize } = TSL;
 
 export const strip = (g) => { g = g.index ? g.toNonIndexed() : g; if (g.attributes.uv) g.deleteAttribute('uv'); if (!g.attributes.normal) g.computeVertexNormals(); return g; };   // one attribute set for a merge
 
+const BARK_RELIEF = 1.5;   // over the scan's own
 export function createMaterials(sun) {
   const { shade } = sun;
   // the shell's own concrete (cast.js) for whoever has only metres along and up: no level joints, which would cut across a wall that climbs, but an upright one to every bay
@@ -47,7 +49,12 @@ export function createMaterials(sun) {
   const concreteMat = (uvOf, k = 1, withAir = true) => mat((P, Nn) => concrete(...uvOf(P, Nn)).mul(k), withAir);
   const byFace = (P, Nn) => [select(abs(Nn.x).greaterThan(abs(Nn.z)), P.z, P.x), P.y];
   const soilMat = () => mat((P) => vec3(0.05, 0.036, 0.024).mul(mx_noise_float(vec3(P.xz.mul(6), 2.0)).mul(0.4).add(0.8)), false);
-  const barkMat = () => mat((P) => vec3(0.07, 0.058, 0.045).mul(mx_noise_float(vec3(P.xz.mul(9), P.y.mul(3))).mul(0.3).add(0.85)), false);
+  // BARK. The picture's mean is the brown the wood has from afar, so a tree is one colour at every distance. Its relief turns the surface: way(u) and way(v) are which way each of its two
+  // measures runs over the ground, asked of the pixel's own steps
+  const barkMat = () => { const m = basic(), bark = scan('bark', 'trees'); m.colorNode = Fn(() => { const P = positionWorld, N = sun.facing(P).toVar(), q = uv(), px = dFdx(P), py = dFdy(P), dx = dFdx(q).toVar(), dy = dFdy(q).toVar(), a = cross(py, N).toVar(), b = cross(N, px).toVar(), side = sign(dot(px, a));
+    const look = bark.read(q, dx, dy), s = look.slope.toVar(), wayU = a.mul(dx.x).add(b.mul(dy.x)), wayV = a.mul(dx.y).add(b.mul(dy.y)), k = side.div(sqrt(max(dot(wayU, wayU), dot(wayV, wayV)).max(1e-20)));
+    const Nb = normalize(N.add(wayU.mul(s.x).add(wayV.mul(s.y)).mul(k).mul(BARK_RELIEF))), broad = mx_noise_float(vec3(P.xz.mul(1.1), P.y.mul(0.6))).mul(0.18).add(1);
+    return sun.haze(sun.lightOf(vec3(0.07, 0.058, 0.045).mul(0.9).mul(broad).mul(look.rgb), P, Nb), P); })(); return m; };
   const steelMat = () => mat((P) => vec3(0.2, 0.205, 0.21).mul(mx_noise_float(vec3(P.xz.mul(3), P.y.mul(3))).mul(0.12).add(0.94)), false);
   const { toSun, sunCol, uAmb, uDay, uSunUp, haze, sunAt, lightOf } = sun;
   return { concrete, formply, basic, mat, concreteMat, byFace, soilMat, barkMat, steelMat, sun, toSun, sunCol, uAmb, uDay, uSunUp, haze, sunAt, lightOf };
