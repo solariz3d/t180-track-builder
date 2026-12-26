@@ -24,6 +24,7 @@ import { texture, screenUV, vec4 } from '../vendor/three/build/three.tsl.js';
 import { buildDesert, sunTravel, TODS } from '../home/world/outside/desert.js';
 import { openHub } from '../home/world/hub/stand.js';
 import { openWorldDepth } from './worlddepth.js';
+import { openNeeds } from './needs.js';
 
 const NEAR = 0.5, FAR = 20000;   // m: app/camera/math.js NEAR and FAR (a CommonJS file, so not imported): the two canvases must agree to the pixel
 const SAMPLES = 4;               // a pixel: the desert's leaves and stones are cut by alpha-to-coverage, which needs them (as the hub's own pass has)
@@ -170,6 +171,7 @@ export async function openWorldView({ canvas, onFail } = {}) {
   hubStands = build().then(() => { hubIn = true; return null; }, (e) => { if (!closed) console.error(`the hub's building is left out: ${e && e.stack || e}`); return String(e && e.message || e); });
   const whole = (async () => { await drawnBy.drawnWhole; await desert.areas.come(); const noHub = await hubStands; stands = true; if (closed) throw new Error('the world was taken away');
     const out = [{ failed: noHub ? { 'the hub': noHub } : {} }, desert.areas.info(), desert.areas.stops()].flatMap((l) => (l ? Object.entries(l.failed) : [['the places', 'their loader did not start']])); if (out.length) throw new Error(`left out of the world: ${out.map(([n, why]) => `${n} (${why})`).join(', ')}`); })();
+  const needs = openNeeds({ doc: canvas.ownerDocument, areas: () => desert.areas });
   whole.catch(() => {});   // (told to whoever asks; the console has each by name already)
 
   return {
@@ -180,7 +182,7 @@ export async function openWorldView({ canvas, onFail } = {}) {
       if (closed) throw new Error('worldview: drawn after it was disposed');
       if (!(Number.isInteger(w) && Number.isInteger(h) && w > 0 && h > 0)) throw new Error(`worldview: a canvas of ${w} x ${h} cannot be drawn`);
       if (![...pose.eye, ...pose.target, ...pose.up, pose.fov].every(Number.isFinite)) throw new Error('worldview: the camera pose is not finite');
-      const t = performance.now(), key = [...pose.eye, ...pose.target, ...pose.up, pose.fov, pose.far || 0, w, h].join(' '), moved = key !== poseWas;
+      const t = performance.now(); needs.tell(pose, t); const key = [...pose.eye, ...pose.target, ...pose.up, pose.fov, pose.far || 0, w, h].join(' '), moved = key !== poseWas;
       if (moved) { poseWas = key; movedAt = t; asked = 0; inAt = Infinity; size(w, h); look(pose, w / h); } else if (!rest(t)) return;
       paint(); painted++; paintedAt = t; readShown();
       depth.take(renderer.backend.get(target.depthTexture).texture, w, h); picture = { canvas: depth.canvas };
@@ -190,6 +192,6 @@ export async function openWorldView({ canvas, onFail } = {}) {
     depthPicture: () => picture,
     land: () => (desert ? desert.land : null),
     state: () => ({ settled: settled(), draws: painted, calls: lists, compiles: waiting, areas: desert.areas.info(), stops: desert.areas.stops() }),
-    dispose,
+    dispose: () => { needs.dispose(); dispose(); },
   };
 }

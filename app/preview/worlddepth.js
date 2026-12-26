@@ -2,7 +2,7 @@
 // drawn; the road is drawn by another one (WebGL, renderer.js), and the two share nothing but pictures. So the depth is written as colour on a canvas nobody sees, and the road's
 // renderer lays that down as its own depth. Whatever stands in the scene hides the road by it, moving or not, leaves and near versions too, and nothing is listed or copied.
 //
-//   openWorldDepth({ device }) -> { take(depth, w, h), canvas, dispose() }
+//   openWorldDepth({ device, turned }) -> { take(depth, w, h), canvas, dispose() }     turned: the depth is kept the other way round, 1 at the near plane (the hub's, app/home/world/depth.js)
 //     take(depth, w, h)   depth: the GPUTexture of the scene's depth, SAMPLES a pixel, w x h. Afterwards `canvas` holds it, to be read in the same task (a WebGPU canvas is
 //                    emptied when the task ends)
 //     canvas         red, green, blue: the high, middle and low byte of the depth in 24 bits, 0 at the near plane; the first row is the top one
@@ -13,12 +13,12 @@
 //   on a slope   the depth is put back by what it changes over one pixel, or a road lying on a surface seen flat would come and go along it. The smaller of the two sides is
 //                taken, so at an edge nothing is put back to what stands far behind. (The land needs no such care: its own tiles go down as well, exactly.)
 const SAMPLES = 4;
-const WGSL = /* wgsl */`
+const wgsl = (turned) => /* wgsl */`
 @group(0) @binding(0) var map: texture_depth_multisampled_2d;
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32(i & 1u) * 4.0 - 1.0, f32(i >> 1u) * 4.0 - 1.0, 0.0, 1.0); }
 fn at(p: vec2i, last: vec2i) -> f32 {
   let q = clamp(p, vec2i(0), last);
-  let a = textureLoad(map, q, 0); let b = textureLoad(map, q, 1); let c = textureLoad(map, q, 2); let d = textureLoad(map, q, 3);
+  let a = ${turned ? '1.0 - ' : ''}textureLoad(map, q, 0); let b = ${turned ? '1.0 - ' : ''}textureLoad(map, q, 1); let c = ${turned ? '1.0 - ' : ''}textureLoad(map, q, 2); let d = ${turned ? '1.0 - ' : ''}textureLoad(map, q, 3);
   return min(max(min(a, b), min(c, d)), min(max(a, b), max(c, d)));
 }
 @fragment fn fs(@builtin(position) f: vec4f) -> @location(0) vec4f {
@@ -29,11 +29,11 @@ fn at(p: vec2i, last: vec2i) -> f32 {
   return vec4f(f32(n >> 16u), f32((n >> 8u) & 255u), f32(n & 255u), 255.0) / 255.0;
 }`;
 
-export function openWorldDepth({ device } = {}) {
+export function openWorldDepth({ device, turned = false } = {}) {
   if (!device || typeof device.createShaderModule !== 'function') throw new Error('worlddepth: needs the graphics device the world is drawn on');
   const canvas = new OffscreenCanvas(1, 1), context = canvas.getContext('webgpu');
   if (!context) throw new Error('worlddepth: no second canvas to be had');
-  const format = 'rgba8unorm', module = device.createShaderModule({ label: 'world-depth', code: WGSL });
+  const format = 'rgba8unorm', module = device.createShaderModule({ label: 'world-depth', code: wgsl(turned) });
   context.configure({ device, format, alphaMode: 'opaque' });
   const layout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth', viewDimension: '2d', multisampled: true } }] });
   const pipeline = device.createRenderPipeline({ label: 'world-depth', layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }), vertex: { module }, fragment: { module, targets: [{ format }] }, primitive: { topology: 'triangle-list' } });

@@ -37,7 +37,8 @@
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
 import { uniform } from '../../vendor/three/build/three.tsl.js';
 import { makeScenePass } from './scenepass.js';   // the pass the world is drawn in, and its attachments
-import { createReplay } from './replay.js';   // what has not changed is not worked out again to be drawn
+import { createLend } from './lend.js';   // the same world drawn for the track builder, from its camera
+import { createReplay } from './replay.js';  // what has not changed is not worked out again to be drawn
 import { createHeld } from './held.js';   // the standing world painted once and held while the eye is still
 import { time as shaderTime, lights as lightsOf } from '../../vendor/three/build/three.tsl.js';   // L338: the empty lights node every material but the lit slot's takes
 import * as og from './themes/og.js';   // L353: the showroom ring, the default world
@@ -632,6 +633,7 @@ class T180World extends HTMLElement {
       inPassQ = run.catch(() => null); return run;
     };
     W.inPass = inPass;
+    W.lend = createLend({ renderer, scene, camera, W, pass: scenePass, render, clock, size, resize: theme.resize });
     const compileInPass = (obj) => inPass(() => renderer.compileAsync(obj, camera, scene));   // one object, compiled for the scene pass's target and attachments (as scenePass.compileAsync does for the scene)
 
     // a world that dresses the cars its own way (theme.wear) keeps them whole
