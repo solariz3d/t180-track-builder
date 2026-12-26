@@ -69,7 +69,7 @@ test('one real place: its far version is not empty, stands within the near one, 
 
 test('in the whole world lamp glass is solid and warm and says what it is; lit air, light laid on, and a card that turns to the eye are not written, and are named', async () => {
   const W = await openWorld(), { THREE } = W, g = new THREE.Group(), put = (name, geometry, more = {}) => { const m = new THREE.Mesh(geometry, Object.assign(new THREE.MeshBasicNodeMaterial(), more)); m.name = name; g.add(m); }, box = () => new THREE.BoxGeometry(1, 1, 1);
-  put('post-lampglass', box()); put('plant-steam', box()); put('sheet-glow', box(), { transparent: true, blending: THREE.AdditiveBlending }); put('tower-beacon', new THREE.PlaneGeometry(1, 1));
+  put('post-lampglass', box(), { name: 'kit-glow' }); put('plant-steam', box()); put('sheet-glow', box(), { transparent: true, blending: THREE.AdditiveBlending }); put('tower-beacon', new THREE.PlaneGeometry(1, 1));
   const table = {}, leftOut = [], p = piecesOf(drawsOf({ ...W, told: () => null }, g, { table, leftOut })); assert.deepEqual(p.map((q) => [q.what, q.is]), [['post-lampglass', 'lampglass']]); assert.ok(table[p[0].materialKey].colour[0] > table[p[0].materialKey].colour[2]); assert.deepEqual(leftOut.map((q) => q.what).sort(), ['plant-steam', 'sheet-glow', 'tower-beacon']);
   assert.equal(drawsOf(W, g).length, 0, 'the nine places by themselves stay as they were');
 });
