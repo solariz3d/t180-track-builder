@@ -253,6 +253,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **All the roads outside are drawn in a few pieces.** Every length of road was a piece by itself, or one of eight joined afar, near a hundred in the wide views, and each new road added its own. All tar and all earth roads now go into fifteen pieces, in the order
+  they are painted in, so a road still lies over the one it lay over; each piece draws only the stretch of itself in the picture, and a new road finds its place by itself. Nothing looks another way. `app/home/world/outside/landdraw.js`.
 - **From inside the hub, what stands behind the rock is no longer drawn.** The hub lies in a bowl of buttes, and most of the places outside, their roads and the land itself lie behind them: out of sight of every camera in there, and drawn all the same. Once
   every place stands, the land's skyline is worked out for each part of the hub, and what lies wholly under it is left out while the eye is inside. Nothing comes in late as the eye leaves, since the rock still hides it from the hub's own edge; mirrors and
   shadows see all of it as before. `app/home/world/outside/behind.js`, `app/home/world/outside/desert.js`.
