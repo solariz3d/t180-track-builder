@@ -233,7 +233,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   const val = (k, v) => { const e = $(k); if (!focused(e)) e.value = String(v); };
   function paintSession(st, ds) {
     const r = st.race, o = ds.opts;
-    $$('.mode').forEach((m) => m.setAttribute('aria-pressed', String(m.dataset.mode === r.mode)));
+    $$('.mode[data-mode]').forEach((m) => m.setAttribute('aria-pressed', String(m.dataset.mode === r.mode)));
     $$('[data-for]').forEach((x) => { x.hidden = x.dataset.for !== r.mode; });
     $('untimed').checked = o.untimed; val('minutes', r.minutes); $('minutes').disabled = o.untimed;
     $('ghost').checked = o.ghost; $('ghostNoRecord').checked = o.ghostNoRecord; $('ghostNoRecord').disabled = !o.ghost; val('ghostAdvantage', o.ghostAdvantage); $('ghostAdvantage').disabled = !o.ghost;
@@ -357,7 +357,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   $('skin').onchange = (e) => { if (home.state.proto) home.selectProtoSkin(e.target.value); else home.selectSkin(e.target.value); if (fx && fx.sweep) fx.sweep(slot); };
   $('layout').onchange = (e) => home.selectLayout(e.target.value === NOLAYOUT ? null : e.target.value);
   $('walk').onclick = () => { if (walker) walker.walk(); };
-  $$('.mode').forEach((m) => { m.onclick = () => home.setMode(m.dataset.mode); });
+  $$('.mode[data-mode]').forEach((m) => { m.onclick = () => home.setMode(m.dataset.mode); });
   $('untimed').onchange = (e) => session.set('untimed', e.target.checked);
   num('minutes', (v) => home.setMinutes(v)); num('laps', (v) => home.setLaps(v)); num('ai', (v) => home.setAi(v));
   for (const k of ['ghostAdvantage', 'ballast', 'restrictor', 'fuelRate', 'tyreWear', 'windMin', 'windMax', 'windDirection']) num(k, (v) => session.set(k, v));
