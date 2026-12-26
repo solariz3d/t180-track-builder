@@ -34,6 +34,7 @@ import { askMade, SEED, KEEP } from './made_ask.js';
 import { groundOf, mouthsHere } from './ground.js';
 import { openRoads } from '../hub/roads_joins.js';
 import { openRoadside } from '../roadside/index.js';
+import { openStreet } from '../roadside/street.js';
 import * as roadSkins from '../roadside/skins.js';
 import { openRing } from '../roadside/ring/index.js';
 import { keptAt, paintOn, startsAt, lightOn, GLOW } from '../roadside/ring/kept.js';
@@ -132,9 +133,10 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   const shade = makeShade(land, hubSun ? [] : [{ x: 0, z: 0, r: 52, top: 13 }]), ring = openRing({ land, hubEdge }), clouds = cloudShade(pics), underAll = ring.over(shade.of, U), shadeOf = (P) => { const s = underAll(P); return vec2(s.x.mul(clouds(P)), s.y); };   // the loop over the drive throws its own shadow (roadside/ring/), and the clouds theirs
   // the building's own shadow, asked of the building: whole to HUB_NEAR, gone by HUB_FAR
   const underHub = (P, N) => (hubSun ? mix(hubSun(P, N), float(1), smoothstep(HUB_NEAR, HUB_FAR, length(P.xz))) : float(1));
-  const litBy = (dim) => (alb, N, P = positionWorld, s = shadeOf(P)) => {
-    return alb.mul(air.amb(N, s).mul(dim(P)).add(C('sunCol').mul(U.oSun).mul(dot(N, toSun).max(0)).mul(s.x).mul(underHub(P, N))).add(hubLight ? hubLight(P, N) : vec3(0))); };
-  const lit = litBy(ring.dim), litBare = litBy(() => float(1));   // the second for the Ring itself: its own points keep how dark they are
+  const street = openStreet({ U }); owned.push(street);   // the street lamps, for whatever lies near one
+  const litBy = (dim, lamps) => (alb, N, P = positionWorld, s = shadeOf(P)) => {
+    return alb.mul(air.amb(N, s).mul(dim(P)).add(C('sunCol').mul(U.oSun).mul(dot(N, toSun).max(0)).mul(s.x).mul(underHub(P, N))).add(hubLight ? hubLight(P, N) : vec3(0)).add(lamps ? street.on(P, N) : vec3(0))); };
+  const lit = litBy(ring.dim, true), litBare = litBy(() => float(1), false);   // the second for the Ring itself: its own points keep how dark they are, and its green its nearest lamp
   const basic = () => { const m = new THREE.MeshBasicNodeMaterial(); m.setupEnvironment = () => null; owned.push(m); return m; };
   const tone = () => hash(attribute('aIdx', 'uint').add(seed * 131));   // one random per instance, in [0, 1], by its index in its whole set
 
@@ -163,7 +165,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   const roadLook = openRoads(), roads = new THREE.Group(); roads.name = 'desert-roads'; group.add(roads); owned.push(roadLook);
   for (const paved of [false, true]) { const m = basic(); m.positionNode = roadLift(); m.transparent = true; m.depthWrite = false;
     m.colorNode = Fn(() => { const P = positionWorld, R = attribute('aRoad', 'vec4'), K = paved ? keptAt(P) : null, D = attribute('aDress', 'vec4'), rank = paved ? attribute('aRank', 'vec4') : null, own = K && paintOn(K, hubEdge), lines = K && linesOn(R, D.x, rank).mul(float(1).sub(K.kept)), k = roadLook.look({ P, N: normalize(normalWorld), v: R.x, s: R.y, half: R.z, paved, end: smoothstep(5, 0, R.w), ...(K ? { kept: max(K.kept, rank.x), sand: rank.y.mul(float(1).sub(K.kept)), gravel: attribute('aSide', 'vec2').y, paint: max(own.xy, lines.xy), middle: mix(lines.z, own.z, step(0.001, own.x)) } : {}) }); if (K) k.alpha = k.alpha.mul(gives(rank)).mul(step(startsAt(hubEdge), K.d).max(step(8, abs(K.v))).max(step(K.d, 0)));   // the drive's tar begins at a straight joint inside the hub's gate
-      const lamps = beside.onRoad(R, D); return TSL.vec4(fog(lit(k.alb, k.N, P).add(k.alb.mul(K ? lamps.add(vec3(...GLOW).mul(lightOn(K)).mul(smoothstep(0.35, 0.8, U.night))) : lamps)), P), k.alpha); })();
+      const c = lit(k.alb, k.N, P); return TSL.vec4(fog(K ? c.add(k.alb.mul(vec3(...GLOW).mul(lightOn(K)).mul(smoothstep(0.35, 0.8, U.night)))) : c, P), k.alpha); })();
     const { group: some, rows } = roadsKept(strips[paved ? 1 : 0], m); for (const [name, r] of rows) bedRows.set(name, r); some.children.forEach((o) => { geos.push(o.geometry); o.renderOrder = 0.95 + 0.5 * (o.renderOrder - 0.05); }); roads.add(some); }   // over an area's scanned ground (0), under its shadows (1)
 
   // ---- water: this sky in it, broken by small ripples that flatten out far off, over its own colour. For the lake here and for the areas' pools and channels ----
@@ -347,11 +349,11 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     if (W && W.steps) { while (!W.drawnWhole && !gone) await frame(); await W.drawnWhole; } else for (let k = 0; k < 40; k++) await frame();
     if (gone) return; const device = renderer.backend && renderer.backend.isWebGPUBackend ? renderer.backend.device : null; if (device) shaders = shaderLine(device, atOnce);
     // the shared kit, where the hub has one
-    try { const K = await import('../kit/index.js'); kit = await K.openKit({ renderer, toSun: keyV, uniforms: U, shadeOf, haze, fog, breathe: frame }); } catch (e) { kit = null; console.error(`the areas' kit did not open: ${e && e.message}`); }
+    try { const K = await import('../kit/index.js'); kit = await K.openKit({ renderer, toSun: keyV, uniforms: U, shadeOf, haze, fog, lamps: street.on, breathe: frame }); } catch (e) { kit = null; console.error(`the areas' kit did not open: ${e && e.message}`); }
     if (gone) { if (kit) kit.dispose(); return; }
     // the roads' sides, and the Ring, whose green takes their lamps: before the places, or beside them. The Ring's loop is what the hub's own camera shows and needs nothing of the roads, so it is made beside them
     const besideRoads = async () => {
-    try { await beside.build({ breathe: frame, compile: compileFirst, tar: roads.children, ...(kit ? { send: kit.send } : {}), ...(asked ? { gathered: asked.sides(() => (rushing() ? nextFrame() : turns.next())) } : {}) }); group.add(beside.group); } catch (e) { if (!gone) console.error(`the roads stay bare: ${e && e.stack || e}`); }
+    try { await beside.build({ breathe: frame, compile: compileFirst, tar: roads.children, ...(kit ? { send: kit.send } : {}), ...(asked ? { gathered: asked.sides(() => (rushing() ? nextFrame() : turns.next())) } : {}) }); group.add(beside.group); street.fill(beside.heads); } catch (e) { if (!gone) console.error(`the roads stay bare: ${e && e.stack || e}`); }
     // from here on nothing is written on the roads, so afar they go in fewer draws
     try { if (!gone) { afar = joinRoads(roads.children); for (const _ of afar.steps()) { await frame(); if (gone) return; } } } catch (e) { if (!gone) console.error(`the roads stay in their lengths: ${e && e.stack || e}`); }
     return beside.heads; };

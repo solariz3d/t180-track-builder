@@ -6,6 +6,8 @@
 //            runsOn: another road goes on from its last point in the same line, so its ground does not run out there
 //            onto: { name, w, p }, where the tar an area lays of its own goes on from this road's last point: its paint is made for both (roadside/onward.js)
 //            bar: true, it ends at another kind of tar, with a white line right across it
+//            kerbs: true, a kerb stands along both its edges: its tar goes in under it, and no sand lies on it. opens: [m, m], where it goes on into a narrower road, so far from there it is as wide as that
+//            one, and over so much it widens (left out: at once, over 40). swept: [m, m], so far from its first and its last end a pavement runs beside it: no sand on it, no post by it
 //            sand: how much of the sand its rank would have blow on to it does (left out: all of it, 1)
 //            square: [first, last], true at an end where a bridge of its own carries it on (areas/rim_bridges/): no ground is made or cut past it
 //            tilt: like lean, for the ground alone: by an end that lies on another road the bed leans as that one climbs, or, level across, it would cover the other's tar on the low side

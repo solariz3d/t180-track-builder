@@ -4,7 +4,7 @@
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { ROADS } from '../../outside/network.js';
 import { meetsAt } from '../../hub/roads_joins.js';
-import { SITE, PLACE, ENDS, MAIN, TOWN_MOUTHS, own } from '../../outside/town_line.js';
+import { PLACE, ENDS, MAIN, TOWN_MOUTHS, own, floor } from '../../outside/town_line.js';
 import { yawOf, toWorld, toLocal } from '../plan.js';
 import { dress } from '../stops/parts.js';
 import { Town, mainStreet, furniture, stands } from './street.js';
@@ -14,7 +14,7 @@ import { left } from './left.js';
 import { fromAfar } from './afar.js';
 import { WORN } from './worn.js';
 
-const RAISE = 0.0006, LAMPS = 7, HEAD = [MAIN.half - 1.05, 7.4];   // the road is lifted toward the eye by so much a metre (landdraw.js roadLift), and this with it; the street's lamps (roadside/place.js), for what the roadside does not light itself: how far out and how high their heads hang
+const RAISE = 0.0006;   // the road is lifted toward the eye by so much a metre (landdraw.js roadLift), and this with it. The street's lamps light it as they light everything (roadside/street.js)
 
 const SPILL = [[-10.2, 18], [-10.2, 37], [-10.2, 82], [-10.2, 121], [9.6, 137]];   // [s, d]: what falls out of the lit shops onto the pavement, where no street lamp stands
 const PARKED = [[1, 'green'], [4, 'sky'], [9, 'cream'], [17, 'red'], [27, 'mustard'], [33, 'teal']];   // who is in town: which bay (street.js stands), what colour
@@ -28,13 +28,13 @@ const stops = () => TOWN_MOUTHS.flatMap(({ road: name, r }) => [0, 1].flatMap((e
 export async function build(ctx, place, kit) {
   const group = new THREE.Group(), feet = [{ ...ends(0), w: 98, d: 272 }, { ...ends(224), w: 350, d: 200 }]; if (!kit) return { group, footprints: [], dispose() {} };
   function ends(s) { const [x, z] = own(s, s ? 100 : 93); return { x, z }; }
-  const ground = ctx.land.local(place), plane = (x, z) => SITE.slope[0] * x + SITE.slope[1] * z, big = new Town(plane, ground), small = new Town(plane, ground), plain = new Town(plane, ground), local = (q) => toLocal(place, ...q), world = (x, y, z) => { const q = toWorld(place, x, z); return [q[0], place.y + y, q[1]]; };
+  const ground = ctx.land.local(place), plane = floor, big = new Town(plane, ground), small = new Town(plane, ground), plain = new Town(plane, ground), local = (q) => toLocal(place, ...q), world = (x, y, z) => { const q = toWorld(place, x, z); return [q[0], place.y + y, q[1]]; };
   // the board stands on the left of whoever turns in from the ring, so it faces them past the bend's outside
   const entry = beside(road('town, in from the ring'), 0, 40, 5), far = { tower: { at: local(ENDS.tower.at) }, round: { at: local(ENDS.round.at) }, board: { at: entry.at, turn: entry.turn + Math.PI } }; feet.push(...[far.tower, far.round, far.board].map(({ at: [x, z] }) => ({ x, z, r: 8 })));
   fromAfar(plain, far); await ctx.breathe(); mainStreet(big); await ctx.breathe(); lime(big); landmarks(big, far); await ctx.breathe(); signs(small, stops()); await ctx.breathe(); stakes(small); furniture(small); await ctx.breathe(); await shops(big, small, () => ctx.breathe()); left(small); await ctx.breathe();
   { const at = stands(); for (const [i, paint] of PARKED) { const [x, z, turn] = at[i % at.length]; small.at(x, 0.05, z, turn, () => truck(small, paint)); await ctx.breathe(); } }
 
-  const step = (MAIN.to - MAIN.from) / LAMPS, lamps = Array.from({ length: LAMPS }, (_, i) => own(HEAD[0], MAIN.from + (i + 0.5) * step)).map(([x, z]) => ({ at: world(x, plane(x, z) + HEAD[1], z), power: 9, reach: 21, colour: [1, 0.78, 0.5] })).concat(SPILL.map(([s, d]) => { const [x, z] = own(s, d); return { at: world(x, plane(x, z) + 2.9, z), power: 3.4, reach: 13, colour: [1, 0.62, 0.3] }; })), mid = own(0, 93);
+  const lamps = SPILL.map(([s, d]) => { const [x, z] = own(s, d); return { at: world(x, plane(x, z) + 2.9, z), power: 3.4, reach: 13, colour: [1, 0.62, 0.3] }; }), mid = own(0, 93);
   const S = kit.shadow({ center: world(mid[0], plane(...mid) + 3, mid[1]), radius: 150, size: 2048, lamps }), own_ = [], away = dress(plain, kit, S, { far: true, name: 'town' }); own_.push(...away.own); await ctx.breathe();
   const near = async () => { S.hold = true; const g = new THREE.Group();   // on hold till it stands (kit/index.js ready), and its shadow is taken at its own height, not where tick has lifted it to
     for (const [w, name] of [[big, 'town'], [small, 'town-small']]) { const n = dress(w, kit, S, { name, more: WORN }); own_.push(...n.own); g.add(n.group); await ctx.breathe(); }
