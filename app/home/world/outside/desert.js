@@ -330,10 +330,10 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   // ONE LINE FOR ALL THAT IS MADE OUT HERE (turns.js): its pieces go one at a time, after the drawing, until ROOM ms of the frame are used
   // The hub's car turns on its table the whole time, and it is what one looks at: while it does (W.turning) the room is what the screen's own step leaves, the pieces are short, and a frame
   // whose drawing has used that up is let go by, MISSES of them on end. The far places take longer for it
-  const MISSES = 2, turning = () => { const W = host(); return !!(W && W.turning && W.turning()); }, step = createStep();
+  const MISSES = 2, turning = () => { const W = host(); return !!(W && W.turning && W.turning()); }, pulse = createStep();
   const ROOM = 5, PIECE = 2, LEAST = 1.5;   // ms of a frame, from its beginning, in which the next piece may still begin; how long one piece may take while the eye rests; and the work a frame does then even where the drawing has used up ROOM
-  const turns = createTurns({ now: () => performance.now(), room: () => (turning() ? Math.min(ROOM, Math.max(1.2, step.ms() - 1)) : ROOM), least: () => (resting() && !turning() ? LEAST : 0), misses: () => (turning() ? MISSES : 0), after: afterThis,
-    frame: (f) => (document.visibilityState === 'visible' ? requestAnimationFrame((t) => { step.saw(t); f(t); }) : setTimeout(() => f(performance.now()), 30)) });
+  const turns = createTurns({ now: () => performance.now(), room: () => (turning() ? Math.min(ROOM, Math.max(1.2, pulse.ms() - 1)) : ROOM), least: () => (resting() && !turning() ? LEAST : 0), misses: () => (turning() ? MISSES : 0), after: afterThis,
+    frame: (f) => (document.visibilityState === 'visible' ? requestAnimationFrame((t) => { pulse.saw(t); f(t); }) : setTimeout(() => f(performance.now()), 30)) });
   const frame = () => (!rushing() ? turns.next() : performance.now() - ranFrom < RUSH ? Promise.resolve() : performance.now() - seenAt > SEEN || performance.now() - ranFrom > LONG ? aPicture() : turnOfPage());
   // how long a piece of a place's own work may take before it asks for a frame, ms: short while the eye moves or turns, when a late frame is seen; PIECE once it has RESTED
   const RESTED = 500 /* ms */, eyeWas = new THREE.Matrix4(); let stirred = 0; const resting = () => { const W = host(); return performance.now() - stirred >= RESTED && !(W && W.busy && W.busy()); }; frame.spell = () => (rushing() ? RUSH : resting() && !turning() ? PIECE : 1);   // busy: a page whose hand is at work while its eye stands still (the builder)
