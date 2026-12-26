@@ -58,8 +58,7 @@ const MARKUP = `
     <div class="modes dm-kind" data-k="kind" role="group" aria-label="which cars" hidden><button class="mode" data-k="kind-t180">T-180s</button><button class="mode" data-k="kind-proto">Protos</button></div>
     <div class="lab">Car</div><span class="disp dm-name" data-k="car-name">No car</span>
     <div class="dm-row"><label class="picker"><span>Skin</span><select data-k="skin" aria-label="skin"></select></label>
-      <details class="more chooser" data-k="car-choose"><summary title="pick another T-180 car">Change car</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="cars" data-k="car-rows"></div></div></details>
-      <details class="more chooser" data-k="proto-choose" hidden><summary title="pick another proto">Change proto</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="protos" data-k="proto-rows"></div></div></details></div>
+      <details class="more chooser" data-k="car-choose"><summary title="pick another car">Change car</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="cars" data-k="car-rows"></div></div></details></div>
     <span class="dm-meta" data-k="car-meta"></span>
     <div class="dm-engine" data-k="engine" role="group" aria-label="the engine" hidden></div>
   </div>
@@ -189,15 +188,29 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     const key = JSON.stringify([items.map((i) => [i.value, i.text]), current]);
     if (list.dataset.key === key) return;
     list.dataset.key = key;
-    list.replaceChildren(...(items.length ? items.map((it) => {
-      const r = el('div', 'menu-row', it.text); r.setAttribute('role', 'option'); r.tabIndex = 0; r.dataset.value = it.value;
-      r.setAttribute('aria-selected', String(it.value === current));
-      r.onclick = () => { list.closest('details').open = false; pick(it.value); };
-      return r;
-    }) : [el('div', 'menu-row-none', 'nothing installed')]));
+    list.replaceChildren(...(items.length ? items.map((it) => rowFor(list, it, current, pick)) : [el('div', 'menu-row-none', 'nothing installed')]));
+  }
+  function rowFor(list, it, current, pick) {
+    const r = el('div', 'menu-row', it.text); r.setAttribute('role', 'option'); r.tabIndex = 0; r.dataset.value = it.value;
+    r.setAttribute('aria-selected', String(it.value === current));
+    r.onclick = () => { list.closest('details').open = false; pick(it.value); };
+    return r;
+  }
+  // one list in headed sections, [{ name, items, pick }]: a section with nothing in it is not shown, and one alone needs no heading
+  function sections(list, parts, current) {
+    const some = parts.filter((p) => p.items.length);
+    if (some.length < 2) return rows(list, some.length ? some[0].items : [], current, some.length ? some[0].pick : null);
+    const key = JSON.stringify([some.map((p) => [p.name, p.items.map((i) => [i.value, i.text])]), current]);
+    if (list.dataset.key === key) return;
+    list.dataset.key = key;
+    list.replaceChildren(...some.map((p) => {
+      const g = el('div', 'dm-section'), head = el('div', 'lab', p.name); g.setAttribute('role', 'group'); g.setAttribute('aria-label', p.name); head.setAttribute('aria-hidden', 'true');
+      g.append(head, ...p.items.map((it) => rowFor(list, it, current, p.pick)));
+      return g;
+    }));
   }
   // the folds (the grid, the car and the rules, the wind) are the same drop-down: one open at a time, Escape and a press outside close it
-  const menus = [$('car-choose'), $('proto-choose'), $('track-choose'), $('presets'), $('grid-fold'), $('rules-fold'), $('wind-fold')];
+  const menus = [$('car-choose'), $('track-choose'), $('presets'), $('grid-fold'), $('rules-fold'), $('wind-fold')];
   for (const d of menus) {
     d.addEventListener('toggle', () => { if (!d.open) return; for (const o of menus) if (o !== d) o.open = false; const r = d.querySelector('.menu-row[aria-selected="true"]') || d.querySelector('.menu-row, input'); if (r) r.focus(); });
     const list = d.querySelector('.menu-rows');
@@ -218,10 +231,13 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     const track = home.track(), layout = home.layout(), proto = st.proto ? st.protos.find((c) => c.id === st.proto.car) || null : null, car = proto || home.car();
     if (proto) protoLast = proto.id;
     $('kind').hidden = !st.protos.length; $('kind-t180').setAttribute('aria-pressed', String(!proto)); $('kind-proto').setAttribute('aria-pressed', String(!!proto)); $('kind-proto').title = 'the cars from before the T-180s, in their own place behind the hub';
-    $('car-choose').hidden = !!proto; $('proto-choose').hidden = !proto; root.classList.toggle('dm-proto', !!proto);
-    rows($('proto-rows'), st.protos.map((c) => ({ value: c.id, text: c.name })), proto ? proto.id : null, (id) => home.selectProto(id));
+    root.classList.toggle('dm-proto', !!proto);
     // one row a car: an `_active` folder is under its car (controller.js pairActives) and has no row or button; a row picks the car itself
-    const chosen = home.carEntry(); rows($('car-rows'), st.cars.map((c) => ({ value: c.id, text: c.name })), chosen ? chosen.id : null, (id) => { home.selectCar(id); if (fx && fx.sweep) fx.sweep(slot); });
+    const chosen = proto || home.carEntry(), items = (cars) => cars.map((c) => ({ value: c.id, text: c.name }));
+    sections($('car-rows'), [
+      { name: 'T-180s', items: items(st.cars), pick: (id) => { home.selectCar(id); if (fx && fx.sweep) fx.sweep(slot); } },
+      { name: 'Protos', items: items(st.protos), pick: (id) => home.selectProto(id) },
+    ], chosen ? chosen.id : null);
     fill($('skin'), car ? car.skins.map((s) => ({ value: s.id, text: s.name })) : [], proto ? st.proto.skin : st.choice.skin);
     rows($('track-rows'), st.tracks.map((t) => ({ value: t.id, text: t.name })), track && track.id, (id) => home.selectTrack(id));
     fill($('layout'), track ? track.layouts.map((l) => ({ value: l.id == null ? NOLAYOUT : l.id, text: l.name })) : [], layout ? (layout.id == null ? NOLAYOUT : layout.id) : null);
