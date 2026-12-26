@@ -19,7 +19,7 @@
 //           c  ksPerPixelMultiMap_NMDetail: one scan, one size, with relief
 // Every shader written into the kn5 is the plain game's own, so that without the patch, or where it does not know the name it is asked for, the track still loads and that plain look is what is left.
 'use strict';
-const SKIN = require('../worldskin.js'), PIC = require('./pictures.js'), { kindOf, KINDS } = require('./table.js'), { openCells, layIn, MULT } = require('./cells.js'), { WORLD, LAMPED, SHINE, lift } = require('./rules.js');
+const SKIN = require('../worldskin.js'), PIC = require('./pictures.js'), { kindOf, KINDS } = require('./table.js'), { openCells, layIn, MULT } = require('./cells.js'), { WORLD, GLASS, lampOf, SHINE, lift } = require('./rules.js');
 const TONE = SKIN.TONE, FLAT_N = 'look_flat_n.dds', LAYERS = [['R', 'sand'], ['G', 'gravel'], ['B', 'cliff'], ['A', 'clay']], NIGHT = 'NIGHT_SMOOTH';
 const PLACED = { rock: 'scan:cliff', tar: 'scan:asphalt', earth: 'scan:gravel' };   // a place's own rock and its bits of road are pieces like any other: the scan, in the thing's colour
 const SIZES = [[163, 60], [31, 90], [6.1, 65], [1.83, 40]];   // rock b: metres of a repeat, and its share of 255: the three the hub lays one over the other, and the scan's own
@@ -44,7 +44,7 @@ function openLook({ ground = 'b', rock = 'b' } = {}) {
     if (way === 'marble') return { name: many('look_marble', CELLS, null, way, MULT, EASED), at, metres: null };
     if (way === 'leaf') return { name: make('look_leaf', 'ksPerPixel', lift(1.25), {}, [['txDiffuse', CELLS]]), at, metres: null };   // a little more than its share: light comes through a leaf
     if (way === 'glow') { const name = make('look_glow', 'ksPerPixel', 1, {}, [['txDiffuse', CELLS]]);
-      say('glow', `[MATERIAL_ADJUSTMENT_...]\nMATERIALS = ${name}\nKEY_0 = ksEmissive\nVALUE_0 = 200, 200, 200\nCONDITION = ${NIGHT}\n\n[Material_DistantEmissive]\nMaterials = ${name}\n`); return { name, at, metres: null }; }
+      say('glow', `[MATERIAL_ADJUSTMENT_...]\nMATERIALS = ${name}\nKEY_0 = ksEmissive\nVALUE_0 = ${GLASS}, ${GLASS}, ${GLASS}\nCONDITION = ${NIGHT}\n\n[Material_DistantEmissive]\nMaterials = ${name}\n`); return { name, at, metres: null }; }
     if (way === 'net') return { name: make('look_net', 'ksPerPixelAT', 1, { ksAlphaRef: 0.5 }, [['txDiffuse', need(PIC.weave())[0]]], { alphaTested: true }), at, metres: 0.6 };
     if (way === 'water') { const c = colour.map((v) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055))), base = need(PIC.plainOf(`look_water_${c.join('_')}.dds`, ...c, 255))[0], name = many(`look_water_${c.join('_')}`, base, null, 'water', 1);   // its colour is the picture's mean: the patch reads the smallest size of it
       say(name, `[Material_Water]\nMaterials = ${name}\nType = LAKE\n`); return { name, at, metres: null }; }
@@ -90,7 +90,7 @@ function openLook({ ground = 'b', rock = 'b' } = {}) {
   }
   const textures = () => { const wanted = new Set([...mats.values()].flatMap((m) => m.samplers.map((s) => s.texture))); if (wanted.has(CELLS)) pics.set(CELLS, PIC.tex(CELLS, cells.picture())); for (const m of [...wanted]) if (!pics.has(m)) throw new Error(`look: no picture ${m}`); return [...pics.values()]; };
   // lamps: a wide warm cone under each head, no shadow of its own (the patch has room for 31 in all); it is let go where it is a speck
-  const lampsIni = (lamps) => (lamps.length ? `[LIGHT_SERIES_...]\nDESCRIPTION = street lamps\n${lamps.map(({ at }, i) => `POSITION_${i} = ${at.map((v) => v.toFixed(2)).join(', ')}`).join('\n')}\nDIRECTION = 0, -1, 0\nSPOT = 150\nSPOT_SHARPNESS = 0.2\nRANGE = 24\nRANGE_GRADIENT_OFFSET = 0.1\nDIFFUSE_CONCENTRATION = 0.85\nCOLOR = 1, 0.66, 0.33, ${+(12 * LAMPED).toFixed(1)}\nFADE_AT = 700\nFADE_SMOOTH = 150\nSHADOWS = 0\nCONDITION = ${NIGHT}\n` : '');
+  const lampsIni = (lamps) => (lamps.length ? `[LIGHT_SERIES_...]\nDESCRIPTION = street lamps\n${lamps.map(({ at }, i) => `POSITION_${i} = ${at.map((v) => v.toFixed(2)).join(', ')}`).join('\n')}\nDIRECTION = 0, -1, 0\nSPOT = 150\nSPOT_SHARPNESS = 0.2\nRANGE = 24\nRANGE_GRADIENT_OFFSET = 0.1\nDIFFUSE_CONCENTRATION = 0.85\nCOLOR = ${lampOf([1, 0.66, 0.33], 2.6).join(', ')}\nFADE_AT = 700\nFADE_SMOOTH = 150\nSHADOWS = 0\nCONDITION = ${NIGHT}\n` : '');
   const ini = ({ lamps = [], bounced = false } = {}) => { for (const { at } of lamps) if (!at.every(Number.isFinite)) throw new Error('look: a lamp hangs nowhere');
     return ['; written by the track builder: how the hub\'s world looks in the game', '[INCLUDE]\nINCLUDE = common/conditions.ini, common/materials_track.ini, common/materials_pbr.ini\n', `[LIGHTING]\nBOUNCED_LIGHT_MULT = ${bounced ? '1, 1, 1, 1' : '0, 0, 0, 0'}\n`, ...says.map((s) => s[1]), lampsIni(lamps)].filter(Boolean).join('\n').replace(/\n/g, '\r\n'); };
   const file = (f) => { files.set(f.name, f); };

@@ -12,7 +12,7 @@
 // THE HAZE is laid by a pass of our own over the finished track, from the depth of the picture, by the hub's own sum (outside/desert.js hazeOnly, outside/dust.js). The patch's own fog is put out.
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url');
-const T = require('./table.js'), { fieldOf, SIDE } = require('./starfield.js'), { WORLD: WORN, GLOW, litBy } = require('../look/rules.js'), WORLD = path.join(__dirname, '../../../app/home/world');
+const T = require('./table.js'), { fieldOf, SIDE } = require('./starfield.js'), { WORLD: WORN, GLOW, LAMPS, litBy } = require('../look/rules.js'), WORLD = path.join(__dirname, '../../../app/home/world');
 
 async function gather() {
   const S = await import(pathToFileURL(path.join(WORLD, 'outside/sky.js')).href), text = (f) => fs.readFileSync(path.join(WORLD, f), 'utf8'), from = (t, word) => { const i = t.indexOf(word); if (i < 0) throw new Error(`air: no ${word}`); return t.slice(i, t.indexOf('\n', i) + 1); };
@@ -103,12 +103,12 @@ float4 main(PS_IN pin) { return float4(a_tone(max(txInput.SampleLevel(samPointCl
 ` };
 }
 
-// the game's script. LAMPS is THE ONE NUMBER THE GAME HAS TO GIVE: how much of the hub's lamp a lamp of the written tracks is (COLOR 1, 0.66, 0.33, 12 at 7.6 m). Its light goes with it straight, so one
-// picture under a lamp at night settles it: what the hub shows there over what the game shows, times this. The glow of lit glass is the patch's own base style's, brought to a scene of brightness 1
+// the game's script. LAMPS brings a lamp of the written tracks to the hub's lamp: with it the ground right under a street lamp has the same light in both (look/rules.js, off a picture of the game by night).
+// A track written before its lamps were given in this measure (COLOR ..., 12) is some four times too bright under them. The glow of lit glass is the patch's own base style's, brought to a scene of brightness 1
 const SCRIPT = `-- written by the track builder: the hub's own sun, sky, haze and tone. The numbers are in air.lua, the sums in sky.fx, haze.fx and tone.fx
 local A = require 'air'
 local Sim = ac.getSim()
-local LAMPS, GLOW_NIGHT, GLOW_DAY = 0.035, ${f(GLOW.night)}, ${f(GLOW.day)}   -- LAMPS: a guess until a picture of the game has been held beside the hub's
+local LAMPS, GLOW_NIGHT, GLOW_DAY = ${+LAMPS.toFixed(4)}, ${f(GLOW.night)}, ${f(GLOW.day)}   -- LAMPS: worked out in the builder's look/rules.js from a picture of the game by night
 
 ac.useLinearColorSpace(true, 100)
 ac.setBrightnessMult(1)

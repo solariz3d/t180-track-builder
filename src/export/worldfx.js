@@ -10,7 +10,7 @@
 // OVER THE WORLD'S OWN WATER. A river, a pool and the water on the loop stand in the world's files as still water: here is only what moves on them, laid LIFT over it, and further over it where it is seen from far,
 // since the game tells depths apart less finely there. Falling and thrown water is whole here: the world's own, which stands still, is dried while this is in (fxlay.js dry), and found.wet has its points, a list for each file of the world's.
 'use strict';
-const PLACE = require('./worldplace.js'), { openLook } = require('./look/index.js'), { openFx } = require('./look/fx.js'), { LAMPED } = require('./look/rules.js'), { SETTINGS, STREET } = require('./fxlay.js');
+const PLACE = require('./worldplace.js'), { openLook } = require('./look/index.js'), { openFx } = require('./look/fx.js'), { lampOf } = require('./look/rules.js'), { SETTINGS, STREET } = require('./fxlay.js');
 const WORLD = '../../app/home/world', LIMIT = 32768, G = 9.81, UNSAID = 'nobody has said why', LIFT = { near: 0.12, far: 0.6 }, I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 // far: m, as the hub lets go of it where it does, else where it has become a few dots
@@ -101,9 +101,9 @@ async function gather(w) {
 }
 
 // THE LAMPS AS THE PATCH'S LIGHTS: a street lamp is a wide cone down, a place's own shines all round, as far as it reaches there. Those of one kind and strength stand in one row of settings
-const LAMP = { street: 12 * LAMPED, kit: 12 * LAMPED / 2.6, NIGHT: 'NIGHT_SMOOTH', most: 60 };   // how strong: 12 for a street lamp, and what the ground's factor takes of it (look/index.js), whose strength among the kit's is 2.6 (roadside/index.js POWER)
+const LAMP = { NIGHT: 'NIGHT_SMOOTH', most: 60, street: 2.6 };   // street: what a street lamp's strength is among the kit's (roadside/index.js POWER). How strong that is in the game: look/rules.js lampOf
 function lampsIni(lamps) {
-  const kinds = new Map(); for (const l of lamps) { if (!l.at.every(Number.isFinite)) throw new Error('worldfx: a lamp hangs nowhere'); const p = l.street ? LAMP.street * Math.round(l.power * 5) / 5 : LAMP.kit * l.power, kind = [l.street ? 'a street lamp' : 'a lamp', l.street ? 24 : Math.round(l.reach), [...(l.street ? [1, 0.66, 0.33] : l.colour).map((v) => +v.toFixed(2)), +p.toFixed(1)].join(', '), l.always ? 'always' : 'night'].join('|'); if (!kinds.has(kind)) kinds.set(kind, []); kinds.get(kind).push(l.at); }
+  const kinds = new Map(); for (const l of lamps) { if (!l.at.every(Number.isFinite)) throw new Error('worldfx: a lamp hangs nowhere'); const p = l.street ? LAMP.street * Math.round(l.power * 5) / 5 : l.power, kind = [l.street ? 'a street lamp' : 'a lamp', l.street ? 24 : Math.round(l.reach), lampOf(l.street ? [1, 0.66, 0.33] : l.colour, p).join(', '), l.always ? 'always' : 'night'].join('|'); if (!kinds.has(kind)) kinds.set(kind, []); kinds.get(kind).push(l.at); }
   const out = []; for (const [kind, all] of kinds) { const [what, reach, colour, when] = kind.split('|'); for (let a = 0; a < all.length; a += LAMP.most) { const far = Math.min(900, Math.max(250, 20 * reach)); out.push(`[LIGHT_SERIES_...]\nDESCRIPTION = ${what}\n${all.slice(a, a + LAMP.most).map((p, i) => `POSITION_${i} = ${p.map((v) => v.toFixed(2)).join(', ')}`).join('\n')}\nDIRECTION = 0, -1, 0\nSPOT = ${what === 'a street lamp' ? 150 : 0}\nSPOT_SHARPNESS = 0.2\nRANGE = ${reach}\nRANGE_GRADIENT_OFFSET = 0.1\nDIFFUSE_CONCENTRATION = 0.85\nCOLOR = ${colour}\nFADE_AT = ${far}\nFADE_SMOOTH = ${Math.round(far / 5)}\nSHADOWS = 0\n${when === 'night' ? `CONDITION = ${LAMP.NIGHT}\n` : ''}`); } }
   return out.join('\n');
 }

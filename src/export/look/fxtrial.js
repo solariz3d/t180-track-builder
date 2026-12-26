@@ -45,7 +45,7 @@ async function placeFx({ look, im, put, add, box, at, along, s0, side, half, riv
   { const lamp = (name, d, v) => { const p = P(d, v, 9); put(`${name}_POST`, box(P(d, v, -0.5), [0.24, 9.2, 0.24]), 'metal', IRON); put(`${name}_GLASS`, box([p[0], p[1] - 0.3, p[2]], [0.6, 0.6, 0.6]), 'glow', [1, 0.8, 0.5]); return p; };
     const a = lamp('FX_BEAM_A', 96, 30), b = lamp('FX_BEAM_B', 124, 24), T = way(s0 + 124), colour = [1, 0.9, 0.72], [ray] = fx.beam('FX_BEAM_CARDS', { from: [0, 0, 0.4], to: [0, 0, 46], r0: 0.3, r1: 2.6, colour, power: 1.5 }); fx.turn('FX_TURN_0', TURN);
     nodes.push({ type: 'dummy', name: 'FX_TURN_0', matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...a, 1], meshes: [{ ...ray, transparent: true }] });
-    fx.lampBeam({ at: [b[0], b[1], b[2]], dir: [T[0], -0.03, T[2]], reach: 46, spot: 7, colour, power: 30 }); stands.beam = a; stands.lampBeam = b; see('fx-beams', P(66, 6, 3), P(116, 27, 8), { hour: 'night', again: 2 }); }
+    fx.lampBeam({ at: [b[0], b[1], b[2]], dir: [T[0], -0.03, T[2]], reach: 46, spot: 7, colour, power: 6.5 }); stands.beam = a; stands.lampBeam = b; see('fx-beams', P(66, 6, 3), P(116, 27, 8), { hour: 'night', again: 2 }); }
 
   // steam: the cards on the first tower, the patch's smoke on the second
   for (const [k, d] of [-150, -238].entries()) { const o = P(d, 58), top = o[1] + 9, r = 26; put(`FX_TOWER_${k}`, drum([o[0], o[1] - 8, o[2]], 30, 17), 'scan:concrete', CAST); const h = { at: [o[0], top, o[2]], r }; if (k) { fx.steamSmoke(h); stands.steamSmoke = h.at; } else { all(fx.steamCards('FX_STEAM', h)); stands.steamCards = h.at; } }
