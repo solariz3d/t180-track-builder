@@ -7,6 +7,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **Your own environment.** A track could only be drawn over plain ground. File, New now opens a list with **Add environment**: pick a scene exported from Blender as one `.glb`, and it is copied into the app's
+  data folder and gets a row with its name, its size and a picture of itself, to rename or remove. It stands under the track with its materials and pictures, and a click on its ground begins the road. A
+  saved track remembers it, and says so where it is missing. Nothing a file points to outside itself is opened; one that is damaged, packed or too large (512 MB, or 20 million triangles) is refused with the reason. **Objects**, on the view, adds more files to it, or to plain ground: a click sets one down on
+  the ground, and it can be moved, turned, copied, taken away and undone. The export to Assetto Corsa carries the track, not the environment. `app/core/environments.js`, `environmentfile.js`, `objects.js`, `app/preview/ownworld.js`, `ownground.js`, `src-tauri/src/environments.rs`.
 - **The rim road goes on round the south.** The two rim bridges stood with no road to them. It runs now from the west rim to the south face, 28 km along the steps in the rock with a hairpin where one gives over to the next,
   over the notch and over the gap, with a loop of its own out to the edge. At the notch it goes through a rib of rock at each end of the bridge and turns in the open behind. The road is laid in three pieces that end
   where a bridge's own tar begins, and past such an end no ground is made (`square` in `outside/network.js`), or the gap under the bridge would fill. `app/home/world/outside/rimsouth_line.js`, `areas/rim_bridges/bore.js`.

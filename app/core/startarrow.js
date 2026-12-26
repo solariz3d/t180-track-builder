@@ -55,11 +55,12 @@ function mount(stage, win, shell, host) {
   const present = () => shell.getState().history.present;
   const groundNow = () => {
     const land = host.land(); if (!land) return null;
+    if (land.ground) return land.ground;   // an environment somebody brought in answers for its own shapes (app/preview/ownground.js)
     if (groundFor !== land) { groundFor = land; ground = null; host.openGround().then((g) => { if (groundFor === land) ground = g.groundOf(land); }).catch((e) => console.error(`the ground under a click could not be read: ${e && e.message || e}`)); }
     return ground;
   };
   /** The ground when a start can be set now, else null: a track in a world that stands, not in Sculpt. */
-  const awake = () => { const st = shell.getState(); return st.history.present.world && !st.sculpt && !st.brush ? groundNow() : null; };
+  const awake = () => { const st = shell.getState(); return st.history.present.world && !st.sculpt && !st.brush && !(doc.documentElement && doc.documentElement.classList.contains('setting-objects')) ? groundNow() : null; };
   const view = () => {
     const pose = host.pose(), W = stage.clientWidth, H = stage.clientHeight; if (!pose || !(W > 0 && H > 0)) return null;
     const VP = M.viewProj(pose, W / H);
