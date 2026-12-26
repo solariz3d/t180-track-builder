@@ -4,7 +4,7 @@
 //     look.dress(pieces, colours)   pieces: worldplace.js's, each with its materialKey and uvs in metres; colours: { key: { colour } } as openPlace gives. -> { pieces, left, unknown }: the same pieces with their
 //                                   uvs laid for the game and materialKey the NAME OF A MATERIAL of look.materials(); left: what does not go over, a row of table.js LEFT each; unknown: keys no row takes
 //     look.land({ sheet, base, mask, span, ground, rock })   -> { floor, wall, far }: names, for a sheet of the land (worldskin.js bake); ground, rock: another way than the look's own
-//     look.road(kind, { half, out }) -> a name: 'tar' | 'earth', half its tar's width and how far its strip reaches; uv: u across the strip 0 to 1, v metres along / pictures.LONG
+//     look.road(kind, { half, out }) -> a name: 'kept' (tar somebody looks after: dark, its lines whole) | 'tar' (old) | 'earth', half its tar's width and how far its strip reaches; uv: u across the strip 0 to 1, v metres along / pictures.LONG
 //     look.wear(style, colour)      -> { name, at, metres }, for a piece that says its own kind: hand at and metres to cells.js layIn
 //     look.materials() look.textures()  what was asked for so far, for scene.js. Ask when all is dressed
 //     look.ini({ lamps, sky })      the text of extension/ext_config.ini; lamps: [{ at: [x, y, z], power }]
@@ -20,7 +20,7 @@
 const SKIN = require('../worldskin.js'), PIC = require('./pictures.js'), { kindOf, KINDS } = require('./table.js'), { openCells, layIn, MULT } = require('./cells.js');
 const TONE = SKIN.TONE, AMBIENT = 0.4, DIFFUSE = 0.5, FLAT_N = 'look_flat_n.dds', LAYERS = [['R', 'sand'], ['G', 'gravel'], ['B', 'cliff'], ['A', 'clay']], NIGHT = 'NIGHT_SMOOTH';
 const PLACED = { rock: 'scan:cliff', tar: 'scan:asphalt', earth: 'scan:gravel' };   // a place's own rock and its bits of road are pieces like any other: the scan, in the thing's colour
-const SIZES = [[6.1, 128], [2.3, 77], [17.3, 50], [6.1, 0]];   // rock b: metres of a repeat, and its share of 255
+const SIZES = [[31, 115], [6.1, 90], [1.83, 50], [6.1, 0]];   // rock b: metres of a repeat, and its share of 255. The two the hub shows from a road and the scan's own; its widest, 163 m, is in the painted picture
 // how a thing shines: strength, how sharp, and what it mirrors square on, at a glance and how fast it goes from one to the other
 const SHINE = { none: [0, 1, 0, 0, 1], steel: [0.12, 18, 0.01, 0.06, 5], painted: [0.18, 30, 0.02, 0.1, 5], metal: [0.5, 40, 0.12, 0.3, 3], glass: [1.5, 220, 0.05, 0.75, 5], mirror: [1.5, 400, 0.82, 0.95, 2], water: [2, 300, 0.03, 0.8, 5] };
 
@@ -69,7 +69,7 @@ function openLook({ ground = 'b', rock = 'b' } = {}) {
     out.far = lay(`${sheet}_far`, M.far); return out;
   }
   // a road's strip is far longer than wide, so its grain needs a number for each way: the same shader as rock b
-  const road = (kind, { half: h, out }) => { const [t, m] = PIC.roadOf(kind, { half: h, out }), scans = [kind === 'tar' ? 'asphalt' : 'gravel', 'sand'], four = [scans[0], scans[1], scans[1], scans[1]], name = `look_road_${kind}_${h}`; need(t, m);
+  const road = (kind, { half: h, out }) => { const [t, m] = PIC.roadOf(kind, { half: h, out }), scans = [kind === 'earth' ? 'gravel' : 'asphalt', 'sand'], four = [scans[0], scans[1], scans[1], scans[1]], name = `look_road_${kind}_${h}`; need(t, m);
     make(name, 'ksMultilayer_objsp', 1, { ...Object.fromEntries(LAYERS.map(([k], n) => [`mult${k}`, [2 * out / PIC.metresOf(four[n]), PIC.LONG / PIC.metresOf(four[n])]])), magicMult: 1 / TONE }, [['txDiffuse', t.name], ['txMask', m.name], ...LAYERS.map(([k], n) => [`txDetail${k}`, need(PIC.scanOf(four[n])[0])[0]])]);
     say(name, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${name}\n${layered('ksMultilayer_objsp_nm4', four)}`); return name; };
 

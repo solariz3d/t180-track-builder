@@ -2,7 +2,7 @@
 //
 //   buildTrial({ land, light, dots })  -> { scene, vao: { file: Buffer }, ini, files, stops, eyes, spots, kinds }
 //     stops   the visit's list (name, eye, look, fov); eyes: the same views for the hub's own stills
-// HOW TO READ IT. Along the road, every STRIP metres, ground and wall change their way of being made; a post at the road's edge says which: red a, green b, blue c, yellow d. The kinds of table.js stand in a row as
+// HOW TO READ IT. The road is kept tar, and old tar from 110 m past the middle on. Along the road, every STRIP metres, ground and wall change their way of being made; a post at the road's edge says which: red a, green b, blue c, yellow d. The kinds of table.js stand in a row as
 // cubes of 2.4 m on the other side of the road, in the table's order. Three pale panels stand at the row's end: each is half dark in ONE of the files the patch may read, so the one that is half dark tells which it reads.
 // Beside them a sundial: a red mark north, where the hub has it (+z), and a post whose shadow says where the game has its sun.
 'use strict';
@@ -52,7 +52,7 @@ async function buildTrial({ land, light, dots = 4096 }) {
   const at = (s, v, up = 0) => { const i = Math.max(1, bed.rows.findIndex((r) => r.s >= s)), a = bed.rows[i - 1], b = bed.rows[i], t = (s - a.s) / (b.s - a.s), m = (k) => a[k] + (b[k] - a[k]) * t, x = m('x') - m('tz') * v, z = m('z') + m('tx') * v, y = Math.abs(v) <= bed.half ? Math.max(bed.height(s, v), land.at(x, z)) : land.at(x, z); return [x, y + up, z]; }, along = (s) => { const i = Math.max(1, bed.rows.findIndex((r) => r.s >= s)), r = bed.rows[i]; return [r.tx, r.tz]; };
   const roadStrip = (name, line, cols, uvOf) => { const p = [], n = [], u = [], ix = [], nc = cols.length; line.forEach((s, i) => { cols.forEach((v) => { p.push(...at(s, v, LIFT)); n.push(0, 1, 0); u.push(...uvOf(s, v)); }); if (i) for (let q = 0; q + 1 < nc; q++) { const a = (i - 1) * nc + q, b = a + 1, c = a + nc, d = c + 1; ix.push(a, b, c, b, d, c); } }); const m = { name, positions: new Float32Array(p), normals: new Float32Array(n), uvs: new Float32Array(u), indices: Uint32Array.from(ix) }; return upward(m); };
   const cols = [-wide, -half, -half / 2, 0, half / 2, half, wide].map((v) => Math.max(-bed.half, Math.min(bed.half, v))), first = rows[0].s, uv = (w) => (s, v) => [(v + w) / (2 * w), (s - first) / LONG];
-  add(roadStrip('1ROAD_TAR', rows.map((r) => r.s), cols, uv(cols[6])), look.road('tar', { half, out: cols[6] }), (p) => light.dark(p));
+  const turn = rows.findIndex((r) => r.s > s0 + 110), stations = rows.map((r) => r.s); for (const [name, kind, part] of [['1ROAD_KEPT', 'kept', stations.slice(0, turn + 1)], ['1ROAD_OLD', 'tar', stations.slice(turn)]]) add(roadStrip(name, part, cols, uv(cols[6])), look.road(kind, { half, out: cols[6] }), (p) => light.dark(p));
   const side = land.at(...at2(at(s0, 90))) < land.at(...at2(at(s0, -90))) ? 1 : -1;   // the open side, away from the wall
   { const from = s0 - 60, line = Array.from({ length: 31 }, (_, i) => from + 4 * i), c = side * 22, w = 3.4, cs = [-w, -w / 2, 0, w / 2, w].map((v) => c + v); add(roadStrip('1SAND_EARTH', line, cs, (s, v) => [(v - c + w) / (2 * w), (s - first) / LONG]), look.road('earth', { half: 2.2, out: w }), (p) => light.dark(p)); }
   const river = W.layRiver(land), wet = [], rowsIn = river.rows.map((r, i) => i).filter((i) => Math.hypot(river.rows[i].x - SITE.x, river.rows[i].z - SITE.z) < 700), nc = river.nc;

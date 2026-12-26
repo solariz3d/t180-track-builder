@@ -15,15 +15,16 @@ const packed = (n) => once(`packed ${n}`, () => { const even = SKIN.evenScan(col
 // wires laid across each other, 8 cells a picture; between them nothing
 const weave = () => once('weave', () => { const S = 256, rgba = new Uint8Array(S * S * 4); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const d = (v) => { const q = ((v % 32) + 32) % 32; return Math.min(q, 32 - q); }, near = Math.min(d(x + y), d(x - y)); rgba.set([148, 146, 141, near < 2.6 ? 255 : 0], 4 * (y * S + x)); } return tex('look_net.dds', { width: S, height: S, rgba }); });
 
-// the road from above, in the colours of hub/roads_surface.js: tar bleached between two darker wheel lines, cracks across and down it, sand from both sides; the earth road's two pale ruts
+// the road from above, in the colours of hub/roads_surface.js: tar that is kept, dark with whole lines; old tar, bleached between two darker wheel lines, cracks across and down it, sand from both sides; the earth road's two pale ruts
 const LONG = 48, srgb = (v) => { const c = Math.min(1, Math.max(0, v)); return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)); }, mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function roadOf(kind, { half, out }) {
-  if (!['tar', 'earth'].includes(kind) || !(half > 0 && out > half)) throw new Error('look: a road is tar or earth, and its strip reaches past it');
+  if (!['kept', 'tar', 'earth'].includes(kind) || !(half > 0 && out > half)) throw new Error('look: a road is kept, tar or earth, and its strip reaches past it');
   return once(`${kind} ${half} ${out}`, () => { const W = 512, H = 2048, rgba = new Uint8Array(W * H * 4), mask = new Uint8Array(W * H), d = SKIN.drift(), nz = (u, v, c) => { const x = ((u % 1) + 1) % 1 * 256, y = ((v % 1) + 1) % 1 * 256, i = x | 0, j = y | 0, a = x - i, b = y - j, at = (p, q) => d[4 * (((q & 255) << 8) + (p & 255)) + c] / 255; return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b; };
     const SAND = [0.625, 0.33, 0.1875];
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const v = ((x + 0.5) / W * 2 - 1) * out, s = (1 - (y + 0.5) / H) * LONG, av = Math.abs(v), t = s / LONG, big = nz(v / 41, t, 0), mid = nz(v / 12 + 0.3, 3 * t, 1), fine = nz(v / 3, 13 * t, 2), wheel = ss(0.5, 0.1, Math.abs(Math.abs(av - half * 0.45) - 0.84)); let c, sand;
-      if (kind === 'tar') { c = mix([0.19, 0.158, 0.128], [0.275, 0.228, 0.18], big * 0.6 + mid * 0.4).map((q) => q * (1 - wheel * 0.17));
+      if (kind === 'kept') { c = mix(mix([0.19, 0.158, 0.128], [0.275, 0.228, 0.18], big), [0.098, 0.106, 0.126], 0.72).map((q) => q * (1 - wheel * 0.08)); c = mix(c, [0.72, 0.4, 0.045], ss(0.11, 0.08, av) * (s % 12 < 3 ? 1 : 0) * 0.95); c = mix(c, [0.66, 0.655, 0.63], ss(0.12, 0.09, Math.abs(av - half + 0.4)) * 0.95); sand = ss(half - 0.1, half + 0.35, av + (mid - 0.5) * 0.5 + (fine - 0.5) * 0.3); c = mix(c, [0.5, 0.315, 0.205], 0.05); }
+      else if (kind === 'tar') { c = mix([0.19, 0.158, 0.128], [0.275, 0.228, 0.18], big * 0.6 + mid * 0.4).map((q) => q * (1 - wheel * 0.17));
         const jag = (fine - 0.5) * 0.5 + (mid - 0.5) * 1.5; let crack = Math.max(0, 1 - Math.abs(v + jag * 0.5 + 0.1) / 0.035); for (const at of [7, 19, 26, 41]) crack = Math.max(crack, 1 - Math.abs(s - at + jag + v * 0.12) / 0.04); c = mix(c, c.map((q) => q * 0.2), Math.min(1, Math.max(0, crack)) * 0.8);
         const worn = ss(0.25, 0.5, mid * 0.6 + fine * 0.4), dash = s % 12 < 6 ? 1 : 0; c = mix(c, [0.72, 0.4, 0.045], ss(0.09, 0.05, av) * dash * worn * 0.85); c = mix(c, [0.66, 0.655, 0.63], ss(0.09, 0.05, Math.abs(av - half + 0.35)) * worn * 0.75);
         sand = ss(half - 0.7, half + 0.35, av + (mid - 0.5) * 1.1 + (fine - 0.5) * 0.5); c = mix(c, [0.5, 0.315, 0.205], 0.08 + 0.2 * mid * mid); }
