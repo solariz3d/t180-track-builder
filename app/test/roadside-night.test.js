@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const N = require('../home/world/outside/network.js'), { layLine } = require('../home/world/roadside/lay.js'), { JOINS } = require('../home/world/hub/roads_joins.js');
-const { places, dressOf, pool, headAt, OUT, LAMP } = require('../home/world/roadside/place.js'), Lamps = require('../home/world/roadside/lamps.js'), Glow = require('../home/world/roadside/glow.js'), Signs = require('../home/world/roadside/signs.js');
+const { places, dressOf, pool, headAt, OUT, LAMP } = require('../home/world/roadside/place.js'), Lamps = require('../home/world/roadside/lamps.js'), Glow = require('../home/world/roadside/glow.js'), Signs = require('../home/world/roadside/signs.js'), Street = require('../home/world/roadside/street.js');
 const mix = (a, b, t) => a + (b - a) * t;
 
 // ---- the made-up slope: a hillside, a road that climbs it round two hairpins, a ring road at its foot and a dirt track that joins the ring ----
@@ -16,7 +16,7 @@ const slope = (() => {
   return { name: 'the made-up slope', land: { at, tiles, normalAt: () => [0, 1, 0] }, bridges: [], river: null, roads: [{ name: 'the mountain road', kind: 'paved', w: 8.6, p: up }, { name: 'rim road', kind: 'paved', w: 9, closed: true, p: ring }, { name: 'gate track', kind: 'dirt', w: 5, p: Array.from({ length: 40 }, (_, i) => [-150, -150 - 5 * i]) }] };
 })();
 const real = { name: 'the finished land', land: require('./landfile.js').openedLand(), roads: [...N.ROADS, ...JOINS], bridges: N.BRIDGES, river: N.RIVER };
-const open = (w) => w.of || (w.of = w.roads.map((road) => { const line = layLine(road, w), spots = places(line); return { road, line, spots, lamps: Lamps.make(line, spots), glow: Glow.make(line, spots, w), signs: Signs.make(line, spots) }; }));
+const open = (w) => w.of || (w.of = w.roads.map((road) => { const line = layLine(road, w), spots = places(line); return { road, line, spots, lamps: Lamps.make(line, spots), signs: Signs.make(line, spots) }; }));
 const SHAPES = Lamps.shapes().lamp, points = (m) => Array.from({ length: m.position.length / 3 }, (_, i) => [m.position[3 * i], m.position[3 * i + 1], m.position[3 * i + 2]]);
 // a lamp's points where it stands: turned, stretched and put down, as whoever draws it does
 const stood = (c, m) => points(m).map(([x, y, z]) => [c.x + x * Math.cos(c.yaw) + z * Math.sin(c.yaw), c.y + y * c.tall, c.z - x * Math.sin(c.yaw) + z * Math.cos(c.yaw)]);
@@ -47,20 +47,10 @@ function sums(w, move = 0) {
     for (let n = 0; n < 50; n++) { const s = o.line.length * (n + 0.37) / 50, v = (((n * 7) % 11) / 5 - 1) * o.line.half; let i = 0; while (i < S.length - 2 && S[i + 1].s <= s) i++; const u = (s - S[i].s) / (S[i + 1].s - S[i].s), got = light(mix(T[4 * i + 1], T[4 * i + 5], u), v, o.line.half, mix(T[4 * i + 3], T[4 * i + 7], u)), want = byLamps(o, s, v), ds = Math.min(...o.lamps.copies.map((c) => Math.abs(c.s - s))); if (!(Math.abs(got - want) <= (ds < 12 ? 0.01 : 0.03))) bad.push(say(o, s, `light ${got.toFixed(3)}, ${want.toFixed(3)} by the lamps`)); } }
   return bad;
 }
-// the sheet on the ground lies in the land's own triangles, corners and middles, and each face is lit by one lamp of its road
-function spills(w, move = 0) {
-  const bad = []; for (const o of open(w)) for (const m of o.glow.strips) { const P = points(m), at = (x, z) => w.land.at(x + move, z), heads = o.lamps.copies.map((c) => c.head);
-    for (let t = 0; t < m.index.length; t += 3) { const q = [...m.index.slice(t, t + 3)], [a, b, c] = q.map((i) => P[i]); for (const [i, j, k] of [[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4]]) { const n = i + j + k, p = [0, 1, 2].map((e) => (a[e] * i + b[e] * j + c[e] * k) / n); if (Math.abs(at(p[0], p[2]) - p[1]) > (w === real ? 0.02 : 0.03)) { bad.push(say(o, 0, `the light is ${(p[1] - at(p[0], p[2])).toFixed(2)} m off the ground at ${p[0].toFixed(0)}, ${p[2].toFixed(0)}`)); break; } }
-      const h = [...m.head.slice(4 * q[0], 4 * q[0] + 3)]; if (!heads.some((e) => Math.hypot(e[0] - h[0], e[1] - h[1], e[2] - h[2]) < 0.01)) bad.push(say(o, 0, 'lit by no lamp of its road')); if (q.some((i) => m.head[4 * i] !== h[0])) bad.push(say(o, 0, 'a face lit by two lamps')); } }
-  return bad;
-}
 // ---- what it costs ----
 const tris = (m) => m.index.length / 3, MOST = { lamp: { near: 140, far: 12 }, sign: { near: 40, far: 6 }, board: { near: 40, far: 4 }, marker: { near: 28, far: 0 } };
 const dear = (w, times = 1) => [...['near', 'far'].filter((l) => Object.values(SHAPES[l]).reduce((n, m) => n + tris(m), 0) * times > MOST.lamp[l]).map((l) => `a lamp, ${l}`), ...open(w).flatMap((o) => o.signs.strips.filter((m) => tris(m) * times > MOST[m.part][m.level]).map((m) => say(o, m.sv[0], `${tris(m) * times} triangles for a ${m.part}, ${m.level}`)))];
 const inside = (list) => { let bad = 0; for (const m of list) { const P = points(m); for (let t = 0; t < m.index.length; t += 3) { const [i, j, k] = m.index.slice(t, t + 3), a = P[i], u = P[j].map((c, q) => c - a[q]), v = P[k].map((c, q) => c - a[q]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n); if (l < 1e-9) { bad++; continue; } if ((n[0] * m.normal[3 * i] + n[1] * m.normal[3 * i + 1] + n[2] * m.normal[3 * i + 2]) / l < 0.2) bad++; } } return bad; };
-
-// the sheet of light lies on rock with sharp folds, where a point's own direction is the mean of faces far apart: there every face has to look up, and no more
-const under = (list) => list.reduce((bad, m) => { const p = m.position; for (let t = 0; t < m.index.length; t += 3) { const [i, j, k] = m.index.slice(t, t + 3).map((q) => 3 * q); if (!((p[j + 2] - p[i + 2]) * (p[k] - p[i]) - (p[j] - p[i]) * (p[k + 2] - p[i + 2]) > 0)) bad++; } return bad; }, 0);
 
 const none = (bad, what) => assert.deepEqual(bad.slice(0, 6), [], `${bad.length} ${what}`);
 for (const w of [slope, real]) {
@@ -68,10 +58,9 @@ for (const w of [slope, real]) {
   test(`every lamp's head hangs where its light is said to come from, on ${w.name}`, () => none(heads(w), 'heads'));
   test(`nothing stands in any lane, and a sign put in one is found, on ${w.name}`, () => { none(inLane(w), 'points'); const o = open(w).find((q) => q.road.name === 'the mountain road'); assert.equal(inLane(w, [{ o, s: 100, p: o.line.point(100, 1, -0.3, 2) }]).length, 1); });
   test(`the shader's light and the lamps' own differ by no more than a hundredth, and lamps moved 3 m are found, on ${w.name}`, () => { none(sums(w), 'places'); assert.ok(sums(w, 3).length > 10); });
-  test(`the light on the ground beside lies on the ground and comes from a lamp of its road, and one laid 4 m aside is found, on ${w.name}`, () => { assert.ok(open(w).some((o) => o.glow.strips.length)); none(spills(w), 'places'); assert.ok(spills(w, 4).length > 100); });
   test(`no piece costs more than it may, and one drawn twice is found, on ${w.name}`, () => { none(dear(w), 'pieces'); assert.ok(dear(w, 2).length > 0); });
-  test(`every face looks outward, and one turned round is found, on ${w.name}`, () => { assert.equal(inside(open(w).flatMap((o) => o.signs.strips)), 0); assert.equal(under(open(w).flatMap((o) => o.glow.strips)), 0); const m = open(w).flatMap((o) => o.signs.strips)[0]; assert.equal(inside([{ ...m, index: [m.index[0], m.index[2], m.index[1], ...m.index.slice(3)] }]), 1); });
-  test(`a lamp for every place, each with one glow in the one mesh, on ${w.name}`, () => { const n = open(w).reduce((k, o) => k + o.spots.lamps.length, 0), all = Glow.halos(open(w).flatMap((o) => o.glow.copies)); assert.ok(n > 10); assert.equal(all.position.length, 12 * n); assert.equal(all.index.length, 6 * n); });
+  test(`every face looks outward, and one turned round is found, on ${w.name}`, () => { assert.equal(inside(open(w).flatMap((o) => o.signs.strips)), 0); const m = open(w).flatMap((o) => o.signs.strips)[0]; assert.equal(inside([{ ...m, index: [m.index[0], m.index[2], m.index[1], ...m.index.slice(3)] }]), 1); });
+  test(`a lamp for every place, each with one glow in the one mesh, on ${w.name}`, () => { const n = open(w).reduce((k, o) => k + o.spots.lamps.length, 0), all = Glow.halos(open(w).flatMap((o) => Glow.headsOf(o.lamps.copies))); assert.ok(n > 10); assert.equal(all.position.length, 12 * n); assert.equal(all.index.length, 6 * n); });
 }
 test('a lamp\'s faces look outward, near and far', () => assert.equal(inside([...Object.values(SHAPES.near), ...Object.values(SHAPES.far)]), 0));
 test('the lamps do not all burn alike, and a lamp burns the same every time', () => { const p = open(real).flatMap((o) => o.lamps.copies.map((c) => c.power)); assert.ok(Math.max(...p) > 1.1 && Math.min(...p) === Lamps.LEAST); const o = open(real)[4]; assert.deepEqual(Lamps.make(o.line, o.spots).copies, o.lamps.copies); });
@@ -80,11 +69,6 @@ test('no turn board stands close before a sign and hides its name', () => { cons
 test('where a road begins on another and leaves it to one side, its sign has one arrow', () => { const o = open(real).find((q) => q.road.name === 'behind the solar farm, east arm'), face = o.signs.strips.find((m) => m.part === 'sign' && m.level === 'far' && m.text === 'Papa\'s Road'); assert.equal(face.position.length / 12, 2, 'the plate of its name and one arrow'); });
 test('no two cells of the sheet share a spot', () => { const c = Object.entries(Signs.sheet().cells); for (const [a, p] of c) for (const [b, q] of c) if (a < b) assert.ok(p.x + p.w <= q.x || q.x + q.w <= p.x || p.y + p.h <= q.y || q.y + q.h <= p.y, `${a} and ${b}`); });
 test('a sign for a road that has no plate is refused', () => { const o = open(slope)[1]; assert.throws(() => Signs.make(o.line, { boards: [], markers: [], signs: [{ s: 50, side: 1, text: 'to the moon' }], rails: [] }), /no plate for "Moon"/); });
-// on flat ground the sheet gives the very light the road beside it has; and none at its rim, under a ledge, over the lamp or on a face that looks away
-const spill = (p, n, out) => { const v = ([x, y, z, w]) => ({ x: num(x), y: num(y), z: num(z), w: num(w) }); return Glow.spillLight(v(p), v(n), v([0, LAMP.height, 0, 1]), num(out)).v; };
-test('the light on the ground is the road\'s own light where the two meet', () => { for (let n = 0; n < 50; n++) { const ds = 20 * (n % 10) / 9, dv = 1 + Math.floor(n / 10) * 1.2; assert.ok(Math.abs(spill([ds, 0, dv], [0, 1, 0], 1) - pool(ds, dv)) < 0.01, `${ds}, ${dv}`); } });
-test('no light at the sheet\'s rim, under a ledge, over the lamp or on rock that looks away', () => { const up = [0, 1, 0]; assert.equal(spill([0, 0, 5], up, Glow.SPILL.wide), 0); assert.equal(spill([0, -3.5, 5], up, 3), 0); assert.equal(spill([0, 8, 5], up, 3), 0); assert.equal(spill([0, 0, 5], [0, 0, 1], 3), 0); assert.ok(spill([0, 0, 5], [0, 0, -1], 3) > 0.4); });
-test('the light on the ground asks for the land', () => { const { line, spots } = open(slope)[0]; assert.throws(() => Glow.make(line, spots), /needs the land/); });
 // where a lamp's glow is drawn, in the camera's own frame (ahead is -z), by the shader's own lines on plain numbers: its middle, the matrices left out
 const drawnAt = (x, y, z) => { const V = (...q) => { const [a, b, c] = q.map((v) => (v instanceof Num ? v.v : v)), o = { x: num(a), y: num(b), z: num(c), mul: (k) => V(a * k.v, b * k.v, c * k.v) }; o.xyz = o; return o; }, zero = Object.assign(num(0), { x: num(0), y: num(0) });
   const { vertex } = Glow.haloNodes({ attribute: () => zero, vec4: (a, ...r) => (r.length > 1 ? V(a, ...r) : a), positionLocal: V(x, y, z), modelViewMatrix: { mul: (v) => v }, cameraProjectionMatrix: { mul: (v) => v, element: () => ({ element: () => num(1.5) }) }, screenSize: { y: num(900) }, length: (v) => v, exp: (v) => num(Math.exp(v.v)), max: (a, b) => a.max(b) }); return [vertex.x.v, vertex.y.v, vertex.z.v]; };
@@ -93,4 +77,13 @@ test('the glow of a lamp behind the eye never comes out in front, and one beside
   for (const z of [0.05, 0.1, 0.39]) { const [x, y, d] = drawnAt(3, -10, -z); assert.ok(x >= 0 && y <= 0 && d <= 0 && d >= -z, `${z} m ahead: drawn at ${[x, y, d]}`); }
   assert.ok(Math.abs(drawnAt(3, -10, -50)[2] + 49.6) < 1e-9, 'one well ahead stands 0.4 m nearer');
 });
-test('a road with no lamps gets no light, and one with nothing gets nothing', () => { const { line } = open(slope)[2], bare = { lamps: [], boards: [], markers: [], signs: [], rails: [] }; for (const M of [Lamps, Glow, Signs]) assert.deepEqual(M.make(line, bare, slope), { strips: [], copies: [] }); });
+test('a road with no lamps gets no light, and one with nothing gets nothing', () => { const { line } = open(slope)[2], bare = { lamps: [], boards: [], markers: [], signs: [], rails: [] }; assert.deepEqual(Glow.headsOf([]), []); for (const M of [Lamps, Signs]) assert.deepEqual(M.make(line, bare, slope), { strips: [], copies: [] }); });
+// the one list every surface reads its lamps from (street.js): for a place, the lamps its square names
+const HEADS = () => open(real).flatMap((o) => o.lamps.copies.map((c) => ({ x: c.head[0], y: c.head[1], z: c.head[2], power: c.power })));
+const namedAt = ({ data }, x, z) => { const a = Math.floor((x + 240 * Street.CELL) / Street.CELL), b = Math.floor((z + 240 * Street.CELL) / Street.CELL), at = data[b * 480 + a]; if (!at) return []; return Array.from(data.slice(4 * at, 4 * at + Street.LAMPS)).filter(Boolean).map((n) => Array.from(data.slice(4 * n, 4 * n + 3))); };
+test('wherever one stands, every lamp in reach is named there, whichever road it belongs to', () => {
+  const heads = HEADS(), list = Street.sorted(heads), bad = []; assert.ok(list.most <= Street.LAMPS, `${list.most} lamps at one square`);
+  for (let i = 0; i < heads.length; i += 7) for (let k = 0; k < 6; k++) { const x = heads[i].x + 33 * Math.cos(k), z = heads[i].z + 33 * Math.sin(k), has = namedAt(list, x, z); for (const h of heads) if (Math.hypot(h.x - x, h.z - z) < Street.REACH - 0.01 && !has.some((q) => Math.abs(q[0] - h.x) + Math.abs(q[2] - h.z) < 0.01)) bad.push(`${x.toFixed(0)}, ${z.toFixed(0)}`); }
+  none(bad, 'places'); assert.deepEqual(namedAt(list, 7000, 7000), []); assert.deepEqual(namedAt(Street.sorted([]), 0, 0), []);
+});
+test('more lamps than there is room for are refused, and none past the land\'s edge is written', () => { const one = { x: 0, y: 8, z: 0, power: 1 }; assert.throws(() => Street.sorted(Array.from({ length: 2048 }, () => one)), /there is room for/); assert.equal(Street.sorted([{ ...one, x: 90000 }]).cells, 0); });

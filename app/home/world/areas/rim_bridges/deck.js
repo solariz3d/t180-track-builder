@@ -4,6 +4,7 @@
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { linesOn, GIVE } from '../../roadside/ring/ranks.js';
 import { on } from './way.js';
+import { roadLift } from '../../outside/landdraw.js';
 const { Fn, float, vec3, attribute, positionWorld, normalize, mix } = TSL;
 
 const KEPT = 0.63, SAND = 0.08, TWIN = 2;   // how well the rim road's tar is kept (roadside/ring/ranks.js, 2.4); how much sand lies on it here: the wind takes it off a deck, and the road's own thins out toward it (ranks.js SWEPT), so no line is broken by it; its middle line, the double one the road comes with
@@ -23,7 +24,7 @@ export function layTar({ THREE, light, look, S = null, made, step = 2.5 }) {
     if (i) for (let q = 0; q + 1 < n; q++) { const c = first + i * n + q, d = c - n; ix.push(d, d + 1, c, d + 1, c + 1, c); } }); };
   strip(from, to, tar); for (const r of runs) strip(r.from, r.to, [-W - SHOULDER.wide, ...tar, W + SHOULDER.wide], r.face ?? null, r.end);
   const g = new THREE.BufferGeometry(); for (const [name, a, k] of [['position', pos, 3], ['normal', nor, 3], ['aRoad', road, 4], ['aRank', rank, 4], ['aSide', side, 2], ['aLit', light_, 1]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, k)); g.setIndex(ix);
-  const m = new THREE.MeshBasicNodeMaterial(); m.name = 'rim-bridge-tar'; m.side = THREE.DoubleSide; m.setupEnvironment = () => null;
+  const m = new THREE.MeshBasicNodeMaterial(); m.name = 'rim-bridge-tar'; m.side = THREE.DoubleSide; m.setupEnvironment = () => null; m.positionNode = roadLift();   // toward the eye as the road is, or its lines step aside where the one goes over to the other
   m.colorNode = Fn(() => { const P = positionWorld, N = normalize(attribute('normal', 'vec3')), R = attribute('aRoad', 'vec4'), K = attribute('aRank', 'vec4');
     const lines = linesOn(R, float(TWIN), K), k = look({ P, N, v: R.x, s: R.y, half: R.z, paved: true, end: float(0), kept: K.x, sand: K.y, gravel: attribute('aSide', 'vec2').y, paint: lines.xy, middle: lines.z });
     const alb = mix(BLOWN, k.alb, k.alpha), c = light.lit({ P, N: k.N, alb, rough: float(0.95), shadow: S ? S.at(P, N) : float(1) }); return light.fog(c.mul(attribute('aLit', 'float')), P); })();

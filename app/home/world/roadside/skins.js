@@ -1,8 +1,7 @@
 // app/home/world/roadside/skins.js: WHAT EVERYTHING BESIDE THE ROADS IS MADE OF: one material for each `mat` the pieces name, worn by the same sun, dust and years as the road.
 //
-//   openSkins({ basic, light: { U, lit, fog, shadeOf }, lamp, place, pics }) -> { mats: { concrete, steel, stone, net, sheet, lens }, ready, pics, dispose }      pics: what only these wear, to be sent to the card before their shaders are made
+//   openSkins({ basic, light: { U, lit, fog, shadeOf }, place, pics }) -> { mats: { concrete, steel, stone, net, sheet, lens }, ready, pics, dispose }      pics: what only these wear, to be sent to the card before their shaders are made
 //     basic    () -> the desert's own bare material, which it disposes of itself
-//     lamp     a vec3 node: the street lamps' light on the flat road here, dusk and strength in it
 //     place    the node for positionNode: the lift toward the eye
 //     pics     landskin.js openPictures(): the walls are cut from the rock's own scan, and the sand in the gutter is the land's
 //     A geometry carries position, normal, uv, what `lamp` reads, and aMark, vec4: tint 0 to 1, how much darker; the metres it is lifted by, 0 or 1 times roadLift's;
@@ -39,7 +38,7 @@ function* marking(piece, { position: p, normal: n, uv: t }, lamps = []) {
   return out;
 }
 
-export function openSkins({ basic, light: { U, lit, fog, shadeOf }, lamp, place, pics }) {
+export function openSkins({ basic, light: { U, lit, fog, shadeOf }, place, pics }) {
   const con = scan('concrete'), noise = noisePicture(), nz = (q) => texture(noise, q), air = airNodes(TSL, U), mats = {}, own = [];
   const mark = attribute('aMark', 'vec4'), kind = floor(mark.z), is = (k) => step(abs(kind.sub(k)), 0.5), flatUp = (N) => smoothstep(0.55, 0.9, N.y);
   const ease = (c, k) => mix(vec3(1), c, k), dusk = smoothstep(0.35, 0.8, U.night);
@@ -53,7 +52,7 @@ export function openSkins({ basic, light: { U, lit, fog, shadeOf }, lamp, place,
   const tongues = (P) => { const q = P.xz, run0 = q.x.mul(0.83).add(q.y.mul(0.56)), lie0 = q.y.mul(0.83).sub(q.x.mul(0.56)), drift = nz(q.div(211)).a.mul(60).add(nz(q.div(83).add(0.6)).r.mul(17)), lie = lie0.add(drift), run = run0.add(drift.mul(0.4));
     return nz(vec2(run.div(163), lie.div(71))).g.mul(0.5).add(nz(vec2(run.div(59), lie.div(18.7)).add(0.4)).b.mul(0.32)).add(nz(vec2(run.div(13.3), lie.div(4.1)).add(0.7)).r.mul(0.18)); };
   const make = (name, look) => { const m = basic(); m.name = `roadside-${name}`; m.positionNode = place; m.colorNode = Fn(() => look(positionWorld, normalize(normalWorld), uv()))(); mats[name] = m; return m; };
-  const shown = (alb, N, P, more = vec3(0)) => { const a = alb.mul(float(1).sub(mark.x)); return fog(lit(a, N, P).add(a.mul(lamp).mul(mark.w)).add(more), P); };
+  const shown = (alb, N, P, more = vec3(0)) => { const a = alb.mul(float(1).sub(mark.x)); return fog(lit(a, N, P).add(more), P); };
   // the point where it stands, without the lift toward the eye: else what is worked out from its height would creep as one comes near
   const heightOf = (P) => P.y.sub(length(P.sub(cameraPosition)).mul(0.0006).add(0.04).mul(mark.y));
 

@@ -23,7 +23,7 @@ export function gateRoads() {
   const loop = fast(layRoad(LOOP));
   return Object.entries(WAYS).map(([name, { w, corners, heights, end }]) => {
     const [x, z] = corners[0], i = loop.p.reduce((b, q, k) => (Math.hypot(q[0] - x, q[1] - z) < Math.hypot(loop.p[b][0] - x, loop.p[b][1] - z) ? k : b), 0);
-    const { p, y } = layRoad({ corners: [loop.p[i], ...corners.slice(1)], heights: [[0, loop.y[i]], [20, loop.y[i], 20], ...heights, ['end', end]], step: 6 }); return { name, kind: 'paved', w, dark: true, runsOn: true, p, y }; });
+    const { p, y } = layRoad({ corners: [loop.p[i], ...corners.slice(1)], heights: [[0, loop.y[i]], [20, loop.y[i], 20], ...heights, ['end', end]], step: 6 }); return { name, kind: 'paved', w, dark: true, runsOn: true, bar: true, p, y }; });
 }
 export const GATE_MOUTHS = Object.keys(WAYS).map((road) => ({ road, r: 12 }));
 export const GATE_RANKS = { 'race circuit, main gate': 1.2, 'race circuit, lorry gate': 1.5, 'race circuit, back gate': [[0, 1.4], [330, 2]] };

@@ -13,15 +13,16 @@ export class Town extends Works {
 }
 export function bar(w, wears, a, b, wide, high, y) { const [x0, z0] = own(...a), [x1, z1] = own(...b); w.box(wears, Math.hypot(x1 - x0, z1 - z0), high, wide, (x0 + x1) / 2, y, (z0 + z1) / 2, { ry: Math.atan2(z0 - z1, x1 - x0) }); }
 
-const H = MAIN.half, ROAD = 3.5, WALK = 3, TOP = 0.16, BACK = 32, BULB = 7;   // m: the thick road's half width past the street's ends; a pavement's width and height; how far it goes on round a corner; how long the kerb takes to swing in at an end
+const H = MAIN.half, ROAD = 3.5, WALK = 3, TOP = 0.16, BACK = 32, [START, BULB] = MAIN.swing;   // m: the thick road's half width past the street's ends; a pavement's width and height; how far it goes on round a corner; where the kerb begins to swing in at an end and how long it takes, as the tar does (town_line.js)
+const TURN = 20;   // m from the street's middle, where the ground is the town's one slope again (town_line.js floor): a point there, so a pavement bends with it
 // where a street comes in: d, half its tar, its corners' radius (town_line.js TOWN_MOUTHS)
 const IN = { 1: [[0, 2.75, 8], [100, 3, 7], [200, 2.75, 7]], [-1]: [[0, 2.75, 8], [100, 2.75, 8]] }, ends = (k) => [{ end: MAIN.from }, ...IN[k].map(([d, h, r]) => ({ d, h, r })), { end: MAIN.to }], blocks = (k) => ends(k).slice(1).map((b, i) => [ends(k)[i], b]);
 // the line o metres in from the kerb's face, from one end of a block to the other: [v, d], v out from the street's middle
 function kerbLine([a, b], o) {
   // the pavement's back stays straight at an end while its kerb swings in, so it covers the corner of the wide street's tar
-  const back = o === WALK, out = [], arc = (c, sign, from, to) => { for (let i = 0; i <= 8; i++) { const t = (from + (to - from) * i / 8) * Math.PI / 2; out.push([H + c.r - (c.r - o) * Math.cos(t), c.d + sign * (c.h + c.r - (c.r - o) * Math.sin(t))]); } }, swing = (d, way, order) => { for (const i of order) { const t = i / 6, e = t * t * (3 - 2 * t); out.push([ROAD + (H - ROAD) * e + o, d + way * (4 + BULB * t)]); } };
-  if (a.end !== undefined) { out.push([ROAD + o, a.end - 6]); if (back) out.push([H + o, a.end - 0.6]); else swing(a.end, 1, [0, 1, 2, 3, 4, 5, 6]); } else { out.push([BACK, a.d + a.h + o]); arc(a, 1, 1, 0); }
-  if (b.end !== undefined) { if (back) out.push([H + o, b.end + 0.6]); else swing(b.end, -1, [6, 5, 4, 3, 2, 1, 0]); out.push([ROAD + o, b.end + 6]); } else { arc(b, -1, 0, 1); out.push([BACK, b.d - b.h - o]); }
+  const back = o === WALK, out = [], arc = (c, sign, from, to) => { for (let i = 0; i <= 8; i++) { const t = (from + (to - from) * i / 8) * Math.PI / 2; out.push([H + c.r - (c.r - o) * Math.cos(t), c.d + sign * (c.h + c.r - (c.r - o) * Math.sin(t))]); } }, swing = (d, way, order) => { for (const i of order) { const t = i / 6, e = t * t * (3 - 2 * t); out.push([ROAD + (H - ROAD) * e + o, d + way * (START + BULB * t)]); } };
+  if (a.end !== undefined) { out.push([ROAD + o, a.end - 6]); if (back) out.push([H + o, a.end - 0.6]); else swing(a.end, 1, [0, 1, 2, 3, 4, 5, 6]); } else { out.push([BACK, a.d + a.h + o], [TURN, a.d + a.h + o]); arc(a, 1, 1, 0); }
+  if (b.end !== undefined) { if (back) out.push([H + o, b.end + 0.6]); else swing(b.end, -1, [6, 5, 4, 3, 2, 1, 0]); out.push([ROAD + o, b.end + 6]); } else { arc(b, -1, 0, 1); out.push([TURN, b.d - b.h - o], [BACK, b.d - b.h - o]); }
   return out;
 }
 // the free length of kerb in a block, for bays: clear of its corners, its crossing and the ends
