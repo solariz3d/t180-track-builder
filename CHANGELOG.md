@@ -552,6 +552,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The palms by the drive and the fountain's water hold still from afar.** A palm's leaflet, and a streak of falling water, was thinner than a point of the picture, so it showed in one picture and was gone in the
+  next. Each is now drawn at least two points wide; fewer leaflets stand for it, and the water is paler by as much. `app/home/world/kit/thin.js`, `pack.js`, `app/home/world/roadside/ring/beds.js`, `jets.js`.
+- **No white flare in the disc under a car.** The sun in a curved panel was a point or two of the disc's mirror, hundreds of times brighter than white and never the same in two pictures, and the mirror's blur spread
+  it wide. Its brightness has a ceiling now, above what any lamp or flame gives. `app/home/world/themes/og.js`.
 - **No desert bush flashes up where none grows.** As the camera moved, a bush now and then jumped off its own shade for a single picture. The list of near plants is refilled over several frames, and the card
   was reading it half filled. It is filled apart now and handed over whole. `app/home/world/hub/garden_wild.js`.
 - **Joints, seams and leaves on the hub hold still from afar.** A joint in the concrete, the ceiling or a car's disc was thinner than a point of the picture, so a whole line showed in one picture and was gone in the

@@ -8,6 +8,7 @@
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { noise } from '../../hub/noise.js';
+import { dotAt, DOTS } from '../../kit/thin.js';
 import { RING, LEVEL, frameOf, eased, only } from './marble.js';
 import { PLAN, G, arcsAlong, longCells } from './pools.js';
 import { fallPlan, lands } from '../../areas/aqueduct/fall.js';
@@ -53,7 +54,8 @@ export function jetLook(light) {
   const dark = smoothstep(0.35, 1, light.U.night);
   const now = select(froth, float(0), select(rope, D.x.mul(T).add(c.y.mul(D.w)), fract(time.div(T).add(D.x)).mul(T).add(c.y.sub(0.5).mul(2).mul(D.w).mul(short).mul(mix(float(2.4), float(1), dark))))).clamp(0, T), u = now.div(T);
   // after dark the rope is finer: lit from below by its lamps alone. A drop is fine at any hour, and by day drawn out along its fall: as wide as they are thrown they were white lumps
-  const p = from.add(go.mul(now)).sub(vec3(0, now.mul(now).mul(G / 2), 0)), V = p.sub(cameraPosition), d = length(V), pixel = d.mul(0.00055), wide = select(froth, D.y, select(mist, D.y.mul(u.mul(1.6).add(0.5)), D.y.mul(select(rope, u.mul(u).mul(mix(float(4.5), float(7.3), dark)).add(mix(float(0.9), float(0.66), dark)), small.mul(mix(mix(float(0.30), float(0.42), smoothstep(12, 45, d)), mix(float(0.32), float(0.50), smoothstep(12, 45, d)), dark)))))), w = max(wide, pixel);
+  // Water finer than two points of the picture is drawn two wide and as much paler (K.w): finer, a drop was a white line in one picture and gone in the next
+  const p = from.add(go.mul(now)).sub(vec3(0, now.mul(now).mul(G / 2), 0)), V = p.sub(cameraPosition), d = length(V), pixel = dotAt(d).mul(DOTS), wide = select(froth, D.y, select(mist, D.y.mul(u.mul(1.6).add(0.5)), D.y.mul(select(rope, u.mul(u).mul(mix(float(4.5), float(7.3), dark)).add(mix(float(0.9), float(0.66), dark)), small.mul(mix(mix(float(0.30), float(0.42), smoothstep(12, 45, d)), mix(float(0.32), float(0.50), smoothstep(12, 45, d)), dark)))))), w = max(wide, pixel);
   const way = select(mist, vec3(0, 1, 0), go.sub(vec3(0, now.mul(G), 0))), side = normalize(cross(way, V).add(cross(vec3(0, 1, 0), V).mul(select(rope.or(mist), float(0), float(0.12)))).add(vec3(1e-5, 0, 0)));
   m.positionNode = p.add(side.mul(c.x.mul(w))).add(vec3(0, 1, 0).mul(select(froth, c.y.mul(w).mul(0.27).sub(0.07), select(mist, c.y.sub(0.5).mul(w), float(0))))).add(select(rope.or(mist), vec3(0), normalize(way.add(vec3(1e-4, 1e-3, 0))).mul(c.y.sub(0.5)).mul(w).mul(float(1).sub(off.mul(dark)))));
   const K = varying(vec4(c.x.mul(2), c.y.mul(2).sub(1), u, wide.div(w))), J = varying(vec4(D.z, off, now, smoothstep(GONE, GONE * 0.7, d).mul(select(rope.and(length(go.xz).lessThan(0.05)), smoothstep(0.37, 0.17, u), float(1)))));   // a jet thrown straight up comes down through itself: its rope thins out from six tenths of its height, and only drops reach the top
