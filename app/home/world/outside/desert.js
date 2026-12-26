@@ -43,9 +43,10 @@ import { keptAt, paintOn, startsAt, lightOn, GLOW } from '../roadside/ring/kept.
 import { linesOn, gives } from '../roadside/ring/ranks.js';
 import { drawRiver, riverLook } from './riverwater.js';
 import { fallen } from './rivergate.js';
-import { AREAS, LAKE } from '../areas/plan.js';
+import { AREAS, BESIDE, LAKE } from '../areas/plan.js';
 import { loadAreas, ORDER } from '../areas/index.js';
 import { createArrivals } from '../areas/arrive.js';
+import { createNext } from '../areas/whatnext.js';
 import { STOPS, ORDER as STOP_ORDER, MODULES as STOP_MODULES } from '../areas/stops/index.js';
 import { freeze } from '../still.js';   // still things left alone: three's walk of places passes them by
 import { shaderLine } from '../shaderline.js';
@@ -385,7 +386,8 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
       light: { lit, onLand, yard, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, together: rushing, ahead: besides, side: () => (besides() ? SIDE : 1), alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast, small, hubEdge };
     // where the page keeps no camera of the world's own (the builder), nobody can say what is seen: there each is shown as it is ready
     if (W && W.camera && !rushing()) arrive = createArrivals();
-    loader = loadAreas({ ctx, parent: group, compile, kit, arrive, onArea: (rec) => clearUnder(rec) }); await loader.done; if (gone) return;
+    const next = createNext({ at: land.at, plan: { ...AREAS, ...BESIDE } }); await next.learn(ORDER, frame); if (gone) return;
+    loader = loadAreas({ ctx, parent: group, compile, kit, arrive, next: (names) => next.pick(names, W && W.camera), onArea: (rec) => clearUnder(rec) }); await loader.done; if (gone) return;
     stops = loadAreas({ ctx, parent: group, compile, kit, plan: STOPS, order: STOP_ORDER, modules: STOP_MODULES, arrive, onArea: (rec) => clearUnder(rec) }); await stops.done; await along; await farther;
     // every place stands: what of it the rock hides from the hub is not drawn for an eye in there
     if (gone || !(W && W.camera)) return; behind = createBehind({ at: land.at, camera: W.camera, root: group, table: async () => { const r = await fetch(new URL('./seen_from.json', import.meta.url)); if (!r.ok) throw new Error(`seen_from.json answered ${r.status}`); return r.json(); } }); behind.find(frame).catch((e) => { if (!gone) console.error(`what the rock hides is drawn all the same: ${e && e.stack || e}`); });
