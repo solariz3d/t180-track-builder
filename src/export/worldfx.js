@@ -15,7 +15,7 @@ const WORLD = '../../app/home/world', LIMIT = 32768, G = 9.81, UNSAID = 'nobody 
 
 // far: m, as the hub lets go of it where it does, else where it has become a few dots
 const FAR = {
-  river: { far: 900, near: 400, cell: 480, file: 'water' }, white: { far: 2500, near: 400, cell: 480, file: 'water' }, falls: { far: 3000, cell: 480, file: 'water' }, thrown: { far: 5000, cell: 480, file: 'water' }, loop: { far: 1200, cell: 240, file: 'water' }, jets: { far: 400, cell: 60, file: 'water' },
+  river: { far: 900, near: 400, cell: 480, file: 'water' }, white: { far: 2500, near: 400, cell: 480, file: 'water' }, falls: { far: 3000, cell: 480, file: 'water' }, thrown: { far: 5000, cell: 480, file: 'water' }, loop: { far: 2500, cell: 240, file: 'water' }, jets: { far: 400, cell: 60, file: 'water' }, splash: { far: 400, cell: 60, file: 'water' }, mist: { far: 300, cell: 60, file: 'air' },
   steam: { far: 9000, cell: 480, file: 'air' }, spray: { far: 1500, cell: 240, file: 'air' }, foam: { far: 2000, cell: 480, file: 'water' }, froth: { far: 1200, cell: 480, file: 'water' }, hot: { far: 20000, cell: 960, file: 'air' }, shafts: { far: 400, cell: 240, file: 'air' }, beams: { far: 0, cell: 0, file: 'air' }, airs: { far: 20000, cell: 960, file: 'air' }, beacons: { far: 9000, cell: 480, file: 'air' }, wires: { far: 4200, cell: 960, file: 'wires' },
 };
 const EMPTY = () => ({ river: [], falls: [], thrown: [], loop: [], jets: [], steam: [], spray: [], shafts: [], beams: [], airs: [], hot: [], beacons: [], wires: [], lamps: [], wet: {}, left: [] });
@@ -67,7 +67,7 @@ function takeOne(found, place, o, W) {
   if (flows) { found.falls.push({ geo: wet(shapeOf(o, W)), as: flows.as, speed: flows.speed, k, place }); return true; }
   if (/^desert-river-\d+$/.test(name)) { found.river.push(riverOf(o, W)); return true; }
   if (/^ring-jets-/.test(name)) { found.jets.push(...jetsOf(o)); return true; }
-  if (name === 'ring-flow') { if (o.parent.name === 'ring-near-loop') found.loop.push(shapeOf(o, W, ['aFlow'])); return true; }   // (its other two are the same water, for an eye further off)
+  if (name === 'ring-flow') { const s = shapeOf(o, W, ['aFlow']); (found.wet['ring.kn5'] = found.wet['ring.kn5'] || []).push(...s.positions); if (o.parent.name === 'ring-near-loop') found.loop.push(s); return true; }   // (its other two are the same water, for an eye further off: they stand still in the world's file too)
   if (m.name === 'plant-steam') { const P = o.geometry.attributes.position, A = o.geometry.attributes.aPuff, v = new THREE.Vector3(); let tower = 0; for (let i = 0; i < P.count; i += 4) if (A.getZ(i) === 0) { const first = 30 * Math.sqrt(0.5 / 12); v.set(P.getX(i) - first * Math.cos(tower), P.getY(i), P.getZ(i) - first * Math.sin(tower)).applyMatrix4(o.matrixWorld); found.steam.push({ at: v.toArray(), k, place }); tower++; } return true; }   // (areas/nuclear/steam.js: a tower's first puff stands off its middle by so much, a radian further round for each tower)
   if (m.name === 'wires' && o.isLine) { found.wires.push(...wiresOf(o, W)); return true; }
   if (name === 'cave-beam') { const q = o.geometry.parameters, way = new THREE.Vector3(0, -1, 0).transformDirection(o.matrixWorld).toArray(), top = at.map((v, i) => v - way[i] * 48.5); found.shafts.push({ from: top, to: at.map((v, i) => v + way[i] * 19.5), r: (q.radiusTop - 0.1) / 1.8, place }); return true; }   // (areas/cave/beam.js: from 9 to 88 m below the mirror, and the craft it falls on at 68)
@@ -128,6 +128,10 @@ function dressFx(found) {
   laid('thrown', (l) => fx.jets('THROWN', l, { along })); laid('jets', (l) => fx.jets('JETS', l, { along }));
   laid('foam', (l) => l.flatMap((s, i) => fx.foam(`FOAM_${i}`, { at: s.at, size: 44 * s.k })), found.thrown.map((j) => ({ k: j.k || 1, at: along(j, j.land).map((v, c) => v + (c === 1 ? 0.1 + 0.15 * (j.k || 1) : 0)) })));   // (it is thrown to 0.1 m under the water)
   laid('froth', (l) => l.flatMap((s, i) => fx.froth(`FROTH_${i}`, { at: s.at, size: 40 * s.k })), found.thrown.map((j) => ({ k: j.k || 1, at: along(j, j.land).map((v, c) => v + (c === 1 ? 0.1 + 0.25 * (j.k || 1) : 0)) })));
+  // where a jet of the ring's lands: froth driven outward over the pool, and a breath of drops over it, each as large as its rope is thick
+  const feet = found.jets.filter((j) => j.go[1] > 0).map((j) => ({ k: j.k || 1, at: along(j, 2 * j.go[1] / G), size: Math.min(5, Math.max(1.4, 9 * j.cord)) }));
+  laid('splash', (l) => l.flatMap((s, i) => fx.froth(`SPLASH_${i}`, { at: [s.at[0], s.at[1] + 0.06, s.at[2]], size: s.size }).concat(fx.rings(`RINGS_${i}`, { at: [s.at[0], s.at[1] + 0.04, s.at[2]], size: 3.5 * s.size }))), feet);
+  laid('mist', (l) => l.flatMap((s, i) => fx.steamCards(`MIST_${i}`, { at: s.at, r: 0.3 * s.size, tall: 0.6 * s.size, pace: 1.6, lean: 0.1 })), feet);
   if (found.hot.length) for (const far of [false, true]) add('hot', far ? 0 : found.hot.length, meshesOf(`HOT_${far ? 'FAR' : 'NEAR'}`, found.hot.flatMap((s, i) => fx.hot(`HOT_${i}`, s.geo, { colour: s.colour, power: HOT, off: (far ? HOT_OFF.far : HOT_OFF.near) * (s.k || 1) })), far ? { cell: FAR.hot.cell, from: HOT_OFF.at, to: FAR.hot.far } : { cell: FAR.hot.cell, to: HOT_OFF.at }));
   laid('loop', (l) => l.flatMap((s, i) => loopOf(s).flatMap(([what, geo]) => fx.run(`LOOP_${i}`, geo, what))));
   laid('steam', (l) => l.flatMap((s, i) => fx.steamCards(`STEAM_${i}`, { at: s.at, r: 40 * s.k, tall: 84 * s.k, pace: 84 * 0.021 * s.k })));
@@ -153,7 +157,8 @@ function dressFx(found) {
 function loopOf(s) {
   const A = s.aFlow.array, k = s.aFlow.size, I = s.indices, heap = [], sheet = [], most = Math.max(...Array.from({ length: A.length / k }, (_, i) => (A[k * i + 1] > 0 ? A[k * i] : 0))); for (let t = 0; t < I.length; t += 3) (A[k * I[t]] > most + 0.5 ? heap : sheet).push(I[t], I[t + 1], I[t + 2]);
   const uvs = (f) => { const u = new Float32Array(s.uvs.length); for (let i = 0; i < u.length / 2; i++) u.set(f(i), 2 * i); return u; }, up = pushed(s, 0.1);
-  return [['flecks', { ...up, uvs: uvs((i) => [s.uvs[2 * i], A[k * i + 1]]), indices: sheet }], ['white', { ...up, uvs: uvs((i) => [s.uvs[2 * i], s.uvs[2 * i + 1] * 1.5]), indices: heap }]].filter(([, g]) => g.indices.length);
+  // two films of it, the second a hand nearer the eye, coarser and quicker: one picture that runs over a smooth shape still reads as a picture
+  return [['flecks', { ...up, uvs: uvs((i) => [s.uvs[2 * i], A[k * i + 1]]), indices: sheet }], ['white', { ...pushed(s, 0.16), uvs: uvs((i) => [s.uvs[2 * i] * 1.7 + 9, A[k * i + 1] * 0.7]), indices: sheet }], ['white', { ...up, uvs: uvs((i) => [s.uvs[2 * i], s.uvs[2 * i + 1] * 1.5]), indices: heap }]].filter(([, g]) => g.indices.length);
 }
 
 function stopsOf(found) {
