@@ -105,12 +105,13 @@ test('the lanes are as wide as stated, with head room under the gate and over th
   assert.ok(S.spiral.y(s) - 0.6 > Z.HEAD, `${S.spiral.y(s)} m over the way in`);
 }));
 
-test('the gate is 14 m clear, and the pillars keep one rhythm past it', () => each((S, n) => {
+test('the gate is 14 m clear, and the pillars keep one rhythm past it, but for the way out at the back', () => each((S, n) => {
   const G = S.gate, P = S.lower;
   for (const a of P.pillars) assert.ok(Math.cos(a - G.a) < 0 || Math.abs(P.pillarR * Math.sin(a - G.a)) > G.pierAt + G.pierW / 2 + 1, `${n} cars: a pillar in the gate`);
   for (const c of S.columns) if (Math.cos(c.a - G.a) > 0 && c.r > S.loop.r1) assert.ok(Math.abs(c.r * Math.sin(c.a - G.a)) > G.clear / 2 + S.colR, `${n} cars: a column in the gate`);
   assert.ok(G.pierAt - G.pierW / 2 >= 7 && G.r0 > S.loop.r1 + 2);
-  for (let i = 1; i < P.pillars.length; i++) near(P.pillars[i] - P.pillars[i - 1], P.step, 1e-9, 'the pillars\' step');
+  const own = P.pillars.filter((a) => Math.abs(Math.abs(a - S.back.a) * P.pillarR - S.back.pillarAt) > 1e-6); assert.equal(own.length, P.pillars.length - 2, `${n} cars: a pillar on each side of the way out`);
+  for (let i = 1; i < own.length; i++) if (own[i - 1] > S.back.a || own[i] < S.back.a) near(own[i] - own[i - 1], P.step, 1e-9, 'the pillars\' step');
   near(P.pillars[0] - G.a, G.a + TAU - P.pillars.at(-1), 1e-9, 'the gate\'s two sides');
   near(1.5 * P.step * P.pillarR, G.pierAt, 0.2, `${n} cars: a pier stands where a pillar would`);
   const outer = P.foot[0]; for (const c of S.columns) assert.ok(c.r + S.colR < outer - 1, 'a column in the pillars');
@@ -122,6 +123,12 @@ test('the lane off the spiral never runs straight and never turns back, and ends
   let was = 1 / S.spiral.rc; for (let i = 1; i < pts.length; i++) { const k = angle(pts[i][2], pts[i - 1][2]) / Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); assert.ok(k > 1 / 40 && k < was + 1e-3, `${n} cars: it turns ${k.toFixed(4)} a metre at ${i}`); was = k; }
   const [x, z, h] = pts.at(-1), r = Math.hypot(x, z); near(angle(h, Math.atan2(z, x) + Math.PI / 2), 0, 1e-9, 'its end lies along the circle');
   assert.ok(r - S.spiral.width / 2 >= lane0 && r + S.spiral.width / 2 <= lane1, `${n} cars: its end is not in the lane, ${r}`);
+}));
+
+test('a car can drive out at the back: no pillar and no column stands in the bridge\'s lane, nor within a metre of its parapets', () => each((S, n) => {
+  const B = S.back, off = (r, a) => (Math.cos(a - B.a) > 0 ? Math.abs(r * Math.sin(a - B.a)) : Infinity), wide = B.half + 0.6;
+  for (const a of S.lower.pillars) assert.ok(off(S.lower.pillarR, a) > wide + 1, `${n} cars: a pillar ${off(S.lower.pillarR, a).toFixed(2)} m off the bridge's line`);
+  for (const c of S.columns) if (c.r > S.rr) assert.ok(off(c.r, c.a) > wide + 1, `${n} cars: a column ${off(c.r, c.a).toFixed(2)} m off the bridge's line`);
 }));
 
 test('the lane off the spiral is clear of the opening\'s wall and the upper ring\'s pillars', () => each((S, n) => {

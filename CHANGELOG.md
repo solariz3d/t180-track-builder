@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **A small round place behind the hub, over a bridge.** The cars from before had nowhere of their own. The hub's back wall is open now, on the line of the way in, and a bridge goes over the pool to a round floor three steps up, with
+  a bay for each car and none of them in yet. It is the hub's small sister: one storey of the same pale concrete, a roof on ribs over every bay with the middle open to the sky, sun panels on it, green hanging over both its edges, palms round its foot, and by night a lamp over each car. The bridge's line turns with the number of cars, because a
+  fixed one would have met a column; the pool's jets are left out under it. `areas/protos/`, `hub/sizes.js` (`back`), `roadside/ring/jets.js`.
 - **What flows, steams and shines can be written for Assetto Corsa.** The desert's surfaces went over and stood still: no falling water, no jets, no current, no steam, no beams, and the wires between the masts were missing. Each has a way into the track's own files now, by the game's
   patch: pictures that run at the water's own pace, light that is added to the air and goes out by day or by night, steam as climbing cards or as the patch's smoke, wires that grow faint with distance. A player installs nothing. One of each stands on the small trial track with a camera on it, and
   two boards that tell which way a picture runs. Not in the written world yet, and not seen in the game. `src/export/look/fx.js`, `fxpictures.js`, `fxtrial.js`.

@@ -116,17 +116,17 @@ export function ringGeo(S) {
   sweep(k, [[S.edge + 0.15, y0 + 0.1], [S.edge + 0.25, y0], [r1 - 1.35, y0], [r1 - 1.35, y0 + 0.07], [r1 - 1.15, y0 + 0.07], [r1 - 1.15, y0], [r1 - 0.45, y0 + 0.02], [r1 - 0.05, y0 + 0.36], [r1, y0 + 0.46],
     [r1, y0 + 0.92], [r1 - 0.04, y0 + 0.94], [r1 - 0.04, y0 + 0.985], [r1, y0 + 1.005], [r1, lip - 0.05], [r1 - 0.05, lip], [r1 - 0.33, lip], [r1 - 0.38, lip - 0.05], [r1 - 0.38, bed],
     [e + 0.24, bed], [e + 0.24, lip - 0.35], [e + 0.2, lip - 0.31], [e + 0.04, lip - 0.31], [e, lip - 0.35], [e, S.deckY - 0.02]], n, 0, TAU, false);
-  const G = S.gate, half = G.clear / 2 + G.pierW - 0.1, w0 = S.edge - 1.2, w1 = S.edge + 0.4, da = Math.asin(half / w0), a0 = G.a + da, a1 = G.a + TAU - da;
-  sweep(k, [[w0, -0.3], [w0, 0.72], [w0 + 0.04, 0.76], [w0 + 0.18, 0.76], [w0 + 0.22, 0.72], [w0 + 0.22, 0.6], [w1 - 0.22, 0.6], [w1 - 0.22, 0.72], [w1 - 0.18, 0.76], [w1 - 0.04, 0.76], [w1, 0.72], [w1, -0.3]], 300, a0, a1);
+  const G = S.gate, half = G.clear / 2 + G.pierW - 0.1, w0 = S.edge - 1.2, w1 = S.edge + 0.4, da = Math.asin(half / w0), db = Math.asin((S.back.wallAt - 0.1) / w0);
+  for (const [a0, a1] of [[G.a + da, S.back.a - db], [S.back.a + db, G.a + TAU - da]]) sweep(k, [[w0, -0.3], [w0, 0.72], [w0 + 0.04, 0.76], [w0 + 0.18, 0.76], [w0 + 0.22, 0.72], [w0 + 0.22, 0.6], [w1 - 0.22, 0.6], [w1 - 0.22, 0.72], [w1 - 0.18, 0.76], [w1 - 0.04, 0.76], [w1, 0.72], [w1, -0.3]], 150, a0, a1);
   { const r = r1, d = Math.asin((G.clear / 2 + 0.15) / r), y = G.lintelY0, t = G.y1 - 0.32;   // the lintel, proud of the ring and between the piers
     sweep(k, [[r - 1.0, y + 0.06], [r - 0.94, y], [r + 0.1, y], [r + 0.1, y + 0.08], [r + 0.34, y + 0.08], [r + 0.34, y], [r + 0.64, y], [r + 0.72, y + 0.08], [r + 0.72, y + 1.2], [r + 0.68, y + 1.23], [r + 0.68, y + 1.29], [r + 0.72, y + 1.32],
     [r + 0.72, t - 0.06], [r + 0.66, t], [r - 0.2, t], [r - 0.2, y + 1.2], [r - 1.0, y + 1.0]], 40, G.a - d, G.a + d); }
   sweep(k, [[w1 - 0.1, 0], [S.lower.foot[1] + 0.75, 0], [S.lower.foot[1] + 0.8, -0.05], [S.lower.foot[1] + 0.8, -0.4]], n, 0, TAU, false);
   return k.geometry();
 }
-export const troughs = (S) => { const G = S.gate, da = Math.asin((G.clear / 2 + G.pierW) / (S.edge - 1.2));
-  return [{ name: 'rim', r0: S.edgeR + 0.24, r1: S.lower.r1 - 0.38, y: S.lower.y0 + S.lower.h - 0.42, arc: null }, { name: 'ground', r0: S.edge - 0.98, r1: S.edge + 0.18, y: 0.63, arc: [G.a + da, G.a + TAU - da] }]; };
-export const soilGeo = (S) => { const k = new Skin(); for (const t of troughs(S)) sweep(k, [[t.r0 - 0.01, t.y], [t.r1 + 0.01, t.y]], 300, t.arc ? t.arc[0] : 0, t.arc ? t.arc[1] : TAU, false); return k.geometry(); };
+export const troughs = (S) => { const G = S.gate, B = S.back, da = Math.asin((G.clear / 2 + G.pierW) / (S.edge - 1.2)), db = Math.asin(B.wallAt / (S.edge - 1.2));
+  return [{ name: 'rim', r0: S.edgeR + 0.24, r1: S.lower.r1 - 0.38, y: S.lower.y0 + S.lower.h - 0.42, arcs: null }, { name: 'ground', r0: S.edge - 0.98, r1: S.edge + 0.18, y: 0.63, arcs: [[G.a + da, B.a - db], [B.a + db, G.a + TAU - da]] }]; };
+export const soilGeo = (S) => { const k = new Skin(); for (const t of troughs(S)) for (const [a0, a1] of t.arcs || [[0, TAU]]) sweep(k, [[t.r0 - 0.01, t.y], [t.r1 + 0.01, t.y]], t.arcs ? 150 : 300, a0, a1, false); return k.geometry(); };
 
 // the gate: two piers, their outer faces leaning out as the pillars do
 export function gateGeo(S) {
@@ -193,7 +193,7 @@ export function driftGeo(S) {
     if (i && j) { const w = rs.length, e1 = i * w + j, e0 = e1 - w; if (Math.max(q, verts[e1 - 1][6], verts[e0][6], verts[e0 - 1][6]) > -GRAINS) ix.push(e0 - 1, e1 - 1, e1, e0 - 1, e1, e0); } }));
   // the feet it lies against, as they stand where the sand reaches them: their chamfers, and the lean that carries a face a little outward
   const foot = (a, r0, r1, x, hz, c) => { const to = radial(a), [mx, , mz] = to((r0 + r1) / 2, x, 0); return { x: mx, z: mz, reach: Math.hypot(r1 - r0, 2 * hz) / 2, edge: [[r0 + c, -hz], [r1 - c, -hz], [r1, -hz + c], [r1, hz - c], [r1 - c, hz], [r0 + c, hz], [r0, hz - c], [r0, -hz + c]].map(([r, z]) => { const q = to(r, x + z, 0); return [q[0], q[2]]; }) }; };
-  const holes = [...[-1, 1].map((g) => foot(G.a, G.r0 + HAIR, G.r1 - 1.5 + 0.02, g * G.pierAt, G.pierW / 2 - HAIR, 0.06)), ...R.pillars.map((a) => foot(a, pr - 0.89, pr + 0.4 - HAIR, 0, 0.2 - HAIR, 0.06))];
+  const holes = [foot(S.back.a, e - 2, R.foot[1] + 9, 0, S.back.half + 0.5, 0.06), ...[-1, 1].map((g) => foot(G.a, G.r0 + HAIR, G.r1 - 1.5 + 0.02, g * G.pierAt, G.pierW / 2 - HAIR, 0.06)), ...R.pillars.map((a) => foot(a, pr - 0.89, pr + 0.4 - HAIR, 0, 0.2 - HAIR, 0.06))];
   const left = without(verts, ix, holes), g = new THREE.BufferGeometry(), of = (from, to) => new THREE.Float32BufferAttribute(verts.flatMap((v) => v.slice(from, to)), to - from);
   g.setAttribute('position', of(0, 3)); g.setAttribute('normal', of(3, 6)); g.setAttribute('thick', of(6, 7)); g.setIndex(left); return g;
 }
