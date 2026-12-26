@@ -138,13 +138,13 @@ function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
   // way. Neither is needed: the frame's own drawing has just worked the places out, and nothing but the cars' own groups is in the mirror's layer. So
   // for its draw the scene's walk of places is switched off, and every top group that is not a car's and holds no light is hidden (the lights stay
   // in: a light set that differs from the frame's would build the cars' shaders anew). lean(false) is the measuring surface's: the old way
-  let lean = true, short = null, shortAt = -1, shortN = 0;
+  let lean = true, short = null, shortAt = -1, shortN = 0; const top = scene.children;
   const others = (s) => {   // the top groups the mirror need not walk: looked up again when the scene's top changes, and now and then
+    if (s.children !== top) return passed(s);   // (drawn with a few of its things at its top, held.js: looked up each time, and the list of the whole scene kept)
     if (short && shortAt === s.children.length && ++shortN < 600) return short;
     shortAt = s.children.length; shortN = 0;
-    short = s.children.filter((c) => { if (c === node.target || c.isCamera || slots.some((sl) => sl.sg === c)) return false; let need = false; c.traverse((o) => { if (o.isLight || o.layers.isEnabled(MIRROR.LAYER)) need = true; }); return !need; });   // (and nothing that is in the mirror's own layer)
-    return short;
-  };
+    return (short = passed(s)); };
+  const passed = (s) => s.children.filter((c) => { if (c === node.target || c.isCamera || slots.some((sl) => sl.sg === c)) return false; let need = false; c.traverse((o) => { if (o.isLight || o.layers.isEnabled(MIRROR.LAYER)) need = true; }); return !need; });   // (and nothing that is in the mirror's own layer)
   // NOT DRAWN WHERE NO TOP CAN BE SEEN TO MIRROR (MIRROR.LEAST): the cars are left out of it once, which leaves it clear, and then it is let be until a top is tall enough again
   const clear = new WeakSet(), buffer = new THREE.Vector2(), stood = [];   // where the tops stand: read when first asked, for the slots are filled after the mirror is made
   const tall = (cam) => { if (!cam.isPerspectiveCamera) return Infinity; if (stood.length !== slots.length) stood.splice(0, stood.length, ...slots.map((sl) => [sl.sg.position.x, sl.sg.position.z])); const e = cam.matrixWorld.elements; return topsTall([e[12], e[13], e[14]], stood, y, R, renderer.getDrawingBufferSize(buffer).y / 2 * Math.abs(cam.projectionMatrix.elements[5])); };
@@ -190,7 +190,7 @@ function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
     }
   };
   // meshes that are not a car's: in the mirror's layer once their materials are ready for it, and only while they are wanted
-  let wanted = false; const also = (meshes, on) => { wanted = !!on; for (const o of meshes) if (!wanted) o.layers.disable(MIRROR.LAYER); return wanted ? make(meshes.map((o) => [o.geometry, o.material])).then((all) => { if (all && wanted) for (const o of meshes) o.layers.enable(MIRROR.LAYER); return all; }) : Promise.resolve(true); };
+  let wanted = false; const also = (meshes, on) => { wanted = !!on; for (const o of meshes) if (!wanted) o.layers.disable(MIRROR.LAYER); return wanted ? make(meshes.map((o) => [o.geometry, o.material])).then((all) => { if (all && wanted) { for (const o of meshes) o.layers.enable(MIRROR.LAYER); short = null; } return all; }) : Promise.resolve(true); };
   const tick = () => { tagLights(); visit(); compile(); };
   // materials made ready for the mirror before any mesh wears them (a car's full pictures, ahead of an idle shot): [geometry, material] pairs -> true once all are
   const make = (pairs) => { tagLights(); for (const [geo, m] of pairs) if (!queued.has(m)) { queued.add(m); pending.push([geo, m]); } return Promise.resolve(compile()).then(() => pairs.every(([, m]) => ready.has(m))); };
