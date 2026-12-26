@@ -263,14 +263,14 @@ for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { let low = 
 }
 
 const inReach = (p, x, z, m) => { const f = p.footprint, R = f.r || Math.hypot(f.w / 2 + Math.abs(f.cx || 0), f.d / 2 + Math.abs(f.cz || 0)); return Math.abs(x - p.x) < R + m && Math.abs(z - p.z) < R + m; };
-// ---- THE THIN BLADES TAKEN OFF everywhere else (tools/land/worn.cjs): not in the ground of a road or of a place, whose heights are read off this sheet and stay as they are, and
+// ---- THE THIN BLADES TAKEN OFF everywhere else (tools/land/worn.cjs): not in the ground of a road or of a place, whose heights are read off this sheet and stay as they are (rock.worn: a road with heights of its own says how many metres past its tar are enough), and
 // only what was rock from the first: a low wall is meant to be thin. The tiles are still chosen by the land as it was (rough): a road that crosses from one tile to a coarser one
 // lies on that one's edge, so another choice would move it by a few centimetres ----
 let rough = H;
 {
   const free = new Float32Array(N * N).fill(1), hold = (x, z, m, far) => { const i0 = Math.max(0, Math.floor((x - far + HALF) / CELL)), i1 = Math.min(N - 1, Math.ceil((x + far + HALF) / CELL)), j0 = Math.max(0, Math.floor((z - far + HALF) / CELL)), j1 = Math.min(N - 1, Math.ceil((z + far + HALF) / CELL));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * N + i, w = ss(m, far, Math.hypot(i * CELL - HALF - x, j * CELL - HALF - z)); if (w < free[k]) free[k] = w; } };
-  for (const R of NET.ROADS) { const m = R.w / 2 + 15; for (let i = 0; i + 1 < R.p.length; i++) { const a = R.p[i], b = R.p[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6)); for (let q = 0; q <= n; q++) hold(mix(a[0], b[0], q / n), mix(a[1], b[1], q / n), m, m + 25); } }
+  for (const R of NET.ROADS) { const m = R.w / 2 + (R.rock && R.rock.worn !== undefined ? R.rock.worn : 15); for (let i = 0; i + 1 < R.p.length; i++) { const a = R.p[i], b = R.p[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6)); for (let q = 0; q <= n; q++) hold(mix(a[0], b[0], q / n), mix(a[1], b[1], q / n), m, m + 25); } }
   for (const b of buttes) if (b.r < 45) hold(b.x, b.z, b.r + 15, b.r + 45);   // a rock that was planned slim stays as slim and as tall
   // two of the places are no ground at all but a stretch of country: the power lines of the whole map, and the hidden canyon, whose own roads are held like any other
   const PLACES = [...Object.values(AREAS), ...Object.values(P_.BESIDE)].filter((p) => p.footprint && p.name !== 'lines' && p.name !== 'hidden');

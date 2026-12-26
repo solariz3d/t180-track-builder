@@ -181,7 +181,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   // ---- the rooms behind the mouths: the land's own rock, lit by what comes in at the mouth or down the shaft ----
   const rooms = {}; for (const m of mouths) { const mat = basic(); mat.side = THREE.DoubleSide;
     mat.colorNode = Fn(() => { const P = positionWorld, N0 = normalize(normalWorld), k = landAlb(P, N0, vec2(0, 0)); TSL.Discard(m.place.shaft ? m.local(P).y.greaterThan(12).and(length(vec2(m.local(P).x.sub(m.place.shaft.x), m.local(P).z.sub(m.place.shaft.z))).lessThan(m.place.shaft.r)) : float(0).greaterThan(1));
-      const inSun = m.sun(P, toSun), open = m.sky(P), bounce = vec3(0.30, 0.15, 0.08).mul(U.oSun).mul(open).mul(0.55);
+      const inSun = m.sun(P, toSun), open = m.sky(P), bounce = vec3(0.30, 0.15, 0.08).mul(mix(vec3(1), C('sunCol'), U.night)).mul(U.oSun).mul(open).mul(0.55);
       return fog(k.alb.mul(C('oAmb').mul(open).add(bounce).add(C('sunCol').mul(U.oSun).mul(dot(k.N, toSun).max(0)).mul(inSun))), P); })();
     const g = drawRoom({ mouth: m, mat }); g.traverse((o) => { if (o.isMesh) geos.push(o.geometry); }); group.add(g); rooms[m.place.name] = g; }
   { const mat = basic(), g = fallen(); mat.colorNode = Fn(() => { const P = positionWorld, k = landAlb(P, normalize(normalWorld), vec2(0, 0)); return fog(lit(k.alb.mul(k.ao), k.N, P), P); })(); geos.push(g); group.add(rooms['fallen rocks'] = new THREE.Mesh(g, mat)); rooms['fallen rocks'].name = 'desert-fallen-rocks'; }   // before the river's mouth (rivergate.js); they come in with the rooms

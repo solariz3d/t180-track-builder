@@ -14,6 +14,11 @@
 export const MEETS = [
   { road: 'the gooseneck', end: 1, on: 'the south loop', sharp: 9, wide: 75, ease: 1.25 },
   { road: 'the south loop', end: 0, on: 'rim road', sharp: 14, wide: 42, ease: 1.35 },
+  // the south half of the rim loop, between walls of rock: corners a car takes slowly, as wide as the rock leaves room for
+  { road: 'the rim loop, south', end: 0, on: 'the west rim', sharp: 8, wide: 17, ease: 1.3 },
+  { road: 'the rim loop, south past the gap', end: 1, on: 'the south face', sharp: 9, wide: 11, ease: 1.3 },
+  { road: 'the loop at the edge', end: 0, on: 'the rim loop, south', sharp: 9, wide: 14, ease: 1.3 },
+  { road: 'the loop at the edge', end: 1, on: 'the rim loop, south', sharp: 9, wide: 11, ease: 1.3 },
 ];
 export const meetAt = (road, end) => MEETS.find((q) => q.road === road && q.end === (end ? 1 : 0));
 

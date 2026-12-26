@@ -4,6 +4,7 @@
 //   ROADS    [{ name, kind: 'paved' | 'dirt', w, p: [[x, z], ...], y?: [m, ...], wall?, ditch?, crosses? }]   p is written out dense, never to be curved again.
 //            crosses: it may lie on the clear ground round the hub (areas/plan.js CLEAR_R): the ring, whose bends come inside it round a nose of rock, and a road that leaves the ring there
 //            runsOn: another road goes on from its last point in the same line, so its ground does not run out there
+//            sand: how much of the sand its rank would have blow on to it does (left out: all of it, 1)
 //            square: [first, last], true at an end where a bridge of its own carries it on (areas/rim_bridges/): no ground is made or cut past it
 //            tilt: like lean, for the ground alone: by an end that lies on another road the bed leans as that one climbs, or, level across, it would cover the other's tar on the low side
 //            lean, bend, shoulder, gravel: on a road laid by roadline.js, which gives y too. shoulder is the paved strip inside the tar's edge, gravel the stones beyond it

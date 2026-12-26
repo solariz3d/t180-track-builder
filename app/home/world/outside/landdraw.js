@@ -188,6 +188,7 @@ const IN = [1 / 6, 1 / 2, 5 / 6], WITHIN = IN.flatMap((u) => IN.map((v) => (u + 
 // second begins, so the grade runs through the joint.
 // A road with a lean (roadline.js) has its points where its shape turns: the middle, both edges of the tar, both edges of the stones. The tar leans or is crowned, the
 // stones fall outward from its plane on either side, and from their edge the strip runs down to the land. Its normals are read off those points
+const BESIDE = 0.4, BESIDE_TO = 3;   // m: how far under the tar the strip beside it may lie at a square end, and for how far along
 const ENDS = 8, CLOSE = 0.4;   // m
 // a line's pieces in runs of RUN, each with a circle round it, so a run that lies whole beyond the farthest the nearest can be is passed by. Kept for a line that is asked again and again (a bed's)
 const RUN = 32, runsOf = (rows) => { const out = []; for (let i = 0; i + 1 < rows.length; i += RUN) { const to = Math.min(rows.length - 1, i + RUN), m = rows[(i + to) >> 1]; let r = 0; for (let k = i; k <= to; k++) r = Math.max(r, Math.hypot(rows[k].x - m.x, rows[k].z - m.z)); out.push({ i, to, x: m.x, z: m.z, r: r + 1e-6 }); } return out; }, kept = new WeakMap(), runsKept = (rows) => { if (!kept.has(rows)) kept.set(rows, runsOf(rows)); return kept.get(rows); };
@@ -227,10 +228,11 @@ export function roadBed(road, { land, bridges = BRIDGES, roads = ROADS, plain = 
   const decks = bridges.filter((b) => b.road === road.name).map((b) => ({ ...b, rise: own ? null : [b.from, b.to].map((d) => b.deck - across(d)[MID]) }));
   const comes = (r) => !r.y && !r.closed && [r.p[0], r.p[r.p.length - 1]].some((e) => offWithin(road.p, e, road.w / 2) < road.w / 2);
   const joins = !shut ? [0, last].flatMap((i) => { const on = roads.filter((r) => r.name !== road.name && r.name !== road.into && r.into !== road.name && (own ? !comes(r) : r.y)).map((r) => ({ r, off: offWithin(r.p, [rows[i].x, rows[i].z], r.w / 2) })).filter((q) => q.off < q.r.w / 2).sort((a, b) => a.off - b.off)[0]; return on ? [{ s: rows[i].s, tar: on.r.w / 2, bed: alone(on.r) }] : []; }) : [];
+  const ledge = (d) => !!road.square && ((road.square[0] && d < BESIDE_TO) || (road.square[1] && s - d < BESIDE_TO));   // by an end cut square the ground falls to the foot of a bridge's wall: the strip beside the tar stays up, or the shelf under it would stand through it and lift the tar's edge
   const pos = new Float32Array(rows.length * nc * 3), nor = new Float32Array(rows.length * nc * 3), made = [];   // made: how far each row is the road's own shape and not the land's, 0 to 1
   rows.forEach((r, i) => { let near = null, w = 0; for (const b of decks) { const off = Math.max(b.from - r.s, r.s - b.to, 0) / EASE, k = off < 1 ? 1 - off * off * (3 - 2 * off) : 0; if (k > w) { w = k; near = b; } } made.push(w);
     r.deck = w === 1; cols.forEach((c, q) => { const v = r.deck ? Math.max(-road.w / 2, Math.min(road.w / 2, c)) : c, X = r.x - r.tz * v, Z = r.z + r.tx * v, g = land.at(X, Z); let y = g;
-      if (own) { const up = lean ? Y[i] + over(i, v) : Y[i]; y = q === 0 || q === nc - 1 ? g + (up - g) * w : up; }
+      if (own) { const up = lean ? Y[i] + over(i, v) : Y[i]; y = q === 0 || q === nc - 1 ? Math.max(g + (up - g) * w, ledge(r.s) ? up - BESIDE : -Infinity) : up; }
       else if (w === 1) y = near.deck; else if (near) { const off = Math.max(near.from - r.s, r.s - near.to), to = land.at(r.x, r.z) + near.rise[r.s < near.from ? 0 : 1]; y = g + (to - g) * (q === 0 || q === nc - 1 ? 1 - THREE.MathUtils.smoothstep(off, LEVEL, EASE) : w); }
       for (const j of joins) { if (r.deck || Math.abs(r.s - j.s) > 3 * EASE) continue; const n = nearest(j.bed.rows, X, Z, runsKept(j.bed.rows)), k = 1 - THREE.MathUtils.smoothstep(n.off - j.tar, 0, EASE); if (k) { y += (j.bed.height(n.s, Math.max(-j.tar, Math.min(j.tar, n.v))) - y) * k; made[i] = Math.max(made[i], k); } }
       pos.set([X, y, Z], 3 * (i * nc + q)); }); });
