@@ -74,15 +74,15 @@ function hut(w, ground) { const { x, z, turn, w: W, d: D, h: H } = HUT, T = 0.24
 // sand the wind has laid against them: a heap round (x, z), highest where up(a) says, its rim under the land
 const heap = (ground, x, z, wide, long, turn, tall, n = 28) => sheet(n, 8, (i, j) => { const a = i * TAU, q = j, c = Math.cos(turn), s = Math.sin(turn), u = q * wide * Math.cos(a), v = q * long * Math.sin(a), X = x + u * c + v * s, Z = z - u * s + v * c, t = 1 - q * q; return [X, ground(X, Z) - 0.1 + tall * t * t * (1 + 0.16 * Math.sin(3 * a + x)), Z]; });
 
-export function make(w, ground) { w.stood = []; great(w, ground); long(w, ground); fallen(w, ground); const lamp = hut(w, ground);
+export async function make(w, ground, rest = () => {}) { w.stood = []; great(w, ground); await rest(); long(w, ground); await rest(); fallen(w, ground); await rest(); const lamp = hut(w, ground); await rest();
   put(w, 'sign', -34, 92, 0.16, { text: ['SILENCE', 'PLEASE'], w: 3.6, h: 1.7, foot: 1.2 }); wires(w, [[-67, 11], [-73, -20], [-80, -54]], { high: 6.4, arms: 0, down: [2], seed: 4 });
   const [bx, bz] = spot(GREAT, -6, 1.5), [cx, cz] = spot(GREAT, 7, 2.5), F = FALLEN, g = ground(F.x, F.z);
   const inside = sheet(24, 5, (i, j) => { const a = i * TAU, q = j * 3.3; return [F.x + 1.2 + q * Math.cos(a), g + 0.55 + 0.5 * (1 - j * j), F.z + 1.4 + q * Math.sin(a)]; });
-  return { lamps: [lamp], sheets: [heap(ground, bx, bz, 15, 8, GREAT.turn, 1.35), heap(ground, cx, cz, 10, 6, GREAT.turn - 0.3, 0.85), heap(ground, 71, 9, 12, 7, -0.6, 1.2), heap(ground, 10, -5, 11, 6.5, 0.3, 1.05), heap(ground, F.x + 3, F.z + 3.4, 7, 4.5, 0.8, 0.7), inside], ruts: [
+  await rest(); return { lamps: [lamp], sheets: [heap(ground, bx, bz, 15, 8, GREAT.turn, 1.35), heap(ground, cx, cz, 10, 6, GREAT.turn - 0.3, 0.85), heap(ground, 71, 9, 12, 7, -0.6, 1.2), heap(ground, 10, -5, 11, 6.5, 0.3, 1.05), heap(ground, F.x + 3, F.z + 3.4, 7, 4.5, 0.8, 0.7), inside], ruts: [
     ...tracks([[-46, 84.5], [-38, 78], [-27, 66], [-8, 44], [6, 26], [17, 10], [25, -3], [26, -15], [17, -30], [-6, -38], [-30, -40]], ground, 5), ...tracks([[-20, 58], [0, 42], [22, 22], [46, 10], [64, 18], [72, 34], [60, 50], [38, 52], [10, 46], [-12, 64], [-28, 84], [-37, 99]], ground, 8)] }; }
 
 export async function build(ctx, place, kit) { let sheets = null, ruts = null;
-  const r = await raise(ctx, place, kit, (w, ground) => { const got = make(w, ground); ({ sheets, ruts } = got); return { lamps: got.lamps }; }, { name: 'ears', radius: 104, size: 2048, shade: true }); r.tick = null;   // nothing here moves
+  const r = await raise(ctx, place, kit, async (w, ground) => { const got = await make(w, ground, ctx.breathe); ({ sheets, ruts } = got); return { lamps: got.lamps }; }, { name: 'ears', radius: 104, size: 2048, shade: true }); r.tick = null;   // nothing here moves
   // the heaps are there from any distance, the wheel tracks only near by
-  if (sheets) { const [s, t] = [sandy(ctx, sheets, 'ears'), sandy(ctx, ruts, 'ears-ruts')], [n, m] = [s, t].map((q) => q.mesh.geometry.index.count / 3), off = r.dispose, near = r.near; r.group.add(s.mesh); r.stats.tris += n + m; r.stats.farTris += n; r.near = async () => { const g = await near(); g.add(t.mesh); return g; }; r.dispose = () => { off(); [...s.own, ...t.own].forEach((o) => o.dispose()); }; }
+  if (sheets) { const s = sandy(ctx, sheets, 'ears'); await ctx.breathe(); const t = sandy(ctx, ruts, 'ears-ruts'); await ctx.breathe(); const [n, m] = [s, t].map((q) => q.mesh.geometry.index.count / 3), off = r.dispose, near = r.near; r.group.add(s.mesh); r.stats.tris += n + m; r.stats.farTris += n; r.near = async () => { const g = await near(); g.add(t.mesh); return g; }; r.dispose = () => { off(); [...s.own, ...t.own].forEach((o) => o.dispose()); }; }
   return r; }

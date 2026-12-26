@@ -15,15 +15,15 @@ function page(stages) {
   return { c, R, turn: c.turn };
 }
 
-test('while the eye moves, a stage waits as long as the last one was, SHARE times over, and never longer than MOST', async () => {
-  const { holdShaders } = await load(), { c, R, turn } = page([1, 20, 2]), hold = holdShaders({ renderer: R, moving: () => c.moving, now: () => c.t, share: 10, most: 100 });
+test('while the eye moves, a heavy stage waits SHARE times what the last one longer than FREE took, never longer than MOST, and the light ones between go on', async () => {
+  const { holdShaders } = await load(), { c, R, turn } = page([20, 1, 1, 20, 3, 1, 2]), hold = holdShaders({ renderer: R, moving: () => c.moving, now: () => c.t, share: 10, most: 100 });
   assert.equal(await hold.during(() => R._nodes.getForRenderAsync('a', turn)), 'made a');
-  assert.deepEqual(c.at, [0, 11, 131]);   // 1 ms, then 10 of rest; 20 ms, then 100 of rest and not 200
+  assert.deepEqual(c.at, [0, 20, 21, 122, 142, 145, 176]);   // 20 ms, then 100 of rest and not 200, but only before the next colour stage; a light stage of 3 ms counts, one of 1 does not
   assert.equal(R.compileYieldInterval, 1.5, 'the slice is three\'s own again');
 });
 
 test('nothing waits once the eye rests, nor what is written already, nor what is not the desert\'s', async () => {
-  const { holdShaders } = await load(), { c, R, turn } = page([20, 20]), hold = holdShaders({ renderer: R, moving: () => c.moving, now: () => c.t, share: 10, most: 100 });
+  const { holdShaders } = await load(), { c, R, turn } = page([20, 5, 5, 10]), hold = holdShaders({ renderer: R, moving: () => c.moving, now: () => c.t, share: 10, most: 100 });
   await R._nodes.getForRenderAsync('his car', turn); assert.equal(c.frames, 0);
   c.moving = false; await hold.during(() => R._nodes.getForRenderAsync('a', turn)); assert.equal(c.frames, 0);
   c.moving = true; const t = c.t; await hold.during(() => R._nodes.getForRenderAsync('a', turn)); assert.equal(c.t, t + 40, 'known: at once');

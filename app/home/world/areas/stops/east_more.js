@@ -84,13 +84,13 @@ function booth(w, x, z, ry) { w.at(x, 0.06, z, ry, () => { w.box('coral', 2.3, 2
   w.box('white', 0.5, 1.3, 0.03, -0.68, 0.6, 0.56); for (let i = 0; i < 4; i++) w.box('ceiling', 0.32, 0.24, 0.03, -0.68, 0.68 + i * 0.3, 0.57); w.box('teal', 2.4, 0.62, 0.3, 0, 2.26, 0.2); w.sign('white', 'tubewhite', 'PHOTOS', 0.36, 0, 2.39, 0.35); loop(w, 'white', 0.5, 0.05, 0, 3.4, 0.2, { seg: 32 }); loop(w, 'tubewhite/white', 0.5, 0.035, 0, 3.4, 0.25, { seg: 32 }); w.afar(() => w.put('tubewhite/white', new THREE.TorusGeometry(0.5, 0.05, 2, 12).translate(0, 3.4, 0.25))); }); }
 
 const SPOT = [23, 9.8], POSTS = [...[-31, -12, 3.5, 17.5, 33.6, 48.4, -33.6, -48.4].map((x) => [x, 26.8]), ...[0.2, 0.5, 0.8, 1.1, 1.4].map((a) => on(a, BEND + 5)), ...[[7, -2.2], [7, 2.2], [12, -2.2], [12, 2.2]].map(([x, z]) => [AT[0] + x, AT[1] + z]), ...[21, 11, 1, -9].map((z) => [-51.6, z])];
-export function more(w) {
-  wash(w); counter(w); w.fine(() => { for (const [x, z] of POSTS) post(w, x, z); }); booth(w, 16.6, 21.4, 0.15);
+export async function more(w, ground, rest = () => {}) {
+  wash(w); await rest(); counter(w); await rest(); w.fine(() => { for (const [x, z] of POSTS) post(w, x, z); }); await rest(); booth(w, 16.6, 21.4, 0.15); await rest();
   w.at(SPOT[0], 0, SPOT[1], 0, () => { w.plan('tubeteal/teal', circle(4.35), 0.014, 0.06, [circle(4.17)]); w.plan('white', circle(4.62), 0.012, 0.06, [circle(4.47)]); });
   w.box('concrete', 9.6, 0.24, 2.3, 21.6, 0, -15.3); for (const [i, band] of ['tealgloss', 'redgloss', 'tealgloss', 'orangegloss'].entries()) can(w, 18.1 + i * 2.33, -15.3, band);
   for (const x of [-9.25, 3.05]) for (const k of [-1, 1]) w.at(x + k * 2.32, 0.22, 2.2, 0, () => { for (let j = 0; j < 3; j++) { w.box('chrome', 0.5, 0.025, 0.62, 0, 0.12 + j * 0.36, 0); for (let i = 0; i < 6; i++) w.cyl(['tealgloss', 'enamel', 'redgloss'][(i + j) % 3], 0.075, 0.075, 0.24, i % 2 ? 0.12 : -0.12, 0.145 + j * 0.36, -0.2 + (i >> 1) * 0.2, { seg: 12 }); } for (const a of [-0.24, 0.24]) for (const b of [-0.3, 0.3]) w.box('chrome', 0.025, 1.15, 0.025, a, 0, b); });
-  bed(w, -21, 24.6, 0.06, () => { agave(w, -2.2, 0.1, 0.95); round(w, -0.9, -0.45, 0.42); round(w, 0.05, -0.75, 0.3); round(w, 0.9, -0.5, 0.24); tall(w, 2.35, 0.15, 3.0, 0.3); }); bed(w, -4, 24.8, -0.04, () => { agave(w, -2.1, 0, 0.9); round(w, -0.9, -0.4, 0.36); round(w, 0.1, -0.6, 0.5); round(w, 0.95, -0.3, 0.3); agave(w, 2.2, 0.05, 0.8); });
-  bed(w, 10.4, 24.6, 0.05, () => { round(w, -2.4, 0.15, 0.4); agave(w, -1.1, -0.4, 1.0); round(w, 0.3, -0.6, 0.3); round(w, 1.05, -0.35, 0.44); agave(w, 2.3, 0.1, 0.8); });
+  await rest(); bed(w, -21, 24.6, 0.06, () => { agave(w, -2.2, 0.1, 0.95); round(w, -0.9, -0.45, 0.42); round(w, 0.05, -0.75, 0.3); round(w, 0.9, -0.5, 0.24); tall(w, 2.35, 0.15, 3.0, 0.3); }); bed(w, -4, 24.8, -0.04, () => { agave(w, -2.1, 0, 0.9); round(w, -0.9, -0.4, 0.36); round(w, 0.1, -0.6, 0.5); round(w, 0.95, -0.3, 0.3); agave(w, 2.2, 0.05, 0.8); });
+  await rest(); bed(w, 10.4, 24.6, 0.05, () => { round(w, -2.4, 0.15, 0.4); agave(w, -1.1, -0.4, 1.0); round(w, 0.3, -0.6, 0.3); round(w, 1.05, -0.35, 0.44); agave(w, 2.3, 0.1, 0.8); });
   return { lamps: [{ at: [AT[0] + 2.2, 3.3, AT[1] + 8.6], power: 10, reach: 18, colour: [1, 0.92, 0.8] }], live: alive };
 }
 

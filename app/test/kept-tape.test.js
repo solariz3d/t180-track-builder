@@ -14,7 +14,7 @@ const quietly = async (f) => { const was = console.error, said = []; console.err
 const STOPS = [['west', 1], ['town', 1], ['east', 1], ['motel', 1], ['visitors', 0]];
 for (const [name, more] of STOPS) test(`the stop "${name}" read back is the one that was made, in every corner`, async () => {
   const { openTapes } = await at('kept/tape.js'), { Works } = await at('areas/stops/parts.js'), { make } = await at(`areas/stops/${name}.js`), fill = more ? (await at(`areas/stops/${name}_more.js`)).more : () => ({}), high = (x, z) => 0.3 * Math.sin(x / 9) * Math.cos(z / 7), state = { key: 'a', kept: new Map() };
-  const build = async (tapes) => { const tape = tapes && await tapes.open(name, []), w = new Works({ plain: !!more, tape }); const made = make(w, high); fill(w, high); if (tape) await tape.end(); return [arrays(w), made.fine ? arrays(made.fine) : null, tape && tape.kept]; };
+  const build = async (tapes) => { const tape = tapes && await tapes.open(name, []), w = new Works({ plain: !!more, tape }); const made = await make(w, high); await fill(w, high); if (tape) await tape.end(); return [arrays(w), made.fine ? arrays(made.fine) : null, tape && tape.kept]; };
   const plain = await build(null), first = await build(openTapes({ ask: disk(state) })), second = await build(openTapes({ ask: disk(state) }));
   assert.equal(first[2], false); assert.equal(second[2], true); assert.ok(plain[0][0].length > 3); assert.deepEqual(first.slice(0, 2), plain.slice(0, 2)); assert.deepEqual(second.slice(0, 2), plain.slice(0, 2));
 });

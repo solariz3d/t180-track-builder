@@ -6,7 +6,7 @@ import { ROADS } from '../../outside/network.js';
 import { meetsAt } from '../../hub/roads_joins.js';
 import { PLACE, ENDS, MAIN, TOWN_MOUTHS, own, floor } from '../../outside/town_line.js';
 import { yawOf, toWorld, toLocal } from '../plan.js';
-import { dress } from '../stops/parts.js';
+import { dressSoon } from '../stops/parts.js';
 import { Town, mainStreet, furniture, stands } from './street.js';
 import { signs, lime, stakes, landmarks, truck } from './things.js';
 import { shops } from './fronts.js';
@@ -38,9 +38,9 @@ export async function build(ctx, place, kit) {
   for (const w of all) w.tape = null; if (tape) tape.end(ctx.breathe);
 
   const lamps = SPILL.map(([s, d]) => { const [x, z] = own(s, d); return { at: world(x, plane(x, z) + 2.9, z), power: 3.4, reach: 13, colour: [1, 0.62, 0.3] }; }), mid = own(0, 93);
-  const S = kit.shadow({ center: world(mid[0], plane(...mid) + 3, mid[1]), radius: 150, size: 2048, lamps }), own_ = [], away = dress(plain, kit, S, { far: true, name: 'town' }); own_.push(...away.own); await ctx.breathe();
+  const S = kit.shadow({ center: world(mid[0], plane(...mid) + 3, mid[1]), radius: 150, size: 2048, lamps }), own_ = [], away = await dressSoon(ctx.breathe, plain, kit, S, { far: true, name: 'town' }); own_.push(...away.own); await ctx.breathe();
   const near = async () => { S.hold = true; const g = new THREE.Group();   // on hold till it stands (kit/index.js ready), and its shadow is taken at its own height, not where tick has lifted it to
-    for (const [w, name] of [[big, 'town'], [small, 'town-small']]) { const n = dress(w, kit, S, { name, more: WORN }); own_.push(...n.own); g.add(n.group); await ctx.breathe(); }
+    for (const [w, name] of [[big, 'town'], [small, 'town-small']]) { const n = await dressSoon(ctx.breathe, w, kit, S, { name, more: WORN }); own_.push(...n.own); g.add(n.group); await ctx.breathe(); }
     const back = new THREE.Group(); back.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(place.x, place.y, place.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawOf(place)), new THREE.Vector3(1, 1, 1)).invert()); g.add(back); back.add(S.ground((x, z) => ctx.land.at(x, z), kit.light, { step: 2.5 }));
     g.visible = false; group.position.y = place.y; group.add(g); for (const o of S.later || []) S.add(o); S.later = null; S.hold = false; await kit.ready(); return g; };
   const eye = new THREE.Vector3(), tick = (dt, { camera }) => { eye.setFromMatrixPosition(camera.matrixWorld); const [x, z] = toLocal(place, eye.x, eye.z), d = Math.hypot(Math.max(0, Math.abs(x) - 266), eye.y - place.y, Math.max(0, Math.abs(z) - 139)), y = place.y + Math.min(1.2, RAISE * d); if (Math.abs(y - group.position.y) > 0.01) { group.position.y = y; group.updateMatrixWorld(true); } };

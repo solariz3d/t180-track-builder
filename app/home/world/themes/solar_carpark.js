@@ -27,6 +27,7 @@ import { createMaterials } from '../hub/materials.js';
 import * as garden from '../hub/garden.js';
 import { SAMPLES } from '../hub/garden_leaf.js';
 import { createRoomCapture } from '../hub/room.js';
+import { pageTurn } from '../pageturn.js';
 import { dressBays } from '../hub/bays.js';
 import { darkBays } from '../hub/bays_dark.js';
 import { layFloor } from '../hub/floor.js';
@@ -93,7 +94,6 @@ export async function build(ctx) {
   // material with its own mrtNode cannot draw into the capture's one target)
   const hid = []; scene.traverse((o) => { if (o.isMesh && o.visible && o.material && o.material.mrtNode) hid.push(o); });
   for (const m of hid) m.visible = false;
-  const landBack = desert.plain();
   const capR = (S.spiral.wallR + rr - 3.6) / 2, capA = bays[0];
   // It is drawn as the frame draws the scene, and with the environment node the scene keeps, so the shaders built for it are the scene's own (hub/room.js): what
   // the paint mirrors meanwhile is og's sky, and the line of light over the cars is left out, as they always were in this picture
@@ -102,7 +102,10 @@ export async function build(ctx) {
   // Rehearsed, they are built async, off the frame; what the rehearsal drew is discarded and the capture is taken again with every pipeline ready
   const mirrored = TSL.pmremTexture(scene.environmentNode.value), ringSeen = TSL.uniform(0); scene.environmentNode = mirrored.add(sun.ringEnv().mul(ringSeen));   // and after dark the line of light over the cars, which the capture may not have seen lit
   const seen = createRoomCapture({ renderer: ctx.renderer, scene, samples: SAMPLES, position: new THREE.Vector3(capR * Math.cos(capA), 2.5, capR * Math.sin(capA)) }), capture = () => seen.take();
-  const pageTurn = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
+  // THE SLOWEST FIRST. The sky and the river take the card's compiler the longest by far, and the river was asked for only once everything else was done: the whole opening then waited for
+  // it alone. Asked for here they are made while the room's own are written; `ahead` is waited for before the first frame (world.js)
+  const { made: ahead } = await ctx.timed('the slow shaders asked for', () => seen.write(pageTurn, [sky, ...desert.slow()])); ahead.catch(() => {});
+  const landBack = desert.plain();
   await ctx.timed('room capture', async () => { await seen.rehearse(pageTurn); let dry = null; await ctx.renderer.rehearseAsync(() => { dry = capture(); }); if (dry) dry.dispose(); });
   const envRT = capture();
   for (const m of hid) m.visible = true;
@@ -141,5 +144,5 @@ export async function build(ctx) {
   let solids = null; const feet = () => ({ solids: solids || (solids = [...hubSolids(S), ...poolSolids(S.gate.r1)]), standAt: (i) => standAt(S, i), car: carSolid, bound: BOUND });
   // the samples the scene pass is drawn with (world.js), and the frame's alpha held at 1 (alpha-to-coverage leaves an edge's resolved alpha
   // under 1, which the page's black would show through)
-  return { ...w, place, light, near, nearAt, whole, landIn, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
+  return { ...w, ahead, place, light, near, nearAt, whole, landIn, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
 }
