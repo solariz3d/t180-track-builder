@@ -108,10 +108,10 @@ export function makeSkin({ pics }) {
     // THE MASKS FIRST. The scans say where a slope is loose, so the block-sized scan's colour is read before anything is chosen: wherever it can count
     const k2 = smoothstep(1500, 420, dCam).toVar(), w2c = vec3(1).toVar(); If(k2.greaterThan(0).or(cover.x.notEqual(0)), () => { w2c.assign(wall(31, 0.57, { c: true }).c); });
     const steep = Ng.y.add(about(b.b).mul(0.05)).add(w2c.x.sub(1).mul(-0.05).mul(k2)).toVar(), loose = smoothstep(0.62, 0.74, steep).toVar();
-    // THE TOPS are bare: the wind keeps no sand on them but in the hollows and the joints. High benches half so. (The joints' places are bent by a read: read everywhere)
-    const jw = about(nz(q.div(210)).b).mul(0.12);
-    const j1 = abs(about(nz(vec2(q.x.mul(0.94).add(q.y.mul(0.34)).div(64).add(jw), q.y.mul(0.94).sub(q.x.mul(0.34)).div(720))).g)), j2 = abs(about(nz(vec2(q.x.mul(0.94).add(q.y.mul(0.34)).div(560), q.y.mul(0.94).sub(q.x.mul(0.34)).div(83).add(jw))).b));
-    const joint = smoothstep(0.075, 0.015, j1).max(smoothstep(0.06, 0.01, j2)).mul(smoothstep(2600, 700, dCam).mul(0.75).add(0.25)).toVar(), high = smoothstep(105, 165, P.y).mul(0.45).add(smoothstep(215, 265, P.y).mul(0.55)).toVar();
+    // THE TOPS are bare: the wind keeps no sand on them but in the hollows and the joints. High benches half so. (The joints' places are bent by a read, so that read's own slopes are taken out here; the joints, only up where there are tops)
+    const high = smoothstep(105, 165, P.y).mul(0.45).add(smoothstep(215, 265, P.y).mul(0.55)).toVar(), joint = float(0).toVar(), jw = about(nz(q.div(210)).b).mul(0.12).toVar(), jx = dFdx(jw).toVar(), jy = dFdy(jw).toVar();
+    If(high.greaterThan(0), () => { const tilt = (v) => vec2(v.x.mul(0.94).add(v.y.mul(0.34)), v.y.mul(0.94).sub(v.x.mul(0.34))), bent = (v, w) => vec2(tilt(v).x.div(64).add(w), tilt(v).y.div(720)), cross2 = (v, w) => vec2(tilt(v).x.div(560), tilt(v).y.div(83).add(w)), read = (f) => nzg({ u: f(q, jw), x: f(qx, jx), y: f(qy, jy) });
+      joint.assign(smoothstep(0.075, 0.015, abs(about(read(bent).g))).max(smoothstep(0.06, 0.01, abs(about(read(cross2).b)))).mul(smoothstep(2600, 700, dCam).mul(0.75).add(0.25))); });
     const s5c = vec3(1).toVar(), flat = float(1).toVar(), cap = float(0).toVar(), s5at = (v) => vec2(v.y, v.x).div(97);
     If(loose.greaterThan(0), () => { s5c.assign(col(pics.cliff, on(s5at, 0.41)).min(2));   // sand lies in the hollows first. (No more than twice the mean: one white dot of the scan is 10 cm here, and alone it swept flat sand away and lay there as a white patch)
       flat.assign(smoothstep(0.845, 0.925, steep.add(about(a.a).mul(0.035)).sub(s5c.y.sub(1).mul(0.05))));

@@ -37,7 +37,7 @@ export function openRing({ land, hubEdge = 0, hubBack = null }) {
   const place = { x: 0, y: 0, z: 0, heading: PATH.gate }, footprints = [{ x: 0, z: 0, r: foot.r1 + foot.wall }, { x: 0, z: PLAN.at, r: r + wall + step }, side(-1), side(1), ...rills(foot, land).flatMap((q) => [-1, 1].map((s) => { const [a, b] = q.v, d0 = q.d0(a), d1 = q.d1(a), w = PLAN.rill.wall; return { x: s * (a + b) / 2, z: (d0 + d1) / 2, w: b - a + 2 * w + 0.6, d: d1 - d0 }; }))];
 
   // no shadow before there is a loop to throw it
-  const over = (shadeOf, U) => Fn(([P]) => { const s = shadeOf(P), far = smoothstep(...SHADE, length(P.xz.sub(vec2(ax, az)))); return vec2(s.x.mul(mix(ringShade({ U }, P).mul(sees(P, TSL.vec3(0, 1, 0))), float(1), far.max(float(1).sub(stands)))), s.y); });
+  const over = (shadeOf, U) => Fn(([P]) => { const s = shadeOf(P), far = smoothstep(...SHADE, length(P.xz.sub(vec2(ax, az)))).max(float(1).sub(stands)).toVar(), k = float(1).toVar(); TSL.If(far.lessThan(1), () => { k.assign(mix(ringShade({ U }, P).mul(sees(P, TSL.vec3(0, 1, 0))), float(1), far)); }); return vec2(s.x.mul(k), s.y); });   // worked out only as near the loop as it is asked for
   // the soft dark on road, kerb and sand beside its walls, a share of all the light that is not the sun's own. Not in the sky's share above: a place that sees less sky is given the
   // canyon rock's light for it (outside/sky.js amb), which is right under a cliff, and at a wall's foot gave nearly all of the dark back
   const dim = (P) => mix(float(1), dimOn(P), stands);
