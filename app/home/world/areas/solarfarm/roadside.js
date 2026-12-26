@@ -10,15 +10,15 @@ import { KIND, LIFT, STATE } from './glass.js';
 
 const WHOLE = 42;   // m from the eye to a table's nearest point
 
-export function makeRoadside({ ctx, rows, shadow }) {
+export async function makeRoadside({ ctx, rows, shadow }) {
   const { THREE } = ctx, group = new THREE.Group(), geos = [], land = ctx.land.local(ctx.place), N = ROADSIDE.length; group.name = 'solarfarm-roadside';
   const axis = ROADSIDE.map((t) => { let sum = 0, hi = -Infinity, n = 0; const half = t.length / 2; for (let i = -4; i <= 4; i++) for (const w of [-1, 0, 1]) { const u = i / 4 * half, y = land(t.x + u * A[0] + w * B[0], t.z + u * A[1] + w * B[1]); sum += y; n++; hi = Math.max(hi, y); } const mean = sum / n; return mean + TABLE.axis + Math.max(0, hi - mean - 0.3); });
   const dust = ROADSIDE.map((t, i) => (t.state === 1 ? 0.04 : Math.min(0.9, 0.3 + 0.4 * Math.exp(-Math.max(0, offLine(ENTRY[0].p, t.x, t.z) - t.length / 2 - 5) / 20) + (i * 0.618 % 1) * 0.12)));   // the ones being washed are nearly clean
   const postsOf = (s) => Array.from({ length: s.posts }, (_, i) => (i / (s.posts - 1) - 0.5) * (s.length - 1.8)), kindOf = (t) => SHORT.findIndex((s) => s.n === t.n);
   // two lengths, each whole close by, plain further off, and from afar (far.js) the plate alone
-  const sets = SHORT.flatMap((s) => [2, 1, -1].map((detail) => { const posts = detail < 0 ? [] : postsOf(s), g = rows.tableOf({ n: s.n, detail, posts, foot: 2, box: detail > 0, ...(detail < 0 ? { sides: KIND.edge } : {}) }), at = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4);   // not marked as changing: send() says when it did
+  const sets = []; for (const s of SHORT) for (const detail of [2, 1, -1]) { const posts = detail < 0 ? [] : postsOf(s), g = await rows.tableOf({ n: s.n, detail, posts, foot: 2, box: detail > 0, ...(detail < 0 ? { sides: KIND.edge } : {}) }), at = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4);   // not marked as changing: send() says when it did
     const meshes = [[g.glass, rows.mats.glass], [g.metal, rows.mats.metal]].map(([src, m]) => { const i = new THREE.InstancedBufferGeometry(); i.setIndex(src.index); for (const k in src.attributes) i.setAttribute(k, src.attributes[k]); i.setAttribute('aTab', at); i.instanceCount = N; geos.push(i); const o = new THREE.Mesh(i, m); o.frustumCulled = false; o.name = detail < 0 ? 'roadside-far' : `roadside-${detail}`; group.add(o); return o; });
-    return { at, meshes, n: 0 }; }));
+    sets.push({ at, meshes, n: 0 }); }
   const put = (s, i) => { const t = ROADSIDE[i]; s.at.array.set([t.x, axis[i], t.z, 12000 + i + dust[i] + STATE * t.state], 4 * s.n++); };
   const send = (s) => { for (const m of s.meshes) { m.geometry.instanceCount = s.n; m.visible = s.n > 0; } s.at.needsUpdate = true; };
   for (let i = 0; i < N; i++) for (const d of [0, 1, 2]) put(sets[3 * kindOf(ROADSIDE[i]) + d], i); sets.forEach(send);   // all shown at first, so all are compiled

@@ -26,6 +26,7 @@ test('the six faces are drawn into targets of the scene pass\'s own make, as dee
   for (const f of faces) {
     assert.deepEqual(like(f.target), like(frame.renderTarget));
     assert.deepEqual(Object.keys(f.mrt.outputNodes), Object.keys(frame.getMRT().outputNodes));
+    assert.equal(f.mrt, frame.getMRT(), 'the very same list, or three makes every thing ready once more for each');
     assert.equal(f.depth, 1); assert.equal(f.clear, true);
     assert.deepEqual(f.camera.getWorldPosition(new THREE.Vector3()).toArray(), [1, 2, 3]);
   }
@@ -40,4 +41,15 @@ test('the capture leaves the renderer as it found it, also when a face cannot be
   const draw = R.render; R.render = (s, c) => { if (s === scene && R.drawn.length === 3) throw new Error('no face'); draw(s, c); };
   assert.throws(() => room.take(), /no face/);
   assert.deepEqual([R.target, R.mrt, R._callDepth, R.autoClear], was);
+});
+
+test('what the capture will ask for is rehearsed a few things at a time, the page let go between, and every light is there each time', async () => {
+  const THREE = await at('vendor/three/build/three.webgpu.js'), { createRoomCapture } = await at('home/world/hub/room.js');
+  const R = listener(THREE), scene = new THREE.Scene(), lamp = new THREE.PointLight(), away = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()), shut = new THREE.Group(), g = new THREE.BufferGeometry(); shut.visible = false; shut.add(away); scene.add(lamp, shut);
+  const things = Array.from({ length: 30 }, () => new THREE.Mesh(g, new THREE.MeshBasicMaterial())); scene.add(...things); const twin = new THREE.Mesh(g, things[0].material); scene.add(twin);
+  const seen = []; R.rehearseAsync = async (f) => { f(); }; R.render = (s, c) => { const t = performance.now(); while (performance.now() - t < 5); seen.push(s.children.filter((o) => o.layers.test(c.layers))); };   // 5 ms a turn: neither quick nor slow
+  let turns = 0; const room = createRoomCapture({ renderer: R, scene, samples: 4, position: new THREE.Vector3() }); await room.rehearse(async () => { turns++; });
+  const all = seen.flat().filter((o) => o.isMesh); assert.equal(new Set(all).size, 31); assert.equal(all.length, 31, 'each once'); assert.ok(!all.includes(away), 'nothing that is not shown');
+  assert.ok(seen.every((l) => l.includes(lamp))); assert.ok(turns >= 2 && turns === seen.length, `${turns} turns`);
+  assert.ok([...things, twin, lamp].every((o) => o.layers.mask === 1 && o.frustumCulled), 'all as it was'); assert.deepEqual([R.target, R.mrt, R._callDepth], [null, null, -1]);
 });

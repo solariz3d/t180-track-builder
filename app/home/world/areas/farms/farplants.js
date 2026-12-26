@@ -13,12 +13,16 @@ import { rng } from '../aqueduct/mesh.js';
 import { Leaves } from './leaves.js';
 
 const ACROSS = 5;
-export function thinRows(strips, { most = 8, off = 0.5 } = {}) {
+// thinSteps and treeSteps are the same in steps (whole(it) runs one to its end; soon(it, rest) with a rest between): all of the rows in one go held the hub's picture
+export const whole = (it) => { for (;;) { const r = it.next(); if (r.done) return r.value; } };
+export const soon = async (it, rest) => { for (;;) { const r = it.next(); if (r.done) return r.value; await rest(); } };
+export const thinRows = (strips, how) => whole(thinSteps(strips, how));
+export function* thinSteps(strips, { most = 8, off = 0.5 } = {}) {
   const out = { p: [], n: [], u: [], c: [], ix: [] };
-  for (const G of strips) {
+  for (const G of strips) { yield;
     const n = G.p.length / 3 / ACROSS, at = (s, k, a) => G.p[(s * ACROSS + k) * 3 + a], linked = new Uint8Array(n); for (let i = 0; i < G.ix.length; i += (ACROSS - 1) * 6) linked[G.ix[i] / ACROSS] = 1;   // a station joined to the next one
     const strays = (a, b) => { for (let m = a + 1; m < b; m++) { const t = (at(m, 0, 2) - at(a, 0, 2)) / (at(b, 0, 2) - at(a, 0, 2)); for (const q of [0, 1]) if (Math.abs(at(m, 0, q) - at(a, 0, q) - (at(b, 0, q) - at(a, 0, q)) * t) > off) return true; } return false; };
-    for (let s = 0; s < n;) { let e = s; while (linked[e]) e++; if (e === s) { s++; continue; }
+    for (let s = 0; s < n;) { let e = s; yield; while (linked[e]) e++; if (e === s) { s++; continue; }
       const kept = [s]; for (let i = s; i < e;) { let j = Math.min(e, i + most); while (j > i + 1 && strays(i, j)) j--; kept.push(j); i = j; }
       let was = -1; kept.forEach((m, i) => { const lo = i ? Math.floor((kept[i - 1] + m) / 2) + 1 : m, hi = i + 1 < kept.length ? Math.max(m, Math.floor((m + kept[i + 1]) / 2)) : m, c = [0, 0, 0, 0]; let h = 0; for (let q = lo; q <= hi; q++) { h += at(q, 2, 1) - at(q, 0, 1); for (let k = 0; k < 4; k++) c[k] += G.c[(q * ACROSS + 2) * 4 + k]; }
         const o = out.p.length / 3, w = hi - lo + 1, mid = (at(m, 0, 0) + at(m, 4, 0)) / 2, half = (at(m, 4, 0) - at(m, 0, 0)) / 2, y = at(m, 0, 1), z = at(m, 0, 2);
@@ -71,11 +75,13 @@ export function farPalm() { const { g, R, green, dead } = barePalm(); for (let i
   for (let i = 0; i < DEADS; i++) dead(i, 1.01 + 0.98 * (i + 0.5) / DEADS);
   return g; }
 
-export function farTrees(THREE, { palms, fruit }) {
+export const farTrees = (THREE, them) => whole(treeSteps(THREE, them));
+export function* treeSteps(THREE, { palms, fruit }) {
   const q = { position: [], normal: [], uv: [], color: [], aOwn: [], ix: [] }, tree = fruitTree();
   const stand = (g, { x, y, z, yaw = 0, scale = 1 }, own) => { const o = q.position.length / 3, c = Math.cos(yaw), s = Math.sin(yaw); for (let i = 0; i < g.p.length; i += 3) { const [a, b, d] = [g.p[i] * scale, g.p[i + 1] * scale, g.p[i + 2] * scale]; q.position.push(x + a * c + d * s, y + b, z - a * s + d * c); q.normal.push(g.n[i] * c + g.n[i + 2] * s, g.n[i + 1], g.n[i + 2] * c - g.n[i] * s); q.aOwn.push(...own); }
     for (const v of g.u) q.uv.push(v); for (const v of g.c) q.color.push(v); for (const i of g.ix) q.ix.push(o + i); };
-  for (const t of fruit) stand(tree, t, ownOf(t.tone)); for (const t of palms) { const own = ownOf(t.tone); stand(palmTree(own), t, own); }
-  return shapeOf(THREE, q, { position: 3, normal: 3, uv: 2, color: 4, aOwn: 2 });
+  for (const t of fruit) { stand(tree, t, ownOf(t.tone)); yield; } for (const t of palms) { yield; const own = ownOf(t.tone); stand(palmTree(own), t, own); }
+  return yield* shapeSteps(THREE, q, { position: 3, normal: 3, uv: 2, color: 4, aOwn: 2 });
 }
-export function shapeOf(THREE, q, sizes) { const g = new THREE.BufferGeometry(); for (const [k, n] of Object.entries(sizes)) g.setAttribute(k, new THREE.Float32BufferAttribute(q[k], n)); g.setIndex(q.ix); g.computeBoundingBox(); g.computeBoundingSphere(); return g; }
+export const shapeOf = (THREE, q, sizes) => whole(shapeSteps(THREE, q, sizes));
+export function* shapeSteps(THREE, q, sizes) { const g = new THREE.BufferGeometry(); for (const [k, n] of Object.entries(sizes)) { g.setAttribute(k, new THREE.Float32BufferAttribute(q[k], n)); yield; } g.setIndex(q.ix); yield; g.computeBoundingBox(); g.computeBoundingSphere(); return g; }

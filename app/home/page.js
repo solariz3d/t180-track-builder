@@ -318,7 +318,7 @@ scanned.catch(() => null).then(() => { choiceWas = home.state.choice; scanWas = 
 try {
   const intro = T180Intro.play($('#stage'), { until: T180Intro.whole({ scanned, ready: worldReady, el: $('t180-world', worldSlot) }), still: !fxOn(), skippable: false });
   document.body.dataset.opening = 'true';
-  intro.done.then((r) => { delete document.body.dataset.opening; if (r.how === 'cap') console.warn(`the intro ended at its cap (${r.ms} ms) with a load still running: the world comes in when it is ready`); });
+  intro.done.then((r) => { delete document.body.dataset.opening; const at = performance.now(); if (window.T180Opening) r.drawn.then((d) => setTimeout(() => window.T180Opening.shown(d, at), 300)); if (r.how === 'cap') console.warn(`the intro ended at its cap (${r.ms} ms) with a load still running: the world comes in when it is ready`); });
 } catch (e) { console.error(`the intro did not start: ${e && e.message}`); worldReady.catch(() => null); }
 go((location.hash || '#drive').slice(1));
 try { if (typeof revealWindow === 'function') revealWindow(win); } catch (e) { console.error(`the window could not be shown: ${e && e.message}`); }

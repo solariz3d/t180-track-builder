@@ -24,7 +24,7 @@ export async function build(ctx, place, shared) {
   const wear = { concrete: { tint: [1.5, 1.52, 1.56], streak: 0.6, dust: 0.4, low: [3, 0.45], rust: 0 }, painted: { tint: [1.45, 1.45, 1.42], rust: 0, streak: 0.5, wear: 0.25, metal: 0.1 }, white: { as: 'painted', tint: [1.75, 1.74, 1.7], rust: 0, wear: 0.1, streak: 0.45, dust: 0.2, low: [0, 0] } };
   group.add(kit.one(towers.tower, { far: towers.tower_far, farAt: 900, shadow: S, wear }));
   const glow = makeGlow({ ctx }), land = ctx.land.local(place), soon = pace(ctx.breathe, 2), all = rings(land); let ring = all.next(); while (!ring.done) { await soon(); ring = all.next(); }
-  await ctx.breathe(); const places = ring.value, ground = makeGround({ ctx, kit, shadow: S, places, land }); await ctx.breathe(); group.add(glow.group, ground.group);
+  await ctx.breathe(); const places = ring.value, ground = await makeGround({ ctx, kit, shadow: S, places, land, rest: soon }); await ctx.breathe(); group.add(glow.group, ground.group);
   // the lift's windows: sky by day, lit by night
   const pane = new THREE.MeshBasicNodeMaterial(); pane.name = 'solartower-pane'; pane.setupEnvironment = () => null;
   { const { Fn, vec3, positionWorld, normalWorld, normalize, reflect, cameraPosition, smoothstep, hash, floor } = ctx.TSL, L = ctx.light;

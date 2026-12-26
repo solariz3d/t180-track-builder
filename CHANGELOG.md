@@ -572,6 +572,12 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The opening picture no longer freezes while the hub loads.** It was drawn by the same thread that builds the hub, so every long step of the load stopped it. It has a thread of its own now. `app/home/intro/worker.js`, `draw.js`.
+- **The cars turn by the clock.** While places came in, every stop of the page also took that much off the cars' turn, so it stuck. `app/home/world/loop.js`.
+- **The long stop before the hub shows is cut.** To light the cars' paint the room is drawn six times into a small picture. Each of the six, and then the hub itself, made every thing of the room ready anew, for shaders that were the same word for word, and all of it in one go. It is made ready once now, a few things at a time. `app/home/world/scenepass.js`, `hub/room.js`.
+- **The places come in without their longest steps.** The grandstand's floor, the solar tower's ground, the farms' plants, the solar farm's tables and ground and the cliffs' bank were each worked out in one long loop inside a frame; they stop for the frame now. So does the picture kept of the standing world, which was sorted all at once when everything stood. `areas/`, `app/home/world/held.js`.
+- **Looking round while the places come in is smoother.** Writing one large shader is a step nothing can cut, and those steps came one after the other. While the eye moves each is now followed by a rest many times its length, a second at most, so the far places come in later for one who never stands still. A car he picks does not wait. `app/home/world/outside/shaderhold.js`.
+- **The app's log says how the opening went.** It began only once the hub was drawn, so a freeze before that was in no log. Two lines now tell the longest stops from the page's first moment on, each with the script that ran in it, and every line of the frame record says in what share of its frames the eye moved. `app/home/opening.js`, `walk/record.js`.
 - **The solar tower's mirrors have whole joints.** Between two panes of a near mirror is an open gap of 3.5 cm. From some 20 m on it is about as wide as a point of the picture, and it broke into
   dots with the sand showing through. There the panes grow until they meet and the gap is painted, and fades as it shrinks; nearer it is open as before. The half joint at a mirror's own edge is a
   line and no longer dashes. `areas/solartower/field.js`.

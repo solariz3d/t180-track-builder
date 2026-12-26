@@ -531,12 +531,12 @@ class T180World extends HTMLElement {
     let show = null;   // what a running car shows (below)
     let shot = false;   // an idle shot had the camera this frame (the frame record)
     const quiet = W.rest = createRest({ scene });
-    const tick = (dt) => {
+    const tick = (dt, gap = dt) => {
       W.frames++; W.dt = dt; clock.tick(dt); quiet.step();
       const home = orb.step(dt); if (home !== null) goNow(home);   // the orbit reached home: the waiting car change goes now
       theme.tick(dt);
       if (sharpDue && sharpDue++ > 2 && !theme.moving()) { sharpDue = 0; sharpen(); }   // the glide landed: its neighbours in their full pictures now (goNow)
-      const now = performance.now(); tables.step(dt, now, walk.on());   // (while he walks the car and its deck stand still)
+      const now = performance.now(); tables.step(gap, now, walk.on());   // by the clock, so no stop makes them stick (loop.js) (while he walks the car and its deck stand still)
       theme.place();
       const orbit = orb.angle();
       if (orbit) {   // the hub camera turned round the chosen car's vertical axis, its look with it: the car and the world stay put
@@ -839,9 +839,9 @@ class T180World extends HTMLElement {
     W.drawnWhole.then(() => { renderer.compileYieldInterval = COMPILE_SHOWN_MS;   // shown from here on: short slices (COMPILE_SHOWN_MS)
       Promise.resolve(this.invoke('hub_is_drawn')).catch((e) => console.warn(`the program was not told that the hub is drawn: ${(e && e.message) || e}`)); });   // this start's browser switches did their work (src-tauri/src/store.rs)
     const loop = this._loop = createFrameLoop({ raf: (f) => requestAnimationFrame(f), caf: (i) => cancelAnimationFrame(i), now: () => performance.now(), alive: () => this.isConnected,
-      frame: (dt) => { record.beat(document.timeline.currentTime);
+      frame: (dt, gap) => { record.beat(document.timeline.currentTime);
         if (whole && this.isActive() && document.visibilityState === 'visible' && this.clientWidth > 0) {
-          const t0 = performance.now(); tick(dt); const t1 = performance.now(); render(); fr.render = performance.now() - t1; fr.tick = t1 - t0; tellFrame();
+          const t0 = performance.now(); tick(dt, gap); const t1 = performance.now(); render(); fr.render = performance.now() - t1; fr.tick = t1 - t0; tellFrame();
           if (++drawn === DRAWN_WHOLE) done().then(drawnDone, drawnDone); } } });
     this._stopLoop = () => loop.stop();
     this.show(this._shown); loop.start();

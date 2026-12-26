@@ -31,10 +31,10 @@ export function bankAt(noise3, x, z) {
     const e = d - 0.8 - 0.75 * noise3(x * 0.21, z * 0.21, 4) - 0.2 * noise3(x * 0.9, z * 0.9, 6), h = d < 0 || e < 0 ? Y.flags + 0.05 + Math.min(0, d + 0.5 + 0.55 * noise3(x * 0.33, z * 0.33, 9)) * 0.16 : (Y.flags + 0.05) * Math.max(0, 1 - e / 1.7) ** 1.5 - 0.01; top = Math.max(top ?? -1, h); }
   return top;
 }
-export function bankSheet(THREE, noise3) {
+export async function bankSheet(THREE, noise3, rest = async () => {}) {
   const pos = [], ix = [], C = 20; for (const [a, b] of POOLS) { const x0 = a - 2.2, x1 = b + 2.2, line = []; for (let z = 4.6; z < Z.out; z += 0.45) line.push([x0, z, -1, 0]); for (let k = 0; k <= 5; k++) { const t = k / 5 * Math.PI / 2; line.push([x0, Z.out, -Math.cos(t), Math.sin(t)]); } for (let x = x0 + 0.45; x < x1; x += 0.45) line.push([x, Z.out, 0, 1]); for (let k = 0; k <= 5; k++) { const t = k / 5 * Math.PI / 2; line.push([x1, Z.out, Math.sin(t), Math.cos(t)]); } for (let z = Z.out - 0.45; z > 4.6; z -= 0.45) line.push([x1, z, 1, 0]);
-    const base = pos.length / 3; line.forEach(([x, z, nx, nz], i) => { for (let k = 0; k <= C; k++) { const d = -1.4 + 4.8 * k / C, X = x + nx * d, Q = z + nz * d; pos.push(X, bankAt(noise3, X, Q) ?? -0.1, Q); if (i && k) { const v = base + i * (C + 1) + k, r = v - C - 1; ix.push(r - 1, v - 1, r, r, v - 1, v); } } }); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals(); if (g.attributes.normal.getY(200) < 0) { g.index.array.reverse(); g.computeVertexNormals(); } return g;
+    const base = pos.length / 3; for (const [i, [x, z, nx, nz]] of line.entries()) { if (i % 8 === 7) await rest(); for (let k = 0; k <= C; k++) { const d = -1.4 + 4.8 * k / C, X = x + nx * d, Q = z + nz * d; pos.push(X, bankAt(noise3, X, Q) ?? -0.1, Q); if (i && k) { const v = base + i * (C + 1) + k, r = v - C - 1; ix.push(r - 1, v - 1, r, r, v - 1, v); } } } }
+  await rest(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals(); if (g.attributes.normal.getY(200) < 0) { g.index.array.reverse(); g.computeVertexNormals(); } return g;
 }
 
 export function poolLooks({ ctx, kit, mouth, M, S }) {
