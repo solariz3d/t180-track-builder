@@ -25,8 +25,10 @@ const mixed = () => { let a = 0x9e3779b9, b = 0x85ebca6b; return { add(v) { a = 
 const REACH = 7600, EVERY = 40;   // m: the square looked at, and how close
 export function* markOf(at) { const h = mixed(); for (let x = -REACH; x <= REACH; x += EVERY) { for (let z = -REACH; z <= REACH; z += EVERY) h.add(Math.round(at(x, z) * 10)); yield; } return h.word(); }
 
-// left out: what follows the eye, what turns to it, what rises and shines through (not what lies FLAT on the land and is only lifted a little), the roads' joined pieces and the land's runs, whose shape changes under one name, and whatever is close by, where the pictures it was measured in end
-const NEVER = /^(wild-|desert-ring|desert-beyond|desert-road-|desert-land-run)/, FLAT = /shade|shadow|river|ground|worked|ways/, CLOSE = 100, AWAY = 300;
+// left out: what follows the eye, what turns to it, what rises and shines through (not what lies FLAT on the land and is only lifted a little), the roads' joined pieces and the land's runs, whose shape changes under one name, whatever is close by, where the pictures it was measured in end,
+// and WHATEVER IS NOT KNOWN TO BE BROAD: a lamp far smaller than a point of those pictures falls between their samples, and at night it is seen all the same; many have no name that says so. The sums
+// may hide such a thing, by its place and its size
+const NEVER = /^(wild-|desert-ring|desert-beyond|desert-road-|desert-land-run)/, FLAT = /shade|shadow|river|ground|worked|ways/, BROAD = /^desert-(land|river|lake)|shade|shadow|ground|worked|ways|gravel|kerbs|floor|sand$|^tracker-|^canopy-|solarfarm-roadside/, SHINES = /glow|neon|lamp|light|lantern|lens|halo|bulb|flame|film|window|glass/i, CLOSE = 100, AWAY = 300;
 const POINTS = 16;   // of a shape's own points, one looked at in so many
 export function wordOf(o) {
   const g = o.geometry, h = mixed(), e = o.matrixWorld.elements, near = (v) => h.add(Math.round(v * 4)), said = (s) => { for (let i = 0; i < s.length; i++) h.add(s.charCodeAt(i)); };
@@ -41,7 +43,7 @@ export function wordOf(o) {
 }
 export function keyOf(o) {
   const g = o.geometry, m = o.material; if (!(o.isMesh || o.isLine) || o.isSkinnedMesh || !g || !g.attributes.position || !m || Array.isArray(m) || m.vertexNode || (m.positionNode && m.transparent && !FLAT.test(o.name))) return '';
-  const e = o.matrixWorld.elements; let top = o; for (let p = o; p; p = p.parent) { if (NEVER.test(p.name)) return ''; if (p.name === 'desert') break; top = p; }
+  const e = o.matrixWorld.elements; let top = o, broad = false; for (let p = o; p; p = p.parent) { broad = broad || BROAD.test(p.name); if (NEVER.test(p.name) || SHINES.test(p.name)) return ''; if (p.name === 'desert') break; top = p; } if (!broad) return '';
   const s = o.isInstancedMesh ? o.boundingSphere : g.boundingSphere;   // three makes it when it first asks whether the piece is in a picture
   if (o.frustumCulled) { if (!s) return ''; const { x, y, z } = s.center, k = Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10])); if (Math.hypot(e[0] * x + e[4] * y + e[8] * z + e[12], e[2] * x + e[6] * y + e[10] * z + e[14]) - s.radius * k < R + CLOSE) return ''; }
   else if (Math.hypot(top.matrixWorld.elements[12], top.matrixWorld.elements[14]) < AWAY) return '';   // never cut from a picture, so nobody knows its size: only in a place that is far off as a whole
