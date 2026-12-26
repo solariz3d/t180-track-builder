@@ -43,7 +43,7 @@ export function createShotSees({ at, camera, root, table, room, first = () => {}
       const words = new Map(T.words.map((w) => [w, []])), all = []; root.updateWorldMatrix(true, true); root.traverse((o) => { if (o.isMesh || o.isLine) { all.push(o); known.add(o); } });
       for (const o of all) { const l = words.get(wordOf(o)); if (l) l.push(piece(o)); await rest(); if (gone) return; }
       const pieces = T.words.map((w) => words.get(w)), same = room() === T.room; shots = Object.entries(T.shots).map(([name, s]) => ({ name, mid: s.mid, way: s.way, tall: Math.tan(s.fov * Math.PI / 360) * 1.0001, wide: Math.tan(s.fov * Math.PI / 360) * T.wide * 1.0001, list: (same ? s.never : s.less).flatMap((i) => pieces[i]) }));
-      of = new Map(T.words.map((w, i) => [w, shots.filter((s) => (same ? T.shots[s.name].never : T.shots[s.name].less).includes(i))]));
+      of = new Map(T.words.map((w) => [w, []])); for (const s of shots) for (const i of same ? T.shots[s.name].never : T.shots[s.name].less) of.get(T.words[i]).push(s);   // (by the shots' own lists: every word looked for in every list was 15 ms in one go)
     } catch (e) { say(`the idle shots draw all there is: ${e.message}`); } };
   const piece = (o) => ({ o, off: false, was: { at: Float32Array.from(o.matrixWorld.elements), ...wears(o) } });
   const more = async (breathe, group) => { if (!of) return; const all = []; group.traverse((o) => { if ((o.isMesh || o.isLine) && !known.has(o)) { all.push(o); known.add(o); } }); let t0 = performance.now();
