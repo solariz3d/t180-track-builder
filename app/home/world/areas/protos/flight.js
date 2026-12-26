@@ -6,7 +6,7 @@
 //     F.home(i) -> car  back to car i. On the way there it turns where it is. The car it comes back to: another than i where it was still among the cars, and then the hub's own glide goes on from there
 //     F.cut()          the hub's own camera has it at once
 //     F.drag(rad)      the turn round a plate moved by hand
-//     F.frame(dt) -> { pos, target, fov, roll } or null: null when the hub's own camera has it
+//     F.frame(dt, ready = true) -> { pos, target, fov, roll } or null: null when the hub's own camera has it. While ready is false (the cars there do not all stand yet) it goes slowly among the hub's and does not come where their place is in sight
 //     F.state() -> { at: 'hub' | 'out' | 'there' | 'back', i, k, s, long, speed }
 //   routeOf(S, P, { i, k, way, turn }) -> { long, at(s), hub, ... }  one way in one piece, s metres from the hub's car
 //
@@ -122,7 +122,7 @@ export function overOf(P, { k0, a, k, way = 'noses' }) {
 }
 
 export function createFlight({ S, P, fov = 30, reduced = () => false, way = 'noses' }) {
-  let R = null, at = 'hub', i = 0, k = 0, s = 0, g = 0, gTo = 0, gT = 0, gFrom = 0, look = 1, a = 0, round = 0, roundWay = 1, then = null;   // g: the share of its pace it has, up the way + and down it -; round: how far the turn's own pace has come up
+  let R = null, at = 'hub', i = 0, k = 0, s = 0, g = 0, gTo = 0, gT = 0, gFrom = 0, look = 1, a = 0, round = 0, roundWay = 1, then = null, free = 1;   // free: 0 while it waits for the cars it goes to, 1 with nothing to wait for. g: the share of its pace it has, up the way + and down it -; round: how far the turn's own pace has come up
   const drive = (to, over) => { gFrom = g; gTo = to; gT = 0; gLen = over; }; let gLen = EASE, lookT = 1, lookFrom = 1, lookTo = 1, end = 0; const face = (to) => { if (look === 1 || look === 0) end = to; lookFrom = look; lookTo = to; lookT = 0; };
   const settle = () => { at = 'there'; k = R.k; a = R.a; roundWay = R.turnWay; round = 1; R = null; g = 0; const t = then; then = null; if (t) t(); };
   const land = () => { at = 'hub'; R = null; g = 0; const t = then; then = null; if (t) t(); };
@@ -132,7 +132,7 @@ export function createFlight({ S, P, fov = 30, reduced = () => false, way = 'nos
     to(from, plate) {
       if (!P.bays[plate] || S.bays[from] === undefined) throw new Error(`the way to the protos: no car ${from} or no plate ${plate}`); then = null;
       if (reduced()) { i = from; k = plate; R = null; at = 'there'; g = 0; a = inside(P, k, null).a; round = 0; return; }
-      if (at === 'hub') { i = from; k = plate; R = routeOf(S, P, { i, k, way, fov }); s = 0; g = 0; look = 1; lookT = 1; at = 'out'; drive(1, EASE); return; }
+      if (at === 'hub') { i = from; k = plate; R = routeOf(S, P, { i, k, way, fov }); s = 0; g = 0; look = 1; lookT = 1; free = 1; at = 'out'; drive(1, EASE); return; }
       if (at === 'there') { if (plate === k) return; R = overOf(P, { k0: k, a, k: plate, way }); s = 0; g = 0; look = 1; lookT = 1; at = 'out'; drive(1, EASE); return; }
       if (plate !== R.k) { if (R.i !== null && s < R.door) { const q = routeOf(S, P, { i: R.i, k: plate, way, fov }); s += q.gate - R.gate; R = q; k = plate; } else { then = () => F.to(i, plate); } }
       if (at === 'back') { at = 'out'; drive(1, BACK); face(1); }
@@ -145,14 +145,16 @@ export function createFlight({ S, P, fov = 30, reduced = () => false, way = 'nos
     },
     cut() { then = null; if (at !== 'hub') land(); },
     drag(rad) { if (at === 'there') { a += rad; if (!whole(P)) { const m = middle(P, k); a = m + Math.max(-TURN.swing, Math.min(TURN.swing, near(a - m))); } round = 0; } },
-    frame(dt) {
+    frame(dt, ready = true) {
       if (at === 'hub') return null;
       if (at === 'there') { if (!reduced()) { round = Math.min(1, round + dt / 1.5); if (!whole(P)) swingAt(); const m = whole(P) ? 1 : 1 - 0.75 * smooth((Math.abs(near(a - middle(P, k))) - TURN.swing * 0.6) / (TURN.swing * 0.4)); a += roundWay * TURN.rate * smooth(round) * m * dt; } return { ...turnPose(P, k, a), roll: 0 }; }
       gT += dt; g = mix(gFrom, gTo, smooth(gT / gLen)); if (lookT < 1) { lookT = Math.min(1, lookT + dt / ROUND); look = mix(lookFrom, lookTo, smooth(lookT)); }
-      s += g * R.pace(s) * dt; if (g > 0 && s >= R.long) { settle(); return F.frame(0); } if (g < 0 && s <= 0) { land(); return null; }
-      return R.pose(s, look, g, end);
+      if (R.i !== null && at === 'out' && s < R.gate) free = ready ? Math.min(1, free + dt / 1.2) : Math.max(0, free - dt / 0.8); else free = 1;
+      const held = Math.min(0.4, smooth((R.gate - 13 - s) / 14)), k1 = mix(held, 1, smooth(free));
+      s += g * R.pace(s) * k1 * dt; if (g > 0 && s >= R.long) { settle(); return F.frame(0); } if (g < 0 && s <= 0) { land(); return null; }
+      return R.pose(s, look, g * k1, end);
     },
-    state: () => ({ at, i, k, s, long: R ? R.long : 0, speed: R ? Math.abs(g) * R.pace(s) : 0 }),
+    state: () => ({ at, i, k, hall: at === 'hub' || (!!R && R.i !== null && s < R.gate - 6), s, long: R ? R.long : 0, speed: R ? Math.abs(g) * R.pace(s) : 0 }),
   };
   return F;
 }

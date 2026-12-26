@@ -171,9 +171,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   // on foot round the hub: the world says when it can be walked and when he walks (world.js 'world-walk'); the mode is out of the way meanwhile
   let walker = null; const onWalk = (e) => { walker = e.detail.can ? e.target : null; $('walk').hidden = !walker; if (walker && walker.enginePanel) walker.enginePanel($('engine')); root.classList.toggle('dm-away', !!(e.detail.on || e.detail.view)); root.classList.toggle('dm-view', !!e.detail.view); const c = e.detail.on && e.detail.car; $('take').textContent = [c && (c === 'other' ? 'E · choose this car' : 'E · back to the menu'), c && e.detail.engine, e.detail.on && e.detail.music].filter(Boolean).join('\n'); };
   slot.addEventListener('world-walk', onWalk);
-  // the protos behind the hub: the world says when they all stand on their plates; until then the button waits, so the camera never comes to an empty one
-  let protosIn = !world || typeof world.protosAt !== 'function' || world.protosAt().ready, protoLast = null; const onProtos = (e) => { if (protosIn !== e.detail.ready) { protosIn = e.detail.ready; paintChoice(home.state); } };
-  slot.addEventListener('world-protos', onProtos);
+  let protoLast = null;   // the proto chosen last, for the next time
   host.append(root);
   const $ = (k) => root.querySelector(`[data-k="${k}"]`);
   const $$ = (s) => [...root.querySelectorAll(s)];
@@ -217,7 +215,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   function paintChoice(st) {
     const track = home.track(), layout = home.layout(), proto = st.proto ? st.protos.find((c) => c.id === st.proto.car) || null : null, car = proto || home.car();
     if (proto) protoLast = proto.id;
-    $('kind').hidden = !st.protos.length; $('kind-t180').setAttribute('aria-pressed', String(!proto)); $('kind-proto').setAttribute('aria-pressed', String(!!proto)); $('kind-proto').disabled = !protosIn && !proto; $('kind-proto').title = protosIn ? 'the cars from before the T-180s, in their own place behind the hub' : 'they are still being put in their place';
+    $('kind').hidden = !st.protos.length; $('kind-t180').setAttribute('aria-pressed', String(!proto)); $('kind-proto').setAttribute('aria-pressed', String(!!proto)); $('kind-proto').title = 'the cars from before the T-180s, in their own place behind the hub';
     $('car-choose').hidden = !!proto; $('proto-choose').hidden = !proto; root.classList.toggle('dm-proto', !!proto);
     rows($('proto-rows'), st.protos.map((c) => ({ value: c.id, text: c.name })), proto ? proto.id : null, (id) => home.selectProto(id));
     // one row a car: an `_active` folder is under its car (controller.js pairActives) and has no row or button; a row picks the car itself
@@ -422,7 +420,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     unmount() {
       offs.forEach((f) => f()); clearInterval(pollTimer); clearTimeout(sayTimer);
       doc.removeEventListener('keydown', onKey); doc.removeEventListener('keydown', onEsc, true); doc.removeEventListener('pointerdown', onOutside, true);
-      slot.removeEventListener('contextmenu', noMenu); slot.removeEventListener('world-walk', onWalk); slot.removeEventListener('world-protos', onProtos); if (lookWatch) lookWatch.disconnect();
+      slot.removeEventListener('contextmenu', noMenu); slot.removeEventListener('world-walk', onWalk); if (lookWatch) lookWatch.disconnect();
       root.remove(); if (!world) slot.remove();
     },
   };
