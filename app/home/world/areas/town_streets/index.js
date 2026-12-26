@@ -31,8 +31,11 @@ export async function build(ctx, place, kit) {
   const ground = ctx.land.local(place), plane = (x, z) => SITE.slope[0] * x + SITE.slope[1] * z, big = new Town(plane, ground), small = new Town(plane, ground), plain = new Town(plane, ground), local = (q) => toLocal(place, ...q), world = (x, y, z) => { const q = toWorld(place, x, z); return [q[0], place.y + y, q[1]]; };
   // the board stands on the left of whoever turns in from the ring, so it faces them past the bend's outside
   const entry = beside(road('town, in from the ring'), 0, 40, 5), far = { tower: { at: local(ENDS.tower.at) }, round: { at: local(ENDS.round.at) }, board: { at: entry.at, turn: entry.turn + Math.PI } }; feet.push(...[far.tower, far.round, far.board].map(({ at: [x, z] }) => ({ x, z, r: 8 })));
+  // the town's shapes are worked out once and kept (kept/tape.js)
+  const tape = ctx.tapes ? await ctx.tapes.open('place-town', [import.meta.url]) : null, all = [big, small, plain]; for (const w of all) w.tape = tape;
   fromAfar(plain, far); await ctx.breathe(); mainStreet(big); await ctx.breathe(); lime(big); landmarks(big, far); await ctx.breathe(); signs(small, stops()); await ctx.breathe(); stakes(small); furniture(small); await ctx.breathe(); await shops(big, small, () => ctx.breathe()); left(small); await ctx.breathe();
   { const at = stands(); for (const [i, paint] of PARKED) { const [x, z, turn] = at[i % at.length]; small.at(x, 0.05, z, turn, () => truck(small, paint)); await ctx.breathe(); } }
+  for (const w of all) w.tape = null; if (tape) tape.end(ctx.breathe);
 
   const step = (MAIN.to - MAIN.from) / LAMPS, lamps = Array.from({ length: LAMPS }, (_, i) => own(HEAD[0], MAIN.from + (i + 0.5) * step)).map(([x, z]) => ({ at: world(x, plane(x, z) + HEAD[1], z), power: 9, reach: 21, colour: [1, 0.78, 0.5] })).concat(SPILL.map(([s, d]) => { const [x, z] = own(s, d); return { at: world(x, plane(x, z) + 2.9, z), power: 3.4, reach: 13, colour: [1, 0.62, 0.3] }; })), mid = own(0, 93);
   const S = kit.shadow({ center: world(mid[0], plane(...mid) + 3, mid[1]), radius: 150, size: 2048, lamps }), own_ = [], away = dress(plain, kit, S, { far: true, name: 'town' }); own_.push(...away.own); await ctx.breathe();
