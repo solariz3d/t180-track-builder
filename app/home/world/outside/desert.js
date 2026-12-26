@@ -39,7 +39,7 @@ import { keptAt, paintOn, startsAt, lightOn, GLOW } from '../roadside/ring/kept.
 import { linesOn, gives } from '../roadside/ring/ranks.js';
 import { drawRiver, riverLook } from './riverwater.js';
 import { fallen } from './rivergate.js';
-import { AREAS, LAKE, toLocal, outside } from '../areas/plan.js';
+import { AREAS, LAKE } from '../areas/plan.js';
 import { loadAreas, ORDER } from '../areas/index.js';
 import { STOPS, ORDER as STOP_ORDER, MODULES as STOP_MODULES } from '../areas/stops/index.js';
 import { freeze } from '../still.js';   // still things left alone: three's walk of places passes them by
@@ -54,6 +54,8 @@ import { wildPlants, openStones } from '../hub/garden_wild.js';
 import { openStars } from './stars_draw.js';
 import { smallSheet, smallTiles, smallEdge } from './landsmall.js';
 import { createTurns } from './turns.js';
+import { openClearing } from './clearing.js';
+import { openTapes } from '../kept/tape.js';
 import { openDust } from './dust.js';
 import { openBeyond, clearAir, cloudShade, groundOutside } from './beyond.js';
 export { TODS, skyAt };
@@ -368,20 +370,21 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     };
     const farther = farLand(); if (!besides()) await farther;
     if (gone) { if (kit) kit.dispose(); return; }
-    const ctx = { THREE, TSL, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },
+    tapes = openTapes({ files: HALVES.map((n) => new URL(`./${n}`, import.meta.url).href), code: ['./land.js', './ground.js'].map((n) => new URL(n, import.meta.url).href) });   // what the places work out is kept (kept/tape.js)
+    const ctx = { tapes, THREE, TSL, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },
       light: { lit, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, together: rushing, ahead: besides, side: () => (besides() ? SIDE : 1), alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast, small, hubEdge };
     loader = loadAreas({ ctx, parent: group, compile, kit, onArea: (rec) => clearUnder(rec) }); await loader.done; if (gone) return;
     stops = loadAreas({ ctx, parent: group, compile, kit, plan: STOPS, order: STOP_ORDER, modules: STOP_MODULES, onArea: (rec) => clearUnder(rec) }); await stops.done; await along; await farther; };   // the filling stations and the motel along the rim road, after the areas
-  // what an area built on is cleared of bushes and stones: CLEAR_MS of looking in a frame, and only at those within the area's own reach. A tile that lost any is
+  // what an area built on is cleared of bushes and stones: CLEAR_MS of looking in a frame, and only in the tiles it can reach (clearing.js). A tile that lost any is
   // sent to the card again whole: once a frame has CLEAR_BYTES of them to send, the rest waits for the next
-  const CLEAR_MS = 1, CLEAR_BYTES = 256e3;
-  const clearUnder = async ({ place, r }) => { if (!r.footprints || !r.footprints.length) return; const o = new THREE.Matrix4().makeScale(0, 0, 0), reach = Math.max(...r.footprints.map((f) => Math.hypot(f.cx ?? f.x ?? 0, f.cz ?? f.z ?? 0) + (f.r || Math.hypot(f.w, f.d) / 2))) + 2; let t0 = performance.now(), sent = 0;
+  const CLEAR_MS = 1, CLEAR_BYTES = 256e3, under = openClearing();
+  const clearUnder = async ({ place, r }) => { if (!r.footprints || !r.footprints.length) return; const o = new THREE.Matrix4().makeScale(0, 0, 0); let t0 = performance.now(), sent = 0;
     const rest = async () => { await frame(); t0 = performance.now(); sent = 0; };
-    for (const t of tiles) { if (oldPlant.includes(t.im)) continue; let hit = false; const m = t.im.instanceMatrix.array;
+    for (const t of tiles) { if (oldPlant.includes(t.im)) continue; let hit = false; const m = t.im.instanceMatrix.array, isUnder = under(place, r.footprints, m, t.im.count); if (!isUnder) continue;
       for (let j = 0; j < t.im.count; j++) { if (j % 64 === 0 && performance.now() - t0 > CLEAR_MS) { await rest(); if (gone) return; }
-        const x = m[16 * j + 12], z = m[16 * j + 14]; if (Math.abs(x - place.x) > reach || Math.abs(z - place.z) > reach) continue; const a = toLocal(place, x, z); if (r.footprints.some((f) => outside(f, ...a) < 0.6)) { t.im.setMatrixAt(j, o); hit = true; } }
+        if (isUnder(j)) { t.im.setMatrixAt(j, o); hit = true; } }
       if (hit) { t.im.instanceMatrix.needsUpdate = true; sent += m.byteLength; if (sent >= CLEAR_BYTES) { await rest(); if (gone) return; } } } };
-  let camNow = null, areasDone = null, afar = null;
+  let tapes = null, camNow = null, areasDone = null, afar = null;
   const beat = function (renderer, sc, camera, ...rest) { if (typeof was === 'function') was.call(this, renderer, sc, camera, ...rest); if (gone) return; if (camera.layers.mask & 1) wild.look(camera); const W = host(), main = W && W.camera; if (main && camera !== main) return; camNow = camera; dust.tick(performance.now() / 1000);
     // once a frame, by the core's own count of frames where it keeps one: a test by time skipped every second frame once a frame took under 4 ms
     const now = performance.now(), f = W ? W.frames : undefined; if (f === undefined ? now - last < 4 : f === lastF) return; lastF = f; const dt = Math.min(0.1, (now - last) / 1000); last = now; if (!eyeWas.equals(camera.matrixWorld)) { eyeWas.copy(camera.matrixWorld); stirred = now; }
@@ -396,7 +399,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   const info = { seed, keep, CL: S.CL, creosote: list.creosote.length, joshua: list.joshua.length, boulders: list.boulder.length, rubble: list.rubble.length, fence: list.fence.length,
     heliostats: list.field.length, towerM: +towerH.toFixed(1), mirrorM: [+mW.toFixed(1), +mH.toFixed(1)], tris: Math.round(tris),
     plant: { x: Math.round(plant.x), z: Math.round(plant.z), r: Math.round(plant.r) }, ms: +(performance.now() - t0).toFixed(1) };
-  const dispose = () => { gone = true; if (asked) asked.stop(); if (shaders) shaders.close(); if (loader) loader.dispose(); if (stops) stops.dispose(); if (kit) kit.dispose(); beside.dispose(); if (afar) afar.dispose(); ring.dispose(); scene.onBeforeRender = was; drawn.dispose(); beyond.dispose(); shade.dispose(); pics.dispose(); group.removeFromParent(); geos.forEach((g) => g.dispose()); owned.forEach((m) => m.dispose()); if (ownSky) scene.backgroundNode = prevBg || null; };
+  const dispose = () => { gone = true; if (tapes) tapes.close(); if (asked) asked.stop(); if (shaders) shaders.close(); if (loader) loader.dispose(); if (stops) stops.dispose(); if (kit) kit.dispose(); beside.dispose(); if (afar) afar.dispose(); ring.dispose(); scene.onBeforeRender = was; drawn.dispose(); beyond.dispose(); shade.dispose(); pics.dispose(); group.removeFromParent(); geos.forEach((g) => g.dispose()); owned.forEach((m) => m.dispose()); if (ownSky) scene.backgroundNode = prevBg || null; };
   // the land for a small picture from inside the hub (the paint's reflection): without the stars, whose dots are sized for the window, and without the roads, what stands beside them and the river, which cannot be made out in it, so their shaders are not built
   // a second time for that. Returns what puts them back
   const plain = () => { roads.visible = riverSheet.visible = beside.group.visible = ring.group.visible = false; stars.mesh.removeFromParent(); return () => { roads.visible = riverSheet.visible = beside.group.visible = ring.group.visible = true; if (ownSky) group.add(stars.mesh); }; };

@@ -39,9 +39,9 @@ const HULL = [[0.02, -1.06], [3.35, -1.06], [3.6, -1.24], [4.3, -1.24], [4.6, -1
 
 export function make(w, ground) {
   // what is made here goes to one of three heaps: for both versions, for the near one, for the far one
-  const kinds = () => ({ paint: [], glow: [], hull: [], dome: [], wall: [] }), both = kinds(), mine = kinds(), lite = kinds(), f = new Works(), l = new Works(); let phase = -1, dim = 1;
-  const keep = (W, list, g, more) => { if (g.index) g = g.toNonIndexed(); for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && !(k in more)) g.deleteAttribute(k); g.applyMatrix4(W.m); const n = g.attributes.position.count;
-    for (const [k, v] of Object.entries(more)) if (v) { const a = new Float32Array(n * v.length); for (let i = 0; i < n; i++) a.set(v, i * v.length); g.setAttribute(k, new THREE.BufferAttribute(a, v.length)); } list.push(g); return W; };
+  const kinds = () => ({ paint: [], glow: [], hull: [], dome: [], wall: [] }), both = kinds(), mine = kinds(), lite = kinds(), f = new Works({ tape: w.tape }), l = new Works({ tape: w.tape }); let phase = -1, dim = 1;
+  const keep = (W, list, given, more) => { const make = () => { let g = typeof given === 'function' ? given() : given; if (g.index) g = g.toNonIndexed(); for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && !(k in more)) g.deleteAttribute(k); g.applyMatrix4(W.m); const n = g.attributes.position.count;
+    for (const [k, v] of Object.entries(more)) if (v) { const a = new Float32Array(n * v.length); for (let i = 0; i < n; i++) a.set(v, i * v.length); g.setAttribute(k, new THREE.BufferAttribute(a, v.length)); } return g; }; list.push(W.tape ? W.tape.shape(make) : make()); return W; };
   for (const [W, heap] of [[w, both], [f, mine], [l, lite]]) { const base = W.put.bind(W); W.put = (s, g) => (PAINT[s] ? keep(W, heap.paint, g, { aTone: PAINT[s], aSky: [W.sky] }) : GLOW[s] ? keep(W, heap.glow, g, { aLamp: [...GLOW[s].slice(0, 3).map((c) => c * GLOW[s][3] * dim), phase] }) : base(s, g)); }
   const running = (p, fn) => { phase = p; fn(); phase = -1; }, inB = (fn) => w.at(...B, 0, () => f.at(...B, 0, () => l.at(...B, 0, fn)));
 

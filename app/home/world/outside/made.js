@@ -13,7 +13,7 @@ import { tileShapes, drawRoads, roadsToKeep } from './landdraw.js';
 import { groundOf, mouthsHere } from './ground.js';
 import { ROADS } from '../areas/links.js';
 import { JOINS, markEnds } from '../hub/roads_joins.js';
-import { gather, join, bare } from '../roadside/index.js';
+import { gather, join, bare, slimmed } from '../roadside/index.js';
 import { whole } from '../roadside/lay.js';
 import { markOf } from '../roadside/skins.js';
 import { rankRoads } from '../roadside/ring/ranks.js';
@@ -32,5 +32,5 @@ export function firstOf({ land, seed, keep, mouths = mouthsHere() }) {
 }
 export function sidesOf({ land, beds = null }) {
   const { bags, ...rest } = whole(gather({ land, roads: roadsHere(), mark: markOf, beds }));
-  return { ...rest, bags: bags.map((b) => ({ ...b, list: [join(b.list)], joined: true })) };
+  return { ...rest, bags: bags.map((b) => { const slim = b.level !== 'far', m = join(b.list); return { ...b, list: [slim ? slimmed(m) : m], joined: true, slim }; }) };
 }

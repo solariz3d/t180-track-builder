@@ -36,7 +36,7 @@ async function open({ ask, land: files }) {
   const keptSides = await store.read(SIDES, key);
   if (keptSides) { parts = (i) => keptSides.part(i + 1); tell({ from: 'kept', more: keptSides.count - 1 }, await keptSides.part(0)); return; }
   await sums(); const { bags, ...sides } = made.sidesOf({ land, beds }), all = [pack({ sides })]; let some = [], size = 0; const put = () => { if (some.length) all.push(pack({ bags: some })); some = []; size = 0; };
-  for (let i = 0; i < bags.length; i++) { const b = bags[i]; bags[i] = null; some.push(b); size += Object.values(b.list[0]).reduce((s, a) => s + a.byteLength, 0); if (size >= PART) put(); } put();
+  for (let i = 0; i < bags.length; i++) { const b = bags[i]; bags[i] = null; some.push(b); size += Object.values(b.list[0]).reduce((s, a) => s + ((a && a.byteLength) || 0), 0); if (size >= PART) put(); } put();
   await keep(store, SIDES, key, all); parts = async (i) => { const b = all[i + 1]; all[i + 1] = null; return b; }; tell({ from: 'made', more: all.length - 1 }, all[0]);
 }
 async function keep(store, name, key, all) { const to = await store.write(name, key); if (!to) return; for (const b of all) if (!await to.add(b)) return; await to.done(); }
