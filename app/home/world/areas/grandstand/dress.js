@@ -11,6 +11,7 @@
 //   standWear(ctx, place, kit, G)   the stand's own surfaces, which know where along it they are, so no bay is another's twin: .on(object, S) puts them on what is
 //                           made of them (rows of rock, planks, the undersides cast in boards), .from(surface, bayed, base) the same for a far piece, .face(S) the quarried face; rockFace(ctx, material) is its shape
 import { toWorld, yawOf } from '../plan.js';
+import { wornAs } from '../../kit/worn.js';
 import { askFor } from '../../again.js';
 import { grainOf } from '../../kit/surface.js';
 import { plain } from './rock.js';
@@ -109,7 +110,7 @@ export function standWear(ctx, place, kit, G) {
   // the undersides: the kit's cast boards, each pour its own tone, a darker line where one day's work met the next, water marks along it, white salts below a crack
   const pours = (base) => { const under = step(A.y, 40), w = select(under.greaterThan(0.5), float(4.67), float(4.67)), d = select(under.greaterThan(0.5), float(7.2), float(6.6)), u = A.x.div(w).add(0.5), v = A.z.div(d).add(n(A.x.mul(0.3), 2, 4).mul(0.004)), day = rnd(floor(u).add(200), floor(v).add(under.mul(60))), set = rnd(floor(u.div(3)).add(90), floor(v)), jx = fract(u.add(0.5)).sub(0.5).abs().mul(w), jz = fract(v.add(0.5)).sub(0.5).abs().mul(d), e = small.mul(0.05).add(0.05);
     const board = rnd(floor(A.x.div(0.16)), floor(v)), line = smoothstep(e.add(wide), e.mul(0.4), jx.min(jz)), leak = smoothstep(1.7, 0.05, jz.min(jx.mul(1.4)).add(n(A.x.mul(1.9), A.z.mul(0.45), 6).mul(1.1).add(n(A.x.mul(6), A.z.mul(2), 6).mul(0.35)))).mul(smoothstep(0.02, 0.3, n(A.x.mul(0.13), A.z.mul(0.13), 8))), salt = smoothstep(0.22, 0.4, n(A.x.mul(4.2), A.z.mul(0.9), 9)).mul(leak);
-    const tone = day.sub(0.5).mul(0.2).add(set.sub(0.5).mul(0.22)).add(board.sub(0.5).mul(0.13).mul(fine(3.2))).add(1).mul(float(1).sub(line.mul(0.22))).mul(float(1).sub(leak.mul(0.3))).add(salt.mul(0.3)), m = plain(ctx, base.colorNode.mul(tone).mul(mix(vec3(1.05, 1, 0.94), vec3(0.95, 1, 1.07), set))); return m; };
+    const tone = day.sub(0.5).mul(0.2).add(set.sub(0.5).mul(0.22)).add(board.sub(0.5).mul(0.13).mul(fine(3.2))).add(1).mul(float(1).sub(line.mul(0.22))).mul(float(1).sub(leak.mul(0.3))).add(salt.mul(0.3)), m = plain(ctx, base.colorNode.mul(tone).mul(mix(vec3(1.05, 1, 0.94), vec3(0.95, 1, 1.07), set))); return wornAs(m, base); };
 
   const face = (S) => { const B = attribute('aB', 'vec3'), side = wall, q = vec2(mix(A.x, A.z, step(0.5, abs(to.turn(N).x))), A.y), at = q.mul(1.5).add(B.xy.mul(3)), g = G.concrete.at(at), g2 = G.sandstone.at(q.mul(0.42).add(B.y)), y = A.y.add(n(A.x.mul(0.011), 1, 1).mul(0.5)), low = n(A.x.mul(0.07), A.y.mul(0.12), 14);
     // the beds: thin, level, the same through every bay

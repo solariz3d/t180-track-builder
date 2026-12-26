@@ -3,6 +3,7 @@
 // apart (which row of the kit's numbers, which place's shadow, what colour) is not in the graph: the graph asks the material that is being drawn, by its `worn`, a plain object put on it as it is made.
 //
 //   wornBy(m, worn) -> m                  what the graphs below read of the material m
+//   wornAs(m, base) -> m                 for a material of your own that takes a kit material's colorNode into its own: it must wear what that one wears
 //   ofWorn(first, type, (worn) => value)  a uniform that is asked for before each thing is drawn. first: a value of its kind
 //   pictureOf(first, (worn) => texture)   -> { base, ask }: a texture that is the material's own. first: a picture of the same kind; ask: a uniform's node to be used beside it (it sets the picture)
 //   openShadowRows() -> { enter(S) -> row, reader() -> { at(P, N), lampsOn(P, N, U) }, dispose }     every place's shadow and lamps in one list on the card (shadow.js), and the one reading of it
@@ -10,7 +11,10 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 
 export const wornBy = (m, worn) => { m.worn = { ...(m.worn || {}), ...worn }; return m; };
-export const ofWorn = (first, type, get) => TSL.uniform(first, type).onObjectUpdate(({ material }) => (material && material.worn ? get(material.worn) : undefined));
+export const wornAs = (m, base) => { if (!base.worn) throw new Error(`kit: ${base.name || 'the material'} wears nothing to hand on`); return wornBy(m, base.worn); };
+// a material that wears nothing would be drawn in the numbers of whatever was drawn before it: it says so, once
+const bare = new WeakSet(), asked = (material, get) => { if (material && material.worn) return get(material.worn); if (material && !bare.has(material)) { bare.add(material); console.error(`kit: the material "${material.name || material.type}" is drawn by a kit surface's graph and wears none of its numbers: give it wornAs(it, that surface) (kit/worn.js)`); } return undefined; };
+export const ofWorn = (first, type, get) => TSL.uniform(first, type).onObjectUpdate(({ material }) => asked(material, get));
 
 // ROW vec4 for a place: 0-3 the matrix to its picture; 4 toward the sun (xyz) and whether it is on; 5 a texel in metres, the picture's size, how many lamps, whether one of them burns by day; then two for each lamp
 export const ROW = 30, PLACES = 128;
