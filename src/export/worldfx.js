@@ -1,0 +1,159 @@
+// worldfx.js: WHAT FLOWS, STEAMS AND SHINES OVER THE WHOLE WORLD, FOR THE GAME, in files of its own beside the world's. Each thing is found standing in the hub's own scene (worldwhole.js) and taken from there
+// with its place, its size and its speed; look/fx.js says how the game is made to show it; fxlay.js lays the files into a track folder and takes them out.
+//
+//   gather(w) -> found                  w: worldwhole.js openWhole's. found: a list for each kind of thing, in the world's metres (EMPTY names them); found.left: [{ what, why, n }], what the hub shows in the air or
+//                                       on the water and is not taken, each with its reason. What nobody has said anything about is in it too, with the reason UNSAID
+//   dressFx(found) -> { files: [{ name, scene }], beside: [{ name, data }], said: Map(kind -> { things, meshes, triangles }) }     beside: what lies in the track's extension folder: the settings and the script
+//   FAR                                 kind -> m from the eye past which it is not drawn, and `cell`, m: the square its shapes are joined over
+//   stopsOf(found) -> [{ name, eye, look, hour, again }]     cameras on them, for a visit and for pictures
+//
+// OVER THE WORLD'S OWN WATER. A river, a pool and the water on the loop stand in the world's files as still water: here is only what moves on them, laid LIFT over it, and further over it where it is seen from far,
+// since the game tells depths apart less finely there. Falling and thrown water is whole here: the world's own still one goes while this is in (fxlay.js STILL).
+'use strict';
+const PLACE = require('./worldplace.js'), { openLook } = require('./look/index.js'), { openFx } = require('./look/fx.js'), { SETTINGS } = require('./fxlay.js');
+const WORLD = '../../app/home/world', LIMIT = 32768, G = 9.81, UNSAID = 'nobody has said why', LIFT = { near: 0.12, far: 0.6 }, I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
+// far: m, as the hub lets go of it where it does, else where it has become a few dots
+const FAR = {
+  river: { far: 900, near: 400, cell: 480, file: 'water' }, white: { far: 2500, near: 400, cell: 480, file: 'water' }, falls: { far: 3000, cell: 480, file: 'water' }, thrown: { far: 5000, cell: 480, file: 'water' }, loop: { far: 1200, cell: 240, file: 'water' }, jets: { far: 400, cell: 60, file: 'water' },
+  steam: { far: 9000, cell: 480, file: 'air' }, spray: { far: 1500, cell: 240, file: 'air' }, shafts: { far: 400, cell: 240, file: 'air' }, beams: { far: 0, cell: 0, file: 'air' }, airs: { far: 20000, cell: 960, file: 'air' }, beacons: { far: 9000, cell: 480, file: 'air' }, wires: { far: 4200, cell: 960, file: 'wires' },
+};
+const EMPTY = () => ({ river: [], falls: [], thrown: [], loop: [], jets: [], steam: [], spray: [], shafts: [], beams: [], airs: [], beacons: [], wires: [], lamps: [], left: [] });
+
+// what is in the air or on the water and does not go over, by `place|its name|its material's`: why. The first that fits
+const LEFT = [
+  [/^well\|/, 'the lights of the small world in the Well, a hundredth of the size'],
+  [/kit-lamps-on-land|roadside-light|lamp-pools|farm-pools|circuit-light-on-land|needle-light|drift-hall-floor-light|stops-flood|halo-spill/, 'a lamp\'s light drawn on the ground: in the game the lamps themselves light it'],
+  [/solarfarm-pool/, 'light under the solar farm\'s small lamps: those are not lit in the game'],
+  [/roadside-glow|circuit-glare/, 'the round glow of a lamp far off: the lamp glass shines from far in the game (look/index.js glow)'],
+  [/halo-(air|water)/, 'the lit air round the ring sign and its double in the water: a ring, which no card here has the shape of'],
+  [/desert-stars/, 'the sky'],
+];
+
+// a mesh's shape in the world's metres; its own uvs, and any other numbers its points carry
+function shapeOf(o, { THREE }, more = []) {
+  if (o.isInstancedMesh) throw new Error(`worldfx: ${o.name || 'a flowing thing'} stands many times over, which nothing here reads`);
+  const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, n = P.count, positions = new Float32Array(3 * n), normals = new Float32Array(3 * n), uvs = new Float32Array(2 * n), v = new THREE.Vector3(), turn = new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
+  for (let i = 0; i < n; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).toArray(positions, 3 * i); if (N) v.fromBufferAttribute(N, i).applyMatrix3(turn).normalize(); else v.set(0, 1, 0); v.toArray(normals, 3 * i); if (g.attributes.uv) uvs.set([g.attributes.uv.getX(i), g.attributes.uv.getY(i)], 2 * i); }
+  const indices = g.index ? Uint32Array.from(g.index.array) : Uint32Array.from({ length: n }, (_, i) => i), out = { positions, normals, uvs, indices };
+  for (const k of more) { const a = g.attributes[k]; if (!a) throw new Error(`worldfx: ${o.name} has no ${k}`); out[k] = { size: a.itemSize, array: Float32Array.from({ length: n * a.itemSize }, (_, i) => a.getComponent(Math.floor(i / a.itemSize), i % a.itemSize)) }; }
+  return out;
+}
+const pushed = (geo, by) => { const positions = geo.positions.slice(); for (let i = 0; i < positions.length; i++) positions[i] += geo.normals[i] * by; return { ...geo, positions }; };
+
+// THE THROWN WATER OF THE DAM is a tube there, `sides` + 1 points a ring, its uv.y the share of its way. As water that falls freely from the same place to the same place, as high in between
+function thrownOf(s) {
+  const at = new Map(); for (let i = 0; i < s.uvs.length / 2; i++) { const k = s.uvs[2 * i + 1].toFixed(4); if (!at.has(k)) at.set(k, []); at.get(k).push(i); }
+  const rings = [...at].map(([t, ids]) => { const c = [0, 1, 2].map((k) => { const own = ids.map((i) => s.positions[3 * i + k]); return (Math.min(...own) + Math.max(...own)) / 2; }); return { t: +t, c, r: Math.max(...ids.map((i) => Math.hypot(...c.map((v, k) => s.positions[3 * i + k] - v)))) }; }).sort((a, b) => a.t - b.t);
+  const whole = rings.filter((q) => q.t < 0.9999), a = whole[0], b = whole[whole.length - 1], m = whole[whole.length >> 1], line = (t) => a.c[1] + (b.c[1] - a.c[1]) * (t - a.t) / (b.t - a.t), rise = (m.c[1] - line(m.t)) / ((m.t - a.t) * (b.t - m.t));   // y = the straight line + rise (t - a)(b - t)
+  if (!(rise > 0)) throw new Error('worldfx: water is thrown, and does not come down'); const T = Math.sqrt(2 * rise / G), end = a.c.map((v, k) => v + (b.c[k] - v) / (b.t - a.t));
+  const vy = ((b.c[1] - a.c[1]) / (b.t - a.t) + rise * (b.t - a.t)) / T; return { from: a.c, go: [(end[0] - a.c[0]) / T, vy, (end[2] - a.c[2]) / T], land: T, cord: a.r / 0.99 };
+}
+const along = (j, t) => [j.from[0] + j.go[0] * t, j.from[1] + j.go[1] * t - G / 2 * t * t, j.from[2] + j.go[2] * t];
+
+// the ring's jets: of its drops, a row each, the pieces of an unbroken rope (roadside/ring/jets.js dropsOf: 1 in its third number) are sixteen or so for each jet, the first of them at nought
+function jetsOf(o) { const F = o.geometry.attributes.aFrom, V = o.geometry.attributes.aGo, D = o.geometry.attributes.aDrop, out = []; for (let i = 0; i < D.count; i++) if (D.getZ(i) === 1 && D.getX(i) === 0) out.push({ from: [F.getX(i), F.getY(i), F.getZ(i)], go: [V.getX(i), V.getY(i), V.getZ(i)], cord: D.getY(i) }); return out; }
+// the river's pieces: riverwater.js drawRiver's, back as rows of nc points
+function riverOf(o, { THREE }) { const s = shapeOf(o, { THREE }, ['aWater', 'aEdge']), ix = s.indices, nc = ix[2] - ix[0], n = s.positions.length / 3 / nc; if (!Number.isInteger(n) || nc < 9) throw new Error(`worldfx: ${o.name}: ${s.positions.length / 3} points are no rows of ${nc}`); return { nc, pos: s.positions, water: s.aWater.array, rows: Array.from({ length: n }, (_, i) => ({ tau: s.aWater.array[4 * i * nc + 1], broken: s.aEdge.array[2 * i * nc], x: s.positions[3 * (i * nc + (nc >> 1))], y: s.positions[3 * (i * nc + (nc >> 1)) + 1], z: s.positions[3 * (i * nc + (nc >> 1)) + 2] })) }; }
+const POINTS = 14;   // areas/lines/wires.js hang: the pieces of one wire, each with its two ends
+function wiresOf(o, { THREE }) { const s = shapeOf(o, { THREE }, ['aThick']), out = [], at = (i) => [s.positions[3 * i], s.positions[3 * i + 1], s.positions[3 * i + 2]], n = s.positions.length / 3; if (n % (2 * POINTS)) throw new Error(`worldfx: ${n} points are no wires of ${POINTS} pieces`);
+  for (let i = 0; i < n; i += 2 * POINTS) { const pts = [at(i)]; for (let k = 0; k < POINTS; k++) { if (Math.hypot(...at(i + 2 * k).map((v, c) => v - pts[k][c])) > 1e-3) throw new Error('worldfx: a wire is broken'); pts.push(at(i + 2 * k + 1)); } out.push({ a: pts[0], b: pts[POINTS], d: s.aThick.array[i], pts }); } return out; }
+
+function takeOne(found, place, o, W) {
+  const { THREE } = W, m = Array.isArray(o.material) ? o.material[0] : o.material, flows = m.userData && m.userData.flows, name = o.name || '', k = o.matrixWorld.getMaxScaleOnAxis(), at = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld).toArray();
+  if (flows && flows.as === 'spray') { found.spray.push({ at, size: k, place }); return true; }
+  if (flows && flows.as === 'thrown') { found.thrown.push({ ...thrownOf(shapeOf(o, W)), k, place }); return true; }
+  if (flows) { found.falls.push({ geo: shapeOf(o, W), as: flows.as, speed: flows.speed, k, place }); return true; }
+  if (/^desert-river-\d+$/.test(name)) { found.river.push(riverOf(o, W)); return true; }
+  if (/^ring-jets-/.test(name)) { found.jets.push(...jetsOf(o)); return true; }
+  if (name === 'ring-flow') { if (o.parent.name === 'ring-near-loop') found.loop.push(shapeOf(o, W, ['aFlow'])); return true; }   // (its other two are the same water, for an eye further off)
+  if (m.name === 'plant-steam') { const P = o.geometry.attributes.position, A = o.geometry.attributes.aPuff, v = new THREE.Vector3(); let tower = 0; for (let i = 0; i < P.count; i += 4) if (A.getZ(i) === 0) { const first = 30 * Math.sqrt(0.5 / 12); v.set(P.getX(i) - first * Math.cos(tower), P.getY(i), P.getZ(i) - first * Math.sin(tower)).applyMatrix4(o.matrixWorld); found.steam.push({ at: v.toArray(), k, place }); tower++; } return true; }   // (areas/nuclear/steam.js: a tower's first puff stands off its middle by so much, a radian further round for each tower)
+  if (m.name === 'wires' && o.isLine) { found.wires.push(...wiresOf(o, W)); return true; }
+  if (name === 'cave-beam') { const q = o.geometry.parameters, way = new THREE.Vector3(0, -1, 0).transformDirection(o.matrixWorld).toArray(), top = at.map((v, i) => v - way[i] * 48.5); found.shafts.push({ from: top, to: at.map((v, i) => v + way[i] * 19.5), r: (q.radiusTop - 0.1) / 1.8, place }); return true; }   // (areas/cave/beam.js: from 9 to 88 m below the mirror, and the craft it falls on at 68)
+  if (name === 'stops-town-beam') { const q = o.geometry; q.computeBoundingBox(); const b = q.boundingBox; found.beams.push({ at, from: [0, 0, b.min.z], to: [0, 0, b.max.z], r0: 0.3, r1: b.max.x, rate: 0.63, colour: [1, 0.9, 0.72], place }); return true; }
+  if (m.name === 'receiver-air') { found.airs.push({ at, size: k, colour: [1, 0.86, 0.66], place }); return true; }
+  if (/^(tower|dish)-beacon$/.test(m.name)) { found.beacons.push({ at, size: k, colour: [1, 0.07, 0.03], place }); return true; }
+  return false;
+}
+// the lamps some places keep in lists of their own, beside the kit's: read from what shows their light. As strong as the kit's lamps are that light the ground so
+function lampsIn(o) {
+  const g = o.geometry, m = o.material, a = (n, i) => [0, 1, 2].map((k) => g.attributes[n].getComponent(i, k)), out = [], n = g.attributes.position && g.attributes.position.count;
+  if (m.name === 'circuit-glare') for (let i = 0; i < n; i += 4) { const colour = a('aTint', i).map((v) => +v.toFixed(2)); if (colour[1] < colour[0]) out.push({ at: a('position', i), power: 7.5, colour, reach: 36 }); }   // (areas/circuit/lights.js MAST: 0.7 at 10 m, gone at 36. A green one is a marshal's panel, which lights nothing)
+  if (m.name === 'farm-pools') { const done = new Set(); for (let i = 0; i < n; i++) { if (g.attributes.door.getW(i)) continue; const at = a('lampAt', i), key = at.join(); if (done.has(key)) continue; done.add(key); const c = a('lampC', i), power = Math.max(...c); out.push({ at, power, colour: c.map((v) => v / power), reach: g.attributes.lampAt.getW(i) }); } }   // (one behind a door stays in its shed)
+  if (m.name === 'lamp-pools') for (let i = 0; i < n; i += 4) { const p = a('position', i), q = a('position', i + 2); if (Math.abs((q[0] - p[0]) / 2 - 15) < 0.01) out.push({ at: [(p[0] + q[0]) / 2, p[1] + 8.35, (p[2] + q[2]) / 2], power: 2.6, colour: [1, 0.66, 0.36], reach: 24 }); }   // (areas/nuclear/index.js: the lamp posts have a round of 15 m, 0.27 over the ground; a head hangs at 8.6, areas/lines/index.js)
+  return out;
+}
+const apart = (list, at, by = 2) => list.every((l) => Math.hypot(...l.at.map((v, k) => v - at[k])) > by);
+async function gather(w) {
+  const { W } = w, found = EMPTY(), seen = new Set(), left = new Map(), { THREE } = W;
+  const walk = (place, root) => { root.updateMatrixWorld(true); root.traverse((o) => { const m = Array.isArray(o.material) ? o.material[0] : o.material; if (!m || seen.has(o.uuid)) return; seen.add(o.uuid); const air = m.transparent || o.isSprite || o.isLine || (m.userData && m.userData.flows); if (!air || takeOne(found, place, o, W)) return;
+    if (m.blending !== THREE.AdditiveBlending && !o.isSprite && !o.isLine) return;   // glass, sand, shade and marks laid on the ground: the world's own files say what becomes of them
+    const own = place === 'well' ? [] : lampsIn(o); for (const l of own) if (apart(found.lamps, l.at)) found.lamps.push(l);
+    const what = `${place}|${o.name || ''}|${m.name || ''}`, row = LEFT.find(([re]) => re.test(what)), why = row ? row[1] : UNSAID, name = what.replace(/[\d,. -]+(near|far)?(?=\|)/, ''), key = `${name}|${why}`; if (!left.has(key)) left.set(key, { what: name, why, n: 0 }); left.get(key).n++; }); };
+  for (const p of w.places) { const [x, y, z] = p.middle; await w.look(x, y + 2, z); walk(p.name, p.group); }
+  await w.look(0, 2, 0); for (const o of w.rest) walk(o.name || 'the world', o);
+  for (const h of w.sides.halos) found.lamps.push({ at: [h.x, h.y, h.z], power: h.power, street: true });
+  const { standing } = await import(`${WORLD}/kit/shadow.js`), kits = []; for (const { lamps } of standing) for (const l of lamps) { const at = Array.isArray(l.at) ? l.at : l.at.toArray(); if (apart(kits, at, 0.1)) kits.push({ at, power: l.power || 1, colour: l.colour || [1, 0.72, 0.42], reach: l.reach, always: l.always ? Number(l.always) : 0 }); }
+  found.lamps = [...kits, ...found.lamps.filter((l) => l.street || apart(kits, l.at))];   // (what the kit says of a lamp is the nearer to it)
+  found.left = [...left.values()]; return found;
+}
+
+// THE LAMPS AS THE PATCH'S LIGHTS: a street lamp is a wide cone down, a place's own shines all round, as far as it reaches there. Those of one kind and strength stand in one row of settings
+const LAMP = { street: 12, kit: 12 / 2.6, NIGHT: 'NIGHT_SMOOTH', most: 60 };   // how strong: 12 for a street lamp (look/index.js), whose strength among the kit's is 2.6 (roadside/index.js POWER)
+function lampsIni(lamps) {
+  const kinds = new Map(); for (const l of lamps) { if (!l.at.every(Number.isFinite)) throw new Error('worldfx: a lamp hangs nowhere'); const p = l.street ? LAMP.street * Math.round(l.power * 5) / 5 : LAMP.kit * l.power, kind = [l.street ? 'a street lamp' : 'a lamp', l.street ? 24 : Math.round(l.reach), [...(l.street ? [1, 0.66, 0.33] : l.colour).map((v) => +v.toFixed(2)), +p.toFixed(1)].join(', '), l.always ? 'always' : 'night'].join('|'); if (!kinds.has(kind)) kinds.set(kind, []); kinds.get(kind).push(l.at); }
+  const out = []; for (const [kind, all] of kinds) { const [what, reach, colour, when] = kind.split('|'); for (let a = 0; a < all.length; a += LAMP.most) { const far = Math.min(900, Math.max(250, 20 * reach)); out.push(`[LIGHT_SERIES_...]\nDESCRIPTION = ${what}\n${all.slice(a, a + LAMP.most).map((p, i) => `POSITION_${i} = ${p.map((v) => v.toFixed(2)).join(', ')}`).join('\n')}\nDIRECTION = 0, -1, 0\nSPOT = ${what === 'a street lamp' ? 150 : 0}\nSPOT_SHARPNESS = 0.2\nRANGE = ${reach}\nRANGE_GRADIENT_OFFSET = 0.1\nDIFFUSE_CONCENTRATION = 0.85\nCOLOR = ${colour}\nFADE_AT = ${far}\nFADE_SMOOTH = ${Math.round(far / 5)}\nSHADOWS = 0\n${when === 'night' ? `CONDITION = ${LAMP.NIGHT}\n` : ''}`); } }
+  return out.join('\n');
+}
+
+// pieces of fx.js -> meshes, those of one material joined over a square, each with the distance it is let go at, told from its own middle
+const middleOf = (P) => { const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < P.length; i++) { const k = i % 3; if (P[i] < lo[k]) lo[k] = P[i]; if (P[i] > hi[k]) hi[k] = P[i]; } return { c: lo.map((v, k) => (v + hi[k]) / 2), r: Math.hypot(...lo.map((v, k) => hi[k] - v)) / 2 }; };
+function meshesOf(name, pieces, { cell, from = 0, to }) { return PLACE.meshesOf(pieces.map(({ material, ...p }) => ({ ...p, materialKey: material, both: false, clear: true })), { limit: LIMIT, cell: cell || Infinity }).map((m, i) => ({ type: 'mesh', name: `FX_${name}_${i}`, material: m.materialKey, positions: m.positions, normals: m.normals, uvs: m.uvs, indices: m.indices, lodIn: from, lodOut: to ? Math.ceil(to + (from ? 0 : middleOf(m.positions).r)) : 0, castShadows: false, visible: true, transparent: true, renderable: true })); }
+
+const SHAFT = 0.06, BEAM = 1, GLOW = 0.5, RED = 1;   // how bright: the weakest of the trial's three shafts; a lamp's beam as the hub adds it up; the glow by the solar tower as on the trial
+function dressFx(found) {
+  const look = openLook(), fx = openFx(look), nodes = { water: [], air: [], wires: [] }, said = new Map();
+  const count = (kind, things, meshes) => { const s = said.get(kind) || { things: 0, meshes: 0, triangles: 0 }; s.things += things; s.meshes += meshes.length; s.triangles += meshes.reduce((n, m) => n + m.indices.length / 3, 0); said.set(kind, s); };
+  const add = (kind, things, meshes) => { if (!meshes.length) return; nodes[FAR[kind].file].push(...meshes); count(kind, things, meshes); };
+  // make: things -> pieces. What stands in the small world in the Well is let go as much sooner as it is smaller
+  const laid = (kind, make) => { const small = (s) => (s.k || 1) < 0.1; for (const [name, list, by] of [[kind.toUpperCase(), found[kind].filter((s) => !small(s)), 1], [`${kind.toUpperCase()}_SMALL`, found[kind].filter(small), 0.02]]) if (list.length) add(kind, list.length, meshesOf(name, make(list), { cell: FAR[kind].cell, to: FAR[kind].far * by })); };
+  // the river: near, a hand over its water; further off once more, higher
+  for (const [k, lift] of [LIFT.near, LIFT.far].entries()) { const all = found.river.flatMap((r, i) => fx.river(`RIVER_${i}`, r, { lift })); for (const [what, kind] of [['flecks', 'river'], ['white', 'white']]) { const { near, far, cell } = FAR[kind], pieces = all.filter((p) => p.material === `fx_${what}`); if (pieces.length) add(kind, k ? 0 : pieces.length, meshesOf(`${kind.toUpperCase()}_${k ? 'FAR' : 'NEAR'}`, pieces, k ? { cell, from: near, to: far } : { cell, to: near })); } }
+  laid('falls', (l) => l.flatMap((f, i) => (f.as === 'steps' ? fx.steps : fx.sheet)(`FALL_${i}`, f.geo, { speed: f.speed })));
+  laid('thrown', (l) => fx.jets('THROWN', l, { along })); laid('jets', (l) => fx.jets('JETS', l, { along }));
+  laid('loop', (l) => l.flatMap((s, i) => loopOf(s).flatMap(([what, geo]) => fx.run(`LOOP_${i}`, geo, what))));
+  laid('steam', (l) => l.flatMap((s, i) => fx.steamCards(`STEAM_${i}`, { at: s.at, r: 40 * s.k, tall: 84 * s.k, pace: 84 * 0.021 * s.k })));
+  laid('spray', (l) => l.flatMap((s, i) => fx.steamCards(`SPRAY_${i}`, { at: [s.at[0], s.at[1] - 0.4 * s.size, s.at[2]], r: 0.4 * s.size, tall: s.size, pace: 2.2 })));
+  laid('shafts', (l) => l.flatMap((s, i) => fx.shaft(`SHAFT_${i}`, { ...s, colour: [1, 0.8, 0.61], power: SHAFT })));
+  laid('airs', (l) => l.flatMap((a, i) => fx.air(`AIR_${i}`, { ...a, power: GLOW }))); laid('beacons', (l) => l.flatMap((a, i) => fx.air(`BEACON_${i}`, { ...a, power: RED, night: true })));
+  laid('wires', (l) => fx.wires('WIRES', l.map((s) => ({ ...s, sag: s.pts })), (a, b, pts) => pts));   // (each hangs as it hangs there)
+  // a lamp that turns is a node of the file, so its beam has no distance of its own; it is lit by night alone
+  for (const [i, b] of found.beams.entries()) { const name = `FX_TURN_${i}`, [ray] = fx.beam(`BEAM_${i}`, { ...b, power: BEAM }), { file } = FAR.beams, m = meshesOf(`BEAM_${i}`, [ray], { cell: 0, to: 0 }); fx.turn(name, b.rate); nodes[file].push({ type: 'dummy', name, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...b.at, 1], children: m }); count('beams', 1, m); }
+
+  const materials = look.materials(), textures = look.textures(), files = [];
+  for (const [what, list] of Object.entries(nodes)) { if (!list.length) continue; const all = list.flatMap((n) => (n.type === 'mesh' ? [n] : n.children)), worn = materials.filter((m) => all.some((q) => q.material === m.name)), pics = new Set(worn.flatMap((m) => m.samplers.map((s) => s.texture))), at = new Map(worn.map((m, i) => [m.name, i])), of = (n) => (n.type === 'mesh' ? { ...n, material: at.get(n.material) } : { ...n, children: n.children.map(of) });
+    files.push({ name: `fx_${what}.kn5`, scene: { textures: textures.filter((t) => pics.has(t.name)), materials: worn, root: { type: 'dummy', name: `fx_${what}`, matrix: I, children: list.map(of) } } }); }
+  // look.ini begins with what a whole track is told: here only what is this one's own
+  const own = look.ini().replace(/\r\n/g, '\n').split(/^(?=\[)/m).filter((s) => /^\[(SHADER_REPLACEMENT|MATERIAL_ADJUSTMENT|SCRIPT)_/.test(s)).map((s) => s.trim()), ini = ['; written by the track builder: what flows, steams and shines, and the lamps by night', ...own, lampsIni(found.lamps).trim()].filter(Boolean).join('\n\n') + '\n';
+  if (found.lamps.length) said.set('lamps', { things: found.lamps.length, meshes: 0, triangles: 0 });
+  return { files, beside: [{ name: SETTINGS, data: Buffer.from(ini.replace(/\n/g, '\r\n')) }, ...look.files()], said };
+}
+// the water on the loop's road, [metres from the top, seconds from the top], and the white heap at each foot, whose first number is past all of that water's (roadside/ring/loop.js FOAM). Both a little off the road
+function loopOf(s) {
+  const A = s.aFlow.array, k = s.aFlow.size, I = s.indices, heap = [], sheet = [], most = Math.max(...Array.from({ length: A.length / k }, (_, i) => (A[k * i + 1] > 0 ? A[k * i] : 0))); for (let t = 0; t < I.length; t += 3) (A[k * I[t]] > most + 0.5 ? heap : sheet).push(I[t], I[t + 1], I[t + 2]);
+  const uvs = (f) => { const u = new Float32Array(s.uvs.length); for (let i = 0; i < u.length / 2; i++) u.set(f(i), 2 * i); return u; }, up = pushed(s, 0.1);
+  return [['flecks', { ...up, uvs: uvs((i) => [s.uvs[2 * i], A[k * i + 1]]), indices: sheet }], ['white', { ...up, uvs: uvs((i) => [s.uvs[2 * i], s.uvs[2 * i + 1] * 1.5]), indices: heap }]].filter(([, g]) => g.indices.length);
+}
+
+function stopsOf(found) {
+  const out = [], see = (name, eye, look, more = {}) => out.push({ name, eye: eye.map((v) => +v.toFixed(2)), look: look.map((v) => +v.toFixed(2)), fov: 56, hour: 'noon', ...more }), off = (p, to, d, up) => { const a = [to[0] - p[0], to[2] - p[2]], l = Math.hypot(...a) || 1; return [p[0] + a[0] / l * d, p[1] + up, p[2] + a[1] / l * d]; };
+  const mean = (l) => [0, 1, 2].map((k) => l.reduce((s, p) => s + p[k], 0) / l.length), HUB = [0, 0, 0], rows = found.river.flatMap((r) => r.rows), at = (r) => [r.x, r.y, r.z];
+  if (rows.length > 60) { const i = rows.length >> 1, w = rows.findIndex((r) => r.broken > 0.8); see('fx-river', [rows[i].x, rows[i].y + 9, rows[i].z], at(rows[i + 16]), { again: 2 }); if (w >= 14) see('fx-white-water', [rows[w - 12].x, rows[w - 12].y + 5, rows[w - 12].z], at(rows[Math.min(rows.length - 1, w + 8)]), { again: 2 }); }
+  const jets = found.thrown.filter((j) => (j.k || 1) > 0.5); if (jets.length) { const m = mean(jets.map((j) => along(j, j.land))); see('fx-dam', off(m, HUB, 150, 34), mean([m, ...jets.map((j) => j.from)]), { again: 1 }); }
+  if (found.jets.length) { const far = found.jets.filter((j) => Math.hypot(j.from[0], j.from[2]) > 90), m = mean((far.length ? far : found.jets).map((j) => j.from)); see('fx-ring', off(m, HUB, -58, 5), [m[0], m[1] + 8, m[2]], { again: 1 }); see('fx-ring-night', off(m, HUB, -58, 5), [m[0], m[1] + 8, m[2]], { hour: 'night' }); }
+  const tall = found.steam.filter((s) => s.k > 0.5); if (tall.length) { const m = mean(tall.map((s) => s.at)); see('fx-towers', off(m, HUB, 620, 70), [m[0], m[1] + 20, m[2]], { again: 4 }); }
+  if (found.wires.length) { const s = found.wires.reduce((a, b) => (Math.hypot(...b.a.map((v, k) => v - b.b[k])) > Math.hypot(...a.a.map((v, k) => v - a.b[k])) ? b : a)), m = mean([s.a, s.b]), way = [s.b[0] - s.a[0], s.b[2] - s.a[2]], l = Math.hypot(...way) || 1; see('fx-wires', [s.a[0] - way[0] / l * 40 - way[1] / l * 30, s.a[1] - 24, s.a[2] - way[1] / l * 40 + way[0] / l * 30], m); }
+  for (const [i, a] of found.airs.entries()) see(`fx-glow${i || ''}`, off(a.at, HUB, 620, -60), a.at); for (const [i, b] of found.beams.entries()) see(`fx-beam${i || ''}`, off(b.at, HUB, 60, -4), b.at, { hour: 'night', again: 2 }); for (const [i, s] of found.shafts.entries()) see(`fx-shaft${i || ''}`, off(s.to, HUB, 38, 6), mean([s.from, s.to, s.to]));
+  return out;
+}
+module.exports = { gather, dressFx, stopsOf, lampsIni, meshesOf, thrownOf, along, FAR, EMPTY, LEFT, UNSAID };

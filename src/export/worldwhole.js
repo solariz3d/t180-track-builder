@@ -66,7 +66,7 @@ async function openWhole({ say = () => {} } = {}) {
   const first = MADE.firstOf({ land, seed: ASK.SEED, keep: ASK.KEEP, mouths }), sides = MADE.sidesOf({ land, beds: first.beds }); say('the roads and what stands beside them are worked out');
   const made = { first: Promise.resolve({ land: { buffer }, ...first.kept }), sides: async () => sides, stop() {}, info: () => null };
 
-  const renderer = new Proxy({}, { get: (o, k) => (k === 'backend' ? null : () => null) }), scene = new THREE.Scene(), record = { frames: 0, steps: true, drawnWhole: Promise.resolve(), rush: () => true, inPass: async (f) => f() };
+  const stages = { getForRenderAsync: async () => null }, renderer = new Proxy({}, { get: (o, k) => (k === 'backend' ? null : k === '_nodes' ? stages : () => null) }), scene = new THREE.Scene(), record = { frames: 0, steps: true, drawnWhole: Promise.resolve(), rush: () => true, inPass: async (f) => f() };
   const toSun = DESERT.sunTravel(DESERT.TODS.noon.el).negate(), hub = HUB.openHub({ renderer, scene, toSun }), desert = await DESERT.buildDesert({ scene, toSun, world: record, made, ...hub.ground }), group = desert.group;
   // each place is told as the desert takes it in: its name is on the loaders' lists a moment later
   const places = [], names = new Set(), all = () => ({ ...((desert.areas.info() || {}).areas || {}), ...((desert.areas.stops() || {}).areas || {}) }), add = group.add;
