@@ -1,18 +1,19 @@
 // app/home/world/kit/light.js: THE ONE LIGHT everything outside is drawn with: the sun, the sky, the ground's bounce and the haze, for a sun height.
 // Its numbers are the desert's own (outside/sky.js skyAt), so a piece built with the kit stands in the same air as the land under it.
 //
-//   makeLight({ toSun, uniforms, shadeOf, haze })
+//   makeLight({ toSun, uniforms, shadeOf, haze, fog })
 //     toSun     a vector toward the sun (needed unless uniforms are given)
 //     uniforms  the desert's own set, shared, so one setSun moves both; left out, the kit keeps a set of its own and setSun writes it
 //     shadeOf   (P) -> vec2(sun 0..1, open sky 0..1): the land's own shade at a point (the canyon walls'); left out, open ground
 //     haze      (P) -> 0..1: the land's own haze between the eye and a point, so a far piece fades with the rock beside it; left out, the kit's own
+//     fog       (c, P) -> a colour through all of the land's air, its low dust too, which has a colour of its own (outside/dust.js); left out, the horizon's by haze
 //   returns { U, setSun(v), sun: Vector3, lit(surface) -> colour, fog(colour, P), skyOf(d), haze(P) -> 0..1 }
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { skyAt, airNodes } from '../outside/sky.js';
 const { Fn, float, vec2, vec3, uniform, cameraPosition, normalize, dot, length, smoothstep, mix, pow, exp, max, reflect } = TSL;
 
-export function makeLight({ toSun, uniforms = null, shadeOf = null, haze: landHaze = null } = {}) {
+export function makeLight({ toSun, uniforms = null, shadeOf = null, haze: landHaze = null, fog: landFog = null } = {}) {
   const col = () => uniform(new THREE.Color());
   const U = uniforms || { toSun: uniform(new THREE.Vector3(0, 1, 0)), sunCol: col(), zen: col(), hor: col(), horSun: col(), glow: col(), oAmb: col(),
     fogK: uniform(0), oSun: uniform(0), night: uniform(0) };
@@ -33,7 +34,7 @@ export function makeLight({ toSun, uniforms = null, shadeOf = null, haze: landHa
   const skyOf = (d) => mix(air.plain(d), C('zen'), pow(smoothstep(0.0, 0.55, d.y), float(0.7))).add(C('glow').mul(pow(dot(d, vec3(U.toSky || U.toSun)).max(0), float(9)).mul(0.55)));   // (its hottest core left out: lit() adds the sun's own glint)
   // the haze between the eye and a point, 0 to 1, and a colour seen through it
   const haze = landHaze || ((P) => { const v = P.sub(cameraPosition), hK = exp(max(P.y, cameraPosition.y).max(0).mul(-1 / 260)); return float(1).sub(exp(length(v).mul(U.fogK.negate()).mul(hK))); });
-  const fog = (c, P) => mix(c, horOf(normalize(P.sub(cameraPosition))), haze(P));
+  const fog = landFog || ((c, P) => mix(c, horOf(normalize(P.sub(cameraPosition))), haze(P)));
 
   // a surface's colour in this light. s: { P, N, alb, rough, ao (0..1), metal (0..1), shadow (0..1, 1 lit) }
   // the sun: Lambert and GGX; the sky from above and the sunlit ground from below as ambient; the sky mirrored by its Fresnel

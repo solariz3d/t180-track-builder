@@ -140,8 +140,10 @@ export function createSun(ctx, S) {
   // HAZE: the room's part of the way fades toward a pale air, the rest toward the horizon's colour as the desert's own does (outside/desert.js fog)
   const hazeCol = vec3(0.16, 0.165, 0.175).mul(uHaze);
   const horizon = airNodes(TSL, { hor: uHor, horSun: uHorSun, glow: uGlow, toSun: uSky, night: uNight }).hor;
-  const haze = (col, P) => { const v = P.sub(cameraPosition), L = length(v), t = inRoom(P), room = t.y.sub(t.x).mul(L), hK = exp(max(P.y, cameraPosition.y).max(0).mul(-1 / HAZE_H)).mul(HAZE);
-    return mix(mix(col, hazeCol, float(1).sub(exp(room.mul(-HAZE_K)))), horizon(v.div(L.max(1e-3))), float(1).sub(exp(L.sub(room).mul(hK).mul(float(uFog).negate())))); };
+  // the dust low over the ground, the desert's own (outside/dust.js): handed over as the desert opens, and asked for when a shader is written, which is after that. None in the room, for it begins further off
+  let dust = null; const uPlain = uniform(1), takeDust = (d) => { dust = d; uPlain.value = d ? d.plain : 1; }, inDust = Fn(([c, P]) => (dust ? dust.over(c, P) : c));
+  const haze = (col, P) => { const v = P.sub(cameraPosition), L = length(v), t = inRoom(P), room = t.y.sub(t.x).mul(L), hK = exp(max(P.y, cameraPosition.y).max(0).mul(-1 / HAZE_H)).mul(HAZE).mul(uPlain);
+    return inDust(mix(mix(col, hazeCol, float(1).sub(exp(room.mul(-HAZE_K)))), horizon(v.div(L.max(1e-3))), float(1).sub(exp(L.sub(room).mul(hK).mul(float(uFog).negate())))), P); };
   const shade = (alb, withAir = true) => Fn(() => { const P = positionWorld, Nn = facing(P), c = haze(lightOf(alb(P, Nn), P, Nn), P); return withAir ? c.add(air(P)) : c; })();
 
   // ---- the floor's small picture: how much sun falls round each place (r: over FIELD_R, for the bounce; g: near, at a car's height, for the bays) ----
@@ -211,7 +213,7 @@ export function createSun(ctx, S) {
       return mix(vec3(1), amb.div(amb.add(sunE)), float(1).sub(shadow.at(P)).mul(far).mul(uSunUp)).mul(mix(float(1), foot, amb.div(amb.add(sunE)).y.mul(0.8).add(0.2))); })();
     const o = new THREE.Mesh(new THREE.RingGeometry(lower.foot[1] + 0.85, r1, 160, 1).rotateX(-Math.PI / 2).translate(0, y, 0), m); o.name = 'hub-shadow-on-sand'; o.renderOrder = 1; o.userData.noShadow = true; return o; };
 
-  return { toSun, sunCol, uAmb, uFill, uDay, uSunUp, sunAt, sunVis, air, openAt, skyLight, bounce, aoAt, aoMap, facing, lightOf, haze, shade, spillOn, ringEnv, ringLit: (dark) => mix(dark, ringCol, uRing),
+  return { toSun, sunCol, uAmb, uFill, uDay, uSunUp, sunAt, sunVis, air, openAt, skyLight, bounce, aoAt, aoMap, facing, lightOf, haze, takeDust, shade, spillOn, ringEnv, ringLit: (dark) => mix(dark, ringCol, uRing),
     cast, start, keep, moonOn, groundShadow, clock: setClock, sunTo, rebake: () => redraw().then(() => true), info: skyInfo, bayVis: () => bayV.map((v) => +v.toFixed(2)),
     digest: () => ({ dir: uToSun.value.toArray().map((v) => +v.toFixed(5)), bayV: bayV.map((v) => +v.toFixed(4)), draws: shadow.info().draws }),
     apply: () => applySky(), follow: (d) => { desert = d; }, desertSun: () => new THREE.Vector3(...sky.toSun),

@@ -3,7 +3,7 @@
 // lamps over them, which are the room's, and the walk.
 //
 //   const hub = openHub({ renderer, scene, toSun, cars })      at once; before the desert, whose ground asks it for its shadow and for how far out it reaches
-//     hub.ground                      for buildDesert: { hubSun, hubEdge }
+//     hub.ground                      for buildDesert: { hubSun, hubAir, hubEdge }
 //     await hub.build({ breathe, compile })   makes it, a part at a time, builds its shaders and its shadow, then puts it into the scene
 //     hub.dispose()                   everything given back, also while it is built
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
@@ -44,5 +44,5 @@ export function openHub({ renderer, scene, toSun, cars = carsLast() }) {
     await compile(group); if (gone) return; await sun.start(); if (gone) return;
     scene.add(group); freeze(group); };
   const dispose = () => { if (gone) return; gone = true; group.removeFromParent(); for (const f of freed.reverse()) f(); };
-  return { ground: { hubSun: sun.sunAt, hubEdge: S.gate.r1 }, build, dispose, group };
+  return { ground: { hubSun: sun.sunAt, hubAir: sun.takeDust, hubEdge: S.gate.r1 }, build, dispose, group };
 }
