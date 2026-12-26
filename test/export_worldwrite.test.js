@@ -43,7 +43,7 @@ test('the rock is open inside a mouth\'s arch and shut over it, beside it and be
   assert.ok(at(0, 5, -3)); assert.ok(!at(0, p.opening.h + 1, -3)); assert.ok(!at(p.opening.w / 2 + 2, 5, -3)); assert.ok(!at(0, 5, -20)); assert.ok(!at(0, 0, -3), 'its floor stays'); });
 
 test('a place that works its shape out beside the page gets the answer in node: asked before it listens, or by itself', async () => {
-  const run = (code, ask) => new Promise((yes, no) => { const w = new PageWorker('data:text/javascript,' + encodeURIComponent(code)); w.onmessage = (e) => { w.terminate(); yes(e.data); }; w.onerror = (e) => { w.terminate(); no(e); }; if (ask !== undefined) w.postMessage(ask); });
+  const run = (code, ask) => new Promise((yes, no) => { const w = new PageWorker('data:text/javascript,' + encodeURIComponent(code)); const late = setTimeout(() => { w.terminate(); no(new Error('no answer in 5 s')); }, 5000), end = (f, v) => { clearTimeout(late); w.terminate(); f(v); }; w.onmessage = (e) => end(yes, e.data); w.onerror = (e) => end(no, e); if (ask !== undefined) w.postMessage(ask); });
   assert.equal(await run('await new Promise((r) => setTimeout(r, 150)); self.onmessage = (e) => self.postMessage(e.data * 2);', 21), 42); assert.equal(await run('self.postMessage("done");'), 'done'); await assert.rejects(run('throw new Error("broke");'), /broke/); });
 
 test('water is told by its name, a shader\'s own colour before a guess, and what nobody named stays unknown', () => { const of = (place, o, m = '') => named(place, { name: o }, { name: m });
