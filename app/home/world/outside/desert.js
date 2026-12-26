@@ -353,7 +353,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     // the roads' sides, and the Ring, whose green takes their lamps: before the places, or beside them. The Ring's loop is what the hub's own camera shows and needs nothing of the roads, so it is made beside them
     const besideRoads = async () => {
     try { await beside.build({ breathe: frame, compile: compileFirst, tar: roads.children, ...(kit ? { send: kit.send } : {}), ...(asked ? { gathered: asked.sides(() => (rushing() ? nextFrame() : turns.next())) } : {}) }); group.add(beside.group); } catch (e) { if (!gone) console.error(`the roads stay bare: ${e && e.stack || e}`); }
-    // from here on nothing is written on the roads, so afar they go in fewer draws
+    // from here on nothing is written on the roads, so they go in a few pieces
     try { if (!gone) { afar = joinRoads(roads.children); for (const _ of afar.steps()) { await frame(); if (gone) return; } } } catch (e) { if (!gone) console.error(`the roads stay in their lengths: ${e && e.stack || e}`); }
     return beside.heads; };
     const alongRoads = async () => { const heads = besideRoads(); if (!besides()) await heads; if (gone) return;
@@ -375,7 +375,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     loader = loadAreas({ ctx, parent: group, compile, kit, onArea: (rec) => clearUnder(rec) }); await loader.done; if (gone) return;
     stops = loadAreas({ ctx, parent: group, compile, kit, plan: STOPS, order: STOP_ORDER, modules: STOP_MODULES, onArea: (rec) => clearUnder(rec) }); await stops.done; await along; await farther;
     // every place stands: what of it the rock hides from the hub is not drawn for an eye in there
-    if (gone || !(W && W.camera)) return; behind = createBehind({ at: land.at, camera: W.camera, root: group }); behind.find(frame).catch((e) => { if (!gone) console.error(`what the rock hides is drawn all the same: ${e && e.stack || e}`); });
+    if (gone || !(W && W.camera)) return; behind = createBehind({ at: land.at, camera: W.camera, root: group, table: async () => { const r = await fetch(new URL('./seen_from.json', import.meta.url)); if (!r.ok) throw new Error(`seen_from.json answered ${r.status}`); return r.json(); } }); behind.find(frame).catch((e) => { if (!gone) console.error(`what the rock hides is drawn all the same: ${e && e.stack || e}`); });
     sees = createShotSees({ at: land.at, camera: W.camera, root: scene, room: () => roomOf(W.solar.info()), first: () => behind.after(), table: async () => { const r = await fetch(new URL('./shotsees.json', import.meta.url)); if (!r.ok) throw new Error(`shotsees.json answered ${r.status}`); return r.json(); } }); sees.find(frame); };   // the filling stations and the motel along the rim road, after the areas
   // what an area built on is cleared of bushes and stones: CLEAR_MS of looking in a frame, and only at those within the area's own reach. A tile that lost any is
   // sent to the card again whole: once a frame has CLEAR_BYTES of them to send, the rest waits for the next
@@ -390,7 +390,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   const beat = function (renderer, sc, camera, ...rest) { if (typeof was === 'function') was.call(this, renderer, sc, camera, ...rest); if (gone) return; if (camera.layers.mask & 1) wild.look(camera); const W = host(), main = W && W.camera; if (main && camera !== main) return; camNow = camera; dust.tick(performance.now() / 1000);
     // once a frame, by the core's own count of frames where it keeps one: a test by time skipped every second frame once a frame took under 4 ms
     const now = performance.now(), f = W ? W.frames : undefined; if (f === undefined ? now - last < 4 : f === lastF) return; lastF = f; const dt = Math.min(0.1, (now - last) / 1000); last = now; if (!eyeWas.equals(camera.matrixWorld)) { eyeWas.copy(camera.matrixWorld); stirred = now; }
-    const by = eyeFor(camera); drawn.look(eyeNow.setFromMatrixPosition(by.matrixWorld)); beside.look(eyeNow); if (afar) afar.look(eyeNow); ring.look(eyeNow); beyond.look(eyeNow); shade.step(renderer); turnStars(now); follow(); if (shaders) shaders.go(); if (loader) loader.tick(dt, by, camera); if (stops) stops.tick(dt, by, camera);
+    const by = eyeFor(camera); drawn.look(eyeNow.setFromMatrixPosition(by.matrixWorld)); beside.look(eyeNow); ring.look(eyeNow); beyond.look(eyeNow); shade.step(renderer); turnStars(now); follow(); if (shaders) shaders.go(); if (loader) loader.tick(dt, by, camera); if (stops) stops.tick(dt, by, camera);
     if (wantAreas && !areasDone) areasDone = startAreas(renderer).catch((e) => console.error(`the areas could not be loaded: ${e && e.stack || e}`)); };
   scene.onBeforeRender = function (renderer, sc, camera, ...rest) { beat.call(this, renderer, sc, camera, ...rest); if (!behind) return; const W = host(); if (W && camera === W.camera) { if (!(sees && sees.before())) behind.before(); } else if (camera.layers.mask & 1) { behind.after(); if (sees) sees.after(); } };   // (last, once everything is chosen)
   const come = async () => { while (!areasDone && !gone) await frame(); await areasDone; };

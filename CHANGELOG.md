@@ -253,6 +253,13 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **An idle shot draws only what it can see.** Its way is known before it begins, so what never puts a point on the screen along it, behind rock, behind the building or behind a place, was looked up once and is
+  not drawn while the shot runs: about half of all that was. All of it is there again the moment the camera leaves the shot's way. After a change to the land the lists are made anew: `tools/shot-sees.cjs`.
+- **From inside the hub, more of what the land hides is left out.** For each cell of the hub, eight metres wide, a table says which pieces outside cannot be seen from it, as the graphics card itself found: among them the solar farm's rows and the river, which
+  no sum had a size for. It holds what those sums find as well, so they are not done at each opening: beside a game they took minutes, and until then nothing was left out. Only the bare land counts as hiding, drawn four metres lower than it stands, so the table holds for a hub of any size; a piece that has changed is drawn, and after a change to the land the whole table is let be until it is measured again
+  (`node tools/hub-seen.cjs --check` says which). `app/home/world/outside/seen.js`, `behind.js`.
+- **All the roads outside are drawn in a few pieces.** Every length of road was a piece by itself, or one of eight joined afar, near a hundred in the wide views, and each new road added its own. All tar and all earth roads now go into fifteen pieces, in the order
+  they are painted in, so a road still lies over the one it lay over; each piece draws only the stretch of itself in the picture, and a new road finds its place by itself. Nothing looks another way. `app/home/world/outside/landdraw.js`.
 - **From inside the hub, what stands behind the rock is no longer drawn.** The hub lies in a bowl of buttes, and most of the places outside, their roads and the land itself lie behind them: out of sight of every camera in there, and drawn all the same. Once
   every place stands, the land's skyline is worked out for each part of the hub, and what lies wholly under it is left out while the eye is inside. Nothing comes in late as the eye leaves, since the rock still hides it from the hub's own edge; mirrors and
   shadows see all of it as before. `app/home/world/outside/behind.js`, `app/home/world/outside/desert.js`.
