@@ -35,11 +35,11 @@ export function layRiver(land, river = RIVER) {
   rows.forEach((r, k) => { r.left = edge(r, -1); r.right = edge(r, 1); const cols = [];
     for (const [side, e] of [[-1, r.left], [1, r.right]]) { const c = [e + WET, e + WET * 0.55, e + WET * 0.2, e, ...ACROSS.map((q) => q * e)].map((v) => v * side); cols.push(...(side < 0 ? [...c, 0] : c.reverse())); }
     cols.forEach((v, q) => { const o = k * nc + q, x = r.x - r.tz * v, z = r.z + r.tx * v, y = ground(x, z), wet = v >= -r.left && v <= r.right; pos.set([x, wet ? r.level : Math.max(r.level, y) + FILM, z], o * 3); water.set([v, r.tau, r.level - y, r.speed], o * 4); edges.set([r.broken, Math.min(v + r.left, r.right - v)], o * 2); }); });
-  // the damp sheet lies over the ground between its own points too, along its lines and inside its triangles (drawRiver): where the ground stands higher, the points round it go up by as much. Twice, for a point that went up leaves less for the next
+  // the damp sheet lies over the ground between its own points too, along its lines and inside its triangles (drawRiver): where the ground stands higher, the points round it go up by as much. Three times, for a point that went up leaves less for the next
   const dampAt = (q) => q < 4 || q >= nc - 4, IN = [[0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [0.75, 0.25, 0], [0.25, 0.75, 0], [0, 0.75, 0.25], [0, 0.25, 0.75], [0.75, 0, 0.25], [0.25, 0, 0.75], [0.34, 0.33, 0.33], [0.6, 0.2, 0.2], [0.2, 0.6, 0.2], [0.2, 0.2, 0.6]];
-  for (let turn = 0; turn < 2; turn++) { const up = new Float32Array(rows.length * nc);
+  for (let turn = 0; turn < 3; turn++) { const up = new Float32Array(rows.length * nc);
     for (let k = 0; k + 1 < rows.length; k++) for (let q = 0; q + 1 < nc; q++) { if (!dampAt(q) && !dampAt(q + 1)) continue; const o = k * nc + q;
-      for (const t of [[o, o + 1, o + nc], [o + 1, o + nc + 1, o + nc]]) for (const w of IN) { const at = (n) => w[0] * pos[t[0] * 3 + n] + w[1] * pos[t[1] * 3 + n] + w[2] * pos[t[2] * 3 + n], over = ground(at(0), at(2)) + FILM * 0.7 - at(1); if (over > 0) t.forEach((p, n) => { if (w[n] && dampAt(p % nc)) up[p] = Math.max(up[p], Math.min(0.6, over)); }); } }
+      for (const t of [[o, o + 1, o + nc], [o + 1, o + nc + 1, o + nc]]) for (const w of IN) { const at = (n) => w[0] * pos[t[0] * 3 + n] + w[1] * pos[t[1] * 3 + n] + w[2] * pos[t[2] * 3 + n], over = ground(at(0), at(2)) + FILM * 0.7 - at(1); if (over > 0) t.forEach((p, n) => { if (w[n] && dampAt(p % nc)) up[p] = Math.max(up[p], Math.min(1, over)); }); } }
     for (let o = 0; o < up.length; o++) pos[o * 3 + 1] += o % nc === 3 || o % nc === nc - 4 ? Math.min(0.3, up[o]) : up[o]; }   // the water's own edge a little only
   return { rows, nc, pos, water, edges };
 }

@@ -15,6 +15,7 @@ All notable changes to this project are recorded here. The format follows
 - **The desert floor costs a third of what it did.** Every point of land read all the patterns of every ground, bare rock too. Each is read now only where it lies, and the map is opened beside the page, which stood still for it at every opening. It looks the same. `outside/grounds.js`,
   `outside/grounds_worker.js`, `outside/landskin.js`.
 - **No land stands through the river's edge.** The damp sand beside the water is a sheet over the land, and the land came through it in pale triangles. `outside/riverwater.js`.
+- **What stands in the cave's yard is lit as the yard is.** The heaps there took the light a sunlit ground throws back though the canyon shades them, and glowed at noon and by night. `areas/cave/index.js`, `areas/cave/rock.js`.
 - **The rim road goes on round the south.** The two rim bridges stood with no road to them. It runs now from the west rim to the south face, 28 km along the steps in the rock with a hairpin where one gives over to the next,
   over the notch and over the gap, with a loop of its own out to the edge. At the notch it goes through a rib of rock at each end of the bridge and turns in the open behind. The road is laid in three pieces that end
   where a bridge's own tar begins, and past such an end no ground is made (`square` in `outside/network.js`), or the gap under the bridge would fill. `app/home/world/outside/rimsouth_line.js`, `areas/rim_bridges/bore.js`.
