@@ -2,13 +2,14 @@
 // cuttings that one is to drive down. So the ground is always the near version's own, and only what no car comes to is left out: seats, roofs, upper floors, what hangs high.
 //
 //   metOf(near, far, { at, roads, most }) -> { met: [piece], spots, said }    all that is hit of a place: its near version, and of one that has more than `most` triangles (and a far version) what the two below leave;
-//                                  said, for such a one: { triangles, floors, kept, parted }
+//                                  said, for such a one: { triangles, floors, kept, parted, lost }
 //   walked(pieces, { at, roads })  -> { floors: [piece], walls: [piece], spots: [x, y, z, ...], levels }     at(x, z): how high the land lies; roads: levelsOf's answer for the roads' points. floors: every floor a car can come to;
 //                                  walls: every steep face within TALL over such a floor. spots: points of those floors over which the land itself does not lie: nothing of the coarse land that is hit may stand there
 //   sided(levels, walls, far)      -> [piece]: what a car runs into there: the far version's steep faces, few and large, but for those that stand in the way where its floor is not the near one's: there and within SIDE
 //                                  of it the near version's own, so that a ramp has its two sides and nothing across it
 //   levelsOf(points)               -> a look-up of the heights in [x, y, z, x, y, z, ...], a square of CELL each
 //   parted(levels, pieces)         -> { squares, most, at }: over how many squares of those floors other pieces' floors lie elsewhere by more than PART, and the worst of them
+//   lost(levels, far, { at, roads }) -> { squares, most, at }: over how many squares a car could stand on the far version and has nothing under it now but land more than ON lower: there it would fall. A ramp is no such place
 //
 // How it is found: the floors are laid out in squares, each with the heights that lie over one another in it. One starts where a floor lies by the land or by a road, and goes on to every height next to it that is no
 // more than STEP higher or lower: a ramp and a kerb are gone over, a stand's rows, a stair and a roof are not. Walls do not stop the search, so a room is held to be reached when its floor is.
@@ -70,10 +71,17 @@ function parted(levels, pieces) {
   return r;
 }
 
+function lost(levels, far, { at, roads }) {
+  const r = { squares: 0, most: 0, at: null };
+  for (const [k, l] of walked(far, { at, roads }).levels) { const x = (Math.floor(k / 65536) - 32768 + 0.5) * CELL, z = (k % 65536 - 32768 + 0.5) * CELL, own = levels.get(k), land = at(x, z);
+    for (const [y, is] of l) { if (!is || land >= y - ON || (own && own.some((q) => q[1] && q[0] <= y + ON))) continue; r.squares++; if (y - land > r.most) { r.most = y - land; r.at = [x, y, z]; } } }
+  return r;
+}
+
 const count = (l) => l.reduce((s, p) => s + p.indices.length / 3, 0);
 function metOf(near, far, { at, roads, most }) {
   const { floors, walls, spots, levels } = walked(near, { at, roads }); if (!far || count(near) <= most) return { met: near, spots, said: null };
-  const met = [...floors, ...sided(levels, walls, far)]; return { met, spots, said: { triangles: count(near), floors: count(floors), kept: count(met), parted: parted(levels, far) } };
+  const met = [...floors, ...sided(levels, walls, far)]; return { met, spots, said: { triangles: count(near), floors: count(floors), kept: count(met), parted: parted(levels, far), lost: lost(levels, far, { at, roads }) } };
 }
 
-module.exports = { metOf, walked, sided, levelsOf, parted, STEP, TALL };
+module.exports = { metOf, walked, sided, levelsOf, parted, lost, STEP, TALL };
