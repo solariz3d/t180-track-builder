@@ -39,10 +39,10 @@ module.exports = function stack({ NET, toLocal, outside, HALF, noise, ss, mix, f
   }
 
   function wallRoad(R, stepAt) {
-    const P = [], s = NET.runs(R.p), n = R.p.length - 1, grid = new Map();
+    const P = [], s = NET.runs(R.p), n = R.p.length - 1, grid = new Map(), lean = R.lean || R.tilt;
     for (let i = 0; i < n; i++) { const [ax, az] = R.p[i], [bx, bz] = R.p[i + 1], l = s[i + 1] - s[i], land = Math.SQRT2 * Math.max(stepAt(ax, az), stepAt(bx, bz));
       P.push({ x: ax, z: az, ux: (bx - ax) / l, uz: (bz - az) / l, l, y: R.y[i] - SINK, g: (R.y[i + 1] - R.y[i]) / l, land, half: R.w / 2 + VERGE + land + APRON * Math.max(of(R.turn, i), of(R.turn, i + 1)),
-        a: [of(R.fan, i), of(R.top, i), of(R.hold, i), of(R.lean, i)], b: [of(R.fan, i + 1), of(R.top, i + 1), of(R.hold, i + 1), of(R.lean, i + 1)] }); }
+        a: [of(R.fan, i), of(R.top, i), of(R.hold, i), of(lean, i)], b: [of(R.fan, i + 1), of(R.top, i + 1), of(R.hold, i + 1), of(lean, i + 1)] }); }
     const gaps = NET.BRIDGES.filter((b) => b.road === R.name && b.over === 'gap');   // under a bridge over a gap the ground is let be: no rock is made there and none is cut
     P.forEach((k, i) => { if (gaps.some((b) => s[i + 1] > b.from && s[i] < b.to)) return; const f = FAR + k.half, ex = k.x + k.ux * k.l, ez = k.z + k.uz * k.l; for (let a = Math.floor((Math.min(k.x, ex) - f + HALF) / C); a <= Math.floor((Math.max(k.x, ex) + f + HALF) / C); a++) for (let b = Math.floor((Math.min(k.z, ez) - f + HALF) / C); b <= Math.floor((Math.max(k.z, ez) + f + HALF) / C); b++) { const q = key(a, b); if (!grid.has(q)) grid.set(q, []); grid.get(q).push(i); } });
     const nearer = (k, x, z, d) => { if (!k) return false; const vx = x - k.x, vz = z - k.z, t = Math.min(k.l, Math.max(0, vx * k.ux + vz * k.uz)), e = Math.hypot(vx - k.ux * t, vz - k.uz * t); return e <= k.half && e < d - 1e-6; };
@@ -50,6 +50,7 @@ module.exports = function stack({ NET, toLocal, outside, HALF, noise, ss, mix, f
       // what the rock is like at this point, the same whichever piece asks: the cut face's height, how steep the cut stands above it, how much is held upright under a bed, how the top rolls
       const even = FACES[0] + FACES[1] * noise(x / 37, z / 37 + 5), face = FACES[2] ? Math.max(0.6, even + FACES[2] * noise(x / 7 + 3, z / 7)) : even, steep = CLIMB * (1 + 0.5 * Math.max(0, noise(x / 55 + 9, z / 55))), held = 3.2 + 1.3 * noise(x / 60, z / 60 + 3), roll = 1 + noise(x / 90, z / 90 + 11), reach = REACH + 8 * noise(x / 70 + 4, z / 70), broken = BEDDED && bedded(x, z);
       for (const i of list) { const k = P[i], vx = x - k.x, vz = z - k.z, t = vx * k.ux + vz * k.uz; let f, along = t;
+        if (R.square && ((R.square[0] && i === 0 && t < -k.land) || (R.square[1] && i === n - 1 && t > k.l + k.land))) continue;   // past a square end the ground is the bridge's (land/bridges.cjs)
         if (t < 0) { along = 0; if (i) { const o = P[i - 1]; if (vx * o.ux + vz * o.uz < -1e-6) continue; f = Math.max(0, Math.hypot(vx, vz) - k.half); } }
         else if (t > k.l) { if (i < n - 1) continue; along = k.l; }
         if (f === undefined) { const c = Math.abs(vx * k.uz - vz * k.ux), w = c - k.half, e = Math.max(0, Math.abs(t - along) - k.land); if (e === 0 && w < k.half && (nearer(P[i - 1], x, z, c) || nearer(P[i + 1], x, z, c))) continue; f = Math.hypot(e, Math.max(0, w)); }

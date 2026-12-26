@@ -7,8 +7,11 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The rim road goes on round the south.** The two rim bridges stood with no road to them. It runs now from the west rim to the south face, 28 km along the steps in the rock with a hairpin where one gives over to the next,
+  over the notch and over the gap, with a loop of its own out to the edge. At the notch it goes through a rib of rock at each end of the bridge and turns in the open behind. The road is laid in three pieces that end
+  where a bridge's own tar begins, and past such an end no ground is made (`square` in `outside/network.js`), or the gap under the bridge would fill. `app/home/world/outside/rimsouth_line.js`, `areas/rim_bridges/bore.js`.
 - **Both bridges of the rim road stand in rock.** Where they were to stand the land had a ledge too low, a wall too far back, or nothing. The rock is built out under them now and cut level where a foot rests, the walls behind broken
-  as the land's own are. At both ends of the bridge over the notch the way goes into the rock through a bored mouth; no road goes on behind it yet, so each bore ends in the dark. An open cut there instead is one word, `TUNNEL` in
+  as the land's own are. At both ends of the bridge over the notch the way goes through the rock in a bore. An open cut there instead is one word, `TUNNEL` in
   `areas/rim_bridges/bore.js`, and a bake of the land. `tools/land/crossing.cjs`, `tools/land/bridges.cjs`.
 - **A steel arch for the gap.** From wall to wall a little under the south rim: two trusses braced to each other everywhere, and in every post and slanting bar the row of long
   holes the real ones have, cut by the material and not by more triangles. Parts that ran through each other gave the earlier bridges away, so its joints were listed first, from photographs, and its maker writes no

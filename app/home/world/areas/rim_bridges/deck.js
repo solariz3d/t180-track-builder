@@ -1,6 +1,6 @@
 // app/home/world/areas/rim_bridges/deck.js: WHAT LIES ON THE DECKS: the rim road's own surface run over a bridge.
 //
-//   layTar({ THREE, light, look, S, made, step })     a mesh in the world's metres: the tar, the lines and the sand every road here has (hub/roads_surface.js). The road is see-through where sand lies on it, for the land to show; a deck has no land under it, so here the sand is drawn. made: { way, from, to, runs }, way.js's line and the deck's two ends on it; runs (bore.js RUNS): where the same tar goes on over the ground past an end, with a shoulder of sand down to the rock, and into the dark
+//   layTar({ THREE, light, look, S, made, step })     a mesh in the world's metres: the tar, the lines and the sand every road here has (hub/roads_surface.js). The road is see-through where sand lies on it, for the land to show; a deck has no land under it, so here the sand is drawn. made: { way, from, to, runs }, way.js's line and the deck's two ends on it; runs (bore.js RUNS): where the same tar goes on over the ground past an end, with a shoulder of sand down to the rock, and through a bore. face: the bore's near face; left out, there is none
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { linesOn, GIVE } from '../../roadside/ring/ranks.js';
 import { on } from './way.js';
@@ -15,12 +15,12 @@ const dim = (m) => 0.05 + 0.95 / (1 + (Math.max(0, m) / DUSK) ** 2);
 
 export function layTar({ THREE, light, look, S = null, made, step = 2.5 }) {
   const { way, from, to, runs = [] } = made, W = way.w / 2, tar = [-W, -W * 0.6, 0, W * 0.6, W], pos = [], nor = [], road = [], rank = [], side = [], ix = [];
-  const strip = (a0, b0, cols, face = null) => { const F = way.frames(Math.min(a0, b0), Math.max(a0, b0), step), n = cols.length, first = pos.length / 3; F.forEach((f, i) => { const a = F[Math.max(0, i - 1)], b = F[Math.min(F.length - 1, i + 1)], up = (b.y - a.y) / (b.s - a.s), l = Math.hypot(up, 1), sand = SAND.deck + (SAND.road - SAND.deck) * (1 - ease(Math.min(f.s - from, to - f.s) / SAND.over));
+  const strip = (a0, b0, cols, face = null, end = b0) => { const F = way.frames(Math.min(a0, b0), Math.max(a0, b0), step), n = cols.length, first = pos.length / 3; F.forEach((f, i) => { const a = F[Math.max(0, i - 1)], b = F[Math.min(F.length - 1, i + 1)], up = (b.y - a.y) / (b.s - a.s), l = Math.hypot(up, 1), sand = SAND.deck + (SAND.road - SAND.deck) * (1 - ease(Math.min(f.s - from, to - f.s) / SAND.over));
     // the road counts across it the other way about than a bridge does (v, side)
-    const lit = face === null ? 1 : dim((f.s - face) * Math.sign(b0 - a0));
+    const lit = face === null ? 1 : dim(Math.min((f.s - face) * Math.sign(b0 - a0), (end - f.s) * Math.sign(b0 - a0)));
     for (const v of cols) { pos.push(...on(f, -v, Math.abs(v) > W + 0.01 ? -SHOULDER.down : 0)); nor.push(-up * f.t[0] / l, 1 / l, -up * f.t[1] / l); road.push(v, f.s, W, 1000); rank.push(KEPT, Math.min(1, sand * (0.45 + 1.05 * (v / W) ** 2)), GIVE, 1); side.push(lit, 0); }
     if (i) for (let q = 0; q + 1 < n; q++) { const c = first + i * n + q, d = c - n; ix.push(d, d + 1, c, d + 1, c + 1, c); } }); };
-  strip(from, to, tar); for (const r of runs) strip(r.from, r.to, [-W - SHOULDER.wide, ...tar, W + SHOULDER.wide], r.face);
+  strip(from, to, tar); for (const r of runs) strip(r.from, r.to, [-W - SHOULDER.wide, ...tar, W + SHOULDER.wide], r.face ?? null, r.end);
   const g = new THREE.BufferGeometry(); for (const [name, a, k] of [['position', pos, 3], ['normal', nor, 3], ['aRoad', road, 4], ['aRank', rank, 4], ['aSide', side, 2]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, k)); g.setIndex(ix);
   const m = new THREE.MeshBasicNodeMaterial(); m.name = 'rim-bridge-tar'; m.side = THREE.DoubleSide; m.setupEnvironment = () => null;
   m.colorNode = Fn(() => { const P = positionWorld, N = normalize(attribute('normal', 'vec3')), R = attribute('aRoad', 'vec4'), K = attribute('aRank', 'vec4');

@@ -5,7 +5,7 @@ import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { openRoads } from '../../hub/roads_surface.js';
 import { NOTCH, SEATS, GAP, GAP_SEATS, straight } from './way.js';
 import { layTar } from './deck.js';
-import { RUNS } from './bore.js';
+import { RUNS, GAP_RUNS } from './bore.js';
 const { Fn, float, vec2, vec3, uv, abs, length, fwidth, round, smoothstep, mix, max, dot, cross, sign, normalize, dFdx, dFdy, attribute, uniform, positionWorld, normalWorld } = TSL;
 
 const CONCRETE = { tint: [1.45, 1.50, 1.55], streak: 0.6, dust: 0.14, stain: 'water', wear: 0.2 }, STEEL = { as: 'painted', colour: [0.042, 0.050, 0.055], rough: 0.35, rust: 0, wear: 0, dust: 0.08, streak: 0.15, low: [0, 0], metal: 0, stain: 'rust' };
@@ -14,7 +14,7 @@ const BRIDGES = {
   rim_notch: { N: NOTCH, seats: SEATS, runs: RUNS, file: 'notch', low: 38, reach: 230, wear: { concrete: CONCRETE, rail: { as: 'painted', colour: [0.115, 0.105, 0.095], rust: 0.08, wear: 0.1, dust: 0.1, metal: 0.2 },
     steel: { as: 'painted', colour: [0.105, 0.075, 0.060], rust: 0.03, wear: 0.05, dust: 0.12, streak: 0.5, low: [0, 0], rough: 0.25, metal: 0.05, stain: 'rust' },   // the box: steel left to rust shut, long ago
     leg: { as: 'concrete', tint: [1.95, 2.02, 2.05], streak: 0.75, dust: 0.08, stain: 'rust', wear: 0.05 } } },   // the legs: an old pale coat with rust running down it
-  rim_gap: { N: GAP, seats: GAP_SEATS, file: 'gap', low: 24, reach: 140, wear: { concrete: CONCRETE, truss: STEEL, web: { ...STEEL, vary: 0.05 }, bolts: { ...STEEL, vary: 0.055 }, rail: { as: 'painted', colour: [0.18, 0.19, 0.20], rust: 0, wear: 0.1, dust: 0.1, metal: 0.2 } } } };   // grey paint, kept up. (web, bolts: a vary of their own, so that each is a material nobody else has: pierce, stud)
+  rim_gap: { N: GAP, seats: GAP_SEATS, runs: GAP_RUNS, file: 'gap', low: 24, reach: 140, wear: { concrete: CONCRETE, truss: STEEL, web: { ...STEEL, vary: 0.05 }, bolts: { ...STEEL, vary: 0.055 }, rail: { as: 'painted', colour: [0.18, 0.19, 0.20], rust: 0, wear: 0.1, dust: 0.1, metal: 0.2 } } } };   // grey paint, kept up. (web, bolts: a vary of their own, so that each is a material nobody else has: pierce, stud)
 
 // THE ROWS OF HOLES in the webs of the arch's bars, cut by the material: long and round at their ends, one every `every` m along the bar (gap.py lays the web's uv so: across, along). Seen so small that
 // a hole is no wider than a pixel the web keeps the share of it that is steel, evenly, and nothing is left to flicker
