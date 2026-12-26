@@ -25,6 +25,7 @@ import { RANKS as SOLAR } from '../../outside/solarback_line.js';
 import { RANKS as SHELF } from '../../outside/shelf_line.js';
 import { RANKS as SOUTH } from '../../outside/southgap_line.js';
 import { RANKS as RIM_NORTH } from '../../outside/rimnorth_line.js';
+import { RANKS as RIM_SOUTH } from '../../outside/rimsouth_line.js';
 const { float, vec2, abs, floor, max, mix, smoothstep, fwidth, attribute, vec3, step } = TSL;
 
 export const GIVE = 6, OPEN = 1000;   // m
@@ -44,7 +45,7 @@ export const RANKS = {
   'the north-east road': [[0, 1.5], [900, 2], [3300, 2.3]], 'the north-east road, its round': 2.3, 'to the spur road': 2, 'the north-east arm': [[0, 2.3], [300, 2.4]], 'the north-east arm, its round': 2.4,
   'the high canyon': [[0, 2], [700, 2.3]], 'the high canyon, its round': 2.3, 'to the north rim': 2, 'the north rim': [[0, 2], [400, 2], [2300, 2.4]], 'up to the corner': 2.4, 'into the north canyon': [[0, 2.3], [1100, 2.4]], 'the spur road': [[0, 2], [400, 2], [2300, 2.4]], 'the north descent': [[0, 2.4], [2300, 2]],
   'the west rim': [[0, 2.4], [10000, 2.4], [13000, 2]],
-  ...PLANT, ...SOLAR, ...SHELF, ...SOUTH, ...RIM_NORTH, ...FACE_RANKS,
+  ...PLANT, ...SOLAR, ...SHELF, ...SOUTH, ...RIM_NORTH, ...RIM_SOUTH, ...FACE_RANKS,
 };
 const ORDER = Object.keys(RANKS), at = (table, x) => { let i = 1; while (i < table.length - 1 && table[i][0] < x) i++; const [a, u] = table[i - 1], [b, v] = table[i], t = Math.min(1, Math.max(0, (x - a) / (b - a))); return u + (v - u) * t * t * (3 - 2 * t); };
 export function rankOf(name) { const r = RANKS[name]; if (r === undefined) throw new Error(`ranks: ${name} has none`); return typeof r === 'number' ? () => r : (s) => at(r, s); }
@@ -76,7 +77,7 @@ export function rankRoads(group, roads) {
   const about = (name, bed) => { if (known.has(name)) return known.get(name); const road = of.get(name); if (!road) throw new Error(`ranks: ${name} is not among the roads`);
     const rows = bed.rows, order = ORDER.indexOf(name), last = rows[rows.length - 1], lies = (r) => !!road.closed || !RANKS[name] || tar(r.x, r.z, (q) => q.name !== name) < ENDS;
     const every = 4, line = road.wall ? lineOf(rows.filter((_, i) => i % every === 0).map((r) => [r.x, r.z]), road.w / 2 - 1.7) : null;
-    const decks = rows.filter((r) => r.deck).map((r) => r.s), it = { road, order, rank: rankOf(name), long: last.s, on: [lies(rows[0]), !!road.runsOn || lies(last)], line: line && ((i) => { const k = Math.min(line.length - 1, i / every), a = Math.floor(k), b = Math.min(line.length - 1, a + 1); return line[a] + (line[b] - line[a]) * (k - a); }),
+    const decks = rows.filter((r) => r.deck).map((r) => r.s), it = { road, order, rank: rankOf(name), long: last.s, on: [!!(road.square && road.square[0]) || lies(rows[0]), !!(road.runsOn || (road.square && road.square[1])) || lies(last)], line: line && ((i) => { const k = Math.min(line.length - 1, i / every), a = Math.floor(k), b = Math.min(line.length - 1, a + 1); return line[a] + (line[b] - line[a]) * (k - a); }),
       dry: (s) => { let d = DECK; for (const q of decks) d = Math.min(d, Math.abs(q - s)); return d / DECK; } }; known.set(name, it); return it; };
   for (const o of group.children) {
     // a mouth goes over from the one road's tar to the other's round its corners, and lies on both
