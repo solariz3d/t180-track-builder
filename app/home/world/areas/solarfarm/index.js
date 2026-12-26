@@ -36,7 +36,7 @@ export async function build(outer, place, kit) {
   const covers = [S.gate, S.canopy].map((s) => { const [x, z] = toLocal(place, s.center.x, s.center.z), { vec2, vec3, length, smoothstep, float } = ctx.TSL; return { x, z, r: s.radius, sun: (P) => float(1).sub(float(1).sub(s.at(P, vec3(0, 1, 0))).mul(smoothstep(s.radius, s.radius * 0.8, length(P.xz.sub(vec2(s.center.x, s.center.z)))))) }; });
   const stuff = await makeStuff({ ctx, kit }), rows = await makeRows({ ctx, stuff, shapes: tracker, lamps: S.gate.lampsOn, covers }); await ctx.breathe(); if (!ctx.alive()) { rows.dispose(); stuff.dispose(); return { group }; }
   const ground = makeGround({ ctx, kit, stuff }); await ctx.breathe(); const things = await makeThings({ ctx, kit, stuff, rows, S, shapes: { canopy, hut, yard, bits, tank } });
-  const roadside = makeRoadside({ ctx, rows, shadow: S.road }), near = new THREE.Group(); near.name = 'solarfarm-near'; near.add(things.group, ground.drifts); group.add(rows.group, roadside.group, ground.group, near); await ctx.breathe();
+  const roadside = await makeRoadside({ ctx, rows, shadow: S.road }), near = new THREE.Group(); near.name = 'solarfarm-near'; near.add(things.group, ground.drifts); group.add(rows.group, roadside.group, ground.group, near); await ctx.breathe();
   const far = await makeFar({ rest: pace(ctx.breathe, 2), ctx, kit, rows, S, shapes: { canopy, hut, yard, tank }, glows: things.glows, drifts: ground.driftsFar });
 
   // the kit's shadows on the land, in the world's metres

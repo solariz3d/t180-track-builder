@@ -2,12 +2,12 @@
 // power block's own floor: concrete at the tower's foot, gravel round it, the tar inside the yard (from there to the gate it is a road of the map, outside/network.js). Between the mirrors: what washing them, digging for them and driving
 // past them has done to the sand, in one sheet over the bare land.
 //
-//   makeGround({ ctx, kit, shadow, places, land }) -> { group, tick(eyeOwn, away), dispose }      places: layout.js mirrors(); land(x, z): the land's height, own frame. What lies here ends where the land leaves the level
+//   await makeGround({ ctx, kit, shadow, places, land, rest }) -> { group, tick(eyeOwn, away), dispose }      rest(): awaited in its long loops.      places: layout.js mirrors(); land(x, z): the land's height, own frame. What lies here ends where the land leaves the level
 import { geo } from '../../kit/place.js';
 import { openRoads } from '../../hub/roads_surface.js';
 import { SPOKES, RINGS, R_BLOCK, FENCE, firm, reaches } from './layout.js';
 
-export function makeGround({ ctx, kit, shadow, places, land }) {
+export async function makeGround({ ctx, kit, shadow, places, land, rest = async () => {} }) {
   const { THREE, TSL, light } = ctx, { Fn, float, vec2, vec3, attribute, positionWorld, positionLocal, modelWorldMatrix, vec4, ivec2, varying, textureLoad, cameraPosition, smoothstep, mix, select, If, abs, atan, floor: down, fract, sin, fwidth, hash, dot, length, mx_noise_float } = TSL;
   const group = new THREE.Group(), own = [], keep = (x) => { own.push(x); return x; }; group.name = 'solartower-ground';
 
@@ -18,14 +18,14 @@ export function makeGround({ ctx, kit, shadow, places, land }) {
     way.colorNode = Fn(() => { const P = positionWorld, w = attribute('aWay', 'vec3'), k = roads.look({ P, N: vec3(0, 1, 0), v: w.x, s: w.y, half: w.z, paved: false }); return vec4(light.fog(light.lit(k.alb, k.N, P), P), k.alpha); })(); return way; })();
   // all the strips are one draw. ix: every step of them; long: the same points in longer steps, `every` at a time, for afar
   const pos = [], at = [], ix = [], long = [], quads = (to, o, q) => { for (let k = 0; k < 2; k++) to.push(o + k, o + k + 1, q + k, o + k + 1, q + k + 1, q + k); };
-  const strip = (pts, half, closed = false, every = 3) => { const row = [], on = pts.map(([x, z], i) => i > 0 && [0, 0.5, 1].every((t) => firm(land, x + (pts[i - 1][0] - x) * t, z + (pts[i - 1][1] - z) * t, half))); let s = 0; pts.forEach(([x, z], i) => { const a = pts[closed ? (i - 1 + pts.length) % pts.length : Math.max(0, i - 1)], b = pts[closed ? (i + 1) % pts.length : Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l;
+  const strip = async (pts, half, closed = false, every = 3) => { const row = [], on = []; for (const [i, [x, z]] of pts.entries()) { if (i % 16 === 15) await rest(); on.push(i > 0 && [0, 0.5, 1].every((t) => firm(land, x + (pts[i - 1][0] - x) * t, z + (pts[i - 1][1] - z) * t, half))); } let s = 0; pts.forEach(([x, z], i) => { const a = pts[closed ? (i - 1 + pts.length) % pts.length : Math.max(0, i - 1)], b = pts[closed ? (i + 1) % pts.length : Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l;
       if (i) s += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]); if (!on[i] && !on[i + 1]) return; for (const c of [-1, 0, 1]) { pos.push(x - tz * c * half, 0, z + tx * c * half); at.push(c * half, s, half); } row[i] = pos.length / 3 - 3; if (on[i]) quads(ix, row[i] - 3, row[i]); });
     for (let i = 1; i < pts.length; i++) { if (!on[i]) continue; const a = i - 1; while (i - a < every && on[i + 1]) i++; quads(long, row[a], row[i]); }
   };
   const circle = (r, n = Math.ceil(r * 0.5)) => Array.from({ length: n + 1 }, (_, i) => [r * Math.cos(i / n * 2 * Math.PI), r * Math.sin(i / n * 2 * Math.PI)]);
-  for (const q of RINGS) strip(circle(q.r), q.half); 
-  for (const s of SPOKES) if (!s.paved) strip(Array.from({ length: 80 }, (_, i) => { const r = R_BLOCK + (RINGS[2].r - R_BLOCK) * i / 79; return [r * Math.cos(s.a), r * Math.sin(s.a)]; }), s.half * 0.75, false, Infinity);
-  strip(circle(FENCE + 5), 4);
+  for (const q of RINGS) await strip(circle(q.r), q.half); 
+  for (const s of SPOKES) if (!s.paved) await strip(Array.from({ length: 80 }, (_, i) => { const r = R_BLOCK + (RINGS[2].r - R_BLOCK) * i / 79; return [r * Math.cos(s.a), r * Math.sin(s.a)]; }), s.half * 0.75, false, Infinity);
+  await strip(circle(FENCE + 5), 4); await rest();
   const ways = []; { const g = keep(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aWay', new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); const f = keep(new THREE.BufferGeometry()); for (const k in g.attributes) f.setAttribute(k, g.attributes[k]); f.setIndex(long); ways.push(new THREE.Mesh(g, way), new THREE.Mesh(f, way)); group.add(...ways); }
 
   // ---- THE WORKED GROUND: one sheet that MULTIPLIES the land under it, so the sand keeps its own grain and colour. For each spot it looks up the ring of posts it is

@@ -102,7 +102,8 @@ export async function build(ctx) {
   // Rehearsed, they are built async, off the frame; what the rehearsal drew is discarded and the capture is taken again with every pipeline ready
   const mirrored = TSL.pmremTexture(scene.environmentNode.value), ringSeen = TSL.uniform(0); scene.environmentNode = mirrored.add(sun.ringEnv().mul(ringSeen));   // and after dark the line of light over the cars, which the capture may not have seen lit
   const seen = createRoomCapture({ renderer: ctx.renderer, scene, samples: SAMPLES, position: new THREE.Vector3(capR * Math.cos(capA), 2.5, capR * Math.sin(capA)) }), capture = () => seen.take();
-  await ctx.timed('room capture', async () => { let dry = null; await ctx.renderer.rehearseAsync(() => { dry = capture(); }); if (dry) dry.dispose(); });
+  const pageTurn = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
+  await ctx.timed('room capture', async () => { await seen.rehearse(pageTurn); let dry = null; await ctx.renderer.rehearseAsync(() => { dry = capture(); }); if (dry) dry.dispose(); });
   const envRT = capture();
   for (const m of hid) m.visible = true;
   landBack();

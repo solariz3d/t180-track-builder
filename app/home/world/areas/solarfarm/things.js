@@ -17,8 +17,8 @@ export const overAt = CANOPY.all.flatMap((c) => { const v0 = rowOf(0, c.z)[1], n
 export const lampYaws = LAMPS.map(([x, z], i) => (i === LAMPS.length - 3 ? -Math.PI / 2 : i === LAMPS.length - 1 ? Math.PI : i < HUTS.length ? HUTS[i].yaw + Math.PI : i < HUTS.length + 7 ? Math.atan2(YARD.x - x, YARD.z - z) : Math.atan2(-x, 560 - z)));
 export const trays = []; for (const s of [-1, 1]) for (let z = -540; z < 532; z += 6) { if (CANOPY.all.some((c) => Math.abs(z - c.z) < c.d / 2 + 7) || (s > 0 && z > 405)) continue; const k = z * B[1] / TABLE.pitch; if (LANES.some((l) => Math.abs(k - l - s * 0.5) < 2.8) || (s < 0 && Math.abs(z - 211) < 16)) continue; trays.push({ x: s * 10.9, y: 0, z: z + 3, yaw: Math.PI / 2 }); }
 // the canopies' glass in one version, all its tables in two draws
-export function roofOf({ THREE, rows, over, detail, mats, geos }) {
-  const foot = CANOPY.axis - CANOPY.beam, posts = [-CANOPY.pier / A[0], CANOPY.pier / A[0]], g = rows.tableOf({ n: CANOPY.n, high: 2, detail, posts, foot, tube: 0.16, ...(detail < 0 ? { sides: KIND.edge } : {}) }), box = new THREE.Group(), tabs = new THREE.InstancedBufferAttribute(new Float32Array(over.flatMap(([x, z], i) => [x, CANOPY.axis, z, 9000 + i + 0.12])), 4);
+export async function roofOf({ THREE, rows, over, detail, mats, geos }) {
+  const foot = CANOPY.axis - CANOPY.beam, posts = [-CANOPY.pier / A[0], CANOPY.pier / A[0]], g = await rows.tableOf({ n: CANOPY.n, high: 2, detail, posts, foot, tube: 0.16, ...(detail < 0 ? { sides: KIND.edge } : {}) }), box = new THREE.Group(), tabs = new THREE.InstancedBufferAttribute(new Float32Array(over.flatMap(([x, z], i) => [x, CANOPY.axis, z, 9000 + i + 0.12])), 4);
   [g.glass, g.metal].forEach((src, j) => { const i = new THREE.InstancedBufferGeometry(); i.setIndex(src.index); for (const a in src.attributes) i.setAttribute(a, src.attributes[a]); i.setAttribute('aTab', tabs); i.instanceCount = over.length; geos.push(i); const m = new THREE.Mesh(i, mats[j]); m.frustumCulled = false; m.name = 'canopy-roof'; box.add(m); }); return box;
 }
 
@@ -33,7 +33,7 @@ export async function makeThings({ ctx, kit, stuff, rows, S, shapes }) {
   both(canopy.planter, canopy.planter_far, L.map((q) => at(q)), 130, cw, sh); }
   const over = overAt;
   const o = { chord: CANOPY.chord, pitch: CANOPY.pitch, axis: CANOPY.axis, long: CANOPY.length, full: 0.97 }, mats = [stuff.glass(o), stuff.metal(o)];
-  const roof = [2, 1].map((detail) => add(roofOf({ THREE, rows, over, detail, mats, geos })));
+  const roof = []; for (const detail of [2, 1]) roof.push(add(await roofOf({ THREE, rows, over, detail, mats, geos })));
   // what throws their shadow: plain plates, never drawn themselves
   const plate = new THREE.BoxGeometry(CANOPY.length, 0.05, CANOPY.chord).translate(0, LIFT, 0), rod = new THREE.BoxGeometry(CANOPY.length, 0.3, 0.3); geos.push(plate, rod);
   const throwers = [plate, rod].map((g) => { const m = new THREE.InstancedMesh(g, mats[1], over.length); m.visible = false; m.name = 'canopy-thrower'; group.add(m); for (const s of [S.canopy, S.gate]) (s.later = s.later || []).push(m); return m; });
