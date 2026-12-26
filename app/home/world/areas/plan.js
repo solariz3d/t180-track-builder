@@ -21,6 +21,7 @@ import { PLACE as TOP_TOWN } from '../outside/town_line.js';
 import { PARK } from '../outside/mountain_line.js';
 import { GOOSE_PLACES } from '../outside/gooseneck_line.js';
 import { PAD as VIEW_PAD } from './circuit_view/layout.js';
+import { STAND as RIM_BRIDGES, PLACES as RIM_PLACES } from './rim_bridges/way.js';
 const D2R = Math.PI / 180;
 export const polar = (deg, d) => [d * Math.cos(deg * D2R), d * Math.sin(deg * D2R)];
 const at = (deg, d) => { const [x, z] = polar(deg, d); return { bearing: deg, dist: d, x, z }; };
@@ -98,6 +99,7 @@ export const AREAS = {
 for (const [name, p] of Object.entries(AREAS)) p.name = name;
 // what the areas' loader brings in beside the nine: no ground of its own is cut, so it stands at the hub's 0 in the world's metres (heading 90: not turned)
 export const BESIDE = {
+  ...(RIM_BRIDGES ? RIM_PLACES : {}),   // the two bridges of the rim road, once the rock has their seats
   lines: { name: 'lines', x: 0, y: 0, z: 0, heading: 90, footprint: { r: MAP_R }, why: 'The power lines of the whole map, the substation and the hub\'s vents: they run past every area, so they belong to none.' },
   hidden: { name: 'hidden', x: 2000, y: 0, z: -950, heading: 90, footprint: { r: 760 }, swap: 1500, why: 'A side canyon off the ring that no sign names: lots staked out by its first stretch, and one thing to find at the end of each of its three arms. Its roads are outside/hidden_line.js.' }, [TOP_TOWN.name]: TOP_TOWN, [PARK.name]: PARK, ...Object.fromEntries(GOOSE_PLACES.map((p) => [p.name, p])),
   // the garden of old panels, on the open floor between the farm's dirt road and the road to the east climb. No ground is cut for it (garden/index.js)

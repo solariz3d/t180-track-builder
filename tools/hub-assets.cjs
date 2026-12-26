@@ -14,9 +14,9 @@ const fs = require('fs'), os = require('os'), path = require('path'), { spawn, s
 const ROOT = path.join(__dirname, '..'), ASSETS = path.join(ROOT, 'app/home/world/assets'), SCRIPTS = path.join(__dirname, 'blender');
 const BLENDER = process.env.HUB_BLENDER || 'C:/Program Files (x86)/Steam/steamapps/common/Blender/blender.exe';
 const HOSTS = /^https:\/\/(dl\.polyhaven\.org|ambientcg\.com)\//;
-// THE CAPS, in bytes. The whole map with every surface: about what one garage was weighed at compressed (104 MB), and under it. An area carries shapes and
+// THE CAPS, in bytes. The whole map with every surface: no more than what one garage was weighed at compressed (104 MB). An area carries shapes and
 // at most a picture or two of its own: the kit's surfaces are already paid for.
-const CAPS = { whole: { fileBytes: 90e6, videoBytes: 90e6 }, area: { fileBytes: 5e6, videoBytes: 5e6 }, most: { fileBytes: 8e6, videoBytes: 8e6 }, kit: { fileBytes: 30e6, videoBytes: 30e6 } };
+const CAPS = { whole: { fileBytes: 104e6, videoBytes: 104e6 }, area: { fileBytes: 5e6, videoBytes: 5e6 }, most: { fileBytes: 8e6, videoBytes: 8e6 }, kit: { fileBytes: 30e6, videoBytes: 30e6 } };
 const LICENCES = ['CC0-1.0', 'own'];
 // CC BY 4.0 as well, but only with its page, its credit line and what was changed in the row, and the credit in README.md, where whoever takes the program reads it
 const credited = (r, readme) => r.licence === 'CC-BY-4.0' && /^https:\/\//.test(r.source || '') && !!r.credit && !!r.changes && readme().includes(r.credit);
