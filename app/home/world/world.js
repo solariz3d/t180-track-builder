@@ -37,7 +37,6 @@
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
 import { uniform } from '../../vendor/three/build/three.tsl.js';
 import { makeScenePass } from './scenepass.js';   // the pass the world is drawn in, and its attachments
-import { createInPass } from './compilequeue.js';   // whose compile it is
 import { createHeld } from './held.js';   // the standing world painted once and held while the eye is still
 import { time as shaderTime, lights as lightsOf } from '../../vendor/three/build/three.tsl.js';   // L338: the empty lights node every material but the lit slot's takes
 import * as og from './themes/og.js';   // L353: the showroom ring, the default world
@@ -605,8 +604,25 @@ class T180World extends HTMLElement {
     // out of a compile made later, as a car re-worn after the load is (reflection.js wear)
     const render = () => { const rt = renderer.getRenderTarget(), mrt = renderer.getMRT(); renderer.setRenderTarget(null); renderer.setMRT(null);
       try { pp.render(); } finally { renderer.setRenderTarget(rt); renderer.setMRT(mrt); } };
-    // compiles: one at a time until its shaders are handed over, the scene pass's target and attachments held meanwhile (compilequeue.js)
-    const inPass = createInPass({ renderer, target: () => scenePass.renderTarget, mrt: () => scenePass.getMRT() });
+    // L362 load (his 17:22, "it takes a little too long to load the reflection point"): the scene pass's target and attachments held by COUNT, so compiles
+    // can overlap (the stream's here, a world's own in its warm: reflection.js compileCar, W.inPass): the first in sets them, the last out puts back what it
+    // found. Saved and restored per call, two overlapping compiles put the first's saved target back while the second still awaited on it (the reason the
+    // Reflection Point's warm waited for the whole stream and compiled one car at a time: E's L362 trace, 4.9 s of the pick's 10.2 s)
+    // L362 defer: and ONE AT A TIME. The vendored three's compileAsync keeps its state in one field (Renderer._precompilationState) across its awaits, so
+    // two in flight at once null each other's (E's defer traces: "Cannot destructure property 'useFrameBufferTarget' of 'this._precompilationState' as
+    // it is null", 5-6 far cars a launch). Each call already yields to a frame on a time budget (three's CompileScheduler) and compiles its pipelines
+    // in parallel; the calls queue here, each holding the target while it runs
+    let inPassN = 0, inPassWas = null, inPassQ = Promise.resolve();
+    const inPass = (fn) => {
+      const run = inPassQ.then(async () => {
+        if (inPassN++ === 0) { inPassWas = [renderer.getRenderTarget(), renderer.getMRT()]; renderer.setRenderTarget(scenePass.renderTarget); renderer.setMRT(scenePass.getMRT()); }
+        // three keeps a context for each depth of calls, and the scene pass is drawn one call deep (Renderer._callDepth, a private field: look here again at an
+        // upgrade). A compile asked for from outside is for depth 0, a context no frame draws with, so every frame wrote its shaders again. Added and taken away
+        // round the call's own first stretch, never set: other calls may be under way
+        try { let p; renderer._callDepth += 1; try { p = fn(); } finally { renderer._callDepth -= 1; } return await p; } finally { if (--inPassN === 0) { const [rt, m] = inPassWas; inPassWas = null; renderer.setRenderTarget(rt); renderer.setMRT(m); } }
+      });
+      inPassQ = run.catch(() => null); return run;
+    };
     W.inPass = inPass;
     const compileInPass = (obj) => inPass(() => renderer.compileAsync(obj, camera, scene));   // one object, compiled for the scene pass's target and attachments (as scenePass.compileAsync does for the scene)
 

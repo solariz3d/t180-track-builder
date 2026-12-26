@@ -535,8 +535,8 @@ All notable changes to this project are recorded here. The format follows
 
 - **The hub at rest stays light on a busy PC.** Once at rest it is held as a picture, and it gave that up for a minute whenever its frames came slower than before, though it was often another program that slowed them. It now tries
   short turns of both and gives up only when holding is itself the cause, as on a card short of memory. `app/home/world/held.js`.
-- **The places outside no longer wait for each other's shaders.** Six at a time stood ready only when the slowest of the six was built, and half of that time nothing was being built. Each now comes in when its own are done, and the next begins
-  as soon as the last one's are handed over. `app/home/world/compilequeue.js`, `app/home/world/outside/desert.js`.
+- **The places outside come in a little sooner.** Where drawing alone filled a frame, only one piece of their work was done in it, however short, and thousands of frames did next to nothing. A frame now does 1.5 ms of that work at the least while
+  the eye rests. `app/home/world/outside/turns.js`.
 - **The first half minute runs more evenly.** While the places outside came in, the roads, the Ring and up to six places each did a piece of their work in the same frame, on top of the drawing, so many frames took two or three times as long as they should. They now wait in one line and
   take turns: a frame lets the next begin only while there is room left in it. `app/home/world/outside/turns.js`, `app/home/world/outside/desert.js`.
 - **The places outside stand sooner.** After the hub was shown its card went on building shaders for the best part of a minute, 864 of them, and most differed from another only in a number: a colour, how high the dirt lies, where a lamp hangs,
