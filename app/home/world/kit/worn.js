@@ -14,7 +14,7 @@ export const wornBy = (m, worn) => { m.worn = { ...(m.worn || {}), ...worn }; re
 export const wornAs = (m, base) => { if (!base.worn) throw new Error(`kit: ${base.name || 'the material'} wears nothing to hand on`); return wornBy(m, base.worn); };
 // a material that wears nothing would be drawn in the numbers of whatever was drawn before it: it says so, once
 const bare = new WeakSet(), asked = (material, get) => { if (material && material.worn) return get(material.worn); if (material && !bare.has(material)) { bare.add(material); console.error(`kit: the material "${material.name || material.type}" is drawn by a kit surface's graph and wears none of its numbers: give it wornAs(it, that surface) (kit/worn.js)`); } return undefined; };
-export const ofWorn = (first, type, get) => TSL.uniform(first, type).onObjectUpdate(({ material }) => asked(material, get));
+export const ofWorn = (first, type, get) => { const u = TSL.uniform(first, type).onObjectUpdate(({ material }) => asked(material, get)); u.ofMaterial = true; return u; };   // ofMaterial: it goes by the material alone (replay.js)
 
 // is a shadow read from the list? Only while its readings are the kit's own: a place may put other lamps in their stead, on the shadow or on a copy of it, and then what wears it has a graph of its own
 export const listed = (S) => !!S && Number.isInteger(S.row) && !!S.plain && S.at === S.plain.at && S.lampsOn === S.plain.lampsOn;
