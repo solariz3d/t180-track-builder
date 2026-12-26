@@ -14,7 +14,7 @@ test('a land that is right is met with silence', () => { assert.deepEqual(C.clea
 for (const k of C.KINDS) test(`${k.what}: a hill on the middle of any way is named, with its place and its depth`, () => {
   const ways = new Map(); for (const q of k.places()) { if (!ways.has(q.way)) ways.set(q.way, []); ways.get(q.way).push(q); } assert.ok(ways.size);
   const on = [...ways].map(([way, list]) => ({ way, ...list[Math.floor(list.length / 2)] })), found = C.clear(heaped(on));
-  for (const q of on) { const f = found.find((v) => v.what === k.what && v.way === q.way && Math.hypot(v.x - q.x, v.z - q.z) < 12); assert.ok(f, `${q.way}: a hill at ${q.x.toFixed(0)}, ${q.z.toFixed(0)} went unseen`); const long = Math.max(...ways.get(q.way).map((e) => e.metre)); assert.ok(f.deep > (k.what === 'road on the land' ? Math.min(5, long / 4) : 5), `${q.way}: ${f.deep} m`); }   // a way shorter than the hill is wide is carried up on it, so it is less deep under
+  for (const q of on) { const f = found.find((v) => v.what === k.what && v.way === q.way && Math.hypot(v.x - q.x, v.z - q.z) < 12); assert.ok(f, `${q.way}: a hill at ${q.x.toFixed(0)}, ${q.z.toFixed(0)} went unseen`); const long = Math.max(...ways.get(q.way).map((e) => e.metre)); assert.ok(f.deep > (k.what === 'road on the land' ? Math.min(5, long / 2 * (20 / 30 - 0.25)) : 5), `${q.way}: ${f.deep} m`); }   // a way shorter than the hill is wide is carried up on it, so at its middle it is under by what the hill climbs from its end and it may not
 });
 
 test('a heap on one edge of the tar only is named too', () => {
