@@ -9,7 +9,7 @@
 //     model(id), skin(id, skin), full(id, skin)    Promises: the car (world.js buildModel), its small set and its full one. free(set): a full set given back
 //     send(materials)   Promise: their pictures whole on the card, a piece a frame. compile(object) -> Promise. meshReach: the world's light on a mesh. far: createFarCars
 //     after             a Promise: nothing is read before it
-//   cars.stand(plates)  the place is in: [{ x, y, z, yaw }] in the world, y the plate's top, yaw where a nose points        cars.frame(by)  once a frame        cars.state()        cars.dispose()
+//   cars.stand(plates)  the place is in: [{ x, y, z, yaw }] in the world, y the plate's top, yaw where a nose points        cars.frame(by)  once a frame        cars.near(i)  he is on his way to that plate: its car's full pictures now        cars.dress(i, skin)  the car there in another skin        cars.whole  a Promise: all that will stand do        cars.state()        cars.dispose()
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
 import { Fn, uv, vec2, vec3, float, abs, max, min, length, smoothstep, uniform } from '../../vendor/three/build/three.tsl.js';
 
@@ -21,7 +21,7 @@ export const sinkOf = (corners, base) => { const low = (corners || []).map((c) =
 // after dark the hub keeps a third of its room's light for the cars, for its own stand under their lamps; these have a lamp over each of them too, whose light no car takes, so they keep more of it
 const LEAST = 0.95;
 export function createProtoCars({ renderer, scene, camera, list, model, skin, full, free, send, meshReach: reach, compile, after, far }) {
-  const group = new THREE.Group(), slots = [], buffer = new THREE.Vector2(), frustum = new THREE.Frustum(), seen = new THREE.Matrix4(), ball = new THREE.Sphere(); group.name = 'proto-cars'; let gone = false, copies = null, env = null; const gain = uniform(1);
+  const group = new THREE.Group(), slots = [], buffer = new THREE.Vector2(), frustum = new THREE.Frustum(), seen = new THREE.Matrix4(), ball = new THREE.Sphere(); group.name = 'proto-cars'; let gone = false, copies = null, env = null, due = -1, done = false, tell = null; const whole = new Promise((r) => { tell = r; }); const gain = uniform(1);
   const meshReach = (mesh, on) => { reach(mesh, on); if (!env && scene.environmentNode) env = scene.environmentNode.mul(gain); if (env) mesh.material.envNode = env; };
   const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shades = [];
   // the dark a car lies in: whole under it, gone a hand's breadth past it
@@ -41,22 +41,27 @@ export function createProtoCars({ renderer, scene, camera, list, model, skin, fu
     group.add(sg); slots.push(sl); };
   const stand = async (plates) => { if (gone || !list.length) return; await after; if (gone) return; scene.add(group);
     copies = far({ renderer, slots, camera, meshReach, lit: () => -1, compile }); if (copies) { copies.warm().catch(() => {}); copies.start(); }
-    for (const [i, car] of list.entries()) { if (!plates[i] || gone) break; try { await bring(car, plates[i], i); } catch (e) { if (!gone) console.error(`a car from before is not on its plate: ${e && e.message}`); } } };
+    for (const [i, car] of list.entries()) { if (!plates[i] || gone) break; try { await bring(car, plates[i], i); } catch (e) { if (!gone) console.error(`a car from before is not on its plate: ${e && e.message}`); } } if (!gone) { done = true; tell(); } };
 
   // the full pictures of a car one stands by, read as he comes and given back when he has gone
   const sharpen = (sl) => { const x = sl.sharp = { set: null, off: false }; (async () => { x.set = await full(sl.id, sl.skin); if (x.off || gone) return; await send(x.set.materials); if (x.off || gone) return; await ready(sl, x.set); if (x.off || gone) return; wear(sl, x.set); x.on = true; })()
     .catch((e) => { if (!gone) console.error(`a car from before keeps its small pictures: ${e && e.message}`); }).finally(() => { x.done = true; if (x.off && x.set) free(x.set); }); };
   const blunt = (sl) => { const x = sl.sharp; sl.sharp = null; x.off = true; if (x.on) wear(sl, sl.set); if (x.done && x.set) setTimeout(() => free(x.set), 0); };
 
+  // another skin: both its sets are whole on the card before it is worn, and the last one asked for is the one it wears
+  const dress = async (i, id) => { const sl = slots.find((s) => s.i === i); if (!sl || gone) return; const ask = sl.asks = (sl.asks || 0) + 1, late = () => gone || ask !== sl.asks; let big = null;
+    try { const small = await skin(sl.id, id); await send(small.materials); big = await full(sl.id, id); if (late()) return free(big); await send(big.materials); await ready(sl, small); await ready(sl, big); if (late()) return free(big);
+      if (sl.sharp) blunt(sl); sl.skin = id; sl.set = small; sl.sharp = { set: big, on: true, off: false, done: true }; wear(sl, big); } catch (e) { if (big && !(sl.sharp && sl.sharp.set === big)) free(big); if (!gone) console.error(`a car from before keeps the skin it wore: ${e && e.message}`); } };
+
   return {
-    stand,
+    stand, whole, dress, near(i) { due = i; },
     frame(by = camera) {
       if (gone || !slots.length) return; const px = renderer.getDrawingBufferSize(buffer).y / 2 * Math.abs(by.projectionMatrix.elements[5]); let looked = false; gain.value = Math.max(1, LEAST / Math.max(0.05, scene.environmentIntensity));
       for (const sl of slots) { const d = by.position.distanceTo(sl.sg.position);
         if (!sl.sg.visible) { if (!looked) { camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem); looked = true; } ball.center.copy(sl.sg.position); ball.radius = ROUND; if (sl.size.len * px / d < SPECK || !frustum.intersectsSphere(ball)) sl.sg.visible = true; }
-        if (!sl.sharp && sl.skin && sl.sg.visible && d < SHARP.NEAR) sharpen(sl); else if (sl.sharp && d > SHARP.GONE) blunt(sl); }
+        if (!sl.sharp && sl.skin && sl.sg.visible && (d < SHARP.NEAR || sl.i === due)) sharpen(sl); else if (sl.sharp && d > SHARP.GONE && sl.i !== due) blunt(sl); if (sl.i === due && d < SHARP.NEAR) due = -1; }
       if (copies) copies.frame(by); },
-    state: () => ({ of: list.length, standing: slots.length, shown: slots.filter((s) => s.sg.visible).length, sharp: slots.filter((s) => s.sharp && s.sharp.on).length, far: copies ? copies.state() : null }),
+    state: () => ({ done, of: list.length, standing: slots.length, shown: slots.filter((s) => s.sg.visible).length, sharp: slots.filter((s) => s.sharp && s.sharp.on).length, far: copies ? copies.state() : null }),
     dispose() { gone = true; if (copies) copies.dispose(); for (const sl of slots) if (sl.sharp) blunt(sl); group.removeFromParent(); flat.dispose(); shades.forEach((m) => m.dispose()); },
   };
 }

@@ -154,7 +154,7 @@ function createDriveSession({ home, invoke, store = null, cmQuickDrive = null, n
   const drive = () => home.drive(extra());
 
   // ---- the four stats (E's home_stats): a courtesy, so a failure is said, never thrown ----
-  const choiceKey = () => { const c = home.state.choice; return c.car && c.track ? JSON.stringify([c.car, c.track, c.layout || '']) : null; };
+  const choiceKey = () => { const c = { ...home.state.choice, ...home.driven() }; return c.car && c.track ? JSON.stringify([c.car, c.track, c.layout || '']) : null; };
   async function loadStats() {
     const key = choiceKey();
     if (!key) return put({ stats: { ...state.stats, status: 'idle', key: null } }, false);
@@ -195,7 +195,7 @@ function createDriveSession({ home, invoke, store = null, cmQuickDrive = null, n
 
   // ---- presets ----
   function preset(name) {
-    const c = home.state.choice, r = home.state.race;
+    const c = { ...home.state.choice, ...home.driven() }, r = home.state.race;
     const p = { format: PRESET_FORMAT, version: PRESET_VERSION, name: String(name == null ? '' : name).trim().slice(0, 80), saved: new Date(now()).toISOString(),
       car: c.car, skin: c.skin, track: c.track, layout: c.layout, mode: r.mode, time: r.time, weather: r.weather, laps: r.laps, minutes: r.minutes, ai: r.ai, aiLevel: r.aiLevel };
     for (const k of Object.keys(FIELDS)) p[k] = state.opts[k];
@@ -207,7 +207,7 @@ function createDriveSession({ home, invoke, store = null, cmQuickDrive = null, n
     if (p.format !== PRESET_FORMAT) return { ok: false, error: 'not a T-180 hub preset' };
     if (p.version !== PRESET_VERSION) return { ok: false, error: `a preset of version ${String(p.version)}; this hub reads version ${PRESET_VERSION}` };
     const skipped = [];
-    if (typeof p.car === 'string') { if (home.findCar(p.car)) { home.selectCar(p.car); if (typeof p.skin === 'string') home.selectSkin(p.skin); } else skipped.push(`the car ${p.car} is not installed`); }
+    if (typeof p.car === 'string') { if (home.state.protos.some((c) => c.id === p.car)) { home.selectProto(p.car); if (typeof p.skin === 'string') home.selectProtoSkin(p.skin); } else if (home.findCar(p.car)) { home.selectCar(p.car); if (typeof p.skin === 'string') home.selectSkin(p.skin); } else skipped.push(`the car ${p.car} is not installed`); }
     if (typeof p.track === 'string') { if (home.state.tracks.some((x) => x.id === p.track)) { home.selectTrack(p.track); if (p.layout !== undefined) home.selectLayout(p.layout); } else skipped.push(`the track ${p.track} is not installed`); }
     if (typeof p.mode === 'string') home.setMode(p.mode);
     if (p.time != null) home.setTime(p.time);
