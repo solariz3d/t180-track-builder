@@ -56,18 +56,25 @@ class PreviewMountError extends Error {
 }
 
 const COMING = 'the desert is coming in, you can already draw';
-const worldAsked = (shell) => { if (shell.worldHere) return shell.worldHere() === 'desert';   // the shell knows which worlds are shown on this PC
-  const h = shell.getState().history, d = h && h.present; return !!d && d.world === 'desert'; };   // any other name is a world this builder does not have: none is shown
+/** The word of the world the open track is to be shown in, or null. The shell knows which are on this PC; without one that tells, only the desert is known. */
+const worldAsked = (shell) => { if (shell.worldHere) return shell.worldHere(); const h = shell.getState().history, d = h && h.present; return d && d.world === 'desert' ? 'desert' : null; };
+/** An environment somebody brought in: its pieces come from the page (app/core/environments.js answers 't180:environment-request'), its view from ownworld.js. */
+async function openOwn({ canvas, doc, world, onFail }) {
+  let asked = null; doc.dispatchEvent(new doc.defaultView.CustomEvent('t180:environment-request', { detail: { world, reply: (p) => { asked = p; } } }));
+  if (!asked) throw new Error('its file is not here'); const { pieces, plain } = await asked, { openOwnView } = await import(new URL('preview/ownworld.js', doc.baseURI).href);
+  return openOwnView({ canvas, pieces, plain, onFail });
+}
 /** The world on a canvas of its own under the preview's: opened, then handed to the preview; what fails is said in the HUD and the builder goes on. `gone()`: the world is not wanted any more. A view may
  *  say when all of it stands (`whole`, a promise); the line stays until then. */
-async function openWorld({ root, canvas, preview, doc, gone }) {
+async function openWorld({ root, canvas, preview, doc, world, gone }) {
+  const own = world !== 'desert', coming = own ? 'the environment is coming in, you can already draw' : COMING;
   const below = doc.createElement('canvas'); below.className = 'preview-world'; below.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
   root.insertBefore(below, canvas); canvas.style.position = 'relative';   // over the canvas below it
-  let up = true; const drop = (why) => { if (!up || gone()) return; up = false; below.remove(); preview.setWorld(null, `the desert could not be shown: ${why}`); };
-  preview.setWorld(null, COMING);
+  let up = true; const drop = (why) => { if (!up || gone()) return; up = false; below.remove(); preview.setWorld(null, `the ${own ? 'environment' : 'desert'} could not be shown: ${why}`); };
+  preview.setWorld(null, coming);
   try {
-    const { openWorldView } = await import(new URL('preview/worldview.js', doc.baseURI).href);
-    const view = await openWorldView({ canvas: below, onFail: (e) => drop(e && e.message || e) });
+    const onFail = (e) => drop(e && e.message || e);
+    const view = own ? await openOwn({ canvas: below, doc, world, onFail }) : await (await import(new URL('preview/worldview.js', doc.baseURI).href)).openWorldView({ canvas: below, onFail });
     if (gone() || !up) { view.dispose(); below.remove(); return; }
     if (view.first && preview.overlook) preview.overlook(view.first.eye, view.first.at);   // with no road yet he stands high over the whole land, and flies down to where he will begin
     if (!view.whole) { preview.setWorld(view); return; }
@@ -83,12 +90,12 @@ function followWorld({ root, canvas, preview, doc, shell }) {
   let shown = null;   // the world that was asked for last: { gone }, or null
   const close = () => { shown.gone = true; shown = null; preview.setWorld(null); for (const c of [...root.querySelectorAll('.preview-world')]) c.remove(); };
   const follow = () => {
-    const on = worldAsked(shell); if (on === !!shown) return;   // (a world that failed is not tried again until a track asks afresh)
-    if (!on) { close(); return; }
-    const mine = shown = { gone: false }; void openWorld({ root, canvas, preview, doc, gone: () => mine.gone });
+    const world = worldAsked(shell); if (world === (shown && shown.world)) return;   // (a world that failed is not tried again until a track asks afresh)
+    if (shown) close(); if (!world) return;
+    const mine = shown = { world, gone: false }; void openWorld({ root, canvas, preview, doc, world, gone: () => mine.gone });
   };
-  const off = shell.subscribe(follow); follow();
-  return () => { off(); if (shown) shown.gone = true; };   // the preview's own dispose gives the view back
+  const off = shell.subscribe(follow); doc.addEventListener('t180:environments-changed', follow); follow();
+  return () => { off(); doc.removeEventListener('t180:environments-changed', follow); if (shown) shown.gone = true; };   // the preview's own dispose gives the view back
 }
 
 function mount(root, shell) {

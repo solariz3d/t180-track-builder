@@ -174,12 +174,21 @@
   #preview { --preview-shift: 0px; }   /* the values strip centres on the window, the 3D picture's own centre (the camera is drawn across the whole window) */
   /* THE ENVIRONMENTS (app/core/environments.js): over the whole stage, its panels too; the rows at the left, the one pointed at fills the view */
   .env { position: absolute; inset: 0; z-index: 40; background: var(--bg) center / cover no-repeat; }
-  .env-side { position: absolute; left: 16px; top: 16px; width: 340px; max-width: calc(100% - 32px); display: grid; gap: 12px; padding: 18px; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--hair); border-radius: var(--r3); }
+  .env-side { position: absolute; left: 16px; top: 16px; width: 340px; max-width: calc(100% - 32px); max-height: calc(100% - 32px); overflow-y: auto; box-sizing: border-box; display: grid; gap: 12px; padding: 18px; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--hair); border-radius: var(--r3); }
   .env-side h2 { font: 600 24px/1.1 var(--display); margin: 0; }
   .env-side .env-row { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 14px; align-items: center; height: auto; padding: 8px; text-align: left; clip-path: none; transform: none; background: var(--raise); }
-  .env-side .env-row.on { background: var(--accent-dim); border-color: var(--accent); color: var(--text); }
+  .env-item { position: relative; display: grid; } .env-side .env-item .env-row { width: 100%; }
+  .env-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0 0; } .env-item:not(.on) .env-tools { display: none; } .env-tools button { font-size: 12px; } .env-tools input { flex: 1; min-width: 0; }
+  .env-plus { width: 116px; height: 72px; display: grid; place-items: center; font: 400 24px/1 var(--body); color: var(--dim); border: 1px dashed var(--hair); border-radius: var(--r1); box-sizing: border-box; }
+  .env-side .env-row.env-add:focus { border-color: var(--accent); } .env-side .env-word { color: var(--text); }
+  .env-side .env-item.on .env-row { background: var(--accent-dim); border-color: var(--accent); color: var(--text); }
   .env-row img { width: 116px; height: 72px; object-fit: cover; display: block; border-radius: var(--r1); }
   .env-words { display: grid; gap: 3px; } .env-name { font: 600 18px/1.15 var(--display); color: var(--text); } .env-says { margin: 0; font: 400 12px/1.45 var(--body); color: var(--dim); } .env-back { justify-self: start; }
+  /* what stands in an environment (app/core/objects.js): under the view's own line */
+  .objs { position: absolute; z-index: 6; left: 262px; top: calc(var(--values-bottom, 66px) + 44px); width: 210px; display: grid; gap: 6px; justify-items: start; } .objs[hidden], .objs-list[hidden] { display: none; }
+  .objs-list { width: 100%; box-sizing: border-box; display: grid; gap: 6px; padding: 10px; max-height: 46vh; overflow-y: auto; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--hair); border-radius: var(--r2); }
+  .setting-objects canvas[aria-label="drag handles"] { visibility: hidden; }
+  .objs-item { display: grid; gap: 6px; } .objs-row { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .objs-row[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--text); } .objs-tools { display: flex; gap: 6px; flex-wrap: wrap; } .objs-tools button { font-size: 12px; }
   .env-away { position: absolute; left: 50%; top: 100px; width: max-content; max-width: 420px; text-align: center; transform: translateX(-50%); z-index: 6; margin: 0; padding: 7px 14px; background: var(--panel); border: 1px solid var(--hair); border-radius: var(--r2); pointer-events: none; }
   #stage { position: relative; display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; }
   #preview { position: relative; min-height: 0; overflow: hidden; }
@@ -563,7 +572,11 @@
       async (n) => { try { await shell.open(n); $('name').value = n; } catch (err) { status.textContent = err.message; } });
     const refreshList = () => openList.refresh();
     // WHERE A NEW TRACK IS BUILT (app/core/environments.js): asked when the hub's Build opens the builder (?new=1) and by File, New, where there is more than one to choose from; a track that is opened or restored says itself where it lies
-    let environments = null; try { environments = (await loadCjs('app/core/environments.js', get)).mount($('stage'), window, shell, environmentsHere); } catch (e) { status.textContent = `the environments could not be shown: ${e && e.message}`; }
+    // what the app does with the files of one's own environments (src-tauri/src/environments.rs); a file comes over in parts, each headed by 8 letters and the whole length (world.rs read_piece)
+    const PART = 16 * 1048576, ownFile = async (world, file) => { let all = null, at = 0; do { const b = new Uint8Array(await call('environment_read', { world, file: file || '', from: at, len: PART })), size = Number(new DataView(b.buffer, b.byteOffset).getBigUint64(8, true)); if (!all) all = new Uint8Array(size); if (b.length === 16 && at < size) throw new Error('the file is shorter than it says'); all.set(b.subarray(16), at); at += b.length - 16; } while (at < all.length); return all; };
+    const ownStore = tauri ? { list: async () => (await call('own_environments')) || [], pick: () => call('environment_pick'), read: ownFile, keep: (world, about) => call('environment_keep', { world, about }), add: (world, file) => call('environment_add', { world, file }), write: (world, about) => call('environment_write', { world, about }), rename: (world, name) => call('environment_rename', { world, name }), remove: (world) => call('environment_remove', { world }), drop: () => call('environment_drop'),
+      tracksIn: async (world) => { let n = 0; for (const name of await storage.listDocs()) { try { if (JSON.parse(await storage.openDoc(name)).world === world) n++; } catch (e) { /* one that cannot be read lies nowhere */ } } return n; } } : null;
+    let environments = null; try { environments = await (await loadCjs('app/core/environments.js', get)).mount($('stage'), window, shell, { here: environmentsHere, store: ownStore }); } catch (e) { status.textContent = `the environments could not be shown: ${e && e.message}`; }
     $('new').onclick = () => { if (!environments || !environments.choice) { shell.newDoc(); return; } $('m-file').open = false; const d = shell.getState().history.present; environments.ask({ back: d.pieces.length > 0 || !!d.world || !!shell.getState().name }); };
     if (environments && environments.choice && new URLSearchParams(location.search).get('new') === '1') environments.ask();
     $('save').onclick = async () => { try { await shell.save($('name').value.trim(), { confirmReplace: confirmSave }); await refreshList(); } catch (e) { status.textContent = e.message; } };
