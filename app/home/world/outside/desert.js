@@ -15,6 +15,7 @@
 //     hubLight hubLight(P, N): what the hub's own lamps lay on the land round it (a node, hub/sun.js spillOn); left out, none
 //     hubAir   hubAir(dust): told of the dust over the land (dust.js), so the building stands in it too (hub/sun.js takeDust)
 //     hubEdge  how far out the hub's own wall and gate reach, m: the pool round its foot keeps off it
+//     hubBack  the angle its way out at the back lies on (hub/sizes.js back): the bridge there follows it (areas/protos)
 //   returns { group, info, setSun(toSun, moon), dispose, sunAt(P), areas, takesHubSun }      sunAt: the share of the sun the rock lets through at a point (a node); areas: the loader; areas.come() waits until every far version stands; breathe() and compile(object): a frame let through and shaders built, for whoever builds beside the places once they have begun
 //     setSun   moves the sun: the sky, the fog and the light follow, and every mirror is re-aimed (call it when the room's clock moves its sun). setSun(toSun, moon, true), for a
 //              step of the running clock: the light now, and what is worked out from it (the mirrors, the areas, the areas' shadows) a piece a frame after it
@@ -73,7 +74,7 @@ export { PLANT, plantAt };
 
 const UP = new THREE.Vector3(0, 1, 0), ZF = new THREE.Vector3(0, 0, 1);
 const elOf = (v) => Math.asin(Math.max(-1, Math.min(1, v.y))) * 180 / Math.PI;
-export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KEEP, sky: ownSky = true, land: landBuf = null, made = null, world = null, areas: wantAreas = true, hubSun = null, hubLight = null, hubAir = null, hubEdge = 0 } = {}) {
+export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KEEP, sky: ownSky = true, land: landBuf = null, made = null, world = null, areas: wantAreas = true, hubSun = null, hubLight = null, hubAir = null, hubEdge = 0, hubBack = null } = {}) {
   if (!scene || !scene.isScene) throw new Error('desert: needs the scene');
   if (!toSunV || ![toSunV.x, toSunV.y, toSunV.z].every(Number.isFinite)) throw new Error('desert: needs toSun, a finite vector');
   const t0 = performance.now(), R = rng(seed + 7), group = new THREE.Group(); group.name = 'desert';
@@ -131,7 +132,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   const haze = (P) => float(1).sub(float(1).sub(hazeOnly(P)).mul(float(1).sub(dust.share(P))));   // for whoever asks how much is hidden
   const fog = (c, P) => dust.over(mix(c, horOf(normalize(P.sub(cameraPosition))), hazeOnly(P)), P);
   // the land's own shade (landdraw.js): the rock's shadow for this sun, and how much sky a place sees. The hub throws its own on the ground round it
-  const shade = makeShade(land, hubSun ? [] : [{ x: 0, z: 0, r: 52, top: 13 }]), ring = openRing({ land, hubEdge }), clouds = cloudShade(pics), underAll = ring.over(shade.of, U), shadeOf = (P) => { const s = underAll(P); return vec2(s.x.mul(clouds(P)), s.y); };   // the loop over the drive throws its own shadow (roadside/ring/), and the clouds theirs
+  const shade = makeShade(land, hubSun ? [] : [{ x: 0, z: 0, r: 52, top: 13 }]), ring = openRing({ land, hubEdge, hubBack }), clouds = cloudShade(pics), underAll = ring.over(shade.of, U), shadeOf = (P) => { const s = underAll(P); return vec2(s.x.mul(clouds(P)), s.y); };   // the loop over the drive throws its own shadow (roadside/ring/), and the clouds theirs
   // the building's own shadow, asked of the building: whole to HUB_NEAR, gone by HUB_FAR
   const underHub = (P, N) => (hubSun ? mix(hubSun(P, N), float(1), smoothstep(HUB_NEAR, HUB_FAR, length(P.xz))) : float(1));
   const litBy = (dim) => (alb, N, P = positionWorld, s = shadeOf(P)) => {
@@ -373,7 +374,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     if (gone) { if (kit) kit.dispose(); return; }
     tapes = openTapes({ files: HALVES.map((n) => new URL(`./${n}`, import.meta.url).href), code: ['./land.js', './ground.js'].map((n) => new URL(n, import.meta.url).href) });   // what the places work out is kept (kept/tape.js)
     const ctx = { tapes, THREE, TSL, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },
-      light: { lit, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, together: rushing, ahead: besides, side: () => (besides() ? SIDE : 1), alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast, small, hubEdge };
+      light: { lit, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, together: rushing, ahead: besides, side: () => (besides() ? SIDE : 1), alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast, small, hubEdge, hubBack };
     loader = loadAreas({ ctx, parent: group, compile, kit, onArea: (rec) => clearUnder(rec) }); await loader.done; if (gone) return;
     stops = loadAreas({ ctx, parent: group, compile, kit, plan: STOPS, order: STOP_ORDER, modules: STOP_MODULES, onArea: (rec) => clearUnder(rec) }); await stops.done; await along; await farther;
     // every place stands: what of it the rock hides from the hub is not drawn for an eye in there

@@ -2,7 +2,7 @@
 // Its shapes are in shell_geo.js; what build is given and who draws what at the roof is set out in sizes.js.
 //
 //   build(ctx, S, mats) -> { group, footprints, dispose, troughs, info }
-//     troughs   where the green goes: { name, r0, r1, y, arc: null | [a0, a1] } (soil level y; arc: the part that is planted, null all round)
+//     troughs   where the green goes: { name, r0, r1, y, arcs: null | [[a0, a1], ...] } (soil level y; arcs: the parts that are planted, null all round)
 //   pillarOutline(inX, outX)   a pillar's shape, for the upper ring's pillars too (shell_geo.js)
 //
 // THE LIGHT. What hangs under the slab takes the room's own light (mats.mat). What is seen from outside takes the light that is
@@ -100,7 +100,7 @@ export function* steps(ctx, S, mats) {
     ...R.pillars.map((a) => ({ kind: 'box', x: Math.cos(a) * R.pillarR, z: Math.sin(a) * R.pillarR, hr: 0.66, ht: 0.22, a, y0: 0, y1: R.y0 })),
     ...[-1, 1].map((g) => ({ ...box(G.r0, G.r1 - 1.2, g * G.pierAt), y0: 0, y1: G.y1 })),
     { kind: 'ring', r0: S.openR, r1: R.r0, y0: S.ceil, y1: S.deckY }, { kind: 'ring', r0: R.r0, r1: R.r1, y0: R.y0, y1: R.y0 + R.h },
-    { kind: 'ring', r0: S.edge - 1.2, r1: S.edge + 0.4, y0: 0, y1: 0.76, a0: T[1].arc[0], a1: T[1].arc[1] }];
+    ...T[1].arcs.map(([a0, a1]) => ({ kind: 'ring', r0: S.edge - 1.2, r1: S.edge + 0.4, y0: 0, y1: 0.76, a0, a1 }))];
   const dispose = () => { group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); for (const m of made) m.dispose(); };
   return { group, footprints, dispose, troughs: T, info: { ribs: S.ribs.length, columns: S.columns.length, pillars: R.pillars.length } };
 }

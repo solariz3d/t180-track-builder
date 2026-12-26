@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **A small round place behind the hub, over a bridge.** The cars from before had nowhere of their own. The hub's back wall is open now, on the line of the way in, and a bridge goes over the pool to a round floor three steps up, open to the
+  sky, with a bay for each car and none of them in yet. It has two looks, a ring of standing stones or one storey of old concrete: `LOOK` in `app/home/world/areas/protos/plan.js`. The bridge's line turns with the number of cars, because a
+  fixed one would have met a column; the pool's jets are left out under it. `areas/protos/`, `hub/sizes.js` (`back`), `roadside/ring/jets.js`.
 - **The rim road goes on round the south.** The two rim bridges stood with no road to them. It runs now from the west rim to the south face, 28 km along the steps in the rock with a hairpin where one gives over to the next,
   over the notch and over the gap, with a loop of its own out to the edge. At the notch it goes through a rib of rock at each end of the bridge and turns in the open behind. The road is laid in three pieces that end
   where a bridge's own tar begins, and past such an end no ground is made (`square` in `outside/network.js`), or the gap under the bridge would fill. `app/home/world/outside/rimsouth_line.js`, `areas/rim_bridges/bore.js`.
