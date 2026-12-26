@@ -86,7 +86,7 @@ const placed = (s, full) => { const q = attribute('aLeafIn', 'vec4'), p = thinne
 export const thinLeaves = (full = FULL) => Fn(() => placed(seatOfLeaf().toVar(), full))();
 export const blownLeaves = (tall, { full = FULL, far = Infinity } = {}) => Fn(() => { const s = seatOfLeaf().toVar(), at = placed(s, full).toVar(), foot = modelWorldMatrix.mul(vec4(axis('aPlantX').w, axis('aPlantY').w, axis('aPlantZ').w, 1)).xyz, root = vec4(foot, length(axis('aPlantY').xyz).mul(tall)).toVar();
   const wood = s.w.lessThan(0), P = modelWorldMatrix.mul(vec4(select(wood, at, s.xyz), 1)).xyz.toVar();   // a leaf goes as one, by where its middle is; wood by each of its points
-  return at.add(sway(P, root, far)).add(select(wood, vec3(0), normalLocal.normalize().mul(positionLocal.y.sub(s.y)).mul(0.3).mul(flutter(P, s.w, far)))); })();
+  return at.add(sway(P, root, far)).add(select(wood, vec3(0), normalLocal.normalize().mul(positionLocal.y.sub(s.y)).mul(0.55).mul(flutter(P, s.w, far)))); })();
 // the same for a plant that is not drawn at all past `reach` metres (its owner puts it away there): over the last seventh of the reach every piece of it draws
 // into its own middle, so none comes or goes in one frame. This is the end of a plant's reach, not the rule
 export const thinLeavesTo = (reach, full = FULL) => Fn(() => { const s = seatOfLeaf().toVar(), end = TSL.uniform(reach), k = smoothstep(end, end.mul(0.86), length(modelWorldMatrix.mul(vec4(s.xyz, 1)).xyz.sub(cameraPosition)));

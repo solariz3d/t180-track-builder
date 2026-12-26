@@ -110,8 +110,8 @@ const REACHED = 700;   // m: past this no lens of ours shows a leaf move, and th
 export function leafMaterial(mats, spots = [], slab = null) {
   const { sun, basic } = mats, { sunVis, haze, skyLight, bounce, sunCol, toSun, uFill, uDay } = sun, m = basic(), seat = attribute('aSeat', 'vec4'), scanned = scan('leaf', 'trees');
   m.positionNode = Fn(() => { const s = vec4(seat).toVar(), Q = modelWorldMatrix.mul(vec4(s.xyz, 1)).xyz.toVar(), unseen = slab ? outside(Q).or(behind(slab, Q)) : outside(Q), at = vec3(s.xyz).toVar();
-    If(unseen.not(), () => { at.assign(thinned(s, wholeHere())); If(length(Q.sub(cameraPosition)).lessThan(REACHED), () => {   // the plant goes, and the leaf turns about its foot, by up to a fifth of its length
-      at.addAssign(sway(Q, attribute('aRoot', 'vec4')).add(normalLocal.normalize().mul(uv().y.mul(length(positionLocal.sub(s.xyz))).mul(0.45).mul(flutter(Q, attribute('aLeaf', 'vec4').w))))); }); }); return at; })();
+    If(unseen.not(), () => { at.assign(thinned(s, wholeHere())); If(length(Q.sub(cameraPosition)).lessThan(REACHED), () => {   // the plant goes, and the leaf turns about its foot, by up to two fifths of its length
+      at.addAssign(sway(Q, attribute('aRoot', 'vec4')).add(normalLocal.normalize().mul(uv().y.mul(length(positionLocal.sub(s.xyz))).mul(0.85).mul(flutter(Q, attribute('aLeaf', 'vec4').w))))); }); }); return at; })();
   wears(m, scanned); if (SAMPLES) m.alphaToCoverage = true;
   const a = attribute('aLeaf', 'vec4'), kind = a.x, tone = a.y, ao = a.z, sd = a.w, arid = tone.greaterThan(1);
   // ---- at the corners, and only of a leaf that is drawn: one folded away has all four on its own middle ----

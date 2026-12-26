@@ -50,12 +50,12 @@ const seen = (at, far) => { const lens = cameraProjectionMatrix.element(1).y.abs
 export const sway = (P, root, far = Infinity) => Fn(() => {
   const r = vec4(root).toVar(), tall = abs(r.w).max(0.05).toVar(), h = abs(P.y.sub(r.y)).div(tall).clamp(0, 1.3).toVar(), k = force(r.xz).mul(seen(r.xyz, far)).toVar(), own = r.x.mul(1.71).add(r.z.mul(2.37)).toVar();
   const beat = float(5.4).div(tall.add(0.6).sqrt()).toVar(), slow = sin(time.mul(beat).add(own)), slower = sin(time.mul(beat.mul(0.43)).add(own.mul(1.7))), limb = P.x.mul(0.9).add(P.z.mul(1.1)).add(P.y.mul(0.6)).add(own);
-  const most = tall.mul(0.011).add(0.02).mul(k).toVar(), on = vec2(air.xy), over = vec2(on.y.negate(), on.x);
+  const most = tall.mul(0.011).add(0.03).mul(k).toVar(), on = vec2(air.xy), over = vec2(on.y.negate(), on.x);
   // standing: leaned downwind by the gust, swinging about that, and each limb a little by itself, up and down too
-  const bent = h.mul(h).mul(most), limbs = h.mul(most).mul(0.4), a = bent.mul(slow.mul(0.55).add(0.8)).add(limbs.mul(sin(time.mul(beat.mul(1.6)).add(limb)))), b = bent.mul(slower).mul(0.4).add(limbs.mul(sin(time.mul(beat.mul(1.9)).add(limb.mul(1.3)))).mul(0.7)), up = limbs.mul(sin(time.mul(beat.mul(1.37)).add(limb.mul(0.8)))).mul(0.45);
+  const bent = h.mul(h).mul(most), limbs = h.mul(most).mul(0.95), a = bent.mul(slow.mul(0.55).add(0.8)).add(limbs.mul(sin(time.mul(beat.mul(1.6)).add(limb)))), b = bent.mul(slower).mul(0.4).add(limbs.mul(sin(time.mul(beat.mul(1.9)).add(limb.mul(1.3)))).mul(0.7)), up = limbs.mul(sin(time.mul(beat.mul(1.37)).add(limb.mul(0.8)))).mul(0.45);
   const stands = vec3(on.x.mul(a).add(over.x.mul(b)), up, on.y.mul(a).add(over.y.mul(b)));
   // hanging: along the wall behind it, never into it (every wall here runs round the hub's middle), a wave that goes down it
-  const along = vec2(r.z.negate(), r.x).div(length(r.xz).max(0.1)), w = h.mul(most).mul(1.5).mul(sin(time.mul(beat).add(own).sub(h.mul(1.8))).mul(0.6).add(sin(time.mul(beat.mul(1.7)).add(own.mul(2.3)).sub(h.mul(2.6))).mul(0.4)));
+  const along = vec2(r.z.negate(), r.x).div(length(r.xz).max(0.1)), w = h.mul(most).mul(2.4).mul(sin(time.mul(beat).add(own).sub(h.mul(1.8))).mul(0.6).add(sin(time.mul(beat.mul(1.7)).add(own.mul(2.3)).sub(h.mul(2.6))).mul(0.4)));
   return select(r.w.lessThan(0), vec3(along.x.mul(w), 0, along.y.mul(w)), stands); })();
 
 export const flutter = (at, own, far = Infinity) => Fn(() => { const n = float(own).mul(61).toVar(), k = force(at.xz).mul(seen(at, far)); return sin(time.mul(float(own).mul(5).add(6.5)).add(n)).mul(0.65).add(sin(time.mul(float(own).mul(3).add(11)).add(n.mul(2.7))).mul(0.35)).mul(k); })();
