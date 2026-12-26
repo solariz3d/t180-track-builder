@@ -1,21 +1,18 @@
 // app/home/world/areas/protos/shapes.js: THE SHAPES of the protos' hub, made in code. Every one is a geometry of loose triangles with position, normal, uv (metres on the face) and
 // color (r how much sky it sees, g worn edge, b stain, the kit's masks), ready for kit partOf(). They lie along the plan's line: x out from a middle, z across, y up.
 //
-//   stone(w, h, d, seed, { taper, round, rough, low })   a rough block, its foot at y 0; low: where the top has broken off, slanting (m)
 //   ringOf(profile, n, a0, a1)   a profile [[r, y], ...] swept round the middle, sharp at its corners, with ends where it is not a whole turn
 //   slabs(r0, r1, y, n, joint, seed, skip)    a ring of paving stones, each a little higher or lower
 //   post(h, outline)             a pillar: outline(t) -> [inner, outer, half] at the share t of its height
+//   beamOf(profile, wide, thin)   a rib along x, narrower toward the middle
+//   blade({ r0, r1, y0, y1, half })   a sun panel lying along x, wider outward (half(r)), rising from y0 to y1: { glass, frame }
+//   greens(rows)                 leaves as hub/garden_leaf.js grows them, rows of numbers: { deep, pale }, each leaf two triangles folded along its middle
 //   bridge(P)                    the bridge: { deck, sides, line } line: the light under its parapets' lip
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
-import { mergeVertices } from '../../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { liftAt } from './plan.js';
 
 const TAU = 2 * Math.PI, V = (p) => new THREE.Vector3(...p);
 export const some = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7 + 11.3) * 43758.5453; return s - Math.floor(s); };
-const cell = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
-function noise(x, y, z) { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), e = (t) => t * t * (3 - 2 * t), u = e(x - i), v = e(y - j), w = e(z - k), m = (a, b, t) => a + (b - a) * t;
-  return 2 * m(m(m(cell(i, j, k), cell(i + 1, j, k), u), m(cell(i, j + 1, k), cell(i + 1, j + 1, k), u), v), m(m(cell(i, j, k + 1), cell(i + 1, j, k + 1), u), m(cell(i, j + 1, k + 1), cell(i + 1, j + 1, k + 1), u), v), w) - 1; }
-
 // loose triangles, the uv laid on by the way each triangle faces, so none is drawn out where a rounded block turns its corner
 function done(g, mask = null) {
   if (g.index) g = g.toNonIndexed(); const p = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(p.count * 2), col = new Float32Array(p.count * 4), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
@@ -25,27 +22,6 @@ function done(g, mask = null) {
 }
 /** put down: turned by ry, leaned by rz (along x) and rx, then moved */
 export const lay = (g, x, y, z, { ry = 0, rx = 0, rz = 0 } = {}) => g.applyMatrix4(new THREE.Matrix4().compose(V([x, y, z]), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), V([1, 1, 1])));
-
-// smooth over a hollow, sharp where two planes meet: a corner takes the mean of the faces within 32 degrees of its own
-function creased(m) { const g = m.toNonIndexed(), ix = m.index.array, p = g.attributes.position, F = [], by = new Map(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), N = new Float32Array(p.count * 3), sum = new THREE.Vector3(), cos = Math.cos(32 * Math.PI / 180);
-  for (let i = 0; i < p.count; i += 3) { a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); c.fromBufferAttribute(p, i + 2).sub(a); const w = b.clone().cross(c); F.push({ w, u: w.clone().normalize() }); for (let k = 0; k < 3; k++) { const v = ix[i + k]; if (!by.has(v)) by.set(v, []); by.get(v).push(i / 3); } }
-  for (let i = 0; i < p.count; i++) { const own = F[Math.floor(i / 3)].u; sum.set(0, 0, 0); for (const f of by.get(ix[i])) if (F[f].u.dot(own) > cos) sum.add(F[f].w); sum.normalize().toArray(N, i * 3); }
-  g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); return g; }
-
-export function stone(w, h, d, seed, { taper = 0.1, round = 16, rough = 1, low = 0, breaks = 7 } = {}) {
-  // the planes it has split along: each takes off a corner or an edge, or a shallow flake of a face
-  const cuts = Array.from({ length: breaks }, (_, i) => { const a = TAU * some(seed, i + 20), up = (some(seed, i + 40) - 0.35) * 1.5, n = V([Math.cos(a), up, Math.sin(a)]).normalize(), far = Math.abs(n.x) * w / 2 + Math.abs(n.y) * h / 2 + Math.abs(n.z) * d / 2; return { n, at: far * (0.80 + 0.12 * some(seed, i + 60)) }; });
-  const step = 0.24, box = new THREE.BoxGeometry(2, 2, 2, Math.ceil(w / step), Math.ceil(h / step), Math.ceil(d / step)); box.deleteAttribute('uv'); box.deleteAttribute('normal');
-  const g = mergeVertices(box, 1e-5), p = g.attributes.position, s = seed * 17.3;
-  for (let i = 0; i < p.count; i++) { let u = p.getX(i), v = p.getY(i), q = p.getZ(i); const l = (Math.abs(u) ** round + Math.abs(v) ** round + Math.abs(q) ** round) ** (1 / round); u /= l; v /= l; q /= l;
-    const t = (v + 1) / 2, thin = 1 - taper * t; let x = u * w / 2 * thin, y = t * h, z = q * d / 2 * thin;
-    for (const { n, at } of cuts) { const over = n.x * x + n.y * (y - h / 2) + n.z * z - at; if (over > 0) { x -= n.x * over; y -= n.y * over; z -= n.z * over; } }
-    if (low) { const cut = h - low * (0.5 + 0.5 * u) - 0.35 * noise(x * 1.7 + s, 3, z * 1.7); if (y > cut) y = cut + 0.12 * (y - cut); }
-    // broad hollows, then the breaks, then the grain a hand would feel
-    const f = rough * (0.13 * noise(x * 0.5 + s, y * 0.33, z * 0.5 + s) + 0.07 * noise(x * 1.5, y * 1.1 + s, z * 1.5) - 0.09 * Math.max(0, noise(x * 1.9 + s, y * 1.6, z * 1.9) - 0.25) + 0.03 * noise(x * 4.1 + s, y * 3.3, z * 4.1)), m = Math.hypot(u, v * 0.5, q) || 1;
-    p.setXYZ(i, x + f * u / m, y + f * 0.5 * v / m, z + f * q / m); }
-  return done(creased(g), (x, y) => [0.55 + 0.45 * Math.min(1, y / 1.4), 0, 0]);
-}
 
 // a heap of flat pieces
 class Heap { constructor() { this.p = []; this.n = []; }
@@ -79,6 +55,33 @@ export function post(h, outline, levels = 26) {
   const nAt = (i, j) => { const a = faces[Math.max(0, i - 1)][j], b = faces[Math.min(levels - 1, i)][j]; return a.clone().add(b).normalize().toArray(); };
   for (let i = 0; i < levels; i++) for (let j = 0; j < 8; j++) { const e = (j + 1) % 8; H.quad(R[i][j], R[i][e], R[i + 1][e], R[i + 1][j], [nAt(i, j), nAt(i, j), nAt(i + 1, j), nAt(i + 1, j)]); }
   return H.geometry((x, y) => [0.6 + 0.4 * Math.min(1, y / 1.5), 0, 0]);
+}
+
+/** a rib: a profile [[r, y], ...] standing along x, half as thick as given at its first point and at its smallest r */
+export function beamOf(prof, wide, thin) {
+  const H = new Heap(), rs = prof.map((q) => q[0]), a = Math.min(...rs), b = Math.max(...rs), half = (r) => thin + (wide - thin) * (r - a) / (b - a), at = ([r, y], s) => [r, y, s * half(r)], mid = [rs.reduce((p, q) => p + q) / rs.length, prof.reduce((p, q) => p + q[1], 0) / prof.length];
+  for (let i = 0; i < prof.length; i++) { const p = prof[i], q = prof[(i + 1) % prof.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); let u = [(q[1] - p[1]) / l, (p[0] - q[0]) / l, 0]; if (u[0] * ((p[0] + q[0]) / 2 - mid[0]) + u[1] * ((p[1] + q[1]) / 2 - mid[1]) < 0) u = [-u[0], -u[1], 0]; H.quad(at(p, -1), at(q, -1), at(q, 1), at(p, 1), Array(4).fill(u)); }
+  for (const s of [-1, 1]) for (const f of THREE.ShapeUtils.triangulateShape(prof.map(([r, y]) => new THREE.Vector2(r, y)), [])) H.tri(...f.map((k) => at(prof[k], s)), [0, 0, s]);
+  return H.geometry((x, y, z, up) => [up < -0.5 ? 0.75 : 0.9, 0, 0]);
+}
+
+export function blade({ r0, r1, y0, y1, half, thick = 0.06 }) {
+  const G = new Heap(), F = new Heap(), y = (r) => y0 + (y1 - y0) * (r - r0) / (r1 - r0), l = Math.hypot(r1 - r0, y1 - y0), up = [-(y1 - y0) / l, (r1 - r0) / l, 0], down = up.map((q) => -q), P = (r, s, h) => [r, y(r) + h, s * half(r)], four = (n) => Array(4).fill(n);
+  G.quad(P(r0, -1, thick), P(r0, 1, thick), P(r1, 1, thick), P(r1, -1, thick), four(up)); F.quad(P(r0, -1, 0), P(r0, 1, 0), P(r1, 1, 0), P(r1, -1, 0), four(down));
+  for (const s of [-1, 1]) F.quad(P(r0, s, 0), P(r1, s, 0), P(r1, s, thick), P(r0, s, thick), four([0, 0, s])); for (const [r, n] of [[r0, -1], [r1, 1]]) F.quad(P(r, -1, 0), P(r, 1, 0), P(r, 1, thick), P(r, -1, thick), four([n, 0, 0]));
+  // the bars between its modules, and its two long edges
+  const n = Math.round((r1 - r0) / 1.05), h = thick + 0.012, bar = (a, b, s0, s1) => F.quad([a, y(a) + h, s0(a)], [b, y(b) + h, s0(b)], [b, y(b) + h, s1(b)], [a, y(a) + h, s1(a)], four(up));
+  for (let i = 0; i <= n; i++) { const c = r0 + 0.03 + (r1 - r0 - 0.06) * i / n; bar(c - 0.03, c + 0.03, (r) => -half(r), half); } for (const s of [-1, 1]) bar(r0, r1, (r) => s * half(r), (r) => s * (half(r) - 0.06)); bar(r0, r1, () => -0.025, () => 0.025);
+  return { glass: G.geometry(), frame: F.geometry() };
+}
+
+export function greens(rows) {
+  const H = { deep: new Heap(), pale: new Heap() }, X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
+  for (const l of rows) { const h = l[12] > 0.62 ? H.pale : H.deep; Z.set(l[3], l[4], l[5]); if (Z.y < 0) Z.negate(); Y.set(l[6], l[7], l[8]).addScaledVector(Z, -Y.dot(Z)); if (Y.lengthSq() < 1e-6) Y.set(0, 1, 0).cross(Z); Y.normalize(); X.crossVectors(Y, Z).normalize();
+    const at = (a, b, c) => [0, 1, 2].map((k) => l[k] + X.getComponent(k) * a * l[9] + Y.getComponent(k) * b * l[10] + Z.getComponent(k) * c * l[9]), root = at(0, 0, 0), tip = at(0, 1, 0), n = (s) => [Z.x + s * 0.35 * X.x, Z.y + s * 0.35 * X.y + 0.25, Z.z + s * 0.35 * X.z];
+    for (const s of [-1, 1]) h.p.push(...(s > 0 ? [...root, ...at(0.5, 0.45, -0.12), ...tip] : [...root, ...tip, ...at(-0.5, 0.45, -0.12)])), h.n.push(...n(s), ...n(s), ...n(s)); }
+  for (const h of Object.values(H)) for (let i = 0; i < h.n.length; i += 3) { const q = Math.hypot(h.n[i], h.n[i + 1], h.n[i + 2]); for (let k = 0; k < 3; k++) h.n[i + k] /= q; }
+  return { deep: H.deep.geometry(), pale: H.pale.geometry() };
 }
 
 export function bridge(P) {

@@ -10,7 +10,6 @@
 //   place(P, x, z)            the place's own metres to the world's [x, z]
 import { footOf } from '../../roadside/ring/pools.js';
 
-export const LOOK = 'stones';                    // 'stones': a ring of standing stones; 'first': one storey of old concrete
 export const BRIDGE = { half: 3.6, side: 0.5 };   // its lane, and the parapet beside it
 export const R = 25, BAY_R = 3.7, CARS_R = 12.6;
 const RISE = 0.3, TREAD = 0.8, CLEAR = 4.5, LEAST = 98;   // m; from: the hub reaches 9.9 m past the inside of the low wall its pillars stand behind
