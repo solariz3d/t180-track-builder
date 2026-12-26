@@ -53,3 +53,10 @@ test('across the ring a car is a light copy in the mirror and whole in the pictu
   for (const d of [66, 75]) { assert.equal(isFar(long(d), false), false); assert.equal(isFlat(long(d), top(d), false), true); }
   assert.equal(isFlat(long(10), top(10), false), false); assert.equal(isFlat(FAR.MIRROR * 1.1, 100, false), false); assert.equal(isFlat(FAR.MIRROR * 1.1, 100, true), true, 'at the distance itself it goes back and forth');
 });
+
+test('a car wears its copy for as long as one block of it is under the limit on the screen, never inside the ring, and never sooner than under the old length', async () => {
+  const { isFar, underOf, FAR } = await import('../home/world/farcars.js'), len = 5.6, hub = 1440 / 2 / Math.tan(15 * Math.PI / 180);
+  for (const cell of [0.06, 0.08, 0.105]) { const edge = underOf(len, cell); assert.ok(Math.abs(edge / len * cell - FAR.BLOCK) < 1e-9); assert.equal(isFar(edge * 0.99, false, edge), true); assert.equal(isFar(edge * 1.01, false, edge), false);
+    assert.equal(isFar(len * hub / 75, false, edge), false, `across the ring a copy of ${cell} m would be worn`); }
+  assert.equal(underOf(len, 1), FAR.PX, 'a coarse copy keeps the old length'); for (const [l, c] of [[0, 0.06], [5, 0], [undefined, 0.06], [5, NaN]]) assert.equal(underOf(l, c), FAR.PX);
+});
