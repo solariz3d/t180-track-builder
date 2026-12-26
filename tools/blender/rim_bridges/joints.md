@@ -43,8 +43,6 @@ What the photographs show, and what is followed:
 | cross | middle plate | four halves end on it |
 | lateral | gusset | the cross between the arches ends on the inner plate |
 | lateral | middle plate | four halves end on it |
-| rivets | gusset | in rows on its outer face |
-| rivets | splice | the same |
 | crown cap | gusset | round, on the outer plate at the crown |
 | arch | upper shoe | the arch's square end |
 | gusset | upper shoe | between the foot's two plates |

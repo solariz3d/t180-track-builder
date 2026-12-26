@@ -11,6 +11,9 @@ All notable changes to this project are recorded here. The format follows
   holes the real ones have, cut by the material and not by more triangles. Parts that ran through each other gave the earlier bridges away, so its joints were listed first, from photographs, and its maker writes no
   file if two parts clip or one hangs. Both bridges have their places in the plan and stay out of the world until the rock has their seats (`STAND` in `areas/rim_bridges/way.js`). The world's files may weigh 104 MB
   in all now, from 90. `tools/blender/rim_bridges/gap.py`, `joints.md`, `app/home/world/areas/rim_bridges/`.
+- **The arch's steel is grey in the shade too, and its plates are bolted in rows.** Its shaded sides were black: a bar's only corners lie hidden between the plates at its ends, and the darkness measured there ran
+  along the whole of it. The long faces are now measured at their middle, and the rock walls throw a share of the sun's light back on the steel, none by night. The bolts stand in close rows along every bar that ends on a
+  plate, drawn on the plate and not made of triangles, and are gone before they are too small to hold still.
 - **The desert has its own sound.** Out there it was silent unless an engine ran. Wind now blows over open sand by day and a stiller wind by night, the one easing into the other with the hub's sun,
   quieter in the hall than outside. Two recordings given to the public domain, 5 MB, fetched once the hub stands and unpacked a few seconds at a time. Silent behind another page, in a hidden window and
   during a race. `app/home/world/sound/wind.js`, `wind/sources.txt`.
