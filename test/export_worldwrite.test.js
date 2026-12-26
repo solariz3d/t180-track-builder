@@ -1,7 +1,7 @@
 // export_worldwrite.test.js: node --test test/export_worldwrite.test.js. The world's roads, what stands by them and all its other things as pieces for the game (src/export/worldroads.js, worldwrite.js,
 // worldwhole.js openIn): lines where the hub draws them, one road over another only once, nothing gone before what follows it is there, and nothing left out without a word.
 const test = require('node:test'), assert = require('node:assert/strict');
-const { roadPieces, roadPicture, sidePieces, COLUMNS, REPEAT } = require('../src/export/worldroads.js'), { stepped, hitMeshes, goesTo } = require('../src/export/worldwrite.js'), { openIn } = require('../src/export/worldwhole.js');
+const { roadPieces, roadPicture, sidePieces, COLUMNS, REPEAT } = require('../src/export/worldroads.js'), { stepped, hitMeshes, goesTo } = require('../src/export/worldwrite.js'), { openIn, named, PageWorker } = require('../src/export/worldwhole.js');
 
 // a straight road along z, 8 m wide, rows 3 m apart; middle: which line; give: m to the edge of another road
 const strip = ({ rows = 5, middle = 1, give = 6, lines = 1, y = 2 } = {}) => { const across = [-4, 0, 4], position = [], normal = [], aRoad = [], aRank = [], aDress = [], index = [];
@@ -41,3 +41,10 @@ test('a thing nobody has named is written, not lost', () => { assert.equal(goesT
 test('the rock is open inside a mouth\'s arch and shut over it, beside it and behind it', async () => {
   const PLAN = await import('../app/home/world/areas/plan.js'), p = PLAN.AREAS.cliffs, open = openIn([{ place: p, arch: (x) => PLAN.archAt(p.opening, x) }], PLAN), at = (x, y, z) => { const [a, b] = PLAN.toWorld(p, x, z); return open(a, p.y + y, b); };
   assert.ok(at(0, 5, -3)); assert.ok(!at(0, p.opening.h + 1, -3)); assert.ok(!at(p.opening.w / 2 + 2, 5, -3)); assert.ok(!at(0, 5, -20)); assert.ok(!at(0, 0, -3), 'its floor stays'); });
+
+test('a place that works its shape out beside the page gets the answer in node: asked before it listens, or by itself', async () => {
+  const run = (code, ask) => new Promise((yes, no) => { const w = new PageWorker('data:text/javascript,' + encodeURIComponent(code)); w.onmessage = (e) => { w.terminate(); yes(e.data); }; w.onerror = (e) => { w.terminate(); no(e); }; if (ask !== undefined) w.postMessage(ask); });
+  assert.equal(await run('self.onmessage = (e) => self.postMessage(e.data * 2);', 21), 42); assert.equal(await run('self.postMessage("done");'), 'done'); await assert.rejects(run('throw new Error("broke");'), /broke/); });
+
+test('water is told by its name, a shader\'s own colour before a guess, and what nobody named stays unknown', () => { const of = (place, o, m = '') => named(place, { name: o }, { name: m });
+  assert.ok(of('', 'desert-river-3').water); assert.ok(!of('hub', 'soil').water); assert.match(of('hub', '', 'soil').from, /materials\.js/); assert.match(of('cinema', 'cinema-canvas').from, /guess/); assert.equal(of('x', 'zzz'), null); });

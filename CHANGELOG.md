@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The whole world can be written for Assetto Corsa.** `node tools/world-ac.cjs --world --out <folder>` writes the land, the hub, every road with its lines, what stands beside the roads, all the places and stops, the plants and stones and the water, near and far, and the ground a car
+  drives on, with the start on the drive. Colours are plain for now, one small picture a file. The world is put up by its own builders, so a new place comes along by itself, and what is not written (lamps' glow, shadows, steam, words on signs) is listed at the end of the run. Before, only the land and nine places could be written.
+  `tools/world-ac.cjs`, `src/export/worldwhole.js`, `worldwrite.js`, `worldroads.js`, `worldplace.js`, `worldland.js`.
 - **The rim road goes on round the south.** The two rim bridges stood with no road to them. It runs now from the west rim to the south face, 28 km along the steps in the rock with a hairpin where one gives over to the next,
   over the notch and over the gap, with a loop of its own out to the edge. At the notch it goes through a rib of rock at each end of the bridge and turns in the open behind. The road is laid in three pieces that end
   where a bridge's own tar begins, and past such an end no ground is made (`square` in `outside/network.js`), or the gap under the bridge would fill. `app/home/world/outside/rimsouth_line.js`, `areas/rim_bridges/bore.js`.
