@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The whole world's water, steam, wires and lights go to Assetto Corsa.** The written world stood still: the river did not run, the falls, the jets of the ring and of the dam, the steam, the wires and every lamp by night were missing. Each is found standing in the hub's own scene now, so nothing
+  stands where the hub has none, and is written in files of its own: `node tools/world-fx.cjs --out <folder>`. `--lay <track folder> --from <folder>` lays them into a written world and `--take <track folder>` takes them out again, after which its files are what they were, byte for byte. Each thing has a
+  distance past which it is not drawn. What the hub shows and this does not is listed at the end of a run. Not seen in the game. `src/export/worldfx.js`, `fxlay.js`.
 - **What flows, steams and shines can be written for Assetto Corsa.** The desert's surfaces went over and stood still: no falling water, no jets, no current, no steam, no beams, and the wires between the masts were missing. Each has a way into the track's own files now, by the game's
   patch: pictures that run at the water's own pace, light that is added to the air and goes out by day or by night, steam as climbing cards or as the patch's smoke, wires that grow faint with distance. A player installs nothing. One of each stands on the small trial track with a camera on it, and
   two boards that tell which way a picture runs. Not in the written world yet, and not seen in the game. `src/export/look/fx.js`, `fxpictures.js`, `fxtrial.js`.
@@ -590,6 +593,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The whole world can be put up for writing again.** Since the desert's shaders wait while the eye moves, `tools/world-ac.cjs --world` ended with an error before anything was written: what stands in for the graphics card had no answer for them. `src/export/worldwhole.js`.
 - **The opening picture no longer freezes while the hub loads.** It was drawn by the same thread that builds the hub, so every long step of the load stopped it. It has a thread of its own now. `app/home/intro/worker.js`, `draw.js`.
 - **The cars turn by the clock.** While places came in, every stop of the page also took that much off the cars' turn, so it stuck. `app/home/world/loop.js`.
 - **The long stop before the hub shows is cut.** To light the cars' paint the room is drawn six times into a small picture. Each of the six, and then the hub itself, made every thing of the room ready anew, for shaders that were the same word for word, and all of it in one go. It is made ready once now, a few things at a time. `app/home/world/scenepass.js`, `hub/room.js`.
