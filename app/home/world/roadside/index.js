@@ -109,7 +109,7 @@ export function* gather({ land, roads, bridges = BRIDGES, river = RIVER, mark = 
     yield road.name; for (const c of yield* Cast.casting(line, throws, lamps)) casts.push(c);
     for (const { position, normal, aSpan, aDeck, aUnder, aLie, index } of (yield* BridgeShade.making(line, spots, tools)).strips) yield* bag('shade', 'near', { position, normal, aSpan, aDeck, aUnder, aLie, index });
     const light = yield* Glow.making(line, spots, { land }); for (const m of light.strips) yield* bag('light', 'near', { position: m.position, normal: m.normal, head: m.head, head2: m.head2, out: m.out, index: m.index });
-    halos.push(...light.copies); dress.set(road.name, yield* Glow.toning(line, lamps, yield* dressing(line, { lamps }))); yield road.name;
+    halos.push(...light.copies); dress.set(road.name, yield* Glow.toning(line, lamps, yield* dressing(line, { lamps }, roads))); yield road.name;
   }
   return { bags: [...bags.values()], halos, dress, casts };
 }

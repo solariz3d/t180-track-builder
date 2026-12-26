@@ -2,17 +2,23 @@
 // clay, and the pale scuffs of everything that has turned there. Flat ribbons a hand's breadth over the land, drawn by their own metres along and across.
 //   RUNWAY { x0, x1, z, w }     ROAD, STRIPS       the area's own metres (plan.js)
 //   buildGround(ctx, place, scans) -> { group, tris }
-import { yawOf } from '../plan.js';
+import { AREAS, toLocal, yawOf } from '../plan.js';
 import { plain } from '../grandstand/rock.js';
 import { openRoads } from '../../hub/roads_surface.js';
+import { BASE_ROAD, ROADS, runs } from '../../outside/network.js';
+import { middleAt, bendsOf, dashOf } from '../../roadside/onward.js';
+import { roadLift } from '../../outside/landdraw.js';
+import { linesOn, keptBy, sandBy, GIVE, OPEN } from '../../roadside/ring/ranks.js';
 
 export const RUNWAY = { x0: -1300, x1: 1300, z: 40, w: 50 };
-export const ROAD = [[-120, 668], [-120, 560], [-120, 420], [-122, 200], [-122, 70], [-122, -60], [-126, -220], [-110, -330], [-96, -392]];
+const COMES = BASE_ROAD.p.map(([x, z]) => toLocal(AREAS.base, x, z)), GOES = [COMES[COMES.length - 1], [-120, 420], [-122, 200], [-122, 70], [-122, -60], [-126, -220], [-110, -330], [-96, -392]];   // the road: over from the end of the narrow way, as the network lays it, and on through the gate to the apron
 export const STRIPS = [{ x: 330, z: 330, len: 1500, w: 91, turn: 7 }, { x: -640, z: 340, len: 1050, w: 91, turn: -16 }];
 const TAXI = [[[60, -398], [60, 20]], [[-1240, 20], [-1240, -120], [-1180, -190], [-1060, -210], [-330, -214], [60, -214]], [[60, -214], [500, -214], [1060, -210], [1180, -190], [1240, -120], [1240, 20]]];
 const SCUFFS = [[[900, 60], [700, 120], [420, 150], [120, 260], [60, 420], [220, 500], [420, 440], [430, 300], [300, 190], [120, 150], [-60, 130]], [[-1200, 90], [-900, 170], [-560, 190], [-300, 330], [-420, 470], [-640, 450], [-700, 320], [-560, 230]], [[1290, 40], [1330, 160], [1250, 330], [1000, 420], [640, 400]], [[180, -300], [330, -170], [560, -110], [900, -100], [1180, -60]], [[-300, -330], [-460, -150], [-820, -90], [-1100, -60]]];
 
 const smooth = (p, step) => { const g = (i) => p[Math.max(0, Math.min(p.length - 1, i))], out = []; for (let i = 0; i + 1 < p.length; i++) { const [a, b, c, d] = [g(i - 1), g(i), g(i + 1), g(i + 2)], n = Math.max(1, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / step)); for (let k = 0; k < n; k++) { const t = k / n; out.push([0, 1].map((q) => 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t ** 3))); } } out.push(p[p.length - 1]); return out; };
+
+export const ROAD = [...COMES, ...smooth(GOES, 6).slice(1)];
 
 const SLAB = [7.2, 5.8];   // m: the bays the concrete was cast in
 // where wheels have turned on the apron, own metres: the middle of the turn, its radius, half the track
@@ -164,9 +170,15 @@ export function buildGround(ctx, place = null, scans = {}) {
   // the light that falls out through the door left ajar: a fan on the concrete, from the gap (x 37 to 48, z -527) outward
   const ahead = v.add(66), side = abs(u.sub(292.5)), fan = smoothstep(ahead.mul(0.42).add(6.5), ahead.mul(0.2).add(3.5), side).mul(smoothstep(-1.5, 0.5, ahead)).div(ahead.max(0).mul(0.055).add(1)).mul(smoothstep(75, 30, ahead));
   ribbon([[-250, -466], [60, -466], [370, -466]], 136, 0.06, carved(() => ({ ...bays(true), glow: vec3(1, 0.72, 0.42).mul(fan).mul(0.75) }), ragged(67.6, 1.1), 4), 'base-apron', 1);
-  // the road in, in the surface every road of the canyon has (hub/roads_surface.js): the lake's clay shows where dust lies on it
-  const roads = openRoads(), tarred = plain(ctx, TSL.Fn(() => { const k = roads.look({ P, N: up, v: uv().y, s: uv().x, half: 3.8, paved: true }); return TSL.vec4(L.fog(L.lit(k.alb, k.N, P), P), k.alpha); })(), { transparent: true, offset: 5 });
-  ribbon(smooth(ROAD, 12), 9, 0.075, tarred, 'base-road', 2); tarred.addEventListener('dispose', () => roads.dispose());
+  // the road in, in the surface and the paint every road of the canyon has (hub/roads_surface.js, roadside/ring/ranks.js): kept as the narrow way is where that one ends, so nothing shows where the one
+  // goes over to the other. It ends before the apron at a white line right across
+  { const roads = openRoads(), way = { name: BASE_ROAD.name, kind: 'paved', w: BASE_ROAD.w, bar: true, p: ROAD }, s = runs(ROAD), all = s[s.length - 1], middle = middleAt(way, ROADS, bendsOf(way)), half = BASE_ROAD.w / 2, wide = half + 1, FAR_OUT = 3, LAP = 1.2, LOW = -0.071, pos = [], road = [], mid = [], ix = [];
+  const [e, d] = ROAD, back = LAP / Math.hypot(d[0] - e[0], d[1] - e[1]), drawn = [[e[0] - (d[0] - e[0]) * back, e[1] - (d[1] - e[1]) * back], ...ROAD.slice(1)]; s[0] = -LAP;   // it begins a little over the other's end
+  drawn.forEach((c, i) => { const a = drawn[Math.max(0, i - 1)], b = drawn[Math.min(drawn.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; for (const v of [-wide, 0, wide]) { pos.push(c[0] + nx * v, LOW + (0.075 - LOW) * Math.min(1, Math.max(0, s[i] / 12)), c[1] + nz * v); road.push(v, s[i], half, OPEN + all - s[i]); mid.push(middle(s[i])); }
+    if (i) for (const k of [3 * i - 3, 3 * i - 2]) ix.push(k, k + 1, k + 3, k + 1, k + 4, k + 3); });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aRoad', new THREE.Float32BufferAttribute(road, 4)); g.setAttribute('aMiddle', new THREE.Float32BufferAttribute(mid, 1)); g.setIndex(ix); tris += ix.length / 3;
+  const tarred = plain(ctx, Fn(() => { const R = TSL.attribute('aRoad', 'vec4'), lines = linesOn(R, TSL.attribute('aMiddle', 'float'), vec4(0, 0, GIVE, dashOf(all)), float(0)), k = roads.look({ P, N: up, v: R.x, s: R.y, half: R.z, paved: true, end: float(0), kept: float(keptBy(FAR_OUT)), sand: float(sandBy(FAR_OUT)), paint: lines.xy, middle: lines.z }); return vec4(L.fog(L.lit(k.alb, k.N, P), P), k.alpha); })(), { transparent: true, offset: 5 }); tarred.positionNode = roadLift();   // from the other road's height up to its own, and toward the eye as that one is
+  const lane = new THREE.Mesh(g, tarred); lane.name = 'base-road'; lane.renderOrder = 2; group.add(lane); tarred.addEventListener('dispose', () => roads.dispose()); }
   // the strips on the clay: the ground between dragged smooth and a little darker, a line of oil down each side and a broken one across each end, both long since gone to stains
   const black = done(vec3(0.27, 0.205, 0.15).mul(grit.mul(0.2).add(1)), ragged(2.6, 1.7).mul(smoothstep(-1.0, 0.45, n(xz.x.mul(0.0083), xz.y.mul(0.0083), 71).mul(0.9).add(mid.mul(0.45)).add(big.mul(0.5)))).mul(0.72), 4);
   const dragged = done(clay.mul(vec3(0.86, 0.835, 0.81)).mul(n(v.mul(0.55), u.mul(0.006), 72).mul(0.07).add(1)), smoothstep(45, 38, abs(v).add(big.mul(4)).add(mid.mul(2))).mul(smoothstep(-0.7, 0.2, n(xz.x.mul(0.008), xz.y.mul(0.008), 73).add(big.mul(0.4)))).mul(0.6), 2);
