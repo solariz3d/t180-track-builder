@@ -45,7 +45,7 @@ function* shellSteps(THREE, { mouth, depth = mouth.place.opening.depth, na = 230
   const p = mouth.place, o = p.opening, W1 = na + 1, count = W1 * (nd + 1), pos = new Float32Array(count * 3), uv = new Float32Array(count * 2), dent = new Float32Array(count), ix = [];
   const archOf = (h, w, arch, x) => { const t = Math.abs(x) / (w / 2); if (t >= 1) return 0; const k = Math.max(0, (t - (1 - arch)) / arch); return h * Math.sqrt(1 - k * k); };
   const ring = []; // each depth's section at even steps of its own length, so no triangle is a sliver
-  for (let j = 0; j <= nd; j++) { const t = Math.pow(j / nd, 1.1), z = -0.8 - t * (depth - 0.8), [W, H] = sizeAt(p, t), arch = o.arch + (1 - o.arch) * t, n = 400, q = [[W / 2, 0]];
+  for (let j = 0; j <= nd; j++) { if (j % 4 === 3) yield; const t = Math.pow(j / nd, 1.1), z = -0.8 - t * (depth - 0.8), [W, H] = sizeAt(p, t), arch = o.arch + (1 - o.arch) * t, n = 400, q = [[W / 2, 0]];
     for (let i = 1; i < n; i++) { const x = W / 2 * Math.cos(i / n * Math.PI); q.push([x, archOf(H, W, arch, x)]); } q.push([-W / 2, 0]);
     const s = [0]; for (let i = 1; i <= n; i++) s.push(s[i - 1] + Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]));
     const row = []; let k = 0; for (let i = 0; i <= na; i++) { const at = s[n] * i / na; while (k < n - 1 && s[k + 1] < at) k++; const f = clamp((at - s[k]) / Math.max(1e-6, s[k + 1] - s[k])); row.push([q[k][0] + (q[k + 1][0] - q[k][0]) * f, q[k][1] + (q[k + 1][1] - q[k][1]) * f, z, at - s[n] / 2]); }
