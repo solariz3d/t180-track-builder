@@ -484,6 +484,7 @@ class T180World extends HTMLElement {
         if (theme.light) theme.light(i, !p); },   // (leaving the shots: the chosen car's light comes back up)
       drop: (p) => { if (p.car !== null) letGo(p.car); },
       whole: () => !theme.whole || theme.whole(),
+      ...(theme.stands ? { stands: (name) => theme.stands(name) } : {}), rewritten: () => { if (theme.rewritten) theme.rewritten(); },   // who loads the places by what the coming shots show (W.coming, areas/shows.json) says which of them stand
       // (the list of what a shot can see, so that the rest is not drawn, is made ready here too when there is one)
     };
     this._cleanup.push(() => freeEye(camera));
@@ -496,6 +497,7 @@ class T180World extends HTMLElement {
     const nightNow = () => !!(W.solar && (W.solar.sky ? W.solar.sky().day < 0.5 : W.solar.night && W.solar.night()));
     const idle = createIdle({ room: roomNow, reduced: () => this.reduce.matches, cars: idleCars, stage: idleStage, sun: sunNow, night: nightNow,
       kept: { get: () => window.localStorage.getItem('t180.hub.idleShots'), set: (text) => window.localStorage.setItem('t180.hub.idleShots', text) } });   // the shots shown lately, for the next opening
+    W.coming = (n) => idle.coming(n);   // the names of the next n shots
     // the idle cameras one by one (idleview.js), for whoever looks for what is wrong in them: the mouse is left alone, and the shot's name stands in the picture
     const view = createIdleView({ shots: window.T180IdleShots.SHOTS, place: window.T180IdlePlace, room: roomNow, cars: idleCars, stage: idleStage, sun: sunNow, night: nightNow });
     let viewDue = false, viewLine = null;
