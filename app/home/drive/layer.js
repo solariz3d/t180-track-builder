@@ -55,9 +55,10 @@ const ERR = {   // launch.rs's kinds, each in words (moved from page.js, L315)
 const MARKUP = `
 <section class="dm-panel dm-pick" aria-label="car and track">
   <div class="dm-obj">
+    <div class="modes dm-kind" data-k="kind" role="group" aria-label="which cars" hidden><button class="mode" data-k="kind-t180">T-180s</button><button class="mode" data-k="kind-proto">Protos</button><button class="mode" data-k="kind-novice">Novice</button></div>
     <div class="lab">Car</div><span class="disp dm-name" data-k="car-name">No car</span>
     <div class="dm-row"><div class="picker"><span>Skin</span><span class="pick" data-k="skin"><span class="pick-one"></span><details class="more" hidden><summary aria-label="skin"></summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="skin"></div></div></details></span></div>
-      <details class="more chooser" data-k="car-choose"><summary title="pick another T-180 car">Change car</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="cars" data-k="car-rows"></div></div></details></div>
+      <details class="more chooser" data-k="car-choose"><summary title="pick another car">Change car</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="cars" data-k="car-rows"></div></div></details></div>
     <span class="dm-meta" data-k="car-meta"></span>
     <div class="dm-engine" data-k="engine" role="group" aria-label="the engine" hidden></div>
   </div>
@@ -169,6 +170,9 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   // on foot round the hub: the world says when it can be walked and when he walks (world.js 'world-walk'); the mode is out of the way meanwhile
   let walker = null; const onWalk = (e) => { walker = e.detail.can ? e.target : null; $('walk').hidden = !walker; if (walker && walker.enginePanel) walker.enginePanel($('engine')); root.classList.toggle('dm-away', !!(e.detail.on || e.detail.view)); root.classList.toggle('dm-view', !!e.detail.view); const c = e.detail.on && e.detail.car; $('take').textContent = [c && (c === 'other' ? 'E · choose this car' : 'E · back to the menu'), c && e.detail.engine, e.detail.on && e.detail.music].filter(Boolean).join('\n'); };
   slot.addEventListener('world-walk', onWalk);
+  let protoLast = null, protoWaits = false;   // the proto chosen last, for the next time; the world has not set out for it yet (world.js 'world-protos')
+  const onProtos = (e) => { if (e.detail.waiting === protoWaits) return; protoWaits = e.detail.waiting; paintChoice(home.state); };
+  slot.addEventListener('world-protos', onProtos);
   host.append(root);
   const $ = (k) => root.querySelector(`[data-k="${k}"]`);
   const $$ = (s) => [...root.querySelectorAll(s)];
@@ -201,12 +205,26 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     const key = JSON.stringify([items.map((i) => [i.value, i.text]), current]);
     if (list.dataset.key === key) return;
     list.dataset.key = key;
-    list.replaceChildren(...(items.length ? items.map((it) => {
-      const r = el('div', 'menu-row', it.text); r.setAttribute('role', 'option'); r.tabIndex = 0; r.dataset.value = it.value;
-      r.setAttribute('aria-selected', String(it.value === current));
-      r.onclick = () => { list.closest('details').open = false; pick(it.value); };
-      return r;
-    }) : [el('div', 'menu-row-none', 'nothing installed')]));
+    list.replaceChildren(...(items.length ? items.map((it) => rowFor(list, it, current, pick)) : [el('div', 'menu-row-none', 'nothing installed')]));
+  }
+  function rowFor(list, it, current, pick) {
+    const r = el('div', 'menu-row', it.text); r.setAttribute('role', 'option'); r.tabIndex = 0; r.dataset.value = it.value;
+    r.setAttribute('aria-selected', String(it.value === current));
+    r.onclick = () => { list.closest('details').open = false; pick(it.value); };
+    return r;
+  }
+  // one list in headed sections, [{ name, items, pick }]: a section with nothing in it is not shown, and one alone needs no heading
+  function sections(list, parts, current) {
+    const some = parts.filter((p) => p.items.length);
+    if (some.length < 2) return rows(list, some.length ? some[0].items : [], current, some.length ? some[0].pick : null);
+    const key = JSON.stringify([some.map((p) => [p.name, p.items.map((i) => [i.value, i.text])]), current]);
+    if (list.dataset.key === key) return;
+    list.dataset.key = key;
+    list.replaceChildren(...some.map((p) => {
+      const g = el('div', 'dm-section'), head = el('div', 'lab', p.name); g.setAttribute('role', 'group'); g.setAttribute('aria-label', p.name); head.setAttribute('aria-hidden', 'true');
+      g.append(head, ...p.items.map((it) => rowFor(list, it, current, p.pick)));
+      return g;
+    }));
   }
   // the folds (the grid, the car and the rules, the wind) are the same drop-down: one open at a time, Escape and a press outside close it
   const picks = ['skin', 'layout', 'weather', 'trackState'].map((k) => $(k).querySelector('details'));
@@ -229,22 +247,31 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   // ---- painting ----
   const NOLAYOUT = '';
   function paintChoice(st) {
-    const car = home.car(), track = home.track(), layout = home.layout();
+    const track = home.track(), layout = home.layout(), novice = st.proto ? st.novices.find((c) => c.id === st.proto.car) || null : null, proto = novice || (st.proto ? st.protos.find((c) => c.id === st.proto.car) || null : null), car = proto || home.car();
+    if (proto && !novice) protoLast = proto.id;
+    $('kind').hidden = !st.protos.length && !st.novices.length; $('kind-proto').hidden = !st.protos.length; $('kind-novice').hidden = !st.novices.length; $('kind-novice').setAttribute('aria-pressed', String(!!novice)); $('kind-novice').title = 'the car to begin with, on its own plate in the hub'; $('kind-t180').setAttribute('aria-pressed', String(!proto)); $('kind-proto').setAttribute('aria-pressed', String(!!proto && !novice)); $('kind-proto').title = 'the cars from before the T-180s, in their own place behind the hub';
+    root.classList.toggle('dm-proto', !!proto);
     // one row a car: an `_active` folder is under its car (controller.js pairActives) and has no row or button; a row picks the car itself
-    const chosen = home.carEntry(); rows($('car-rows'), st.cars.map((c) => ({ value: c.id, text: c.name })), chosen ? chosen.id : null, (id) => { home.selectCar(id); if (fx && fx.sweep) fx.sweep(slot); });
-    choose('skin', car ? car.skins.map((s) => ({ value: s.id, text: s.name, path: s.previewPath })) : [], st.choice.skin, (id) => { home.selectSkin(id); if (fx && fx.sweep) fx.sweep(slot); });
+    const chosen = proto || home.carEntry(), items = (cars) => cars.map((c) => ({ value: c.id, text: c.name }));
+    sections($('car-rows'), [
+      { name: 'T-180s', items: items(st.cars), pick: (id) => { home.selectCar(id); if (fx && fx.sweep) fx.sweep(slot); } },
+      { name: 'Protos', items: items(st.protos), pick: (id) => home.selectProto(id) },
+      { name: 'Novice', items: items(st.novices), pick: (id) => home.selectProto(id) },
+    ], chosen ? chosen.id : null);
+    choose('skin', car ? car.skins.map((s) => ({ value: s.id, text: s.name, path: s.previewPath })) : [], proto ? st.proto.skin : st.choice.skin, (id) => { if (home.state.proto) home.selectProtoSkin(id); else home.selectSkin(id); if (fx && fx.sweep) fx.sweep(slot); });
     rows($('track-rows'), st.tracks.map((t) => ({ value: t.id, text: t.name })), track && track.id, (id) => home.selectTrack(id));
     choose('layout', track ? track.layouts.map((l) => ({ value: l.id == null ? NOLAYOUT : l.id, text: l.name })) : [], layout ? (layout.id == null ? NOLAYOUT : layout.id) : null, (id) => home.selectLayout(id === NOLAYOUT ? null : id));
     $('car-name').textContent = car ? car.name : 'No car';
-    $('car-meta').textContent = car ? [car.brand, `${car.skins.length} skin${car.skins.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ') : '';
+    $('car-meta').textContent = proto && protoWaits ? (novice ? 'Getting it ready…' : 'Getting the protos ready…') : car ? [car.brand, `${car.skins.length} skin${car.skins.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ') : '';
     $('track-name').textContent = track ? track.name : 'No track';
     $('track-meta').textContent = track ? [`${track.layouts.length} layout${track.layouts.length === 1 ? '' : 's'}`, layout && layout.length, layout && layout.pitboxes ? `${layout.pitboxes} pit boxes` : null].filter(Boolean).join(' · ') : '';
   }
+  const nameOf = (id) => (home.findCar(id) || [...home.state.protos, ...home.state.novices].find((c) => c.id === id) || {}).name || id;
   const focused = (e) => doc.activeElement === e;
   const val = (k, v) => { const e = $(k); if (!focused(e)) e.value = String(v); };
   function paintSession(st, ds) {
     const r = st.race, o = ds.opts;
-    $$('.mode').forEach((m) => m.setAttribute('aria-pressed', String(m.dataset.mode === r.mode)));
+    $$('.mode[data-mode]').forEach((m) => m.setAttribute('aria-pressed', String(m.dataset.mode === r.mode)));
     $$('[data-for]').forEach((x) => { x.hidden = x.dataset.for !== r.mode; });
     $('untimed').checked = o.untimed; val('minutes', r.minutes); $('minutes').disabled = o.untimed;
     $('ghost').checked = o.ghost; $('ghostNoRecord').checked = o.ghostNoRecord; $('ghostNoRecord').disabled = !o.ghost; val('ghostAdvantage', o.ghostAdvantage); $('ghostAdvantage').disabled = !o.ghost;
@@ -279,7 +306,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     from.title = cm.status === 'done' ? 'from your Content Manager\'s Quick Drive' : cm.status === 'error' || cm.status === 'unavailable' ? `Content Manager's values were not read: ${cm.error}` : '';
   }
   function paintStats(ds) {
-    const s = ds.stats, lap = H().lapText, carName = (id) => (home.findCar(id) || {}).name || id;
+    const s = ds.stats, lap = H().lapText, carName = nameOf;
     const reading = s.status === 'reading';
     $('st-best').textContent = reading ? '…' : s.best ? lap(s.best.ms) : '–';
     $('st-track').textContent = reading ? '…' : s.trackBest ? lap(s.trackBest.ms) : '–';
@@ -305,7 +332,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
       line('bad', 'No result came back'); line('dim', 'The session ended without writing one (closed before a lap, or cancelled), or the hub lost track of it.');
     }
     if (st.last && L.status !== 'starting') {
-      const s = st.last.summary, sess = s.sessions[0], car = s.car && (home.findCar(s.car) || {}).name;
+      const s = st.last.summary, sess = s.sessions[0], car = s.car && nameOf(s.car);
       line('dim', L.status !== 'idle' && L.status !== 'done' ? 'Before that' : `Read at ${hhmm(st.last.at)}`);
       line('disp v', s.best || 'No timed lap');
       line('dim', [car || s.car, home.trackLabel(s.track), sess ? `${sess.kind}, ${sess.laps} laps` : null].filter(Boolean).join(' · '));
@@ -363,8 +390,11 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
 
   // ---- input ----
   const num = (k, f) => { $(k).onchange = (e) => f(e.target.value); };
+  $('kind-t180').onclick = () => home.selectProto(null);
+  $('kind-proto').onclick = () => { const all = home.state.protos, on = home.state.proto; if (all.length && !(on && all.some((c) => c.id === on.car))) home.selectProto((all.find((c) => c.id === protoLast) || all[Math.floor((Math.min(all.length, 9) - 1) / 2)]).id); };
+  $('kind-novice').onclick = () => { const all = home.state.novices, on = home.state.proto; if (all.length && !(on && all.some((c) => c.id === on.car))) home.selectProto(all[0].id); };
   $('walk').onclick = () => { if (walker) walker.walk(); };
-  $$('.mode').forEach((m) => { m.onclick = () => home.setMode(m.dataset.mode); });
+  $$('.mode[data-mode]').forEach((m) => { m.onclick = () => home.setMode(m.dataset.mode); });
   $('untimed').onchange = (e) => session.set('untimed', e.target.checked);
   num('minutes', (v) => home.setMinutes(v)); num('laps', (v) => home.setLaps(v)); num('ai', (v) => home.setAi(v));
   for (const k of ['ghostAdvantage', 'ballast', 'restrictor', 'fuelRate', 'tyreWear', 'windMin', 'windMax', 'windDirection']) num(k, (v) => session.set(k, v));
@@ -410,7 +440,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   // ---- start: paint on every change of either state; the stats follow the choice; his CM's temperatures once ----
   let statsKey = null;
   const onHome = (st) => {
-    const key = JSON.stringify([st.choice.car, st.choice.track, st.choice.layout]);
+    const key = JSON.stringify([st.choice.car, st.choice.track, st.choice.layout, st.proto && st.proto.car]);
     if (st.scan.status === 'done' && key !== statsKey) { statsKey = key; session.loadStats(); }
     paint();
   };
@@ -425,7 +455,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     unmount() {
       offs.forEach((f) => f()); clearInterval(pollTimer); clearTimeout(sayTimer);
       doc.removeEventListener('keydown', onKey); doc.removeEventListener('keydown', onEsc, true); doc.removeEventListener('pointerdown', onOutside, true);
-      slot.removeEventListener('contextmenu', noMenu); slot.removeEventListener('world-walk', onWalk); if (lookWatch) lookWatch.disconnect();
+      slot.removeEventListener('contextmenu', noMenu); slot.removeEventListener('world-walk', onWalk); slot.removeEventListener('world-protos', onProtos); if (lookWatch) lookWatch.disconnect();
       root.remove(); if (!world) slot.remove();
     },
   };

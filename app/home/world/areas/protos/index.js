@@ -66,7 +66,7 @@ function foot(P, land) {
 
 export async function build(ctx, _, kit) {
   const group = new THREE.Group(); group.name = 'protos'; if (!kit || ctx.hubBack == null) return { group, footprints: [], dispose() {} };
-  const cars = (ctx.scene && ctx.scene.userData.protos) || { names: [], stand() {} }, P = protosPlan({ edge: ctx.hubEdge, back: ctx.hubBack, ...(cars.names.length ? { cars: cars.names.length } : {}) }), of = {}, own = [], put = (s, g) => (of[s] = of[s] || []).push(g), turn = new THREE.Matrix4().makeRotationY(-P.a), out = new THREE.Matrix4().makeTranslation(P.c, 0, 0);
+  const cars = (ctx.scene && ctx.scene.userData.protos) || { names: [], stand() {}, shown() {} }, P = protosPlan({ edge: ctx.hubEdge, back: ctx.hubBack, ...(cars.names.length ? { cars: cars.names.length } : {}) }), of = {}, own = [], put = (s, g) => (of[s] = of[s] || []).push(g), turn = new THREE.Matrix4().makeRotationY(-P.a), out = new THREE.Matrix4().makeTranslation(P.c, 0, 0);
   const add = (s, g) => put(s, g.applyMatrix4(out)), floor = 'cast', rest = pace(ctx.breathe, 2), through = async (steps) => { let s; while (!(s = steps.next()).done) await rest(); return s.value; };
   // ---- the steps and the floor ----
   const [s0, s1, s2] = P.steps; add(floor, await through(ringIn([[s0.r, -0.5], [s0.r, s0.y - 0.03], [s0.r - 0.03, s0.y], [s1.r, s0.y], [s1.r, s1.y - 0.03], [s1.r - 0.03, s1.y], [s2.r, s1.y], [s2.r, s2.y - 0.05]], 144))); await rest(); add('bed', ringOf([[s2.r - 0.01, P.top - 0.05], [0.01, P.top - 0.05]], 96)); await rest();
@@ -75,7 +75,7 @@ export async function build(ctx, _, kit) {
   // ---- the bays: a low round stone for the car, and behind it a block for its name ----
   for (const b of P.bays) { const a = Math.atan2(b.z, b.x), at = (g) => lay(g, b.x, P.top, b.z); add('cast', at(ringOf([[BAY_R, -0.1], [BAY_R, 0.1], [BAY_R - 0.06, 0.16], [0.01, 0.16]], 72))); add('ring', at(ringOf([[BAY_R - 0.22, 0.166], [BAY_R - 0.3, 0.166]], 72)));
     const k = BAY_R + 1.0; add('cast', lay(post(1.05, (t) => [-0.42 + 0.26 * t, 0.42, 1.35 - 0.02 * t], 4), b.x + k * Math.cos(a), P.top, b.z + k * Math.sin(a), { ry: -a })); await rest(); }
-  { const B = bridge(P); put('cast', B.deck); put('cast', B.sides); put('line', B.line); } await ctx.breathe();
+  { const B = bridge(P); put('cast', B.deck); put('cast', B.sides); put('line', B.line); put('steel', B.sill); } await ctx.breathe();
 
   const at = (x, z, y = 0) => { const [X, Z] = inWorld(P, x, z); return [X, y, Z]; }, mid = at(-9, 0, 1), FEET = Math.max(3, 10 - P.bays.length), over = (r) => P.top + ROOF.under + ROOF.up * (ROOF.bend - r) / (ROOF.bend - ROOF.in), hung = P.bays.slice(0, 7).map((b) => { const a = Math.atan2(b.z, b.x); return [9.9 * Math.cos(a), 9.9 * Math.sin(a)]; }), low = Array.from({ length: FEET }, (_, i) => { const t = Math.PI + TAU * (i + 0.5) / FEET; return [LAMPS * Math.cos(t), LAMPS * Math.sin(t)]; }),
     lamps = [...low.map(([x, z]) => ({ at: at(x, z, P.top + 0.7), power: 4.6, reach: 13 })), ...hung.map(([x, z]) => ({ at: at(x, z, over(9.9) - 0.5), power: 5, reach: 12 })), ...[-1, 1].map((s) => ({ at: at(-P.c + P.bridge.up + 3, s * 4.9, 0.7), power: 1.3, reach: 7 }))];
@@ -99,7 +99,7 @@ export async function build(ctx, _, kit) {
   const [bx, bz] = [(l0 + l1) / 2 * Math.cos(P.a), (l0 + l1) / 2 * Math.sin(P.a)], c = [P.c * Math.cos(P.a), P.c * Math.sin(P.a)];
   // ball: the round place as the eye in the hub sees it. Its row is the hub's own middle, and an eye that stands in what comes in can only be shown it as it looks
   return { group, ball: { x: c[0], y: P.top + 4, z: c[1], r: R + 5 }, footprints: [{ x: c[0], z: c[1], r: R + 5 }, { x: bx, z: bz, r: (l1 - l0) / 2 + 1 }], 
-    // the place is seen: its cars may come (protocars.js). Each stands on its plate with its nose to the middle
-    shown() { const m = inWorld(P, 0, 0); cars.stand(P.bays.map((b) => { const [x, z] = inWorld(P, b.x, b.z); return { x, y: P.top + 0.16, z, yaw: Math.atan2(m[0] - x, m[1] - z) }; })); },
+    // it is ready: its cars are read (protocars.js), and stand there to be seen from when it is. Each stands on its plate with its nose to the middle
+    shown() { cars.shown(); }, built() { const m = inWorld(P, 0, 0); cars.stand(P.bays.map((b) => { const [x, z] = inWorld(P, b.x, b.z); return { x, y: P.top + 0.16, z, yaw: Math.atan2(m[0] - x, m[1] - z) }; })); },
     dispose() { plants.dispose(); own.forEach((g) => g.dispose()); }, stats: { tris, bays: P.bays.length } };
 }

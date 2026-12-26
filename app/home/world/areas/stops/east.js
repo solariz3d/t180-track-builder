@@ -1,8 +1,10 @@
 // app/home/world/areas/stops/east.js: HALO, where the road to the solar farm leaves: a white streamlined box with one round end and three teal lines round it, a folded roof
 // flung up toward the road with a line of light along its edge, a clock on a fin, a ring of light on a mast, and charging posts under solar glass.
-import { court, island, pump, bench } from './things.js';
+import { island, pump, bench } from './things.js';
+const SLAB = { x: -3.1, z: 1.2, w: 28, d: 17 };
 export function make(w) {
-  court(w, 106, 56, 41);
+  // the yard is the road's own tar (hub/roads_yards.js); clean under the roof only, where nobody lets oil lie
+  w.box('concrete', SLAB.w, 0.4, SLAB.d, SLAB.x, -0.32, SLAB.z);
   // the house: 18 x 9 with a round end
   const plan = (o, x1 = 15) => [[x1, -17.5 - o], ...Array.from({ length: 25 }, (_, i) => { const a = -Math.PI / 2 - Math.PI * i / 24; return [-3 + (4.5 + o) * Math.cos(a), -13 + (4.5 + o) * Math.sin(a)]; }), [x1, -8.5 + o]];
   w.plan('white', plan(0), 4.2); w.plan('concrete', plan(0.5, 15.5), 0.22); w.plan('white', plan(0.35, 15.35), 0.24, 4.2); for (const y of [3.05, 3.4, 3.75]) w.plan('teal', plan(0.05, 15.05), 0.15, y); w.plan('teal', plan(0.05, 15.05), 0.35, 0.22); w.plan('glass', plan(0.04, 2.6), 1.75, 1.0); w.plan('white', plan(0.09, 2.7), 0.09, 0.95); w.plan('white', plan(0.09, 2.7), 0.09, 2.72);
@@ -23,5 +25,5 @@ export function make(w) {
   w.at(-22, 0, -17, 0, () => { const L = 7; w.box('white', L, 0.55, 2.4, 0, 0, 0); w.box('gravel', L - 0.4, 0.1, 2.0, 0, 0.5, 0); w.box('teal', L + 0.06, 0.12, 2.46, 0, 0.3, 0); }); w.palm(-24.2, -17, 7.2, 0.6, 0.9, 0.5); w.palm(-22, -17.3, 8.6, 2.6, 0.6, 0.5); w.palm(-19.9, -16.8, 6.4, 5.2, 1.0, 0.5); bench(w, -22, -15.1, 'teal');
   w.box('redgloss', 1.0, 2.35, 1.0, 17.3, 0.06, -10); w.box('glass', 0.8, 1.6, 1.04, 17.3, 0.6, -10); w.box('white', 1.06, 0.2, 1.06, 17.3, 2.4, -10);
   for (const [x, dir] of [[-41, -1], [41, 1]]) w.at(x, 0.062, 19, dir > 0 ? Math.PI : 0, () => { w.box('white', 0.24, 0.012, 2.6, 0, 0, 0.6); w.plan('white', [[-0.75, -0.6], [0.75, -0.6], [0, -2.1]], 0.012); });
-  const T = [0.62, 1, 0.92], W = [1, 0.92, 0.8]; return { paved: [{ x: 0, z: 0, w: 106, d: 56 }], lamps: [{ at: [px(3), 4.4, 1], power: 9, reach: 18, colour: W }, { at: [px(9), 4.4, 1], power: 9, reach: 18, colour: W }, { at: [px(3), 5.2, 8.5], power: 6, reach: 17, colour: T }, { at: [px(9), 5.2, 8.5], power: 6, reach: 17, colour: T }, { at: [9.3, 3.9, -6.9], power: 3.5, reach: 12, colour: W }, { at: [-9.4, 3.4, -10.5], power: 3, reach: 12, colour: W }, { at: [25, 11, 25], power: 6, reach: 19, colour: W }, { at: [34, 3.3, -21], power: 3, reach: 12, colour: W }, { at: [42, 3.3, -21], power: 3, reach: 12, colour: W }, { at: [-22, 2.2, -14.2], power: 2.4, reach: 11 }, { at: [-41, 6, -17], power: 5, reach: 18, colour: W }] };
+  const T = [0.62, 1, 0.92], W = [1, 0.92, 0.8]; return { yard: 'station east', feet: [{ x: 0, z: 46, w: 110, d: 40 }], paved: [SLAB], lamps: [{ at: [px(3), 4.4, 1], power: 9, reach: 18, colour: W }, { at: [px(9), 4.4, 1], power: 9, reach: 18, colour: W }, { at: [px(3), 5.2, 8.5], power: 6, reach: 17, colour: T }, { at: [px(9), 5.2, 8.5], power: 6, reach: 17, colour: T }, { at: [9.3, 3.9, -6.9], power: 3.5, reach: 12, colour: W }, { at: [-9.4, 3.4, -10.5], power: 3, reach: 12, colour: W }, { at: [25, 11, 25], power: 6, reach: 19, colour: W }, { at: [34, 3.3, -21], power: 3, reach: 12, colour: W }, { at: [42, 3.3, -21], power: 3, reach: 12, colour: W }, { at: [-22, 2.2, -14.2], power: 2.4, reach: 11 }, { at: [-41, 6, -17], power: 5, reach: 18, colour: W }] };
 }

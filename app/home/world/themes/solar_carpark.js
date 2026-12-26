@@ -25,6 +25,8 @@ import * as speakers from '../hub/speakers.js';
 import { createSun } from '../hub/sun.js';
 import { createMaterials } from '../hub/materials.js';
 import * as garden from '../hub/garden.js';
+import * as novice from '../hub/novice.js';
+import { noviceSolids } from '../hub/novice_plan.js';
 import { SAMPLES } from '../hub/garden_leaf.js';
 import { createRoomCapture } from '../hub/room.js';
 import { pageTurn } from '../pageturn.js';
@@ -72,6 +74,7 @@ export async function build(ctx) {
 
   // ---- the building ----
   for (const [name, part] of Object.entries({ shell, roof, roads, speakers })) { const p = parts[name] = part.build(ctx, S, mats); scene.add(p.group); ctx.cleanup(() => { p.group.removeFromParent(); p.dispose(); }); }
+  if (scene.userData.novice) { const p = parts.novice = novice.build(ctx, S, mats, scene.userData.novice.name); scene.add(p.group); ctx.cleanup(() => { p.group.removeFromParent(); p.dispose(); }); }   // the beginners' car, where one is installed
   const rigL = dressBays(ctx, S, mats, room, w);   // og's bay lights, in this room's colours
   layFloor(ctx, S, mats, rigL);
   const green = parts.garden = garden.build(ctx, S, mats, [...parts.shell.troughs, ...parts.roof.troughs]); scene.add(green.group); ctx.cleanup(() => { green.group.removeFromParent(); green.dispose(); });
@@ -84,6 +87,7 @@ export async function build(ctx) {
 
   // THE DESERT ROUND THE HUB, its sky with the moon over it, built before the paint's capture so it is reflected
   const desert = await ctx.timed('desert', () => buildDesert({ scene, made, toSun: sun.desertSun(), hubSun: sun.sunAt, hubLight: sun.spillOn, hubAir: sun.takeDust, hubEdge: S.gate.r1, hubBack: S.back.a }));
+  await ctx.timed('the trees\' pictures', () => green.ready);   // asked for when the garden was built: here they have long come
   sun.follow(desert);
   const sky = skyLast(sun.moonOn(scene.backgroundNode)); scene.backgroundNode = null; scene.add(sky);   // (THE SKY IS DRAWN LAST, above)
   ctx.cleanup(() => { sky.removeFromParent(); sky.geometry.dispose(); sky.material.dispose(); });
@@ -128,6 +132,7 @@ export async function build(ctx) {
   const near = (name, ask) => { const A = desert.areas; if (typeof A.near === 'function') return A.near(name, ask); const all = A.info(), a = all && all.areas[name]; return a ? !!a.near : null; };
   // the same for every place an eye at [x, y, z] sees close to; and whether all that is meant to show from where the eye is now has reached the card
   const nearAt = (eye, ask) => desert.areas.nearAt(eye, ask), whole = () => desert.areas.whole();
+  const bring = (name) => (desert.areas ? desert.areas.bring(name) : false);
   // the places outside that are needed all stand (they come in one by one after the hub opens, areas/need.js)
   let landHere = false, landAsked = false;
   // the shot of this name can be cut to: all it shows stands (areas/shows.json). Where that is not known, all there is has to. cue: it is cut to next, so what it shows is loaded first
@@ -143,10 +148,10 @@ export async function build(ctx) {
     camera.updateProjectionMatrix();
   };
   // what there is to stand on and bump into, for the one who walks (walk/): a world that gives no feet has no walk
-  let solids = null; const feet = () => ({ solids: solids || (solids = [...hubSolids(S), ...poolSolids(S.gate.r1)]), standAt: (i) => standAt(S, i), car: carSolid, bound: BOUND });
+  let solids = null; const feet = () => ({ solids: solids || (solids = [...hubSolids(S), ...poolSolids(S.gate.r1), ...(scene.userData.novice ? noviceSolids(S) : [])]), standAt: (i) => standAt(S, i), car: carSolid, bound: BOUND });
   // the samples the scene pass is drawn with (world.js), and the frame's alpha held at 1 (alpha-to-coverage leaves an edge's resolved alpha
   // under 1, which the page's black would show through)
   // the cars once more, as the turntables mirror them: made before the frame is, while the room's own are still under way. Asked for after it, the hub stood ready and waited for them
   const early = () => (w.mirror ? w.mirror.warm() : null);
-  return { ...w, ahead, early, last, place, light, near, nearAt, whole, landIn, stands, cue, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
+  return { ...w, ahead, early, last, place, light, near, nearAt, bring, whole, landIn, stands, cue, few: desert.areas.few, rewritten: desert.areas.rewritten, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
 }

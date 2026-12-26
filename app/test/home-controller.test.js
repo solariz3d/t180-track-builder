@@ -547,6 +547,20 @@ test('the protos stand in a list of their own, sorted by name, an active version
 test('no proto installed, or no Assetto Corsa, is an empty list and no error', async () => {
   for (const home_scan of [SCAN, { ac_root: null, cars: PROTOS, tracks: [] }, { ac_root: 'C:\\AC', tracks: [] }]) { const h = createHomeController({ invoke: mock({ home_scan }).invoke }); await h.scan(); assert.deepEqual([h.state.protos, h.state.scan.status, h.state.scan.error], [[], 'done', null]); }
 });
+test('a proto chosen is the car the race takes, and the T-180s keep their own choice', async () => {
+  const h = createHomeController({ invoke: mock({ home_scan: { ...SCAN, cars: [...PROTOS, ...SCAN.cars] } }).invoke }); await h.scan(); const was = h.state.choice, before = h.spec(), id = h.state.protos[1].id;
+  h.selectProto(id); assert.equal(h.spec().car, id); assert.deepEqual({ ...h.spec(), car: before.car, skin: before.skin }, before); assert.equal(h.state.choice, was);
+  h.stepCar('right'); assert.equal(h.state.proto.car, h.state.protos[0].id); assert.equal(h.state.choice, was);
+  h.selectProto('no_such_car'); assert.equal(h.state.proto.car, h.state.protos[0].id);
+  h.selectProto(null); assert.equal(h.state.proto, null); assert.deepEqual(h.spec(), before);
+  h.selectProto(id); h.selectCar(was.car); assert.equal(h.state.proto, null); assert.deepEqual(h.spec(), before);
+});
+test('the beginners\' car has a list of its own, is chosen and raced from there, and the T-180s and the protos stay as they are', async () => {
+  const NOVICE = { id: 'aa_s125', name: 'Sports-125', novice: true, skins: ['one', 'two'] }, open = async (more) => { const h = createHomeController({ invoke: mock({ home_scan: { ...SCAN, cars: [...more, ...PROTOS, ...SCAN.cars] } }).invoke }); await h.scan(); return h; };
+  const without = await open([]), h = await open([NOVICE]); assert.deepEqual(without.state.novices, []); assert.deepEqual(h.state.novices.map((c) => c.id), ['aa_s125']); assert.deepEqual([h.state.cars, h.state.protos, h.state.choice], [without.state.cars, without.state.protos, without.state.choice]);
+  const was = h.state.choice; h.selectProto('aa_s125'); assert.equal(h.spec().car, 'aa_s125'); assert.equal(h.state.choice, was); h.selectProtoSkin('two'); assert.equal(h.spec().skin, 'two');
+  h.stepCar('right'); assert.equal(h.state.proto.car, 'aa_s125', 'the only one of its kind: a step stays on it'); h.selectCar(was.car); assert.equal(h.state.proto, null); assert.equal(h.spec().car, was.car);
+});
 test('protos and no T-180 is still no car to race', async () => { const h = createHomeController({ invoke: mock({ home_scan: { ...SCAN, cars: PROTOS } }).invoke }); await h.scan(); assert.deepEqual([h.state.cars, h.state.choice.car, h.blocked()], [[], null, 'no_cars']); assert.equal(h.state.protos.length, 2); });
 
 test('a choice saved while the list had three ways to steer still opens, the word ignored: the same car, the same race, and it is not saved again', async () => {

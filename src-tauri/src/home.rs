@@ -18,6 +18,8 @@
 //            BOTH the folder id has "proto" as a whole part between underscores AND its ui_car.json has the tag "WRL". Either alone is not enough:
 //            other cars are called proto something, and other cars carry the tag. A copy under a longer folder name is found by the same rule. An id
 //            with t180 in it is a T-180 whatever else it says.
+//   a novice: the car made for beginners, marked the same way (`novice`: true, matched "novice"), for its own place. BOTH the folder id has "s125" as a whole
+//            part between underscores AND its ui_car.json has the tag "WRL": it calls itself a Sports-125 and nowhere a T-180.
 //   a track: as below, OR any of its ui_track.json files carries BUILDER_STAMP, the tag the builder writes at export ("stamp").
 //   a track: its folder id contains "t180", OR any of its ui_track.json files (the folder's own and every ui/<layout>/) has a tag
 //            "t180"/"t-180", or a name or description containing T-180/T180, OR it is on PINNED_TRACKS. The tag is the one most T-180
@@ -57,8 +59,9 @@ pub struct Car {
     pub json_error: Option<String>,
     pub badge: Option<String>,
     pub skins: Vec<Skin>,
-    pub matched: Vec<String>,      // L319: why it is a T-180 car: "id", "tag", "name", "pin"; or "proto"
+    pub matched: Vec<String>,      // L319: why it is a T-180 car: "id", "tag", "name", "pin"; or "proto"; or "novice"
     pub proto: bool,               // a proto and no T-180: whoever lists T-180s leaves it out (app/home/controller.js scan)
+    pub novice: bool,              // the beginners' car, neither of the two: left out in the same way
 }
 
 #[derive(serde::Serialize, Debug, PartialEq, Clone)]
@@ -150,8 +153,11 @@ fn has_tag(v: &serde_json::Value, wanted: &[&str]) -> bool {
 fn has_t180_tag(v: &serde_json::Value) -> bool { has_tag(v, &["t180", "t-180"]) }
 
 /// A car from before the T-180s (the file's head has the rule and why).
-fn is_proto(id: &str, v: Option<&serde_json::Value>) -> bool {
-    !is_t180_id(id) && id.split('_').any(|part| part.eq_ignore_ascii_case("proto")) && v.map_or(false, |v| has_tag(v, &["wrl"]))
+fn is_proto(id: &str, v: Option<&serde_json::Value>) -> bool { is_wrl_part(id, "proto", v) }
+/// The car for beginners (the same).
+fn is_novice(id: &str, v: Option<&serde_json::Value>) -> bool { !is_proto(id, v) && is_wrl_part(id, "s125", v) }
+fn is_wrl_part(id: &str, wanted: &str, v: Option<&serde_json::Value>) -> bool {
+    !is_t180_id(id) && id.split('_').any(|part| part.eq_ignore_ascii_case(wanted)) && v.map_or(false, |v| has_tag(v, &["wrl"]))
 }
 
 fn sub_dirs(d: &Path) -> Vec<String> {
@@ -161,7 +167,7 @@ fn sub_dirs(d: &Path) -> Vec<String> {
     v
 }
 
-/// A car folder as the Drive panel needs it, or None when it is neither a T-180 car (L319: by id, the T-180 tag, T-180 in its name, or a pin) nor a proto.
+/// A car folder as the Drive panel needs it, or None when it is neither a T-180 car (L319: by id, the T-180 tag, T-180 in its name, or a pin) nor a proto nor the beginners' car.
 pub fn read_car(dir: &Path, id: &str, pins: &[&str]) -> Option<Car> {
     let jp = dir.join("ui").join("ui_car.json");
     let (v, json_error) = if jp.is_file() { match read_json(&jp) { Ok(v) => (Some(v), None), Err(e) => (None, Some(e)) } } else { (None, None) };
@@ -173,6 +179,8 @@ pub fn read_car(dir: &Path, id: &str, pins: &[&str]) -> Option<Car> {
     if pins.iter().any(|p| p.eq_ignore_ascii_case(id)) { matched.push("pin".into()); }
     let proto = is_proto(id, v.as_ref());
     if proto { matched.push("proto".into()); }
+    let novice = is_novice(id, v.as_ref());
+    if novice { matched.push("novice".into()); }
     if matched.is_empty() { return None; }
     let skins = sub_dirs(&dir.join("skins")).into_iter().map(|sk| {
         let sd = dir.join("skins").join(&sk);
@@ -180,7 +188,7 @@ pub fn read_car(dir: &Path, id: &str, pins: &[&str]) -> Option<Car> {
     }).collect();
     Some(Car {
         id: id.into(), path: s(dir), name: f("name"), brand: f("brand"), country: f("country"), class: f("class"),
-        json: if jp.is_file() { Some(s(&jp)) } else { None }, json_error, badge: file(dir.join("ui").join("badge.png")), skins, matched, proto,
+        json: if jp.is_file() { Some(s(&jp)) } else { None }, json_error, badge: file(dir.join("ui").join("badge.png")), skins, matched, proto, novice,
     })
 }
 
@@ -620,6 +628,23 @@ mod tests {
         fs::create_dir_all(c.join("hh_proto_bare")).unwrap();
         let got: Vec<(String, bool)> = scan(Some(&d), &[], &[]).cars.iter().map(|c| (c.id.clone(), c.proto)).collect();
         assert_eq!(got, vec![("aa_proto_one".to_string(), true), ("aa_proto_one_d1".into(), true), ("bb_proto_says".into(), true), ("cc_t180_proto".into(), false)]);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_beginners_car_is_listed_as_its_own_kind_and_never_as_a_t180_or_a_proto() {
+        let d = tmp("novice"); let c = d.join("content").join("cars");
+        let car = |id: &str, json: &str| put(&c.join(id).join("ui").join("ui_car.json"), json);
+        car("aa_s125", r#"{"name":"Sports-125","tags":["awd","WRL"]}"#);
+        car("bb_S125_club", r#"{"name":"Sports-125 Club","tags":[" wrl "]}"#);
+        car("cc_t180_a", r#"{"name":"Mine","tags":["WRL"]}"#);
+        car("dd_s125", r#"{"name":"Scooter 125","tags":["street"]}"#);         // no tag
+        car("ee_s1250", r#"{"name":"S1250","tags":["WRL"]}"#);                 // not the whole part
+        car("ff_t180_s125", r#"{"name":"Both","tags":["WRL"]}"#);              // t180 in its id: a T-180 whatever else it says
+        car("gg_proto_s125", r#"{"name":"Early","tags":["WRL"]}"#);            // a proto first
+        car("hh_s125_junk", r##"{"tags": ["WRL""##);
+        let got: Vec<(String, bool, bool)> = scan(Some(&d), &[], &[]).cars.iter().map(|c| (c.id.clone(), c.novice, c.proto)).collect();
+        assert_eq!(got, vec![("aa_s125".to_string(), true, false), ("bb_S125_club".into(), true, false), ("cc_t180_a".into(), false, false), ("ff_t180_s125".into(), false, false), ("gg_proto_s125".into(), false, true)]);
         let _ = fs::remove_dir_all(&d);
     }
 

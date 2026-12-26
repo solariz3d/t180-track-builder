@@ -2,7 +2,7 @@
 // The plan of where they stand is plan.js; the ground under them is outside/land.js; what runs between them is links.js.
 //
 // AN AREA is areas/<name>/index.js with one export:
-//   export async function build(ctx, place, kit)  ->  { group, footprints, tick, dispose, stats }      (and, if it wants them: near, far, swap, setSun, shown)
+//   export async function build(ctx, place, kit)  ->  { group, footprints, tick, dispose, stats }      (and, if it wants them: near, far, swap, setSun, built, shown)
 //
 //   ctx     THREE, TSL       the hub's own three
 //           land             the ground: land.floorAt(x, z) its height in the world (inside a mouth in the rock: the floor of it), land.at, land.normalAt,
@@ -26,6 +26,7 @@
 //   footprints  [{ x, z, w, d } or { x, z, r }] of what stands on the ground, own frame: the desert keeps its bushes and stones off them
 //   tick(dt, { camera, seen, dist, sun })   each frame while the area is in reach; optional work only, well under a millisecond. camera: the eye to choose a version by; seen: the one
 //                that draws, for what is left out of its picture. They differ only while an idle shot runs (choosing.js)
+//   built()       once, when the area is ready and may still wait, hidden, for the eye to look away (arrive.js)
 //   shown()       once, in the moment the area is put in the world: what stood in for it goes now. Dropped in build() it would leave a hole for as long as the shaders take
 //   setSun(sun)   when the clock moves the sun (about once a minute): trackers, mirrors, lamps
 //   dispose()   frees what it made
@@ -134,7 +135,8 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
     if (r.setSun) { r.setSun(ctx.sun()); await ctx.breathe(); if (shut()) return; }   // last, so that the clock hardly moves between this and its place in the list setSun goes by
     const seen = () => { if (r.shown) r.shown(); };   // (the solar tower's: the plain one goes as it comes)
     // (hidden itself and not put into a group of its own: what the land hides is looked up by a piece's names all the way up, ../outside/seen.js)
-    parent.add(g); if (arrive) { rec.hidden = true; g.visible = false; arrive.wait({ ...ballOf(rec, ctx.THREE), near: rec.swap || 0, show: () => { rec.hidden = false; if (closed) return; g.visible = true; seen(); } }); } else seen();
+    if (r.built) r.built();
+    parent.add(g); if (arrive) { rec.hidden = true; g.visible = false; rec.show = () => { if (!rec.hidden) return; rec.hidden = false; if (closed) return; g.visible = true; seen(); }; arrive.wait({ ...ballOf(rec, ctx.THREE), near: rec.swap || 0, show: rec.show }); } else seen();
     areas[name] = rec; if (ctx.others) ctx.others[name] = r; settle(rec, g);
     if (wish.delete(name) && typeof r.near === 'function' && !rec.asked) askNear(rec); if (wishAt) nearAt(wishAt, true);
   };
@@ -156,6 +158,8 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   const wish = new Set(); let wishAt = null;   // asked for before the place itself stood: made as soon as it does. The last eye asked for alone: a camera cuts to one place at a time
   const near = (name, ask = false) => { const rec = areas[name]; if (!rec) { if (failed[name] || !order.includes(name)) return null; if (ask) wish.add(name); return false; } if (typeof rec.r.near !== 'function' || rec.near) return true; if (ask && !rec.asked) askNear(rec); return false; };
 
+  // a place he has asked to be taken to does not wait for him to look away
+  const bring = (name) => { const rec = areas[name]; if (rec && rec.show) rec.show(); return !!rec; };
   // are the close versions in of every place an eye at [x, y, z] would see one of? ask: those that are not are asked for now. One that could not be made is not waited for
   const nearAt = ([x, y, z], ask = false) => { let all = true; if (ask) wishAt = [x, y, z]; for (const name in areas) { const rec = areas[name]; if (typeof rec.r.near !== 'function' || rec.near || rec.lost || eye.set(x, y, z).distanceTo(middleOf(rec)) >= rec.swap) continue; all = false; if (ask && !rec.asked) askNear(rec); } return all; };
 
@@ -185,5 +189,5 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   const turning = () => toTurn.length > 0;
   const dispose = () => { closed = true; wake(); for (const name in areas) { const { r } = areas[name]; r.group.removeFromParent(); if (r.dispose) try { r.dispose(); } catch (e) { console.error(`the area "${name}" was not freed: ${e && e.stack || e}`); } delete areas[name]; } };
   const info = () => ({ failed: { ...failed }, areas: Object.fromEntries(Object.entries(areas).map(([n, a]) => [n, { side: a.side, near: !!a.near, dist: a.dist && Math.round(a.dist), ...(a.r.stats || {}) }])) });
-  return { done, areas, settled, wake, resting: () => isIn, stands: (name) => !!areas[name] || name in failed, near, nearAt, tick, setSun, turning, dispose, info };
+  return { done, areas, settled, wake, resting: () => isIn, stands: (name) => !!areas[name] || name in failed, near, nearAt, bring, tick, setSun, turning, dispose, info };
 }

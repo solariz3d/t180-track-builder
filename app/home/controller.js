@@ -25,6 +25,8 @@
 //   home.subscribe(fn)         fn(state) after each change; returns the unsubscribe
 //   home.scan()                home_scan, then home_media; keeps the saved choice where it still exists
 //   home.selectCar(id) / selectSkin(id) / selectTrack(id) / selectLayout(id)
+//   home.selectProto(id)       a proto to be driven instead, by its id, or null for none again; home.selectProtoSkin(id). choice stays the T-180s' own, and picking one there
+//                              (selectCar) ends it. driven() is the car and skin a race takes: { car, skin }
 //   home.stepCar(side)         'left' or 'right': the car standing on that side of the chosen one on screen, round at both ends (L342); it goes car to car,
 //                              each in the version last picked for it this session (Normal until one is), never through the active versions (L361)
 //   home.findCar(id)           any installed car by its id, a car's active version too (L361), or null
@@ -36,6 +38,8 @@
 // saved with the last car. state.shown maps each car's id to the version picked for it last this session (not saved; the chosen one's is).
 // THE PROTOS, the cars from before the T-180s, come in the same scan, each marked proto: true (home.rs read_car). They are parted from the T-180s in scan(), the one place: state.cars
 // never holds one, so the ring, Change car, the race and every count are the T-180s'. state.protos has them, in the same form ([] where none is installed). They stand on the plates of the small place behind the hub (world/protocars.js).
+// THE BEGINNERS' CAR, marked novice: true by the scan, is parted from them in the same way: state.novices, on a plate of its own in the hub (world/hub/novice.js). One chosen is state.proto too: that is
+// the car chosen from outside the T-180s, of whichever kind.
 //   home.setMode(m) / setTime('HH:MM') / setAi(n) / setLaps(n) / setMinutes(n) / setAiLevel(n) / setWeather(id) / setFx(bool)
 //   home.setWorld(id)          the hub's world (L354, Settings ▸ The hub ▸ World): only a world that is built is taken, saved beside fx; any other id changes nothing
 //   home.worlds()              WORLDS in his order, each { id, name, built }: built when the world module has it (createHomeController's `built`)
@@ -199,10 +203,11 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   const firstRun = (() => { try { return !!store && store.getItem(STORE_KEY) == null; } catch (e) { return false; } })();
   let state = {
     scan: { status: 'idle', acRoot: null, error: null, cmFound: true },
-    cars: [], protos: [], tracks: [],
+    cars: [], protos: [], novices: [], tracks: [],
     shown: {},   // L361: car id -> the version picked for it last this session
     media: { status: 'idle', replays: null, screenshots: null, error: null },
     choice: { car: null, skin: null, track: null, layout: null },
+    proto: null,   // { car, skin }: the proto or the beginners' car chosen, not saved
     race: {
       mode: MODES.includes(saved.mode) ? saved.mode : DEFAULTS.mode,
       time: parseTime(saved.time) || DEFAULTS.time,
@@ -260,12 +265,12 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
     let r;
     try { r = await invoke('home_scan'); } catch (e) { return set({ scan: { status: 'error', acRoot: null, error: errorOf(e), cmFound: true } }, false); }
     const acRoot = r && str(r.ac_root);
-    if (!acRoot) return set({ scan: { status: 'done', acRoot: null, error: null, cmFound: r.cm_found !== false }, cars: [], protos: [], tracks: [], choice: { car: null, skin: null, track: null, layout: null } }, false);
-    const carsOf = (proto) => pairActives((Array.isArray(r.cars) ? r.cars : []).filter((c) => !!(c && c.proto === true) === proto).map(normCar).filter(Boolean).filter((c, i, a) => a.findIndex((x) => x.id === c.id) === i).sort(byName)), cars = carsOf(false), protos = carsOf(true);
+    if (!acRoot) return set({ scan: { status: 'done', acRoot: null, error: null, cmFound: r.cm_found !== false }, cars: [], protos: [], novices: [], tracks: [], proto: null, choice: { car: null, skin: null, track: null, layout: null } }, false);
+    const kindOf = (c) => (c && c.proto === true ? 'proto' : c && c.novice === true ? 'novice' : 't180'), carsOf = (kind) => pairActives((Array.isArray(r.cars) ? r.cars : []).filter((c) => kindOf(c) === kind).map(normCar).filter(Boolean).filter((c, i, a) => a.findIndex((x) => x.id === c.id) === i).sort(byName)), cars = carsOf('t180'), protos = carsOf('proto'), novices = carsOf('novice');
     const tracks = (Array.isArray(r.tracks) ? r.tracks : []).map(normTrack).filter(Boolean).filter((t, i, a) => a.findIndex((x) => x.id === t.id) === i).sort(byName);
     trackDefaulted = !tracks.some((t) => t.id === want.track);
     const choice = choose(cars, tracks, want), e = choice.car ? entryOf(choice.car, cars) : null;
-    set({ scan: { status: 'done', acRoot, error: null, cmFound: r.cm_found !== false }, cars, protos, tracks, shown: e ? { [e.id]: choice.car } : {}, choice });
+    set({ scan: { status: 'done', acRoot, error: null, cmFound: r.cm_found !== false }, cars, protos, novices, tracks, proto: state.proto && [...protos, ...novices].some((c) => c.id === state.proto.car) ? state.proto : null, shown: e ? { [e.id]: choice.car } : {}, choice });
     set({ race: { ...state.race, ai: Math.min(state.race.ai, aiMax()) } });
     await media();
     return state;
@@ -282,14 +287,23 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   function selectCar(id) {
     const c = car(id); if (!c) return state;
     const keep = c.skins.find((s) => s.id === state.choice.skin);
-    return set({ shown: shownWith(c.id), choice: { ...state.choice, car: c.id, skin: keep ? keep.id : (c.skins[0] ? c.skins[0].id : null) } });
+    return set({ proto: null, shown: shownWith(c.id), choice: { ...state.choice, car: c.id, skin: keep ? keep.id : (c.skins[0] ? c.skins[0].id : null) } });
   }
+  const protoById = (id) => state.protos.find((c) => c.id === id) || state.novices.find((c) => c.id === id) || null;
+  function selectProto(id) {
+    if (id == null) return state.proto ? set({ proto: null }) : state;
+    const c = protoById(id); if (!c || (state.proto && state.proto.car === id)) return state;
+    return set({ proto: { car: c.id, skin: c.skins[0] ? c.skins[0].id : null } });
+  }
+  function selectProtoSkin(id) { const p = state.proto, c = p && protoById(p.car); return c && c.skins.some((s) => s.id === id) ? set({ proto: { ...p, skin: id } }) : state; }
+  const driven = () => (state.proto ? { car: state.proto.car, skin: state.proto.skin } : { car: state.choice.car, skin: state.choice.skin });
   // THE CAR TO THE LEFT OR THE RIGHT (L342, his 02:38: "the right arrow moves the camera left, left moves it right"): the world stands the cars round
   // its ring in this order and looks in from outside, so the car AFTER the chosen one in the order stands to its LEFT on screen (measured through
   // the world's own camera: app/test/home-drive-arrows.test.js row 6). The Drive arrows (drive/layer.js) and the world's ← → (world/world.js) both
   // step here, so they cannot disagree; the order itself and the Change car list are unchanged.
   const RIGHT_ON_SCREEN = -1;   // the step in the car order that brings the car standing to the right
   function stepCar(side) {
+    if (state.proto) { const all = [state.protos, state.novices].find((l) => l.some((c) => c.id === state.proto.car)) || [protoById(state.proto.car)], at = all.findIndex((c) => c.id === state.proto.car); return side === 'left' || side === 'right' ? selectProto(all[(at + (side === 'right' ? 1 : -1) + all.length) % all.length].id) : state; }   // among its own kind while one is chosen
     const n = state.cars.length; if (n < 2 || (side !== 'left' && side !== 'right')) return state;
     const i = Math.max(0, state.cars.indexOf(entryOf(state.choice.car))), d = side === 'right' ? RIGHT_ON_SCREEN : -RIGHT_ON_SCREEN;
     return selectCar(shownVariant(state.cars[(((i + d) % n) + n) % n].id));
@@ -398,7 +412,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
     // B's RaceSpec (src-tauri/src/launch.rs, camelCase): skin and layout empty for none; minutes and laps only where the session takes them (u32 fields with
     // a default, so they are left out, never null); aiCount 0 but in a race; hour a number, 8 to 18, minutes as its fraction
     const [h, m] = r.time.split(':').map(Number);
-    const out = { car: state.choice.car, skin: state.choice.skin || '', track: state.choice.track, layout: (l && l.id) || '', session: r.mode, aiCount: r.mode === 'race' ? clamp(r.ai, [1, aiMax()]) : 0, hour: h + m / 60, weather: r.weather };
+    const mine = driven(), out = { car: mine.car, skin: mine.skin || '', track: state.choice.track, layout: (l && l.id) || '', session: r.mode, aiCount: r.mode === 'race' ? clamp(r.ai, [1, aiMax()]) : 0, hour: h + m / 60, weather: r.weather };
     if (r.mode === 'practice') out.minutes = r.minutes;
     if (r.mode === 'race') { out.laps = r.laps; out.aiLevel = r.aiLevel; }
     return out;
@@ -447,12 +461,12 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
    * -> [{ pos, you, name, car, skin, level }], [] outside a race or with no car.
    */
   function grid() {
-    const c = car(); if (state.race.mode !== 'race' || !c) return [];
+    const c = state.proto ? protoById(state.proto.car) : car(); if (state.race.mode !== 'race' || !c) return [];
     const n = clamp(state.race.ai, [1, aiMax()]), skins = c.skins.map((s) => s.id).sort();
     const nameOf = (id) => (c.skins.find((s) => s.id === id) || {}).name || id;
     const out = [];
     for (let i = 0; i < n; i++) { const sk = skins.length ? skins[i % skins.length] : null; out.push({ pos: i + 1, you: false, name: `AI ${i + 1}`, car: c.name, skin: sk && nameOf(sk), level: state.race.aiLevel }); }
-    const mine = c.skins.find((s) => s.id === state.choice.skin);
+    const mine = c.skins.find((s) => s.id === driven().skin);
     out.push({ pos: n + 1, you: true, name: 'You', car: c.name, skin: mine ? mine.name : null, level: null });
     return out;
   }
@@ -500,7 +514,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   return {
     get state() { return state; },
     subscribe(fn) { if (typeof fn !== 'function') throw new Error('HOME_SUBSCRIBE: needs a function'); subs.add(fn); return () => subs.delete(fn); },
-    scan, media, selectCar, stepCar, selectSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx, setSound, setWind, setMusic, readTunes, pickTunes, playTunes, stopTunes, nextTune, tuneFailed, song, setWorld, worlds,
+    scan, media, selectCar, selectProto, selectProtoSkin, driven, stepCar, selectSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx, setSound, setWind, setMusic, readTunes, pickTunes, playTunes, stopTunes, nextTune, tuneFailed, song, setWorld, worlds,
     blocked, spec, drive, poll, stopWaiting, setCmPath, welcomed, carView, trackView, trackLabel, grid, image, imageError, preferShownTrack,
     car: () => car(), track: () => track(), layout, aiMax,
     findCar: (id) => car(id), carEntry: (id = state.choice.car) => entryOf(id), shownVariant,

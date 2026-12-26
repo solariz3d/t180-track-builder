@@ -85,7 +85,8 @@ export function createHeld({ renderer, scene, camera, pass, lives, time, say = (
   let on = true, eye = null, since = 0, starts = [], restUntil = 0;
   let stage = 'look', unread = [], drawn = [], things = null, live = null, lamps = null, set = [], setWas = [], setAt = 0, why = '', lampWas = null, all = null, at = 0, filled = 0, next = 0, sliceAt = 0, used = 0, was = null, pace = [], paceWhole = 0;   // 'look' -> 'read' -> 'sort' -> 'fill' -> 'held', or 'let be'
   const kind = new WeakMap(), moved = new Set(), told = new Set(), count = { whole: 0, held: 0, slices: 0, busy: 0 };   // object -> { material, live }; what was held and moved; their names
-  const eyeNow = () => [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements, pass.renderTarget.width, pass.renderTarget.height];
+  // three brings the eye's matrix up to date only as it paints, and lookAt before it turns: until then the matrix has the new place and the old direction, and a turn alone would go unseen
+  const eyeNow = () => { camera.updateMatrixWorld(); return [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements, pass.renderTarget.width, pass.renderTarget.height]; };
   const lampNow = () => { const l = []; for (const o of lamps) l.push(shows(o) ? 1 : 0, o.intensity, sumOf(o.color), sumOf(o.matrixWorld)); return l; };
   // the numbers the page sets in the held things' shaders: does one go faster than a creep, or jump?
   // Told over WINDOW s: from one frame to the next the clock's own unrest looks like speed
@@ -97,7 +98,8 @@ export function createHeld({ renderer, scene, camera, pass, lives, time, say = (
   const isLive = (o) => { if (moved.has(o) || o.layers.mask & ~1) return true; const k = known(o); return !!k && k.live; };
   // what a drawing's shader reads: the clock, and the numbers the page sets itself (three sets the others as it draws)
   // The place of an object is not one of them, though it looks it: three has one number for all objects' places (Object3DNode.uniformNode) and leaves in it that of the last one drawn. (changed looks at the places)
-  const reads = (ro) => { const r = { clock: false, set: [] }, places = new Set(ro.getNodeBuilderState().updateNodes.map((n) => n.uniformNode)); for (const g of ro.getBindings()) for (const b of g.bindings) for (const u of b.uniforms || []) { const n = u.nodeUniform && u.nodeUniform.node; if (!n) continue; if (n === time) r.clock = true; else if (n.updateType === 'none' && !places.has(n)) r.set.push(n); } return r; };
+  // Nor is a property of a material (its roughness, its glow): three has one number for all materials' (ReferenceNode.node, where it names no object), and which was worked out last goes by what replay.js played
+  const reads = (ro) => { const r = { clock: false, set: [] }, places = new Set(ro.getNodeBuilderState().updateNodes.flatMap((n) => [n.uniformNode, n.object === null ? n.node : null])); for (const g of ro.getBindings()) for (const b of g.bindings) for (const u of b.uniforms || []) { const n = u.nodeUniform && u.nodeUniform.node; if (!n) continue; if (n === time) r.clock = true; else if (n.updateType === 'none' && !places.has(n)) r.set.push(n); } return r; };
   // the drawings the pass makes of the scene, seen as they go to the card
   const watched = (paint) => { const B = renderer.backend, own = Object.hasOwn(B, 'draw'), was = B.draw, seen = [];
     B.draw = function (ro, info) { if (ro.camera === camera && ro.context.renderTarget === pass.renderTarget) seen.push(ro); return was.call(this, ro, info); };
