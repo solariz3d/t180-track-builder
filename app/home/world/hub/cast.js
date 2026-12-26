@@ -10,9 +10,15 @@
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { noise as mx_noise_float, only } from './noise.js';   // three's, quicker to compile
 import { TIE } from './shell_geo.js';
-const { Fn, If, float, vec2, vec3, abs, fract, floor, length, smoothstep, mix, max, min, step, hash, fwidth, dFdx, dFdy } = TSL;
+const { Fn, If, float, vec2, vec3, abs, fract, floor, length, smoothstep, mix, max, min, step, hash, dot, fwidth, dFdx, dFdy } = TSL;
 const fallTo = (a, b, x) => float(1).sub(smoothstep(a, b, x));
 const line = (d, w, f) => { const h = f.max(1e-4).mul(0.5); return min(d.add(h), w).sub(max(d.sub(h), -w)).max(0).div(h.mul(2)).min(1); };
+// A JOINT OR A SEAM that is a soft-sided cut: 0 along its middle out to a metres, 1 from b on. d: how far from the middle; f: how much of d a point of the picture covers. It is never drawn
+// narrower than two points: as many times as it is widened, so many times paler it is. Left at its own width, some points hit a joint far off and the next missed it: a whole line of
+// it stood for one picture and was gone in the next. over(q, way): f for a line that runs across `way`, a direction in q's own plane, with no jump where an angle comes round
+export const groove = (a, b, d, f) => { const wide = max(f.div((a + b) / 2), 1); return float(1).sub(fallTo(wide.mul(a), wide.mul(b), d).div(wide)); };
+export const over = (q, way) => abs(dot(dFdx(q), way)).add(abs(dot(dFdy(q), way)));
+export const round = (P) => { const q = P.xz; return over(q, vec2(q.y.negate(), q.x).div(length(q).max(1e-3))); };   // the way round the hub's middle, where a joint at every pillar is crossed
 const disc = (d, r, f) => r.sub(d).div(f.max(1e-4)).add(0.5).clamp(0, 1).mul(r.mul(r).mul(4).div(f.mul(f).add(r.mul(r).mul(4))));
 const WIDE = 0.15, PANEL = [2 * TIE.u, 2 * TIE.v];   // m: a board; a panel of the form, which has one tie
 

@@ -61,3 +61,18 @@ test('a plant cleared from under something built goes from the near copies too, 
     assert.equal(standing(), 0);
   } finally { console.error = said; }
 });
+
+// three hands the card a short list of matrices as it stands at every draw, marked or not; the seats beside it go only when they are marked. A list half gathered would stand a plant where none grows
+test('while the near plants are gathered in pieces, the matrices the card reads stay those of the last whole gathering', async () => {
+  const said = console.error, clock = performance.now; console.error = () => {};
+  try {
+    const THREE = await import('../vendor/three/build/three.webgpu.js'), { wildPlants, STEP } = await import('../home/world/hub/garden_wild.js');
+    const group = new THREE.Group(), one = () => 1; wildPlants({ list: list(), stands: () => true, land: { normalAt: () => [0, 1, 0], at: () => 0 }, yAt: () => 0, light: { U: { toSun: new THREE.Vector3(0, 1, 0) }, lit: one, fog: one, shadeOf: one, skin: one }, basic: () => new THREE.MeshBasicNodeMaterial(), group, tiles: [], geos: [], owned: [] });
+    const near = group.children.filter((m) => /^wild-near/.test(m.name)), camera = new THREE.PerspectiveCamera(60, 1.6, 0.1, 5000);
+    const draw = (x) => { camera.position.set(x, 2, 0); camera.lookAt(x + 9, 2, 0); camera.updateMatrixWorld(true); near.forEach((m) => m.onBeforeRender(null, null, camera)); };
+    draw(200); const held = near.map((m) => ({ version: m.geometry.attributes.aSeat.version, matrices: m.instanceMatrix.array.slice() }));
+    let ms = clock.call(performance); performance.now = () => (ms += 1);   // every look at the clock costs a millisecond: a piece a frame
+    let between = 0, sent = 0; for (let k = 0; k < 4000 && sent < near.length; k++) { draw(200 + STEP - 3); sent = 0; near.forEach((m, i) => { if (m.geometry.attributes.aSeat.version !== held[i].version) { sent++; return; } between++; assert.deepEqual(m.instanceMatrix.array, held[i].matrices, `${m.name}, frame ${k}`); }); }
+    assert.equal(sent, near.length); assert.ok(between > near.length, `${between} looks at a list not yet sent`);
+  } finally { console.error = said; performance.now = clock; }
+});

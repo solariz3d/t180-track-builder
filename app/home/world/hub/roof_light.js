@@ -7,6 +7,7 @@
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
 import { TAU } from './roof_plan.js';
+import { groove, round } from './cast.js';
 const { Fn, float, vec2, vec3, positionWorld, normalWorld, cameraPosition, normalize, dot, abs, floor, fract, length, smoothstep, mix, max, step, select, atan, hash, fwidth } = TSL;
 export const SAND = [0.46, 0.27, 0.17];               // the desert's dust, blown into the corners
 export const SKY = 0.4 / 0.095;                       // as the room's: the open sky's light over the core's (roof.js, what the panels mirror)
@@ -30,7 +31,7 @@ export function roofLight(plan, mats) {
   const arcOf = (P) => atan(P.z, P.x).mul(length(P.xz));
   // cast concrete: the pours' joint at every pillar, rain streaks down its sides, lime where water has come through, dust on whatever faces up. Its warmth is the shell's
   const cast = (k = 1) => mat((P, N) => { const flat = step(0.75, abs(N.y)), r = length(P.xz), s = arcOf(P), c = concrete(s, mix(P.y, r, flat)), side = float(1).sub(flat);
-    const j = float(0.5).sub(abs(fract(atan(P.z, P.x).sub(R.a0).div(R.step)).sub(0.5))).mul(R.step).mul(r), joint = smoothstep(0.012, 0.03, j).mul(0.45).add(0.55);
+    const j = float(0.5).sub(abs(fract(atan(P.z, P.x).sub(R.a0).div(R.step)).sub(0.5))).mul(R.step).mul(r), joint = groove(0.012, 0.03, j, round(P)).mul(0.45).add(0.55);
     const rain = smoothstep(0.05, 0.6, mx_noise_float(vec3(s.mul(1.7), P.y.mul(0.12), 4.0))).mul(side).mul(0.26), lime = smoothstep(0.35, 0.7, mx_noise_float(vec3(s.mul(3.1), P.y.mul(0.2), 14.0))).mul(side).mul(0.06);
     return mix(c.mul(grain(vec2(s, mix(P.y, r, flat)))).mul(joint).mul(float(1).sub(rain)).add(lime), vec3(...SAND).mul(0.8), max(N.y, 0).mul(0.28)).mul(vec3(1.42, 1.36, 1.27)).mul(k); });
   const steel = mat((P) => vec3(0.2, 0.205, 0.21).mul(mx_noise_float(P.mul(2.6)).mul(0.1).add(0.95)));

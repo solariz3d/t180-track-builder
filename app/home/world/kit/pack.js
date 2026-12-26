@@ -8,6 +8,7 @@
 //   nearRows(rows, part, dress, { at, tile })   the copies near to, a square at a time, each its own draws: what stands in where joinRows() leaves off
 //   nearing(rows, part, dress, { at, tile })    the same work as steps, a square a step
 //   toneOf(type)                          TSL: a copy's tone, in a material of your own for any of the three
+//                                         a shape that has aSide (thin.js, sided) keeps it, turned as its copy is; a piece none of whose shapes has it is no larger for it
 //   handedOver()                          TSL: the positionNode a material of your own must carry to be joined past a distance (the kit's surfaces have it)
 //
 // NEAR AND FAR. A joined piece is one draw for the whole place, but the square the eye stands in must be drawn as it looks close to. So each point of a joined piece knows the
@@ -46,7 +47,7 @@ export function* nearing(rows, part, dress, { at, tile }) {
   return root;
 }
 
-// a point: position 3, normal 3, uv 2, color 4, aTone 1 to 4, aOwnY 1 (its height in the master, which the dirt from the ground up goes by), aHome 4. All in one buffer
+// a point: position 3, normal 3, uv 2, color 4, aTone 1 to 4, aOwnY 1 (its height in the master, which the dirt from the ground up goes by), aHome 4, and aSide 4 where a shape in the piece has one. All in one buffer
 export const whole = (steps) => { for (;;) { const s = steps.next(); if (s.done) return s.value; } };
 export const joinRows = (rows, masters, o) => whole(joining(rows, masters, o));
 export function* joining(rows, masters, { name = 'joined' } = {}) {
@@ -55,17 +56,18 @@ export function* joining(rows, masters, { name = 'joined' } = {}) {
     const worn = m.part.prims.map((p) => [p, m.dress(p.surface)]).filter(([, mat]) => mat);
     for (const [p, mat] of worn) { if (at && !mat.positionNode) throw new Error(`kit list: ${of}'s ${p.surface} is joined past ${at} m in a material without handedOver(): it would be drawn twice close to`); if (!by.has(mat)) by.set(mat, []); }
     for (const sq of at ? squares(own, m.tile) : [own]) { const c = middleOf(sq), home = [c.x, c.y, c.z, at ? at - AWAY : 0]; for (const r of sq) { const M = matrix4Of(r); for (const [p, mat] of worn) by.get(mat).push({ g: p.geometry, M, tone: r.tone, home }); } } yield; }
-  for (const [mat, all] of by) { const S = 17 + W, points = all.reduce((s, x) => s + x.g.attributes.position.count, 0), f = new Float32Array(points * S), ix = new Uint32Array(all.reduce((s, x) => s + (x.g.index ? x.g.index.count : x.g.attributes.position.count), 0)); let v = 0, k = 0;
+  for (const [mat, all] of by) { const sides = all.some((x) => x.g.attributes.aSide), H = 17 + W, S = H + (sides ? 4 : 0), points = all.reduce((s, x) => s + x.g.attributes.position.count, 0), f = new Float32Array(points * S), ix = new Uint32Array(all.reduce((s, x) => s + (x.g.index ? x.g.index.count : x.g.attributes.position.count), 0)); let v = 0, k = 0;
     // (every far place on the map comes through here, millions of points: the numbers are read straight from their lists, and the sums are three's own for a point and a direction, in its order)
-    const lists = new Map(), listsOf = (g) => { if (!lists.has(g)) { const { position, normal, uv, color } = g.attributes; lists.set(g, [position, normal, uv, color].map(rowsOf)); } return lists.get(g); };
-    for (const { g, M, tone, home } of all) { const { position: p } = g.attributes, [P, N, U, C] = listsOf(g), t = Array.isArray(tone) ? tone : [tone], e = M.elements, m = [...N3.getNormalMatrix(M).elements];
+    const lists = new Map(), listsOf = (g) => { if (!lists.has(g)) { const { position, normal, uv, color } = g.attributes; lists.set(g, [position, normal, uv, color, ...(g.attributes.aSide ? [g.attributes.aSide] : [])].map(rowsOf)); } return lists.get(g); };
+    for (const { g, M, tone, home } of all) { const { position: p } = g.attributes, [P, N, U, C, D] = listsOf(g), t = Array.isArray(tone) ? tone : [tone], e = M.elements, m = [...N3.getNormalMatrix(M).elements];
       for (let i = 0; i < p.count; i++) { if (i && !(i & 1023)) yield; let o = (v + i) * S, a = P.from + i * P.step, x = P.a[a], y = P.a[a + 1], z = P.a[a + 2]; const w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]); f[o + 12 + W] = y;
         f[o] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w; f[o + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w; f[o + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
         a = N.from + i * N.step; x = N.a[a]; y = N.a[a + 1]; z = N.a[a + 2]; const nx = m[0] * x + m[3] * y + m[6] * z, ny = m[1] * x + m[4] * y + m[7] * z, nz = m[2] * x + m[5] * y + m[8] * z, l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); f[o + 3] = nx * l; f[o + 4] = ny * l; f[o + 5] = nz * l;
         a = U.from + i * U.step; f[o + 6] = U.a[a]; f[o + 7] = U.a[a + 1]; a = C.from + i * C.step; f[o + 8] = C.a[a]; f[o + 9] = C.a[a + 1]; f[o + 10] = C.a[a + 2]; f[o + 11] = C.a[a + 3];
-        for (let k = 0; k < t.length; k++) f[o + 12 + k] = t[k]; o += 13 + W; f[o] = home[0]; f[o + 1] = home[1]; f[o + 2] = home[2]; f[o + 3] = home[3]; }
+        for (let k = 0; k < t.length; k++) f[o + 12 + k] = t[k]; o += 13 + W; f[o] = home[0]; f[o + 1] = home[1]; f[o + 2] = home[2]; f[o + 3] = home[3];
+        if (D) { a = D.from + i * D.step; x = D.a[a]; y = D.a[a + 1]; z = D.a[a + 2]; o += 4; f[o] = e[0] * x + e[4] * y + e[8] * z; f[o + 1] = e[1] * x + e[5] * y + e[9] * z; f[o + 2] = e[2] * x + e[6] * y + e[10] * z; f[o + 3] = D.a[a + 3]; } }
       const c = g.index ? g.index.count : p.count; for (let i = 0; i < c; i++) ix[k++] = v + (g.index ? g.index.getX(i) : i); v += p.count; yield; }
-    const data = new THREE.InterleavedBuffer(f, S), g = new THREE.BufferGeometry(); let at = 0; for (const [a, n] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 4], ['aTone', W], ['aOwnY', 1], ['aHome', 4]]) { g.setAttribute(a, new THREE.InterleavedBufferAttribute(data, n, at)); at += n; }
+    const data = new THREE.InterleavedBuffer(f, S), g = new THREE.BufferGeometry(); let at = 0; for (const [a, n] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 4], ['aTone', W], ['aOwnY', 1], ['aHome', 4], ...(sides ? [['aSide', 4]] : [])]) { g.setAttribute(a, new THREE.InterleavedBufferAttribute(data, n, at)); at += n; }
     g.setIndex(new THREE.BufferAttribute(ix, 1)); bound(g); root.userData.shapes.push(g); const m = new THREE.Mesh(g, mat); m.name = `${name}-${mat.name}`; root.add(m); yield; }
   return root;
 }

@@ -18,7 +18,7 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { noise as mx_noise_float, only } from './noise.js';   // three's, quicker to compile
 import { fallTo } from './sun.js';
-import { cast } from './cast.js';
+import { cast, groove, over } from './cast.js';
 const { Fn, float, vec2, vec3, abs, fract, floor, length, smoothstep, hash, min, select, positionWorld, normalWorld, normalize } = TSL;
 
 export const strip = (g) => { g = g.index ? g.toNonIndexed() : g; if (g.attributes.uv) g.deleteAttribute('uv'); if (!g.attributes.normal) g.computeVertexNormals(); return g; };   // one attribute set for a merge
@@ -32,7 +32,7 @@ export function createMaterials(sun) {
   const formply = Fn(([u, v]) => {
     const su = u.div(2.4), sv = v.div(1.2), fu = fract(su), fv = fract(sv), id = hash(floor(su).mul(7.3).add(floor(sv).mul(13.1)).add(3.0));
     const e = min(min(fu, float(1).sub(fu)).mul(2.4), min(fv, float(1).sub(fv)).mul(1.2)).toVar();
-    const seam = smoothstep(0.004, 0.016, e).mul(0.4).add(0.6), lip = fallTo(0.016, 0.05, e).mul(0.07);
+    const cut = (x, size, f) => groove(0.004, 0.016, min(x, float(1).sub(x)).mul(size), f), seam = cut(fu, 2.4, over(vec2(u, 0), vec2(1, 0))).mul(cut(fv, 1.2, over(vec2(v, 0), vec2(1, 0)))).mul(0.4).add(0.6), lip = fallTo(0.016, 0.05, e).mul(0.07);
     const grain = mx_noise_float(vec3(u.mul(0.6), v.mul(9), id.mul(40))).mul(0.05), mottle = mx_noise_float(vec3(u.mul(0.35), v.mul(0.35), 1.9)).mul(0.1);
     const tr = length(vec2(fract(su.mul(2)).sub(0.5).mul(1.2), fract(sv.mul(2)).sub(0.5).mul(0.6)));
     const tie = smoothstep(0.024, 0.032, tr).mul(0.6).add(0.4).mul(float(1).add(fallTo(0.04, 0.055, tr).mul(smoothstep(0.024, 0.032, tr)).mul(0.22)));
