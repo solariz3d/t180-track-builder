@@ -81,3 +81,9 @@ test('a place that is ready stays hidden, whatever its own tick does, until it m
   assert.ok(waits.r > 120 && waits.r < 140 && Math.abs(waits.x - 40) < 1e-6 && waits.near === 100, 'a ball round all of it, its far piece too');
   h.tick(1 / 60, cam); assert.equal(seenBy, true, 'its tick finds it as ever'); assert.equal(g.visible, false); waits.show(); assert.equal(g.visible, true); assert.equal(said, 1); h.tick(1 / 60, cam); assert.equal(g.visible, true);
 });
+
+test('a place whose row stands elsewhere than it does waits by the ball it gives itself', async () => {
+  const THREE = await three(), A = await import('../home/world/areas/index.js'); let waits = null; const ball = { x: 300, y: 5, z: 0, r: 30 };
+  const h = A.loadAreas({ ctx: { THREE, sun: () => ({}), breathe: async () => {}, others: {} }, parent: new THREE.Scene(), compile: async () => {}, order: ['a'], plan: { a: { ...place, x: 0, z: 0, footprint: { r: 400 } } }, arrive: { wait: (q) => { waits = q; } }, modules: { a: async () => ({ build: async () => ({ group: new THREE.Group(), ball }) }) } });
+  await h.done; assert.deepEqual([waits.x, waits.y, waits.z, waits.r], [300, 5, 0, 30]);
+});

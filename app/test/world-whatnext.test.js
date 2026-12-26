@@ -27,9 +27,9 @@ test('the place the eye stands at comes before what it looks at', async () => {
   const { createNext } = await at('home/world/areas/whatnext.js'), next = createNext({ at: flat, plan: { far: place(3000, -2000), here: place(3000, 300, { swap: 400 }) } });
   assert.equal(next.pick(['far', 'here'], await eye(3000, 0, 0)), 'here');
 });
-test('of the real places none is taken to stand at the hub, and the lines, which run everywhere, wait their turn in the list', async () => {
+test('of the real places only the one behind the hub is taken to stand at it, and comes first; the lines, which run everywhere, wait their turn in the list', async () => {
   const { createNext } = await at('home/world/areas/whatnext.js'), P = await at('home/world/areas/plan.js'), I = await at('home/world/areas/index.js'), plan = { ...P.AREAS, ...P.BESIDE }, next = createNext({ at: flat, plan });
-  for (const turn of [0, 45, 90, 135, 180, 225, 270, 315]) { const first = next.pick(I.ORDER, await eye(0, 0, turn)); assert.notEqual(first, 'circuit'); const p = plan[first], g = turn * Math.PI / 180; if (first !== 'lines') assert.ok(-p.x * Math.sin(g) - p.z * Math.cos(g) > 0, `${first} is behind an eye turned ${turn}`); }
+  for (const turn of [0, 45, 90, 135, 180, 225, 270, 315]) { assert.equal(next.pick(I.ORDER, await eye(0, 0, turn)), 'protos'); const first = next.pick(I.ORDER.filter((n) => n !== 'protos'), await eye(0, 0, turn)); assert.notEqual(first, 'circuit'); const p = plan[first], g = turn * Math.PI / 180; if (first !== 'lines') assert.ok(-p.x * Math.sin(g) - p.z * Math.cos(g) > 0, `${first} is behind an eye turned ${turn}`); }
 });
 test('with no eye to ask, or one that looks straight down, it is the fixed list', async () => {
   const { createNext } = await at('home/world/areas/whatnext.js'), next = createNext({ at: flat, plan: { a: place(0, 2000), b: place(0, -2000) } });

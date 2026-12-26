@@ -93,7 +93,8 @@ export async function build(ctx, _, kit) {
   const heightAt = (x, z) => ctx.land.at(x, z), l0 = P.bridge.from, l1 = P.c - R;
   group.add(S.ground(heightAt, kit.light, { feet: [{ x: mid[0] + 9 * Math.cos(P.a), z: mid[2] + 9 * Math.sin(P.a), r: R }] }));
   const [bx, bz] = [(l0 + l1) / 2 * Math.cos(P.a), (l0 + l1) / 2 * Math.sin(P.a)], c = [P.c * Math.cos(P.a), P.c * Math.sin(P.a)];
-  return { group, footprints: [{ x: c[0], z: c[1], r: R + 5 }, { x: bx, z: bz, r: (l1 - l0) / 2 + 1 }], 
+  // ball: the round place as the eye in the hub sees it. Its row is the hub's own middle, and an eye that stands in what comes in can only be shown it as it looks
+  return { group, ball: { x: c[0], y: P.top + 4, z: c[1], r: R + 5 }, footprints: [{ x: c[0], z: c[1], r: R + 5 }, { x: bx, z: bz, r: (l1 - l0) / 2 + 1 }], 
     // the place is seen: its cars may come (protocars.js). Each stands on its plate with its nose to the middle
     shown() { const m = inWorld(P, 0, 0); cars.stand(P.bays.map((b) => { const [x, z] = inWorld(P, b.x, b.z); return { x, y: P.top + 0.16, z, yaw: Math.atan2(m[0] - x, m[1] - z) }; })); },
     dispose() { plants.dispose(); own.forEach((g) => g.dispose()); }, stats: { tris, bays: P.bays.length } };
