@@ -152,7 +152,7 @@ function boards(w, ground) { const feet = [];
     feet.push({ x: k * 58.5, z: 22.7, w: 12, d: 6.6 }); }
   return feet; }
 
-export function more(w, ground) { const blades = takeWheel(w), feet = boards(w, ground); beacon(w); biplane(w); pickup(w); camp(w); small(w);
+export async function more(w, ground, rest = () => {}) { const blades = takeWheel(w), feet = boards(w, ground); for (const put of [beacon, biplane, pickup, camp, small]) { await rest(); put(w); } await rest();
   return { feet, live: (kit, S) => live(kit, S, blades), lamps: [{ at: fromBeacon(-3.7, 2.75, 0), power: 3.5, reach: 14 }, { at: [POST[0], 3.05, POST[1]], power: 3, reach: 13 }, { at: [38.3, 3.4, -12], power: 3.2, reach: 13 }, { at: turned(TRUCK.x, TRUCK.z, TRUCK.ry)(-0.48, 1.65, 1.0), power: 2.2, reach: 8 }] }; }
 
 // ---- what moves. Its colours are its own: one paint, a colour to each corner ----

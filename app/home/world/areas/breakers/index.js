@@ -62,10 +62,11 @@ function tyres(w, ground) { const { x: X, z: Z } = AT.tyres, r = rnd(77), WX = 3
   // and the ones worth something, by the gate
   for (const [x, z, n] of [[5.6, 38.2, 6], [4.8, 38.7, 5], [6.3, 38.9, 4]]) put(w, 'tyres', x, z, 0, { n }); put(w, 'sign', 2.4, 38.4, 0.12, { w: 2.6, h: 1.1, text: ['TYRES', 'FOR DRIFTERS'], ink: 'brown' }); }
 
-function yard(w, ground) { crane(w, ground); stacks(w, ground); doors(w, ground); gate(w, ground); tyres(w, ground);
+async function yard(w, ground, place, rest = () => {}) { for (const put of [crane, stacks, doors, gate, tyres]) { put(w, ground); await rest(); }
   put(w, 'lorry', AT.lorry.x, AT.lorry.z, -PI / 2, { paint: 'teal', picture: 'lorry', wheels: false, seed: 4 });
   // the lorry that still runs, loaded with pressed ones, its nose to the gate
   put(w, 'lorry', 5.5, 16, 0.06, { paint: 'coral', box: false, seed: 11 }); const r = rnd(12), G = sees(w, 5.5, 16, { wide: 2.5, long: 9.6, turn: 0.06 }); w.at(5.5, G.y, 16, { ry: 0.06, rx: G.rx, rz: G.rz }, () => { for (const [z, n] of [[-2.6, 5], [0.0, 0]]) for (let k = 0; k < n; k++) w.at(0, 1.02 + k * FLAT, z + 0.4, { ry: (r() - 0.5) * 0.06 }, () => pressed(w, PAINTS[(k * 3 + 1) % 6], r)); });
+  await rest();
   // who runs it: a caravan just inside the gate, a table of parts, engines in a row, one car half apart
   const o = AT.office; put(w, 'caravan', o.x, o.z, -PI / 2, { paint: 'cream', lit: true, awning: false, seed: 2 }); put(w, 'chair', o.x - 1.4, o.z + 2.6, -0.4, { paint: 'coral' }); put(w, 'table', o.x + 0.8, o.z + 3.1, 0.1); put(w, 'barrel', o.x + 3.4, o.z + 1.9, 0, { paint: 'mustard' });
   put(w, 'car', 21.5, 14.5, -0.5, { kind: 'pickup', paint: 'sky', bonnet: 'up', wheels: false, seed: 9 }); for (let i = 0; i < 6; i++) { const x = 23.2 + (i % 2) * 0.12, z = 6.5 - i * 1.35, y = ground(x, z); w.at(x, y, z, PI / 2 + 0.2 * Math.sin(i * 3), () => engine(w)); } w.stood.push({ x: 23.2, z: 3, r: 4 });
@@ -76,4 +77,4 @@ function yard(w, ground) { crane(w, ground); stacks(w, ground); doors(w, ground)
   return { lamps: [{ at: at(14.6, 16.6, 0.6), power: 24, reach: 34, colour: [1, 0.86, 0.62] }, { at: at(37, 3.4, 41), power: 1.7, reach: 11, colour: [1, 0.84, 0.6] }, { at: at(o.x - 1, 2.3, o.z + 2.4), power: 0.9, reach: 8 }] }; }
 
 export { yard };
-export const build = (ctx, place, kit) => raise(ctx, place, kit, yard, { name: 'breakers', radius: 62, size: 1024 });
+export const build = (ctx, place, kit) => raise(ctx, place, kit, (w, g, p) => yard(w, g, p, ctx.breathe), { name: 'breakers', radius: 62, size: 1024 });

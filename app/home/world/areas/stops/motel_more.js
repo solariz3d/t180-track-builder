@@ -131,11 +131,11 @@ function machines(w) { w.at(19.95, 0.2, 14.75, 0, () => { w.box('white', 1.15, 1
   for (let i = 0; i < 7; i++) { const z = -29.5 + i * 8.4; if (z > 24) continue; w.cyl(i % 2 ? 'tin' : 'teal', 0.2, 0.3, 0.45, -22.75, 0.18, z, { seg: 14 }); agave(w, -22.75, 0.6, z, 0.5, i % 3 ? 'mint' : 'green'); } w.at(-23.2, 0.18, 8.6, 0.4, () => { w.box('brown', 0.7, 0.5, 0.22, 0, 0, 0); w.box('coral', 0.5, 0.4, 0.2, 0.1, 0, 0.34); w.box('chrome', 0.14, 0.04, 0.04, 0, 0.5, 0); });
   w.at(-23.0, 0.18, -10.4, 0.08, () => { for (const y of [0.15, 0.55, 0.95]) w.box('white', 0.6, 0.04, 1.1, 0, y, 0); for (const a of [-0.27, 0.27]) for (const b of [-0.5, 0.5]) w.cyl('chrome', 0.018, 0.018, 1.0, a, 0, b, { seg: 6 }); for (let i = 0; i < 4; i++) w.box(i % 2 ? 'mint' : 'cream', 0.46, 0.09, 0.36, 0, 0.99 + i * 0.09, -0.26); w.box('sky', 0.5, 0.3, 0.8, 0, 0.59, 0); w.tube('timber', [[0.2, 0.2, 0.5], [0.24, 1.75, 0.56]], 0.02, 5); }); }
 
-export function more(w, ground) {
-  sundial(w); poolside(w); garden(w); postcard(w); w.fine(() => { fire(w); golf(w); machines(w); });
+export async function more(w, ground, rest = () => {}) {
+  for (const put of [sundial, poolside, garden, postcard]) { put(w); await rest(); } w.fine(() => { fire(w); golf(w); machines(w); }); await rest();
   car(w, 8.5, 14.9, Math.PI / 2, 'tealgloss', { kind: 'wagon', top: 'enamel' }); car(w, 8.5, 19.1, Math.PI / 2, 'orangegloss', { kind: 'open' }); car(w, -18.2, 6.3, -Math.PI / 2, 'mint', { kind: 'small', top: 'cream' }); covered(w, -17.6, 14.7, Math.PI / 2); car(w, 2.3, -23.9, Math.PI, 'redgloss', { kind: 'sedan', top: 'enamel' });
-  const lawn = post(w, 31.4, 19.6, 4.2), sign = [44.1, 6.4, 21.0]; strung(w, [30.4, 5.5, 17.3], lawn, 0.25, 0.55, ['coral', 'mustard', 'teal', 'cream']); strung(w, lawn, sign, 1.0, 0.55, ['coral', 'mustard', 'teal', 'cream']);
-  for (const [x, z] of [[62, 12], [64.5, 9.5], [-62, 6], [-44, -18], [-40, -26], [-58, -12], [70, 20]]) { const y = ground(x, z); w.at(x, y, z, x, () => { saguaro(w, 0, 0, 2.6 + (Math.abs(x) % 5) * 0.55, [[1.0, 1.2, 0.75, 1.2], [4.0, 1.5, 0.7, 0.9]], 0.27); agave(w, 1.6, 0, 0.9, 0.7); }); } for (const [x, z, y] of [[44.6, -9.2, 0], [44.6, -9.2, 0.27], [45.3, -9.0, 0]]) tyre(w, x, y + 0.13, z);
+  await rest(); const lawn = post(w, 31.4, 19.6, 4.2), sign = [44.1, 6.4, 21.0]; strung(w, [30.4, 5.5, 17.3], lawn, 0.25, 0.55, ['coral', 'mustard', 'teal', 'cream']); strung(w, lawn, sign, 1.0, 0.55, ['coral', 'mustard', 'teal', 'cream']);
+  for (const [x, z] of [[62, 12], [64.5, 9.5], [-62, 6], [-44, -18], [-40, -26], [-58, -12], [70, 20]]) { await rest(); const y = ground(x, z); w.at(x, y, z, x, () => { saguaro(w, 0, 0, 2.6 + (Math.abs(x) % 5) * 0.55, [[1.0, 1.2, 0.75, 1.2], [4.0, 1.5, 0.7, 0.9]], 0.27); agave(w, 1.6, 0, 0.9, 0.7); }); } for (const [x, z, y] of [[44.6, -9.2, 0], [44.6, -9.2, 0.27], [45.3, -9.0, 0]]) tyre(w, x, y + 0.13, z);
 
   // WHAT MOVES. After dusk the blade throws no shadow to go by, so the hour is a line of light on the floor: it lies on the line where the sun's shadow would be at that hour of the
   // day, by the hub's own clock. And the fire burns
