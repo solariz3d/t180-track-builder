@@ -374,7 +374,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     loader = loadAreas({ ctx, parent: group, compile, kit, onArea: (rec) => clearUnder(rec) }); await loader.done; if (gone) return;
     stops = loadAreas({ ctx, parent: group, compile, kit, plan: STOPS, order: STOP_ORDER, modules: STOP_MODULES, onArea: (rec) => clearUnder(rec) }); await stops.done; await along; await farther;
     // every place stands: what of it the rock hides from the hub is not drawn for an eye in there
-    if (gone || !(W && W.camera)) return; behind = createBehind({ at: land.at, camera: W.camera, root: group }); behind.find(frame).catch((e) => { if (!gone) console.error(`what the rock hides is drawn all the same: ${e && e.stack || e}`); }); };   // the filling stations and the motel along the rim road, after the areas
+    if (gone || !(W && W.camera)) return; behind = createBehind({ at: land.at, camera: W.camera, root: group, table: async () => { const r = await fetch(new URL('./seen_from.json', import.meta.url)); if (!r.ok) throw new Error(`seen_from.json answered ${r.status}`); return r.json(); } }); behind.find(frame).catch((e) => { if (!gone) console.error(`what the rock hides is drawn all the same: ${e && e.stack || e}`); }); };   // the filling stations and the motel along the rim road, after the areas
   // what an area built on is cleared of bushes and stones: CLEAR_MS of looking in a frame, and only at those within the area's own reach. A tile that lost any is
   // sent to the card again whole: once a frame has CLEAR_BYTES of them to send, the rest waits for the next
   const CLEAR_MS = 1, CLEAR_BYTES = 256e3;

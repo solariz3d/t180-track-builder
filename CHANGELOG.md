@@ -253,6 +253,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **From inside the hub, more of what the land hides is left out.** For each cell of the hub, eight metres wide, a table says which pieces outside cannot be seen from it, as the graphics card itself found: among them the solar farm's rows and the river, which
+  no sum had a size for. Only the bare land counts as hiding, drawn four metres lower than it stands, so the table holds for a hub of any size; a piece that has changed is drawn, and after a change to the land the whole table is let be until it is measured again
+  (`node tools/hub-seen.cjs --check` says which). `app/home/world/outside/seen.js`, `behind.js`.
 - **All the roads outside are drawn in a few pieces.** Every length of road was a piece by itself, or one of eight joined afar, near a hundred in the wide views, and each new road added its own. All tar and all earth roads now go into fifteen pieces, in the order
   they are painted in, so a road still lies over the one it lay over; each piece draws only the stretch of itself in the picture, and a new road finds its place by itself. Nothing looks another way. `app/home/world/outside/landdraw.js`.
 - **From inside the hub, what stands behind the rock is no longer drawn.** The hub lies in a bowl of buttes, and most of the places outside, their roads and the land itself lie behind them: out of sight of every camera in there, and drawn all the same. Once
