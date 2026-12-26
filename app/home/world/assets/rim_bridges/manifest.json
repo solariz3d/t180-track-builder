@@ -2,6 +2,7 @@
   "area": "rim_bridges",
   "caps": {"fileBytes":5000000,"videoBytes":5000000},
   "files": [
+    {"file":"gap.glb","source":"tools/blender/rim_bridges/","licence":"own","author":"T-180"},
     {"file":"notch.glb","source":"tools/blender/rim_bridges/","licence":"own","author":"T-180"}
   ]
 }
