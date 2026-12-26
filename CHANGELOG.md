@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The whole world goes to Assetto Corsa in its own look, and a second time in a lighter form.** `tools/world-ac.cjs --paint` paints the land, `--world --look` writes everything in its own ground, rock, tar, brick, concrete, steel and glass where it was plain colours before, with the settings and the soft dark
+  beside it; what no row of the look takes is named at the end. Rock in the places and beside the roads has the land's own beds. A road ends where its tar does: its strip is 2.2 m wider on either side, sand in the hub, and came out as tar. `--lighter` makes a twin of the same files, not a mesh less, whose settings
+  have the game load what is near and skip what stands behind the rock. `src/export/worldlook.js`, `worldhide.js`, `worldroads.js`.
 - **The whole world can be written for Assetto Corsa.** `node tools/world-ac.cjs --world --out <folder>` writes the land, the hub, every road with its lines, what stands beside the roads, all the places and stops, the plants and stones and the water, near and far, and the ground a car
   drives on, with the start on the drive. Colours are plain for now, one small picture a file. The world is put up by its own builders, so a new place comes along by itself, and what is not written (lamps' glow, shadows, steam, words on signs) is listed at the end of the run. Before, only the land and nine places could be written.
   `tools/world-ac.cjs`, `src/export/worldwhole.js`, `worldwrite.js`, `worldroads.js`, `worldplace.js`, `worldland.js`.

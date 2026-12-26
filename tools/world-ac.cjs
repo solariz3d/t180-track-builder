@@ -8,14 +8,18 @@
 //   node tools/world-ac.cjs --places --out <folder> [--place base]                the nine places, or one, a file each
 //   node tools/world-ac.cjs --world --out <folder> [--only roads,hub]              all of it: the land, the hub, the roads, every place, what grows, the water; ground.kn5 has all that is hit and the start on the drive.
 //                                                                                 --only: the files whose names begin so, and nothing of the land. What is left out, and what is grey for want of a colour, is said at the end
+//   node tools/world-ac.cjs --paint <folder> [--dots 4096]                        the land's eight pictures as the look wants them, a program each, four at a time; a picture that is there is left
+//   node tools/world-ac.cjs --world --look <that folder> --out <folder>           the world dressed: every thing in its own look, with the settings (extension/ext_config.ini) and the soft dark; blockers.json: the boxes
+//                                                                                 inside the rock that --lighter takes. What no row of the look's table takes is said at the end
+//   node tools/world-ac.cjs --lighter <track folder> --out <folder>               the same track once more, not a mesh less: second names of its files, and settings that have the game load what is near and skip what the rock hides
 //   node tools/world-ac.cjs --read <folder>[,<folder>]                                       what the files in it come to, and what is drawn of them from the hub, from each place and from the worst spot
 //   node tools/world-ac.cjs --whole                                               writes nothing: every tile and all nine places cut and joined, and counted
 //
 // Every number it prints about a file is read back out of that file, not remembered from writing it. It writes only into --out, and no file that is there already
 // unless --again is said.
-const fs = require('node:fs'), path = require('node:path');
+const fs = require('node:fs'), path = require('node:path'), { spawn } = require('node:child_process');
 const { writeKn5 } = require('../src/export/kn5write.js'), { encodeDds } = require('../src/texture/dds.js'), { readKn5 } = require('./kn5.cjs'), { checkMarkers } = require('../src/export/markers.js'), { modelsIni } = require('../src/export/trackfiles.js');
-const LAND = require('../src/export/worldland.js'), SKIN = require('../src/export/worldskin.js'), PLACE = require('../src/export/worldplace.js'), WHOLE = require('../src/export/worldwhole.js'), WRITE = require('../src/export/worldwrite.js');
+const LAND = require('../src/export/worldland.js'), SKIN = require('../src/export/worldskin.js'), PLACE = require('../src/export/worldplace.js'), WHOLE = require('../src/export/worldwhole.js'), WRITE = require('../src/export/worldwrite.js'), DRESS = require('../src/export/worldlook.js'), HIDE = require('../src/export/worldhide.js'), { openLight } = require('../src/export/look/light.js');
 const HOME = path.join(__dirname, '../app/home/world/outside'), I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], LIMIT = 32768, FAR_END = 20000, GREY = [0.35, 0.33, 0.31];
 const PLAIN_AT = [1500, 1500], BUTTE = 1;   // where the plain tile is taken, m; which of land.js BUTTES
 
@@ -83,7 +87,7 @@ function pad() {
 
 function writeOnce(out, name, again, scene) { const file = path.join(out, name); if (fs.existsSync(file) && !again) throw new Error(`world-ac: ${file} is already there; --again writes over it`); fs.writeFileSync(file, writeKn5(scene)); return tell(file); }
 // also: { open, lower, hits, spots }: a mouth in the rock (worldwhole.js openIn), how far down the ground goes under the roads, and what else is hit, with its own start instead of the pad
-function writeLand(land, S, { out, cell, only, again, reach = 1, last = 4, also = null }) {
+function writeLand(land, S, { out, cell, only, again, reach = 1, last = 4, also = null, dressed = null }) {
   const list = (only ? [only] : land.tiles).map((t) => ({ t, m: LAND.tileMeshes(land, t, S, { reach, last, ...(also ? { open: also.open, lower: also.lower.get(t) } : {}) }) })), far = new Map(), { mesh, spots } = also ? { mesh: null, spots: also.spots } : pad();
   if (cell > 0) { const by = new Map(); for (const { mesh: q, tiles } of LAND.joinFar(list, cell)) for (const m of tiles) { if (!by.has(m)) by.set(m, []); by.get(m).push(q); } for (const [m, l] of by) far.set(m, l); }
   const farOf = (m) => (m.far.length ? far.get(m) || m.far : []);
@@ -92,18 +96,45 @@ function writeLand(land, S, { out, cell, only, again, reach = 1, last = 4, also 
   const ground = plainScene('ground', [...(mesh ? [mesh] : also.hits), ...list.map(({ m }) => m.hit)]); ground.root.children.push(...spots); const c = checkMarkers(ground, { expectedPits: 2 }); if (!c.ok) throw new Error(`world-ac: the start spots: ${JSON.stringify(c.checks || c)}`);
   writeOnce(out, 'ground.kn5', again, ground); const names = ['ground.kn5'];
   const all = [...new Set(list.flatMap(({ m }) => [...m.near, ...m.mid, ...farOf(m)]))];
-  for (const k of [...new Set(all.map((q) => q.sheet))].sort((a, b) => a - b)) { const name = `land_${k}.kn5`; writeOnce(out, name, again, plainScene(`land_${k}`, all.filter((q) => q.sheet === k))); names.push(name); }
+  for (const k of [...new Set(all.map((q) => q.sheet))].sort((a, b) => a - b)) { const name = `land_${k}.kn5`, of = all.filter((q) => q.sheet === k); writeOnce(out, name, again, dressed ? dressed(`land_${k}`, of, k) : plainScene(`land_${k}`, of)); names.push(name); }
   fs.writeFileSync(path.join(out, 'models.ini'), modelsIni(names)); return names;
 }
 
 // ---- the whole world ----
-async function writeWorld(S0, { out, again, only, cell }) {
+// what was painted by --paint
+const painted = (folder, sheet) => { const of = (n) => { const f = path.join(folder, n); if (!fs.existsSync(f)) throw new Error(`world-ac: no ${f}; --paint makes it`); return { name: n, data: fs.readFileSync(f) }; }; return { base: of(`${sheet.name}.dds`), mask: of(`${sheet.name}_mask.dds`) }; };
+async function paint(folder, dots, one) {
+  fs.mkdirSync(folder, { recursive: true }); const there = (k) => ['', '_mask'].every((m) => fs.existsSync(path.join(folder, `land_${k}${m}.dds`)));
+  if (one !== null) { const land = await openLand(), S = LAND.sheetsOf(land), p = DRESS.paintSheet(land, S, one, dots, await openLight(land)); for (const t of [p.mask, p.base]) { fs.writeFileSync(path.join(folder, t.name + '.part'), t.data); fs.renameSync(path.join(folder, t.name + '.part'), path.join(folder, t.name)); } return; }
+  const wait = Array.from({ length: 8 }, (_, k) => k).filter((k) => !there(k)), run = (k) => new Promise((yes, no) => spawn(process.execPath, ['--max-old-space-size=6000', __filename, '--paint', folder, '--dots', String(dots), '--sheet', String(k)], { stdio: 'inherit', windowsHide: true }).on('error', no).on('exit', (code) => (code ? no(new Error(`world-ac: sheet ${k} was not painted`)) : yes())));
+  await Promise.all(Array.from({ length: 4 }, async () => { while (wait.length) { const k = wait.shift(); await run(k); console.log(`sheet ${k} is painted`); } }));
+}
+// where something is drawn under the land's face, there is a room, a tunnel or a cutting: no box may stand there
+const HOLLOW = 20, NEAR = 3;   // m a square; squares round it that are kept clear as well
+function hollows(land) { const at = new Set(), key = (x, z) => `${Math.floor(x / HOLLOW)},${Math.floor(z / HOLLOW)}`; return { see(meshes) { for (const { positions: P } of meshes) for (let i = 0; i < P.length; i += 3) { const k = key(P[i], P[i + 2]); if (!at.has(k) && land.at(P[i], P[i + 2]) - P[i + 1] > 3) at.add(k); } }, solid: (x, z) => { const i = Math.floor(x / HOLLOW), j = Math.floor(z / HOLLOW); for (let a = -NEAR; a <= NEAR; a++) for (let b = -NEAR; b <= NEAR; b++) if (at.has(`${i + a},${j + b}`)) return false; return true; }, get count() { return at.size; } }; }
+
+async function writeWorld(S0, { out, again, only, cell, look }) {
   const t0 = Date.now(), say = (what) => console.log(`${((Date.now() - t0) / 1000).toFixed(0)} s: ${what}`), w = await WHOLE.openWhole({ say }), { PLAN } = w.W, leftOut = [], unknown = new Map(), names = []; fs.mkdirSync(out, { recursive: true });
   for (const [name, why] of Object.entries(w.failed)) { console.log(`NOT BUILT: ${name}: ${why}`); process.exitCode = 1; }
-  if (!only) { const land = await openLand(w.mouths), g = await WRITE.groundOf(w); names.push(...writeLand(land, S0(land), { out, cell, again, also: { open: WHOLE.openIn(w.mouths, PLAN), lower: LAND.lowered(land, WRITE.tarPoints(w)), hits: g.hits, spots: g.spots } })); fs.writeFileSync(path.join(out, 'start.json'), JSON.stringify(g.at)); say('the land is written'); }
-  for await (const f of WRITE.sceneSteps(w, { sceneOf, bothSides, leftOut, unknown, only })) if (f) { writeOnce(out, `${f.file}.kn5`, again, f.scene); names.push(`${f.file}.kn5`); say(f.file); }
-  if (!only) fs.writeFileSync(path.join(out, 'models.ini'), modelsIni(names)); w.close();
+  let land = null, dress = null, under = null; if (look) { land = await openLand(w.mouths); dress = DRESS.openDress({ light: await openLight(land) }); under = hollows(land); say('the hour\'s light is worked out'); }
+  const drawn = (scene) => scene.root.children.filter((m) => m.type === 'mesh' && m.renderable !== false);
+  if (!only) { land = land || await openLand(w.mouths); const g = await WRITE.groundOf(w); names.push(...writeLand(land, S0(land), { out, cell, again, dressed: dress && ((name, meshes, k) => { const s = dress.landScene(name, meshes, S0(land).sheets[k].name, painted(look, S0(land).sheets[k]), sceneOf); dress.shade(drawn(s)); return s; }), also: { open: WHOLE.openIn(w.mouths, PLAN), lower: LAND.lowered(land, WRITE.tarPoints(w)), hits: g.hits, spots: g.spots } })); fs.writeFileSync(path.join(out, 'start.json'), JSON.stringify(g.at)); say('the land is written'); }
+  for await (const f of WRITE.sceneSteps(w, { sceneOf, bothSides, leftOut, unknown, only, dress })) if (f) { if (dress) { dress.shade(drawn(f.scene)); under.see(drawn(f.scene)); } writeOnce(out, `${f.file}.kn5`, again, f.scene); names.push(`${f.file}.kn5`); say(f.file); }
+  if (!only || dress) fs.writeFileSync(path.join(out, 'models.ini'), modelsIni(names)); w.close();
+  if (dress) { const name = path.basename(path.resolve(out)), put = (f, d) => fs.writeFileSync(path.join(out, f), d); fs.mkdirSync(path.join(out, 'extension'), { recursive: true }); put('extension/ext_config.ini', dress.ini(w.sides.halos.map((h) => ({ at: [h.x, h.y - 0.05, h.z] })))); const v = dress.vao(); for (const f of [`${name}.vao-patch`, 'models.vao-patch']) put(f, v); say('the settings and the soft dark');
+    if (!only) { const boxes = HIDE.blockersIn({ at: land.at, reach: 7600, solid: under.solid }); put('blockers.json', JSON.stringify(boxes)); say(`${boxes.length} boxes inside the rock, clear of ${under.count} squares with something under them`); }
+    console.log('WORN, by what a thing is made of:'); for (const [is, k] of [...dress.said.kinds].sort((a, b) => b[1].triangles - a[1].triangles)) console.log(`   ${k.row && !/^left/.test(k.row) ? ' ' : '*'} ${is}: ${k.style}, ${Math.round(k.triangles)} triangles${k.row && !/^left/.test(k.row) ? '' : `; ${k.row || 'no row takes it'}: ${[...k.where].join('; ')}`}`); }
   console.log(`LEFT OUT, ${leftOut.length}:`); for (const q of leftOut) console.log(`   ${q.what}: ${q.why}${q.triangles ? `, ${q.triangles} triangles` : ''}`); console.log(`GREY, ${unknown.size}:`); for (const [k, from] of unknown) console.log(`   ${k}: ${from}`);
+}
+
+// ---- the lighter twin ----
+const STREAM = (files) => `[KN5_STREAMING_...]\r\nFILES = ${files.join(', ')}\r\nMESHES = ?\r\nLAYOUT_SPECIFIC = 0\r\nINCLUDE_PHYSICS_MESHES = 0\r\n`;
+function lighter(from, out) {
+  const own = path.basename(path.resolve(from)), name = path.basename(path.resolve(out)); if (fs.existsSync(out)) throw new Error(`world-ac: ${out} is there already`); const boxes = JSON.parse(fs.readFileSync(path.join(from, 'blockers.json'), 'utf8')), models = [...fs.readFileSync(path.join(from, 'models.ini'), 'utf8').matchAll(/^FILE=(.+?)\s*$/gm)].map((m) => m[1]);
+  const walk = (d) => fs.readdirSync(path.join(from, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])); if (!models.length) throw new Error(`world-ac: ${from} lists no models`);
+  for (const f of walk('')) { const to = path.join(out, f === `${own}.vao-patch` ? `${name}.vao-patch` : f); fs.mkdirSync(path.dirname(to), { recursive: true }); if (/\.(ini|json)$/.test(f)) fs.copyFileSync(path.join(from, f), to); else fs.linkSync(path.join(from, f), to); }
+  // what is hit is loaded whole either way, so its file is not among those that are streamed
+  const ini = path.join(out, 'extension/ext_config.ini'); fs.writeFileSync(ini, [fs.readFileSync(ini, 'utf8').trimEnd(), STREAM(models.filter((f) => f !== 'ground.kn5')), HIDE.blockersIni(boxes)].join('\r\n\r\n')); console.log(`${out}: ${models.length} models, the same files; ${models.length - 1} of them streamed, ${boxes.length} boxes`);
 }
 
 // what is drawn from a spot, of all that the files hold: a mesh is there between its two distances, measured to the middle the file gives it, and in view as soon as any of its
@@ -161,7 +192,9 @@ async function whole(land, S) {
 
 async function main(argv) {
   const say = (k, d) => { const i = argv.indexOf(`--${k}`); if (i < 0) return d; if (argv[i + 1] === undefined || argv[i + 1].startsWith('--')) throw new Error(`world-ac: --${k} needs a value`); return argv[i + 1]; };
-  if (argv.includes('--world')) { if (!say('out')) throw new Error('world-ac: say where with --out <folder>'); const only = say('only'); return writeWorld((l) => LAND.sheetsOf(l), { out: say('out'), again: argv.includes('--again'), only: only && only.split(','), cell: Number(say('join', 640)) }); }
+  if (argv.includes('--world')) { if (!say('out')) throw new Error('world-ac: say where with --out <folder>'); const only = say('only'); return writeWorld((l) => LAND.sheetsOf(l), { out: say('out'), again: argv.includes('--again'), only: only && only.split(','), cell: Number(say('join', 640)), look: say('look') }); }
+  if (argv.includes('--lighter')) { if (!say('out')) throw new Error('world-ac: say where with --out <folder>'); return lighter(say('lighter'), say('out')); }
+  if (argv.includes('--paint')) { const dots = Number(say('dots', 4096)), one = say('sheet', null); if (![1024, 2048, 4096].includes(dots)) throw new Error('world-ac: --dots 1024, 2048 or 4096'); return paint(say('paint'), dots, one === null ? null : Number(one)); }
   const land = await openLand(), S = LAND.sheetsOf(land); if (argv.includes('--whole')) return whole(land, S); if (argv.includes('--read')) return readAll(say('read'), land);
   const out = say('out'), dots = Number(say('dots', 2048)); if (!out) throw new Error('world-ac: say where with --out <folder>, or --whole'); if (![1024, 2048, 4096].includes(dots)) throw new Error('world-ac: --dots 1024, 2048 or 4096');
   const again = argv.includes('--again');
@@ -174,5 +207,5 @@ async function main(argv) {
   fs.writeFileSync(files[1], writeKn5(landScene(land, S, tileAt(land, b.d * Math.cos(a), b.d * Math.sin(a)), 'butte', dots))); tell(files[1]);
   const p = placeScene(await PLACE.openPlace(place)); fs.writeFileSync(files[2], writeKn5(p.scene)); tell(files[2]); if (p.unknown.length) console.log(`   grey, for want of a colour that could be read: ${p.unknown.join(', ')}`);
 }
-module.exports = { readBack, bothSides, placeMeshes, tileAt, openLand, landScene, placeScene };
+module.exports = { readBack, bothSides, placeMeshes, tileAt, openLand, landScene, placeScene, viewFrom, hollows, lighter };
 if (require.main === module) main(process.argv.slice(2)).catch((e) => { console.error(e.stack); process.exitCode = 1; });

@@ -1,7 +1,7 @@
 // worldwrite.js: ALL OF THE WORLD BUT THE LAND ITSELF AS SCENES a kn5 can hold (scene.js), a file's worth at a time: roads, what stands beside them, the hub, the ring, every place, what grows and lies
 // about, water. tools/world-ac.cjs --world writes them, with the land.
 //
-//   sceneSteps(w, { sceneOf, bothSides, leftOut, unknown })   an async generator of { file, scene }: w is worldwhole.js openWhole's
+//   sceneSteps(w, { sceneOf, bothSides, leftOut, unknown, dress })   an async generator of { file, scene }: w is worldwhole.js openWhole's. dress: worldlook.js openDress: each thing in its own look; without it, in plain colours
 //   groundOf(w)                                               { hits: [mesh], spots: [dummy], at }: what a car drives on and runs into that is not the land, and where it starts: on the drive, looking out
 //   WHERE                                                     which file each thing goes to that is no place, by its name; null: it is not written, and why
 //
@@ -21,9 +21,9 @@ const lifted = (p, by) => { if (!p.sheet) return p; const positions = p.position
 const middle = (m) => { const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], P = m.positions; for (let i = 0; i < P.length; i++) { const k = i % 3; if (P[i] < lo[k]) lo[k] = P[i]; if (P[i] > hi[k]) hi[k] = P[i]; } return lo.map((v, k) => (v + hi[k]) / 2); };
 
 // steps: [{ pieces, cell, from, to, shadows }], fine to coarse; a coarser step's squares hold whole squares of the finer. -> meshes that name their distances
-function stepped(name, steps, { palette, bothSides }) {
-  const made = steps.map((s, i) => { const pieces = s.pieces.map((p) => bothSides({ ...lifted(p, i ? LIFT.far : LIFT.near), clear: false, materialKey: p.materialKey.replace('+clear', '') }));
-    return PLACE.meshesOf(pieces, { limit: LIMIT, cell: s.cell || Infinity, palette }).map((m, k) => { const at = / at (-?\d+),(-?\d+)$/.exec(m.what); return { name: `${name}_${i}_${k}`, material: m.materialKey === 'road' ? 'road' : 'colours', positions: m.positions, normals: m.normals, uvs: m.uvs, indices: m.indices, lodIn: s.from, lodOut: s.to, castShadows: !!s.shadows, square: at ? [+at[1], +at[2]] : [0, 0], cell: s.cell || Infinity }; }); });
+function stepped(name, steps, { palette, bothSides, wear = null }) {
+  const made = steps.map((s, i) => { const pieces = s.pieces.map((p) => bothSides({ ...lifted(p, i ? LIFT.far : LIFT.near), clear: false, materialKey: p.materialKey.replace('+clear', '') })).flatMap((p) => (wear ? wear(p) : [p]));
+    return PLACE.meshesOf(pieces, { limit: LIMIT, cell: s.cell || Infinity, palette }).map((m, k) => { const at = / at (-?\d+),(-?\d+)$/.exec(m.what); return { name: `${name}_${i}_${k}`, material: wear || m.materialKey === 'road' ? m.materialKey : 'colours', positions: m.positions, normals: m.normals, uvs: m.uvs, indices: m.indices, lodIn: s.from, lodOut: s.to, castShadows: !!s.shadows, square: at ? [+at[1], +at[2]] : [0, 0], cell: s.cell || Infinity }; }); });
   for (let i = 0; i + 1 < made.length; i++) { const by = new Map(), key = (a, b) => `${a},${b}`; for (const c of made[i + 1]) { const k = key(...c.square); if (!by.has(k)) by.set(k, []); by.get(k).push({ c, p: middle(c) }); }
     for (const f of made[i]) { const k = f.cell === Infinity || made[i + 1][0] === undefined || made[i + 1][0].cell === Infinity ? '0,0' : key(...f.square.map((v) => Math.floor(v * f.cell / made[i + 1][0].cell))), p = middle(f); for (const q of by.get(k) || []) f.lodOut = Math.max(f.lodOut, Math.min(FAR_END, Math.ceil(q.c.lodIn + Math.hypot(...p.map((v, n) => v - q.p[n]))))); } }
   return made.flat().map(({ square, cell, ...m }) => ({ type: 'mesh', visible: true, transparent: false, renderable: true, ...m }));
@@ -33,7 +33,8 @@ function stepped(name, steps, { palette, bothSides }) {
 function colourOf(k, table) { const t = table[k] || table[`${k}+clear`]; if (t && Array.isArray(t.colour)) return t; const kind = kindOf(k); return kind && kind.colour ? { colour: kind.colour, from: `src/export/look/table.js ${kind.id}` } : null; }
 
 // one file: groups of steps, one picture of plain colours for all of it, and the roads' picture where a road is in it
-function fileOf(file, groups, table, { sceneOf, bothSides }) {
+function fileOf(file, groups, table, { sceneOf, bothSides, dress }) {
+  if (dress) { const own = dress.open(file), wear = (p) => own.wear(p, (k) => (colourOf(k, table) || { colour: GREY }).colour), meshes = groups.flatMap((g) => stepped(g.name, g.steps, { bothSides, wear })); return meshes.length ? { file, scene: own.scene(meshes, sceneOf) } : null; }
   const keys = new Set(groups.flatMap((g) => g.steps.flatMap((s) => s.pieces.map((p) => p.materialKey.replace('+clear', ''))))), known = {}; for (const k of keys) if (k !== 'road') { known[k] = colourOf(k, table) || { colour: GREY, from: 'not known' }; }
   const palette = PLACE.paletteOf(known), meshes = groups.flatMap((g) => stepped(g.name, g.steps, { palette, bothSides })); if (!meshes.length) return null;
   const colours = `${file}_colours.dds`, lines = 'world_road.dds', pic = new Uint8Array(palette.size ** 2 * 4); for (let i = 0; i < palette.size ** 2; i++) pic.set([palette.pixels[3 * i], palette.pixels[3 * i + 1], palette.pixels[3 * i + 2], 0], 4 * i);
@@ -55,12 +56,12 @@ const SIDE = { near: { steel: 200, lens: 200, sheet: 200, net: 150, stone: 400, 
 const ROAD = [{ lift: 0.05, from: 0, to: 200 }, { lift: 0.3, from: 200, to: 900 }, { lift: 1.2, from: 900, to: FAR_END }];   // the hub lifts a road by 4 cm and 0.6 mm more for each metre off
 const PLANT = [{ d: 160, from: 0, to: 260 }, { d: 500, from: 260, to: 1200 }, { d: 700, from: 1200, to: 5000 }];   // d: as many leaves as the hub's one rule leaves at that distance (kit/thin.js)
 
-async function* sceneSteps(w, { sceneOf, bothSides, leftOut = [], unknown = new Map(), only = null }) {
-  const table = { 'heliostat-mirror': { colour: [0.45, 0.52, 0.6], from: 'the sky it mirrors, by day' } }, tools = { sceneOf, bothSides }, wants = (f) => !only || only.some((o) => f.startsWith(o)), pieces = (o, opt) => PLACE.piecesOf(w.read(o, { table, leftOut, ...opt }));
+async function* sceneSteps(w, { sceneOf, bothSides, leftOut = [], unknown = new Map(), only = null, dress = null }) {
+  const table = { 'heliostat-mirror': { colour: [0.45, 0.52, 0.6], from: 'the sky it mirrors, by day' } }, tools = { sceneOf, bothSides, dress }, wants = (f) => !only || only.some((o) => f.startsWith(o)), pieces = (o, opt) => PLACE.piecesOf(w.read(o, { table, leftOut, ...opt }));
   const done = (file, groups, own = table) => { for (const g of groups) for (const s of g.steps) for (const p of s.pieces) { const k = p.materialKey, t = own[k]; if (k !== 'road' && !colourOf(k.replace('+clear', ''), own)) unknown.set(k, t ? t.from : 'no table'); } return fileOf(file, groups.filter((g) => g.steps.some((s) => s.pieces.length)), own, tools); };
   const drop = (what, why, triangles = 0) => { if (!leftOut.some((q) => q.what === what && q.why === why)) leftOut.push({ what, why, triangles }); };
 
-  if (wants('roads')) { const at = (lift) => w.roads.flatMap((kept, i) => ROADS.roadPieces(kept, { paved: i === 1, lift })); yield done('roads', [{ name: 'ROADS', steps: ROAD.map((r, i) => ({ pieces: at(r.lift), cell: [SMALL, SQUARE, BIG][i], from: r.from, to: r.to })) }]); }
+  if (wants('roads')) { const at = (lift) => w.roads.flatMap((kept, i) => ROADS.roadPieces(kept, { paved: i === 1, lift, dressed: !!dress })); yield done('roads', [{ name: 'ROADS', steps: ROAD.map((r, i) => ({ pieces: at(r.lift), cell: [SMALL, SQUARE, BIG][i], from: r.from, to: r.to })) }]); }
   if (wants('roadside')) { const { bags } = w.sides, kinds = [...new Set(bags.map((b) => b.mat))]; for (const k of kinds) if (ROADS.SIDE_LEFT[k]) drop(`roadside: ${k}`, ROADS.SIDE_LEFT[k]); if (w.sides.halos.length) drop('roadside: the lamps\' glows', 'glow or vapour'); if (w.sides.casts.length) drop('roadside: the posts\' shadows', 'shade laid over what is there'); drop('roadside: the words on the signs', 'drawn on a canvas by the page');
     for (const mat of kinds.filter((k) => !ROADS.SIDE_LEFT[k])) { const own = {}, closeTo = mat === 'land' ? SIDE.strewn : SIDE.close, of = (level) => { const r = ROADS.sidePieces(bags.filter((b) => b.mat === mat), level); Object.assign(own, r.materials); return r.pieces; }, close = of('close'), near = of('near'), far = of('far'), to = SIDE.near[mat];
       yield done(`roadside_${mat}`, [{ name: `SIDE_${mat}_close`, steps: [{ pieces: close, cell: SMALL, from: 0, to: closeTo + SMALL / 2, shadows: false }] }, { name: `SIDE_${mat}`, steps: [{ pieces: near, cell: SMALL, from: 0, to, shadows: true }, { pieces: far, cell: BIG, from: to, to: SIDE.gone[mat] }] }], own); } }
