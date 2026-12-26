@@ -55,7 +55,7 @@ const ERR = {   // launch.rs's kinds, each in words (moved from page.js, L315)
 const MARKUP = `
 <section class="dm-panel dm-pick" aria-label="car and track">
   <div class="dm-obj">
-    <div class="modes dm-kind" data-k="kind" role="group" aria-label="which cars" hidden><button class="mode" data-k="kind-t180">T-180s</button><button class="mode" data-k="kind-proto">Protos</button></div>
+    <div class="modes dm-kind" data-k="kind" role="group" aria-label="which cars" hidden><button class="mode" data-k="kind-t180">T-180s</button><button class="mode" data-k="kind-proto">Protos</button><button class="mode" data-k="kind-novice">Novice</button></div>
     <div class="lab">Car</div><span class="disp dm-name" data-k="car-name">No car</span>
     <div class="dm-row"><label class="picker"><span>Skin</span><select data-k="skin" aria-label="skin"></select></label>
       <details class="more chooser" data-k="car-choose"><summary title="pick another car">Change car</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="cars" data-k="car-rows"></div></div></details></div>
@@ -228,25 +228,26 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   // ---- painting ----
   const NOLAYOUT = '';
   function paintChoice(st) {
-    const track = home.track(), layout = home.layout(), proto = st.proto ? st.protos.find((c) => c.id === st.proto.car) || null : null, car = proto || home.car();
-    if (proto) protoLast = proto.id;
-    $('kind').hidden = !st.protos.length; $('kind-t180').setAttribute('aria-pressed', String(!proto)); $('kind-proto').setAttribute('aria-pressed', String(!!proto)); $('kind-proto').title = 'the cars from before the T-180s, in their own place behind the hub';
+    const track = home.track(), layout = home.layout(), novice = st.proto ? st.novices.find((c) => c.id === st.proto.car) || null : null, proto = novice || (st.proto ? st.protos.find((c) => c.id === st.proto.car) || null : null), car = proto || home.car();
+    if (proto && !novice) protoLast = proto.id;
+    $('kind').hidden = !st.protos.length && !st.novices.length; $('kind-proto').hidden = !st.protos.length; $('kind-novice').hidden = !st.novices.length; $('kind-novice').setAttribute('aria-pressed', String(!!novice)); $('kind-novice').title = 'the car to begin with, on its own plate in the hub'; $('kind-t180').setAttribute('aria-pressed', String(!proto)); $('kind-proto').setAttribute('aria-pressed', String(!!proto && !novice)); $('kind-proto').title = 'the cars from before the T-180s, in their own place behind the hub';
     root.classList.toggle('dm-proto', !!proto);
     // one row a car: an `_active` folder is under its car (controller.js pairActives) and has no row or button; a row picks the car itself
     const chosen = proto || home.carEntry(), items = (cars) => cars.map((c) => ({ value: c.id, text: c.name }));
     sections($('car-rows'), [
       { name: 'T-180s', items: items(st.cars), pick: (id) => { home.selectCar(id); if (fx && fx.sweep) fx.sweep(slot); } },
       { name: 'Protos', items: items(st.protos), pick: (id) => home.selectProto(id) },
+      { name: 'Novice', items: items(st.novices), pick: (id) => home.selectProto(id) },
     ], chosen ? chosen.id : null);
     fill($('skin'), car ? car.skins.map((s) => ({ value: s.id, text: s.name })) : [], proto ? st.proto.skin : st.choice.skin);
     rows($('track-rows'), st.tracks.map((t) => ({ value: t.id, text: t.name })), track && track.id, (id) => home.selectTrack(id));
     fill($('layout'), track ? track.layouts.map((l) => ({ value: l.id == null ? NOLAYOUT : l.id, text: l.name })) : [], layout ? (layout.id == null ? NOLAYOUT : layout.id) : null);
     $('car-name').textContent = car ? car.name : 'No car';
-    $('car-meta').textContent = proto && protoWaits ? 'Getting the protos ready…' : car ? [car.brand, `${car.skins.length} skin${car.skins.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ') : '';
+    $('car-meta').textContent = proto && protoWaits ? (novice ? 'Getting it ready…' : 'Getting the protos ready…') : car ? [car.brand, `${car.skins.length} skin${car.skins.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ') : '';
     $('track-name').textContent = track ? track.name : 'No track';
     $('track-meta').textContent = track ? [`${track.layouts.length} layout${track.layouts.length === 1 ? '' : 's'}`, layout && layout.length, layout && layout.pitboxes ? `${layout.pitboxes} pit boxes` : null].filter(Boolean).join(' · ') : '';
   }
-  const nameOf = (id) => (home.findCar(id) || home.state.protos.find((c) => c.id === id) || {}).name || id;
+  const nameOf = (id) => (home.findCar(id) || [...home.state.protos, ...home.state.novices].find((c) => c.id === id) || {}).name || id;
   const focused = (e) => doc.activeElement === e;
   const val = (k, v) => { const e = $(k); if (!focused(e)) e.value = String(v); };
   function paintSession(st, ds) {
@@ -371,7 +372,8 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   // ---- input ----
   const num = (k, f) => { $(k).onchange = (e) => f(e.target.value); };
   $('kind-t180').onclick = () => home.selectProto(null);
-  $('kind-proto').onclick = () => { const all = home.state.protos; if (!home.state.proto && all.length) home.selectProto((all.find((c) => c.id === protoLast) || all[Math.floor((Math.min(all.length, 9) - 1) / 2)]).id); };
+  $('kind-proto').onclick = () => { const all = home.state.protos, on = home.state.proto; if (all.length && !(on && all.some((c) => c.id === on.car))) home.selectProto((all.find((c) => c.id === protoLast) || all[Math.floor((Math.min(all.length, 9) - 1) / 2)]).id); };
+  $('kind-novice').onclick = () => { const all = home.state.novices, on = home.state.proto; if (all.length && !(on && all.some((c) => c.id === on.car))) home.selectProto(all[0].id); };
   $('skin').onchange = (e) => { if (home.state.proto) home.selectProtoSkin(e.target.value); else home.selectSkin(e.target.value); if (fx && fx.sweep) fx.sweep(slot); };
   $('layout').onchange = (e) => home.selectLayout(e.target.value === NOLAYOUT ? null : e.target.value);
   $('walk').onclick = () => { if (walker) walker.walk(); };
