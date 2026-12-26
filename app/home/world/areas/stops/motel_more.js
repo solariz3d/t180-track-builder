@@ -54,7 +54,7 @@ function sundial(w) {
   // the blade. x runs north from the foot; its edge climbs at the latitude, so it points where the stars turn round. Three holes, each with a ring of light
   w.at(FOOT[0], TAR, FOOT[1], Math.atan2(-NORTH[1], NORTH[0]), () => { const holes = [[3.3, 1.45, 0.8], [5.45, 3.15, 1.2], [7.75, 5.55, 1.05]], round = ([x, y, r]) => Array.from({ length: 28 }, (_, i) => [x + r * Math.cos(i * TAU / 28), y + r * Math.sin(i * TAU / 28)]);
     w.box('sandstone', 7.4, 0.32, 1.3, 4.0, 0, 0); w.put('teal', new THREE.ExtrudeGeometry(w.outline([[0, 0], [7.5, 0], [7.95, 2.1], [9.45, 6.0], [HIGH, HIGH]], holes.map(round)), { depth: 0.36, bevelEnabled: false }).translate(0, 0, -0.18));
-    w.at(HIGH / 2, HIGH / 2, 0, { rz: Math.PI / 4 }, () => { w.box('white', HIGH * Math.SQRT2, 0.14, 0.56, 0, -0.14, 0); for (const k of [-1, 1]) w.tube('tubegold', [[-6.6, -0.07, k * 0.31], [6.7, -0.07, k * 0.31]], 0.035); });
+    w.at(HIGH / 2, HIGH / 2, 0, { rz: Math.PI / 4 }, () => { w.box('white', HIGH * Math.SQRT2, 0.14, 0.56, 0, -0.1, 0); for (const k of [-1, 1]) w.tube('tubegold', [[-6.6, -0.03, k * 0.31], [6.7, -0.03, k * 0.31]], 0.035); });   // (4 cm over the blade's own edge: in one plane the two showed by turns)
     for (const [x, y, r] of holes) for (const k of [-1, 1]) { w.ring('white', r + 0.06, 0.07, x, y, k * 0.19, { seg: 36 }); w.ring('tubecoral', r + 0.06, 0.03, x, y, k * 0.26, { seg: 36 }); }
     w.ball('tubegold', 0.4, HIGH, HIGH, 0, 2); for (let i = 0; i < 18; i++) { const y = 1 - 2 * (i + 0.5) / 18, q = Math.sqrt(1 - y * y), a = i * 2.39996, L = i % 2 ? 1.25 : 0.9, p = [HIGH + L * q * Math.cos(a), HIGH + L * y, L * q * Math.sin(a)]; w.tube('chrome', [[HIGH, HIGH, 0], p], 0.02, 5); w.ball('bulb', 0.055, ...p, 0); } });
 }
