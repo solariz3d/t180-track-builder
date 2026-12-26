@@ -174,8 +174,8 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   const $$ = (s) => [...root.querySelectorAll(s)];
 
   // ---- the selects and the drop-down choosers (the builder's <details class="more">, as File ▸ Open… is) ----
-  // one of a few (skin, layout, weather, track state): the page draws the list itself, as Change car does, for one drawn by Windows does not always show in this window. With a single one to choose from its name stands
-  // there as plain words, and no box that would not open. path: a picture of it, read when the list is first opened
+  // one of a few (skin, layout, weather, track state): the page draws the list itself, as Change car does, so a skin's row can have its picture. With a single one to choose from its name stands there as plain
+  // words: a box that is switched off looks broken. path: a picture of it, read when the list is first opened
   function choose(k, items, current, pick) {
     const box = $(k), menu = box.querySelector('details'), list = box.querySelector('.menu-rows'), one = box.querySelector('.pick-one'), key = JSON.stringify(items.map((i) => [i.value, i.text, i.path || '']));
     const now = items.find((i) => i.value === current) || null, name = now ? now.text : items.length === 1 ? items[0].text : '';
