@@ -99,7 +99,7 @@ const LOOKS_FALLBACK = 'hub';
 // blurred to the world's gloss (mirror.blur: a mip level of the mirror). SSR still runs on the decks: where it hits, it finds the same car.
 // No frame compiles for it: a car's material joins the mirror (its mesh put in the layer) only once compiled for the mirror's target, in both of
 // its forms (lit, and the unlit copy the core gives it out of the lit slot); until then that mesh is not in the mirror.
-export const MIRROR = { ON: true, LAYER: 9, SCALE: 0.5, BLUR: 0.5, LEAST: 0.5 };   // LEAST: px of the screen the tallest turntable top must fill for the cars to be drawn a second time
+export const MIRROR = { ON: true, LAYER: 9, SCALE: 0.5, BLUR: 0.5, LEAST: 0.5, MOST: 14 };   // LEAST: px of the screen the tallest turntable top must fill for the cars to be drawn a second time. MOST: the brightest a point of the mirror may be (makeMirror, NO FLARE)
 /** how tall the tallest turntable top stands on the screen, px: seen flat from afar it is a sliver long before the car on it is small. eye: [x, y, z]; tops: [[x, z]], all at
  * height y and of radius r; px: the pixels one unit of slope fills. Measured to a top's near edge, so it never says less than there is */
 export function topsTall(eye, tops, y, r, px) {
@@ -120,11 +120,18 @@ const shaded = (rgb) => rgb.mul(mix(float(1), deckShade(footprint()), stepN(0.5,
 // height: a node, how high over the deck stands what a point of it mirrors, m. A polished top is sharp where the tyre meets it and softer with height: soft(spread) says by how much, in
 // metres of blur for a metre of height (0: the same everywhere, by blur's level alone). also: more than the cars in it (a bay's light bars), made ready as a car's material is
 function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
-  const node = reflector({ resolutionScale: MIRROR.SCALE, generateMipmaps: true, bounces: false });
+  const node = reflector({ resolutionScale: MIRROR.SCALE, generateMipmaps: false, bounces: false });
   node.target.rotateX(-Math.PI / 2); node.target.position.y = y; scene.add(node.target); node.target.updateMatrixWorld(true);   // its normal (local +z) up
   const base = node.reflector, vcam = base.getVirtualCamera(camera), rt = base.getRenderTarget(vcam);
   vcam.layers.set(MIRROR.LAYER);   // the mirror draws the layer alone: the cars, and the lights (tagLights) so they are lit as in the frame
-  node.value = rt.texture;   // its own target from the start
+  // NO FLARE. The sun in a curved panel is a point or two hundreds of times brighter than white, more in one picture and less in the next as they slide over the mirror's points; the blur
+  // then spreads it wide, and the disc flashed. So before the blur no point is brighter than MIRROR.MOST, its hue kept. Lamps, light bars and fire all give less than that and are left as they are.
+  const calm = new WeakMap(), calmed = (from) => { let c = calm.get(from); if (c) return c; const to = new THREE.RenderTarget(from.width, from.height, { type: from.texture.type, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), m = new THREE.NodeMaterial(), top = (v) => max(v.r, max(v.g, v.b)); to.texture.name = 'mirror-calm'; m.name = 'mirror-calm'; m.depthTest = m.depthWrite = false;
+    m.fragmentNode = Fn(() => { const own = TSL.textureLoad(from.texture, TSL.ivec2(screenCoordinate.xy)).toVar(); return vec4(own.rgb.mul(float(MIRROR.MOST).div(max(top(own), 1e-4)).min(1)), own.a); })();
+    calm.set(from, c = { to, quad: new THREE.QuadMesh(m) }); return c; };
+  const calmDown = (from) => { const { to, quad } = calmed(from), was = renderer.getRenderTarget(), mrtWas = renderer.getMRT(); if (to.width !== from.width || to.height !== from.height) to.setSize(from.width, from.height);
+    renderer.setMRT(null); renderer.setRenderTarget(to); try { quad.render(renderer); } finally { renderer.setRenderTarget(was); renderer.setMRT(mrtWas); } return to.texture; };
+  node.value = calmed(rt).to.texture;   // its own target from the start
   const level = uniform(MIRROR.BLUR), spread = uniform(0); node.levelNode = level;
   const cast = makeCast({ THREE, TSL });
   // over the deck by the cover: what the deck shows of itself goes as k x cover, and the car comes in as k x its premultiplied colour
@@ -152,10 +159,10 @@ function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
   const drawMirror = base.updateBefore, clearWas = new THREE.Color();
   base.updateBefore = function (frame) {
     const cam = frame.camera, none = lean && tall(cam) < MIRROR.LEAST;
-    if (none && clear.has(cam)) { this.textureNode.value = this.getRenderTarget(this.getVirtualCamera(cam)).texture; return undefined; }
+    if (none && clear.has(cam)) { this.textureNode.value = calmed(this.getRenderTarget(this.getVirtualCamera(cam))).to.texture; return undefined; }
     const s = frame.scene, bg = s.backgroundNode, bgTex = s.background, a = renderer.getClearAlpha(), walk = s.matrixWorldAutoUpdate, hid = lean ? [...others(s), ...(none ? slots.map((sl) => sl.sg) : [])].filter((o) => o.visible) : []; renderer.getClearColor(clearWas);
     s.backgroundNode = null; s.background = null; renderer.setClearColor(0x000000, 0); if (lean) s.matrixWorldAutoUpdate = false; for (const o of hid) o.visible = false;
-    try { const r = drawMirror.call(this, frame); if (none) clear.add(cam); else clear.delete(cam); return r; } finally { for (const o of hid) o.visible = true; s.matrixWorldAutoUpdate = walk; s.backgroundNode = bg; s.background = bgTex; renderer.setClearColor(clearWas, a); }
+    try { const r = drawMirror.call(this, frame); if (none) clear.add(cam); else clear.delete(cam); this.textureNode.value = calmDown(this.getRenderTarget(this.getVirtualCamera(cam))); return r; } finally { for (const o of hid) o.visible = true; s.matrixWorldAutoUpdate = walk; s.backgroundNode = bg; s.background = bgTex; renderer.setClearColor(clearWas, a); }
   };
 
   const ready = new WeakSet(), queued = new WeakSet();
