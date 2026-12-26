@@ -106,8 +106,9 @@ function brick(light, S) { const m = basic('stops-brick'); m.colorNode = Fn(() =
     const joint = smoothstep(0.0, 0.05, f.x).mul(smoothstep(1, 0.95, f.x)).mul(smoothstep(0.0, 0.13, f.y)).mul(smoothstep(1, 0.87, f.y)), h = hash(id.x.add(id.y.mul(131)).add(4000)), tone = mix(vec3(0.20, 0.062, 0.036), vec3(0.37, 0.145, 0.078), h);
     const alb = mix(vec3(0.27, 0.10, 0.06), mix(vec3(0.42, 0.35, 0.27), tone, joint), near).mul(mx_noise_float(vec3(q.mul(0.7), 2)).mul(0.12).add(1)); return light.fog(light.lit({ P, N, alb, rough: float(0.92), shadow: S.at(P, N) }).add(S.lampsOn(P, N, light.U).mul(alb)), P); })(); return m; }
 // a tube lying on its painted letter: the letter's colour by day, its own light after dusk
-function neonOn(light, S, [colour, power], paint) { const m = basic('stops-neon'); m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), k = smoothstep(0.35, 0.8, light.U.night);
-    return light.fog(light.lit({ P, N, alb: vec3(...paint), rough: float(0.6), shadow: S.at(P, N) }).add(vec3(...colour).mul(power).mul(k)), P); })(); return m; }
+function neonOn(light, S, [colour, power], paint) { const m = basic('stops-neon'), own = (v) => vec3(TSL.uniform(new THREE.Vector3(...v)));   // (its colours are handed over and not written into the shader: one shader for every tube)
+  m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), k = smoothstep(0.35, 0.8, light.U.night);
+    return light.fog(light.lit({ P, N, alb: own(paint), rough: float(0.6), shadow: S.at(P, N) }).add(own(colour.map((v) => v * power)).mul(k)), P); })(); return m; }
 // the white underside of a roof: what comes up to it is from the court below, which is grey, not from the red land, so most of the ground's colour is taken out of its light
 function soffit(light, S) { const m = basic('stops-soffit'); m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), c = light.lit({ P, N, alb: vec3(0.8), rough: float(0.95), shadow: S.at(P, N) }), grey = dot(c, vec3(0.3, 0.5, 0.2));
     return light.fog(mix(vec3(1, 0.985, 0.95).mul(grey), c, 0.12).mul(2.1).add(S.lampsOn(P, N, light.U).mul(0.3)), P); })(); return m; }
