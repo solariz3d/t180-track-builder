@@ -85,7 +85,8 @@ export function createHeld({ renderer, scene, camera, pass, lives, time, say = (
   let on = true, eye = null, since = 0, starts = [], restUntil = 0;
   let stage = 'look', unread = [], drawn = [], things = null, live = null, lamps = null, set = [], setWas = [], setAt = 0, why = '', lampWas = null, all = null, at = 0, filled = 0, next = 0, sliceAt = 0, used = 0, was = null, pace = [], paceWhole = 0;   // 'look' -> 'read' -> 'sort' -> 'fill' -> 'held', or 'let be'
   const kind = new WeakMap(), moved = new Set(), told = new Set(), count = { whole: 0, held: 0, slices: 0, busy: 0 };   // object -> { material, live }; what was held and moved; their names
-  const eyeNow = () => [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements, pass.renderTarget.width, pass.renderTarget.height];
+  // three brings the eye's matrix up to date only as it paints, and lookAt before it turns: until then the matrix has the new place and the old direction, and a turn alone would go unseen
+  const eyeNow = () => { camera.updateMatrixWorld(); return [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements, pass.renderTarget.width, pass.renderTarget.height]; };
   const lampNow = () => { const l = []; for (const o of lamps) l.push(shows(o) ? 1 : 0, o.intensity, sumOf(o.color), sumOf(o.matrixWorld)); return l; };
   // the numbers the page sets in the held things' shaders: does one go faster than a creep, or jump?
   // Told over WINDOW s: from one frame to the next the clock's own unrest looks like speed
