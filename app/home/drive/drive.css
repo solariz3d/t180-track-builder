@@ -48,8 +48,11 @@ body[data-tab="drive"] #stage { grid-column: 1 / -1; }
 
 /* the engine of the car on show: a small rev counter, start and rev beside it (world/sound/panel.js) */
 .dm-engine { display: flex; gap: 12px; align-items: center; margin-top: 4px; }
-.dm-engine[hidden], .dm-proto .dm-engine, .dm-kind[hidden], .chooser[hidden] { display: none; }   /* a proto has no engine to start here */
+.dm-engine[hidden], .dm-proto .dm-engine, .dm-kind[hidden] { display: none; }   /* a proto has no engine to start here */
 .dm-kind { margin-bottom: 4px; }
+.dm-section > .lab { padding: 4px 8px; }
+.dm-section + .dm-section { margin-top: 8px; }
+.dm-pick [data-k="car-rows"] { max-height: calc(100vh - 290px); }   /* down to the row of the hour and the weather: the last section is seen without scrolling */
 .dm-engine-hand { display: grid; gap: 6px; justify-items: start; }
 .dm-engine-hand button { touch-action: none; user-select: none; }
 .dm-dial { flex: none; display: block; }
