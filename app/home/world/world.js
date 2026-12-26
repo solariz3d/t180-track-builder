@@ -406,7 +406,7 @@ class T180World extends HTMLElement {
       return Promise.all(Array.from({ length: AHEAD }, next)); })();
     // the cars from before, for the place behind the hub (protocars.js): the place asks here how many plates it needs and whose names, and says when it stands. Nothing of them is read before the hub is shown
     const protos = st0.protos.slice(0, PROTOS_MOST).map((c) => ({ id: c.id, name: c.name, skin: c.skins.length ? c.skins[0].id : null })); let protoCars = null, protosMay = null, plates = null; const protosStand = () => { if (protoCars && plates) protoCars.stand(plates).catch((e) => console.error(`the cars from before do not stand: ${e && e.message}`)); };   // whichever is there first, the place or its cars
-    scene.userData.protos = { names: protos.map((c) => c.name), stand: (list) => { plates = list; protosStand(); } };
+    scene.userData.protos = { names: protos.map((c) => c.name), stand: (list) => { plates = list; protosStand(); }, shown: () => { placeIn = true; } }; let placeIn = false;
     const theme = await mod.build({ renderer, scene, camera, cars, N, looks, slot, slots, chosen: () => chosen, NO_LIGHTS, meshReach, slotReach,
       timed: (name, f) => this._step(name, f), cleanup: (...f) => this._cleanup.push(...f), disposed: () => !!this._disposed, W,
       readCoords: (id) => this.invoke('world_read', { path: `${carDir(id)}\\extension\\car_coordinates.lua` }) });   // L361 O: a car's turbines and exhausts (themes/turbine.js)
@@ -555,7 +555,7 @@ class T180World extends HTMLElement {
         orbitV.copy(camera.position).sub(c).applyQuaternion(orbitQ); camera.position.copy(c).add(orbitV); camera.quaternion.premultiply(orbitQ);
       }
       if (flying || padMoved() || (hand && hand.revving())) idle.input();   // flying is input, and so is a foot held down: no idle shot starts under either
-      if (startTo !== null && plates && protoCars.state().done && !theme.gliding() && !orb.homing() && !orb.angle()) { const k = startTo; startTo = null; trip.to(chosen, k); }   // from where the camera stands still, so nothing jumps, and never to an empty plate: they are read as soon as the hub is shown, long before most clicks
+      if (startTo !== null && plates && protoCars.state().done && !theme.gliding() && !orb.homing() && !orb.angle()) { const k = startTo; startTo = null; if (theme.bring) theme.bring('protos'); trip.to(chosen, k); }   // from where the camera stands still, so nothing jumps, and never to an empty plate: they are read as soon as the hub is shown, long before most clicks
       const ap = trip && trip.frame(dt);
       if (ap) { idle.input(); camera.position.set(...ap.pos); camera.lookAt(...ap.target); if (camera.fov !== ap.fov) { camera.fov = ap.fov; camera.updateProjectionMatrix(); } }
       if (trip && trip.state().at !== awayAt) { sayProtos(); if (awayAt === 'hub' && landing !== null) { const i = landing; landing = null; go(i); } }
@@ -568,7 +568,7 @@ class T180World extends HTMLElement {
       if (flying) { const fp = pilot.frame(dt); camera.position.set(...fp.eye); camera.lookAt(...fp.target); if (fp.fov && camera.fov !== fp.fov) { camera.fov = fp.fov; camera.updateProjectionMatrix(); } if (pilot === walk) walkCars(fp.eye); guest.step(now / 1000, fp.eye[0], fp.eye[2]); }   // F7 or on foot: the free pose over the hub's (the next frame after it ends is the hub's again: the world places the camera each frame)
       if (hand && (walk.on() || hand.sounding())) { camera.getWorldDirection(fwd); hand.frame(camera.position.toArray(), fwd.toArray(), walk.sees()); }
       if (farCars) farCars.frame(eyeFor(camera));   // the camera is where this frame has it: which cars are far enough off for their copies
-      if (protoCars) protoCars.frame(eyeFor(camera), !!trip && trip.state().at === 'out' && trip.state().hall);
+      if (protoCars) protoCars.frame(eyeFor(camera), !!trip && trip.state().at === 'out' && trip.state().hall, placeIn);
       if (rock) rock.step(dt);   // after the far cars: a car that wears its copy shows no other
       if (music && (walk.on() || music.sounding())) { camera.getWorldDirection(fwd); music.frame(camera.position.toArray(), fwd.toArray(), !!hand && hand.revving()); }
       if (wind) wind.frame([camera.position.x, camera.position.y, camera.position.z]);
