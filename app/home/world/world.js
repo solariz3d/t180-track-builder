@@ -17,8 +17,7 @@
 // It draws at the display's pixel ratio, capped (pixels.js, L325); SSR runs at half resolution above 1080 real rows. Reduced motion: the camera cuts instead of gliding, and the chosen car does not turn by itself.
 // IDLE (L365 B): with no input for idleshots.js's IDLE_S, a world with the room's measures (W.solar) hands the camera to idlecam.js's shots; any input
 // (heard on window, capture, passive: never swallowed), a pad, or a car chosen anywhere glides it back within RETURN_S.
-// LEFT-DRAG orbits the hub camera round the chosen car (orbit.js); a click stays a click; on release the camera rests where the drag left it. A car
-// chosen while orbited first brings the orbit home (orbit.js HOME_S, a cut under reduced motion), then the glide starts from the world's own camera.
+// A DRAG TURNS THE CHOSEN CAR, with the left button or the right (turn.js); a left press that stays within DRAG_START_PX is a click. No drag moves the camera.
 // F7 flies a free camera through walls (noclip.js; a dev tool, in no menu): its pose is laid over the hub's each frame, and F7 or Esc hands the camera back.
 //
 //   const world = document.createElement('t180-world');   // then put it where the Drive page's world goes, and:
@@ -53,7 +52,6 @@ import './idleshots.js';   // L365 B: the Showroom's idle cameras, the one file 
 import './idleplace.js';   // where a shot's camera stands: the room's measures, the points, a shot's pose
 import './idlecam.js';     // L365 B: their director
 import { createIdleView } from './idleview.js';   // the same shots one by one, from a button in Settings
-import './orbit.js';       // the left-drag orbit's state: it rests where left, and goes home before a car change
 import { createWalk } from './walk/walk.js';   // on foot round the hub, from a button on Drive
 import { createRecord } from './walk/record.js';   // how long the hub's frames were, and what the long ones were doing, written to a file
 import { createSender } from './upload.js';       // a car's big pictures sent to the card a piece a frame
@@ -82,8 +80,7 @@ import { freeze, still } from './still.js';   // still things left alone: three'
 import { createRest } from './rest.js';   // and the largest groups of them, with a watch that nothing in them moves
 
 const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop, holdClock } = window.T180WorldLoop, { createTurn, createTables } = window.T180WorldTurn, { fit, watchRatio } = window.T180WorldPixels;
-const { createIdle, isInput } = window.T180IdleCam, { createOrbit } = window.T180Orbit, { createNoclip } = window.T180Noclip;
-const ORBIT_START_PX = 4;   // a left press moved this far becomes an orbit (L365); less is a click
+const { createIdle, isInput } = window.T180IdleCam, { createNoclip } = window.T180Noclip;
 const PAD_DEAD = 0.25;   // a pad's stick past this, or any button down, is input to the idle clock (L365)
 const HERE = (p) => new URL(p, import.meta.url).href;
 
@@ -91,6 +88,7 @@ const WORLDS = { og: solar_carpark, reflection, og_ring: og, solar_carpark };   
 export { GLIDE, STANDBY_GLOW, LIT_KINDS, LIT_FLOOR } from './themes/og.js';   // (L353: they moved with the ring; still exported here, as before, for the harnesses and tests)
 
 export const TURN = window.T180WorldTurn.TURN;   // his 13:42 (view.html): the slow turn, the fling's ease back to it, the drag's rate; L361 the drag's smoothing (turn.js)
+const DRAG_START_PX = 4;   // a left press moved this far is a drag; less is a click
 const AHEAD = 6;                    // cars read at a time as the world opens: the page is often at something else when an answer comes
 // SMALL SKINS FIRST (L321, the roadmap's "Night, part 2" item 2): a car's skin picture is up to 67.1 MB (4096 x 4096, 32-bit, no mips) and crossed IPC
 // at ~240 MB/s (L320 ipc), so only the chosen car and SHARP either side read their full pictures as the hub opens. Every other car wears its skin's DDS made
@@ -506,8 +504,7 @@ class T180World extends HTMLElement {
     // window, capture, passive: heard before every listener below the window (leftcolumn.js's eat among them), and never stopped or prevented
     const heard = (e) => { if (isInput(e)) idle.input(); }, heardOpts = { capture: true, passive: true };
     for (const k of ['pointerdown', 'pointermove', 'wheel', 'keydown']) { window.addEventListener(k, heard, heardOpts); this._cleanup.push(() => window.removeEventListener(k, heard, heardOpts)); }
-    // every car change (W.go, the pick from the home state below) comes here: an orbited camera goes home first (orb.choose waits, and the tick lets the
-    // change through on the frame the orbit reaches 0), so the glide starts from the world's own camera and the pivot never jumps to the new car mid-orbit
+    // every car change (W.go, the pick from the home state below) comes here
     let sharpDue = 0;   // a glide's neighbours still to sharpen once it lands: ticks counted since the change (L365 stage 6)
     const quietFor = (i) => { if (hand && i !== chosen) hand.leave(); if (panel) panel.wake(); };   // another car is chosen: the one that runs goes off
     const goNow = (i, there = false) => {   // there: the camera is at the car at once (he walked up to it), and its neighbours are sharpened as after a glide
@@ -526,19 +523,16 @@ class T180World extends HTMLElement {
     const go = (i) => {
       idle.input();   // a car chosen from anywhere ends the idle loop, and the glide starts from where its camera is
       i = ((i % N) + N) % N;
-      if (isAway()) { const at = trip.home(i); landing = at === i ? null : i; if (at !== chosen) { orb.drag(-orb.angle()); goNow(at, true); } sayProtos(); return; }   // the hub's own camera waits at that car, and the flight comes in to it
-      if (i === chosen && !theme.gliding() && !orb.homing()) return;
-      quietFor(i); let now = orb.choose(i);
-      if (onFoot && onFoot.i === i) { if (now === null) now = orb.drag(0); onFoot.worn = goNow(now, true); return; }   // (a drag's step ends the orbit's way home at once)
-      if (now !== null) goNow(now);
+      if (isAway()) { const at = trip.home(i); landing = at === i ? null : i; if (at !== chosen) goNow(at, true); sayProtos(); return; }   // the hub's own camera waits at that car, and the flight comes in to it
+      if (i === chosen && !theme.gliding()) return;
+      quietFor(i); if (onFoot && onFoot.i === i) { onFoot.worn = goNow(i, true); return; }
+      goNow(i);
     };
-    // the chosen car's turn: right-drag, a fling easing back to the slow turn (none under reduced motion). L361 (his 14:52): the drag moves a target
+    // the chosen car's turn: a drag, a fling easing back to the slow turn (none under reduced motion). L361 (his 14:52): the drag moves a target
     // and the drawn angle eases to it each frame (turn.js), so a one-pixel move is smooth, not a snap
     const turner = createTurn({ reduced: () => this.reduce.matches, baseAt: theme.baseTurn || null });   // a world may make the slow turn wander (his 18:17)
     const tables = createTables({ slots, chosen: () => chosen, turner, reduced: () => this.reduce.matches, all: !theme.baseTurn });   // every car turns, whatever has the camera; a world with a turn of its own (the Reflection Point) sees to its other cars itself
-    let drag = null;
-    const orb = createOrbit({ reduced: () => this.reduce.matches });   // the left-drag orbit (below): its angle rests where a drag leaves it
-    const orbitQ = new THREE.Quaternion(), orbitV = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+    let drag = null;   // the hand on the car (below): { id, held: its bit in e.buttons, x, on: the car follows it }
     const clock = holdClock(renderer._nodes && renderer._nodes.nodeFrame);   // water, steam and leaves move by the world's own time (loop.js)
     W.dt = 0;       // the time this frame moved by, in seconds
     W.frames = 0;   // frames ticked: what runs once a frame (the places' clock, outside/desert.js) goes by this, not by time
@@ -547,18 +541,12 @@ class T180World extends HTMLElement {
     const quiet = W.rest = createRest({ scene });
     const tick = (dt, gap = dt) => {
       W.frames++; W.dt = dt; clock.tick(dt); quiet.step();
-      const home = orb.step(dt); if (home !== null && !(startTo !== null && home === chosen)) goNow(home);   // the orbit reached home: the waiting car change goes now
       theme.tick(dt);
       if (sharpDue && sharpDue++ > 2 && !theme.moving()) { sharpDue = 0; sharpen(); }   // the glide landed: its neighbours in their full pictures now (goNow)
       const now = performance.now(); tables.step(gap, now, walk.on());   // by the clock, so no stop makes them stick (loop.js) (while he walks the car and its deck stand still)
       theme.place();
-      const orbit = orb.angle();
-      if (orbit) {   // the hub camera turned round the chosen car's vertical axis, its look with it: the car and the world stay put
-        const c = slots[chosen].sg.position; orbitQ.setFromAxisAngle(UP, orbit);
-        orbitV.copy(camera.position).sub(c).applyQuaternion(orbitQ); camera.position.copy(c).add(orbitV); camera.quaternion.premultiply(orbitQ);
-      }
       if (flying || padMoved() || (hand && hand.revving())) idle.input();   // flying is input, and so is a foot held down: no idle shot starts under either
-      if (startTo !== null && !isAway() && standsAt(startTo) && !theme.gliding() && !orb.homing() && !orb.angle()) { const k = startTo; startTo = null; trip = tripTo(k); if (trip !== toNovice && theme.bring) theme.bring('protos'); trip.to(chosen, plateOf(k)); sayProtos(); }   // from where the camera stands still, so nothing jumps, and never to an empty plate: they are read as soon as the hub is shown, long before most clicks
+      if (startTo !== null && !isAway() && standsAt(startTo) && !theme.gliding()) { const k = startTo; startTo = null; trip = tripTo(k); if (trip !== toNovice && theme.bring) theme.bring('protos'); trip.to(chosen, plateOf(k)); sayProtos(); }   // from where the camera stands still, so nothing jumps, and never to an empty plate: they are read as soon as the hub is shown, long before most clicks
       const ap = trip && trip.frame(dt);
       if (ap) { idle.input(); camera.position.set(...ap.pos); camera.lookAt(...ap.target); if (camera.fov !== ap.fov) { camera.fov = ap.fov; camera.updateProjectionMatrix(); } }
       if (trip && trip.state().at !== awayAt) { sayProtos(); if (awayAt === 'hub' && landing !== null) { const i = landing; landing = null; go(i); } }
@@ -583,28 +571,20 @@ class T180World extends HTMLElement {
     // whoever walks or flies leaves the way they went (areas/well/came.js), when they stop and when the window closes on them
     const came = here.came = openCame({ store: (() => { try { return window.localStorage; } catch (e) { return null; } })() }), guest = visitor(came), gone = () => { if (!here.someone) return; here.someone = false; guest.leave(); if (came.trouble) console.warn(`who came through: what is kept ${came.trouble}`); };
     window.addEventListener('pagehide', gone);
-    this.addEventListener('pointerdown', (e) => { if (e.button !== 2 || flying) return; drag = e.clientX; turner.down(slots[chosen].angle, performance.now()); this.setPointerCapture(e.pointerId); e.preventDefault(); });
-    this.addEventListener('pointermove', (e) => { if (drag === null) return; turner.move(e.clientX - drag, performance.now()); drag = e.clientX; });
-    this.addEventListener('pointerup', (e) => { if (e.button !== 2 || drag === null) return; drag = null; turner.up(slots[chosen].angle, performance.now()); });
+    // ---- a drag turns the chosen car: the right button from its press on, the left after DRAG_START_PX, from where the hand is then ----
+    // While one mouse button is down, a second one's press and any release but the last come as moves; so a drag lives while its own button is held (e.buttons), and the first to take the car
+    // keeps it. The pointer is captured only once the car follows it: a click is left as it was, and a release outside the window is still heard
+    const endDrag = () => { const was = drag; drag = null; if (was && was.on) turner.up(slots[chosen].angle, performance.now()); };
+    const takeHold = (e) => { drag.on = true; drag.x = e.clientX; turner.down(slots[chosen].angle, performance.now()); this.setPointerCapture(e.pointerId); };
+    this.addEventListener('pointerdown', (e) => {
+      if (flying || (e.button !== 0 && e.button !== 2) || (drag && drag.on && drag.id !== e.pointerId)) return;
+      endDrag(); drag = { id: e.pointerId, held: e.button === 2 ? 2 : 1, x: e.clientX, on: false }; if (e.button === 2) { takeHold(e); e.preventDefault(); } });
+    this.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return; if (!(e.buttons & drag.held)) return endDrag();
+      if (!drag.on) { if (Math.abs(e.clientX - drag.x) >= DRAG_START_PX) takeHold(e); return; }
+      turner.move(e.clientX - drag.x, performance.now()); drag.x = e.clientX; });
+    for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) this.addEventListener(end, (e) => { if (drag && e.pointerId === drag.id) endDrag(); });
     this.addEventListener('contextmenu', (e) => e.preventDefault());
-    // ---- left-drag orbits the hub camera round the chosen car ----
-    // a press becomes an orbit only after ORBIT_START_PX, so a click is still a click: nothing is prevented or captured, and its move and release are
-    // heard on window (passive), so a drag that leaves the canvas still ends. The car's turn rate per pixel (turn.js), the opposite way, so the car seems
-    // to turn as a right-drag turns it. On release the camera rests where the drag left it, and the idle cameras hand back to this orbited place, since
-    // they read the camera after the orbit is applied. A car change brings it home first (go, above); a drag that starts while it goes home ends that at once
-    let ldrag = null;
-    this.addEventListener('pointerdown', (e) => { if (e.button === 0 && !flying) ldrag = { id: e.pointerId, x: e.clientX, x0: e.clientX, on: false }; });
-    const lmove = (e) => {
-      if (!ldrag || e.pointerId !== ldrag.id) return;
-      if (!ldrag.on) { if (Math.abs(e.clientX - ldrag.x0) < ORBIT_START_PX) return; ldrag.on = true; ldrag.x = e.clientX; return; }
-      if (isAway()) { trip.drag((e.clientX - ldrag.x) * TURN.RAD_PER_PX); ldrag.x = e.clientX; return; }   // at a proto the drag turns the camera round that one
-      const home = orb.drag(-(e.clientX - ldrag.x) * TURN.RAD_PER_PX); ldrag.x = e.clientX; if (home !== null) goNow(home);
-    };
-    const lup = (e) => { if (!ldrag || e.pointerId !== ldrag.id) return; ldrag = null; };   // the drag ends; the orbit stays
-    const passive = { passive: true };
-    window.addEventListener('pointermove', lmove, passive); window.addEventListener('pointerup', lup, passive); window.addEventListener('pointercancel', lup, passive);
-    this._cleanup.push(() => { window.removeEventListener('pointermove', lmove, passive); window.removeEventListener('pointerup', lup, passive); window.removeEventListener('pointercancel', lup, passive); });
-
     // ---- the frame: one scene pass with its attachments (fixed: every world's materials write them), then the world's post over it ----
     const pp = new THREE.RenderPipeline(renderer);
     const scenePass = makeScenePass(scene, camera, theme.samples || 0);
@@ -669,7 +649,7 @@ class T180World extends HTMLElement {
     let toProtos = null; const plateOf = (k) => (k < protos.length ? k : k - protos.length), tripTo = (k) => (k < protos.length ? toProtos : toNovice), standsAt = (k) => (k < protos.length ? !!plates && protoCars.stands(plateOf(k)) : noviceCars.stands(plateOf(k)));
     if (noviceCars) toNovice = createFlight({ S: hubSizes(N), P: beginners(hubSizes(N)), fov: mod.lens.fov, reduced: () => this.reduce.matches, glide: GLIDE });
     if (W.solar && protos.length) { const S = hubSizes(N); trip = toProtos = W.trip = createFlight({ S, P: protosPlan({ edge: S.gate.r1, back: S.back.a, cars: protos.length }), fov: mod.lens.fov, reduced: () => this.reduce.matches, glide: GLIDE }); protoCars.near(Math.floor((protos.length - 1) / 2)); protoCars.whole.then(() => { if (!this._disposed) sayProtos(); }); }
-    this.toProto = (k) => { if (!Number.isInteger(k) || k < 0 || k >= protos.length + novices.length || !tripTo(k)) return false; if (flying) flyOff(); if (viewLine) viewOff(); landing = null; idle.input(); if (k < protos.length) protoCars.near(k); if (isAway() && trip === tripTo(k)) { startTo = null; trip.to(chosen, plateOf(k)); } else if (isAway()) { startTo = k; trip.home(chosen); } else { startTo = k; if (orb.angle()) orb.choose(chosen); } sayProtos(); return true; };
+    this.toProto = (k) => { if (!Number.isInteger(k) || k < 0 || k >= protos.length + novices.length || !tripTo(k)) return false; if (flying) flyOff(); if (viewLine) viewOff(); landing = null; idle.input(); if (k < protos.length) protoCars.near(k); if (isAway() && trip === tripTo(k)) { startTo = null; trip.to(chosen, plateOf(k)); } else if (isAway()) { startTo = k; trip.home(chosen); } else startTo = k; sayProtos(); return true; };
     this.fromProtos = () => { startTo = null; sayProtos(); if (isAway()) go(chosen); };
     this.protosAt = () => (trip ? { n: protos.length, ready: protoCars.state().done, novice: trip === toNovice, ...trip.state() } : { n: 0, ready: false, at: 'hub', k: 0 });
 
@@ -715,7 +695,7 @@ class T180World extends HTMLElement {
       if (who === walk) { startTo = null; if (trip) trip.cut(); const F = theme.feet(); walk.enter({ solids: [...F.solids, ...slots.filter((sl) => sl.placed && sl.size).map((sl) => F.car(sl.sg.position.x, sl.sg.position.z, sl.sg.rotation.y + sl.angle, sl.size.len, sl.size.wid)), ...(noviceCars ? noviceCars.bodies().map((c) => F.car(c.x, c.z, c.yaw, c.len, c.wid)) : [])], at: F.standAt(chosen), bound: F.bound,
         cars: slots.filter((sl) => sl.placed && sl.size).map((sl) => ({ i: sl.i, x: sl.sg.position.x, y: sl.sg.position.y, z: sl.sg.position.z, turn: sl.sg.rotation.y + sl.angle, len: sl.size.len, wid: sl.size.wid, hgt: sl.size.hgt })), onSee: () => sayWalk() }); }
       else { camera.getWorldDirection(fwd); const p = camera.position; nc.enter(p.toArray(), [p.x + fwd.x, p.y + fwd.y, p.z + fwd.z]); }   // from the pose on screen, so the view does not jump
-      pilot = who; flying = here.someone = true; ldrag = null; drag = null;
+      pilot = who; flying = here.someone = true; endDrag();
       const ae = document.activeElement; if (ae && ae !== document.body && typeof ae.blur === 'function') ae.blur();   // Space must not click a focused button
       lockPointer(); if (who === walk) sayWalk();
     };
@@ -817,7 +797,7 @@ class T180World extends HTMLElement {
       for (const i of [...walkHeld]) if (!close.includes(i)) { walkHeld.delete(i); letGo(i); }
       for (const i of close) { if (!walkHeld.has(i)) { holdCar(i); if (extras.has(i)) walkHeld.add(i); } if (walkHeld.has(i)) putOn(i); }
     };
-    const cap = { capture: true }, nonPassive = { passive: false };
+    const cap = { capture: true }, passive = { passive: true }, nonPassive = { passive: false };
     window.addEventListener('keydown', flyKey, cap); window.addEventListener('keyup', flyKeyUp, cap); window.addEventListener('blur', flyLetGo);
     document.addEventListener('visibilitychange', flyHidden); document.addEventListener('pointerlockchange', flyLock);
     window.addEventListener('pointermove', flyLook, passive); this.addEventListener('pointerdown', flyPress); window.addEventListener('pointerup', flyLift, passive); this.addEventListener('wheel', flyWheel, nonPassive);
@@ -913,7 +893,7 @@ class T180World extends HTMLElement {
     Promise.all([W.restDone, W.sharpDone, W.looksWarm].map((p) => Promise.resolve(p).catch(() => null))).then(() => { clearTimeout(loadCap); W.wholeMs = +(performance.now() - T0).toFixed(1); opened(); });
 
     // the measuring surface for the timing table (tools: the scratch harness); nothing in the hub calls it
-    Object.assign(W, { renderer, scene, camera, done, render, tick, go: (i) => go(i), still: (yes) => still.on(yes), looking: () => view.on() || (!!trip && trip.state().at === 'there'), /* the eye moves and it is not he who moves it: what is still being made outside goes on beside it */ idle: { start: (seed) => idle.start(seed), state: () => idle.state(), on: idle.on, extras: () => [...extras].map(([car, x]) => ({ car, state: x.state, on: x.on, uses: x.uses, ms: x.ms })) }, orbit: () => orb.angle(), flying: () => flying, walking: () => (flying && pilot === walk ? { ...walk.state(), cars: [...walkHeld].map((i) => ({ i, on: extras.get(i).on })) } : null), chosen: () => chosen, n: N, loop: () => loop.state(), moving: () => theme.moving(), turn: (a) => { slots[chosen].angle = a; }, setLook: async (k) => { const t0 = performance.now(); document.documentElement.dataset.theme = k; await theme.setLook(k); render(); await done(); return +(performance.now() - t0).toFixed(2); },
+    Object.assign(W, { renderer, scene, camera, done, render, tick, go: (i) => go(i), still: (yes) => still.on(yes), looking: () => view.on() || (!!trip && trip.state().at === 'there'), /* the eye moves and it is not he who moves it: what is still being made outside goes on beside it */ idle: { start: (seed) => idle.start(seed), state: () => idle.state(), on: idle.on, extras: () => [...extras].map(([car, x]) => ({ car, state: x.state, on: x.on, uses: x.uses, ms: x.ms })) }, flying: () => flying, walking: () => (flying && pilot === walk ? { ...walk.state(), cars: [...walkHeld].map((i) => ({ i, on: extras.get(i).on })) } : null), chosen: () => chosen, n: N, loop: () => loop.state(), moving: () => theme.moving(), turn: (a) => { slots[chosen].angle = a; }, setLook: async (k) => { const t0 = performance.now(); document.documentElement.dataset.theme = k; await theme.setLook(k); render(); await done(); return +(performance.now() - t0).toFixed(2); },
       wear: async (skin) => { const t0 = performance.now(); await wear(slots[chosen], skin); render(); await done(); return +(performance.now() - t0).toFixed(2); },
       // L321: the widest picture slot i's materials wear (by default the chosen car's), and whether it wears its full set: the small-skins check
       mapSide: (i = chosen) => { const sl = slots[i]; let w = 0; if (sl && sl.placed) for (const m of sl.placed.children) { const im = m.material && m.material.map && m.material.map.image; if (im && im.width > w) w = im.width; } return { i, side: w, sharp: !!(sl && sl.sharp), skin: !!(sl && sl.skin) }; },

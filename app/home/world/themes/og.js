@@ -9,7 +9,7 @@
 // outside looking in, so the far side of the ring stands behind the chosen car. Every slot has its fixtures, dark when off; ONLY the chosen slot is
 // lit (his 13:48): its emitters, the one set of area lights placed there, and the look's one baked floor pool slid to it. Choosing a car glides the
 // camera to it (GLIDE: an anticipation, a fast curve, the FOV widening with speed and snapping back with a small overshoot, the lights coming on at
-// arrival); an arrow key pressed mid-glide retargets and never queues. Right-drag turns the chosen car and a fling eases back to a slow turn; the
+// arrival); an arrow key pressed mid-glide retargets and never queues. A drag turns the chosen car and a fling eases back to a slow turn; the
 // left button stays with the mode's panels (layer.js's root takes no pointer events, so a left press on the centre reaches here and is ignored).
 //
 // THE FLOOR LIGHT is baked per look, with no car in it (the plan's item 6): bake/<look>_slotsky.png (one slot alone, every fixture dark, the sky on)
