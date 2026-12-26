@@ -11,6 +11,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "T-180 Track Builder",
         "url": "app/home/index.html",
         "width": 1400,

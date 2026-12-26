@@ -37,6 +37,7 @@ mod world;
 mod music;
 mod replays;
 mod profiles;
+mod store;
 
 const TRACK_EXT: &str = "t180track";
 const LIBRARY_FILE: &str = "library.t180lib";
@@ -982,15 +983,14 @@ pub fn run() {
         // The window is created hidden (tauri.conf.json "visible": false) and the page shows it once it has painted (app/titlebar.js revealWindow).
         // If the page never runs at all, the window is shown here after a few seconds, so a broken page is never an invisible app
         .setup(|app| {
-            if let Some(w) = app.get_webview_window("main") {
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_secs(8));
-                    if !w.is_visible().unwrap_or(false) {
-                        if let Err(e) = w.show() { eprintln!("the window could not be shown: {e}"); }
-                        let _ = w.set_focus();
-                    }
-                });
-            }
+            let w = store::open_window(app.handle(), &data_dir(app.handle())?)?;   // made here and not from the config alone: its browser switches are decided at each start
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(8));
+                if !w.is_visible().unwrap_or(false) {
+                    if let Err(e) = w.show() { eprintln!("the window could not be shown: {e}"); }
+                    let _ = w.set_focus();
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -998,7 +998,7 @@ pub fn run() {
             list_tracks, save_track, open_track, backup_track, list_track_backups, open_track_backup, save_library, open_library,
             save_autosave, open_autosave, clear_autosave, environments_here, write_export, write_layouts_export, stage_files, folder_is_empty, remove_empty_folder,
             get_ac_root, find_ac_root, set_ac_root, install_track, installed_state, track_saved_at, get_see_it_setting, set_see_it_setting, see_it_in_assetto,
-            test_export_folder, find_blender, set_blender_path, write_blender_export, list_pieces, open_piece, save_piece, delete_piece, save_recipe, open_recipe, delete_recipe, save_undo, open_undo, append_input_log,
+            test_export_folder, find_blender, set_blender_path, write_blender_export, list_pieces, open_piece, save_piece, delete_piece, save_recipe, open_recipe, delete_recipe, save_undo, open_undo, append_input_log, store::hub_is_drawn,
             list_reference_tracks, read_reference_line, read_reference_road,
             launch::launch_race, launch::launch_result, launch::set_cm_path,
             stats::home_stats,

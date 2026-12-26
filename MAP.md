@@ -318,6 +318,7 @@ file in both places.
   - `app/test/hub-sound-sources.test.js` the engine's revs, its layers, and what of a source reaches the ear.
 - THE PLAYER'S OWN MUSIC IN THE HUB: from speakers that stand in the hall; nothing is opened until he presses Play.
   - `src-tauri/src/music.rs` the player's own music folder: picked in the system's dialog, listed, and handed over by the piece at the `hubmusic` address (let through by `media-src` in `src-tauri/tauri.conf.json`); nothing outside it.
+  - `src-tauri/src/store.rs` the browser's store of built shaders, made large (`LARGE`, 128 MB, on the disk and in memory), and the way back from it. It makes the program's one window (`open_window`; `tauri.conf.json` has `create: false`), because the browser's switches are decided at each start: `begin` writes the start down in `shader-store.json` in the app data folder, `world.js` strikes it out when the hub is drawn (`hub_is_drawn`), and a start that was never struck out makes the next go without. `watch` waits on the browser's process and starts the program again when a graphics fault ends it. What it did is in `shader-store.log`. To hold it off by hand: `faults` 2 in the state.
   - `app/home/world/hub/speakers_plan.js` where the hub's speakers stand, for the drawing, the walk and the sound. Pure.
   - `app/home/world/hub/speakers.js` draws them, three meshes for all.
   - `app/home/world/hub/noise.js`: the noise of every surface of the hub, three's own number for number, its corners read from one picture. `only(yes, make)`: a share worked out only where it shows.
