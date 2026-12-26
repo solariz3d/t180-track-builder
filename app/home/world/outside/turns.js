@@ -16,11 +16,16 @@
 //   await turns.next()     until it is my turn
 export function createTurns({ frame, after, now, room, least = () => 0, misses = () => 0 }) {
   for (const [k, f] of Object.entries({ frame, after, now, room, least, misses })) if (typeof f !== 'function') throw new Error(`WORLD_TURNS: needs ${k}()`);
-  const line = []; let asked = false, missed = 0;
+  const line = []; let asked = false, missed = 0, limit = 0;   // limit: this frame's own room, asked once as its work begins
   const ask = () => { if (asked || !line.length) return; asked = true; frame((t) => after(() => go(t, null))); };
-  const go = (t, from) => { const n = now(); if (from === null && line.length && n - t >= room() && missed < misses()) { missed++; asked = false; ask(); return; } if (from === null) missed = 0; if (line.length && (from === null || n - t < room() || n - from < least())) { line.shift()(); after(() => go(t, from === null ? n : from)); return; } asked = false; ask(); };
+  const go = (t, from) => { const n = now(); if (from === null) limit = room(n - t); if (from === null && line.length && n - t >= limit && missed < misses()) { missed++; asked = false; ask(); return; } if (from === null) missed = 0; if (line.length && (from === null || n - t < limit || n - from < least())) { line.shift()(); after(() => go(t, from === null ? n : from)); return; } asked = false; ask(); };
   return { next: () => new Promise((yes) => { line.push(yes); ask(); }), waiting: () => line.length };
 }
+
+// WHAT A FRAME HAS LEFT, ms from its beginning, when `used` of it are gone: up to the screen's next step, for a frame is shown at a step and not before; a frame whose drawing takes two steps has the rest of the second for
+// nothing. Never more than MOST after the drawing. Too little left for a piece (SHORT): none at all
+const EDGE = 0.6, SHORT = 1, MOST = 4;
+export const roomLeft = (used, step) => { const end = Math.max(1, Math.ceil(used / step)) * step - EDGE; return end - used < SHORT ? 0 : Math.min(end, used + MOST); };
 
 // THE SCREEN'S OWN STEP, ms, from the browser's times of its frames: a late frame is stamped a whole number of steps after the one before it, so of the last LAST gaps nearly the shortest is it
 //   const step = createStep()     step.saw(t) each frame's own time     step.ms()   60 a second until enough have been seen
