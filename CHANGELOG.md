@@ -251,6 +251,8 @@ All notable changes to this project are recorded here. The format follows
   program starts again and draws the hub, where before the hub stayed dark until it was closed. The slowest frames may be a third of a millisecond longer. `src-tauri/src/store.rs`.
 - **The hub compiles its room once when it opens.** The picture of the room that the cars' paint mirrors was drawn into a target of its own, so every material of the room was compiled for it and then a second time for the
   scene. It is drawn as the scene is now, and the opening asks for 165 shaders where it asked for 257. `app/home/world/hub/room.js`, `app/home/world/scenepass.js`.
+- **A hub at rest is no longer painted anew for every frame.** With the camera still, nothing moves but the cars on their tables and some water, and yet all of it was painted each time. What stands still is now painted once and kept, every
+  sample of it, and a frame paints only the rest over it; the clouds' shadows and the sun are followed. The picture is the same. Moving the camera paints everything again, in that same frame. The card's memory for it is given back whenever nothing is held, a card that has no room paints everything as before, and so does one that is slower for it. It takes about 0.9 GB more on the card at 2560x1440. `app/home/world/held.js`.
 - **The first opening of a new version waits less for its desert, and the places outside are there sooner.** Every version that touches the land works its desert out afresh, and must, or an old one could lie under new roads: two
   threads share that work now, and it comes out the same to the last byte. The places waited one after another, each for its own slowest shader; up to six wait together while nobody moves the eye.
   `app/home/world/outside/made_worker.js`, `outside/halves.js`, `areas/index.js`, `outside/desert.js`.
@@ -534,14 +536,16 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The first half minute runs more evenly.** While the places outside came in, the roads, the Ring and up to six places each did a piece of their work in the same frame, on top of the drawing, so many frames took two or three times as long as they should. They now wait in one line and
+  take turns: a frame lets the next begin only while there is room left in it. `app/home/world/outside/turns.js`, `app/home/world/outside/desert.js`.
 - **The places outside stand sooner.** After the hub was shown its card went on building shaders for the best part of a minute, 864 of them, and most differed from another only in a number: a colour, how high the dirt lies, where a lamp hangs,
   how large a place is. Those numbers are handed to the shader now and not written into it, so 296 are built, and the last place stands 40 s after the picture and not 55. Nothing looks another way, and a frame costs what it did.
   `app/home/world/kit/surface.js`, `shadow.js`, `areas/stops/parts.js`, `areas/circuit/lights.js`.
 - **Two more things hold still as the camera passes.** At the end of a road's bridge the block across it lay in one plane with the slab's side and with the post on it, and they took turns in the picture; the side begins behind the block now and the post stands a little out. The small pits in the cliff homes' earth walls drew dark dashes that
   leapt from point to point: their relief is gone before a pit's edge is as thin as a point. `app/home/world/roadside/bridge.js`, `app/home/world/areas/cliffs/earth.js`.
 - **Boulders no longer turn to glass as the camera passes, and far things on the land hold still.** Between 153 and 175 m a stone's near and far versions were faded one against the other, but both filled the same part of each point of the
-  picture, so every stone went half see-through on the way, a quarter at a time. The near one now comes in over the whole far one, and only then does that one go. The farms' beds, shade cloths and palms glittered from afar, because a pattern
-  or a glint finer than a point gave another chance value in every picture: they fade to their mean. The far aqueduct's spans did not meet at its bends, and light came and went through the slits: they share an edge at each pier now. `app/home/world/hub/garden_wild.js`, `app/home/world/areas/farms/`, `app/home/world/areas/aqueduct/index.js`.
+  picture, so every stone went half see-through on the way, a quarter at a time. The near one now comes in over the whole far one, and only then does that one go. The farms' shade cloths and palms glittered from afar, because a glint
+  finer than a point came and went from picture to picture: it is spread out there. The far aqueduct's spans did not meet at its bends, and light came and went through the slits: they share an edge at each pier now. `app/home/world/hub/garden_wild.js`, `app/home/world/areas/farms/`, `app/home/world/areas/aqueduct/index.js`.
 - **What stands before the hub is ready first.** Since the places outside come in side by side, the far cars' light copies and the fountain ring waited behind them for most of a minute, and the hub's first minute drew more than it had to. The copies' shaders
   are asked for once and not for every car, and the ring's loop is made beside the roads instead of after them, ahead of the places. The last place stands no later. `app/home/world/farcars.js`, `app/home/world/outside/desert.js`.
 - **The shadows of lamps and rails no longer lie on top of the river.** A thin shadow falls through water to the bed; ours were drawn over the surface as dark streaks. They now lie on
