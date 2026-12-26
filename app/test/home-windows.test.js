@@ -24,7 +24,11 @@ test('one window: the app declares the one window `main`, and it opens on the hu
   const w = conf.app.windows;
   assert.deepEqual(w.map((x) => x.label), ['main']);
   assert.equal(w[0].url, 'app/home/index.html');
-  assert.notEqual(w[0].create, false);
+  // AMENDED: the rule changed: the config names the window and the program makes it, once, as it starts, for its browser switches are decided at each start (store.rs)
+  assert.equal(w[0].create, false, 'made by the program and not a second time by the config');
+  const lib = read(ROOT, 'src-tauri', 'src', 'lib.rs'), store = read(ROOT, 'src-tauri', 'src', 'store.rs'), rust = fs.readdirSync(path.join(ROOT, 'src-tauri', 'src')).filter((x) => /\.rs$/.test(x)).map((x) => read(ROOT, 'src-tauri', 'src', x)).join('\n');
+  assert.match(lib, /\.setup\(\|app\| \{\s*let w = store::open_window\(/, 'and it is made as the program starts');
+  assert.equal(rust.split('WebviewWindowBuilder::').length - 1, 1, 'one place makes a window'); assert.match(store, /find\(\|w\| w\.label == "main"\)/);
   assert.ok(fs.existsSync(path.join(ROOT, w[0].url)));
   const caps = fs.readdirSync(path.join(ROOT, 'src-tauri', 'capabilities')).map((f) => JSON.parse(read(ROOT, 'src-tauri', 'capabilities', f)));
   assert.deepEqual(caps.flatMap((c) => c.windows).sort(), ['main'], 'every capability names the one window');
