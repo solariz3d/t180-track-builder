@@ -82,15 +82,18 @@ export function* making(line, spots, { river = RIVER, plans = new Map() } = {}) 
   return { strips, copies: [] };
 }
 
-const ends = (line, { from, to }, put, over, deep) => { for (const [s, e] of [[from, 1], [to, -1]]) { const w = line.half + over, y = line.height(s, 0); put('end', block(line, ...(e > 0 ? [s, s + 0.4] : [s - 0.4, s]), -w, w, Math.min(y - deep, lowest(line, s, w) - SUNK), y - UNDER)); } };
+// the block across each end, END metres along: its face is the slab's own, so the side of the slab begins behind it (two faces in one plane took turns in the picture), and the post on it
+// stands PROUD metres out before its front
+const END = 0.4, PROUD = 0.04;
+const ends = (line, { from, to }, put, over, deep) => { for (const [s, e] of [[from, 1], [to, -1]]) { const w = line.half + over, y = line.height(s, 0); put('end', block(line, ...(e > 0 ? [s, s + END] : [s - END, s]), -w, w, Math.min(y - deep, lowest(line, s, w) - SUNK), y - UNDER)); } };
 
 function* slab(line, plan, near, put) {
   const { from, to, seats, piers, deep: d } = plan, h = line.half, o = SLAB.over, face = OUT.rail, every = near ? 0 : 12, y = (s) => line.height(s, 0);
   put('deck', yield* stripping(line, from, to, [[-h - face, -UNDER], [h + face, -UNDER]], { side: 0, every }));
   for (const side of [1, -1]) {
-    put('side', yield* stripping(line, from, to, near ? [[face, -UNDER], [face + 0.3, -UNDER], [o, -UNDER], [o, -0.45], [o - 0.12, -0.52], [0.1, -d], [-h, -d]] : [[face, -UNDER], [o, -UNDER], [o, -0.45], [0.1, -d], [-h, -d]], { side, every }));
+    put('side', yield* stripping(line, from + END, to - END, near ? [[face, -UNDER], [face + 0.3, -UNDER], [o, -UNDER], [o, -0.45], [o - 0.12, -0.52], [0.1, -d], [-h, -d]] : [[face, -UNDER], [o, -UNDER], [o, -0.45], [0.1, -d], [-h, -d]], { side, every }));
     put('parapet', yield* stripping(line, from, to, near ? [[face, -0.3], [face, SLAB.top - 0.06], [face + 0.05, SLAB.top], [face + 0.27, SLAB.top], [face + 0.32, SLAB.top - 0.06], [face + 0.32, -0.3]] : [[face, LOW], [face, SLAB.top], [face + 0.32, SLAB.top], [face + 0.32, LOW]], { side, every }), true);
-    if (near) for (const [a, c] of [[from, from + 1.2], [to - 1.2, to]]) { const v = [side * (h + face - 0.06), side * (h + face + 0.38)]; put('post', block(line, a, c, Math.min(...v), Math.max(...v), y((a + c) / 2) - 0.3, y((a + c) / 2) + SLAB.top + 0.12, true), true); }
+    if (near) for (const [a, c] of [[from - PROUD, from + 1.2], [to - 1.2, to + PROUD]]) { const v = [side * (h + face - 0.06), side * (h + face + 0.38)]; put('post', block(line, a, c, Math.min(...v), Math.max(...v), y((a + c) / 2) - 0.3, y((a + c) / 2) + SLAB.top + 0.12, true), true); }
     // in the bank it is a block: its sides go down into the land
     for (const [a, c] of [[from, seats[0]], [seats[1], to]]) put('abutment', yield* stripping(line, a, c, (st) => [[o - 0.2, -0.5], [o - 0.2, Math.min(st.edge[side > 0 ? 0 : 1] - 0.5, line.point(st.s, side, o - 0.2, 0, 'land')[1] - SUNK), 'level']], { side, every })); }
   ends(line, plan, put, o, d);
@@ -109,9 +112,9 @@ function* arches(line, plan, near, put) {
   yield 'a bridge\'s arches'; const own = rowed(line, rows), under = (st, out) => { const a = bow.find((q) => Math.abs(st.s - q.s) <= ARCH.open + 1e-6); if (a) return a.up(st.s); return st.s > seats[0] && st.s < seats[1] ? foot : Math.min(line.point(st.s, Math.sign(out), Math.abs(out) - h, 0, 'land')[1] - SUNK, st.y - 1); };
   put('deck', yield* stripping(own, from, to, [[-h - face, -UNDER], [h + face, -UNDER]], { side: 0 }));
   for (const side of [1, -1]) {
-    put('side', yield* stripping(own, from, to, (st) => { const low = [o, under(st, side * w), 'level']; return near ? [[o, -0.2], [o + 0.1, -0.24], [o + 0.1, -0.44], [o, -0.48], low] : [[o, -0.2], low]; }, { side }));
+    put('side', yield* stripping(own, from + END, to - END, (st) => { const low = [o, under(st, side * w), 'level']; return near ? [[o, -0.2], [o + 0.1, -0.24], [o + 0.1, -0.44], [o, -0.48], low] : [[o, -0.2], low]; }, { side }));
     put('parapet', yield* stripping(own, from, to, near ? [[face, -0.3], [face, T - 0.19], [face - 0.14, T - 0.19], [face - 0.14, T], [o + 0.14, T], [o + 0.14, T - 0.19], [o, T - 0.19], [o, -0.3]] : [[face, LOW], [face, T], [o, T], [o, LOW]], { side }), true);
-    if (near) for (const s of [from + 0.4, ...piers.map((p) => p.s), to - 0.4]) { const y = line.height(s, 0), v = [side * (h + face - 0.1), side * (h + o + 0.1)]; put('post', block(line, s - 0.4, s + 0.4, Math.min(...v), Math.max(...v), y - 0.3, y + T + 0.16, true), true); } }
+    if (near) for (const s of [from + 0.4 - PROUD, ...piers.map((p) => p.s), to - 0.4 + PROUD]) { const y = line.height(s, 0), v = [side * (h + face - 0.1), side * (h + o + 0.1)]; put('post', block(line, s - 0.4, s + 0.4, Math.min(...v), Math.max(...v), y - 0.3, y + T + 0.16, true), true); } }
   for (const a of bow) { put('arch', yield* stripping(rowed(line, a.rows), a.rows[0], a.rows[a.rows.length - 1], (st) => [[w, a.up(st.s), 'level'], [-w, a.up(st.s), 'level']], { side: 0 })); }
   ends(line, plan, put, o, 1);
 }

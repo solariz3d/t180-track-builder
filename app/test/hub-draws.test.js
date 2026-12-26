@@ -26,13 +26,20 @@ test('a run of land tiles is culled by a ball that holds all of it', () => {
   d.dispose();
 });
 
-test('a patch of plants is left out only where it would draw no leaf, comes back for a camera that sees it, and is never left out before its first draw', () => {
+test('a patch of plants is left out only where it would draw no leaf or its ring is drawn as one list, comes back for a camera that sees it, and is never left out before its first draw', () => {
   const said = console.error; console.error = () => {}; const group = new THREE.Group(), one = () => 1; let wild;
   try { wild = G.wildPlants({ list: S.scatter({ seed: 51, keep: 90, field: P.plantAt() }), stands: () => true, land: { normalAt: () => [0, 1, 0], at: () => 0 }, yAt: () => 0, light: { U: { toSun: new THREE.Vector3(0, 1, 0) }, lit: one, fog: one, shadeOf: one, skin: one }, basic: () => new THREE.MeshBasicNodeMaterial(), group, tiles: [], geos: [], owned: [] }); } finally { console.error = said; }
-  const far = group.children.filter((o) => o.material.name === 'wild-green-far'); group.updateMatrixWorld(true); const a = eyeAt(0, 2, 40, [0, 1, 0]), b = eyeAt(900, 60, 900, [0, 0, 0]);
+  const green = group.children.filter((o) => o.material.name === 'wild-green-far'), isRing = (o) => /-(inner|outer)$/.test(o.name), far = green.filter((o) => !isRing(o)), rings = green.filter(isRing); group.updateMatrixWorld(true);
+  const ringOf = (o) => { const [x, , z] = o.geometry.attributes.aSeat.array; return rings.find((q) => q.name === o.name.replace(/\d+$/, Math.hypot(x, z) >= G.RINGS ? 'outer' : 'inner')); }; const a = eyeAt(0, 2, 40, [0, 1, 0]), b = eyeAt(900, 60, 900, [0, 0, 0]);
   wild.look(a); assert.ok(far.every((o) => o.visible), 'left out before it was ever drawn'); for (const o of far) o.onBeforeRender(null, null, a);
   const fr = new THREE.Frustum(), seen = (o, c) => { fr.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse), c.coordinateSystem); return fr.intersectsObject(o); };
-  for (const c of [a, b, a]) { wild.look(c); let out = 0; for (const o of far) if (seen(o, c)) { o.onBeforeRender(null, null, c); assert.equal(o.visible, o.geometry.drawRange.count > 0, o.name); if (!o.visible) out++; } else assert.ok(o.visible, 'one outside the picture is left to three'); if (c === a) assert.ok(out > 10, `${out} left out`); }
+  assert.ok(rings.length > 10); for (let k = 0; k <= rings.length; k++) { wild.look(a); const come = rings.filter((o) => o.visible); assert.ok(k === rings.length ? !come.length : come.length === 1, 'the lists come one at a time'); for (const o of come) { o.onBeforeRender(null, null, a); assert.equal(o.geometry.drawRange.count, 0, 'its first draw shows nothing'); } }
+  for (const c of [a, b, a]) { wild.look(c); let out = 0; const lists = rings.filter((o) => o.visible); if (c === b) assert.ok(lists.length > 5, `${lists.length} lists from outside`); else assert.equal(lists.length, 0, 'from the hub the tiles are the cheaper');
+    for (const o of lists) { const of = far.filter((t) => ringOf(t) === o); let most = 0; for (const t of of) { assert.ok(!t.visible, `${t.name} is drawn twice`); if (seen(t, c)) { t.onBeforeRender(null, null, c); most = Math.max(most, t.geometry.drawRange.count); } } o.onBeforeRender(null, null, c); assert.equal(o.count, of.reduce((n, t) => n + t.count, 0)); assert.ok(o.geometry.drawRange.count >= most && most > 0, `${o.name} draws too few leaves`); }
+    for (const o of far) if (lists.includes(ringOf(o))) continue; else if (seen(o, c)) { o.onBeforeRender(null, null, c); assert.equal(o.visible, o.geometry.drawRange.count > 0, o.name); if (!o.visible) out++; } else assert.ok(o.visible, 'one outside the picture is left to three'); if (c === a) assert.ok(out > 10, `${out} left out`); }
+  // cleared out of its tile, a plant is gone from the list too
+  wild.look(b); const list = rings.find((o) => o.visible), t = far.find((o) => ringOf(o) === list), had = list.instanceMatrix.array.filter((_, i) => i % 16 === 5 && list.instanceMatrix.array[i] === 0).length; t.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0)); t.instanceMatrix.needsUpdate = true;
+  wild.look(b); assert.equal(list.instanceMatrix.array.filter((_, i) => i % 16 === 5 && list.instanceMatrix.array[i] === 0).length, had + 1);
 });
 
 test('dark bays are one mesh, and a bay with any lamp alight shows its own lamps and no copy', async () => {

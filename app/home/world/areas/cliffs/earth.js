@@ -34,13 +34,15 @@ export async function openEarth({ ctx, kit, mouth, M }) {
     let alb = mix(mix(vec3(0.41, 0.2, 0.122), vec3(0.545, 0.33, 0.212), smoothstep(0, 0.45, v)), vec3(0.7, 0.5, 0.36), smoothstep(0.5, 1, v));
     // the foot of a layer is what the rammer did not reach: loose, full of small stones and holes
     const loose = smoothstep(0.5, 0.05, f), px = fwidth(s).max(fwidth(y)), near = smoothstep(0.03, 0.006, px), grit = lum(G.at(vec2(s, y).mul(1.7))).sub(1).toVar();
-    const pit = smoothstep(0.3, 0.5, mx_noise_float(vec3(s.mul(15), y.mul(24), who.mul(7))).add(loose.mul(0.16)).add(quick.mul(0.2))).mul(near).toVar();
+    // a pit's edge is a centimetre: it is as soft as the point that shows it is wide, and its relief, which goes by the difference of two points side by side, is gone before the edge is that thin,
+    // or it is a dark dash that leaps from point to point as the eye moves
+    const soft = px.mul(12).min(0.2), sunk = smoothstep(0.006, 0.0015, px), pit = smoothstep(float(0.3).sub(soft), float(0.5).add(soft), mx_noise_float(vec3(s.mul(15), y.mul(24), who.mul(7))).add(loose.mul(0.16)).add(quick.mul(0.2))).mul(near).toVar();
     const seam = smoothstep(0.16, 0, f.min(float(1).sub(f))).mul(smoothstep(-0.25, 0.35, quick)).mul(seen), day = t.div(LIFT).add(who), e = fract(day), lift = smoothstep(0.045, 0.008, e.min(float(1).sub(e))).mul(slow.mul(0.9).add(0.75).clamp(0, 1)).mul(smoothstep(0.16, 0.03, fwidth(day))).toVar();
     alb = alb.mul(grit.mul(loose.mul(0.4).add(0.28)).add(1)).mul(float(1).sub(seam.mul(0.12))).mul(float(1).sub(lift.mul(0.42))).mul(float(1).sub(pit.mul(0.45)));
     alb = mix(alb, vec3(0.7, 0.475, 0.325), smoothstep(0.3, 0.8, k.g.add(quick.mul(0.35))).mul(0.55));   // corners the wind has rubbed
     alb = mix(alb, alb.mul(vec3(0.5, 0.45, 0.42)), k.b.mul(0.8));
     alb = alb.mul(mix(vec3(1), vec3(0.56, 0.5, 0.47), smoothstep(float(0.75).add(slow.mul(0.7)).add(quick.mul(0.15)), 0.1, q.y)));   // the ground's damp, as high as it climbs
-    const h = lift.mul(-0.011).sub(seam.mul(0.004)).sub(pit.mul(0.007)).add(grit.mul(0.0022).mul(near)).add(quick.mul(0.006));
+    const h = lift.mul(-0.011).sub(seam.mul(0.004)).sub(pit.mul(sunk).mul(0.007)).add(grit.mul(0.0022).mul(near)).add(quick.mul(0.006));
     const N = bump(TSL, P, Ng, h); return kit.light.fog(M.shine({ P, N, alb, rough: float(0.95), ao: k.x }), P); })(); return earth; };
   const earth = ram('rammed-earth', () => instanceIndex, () => positionGeometry.y), earthJoined = ram('rammed-earth-joined', () => toneOf().add(0.5).toUint(), () => attribute('aOwnY', 'float'));
 
