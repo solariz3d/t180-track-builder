@@ -241,6 +241,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **A hub at rest is no longer painted anew for every frame.** With the camera still, nothing moves but the cars on their tables and some water, and yet all of it was painted each time. What stands still is now painted once and kept, every
+  sample of it, and a frame paints only the rest over it; the clouds' shadows and the sun are followed. The picture is the same. Moving the camera paints everything again, in that same frame. It takes about 0.9 GB more on the card at 2560x1440. `app/home/world/held.js`.
 - **The first opening of a new version waits less for its desert, and the places outside are there sooner.** Every version that touches the land works its desert out afresh, and must, or an old one could lie under new roads: two
   threads share that work now, and it comes out the same to the last byte. The places waited one after another, each for its own slowest shader; up to six wait together while nobody moves the eye.
   `app/home/world/outside/made_worker.js`, `outside/halves.js`, `areas/index.js`, `outside/desert.js`.

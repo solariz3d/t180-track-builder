@@ -37,7 +37,8 @@
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
 import { pass, mrt, output, normalView, metalness, roughness, packNormalToRGB, materialClearcoat, positionViewDirection, dot, pow, abs, vec2, float, uniform }
   from '../../vendor/three/build/three.tsl.js';
-import { lights as lightsOf } from '../../vendor/three/build/three.tsl.js';   // L338: the empty lights node every material but the lit slot's takes
+import { createHeld } from './held.js';   // the standing world painted once and held while the eye is still
+import { time as shaderTime, lights as lightsOf } from '../../vendor/three/build/three.tsl.js';   // L338: the empty lights node every material but the lit slot's takes
 import * as og from './themes/og.js';   // L353: the showroom ring, the default world
 import * as reflection from './themes/reflection.js';   // L361: the Reflection Point (MIRROR, variant C)
 import * as solar_carpark from './themes/solar_carpark.js';   // L362 C: the open car park, a showroom concept (not for landing)
@@ -588,6 +589,8 @@ class T180World extends HTMLElement {
       refl: vec2(materialClearcoat.mul(float(0.04).add(float(0.96).mul(pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 5)))), 1) }));
     for (const k of ['normal', 'metalrough', 'refl']) scenePass.getTexture(k).type = THREE.UnsignedByteType;
     pp.outputNode = theme.post(scenePass);
+    const held = W.solar && W.backend === 'webgpu' && theme.samples > 1 ? createHeld({ renderer, scene, camera, pass: scenePass, lives: () => slots.map((sl) => sl.sg), time: shaderTime }) : null;
+    if (held) this._cleanup.push(() => held.dispose()); W.held = held;   // for the measuring surface
     const size = () => {
       const w = Math.max(1, this.clientWidth), h = Math.max(1, this.clientHeight);
       const f = fit(renderer, { dpr: window.devicePixelRatio, w, h });   // L325: the display's ratio, capped; SSR's half rule on real rows (pixels.js)
