@@ -9,6 +9,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **What you look at comes in first.** The places round the hub came in by a fixed list, whichever way one faced. The next one made is now what shows from the hub and lies before the eye, then what the eye would turn to, then what the rock hides. `areas/whatnext.js`.
 - **What flows, steams and shines can be written for Assetto Corsa.** The desert's surfaces went over and stood still: no falling water, no jets, no current, no steam, no beams, and the wires between the masts were missing. Each has a way into the track's own files now, by the game's
   patch: pictures that run at the water's own pace, light that is added to the air and goes out by day or by night, steam as climbing cards or as the patch's smoke, wires that grow faint with distance. A player installs nothing. One of each stands on the small trial track with a camera on it, and
   two boards that tell which way a picture runs. Not in the written world yet, and not seen in the game. `src/export/look/fx.js`, `fxpictures.js`, `fxtrial.js`.
