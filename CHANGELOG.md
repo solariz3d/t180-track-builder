@@ -242,7 +242,7 @@ All notable changes to this project are recorded here. The format follows
   the room's air is now kept in small cells, laid along the sunlight and filled when the sun has moved, and a pixel looks through all of them on its way. The shafts between the leaves stay as sharp. `hub/sun_air.js`, `hub/sun.js`.
 - **The hub is cheaper to paint, and looks the same.** Its concrete, its light in the air and the light panels round the chosen car were worked out from the start at every pixel, much of it twice or for
   nothing: about 0.7 ms less a frame on the graphics card at 2560x1440, by turns in one opening. The noise reads its corners from one picture, marks that do not show are not worked out, and a panel's share
-  is reckoned once, and not at all where the panel lies under the surface's own horizon. `hub/noise.js`, `hub/cast.js`, `hub/sun.js`, `hub/panels.js`.
+  is reckoned once. `hub/noise.js`, `hub/cast.js`, `hub/sun.js`, `hub/panels.js`.
 - **The turntables are polished.** Their tops mirrored a car as a blur and turned matte toward the edge. The mirror is sharp where the tyre stands and softens with height now, the steel is darker and one finish to the edge, and the light bars over the bays,
   lit and dark, stand in it. That look could only be put on in a running hub: worn from the start it stopped the hub from opening. `app/home/world/hub/bays.js`, `hub/bays_dark.js`.
 - **The fountain's water runs clear.** It was white all over, with a heap of foam at the foot of the loop. It is white now only where it breaks, the marble shows through the sheet, and its jets fall in fine streaks by day as by night. `app/home/world/roadside/ring/`.
