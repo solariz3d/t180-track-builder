@@ -46,8 +46,8 @@ function roadSkin() {
   return { colour: { width: W, height: H, rgba }, mask: { width: w, height: h, rgba: mask } };
 }
 
-const KEPT = new Set(['the drive']);   // what somebody looks after has its lines from another shader (roadside/ring/kept.js paintOn): the same ones
-const GIVEN = -0.5, CLEAR = 0.9;   // m from the edge of the road it gives way to: under GIVEN it is gone, under CLEAR it has no lines (ranks.js gives, linesOn)
+const KEPT = new Set(['the drive', 'round the fountain', 'the round place']);   // what somebody looks after has its lines from another shader (roadside/ring/kept.js paintOn): the same ones
+const GIVEN = -0.5, CLEAR = 0.899;   // m (a millimetre under the hub's 0.9, where worldjoins.js parts a road) from the edge of the road it gives way to: under GIVEN it is gone, under CLEAR it has no lines (ranks.js gives, linesOn)
 // The hub lays a road's strip 2.2 m wider than its tar on either side and lets the sand show through there; the game cannot, so a dressed road ends where its tar does
 const PARTS = { position: 3, normal: 3, aRoad: 4, aRank: 4, aDress: 4 };
 function cutAtEdge({ attributes, index, data }) {
@@ -62,9 +62,9 @@ function cutAtEdge({ attributes, index, data }) {
 }
 function roadPieces({ lengths }, { paved, lift = 0, dressed = false }) {
   const P = [], N = [], U = [], I = [];
-  for (const whole of lengths) { const { attributes: A, index, data = {} } = dressed ? cutAtEdge(whole) : whole; const pos = A.position[0], nor = A.normal[0], road = A.aRoad[0], rank = A.aRank && A.aRank[0], dress = A.aDress && A.aDress[0], put = new Map();
+  for (const whole of lengths) { const { attributes: A, index, data = {} } = dressed && !whole.joined ? cutAtEdge(whole) : whole; const pos = A.position[0], nor = A.normal[0], road = A.aRoad[0], rank = A.aRank && A.aRank[0], dress = A.aDress && A.aDress[0], put = new Map();
     for (let t = 0; t < index.length; t += 3) { const v = [index[t], index[t + 1], index[t + 2]], mean = (a, k) => (a[4 * v[0] + k] + a[4 * v[1] + k] + a[4 * v[2] + k]) / 3; let col = 0;
-      if (paved) { if (rank && v.every((q) => rank[4 * q + 2] < GIVEN)) continue; const mid = dress ? mean(dress, 0) : 0; col = !rank || (mean(rank, 3) < 0.5 && !KEPT.has(data.road)) || v.some((q) => rank[4 * q + 2] < CLEAR) ? 1 : mid < 0.5 ? 2 : mid < 1.5 ? 3 : 4; if (dressed && col > 1 && 2 * road[4 * v[0] + 2] >= BROAD) col += 3; }
+      if (paved) { if (rank && !whole.joined && v.every((q) => rank[4 * q + 2] < GIVEN)) continue; const mid = dress ? mean(dress, 0) : 0; col = !rank || (mean(rank, 3) < 0.5 && !KEPT.has(data.road)) || v.some((q) => rank[4 * q + 2] < CLEAR) ? 1 : mid < 0.5 ? 2 : mid < 1.5 ? 3 : 4; if (dressed && col > 1 && 2 * road[4 * v[0] + 2] >= BROAD) col += 3; }
       for (const q of v) { const id = q * ACROSS + col; let k = put.get(id); if (k === undefined) { put.set(id, k = P.length / 3); const half = road[4 * q + 2] || 1, x = Math.max(-0.5, Math.min(0.5, road[4 * q] / (2 * half)));
         P.push(pos[3 * q], pos[3 * q + 1] + lift, pos[3 * q + 2]); N.push(nor[3 * q], nor[3 * q + 1], nor[3 * q + 2]); U.push((col + 0.5 + x * (1 - 2 * RIM)) / ACROSS, road[4 * q + 1] / (dressed ? SKIN.LONG : REPEAT)); } I.push(k); } } }
   return I.length ? [{ positions: new Float32Array(P), normals: new Float32Array(N), uvs: new Float32Array(U), indices: new Uint32Array(I), materialKey: 'road', what: paved ? 'tar' : 'earth', both: false, clear: false }] : [];
