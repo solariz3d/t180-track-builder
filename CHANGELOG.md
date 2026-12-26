@@ -7,6 +7,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The places come in with less work.** At every opening the page built each place anew and wrote more than a thousand shaders for some three hundred that differ. What the filling stations, the motel, the dam's painted wall, the aqueducts
+  and the cliff dwellings work out is now kept on the PC, as the desert is, and is made anew the moment anything it is made from changes; and every surface that says the same is written once, whichever place wears it.
+  `app/home/world/kept/tape.js`, `kit/worn.js`, `outside/clearing.js`.
+- **A place is no longer missing because one file did not answer.** It is asked for again. `app/home/world/again.js`.
 - **Both bridges of the rim road stand in rock.** Where they were to stand the land had a ledge too low, a wall too far back, or nothing. The rock is built out under them now and cut level where a foot rests, the walls behind broken
   as the land's own are. At both ends of the bridge over the notch the way goes into the rock through a bored mouth; no road goes on behind it yet, so each bore ends in the dark. An open cut there instead is one word, `TUNNEL` in
   `areas/rim_bridges/bore.js`, and a bake of the land. `tools/land/crossing.cjs`, `tools/land/bridges.cjs`.
