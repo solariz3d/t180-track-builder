@@ -71,8 +71,9 @@ import { holdEye, freeEye, eyeFor } from './choosing.js';   // the eye the near 
 import './noclip.js';      // F7, the free camera (a dev tool): its keys and flight, over the builder's own free camera (app/camera/cameras.js)
 import { createFarCars } from './farcars.js';   // each car's light copy, worn from far off
 import { createProtoCars } from './protocars.js';
-import { MOST as PROTOS_MOST } from './areas/protos/plan.js';
-import { MIRROR, topsTall } from './themes/og.js';
+import { MOST as PROTOS_MOST, protosPlan } from './areas/protos/plan.js';
+import { createFlight } from './areas/protos/flight.js';   // the camera's way to them and back
+import { MIRROR, topsTall, GLIDE } from './themes/og.js';
 import { H as TOP_Y, R as TOP_R } from './ringlayout.js';
 import { createShow } from './show/index.js';   // a running car's lamps, bangs and turbine
 import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
@@ -404,7 +405,7 @@ class T180World extends HTMLElement {
       return Promise.all(Array.from({ length: AHEAD }, next)); })();
     // the cars from before, for the place behind the hub (protocars.js): the place asks here how many plates it needs and whose names, and says when it stands. Nothing of them is read before the hub is shown
     const protos = st0.protos.slice(0, PROTOS_MOST).map((c) => ({ id: c.id, name: c.name, skin: c.skins.length ? c.skins[0].id : null })); let protoCars = null, protosMay = null, plates = null; const protosStand = () => { if (protoCars && plates) protoCars.stand(plates).catch((e) => console.error(`the cars from before do not stand: ${e && e.message}`)); };   // whichever is there first, the place or its cars
-    scene.userData.protos = { names: protos.map((c) => c.name), stand: (list) => { plates = list; protosStand(); } };
+    scene.userData.protos = { names: protos.map((c) => c.name), stand: (list) => { plates = list; protosStand(); }, shown: () => { placeIn = true; } }; let placeIn = false;
     const theme = await mod.build({ renderer, scene, camera, cars, N, looks, slot, slots, chosen: () => chosen, NO_LIGHTS, meshReach, slotReach,
       timed: (name, f) => this._step(name, f), cleanup: (...f) => this._cleanup.push(...f), disposed: () => !!this._disposed, W,
       readCoords: (id) => this.invoke('world_read', { path: `${carDir(id)}\\extension\\car_coordinates.lua` }) });   // L361 O: a car's turbines and exhausts (themes/turbine.js)
@@ -516,9 +517,13 @@ class T180World extends HTMLElement {
       chosen = i; const worn = sharpen(0); sharpDue = 1; return worn;
     };
     let onFoot = null;   // the car being taken on foot, while the hub's choice of it comes back through go(): { i, worn }
+    let trip = null, startTo = null, landing = null;   // the flight to the protos and back (below); startTo: the plate asked for while the hub's camera was still on its own way; landing: a car chosen while the camera was still among the others, gone to once it is back
+    const isAway = () => !!trip && trip.state().at !== 'hub';
     const go = (i) => {
       idle.input();   // a car chosen from anywhere ends the idle loop, and the glide starts from where its camera is
-      i = ((i % N) + N) % N; if (i === chosen && !theme.gliding() && !orb.homing()) return;
+      i = ((i % N) + N) % N;
+      if (isAway()) { const at = trip.home(i); landing = at === i ? null : i; if (at !== chosen) { orb.drag(-orb.angle()); goNow(at, true); } sayProtos(); return; }   // the hub's own camera waits at that car, and the flight comes in to it
+      if (i === chosen && !theme.gliding() && !orb.homing()) return;
       quietFor(i); let now = orb.choose(i);
       if (onFoot && onFoot.i === i) { if (now === null) now = orb.drag(0); onFoot.worn = goNow(now, true); return; }   // (a drag's step ends the orbit's way home at once)
       if (now !== null) goNow(now);
@@ -538,7 +543,7 @@ class T180World extends HTMLElement {
     const quiet = W.rest = createRest({ scene });
     const tick = (dt, gap = dt) => {
       W.frames++; W.dt = dt; clock.tick(dt); quiet.step();
-      const home = orb.step(dt); if (home !== null) goNow(home);   // the orbit reached home: the waiting car change goes now
+      const home = orb.step(dt); if (home !== null && !(startTo !== null && home === chosen)) goNow(home);   // the orbit reached home: the waiting car change goes now
       theme.tick(dt);
       if (sharpDue && sharpDue++ > 2 && !theme.moving()) { sharpDue = 0; sharpen(); }   // the glide landed: its neighbours in their full pictures now (goNow)
       const now = performance.now(); tables.step(gap, now, walk.on());   // by the clock, so no stop makes them stick (loop.js) (while he walks the car and its deck stand still)
@@ -549,6 +554,10 @@ class T180World extends HTMLElement {
         orbitV.copy(camera.position).sub(c).applyQuaternion(orbitQ); camera.position.copy(c).add(orbitV); camera.quaternion.premultiply(orbitQ);
       }
       if (flying || padMoved() || (hand && hand.revving())) idle.input();   // flying is input, and so is a foot held down: no idle shot starts under either
+      if (startTo !== null && plates && protoCars.state().done && !theme.gliding() && !orb.homing() && !orb.angle()) { const k = startTo; startTo = null; if (theme.bring) theme.bring('protos'); trip.to(chosen, k); sayProtos(); }   // from where the camera stands still, so nothing jumps, and never to an empty plate: they are read as soon as the hub is shown, long before most clicks
+      const ap = trip && trip.frame(dt);
+      if (ap) { idle.input(); camera.position.set(...ap.pos); camera.lookAt(...ap.target); if (camera.fov !== ap.fov) { camera.fov = ap.fov; camera.updateProjectionMatrix(); } }
+      if (trip && trip.state().at !== awayAt) { sayProtos(); if (awayAt === 'hub' && landing !== null) { const i = landing; landing = null; go(i); } }
       if (viewDue && idle.state().state === 'wait') { viewDue = false; view.open(renderer.toneMappingExposure); }   // (a run that is on its way back gets there first)
       const ip = view.on() ? view.frame(dt) : idle.frame(dt, hubPose(), renderer.toneMappingExposure);   // the idle cameras, over the place the world just gave the camera
       shot = !!ip; if (ip) { camera.position.set(...ip.pos); camera.lookAt(ip.pos[0] + ip.dir[0], ip.pos[1] + ip.dir[1], ip.pos[2] + ip.dir[2]);
@@ -558,7 +567,7 @@ class T180World extends HTMLElement {
       if (flying) { const fp = pilot.frame(dt); camera.position.set(...fp.eye); camera.lookAt(...fp.target); if (fp.fov && camera.fov !== fp.fov) { camera.fov = fp.fov; camera.updateProjectionMatrix(); } if (pilot === walk) walkCars(fp.eye); guest.step(now / 1000, fp.eye[0], fp.eye[2]); }   // F7 or on foot: the free pose over the hub's (the next frame after it ends is the hub's again: the world places the camera each frame)
       if (hand && (walk.on() || hand.sounding())) { camera.getWorldDirection(fwd); hand.frame(camera.position.toArray(), fwd.toArray(), walk.sees()); }
       if (farCars) farCars.frame(eyeFor(camera));   // the camera is where this frame has it: which cars are far enough off for their copies
-      if (protoCars) protoCars.frame(eyeFor(camera));
+      if (protoCars) protoCars.frame(eyeFor(camera), !!trip && trip.state().at === 'out' && trip.state().hall, placeIn);
       if (rock) rock.step(dt);   // after the far cars: a car that wears its copy shows no other
       if (music && (walk.on() || music.sounding())) { camera.getWorldDirection(fwd); music.frame(camera.position.toArray(), fwd.toArray(), !!hand && hand.revving()); }
       if (wind) wind.frame([camera.position.x, camera.position.y, camera.position.z]);
@@ -583,6 +592,7 @@ class T180World extends HTMLElement {
     const lmove = (e) => {
       if (!ldrag || e.pointerId !== ldrag.id) return;
       if (!ldrag.on) { if (Math.abs(e.clientX - ldrag.x0) < ORBIT_START_PX) return; ldrag.on = true; ldrag.x = e.clientX; return; }
+      if (isAway()) { trip.drag((e.clientX - ldrag.x) * TURN.RAD_PER_PX); ldrag.x = e.clientX; return; }   // at a proto the drag turns the camera round that one
       const home = orb.drag(-(e.clientX - ldrag.x) * TURN.RAD_PER_PX); ldrag.x = e.clientX; if (home !== null) goNow(home);
     };
     const lup = (e) => { if (!ldrag || e.pointerId !== ldrag.id) return; ldrag = null; };   // the drag ends; the orbit stays
@@ -645,10 +655,22 @@ class T180World extends HTMLElement {
       skin: async (id, skin) => { if (skin) return cache.skin(id, skin + SMALL); const m = await cache.model(id); return { materials: m.materials.map((x) => pbrFor(x, m.kn5Tex)) }; }, full: (id, skin) => carReads.read('skin', id, skin), free: freeSet,
       send: async (materials) => { const pics = [...new Set(materials.flatMap((m) => [m.map, m.normalMap]))].filter((p) => p && p.image), sent = await sender.send(pics).done; if (sent.dropped) throw new Error('its pictures were let go while they were sent'); } });
     protosStand(); this._cleanup.push(() => protoCars.dispose());
+    // ---- TO THE PROTOS AND BACK (areas/protos/flight.js): the page asks for plate k or for home; the hub's chosen car stays chosen all the while ----
+    // world-protos says it: { n: how many there are, ready: they all stand, waiting: one is asked for and the camera is not off yet, at: 'hub' | 'out' | 'there' | 'back', k: the plate }
+    let awayAt = 'hub'; const sayProtos = () => { const s = trip ? trip.state() : { at: 'hub', k: 0 }; awayAt = s.at; this.dispatchEvent(new CustomEvent('world-protos', { bubbles: true, detail: { n: trip ? protos.length : 0, ready: !!trip && protoCars.state().done, waiting: startTo !== null, at: s.at, k: s.k } })); };
+    if (W.solar && protos.length) { const S = hubSizes(N); trip = W.trip = createFlight({ S, P: protosPlan({ edge: S.gate.r1, back: S.back.a, cars: protos.length }), fov: mod.lens.fov, reduced: () => this.reduce.matches, glide: GLIDE }); protoCars.near(Math.floor((protos.length - 1) / 2)); protoCars.whole.then(() => { if (!this._disposed) sayProtos(); }); }
+    this.toProto = (k) => { if (!trip || !Number.isInteger(k) || k < 0 || k >= protos.length) return false; if (flying) flyOff(); if (viewLine) viewOff(); landing = null; idle.input(); protoCars.near(k); if (isAway()) trip.to(chosen, k); else { startTo = k; if (orb.angle()) orb.choose(chosen); } sayProtos(); return true; };
+    this.fromProtos = () => { startTo = null; sayProtos(); if (isAway()) go(chosen); };
+    this.protosAt = () => (trip ? { n: protos.length, ready: protoCars.state().done, ...trip.state() } : { n: 0, ready: false, at: 'hub', k: 0 });
 
     // ---- the hub's choice drives the world ----
     let skinShown = home.state.choice.skin;
+    // the protos: state.proto is the one chosen in the panel, and the camera goes where it is; none chosen, it comes home
+    let protoWas = null; const followProto = (st) => { const p = st.proto || null; if (p === protoWas) return; const was = protoWas, k = p ? protos.findIndex((c) => c.id === p.car) : -1; protoWas = p;
+      if (k >= 0 && p.skin && p.skin !== protos[k].skin) { protos[k].skin = p.skin; protoCars.dress(k, p.skin); }
+      if (k < 0) this.fromProtos(); else if (!was || was.car !== p.car || !isAway()) this.toProto(k); };
     this._cleanup.push(home.subscribe((st) => {   // (a rescan that finds other cars leaves the ring as it opened: it is rebuilt when the hub reopens)
+      followProto(st);
       const i = st.choice.car ? slotOf(st.choice.car) : -1;
       // L361: the chosen slot wears the version picked, worn at once (in its full pictures) whether or not a glide to it starts with it
       const sl = i >= 0 ? slots[i] : null, v = sl ? variantIn(i, st.choice.car) : null;
@@ -680,7 +702,7 @@ class T180World extends HTMLElement {
     const lockPointer = () => { try { const p = canvas.requestPointerLock(); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) { /* no lock: a held button looks instead */ } };
     const flyOn = (who = nc) => {
       if (flying || this._disposed || !this._shown || !this.isActive()) return;
-      if (who === walk) { const F = theme.feet(); walk.enter({ solids: [...F.solids, ...slots.filter((sl) => sl.placed && sl.size).map((sl) => F.car(sl.sg.position.x, sl.sg.position.z, sl.sg.rotation.y + sl.angle, sl.size.len, sl.size.wid))], at: F.standAt(chosen), bound: F.bound,
+      if (who === walk) { startTo = null; if (trip) trip.cut(); const F = theme.feet(); walk.enter({ solids: [...F.solids, ...slots.filter((sl) => sl.placed && sl.size).map((sl) => F.car(sl.sg.position.x, sl.sg.position.z, sl.sg.rotation.y + sl.angle, sl.size.len, sl.size.wid))], at: F.standAt(chosen), bound: F.bound,
         cars: slots.filter((sl) => sl.placed && sl.size).map((sl) => ({ i: sl.i, x: sl.sg.position.x, y: sl.sg.position.y, z: sl.sg.position.z, turn: sl.sg.rotation.y + sl.angle, len: sl.size.len, wid: sl.size.wid, hgt: sl.size.hgt })), onSee: () => sayWalk() }); }
       else { camera.getWorldDirection(fwd); const p = camera.position; nc.enter(p.toArray(), [p.x + fwd.x, p.y + fwd.y, p.z + fwd.z]); }   // from the pose on screen, so the view does not jump
       pilot = who; flying = here.someone = true; ldrag = null; drag = null;
@@ -710,7 +732,7 @@ class T180World extends HTMLElement {
       viewDue = true; idle.input(); sayWalk(); return true; };
     // the same F and R while the menu is up, for the chosen car; never where he types, chooses from a list or has a menu open
     const deskKey = (e) => {
-      if (!hand || !slots[chosen].car || e.ctrlKey || e.altKey || e.metaKey || !this._shown || !this.isActive()) return; const tg = e.target;
+      if (!hand || isAway() || !slots[chosen].car || e.ctrlKey || e.altKey || e.metaKey || !this._shown || !this.isActive()) return; const tg = e.target;
       if ((tg && tg.closest && tg.closest('input, select, textarea, [contenteditable], [role="listbox"]')) || document.querySelector('details[open], dialog[open]')) return;
       if (hand.key(e.code, chosen, e.repeat)) { e.preventDefault(); if (panel) panel.wake(); } };
     const flyKey = (e) => {

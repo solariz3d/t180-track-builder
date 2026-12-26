@@ -7,7 +7,7 @@
 //   beamOf(profile, wide, thin)   a rib along x, narrower toward the middle
 //   blade({ r0, r1, y0, y1, half })   a sun panel lying along x, wider outward (half(r)), rising from y0 to y1: { glass, frame }
 //   greens(rows)                 leaves as hub/garden_leaf.js grows them, rows of numbers: { deep, pale }, each leaf two triangles folded along its middle
-//   bridge(P)                    the bridge: { deck, sides, line } line: the light under its parapets' lip
+//   bridge(P)                    the bridge: { deck, sides, line, sill } sill: a strip of metal where it begins; line: the light under its parapets' lip
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { liftAt } from './plan.js';
 
@@ -96,8 +96,9 @@ export function bridge(P) {
     if (b <= B.from + 1e-6) continue; const high = (r) => B.high + 0.02 + Math.max(0, P.top - liftAt(P, r)) * 0.28; for (const s of [-1, 1]) { const low = (r) => (over(a, b) ? y(r) - B.thick : -0.5), prof = (r) => { const h = y(r) + high(r), i0 = s * B.half, o = s * wide; return [[i0, y(r) - 0.02], [i0, h - 0.06], [i0 + s * 0.06, h], [o + s * 0.06, h], [o + s * 0.1, h - 0.04], [o + s * 0.1, h - 0.3], [o, h - 0.3], [o, low(r)]]; }, A = prof(a), C = prof(b), N = [[0, 0, -s], [0, 0.7, -s * 0.7], [0, 1, 0], [0, 0.7, s * 0.7], [0, 0, s], [0, -1, 0], [0, 0, s]];
       for (let j = 0; j < 7; j++) S.quad([X(a, A[j][0]), A[j][1], A[j][0]], [X(b, C[j][0]), C[j][1], C[j][0]], [X(b, C[j + 1][0]), C[j + 1][1], C[j + 1][0]], [X(a, A[j + 1][0]), A[j + 1][1], A[j + 1][0]], Array(4).fill(N[j]));
       const lit = (r) => y(r) + high(r) - 0.305; G.quad([X(a, s * wide), lit(a), s * (wide + 0.02)], [X(b, s * wide), lit(b), s * (wide + 0.02)], [X(b, s * wide), lit(b), s * (wide + 0.075)], [X(a, s * wide), lit(a), s * (wide + 0.075)], Array(4).fill([0, -1, 0])); } }
+  const sill = new Heap(), up = Array(4).fill([0, 1, 0]); sill.quad([B.from - 0.09, 0.012, -B.half], [B.from + 0.09, 0.012, -B.half], [B.from + 0.09, 0.012, B.half], [B.from - 0.09, 0.012, B.half], up);   // where the hub's floor gives way to the bridge's stone
   const face = (r, y0, y1, n) => D.quad([r, y0, -wide], [r, y0, wide], [r, y1, wide], [r, y1, -wide], Array(4).fill([n, 0, 0])); face(p0, -0.5, y(p0) - B.thick, 1); face(p1, -0.5, y(p1) - B.thick, -1);   // where the solid ends stop at the water
   // the parapets' own two ends
   for (const s of [-1, 1]) for (const [r, n] of [[B.from, -1], [end(0), 1]]) { const h = y(r) + B.high + 0.02 + Math.max(0, P.top - liftAt(P, r)) * 0.28, o = s * (wide + 0.1); S.quad([X(r, s * B.half), -0.5, s * B.half], [X(r, o), -0.5, s * wide], [X(r, o), h, o], [X(r, s * B.half), h, s * B.half], Array(4).fill([n, 0, 0])); }
-  return { deck: D.geometry(), sides: S.geometry(), line: G.geometry() };
+  return { deck: D.geometry(), sides: S.geometry(), line: G.geometry(), sill: sill.geometry() };
 }
