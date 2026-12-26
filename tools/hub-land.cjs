@@ -447,6 +447,7 @@ const tiles = leaves.map(({ x0, z0, step }) => { const heights = new Float32Arra
   for (const [idx, out, ax] of E) for (let q = 0; q < V; q++) { const [ox, oz] = out(Math.min(q, V - 2)), t = tileAt(ox + (ax === 'x' ? 0.1 : 0), oz + (ax === 'z' ? 0.1 : 0)); if (!t || t.step <= step) continue; const m = t.step / step, a = Math.floor(q / m) * m, f = (q - a) / m; if (f) heights[idx(q)] = heights[idx(a)] * (1 - f) + heights[idx(a + m)] * f; }
   return { x0, z0, step, heights, cover: any ? cover : null }; });
 say(`the tiles: ${tiles.length}: ${L.STEPS.map((s) => `${tiles.filter((t) => t.step === s).length} at ${s} m`).join(', ')}; ${tiles.filter((t) => t.cover).length} with colour`);
+{ const r = require('./land/teeth.cjs').trim(tiles, { roads: NET.ROADS.filter((R) => R.y && R.rock && R.rock.worn !== undefined), n: L.TILE_N, half: HALF }); say(`the edges of the last cuts: ${r.taken} points came down by over 1 m, the most by ${r.most.toFixed(0)} m`); }
 
 // ---- how much sky each place sees: the mean over 16 directions, looking up from the ground ----
 const sky = new Uint8Array(L.SKY_N * L.SKY_N), C10 = 10, M = 2 * HALF / C10 + 1, H10 = new Float32Array(M * M); for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) H10[j * M + i] = G(i * C10 - HALF, j * C10 - HALF);

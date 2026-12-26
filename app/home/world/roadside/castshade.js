@@ -3,7 +3,7 @@
 //
 //   castsOf(line, made, lamps) -> [numbers]    pure. made: what rail.js and signs.js handed on, { strips, copies } each. ONE CAST is SIZE numbers:
 //       0-8    three points of the line itself, [x, y, z] each      9, 10    half its thickness; half its height, if it is a band that stands upright (a beam, a plate)
-//       11-18  the road beside it: a point on the tar's near edge, the way across it (x, z), its width, how much higher its far edge is, and its rise a metre along
+//       11-18  the road beside it: a point on the tar's near edge, the way across it (x, z), its width, how much higher its far edge is, and its rise a metre along, counted the way that has the far edge on the left
 //       19     1 where street lamps stand by that road: under them the moon's shadow is hardly there
 //       casting(...)    the same in steps, as lay.js has them
 //   layCast(C, o, sun, ground, out) -> out      pure: six points on the ground, [x, y, z, across (-1 to 1), how hard its edge is, how dark] each
@@ -15,14 +15,14 @@ import { LAMP } from './place.js';
 import { whole } from './lay.js';
 
 export const SIZE = 20, SEEN = 170, SLOTS = 800;            // SEEN, m: no shadow further from the eye than this. SLOTS: the most lines at once; past that the furthest go without
-const LONG = 46, LOW = 0.05, DISC = 0.00465, LIFT = 0.05, HANGS = 0.3;   // m: a longer shadow has faded out; the sun's height under which nothing throws one; half the sun's own width; over the ground; how far over it a shadow may stand between two of its points
+const LONG = 46, LOW = 0.05, DISC = 0.00465, LIFT = 0.05;   // m: a longer shadow has faded out; the sun's height under which nothing throws one; half the sun's own width; over the ground
 const MOVED = 8, TURNED = Math.cos(0.1 * Math.PI / 180), EACH = 24, CELL = 60;   // m the eye goes before the list is asked again; how far the sun turns before a shadow is stale; lines a frame; m, a square of the list
 
 // ---- what throws one ----
 export const castsOf = (...a) => whole(casting(...a));
 export function* casting(line, { rail, signs }, lamps) {
   const out = [], st = line.stations, half = line.half;
-  const road = (s, side) => { const a = line.point(s, side, 0), b = line.point(s, -side, 0), l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1; return [...a, (b[0] - a[0]) / l, (b[2] - a[2]) / l, l, b[1] - a[1], line.at(s).grade, lamps.length ? 1 : 0]; };
+  const road = (s, side) => { const a = line.point(s, side, 0), b = line.point(s, -side, 0), l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1; return [...a, (b[0] - a[0]) / l, (b[2] - a[2]) / l, l, b[1] - a[1], -side * line.at(s).grade, lamps.length ? 1 : 0]; };
   const put = (a, b, r, tall, beside) => out.push([...a, ...a.map((v, k) => (v + b[k]) / 2), ...b, r, tall, ...beside]);
   // the beam by its far rows (two points each, the lower lip and the upper), the posts up to its lower lip
   for (const e of rail.strips) if (e.name === 'rail, far') for (const m of e.parts) { const mid = (i) => [0, 1, 2].map((k) => (m.position[6 * i + k] + m.position[6 * i + 3 + k]) / 2), tall = (m.position[4] - m.position[1]) / 2, n = m.position.length / 6;
@@ -47,14 +47,10 @@ export function layCast(C, o, S, ground, out) {
   const [ex, ey, ez, nx, nz, wide, over, grade] = [C[o + 11], C[o + 12], C[o + 13], C[o + 14], C[o + 15], C[o + 16], C[o + 17], C[o + 18]];
   const on = (x, z) => { const y = ground(x, z), v = (x - ex) * nx + (z - ez) * nz; if (v < 0 || v > wide) return y; const s = (x - ex) * nz - (z - ez) * nx; return Math.abs(s) > 60 ? y : Math.max(y, ey + over * v / wide + grade * s); };   // the tar lies over the land there
   const cx = S.x / S.y, cz = S.z / S.y, cot = Math.hypot(cx, cz);
-  const most = LONG / Math.max(cot, 1e-3), fall = (i, x, y, z) => { let h = Math.max(0, y - on(x, z));
+  for (let i = 0; i < 3; i++) { const x = C[o + 3 * i], y = C[o + 3 * i + 1], z = C[o + 3 * i + 2]; let h = Math.max(0, y - on(x, z)); const most = LONG / Math.max(cot, 1e-3);
     // down the ray to the ground: the drop is asked again where the last one came down
     for (let k = 0; k < 5; k++) h += 0.8 * (Math.min(most, Math.max(0, y - on(x - cx * h, z - cz * h))) - h);
-    spots[4 * i] = x - cx * h; spots[4 * i + 1] = h; spots[4 * i + 2] = z - cz * h; };
-  for (let i = 0; i < 3; i++) fall(i, C[o + 3 * i], C[o + 3 * i + 1], C[o + 3 * i + 2]);
-  // at a brink one end comes down on the shoulder and the next far under it, and the shadow between them would hang in the air: it ends where the ground falls away, on the middle's side
-  const hangs = (i, least) => { const a = 4 * i, x0 = spots[4], z0 = spots[6], y0 = on(x0, z0), x1 = spots[a], z1 = spots[a + 2], y1 = on(x1, z1); for (const t of [0.2, 0.4, 0.6, 0.8]) { const d = y0 + (y1 - y0) * t - on(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t); if (d > HANGS || d < least) return true; } return false; };
-  for (const i of [0, 2]) { if (!hangs(i, -Infinity)) continue; const at = (t) => { const p = (k) => C[o + 3 + k] + (C[o + 3 * i + k] - C[o + 3 + k]) * t; fall(i, p(0), p(1), p(2)); }; let a = 0, b = 1; for (let k = 0; k < 6; k++) { const t = (a + b) / 2; at(t); if (hangs(i, -HANGS)) b = t; else a = t; } at(a); }
+    spots[4 * i] = x - cx * h; spots[4 * i + 1] = h; spots[4 * i + 2] = z - cz * h; }
   for (let i = 0; i < 3; i++) { const a = 4 * Math.max(0, i - 1), b = 4 * Math.min(2, i + 1), dx = spots[b] - spots[a], dz = spots[b + 2] - spots[a + 2], l = Math.hypot(dx, dz) || 1, px = -dz / l, pz = dx / l, h = spots[4 * i + 1];
     // a band that stands upright is as wide on the ground as the sun is low and beside it. The sun is no point: the further the ground, the softer
     const w = C[o + 9] + C[o + 10] * Math.abs(px * cx + pz * cz), soft = h * Math.hypot(cot, 1) * DISC, W = w + soft, dark = Math.min(1, w / (0.5 * W + 0.5 * w)) * Math.min(1, Math.max(0, (LONG - h * cot) / (0.4 * LONG)));

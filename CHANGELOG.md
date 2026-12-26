@@ -11,9 +11,9 @@ All notable changes to this project are recorded here. The format follows
   over the notch and over the gap, with a loop of its own out to the edge. At the notch it goes through a rib of rock at each end of the bridge and turns in the open behind. The road is laid in three pieces that end
   where a bridge's own tar begins, and past such an end no ground is made (`square` in `outside/network.js`), or the gap under the bridge would fill. `app/home/world/outside/rimsouth_line.js`, `areas/rim_bridges/bore.js`.
 - **The south rim road is clean from the driver's seat.** Looked at every 400 m and through every hairpin. The road and its bridges have one paint now, the double yellow line and unbroken white edges, and the road comes straight on to each bridge, where it
-  had a corner in its lines; sand keeps off it there, and less of it lies over the white lines all along. The road meets the others, and its loop meets it, in one piece with round corners and a line to stop at. Blades of rock that stood as a row of teeth beside the tar are taken off. By night a bore's walls are lit
-  by the moon's colour and are no longer red. On every road by a drop, the shadow of a rail or a sign ends at the brink; it stood in the air as a dark sheet.
-  `outside/rimsouth_line.js`, `areas/rim_bridges/deck.js`, `hub/roads_meets.js`, `roadside/castshade.js`, `tools/hub-land.cjs`.
+  had a corner in its lines; sand keeps off it there, and less of it lies over the white lines all along. The road meets the others, and its loop meets it, in one piece with round corners and a line to stop at. Rock that stood as a row of teeth beside the tar is worn round. By night a bore's walls are lit
+  by the moon's colour and are no longer red. On every road that climbs, the shadow of a rail or a sign lies on the ground; along one side it was laid to the wrong slope and stood in the air as a dark sheet.
+  `outside/rimsouth_line.js`, `areas/rim_bridges/deck.js`, `hub/roads_meets.js`, `roadside/castshade.js`, `tools/land/teeth.cjs`.
 - **Both bridges of the rim road stand in rock.** Where they were to stand the land had a ledge too low, a wall too far back, or nothing. The rock is built out under them now and cut level where a foot rests, the walls behind broken
   as the land's own are. At both ends of the bridge over the notch the way goes through the rock in a bore. An open cut there instead is one word, `TUNNEL` in
   `areas/rim_bridges/bore.js`, and a bake of the land. `tools/land/crossing.cjs`, `tools/land/bridges.cjs`.
