@@ -7,6 +7,7 @@
 // WHAT IS LEFT OUT, and the picture stays:
 //   the two tables are read once a pixel and not once a panel: what they are asked is the surface and the eye, not the light
 //   what the body colour takes of a panel needs no frame of its own: turned any way, a panel's share is as large
+//   a panel wholly under the surface's own horizon gives it nothing, and is not worked out further
 //   A CLEAR COAT IS NEARLY A MIRROR, so at most pixels most panels cannot show in it. One that lies further from the mirrored line of sight than REACH times the coat's roughness (rad) is
 //   not worked out: what a lobe so narrow still has there is under a third of a step of the screen
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
@@ -23,8 +24,10 @@ const round = wgslFn(`fn hubPanelRound( a : vec3<f32>, b : vec3<f32>, c : vec3<f
   return hubPanelEdge( a, b ) + hubPanelEdge( b, c ) + hubPanelEdge( c, d ) + hubPanelEdge( d, a );
 }`, [edge]);
 // a panel's share of the light a plain matt surface takes. (three's own frame is a mirrored one, so there the sum round the panel comes out with the other sign)
-const matt = wgslFn(`fn hubPanelMatt( N : vec3<f32>, a : vec3<f32>, b : vec3<f32>, c : vec3<f32>, d : vec3<f32> ) -> f32 {
-  let f = hubPanelRound( normalize( a ), normalize( b ), normalize( c ), normalize( d ) ); let l = length( f );
+const matt = wgslFn(`fn hubPanelMatt( N : vec3<f32>, far : vec3<f32>, by : vec3<f32>, off : vec3<f32>, on : vec3<f32> ) -> f32 {
+  let a = normalize( far ); let b = normalize( by ); let c = normalize( off ); let d = normalize( on );
+  if ( max( max( dot( N, a ), dot( N, b ) ), max( dot( N, c ), dot( N, d ) ) ) < -0.02 ) { return 0.0; }
+  let f = hubPanelRound( a, b, c, d ); let l = length( f );
   return max( ( l * l - dot( f, N ) ) / ( l + 1.0 ), 0.0 );
 }`, [round]);
 const bent = wgslFn(`fn hubPanelBent( T : vec3<f32>, S : vec3<f32>, N : vec3<f32>, t : vec4<f32>, p : vec3<f32> ) -> vec3<f32> {
@@ -32,7 +35,9 @@ const bent = wgslFn(`fn hubPanelBent( T : vec3<f32>, S : vec3<f32>, N : vec3<f32
 }`);
 const gloss = wgslFn(`fn hubPanelGloss( N : vec3<f32>, T : vec3<f32>, t : vec4<f32>, a : vec3<f32>, b : vec3<f32>, c : vec3<f32>, d : vec3<f32> ) -> f32 {
   let S = cross( T, N );
-  let f = hubPanelRound( hubPanelBent( T, S, N, t, a ), hubPanelBent( T, S, N, t, b ), hubPanelBent( T, S, N, t, c ), hubPanelBent( T, S, N, t, d ) ); let l = length( f );
+  let e = hubPanelBent( T, S, N, t, a ); let g = hubPanelBent( T, S, N, t, b ); let h = hubPanelBent( T, S, N, t, c ); let i = hubPanelBent( T, S, N, t, d );
+  if ( max( max( e.z, g.z ), max( h.z, i.z ) ) < -0.02 ) { return 0.0; }
+  let f = hubPanelRound( e, g, h, i ); let l = length( f );
   return max( ( l * l + f.z ) / ( l + 1.0 ), 0.0 );
 }`, [round, bent]);
 // one panel on one point: x what the matt body takes of it, y the gloss, z the clear coat. mid: from the point to the panel's middle; w, h: half its width and height. Nought behind it
