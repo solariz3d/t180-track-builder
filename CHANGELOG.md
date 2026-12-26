@@ -1,5 +1,5 @@
 # Changelog
-- **The hub's cameras in flight cost the page a third less or better.** Each thing in the picture was worked out from the start for every frame, some 4 microseconds apiece, and a camera on its way sees 300 to 600 of them. What has not
+- **A camera in flight costs the page an eighth to over a third less.** Each thing in the picture was worked out from the start for every frame, some 4 microseconds apiece, and a camera on its way sees 300 to 600 of them. What has not
   changed is now drawn from a record of its draw, in the same order, so the picture is the same. What moves or changes colour is followed in the same frame. `app/home/world/replay.js`, `app/home/world/kit/worn.js`, `world.js`.
 
 All notable changes to this project are recorded here. The format follows
