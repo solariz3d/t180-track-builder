@@ -9,6 +9,7 @@ import { greenPlaces, plants, GREEN_WEAR, LEAVES } from './green.js';
 import { special, meshMaterial, windowMaterial, panelMaterial, cabMaterial, WEAR } from '../lines/index.js';
 import { PIPE } from '../links.js';
 import { makeFar, sideOf, levelled } from './far.js';
+import { listOf, handedOver } from '../../kit/index.js';
 import { pace } from '../aqueduct/mesh.js';
 import { freeze } from '../../still.js';
 
@@ -34,11 +35,16 @@ export async function build(ctx, place, kit) {
   // the car roofs from below: the light that comes up everywhere is red sand's, and grey gravel lies under these, so their paint is a cool one, and their own lamps
   // (Sroof) are the warmer for it, or it would show blue at night
   const roofs = { ...kept, sheet: { ...kept.sheet, colour: [0.3, 0.43, 0.57], metal: 0, wear: 0.05, stain: 'water' } };
+  // FROM A LITTLE WAY OFF most of the plant wears its far shapes while the eye is still too near for far.js. They are one piece a surface for all of it (kit.join), however many squares it stands
+  // in; what is near is drawn a square at a time. lots: every kind that has a far shape, joined once all of them are named. OWN_WAY: surfaces with a fade or an order of their own, never joined
+  const lots = [], OWN_WAY = new Set(['mesh', 'cabglass']);
   // two places with lamps of their own (the shadow is the plant's, a lamp only reaches what is given it): the fan towers, lit up their fronts from the ground, and the cars under their roofs
   const lit = (list) => ({ ...S, lampsOn: lampSet(TSL, list.map((l) => ({ ...l, at: W(...l.p) }))) });
   const Sfan = lit(L.FANS.map((f) => ({ p: [f.x, 1.2, f.z + L.FAN.r + 10], power: 11, reach: 58, colour: [1, 0.8, 0.56] }))), carLamps = (colour) => lit([...L.CAR_LAMPS.map((p) => ({ p, power: 1.5, reach: 13, colour })), { p: [66, 6, 212], power: 7, reach: 34 }]), Scar = carLamps([1, 0.86, 0.68]), Sroof = carLamps([1, 0.74, 0.52]);
   const pv = own(panelMaterial(ctx, kit.light, Scar));
-  const dress = (o, lamp = warm) => special({ ...ctx, kit }, o, { lamp, mesh: chain, glass: panes, panel: pv, cab }), row = (src, n, places, o = {}) => { const { lamp, by = null, ...rest } = o; if (!src[n]) throw new Error(`the plant's shape "${n}" is missing`); const m = dress(kit.many(src[n], places, { far: src[`${n}_far`], farAt: 260, tile: 240, shadow: by || S, wear, ...(by ? { cast: false } : {}), ...rest }), lamp); if (by && rest.cast !== false) (S.later = S.later || []).push(m); near.add(m); stood.push({ n, part: src[`${n}_far`] || src[n], places, tile: rest.tile || 240, lamp }); return m; };
+  const dress = (o, lamp = warm) => special({ ...ctx, kit }, o, { lamp, mesh: chain, glass: panes, panel: pv, cab }), row = (src, n, places, o = {}) => { const { lamp, by = null, ...rest } = o; if (!src[n]) throw new Error(`the plant's shape "${n}" is missing`); stood.push({ n, part: src[`${n}_far`] || src[n], places, tile: rest.tile || 240, lamp });
+    const past = src[`${n}_far`]; if (past && past.prims.every((p) => !OWN_WAY.has(p.surface))) { lots.push({ part: src[n], far: past, places, tile: rest.tile || 240, at: rest.farAt || 260, lamp: lamp || warm, by, shadow: by || S, wear: rest.wear || wear, cast: rest.cast }); return; }
+    const m = dress(kit.many(src[n], places, { far: src[`${n}_far`], farAt: 260, tile: 240, shadow: by || S, wear, ...(by ? { cast: false } : {}), ...rest }), lamp); if (by && rest.cast !== false) (S.later = S.later || []).push(m); near.add(m); };
 
   const yard = (n, places, o) => row(Y, n, places, { ...o, wear: grid });
 
@@ -60,6 +66,13 @@ export async function build(ctx, place, kit) {
   yard('gantry', bay.flatMap((d) => [{ x: T.x - 22, z: T.z + d, yaw: turn }, { x: T.x + 40, z: T.z + d, yaw: turn }])); yard('breaker', bay.flatMap((d) => [{ x: T.x - 6, z: T.z + d, yaw: turn }, { x: T.x + 22, z: T.z + d, yaw: turn }]));
   yard('post', bay.flatMap((d) => [-9, 0, 9].flatMap((e) => [6, 14, 31].map((a) => ({ x: T.x + a, z: T.z + d + e })))), { farAt: 130 }); yard('house', [{ x: T.x + 58, z: T.z + 92, yaw: -turn }]);
   yard('fence', L.fencePlaces(), { farAt: 130, tile: 200, cast: false }); yard('lamp', L.lampPlaces(), { farAt: 160, tile: 260 }); yard('gatehouse', [{ x: L.GATE.x - 7, z: L.GATE.z - 4 }]);
+  await ctx.breathe();
+
+  { const named = Object.fromEntries(lots.map((l, i) => [`lot${i}`, l])), afar = new Map(), given = (m, name) => { if (!afar.has(m)) { const f = m.clone(); f.name = name; f.setupEnvironment = m.setupEnvironment; f.positionNode = handedOver(); afar.set(m, own(f)); } return afar.get(m); };
+    const o = await kit.joinSoon(pace(ctx.breathe, 2), listOf(named), Object.fromEntries(Object.entries(named).map(([k, { part, far, at, tile, lamp, by, shadow, wear, cast }]) => [k, { part, far, at, tile, wear, shadow, cast: by ? false : cast,
+      dress: (s, isFar) => (!isFar ? undefined : s === 'lampglass' ? given(lamp, 'lamps-far') : s === 'glass' ? given(panes, 'windows-far') : s === 'panel' ? given(pv, 'panels-far') : undefined) }])), { name: 'plant-parts' });
+    // the near ones come first, one group a kind, in the order they were named
+    lots.forEach(({ lamp, by, cast }, i) => { const g = o.children[i]; dress(g, lamp); if (by && cast !== false) (S.later = S.later || []).push(g); }); near.add(o); }
   await ctx.breathe();
 
   // the ground: gravel, roads, aprons, each a slab with its top a hand higher than the last
