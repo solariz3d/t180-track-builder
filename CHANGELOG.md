@@ -602,6 +602,9 @@ All notable changes to this project are recorded here. The format follows
 ### Fixed
 
 - **The whole world can be put up for writing again.** Since the desert's shaders wait while the eye moves, `tools/world-ac.cjs --world` ended with an error before anything was written: what stands in for the graphics card had no answer for them. `src/export/worldwhole.js`.
+- **Nobody can fall off the south rim road and drive out of the map.** The tops the road runs along lie open to the outside for most of twenty kilometres, and a car may fall down any drop. A dry wash with a sheer far bank now runs
+  round the foot of the cliffs, 300 to 400 m under the road, with a few uneven slabs of rock on it, as under the other rim roads; the view out goes over it. In the far south, where the land ends close behind the cliffs, it is a bank alone, winding with them,
+  and the points of rock that came out to it are broken off. It holds for a car that has come over the bridges too. `tools/land/hogback.cjs`.
 - **The opening picture no longer freezes while the hub loads.** It was drawn by the same thread that builds the hub, so every long step of the load stopped it. It has a thread of its own now. `app/home/intro/worker.js`, `draw.js`.
 - **The cars turn by the clock.** While places came in, every stop of the page also took that much off the cars' turn, so it stuck. `app/home/world/loop.js`.
 - **The long stop before the hub shows is cut.** To light the cars' paint the room is drawn six times into a small picture. Each of the six, and then the hub itself, made every thing of the room ready anew, for shaders that were the same word for word, and all of it in one go. It is made ready once now, a few things at a time. `app/home/world/scenepass.js`, `hub/room.js`.
