@@ -8,7 +8,7 @@
 //   LAMPS    the yard's lamps; headOf(lamp) where its light hangs
 //   mirrors(ground)   [[x, z, yaw], ...]   every mirror's post; yaw turns its box away from the tower. ground(x, z): the land's height here, in the own frame; without it all of it is level
 //   firm(ground, x, z, r)   whether the land lies level there, r metres round; nothing of the field stands or lies where it does not: a river's valley, a road's bank, a ditch
-//   reaches(ground, r0, r1, n)   how far out from r0 toward r1 a sheet can lie on firm land, at each of n bearings
+//   reaches(ground, r0, r1, n)   how far out from r0 toward r1 a sheet can lie on firm land, at each of n bearings (reachSteps: the same, a bearing at a time)
 //   normalOf(x, z, toSun, out)   the way a mirror at x, z must face to throw that sun at the receiver
 export const R_BLOCK = 140, R_IN = 156, R_OUT = 1405, FENCE = 1446;
 export const MIRROR = { w: 10.3, h: 11.23, pivot: 6, reach: 7.7, foot: 12.3 };       // reach: half its diagonal, the circle it can sweep; foot: how far the stones dug up for it lie
@@ -48,9 +48,10 @@ export function toWay(x, z) {
 export const SINK = 0.25;   // m: how far the land may stand off the graded floor and still be called level
 export const firm = (ground, x, z, r = 0) => { if (!(Math.abs(ground(x, z)) <= SINK)) return false; for (let i = 0; r && i < 8; i++) if (!(Math.abs(ground(x + r * Math.cos(i * Math.PI / 4), z + r * Math.sin(i * Math.PI / 4))) <= SINK)) return false; return true; };
 // straight out from the tower to the first soft ground, then drawn in until the straight edge from each bearing to the next is firm too
-export function reaches(ground, r0, r1, n) {
-  const at = (i) => [Math.cos(i / n * 2 * Math.PI), Math.sin(i / n * 2 * Math.PI)], out = Array.from({ length: n }, (_, i) => { const [c, s] = at(i); let r = r0; while (r < r1 && firm(ground, Math.min(r1, r + 4) * c, Math.min(r1, r + 4) * s)) r = Math.min(r1, r + 4); return r; });
-  for (let again = true; again;) { again = false; for (let i = 0; i < n; i++) { const j = (i + 1) % n, [a, b] = at(i), [c, d] = at(j); if (out[i] <= r0 && out[j] <= r0) continue;
+export const reaches = (ground, r0, r1, n) => { const all = reachSteps(ground, r0, r1, n); for (;;) { const s = all.next(); if (s.done) return s.value; } };
+export function* reachSteps(ground, r0, r1, n) {
+  const at = (i) => [Math.cos(i / n * 2 * Math.PI), Math.sin(i / n * 2 * Math.PI)], out = []; for (let i = 0; i < n; i++) { yield; const [c, s] = at(i); let r = r0; while (r < r1 && firm(ground, Math.min(r1, r + 4) * c, Math.min(r1, r + 4) * s)) r = Math.min(r1, r + 4); out.push(r); }
+  for (let again = true; again;) { again = false; for (let i = 0; i < n; i++) { yield; const j = (i + 1) % n, [a, b] = at(i), [c, d] = at(j); if (out[i] <= r0 && out[j] <= r0) continue;
     for (let k = 1; k < 16; k++) { const t = k / 16, u = out[i] * (1 - t), v = out[j] * t; if (firm(ground, a * u + c * v, b * u + d * v)) continue; out[i] = Math.max(r0, out[i] - 2); out[j] = Math.max(r0, out[j] - 2); again = true; break; } } }
   return out;
 }
