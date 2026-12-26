@@ -35,6 +35,7 @@ import { groundOf, mouthsHere } from './ground.js';
 import { openRoads } from '../hub/roads_joins.js';
 import { openRoadside } from '../roadside/index.js';
 import { openStreet } from '../roadside/street.js';
+import { openYard } from './yard.js';
 import * as roadSkins from '../roadside/skins.js';
 import { openRing } from '../roadside/ring/index.js';
 import { keptAt, paintOn, startsAt, lightOn, GLOW } from '../roadside/ring/kept.js';
@@ -134,9 +135,11 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   // the building's own shadow, asked of the building: whole to HUB_NEAR, gone by HUB_FAR
   const underHub = (P, N) => (hubSun ? mix(hubSun(P, N), float(1), smoothstep(HUB_NEAR, HUB_FAR, length(P.xz))) : float(1));
   const street = openStreet({ U }); owned.push(street);   // the street lamps, for whatever lies near one
+  const yard = openYard({ U }); owned.push(yard);   // the places' own lamps, for the land and what is part of it
   const litBy = (dim, lamps) => (alb, N, P = positionWorld, s = shadeOf(P)) => {
     return alb.mul(air.amb(N, s).mul(dim(P)).add(C('sunCol').mul(U.oSun).mul(dot(N, toSun).max(0)).mul(s.x).mul(underHub(P, N))).add(hubLight ? hubLight(P, N) : vec3(0)).add(lamps ? street.on(P, N) : vec3(0))); };
   const lit = litBy(ring.dim, true), litBare = litBy(() => float(1), false);   // the second for the Ring itself: its own points keep how dark they are, and its green its nearest lamp
+  const onLand = (alb, N, P = positionWorld, s = shadeOf(P)) => lit(alb, N, P, s).add(alb.mul(yard.on(P, N)));
   const basic = () => { const m = new THREE.MeshBasicNodeMaterial(); m.setupEnvironment = () => null; owned.push(m); return m; };
   const tone = () => hash(attribute('aIdx', 'uint').add(seed * 131));   // one random per instance, in [0, 1], by its index in its whole set
 
@@ -145,7 +148,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   // A light from high up hardly touches a ripple's slopes. The winter sun stands at 22 deg and draws them; a full moon stands at 65 and leaves the sand one flat tone. So by night
   // what lies flat is shaded as steep as it would look under a moon no higher than 29 deg (RAKE its height over its distance); level sand keeps its light, and the walls theirs
   const RAKE = 0.55, raked = (N, Ng) => { const k = mix(float(1), toSun.y.div(length(toSun.xz).max(0.05)).div(RAKE).clamp(1, 4), nK.mul(smoothstep(0.72, 0.93, Ng.y))); return normalize(vec3(N.x.mul(k), N.y, N.z.mul(k))); };
-  const cover = attribute('aCover', 'vec4').xy, landColour = () => { const P = positionWorld, Ng = drawnNormal(normalize(attribute('aNor', 'vec4').xyz), attribute('aNor', 'vec4').w), k = landAlb(P, Ng, cover); return fog(lit(pastWall(k.alb.mul(k.ao), P, Ng), raked(k.N, Ng), P), P); };
+  const cover = attribute('aCover', 'vec4').xy, landColour = () => { const P = positionWorld, Ng = drawnNormal(normalize(attribute('aNor', 'vec4').xyz), attribute('aNor', 'vec4').w), k = landAlb(P, Ng, cover); const alb = pastWall(k.alb.mul(k.ao), P, Ng).toVar(); return fog(lit(alb, raked(k.N, Ng), P).add(alb.mul(yard.on(P, k.N))), P); };
   const landMat = basic(); landMat.colorNode = Fn(() => landColour())();
   const mouthMat = basic(); mouthMat.colorNode = Fn(() => { const P = positionWorld; for (const m of mouths) TSL.Discard(m.hole(P)); return landColour(); })();
   // THE LAND ONCE MORE, SMALL, for the place that keeps it (areas/well/): at (x, y, z) in the world, k of its size, cut off at `reach` metres of the large one from the middle and open inside `open`. Its colours are
@@ -165,7 +168,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   const roadLook = openRoads(), roads = new THREE.Group(); roads.name = 'desert-roads'; group.add(roads); owned.push(roadLook);
   for (const paved of [false, true]) { const m = basic(); m.positionNode = roadLift(); m.transparent = true; m.depthWrite = false;
     m.colorNode = Fn(() => { const P = positionWorld, R = attribute('aRoad', 'vec4'), K = paved ? keptAt(P) : null, D = attribute('aDress', 'vec4'), rank = paved ? attribute('aRank', 'vec4') : null, own = K && paintOn(K, hubEdge), lines = K && linesOn(R, D.x, rank).mul(float(1).sub(K.kept)), k = roadLook.look({ P, N: normalize(normalWorld), v: R.x, s: R.y, half: R.z, paved, end: smoothstep(5, 0, R.w), ...(K ? { kept: max(K.kept, rank.x), sand: rank.y.mul(float(1).sub(K.kept)), gravel: attribute('aSide', 'vec2').y, paint: max(own.xy, lines.xy), middle: mix(lines.z, own.z, step(0.001, own.x)) } : {}) }); if (K) k.alpha = k.alpha.mul(gives(rank)).mul(step(startsAt(hubEdge), K.d).max(step(8, abs(K.v))).max(step(K.d, 0)));   // the drive's tar begins at a straight joint inside the hub's gate
-      const c = lit(k.alb, k.N, P); return TSL.vec4(fog(K ? c.add(k.alb.mul(vec3(...GLOW).mul(lightOn(K)).mul(smoothstep(0.35, 0.8, U.night)))) : c, P), k.alpha); })();
+      const c = onLand(k.alb, k.N, P); return TSL.vec4(fog(K ? c.add(k.alb.mul(vec3(...GLOW).mul(lightOn(K)).mul(smoothstep(0.35, 0.8, U.night)))) : c, P), k.alpha); })();
     const { group: some, rows } = roadsKept(strips[paved ? 1 : 0], m); for (const [name, r] of rows) bedRows.set(name, r); some.children.forEach((o) => { geos.push(o.geometry); o.renderOrder = 0.95 + 0.5 * (o.renderOrder - 0.05); }); roads.add(some); }   // over an area's scanned ground (0), under its shadows (1)
 
   // ---- water: this sky in it, broken by small ripples that flatten out far off, over its own colour. For the lake here and for the areas' pools and channels ----
@@ -349,7 +352,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     if (W && W.steps) { while (!W.drawnWhole && !gone) await frame(); await W.drawnWhole; } else for (let k = 0; k < 40; k++) await frame();
     if (gone) return; const device = renderer.backend && renderer.backend.isWebGPUBackend ? renderer.backend.device : null; if (device) shaders = shaderLine(device, atOnce);
     // the shared kit, where the hub has one
-    try { const K = await import('../kit/index.js'); kit = await K.openKit({ renderer, toSun: keyV, uniforms: U, shadeOf, haze, fog, lamps: street.on, breathe: frame }); } catch (e) { kit = null; console.error(`the areas' kit did not open: ${e && e.message}`); }
+    try { const K = await import('../kit/index.js'); kit = await K.openKit({ renderer, toSun: keyV, uniforms: U, shadeOf, haze, fog, lamps: street.on, yard, breathe: frame }); } catch (e) { kit = null; console.error(`the areas' kit did not open: ${e && e.message}`); }
     if (gone) { if (kit) kit.dispose(); return; }
     // the roads' sides, and the Ring, whose green takes their lamps: before the places, or beside them. The Ring's loop is what the hub's own camera shows and needs nothing of the roads, so it is made beside them
     const besideRoads = async () => {
@@ -372,7 +375,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     const farther = farLand(); if (!besides()) await farther;
     if (gone) { if (kit) kit.dispose(); return; }
     const ctx = { THREE, TSL, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },
-      light: { lit, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, together: rushing, ahead: besides, side: () => (besides() ? SIDE : 1), alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast, small, hubEdge };
+      light: { lit, onLand, yard, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, together: rushing, ahead: besides, side: () => (besides() ? SIDE : 1), alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast, small, hubEdge };
     loader = loadAreas({ ctx, parent: group, compile, kit, onArea: (rec) => clearUnder(rec) }); await loader.done; if (gone) return;
     stops = loadAreas({ ctx, parent: group, compile, kit, plan: STOPS, order: STOP_ORDER, modules: STOP_MODULES, onArea: (rec) => clearUnder(rec) }); await stops.done; await along; await farther;
     // every place stands: what of it the rock hides from the hub is not drawn for an eye in there

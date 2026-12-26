@@ -41,9 +41,9 @@ export function makeGround({ ctx, kit, stuff }) {
     lean = lean.clamp(-0.85, 0.85);   // sand stands no steeper, and a high moon would draw a steeper side as a crack
     // the slope of it all, along the way's left hand and along the way itself
     const tip = vec3(side.x.mul(lean).add(side.y.mul(roll)), 0, side.y.mul(lean).sub(side.x.mul(roll))).negate(), tone = float(1).sub(floorOf.mul(0.10)).add(rim.mul(0.10)).add(print.mul(0.24)), open = vec2(land.x.mul(float(1).sub(dim.mul(loose.g.mul(0.3).add(0.34)))), land.y.mul(float(1).sub(floorOf.mul(0.12)).sub(nook.min(1).mul(0.32))));
-    const earth = k.alb.mul(mix(vec3(1), vec3(1.07, 1.14, 1.2), w.w)).mul(side.z), road = light.fog(light.lit(earth.mul(tone), normalize(k.N.add(tip)), P, open), P);
+    const earth = k.alb.mul(mix(vec3(1), vec3(1.07, 1.14, 1.2), w.w)).mul(side.z), road = light.fog((light.onLand || light.lit)(earth.mul(tone), normalize(k.N.add(tip)), P, open), P);
     // on bare sand: what the rut leaves of the light, and what it adds to it
-    const sand = sandOf(P), flat = light.lit(sand, up, P, land), now = light.lit(sand.mul(tone), normalize(up.add(tip)), P, open), part = now.div(flat.max(1e-5)), left = min(part.x, min(part.y, part.z)).min(1), clear = float(1).sub(light.haze(P)), bare = float(1).sub(k.alpha);
+    const sand = sandOf(P), flat = (light.onLand || light.lit)(sand, up, P, land), now = (light.onLand || light.lit)(sand.mul(tone), normalize(up.add(tip)), P, open), part = now.div(flat.max(1e-5)), left = min(part.x, min(part.y, part.z)).min(1), clear = float(1).sub(light.haze(P)), bare = float(1).sub(k.alpha);
     const ends = smoothstep(1.0, 0.86, abs(x).div(w.z)), cover = k.alpha.mul(ends), rest = bare.mul(clear).mul(ends);
     return TSL.vec4(road.mul(cover).add(now.sub(flat.mul(left)).mul(rest)), cover.add(float(1).sub(left).mul(rest))); })();
   { const pos = [], at = [], by = [], ix = [], turn = ctx.place.heading * Math.PI / 180, hand = (tx, tz) => { const x = -tz, z = tx; return [x * Math.sin(turn) + z * Math.cos(turn), -x * Math.cos(turn) + z * Math.sin(turn)]; };

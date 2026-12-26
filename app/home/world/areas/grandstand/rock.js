@@ -35,7 +35,7 @@ export function rockMaterial(ctx, { pale = 0, coarse = false, lamps = null, lamp
   const streak = smoothstep(0.08, 0.6, n(P.x.mul(0.09), P.y.mul(0.007), P.z.mul(0.09))).mul(steep); rock = rock.mul(float(1).sub(streak.mul(0.42)));
   if (!coarse) rock = rock.mul(mx_noise_float(P.mul(vec3(0.9, 2.6, 0.9))).mul(0.2).add(mx_noise_float(P.mul(vec3(4.1, 9, 4.1))).mul(0.16)).mul(near).add(1));
   const alb = mix(mix(vec3(0.56, 0.31, 0.19), vec3(0.64, 0.37, 0.22), n(P.x.mul(0.1), P.y.mul(0.1), P.z.mul(0.1)).mul(0.5).add(0.5)).mul(leanAt(P)), rock, smoothstep(0.86, 0.62, N.y));
-  return plain(ctx, L.fog(L.lit(alb, normalize(N.add(vec3(0, thin.mul(0.4).add(fine.mul(0.4)).mul(steep), 0))), P), P));
+  return plain(ctx, L.fog((L.onLand || L.lit)(alb, normalize(N.add(vec3(0, thin.mul(0.4).add(fine.mul(0.4)).mul(steep), 0))), P), P));
 }
 
 // the land's own skin (outside/landskin.js), so the two rocks are one where they meet; fresh-cut rock is a little lighter and less red

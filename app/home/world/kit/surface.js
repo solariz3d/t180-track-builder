@@ -33,7 +33,8 @@ const LOOK = {
   adobe: { colour: [0.48, 0.285, 0.18], low: [0.7, 0.55], dust: 0.35, streak: 0.4, wear: 0.3, wearCol: [0.62, 0.42, 0.28], relief: 1 },
   timber: { colour: [0.25, 0.2, 0.155], low: [0.4, 0.4], dust: 0.25, streak: 0.25, wear: 0.3, wearCol: [0.5, 0.44, 0.37], relief: 1 },
 };
-const OPTS = new Set(['colour', 'tint', 'rough', 'metal', 'low', 'dust', 'streak', 'wear', 'wearCol', 'rust', 'relief', 'stain', 'scale', 'far', 'shadow', 'base', 'twoSided', 'vary', 'emissive', 'edge', 'thin', 'copies']);   // copies: how the thing that wears it is repeated (pack.js): 'list', its tone from the list; 'joined', its height in its own shape and where it gives way to the near one as well
+const OPTS = new Set(['colour', 'tint', 'rough', 'metal', 'low', 'dust', 'streak', 'wear', 'wearCol', 'rust', 'relief', 'stain', 'scale', 'far', 'shadow', 'base', 'twoSided', 'vary', 'emissive', 'edge', 'thin', 'copies', 'local']);   // local: 0 to 1, how much of its place's own colour the stuff has (outside/grounds.js): earth and gravel dug there
+// copies: how the thing that wears it is repeated (pack.js): 'list', its tone from the list; 'joined', its height in its own shape and where it gives way to the near one as well
 
 // four seamless noises in one small picture (r broad, g middle, b fine, a another broad), made here: no file
 // It is about a million steps, too many for one frame, so it is written to be made a row at a time: noiseInSteps(rest) awaits rest() before every row (the kit does
@@ -121,6 +122,7 @@ export function makeSurfaces({ base, table, light }) {
       // a sand apron takes the bare land's own drifting colour (outside/desert.js), so its rim does not show (0.86: the scan also mirrors a little sky, which the bare land does not)
       if (bare) { const L = mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5)).mul(leanAt(P)); alb.assign(alb.mul(r0.xyz).mul(L).mul(0.86)); } else
       alb.assign(alb.mul(r0.xyz).mul(big.r.sub(0.5).mul(0.26).add(1)).mul(mid.g.sub(0.5).mul(0.14).add(1)));
+      if (o.local) alb.mulAssign(mix(vec3(1), leanAt(P), o.local));
       if (tint) alb.mulAssign(tint);
       alb.mulAssign(hash(tone().add(17)).sub(0.5).mul(r2.x.mul(2)).add(1));
       If(r2.y.greaterThan(0), () => { const e = smoothstep(0.35, 0.75, masks.g.add(fine.sub(0.5).mul(0.7))).mul(r2.y); alb.assign(mix(alb, r3.xyz, e)); });
@@ -160,7 +162,7 @@ export function makeSurfaces({ base, table, light }) {
 
     m.colorNode = Fn(() => {
       const { alb, rough, N, ao, metal, glows } = skin(), P = positionWorld, Ng = normalize(normalWorld);
-      const c = light.lit({ P, N, alb, rough, ao, metal, shadow: shadow ? shadow.at(P, Ng) : float(1) }).add(shadow ? shadow.lampsOn(P, N, light.U).mul(alb) : vec3(0));
+      const c = light.lit({ P, N, alb, rough, ao, metal, shadow: shadow ? shadow.at(P, Ng) : float(1) }).add(shadow ? shadow.lampsOn(P, N, light.U).mul(alb) : o.edge && light.yard ? light.yard.on(P, N).mul(alb) : vec3(0));
       return light.fog(c.add(glows), P);
     })();
     if (o.thin) m.positionNode = thinLeaves(o.thin === true ? FULL : o.thin);   // a plant's leaves, thinned with the distance: for a geometry from green.js's leafed() only

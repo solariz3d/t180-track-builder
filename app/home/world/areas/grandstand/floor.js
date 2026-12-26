@@ -43,7 +43,7 @@ export async function buildFloor(ctx, place, here, G, rest = async () => {}) {
   const put = (g, mat, name, order = 0) => { tris += g.index.count / 3; const m = new THREE.Mesh(g, mat); m.name = name; m.renderOrder = order; m.userData.noShadow = true; owned.push(g); if (!owned.includes(mat)) owned.push(mat); return m; };
   const geom = (pos, ix, more = {}) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); for (const [k, [v, s]] of Object.entries(more)) g.setAttribute(k, new THREE.Float32BufferAttribute(v, s)); g.setIndex(ix); return g; };
   const land = mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5)).mul(leanAt(P));   // the bare land's own drifting colour (outside/desert.js)
-  const shine = (alb) => L.fog(L.lit(alb, up, P), P);
+  const shine = (alb) => L.fog((L.onLand || L.lit)(alb, up, P), P);
 
   // ---- the worn ground: one sheet. `use` is how much a place was driven over; hard ground where it is high, thrown stones at its rim, bare land where it is low
   { const pos = [], ix = [], half = [20, 40, 60, 80, 100, 120, 140, 160, 166, 172, 178, 184, 192, 204, 230, 256, 272, 284, 294, 302, 310, 318, 326, 334, 342, 350, 358, 372, 440], xs = [...half.map((x) => -x).reverse(), 0, ...half], X = xs.length - 1;   // its points stand close where the ground is uneven, by the walls' ends and the road behind the stand, and far apart on the level
