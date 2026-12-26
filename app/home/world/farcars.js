@@ -1,5 +1,6 @@
 // app/home/world/farcars.js: THE CARS FROM FAR OFF. A car in the hub is some fifteen meshes, and all of them were drawn from hundreds of metres away, where it is a few
-// points long. Here each car has a light copy, one mesh of one draw, and wears it while it is shorter on the screen than FAR.PX.
+// points long. Here each car has a light copy, one mesh of one draw, and wears it while it is shorter on the screen than FAR.PX, or for longer where its copy is fine enough: while one of the
+// copy's blocks (farcars_cut.js) is smaller than FAR.BLOCK points. From the road outside the hub thirteen cars behind its planting, 70 to 90 points long, were 220 draws.
 //
 // IN THE TURNTABLES' MIRROR it wears it sooner. The mirror draws every car a second time, at half the frame's points and blurred over again, so a car there may be
 // longer by as much before a copy could be told from it (FAR.MIRROR); and a turntable seen so flat that its top is a line a few points tall (FAR.TOP) shows no car's
@@ -23,10 +24,12 @@
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
 import { attribute, texture, screenUV, vec4, sqrt } from '../../vendor/three/build/three.tsl.js';
 
-export const FAR = { PX: 40, MIRROR: 225, TOP: 12, BACK: 1.15, PICTURE: 128, SLICE: 1 };   // PX: a car's length on the screen under which it wears its copy, and BACK times that at which it is whole again, so standing at the distance changes nothing; PICTURE: points a side of a picture read back; SLICE: ms of a frame the copying may take
+export const FAR = { PX: 40, BLOCK: 1.75, MIRROR: 225, TOP: 12, BACK: 1.15, PICTURE: 128, SLICE: 1 };   // PX: a car's length on the screen under which it wears its copy whatever that is made of; BLOCK: points one block of the copy may fill; and BACK times that at which it is whole again, so standing at the distance changes nothing; PICTURE: points a side of a picture read back; SLICE: ms of a frame the copying may take
 
 /** which form a car wears: far on the screen under PX, and once far, until it is over PX x BACK */
 export const isFar = (px, was, under = FAR.PX) => px < (was ? under * FAR.BACK : under);
+/** the length on the screen under which a car of `len` metres wears a copy made of blocks `cell` metres wide */
+export const underOf = (len, cell) => (len > 0 && cell > 0 ? Math.max(FAR.PX, FAR.BLOCK * len / cell) : FAR.PX);
 /** whether a car drawn whole in the picture may wear its copy in the mirror. px: its length on the screen; top: how tall its turntable's top stands there */
 export const isFlat = (px, top, was) => isFar(px, was, FAR.MIRROR) || isFar(top, was, FAR.TOP);
 
@@ -107,7 +110,7 @@ export function createFarCars({ renderer, slots, camera, meshReach, lit, compile
       for (const sl of slots) hide(sl);
       for (const [sl, c] of copies) {
         if (!same(c, sl)) { drop(sl); continue; }
-        const at = sl.sg.position, long = sl.size.len * px / Math.max(0.1, by.position.distanceTo(at)), far = on && isFar(long, c.shown), hid = left.has(sl), flat = on && !far && c.inMirror && isFlat(long, tall(eye, at.x, at.z, px), c.flat);
+        const at = sl.sg.position, long = sl.size.len * px / Math.max(0.1, by.position.distanceTo(at)), far = on && isFar(long, c.shown, underOf(sl.size.len, c.cell)), hid = left.has(sl), flat = on && !far && c.inMirror && isFlat(long, tall(eye, at.x, at.z, px), c.flat);
         if (far !== c.shown || flat !== c.flat || hid !== c.hid) { c.shown = far; c.flat = flat; c.hid = hid; c.mesh.visible = far || flat; c.placed.visible = !far; inPicture(c); }
         if (flat) for (const m of c.placed.children) m.layers.disable(layer);   // each frame: the mirror puts them in again at its own tick, which is before this one (themes/og.js visit)
       }
