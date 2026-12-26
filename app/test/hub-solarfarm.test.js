@@ -47,9 +47,9 @@ test('no two buildings stand in each other', () => {
   const b = L.SOLIDS.filter((s) => !/fence|robot|lamp|sign/.test(s.name)); for (const s of b) if (s.name !== 'table') for (const o of b) if (o !== s) for (const [x, z] of points(s, 1)) assert.ok(inside(o, x, z) > 0.2, `${s.name} in ${o.name} at ${x.toFixed(0)}, ${z.toFixed(0)}`);
 });
 
-test('the rows by the road leave both ways, the fence, the line and the camera clear, and lie on ground that is nearly level along them', async () => {
+test('the rows by the road leave every way, the fence, the line and the camera clear, and lie on ground that is nearly level along them', async () => {
   const land = require('./landfile.js').openedLand();
-  assert.ok(L.ROADSIDE.length > 40); assert.ok(L.ENTRY.length === 2 && L.ENTRY[0].half * 2 >= 8.8 && L.ENTRY[1].half * 2 >= 7);
+  assert.ok(L.ROADSIDE.length > 40); assert.ok(L.ENTRY.length === 3 && L.ENTRY[2].half * 2 >= 8 && L.ENTRY[0].half * 2 >= 8.8 && L.ENTRY[1].half * 2 >= 7);
   const box = (t) => ({ x: t.x, z: t.z, w: t.length, d: L.TABLE.chord, yaw: L.YAW });
   for (const t of L.ROADSIDE) { let lo = Infinity, hi = -Infinity;
     for (const [x, z] of points(box(t), 1.5)) { for (const w of L.ENTRY) assert.ok(L.offLine(w.p, x, z) > w.half + 2.9, `${w.name} at ${x.toFixed(0)}, ${z.toFixed(0)}`); assert.ok(z > L.FENCE.z + 8);

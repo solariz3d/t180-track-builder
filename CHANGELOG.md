@@ -26,6 +26,7 @@ All notable changes to this project are recorded here. The format follows
 - **No step in the white line where a road comes in.** The patch of tar round the corners was lifted where sand stood over the stones beside it, up to 10 cm at sixteen places, and its lines broke off there. `hub/roads_joins.js`.
 - **The south rim road has no fold before its stop lines, and no post stands on the tar where its loop leaves it.** It lay level for 20 m and then climbed at once at 10 %. `outside/rimsouth_line.js`, `hub/roads_meets.js`.
 - **A lamp's glow goes out right before the eye.** A flight past a lamp's head turned the whole picture white for a moment. `roadside/glow.js`.
+- **No solar panel stands on the road past the solar farm.** Ten rows by the farm's gate stood on the paved road from the east valley: they kept clear of two ways only. `areas/solarfarm/layout.js`.
 - **No sand stands in the river.** Tongues of land that reach out between two of the water's rows came through it as pale triangles. `outside/riverwater.js`.
 - **The desert floor is another in each place.** One pale sand covered nearly all of it. Now the hub stands on red flats, the airfield's lake lies in pale ground, and the solar farm, the drift track, the power plant, the solar tower, the race circuit
   and the far south-west each have a floor of their own, with bushes, wind streaks, bare slabs or painted clay as seen from above. All of them stay near the common sand, give way to one another over hundreds of metres, and are run through by dry washes
