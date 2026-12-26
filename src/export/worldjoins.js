@@ -4,6 +4,7 @@
 //   joined(roads)      roads: worldwhole.js openWhole's, [earth, paved], each { beds, lengths }. -> the same shape, plus verge: [{ lengths }, { lengths }], the sand beside each road's tar, for a wheel to stand on; and
 //                      met: [{ over, under, area, step, at }], every pair that lay over one another, m2, the most their heights differed there and where. The given roads are not changed
 //   clearOfTar(pieces, joined, { over, lift })   a place's pieces, their floors cut at the edge of the tar that lies on them
+//   withApron(meshes, square, down)   a road cut in squares, each square's edge inside the road closed downward
 //
 // WHO IS SEEN. Tar over earth, so that a road's line runs straight past a track; else the one the hub paints last. A road that gives way to another reaches SEEN metres on to it, over the line at its edge, and no farther (ranks.js gives).
 // WHO KEEPS ITS HEIGHT. The road one drives along: the one painted first. What comes on to it is laid at its height there and goes back to its own over EASE metres. Of earth and tar the tar.
@@ -16,6 +17,8 @@ const CELL = 8, THIN = 1e-5, EPS = 1e-4;   // m, m2, m
 const PARTS = [['position', 3], ['normal', 3], ['aRoad', 4], ['aRank', 4], ['aDress', 4]], WIDTH = 18, AT = { across: 6, half: 8, rank: 12, middle: 14 };   // a point is one row of numbers
 const CIRCLES = new Set(['round the fountain', 'the round place']), DRIVE = 7, GATE = 0.04;   // m: half the drive's width (outside/network.js DRIVE.w); how much higher than the hub's lane it is laid at its first point, both lifted as worldwrite.js lifts them
 
+// a coordinate as a name: two points are one where they have the same (and 0 has one name, not two)
+const same = (v, per) => Math.round(v * per) + 0;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), smooth = (t) => t * t * (3 - 2 * t);
 // a polygon cut by a number that is told of each point: what is not under 0, and what is
 function part(poly, f) {
@@ -71,7 +74,7 @@ function joined(roads) {
 
   // ---- the heights ----
   const laid = squares(), byRoad = new Map(); for (const l of held) { if (!byRoad.has(l.road)) byRoad.set(l.road, []); byRoad.get(l.road).push(l); }
-  for (const [road, list] of byRoad) { const points = new Map(), key = (p) => `${p[0].toFixed(4)},${p[2].toFixed(4)},${p[1].toFixed(3)}`, on = squares(), done = [];
+  for (const [road, list] of byRoad) { const points = new Map(), key = (p) => `${same(p[0], 1e4)},${same(p[2], 1e4)},${same(p[1], 1e3)}`, on = squares(), done = [];
     for (const l of list) for (const kind of ['tar', 'verge', 'spare']) for (const t of l[kind]) for (const p of t) { const k = key(p); let e = points.get(k); if (!e) points.set(k, e = { x: p[0], y: p[1], z: p[2], of: [], tar: false }); e.of.push(p); if (kind === 'tar') e.tar = true; }
     for (const e of points.values()) { let by = null; for (const q of laid.at(e.x, e.z)) if (within(q.t, e.x, e.z)) { const d = planeAt(q.t, e.x, e.z) - e.y; if (Math.abs(d) < LEVEL && (by === null || Math.abs(d) < Math.abs(by))) by = d; } if (by !== null) { e.by = by; done.push(e); } }
     if (done.length) { const S = EASE, map = new Map(), k2 = (i, j) => i * 65536 + j; for (const e of done) { const k = k2(Math.floor(e.x / S), Math.floor(e.z / S)); if (!map.has(k)) map.set(k, []); map.get(k).push(e); }
@@ -102,7 +105,7 @@ function stitch(all, laid) {
   const NEAR = 5e-3, squaresOf = new Map(), key = (x, z) => Math.floor(x) * 65536 + Math.floor(z), put = new Set();
   // only where two roads are near one another: a square of the net with triangles of two in it
   const busy = (t) => { let one = null; for (const e of laid.near(t)) { if (one && e.of !== one) return true; one = e.of; } return false; };
-  const lists = []; for (const l of all) for (const kind of ['tar', 'verge']) { const flags = l[kind].map(busy); if (flags.some(Boolean)) lists.push([l, kind, flags]); l[kind].forEach((t, i) => { if (flags[i]) for (const p of t) { const id = `${p[0].toFixed(4)},${p[1].toFixed(3)},${p[2].toFixed(4)}`; if (put.has(id)) continue; put.add(id); const k = key(p[0], p[2]); if (!squaresOf.has(k)) squaresOf.set(k, []); squaresOf.get(k).push(p); } }); }
+  const lists = []; for (const l of all) for (const kind of ['tar', 'verge']) { const flags = l[kind].map(busy); if (flags.some(Boolean)) lists.push([l, kind, flags]); l[kind].forEach((t, i) => { if (flags[i]) for (const p of t) { const id = `${same(p[0], 1e4)},${same(p[1], 1e3)},${same(p[2], 1e4)}`; if (put.has(id)) continue; put.add(id); const k = key(p[0], p[2]); if (!squaresOf.has(k)) squaresOf.set(k, []); squaresOf.get(k).push(p); } }); }
   const onEdge = (a, b) => { const l = Math.hypot(b[0] - a[0], b[2] - a[2]), ux = (b[0] - a[0]) / l, uz = (b[2] - a[2]) / l, out = []; if (!(l > 2 * NEAR)) return out; const seen = new Set(); for (let i = Math.floor(Math.min(a[0], b[0]) - NEAR); i <= Math.floor(Math.max(a[0], b[0]) + NEAR); i++) for (let j = Math.floor(Math.min(a[2], b[2]) - NEAR); j <= Math.floor(Math.max(a[2], b[2]) + NEAR); j++) for (const p of squaresOf.get(i * 65536 + j) || []) { const s = (p[0] - a[0]) * ux + (p[2] - a[2]) * uz; if (s < NEAR || s > l - NEAR || Math.abs((p[0] - a[0]) * uz - (p[2] - a[2]) * ux) > 1e-3 || Math.abs(p[1] - a[1] - (b[1] - a[1]) * s / l) > 0.05) continue; const k = Math.round(s / NEAR); if (seen.has(k)) continue; seen.add(k); out.push({ t: s / l, p }); } return out.sort((x, y) => x.t - y.t); };
   for (const [l, kind, flags] of lists) l[kind] = l[kind].flatMap((t, i) => { if (!flags[i]) return [t]; const ring = [], sides = t.map((p, k) => onEdge(p, t[(k + 1) % 3])); if (sides.every((s) => !s.length)) return [t];
     // from one corner to the opposite side, then side by side: no triangle has all its points on one line
@@ -126,4 +129,15 @@ function clearOfTar(pieces, roads, { over = () => 0, lift = 0 } = {}) {
     let at = 3; const out = { ...piece, positions: join(P, 0, 3, up) }; for (const [k, v, w] of more) { out[k] = join(v, at, w); at += w; } out.indices = Uint32Array.from([...kept, ...news.map((_, i) => n + i)]); return [out]; });
 }
 
-module.exports = { joined, clearOfTar, SEEN, CLEAR, EASE, LEVEL };
+// A SQUARE OF ROAD FARTHER OFF IS LAID HIGHER than the nearer one beside it (worldwrite.js ROAD), and under its edge the sand would show, right across the road. So where a square ends inside a road its edge goes `down` metres
+// straight down, in the road's own colour. meshes: worldplace.js meshesOf's, the squares cut already, for their border runs in and out along the triangles; square(mesh): which one it is
+function withApron(meshes, square, down) {
+  const sides = new Map(), at = ({ positions: P }, i) => `${same(P[3 * i], 1e3)},${same(P[3 * i + 1], 1e3)},${same(P[3 * i + 2], 1e3)}`;
+  meshes.forEach((m, n) => { const names = Array.from({ length: m.positions.length / 3 }, (_, i) => at(m, i)), sq = square(m); for (let t = 0; t < m.indices.length; t += 3) for (let k = 0; k < 3; k++) { const a = m.indices[t + k], b = m.indices[t + (k + 1) % 3], id = names[a] < names[b] ? `${names[a]}|${names[b]}` : `${names[b]}|${names[a]}`; let e = sides.get(id); if (!e) sides.set(id, e = { sq, two: false, of: [] }); if (e.sq !== sq) e.two = true; e.of.push(n, a, b); } });
+  const mine = meshes.map(() => []); for (const e of sides.values()) if (e.two) for (let i = 0; i < e.of.length; i += 3) mine[e.of[i]].push([e.of[i + 1], e.of[i + 2]]);
+  return meshes.map((m, n) => { if (!mine[n].length) return m; const count = m.positions.length / 3, feet = new Map(), add = [], foot = (i) => { let k = feet.get(i); if (k === undefined) feet.set(i, k = count + feet.size); return k; }; for (const [a, b] of mine[n]) add.push(a, foot(a), b, b, foot(a), foot(b)); if (count + feet.size > 65535) throw new Error(`worldjoins: ${m.what} is too full for its apron`);
+    const from = [...feet.keys()], grown = (old, w, by = 0) => { const v = new Float32Array(old.length + from.length * w); v.set(old); from.forEach((i, q) => { for (let c = 0; c < w; c++) v[old.length + w * q + c] = old[w * i + c] - (by && c === 1 ? by : 0); }); return v; };
+    return { ...m, positions: grown(m.positions, 3, down), normals: grown(m.normals, 3), uvs: grown(m.uvs, 2), indices: Uint16Array.from([...m.indices, ...add]) }; });
+}
+
+module.exports = { joined, clearOfTar, withApron, SEEN, CLEAR, EASE, LEVEL };
